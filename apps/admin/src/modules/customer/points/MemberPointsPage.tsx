@@ -1,61 +1,248 @@
-import { Tag } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import { PlaceholderPage } from '../../../shared/components/PlaceholderPage';
+import { useMemo, useState } from 'react';
+import { Button, Descriptions, Form, Input, InputNumber, message, Modal, Select, Tag } from 'antd';
+import type { ColumnType } from 'antd/es/table';
+import { useInvalidate } from '@refinedev/core';
+import { StandardListPage } from '../../../shared/components/StandardListPage';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { PlusOutlined } from '@ant-design/icons';
 
-interface PointsRow {
-  customer: string;
+const reasonCodeLabels: Record<string, { text: string; color: string }> = {
+  REGISTER_WELCOME: { text: '注册欢迎', color: 'blue' },
+  ORDER_PAID: { text: '订单奖励', color: 'green' },
+  ORDER_REDEEM: { text: '积分兑换', color: 'orange' },
+  ORDER_REDEEM_REFUND: { text: '兑换退回', color: 'cyan' },
+  ADMIN_ADJUST: { text: '手动调整', color: 'purple' },
+};
+
+interface LedgerRow {
+  id: string;
+  userId: string;
   delta: number;
+  balanceAfter: number;
   reason: string;
-  balance: number;
-  at: string;
+  reasonCode: string;
+  refOrderId?: string;
+  createdAt: string;
+  user?: { id: string; nickname?: string; username?: string; avatar?: string };
+  [key: string]: unknown;
 }
 
-const columns: ColumnsType<PointsRow> = [
-  { title: '客户', dataIndex: 'customer', key: 'customer', width: 160 },
+interface UserOption {
+  id: string;
+  nickname?: string;
+  username?: string;
+}
+
+interface UserSummary {
+  userId: string;
+  nickname?: string;
+  username?: string;
+  pointsBalance: number;
+  totalPaidFen: number;
+  level: { id: string; name: string } | null;
+}
+
+interface AdjustFormValues {
+  userId: string;
+  delta: number;
+  reason: string;
+}
+
+const columns: ColumnType<LedgerRow>[] = [
+  {
+    title: '用户',
+    key: 'user',
+    width: 160,
+    render: (_: unknown, record: LedgerRow) =>
+      record.user?.nickname || record.user?.username || record.userId,
+  },
   {
     title: '变动',
     dataIndex: 'delta',
     key: 'delta',
-    width: 100,
-    render: (delta: number) => (
-      <span style={{ color: delta >= 0 ? '#52c41a' : '#f5222d', fontWeight: 600 }}>
-        {delta >= 0 ? `+${delta}` : delta}
+    width: 90,
+    render: (val: number) => (
+      <span style={{ color: val >= 0 ? '#52c41a' : '#f5222d', fontWeight: 600 }}>
+        {val >= 0 ? `+${val}` : val}
       </span>
     ),
+  },
+  {
+    title: '变动后余额',
+    dataIndex: 'balanceAfter',
+    key: 'balanceAfter',
+    width: 110,
   },
   {
     title: '原因',
     dataIndex: 'reason',
     key: 'reason',
-    width: 180,
-    render: (reason: string) => <Tag>{reason}</Tag>,
+    width: 200,
+    ellipsis: true,
   },
-  { title: '余额', dataIndex: 'balance', key: 'balance', width: 100 },
-  { title: '时间', dataIndex: 'at', key: 'at', width: 180 },
-];
-
-const dataSource: PointsRow[] = [
   {
-    customer: '演示顾客',
-    delta: 100,
-    reason: '注册欢迎积分',
-    balance: 100,
-    at: '2026-09-13 10:20',
+    title: '类型',
+    dataIndex: 'reasonCode',
+    key: 'reasonCode',
+    width: 100,
+    render: (val: string) => {
+      const config = reasonCodeLabels[val] || { text: val, color: 'default' };
+      return <Tag color={config.color}>{config.text}</Tag>;
+    },
   },
-  { customer: '王女士', delta: 200, reason: '订单奖励', balance: 320, at: '2026-09-12 16:05' },
-  { customer: '李先生', delta: -150, reason: '积分兑换', balance: 70, at: '2026-09-12 11:30' },
-  { customer: '赵女士', delta: 100, reason: '注册欢迎积分', balance: 100, at: '2026-09-11 09:15' },
+  {
+    title: '关联订单',
+    dataIndex: 'refOrderId',
+    key: 'refOrderId',
+    width: 120,
+    render: (val: string) => val || '-',
+  },
 ];
 
-/** 会员积分：PointsLedger 幂等记账流水 */
 export function MemberPointsPage() {
+  const trpcClient = useMemo(() => getTrpcClient() as any, []);
+  const invalidate = useInvalidate();
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [form] = Form.useForm<AdjustFormValues>();
+  const [userOptions, setUserOptions] = useState<UserOption[]>([]);
+  const [userSearching, setUserSearching] = useState(false);
+  const [summary, setSummary] = useState<UserSummary | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const searchUsers = async (keyword: string) => {
+    setUserSearching(true);
+    try {
+      const res = await trpcClient.user.getMany.query({ search: keyword, limit: 20 });
+      setUserOptions(res.items || []);
+    } catch {
+      // 搜索失败保留旧选项
+    } finally {
+      setUserSearching(false);
+    }
+  };
+
+  const loadUserSummary = async (userId: string) => {
+    setSummary(null);
+    if (!userId) return;
+    try {
+      const res = await trpcClient.points.getUserSummary.query({ userId });
+      setSummary(res);
+    } catch {
+      // 摘要失败不阻塞填单
+    }
+  };
+
+  const submitAdjust = async () => {
+    try {
+      const values = await form.validateFields();
+      setSubmitting(true);
+      await trpcClient.points.adjustPoints.mutate({ data: values });
+      message.success(`已${values.delta > 0 ? '增加' : '扣减'} ${Math.abs(values.delta)} 积分`);
+      setAdjustOpen(false);
+      form.resetFields();
+      setSummary(null);
+      invalidate({ resource: 'points.ledger', invalidates: ['list'] });
+    } catch (error: any) {
+      message.error(error?.message || '调分失败');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <PlaceholderPage<PointsRow>
-      title="会员积分"
-      description="会员积分流水——PointsLedger 幂等记账（注册欢迎积分 / 订单奖励 / 兑换扣减），余额由流水累计，Contact.pointsBalance 为快照。"
-      hint="积分模型与幂等键已建（PointsLedger）；积分记录 / 加减分 / 核销与兑换模型 API 待补（Phase 2.5 M5）。"
-      columns={columns}
-      dataSource={dataSource}
-    />
+    <>
+      <StandardListPage<LedgerRow>
+        resource="points.ledger"
+        title="会员积分"
+        columns={columns}
+        hideCreateButton
+        specialActions={
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              form.resetFields();
+              setSummary(null);
+              setUserOptions([]);
+              setAdjustOpen(true);
+            }}
+          >
+            手动调分
+          </Button>
+        }
+      />
+
+      <Modal
+        title="手动调分"
+        open={adjustOpen}
+        onOk={submitAdjust}
+        onCancel={() => setAdjustOpen(false)}
+        confirmLoading={submitting}
+        okText="确认调分"
+        destroyOnClose
+      >
+        <Form form={form} layout="vertical">
+          <Form.Item
+            name="userId"
+            label="选择用户"
+            rules={[{ required: true, message: '请选择用户' }]}
+          >
+            <Select
+              showSearch
+              placeholder="输入昵称/用户名搜索"
+              filterOption={false}
+              onSearch={searchUsers}
+              loading={userSearching}
+              notFoundContent={userSearching ? '搜索中...' : '无匹配用户'}
+              onChange={(v: string) => loadUserSummary(v)}
+              options={userOptions.map((u) => ({
+                value: u.id,
+                label: u.nickname || u.username || u.id,
+              }))}
+            />
+          </Form.Item>
+
+          {summary && (
+            <Descriptions size="small" column={3} style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="当前余额">
+                <strong>{summary.pointsBalance}</strong>
+              </Descriptions.Item>
+              <Descriptions.Item label="累计消费">
+                {`¥${((summary.totalPaidFen ?? 0) / 100).toFixed(2)}`}
+              </Descriptions.Item>
+              <Descriptions.Item label="等级">
+                {summary.level ? <Tag color="gold">{summary.level.name}</Tag> : <Tag>普通会员</Tag>}
+              </Descriptions.Item>
+            </Descriptions>
+          )}
+
+          <Form.Item
+            name="delta"
+            label="积分变动"
+            rules={[
+              { required: true, message: '请输入变动积分' },
+              {
+                validator: (_, value) =>
+                  value === 0 ? Promise.reject(new Error('变动积分不能为 0')) : Promise.resolve(),
+              },
+            ]}
+          >
+            <InputNumber
+              style={{ width: '100%' }}
+              precision={0}
+              placeholder="正数为增加，负数为扣减"
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="reason"
+            label="调整原因"
+            rules={[{ required: true, message: '请填写调整原因' }]}
+          >
+            <Input.TextArea rows={2} maxLength={100} placeholder="如：活动补偿 / 客诉安抚" />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
   );
 }

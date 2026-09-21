@@ -12,6 +12,10 @@ import { OrderService } from './modules/product/services/order.service';
 import { WechatPayService } from './modules/payment/services/wechat-pay.service';
 import { WechatKfApiService } from './modules/wechat-kf/services/kf-api.service';
 import { WecomApiService } from './modules/wecom/services/wecom-api.service';
+import { SettingsService } from './modules/settings/settings.service';
+import { PointsService } from './modules/points/services/points.service';
+import { MembershipService } from './modules/points/services/membership.service';
+import { GiftService } from './modules/points/services/gift.service';
 import { appRouter } from './trpc/app.router';
 import {
   createContext,
@@ -21,6 +25,10 @@ import {
   setWechatPayService,
   setWechatKfApiService,
   setWecomApiService,
+  setSettingsService,
+  setPointsService,
+  setMembershipService,
+  setGiftService,
   setAppInstance,
 } from './trpc/trpc';
 import * as trpcExpress from '@trpc/server/adapters/express';
@@ -137,6 +145,10 @@ async function bootstrap() {
   setWechatPayService(app.get(WechatPayService));
   setWechatKfApiService(app.get(WechatKfApiService));
   setWecomApiService(app.get(WecomApiService));
+  setSettingsService(app.get(SettingsService));
+  setPointsService(app.get(PointsService));
+  setMembershipService(app.get(MembershipService));
+  setGiftService(app.get(GiftService));
 
   setAppInstance(app);
 

@@ -12,6 +12,7 @@ import { WechatPayService } from '../../payment/services/wechat-pay.service';
 import {
   CreateAddressSchema,
   CreateMiniappOrderSchema,
+  OrderSourceSchema,
   OrderStatusSchema,
   UpdateAddressSchema,
 } from '@opencode/shared';
@@ -121,7 +122,10 @@ export class MallService {
     }
   }
 
-  async listOrders(userId: string, query: { page?: string; limit?: string; status?: string }) {
+  async listOrders(
+    userId: string,
+    query: { page?: string; limit?: string; status?: string; source?: string },
+  ) {
     const page = Math.max(1, Number.parseInt(query.page || '', 10) || 1);
     const limit = Math.min(
       ORDERS_MAX_PAGE_SIZE,
@@ -129,7 +133,8 @@ export class MallService {
     );
 
     const status = query.status ? parseOrBadRequest(OrderStatusSchema, query.status) : undefined;
-    const where = { userId, ...(status ? { status } : {}) };
+    const source = query.source ? parseOrBadRequest(OrderSourceSchema, query.source) : undefined;
+    const where = { userId, ...(status ? { status } : {}), ...(source ? { source } : {}) };
     const [total, list] = await this.prisma.$transaction([
       this.prisma.order.count({ where }),
       this.prisma.order.findMany({
@@ -137,7 +142,10 @@ export class MallService {
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
-        include: { product: { select: PRODUCT_CARD_SELECT } },
+        include: {
+          product: { select: PRODUCT_CARD_SELECT },
+          gift: { select: { id: true, name: true, coverImage: true } },
+        },
       }),
     ]);
 

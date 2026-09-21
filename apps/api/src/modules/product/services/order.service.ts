@@ -1,10 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BaseService } from '../../../common/base.service';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { OrderNoService } from '../../../common/order-no.service';
+import { PointsService } from '../../points/services/points.service';
 
-/** 订单号日期部分之后的随机串长度（32 进制字符，去除了易混淆的 I/O/0/1） */
-const ORDER_NO_RANDOM_LEN = 6;
-const ORDER_NO_RETRY_LIMIT = 3;
 /** 待支付订单有效期（毫秒） */
 const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
 
@@ -12,30 +11,12 @@ const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
 export class OrderService extends BaseService<'order'> {
   private readonly logger = new Logger(OrderService.name);
 
-  constructor(prisma: PrismaService) {
+  constructor(
+    prisma: PrismaService,
+    private readonly orderNoService: OrderNoService,
+    private readonly pointsService: PointsService,
+  ) {
     super(prisma, 'order');
-  }
-
-  /**
-   * 生成订单号：WS + yyyyMMdd + 6 位随机大写字母数字。
-   * 随机化避免并发计数撞号，唯一冲突时重试。
-   */
-  async generateOrderNo(): Promise<string> {
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-    for (let attempt = 0; attempt < ORDER_NO_RETRY_LIMIT; attempt++) {
-      let rand = '';
-      for (let i = 0; i < ORDER_NO_RANDOM_LEN; i++) {
-        rand += chars[Math.floor(Math.random() * chars.length)];
-      }
-      const orderNo = `WS${dateStr}${rand}`;
-      const exists = await this.model.findUnique({ where: { orderNo } });
-      if (!exists) {
-        return orderNo;
-      }
-    }
-    throw new Error('订单号生成冲突，请重试');
   }
 
   /**
@@ -55,7 +36,7 @@ export class OrderService extends BaseService<'order'> {
     if (!product) throw new Error('Product not found');
 
     const quantity = data.quantity ?? 1;
-    const orderNo = await this.generateOrderNo();
+    const orderNo = await this.orderNoService.generate();
 
     return this.model.create({
       data: {
@@ -96,7 +77,7 @@ export class OrderService extends BaseService<'order'> {
     if (!address) throw new Error('收货地址不存在');
 
     const quantity = data.quantity ?? 1;
-    const orderNo = await this.generateOrderNo();
+    const orderNo = await this.orderNoService.generate();
 
     return this.model.create({
       data: {
@@ -169,11 +150,24 @@ export class OrderService extends BaseService<'order'> {
         });
       }
 
+      // 用户侧累计消费（会员等级匹配依据，与积分同主体）
+      if (order.userId) {
+        await tx.user.update({
+          where: { id: order.userId },
+          data: { totalPaidFen: { increment: order.totalAmountFen } },
+        });
+      }
+
       if (order.sessionId) {
         await tx.conversationSession.update({
           where: { id: order.sessionId },
           data: { state: 'CONVERTED' },
         });
+      }
+
+      // 支付发分：幂等键 ORDER_PAID:${order.id}，兑换单（POINTS_REDEEM）不发分
+      if (order.source !== 'POINTS_REDEEM') {
+        await this.pointsService.earnForOrder(tx, order);
       }
 
       return updated;
@@ -217,6 +211,13 @@ export class OrderService extends BaseService<'order'> {
       await this.prisma.contact.update({
         where: { id: order.contactId },
         data: { paidAmountFen: { decrement: order.refundAmountFen } },
+      });
+    }
+    // 用户侧累计消费对称扣减（等级依据）
+    if (order.refundAmountFen && order.userId) {
+      await this.prisma.user.update({
+        where: { id: order.userId },
+        data: { totalPaidFen: { decrement: order.refundAmountFen } },
       });
     }
 

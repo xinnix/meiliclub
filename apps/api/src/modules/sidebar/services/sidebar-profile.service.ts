@@ -99,7 +99,8 @@ export class SidebarProfileService {
       totalOrders: orders.length,
       paidOrders: paidOrders.length,
       totalPaidAmountFen: paidOrders.reduce((s, o) => s + o.totalAmountFen, 0),
-      pointsBalance: contact.pointsBalance,
+      // 积分在 User 上（OneID 归并后可读；未归并的企微顾客无小程序账户 → 0）
+      pointsBalance: user?.pointsBalance ?? 0,
       firstOrderAt: paidOrders[paidOrders.length - 1]?.paidAt ?? null,
       lastOrderAt: paidOrders[0]?.paidAt ?? null,
     };

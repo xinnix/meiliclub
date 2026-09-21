@@ -1,8 +1,13 @@
 import { z } from 'zod';
-import { CreateOrderSchema, RefundOrderSchema, ShipOrderSchema } from '@opencode/shared';
+import {
+  CancelRedeemOrderSchema,
+  CreateOrderSchema,
+  RefundOrderSchema,
+  ShipOrderSchema,
+} from '@opencode/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
-import { getOrderService, getWechatPayService } from '../../../trpc/trpc';
+import { getOrderService, getWechatPayService, getGiftService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 const orderGetManySchema = z
@@ -45,6 +50,7 @@ export const orderRouter = createCrudRouterWithCustom(
             orderBy: input?.orderBy || { createdAt: 'desc' },
             include: {
               product: { select: { id: true, name: true, coverImage: true } },
+              gift: { select: { id: true, name: true, coverImage: true } },
               contact: { select: { id: true, nickname: true, avatarUrl: true } },
             },
           }),
@@ -61,6 +67,7 @@ export const orderRouter = createCrudRouterWithCustom(
           where: { id: input.id },
           include: {
             product: true,
+            gift: { select: { id: true, name: true, coverImage: true } },
             contact: { select: { id: true, nickname: true, avatarUrl: true, phone: true } },
             session: { select: { id: true, state: true } },
           },
@@ -110,6 +117,10 @@ export const orderRouter = createCrudRouterWithCustom(
         if (!order) throw new NotFoundBusinessException('Order', id, ErrorCodes.ORDER_NOT_FOUND);
         if (order.status !== 'PAID')
           throw new NotFoundBusinessException('Order', id, ErrorCodes.ORDER_INVALID_STATUS);
+        // 积分兑换单无微信支付单，走取消退积分，不能发起微信退款
+        if (order.source === 'POINTS_REDEEM' || order.totalAmountFen === 0) {
+          throw new Error('积分兑换单请使用「取消退积分」，不支持微信退款');
+        }
 
         // 先落 REFUNDING 状态，再调微信退款 API；API 失败则回滚状态
         const refunding = await getOrderService().markRefunded(
@@ -142,6 +153,13 @@ export const orderRouter = createCrudRouterWithCustom(
         }
 
         return refunding;
+      }),
+
+    /** 取消积分兑换单：退积分 + 回补库存（与微信退款互斥） */
+    cancelRedeemOrder: permissionProcedure('order', 'cancel')
+      .input(z.object({ id: z.string(), data: CancelRedeemOrderSchema }))
+      .mutation(async ({ input }) => {
+        return getGiftService().cancelRedeemOrder(input.id, input.data.cancelReason);
       }),
 
     getStats: permissionProcedure('order', 'read').query(async ({ ctx }) => {

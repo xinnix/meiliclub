@@ -6,18 +6,27 @@ import { OrderService } from '../modules/product/services/order.service';
 import { WechatPayService } from '../modules/payment/services/wechat-pay.service';
 import { WechatKfApiService } from '../modules/wechat-kf/services/kf-api.service';
 import { WecomApiService } from '../modules/wecom/services/wecom-api.service';
+import { SettingsService } from '../modules/settings/settings.service';
+import { PointsService } from '../modules/points/services/points.service';
+import { MembershipService } from '../modules/points/services/membership.service';
+import { GiftService } from '../modules/points/services/gift.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
 import { businessExceptionToTRPCError } from '../core/middleware/trpc-error-formatter';
+import { JWT_DEV_FALLBACK_SECRET } from '../shared/jwt-fallback';
 
 // Global service references
 let prismaServiceInstance: PrismaService | null = null;
 let fileStorageServiceInstance: FileStorageService | null = null;
 let orderServiceInstance: OrderService | null = null;
 let wechatPayServiceInstance: WechatPayService | null = null;
+let pointsServiceInstance: PointsService | null = null;
+let membershipServiceInstance: MembershipService | null = null;
+let giftServiceInstance: GiftService | null = null;
 let wechatKfApiServiceInstance: WechatKfApiService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
+let settingsServiceInstance: SettingsService | null = null;
 let appInstance: INestApplication | null = null;
 
 export const setPrismaService = (prisma: PrismaService) => {
@@ -30,6 +39,18 @@ export const setFileStorageService = (fileStorage: FileStorageService) => {
 
 export const setOrderService = (orderService: OrderService) => {
   orderServiceInstance = orderService;
+};
+
+export const setPointsService = (service: PointsService) => {
+  pointsServiceInstance = service;
+};
+
+export const setMembershipService = (service: MembershipService) => {
+  membershipServiceInstance = service;
+};
+
+export const setGiftService = (service: GiftService) => {
+  giftServiceInstance = service;
 };
 
 export const setWechatPayService = (wechatPayService: WechatPayService) => {
@@ -55,6 +76,29 @@ export const getWechatPayService = (): WechatPayService | null => {
   return wechatPayServiceInstance;
 };
 
+export const getPointsService = (): PointsService => {
+  if (!pointsServiceInstance) {
+    throw new Error('PointsService 未注册（应在 main.ts 启动时通过 setPointsService 注入）');
+  }
+  return pointsServiceInstance;
+};
+
+export const getMembershipService = (): MembershipService => {
+  if (!membershipServiceInstance) {
+    throw new Error(
+      'MembershipService 未注册（应在 main.ts 启动时通过 setMembershipService 注入）',
+    );
+  }
+  return membershipServiceInstance;
+};
+
+export const getGiftService = (): GiftService => {
+  if (!giftServiceInstance) {
+    throw new Error('GiftService 未注册（应在 main.ts 启动时通过 setGiftService 注入）');
+  }
+  return giftServiceInstance;
+};
+
 export const getWechatKfApiService = (): WechatKfApiService => {
   if (!wechatKfApiServiceInstance) {
     throw new Error(
@@ -69,6 +113,17 @@ export const getWecomApiService = (): WecomApiService => {
     throw new Error('WecomApiService 未注册（应在 main.ts 启动时通过 setWecomApiService 注入）');
   }
   return wecomApiServiceInstance;
+};
+
+export const setSettingsService = (service: SettingsService) => {
+  settingsServiceInstance = service;
+};
+
+export const getSettingsService = (): SettingsService => {
+  if (!settingsServiceInstance) {
+    throw new Error('SettingsService 未注册（应在 main.ts 启动时通过 setSettingsService 注入）');
+  }
+  return settingsServiceInstance;
 };
 
 export const setAppInstance = (app: INestApplication) => {
@@ -107,7 +162,7 @@ async function verifyJwtToken(req: any, prisma: PrismaService): Promise<User | n
     }
 
     // Verify JWT token
-    const secret = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+    const secret = process.env.JWT_SECRET || JWT_DEV_FALLBACK_SECRET;
     const payload = jwt.verify(token, secret) as JwtPayload;
 
     // Fetch admin from database with roles and permissions

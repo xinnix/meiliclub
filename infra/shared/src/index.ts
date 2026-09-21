@@ -122,6 +122,23 @@ export const PERMISSIONS = {
     READ: 'order:read',
     REFUND: 'order:refund',
     SHIP: 'order:ship',
+    CANCEL: 'order:cancel',
+  },
+  GIFT: {
+    CREATE: 'gift:create',
+    READ: 'gift:read',
+    UPDATE: 'gift:update',
+    DELETE: 'gift:delete',
+  },
+  LEVEL: {
+    CREATE: 'level:create',
+    READ: 'level:read',
+    UPDATE: 'level:update',
+    DELETE: 'level:delete',
+  },
+  POINTS: {
+    READ: 'points:read',
+    ADJUST: 'points:adjust',
   },
   LIVECODE: {
     CREATE: 'livecode:create',
@@ -439,7 +456,6 @@ export const UpdateContactSchema = z.object({
   intentLevel: IntentLevelSchema.optional(),
   userId: z.string().nullable().optional(),
   externalUserId: z.string().nullable().optional(),
-  pointsBalance: z.number().int().min(0).optional(),
   tags: z
     .array(
       z.object({
@@ -564,7 +580,7 @@ export const OrderStatusSchema = z.enum([
   'CANCELLED',
 ]);
 
-export const OrderSourceSchema = z.enum(['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL']);
+export const OrderSourceSchema = z.enum(['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL', 'POINTS_REDEEM']);
 
 export const CreateOrderSchema = z.object({
   contactId: z.string().min(1, '客户ID不能为空'),
@@ -590,6 +606,11 @@ export const RefundOrderSchema = z.object({
   refundReason: z.string().min(1, '退款原因不能为空'),
 });
 
+// 积分兑换单取消（退积分 + 回补库存），与现金退款互斥
+export const CancelRedeemOrderSchema = z.object({
+  cancelReason: z.string().min(1, '取消原因不能为空'),
+});
+
 // ============================================
 // Address Schemas（小程序收货地址）
 // ============================================
@@ -606,6 +627,80 @@ export const CreateAddressSchema = z.object({
 
 export const UpdateAddressSchema = CreateAddressSchema.partial().extend({
   isDefault: z.boolean().optional(),
+});
+
+// ============================================
+// 积分商城 Schemas（礼品 / 会员等级 / 积分）
+// ============================================
+
+export const GiftStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'OFFLINE']);
+
+// 积分流水的程序枚举（DB 中 reasonCode 为 String，枚举收敛在此）
+export const PointsReasonCodeSchema = z.enum([
+  'REGISTER_WELCOME',
+  'ORDER_PAID',
+  'ORDER_REDEEM',
+  'ORDER_REDEEM_REFUND',
+  'ADMIN_ADJUST',
+]);
+
+export const CreateGiftSchema = z.object({
+  name: z.string().min(1, '礼品名称不能为空').max(50),
+  description: z.string().optional(),
+  coverImage: z.string().optional(),
+  images: z.array(z.string()).optional().default([]),
+  category: z.string().optional(),
+  pointsPrice: z.number().int().positive('积分价必须为正整数'),
+  stock: z.number().int().min(0).optional().default(0),
+  status: GiftStatusSchema.optional().default('DRAFT'),
+  sort: z.number().int().optional().default(0),
+});
+
+export const UpdateGiftSchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  description: z.string().optional(),
+  coverImage: z.string().nullable().optional(),
+  images: z.array(z.string()).optional(),
+  category: z.string().nullable().optional(),
+  pointsPrice: z.number().int().positive().optional(),
+  stock: z.number().int().min(0).optional(),
+  status: GiftStatusSchema.optional(),
+  sort: z.number().int().optional(),
+});
+
+export const CreateMembershipLevelSchema = z.object({
+  name: z.string().min(1, '等级名称不能为空').max(30),
+  minPaidAmountFen: z.number().int().min(0, '消费门槛不能为负'),
+  icon: z.string().optional(),
+  benefits: z.array(z.string()).optional().default([]),
+  sort: z.number().int().optional().default(0),
+  isActive: z.boolean().optional().default(true),
+});
+
+export const UpdateMembershipLevelSchema = z.object({
+  name: z.string().min(1).max(30).optional(),
+  minPaidAmountFen: z.number().int().min(0).optional(),
+  icon: z.string().nullable().optional(),
+  benefits: z.array(z.string()).optional(),
+  sort: z.number().int().optional(),
+  isActive: z.boolean().optional(),
+});
+
+// 小程序积分兑换（userId 由服务端从 JWT 注入）
+export const CreateRedeemSchema = z.object({
+  giftId: z.string().min(1, '礼品ID不能为空'),
+  addressId: z.string().min(1, '请选择收货地址'),
+});
+
+// 管理端手动调分（PointsLedger 唯一事实源，禁止直改余额）
+export const AdjustPointsSchema = z.object({
+  userId: z.string().min(1, '用户ID不能为空'),
+  delta: z
+    .number()
+    .int()
+    .refine((v) => v !== 0, '变动积分不能为 0'),
+  reason: z.string().min(1, '调整原因不能为空').max(100),
+  idempotencyKey: z.string().optional(),
 });
 
 // ============================================
@@ -655,6 +750,17 @@ export type LiveCodeStatus = z.infer<typeof LiveCodeStatusSchema>;
 export type CreateLiveCodeInput = z.infer<typeof CreateLiveCodeSchema>;
 export type UpdateLiveCodeInput = z.infer<typeof UpdateLiveCodeSchema>;
 
+// 积分商城类型导出
+export type GiftStatus = z.infer<typeof GiftStatusSchema>;
+export type PointsReasonCode = z.infer<typeof PointsReasonCodeSchema>;
+export type CreateGiftInput = z.infer<typeof CreateGiftSchema>;
+export type UpdateGiftInput = z.infer<typeof UpdateGiftSchema>;
+export type CreateMembershipLevelInput = z.infer<typeof CreateMembershipLevelSchema>;
+export type UpdateMembershipLevelInput = z.infer<typeof UpdateMembershipLevelSchema>;
+export type CreateRedeemInput = z.infer<typeof CreateRedeemSchema>;
+export type AdjustPointsInput = z.infer<typeof AdjustPointsSchema>;
+export type CancelRedeemOrderInput = z.infer<typeof CancelRedeemOrderSchema>;
+
 // ============================================
 // Copilot / SendEvent Schemas（侧边栏 AI 生成 + 发送流水）
 // ============================================
@@ -681,3 +787,23 @@ export const CreateSendEventSchema = z.object({
 export type IntentCategory = z.infer<typeof IntentCategorySchema>;
 export type CopilotStrategy = z.infer<typeof CopilotStrategySchema>;
 export type CreateSendEventInput = z.infer<typeof CreateSendEventSchema>;
+
+// ============================================
+// 平台参数配置（SystemSetting）字段目录
+// ============================================
+
+export {
+  SETTING_GROUPS,
+  SETTING_KEY_ALIASES,
+  DERIVED_SETTINGS,
+  DISPLAY_CALLBACK_TEMPLATES,
+  GetSettingGroupInputSchema,
+  SaveSettingGroupSchema,
+} from './settings-catalog.js';
+export type {
+  SettingFieldType,
+  SettingFieldDef,
+  SettingGroupDef,
+  SaveSettingGroupInput,
+  SettingFieldView,
+} from './settings-catalog.js';

@@ -9,7 +9,7 @@ definePage({
     navigationStyle: 'default',
     navigationBarBackgroundColor: '#F5FAFF',
     navigationBarTextStyle: 'black',
-    navigationBarTitleText: '我的订单',
+    navigationBarTitleText: '订单',
     backgroundColor: '#F5FAFF',
     enablePullDownRefresh: true,
   },
@@ -127,23 +127,33 @@ function openResult(order: MallOrder) {
         <view class="mt-3 flex gap-3">
           <image
             class="h-120rpx w-120rpx rounded-lg"
-            :src="order.product?.coverImage || '/static/logo-mark.png'"
+            :src="order.gift?.coverImage || order.product?.coverImage || '/static/logo-mark.png'"
             mode="aspectFill"
           />
           <view class="flex-1">
             <text class="block text-base text-on-surface font-bold">
-              {{ order.product?.name || '商品已下架' }}
+              {{ order.gift?.name || order.product?.name || '商品已下架' }}
             </text>
+            <text v-if="order.source === 'POINTS_REDEEM'" class="redeem-badge"> 积分兑换 </text>
             <text class="mt-1 block text-xs text-on-surface-variant">
               数量 ×{{ order.quantity }}
             </text>
-            <text class="mt-1 block text-base text-primary font-extrabold">
+            <text
+              v-if="order.source === 'POINTS_REDEEM'"
+              class="mt-1 block text-base text-primary font-extrabold"
+            >
+              {{ order.pointsCost ?? 0 }} 积分
+            </text>
+            <text v-else class="mt-1 block text-base text-primary font-extrabold">
               ¥{{ formatPrice(order.totalAmountFen) }}
             </text>
           </view>
         </view>
 
-        <view v-if="order.status === 'PENDING'" class="mt-3 flex justify-end">
+        <view
+          v-if="order.status === 'PENDING' && order.source !== 'POINTS_REDEEM'"
+          class="mt-3 flex justify-end"
+        >
           <view class="pay-mini-btn" @tap.stop="payOrder(order)">
             <text class="pay-mini-btn-text"> 去支付 </text>
           </view>
@@ -198,6 +208,16 @@ function openResult(order: MallOrder) {
   padding: 10rpx 36rpx;
   background: #00aeef;
   border-radius: 32rpx;
+}
+
+.redeem-badge {
+  display: inline-block;
+  margin-left: 12rpx;
+  padding: 2rpx 12rpx;
+  font-size: 20rpx;
+  color: #00658d;
+  background: rgba(0, 174, 239, 0.1);
+  border-radius: 8rpx;
 }
 
 .pay-mini-btn-text {

@@ -45,7 +45,7 @@ export class MallController {
   @Get('orders')
   listOrders(
     @CurrentUser('id') userId: string,
-    @Query() query: { page?: string; limit?: string; status?: string },
+    @Query() query: { page?: string; limit?: string; status?: string; source?: string },
   ) {
     return this.mallService.listOrders(userId, query);
   }

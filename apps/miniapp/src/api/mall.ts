@@ -40,17 +40,22 @@ export interface AddressSnapshot {
 
 export type OrderStatus = 'PENDING' | 'PAID' | 'COMPLETED' | 'REFUNDING' | 'REFUNDED' | 'CANCELLED'
 
+export type OrderSource = 'KF_SESSION' | 'MINIAPP' | 'ADMIN_MANUAL' | 'POINTS_REDEEM'
+
 export interface MallOrder {
   id: string
   orderNo: string
   status: OrderStatus
+  source?: OrderSource
   quantity: number
   unitPriceFen: number
   totalAmountFen: number
+  pointsCost?: number
   expireAt?: string
   paidAt?: string
   createdAt: string
   product?: Pick<MallProduct, 'id' | 'name' | 'slug' | 'coverImage'>
+  gift?: { id: string; name: string; coverImage?: string }
   addressSnapshot?: AddressSnapshot
 }
 

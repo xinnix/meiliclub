@@ -14,6 +14,8 @@ import { wechatKfRouter } from '../modules/wechat-kf/trpc/wechat-kf.router';
 import { landingStatsRouter } from '../modules/landing-track/trpc/landing-stats.router';
 import { productRouter } from '../modules/product/trpc/product.router';
 import { orderRouter } from '../modules/product/trpc/order.router';
+import { pointsRouter } from '../modules/points/trpc/points.router';
+import { settingsRouter } from '../modules/settings/trpc/settings.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -29,6 +31,8 @@ export const appRouter = router({
   landingStats: landingStatsRouter,
   product: productRouter,
   order: orderRouter,
+  points: pointsRouter,
+  settings: settingsRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -20,13 +20,23 @@ import { WechatKfModule } from './modules/wechat-kf/module';
 import { LandingTrackModule } from './modules/landing-track/module';
 import { ProductModule } from './modules/product/module';
 import { MallModule } from './modules/mall/module';
+import { PointsModule } from './modules/points/module';
 import { SidebarModule } from './modules/sidebar/module';
+import { SettingsModule } from './modules/settings/settings.module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { FileStorageService } from './shared/services/file-storage.service';
+import { OrderNoModule } from './common/order-no.module';
 
 @Module({
   imports: [
+    // 数据库模块（全局，必须在最前）
+    PrismaModule,
+    // 订单号生成（全局）：现金订单与积分兑换共用
+    OrderNoModule,
+    // 平台参数（全局）：以 SettingsAwareConfigService 覆盖 ConfigService（DB 优先 → env 兜底）。
+    // 必须在 ConfigModule.forRoot 之前注册——Nest 按注册顺序解析同 token 的全局 provider。
+    SettingsModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],
@@ -37,8 +47,6 @@ import { FileStorageService } from './shared/services/file-storage.service';
         limit: Number(process.env.RATE_LIMIT_GENERAL) || 100,
       },
     ]),
-    // 数据库模块（全局，必须在最前）
-    PrismaModule,
     // 基础模块
     AuthModule,
     UserModule,
@@ -53,6 +61,7 @@ import { FileStorageService } from './shared/services/file-storage.service';
     LandingTrackModule,
     ProductModule,
     MallModule,
+    PointsModule,
     SidebarModule,
   ],
   providers: [
