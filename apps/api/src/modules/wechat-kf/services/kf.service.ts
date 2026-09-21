@@ -609,9 +609,14 @@ export class WechatKfService implements OnModuleDestroy {
       });
       if (sent) return;
 
-      // 名片指向的企微成员（ WX_WORK_CONTACT_CARD_USERID，默认 xinnix）
-      const cardUserid =
-        this.configService.get<string>('WX_WORK_CONTACT_CARD_USERID', '') || 'xinnix';
+      // 名片指向的企微成员（WX_WORK_CONTACT_CARD_USERID，平台参数页配置；未配置则跳过引导）
+      const cardUserid = this.kfApiService.humanServicerUserid;
+      if (!cardUserid) {
+        this.logger.warn(
+          '未配置 WX_WORK_CONTACT_CARD_USERID，跳过企微联系人引导（可在管理后台「系统设置 → 平台参数 → 企业微信」填写）',
+        );
+        return;
+      }
 
       // 1. 取员工的「联系我」二维码（LiveCode 复用：按成员查活跃活码，无则创建）
       const { qrUrl, state } = await this.resolveEmployeeContactWay(cardUserid);
@@ -684,23 +689,35 @@ export class WechatKfService implements OnModuleDestroy {
       state,
       remark: '客服名片引导（自动创建）',
     });
-    const detail = await this.wecomApiService.getContactWay(accessToken, created.config_id);
-    const qrUrl = detail?.contact_way?.[0]?.qr_code;
-    if (!qrUrl) throw new Error(`未获取到二维码 URL: ${JSON.stringify(detail).slice(0, 120)}`);
+    try {
+      const detail = await this.wecomApiService.getContactWay(accessToken, created.config_id);
+      // 企微实际返回 contact_way 为单个对象（文档写的是数组），两种形状都兼容
+      const cw = detail?.contact_way;
+      const qrUrl = Array.isArray(cw) ? cw[0]?.qr_code : cw?.qr_code;
+      if (!qrUrl) throw new Error(`未获取到二维码 URL: ${JSON.stringify(detail).slice(0, 120)}`);
 
-    await this.prisma.liveCode.create({
-      data: {
-        name: `客服名片-${memberUserid}`,
-        state,
-        contactWayConfigId: created.config_id,
-        qrUrl,
-        memberUserids: [memberUserid],
-        autoTags: [],
-        status: 'ACTIVE',
-      },
-    });
+      await this.prisma.liveCode.create({
+        data: {
+          name: `客服名片-${memberUserid}`,
+          state,
+          contactWayConfigId: created.config_id,
+          qrUrl,
+          memberUserids: [memberUserid],
+          autoTags: [],
+          status: 'ACTIVE',
+        },
+      });
 
-    return { qrUrl, state };
+      return { qrUrl, state };
+    } catch (err) {
+      // 创建成功但查询/落库失败 → 回删企微侧配置，避免孤儿「联系我」堆积
+      try {
+        await this.wecomApiService.delContactWay(accessToken, created.config_id);
+      } catch (delErr: any) {
+        this.logger.warn(`孤儿活码回删失败 config_id=${created.config_id}: ${delErr.message}`);
+      }
+      throw err;
+    }
   }
 
   // ─── 工具方法 ───────────────────────────────────────────────

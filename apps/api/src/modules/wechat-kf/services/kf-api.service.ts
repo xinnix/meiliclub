@@ -33,6 +33,11 @@ export class WechatKfApiService {
     return this.wecomApiService.getKfServiceState(accessToken, openKfId, externalUserId);
   }
 
+  /** 名片指向 / 人工接待的企微成员 userid（WX_WORK_CONTACT_CARD_USERID，未配置时为空，调用侧跳过名片推送） */
+  get humanServicerUserid(): string {
+    return this.configService.get<string>('WX_WORK_CONTACT_CARD_USERID', '');
+  }
+
   async transKfServiceState(
     openKfId: string,
     externalUserId: string,
@@ -40,12 +45,14 @@ export class WechatKfApiService {
     servicerUserid?: string,
   ): Promise<any> {
     const accessToken = await this.getAccessToken();
+    // service_state=3（人工接待）企微要求 servicer_userid 必填，缺省回退到配置的人工成员
+    const servicer = servicerUserid ?? (serviceState === 3 ? this.humanServicerUserid : undefined);
     return this.wecomApiService.transKfServiceState(
       accessToken,
       openKfId,
       externalUserId,
       serviceState,
-      servicerUserid,
+      servicer,
     );
   }
 
