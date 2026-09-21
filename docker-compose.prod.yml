@@ -1,19 +1,18 @@
 # Docker Compose for Production
-# Usage: docker-compose -f docker-compose.prod.yml --env-file .env.prod up -d
+# Usage: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
 #
 # 生产环境部署配置
-# - 连接外部 PostgreSQL 数据库
-# - 包含健康检查和自动重启
-# - 日志和资源限制配置
-
-version: '3.8'
+# - 镜像由 CI 构建并推送至 ghcr.io/xinnix（见 .github/workflows/ci.yml）
+# - 连接外部 PostgreSQL 数据库（.env.prod 中的 DATABASE_URL）
+# - .env.prod 双重用途：compose 插值变量 + 容器运行时环境变量（模板见 .env.prod.example）
+# - 宿主机需预先准备 .env.prod 与 certs/（微信支付证书）
 
 services:
   api:
-    image: ${REGISTRY:-ghcr.io}/${IMAGE_NAME:-opencode}-api:${TAG:-latest}
-    container_name: ${PROJECT_NAME:-opencode}-api-prod
+    image: ghcr.io/xinnix/wesale-api:${TAG:-latest}
+    container_name: ${PROJECT_NAME:-wesale}-api-prod
     env_file:
-      - 1panel.env
+      - .env.prod
     environment:
       - TZ=Asia/Shanghai
     ports:
@@ -21,7 +20,7 @@ services:
     volumes:
       # 微信支付证书文件
       # 宿主机证书目录映射到容器内 /app/certs
-      # 1panel.env 中配置：
+      # .env.prod 中配置：
       # WX_PAY_PRIVATE_KEY_PATH=/app/certs/apiclient_key.pem
       # WX_PAY_PUBLIC_KEY_PATH=/app/certs/wechatpay_public_key.pem
       - ./certs:/app/certs:ro
@@ -35,10 +34,10 @@ services:
         max-file: '3'
 
   admin:
-    image: ${REGISTRY:-ghcr.io}/${IMAGE_NAME:-opencode}-admin:${TAG:-latest}
-    container_name: ${PROJECT_NAME:-opencode}-admin-prod
+    image: ghcr.io/xinnix/wesale-admin:${TAG:-latest}
+    container_name: ${PROJECT_NAME:-wesale}-admin-prod
     env_file:
-      - 1panel.env
+      - .env.prod
     environment:
       - TZ=Asia/Shanghai
     ports:
@@ -54,16 +53,14 @@ services:
         max-file: '3'
 
   landing:
-    image: ${REGISTRY:-ghcr.io}/${IMAGE_NAME:-opencode}-landing:${TAG:-latest}
-    container_name: ${PROJECT_NAME:-opencode}-landing-prod
+    image: ghcr.io/xinnix/wesale-landing:${TAG:-latest}
+    container_name: ${PROJECT_NAME:-wesale}-landing-prod
     env_file:
-      - 1panel.env
+      - .env.prod
     environment:
       - TZ=Asia/Shanghai
-      - NEXT_PUBLIC_KF_URL=${NEXT_PUBLIC_KF_URL:-}
-      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://api:3000}
     ports:
-      - '${LANDING_PORT:-3001}:3001'
+      - '${LANDING_PORT:-3002}:3001'
     depends_on:
       - api
     networks:
