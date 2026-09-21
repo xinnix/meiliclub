@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
+import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 
 interface MemberPayload {
   sub: string; // 企微成员 userid
@@ -23,7 +24,7 @@ export class MemberJwtGuard implements CanActivate {
 
     const token = authHeader.split(' ')[1];
     try {
-      const secret = process.env.JWT_SECRET || 'your-super-secret-jwt-key-change-in-production';
+      const secret = process.env.JWT_SECRET || JWT_DEV_FALLBACK_SECRET;
       const payload = jwt.verify(token, secret) as MemberPayload;
 
       if (payload.type !== 'member' || !payload.sub || !payload.corpId) {

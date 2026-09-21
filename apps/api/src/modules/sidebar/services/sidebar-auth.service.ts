@@ -5,6 +5,7 @@ import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
+import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 
 const WECOM_OAUTH_AUTHORIZE = 'https://open.weixin.qq.com/connect/oauth2/authorize';
 
@@ -108,7 +109,7 @@ export class SidebarAuthService {
 
   /** 短期 Member JWT（type=member，默认 2h，无 refresh——过期重走 OAuth 静默授权） */
   signMemberToken(userId: string, corpId: string): string {
-    const secret = process.env.JWT_SECRET || 'your-super-secret-jwt-key-change-in-production';
+    const secret = process.env.JWT_SECRET || JWT_DEV_FALLBACK_SECRET;
     const expiresIn = this.config.get<string>('MEMBER_JWT_EXPIRES_IN', '2h');
     const options: jwt.SignOptions = { expiresIn: expiresIn as jwt.SignOptions['expiresIn'] };
     return jwt.sign({ sub: userId, corpId, type: 'member' }, secret, options);

@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 // 🔥 使用 @opencode/shared 的 Zod schema
 import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@opencode/shared';
+import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 
 // Helper functions
 function generateAccessToken(
@@ -19,11 +20,9 @@ function generateAccessToken(
   type: 'admin' | 'user' = 'user',
 ): string {
   const jwt = require('jsonwebtoken');
-  return jwt.sign(
-    { sub: userId, email, type },
-    process.env.JWT_SECRET || 'your-secret-key-change-in-production',
-    { expiresIn: process.env.JWT_EXPIRES_IN || '1h' },
-  );
+  return jwt.sign({ sub: userId, email, type }, process.env.JWT_SECRET || JWT_DEV_FALLBACK_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || '1h',
+  });
 }
 
 function generateRefreshToken(): string {
