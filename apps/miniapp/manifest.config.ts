@@ -1,4 +1,19 @@
+import process from 'node:process'
 import { defineManifestConfig } from '@uni-helper/vite-plugin-uni-manifest'
+import { loadEnv } from 'vite'
+
+// 构建期读取小程序 AppID：优先 apps/miniapp/.env* 的 WX_APP_ID（.env.local 优先级最高）
+const env = loadEnv(
+  process.env.NODE_ENV === 'production' ? 'production' : 'development',
+  process.cwd(),
+  '',
+)
+const wxAppId = env.WX_APP_ID || ''
+if (!wxAppId) {
+  console.warn(
+    '[manifest] 未配置 WX_APP_ID，微信小程序将使用空 appid 打包。请在 apps/miniapp/.env.local 设置 WX_APP_ID',
+  )
+}
 
 export default defineManifestConfig({
   'name': 'weSale',
@@ -52,7 +67,7 @@ export default defineManifestConfig({
   'quickapp': {},
   /* 小程序特有相关 */
   'mp-weixin': {
-    appid: 'wxacce6f6c13cad920',
+    appid: wxAppId,
     setting: {
       urlCheck: false,
     },

@@ -23,7 +23,7 @@ export default defineUniPages({
         navigationStyle: 'default',
         navigationBarBackgroundColor: '#F5FAFF',
         navigationBarTextStyle: 'black',
-        navigationBarTitleText: '个人中心',
+        navigationBarTitleText: '我的',
       },
     },
     {
@@ -49,6 +49,32 @@ export default defineUniPages({
       },
     },
   ],
+  tabBar: {
+    color: '#6e7881',
+    selectedColor: '#00aeef',
+    backgroundColor: '#ffffff',
+    borderStyle: 'white',
+    list: [
+      {
+        pagePath: 'pages/index',
+        text: '首页',
+        iconPath: 'static/tabbar/home.png',
+        selectedIconPath: 'static/tabbar/home-active.png',
+      },
+      {
+        pagePath: 'pages/order/list',
+        text: '订单',
+        iconPath: 'static/tabbar/orders.png',
+        selectedIconPath: 'static/tabbar/orders-active.png',
+      },
+      {
+        pagePath: 'pages/profile/index',
+        text: '我的',
+        iconPath: 'static/tabbar/mine.png',
+        selectedIconPath: 'static/tabbar/mine-active.png',
+      },
+    ],
+  },
   globalStyle: {
     backgroundColor: '@bgColor',
     backgroundColorBottom: '@bgColorBottom',

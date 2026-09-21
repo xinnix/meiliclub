@@ -2,7 +2,6 @@
 import type { MallProduct } from '@/api/mall'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { onMounted, ref } from 'vue'
-import { authApi } from '@/api/auth'
 import { formatPrice, productApi } from '@/api/mall'
 
 definePage({
@@ -15,7 +14,6 @@ definePage({
 
 const statusBarHeight = ref(0)
 const isLoggedIn = ref(false)
-const userInfo = ref<any>(null)
 const products = ref<MallProduct[]>([])
 const loading = ref(true)
 
@@ -27,18 +25,6 @@ onMounted(() => {
 onShow(async () => {
   const token = uni.getStorageSync('token')
   isLoggedIn.value = !!token
-
-  if (token && !userInfo.value) {
-    try {
-      const res = await authApi.getProfile()
-      if (res.data) {
-        userInfo.value = res.data
-        uni.setStorageSync('userInfo', res.data)
-      }
-    } catch (error) {
-      console.error('获取用户信息失败:', error)
-    }
-  }
 
   await loadProducts()
 })
@@ -65,14 +51,6 @@ function goToLogin() {
   uni.navigateTo({ url: '/pages/login' })
 }
 
-function goToProfile() {
-  uni.navigateTo({ url: '/pages/profile/index' })
-}
-
-function goToOrders() {
-  uni.navigateTo({ url: '/pages/order/list' })
-}
-
 function goToDetail(product: MallProduct) {
   uni.navigateTo({ url: `/pages/product/detail?slug=${product.slug}` })
 }
@@ -87,15 +65,7 @@ function goToDetail(product: MallProduct) {
     >
       <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
       <view class="flex items-center gap-4">
-        <view v-if="isLoggedIn" @tap="goToOrders">
-          <text class="text-sm text-on-surface font-medium"> 我的订单 </text>
-        </view>
-        <view v-if="isLoggedIn" @tap="goToProfile">
-          <text class="text-sm text-on-surface font-medium">
-            {{ userInfo?.username || '用户' }}
-          </text>
-        </view>
-        <view v-else @tap="goToLogin">
+        <view v-if="!isLoggedIn" @tap="goToLogin">
           <text class="text-sm text-primary font-bold"> 登录 </text>
         </view>
       </view>

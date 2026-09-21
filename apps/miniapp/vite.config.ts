@@ -14,6 +14,12 @@ import UniPolyfill from 'vite-plugin-uni-polyfill'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd())
 
+  if (mode === 'production' && !env.VITE_API_BASE_URL) {
+    console.warn(
+      '[vite] 生产构建未设置 VITE_API_BASE_URL，小程序将回落请求 http://localhost:3000/api。请在 apps/miniapp/.env.production 配置公网 API 地址',
+    )
+  }
+
   return {
     define: {
       'import.meta.env.VITE_API_BASE_URL': JSON.stringify(env.VITE_API_BASE_URL),
