@@ -112,6 +112,24 @@ async function main() {
       }),
     ),
 
+    // 平台参数（系统设置）permissions
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'setting', action } },
+        update: {},
+        create: {
+          resource: 'setting',
+          action,
+          description: {
+            create: '创建平台参数',
+            read: '查看平台参数',
+            update: '更新平台参数',
+            delete: '删除平台参数',
+          }[action],
+        },
+      }),
+    ),
+
     // Product CRUD
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -131,7 +149,7 @@ async function main() {
     ),
 
     // Order 权限
-    ...['read', 'ship', 'refund'].map((action) =>
+    ...['read', 'ship', 'refund', 'cancel'].map((action) =>
       prisma.permission.upsert({
         where: { resource_action: { resource: 'order', action } },
         update: {},
@@ -142,6 +160,59 @@ async function main() {
             read: '查看订单',
             ship: '订单发货',
             refund: '订单退款',
+            cancel: '取消兑换退积分',
+          }[action],
+        },
+      }),
+    ),
+
+    // Gift CRUD（积分礼品）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'gift', action } },
+        update: {},
+        create: {
+          resource: 'gift',
+          action,
+          description: {
+            create: '创建礼品',
+            read: '查看礼品',
+            update: '更新礼品',
+            delete: '删除礼品',
+          }[action],
+        },
+      }),
+    ),
+
+    // Level CRUD（会员等级）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'level', action } },
+        update: {},
+        create: {
+          resource: 'level',
+          action,
+          description: {
+            create: '创建等级',
+            read: '查看等级',
+            update: '更新等级',
+            delete: '删除等级',
+          }[action],
+        },
+      }),
+    ),
+
+    // Points 权限（积分流水查看 + 手动调分）
+    ...['read', 'adjust'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'points', action } },
+        update: {},
+        create: {
+          resource: 'points',
+          action,
+          description: {
+            read: '查看积分流水',
+            adjust: '手动调分',
           }[action],
         },
       }),
@@ -220,6 +291,11 @@ async function main() {
       where: { resource_action: { resource: 'menu', action: 'livecode' } },
       update: {},
       create: { resource: 'menu', action: 'livecode', description: '活码管理菜单' },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'settings' } },
+      update: {},
+      create: { resource: 'menu', action: 'settings', description: '平台参数菜单' },
     }),
   ]);
 
@@ -331,98 +407,116 @@ async function main() {
   // ============================================
   // 4. Demo Admin Users
   // ============================================
-  console.log('Creating demo admin users...');
+  // 生产环境安全守卫：demo 账号使用弱密码，禁止静默创建。
+  // 需要初始化管理员时显式设置 SEED_BOOTSTRAP_PASSWORD（可配 SEED_BOOTSTRAP_EMAIL）。
+  const isProduction = process.env.NODE_ENV === 'production';
+  const bootstrapEmail = process.env.SEED_BOOTSTRAP_EMAIL || 'superadmin@example.com';
+  const bootstrapPassword = process.env.SEED_BOOTSTRAP_PASSWORD;
 
-  const passwordHash = await bcrypt.hash('password123', 10);
+  if (isProduction && !bootstrapPassword) {
+    console.log(
+      '⏭️  [seed] NODE_ENV=production 且未设置 SEED_BOOTSTRAP_PASSWORD，跳过演示账号创建。' +
+        '如需初始化管理员，请设置 SEED_BOOTSTRAP_EMAIL / SEED_BOOTSTRAP_PASSWORD 后重跑 seed。',
+    );
+  } else {
+    console.log('Creating demo admin users...');
 
-  await prisma.admin.upsert({
-    where: { email: 'superadmin@example.com' },
-    update: {},
-    create: {
-      username: 'superadmin',
-      email: 'superadmin@example.com',
-      passwordHash,
-      firstName: 'Super',
-      lastName: 'Admin',
-      roles: {
-        create: { roleId: superAdminRole.id },
+    const passwordHash = await bcrypt.hash(bootstrapPassword || 'password123', 10);
+
+    await prisma.admin.upsert({
+      where: { email: bootstrapEmail },
+      update: {},
+      create: {
+        username: bootstrapEmail.split('@')[0],
+        email: bootstrapEmail,
+        passwordHash,
+        firstName: 'Super',
+        lastName: 'Admin',
+        roles: {
+          create: { roleId: superAdminRole.id },
+        },
       },
-    },
-  });
+    });
 
-  await prisma.admin.upsert({
-    where: { email: 'admin@example.com' },
-    update: {},
-    create: {
-      username: 'admin',
-      email: 'admin@example.com',
-      passwordHash,
-      firstName: 'Admin',
-      lastName: 'User',
-      roles: {
-        create: { roleId: adminRole.id },
-      },
-    },
-  });
+    if (bootstrapPassword) {
+      console.log(`✅ Created bootstrap admin: ${bootstrapEmail}`);
+    } else {
+      await prisma.admin.upsert({
+        where: { email: 'admin@example.com' },
+        update: {},
+        create: {
+          username: 'admin',
+          email: 'admin@example.com',
+          passwordHash,
+          firstName: 'Admin',
+          lastName: 'User',
+          roles: {
+            create: { roleId: adminRole.id },
+          },
+        },
+      });
 
-  await prisma.admin.upsert({
-    where: { email: 'viewer@example.com' },
-    update: {},
-    create: {
-      username: 'viewer',
-      email: 'viewer@example.com',
-      passwordHash,
-      firstName: 'Viewer',
-      lastName: 'Admin',
-      roles: {
-        create: { roleId: viewerRole.id },
-      },
-    },
-  });
+      await prisma.admin.upsert({
+        where: { email: 'viewer@example.com' },
+        update: {},
+        create: {
+          username: 'viewer',
+          email: 'viewer@example.com',
+          passwordHash,
+          firstName: 'Viewer',
+          lastName: 'Admin',
+          roles: {
+            create: { roleId: viewerRole.id },
+          },
+        },
+      });
 
-  console.log('✅ Created 3 demo admin users');
+      console.log('✅ Created 3 demo admin users');
 
-  // ============================================
-  // 5. Demo Miniapp Users
-  // ============================================
-  console.log('Creating demo miniapp users...');
+      // ============================================
+      // 5. Demo Miniapp Users
+      // ============================================
+      console.log('Creating demo miniapp users...');
 
-  await prisma.user.upsert({
-    where: { username: 'user' },
-    update: {},
-    create: {
-      username: 'user',
-      email: 'user@example.com',
-      passwordHash,
-      nickname: '测试用户',
-      phone: '13800138000',
-    },
-  });
+      await prisma.user.upsert({
+        where: { username: 'user' },
+        update: {},
+        create: {
+          username: 'user',
+          email: 'user@example.com',
+          passwordHash,
+          nickname: '测试用户',
+          phone: '13800138000',
+        },
+      });
 
-  await prisma.user.upsert({
-    where: { username: 'user2' },
-    update: {},
-    create: {
-      username: 'user2',
-      email: 'user2@example.com',
-      passwordHash,
-      nickname: '测试用户2',
-    },
-  });
+      await prisma.user.upsert({
+        where: { username: 'user2' },
+        update: {},
+        create: {
+          username: 'user2',
+          email: 'user2@example.com',
+          passwordHash,
+          nickname: '测试用户2',
+        },
+      });
 
-  console.log('✅ Created 2 demo miniapp users');
+      console.log('✅ Created 2 demo miniapp users');
+
+      console.log('');
+      console.log('管理端测试账号 (password: password123):');
+      console.log('  - superadmin@example.com (超级管理员)');
+      console.log('  - admin@example.com (管理员)');
+      console.log('  - viewer@example.com (访客)');
+      console.log('');
+      console.log('小程序测试账号 (password: password123):');
+      console.log('  - user@example.com');
+      console.log('  - user2@example.com');
+    }
+  }
 
   console.log('');
   console.log('🎉 Seed completed!');
-  console.log('');
-  console.log('管理端测试账号 (password: password123):');
-  console.log('  - superadmin@example.com (超级管理员)');
-  console.log('  - admin@example.com (管理员)');
-  console.log('  - viewer@example.com (访客)');
-  console.log('');
-  console.log('小程序测试账号 (password: password123):');
-  console.log('  - user@example.com');
-  console.log('  - user2@example.com');
 }
 
 main()
