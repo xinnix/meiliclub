@@ -1,6 +1,8 @@
 import { QRCodeSVG } from 'qrcode.react';
 
-const KF_URL = process.env.NEXT_PUBLIC_KF_URL || 'https://work.weixin.qq.com/kfid/';
+import { DEFAULT_KF_URL } from '@/lib/wechat';
+
+const KF_URL = process.env.NEXT_PUBLIC_KF_URL || DEFAULT_KF_URL;
 
 type Props = {
   /** 是否运行在微信内置浏览器：是则展示直达按钮，否则展示扫码卡 */
