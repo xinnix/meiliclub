@@ -1,31 +1,35 @@
+const NAV = [
+  { href: '#product', label: '产品' },
+  { href: '#paradigms', label: '范式' },
+  { href: '#trust', label: '边界' },
+];
+
 export default function Header() {
   return (
-    <header className="fixed left-0 right-0 top-0 z-40 border-b border-gray-100/60 bg-white/80 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-5 md:h-16">
-        <a href="/" className="flex items-center gap-2">
-          <span className="text-base font-semibold tracking-tight text-gray-950">weSale</span>
+    <header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-night-950/85 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 sm:px-6 md:h-16 lg:px-8">
+        <a href="/" className="flex items-baseline gap-2.5">
+          <span className="text-base font-semibold tracking-tight text-white">weSale</span>
+          <span className="hidden text-xs text-brand-300/80 sm:inline">AI 原生私域系统</span>
         </a>
 
         <nav className="hidden items-center gap-8 md:flex" aria-label="主导航">
-          <a
-            href="#features"
-            className="text-sm text-gray-600 transition-colors hover:text-gray-950"
-          >
-            功能
-          </a>
-          <a
-            href="#pricing"
-            className="text-sm text-gray-600 transition-colors hover:text-gray-950"
-          >
-            定价
-          </a>
+          {NAV.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="text-sm text-brand-100/70 transition-colors hover:text-white"
+            >
+              {item.label}
+            </a>
+          ))}
         </nav>
 
         <a
-          href="#pricing"
-          className="rounded-lg bg-gray-950 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-gray-800 active:scale-95"
+          href="#experience"
+          className="rounded-lg bg-white px-4 py-1.5 text-sm font-medium text-night-950 transition-colors hover:bg-brand-50 active:scale-95"
         >
-          免费试用
+          体验入口
         </a>
       </div>
     </header>

@@ -5,6 +5,9 @@ module.exports = {
     extend: {
       fontFamily: {
         sans: ['PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', 'Arial', 'sans-serif'],
+        // 衬线只用于少数"人性时刻"：范式转变的"到"句、信任承诺、slogan 回响。
+        // 使用系统宋体栈，避免在中国网络环境加载外部字体。
+        serif: ['Songti SC', 'STSong', 'Noto Serif SC', 'SimSun', 'Georgia', 'serif'],
       },
       colors: {
         brand: {
@@ -19,6 +22,12 @@ module.exports = {
           800: '#1e40af',
           900: '#1e3a8a',
           950: '#172554',
+        },
+        // 与 brand-950（#172554）同色相的深墨蓝，用作全页深色版面（Hero / CTA / 页脚）
+        night: {
+          800: '#1D2A57',
+          900: '#131D42',
+          950: '#0A1026',
         },
       },
       animation: {

@@ -7,10 +7,22 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* 中文避头尾：句号、逗号不落在行首 */
+    line-break: strict;
   }
 
   body {
     @apply bg-white text-gray-900;
+  }
+
+  /* 锚点跳转时为固定头部留出空间 */
+  section[id] {
+    scroll-margin-top: 5rem;
+  }
+
+  ::selection {
+    background-color: #2563eb;
+    color: #fff;
   }
 
   /* Ensure proper tap target sizing on mobile */
@@ -20,11 +32,31 @@
       min-height: 44px;
     }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
 @layer utilities {
   /* WeChat in-app browser safe area insets */
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* 行尾标点悬挂：占位宽度归零，字面溢入页边距（用于大标题行尾的，与。） */
+  .hang-punct {
+    display: inline-block;
+    width: 0;
+    overflow: visible;
   }
 }

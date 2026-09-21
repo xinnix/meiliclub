@@ -1,84 +1,68 @@
 'use client';
 
-import { isWechatBrowser, openWechatKf } from '@/lib/wechat';
-import { QRCodeSVG } from 'qrcode.react';
-import { useCallback, useEffect, useState } from 'react';
+import QrExperienceCard from '@/components/QrExperienceCard';
+import { useWechatKf } from '@/hooks/useWechatKf';
 
 export default function HeroSection() {
-  const [inWechat, setInWechat] = useState(false);
-
-  useEffect(() => {
-    setInWechat(isWechatBrowser());
-  }, []);
-
-  const handleCta = useCallback(() => {
-    if (inWechat) openWechatKf();
-  }, [inWechat]);
-
-  const kfUrl = process.env.NEXT_PUBLIC_KF_URL || 'https://work.weixin.qq.com/kfid/';
+  const { inWechat, openKf } = useWechatKf();
 
   return (
-    <section className="bg-white pb-20 pt-32 md:pt-40">
-      <div className="mx-auto max-w-5xl px-5">
-        <div className="grid items-center gap-12 md:grid-cols-[1.2fr_1fr] md:gap-16">
-          {/* Copy */}
+    <section className="relative overflow-hidden bg-night-950 pb-20 pt-32 text-white md:pb-28 md:pt-44">
+      {/* 氛围层：顶部品牌光晕 + 细制图网格（理解是一部逐渐变厚的档案，蓝图是它的隐喻） */}
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <div className="absolute inset-x-0 top-0 h-[480px] bg-[radial-gradient(60%_100%_at_50%_0%,rgba(37,99,235,0.28),transparent_70%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(ellipse_75%_65%_at_50%_35%,black_30%,transparent_78%)]" />
+      </div>
+
+      <div className="relative mx-auto max-w-6xl px-5 sm:px-6 lg:px-8">
+        <div className="grid items-center gap-14 lg:grid-cols-[1.25fr_1fr] lg:gap-20">
+          {/* 主张 */}
           <div>
-            <h1 className="text-4xl font-semibold leading-[1.15] tracking-tight text-gray-950 md:text-6xl">
-              在微信里，
+            <p className="animate-fade-in-up font-mono text-xs tracking-[0.25em] text-brand-300/90 opacity-0">
+              WESALE · AI 原生私域系统
+            </p>
+            <h1 className="animate-fade-in-up mt-6 text-5xl font-semibold leading-[1.15] tracking-tight text-white opacity-0 [animation-delay:80ms] md:text-7xl">
+              理解在前<span className="hang-punct">，</span>
               <br />
-              雇一个 <span className="text-brand-600">AI 销售</span>。
+              交易在后<span className="hang-punct">。</span>
             </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-gray-600 md:text-xl">
-              7×24 自动接待客户、推荐商品、完成支付。
-              <br />
-              每条对话都可能变成订单。
+            <p className="animate-fade-in-up mt-7 max-w-xl text-base leading-relaxed text-brand-100/85 opacity-0 [animation-delay:160ms] md:text-lg">
+              weSale 是面向电商与私域商家的 AI 原生私域系统：在顾客授权下，用 AI
+              持续理解顾客、服务顾客，并在合适的时机完成交易。
             </p>
 
-            <div className="mt-10 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+            <div className="animate-fade-in-up mt-10 flex flex-col gap-4 opacity-0 [animation-delay:240ms] sm:flex-row sm:items-center">
               {inWechat ? (
                 <button
-                  onClick={handleCta}
-                  className="inline-flex h-12 items-center rounded-lg bg-gray-950 px-7 text-base font-medium text-white transition-colors hover:bg-gray-800 active:scale-[0.98]"
+                  onClick={openKf}
+                  className="inline-flex h-12 items-center justify-center rounded-lg bg-white px-7 text-base font-medium text-night-950 transition-colors hover:bg-brand-50 active:scale-[0.98]"
                 >
-                  立即体验
+                  立即体验 AI 接待
                 </button>
               ) : (
                 <a
-                  href="#pricing"
-                  className="inline-flex h-12 items-center rounded-lg bg-gray-950 px-7 text-base font-medium text-white transition-colors hover:bg-gray-800 active:scale-[0.98]"
+                  href="#product"
+                  className="inline-flex h-12 items-center justify-center rounded-lg bg-white px-7 text-base font-medium text-night-950 transition-colors hover:bg-brand-50 active:scale-[0.98]"
                 >
-                  查看方案
+                  了解产品能力
                 </a>
               )}
               <a
-                href="#features"
-                className="inline-flex h-12 items-center px-2 text-base font-medium text-gray-700 transition-colors hover:text-gray-950"
+                href="#shift"
+                className="inline-flex h-12 items-center px-2 text-base font-medium text-brand-200 transition-colors hover:text-white"
               >
-                了解功能 →
+                先看这条公式 →
               </a>
             </div>
 
-            <p className="mt-8 text-sm text-gray-500">14 天免费试用 · 无需绑定信用卡</p>
+            <p className="animate-fade-in-up mt-9 text-xs leading-relaxed text-brand-200/70 opacity-0 [animation-delay:320ms] md:text-sm">
+              微信客服 AI 全自动接待 · 企微侧边栏销售 Copilot · 会员积分与活码归因
+            </p>
           </div>
 
-          {/* QR card */}
-          <div className="mx-auto w-full max-w-sm md:mx-0">
-            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-              <div className="aspect-square w-full overflow-hidden rounded-xl bg-white">
-                <QRCodeSVG
-                  value={kfUrl}
-                  size={320}
-                  level="M"
-                  bgColor="#ffffff"
-                  fgColor="#0a0a0a"
-                  className="h-full w-full"
-                />
-              </div>
-              <p className="mt-4 text-center text-sm font-medium text-gray-900">
-                微信扫码，立即体验
-              </p>
-              <p className="mt-1 text-center text-xs text-gray-500">添加客服后，5 分钟完成接入</p>
-            </div>
+          {/* 体验入口卡 */}
+          <div className="animate-fade-in-up mx-auto w-full max-w-sm opacity-0 [animation-delay:320ms] lg:mx-0 lg:justify-self-end">
+            <QrExperienceCard inWechat={inWechat} onOpen={openKf} />
           </div>
         </div>
       </div>

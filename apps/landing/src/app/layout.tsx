@@ -5,34 +5,35 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
-  themeColor: '#172554',
+  themeColor: '#0A1026',
 };
 
 export const metadata: Metadata = {
-  title: 'weSale — AI 销售助手，7×24 自动成交',
+  title: 'weSale — 理解在前，交易在后｜AI 原生私域系统',
   description:
-    'weSale 是 AI 驱动的微信销售助手，自动接待客户、智能推荐商品、即时完成支付，让你的每一条对话都变成订单。',
+    'weSale 是面向电商与私域商家的 AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。微信客服 AI 全自动接待，企微侧边栏 Copilot 人工确认发送。',
   keywords: [
-    'AI销售',
-    '微信销售',
-    '智能客服',
-    '自动成交',
+    'AI原生私域',
+    '私域系统',
+    '企微侧边栏',
+    '销售Copilot',
+    '微信客服',
+    'AI接待',
+    '会员积分',
+    '渠道归因',
     '微信支付',
-    '电商AI',
-    '销售助手',
-    '私域运营',
   ],
   openGraph: {
     type: 'website',
     locale: 'zh_CN',
     siteName: 'weSale',
-    title: 'weSale — AI 销售助手，7×24 自动成交',
-    description: 'AI 驱动的微信销售助手，自动接待客户、智能推荐商品、即时完成支付。',
+    title: 'weSale — 理解在前，交易在后',
+    description: 'AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'weSale — AI 销售助手，7×24 自动成交',
-    description: 'AI 驱动的微信销售助手，自动接待客户、智能推荐商品、即时完成支付。',
+    title: 'weSale — 理解在前，交易在后',
+    description: 'AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。',
   },
   robots: {
     index: true,
@@ -44,9 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="zh-CN">
       <head>
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        {/* Preconnect for performance */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
       </head>
       <body className="min-h-screen font-sans">{children}</body>
     </html>
