@@ -197,6 +197,9 @@ jobs:
           tags: ${{ steps.meta-landing.outputs.tags }}
           labels: ${{ steps.meta-landing.outputs.labels }}
           target: production
+          build-args: |
+            NEXT_PUBLIC_KF_URL=${{ secrets.NEXT_PUBLIC_KF_URL }}
+            NEXT_PUBLIC_TRACK_ENDPOINT=${{ secrets.NEXT_PUBLIC_TRACK_ENDPOINT }}
 
       - name: Deployment summary
         run: |

@@ -33,6 +33,12 @@ FROM base AS builder
 WORKDIR /app
 COPY . .
 
+# NEXT_PUBLIC_* 变量在 next build 时内联进客户端产物（未设置时走代码内 fallback）
+ARG NEXT_PUBLIC_KF_URL
+ARG NEXT_PUBLIC_TRACK_ENDPOINT
+ENV NEXT_PUBLIC_KF_URL=${NEXT_PUBLIC_KF_URL} \
+    NEXT_PUBLIC_TRACK_ENDPOINT=${NEXT_PUBLIC_TRACK_ENDPOINT}
+
 # Build landing（output: 'standalone' 由 next.config.js 声明）
 RUN pnpm --filter landing build
 
