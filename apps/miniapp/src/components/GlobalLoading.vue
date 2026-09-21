@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 
 interface Props {
-  visible: boolean
+  visible?: boolean
   text?: string
 }
 

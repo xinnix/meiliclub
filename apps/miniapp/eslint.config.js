@@ -17,6 +17,8 @@ export default (async () => {
       'style/operator-linebreak': 'off',
       'style/arrow-parens': 'off',
       'antfu/if-newline': 'off',
+      // eslint-config-prettier 不认识 style/ 前缀键名，需手动关闭
+      'style/member-delimiter-style': 'off',
     },
   })
   configs.push(prettierConfig)
