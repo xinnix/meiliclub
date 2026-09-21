@@ -1,6 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useOne } from '@refinedev/core';
-import { Card, Descriptions, Button, Spin, Typography } from 'antd';
+import { Card, Descriptions, Button, Spin, Typography, Tag } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { OrderStatusTag } from '../components/OrderStatusTag';
 
@@ -9,6 +9,13 @@ const billingCycleLabels: Record<string, string> = {
   MONTHLY: '月付',
   YEARLY: '年付',
   LIFETIME: '终身',
+};
+
+const sourceLabels: Record<string, string> = {
+  KF_SESSION: 'KF 会话',
+  MINIAPP: '小程序',
+  ADMIN_MANUAL: '后台手工',
+  POINTS_REDEEM: '积分兑换',
 };
 
 export function OrderDetailPage() {
@@ -20,6 +27,18 @@ export function OrderDetailPage() {
 
   if (isLoading) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
   if (!order) return <Typography.Text>订单不存在</Typography.Text>;
+
+  const addressSnapshot = order.addressSnapshot as
+    | {
+        receiver?: string;
+        phone?: string;
+        province?: string;
+        city?: string;
+        district?: string;
+        detail?: string;
+      }
+    | null
+    | undefined;
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', padding: '24px 0' }}>
@@ -37,20 +56,62 @@ export function OrderDetailPage() {
           <Descriptions.Item label="状态">
             <OrderStatusTag status={order.status} />
           </Descriptions.Item>
-          <Descriptions.Item label="金额">
-            ¥{(order.totalAmountFen / 100).toFixed(2)}
+          <Descriptions.Item label="来源">
+            <Tag color={order.source === 'POINTS_REDEEM' ? 'orange' : 'blue'}>
+              {sourceLabels[order.source] || order.source}
+            </Tag>
           </Descriptions.Item>
           <Descriptions.Item label="数量">{order.quantity}</Descriptions.Item>
+          <Descriptions.Item label="金额">
+            {order.source === 'POINTS_REDEEM' ? (
+              <span style={{ color: '#fa8c16' }}>{order.pointsCost ?? 0} 积分</span>
+            ) : (
+              `¥${(order.totalAmountFen / 100).toFixed(2)}`
+            )}
+          </Descriptions.Item>
           <Descriptions.Item label="客户">{order.contact?.nickname || '-'}</Descriptions.Item>
-          <Descriptions.Item label="产品">{order.product?.name || '-'}</Descriptions.Item>
           <Descriptions.Item label="下单时间">
             {new Date(order.createdAt).toLocaleString('zh-CN')}
           </Descriptions.Item>
           <Descriptions.Item label="支付时间">
             {order.paidAt ? new Date(order.paidAt).toLocaleString('zh-CN') : '-'}
           </Descriptions.Item>
+          {(order.shipCompany || order.shipNo) && (
+            <>
+              <Descriptions.Item label="物流公司">{order.shipCompany || '-'}</Descriptions.Item>
+              <Descriptions.Item label="物流单号">{order.shipNo || '-'}</Descriptions.Item>
+            </>
+          )}
         </Descriptions>
       </Card>
+
+      {order.source === 'POINTS_REDEEM' && order.gift && (
+        <Card title="礼品信息" style={{ marginBottom: 16 }}>
+          <Descriptions column={2} bordered size="small">
+            <Descriptions.Item label="礼品名称">{order.gift.name}</Descriptions.Item>
+            <Descriptions.Item label="消耗积分">{order.pointsCost ?? 0} 积分</Descriptions.Item>
+          </Descriptions>
+        </Card>
+      )}
+
+      {order.source === 'POINTS_REDEEM' && addressSnapshot && (
+        <Card title="收货地址" style={{ marginBottom: 16 }}>
+          <Descriptions column={2} bordered size="small">
+            <Descriptions.Item label="收货人">{addressSnapshot.receiver || '-'}</Descriptions.Item>
+            <Descriptions.Item label="联系电话">{addressSnapshot.phone || '-'}</Descriptions.Item>
+            <Descriptions.Item label="地址" span={2}>
+              {[
+                addressSnapshot.province,
+                addressSnapshot.city,
+                addressSnapshot.district,
+                addressSnapshot.detail,
+              ]
+                .filter(Boolean)
+                .join(' ') || '-'}
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+      )}
 
       {(order.status === 'REFUNDING' || order.status === 'REFUNDED') && (
         <Card title="退款信息" style={{ marginBottom: 16 }}>

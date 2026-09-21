@@ -73,7 +73,7 @@ export const ContactListPage = () => {
   ];
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px' }}>
+    <div style={{ padding: '24px' }}>
       <List>
         <Card>
           <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>客户管理</h1>

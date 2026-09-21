@@ -71,7 +71,6 @@ export interface StandardListPageProps<T = Record<string, unknown>> {
   // 可选配置
   formComponent?: React.ComponentType<FormProps>; // 创建/编辑表单组件
   formWidth?: number; // Modal 宽度（默认600）
-  maxWidth?: number; // 页面容器宽度（默认1200）
 
   // 搜索/筛选配置
   searchFields?: SearchFieldConfig[]; // 搜索字段配置

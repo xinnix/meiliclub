@@ -406,7 +406,7 @@ export const AdminListPage = () => {
   ];
 
   return (
-    <div style={{ maxWidth: 1600, margin: '0 auto', padding: '24px' }}>
+    <div style={{ padding: '24px' }}>
       <List>
         <Card>
           <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>

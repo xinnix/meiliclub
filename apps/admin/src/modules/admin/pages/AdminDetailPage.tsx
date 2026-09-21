@@ -214,7 +214,7 @@ export const AdminDetailPage = () => {
   ];
 
   return (
-    <div style={{ maxWidth: 1400, margin: '0 auto', padding: '24px' }}>
+    <div style={{ padding: '24px' }}>
       <Card>
         <Space style={{ marginBottom: 16 }}>
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/admins')}>

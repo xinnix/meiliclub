@@ -48,7 +48,7 @@ export const KfAccountListPage = () => {
   ];
 
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px' }}>
+    <div style={{ padding: '24px' }}>
       <Card>
         <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>客服账号</h1>
         <Table

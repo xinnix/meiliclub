@@ -25,7 +25,6 @@ export function StandardDetailPage<T extends Record<string, any> = any>(
 ) {
   const {
     resource,
-    maxWidth = 1200,
     headerType = 'simple',
     titleField = 'name',
     avatarField,
@@ -82,7 +81,7 @@ export function StandardDetailPage<T extends Record<string, any> = any>(
 
   if (isLoading) {
     return (
-      <div style={{ maxWidth, margin: '0 auto', padding: '24px' }}>
+      <div style={{ padding: '24px' }}>
         <Card>
           <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />
         </Card>
@@ -92,7 +91,7 @@ export function StandardDetailPage<T extends Record<string, any> = any>(
 
   if (isError || !entity) {
     return (
-      <div style={{ maxWidth, margin: '0 auto', padding: '24px' }}>
+      <div style={{ padding: '24px' }}>
         <Card>
           <Empty description="数据不存在或加载失败" />
           {!hideBackButton && (
@@ -346,7 +345,7 @@ export function StandardDetailPage<T extends Record<string, any> = any>(
   const resolvedCardExtra = typeof cardExtra === 'function' ? cardExtra(entity) : cardExtra;
 
   return (
-    <div style={{ maxWidth, margin: '0 auto', padding: '24px' }}>
+    <div style={{ padding: '24px' }}>
       <Card extra={resolvedCardExtra}>
         {!hideBackButton && (
           <Button

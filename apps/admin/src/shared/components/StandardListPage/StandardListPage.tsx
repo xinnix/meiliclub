@@ -51,7 +51,6 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     columns,
     formComponent,
     formWidth = 600,
-    maxWidth = 1200,
     searchFields = [],
     filterFields = [],
     defaultFilters,
@@ -243,7 +242,7 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
   };
 
   return (
-    <div style={{ maxWidth, margin: '0 auto', padding: '24px' }}>
+    <div style={{ padding: '24px' }}>
       <List>
         <Card>
           {/* Header */}

@@ -167,6 +167,7 @@ docker exec -i postgres psql -U xinnix -d couponHub < infra/database/prisma/seed
 
 - 列表页、表单、详情页应通过配置驱动，而非手写 Ant Design 组件
 - 仅在标准组件无法满足需求时，才使用 `render*` 覆盖插槽进行自定义扩展
+- **表格页面必须全宽**：页面容器禁止使用 `maxWidth` 限制宽度（`margin: '0 auto'` 居中同理），表格始终占满内容区
 
 ## Module Registry
 
