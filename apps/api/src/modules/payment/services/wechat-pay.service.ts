@@ -1,8 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Inject } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Wechatpay, Formatter, Aes, Rsa } from 'wechatpay-axios-plugin';
+import { SettingsService } from '../../settings/settings.service';
 
 /**
  * 微信支付服务（V3 API - 使用 wechatpay-axios-plugin）
@@ -15,72 +17,97 @@ import { Wechatpay, Formatter, Aes, Rsa } from 'wechatpay-axios-plugin';
  * - 处理退款回调通知
  * - 查询订单状态
  *
- * 配置要求：
+ * 配置要求（可在管理后台「平台参数 → 微信支付」填写，保存后自动重建 SDK，无需重启）：
  * - WX_PAY_APP_ID: 小程序 AppID（必须与商家小程序 appid 一致，JSAPI 支付的 openid 才有效）
  * - WX_PAY_MCH_ID: 商户号
  * - WX_PAY_API_KEY: API v3 密钥
  * - WX_PAY_SERIAL_NO: 商户 API 证书序列号
- * - WX_PAY_PRIVATE_KEY_PATH: 商户私钥路径
+ * - WX_PAY_PRIVATE_KEY_PEM: 商户私钥 PEM 内容（推荐，免拷贝证书文件）；
+ *   或 WX_PAY_PRIVATE_KEY_PATH: 商户私钥文件路径（兼容旧部署）
  * - WX_PAY_PUBLIC_KEY_ID: 微信支付公钥 ID（2024年Q3新增，推荐）
- * - WX_PAY_PUBLIC_KEY_PATH: 微信支付公钥路径（推荐）
- * - WX_PAY_NOTIFY_URL: 支付回调通知 URL
- * - WX_PAY_REFUND_NOTIFY_URL: 退款回调通知 URL（可选，默认使用支付回调地址）
+ * - WX_PAY_PUBLIC_KEY_PEM / WX_PAY_PUBLIC_KEY_PATH: 微信支付公钥（内容优先）
+ * - WX_PAY_NOTIFY_URL: 支付回调通知 URL（未配置时由 PUBLIC_API_URL 派生）
  *
  * 注意：
  * - 2024年Q3起，微信支付官方推荐使用「微信支付公钥」替代「平台证书」
- * - 新商户仅需配置 WX_PAY_PUBLIC_KEY_ID 和 WX_PAY_PUBLIC_KEY_PATH
- * - 旧商户可继续使用平台证书模式，但推荐升级到公钥模式
+ * - 新商户仅需配置 WX_PAY_PUBLIC_KEY_ID 和 WX_PAY_PUBLIC_KEY_PEM
  */
 @Injectable()
 export class WechatPayService implements OnModuleInit {
   private readonly logger = new Logger(WechatPayService.name);
   private wxpay: Wechatpay | null = null;
-  private readonly appId: string;
-  private readonly mchId: string;
-  private readonly apiKey: string;
-  private readonly serialNo: string;
-  private readonly privateKeyPath: string;
-  private readonly publicKeyId: string; // 微信支付公钥 ID（新）
-  private readonly publicKeyPath: string; // 微信支付公钥路径（新）
-  private readonly notifyUrl: string; // 支付回调地址
-  private readonly refundNotifyUrl: string; // 退款回调地址
-  private readonly sandbox: boolean;
   private isConfigured = false;
+  /** 已加载的配置版本；平台参数保存后 version 递增，触发 SDK 重建 */
+  private cfgVersion = -1;
 
-  constructor(private configService: ConfigService) {
+  // 以下配置在 ensureSdk() 中读取（懒初始化，支持平台参数页热更新）
+  private appId = '';
+  private mchId = '';
+  private apiKey = '';
+  private serialNo = '';
+  private privateKeyPath = '';
+  private privateKeyPem = '';
+  private publicKeyId = '';
+  private publicKeyPath = '';
+  private notifyUrl = '';
+  private refundNotifyUrl = '';
+  private sandbox = false;
+
+  constructor(
+    private configService: ConfigService,
+    @Inject(SettingsService) private settings: SettingsService,
+  ) {}
+
+  onModuleInit() {
+    // 启动时预初始化，配置缺失仅告警不阻断；
+    // 部署者在平台参数页补填后保存，SDK 自动重建。
+    this.ensureSdk();
+  }
+
+  /**
+   * 懒初始化：配置版本变化时重读全部 WX_PAY_* 并重建 Wechatpay 实例。
+   */
+  private ensureSdk(): void {
+    const version = this.settings.getVersion();
+    if (this.cfgVersion === version) return;
+    this.cfgVersion = version;
+
+    this.isConfigured = false;
+    this.wxpay = null;
+
     this.appId = this.configService.get<string>('WX_PAY_APP_ID') || '';
     this.mchId = this.configService.get<string>('WX_PAY_MCH_ID') || '';
     this.apiKey = this.configService.get<string>('WX_PAY_API_KEY') || '';
     this.serialNo = this.configService.get<string>('WX_PAY_SERIAL_NO') || '';
     this.privateKeyPath = this.configService.get<string>('WX_PAY_PRIVATE_KEY_PATH') || '';
-    this.publicKeyId = this.configService.get<string>('WX_PAY_PUBLIC_KEY_ID') || ''; // 新增
+    this.privateKeyPem = this.configService.get<string>('WX_PAY_PRIVATE_KEY_PEM') || '';
+    this.publicKeyId = this.configService.get<string>('WX_PAY_PUBLIC_KEY_ID') || '';
     this.publicKeyPath = this.configService.get<string>('WX_PAY_PUBLIC_KEY_PATH') || '';
     this.notifyUrl = this.configService.get<string>('WX_PAY_NOTIFY_URL') || '';
     this.refundNotifyUrl =
-      this.configService.get<string>('WX_PAY_REFUND_NOTIFY_URL') || this.notifyUrl; // 默认使用支付回调地址
+      this.configService.get<string>('WX_PAY_REFUND_NOTIFY_URL') || this.notifyUrl;
     this.sandbox = this.configService.get<string>('WX_PAY_SANDBOX') === 'true';
-  }
 
-  onModuleInit() {
     if (!this.appId || !this.mchId || !this.apiKey || !this.serialNo) {
       this.logger.warn(
-        '微信支付配置不完整（缺少 WX_PAY_APP_ID / WX_PAY_MCH_ID / WX_PAY_API_KEY / WX_PAY_SERIAL_NO），支付功能将不可用',
+        '微信支付配置不完整（缺少 WX_PAY_APP_ID / WX_PAY_MCH_ID / WX_PAY_API_KEY / WX_PAY_SERIAL_NO），可在管理后台「系统设置 → 平台参数 → 微信支付」填写，保存后即时生效',
       );
       return;
     }
 
-    const privateKey = this.readPrivateKey();
+    const privateKey = this.resolvePrivateKey();
     if (!privateKey) {
-      this.logger.warn(`微信支付商户私钥文件不存在或为空: ${this.privateKeyPath}`);
+      this.logger.warn(
+        `微信支付商户私钥不可用（未粘贴 PEM 内容且文件不存在: ${this.privateKeyPath}）`,
+      );
       return;
     }
 
     // 微信支付公钥模式（推荐）
-    const publicKey = this.readPublicKey();
+    const publicKey = this.resolvePublicKey();
     const publicKeyId = this.publicKeyId;
 
     if (publicKey && publicKeyId) {
-      // 使用微信支付公钥模式（2024年Q3新增，推荐）
       this.wxpay = new Wechatpay({
         mchid: this.mchId,
         serial: this.serialNo,
@@ -95,13 +122,32 @@ export class WechatPayService implements OnModuleInit {
         `微信支付 V3 初始化成功 | 商户号: ${this.mchId} | 沙箱: ${this.sandbox} | 验签模式: 微信支付公钥（推荐）`,
       );
     } else {
-      // 未配置微信支付公钥，支付功能不可用
       this.logger.warn(
-        `未配置微信支付公钥（WX_PAY_PUBLIC_KEY_ID / WX_PAY_PUBLIC_KEY_PATH），支付功能将不可用`,
+        '未配置微信支付公钥（WX_PAY_PUBLIC_KEY_ID / WX_PAY_PUBLIC_KEY_PEM），支付功能将不可用',
       );
-      this.logger.warn(`请参考文档配置微信支付公钥: docs/wechatpay-sdk-upgrade-guide.md`);
       return;
     }
+  }
+
+  /**
+   * 商户私钥：优先平台参数页粘贴的 PEM 内容，回落证书文件路径
+   */
+  private resolvePrivateKey(): string | Buffer | null {
+    if (this.privateKeyPem && this.privateKeyPem.includes('PRIVATE KEY')) {
+      return this.privateKeyPem;
+    }
+    return this.readPrivateKey();
+  }
+
+  /**
+   * 微信支付公钥：优先 PEM 内容，回落文件路径
+   */
+  private resolvePublicKey(): string | Buffer | null {
+    const pem = this.configService.get<string>('WX_PAY_PUBLIC_KEY_PEM') || '';
+    if (pem && pem.includes('PUBLIC KEY')) {
+      return pem;
+    }
+    return this.readPublicKey();
   }
 
   /**
@@ -140,11 +186,12 @@ export class WechatPayService implements OnModuleInit {
   }
 
   /**
-   * 检查支付是否已配置
+   * 检查支付是否已配置（入口统一懒重建 SDK）
    */
   private ensureConfigured() {
+    this.ensureSdk();
     if (!this.isConfigured || !this.wxpay) {
-      throw new Error('微信支付未配置，请检查环境变量和证书文件');
+      throw new Error('微信支付未配置，请在管理后台「系统设置 → 平台参数 → 微信支付」完成配置');
     }
   }
 
@@ -218,12 +265,10 @@ export class WechatPayService implements OnModuleInit {
     const packageStr = `prepay_id=${prepayId}`;
     const signType = 'RSA';
 
-    // 读取商户私钥用于签名
-    // 使用 file:// 协议加载私钥文件
-    const privateKey = Rsa.from(
-      `file://${path.resolve(this.privateKeyPath)}`,
-      Rsa.KEY_TYPE_PRIVATE,
-    );
+    // 读取商户私钥用于签名（PEM 内容优先，回落证书文件路径）
+    const privateKey = this.privateKeyPem.includes('PRIVATE KEY')
+      ? Rsa.from(this.privateKeyPem, Rsa.KEY_TYPE_PRIVATE)
+      : Rsa.from(`file://${path.resolve(this.privateKeyPath)}`, Rsa.KEY_TYPE_PRIVATE);
 
     // 生成签名
     const paySign = Rsa.sign(

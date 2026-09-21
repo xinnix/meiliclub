@@ -1,7 +1,8 @@
-import { Injectable, Logger, Scope } from '@nestjs/common';
+import { Injectable, Logger, Scope, Inject } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs/promises';
 import * as pathModule from 'path';
+import { SettingsService } from '../../modules/settings/settings.service';
 const OSS = require('ali-oss');
 
 // ============================================
@@ -53,23 +54,41 @@ export interface IFileStorage {
 @Injectable()
 export class FileStorageService implements IFileStorage {
   private readonly logger = new Logger(FileStorageService.name);
-  private strategy: IFileStorage;
-  private uploadPath: string;
+  private _strategy: IFileStorage | null = null;
+  private _uploadPath = './uploads';
+  /** 已加载的配置版本；平台参数保存后 version 递增，触发策略重建 */
+  private strategyVersion = -1;
 
-  constructor(private config: ConfigService) {
-    const provider = config.get<string>('FILE_STORAGE_PROVIDER', 'local');
-    this.uploadPath = config.get<string>('UPLOAD_PATH', './uploads') || './uploads';
+  constructor(
+    private config: ConfigService,
+    @Inject(SettingsService) private settings: SettingsService,
+  ) {}
 
-    // 根据配置选择存储策略
+  /**
+   * 懒初始化：配置版本变化时按 FILE_STORAGE_PROVIDER 重建存储策略
+   */
+  private ensureStrategy(): void {
+    const version = this.settings.getVersion();
+    if (this._strategy && this.strategyVersion === version) return;
+    this.strategyVersion = version;
+
+    const provider = this.config.get<string>('FILE_STORAGE_PROVIDER', 'local');
+    this._uploadPath = this.config.get<string>('UPLOAD_PATH', './uploads') || './uploads';
+
     switch (provider) {
       case 'aliyun-oss':
         this.logger.log('Using aliyun-oss storage provider');
-        this.strategy = new AliyunOssStrategy(config);
+        this._strategy = new AliyunOssStrategy(this.config);
         break;
       default:
         this.logger.log(`Using local storage provider: ${provider}`);
-        this.strategy = new LocalStorageStrategy(this.uploadPath, config);
+        this._strategy = new LocalStorageStrategy(this._uploadPath, this.config);
     }
+  }
+
+  private get strategy(): IFileStorage {
+    this.ensureStrategy();
+    return this._strategy!;
   }
 
   async upload(file: UploadedFile, dirPath: string): Promise<UploadResult> {

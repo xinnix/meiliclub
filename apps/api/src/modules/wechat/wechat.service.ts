@@ -12,16 +12,19 @@ interface WechatSessionResponse {
 @Injectable()
 export class WechatService {
   private readonly logger = new Logger(WechatService.name);
-  private readonly appId: string;
-  private readonly appSecret: string;
-
   // access_token 内存缓存
   private accessTokenCache?: string;
   private accessTokenExpiresAt?: number;
 
-  constructor(private configService: ConfigService) {
-    this.appId = this.configService.get<string>('WX_APP_ID')!;
-    this.appSecret = this.configService.get<string>('WX_APP_SECRET')!;
+  constructor(private configService: ConfigService) {}
+
+  /** 惰性读取，平台参数页修改后即时生效 */
+  private get appId(): string {
+    return this.configService.get<string>('WX_APP_ID') || '';
+  }
+
+  private get appSecret(): string {
+    return this.configService.get<string>('WX_APP_SECRET') || '';
   }
 
   /**

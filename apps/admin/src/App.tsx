@@ -12,10 +12,12 @@ import { AdminListPage, AdminDetailPage } from './modules/admin';
 import { UserListPage, UserDetailPage } from './modules/user';
 import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from './modules/wecom';
+import { SettingsPage } from './modules/settings';
 import { ContactListPage, SessionListPage, SessionChatPage, KfAccountListPage } from './modules/kf';
 import { LandingStatsPage } from './modules/landing-stats';
 import { DashboardPage } from './modules/dashboard';
 import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/product';
+import { GiftListPage, MembershipLevelListPage } from './modules/gift';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage } from './modules/growth/live-code';
@@ -90,6 +92,9 @@ function AppContent() {
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
           { name: 'order', list: '/orders' },
+          { name: 'points.gift', list: '/gifts' },
+          { name: 'points.level', list: '/levels' },
+          { name: 'settings', list: '/settings' },
         ]}
       >
         <Routes>
@@ -118,8 +123,11 @@ function AppContent() {
             <Route path="kf/accounts" element={<KfAccountListPage />} />
             <Route path="landing-stats" element={<LandingStatsPage />} />
             <Route path="products" element={<ProductListPage />} />
+            <Route path="gifts" element={<GiftListPage />} />
+            <Route path="levels" element={<MembershipLevelListPage />} />
             <Route path="orders" element={<OrderListPage />} />
             <Route path="orders/:id" element={<OrderDetailPage />} />
+            <Route path="settings" element={<SettingsPage />} />
           </Route>
           <Route path="/404" element={<NotFoundPage />} />
           <Route path="*" element={<NotFoundPage />} />

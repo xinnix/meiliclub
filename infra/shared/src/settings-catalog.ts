@@ -1,0 +1,480 @@
+import { z } from 'zod';
+
+// ============================================
+// 平台参数配置（SystemSetting）—— 前后端共享的字段目录
+//
+// key 与环境变量同名；读取优先级：数据库 SystemSetting → 环境变量 → 派生值。
+// 元数据只定义在这里（SSOT），数据库只存 key/value/group/isSecret。
+// ============================================
+
+export type SettingFieldType = 'text' | 'secret' | 'textarea';
+
+export interface SettingFieldDef {
+  /** 与环境变量同名，如 WX_APP_SECRET */
+  key: string;
+  label: string;
+  type: SettingFieldType;
+  /** 敏感值：接口脱敏、表单留空表示不修改 */
+  isSecret: boolean;
+  /** 仅展示，由 PUBLIC_API_URL 派生（如支付回调 URL），无需手填 */
+  derivedOnly?: boolean;
+  help?: string;
+  placeholder?: string;
+}
+
+export interface SettingGroupDef {
+  key: string;
+  label: string;
+  description: string;
+  /** 第三方平台申请入口（外链） */
+  guideLabel?: string;
+  guideUrl?: string;
+  fields: SettingFieldDef[];
+}
+
+export const SETTING_GROUPS: SettingGroupDef[] = [
+  {
+    key: 'base',
+    label: '基础',
+    description: '公网地址等基础参数，用于派生各类回调 URL',
+    fields: [
+      {
+        key: 'PUBLIC_API_URL',
+        label: '公网 API 地址',
+        type: 'text',
+        isSecret: false,
+        help: 'API 的公网 origin（https://api.example.com，不带 /api 后缀）。支付/侧边栏回调 URL 将据此自动生成；微信回调也以此为准，须为 HTTPS 域名',
+        placeholder: 'https://api.example.com',
+      },
+      {
+        key: 'SERVER_URL',
+        label: '文件访问地址前缀',
+        type: 'text',
+        isSecret: false,
+        help: '本地存储时生成的文件访问 URL 前缀，默认与公网 API 地址相同',
+        derivedOnly: true,
+      },
+    ],
+  },
+  {
+    key: 'miniapp',
+    label: '微信小程序',
+    description: '小程序登录、获取手机号、小程序码',
+    guideLabel: '微信公众平台',
+    guideUrl: 'https://mp.weixin.qq.com',
+    fields: [
+      {
+        key: 'WX_APP_ID',
+        label: 'AppID',
+        type: 'text',
+        isSecret: false,
+        help: '小程序后台「开发管理 → 开发设置」获取；须同时在微信后台配置服务器域名（request 合法域名包含 API 地址）',
+      },
+      {
+        key: 'WX_APP_SECRET',
+        label: 'AppSecret',
+        type: 'secret',
+        isSecret: true,
+        help: '小程序后台「开发管理 → 开发设置」生成',
+      },
+    ],
+  },
+  {
+    key: 'wepay',
+    label: '微信支付',
+    description: 'JSAPI 支付与退款（商户平台 APIv3）',
+    guideLabel: '微信支付商户平台',
+    guideUrl: 'https://pay.weixin.qq.com',
+    fields: [
+      {
+        key: 'WX_PAY_APP_ID',
+        label: '支付 AppID',
+        type: 'text',
+        isSecret: false,
+        help: '必须与小程序 AppID 一致（商户平台已绑定）',
+      },
+      { key: 'WX_PAY_MCH_ID', label: '商户号', type: 'text', isSecret: false },
+      {
+        key: 'WX_PAY_API_KEY',
+        label: 'APIv3 密钥',
+        type: 'secret',
+        isSecret: true,
+        help: '商户平台「账户中心 → API 安全」设置，用于回调报文解密',
+      },
+      {
+        key: 'WX_PAY_SERIAL_NO',
+        label: '商户证书序列号',
+        type: 'text',
+        isSecret: false,
+        help: '商户平台「API 安全」查看',
+      },
+      {
+        key: 'WX_PAY_PRIVATE_KEY_PEM',
+        label: '商户私钥（apiclient_key.pem 内容）',
+        type: 'textarea',
+        isSecret: true,
+        help: '下载商户证书后，用文本编辑器打开 apiclient_key.pem，全选复制粘贴到这里（推荐，免拷贝文件到服务器）。与下方私钥路径二选一，此处优先',
+        placeholder: '-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----',
+      },
+      {
+        key: 'WX_PAY_PUBLIC_KEY_ID',
+        label: '微信支付公钥 ID',
+        type: 'text',
+        isSecret: false,
+        help: '商户平台「API 安全 → 微信支付公钥」查看，格式 PUB_KEY_ID_...',
+      },
+      {
+        key: 'WX_PAY_PUBLIC_KEY_PEM',
+        label: '微信支付公钥（pem 内容）',
+        type: 'textarea',
+        isSecret: true,
+        help: '同上，粘贴「微信支付公钥」pem 文件的完整内容。与下方公钥路径二选一，此处优先',
+        placeholder: '-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----',
+      },
+      {
+        key: 'WX_PAY_PRIVATE_KEY_PATH',
+        label: '商户私钥文件路径（兼容）',
+        type: 'text',
+        isSecret: false,
+        help: '容器内路径（如 /app/certs/apiclient_key.pem）。已粘贴 PEM 内容时忽略此项',
+      },
+      {
+        key: 'WX_PAY_PUBLIC_KEY_PATH',
+        label: '微信支付公钥文件路径（兼容）',
+        type: 'text',
+        isSecret: false,
+        help: '已粘贴 PEM 内容时忽略此项',
+      },
+      {
+        key: 'WX_PAY_SANDBOX',
+        label: '沙箱模式',
+        type: 'text',
+        isSecret: false,
+        help: 'true=沙箱环境，false 或留空=正式环境',
+      },
+      {
+        key: 'WX_PAY_NOTIFY_URL',
+        label: '支付回调 URL（自动生成）',
+        type: 'text',
+        isSecret: false,
+        derivedOnly: true,
+        help: '由公网 API 地址自动派生，须可在商户平台访问',
+      },
+      {
+        key: 'WX_PAY_REFUND_NOTIFY_URL',
+        label: '退款回调 URL（自动生成）',
+        type: 'text',
+        isSecret: false,
+        derivedOnly: true,
+      },
+    ],
+  },
+  {
+    key: 'wecom',
+    label: '企业微信',
+    description: '自建应用凭证（发消息、活码、JS-SDK 签名）',
+    guideLabel: '企业微信管理后台',
+    guideUrl: 'https://work.weixin.qq.com',
+    fields: [
+      {
+        key: 'WX_WORK_CORP_ID',
+        label: '企业 ID（CorpID）',
+        type: 'text',
+        isSecret: false,
+        help: '「我的企业 → 企业信息」页最下方',
+      },
+      {
+        key: 'WX_WORK_SECRET',
+        label: '应用 Secret',
+        type: 'secret',
+        isSecret: true,
+        help: '自建应用详情页的 Secret（发应用消息、活码、JS-SDK 用）',
+      },
+      {
+        key: 'WX_WORK_AGENT_ID',
+        label: 'AgentId',
+        type: 'text',
+        isSecret: false,
+        help: '自建应用详情页的 AgentId',
+      },
+      {
+        key: 'WX_WORK_TOKEN',
+        label: '接收消息 Token',
+        type: 'secret',
+        isSecret: true,
+        help: '自建应用「接收消息」页生成；与「企微配置」页中该应用的 Token 一致',
+      },
+      {
+        key: 'WX_WORK_ENCODING_AES_KEY',
+        label: '接收消息 EncodingAESKey',
+        type: 'secret',
+        isSecret: true,
+        help: '同上，与「企微配置」页中该应用的 EncodingAESKey 一致',
+      },
+      {
+        key: 'WX_WORK_CONTACT_CARD_USERID',
+        label: '人工接待成员 UserID',
+        type: 'text',
+        isSecret: false,
+        help: '客服转人工时推送的企微成员名片 userid；留空则不推送名片',
+      },
+    ],
+  },
+  {
+    key: 'kf',
+    label: '微信客服',
+    description: '微信客服自动接待（回调验签 + 消息同步）',
+    guideLabel: '微信客服官网',
+    guideUrl: 'https://kf.weixin.qq.com',
+    fields: [
+      {
+        key: 'WX_WORK_KF_SECRET',
+        label: '客服应用 Secret',
+        type: 'secret',
+        isSecret: true,
+        help: '企微管理后台「微信客服」应用的 Secret（需开通 API 接入）',
+      },
+      {
+        key: 'WX_WORK_KF_TOKEN',
+        label: '回调 Token',
+        type: 'secret',
+        isSecret: true,
+        help: '企微后台「微信客服 → API 接入」页生成',
+      },
+      {
+        key: 'WX_WORK_KF_ENCODING_AES_KEY',
+        label: '回调 EncodingAESKey',
+        type: 'secret',
+        isSecret: true,
+        help: '同上',
+      },
+      {
+        key: 'WX_WORK_KF_OPEN_KFID',
+        label: '默认客服账号 ID',
+        type: 'text',
+        isSecret: false,
+        help: '可选。正式回调流程从消息中自动获取，一般无需填写',
+      },
+      {
+        key: 'KF_DEBOUNCE_MS',
+        label: '自动回复防抖（毫秒）',
+        type: 'text',
+        isSecret: false,
+        help: '客户连续发消息时合并处理，默认 3000',
+      },
+    ],
+  },
+  {
+    key: 'sidebar',
+    label: '企微侧边栏',
+    description: '销售 Copilot 侧边栏（OAuth 登录 + 客户联系）',
+    guideLabel: '企业微信管理后台',
+    guideUrl: 'https://work.weixin.qq.com',
+    fields: [
+      {
+        key: 'WX_WORK_SIDEBAR_SECRET',
+        label: '客户联系应用 Secret',
+        type: 'secret',
+        isSecret: true,
+        help: '需开通「客户联系」权限的应用 Secret（externalcontact 接口与 OAuth 用）',
+      },
+      {
+        key: 'SIDEBAR_EXTERNAL_URL',
+        label: '侧边栏 H5 地址',
+        type: 'text',
+        isSecret: false,
+        help: '企微「聊天工具栏」主页 URL（如 https://api.example.com/sidebar/），须加入 JS-SDK 可信域名',
+      },
+      {
+        key: 'SIDEBAR_CALLBACK_URL',
+        label: 'OAuth 回调 URL（自动生成）',
+        type: 'text',
+        isSecret: false,
+        derivedOnly: true,
+        help: '由公网 API 地址自动派生',
+      },
+      {
+        key: 'MEMBER_JWT_EXPIRES_IN',
+        label: '成员登录态时长',
+        type: 'text',
+        isSecret: false,
+        help: '默认 2h，过期后自动重走企微静默授权',
+      },
+    ],
+  },
+  {
+    key: 'llm',
+    label: 'AI 能力（LLM）',
+    description: '客服自动接待与侧边栏 Copilot 的模型配置',
+    guideLabel: 'DeepSeek 开放平台',
+    guideUrl: 'https://platform.deepseek.com',
+    fields: [
+      {
+        key: 'LLM_API_URL',
+        label: 'API 地址',
+        type: 'text',
+        isSecret: false,
+        help: 'OpenAI 兼容接口，如 https://api.deepseek.com/v1',
+        placeholder: 'https://api.deepseek.com/v1',
+      },
+      { key: 'LLM_API_KEY', label: 'API Key', type: 'secret', isSecret: true },
+      {
+        key: 'LLM_MODEL',
+        label: '模型名',
+        type: 'text',
+        isSecret: false,
+        placeholder: 'deepseek-chat',
+      },
+      {
+        key: 'LLM_MAX_HISTORY_MESSAGES',
+        label: '历史消息条数',
+        type: 'text',
+        isSecret: false,
+        help: '注入上下文的最大历史条数，默认 20',
+      },
+      {
+        key: 'LLM_SYSTEM_PROMPT_OVERRIDE',
+        label: '系统提示词覆盖',
+        type: 'textarea',
+        isSecret: false,
+        help: '可选。覆盖客服接待的默认系统提示词',
+      },
+      {
+        key: 'WX_WORK_KF_AUTO_REPLY',
+        label: 'AI 失败兜底话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '模型调用失败时回复客户的话术',
+      },
+    ],
+  },
+  {
+    key: 'storage',
+    label: '文件存储',
+    description: '上传文件存储（本地或阿里云 OSS）',
+    guideLabel: '阿里云 OSS 控制台',
+    guideUrl: 'https://oss.console.aliyun.com',
+    fields: [
+      {
+        key: 'FILE_STORAGE_PROVIDER',
+        label: '存储策略',
+        type: 'text',
+        isSecret: false,
+        help: 'local（本地磁盘）或 aliyun-oss',
+      },
+      {
+        key: 'OSS_ACCESS_KEY_ID',
+        label: 'AccessKey ID',
+        type: 'text',
+        isSecret: false,
+        help: '阿里云 RAM 访问密钥（FILE_STORAGE_PROVIDER=aliyun-oss 时必填）',
+      },
+      { key: 'OSS_ACCESS_KEY_SECRET', label: 'AccessKey Secret', type: 'secret', isSecret: true },
+      {
+        key: 'OSS_BUCKET',
+        label: 'Bucket',
+        type: 'text',
+        isSecret: false,
+        help: '桶读写权限需为「公共读」，并配置 CORS 规则',
+      },
+      {
+        key: 'OSS_REGION',
+        label: 'Region',
+        type: 'text',
+        isSecret: false,
+        placeholder: 'oss-cn-hangzhou',
+      },
+      {
+        key: 'OSS_ENDPOINT',
+        label: 'Endpoint',
+        type: 'text',
+        isSecret: false,
+        help: '可选，默认按 Region 拼接',
+        placeholder: 'https://oss-cn-hangzhou.aliyuncs.com',
+      },
+    ],
+  },
+  {
+    key: 'points',
+    label: '积分',
+    description: '积分商城的发放规则',
+    fields: [
+      {
+        key: 'POINTS_EARN_RATE_PER_YUAN',
+        label: '发分倍率',
+        type: 'text',
+        isSecret: false,
+        help: '订单支付成功后每 1 元获得的积分，默认 1，支持小数（向下取整）',
+      },
+    ],
+  },
+];
+
+/** 旧变量名 → 目录 key 的别名（代码中历史命名，读取时归一） */
+export const SETTING_KEY_ALIASES: Record<string, string> = {
+  MINIAPP_APPID: 'WX_APP_ID',
+};
+
+/** 由 PUBLIC_API_URL 派生的配置项（显式配置的值永远优先） */
+export const DERIVED_SETTINGS: Record<string, (apiOrigin: string) => string> = {
+  WX_PAY_NOTIFY_URL: (b) => `${b}/api/payments/wechat/callback`,
+  WX_PAY_REFUND_NOTIFY_URL: (b) => `${b}/api/payments/wechat/refund-callback`,
+  SIDEBAR_CALLBACK_URL: (b) => `${b}/api/sidebar/oauth/callback`,
+  SERVER_URL: (b) => b,
+};
+
+/** 仅展示用的回调 URL 模板（供复制粘贴到第三方平台后台） */
+export const DISPLAY_CALLBACK_TEMPLATES: {
+  key: string;
+  label: string;
+  path: string;
+  whereToFill: string;
+}[] = [
+  {
+    key: 'kf',
+    label: '微信客服回调 URL',
+    path: '/api/wechat-kf/callback',
+    whereToFill: '企业微信管理后台 → 微信客服 → API 接入 → 回调配置',
+  },
+  {
+    key: 'wecom',
+    label: '企微应用回调 URL',
+    path: '/api/wecom/callback/:configId',
+    whereToFill:
+      '企业微信管理后台 → 应用管理 → 自建应用 → 接收消息（:configId 为「企微配置」页记录 ID）',
+  },
+];
+
+// ============================================
+// Zod Schemas
+// ============================================
+
+export const GetSettingGroupInputSchema = z.object({
+  group: z.string().min(1),
+});
+
+/** isSecret 字段传空串或 null 表示「留空不修改」 */
+export const SaveSettingGroupSchema = z.object({
+  group: z.string().min(1),
+  values: z.record(z.string(), z.string().nullable()),
+});
+
+export type SaveSettingGroupInput = z.infer<typeof SaveSettingGroupSchema>;
+
+/** 单个配置项的视图（敏感值脱敏，永不回传明文） */
+export interface SettingFieldView {
+  key: string;
+  label: string;
+  type: SettingFieldType;
+  isSecret: boolean;
+  derivedOnly: boolean;
+  isSet: boolean;
+  /** db | env | derived | none */
+  source: 'db' | 'env' | 'derived' | 'none';
+  /** 敏感值已设置时的掩码展示（前 4 位 + ****） */
+  maskedValue?: string;
+  /** 非敏感值的当前值 */
+  value?: string;
+  help?: string;
+  placeholder?: string;
+}

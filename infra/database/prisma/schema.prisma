@@ -34,7 +34,12 @@ model Admin {
   wecomConfigUpdatedBy WecomConfig[] @relation("WecomConfigUpdatedBy")
   productCreatedBy Product[] @relation("ProductCreatedBy")
   productUpdatedBy Product[] @relation("ProductUpdatedBy")
+  giftCreatedBy Gift[] @relation("GiftCreatedBy")
+  giftUpdatedBy Gift[] @relation("GiftUpdatedBy")
+  membershipLevelCreatedBy MembershipLevel[] @relation("MembershipLevelCreatedBy")
+  membershipLevelUpdatedBy MembershipLevel[] @relation("MembershipLevelUpdatedBy")
   liveCodesCreatedBy LiveCode[] @relation("LiveCodeCreatedBy")
+  systemSettingUpdatedBy SystemSetting[] @relation("SystemSettingUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -65,11 +70,16 @@ model User {
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 
+  // 积分商城（余额由 PointsLedger 流水驱动，禁止直写）
+  pointsBalance Int @default(0) @map("points_balance")
+  totalPaidFen  Int @default(0) @map("total_paid_fen") // 累计消费（会员等级匹配依据）
+
   // 关联
   refreshTokens UserRefreshToken[]
   addresses     Address[]
   orders        Order[]
   contacts      Contact[]
+  ledgers       PointsLedger[]
 
   @@index([openid])
   @@index([email])
@@ -404,6 +414,13 @@ enum OrderSource {
   KF_SESSION // 微信客服会话（AI 逼单建单）
   MINIAPP // 小程序商城自主下单
   ADMIN_MANUAL // 管理后台手工创建
+  POINTS_REDEEM // 积分兑换（纯积分，金额为 0，建单即 PAID）
+}
+
+enum GiftStatus {
+  DRAFT // 草稿（不可兑换、小程序不可见）
+  ACTIVE // 上架
+  OFFLINE // 下架（保留历史兑换记录可见）
 }
 
 // ============================================
@@ -427,8 +444,7 @@ model Contact {
   firstActiveAt   DateTime      @default(now()) @map("first_active_at")
   lastActiveAt    DateTime      @default(now()) @map("last_active_at")
   convertedAt     DateTime?     @map("converted_at")
-  paidAmountFen   Int?          @map("paid_amount_fen")
-  pointsBalance   Int           @default(0) @map("points_balance") // 积分余额（PointsLedger 流水驱动）
+  paidAmountFen   Int?          @map("paid_amount_fen") // 企微侧客户画像口径（有 contactId 的订单累计）
   tags            Json          @default("[]") // 语义标签 [{name,source,refId,at}]，双写 SSOT
   metadata        Json? // 公域订单属性 / 活码归因缓存
   createdAt       DateTime      @default(now()) @map("created_at")
@@ -436,7 +452,6 @@ model Contact {
 
   sessions        ConversationSession[]
   orders          Order[]
-  ledgers         PointsLedger[]
   user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -450,28 +465,52 @@ model Contact {
 
 // ============================================
 // 积分流水 (PointsLedger) —— 幂等记账，积分的唯一事实源
+// 流水主体是小程序 User（积分属于用户，与企微侧档案无关）
 // ============================================
 model PointsLedger {
   id             String   @id @default(cuid())
-  contactId      String   @map("contact_id")
+  userId         String   @map("user_id")
   delta          Int // 入账 +n / 扣减 -n（权益兑换）
   balanceAfter   Int      @map("balance_after") // 该笔后的余额快照
-  reason         String // 人类可读：'注册欢迎积分' / '订单奖励'
-  reasonCode     String // 程序枚举：REGISTER_WELCOME / ORDER_PAID / ORDER_REDEEM
-  refUserId      String?  @map("ref_user_id") // 注册路径关联 User
+  reason         String // 人类可读：'订单奖励' / '兑换礼品'
+  reasonCode     String // 程序枚举：REGISTER_WELCOME / ORDER_PAID / ORDER_REDEEM（收敛在 shared 的 PointsReasonCodeSchema）
   refOrderId     String?  @map("ref_order_id") // 订单奖励 / 权益订单
   refLiveCodeId  String?  @map("ref_live_code_id")
   idempotencyKey String   @unique @map("idempotency_key") // ${reasonCode}:${业务键}，防回调重放
   metadata       Json?
   createdAt      DateTime @default(now()) @map("created_at")
 
-  contact        Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([contactId])
+  @@index([userId])
   @@index([reasonCode])
   @@index([refOrderId])
   @@index([createdAt])
   @@map("points_ledgers")
+}
+
+// ============================================
+// 会员等级 (MembershipLevel) —— 按累计消费门槛自动匹配
+// 匹配：isActive 按 minPaidAmountFen desc 取第一个 threshold <= Contact.paidAmountFen
+// ============================================
+model MembershipLevel {
+  id               String   @id @default(cuid())
+  name             String // 如：普通会员 / 白银 / 黄金
+  minPaidAmountFen Int      @map("min_paid_amount_fen") // 累计消费门槛（分），与 Contact.paidAmountFen 同单位
+  icon             String? // 图标 URL
+  benefits         Json     @default("[]") // 权益文案 string[]
+  sort             Int      @default(0) // 展示排序（匹配按门槛，非 sort）
+  isActive         Boolean  @default(true) @map("is_active") // 停用的等级不参与匹配
+  createdById      String?  @map("created_by_id")
+  updatedById      String?  @map("updated_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("MembershipLevelCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("MembershipLevelUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([minPaidAmountFen])
+  @@map("membership_levels")
 }
 
 // ============================================
@@ -629,6 +668,36 @@ model Product {
 }
 
 // ============================================
+// 积分礼品 (Gift) —— 积分商城兑换的邮寄实物
+// 结构对齐 Product（status 三态/软删/sort），但不复用 Product（价格/计费字段不适用）
+// ============================================
+model Gift {
+  id          String     @id @default(cuid())
+  name        String
+  description String?    @db.Text
+  coverImage  String?    @map("cover_image")
+  images      String[]   @default([])
+  category    String? // 展示分类（自由文本）
+  pointsPrice Int        @map("points_price") // 兑换所需积分（正整数）
+  stock       Int        @default(0) // 库存；0 = 售罄不可兑换
+  status      GiftStatus @default(DRAFT)
+  sort        Int        @default(0)
+  createdById String?    @map("created_by_id")
+  updatedById String?    @map("updated_by_id")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  deletedAt   DateTime?  @map("deleted_at")
+
+  createdBy Admin?  @relation("GiftCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?  @relation("GiftUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  orders    Order[]
+
+  @@index([status])
+  @@index([deletedAt])
+  @@map("gifts")
+}
+
+// ============================================
 // 订单模型 (Order)
 // ============================================
 model Order {
@@ -637,11 +706,13 @@ model Order {
   source            OrderSource @default(KF_SESSION)
   contactId         String?     @map("contact_id") // 可空：小程序自主下单无客服 Contact
   userId            String?     @map("user_id") // 小程序下单用户
-  productId         String      @map("product_id")
+  productId         String?     @map("product_id") // 可空：积分兑换单无现金商品
+  giftId            String?     @map("gift_id") // 积分兑换的礼品
   sessionId         String?     @map("session_id")
   quantity          Int         @default(1)
   unitPriceFen      Int         @map("unit_price_fen")
   totalAmountFen    Int         @map("total_amount_fen")
+  pointsCost        Int?        @map("points_cost") // 积分兑换消耗积分（POINTS_REDEEM 单必填）
   status            OrderStatus @default(PENDING)
   addressSnapshot   Json? // 下单时收货地址快照（防地址后续被改）
   shipCompany       String?     @map("ship_company") // 物流公司（SHIPPED 后填写）
@@ -659,12 +730,14 @@ model Order {
 
   contact  Contact?             @relation(fields: [contactId], references: [id])
   user     User?                @relation(fields: [userId], references: [id])
-  product  Product              @relation(fields: [productId], references: [id])
+  product  Product?             @relation(fields: [productId], references: [id])
+  gift     Gift?                @relation(fields: [giftId], references: [id])
   session  ConversationSession? @relation(fields: [sessionId], references: [id])
 
   @@index([contactId])
   @@index([userId])
   @@index([productId])
+  @@index([giftId])
   @@index([status])
   @@index([orderNo])
   @@index([createdAt])
@@ -736,5 +809,25 @@ model LandingPageView {
   @@index([path])
   @@index([sessionId])
   @@map("landing_page_views")
+}
+
+// ============================================
+// 平台参数 (SystemSetting) —— KV 存储，key 与环境变量同名
+// 字段元数据（label/分组/是否敏感）定义在 @opencode/shared 的 SETTING_CATALOG
+// 读取优先级：本表 → 环境变量 → 派生值（见 apps/api SettingsService）
+// ============================================
+model SystemSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String?  @db.Text
+  group       String
+  isSecret    Boolean  @default(false)
+  updatedById String?
+  updatedBy   Admin?   @relation("SystemSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([group])
+  @@map("system_settings")
 }
 

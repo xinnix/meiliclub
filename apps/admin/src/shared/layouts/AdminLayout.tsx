@@ -67,6 +67,8 @@ const menuConfig = [
     permission: null,
     children: [
       { key: "/products", label: "商品管理", icon: "ShoppingOutlined", permission: null },
+      { key: "/gifts", label: "礼品管理", icon: "GiftOutlined", permission: null },
+      { key: "/levels", label: "会员等级", icon: "TeamOutlined", permission: null },
       { key: "/orders", label: "订单管理", icon: "FileTextOutlined", permission: null },
     ],
   },
@@ -120,6 +122,7 @@ const menuConfig = [
     icon: "SettingOutlined",
     permission: null,
     children: [
+      { key: "/settings", label: "平台参数", icon: "SettingOutlined", permission: "menu:settings" },
       { key: "/admins", label: "管理员", icon: "SafetyCertificateOutlined", permission: "menu:admins" },
       { key: "/roles", label: "角色权限", icon: "TeamOutlined", permission: "menu:roles" },
       { key: "/users", label: "小程序用户", icon: "UserOutlined", permission: null },
