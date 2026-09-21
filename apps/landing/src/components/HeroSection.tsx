@@ -19,7 +19,7 @@ export default function HeroSection() {
           {/* 主张 */}
           <div>
             <p className="animate-fade-in-up font-mono text-xs tracking-[0.25em] text-brand-300/90 opacity-0">
-              WESALE · AI 原生私域系统
+              千面策 wesale · AI 原生私域系统
             </p>
             <h1 className="animate-fade-in-up mt-6 text-5xl font-semibold leading-[1.15] tracking-tight text-white opacity-0 [animation-delay:80ms] md:text-7xl">
               理解在前<span className="hang-punct">，</span>
@@ -27,7 +27,7 @@ export default function HeroSection() {
               交易在后<span className="hang-punct">。</span>
             </h1>
             <p className="animate-fade-in-up mt-7 max-w-xl text-base leading-relaxed text-brand-100/85 opacity-0 [animation-delay:160ms] md:text-lg">
-              weSale 是面向电商与私域商家的 AI 原生私域系统：在顾客授权下，用 AI
+              千面策 wesale 是面向电商与私域商家的 AI 原生私域系统：在顾客授权下，用 AI
               持续理解顾客、服务顾客，并在合适的时机完成交易。
             </p>
 

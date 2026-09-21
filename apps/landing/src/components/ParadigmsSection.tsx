@@ -46,7 +46,7 @@ export default function ParadigmsSection() {
           六个范式转变。
         </h2>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-gray-600">
-          这六个判断，决定了 weSale 的每一次功能取舍。
+          这六个判断，决定了千面策 wesale 的每一次功能取舍。
         </p>
 
         <div className="mt-14 grid gap-x-12 gap-y-12 md:grid-cols-2">

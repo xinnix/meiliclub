@@ -9,9 +9,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'weSale — 理解在前，交易在后｜AI 原生私域系统',
+  title: '千面策 wesale — 理解在前，交易在后｜AI 原生私域系统',
   description:
-    'weSale 是面向电商与私域商家的 AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。微信客服 AI 全自动接待，企微侧边栏 Copilot 人工确认发送。',
+    '千面策 wesale 是面向电商与私域商家的 AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。微信客服 AI 全自动接待，企微侧边栏 Copilot 人工确认发送。',
   keywords: [
     'AI原生私域',
     '私域系统',
@@ -26,13 +26,13 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'zh_CN',
-    siteName: 'weSale',
-    title: 'weSale — 理解在前，交易在后',
+    siteName: '千面策 wesale',
+    title: '千面策 wesale — 理解在前，交易在后',
     description: 'AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'weSale — 理解在前，交易在后',
+    title: '千面策 wesale — 理解在前，交易在后',
     description: 'AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。',
   },
   robots: {
