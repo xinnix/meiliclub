@@ -55,6 +55,10 @@ export const API_ENDPOINTS = {
   pointsLedger: '/points/ledger',
   pointsRedeem: '/points/redeem',
   pointsRedeemOrders: '/points/redeem-orders',
+
+  // 销售顾问 / 智能客服
+  employees: '/employees',
+  customerServiceEntry: '/customer-service/entry',
 } as const
 
 export default API_CONFIG

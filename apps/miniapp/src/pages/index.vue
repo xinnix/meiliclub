@@ -54,6 +54,14 @@ function goToLogin() {
 function goToDetail(product: MallProduct) {
   uni.navigateTo({ url: `/pages/product/detail?slug=${product.slug}` })
 }
+
+function goToStaff() {
+  uni.navigateTo({ url: '/pages/staff/index' })
+}
+
+function goToService() {
+  uni.navigateTo({ url: '/pages/service/index' })
+}
 </script>
 
 <template>
@@ -67,6 +75,31 @@ function goToDetail(product: MallProduct) {
       <view class="flex items-center gap-4">
         <view v-if="!isLoggedIn" @tap="goToLogin">
           <text class="text-sm text-primary font-bold"> 登录 </text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 服务入口 -->
+    <view class="px-4 pt-3">
+      <view class="entry-card">
+        <view class="entry-item" @tap="goToStaff">
+          <view class="entry-icon entry-icon-staff">
+            <text class="entry-icon-text">顾问</text>
+          </view>
+          <view class="entry-text">
+            <text class="entry-title">销售顾问</text>
+            <text class="entry-sub">扫码添加专属顾问</text>
+          </view>
+        </view>
+        <view class="entry-divider" />
+        <view class="entry-item" @tap="goToService">
+          <view class="entry-icon entry-icon-service">
+            <text class="entry-icon-text">咨询</text>
+          </view>
+          <view class="entry-text">
+            <text class="entry-title">在线咨询</text>
+            <text class="entry-sub">智能客服随时答疑</text>
+          </view>
         </view>
       </view>
     </view>
@@ -140,5 +173,73 @@ function goToDetail(product: MallProduct) {
 .product-card {
   background: rgba(255, 255, 255, 0.95);
   border: 1rpx solid rgba(189, 200, 209, 0.2);
+}
+
+.entry-card {
+  display: flex;
+  align-items: stretch;
+  background: #ffffff;
+  border-radius: 24rpx;
+  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  padding: 28rpx 0;
+}
+
+.entry-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 0 28rpx;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.entry-divider {
+  width: 2rpx;
+  background: rgba(189, 200, 209, 0.2);
+}
+
+.entry-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.entry-icon-staff {
+  background: rgba(0, 174, 239, 0.12);
+}
+
+.entry-icon-service {
+  background: rgba(0, 101, 141, 0.12);
+}
+
+.entry-icon-text {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #00658d;
+}
+
+.entry-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  overflow: hidden;
+}
+
+.entry-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #171c20;
+}
+
+.entry-sub {
+  font-size: 22rpx;
+  color: #6e7881;
 }
 </style>

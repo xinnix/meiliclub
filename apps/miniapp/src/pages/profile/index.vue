@@ -89,6 +89,14 @@ function goToAddress() {
   uni.navigateTo({ url: '/pages/address/list' })
 }
 
+function goToStaff() {
+  uni.navigateTo({ url: '/pages/staff/index' })
+}
+
+function goToService() {
+  uni.navigateTo({ url: '/pages/service/index' })
+}
+
 function goToEditProfile() {
   uni.navigateTo({ url: '/pages/profile/edit' })
 }
@@ -157,6 +165,14 @@ function handleLogout() {
 
     <!-- 通用菜单 -->
     <view class="section-card">
+      <view class="menu-item" @tap="goToStaff">
+        <text class="menu-label">专属顾问</text>
+        <view class="menu-arrow" />
+      </view>
+      <view class="menu-item" @tap="goToService">
+        <text class="menu-label">在线咨询</text>
+        <view class="menu-arrow" />
+      </view>
       <view class="menu-item" @tap="goToAddress">
         <text class="menu-label">收货地址</text>
         <view class="menu-arrow" />

@@ -22,6 +22,8 @@ type _LocationUrl =
   "/pages/product/detail" |
   "/pages/profile/edit" |
   "/pages/profile/index" |
+  "/pages/service/index" |
+  "/pages/staff/index" |
   "/pages/order/confirm/index";
 
 interface NavigateToOptions {
