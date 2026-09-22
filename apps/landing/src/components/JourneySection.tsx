@@ -86,6 +86,13 @@ export default function JourneySection() {
               </p>
             </div>
           </div>
+          <a
+            href="/solutions"
+            className="flex items-center justify-between border-t border-parchment-border px-6 py-4 font-serif text-sm font-medium text-olive transition-colors hover:bg-parchment-deep hover:text-terracotta"
+          >
+            <span>看完整的 8 个化妆品场景：老私域怎么做 → 新系统怎么做 → 核心差异</span>
+            <span aria-hidden>→</span>
+          </a>
         </details>
       </div>
     </section>
