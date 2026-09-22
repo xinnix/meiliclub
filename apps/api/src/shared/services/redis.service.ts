@@ -36,9 +36,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         port: this.port,
         password: this.password,
       });
-      this.logger.log(`Redis 服务已连接 (${this.host}:${this.port})`);
+      // ioredis 连接是异步的：构造返回不代表连上，ready 事件才算真正连接成功；
+      // error 必须监听，否则 ioredis 会以 Unhandled error event 刷屏
+      this.client.on('ready', () => {
+        this.logger.log(`Redis 服务已连接 (${this.host}:${this.port})`);
+      });
+      this.client.on('error', (error: Error) => {
+        this.logger.error(`Redis 连接错误 (${this.host}:${this.port}): ${error.message}`);
+      });
     } catch (error) {
-      this.logger.error('Redis 连接失败', error);
+      this.logger.error('Redis 初始化失败', error);
     }
   }
 
