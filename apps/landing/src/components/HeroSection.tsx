@@ -23,12 +23,12 @@ export default function HeroSection() {
 
       <div className="relative z-10 mx-auto max-w-7xl px-6 lg:px-12">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
-          {/* 诗性主张 */}
+          {/* 主张 */}
           <div className="flex flex-col items-start lg:col-span-7">
             <div className="mb-8 inline-flex items-center gap-2.5 rounded-full border border-parchment-border bg-parchment-deep px-4 py-1.5">
               <span className="h-2 w-2 rounded-full bg-terracotta" />
               <span className="font-serif text-xs tracking-wider text-espresso-soft">
-                静水深流 · 面向商家的有度私域
+                AI 原生私域操作系统 · 不是又一个 SCRM
               </span>
             </div>
 
@@ -40,29 +40,29 @@ export default function HeroSection() {
             </h1>
 
             <p className="mb-6 max-w-xl font-serif text-base font-normal leading-relaxed text-espresso-soft sm:text-lg">
-              千面策 wesale 是面向品牌与私域商家的 AI 原生经营系统。
-              <br className="hidden sm:inline" />
-              在顾客的庄严授权下，让每一次触达，都如故人来访——
-              <strong className="font-medium text-espresso">理解在前，交易在后。</strong>
+              小程序捕获意图，企微承载关系，后台记住每个人——
+              <strong className="font-medium text-espresso">
+                Agent 在合适的时机，驱动服务与成交。
+              </strong>
             </p>
 
             <blockquote className="mb-10 border-l-2 border-terracotta/60 pl-4 text-sm text-espresso-muted sm:text-base">
-              「理解够深、时机对了，交易自然发生，并沉淀为下一段关系的坦然开始。」
+              不让你买错，只帮你选对；不靠群发催复购，靠记忆和时机做服务。
             </blockquote>
 
             <div className="mb-12 flex w-full flex-wrap items-center gap-4 sm:w-auto">
               <a
-                href="#matrix"
+                href="#architecture"
                 className="shadow-editorial inline-flex items-center gap-2 rounded-full bg-espresso px-7 py-3.5 text-sm font-medium tracking-wide text-parchment transition-all hover:bg-olive"
               >
-                <span>步入产品原境</span>
+                <span>看三端一体架构</span>
                 <ArrowRight className="h-4 w-4" />
               </a>
               <a
-                href="#shift"
+                href="#workflow"
                 className="inline-flex items-center gap-2 rounded-full border border-parchment-border bg-parchment-card px-6 py-3.5 text-sm font-medium text-espresso-soft transition-all hover:border-espresso-muted"
               >
-                <span>品阅范式演变</span>
+                <span>看化妆品场景</span>
               </a>
             </div>
 

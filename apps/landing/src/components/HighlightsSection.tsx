@@ -1,0 +1,90 @@
+const HIGHLIGHTS = [
+  {
+    no: '01',
+    title: 'OneID 全域身份归一',
+    body: '打通抖音订单、小程序、企微、会员、售后——同一个身份在各端自由流动。',
+    value: '同一个人，不再散落在五个系统里。',
+  },
+  {
+    no: '02',
+    title: '实时意图流引擎',
+    body: '行为、对话、交易、售后统一成事件流，实时刻画「他现在想什么、犹豫什么」。',
+    value: '不是看标签，而是看当下的意图。',
+  },
+  {
+    no: '03',
+    title: '用户长期记忆库',
+    body: '肤质、过敏史、预算、色号、周期、历史承诺——可调用的上下文，而非一堆标签。',
+    value: '顾问打开客户，看到的是关系摘要。',
+  },
+  {
+    no: '04',
+    title: '顾问 Copilot',
+    body: '企微侧边栏上下文卡、话术生成、时机建议、异议处理，全程人工确认发出。',
+    value: '让一线从「发券的人」变成「被信任的顾问」。',
+  },
+  {
+    no: '05',
+    title: '多 Agent 协同',
+    body: '洞察、内容、触达、销售、客服、合规各司其职，各 Agent 在边界内自主执行。',
+    value: '人负责目标、边界、异常；Agent 负责记忆、判断、执行。',
+  },
+  {
+    no: '06',
+    title: '事件驱动服务与复购',
+    body: '复购周期、换季、加购未付、售后风险、会员节点自动触发服务建议。',
+    value: '从「该发券了」变成「她可能需要帮助了」。',
+  },
+  {
+    no: '07',
+    title: '全生命周期状态机',
+    body: '陌生 → 已连接 → 已授权 → 首购 → 活跃复购 → 沉默 → 流失 → 推荐者。',
+    value: '不按时间群发，按状态和事件驱动。',
+  },
+  {
+    no: '08',
+    title: '授权、合规与数据主权',
+    body: '双告知、可续期、可撤回，数据存于企业自有后台。',
+    value: '完整承诺见文末「衡量与边界」。',
+  },
+];
+
+export default function HighlightsSection() {
+  return (
+    <section id="highlights" className="py-24">
+      <div className="mx-auto max-w-7xl px-6 lg:px-12">
+        <div className="mb-16 max-w-2xl">
+          <span className="font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
+            03 / 核心亮点
+          </span>
+          <h2 className="mt-2 mb-4 font-serif text-3xl font-normal tracking-tight text-espresso sm:text-4xl">
+            八个能力，构成一台操作系统。
+          </h2>
+          <p className="text-base leading-relaxed text-espresso-muted">
+            每一个亮点都回答同一个问题：如何让关系成为资产。
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {HIGHLIGHTS.map((h) => (
+            <div
+              key={h.no}
+              className="flex flex-col rounded-pebble-sm border border-parchment-border bg-parchment-card p-6 shadow-editorial transition-all hover:border-olive/40"
+            >
+              <span className="font-mono text-xs font-semibold text-olive">{h.no}</span>
+              <h3 className="mt-2 font-serif text-lg font-medium leading-snug text-espresso">
+                {h.title}
+              </h3>
+              <p className="mt-3 text-xs leading-relaxed text-espresso-muted sm:text-sm">
+                {h.body}
+              </p>
+              <p className="mt-4 border-t border-parchment-border pt-3 font-serif text-xs font-medium leading-relaxed text-terracotta">
+                {h.value}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

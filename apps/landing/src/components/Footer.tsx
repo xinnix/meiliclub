@@ -1,8 +1,10 @@
 const FOOTER_NAV = [
-  { href: '#shift', label: '范式转移' },
-  { href: '#matrix', label: '产品原境' },
-  { href: '#metrics', label: '衡量之尺' },
-  { href: '#boundaries', label: '克制与边界' },
+  { href: '#paradigm', label: '新范式' },
+  { href: '#architecture', label: '系统架构' },
+  { href: '#highlights', label: '核心亮点' },
+  { href: '#workflow', label: '运营全程' },
+  { href: '#scenario', label: '行业场景' },
+  { href: '#boundaries', label: '衡量与边界' },
   { href: '#', label: '服务协议' },
   { href: '#', label: '隐私权承诺' },
 ];

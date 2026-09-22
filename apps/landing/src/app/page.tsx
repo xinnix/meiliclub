@@ -1,11 +1,11 @@
 import { Suspense } from 'react';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
-import FormulaSection from '@/components/FormulaSection';
-import ProductSection from '@/components/ProductSection';
-import ParadigmsSection from '@/components/ParadigmsSection';
-import MetricsSection from '@/components/MetricsSection';
-import TrustSection from '@/components/TrustSection';
+import ParadigmSection from '@/components/ParadigmSection';
+import ArchitectureSection from '@/components/ArchitectureSection';
+import HighlightsSection from '@/components/HighlightsSection';
+import JourneySection from '@/components/JourneySection';
+import AssuranceSection from '@/components/AssuranceSection';
 import CtaSection from '@/components/CtaSection';
 import Footer from '@/components/Footer';
 import { UtmCapture } from '@/components/UtmCapture';
@@ -21,11 +21,11 @@ export default function Home() {
       <Header />
       <main className="w-full flex-1">
         <HeroSection />
-        <FormulaSection />
-        <ProductSection />
-        <ParadigmsSection />
-        <MetricsSection />
-        <TrustSection />
+        <ParadigmSection />
+        <ArchitectureSection />
+        <HighlightsSection />
+        <JourneySection />
+        <AssuranceSection />
         <CtaSection />
       </main>
       <Footer />

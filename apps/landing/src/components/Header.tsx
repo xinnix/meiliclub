@@ -1,11 +1,11 @@
 import { ClockAnalog, AccountCircle } from '@/components/icons';
 
 const NAV = [
-  { href: '#shift', label: '范式转移' },
-  { href: '#matrix', label: '产品原境' },
-  { href: '#philosophy', label: '六大观念' },
-  { href: '#metrics', label: '度量之尺' },
-  { href: '#boundaries', label: '克制与边界' },
+  { href: '#paradigm', label: '新范式' },
+  { href: '#architecture', label: '系统架构' },
+  { href: '#highlights', label: '核心亮点' },
+  { href: '#workflow', label: '运营全程' },
+  { href: '#boundaries', label: '衡量与边界' },
 ];
 
 export default function Header() {
