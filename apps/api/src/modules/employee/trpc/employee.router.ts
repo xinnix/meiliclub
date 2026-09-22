@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CreateEmployeeSchema, UpdateEmployeeSchema } from '@opencode/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
+import { getEmployeeService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 const listQuerySchema = z
@@ -84,5 +85,12 @@ export const employeeRouter = router({
     .input(z.object({ ids: z.array(z.string()) }))
     .mutation(async ({ ctx, input }) => {
       return ctx.prisma.employee.deleteMany({ where: { id: { in: input.ids } } });
+    }),
+
+  /** 从企微通讯录按部门一键同步成员（销售部门 ID 在平台参数配置） */
+  syncFromWecom: permissionProcedure('employee', 'create')
+    .input(z.object({}).optional())
+    .mutation(async ({ ctx }) => {
+      return getEmployeeService().syncFromWecom(ctx.user?.id);
     }),
 });

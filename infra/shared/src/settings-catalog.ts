@@ -218,6 +218,13 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         help: '客服转人工时推送的企微成员名片 userid；留空则不推送名片',
       },
+      {
+        key: 'WX_WORK_STAFF_DEPARTMENT_ID',
+        label: '销售部门 ID',
+        type: 'text',
+        isSecret: false,
+        help: '员工管理页「从企微同步」拉取的部门 ID（企微管理后台 → 通讯录 → 部门详情）；需应用可见范围包含该部门',
+      },
     ],
   },
   {

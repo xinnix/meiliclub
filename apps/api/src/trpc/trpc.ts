@@ -10,6 +10,7 @@ import { SettingsService } from '../modules/settings/settings.service';
 import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
 import { GiftService } from '../modules/points/services/gift.service';
+import { EmployeeService } from '../modules/employee/services/employee.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -26,6 +27,7 @@ let membershipServiceInstance: MembershipService | null = null;
 let giftServiceInstance: GiftService | null = null;
 let wechatKfApiServiceInstance: WechatKfApiService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
+let employeeServiceInstance: EmployeeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let appInstance: INestApplication | null = null;
 
@@ -113,6 +115,17 @@ export const getWecomApiService = (): WecomApiService => {
     throw new Error('WecomApiService 未注册（应在 main.ts 启动时通过 setWecomApiService 注入）');
   }
   return wecomApiServiceInstance;
+};
+
+export const setEmployeeService = (service: EmployeeService) => {
+  employeeServiceInstance = service;
+};
+
+export const getEmployeeService = (): EmployeeService => {
+  if (!employeeServiceInstance) {
+    throw new Error('EmployeeService 未注册（应在 main.ts 启动时通过 setEmployeeService 注入）');
+  }
+  return employeeServiceInstance;
 };
 
 export const setSettingsService = (service: SettingsService) => {

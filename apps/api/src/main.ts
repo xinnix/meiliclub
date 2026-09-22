@@ -29,8 +29,10 @@ import {
   setPointsService,
   setMembershipService,
   setGiftService,
+  setEmployeeService,
   setAppInstance,
 } from './trpc/trpc';
+import { EmployeeService } from './modules/employee/services/employee.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -149,6 +151,7 @@ async function bootstrap() {
   setPointsService(app.get(PointsService));
   setMembershipService(app.get(MembershipService));
   setGiftService(app.get(GiftService));
+  setEmployeeService(app.get(EmployeeService));
 
   setAppInstance(app);
 

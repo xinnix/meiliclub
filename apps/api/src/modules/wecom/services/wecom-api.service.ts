@@ -156,6 +156,28 @@ export class WecomApiService {
   }
 
   /**
+   * 获取部门成员基础列表（通讯录，需应用可见范围包含目标部门）
+   * GET /cgi-bin/user/simplelist?department_id=ID&fetch_child=1
+   */
+  async listDepartmentSimpleUsers(
+    accessToken: string,
+    departmentId: number,
+    fetchChild = true,
+  ): Promise<any> {
+    const url = `${WECOM_API_BASE}/user/simplelist?access_token=${accessToken}&department_id=${departmentId}&fetch_child=${fetchChild ? 1 : 0}`;
+    return this.get(url);
+  }
+
+  /**
+   * 读取成员详情（通讯录，含 avatar/position 基础字段）
+   * GET /cgi-bin/user/get?userid=USERID
+   */
+  async getMember(accessToken: string, userid: string): Promise<any> {
+    const url = `${WECOM_API_BASE}/user/get?access_token=${accessToken}&userid=${encodeURIComponent(userid)}`;
+    return this.get(url);
+  }
+
+  /**
    * 获取客户详情（企微好友/客服访客，客户联系权限）
    * GET /cgi-bin/externalcontact/get?external_userid=XXX
    */

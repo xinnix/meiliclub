@@ -1,11 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BaseService } from '../../../common/base.service';
+import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { ContactWayService } from '../../wecom/services/contact-way.service';
+import { WecomApiService } from '../../wecom/services/wecom-api.service';
 
 /**
  * 企业员工（销售顾问）
  * 小程序列表：启用员工 + 活码二维码 lazy 生成（生成一次落库缓存）
+ * 管理端：从企微通讯录按部门一键同步成员
  */
 @Injectable()
 export class EmployeeService extends BaseService<'Employee'> {
@@ -15,7 +19,9 @@ export class EmployeeService extends BaseService<'Employee'> {
 
   constructor(
     prisma: PrismaService,
+    private readonly configService: ConfigService,
     private readonly contactWayService: ContactWayService,
+    private readonly wecomApiService: WecomApiService,
   ) {
     super(prisma, 'Employee');
   }
@@ -43,6 +49,74 @@ export class EmployeeService extends BaseService<'Employee'> {
       }),
     );
     return ensured;
+  }
+
+  /**
+   * 从企微通讯录按部门一键同步成员（upsert by wecomUserid）
+   * 同步字段：姓名/头像/职务；bio/sort/isActive 保留本地值
+   */
+  async syncFromWecom(adminId?: string): Promise<{ created: number; updated: number }> {
+    const departmentId = Number(this.configService.get<string>('WX_WORK_STAFF_DEPARTMENT_ID', ''));
+    if (!departmentId) {
+      throw new BusinessException({
+        message: '未配置销售部门 ID，请先在「系统设置 → 平台参数 → 企业微信」填写',
+        errorCode: 'EMPLOYEE_SYNC_DEPARTMENT_MISSING',
+      });
+    }
+
+    const corpId = this.configService.get<string>('WX_WORK_CORP_ID', '');
+    const secret = this.configService.get<string>('WX_WORK_SECRET', '');
+    const accessToken = await this.wecomApiService.getAccessToken(corpId, secret);
+    const list = await this.wecomApiService.listDepartmentSimpleUsers(accessToken, departmentId);
+    const users: { userid: string; name?: string }[] = list.userlist ?? [];
+    if (users.length === 0) {
+      return { created: 0, updated: 0 };
+    }
+
+    let created = 0;
+    let updated = 0;
+    // 逐个取详情（avatar/position）：同步是低频管理操作，可接受串行调用
+    for (const user of users) {
+      let avatar: string | undefined;
+      let title: string | undefined;
+      try {
+        const detail = await this.wecomApiService.getMember(accessToken, user.userid);
+        avatar = detail.avatar || undefined;
+        title = detail.position || undefined;
+      } catch (err: any) {
+        this.logger.warn(`拉取成员详情失败 userid=${user.userid}: ${err.message}`);
+      }
+
+      const existing = await this.model.findUnique({ where: { wecomUserid: user.userid } });
+      if (existing) {
+        await this.model.update({
+          where: { wecomUserid: user.userid },
+          data: {
+            name: user.name || existing.name,
+            avatar: avatar ?? existing.avatar,
+            title: title ?? existing.title,
+            updatedById: adminId,
+          },
+        });
+        updated++;
+      } else {
+        await this.model.create({
+          data: {
+            name: user.name || user.userid,
+            wecomUserid: user.userid,
+            avatar,
+            title,
+            isActive: true,
+            createdById: adminId,
+            updatedById: adminId,
+          },
+        });
+        created++;
+      }
+    }
+
+    this.logger.log(`企微成员同步完成: 部门=${departmentId}, 新建=${created}, 更新=${updated}`);
+    return { created, updated };
   }
 
   /** 首次查询时生成活码并落库；失败返回 null（不阻塞列表），下次查询自动重试 */

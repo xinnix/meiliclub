@@ -1,6 +1,10 @@
-import { Avatar, Image, Tag } from 'antd';
+import { useState } from 'react';
+import { Avatar, Button, Image, Tag, App as AntApp } from 'antd';
+import { SyncOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
+import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { EmployeeForm } from '../components/EmployeeForm';
 
 interface EmployeeRecord {
@@ -68,6 +72,25 @@ const columns: ColumnType<EmployeeRecord>[] = [
 ];
 
 export function EmployeeListPage() {
+  const { message } = AntApp.useApp();
+  const invalidate = useInvalidate();
+  const [syncing, setSyncing] = useState(false);
+
+  async function handleSyncFromWecom() {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const trpcClient = await getTrpcClient();
+      const result = await trpcClient.employee.syncFromWecom.mutate({});
+      message.success(`同步完成：新建 ${result.created} 名，更新 ${result.updated} 名`);
+      invalidate({ resource: 'employee', invalidates: ['list'] });
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '同步失败，请检查企微配置与可信 IP');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <StandardListPage<EmployeeRecord>
       resource="employee"
@@ -77,6 +100,11 @@ export function EmployeeListPage() {
       formWidth={640}
       showDefaultRowActions
       searchFields={[{ field: 'search', placeholder: '搜索姓名/职务' }]}
+      specialActions={
+        <Button icon={<SyncOutlined />} loading={syncing} onClick={handleSyncFromWecom}>
+          从企微同步
+        </Button>
+      }
       permissions={{
         create: 'employee:create',
         update: 'employee:update',
