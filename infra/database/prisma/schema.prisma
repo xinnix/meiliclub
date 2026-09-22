@@ -39,6 +39,8 @@ model Admin {
   membershipLevelCreatedBy MembershipLevel[] @relation("MembershipLevelCreatedBy")
   membershipLevelUpdatedBy MembershipLevel[] @relation("MembershipLevelUpdatedBy")
   liveCodesCreatedBy LiveCode[] @relation("LiveCodeCreatedBy")
+  employeeCreatedBy Employee[] @relation("EmployeeCreatedBy")
+  employeeUpdatedBy Employee[] @relation("EmployeeUpdatedBy")
   systemSettingUpdatedBy SystemSetting[] @relation("SystemSettingUpdatedBy")
 
   @@index([email])
@@ -765,6 +767,33 @@ model LiveCode {
   @@index([status])
   @@index([createdById])
   @@map("live_codes")
+}
+
+// ============================================
+// 企业员工（销售顾问）—— 小程序「销售顾问」页数据源
+// qrUrl / contactWayConfigId：首次被小程序查询时自动生成企微「联系我」活码并落库（lazy 缓存）
+// ============================================
+model Employee {
+  id                 String   @id @default(cuid())
+  name               String   // 姓名
+  title              String?  // 职务（如「资深销售顾问」）
+  bio                String?  @db.Text // 一句话简介
+  avatar             String?  // 头像 URL（管理端上传）
+  wecomUserid        String   @unique @map("wecom_userid") // 企微成员 userid，生成「联系我」二维码的依据
+  qrUrl              String?  @map("qr_url") // 活码二维码 URL（lazy 生成后缓存）
+  contactWayConfigId String?  @map("contact_way_config_id") // 企微 contact_way config_id
+  sort               Int      @default(0)
+  isActive           Boolean  @default(true)
+  createdById        String?  @map("created_by_id")
+  updatedById        String?  @map("updated_by_id")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([isActive, sort])
+  @@map("employees")
 }
 
 // ============================================

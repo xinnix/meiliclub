@@ -236,6 +236,24 @@ async function main() {
       }),
     ),
 
+    // Employee CRUD（销售顾问）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'employee', action } },
+        update: {},
+        create: {
+          resource: 'employee',
+          action,
+          description: {
+            create: '创建员工',
+            read: '查看员工',
+            update: '更新员工',
+            delete: '删除员工',
+          }[action],
+        },
+      }),
+    ),
+
     // WecomConfig CRUD（后端 wecom.config router 使用 resource 'wecom_config'）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -291,6 +309,11 @@ async function main() {
       where: { resource_action: { resource: 'menu', action: 'livecode' } },
       update: {},
       create: { resource: 'menu', action: 'livecode', description: '活码管理菜单' },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'employees' } },
+      update: {},
+      create: { resource: 'menu', action: 'employees', description: '员工管理菜单' },
     }),
     prisma.permission.upsert({
       where: { resource_action: { resource: 'menu', action: 'settings' } },

@@ -146,6 +146,12 @@ export const PERMISSIONS = {
     UPDATE: 'livecode:update',
     DELETE: 'livecode:delete',
   },
+  EMPLOYEE: {
+    CREATE: 'employee:create',
+    READ: 'employee:read',
+    UPDATE: 'employee:update',
+    DELETE: 'employee:delete',
+  },
 } as const;
 
 export type PermissionString =
@@ -685,6 +691,34 @@ export const UpdateMembershipLevelSchema = z.object({
   sort: z.number().int().optional(),
   isActive: z.boolean().optional(),
 });
+
+// ============================================
+// 企业员工（销售顾问）
+// qrUrl / contactWayConfigId 由服务端 lazy 生成维护，不开放给 create/update
+// ============================================
+
+export const CreateEmployeeSchema = z.object({
+  name: z.string().min(1, '姓名不能为空').max(50),
+  title: z.string().max(50).optional(),
+  bio: z.string().max(500).optional(),
+  avatar: z.string().optional(),
+  wecomUserid: z.string().min(1, '企微 userid 不能为空').max(64),
+  sort: z.number().int().optional().default(0),
+  isActive: z.boolean().optional().default(true),
+});
+
+export const UpdateEmployeeSchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  title: z.string().max(50).nullable().optional(),
+  bio: z.string().max(500).nullable().optional(),
+  avatar: z.string().nullable().optional(),
+  wecomUserid: z.string().min(1).max(64).optional(),
+  sort: z.number().int().optional(),
+  isActive: z.boolean().optional(),
+});
+
+export type CreateEmployeeInput = z.infer<typeof CreateEmployeeSchema>;
+export type UpdateEmployeeInput = z.infer<typeof UpdateEmployeeSchema>;
 
 // 小程序积分兑换（userId 由服务端从 JWT 注入）
 export const CreateRedeemSchema = z.object({

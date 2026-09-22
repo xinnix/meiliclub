@@ -256,6 +256,21 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '可选。正式回调流程从消息中自动获取，一般无需填写',
       },
       {
+        key: 'WX_WORK_KF_ENTRY_URL',
+        label: '小程序客服入口链接',
+        type: 'text',
+        isSecret: false,
+        help: '微信客服后台生成的客服链接（小程序拉起客服会话用）；留空则用上方默认客服账号 ID 自动拼接',
+        placeholder: 'https://work.weixin.qq.com/kfid/kfXXXXXX',
+      },
+      {
+        key: 'WX_WORK_KF_WELCOME',
+        label: '智能客服欢迎语',
+        type: 'textarea',
+        isSecret: false,
+        help: '小程序「在线咨询」引导页顶部欢迎语；留空用小程序内置默认文案',
+      },
+      {
         key: 'KF_DEBOUNCE_MS',
         label: '自动回复防抖（毫秒）',
         type: 'text',
