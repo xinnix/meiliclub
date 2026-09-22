@@ -16,6 +16,9 @@ export class EmployeeService extends BaseService<'Employee'> {
   private readonly logger = new Logger(EmployeeService.name);
   /** 进行中的活码生成 Promise（单实例并发去重） */
   private qrPending = new Map<string, Promise<string | null>>();
+  /** 活码生成最近失败时间（退避：5 分钟内不再打企微 API） */
+  private qrFailedAt = new Map<string, number>();
+  private static readonly QR_RETRY_INTERVAL_MS = 5 * 60 * 1000;
 
   constructor(
     prisma: PrismaService,
@@ -119,8 +122,13 @@ export class EmployeeService extends BaseService<'Employee'> {
     return { created, updated };
   }
 
-  /** 首次查询时生成活码并落库；失败返回 null（不阻塞列表），下次查询自动重试 */
+  /** 首次查询时生成活码并落库；失败返回 null（不阻塞列表），按退避间隔自动重试 */
   private async ensureQr(employeeId: string): Promise<string | null> {
+    const failedAt = this.qrFailedAt.get(employeeId);
+    if (failedAt && Date.now() - failedAt < EmployeeService.QR_RETRY_INTERVAL_MS) {
+      return null;
+    }
+
     const pending = this.qrPending.get(employeeId);
     if (pending) return pending;
 
@@ -140,10 +148,12 @@ export class EmployeeService extends BaseService<'Employee'> {
           where: { id: employeeId },
           data: { qrUrl },
         });
+        this.qrFailedAt.delete(employeeId);
         return qrUrl;
       } catch (err: any) {
+        this.qrFailedAt.set(employeeId, Date.now());
         this.logger.warn(
-          `员工活码生成失败 employeeId=${employeeId}: ${err.message}（列表降级为无二维码）`,
+          `员工活码生成失败 employeeId=${employeeId}: ${err.message}（列表降级为无二维码，5 分钟后重试）`,
         );
         return null;
       } finally {
