@@ -18,6 +18,7 @@ import { LandingStatsPage } from './modules/landing-stats';
 import { DashboardPage } from './modules/dashboard';
 import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/product';
 import { GiftListPage, MembershipLevelListPage } from './modules/gift';
+import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage } from './modules/growth/live-code';
@@ -94,6 +95,7 @@ function AppContent() {
           { name: 'order', list: '/orders' },
           { name: 'points.gift', list: '/gifts' },
           { name: 'points.level', list: '/levels' },
+          { name: 'employee', list: '/employees' },
           { name: 'settings', list: '/settings' },
         ]}
       >
@@ -125,6 +127,7 @@ function AppContent() {
             <Route path="products" element={<ProductListPage />} />
             <Route path="gifts" element={<GiftListPage />} />
             <Route path="levels" element={<MembershipLevelListPage />} />
+            <Route path="employees" element={<EmployeeListPage />} />
             <Route path="orders" element={<OrderListPage />} />
             <Route path="orders/:id" element={<OrderDetailPage />} />
             <Route path="settings" element={<SettingsPage />} />
