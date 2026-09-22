@@ -1,131 +1,169 @@
-/**
- * 企微侧边栏 AI Copilot 的示意面板。
- * 纯排版实现（无截图、无交互），数据与真实能力一一对应：
- * 画像/语义标签/积分/渠道归因、意图与心理状态、3 策略流式话术、发送人工确认红线。
- */
+'use client';
 
-function PsyBar({ label, value }: { label: string; value: number }) {
+import { useState } from 'react';
+import { MenuBook, Meditation } from '@/components/icons';
+
+function PsyBar({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <span className="text-xs text-gray-500">{label}</span>
-        <span className="font-mono text-xs text-gray-700">{value.toFixed(2)}</span>
+      <div className="mb-1 flex justify-between text-espresso-muted">
+        <span>{label}</span>
+        <span className="font-mono text-espresso">{value.toFixed(2)}</span>
       </div>
-      <div className="mt-1.5 h-1 rounded-full bg-gray-200">
-        <div className="h-1 rounded-full bg-brand-600" style={{ width: `${value * 100}%` }} />
+      <div className="h-1.5 overflow-hidden rounded-full bg-parchment-deep">
+        <div className={`h-full rounded-full ${tone}`} style={{ width: `${value * 100}%` }} />
       </div>
     </div>
   );
 }
 
-const TAGS = ['复购', '高客单价', '品类偏好 · 奶粉'];
-
 const ASSETS = [
-  { label: '历史订单', value: '6 笔' },
-  { label: '累计消费', value: '¥2,460' },
-  { label: '积分余额', value: '278' },
+  { label: '过往托付', value: '6 笔订单' },
+  { label: '累计共鸣', value: '¥2,460' },
+  { label: '暖心积分', value: '278 分' },
+];
+
+const PSY = [
+  { label: '关切焦虑', value: 0.72, tone: 'bg-amber' },
+  { label: '价值敏感', value: 0.35, tone: 'bg-terracotta' },
+  { label: '品牌信赖', value: 0.81, tone: 'bg-olive' },
 ];
 
 const STRATEGIES = [
-  { key: 'A', title: '阶段衔接', gist: '讲清 2 段到 3 段的营养衔接，先安抚换段焦虑' },
-  { key: 'B', title: '权益对照', gist: '用积分抵扣把差价算给她看，回应价格敏感' },
-  { key: 'C', title: '时机建议', gist: '按每日用量倒推发货日，正好接上余量' },
+  {
+    key: '甲',
+    title: '阶段抚慰 · 释怀焦虑',
+    gist: '细致讲清从 2 段到 3 段的营养过渡，先安抚换段时的敏感担忧',
+  },
+  {
+    key: '乙',
+    title: '善意礼遇 · 抵扣方案',
+    gist: '结合现有 278 积分换算为实际权益，不喧哗地减轻顾虑',
+  },
+  {
+    key: '丙',
+    title: '适时提醒 · 余量衔接',
+    gist: '依据每日用量推算开罐周期，恰于余量告罄前温和递补',
+  },
 ];
 
+/** 「确认发送」按钮：点击后短暂呈报「心意已达」，强调每次发出皆由人确认 */
+function ConfirmButton() {
+  const [sent, setSent] = useState(false);
+
+  return (
+    <button
+      onClick={() => {
+        setSent(true);
+        setTimeout(() => setSent(false), 1800);
+      }}
+      className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+        sent ? 'bg-terracotta text-parchment' : 'bg-olive text-parchment hover:bg-espresso'
+      }`}
+    >
+      {sent ? '心意已达' : '确认发送'}
+    </button>
+  );
+}
+
+/**
+ * 企微侧边栏 AI Copilot 的示意面板。
+ * 数据与真实能力一一对应：画像/积分/渠道归因、意图与心理状态、3 策略话术、发送人工确认红线。
+ */
 export default function CopilotMock() {
   return (
-    <div className="w-full max-w-md overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl shadow-gray-200/70 lg:justify-self-end">
+    <div className="w-full rounded-pebble-lg border border-parchment-border bg-parchment-card p-6 shadow-editorial-lg sm:p-8">
       {/* 面板头 */}
-      <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50/70 px-4 py-3">
-        <p className="text-xs font-medium text-gray-500">企微聊天工具栏 · 侧边栏</p>
-        <span className="rounded-full bg-brand-600/10 px-2 py-0.5 text-[10px] font-medium text-brand-700">
-          Copilot 在线
-        </span>
+      <div className="mb-6 flex items-center justify-between border-b border-parchment-border pb-4">
+        <div className="flex items-center gap-2 text-espresso">
+          <MenuBook className="h-5 w-5 text-olive" />
+          <span className="font-serif text-sm font-medium">企微助手 · 顾客心境侧边栏</span>
+        </div>
+        <div className="flex items-center gap-1.5 rounded-full bg-olive-tint px-3 py-1 font-mono text-xs text-olive">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-olive" />
+          <span>Copilot 守护中</span>
+        </div>
       </div>
 
-      <div className="space-y-5 p-4 md:p-5">
-        {/* 顾客画像 */}
-        <div>
-          <div className="flex items-baseline justify-between">
-            <p className="text-base font-semibold text-gray-950">林女士</p>
-            <p className="text-[11px] text-gray-400">渠道：包裹卡 A03</p>
+      {/* 顾客心相横幅 */}
+      <div className="mb-5 rounded-pebble border border-parchment-border bg-parchment-deep p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-olive font-serif font-medium text-parchment">
+              林
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-serif text-base font-medium text-espresso">林女士</span>
+                <span className="font-mono text-xs text-espresso-muted">来源：包裹心意卡 A03</span>
+              </div>
+              <span className="text-[11px] text-espresso-muted">常购高端奶粉 · 重视细微品质</span>
+            </div>
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {TAGS.map((tag) => (
-              <span
-                key={tag}
-                className="rounded-md bg-gray-100 px-2 py-1 text-[11px] text-gray-600"
-              >
-                {tag}
-              </span>
-            ))}
-          </div>
+          <span className="rounded-full border border-parchment-border bg-white px-2.5 py-1 font-serif text-xs text-olive">
+            深厚信任
+          </span>
         </div>
 
-        {/* 会员资产 */}
-        <div className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-gray-100 bg-gray-100 text-center">
-          {ASSETS.map((asset) => (
-            <div key={asset.label} className="bg-white px-1 py-2.5">
-              <p className="font-mono text-sm text-gray-950">{asset.value}</p>
-              <p className="mt-0.5 text-[10px] text-gray-400">{asset.label}</p>
+        <div className="grid grid-cols-3 gap-2 border-t border-parchment-border pt-3 text-center">
+          {ASSETS.map((a) => (
+            <div key={a.label} className="p-2">
+              <span className="block text-xs text-espresso-muted">{a.label}</span>
+              <span
+                className={`text-sm font-semibold ${
+                  a.label === '暖心积分' ? 'font-mono text-terracotta' : 'font-serif text-espresso'
+                }`}
+              >
+                {a.value}
+              </span>
             </div>
           ))}
         </div>
+      </div>
 
-        {/* 意图与心理状态 */}
-        <div className="rounded-lg bg-gray-50 p-3.5">
-          <p className="text-xs text-gray-500">
-            意图识别：
-            <span className="ml-1 font-medium text-gray-950">换段咨询（2 段 → 3 段）</span>
-          </p>
-          <div className="mt-3 space-y-2.5">
-            <PsyBar label="焦虑度" value={0.72} />
-            <PsyBar label="价格敏感度" value={0.35} />
-            <PsyBar label="信任度" value={0.81} />
-          </div>
+      {/* 当下意图与心境雷达 */}
+      <div className="mb-5 rounded-xl border border-parchment-border bg-white p-4">
+        <div className="mb-3 flex items-center justify-between text-xs">
+          <span className="font-serif font-medium text-espresso">
+            当下心境体察：考虑转段 (2 段 → 3 段)
+          </span>
+          <span className="font-mono text-olive">共鸣度 98.4%</span>
         </div>
-
-        {/* 3 策略话术 */}
-        <div>
-          <p className="text-[11px] text-gray-400">3 种策略 · 流式生成 · 秒级首字</p>
-          <div className="mt-2 space-y-2">
-            {STRATEGIES.map((s) => (
-              <div
-                key={s.key}
-                className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 p-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-gray-950">
-                    <span className="mr-1.5 font-mono text-brand-600">{s.key}</span>
-                    {s.title}
-                  </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">{s.gist}</p>
-                </div>
-                <span className="shrink-0 rounded-md border border-gray-200 px-2.5 py-1 text-[11px] text-gray-600">
-                  发送
-                </span>
-              </div>
-            ))}
-          </div>
+        <div className="grid grid-cols-3 gap-4 text-[11px]">
+          {PSY.map((p) => (
+            <PsyBar key={p.label} label={p.label} value={p.value} tone={p.tone} />
+          ))}
         </div>
       </div>
 
-      {/* 红线 */}
-      <div className="flex items-center gap-2.5 bg-night-950 px-4 py-3">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.5}
-          className="h-4 w-4 shrink-0 text-brand-300"
-          aria-hidden
-        >
-          <rect x="5.75" y="10.75" width="12.5" height="9" rx="1.5" />
-          <path strokeLinecap="round" d="M8.25 10.75V8a3.75 3.75 0 0 1 7.5 0v2.75" />
-        </svg>
-        <p className="text-[11px] leading-relaxed text-brand-100">
-          AI 不替你发消息——话术由销售逐条确认后发送，严禁静默 / 定时 / 批量自动发送
-        </p>
+      {/* 三重心意构思 */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between px-1 font-serif text-xs text-espresso-muted">
+          <span>三重心意构思 · 逐条斟酌</span>
+          <span className="text-olive">顾问审阅后发出</span>
+        </div>
+
+        {STRATEGIES.map((s) => (
+          <div
+            key={s.key}
+            className="flex items-center justify-between gap-4 rounded-xl border border-parchment-border bg-parchment-deep p-3.5 transition-colors hover:border-olive/40"
+          >
+            <div className="flex min-w-0 flex-col">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-bold text-olive">{s.key} /</span>
+                <span className="font-serif text-xs font-medium text-espresso">{s.title}</span>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-espresso-muted">{s.gist}</p>
+            </div>
+            <ConfirmButton />
+          </div>
+        ))}
+      </div>
+
+      {/* 安静的脚注 */}
+      <div className="mt-5 flex items-center justify-center gap-2 border-t border-parchment-border pt-3 text-center text-[11px] text-espresso-muted">
+        <Meditation className="h-4 w-4 shrink-0 text-amber" />
+        <span>AI 不替你发消息 · 每一次触达皆为人心的慎重投射</span>
       </div>
     </div>
   );

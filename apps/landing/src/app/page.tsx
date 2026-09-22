@@ -19,7 +19,7 @@ export default function Home() {
         <TrackPageView />
       </Suspense>
       <Header />
-      <main>
+      <main className="w-full flex-1">
         <HeroSection />
         <FormulaSection />
         <ProductSection />

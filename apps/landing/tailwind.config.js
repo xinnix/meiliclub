@@ -4,55 +4,57 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', 'Arial', 'sans-serif'],
-        // 衬线只用于少数"人性时刻"：范式转变的"到"句、信任承诺、slogan 回响。
-        // 使用系统宋体栈，避免在中国网络环境加载外部字体。
-        serif: ['Songti SC', 'STSong', 'Noto Serif SC', 'SimSun', 'Georgia', 'serif'],
+        // 无衬线：西文若装有人文字体则优先，中文回退系统黑体。
+        // 不加载任何外部字体（中国网络环境不可达），见 globals.css 同款决策。
+        sans: [
+          '"Plus Jakarta Sans"',
+          'PingFang SC',
+          'Microsoft YaHei',
+          'Helvetica Neue',
+          'Arial',
+          'sans-serif',
+        ],
+        // 衬线承担本页大部分编辑气质：标题、引文、模块文案。系统宋体栈，零外部加载。
+        serif: ['Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', 'Georgia', 'serif'],
+        mono: [
+          '"JetBrains Mono"',
+          'ui-monospace',
+          'SF Mono',
+          'SFMono-Regular',
+          'Menlo',
+          'Consolas',
+          'monospace',
+        ],
       },
       colors: {
-        brand: {
-          50: '#eff6ff',
-          100: '#dbeafe',
-          200: '#bfdbfe',
-          300: '#93c5fd',
-          400: '#60a5fa',
-          500: '#3b82f6',
-          600: '#2563eb',
-          700: '#1d4ed8',
-          800: '#1e40af',
-          900: '#1e3a8a',
-          950: '#172554',
+        // 羊皮纸 × 浓咖啡 × 橄榄绿 × 赤陶——温润纸感的编辑版式
+        parchment: {
+          DEFAULT: '#FAF7F2',
+          deep: '#F3EDE2',
+          card: '#FFFFFF',
+          border: 'rgba(45, 35, 25, 0.09)',
         },
-        // 与 brand-950（#172554）同色相的深墨蓝，用作全页深色版面（Hero / CTA / 页脚）
-        night: {
-          800: '#1D2A57',
-          900: '#131D42',
-          950: '#0A1026',
+        espresso: {
+          DEFAULT: '#1E1915',
+          soft: '#38312B',
+          muted: '#756A60',
         },
+        olive: {
+          DEFAULT: '#2D4A3E',
+          light: '#3C5E50',
+          tint: '#E8EFEA',
+        },
+        terracotta: {
+          DEFAULT: '#C86D51',
+          soft: '#FAF0EB',
+        },
+        amber: '#D97706',
+        ochre: '#B88346',
       },
-      animation: {
-        'fade-in-up': 'fadeInUp 0.6s ease-out forwards',
-        'fade-in': 'fadeIn 0.5s ease-out forwards',
-        'slide-up': 'slideUp 0.4s ease-out forwards',
-        'pulse-soft': 'pulseSoft 2s ease-in-out infinite',
-      },
-      keyframes: {
-        fadeInUp: {
-          '0%': { opacity: '0', transform: 'translateY(20px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        },
-        fadeIn: {
-          '0%': { opacity: '0' },
-          '100%': { opacity: '1' },
-        },
-        slideUp: {
-          '0%': { opacity: '0', transform: 'translateY(10px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        },
-        pulseSoft: {
-          '0%, 100%': { opacity: '1' },
-          '50%': { opacity: '0.85' },
-        },
+      borderRadius: {
+        pebble: '28px',
+        'pebble-lg': '36px',
+        'pebble-sm': '18px',
       },
     },
   },

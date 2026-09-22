@@ -1,36 +1,53 @@
 const FOOTER_NAV = [
-  { href: '#product', label: '产品' },
-  { href: '#paradigms', label: '范式' },
-  { href: '#trust', label: '边界' },
-  { href: '#experience', label: '体验入口' },
+  { href: '#shift', label: '范式转移' },
+  { href: '#matrix', label: '产品原境' },
+  { href: '#metrics', label: '衡量之尺' },
+  { href: '#boundaries', label: '克制与边界' },
+  { href: '#', label: '服务协议' },
+  { href: '#', label: '隐私权承诺' },
 ];
 
 export default function Footer() {
   return (
-    <footer className="border-t border-white/10 bg-night-950 py-10">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-        <div>
-          <p className="text-base font-semibold tracking-tight text-white">千面策 wesale</p>
-          <p className="mt-1 text-xs text-brand-200/50">
-            AI 原生私域系统 · © {new Date().getFullYear()}
-          </p>
+    <footer className="w-full border-t border-parchment-border bg-parchment-deep">
+      <div className="mx-auto max-w-7xl px-6 py-16 lg:px-12">
+        <div className="flex flex-col items-start justify-between gap-8 border-b border-parchment-border pb-10 md:flex-row md:items-center">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <span className="font-serif text-lg font-medium text-espresso">千面策 wesale</span>
+              <span className="rounded-full border border-parchment-border bg-white px-2.5 py-0.5 font-mono text-xs text-olive">
+                Humanist AI
+              </span>
+            </div>
+            <p className="font-serif text-xs text-espresso-muted sm:text-sm">
+              理解在前 · 交易在后 — 让私域回归人与人之间朴素而真实的共鸣
+            </p>
+          </div>
+
+          <nav
+            className="flex flex-wrap items-center gap-6 font-serif text-xs text-espresso-soft"
+            aria-label="页脚导航"
+          >
+            {FOOTER_NAV.map((item) => (
+              <a
+                key={item.label}
+                href={item.href}
+                className="transition-colors hover:text-terracotta"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
         </div>
-        <nav
-          className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-brand-100/60"
-          aria-label="页脚导航"
-        >
-          {FOOTER_NAV.map((item) => (
-            <a key={item.href} href={item.href} className="transition-colors hover:text-white">
-              {item.label}
-            </a>
-          ))}
-          <a href="#" className="transition-colors hover:text-white">
-            服务协议
-          </a>
-          <a href="#" className="transition-colors hover:text-white">
-            隐私政策
-          </a>
-        </nav>
+
+        <div className="flex flex-col items-center justify-between gap-4 pt-8 font-mono text-xs text-espresso-muted sm:flex-row">
+          <div>© {new Date().getFullYear()} 千面策 wesale · 润物细无声</div>
+          <div className="flex items-center gap-4">
+            <span>严格遵循行业合规与数据安全隔离准则</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-olive" />
+            <span>节点静谧运转</span>
+          </div>
+        </div>
       </div>
     </footer>
   );

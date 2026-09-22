@@ -2,67 +2,94 @@
 
 import QrExperienceCard from '@/components/QrExperienceCard';
 import { useWechatKf } from '@/hooks/useWechatKf';
+import { ChatBubble, HandRaised, BookOpen, ArrowRight } from '@/components/icons';
+
+const PILLARS = [
+  { icon: ChatBubble, tone: 'text-olive', label: '微信客服 · 7×24 即刻真诚接待' },
+  { icon: HandRaised, tone: 'text-terracotta', label: '企微侧边栏 · 销售顾问终身裁量权' },
+  { icon: BookOpen, tone: 'text-ochre', label: '会员积分账本与意图留痕' },
+];
 
 export default function HeroSection() {
   const { inWechat, openKf } = useWechatKf();
 
   return (
-    <section className="relative overflow-hidden bg-night-950 pb-20 pt-32 text-white md:pb-28 md:pt-44">
-      {/* 氛围层：顶部品牌光晕 + 细制图网格（理解是一部逐渐变厚的档案，蓝图是它的隐喻） */}
+    <section className="bg-grain relative overflow-hidden pb-24 pt-16 lg:pb-36 lg:pt-24">
+      {/* 有机暖色氛围 */}
       <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute inset-x-0 top-0 h-[480px] bg-[radial-gradient(60%_100%_at_50%_0%,rgba(37,99,235,0.28),transparent_70%)]" />
-        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(ellipse_75%_65%_at_50%_35%,black_30%,transparent_78%)]" />
+        <div className="absolute -top-32 left-1/4 h-[500px] w-[500px] rounded-full bg-terracotta/5 blur-[120px]" />
+        <div className="absolute right-10 top-1/2 h-[450px] w-[450px] rounded-full bg-olive/5 blur-[140px]" />
       </div>
 
-      <div className="relative mx-auto max-w-6xl px-5 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-14 lg:grid-cols-[1.25fr_1fr] lg:gap-20">
-          {/* 主张 */}
-          <div>
-            <p className="animate-fade-in-up font-mono text-xs tracking-[0.25em] text-brand-300/90 opacity-0">
-              千面策 wesale · AI 原生私域系统
-            </p>
-            <h1 className="animate-fade-in-up mt-6 text-5xl font-semibold leading-[1.15] tracking-tight text-white opacity-0 [animation-delay:80ms] md:text-7xl">
-              理解在前<span className="hang-punct">，</span>
+      <div className="relative z-10 mx-auto max-w-7xl px-6 lg:px-12">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
+          {/* 诗性主张 */}
+          <div className="flex flex-col items-start lg:col-span-7">
+            <div className="mb-8 inline-flex items-center gap-2.5 rounded-full border border-parchment-border bg-parchment-deep px-4 py-1.5">
+              <span className="h-2 w-2 rounded-full bg-terracotta" />
+              <span className="font-serif text-xs tracking-wider text-espresso-soft">
+                静水深流 · 面向商家的有度私域
+              </span>
+            </div>
+
+            <h1 className="mb-8 font-serif text-4xl font-normal leading-[1.25] tracking-tight text-espresso sm:text-5xl lg:text-[58px]">
+              慢下来，
               <br />
-              交易在后<span className="hang-punct">。</span>
+              <span className="font-light text-terracotta">去真正理解</span>
+              一个人。
             </h1>
-            <p className="animate-fade-in-up mt-7 max-w-xl text-base leading-relaxed text-brand-100/85 opacity-0 [animation-delay:160ms] md:text-lg">
-              千面策 wesale 是面向电商与私域商家的 AI 原生私域系统：在顾客授权下，用 AI
-              持续理解顾客、服务顾客，并在合适的时机完成交易。
+
+            <p className="mb-6 max-w-xl font-serif text-base font-normal leading-relaxed text-espresso-soft sm:text-lg">
+              千面策 wesale 是面向品牌与私域商家的 AI 原生经营系统。
+              <br className="hidden sm:inline" />
+              在顾客的庄严授权下，让每一次触达，都如故人来访——
+              <strong className="font-medium text-espresso">理解在前，交易在后。</strong>
             </p>
 
-            <div className="animate-fade-in-up mt-10 flex flex-col gap-4 opacity-0 [animation-delay:240ms] sm:flex-row sm:items-center">
-              {inWechat ? (
-                <button
-                  onClick={openKf}
-                  className="inline-flex h-12 items-center justify-center rounded-lg bg-white px-7 text-base font-medium text-night-950 transition-colors hover:bg-brand-50 active:scale-[0.98]"
-                >
-                  立即体验 AI 接待
-                </button>
-              ) : (
-                <a
-                  href="#product"
-                  className="inline-flex h-12 items-center justify-center rounded-lg bg-white px-7 text-base font-medium text-night-950 transition-colors hover:bg-brand-50 active:scale-[0.98]"
-                >
-                  了解产品能力
-                </a>
-              )}
+            <blockquote className="mb-10 border-l-2 border-terracotta/60 pl-4 text-sm text-espresso-muted sm:text-base">
+              「理解够深、时机对了，交易自然发生，并沉淀为下一段关系的坦然开始。」
+            </blockquote>
+
+            <div className="mb-12 flex w-full flex-wrap items-center gap-4 sm:w-auto">
+              <a
+                href="#matrix"
+                className="shadow-editorial inline-flex items-center gap-2 rounded-full bg-espresso px-7 py-3.5 text-sm font-medium tracking-wide text-parchment transition-all hover:bg-olive"
+              >
+                <span>步入产品原境</span>
+                <ArrowRight className="h-4 w-4" />
+              </a>
               <a
                 href="#shift"
-                className="inline-flex h-12 items-center px-2 text-base font-medium text-brand-200 transition-colors hover:text-white"
+                className="inline-flex items-center gap-2 rounded-full border border-parchment-border bg-parchment-card px-6 py-3.5 text-sm font-medium text-espresso-soft transition-all hover:border-espresso-muted"
               >
-                先看这条公式 →
+                <span>品阅范式演变</span>
               </a>
             </div>
 
-            <p className="animate-fade-in-up mt-9 text-xs leading-relaxed text-brand-200/70 opacity-0 [animation-delay:320ms] md:text-sm">
-              微信客服 AI 全自动接待 · 企微侧边栏销售 Copilot · 会员积分与活码归因
-            </p>
+            {/* 温情基石刻印 */}
+            <div className="flex w-full flex-col gap-3 border-t border-parchment-border pt-8">
+              <span className="font-mono text-[11px] uppercase tracking-widest text-espresso-muted">
+                静心构建的温情基石
+              </span>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-espresso-soft">
+                {PILLARS.map(({ icon: Icon, tone, label }) => (
+                  <span
+                    key={label}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-parchment-border bg-parchment-deep px-3 py-1"
+                  >
+                    <Icon className={`h-3.5 w-3.5 ${tone}`} />
+                    {label}
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
 
-          {/* 体验入口卡 */}
-          <div className="animate-fade-in-up mx-auto w-full max-w-sm opacity-0 [animation-delay:320ms] lg:mx-0 lg:justify-self-end">
-            <QrExperienceCard inWechat={inWechat} onOpen={openKf} />
+          {/* 体验入口：倾听的入口 */}
+          <div id="experience" className="flex justify-center lg:col-span-5 lg:justify-end">
+            <div className="w-full max-w-md">
+              <QrExperienceCard inWechat={inWechat} onOpen={openKf} />
+            </div>
           </div>
         </div>
       </div>

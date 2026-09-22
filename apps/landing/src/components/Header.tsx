@@ -1,36 +1,64 @@
+import { ClockAnalog, AccountCircle } from '@/components/icons';
+
 const NAV = [
-  { href: '#product', label: '产品' },
-  { href: '#paradigms', label: '范式' },
-  { href: '#trust', label: '边界' },
+  { href: '#shift', label: '范式转移' },
+  { href: '#matrix', label: '产品原境' },
+  { href: '#philosophy', label: '六大观念' },
+  { href: '#metrics', label: '度量之尺' },
+  { href: '#boundaries', label: '克制与边界' },
 ];
 
 export default function Header() {
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-night-950/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 sm:px-6 md:h-16 lg:px-8">
-        <a href="/" className="flex items-baseline gap-2.5">
-          <span className="text-base font-semibold tracking-tight text-white">千面策 wesale</span>
-          <span className="hidden text-xs text-brand-300/80 sm:inline">AI 原生私域系统</span>
+    <header className="sticky top-0 z-40 border-b border-parchment-border bg-parchment/90 backdrop-blur-md transition-all">
+      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-12">
+        {/* 品牌铭牌 */}
+        <a href="/" className="group flex items-center gap-3.5">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-olive text-parchment shadow-sm transition-colors group-hover:bg-olive-light">
+            <span className="font-serif text-lg font-light">策</span>
+          </div>
+          <div className="flex flex-col">
+            <div className="flex items-baseline gap-2">
+              <span className="font-serif text-xl font-medium tracking-tight text-espresso">
+                千面策
+              </span>
+              <span className="font-mono text-xs font-medium uppercase tracking-widest text-olive">
+                wesale
+              </span>
+            </div>
+            <span className="text-[11px] tracking-wider text-espresso-muted">
+              AI 原生私域 · 意图与长期记忆
+            </span>
+          </div>
         </a>
 
-        <nav className="hidden items-center gap-8 md:flex" aria-label="主导航">
+        <nav
+          className="hidden items-center gap-8 text-[14px] tracking-wide text-espresso-soft md:flex"
+          aria-label="主导航"
+        >
           {NAV.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="text-sm text-brand-100/70 transition-colors hover:text-white"
+              className="py-1 transition-colors hover:text-terracotta"
             >
               {item.label}
             </a>
           ))}
         </nav>
 
-        <a
-          href="#experience"
-          className="rounded-lg bg-white px-4 py-1.5 text-sm font-medium text-night-950 transition-colors hover:bg-brand-50 active:scale-95"
-        >
-          体验入口
-        </a>
+        <div className="flex items-center gap-4">
+          <a
+            href="#experience"
+            className="group hidden items-center gap-2 rounded-full bg-olive px-5 py-2.5 text-[13px] font-medium tracking-wide text-parchment shadow-sm transition-all hover:bg-espresso sm:inline-flex"
+          >
+            <ClockAnalog className="h-[17px] w-[17px] text-parchment/80 transition-transform group-hover:scale-110" />
+            <span>现场体验接待</span>
+          </a>
+          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-parchment-border bg-parchment-card text-espresso-soft transition-colors hover:border-olive/40">
+            <AccountCircle className="h-[19px] w-[19px]" />
+          </div>
+        </div>
       </div>
     </header>
   );

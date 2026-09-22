@@ -7,26 +7,20 @@ export default function CtaSection() {
   const { inWechat, openKf } = useWechatKf();
 
   return (
-    <section
-      id="experience"
-      className="relative overflow-hidden bg-night-950 py-24 text-white md:py-32"
-    >
-      {/* 与 Hero 呼应的光晕，收束全页 */}
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute inset-x-0 bottom-0 h-[420px] bg-[radial-gradient(60%_100%_at_50%_100%,rgba(37,99,235,0.24),transparent_70%)]" />
-      </div>
-
-      <div className="relative mx-auto max-w-2xl px-5 text-center sm:px-6">
-        <p className="font-serif text-xl text-brand-200 md:text-2xl">理解在前，交易在后。</p>
-        <h2 className="mt-6 text-3xl font-semibold tracking-tight md:text-4xl">
-          现在，让它开始理解你的顾客。
+    <section className="bg-grain relative overflow-hidden bg-parchment py-28 text-center">
+      <div className="relative z-10 mx-auto flex max-w-3xl flex-col items-center px-6">
+        <span className="mb-3 font-serif text-xs uppercase tracking-widest text-terracotta">
+          理解在前 · 交易在后
+        </span>
+        <h2 className="mb-5 font-serif text-3xl font-normal leading-tight tracking-tight text-espresso sm:text-5xl">
+          现在，让真诚的理解发生。
         </h2>
-        <p className="mt-4 text-sm leading-relaxed text-brand-100/75 md:text-base">
-          微信扫码，AI 客服现场接待你的第一条咨询；微信内打开本页，可直接进入会话。
+        <p className="mx-auto mb-10 max-w-xl font-serif text-base text-espresso-muted sm:text-lg">
+          微信扫码，体验 AI 客服如何有礼有节地接纳你的第一声垂询；若在微信内浏览本页，亦可顺畅入局。
         </p>
 
-        <div className="mx-auto mt-10 max-w-xs">
-          <QrExperienceCard inWechat={inWechat} onOpen={openKf} />
+        <div className="w-full max-w-xs">
+          <QrExperienceCard inWechat={inWechat} onOpen={openKf} variant="finale" />
         </div>
       </div>
     </section>

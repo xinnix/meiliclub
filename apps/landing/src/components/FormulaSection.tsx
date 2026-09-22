@@ -1,101 +1,115 @@
-type TermProps = {
-  children: string;
-  variant: 'old' | 'new';
-};
+import { FlowerMark } from '@/components/icons';
 
-/** 公式词条：旧公式灰暗收敛，新公式墨色笃定 */
-function Term({ children, variant }: TermProps) {
-  const styles =
-    variant === 'old'
-      ? 'border-gray-200 bg-gray-50 text-gray-500'
-      : 'border-gray-900/15 bg-white text-gray-950 shadow-sm';
-  const size =
-    variant === 'old' ? 'px-3 py-1.5 text-base md:text-lg' : 'px-3.5 py-2 text-lg md:text-2xl';
-  return (
-    <span className={`inline-block rounded-lg border font-medium ${styles} ${size}`}>
-      {children}
-    </span>
-  );
-}
-
-function Op({ variant }: { variant: 'old' | 'new' }) {
-  return (
-    <span
-      aria-hidden
-      className={`font-mono ${variant === 'old' ? 'text-gray-300' : 'text-brand-600'}`}
-    >
-      ×
-    </span>
-  );
-}
-
-const OLD_TERMS = ['企微好友', '标签', '群发', '优惠券'];
-const NEW_TERMS = ['授权', '长期记忆', '实时意图', 'Agent 协作', '履约'];
+const OLD_TERMS = ['企微好友', '冷酷标签', '高频群发', '促销优惠券'];
+const NEW_TERMS = ['自主授权', '长期记忆', '实时意图', '顾问协作', '温润履约'];
 
 export default function FormulaSection() {
   return (
-    <section id="shift" className="relative bg-white py-24 md:py-32">
-      {/* 数学稿纸点阵：公式是这一页的证明题 */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] [background-size:28px_28px] opacity-70 [mask-image:radial-gradient(ellipse_70%_65%_at_50%_45%,black_25%,transparent_78%)]"
-      />
+    <section
+      id="shift"
+      className="relative border-y border-parchment-border bg-parchment-deep py-24"
+    >
+      <div className="mx-auto max-w-7xl px-6 lg:px-12">
+        <div className="mb-16 max-w-2xl">
+          <span className="font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
+            01 / 范式转移
+          </span>
+          <h2 className="mt-2 mb-4 font-serif text-3xl font-normal tracking-tight text-espresso sm:text-4xl">
+            私域的古老算式，已然新生。
+          </h2>
+          <p className="text-base leading-relaxed text-espresso-muted">
+            从前用疲惫的打扰交换单薄的成单，而今用沉稳的理解孕育恒久的情谊。
+          </p>
+        </div>
 
-      <div className="relative mx-auto max-w-6xl px-5 sm:px-6 lg:px-8">
-        <p className="font-mono text-xs tracking-[0.2em] text-gray-500">01 / 范式转移</p>
-        <h2 className="mt-4 text-3xl font-semibold tracking-tight text-gray-950 md:text-4xl">
-          私域的公式，变了。
-        </h2>
-
-        <div className="mt-16 space-y-16 md:mt-20 md:space-y-20">
-          {/* 旧私域 */}
-          <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-gray-200 px-3 py-1 text-xs font-medium text-gray-500">
-              旧私域
-            </p>
-            <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-3">
-              {OLD_TERMS.map((term, i) => (
-                <span key={term} className="flex items-center gap-3">
-                  {i > 0 && <Op variant="old" />}
-                  <Term variant="old">{term}</Term>
+        <div className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
+          {/* 旧私域：枯竭的机械推送 */}
+          <div className="flex flex-col justify-between rounded-pebble border border-dashed border-espresso/15 bg-parchment p-8 sm:p-10 lg:col-span-5">
+            <div>
+              <div className="mb-8 flex items-center justify-between">
+                <span className="rounded-full bg-parchment-deep px-3 py-1 font-mono text-xs uppercase tracking-wider text-espresso-muted">
+                  过去的私域 · 粗暴粗放
                 </span>
-              ))}
-              <span aria-hidden className="font-mono text-gray-300">
-                →
-              </span>
-              <span className="text-xl text-gray-500 md:text-2xl">复购</span>
+                <span className="text-xs text-espresso-muted line-through">消耗关系</span>
+              </div>
+
+              <div className="mb-8 flex flex-wrap items-center gap-2 font-serif text-sm text-espresso-muted">
+                {OLD_TERMS.map((term, i) => (
+                  <span key={term} className="flex items-center gap-2">
+                    {i > 0 && <span aria-hidden>×</span>}
+                    <span className="rounded-lg bg-white/70 px-3 py-1.5 decoration-terracotta/70 line-through">
+                      {term}
+                    </span>
+                  </span>
+                ))}
+                <span aria-hidden className="font-mono font-bold">
+                  →
+                </span>
+                <span className="rounded-lg bg-white px-3 py-1.5 text-espresso-muted">
+                  勉强复购
+                </span>
+              </div>
             </div>
-            <p className="mt-5 text-sm leading-relaxed text-gray-500">
-              用触达次数换交易——而关系，止于下一次群发。
-            </p>
+
+            <div className="border-t border-parchment-border pt-6">
+              <p className="font-serif text-xs leading-relaxed text-espresso-muted sm:text-sm">
+                「用触达次数去换取交易——而这份信任，往往止于下一次无端的群发。」
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center gap-4" aria-hidden>
-            <span className="h-px flex-1 bg-gray-200" />
-            <span className="font-mono text-xs tracking-[0.3em] text-gray-400">取而代之</span>
-            <span className="h-px flex-1 bg-gray-200" />
+          {/* 升维转变 */}
+          <div className="flex flex-col items-center justify-center py-4 text-center lg:col-span-2 lg:py-0">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full border border-parchment-border bg-parchment text-olive shadow-sm">
+              <FlowerMark className="h-5 w-5" />
+            </div>
+            <span className="mt-2 font-mono text-[11px] uppercase tracking-widest text-espresso-muted">
+              升维转变
+            </span>
           </div>
 
-          {/* AI 原生私域 */}
-          <div>
-            <p className="inline-flex items-center gap-2 rounded-full border border-brand-600/30 bg-brand-50 px-3 py-1 text-xs font-medium text-brand-700">
-              AI 原生私域
-            </p>
-            <div className="mt-5 flex flex-wrap items-center gap-x-3.5 gap-y-3">
-              {NEW_TERMS.map((term, i) => (
-                <span key={term} className="flex items-center gap-3.5">
-                  {i > 0 && <Op variant="new" />}
-                  <Term variant="new">{term}</Term>
+          {/* AI 原生私域：有机的关系生态 */}
+          <div className="relative flex flex-col justify-between overflow-hidden rounded-pebble border border-olive/20 bg-parchment-card p-8 shadow-editorial sm:p-10 lg:col-span-5">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-16 -top-16 h-36 w-36 rounded-full bg-olive-tint"
+            />
+            <div className="relative z-10">
+              <div className="mb-8 flex items-center justify-between">
+                <span className="rounded-full bg-olive px-3.5 py-1 font-serif text-xs tracking-wide text-parchment">
+                  千面策 · AI 原生私域
                 </span>
-              ))}
-              <span aria-hidden className="font-mono text-brand-600">
-                →
-              </span>
-              <span className="font-serif text-2xl text-brand-700 md:text-3xl">持续关系</span>
+                <span className="flex items-center gap-1.5 font-mono text-xs text-olive">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-olive" />
+                  长青关系态
+                </span>
+              </div>
+
+              <div className="relative z-10 mb-8 flex flex-wrap items-center gap-2 font-serif text-xs text-espresso sm:text-sm">
+                {NEW_TERMS.map((term) => (
+                  <span key={term} className="flex items-center gap-2">
+                    <span aria-hidden className="text-terracotta">
+                      ×
+                    </span>
+                    <span className="rounded-lg bg-parchment-deep px-3 py-1.5 font-medium">
+                      {term}
+                    </span>
+                  </span>
+                ))}
+                <span aria-hidden className="text-base font-bold text-olive">
+                  →
+                </span>
+                <span className="rounded-lg bg-olive px-3.5 py-1.5 font-serif font-medium text-parchment shadow-sm">
+                  持续的真挚关系
+                </span>
+              </div>
             </div>
-            <p className="mt-5 max-w-2xl text-sm leading-relaxed text-gray-600">
-              理解够深、时机对了，交易自然发生——并沉淀为下一段关系的开始。
-            </p>
+
+            <div className="relative z-10 border-t border-parchment-border pt-6">
+              <p className="font-serif text-xs leading-relaxed text-espresso-soft sm:text-sm">
+                「我们不做更高效的骚扰，只做更深沉的陪伴。理解够深、时机对了，一切水到渠成。」
+              </p>
+            </div>
           </div>
         </div>
       </div>

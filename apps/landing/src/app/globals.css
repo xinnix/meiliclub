@@ -12,17 +12,17 @@
   }
 
   body {
-    @apply bg-white text-gray-900;
+    @apply bg-parchment text-espresso;
   }
 
-  /* 锚点跳转时为固定头部留出空间 */
+  /* 锚点跳转时为 sticky 头部留出空间 */
   section[id] {
-    scroll-margin-top: 5rem;
+    scroll-margin-top: 6rem;
   }
 
   ::selection {
-    background-color: #2563eb;
-    color: #fff;
+    background-color: #e8ddd0;
+    color: #1e1915;
   }
 
   /* Ensure proper tap target sizing on mobile */
@@ -53,10 +53,22 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
-  /* 行尾标点悬挂：占位宽度归零，字面溢入页边距（用于大标题行尾的，与。） */
-  .hang-punct {
-    display: inline-block;
-    width: 0;
-    overflow: visible;
+  /* 纸面颗粒：极淡点阵模拟手工纸的呼吸纹理 */
+  .bg-grain {
+    background-image: radial-gradient(rgba(30, 25, 21, 0.035) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  /* 有机纸影：柔和、低对比，像压在桌面上的卡纸 */
+  .shadow-editorial {
+    box-shadow:
+      0 16px 40px -12px rgba(60, 48, 38, 0.07),
+      0 2px 6px 0 rgba(60, 48, 38, 0.03);
+  }
+
+  .shadow-editorial-lg {
+    box-shadow:
+      0 24px 60px -16px rgba(60, 48, 38, 0.1),
+      0 4px 12px 0 rgba(60, 48, 38, 0.04);
   }
 }
