@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { StaffMember } from '@/api/staff'
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { staffApi } from '@/api/staff'
 
@@ -16,6 +16,13 @@ definePage({
 const staff = ref<StaffMember[]>([])
 const loading = ref(true)
 
+// 直接打开本页（分享/扫码/开发者工具直达）时页面栈为空，原生导航无返回键，需页内返回
+const showBack = ref(false)
+
+onLoad(() => {
+  showBack.value = getCurrentPages().length > 1
+})
+
 onShow(async () => {
   loading.value = true
   try {
@@ -29,6 +36,14 @@ onShow(async () => {
   }
 })
 
+function goBack() {
+  if (getCurrentPages().length > 1) {
+    uni.navigateBack()
+  } else {
+    uni.switchTab({ url: '/pages/index' })
+  }
+}
+
 function showQrCode(member: StaffMember) {
   if (!member.qrUrl) {
     uni.showToast({ title: '该顾问暂未开放', icon: 'none' })
@@ -40,6 +55,11 @@ function showQrCode(member: StaffMember) {
 
 <template>
   <view class="page-root">
+    <view v-if="showBack" class="back-row" @tap="goBack">
+      <view class="back-arrow" />
+      <text class="back-text">返回</text>
+    </view>
+
     <view v-if="loading && staff.length === 0" class="empty-tip">
       <text class="empty-text">加载中...</text>
     </view>
@@ -78,8 +98,33 @@ function showQrCode(member: StaffMember) {
 .page-root {
   min-height: 100vh;
   background-color: #f5faff;
-  padding: 20rpx 32rpx 60rpx;
+  padding: 32rpx 32rpx 60rpx;
   box-sizing: border-box;
+}
+
+.back-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 8rpx 0 24rpx;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.back-arrow {
+  width: 18rpx;
+  height: 18rpx;
+  border-left: 4rpx solid #171c20;
+  border-bottom: 4rpx solid #171c20;
+  transform: rotate(45deg);
+}
+
+.back-text {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #171c20;
 }
 
 .empty-tip {
