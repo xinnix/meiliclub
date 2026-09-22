@@ -1,31 +1,31 @@
 # Docker Compose for Local Production
-# 使用本地构建的镜像进行测试
+# 使用本地构建的镜像进行测试（端口约定与 docker-compose.prod.yml 一致）
 #
 # 注意：此配置不包含 PostgreSQL，需要连接外部数据库
 # 请在 .env.prod 中配置 DATABASE_URL
-
-version: '3.8'
+#
+# Usage: docker compose -f docker-compose.local.yml --env-file .env.prod up -d --build
 
 services:
   api:
     build:
       context: .
       dockerfile: Dockerfile.api
-    image: ${PROJECT_NAME:-opencode}-api:v1-local
-    container_name: ${PROJECT_NAME:-opencode}-api-local
+    image: ${PROJECT_NAME:-wesale}-api:v1-local
+    container_name: ${PROJECT_NAME:-wesale}-api-local
     ports:
       - '3000:3000'
     env_file:
-      - 1panel.env
+      - .env.prod
     restart: unless-stopped
 
   admin:
-    image: ${PROJECT_NAME:-opencode}-admin:v1-local
-    container_name: ${PROJECT_NAME:-opencode}-admin-local
+    image: ${PROJECT_NAME:-wesale}-admin:v1-local
+    container_name: ${PROJECT_NAME:-wesale}-admin-local
     ports:
-      - '8080:80'
+      - '8081:80'
     env_file:
-      - 1panel.env
+      - .env.prod
     environment:
       VITE_API_URL: http://localhost:3000/trpc
     depends_on:
@@ -36,12 +36,12 @@ services:
     build:
       context: .
       dockerfile: ./Dockerfile.landing
-    image: ${PROJECT_NAME:-opencode}-landing:v1-local
-    container_name: ${PROJECT_NAME:-opencode}-landing-local
+    image: ${PROJECT_NAME:-wesale}-landing:v1-local
+    container_name: ${PROJECT_NAME:-wesale}-landing-local
     ports:
       - '3001:3001'
     env_file:
-      - 1panel.env
+      - .env.prod
     environment:
       NEXT_PUBLIC_KF_URL: ${NEXT_PUBLIC_KF_URL:-}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
