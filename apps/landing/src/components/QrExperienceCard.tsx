@@ -61,7 +61,7 @@ export default function QrExperienceCard({ inWechat, onOpen, variant = 'hero' }:
               微信扫码 · 遇见懂你的 AI 助手
             </span>
             <span className="mt-1 font-serif text-xs text-espresso-muted">
-              慢下来，让每一次互动皆有温度
+              它记得你，每一次互动皆有温度
             </span>
             <OpenKfLink />
           </>
@@ -71,20 +71,14 @@ export default function QrExperienceCard({ inWechat, onOpen, variant = 'hero' }:
   }
 
   return (
-    <div className="relative rounded-pebble-lg border border-parchment-border bg-parchment-card p-8 shadow-editorial-lg">
-      {/* 刻印题头 */}
-      <div className="mb-6 flex items-center justify-between border-b border-parchment-border pb-5">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-olive" />
-          <span className="font-serif text-xs font-medium tracking-wide text-olive">
-            倾听的入口 · 在线共鸣
-          </span>
-        </div>
-        <span className="font-mono text-[11px] text-espresso-muted">Quiet Harmony v2.6</span>
-      </div>
-
+    <div className="relative rotate-[-0.6deg] rounded-pebble-lg border border-parchment-border bg-parchment-card p-8 shadow-editorial-lg transition-transform duration-300 hover:rotate-0">
+      {/* 纸感胶带：像样品卡被手工贴在纸面上 */}
+      <span
+        aria-hidden
+        className="absolute -top-3 left-1/2 h-7 w-24 -translate-x-1/2 -rotate-2 bg-terracotta/30 shadow-sm"
+      />
       {inWechat ? (
-        <div className="flex flex-col items-center rounded-pebble border border-parchment-border/70 bg-parchment-deep px-6 py-12 text-center">
+        <div className="flex flex-col items-center py-10 text-center">
           <p className="font-serif text-base font-medium text-espresso">你正在微信内浏览</p>
           <p className="mt-1 text-xs text-espresso-muted">点击下方按钮，直接进入 AI 客服会话</p>
           <button
@@ -95,8 +89,8 @@ export default function QrExperienceCard({ inWechat, onOpen, variant = 'hero' }:
           </button>
         </div>
       ) : (
-        <div className="relative flex flex-col items-center rounded-pebble border border-parchment-border/70 bg-parchment-deep p-6 text-center">
-          <div className="relative my-2 flex h-48 w-48 items-center justify-center rounded-2xl border border-parchment-border bg-white p-4 shadow-sm">
+        <div className="flex flex-col items-center text-center">
+          <div className="flex h-48 w-48 items-center justify-center rounded-2xl border border-parchment-border bg-white p-4 shadow-sm">
             <QRCodeSVG
               value={KF_URL}
               size={160}
@@ -106,26 +100,15 @@ export default function QrExperienceCard({ inWechat, onOpen, variant = 'hero' }:
               className="h-full w-full"
             />
           </div>
-          <div className="mt-4">
-            <h3 className="font-serif text-base font-medium text-espresso">
-              微信扫码 · 即刻感悟 AI 客服
-            </h3>
-            <p className="mt-1 text-xs leading-normal text-espresso-muted">
-              你的每一条私语咨询，皆由有温度的 AI 先行接纳
-            </p>
-          </div>
+          <h3 className="mt-6 font-serif text-base font-medium text-espresso">
+            微信扫码 · 和懂你的 AI 聊聊
+          </h3>
+          <p className="mt-1 text-xs leading-normal text-espresso-muted">
+            每一次咨询，AI 都记得，也都认真回应
+          </p>
           <OpenKfLink />
         </div>
       )}
-
-      {/* 安静的状态签 */}
-      <div className="mt-4 flex items-center justify-between rounded-xl border border-parchment-border/40 bg-parchment-deep/60 px-4 py-2.5 text-xs text-espresso-muted">
-        <span className="flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-olive" />
-          <span>情境感知状态：专注倾听</span>
-        </span>
-        <span className="font-mono text-[11px]">首字响应 &lt; 200ms</span>
-      </div>
     </div>
   );
 }

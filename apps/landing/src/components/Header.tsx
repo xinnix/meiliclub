@@ -1,11 +1,13 @@
+import Image from 'next/image';
 import { ClockAnalog, AccountCircle } from '@/components/icons';
 
 const NAV = [
-  { href: '#paradigm', label: '新范式' },
-  { href: '#architecture', label: '系统架构' },
-  { href: '#highlights', label: '核心亮点' },
-  { href: '#workflow', label: '运营全程' },
-  { href: '#boundaries', label: '衡量与边界' },
+  { href: '/#paradigm', label: '新范式' },
+  { href: '/#architecture', label: '系统架构' },
+  { href: '/#highlights', label: '核心亮点' },
+  { href: '/#workflow', label: '运营全程' },
+  { href: '/solutions', label: '行业方案' },
+  { href: '/#boundaries', label: '衡量与边界' },
 ];
 
 export default function Header() {
@@ -14,20 +16,22 @@ export default function Header() {
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-12">
         {/* 品牌铭牌 */}
         <a href="/" className="group flex items-center gap-3.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-olive text-parchment shadow-sm transition-colors group-hover:bg-olive-light">
-            <span className="font-serif text-lg font-light">策</span>
-          </div>
+          <Image
+            src="/logo-mark.png"
+            alt="如故 Remo"
+            width={40}
+            height={40}
+            className="h-10 w-10 object-contain transition-transform group-hover:scale-105"
+          />
           <div className="flex flex-col">
             <div className="flex items-baseline gap-2">
               <span className="font-serif text-xl font-medium tracking-tight text-espresso">
-                千面策
+                如故
               </span>
-              <span className="font-mono text-xs font-medium uppercase tracking-widest text-olive">
-                wesale
-              </span>
+              <span className="font-mono text-xs font-medium tracking-widest text-olive">Remo</span>
             </div>
             <span className="text-[11px] tracking-wider text-espresso-muted">
-              AI 原生私域 · 意图与长期记忆
+              AI 原生私域操作系统
             </span>
           </div>
         </a>
@@ -49,7 +53,7 @@ export default function Header() {
 
         <div className="flex items-center gap-4">
           <a
-            href="#experience"
+            href="/#experience"
             className="group hidden items-center gap-2 rounded-full bg-olive px-5 py-2.5 text-[13px] font-medium tracking-wide text-parchment shadow-sm transition-all hover:bg-espresso sm:inline-flex"
           >
             <ClockAnalog className="h-[17px] w-[17px] text-parchment/80 transition-transform group-hover:scale-110" />

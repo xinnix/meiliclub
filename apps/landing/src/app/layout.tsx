@@ -9,10 +9,12 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: '千面策 wesale — 理解在前，交易在后｜AI 原生私域系统',
+  title: '如故 Remo — 记住每一个具体的你｜AI 原生私域操作系统',
   description:
-    '千面策 wesale 是面向电商与私域商家的 AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。微信客服 AI 全自动接待，企微侧边栏 Copilot 人工确认发送。',
+    '如故 Remo 记得每一位顾客——不只是订单，还有肤质、顾虑和每一次犹豫。小程序抓意图，企微做关系，后台建记忆；Agent 在合适时机，递上服务与成交。微信客服 AI 全自动接待，企微侧边栏 Copilot 人工确认发送。',
   keywords: [
+    '如故',
+    'Remo',
     'AI原生私域',
     '私域系统',
     '企微侧边栏',
@@ -26,14 +28,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'zh_CN',
-    siteName: '千面策 wesale',
-    title: '千面策 wesale — 理解在前，交易在后',
-    description: 'AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。',
+    siteName: '如故 Remo',
+    title: '如故 Remo — 记住每一个具体的你',
+    description: '它记得你。不只是订单，还有你的肤质、顾虑和每一次犹豫。',
   },
   twitter: {
     card: 'summary_large_image',
-    title: '千面策 wesale — 理解在前，交易在后',
-    description: 'AI 原生私域系统：在顾客授权下持续理解顾客、服务顾客，在合适的时机完成交易。',
+    title: '如故 Remo — 记住每一个具体的你',
+    description: '它记得你。不只是订单，还有你的肤质、顾虑和每一次犹豫。',
   },
   robots: {
     index: true,
@@ -45,7 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="zh-CN">
       <head>
-        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="icon" href="/icon.png" type="image/png" />
       </head>
       <body className="flex min-h-screen flex-col">{children}</body>
     </html>

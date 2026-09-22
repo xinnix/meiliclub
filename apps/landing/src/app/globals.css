@@ -16,7 +16,7 @@
   }
 
   /* 锚点跳转时为 sticky 头部留出空间 */
-  section[id] {
+  [id] {
     scroll-margin-top: 6rem;
   }
 
