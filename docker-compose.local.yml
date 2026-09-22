@@ -35,7 +35,7 @@ services:
   landing:
     build:
       context: .
-      dockerfile: apps/landing/Dockerfile
+      dockerfile: ./Dockerfile.landing
     image: ${PROJECT_NAME:-opencode}-landing:v1-local
     container_name: ${PROJECT_NAME:-opencode}-landing-local
     ports:

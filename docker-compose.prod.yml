@@ -27,6 +27,9 @@ services:
     restart: unless-stopped
     networks:
       - app-network
+      # 1Panel 的 Redis/PostgreSQL 容器所在网络（external，跨网络才能解析容器名）
+      # 以服务器 `docker network ls` 实际名称为准，默认为 1panel-network
+      - 1panel-network
     logging:
       driver: 'json-file'
       options:
@@ -58,7 +61,10 @@ services:
     env_file:
       - .env.prod
     environment:
+      # env_file 中全局 PORT=3000 是给 API 用的；standalone server.js 读 PORT，
+      # 必须显式覆盖为 3001，与下方映射目标一致
       - TZ=Asia/Shanghai
+      - PORT=3001
     ports:
       - '${LANDING_PORT:-3002}:3001'
     depends_on:
@@ -74,3 +80,5 @@ services:
 networks:
   app-network:
     driver: bridge
+  1panel-network:
+    external: true
