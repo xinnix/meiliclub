@@ -7,10 +7,11 @@ import { WechatKfApiService } from './services/kf-api.service';
 import { WechatKfService } from './services/kf.service';
 import { SalesLlmService } from './services/sales-llm.service';
 import { KfController } from './rest/kf.controller';
+import { CustomerServiceController } from './rest/customer-service.controller';
 
 @Module({
   imports: [WecomModule, ProductModule],
-  controllers: [KfController],
+  controllers: [KfController, CustomerServiceController],
   providers: [
     WechatKfCryptoService,
     WechatKfApiService,

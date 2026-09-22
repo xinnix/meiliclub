@@ -6,6 +6,7 @@ import { WecomConfigService } from './services/wecom-config.service';
 import { WecomMessageService } from './services/wecom-message.service';
 import { WecomEventService } from './services/wecom-event.service';
 import { ExternalContactService } from './services/external-contact.service';
+import { ContactWayService } from './services/contact-way.service';
 import { RedisService } from '../../shared/services/redis.service';
 
 @Module({
@@ -17,8 +18,15 @@ import { RedisService } from '../../shared/services/redis.service';
     WecomMessageService,
     WecomEventService,
     ExternalContactService,
+    ContactWayService,
     RedisService,
   ],
-  exports: [WecomApiService, WecomCryptoService, WecomConfigService, ExternalContactService],
+  exports: [
+    WecomApiService,
+    WecomCryptoService,
+    WecomConfigService,
+    ExternalContactService,
+    ContactWayService,
+  ],
 })
 export class WecomModule {}

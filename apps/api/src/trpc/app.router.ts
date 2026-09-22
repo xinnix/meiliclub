@@ -15,6 +15,7 @@ import { landingStatsRouter } from '../modules/landing-track/trpc/landing-stats.
 import { productRouter } from '../modules/product/trpc/product.router';
 import { orderRouter } from '../modules/product/trpc/order.router';
 import { pointsRouter } from '../modules/points/trpc/points.router';
+import { employeeRouter } from '../modules/employee/trpc/employee.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
 
 export const appRouter = router({
@@ -32,6 +33,7 @@ export const appRouter = router({
   product: productRouter,
   order: orderRouter,
   points: pointsRouter,
+  employee: employeeRouter,
   settings: settingsRouter,
 });
 

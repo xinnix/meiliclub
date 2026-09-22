@@ -21,6 +21,7 @@ import { LandingTrackModule } from './modules/landing-track/module';
 import { ProductModule } from './modules/product/module';
 import { MallModule } from './modules/mall/module';
 import { PointsModule } from './modules/points/module';
+import { EmployeeModule } from './modules/employee/module';
 import { SidebarModule } from './modules/sidebar/module';
 import { SettingsModule } from './modules/settings/settings.module';
 // 全局拦截器
@@ -62,6 +63,7 @@ import { OrderNoModule } from './common/order-no.module';
     ProductModule,
     MallModule,
     PointsModule,
+    EmployeeModule,
     SidebarModule,
   ],
   providers: [

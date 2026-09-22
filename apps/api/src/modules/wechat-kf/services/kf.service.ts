@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import * as path from 'path';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
-import { WecomApiService } from '../../wecom/services/wecom-api.service';
+import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WechatKfApiService } from './kf-api.service';
 import { SalesLlmService } from './sales-llm.service';
 import { OrderService } from '../../product/services/order.service';
@@ -80,7 +80,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly redisService: RedisService,
     private readonly salesLlmService: SalesLlmService,
     private readonly orderService: OrderService,
-    private readonly wecomApiService: WecomApiService,
+    private readonly contactWayService: ContactWayService,
   ) {}
 
   onModuleDestroy() {
@@ -619,7 +619,10 @@ export class WechatKfService implements OnModuleDestroy {
       }
 
       // 1. 取员工的「联系我」二维码（LiveCode 复用：按成员查活跃活码，无则创建）
-      const { qrUrl, state } = await this.resolveEmployeeContactWay(cardUserid);
+      const { qrUrl, state } = await this.contactWayService.resolveForMember(cardUserid, {
+        statePrefix: 'kf_',
+        remark: '客服名片引导（自动创建）',
+      });
 
       // 2. 下载二维码 → 企微临时素材
       const qrRes = await fetch(qrUrl);
@@ -654,69 +657,6 @@ export class WechatKfService implements OnModuleDestroy {
       );
     } catch (err: any) {
       this.logger.warn(`联系人二维码发送失败: ${err.message}`);
-    }
-  }
-
-  /**
-   * 解析员工的「联系我」二维码 URL（LiveCode 复用：无活跃活码则调企微创建单人活码）
-   */
-  private async resolveEmployeeContactWay(memberUserid: string): Promise<{
-    qrUrl: string;
-    state: string;
-  }> {
-    // 查活跃活码（接待成员含该 userid）
-    const existing = await this.prisma.liveCode.findFirst({
-      where: {
-        status: 'ACTIVE',
-        memberUserids: { array_contains: [memberUserid] },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (existing?.qrUrl) {
-      return { qrUrl: existing.qrUrl, state: existing.state };
-    }
-
-    // 无活跃活码 → 调企微创建单人活码
-    // 注意：add_contact_way 只返回 config_id，二维码需再调 get_contact_way 查询
-    const state = `kf_${memberUserid.slice(0, 20)}`;
-    const corpId = this.configService.get<string>('WX_WORK_CORP_ID', '');
-    const secret = this.configService.get<string>('WX_WORK_SECRET', '');
-    const accessToken = await this.wecomApiService.getAccessToken(corpId, secret);
-    const created = await this.wecomApiService.addContactWay(accessToken, {
-      type: 1, // 单人
-      scene: 2, // 二维码
-      user: [memberUserid],
-      state,
-      remark: '客服名片引导（自动创建）',
-    });
-    try {
-      const detail = await this.wecomApiService.getContactWay(accessToken, created.config_id);
-      // 企微实际返回 contact_way 为单个对象（文档写的是数组），两种形状都兼容
-      const cw = detail?.contact_way;
-      const qrUrl = Array.isArray(cw) ? cw[0]?.qr_code : cw?.qr_code;
-      if (!qrUrl) throw new Error(`未获取到二维码 URL: ${JSON.stringify(detail).slice(0, 120)}`);
-
-      await this.prisma.liveCode.create({
-        data: {
-          name: `客服名片-${memberUserid}`,
-          state,
-          contactWayConfigId: created.config_id,
-          qrUrl,
-          memberUserids: [memberUserid],
-          autoTags: [],
-          status: 'ACTIVE',
-        },
-      });
-
-      return { qrUrl, state };
-    } catch (err) {
-      // 创建成功但查询/落库失败 → 回删企微侧配置，避免孤儿「联系我」堆积
-      try {
-        await this.wecomApiService.delContactWay(accessToken, created.config_id);
-      } catch (delErr: any) {
-        this.logger.warn(`孤儿活码回删失败 config_id=${created.config_id}: ${delErr.message}`);
-      }
-      throw err;
     }
   }
 
