@@ -27,7 +27,6 @@ export default defineUniPages({
       },
     },
     {
-      path: 'pages/agents/index',
       type: 'page',
       style: {
         backgroundColor: '#F5FAFF',
@@ -38,7 +37,6 @@ export default defineUniPages({
       },
     },
     {
-      path: 'pages/agents/chat',
       type: 'page',
       style: {
         backgroundColor: '#F5FAFF',
@@ -82,7 +80,7 @@ export default defineUniPages({
     backgroundTextStyle: '@bgTxtStyle',
     navigationBarBackgroundColor: '#000000',
     navigationBarTextStyle: '@navTxtStyle',
-    navigationBarTitleText: 'weSale 商城',
+    navigationBarTitleText: '如故 Remo',
     navigationStyle: 'custom',
   },
 })

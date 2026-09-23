@@ -9,8 +9,6 @@ type _LocationUrl =
   "/pages/login" |
   "/pages/address/edit" |
   "/pages/address/list" |
-  "/pages/agents/chat" |
-  "/pages/agents/index" |
   "/pages/agreement/privacy-policy" |
   "/pages/agreement/user-agreement" |
   "/pages/order/list" |
@@ -24,7 +22,8 @@ type _LocationUrl =
   "/pages/profile/index" |
   "/pages/service/index" |
   "/pages/staff/index" |
-  "/pages/order/confirm/index";
+  "/pages/order/confirm/index" |
+  "/undefined";
 
 interface NavigateToOptions {
   url: _LocationUrl
