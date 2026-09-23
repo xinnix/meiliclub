@@ -9,14 +9,14 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: '如故 Remo — 记住每一个具体的你｜AI 原生私域操作系统',
+  title: '如故 Remo — 让每个客户，都聊得像老朋友｜AI 原生私域运营系统',
   description:
-    '如故 Remo 记得每一位顾客——不只是订单，还有肤质、顾虑和每一次犹豫。小程序抓意图，企微做关系，后台建记忆；Agent 在合适时机，递上服务与成交。微信客服 AI 全自动接待，企微侧边栏 Copilot 人工确认发送。',
+    '如故 Remo，AI 原生私域运营系统——记得住细节，抓得住时机，客户不流失，复购自然来。小程序抓意图，企微做关系，后台建记忆；微信客服 AI 全自动接待，企微侧边栏 Copilot 人工确认发送。',
   keywords: [
     '如故',
     'Remo',
     'AI原生私域',
-    '私域系统',
+    '私域运营系统',
     '企微侧边栏',
     '销售Copilot',
     '微信客服',
@@ -29,13 +29,13 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'zh_CN',
     siteName: '如故 Remo',
-    title: '如故 Remo — 记住每一个具体的你',
-    description: '它记得你。不只是订单，还有你的肤质、顾虑和每一次犹豫。',
+    title: '如故 Remo — 让每个客户，都聊得像老朋友',
+    description: 'AI 原生私域运营系统：记得住细节，抓得住时机，客户不流失，复购自然来。',
   },
   twitter: {
     card: 'summary_large_image',
-    title: '如故 Remo — 记住每一个具体的你',
-    description: '它记得你。不只是订单，还有你的肤质、顾虑和每一次犹豫。',
+    title: '如故 Remo — 让每个客户，都聊得像老朋友',
+    description: 'AI 原生私域运营系统：记得住细节，抓得住时机，客户不流失，复购自然来。',
   },
   robots: {
     index: true,

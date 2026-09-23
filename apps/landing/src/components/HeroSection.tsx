@@ -2,12 +2,12 @@
 
 import QrExperienceCard from '@/components/QrExperienceCard';
 import { useWechatKf } from '@/hooks/useWechatKf';
-import { ShieldCheck, BookOpen, ChatBubble, ArrowRight } from '@/components/icons';
+import { ShieldCheck, BookOpen, ClockAnalog, ArrowRight } from '@/components/icons';
 
 const BADGES = [
-  { icon: ShieldCheck, tone: 'text-olive', label: '被授权' },
-  { icon: BookOpen, tone: 'text-terracotta', label: '被记住' },
-  { icon: ChatBubble, tone: 'text-ochre', label: '被服务' },
+  { icon: BookOpen, tone: 'text-terracotta', label: '记得住' },
+  { icon: ClockAnalog, tone: 'text-ochre', label: '抓得住' },
+  { icon: ShieldCheck, tone: 'text-olive', label: '不骚扰' },
 ];
 
 export default function HeroSection() {
@@ -25,15 +25,19 @@ export default function HeroSection() {
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
           {/* 主张 */}
           <div className="flex flex-col items-start lg:col-span-7">
+            <p className="mb-5 font-mono text-xs tracking-[0.3em] text-olive">
+              AI 原生私域运营系统
+            </p>
+
             <h1 className="mb-8 font-serif text-4xl font-normal leading-[1.25] tracking-tight text-espresso sm:text-5xl lg:text-[58px]">
-              记住每一个
+              让每个客户，
               <br />
-              <span className="font-light text-terracotta">具体的你。</span>
+              <span className="font-light text-terracotta">都聊得像老朋友。</span>
             </h1>
 
             <p className="mb-8 max-w-xl font-serif text-base font-normal leading-relaxed text-espresso-soft sm:text-lg">
-              <strong className="font-medium text-espresso">它记得你。</strong>
-              不只是订单，还有你的肤质、顾虑和每一次犹豫。
+              记得住细节，抓得住时机。
+              <strong className="font-medium text-espresso">客户不流失，复购自然来。</strong>
             </p>
 
             {/* 价值三徽章 */}
