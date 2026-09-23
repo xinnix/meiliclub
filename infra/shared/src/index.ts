@@ -135,6 +135,12 @@ export const PERMISSIONS = {
     UPDATE: 'knowledge:update',
     DELETE: 'knowledge:delete',
   },
+  COUPON: {
+    CREATE: 'coupon:create',
+    READ: 'coupon:read',
+    UPDATE: 'coupon:update',
+    DELETE: 'coupon:delete',
+  },
   POINTS: {
     READ: 'points:read',
     ADJUST: 'points:adjust',
@@ -518,7 +524,13 @@ export const OrderStatusSchema = z.enum([
   'CANCELLED',
 ]);
 
-export const OrderSourceSchema = z.enum(['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL', 'POINTS_REDEEM']);
+export const OrderSourceSchema = z.enum([
+  'KF_SESSION',
+  'MINIAPP',
+  'ADMIN_MANUAL',
+  'POINTS_REDEEM',
+  'COUPON_REDEEM',
+]);
 
 export const CreateOrderSchema = z.object({
   contactId: z.string().min(1, '客户ID不能为空'),
@@ -667,6 +679,31 @@ export const UpdateKnowledgeNodeSchema = z.object({
 });
 
 // ============================================
+// 专属兑换卡（M4）：0 元一次性兑换权益
+// ============================================
+
+export const CouponTemplateStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
+export const CouponStatusSchema = z.enum(['ISSUED', 'REDEEMED', 'EXPIRED']);
+
+export const CreateCouponTemplateSchema = z.object({
+  name: z.string().min(1, '名称不能为空').max(50),
+  productId: z.string().min(1, '必须绑定商品'),
+  totalCount: z.number().int().positive('发放上限必须为正整数').nullable().optional(),
+  validDays: z.number().int().positive('有效期必须为正整数'),
+  status: CouponTemplateStatusSchema.optional().default('DRAFT'),
+  sort: z.number().int().optional().default(0),
+});
+
+export const UpdateCouponTemplateSchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  productId: z.string().min(1).optional(),
+  totalCount: z.number().int().positive().nullable().optional(),
+  validDays: z.number().int().positive().optional(),
+  status: CouponTemplateStatusSchema.optional(),
+  sort: z.number().int().optional(),
+});
+
+// ============================================
 // 企业员工（销售顾问）
 // qrUrl / contactWayConfigId 由服务端 lazy 生成维护，不开放给 create/update
 // ============================================
@@ -767,6 +804,10 @@ export type KnowledgeNodeType = z.infer<typeof KnowledgeNodeTypeSchema>;
 export type KnowledgeNodeStatus = z.infer<typeof KnowledgeNodeStatusSchema>;
 export type CreateKnowledgeNodeInput = z.infer<typeof CreateKnowledgeNodeSchema>;
 export type UpdateKnowledgeNodeInput = z.infer<typeof UpdateKnowledgeNodeSchema>;
+export type CouponTemplateStatus = z.infer<typeof CouponTemplateStatusSchema>;
+export type CouponStatus = z.infer<typeof CouponStatusSchema>;
+export type CreateCouponTemplateInput = z.infer<typeof CreateCouponTemplateSchema>;
+export type UpdateCouponTemplateInput = z.infer<typeof UpdateCouponTemplateSchema>;
 export type CreateMembershipLevelInput = z.infer<typeof CreateMembershipLevelSchema>;
 export type UpdateMembershipLevelInput = z.infer<typeof UpdateMembershipLevelSchema>;
 export type CreateRedeemInput = z.infer<typeof CreateRedeemSchema>;

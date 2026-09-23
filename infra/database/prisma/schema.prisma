@@ -42,6 +42,8 @@ model Admin {
   systemSettingUpdatedBy SystemSetting[] @relation("SystemSettingUpdatedBy")
   knowledgeNodeCreatedBy KnowledgeNode[] @relation("KnowledgeNodeCreatedBy")
   knowledgeNodeUpdatedBy KnowledgeNode[] @relation("KnowledgeNodeUpdatedBy")
+  couponTemplateCreatedBy CouponTemplate[] @relation("CouponTemplateCreatedBy")
+  couponTemplateUpdatedBy CouponTemplate[] @relation("CouponTemplateUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -82,6 +84,7 @@ model User {
   orders        Order[]
   contacts      Contact[]
   ledgers       PointsLedger[]
+  claimedCoupons Coupon[] @relation("CouponClaimedUser")
 
   @@index([openid])
   @@index([email])
@@ -390,6 +393,19 @@ enum OrderSource {
   MINIAPP // 小程序商城自主下单
   ADMIN_MANUAL // 管理后台手工创建
   POINTS_REDEEM // 积分兑换（纯积分，金额为 0，建单即 PAID）
+  COUPON_REDEEM // 兑换卡核销（0 元，建单即 PAID）
+}
+
+enum CouponTemplateStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED // 停发不停兑（已发放的券仍可兑换）
+}
+
+enum CouponStatus {
+  ISSUED // 已发放待兑换
+  REDEEMED // 已兑换
+  EXPIRED // 已过期（惰性物化）
 }
 
 enum GiftStatus {
@@ -427,6 +443,7 @@ model Contact {
 
   sessions        ConversationSession[]
   orders          Order[]
+  coupons         Coupon[]
   user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -634,6 +651,7 @@ model Product {
   createdBy Admin?  @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin?  @relation("ProductUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   orders    Order[]
+  couponTemplates CouponTemplate[]
 
   @@index([slug])
   @@index([status])
@@ -683,6 +701,7 @@ model Order {
   userId            String?     @map("user_id") // 小程序下单用户
   productId         String?     @map("product_id") // 可空：积分兑换单无现金商品
   giftId            String?     @map("gift_id") // 积分兑换的礼品
+  couponId          String?     @unique @map("coupon_id") // 兑换卡核销（COUPON_REDEEM 单必填）
   sessionId         String?     @map("session_id")
   quantity          Int         @default(1)
   unitPriceFen      Int         @map("unit_price_fen")
@@ -707,6 +726,7 @@ model Order {
   user     User?                @relation(fields: [userId], references: [id])
   product  Product?             @relation(fields: [productId], references: [id])
   gift     Gift?                @relation(fields: [giftId], references: [id])
+  coupon   Coupon?              @relation(fields: [couponId], references: [id])
   session  ConversationSession? @relation(fields: [sessionId], references: [id])
 
   @@index([contactId])
@@ -862,4 +882,59 @@ model KnowledgeNode {
   @@index([status])
   @@index([deletedAt])
   @@map("knowledge_nodes")
+}
+
+// ============================================
+// 专属兑换卡 (CouponTemplate / Coupon) —— M4
+// 销售在侧边栏定向发放 0 元一次性兑换权益；客户在小程序落地页兑换建单
+// ============================================
+model CouponTemplate {
+  id          String               @id @default(cuid())
+  name        String
+  productId   String               @map("product_id")
+  totalCount  Int?                 @map("total_count") // 发放上限；null = 不限
+  validDays   Int                  @map("valid_days") // 发放后 N 天内可兑换
+  status      CouponTemplateStatus @default(DRAFT)
+  sort        Int                  @default(0)
+  createdById String?              @map("created_by_id")
+  updatedById String?              @map("updated_by_id")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+  deletedAt   DateTime?            @map("deleted_at")
+
+  product   Product @relation(fields: [productId], references: [id])
+  coupons   Coupon[]
+  createdBy Admin?  @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?  @relation("CouponTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([productId])
+  @@index([deletedAt])
+  @@map("coupon_templates")
+}
+
+model Coupon {
+  id                   String       @id @default(cuid())
+  token                String       @unique // 一次性兑换码（crypto 32 位 hex），卡片落地页携带
+  templateId           String       @map("template_id")
+  contactId            String       @map("contact_id") // 发放对象（企微侧客户）
+  claimedUserId        String?      @map("claimed_user_id") // 兑换时绑定的小程序用户
+  status               CouponStatus @default(ISSUED)
+  expireAt             DateTime     @map("expire_at") // 发放时刻 + validDays，发放时固化
+  issuedByMemberUserid String       @map("issued_by_member_userid") // 发卡销售的企微 userid
+  redeemedAt           DateTime?    @map("redeemed_at")
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+  // 券是审计记录，不设软删（对齐 PointsLedger 记账语义）
+
+  template    CouponTemplate @relation(fields: [templateId], references: [id])
+  contact     Contact        @relation(fields: [contactId], references: [id])
+  claimedUser User?          @relation("CouponClaimedUser", fields: [claimedUserId], references: [id], onDelete: SetNull)
+  order       Order?
+
+  @@index([templateId])
+  @@index([contactId])
+  @@index([claimedUserId])
+  @@index([status])
+  @@map("coupons")
 }

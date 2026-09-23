@@ -176,6 +176,24 @@ async function main() {
       }),
     ),
 
+    // Coupon CRUD（兑换卡）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'coupon', action } },
+        update: {},
+        create: {
+          resource: 'coupon',
+          action,
+          description: {
+            create: '创建兑换卡模板',
+            read: '查看兑换卡',
+            update: '更新兑换卡模板',
+            delete: '删除兑换卡模板',
+          }[action],
+        },
+      }),
+    ),
+
     // Gift CRUD（积分礼品）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
