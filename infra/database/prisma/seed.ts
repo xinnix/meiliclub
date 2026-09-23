@@ -1,5 +1,5 @@
 import * as bcrypt from 'bcryptjs';
-import { PrismaClient } from '@opencode/database';
+import { PrismaClient } from '@wesale/database';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 
@@ -20,6 +20,16 @@ async function main() {
   // 1. Permissions
   // ============================================
   console.log('Creating permissions...');
+
+  // 清理已废弃的 Dify agent 权限（脚手架遗留，2026-09-22 移除 agents 模块）
+  await prisma.rolePermission.deleteMany({
+    where: { permission: { resource: 'agent' } },
+  });
+  await prisma.permission.deleteMany({
+    where: {
+      OR: [{ resource: 'agent' }, { resource: 'menu', action: 'agents' }],
+    },
+  });
 
   const permissions = await Promise.all([
     // Admin CRUD
@@ -71,24 +81,6 @@ async function main() {
             read: '查看角色',
             update: '更新角色',
             delete: '删除角色',
-          }[action],
-        },
-      }),
-    ),
-
-    // Agent CRUD
-    ...['create', 'read', 'update', 'delete'].map((action) =>
-      prisma.permission.upsert({
-        where: { resource_action: { resource: 'agent', action } },
-        update: {},
-        create: {
-          resource: 'agent',
-          action,
-          description: {
-            create: '创建 Agent',
-            read: '查看 Agent',
-            update: '更新 Agent',
-            delete: '删除 Agent',
           }[action],
         },
       }),
@@ -280,11 +272,6 @@ async function main() {
     }),
 
     // Menu visibility permissions (match menuConfig in AdminLayout)
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'agents' } },
-      update: {},
-      create: { resource: 'menu', action: 'agents', description: 'Agent 管理菜单' },
-    }),
     prisma.permission.upsert({
       where: { resource_action: { resource: 'menu', action: 'admins' } },
       update: {},

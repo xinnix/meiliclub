@@ -7,8 +7,6 @@ import {
   UpdateUserSchema,
   CreateRoleSchema,
   UpdateRoleSchema,
-  CreateAgentSchema,
-  UpdateAgentSchema,
   AssignRoleSchema,
   BatchAssignRolesSchema,
   ResetPasswordSchema,
@@ -146,36 +144,6 @@ describe('Role Management Schemas', () => {
   describe('UpdateRoleSchema', () => {
     it('accepts partial update', () => {
       expect(UpdateRoleSchema.parse({ name: 'New Name' })).toEqual({ name: 'New Name' });
-    });
-  });
-});
-
-describe('Agent Schemas', () => {
-  describe('CreateAgentSchema', () => {
-    it('accepts valid input with defaults', () => {
-      const result = CreateAgentSchema.parse({
-        name: 'My Agent',
-        slug: 'my-agent',
-        difyApiKey: 'sk-xxx',
-      });
-      expect(result.isActive).toBe(true);
-      expect(result.sort).toBe(0);
-    });
-
-    it('rejects empty name', () => {
-      expect(() =>
-        CreateAgentSchema.parse({ name: '', slug: 'test', difyApiKey: 'sk-xxx' }),
-      ).toThrow();
-    });
-  });
-
-  describe('UpdateAgentSchema', () => {
-    it('accepts partial update', () => {
-      expect(UpdateAgentSchema.parse({ name: 'Updated' })).toEqual({ name: 'Updated' });
-    });
-
-    it('accepts nullable fields', () => {
-      expect(UpdateAgentSchema.parse({ description: null })).toEqual({ description: null });
     });
   });
 });

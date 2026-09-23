@@ -18,11 +18,6 @@ VALUES
   ('p10', 'role', 'read', '查看角色'),
   ('p11', 'role', 'update', '更新角色'),
   ('p12', 'role', 'delete', '删除角色'),
-  -- Agent CRUD
-  ('p13', 'agent', 'create', '创建 Agent'),
-  ('p14', 'agent', 'read', '查看 Agent'),
-  ('p15', 'agent', 'update', '更新 Agent'),
-  ('p16', 'agent', 'delete', '删除 Agent'),
   -- WeCom CRUD
   ('p17', 'wecom', 'create', '创建企微配置'),
   ('p18', 'wecom', 'read', '查看企微配置'),

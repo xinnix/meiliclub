@@ -83,7 +83,6 @@ export const PERMISSIONS = {
   MENU: {
     ADMINS: 'menu:admins',
     ROLES: 'menu:roles',
-    AGENTS: 'menu:agents',
     WECOM: 'menu:wecom',
     LIVECODE: 'menu:livecode',
   },
@@ -105,12 +104,6 @@ export const PERMISSIONS = {
     READ: 'role:read',
     UPDATE: 'role:update',
     DELETE: 'role:delete',
-  },
-  AGENT: {
-    CREATE: 'agent:create',
-    READ: 'agent:read',
-    UPDATE: 'agent:update',
-    DELETE: 'agent:delete',
   },
   PRODUCT: {
     CREATE: 'product:create',
@@ -280,73 +273,6 @@ export type CreateRoleInput = z.infer<typeof CreateRoleSchema>;
 export type UpdateRoleInput = z.infer<typeof UpdateRoleSchema>;
 export type RoleListQueryInput = z.infer<typeof RoleListQuerySchema>;
 export type UpdateRolePermissionsInput = z.infer<typeof UpdateRolePermissionsSchema>;
-
-// ============================================
-// Agent Config Schemas (Dify)
-// ============================================
-
-export const AgentConfigSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  description: z.string().optional().default(''),
-  tags: z.array(z.string()).optional().default([]),
-  dify: z.object({
-    app_id: z.string().min(1),
-    api_key: z.string().optional().default(''),
-    mode: z
-      .enum(['chat', 'completion', 'agent-chat', 'advanced-chat', 'workflow'])
-      .optional()
-      .default('chat'),
-    api_base_url: z.string().optional().default(''),
-  }),
-  parameters: z
-    .object({
-      response_mode: z.enum(['streaming', 'blocking']).optional().default('blocking'),
-      inputs: z.record(z.string(), z.any()).optional().default({}),
-      temperature: z.number().min(0).max(2).nullable().optional(),
-      max_tokens: z.number().int().positive().nullable().optional(),
-    })
-    .optional(),
-  conversation: z
-    .object({
-      enabled: z.boolean().optional().default(true),
-      auto_generate_name: z.boolean().optional().default(true),
-    })
-    .optional(),
-});
-
-export type AgentConfig = z.infer<typeof AgentConfigSchema>;
-
-// ============================================
-// Agent CRUD Schemas (Database Model)
-// ============================================
-
-export const CreateAgentSchema = z.object({
-  name: z.string().min(1, '名称不能为空'),
-  slug: z.string().min(1, '标识不能为空'),
-  description: z.string().optional(),
-  icon: z.string().optional(),
-  difyApiUrl: z.string().min(1).optional().default('https://api.dify.ai/v1'),
-  difyApiKey: z.string().min(1, 'API Key 不能为空'),
-  difyAppType: z.string().optional().default('agent'),
-  isActive: z.boolean().optional().default(true),
-  sort: z.number().int().optional().default(0),
-});
-
-export const UpdateAgentSchema = z.object({
-  name: z.string().min(1).optional(),
-  slug: z.string().min(1).optional(),
-  description: z.string().nullable().optional(),
-  icon: z.string().nullable().optional(),
-  difyApiUrl: z.string().min(1).optional(),
-  difyApiKey: z.string().min(1).optional(),
-  difyAppType: z.string().optional(),
-  isActive: z.boolean().optional(),
-  sort: z.number().int().optional(),
-});
-
-export type CreateAgentInput = z.infer<typeof CreateAgentSchema>;
-export type UpdateAgentInput = z.infer<typeof UpdateAgentSchema>;
 
 // ============================================
 // WeCom (企业微信) Schemas

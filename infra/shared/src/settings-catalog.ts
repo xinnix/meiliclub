@@ -16,6 +16,8 @@ export interface SettingFieldDef {
   type: SettingFieldType;
   /** 敏感值：接口脱敏、表单留空表示不修改 */
   isSecret: boolean;
+  /** 可选配置：留空时有内置默认行为（体检页灰色显示，不计入缺失） */
+  optional?: boolean;
   /** 仅展示，由 PUBLIC_API_URL 派生（如支付回调 URL），无需手填 */
   derivedOnly?: boolean;
   help?: string;
@@ -151,6 +153,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: 'true=沙箱环境，false 或留空=正式环境',
+        optional: true,
       },
       {
         key: 'WX_PAY_NOTIFY_URL',
@@ -217,6 +220,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: '客服转人工时推送的企微成员名片 userid；留空则不推送名片',
+        optional: true,
       },
       {
         key: 'WX_WORK_STAFF_DEPARTMENT_ID',
@@ -269,6 +273,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         help: '微信客服后台生成的客服链接（小程序拉起客服会话用）；留空则用上方默认客服账号 ID 自动拼接',
         placeholder: 'https://work.weixin.qq.com/kfid/kfXXXXXX',
+        optional: true,
       },
       {
         key: 'WX_WORK_KF_WELCOME',
@@ -276,6 +281,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'textarea',
         isSecret: false,
         help: '小程序「在线咨询」引导页顶部欢迎语；留空用小程序内置默认文案',
+        optional: true,
       },
       {
         key: 'KF_DEBOUNCE_MS',
@@ -283,6 +289,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: '客户连续发消息时合并处理，默认 3000',
+        optional: true,
       },
     ],
   },
@@ -321,6 +328,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: '默认 2h，过期后自动重走企微静默授权',
+        optional: true,
       },
     ],
   },
@@ -353,6 +361,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: '注入上下文的最大历史条数，默认 20',
+        optional: true,
       },
       {
         key: 'LLM_SYSTEM_PROMPT_OVERRIDE',
@@ -360,6 +369,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'textarea',
         isSecret: false,
         help: '可选。覆盖客服接待的默认系统提示词',
+        optional: true,
       },
       {
         key: 'WX_WORK_KF_AUTO_REPLY',
@@ -390,14 +400,22 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: '阿里云 RAM 访问密钥（FILE_STORAGE_PROVIDER=aliyun-oss 时必填）',
+        optional: true,
       },
-      { key: 'OSS_ACCESS_KEY_SECRET', label: 'AccessKey Secret', type: 'secret', isSecret: true },
+      {
+        key: 'OSS_ACCESS_KEY_SECRET',
+        label: 'AccessKey Secret',
+        type: 'secret',
+        isSecret: true,
+        optional: true,
+      },
       {
         key: 'OSS_BUCKET',
         label: 'Bucket',
         type: 'text',
         isSecret: false,
         help: '桶读写权限需为「公共读」，并配置 CORS 规则',
+        optional: true,
       },
       {
         key: 'OSS_REGION',
@@ -405,6 +423,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         placeholder: 'oss-cn-hangzhou',
+        optional: true,
       },
       {
         key: 'OSS_ENDPOINT',
@@ -413,6 +432,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         help: '可选，默认按 Region 拼接',
         placeholder: 'https://oss-cn-hangzhou.aliyuncs.com',
+        optional: true,
       },
     ],
   },
@@ -427,6 +447,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: '订单支付成功后每 1 元获得的积分，默认 1，支持小数（向下取整）',
+        optional: true,
       },
     ],
   },
