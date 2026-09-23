@@ -48,6 +48,8 @@ export const API_ENDPOINTS = {
   mallOrderDetail: (orderNo: string) => `/mall/orders/${orderNo}`,
   mallOrderClaim: (orderNo: string) => `/mall/orders/${orderNo}/claim`,
   mallOrderPrepay: (orderNo: string) => `/mall/orders/${orderNo}/prepay`,
+  mallCouponDetail: (token: string) => `/mall/coupons/${token}`,
+  mallCouponRedeem: (token: string) => `/mall/coupons/${token}/redeem`,
 
   // 积分商城（礼品/积分/兑换）
   gifts: '/gifts',

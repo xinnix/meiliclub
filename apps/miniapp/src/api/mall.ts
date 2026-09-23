@@ -29,6 +29,19 @@ export interface MallAddress {
   isDefault: boolean
 }
 
+export interface MallCoupon {
+  id: string
+  token: string
+  status: 'ISSUED' | 'REDEEMED' | 'EXPIRED'
+  expireAt: string
+  template: {
+    name: string
+    validDays: number
+    product: { id: string; name: string; priceFen: number; coverImage: string | null }
+  }
+  order?: { orderNo: string; status: string } | null
+}
+
 export interface AddressSnapshot {
   receiver: string
   phone: string
@@ -40,7 +53,12 @@ export interface AddressSnapshot {
 
 export type OrderStatus = 'PENDING' | 'PAID' | 'COMPLETED' | 'REFUNDING' | 'REFUNDED' | 'CANCELLED'
 
-export type OrderSource = 'KF_SESSION' | 'MINIAPP' | 'ADMIN_MANUAL' | 'POINTS_REDEEM'
+export type OrderSource =
+  | 'KF_SESSION'
+  | 'MINIAPP'
+  | 'ADMIN_MANUAL'
+  | 'POINTS_REDEEM'
+  | 'COUPON_REDEEM'
 
 export interface MallOrder {
   id: string
@@ -114,6 +132,9 @@ export const mallApi = {
   getOrder: (orderNo: string) => http.get<MallOrder>(API_ENDPOINTS.mallOrderDetail(orderNo)),
   /** KF 卡片落地：把 PENDING 无主单绑定到当前用户（幂等） */
   claimOrder: (orderNo: string) => http.post<MallOrder>(API_ENDPOINTS.mallOrderClaim(orderNo)),
+  couponDetail: (token: string) => http.get<MallCoupon>(API_ENDPOINTS.mallCouponDetail(token)),
+  couponRedeem: (token: string, addressId: string) =>
+    http.post<{ orderNo: string }>(API_ENDPOINTS.mallCouponRedeem(token), { addressId }),
 
   // ─── 支付 ───
   prepay: (orderNo: string) => http.post<PayParams>(API_ENDPOINTS.mallOrderPrepay(orderNo)),

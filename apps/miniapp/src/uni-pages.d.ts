@@ -11,6 +11,7 @@ type _LocationUrl =
   "/pages/address/list" |
   "/pages/agreement/privacy-policy" |
   "/pages/agreement/user-agreement" |
+  "/pages/coupon/redeem" |
   "/pages/order/list" |
   "/pages/order/result" |
   "/pages/points/confirm" |
