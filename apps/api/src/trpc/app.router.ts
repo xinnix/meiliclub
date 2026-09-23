@@ -17,6 +17,7 @@ import { pointsRouter } from '../modules/points/trpc/points.router';
 import { employeeRouter } from '../modules/employee/trpc/employee.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
 import { systemRouter } from '../modules/system/trpc/system.router';
+import { knowledgeRouter } from '../modules/knowledge/trpc/knowledge.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -35,6 +36,7 @@ export const appRouter = router({
   employee: employeeRouter,
   settings: settingsRouter,
   system: systemRouter,
+  knowledge: knowledgeRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -9,6 +9,8 @@ export interface SalesLlmContext {
   intentLevel: string;
   turnCount: number;
   messages: { role: 'user' | 'assistant'; content: string }[];
+  /** 知识库检索结果段（M3）；空/缺省则不注入 */
+  knowledgeRefs?: string;
 }
 
 export interface SalesLlmResponse {
@@ -119,11 +121,13 @@ export class SalesLlmService {
       productsText = FALLBACK_PRODUCTS;
     }
 
+    const knowledgeSection = ctx.knowledgeRefs ? `\n${ctx.knowledgeRefs}\n` : '';
+
     return `你是一个专业的 AI 销售助手，通过企业微信为客户提供产品咨询和购买引导。
 
 ## 可推荐的产品
 ${productsText}
-
+${knowledgeSection}
 ## 当前会话状态
 - 状态: ${ctx.sessionState}
 - 客户意向: ${ctx.intentLevel}

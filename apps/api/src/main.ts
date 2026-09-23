@@ -31,10 +31,12 @@ import {
   setGiftService,
   setEmployeeService,
   setRedisService,
+  setKnowledgeService,
   setAppInstance,
 } from './trpc/trpc';
 import { EmployeeService } from './modules/employee/services/employee.service';
 import { RedisService } from './shared/services/redis.service';
+import { KnowledgeService } from './modules/knowledge/services/knowledge.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -155,6 +157,7 @@ async function bootstrap() {
   setGiftService(app.get(GiftService));
   setEmployeeService(app.get(EmployeeService));
   setRedisService(app.get(RedisService));
+  setKnowledgeService(app.get(KnowledgeService));
 
   setAppInstance(app);
 

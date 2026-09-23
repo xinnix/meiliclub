@@ -143,6 +143,23 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
       : '未配置 PUBLIC_API_URL',
   });
 
+  // 向量检索（Embedding）：全 optional —— 未配 = 纯关键词模式；配了一半 = 提示补全
+  const embedUrl = val('EMBEDDING_API_URL');
+  const embedKey = val('EMBEDDING_API_KEY');
+  const embedModel = val('EMBEDDING_MODEL');
+  const embedConfigured = [embedUrl, embedKey, embedModel].filter(Boolean).length;
+  checks.push({
+    key: 'embedding_config',
+    label: '向量检索（Embedding）配置',
+    ok: embedConfigured === 0 || embedConfigured === 3,
+    message:
+      embedConfigured === 0
+        ? '未配置（当前为纯关键词检索模式，知识库仍可用）'
+        : embedConfigured === 3
+          ? '已配置，知识库启用向量+关键词双轨检索'
+          : 'EMBEDDING_API_URL / API_KEY / MODEL 需同时配置（或全部留空用纯关键词模式）',
+  });
+
   // 侧边栏接待白名单：Member OAuth 登录依赖
   try {
     const wecomConfig = await prisma.wecomConfig.findFirst({ where: { isActive: true } });

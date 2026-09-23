@@ -6,6 +6,7 @@ import { RedisService } from '../../../shared/services/redis.service';
 import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WechatKfApiService } from './kf-api.service';
 import { SalesLlmService } from './sales-llm.service';
+import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { OrderService } from '../../product/services/order.service';
 
 /** sync_msg 返回的单条消息 */
@@ -81,6 +82,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly salesLlmService: SalesLlmService,
     private readonly orderService: OrderService,
     private readonly contactWayService: ContactWayService,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   onModuleDestroy() {
@@ -484,7 +486,14 @@ export class WechatKfService implements OnModuleDestroy {
         select: { role: true, content: true },
       });
 
-      // 3. 调用 LLM
+      // 3. 知识检索（M3）：以最近一条客户消息为 query，失败降级为空
+      const lastUserMsg = [...recentMessages].reverse().find((m) => m.role === 'user');
+      const knowledgeRefs = await this.knowledge
+        .retrieve(lastUserMsg?.content ?? '')
+        .then((hits) => this.knowledge.formatForPrompt(hits) || undefined)
+        .catch(() => undefined);
+
+      // 4. 调用 LLM
       let response: import('./sales-llm.service').SalesLlmResponse;
       try {
         response = await this.salesLlmService.generateReply({
@@ -492,6 +501,7 @@ export class WechatKfService implements OnModuleDestroy {
           intentLevel: session.intentLevel as string,
           turnCount: session.turnCount,
           messages: recentMessages as { role: 'user' | 'assistant'; content: string }[],
+          knowledgeRefs,
         });
       } catch (err: any) {
         this.logger.error(`LLM 调用失败，使用降级回复: ${err.message}`);

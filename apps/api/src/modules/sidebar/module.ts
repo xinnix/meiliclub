@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { RedisService } from '../../shared/services/redis.service';
 import { ProductModule } from '../product/module';
+import { KnowledgeModule } from '../knowledge/module';
 import { WecomModule } from '../wecom/module';
 import { SidebarClientController } from './rest/sidebar-client.controller';
 import { SidebarOauthController } from './rest/sidebar-oauth.controller';
@@ -20,7 +21,7 @@ import { SidebarTagsService } from './services/sidebar-tags.service';
  * 依赖 WecomModule（企微 API）、ProductModule（产品目录供 prompt）
  */
 @Module({
-  imports: [WecomModule, ProductModule],
+  imports: [WecomModule, ProductModule, KnowledgeModule],
   controllers: [SidebarOauthController, SidebarClientController],
   providers: [
     SidebarAuthService,

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CopilotContext, CopilotLlmService } from './copilot-llm.service';
 import { SidebarProfileService } from './sidebar-profile.service';
+import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 
 export type CopilotEvent =
   | {
@@ -31,6 +32,7 @@ export class CopilotGenerateService {
     private readonly llm: CopilotLlmService,
     private readonly profileService: SidebarProfileService,
     private readonly prisma: PrismaService,
+    private readonly knowledge: KnowledgeService,
   ) {}
 
   /**
@@ -49,8 +51,12 @@ export class CopilotGenerateService {
       pastedConversation,
     );
 
-    // 1. 意图分类（先返回，前端先渲染标签）
-    const analysis = await this.llm.classifyIntent(ctx);
+    // 1. 意图分类与知识检索并行（检索耗时藏在意图分类里，保 TTFT）
+    const [analysis, knowledgeHits] = await Promise.all([
+      this.llm.classifyIntent(ctx),
+      this.knowledge.retrieve(this.buildRetrievalQuery(ctx)).catch(() => []),
+    ]);
+    const knowledgeText = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
     yield { type: 'intent', category: analysis.category, psychology: analysis.psychology };
 
     // 1.5 粘贴对话资产化：回填意图 + 意图自动写入客户标签（身份标签闭环）
@@ -71,7 +77,7 @@ export class CopilotGenerateService {
     for (const strategy of STRATEGIES) {
       void (async () => {
         try {
-          for await (const delta of this.llm.streamStrategy(strategy, ctx, signal)) {
+          for await (const delta of this.llm.streamStrategy(strategy, ctx, signal, knowledgeText)) {
             emit({ type: 'strategy', strategy, delta });
           }
         } catch (err: any) {
@@ -97,6 +103,16 @@ export class CopilotGenerateService {
     }
 
     yield { type: 'done', generationId };
+  }
+
+  /** 检索 query：粘贴对话优先（尾 500 字），否则取最近会话消息拼接 */
+  private buildRetrievalQuery(ctx: CopilotContext): string {
+    if (ctx.pastedConversation) return ctx.pastedConversation.slice(-500);
+    const recent = (ctx.recentMessages ?? [])
+      .slice(-4)
+      .map((m) => m.content)
+      .join('\n');
+    return recent.slice(-500);
   }
 
   /**

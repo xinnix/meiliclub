@@ -112,6 +112,7 @@ export class CopilotLlmService {
     strategy: string,
     ctx: CopilotContext,
     signal?: AbortSignal,
+    knowledgeText?: string,
   ): AsyncGenerator<string> {
     const { apiUrl, apiKey, model } = this.getLlmConfig();
     if (!apiUrl || !apiKey) throw new Error('LLM 未配置');
@@ -123,7 +124,10 @@ export class CopilotLlmService {
       body: JSON.stringify({
         model,
         messages: [
-          { role: 'system', content: this.buildStrategyPrompt(strategy, productsText) },
+          {
+            role: 'system',
+            content: this.buildStrategyPrompt(strategy, productsText, knowledgeText),
+          },
           { role: 'user', content: this.describeContext(ctx) },
         ],
         stream: true,
@@ -276,15 +280,20 @@ export class CopilotLlmService {
 {"category":"GENERAL","psychology":{"anxiety":0.5,"priceSensitivity":0.5,"trust":0.5}}`;
   }
 
-  private buildStrategyPrompt(strategy: string, productsText: string): string {
+  private buildStrategyPrompt(
+    strategy: string,
+    productsText: string,
+    knowledgeText?: string,
+  ): string {
     const persona = STRATEGY_PERSONA[strategy] || STRATEGY_PERSONA.A_RATIONAL;
+    const knowledgeSection = knowledgeText ? `\n${knowledgeText}` : '';
     return `你是企业微信里的销售助手，正在为销售生成一条发给客户的辅助话术。
 
 ## 你的策略
 ${persona}
 
 ## 可推荐的产品
-${productsText}
+${productsText}${knowledgeSection}
 
 ## 要求
 - 只输出发给客户的话术正文（纯文本，不要 JSON、不要解释、不要引号包裹）
