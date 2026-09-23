@@ -68,6 +68,8 @@ const menuConfig = [
     children: [
       { key: "/products", label: "商品管理", icon: "ShoppingOutlined", permission: null },
       { key: "/gifts", label: "礼品管理", icon: "GiftOutlined", permission: null },
+      { key: "/coupon-templates", label: "兑换卡", icon: "TicketOutlined", permission: null },
+      { key: "/coupon-records", label: "发卡记录", icon: "AuditOutlined", permission: null },
       { key: "/levels", label: "会员等级", icon: "TeamOutlined", permission: null },
       { key: "/orders", label: "订单管理", icon: "FileTextOutlined", permission: null },
     ],

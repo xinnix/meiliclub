@@ -11,6 +11,7 @@ const sourceLabels: Record<string, { text: string; color: string }> = {
   MINIAPP: { text: '小程序', color: 'green' },
   ADMIN_MANUAL: { text: '后台手工', color: 'default' },
   POINTS_REDEEM: { text: '积分兑换', color: 'orange' },
+  COUPON_REDEEM: { text: '兑换卡', color: 'purple' },
 };
 
 interface OrderRecord {

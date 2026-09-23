@@ -16,6 +16,7 @@ const sourceLabels: Record<string, string> = {
   MINIAPP: '小程序',
   ADMIN_MANUAL: '后台手工',
   POINTS_REDEEM: '积分兑换',
+  COUPON_REDEEM: '兑换卡',
 };
 
 export function OrderDetailPage() {

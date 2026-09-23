@@ -14,6 +14,7 @@ import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from './modules/wecom';
 import { SettingsPage } from './modules/settings';
 import { SystemHealthPage } from './modules/system';
+import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
 import { ContactListPage, SessionListPage, SessionChatPage, KfAccountListPage } from './modules/kf';
 import { LandingStatsPage } from './modules/landing-stats';
 import { DashboardPage } from './modules/dashboard';
@@ -122,6 +123,8 @@ function AppContent() {
             <Route path="live-codes" element={<LiveCodeListPage />} />
             <Route path="copilot" element={<CopilotPage />} />
             <Route path="knowledge" element={<KnowledgeListPage />} />
+            <Route path="coupon-templates" element={<CouponTemplateListPage />} />
+            <Route path="coupon-records" element={<CouponRecordListPage />} />
             <Route path="kf/sessions" element={<SessionListPage />} />
             <Route path="kf/sessions/:id" element={<SessionChatPage />} />
             <Route path="kf/accounts" element={<KfAccountListPage />} />
