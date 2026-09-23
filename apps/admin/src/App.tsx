@@ -13,6 +13,7 @@ import { UserListPage, UserDetailPage } from './modules/user';
 import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from './modules/wecom';
 import { SettingsPage } from './modules/settings';
+import { SystemHealthPage } from './modules/system';
 import { ContactListPage, SessionListPage, SessionChatPage, KfAccountListPage } from './modules/kf';
 import { LandingStatsPage } from './modules/landing-stats';
 import { DashboardPage } from './modules/dashboard';
@@ -97,6 +98,7 @@ function AppContent() {
           { name: 'points.level', list: '/levels' },
           { name: 'employee', list: '/employees' },
           { name: 'settings', list: '/settings' },
+          { name: 'system', list: '/system' },
         ]}
       >
         <Routes>
@@ -131,6 +133,7 @@ function AppContent() {
             <Route path="orders" element={<OrderListPage />} />
             <Route path="orders/:id" element={<OrderDetailPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="system" element={<SystemHealthPage />} />
           </Route>
           <Route path="/404" element={<NotFoundPage />} />
           <Route path="*" element={<NotFoundPage />} />

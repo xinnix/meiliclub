@@ -31,8 +31,8 @@ export const LoginPage = () => {
         <div className="login-card-wrapper">
           <Card className="login-card" bordered={false}>
             <div className="login-header">
-              <h1>管理系统</h1>
-              <p>后台管理系统</p>
+              <h1>如故 Remo</h1>
+              <p>商家工作台</p>
             </div>
             <Form form={form} name="login" onFinish={onFinish} autoComplete="off" size="large">
               <Form.Item
@@ -55,20 +55,22 @@ export const LoginPage = () => {
                 </Button>
               </Form.Item>
             </Form>
-            <div
-              style={{
-                marginTop: 16,
-                padding: '12px',
-                background: '#f6f8fa',
-                borderRadius: 6,
-                fontSize: 12,
-                color: '#666',
-              }}
-            >
-              <div style={{ fontWeight: 600, marginBottom: 4, color: '#333' }}>测试账号</div>
-              <div>管理员：superadmin / password123</div>
-              <div>小程序：user@example.com / password123</div>
-            </div>
+            {import.meta.env.DEV && (
+              <div
+                style={{
+                  marginTop: 16,
+                  padding: '12px',
+                  background: '#f6f8fa',
+                  borderRadius: 6,
+                  fontSize: 12,
+                  color: '#666',
+                }}
+              >
+                <div style={{ fontWeight: 600, marginBottom: 4, color: '#333' }}>测试账号</div>
+                <div>管理员：superadmin / password123</div>
+                <div>小程序：user@example.com / password123</div>
+              </div>
+            )}
           </Card>
         </div>
       </div>

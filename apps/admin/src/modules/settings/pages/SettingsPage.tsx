@@ -12,8 +12,8 @@ import {
   Typography,
 } from 'antd';
 import { CopyOutlined, LinkOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
-import { DISPLAY_CALLBACK_TEMPLATES } from '@opencode/shared';
-import type { SettingFieldView } from '@opencode/shared';
+import { DISPLAY_CALLBACK_TEMPLATES } from '@wesale/shared';
+import type { SettingFieldView } from '@wesale/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
 interface GroupState {

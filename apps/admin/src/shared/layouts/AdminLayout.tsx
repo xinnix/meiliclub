@@ -123,6 +123,7 @@ const menuConfig = [
     icon: "SettingOutlined",
     permission: null,
     children: [
+      { key: "/system", label: "系统体检", icon: "ApiOutlined", permission: "menu:settings" },
       { key: "/settings", label: "平台参数", icon: "SettingOutlined", permission: "menu:settings" },
       { key: "/admins", label: "管理员", icon: "SafetyCertificateOutlined", permission: "menu:admins" },
       { key: "/roles", label: "角色权限", icon: "TeamOutlined", permission: "menu:roles" },
@@ -252,7 +253,7 @@ export function AdminLayout() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <img src="../logo.png" alt="" width={36} height={36} />
               <div style={{ color: '#fff', fontWeight: 600, fontSize: 16, whiteSpace: 'nowrap' }}>
-                weSale 商家工作台
+                如故 Remo 商家工作台
               </div>
             </div>
           )}
