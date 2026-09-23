@@ -10,6 +10,7 @@ import { CopilotLlmService } from './services/copilot-llm.service';
 import { SendEventService } from './services/send-event.service';
 import { SidebarAuthService } from './services/sidebar-auth.service';
 import { SidebarProductsService } from './services/sidebar-products.service';
+import { SidebarCouponService } from './services/sidebar-coupon.service';
 import { SidebarProfileService } from './services/sidebar-profile.service';
 import { SidebarTagsService } from './services/sidebar-tags.service';
 
@@ -31,6 +32,7 @@ import { SidebarTagsService } from './services/sidebar-tags.service';
     CopilotGenerateService,
     SendEventService,
     SidebarProductsService,
+    SidebarCouponService,
     RedisService,
   ],
 })

@@ -1,7 +1,19 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser } from '../../auth/decorators/decorators';
 import { MallService } from '../services/mall.service';
+import { CouponService } from '../services/coupon.service';
 
 /**
  * 用户端商城 REST（小程序专用，user JWT）。
@@ -11,7 +23,10 @@ import { MallService } from '../services/mall.service';
 @Controller('mall')
 @UseGuards(JwtAuthGuard)
 export class MallController {
-  constructor(private readonly mallService: MallService) {}
+  constructor(
+    private readonly mallService: MallService,
+    private readonly couponService: CouponService,
+  ) {}
 
   // ─── 收货地址 ────────────────────────────────────────────────
 
@@ -66,5 +81,24 @@ export class MallController {
   @Post('orders/:orderNo/prepay')
   prepay(@CurrentUser('id') userId: string, @Param('orderNo') orderNo: string) {
     return this.mallService.prepay(userId, orderNo);
+  }
+
+  // ─── 兑换卡（M4）──────────────────────────────────────────────
+
+  /** 兑换卡详情（落地页渲染） */
+  @Get('coupons/:token')
+  couponDetail(@Param('token') token: string) {
+    return this.couponService.getByToken(token);
+  }
+
+  /** 确认兑换：建 0 元订单 */
+  @Post('coupons/:token/redeem')
+  redeemCoupon(
+    @CurrentUser('id') userId: string,
+    @Param('token') token: string,
+    @Body('addressId') addressId: string,
+  ) {
+    if (!addressId) throw new BadRequestException('缺少 addressId');
+    return this.couponService.redeem(token, userId, addressId);
   }
 }

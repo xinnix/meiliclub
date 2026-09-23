@@ -17,6 +17,7 @@ import { CopilotGenerateService } from '../services/copilot-generate.service';
 import { SendEventInput, SendEventService } from '../services/send-event.service';
 import { SidebarAuthService } from '../services/sidebar-auth.service';
 import { SidebarProductsService } from '../services/sidebar-products.service';
+import { SidebarCouponService } from '../services/sidebar-coupon.service';
 import { SidebarProfileService } from '../services/sidebar-profile.service';
 
 /**
@@ -32,6 +33,7 @@ export class SidebarClientController {
     private readonly copilotGenerateService: CopilotGenerateService,
     private readonly sendEventService: SendEventService,
     private readonly productsService: SidebarProductsService,
+    private readonly couponService: SidebarCouponService,
   ) {}
 
   /** 客户画像聚合（标签/积分/订单历史/最近 KF 会话摘要） */
@@ -118,6 +120,24 @@ export class SidebarClientController {
   @Get('products/:id/card')
   productCard(@Param('id') id: string) {
     return this.productsService.getProductCard(id);
+  }
+
+  /** 可发兑换卡种列表（M4） */
+  @Get('coupon-templates')
+  couponTemplates() {
+    return this.couponService.listTemplates();
+  }
+
+  /** 定向发放兑换卡，返回小程序卡片发送参数 */
+  @Post('coupons/issue')
+  issueCoupon(
+    @Body() body: { templateId?: string; externalUserId?: string },
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
+    if (!body?.templateId || !body?.externalUserId) {
+      throw new BadRequestException('缺少 templateId / externalUserId');
+    }
+    return this.couponService.issue(body.templateId, body.externalUserId, member);
   }
 
   /** JS-SDK 签名（侧边栏 ww.config 前置） */

@@ -165,8 +165,8 @@ export class OrderService extends BaseService<'order'> {
         });
       }
 
-      // 支付发分：幂等键 ORDER_PAID:${order.id}，兑换单（POINTS_REDEEM）不发分
-      if (order.source !== 'POINTS_REDEEM') {
+      // 支付发分：幂等键 ORDER_PAID:${order.id}，兑换单（积分/兑换卡）不发分
+      if (order.source !== 'POINTS_REDEEM' && order.source !== 'COUPON_REDEEM') {
         await this.pointsService.earnForOrder(tx, order);
       }
 
