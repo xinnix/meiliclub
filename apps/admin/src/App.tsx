@@ -24,7 +24,7 @@ import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage } from './modules/growth/live-code';
 import { CopilotPage } from './modules/copilot/suggestions';
-import { KnowledgeBasePage } from './modules/copilot/knowledge';
+import { KnowledgeListPage } from './modules/knowledge';
 import { useMessageInitializer } from './shared/hooks/useMessageInitializer';
 // Create QueryClient outside component to prevent re-creation
 const queryClient = new QueryClient({
@@ -121,7 +121,7 @@ function AppContent() {
             <Route path="points" element={<MemberPointsPage />} />
             <Route path="live-codes" element={<LiveCodeListPage />} />
             <Route path="copilot" element={<CopilotPage />} />
-            <Route path="knowledge" element={<KnowledgeBasePage />} />
+            <Route path="knowledge" element={<KnowledgeListPage />} />
             <Route path="kf/sessions" element={<SessionListPage />} />
             <Route path="kf/sessions/:id" element={<SessionChatPage />} />
             <Route path="kf/accounts" element={<KfAccountListPage />} />
