@@ -1,6 +1,6 @@
-# weSale 转型计划与进度
+# 如故 Remo（repo: weSale）转型计划与进度
 
-> 最后更新：2026-09-16。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/prd.md`（PRD v2.0，SSOT），演示链路对齐见 `docs/demo-blueprint.md`。
+> 最后更新：2026-09-22。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/prd.md`（PRD v2.0，SSOT），演示链路对齐见 `docs/demo-blueprint.md`。
 
 ## 一、产品定位（转型后）
 
@@ -24,10 +24,11 @@ KF 逼单转化从「发 H5 支付链接」改为「**AI 建单 → 发企微小
 
 ```
 Phase 0    收尾提交（未提交变更验证+分组提交+CI基线修复）            ✅ 已完成
-Phase 1    小程序商城 + 支付闭环 + 商家化基础                        🔨 进行中（Copilot 的地基，范围不变）
-Phase 2    企微侧边栏 AI Copilot（壳→AI生成→知识库RAG→动态卡片）     🔨 M1 真联调+M2 真机验证完成；M4-lite 已实现；余 M3/M4
-Phase 2.5  积分会员终端 + 生命周期任务引擎                            未开始
-Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）              未开始（后移）
+Phase 1    小程序商城 + 支付闭环 + 商家化基础                        ✅ 已完成（2026-09-23 收尾三件套落地，验收标准全过）
+Phase 2    企微侧边栏 AI Copilot（壳→AI生成→知识库RAG→动态卡片）     🔨 M1 真联调+M2 真机验证完成；F2 转人工已落地；M4-lite 已实现；余 M3/M4
+Phase 2.5  积分会员终端 + 生命周期任务引擎                            🔨 M5 积分商城已提前落地（09-21）；余核销/微额支付 + M6 任务引擎
+Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）              未开始（后移；漏斗起点 LandingPageView 已埋）
+营销获客   landing 官网（如故 Remo）+ 转化埋点                        🔨 2026-09-21 启动（计划外新增轨道，见下文）
 ```
 
 ---
@@ -59,13 +60,13 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 
 ### 🔨 进行中 / 待办
 
-| 任务                   | 状态                       | 说明                                                                                                                                  |
-| ---------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Spike 实测**         | ✅ 已通过                  | 2026-09-08 实测：小程序卡片下发 errcode=0，点击卡片正常打开小程序，企微无需额外关联配置                                               |
-| **1.5 / 1.2 / 1.7**    | ✅ 已完成                  | 2026-09-09 落地：mall REST + 支付闭环、DI 修复、小程序商城页面（含 KF 卡片落地页），详见已完成表                                      |
-| 1.9 系统体检页         | 未开始（**当前最高优先**） | `system.router.ts`：企微/KF/支付/LLM 配置存在性检查 + admin 只读体检页                                                                |
-| 1.10 部署文档          | 未开始                     | `.env.example` 重写（补 `LLM_*`/`MINIAPP_APPID`）；小程序 appid=mchid 绑定约束等                                                      |
-| 1.1 品牌替换（第二波） | 未开始                     | 包名 `@opencode/*` → `@wesale/*`（5 个 package.json + 全局 import + pnpm install）；README/CLAUDE.md/AGENTS.md 重写（Phase 1 收尾做） |
+| 任务                   | 状态                        | 说明                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Spike 实测**         | ✅ 已通过                   | 2026-09-08 实测：小程序卡片下发 errcode=0，点击卡片正常打开小程序，企微无需额外关联配置                                                                                                                                                                                                                                                   |
+| **1.5 / 1.2 / 1.7**    | ✅ 已完成                   | 2026-09-09 落地：mall REST + 支付闭环、DI 修复、小程序商城页面（含 KF 卡片落地页），详见已完成表                                                                                                                                                                                                                                          |
+| 1.9 系统体检页         | ✅ 已完成（09-22）          | `modules/system/trpc/system.router.ts`：基于 SETTING_GROUPS 逐字段存在性检查（必填/可选区分，值不回传）+ DB/Redis 连通 + 跨字段约束（支付 AppID 一致性、支付密钥、LLM 就绪、https、侧边栏白名单）；admin「系统体检」页（`/system`，挂 `menu:settings` 权限）；`SettingFieldDef` 新增 `optional` 标记                                      |
+| 1.10 部署文档          | ✅ 已完成（09-22 核对补缺） | `deployment.md`（部署后清单接入体检页+平台参数）、`env-configuration-guide.md`（配置优先级、支付 appid 约束、MINIAPP_APPID、LLM 段）、`.env.example`（头部优先级说明 + MINIAPP_APPID）                                                                                                                                                    |
+| 1.1 品牌替换（第二波） | ✅ 已完成（09-23）          | 包名 `@opencode/*` → `@wesale/*`（7 个 package.json + 63 文件 import + pnpm install）；界面统一「如故 Remo」（admin 登录页/侧边栏/title、sidebar、miniapp 导航栏；登录页测试账号块改为仅 DEV 显示）；README/README.en/CLAUDE.md/AGENTS.md 重写为产品叙事；miniapp `_todo.vue.bak` 清除；验收：`grep -ri opencode apps/ infra/` src 侧为零 |
 
 > 排期逻辑（2026-09-09 更新）：1.5/1.2/1.7 已完成，Phase 1 主链（浏览 → 下单 → 支付 → KF 卡片落地）端到端打通；剩余 1.9/1.10/1.1 商家化收尾。Phase 1 完成后立即启动 Phase 2 M1（侧边栏壳 + F2/F8 引入层）。PRD v2.0 已定稿（2026-09-09），开放问题拍板结果见 `docs/prd.md` 第九节。
 
@@ -128,13 +129,25 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 | 归因修复                       | 客户联系事件打到客服 endpoint 被忽略 → KfController 兜底分发；真实好友 ID 验证 Contact 自动建立+关联                                                                                                                                                                                              | `kf.controller`/`spike-attribution`     |
 | 遗留待办                       | `.env MINIAPP_APPID` 更新为正式 appid；意图分类偶发空响应（加重试）；mock 数据清理；`LLM_API_KEY` 轮换；客户联系回调 URL 规范化（可选）                                                                                                                                                           | —                                       |
 
-| 里程碑        | 任务                                                                                                                                                                                                                                                          | 说明                                                                                                                       | 依赖             |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| M1 侧边栏壳   | `apps/sidebar` H5 + 企微 OAuth2 + JS-SDK `getCurExternalContact` + `sendChatMessage` 发送 spike（text/小程序卡片，三端行为实测）+ 画像只读页 + Member JWT 第三身份 + F8 活码获客（admin：`add_contact_way` 活码管理 + state 归因 + 自动标签，可与侧边栏并行） | 端到端打通企微侧边栏整链路（风险最高，先做 spike）；含 `Contact.userId` 关联 + 画像聚合 API；活码与 F2 共用归因回调（D10） | 无               |
-| M2 AI 生成    | 意图识别 + 3 策略流式生成 + 一键发送（`sendChatMessage`）+ 复制兜底 + 发送事件上报                                                                                                                                                                            | 基于 `ConversationMessage` 上下文；TTFT ≤1.5s（流式 + 3 策略并行）；发送流水存储见 PRD 开放问题 #8                         | M1               |
-| M3 知识库 RAG | `KnowledgeNode` 模型 + admin CRUD + pgvector 检索注入 + `Setting` 配置 DB 化（Persona/欢迎语）                                                                                                                                                                | 替代 `LLM_SYSTEM_PROMPT_OVERRIDE` env；检索一期 pgvector + 关键词双轨                                                      | 可与 M1/M2 并行  |
-| M4 动态卡片   | 专属兑换卡/优惠券链接生成 + `sendChatMessage` 小程序产品卡片                                                                                                                                                                                                  | 复用订单/支付；绑定 contactId 的一次性链接；miniprogram 卡片复用企微关联小程序配置                                         | Phase 1 支付闭环 |
-| 顺手项        | agents/Dify 全删（API agents 模块 + Agent 模型）                                                                                                                                                                                                              | miniapp 重建后无引用                                                                                                       | 无               |
+### ✅ KF 转人工（F2）+ 员工模块 + Settings DB 化（2026-09-17~09-22）
+
+| 任务                    | 内容                                                                                                                                                                 | 关键产物                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| F2 转人工               | escalation 触发或会话 ≥3 轮自动推企微员工名片引导转人工；service_state 迁移失败不阻塞自动回复；business_card 不支持场景降级活码 QR 图片（get_contact_way POST 修复） | `kf.service.ts`（c34417a 等 09-17 五连提交）  |
+| Employee 员工模块       | `Employee` 模型（wecomUserid 唯一、活码 QR lazy 生成缓存、contactWayConfigId）+ admin 员工管理页 + **企微通讯录同步** + QR 生成失败 5 分钟退避重试                   | `modules/employee/` + 迁移/权限 seed（09-22） |
+| miniapp 顾问页          | staff advisors 页 + 智能客服入口（员工不可用自动 fallback KF）+ 页面间距/返回修复                                                                                    | `pages/staff/`（09-22）                       |
+| Settings 平台设置 DB 化 | `SystemSetting` 表 + hot reload + admin 设置页；JWT dev fallback secret 统一 + 生产拒绝弱 secret                                                                     | `modules/settings/`（a4063ff/3c682d4，09-21） |
+| KF 细节加固             | 人工客服可配置；孤儿活码回滚                                                                                                                                         | efe3851（09-21）                              |
+
+> 对 M3 的影响：`Setting` 配置 DB 化（Persona/欢迎语）的存储层已由 settings 模块备好，M3 剩余 = `KnowledgeNode` + admin CRUD + pgvector 检索注入。
+
+| 里程碑        | 任务                                                                                                                                                                                                                                                          | 说明                                                                                                                                                       | 依赖             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| M1 侧边栏壳   | `apps/sidebar` H5 + 企微 OAuth2 + JS-SDK `getCurExternalContact` + `sendChatMessage` 发送 spike（text/小程序卡片，三端行为实测）+ 画像只读页 + Member JWT 第三身份 + F8 活码获客（admin：`add_contact_way` 活码管理 + state 归因 + 自动标签，可与侧边栏并行） | 端到端打通企微侧边栏整链路（风险最高，先做 spike）；含 `Contact.userId` 关联 + 画像聚合 API；活码与 F2 共用归因回调（D10）                                 | 无               |
+| M2 AI 生成    | 意图识别 + 3 策略流式生成 + 一键发送（`sendChatMessage`）+ 复制兜底 + 发送事件上报                                                                                                                                                                            | 基于 `ConversationMessage` 上下文；TTFT ≤1.5s（流式 + 3 策略并行）；发送流水存储见 PRD 开放问题 #8                                                         | M1               |
+| M3 知识库 RAG | `KnowledgeNode` 模型 + admin CRUD + pgvector 检索注入 + `Setting` 配置 DB 化（Persona/欢迎语）                                                                                                                                                                | 替代 `LLM_SYSTEM_PROMPT_OVERRIDE` env；检索一期 pgvector + 关键词双轨；**Setting DB 化已由 settings 模块覆盖（09-21），M3 剩 KnowledgeNode + CRUD + 检索** | 可与 M1/M2 并行  |
+| M4 动态卡片   | 专属兑换卡/优惠券链接生成 + `sendChatMessage` 小程序产品卡片                                                                                                                                                                                                  | 复用订单/支付；绑定 contactId 的一次性链接；miniprogram 卡片复用企微关联小程序配置；产品卡片已由 M4-lite 覆盖，余兑换卡/优惠券                             | Phase 1 支付闭环 |
+| 顺手项        | agents/Dify 全删（API agents 模块 + `Agent` 模型 + tRPC 注册；**09-22 复核发现 miniapp 侧仍有 `pages/agents/` ×2 + `api/agents.ts` 残留**，与 1.1 一并清理）                                                                                                  | miniapp 重建后无引用（admin 侧已清零，09-08）                                                                                                              | 无               |
 
 ### Phase 2 验收标准
 
@@ -145,13 +158,26 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 5. Member 身份无法访问 admin 路由与数据面
 6. F8 活码：物料扫码添加好友 → Contact 渠道来源 + 自动标签生效，侧边栏画像可见渠道来源
 
+## 营销获客线（计划外新增轨道，2026-09-21 启动）
+
+服务「单实例售卖」的商家获客：对外官网 + 转化埋点。此轨道不在原 Phase 规划内，09-21 起并行推进。
+
+| 任务                | 内容                                                                                                                                           | 关键产物                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `apps/landing` 官网 | Next.js + Tailwind；「先理解、后成交」叙事 → 客户旅程重构 → 纸面编辑风 → **品牌定为「如故 Remo」** + /solutions 行业场景页                     | `apps/landing/`（09-21~09-22）     |
+| 转化埋点            | `LandingPageView` 表 + `POST /api/landing/track`（path/referrer/utm/IP 哈希/session 派生）                                                     | `modules/landing-track/`（09-22）  |
+| CI/部署             | wesale-landing 镜像构建推送；**端口统一约定**（api 3000 / landing 3001 / admin 5173\|8081，dev=容器=宿主机）；redis 跨网络访问修复、ready 事件 | CI + compose（f5bbf99/2f0dc9f 等） |
+| 品牌统一（已拍板）  | 对外+管理界面统一「如故 Remo」；npm 包名 `@wesale/*`；repo 目录名保持 weSale                                                                   | 2026-09-23 拍板并落地（1.1）       |
+
+> Phase 3「销售漏斗」的起点（LandingPageView 埋点）已落地；漏斗聚合（→ Session → sendPaymentCard → Order PAID）仍留在 Phase 3。
+
 ## 五、Phase 2.5 规划：积分会员终端 + 生命周期任务引擎
 
-| 里程碑      | 任务                                                                                                                                 | 说明                                                                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| M5 积分终端 | `PointsLedger` 流水 + `Contact.pointsBalance` + 核销 API（订单号/扫码）+ 兑换（纯积分 / 积分+微额支付）+ 核销/兑换成功页获客助手按钮 | PRD 2.4；兑换模型（独立 `Redemption` vs `Order.source=REDEMPTION`）M5 设计时定；手机号 AES-256 列级加密在此阶段一并落地 |
-| M6 任务引擎 | `CopilotTask` 模型 + Offset 调度（BullMQ 已有）+ 侧边栏「待跟进」置顶 + AI 复购跟进话术                                              | PRD 2.5；规则形如 `WHEN Order_Fulfilled IF Lifecycle_Days > 0 THEN Schedule_Task(Offset_Days)`                          |
-| 发货履约    | 小程序订单物流状态展示                                                                                                               | 原 Phase 2 遗留；更完整物流跟踪再评估第三方                                                                             |
+| 里程碑      | 任务                                                                                                                                                                                                                                                                                                             | 说明                                                                                           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| M5 积分终端 | **已提前落地（09-21）**：积分商城——`Gift`/`MembershipLevel` 模型 + 兑换（`Order.source=POINTS_REDEEM` 复用订单体系，含地址、取消回补积分）+ ledger 流水 + miniapp points 页 + admin 权限/菜单 seed。**剩余**：商家核销 API（订单号/扫码）+ 积分+微额支付 + 核销/兑换成功页获客助手按钮 + 手机号 AES-256 列级加密 | PRD 2.4；兑换模型已定为 `Order.source=POINTS_REDEEM` 路线（非独立 Redemption 表）              |
+| M6 任务引擎 | `CopilotTask` 模型 + Offset 调度（BullMQ 已有）+ 侧边栏「待跟进」置顶 + AI 复购跟进话术                                                                                                                                                                                                                          | PRD 2.5；规则形如 `WHEN Order_Fulfilled IF Lifecycle_Days > 0 THEN Schedule_Task(Offset_Days)` |
+| 发货履约    | 小程序订单物流状态展示                                                                                                                                                                                                                                                                                           | 原 Phase 2 遗留；更完整物流跟踪再评估第三方                                                    |
 
 ## 六、Phase 3 规划：社群运营 + 私聊上下文
 
@@ -160,7 +186,7 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 - **朋友圈辅助**：MomentDraft 内容库 + LLM 生成辅助，一期只做内容辅助
 - **会话存档评估**：企微好友私聊的对话上下文（`prd-copilot.md` R1 的 V2 项）——付费会话内容存档 + 员工授权 + 合规流程，出评估结论再排期
 - **对话质检**：ConversationSession 加 qc 字段；夜间 LLM-as-judge 抽检 + admin 质检页（原 Phase 2 后移）
-- **销售漏斗**：LandingPageView → Session 状态 → sendPaymentCard → Order PAID 聚合，dashboard 漏斗图（原 Phase 2 后移）
+- **销售漏斗**：LandingPageView → Session 状态 → sendPaymentCard → Order PAID 聚合，dashboard 漏斗图（原 Phase 2 后移；`LandingPageView` 埋点已落地，09-22）
 - **补 PRD 遗留**：EscalationQueue + 队列页；PENDING 订单超时关单（expireAt 已埋）；会话超时提醒
 
 ---
@@ -179,6 +205,10 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 ---
 
 ## 附：关键背景
+
+- **2026-09-23 Phase 1 收尾三件套 + agents 清理**：① agents/Dify 全删（API 模块 + `Agent` 模型 + miniapp `pages/agents/` ×2 + 权限/seed，迁移 `20260922133520_remove_dify_agent`，seed 加幂等权限清理）；② 1.9 系统体检页（`system.report`：DB/Redis 连通 + SETTING_GROUPS 逐字段存在性（`SettingFieldDef` 新增 `optional`，值不回传）+ 跨字段约束检查；admin `/system` 页挂 `menu:settings` 权限）；③ 1.10 部署文档补缺（配置优先级、支付 appid 约束、MINIAPP_APPID、LLM 段、部署后清单接入体检页）；④ 1.1 品牌替换（包名 `@wesale/*`、界面统一「如故 Remo」、README/AGENTS/CLAUDE.md 产品化重写、登录页测试账号仅 DEV 显示）。**Phase 1 全部完成**，下一步进入 M3 知识库 RAG。
+
+- **2026-09-17~09-22 进展补录（账实对齐）**：① F2 转人工落地（escalation/3 轮推企微员工名片 + 活码 QR 降级），依托新 `Employee` 模块（企微通讯录同步、lazy 活码 QR、admin 管理页、miniapp 顾问页 + KF 入口 fallback）；② 积分商城提前落地（Phase 2.5 M5 大部分）：`Gift`/`MembershipLevel` + 兑换走 `Order.source=POINTS_REDEEM` + miniapp points 页；③ Settings DB 化（`SystemSetting` hot reload + admin 设置页），M3 的配置存储前置已备好；JWT 生产环境拒绝弱 secret；④ 新增营销获客轨道：`apps/landing`（Next.js 官网，品牌「如故 Remo」）+ `LandingPageView` 转化埋点 + landing CI 镜像 + 端口统一约定（api 3000 / landing 3001 / admin 5173|8081）；⑤ 复核发现 miniapp 仍残留 agents Dify 演示页 ×2 与 `_todo.vue.bak`（脚手架痕迹，并入 1.1 清理）。**开放问题**：对外品牌「如故 Remo」与 repo/admin「weSale」的统一，1.1 品牌替换时拍板。
 
 - **2026-09-15/16 M1 真联调打通 + M4-lite + 粘贴对话资产化**：企微聊天工具栏真实环境全链路跑通（OAuth→白名单→@wecom/jssdk 双签名鉴权→定位客户→画像→3 策略流式→发送→采纳率上报）。真联调暴露并修复 5 处：`wx` 全局对象（非 ww）、`wx.config` 字段 `appId`（非 corpid）、agentConfig 需 agent_config ticket（与企业 jsapi_ticket 不可混用）、**http 未解包 envelope（corpid 恒 undefined 的根因）**、access_token 缓存串用；最终迁移官方 `@wecom/jssdk`（ww.register）。新增粘贴对话（私聊不开放的合规替代，资产化进最近会话+意图自动打标）与产品卡片选择发送（M4-lite 提前）。归因 endpoint 错位修复（KfController 兜底分发客户联系事件）。
 - **2026-09-14 M2 落地**：侧边栏 AI Copilot 生成——意图分类 + 心理状态 + 3 策略并行流式（纯文本保 TTFT，单 SSE 多路复用 `strategy` 标签）+ 前端流式面板 + 发送上报采纳率。新增 `IntentCategory`/`CopilotStrategy` 枚举 + `SendEvent` 流水表（开放问题 #8）。端到端 SSE 实测通过（intent → 3 策略并行 → done）；`LLM_API_KEY` 已配但认证 401，需更新。

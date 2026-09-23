@@ -1,6 +1,6 @@
-# OpenCode Scaffold — 全栈管理系统脚手架
+# 如故 Remo — 商家工作台全栈单体
 
-开箱即用的全栈管理系统脚手架，基于 Agent-Centric 开发模式。克隆即可开工，内置 auth/RBAC/支付/上传等基础设施。
+面向电商/私域商家的 B2B 工具（微信客服 AI 接待 + 企微侧边栏 Copilot + 会员积分 + 小程序商城），由脚手架演化而来。产品定义见 `docs/prd.md`（SSOT），路线图见 `docs/ROADMAP.md`。
 
 ## 核心特性
 
@@ -98,7 +98,7 @@ export class ProductService extends BaseService<Product> {
 
 - `schema.prisma` 是唯一的模型真理源
 - `infra/shared` 是唯一的验证真理源
-- 所有端共享 `@opencode/shared` 类型
+- 所有端共享 `@wesale/shared` 类型
 
 ## Schema 变更流程
 
@@ -107,7 +107,7 @@ export class ProductService extends BaseService<Product> {
 ```
 1. 修改 schema.prisma
 2. /db-migrate                    → 生成迁移 SQL + 应用到本地库 + 生成 Prisma Client + Seed
-3. /sync                          → 重新构建 @opencode/shared（Zod Schema 与 Prisma Client 对齐）
+3. /sync                          → 重新构建 @wesale/shared（Zod Schema 与 Prisma Client 对齐）
 4. git add infra/database/prisma/migrations/ && git commit && git push
 5. CI 自动 prisma migrate deploy  → 生产数据库同步
 ```

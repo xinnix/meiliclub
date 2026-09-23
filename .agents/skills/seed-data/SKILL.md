@@ -82,5 +82,5 @@ docker start postgres
 docker exec -i postgres psql -U xinnix -c "CREATE DATABASE wesale;"
 
 # 表不存在 → 先跑迁移（或启动 API 容器自动 migrate deploy）
-pnpm --filter @opencode/database exec prisma migrate deploy
+pnpm --filter @wesale/database exec prisma migrate deploy
 ```

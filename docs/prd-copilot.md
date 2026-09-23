@@ -61,7 +61,7 @@ Chrome 扩展移出 V1（维护成本高、企微桌面版兼容风险）。
 
 ### R6 侧边栏前端载体
 
-新建 `apps/sidebar`（Vite + React 轻量 H5，复用 `@opencode/shared` 类型）。不塞进 admin：Refine 登录体系与企微 OAuth 不同源，且侧边栏需要极致轻量（TTFT 预算紧）。
+新建 `apps/sidebar`（Vite + React 轻量 H5，复用 `@wesale/shared` 类型）。不塞进 admin：Refine 登录体系与企微 OAuth 不同源，且侧边栏需要极致轻量（TTFT 预算紧）。
 
 ---
 

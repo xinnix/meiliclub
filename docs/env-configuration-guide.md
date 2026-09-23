@@ -1,5 +1,8 @@
 # 环境变量配置指南
 
+> **配置优先级**：admin「系统设置 → 平台参数」页（DB 存储，热生效）> `.env` 环境变量。
+> 首次部署后建议直接在后台维护配置；部署验收用「系统设置 → 系统体检」页（只读检查配置存在性与关键约束）。
+
 所有环境变量统一在根目录 `.env` 配置，各应用共享。
 
 ## 基础配置
@@ -29,9 +32,13 @@ DATABASE_URL=postgresql://user:password@localhost:5432/dbname
 ```bash
 WX_APP_ID=your-wechat-app-id
 WX_APP_SECRET=your-wechat-app-secret
+# 供企微侧边栏/KF 发送小程序卡片使用，通常与 WX_APP_ID 相同
+MINIAPP_APPID=your-wechat-app-id
 ```
 
 ## 微信支付
+
+> **关键约束**：`WX_PAY_APP_ID` 必须与小程序 `WX_APP_ID` 一致（JSAPI 下单绑定约束），不一致时支付必失败。
 
 ```bash
 WX_PAY_APP_ID=your-wechat-pay-app-id
@@ -41,6 +48,19 @@ WX_PAY_SERIAL_NO=your-certificate-serial-no
 WX_PAY_PRIVATE_KEY_PATH=./certs/apiclient_key.pem
 WX_PAY_NOTIFY_URL=https://your-domain.com/api/payments/wechat/callback
 WX_PAY_SANDBOX=false
+```
+
+## LLM（AI 生成）
+
+微信客服自动接待与企微侧边栏 Copilot 的模型配置（OpenAI 兼容接口）：
+
+```bash
+LLM_API_URL=https://api.deepseek.com/v1
+LLM_API_KEY=your-llm-api-key
+LLM_MODEL=deepseek-chat
+# 可选
+LLM_MAX_HISTORY_MESSAGES=20
+LLM_SYSTEM_PROMPT_OVERRIDE=
 ```
 
 ## 文件上传

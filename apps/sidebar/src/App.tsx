@@ -26,14 +26,14 @@ export default function App() {
       autoAuthorize();
       return (
         <div className="login-wrap">
-          <h1>weSale Copilot</h1>
+          <h1>如故 Remo Copilot</h1>
           <p className="sub">正在自动登录…</p>
         </div>
       );
     }
     return (
       <div className="login-wrap">
-        <h1>weSale Copilot</h1>
+        <h1>如故 Remo Copilot</h1>
         <p className="sub">自动登录未完成。请确认你在企业微信内打开本页面，或手动重试。</p>
         <button
           className="primary"

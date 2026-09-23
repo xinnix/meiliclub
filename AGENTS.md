@@ -1,24 +1,22 @@
-# AGENTS.md - OpenCode Monorepo 脚手架指南
+# AGENTS.md - 如故 Remo Monorepo 开发指南
 
-## 🎯 脚手架定位
+## 🎯 产品定位
 
-**开箱即用的全栈管理系统脚手架**，基于 Agent-Centric 开发模式。
+**如故 Remo（remo）**：面向电商/私域商家的 B2B 工具——微信客服 AI 全自动接待 + 企微侧边栏销售 Copilot + 会员积分留存 + 小程序商城。单实例售卖（每商家一套部署）。
 
-### 核心特性
+### 核心能力
 
-- ✅ 完整的 RBAC 权限系统（Admin 端）
-- ✅ 双用户认证体系（Admin + User）
-- ✅ 开箱即用的 CRUD 模板生成
-- ✅ 端到端类型安全（tRPC）
-- ✅ 多端支持（Admin 后台 + 小程序）
-- ✅ Monorepo 统一管理
+- ✅ 微信客服（KF）AI 自动接待，含逼单建单与转人工（F2）
+- ✅ 企微侧边栏 Copilot：客户画像 + 3 策略话术生成 + 产品卡片发送
+- ✅ 小程序商城：浏览 → 下单 → JSAPI 支付闭环
+- ✅ 会员积分：积分商城（礼品兑换）、会员等级
+- ✅ 完整 RBAC 权限系统（Admin 端）+ 双用户认证体系（Admin + User）
+- ✅ 员工管理（企微通讯录同步 + 活码获客归因）
 
-### 适用场景
+### 角色分工
 
-- 企业管理后台
-- SaaS 多租户系统
-- 小程序 + 管理后台组合
-- 快速原型开发
+- 产品/路线图：`docs/ROADMAP.md`（进度台账）+ `docs/prd.md`（PRD SSOT）
+- 工程规范：本文件 + `CLAUDE.md`（含编码行为准则与 Schema 变更流程）
 
 ---
 
@@ -68,18 +66,18 @@ pnpm build                      # 构建全部项目
 ### 单独启动
 
 ```bash
-pnpm --filter @opencode/api dev       # 后端
-pnpm --filter @opencode/admin dev     # Admin 前端
-pnpm --filter @opencode/miniapp dev   # 小程序 H5
-pnpm --filter @opencode/miniapp dev:mp-weixin  # 微信小程序
+pnpm --filter @wesale/api dev       # 后端
+pnpm --filter @wesale/admin dev     # Admin 前端
+pnpm --filter @wesale/miniapp dev   # 小程序 H5
+pnpm --filter @wesale/miniapp dev:mp-weixin  # 微信小程序
 ```
 
 ### 数据库操作
 
 ```bash
-pnpm --filter @opencode/database prisma generate   # 生成 Client
-pnpm --filter @opencode/database prisma migrate dev # 运行迁移
-pnpm --filter @opencode/database prisma db seed     # 执行 Seed（推荐使用 /seed-data）
+pnpm --filter @wesale/database prisma generate   # 生成 Client
+pnpm --filter @wesale/database prisma migrate dev # 运行迁移
+pnpm --filter @wesale/database prisma db seed     # 执行 Seed（推荐使用 /seed-data）
 ```
 
 **⚠️ 重要：Prisma Seed 问题解决方案**
@@ -136,7 +134,7 @@ export class ProductService extends BaseService<Product> {
 
 - `schema.prisma` 是唯一的模型真理源
 - `infra/shared` 是唯一的验证真理源
-- 所有端共享 `@opencode/shared` 类型
+- 所有端共享 `@wesale/shared` 类型
 
 ### 2. 双用户认证体系
 
@@ -210,6 +208,7 @@ export class ProductService extends BaseService<Product> {
 
 ## 📚 参考文档
 
-- **产品愿景**：`docs/product/vision.md`
-- **需求文档**：`docs/prd/*.md`
-- **开发路线**：`docs/product/roadmap.md`
+- **产品定义（SSOT）**：`docs/prd.md`（修订过程见 `docs/prd-copilot.md`）
+- **路线图与进度台账**：`docs/ROADMAP.md`
+- **演示蓝本**：`docs/demo-blueprint.md`
+- **部署**：`docs/deployment.md`；**环境变量**：`docs/env-configuration-guide.md`
