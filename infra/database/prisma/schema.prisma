@@ -40,6 +40,8 @@ model Admin {
   employeeCreatedBy Employee[] @relation("EmployeeCreatedBy")
   employeeUpdatedBy Employee[] @relation("EmployeeUpdatedBy")
   systemSettingUpdatedBy SystemSetting[] @relation("SystemSettingUpdatedBy")
+  knowledgeNodeCreatedBy KnowledgeNode[] @relation("KnowledgeNodeCreatedBy")
+  knowledgeNodeUpdatedBy KnowledgeNode[] @relation("KnowledgeNodeUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -813,7 +815,7 @@ model LandingPageView {
 
 // ============================================
 // 平台参数 (SystemSetting) —— KV 存储，key 与环境变量同名
-// 字段元数据（label/分组/是否敏感）定义在 @opencode/shared 的 SETTING_CATALOG
+// 字段元数据（label/分组/是否敏感）定义在 @wesale/shared 的 SETTING_CATALOG
 // 读取优先级：本表 → 环境变量 → 派生值（见 apps/api SettingsService）
 // ============================================
 model SystemSetting {
@@ -831,3 +833,33 @@ model SystemSetting {
   @@map("system_settings")
 }
 
+// ============================================
+// 知识库节点 (KnowledgeNode) —— Copilot / KF 接待共享知识层
+// 检索走应用层内存缓存（status=ACTIVE）+ 关键词/向量融合，不依赖 pgvector；
+// embedding 存 JSON 序列化 float 数组，embeddingModel/Dim 记录生成时上下文
+// ============================================
+model KnowledgeNode {
+  id             String    @id @default(cuid())
+  nodeType       String // 程序枚举：ENTITY / POLICY / RECO（收敛在 shared 的 KnowledgeNodeTypeSchema）
+  title          String // 检索主匹配字段（关键词权重高于 content）
+  content        String    @db.Text
+  metadata       Json? // 结构化附加信息（RECO：{ mainSku, recoSkus[] } 等），参与检索文本
+  status         String    @default("DRAFT") // 程序枚举：DRAFT / ACTIVE / ARCHIVED（KnowledgeNodeStatusSchema）；仅 ACTIVE 进检索缓存
+  sort           Int       @default(0)
+  embedding      String?   @db.Text // JSON float[]；纯关键词模式或未生成时为 null
+  embeddingModel String? // 生成时模型名（重建索引对齐当前 provider 用）
+  embeddingDim   Int? // 向量维度（检索时维度不一致则跳过该条向量分）
+  createdById    String?   @map("created_by_id")
+  updatedById    String?   @map("updated_by_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  createdBy Admin? @relation("KnowledgeNodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("KnowledgeNodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([nodeType])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("knowledge_nodes")
+}

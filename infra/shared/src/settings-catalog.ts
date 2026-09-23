@@ -381,6 +381,46 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     ],
   },
   {
+    key: 'embedding',
+    label: '向量检索（Embedding）',
+    description:
+      '知识库语义检索的向量化服务（OpenAI 兼容 /embeddings 接口）；全部留空 = 纯关键词检索',
+    fields: [
+      {
+        key: 'EMBEDDING_API_URL',
+        label: 'API 地址',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: 'OpenAI 兼容接口，如 https://dashscope.aliyuncs.com/compatible-mode/v1',
+        placeholder: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      },
+      {
+        key: 'EMBEDDING_API_KEY',
+        label: 'API Key',
+        type: 'secret',
+        isSecret: true,
+        optional: true,
+      },
+      {
+        key: 'EMBEDDING_MODEL',
+        label: '模型名',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        placeholder: 'text-embedding-v3',
+      },
+      {
+        key: 'EMBEDDING_DIM',
+        label: '向量维度',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '留空使用模型默认；更换模型后需在知识库页「重建向量索引」',
+      },
+    ],
+  },
+  {
     key: 'storage',
     label: '文件存储',
     description: '上传文件存储（本地或阿里云 OSS）',

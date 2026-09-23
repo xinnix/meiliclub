@@ -158,6 +158,24 @@ async function main() {
       }),
     ),
 
+    // Knowledge CRUD（知识库）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'knowledge', action } },
+        update: {},
+        create: {
+          resource: 'knowledge',
+          action,
+          description: {
+            create: '创建知识条目',
+            read: '查看知识条目',
+            update: '更新知识条目',
+            delete: '删除知识条目',
+          }[action],
+        },
+      }),
+    ),
+
     // Gift CRUD（积分礼品）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({

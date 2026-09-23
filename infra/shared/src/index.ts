@@ -129,6 +129,12 @@ export const PERMISSIONS = {
     UPDATE: 'level:update',
     DELETE: 'level:delete',
   },
+  KNOWLEDGE: {
+    CREATE: 'knowledge:create',
+    READ: 'knowledge:read',
+    UPDATE: 'knowledge:update',
+    DELETE: 'knowledge:delete',
+  },
   POINTS: {
     READ: 'points:read',
     ADJUST: 'points:adjust',
@@ -619,6 +625,48 @@ export const UpdateMembershipLevelSchema = z.object({
 });
 
 // ============================================
+// 知识库节点（Copilot / KF 接待共享知识层）
+// ============================================
+
+export const KnowledgeNodeTypeSchema = z.enum(['ENTITY', 'POLICY', 'RECO']);
+export const KnowledgeNodeStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
+
+/** metadata 兼容 admin 表单传 JSON 字符串；空串归一为 undefined */
+export const KnowledgeMetadataSchema = z
+  .union([z.record(z.string(), z.any()), z.string()])
+  .optional()
+  .transform((v, ctx) => {
+    if (v === undefined || v === null || v === '') return undefined;
+    if (typeof v === 'string') {
+      try {
+        return JSON.parse(v) as Record<string, unknown>;
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'metadata 必须是合法 JSON' });
+        return z.NEVER;
+      }
+    }
+    return v;
+  });
+
+export const CreateKnowledgeNodeSchema = z.object({
+  nodeType: KnowledgeNodeTypeSchema,
+  title: z.string().min(1, '标题不能为空').max(100),
+  content: z.string().min(1, '内容不能为空').max(5000),
+  metadata: KnowledgeMetadataSchema,
+  status: KnowledgeNodeStatusSchema.optional().default('DRAFT'),
+  sort: z.number().int().optional().default(0),
+});
+
+export const UpdateKnowledgeNodeSchema = z.object({
+  nodeType: KnowledgeNodeTypeSchema.optional(),
+  title: z.string().min(1).max(100).optional(),
+  content: z.string().min(1).max(5000).optional(),
+  metadata: KnowledgeMetadataSchema,
+  status: KnowledgeNodeStatusSchema.optional(),
+  sort: z.number().int().optional(),
+});
+
+// ============================================
 // 企业员工（销售顾问）
 // qrUrl / contactWayConfigId 由服务端 lazy 生成维护，不开放给 create/update
 // ============================================
@@ -715,6 +763,10 @@ export type GiftStatus = z.infer<typeof GiftStatusSchema>;
 export type PointsReasonCode = z.infer<typeof PointsReasonCodeSchema>;
 export type CreateGiftInput = z.infer<typeof CreateGiftSchema>;
 export type UpdateGiftInput = z.infer<typeof UpdateGiftSchema>;
+export type KnowledgeNodeType = z.infer<typeof KnowledgeNodeTypeSchema>;
+export type KnowledgeNodeStatus = z.infer<typeof KnowledgeNodeStatusSchema>;
+export type CreateKnowledgeNodeInput = z.infer<typeof CreateKnowledgeNodeSchema>;
+export type UpdateKnowledgeNodeInput = z.infer<typeof UpdateKnowledgeNodeSchema>;
 export type CreateMembershipLevelInput = z.infer<typeof CreateMembershipLevelSchema>;
 export type UpdateMembershipLevelInput = z.infer<typeof UpdateMembershipLevelSchema>;
 export type CreateRedeemInput = z.infer<typeof CreateRedeemSchema>;
