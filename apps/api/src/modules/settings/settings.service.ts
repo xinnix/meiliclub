@@ -6,7 +6,7 @@ import {
   SETTING_KEY_ALIASES,
   SettingFieldDef,
   SettingFieldView,
-} from '@opencode/shared';
+} from '@wesale/shared';
 
 interface CachedSetting {
   value: string;

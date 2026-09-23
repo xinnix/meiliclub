@@ -5,12 +5,12 @@
  * 1. 临时素材上传（封面图 → media_id）
  * 2. send_msg msgtype=miniprogram 是否被接受（小程序与企微的关联要求）
  *
- * 运行：pnpm --filter @opencode/api exec tsx scripts/spike-kf-miniprogram.ts
+ * 运行：pnpm --filter @wesale/api exec tsx scripts/spike-kf-miniprogram.ts
  */
 import { config } from 'dotenv';
 // .env 在仓库根，dotenv 默认不向上查找
 config({ path: '../../.env' });
-import { PrismaClient } from '@opencode/database';
+import { PrismaClient } from '@wesale/database';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { ConfigService } from '@nestjs/config';

@@ -1,8 +1,4 @@
-import {
-  GetSettingGroupInputSchema,
-  SaveSettingGroupSchema,
-  SETTING_GROUPS,
-} from '@opencode/shared';
+import { GetSettingGroupInputSchema, SaveSettingGroupSchema, SETTING_GROUPS } from '@wesale/shared';
 import { router, permissionProcedure, getSettingsService } from '../../../trpc/trpc';
 
 /**

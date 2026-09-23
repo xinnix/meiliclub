@@ -8,7 +8,6 @@ import { roleRouter } from '../modules/role/trpc/role.router';
 import { permissionRouter } from '../modules/permission/trpc/permission.router';
 import { uploadRouter } from '../modules/upload/trpc/upload.router';
 import { paymentRouter } from '../modules/payment/trpc/payment.router';
-import { agentsRouter } from '../modules/agents/trpc/agents.router';
 import { wecomRouter } from '../modules/wecom/trpc/wecom.router';
 import { wechatKfRouter } from '../modules/wechat-kf/trpc/wechat-kf.router';
 import { landingStatsRouter } from '../modules/landing-track/trpc/landing-stats.router';
@@ -17,6 +16,7 @@ import { orderRouter } from '../modules/product/trpc/order.router';
 import { pointsRouter } from '../modules/points/trpc/points.router';
 import { employeeRouter } from '../modules/employee/trpc/employee.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
+import { systemRouter } from '../modules/system/trpc/system.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -26,7 +26,6 @@ export const appRouter = router({
   permission: permissionRouter,
   upload: uploadRouter,
   payment: paymentRouter,
-  agents: agentsRouter,
   wecom: wecomRouter,
   wechatKf: wechatKfRouter,
   landingStats: landingStatsRouter,
@@ -35,6 +34,7 @@ export const appRouter = router({
   points: pointsRouter,
   employee: employeeRouter,
   settings: settingsRouter,
+  system: systemRouter,
 });
 
 export type AppRouter = typeof appRouter;

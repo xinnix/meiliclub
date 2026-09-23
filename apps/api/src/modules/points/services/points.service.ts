@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@opencode/database';
+import { Prisma } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { MembershipService } from './membership.service';
 

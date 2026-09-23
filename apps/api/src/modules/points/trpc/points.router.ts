@@ -5,7 +5,7 @@ import {
   CreateMembershipLevelSchema,
   UpdateGiftSchema,
   UpdateMembershipLevelSchema,
-} from '@opencode/shared';
+} from '@wesale/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 import { getPointsService, getMembershipService } from '../../../trpc/trpc';

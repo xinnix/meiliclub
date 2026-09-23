@@ -4,13 +4,13 @@
  * 步骤：幂等造演示数据（Contact + User + 2 笔 PAID 订单 + OneID 关联）
  *      → 手动装配 SidebarProfileService → getProfile 输出画像（含行为标签：复购常客/高客单价）
  *
- * 运行：pnpm --filter @opencode/api exec tsx scripts/spike-sidebar-profile.ts
+ * 运行：pnpm --filter @wesale/api exec tsx scripts/spike-sidebar-profile.ts
  */
 import { config } from 'dotenv';
 config({ path: '../../.env' });
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@opencode/database';
+import { PrismaClient } from '@wesale/database';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RedisService } from '../src/shared/services/redis.service';

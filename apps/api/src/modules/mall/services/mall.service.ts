@@ -15,7 +15,7 @@ import {
   OrderSourceSchema,
   OrderStatusSchema,
   UpdateAddressSchema,
-} from '@opencode/shared';
+} from '@wesale/shared';
 
 const ORDERS_DEFAULT_PAGE_SIZE = 10;
 const ORDERS_MAX_PAGE_SIZE = 50;

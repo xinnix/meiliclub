@@ -7,13 +7,13 @@
  * 3. getExternalContact 拉取客户详情
  * 4. add_contact_way 生成「联系我」活码（多人场景 2：保存二维码）+ del_contact_way 清理
  *
- * 运行：pnpm --filter @opencode/api exec tsx scripts/spike-sidebar-externalcontact.ts
+ * 运行：pnpm --filter @wesale/api exec tsx scripts/spike-sidebar-externalcontact.ts
  */
 import { config } from 'dotenv';
 config({ path: '../../.env' });
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@opencode/database';
+import { PrismaClient } from '@wesale/database';
 import { ConfigService } from '@nestjs/config';
 import { WecomApiService } from '../src/modules/wecom/services/wecom-api.service';
 import { RedisService } from '../src/shared/services/redis.service';

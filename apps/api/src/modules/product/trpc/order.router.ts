@@ -4,7 +4,7 @@ import {
   CreateOrderSchema,
   RefundOrderSchema,
   ShipOrderSchema,
-} from '@opencode/shared';
+} from '@wesale/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
 import { getOrderService, getWechatPayService, getGiftService } from '../../../trpc/trpc';

@@ -4,7 +4,7 @@ import {
   createCrudRouterWithCustom,
   protectedProcedure,
 } from '../../../trpc/trpc.helper';
-import { UpdateContactSchema, UpdateConversationSessionSchema } from '@opencode/shared';
+import { UpdateContactSchema, UpdateConversationSessionSchema } from '@wesale/shared';
 import { getWechatKfApiService } from '../../../trpc/trpc';
 
 // ============================================

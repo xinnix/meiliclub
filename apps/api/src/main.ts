@@ -30,9 +30,11 @@ import {
   setMembershipService,
   setGiftService,
   setEmployeeService,
+  setRedisService,
   setAppInstance,
 } from './trpc/trpc';
 import { EmployeeService } from './modules/employee/services/employee.service';
+import { RedisService } from './shared/services/redis.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -152,6 +154,7 @@ async function bootstrap() {
   setMembershipService(app.get(MembershipService));
   setGiftService(app.get(GiftService));
   setEmployeeService(app.get(EmployeeService));
+  setRedisService(app.get(RedisService));
 
   setAppInstance(app);
 

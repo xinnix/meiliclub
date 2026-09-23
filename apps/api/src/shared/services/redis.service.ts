@@ -56,6 +56,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** 连通性探测（系统体检用） */
+  async ping(): Promise<boolean> {
+    if (!this.client) return false;
+    try {
+      return (await this.client.ping()) === 'PONG';
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * 获取分布式锁
    *

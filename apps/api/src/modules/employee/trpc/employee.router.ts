@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CreateEmployeeSchema, UpdateEmployeeSchema } from '@opencode/shared';
+import { CreateEmployeeSchema, UpdateEmployeeSchema } from '@wesale/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import { getEmployeeService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';

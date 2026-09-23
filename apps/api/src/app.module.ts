@@ -14,10 +14,10 @@ import { PermissionModule } from './modules/permission/module';
 import { UploadModule } from './modules/upload/module';
 import { WechatModule } from './modules/wechat/wechat.module';
 import { PaymentModule } from './modules/payment/module';
-import { AgentsModule } from './modules/agents/module';
 import { WecomModule } from './modules/wecom/module';
 import { WechatKfModule } from './modules/wechat-kf/module';
 import { LandingTrackModule } from './modules/landing-track/module';
+import { SystemModule } from './modules/system/module';
 import { ProductModule } from './modules/product/module';
 import { MallModule } from './modules/mall/module';
 import { PointsModule } from './modules/points/module';
@@ -56,10 +56,10 @@ import { OrderNoModule } from './common/order-no.module';
     UploadModule,
     WechatModule,
     PaymentModule,
-    AgentsModule,
     WecomModule,
     WechatKfModule,
     LandingTrackModule,
+    SystemModule,
     ProductModule,
     MallModule,
     PointsModule,

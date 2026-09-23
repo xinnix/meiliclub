@@ -9,8 +9,8 @@ import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
 
-// 🔥 使用 @opencode/shared 的 Zod schema
-import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@opencode/shared';
+// 🔥 使用 @wesale/shared 的 Zod schema
+import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@wesale/shared';
 import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 
 // Helper functions

@@ -5,7 +5,7 @@ import {
   SendMessageSchema,
   SendKfMessageSchema,
   SyncKfMessageSchema,
-} from '@opencode/shared';
+} from '@wesale/shared';
 import { createCrudRouterWithCustom, createReadOnlyRouter } from '../../../trpc/trpc.helper';
 import { permissionProcedure, protectedProcedure, getWecomApiService } from '../../../trpc/trpc';
 

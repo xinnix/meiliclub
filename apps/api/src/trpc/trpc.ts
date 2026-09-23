@@ -11,6 +11,7 @@ import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
 import { GiftService } from '../modules/points/services/gift.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
+import { RedisService } from '../shared/services/redis.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -29,6 +30,7 @@ let wechatKfApiServiceInstance: WechatKfApiService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
+let redisServiceInstance: RedisService | null = null;
 let appInstance: INestApplication | null = null;
 
 export const setPrismaService = (prisma: PrismaService) => {
@@ -137,6 +139,17 @@ export const getSettingsService = (): SettingsService => {
     throw new Error('SettingsService 未注册（应在 main.ts 启动时通过 setSettingsService 注入）');
   }
   return settingsServiceInstance;
+};
+
+export const setRedisService = (service: RedisService) => {
+  redisServiceInstance = service;
+};
+
+export const getRedisService = (): RedisService => {
+  if (!redisServiceInstance) {
+    throw new Error('RedisService 未注册（应在 main.ts 启动时通过 setRedisService 注入）');
+  }
+  return redisServiceInstance;
 };
 
 export const setAppInstance = (app: INestApplication) => {
