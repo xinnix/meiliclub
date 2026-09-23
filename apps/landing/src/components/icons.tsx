@@ -36,17 +36,6 @@ export function ClockAnalog(props: IconProps) {
   );
 }
 
-/** 圆中人（原 account_circle） */
-export function AccountCircle(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="12" r="8.25" />
-      <circle cx="12" cy="10" r="2.6" />
-      <path d="M6.8 18.2c.9-2.1 2.9-3.4 5.2-3.4s4.3 1.3 5.2 3.4" />
-    </Svg>
-  );
-}
-
 export function ArrowRight(props: IconProps) {
   return (
     <Svg {...props}>

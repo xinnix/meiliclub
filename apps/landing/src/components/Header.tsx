@@ -1,5 +1,9 @@
+'use client';
+
 import Image from 'next/image';
-import { ClockAnalog, AccountCircle } from '@/components/icons';
+import { ChatBubble } from '@/components/icons';
+import { useWechatKf } from '@/hooks/useWechatKf';
+import { DEFAULT_KF_URL } from '@/lib/wechat';
 
 const NAV = [
   { href: '/#paradigm', label: '新范式' },
@@ -11,6 +15,8 @@ const NAV = [
 ];
 
 export default function Header() {
+  const { inWechat, openKf } = useWechatKf();
+
   return (
     <header className="sticky top-0 z-40 border-b border-parchment-border bg-parchment/90 backdrop-blur-md transition-all">
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-12">
@@ -31,7 +37,7 @@ export default function Header() {
               <span className="font-mono text-xs font-medium tracking-widest text-olive">Remo</span>
             </div>
             <span className="text-[11px] tracking-wider text-espresso-muted">
-              AI 原生私域操作系统
+              AI 原生私域运营系统
             </span>
           </div>
         </a>
@@ -51,17 +57,22 @@ export default function Header() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center">
           <a
-            href="/#experience"
+            href={DEFAULT_KF_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              if (inWechat) {
+                e.preventDefault();
+                openKf();
+              }
+            }}
             className="group hidden items-center gap-2 rounded-full bg-olive px-5 py-2.5 text-[13px] font-medium tracking-wide text-parchment shadow-sm transition-all hover:bg-espresso sm:inline-flex"
           >
-            <ClockAnalog className="h-[17px] w-[17px] text-parchment/80 transition-transform group-hover:scale-110" />
-            <span>现场体验接待</span>
+            <ChatBubble className="h-[17px] w-[17px] text-parchment/80 transition-transform group-hover:scale-110" />
+            <span>在线咨询</span>
           </a>
-          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-parchment-border bg-parchment-card text-espresso-soft transition-colors hover:border-olive/40">
-            <AccountCircle className="h-[19px] w-[19px]" />
-          </div>
         </div>
       </div>
     </header>
