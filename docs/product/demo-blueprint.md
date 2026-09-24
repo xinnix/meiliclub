@@ -1,6 +1,6 @@
 # weSale 演示蓝本 — 拉新 → 标签 → Copilot 辅助 → 转化闭环
 
-> 日期：2026-09-13。本文是面向演示的端到端链路对齐文档（demo blueprint），SSOT 产品定义仍为 `docs/prd.md` v2.0，实施进度台账见 `docs/ROADMAP.md`。
+> 日期：2026-09-13。本文是面向演示的端到端链路对齐文档（demo blueprint），SSOT 产品定义仍为 `docs/product/prd.md` v2.0，实施进度台账见 `docs/ROADMAP.md`。
 > 演示目标：把「扫码获客 → 语义化标签 → 企微侧边栏 Copilot 辅助 → 小程序下单转化 → 标签更新」串成一条可向客户/投资方完整演示的增长闭环。
 
 ## 决策记录（2026-09-13 对齐）

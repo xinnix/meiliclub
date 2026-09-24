@@ -57,13 +57,13 @@ pnpm dev                      # 启动 API + Admin + Miniapp
 
 ## 文档
 
-| 文档                              | 内容                          |
-| --------------------------------- | ----------------------------- |
-| `docs/prd.md`                     | 产品定义（SSOT）              |
-| `docs/ROADMAP.md`                 | 路线图与进度台账              |
-| `docs/deployment.md`              | 部署指南（Docker + 检查清单） |
-| `docs/env-configuration-guide.md` | 环境变量与配置优先级          |
-| `CLAUDE.md` / `AGENTS.md`         | AI 辅助开发的工程规范         |
+| 文档                                  | 内容                          |
+| ------------------------------------- | ----------------------------- |
+| `docs/product/prd.md`                 | 产品定义（SSOT）              |
+| `docs/ROADMAP.md`                     | 路线图与进度台账              |
+| `docs/ops/deployment.md`              | 部署指南（Docker + 检查清单） |
+| `docs/ops/env-configuration-guide.md` | 环境变量与配置优先级          |
+| `CLAUDE.md` / `AGENTS.md`             | AI 辅助开发的工程规范         |
 
 ## 架构要点
 

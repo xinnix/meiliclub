@@ -1,6 +1,6 @@
 # 如故 Remo（repo: weSale）转型计划与进度
 
-> 最后更新：2026-09-23。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/prd.md`（PRD v2.0，SSOT），演示链路对齐见 `docs/demo-blueprint.md`。
+> 最后更新：2026-09-23。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.0，SSOT），演示链路对齐见 `docs/product/demo-blueprint.md`。
 
 ## 一、产品定位（转型后）
 
@@ -18,7 +18,7 @@
 
 KF 逼单转化从「发 H5 支付链接」改为「**AI 建单 → 发企微小程序卡片 → 顾客进小程序完成支付**」。所有支付收敛到小程序 JSAPI。风险项：企微客服发小程序卡片需实测验证（spike 脚本已备好：`apps/api/scripts/spike-kf-miniprogram.ts`）。
 
-**2026-09-08 方向修订**：企微侧边栏 AI Copilot 确立为核心产品形态（PRD 与实施修订见 `docs/prd-copilot.md`）。关键约束：企微 API 无法读取会话消息，侧边栏上下文源 = 自有 DB 的 KF 会话记录（`ConversationMessage` 已全量入库）；企微好友私聊 V1 只给画像不给对话上下文。侧边栏载体 = 原生聊天工具栏 H5（JS-SDK `getCurExternalContact`），Chrome 扩展移出 V1。
+**2026-09-08 方向修订**：企微侧边栏 AI Copilot 确立为核心产品形态（PRD 与实施修订见 `docs/archive/prd-copilot.md`）。关键约束：企微 API 无法读取会话消息，侧边栏上下文源 = 自有 DB 的 KF 会话记录（`ConversationMessage` 已全量入库）；企微好友私聊 V1 只给画像不给对话上下文。侧边栏载体 = 原生聊天工具栏 H5（JS-SDK `getCurExternalContact`），Chrome 扩展移出 V1。
 
 ## 二、总体路线
 
@@ -68,7 +68,7 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 | 1.10 部署文档          | ✅ 已完成（09-22 核对补缺） | `deployment.md`（部署后清单接入体检页+平台参数）、`env-configuration-guide.md`（配置优先级、支付 appid 约束、MINIAPP_APPID、LLM 段）、`.env.example`（头部优先级说明 + MINIAPP_APPID）                                                                                                                                                    |
 | 1.1 品牌替换（第二波） | ✅ 已完成（09-23）          | 包名 `@opencode/*` → `@wesale/*`（7 个 package.json + 63 文件 import + pnpm install）；界面统一「如故 Remo」（admin 登录页/侧边栏/title、sidebar、miniapp 导航栏；登录页测试账号块改为仅 DEV 显示）；README/README.en/CLAUDE.md/AGENTS.md 重写为产品叙事；miniapp `_todo.vue.bak` 清除；验收：`grep -ri opencode apps/ infra/` src 侧为零 |
 
-> 排期逻辑（2026-09-09 更新）：1.5/1.2/1.7 已完成，Phase 1 主链（浏览 → 下单 → 支付 → KF 卡片落地）端到端打通；剩余 1.9/1.10/1.1 商家化收尾。Phase 1 完成后立即启动 Phase 2 M1（侧边栏壳 + F2/F8 引入层）。PRD v2.0 已定稿（2026-09-09），开放问题拍板结果见 `docs/prd.md` 第九节。
+> 排期逻辑（2026-09-09 更新）：1.5/1.2/1.7 已完成，Phase 1 主链（浏览 → 下单 → 支付 → KF 卡片落地）端到端打通；剩余 1.9/1.10/1.1 商家化收尾。Phase 1 完成后立即启动 Phase 2 M1（侧边栏壳 + F2/F8 引入层）。PRD v2.0 已定稿（2026-09-09），开放问题拍板结果见 `docs/product/prd.md` 第九节。
 
 ### 📌 数据库迁移策略（已落地）
 
@@ -88,7 +88,7 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 
 ## 四、Phase 2 规划：企微侧边栏 AI Copilot（方向已拍板）
 
-产品定义见 `docs/prd.md`（PRD v2.0，SSOT；R1-R6 修订过程存档于 `docs/prd-copilot.md`）。核心约束回顾：上下文源 = 自有 DB 的 KF 会话记录（`ConversationMessage` 已入库）；侧边栏发送 = 销售在企微客户端内逐条手动确认的 `sendChatMessage`（D9，2026-09-09 拍板），严禁无人值守自动发送；Member 第三身份（企微员工 OAuth2）。
+产品定义见 `docs/product/prd.md`（PRD v2.0，SSOT；R1-R6 修订过程存档于 `docs/archive/prd-copilot.md`）。核心约束回顾：上下文源 = 自有 DB 的 KF 会话记录（`ConversationMessage` 已入库）；侧边栏发送 = 销售在企微客户端内逐条手动确认的 `sendChatMessage`（D9，2026-09-09 拍板），严禁无人值守自动发送；Member 第三身份（企微员工 OAuth2）。
 
 ### ✅ M1 已落地（2026-09-13 代码侧；09-16 真联调打通）
 
@@ -216,11 +216,11 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 
 - **2026-09-15/16 M1 真联调打通 + M4-lite + 粘贴对话资产化**：企微聊天工具栏真实环境全链路跑通（OAuth→白名单→@wecom/jssdk 双签名鉴权→定位客户→画像→3 策略流式→发送→采纳率上报）。真联调暴露并修复 5 处：`wx` 全局对象（非 ww）、`wx.config` 字段 `appId`（非 corpid）、agentConfig 需 agent_config ticket（与企业 jsapi_ticket 不可混用）、**http 未解包 envelope（corpid 恒 undefined 的根因）**、access_token 缓存串用；最终迁移官方 `@wecom/jssdk`（ww.register）。新增粘贴对话（私聊不开放的合规替代，资产化进最近会话+意图自动打标）与产品卡片选择发送（M4-lite 提前）。归因 endpoint 错位修复（KfController 兜底分发客户联系事件）。
 - **2026-09-14 M2 落地**：侧边栏 AI Copilot 生成——意图分类 + 心理状态 + 3 策略并行流式（纯文本保 TTFT，单 SSE 多路复用 `strategy` 标签）+ 前端流式面板 + 发送上报采纳率。新增 `IntentCategory`/`CopilotStrategy` 枚举 + `SendEvent` 流水表（开放问题 #8）。端到端 SSE 实测通过（intent → 3 策略并行 → done）；`LLM_API_KEY` 已配但认证 401，需更新。
-- **2026-09-13 演示蓝本 + M1 地基落地**：与产品对齐端到端演示蓝本（`docs/demo-blueprint.md`），拍板四项决策：双路径获客 / 扫码注册即送积分 / 侧边栏含 M2 AI 生成 / 真联调企微。M1 代码侧落地：schema 四件套 + Member 第三身份（纯 REST）+ `apps/sidebar` H5 壳 + **OneID 订单归并（路径 A：`claimOrder` 反写 `Contact.userId`）** + 语义标签引擎 + 企微 externalcontact 封装与回调归因。**核心命题：打通 OneID 能看到顾客完整订单历史，语义标签才准确**；unionid/phone 归并后置。真联调待企微后台前置。
-- **2026-09-08 方向修订（Copilot pivot）**：产品形态从全自动销售调整为「销售 Copilot（企微侧边栏）+ 会员积分留存」。三项拍板决策：① KF 自动接待保留（双轨制），侧边栏话术全部人工确认；② V1 仅企微原生侧边栏，Chrome 扩展移出；③ 企微 API 无法读取会话消息，侧边栏上下文源 = 自有 DB 的 KF 会话记录。完整修订记录（R1-R6）见 `docs/prd-copilot.md`
-- **2026-09-09 发送红线修订（D9）**：侧边栏放开「一键直接发送」——话术 text + 产品 miniprogram 卡片走企微官方 `sendChatMessage`（销售在企微客户端内逐条手动确认，PC 端需再点发送；非无人值守）；一键复制降级为兜底。P1 红线改写为「严禁静默/定时/批量自动发送」，依据见 `docs/prd.md` D4/D9
-- **2026-09-09 引入路径补充（F8/D10）**：企微好友引入 = KF 会话引导（F2）+ 活码扫码（F8，admin 生成带 state 渠道参数的「联系我」码，投放包裹卡/门店/广告）双路径，共用归因回调按 state 分流；自动打标签双写（企微原生 mark_tags + `Contact.tags`）。见 `docs/prd.md` D10/F8
-- 原 PRD（`docs/prd.md`，"产品卖自己"）与实施计划（`docs/implementation-plan.md` v5.1）描述的是转型前的自营定位；本文件取代其方向性内容
+- **2026-09-13 演示蓝本 + M1 地基落地**：与产品对齐端到端演示蓝本（`docs/product/demo-blueprint.md`），拍板四项决策：双路径获客 / 扫码注册即送积分 / 侧边栏含 M2 AI 生成 / 真联调企微。M1 代码侧落地：schema 四件套 + Member 第三身份（纯 REST）+ `apps/sidebar` H5 壳 + **OneID 订单归并（路径 A：`claimOrder` 反写 `Contact.userId`）** + 语义标签引擎 + 企微 externalcontact 封装与回调归因。**核心命题：打通 OneID 能看到顾客完整订单历史，语义标签才准确**；unionid/phone 归并后置。真联调待企微后台前置。
+- **2026-09-08 方向修订（Copilot pivot）**：产品形态从全自动销售调整为「销售 Copilot（企微侧边栏）+ 会员积分留存」。三项拍板决策：① KF 自动接待保留（双轨制），侧边栏话术全部人工确认；② V1 仅企微原生侧边栏，Chrome 扩展移出；③ 企微 API 无法读取会话消息，侧边栏上下文源 = 自有 DB 的 KF 会话记录。完整修订记录（R1-R6）见 `docs/archive/prd-copilot.md`
+- **2026-09-09 发送红线修订（D9）**：侧边栏放开「一键直接发送」——话术 text + 产品 miniprogram 卡片走企微官方 `sendChatMessage`（销售在企微客户端内逐条手动确认，PC 端需再点发送；非无人值守）；一键复制降级为兜底。P1 红线改写为「严禁静默/定时/批量自动发送」，依据见 `docs/product/prd.md` D4/D9
+- **2026-09-09 引入路径补充（F8/D10）**：企微好友引入 = KF 会话引导（F2）+ 活码扫码（F8，admin 生成带 state 渠道参数的「联系我」码，投放包裹卡/门店/广告）双路径，共用归因回调按 state 分流；自动打标签双写（企微原生 mark_tags + `Contact.tags`）。见 `docs/product/prd.md` D10/F8
+- 原 PRD（`docs/product/prd.md`，"产品卖自己"）与实施计划（`docs/archive/implementation-plan.md` v5.1）描述的是转型前的自营定位；本文件取代其方向性内容
 - 枚举规范以 `infra/database/CLAUDE.md` 为准（**Prisma enum + `/enum-sync`**），根 CLAUDE.md 的"无 enum"描述已过时
 - 已知遗留：miniapp vite 7/5 双版本类型冲突（type-check 报 excessive stack depth）——Phase 1 依赖治理时统一
 - 商家部署约束：`WX_PAY_APP_ID` 必须等于小程序 appid；`MINIAPP_APPID` 供企微发卡片使用

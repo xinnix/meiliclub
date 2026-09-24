@@ -15,7 +15,7 @@
 
 ### 角色分工
 
-- 产品/路线图：`docs/ROADMAP.md`（进度台账）+ `docs/prd.md`（PRD SSOT）
+- 产品/路线图：`docs/ROADMAP.md`（进度台账）+ `docs/product/prd.md`（PRD SSOT）
 - 工程规范：本文件 + `CLAUDE.md`（含编码行为准则与 Schema 变更流程）
 
 ---
@@ -167,7 +167,7 @@ export class ProductService extends BaseService<Product> {
 - 统一使用 `src/utils/http.ts` HTTP 客户端
 - API 端点在 `src/config/api.ts` 统一管理
 - 每个模块独立 API 文件 `src/api/*.ts`
-- 详细规范见：`docs/miniapp-architecture.md`
+- 详细规范见：`apps/miniapp/CLAUDE.md`
 
 ---
 
@@ -175,13 +175,13 @@ export class ProductService extends BaseService<Product> {
 
 ### 开发前必读
 
-1. 阅读 `docs/product/vision.md` 了解产品愿景
-2. 阅读对应 `docs/prd/*.md` 了解需求
+1. 阅读 `docs/product/prd.md`（SSOT）了解产品定义
+2. 对照 `docs/ROADMAP.md` 确认当前阶段
 3. 使用 `/genModule <name>` 生成模块骨架
 
 ### 开发后必做
 
-1. 更新 `docs/product/roadmap.md` 进度
+1. 更新 `docs/ROADMAP.md` 进度台账
 
 ---
 
@@ -208,7 +208,7 @@ export class ProductService extends BaseService<Product> {
 
 ## 📚 参考文档
 
-- **产品定义（SSOT）**：`docs/prd.md`（修订过程见 `docs/prd-copilot.md`）
+- **产品定义（SSOT）**：`docs/product/prd.md`（修订过程见 `docs/archive/prd-copilot.md`）
 - **路线图与进度台账**：`docs/ROADMAP.md`
-- **演示蓝本**：`docs/demo-blueprint.md`
-- **部署**：`docs/deployment.md`；**环境变量**：`docs/env-configuration-guide.md`
+- **演示蓝本**：`docs/product/demo-blueprint.md`
+- **部署**：`docs/ops/deployment.md`；**环境变量**：`docs/ops/env-configuration-guide.md`

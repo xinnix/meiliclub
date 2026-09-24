@@ -1,6 +1,6 @@
 # 如故 Remo — 商家工作台全栈单体
 
-面向电商/私域商家的 B2B 工具（微信客服 AI 接待 + 企微侧边栏 Copilot + 会员积分 + 小程序商城），由脚手架演化而来。产品定义见 `docs/prd.md`（SSOT），路线图见 `docs/ROADMAP.md`。
+面向电商/私域商家的 B2B 工具（微信客服 AI 接待 + 企微侧边栏 Copilot + 会员积分 + 小程序商城），由脚手架演化而来。产品定义见 `docs/product/prd.md`（SSOT），路线图见 `docs/ROADMAP.md`。
 
 ## 核心特性
 
