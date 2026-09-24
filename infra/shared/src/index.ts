@@ -842,6 +842,17 @@ export type CopilotStrategy = z.infer<typeof CopilotStrategySchema>;
 export type CreateSendEventInput = z.infer<typeof CreateSendEventSchema>;
 
 // ============================================
+// CopilotTask Schemas（F7 生命周期任务引擎 / mvp.md 步骤 5）
+// ============================================
+
+export const CopilotTaskTypeSchema = z.enum(['REPURCHASE']);
+
+export const CopilotTaskStatusSchema = z.enum(['PENDING', 'DONE', 'DISMISSED', 'EXPIRED']);
+
+export type CopilotTaskType = z.infer<typeof CopilotTaskTypeSchema>;
+export type CopilotTaskStatus = z.infer<typeof CopilotTaskStatusSchema>;
+
+// ============================================
 // 平台参数配置（SystemSetting）字段目录
 // ============================================
 

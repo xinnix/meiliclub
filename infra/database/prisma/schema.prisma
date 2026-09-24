@@ -414,6 +414,18 @@ enum GiftStatus {
   OFFLINE // 下架（保留历史兑换记录可见）
 }
 
+// 生命周期任务类型（F7 / mvp.md 步骤 5）
+enum CopilotTaskType {
+  REPURCHASE // 复购跟进（空瓶期唤醒）
+}
+
+enum CopilotTaskStatus {
+  PENDING // 待跟进（到期后在侧边栏置顶展示）
+  DONE // 已完成（话术已发送或手动标记）
+  DISMISSED // 销售忽略
+  EXPIRED // 超时降级（触发后 30 天未处理自动过期，不再提醒）
+}
+
 // ============================================
 // 访客档案 (Contact)
 // ============================================
@@ -444,6 +456,7 @@ model Contact {
   sessions        ConversationSession[]
   orders          Order[]
   coupons         Coupon[]
+  copilotTasks    CopilotTask[]
   user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -728,6 +741,7 @@ model Order {
   gift     Gift?                @relation(fields: [giftId], references: [id])
   coupon   Coupon?              @relation(fields: [couponId], references: [id])
   session  ConversationSession? @relation(fields: [sessionId], references: [id])
+  copilotTasks CopilotTask[]
 
   @@index([contactId])
   @@index([userId])
@@ -937,4 +951,32 @@ model Coupon {
   @@index([claimedUserId])
   @@index([status])
   @@map("coupons")
+}
+
+// ============================================
+// 生命周期跟进任务 (CopilotTask) —— F7 任务引擎 / mvp.md 步骤 5
+// 订单履约（COMPLETED）后按 Offset 天数生成销售跟进任务：
+// 侧边栏「待跟进」置顶 + AI 复购话术（发送走人工确认，P1 红线内）
+// ============================================
+model CopilotTask {
+  id            String            @id @default(cuid())
+  contactId     String            @map("contact_id")
+  assigneeId    String?           @map("assignee_id") // 处理销售的企微 userid（完成时回填）
+  taskType      CopilotTaskType   @default(REPURCHASE) @map("task_type")
+  status        CopilotTaskStatus @default(PENDING)
+  sourceOrderId String?           @map("source_order_id") // 触发订单；与 taskType 联合唯一防重
+  payload       Json? // 任务上下文 + 话术缓存 {orderNo, productName, totalAmountFen, suggestText?}
+  triggerAt     DateTime          @map("trigger_at") // 触发时间 = 履约时间 + 偏移天数
+  doneAt        DateTime?         @map("done_at")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  // 跟进任务是销售动作记录，不设软删（对齐 SendEvent 流水语义）
+
+  contact     Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  sourceOrder Order?  @relation(fields: [sourceOrderId], references: [id])
+
+  @@unique([sourceOrderId, taskType])
+  @@index([status, triggerAt])
+  @@index([contactId])
+  @@map("copilot_tasks")
 }

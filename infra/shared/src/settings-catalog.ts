@@ -491,6 +491,21 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
     ],
   },
+  {
+    key: 'lifecycle',
+    label: '生命周期任务',
+    description: '订单履约后自动生成销售跟进任务（侧边栏「待跟进」置顶提醒）',
+    fields: [
+      {
+        key: 'TASK_REPURCHASE_OFFSET_DAYS',
+        label: '复购跟进偏移天数',
+        type: 'text',
+        isSecret: false,
+        help: '订单发货完成后隔多少天生成复购跟进任务，默认 35（空瓶期唤醒）；填 0 关闭',
+        optional: true,
+      },
+    ],
+  },
 ];
 
 /** 旧变量名 → 目录 key 的别名（代码中历史命名，读取时归一） */
