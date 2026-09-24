@@ -6,44 +6,25 @@
 
 ## 一、数据模型（核心实体）
 
-6. 数据模型（核心实体）
-
-实体
-关键字段
-User
-user_id, one_id, status, created_at
-Identity
-identity_id, user_id, type, value, source, verified
-Consent
-consent_id, user_id, scope, status, granted_at, expires_at, revocable
-Event
-event_id, user_id, source, type, payload, timestamp, session_id
-Memory
-memory_id, user_id, type, key, value, confidence, source_event, editable, updated_at
-Intent
-intent_id, user_id, type, confidence, evidence, expires_at
-Agent
-agent_id, role, permissions, model, tools, audit_required
-Trigger
-trigger_id, event_condition, state_condition, action, priority
-Task
-task_id, trigger_id, agent_id, status, action, audit_log
-Message
-message_id, channel, user_id, content, source, consent_ref
-Conversation
-conversation_id, user_id, advisor_id, channel, archived
-Order/Product
-order_id, user_id, product_id, sku, category, purchased_at
-Advisor
-advisor_id, name, team, clients, permissions
-
----
+| 实体          | 关键字段                                                                             |
+| ------------- | ------------------------------------------------------------------------------------ |
+| User          | user_id, one_id, status, created_at                                                  |
+| Identity      | identity_id, user_id, type, value, source, verified                                  |
+| Consent       | consent_id, user_id, scope, status, granted_at, expires_at, revocable                |
+| Event         | event_id, user_id, source, type, payload, timestamp, session_id                      |
+| Memory        | memory_id, user_id, type, key, value, confidence, source_event, editable, updated_at |
+| Intent        | intent_id, user_id, type, confidence, evidence, expires_at                           |
+| Agent         | agent_id, role, permissions, model, tools, audit_required                            |
+| Trigger       | trigger_id, event_condition, state_condition, action, priority                       |
+| Task          | task_id, trigger_id, agent_id, status, action, audit_log                             |
+| Message       | message_id, channel, user_id, content, source, consent_ref                           |
+| Conversation  | conversation_id, user_id, advisor_id, channel, archived                              |
+| Order/Product | order_id, user_id, product_id, sku, category, purchased_at                           |
+| Advisor       | advisor_id, name, team, clients, permissions                                         |
 
 ## 二、事件字典（通用 + 行业示例）
 
-7. 事件字典（通用 + 化妆品示例）
-
-7.1 通用事件类别
+### 2.1 通用事件类别
 
 - 身份：扫码、注册、绑定、授权
 - 行为：浏览、搜索、收藏、加购、停留、返回、比价
@@ -51,32 +32,21 @@ advisor_id, name, team, clients, permissions
 - 对话：咨询、顾虑、反馈、投诉、沉默
 - 周期：消耗临近、生日、会员节点、换季
 - 风险：过敏、投诉、负面评价、退换
-  7.2 化妆品示例
 
-事件
-意图解读
-填写肤质测试
-主动暴露条件，高价值
-搜索“敏感肌”“孕妇可用”
-安全顾虑
-反复切换色号 ≥3 次
-决策犹豫
-AR 试妆未加购
-强体验信号，需辅助
-加购 30 分钟未付
-价格或顾虑
-企微问“含酒精吗”
-成分咨询
-提到“过敏”“刺痛”
-售后风险，人工优先
-主动发使用反馈
-KOC 培育信号
+### 2.2 化妆品示例
 
----
+| 事件                   | 意图解读             |
+| ---------------------- | -------------------- |
+| 填写肤质测试           | 主动暴露条件，高价值 |
+| 搜索“敏感肌”“孕妇可用” | 安全顾虑             |
+| 反复切换色号 ≥3 次     | 决策犹豫             |
+| AR 试妆未加购          | 强体验信号，需辅助   |
+| 加购 30 分钟未付       | 价格或顾虑           |
+| 企微问“含酒精吗”       | 成分咨询             |
+| 提到“过敏”“刺痛”       | 售后风险，人工优先   |
+| 主动发使用反馈         | KOC 培育信号         |
 
 ## 三、技术集成
-
-18. 技术集成
 
 - 企微：会话存档、MCP/CLI、侧边栏、消息、客户联系
 - 小程序：埋点 SDK、订阅消息、会员、订单
@@ -86,23 +56,16 @@ KOC 培育信号
 - 数据层：事件流、记忆库、向量/结构化混合存储
 - 可观测：日志、指标、追踪、告警
 
----
-
 ## 四、非功能需求
 
-19. 非功能需求- 性能：事件采集秒级，触达决策分钟级。
-
+- 性能：事件采集秒级，触达决策分钟级。
 - 安全：最小权限、加密、脱敏、审计。
 - 合规：可导出、可删除、可撤回。
 - 可解释：每个意图、记忆、动作有来源。
 - 可回滚：Agent 动作可撤销。
 - 可扩展：行业包、多品牌、多租户。
 
----
-
-## 五、验收基准（全量清单）
-
-21. 验收标准（示例）
+## 五、验收基准（示例）
 
 - OneID 绑定率 ≥ 目标值。
 - 用户可查看/修改/删除记忆。
@@ -113,8 +76,6 @@ KOC 培育信号
 - 优惠券不是默认触达内容。
 - 顾问侧边栏展示关系摘要，不是标签墙。
 - 核心指标看板包含记忆完整度、授权续期率、信任 NPS。
-
----
 
 ---
 
