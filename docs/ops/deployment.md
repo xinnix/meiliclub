@@ -63,6 +63,46 @@ openresty 现有站点保持「整域 → frps vhost → frpc → 本机 3000」
 - 小程序后台 `request 合法域名` 需加 `remo.classmaster.cn`（若开发/生产共用同一小程序）
 - admin 平台参数页配置优先于 env，改完即热生效；「系统体检」页核验配置完整性
 
+### 首次上线步骤（按序执行）
+
+1. **DNS**（域名控制台）：`remo.classmaster.cn`、`admin.remo.classmaster.cn` A 记录 → `111.229.4.238`
+2. **1Panel 建站点**：
+   - `remo.classmaster.cn`：反代类型，先指向 `http://127.0.0.1:3001`（landing）；申请 Let's Encrypt 证书并开启 HTTPS
+   - `admin.remo.classmaster.cn`：反代 `http://127.0.0.1:8081`；同样配证书
+3. **改主域 location**：按上方「生产主域路由表」在站点配置中加入 5 条 location（`/api/`、`/sidebar/`、`^~ /images/`、`~ ^/WW_verify_`、`/` 兜底）；保存后 1Panel 会自动 reload openresty（可先在容器内 `nginx -t` 校验）
+4. **拉镜像启动**（生产 api/admin/landing 三容器，端口映射 3000/8081/3001 已在 compose 就绪）：
+   ```bash
+   docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+   ```
+   首次启动 entrypoint 自动执行 `prisma migrate deploy`
+5. **生产参数配置**：登录 `admin.remo.classmaster.cn`（初始管理员见 seed），「系统设置 → 平台参数」逐组填入生产值（基础/小程序/支付/企微/客服/侧边栏/LLM），「系统体检」页核验无红色项
+6. **企微后台（生产应用）**：
+   - 新建生产自建应用 → 回调 URL `https://remo.classmaster.cn/api/wecom/callback/:configId`（`:configId` 为 admin「企微配置」页记录 ID）→ 可信域名 `remo.classmaster.cn` → 下载 `WW_verify_*.txt` 放进生产 api 容器 uploads 根：
+     ```bash
+     docker cp ~/Downloads/WW_verify_xxxx.txt <api容器名>:/app/uploads/
+     ```
+   - 微信客服：生产应用下开通客服 → 回调配置 `https://remo.classmaster.cn/api/wechat-kf/callback`
+   - 侧边栏：生产应用「聊天工具栏」主页 URL 配 `https://remo.classmaster.cn/sidebar/`，并配置接待成员白名单
+7. **小程序后台**（如共用小程序）：`request 合法域名` 追加 `remo.classmaster.cn`
+
+### 生产验证清单（curl + 真机）
+
+```bash
+# 路由层
+curl -sI https://remo.classmaster.cn/ | head -1                 # → 200（landing HTML）
+curl -s https://remo.classmaster.cn/api/health                  # → api 响应
+curl -sI https://remo.classmaster.cn/sidebar/ | head -5         # → 200 且 Cache-Control: no-cache
+curl -sI https://remo.classmaster.cn/images/<已有文件> | head -1 # → 200
+curl -sI https://remo.classmaster.cn/WW_verify_<生产应用文件名>.txt | head -1  # → 200
+curl -sI https://admin.remo.classmaster.cn/ | head -1           # → 200（admin HTML）
+```
+
+- **admin 功能**：登录（tRPC `/trpc` 同域）→ 列表页加载 → 图片上传（`/api/upload`）→ 封面图回显
+- **SSE 流式**：侧边栏「分析」生成时事件应增量到达（`proxy_buffering off` 生效）；可 `curl -N` 直接打 `/api/sidebar/analyze` 观察
+- **企微真机**：生产客服号发消息 → AI 自动回复；聊天工具栏打开侧边栏 → OAuth → 画像 → 3 策略生成 → 发送
+- **开发域回归**：`wesale.classmaster.cn` 现有链路（KF 回调到本机、侧边栏联调）不受影响，抽查即可
+
 ## Docker 部署（推荐）
 
 ### 1. 环境变量
