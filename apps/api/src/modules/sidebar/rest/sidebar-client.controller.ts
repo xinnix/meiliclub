@@ -19,6 +19,7 @@ import { SidebarAuthService } from '../services/sidebar-auth.service';
 import { SidebarProductsService } from '../services/sidebar-products.service';
 import { SidebarCouponService } from '../services/sidebar-coupon.service';
 import { SidebarProfileService } from '../services/sidebar-profile.service';
+import { SidebarTaskService } from '../services/sidebar-task.service';
 
 /**
  * 侧边栏客户数据（Member 数据面：画像 + AI 生成 + 发送上报 + 产品卡片 + JS-SDK 签名）
@@ -34,6 +35,7 @@ export class SidebarClientController {
     private readonly sendEventService: SendEventService,
     private readonly productsService: SidebarProductsService,
     private readonly couponService: SidebarCouponService,
+    private readonly taskService: SidebarTaskService,
   ) {}
 
   /** 客户画像聚合（标签/积分/订单历史/最近 KF 会话摘要） */
@@ -126,6 +128,37 @@ export class SidebarClientController {
   @Get('coupon-templates')
   couponTemplates() {
     return this.couponService.listTemplates();
+  }
+
+  /** 待跟进任务列表（F7：到期 PENDING 任务，附已缓存话术） */
+  @Get('tasks')
+  tasks(@Query('externalUserId') externalUserId: string) {
+    if (!externalUserId) throw new BadRequestException('缺少 externalUserId');
+    return this.taskService.listTasks(externalUserId);
+  }
+
+  /** 生成复购跟进话术（缓存到任务；force=true 换一条） */
+  @Post('tasks/:id/followup')
+  taskFollowup(
+    @Param('id') id: string,
+    @Body() body: { externalUserId?: string; force?: boolean },
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
+    if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
+    return this.taskService.generateFollowup(id, body.externalUserId, member, body.force);
+  }
+
+  /** 任务完成（sent）/忽略（dismissed） */
+  @Post('tasks/:id/complete')
+  taskComplete(
+    @Param('id') id: string,
+    @Body() body: { externalUserId?: string; action?: 'sent' | 'dismissed' },
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
+    if (!body?.externalUserId || !body?.action) {
+      throw new BadRequestException('缺少 externalUserId / action');
+    }
+    return this.taskService.complete(id, body.externalUserId, body.action, member);
   }
 
   /** 定向发放兑换卡，返回小程序卡片发送参数 */

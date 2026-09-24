@@ -17,8 +17,14 @@ function createOrderService(findUniqueImpl?: (args: any) => Promise<any>, tx?: a
   };
   const orderNoService = new OrderNoService(prisma as any);
   const pointsService = { earnForOrder: vi.fn(async () => null) };
-  const service = new OrderService(prisma, orderNoService, pointsService as any);
-  return { service, order, prisma, orderNoService, pointsService };
+  const copilotTaskService = { createRepurchaseForOrder: vi.fn(async () => undefined) };
+  const service = new OrderService(
+    prisma,
+    orderNoService,
+    pointsService as any,
+    copilotTaskService as any,
+  );
+  return { service, order, prisma, orderNoService, pointsService, copilotTaskService };
 }
 
 describe('OrderNoService.generate', () => {
@@ -71,7 +77,12 @@ describe('OrderService.markPaidByOrderNo', () => {
     };
     const prisma: any = { $transaction: vi.fn(async (fn: any) => fn(tx)) };
     const pointsService = { earnForOrder: vi.fn(async () => null) };
-    const service = new OrderService(prisma, new OrderNoService(prisma), pointsService as any);
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      pointsService as any,
+      { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
+    );
 
     const result = await service.markPaidByOrderNo('WS20260908AAAAAA', 'tx123');
 
@@ -150,7 +161,12 @@ describe('OrderService.markPaidByOrderNo', () => {
     };
     const prisma: any = { $transaction: vi.fn(async (fn: any) => fn(tx)) };
     const pointsService = { earnForOrder: vi.fn(async () => null) };
-    const service = new OrderService(prisma, new OrderNoService(prisma), pointsService as any);
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      pointsService as any,
+      { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
+    );
 
     await service.markPaidByOrderNo('WS20260909EEEEEE', 'tx000');
 
@@ -205,6 +221,77 @@ describe('OrderService.markPaidByOrderNo', () => {
 
     await expect(service.markPaidByOrderNo('WS20260909DDDDDD', 'tx000', 100)).rejects.toThrow(
       'Amount mismatch',
+    );
+  });
+});
+
+describe('OrderService.shipOrder', () => {
+  function createShipPrisma(updatedOrder: any) {
+    return {
+      order: { update: vi.fn(async () => updatedOrder) },
+      $transaction: vi.fn(async (fn: any) => fn({ order: { findUnique: vi.fn() } })),
+    } as any;
+  }
+
+  it('发货履约后按订单排期复购跟进任务（带产品名）', async () => {
+    const updated = {
+      id: 'o1',
+      orderNo: 'WS20260924AAAAAA',
+      status: 'COMPLETED',
+      source: 'MINIAPP',
+      contactId: 'c1',
+      totalAmountFen: 29900,
+      product: { name: '修护精华' },
+    };
+    const prisma = createShipPrisma(updated);
+    const copilotTaskService = { createRepurchaseForOrder: vi.fn(async () => undefined) };
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      { earnForOrder: vi.fn() } as any,
+      copilotTaskService as any,
+    );
+
+    await service.shipOrder('o1', { shipCompany: '顺丰', shipNo: 'SF001' });
+
+    expect(prisma.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o1' },
+        data: expect.objectContaining({ status: 'COMPLETED', shipCompany: '顺丰' }),
+      }),
+    );
+    expect(copilotTaskService.createRepurchaseForOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'o1',
+        contactId: 'c1',
+        productName: '修护精华',
+      }),
+    );
+  });
+
+  it('无 Contact 的小程序单照常发货，任务钩子收到空 contactId（由 TaskService 决定跳过）', async () => {
+    const updated = {
+      id: 'o2',
+      orderNo: 'WS20260924BBBBBB',
+      status: 'COMPLETED',
+      source: 'MINIAPP',
+      contactId: null,
+      totalAmountFen: 100,
+      product: null,
+    };
+    const prisma = createShipPrisma(updated);
+    const copilotTaskService = { createRepurchaseForOrder: vi.fn(async () => undefined) };
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      { earnForOrder: vi.fn() } as any,
+      copilotTaskService as any,
+    );
+
+    await service.shipOrder('o2', { shipCompany: '顺丰', shipNo: 'SF002' });
+
+    expect(copilotTaskService.createRepurchaseForOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'o2', contactId: null, productName: undefined }),
     );
   });
 });

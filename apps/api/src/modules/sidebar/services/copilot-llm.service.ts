@@ -302,6 +302,71 @@ ${productsText}${knowledgeSection}
 - 直接输出话术，不要任何前缀`;
   }
 
+  /**
+   * 复购跟进话术（非流式单条）——F7 任务引擎：任务到期后销售点击生成
+   * 场景是主动触达（非响应咨询），独立于 3 策略链路
+   */
+  async generateFollowupText(
+    ctx: CopilotContext,
+    task: { productName?: string | null; daysSinceFulfilled?: number },
+    knowledgeText?: string,
+  ): Promise<string> {
+    const { apiUrl, apiKey, model } = this.getLlmConfig();
+    if (!apiUrl || !apiKey) throw new Error('LLM 未配置');
+
+    const productsText = await this.loadProductsText();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
+    try {
+      const res = await fetch(`${apiUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: 'system',
+              content: this.buildFollowupPrompt(productsText, knowledgeText),
+            },
+            {
+              role: 'user',
+              content: [
+                this.describeContext(ctx),
+                task.productName
+                  ? `跟进背景：客户约 ${task.daysSinceFulfilled ?? '?'} 天前购买了「${task.productName}」，现在进入复用/空瓶期`
+                  : '跟进背景：客户此前有过成交，现在做复购关怀',
+              ].join('\n\n'),
+            },
+          ],
+          temperature: 0.8,
+          max_tokens: 300,
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`LLM ${res.status}`);
+      const data = await res.json();
+      const content = data.choices?.[0]?.message?.content?.trim();
+      if (!content) throw new Error('空响应');
+      return content;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private buildFollowupPrompt(productsText: string, knowledgeText?: string): string {
+    const knowledgeSection = knowledgeText ? `\n${knowledgeText}` : '';
+    return `你是企业微信里的销售助手，正在为销售生成一条「复购跟进」话术：客户此前买过产品，现已进入复用/空瓶期，主动关怀并自然引导复购。
+
+## 可推荐的产品
+${productsText}${knowledgeSection}
+
+## 要求
+- 只输出发给客户的话术正文（纯文本，不要 JSON、不要解释、不要引号包裹）
+- 2-4 句话，先关怀使用感受（如"用得怎么样啦"），再自然带出续购/搭配理由
+- 语气像熟悉的顾问朋友，不硬推销；只推荐上方目录中的产品，不编造价格
+- 直接输出话术，不要任何前缀`;
+  }
+
   private parseIntent(raw: string): IntentAnalysis {
     const parsed = JSON.parse(raw);
     const category = INTENT_CATEGORIES.has(parsed.category) ? parsed.category : 'GENERAL';

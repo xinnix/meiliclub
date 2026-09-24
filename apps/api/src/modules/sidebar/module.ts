@@ -3,6 +3,7 @@ import { RedisService } from '../../shared/services/redis.service';
 import { ProductModule } from '../product/module';
 import { KnowledgeModule } from '../knowledge/module';
 import { WecomModule } from '../wecom/module';
+import { TaskModule } from '../task/module';
 import { SidebarClientController } from './rest/sidebar-client.controller';
 import { SidebarOauthController } from './rest/sidebar-oauth.controller';
 import { CopilotGenerateService } from './services/copilot-generate.service';
@@ -13,16 +14,19 @@ import { SidebarProductsService } from './services/sidebar-products.service';
 import { SidebarCouponService } from './services/sidebar-coupon.service';
 import { SidebarProfileService } from './services/sidebar-profile.service';
 import { SidebarTagsService } from './services/sidebar-tags.service';
+import { SidebarTaskService } from './services/sidebar-task.service';
 
 /**
  * 侧边栏域（Member 第三身份，纯 REST，独立于 Admin/User）
  * - OAuth2（企微 employees）→ 白名单 → Member JWT
  * - 客户画像聚合（Contact + User 订单历史 + 语义标签）+ JS-SDK 签名
  * - AI Copilot 生成（意图识别 + 3 策略流式）+ 发送事件上报
- * 依赖 WecomModule（企微 API）、ProductModule（产品目录供 prompt）
+ * - 待跟进任务面（F7）：话术生成 + 完成/忽略（任务领域逻辑在 TaskModule）
+ * 依赖 WecomModule（企微 API）、ProductModule（产品目录供 prompt）、
+ * KnowledgeModule（RAG 检索）、TaskModule（任务领域层）
  */
 @Module({
-  imports: [WecomModule, ProductModule, KnowledgeModule],
+  imports: [WecomModule, ProductModule, KnowledgeModule, TaskModule],
   controllers: [SidebarOauthController, SidebarClientController],
   providers: [
     SidebarAuthService,
@@ -33,6 +37,7 @@ import { SidebarTagsService } from './services/sidebar-tags.service';
     SendEventService,
     SidebarProductsService,
     SidebarCouponService,
+    SidebarTaskService,
     RedisService,
   ],
 })

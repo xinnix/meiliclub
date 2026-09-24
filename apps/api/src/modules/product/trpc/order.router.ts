@@ -99,14 +99,8 @@ export const orderRouter = createCrudRouterWithCustom(
         if (order.status !== 'PAID')
           throw new NotFoundBusinessException('Order', id, ErrorCodes.ORDER_INVALID_STATUS);
 
-        return ctx.prisma.order.update({
-          where: { id },
-          data: {
-            status: 'COMPLETED',
-            shipCompany: data.shipCompany,
-            shipNo: data.shipNo,
-          },
-        });
+        // 履约 + 复购跟进任务排期（F7，见 OrderService.shipOrder）
+        return getOrderService().shipOrder(id, data);
       }),
 
     refundOrder: permissionProcedure('order', 'refund')

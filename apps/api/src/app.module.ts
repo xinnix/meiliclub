@@ -2,6 +2,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { PrismaModule } from './prisma/prisma.module';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_INTERCEPTOR, APP_GUARD } from '@nestjs/core';
@@ -35,6 +36,8 @@ import { OrderNoModule } from './common/order-no.module';
   imports: [
     // 数据库模块（全局，必须在最前）
     PrismaModule,
+    // 定时任务（F7 过期任务扫描等 @Cron）
+    ScheduleModule.forRoot(),
     // 订单号生成（全局）：现金订单与积分兑换共用
     OrderNoModule,
     // 平台参数（全局）：以 SettingsAwareConfigService 覆盖 ConfigService（DB 优先 → env 兜底）。

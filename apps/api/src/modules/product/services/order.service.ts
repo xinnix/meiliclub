@@ -3,6 +3,7 @@ import { BaseService } from '../../../common/base.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
 import { PointsService } from '../../points/services/points.service';
+import { CopilotTaskService } from '../../task/services/copilot-task.service';
 
 /** 待支付订单有效期（毫秒） */
 const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -15,6 +16,7 @@ export class OrderService extends BaseService<'order'> {
     prisma: PrismaService,
     private readonly orderNoService: OrderNoService,
     private readonly pointsService: PointsService,
+    private readonly copilotTaskService: CopilotTaskService,
   ) {
     super(prisma, 'order');
   }
@@ -172,6 +174,33 @@ export class OrderService extends BaseService<'order'> {
 
       return updated;
     });
+  }
+
+  /**
+   * 发货履约（admin）：PAID→COMPLETED + 履约钩子排期复购跟进任务（F7）。
+   * 任务生成幂等且失败不阻断发货（见 CopilotTaskService）。
+   */
+  async shipOrder(id: string, data: { shipCompany: string; shipNo: string }) {
+    const updated = await this.model.update({
+      where: { id },
+      data: {
+        status: 'COMPLETED',
+        shipCompany: data.shipCompany,
+        shipNo: data.shipNo,
+      },
+      include: { product: { select: { name: true } } },
+    });
+
+    await this.copilotTaskService.createRepurchaseForOrder({
+      id: updated.id,
+      contactId: updated.contactId,
+      orderNo: updated.orderNo,
+      source: updated.source,
+      totalAmountFen: updated.totalAmountFen,
+      productName: updated.product?.name,
+    });
+
+    return updated;
   }
 
   async markRefunded(orderId: string, amount: number, reason: string) {
