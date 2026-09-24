@@ -1,5 +1,68 @@
 # 部署指南
 
+## 双环境域名架构（生产 remo / 开发 wesale）
+
+生产与开发通过「域名 + 企微应用」双维度隔离，互不干扰：
+
+|          | 生产环境                                                        | 开发环境                                                          |
+| -------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 域名     | `remo.classmaster.cn`（admin 子域 `admin.remo.classmaster.cn`） | `wesale.classmaster.cn`                                           |
+| 运行位置 | 服务器容器（`docker-compose.prod.yml` + ghcr 镜像）             | 本机 dev（openresty → frps → frpc → `host.docker.internal:3000`） |
+| 企微应用 | 生产自建应用 + 生产客服账号（独立 agentid/secret/token/aeskey） | 开发自建应用 + 开发客服账号                                       |
+| 数据库   | 1Panel PostgreSQL `wesale-prod`                                 | 本机 postgres                                                     |
+
+### 生产主域路由表（openresty，`remo.classmaster.cn` server 块）
+
+| 路径             | 转发到           | 说明                                                                  |
+| ---------------- | ---------------- | --------------------------------------------------------------------- |
+| `/`              | `127.0.0.1:3001` | landing 官网                                                          |
+| `/api/`          | `127.0.0.1:3000` | REST 全量（含支付/KF/OAuth 回调）；**SSE 必须 `proxy_buffering off`** |
+| `/sidebar/`      | `127.0.0.1:3000` | 企微侧边栏 H5（API 容器托管）                                         |
+| `^~ /images/`    | `127.0.0.1:3000` | 上传文件（express.static 挂根）                                       |
+| `~ ^/WW_verify_` | `127.0.0.1:3000` | 企微域名归属验证文件（可信域名校验）                                  |
+
+```nginx
+# 公共代理头（每个 location 内或 include）
+proxy_http_version 1.1;
+proxy_set_header Host $host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+
+location /api/ {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_read_timeout 300s;
+    proxy_buffering off;   # 侧边栏 /api/sidebar/analyze 是 SSE 流式，缓冲会毁掉流式体验
+    proxy_cache off;
+}
+location /sidebar/       { proxy_pass http://127.0.0.1:3000; }
+location ^~ /images/     { proxy_pass http://127.0.0.1:3000; }
+location ~ ^/WW_verify_  { proxy_pass http://127.0.0.1:3000; }
+location /               { proxy_pass http://127.0.0.1:3001; }  # landing 兜底
+```
+
+主域**不需要** `/trpc`：admin 走独立子域，admin 容器内 nginx 自带 `/trpc`、`/api/` 反代到 api 容器（见根目录 `nginx.conf`）。
+
+### admin 子域（`admin.remo.classmaster.cn`）
+
+整域一条反代即可（admin 容器 80 → 宿主 8081）：
+
+```nginx
+location / { proxy_pass http://127.0.0.1:8081; }
+```
+
+### 开发域（`wesale.classmaster.cn`）
+
+openresty 现有站点保持「整域 → frps vhost → frpc → 本机 3000」不动。本地联调需要临时恢复时，把生产主域的 `/api/`、`/sidebar/`（按需含 `/images/`、`/WW_verify_`）的 `proxy_pass` 临时指回 frps 端口即可；两种模式不共存。
+
+### 生产环境配置要点
+
+- `PUBLIC_API_URL=https://remo.classmaster.cn`（平台参数页/DB，热生效）：支付/侧边栏回调自动派生为 `/api/...`，落在本生产主域
+- `SIDEBAR_EXTERNAL_URL=https://remo.classmaster.cn/sidebar/`
+- 企微参数（CORP*ID/AGENT_ID/SECRET/TOKEN/AES_KEY/KF*\*）填**生产应用**；可信域名 `remo.classmaster.cn` 的 `WW_verify_*.txt` 需放进生产 api 容器 uploads 根（`docker cp`）
+- 小程序后台 `request 合法域名` 需加 `remo.classmaster.cn`（若开发/生产共用同一小程序）
+- admin 平台参数页配置优先于 env，改完即热生效；「系统体检」页核验配置完整性
+
 ## Docker 部署（推荐）
 
 ### 1. 环境变量
