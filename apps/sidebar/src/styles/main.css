@@ -351,6 +351,38 @@ button.mini {
   color: var(--text-sub);
 }
 
+/* 待跟进任务卡片（F7 生命周期任务置顶） */
+.tasks {
+  border-top: 1px solid var(--border);
+}
+.task-card {
+  border: 1px solid var(--accent, #d4a373);
+  border-radius: 6px;
+  padding: 10px;
+  margin-bottom: 8px;
+  background: rgba(212, 163, 115, 0.06);
+}
+.task-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.task-meta {
+  color: var(--text-sub);
+  font-weight: 400;
+  font-size: 12px;
+}
+.task-body {
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-bottom: 8px;
+}
+
 /* 产品卡片 */
 .products {
   margin-top: 10px;

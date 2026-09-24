@@ -3,6 +3,7 @@ import OrderHistory from '../components/OrderHistory';
 import CopilotPanel from '../components/CopilotPanel';
 import RecentSession from '../components/RecentSession';
 import TagChips from '../components/TagChips';
+import TaskPanel from '../components/TaskPanel';
 import { fetchProfile, ProfileResponse } from '../api/profile';
 import { useWxAgent } from '../hooks/useWxAgent';
 
@@ -103,6 +104,9 @@ export default function ProfilePanel({ token, onLogout }: Props) {
       </header>
 
       <TagChips tags={profile.tags} />
+
+      {/* 待跟进置顶（F7：生命周期任务到期提醒） */}
+      <TaskPanel token={token} wx={wx} externalUserId={externalUserId!} />
 
       <section className="stats">
         {stats.map((s) => (

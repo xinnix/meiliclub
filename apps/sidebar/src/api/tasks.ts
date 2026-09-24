@@ -1,0 +1,46 @@
+import { apiGet, apiPost } from './http';
+
+export interface CopilotTaskBrief {
+  id: string;
+  taskType: string;
+  triggerAt: string;
+  orderNo?: string;
+  productName?: string | null;
+  totalAmountFen?: number;
+  fulfilledAt?: string;
+  suggestText?: string | null;
+}
+
+/** 待跟进任务列表（到期 PENDING，附已缓存话术） */
+export function fetchTasks(token: string, externalUserId: string) {
+  return apiGet<CopilotTaskBrief[]>(
+    `/sidebar/tasks?externalUserId=${encodeURIComponent(externalUserId)}`,
+    token,
+  );
+}
+
+/** 生成复购跟进话术（force=true 换一条） */
+export function generateFollowup(
+  token: string,
+  taskId: string,
+  externalUserId: string,
+  force = false,
+) {
+  return apiPost<{ suggestText: string }>(`/sidebar/tasks/${taskId}/followup`, token, {
+    externalUserId,
+    force,
+  });
+}
+
+/** 任务完成（sent）/忽略（dismissed） */
+export function completeTask(
+  token: string,
+  taskId: string,
+  externalUserId: string,
+  action: 'sent' | 'dismissed',
+) {
+  return apiPost<{ status: string }>(`/sidebar/tasks/${taskId}/complete`, token, {
+    externalUserId,
+    action,
+  });
+}
