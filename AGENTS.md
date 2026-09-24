@@ -210,5 +210,7 @@ export class ProductService extends BaseService<Product> {
 
 - **产品定义（SSOT）**：`docs/product/prd.md`（修订过程见 `docs/archive/prd-copilot.md`）
 - **路线图与进度台账**：`docs/ROADMAP.md`
-- **演示蓝本**：`docs/product/demo-blueprint.md`
+- **演示蓝本**：`docs/archive/demo-blueprint.md`（已归档）
+- **任务池**：`docs/product/backlog.md`
+- **系统设计规范**：`docs/dev/system-spec.md`
 - **部署**：`docs/ops/deployment.md`；**环境变量**：`docs/ops/env-configuration-guide.md`

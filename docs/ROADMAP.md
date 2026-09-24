@@ -1,6 +1,6 @@
 # 如故 Remo（repo: weSale）转型计划与进度
 
-> 最后更新：2026-09-23。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示链路对齐见 `docs/product/demo-blueprint.md`。
+> 最后更新：2026-09-24。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
 
 ## 一、产品定位（转型后）
 
@@ -37,17 +37,7 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 
 mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ 已落地 / 🔨 缺口）：
 
-| MVP 步骤（mvp.md）            | 现有能力（结合代码）                                                                 | 缺口任务（新增）                                                                                               | 归属      |
-| ----------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- | --------- |
-| 步骤 1 公域引流与身份核销     | ✅ 活码归因（F8/LiveCode）+ OneID 反写 + LandingPageView + 积分体系                  | 🔨 **公域订单库导入**（抖音/天猫 Excel，手机号/SKU 白名单）+ **订单号/手机号核销领积分** + Identity 归一路径   | Phase 2.5 |
-| 步骤 2 企微沉淀与第一触点     | ✅ 转人工推名片/活码 QR（F2）+ Employee 通讯录同步                                   | 🔨 **人设化动态欢迎语**（监听 add_friend → Persona prompt 拼装 → KF 发送；对标 mvp「大 V 具身化欢迎语」）      | Phase 2.5 |
-| 步骤 3 侧边栏 AI Copilot      | ✅ 全链路（M1/M2/M3/M4）：画像 + 3 策略 + 知识库注入 + 一键发送/复制 + 发卡          | 🔨 **关系摘要卡/禁忌记忆卡**（记忆库雏形：偏好/禁忌写入与侧边栏展示）                                          | Phase 2.5 |
-| 步骤 4 小程序权益履约         | ✅ 兑换卡核销（M4）+ 积分兑换（POINTS_REDEEM）+ 支付闭环（Phase 1）                  | 🔨 **积分+微额支付**（9.9/19.9 邮费换购，M5 剩余项）                                                           | Phase 2.5 |
-| 步骤 5 生命周期任务与复购唤醒 | ❌ 无（M6 未启动）                                                                   | 🔨 **M6 任务引擎**（Offset 规则 → CopilotTask → 侧边栏待办置顶 + AI 跟进话术）——**MVP 闭环的终点，优先级提升** | Phase 2.5 |
-| B 端 1 天上线指南             | ✅ 知识库（product_kb/objection SOP → ENTITY/POLICY 节点）+ Persona DB 化 + 活码生成 | 🔨 订单 Excel 一键导入（同步骤 1）+ persona_prompt.md 结构化导入                                               | Phase 2.5 |
-| 北极星：Copilot 采纳率 ≥40%   | ✅ `SendEvent` 已采集 adopted 数据                                                   | 🔨 **采纳率统计报表**（admin 获客增长页或 dashboard）                                                          | Phase 2.5 |
-
-> **V2 演进方向**（愿景层，不在 MVP 内）：授权中心（Consent）、统一事件流、记忆库完整形态、长期意图引擎、Agent 编排、会话存档回流——概念映射与缺口详见 `docs/product/prd.md` §三点五「愿景对齐」表。
+> 五步骤与 B 端上线指南的逐项缺口明细已迁至 [backlog.md](./product/backlog.md)（MVP 缺口包 7 项）；V2 演进方向见 `docs/product/prd.md` §三点五「愿景对齐」表。
 
 ---
 
@@ -202,13 +192,9 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 
 ## 六、Phase 3 规划：社群运营 + 私聊上下文
 
-- **群聊销售**：企微「客户联系」API 族新集成面（新 group-sales 模块）；@提及触发 AI；前置企微 API 权限与合规调研
-- **定时推送**：`PushTask` 模型 + 调度 + 限速发送 + admin 页；依赖 unionid 定向
-- **朋友圈辅助**：MomentDraft 内容库 + LLM 生成辅助，一期只做内容辅助
-- **会话存档评估**：企微好友私聊的对话上下文（`prd-copilot.md` R1 的 V2 项）——付费会话内容存档 + 员工授权 + 合规流程，出评估结论再排期
-- **对话质检**：ConversationSession 加 qc 字段；夜间 LLM-as-judge 抽检 + admin 质检页（原 Phase 2 后移）
-- **销售漏斗**：LandingPageView → Session 状态 → sendPaymentCard → Order PAID 聚合，dashboard 漏斗图（原 Phase 2 后移；`LandingPageView` 埋点已落地，09-22）
-- **补 PRD 遗留**：EscalationQueue + 队列页；PENDING 订单超时关单（expireAt 已埋）；会话超时提醒
+任务明细已迁至 [backlog.md](./product/backlog.md)（Phase 3 节）。此处仅记阶段状态与结论：
+
+- **会话存档**：从「评估项」升为 Phase 3 头号调研项（愿景层级：记忆库/意图引擎的核心数据源）；出合规与成本评估结论再排期。
 
 ---
 
@@ -237,7 +223,7 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 
 - **2026-09-15/16 M1 真联调打通 + M4-lite + 粘贴对话资产化**：企微聊天工具栏真实环境全链路跑通（OAuth→白名单→@wecom/jssdk 双签名鉴权→定位客户→画像→3 策略流式→发送→采纳率上报）。真联调暴露并修复 5 处：`wx` 全局对象（非 ww）、`wx.config` 字段 `appId`（非 corpid）、agentConfig 需 agent_config ticket（与企业 jsapi_ticket 不可混用）、**http 未解包 envelope（corpid 恒 undefined 的根因）**、access_token 缓存串用；最终迁移官方 `@wecom/jssdk`（ww.register）。新增粘贴对话（私聊不开放的合规替代，资产化进最近会话+意图自动打标）与产品卡片选择发送（M4-lite 提前）。归因 endpoint 错位修复（KfController 兜底分发客户联系事件）。
 - **2026-09-14 M2 落地**：侧边栏 AI Copilot 生成——意图分类 + 心理状态 + 3 策略并行流式（纯文本保 TTFT，单 SSE 多路复用 `strategy` 标签）+ 前端流式面板 + 发送上报采纳率。新增 `IntentCategory`/`CopilotStrategy` 枚举 + `SendEvent` 流水表（开放问题 #8）。端到端 SSE 实测通过（intent → 3 策略并行 → done）；`LLM_API_KEY` 已配但认证 401，需更新。
-- **2026-09-13 演示蓝本 + M1 地基落地**：与产品对齐端到端演示蓝本（`docs/product/demo-blueprint.md`），拍板四项决策：双路径获客 / 扫码注册即送积分 / 侧边栏含 M2 AI 生成 / 真联调企微。M1 代码侧落地：schema 四件套 + Member 第三身份（纯 REST）+ `apps/sidebar` H5 壳 + **OneID 订单归并（路径 A：`claimOrder` 反写 `Contact.userId`）** + 语义标签引擎 + 企微 externalcontact 封装与回调归因。**核心命题：打通 OneID 能看到顾客完整订单历史，语义标签才准确**；unionid/phone 归并后置。真联调待企微后台前置。
+- **2026-09-13 演示蓝本 + M1 地基落地**：与产品对齐端到端演示蓝本（现 `docs/archive/demo-blueprint.md`），拍板四项决策：双路径获客 / 扫码注册即送积分 / 侧边栏含 M2 AI 生成 / 真联调企微。M1 代码侧落地：schema 四件套 + Member 第三身份（纯 REST）+ `apps/sidebar` H5 壳 + **OneID 订单归并（路径 A：`claimOrder` 反写 `Contact.userId`）** + 语义标签引擎 + 企微 externalcontact 封装与回调归因。**核心命题：打通 OneID 能看到顾客完整订单历史，语义标签才准确**；unionid/phone 归并后置。真联调待企微后台前置。
 - **2026-09-08 方向修订（Copilot pivot）**：产品形态从全自动销售调整为「销售 Copilot（企微侧边栏）+ 会员积分留存」。三项拍板决策：① KF 自动接待保留（双轨制），侧边栏话术全部人工确认；② V1 仅企微原生侧边栏，Chrome 扩展移出；③ 企微 API 无法读取会话消息，侧边栏上下文源 = 自有 DB 的 KF 会话记录。完整修订记录（R1-R6）见 `docs/archive/prd-copilot.md`
 - **2026-09-09 发送红线修订（D9）**：侧边栏放开「一键直接发送」——话术 text + 产品 miniprogram 卡片走企微官方 `sendChatMessage`（销售在企微客户端内逐条手动确认，PC 端需再点发送；非无人值守）；一键复制降级为兜底。P1 红线改写为「严禁静默/定时/批量自动发送」，依据见 `docs/product/prd.md` D4/D9
 - **2026-09-09 引入路径补充（F8/D10）**：企微好友引入 = KF 会话引导（F2）+ 活码扫码（F8，admin 生成带 state 渠道参数的「联系我」码，投放包裹卡/门店/广告）双路径，共用归因回调按 state 分流；自动打标签双写（企微原生 mark_tags + `Contact.tags`）。见 `docs/product/prd.md` D10/F8

@@ -59,7 +59,7 @@
 | P3  | **单实例售卖**   | 每商家一套部署，不做多租户 SaaS，schema 无 tenant_id                                                                                                                                      |
 | P4  | **支付收敛**     | 小程序 JSAPI 为唯一收款路径                                                                                                                                                               |
 | P5  | **人机分工**     | AI 负责：接待、话术生成、意图识别、任务提醒；人负责：发送、发圈、群运营、最终决策                                                                                                         |
-| P6  | **领域可配置**   | 行业差异（美妆/服装/零食等）只存在于配置与内容（知识库/Persona/领域上下文/行业参数），代码保持领域中性；FDE 现场配置即可上线（详见 vision.md §24）                                        |
+| P6  | **领域可配置**   | 行业差异（美妆/服装/零食等）只存在于配置与内容（知识库/Persona/领域上下文/行业参数），代码保持领域中性；FDE 现场配置即可上线（详见 vision.md §25）                                        |
 
 ### 1.5 北极星指标
 
@@ -116,7 +116,7 @@
 | D8  | 检索方案                 | ~~一期 pgvector + 关键词双轨~~ **实际落地（09-23）**：应用层内存检索（关键词 2-gram + 向量余弦加权融合；向量存 Text 列免 pgvector 扩展依赖），Embedding 多 provider 可配置（本地 bge-m3 / DashScope 等 OpenAI 兼容接口均可配置接入）；规模超阈值再迁 pgvector（列结构已预留） | 部署形态约束（本地/生产 DB 均不宜装扩展）；配置驱动切换                                                                                                   |
 | D9  | 侧边栏发送技术方案       | 企微 JS-SDK `ww.sendChatMessage`（聊天工具栏会话接口）：话术 text 消息 + 产品 miniprogram 卡片（复用 KF 卡片的企微关联小程序配置）；发送事件上报后端入库（采纳率 + 审计）                                                                                                     | 官方专为侧边栏设计；每次发送均需员工在客户端手动确认（PC 端需再点发送，移动端逐条确认），非无人值守；Mac 端 miniprogram 卡片需企微 ≥4.1.26，M1 spike 实测 |
 | D10 | 引入双路径               | 企微好友引入 = F2 KF 会话引导 + F8 活码扫码（物料/包裹/门店）双路径，共用 `add_contact_way` 生成与 `change_external_contact` 归因回调，按 state 语义分流；标签双写（企微原生 mark_tags + 自有 `Contact.tags`）                                                                | 2026-09-09 拍板；活码承载站外流量，KF 承载站内咨询                                                                                                        |
-| D11 | 领域可配置（2026-09-24） | 多行业复用靠「领域包 = 配置集合」而非代码分支：prompt 分层拼装（通用骨架 + `INDUSTRY_CONTEXT` 配置段 + 知识库检索）、知识库 Markdown 三件套导入（product_kb/objection_rules/persona_prompt）、`INDUSTRY_KEY` 标识；不做多租户/行业插件/领域专属 schema。FDE 现场配置 1 天上线 | FDE 商业模式；vision.md §24                                                                                                                               |
+| D11 | 领域可配置（2026-09-24） | 多行业复用靠「领域包 = 配置集合」而非代码分支：prompt 分层拼装（通用骨架 + `INDUSTRY_CONTEXT` 配置段 + 知识库检索）、知识库 Markdown 三件套导入（product_kb/objection_rules/persona_prompt）、`INDUSTRY_KEY` 标识；不做多租户/行业插件/领域专属 schema。FDE 现场配置 1 天上线 | FDE 商业模式；vision.md §25                                                                                                                               |
 
 ---
 
@@ -296,17 +296,17 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 ### 新增 / 变更
 
-| 模型                               | 变更类型 | 关键字段/说明                                                                                                                                                                      |
-| ---------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Contact`                          | 变更     | +`userId`（OneID 关联）、+`metadata Jsonb`（公域订单属性）、+`pointsBalance`、+`tags Jsonb`（渠道/自动标签，企微原生标签双写）                                                     |
-| `PointsLedger`                     | 新增     | 积分流水：contactId / delta / reason / refOrderId / 幂等键                                                                                                                         |
-| `KnowledgeNode`                    | 新增     | nodeType（ENTITY/POLICY/RECO）/ title / content / embedding（pgvector）/ metadata                                                                                                  |
-| `CopilotTask`                      | 新增     | contactId / assigneeId / taskType / status / payload Jsonb / triggerAt                                                                                                             |
-| `Setting`                          | 新增     | 店铺名/logo/欢迎语/Persona prompt 模板（KV 或单行 JSONB）                                                                                                                          |
-| `LiveCode`                         | 新增     | 活码：name / state 短码 / contactWayConfigId / qrUrl / memberUserids / autoTags Jsonb / status                                                                                     |
-| 兑换订单                           | ✅ 已定  | 复用 Order：`POINTS_REDEEM`（09-21）/ `COUPON_REDEEM`（09-23）+ `CouponTemplate`/`Coupon`（兑换卡，09-23）                                                                         |
-| 枚举扩展                           | 变更     | `IntentLevel` 对齐 F4.3 意图分类；`OrderSource` 已扩展 `COUPON_REDEEM`                                                                                                             |
-| **V2 实体（vision 对齐，未实现）** | 规划     | `Consent`（授权 scope/撤回）、`Memory`（偏好/禁忌/周期，带来源与置信度）、`Event`（统一事件流）、`IntentRecord`（长期意图+证据+有效期）、`AgentRun`（编排审计）——详见 vision.md §6 |
+| 模型                               | 变更类型 | 关键字段/说明                                                                                                                                                                                                             |
+| ---------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Contact`                          | 变更     | +`userId`（OneID 关联）、+`metadata Jsonb`（公域订单属性）、+`pointsBalance`、+`tags Jsonb`（渠道/自动标签，企微原生标签双写）                                                                                            |
+| `PointsLedger`                     | 新增     | 积分流水：contactId / delta / reason / refOrderId / 幂等键                                                                                                                                                                |
+| `KnowledgeNode`                    | 新增     | nodeType（ENTITY/POLICY/RECO）/ title / content / embedding（pgvector）/ metadata                                                                                                                                         |
+| `CopilotTask`                      | 新增     | contactId / assigneeId / taskType / status / payload Jsonb / triggerAt                                                                                                                                                    |
+| `Setting`                          | 新增     | 店铺名/logo/欢迎语/Persona prompt 模板（KV 或单行 JSONB）                                                                                                                                                                 |
+| `LiveCode`                         | 新增     | 活码：name / state 短码 / contactWayConfigId / qrUrl / memberUserids / autoTags Jsonb / status                                                                                                                            |
+| 兑换订单                           | ✅ 已定  | 复用 Order：`POINTS_REDEEM`（09-21）/ `COUPON_REDEEM`（09-23）+ `CouponTemplate`/`Coupon`（兑换卡，09-23）                                                                                                                |
+| 枚举扩展                           | 变更     | `IntentLevel` 对齐 F4.3 意图分类；`OrderSource` 已扩展 `COUPON_REDEEM`                                                                                                                                                    |
+| **V2 实体（vision 对齐，未实现）** | 规划     | `Consent`（授权 scope/撤回）、`Memory`（偏好/禁忌/周期，带来源与置信度）、`Event`（统一事件流）、`IntentRecord`（长期意图+证据+有效期）、`AgentRun`（编排审计）——实体定义详见 `docs/dev/system-spec.md`（承接 vision §6） |
 
 > PRD v1.0 草图中的 `tenant_id` 不建（P3）。所有枚举遵循 `infra/database/CLAUDE.md` 规范（Prisma enum + `/enum-sync`）。
 
