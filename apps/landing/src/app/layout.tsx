@@ -9,9 +9,9 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: '如故 Remo — 让每个客户，都聊得像老朋友｜AI 原生私域运营系统',
+  title: '如故 Remo — 理解在前，交易在后｜AI 原生私域运营系统',
   description:
-    '如故 Remo，AI 原生私域运营系统——记得住细节，抓得住时机，客户不流失，复购自然来。小程序抓意图，企微做关系，后台建记忆；微信客服 AI 全自动接待，企微侧边栏 Copilot 人工确认发送。',
+    '如故 Remo，AI 原生私域运营系统：把买来的流量，变成留下来的老朋友。复购不靠优惠，靠记得和理解每一位客户的偏好、顾虑、周期与承诺，在对的时机递上用心的服务与成交。',
   keywords: [
     '如故',
     'Remo',
@@ -29,13 +29,15 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'zh_CN',
     siteName: '如故 Remo',
-    title: '如故 Remo — 让每个客户，都聊得像老朋友',
-    description: 'AI 原生私域运营系统：记得住细节，抓得住时机，客户不流失，复购自然来。',
+    title: '如故 Remo — 理解在前，交易在后',
+    description:
+      '把买来的流量，变成留下来的老朋友。AI 原生私域运营系统：复购不靠优惠，靠用心的服务。',
   },
   twitter: {
     card: 'summary_large_image',
-    title: '如故 Remo — 让每个客户，都聊得像老朋友',
-    description: 'AI 原生私域运营系统：记得住细节，抓得住时机，客户不流失，复购自然来。',
+    title: '如故 Remo — 理解在前，交易在后',
+    description:
+      '把买来的流量，变成留下来的老朋友。AI 原生私域运营系统：复购不靠优惠，靠用心的服务。',
   },
   robots: {
     index: true,

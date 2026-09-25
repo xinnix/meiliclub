@@ -2,12 +2,12 @@
 
 import QrExperienceCard from '@/components/QrExperienceCard';
 import { useWechatKf } from '@/hooks/useWechatKf';
-import { ShieldCheck, BookOpen, ClockAnalog, ArrowRight } from '@/components/icons';
+import { HandRaised, BookOpen, ClockAnalog, ArrowRight } from '@/components/icons';
 
 const BADGES = [
-  { icon: BookOpen, tone: 'text-terracotta', label: '记得住' },
-  { icon: ClockAnalog, tone: 'text-ochre', label: '抓得住' },
-  { icon: ShieldCheck, tone: 'text-olive', label: '不骚扰' },
+  { icon: BookOpen, tone: 'text-terracotta', label: '记得住客户' },
+  { icon: ClockAnalog, tone: 'text-ochre', label: '抓得住时机' },
+  { icon: HandRaised, tone: 'text-olive', label: '服务赢复购' },
 ];
 
 export default function HeroSection() {
@@ -30,14 +30,27 @@ export default function HeroSection() {
             </p>
 
             <h1 className="mb-8 font-serif text-4xl font-normal leading-[1.25] tracking-tight text-espresso sm:text-5xl lg:text-[58px]">
-              让每个客户，
+              理解在前，
               <br />
-              <span className="font-light text-terracotta">都聊得像老朋友。</span>
+              <span className="font-light text-terracotta">交易在后。</span>
             </h1>
 
+            {/* 两类客户的对号入座 */}
+            <p className="mb-6 max-w-xl border-l-2 border-dashed border-espresso/20 pl-4 font-serif text-sm leading-relaxed text-espresso-muted sm:text-base">
+              在抖音、小红书，客户买完就走，每一单都要重新买流量；
+              <br />
+              在微信里，好友加了一堆，能做的只有群发和优惠券。
+            </p>
+
+            <p className="mb-5 max-w-xl font-serif text-xl font-medium leading-relaxed text-espresso sm:text-2xl">
+              把买来的流量，变成留下来的老朋友——
+            </p>
+
             <p className="mb-8 max-w-xl font-serif text-base font-normal leading-relaxed text-espresso-soft sm:text-lg">
-              记得住细节，抓得住时机。
-              <strong className="font-medium text-espresso">客户不流失，复购自然来。</strong>
+              <strong className="font-medium text-espresso">复购不靠优惠</strong>
+              ，靠记得和理解每一位客户的偏好、顾虑、周期与承诺，
+              <br />
+              在对的时机递上用心的服务与成交。
             </p>
 
             {/* 价值三徽章 */}
