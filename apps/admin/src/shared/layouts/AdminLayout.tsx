@@ -25,6 +25,9 @@ import {
   CustomerServiceOutlined,
   BulbOutlined,
   BookOutlined,
+  CreditCardOutlined,
+  AuditOutlined,
+  ApiOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { useAuth } from '../auth';
@@ -55,6 +58,9 @@ const iconMap: Record<string, React.ReactNode> = {
   CustomerServiceOutlined: <CustomerServiceOutlined />,
   BulbOutlined: <BulbOutlined />,
   BookOutlined: <BookOutlined />,
+  CreditCardOutlined: <CreditCardOutlined />,
+  AuditOutlined: <AuditOutlined />,
+  ApiOutlined: <ApiOutlined />,
 };
 
 // prettier-ignore
@@ -67,10 +73,6 @@ const menuConfig = [
     permission: null,
     children: [
       { key: "/products", label: "商品管理", icon: "ShoppingOutlined", permission: null },
-      { key: "/gifts", label: "礼品管理", icon: "GiftOutlined", permission: null },
-      { key: "/coupon-templates", label: "兑换卡", icon: "TicketOutlined", permission: null },
-      { key: "/coupon-records", label: "发卡记录", icon: "AuditOutlined", permission: null },
-      { key: "/levels", label: "会员等级", icon: "TeamOutlined", permission: null },
       { key: "/orders", label: "订单管理", icon: "FileTextOutlined", permission: null },
     ],
   },
@@ -80,9 +82,22 @@ const menuConfig = [
     icon: "TeamOutlined",
     permission: null,
     children: [
-      { key: "/customers", label: "客户管理", icon: "UserOutlined", permission: "menu:kf" },
+      { key: "/customers", label: "客户管理", icon: "UserOutlined", permission: null },
       { key: "/customer-tags", label: "客户标签", icon: "TagsOutlined", permission: null },
+      { key: "/users", label: "小程序用户", icon: "UserOutlined", permission: null },
+    ],
+  },
+  {
+    key: "membership",
+    label: "会员与积分",
+    icon: "GiftOutlined",
+    permission: null,
+    children: [
       { key: "/points", label: "会员积分", icon: "GiftOutlined", permission: null },
+      { key: "/levels", label: "会员等级", icon: "TeamOutlined", permission: null },
+      { key: "/gifts", label: "礼品管理", icon: "GiftOutlined", permission: null },
+      { key: "/coupon-templates", label: "兑换卡", icon: "CreditCardOutlined", permission: null },
+      { key: "/coupon-records", label: "发卡记录", icon: "AuditOutlined", permission: null },
     ],
   },
   {
@@ -91,7 +106,7 @@ const menuConfig = [
     icon: "RiseOutlined",
     permission: null,
     children: [
-      { key: "/live-codes", label: "活码管理", icon: "QrcodeOutlined", permission: null },
+      { key: "/live-codes", label: "活码管理", icon: "QrcodeOutlined", permission: "menu:livecode" },
       { key: "/landing-stats", label: "落地页统计", icon: "BarChartOutlined", permission: null },
     ],
   },
@@ -103,8 +118,8 @@ const menuConfig = [
     children: [
       { key: "/kf/sessions", label: "客服会话", icon: "MessageOutlined", permission: "menu:kf" },
       { key: "/kf/accounts", label: "客服账号", icon: "CustomerServiceOutlined", permission: "menu:kf" },
-      { key: "/employees", label: "员工管理", icon: "TeamOutlined", permission: null },
       { key: "/copilot", label: "推荐话术", icon: "BulbOutlined", permission: null },
+      { key: "/copilot-tasks", label: "跟进任务", icon: "ThunderboltOutlined", permission: null },
       { key: "/knowledge", label: "知识库", icon: "BookOutlined", permission: null },
     ],
   },
@@ -115,6 +130,7 @@ const menuConfig = [
     permission: null,
     children: [
       { key: "/wecom", label: "应用配置", icon: "SettingOutlined", permission: "menu:wecom" },
+      { key: "/employees", label: "员工管理", icon: "TeamOutlined", permission: "menu:wecom" },
       { key: "/wecom/messages", label: "消息记录", icon: "MessageOutlined", permission: "menu:wecom" },
       { key: "/wecom/events", label: "事件记录", icon: "ThunderboltOutlined", permission: "menu:wecom" },
     ],
@@ -129,7 +145,6 @@ const menuConfig = [
       { key: "/settings", label: "平台参数", icon: "SettingOutlined", permission: "menu:settings" },
       { key: "/admins", label: "管理员", icon: "SafetyCertificateOutlined", permission: "menu:admins" },
       { key: "/roles", label: "角色权限", icon: "TeamOutlined", permission: "menu:roles" },
-      { key: "/users", label: "小程序用户", icon: "UserOutlined", permission: null },
     ],
   },
 ];
@@ -250,12 +265,12 @@ export function AdminLayout() {
           }}
         >
           {collapsed ? (
-            <img src="../logo.png" alt="" width={36} height={36} />
+            <img src="/logo.png" alt="" width={36} height={36} />
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <img src="../logo.png" alt="" width={36} height={36} />
+              <img src="/logo.png" alt="" width={36} height={36} />
               <div style={{ color: '#fff', fontWeight: 600, fontSize: 16, whiteSpace: 'nowrap' }}>
-                如故 Remo 商家工作台
+                商家工作台
               </div>
             </div>
           )}

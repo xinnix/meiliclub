@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import { useTable } from '@refinedev/core';
 import { List } from '@refinedev/antd';
-import { Table, Card, Input } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
-import { useState } from 'react';
+import { Table, Card, Input, Modal, Select, App as AntApp } from 'antd';
+import { SearchOutlined, TagsOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { ContactStatusTag, IntentLevelTag } from '../components/SessionStateTag';
+import { PermissionGuard } from '../../../shared/components/PermissionGuard';
+import { useTrpcQuery, useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
 
 interface Contact {
   id: string;
@@ -16,9 +18,33 @@ interface Contact {
   createdAt: string;
 }
 
+interface TagAggItem {
+  name: string;
+  sources: string[];
+  customers: number;
+}
+
 export const ContactListPage = () => {
   const [searchText, setSearchText] = useState('');
   const navigate = useNavigate();
+  const { message } = AntApp.useApp();
+
+  // —— 手动打标 ——
+  const [taggingContact, setTaggingContact] = useState<Contact | null>(null);
+  const [tagNames, setTagNames] = useState<string[]>([]);
+  const tagOptionsQuery = useTrpcQuery<{ items: TagAggItem[] }>('contactTag.getMany', {
+    pageSize: 200,
+    where: { source: 'MANUAL' },
+  });
+  const addTags = useTrpcMutation<{ added: number }>('contactTag.addTags', {
+    onSuccess: (data) => {
+      message.success(
+        `已为「${taggingContact?.nickname || taggingContact?.openId}」打上 ${data.added} 个标签`,
+      );
+      setTaggingContact(null);
+      setTagNames([]);
+    },
+  });
 
   const { tableQuery, currentPage, setCurrentPage, pageSize, setPageSize } = useTable<Contact>({
     resource: 'wechatKf.contact',
@@ -65,9 +91,22 @@ export const ContactListPage = () => {
     },
     {
       title: '操作',
-      width: 100,
+      width: 160,
       render: (_: any, record: Contact) => (
-        <a onClick={() => navigate(`/kf/sessions?contactId=${record.id}`)}>查看会话</a>
+        <>
+          <a onClick={() => navigate(`/kf/sessions?contactId=${record.id}`)}>查看会话</a>
+          <PermissionGuard permission="contacttag:write">
+            <a
+              style={{ marginLeft: 12 }}
+              onClick={() => {
+                setTaggingContact(record);
+                setTagNames([]);
+              }}
+            >
+              打标签
+            </a>
+          </PermissionGuard>
+        </>
       ),
     },
   ];
@@ -106,6 +145,38 @@ export const ContactListPage = () => {
           />
         </Card>
       </List>
+
+      <Modal
+        title={
+          <>
+            <TagsOutlined /> 打标签 · {taggingContact?.nickname || taggingContact?.openId}
+          </>
+        }
+        open={!!taggingContact}
+        confirmLoading={addTags.isPending}
+        onOk={() => {
+          if (tagNames.length === 0) {
+            message.warning('请至少输入或选择一个标签');
+            return;
+          }
+          addTags.mutate({ contactId: taggingContact!.id, names: tagNames });
+        }}
+        onCancel={() => setTaggingContact(null)}
+        destroyOnClose
+      >
+        <Select
+          mode="tags"
+          style={{ width: '100%' }}
+          placeholder="选择已有标签或输入新标签后回车"
+          value={tagNames}
+          onChange={setTagNames}
+          options={(tagOptionsQuery.data?.items ?? []).map((t) => ({
+            label: t.name,
+            value: t.name,
+          }))}
+          tokenSeparators={[',']}
+        />
+      </Modal>
     </div>
   );
 };

@@ -25,6 +25,7 @@ import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage } from './modules/growth/live-code';
 import { CopilotPage } from './modules/copilot/suggestions';
+import { CopilotTaskListPage } from './modules/copilot/tasks';
 import { KnowledgeListPage } from './modules/knowledge';
 import { useMessageInitializer } from './shared/hooks/useMessageInitializer';
 // Create QueryClient outside component to prevent re-creation
@@ -98,6 +99,9 @@ function AppContent() {
           { name: 'points.gift', list: '/gifts' },
           { name: 'points.level', list: '/levels' },
           { name: 'employee', list: '/employees' },
+          { name: 'liveCode', list: '/live-codes' },
+          { name: 'contactTag', list: '/customer-tags' },
+          { name: 'copilotTask', list: '/copilot-tasks' },
           { name: 'settings', list: '/settings' },
           { name: 'system', list: '/system' },
         ]}
@@ -122,6 +126,7 @@ function AppContent() {
             <Route path="points" element={<MemberPointsPage />} />
             <Route path="live-codes" element={<LiveCodeListPage />} />
             <Route path="copilot" element={<CopilotPage />} />
+            <Route path="copilot-tasks" element={<CopilotTaskListPage />} />
             <Route path="knowledge" element={<KnowledgeListPage />} />
             <Route path="coupon-templates" element={<CouponTemplateListPage />} />
             <Route path="coupon-records" element={<CouponRecordListPage />} />
