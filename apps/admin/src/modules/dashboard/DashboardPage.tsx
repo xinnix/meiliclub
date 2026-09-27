@@ -1,71 +1,514 @@
-import { Card, Row, Col, Statistic, Table, Typography, Space, Button, Spin } from 'antd';
+import { Card, Table, Typography, Button, Spin, Empty, Tag } from 'antd';
 import {
-  ShoppingCartOutlined,
-  DollarOutlined,
-  PayCircleOutlined,
-  ClockCircleOutlined,
+  ArrowRightOutlined,
   ReloadOutlined,
+  RightOutlined,
+  RocketOutlined,
+  PayCircleOutlined,
+  CustomerServiceOutlined,
+  BellOutlined,
+  ClockCircleOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getTrpcClient } from '../../shared/trpc/trpcClient';
+import { useAuth } from '../../shared/auth';
 import { OrderStatusTag } from '../product/components/OrderStatusTag';
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
-const QUICK_LINKS = [
-  { label: '商品管理', path: '/products', desc: '上架 / 编辑销售商品' },
-  { label: '订单管理', path: '/orders', desc: '查看订单、发货与退款' },
-  { label: '客户管理', path: '/customers', desc: '客户画像 · 标签 · 积分' },
-  { label: '客服会话', path: '/kf/sessions', desc: 'AI 接待与人工接管' },
-  { label: '活码管理', path: '/live-codes', desc: '私域获客活码与渠道归因' },
-  { label: '推荐话术', path: '/copilot', desc: 'AI Copilot 辅助话术' },
-];
+/**
+ * 工作台（admin 首页）
+ *
+ * 信息架构对齐 PRD §1.3 增长链路：
+ * 1. 经营链路（今日）：KF 咨询 → 企微好友 → 成交 → 营收，段间转化率
+ * 2. 今日待办：待发货 / 待支付 / 转人工 / 复购跟进（CopilotTask，处理入口在企微侧边栏）
+ * 3. AI Copilot 表现：话术采纳率（PRD §1.5 北极星，目标 ≥40%）
+ * 4. 最近订单
+ */
 
-function DashboardPage() {
+// —— 单色蓝阶（AntD blue-3..6）：漏斗从浅到深，浅进深出 ——
+const FUNNEL_BAR_COLORS = ['#bae0ff', '#91caff', '#69b1ff', '#1677ff'];
+// —— 策略分布三类（categorical，已过 CVD 校验；cyan 对比度 WARN 以直接文字标注补偿） ——
+const STRATEGY_COLORS = { A: '#1677ff', B: '#13c2c2', C: '#722ed1' };
+
+const SOURCE_LABELS: Record<string, { text: string; color: string }> = {
+  KF_SESSION: { text: 'KF 会话', color: 'blue' },
+  MINIAPP: { text: '小程序', color: 'green' },
+  ADMIN_MANUAL: { text: '后台手工', color: 'default' },
+  POINTS_REDEEM: { text: '积分兑换', color: 'orange' },
+  COUPON_REDEEM: { text: '兑换卡', color: 'purple' },
+};
+
+interface Overview {
+  funnel: { newSessions: number; newFriends: number; paidOrders: number; revenueFen: number };
+  totals: {
+    contacts: number;
+    convertedContacts: number;
+    friendsTotal: number;
+    totalOrders: number;
+    totalRevenueFen: number;
+    repurchaseDone: number;
+    repurchaseTotal: number;
+  };
+  todos: {
+    toShip: number;
+    pendingPayment: number;
+    escalatedRecent: number;
+    tasksDueToday: number;
+    tasksExpired: number;
+  };
+  copilot: {
+    sent30d: number;
+    adopted30d: number;
+    totalSent: number;
+    strategyA: number;
+    strategyB: number;
+    strategyC: number;
+  };
+}
+
+const fmtMoney = (fen: number) =>
+  `¥${(fen / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const fmtPct = (num: number, den: number) => (den > 0 ? `${Math.round((num / den) * 100)}%` : '—');
+
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return '早上好';
+  if (h < 18) return '下午好';
+  return '晚上好';
+}
+
+/** 本地时区的今日边界（商家浏览器 ≈ UTC+8，规避服务器容器 TZ 差异） */
+function todayRange() {
+  const since = new Date();
+  since.setHours(0, 0, 0, 0);
+  const until = new Date(since);
+  until.setHours(24, 0, 0, 0);
+  return { since: since.toISOString(), until: until.toISOString() };
+}
+
+// ============ 经营链路 ============
+
+function FunnelSegment(props: {
+  label: string;
+  value: string;
+  sub: string;
+  barRatio: number;
+  color: string;
+}) {
+  return (
+    <div style={{ flex: 1, minWidth: 0 }}>
+      <Text type="secondary" style={{ fontSize: 13 }}>
+        {props.label}
+      </Text>
+      <div style={{ fontSize: 28, fontWeight: 600, lineHeight: '40px', marginTop: 2 }}>
+        {props.value}
+      </div>
+      <div
+        style={{
+          height: 4,
+          borderRadius: 2,
+          background: '#f0f0f0',
+          marginTop: 8,
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            height: '100%',
+            width: `${Math.round(props.barRatio * 100)}%`,
+            background: props.color,
+            borderRadius: 2,
+          }}
+        />
+      </div>
+      <Text type="secondary" style={{ fontSize: 12, marginTop: 6, display: 'block' }}>
+        {props.sub}
+      </Text>
+    </div>
+  );
+}
+
+function ConversionArrow({ rate }: { rate: string }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '0 4px',
+        minWidth: 56,
+        alignSelf: 'center',
+        gap: 2,
+      }}
+    >
+      <ArrowRightOutlined style={{ color: '#bfbfbf', fontSize: 14 }} />
+      <Text type="secondary" style={{ fontSize: 12 }}>
+        {rate}
+      </Text>
+    </div>
+  );
+}
+
+function FunnelCard({ o }: { o: Overview }) {
+  const { funnel, totals } = o;
+  const maxVal = Math.max(funnel.newSessions, 1);
+  const stages = [
+    {
+      label: '今日咨询',
+      value: funnel.newSessions,
+      sub: `累计客户 ${totals.contacts}`,
+      color: FUNNEL_BAR_COLORS[0],
+    },
+    {
+      label: '新增好友',
+      value: funnel.newFriends,
+      sub: `累计好友 ${totals.friendsTotal}`,
+      color: FUNNEL_BAR_COLORS[1],
+    },
+    {
+      label: '今日成交',
+      value: funnel.paidOrders,
+      sub: `累计订单 ${totals.totalOrders}`,
+      color: FUNNEL_BAR_COLORS[2],
+    },
+    {
+      label: '今日营收',
+      value: fmtMoney(funnel.revenueFen),
+      sub: `累计 ${fmtMoney(totals.totalRevenueFen)}`,
+      color: FUNNEL_BAR_COLORS[3],
+    },
+  ];
+
+  return (
+    <Card
+      title="今日经营链路"
+      bordered={false}
+      extra={
+        <Text type="secondary" style={{ fontSize: 13 }}>
+          累计复购率 {fmtPct(totals.repurchaseDone, totals.repurchaseTotal)}
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            （{totals.repurchaseDone}/{totals.repurchaseTotal} 位付费客户复购）
+          </Text>
+        </Text>
+      }
+    >
+      <div style={{ display: 'flex', alignItems: 'stretch' }}>
+        {stages.map((s, i) => (
+          <div key={s.label} style={{ display: 'flex', flex: 1, minWidth: 0 }}>
+            <FunnelSegment
+              label={s.label}
+              value={typeof s.value === 'number' ? String(s.value) : s.value}
+              sub={s.sub}
+              barRatio={typeof s.value === 'number' ? s.value / maxVal : 0}
+              color={s.color}
+            />
+            {i < stages.length - 1 && (
+              <ConversionArrow
+                rate={
+                  typeof stages[i].value === 'number' && (stages[i].value as number) > 0
+                    ? fmtPct(stages[i + 1].value as number, stages[i].value as number)
+                    : '—'
+                }
+              />
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+// ============ 今日待办 ============
+
+function TodoCard({ o, canOrder, canKf }: { o: Overview; canOrder: boolean; canKf: boolean }) {
   const navigate = useNavigate();
-  // AppRouter 类型在 monorepo 中暂为 unknown（已知问题），这里通过 any 转发到 tRPC proxy
+  const t = o.todos;
+
+  const rows = [
+    ...(canOrder
+      ? [
+          {
+            key: 'toShip',
+            icon: <RocketOutlined />,
+            label: '待发货订单',
+            count: t.toShip,
+            to: '/orders?status=PAID',
+          },
+          {
+            key: 'pendingPayment',
+            icon: <PayCircleOutlined />,
+            label: '待支付订单',
+            count: t.pendingPayment,
+            to: '/orders?status=PENDING',
+          },
+        ]
+      : []),
+    ...(canKf
+      ? [
+          {
+            key: 'escalated',
+            icon: <CustomerServiceOutlined />,
+            label: '转人工会话',
+            hint: '近 48 小时',
+            count: t.escalatedRecent,
+            to: '/kf/sessions?state=ESCALATED',
+          },
+        ]
+      : []),
+    {
+      key: 'tasksDue',
+      icon: <BellOutlined />,
+      label: '今日到期跟进',
+      hint: '在企微侧边栏处理',
+      count: t.tasksDueToday,
+      to: undefined,
+    },
+    ...(t.tasksExpired > 0
+      ? [
+          {
+            key: 'tasksExpired',
+            icon: <ClockCircleOutlined />,
+            label: '已过期跟进任务',
+            hint: '超过 30 天未处理',
+            count: t.tasksExpired,
+            to: undefined,
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <Card title="今日待办" bordered={false}>
+      <div style={{ display: 'flex', flexDirection: 'column' }}>
+        {rows.map((row) => (
+          <div
+            key={row.key}
+            onClick={row.to ? () => navigate(row.to!) : undefined}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: '12px 8px',
+              borderRadius: 8,
+              cursor: row.to ? 'pointer' : 'default',
+              borderBottom: '1px solid #f5f5f5',
+            }}
+            onMouseEnter={(e) => {
+              if (row.to) e.currentTarget.style.background = '#fafafa';
+            }}
+            onMouseLeave={(e) => {
+              if (row.to) e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: '#f5f5f5',
+                color: '#595959',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 15,
+                flexShrink: 0,
+              }}
+            >
+              {row.icon}
+            </span>
+            <span style={{ fontSize: 14 }}>{row.label}</span>
+            {row.hint && (
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {row.hint}
+              </Text>
+            )}
+            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span
+                style={{
+                  fontSize: 16,
+                  fontWeight: 600,
+                  fontVariantNumeric: 'tabular-nums',
+                  color: row.count > 0 ? '#262626' : '#bfbfbf',
+                }}
+              >
+                {row.count}
+              </span>
+              {row.to && <RightOutlined style={{ color: '#bfbfbf', fontSize: 11 }} />}
+            </span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+// ============ AI Copilot（北极星） ============
+
+const ADOPTION_TARGET = 0.4;
+
+function CopilotCard({ o }: { o: Overview }) {
+  const c = o.copilot;
+  const rate = c.sent30d > 0 ? c.adopted30d / c.sent30d : null;
+  const strategies = [
+    { key: 'A', label: 'A 理性科普', count: c.strategyA, color: STRATEGY_COLORS.A },
+    { key: 'B', label: 'B 感性逼单', count: c.strategyB, color: STRATEGY_COLORS.B },
+    { key: 'C', label: 'C 搭售升级', count: c.strategyC, color: STRATEGY_COLORS.C },
+  ];
+  const segs = strategies.filter((s) => s.count > 0);
+
+  return (
+    <Card title="AI Copilot 表现" bordered={false}>
+      <Text type="secondary" style={{ fontSize: 13 }}>
+        话术采纳率（近 30 日）
+      </Text>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginTop: 2 }}>
+        <span style={{ fontSize: 32, fontWeight: 600, lineHeight: '44px' }}>
+          {rate === null ? '—' : `${Math.round(rate * 100)}%`}
+        </span>
+        <Tag color={rate === null ? 'default' : rate >= ADOPTION_TARGET ? 'green' : 'orange'}>
+          目标 ≥40%
+        </Tag>
+      </div>
+      {/* Meter：轨道用同色系浅阶，目标线 40% */}
+      <div
+        style={{
+          position: 'relative',
+          height: 6,
+          borderRadius: 3,
+          background: '#e6f4ff',
+          marginTop: 12,
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: rate === null ? 0 : `${Math.min(rate * 100, 100)}%`,
+            background: '#1677ff',
+            borderRadius: 3,
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            left: `${ADOPTION_TARGET * 100}%`,
+            top: -3,
+            bottom: -3,
+            width: 2,
+            background: '#595959',
+            borderRadius: 1,
+          }}
+        />
+      </div>
+      <Text type="secondary" style={{ fontSize: 12, marginTop: 8, display: 'block' }}>
+        近 30 日采纳 {c.adopted30d}/{c.sent30d} 条 · 累计发送 {c.totalSent} 条
+      </Text>
+
+      <div style={{ marginTop: 20 }}>
+        <Text type="secondary" style={{ fontSize: 13 }}>
+          采纳策略分布（近 30 日）
+        </Text>
+        {segs.length > 0 ? (
+          <>
+            {/* 水平堆叠条，段间 2px 留白 */}
+            <div style={{ display: 'flex', gap: 2, height: 8, marginTop: 8 }}>
+              {segs.map((s) => (
+                <div
+                  key={s.key}
+                  style={{
+                    flex: s.count,
+                    background: s.color,
+                    borderRadius: 2,
+                    minWidth: 8,
+                  }}
+                />
+              ))}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 8 }}>
+              {strategies.map((s) => (
+                <span key={s.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: 2,
+                      background: s.count > 0 ? s.color : '#d9d9d9',
+                    }}
+                  />
+                  <Text style={{ fontSize: 12 }}>{s.label}</Text>
+                  <Text
+                    type="secondary"
+                    style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {s.count}
+                  </Text>
+                </span>
+              ))}
+            </div>
+          </>
+        ) : (
+          <Text type="secondary" style={{ fontSize: 12, marginTop: 8, display: 'block' }}>
+            暂无采纳数据——在企微侧边栏发送话术后自动统计
+          </Text>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+// ============ 最近订单 ============
+
+function RecentOrdersCard() {
+  const navigate = useNavigate();
   const trpc = getTrpcClient() as any;
-
-  const today = new Date();
-  const dateStr = today.toLocaleDateString('zh-CN', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  });
-
-  const stats = useQuery({
-    queryKey: ['order', 'getStats'],
-    queryFn: () => trpc.order.getStats.query(),
-    refetchInterval: 60_000,
-  });
-
   const recentOrders = useQuery({
-    queryKey: ['order', 'getMany', 'recent'],
-    queryFn: () => trpc.order.getMany.query({ page: 1, pageSize: 5 }),
+    queryKey: ['order', 'getMany', 'dashboard-recent'],
+    queryFn: () => trpc.order.getMany.query({ page: 1, pageSize: 6 }),
     refetchInterval: 60_000,
   });
 
-  const isLoading = stats.isLoading || recentOrders.isLoading;
-
-  const orderColumns = [
-    { title: '订单号', dataIndex: 'orderNo', key: 'orderNo', ellipsis: true },
+  const columns = [
+    { title: '订单号', dataIndex: 'orderNo', key: 'orderNo', width: 190, ellipsis: true },
     {
       title: '客户',
       key: 'customer',
+      width: 120,
       render: (_: unknown, record: any) => record.contact?.nickname || '-',
+    },
+    {
+      title: '商品/礼品',
+      key: 'item',
+      width: 160,
+      render: (_: unknown, record: any) => record.product?.name || record.gift?.name || '-',
+    },
+    {
+      title: '来源',
+      dataIndex: 'source',
+      key: 'source',
+      width: 100,
+      render: (val: string) => {
+        const config = SOURCE_LABELS[val] || { text: val, color: 'default' };
+        return <Tag color={config.color}>{config.text}</Tag>;
+      },
     },
     {
       title: '金额',
       dataIndex: 'totalAmountFen',
       key: 'totalAmountFen',
-      render: (val: number) => `¥${(val / 100).toFixed(2)}`,
+      width: 110,
+      render: (val: number) => fmtMoney(val),
     },
     {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
+      width: 90,
       render: (status: string) => <OrderStatusTag status={status} />,
     },
     {
@@ -73,128 +516,112 @@ function DashboardPage() {
       dataIndex: 'createdAt',
       key: 'createdAt',
       render: (val: string) => (
-        <Space size={4}>
-          <ClockCircleOutlined style={{ color: '#8c8c8c' }} />
-          <span>{new Date(val).toLocaleString('zh-CN')}</span>
-        </Space>
+        <Text type="secondary">{new Date(val).toLocaleString('zh-CN')}</Text>
       ),
     },
   ];
 
+  return (
+    <Card
+      title="最近订单"
+      bordered={false}
+      extra={
+        <a onClick={() => navigate('/orders')}>
+          查看全部 <RightOutlined style={{ fontSize: 11 }} />
+        </a>
+      }
+    >
+      <Table
+        dataSource={recentOrders.data?.items ?? []}
+        columns={columns}
+        rowKey="id"
+        pagination={false}
+        size="small"
+        loading={recentOrders.isLoading}
+        onRow={(record) => ({
+          onClick: () => navigate(`/orders/${record.id}`),
+          style: { cursor: 'pointer' },
+        })}
+        locale={{ emptyText: '暂无订单' }}
+      />
+    </Card>
+  );
+}
+
+// ============ 页面 ============
+
+function DashboardPage() {
+  const { user } = useAuth();
+  // 权限判断（沿用 AdminLayout 的 super_admin 模式）
+  const isSuper = user?.roles?.some((r: any) => r?.slug === 'super_admin') ?? false;
+  const can = (p: string) => isSuper || (user?.permissions ?? []).includes(p);
+  const canOrder = can('order:read');
+  const canKf = can('menu:kf');
+
+  const trpc = getTrpcClient() as any;
+  const overview = useQuery({
+    queryKey: ['dashboard', 'getOverview'],
+    queryFn: () => trpc.dashboard.getOverview.query(todayRange()),
+    refetchInterval: 60_000,
+  });
+
   const reload = () => {
-    stats.refetch();
-    recentOrders.refetch();
+    overview.refetch();
   };
 
-  if (isLoading) {
-    return <Spin size="large" style={{ display: 'block', margin: '120px auto' }} />;
-  }
-
-  const s = stats.data ?? { totalOrders: 0, paidOrders: 0, pendingOrders: 0, totalRevenueFen: 0 };
+  const dateStr = new Date().toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  });
 
   return (
     <div>
-      {/* Welcome Header */}
-      <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between' }}>
+      <div
+        style={{
+          marginBottom: 20,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+        }}
+      >
         <div>
-          <Title level={4} style={{ margin: 0 }}>
-            欢迎回来
-          </Title>
+          <div style={{ fontSize: 20, fontWeight: 600 }}>
+            {greeting()}，{user?.username || '商家'}
+          </div>
           <Text type="secondary">{dateStr}</Text>
         </div>
-        <Button icon={<ReloadOutlined />} onClick={reload}>
+        <Button icon={<ReloadOutlined />} onClick={reload} loading={overview.isFetching}>
           刷新
         </Button>
       </div>
 
-      {/* Stat Cards */}
-      <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col span={6}>
-          <Card bordered={false} size="small">
-            <Statistic
-              title="累计订单"
-              value={s.totalOrders}
-              prefix={<ShoppingCartOutlined style={{ color: '#1890ff' }} />}
-              valueStyle={{ color: '#1890ff' }}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card bordered={false} size="small">
-            <Statistic
-              title="已支付订单"
-              value={s.paidOrders}
-              prefix={<PayCircleOutlined style={{ color: '#52c41a' }} />}
-              valueStyle={{ color: '#52c41a' }}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card bordered={false} size="small">
-            <Statistic
-              title="待支付订单"
-              value={s.pendingOrders}
-              prefix={<ClockCircleOutlined style={{ color: '#fa8c16' }} />}
-              valueStyle={{ color: '#fa8c16' }}
-            />
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card bordered={false} size="small">
-            <Statistic
-              title="累计营收"
-              value={(s.totalRevenueFen / 100).toFixed(2)}
-              prefix={<DollarOutlined style={{ color: '#722ed1' }} />}
-              suffix="元"
-              valueStyle={{ color: '#722ed1' }}
-            />
-          </Card>
-        </Col>
-      </Row>
-
-      {/* Recent Orders + Quick Links */}
-      <Row gutter={16}>
-        <Col span={14}>
-          <Card title="最近订单" bordered={false} size="small">
-            <Table
-              dataSource={recentOrders.data?.items ?? []}
-              columns={orderColumns}
-              rowKey="id"
-              pagination={false}
-              size="small"
-              onRow={(record) => ({
-                onClick: () => navigate(`/orders/${record.id}`),
-                style: { cursor: 'pointer' },
-              })}
-              locale={{ emptyText: '暂无订单' }}
-            />
-          </Card>
-        </Col>
-        <Col span={10}>
-          <Card title="快捷入口" bordered={false} size="small">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {QUICK_LINKS.map((link) => (
-                <Card
-                  key={link.path}
-                  size="small"
-                  hoverable
-                  style={{ marginBottom: 0 }}
-                  onClick={() => navigate(link.path)}
-                >
-                  <Space direction="vertical" size={0}>
-                    <Text strong style={{ fontSize: 14 }}>
-                      {link.label}
-                    </Text>
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      {link.desc}
-                    </Text>
-                  </Space>
-                </Card>
-              ))}
+      {overview.isLoading ? (
+        <Spin size="large" style={{ display: 'block', margin: '120px auto' }} />
+      ) : overview.isError || !overview.data ? (
+        <Empty description="经营数据加载失败，请点击刷新重试" style={{ marginTop: 80 }} />
+      ) : (
+        <>
+          <FunnelCard o={overview.data} />
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 5fr)',
+              gap: 16,
+              marginTop: 16,
+            }}
+          >
+            <TodoCard o={overview.data} canOrder={canOrder} canKf={canKf} />
+            <CopilotCard o={overview.data} />
+          </div>
+          {canOrder && (
+            <div style={{ marginTop: 16 }}>
+              <RecentOrdersCard />
             </div>
-          </Card>
-        </Col>
-      </Row>
+          )}
+        </>
+      )}
     </div>
   );
 }

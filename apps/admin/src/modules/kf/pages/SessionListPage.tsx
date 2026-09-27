@@ -3,7 +3,7 @@ import { List } from '@refinedev/antd';
 import { Table, Card, Input, Space, Select, App } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SessionStateTag, IntentLevelTag } from '../components/SessionStateTag';
 
 interface Session {
@@ -33,8 +33,12 @@ const SESSION_STATES = [
 ];
 
 export const SessionListPage = () => {
+  const [searchParams] = useSearchParams();
+  // 支持外部带参跳转（工作台待办等）：/kf/sessions?state=ESCALATED
   const [searchText, setSearchText] = useState('');
-  const [stateFilter, setStateFilter] = useState<string | undefined>();
+  const [stateFilter, setStateFilter] = useState<string | undefined>(
+    searchParams.get('state') || undefined,
+  );
   const navigate = useNavigate();
   const { message } = App.useApp();
 

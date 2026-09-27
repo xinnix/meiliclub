@@ -4,7 +4,7 @@ import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { OrderStatusTag } from '../components/OrderStatusTag';
 import { useUpdate, useInvalidate } from '@refinedev/core';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 const sourceLabels: Record<string, { text: string; color: string }> = {
   KF_SESSION: { text: 'KF 会话', color: 'blue' },
@@ -84,6 +84,9 @@ const columns: ColumnType<OrderRecord>[] = [
 ];
 
 export function OrderListPage() {
+  // 支持外部带参跳转（工作台待办等）：/orders?status=PAID
+  const [searchParams] = useSearchParams();
+  const statusParam = searchParams.get('status') || undefined;
   const [refundModal, setRefundModal] = useState<{
     visible: boolean;
     orderId: string;
@@ -164,6 +167,7 @@ export function OrderListPage() {
         title="订单管理"
         columns={columns}
         hideCreateButton
+        defaultFilters={statusParam ? { status: statusParam } : undefined}
         filterFields={[
           {
             field: 'status',
