@@ -6,7 +6,7 @@
 
 |          | 生产环境                                                        | 开发环境                                                          |
 | -------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 域名     | `remo.classmaster.cn`（admin 子域 `admin.remo.classmaster.cn`） | `wesale.classmaster.cn`                                           |
+| 域名     | `remo.classmaster.cn`（admin 子域 `admin-remo.classmaster.cn`） | `wesale.classmaster.cn`                                           |
 | 运行位置 | 服务器容器（`docker-compose.prod.yml` + ghcr 镜像）             | 本机 dev（openresty → frps → frpc → `host.docker.internal:3000`） |
 | 企微应用 | 生产自建应用 + 生产客服账号（独立 agentid/secret/token/aeskey） | 开发自建应用 + 开发客服账号                                       |
 | 数据库   | 1Panel PostgreSQL `wesale-prod`                                 | 本机 postgres                                                     |
@@ -43,13 +43,15 @@ location /               { proxy_pass http://127.0.0.1:3001; }  # landing 兜底
 
 主域**不需要** `/trpc`：admin 走独立子域，admin 容器内 nginx 自带 `/trpc`、`/api/` 反代到 api 容器（见根目录 `nginx.conf`）。
 
-### admin 子域（`admin.remo.classmaster.cn`）
+### admin 子域（`admin-remo.classmaster.cn`）
 
 整域一条反代即可（admin 容器 80 → 宿主 8081）：
 
 ```nginx
 location / { proxy_pass http://127.0.0.1:8081; }
 ```
+
+> **域名必须是「一级子域」**（横杠命名 `admin-remo`，而非 `admin.remo`）：服务器现有证书为泛域名 `*.classmaster.cn`，只覆盖一级子域，二级子域（`admin.remo.…`）会证书不匹配。
 
 ### 开发域（`wesale.classmaster.cn`）
 
@@ -65,10 +67,10 @@ openresty 现有站点保持「整域 → frps vhost → frpc → 本机 3000」
 
 ### 首次上线步骤（按序执行）
 
-1. **DNS**（域名控制台）：`remo.classmaster.cn`、`admin.remo.classmaster.cn` A 记录 → `111.229.4.238`
+1. **DNS**（域名控制台）：`remo.classmaster.cn`、`admin-remo.classmaster.cn` A 记录 → `111.229.4.238`
 2. **1Panel 建站点**：
    - `remo.classmaster.cn`：反代类型，先指向 `http://127.0.0.1:3001`（landing）；申请 Let's Encrypt 证书并开启 HTTPS
-   - `admin.remo.classmaster.cn`：反代 `http://127.0.0.1:8081`；同样配证书
+   - `admin-remo.classmaster.cn`：反代 `http://127.0.0.1:8081`；HTTPS 直接复用泛域名证书 `*.classmaster.cn`（域名须为一级子域，见上节说明）
 3. **改主域 location**：按上方「生产主域路由表」在站点配置中加入 5 条 location（`/api/`、`/sidebar/`、`^~ /images/`、`~ ^/WW_verify_`、`/` 兜底）；保存后 1Panel 会自动 reload openresty（可先在容器内 `nginx -t` 校验）
 4. **拉镜像启动**（生产 api/admin/landing 三容器，端口映射 3000/8081/3001 已在 compose 就绪）：
    ```bash
@@ -76,7 +78,7 @@ openresty 现有站点保持「整域 → frps vhost → frpc → 本机 3000」
    docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
    ```
    首次启动 entrypoint 自动执行 `prisma migrate deploy`
-5. **生产参数配置**：登录 `admin.remo.classmaster.cn`（初始管理员见 seed），「系统设置 → 平台参数」逐组填入生产值（基础/小程序/支付/企微/客服/侧边栏/LLM），「系统体检」页核验无红色项
+5. **生产参数配置**：登录 `admin-remo.classmaster.cn`（初始管理员见 seed），「系统设置 → 平台参数」逐组填入生产值（基础/小程序/支付/企微/客服/侧边栏/LLM），「系统体检」页核验无红色项
 6. **企微后台（生产应用）**：
    - 新建生产自建应用 → 回调 URL `https://remo.classmaster.cn/api/wecom/callback/:configId`（`:configId` 为 admin「企微配置」页记录 ID）→ 可信域名 `remo.classmaster.cn` → 下载 `WW_verify_*.txt` 放进生产 api 容器 uploads 根：
      ```bash
@@ -95,7 +97,7 @@ curl -s https://remo.classmaster.cn/api/health                  # → api 响应
 curl -sI https://remo.classmaster.cn/sidebar/ | head -5         # → 200 且 Cache-Control: no-cache
 curl -sI https://remo.classmaster.cn/images/<已有文件> | head -1 # → 200
 curl -sI https://remo.classmaster.cn/WW_verify_<生产应用文件名>.txt | head -1  # → 200
-curl -sI https://admin.remo.classmaster.cn/ | head -1           # → 200（admin HTML）
+curl -sI https://admin-remo.classmaster.cn/ | head -1           # → 200（admin HTML）
 ```
 
 - **admin 功能**：登录（tRPC `/trpc` 同域）→ 列表页加载 → 图片上传（`/api/upload`）→ 封面图回显
