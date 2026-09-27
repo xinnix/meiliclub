@@ -62,6 +62,28 @@ describe('WecomApiService 客户联系域', () => {
     expect(JSON.parse(init.body)).toEqual({ config_id: 'cfg1' });
   });
 
+  it('updateContactWay：POST update_contact_way，config_id 走 body', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0 }) });
+    await createService().updateContactWay('tk', {
+      configId: 'cfg1',
+      type: 2,
+      scene: 2,
+      user: ['zhangsan', 'lisi'],
+      state: 'lc_x',
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('externalcontact/update_contact_way');
+    expect(JSON.parse(init.body)).toEqual({
+      config_id: 'cfg1',
+      type: 2,
+      scene: 2,
+      user: ['zhangsan', 'lisi'],
+      state: 'lc_x',
+      remark: undefined,
+      party: undefined,
+    });
+  });
+
   it('getJsapiTicket：返回 ticket', async () => {
     fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0, ticket: 'TKT12345' }) });
     const res = await createService().getJsapiTicket('tk');

@@ -30,11 +30,13 @@ import {
   setMembershipService,
   setGiftService,
   setEmployeeService,
+  setLiveCodeService,
   setRedisService,
   setKnowledgeService,
   setAppInstance,
 } from './trpc/trpc';
 import { EmployeeService } from './modules/employee/services/employee.service';
+import { LiveCodeService } from './modules/livecode/services/livecode.service';
 import { RedisService } from './shared/services/redis.service';
 import { KnowledgeService } from './modules/knowledge/services/knowledge.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
@@ -156,6 +158,7 @@ async function bootstrap() {
   setMembershipService(app.get(MembershipService));
   setGiftService(app.get(GiftService));
   setEmployeeService(app.get(EmployeeService));
+  setLiveCodeService(app.get(LiveCodeService));
   setRedisService(app.get(RedisService));
   setKnowledgeService(app.get(KnowledgeService));
 

@@ -2,11 +2,11 @@ import { Injectable } from '@nestjs/common';
 
 /**
  * 语义标签条目（Contact.tags 的 SSOT 结构）
- * source 取值：CHANNEL（渠道/注册来源）/ LIVECODE（活码归因）/ BEHAVIOR（订单行为实时推导）
+ * source 取值：CHANNEL（渠道/注册来源）/ LIVECODE（活码归因）/ BEHAVIOR（订单行为实时推导）/ MANUAL（运营手动打标）
  */
 export interface TagItem {
   name: string;
-  source: 'CHANNEL' | 'LIVECODE' | 'BEHAVIOR';
+  source: 'CHANNEL' | 'LIVECODE' | 'BEHAVIOR' | 'MANUAL';
   refId?: string; // 关联业务 id：liveCodeId / orderId / productId
   at: string; // ISO 时间
 }

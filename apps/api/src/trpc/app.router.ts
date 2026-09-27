@@ -9,12 +9,15 @@ import { permissionRouter } from '../modules/permission/trpc/permission.router';
 import { uploadRouter } from '../modules/upload/trpc/upload.router';
 import { paymentRouter } from '../modules/payment/trpc/payment.router';
 import { wecomRouter } from '../modules/wecom/trpc/wecom.router';
+import { contactTagRouter } from '../modules/wecom/trpc/contact-tag.router';
+import { copilotTaskRouter } from '../modules/task/trpc/copilot-task.router';
 import { wechatKfRouter } from '../modules/wechat-kf/trpc/wechat-kf.router';
 import { landingStatsRouter } from '../modules/landing-track/trpc/landing-stats.router';
 import { productRouter } from '../modules/product/trpc/product.router';
 import { orderRouter } from '../modules/product/trpc/order.router';
 import { pointsRouter } from '../modules/points/trpc/points.router';
 import { employeeRouter } from '../modules/employee/trpc/employee.router';
+import { liveCodeRouter } from '../modules/livecode/trpc/livecode.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
 import { systemRouter } from '../modules/system/trpc/system.router';
 import { knowledgeRouter } from '../modules/knowledge/trpc/knowledge.router';
@@ -30,12 +33,15 @@ export const appRouter = router({
   upload: uploadRouter,
   payment: paymentRouter,
   wecom: wecomRouter,
+  contactTag: contactTagRouter,
+  copilotTask: copilotTaskRouter,
   wechatKf: wechatKfRouter,
   landingStats: landingStatsRouter,
   product: productRouter,
   order: orderRouter,
   points: pointsRouter,
   employee: employeeRouter,
+  liveCode: liveCodeRouter,
   settings: settingsRouter,
   system: systemRouter,
   knowledge: knowledgeRouter,

@@ -1,0 +1,258 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { BaseService } from '../../../common/base.service';
+import { BusinessException } from '../../../core/exceptions';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { CreateLiveCodePayload, LiveCodeStatus, UpdateLiveCodeInput } from '@wesale/shared';
+import { WecomApiService } from '../../wecom/services/wecom-api.service';
+
+/** state 短码前缀 + 随机段长度（lc_ + 6 位 base36 = 9 字节，远小于企微 30 字节限制） */
+const STATE_PREFIX = 'lc_';
+const STATE_RANDOM_LEN = 6;
+const BASE36 = '0123456789abcdefghijklmnopqrstuvwxyz';
+
+/**
+ * 企微「联系我」活码管理（F8 站外获客）
+ * 管理端 CRUD：创建/编辑联动企微 add/update_contact_way（码面不变），
+ * 停用 = del_contact_way（扫码无法添加，失败不落库防"假停用"）。
+ * 企微凭证未配置时（本地开发）降级为纯本地记录，qrUrl 留空待生成。
+ */
+@Injectable()
+export class LiveCodeService extends BaseService<'liveCode'> {
+  private readonly logger = new Logger(LiveCodeService.name);
+
+  constructor(
+    prisma: PrismaService,
+    private readonly configService: ConfigService,
+    private readonly wecomApiService: WecomApiService,
+  ) {
+    super(prisma, 'liveCode');
+  }
+
+  private hasCredential(): boolean {
+    return Boolean(
+      this.configService.get<string>('WX_WORK_CORP_ID', '') &&
+      this.configService.get<string>('WX_WORK_SECRET', ''),
+    );
+  }
+
+  private async getAccessToken(): Promise<string> {
+    const corpId = this.configService.get<string>('WX_WORK_CORP_ID', '');
+    const secret = this.configService.get<string>('WX_WORK_SECRET', '');
+    return this.wecomApiService.getAccessToken(corpId, secret);
+  }
+
+  /** 生成唯一 state 短码（lc_ + 6 位 base36，查重循环） */
+  async generateState(): Promise<string> {
+    for (let i = 0; i < 10; i++) {
+      let rand = '';
+      for (let j = 0; j < STATE_RANDOM_LEN; j++) {
+        rand += BASE36[Math.floor(Math.random() * BASE36.length)];
+      }
+      const state = `${STATE_PREFIX}${rand}`;
+      const exists = await this.prisma.liveCode.findUnique({ where: { state } });
+      if (!exists) return state;
+    }
+    throw new BusinessException({
+      message: 'state 短码生成冲突，请重试',
+      errorCode: 'LIVECODE_STATE_CONFLICT',
+    });
+  }
+
+  /** 从 get_contact_way 响应取二维码 URL（企微实际返回单对象，文档写数组，两种形状都兼容） */
+  private extractQrUrl(detail: any): string {
+    const cw = detail?.contact_way;
+    return (Array.isArray(cw) ? cw[0]?.qr_code : cw?.qr_code) ?? '';
+  }
+
+  /** 单人/多人由成员数决定（企微行为：多人随机分配接待） */
+  private contactWayType(memberUserids: string[]): number {
+    return memberUserids.length > 1 ? 2 : 1;
+  }
+
+  /** 创建活码：有凭证则同步生成企微「联系我」并落库，失败回删防孤儿配置 */
+  async createWithWecom(data: CreateLiveCodePayload, adminId?: string) {
+    const state = data.state ?? (await this.generateState());
+    const memberUserids = data.memberUserids ?? [];
+
+    if (!this.hasCredential()) {
+      this.logger.warn('企微凭证未配置，活码仅落库（qrUrl 待生成）');
+      return this.model.create({
+        data: {
+          name: data.name,
+          state,
+          contactWayConfigId: '',
+          qrUrl: '',
+          memberUserids,
+          autoTags: data.autoTags ?? [],
+          status: 'ACTIVE',
+          createdById: adminId,
+          updatedById: adminId,
+        },
+      });
+    }
+
+    const accessToken = await this.getAccessToken();
+    const created = await this.wecomApiService.addContactWay(accessToken, {
+      type: this.contactWayType(memberUserids),
+      scene: 2, // 二维码
+      user: memberUserids,
+      state,
+      remark: data.name,
+    });
+    try {
+      const qrUrl = this.extractQrUrl(
+        await this.wecomApiService.getContactWay(accessToken, created.config_id),
+      );
+      return await this.model.create({
+        data: {
+          name: data.name,
+          state,
+          contactWayConfigId: created.config_id,
+          qrUrl,
+          memberUserids,
+          autoTags: data.autoTags ?? [],
+          status: 'ACTIVE',
+          createdById: adminId,
+          updatedById: adminId,
+        },
+      });
+    } catch (err: any) {
+      // 创建成功但查询/落库失败 → 回删企微侧配置，避免孤儿「联系我」堆积
+      try {
+        await this.wecomApiService.delContactWay(accessToken, created.config_id);
+      } catch (delErr: any) {
+        this.logger.warn(`孤儿活码回删失败 config_id=${created.config_id}: ${delErr.message}`);
+      }
+      throw err;
+    }
+  }
+
+  /** 编辑活码：接待成员变更 → update_contact_way（state/configId 不变，码面不变） */
+  async updateWithWecom(id: string, data: UpdateLiveCodeInput, adminId?: string) {
+    const before = await this.model.findUnique({ where: { id } });
+    if (!before) {
+      throw new BusinessException({ message: '活码不存在', errorCode: 'LIVECODE_NOT_FOUND' });
+    }
+
+    const membersChanged =
+      data.memberUserids !== undefined &&
+      JSON.stringify(data.memberUserids) !== JSON.stringify(before.memberUserids);
+
+    if (
+      membersChanged &&
+      before.contactWayConfigId &&
+      before.status === 'ACTIVE' &&
+      this.hasCredential()
+    ) {
+      const accessToken = await this.getAccessToken();
+      // 失败抛错不落库：接待成员没换成但本地显示已换，运营会困惑
+      await this.wecomApiService.updateContactWay(accessToken, {
+        configId: before.contactWayConfigId,
+        type: this.contactWayType(data.memberUserids!),
+        scene: 2,
+        user: data.memberUserids,
+        state: before.state,
+      });
+    }
+
+    return this.model.update({
+      where: { id },
+      data: { ...data, updatedById: adminId },
+    });
+  }
+
+  /** 启停用：停用 = 删企微侧配置（扫码无法添加）；启用 = 重建（码面变化） */
+  async setStatus(id: string, status: LiveCodeStatus, adminId?: string) {
+    const before = await this.model.findUnique({ where: { id } });
+    if (!before) {
+      throw new BusinessException({ message: '活码不存在', errorCode: 'LIVECODE_NOT_FOUND' });
+    }
+
+    if (!this.hasCredential()) {
+      this.logger.warn('企微凭证未配置，启停用仅改本地状态');
+      return this.model.update({
+        where: { id },
+        data: { status, updatedById: adminId },
+      });
+    }
+
+    const accessToken = await this.getAccessToken();
+
+    if (status === 'DISABLED') {
+      if (before.contactWayConfigId) {
+        // 失败抛错不落库：防"以为停了实际没停"
+        await this.wecomApiService.delContactWay(accessToken, before.contactWayConfigId);
+      }
+      return this.model.update({
+        where: { id },
+        data: { status, updatedById: adminId },
+      });
+    }
+
+    // 启用：重新生成企微配置（旧码已删，码面会变化）
+    const created = await this.wecomApiService.addContactWay(accessToken, {
+      type: this.contactWayType(before.memberUserids),
+      scene: 2,
+      user: before.memberUserids,
+      state: before.state,
+      remark: before.name,
+    });
+    try {
+      const qrUrl = this.extractQrUrl(
+        await this.wecomApiService.getContactWay(accessToken, created.config_id),
+      );
+      return await this.model.update({
+        where: { id },
+        data: {
+          status,
+          contactWayConfigId: created.config_id,
+          qrUrl,
+          updatedById: adminId,
+        },
+      });
+    } catch (err: any) {
+      try {
+        await this.wecomApiService.delContactWay(accessToken, created.config_id);
+      } catch (delErr: any) {
+        this.logger.warn(`启用回滚删除失败 config_id=${created.config_id}: ${delErr.message}`);
+      }
+      throw err;
+    }
+  }
+
+  /** 删除活码：尽力删企微侧配置（不阻塞本地删除） */
+  async removeWithWecom(id: string) {
+    const before = await this.model.findUnique({ where: { id } });
+    if (!before) {
+      throw new BusinessException({ message: '活码不存在', errorCode: 'LIVECODE_NOT_FOUND' });
+    }
+
+    if (before.contactWayConfigId && this.hasCredential()) {
+      try {
+        const accessToken = await this.getAccessToken();
+        await this.wecomApiService.delContactWay(accessToken, before.contactWayConfigId);
+      } catch (err: any) {
+        this.logger.warn(
+          `删除活码时企微侧清理失败 config_id=${before.contactWayConfigId}: ${err.message}`,
+        );
+      }
+    }
+    return this.model.delete({ where: { id } });
+  }
+
+  /** 按归因统计添加人数（Contact.utmSource = 活码 state）并附到每行 */
+  async attachAddCounts<T extends { state: string }>(
+    items: T[],
+  ): Promise<(T & { addedCount: number })[]> {
+    if (items.length === 0) return [];
+    const states = items.map((i) => i.state);
+    const groups = await this.prisma.contact.groupBy({
+      by: ['utmSource'],
+      _count: { _all: true },
+      where: { utmSource: { in: states } },
+    });
+    const countByState = new Map(groups.map((g) => [g.utmSource, g._count._all]));
+    return items.map((i) => ({ ...i, addedCount: countByState.get(i.state) ?? 0 }));
+  }
+}

@@ -233,6 +233,36 @@ export class WecomApiService {
   }
 
   /**
+   * 编辑「联系我」活码配置（码面不变，改配置即换接待成员）
+   * POST /cgi-bin/externalcontact/update_contact_way
+   */
+  async updateContactWay(
+    accessToken: string,
+    params: {
+      configId: string;
+      type: number; // 1 单人 / 2 多人
+      scene: number; // 1 在小程序中联系 / 2 通过二维码联系
+      user?: string[];
+      party?: string[];
+      state?: string;
+      remark?: string;
+    },
+  ): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/update_contact_way?access_token=${accessToken}`,
+      {
+        config_id: params.configId,
+        type: params.type,
+        scene: params.scene,
+        user: params.user,
+        party: params.party,
+        state: params.state,
+        remark: params.remark,
+      },
+    );
+  }
+
+  /**
    * 获取「联系我」配置（按 config_id 查询，返回 contact_way[0].qr_code）
    * 注意：此接口为 POST，config_id 走 body
    * POST /cgi-bin/externalcontact/get_contact_way?access_token=TOKEN

@@ -11,6 +11,7 @@ import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
 import { GiftService } from '../modules/points/services/gift.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
+import { LiveCodeService } from '../modules/livecode/services/livecode.service';
 import { RedisService } from '../shared/services/redis.service';
 import { KnowledgeService } from '../modules/knowledge/services/knowledge.service';
 import jwt from 'jsonwebtoken';
@@ -30,6 +31,7 @@ let giftServiceInstance: GiftService | null = null;
 let wechatKfApiServiceInstance: WechatKfApiService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
+let liveCodeServiceInstance: LiveCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
@@ -130,6 +132,17 @@ export const getEmployeeService = (): EmployeeService => {
     throw new Error('EmployeeService 未注册（应在 main.ts 启动时通过 setEmployeeService 注入）');
   }
   return employeeServiceInstance;
+};
+
+export const setLiveCodeService = (service: LiveCodeService) => {
+  liveCodeServiceInstance = service;
+};
+
+export const getLiveCodeService = (): LiveCodeService => {
+  if (!liveCodeServiceInstance) {
+    throw new Error('LiveCodeService 未注册（应在 main.ts 启动时通过 setLiveCodeService 注入）');
+  }
+  return liveCodeServiceInstance;
 };
 
 export const setSettingsService = (service: SettingsService) => {

@@ -146,6 +146,80 @@ export const dashboardRouter = router({
       },
     };
   }),
+
+  /**
+   * 推荐话术策略效果（admin「推荐话术」页）。
+   * 滚动 30 日按策略聚合发送/采纳数与采纳率（与 getOverview 的北极星口径一致：
+   * 强采纳 = sendChatMessage 成功上报）。
+   */
+  getStrategyStats: protectedProcedure.query(async ({ ctx }) => {
+    const since30d = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+
+    const [sentGroups, adoptedGroups] = await Promise.all([
+      ctx.prisma.sendEvent.groupBy({
+        by: ['strategy'],
+        _count: { _all: true },
+        where: { sentAt: { gte: since30d } },
+      }),
+      ctx.prisma.sendEvent.groupBy({
+        by: ['strategy'],
+        _count: { _all: true },
+        where: { sentAt: { gte: since30d }, adopted: true },
+      }),
+    ]);
+
+    const countBy = (groups: { strategy: string | null; _count: { _all: number } }[], s: string) =>
+      groups.find((g) => g.strategy === s)?._count._all ?? 0;
+
+    const strategies = (
+      [
+        ['A_RATIONAL', 'A 理性科普'],
+        ['B_EMOTIONAL', 'B 感性逼单'],
+        ['C_UPSELL', 'C 搭售升级'],
+      ] as const
+    ).map(([key, label]) => {
+      const sent = countBy(sentGroups, key);
+      const adopted = countBy(adoptedGroups, key);
+      return { key, label, sent, adopted, rate: sent > 0 ? adopted / sent : 0 };
+    });
+
+    const sent = strategies.reduce((sum, s) => sum + s.sent, 0);
+    const adopted = strategies.reduce((sum, s) => sum + s.adopted, 0);
+    return { summary: { sent, adopted, rate: sent > 0 ? adopted / sent : 0 }, strategies };
+  }),
+
+  /** 推荐话术最近发送流水（话术快照 + 采纳标记，供 admin 复盘） */
+  listSendEvents: protectedProcedure
+    .input(
+      z
+        .object({
+          page: z.number().int().positive().optional(),
+          pageSize: z.number().int().positive().optional(),
+        })
+        .optional(),
+    )
+    .query(async ({ ctx, input }) => {
+      const page = input?.page ?? 1;
+      const pageSize = input?.pageSize ?? 50;
+      const [items, total] = await Promise.all([
+        ctx.prisma.sendEvent.findMany({
+          orderBy: { sentAt: 'desc' },
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          select: {
+            id: true,
+            strategy: true,
+            msgType: true,
+            adopted: true,
+            contentSnapshot: true,
+            memberUserId: true,
+            sentAt: true,
+          },
+        }),
+        ctx.prisma.sendEvent.count(),
+      ]);
+      return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+    }),
 });
 
 function startOfToday(now: Date): Date {

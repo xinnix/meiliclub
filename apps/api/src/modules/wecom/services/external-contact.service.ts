@@ -13,7 +13,7 @@ interface LiveCodeRecord {
 
 interface TagItem {
   name: string;
-  source: 'CHANNEL' | 'LIVECODE' | 'BEHAVIOR';
+  source: 'CHANNEL' | 'LIVECODE' | 'BEHAVIOR' | 'MANUAL';
   refId?: string;
   at: string;
 }
