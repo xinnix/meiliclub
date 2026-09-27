@@ -84,21 +84,28 @@ pnpm --filter @wesale/database prisma db seed     # 执行 Seed（推荐使用 /
 
 由于 Prisma 7.x 和某些 adapter 配置存在兼容性问题，**推荐使用 SQL 脚本直接创建假数据**：
 
-1. 使用 `/seed-data` command 快速创建假数据（推荐）
-2. 或手动执行 SQL 脚本：
+1. 使用 `/seed-data` command 或根目录脚本一键填充（推荐）：
 
    ```bash
-   # 基础数据（用户、角色、权限）
-   docker exec -i postgres psql -U xinnix -d couponHub < infra/database/prisma/seed-base.sql
-
-   # 业务数据（商户、券模板、订单等）
-   docker exec -i postgres psql -U xinnix -d couponHub < infra/database/prisma/seed-data.sql
+   ./scripts/seed-mock.sh   # 幂等，可反复执行；同时同步 mock 图片到 API 静态目录
    ```
 
-**Seed 脚本位置：**
+2. 或手动按序执行四份 SQL（外键依赖顺序，详见 `/seed-data` skill）：
 
-- `infra/database/prisma/seed-base.sql` - 基础数据（Admin、User、Role、Permission、Todo）
-- `infra/database/prisma/seed-data.sql` - 业务数据（Merchant、CouponTemplate、Order、News、Settlement）
+   ```bash
+   for f in seed-base seed-kf seed-mall seed-copilot; do
+     docker exec -i postgres psql -U xinnix -d wesale -v ON_ERROR_STOP=1 \
+       < infra/database/prisma/$f.sql
+   done
+   ```
+
+**Seed 脚本位置**（mock 人设：皮肤精老刘护肤 IP）：
+
+- `infra/database/prisma/seed-base.sql` - 管理端（Admin、Role、Permission）
+- `infra/database/prisma/seed-kf.sql` - 微信客服链路（访客/会话/消息）
+- `infra/database/prisma/seed-mall.sql` - 商城（商品/礼品/用户/订单/积分）
+- `infra/database/prisma/seed-copilot.sql` - Copilot 层（知识库/复购任务/话术快照）
+- `infra/database/prisma/mock-assets/` - mock 图片源（uploads/ 被 gitignore，由脚本同步）
 
 **测试账号：**
 
