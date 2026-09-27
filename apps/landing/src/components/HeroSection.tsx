@@ -43,7 +43,7 @@ export default function HeroSection() {
             </p>
 
             <p className="mb-5 max-w-xl font-serif text-xl font-medium leading-relaxed text-espresso sm:text-2xl">
-              把买来的流量，变成留下来的老朋友——
+              把一次性的流量，沉淀为一段会生长的关系——
             </p>
 
             <p className="mb-8 max-w-xl font-serif text-base font-normal leading-relaxed text-espresso-soft sm:text-lg">

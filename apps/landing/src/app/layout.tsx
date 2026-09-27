@@ -11,7 +11,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: '如故 Remo — 理解在前，交易在后｜AI 原生私域运营系统',
   description:
-    '如故 Remo，AI 原生私域运营系统：把买来的流量，变成留下来的老朋友。复购不靠优惠，靠记得和理解每一位客户的偏好、顾虑、周期与承诺，在对的时机递上用心的服务与成交。',
+    '如故 Remo，AI 原生私域运营系统：把一次性的流量，沉淀为一段会生长的关系。复购不靠优惠，靠记得和理解每一位客户的偏好、顾虑、周期与承诺，在对的时机递上用心的服务与成交。',
   keywords: [
     '如故',
     'Remo',
@@ -31,13 +31,13 @@ export const metadata: Metadata = {
     siteName: '如故 Remo',
     title: '如故 Remo — 理解在前，交易在后',
     description:
-      '把买来的流量，变成留下来的老朋友。AI 原生私域运营系统：复购不靠优惠，靠用心的服务。',
+      '把一次性的流量，沉淀为一段会生长的关系。AI 原生私域运营系统：复购不靠优惠，靠用心的服务。',
   },
   twitter: {
     card: 'summary_large_image',
     title: '如故 Remo — 理解在前，交易在后',
     description:
-      '把买来的流量，变成留下来的老朋友。AI 原生私域运营系统：复购不靠优惠，靠用心的服务。',
+      '把一次性的流量，沉淀为一段会生长的关系。AI 原生私域运营系统：复购不靠优惠，靠用心的服务。',
   },
   robots: {
     index: true,
