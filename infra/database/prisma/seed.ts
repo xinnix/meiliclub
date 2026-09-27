@@ -264,6 +264,32 @@ async function main() {
       }),
     ),
 
+    // ContactTag（客户标签：聚合查看 + 手动打标）
+    ...(['read', 'write'] as const).map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'contacttag', action } },
+        update: {},
+        create: {
+          resource: 'contacttag',
+          action,
+          description: action === 'read' ? '查看客户标签' : '打标/移除客户标签',
+        },
+      }),
+    ),
+
+    // CopilotTask（跟进任务：督视角查看 + 代处理）
+    ...(['read', 'write'] as const).map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'copilottask', action } },
+        update: {},
+        create: {
+          resource: 'copilottask',
+          action,
+          description: action === 'read' ? '查看跟进任务' : '代处理跟进任务',
+        },
+      }),
+    ),
+
     // Employee CRUD（销售顾问）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({

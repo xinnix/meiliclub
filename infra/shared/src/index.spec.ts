@@ -10,6 +10,8 @@ import {
   AssignRoleSchema,
   BatchAssignRolesSchema,
   ResetPasswordSchema,
+  CreateLiveCodeSchema,
+  UpdateLiveCodeSchema,
 } from './index';
 
 describe('Auth Schemas', () => {
@@ -144,6 +146,41 @@ describe('Role Management Schemas', () => {
   describe('UpdateRoleSchema', () => {
     it('accepts partial update', () => {
       expect(UpdateRoleSchema.parse({ name: 'New Name' })).toEqual({ name: 'New Name' });
+    });
+  });
+});
+
+describe('LiveCode Schemas', () => {
+  describe('CreateLiveCodeSchema', () => {
+    it('accepts minimal input with defaults', () => {
+      const result = CreateLiveCodeSchema.parse({ name: '618 包裹卡' });
+      expect(result.state).toBeUndefined();
+      expect(result.memberUserids).toEqual([]);
+      expect(result.autoTags).toEqual([]);
+    });
+
+    it('normalizes string autoTags to objects', () => {
+      const result = CreateLiveCodeSchema.parse({ name: '门店立牌', autoTags: ['来自门店'] });
+      expect(result.autoTags).toEqual([{ name: '来自门店' }]);
+    });
+
+    it('accepts object autoTags as-is', () => {
+      const result = CreateLiveCodeSchema.parse({
+        name: '门店立牌',
+        autoTags: [{ name: '来自门店', tagId: 'etTAG1' }],
+      });
+      expect(result.autoTags).toEqual([{ name: '来自门店', tagId: 'etTAG1' }]);
+    });
+
+    it('rejects name over 50 chars', () => {
+      expect(() => CreateLiveCodeSchema.parse({ name: 'x'.repeat(51) })).toThrow();
+    });
+  });
+
+  describe('UpdateLiveCodeSchema', () => {
+    it('normalizes string autoTags and accepts partial update', () => {
+      const result = UpdateLiveCodeSchema.parse({ name: '新名称', autoTags: ['VIP'] });
+      expect(result).toEqual({ name: '新名称', autoTags: [{ name: 'VIP' }] });
     });
   });
 });

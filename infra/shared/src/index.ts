@@ -151,6 +151,14 @@ export const PERMISSIONS = {
     UPDATE: 'livecode:update',
     DELETE: 'livecode:delete',
   },
+  CONTACTTAG: {
+    READ: 'contacttag:read',
+    WRITE: 'contacttag:write',
+  },
+  COPILOTTASK: {
+    READ: 'copilottask:read',
+    WRITE: 'copilottask:write',
+  },
   EMPLOYEE: {
     CREATE: 'employee:create',
     READ: 'employee:read',
@@ -754,16 +762,22 @@ export const AdjustPointsSchema = z.object({
 
 export const LiveCodeStatusSchema = z.enum(['ACTIVE', 'DISABLED']);
 
+/** 自动标签归一：兼容 string[]（Select mode="tags" 原始值）与 [{name, tagId?}] 两种入参 */
+const AutoTagsSchema = z.preprocess(
+  (v) =>
+    Array.isArray(v) && v.length > 0 && v.every((item) => typeof item === 'string')
+      ? (v as string[]).map((name) => ({ name }))
+      : v,
+  z.array(z.object({ name: z.string(), tagId: z.string().optional() })),
+);
+
 export const CreateLiveCodeSchema = z.object({
   name: z.string().min(1, '名称不能为空').max(50),
-  state: z.string().min(1).max(30, 'state 短码 ≤30 字节（企微限制）'),
+  state: z.string().min(1).max(30, 'state 短码 ≤30 字节（企微限制）').optional(),
   contactWayConfigId: z.string().optional(),
   qrUrl: z.string().optional(),
   memberUserids: z.array(z.string()).optional().default([]),
-  autoTags: z
-    .array(z.object({ name: z.string(), tagId: z.string().optional() }))
-    .optional()
-    .default([]),
+  autoTags: AutoTagsSchema.optional().default([]),
 });
 
 export const UpdateLiveCodeSchema = z.object({
@@ -772,7 +786,7 @@ export const UpdateLiveCodeSchema = z.object({
   contactWayConfigId: z.string().nullable().optional(),
   qrUrl: z.string().nullable().optional(),
   memberUserids: z.array(z.string()).optional(),
-  autoTags: z.array(z.object({ name: z.string(), tagId: z.string().optional() })).optional(),
+  autoTags: AutoTagsSchema.optional(),
 });
 
 // ============================================
@@ -794,6 +808,8 @@ export type UpdateAddressInput = z.infer<typeof UpdateAddressSchema>;
 export type LiveCodeStatus = z.infer<typeof LiveCodeStatusSchema>;
 export type CreateLiveCodeInput = z.infer<typeof CreateLiveCodeSchema>;
 export type UpdateLiveCodeInput = z.infer<typeof UpdateLiveCodeSchema>;
+/** 输入形状（default 字段可省略），供 service/router 入参使用 */
+export type CreateLiveCodePayload = z.input<typeof CreateLiveCodeSchema>;
 
 // 积分商城类型导出
 export type GiftStatus = z.infer<typeof GiftStatusSchema>;
