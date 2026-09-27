@@ -73,3 +73,6 @@ uploads/
 # Screenshots
 landing-refactor.png
 landing-stats-admin.png
+
+# Claude Code local worktrees
+.claude/worktrees/
