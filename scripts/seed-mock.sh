@@ -7,9 +7,10 @@
 #   POSTGRES_CONTAINER=pg DB_NAME=wesale ./scripts/seed-mock.sh
 #
 # 执行顺序（外键依赖决定）：
-#   1. seed-base.sql  管理员/角色/权限（admin 登录用）
-#   2. seed-kf.sql    微信客服链路：访客/会话/消息（Copilot 联调用）
-#   3. seed-mall.sql  商城业务：商品/用户/地址/订单（商城与仪表盘用）
+#   1. seed-base.sql     管理员/角色/权限（admin 登录用）
+#   2. seed-kf.sql       微信客服链路：访客/会话/消息（Copilot 联调用）
+#   3. seed-mall.sql     商城业务：商品/礼品/用户/地址/订单/积分（商城与仪表盘用）
+#   4. seed-copilot.sql  Copilot 层：知识库/复购任务/话术快照/顾问（侧边栏与 KF 用）
 # ============================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -37,20 +38,33 @@ if ! docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -c 'SELECT 1' 
   exit 1
 fi
 
-for f in seed-base.sql seed-kf.sql seed-mall.sql; do
+for f in seed-base.sql seed-kf.sql seed-mall.sql seed-copilot.sql; do
   echo "▶ 执行 $SEED_DIR/$f"
   docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
     --set=ON_ERROR_STOP=1 -q < "$SEED_DIR/$f"
 done
 
+# 同步 mock 图片到 API 静态目录（uploads/ 被 gitignore，源文件在 mock-assets/ 追踪）
+if [[ -d "$SEED_DIR/mock-assets" ]]; then
+  mkdir -p apps/api/uploads/mock
+  cp -R "$SEED_DIR/mock-assets/"* apps/api/uploads/mock/
+  echo "▶ mock 图片已同步到 apps/api/uploads/mock/"
+fi
+
 echo "✅ mock 数据填充完成，当前数据量："
 docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -t -A -F '  ' -c "
 SELECT 'admins                ', COUNT(*) FROM admins
 UNION ALL SELECT 'products              ', COUNT(*) FROM products
+UNION ALL SELECT 'gifts                 ', COUNT(*) FROM gifts
 UNION ALL SELECT 'users                 ', COUNT(*) FROM users
 UNION ALL SELECT 'addresses             ', COUNT(*) FROM addresses
+UNION ALL SELECT 'membership_levels     ', COUNT(*) FROM membership_levels
 UNION ALL SELECT 'orders                ', COUNT(*) FROM orders
+UNION ALL SELECT 'points_ledgers        ', COUNT(*) FROM points_ledgers
 UNION ALL SELECT 'contacts              ', COUNT(*) FROM contacts
 UNION ALL SELECT 'conversation_sessions ', COUNT(*) FROM conversation_sessions
 UNION ALL SELECT 'conversation_messages ', COUNT(*) FROM conversation_messages
+UNION ALL SELECT 'knowledge_nodes       ', COUNT(*) FROM knowledge_nodes
+UNION ALL SELECT 'copilot_tasks         ', COUNT(*) FROM copilot_tasks
+UNION ALL SELECT 'coupon_templates      ', COUNT(*) FROM coupon_templates
 ORDER BY 1;"
