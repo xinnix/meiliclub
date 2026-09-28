@@ -152,6 +152,7 @@ export class SettingsService implements OnModuleInit {
       derivedOnly: !!f.derivedOnly,
       isSet,
       source,
+      options: f.options,
       help: f.help,
       placeholder: f.placeholder,
     };

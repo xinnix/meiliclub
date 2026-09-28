@@ -20,6 +20,8 @@ export interface SettingFieldDef {
   optional?: boolean;
   /** 仅展示，由 PUBLIC_API_URL 派生（如支付回调 URL），无需手填 */
   derivedOnly?: boolean;
+  /** 枚举取值：配置后前端渲染为下拉选项而非输入框 */
+  options?: { label: string; value: string }[];
   help?: string;
   placeholder?: string;
 }
@@ -419,7 +421,11 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '存储策略',
         type: 'text',
         isSecret: false,
-        help: 'local（本地磁盘）或 aliyun-oss',
+        options: [
+          { label: '本地磁盘（local）', value: 'local' },
+          { label: '阿里云 OSS（aliyun-oss）', value: 'aliyun-oss' },
+        ],
+        help: '选 local 时文件存服务器磁盘（SERVER_URL 提供访问地址）；选 aliyun-oss 需填写下方 OSS 配置',
       },
       {
         key: 'OSS_ACCESS_KEY_ID',
@@ -555,6 +561,8 @@ export interface SettingFieldView {
   maskedValue?: string;
   /** 非敏感值的当前值 */
   value?: string;
+  /** 枚举取值（前端渲染为下拉） */
+  options?: { label: string; value: string }[];
   help?: string;
   placeholder?: string;
 }
