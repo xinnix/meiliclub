@@ -51,13 +51,12 @@ const fields: FieldDefinition[] = [
   {
     key: 'priceFen',
     label: '价格（元）',
-    type: 'number',
-    required: true,
-    tooltip: '以元为单位输入，系统内部以分存储',
+    type: 'custom',
     render: () => (
       <Form.Item
         name="priceFen"
         label="价格（元）"
+        tooltip="以元为单位输入，系统内部以分存储"
         rules={[{ required: true, message: '请输入价格' }]}
         getValueProps={(v) => ({ value: typeof v === 'number' ? v / 100 : v })}
         normalize={(v) => Math.round(v * 100)}
@@ -75,12 +74,12 @@ const fields: FieldDefinition[] = [
   {
     key: 'originalPriceFen',
     label: '原价（元）',
-    type: 'number',
-    tooltip: '划线价，用于展示优惠',
+    type: 'custom',
     render: () => (
       <Form.Item
         name="originalPriceFen"
         label="原价（元）"
+        tooltip="划线价，用于展示优惠"
         getValueProps={(v) => ({ value: typeof v === 'number' ? v / 100 : v })}
         normalize={(v) => (v === null || v === undefined ? v : Math.round(v * 100))}
       >

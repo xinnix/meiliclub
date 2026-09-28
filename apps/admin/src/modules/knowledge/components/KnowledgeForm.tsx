@@ -1,4 +1,4 @@
-import { Input } from 'antd';
+import { Form, Input } from 'antd';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
@@ -44,7 +44,11 @@ const fields: FieldDefinition[] = [
     key: 'metadata',
     label: '元数据（JSON，可选）',
     type: 'custom',
-    render: () => <MetadataInput />,
+    render: () => (
+      <Form.Item name="metadata" label="元数据（JSON，可选）">
+        <MetadataInput />
+      </Form.Item>
+    ),
   },
   {
     key: 'status',

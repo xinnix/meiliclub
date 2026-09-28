@@ -21,7 +21,7 @@ export type FieldType =
   | 'upload' // 单图上传
   | 'uploadMultiple' // 多图上传
   | 'richText' // 富文本编辑
-  | 'custom'; // 自定义类型
+  | 'custom'; // 自定义完全接管：render 必须自带 Form.Item（负责 name/label/校验）
 
 /**
  * Select 选项

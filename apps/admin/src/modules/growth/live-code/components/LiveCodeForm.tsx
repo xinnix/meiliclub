@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Select } from 'antd';
+import { Form, Select } from 'antd';
 import { useList } from '@refinedev/core';
 import { StandardForm } from '../../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../../shared/components/StandardForm';
@@ -44,14 +44,21 @@ export function LiveCodeForm({ form, isEdit }: FormProps) {
       tooltip: '多人时企微随机分配接待；编辑保存后二维码码面不变',
       rules: [{ type: 'array', required: true, message: '请选择至少一名接待成员' }],
       render: () => (
-        <Select
-          mode="multiple"
-          options={memberOptions}
-          placeholder="选择企微成员（来自员工管理）"
-          allowClear
-          showSearch
-          optionFilterProp="label"
-        />
+        <Form.Item
+          name="memberUserids"
+          label="接待成员"
+          tooltip="多人时企微随机分配接待；编辑保存后二维码码面不变"
+          rules={[{ type: 'array', required: true, message: '请选择至少一名接待成员' }]}
+        >
+          <Select
+            mode="multiple"
+            options={memberOptions}
+            placeholder="选择企微成员（来自员工管理）"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+          />
+        </Form.Item>
       ),
     },
     {
@@ -60,12 +67,18 @@ export function LiveCodeForm({ form, isEdit }: FormProps) {
       type: 'custom',
       tooltip: '客户扫码添加好友后自动写入画像标签（Contact.tags），随归因生效',
       render: () => (
-        <Select
-          mode="tags"
-          placeholder="输入标签名后回车，如：来自包裹卡"
-          tokenSeparators={[',']}
-          open={false}
-        />
+        <Form.Item
+          name="autoTags"
+          label="自动标签"
+          tooltip="客户扫码添加好友后自动写入画像标签（Contact.tags），随归因生效"
+        >
+          <Select
+            mode="tags"
+            placeholder="输入标签名后回车，如：来自包裹卡"
+            tokenSeparators={[',']}
+            open={false}
+          />
+        </Form.Item>
       ),
     },
   ];

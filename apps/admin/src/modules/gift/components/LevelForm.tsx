@@ -14,13 +14,12 @@ const fields: FieldDefinition[] = [
   {
     key: 'minPaidAmountFen',
     label: '累计消费门槛（元）',
-    type: 'number',
-    required: true,
-    tooltip: '累计支付达到该金额（元）即匹配此等级，系统内部以分存储',
+    type: 'custom',
     render: () => (
       <Form.Item
         name="minPaidAmountFen"
         label="累计消费门槛（元）"
+        tooltip="累计支付达到该金额（元）即匹配此等级，系统内部以分存储"
         rules={[{ required: true, message: '请输入消费门槛' }]}
         getValueProps={(v) => ({ value: typeof v === 'number' ? v / 100 : v })}
         normalize={(v) => Math.round(v * 100)}

@@ -49,6 +49,12 @@ function FormFieldItem({
     return null;
   }
 
+  // custom 类型：render 完全接管字段（render 自带 Form.Item，负责 name/label/校验），
+  // 避免双层 Form.Item 嵌套导致 label 重复与值路径错乱
+  if (field.type === 'custom' && field.render) {
+    return <>{field.render(field, form)}</>;
+  }
+
   return (
     <Form.Item
       name={field.key}
