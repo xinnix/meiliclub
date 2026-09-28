@@ -25,12 +25,11 @@ interface WecomConfig {
   id: string;
   name: string;
   corpId: string;
-  agentId: number;
-  secret: string;
   token: string;
   encodingAESKey: string;
   description?: string;
   isActive: boolean;
+  callbackUrl?: string;
   createdAt: Date;
 }
 
@@ -56,7 +55,6 @@ export const WecomConfigListPage = () => {
   });
 
   const result = tableQuery.data;
-  const baseUrl = window.location.origin;
 
   const handleCreate = () => {
     setEditingRecord(null);
@@ -70,8 +68,6 @@ export const WecomConfigListPage = () => {
     form.setFieldsValue({
       name: record.name,
       corpId: record.corpId,
-      agentId: record.agentId,
-      secret: '',
       token: record.token,
       encodingAESKey: record.encodingAESKey,
       description: record.description,
@@ -86,7 +82,6 @@ export const WecomConfigListPage = () => {
 
       if (editingRecord) {
         const updateData: any = { ...values };
-        if (!updateData.secret) delete updateData.secret;
 
         update(
           { resource: 'wecom.config', id: editingRecord.id, values: updateData },
@@ -130,9 +125,9 @@ export const WecomConfigListPage = () => {
     );
   };
 
-  const copyCallbackUrl = (id: string) => {
-    const url = `${baseUrl}/api/wecom/callback/${id}`;
-    navigator.clipboard.writeText(url);
+  const copyCallbackUrl = (record: WecomConfig) => {
+    if (!record.callbackUrl) return;
+    navigator.clipboard.writeText(record.callbackUrl);
     message.success('回调 URL 已复制');
   };
 
@@ -149,17 +144,6 @@ export const WecomConfigListPage = () => {
       render: (corpId: string) => <Text copyable={{ text: corpId }}>{corpId}</Text>,
     },
     {
-      title: 'AgentId',
-      dataIndex: 'agentId',
-      width: 100,
-    },
-    {
-      title: 'Secret',
-      dataIndex: 'secret',
-      width: 120,
-      render: (secret: string) => <Tag color="orange">{secret}</Tag>,
-    },
-    {
       title: '状态',
       dataIndex: 'isActive',
       width: 80,
@@ -173,13 +157,14 @@ export const WecomConfigListPage = () => {
       render: (_: any, record: WecomConfig) => (
         <Space size="small">
           <Text style={{ maxWidth: 150, fontSize: 12 }} ellipsis>
-            {baseUrl}/api/wecom/callback/{record.id}
+            {record.callbackUrl || '需先在平台参数填写公网 API 地址'}
           </Text>
           <Button
             size="small"
             type="link"
             icon={<CopyOutlined />}
-            onClick={() => copyCallbackUrl(record.id)}
+            disabled={!record.callbackUrl}
+            onClick={() => copyCallbackUrl(record)}
           />
         </Space>
       ),
@@ -211,7 +196,8 @@ export const WecomConfigListPage = () => {
             <Col>
               <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>企业微信应用配置</h1>
               <div style={{ fontSize: 14, color: '#999', marginTop: 8 }}>
-                管理企业微信应用配置，配置回调 URL 后即可接收消息和事件
+                管理消息接收端点（Token / EncodingAESKey）与侧边栏接待白名单；发消息凭据在 系统设置
+                → 平台参数 → 企业微信（主应用）维护
               </div>
             </Col>
             <Col>
@@ -257,7 +243,7 @@ export const WecomConfigListPage = () => {
             cancelText="取消"
             width={600}
           >
-            <WecomConfigForm form={form} isEdit={!!editingRecord} />
+            <WecomConfigForm form={form} />
           </Modal>
         </Card>
       </List>

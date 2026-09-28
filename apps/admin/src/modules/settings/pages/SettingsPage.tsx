@@ -220,7 +220,7 @@ export const SettingsPage = () => {
                 type="warning"
                 showIcon
                 style={{ marginBottom: 12 }}
-                message="企微自建应用的「接收消息」回调另在 系统设置 → 应用配置 页按应用单独维护（含 Token/EncodingAESKey）。"
+                message="此处仅维护主应用凭据（发消息、活码、JS-SDK）；消息接收回调的 Token/EncodingAESKey 在 企业微信 → 应用配置 页按应用维护。"
               />
             )}
 
@@ -248,29 +248,31 @@ export const SettingsPage = () => {
               </div>
             ))}
 
-            {(g.key === 'kf' || g.key === 'wecom' || g.key === 'sidebar') && (
+            {g.key === 'kf' && (
               <div style={{ marginTop: 8, padding: 12, background: '#fafafa', borderRadius: 6 }}>
                 <Typography.Text strong style={{ fontSize: 13 }}>
                   需在第三方平台填写的回调 URL（点击复制）
                 </Typography.Text>
                 <div style={{ marginTop: 8 }}>
-                  {callbackUrls(publicOrigin).map((c) => (
-                    <div key={c.key} style={{ marginBottom: 6 }}>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {c.label}（{c.whereToFill}）：
-                      </Typography.Text>
-                      <br />
-                      {c.url ? (
-                        <Typography.Text copyable={{ icon: <CopyOutlined /> }} code>
-                          {c.url}
+                  {callbackUrls(publicOrigin)
+                    .filter((c) => c.group === g.key)
+                    .map((c) => (
+                      <div key={c.key} style={{ marginBottom: 6 }}>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          {c.label}（{c.whereToFill}）：
                         </Typography.Text>
-                      ) : (
-                        <Typography.Text type="warning" style={{ fontSize: 12 }}>
-                          请先在「基础」分组填写公网 API 地址
-                        </Typography.Text>
-                      )}
-                    </div>
-                  ))}
+                        <br />
+                        {c.url ? (
+                          <Typography.Text copyable={{ icon: <CopyOutlined /> }} code>
+                            {c.url}
+                          </Typography.Text>
+                        ) : (
+                          <Typography.Text type="warning" style={{ fontSize: 12 }}>
+                            请先在「基础」分组填写公网 API 地址
+                          </Typography.Text>
+                        )}
+                      </div>
+                    ))}
                 </div>
               </div>
             )}

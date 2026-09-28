@@ -1,11 +1,10 @@
-import { Form, Input, InputNumber, Switch } from 'antd';
+import { Form, Input, Switch } from 'antd';
 
 interface WecomConfigFormProps {
   form: any;
-  isEdit: boolean;
 }
 
-export const WecomConfigForm = ({ form, isEdit }: WecomConfigFormProps) => {
+export const WecomConfigForm = ({ form }: WecomConfigFormProps) => {
   return (
     <Form form={form} layout="vertical">
       <Form.Item
@@ -25,24 +24,9 @@ export const WecomConfigForm = ({ form, isEdit }: WecomConfigFormProps) => {
       </Form.Item>
 
       <Form.Item
-        name="agentId"
-        label="应用 AgentId"
-        rules={[{ required: true, message: '请输入 AgentId' }]}
-      >
-        <InputNumber placeholder="例如：1000002" style={{ width: '100%' }} min={1} />
-      </Form.Item>
-
-      <Form.Item
-        name="secret"
-        label="应用 Secret"
-        rules={[{ required: !isEdit, message: '请输入 Secret' }]}
-      >
-        <Input.Password placeholder={isEdit ? '留空则不修改' : '请输入 Secret'} />
-      </Form.Item>
-
-      <Form.Item
         name="token"
         label="回调 Token"
+        extra="企微管理后台 → 应用管理 → 自建应用 → 接收消息 页生成"
         rules={[{ required: true, message: '请输入回调 Token' }]}
       >
         <Input placeholder="在企业微信后台配置的 Token" />
@@ -51,6 +35,7 @@ export const WecomConfigForm = ({ form, isEdit }: WecomConfigFormProps) => {
       <Form.Item
         name="encodingAESKey"
         label="EncodingAESKey"
+        extra="同上，43 个字符"
         rules={[
           { required: true, message: '请输入 EncodingAESKey' },
           { len: 43, message: 'EncodingAESKey 必须为 43 个字符' },
