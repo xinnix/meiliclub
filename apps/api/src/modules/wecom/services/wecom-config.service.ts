@@ -8,17 +8,10 @@ export class WecomConfigService extends BaseService<'wecomConfig'> {
     super(prisma, 'wecomConfig');
   }
 
-  async findByCorpIdAndAgentId(corpId: string, agentId: number) {
-    return this.model.findFirst({
-      where: { corpId, agentId, isActive: true },
-    });
-  }
-
   maskSecret(config: any): any {
     if (!config) return config;
     return {
       ...config,
-      secret: this.maskValue(config.secret),
       encodingAESKey: this.maskValue(config.encodingAESKey),
     };
   }

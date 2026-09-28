@@ -1,25 +1,21 @@
 import { z } from 'zod';
-import {
-  CreateWecomConfigSchema,
-  UpdateWecomConfigSchema,
-  SendMessageSchema,
-  SendKfMessageSchema,
-  SyncKfMessageSchema,
-} from '@wesale/shared';
+import { CreateWecomConfigSchema, UpdateWecomConfigSchema } from '@wesale/shared';
 import { createCrudRouterWithCustom, createReadOnlyRouter } from '../../../trpc/trpc.helper';
-import { permissionProcedure, protectedProcedure, getWecomApiService } from '../../../trpc/trpc';
+import { permissionProcedure, protectedProcedure, getSettingsService } from '../../../trpc/trpc';
 
 const maskSecret = (value: string): string => {
   if (!value || value.length <= 4) return '****';
   return `${value.slice(0, 4)}****`;
 };
 
+/** 脱敏 EncodingAESKey 并附上由 PUBLIC_API_URL 派生的回调 URL（与应用配置页复制的一致） */
 const maskConfig = (record: any): any => {
   if (!record) return record;
+  const base = getSettingsService().get('PUBLIC_API_URL');
   return {
     ...record,
-    secret: maskSecret(record.secret),
     encodingAESKey: maskSecret(record.encodingAESKey),
+    callbackUrl: base ? `${base.replace(/\/+$/, '')}/api/wecom/callback/${record.id}` : '',
   };
 };
 
@@ -158,102 +154,4 @@ export const wecomRouter = {
   config: configRouter,
   message: messageRouter,
   event: eventRouter,
-
-  // 发送应用消息
-  sendMessage: protectedProcedure.input(SendMessageSchema).mutation(async ({ ctx, input }) => {
-    const config = await ctx.prisma.wecomConfig.findUnique({
-      where: { id: input.configId },
-    });
-    if (!config) throw new Error('WecomConfig 不存在');
-
-    const accessToken = await getWecomApiService().getAccessToken(config.corpId, config.secret);
-
-    const msgBody: Record<string, any> = {
-      touser: input.toUser,
-      toparty: input.toParty,
-      totag: input.toTag,
-      msgtype: input.msgType,
-      agentid: config.agentId,
-      [input.msgType]: input.content,
-    };
-
-    const result = await getWecomApiService().sendMessage(accessToken, msgBody);
-
-    await ctx.prisma.wecomMessage.create({
-      data: {
-        configId: input.configId,
-        direction: 'sent',
-        msgType: input.msgType,
-        toUser: input.toUser,
-        content: JSON.stringify(input.content),
-      },
-    });
-
-    return result;
-  }),
-
-  // 发送客服消息
-  sendKfMessage: protectedProcedure.input(SendKfMessageSchema).mutation(async ({ ctx, input }) => {
-    const config = await ctx.prisma.wecomConfig.findUnique({
-      where: { id: input.configId },
-    });
-    if (!config) throw new Error('WecomConfig 不存在');
-
-    const accessToken = await getWecomApiService().getAccessToken(config.corpId, config.secret);
-
-    const msgBody: Record<string, any> = {
-      kf_account: input.kfAccount,
-      external_userid: input.toUser,
-      msgtype: input.msgType,
-      [input.msgType]: input.content,
-    };
-
-    const result = await getWecomApiService().sendKfMessage(accessToken, msgBody);
-
-    await ctx.prisma.wecomMessage.create({
-      data: {
-        configId: input.configId,
-        direction: 'sent',
-        msgType: input.msgType,
-        toUser: input.toUser,
-        content: JSON.stringify(input.content),
-      },
-    });
-
-    return result;
-  }),
-
-  // 获取客服账号列表
-  getKfAccounts: protectedProcedure
-    .input(
-      z.object({
-        configId: z.string().min(1),
-      }),
-    )
-    .query(async ({ ctx, input }) => {
-      const config = await ctx.prisma.wecomConfig.findUnique({
-        where: { id: input.configId },
-      });
-      if (!config) throw new Error('WecomConfig 不存在');
-
-      const accessToken = await getWecomApiService().getAccessToken(config.corpId, config.secret);
-      return await getWecomApiService().getKfAccountList(accessToken);
-    }),
-
-  // 同步客服消息
-  syncKfMessages: protectedProcedure.input(SyncKfMessageSchema).query(async ({ ctx, input }) => {
-    const config = await ctx.prisma.wecomConfig.findUnique({
-      where: { id: input.configId },
-    });
-    if (!config) throw new Error('WecomConfig 不存在');
-
-    const accessToken = await getWecomApiService().getAccessToken(config.corpId, config.secret);
-    return await getWecomApiService().syncKfMessage(
-      accessToken,
-      input.openKfId,
-      input.cursor,
-      input.token,
-      input.limit,
-    );
-  }),
 };

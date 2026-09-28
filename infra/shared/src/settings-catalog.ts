@@ -174,8 +174,9 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'wecom',
-    label: '企业微信',
-    description: '自建应用凭证（发消息、活码、JS-SDK 签名）',
+    label: '企业微信（主应用）',
+    description:
+      '发消息、活码、JS-SDK/OAuth 的主应用凭据；消息接收回调在「企业微信 → 应用配置」按应用维护',
     guideLabel: '企业微信管理后台',
     guideUrl: 'https://work.weixin.qq.com',
     fields: [
@@ -184,7 +185,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '企业 ID（CorpID）',
         type: 'text',
         isSecret: false,
-        help: '「我的企业 → 企业信息」页最下方',
+        help: '「我的企业 → 企业信息」页最下方；仅用于调用企微 API（发消息、活码、OAuth），与消息回调无关',
       },
       {
         key: 'WX_WORK_SECRET',
@@ -199,20 +200,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: '自建应用详情页的 AgentId',
-      },
-      {
-        key: 'WX_WORK_TOKEN',
-        label: '接收消息 Token',
-        type: 'secret',
-        isSecret: true,
-        help: '自建应用「接收消息」页生成；与「企微配置」页中该应用的 Token 一致',
-      },
-      {
-        key: 'WX_WORK_ENCODING_AES_KEY',
-        label: '接收消息 EncodingAESKey',
-        type: 'secret',
-        isSecret: true,
-        help: '同上，与「企微配置」页中该应用的 EncodingAESKey 一致',
       },
       {
         key: 'WX_WORK_CONTACT_CARD_USERID',
@@ -521,25 +508,20 @@ export const DERIVED_SETTINGS: Record<string, (apiOrigin: string) => string> = {
   SERVER_URL: (b) => b,
 };
 
-/** 仅展示用的回调 URL 模板（供复制粘贴到第三方平台后台） */
+/** 仅展示用的回调 URL 模板（供复制粘贴到第三方平台后台）；group 标注归属的平台参数分组 */
 export const DISPLAY_CALLBACK_TEMPLATES: {
   key: string;
+  group: string;
   label: string;
   path: string;
   whereToFill: string;
 }[] = [
   {
     key: 'kf',
+    group: 'kf',
     label: '微信客服回调 URL',
     path: '/api/wechat-kf/callback',
     whereToFill: '企业微信管理后台 → 微信客服 → API 接入 → 回调配置',
-  },
-  {
-    key: 'wecom',
-    label: '企微应用回调 URL',
-    path: '/api/wecom/callback/:configId',
-    whereToFill:
-      '企业微信管理后台 → 应用管理 → 自建应用 → 接收消息（:configId 为「企微配置」页记录 ID）',
   },
 ];
 
