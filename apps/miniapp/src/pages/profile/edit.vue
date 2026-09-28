@@ -7,10 +7,7 @@ import { API_CONFIG } from '@/config/api'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '编辑资料',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -134,20 +131,7 @@ async function getPhoneNumber(event: any) {
 
       if (phoneNumber) {
         userInfo.value.phone = phoneNumber
-
-        // 立即保存到数据库
-        await uni.request({
-          url: `${API_CONFIG.baseURL}/auth/me`,
-          method: 'POST',
-          header: {
-            Authorization: `Bearer ${token}`,
-          },
-          data: {
-            phone: phoneNumber,
-          },
-        })
-
-        // 更新本地存储
+        // 手机号已由后端 getPhoneNumber 接口落库，这里只更新本地状态
         uni.setStorageSync('userInfo', userInfo.value)
         uni.showToast({ title: '手机号授权成功', icon: 'success' })
       } else {
@@ -155,7 +139,9 @@ async function getPhoneNumber(event: any) {
         throw new Error('授权失败：未获取到手机号')
       }
     } else {
-      throw new Error('授权失败')
+      // 透传后端错误信息（如微信侧 invalid code），便于排查
+      const errMsg = (res.data as any)?.message
+      throw new Error(errMsg || '授权失败')
     }
   } catch (error: any) {
     uni.showToast({ title: error.message || '授权失败', icon: 'none' })
@@ -208,6 +194,7 @@ async function handleSave() {
 
 <template>
   <view class="edit-page">
+    <AppNavBar title="编辑资料" />
     <!-- 内容区域 -->
     <view class="content">
       <!-- 头像区域 -->
