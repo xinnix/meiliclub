@@ -110,13 +110,26 @@ export const SettingsPage = () => {
 
   const renderField = (f: SettingFieldView) => {
     if (f.derivedOnly) {
+      if (f.isSet && f.value) {
+        return (
+          <Input
+            value={f.value}
+            disabled
+            suffix={
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                自动生成
+              </Typography.Text>
+            }
+          />
+        );
+      }
       return (
         <Input
-          value={f.value ?? ''}
+          placeholder="未派生：请先在「基础」分组填写公网 API 地址并保存"
           disabled
           suffix={
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              自动生成
+            <Typography.Text type="warning" style={{ fontSize: 12 }}>
+              未配置
             </Typography.Text>
           }
         />
@@ -215,7 +228,7 @@ export const SettingsPage = () => {
               <div key={f.key} style={{ marginBottom: 14 }}>
                 <Space size={4} align="baseline">
                   <Typography.Text strong={f.isSecret}>{f.label}</Typography.Text>
-                  {f.isSet && !f.derivedOnly && (
+                  {f.isSet && (
                     <Badge
                       status={f.source === 'db' ? 'success' : 'default'}
                       text={
