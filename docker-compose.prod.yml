@@ -32,6 +32,9 @@ services:
       # WX_PAY_PRIVATE_KEY_PATH=/app/certs/apiclient_key.pem
       # WX_PAY_PUBLIC_KEY_PATH=/app/certs/wechatpay_public_key.pem
       - ./certs:/app/certs:ro
+      # 本地存储上传目录（FILE_STORAGE_PROVIDER=local 时使用）
+      # 不挂载则图片存于容器可写层，镜像更新即丢失
+      - ./uploads:/app/uploads
     restart: unless-stopped
     networks:
       - app-network
