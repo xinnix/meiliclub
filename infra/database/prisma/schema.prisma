@@ -226,8 +226,6 @@ model WecomConfig {
   id             String   @id @default(cuid())
   name           String
   corpId         String
-  agentId        Int
-  secret         String
   token          String
   encodingAESKey String
   description    String?
@@ -244,7 +242,6 @@ model WecomConfig {
   createdBy Admin? @relation("WecomConfigCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("WecomConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  @@unique([corpId, agentId])
   @@index([corpId])
   @@index([isActive])
   @@map("wecom_configs")
