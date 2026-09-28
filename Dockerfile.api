@@ -12,6 +12,7 @@ FROM base AS deps
 # 仅复制配置文件，利用 Docker 缓存层
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/api/package.json ./apps/api/
+COPY apps/sidebar/package.json ./apps/sidebar/
 COPY infra/database/package.json ./infra/database/
 COPY infra/shared/package.json ./infra/shared/
 
@@ -30,6 +31,9 @@ RUN pnpm --filter @wesale/shared build
 
 # 3. 编译 API 项目
 RUN pnpm --filter @wesale/api build
+
+# 4. 构建侧边栏 H5（api 容器同域托管于 /sidebar/，见 main.ts）
+RUN pnpm --filter @wesale/sidebar build
 
 # --- Stage 4: Deployer (生产环境提取) ---
 FROM node:22-alpine AS deployer
@@ -81,6 +85,10 @@ COPY --from=deployer /out/node_modules ./node_modules
 
 # 2. 从 builder 阶段拷贝编译后的产物（pnpm deploy 不会包含编译文件）
 COPY --from=builder /app/apps/api/dist ./dist
+
+# 2a. 侧边栏 H5 静态资源：main.ts 同域托管 /sidebar/
+# 容器内 main.js 位于 /app/dist → path.resolve(__dirname, '../../sidebar/dist') = /sidebar/dist
+COPY --from=builder /app/apps/sidebar/dist /sidebar/dist
 
 # 3. 拷贝完整的 Prisma Schema 以便在生产环境运行迁移（必须在 node_modules 拷贝前）
 # 包含 migrations 目录，用于 prisma migrate deploy

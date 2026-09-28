@@ -82,6 +82,7 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 
 - **CI 只保留质量关卡**：type-check / lint / test / security-audit / build-and-push（`migrate` job 已移除，不再需要 `PROD_DATABASE_URL` secret）
 - **迁移在部署时执行**：容器 entrypoint（`apps/api/entrypoint-final.sh`）启动时自动 `prisma migrate deploy`——含 DB 连通预检（5s 快速失败）、三级 Prisma CLI 查找兜底；设 `SKIP_MIGRATION=true` 可跳过迁移
+- **sidebar H5 无独立镜像，随 api 镜像发布**（2026-09-28）：Dockerfile.api 构建 `apps/sidebar` 并 COPY 至容器 `/sidebar/dist`，由 main.ts 同域托管于 `/sidebar/`；生产更新随 `docker compose pull api` 生效
 - CI 已全绿：type-check ✅ / lint ✅ / test ✅ / security-audit ✅
 
 ### 📌 本地调试环境（frp 隧道 + 企微 IP 白名单）

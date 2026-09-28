@@ -11,7 +11,7 @@
 #   api     容器内 3000（NestJS 原生）  宿主机 ${API_PORT:-3000}
 #   landing 容器内 3001（Next standalone）宿主机 ${LANDING_PORT:-3001}
 #   admin   容器内 80（nginx 原生）      宿主机 ${ADMIN_PORT:-8081}
-#   本地开发同构：api 3000 / landing 3001（next dev -p 3001）/ admin 5173（Vite dev）
+#   本地开发同构：api 3000 / landing 3001（next dev -p 3001）/ admin 5173（Vite dev）/ sidebar 5180（Vite dev）
 
 services:
   api:
