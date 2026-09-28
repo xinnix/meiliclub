@@ -7,6 +7,7 @@ import {
   Input,
   message,
   Popconfirm,
+  Select,
   Space,
   Spin,
   Typography,
@@ -140,6 +141,17 @@ export const SettingsPage = () => {
       onChange: (e: any) => setEdit(f.key, e.target.value),
       placeholder: f.isSecret ? secretPlaceholder(f) : (f.placeholder ?? ''),
     };
+    if (f.options?.length) {
+      return (
+        <Select
+          value={displayValue(f) || undefined}
+          onChange={(v: string) => setEdit(f.key, v)}
+          options={f.options}
+          placeholder={f.placeholder ?? '请选择'}
+          allowClear
+        />
+      );
+    }
     if (f.type === 'textarea') {
       return <Input.TextArea rows={4} {...common} />;
     }
