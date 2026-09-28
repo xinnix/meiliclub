@@ -85,6 +85,7 @@ export const PERMISSIONS = {
     ROLES: 'menu:roles',
     WECOM: 'menu:wecom',
     LIVECODE: 'menu:livecode',
+    ARTICLES: 'menu:articles',
   },
   USER: {
     CREATE: 'user:create',
@@ -122,6 +123,12 @@ export const PERMISSIONS = {
     READ: 'gift:read',
     UPDATE: 'gift:update',
     DELETE: 'gift:delete',
+  },
+  ARTICLE: {
+    CREATE: 'article:create',
+    READ: 'article:read',
+    UPDATE: 'article:update',
+    DELETE: 'article:delete',
   },
   LEVEL: {
     CREATE: 'level:create',
@@ -520,6 +527,34 @@ export const UpdateProductSchema = z.object({
 });
 
 // ============================================
+// Article Schemas（资讯内容）
+// ============================================
+
+export const ArticleStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'OFFLINE']);
+
+export const CreateArticleSchema = z.object({
+  title: z.string().min(1, '标题不能为空').max(100, '标题最多100个字符'),
+  summary: z.string().optional(),
+  coverImage: z.string().optional(),
+  content: z.string().min(1, '内容不能为空'),
+  category: z.string().optional(),
+  isPinned: z.boolean().optional().default(false),
+  status: ArticleStatusSchema.optional().default('DRAFT'),
+  sort: z.number().int().optional().default(0),
+});
+
+export const UpdateArticleSchema = z.object({
+  title: z.string().min(1).max(100).optional(),
+  summary: z.string().nullable().optional(),
+  coverImage: z.string().nullable().optional(),
+  content: z.string().min(1).optional(),
+  category: z.string().nullable().optional(),
+  isPinned: z.boolean().optional(),
+  status: ArticleStatusSchema.optional(),
+  sort: z.number().int().optional(),
+});
+
+// ============================================
 // Order Schemas
 // ============================================
 
@@ -816,6 +851,11 @@ export type GiftStatus = z.infer<typeof GiftStatusSchema>;
 export type PointsReasonCode = z.infer<typeof PointsReasonCodeSchema>;
 export type CreateGiftInput = z.infer<typeof CreateGiftSchema>;
 export type UpdateGiftInput = z.infer<typeof UpdateGiftSchema>;
+
+// 资讯内容类型导出
+export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
+export type CreateArticleInput = z.infer<typeof CreateArticleSchema>;
+export type UpdateArticleInput = z.infer<typeof UpdateArticleSchema>;
 export type KnowledgeNodeType = z.infer<typeof KnowledgeNodeTypeSchema>;
 export type KnowledgeNodeStatus = z.infer<typeof KnowledgeNodeStatusSchema>;
 export type CreateKnowledgeNodeInput = z.infer<typeof CreateKnowledgeNodeSchema>;

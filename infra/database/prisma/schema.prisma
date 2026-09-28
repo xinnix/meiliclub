@@ -44,6 +44,8 @@ model Admin {
   knowledgeNodeUpdatedBy KnowledgeNode[] @relation("KnowledgeNodeUpdatedBy")
   couponTemplateCreatedBy CouponTemplate[] @relation("CouponTemplateCreatedBy")
   couponTemplateUpdatedBy CouponTemplate[] @relation("CouponTemplateUpdatedBy")
+  articleCreatedBy Article[] @relation("ArticleCreatedBy")
+  articleUpdatedBy Article[] @relation("ArticleUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -414,6 +416,13 @@ enum GiftStatus {
   OFFLINE // 下架（保留历史兑换记录可见）
 }
 
+// 资讯内容状态（首页精选内容/文章详情）
+enum ArticleStatus {
+  DRAFT // 草稿（小程序不可见）
+  PUBLISHED // 已发布
+  OFFLINE // 已下线
+}
+
 // 生命周期任务类型（F7 / mvp.md 步骤 5）
 enum CopilotTaskType {
   REPURCHASE // 复购跟进（空瓶期唤醒）
@@ -701,6 +710,38 @@ model Gift {
   @@index([status])
   @@index([deletedAt])
   @@map("gifts")
+}
+
+// ============================================
+// 资讯内容 (Article) —— 小程序首页精选内容/文章
+// 结构对齐 Gift（status 三态/软删/sort）；内容为 Quill 富文本 HTML
+// ============================================
+model Article {
+  id          String        @id @default(cuid())
+  title       String
+  summary     String?       @db.Text // 摘要（列表卡与置顶卡展示）
+  coverImage  String?       @map("cover_image")
+  content     String        @db.Text // Quill 富文本 HTML（admin RichTextEditor 输出）
+  category    String? // 展示分类（自由文本，领域中性）
+  isPinned    Boolean       @default(false) @map("is_pinned") // 置顶：首页精选内容首位大卡
+  status      ArticleStatus @default(DRAFT)
+  sort        Int           @default(0) // 数值小在前
+  publishedAt DateTime?     @map("published_at") // 首次发布时间，编辑不刷新
+  viewCount   Int           @default(0) @map("view_count")
+  createdById String?       @map("created_by_id")
+  updatedById String?       @map("updated_by_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  deletedAt   DateTime?     @map("deleted_at")
+
+  createdBy Admin? @relation("ArticleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("ArticleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([isPinned])
+  @@index([publishedAt])
+  @@index([deletedAt])
+  @@map("articles")
 }
 
 // ============================================

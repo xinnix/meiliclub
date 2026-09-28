@@ -212,6 +212,24 @@ async function main() {
       }),
     ),
 
+    // Article CRUD（资讯内容）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'article', action } },
+        update: {},
+        create: {
+          resource: 'article',
+          action,
+          description: {
+            create: '创建文章',
+            read: '查看文章',
+            update: '更新文章',
+            delete: '删除文章',
+          }[action],
+        },
+      }),
+    ),
+
     // Level CRUD（会员等级）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -368,6 +386,11 @@ async function main() {
       where: { resource_action: { resource: 'menu', action: 'settings' } },
       update: {},
       create: { resource: 'menu', action: 'settings', description: '平台参数菜单' },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'articles' } },
+      update: {},
+      create: { resource: 'menu', action: 'articles', description: '资讯管理菜单' },
     }),
   ]);
 

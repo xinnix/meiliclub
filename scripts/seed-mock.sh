@@ -11,6 +11,7 @@
 #   2. seed-kf.sql       微信客服链路：访客/会话/消息（Copilot 联调用）
 #   3. seed-mall.sql     商城业务：商品/礼品/用户/地址/订单/积分（商城与仪表盘用）
 #   4. seed-copilot.sql  Copilot 层：知识库/复购任务/话术快照/顾问（侧边栏与 KF 用）
+#   5. seed-article.sql  资讯内容：文章（小程序首页精选内容用）
 # ============================================================
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -38,7 +39,7 @@ if ! docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -c 'SELECT 1' 
   exit 1
 fi
 
-for f in seed-base.sql seed-kf.sql seed-mall.sql seed-copilot.sql; do
+for f in seed-base.sql seed-kf.sql seed-mall.sql seed-copilot.sql seed-article.sql; do
   echo "▶ 执行 $SEED_DIR/$f"
   docker exec -i "$CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
     --set=ON_ERROR_STOP=1 -q < "$SEED_DIR/$f"
@@ -67,4 +68,5 @@ UNION ALL SELECT 'conversation_messages ', COUNT(*) FROM conversation_messages
 UNION ALL SELECT 'knowledge_nodes       ', COUNT(*) FROM knowledge_nodes
 UNION ALL SELECT 'copilot_tasks         ', COUNT(*) FROM copilot_tasks
 UNION ALL SELECT 'coupon_templates      ', COUNT(*) FROM coupon_templates
+UNION ALL SELECT 'articles              ', COUNT(*) FROM articles
 ORDER BY 1;"
