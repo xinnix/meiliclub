@@ -218,6 +218,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
     case 'upload':
       return (
         <OSSUpload
+          type={field.uploadType || 'merchant_gallery'}
           accept={field.accept || 'image/jpeg,image/png,image/webp'}
           maxFileSize={field.maxFileSize || 5 * 1024 * 1024}
         />
@@ -226,6 +227,7 @@ function renderField(field: FieldDefinition, form: FormInstance) {
     case 'uploadMultiple':
       return (
         <OSSUploadMultiple
+          type={field.uploadType || 'merchant_gallery'}
           accept={field.accept || 'image/jpeg,image/png,image/webp'}
           maxFileSize={field.maxFileSize || 5 * 1024 * 1024}
           maxCount={field.maxCount || 5}

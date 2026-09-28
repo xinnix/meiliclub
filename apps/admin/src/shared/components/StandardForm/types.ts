@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import type { Rule } from 'antd/es/form';
 import type { FormInstance } from 'antd/es/form/Form';
+import type { UploadType } from '../../utils/oss-upload';
 
 /**
  * 字段类型
@@ -46,6 +47,7 @@ export interface FieldDefinition {
   resource?: string; // 下拉数据源 resource
   resourceFilter?: Record<string, unknown>; // 下拉数据筛选条件
   maxFileSize?: number; // 上传文件大小限制
+  uploadType?: UploadType; // 上传存储目录类型（upload/uploadMultiple 字段用，默认 merchant_gallery）
   accept?: string; // 上传文件类型
   maxCount?: number; // 多图上传数量限制
   min?: number; // 数字最小值

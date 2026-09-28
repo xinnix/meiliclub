@@ -42,10 +42,10 @@ export class OSSUploader {
    * 上传文件到 OSS
    *
    * @param file 要上传的文件
-   * @param type 上传类型（用于确定存储路径）
+   * @param type 上传类型（用于确定存储路径）；缺省归入商品图册目录
    * @returns 上传结果
    */
-  static async upload(file: File, type: UploadType): Promise<UploadResult> {
+  static async upload(file: File, type: UploadType = 'merchant_gallery'): Promise<UploadResult> {
     // 1. 获取上传凭证
     let credentials: UploadCredentials;
     try {
