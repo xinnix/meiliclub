@@ -15,6 +15,7 @@ import { wechatKfRouter } from '../modules/wechat-kf/trpc/wechat-kf.router';
 import { landingStatsRouter } from '../modules/landing-track/trpc/landing-stats.router';
 import { productRouter } from '../modules/product/trpc/product.router';
 import { orderRouter } from '../modules/product/trpc/order.router';
+import { articleRouter } from '../modules/article/trpc/article.router';
 import { pointsRouter } from '../modules/points/trpc/points.router';
 import { employeeRouter } from '../modules/employee/trpc/employee.router';
 import { liveCodeRouter } from '../modules/livecode/trpc/livecode.router';
@@ -39,6 +40,7 @@ export const appRouter = router({
   landingStats: landingStatsRouter,
   product: productRouter,
   order: orderRouter,
+  article: articleRouter,
   points: pointsRouter,
   employee: employeeRouter,
   liveCode: liveCodeRouter,

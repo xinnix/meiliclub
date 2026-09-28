@@ -196,6 +196,7 @@ export class PointsService {
 
     return {
       pointsBalance: user.pointsBalance,
+      totalPaidFen: user.totalPaidFen,
       level,
       nextLevel,
       nextLevelGapFen: nextLevel ? nextLevel.minPaidAmountFen - user.totalPaidFen : null,
