@@ -28,6 +28,7 @@ interface WecomConfig {
   token: string;
   encodingAESKey: string;
   description?: string;
+  memberUserids?: string[];
   isActive: boolean;
   callbackUrl?: string;
   createdAt: Date;
@@ -69,7 +70,8 @@ export const WecomConfigListPage = () => {
       name: record.name,
       corpId: record.corpId,
       token: record.token,
-      encodingAESKey: record.encodingAESKey,
+      encodingAESKey: '', // 后端返回的是掩码，回填真值占位会覆盖密钥；留空=不修改
+      memberUserids: Array.isArray(record.memberUserids) ? record.memberUserids : [],
       description: record.description,
       isActive: record.isActive,
     });
@@ -82,6 +84,7 @@ export const WecomConfigListPage = () => {
 
       if (editingRecord) {
         const updateData: any = { ...values };
+        if (!updateData.encodingAESKey) delete updateData.encodingAESKey;
 
         update(
           { resource: 'wecom.config', id: editingRecord.id, values: updateData },
@@ -243,7 +246,7 @@ export const WecomConfigListPage = () => {
             cancelText="取消"
             width={600}
           >
-            <WecomConfigForm form={form} />
+            <WecomConfigForm form={form} isEdit={!!editingRecord} />
           </Modal>
         </Card>
       </List>

@@ -1,10 +1,11 @@
-import { Form, Input, Switch } from 'antd';
+import { Form, Input, Select, Switch } from 'antd';
 
 interface WecomConfigFormProps {
   form: any;
+  isEdit: boolean;
 }
 
-export const WecomConfigForm = ({ form }: WecomConfigFormProps) => {
+export const WecomConfigForm = ({ form, isEdit }: WecomConfigFormProps) => {
   return (
     <Form form={form} layout="vertical">
       <Form.Item
@@ -37,11 +38,24 @@ export const WecomConfigForm = ({ form }: WecomConfigFormProps) => {
         label="EncodingAESKey"
         extra="同上，43 个字符"
         rules={[
-          { required: true, message: '请输入 EncodingAESKey' },
+          { required: !isEdit, message: '请输入 EncodingAESKey' },
           { len: 43, message: 'EncodingAESKey 必须为 43 个字符' },
         ]}
       >
-        <Input placeholder="43个字符的 EncodingAESKey" />
+        <Input placeholder={isEdit ? '已设置，留空则不修改' : '43个字符的 EncodingAESKey'} />
+      </Form.Item>
+
+      <Form.Item
+        name="memberUserids"
+        label="接待成员白名单"
+        extra="企微 userid，输入后回车添加；白名单内的成员可登录企微侧边栏 Copilot"
+      >
+        <Select
+          mode="tags"
+          open={false}
+          tokenSeparators={[',']}
+          placeholder="输入企微 userid 后回车，如 xinnix"
+        />
       </Form.Item>
 
       <Form.Item name="description" label="描述">
