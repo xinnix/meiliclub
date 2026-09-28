@@ -6,10 +6,7 @@ import { POINTS_REASON_TEXT, pointsApi } from '@/api/points'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '我的积分',
+    navigationStyle: 'custom',
     enablePullDownRefresh: true,
     backgroundColor: '#FBF7F4',
   },
@@ -81,6 +78,7 @@ function reasonText(row: PointsLedgerRow) {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="我的积分" />
     <!-- 余额头部 -->
     <view class="balance-card">
       <text class="balance-label">当前积分</text>

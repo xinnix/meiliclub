@@ -6,10 +6,7 @@ import { formatPrice, mallApi, ORDER_STATUS_TEXT, productApi } from '@/api/mall'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '订单确认',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -158,6 +155,7 @@ function goOrders() {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="订单确认" />
     <view v-if="loading" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>

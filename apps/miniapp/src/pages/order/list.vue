@@ -6,10 +6,7 @@ import { formatPrice, mallApi, ORDER_STATUS_TEXT } from '@/api/mall'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '订单',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
     enablePullDownRefresh: true,
   },
@@ -99,6 +96,7 @@ function openResult(order: MallOrder) {
 
 <template>
   <view class="page-root">
+    <AppNavBar />
     <!-- 状态 Tab -->
     <view class="tabs">
       <view

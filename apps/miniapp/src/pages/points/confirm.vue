@@ -8,10 +8,7 @@ import { giftApi, pointsApi } from '@/api/points'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '兑换确认',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -97,6 +94,7 @@ async function submitRedeem() {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="兑换确认" />
     <view v-if="loading" class="loading-text">加载中...</view>
     <view v-else-if="errorMsg" class="empty-text">{{ errorMsg }}</view>
     <template v-else-if="gift">

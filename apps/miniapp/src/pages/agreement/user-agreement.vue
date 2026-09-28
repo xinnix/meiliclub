@@ -1,17 +1,15 @@
 <script setup lang="ts">
 definePage({
   style: {
-    navigationStyle: 'default',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '用户协议',
   },
 })
 </script>
 
 <template>
   <view class="agreement-container">
+    <AppNavBar title="用户协议" />
     <view class="content">
       <text class="title"> 用户服务协议 </text>
 

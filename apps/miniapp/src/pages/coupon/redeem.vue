@@ -6,10 +6,7 @@ import { mallApi } from '@/api/mall'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '专属兑换卡',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -119,6 +116,7 @@ function goOrder(orderNo: string) {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="专属兑换卡" />
     <view v-if="loading" class="loading-text">加载中...</view>
     <view v-else-if="errorMsg" class="empty-text">{{ errorMsg }}</view>
     <template v-else-if="coupon">

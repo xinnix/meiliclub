@@ -6,10 +6,7 @@ import { formatPrice, productApi } from '@/api/mall'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '商品详情',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -46,6 +43,7 @@ function buyNow() {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="商品详情" />
     <view v-if="loading" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>

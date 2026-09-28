@@ -6,10 +6,7 @@ import { mallApi } from '@/api/mall'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '编辑收货地址',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -90,6 +87,7 @@ async function save() {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="编辑收货地址" />
     <view class="card mx-4 mt-4 rounded-xl">
       <view class="form-row">
         <text class="label"> 收货人 </text>

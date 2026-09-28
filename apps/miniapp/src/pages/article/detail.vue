@@ -7,10 +7,7 @@ import { articleApi } from '@/api/article'
 definePage({
   style: {
     backgroundColor: '#FBF7F4',
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '文章详情',
+    navigationStyle: 'custom',
   },
 })
 
@@ -57,6 +54,7 @@ function formatDate(dateStr?: string) {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="文章详情" />
     <view v-if="loading" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>

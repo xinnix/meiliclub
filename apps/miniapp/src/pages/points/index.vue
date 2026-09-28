@@ -6,10 +6,7 @@ import { giftApi, pointsApi } from '@/api/points'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '积分商城',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -80,6 +77,7 @@ function goRedeem(gift: GiftCard) {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="积分商城" />
     <!-- 余额 + 等级卡 -->
     <view class="balance-card" @tap="goLedger">
       <view class="balance-left">

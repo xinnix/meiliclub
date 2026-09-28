@@ -1,17 +1,15 @@
 <script setup lang="ts">
 definePage({
   style: {
-    navigationStyle: 'default',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '隐私政策',
   },
 })
 </script>
 
 <template>
   <view class="privacy-container">
+    <AppNavBar title="隐私政策" />
     <view class="content">
       <text class="title"> 隐私政策 </text>
 

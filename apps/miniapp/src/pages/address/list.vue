@@ -6,10 +6,7 @@ import { mallApi } from '@/api/mall'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '收货地址',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -74,6 +71,7 @@ function remove(address: MallAddress) {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="收货地址" />
     <view v-if="loading && addresses.length === 0" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>

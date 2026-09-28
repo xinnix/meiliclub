@@ -6,10 +6,7 @@ import { pointsApi } from '@/api/points'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '兑换记录',
+    navigationStyle: 'custom',
     enablePullDownRefresh: true,
     backgroundColor: '#FBF7F4',
   },
@@ -86,6 +83,7 @@ function copyShipNo(shipNo: string) {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="兑换记录" />
     <view v-if="orders.length === 0 && !loading" class="empty-text">暂无兑换记录</view>
     <view v-else class="order-list">
       <view v-for="order in orders" :key="order.id" class="order-card">

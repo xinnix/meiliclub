@@ -1,14 +1,11 @@
 <script setup lang="ts">
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { customerServiceApi } from '@/api/customerService'
 import { useCustomerService } from '@/composables/useCustomerService'
 
 definePage({
   style: {
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '在线咨询',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -39,13 +36,6 @@ const welcome = ref(DEFAULT_WELCOME)
 const submitting = ref(false)
 const { open } = useCustomerService()
 
-// 直接打开本页（分享/扫码/开发者工具直达）时页面栈为空，原生导航无返回键，需页内返回
-const showBack = ref(false)
-
-onLoad(() => {
-  showBack.value = getCurrentPages().length > 1
-})
-
 onShow(async () => {
   try {
     const res = await customerServiceApi.getEntry()
@@ -56,14 +46,6 @@ onShow(async () => {
     // 拉取失败用默认欢迎语，不阻塞页面
   }
 })
-
-function goBack() {
-  if (getCurrentPages().length > 1) {
-    uni.navigateBack()
-  } else {
-    uni.switchTab({ url: '/pages/index' })
-  }
-}
 
 async function startChat() {
   if (submitting.value) return
@@ -78,10 +60,7 @@ async function startChat() {
 
 <template>
   <view class="page-root">
-    <view v-if="showBack" class="back-row" @tap="goBack">
-      <view class="back-arrow" />
-      <text class="back-text">返回</text>
-    </view>
+    <AppNavBar title="在线咨询" />
 
     <!-- 欢迎区 -->
     <view class="hero-card">
@@ -112,31 +91,6 @@ async function startChat() {
   background-color: #fbf7f4;
   padding: 32rpx 32rpx 60rpx;
   box-sizing: border-box;
-}
-
-.back-row {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  padding: 8rpx 0 24rpx;
-
-  &:active {
-    opacity: 0.6;
-  }
-}
-
-.back-arrow {
-  width: 18rpx;
-  height: 18rpx;
-  border-left: 4rpx solid #2b2226;
-  border-bottom: 4rpx solid #2b2226;
-  transform: rotate(45deg);
-}
-
-.back-text {
-  font-size: 28rpx;
-  font-weight: 500;
-  color: #2b2226;
 }
 
 .hero-card {

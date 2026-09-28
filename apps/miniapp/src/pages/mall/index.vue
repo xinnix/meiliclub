@@ -8,10 +8,7 @@ definePage({
   style: {
     enablePullDownRefresh: true,
     backgroundColor: '#FBF7F4',
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '商城',
+    navigationStyle: 'custom',
   },
 })
 
@@ -47,6 +44,7 @@ function goToDetail(product: MallProduct) {
 
 <template>
   <view class="page-root">
+    <AppNavBar />
     <view class="px-4 pb-8">
       <view v-if="loading && products.length === 0" class="py-20 text-center">
         <text class="text-sm text-on-surface-variant"> 加载中... </text>

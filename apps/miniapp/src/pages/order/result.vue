@@ -6,10 +6,7 @@ import { formatPrice, mallApi } from '@/api/mall'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '支付结果',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -51,6 +48,7 @@ function goHome() {
 
 <template>
   <view class="page-root">
+    <AppNavBar title="支付结果" />
     <view class="result-wrap">
       <view class="icon-circle" :class="payStatus === 'success' ? 'success' : 'pending'">
         <text class="icon-text">{{ payStatus === 'success' ? '✓' : '…' }}</text>

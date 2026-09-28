@@ -11,10 +11,8 @@ export default defineUniPages({
       type: 'page',
       style: {
         backgroundColor: '#FBF7F4',
-        navigationStyle: 'default',
-        navigationBarBackgroundColor: '#FBF7F4',
-        navigationBarTextStyle: 'black',
-        navigationBarTitleText: '商城',
+        navigationStyle: 'custom',
+        enablePullDownRefresh: true,
       },
     },
     {
@@ -31,10 +29,7 @@ export default defineUniPages({
       type: 'page',
       style: {
         backgroundColor: '#FBF7F4',
-        navigationStyle: 'default',
-        navigationBarBackgroundColor: '#FBF7F4',
-        navigationBarTextStyle: 'black',
-        navigationBarTitleText: '我的',
+        navigationStyle: 'custom',
       },
     },
     {
