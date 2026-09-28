@@ -142,7 +142,7 @@ const contentSummary = computed(() => {
 .title-text {
   font-size: 32rpx;
   font-weight: bold;
-  color: #171c20;
+  color: #2b2226;
   line-height: 1.4;
 }
 
@@ -152,7 +152,7 @@ const contentSummary = computed(() => {
 
 .content-text {
   font-size: 24rpx;
-  color: rgba(110, 120, 129, 0.8);
+  color: rgba(154, 143, 146, 0.8);
   line-height: 1.6;
 }
 
@@ -172,7 +172,7 @@ const contentSummary = computed(() => {
   align-items: center;
   justify-content: center;
   border: none;
-  background: #00aeef;
+  background: #c4737e;
   color: #ffffff;
 }
 

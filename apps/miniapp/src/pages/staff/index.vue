@@ -6,10 +6,10 @@ import { staffApi } from '@/api/staff'
 
 definePage({
   style: {
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '销售顾问',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -97,7 +97,7 @@ function showQrCode(member: StaffMember) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   padding: 32rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -116,15 +116,15 @@ function showQrCode(member: StaffMember) {
 .back-arrow {
   width: 18rpx;
   height: 18rpx;
-  border-left: 4rpx solid #171c20;
-  border-bottom: 4rpx solid #171c20;
+  border-left: 4rpx solid #2b2226;
+  border-bottom: 4rpx solid #2b2226;
   transform: rotate(45deg);
 }
 
 .back-text {
   font-size: 28rpx;
   font-weight: 500;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .empty-tip {
@@ -134,7 +134,7 @@ function showQrCode(member: StaffMember) {
 
 .empty-text {
   font-size: 28rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .staff-card {
@@ -145,7 +145,7 @@ function showQrCode(member: StaffMember) {
   border-radius: 24rpx;
   padding: 36rpx 32rpx;
   margin-bottom: 24rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 
   &:active {
     opacity: 0.7;
@@ -157,7 +157,7 @@ function showQrCode(member: StaffMember) {
   height: 112rpx;
   border-radius: 50%;
   flex-shrink: 0;
-  background: rgba(221, 244, 255, 0.3);
+  background: rgba(233, 208, 203, 0.4);
 }
 
 .staff-info {
@@ -177,17 +177,17 @@ function showQrCode(member: StaffMember) {
 .staff-name {
   font-size: 32rpx;
   font-weight: 700;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .staff-title {
   font-size: 24rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .staff-bio {
   font-size: 26rpx;
-  color: #6e7881;
+  color: #9a8f92;
   line-height: 1.5;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -197,7 +197,7 @@ function showQrCode(member: StaffMember) {
 
 .staff-action {
   padding: 14rpx 28rpx;
-  background: #00aeef;
+  background: #c4737e;
   border-radius: 32rpx;
   flex-shrink: 0;
 }
@@ -215,6 +215,6 @@ function showQrCode(member: StaffMember) {
 
 .hint-text {
   font-size: 24rpx;
-  color: #9aa5ad;
+  color: #b5a9ac;
 }
 </style>

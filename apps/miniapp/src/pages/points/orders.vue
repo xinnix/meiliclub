@@ -7,11 +7,11 @@ import { pointsApi } from '@/api/points'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '兑换记录',
     enablePullDownRefresh: true,
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -123,7 +123,7 @@ function copyShipNo(shipNo: string) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   padding: 20rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -138,7 +138,7 @@ function copyShipNo(shipNo: string) {
   background: #ffffff;
   border-radius: 24rpx;
   padding: 28rpx 32rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .order-top {
@@ -150,7 +150,7 @@ function copyShipNo(shipNo: string) {
 
 .order-no {
   font-size: 24rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .order-status {
@@ -163,7 +163,7 @@ function copyShipNo(shipNo: string) {
   }
 
   &.cancelled {
-    color: #bdc8d1;
+    color: #e3d8d2;
   }
 }
 
@@ -177,7 +177,7 @@ function copyShipNo(shipNo: string) {
   height: 140rpx;
   border-radius: 16rpx;
   flex-shrink: 0;
-  background: rgba(221, 244, 255, 0.3);
+  background: rgba(233, 208, 203, 0.4);
 }
 
 .order-info {
@@ -190,18 +190,18 @@ function copyShipNo(shipNo: string) {
 .order-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .order-cost {
   font-size: 26rpx;
   font-weight: 700;
-  color: #00658d;
+  color: #8e4553;
 }
 
 .order-time {
   font-size: 22rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .order-ship {
@@ -210,17 +210,17 @@ function copyShipNo(shipNo: string) {
   justify-content: space-between;
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 2rpx solid rgba(189, 200, 209, 0.1);
+  border-top: 2rpx solid rgba(43, 34, 38, 0.06);
 }
 
 .ship-text {
   font-size: 24rpx;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .ship-copy {
   font-size: 24rpx;
-  color: #00658d;
+  color: #8e4553;
   font-weight: 600;
 }
 
@@ -228,13 +228,13 @@ function copyShipNo(shipNo: string) {
   text-align: center;
   padding: 24rpx 0;
   font-size: 22rpx;
-  color: #bdc8d1;
+  color: #e3d8d2;
 }
 
 .empty-text {
   text-align: center;
   padding: 120rpx 0;
   font-size: 26rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 </style>

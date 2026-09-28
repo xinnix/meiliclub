@@ -41,6 +41,10 @@ export const API_ENDPOINTS = {
   productsActive: '/products/active',
   productDetail: (slug: string) => `/products/${slug}`,
 
+  // 资讯内容（公开端点，复用 article 模块）
+  articles: '/articles',
+  articleDetail: (id: string) => `/articles/${id}`,
+
   // 商城（地址/订单/支付）
   mallAddresses: '/mall/addresses',
   mallAddressDetail: (id: string) => `/mall/addresses/${id}`,

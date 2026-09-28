@@ -11,7 +11,9 @@ type _LocationUrl =
   "/pages/address/list" |
   "/pages/agreement/privacy-policy" |
   "/pages/agreement/user-agreement" |
+  "/pages/article/detail" |
   "/pages/coupon/redeem" |
+  "/pages/mall/index" |
   "/pages/order/list" |
   "/pages/order/result" |
   "/pages/points/confirm" |
@@ -32,7 +34,7 @@ interface NavigateToOptions {
 interface RedirectToOptions extends NavigateToOptions {}
 
 interface SwitchTabOptions {
-  url: '/pages/index' | '/pages/order/list' | '/pages/profile/index'
+  url: '/pages/index' | '/pages/mall/index' | '/pages/order/list' | '/pages/profile/index'
 }
 
 type ReLaunchOptions = NavigateToOptions | SwitchTabOptions

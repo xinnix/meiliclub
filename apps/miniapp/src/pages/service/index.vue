@@ -6,10 +6,10 @@ import { useCustomerService } from '@/composables/useCustomerService'
 
 definePage({
   style: {
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '在线咨询',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -109,7 +109,7 @@ async function startChat() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   padding: 32rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -128,15 +128,15 @@ async function startChat() {
 .back-arrow {
   width: 18rpx;
   height: 18rpx;
-  border-left: 4rpx solid #171c20;
-  border-bottom: 4rpx solid #171c20;
+  border-left: 4rpx solid #2b2226;
+  border-bottom: 4rpx solid #2b2226;
   transform: rotate(45deg);
 }
 
 .back-text {
   font-size: 28rpx;
   font-weight: 500;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .hero-card {
@@ -148,7 +148,7 @@ async function startChat() {
   border-radius: 24rpx;
   padding: 56rpx 40rpx;
   margin-bottom: 24rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .hero-logo {
@@ -159,12 +159,12 @@ async function startChat() {
 .hero-welcome {
   font-size: 34rpx;
   font-weight: 700;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .hero-sub {
   font-size: 24rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .section-card {
@@ -172,13 +172,13 @@ async function startChat() {
   border-radius: 24rpx;
   padding: 32rpx;
   margin-bottom: 32rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .section-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .faq-item {
@@ -186,7 +186,7 @@ async function startChat() {
   flex-direction: column;
   gap: 8rpx;
   padding: 24rpx 0;
-  border-bottom: 2rpx solid rgba(189, 200, 209, 0.1);
+  border-bottom: 2rpx solid rgba(43, 34, 38, 0.06);
 
   &:last-child {
     border-bottom: none;
@@ -196,18 +196,18 @@ async function startChat() {
 .faq-q {
   font-size: 28rpx;
   font-weight: 500;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .faq-a {
   font-size: 26rpx;
-  color: #6e7881;
+  color: #9a8f92;
   line-height: 1.5;
 }
 
 .chat-btn {
   height: 96rpx;
-  background: #00aeef;
+  background: #c4737e;
   border-radius: 48rpx;
   display: flex;
   align-items: center;

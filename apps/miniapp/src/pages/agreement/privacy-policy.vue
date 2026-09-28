@@ -2,8 +2,8 @@
 definePage({
   style: {
     navigationStyle: 'default',
-    backgroundColor: '#F5FAFF',
-    navigationBarBackgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '隐私政策',
   },
@@ -136,7 +136,7 @@ definePage({
 <style lang="scss" scoped>
 .privacy-container {
   min-height: 100vh;
-  background: #f5faff;
+  background: #fbf7f4;
   padding: 32rpx;
 }
 
@@ -150,14 +150,14 @@ definePage({
 .title {
   font-size: 36rpx;
   font-weight: 700;
-  color: #1a1a1a;
+  color: #2b2226;
   display: block;
   text-align: center;
   margin-bottom: 32rpx;
 }
 
 .intro {
-  background: rgba(0, 174, 239, 0.08);
+  background: rgba(196, 115, 126, 0.08);
   border-radius: 12rpx;
   padding: 24rpx;
   margin-bottom: 40rpx;
@@ -166,7 +166,7 @@ definePage({
 .intro-text {
   font-size: 24rpx;
   line-height: 40rpx;
-  color: #00aeef;
+  color: #c4737e;
   display: block;
   margin-bottom: 8rpx;
 
@@ -182,7 +182,7 @@ definePage({
 .section-title {
   font-size: 28rpx;
   font-weight: 600;
-  color: #1a1a1a;
+  color: #2b2226;
   display: block;
   margin-bottom: 24rpx;
 }

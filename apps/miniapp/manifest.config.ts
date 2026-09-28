@@ -16,7 +16,7 @@ if (!wxAppId) {
 }
 
 export default defineManifestConfig({
-  'name': 'weSale',
+  'name': '如故 Remo',
   'appid': '',
   'description': '',
   'versionName': '1.0.0',

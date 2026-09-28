@@ -7,10 +7,10 @@ import { formatPrice, mallApi, ORDER_STATUS_TEXT, productApi } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '订单确认',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -290,16 +290,16 @@ function goOrders() {
 .page-root {
   min-height: 100vh;
   padding-bottom: 160rpx;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
 }
 
 .card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(189, 200, 209, 0.2);
+  border: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .address-line {
-  border-top: 1rpx solid rgba(189, 200, 209, 0.2);
+  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .stepper {
@@ -312,12 +312,12 @@ function goOrders() {
   width: 52rpx;
   height: 52rpx;
   border-radius: 12rpx;
-  background: #f0f6fb;
+  background: #f7efeb;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 32rpx;
-  color: #00658d;
+  color: #8e4553;
 }
 
 .step-num {
@@ -325,7 +325,7 @@ function goOrders() {
   text-align: center;
   font-size: 28rpx;
   font-weight: 700;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .bottom-bar {
@@ -335,17 +335,17 @@ function goOrders() {
   right: 0;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(189, 200, 209, 0.2);
+  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .pay-btn {
   height: 88rpx;
-  background: #00aeef;
+  background: #c4737e;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(0, 174, 239, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
 
   &:active {
     transform: scale(0.98);

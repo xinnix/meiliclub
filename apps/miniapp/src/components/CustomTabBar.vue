@@ -109,14 +109,14 @@ function toLink(path: string) {
 
         .iconfont {
           font-size: 28px;
-          color: #6e7881;
+          color: #9a8f92;
         }
       }
 
       .tab-label {
         font-size: 20rpx;
         line-height: 24rpx;
-        color: #6e7881;
+        color: #9a8f92;
         margin-top: 6rpx;
         font-weight: 700;
         letter-spacing: 1px;
@@ -124,11 +124,11 @@ function toLink(path: string) {
 
       &.is-active {
         .tab-icon .iconfont {
-          color: #00aeef;
+          color: #c4737e;
         }
 
         .tab-label {
-          color: #00aeef;
+          color: #c4737e;
         }
       }
     }

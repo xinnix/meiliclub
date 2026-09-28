@@ -43,7 +43,7 @@ async function silentWechatLogin() {
 
 /* 全局页面样式 - 禁止页面横向滚动 */
 page {
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   width: 100vw;
   max-width: 100vw;
   overflow-x: hidden;

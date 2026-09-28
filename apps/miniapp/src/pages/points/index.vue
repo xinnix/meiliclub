@@ -7,10 +7,10 @@ import { giftApi, pointsApi } from '@/api/points'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '积分商城',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -138,7 +138,7 @@ function goRedeem(gift: GiftCard) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   padding: 20rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -148,7 +148,7 @@ function goRedeem(gift: GiftCard) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, #00658d 0%, #00aeef 100%);
+  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
   border-radius: 24rpx;
   padding: 40rpx 36rpx;
   margin-bottom: 24rpx;
@@ -214,7 +214,7 @@ function goRedeem(gift: GiftCard) {
   border-radius: 24rpx;
   padding: 28rpx 32rpx;
   margin-bottom: 24rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 
   &:active {
     opacity: 0.7;
@@ -224,14 +224,14 @@ function goRedeem(gift: GiftCard) {
 .orders-entry-text {
   font-size: 30rpx;
   font-weight: 500;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 4rpx solid #bdc8d1;
-  border-right: 4rpx solid #bdc8d1;
+  border-top: 4rpx solid #e3d8d2;
+  border-right: 4rpx solid #e3d8d2;
   transform: rotate(45deg);
 }
 
@@ -246,7 +246,7 @@ function goRedeem(gift: GiftCard) {
   background: #ffffff;
   border-radius: 24rpx;
   overflow: hidden;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 
   &:active {
     opacity: 0.8;
@@ -260,7 +260,7 @@ function goRedeem(gift: GiftCard) {
 .gift-cover {
   width: 100%;
   height: 320rpx;
-  background: rgba(221, 244, 255, 0.3);
+  background: rgba(233, 208, 203, 0.4);
 }
 
 .gift-info {
@@ -273,7 +273,7 @@ function goRedeem(gift: GiftCard) {
 .gift-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #171c20;
+  color: #2b2226;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -288,12 +288,12 @@ function goRedeem(gift: GiftCard) {
 .gift-price {
   font-size: 26rpx;
   font-weight: 700;
-  color: #00658d;
+  color: #8e4553;
 }
 
 .gift-soldout {
   font-size: 22rpx;
-  color: #bdc8d1;
+  color: #e3d8d2;
 }
 
 .gift-stock-low {
@@ -306,6 +306,6 @@ function goRedeem(gift: GiftCard) {
   text-align: center;
   padding: 120rpx 0;
   font-size: 26rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 </style>

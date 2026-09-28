@@ -7,10 +7,10 @@ import { formatPrice, productApi } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '商品详情',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -102,12 +102,12 @@ function buyNow() {
 .page-root {
   min-height: 100vh;
   padding-bottom: 140rpx;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
 }
 
 .desc-card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(189, 200, 209, 0.2);
+  border: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .bottom-bar {
@@ -117,17 +117,17 @@ function buyNow() {
   right: 0;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(189, 200, 209, 0.2);
+  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .buy-btn {
   height: 88rpx;
-  background: #00aeef;
+  background: #c4737e;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(0, 174, 239, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
 
   &:active {
     transform: scale(0.98);

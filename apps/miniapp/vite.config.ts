@@ -24,6 +24,11 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_API_BASE_URL': JSON.stringify(env.VITE_API_BASE_URL),
     },
+    resolve: {
+      // pnpm 布局下必须跟随真实路径解析依赖（preserveSymlinks=true 会导致 H5
+      // optimizeDeps 扫描 @vueuse/core 等链条断链报 "Could not resolve"）
+      preserveSymlinks: false,
+    },
     plugins: [
       // https://uni-helper.js.org/vite-plugin-uni-manifest
       UniHelperManifest(),

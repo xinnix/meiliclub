@@ -45,10 +45,12 @@ export interface LevelInfo {
   name: string
   icon?: string
   benefits?: string[]
+  minPaidAmountFen?: number
 }
 
 export interface PointsSummary {
   pointsBalance: number
+  totalPaidFen?: number
   level: LevelInfo | null
   nextLevel: { name: string; minPaidAmountFen: number } | null
   nextLevelGapFen: number | null

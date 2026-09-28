@@ -6,7 +6,7 @@ import { authApi } from '@/api/auth'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -184,7 +184,7 @@ function navigateToPrivacyPolicy() {
 /* 登录容器 */
 .login-container {
   min-height: 100vh;
-  background: #f5faff;
+  background: #fbf7f4;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -242,12 +242,12 @@ function navigateToPrivacyPolicy() {
 .wechat-login-btn {
   width: 100%;
   height: 96rpx;
-  background: #00aeef;
+  background: #c4737e;
   border-radius: 48rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(0, 174, 239, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
   border: none;
   margin-bottom: 40rpx;
   transition: all 0.3s ease;
@@ -288,7 +288,7 @@ function navigateToPrivacyPolicy() {
   height: 36rpx;
   min-width: 36rpx;
   border-radius: 8rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.6);
+  border: 2rpx solid rgba(43, 34, 38, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -296,8 +296,8 @@ function navigateToPrivacyPolicy() {
   transition: all 0.2s ease;
 
   &.checked {
-    background: #00aeef;
-    border-color: #00aeef;
+    background: #c4737e;
+    border-color: #c4737e;
   }
 }
 
@@ -325,7 +325,7 @@ function navigateToPrivacyPolicy() {
   justify-content: center;
   margin: 0 auto 40rpx;
   box-shadow: 0 8rpx 32rpx rgba(23, 28, 32, 0.04);
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .phone-icon {
@@ -333,7 +333,7 @@ function navigateToPrivacyPolicy() {
 }
 
 .phone-btn {
-  background: #00aeef;
+  background: #c4737e;
   color: #ffffff;
   border: none;
   margin-bottom: 24rpx;
@@ -350,19 +350,19 @@ function navigateToPrivacyPolicy() {
 
 .skip-text {
   font-size: 28rpx;
-  color: rgba(110, 120, 129, 0.8);
+  color: rgba(154, 143, 146, 0.8);
   font-weight: 500;
 }
 
 .tip {
   font-size: 24rpx;
-  color: rgba(110, 120, 129, 0.6);
+  color: rgba(154, 143, 146, 0.6);
   font-weight: 500;
 }
 
 .link {
   font-size: 24rpx;
-  color: #00aeef;
+  color: #c4737e;
   font-weight: 600;
 }
 </style>

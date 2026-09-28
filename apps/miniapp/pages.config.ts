@@ -7,6 +7,17 @@ export default defineUniPages({
       type: 'home',
     },
     {
+      path: 'pages/mall/index',
+      type: 'page',
+      style: {
+        backgroundColor: '#FBF7F4',
+        navigationStyle: 'default',
+        navigationBarBackgroundColor: '#FBF7F4',
+        navigationBarTextStyle: 'black',
+        navigationBarTitleText: '商城',
+      },
+    },
+    {
       path: 'pages/hi',
       type: 'page',
       layout: 'home',
@@ -19,9 +30,9 @@ export default defineUniPages({
       path: 'pages/profile/index',
       type: 'page',
       style: {
-        backgroundColor: '#F5FAFF',
+        backgroundColor: '#FBF7F4',
         navigationStyle: 'default',
-        navigationBarBackgroundColor: '#F5FAFF',
+        navigationBarBackgroundColor: '#FBF7F4',
         navigationBarTextStyle: 'black',
         navigationBarTitleText: '我的',
       },
@@ -29,9 +40,9 @@ export default defineUniPages({
     {
       type: 'page',
       style: {
-        backgroundColor: '#F5FAFF',
+        backgroundColor: '#FBF7F4',
         navigationStyle: 'default',
-        navigationBarBackgroundColor: '#F5FAFF',
+        navigationBarBackgroundColor: '#FBF7F4',
         navigationBarTextStyle: 'black',
         navigationBarTitleText: 'AI 助手',
       },
@@ -39,17 +50,17 @@ export default defineUniPages({
     {
       type: 'page',
       style: {
-        backgroundColor: '#F5FAFF',
+        backgroundColor: '#FBF7F4',
         navigationStyle: 'default',
-        navigationBarBackgroundColor: '#F5FAFF',
+        navigationBarBackgroundColor: '#FBF7F4',
         navigationBarTextStyle: 'black',
         navigationBarTitleText: 'AI 对话',
       },
     },
   ],
   tabBar: {
-    color: '#6e7881',
-    selectedColor: '#00aeef',
+    color: '#9a8f92',
+    selectedColor: '#c4737e',
     backgroundColor: '#ffffff',
     borderStyle: 'white',
     list: [
@@ -58,6 +69,12 @@ export default defineUniPages({
         text: '首页',
         iconPath: 'static/tabbar/home.png',
         selectedIconPath: 'static/tabbar/home-active.png',
+      },
+      {
+        pagePath: 'pages/mall/index',
+        text: '商城',
+        iconPath: 'static/tabbar/shop.png',
+        selectedIconPath: 'static/tabbar/shop-active.png',
       },
       {
         pagePath: 'pages/order/list',

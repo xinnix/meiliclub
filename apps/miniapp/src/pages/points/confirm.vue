@@ -9,10 +9,10 @@ import { giftApi, pointsApi } from '@/api/points'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '兑换确认',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -155,7 +155,7 @@ async function submitRedeem() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   padding: 20rpx 32rpx 180rpx;
   box-sizing: border-box;
 }
@@ -168,7 +168,7 @@ async function submitRedeem() {
   border-radius: 24rpx;
   padding: 24rpx;
   margin-bottom: 24rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .gift-cover {
@@ -176,7 +176,7 @@ async function submitRedeem() {
   height: 200rpx;
   border-radius: 16rpx;
   flex-shrink: 0;
-  background: rgba(221, 244, 255, 0.3);
+  background: rgba(233, 208, 203, 0.4);
 }
 
 .gift-info {
@@ -190,12 +190,12 @@ async function submitRedeem() {
 .gift-name {
   font-size: 30rpx;
   font-weight: 700;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .gift-desc {
   font-size: 24rpx;
-  color: #6e7881;
+  color: #9a8f92;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -205,7 +205,7 @@ async function submitRedeem() {
 .gift-price {
   font-size: 28rpx;
   font-weight: 700;
-  color: #00658d;
+  color: #8e4553;
 }
 
 /* 地址卡 */
@@ -214,7 +214,7 @@ async function submitRedeem() {
   border-radius: 24rpx;
   padding: 0 32rpx;
   margin-bottom: 24rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .address-item {
@@ -246,23 +246,23 @@ async function submitRedeem() {
 .address-receiver {
   font-size: 30rpx;
   font-weight: 600;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .address-phone {
   font-size: 24rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .address-detail {
   font-size: 26rpx;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .address-empty {
   flex: 1;
   font-size: 28rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .address-add {
@@ -275,15 +275,15 @@ async function submitRedeem() {
 
 .address-add-text {
   font-size: 26rpx;
-  color: #00658d;
+  color: #8e4553;
   font-weight: 600;
 }
 
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 4rpx solid #bdc8d1;
-  border-right: 4rpx solid #bdc8d1;
+  border-top: 4rpx solid #e3d8d2;
+  border-right: 4rpx solid #e3d8d2;
   transform: rotate(45deg);
   flex-shrink: 0;
 }
@@ -295,14 +295,14 @@ async function submitRedeem() {
   right: 0;
   bottom: 0;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
-  background: #f5faff;
+  background: #fbf7f4;
 }
 
 .redeem-btn {
   width: 100%;
   height: 92rpx;
   line-height: 92rpx;
-  background: #00aeef;
+  background: #c4737e;
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 700;
@@ -314,7 +314,7 @@ async function submitRedeem() {
   }
 
   &[disabled] {
-    background: #bdc8d1;
+    background: #e3d8d2;
     color: #ffffff;
   }
 
@@ -328,6 +328,6 @@ async function submitRedeem() {
   text-align: center;
   padding: 120rpx 0;
   font-size: 26rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 </style>

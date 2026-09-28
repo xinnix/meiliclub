@@ -263,7 +263,13 @@ class HttpClient {
     data?: UniApp.RequestOptions['data'],
     config?: Partial<RequestConfig>,
   ): Promise<Response<T>> {
-    return this.request<T>({ url, method: 'GET', data, ...config })
+    // GET 参数序列化为 query string：过滤 undefined/null，
+    // 避免小程序端把 undefined 拼成 "undefined" 字符串导致后端 400
+    const cleaned =
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== null))
+        : data
+    return this.request<T>({ url, method: 'GET', data: cleaned, ...config })
   }
 
   /**

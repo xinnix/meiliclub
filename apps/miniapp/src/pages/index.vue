@@ -1,58 +1,143 @@
 <script setup lang="ts">
+import type { ArticleListItem } from '@/api/article'
 import type { MallProduct } from '@/api/mall'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { articleApi } from '@/api/article'
 import { formatPrice, productApi } from '@/api/mall'
+import { pointsApi } from '@/api/points'
 
 definePage({
   type: 'home',
   style: {
     enablePullDownRefresh: true,
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
 const statusBarHeight = ref(0)
 const isLoggedIn = ref(false)
-const products = ref<MallProduct[]>([])
-const loading = ref(true)
+const articles = ref<ArticleListItem[]>([])
+const recommendProducts = ref<MallProduct[]>([])
+const userInfo = ref<{ nickname?: string; avatar?: string; username?: string }>({})
+const pointsBalance = ref<number | null>(null)
+const levelName = ref('')
+const totalPaidFen = ref(0)
+const levelMinFen = ref(0)
+const nextLevelName = ref('')
+const nextLevelMinFen = ref(0)
+
+const pinnedArticle = computed(() => articles.value[0])
+const listArticles = computed(() => articles.value.slice(1))
+/** 昵称优先；微信静默注册的 wx_ 前缀 username 不直接展示；超 8 字截断 */
+const displayName = computed(() => {
+  const n = userInfo.value.nickname?.trim()
+  if (n) return n.length > 8 ? `${n.slice(0, 8)}…` : n
+  const u = userInfo.value.username
+  if (u && !u.startsWith('wx_')) return u.length > 8 ? `${u.slice(0, 8)}…` : u
+  return '如故会员'
+})
+/** 等级成长进度：距下一等级还差多少（已是最高级返回 null） */
+const levelProgress = computed(() => {
+  if (!isLoggedIn.value || !nextLevelName.value) return null
+  const span = nextLevelMinFen.value - levelMinFen.value
+  const done = totalPaidFen.value - levelMinFen.value
+  const percent = span > 0 ? Math.min(100, Math.max(2, Math.round((done / span) * 100))) : 100
+  const gapYuan = Math.max(0, Math.ceil((nextLevelMinFen.value - totalPaidFen.value) / 100))
+  return { percent, text: `距「${nextLevelName.value}」还差 ¥${gapYuan}` }
+})
 
 onMounted(() => {
   const systemInfo = uni.getSystemInfoSync()
   statusBarHeight.value = systemInfo.statusBarHeight || 0
 })
 
-onShow(async () => {
+onShow(() => {
   const token = uni.getStorageSync('token')
   isLoggedIn.value = !!token
 
-  await loadProducts()
+  if (token) {
+    const stored = uni.getStorageSync('userInfo')
+    if (stored) userInfo.value = stored
+    loadPoints()
+  } else {
+    userInfo.value = {}
+    pointsBalance.value = null
+  }
+
+  loadArticles()
+  loadRecommendProducts()
 })
 
 onPullDownRefresh(async () => {
-  await loadProducts()
+  const tasks: Promise<void>[] = [loadArticles(), loadRecommendProducts()]
+  if (isLoggedIn.value) tasks.push(loadPoints())
+  await Promise.all(tasks)
   uni.stopPullDownRefresh()
 })
 
-async function loadProducts() {
-  loading.value = true
+async function loadPoints() {
+  try {
+    const res = await pointsApi.getSummary()
+    pointsBalance.value = res.data?.pointsBalance ?? 0
+    levelName.value = res.data?.level?.name || '普通会员'
+    totalPaidFen.value = res.data?.totalPaidFen ?? 0
+    levelMinFen.value = res.data?.level?.minPaidAmountFen ?? 0
+    nextLevelName.value = res.data?.nextLevel?.name || ''
+    nextLevelMinFen.value = res.data?.nextLevel?.minPaidAmountFen ?? 0
+  } catch {
+    pointsBalance.value = null
+    levelName.value = ''
+  }
+}
+
+async function loadArticles() {
+  try {
+    const res = await articleApi.list(20)
+    articles.value = res.data || []
+  } catch (error) {
+    console.error('加载资讯失败:', error)
+    articles.value = []
+  }
+}
+
+async function loadRecommendProducts() {
   try {
     const res = await productApi.listActive()
-    products.value = res.data || []
+    recommendProducts.value = (res.data || []).slice(0, 6)
   } catch (error) {
-    console.error('加载商品失败:', error)
-    uni.showToast({ title: '商品加载失败', icon: 'none' })
-  } finally {
-    loading.value = false
+    console.error('加载推荐商品失败:', error)
+    recommendProducts.value = []
   }
+}
+
+function formatDate(dateStr?: string) {
+  if (!dateStr) return ''
+  return dateStr.slice(0, 10).replace(/-/g, '.')
 }
 
 function goToLogin() {
   uni.navigateTo({ url: '/pages/login' })
 }
 
-function goToDetail(product: MallProduct) {
+function goToArticle(article: ArticleListItem) {
+  uni.navigateTo({ url: `/pages/article/detail?id=${article.id}` })
+}
+
+function goToProduct(product: MallProduct) {
   uni.navigateTo({ url: `/pages/product/detail?slug=${product.slug}` })
+}
+
+function goToMall() {
+  uni.switchTab({ url: '/pages/mall/index' })
+}
+
+function goToPoints() {
+  if (isLoggedIn.value) {
+    uni.navigateTo({ url: '/pages/points/index' })
+  } else {
+    goToLogin()
+  }
 }
 
 function goToStaff() {
@@ -79,77 +164,167 @@ function goToService() {
       </view>
     </view>
 
-    <!-- 服务入口 -->
+    <!-- 会员卡：用户信息 + 等级成长 + 积分商城 + 专属服务 -->
     <view class="px-4 pt-3">
-      <view class="entry-card">
-        <view class="entry-item" @tap="goToStaff">
-          <view class="entry-icon entry-icon-staff">
-            <text class="entry-icon-text">顾问</text>
+      <view class="member-card">
+        <view class="member-top">
+          <view class="member-left" @tap="!isLoggedIn && goToLogin()">
+            <image
+              class="member-avatar"
+              :src="
+                isLoggedIn
+                  ? userInfo.avatar || '/static/default-avatar.png'
+                  : '/static/default-avatar.png'
+              "
+              mode="aspectFill"
+            />
+            <view class="member-info">
+              <view class="member-name-row">
+                <text class="member-name">{{ isLoggedIn ? displayName : '如故新朋友' }}</text>
+                <view v-if="isLoggedIn && levelName" class="level-badge">
+                  <text class="level-badge-text">{{ levelName }}</text>
+                </view>
+              </view>
+              <text class="member-sub">{{
+                isLoggedIn ? '欢迎回来 · 一如故往' : '登录解锁专属服务'
+              }}</text>
+            </view>
           </view>
-          <view class="entry-text">
-            <text class="entry-title">销售顾问</text>
-            <text class="entry-sub">扫码添加专属顾问</text>
+          <view class="points-entry" @tap="goToPoints">
+            <text class="points-value">
+              {{ isLoggedIn && pointsBalance !== null ? pointsBalance : '···' }}
+            </text>
+            <view class="points-label-row">
+              <text class="points-label">积分商城</text>
+              <text class="points-arrow">›</text>
+            </view>
           </view>
         </view>
-        <view class="entry-divider" />
-        <view class="entry-item" @tap="goToService">
-          <view class="entry-icon entry-icon-service">
-            <text class="entry-icon-text">咨询</text>
+
+        <!-- 等级成长进度 -->
+        <view v-if="levelProgress" class="level-progress">
+          <view class="progress-track">
+            <view class="progress-fill" :style="{ width: `${levelProgress.percent}%` }" />
           </view>
-          <view class="entry-text">
-            <text class="entry-title">在线咨询</text>
-            <text class="entry-sub">智能客服随时答疑</text>
+          <text class="progress-text">{{ levelProgress.text }}</text>
+        </view>
+
+        <!-- 专属服务 -->
+        <view class="member-services">
+          <view class="service-item" @tap="goToStaff">
+            <view class="service-icon">
+              <text class="service-icon-text">顾问</text>
+            </view>
+            <view class="service-text">
+              <text class="service-title">专属顾问</text>
+              <text class="service-sub">一对一 · 懂你所需</text>
+            </view>
+          </view>
+          <view class="service-divider" />
+          <view class="service-item" @tap="goToService">
+            <view class="service-icon">
+              <text class="service-icon-text">咨询</text>
+            </view>
+            <view class="service-text">
+              <text class="service-title">在线咨询</text>
+              <text class="service-sub">有问必答 · 随时待命</text>
+            </view>
           </view>
         </view>
       </view>
     </view>
 
-    <!-- 商品列表 -->
-    <view class="px-4 pb-8">
-      <view v-if="loading && products.length === 0" class="py-20 text-center">
-        <text class="text-sm text-on-surface-variant"> 加载中... </text>
+    <!-- 精选内容 -->
+    <view v-if="articles.length > 0" class="px-4 pt-5">
+      <view class="section-header">
+        <text class="section-title">精选内容</text>
       </view>
 
-      <view v-else-if="products.length === 0" class="py-20 text-center">
-        <text class="text-sm text-on-surface-variant"> 暂无商品 </text>
+      <!-- 置顶大卡 -->
+      <view
+        v-if="pinnedArticle"
+        class="article-hero mt-3 overflow-hidden rounded-xl"
+        @tap="goToArticle(pinnedArticle)"
+      >
+        <image
+          class="hero-cover w-full"
+          :src="pinnedArticle.coverImage || '/static/logo-mark.png'"
+          mode="aspectFill"
+        />
+        <view class="p-4">
+          <view class="flex items-center gap-2">
+            <view v-if="pinnedArticle.category" class="category-tag">
+              <text class="category-tag-text">{{ pinnedArticle.category }}</text>
+            </view>
+            <text v-if="pinnedArticle.isPinned" class="pin-badge">置顶</text>
+          </view>
+          <text class="hero-title mt-2 block">{{ pinnedArticle.title }}</text>
+          <text v-if="pinnedArticle.summary" class="hero-summary mt-1 block">
+            {{ pinnedArticle.summary }}
+          </text>
+          <text class="hero-meta mt-2 block">{{ formatDate(pinnedArticle.publishedAt) }}</text>
+        </view>
       </view>
 
-      <view v-else class="grid grid-cols-2 gap-3 pt-3">
+      <!-- 文章行卡列表 -->
+      <view class="mt-3 flex flex-col gap-3">
         <view
-          v-for="product in products"
-          :key="product.id"
-          class="product-card overflow-hidden rounded-xl shadow-sm"
-          @tap="goToDetail(product)"
+          v-for="article in listArticles"
+          :key="article.id"
+          class="article-row flex gap-3 overflow-hidden rounded-xl p-3"
+          @tap="goToArticle(article)"
         >
           <image
-            class="h-320rpx w-full"
-            :src="product.coverImage || '/static/logo-mark.png'"
+            class="row-cover h-160rpx w-160rpx flex-shrink-0 rounded-lg"
+            :src="article.coverImage || '/static/logo-mark.png'"
             mode="aspectFill"
           />
-          <view class="p-3">
-            <text class="block text-base text-on-surface font-bold leading-5">
-              {{ product.name }}
-            </text>
-            <text
-              v-if="product.shortDescription"
-              class="line-clamp-1 mt-1 block text-xs text-on-surface-variant"
-            >
-              {{ product.shortDescription }}
-            </text>
-            <view class="mt-2 flex items-baseline gap-2">
-              <text class="text-lg text-primary font-extrabold">
-                ¥{{ formatPrice(product.priceFen) }}
-              </text>
-              <text
-                v-if="product.originalPriceFen"
-                class="text-xs text-on-surface-variant line-through"
-              >
-                ¥{{ formatPrice(product.originalPriceFen) }}
-              </text>
+          <view class="min-w-0 flex flex-1 flex-col justify-between">
+            <text class="row-title">{{ article.title }}</text>
+            <view class="flex flex-col gap-1">
+              <text v-if="article.summary" class="row-summary">{{ article.summary }}</text>
+              <view class="flex items-center gap-2">
+                <text v-if="article.category" class="row-meta">{{ article.category }}</text>
+                <text class="row-meta">{{ formatDate(article.publishedAt) }}</text>
+                <text v-if="article.viewCount" class="row-meta">{{ article.viewCount }} 阅读</text>
+              </view>
             </view>
           </view>
         </view>
       </view>
+    </view>
+
+    <!-- 为你推荐 -->
+    <view v-if="recommendProducts.length > 0" class="px-4 pb-8 pt-5">
+      <view class="section-header flex items-center justify-between">
+        <text class="section-title">为你推荐</text>
+        <view class="flex items-center gap-1" @tap="goToMall">
+          <text class="more-text">查看更多</text>
+          <text class="more-arrow">›</text>
+        </view>
+      </view>
+      <scroll-view class="mt-3 whitespace-nowrap" scroll-x :show-scrollbar="false">
+        <view class="inline-flex gap-3">
+          <view
+            v-for="product in recommendProducts"
+            :key="product.id"
+            class="recommend-card inline-block overflow-hidden rounded-xl"
+            @tap="goToProduct(product)"
+          >
+            <image
+              class="recommend-cover w-full"
+              :src="product.coverImage || '/static/logo-mark.png'"
+              mode="aspectFill"
+            />
+            <view class="p-2.5">
+              <text class="recommend-name block">{{ product.name }}</text>
+              <text class="mt-1 block text-base text-primary font-extrabold">
+                ¥{{ formatPrice(product.priceFen) }}
+              </text>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
     </view>
   </view>
 </template>
@@ -157,12 +332,211 @@ function goToService() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .top-bar-bg {
-  background: rgba(245, 250, 255, 0.95);
+  background: rgba(251, 247, 244, 0.95);
+}
+
+/* 会员卡（与内容区白卡风格一致） */
+.member-card {
+  background: #ffffff;
+  border-radius: 24rpx;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  padding: 28rpx 28rpx 20rpx;
+}
+
+.member-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.member-left {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  min-width: 0;
+}
+
+.member-avatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: rgba(233, 208, 203, 0.4);
+  border: 2rpx solid rgba(196, 115, 126, 0.25);
+  flex-shrink: 0;
+}
+
+.member-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  overflow: hidden;
+}
+
+.member-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  overflow: hidden;
+}
+
+.member-name {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2b2226;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level-badge {
+  background: rgba(196, 115, 126, 0.1);
+  border-radius: 999rpx;
+  padding: 4rpx 16rpx;
+  flex-shrink: 0;
+}
+
+.level-badge-text {
+  font-size: 20rpx;
+  color: #8e4553;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+.member-sub {
+  font-size: 22rpx;
+  color: #9a8f92;
+}
+
+.points-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+  background: rgba(196, 115, 126, 0.08);
+  border: 1rpx solid rgba(196, 115, 126, 0.2);
+  border-radius: 22rpx;
+  padding: 14rpx 26rpx;
+  flex-shrink: 0;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.points-value {
+  font-size: 36rpx;
+  font-weight: 800;
+  color: #8e4553;
+  line-height: 1.1;
+}
+
+.points-label-row {
+  display: flex;
+  align-items: center;
+  gap: 2rpx;
+}
+
+.points-label {
+  font-size: 20rpx;
+  color: #8e4553;
+}
+
+.points-arrow {
+  font-size: 22rpx;
+  color: #8e4553;
+}
+
+/* 等级成长进度 */
+.level-progress {
+  margin-top: 26rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.progress-track {
+  height: 10rpx;
+  background: rgba(196, 115, 126, 0.12);
+  border-radius: 999rpx;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #d4848e, #8e4553);
+  border-radius: 999rpx;
+}
+
+.progress-text {
+  font-size: 20rpx;
+  color: #9a8f92;
+}
+
+/* 卡内专属服务 */
+.member-services {
+  margin-top: 26rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid rgba(43, 34, 38, 0.06);
+  display: flex;
+  align-items: stretch;
+}
+
+.service-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 6rpx 8rpx;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.service-divider {
+  width: 1rpx;
+  background: rgba(43, 34, 38, 0.08);
+  margin: 4rpx 12rpx;
+}
+
+.service-icon {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 18rpx;
+  background: rgba(196, 115, 126, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.service-icon-text {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #8e4553;
+}
+
+.service-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  overflow: hidden;
+}
+
+.service-title {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #2b2226;
+}
+
+.service-sub {
+  font-size: 20rpx;
+  color: #9a8f92;
 }
 
 .logo-image {
@@ -170,76 +544,151 @@ function goToService() {
   height: 80rpx;
 }
 
-.product-card {
-  background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(189, 200, 209, 0.2);
-}
-
-.entry-card {
-  display: flex;
-  align-items: stretch;
-  background: #ffffff;
-  border-radius: 24rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
-  padding: 28rpx 0;
-}
-
-.entry-item {
-  flex: 1;
+/* 区块标题 */
+.section-header {
   display: flex;
   align-items: center;
-  gap: 20rpx;
-  padding: 0 28rpx;
+  justify-content: space-between;
+}
+
+.section-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #2b2226;
+}
+
+.more-text {
+  font-size: 24rpx;
+  color: #9a8f92;
+}
+
+.more-arrow {
+  font-size: 28rpx;
+  color: #9a8f92;
+}
+
+/* 精选内容 */
+.article-hero {
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 
   &:active {
-    opacity: 0.7;
+    opacity: 0.85;
   }
 }
 
-.entry-divider {
-  width: 2rpx;
-  background: rgba(189, 200, 209, 0.2);
+.hero-cover {
+  height: 340rpx;
 }
 
-.entry-icon {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 20rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.entry-icon-staff {
-  background: rgba(0, 174, 239, 0.12);
-}
-
-.entry-icon-service {
-  background: rgba(0, 101, 141, 0.12);
-}
-
-.entry-icon-text {
-  font-size: 24rpx;
+.hero-title {
+  font-size: 34rpx;
   font-weight: 700;
-  color: #00658d;
-}
-
-.entry-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
+  color: #2b2226;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
 }
 
-.entry-title {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: #171c20;
+.hero-summary {
+  font-size: 24rpx;
+  color: #9a8f92;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
-.entry-sub {
+.hero-meta {
   font-size: 22rpx;
-  color: #6e7881;
+  color: #b5a9ac;
+}
+
+.category-tag {
+  background: rgba(196, 115, 126, 0.1);
+  border-radius: 8rpx;
+  padding: 4rpx 12rpx;
+}
+
+.category-tag-text {
+  font-size: 20rpx;
+  color: #8e4553;
+  font-weight: 600;
+}
+
+.pin-badge {
+  font-size: 20rpx;
+  color: #c4737e;
+  font-weight: 700;
+}
+
+/* 文章行卡 */
+.article-row {
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.row-cover {
+  background: rgba(233, 208, 203, 0.4);
+}
+
+.row-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2b2226;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.row-summary {
+  font-size: 22rpx;
+  color: #9a8f92;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+.row-meta {
+  font-size: 20rpx;
+  color: #b5a9ac;
+}
+
+/* 为你推荐 */
+.recommend-card {
+  width: 240rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  white-space: normal;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.recommend-cover {
+  height: 240rpx;
+}
+
+.recommend-name {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #2b2226;
+  line-height: 1.4;
+  height: 68rpx;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 </style>

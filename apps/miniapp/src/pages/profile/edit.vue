@@ -8,10 +8,10 @@ import { API_CONFIG } from '@/config/api'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '编辑资料',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -294,7 +294,7 @@ async function handleSave() {
 <style lang="scss" scoped>
 .edit-page {
   min-height: 100vh;
-  background: #f5faff;
+  background: #fbf7f4;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -333,16 +333,16 @@ async function handleSave() {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: rgba(221, 244, 255, 0.3);
-  border: 4rpx solid rgba(189, 200, 209, 0.2);
+  background: rgba(233, 208, 203, 0.4);
+  border: 4rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .avatar-placeholder {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: rgba(221, 244, 255, 0.3);
-  border: 4rpx solid rgba(189, 200, 209, 0.2);
+  background: rgba(233, 208, 203, 0.4);
+  border: 4rpx solid rgba(43, 34, 38, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -350,7 +350,7 @@ async function handleSave() {
 
 .avatar-placeholder-icon {
   font-size: 64px;
-  color: #bdc8d1;
+  color: #e3d8d2;
 }
 
 .avatar-overlay {
@@ -377,7 +377,7 @@ async function handleSave() {
 .avatar-tip {
   font-size: 22rpx;
   font-weight: 600;
-  color: #6e7881;
+  color: #9a8f92;
   letter-spacing: 1rpx;
   text-transform: uppercase;
 }
@@ -388,12 +388,12 @@ async function handleSave() {
   border-radius: 24rpx;
   padding: 0 32rpx;
   margin-bottom: 32rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .form-item {
   padding: 32rpx 0;
-  border-bottom: 2rpx solid rgba(189, 200, 209, 0.1);
+  border-bottom: 2rpx solid rgba(43, 34, 38, 0.06);
 }
 
 .form-item:last-child {
@@ -404,7 +404,7 @@ async function handleSave() {
   display: block;
   font-size: 22rpx;
   font-weight: 700;
-  color: #6e7881;
+  color: #9a8f92;
   letter-spacing: 1rpx;
   text-transform: uppercase;
   margin-bottom: 16rpx;
@@ -414,12 +414,12 @@ async function handleSave() {
   width: 100%;
   height: 80rpx;
   font-size: 30rpx;
-  color: #171c20;
+  color: #2b2226;
   font-weight: 500;
 }
 
 .form-input-placeholder {
-  color: rgba(110, 120, 129, 0.5);
+  color: rgba(154, 143, 146, 0.5);
 }
 
 .phone-field {
@@ -432,19 +432,19 @@ async function handleSave() {
 .phone-number {
   flex: 1;
   font-size: 30rpx;
-  color: #171c20;
+  color: #2b2226;
   font-weight: 500;
 }
 
 .phone-placeholder {
   flex: 1;
   font-size: 30rpx;
-  color: rgba(110, 120, 129, 0.5);
+  color: rgba(154, 143, 146, 0.5);
 }
 
 .phone-btn {
   padding: 6rpx 32rpx;
-  background: rgba(221, 244, 255, 0.3);
+  background: rgba(233, 208, 203, 0.4);
 
   &::after {
     border: none;
@@ -455,15 +455,15 @@ async function handleSave() {
   font-size: 24rpx;
   line-height: 12rpx;
   font-weight: 700;
-  color: #00aeef;
+  color: #c4737e;
 }
 
 /* 提示信息卡片 */
 .info-card {
-  background: rgba(221, 244, 255, 0.2);
+  background: rgba(233, 208, 203, 0.3);
   border-radius: 24rpx;
   padding: 32rpx;
-  border: 2rpx solid rgba(0, 174, 239, 0.1);
+  border: 2rpx solid rgba(196, 115, 126, 0.1);
 }
 
 .info-content {
@@ -474,7 +474,7 @@ async function handleSave() {
 
 .info-icon {
   font-size: 32px;
-  color: #00aeef;
+  color: #c4737e;
   flex-shrink: 0;
 }
 
@@ -488,7 +488,7 @@ async function handleSave() {
 .info-title {
   font-size: 26rpx;
   font-weight: 700;
-  color: #003e58;
+  color: #5f2230;
 }
 
 .info-desc {
@@ -505,20 +505,20 @@ async function handleSave() {
   right: 0;
   padding: 24rpx 40rpx;
   padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
-  background: rgba(245, 250, 255, 0.95);
+  background: rgba(251, 247, 244, 0.95);
   backdrop-filter: blur(20px);
 }
 
 .save-btn {
   width: 100%;
   height: 96rpx;
-  background: #00aeef;
+  background: #c4737e;
   border-radius: 16rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12rpx;
-  // box-shadow: 0 16rpx 32rpx -8rpx rgba(0, 174, 239, 0.3);
+  // box-shadow: 0 16rpx 32rpx -8rpx rgba(196, 115, 126, 0.3);
 
   &:active {
     transform: scale(0.98);

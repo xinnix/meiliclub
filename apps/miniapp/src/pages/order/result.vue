@@ -7,10 +7,10 @@ import { formatPrice, mallApi } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '支付结果',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -95,7 +95,7 @@ function goHome() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
 }
 
 .result-wrap {
@@ -114,38 +114,38 @@ function goHome() {
   justify-content: center;
 
   &.success {
-    background: rgba(0, 174, 239, 0.12);
+    background: rgba(196, 115, 126, 0.12);
   }
 
   &.pending {
-    background: rgba(110, 120, 129, 0.12);
+    background: rgba(154, 143, 146, 0.12);
   }
 }
 
 .icon-text {
   font-size: 72rpx;
   font-weight: 700;
-  color: #00aeef;
+  color: #c4737e;
 }
 
 .title {
   margin-top: 40rpx;
   font-size: 40rpx;
   font-weight: 800;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .subtitle {
   margin-top: 16rpx;
   font-size: 26rpx;
-  color: #6e7881;
+  color: #9a8f92;
   text-align: center;
 }
 
 .amount-card {
   width: 100%;
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(189, 200, 209, 0.2);
+  border: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .btn-group {
@@ -157,7 +157,7 @@ function goHome() {
   gap: 24rpx;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(189, 200, 209, 0.2);
+  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .btn {
@@ -169,12 +169,12 @@ function goHome() {
   justify-content: center;
 
   &.primary {
-    background: #00aeef;
-    box-shadow: 0 8rpx 32rpx rgba(0, 174, 239, 0.25);
+    background: #c4737e;
+    box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
   }
 
   &.plain {
-    border: 2rpx solid rgba(189, 200, 209, 0.6);
+    border: 2rpx solid rgba(43, 34, 38, 0.14);
   }
 }
 
@@ -187,6 +187,6 @@ function goHome() {
 .btn-plain-text {
   font-size: 30rpx;
   font-weight: 600;
-  color: #6e7881;
+  color: #9a8f92;
 }
 </style>

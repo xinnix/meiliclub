@@ -7,11 +7,11 @@ import { POINTS_REASON_TEXT, pointsApi } from '@/api/points'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '我的积分',
     enablePullDownRefresh: true,
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -110,7 +110,7 @@ function reasonText(row: PointsLedgerRow) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   padding: 20rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -120,7 +120,7 @@ function reasonText(row: PointsLedgerRow) {
   flex-direction: column;
   align-items: center;
   gap: 8rpx;
-  background: linear-gradient(135deg, #00658d 0%, #00aeef 100%);
+  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
   border-radius: 24rpx;
   padding: 48rpx 36rpx;
   margin-bottom: 24rpx;
@@ -143,7 +143,7 @@ function reasonText(row: PointsLedgerRow) {
   background: #ffffff;
   border-radius: 24rpx;
   padding: 0 32rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .ledger-item {
@@ -151,7 +151,7 @@ function reasonText(row: PointsLedgerRow) {
   align-items: center;
   justify-content: space-between;
   padding: 28rpx 0;
-  border-bottom: 2rpx solid rgba(189, 200, 209, 0.1);
+  border-bottom: 2rpx solid rgba(43, 34, 38, 0.06);
 
   &:last-of-type {
     border-bottom: none;
@@ -167,12 +167,12 @@ function reasonText(row: PointsLedgerRow) {
 .ledger-reason {
   font-size: 28rpx;
   font-weight: 500;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .ledger-time {
   font-size: 22rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .ledger-right {
@@ -194,20 +194,20 @@ function reasonText(row: PointsLedgerRow) {
 
 .ledger-balance {
   font-size: 22rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .list-end {
   text-align: center;
   padding: 24rpx 0;
   font-size: 22rpx;
-  color: #bdc8d1;
+  color: #e3d8d2;
 }
 
 .empty-text {
   text-align: center;
   padding: 120rpx 0;
   font-size: 26rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 </style>

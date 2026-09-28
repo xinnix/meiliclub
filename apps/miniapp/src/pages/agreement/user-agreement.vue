@@ -2,8 +2,8 @@
 definePage({
   style: {
     navigationStyle: 'default',
-    backgroundColor: '#F5FAFF',
-    navigationBarBackgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '用户协议',
   },
@@ -123,7 +123,7 @@ definePage({
 <style lang="scss" scoped>
 .agreement-container {
   min-height: 100vh;
-  background: #f5faff;
+  background: #fbf7f4;
   padding: 32rpx;
 }
 
@@ -137,7 +137,7 @@ definePage({
 .title {
   font-size: 36rpx;
   font-weight: 700;
-  color: #1a1a1a;
+  color: #2b2226;
   display: block;
   text-align: center;
   margin-bottom: 48rpx;
@@ -150,7 +150,7 @@ definePage({
 .section-title {
   font-size: 28rpx;
   font-weight: 600;
-  color: #1a1a1a;
+  color: #2b2226;
   display: block;
   margin-bottom: 24rpx;
 }

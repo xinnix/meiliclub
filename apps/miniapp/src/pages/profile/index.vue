@@ -7,10 +7,10 @@ import { pointsApi } from '@/api/points'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '我的',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
   },
 })
 
@@ -201,7 +201,7 @@ function handleLogout() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
   padding: 20rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -215,7 +215,7 @@ function handleLogout() {
   border-radius: 24rpx;
   padding: 40rpx 32rpx;
   margin-bottom: 24rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .user-avatar {
@@ -223,7 +223,7 @@ function handleLogout() {
   height: 120rpx;
   border-radius: 50%;
   flex-shrink: 0;
-  background: rgba(221, 244, 255, 0.3);
+  background: rgba(233, 208, 203, 0.4);
 }
 
 .user-info {
@@ -237,12 +237,12 @@ function handleLogout() {
 .user-name {
   font-size: 34rpx;
   font-weight: 700;
-  color: #171c20;
+  color: #2b2226;
 }
 
 .user-sub {
   font-size: 24rpx;
-  color: #6e7881;
+  color: #9a8f92;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -250,7 +250,7 @@ function handleLogout() {
 
 .user-action {
   padding: 10rpx 36rpx;
-  background: #00aeef;
+  background: #c4737e;
   border-radius: 32rpx;
 }
 
@@ -266,7 +266,7 @@ function handleLogout() {
   border-radius: 24rpx;
   margin-bottom: 24rpx;
   padding: 0 32rpx;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .menu-item {
@@ -274,7 +274,7 @@ function handleLogout() {
   align-items: center;
   justify-content: space-between;
   padding: 32rpx 0;
-  border-bottom: 2rpx solid rgba(189, 200, 209, 0.1);
+  border-bottom: 2rpx solid rgba(43, 34, 38, 0.06);
 
   &:last-child {
     border-bottom: none;
@@ -287,7 +287,7 @@ function handleLogout() {
 
 .menu-label {
   font-size: 30rpx;
-  color: #171c20;
+  color: #2b2226;
   font-weight: 500;
 }
 
@@ -300,14 +300,14 @@ function handleLogout() {
 .menu-value {
   font-size: 26rpx;
   font-weight: 700;
-  color: #00658d;
+  color: #8e4553;
 }
 
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 4rpx solid #bdc8d1;
-  border-right: 4rpx solid #bdc8d1;
+  border-top: 4rpx solid #e3d8d2;
+  border-right: 4rpx solid #e3d8d2;
   transform: rotate(45deg);
 }
 
@@ -320,7 +320,7 @@ function handleLogout() {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2rpx solid rgba(189, 200, 209, 0.2);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
 
   &:active {
     opacity: 0.7;

@@ -7,10 +7,10 @@ import { formatPrice, mallApi, ORDER_STATUS_TEXT } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'default',
-    navigationBarBackgroundColor: '#F5FAFF',
+    navigationBarBackgroundColor: '#FBF7F4',
     navigationBarTextStyle: 'black',
     navigationBarTitleText: '订单',
-    backgroundColor: '#F5FAFF',
+    backgroundColor: '#FBF7F4',
     enablePullDownRefresh: true,
   },
 })
@@ -80,6 +80,16 @@ function payOrder(order: MallOrder) {
   uni.navigateTo({ url: `/pages/order/confirm/index?orderNo=${order.orderNo}` })
 }
 
+/** 抖音订单导入（占位入口，功能后续落地） */
+function importDyOrders() {
+  uni.showModal({
+    title: '导入抖音订单',
+    content: '绑定抖音订单后可一键导入并领取积分，功能即将上线，敬请期待',
+    showCancel: false,
+    confirmText: '知道了',
+  })
+}
+
 function openResult(order: MallOrder) {
   uni.navigateTo({
     url: `/pages/order/result?orderNo=${order.orderNo}&status=${order.status === 'PENDING' ? 'pending' : 'success'}`,
@@ -100,6 +110,18 @@ function openResult(order: MallOrder) {
       >
         <text class="tab-text">{{ tab.label }}</text>
       </view>
+    </view>
+
+    <!-- 抖音订单导入入口 -->
+    <view class="import-entry" @tap="importDyOrders">
+      <view class="import-icon">
+        <text class="import-icon-text">导入</text>
+      </view>
+      <view class="import-text">
+        <text class="import-title">导入抖音订单</text>
+        <text class="import-sub">绑定公域订单，一键领取积分</text>
+      </view>
+      <text class="import-arrow">›</text>
     </view>
 
     <view v-if="orders.length === 0" class="py-20 text-center">
@@ -172,13 +194,70 @@ function openResult(order: MallOrder) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f5faff;
+  background-color: #fbf7f4;
 }
 
 .tabs {
   display: flex;
   background: rgba(255, 255, 255, 0.95);
-  border-bottom: 1rpx solid rgba(189, 200, 209, 0.2);
+  border-bottom: 1rpx solid rgba(43, 34, 38, 0.06);
+}
+
+/* 抖音订单导入入口 */
+.import-entry {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin: 20rpx 24rpx 0;
+  padding: 20rpx 24rpx;
+  background: #ffffff;
+  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-radius: 20rpx;
+
+  &:active {
+    opacity: 0.75;
+  }
+}
+
+.import-icon {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 16rpx;
+  background: rgba(196, 115, 126, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.import-icon-text {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #8e4553;
+}
+
+.import-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  min-width: 0;
+}
+
+.import-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #2b2226;
+}
+
+.import-sub {
+  font-size: 22rpx;
+  color: #9a8f92;
+}
+
+.import-arrow {
+  font-size: 32rpx;
+  color: #b5a9ac;
 }
 
 .tab-item {
@@ -187,26 +266,26 @@ function openResult(order: MallOrder) {
   text-align: center;
 
   &.active .tab-text {
-    color: #00658d;
+    color: #8e4553;
     font-weight: 700;
-    border-bottom: 4rpx solid #00aeef;
+    border-bottom: 4rpx solid #c4737e;
     padding-bottom: 8rpx;
   }
 }
 
 .tab-text {
   font-size: 28rpx;
-  color: #6e7881;
+  color: #9a8f92;
 }
 
 .card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(189, 200, 209, 0.2);
+  border: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .pay-mini-btn {
   padding: 10rpx 36rpx;
-  background: #00aeef;
+  background: #c4737e;
   border-radius: 32rpx;
 }
 
@@ -215,8 +294,8 @@ function openResult(order: MallOrder) {
   margin-left: 12rpx;
   padding: 2rpx 12rpx;
   font-size: 20rpx;
-  color: #00658d;
-  background: rgba(0, 174, 239, 0.1);
+  color: #8e4553;
+  background: rgba(196, 115, 126, 0.1);
   border-radius: 8rpx;
 }
 
