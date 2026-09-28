@@ -6,10 +6,7 @@ import { pointsApi } from '@/api/points'
 
 definePage({
   style: {
-    navigationStyle: 'default',
-    navigationBarBackgroundColor: '#FBF7F4',
-    navigationBarTextStyle: 'black',
-    navigationBarTitleText: '我的',
+    navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
   },
 })
@@ -24,9 +21,14 @@ const userInfo = ref<{
   avatar?: string
 }>({})
 
+/** 昵称优先；微信静默注册的 wx_ 前缀 username 不直接展示；超 8 字截断（与首页一致） */
 const displayName = computed(() => {
   if (!isLoggedIn.value) return '未登录'
-  return userInfo.value.nickname || userInfo.value.username || '用户'
+  const n = userInfo.value.nickname?.trim()
+  if (n) return n.length > 8 ? `${n.slice(0, 8)}…` : n
+  const u = userInfo.value.username
+  if (u && !u.startsWith('wx_')) return u.length > 8 ? `${u.slice(0, 8)}…` : u
+  return '如故会员'
 })
 
 const subTitle = computed(() => {
@@ -126,8 +128,9 @@ function handleLogout() {
 
 <template>
   <view class="page-root">
-    <!-- 用户信息卡 -->
-    <view class="user-card" @tap="!isLoggedIn && goToLogin()">
+    <AppNavBar />
+    <!-- 用户信息卡：已登录点击进入编辑资料 -->
+    <view class="user-card" @tap="isLoggedIn ? goToEditProfile() : goToLogin()">
       <image
         class="user-avatar"
         :src="userInfo.avatar || '/static/default-avatar.png'"
