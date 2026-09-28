@@ -7,20 +7,6 @@
 
 import { trpcClient } from '../dataProvider/dataProvider';
 
-export interface UploadCredentials {
-  accessKeyId: string;
-  accessKeySecret: string;
-  securityToken: string;
-  expiration: string;
-  bucket: string;
-  region: string;
-  endpoint: string;
-  policy: string;
-  signature: string;
-  xOssSignatureVersion: string;
-  xOssCredential: string;
-}
-
 export interface UploadResult {
   url: string;
   fileName: string;
@@ -46,12 +32,15 @@ export class OSSUploader {
    * @returns 上传结果
    */
   static async upload(file: File, type: UploadType = 'merchant_gallery'): Promise<UploadResult> {
-    // 1. 获取上传凭证
-    let credentials: UploadCredentials;
+    // 1. 询问上传通道：mode='server' 为本地存储走服务端中转；mode='oss' 携带直传凭证
+    let credentials: any;
     try {
       credentials = await trpcClient.upload.getUploadCredentials.query({ type });
     } catch {
-      // 本地存储模式不支持客户端直传 → 走服务端中转上传
+      // 旧后端无 mode 标识 → 兜底走服务端中转
+      return this.uploadViaServer(file, type);
+    }
+    if (credentials?.mode !== 'oss') {
       return this.uploadViaServer(file, type);
     }
 
