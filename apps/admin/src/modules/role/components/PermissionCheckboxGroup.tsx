@@ -27,6 +27,7 @@ const RESOURCE_LABELS: Record<string, string> = {
   merchant: '商户管理',
   merchantCategory: '商户分类管理',
   news: '新闻管理',
+  article: '资讯管理',
   couponTemplate: '券模板管理',
   order: '订单管理',
   settlement: '结算管理',
@@ -44,6 +45,7 @@ const ACTION_LABELS: Record<string, string> = {
   redemptions: '核销记录',
   users: '用户管理',
   news: '新闻管理',
+  articles: '资讯管理菜单',
   admins: '管理员管理',
   roles: '角色管理',
   // 标准 CRUD action

@@ -19,6 +19,7 @@ import { ContactListPage, SessionListPage, SessionChatPage, KfAccountListPage } 
 import { LandingStatsPage } from './modules/landing-stats';
 import { DashboardPage } from './modules/dashboard';
 import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/product';
+import { ArticleListPage } from './modules/article';
 import { GiftListPage, MembershipLevelListPage } from './modules/gift';
 import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
@@ -96,6 +97,7 @@ function AppContent() {
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
           { name: 'order', list: '/orders' },
+          { name: 'article', list: '/articles' },
           { name: 'points.gift', list: '/gifts' },
           { name: 'points.level', list: '/levels' },
           { name: 'employee', list: '/employees' },
@@ -140,6 +142,7 @@ function AppContent() {
             <Route path="employees" element={<EmployeeListPage />} />
             <Route path="orders" element={<OrderListPage />} />
             <Route path="orders/:id" element={<OrderDetailPage />} />
+            <Route path="articles" element={<ArticleListPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="system" element={<SystemHealthPage />} />
           </Route>

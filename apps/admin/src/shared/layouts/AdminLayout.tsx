@@ -77,6 +77,15 @@ const menuConfig = [
     ],
   },
   {
+    key: "content",
+    label: "内容运营",
+    icon: "FileTextOutlined",
+    permission: null,
+    children: [
+      { key: "/articles", label: "资讯管理", icon: "FileTextOutlined", permission: "menu:articles" },
+    ],
+  },
+  {
     key: "customers",
     label: "客户经营",
     icon: "TeamOutlined",
