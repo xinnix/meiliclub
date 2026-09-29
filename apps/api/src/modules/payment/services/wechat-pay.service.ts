@@ -3,8 +3,12 @@ import { ConfigService } from '@nestjs/config';
 import { Inject } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import axios from 'axios';
 import { Wechatpay, Formatter, Aes, Rsa } from 'wechatpay-axios-plugin';
 import { SettingsService } from '../../settings/settings.service';
+
+/** 微信支付 APIv3 网关（与 SDK 默认 baseURL 一致） */
+const API_MCH_BASE_URL = 'https://api.mch.weixin.qq.com';
 
 /**
  * 微信支付服务（V3 API - 使用 wechatpay-axios-plugin）
@@ -52,6 +56,10 @@ export class WechatPayService implements OnModuleInit {
   private notifyUrl = '';
   private refundNotifyUrl = '';
   private sandbox = false;
+  /** 平台证书（serial_no → PEM），自动下载后并入 certs，公钥/平台证书并存期均可验签 */
+  private platformCerts: Record<string, string> = {};
+  /** 平台证书拉取进行中标记（防拉取成功触发 SDK 重建后的重复拉取） */
+  private fetchingCerts = false;
 
   constructor(
     private configService: ConfigService,
@@ -113,13 +121,18 @@ export class WechatPayService implements OnModuleInit {
         privateKey: privateKey,
         certs: {
           [publicKeyId]: publicKey, // 微信支付公钥
+          ...this.platformCerts, // 平台证书（自动下载，与公钥并存）
         },
       });
 
       this.isConfigured = true;
+      const certCount = Object.keys(this.platformCerts).length;
       this.logger.log(
-        `微信支付 V3 初始化成功 | 商户号: ${this.mchId} | 沙箱: ${this.sandbox} | 验签模式: 微信支付公钥（推荐）`,
+        `微信支付 V3 初始化成功 | 商户号: ${this.mchId} | 沙箱: ${this.sandbox} | 验签模式: 微信支付公钥${certCount > 0 ? ` + 平台证书(${certCount}张)` : '（平台证书待自动下载）'}`,
       );
+
+      // 异步补拉平台证书（公钥切换过渡期内微信仍可能用平台证书签名响应）
+      this.fetchPlatformCertificates(privateKey);
     } else {
       this.logger.warn(
         '未配置微信支付公钥（WX_PAY_PUBLIC_KEY_ID / WX_PAY_PUBLIC_KEY_PEM），支付功能将不可用',
@@ -181,6 +194,73 @@ export class WechatPayService implements OnModuleInit {
     } catch (error) {
       this.logger.error('读取微信支付公钥失败', error);
       return null;
+    }
+  }
+
+  /**
+   * 自动下载微信支付平台证书（GET /v3/certificates）
+   *
+   * 背景：存量商户开通「微信支付公钥」后有并存过渡期，微信侧 API 响应头
+   * Wechatpay-Serial 仍可能返回平台证书序列号，certs 里只有公钥会报
+   * 「Cannot found the serial(...)」验签失败。并入平台证书后两种 serial 均可验签。
+   *
+   * 不走 SDK 请求的原因：该接口响应本身由平台证书签名，SDK responseVerifier 会因
+   * certs 缺平台证书而死锁；首次下载同样存在鸡生蛋问题（官方 CertificateDownloader
+   * 亦不验签），传输安全由 TLS 保证。
+   *
+   * 下载成功后强制重建 SDK 并入平台证书；失败仅告警（公钥模式验签不受影响，
+   * 商户平台完成公钥切换后也不再依赖平台证书）。
+   */
+  private async fetchPlatformCertificates(privateKey: string | Buffer): Promise<void> {
+    if (this.fetchingCerts) return;
+    this.fetchingCerts = true;
+    try {
+      const uri = '/v3/certificates';
+      const timestamp = `${Formatter.timestamp()}`;
+      const nonce = Formatter.nonce();
+      const signature = Rsa.sign(Formatter.request('GET', uri, timestamp, nonce), privateKey);
+      const authorization = Formatter.authorization(
+        this.mchId,
+        nonce,
+        signature,
+        timestamp,
+        this.serialNo,
+      );
+
+      const res = await axios.get(`${API_MCH_BASE_URL}${uri}`, {
+        headers: { Accept: 'application/json', Authorization: authorization },
+        timeout: 10000,
+      });
+
+      const certs: Record<string, string> = {};
+      for (const item of res.data?.data ?? []) {
+        const { serial_no: certSerial, encrypt_certificate: enc } = item;
+        certs[certSerial] = Aes.AesGcm.decrypt(
+          enc.ciphertext,
+          this.apiKey,
+          enc.nonce,
+          enc.associated_data,
+        ).toString();
+      }
+
+      if (Object.keys(certs).length === 0) {
+        this.logger.warn('微信支付平台证书下载返回为空，跳过并入');
+        return;
+      }
+
+      this.platformCerts = certs;
+      this.logger.log(`微信支付平台证书下载成功: ${Object.keys(certs).join(', ')}`);
+
+      // 强制重建 SDK 使平台证书并入 certs（fetchingCerts 标记会挡住重建触发的重复拉取）
+      this.cfgVersion = -1;
+      this.ensureSdk();
+    } catch (error: any) {
+      this.logger.warn(
+        '微信支付平台证书自动下载失败（公钥模式验签不受影响）',
+        error.response?.data || error.message,
+      );
+    } finally {
+      this.fetchingCerts = false;
     }
   }
 
