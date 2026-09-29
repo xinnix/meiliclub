@@ -153,15 +153,10 @@ function goToService() {
   <view class="page-root">
     <!-- 顶栏 -->
     <view
-      class="top-bar-bg sticky top-0 z-50 w-full flex items-center justify-between px-4 py-3"
+      class="top-bar-bg sticky top-0 z-50 flex items-center px-4 py-3"
       :style="{ paddingTop: `${statusBarHeight}px` }"
     >
       <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
-      <view class="flex items-center gap-4">
-        <view v-if="!isLoggedIn" @tap="goToLogin">
-          <text class="text-sm text-primary font-bold"> 登录 </text>
-        </view>
-      </view>
     </view>
 
     <!-- 会员卡：用户信息 + 等级成长 + 积分商城 + 专属服务 -->
@@ -190,14 +185,18 @@ function goToService() {
               }}</text>
             </view>
           </view>
-          <view class="points-entry" @tap="goToPoints">
+          <view v-if="isLoggedIn" class="points-entry" @tap="goToPoints">
             <text class="points-value">
-              {{ isLoggedIn && pointsBalance !== null ? pointsBalance : '···' }}
+              {{ pointsBalance !== null ? pointsBalance : '···' }}
             </text>
             <view class="points-label-row">
               <text class="points-label">积分商城</text>
               <text class="points-arrow">›</text>
             </view>
+          </view>
+          <view v-else class="login-entry" @tap="goToLogin">
+            <text class="login-entry-text">立即登录</text>
+            <text class="login-entry-arrow">›</text>
           </view>
         </view>
 
@@ -449,6 +448,33 @@ function goToService() {
 .points-arrow {
   font-size: 22rpx;
   color: #8e4553;
+}
+
+/* 未登录时的卡内登录入口 */
+.login-entry {
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  background: #8e4553;
+  border-radius: 999rpx;
+  padding: 14rpx 26rpx;
+  flex-shrink: 0;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.login-entry-text {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 1rpx;
+}
+
+.login-entry-arrow {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 /* 等级成长进度 */

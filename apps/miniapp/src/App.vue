@@ -42,10 +42,11 @@ async function silentWechatLogin() {
 @import './static/iconfont/iconfont-weapp/iconfont-weapp-icon.css';
 
 /* 全局页面样式 - 禁止页面横向滚动 */
+/* width 用 % 而非 100vw：100vw 在 H5 下含滚动条宽度，会导致页面多出 ~15px 横向拖动 */
 page {
   background-color: #fbf7f4;
-  width: 100vw;
-  max-width: 100vw;
+  width: 100%;
+  max-width: 100%;
   overflow-x: hidden;
   overflow-y: auto;
 }
