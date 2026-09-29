@@ -16,17 +16,15 @@ function buildDeps(overrides: Record<string, any> = {}) {
       ),
     },
     contact: {
-      findUnique: vi
-        .fn()
-        .mockResolvedValue(
-          overrides.contact ?? {
-            id: 'c1',
-            openId: 'wmX',
-            nickname: '莉莉',
-            utmSource: 'lc_abc',
-            metadata: contactMeta,
-          },
-        ),
+      findUnique: vi.fn().mockResolvedValue(
+        overrides.contact ?? {
+          id: 'c1',
+          openId: 'wmX',
+          nickname: '莉莉',
+          utmSource: 'lc_abc',
+          metadata: contactMeta,
+        },
+      ),
       update: vi.fn().mockResolvedValue({}),
     },
     order: {
