@@ -317,10 +317,12 @@ export const router = t.router;
 
 // 图片 URL 出口拼装：DB 相对路径 → 客户端完整 URL
 // （幂等：绝对 URL 原样放行，兼容存量数据；白名单字段见 shared/utils/file-url.ts）
+// 走 resolver 机制而非 getSettingsService()：拼装失败不应 500 整个请求，
+// 未注册时 resolveServerUrl 兜底 localhost（生产 bootstrap 必然注册 resolver）
 const fileUrlAssemblyMiddleware = t.middleware(async ({ next }) => {
   const result = await next();
   if (result.ok) {
-    assembleFileUrlsDeep(result.data, resolveServerUrl(getSettingsService()));
+    assembleFileUrlsDeep(result.data, resolveServerUrl());
   }
   return result;
 });
