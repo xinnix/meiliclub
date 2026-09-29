@@ -130,6 +130,7 @@ const menuConfig = [
       { key: "/copilot", label: "推荐话术", icon: "BulbOutlined", permission: null },
       { key: "/copilot-tasks", label: "跟进任务", icon: "ThunderboltOutlined", permission: null },
       { key: "/knowledge", label: "知识库", icon: "BookOutlined", permission: null },
+      { key: "/agent-profiles", label: "AI 配置", icon: "RobotOutlined", permission: "menu:agentprofile" },
     ],
   },
   {
