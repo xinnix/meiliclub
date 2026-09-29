@@ -8,7 +8,7 @@ export function isWechatBrowser(): boolean {
 }
 
 /** 企微客服链接（公开值，内联进前端产物；可用 NEXT_PUBLIC_KF_URL 覆盖） */
-export const DEFAULT_KF_URL = 'https://work.weixin.qq.com/kfid/kfc88cb68a12741460f';
+export const DEFAULT_KF_URL = 'https://work.weixin.qq.com/kfid/kfc924fd43d842abda6';
 
 /**
  * Open WeChat customer service entry.
