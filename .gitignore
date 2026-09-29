@@ -70,9 +70,8 @@ uploads/
 # Playwright MCP debug artifacts
 .playwright-mcp/
 
-# Screenshots
-landing-refactor.png
-landing-stats-admin.png
+# Screenshots（验证截图统一放 screenshots/，不入库）
+screenshots/
 
 # Claude Code local worktrees
 .claude/worktrees/

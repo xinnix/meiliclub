@@ -186,6 +186,15 @@ docker exec -i postgres psql -U xinnix -d couponHub < infra/database/prisma/seed
 
 > 偏向谨慎而非速度。简单任务用判断力灵活处理。
 
+### 验证截图约定
+
+- 浏览器/页面验证截图统一放 `screenshots/`（已 gitignore，不入库），禁止散落在仓库根目录
+
+### 环境变量约定
+
+- `.env` / `.env.prod` 只放「代码 `process.env` 直接读取」的基础设施变量（数据库、JWT、CORS、限流、上传路径、Redis、Landing 构建期变量）
+- 业务配置（微信/企微/客服/支付/LLM/存储/站点地址）一律在 管理后台 → 平台参数 配置（DB `SystemSetting` 表），目录定义见 `infra/shared/src/settings-catalog.ts`
+
 ### 先想后写
 
 - 不假设，不隐藏困惑，主动暴露权衡
