@@ -324,7 +324,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   {
     key: 'llm',
     label: 'AI 能力（LLM）',
-    description: '客服自动接待与侧边栏 Copilot 的模型配置',
+    description: '客服自动接待与侧边栏 Copilot 的模型配置；场景人设/欢迎语请在「AI 配置」页维护',
     guideLabel: 'DeepSeek 开放平台',
     guideUrl: 'https://platform.deepseek.com',
     fields: [
@@ -357,7 +357,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '系统提示词覆盖',
         type: 'textarea',
         isSecret: false,
-        help: '可选。覆盖客服接待的默认系统提示词',
+        help: '可选。整段替换客服接待提示词；建议改用「AI 配置」页的 KF 接待人设（叠加式，不会破坏回复协议）——本项仅在 AI 配置未设人设时生效',
         optional: true,
       },
       {

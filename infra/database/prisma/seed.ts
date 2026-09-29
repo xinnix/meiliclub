@@ -282,6 +282,24 @@ async function main() {
       }),
     ),
 
+    // AgentProfile CRUD（统一 AI 配置；资源名不可用 'agent'——上方 Dify 清理块会删 resource:'agent'）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'agentprofile', action } },
+        update: {},
+        create: {
+          resource: 'agentprofile',
+          action,
+          description: {
+            create: '创建 AI 场景配置',
+            read: '查看 AI 场景配置',
+            update: '更新 AI 场景配置',
+            delete: '删除 AI 场景配置',
+          }[action],
+        },
+      }),
+    ),
+
     // ContactTag（客户标签：聚合查看 + 手动打标）
     ...(['read', 'write'] as const).map((action) =>
       prisma.permission.upsert({
@@ -388,6 +406,11 @@ async function main() {
       create: { resource: 'menu', action: 'settings', description: '平台参数菜单' },
     }),
     prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'agentprofile' } },
+      update: {},
+      create: { resource: 'menu', action: 'agentprofile', description: 'AI 配置菜单' },
+    }),
+    prisma.permission.upsert({
       where: { resource_action: { resource: 'menu', action: 'articles' } },
       update: {},
       create: { resource: 'menu', action: 'articles', description: '资讯管理菜单' },
@@ -395,6 +418,28 @@ async function main() {
   ]);
 
   console.log(`✅ Created ${permissions.length} permissions`);
+
+  // ============================================
+  // 1.5 AgentProfile 初始数据（统一 AI 配置；update: {} 不覆盖运营已改值）
+  // ============================================
+  console.log('Seeding agent profiles...');
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'kf_reception' },
+    update: {},
+    create: { sceneKey: 'kf_reception', name: '客服接待人设', enabled: true },
+  });
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'welcome_msg' },
+    update: {},
+    create: {
+      sceneKey: 'welcome_msg',
+      name: '加好友欢迎语',
+      enabled: true,
+      fallbackText:
+        '您好呀～我是您的专属顾问，很高兴认识你！有任何问题随时找我，小程序里还有新人福利等你领取哦～',
+    },
+  });
+  console.log('✅ Seeded agent profiles (kf_reception, welcome_msg)');
 
   // ============================================
   // 2. Roles

@@ -867,6 +867,37 @@ export type CopilotTaskType = z.infer<typeof CopilotTaskTypeSchema>;
 export type CopilotTaskStatus = z.infer<typeof CopilotTaskStatusSchema>;
 
 // ============================================
+// AgentProfile Schemas（统一 AI 配置中心：场景级 AI 身份）
+// 基础设施（LLM_API_URL/KEY/MODEL）在平台参数页；此处只管场景人设
+// ============================================
+
+export const AgentProfileSceneKeySchema = z.enum(['kf_reception', 'welcome_msg']);
+
+export const CreateAgentProfileSchema = z.object({
+  sceneKey: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]*$/, '场景键须为小写字母开头的 snake_case')
+    .max(50),
+  name: z.string().min(1, '名称不能为空').max(50),
+  enabled: z.boolean().optional().default(true),
+  personaPrompt: z.string().max(8000).nullable().optional(),
+  fallbackText: z.string().max(2000).nullable().optional(),
+  llmModel: z.string().max(100).nullable().optional(),
+  llmTemperature: z.number().min(0).max(2).nullable().optional(),
+});
+
+// 寻址键 sceneKey 不可改（消费方按场景键查找）
+export const UpdateAgentProfileSchema = CreateAgentProfileSchema.partial().omit({
+  sceneKey: true,
+});
+
+export type AgentProfileSceneKey = z.infer<typeof AgentProfileSceneKeySchema>;
+export type CreateAgentProfileInput = z.infer<typeof CreateAgentProfileSchema>;
+export type UpdateAgentProfileInput = z.infer<typeof UpdateAgentProfileSchema>;
+/** 输入形状（default 字段可省略），供 service/router 入参使用 */
+export type CreateAgentProfilePayload = z.input<typeof CreateAgentProfileSchema>;
+
+// ============================================
 // 平台参数配置（SystemSetting）字段目录
 // ============================================
 

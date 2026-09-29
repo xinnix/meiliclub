@@ -46,6 +46,8 @@ model Admin {
   couponTemplateUpdatedBy CouponTemplate[] @relation("CouponTemplateUpdatedBy")
   articleCreatedBy Article[] @relation("ArticleCreatedBy")
   articleUpdatedBy Article[] @relation("ArticleUpdatedBy")
+  agentProfileCreatedBy AgentProfile[] @relation("AgentProfileCreatedBy")
+  agentProfileUpdatedBy AgentProfile[] @relation("AgentProfileUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -1017,4 +1019,29 @@ model CopilotTask {
   @@index([status, triggerAt])
   @@index([contactId])
   @@map("copilot_tasks")
+}
+
+// ============================================
+// AI 场景身份配置 (AgentProfile) —— 统一 AI 配置中心
+// sceneKey 寻址（程序枚举，收敛在 shared 的 AgentProfileSceneKeySchema）；
+// 基础设施（LLM_API_URL/KEY/MODEL）仍在 SystemSetting 平台参数页
+// ============================================
+model AgentProfile {
+  id             String   @id @default(cuid())
+  sceneKey       String   @unique @map("scene_key") // 程序枚举：kf_reception / welcome_msg（Copilot 场景后续迁入）
+  name           String // 展示名
+  enabled        Boolean  @default(true)
+  personaPrompt  String?  @map("persona_prompt") @db.Text // 人设叠加段；空 = 不叠加（KF 场景 append 在协议骨架尾部）
+  fallbackText   String?  @map("fallback_text") @db.Text // 兜底模板，支持 {{nickname}} {{skuNames}} {{channel}} 变量
+  llmModel       String?  @map("llm_model") // 空 = 用全局 LLM_MODEL
+  llmTemperature Float?   @map("llm_temperature") // 空 = 调用方默认
+  createdById    String?  @map("created_by_id")
+  updatedById    String?  @map("updated_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("AgentProfileCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("AgentProfileUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("agent_profiles")
 }
