@@ -19,6 +19,7 @@ import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
 import { businessExceptionToTRPCError } from '../core/middleware/trpc-error-formatter';
 import { JWT_DEV_FALLBACK_SECRET } from '../shared/jwt-fallback';
+import { assembleFileUrlsDeep, resolveServerUrl } from '../shared/utils/file-url';
 
 // Global service references
 let prismaServiceInstance: PrismaService | null = null;
@@ -314,6 +315,16 @@ const t = initTRPC.context<Context>().create({
 
 export const router = t.router;
 
+// 图片 URL 出口拼装：DB 相对路径 → 客户端完整 URL
+// （幂等：绝对 URL 原样放行，兼容存量数据；白名单字段见 shared/utils/file-url.ts）
+const fileUrlAssemblyMiddleware = t.middleware(async ({ next }) => {
+  const result = await next();
+  if (result.ok) {
+    assembleFileUrlsDeep(result.data, resolveServerUrl(getSettingsService()));
+  }
+  return result;
+});
+
 // Business error middleware: catches BusinessException and converts to TRPCError
 const businessErrorMiddleware = t.middleware(async ({ next }) => {
   try {
@@ -325,16 +336,20 @@ const businessErrorMiddleware = t.middleware(async ({ next }) => {
   }
 });
 
-export const publicProcedure = t.procedure.use(businessErrorMiddleware);
+export const publicProcedure = t.procedure
+  .use(fileUrlAssemblyMiddleware)
+  .use(businessErrorMiddleware);
 
 // Rate-limited public procedure for auth endpoints (5 req/min per IP)
 import { authRateLimit } from '../core/middleware/trpc-rate-limit.middleware';
 export const rateLimitedPublicProcedure = t.procedure
   .use(authRateLimit)
+  .use(fileUrlAssemblyMiddleware)
   .use(businessErrorMiddleware);
 
 // Protected procedure - requires authentication
 export const protectedProcedure = t.procedure
+  .use(fileUrlAssemblyMiddleware)
   .use(businessErrorMiddleware)
   .use(async ({ ctx, next }) => {
     if (!ctx.user) {

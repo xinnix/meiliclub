@@ -492,7 +492,8 @@ export const authRouter = router({
   updateAdminProfile: protectedProcedure
     .input(
       z.object({
-        avatar: z.string().url('头像链接格式错误'),
+        // 不校验 URL 格式：相对路径/完整 URL 均可，落库前由 file-url 扩展统一剥离域名
+        avatar: z.string(),
       }),
     )
     .mutation(async ({ ctx, input }) => {

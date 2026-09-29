@@ -5,6 +5,8 @@ import { randomBytes } from 'crypto';
 import { z } from 'zod';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { WechatService } from '../../wechat/wechat.service';
+import { SettingsService } from '../../settings/settings.service';
+import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
 
 // 🔥 使用 @wesale/shared 的类型和 schema
 import { LoginSchema, RegisterSchema, RefreshTokenSchema, User } from '@wesale/shared';
@@ -15,6 +17,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly wechatService: WechatService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -369,11 +372,17 @@ export class AuthService {
     userId: string,
     data: { nickname?: string; avatar?: string; phone?: string },
   ) {
+    // avatar 入库前剥离本域前缀（REST 直连 PrismaService，不走 extended client 的 file-url 扩展）
+    const avatar =
+      data.avatar !== undefined
+        ? stripFileUrl(data.avatar, resolveServerUrl(this.settings))
+        : undefined;
+
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
         ...(data.nickname && { nickname: data.nickname }),
-        ...(data.avatar && { avatar: data.avatar }),
+        ...(avatar && { avatar }),
         ...(data.phone && { phone: data.phone }),
       },
     });

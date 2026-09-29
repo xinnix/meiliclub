@@ -35,6 +35,7 @@ import {
   setKnowledgeService,
   setAppInstance,
 } from './trpc/trpc';
+import { setServerUrlResolver } from './shared/utils/file-url';
 import { EmployeeService } from './modules/employee/services/employee.service';
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
 import { RedisService } from './shared/services/redis.service';
@@ -154,6 +155,8 @@ async function bootstrap() {
   setWechatKfApiService(app.get(WechatKfApiService));
   setWecomApiService(app.get(WecomApiService));
   setSettingsService(app.get(SettingsService));
+  // 图片 URL 拼装/剥离的基地址解析（prisma 扩展等无法注入 SettingsService 的场景）
+  setServerUrlResolver(() => app.get(SettingsService).get('SERVER_URL'));
   setPointsService(app.get(PointsService));
   setMembershipService(app.get(MembershipService));
   setGiftService(app.get(GiftService));

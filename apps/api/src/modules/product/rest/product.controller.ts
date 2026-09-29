@@ -1,5 +1,4 @@
-import { Controller, Get, Param, Query, Req, Res } from '@nestjs/common';
-import { Request, Response } from 'express';
+import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 @Controller('products')
@@ -7,7 +6,7 @@ export class ProductController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get('active')
-  async getActive(@Req() req: Request, @Res() res: Response) {
+  async getActive() {
     const products = await this.prisma.product.findMany({
       where: { status: 'ACTIVE', deletedAt: null },
       orderBy: { sort: 'asc' },
@@ -25,15 +24,15 @@ export class ProductController {
         trialDays: true,
       },
     });
-    return res.json({ data: products });
+    return { data: products };
   }
 
   @Get(':slug')
-  async getBySlug(@Param('slug') slug: string, @Res() res: Response) {
+  async getBySlug(@Param('slug') slug: string) {
     const product = await this.prisma.product.findUnique({
       where: { slug, deletedAt: null },
     });
-    if (!product) return res.status(404).json({ error: 'Product not found' });
-    return res.json({ data: product });
+    if (!product) throw new NotFoundException('Product not found');
+    return { data: product };
   }
 }
