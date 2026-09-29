@@ -43,12 +43,13 @@ import { OrderNoModule } from './common/order-no.module';
     // 订单号生成（全局）：现金订单与积分兑换共用
     OrderNoModule,
     // 平台参数（全局）：以 SettingsAwareConfigService 覆盖 ConfigService（DB 优先 → env 兜底）。
-    // 必须在 ConfigModule.forRoot 之前注册——Nest 按注册顺序解析同 token 的全局 provider。
-    SettingsModule,
+    // 必须在 ConfigModule.forRoot **之后**注册——Nest 对同 token 的 provider 后注册者覆盖先注册者，
+    // 放前面会被 ConfigModule.forRoot 的原始 ConfigService 反向覆盖（生产无 env 兜底时派生链失效）。
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],
     }),
+    SettingsModule,
     ThrottlerModule.forRoot([
       {
         ttl: Number(process.env.RATE_LIMIT_TTL_MS) || 60000,
