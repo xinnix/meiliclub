@@ -105,6 +105,9 @@ async function bootstrap() {
   const uploadPath = process.env.UPLOAD_PATH || path.resolve(__dirname, '../../../uploads');
   app.use(express.static(uploadPath));
 
+  // 随镜像分发的静态资源（企微发卡默认封面 default-card-cover.png，与 KF 链路共用）
+  app.use('/assets', express.static(path.resolve(process.cwd(), 'assets')));
+
   // 侧边栏 H5 静态托管（同域：<domain>/sidebar/，供企微聊天工具栏加载）
   const sidebarDist = path.resolve(__dirname, '../../sidebar/dist');
   app.use(

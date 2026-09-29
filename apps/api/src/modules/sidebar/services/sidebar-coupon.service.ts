@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import { resolveServerUrl } from '../../../shared/utils/file-url';
+import { resolveWecomCardImgUrl } from '../../../shared/utils/wecom-card';
 
 const TOKEN_RETRY_LIMIT = 3;
 
@@ -80,13 +82,18 @@ export class SidebarCouponService {
 
     // 卡片参数（侧边栏 ww.sendChatMessage 格式：img_url + page，page 需 .html 后缀）
     const appid = this.settings.get('MINIAPP_APPID') ?? '';
+    if (!appid) throw new BadRequestException('未配置 MINIAPP_APPID（小程序 appid）');
     return {
       couponId: coupon.id,
       tokenPrefix: coupon.token.slice(0, 8),
       card: {
         appid,
         title: `专属好礼：${template.product.name}`,
-        imgUrl: template.product.coverImage || '',
+        // 企微要求可加载的网络图片，死链/开发机地址整卡报 invalid miniprogram info
+        imgUrl: resolveWecomCardImgUrl(
+          template.product.coverImage,
+          resolveServerUrl(this.settings),
+        ),
         page: `pages/coupon/redeem.html?token=${coupon.token}`,
       },
     };

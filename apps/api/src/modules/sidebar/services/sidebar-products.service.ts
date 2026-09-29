@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import { resolveServerUrl } from '../../../shared/utils/file-url';
+import { resolveWecomCardImgUrl } from '../../../shared/utils/wecom-card';
 
 /**
  * 侧边栏产品卡片：选在售商品 → 组装小程序卡片参数
@@ -36,7 +38,8 @@ export class SidebarProductsService {
     return {
       appid,
       title: product.name,
-      imgUrl: product.coverImage,
+      // 企微要求可加载的网络图片，死链/开发机地址整卡报 invalid miniprogram info
+      imgUrl: resolveWecomCardImgUrl(product.coverImage, resolveServerUrl(this.settings)),
       page: `pages/product/detail.html?slug=${product.slug}`, // 企微要求 .html 后缀
     };
   }
