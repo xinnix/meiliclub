@@ -50,7 +50,11 @@ async function onLoginTap() {
     uni.setStorageSync('userInfo', res.data.user)
 
     // 用户已有手机号则跳过第二步，否则进入第二步获取手机号
-    step.value = 2
+    if (res.data.user.phone) {
+      navigateAfterLogin()
+    } else {
+      step.value = 2
+    }
   } catch (error: any) {
     uni.showToast({ title: error.message || '登录失败', icon: 'none' })
   } finally {
@@ -68,9 +72,18 @@ async function handleGetPhoneNumber(event: any) {
 
   loading.value = true
   try {
-    // 手机号获取 - 留空供业务方实现
+    // 授权 code 换手机号，后端写入 User.phone（下次登录即跳过绑定环节）
+    const res = await authApi.bindPhone(event.detail.code)
+    uni.setStorageSync('userInfo', {
+      ...uni.getStorageSync('userInfo'),
+      phone: res.data?.phoneNumber,
+    })
   } catch (error) {
     console.error('手机号授权失败', error)
+    // 延后于「登录成功」toast 弹出，避免被覆盖；未绑上时下次登录仍会进入绑定环节
+    setTimeout(() => {
+      uni.showToast({ title: '手机号绑定失败', icon: 'none' })
+    }, 1500)
   } finally {
     loading.value = false
     navigateAfterLogin()

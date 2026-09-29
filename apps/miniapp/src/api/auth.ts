@@ -22,6 +22,7 @@ export interface UserInfo {
   firstName?: string
   lastName?: string
   avatar?: string
+  phone?: string
 }
 
 export interface AuthResponse {
@@ -65,4 +66,10 @@ export const authApi = {
    * 微信登录
    */
   wechatLogin: (code: string) => http.post<AuthResponse>(API_ENDPOINTS.wechatLogin, { code }),
+
+  /**
+   * 微信手机号授权绑定：getPhoneNumber 的 code 换手机号并写入用户资料
+   */
+  bindPhone: (code: string) =>
+    http.post<{ phoneNumber: string }>(API_ENDPOINTS.bindPhone, { code }),
 }
