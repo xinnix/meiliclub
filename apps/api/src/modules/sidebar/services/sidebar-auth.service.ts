@@ -1,9 +1,9 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
+import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 
@@ -15,13 +15,13 @@ export class SidebarAuthService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly settings: SettingsService,
     private readonly wecomApi: WecomApiService,
     private readonly redis: RedisService,
   ) {}
 
   getCorpId(): string {
-    return this.config.get<string>('WX_WORK_CORP_ID', '');
+    return this.settings.get('WX_WORK_CORP_ID') ?? '';
   }
 
   /**
@@ -50,7 +50,7 @@ export class SidebarAuthService {
     corpId: string;
   }> {
     const corpId = this.getCorpId();
-    const secret = this.config.get<string>('WX_WORK_SIDEBAR_SECRET', '');
+    const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
     if (!secret) {
       throw new UnauthorizedException('未配置 WX_WORK_SIDEBAR_SECRET（客户联系应用）');
     }
@@ -110,7 +110,7 @@ export class SidebarAuthService {
   /** 短期 Member JWT（type=member，默认 2h，无 refresh——过期重走 OAuth 静默授权） */
   signMemberToken(userId: string, corpId: string): string {
     const secret = process.env.JWT_SECRET || JWT_DEV_FALLBACK_SECRET;
-    const expiresIn = this.config.get<string>('MEMBER_JWT_EXPIRES_IN', '2h');
+    const expiresIn = this.settings.get('MEMBER_JWT_EXPIRES_IN') ?? '2h';
     const options: jwt.SignOptions = { expiresIn: expiresIn as jwt.SignOptions['expiresIn'] };
     return jwt.sign({ sub: userId, corpId, type: 'member' }, secret, options);
   }
@@ -129,7 +129,7 @@ export class SidebarAuthService {
     agentSignature: string;
   }> {
     const corpId = this.getCorpId();
-    const secret = this.config.get<string>('WX_WORK_SECRET', '');
+    const secret = this.settings.get('WX_WORK_SECRET') ?? '';
     if (!secret) {
       throw new UnauthorizedException('未配置 WX_WORK_SECRET（自建应用）');
     }
@@ -137,7 +137,7 @@ export class SidebarAuthService {
     // 两种 ticket 不可混用：wx.config 用企业 jsapi_ticket；wx.agentConfig 用 agent_config ticket
     const jsapiTicket = await this.wecomApi.getJsapiTicket(accessToken);
     const agentTicket = await this.wecomApi.getAgentConfigTicket(accessToken);
-    const agentid = Number(this.config.get<string>('WX_WORK_AGENT_ID', '0'));
+    const agentid = Number(this.settings.get('WX_WORK_AGENT_ID') ?? '0');
 
     const nonceStr = crypto.randomBytes(16).toString('hex');
     const timestamp = Math.floor(Date.now() / 1000);

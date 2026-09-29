@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
 
 /**
  * 侧边栏产品卡片：选在售商品 → 组装小程序卡片参数
@@ -11,7 +11,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 export class SidebarProductsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** 在售商品列表 */
@@ -30,7 +30,7 @@ export class SidebarProductsService {
     });
     if (!product) throw new NotFoundException('商品不存在或未上架');
 
-    const appid = this.config.get<string>('MINIAPP_APPID', '');
+    const appid = this.settings.get('MINIAPP_APPID') ?? '';
     if (!appid) throw new NotFoundException('未配置 MINIAPP_APPID（小程序 appid）');
 
     return {

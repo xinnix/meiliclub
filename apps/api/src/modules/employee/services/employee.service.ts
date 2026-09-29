@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { BaseService } from '../../../common/base.service';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
 import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 
@@ -22,7 +22,7 @@ export class EmployeeService extends BaseService<'Employee'> {
 
   constructor(
     prisma: PrismaService,
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly contactWayService: ContactWayService,
     private readonly wecomApiService: WecomApiService,
   ) {
@@ -59,7 +59,7 @@ export class EmployeeService extends BaseService<'Employee'> {
    * 同步字段：姓名/头像/职务；bio/sort/isActive 保留本地值
    */
   async syncFromWecom(adminId?: string): Promise<{ created: number; updated: number }> {
-    const departmentId = Number(this.configService.get<string>('WX_WORK_STAFF_DEPARTMENT_ID', ''));
+    const departmentId = Number(this.settings.get('WX_WORK_STAFF_DEPARTMENT_ID') ?? '');
     if (!departmentId) {
       throw new BusinessException({
         message: '未配置销售部门 ID，请先在「系统设置 → 平台参数 → 企业微信」填写',
@@ -67,8 +67,8 @@ export class EmployeeService extends BaseService<'Employee'> {
       });
     }
 
-    const corpId = this.configService.get<string>('WX_WORK_CORP_ID', '');
-    const secret = this.configService.get<string>('WX_WORK_SECRET', '');
+    const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings.get('WX_WORK_SECRET') ?? '';
     const accessToken = await this.wecomApiService.getAccessToken(corpId, secret);
     const list = await this.wecomApiService.listDepartmentSimpleUsers(accessToken, departmentId);
     const users: { userid: string; name?: string }[] = list.userlist ?? [];

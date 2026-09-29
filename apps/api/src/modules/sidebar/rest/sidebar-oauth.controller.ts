@@ -1,10 +1,10 @@
 import { BadRequestException, Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
 import * as crypto from 'crypto';
 import { Public } from '../../auth/decorators/decorators';
 import { CurrentMember } from '../decorators/current-member';
 import { MemberJwtGuard } from '../guards/member-jwt.guard';
+import { SettingsService } from '../../settings/settings.service';
 import { SidebarAuthService } from '../services/sidebar-auth.service';
 
 /**
@@ -15,14 +15,14 @@ import { SidebarAuthService } from '../services/sidebar-auth.service';
 export class SidebarOauthController {
   constructor(
     private readonly authService: SidebarAuthService,
-    private readonly config: ConfigService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** 跳转企微网页授权（snsapi_base 静默），state 防 CSRF */
   @Public()
   @Get('authorize')
   authorize(@Res() res: Response) {
-    const callbackUrl = this.config.get<string>('SIDEBAR_CALLBACK_URL', '');
+    const callbackUrl = this.settings.get('SIDEBAR_CALLBACK_URL') ?? '';
     if (!callbackUrl) {
       throw new BadRequestException('未配置 SIDEBAR_CALLBACK_URL（OAuth 回调地址）');
     }
@@ -35,7 +35,7 @@ export class SidebarOauthController {
   @Get('callback')
   async callback(@Query('code') code: string, @Res() res: Response) {
     const { token } = await this.authService.exchangeCodeForMember(code);
-    const frontUrl = this.config.get<string>('SIDEBAR_EXTERNAL_URL', '');
+    const frontUrl = this.settings.get('SIDEBAR_EXTERNAL_URL') ?? '';
     if (!frontUrl) {
       throw new BadRequestException('未配置 SIDEBAR_EXTERNAL_URL（侧边栏前端地址）');
     }

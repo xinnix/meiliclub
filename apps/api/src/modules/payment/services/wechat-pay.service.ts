@@ -75,18 +75,17 @@ export class WechatPayService implements OnModuleInit {
     this.isConfigured = false;
     this.wxpay = null;
 
-    this.appId = this.configService.get<string>('WX_PAY_APP_ID') || '';
-    this.mchId = this.configService.get<string>('WX_PAY_MCH_ID') || '';
-    this.apiKey = this.configService.get<string>('WX_PAY_API_KEY') || '';
-    this.serialNo = this.configService.get<string>('WX_PAY_SERIAL_NO') || '';
+    this.appId = this.settings.get('WX_PAY_APP_ID') || '';
+    this.mchId = this.settings.get('WX_PAY_MCH_ID') || '';
+    this.apiKey = this.settings.get('WX_PAY_API_KEY') || '';
+    this.serialNo = this.settings.get('WX_PAY_SERIAL_NO') || '';
     this.privateKeyPath = this.configService.get<string>('WX_PAY_PRIVATE_KEY_PATH') || '';
-    this.privateKeyPem = this.configService.get<string>('WX_PAY_PRIVATE_KEY_PEM') || '';
-    this.publicKeyId = this.configService.get<string>('WX_PAY_PUBLIC_KEY_ID') || '';
+    this.privateKeyPem = this.settings.get('WX_PAY_PRIVATE_KEY_PEM') || '';
+    this.publicKeyId = this.settings.get('WX_PAY_PUBLIC_KEY_ID') || '';
     this.publicKeyPath = this.configService.get<string>('WX_PAY_PUBLIC_KEY_PATH') || '';
-    this.notifyUrl = this.configService.get<string>('WX_PAY_NOTIFY_URL') || '';
-    this.refundNotifyUrl =
-      this.configService.get<string>('WX_PAY_REFUND_NOTIFY_URL') || this.notifyUrl;
-    this.sandbox = this.configService.get<string>('WX_PAY_SANDBOX') === 'true';
+    this.notifyUrl = this.settings.get('WX_PAY_NOTIFY_URL') || '';
+    this.refundNotifyUrl = this.settings.get('WX_PAY_REFUND_NOTIFY_URL') || this.notifyUrl;
+    this.sandbox = this.settings.get('WX_PAY_SANDBOX') === 'true';
 
     if (!this.appId || !this.mchId || !this.apiKey || !this.serialNo) {
       this.logger.warn(
@@ -143,7 +142,7 @@ export class WechatPayService implements OnModuleInit {
    * 微信支付公钥：优先 PEM 内容，回落文件路径
    */
   private resolvePublicKey(): string | Buffer | null {
-    const pem = this.configService.get<string>('WX_PAY_PUBLIC_KEY_PEM') || '';
+    const pem = this.settings.get('WX_PAY_PUBLIC_KEY_PEM') || '';
     if (pem && pem.includes('PUBLIC KEY')) {
       return pem;
     }

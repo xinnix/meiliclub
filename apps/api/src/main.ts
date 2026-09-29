@@ -164,6 +164,14 @@ async function bootstrap() {
 
   setAppInstance(app);
 
+  // 平台参数兜底重载：onModuleInit 的 reload 可能因 Prisma 连接时序静默失败（生产实测 isLoaded=false），启动监听前强制重载一次
+  try {
+    await app.get(SettingsService).reload();
+    console.log('[settings-boot] reloaded OK');
+  } catch (e) {
+    console.error(String(e));
+  }
+
   (app as any).use(
     '/trpc',
     trpcExpress.createExpressMiddleware({

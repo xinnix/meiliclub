@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from './wecom-api.service';
 
 interface LiveCodeRecord {
@@ -29,7 +29,7 @@ export class ExternalContactService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly settings: SettingsService,
     private readonly wecomApi: WecomApiService,
   ) {}
 
@@ -167,7 +167,7 @@ export class ExternalContactService {
     externalUserId: string,
     autoTags: { name: string; tagId?: string }[],
   ): Promise<void> {
-    const secret = this.config.get<string>('WX_WORK_SIDEBAR_SECRET', '');
+    const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
     if (!secret) return;
     const tagIds = autoTags.filter((t) => t.tagId).map((t) => t.tagId as string);
     if (!tagIds.length) return;

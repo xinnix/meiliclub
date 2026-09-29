@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 import { SidebarTagsService, TagItem } from './sidebar-tags.service';
 
@@ -12,7 +12,7 @@ export class SidebarProfileService {
     private readonly prisma: PrismaService,
     private readonly wecomApi: WecomApiService,
     private readonly tagsService: SidebarTagsService,
-    private readonly config: ConfigService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -153,7 +153,7 @@ export class SidebarProfileService {
     avatarUrl?: string | null;
     isFollow?: boolean;
   } | null> {
-    const secret = this.config.get<string>('WX_WORK_SIDEBAR_SECRET', '');
+    const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
     if (!secret) return null;
 
     try {

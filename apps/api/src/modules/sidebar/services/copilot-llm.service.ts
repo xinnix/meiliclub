@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { ProductService } from '../../product/services/product.service';
+import { SettingsService } from '../../settings/settings.service';
 
 // ─── 类型 ──────────────────────────────────────────────────
 
@@ -43,15 +43,15 @@ export class CopilotLlmService {
   private readonly logger = new Logger(CopilotLlmService.name);
 
   constructor(
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly productService: ProductService,
   ) {}
 
   private getLlmConfig() {
     return {
-      apiUrl: this.configService.get<string>('LLM_API_URL'),
-      apiKey: this.configService.get<string>('LLM_API_KEY'),
-      model: this.configService.get<string>('LLM_MODEL', 'deepseek-chat'),
+      apiUrl: this.settings.get('LLM_API_URL'),
+      apiKey: this.settings.get('LLM_API_KEY'),
+      model: this.settings.get('LLM_MODEL') ?? 'deepseek-chat',
     };
   }
 

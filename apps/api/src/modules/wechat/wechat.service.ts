@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { SettingsService } from '../settings/settings.service';
 
 interface WechatSessionResponse {
   openid: string;
@@ -16,15 +16,15 @@ export class WechatService {
   private accessTokenCache?: string;
   private accessTokenExpiresAt?: number;
 
-  constructor(private configService: ConfigService) {}
+  constructor(private settings: SettingsService) {}
 
   /** 惰性读取，平台参数页修改后即时生效 */
   private get appId(): string {
-    return this.configService.get<string>('WX_APP_ID') || '';
+    return this.settings.get('WX_APP_ID') || '';
   }
 
   private get appSecret(): string {
-    return this.configService.get<string>('WX_APP_SECRET') || '';
+    return this.settings.get('WX_APP_SECRET') || '';
   }
 
   /**

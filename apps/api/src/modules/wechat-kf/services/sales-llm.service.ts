@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { ProductService } from '../../product/services/product.service';
+import { SettingsService } from '../../settings/settings.service';
 
 // ─── 类型定义 ──────────────────────────────────────────────
 
@@ -55,15 +55,15 @@ export class SalesLlmService {
   private readonly logger = new Logger(SalesLlmService.name);
 
   constructor(
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly productService: ProductService,
   ) {}
 
   async generateReply(ctx: SalesLlmContext): Promise<SalesLlmResponse> {
-    const apiUrl = this.configService.get<string>('LLM_API_URL');
-    const apiKey = this.configService.get<string>('LLM_API_KEY');
-    const model = this.configService.get<string>('LLM_MODEL', 'deepseek-chat');
-    const maxHistory = Number(this.configService.get('LLM_MAX_HISTORY_MESSAGES', '20'));
+    const apiUrl = this.settings.get('LLM_API_URL');
+    const apiKey = this.settings.get('LLM_API_KEY');
+    const model = this.settings.get('LLM_MODEL') ?? 'deepseek-chat';
+    const maxHistory = Number(this.settings.get('LLM_MAX_HISTORY_MESSAGES') ?? '20');
 
     if (!apiUrl || !apiKey) {
       throw new Error('LLM_API_URL 或 LLM_API_KEY 未配置');
@@ -110,7 +110,7 @@ export class SalesLlmService {
   }
 
   async buildSystemPrompt(ctx: SalesLlmContext): Promise<string> {
-    const override = this.configService.get<string>('LLM_SYSTEM_PROMPT_OVERRIDE');
+    const override = this.settings.get('LLM_SYSTEM_PROMPT_OVERRIDE');
     if (override) return override;
 
     let productsText: string;
@@ -231,10 +231,9 @@ ${knowledgeSection}
 
   getFallbackResponse(): SalesLlmResponse {
     return {
-      reply: this.configService.get<string>(
-        'WX_WORK_KF_AUTO_REPLY',
+      reply:
+        this.settings.get('WX_WORK_KF_AUTO_REPLY') ??
         '您好，感谢您的咨询！我们正在为您安排专属顾问，请稍候～',
-      ),
       newState: 'GREETING',
       intentLevel: 'UNKNOWN',
       sendPaymentLink: false,

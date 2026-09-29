@@ -1,24 +1,24 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { SettingsService } from '../../settings/settings.service';
 import { WecomCryptoService } from '../../wecom/services/wecom-crypto.service';
 
 @Injectable()
 export class WechatKfCryptoService {
   constructor(
     private readonly wecomCryptoService: WecomCryptoService,
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
   ) {}
 
   get token(): string {
-    return this.configService.get<string>('WX_WORK_KF_TOKEN', '');
+    return this.settings.get('WX_WORK_KF_TOKEN') ?? '';
   }
 
   get encodingAESKey(): string {
-    return this.configService.get<string>('WX_WORK_KF_ENCODING_AES_KEY', '');
+    return this.settings.get('WX_WORK_KF_ENCODING_AES_KEY') ?? '';
   }
 
   get corpId(): string {
-    return this.configService.get<string>('WX_WORK_CORP_ID', '');
+    return this.settings.get('WX_WORK_CORP_ID') ?? '';
   }
 
   verifySignature(timestamp: string, nonce: string, msgSignature: string): boolean {

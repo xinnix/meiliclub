@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
 import { MembershipService } from './membership.service';
 
 /** 发分倍率配置 key（SystemSetting KV，默认每 1 元得 1 分） */
@@ -29,7 +29,7 @@ export class PointsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly membershipService: MembershipService,
   ) {}
 
@@ -79,7 +79,7 @@ export class PointsService {
       return null;
     }
 
-    const rate = Number(this.configService.get<string>(POINTS_EARN_RATE_KEY) ?? 1) || 1;
+    const rate = Number(this.settings.get(POINTS_EARN_RATE_KEY) ?? 1) || 1;
     const delta = Math.floor((order.totalAmountFen / 100) * rate);
     if (delta <= 0) return null;
 

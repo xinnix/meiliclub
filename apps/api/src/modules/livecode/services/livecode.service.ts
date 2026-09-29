@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { BaseService } from '../../../common/base.service';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateLiveCodePayload, LiveCodeStatus, UpdateLiveCodeInput } from '@wesale/shared';
+import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 
 /** state 短码前缀 + 随机段长度（lc_ + 6 位 base36 = 9 字节，远小于企微 30 字节限制） */
@@ -23,7 +23,7 @@ export class LiveCodeService extends BaseService<'liveCode'> {
 
   constructor(
     prisma: PrismaService,
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly wecomApiService: WecomApiService,
   ) {
     super(prisma, 'liveCode');
@@ -31,14 +31,13 @@ export class LiveCodeService extends BaseService<'liveCode'> {
 
   private hasCredential(): boolean {
     return Boolean(
-      this.configService.get<string>('WX_WORK_CORP_ID', '') &&
-      this.configService.get<string>('WX_WORK_SECRET', ''),
+      (this.settings.get('WX_WORK_CORP_ID') ?? '') && (this.settings.get('WX_WORK_SECRET') ?? ''),
     );
   }
 
   private async getAccessToken(): Promise<string> {
-    const corpId = this.configService.get<string>('WX_WORK_CORP_ID', '');
-    const secret = this.configService.get<string>('WX_WORK_SECRET', '');
+    const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings.get('WX_WORK_SECRET') ?? '';
     return this.wecomApiService.getAccessToken(corpId, secret);
   }
 

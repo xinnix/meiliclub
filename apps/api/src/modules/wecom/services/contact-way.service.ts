@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from './wecom-api.service';
 
 export interface ResolveContactWayOptions {
@@ -20,7 +20,7 @@ export class ContactWayService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly wecomApiService: WecomApiService,
   ) {}
 
@@ -50,8 +50,8 @@ export class ContactWayService {
     // 无活跃活码 → 调企微创建单人活码
     // 注意：add_contact_way 只返回 config_id，二维码需再调 get_contact_way 查询
     const state = `${statePrefix}${memberUserid.slice(0, 20)}`;
-    const corpId = this.configService.get<string>('WX_WORK_CORP_ID', '');
-    const secret = this.configService.get<string>('WX_WORK_SECRET', '');
+    const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings.get('WX_WORK_SECRET') ?? '';
     const accessToken = await this.wecomApiService.getAccessToken(corpId, secret);
     const created = await this.wecomApiService.addContactWay(accessToken, {
       type: 1, // 单人

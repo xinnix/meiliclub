@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { SettingsService } from '../../settings/settings.service';
 
 interface EmbeddingConfig {
@@ -26,20 +25,17 @@ export class EmbeddingService {
   private configVersion = -1;
   private config: EmbeddingConfig | null = null;
 
-  constructor(
-    private readonly configService: ConfigService,
-    private readonly settings: SettingsService,
-  ) {}
+  constructor(private readonly settings: SettingsService) {}
 
   private loadConfig(): EmbeddingConfig | null {
     const version = this.settings.getVersion();
     if (this.configVersion === version) return this.config;
     this.configVersion = version;
 
-    const baseUrl = this.configService.get<string>('EMBEDDING_API_URL')?.trim();
-    const apiKey = this.configService.get<string>('EMBEDDING_API_KEY')?.trim();
-    const model = this.configService.get<string>('EMBEDDING_MODEL')?.trim();
-    const dimRaw = this.configService.get<string>('EMBEDDING_DIM')?.trim();
+    const baseUrl = this.settings.get('EMBEDDING_API_URL')?.trim();
+    const apiKey = this.settings.get('EMBEDDING_API_KEY')?.trim();
+    const model = this.settings.get('EMBEDDING_MODEL')?.trim();
+    const dimRaw = this.settings.get('EMBEDDING_DIM')?.trim();
     const dim = dimRaw ? Number.parseInt(dimRaw, 10) : undefined;
 
     this.config =

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { ConfigService } from '@nestjs/config';
+import { SettingsService } from '../../settings/settings.service';
 
 const TOKEN_RETRY_LIMIT = 3;
 
@@ -15,7 +15,7 @@ export class SidebarCouponService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** 可发卡种列表（ACTIVE + 商品在售），含已发数量 */
@@ -79,7 +79,7 @@ export class SidebarCouponService {
     );
 
     // 卡片参数（侧边栏 ww.sendChatMessage 格式：img_url + page，page 需 .html 后缀）
-    const appid = this.config.get<string>('MINIAPP_APPID', '');
+    const appid = this.settings.get('MINIAPP_APPID') ?? '';
     return {
       couponId: coupon.id,
       tokenPrefix: coupon.token.slice(0, 8),

@@ -1,8 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import * as path from 'path';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
+import { SettingsService } from '../../settings/settings.service';
 import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WechatKfApiService } from './kf-api.service';
 import { SalesLlmService } from './sales-llm.service';
@@ -76,7 +76,7 @@ export class WechatKfService implements OnModuleDestroy {
 
   constructor(
     private readonly kfApiService: WechatKfApiService,
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly prisma: PrismaService,
     private readonly redisService: RedisService,
     private readonly salesLlmService: SalesLlmService,
@@ -399,7 +399,7 @@ export class WechatKfService implements OnModuleDestroy {
     openKfId: string,
     externalUserId: string,
   ): void {
-    const debounceMs = Number(this.configService.get('KF_DEBOUNCE_MS', '3000'));
+    const debounceMs = Number(this.settings.get('KF_DEBOUNCE_MS') ?? '3000');
 
     // 重置已有 timer
     const existing = this.debounceTimers.get(sessionKey);
@@ -474,7 +474,7 @@ export class WechatKfService implements OnModuleDestroy {
         return;
       }
 
-      const maxHistory = Number(this.configService.get('LLM_MAX_HISTORY_MESSAGES', '20'));
+      const maxHistory = Number(this.settings.get('LLM_MAX_HISTORY_MESSAGES') ?? '20');
       const recentMessages = await this.prisma.conversationMessage.findMany({
         where: {
           sessionId: session.id,
@@ -739,7 +739,7 @@ export class WechatKfService implements OnModuleDestroy {
       });
 
       // 2. 发小程序卡片（封面 media_id 缓存 2.5 天，media_id 本身 3 天有效）
-      const appid = this.configService.get<string>('MINIAPP_APPID', '');
+      const appid = this.settings.get('MINIAPP_APPID') ?? '';
       if (!appid) throw new Error('缺少 MINIAPP_APPID 配置');
 
       const thumbMediaId = await this.resolveCardThumbMediaId();
@@ -797,7 +797,7 @@ export class WechatKfService implements OnModuleDestroy {
     signature: string;
   }> {
     const crypto = await import('crypto');
-    const appId = this.configService.get<string>('WX_WORK_CORP_ID', '');
+    const appId = this.settings.get('WX_WORK_CORP_ID') ?? '';
 
     const accessToken = await this.kfApiService.getAccessToken();
 

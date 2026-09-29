@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
 
 /** 任务触发后保留天数：超期未处理自动降级 EXPIRED，不再重复提醒（PRD F7） */
 const TASK_EXPIRE_AFTER_DAYS = 30;
@@ -27,7 +27,7 @@ export class CopilotTaskService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -97,9 +97,9 @@ export class CopilotTaskService {
     if (count > 0) this.logger.log(`过期跟进任务降级 ${count} 条`);
   }
 
-  /** 偏移天数：DB/平台参数优先（SettingsAwareConfigService），留空用默认 35 */
+  /** 偏移天数：DB/平台参数优先（SettingsService），留空用默认 35 */
   private getOffsetDays(): number {
-    const raw = this.configService.get<string>('TASK_REPURCHASE_OFFSET_DAYS');
+    const raw = this.settings.get('TASK_REPURCHASE_OFFSET_DAYS');
     if (raw === undefined || raw === '') return REPURCHASE_OFFSET_DAYS_DEFAULT;
     const n = Number(raw);
     return Number.isFinite(n) ? Math.floor(n) : REPURCHASE_OFFSET_DAYS_DEFAULT;

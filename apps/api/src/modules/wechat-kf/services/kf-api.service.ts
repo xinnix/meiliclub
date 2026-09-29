@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
+import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 
 @Injectable()
@@ -8,15 +8,15 @@ export class WechatKfApiService {
   private readonly logger = new Logger(WechatKfApiService.name);
   constructor(
     private readonly wecomApiService: WecomApiService,
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
   ) {}
 
   get corpId(): string {
-    return this.configService.get<string>('WX_WORK_CORP_ID', '');
+    return this.settings.get('WX_WORK_CORP_ID') ?? '';
   }
 
   get kfSecret(): string {
-    return this.configService.get<string>('WX_WORK_KF_SECRET', '');
+    return this.settings.get('WX_WORK_KF_SECRET') ?? '';
   }
 
   async getAccessToken(): Promise<string> {
@@ -35,7 +35,7 @@ export class WechatKfApiService {
 
   /** 名片指向 / 人工接待的企微成员 userid（WX_WORK_CONTACT_CARD_USERID，未配置时为空，调用侧跳过名片推送） */
   get humanServicerUserid(): string {
-    return this.configService.get<string>('WX_WORK_CONTACT_CARD_USERID', '');
+    return this.settings.get('WX_WORK_CONTACT_CARD_USERID') ?? '';
   }
 
   async transKfServiceState(
@@ -142,8 +142,8 @@ export class WechatKfApiService {
     } catch (err: any) {
       if (!err.message.includes('60020')) throw err;
       this.logger.warn('kf token 上传被 60020 拒绝，降级用自建应用 token');
-      const corpId = this.configService.get<string>('WX_WORK_CORP_ID', '');
-      const appSecret = this.configService.get<string>('WX_WORK_SECRET', '');
+      const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+      const appSecret = this.settings.get('WX_WORK_SECRET') ?? '';
       const appToken = await this.wecomApiService.getAccessToken(corpId, appSecret);
       const result = await this.wecomApiService.uploadTempImage(appToken, buffer, 'card-cover.png');
       return result.media_id;

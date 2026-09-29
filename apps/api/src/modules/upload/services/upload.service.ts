@@ -1,13 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { FileStorageService } from '../../../shared/services/file-storage.service';
 
 @Injectable()
 export class UploadService {
-  constructor(
-    private configService: ConfigService,
-    private fileStorage: FileStorageService,
-  ) {}
+  constructor(private fileStorage: FileStorageService) {}
 
   /**
    * 获取上传凭证（用于客户端直传）

@@ -72,17 +72,17 @@ export class FileStorageService implements IFileStorage {
     if (this._strategy && this.strategyVersion === version) return;
     this.strategyVersion = version;
 
-    const provider = this.config.get<string>('FILE_STORAGE_PROVIDER', 'local');
+    const provider = this.settings.get('FILE_STORAGE_PROVIDER') ?? 'local';
     this._uploadPath = this.config.get<string>('UPLOAD_PATH', './uploads') || './uploads';
 
     switch (provider) {
       case 'aliyun-oss':
         this.logger.log('Using aliyun-oss storage provider');
-        this._strategy = new AliyunOssStrategy(this.config);
+        this._strategy = new AliyunOssStrategy(this.settings);
         break;
       default:
         this.logger.log(`Using local storage provider: ${provider}`);
-        this._strategy = new LocalStorageStrategy(this._uploadPath, this.config);
+        this._strategy = new LocalStorageStrategy(this._uploadPath, this.settings);
     }
   }
 
@@ -203,7 +203,7 @@ export class FileStorageService implements IFileStorage {
 class LocalStorageStrategy implements IFileStorage {
   constructor(
     private basePath: string,
-    private config?: ConfigService,
+    private settings?: SettingsService,
   ) {}
 
   async upload(file: UploadedFile, dirPath: string): Promise<UploadResult> {
@@ -224,7 +224,7 @@ class LocalStorageStrategy implements IFileStorage {
 
     // 返回完整的 URL（包含服务器地址）
     // 从环境变量或默认值获取服务器地址
-    const serverUrl = this.config?.get<string>('SERVER_URL', 'http://localhost:3000');
+    const serverUrl = this.settings?.get('SERVER_URL') ?? 'http://localhost:3000';
     const url = `${serverUrl}/${dirPath}/${fileName}`;
 
     return {
@@ -265,12 +265,12 @@ class AliyunOssStrategy implements IFileStorage {
   private bucket: string;
   private logger = console; // 添加 logger
 
-  constructor(config: ConfigService) {
-    const endpoint = config.get<string>('OSS_ENDPOINT');
-    const accessKeyId = config.get<string>('OSS_ACCESS_KEY_ID');
-    const accessKeySecret = config.get<string>('OSS_ACCESS_KEY_SECRET');
-    const bucket = config.get<string>('OSS_BUCKET');
-    const region = config.get<string>('OSS_REGION', 'oss-cn-hangzhou');
+  constructor(settings: SettingsService) {
+    const endpoint = settings.get('OSS_ENDPOINT');
+    const accessKeyId = settings.get('OSS_ACCESS_KEY_ID');
+    const accessKeySecret = settings.get('OSS_ACCESS_KEY_SECRET');
+    const bucket = settings.get('OSS_BUCKET');
+    const region = settings.get('OSS_REGION') ?? 'oss-cn-hangzhou';
 
     if (!endpoint || !accessKeyId || !accessKeySecret || !bucket) {
       const missing = [];

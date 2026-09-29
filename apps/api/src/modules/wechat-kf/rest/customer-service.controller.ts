@@ -1,5 +1,5 @@
 import { Controller, Get, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { SettingsService } from '../../settings/settings.service';
 import { WechatKfApiService } from '../services/kf-api.service';
 
 /**
@@ -13,23 +13,23 @@ export class CustomerServiceController {
   private readonly logger = new Logger(CustomerServiceController.name);
 
   constructor(
-    private readonly configService: ConfigService,
+    private readonly settings: SettingsService,
     private readonly kfApiService: WechatKfApiService,
   ) {}
 
   @Get('entry')
   async entry() {
-    const corpId = this.configService.get<string>('WX_WORK_CORP_ID', '');
+    const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
     const url = await this.resolveEntryUrl();
-    const welcome = this.configService.get<string>('WX_WORK_KF_WELCOME', '');
+    const welcome = this.settings.get('WX_WORK_KF_WELCOME') ?? '';
     return { corpId, url, welcome };
   }
 
   private async resolveEntryUrl(): Promise<string> {
-    const entryUrl = this.configService.get<string>('WX_WORK_KF_ENTRY_URL', '');
+    const entryUrl = this.settings.get('WX_WORK_KF_ENTRY_URL') ?? '';
     if (entryUrl) return entryUrl;
 
-    const openKfid = this.configService.get<string>('WX_WORK_KF_OPEN_KFID', '');
+    const openKfid = this.settings.get('WX_WORK_KF_OPEN_KFID') ?? '';
     if (openKfid) return `https://work.weixin.qq.com/kfid/${openKfid}`;
 
     // 手填配置为空 → 从企微拉取首个客服账号（可信 IP 未配置时降级为空串）
