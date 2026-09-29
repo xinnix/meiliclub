@@ -1,0 +1,199 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { WecomApiService } from './wecom-api.service';
+
+/** 欢迎语上下文变量（fallbackText 模板占位符） */
+interface WelcomeVars {
+  nickname: string;
+  skuNames: string;
+  channel: string;
+}
+
+const DEFAULT_FALLBACK =
+  '您好呀～我是您的专属顾问，很高兴认识你！有任何问题随时找我，小程序里还有新人福利等你领取哦～';
+
+/**
+ * 加好友欢迎语（mvp.md 步骤 2 / backlog 缺口 2）：
+ * add_external_contact 事件 → 上下文拼装 → LLM 生成 → 企微 send_welcome_msg 发送。
+ * 硬约束：事件后 20 秒内、每个 WelcomeCode 仅一次 → LLM 限时 8s，失败降级 fallbackText。
+ * 幂等：claim-before-send（Contact.metadata.welcomeSentAt），不依赖 Redis。
+ */
+@Injectable()
+export class WelcomeMessageService {
+  private readonly logger = new Logger(WelcomeMessageService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+    private readonly llmClient: LlmClientService,
+    private readonly wecomApi: WecomApiService,
+  ) {}
+
+  /** fire-and-forget 调用，内部吞掉一切异常（不阻断归因回调） */
+  async sendWelcome(params: {
+    corpId: string;
+    externalUserId: string;
+    welcomeCode: string;
+  }): Promise<void> {
+    try {
+      await this.doSend(params);
+    } catch (err: any) {
+      this.logger.warn(`欢迎语发送失败（降级，不影响归因）: ${err.message}`);
+    }
+  }
+
+  private async doSend({
+    corpId,
+    externalUserId,
+    welcomeCode,
+  }: {
+    corpId: string;
+    externalUserId: string;
+    welcomeCode: string;
+  }): Promise<void> {
+    const profile = await this.prisma.agentProfile.findUnique({
+      where: { sceneKey: 'welcome_msg' },
+    });
+    if (!profile?.enabled) return;
+
+    const contact = await this.prisma.contact.findUnique({
+      where: { openId: externalUserId },
+    });
+    if (!contact) return;
+
+    // 幂等闸门：已处理过（任意状态）直接跳过
+    const meta = { ...((contact.metadata as Record<string, any>) ?? {}) };
+    if (meta.welcomeSentAt) return;
+
+    // claim-before-send：先占位再生成（at-most-once；防企微 5s 重试 / 双回调入口重复投递）
+    // 同步写回 meta，后续状态回写保留 welcomeSentAt（幂等闸门不能被抹掉）
+    Object.assign(meta, {
+      welcomeSentAt: new Date().toISOString(),
+      welcomeStatus: 'PENDING',
+    });
+    await this.prisma.contact.update({
+      where: { id: contact.id },
+      data: { metadata: { ...meta } },
+    });
+
+    const vars = await this.collectVars(contact.id, meta, contact.utmSource, contact.nickname);
+    const content = await this.generateContent(profile.personaPrompt, profile.fallbackText, vars, {
+      model: profile.llmModel ?? undefined,
+      temperature: profile.llmTemperature ?? undefined,
+    });
+
+    const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
+    if (!secret) {
+      await this.patchStatus(contact.id, meta, 'SKIPPED', 'WX_WORK_SIDEBAR_SECRET 未配置');
+      return;
+    }
+
+    try {
+      const token = await this.wecomApi.getAccessToken(corpId, secret);
+      await this.wecomApi.sendWelcomeMsg(token, { code: welcomeCode, content });
+      await this.patchStatus(contact.id, meta, 'SENT');
+      this.logger.log(`欢迎语已发送: ${externalUserId} (${vars.channel})`);
+    } catch (err: any) {
+      await this.patchStatus(contact.id, meta, 'FAILED', err.message);
+      throw err; // 交由 sendWelcome 统一 log.warn
+    }
+  }
+
+  /** 上下文收集：已购 SKU（PAID/COMPLETED）+ 渠道名 + 称呼 */
+  private async collectVars(
+    contactId: string,
+    meta: Record<string, any>,
+    utmSource: string | null | undefined,
+    nickname: string | null | undefined,
+  ): Promise<WelcomeVars> {
+    const orders = await this.prisma.order.findMany({
+      where: { contactId, status: { in: ['PAID', 'COMPLETED'] } },
+      include: { product: { select: { name: true } } },
+      orderBy: { paidAt: 'desc' },
+      take: 5,
+    });
+    const skuNames = orders
+      .map((o) => o.product?.name)
+      .filter((n): n is string => Boolean(n))
+      .join('、');
+
+    let channel = utmSource ?? '';
+    if (meta.liveCodeId) {
+      const liveCode = await this.prisma.liveCode.findUnique({
+        where: { id: meta.liveCodeId },
+        select: { name: true },
+      });
+      if (liveCode) channel = liveCode.name;
+    }
+
+    return { nickname: nickname || '朋友', skuNames, channel: channel || '直接添加' };
+  }
+
+  /** LLM 生成（8s 限时）→ fallbackText 变量替换 → 硬编码默认 */
+  private async generateContent(
+    personaPrompt: string | null,
+    fallbackText: string | null,
+    vars: WelcomeVars,
+    overrides: { model?: string; temperature?: number },
+  ): Promise<string> {
+    const systemPrompt =
+      personaPrompt?.trim() ||
+      '你是商家的专属顾问，正在微信上迎接一位刚添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；如提供了客户购买过的产品可自然提及并附一句使用关照；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
+    const userContent = [
+      `客户称呼：${vars.nickname}`,
+      vars.skuNames ? `购买过的产品：${vars.skuNames}` : '暂无购买记录，不要提及具体产品',
+      `来源渠道：${vars.channel}`,
+    ].join('\n');
+
+    if (this.llmClient.isConfigured()) {
+      try {
+        const content = await this.llmClient.chat({
+          systemPrompt,
+          userContent,
+          maxTokens: 200,
+          timeoutMs: 8_000,
+          ...overrides,
+        });
+        const trimmed = content.trim();
+        if (trimmed) return trimmed;
+      } catch (err: any) {
+        this.logger.warn(`欢迎语 LLM 生成失败，降级兜底模板: ${err.message}`);
+      }
+    } else {
+      this.logger.warn('LLM 未配置，欢迎语使用兜底模板');
+    }
+    return this.renderFallback(fallbackText || DEFAULT_FALLBACK, vars);
+  }
+
+  /** {{var}} 占位替换；未知变量替换为空串 */
+  private renderFallback(template: string, vars: WelcomeVars): string {
+    return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
+      key in vars ? String(vars[key as keyof WelcomeVars]) : '',
+    );
+  }
+
+  /** metadata 状态回写；sendWelcomeMsg 已失败时容错（不再抛） */
+  private async patchStatus(
+    contactId: string,
+    meta: Record<string, any>,
+    status: 'SENT' | 'FAILED' | 'SKIPPED',
+    error?: string,
+  ): Promise<void> {
+    try {
+      await this.prisma.contact.update({
+        where: { id: contactId },
+        data: {
+          metadata: {
+            ...meta,
+            welcomeStatus: status,
+            ...(error ? { welcomeError: error.slice(0, 200) } : {}),
+          },
+        },
+      });
+    } catch (err: any) {
+      this.logger.warn(`欢迎语状态回写失败: ${err.message}`);
+    }
+  }
+}

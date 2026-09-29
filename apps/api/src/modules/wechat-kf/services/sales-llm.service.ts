@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../../../prisma/prisma.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
 
@@ -55,6 +56,7 @@ export class SalesLlmService {
   private readonly logger = new Logger(SalesLlmService.name);
 
   constructor(
+    private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly productService: ProductService,
   ) {}
@@ -109,10 +111,29 @@ export class SalesLlmService {
     }
   }
 
+  /**
+   * 三层优先级：① AgentProfile(kf_reception) 人设叠加段（append 在骨架尾部，
+   * JSON 输出协议段在代码骨架内不被改坏）→ ② 旧 LLM_SYSTEM_PROMPT_OVERRIDE 整段覆盖
+   * （向后兼容）→ ③ 代码默认骨架。
+   */
   async buildSystemPrompt(ctx: SalesLlmContext): Promise<string> {
+    const skeleton = await this.buildDefaultSkeleton(ctx);
+
+    const profile = await this.prisma.agentProfile
+      .findUnique({ where: { sceneKey: 'kf_reception' } })
+      .catch(() => null); // 表/DB 异常降级，不炸接待
+    if (profile?.enabled && profile.personaPrompt?.trim()) {
+      return `${skeleton}\n\n## 人设与语气（运营配置，优先遵守）\n${profile.personaPrompt.trim()}`;
+    }
+
     const override = this.settings.get('LLM_SYSTEM_PROMPT_OVERRIDE');
     if (override) return override;
 
+    return skeleton;
+  }
+
+  /** 代码默认骨架（协议层，领域中性）：产品目录 + 状态机 + 输出 JSON 格式 */
+  private async buildDefaultSkeleton(ctx: SalesLlmContext): Promise<string> {
     let productsText: string;
     try {
       const products = await this.productService.findActive();

@@ -22,6 +22,7 @@ import { liveCodeRouter } from '../modules/livecode/trpc/livecode.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
 import { systemRouter } from '../modules/system/trpc/system.router';
 import { knowledgeRouter } from '../modules/knowledge/trpc/knowledge.router';
+import { agentProfileRouter } from '../modules/agent-profile/trpc/agent-profile.router';
 import { couponRouter } from '../modules/coupon/trpc/coupon.router';
 import { dashboardRouter } from '../modules/dashboard/trpc/dashboard.router';
 
@@ -47,6 +48,7 @@ export const appRouter = router({
   settings: settingsRouter,
   system: systemRouter,
   knowledge: knowledgeRouter,
+  agentProfile: agentProfileRouter,
   coupon: couponRouter,
   dashboard: dashboardRouter,
 });

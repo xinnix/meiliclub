@@ -29,6 +29,7 @@ import { EmployeeModule } from './modules/employee/module';
 import { LivecodeModule } from './modules/livecode/module';
 import { SidebarModule } from './modules/sidebar/module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { AgentProfileModule } from './modules/agent-profile/module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { FileStorageService } from './shared/services/file-storage.service';
@@ -69,6 +70,7 @@ import { OrderNoModule } from './common/order-no.module';
     LandingTrackModule,
     SystemModule,
     KnowledgeModule,
+    AgentProfileModule,
     CouponModule,
     ProductModule,
     MallModule,

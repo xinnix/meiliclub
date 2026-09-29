@@ -210,6 +210,20 @@ export class WecomApiService {
   }
 
   /**
+   * 发送加好友欢迎语（事件回调后 20 秒内、每个 WelcomeCode 仅一次有效）
+   * POST /cgi-bin/externalcontact/send_welcome_msg
+   */
+  async sendWelcomeMsg(
+    accessToken: string,
+    params: { code: string; content: string },
+  ): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/send_welcome_msg?access_token=${accessToken}`,
+      { code: params.code, text: { content: params.content } },
+    );
+  }
+
+  /**
    * 生成/更新「联系我」活码配置（F8 站外获客）
    * POST /cgi-bin/externalcontact/add_contact_way
    */

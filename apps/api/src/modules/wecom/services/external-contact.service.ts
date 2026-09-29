@@ -3,6 +3,7 @@ import { Prisma } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from './wecom-api.service';
+import { WelcomeMessageService } from './welcome-message.service';
 
 interface LiveCodeRecord {
   id: string;
@@ -31,6 +32,7 @@ export class ExternalContactService {
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly wecomApi: WecomApiService,
+    private readonly welcomeMessage: WelcomeMessageService,
   ) {}
 
   async handleChangeEvent(
@@ -42,7 +44,7 @@ export class ExternalContactService {
     if (!externalUserId) return;
 
     if (changeType === 'add_external_contact' || changeType === 'add_half_external_contact') {
-      await this.handleAdd(config, parsed.State, externalUserId);
+      await this.handleAdd(config, parsed.State, externalUserId, parsed.WelcomeCode);
     } else if (changeType === 'del_external_contact') {
       await this.handleDelete(externalUserId);
     }
@@ -53,6 +55,7 @@ export class ExternalContactService {
     config: { corpId: string },
     state: string | undefined,
     externalUserId: string,
+    welcomeCode?: string,
   ): Promise<void> {
     // 按 state 匹配 ACTIVE 活码（物料活码归因；无 state / 未匹配 = KF 引导或普通加好友，仅关联）
     let liveCode: LiveCodeRecord | null = null;
@@ -111,6 +114,13 @@ export class ExternalContactService {
       void this.trySyncWecomTags(config.corpId, externalUserId, autoTags).catch((err) =>
         this.logger.warn(`mark_tags 双写失败（降级，仅自有标签生效）: ${err.message}`),
       );
+    }
+
+    // 加好友欢迎语（仅 add_external_contact 携带 WelcomeCode；异步执行，不阻断回调响应）
+    if (welcomeCode) {
+      void this.welcomeMessage
+        .sendWelcome({ corpId: config.corpId, externalUserId, welcomeCode })
+        .catch((err) => this.logger.warn(`欢迎语发送失败（不阻断归因）: ${err.message}`));
     }
 
     this.logger.log(

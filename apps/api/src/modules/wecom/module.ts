@@ -7,7 +7,9 @@ import { WecomMessageService } from './services/wecom-message.service';
 import { WecomEventService } from './services/wecom-event.service';
 import { ExternalContactService } from './services/external-contact.service';
 import { ContactWayService } from './services/contact-way.service';
+import { WelcomeMessageService } from './services/welcome-message.service';
 import { RedisService } from '../../shared/services/redis.service';
+import { LlmClientService } from '../../shared/services/llm-client.service';
 
 @Module({
   controllers: [WecomController],
@@ -19,7 +21,9 @@ import { RedisService } from '../../shared/services/redis.service';
     WecomEventService,
     ExternalContactService,
     ContactWayService,
+    WelcomeMessageService,
     RedisService,
+    LlmClientService,
   ],
   exports: [
     WecomApiService,
