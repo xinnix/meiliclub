@@ -46,6 +46,7 @@ export const agentProfileRouter = createCrudRouterWithCustom(
             skip,
             take: pageSize,
             orderBy: input?.orderBy || [{ createdAt: 'asc' }],
+            include: { llmConfig: { select: { name: true } } },
           }),
           ctx.prisma.agentProfile.count({ where }),
         ]);
@@ -58,6 +59,7 @@ export const agentProfileRouter = createCrudRouterWithCustom(
       .query(async ({ ctx, input }) => {
         const profile = await ctx.prisma.agentProfile.findUnique({
           where: { id: input.id },
+          include: { llmConfig: { select: { name: true } } },
         });
         if (!profile) throw new NotFoundBusinessException('AgentProfile', input.id);
         return profile;

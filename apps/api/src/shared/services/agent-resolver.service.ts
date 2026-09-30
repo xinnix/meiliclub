@@ -1,0 +1,102 @@
+import { Injectable, Logger } from '@nestjs/common';
+import type { AgentProfile } from '@wesale/database';
+import type { AgentProfileSceneKey } from '@wesale/shared';
+import { PrismaService } from '../../prisma/prisma.service';
+import { SettingsService } from '../../modules/settings/settings.service';
+import { toThinkingParam } from '../utils/llm-thinking';
+
+/** 连接来源：global = 全局平台参数兜底；llm_config = AgentProfile 关联的有效 LlmConfig */
+export type LlmConnectionSource = 'global' | 'llm_config';
+
+/** AgentResolver 单次解析结果：场景化 LLM 连接与身份配置的统一出口 */
+export interface ResolvedAgentLlm {
+  sceneKey: AgentProfileSceneKey;
+  /** profile 存在且 enabled=true（未 seed / DB 异常 / 停用 → false，即「该场景不使用 AI 配置」） */
+  enabled: boolean;
+  /** 接入地址/密钥：LlmConfig（启用且三件套齐全）优先，否则全局平台参数；未配置时 undefined，调用方自行降级 */
+  apiUrl: string | undefined;
+  apiKey: string | undefined;
+  /** 模型覆盖链：profile.llmModel > llmConfig.model > 全局 LLM_MODEL > 'deepseek-chat'；恒有值 */
+  model: string;
+  /** profile.llmTemperature；null = 未覆盖（调用方用各自场景默认值） */
+  temperature: number | null;
+  /** toThinkingParam(profile.thinkingEnabled)；null = 不传，跟随模型默认 */
+  thinkingParam: { type: 'enabled' | 'disabled' } | null;
+  /** 人设叠加段（trim 后非空才有值） */
+  personaPrompt: string | undefined;
+  /** 兜底模板（trim 后非空才有值；当前仅 welcome_msg 消费） */
+  fallbackText: string | undefined;
+  /** 原始 profile 行（含停用的也返回），调用方复用可避免二次查询 */
+  profile: AgentProfile | null;
+  source: LlmConnectionSource;
+}
+
+/**
+ * 场景化 LLM 解析统一出口（收敛 sales-llm / copilot-llm / welcome-message 三处重复实现）：
+ * AgentProfile(sceneKey) 关联的 LlmConfig（启用且配置齐全）优先，无效回落全局平台参数；
+ * 模型覆盖链 profile.llmModel > llmConfig.model > 全局 LLM_MODEL > 'deepseek-chat'；
+ * profile 停用/缺失/DB 异常 → 整体回落全局（enabled=false）。
+ * 本服务不 throw：连接缺失时返回 undefined，降级策略由调用方决定。
+ */
+@Injectable()
+export class AgentResolverService {
+  private readonly logger = new Logger(AgentResolverService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  async resolve(sceneKey: AgentProfileSceneKey): Promise<ResolvedAgentLlm> {
+    const base: ResolvedAgentLlm = {
+      sceneKey,
+      enabled: false,
+      apiUrl: this.settings.get('LLM_API_URL'),
+      apiKey: this.settings.get('LLM_API_KEY'),
+      model: this.settings.get('LLM_MODEL') ?? 'deepseek-chat',
+      temperature: null,
+      thinkingParam: null,
+      personaPrompt: undefined,
+      fallbackText: undefined,
+      profile: null,
+      source: 'global',
+    };
+
+    const profile = await this.prisma.agentProfile
+      .findUnique({ where: { sceneKey } })
+      .catch(() => null);
+    if (!profile?.enabled) return base;
+
+    const resolved: ResolvedAgentLlm = {
+      ...base,
+      enabled: true,
+      personaPrompt: profile.personaPrompt?.trim() || undefined,
+      fallbackText: profile.fallbackText?.trim() || undefined,
+      temperature: typeof profile.llmTemperature === 'number' ? profile.llmTemperature : null,
+      thinkingParam: toThinkingParam(profile.thinkingEnabled),
+      profile,
+    };
+
+    if (profile.llmConfigId) {
+      const cfg = await this.prisma.llmConfig
+        .findUnique({ where: { id: profile.llmConfigId } })
+        .catch(() => null);
+      if (cfg?.enabled && cfg.apiUrl && cfg.apiKey && cfg.model) {
+        resolved.apiUrl = cfg.apiUrl;
+        resolved.apiKey = cfg.apiKey;
+        resolved.model = cfg.model;
+        resolved.source = 'llm_config';
+      } else {
+        this.logger.warn(
+          `AgentProfile 场景 ${sceneKey} 关联的 LLM 接入无效（停用或配置不全），回落全局平台参数: llmConfigId=${profile.llmConfigId}`,
+        );
+      }
+    }
+
+    if (profile.llmModel?.trim()) {
+      resolved.model = profile.llmModel.trim();
+    }
+
+    return resolved;
+  }
+}

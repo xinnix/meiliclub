@@ -23,6 +23,7 @@ import { settingsRouter } from '../modules/settings/trpc/settings.router';
 import { systemRouter } from '../modules/system/trpc/system.router';
 import { knowledgeRouter } from '../modules/knowledge/trpc/knowledge.router';
 import { agentProfileRouter } from '../modules/agent-profile/trpc/agent-profile.router';
+import { llmConfigRouter } from '../modules/llm-config/trpc/llm-config.router';
 import { couponRouter } from '../modules/coupon/trpc/coupon.router';
 import { dashboardRouter } from '../modules/dashboard/trpc/dashboard.router';
 
@@ -49,6 +50,7 @@ export const appRouter = router({
   system: systemRouter,
   knowledge: knowledgeRouter,
   agentProfile: agentProfileRouter,
+  llmConfig: llmConfigRouter,
   coupon: couponRouter,
   dashboard: dashboardRouter,
 });

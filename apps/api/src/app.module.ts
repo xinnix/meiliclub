@@ -30,6 +30,7 @@ import { LivecodeModule } from './modules/livecode/module';
 import { SidebarModule } from './modules/sidebar/module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { AgentProfileModule } from './modules/agent-profile/module';
+import { LlmConfigModule } from './modules/llm-config/module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { FileStorageService } from './shared/services/file-storage.service';
@@ -71,6 +72,7 @@ import { OrderNoModule } from './common/order-no.module';
     SystemModule,
     KnowledgeModule,
     AgentProfileModule,
+    LlmConfigModule,
     CouponModule,
     ProductModule,
     MallModule,

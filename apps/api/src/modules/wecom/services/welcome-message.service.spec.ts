@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { WelcomeMessageService } from './welcome-message.service';
 
 function buildDeps(overrides: Record<string, any> = {}) {
@@ -14,6 +15,9 @@ function buildDeps(overrides: Record<string, any> = {}) {
           llmTemperature: null,
         },
       ),
+    },
+    llmConfig: {
+      findUnique: vi.fn().mockResolvedValue(overrides.llmConfig ?? null),
     },
     contact: {
       findUnique: vi.fn().mockResolvedValue(
@@ -42,16 +46,32 @@ function buildDeps(overrides: Record<string, any> = {}) {
       findUnique: vi.fn().mockResolvedValue({ name: '618 包裹卡' }),
     },
   };
-  const settings = { get: vi.fn(() => 'secret-x') };
+  // 平台参数：WX_WORK_SIDEBAR_SECRET 恒有；全局 LLM 默认已配置（llmConfigured:false = 全局未配置）
+  const settings = {
+    get: vi.fn((key: string) => {
+      if (key === 'WX_WORK_SIDEBAR_SECRET') return overrides.secret ?? 'secret-x';
+      if (overrides.llmConfigured === false) return overrides.settings?.[key];
+      return (
+        overrides.settings?.[key] ??
+        ({ LLM_API_URL: 'https://global.x.com', LLM_API_KEY: 'sk-global' } as any)[key]
+      );
+    }),
+  };
+  // 模拟全局环境：llmConfigured:false = 全局未配置；isConfigured 优先看场景连接覆盖
   const llmClient = {
-    isConfigured: vi.fn(() => overrides.llmConfigured ?? true),
+    isConfigured: vi.fn((conn?: { apiUrl?: string; apiKey?: string }) => {
+      const globalUrl = overrides.llmConfigured === false ? undefined : 'https://global.x.com';
+      const globalKey = overrides.llmConfigured === false ? undefined : 'sk-global';
+      return Boolean((conn?.apiUrl ?? globalUrl) && (conn?.apiKey ?? globalKey));
+    }),
     chat: overrides.chat ?? vi.fn().mockResolvedValue('专属欢迎语！'),
   };
   const wecomApi = {
     getAccessToken: vi.fn().mockResolvedValue('tk'),
     sendWelcomeMsg: overrides.sendWelcomeMsg ?? vi.fn().mockResolvedValue({ errcode: 0 }),
   };
-  return { prisma, settings, llmClient, wecomApi };
+  const agentResolver = new AgentResolverService(prisma as any, settings as any);
+  return { prisma, settings, llmClient, wecomApi, agentResolver };
 }
 
 function createService(deps: ReturnType<typeof buildDeps>) {
@@ -60,6 +80,7 @@ function createService(deps: ReturnType<typeof buildDeps>) {
     deps.settings as any,
     deps.llmClient as any,
     deps.wecomApi as any,
+    deps.agentResolver as any,
   );
 }
 
@@ -193,5 +214,68 @@ describe('WelcomeMessageService', () => {
         .data.metadata;
     expect(finalPatch.welcomeStatus).toBe('SKIPPED');
     expect(deps.wecomApi.sendWelcomeMsg).not.toHaveBeenCalled();
+  });
+
+  it('场景关联 LlmConfig → chat 用场景连接/模型/温度（回归：修复前 welcome 不读 llmConfigId）', async () => {
+    const deps = buildDeps({
+      profile: { enabled: true, llmConfigId: 'cfg1', llmTemperature: 0.9 },
+      llmConfig: {
+        id: 'cfg1',
+        enabled: true,
+        apiUrl: 'https://scene.x.com/v1',
+        apiKey: 'sk-scene',
+        model: 'scene-model',
+      },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    const chatBody = deps.llmClient.chat.mock.calls[0][0];
+    expect(chatBody.apiUrl).toBe('https://scene.x.com/v1');
+    expect(chatBody.apiKey).toBe('sk-scene');
+    expect(chatBody.model).toBe('scene-model');
+    expect(chatBody.temperature).toBe(0.9);
+    expect(deps.llmClient.isConfigured).toHaveBeenCalledWith({
+      apiUrl: 'https://scene.x.com/v1',
+      apiKey: 'sk-scene',
+    });
+  });
+
+  it('无关联 → chat 走全局连接（resolver 回落全局）', async () => {
+    const deps = buildDeps();
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    const chatBody = deps.llmClient.chat.mock.calls[0][0];
+    expect(chatBody.apiUrl).toBe('https://global.x.com');
+    expect(chatBody.apiKey).toBe('sk-global');
+  });
+
+  it('场景关联 LlmConfig 且全局未配置 → 仍可用场景连接生成（不再被迫兜底）', async () => {
+    const deps = buildDeps({
+      llmConfigured: false,
+      profile: { enabled: true, llmConfigId: 'cfg1' },
+      llmConfig: {
+        id: 'cfg1',
+        enabled: true,
+        apiUrl: 'https://scene.x.com/v1',
+        apiKey: 'sk-scene',
+        model: 'scene-model',
+      },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    expect(deps.llmClient.chat).toHaveBeenCalled();
+    expect(deps.wecomApi.sendWelcomeMsg).toHaveBeenCalledWith('tk', {
+      code: 'WC1',
+      content: '专属欢迎语！',
+    });
   });
 });

@@ -1,7 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import type { SessionState, SalesLlmResponse } from '@wesale/shared';
+import { parseSalesLlmResponse } from '@wesale/shared';
+import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
+
+export type { SalesLlmResponse };
 
 // ─── 类型定义 ──────────────────────────────────────────────
 
@@ -14,20 +19,9 @@ export interface SalesLlmContext {
   knowledgeRefs?: string;
 }
 
-export interface SalesLlmResponse {
-  reply: string;
-  newState: string;
-  intentLevel: string;
-  sendPaymentLink: boolean;
-  escalateToHuman: boolean;
-  confidence: number;
-  recommendedProductId?: string;
-  escalationReason?: string;
-}
-
 // ─── 状态转换规则 ──────────────────────────────────────────
 
-const VALID_TRANSITIONS: Record<string, Set<string>> = {
+const VALID_TRANSITIONS: Record<SessionState, Set<SessionState>> = {
   GREETING: new Set(['GREETING', 'NEEDS_DISCOVERY', 'ESCALATED']),
   NEEDS_DISCOVERY: new Set(['NEEDS_DISCOVERY', 'PRODUCT_MATCH', 'ESCALATED']),
   PRODUCT_MATCH: new Set(['PRODUCT_MATCH', 'OBJECTION_HANDLING', 'CLOSING', 'ESCALATED']),
@@ -37,9 +31,6 @@ const VALID_TRANSITIONS: Record<string, Set<string>> = {
   ESCALATED: new Set(['ESCALATED']),
   TIMED_OUT: new Set(['TIMED_OUT']),
 };
-
-const VALID_STATES = new Set(Object.keys(VALID_TRANSITIONS));
-const VALID_INTENT_LEVELS = new Set(['UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CLOSING']);
 
 // ─── Demo 产品（MVP） ─────────────────────────────────────
 // 已替换为动态产品加载，以下仅作 fallback
@@ -53,25 +44,23 @@ const FALLBACK_PRODUCTS = `
 
 @Injectable()
 export class SalesLlmService {
-  private readonly logger = new Logger(SalesLlmService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly productService: ProductService,
+    private readonly agentResolver: AgentResolverService,
   ) {}
 
   async generateReply(ctx: SalesLlmContext): Promise<SalesLlmResponse> {
-    const apiUrl = this.settings.get('LLM_API_URL');
-    const apiKey = this.settings.get('LLM_API_KEY');
-    const model = this.settings.get('LLM_MODEL') ?? 'deepseek-chat';
     const maxHistory = Number(this.settings.get('LLM_MAX_HISTORY_MESSAGES') ?? '20');
 
-    if (!apiUrl || !apiKey) {
-      throw new Error('LLM_API_URL 或 LLM_API_KEY 未配置');
+    const resolved = await this.agentResolver.resolve('kf_reception');
+    if (!resolved.apiUrl || !resolved.apiKey) {
+      throw new Error('LLM_API_URL 或 LLM_API_KEY 未配置（且场景未关联有效 LlmConfig）');
     }
+    const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
 
-    const systemPrompt = await this.buildSystemPrompt(ctx);
+    const systemPrompt = await this.buildSystemPrompt(ctx, resolved.profile);
     const messages = this.buildChatMessages(systemPrompt, ctx.messages, maxHistory);
 
     const controller = new AbortController();
@@ -87,8 +76,9 @@ export class SalesLlmService {
         body: JSON.stringify({
           model,
           messages,
+          ...(thinking ? { thinking } : {}),
           response_format: { type: 'json_object' },
-          temperature: 0.7,
+          temperature: resolved.temperature ?? 0.7,
           max_tokens: 1024,
         }),
         signal: controller.signal,
@@ -111,19 +101,28 @@ export class SalesLlmService {
     }
   }
 
+  /** KF 接待场景的 AgentProfile；表/DB 异常降级 null，不炸接待 */
+  private async loadKfProfile() {
+    return this.prisma.agentProfile
+      .findUnique({ where: { sceneKey: 'kf_reception' } })
+      .catch(() => null);
+  }
+
   /**
    * 三层优先级：① AgentProfile(kf_reception) 人设叠加段（append 在骨架尾部，
    * JSON 输出协议段在代码骨架内不被改坏）→ ② 旧 LLM_SYSTEM_PROMPT_OVERRIDE 整段覆盖
    * （向后兼容）→ ③ 代码默认骨架。
+   * @param profile 调用方已加载的场景配置；缺省时内部自查（generateReply 复用一次查询）
    */
-  async buildSystemPrompt(ctx: SalesLlmContext): Promise<string> {
+  async buildSystemPrompt(
+    ctx: SalesLlmContext,
+    profile?: Awaited<ReturnType<SalesLlmService['loadKfProfile']>>,
+  ): Promise<string> {
     const skeleton = await this.buildDefaultSkeleton(ctx);
 
-    const profile = await this.prisma.agentProfile
-      .findUnique({ where: { sceneKey: 'kf_reception' } })
-      .catch(() => null); // 表/DB 异常降级，不炸接待
-    if (profile?.enabled && profile.personaPrompt?.trim()) {
-      return `${skeleton}\n\n## 人设与语气（运营配置，优先遵守）\n${profile.personaPrompt.trim()}`;
+    const p = profile === undefined ? await this.loadKfProfile() : profile;
+    if (p?.enabled && p.personaPrompt?.trim()) {
+      return `${skeleton}\n\n## 人设与语气（运营配置，优先遵守）\n${p.personaPrompt.trim()}`;
     }
 
     const override = this.settings.get('LLM_SYSTEM_PROMPT_OVERRIDE');
@@ -212,36 +211,20 @@ ${knowledgeSection}
   }
 
   parseResponse(raw: string): SalesLlmResponse {
-    let parsed: any;
+    let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch {
       throw new Error(`LLM 响应 JSON 解析失败: ${raw.slice(0, 200)}`);
     }
 
-    if (!parsed.reply || typeof parsed.reply !== 'string') {
+    // 出参契约（shared）：白名单回退 / clamp / 默认值收敛于 schema；
+    // reply 缺失 = 解析失败 → throw → 调用方走 fallback 话术
+    const result = parseSalesLlmResponse(parsed);
+    if (!result) {
       throw new Error(`LLM 响应缺少 reply 字段: ${raw.slice(0, 200)}`);
     }
-
-    const newState = VALID_STATES.has(parsed.newState) ? parsed.newState : 'GREETING';
-    const intentLevel = VALID_INTENT_LEVELS.has(parsed.intentLevel)
-      ? parsed.intentLevel
-      : 'UNKNOWN';
-    const confidence =
-      typeof parsed.confidence === 'number' ? Math.max(0, Math.min(1, parsed.confidence)) : 0.5;
-    const sendPaymentLink = parsed.sendPaymentLink === true;
-    const escalateToHuman = parsed.escalateToHuman === true;
-
-    return {
-      reply: parsed.reply,
-      newState,
-      intentLevel,
-      sendPaymentLink,
-      escalateToHuman,
-      confidence,
-      recommendedProductId: parsed.recommendedProductId || undefined,
-      escalationReason: parsed.escalationReason || undefined,
-    };
+    return result;
   }
 
   validateTransition(current: string, suggested: string): string {
@@ -260,6 +243,8 @@ ${knowledgeSection}
       sendPaymentLink: false,
       escalateToHuman: false,
       confidence: 0,
+      recommendedProductId: undefined,
+      escalationReason: undefined,
     };
   }
 }

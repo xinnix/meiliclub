@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { ResolvedAgentLlm } from '../../../shared/services/agent-resolver.service';
+import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
@@ -29,6 +31,7 @@ export class WelcomeMessageService {
     private readonly settings: SettingsService,
     private readonly llmClient: LlmClientService,
     private readonly wecomApi: WecomApiService,
+    private readonly agentResolver: AgentResolverService,
   ) {}
 
   /** fire-and-forget 调用，内部吞掉一切异常（不阻断归因回调） */
@@ -53,10 +56,10 @@ export class WelcomeMessageService {
     externalUserId: string;
     welcomeCode: string;
   }): Promise<void> {
-    const profile = await this.prisma.agentProfile.findUnique({
-      where: { sceneKey: 'welcome_msg' },
-    });
-    if (!profile?.enabled) return;
+    // 场景配置经统一 AgentResolver 解析（含关联 LlmConfig 的连接覆盖）；
+    // 未 seed / 停用 / DB 异常 → enabled:false → 不发送
+    const resolved = await this.agentResolver.resolve('welcome_msg');
+    if (!resolved.enabled) return;
 
     const contact = await this.prisma.contact.findUnique({
       where: { openId: externalUserId },
@@ -79,10 +82,7 @@ export class WelcomeMessageService {
     });
 
     const vars = await this.collectVars(contact.id, meta, contact.utmSource, contact.nickname);
-    const content = await this.generateContent(profile.personaPrompt, profile.fallbackText, vars, {
-      model: profile.llmModel ?? undefined,
-      temperature: profile.llmTemperature ?? undefined,
-    });
+    const content = await this.generateContent(resolved, vars);
 
     const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
     if (!secret) {
@@ -132,14 +132,9 @@ export class WelcomeMessageService {
   }
 
   /** LLM 生成（8s 限时）→ fallbackText 变量替换 → 硬编码默认 */
-  private async generateContent(
-    personaPrompt: string | null,
-    fallbackText: string | null,
-    vars: WelcomeVars,
-    overrides: { model?: string; temperature?: number },
-  ): Promise<string> {
+  private async generateContent(resolved: ResolvedAgentLlm, vars: WelcomeVars): Promise<string> {
     const systemPrompt =
-      personaPrompt?.trim() ||
+      resolved.personaPrompt ||
       '你是商家的专属顾问，正在微信上迎接一位刚添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；如提供了客户购买过的产品可自然提及并附一句使用关照；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
     const userContent = [
       `客户称呼：${vars.nickname}`,
@@ -147,14 +142,17 @@ export class WelcomeMessageService {
       `来源渠道：${vars.channel}`,
     ].join('\n');
 
-    if (this.llmClient.isConfigured()) {
+    const connection = { apiUrl: resolved.apiUrl, apiKey: resolved.apiKey };
+    if (this.llmClient.isConfigured(connection)) {
       try {
         const content = await this.llmClient.chat({
           systemPrompt,
           userContent,
           maxTokens: 200,
           timeoutMs: 8_000,
-          ...overrides,
+          model: resolved.model,
+          temperature: resolved.temperature ?? undefined,
+          ...connection,
         });
         const trimmed = content.trim();
         if (trimmed) return trimmed;
@@ -164,7 +162,7 @@ export class WelcomeMessageService {
     } else {
       this.logger.warn('LLM 未配置，欢迎语使用兜底模板');
     }
-    return this.renderFallback(fallbackText || DEFAULT_FALLBACK, vars);
+    return this.renderFallback(resolved.fallbackText || DEFAULT_FALLBACK, vars);
   }
 
   /** {{var}} 占位替换；未知变量替换为空串 */

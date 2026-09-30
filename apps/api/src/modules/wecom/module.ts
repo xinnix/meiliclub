@@ -10,6 +10,7 @@ import { ContactWayService } from './services/contact-way.service';
 import { WelcomeMessageService } from './services/welcome-message.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
+import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 
 @Module({
   controllers: [WecomController],
@@ -22,6 +23,7 @@ import { LlmClientService } from '../../shared/services/llm-client.service';
     ExternalContactService,
     ContactWayService,
     WelcomeMessageService,
+    AgentResolverService,
     RedisService,
     LlmClientService,
   ],

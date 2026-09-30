@@ -285,24 +285,35 @@ export class WechatKfService implements OnModuleDestroy {
         contactMap.set(uid, c.id);
       }
 
-      // 3. 批量 upsert Sessions（不 increment turnCount）
+      // 3. 批量 upsert Sessions（turnCount 只随客户消息增长，见第 5 步）
+      // 超过 KF_SESSION_TTL_MINUTES 未活跃的会话顺路重置为新一轮（状态/轮次归零，企微引导机会重新获得）
+      const sessionTtlMs = Number(this.settings.get('KF_SESSION_TTL_MINUTES') ?? '720') * 60_000;
       const sessionMap = new Map<string, string>(); // sessionKey -> session.id
       for (const [sessionKey, uid] of sessionKeyToUserMap) {
         const contactId = contactMap.get(uid);
         if (!contactId) continue;
         const maxTime = sessionKeyMaxTime.get(sessionKey) || Date.now() / 1000;
-        const s = await tx.conversationSession.upsert({
-          where: { sessionKey },
-          create: {
-            contactId,
-            openKfId,
-            sessionKey,
-            lastActiveAt: new Date(maxTime * 1000),
-          },
-          update: {
-            lastActiveAt: new Date(maxTime * 1000),
-          },
-        });
+        const lastActiveAt = new Date(maxTime * 1000);
+        const existing = await tx.conversationSession.findUnique({ where: { sessionKey } });
+        const expired = !!existing && Date.now() - existing.lastActiveAt.getTime() > sessionTtlMs;
+        const s = existing
+          ? await tx.conversationSession.update({
+              where: { sessionKey },
+              data: {
+                lastActiveAt,
+                ...(expired
+                  ? { state: 'GREETING', intentLevel: 'UNKNOWN', turnCount: 0, resetAt: new Date() }
+                  : {}),
+              },
+            })
+          : await tx.conversationSession.create({
+              data: {
+                contactId,
+                openKfId,
+                sessionKey,
+                lastActiveAt,
+              },
+            });
         sessionMap.set(sessionKey, s.id);
       }
 
@@ -333,14 +344,16 @@ export class WechatKfService implements OnModuleDestroy {
         });
       }
 
-      // 5. 查回实际插入的消息，按 session 计数更新 turnCount
+      // 5. 查回实际插入的消息，按 session 统计客户消息数更新 turnCount
+      // （turnCount 语义 = 本轮客户消息条数，供「超三轮引导企微」判定）
       const insertedMsgs = await tx.conversationMessage.findMany({
         where: { kfMsgId: { in: messageRows.map((m: any) => m.kfMsgId) } },
-        select: { kfMsgId: true, sessionId: true },
+        select: { kfMsgId: true, sessionId: true, origin: true },
       });
 
       const newCountPerSession = new Map<string, number>();
       for (const msg of insertedMsgs) {
+        if (msg.origin !== 'CUSTOMER') continue;
         newCountPerSession.set(msg.sessionId, (newCountPerSession.get(msg.sessionId) || 0) + 1);
       }
       for (const [sessionId, count] of newCountPerSession) {
@@ -572,7 +585,6 @@ export class WechatKfService implements OnModuleDestroy {
         data: {
           state: validatedState as any,
           intentLevel: response.intentLevel as any,
-          turnCount: { increment: 1 },
           lastActiveAt: new Date(),
         },
       });
@@ -605,15 +617,16 @@ export class WechatKfService implements OnModuleDestroy {
   private async maybeSendContactCard(
     openKfId: string,
     externalUserId: string,
-    session: { id: string; contactId: string; turnCount: number },
+    session: { id: string; contactId: string; turnCount: number; resetAt: Date | null },
   ): Promise<void> {
     try {
-      // 幂等：该会话已发过名片/二维码引导则跳过（宁少勿扰，PRD F2 单会话 ≤1 次）
+      // 幂等：本轮会话（resetAt 之后）已发过名片/二维码引导则跳过（宁少勿扰，PRD F2 单会话 ≤1 次）
       const sent = await this.prisma.conversationMessage.findFirst({
         where: {
           sessionId: session.id,
           origin: 'SERVICER',
           content: '已推送企微联系人二维码',
+          sendTime: { gt: session.resetAt ?? new Date(0) },
         },
         select: { id: true },
       });

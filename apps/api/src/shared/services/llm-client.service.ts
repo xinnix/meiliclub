@@ -8,6 +8,9 @@ export interface LlmChatParams {
   model?: string;
   /** AgentProfile.llmTemperature 覆盖 */
   temperature?: number;
+  /** 场景连接覆盖（AgentResolver 解析 LlmConfig 后注入）；缺省用全局平台参数 */
+  apiUrl?: string;
+  apiKey?: string;
   maxTokens?: number;
   timeoutMs?: number;
 }
@@ -15,20 +18,23 @@ export interface LlmChatParams {
 /**
  * 共享 LLM 单次调用客户端（OpenAI 兼容 /chat/completions）。
  * 基础设施配置读平台参数（LLM_API_URL / LLM_API_KEY / LLM_MODEL），
- * 场景差异（人设/模型/温度）由 AgentProfile 覆盖后经参数传入。
+ * 场景差异（连接/人设/模型/温度）由 AgentResolver 解析 AgentProfile 后经参数传入。
  * 调用失败 throw，由调用方决定降级策略。
  */
 @Injectable()
 export class LlmClientService {
   constructor(private readonly settings: SettingsService) {}
 
-  isConfigured(): boolean {
-    return Boolean(this.settings.get('LLM_API_URL') && this.settings.get('LLM_API_KEY'));
+  isConfigured(params: Pick<LlmChatParams, 'apiUrl' | 'apiKey'> = {}): boolean {
+    return Boolean(
+      (params.apiUrl ?? this.settings.get('LLM_API_URL')) &&
+      (params.apiKey ?? this.settings.get('LLM_API_KEY')),
+    );
   }
 
   async chat(params: LlmChatParams): Promise<string> {
-    const apiUrl = this.settings.get('LLM_API_URL');
-    const apiKey = this.settings.get('LLM_API_KEY');
+    const apiUrl = params.apiUrl ?? this.settings.get('LLM_API_URL');
+    const apiKey = params.apiKey ?? this.settings.get('LLM_API_KEY');
     if (!apiUrl || !apiKey) {
       throw new Error('LLM_API_URL 或 LLM_API_KEY 未配置');
     }

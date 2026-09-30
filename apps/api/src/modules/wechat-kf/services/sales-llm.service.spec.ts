@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { SalesLlmService } from './sales-llm.service';
 
 const CTX = {
@@ -19,8 +20,14 @@ function createService(overrides: Record<string, any> = {}) {
     findActive: vi.fn().mockResolvedValue([]),
     formatForPrompt: vi.fn(() => '- 测试产品'),
   };
+  const agentResolver = new AgentResolverService(prisma as any, settings as any);
   return {
-    service: new SalesLlmService(prisma as any, settings as any, productService as any),
+    service: new SalesLlmService(
+      prisma as any,
+      settings as any,
+      productService as any,
+      agentResolver,
+    ),
     prisma,
     settings,
   };

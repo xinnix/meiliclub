@@ -62,6 +62,26 @@ describe('LlmClientService', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe('deepseek-chat');
   });
 
+  it('chat：场景连接覆盖（apiUrl/apiKey）优先于全局，全局未配置也可用', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'x' } }] }),
+    });
+    const svc = createService({}); // 全局未配置
+    expect(svc.isConfigured()).toBe(false);
+    expect(svc.isConfigured({ apiUrl: 'https://scene.x.com/v1', apiKey: 'sk-scene' })).toBe(true);
+
+    await svc.chat({
+      systemPrompt: 's',
+      userContent: 'u',
+      apiUrl: 'https://scene.x.com/v1',
+      apiKey: 'sk-scene',
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://scene.x.com/v1/chat/completions');
+    expect(init.headers.Authorization).toBe('Bearer sk-scene');
+  });
+
   it('chat：HTTP 非 200 throw（含响应体摘要）', async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 500, text: async () => 'boom' });
     const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });

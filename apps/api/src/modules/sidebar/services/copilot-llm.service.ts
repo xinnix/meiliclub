@@ -1,4 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { CopilotIntentAnalysis } from '@wesale/shared';
+import { parseCopilotIntent, parseCopilotUserTags } from '@wesale/shared';
+import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
 
@@ -14,18 +17,7 @@ export interface CopilotContext {
   pastedConversation?: string;
 }
 
-export interface IntentAnalysis {
-  category: string; // IntentCategory 枚举值
-  psychology: { anxiety: number; priceSensitivity: number; trust: number };
-}
-
-const INTENT_CATEGORIES = new Set([
-  'USAGE_CONSULTATION',
-  'OBJECTION_PRICE',
-  'SAFETY_CONCERN',
-  'COMPLAINT',
-  'GENERAL',
-]);
+export type IntentAnalysis = CopilotIntentAnalysis;
 
 const STRATEGY_PERSONA: Record<string, string> = {
   A_RATIONAL:
@@ -45,6 +37,7 @@ export class CopilotLlmService {
   constructor(
     private readonly settings: SettingsService,
     private readonly productService: ProductService,
+    private readonly agentResolver: AgentResolverService,
   ) {}
 
   private getLlmConfig() {
@@ -55,6 +48,13 @@ export class CopilotLlmService {
     };
   }
 
+  /** 人设叠加段：append 在代码骨架尾部（同 kf_reception 模式，不破坏输出协议） */
+  private withPersona(basePrompt: string, persona?: string): string {
+    return persona
+      ? `${basePrompt}\n\n## 人设与语气（运营配置，优先遵守）\n${persona}`
+      : basePrompt;
+  }
+
   /** 是否已配置 LLM（未配置时上层走降级话术） */
   isConfigured(): boolean {
     const { apiUrl, apiKey } = this.getLlmConfig();
@@ -63,7 +63,8 @@ export class CopilotLlmService {
 
   /**
    * 意图分类 + 心理状态（非流式小调用，JSON 输出）
-   * 与 3 策略流式生成解耦：先返回，前端先渲染意图标签
+   * 与 3 策略流式生成解耦：先返回，前端先渲染意图标签。
+   * 内部分析调用，保持全局平台参数（不走 AgentProfile 场景配置）
    */
   async classifyIntent(ctx: CopilotContext): Promise<IntentAnalysis> {
     const fallback: IntentAnalysis = {
@@ -114,7 +115,8 @@ export class CopilotLlmService {
     signal?: AbortSignal,
     knowledgeText?: string,
   ): AsyncGenerator<string> {
-    const { apiUrl, apiKey, model } = this.getLlmConfig();
+    const resolved = await this.agentResolver.resolve('copilot_copy');
+    const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
     if (!apiUrl || !apiKey) throw new Error('LLM 未配置');
 
     const productsText = await this.loadProductsText();
@@ -126,12 +128,16 @@ export class CopilotLlmService {
         messages: [
           {
             role: 'system',
-            content: this.buildStrategyPrompt(strategy, productsText, knowledgeText),
+            content: this.withPersona(
+              this.buildStrategyPrompt(strategy, productsText, knowledgeText),
+              resolved.personaPrompt,
+            ),
           },
           { role: 'user', content: this.describeContext(ctx) },
         ],
+        ...(thinking ? { thinking } : {}),
         stream: true,
-        temperature: 0.7,
+        temperature: resolved.temperature ?? 0.7,
         max_tokens: 400,
       }),
       signal,
@@ -211,7 +217,8 @@ export class CopilotLlmService {
    * 标签描述用户身份特征/偏好/场景/关注点，写入 Contact.tags 供画像与后期分析
    */
   async generateUserTags(ctx: CopilotContext): Promise<string[]> {
-    const { apiUrl, apiKey, model } = this.getLlmConfig();
+    const resolved = await this.agentResolver.resolve('contact_tags');
+    const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
     if (!apiUrl || !apiKey) return [];
 
     const controller = new AbortController();
@@ -223,11 +230,15 @@ export class CopilotLlmService {
         body: JSON.stringify({
           model,
           messages: [
-            { role: 'system', content: this.buildTagPrompt() },
+            {
+              role: 'system',
+              content: this.withPersona(this.buildTagPrompt(), resolved.personaPrompt),
+            },
             { role: 'user', content: this.describeContext(ctx) },
           ],
+          ...(thinking ? { thinking } : {}),
           response_format: { type: 'json_object' },
-          temperature: 0.5,
+          temperature: resolved.temperature ?? 0.5,
           max_tokens: 1000, // 推理型模型思考也耗 token
         }),
         signal: controller.signal,
@@ -236,12 +247,8 @@ export class CopilotLlmService {
       const data = await res.json();
       const content = data.choices?.[0]?.message?.content;
       if (!content) throw new Error('空响应');
-      const parsed = JSON.parse(content);
-      const tags = Array.isArray(parsed.tags) ? parsed.tags : [];
-      return tags
-        .filter((t: any) => typeof t === 'string' && t.trim())
-        .map((t: string) => t.trim().slice(0, 12))
-        .slice(0, 6);
+      // 出参契约（shared）：逐项过滤 / 截断 / 空数组收敛于 schema
+      return parseCopilotUserTags(JSON.parse(content)) ?? [];
     } catch (err: any) {
       this.logger.warn(`用户标签生成失败: ${err.message}`);
       return [];
@@ -311,7 +318,8 @@ ${productsText}${knowledgeSection}
     task: { productName?: string | null; daysSinceFulfilled?: number },
     knowledgeText?: string,
   ): Promise<string> {
-    const { apiUrl, apiKey, model } = this.getLlmConfig();
+    const resolved = await this.agentResolver.resolve('copilot_copy');
+    const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
     if (!apiUrl || !apiKey) throw new Error('LLM 未配置');
 
     const productsText = await this.loadProductsText();
@@ -326,7 +334,10 @@ ${productsText}${knowledgeSection}
           messages: [
             {
               role: 'system',
-              content: this.buildFollowupPrompt(productsText, knowledgeText),
+              content: this.withPersona(
+                this.buildFollowupPrompt(productsText, knowledgeText),
+                resolved.personaPrompt,
+              ),
             },
             {
               role: 'user',
@@ -338,7 +349,8 @@ ${productsText}${knowledgeSection}
               ].join('\n\n'),
             },
           ],
-          temperature: 0.8,
+          ...(thinking ? { thinking } : {}),
+          temperature: resolved.temperature ?? 0.8,
           max_tokens: 300,
         }),
         signal: controller.signal,
@@ -368,16 +380,13 @@ ${productsText}${knowledgeSection}
   }
 
   private parseIntent(raw: string): IntentAnalysis {
-    const parsed = JSON.parse(raw);
-    const category = INTENT_CATEGORIES.has(parsed.category) ? parsed.category : 'GENERAL';
-    const clamp = (v: unknown) => (typeof v === 'number' ? Math.max(0, Math.min(1, v)) : 0.5);
-    return {
-      category,
-      psychology: {
-        anxiety: clamp(parsed.psychology?.anxiety),
-        priceSensitivity: clamp(parsed.psychology?.priceSensitivity),
-        trust: clamp(parsed.psychology?.trust),
-      },
-    };
+    // 出参契约（shared）：白名单回退 / clamp / 默认值收敛于 schema；
+    // JSON 解析失败由 classifyIntent 既有 catch 接住 → fallback
+    return (
+      parseCopilotIntent(JSON.parse(raw)) ?? {
+        category: 'GENERAL',
+        psychology: { anxiety: 0.5, priceSensitivity: 0.5, trust: 0.5 },
+      }
+    );
   }
 }
