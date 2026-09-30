@@ -100,7 +100,8 @@ function remove(address: MallAddress) {
           <text class="action-text" @tap.stop="edit(addr)"> 编辑 </text>
           <text class="action-text danger" @tap.stop="remove(addr)"> 删除 </text>
         </view>
-        <view v-else class="actions mt-3 flex justify-end pt-3">
+        <view v-else class="actions mt-3 flex justify-end gap-4 pt-3">
+          <text class="action-text" @tap.stop="edit(addr)"> 编辑 </text>
           <text class="action-text" @tap.stop="pick(addr)"> 选这个 </text>
         </view>
       </view>

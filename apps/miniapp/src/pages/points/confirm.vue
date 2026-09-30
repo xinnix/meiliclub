@@ -20,7 +20,7 @@ const selectedAddress = ref<MallAddress | null>(null)
 const submitting = ref(false)
 const loading = ref(true)
 const errorMsg = ref('')
-// onShow 只初始化一次；地址选择返回时不覆盖已选
+// onShow 首次完整初始化；返回时静默刷新地址（保留已选，新建地址可见）
 const inited = ref(false)
 
 onLoad((options: any) => {
@@ -32,10 +32,26 @@ onShow(() => {
     uni.navigateTo({ url: '/pages/login' })
     return
   }
-  if (inited.value) return
+  if (inited.value) {
+    refreshAddresses()
+    return
+  }
   inited.value = true
   init()
 })
+
+async function refreshAddresses() {
+  try {
+    const addressRes = await mallApi.listAddresses()
+    addresses.value = addressRes.data || []
+    // 已选地址还在则保留；未选或已被删时回落到默认/第一个
+    if (!addresses.value.some((a) => a.id === selectedAddress.value?.id)) {
+      selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
+    }
+  } catch {
+    // 静默失败，不打扰返回流程
+  }
+}
 
 async function init() {
   loading.value = true
