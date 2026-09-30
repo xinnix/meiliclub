@@ -121,7 +121,7 @@ const menuConfig = [
   },
   {
     key: "service",
-    label: "客服与 AI",
+    label: "客服运营",
     icon: "RobotOutlined",
     permission: null,
     children: [
@@ -130,7 +130,16 @@ const menuConfig = [
       { key: "/copilot", label: "推荐话术", icon: "BulbOutlined", permission: null },
       { key: "/copilot-tasks", label: "跟进任务", icon: "ThunderboltOutlined", permission: null },
       { key: "/knowledge", label: "知识库", icon: "BookOutlined", permission: null },
-      { key: "/agent-profiles", label: "AI 配置", icon: "RobotOutlined", permission: "menu:agentprofile" },
+    ],
+  },
+  {
+    key: "ai",
+    label: "AI 能力配置",
+    icon: "RobotOutlined",
+    permission: null,
+    children: [
+      { key: "/llm-configs", label: "LLM 接入", icon: "ApiOutlined", permission: "menu:llmconfig" },
+      { key: "/agent-profiles", label: "Agent 配置", icon: "RobotOutlined", permission: "menu:agentprofile" },
     ],
   },
   {

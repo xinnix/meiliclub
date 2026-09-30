@@ -12,6 +12,7 @@ interface AgentProfileRecord {
   fallbackText?: string | null;
   llmModel?: string | null;
   llmTemperature?: number | null;
+  llmConfig?: { name: string } | null;
   updatedAt: string;
   [key: string]: unknown;
 }
@@ -44,6 +45,14 @@ export function AgentProfileListPage() {
       title: '人设提示词',
       dataIndex: 'personaPrompt',
       key: 'personaPrompt',
+      ellipsis: true,
+      render: (v: string | null | undefined) => v || '-',
+    },
+    {
+      title: '关联 LLM',
+      key: 'llmConfig',
+      dataIndex: ['llmConfig', 'name'],
+      width: 120,
       ellipsis: true,
       render: (v: string | null | undefined) => v || '-',
     },
