@@ -300,6 +300,24 @@ async function main() {
       }),
     ),
 
+    // LlmConfig CRUD（LLM 接入实体，供 AI 场景选择）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'llmconfig', action } },
+        update: {},
+        create: {
+          resource: 'llmconfig',
+          action,
+          description: {
+            create: '创建 LLM 接入',
+            read: '查看 LLM 接入',
+            update: '更新 LLM 接入',
+            delete: '删除 LLM 接入',
+          }[action],
+        },
+      }),
+    ),
+
     // ContactTag（客户标签：聚合查看 + 手动打标）
     ...(['read', 'write'] as const).map((action) =>
       prisma.permission.upsert({
@@ -411,6 +429,11 @@ async function main() {
       create: { resource: 'menu', action: 'agentprofile', description: 'AI 配置菜单' },
     }),
     prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'llmconfig' } },
+      update: {},
+      create: { resource: 'menu', action: 'llmconfig', description: 'LLM 接入菜单' },
+    }),
+    prisma.permission.upsert({
       where: { resource_action: { resource: 'menu', action: 'articles' } },
       update: {},
       create: { resource: 'menu', action: 'articles', description: '资讯管理菜单' },
@@ -439,7 +462,17 @@ async function main() {
         '您好呀～我是您的专属顾问，很高兴认识你！有任何问题随时找我，小程序里还有新人福利等你领取哦～',
     },
   });
-  console.log('✅ Seeded agent profiles (kf_reception, welcome_msg)');
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'copilot_copy' },
+    update: {},
+    create: { sceneKey: 'copilot_copy', name: '侧边栏话术生成', enabled: true },
+  });
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'contact_tags' },
+    update: {},
+    create: { sceneKey: 'contact_tags', name: '用户画像总结', enabled: true },
+  });
+  console.log('✅ Seeded agent profiles (kf_reception, welcome_msg, copilot_copy, contact_tags)');
 
   // ============================================
   // 2. Roles

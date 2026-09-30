@@ -280,6 +280,14 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '客户连续发消息时合并处理，默认 3000',
         optional: true,
       },
+      {
+        key: 'KF_SESSION_TTL_MINUTES',
+        label: '会话过期时长（分钟）',
+        type: 'text',
+        isSecret: false,
+        help: '超过该时长未活跃的客户再发消息时重置为新一轮（状态/轮次/企微引导机会），默认 720（12 小时）',
+        optional: true,
+      },
     ],
   },
   {

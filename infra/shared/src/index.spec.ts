@@ -12,6 +12,13 @@ import {
   ResetPasswordSchema,
   CreateLiveCodeSchema,
   UpdateLiveCodeSchema,
+  SalesLlmResponseSchema,
+  CopilotIntentAnalysisSchema,
+  CopilotUserTagsSchema,
+  CreateAgentProfileSchema,
+  parseSalesLlmResponse,
+  parseCopilotIntent,
+  parseCopilotUserTags,
 } from './index';
 
 describe('Auth Schemas', () => {
@@ -181,6 +188,163 @@ describe('LiveCode Schemas', () => {
     it('normalizes string autoTags and accepts partial update', () => {
       const result = UpdateLiveCodeSchema.parse({ name: '新名称', autoTags: ['VIP'] });
       expect(result).toEqual({ name: '新名称', autoTags: [{ name: 'VIP' }] });
+    });
+  });
+});
+
+describe('LLM 出参契约 Schemas', () => {
+  describe('SalesLlmResponseSchema', () => {
+    it('合法全量出参原样通过', () => {
+      const result = SalesLlmResponseSchema.safeParse({
+        reply: '你好呀',
+        newState: 'PRODUCT_MATCH',
+        intentLevel: 'HIGH',
+        sendPaymentLink: true,
+        escalateToHuman: false,
+        confidence: 0.85,
+        recommendedProductId: 'SKU001',
+        escalationReason: null,
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.recommendedProductId).toBe('SKU001');
+        expect(result.data.escalationReason).toBeUndefined();
+      }
+    });
+
+    it('newState 白名单外 → GREETING', () => {
+      const result = SalesLlmResponseSchema.parse({
+        reply: 'x',
+        newState: 'NONSENSE',
+      });
+      expect(result.newState).toBe('GREETING');
+    });
+
+    it('intentLevel 白名单外 → UNKNOWN', () => {
+      const result = SalesLlmResponseSchema.parse({ reply: 'x', intentLevel: 'EXTREME' });
+      expect(result.intentLevel).toBe('UNKNOWN');
+    });
+
+    it('confidence clamp [0,1]：1.5→1 / -0.2→0 / 非数字→0.5', () => {
+      expect(SalesLlmResponseSchema.parse({ reply: 'x', confidence: 1.5 }).confidence).toBe(1);
+      expect(SalesLlmResponseSchema.parse({ reply: 'x', confidence: -0.2 }).confidence).toBe(0);
+      expect(
+        SalesLlmResponseSchema.parse({ reply: 'x', confidence: 'high' as any }).confidence,
+      ).toBe(0.5);
+      expect(SalesLlmResponseSchema.parse({ reply: 'x' }).confidence).toBe(0.5);
+    });
+
+    it('布尔字段宽松收敛："yes"/1 → false（=== true 才为 true）', () => {
+      const result = SalesLlmResponseSchema.parse({
+        reply: 'x',
+        sendPaymentLink: 'yes',
+        escalateToHuman: 1,
+      });
+      expect(result.sendPaymentLink).toBe(false);
+      expect(result.escalateToHuman).toBe(false);
+    });
+
+    it('reply 缺失/空串 → safeParse 失败（调用方 throw 走 fallback）', () => {
+      expect(SalesLlmResponseSchema.safeParse({ newState: 'GREETING' }).success).toBe(false);
+      expect(SalesLlmResponseSchema.safeParse({ reply: '' }).success).toBe(false);
+    });
+
+    it('parseSalesLlmResponse：成功返回恒有值契约，失败返回 null', () => {
+      const ok = parseSalesLlmResponse({ reply: 'x', newState: 'NONSENSE', confidence: 2 });
+      expect(ok).toEqual({
+        reply: 'x',
+        newState: 'GREETING',
+        intentLevel: 'UNKNOWN',
+        sendPaymentLink: false,
+        escalateToHuman: false,
+        confidence: 1,
+        recommendedProductId: undefined,
+        escalationReason: undefined,
+      });
+      expect(parseSalesLlmResponse({ newState: 'GREETING' })).toBeNull();
+    });
+  });
+
+  describe('CopilotIntentAnalysisSchema', () => {
+    it('合法出参通过，psychology clamp 保留原值', () => {
+      const result = CopilotIntentAnalysisSchema.parse({
+        category: 'OBJECTION_PRICE',
+        psychology: { anxiety: 1.5, priceSensitivity: 0.8, trust: -0.2 },
+      });
+      expect(result.category).toBe('OBJECTION_PRICE');
+      expect(result.psychology.anxiety).toBe(1);
+      expect(result.psychology.priceSensitivity).toBe(0.8);
+      expect(result.psychology.trust).toBe(0);
+    });
+
+    it('category 白名单外 → GENERAL', () => {
+      expect(CopilotIntentAnalysisSchema.parse({ category: 'NONSENSE' }).category).toBe('GENERAL');
+    });
+
+    it('psychology 缺失/形状错误 → 全 0.5', () => {
+      expect(CopilotIntentAnalysisSchema.parse({}).psychology).toEqual({
+        anxiety: 0.5,
+        priceSensitivity: 0.5,
+        trust: 0.5,
+      });
+      expect(
+        CopilotIntentAnalysisSchema.parse({ psychology: { anxiety: 'high' } }).psychology,
+      ).toEqual({ anxiety: 0.5, priceSensitivity: 0.5, trust: 0.5 });
+    });
+  });
+
+  describe('CopilotUserTagsSchema', () => {
+    it('正常萃取 + 非字符串项过滤 + 12 字截断 + 最多 6 个', () => {
+      const result = CopilotUserTagsSchema.parse({
+        tags: ['咖啡爱好者', 42, null, '  注重品质  ', 'x'.repeat(20)],
+      });
+      expect(result.tags).toEqual(['咖啡爱好者', '注重品质', 'x'.repeat(12)]);
+    });
+
+    it('超过 6 个截断到 6 个', () => {
+      const tags = Array.from({ length: 9 }, (_, i) => `标签${i}`);
+      expect(CopilotUserTagsSchema.parse({ tags }).tags).toHaveLength(6);
+    });
+
+    it('非数组/缺失 → []', () => {
+      expect(CopilotUserTagsSchema.parse({ tags: 'nope' }).tags).toEqual([]);
+      expect(CopilotUserTagsSchema.parse({}).tags).toEqual([]);
+    });
+  });
+
+  describe('CreateAgentProfileSchema（sceneKey 枚举收敛）', () => {
+    it('4 个已知 sceneKey 通过', () => {
+      for (const sceneKey of ['kf_reception', 'welcome_msg', 'copilot_copy', 'contact_tags']) {
+        expect(CreateAgentProfileSchema.safeParse({ sceneKey, name: 'x' }).success).toBe(true);
+      }
+    });
+
+    it('未知 sceneKey（即使符合 snake_case）→ 拒绝', () => {
+      expect(CreateAgentProfileSchema.safeParse({ sceneKey: 'new_scene', name: 'x' }).success).toBe(
+        false,
+      );
+    });
+
+    it('非法形状 sceneKey → 拒绝', () => {
+      expect(CreateAgentProfileSchema.safeParse({ sceneKey: 'Bad-Key', name: 'x' }).success).toBe(
+        false,
+      );
+    });
+  });
+
+  describe('parse 帮助函数（null 降级）', () => {
+    it('parseCopilotIntent：合法返回恒有值契约，失败返回 null', () => {
+      expect(parseCopilotIntent({ category: 'NONSENSE', psychology: { anxiety: 9 } })).toEqual({
+        category: 'GENERAL',
+        psychology: { anxiety: 1, priceSensitivity: 0.5, trust: 0.5 },
+      });
+      expect(parseCopilotIntent('not an object')).toBeNull();
+    });
+
+    it('parseCopilotUserTags：字段级失败降级 []，顶层结构非法返回 null', () => {
+      expect(parseCopilotUserTags({ tags: ['a', 1, 'b'] })).toEqual(['a', 'b']);
+      expect(parseCopilotUserTags({ tags: 'nope' })).toEqual([]); // 字段级 catch
+      expect(parseCopilotUserTags('not an object')).toBeNull(); // 顶层结构非法
     });
   });
 });

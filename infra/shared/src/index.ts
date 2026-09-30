@@ -867,23 +867,58 @@ export type CopilotTaskType = z.infer<typeof CopilotTaskTypeSchema>;
 export type CopilotTaskStatus = z.infer<typeof CopilotTaskStatusSchema>;
 
 // ============================================
-// AgentProfile Schemas（统一 AI 配置中心：场景级 AI 身份）
-// 基础设施（LLM_API_URL/KEY/MODEL）在平台参数页；此处只管场景人设
+// LlmConfig Schemas（LLM 接入实体：apiUrl/apiKey/model 三件套，供 AI 场景选择）
 // ============================================
 
-export const AgentProfileSceneKeySchema = z.enum(['kf_reception', 'welcome_msg']);
+export const CreateLlmConfigSchema = z.object({
+  name: z.string().min(1, '名称不能为空').max(50),
+  apiUrl: z.string().url('须为合法 URL').max(500),
+  apiKey: z.string().min(1, 'API Key 不能为空').max(200),
+  model: z.string().min(1, '模型名不能为空').max(100),
+  enabled: z.boolean().optional().default(true),
+  remark: z.string().max(500).nullable().optional(),
+});
+
+// 编辑时 apiKey 留空 = 不修改（空串/null 预处理为 undefined，跳过更新）
+export const UpdateLlmConfigSchema = CreateLlmConfigSchema.partial().extend({
+  apiKey: z.preprocess(
+    (v) => (v === '' || v == null ? undefined : v),
+    z.string().min(1, 'API Key 不能为空').max(200).optional(),
+  ),
+});
+
+export type CreateLlmConfigInput = z.infer<typeof CreateLlmConfigSchema>;
+export type UpdateLlmConfigInput = z.infer<typeof UpdateLlmConfigSchema>;
+/** 输入形状（default 字段可省略），供 service/router 入参使用 */
+export type CreateLlmConfigPayload = z.input<typeof CreateLlmConfigSchema>;
+
+// ============================================
+// AgentProfile Schemas（统一 AI 配置中心：场景级 AI 身份）
+// 基础设施（LLM_API_URL/KEY/MODEL）在平台参数页；此处只管场景人设；
+// llmConfigId 关联 LLM 接入实体（空 = 用全局平台参数）
+// ============================================
+
+// 场景即消费方：kf_reception（微信客服接待）/ welcome_msg（加好友欢迎语）/
+// copilot_copy（企微侧边栏话术生成：3 策略 + 复购跟进）/ contact_tags（用户画像标签萃取）
+export const AgentProfileSceneKeySchema = z.enum([
+  'kf_reception',
+  'welcome_msg',
+  'copilot_copy',
+  'contact_tags',
+]);
 
 export const CreateAgentProfileSchema = z.object({
-  sceneKey: z
-    .string()
-    .regex(/^[a-z][a-z0-9_]*$/, '场景键须为小写字母开头的 snake_case')
-    .max(50),
+  // 场景即消费方（枚举收敛）：新增场景必须先扩 AgentProfileSceneKeySchema
+  sceneKey: AgentProfileSceneKeySchema,
   name: z.string().min(1, '名称不能为空').max(50),
   enabled: z.boolean().optional().default(true),
   personaPrompt: z.string().max(8000).nullable().optional(),
   fallbackText: z.string().max(2000).nullable().optional(),
   llmModel: z.string().max(100).nullable().optional(),
   llmTemperature: z.number().min(0).max(2).nullable().optional(),
+  /** 思考开关：null/省略 = 跟随模型默认；true = thinking enabled；false = thinking disabled */
+  thinkingEnabled: z.boolean().nullable().optional(),
+  llmConfigId: z.string().max(50).nullable().optional(),
 });
 
 // 寻址键 sceneKey 不可改（消费方按场景键查找）
@@ -896,6 +931,94 @@ export type CreateAgentProfileInput = z.infer<typeof CreateAgentProfileSchema>;
 export type UpdateAgentProfileInput = z.infer<typeof UpdateAgentProfileSchema>;
 /** 输入形状（default 字段可省略），供 service/router 入参使用 */
 export type CreateAgentProfilePayload = z.input<typeof CreateAgentProfileSchema>;
+
+// ============================================
+// LLM 出参契约（LLM JSON 输出的 safeParse 降级）
+// 白名单回退 / clamp / 默认值收敛于此，不抛异常（reply 缺失除外）。
+// 消费方：sales-llm（kf_reception）/ copilot-llm（copilot_copy + contact_tags）
+// ============================================
+
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+
+/** KF 接待 JSON 出参；reply 缺失/非字符串 = safeParse 失败（调用方 throw → fallback 话术） */
+// 手写输出类型而非 z.infer：zod v4 的 .catch() 会把字段 infer 成 optional，
+// 但运行时 catch 后恒有值，类型须如实反映「恒有值」契约
+export interface SalesLlmResponse {
+  reply: string;
+  newState: SessionState;
+  intentLevel: IntentLevel;
+  sendPaymentLink: boolean;
+  escalateToHuman: boolean;
+  confidence: number;
+  recommendedProductId?: string;
+  escalationReason?: string;
+}
+export const SalesLlmResponseSchema = z.object({
+  reply: z.string().min(1),
+  newState: SessionStateSchema.catch('GREETING'),
+  intentLevel: IntentLevelSchema.catch('UNKNOWN'),
+  sendPaymentLink: z.boolean().catch(false),
+  escalateToHuman: z.boolean().catch(false),
+  /** 数字 clamp [0,1]；非数字/缺失 → 0.5 */
+  confidence: z.number().transform(clamp01).catch(0.5),
+  recommendedProductId: z
+    .string()
+    .nullish()
+    .transform((v) => v || undefined)
+    .catch(undefined),
+  escalationReason: z
+    .string()
+    .nullish()
+    .transform((v) => v || undefined)
+    .catch(undefined),
+});
+
+/**
+ * LLM 出参 safeParse 帮助函数：成功时把 z.output（catch 字段被 zod v4 标为 optional）
+ * 收敛为上方手写的「恒有值」契约类型（运行时 catch 后保证有值）；失败返回 null。
+ */
+export function parseSalesLlmResponse(data: unknown): SalesLlmResponse | null {
+  const r = SalesLlmResponseSchema.safeParse(data);
+  return r.success ? (r.data as SalesLlmResponse) : null;
+}
+/** Copilot 意图分析出参：category 白名单外 → GENERAL；心理值 clamp；缺失 → 0.5（恒有值） */
+export interface CopilotIntentAnalysis {
+  category: IntentCategory;
+  psychology: { anxiety: number; priceSensitivity: number; trust: number };
+}
+export const CopilotIntentAnalysisSchema = z.object({
+  category: IntentCategorySchema.catch('GENERAL'),
+  psychology: z
+    .object({
+      anxiety: z.number().transform(clamp01).catch(0.5),
+      priceSensitivity: z.number().transform(clamp01).catch(0.5),
+      trust: z.number().transform(clamp01).catch(0.5),
+    })
+    .catch({ anxiety: 0.5, priceSensitivity: 0.5, trust: 0.5 }),
+});
+
+export function parseCopilotIntent(data: unknown): CopilotIntentAnalysis | null {
+  const r = CopilotIntentAnalysisSchema.safeParse(data);
+  return r.success ? (r.data as CopilotIntentAnalysis) : null;
+}
+/** Copilot 标签萃取出参：字符串项 trim 截 12 字、最多 6 个；非数组/缺失 → [] */
+export const CopilotUserTagsSchema = z.object({
+  tags: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim().slice(0, 12))
+        .slice(0, 6),
+    )
+    .catch([]),
+});
+
+/** 失败（非法 JSON 结构）返回 null，调用方按语义降级为 [] */
+export function parseCopilotUserTags(data: unknown): string[] | null {
+  const r = CopilotUserTagsSchema.safeParse(data);
+  return r.success ? r.data.tags : null;
+}
 
 // ============================================
 // 平台参数配置（SystemSetting）字段目录

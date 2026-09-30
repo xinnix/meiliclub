@@ -48,6 +48,8 @@ model Admin {
   articleUpdatedBy Article[] @relation("ArticleUpdatedBy")
   agentProfileCreatedBy AgentProfile[] @relation("AgentProfileCreatedBy")
   agentProfileUpdatedBy AgentProfile[] @relation("AgentProfileUpdatedBy")
+  llmConfigCreatedBy LlmConfig[] @relation("LlmConfigCreatedBy")
+  llmConfigUpdatedBy LlmConfig[] @relation("LlmConfigUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -582,6 +584,7 @@ model ConversationSession {
   state           SessionState  @default(GREETING)
   intentLevel     IntentLevel   @default(UNKNOWN) @map("intent_level")
   turnCount       Int           @default(0) @map("turn_count")
+  resetAt         DateTime?     @map("reset_at")
   lastActiveAt    DateTime      @default(now()) @map("last_active_at")
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
@@ -1022,19 +1025,46 @@ model CopilotTask {
 }
 
 // ============================================
+// LLM 接入配置 (LlmConfig) —— 场景可选的模型接入实体
+// apiUrl/apiKey/model 三件套一条记录；AI 场景（AgentProfile）引用选择
+// ============================================
+model LlmConfig {
+  id          String   @id @default(cuid())
+  name        String // 展示名，如「DeepSeek 官方」
+  apiUrl      String   @map("api_url") // OpenAI 兼容 base，如 https://api.deepseek.com
+  apiKey      String   @map("api_key")
+  model       String // 默认模型名，如 deepseek-chat
+  enabled     Boolean  @default(true)
+  remark      String?
+  createdById String?  @map("created_by_id")
+  updatedById String?  @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("LlmConfigCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("LlmConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  agentProfiles AgentProfile[]
+
+  @@map("llm_configs")
+}
+
+// ============================================
 // AI 场景身份配置 (AgentProfile) —— 统一 AI 配置中心
 // sceneKey 寻址（程序枚举，收敛在 shared 的 AgentProfileSceneKeySchema）；
-// 基础设施（LLM_API_URL/KEY/MODEL）仍在 SystemSetting 平台参数页
+// 基础设施（LLM_API_URL/KEY/MODEL）仍在 SystemSetting 平台参数页；
+// 场景可关联 LlmConfig 接入（空 = 用全局平台参数）
 // ============================================
 model AgentProfile {
   id             String   @id @default(cuid())
-  sceneKey       String   @unique @map("scene_key") // 程序枚举：kf_reception / welcome_msg（Copilot 场景后续迁入）
+  sceneKey       String   @unique @map("scene_key") // 程序枚举：kf_reception / welcome_msg / copilot_copy / contact_tags（shared AgentProfileSceneKeySchema）
   name           String // 展示名
   enabled        Boolean  @default(true)
   personaPrompt  String?  @map("persona_prompt") @db.Text // 人设叠加段；空 = 不叠加（KF 场景 append 在协议骨架尾部）
   fallbackText   String?  @map("fallback_text") @db.Text // 兜底模板，支持 {{nickname}} {{skuNames}} {{channel}} 变量
-  llmModel       String?  @map("llm_model") // 空 = 用全局 LLM_MODEL
+  llmModel       String?  @map("llm_model") // 空 = 用关联 LlmConfig.model，再退全局 LLM_MODEL
   llmTemperature Float?   @map("llm_temperature") // 空 = 调用方默认
+  thinkingEnabled Boolean? @map("thinking_enabled") // 思考开关：null = 跟随模型默认；true = thinking enabled；false = thinking disabled（API: thinking.type）
+  llmConfigId    String?  @map("llm_config_id") // 关联 LLM 接入；空 = 用全局 LLM_API_URL/KEY
   createdById    String?  @map("created_by_id")
   updatedById    String?  @map("updated_by_id")
   createdAt      DateTime @default(now()) @map("created_at")
@@ -1042,6 +1072,7 @@ model AgentProfile {
 
   createdBy Admin? @relation("AgentProfileCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("AgentProfileUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  llmConfig LlmConfig? @relation(fields: [llmConfigId], references: [id], onDelete: SetNull)
 
   @@map("agent_profiles")
 }
