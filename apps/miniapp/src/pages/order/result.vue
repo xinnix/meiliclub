@@ -41,6 +41,10 @@ function goOrders() {
   uni.redirectTo({ url: '/pages/order/list' })
 }
 
+function goDetail() {
+  uni.navigateTo({ url: `/pages/order/detail?orderNo=${orderNo.value}` })
+}
+
 function goHome() {
   uni.reLaunch({ url: '/pages/index' })
 }
@@ -75,6 +79,9 @@ function goHome() {
         <view class="mt-2 flex items-center justify-between">
           <text class="text-sm text-on-surface-variant"> 订单号 </text>
           <text class="text-sm text-on-surface">{{ order.orderNo }}</text>
+        </view>
+        <view class="detail-link mt-3 flex justify-center" @tap="goDetail">
+          <text class="detail-link-text">查看订单详情 ›</text>
         </view>
       </view>
     </view>
@@ -144,6 +151,12 @@ function goHome() {
   width: 100%;
   background: rgba(255, 255, 255, 0.95);
   border: 1rpx solid rgba(43, 34, 38, 0.08);
+}
+
+.detail-link-text {
+  font-size: 26rpx;
+  color: #8e4553;
+  font-weight: 600;
 }
 
 .btn-group {

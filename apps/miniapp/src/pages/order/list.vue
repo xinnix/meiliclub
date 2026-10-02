@@ -87,10 +87,8 @@ function importDyOrders() {
   })
 }
 
-function openResult(order: MallOrder) {
-  uni.navigateTo({
-    url: `/pages/order/result?orderNo=${order.orderNo}&status=${order.status === 'PENDING' ? 'pending' : 'success'}`,
-  })
+function openDetail(order: MallOrder) {
+  uni.navigateTo({ url: `/pages/order/detail?orderNo=${order.orderNo}` })
 }
 </script>
 
@@ -132,7 +130,7 @@ function openResult(order: MallOrder) {
         v-for="order in orders"
         :key="order.id"
         class="card mt-3 rounded-xl p-4"
-        @tap="openResult(order)"
+        @tap="openDetail(order)"
       >
         <view class="flex items-center justify-between">
           <text class="text-xs text-on-surface-variant"> {{ order.orderNo }} </text>
