@@ -16,7 +16,6 @@
   },
   "dependencies": {
     "@ant-design/icons": "^6.1.0",
-    "@wesale/shared": "workspace:*",
     "@refinedev/antd": "^6.0.3",
     "@refinedev/core": "^5.0.8",
     "@refinedev/react-router-v6": "^4.6.2",
@@ -24,14 +23,17 @@
     "@trpc/client": "^11.8.1",
     "@trpc/react-query": "^11.8.1",
     "@trpc/server": "^11.8.1",
+    "@wesale/shared": "workspace:*",
     "antd": "^5.29.3",
     "dayjs": "^1.11.19",
     "quill": "^2.0.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-markdown": "^10.1.0",
     "react-quilljs": "^2.0.5",
     "react-router-dom": "^7.12.0",
     "recharts": "^3.6.0",
+    "remark-gfm": "^4.0.1",
     "superjson": "^2.2.6"
   },
   "devDependencies": {

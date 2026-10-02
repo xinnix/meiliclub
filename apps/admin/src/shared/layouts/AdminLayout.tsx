@@ -28,6 +28,7 @@ import {
   CreditCardOutlined,
   AuditOutlined,
   ApiOutlined,
+  ToolOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { useAuth } from '../auth';
@@ -61,11 +62,18 @@ const iconMap: Record<string, React.ReactNode> = {
   CreditCardOutlined: <CreditCardOutlined />,
   AuditOutlined: <AuditOutlined />,
   ApiOutlined: <ApiOutlined />,
+  ToolOutlined: <ToolOutlined />,
 };
 
 // prettier-ignore
 const menuConfig = [
   { key: "/dashboard", label: "工作台", icon: "DashboardOutlined", permission: null },
+  {
+    key: "/agent-chat",
+    label: "经营洞察助手",
+    icon: "MessageOutlined",
+    permission: "menu:agentchat",
+  },
   {
     key: "commerce",
     label: "商品订单",
@@ -140,6 +148,7 @@ const menuConfig = [
     children: [
       { key: "/llm-configs", label: "LLM 接入", icon: "ApiOutlined", permission: "menu:llmconfig" },
       { key: "/agent-profiles", label: "Agent 配置", icon: "RobotOutlined", permission: "menu:agentprofile" },
+      { key: "/agent-tools", label: "工具清单", icon: "ToolOutlined", permission: "menu:agentprofile" },
     ],
   },
   {
@@ -152,6 +161,7 @@ const menuConfig = [
       { key: "/employees", label: "员工管理", icon: "TeamOutlined", permission: "menu:wecom" },
       { key: "/wecom/messages", label: "消息记录", icon: "MessageOutlined", permission: "menu:wecom" },
       { key: "/wecom/events", label: "事件记录", icon: "ThunderboltOutlined", permission: "menu:wecom" },
+      { key: "/moment-drafts", label: "朋友圈内容", icon: "EditOutlined", permission: "menu:moment" },
     ],
   },
   {

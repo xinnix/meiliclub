@@ -18,7 +18,8 @@ export type UploadType =
   | 'news_banner'
   | 'merchant_gallery'
   | 'news_content'
-  | 'avatar';
+  | 'avatar'
+  | 'moment_draft';
 
 /**
  * OSS 直传上传类

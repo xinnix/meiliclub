@@ -25,11 +25,14 @@ import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage } from './modules/growth/live-code';
+import { MomentDraftListPage } from './modules/moment';
 import { CopilotPage } from './modules/copilot/suggestions';
 import { CopilotTaskListPage } from './modules/copilot/tasks';
 import { KnowledgeListPage } from './modules/knowledge';
 import { AgentProfileListPage } from './modules/agent-profile';
 import { LlmConfigListPage } from './modules/llm-config/pages/LlmConfigListPage';
+import { AgentChatPage } from './modules/agent-chat';
+import { AgentToolListPage } from './modules/agent-tools';
 import { useMessageInitializer } from './shared/hooks/useMessageInitializer';
 // Create QueryClient outside component to prevent re-creation
 const queryClient = new QueryClient({
@@ -104,6 +107,7 @@ function AppContent() {
           { name: 'points.level', list: '/levels' },
           { name: 'employee', list: '/employees' },
           { name: 'liveCode', list: '/live-codes' },
+          { name: 'moment', list: '/moment-drafts' },
           { name: 'contactTag', list: '/customer-tags' },
           { name: 'copilotTask', list: '/copilot-tasks' },
           { name: 'settings', list: '/settings' },
@@ -118,6 +122,8 @@ function AppContent() {
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
+            <Route path="agent-chat" element={<AgentChatPage />} />
+            <Route path="agent-tools" element={<AgentToolListPage />} />
             <Route path="users" element={<UserListPage />} />
             <Route path="users/:id" element={<UserDetailPage />} />
             <Route path="roles" element={<RoleListPage />} />
@@ -131,6 +137,7 @@ function AppContent() {
             <Route path="customer-tags" element={<CustomerTagsPage />} />
             <Route path="points" element={<MemberPointsPage />} />
             <Route path="live-codes" element={<LiveCodeListPage />} />
+            <Route path="moment-drafts" element={<MomentDraftListPage />} />
             <Route path="copilot" element={<CopilotPage />} />
             <Route path="copilot-tasks" element={<CopilotTaskListPage />} />
             <Route path="knowledge" element={<KnowledgeListPage />} />
