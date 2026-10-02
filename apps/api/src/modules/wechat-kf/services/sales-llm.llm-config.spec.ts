@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { SalesLlmService } from './sales-llm.service';
 
 /**
  * SalesLlmService × AgentResolver 的装配（wiring）测试。
  * 解析链本身的语义（全局兜底 / LlmConfig 优先 / 覆盖链 / 停用回落 / 异常降级）
  * 归属 agent-resolver.service.spec.ts，此处只验证 generateReply 正确消费 resolve 结果。
+ * LLM 请求经共享 LlmClientService.chatJson 发出（stub global.fetch 在 wire 层断言）；
+ * chatJson 的请求体组装语义归属 llm-client.service.spec.ts。
  */
 
 const CTX = {
@@ -47,6 +50,7 @@ function createService(overrides: Record<string, any> = {}) {
       settings as any,
       productService as any,
       agentResolver,
+      new LlmClientService(settings as any),
     ),
     prisma,
     settings,

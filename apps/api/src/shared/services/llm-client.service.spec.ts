@@ -97,4 +97,131 @@ describe('LlmClientService', () => {
       'LLM 返回空内容',
     );
   });
+
+  it('chatJson：response_format json_object + 多轮 messages + thinking 透传', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{"reply":"x"}' } }] }),
+    });
+    const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+    const content = await svc.chatJson({
+      messages: [
+        { role: 'system', content: 'sys' },
+        { role: 'user', content: 'q1' },
+        { role: 'assistant', content: 'a1' },
+        { role: 'user', content: 'q2' },
+      ],
+      model: 'deepseek-chat',
+      temperature: 0.3,
+      maxTokens: 1024,
+      thinkingParam: { type: 'enabled' },
+    });
+    expect(content).toBe('{"reply":"x"}');
+
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.response_format).toEqual({ type: 'json_object' });
+    expect(body.thinking).toEqual({ type: 'enabled' });
+    expect(body.temperature).toBe(0.3);
+    expect(body.max_tokens).toBe(1024);
+    expect(body.messages).toHaveLength(4);
+  });
+
+  it('chatJson：thinkingParam null/省略 → 不发 thinking 字段（跟随模型默认）', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{}' } }] }),
+    });
+    const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+    await svc.chatJson({ messages: [{ role: 'system', content: 's' }] });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).thinking).toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{}' } }] }),
+    });
+    await svc.chatJson({ messages: [{ role: 'system', content: 's' }], thinkingParam: null });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).thinking).toBeUndefined();
+  });
+
+  it('chatJson：未配置连接 throw；HTTP 错误/空内容与 chat 同语义', async () => {
+    await expect(
+      createService({}).chatJson({ messages: [{ role: 'system', content: 's' }] }),
+    ).rejects.toThrow('LLM_API_URL 或 LLM_API_KEY 未配置');
+
+    const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 502, text: async () => 'bad gateway' });
+    await expect(svc.chatJson({ messages: [{ role: 'system', content: 's' }] })).rejects.toThrow(
+      /LLM API error: 502/,
+    );
+
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [] }) });
+    await expect(svc.chatJson({ messages: [{ role: 'system', content: 's' }] })).rejects.toThrow(
+      'LLM 返回空内容',
+    );
+  });
+
+  it('chatStream：解析 SSE delta 逐段 yield；stream:true + thinking 透传', async () => {
+    const encoder = new TextEncoder();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      body: new ReadableStream({
+        start(controller) {
+          for (const c of [
+            'data: {"choices":[{"delta":{"content":"你好"}}]}\n\n',
+            'data: {"choices":[{"delta":{"content":"，世界"}}]}\n\n',
+            'data: [DONE]\n\n',
+          ]) {
+            controller.enqueue(encoder.encode(c));
+          }
+          controller.close();
+        },
+      }),
+    });
+    const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+    const parts: string[] = [];
+    for await (const delta of svc.chatStream({
+      systemPrompt: 's',
+      userContent: 'u',
+      thinkingParam: { type: 'enabled' },
+      maxTokens: 400,
+    })) {
+      parts.push(delta);
+    }
+    expect(parts.join('')).toBe('你好，世界');
+
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.stream).toBe(true);
+    expect(body.thinking).toEqual({ type: 'enabled' });
+    expect(body.max_tokens).toBe(400);
+    expect(body.response_format).toBeUndefined(); // 流式不用 json_object（TTFT 既定设计）
+  });
+
+  it('chatStream：非 2xx 抛错（含状态码）；空响应体也抛', async () => {
+    const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 401, text: async () => 'unauthorized' });
+    await expect(async () => {
+      for await (const _ of svc.chatStream({ systemPrompt: 's', userContent: 'u' })) void _;
+    }).rejects.toThrow(/LLM API error: 401/);
+
+    fetchMock.mockResolvedValueOnce({ ok: true, body: null });
+    await expect(async () => {
+      for await (const _ of svc.chatStream({ systemPrompt: 's', userContent: 'u' })) void _;
+    }).rejects.toThrow(/LLM API error/);
+  });
+
+  it('chat：thinkingParam 透传进请求体', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'x' } }] }),
+    });
+    const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+    await svc.chat({
+      systemPrompt: 's',
+      userContent: 'u',
+      thinkingParam: { type: 'disabled' },
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).thinking).toEqual({ type: 'disabled' });
+  });
 });

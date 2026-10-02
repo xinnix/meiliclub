@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { SalesLlmService } from './sales-llm.service';
 
 const CTX = {
@@ -27,6 +28,7 @@ function createService(overrides: Record<string, any> = {}) {
       settings as any,
       productService as any,
       agentResolver,
+      new LlmClientService(settings as any),
     ),
     prisma,
     settings,

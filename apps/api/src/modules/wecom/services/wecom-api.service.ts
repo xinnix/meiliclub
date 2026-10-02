@@ -328,19 +328,111 @@ export class WecomApiService {
   }
 
   /**
-   * 获取 jsapi_ticket（侧边栏 JS-SDK 签名用，Redis 缓存 ~2h）
-   * GET /cgi-bin/get_jsapi_ticket?access_token=TOKEN
-   */
-  async getJsapiTicket(accessToken: string): Promise<string> {
-    return this.getTicketCached(accessToken, 'jsapi');
-  }
-
-  /**
    * 获取 agent_config 的 ticket（wx.agentConfig 签名专用，与企业 jsapi_ticket 是两种 ticket，不可混用）
    * GET /cgi-bin/ticket/get?access_token=TOKEN&type=agent_config
    */
   async getAgentConfigTicket(accessToken: string): Promise<string> {
     return this.getTicketCached(accessToken, 'agent_config');
+  }
+
+  /**
+   * 创建朋友圈发表任务（backlog Phase 3 #4：内容辅助，不自动发——
+   * 本接口仅把内容任务推送到成员企微客户端，发表由成员手动确认）
+   * POST /cgi-bin/externalcontact/add_moment_task?access_token=TOKEN
+   * 返回 { errcode, jobid }（异步创建，结果经 getMomentTaskResult 轮询）
+   */
+  async addMomentTask(
+    accessToken: string,
+    params: {
+      text?: { content: string };
+      attachments?: Array<Record<string, any>>;
+      visibleRange?: {
+        senderList?: { userList?: string[]; departmentList?: number[] };
+        externalContactList?: { tagList?: string[] };
+      };
+    },
+  ): Promise<{ errcode: number; errmsg?: string; jobid?: string }> {
+    const body: Record<string, any> = {};
+    if (params.text) body.text = params.text;
+    if (params.attachments?.length) {
+      body.attachments = params.attachments;
+    }
+    if (params.visibleRange) {
+      body.visible_range = {
+        ...(params.visibleRange.senderList
+          ? {
+              sender_list: {
+                ...(params.visibleRange.senderList.userList
+                  ? { user_list: params.visibleRange.senderList.userList }
+                  : {}),
+                ...(params.visibleRange.senderList.departmentList
+                  ? { department_list: params.visibleRange.senderList.departmentList }
+                  : {}),
+              },
+            }
+          : {}),
+        ...(params.visibleRange.externalContactList
+          ? {
+              external_contact_list: {
+                tag_list: params.visibleRange.externalContactList.tagList,
+              },
+            }
+          : {}),
+      };
+    }
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/add_moment_task?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 查询朋友圈发表任务创建结果（jobid 24h 有效）
+   * GET /cgi-bin/externalcontact/get_moment_task_result?access_token=TOKEN&jobid=JOBID
+   * status: 1 开始 / 2 进行中 / 3 完成；status=3 时 result.errcode=0 → moment_id + invalid_sender_list
+   */
+  async getMomentTaskResult(accessToken: string, jobId: string): Promise<any> {
+    const url = `${WECOM_API_BASE}/externalcontact/get_moment_task_result?access_token=${accessToken}&jobid=${encodeURIComponent(jobId)}`;
+    return this.get(url);
+  }
+
+  /**
+   * 上传朋友圈图片资源（仅 JPG/PNG，≤10MB），返回 media_id（3 天有效，不落库复用）
+   * POST /cgi-bin/media/upload_attachment?access_token=TOKEN&media_type=image&attachment_type=1
+   * attachment_type: 1 = 朋友圈图片
+   */
+  async uploadMomentAttachment(
+    accessToken: string,
+    buffer: Buffer,
+    filename = 'image.png',
+  ): Promise<{ media_id: string }> {
+    const ext =
+      filename.toLowerCase().endsWith('.jpg') || filename.toLowerCase().endsWith('.jpeg')
+        ? 'image/jpeg'
+        : 'image/png';
+    const form = new FormData();
+    form.append('media', new Blob([new Uint8Array(buffer)], { type: ext }), filename);
+
+    const response = await fetch(
+      `${WECOM_API_BASE}/media/upload_attachment?access_token=${accessToken}&media_type=image&attachment_type=1`,
+      { method: 'POST', body: form },
+    );
+    const data = await response.json();
+
+    if (data.errcode && data.errcode !== 0) {
+      this.logger.error(`上传朋友圈图片失败: ${data.errmsg} (errcode: ${data.errcode})`);
+      throw new Error(`企业微信 API 错误: ${data.errmsg} (errcode: ${data.errcode})`);
+    }
+
+    return data;
+  }
+
+  /**
+   * 获取 jsapi_ticket（侧边栏 JS-SDK 签名用，Redis 缓存 ~2h）
+   * GET /cgi-bin/get_jsapi_ticket?access_token=TOKEN
+   */
+  async getJsapiTicket(accessToken: string): Promise<string> {
+    return this.getTicketCached(accessToken, 'jsapi');
   }
 
   /**

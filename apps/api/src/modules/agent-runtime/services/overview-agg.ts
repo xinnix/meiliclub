@@ -1,0 +1,142 @@
+import type { PrismaService } from '../../../prisma/prisma.service';
+
+/**
+ * 工作台经营概览聚合（口径单源）。
+ * dashboard.getOverview 与 boss agent 的 query_sales_overview 工具共用同一实现，
+ * 保证「管理后台看到的数字」与「AI 助手回答的数字」永远一致。
+ *
+ * 指标口径（与 PRD 对齐，原 getOverview 注释保留）：
+ * - 今日成交：按下单时间近似，status ∈ {PAID, COMPLETED}
+ * - 今日营收：排除 0 元兑换单（POINTS_REDEEM / COUPON_REDEEM）
+ * - 转人工（近期）：ESCALATED 是终态，只看近 48h
+ * - 采纳率（北极星）：强采纳口径，滚动近 30 日
+ */
+export async function computeOverview(prisma: PrismaService, since: Date, until: Date) {
+  const now = new Date();
+  const since48h = new Date(now.getTime() - 48 * 3600 * 1000);
+  const since30d = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
+
+  const paidStatuses = ['PAID', 'COMPLETED'] as const;
+  const revenueSources = ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL'] as const;
+
+  const [
+    newSessions,
+    newFriends,
+    paidOrders,
+    revenueAgg,
+    totalContacts,
+    convertedContacts,
+    friendsTotal,
+    totalOrders,
+    totalRevenueAgg,
+    repurchaseGroups,
+    paidCustomerGroups,
+    toShip,
+    pendingPayment,
+    escalatedRecent,
+    tasksDueToday,
+    tasksExpired,
+    sent30d,
+    adopted30d,
+    totalSent,
+    strategyGroups,
+  ] = await Promise.all([
+    // —— 经营链路（今日） ——
+    prisma.conversationSession.count({ where: { createdAt: { gte: since, lt: until } } }),
+    prisma.contact.count({
+      where: { externalUserId: { not: null }, createdAt: { gte: since, lt: until } },
+    }),
+    prisma.order.count({
+      where: { createdAt: { gte: since, lt: until }, status: { in: [...paidStatuses] } },
+    }),
+    prisma.order.aggregate({
+      _sum: { totalAmountFen: true },
+      where: {
+        createdAt: { gte: since, lt: until },
+        status: { in: [...paidStatuses] },
+        source: { in: [...revenueSources] },
+      },
+    }),
+    // —— 累计 ——
+    prisma.contact.count(),
+    prisma.contact.count({ where: { status: 'CONVERTED' } }),
+    prisma.contact.count({ where: { externalUserId: { not: null } } }),
+    prisma.order.count(),
+    prisma.order.aggregate({
+      _sum: { totalAmountFen: true },
+      where: { status: { in: [...paidStatuses] }, source: { in: [...revenueSources] } },
+    }),
+    prisma.order.groupBy({
+      by: ['contactId'],
+      _count: { _all: true },
+      where: { status: { in: [...paidStatuses] }, contactId: { not: null } },
+      having: { contactId: { _count: { gte: 2 } } },
+    }),
+    prisma.order.groupBy({
+      by: ['contactId'],
+      _count: { _all: true },
+      where: { status: { in: [...paidStatuses] }, contactId: { not: null } },
+    }),
+    // —— 今日待办 ——
+    prisma.order.count({ where: { status: 'PAID' } }),
+    prisma.order.count({ where: { status: 'PENDING' } }),
+    prisma.conversationSession.count({
+      where: { state: 'ESCALATED', lastActiveAt: { gte: since48h } },
+    }),
+    prisma.copilotTask.count({ where: { status: 'PENDING', triggerAt: { lte: until } } }),
+    prisma.copilotTask.count({ where: { status: 'EXPIRED' } }),
+    // —— AI Copilot（北极星，滚动 30 日） ——
+    prisma.sendEvent.count({ where: { sentAt: { gte: since30d } } }),
+    prisma.sendEvent.count({ where: { sentAt: { gte: since30d }, adopted: true } }),
+    prisma.sendEvent.count(),
+    prisma.sendEvent.groupBy({
+      by: ['strategy'],
+      _count: { _all: true },
+      where: { sentAt: { gte: since30d }, adopted: true },
+    }),
+  ]);
+
+  const strategyCount = (s: string) =>
+    strategyGroups.find(
+      (g: { strategy: string | null; _count: { _all: number } }) => g.strategy === s,
+    )?._count._all ?? 0;
+
+  return {
+    funnel: {
+      newSessions,
+      newFriends,
+      paidOrders,
+      revenueFen: revenueAgg._sum.totalAmountFen ?? 0,
+    },
+    totals: {
+      contacts: totalContacts,
+      convertedContacts,
+      friendsTotal,
+      totalOrders,
+      totalRevenueFen: totalRevenueAgg._sum.totalAmountFen ?? 0,
+      repurchaseDone: repurchaseGroups.length,
+      repurchaseTotal: paidCustomerGroups.length,
+    },
+    todos: { toShip, pendingPayment, escalatedRecent, tasksDueToday, tasksExpired },
+    copilot: {
+      sent30d,
+      adopted30d,
+      totalSent,
+      strategyA: strategyCount('A_RATIONAL'),
+      strategyB: strategyCount('B_EMOTIONAL'),
+      strategyC: strategyCount('C_UPSELL'),
+    },
+  };
+}
+
+export function startOfToday(now: Date): Date {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+export function endOfToday(now: Date): Date {
+  const d = new Date(now);
+  d.setHours(24, 0, 0, 0);
+  return d;
+}

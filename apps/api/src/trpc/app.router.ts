@@ -19,11 +19,13 @@ import { articleRouter } from '../modules/article/trpc/article.router';
 import { pointsRouter } from '../modules/points/trpc/points.router';
 import { employeeRouter } from '../modules/employee/trpc/employee.router';
 import { liveCodeRouter } from '../modules/livecode/trpc/livecode.router';
+import { momentRouter } from '../modules/moment/trpc/moment.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
 import { systemRouter } from '../modules/system/trpc/system.router';
 import { knowledgeRouter } from '../modules/knowledge/trpc/knowledge.router';
 import { agentProfileRouter } from '../modules/agent-profile/trpc/agent-profile.router';
 import { llmConfigRouter } from '../modules/llm-config/trpc/llm-config.router';
+import { agentToolsRouter } from '../modules/agent-runtime/trpc/agent-tools.router';
 import { couponRouter } from '../modules/coupon/trpc/coupon.router';
 import { dashboardRouter } from '../modules/dashboard/trpc/dashboard.router';
 
@@ -46,11 +48,13 @@ export const appRouter = router({
   points: pointsRouter,
   employee: employeeRouter,
   liveCode: liveCodeRouter,
+  moment: momentRouter,
   settings: settingsRouter,
   system: systemRouter,
   knowledge: knowledgeRouter,
   agentProfile: agentProfileRouter,
   llmConfig: llmConfigRouter,
+  agentTools: agentToolsRouter,
   coupon: couponRouter,
   dashboard: dashboardRouter,
 });

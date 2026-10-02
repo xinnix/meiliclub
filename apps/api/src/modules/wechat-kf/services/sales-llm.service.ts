@@ -3,6 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import type { SessionState, SalesLlmResponse } from '@wesale/shared';
 import { parseSalesLlmResponse } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
 
@@ -49,6 +50,7 @@ export class SalesLlmService {
     private readonly settings: SettingsService,
     private readonly productService: ProductService,
     private readonly agentResolver: AgentResolverService,
+    private readonly llmClient: LlmClientService,
   ) {}
 
   async generateReply(ctx: SalesLlmContext): Promise<SalesLlmResponse> {
@@ -63,42 +65,18 @@ export class SalesLlmService {
     const systemPrompt = await this.buildSystemPrompt(ctx, resolved.profile);
     const messages = this.buildChatMessages(systemPrompt, ctx.messages, maxHistory);
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
+    const content = await this.llmClient.chatJson({
+      messages,
+      model,
+      temperature: resolved.temperature ?? 0.7,
+      maxTokens: 1024,
+      timeoutMs: 15_000,
+      apiUrl,
+      apiKey,
+      thinkingParam: thinking,
+    });
 
-    try {
-      const response = await fetch(`${apiUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          messages,
-          ...(thinking ? { thinking } : {}),
-          response_format: { type: 'json_object' },
-          temperature: resolved.temperature ?? 0.7,
-          max_tokens: 1024,
-        }),
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`LLM API error: ${response.status} ${errorText}`);
-      }
-
-      const data = await response.json();
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) {
-        throw new Error('LLM 返回空内容');
-      }
-
-      return this.parseResponse(content);
-    } finally {
-      clearTimeout(timeout);
-    }
+    return this.parseResponse(content);
   }
 
   /** KF 接待场景的 AgentProfile；表/DB 异常降级 null，不炸接待 */

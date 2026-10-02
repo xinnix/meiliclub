@@ -27,10 +27,12 @@ import { ArticleModule } from './modules/article/module';
 import { PointsModule } from './modules/points/module';
 import { EmployeeModule } from './modules/employee/module';
 import { LivecodeModule } from './modules/livecode/module';
+import { MomentModule } from './modules/moment/module';
 import { SidebarModule } from './modules/sidebar/module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { AgentProfileModule } from './modules/agent-profile/module';
 import { LlmConfigModule } from './modules/llm-config/module';
+import { AgentRuntimeModule } from './modules/agent-runtime/module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { FileStorageService } from './shared/services/file-storage.service';
@@ -73,6 +75,7 @@ import { OrderNoModule } from './common/order-no.module';
     KnowledgeModule,
     AgentProfileModule,
     LlmConfigModule,
+    AgentRuntimeModule,
     CouponModule,
     ProductModule,
     MallModule,
@@ -80,6 +83,7 @@ import { OrderNoModule } from './common/order-no.module';
     PointsModule,
     EmployeeModule,
     LivecodeModule,
+    MomentModule,
     SidebarModule,
   ],
   providers: [

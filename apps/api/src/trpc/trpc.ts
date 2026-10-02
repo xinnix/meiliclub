@@ -12,6 +12,9 @@ import { MembershipService } from '../modules/points/services/membership.service
 import { GiftService } from '../modules/points/services/gift.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
 import { LiveCodeService } from '../modules/livecode/services/livecode.service';
+import { MomentDraftService } from '../modules/moment/services/moment-draft.service';
+import { MomentLlmService } from '../modules/moment/services/moment-llm.service';
+import { MomentPublishService } from '../modules/moment/services/moment-publish.service';
 import { RedisService } from '../shared/services/redis.service';
 import { KnowledgeService } from '../modules/knowledge/services/knowledge.service';
 import jwt from 'jsonwebtoken';
@@ -36,6 +39,9 @@ let liveCodeServiceInstance: LiveCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
+let momentDraftServiceInstance: MomentDraftService | null = null;
+let momentLlmServiceInstance: MomentLlmService | null = null;
+let momentPublishServiceInstance: MomentPublishService | null = null;
 let appInstance: INestApplication | null = null;
 
 export const setPrismaService = (prisma: PrismaService) => {
@@ -144,6 +150,43 @@ export const getLiveCodeService = (): LiveCodeService => {
     throw new Error('LiveCodeService 未注册（应在 main.ts 启动时通过 setLiveCodeService 注入）');
   }
   return liveCodeServiceInstance;
+};
+
+export const setMomentDraftService = (service: MomentDraftService) => {
+  momentDraftServiceInstance = service;
+};
+
+export const getMomentDraftService = (): MomentDraftService => {
+  if (!momentDraftServiceInstance) {
+    throw new Error(
+      'MomentDraftService 未注册（应在 main.ts 启动时通过 setMomentDraftService 注入）',
+    );
+  }
+  return momentDraftServiceInstance;
+};
+
+export const setMomentLlmService = (service: MomentLlmService) => {
+  momentLlmServiceInstance = service;
+};
+
+export const getMomentLlmService = (): MomentLlmService => {
+  if (!momentLlmServiceInstance) {
+    throw new Error('MomentLlmService 未注册（应在 main.ts 启动时通过 setMomentLlmService 注入）');
+  }
+  return momentLlmServiceInstance;
+};
+
+export const setMomentPublishService = (service: MomentPublishService) => {
+  momentPublishServiceInstance = service;
+};
+
+export const getMomentPublishService = (): MomentPublishService => {
+  if (!momentPublishServiceInstance) {
+    throw new Error(
+      'MomentPublishService 未注册（应在 main.ts 启动时通过 setMomentPublishService 注入）',
+    );
+  }
+  return momentPublishServiceInstance;
 };
 
 export const setSettingsService = (service: SettingsService) => {

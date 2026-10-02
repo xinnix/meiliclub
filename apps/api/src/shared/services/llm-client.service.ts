@@ -13,10 +13,42 @@ export interface LlmChatParams {
   apiKey?: string;
   maxTokens?: number;
   timeoutMs?: number;
+  /** DeepSeek thinking 参数透传；null/省略 = 不发（跟随模型默认） */
+  thinkingParam?: LlmThinkingParam;
+}
+
+/** DeepSeek thinking 参数（AgentResolver 解析的 thinkingParam 原样透传） */
+export type LlmThinkingParam = { type: 'enabled' | 'disabled' } | null;
+
+export interface LlmChatJsonParams {
+  /** 完整消息数组（含 system 首条），由调用方组装（如 KF 的 buildChatMessages 产物） */
+  messages: Array<{ role: string; content: string }>;
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  timeoutMs?: number;
+  apiUrl?: string;
+  apiKey?: string;
+  /** null/省略 = 不发 thinking 字段（跟随模型默认） */
+  thinkingParam?: LlmThinkingParam;
+}
+
+export interface LlmChatStreamParams {
+  systemPrompt: string;
+  userContent: string;
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  apiUrl?: string;
+  apiKey?: string;
+  /** null/省略 = 不发 thinking 字段（跟随模型默认） */
+  thinkingParam?: LlmThinkingParam;
+  /** 外部中断（如 SSE 客户端断开）；本方法不设内部超时，跟随调用方 signal */
+  signal?: AbortSignal;
 }
 
 /**
- * 共享 LLM 单次调用客户端（OpenAI 兼容 /chat/completions）。
+ * 共享 LLM 调用客户端（OpenAI 兼容 /chat/completions；chat/chatJson 非流式，chatStream 流式）。
  * 基础设施配置读平台参数（LLM_API_URL / LLM_API_KEY / LLM_MODEL），
  * 场景差异（连接/人设/模型/温度）由 AgentResolver 解析 AgentProfile 后经参数传入。
  * 调用失败 throw，由调用方决定降级策略。
@@ -33,15 +65,133 @@ export class LlmClientService {
   }
 
   async chat(params: LlmChatParams): Promise<string> {
-    const apiUrl = params.apiUrl ?? this.settings.get('LLM_API_URL');
-    const apiKey = params.apiKey ?? this.settings.get('LLM_API_KEY');
-    if (!apiUrl || !apiKey) {
-      throw new Error('LLM_API_URL 或 LLM_API_KEY 未配置');
-    }
+    return this.complete({
+      model: params.model,
+      temperature: params.temperature,
+      maxTokens: params.maxTokens,
+      timeoutMs: params.timeoutMs,
+      apiUrl: params.apiUrl,
+      apiKey: params.apiKey,
+      thinkingParam: params.thinkingParam,
+      messages: [
+        { role: 'system', content: params.systemPrompt },
+        { role: 'user', content: params.userContent },
+      ],
+    });
+  }
+
+  /**
+   * JSON mode 单次调用：固定 response_format json_object + 可选 thinking 透传。
+   * 与 chat() 同为非流式，一次调用一次超时（不重试），失败 throw 由调用方降级。
+   */
+  async chatJson(params: LlmChatJsonParams): Promise<string> {
+    return this.complete({
+      model: params.model,
+      temperature: params.temperature,
+      maxTokens: params.maxTokens,
+      timeoutMs: params.timeoutMs,
+      apiUrl: params.apiUrl,
+      apiKey: params.apiKey,
+      thinkingParam: params.thinkingParam,
+      messages: params.messages,
+      responseFormat: { type: 'json_object' },
+    });
+  }
+
+  /**
+   * 流式纯文本调用：逐 delta yield（供 Copilot 3 策略等 TTFT 敏感场景）。
+   * 不用 response_format（json_object 与流式组合会拖垮 TTFT，既定设计）。
+   * 不设内部超时——跟随调用方 signal（copilot 的 SSE 客户端断开 → abort）。
+   */
+  async *chatStream(params: LlmChatStreamParams): AsyncGenerator<string> {
+    const { apiUrl, apiKey } = this.resolveConnection(params.apiUrl, params.apiKey);
     const model = params.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
 
+    const response = await fetch(`${apiUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: 'system', content: params.systemPrompt },
+          { role: 'user', content: params.userContent },
+        ],
+        ...(params.thinkingParam ? { thinking: params.thinkingParam } : {}),
+        stream: true,
+        temperature: params.temperature ?? 0.7,
+        max_tokens: params.maxTokens ?? 1024,
+      }),
+      signal: params.signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(`LLM API error: ${response.status} ${text.slice(0, 120)}`);
+    }
+    if (!response.body) {
+      throw new Error('LLM API error: 空响应体');
+    }
+
+    // 行缓冲解析 SSE（data: {...} / data: [DONE]），只取文本 delta
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const payload = trimmed.slice(5).trim();
+          if (payload === '[DONE]') return;
+          try {
+            const json = JSON.parse(payload);
+            const delta = json.choices?.[0]?.delta?.content;
+            if (delta) yield delta;
+          } catch {
+            /* 跳过非法分片 */
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  /** 连接解析：场景参数优先，缺省回落全局平台参数 */
+  private resolveConnection(apiUrl?: string | null, apiKey?: string | null) {
+    const url = apiUrl ?? this.settings.get('LLM_API_URL');
+    const key = apiKey ?? this.settings.get('LLM_API_KEY');
+    if (!url || !key) {
+      throw new Error('LLM_API_URL 或 LLM_API_KEY 未配置');
+    }
+    return { apiUrl: url, apiKey: key };
+  }
+
+  /** 所有非流式 /chat/completions 调用的单源：鉴权 / 超时 / 错误收敛 */
+  private async complete(opts: {
+    messages: Array<{ role: string; content: string }>;
+    model?: string;
+    temperature?: number;
+    maxTokens?: number;
+    timeoutMs?: number;
+    apiUrl?: string;
+    apiKey?: string;
+    thinkingParam?: LlmThinkingParam;
+    responseFormat?: { type: 'json_object' };
+  }): Promise<string> {
+    const { apiUrl, apiKey } = this.resolveConnection(opts.apiUrl, opts.apiKey);
+    const model = opts.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), params.timeoutMs ?? 15_000);
+    const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15_000);
 
     try {
       const response = await fetch(`${apiUrl}/chat/completions`, {
@@ -52,12 +202,11 @@ export class LlmClientService {
         },
         body: JSON.stringify({
           model,
-          messages: [
-            { role: 'system', content: params.systemPrompt },
-            { role: 'user', content: params.userContent },
-          ],
-          temperature: params.temperature ?? 0.7,
-          max_tokens: params.maxTokens ?? 1024,
+          messages: opts.messages,
+          ...(opts.thinkingParam ? { thinking: opts.thinkingParam } : {}),
+          ...(opts.responseFormat ? { response_format: opts.responseFormat } : {}),
+          temperature: opts.temperature ?? 0.7,
+          max_tokens: opts.maxTokens ?? 1024,
         }),
         signal: controller.signal,
       });

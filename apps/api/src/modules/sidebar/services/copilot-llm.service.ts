@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { CopilotIntentAnalysis } from '@wesale/shared';
 import { parseCopilotIntent, parseCopilotUserTags } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
 
@@ -38,6 +39,7 @@ export class CopilotLlmService {
     private readonly settings: SettingsService,
     private readonly productService: ProductService,
     private readonly agentResolver: AgentResolverService,
+    private readonly llmClient: LlmClientService,
   ) {}
 
   private getLlmConfig() {
@@ -74,34 +76,23 @@ export class CopilotLlmService {
     const { apiUrl, apiKey, model } = this.getLlmConfig();
     if (!apiUrl || !apiKey) return fallback;
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8_000);
     try {
-      const res = await fetch(`${apiUrl}/chat/completions`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: 'system', content: this.buildIntentPrompt() },
-            { role: 'user', content: this.describeContext(ctx) },
-          ],
-          response_format: { type: 'json_object' },
-          temperature: 0.3,
-          max_tokens: 1000, // 推理型模型思考也耗 token，过小会导致 content 为空
-        }),
-        signal: controller.signal,
+      const content = await this.llmClient.chatJson({
+        messages: [
+          { role: 'system', content: this.buildIntentPrompt() },
+          { role: 'user', content: this.describeContext(ctx) },
+        ],
+        model,
+        temperature: 0.3,
+        maxTokens: 1000, // 推理型模型思考也耗 token，过小会导致 content 为空
+        timeoutMs: 8_000,
+        apiUrl,
+        apiKey,
       });
-      if (!res.ok) throw new Error(`LLM ${res.status}`);
-      const data = await res.json();
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) throw new Error('空响应');
       return this.parseIntent(content);
     } catch (err: any) {
       this.logger.warn(`意图分类失败，走默认: ${err.message}`);
       return fallback;
-    } finally {
-      clearTimeout(timeout);
     }
   }
 
@@ -120,61 +111,21 @@ export class CopilotLlmService {
     if (!apiUrl || !apiKey) throw new Error('LLM 未配置');
 
     const productsText = await this.loadProductsText();
-    const res = await fetch(`${apiUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: 'system',
-            content: this.withPersona(
-              this.buildStrategyPrompt(strategy, productsText, knowledgeText),
-              resolved.personaPrompt,
-            ),
-          },
-          { role: 'user', content: this.describeContext(ctx) },
-        ],
-        ...(thinking ? { thinking } : {}),
-        stream: true,
-        temperature: resolved.temperature ?? 0.7,
-        max_tokens: 400,
-      }),
+    // 流式调用无内部超时，跟随调用方 signal（SSE 客户端断开 → abort）
+    yield* this.llmClient.chatStream({
+      systemPrompt: this.withPersona(
+        this.buildStrategyPrompt(strategy, productsText, knowledgeText),
+        resolved.personaPrompt,
+      ),
+      userContent: this.describeContext(ctx),
+      model,
+      thinkingParam: thinking,
+      temperature: resolved.temperature ?? 0.7,
+      maxTokens: 400,
+      apiUrl,
+      apiKey,
       signal,
     });
-
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`LLM ${res.status} ${text.slice(0, 120)}`);
-    }
-
-    const reader = res.body!.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          const payload = trimmed.slice(5).trim();
-          if (payload === '[DONE]') return;
-          try {
-            const json = JSON.parse(payload);
-            const delta = json.choices?.[0]?.delta?.content;
-            if (delta) yield delta;
-          } catch {
-            /* 跳过非法分片 */
-          }
-        }
-      }
-    } finally {
-      reader.releaseLock();
-    }
   }
 
   // ─── prompt 构造 ───────────────────────────────────────
@@ -221,39 +172,28 @@ export class CopilotLlmService {
     const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
     if (!apiUrl || !apiKey) return [];
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12_000);
     try {
-      const res = await fetch(`${apiUrl}/chat/completions`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: 'system',
-              content: this.withPersona(this.buildTagPrompt(), resolved.personaPrompt),
-            },
-            { role: 'user', content: this.describeContext(ctx) },
-          ],
-          ...(thinking ? { thinking } : {}),
-          response_format: { type: 'json_object' },
-          temperature: resolved.temperature ?? 0.5,
-          max_tokens: 1000, // 推理型模型思考也耗 token
-        }),
-        signal: controller.signal,
+      const content = await this.llmClient.chatJson({
+        messages: [
+          {
+            role: 'system',
+            content: this.withPersona(this.buildTagPrompt(), resolved.personaPrompt),
+          },
+          { role: 'user', content: this.describeContext(ctx) },
+        ],
+        model,
+        thinkingParam: thinking,
+        temperature: resolved.temperature ?? 0.5,
+        maxTokens: 1000, // 推理型模型思考也耗 token
+        timeoutMs: 12_000,
+        apiUrl,
+        apiKey,
       });
-      if (!res.ok) throw new Error(`LLM ${res.status}`);
-      const data = await res.json();
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) throw new Error('空响应');
       // 出参契约（shared）：逐项过滤 / 截断 / 空数组收敛于 schema
       return parseCopilotUserTags(JSON.parse(content)) ?? [];
     } catch (err: any) {
       this.logger.warn(`用户标签生成失败: ${err.message}`);
       return [];
-    } finally {
-      clearTimeout(timeout);
     }
   }
 
@@ -323,46 +263,28 @@ ${productsText}${knowledgeSection}
     if (!apiUrl || !apiKey) throw new Error('LLM 未配置');
 
     const productsText = await this.loadProductsText();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
-    try {
-      const res = await fetch(`${apiUrl}/chat/completions`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: 'system',
-              content: this.withPersona(
-                this.buildFollowupPrompt(productsText, knowledgeText),
-                resolved.personaPrompt,
-              ),
-            },
-            {
-              role: 'user',
-              content: [
-                this.describeContext(ctx),
-                task.productName
-                  ? `跟进背景：客户约 ${task.daysSinceFulfilled ?? '?'} 天前购买了「${task.productName}」，现在进入复用/空瓶期`
-                  : '跟进背景：客户此前有过成交，现在做复购关怀',
-              ].join('\n\n'),
-            },
-          ],
-          ...(thinking ? { thinking } : {}),
-          temperature: resolved.temperature ?? 0.8,
-          max_tokens: 300,
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error(`LLM ${res.status}`);
-      const data = await res.json();
-      const content = data.choices?.[0]?.message?.content?.trim();
-      if (!content) throw new Error('空响应');
-      return content;
-    } finally {
-      clearTimeout(timeout);
-    }
+    const content = await this.llmClient.chat({
+      systemPrompt: this.withPersona(
+        this.buildFollowupPrompt(productsText, knowledgeText),
+        resolved.personaPrompt,
+      ),
+      userContent: [
+        this.describeContext(ctx),
+        task.productName
+          ? `跟进背景：客户约 ${task.daysSinceFulfilled ?? '?'} 天前购买了「${task.productName}」，现在进入复用/空瓶期`
+          : '跟进背景：客户此前有过成交，现在做复购关怀',
+      ].join('\n\n'),
+      model,
+      thinkingParam: thinking,
+      temperature: resolved.temperature ?? 0.8,
+      maxTokens: 300,
+      timeoutMs: 15_000,
+      apiUrl,
+      apiKey,
+    });
+    const trimmed = content.trim();
+    if (!trimmed) throw new Error('空响应');
+    return trimmed;
   }
 
   private buildFollowupPrompt(productsText: string, knowledgeText?: string): string {

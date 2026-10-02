@@ -4,6 +4,7 @@ import { ProductModule } from '../product/module';
 import { KnowledgeModule } from '../knowledge/module';
 import { RedisService } from '../../shared/services/redis.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
+import { LlmClientService } from '../../shared/services/llm-client.service';
 import { WechatKfCryptoService } from './services/kf-crypto.service';
 import { WechatKfApiService } from './services/kf-api.service';
 import { WechatKfService } from './services/kf.service';
@@ -20,6 +21,7 @@ import { CustomerServiceController } from './rest/customer-service.controller';
     WechatKfService,
     SalesLlmService,
     AgentResolverService,
+    LlmClientService,
     RedisService,
   ],
   exports: [WechatKfApiService, WechatKfCryptoService, WechatKfService],

@@ -31,6 +31,9 @@ import {
   setGiftService,
   setEmployeeService,
   setLiveCodeService,
+  setMomentDraftService,
+  setMomentLlmService,
+  setMomentPublishService,
   setRedisService,
   setKnowledgeService,
   setAppInstance,
@@ -38,6 +41,9 @@ import {
 import { setServerUrlResolver } from './shared/utils/file-url';
 import { EmployeeService } from './modules/employee/services/employee.service';
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
+import { MomentDraftService } from './modules/moment/services/moment-draft.service';
+import { MomentLlmService } from './modules/moment/services/moment-llm.service';
+import { MomentPublishService } from './modules/moment/services/moment-publish.service';
 import { RedisService } from './shared/services/redis.service';
 import { KnowledgeService } from './modules/knowledge/services/knowledge.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
@@ -162,6 +168,9 @@ async function bootstrap() {
   setGiftService(app.get(GiftService));
   setEmployeeService(app.get(EmployeeService));
   setLiveCodeService(app.get(LiveCodeService));
+  setMomentDraftService(app.get(MomentDraftService));
+  setMomentLlmService(app.get(MomentLlmService));
+  setMomentPublishService(app.get(MomentPublishService));
   setRedisService(app.get(RedisService));
   setKnowledgeService(app.get(KnowledgeService));
 
