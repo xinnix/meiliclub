@@ -1,15 +1,10 @@
-import { useEffect, useState } from 'react';
 import { Form, Input, Select, Spin } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
+import { useQuery } from '@tanstack/react-query';
 import { AgentProfileSceneKeySchema } from '@wesale/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
-
-interface ModelOption {
-  value: string;
-  label: string;
-}
 
 /** sceneKey 枚举的中文展示（与 shared AgentProfileSceneKeySchema 对齐，新增场景须扩枚举） */
 const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
@@ -20,6 +15,7 @@ const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
     copilot_copy: '侧边栏话术生成',
     contact_tags: '用户画像标签',
     moment_post: '朋友圈文案',
+    boss_insight: '经营洞察助手',
   }[value],
 }));
 
@@ -32,43 +28,26 @@ const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
  */
 export function AgentProfileForm({ form, isEdit }: FormProps) {
   const llmConfigId = useWatch('llmConfigId', form);
-  const [modelOptions, setModelOptions] = useState<ModelOption[]>([]);
-  const [modelsLoading, setModelsLoading] = useState(false);
-  const [modelsError, setModelsError] = useState<string | null>(null);
 
-  // 关联 LLM 变化 → 拉取该接入的模型列表（llmConfig.listModels，Bearer 该记录 apiKey）
-  useEffect(() => {
-    if (!llmConfigId) {
-      setModelOptions([]);
-      setModelsError(null);
-      return;
-    }
-    let cancelled = false;
-    setModelsLoading(true);
-    setModelsError(null);
-    (getTrpcClient() as any).llmConfig.listModels
-      .query({ id: llmConfigId })
-      .then((res: any) => {
-        if (cancelled) return;
-        setModelOptions(
-          (res?.models ?? []).map((m: { id: string; name?: string }) => ({
-            value: m.id,
-            label: m.name && m.name !== m.id ? `${m.name}（${m.id}）` : m.id,
-          })),
-        );
-      })
-      .catch((e: any) => {
-        if (cancelled) return;
-        setModelOptions([]);
-        setModelsError(e?.message ?? '拉取失败');
-      })
-      .finally(() => {
-        if (!cancelled) setModelsLoading(false);
+  // 关联 LLM 变化 → 拉取该接入的模型列表（llmConfig.listModels，Bearer 该记录 apiKey）。
+  // 数据完全由 llmConfigId 派生（queryKey 缓存隔离 + enabled 门控），无 effect/setState。
+  const modelsQuery = useQuery({
+    queryKey: ['llmConfig', 'listModels', llmConfigId],
+    queryFn: async () => {
+      const res: any = await (getTrpcClient() as any).llmConfig.listModels.query({
+        id: llmConfigId as string,
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [llmConfigId]);
+      return ((res?.models ?? []) as Array<{ id: string; name?: string }>).map((m) => ({
+        value: m.id,
+        label: m.name && m.name !== m.id ? `${m.name}（${m.id}）` : m.id,
+      }));
+    },
+    enabled: Boolean(llmConfigId),
+  });
+
+  const modelOptions = llmConfigId ? (modelsQuery.data ?? []) : [];
+  const modelsLoading = Boolean(llmConfigId) && modelsQuery.isPending;
+  const modelsError = modelsQuery.isError ? (modelsQuery.error?.message ?? '拉取失败') : null;
 
   const fields: FieldDefinition[] = [
     {
@@ -79,7 +58,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
       showOnlyInCreate: true,
       options: SCENE_KEY_OPTIONS,
       tooltip:
-        '程序寻址键（新增场景需后端先扩枚举）：kf_reception 客服接待 / welcome_msg 加好友欢迎语 / copilot_copy 侧边栏话术生成 / contact_tags 用户画像标签 / moment_post 朋友圈文案',
+        '程序寻址键（新增场景需后端先扩枚举）：kf_reception 客服接待 / welcome_msg 加好友欢迎语 / copilot_copy 侧边栏话术生成 / contact_tags 用户画像标签 / moment_post 朋友圈文案 / boss_insight 经营洞察助手',
     },
     {
       key: 'name',
