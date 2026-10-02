@@ -899,12 +899,15 @@ export type CreateLlmConfigPayload = z.input<typeof CreateLlmConfigSchema>;
 // ============================================
 
 // 场景即消费方：kf_reception（微信客服接待）/ welcome_msg（加好友欢迎语）/
-// copilot_copy（企微侧边栏话术生成：3 策略 + 复购跟进）/ contact_tags（用户画像标签萃取）
+// copilot_copy（企微侧边栏话术生成：3 策略 + 复购跟进）/ contact_tags（用户画像标签萃取）/
+// moment_post（朋友圈文案生成）/ boss_insight（管理后台经营洞察助手，消费业务工具查询）
 export const AgentProfileSceneKeySchema = z.enum([
   'kf_reception',
   'welcome_msg',
   'copilot_copy',
   'contact_tags',
+  'moment_post',
+  'boss_insight',
 ]);
 
 export const CreateAgentProfileSchema = z.object({
@@ -928,6 +931,37 @@ export const UpdateAgentProfileSchema = CreateAgentProfileSchema.partial().omit(
 
 export type AgentProfileSceneKey = z.infer<typeof AgentProfileSceneKeySchema>;
 export type CreateAgentProfileInput = z.infer<typeof CreateAgentProfileSchema>;
+
+// ============================================
+// 老板经营洞察助手（boss_insight）：SSE 事件契约 + 会话历史校验
+// ============================================
+
+/** SSE 事件流（POST /api/agent-chat 响应帧），前后端共享同一 schema */
+export const BossAgentChatEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('delta'), text: z.string() }),
+  z.object({ type: z.literal('tool_start'), name: z.string(), label: z.string() }),
+  z.object({ type: z.literal('tool_end'), name: z.string(), ok: z.boolean(), ms: z.number() }),
+  z.object({
+    type: z.literal('done'),
+    usage: z
+      .object({ inputTokens: z.number().nullable(), outputTokens: z.number().nullable() })
+      .nullable()
+      .optional(),
+  }),
+  z.object({ type: z.literal('error'), message: z.string() }),
+]);
+export type BossAgentChatEvent = z.infer<typeof BossAgentChatEventSchema>;
+
+/** 前端全量携带的会话历史（服务端二次校验：硬限 40 条 × 4000 字符） */
+export const BossChatHistorySchema = z
+  .array(
+    z.object({
+      role: z.enum(['user', 'assistant']),
+      content: z.string().max(4000),
+    }),
+  )
+  .max(40);
+export type BossChatHistory = z.infer<typeof BossChatHistorySchema>;
 export type UpdateAgentProfileInput = z.infer<typeof UpdateAgentProfileSchema>;
 /** 输入形状（default 字段可省略），供 service/router 入参使用 */
 export type CreateAgentProfilePayload = z.input<typeof CreateAgentProfileSchema>;
@@ -1019,6 +1053,78 @@ export function parseCopilotUserTags(data: unknown): string[] | null {
   const r = CopilotUserTagsSchema.safeParse(data);
   return r.success ? r.data.tags : null;
 }
+
+// ============================================
+// MomentDraft Schemas（企微朋友圈草稿：AI 生成辅助 + 人工下发）
+// 红线：内容辅助，不自动发——发表由成员在企微客户端手动确认（官方 add_moment_task 形态）
+// ============================================
+
+/** 生命周期：DRAFT 草稿 → SUBMITTING 下发占位（防双发）→ SUBMITTED 企微已受理（jobid）→
+ *  TASK_CREATED 任务已分发成员（moment_id，待成员客户端确认发表，终态）/ FAILED 失败（可重发可编辑） */
+export const MomentDraftStatusSchema = z.enum([
+  'DRAFT',
+  'SUBMITTING',
+  'SUBMITTED',
+  'TASK_CREATED',
+  'FAILED',
+]);
+
+export const CreateMomentDraftSchema = z.object({
+  title: z.string().min(1, '标题不能为空').max(50),
+  /** 朋友圈文案；企微上限 2000 字（4000 字节），字节上限在下发时服务端校验 */
+  content: z.string().max(2000).default(''),
+  /** 图片 URL 数组，≤9 张（企微限制），仅 JPG/PNG */
+  images: z.array(z.string()).max(9).default([]),
+  /** AI 生成输入：营销目的/主题说明 */
+  purpose: z.string().max(2000).nullable().optional(),
+  /** 关联商品（仅作为 AI 生成输入，不建外键） */
+  productId: z.string().max(50).nullable().optional(),
+  /** 发表成员 wecomUserid 列表（sender_list）；空 = 应用可见范围全员 */
+  receiverUserids: z.array(z.string()).default([]),
+});
+
+export const UpdateMomentDraftSchema = CreateMomentDraftSchema.partial();
+
+/** AI 文案生成入参（草稿未保存也可生成，故与 Create 拆开） */
+export const GenerateMomentCopyInputSchema = z.object({
+  purpose: z.string().min(1, '请先填写营销目的/主题').max(2000),
+  productId: z.string().max(50).optional(),
+});
+
+// —— LLM 出参契约（朋友圈文案 3 版）：手写类型 + .catch() 宽容收敛，同 SalesLlmResponse 模式 ——
+export interface MomentCopyVariants {
+  variants: string[];
+  /** 配图建议（仅提示文案，AI 不产图） */
+  imageHint?: string;
+}
+export const MomentCopyVariantsSchema = z.object({
+  variants: z
+    .array(z.string())
+    .transform((items) =>
+      items.filter((t) => typeof t === 'string' && t.trim().length > 0).slice(0, 3),
+    )
+    .catch([]),
+  imageHint: z
+    .string()
+    .nullish()
+    .transform((v) => v || undefined)
+    .catch(undefined),
+});
+
+/** 解析失败（非法 JSON / variants 为空）返回 null，调用方 throw 走「请重试」提示 */
+export function parseMomentCopyVariants(data: unknown): MomentCopyVariants | null {
+  const r = MomentCopyVariantsSchema.safeParse(data);
+  if (!r.success || r.data.variants.length === 0) return null;
+  return r.data;
+}
+
+export type MomentDraftStatus = z.infer<typeof MomentDraftStatusSchema>;
+export type CreateMomentDraftInput = z.infer<typeof CreateMomentDraftSchema>;
+export type UpdateMomentDraftInput = z.infer<typeof UpdateMomentDraftSchema>;
+export type GenerateMomentCopyInput = z.infer<typeof GenerateMomentCopyInputSchema>;
+/** 输入形状（default 字段可省略），供 service/router 入参使用 */
+export type CreateMomentDraftPayload = z.input<typeof CreateMomentDraftSchema>;
+export type UpdateMomentDraftPayload = z.input<typeof UpdateMomentDraftSchema>;
 
 // ============================================
 // 平台参数配置（SystemSetting）字段目录

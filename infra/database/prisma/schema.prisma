@@ -50,6 +50,8 @@ model Admin {
   agentProfileUpdatedBy AgentProfile[] @relation("AgentProfileUpdatedBy")
   llmConfigCreatedBy LlmConfig[] @relation("LlmConfigCreatedBy")
   llmConfigUpdatedBy LlmConfig[] @relation("LlmConfigUpdatedBy")
+  momentDraftCreatedBy MomentDraft[] @relation("MomentDraftCreatedBy")
+  momentDraftUpdatedBy MomentDraft[] @relation("MomentDraftUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -434,6 +436,15 @@ enum CopilotTaskStatus {
   DONE // 已完成（话术已发送或手动标记）
   DISMISSED // 销售忽略
   EXPIRED // 超时降级（触发后 30 天未处理自动过期，不再提醒）
+}
+
+// 朋友圈草稿状态（backlog Phase 3 #4：AI 生成辅助 + 人工下发，不自动发）
+enum MomentDraftStatus {
+  DRAFT // 草稿（可编辑、可下发）
+  SUBMITTING // 下发占位（防双发；调企微 add_moment_task 前置）
+  SUBMITTED // 企微已受理（jobid 已回填，等任务创建完成）
+  TASK_CREATED // 任务已分发成员（moment_id 已回填，待成员在企微客户端确认发表，终态）
+  FAILED // 下发/查询失败（publishError 记原因；可重发）
 }
 
 // ============================================
@@ -1056,7 +1067,7 @@ model LlmConfig {
 // ============================================
 model AgentProfile {
   id             String   @id @default(cuid())
-  sceneKey       String   @unique @map("scene_key") // 程序枚举：kf_reception / welcome_msg / copilot_copy / contact_tags（shared AgentProfileSceneKeySchema）
+  sceneKey       String   @unique @map("scene_key") // 程序枚举：kf_reception / welcome_msg / copilot_copy / contact_tags / moment_post（shared AgentProfileSceneKeySchema）
   name           String // 展示名
   enabled        Boolean  @default(true)
   personaPrompt  String?  @map("persona_prompt") @db.Text // 人设叠加段；空 = 不叠加（KF 场景 append 在协议骨架尾部）
@@ -1075,4 +1086,39 @@ model AgentProfile {
   llmConfig LlmConfig? @relation(fields: [llmConfigId], references: [id], onDelete: SetNull)
 
   @@map("agent_profiles")
+}
+
+// ============================================
+// 朋友圈草稿 (MomentDraft) —— backlog Phase 3 #4
+// 运营创建内容草稿 → AI（moment_post 场景）生成 3 版文案辅助 → 人工下发企微
+// add_moment_task 创建发表任务；发表由成员在企微客户端手动确认（内容辅助，不自动发）
+// ============================================
+model MomentDraft {
+  id              String            @id @default(cuid())
+  title           String // 内部管理标题（不发朋友圈）
+  content         String            @db.Text // 朋友圈文案；企微上限 2000 字（4000 字节，下发时服务端校验）
+  images          Json              @default("[]") // 图片 URL 数组（file-url 白名单），≤9 张，仅 JPG/PNG
+  purpose         String?           @db.Text // AI 生成输入：营销目的/主题说明
+  productId       String?           @map("product_id") // 关联商品（仅 AI 生成输入，不建外键；CopilotTask.assigneeId 先例）
+  receiverUserids Json              @default("[]") // 发表成员 wecomUserid 数组；空 = 应用可见范围全员
+  status          MomentDraftStatus @default(DRAFT)
+  jobId           String?           @map("job_id") // 企微异步任务 jobid（24h 有效）
+  momentId        String?           @map("moment_id") // 企微朋友圈 id（任务创建完成后回填）
+  invalidSenders  Json? // 无效成员（任务完成回填官方原始 {user_list, department_list}）
+  publishError    String?           @db.Text // 下发/查询失败原因
+  taskCreatedAt   DateTime?         @map("task_created_at") // 企微任务创建完成时间
+  submittedAt     DateTime?         @map("submitted_at") // 提交企微时间（24h 超时扫描判据）
+  syncedAt        DateTime?         @map("synced_at") // 最近一次任务结果同步时间
+  createdById     String?           @map("created_by_id")
+  updatedById     String?           @map("updated_by_id")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+  deletedAt       DateTime?         @map("deleted_at") // 软删；soft-delete 扩展不覆盖此模型，router 手动过滤
+
+  createdBy Admin? @relation("MomentDraftCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("MomentDraftUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([deletedAt])
+  @@map("moment_drafts")
 }

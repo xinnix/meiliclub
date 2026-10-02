@@ -318,6 +318,24 @@ async function main() {
       }),
     ),
 
+    // MomentDraft CRUD（朋友圈草稿：AI 生成辅助 + 人工下发）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'moment', action } },
+        update: {},
+        create: {
+          resource: 'moment',
+          action,
+          description: {
+            create: '创建朋友圈草稿',
+            read: '查看朋友圈草稿',
+            update: '更新朋友圈草稿',
+            delete: '删除朋友圈草稿',
+          }[action],
+        },
+      }),
+    ),
+
     // ContactTag（客户标签：聚合查看 + 手动打标）
     ...(['read', 'write'] as const).map((action) =>
       prisma.permission.upsert({
@@ -434,6 +452,16 @@ async function main() {
       create: { resource: 'menu', action: 'llmconfig', description: 'LLM 接入菜单' },
     }),
     prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'moment' } },
+      update: {},
+      create: { resource: 'menu', action: 'moment', description: '朋友圈内容菜单' },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'agentchat' } },
+      update: {},
+      create: { resource: 'menu', action: 'agentchat', description: '经营洞察助手菜单' },
+    }),
+    prisma.permission.upsert({
       where: { resource_action: { resource: 'menu', action: 'articles' } },
       update: {},
       create: { resource: 'menu', action: 'articles', description: '资讯管理菜单' },
@@ -472,7 +500,19 @@ async function main() {
     update: {},
     create: { sceneKey: 'contact_tags', name: '用户画像总结', enabled: true },
   });
-  console.log('✅ Seeded agent profiles (kf_reception, welcome_msg, copilot_copy, contact_tags)');
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'moment_post' },
+    update: {},
+    create: { sceneKey: 'moment_post', name: '朋友圈文案', enabled: true },
+  });
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'boss_insight' },
+    update: {},
+    create: { sceneKey: 'boss_insight', name: '经营洞察助手', enabled: true },
+  });
+  console.log(
+    '✅ Seeded agent profiles (kf_reception, welcome_msg, copilot_copy, contact_tags, moment_post, boss_insight)',
+  );
 
   // ============================================
   // 2. Roles

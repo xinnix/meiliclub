@@ -313,8 +313,14 @@ describe('LLM 出参契约 Schemas', () => {
   });
 
   describe('CreateAgentProfileSchema（sceneKey 枚举收敛）', () => {
-    it('4 个已知 sceneKey 通过', () => {
-      for (const sceneKey of ['kf_reception', 'welcome_msg', 'copilot_copy', 'contact_tags']) {
+    it('5 个已知 sceneKey 通过', () => {
+      for (const sceneKey of [
+        'kf_reception',
+        'welcome_msg',
+        'copilot_copy',
+        'contact_tags',
+        'moment_post',
+      ]) {
         expect(CreateAgentProfileSchema.safeParse({ sceneKey, name: 'x' }).success).toBe(true);
       }
     });
