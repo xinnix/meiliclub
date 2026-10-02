@@ -22,7 +22,6 @@
 | 1   | 会话存档调研（头号）     | 付费会话存档 + 双告知合规 + 员工授权；记忆库/意图引擎的核心数据源（vision 升级项） |
 | 2   | 群聊销售                 | 企微客户联系 API 新集成面；@提及触发 AI；前置权限与合规调研                        |
 | 3   | 定时推送                 | `PushTask` + 调度 + 限速发送 + admin 页；依赖 unionid 定向                         |
-| 4   | 朋友圈辅助               | `MomentDraft` 内容库 + LLM 生成辅助（内容辅助，不自动发）                          |
 | 5   | 对话质检                 | ConversationSession 加 qc 字段；夜间 LLM-as-judge 抽检 + admin 质检页              |
 | 6   | 销售漏斗聚合             | LandingPageView → Session → sendPaymentCard → Order PAID 漏斗图（埋点已落地）      |
 | 7   | EscalationQueue + 队列页 | PRD 遗留；PENDING 订单超时关单（expireAt 已埋）；会话超时提醒                      |
@@ -31,4 +30,5 @@
 ## 已出池（完成后移除，留档索引）
 
 - ~~M6 任务引擎~~ → 已排期为 Phase 2.5 最高优先（2026-09-24，MVP 闭环终点）→ **已落地（09-24）**，见 ROADMAP Phase 2.5
+- ~~Phase 3 #4 朋友圈辅助~~ → **已提前落地（2026-09-30，Phase 3 首项）**，见 ROADMAP「六、Phase 3 规划」；一期范围：MomentDraft + moment_post 场景 AI 生成 3 版文案 + 人工下发 add_moment_task（成员企微客户端确认发表）；二期候选：视频/链接附件、客户标签圈选（external_contact_list）、成员级确认跟踪
 - ~~2 人设化动态欢迎语~~ → **已落地（09-29）**，见 ROADMAP 台账：通道改为企微官方 `send_welcome_msg`（原「KF 自动发送」在无 KF 会话主场景不可行且与 PRD N3 ③ 红线冲突）+ LLM 实时生成 + 统一 AI 配置中心 `AgentProfile`（kf_reception/welcome_msg 两场景，KF 人设轻量迁入）
