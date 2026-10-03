@@ -4,6 +4,7 @@ import { Table, Card, Input, Space, Select, App } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { SessionStateTag, IntentLevelTag } from '../components/SessionStateTag';
 
 interface Session {
@@ -61,7 +62,8 @@ export const SessionListPage = () => {
 
   const handleTakeOver = async (session: Session) => {
     try {
-      await (window as any).__trpcClient?.wechatKf?.session?.takeOver?.mutate({ id: session.id });
+      const trpc = getTrpcClient() as any;
+      await trpc.wechatKf.session.takeOver.mutate({ id: session.id });
       message.success('已接手会话');
       tableQuery.refetch();
     } catch (e: any) {

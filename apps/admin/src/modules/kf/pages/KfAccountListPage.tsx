@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Card, Table, Avatar, App } from 'antd';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
 interface KfAccount {
-  kf_id: string;
+  open_kfid: string;
   name: string;
   avatar?: string;
 }
@@ -15,12 +16,11 @@ export const KfAccountListPage = () => {
   useEffect(() => {
     const fetchAccounts = async () => {
       try {
-        const result = await (window as any).__trpcClient?.wechatKf?.account?.getKfAccounts?.query(
-          {},
-        );
-        setAccounts(result?.kf_list || []);
-      } catch {
-        message.error('加载客服账号失败');
+        const trpc = getTrpcClient() as any;
+        const result = await trpc.wechatKf.account.getKfAccounts.query({ offset: 0, limit: 100 });
+        setAccounts(result?.account_list || []);
+      } catch (e: any) {
+        message.error('加载客服账号失败: ' + (e?.message || '未知错误'));
       } finally {
         setLoading(false);
       }
@@ -42,7 +42,7 @@ export const KfAccountListPage = () => {
     },
     {
       title: 'KF ID',
-      dataIndex: 'kf_id',
+      dataIndex: 'open_kfid',
       width: 200,
     },
   ];
@@ -53,7 +53,7 @@ export const KfAccountListPage = () => {
         <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>客服账号</h1>
         <Table
           columns={columns}
-          rowKey="kf_id"
+          rowKey="open_kfid"
           dataSource={accounts}
           loading={loading}
           pagination={false}
