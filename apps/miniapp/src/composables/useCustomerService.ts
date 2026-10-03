@@ -20,10 +20,12 @@ async function fetchEntry(): Promise<CustomerServiceEntry | null> {
   return entry
 }
 
-function copyFallback(entry: CustomerServiceEntry) {
+function copyFallback(entry: CustomerServiceEntry, reason?: string) {
   uni.showModal({
     title: '未能打开客服会话',
-    content: '可复制客服链接，在微信中打开继续咨询',
+    content: reason
+      ? `可复制客服链接，在微信中打开继续咨询（原因: ${reason}）`
+      : '可复制客服链接，在微信中打开继续咨询',
     confirmText: '复制链接',
     success: (res) => {
       if (res.confirm) {
@@ -43,13 +45,16 @@ export function useCustomerService() {
 
     // #ifdef MP-WEIXIN
     if (!wx.canIUse('openCustomerServiceChat')) {
-      copyFallback(entry)
+      copyFallback(entry, '当前基础库不支持 openCustomerServiceChat')
       return
     }
     wx.openCustomerServiceChat({
       corpId: entry.corpId,
       extInfo: { url: entry.url },
-      fail: () => copyFallback(entry),
+      fail: (err) => {
+        console.warn('[customerService] openCustomerServiceChat fail:', err?.errMsg)
+        copyFallback(entry, err?.errMsg)
+      },
     })
     // #endif
 
