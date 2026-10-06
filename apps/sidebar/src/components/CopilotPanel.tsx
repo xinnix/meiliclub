@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   generateUserTags,
   INTENT_LABELS,
@@ -6,15 +6,14 @@ import {
   STRATEGY_LABELS,
   STRATEGY_ORDER,
 } from '../api/copilot';
-import { fetchProductCard, fetchProducts, ProductBrief } from '../api/products';
-import { fetchCouponTemplates, issueCoupon, CouponTemplateBrief } from '../api/coupons';
-import { useCopilotStream } from '../hooks/useCopilotStream';
+import type { CopilotState } from '../hooks/useCopilotStream';
 import type { WxAgent } from '../hooks/useWxAgent';
 
 interface Props {
   token: string;
   wx: WxAgent;
   externalUserId: string;
+  stream: CopilotState;
 }
 
 function fmt(v?: number): string {
@@ -22,16 +21,15 @@ function fmt(v?: number): string {
 }
 
 /**
- * AI Copilot 面板：意图识别 + 3 策略流式话术 + 一键发送/复制
+ * 跟进面板核心：意图识别 + 3 策略流式话术 + 一键发送/复制
  * 发送走 ww.sendChatMessage，销售在企微客户端逐条确认（P1 红线）
+ * stream 状态由 ProfilePanel 提升（tab 保活 + generationId 跨面板归因）
  */
-export default function CopilotPanel({ token, wx, externalUserId }: Props) {
-  const { intent, strategies, generationId, running, error, start } = useCopilotStream(token);
+export default function CopilotPanel({ token, wx, externalUserId, stream }: Props) {
+  const { intent, strategies, generationId, running, error, start } = stream;
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
-  const [products, setProducts] = useState<ProductBrief[]>([]);
-  const [coupons, setCoupons] = useState<CouponTemplateBrief[]>([]);
   const [userTags, setUserTags] = useState<string[]>([]);
   const [tagBusy, setTagBusy] = useState(false);
 
@@ -54,78 +52,8 @@ export default function CopilotPanel({ token, wx, externalUserId }: Props) {
     }
   };
 
-  // 在售商品列表（产品卡片选择用）+ 可发兑换卡种
-  useEffect(() => {
-    fetchProducts(token)
-      .then(setProducts)
-      .catch(() => setProducts([]));
-    fetchCouponTemplates(token)
-      .then(setCoupons)
-      .catch(() => setCoupons([]));
-  }, [token]);
-
   const hasContent = STRATEGY_ORDER.some((s) => strategies[s]);
   const psychology = intent?.psychology;
-
-  /** 发送产品小程序卡片（thumb_media_id 由后端组装） */
-  const sendCard = async (p: ProductBrief) => {
-    setBusy(`card-${p.id}`);
-    setStatus(null);
-    try {
-      const card = await fetchProductCard(token, p.id);
-      await wx.sendChatMessage({
-        msgtype: 'miniprogram',
-        miniprogram: {
-          appid: card.appid,
-          title: card.title,
-          imgUrl: card.imgUrl,
-          page: card.page,
-        },
-      });
-      setStatus(`已调起发送（${p.name} 卡片），请在企微客户端内确认`);
-      void reportSend(token, {
-        externalUserId,
-        generationId: generationId ?? undefined,
-        msgType: 'miniprogram',
-        adopted: true,
-        contentSnapshot: p.name,
-      }).catch(() => {});
-    } catch (e: any) {
-      setStatus(`卡片发送失败：${e.message}`);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  /** 发放专属兑换卡：生成一次性实例 → 小程序卡片（客户进小程序 0 元兑换） */
-  const sendCouponCard = async (t: CouponTemplateBrief) => {
-    setBusy(`coupon-${t.id}`);
-    setStatus(null);
-    try {
-      const { card, tokenPrefix } = await issueCoupon(token, t.id, externalUserId);
-      await wx.sendChatMessage({
-        msgtype: 'miniprogram',
-        miniprogram: {
-          appid: card.appid,
-          title: card.title,
-          imgUrl: card.imgUrl,
-          page: card.page,
-        },
-      });
-      setStatus(`已调起发送（${t.name}），请在企微客户端内确认`);
-      void reportSend(token, {
-        externalUserId,
-        generationId: generationId ?? undefined,
-        msgType: 'miniprogram',
-        adopted: true,
-        contentSnapshot: `兑换卡：${t.name} token:${tokenPrefix}`,
-      }).catch(() => {});
-    } catch (e: any) {
-      setStatus(`兑换卡发送失败：${e.message}`);
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const send = async (strategy: string, content: string) => {
     if (!content) return;
@@ -167,127 +95,89 @@ export default function CopilotPanel({ token, wx, externalUserId }: Props) {
   };
 
   return (
-    <section className="section copilot">
-      <div className="copilot-head">
-        <h3>AI 辅助话术</h3>
-        <button
-          className="primary"
-          disabled={running}
-          onClick={() => start(externalUserId, pasted.trim() || undefined)}
-        >
-          {running ? '生成中…' : hasContent ? '重新生成' : '分析并生成'}
-        </button>
-      </div>
-
-      <textarea
-        className="paste-box"
-        rows={3}
-        placeholder="可选：粘贴当前与客户的对话，AI 将据此判断意图并生成更贴的回复"
-        value={pasted}
-        onChange={(e) => setPasted(e.target.value)}
-      />
-
-      <div className="actions-row" style={{ marginBottom: 10 }}>
-        <button disabled={tagBusy || running} onClick={() => doGenerateTags()}>
-          {tagBusy ? '分析中…' : '🧩 从对话生成用户标签'}
-        </button>
-      </div>
-
-      {userTags.length > 0 && (
-        <div className="tags" style={{ padding: 0, marginBottom: 10 }}>
-          {userTags.map((t) => (
-            <span key={t} className="tag tag-behavior">
-              {t}
-            </span>
-          ))}
+    <>
+      <section className="section copilot">
+        <div className="copilot-head">
+          <h3>AI 辅助话术</h3>
+          <button
+            className="primary"
+            disabled={running}
+            onClick={() => start(externalUserId, pasted.trim() || undefined)}
+          >
+            {running ? '生成中…' : hasContent ? '重新生成' : '分析并生成'}
+          </button>
         </div>
-      )}
 
-      {intent && (
-        <div className="intent-bar">
-          <span className="intent-tag">
-            意图：{INTENT_LABELS[intent.category] ?? intent.category}
-          </span>
-          {psychology && (
-            <span className="psych">
-              焦虑 {fmt(psychology.anxiety)} · 价格敏感 {fmt(psychology.priceSensitivity)} · 信任{' '}
-              {fmt(psychology.trust)}
-            </span>
-          )}
+        <textarea
+          className="paste-box"
+          rows={3}
+          placeholder="可选：粘贴当前与客户的对话，AI 将据此判断意图并生成更贴的回复"
+          value={pasted}
+          onChange={(e) => setPasted(e.target.value)}
+        />
+
+        <div className="actions-row" style={{ marginBottom: 10 }}>
+          <button disabled={tagBusy || running} onClick={() => doGenerateTags()}>
+            {tagBusy ? '分析中…' : '从对话生成用户标签'}
+          </button>
         </div>
-      )}
 
-      {error && <div className="error-text">{error}</div>}
+        {userTags.length > 0 && (
+          <div className="tags" style={{ padding: 0, marginBottom: 10 }}>
+            {userTags.map((t) => (
+              <span key={t} className="tag tag-behavior">
+                {t}
+              </span>
+            ))}
+          </div>
+        )}
 
-      {STRATEGY_ORDER.map((s) => (
-        <div key={s} className="strategy-card">
-          <div className="strategy-title">
-            <span>{STRATEGY_LABELS[s]}</span>
-            <div className="strategy-actions">
-              <button
-                className="mini primary"
-                disabled={!strategies[s] || busy === s}
-                onClick={() => send(s, strategies[s])}
-              >
-                发送
-              </button>
-              <button
-                className="mini"
-                disabled={!strategies[s]}
-                onClick={() => copy(s, strategies[s])}
-              >
-                复制
-              </button>
+        {intent && (
+          <div className="intent-bar">
+            <span className="intent-tag">
+              意图：{INTENT_LABELS[intent.category] ?? intent.category}
+            </span>
+            {psychology && (
+              <span className="psych">
+                焦虑 {fmt(psychology.anxiety)} · 价格敏感 {fmt(psychology.priceSensitivity)} · 信任{' '}
+                {fmt(psychology.trust)}
+              </span>
+            )}
+          </div>
+        )}
+
+        {error && <div className="error-text">{error}</div>}
+
+        {STRATEGY_ORDER.map((s) => (
+          <div key={s} className="strategy-card">
+            <div className="strategy-title">
+              <span>{STRATEGY_LABELS[s]}</span>
+              <div className="strategy-actions">
+                <button
+                  className="mini primary"
+                  disabled={!strategies[s] || busy === s}
+                  onClick={() => send(s, strategies[s])}
+                >
+                  发送
+                </button>
+                <button
+                  className="mini"
+                  disabled={!strategies[s]}
+                  onClick={() => copy(s, strategies[s])}
+                >
+                  复制
+                </button>
+              </div>
+            </div>
+            <div className="strategy-body">
+              {strategies[s] || <span className="ghost">{running ? '生成中…' : '待生成'}</span>}
             </div>
           </div>
-          <div className="strategy-body">
-            {strategies[s] || <span className="ghost">{running ? '生成中…' : '待生成'}</span>}
-          </div>
-        </div>
-      ))}
+        ))}
 
-      {products.length > 0 && (
-        <div className="products">
-          <div className="products-title">产品卡片</div>
-          {products.map((p) => (
-            <div key={p.id} className="product-row">
-              <span className="product-name">
-                {p.name} · ¥{(p.priceFen / 100).toFixed(0)}
-              </span>
-              <button
-                className="mini"
-                disabled={busy === `card-${p.id}`}
-                onClick={() => sendCard(p)}
-              >
-                {busy === `card-${p.id}` ? '…' : '发卡片'}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {coupons.length > 0 && (
-        <div className="products">
-          <div className="products-title">专属兑换卡</div>
-          {coupons.map((t) => (
-            <div key={t.id} className="product-row">
-              <span className="product-name">
-                {t.name} · 剩余 {t.remaining ?? '∞'}
-              </span>
-              <button
-                className="mini"
-                disabled={busy === `coupon-${t.id}` || (t.remaining !== null && t.remaining <= 0)}
-                onClick={() => sendCouponCard(t)}
-              >
-                {busy === `coupon-${t.id}` ? '…' : '发卡'}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {status && <div className="status">{status}</div>}
-      <div className="hint">发送经企业微信客户端逐条人工确认（P1 红线，系统无自动发送）</div>
-    </section>
+        {status && <div className="status">{status}</div>}
+        <div className="hint">发送经企业微信客户端逐条人工确认（P1 红线，系统无自动发送）</div>
+      </section>
+    </>
   );
 }

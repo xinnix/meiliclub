@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import OrderHistory from '../components/OrderHistory';
+import { useEffect, useState, type ReactNode } from 'react';
 import CopilotPanel from '../components/CopilotPanel';
-import RecentSession from '../components/RecentSession';
+import CustomerPanel from '../components/CustomerPanel';
+import RecommendPanel from '../components/RecommendPanel';
 import TagChips from '../components/TagChips';
 import TaskPanel from '../components/TaskPanel';
 import { fetchProfile, ProfileResponse } from '../api/profile';
+import { useCopilotStream } from '../hooks/useCopilotStream';
 import { useWxAgent } from '../hooks/useWxAgent';
 
 const INTENT_LABEL: Record<string, string> = {
@@ -15,19 +16,77 @@ const INTENT_LABEL: Record<string, string> = {
   CLOSING: '迫单',
 };
 
+type TabKey = 'follow' | 'recommend' | 'customer';
+
+/* stroke 图标（15px 线性，currentColor）：铃铛=跟进 / 卡片=发卡 / 人像=客户 */
+const TAB_ICONS: Record<TabKey, ReactNode> = {
+  follow: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 5 3 9H3c0-4 3-2 3-9" />
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+    </svg>
+  ),
+  recommend: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <path d="M2 10h20" />
+    </svg>
+  ),
+  customer: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </svg>
+  ),
+};
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'follow', label: '跟进' },
+  { key: 'recommend', label: '发卡' },
+  { key: 'customer', label: '客户' },
+];
+
 interface Props {
   token: string;
   onLogout: () => void;
 }
 
-/** 客户画像主面板：JS-SDK 签名 → 定位当前客户 → 拉画像 → 渲染 */
+/** 客户画像主面板：JS-SDK 签名 → 定位当前客户 → 拉画像 → 固定页头 + 3 Tab */
 export default function ProfilePanel({ token, onLogout }: Props) {
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [externalUserId, setExternalUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>('follow');
+  const [taskCount, setTaskCount] = useState(0);
 
   const wx = useWxAgent(token);
+  // 生成流提升到此处：CopilotPanel 渲染话术，RecommendPanel 复用 generationId 归因
+  const stream = useCopilotStream(token);
 
   // 2. 聊天工具栏内定位当前客户
   useEffect(() => {
@@ -73,13 +132,6 @@ export default function ProfilePanel({ token, onLogout }: Props) {
     );
   }
 
-  const stats = [
-    { label: '累计订单', value: String(profile.stats.totalOrders) },
-    { label: '已支付', value: String(profile.stats.paidOrders) },
-    { label: '累计金额', value: `¥${(profile.stats.totalPaidAmountFen / 100).toFixed(2)}` },
-    { label: '积分', value: String(profile.stats.pointsBalance) },
-  ];
-
   return (
     <div className="panel">
       <header className="contact-header">
@@ -105,22 +157,32 @@ export default function ProfilePanel({ token, onLogout }: Props) {
 
       <TagChips tags={profile.tags} />
 
-      {/* 待跟进置顶（F7：生命周期任务到期提醒） */}
-      <TaskPanel token={token} wx={wx} externalUserId={externalUserId!} />
-
-      <section className="stats">
-        {stats.map((s) => (
-          <div key={s.label} className="stat">
-            <div className="value">{s.value}</div>
-            <div className="label">{s.label}</div>
-          </div>
+      <nav className="tab-bar">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            className={`tab-item${activeTab === t.key ? ' active' : ''}`}
+            onClick={() => setActiveTab(t.key)}
+          >
+            {TAB_ICONS[t.key]}
+            {t.label}
+            {t.key === 'follow' && taskCount > 0 && <span className="tab-badge">{taskCount}</span>}
+          </button>
         ))}
-      </section>
+      </nav>
 
-      <CopilotPanel token={token} wx={wx} externalUserId={externalUserId!} />
-
-      <OrderHistory orders={profile.orders} />
-      <RecentSession messages={profile.recentMessages} />
+      {/* tab 保活：display:none 切换（不卸载），SSE 流式生成到一半切走不中断 */}
+      <div className={`tab-page${activeTab === 'follow' ? '' : ' hidden'}`}>
+        {/* 待跟进置顶（F7：生命周期任务到期提醒） */}
+        <TaskPanel token={token} wx={wx} externalUserId={externalUserId!} onCount={setTaskCount} />
+        <CopilotPanel token={token} wx={wx} externalUserId={externalUserId!} stream={stream} />
+      </div>
+      <div className={`tab-page${activeTab === 'recommend' ? '' : ' hidden'}`}>
+        <RecommendPanel token={token} wx={wx} externalUserId={externalUserId!} stream={stream} />
+      </div>
+      <div className={`tab-page${activeTab === 'customer' ? '' : ' hidden'}`}>
+        <CustomerPanel profile={profile} />
+      </div>
     </div>
   );
 }

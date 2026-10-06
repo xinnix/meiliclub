@@ -3,15 +3,18 @@ import { apiGet, apiPost } from './http';
 export interface CopilotTaskBrief {
   id: string;
   taskType: string;
+  taskLabel?: string;
+  title?: string | null;
   triggerAt: string;
   orderNo?: string;
   productName?: string | null;
   totalAmountFen?: number;
   fulfilledAt?: string;
+  note?: string | null;
   suggestText?: string | null;
 }
 
-/** 待跟进任务列表（到期 PENDING，附已缓存话术） */
+/** 待跟进任务列表（到期 PENDING，派单任务仅归属销售可见，附已缓存话术） */
 export function fetchTasks(token: string, externalUserId: string) {
   return apiGet<CopilotTaskBrief[]>(
     `/sidebar/tasks?externalUserId=${encodeURIComponent(externalUserId)}`,

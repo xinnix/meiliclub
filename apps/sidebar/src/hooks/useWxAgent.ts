@@ -22,6 +22,31 @@ export interface WxAgent {
 }
 
 /**
+ * 企微 SDK 失败时 reject 普通对象（{errCode,errMsg} 等）——
+ * 完整拼接全部诊断字段供页面原样展示，不丢 errCode / 未知字段
+ */
+function formatSdkError(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (e && typeof e === 'object') {
+    const o = e as Record<string, unknown>;
+    const parts = [
+      o.errMsg,
+      o.message,
+      o.errCode !== undefined && o.errCode !== null ? `errCode=${o.errCode}` : null,
+    ]
+      .filter(Boolean)
+      .map(String);
+    if (parts.length > 0) return parts.join(' | ');
+    try {
+      return JSON.stringify(e);
+    } catch {
+      /* 循环引用等序列化失败兜底 */
+    }
+  }
+  return String(e);
+}
+
+/**
  * 企微新版官方 JS-SDK（@wecom/jssdk，ww.register）：
  * 不再手动 wx.config/wx.agentConfig——register 内部按需拉取双签名（企业 + 应用），
  * SDK 自动完成两级鉴权；getCurExternalContact 等 Promise 化接口注册后直接可用。
@@ -98,8 +123,7 @@ export function useWxAgent(token: string): WxAgent {
       if (r.userId) return { userId: r.userId };
       throw new Error(r.errMsg || `errCode=${(r as any).errCode ?? '?'}`);
     } catch (e: any) {
-      // 新版 SDK 失败时 reject 普通对象（{errCode,errMsg}），规范化为带信息的 Error
-      throw new Error(e?.errMsg || e?.message || JSON.stringify(e));
+      throw new Error(formatSdkError(e));
     }
   }, []);
 
@@ -112,9 +136,9 @@ export function useWxAgent(token: string): WxAgent {
       try {
         const r = await sdkSendChatMessage(message as any);
         if (r.errMsg?.includes('ok')) return { errMsg: r.errMsg };
-        throw new Error(r.errMsg || `errCode=${(r as any).errCode ?? '?'}`);
+        throw new Error(formatSdkError(r));
       } catch (e: any) {
-        throw new Error(e?.errMsg || e?.message || JSON.stringify(e));
+        throw new Error(formatSdkError(e));
       }
     },
     [],

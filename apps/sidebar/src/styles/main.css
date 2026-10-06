@@ -6,6 +6,12 @@
   --primary: #2b7fff;
   --primary-weak: rgba(43, 127, 255, 0.1);
   --border: #eceef1;
+  --danger: #ff4d4f;
+  --accent: #e8a25e; /* 待办提醒暖橙 */
+  /* 布局 token：屏幕左右唯一边距 / 卡片间距 / 卡片圆角 */
+  --pad-x: 16px;
+  --gap: 10px;
+  --radius: 10px;
   --tag-behavior: #e6f4ff;
   --tag-behavior-text: #1d6fe3;
   --tag-channel: #f0f5ff;
@@ -92,6 +98,10 @@ button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
+/* 按压反馈：所有可点元素按下时有缩放响应 */
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
 
 /* 主面板 */
 .panel {
@@ -174,9 +184,10 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  padding: 12px 16px;
+  padding: 14px;
   background: var(--card);
-  border-top: 1px solid var(--border);
+  margin: var(--gap) var(--pad-x);
+  border-radius: var(--radius);
 }
 .stat {
   text-align: center;
@@ -194,8 +205,8 @@ button:disabled {
 /* section 与列表 */
 .section {
   background: var(--card);
-  margin: 10px 12px;
-  border-radius: 8px;
+  margin: var(--gap) var(--pad-x);
+  border-radius: var(--radius);
   padding: 14px;
 }
 .section h3 {
@@ -289,7 +300,7 @@ button:disabled {
 .paste-box {
   width: 100%;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 8px 10px;
   font-size: 13px;
   font-family: inherit;
@@ -320,7 +331,7 @@ button:disabled {
 }
 .strategy-card {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 10px;
   margin-bottom: 8px;
 }
@@ -351,16 +362,76 @@ button.mini {
   color: var(--text-sub);
 }
 
-/* 待跟进任务卡片（F7 生命周期任务置顶） */
-.tasks {
+/* Tab 导航（跟进/发卡/客户） */
+.tab-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  background: var(--card);
   border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
+.tab-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 11px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 14px;
+  position: relative;
+}
+.tab-item svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.tab-item + .tab-item {
+  border-left: 1px solid var(--border);
+}
+.tab-item.active {
+  color: var(--primary);
+  font-weight: 600;
+}
+.tab-item.active::after {
+  content: '';
+  position: absolute;
+  left: 30%;
+  right: 30%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--primary);
+}
+.tab-badge {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  vertical-align: 1px;
+}
+.tab-page.hidden {
+  display: none;
+}
+
+/* 待跟进任务卡片（F7 生命周期任务置顶） */
 .task-card {
-  border: 1px solid var(--accent, #d4a373);
-  border-radius: 6px;
+  border: 1px solid rgba(232, 162, 94, 0.55);
+  border-radius: 8px;
   padding: 10px;
   margin-bottom: 8px;
-  background: rgba(212, 163, 115, 0.06);
+  background: rgba(232, 162, 94, 0.08);
 }
 .task-head {
   display: flex;

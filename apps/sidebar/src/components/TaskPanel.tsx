@@ -7,13 +7,15 @@ interface Props {
   token: string;
   wx: WxAgent;
   externalUserId: string;
+  /** 任务数上报（tab bar badge 用） */
+  onCount?: (n: number) => void;
 }
 
 /**
  * 待跟进面板（F7 / mvp.md 步骤 5）：生命周期任务置顶提醒
  * 生成 AI 跟进话术 → 一键发送（企微客户端人工确认，P1 红线内）→ 完成上报
  */
-export default function TaskPanel({ token, wx, externalUserId }: Props) {
+export default function TaskPanel({ token, wx, externalUserId, onCount }: Props) {
   const [tasks, setTasks] = useState<CopilotTaskBrief[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -25,6 +27,11 @@ export default function TaskPanel({ token, wx, externalUserId }: Props) {
   };
 
   useEffect(refresh, [token, externalUserId]);
+
+  // 待办数上报（tab badge）；列表为空/加载失败按 0 计
+  useEffect(() => {
+    if (tasks !== null) onCount?.(tasks.length);
+  }, [tasks, onCount]);
 
   if (tasks === null) return null; // 加载中不占位
   if (tasks.length === 0) return null;
@@ -100,18 +107,26 @@ export default function TaskPanel({ token, wx, externalUserId }: Props) {
     return Math.max(0, Math.floor((Date.now() - new Date(t.fulfilledAt).getTime()) / 86_400_000));
   };
 
+  /** 卡片标题：复购任务带商品名，通用任务显示标题 */
+  const taskTitle = (t: CopilotTaskBrief): string => {
+    if (t.taskType === 'REPURCHASE') {
+      return `复购跟进${t.productName ? ` · ${t.productName}` : ''}`;
+    }
+    return t.taskLabel ?? t.title ?? '跟进提醒';
+  };
+
   return (
-    <section className="section tasks">
-      <h3>📌 待跟进</h3>
+    <section className="section">
+      <h3>待跟进</h3>
       {tasks.map((t) => {
         const days = daysAgo(t);
         return (
           <div key={t.id} className="task-card">
             <div className="task-head">
-              <span className="task-title">
-                复购跟进{t.productName ? ` · ${t.productName}` : ''}
+              <span className="task-title">{taskTitle(t)}</span>
+              <span className="task-meta">
+                {t.taskType === 'REPURCHASE' && days !== null ? `已购 ${days} 天` : ''}
               </span>
-              <span className="task-meta">{days !== null ? `已购 ${days} 天` : ''}</span>
             </div>
             {t.suggestText ? (
               <>
