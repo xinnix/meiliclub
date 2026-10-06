@@ -373,6 +373,7 @@ export const UpdateContactSchema = z.object({
   intentLevel: IntentLevelSchema.optional(),
   userId: z.string().nullable().optional(),
   externalUserId: z.string().nullable().optional(),
+  ownerEmployeeId: z.string().max(50).nullable().optional(), // 归属销售（任务派单依据）
   tags: z
     .array(
       z.object({
@@ -856,15 +857,42 @@ export type CopilotStrategy = z.infer<typeof CopilotStrategySchema>;
 export type CreateSendEventInput = z.infer<typeof CreateSendEventSchema>;
 
 // ============================================
-// CopilotTask Schemas（F7 生命周期任务引擎 / mvp.md 步骤 5）
+// CopilotTask Schemas（销售任务引擎，F7 泛化：
+// 系统事件/admin 手建 → 派给归属销售 → 侧边栏跟进，P1 红线内人工发送）
+// 枚举值与 schema.prisma 的 CopilotTaskType/CopilotTaskSourceType/CopilotTaskStatus 对齐
 // ============================================
 
-export const CopilotTaskTypeSchema = z.enum(['REPURCHASE']);
+export const CopilotTaskTypeSchema = z.enum(['REPURCHASE', 'FOLLOW_UP']);
+
+export const CopilotTaskSourceTypeSchema = z.enum(['ORDER', 'ADMIN_MANUAL']);
 
 export const CopilotTaskStatusSchema = z.enum(['PENDING', 'DONE', 'DISMISSED', 'EXPIRED']);
 
+/** 任务类型展示元数据（三端共用：sidebar 卡片标题 / admin 列与表单） */
+export const COPILOT_TASK_TYPE_META: Record<string, { label: string }> = {
+  REPURCHASE: { label: '复购跟进' },
+  FOLLOW_UP: { label: '跟进提醒' },
+};
+
+/** 触发源展示元数据（admin 列表「来源」列） */
+export const COPILOT_TASK_SOURCE_META: Record<string, { label: string }> = {
+  ORDER: { label: '订单发货' },
+  ADMIN_MANUAL: { label: '手动创建' },
+};
+
+/** admin 手建任务入参（派单一律从 Contact.owner 解析，不直传 assignee） */
+export const CreateCopilotTaskSchema = z.object({
+  contactId: z.string().min(1, 'contactId 不能为空'),
+  taskType: CopilotTaskTypeSchema,
+  title: z.string().min(1, '任务标题不能为空').max(100),
+  triggerAt: z.coerce.date().optional(), // 留空 = 立即到期
+  note: z.string().max(2000).nullable().optional(),
+});
+
 export type CopilotTaskType = z.infer<typeof CopilotTaskTypeSchema>;
+export type CopilotTaskSourceType = z.infer<typeof CopilotTaskSourceTypeSchema>;
 export type CopilotTaskStatus = z.infer<typeof CopilotTaskStatusSchema>;
+export type CreateCopilotTaskInput = z.infer<typeof CreateCopilotTaskSchema>;
 
 // ============================================
 // LlmConfig Schemas（LLM 接入实体：apiUrl/apiKey/model 三件套，供 AI 场景选择）

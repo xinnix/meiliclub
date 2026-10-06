@@ -26,32 +26,32 @@ model Admin {
   deletedAt     DateTime?
 
   // 关联
-  refreshTokens AdminRefreshToken[]
-  roles         AdminRole[]
-  wecomConfigCreatedBy WecomConfig[] @relation("WecomConfigCreatedBy")
-  wecomConfigUpdatedBy WecomConfig[] @relation("WecomConfigUpdatedBy")
-  productCreatedBy Product[] @relation("ProductCreatedBy")
-  productUpdatedBy Product[] @relation("ProductUpdatedBy")
-  giftCreatedBy Gift[] @relation("GiftCreatedBy")
-  giftUpdatedBy Gift[] @relation("GiftUpdatedBy")
-  membershipLevelCreatedBy MembershipLevel[] @relation("MembershipLevelCreatedBy")
-  membershipLevelUpdatedBy MembershipLevel[] @relation("MembershipLevelUpdatedBy")
-  liveCodesCreatedBy LiveCode[] @relation("LiveCodeCreatedBy")
-  employeeCreatedBy Employee[] @relation("EmployeeCreatedBy")
-  employeeUpdatedBy Employee[] @relation("EmployeeUpdatedBy")
-  systemSettingUpdatedBy SystemSetting[] @relation("SystemSettingUpdatedBy")
-  knowledgeNodeCreatedBy KnowledgeNode[] @relation("KnowledgeNodeCreatedBy")
-  knowledgeNodeUpdatedBy KnowledgeNode[] @relation("KnowledgeNodeUpdatedBy")
-  couponTemplateCreatedBy CouponTemplate[] @relation("CouponTemplateCreatedBy")
-  couponTemplateUpdatedBy CouponTemplate[] @relation("CouponTemplateUpdatedBy")
-  articleCreatedBy Article[] @relation("ArticleCreatedBy")
-  articleUpdatedBy Article[] @relation("ArticleUpdatedBy")
-  agentProfileCreatedBy AgentProfile[] @relation("AgentProfileCreatedBy")
-  agentProfileUpdatedBy AgentProfile[] @relation("AgentProfileUpdatedBy")
-  llmConfigCreatedBy LlmConfig[] @relation("LlmConfigCreatedBy")
-  llmConfigUpdatedBy LlmConfig[] @relation("LlmConfigUpdatedBy")
-  momentDraftCreatedBy MomentDraft[] @relation("MomentDraftCreatedBy")
-  momentDraftUpdatedBy MomentDraft[] @relation("MomentDraftUpdatedBy")
+  refreshTokens            AdminRefreshToken[]
+  roles                    AdminRole[]
+  wecomConfigCreatedBy     WecomConfig[]       @relation("WecomConfigCreatedBy")
+  wecomConfigUpdatedBy     WecomConfig[]       @relation("WecomConfigUpdatedBy")
+  productCreatedBy         Product[]           @relation("ProductCreatedBy")
+  productUpdatedBy         Product[]           @relation("ProductUpdatedBy")
+  giftCreatedBy            Gift[]              @relation("GiftCreatedBy")
+  giftUpdatedBy            Gift[]              @relation("GiftUpdatedBy")
+  membershipLevelCreatedBy MembershipLevel[]   @relation("MembershipLevelCreatedBy")
+  membershipLevelUpdatedBy MembershipLevel[]   @relation("MembershipLevelUpdatedBy")
+  liveCodesCreatedBy       LiveCode[]          @relation("LiveCodeCreatedBy")
+  employeeCreatedBy        Employee[]          @relation("EmployeeCreatedBy")
+  employeeUpdatedBy        Employee[]          @relation("EmployeeUpdatedBy")
+  systemSettingUpdatedBy   SystemSetting[]     @relation("SystemSettingUpdatedBy")
+  knowledgeNodeCreatedBy   KnowledgeNode[]     @relation("KnowledgeNodeCreatedBy")
+  knowledgeNodeUpdatedBy   KnowledgeNode[]     @relation("KnowledgeNodeUpdatedBy")
+  couponTemplateCreatedBy  CouponTemplate[]    @relation("CouponTemplateCreatedBy")
+  couponTemplateUpdatedBy  CouponTemplate[]    @relation("CouponTemplateUpdatedBy")
+  articleCreatedBy         Article[]           @relation("ArticleCreatedBy")
+  articleUpdatedBy         Article[]           @relation("ArticleUpdatedBy")
+  agentProfileCreatedBy    AgentProfile[]      @relation("AgentProfileCreatedBy")
+  agentProfileUpdatedBy    AgentProfile[]      @relation("AgentProfileUpdatedBy")
+  llmConfigCreatedBy       LlmConfig[]         @relation("LlmConfigCreatedBy")
+  llmConfigUpdatedBy       LlmConfig[]         @relation("LlmConfigUpdatedBy")
+  momentDraftCreatedBy     MomentDraft[]       @relation("MomentDraftCreatedBy")
+  momentDraftUpdatedBy     MomentDraft[]       @relation("MomentDraftUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -87,12 +87,12 @@ model User {
   totalPaidFen  Int @default(0) @map("total_paid_fen") // 累计消费（会员等级匹配依据）
 
   // 关联
-  refreshTokens UserRefreshToken[]
-  addresses     Address[]
-  orders        Order[]
-  contacts      Contact[]
-  ledgers       PointsLedger[]
-  claimedCoupons Coupon[] @relation("CouponClaimedUser")
+  refreshTokens  UserRefreshToken[]
+  addresses      Address[]
+  orders         Order[]
+  contacts       Contact[]
+  ledgers        PointsLedger[]
+  claimedCoupons Coupon[]           @relation("CouponClaimedUser")
 
   @@index([openid])
   @@index([email])
@@ -105,14 +105,14 @@ model User {
 // 角色模型 (仅用于 Admin)
 // ============================================
 model Role {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  slug        String   @unique
+  id          String    @id @default(cuid())
+  name        String    @unique
+  slug        String    @unique
   description String?
-  level       Int      @default(0)
-  isSystem    Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  level       Int       @default(0)
+  isSystem    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
 
   // 关联
@@ -128,11 +128,11 @@ model Role {
 // 权限模型
 // ============================================
 model Permission {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   resource    String
   action      String
   description String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
   deletedAt   DateTime?
 
   // 关联
@@ -245,8 +245,8 @@ model WecomConfig {
   // 关联
   messages  WecomMessage[]
   events    WecomEvent[]
-  createdBy Admin? @relation("WecomConfigCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin? @relation("WecomConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy Admin?         @relation("WecomConfigCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?         @relation("WecomConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([corpId])
   @@index([isActive])
@@ -426,9 +426,16 @@ enum ArticleStatus {
   OFFLINE // 已下线
 }
 
-// 生命周期任务类型（F7 / mvp.md 步骤 5）
+// 销售任务类型（通用任务引擎：系统事件生成 + admin 手建，派单归属销售）
 enum CopilotTaskType {
   REPURCHASE // 复购跟进（空瓶期唤醒）
+  FOLLOW_UP // 通用跟进（admin 手建/销售待办）
+}
+
+// 销售任务触发源（sourceId 存触发对象 id；与 taskType 联合唯一防重）
+enum CopilotTaskSourceType {
+  ORDER // 订单履约触发
+  ADMIN_MANUAL // admin 手动创建
 }
 
 enum CopilotTaskStatus {
@@ -469,16 +476,18 @@ model Contact {
   lastActiveAt    DateTime      @default(now()) @map("last_active_at")
   convertedAt     DateTime?     @map("converted_at")
   paidAmountFen   Int?          @map("paid_amount_fen") // 企微侧客户画像口径（有 contactId 的订单累计）
+  ownerEmployeeId String?       @map("owner_employee_id") // 归属销售（admin 手工维护；任务派单依据）
   tags            Json          @default("[]") // 语义标签 [{name,source,refId,at}]，双写 SSOT
   metadata        Json? // 公域订单属性 / 活码归因缓存
   createdAt       DateTime      @default(now()) @map("created_at")
   updatedAt       DateTime      @updatedAt @map("updated_at")
 
-  sessions        ConversationSession[]
-  orders          Order[]
-  coupons         Coupon[]
-  copilotTasks    CopilotTask[]
-  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sessions     ConversationSession[]
+  orders       Order[]
+  coupons      Coupon[]
+  copilotTasks CopilotTask[]
+  user         User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  owner        Employee?             @relation(fields: [ownerEmployeeId], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([intentLevel])
@@ -486,6 +495,7 @@ model Contact {
   @@index([utmSource])
   @@index([userId])
   @@index([externalUserId])
+  @@index([ownerEmployeeId])
   @@map("contacts")
 }
 
@@ -506,7 +516,7 @@ model PointsLedger {
   metadata       Json?
   createdAt      DateTime @default(now()) @map("created_at")
 
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([reasonCode])
@@ -553,7 +563,7 @@ model SendEvent {
   strategy        CopilotStrategy? // 采纳的策略
   msgType         String           @map("msg_type") // text | miniprogram
   adopted         Boolean          @default(true) // 复制视为弱采纳（false）
-  contentSnapshot String?          @db.Text @map("content_snapshot")
+  contentSnapshot String?          @map("content_snapshot") @db.Text
   sentAt          DateTime         @default(now()) @map("sent_at")
 
   @@index([memberUserId])
@@ -588,21 +598,21 @@ model PastedConversation {
 // 对话会话 (ConversationSession)
 // ============================================
 model ConversationSession {
-  id              String        @id @default(cuid())
-  contactId       String        @map("contact_id")
-  openKfId        String        @map("open_kf_id")
-  sessionKey      String        @unique @map("session_key")
-  state           SessionState  @default(GREETING)
-  intentLevel     IntentLevel   @default(UNKNOWN) @map("intent_level")
-  turnCount       Int           @default(0) @map("turn_count")
-  resetAt         DateTime?     @map("reset_at")
-  lastActiveAt    DateTime      @default(now()) @map("last_active_at")
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
+  id           String       @id @default(cuid())
+  contactId    String       @map("contact_id")
+  openKfId     String       @map("open_kf_id")
+  sessionKey   String       @unique @map("session_key")
+  state        SessionState @default(GREETING)
+  intentLevel  IntentLevel  @default(UNKNOWN) @map("intent_level")
+  turnCount    Int          @default(0) @map("turn_count")
+  resetAt      DateTime?    @map("reset_at")
+  lastActiveAt DateTime     @default(now()) @map("last_active_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
 
-  contact         Contact       @relation(fields: [contactId], references: [id])
-  messages        ConversationMessage[]
-  orders          Order[]
+  contact  Contact               @relation(fields: [contactId], references: [id])
+  messages ConversationMessage[]
+  orders   Order[]
 
   @@index([contactId])
   @@index([openKfId])
@@ -615,26 +625,26 @@ model ConversationSession {
 // 对话消息 (ConversationMessage)
 // ============================================
 model ConversationMessage {
-  id                    String        @id @default(cuid())
-  sessionId             String        @map("session_id")
-  role                  MessageRole
-  type                  MessageType   @default(TEXT)
-  origin                MessageOrigin @default(CUSTOMER)
-  content               String        @db.Text
-  kfMsgId               String?       @unique @map("kf_msg_id")
-  openKfId              String?       @map("open_kf_id")
-  externalUserId        String?       @map("external_user_id")
-  servicerUserId        String?       @map("servicer_user_id")
-  sendTime              DateTime?     @map("send_time")
-  aiIntentLevel         IntentLevel?  @map("ai_intent_level")
-  aiConfidence          Float?        @map("ai_confidence")
-  sendPaymentCard       Boolean       @default(false) @map("send_payment_card")
-  recommendedProductId  String?       @map("recommended_product_id")
-  escalationReason      String?       @map("escalation_reason")
-  internalNote          String?       @db.Text @map("internal_note")
-  createdAt             DateTime      @default(now()) @map("created_at")
+  id                   String        @id @default(cuid())
+  sessionId            String        @map("session_id")
+  role                 MessageRole
+  type                 MessageType   @default(TEXT)
+  origin               MessageOrigin @default(CUSTOMER)
+  content              String        @db.Text
+  kfMsgId              String?       @unique @map("kf_msg_id")
+  openKfId             String?       @map("open_kf_id")
+  externalUserId       String?       @map("external_user_id")
+  servicerUserId       String?       @map("servicer_user_id")
+  sendTime             DateTime?     @map("send_time")
+  aiIntentLevel        IntentLevel?  @map("ai_intent_level")
+  aiConfidence         Float?        @map("ai_confidence")
+  sendPaymentCard      Boolean       @default(false) @map("send_payment_card")
+  recommendedProductId String?       @map("recommended_product_id")
+  escalationReason     String?       @map("escalation_reason")
+  internalNote         String?       @map("internal_note") @db.Text
+  createdAt            DateTime      @default(now()) @map("created_at")
 
-  session               ConversationSession @relation(fields: [sessionId], references: [id])
+  session ConversationSession @relation(fields: [sessionId], references: [id])
 
   @@index([sessionId])
   @@index([role])
@@ -662,30 +672,30 @@ model KfSyncCursor {
 // 产品模型 (Product)
 // ============================================
 model Product {
-  id                String        @id @default(cuid())
-  name              String
-  slug              String        @unique
-  description       String?       @db.Text
-  shortDescription  String?       @db.Text @map("short_description")
-  coverImage        String?       @map("cover_image")
-  images            String[]      @default([])
-  category          String?
-  priceFen          Int           @map("price_fen")
-  originalPriceFen  Int?          @map("original_price_fen")
-  billingCycle      BillingCycle  @default(ONE_TIME) @map("billing_cycle")
-  features          Json          @default("[]")
-  trialDays         Int?          @map("trial_days")
-  status            ProductStatus @default(DRAFT)
-  sort              Int           @default(0)
-  createdById       String?       @map("created_by_id")
-  updatedById       String?       @map("updated_by_id")
-  createdAt         DateTime      @default(now()) @map("created_at")
-  updatedAt         DateTime      @updatedAt @map("updated_at")
-  deletedAt         DateTime?     @map("deleted_at")
+  id               String        @id @default(cuid())
+  name             String
+  slug             String        @unique
+  description      String?       @db.Text
+  shortDescription String?       @map("short_description") @db.Text
+  coverImage       String?       @map("cover_image")
+  images           String[]      @default([])
+  category         String?
+  priceFen         Int           @map("price_fen")
+  originalPriceFen Int?          @map("original_price_fen")
+  billingCycle     BillingCycle  @default(ONE_TIME) @map("billing_cycle")
+  features         Json          @default("[]")
+  trialDays        Int?          @map("trial_days")
+  status           ProductStatus @default(DRAFT)
+  sort             Int           @default(0)
+  createdById      String?       @map("created_by_id")
+  updatedById      String?       @map("updated_by_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+  deletedAt        DateTime?     @map("deleted_at")
 
-  createdBy Admin?  @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin?  @relation("ProductUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  orders    Order[]
+  createdBy       Admin?           @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy       Admin?           @relation("ProductUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  orders          Order[]
   couponTemplates CouponTemplate[]
 
   @@index([slug])
@@ -789,13 +799,12 @@ model Order {
   createdAt         DateTime    @default(now()) @map("created_at")
   updatedAt         DateTime    @updatedAt @map("updated_at")
 
-  contact  Contact?             @relation(fields: [contactId], references: [id])
-  user     User?                @relation(fields: [userId], references: [id])
-  product  Product?             @relation(fields: [productId], references: [id])
-  gift     Gift?                @relation(fields: [giftId], references: [id])
-  coupon   Coupon?              @relation(fields: [couponId], references: [id])
-  session  ConversationSession? @relation(fields: [sessionId], references: [id])
-  copilotTasks CopilotTask[]
+  contact Contact?             @relation(fields: [contactId], references: [id])
+  user    User?                @relation(fields: [userId], references: [id])
+  product Product?             @relation(fields: [productId], references: [id])
+  gift    Gift?                @relation(fields: [giftId], references: [id])
+  coupon  Coupon?              @relation(fields: [couponId], references: [id])
+  session ConversationSession? @relation(fields: [sessionId], references: [id])
 
   @@index([contactId])
   @@index([userId])
@@ -823,7 +832,7 @@ model LiveCode {
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
 
-  createdBy          Admin?         @relation("LiveCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy Admin? @relation("LiveCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([createdById])
@@ -836,10 +845,10 @@ model LiveCode {
 // ============================================
 model Employee {
   id                 String   @id @default(cuid())
-  name               String   // 姓名
-  title              String?  // 职务（如「资深销售顾问」）
+  name               String // 姓名
+  title              String? // 职务（如「资深销售顾问」）
   bio                String?  @db.Text // 一句话简介
-  avatar             String?  // 头像 URL（管理端上传）
+  avatar             String? // 头像 URL（管理端上传）
   wecomUserid        String   @unique @map("wecom_userid") // 企微成员 userid，生成「联系我」二维码的依据
   qrUrl              String?  @map("qr_url") // 活码二维码 URL（lazy 生成后缓存）
   contactWayConfigId String?  @map("contact_way_config_id") // 企微 contact_way config_id
@@ -852,6 +861,9 @@ model Employee {
 
   createdBy Admin? @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  ownedContacts Contact[] // 归属客户（admin 手工维护）
+  assignedTasks CopilotTask[] @relation("CopilotTaskAssignee") // 派单的销售任务
 
   @@index([isActive, sort])
   @@map("employees")
@@ -884,16 +896,16 @@ model Address {
 // Landing 页访问统计 (LandingPageView)
 // ============================================
 model LandingPageView {
-  id         String   @id @default(cuid())
-  path       String   @db.VarChar(255)
-  referrer   String?  @db.VarChar(512)
-  utmSource  String?  @db.VarChar(128) @map("utm_source")
-  utmMedium  String?  @db.VarChar(128) @map("utm_medium")
-  utmCampaign String? @db.VarChar(128) @map("utm_campaign")
-  sessionId  String?  @db.VarChar(64) @map("session_id")
-  userAgent  String?  @db.VarChar(512) @map("user_agent")
-  ipHash     String?  @db.VarChar(64) @map("ip_hash")
-  createdAt  DateTime @default(now()) @map("created_at")
+  id          String   @id @default(cuid())
+  path        String   @db.VarChar(255)
+  referrer    String?  @db.VarChar(512)
+  utmSource   String?  @map("utm_source") @db.VarChar(128)
+  utmMedium   String?  @map("utm_medium") @db.VarChar(128)
+  utmCampaign String?  @map("utm_campaign") @db.VarChar(128)
+  sessionId   String?  @map("session_id") @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(512)
+  ipHash      String?  @map("ip_hash") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at")
 
   @@index([createdAt])
   @@index([path])
@@ -970,10 +982,10 @@ model CouponTemplate {
   updatedAt   DateTime             @updatedAt @map("updated_at")
   deletedAt   DateTime?            @map("deleted_at")
 
-  product   Product @relation(fields: [productId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id])
   coupons   Coupon[]
-  createdBy Admin?  @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin?  @relation("CouponTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy Admin?   @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?   @relation("CouponTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([productId])
@@ -1008,30 +1020,34 @@ model Coupon {
 }
 
 // ============================================
-// 生命周期跟进任务 (CopilotTask) —— F7 任务引擎 / mvp.md 步骤 5
-// 订单履约（COMPLETED）后按 Offset 天数生成销售跟进任务：
-// 侧边栏「待跟进」置顶 + AI 复购话术（发送走人工确认，P1 红线内）
+// 销售任务 (CopilotTask) —— 通用任务引擎（F7 泛化）
+// 系统事件（订单履约等）/ admin 手建 → 生成任务派给归属销售：
+// 侧边栏「待跟进」置顶 + AI 跟进话术（发送走人工确认，P1 红线内）
 // ============================================
 model CopilotTask {
-  id            String            @id @default(cuid())
-  contactId     String            @map("contact_id")
-  assigneeId    String?           @map("assignee_id") // 处理销售的企微 userid（完成时回填）
-  taskType      CopilotTaskType   @default(REPURCHASE) @map("task_type")
-  status        CopilotTaskStatus @default(PENDING)
-  sourceOrderId String?           @map("source_order_id") // 触发订单；与 taskType 联合唯一防重
-  payload       Json? // 任务上下文 + 话术缓存 {orderNo, productName, totalAmountFen, suggestText?}
-  triggerAt     DateTime          @map("trigger_at") // 触发时间 = 履约时间 + 偏移天数
-  doneAt        DateTime?         @map("done_at")
-  createdAt     DateTime          @default(now()) @map("created_at")
-  updatedAt     DateTime          @updatedAt @map("updated_at")
+  id         String                 @id @default(cuid())
+  contactId  String                 @map("contact_id")
+  assigneeId String?                @map("assignee_id") // 派单归属销售（创建时解析 Contact.owner，Employee.id）
+  handledBy  String?                @map("handled_by") // 实际处理人（完成时回填：企微 userid 或 admin:<id>，审计快照）
+  taskType   CopilotTaskType        @default(REPURCHASE) @map("task_type")
+  status     CopilotTaskStatus      @default(PENDING)
+  sourceType CopilotTaskSourceType? @map("source_type") // 触发源类型；与 sourceId/taskType 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
+  sourceId   String?                @map("source_id") // 触发对象 id（如订单 id）
+  title      String? // 任务标题（FOLLOW_UP 必填；空则前端按类型 label 渲染）
+  payload    Json? // 任务上下文 + 话术缓存 {orderNo, productName, totalAmountFen, fulfilledAt, note?, suggestText?}
+  triggerAt  DateTime               @map("trigger_at") // 触发时间 = 履约时间 + 偏移天数
+  doneAt     DateTime?              @map("done_at")
+  createdAt  DateTime               @default(now()) @map("created_at")
+  updatedAt  DateTime               @updatedAt @map("updated_at")
   // 跟进任务是销售动作记录，不设软删（对齐 SendEvent 流水语义）
 
-  contact     Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  sourceOrder Order?  @relation(fields: [sourceOrderId], references: [id])
+  contact  Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  assignee Employee? @relation("CopilotTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
 
-  @@unique([sourceOrderId, taskType])
+  @@unique([sourceType, sourceId, taskType])
   @@index([status, triggerAt])
   @@index([contactId])
+  @@index([assigneeId, status])
   @@map("copilot_tasks")
 }
 
@@ -1052,8 +1068,8 @@ model LlmConfig {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  createdBy Admin? @relation("LlmConfigCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin? @relation("LlmConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy     Admin?         @relation("LlmConfigCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy     Admin?         @relation("LlmConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   agentProfiles AgentProfile[]
 
   @@map("llm_configs")
@@ -1066,23 +1082,23 @@ model LlmConfig {
 // 场景可关联 LlmConfig 接入（空 = 用全局平台参数）
 // ============================================
 model AgentProfile {
-  id             String   @id @default(cuid())
-  sceneKey       String   @unique @map("scene_key") // 程序枚举：kf_reception / welcome_msg / copilot_copy / contact_tags / moment_post（shared AgentProfileSceneKeySchema）
-  name           String // 展示名
-  enabled        Boolean  @default(true)
-  personaPrompt  String?  @map("persona_prompt") @db.Text // 人设叠加段；空 = 不叠加（KF 场景 append 在协议骨架尾部）
-  fallbackText   String?  @map("fallback_text") @db.Text // 兜底模板，支持 {{nickname}} {{skuNames}} {{channel}} 变量
-  llmModel       String?  @map("llm_model") // 空 = 用关联 LlmConfig.model，再退全局 LLM_MODEL
-  llmTemperature Float?   @map("llm_temperature") // 空 = 调用方默认
+  id              String   @id @default(cuid())
+  sceneKey        String   @unique @map("scene_key") // 程序枚举：kf_reception / welcome_msg / copilot_copy / contact_tags / moment_post（shared AgentProfileSceneKeySchema）
+  name            String // 展示名
+  enabled         Boolean  @default(true)
+  personaPrompt   String?  @map("persona_prompt") @db.Text // 人设叠加段；空 = 不叠加（KF 场景 append 在协议骨架尾部）
+  fallbackText    String?  @map("fallback_text") @db.Text // 兜底模板，支持 {{nickname}} {{skuNames}} {{channel}} 变量
+  llmModel        String?  @map("llm_model") // 空 = 用关联 LlmConfig.model，再退全局 LLM_MODEL
+  llmTemperature  Float?   @map("llm_temperature") // 空 = 调用方默认
   thinkingEnabled Boolean? @map("thinking_enabled") // 思考开关：null = 跟随模型默认；true = thinking enabled；false = thinking disabled（API: thinking.type）
-  llmConfigId    String?  @map("llm_config_id") // 关联 LLM 接入；空 = 用全局 LLM_API_URL/KEY
-  createdById    String?  @map("created_by_id")
-  updatedById    String?  @map("updated_by_id")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  llmConfigId     String?  @map("llm_config_id") // 关联 LLM 接入；空 = 用全局 LLM_API_URL/KEY
+  createdById     String?  @map("created_by_id")
+  updatedById     String?  @map("updated_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
 
-  createdBy Admin? @relation("AgentProfileCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin? @relation("AgentProfileUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy Admin?     @relation("AgentProfileCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?     @relation("AgentProfileUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   llmConfig LlmConfig? @relation(fields: [llmConfigId], references: [id], onDelete: SetNull)
 
   @@map("agent_profiles")
