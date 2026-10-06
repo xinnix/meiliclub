@@ -131,11 +131,14 @@ export class SidebarClientController {
     return this.couponService.listTemplates();
   }
 
-  /** 待跟进任务列表（F7：到期 PENDING 任务，附已缓存话术） */
+  /** 待跟进任务列表（销售任务引擎：到期 PENDING，派单任务仅归属销售可见） */
   @Get('tasks')
-  tasks(@Query('externalUserId') externalUserId: string) {
+  tasks(
+    @Query('externalUserId') externalUserId: string,
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
     if (!externalUserId) throw new BadRequestException('缺少 externalUserId');
-    return this.taskService.listTasks(externalUserId);
+    return this.taskService.listTasks(externalUserId, member);
   }
 
   /** 生成复购跟进话术（缓存到任务；force=true 换一条） */

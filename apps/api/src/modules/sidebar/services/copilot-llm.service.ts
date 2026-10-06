@@ -250,29 +250,46 @@ ${productsText}${knowledgeSection}
   }
 
   /**
-   * 复购跟进话术（非流式单条）——F7 任务引擎：任务到期后销售点击生成
-   * 场景是主动触达（非响应咨询），独立于 3 策略链路
+   * 跟进话术（非流式单条）——销售任务引擎：任务到期后销售点击生成
+   * 场景是主动触达（非响应咨询），独立于 3 策略链路；
+   * prompt 按任务类型分支：REPURCHASE 复购空瓶关怀 / 其他通用跟进
    */
   async generateFollowupText(
     ctx: CopilotContext,
-    task: { productName?: string | null; daysSinceFulfilled?: number },
+    task: {
+      taskType?: string;
+      productName?: string | null;
+      daysSinceFulfilled?: number;
+      title?: string | null;
+      note?: string | null;
+    },
     knowledgeText?: string,
   ): Promise<string> {
     const resolved = await this.agentResolver.resolve('copilot_copy');
     const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
     if (!apiUrl || !apiKey) throw new Error('LLM 未配置');
 
+    const isRepurchase = task.taskType !== 'FOLLOW_UP';
     const productsText = await this.loadProductsText();
     const content = await this.llmClient.chat({
       systemPrompt: this.withPersona(
-        this.buildFollowupPrompt(productsText, knowledgeText),
+        isRepurchase
+          ? this.buildRepurchaseFollowupPrompt(productsText, knowledgeText)
+          : this.buildGenericFollowupPrompt(
+              task.title ?? null,
+              task.note ?? null,
+              productsText,
+              knowledgeText,
+            ),
         resolved.personaPrompt,
       ),
       userContent: [
         this.describeContext(ctx),
-        task.productName
-          ? `跟进背景：客户约 ${task.daysSinceFulfilled ?? '?'} 天前购买了「${task.productName}」，现在进入复用/空瓶期`
-          : '跟进背景：客户此前有过成交，现在做复购关怀',
+        isRepurchase
+          ? task.productName
+            ? `跟进背景：客户约 ${task.daysSinceFulfilled ?? '?'} 天前购买了「${task.productName}」，现在进入复用/空瓶期`
+            : '跟进背景：客户此前有过成交，现在做复购关怀'
+          : `跟进背景：${task.title ?? '通用跟进'}${task.note ? `。备注：${task.note}` : ''}`,
       ].join('\n\n'),
       model,
       thinkingParam: thinking,
@@ -287,7 +304,8 @@ ${productsText}${knowledgeSection}
     return trimmed;
   }
 
-  private buildFollowupPrompt(productsText: string, knowledgeText?: string): string {
+  /** 复购跟进 prompt（REPURCHASE 专属：空瓶期关怀 → 自然引导复购） */
+  private buildRepurchaseFollowupPrompt(productsText: string, knowledgeText?: string): string {
     const knowledgeSection = knowledgeText ? `\n${knowledgeText}` : '';
     return `你是企业微信里的销售助手，正在为销售生成一条「复购跟进」话术：客户此前买过产品，现已进入复用/空瓶期，主动关怀并自然引导复购。
 
@@ -298,6 +316,29 @@ ${productsText}${knowledgeSection}
 - 只输出发给客户的话术正文（纯文本，不要 JSON、不要解释、不要引号包裹）
 - 2-4 句话，先关怀使用感受（如"用得怎么样啦"），再自然带出续购/搭配理由
 - 语气像熟悉的顾问朋友，不硬推销；只推荐上方目录中的产品，不编造价格
+- 直接输出话术，不要任何前缀`;
+  }
+
+  /** 通用跟进 prompt（FOLLOW_UP：围绕任务标题/备注做关怀式触达，可自然带产品） */
+  private buildGenericFollowupPrompt(
+    title: string | null,
+    note: string | null,
+    productsText: string,
+    knowledgeText?: string,
+  ): string {
+    const knowledgeSection = knowledgeText ? `\n${knowledgeText}` : '';
+    return `你是企业微信里的销售助手，正在为销售生成一条「跟进提醒」话术。这是销售给客户的主动关怀触达，目标是维持关系、推进任务意图，可以自然带出合适的产品，但不硬推销。
+
+## 任务意图
+标题：${title ?? '通用跟进'}${note ? `\n备注：${note}` : ''}
+
+## 可推荐的产品（供自然带出，非必须）
+${productsText}${knowledgeSection}
+
+## 要求
+- 只输出发给客户的话术正文（纯文本，不要 JSON、不要解释、不要引号包裹）
+- 2-4 句话，围绕任务意图自然展开（如关怀近况、提醒事项、邀约沟通），不生硬
+- 语气像熟悉的顾问朋友；提及产品时只推荐上方目录中的产品，不编造价格
 - 直接输出话术，不要任何前缀`;
   }
 

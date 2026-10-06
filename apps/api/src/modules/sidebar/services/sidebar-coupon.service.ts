@@ -3,7 +3,7 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { resolveServerUrl } from '../../../shared/utils/file-url';
-import { resolveWecomCardImgUrl } from '../../../shared/utils/wecom-card';
+import { getDefaultCardCoverUrl } from '../../../shared/utils/wecom-card';
 
 const TOKEN_RETRY_LIMIT = 3;
 
@@ -89,11 +89,8 @@ export class SidebarCouponService {
       card: {
         appid,
         title: `专属好礼：${template.product.name}`,
-        // 企微要求可加载的网络图片，死链/开发机地址整卡报 invalid miniprogram info
-        imgUrl: resolveWecomCardImgUrl(
-          template.product.coverImage,
-          resolveServerUrl(this.settings),
-        ),
+        // 企微卡片一律用默认封面（商品 cover_image 多为开发机地址，发卡必失败）
+        imgUrl: getDefaultCardCoverUrl(resolveServerUrl(this.settings)),
         page: `pages/coupon/redeem.html?token=${coupon.token}`,
       },
     };

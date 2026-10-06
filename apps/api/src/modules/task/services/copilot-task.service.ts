@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
@@ -10,6 +10,17 @@ const TASK_EXPIRE_AFTER_DAYS = 30;
 const REPURCHASE_OFFSET_DAYS_DEFAULT = 35;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 任务创建入参（通用入口：系统事件钩子 / admin 手建共用） */
+export interface CreateCopilotTaskInput {
+  contactId: string;
+  taskType: 'REPURCHASE' | 'FOLLOW_UP';
+  sourceType?: 'ORDER' | 'ADMIN_MANUAL' | null; // 与 sourceId 组成幂等键；null = 无触发源（手建可多条）
+  sourceId?: string | null;
+  title?: string | null;
+  payload?: Record<string, unknown>;
+  triggerAt?: Date;
+}
 
 /** 发货钩子的最小订单信息（OrderService 组装，productName 需 include） */
 export interface RepurchaseOrderInfo {
@@ -31,9 +42,54 @@ export class CopilotTaskService {
   ) {}
 
   /**
+   * 通用任务生成入口：解析 Contact 归属销售派单（无主 = assigneeId NULL，侧边栏全员可见兜底）。
+   * 幂等：[sourceType, sourceId, taskType] 联合唯一（仅自动触发源有），重复静默跳过；
+   * contact 不存在抛 NotFound（admin 手建需要 UI 反馈），其余异常向上抛。
+   */
+  async createTask(input: CreateCopilotTaskInput): Promise<{ id: string }> {
+    const contact = await this.prisma.contact.findUnique({
+      where: { id: input.contactId },
+      select: { id: true, ownerEmployeeId: true },
+    });
+    if (!contact) throw new NotFoundException('客户档案不存在');
+
+    try {
+      const task = await this.prisma.copilotTask.create({
+        data: {
+          contactId: input.contactId,
+          taskType: input.taskType,
+          sourceType: input.sourceType ?? null,
+          sourceId: input.sourceId ?? null,
+          title: input.title ?? null,
+          triggerAt: input.triggerAt ?? new Date(),
+          assigneeId: contact.ownerEmployeeId, // 派单：归属销售；无主留空
+          payload: (input.payload ?? {}) as any,
+        },
+      });
+      this.logger.log(
+        `销售任务已生成: ${input.taskType} contact=${input.contactId} assignee=${contact.ownerEmployeeId ?? '无主'}`,
+      );
+      return { id: task.id };
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        this.logger.log(`销售任务已存在，幂等跳过: ${input.taskType} source=${input.sourceId}`);
+        const existing = await this.prisma.copilotTask.findFirst({
+          where: {
+            taskType: input.taskType,
+            sourceType: input.sourceType ?? null,
+            sourceId: input.sourceId ?? null,
+          },
+          select: { id: true },
+        });
+        return { id: existing?.id ?? '' };
+      }
+      throw err;
+    }
+  }
+
+  /**
    * 订单履约钩子：发货完成（PAID→COMPLETED）后按偏移天数排期复购跟进任务。
    * 规则：WHEN Order_Fulfilled IF Lifecycle_Days > 0 THEN Schedule_Task(Offset_Days)。
-   * 幂等：[sourceOrderId, taskType] 联合唯一，重复调用静默跳过；
    * 失败只记日志不抛出——任务生成不应阻断发货主流程。
    */
   async createRepurchaseForOrder(order: RepurchaseOrderInfo): Promise<void> {
@@ -42,45 +98,57 @@ export class CopilotTaskService {
       const offsetDays = this.getOffsetDays();
       if (offsetDays <= 0) return;
 
-      await this.prisma.copilotTask.create({
-        data: {
-          contactId: order.contactId,
-          taskType: 'REPURCHASE',
-          sourceOrderId: order.id,
-          triggerAt: new Date(Date.now() + offsetDays * DAY_MS),
-          payload: {
-            orderNo: order.orderNo,
-            source: order.source,
-            productName: order.productName ?? null,
-            totalAmountFen: order.totalAmountFen,
-            fulfilledAt: new Date().toISOString(),
-          },
+      await this.createTask({
+        contactId: order.contactId,
+        taskType: 'REPURCHASE',
+        sourceType: 'ORDER',
+        sourceId: order.id,
+        triggerAt: new Date(Date.now() + offsetDays * DAY_MS),
+        payload: {
+          orderNo: order.orderNo,
+          source: order.source,
+          productName: order.productName ?? null,
+          totalAmountFen: order.totalAmountFen,
+          fulfilledAt: new Date().toISOString(),
         },
       });
       this.logger.log(`复购跟进任务已排期: 订单 ${order.orderNo} → ${offsetDays} 天后提醒`);
     } catch (err: any) {
-      if (err?.code === 'P2002') return; // 已生成过，幂等跳过
       this.logger.error(`复购任务生成失败: 订单 ${order.orderNo}, ${err?.message}`);
     }
   }
 
-  /** 到期待跟进列表（侧边栏「待跟进」置顶数据源） */
-  listDueForContact(contactId: string) {
+  /**
+   * 到期待跟进列表（侧边栏「待跟进」置顶数据源）。
+   * 可见性：派单任务仅归属销售可见，无主任务任何销售可见（谁接待谁跟进）。
+   */
+  listDueForContact(contactId: string, opts?: { assigneeId?: string | null }) {
+    const where: Record<string, unknown> = {
+      contactId,
+      status: 'PENDING',
+      triggerAt: { lte: new Date() },
+    };
+    if (opts?.assigneeId) {
+      where.OR = [{ assigneeId: null }, { assigneeId: opts.assigneeId }];
+    } else {
+      where.assigneeId = null; // 无法确认身份（非 Employee 白名单成员）→ 仅无主任务
+    }
     return this.prisma.copilotTask.findMany({
-      where: { contactId, status: 'PENDING', triggerAt: { lte: new Date() } },
+      where,
       orderBy: { triggerAt: 'asc' },
       take: 20,
     });
   }
 
   /**
-   * 完成/忽略任务（仅 PENDING 可流转，updateMany 条件更新保证并发安全）
+   * 完成/忽略任务（仅 PENDING 可流转，updateMany 条件更新保证并发安全）。
+   * handledBy = 实际处理人（企微 userid / admin:<id>），与派单归属 assigneeId 分离。
    */
-  async complete(taskId: string, action: 'sent' | 'dismissed', assigneeId: string) {
+  async complete(taskId: string, action: 'sent' | 'dismissed', handledBy: string) {
     const status = action === 'sent' ? 'DONE' : 'DISMISSED';
     const { count } = await this.prisma.copilotTask.updateMany({
       where: { id: taskId, status: 'PENDING' },
-      data: { status, assigneeId, doneAt: new Date() },
+      data: { status, handledBy, doneAt: new Date() },
     });
     if (count === 0) throw new Error('任务不存在或已处理');
     return { status };

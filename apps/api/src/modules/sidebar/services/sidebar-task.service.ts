@@ -4,6 +4,7 @@ import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { SidebarProfileService } from './sidebar-profile.service';
 import { CopilotLlmService } from './copilot-llm.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
+import { COPILOT_TASK_TYPE_META } from '@wesale/shared';
 
 interface MemberCtx {
   userId: string;
@@ -11,9 +12,9 @@ interface MemberCtx {
 }
 
 /**
- * 侧边栏「待跟进」任务面（F7 / mvp.md 步骤 5）
+ * 侧边栏「待跟进」任务面（销售任务引擎）
  * 任务数据归 CopilotTaskService（领域层），这里负责 Member 数据面的
- * 客户匹配（服务端反查防越权）、跟进话术生成与完成/忽略编排。
+ * 客户匹配（服务端反查防越权）、派单可见性、跟进话术生成与完成/忽略编排。
  */
 @Injectable()
 export class SidebarTaskService {
@@ -27,31 +28,35 @@ export class SidebarTaskService {
     private readonly knowledge: KnowledgeService,
   ) {}
 
-  /** 待跟进列表（到期 PENDING 任务，附已缓存的话术） */
-  async listTasks(externalUserId: string) {
+  /** 待跟进列表（到期 PENDING 任务，附已缓存话术；派单任务仅归属销售可见） */
+  async listTasks(externalUserId: string, member: MemberCtx) {
     const contactId = await this.resolveContactId(externalUserId);
-    const tasks = await this.taskService.listDueForContact(contactId);
+    const employeeId = await this.resolveMemberEmployeeId(member);
+    const tasks = await this.taskService.listDueForContact(contactId, { assigneeId: employeeId });
     return tasks.map((t) => {
       const payload = (t.payload ?? {}) as Record<string, any>;
       return {
         id: t.id,
         taskType: t.taskType,
+        taskLabel: COPILOT_TASK_TYPE_META[t.taskType]?.label ?? t.taskType,
+        title: t.title,
         triggerAt: t.triggerAt,
         orderNo: payload.orderNo,
         productName: payload.productName,
         totalAmountFen: payload.totalAmountFen,
         fulfilledAt: payload.fulfilledAt,
+        note: payload.note ?? null,
         suggestText: payload.suggestText,
       };
     });
   }
 
   /**
-   * AI 生成复购跟进话术（结果缓存到 payload.suggestText，二次打开免重生成）
+   * AI 生成跟进话术（结果缓存到 payload.suggestText，二次打开免重生成）
    * force=true 时无视缓存重新生成（销售对首条不满意时换一条）
    */
   async generateFollowup(taskId: string, externalUserId: string, member: MemberCtx, force = false) {
-    const task = await this.resolveOwnedTask(taskId, externalUserId);
+    const task = await this.resolveOwnedTask(taskId, externalUserId, member);
     if (task.status !== 'PENDING') throw new BadRequestException('任务已处理');
     if (!this.llm.isConfigured()) throw new Error('LLM 未配置，无法生成跟进话术');
 
@@ -61,7 +66,7 @@ export class SidebarTaskService {
     // 画像 + 知识库并行（对齐 Copilot 生成链路的数据面）
     const [profile, knowledgeHits] = await Promise.all([
       this.profileService.getProfile(externalUserId, member),
-      this.knowledge.retrieve(this.buildRetrievalQuery(payload)).catch(() => []),
+      this.knowledge.retrieve(this.buildRetrievalQuery(task.taskType, payload)).catch(() => []),
     ]);
     const knowledgeText = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
 
@@ -82,7 +87,13 @@ export class SidebarTaskService {
           content: m.content,
         })),
       },
-      { productName: payload.productName, daysSinceFulfilled },
+      {
+        taskType: task.taskType,
+        productName: payload.productName,
+        daysSinceFulfilled,
+        title: task.title,
+        note: payload.note ?? null,
+      },
       knowledgeText,
     );
 
@@ -101,7 +112,7 @@ export class SidebarTaskService {
     action: 'sent' | 'dismissed',
     member: MemberCtx,
   ) {
-    await this.resolveOwnedTask(taskId, externalUserId);
+    await this.resolveOwnedTask(taskId, externalUserId, member);
     return this.taskService.complete(taskId, action, member.userId);
   }
 
@@ -114,15 +125,35 @@ export class SidebarTaskService {
     return contact.id;
   }
 
-  /** 任务归属校验：任务必须属于当前客户（防跨客户越权操作） */
-  private async resolveOwnedTask(taskId: string, externalUserId: string) {
+  /** 企微成员 → Employee（派单可见性比对依据）；不在 Employee 表（非顾问白名单）返回 null */
+  private async resolveMemberEmployeeId(member: MemberCtx): Promise<string | null> {
+    const employee = await this.prisma.employee.findUnique({
+      where: { wecomUserid: member.userId },
+      select: { id: true },
+    });
+    return employee?.id ?? null;
+  }
+
+  /**
+   * 任务归属校验：任务必须属于当前客户（防跨客户越权操作），
+   * 且当前销售可见（派单任务仅归属销售，无主任务全员）——防同客户跨销售代操作。
+   */
+  private async resolveOwnedTask(taskId: string, externalUserId: string, member: MemberCtx) {
     const contactId = await this.resolveContactId(externalUserId);
     const task = await this.prisma.copilotTask.findUnique({ where: { id: taskId } });
     if (!task || task.contactId !== contactId) throw new NotFoundException('任务不存在');
+    const employeeId = await this.resolveMemberEmployeeId(member);
+    if (task.assigneeId && task.assigneeId !== employeeId) {
+      throw new NotFoundException('任务不存在');
+    }
     return task;
   }
 
-  private buildRetrievalQuery(payload: Record<string, any>): string {
+  /** 知识检索词：复购任务查使用感受，通用任务围绕标题/备注 */
+  private buildRetrievalQuery(taskType: string, payload: Record<string, any>): string {
+    if (taskType === 'FOLLOW_UP') {
+      return [payload.note, '跟进'].filter(Boolean).join(' ').slice(0, 200);
+    }
     const parts = [payload.productName, '复购 回购 使用感受'].filter(Boolean);
     return parts.join(' ').slice(0, 200);
   }

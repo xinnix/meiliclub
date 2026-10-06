@@ -36,6 +36,7 @@ import {
   setMomentPublishService,
   setRedisService,
   setKnowledgeService,
+  setCopilotTaskService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
@@ -46,6 +47,7 @@ import { MomentLlmService } from './modules/moment/services/moment-llm.service';
 import { MomentPublishService } from './modules/moment/services/moment-publish.service';
 import { RedisService } from './shared/services/redis.service';
 import { KnowledgeService } from './modules/knowledge/services/knowledge.service';
+import { CopilotTaskService } from './modules/task/services/copilot-task.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -173,6 +175,7 @@ async function bootstrap() {
   setMomentPublishService(app.get(MomentPublishService));
   setRedisService(app.get(RedisService));
   setKnowledgeService(app.get(KnowledgeService));
+  setCopilotTaskService(app.get(CopilotTaskService));
 
   setAppInstance(app);
 

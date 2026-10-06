@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { router, permissionProcedure } from '../../../trpc/trpc';
+import { router, permissionProcedure, getCopilotTaskService } from '../../../trpc/trpc';
+import { CreateCopilotTaskSchema } from '@wesale/shared';
 
 const listQuerySchema = z
   .object({
@@ -13,11 +14,26 @@ const listQuerySchema = z
   .optional();
 
 /**
- * 跟进任务管理（F7 生命周期任务引擎的 admin 督视角）
- * 任务由发货钩子自动排期，admin 不手建；仅提供查询与代处理
- * （标记完成/忽略，assigneeId 以 admin: 前缀与销售动作区分）。
+ * 销售任务管理（通用任务引擎的 admin 面）
+ * 任务来源：系统事件钩子（ORDER）自动排期 + admin 手建（ADMIN_MANUAL）；
+ * 派单一律从 Contact 归属销售解析。提供手建、查询与代处理
+ * （标记完成/忽略，handledBy 以 admin: 前缀与销售动作区分）。
  */
 export const copilotTaskRouter = router({
+  create: permissionProcedure('copilottask', 'write')
+    .input(z.object({ data: CreateCopilotTaskSchema }))
+    .mutation(async ({ input }) => {
+      return getCopilotTaskService().createTask({
+        contactId: input.data.contactId,
+        taskType: input.data.taskType,
+        sourceType: 'ADMIN_MANUAL',
+        sourceId: null,
+        title: input.data.title,
+        triggerAt: input.data.triggerAt,
+        payload: { note: input.data.note ?? null },
+      });
+    }),
+
   getMany: permissionProcedure('copilottask', 'read')
     .input(listQuerySchema)
     .query(async ({ ctx, input }) => {
@@ -41,7 +57,10 @@ export const copilotTaskRouter = router({
       const [items, total] = await Promise.all([
         ctx.prisma.copilotTask.findMany({
           where,
-          include: { contact: { select: { id: true, nickname: true, phone: true } } },
+          include: {
+            contact: { select: { id: true, nickname: true, phone: true } },
+            assignee: { select: { id: true, name: true, wecomUserid: true } },
+          },
           skip: (page - 1) * pageSize,
           take: pageSize,
           orderBy: input?.orderBy || [{ triggerAt: 'desc' }],
@@ -56,11 +75,14 @@ export const copilotTaskRouter = router({
     .query(async ({ ctx, input }) => {
       return ctx.prisma.copilotTask.findUnique({
         where: { id: input.id },
-        include: { contact: { select: { id: true, nickname: true, phone: true } } },
+        include: {
+          contact: { select: { id: true, nickname: true, phone: true } },
+          assignee: { select: { id: true, name: true, wecomUserid: true } },
+        },
       });
     }),
 
-  /** 代处理：仅 PENDING 可流转（条件更新保证并发安全），assigneeId 记 admin: 前缀 */
+  /** 代处理：仅 PENDING 可流转（条件更新保证并发安全），handledBy 记 admin: 前缀 */
   setStatus: permissionProcedure('copilottask', 'write')
     .input(
       z.object({
@@ -72,7 +94,7 @@ export const copilotTaskRouter = router({
       const status = input.action === 'sent' ? 'DONE' : 'DISMISSED';
       const { count } = await ctx.prisma.copilotTask.updateMany({
         where: { id: input.id, status: 'PENDING' },
-        data: { status, assigneeId: `admin:${ctx.user?.id ?? ''}`, doneAt: new Date() },
+        data: { status, handledBy: `admin:${ctx.user?.id ?? ''}`, doneAt: new Date() },
       });
       if (count === 0) {
         throw new Error('任务不存在或已处理');

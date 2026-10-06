@@ -17,6 +17,7 @@ import { MomentLlmService } from '../modules/moment/services/moment-llm.service'
 import { MomentPublishService } from '../modules/moment/services/moment-publish.service';
 import { RedisService } from '../shared/services/redis.service';
 import { KnowledgeService } from '../modules/knowledge/services/knowledge.service';
+import { CopilotTaskService } from '../modules/task/services/copilot-task.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -39,6 +40,7 @@ let liveCodeServiceInstance: LiveCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
+let copilotTaskServiceInstance: CopilotTaskService | null = null;
 let momentDraftServiceInstance: MomentDraftService | null = null;
 let momentLlmServiceInstance: MomentLlmService | null = null;
 let momentPublishServiceInstance: MomentPublishService | null = null;
@@ -54,6 +56,19 @@ export const setFileStorageService = (fileStorage: FileStorageService) => {
 
 export const setOrderService = (orderService: OrderService) => {
   orderServiceInstance = orderService;
+};
+
+export const setCopilotTaskService = (service: CopilotTaskService) => {
+  copilotTaskServiceInstance = service;
+};
+
+export const getCopilotTaskService = (): CopilotTaskService => {
+  if (!copilotTaskServiceInstance) {
+    throw new Error(
+      'CopilotTaskService 未注册（应在 main.ts 启动时通过 setCopilotTaskService 注入）',
+    );
+  }
+  return copilotTaskServiceInstance;
 };
 
 export const setPointsService = (service: PointsService) => {
