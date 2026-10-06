@@ -1,4 +1,5 @@
 const FOOTER_NAV = [
+  { href: '/benefits', label: '商家的账' },
   { href: '/#paradigm', label: '新范式' },
   { href: '/#architecture', label: '系统架构' },
   { href: '/#highlights', label: '核心亮点' },

@@ -1,8 +1,9 @@
 'use client';
 
 import QrExperienceCard from '@/components/QrExperienceCard';
+import IntroVideoButton from '@/components/IntroVideoButton';
 import { useWechatKf } from '@/hooks/useWechatKf';
-import { HandRaised, BookOpen, ClockAnalog, ArrowRight } from '@/components/icons';
+import { HandRaised, BookOpen, ClockAnalog, ArrowRight, Receipt } from '@/components/icons';
 
 const BADGES = [
   { icon: BookOpen, tone: 'text-terracotta', label: '记得住客户' },
@@ -71,10 +72,20 @@ export default function HeroSection() {
                 href="/solutions"
                 className="shadow-editorial inline-flex items-center gap-2 rounded-full bg-espresso px-7 py-3.5 text-sm font-medium tracking-wide text-parchment transition-all hover:bg-olive"
               >
-                <span>获取行业方案</span>
+                <span>查看行业案例</span>
                 <ArrowRight className="h-4 w-4" />
               </a>
+              <a
+                href="/benefits"
+                className="inline-flex items-center gap-2 rounded-full border border-espresso/20 px-7 py-3.5 text-sm font-medium tracking-wide text-espresso-soft transition-all hover:border-olive hover:text-olive"
+              >
+                <Receipt className="h-4 w-4" />
+                <span>算一笔自己的账</span>
+              </a>
             </div>
+
+            {/* 视频入口：轻量一行，点击弹出全屏播放 */}
+            <IntroVideoButton />
           </div>
 
           {/* 体验入口：倾听的入口 */}

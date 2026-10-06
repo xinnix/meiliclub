@@ -108,7 +108,7 @@ export default function ArchitectureSection() {
           <span className="font-medium text-olive">Agent 驱动服务。</span>
         </p>
 
-        {/* 产品实景（Tab 切换三个模块） */}
+        {/* 产品实景（整体介绍视频 + Tab 切换三个模块） */}
         <div className="mt-16 border-t border-parchment-border pt-14">
           <div className="mb-2 flex items-baseline gap-3">
             <span className="font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
@@ -118,10 +118,31 @@ export default function ArchitectureSection() {
               从一次温和咨询，到一段长久陪伴。
             </h3>
           </div>
-          <p className="mb-4 font-serif text-sm leading-relaxed text-espresso-muted sm:text-base">
-            切换查看三个模块如何协同——它们守护着同一个温存的顾客记忆档案。
+          <p className="mb-6 font-serif text-sm leading-relaxed text-espresso-muted sm:text-base">
+            先用 80
+            秒看一遍系统全貌，再切换查看三个模块如何协同——它们守护着同一个温存的顾客记忆档案。
           </p>
-          <ProductShowcase />
+
+          {/* 整体介绍视频 */}
+          <figure className="overflow-hidden rounded-pebble border border-parchment-border bg-parchment-card shadow-editorial">
+            <video
+              controls
+              preload="metadata"
+              playsInline
+              src="/videos/remo-intro.mp4"
+              className="aspect-video w-full"
+            />
+            <figcaption className="flex items-center justify-between gap-4 border-t border-parchment-border px-6 py-3.5">
+              <span className="font-mono text-xs tracking-widest text-espresso-muted">
+                如故 Remo · 系统整体介绍
+              </span>
+              <span className="font-mono text-xs text-espresso-muted">80 秒</span>
+            </figcaption>
+          </figure>
+
+          <div className="mt-12">
+            <ProductShowcase />
+          </div>
         </div>
       </div>
     </section>

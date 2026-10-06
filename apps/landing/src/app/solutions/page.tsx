@@ -144,10 +144,16 @@ export default function SolutionsPage() {
       <main className="w-full flex-1">
         {/* 页头 */}
         <section className="bg-grain relative overflow-hidden pb-14 pt-16 lg:pb-20 lg:pt-24">
-          <div className="relative z-10 mx-auto max-w-5xl px-6 lg:px-12">
-            <span className="font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
+          <div className="relative z-10 mx-auto max-w-7xl px-6 lg:px-12">
+            <a
+              href="/"
+              className="inline-flex items-center gap-1.5 font-mono text-xs tracking-widest text-espresso-muted transition-colors hover:text-terracotta"
+            >
+              ← 返回首页
+            </a>
+            <p className="mt-5 font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
               行业方案 · 化妆品私域
-            </span>
+            </p>
             <h1 className="mt-3 font-serif text-4xl font-normal leading-[1.25] tracking-tight text-espresso sm:text-5xl">
               老私域在卖货，
               <br />
@@ -161,7 +167,7 @@ export default function SolutionsPage() {
         </section>
 
         {/* 场景 */}
-        <div className="mx-auto flex max-w-5xl flex-col gap-16 px-6 pb-24 lg:px-12">
+        <div className="mx-auto flex max-w-7xl flex-col gap-16 px-6 pb-24 lg:px-12">
           {SCENARIOS.map((s) => (
             <section key={s.no} className="border-t border-parchment-border pt-10">
               <div className="mb-8 flex items-baseline gap-4">
@@ -212,7 +218,7 @@ export default function SolutionsPage() {
 
         {/* 共性差异总结 */}
         <section className="bg-parchment-deep/60 py-20">
-          <div className="mx-auto max-w-5xl px-6 lg:px-12">
+          <div className="mx-auto max-w-7xl px-6 lg:px-12">
             <span className="font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
               共性差异
             </span>
