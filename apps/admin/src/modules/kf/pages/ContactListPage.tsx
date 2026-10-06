@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTable } from '@refinedev/core';
 import { List } from '@refinedev/antd';
 import { Table, Card, Input, Modal, Select, App as AntApp } from 'antd';
-import { SearchOutlined, TagsOutlined } from '@ant-design/icons';
+import { SearchOutlined, TagsOutlined, UserSwitchOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { ContactStatusTag, IntentLevelTag } from '../components/SessionStateTag';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
@@ -16,12 +16,19 @@ interface Contact {
   status: string;
   intentLevel: string;
   createdAt: string;
+  owner?: { id: string; name?: string | null } | null;
 }
 
 interface TagAggItem {
   name: string;
   sources: string[];
   customers: number;
+}
+
+interface EmployeeOption {
+  id: string;
+  name: string;
+  isActive?: boolean;
 }
 
 export const ContactListPage = () => {
@@ -46,6 +53,20 @@ export const ContactListPage = () => {
     },
   });
 
+  // —— 归属销售（销售任务派单依据）——
+  const [ownerContact, setOwnerContact] = useState<Contact | null>(null);
+  const [ownerEmployeeId, setOwnerEmployeeId] = useState<string | undefined>(undefined);
+  const employeeQuery = useTrpcQuery<{ items: EmployeeOption[] }>('employee.getMany', {
+    pageSize: 100,
+  });
+  const updateOwner = useTrpcMutation('wechatKf.contact.update', {
+    onSuccess: () => {
+      message.success('归属销售已更新');
+      setOwnerContact(null);
+      tableQuery.refetch();
+    },
+  });
+
   const { tableQuery, currentPage, setCurrentPage, pageSize, setPageSize } = useTable<Contact>({
     resource: 'wechatKf.contact',
     pagination: { currentPage: 1, pageSize: 20, mode: 'server' },
@@ -54,6 +75,7 @@ export const ContactListPage = () => {
         ? [{ field: 'search', operator: 'contains', value: searchText } as any]
         : [],
     },
+    meta: { include: { owner: { select: { id: true, name: true } } } },
   });
 
   const result = tableQuery.data;
@@ -84,6 +106,12 @@ export const ContactListPage = () => {
       render: (level: string) => <IntentLevelTag level={level} />,
     },
     {
+      title: '归属销售',
+      key: 'owner',
+      width: 110,
+      render: (_: any, record: Contact) => record.owner?.name || '无主',
+    },
+    {
       title: '创建时间',
       dataIndex: 'createdAt',
       width: 180,
@@ -91,7 +119,7 @@ export const ContactListPage = () => {
     },
     {
       title: '操作',
-      width: 160,
+      width: 220,
       render: (_: any, record: Contact) => (
         <>
           <a onClick={() => navigate(`/kf/sessions?contactId=${record.id}`)}>查看会话</a>
@@ -104,6 +132,15 @@ export const ContactListPage = () => {
               }}
             >
               打标签
+            </a>
+            <a
+              style={{ marginLeft: 12 }}
+              onClick={() => {
+                setOwnerContact(record);
+                setOwnerEmployeeId(record.owner?.id);
+              }}
+            >
+              调整归属
             </a>
           </PermissionGuard>
         </>
@@ -175,6 +212,39 @@ export const ContactListPage = () => {
             value: t.name,
           }))}
           tokenSeparators={[',']}
+        />
+      </Modal>
+
+      <Modal
+        title={
+          <>
+            <UserSwitchOutlined /> 调整归属 ·{' '}
+            {ownerContact?.nickname || ownerContact?.openId?.slice(-8)}
+          </>
+        }
+        open={!!ownerContact}
+        confirmLoading={updateOwner.isPending}
+        onOk={() => {
+          updateOwner.mutate({
+            id: ownerContact!.id,
+            data: { ownerEmployeeId: ownerEmployeeId ?? null },
+          });
+        }}
+        onCancel={() => setOwnerContact(null)}
+        destroyOnClose
+      >
+        <Select
+          style={{ width: '100%' }}
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          placeholder="选择归属销售（清空 = 无主，任务全员可见）"
+          value={ownerEmployeeId}
+          onChange={(v) => setOwnerEmployeeId(v)}
+          options={(employeeQuery.data?.items ?? []).map((e) => ({
+            label: e.name,
+            value: e.id,
+          }))}
         />
       </Modal>
     </div>

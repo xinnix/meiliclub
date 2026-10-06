@@ -4,16 +4,22 @@ import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { CopilotTaskForm } from './CopilotTaskForm';
+import { COPILOT_TASK_TYPE_META, COPILOT_TASK_SOURCE_META } from '@wesale/shared';
 
 interface CopilotTaskRecord {
   id: string;
   taskType: string;
   status: 'PENDING' | 'DONE' | 'DISMISSED' | 'EXPIRED';
+  sourceType?: string | null;
+  title?: string | null;
   assigneeId?: string | null;
+  handledBy?: string | null;
   payload?: Record<string, any> | null;
   triggerAt: string;
   doneAt?: string | null;
   contact?: { id: string; nickname?: string | null; phone?: string | null } | null;
+  assignee?: { id: string; name?: string | null } | null;
   [key: string]: unknown;
 }
 
@@ -29,11 +35,17 @@ const STATUS_OPTIONS = Object.entries(STATUS_META).map(([value, meta]) => ({
   label: meta.label,
 }));
 
+const TASK_TYPE_OPTIONS = Object.entries(COPILOT_TASK_TYPE_META).map(([value, meta]) => ({
+  value,
+  label: meta.label,
+}));
+
 const fmtMoney = (fen?: number) => (typeof fen === 'number' ? `¥${(fen / 100).toFixed(0)}` : '-');
 
 /**
- * 跟进任务（F7 生命周期任务引擎的 admin 督视角）
- * 任务由发货钩子自动排期（复购提醒），admin 只读 + 代处理，不手建。
+ * 销售任务（通用任务引擎的 admin 督办面）
+ * 任务来源：订单履约钩子自动排期（复购跟进）+ admin 手建（跟进提醒）；
+ * 派单归属 = 客户的归属销售；admin 可手建、筛选督办与代处理。
  */
 export function CopilotTaskListPage() {
   const { message } = AntApp.useApp();
@@ -65,8 +77,29 @@ export function CopilotTaskListPage() {
       dataIndex: 'taskType',
       key: 'taskType',
       width: 100,
-      render: (v: string) =>
-        v === 'REPURCHASE' ? <Tag color="cyan">复购跟进</Tag> : <Tag>{v}</Tag>,
+      render: (v: string) => {
+        const label = COPILOT_TASK_TYPE_META[v]?.label ?? v;
+        return v === 'REPURCHASE' ? (
+          <Tag color="cyan">{label}</Tag>
+        ) : (
+          <Tag color="blue">{label}</Tag>
+        );
+      },
+    },
+    {
+      title: '标题',
+      dataIndex: 'title',
+      key: 'title',
+      width: 180,
+      ellipsis: true,
+      render: (v: string | null) => v || '-',
+    },
+    {
+      title: '来源',
+      dataIndex: 'sourceType',
+      key: 'sourceType',
+      width: 90,
+      render: (v: string | null) => (v ? (COPILOT_TASK_SOURCE_META[v]?.label ?? v) : '-'),
     },
     {
       title: '来源订单',
@@ -109,9 +142,17 @@ export function CopilotTaskListPage() {
       },
     },
     {
+      title: '归属销售',
+      key: 'assignee',
+      dataIndex: 'assignee',
+      width: 110,
+      ellipsis: true,
+      render: (assignee: CopilotTaskRecord['assignee']) => assignee?.name || '无主',
+    },
+    {
       title: '处理人',
-      dataIndex: 'assigneeId',
-      key: 'assigneeId',
+      dataIndex: 'handledBy',
+      key: 'handledBy',
       width: 120,
       ellipsis: true,
       render: (v: string | null) => v || '-',
@@ -128,19 +169,22 @@ export function CopilotTaskListPage() {
   return (
     <StandardListPage<CopilotTaskRecord>
       resource="copilotTask"
-      title="跟进任务"
+      title="销售任务"
       columns={columns}
-      hideCreateButton
+      formComponent={CopilotTaskForm}
+      permissions={{ create: 'copilottask:write' }}
       searchFields={[{ field: 'search', placeholder: '搜索客户昵称 / 手机号' }]}
       filterFields={[
         { field: 'status', type: 'select', options: STATUS_OPTIONS, placeholder: '状态' },
+        { field: 'taskType', type: 'select', options: TASK_TYPE_OPTIONS, placeholder: '任务类型' },
+        { field: 'assigneeId', type: 'select', resource: 'employee', placeholder: '归属销售' },
       ]}
       renderRowActions={(record) =>
         record.status === 'PENDING' ? (
           <PermissionGuard permission="copilottask:write">
             <Space size={8}>
               <Popconfirm
-                title="确认为该客户完成复购跟进？（admin 代操作将记入处理人）"
+                title="确认为该客户完成跟进？（admin 代操作将记入处理人）"
                 onConfirm={() => handleSetStatus(record, 'sent')}
               >
                 <a style={{ color: '#389e0d' }}>标记完成</a>

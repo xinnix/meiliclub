@@ -136,7 +136,7 @@ const menuConfig = [
       { key: "/kf/sessions", label: "客服会话", icon: "MessageOutlined", permission: "menu:kf" },
       { key: "/kf/accounts", label: "客服账号", icon: "CustomerServiceOutlined", permission: "menu:kf" },
       { key: "/copilot", label: "推荐话术", icon: "BulbOutlined", permission: null },
-      { key: "/copilot-tasks", label: "跟进任务", icon: "ThunderboltOutlined", permission: null },
+      { key: "/copilot-tasks", label: "销售任务", icon: "ThunderboltOutlined", permission: null },
       { key: "/knowledge", label: "知识库", icon: "BookOutlined", permission: null },
     ],
   },
