@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .wrap { position: absolute; inset: 0; padding: 96px 130px 150px; display: flex; flex-direction: column; }
+  h1 { font-size: 66px; margin: 30px 0 44px; }
+  .vs { display: flex; gap: 0; flex: 1; align-items: stretch; }
+  .panel { flex: 1; border-radius: 22px; padding: 52px 58px; }
+  .panel.old { background: rgba(30,25,21,0.045); border: 1px solid var(--line); }
+  .panel.new { background: var(--olive); color: #f3efe7; box-shadow: 0 30px 80px rgba(45,74,62,0.3); position: relative; }
+  .panel h2 { font-family: var(--serif); font-size: 44px; letter-spacing: 0.06em; margin-bottom: 14px; }
+  .panel.old h2 { color: rgba(30,25,21,0.55); }
+  .panel .formula { font-size: 25px; letter-spacing: 0.1em; margin-bottom: 44px; color: rgba(30,25,21,0.5); }
+  .panel.new .formula { color: rgba(243,239,231,0.66); }
+  .row { display: flex; gap: 18px; align-items: flex-start; font-size: 30px; line-height: 1.5; padding: 24px 0; }
+  .panel.old .row { color: rgba(30,25,21,0.62); }
+  .panel.old .row .x { color: rgba(30,25,21,0.3); font-weight: 700; }
+  .panel.new .row + .row { border-top: 1px solid rgba(243,239,231,0.16); }
+  .panel.new .row .x { color: #d8b98a; font-weight: 700; }
+  .panel.new .tagchip {
+    position: absolute; top: -26px; right: 48px; background: var(--terra); color: #fff;
+    font-size: 25px; letter-spacing: 0.2em; padding: 12px 30px; border-radius: 999px;
+    box-shadow: 0 14px 34px rgba(200,109,81,0.4);
+  }
+  .vs-mid { width: 150px; display: flex; align-items: center; justify-content: center; }
+  .vs-mid .circle {
+    width: 96px; height: 96px; border-radius: 50%; background: var(--ink); color: var(--cream);
+    display: flex; align-items: center; justify-content: center; font-family: Georgia, serif; font-style: italic;
+    font-size: 34px; box-shadow: 0 16px 40px rgba(30,25,21,0.3);
+  }
+</style>
+</head>
+<body>
+<div class="slide">
+  <div class="wrap">
+    <div class="kicker">不是又一个 SCRM</div>
+    <h1 class="display">旧私域靠<em>打扰</em>，如故靠<em>理解</em></h1>
+    <div class="vs">
+      <div class="panel old">
+        <h2>旧私域</h2>
+        <div class="formula">企微好友 × 标签 × 群发 × 优惠券 → 复购</div>
+        <div class="row"><span class="x">✕</span>无人值守群发机器人，封号风险、没人味</div>
+        <div class="row"><span class="x">✕</span>客户数据沉淀在第三方 SCRM 手里</div>
+        <div class="row"><span class="x">✕</span>换行业就失灵，模板化难承接人设</div>
+      </div>
+      <div class="vs-mid"><div class="circle">vs</div></div>
+      <div class="panel new">
+        <div class="tagchip">如故 · AI 原生私域</div>
+        <h2>AI 原生私域</h2>
+        <div class="formula">授权 × 长期记忆 × 实时意图 × Agent → 持续关系</div>
+        <div class="row"><span class="x">✓</span>AI 草稿 + 销售逐条确认：有温度，不封号</div>
+        <div class="row"><span class="x">✓</span>小程序抓意图，企微做关系，后台建记忆</div>
+        <div class="row"><span class="x">✓</span>单实例独立部署，数据主权归商家</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span class="brand"><b>如故</b><i>Remo</i></span><span>06 / 07</span></div>
+</div>
+</body>
+</html>

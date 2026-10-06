@@ -253,18 +253,21 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 **验收**：同一订单号重复核销只入账一次；兑换后积分余额与流水一致；成功页可拉起企微加好友。
 
-### F7 生命周期任务引擎（Phase 2.5 M6）
+### F7 销售任务引擎（Phase 2.5 M6 落地，2026-10-06 泛化）
 
-**描述**：基于订单时间的 Offset 规则自动生成销售跟进任务，在侧边栏置顶提醒并附带 AI 跟进话术。
+**描述**：通用「销售任务」体系——系统检测到事件（订单履约、未来消耗完毕等）或 admin 手动创建时形成任务，派给客户归属销售，在侧边栏置顶提醒并附带 AI 跟进话术；执行（是否触达、发什么）由销售自行判断，发送逐条人工确认（P1）。
 
 **关键行为**：
 
-- 规则模型：`WHEN Order_Fulfilled IF Lifecycle_Days > 0 THEN Schedule_Task(Offset_Days)`（V1 固定 Offset 配置，拍板见开放问题 #6）
-- `CopilotTask` 模型（contactId / assigneeId / taskType / status / payload / triggerAt），BullMQ 调度（基建已有）
-- 推送端：侧边栏「待跟进」置顶列表 + AI 生成的复购跟进话术（同样走人工确认，P1）
+- 任务模型：`CopilotTask`（contactId / assigneeId 派单归属 / handledBy 实际处理人 / taskType / status / sourceType+sourceId 触发源 / title / payload / triggerAt）
+- 自动触发：`WHEN Order_Fulfilled IF Lifecycle_Days > 0 THEN Schedule_Task(Offset_Days)`（V1 固定 Offset，拍板见开放问题 #6；源类型 ORDER）；未来新检测规则（如消耗完毕）经通用入口 `createTask` 接入，不改模型
+- 手动创建：admin 在「销售任务」页手建（FOLLOW_UP 通用跟进），派单一律从客户归属销售（`Contact.ownerEmployeeId`）解析
+- 派单可见性：侧边栏只显示派给自己的任务；无主任务（客户未设归属）全员可见兜底（谁接待谁跟进）
+- 推送端：侧边栏「待跟进」置顶列表 + AI 跟进话术（按任务类型分支 prompt，人工确认，P1）
 - 到期未处理任务降级策略：过期标记，不再重复触发
+- 幂等：`[sourceType, sourceId, taskType]` 联合唯一（自动触发源防重；手建任务无触发源可多条）
 
-**验收**：订单履约后按 Offset 生成任务；侧边栏置顶可见且跟进话术可一键发送/复制；任务完成后不再出现。
+**验收**：订单履约后按 Offset 生成任务并派给归属销售；admin 手建任务立即可见；侧边栏置顶可见且跟进话术可一键发送/复制；任务完成后不再出现；无归属客户的任务全员可见。
 
 ### F8 企微活码获客（Phase 2 M1）
 
@@ -301,7 +304,8 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 | `Contact`                          | 变更     | +`userId`（OneID 关联）、+`metadata Jsonb`（公域订单属性）、+`pointsBalance`、+`tags Jsonb`（渠道/自动标签，企微原生标签双写）                                                                                            |
 | `PointsLedger`                     | 新增     | 积分流水：contactId / delta / reason / refOrderId / 幂等键                                                                                                                                                                |
 | `KnowledgeNode`                    | 新增     | nodeType（ENTITY/POLICY/RECO）/ title / content / embedding（pgvector）/ metadata                                                                                                                                         |
-| `CopilotTask`                      | 新增     | contactId / assigneeId / taskType / status / payload Jsonb / triggerAt                                                                                                                                                    |
+| `CopilotTask`                      | 新增     | contactId / assigneeId（派单归属销售）/ handledBy（实际处理人）/ taskType / status / sourceType+sourceId（触发源幂等键）/ title / payload Jsonb / triggerAt（10-06 泛化）                                                 |
+| `Contact.ownerEmployeeId`          | 新增     | 归属销售 FK→Employee（admin 手工维护，任务派单依据，10-06）                                                                                                                                                               |
 | `Setting`                          | 新增     | 店铺名/logo/欢迎语/Persona prompt 模板（KV 或单行 JSONB）                                                                                                                                                                 |
 | `LiveCode`                         | 新增     | 活码：name / state 短码 / contactWayConfigId / qrUrl / memberUserids / autoTags Jsonb / status                                                                                                                            |
 | 兑换订单                           | ✅ 已定  | 复用 Order：`POINTS_REDEEM`（09-21）/ `COUPON_REDEEM`（09-23）+ `CouponTemplate`/`Coupon`（兑换卡，09-23）                                                                                                                |

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<script>document.documentElement.style.setProperty("--d",(new URLSearchParams(location.search).get("d")||"10")+"s");</script>
+<link rel="stylesheet" href="common3.css">
+<style>
+  .wrap { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 190px; }
+  .tag { font-size: 26px; letter-spacing: 0.5em; color: var(--faint); margin-bottom: 66px; display: flex; align-items: center; gap: 20px; }
+  .tag::after { content: ""; width: 60px; height: 2px; background: var(--line); }
+  .pains { display: flex; flex-direction: column; gap: 48px; }
+  .pain { display: flex; align-items: baseline; gap: 34px; }
+  .pain .no { font-family: Georgia, serif; font-style: italic; font-size: 38px; color: var(--terra); width: 62px; }
+  .pain .txt { font-family: var(--serif); font-weight: 700; font-size: 98px; letter-spacing: 0.04em; }
+  .pain .note { font-size: 27px; color: var(--mut); margin-left: 24px; letter-spacing: 0.1em; }
+  .pain .strike { position: relative; display: inline-block; }
+  .pain .strike::after {
+    content: ""; position: absolute; left: -3%; top: 52%; width: 106%; height: 8px;
+    background: var(--rose); border-radius: 4px; transform: scaleX(0); transform-origin: left;
+    animation: markw 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: inherit;
+  }
+  .ask { margin-top: 88px; font-family: var(--serif); font-weight: 700; font-size: 54px; letter-spacing: 0.05em; }
+  .ask em { font-style: normal; color: var(--rose); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="wrap">
+    <div class="tag a-inL" style="animation-delay: calc(var(--d) * 0.02)">私域商家的日常</div>
+    <div class="pains">
+      <div class="pain a-inL" style="animation-delay: calc(var(--d) * 0.07)">
+        <span class="no">01</span><span class="txt">客服靠<em class="mark" style="animation-delay: calc(var(--d) * 0.13)">人盯</em></span>
+        <span class="note a-flash" style="animation-delay: calc(var(--d) * 0.15)">错过咨询，就是错过订单</span>
+      </div>
+      <div class="pain a-inL" style="animation-delay: calc(var(--d) * 0.24)">
+        <span class="no">02</span><span class="txt">跟进靠<em class="mark" style="animation-delay: calc(var(--d) * 0.30)">记忆</em></span>
+        <span class="note a-flash" style="animation-delay: calc(var(--d) * 0.32)">聊过什么、买过什么，全凭印象</span>
+      </div>
+      <div class="pain a-inL" style="animation-delay: calc(var(--d) * 0.41)">
+        <span class="no">03</span><span class="txt">复购靠群发<span class="strike" style="animation-delay: calc(var(--d) * 0.50)">优惠券</span></span>
+        <span class="note a-flash" style="animation-delay: calc(var(--d) * 0.52)">打扰客户，还伤了人设</span>
+      </div>
+    </div>
+    <div class="ask a-rise" style="animation-delay: calc(var(--d) * 0.66)">流量越来越贵，客户却没被记住 —— <em>私域，越来越难做？</em></div>
+  </div>
+  <div class="foot"><span><b>如故</b><i>Remo</i></span><span>01 / 07</span></div>
+</div>
+</body>
+</html>

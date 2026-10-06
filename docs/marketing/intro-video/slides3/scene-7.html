@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<script>document.documentElement.style.setProperty("--d",(new URLSearchParams(location.search).get("d")||"10")+"s");</script>
+<link rel="stylesheet" href="common3.css">
+<style>
+  .wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .lockup { display: flex; align-items: center; gap: 30px; margin-bottom: 84px; }
+  .logomark { width: 128px; height: 128px; font-size: 82px; }
+  .wordmark { font-size: 92px; }
+  .slogan { font-family: var(--serif); font-weight: 700; font-size: 100px; letter-spacing: 0.05em; line-height: 1.4; }
+  .slogan .w { display: inline-block; animation: rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .slogan em { font-style: normal; color: var(--rose); }
+  .cta { margin-top: 84px; display: flex; gap: 26px; }
+  .cta span {
+    border: 1.5px solid var(--line); border-radius: 999px; padding: 20px 44px;
+    font-size: 29px; letter-spacing: 0.12em; color: rgba(250, 247, 242, 0.85);
+    background: rgba(250, 247, 242, 0.05);
+  }
+  .cta span.hi {
+    background: linear-gradient(135deg, #b95c6f, #8e4553); border: none; color: #fff; font-weight: 600;
+    box-shadow: 0 18px 46px rgba(142, 69, 83, 0.55);
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="wrap">
+    <div class="lockup a-pop" style="animation-delay: calc(var(--d) * 0.05)">
+      <span class="logomark">如</span>
+      <span class="wordmark">如故 <i>Remo</i></span>
+    </div>
+    <div class="slogan">
+      <div>
+        <span class="w" style="animation-delay: calc(var(--d) * 0.18)">把</span><span class="w" style="animation-delay: calc(var(--d) * 0.22)">一次性的</span><span class="w" style="animation-delay: calc(var(--d) * 0.26)">流量，</span>
+      </div>
+      <div>
+        <span class="w" style="animation-delay: calc(var(--d) * 0.32)">沉淀为一段</span><span class="w" style="animation-delay: calc(var(--d) * 0.38)"><em class="mark" style="animation-delay: calc(var(--d) * 0.46)">会生长的关系</em></span>
+      </div>
+    </div>
+    <div class="cta">
+      <span class="hi a-pop" style="animation-delay: calc(var(--d) * 0.56)">单实例部署 · 数据主权归商家</span>
+      <span class="a-pop" style="animation-delay: calc(var(--d) * 0.66)">FDE 现场配置 · 1 天上线</span>
+    </div>
+  </div>
+  <div class="foot"><span><b>如故</b><i>Remo</i></span><span>07 / 07</span></div>
+</div>
+</body>
+</html>

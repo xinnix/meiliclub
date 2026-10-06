@@ -1,0 +1,236 @@
+/* 如故 Remo 介绍视频 · 共享设计系统（1920×1080 画布，@2x 渲染） */
+:root {
+  --cream: #faf7f2;
+  --ink: #1e1915;
+  --olive: #2d4a3e;
+  --terra: #c86d51;
+  --rose: #8e4553;
+  --bean: #c4737e;
+  --line: rgba(30, 25, 21, 0.14);
+  --serif: 'Songti SC', 'STSongti-SC', 'STSong', 'Noto Serif CJK SC', serif;
+  --sans: 'PingFang SC', 'Helvetica Neue', 'Hiragino Sans GB', sans-serif;
+}
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+html,
+body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+}
+body {
+  font-family: var(--sans);
+  background: var(--cream);
+  color: var(--ink);
+  position: relative;
+}
+.slide {
+  width: 1920px;
+  height: 1080px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 纸面质感：极淡的渐变 + 角落晕影 */
+.slide::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(1400px 900px at 78% 18%, rgba(194, 115, 126, 0.06), transparent 60%),
+    radial-gradient(1200px 800px at 12% 92%, rgba(45, 74, 62, 0.05), transparent 55%);
+  pointer-events: none;
+}
+.slide.dark {
+  background: var(--ink);
+  color: var(--cream);
+}
+.slide.dark::before {
+  background:
+    radial-gradient(1400px 900px at 80% 20%, rgba(200, 109, 81, 0.12), transparent 60%),
+    radial-gradient(1200px 800px at 10% 90%, rgba(142, 69, 83, 0.18), transparent 55%);
+}
+
+/* 页眉页脚 */
+.foot {
+  position: absolute;
+  left: 100px;
+  right: 100px;
+  bottom: 52px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 22px;
+  letter-spacing: 0.18em;
+  color: rgba(30, 25, 21, 0.45);
+}
+.slide.dark .foot {
+  color: rgba(250, 247, 242, 0.4);
+}
+.foot .brand b {
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.foot .brand i {
+  font-family: Georgia, serif;
+  font-style: italic;
+  margin-left: 8px;
+}
+
+/* kicker：小标 + 引导线 */
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 26px;
+  letter-spacing: 0.42em;
+  font-weight: 600;
+  color: var(--rose);
+}
+.kicker::before {
+  content: '';
+  width: 64px;
+  height: 3px;
+  background: var(--rose);
+}
+.kicker .num {
+  font-family: Georgia, serif;
+  font-style: italic;
+  letter-spacing: 0.06em;
+}
+
+/* 大标题 */
+.display {
+  font-family: var(--serif);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: 0.02em;
+}
+.display em {
+  font-style: normal;
+  color: var(--rose);
+}
+.dark .display em {
+  color: #e8b4ad;
+}
+
+/* 要点列表 */
+.points {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+.points li {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  font-size: 33px;
+  line-height: 1.5;
+  color: rgba(30, 25, 21, 0.82);
+}
+.points li::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 17px;
+  background: var(--terra);
+  transform: rotate(45deg);
+}
+.points li b {
+  color: var(--ink);
+}
+.points li .em {
+  color: var(--rose);
+  font-weight: 600;
+}
+
+/* 浏览器窗框 */
+.browser {
+  background: #fff;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow:
+    0 40px 90px rgba(30, 25, 21, 0.18),
+    0 6px 22px rgba(30, 25, 21, 0.1);
+  border: 1px solid rgba(30, 25, 21, 0.08);
+}
+.browser .bar {
+  height: 52px;
+  background: #f1ede7;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px;
+  border-bottom: 1px solid rgba(30, 25, 21, 0.07);
+}
+.browser .bar i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: block;
+}
+.browser .bar i:nth-child(1) {
+  background: #df7960;
+}
+.browser .bar i:nth-child(2) {
+  background: #e3b455;
+}
+.browser .bar i:nth-child(3) {
+  background: #7fae8e;
+}
+.browser .bar .addr {
+  margin-left: 14px;
+  flex: 1;
+  height: 30px;
+  border-radius: 15px;
+  background: #fff;
+  font-size: 19px;
+  color: rgba(30, 25, 21, 0.4);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  letter-spacing: 0.04em;
+}
+.browser img {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* 手机框 */
+.phone {
+  background: #16130f;
+  border-radius: 44px;
+  padding: 14px;
+  box-shadow:
+    0 40px 90px rgba(30, 25, 21, 0.25),
+    0 8px 26px rgba(30, 25, 21, 0.14);
+  position: relative;
+}
+.phone .notch {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 150px;
+  height: 26px;
+  border-radius: 14px;
+  background: #16130f;
+  z-index: 3;
+}
+.phone img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 32px;
+  background: #fff;
+}

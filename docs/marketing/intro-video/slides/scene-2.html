@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .logo { width: 640px; margin-bottom: 26px; }
+  .kicker2 { font-size: 28px; letter-spacing: 0.55em; color: var(--olive); font-weight: 600; margin: 40px 0 66px; text-indent: 0.55em; }
+  .slogan { font-family: var(--serif); font-weight: 700; font-size: 128px; letter-spacing: 0.06em; line-height: 1.3; }
+  .slogan em { font-style: normal; color: var(--rose); }
+  .sub { margin-top: 70px; display: flex; align-items: center; gap: 28px; font-size: 32px; letter-spacing: 0.3em; color: rgba(30,25,21,0.6); text-indent: 0.3em; }
+  .sub::before, .sub::after { content: ""; width: 90px; height: 1px; background: var(--line); }
+  .seal {
+    position: absolute; right: 150px; bottom: 120px; width: 118px; height: 118px; border: 3px solid var(--terra);
+    border-radius: 14px; display: flex; align-items: center; justify-content: center;
+    font-family: var(--serif); font-size: 30px; line-height: 1.3; color: var(--terra); letter-spacing: 0.1em;
+    transform: rotate(6deg); opacity: 0.85; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="slide">
+  <div class="wrap">
+    <img class="logo" src="../assets/img/logo.png" alt="如故 Remo">
+    <div class="kicker2">AI 原生私域运营系统</div>
+    <div class="slogan">理解在<em>前</em>，交易在<em>后</em></div>
+    <div class="sub">把一次性的流量，沉淀为会生长的关系</div>
+  </div>
+  <div class="seal">润物<br>细无声</div>
+  <div class="foot"><span class="brand"><b>如故</b><i>Remo</i></span><span>02 / 07</span></div>
+</div>
+</body>
+</html>

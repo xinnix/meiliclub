@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .col-text { position: absolute; left: 120px; top: 0; bottom: 0; width: 720px; display: flex; flex-direction: column; justify-content: center; }
+  .col-text h1 { font-size: 76px; margin: 40px 0 60px; }
+  .visual { position: absolute; right: 90px; top: 120px; width: 1010px; height: 920px; }
+  .visual .browser { position: absolute; left: 0; top: 40px; width: 1010px; }
+  .visual .browser img { height: 474px; }
+  .visual .phone { position: absolute; right: 30px; top: 0; transform: rotate(2.5deg); z-index: 4; }
+  .visual .phone img { width: 300px; height: 612px; }
+  .visual .cap {
+    position: absolute; left: 0; top: 620px; width: 640px;
+    display: flex; flex-direction: column; gap: 22px;
+  }
+  .chip {
+    display: flex; align-items: center; gap: 18px; background: #fff; border: 1px solid var(--line);
+    border-radius: 14px; padding: 22px 28px; font-size: 27px; color: rgba(30,25,21,0.82);
+    box-shadow: 0 10px 30px rgba(30,25,21,0.06);
+  }
+  .chip b { color: var(--rose); font-family: var(--serif); font-size: 29px; }
+</style>
+</head>
+<body>
+<div class="slide">
+  <div class="col-text">
+    <div class="kicker"><span class="num">能力 03</span>复购任务 · 积分留存</div>
+    <h1 class="display">复购不靠优惠，<br>靠<em>记得</em></h1>
+    <ul class="points">
+      <li>订单履约后，<b>自动生成</b>复购跟进任务</li>
+      <li>任务置顶企微侧边栏，附 <span class="em">AI 跟进话术</span></li>
+      <li>积分商城沉淀会员，把客户留在小程序</li>
+    </ul>
+  </div>
+  <div class="visual">
+    <div class="browser">
+      <div class="bar"><i></i><i></i><i></i><span class="addr">商家工作台 · 销售任务</span></div>
+      <img src="../assets/img/task-e2e-04-tasklist.png" alt="销售任务列表">
+    </div>
+    <div class="phone"><div class="notch"></div><img src="../assets/img/home-fixed-logged-in.png" alt="小程序会员首页"></div>
+    <div class="cap">
+      <div class="chip"><b>复购跟进</b>订单发货自动触发，到期置顶提醒</div>
+      <div class="chip"><b>积分商城</b>兑换核销再把顾客引回企微</div>
+    </div>
+  </div>
+  <div class="foot"><span class="brand"><b>如故</b><i>Remo</i></span><span>05 / 07</span></div>
+</div>
+</body>
+</html>

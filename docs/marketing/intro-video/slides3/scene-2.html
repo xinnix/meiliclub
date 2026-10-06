@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<script>document.documentElement.style.setProperty("--d",(new URLSearchParams(location.search).get("d")||"10")+"s");</script>
+<link rel="stylesheet" href="common3.css">
+<style>
+  .wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .lockup { display: flex; align-items: center; gap: 34px; }
+  .logomark { width: 150px; height: 150px; font-size: 96px; }
+  .wordmark { font-size: 108px; color: var(--cream); }
+  .kicker2 { margin: 52px 0 60px; font-size: 27px; letter-spacing: 0.55em; color: var(--olive); font-weight: 600; text-indent: 0.55em; }
+  .slogan { font-family: var(--serif); font-weight: 700; font-size: 132px; letter-spacing: 0.06em; line-height: 1.25; }
+  .slogan .w { display: inline-block; animation: rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .slogan em { font-style: normal; color: var(--rose); }
+  .sub { margin-top: 62px; display: flex; align-items: center; gap: 26px; font-size: 30px; letter-spacing: 0.28em; color: var(--mut); text-indent: 0.28em; }
+  .sub::before, .sub::after { content: ""; width: 86px; height: 1px; background: var(--line); }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="wrap">
+    <div class="lockup a-pop" style="animation-delay: calc(var(--d) * 0.03)">
+      <span class="logomark">如</span>
+      <span class="wordmark">如故 <i>Remo</i></span>
+    </div>
+    <div class="kicker2 a-flash" style="animation-delay: calc(var(--d) * 0.16)">AI 原生私域运营系统</div>
+    <div class="slogan">
+      <span class="w" style="animation-delay: calc(var(--d) * 0.28)">理解</span><span class="w" style="animation-delay: calc(var(--d) * 0.34)">在<em class="mark" style="animation-delay: calc(var(--d) * 0.42)">前</em>，</span>
+      <span class="w" style="animation-delay: calc(var(--d) * 0.40)">交易</span><span class="w" style="animation-delay: calc(var(--d) * 0.46)">在<em class="mark" style="animation-delay: calc(var(--d) * 0.54)">后</em></span>
+    </div>
+    <div class="sub a-rise" style="animation-delay: calc(var(--d) * 0.62)">把一次性的流量，沉淀为会生长的关系</div>
+  </div>
+  <div class="foot"><span><b>如故</b><i>Remo</i></span><span>02 / 07</span></div>
+</div>
+</body>
+</html>
