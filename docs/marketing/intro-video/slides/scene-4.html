@@ -1,41 +1,92 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<link rel="stylesheet" href="common.css">
-<style>
-  .col-text { position: absolute; left: 120px; top: 0; bottom: 0; width: 760px; display: flex; flex-direction: column; justify-content: center; }
-  .col-text h1 { font-size: 76px; margin: 40px 0 60px; }
-  .phones { position: absolute; right: 100px; top: 96px; width: 960px; height: 930px; }
-  .phones .phone { position: absolute; }
-  .phones .p1 { left: 0; top: 60px; transform: rotate(-2.5deg); }
-  .phones .p1 img { width: 372px; height: 760px; }
-  .phones .p2 { right: 0; top: 0; transform: rotate(2deg); }
-  .phones .p2 img { width: 372px; height: 760px; }
-  .badge {
-    position: absolute; right: 430px; top: 700px; z-index: 5;
-    background: var(--rose); color: #fff; border-radius: 999px; padding: 20px 40px;
-    font-size: 28px; letter-spacing: 0.08em; box-shadow: 0 18px 44px rgba(142,69,83,0.42);
-  }
-</style>
-</head>
-<body>
-<div class="slide">
-  <div class="col-text">
-    <div class="kicker"><span class="num">能力 02</span>企微侧边栏 · 销售 Copilot</div>
-    <h1 class="display">销售的<br><em>AI 成交副驾</em></h1>
-    <ul class="points">
-      <li>客户画像：<b>订单 · 积分 · 会话</b>，一屏尽览</li>
-      <li><span class="em">理性 · 感性 · 搭售</span>，三条话术即点即发</li>
-      <li>每一条都经销售<b>逐条确认</b>，绝不无人群发</li>
-    </ul>
-  </div>
-  <div class="phones">
-    <div class="phone p1"><div class="notch"></div><img src="../assets/img/sidebar-ui-1-follow.png" alt="跟进 Tab"></div>
-    <div class="phone p2"><div class="notch"></div><img src="../assets/img/sidebar-ui-3-customer.png" alt="客户 Tab"></div>
-    <div class="badge">话术直发企微聊天框</div>
-  </div>
-  <div class="foot"><span class="brand"><b>如故</b><i>Remo</i></span><span>04 / 07</span></div>
-</div>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="common.css" />
+    <style>
+      .col-text {
+        position: absolute;
+        left: 120px;
+        top: 0;
+        bottom: 0;
+        width: 760px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .col-text h1 {
+        font-size: 76px;
+        margin: 40px 0 60px;
+      }
+      .phones {
+        position: absolute;
+        right: 100px;
+        top: 96px;
+        width: 960px;
+        height: 930px;
+      }
+      .phones .phone {
+        position: absolute;
+      }
+      .phones .p1 {
+        left: 0;
+        top: 60px;
+        transform: rotate(-2.5deg);
+      }
+      .phones .p1 img {
+        width: 372px;
+        height: 760px;
+      }
+      .phones .p2 {
+        right: 0;
+        top: 0;
+        transform: rotate(2deg);
+      }
+      .phones .p2 img {
+        width: 372px;
+        height: 760px;
+      }
+      .badge {
+        position: absolute;
+        right: 430px;
+        top: 700px;
+        z-index: 5;
+        background: var(--rose);
+        color: #fff;
+        border-radius: 999px;
+        padding: 20px 40px;
+        font-size: 28px;
+        letter-spacing: 0.08em;
+        box-shadow: 0 18px 44px rgba(142, 69, 83, 0.42);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="slide">
+      <div class="col-text">
+        <div class="kicker"><span class="num">能力 02</span>企微侧边栏 · 销售 Copilot</div>
+        <h1 class="display">销售的<br /><em>AI 成交副驾</em></h1>
+        <ul class="points">
+          <li>客户画像：<b>订单 · 积分 · 会话</b>，一屏尽览</li>
+          <li><span class="em">理性 · 感性 · 搭售</span>，三条话术即点即发</li>
+          <li>每一条都经销售<b>逐条确认</b>，绝不无人群发</li>
+        </ul>
+      </div>
+      <div class="phones">
+        <div class="phone p1">
+          <div class="notch"></div>
+          <img src="../assets/img/sidebar-ui-1-follow.png" alt="跟进 Tab" />
+        </div>
+        <div class="phone p2">
+          <div class="notch"></div>
+          <img src="../assets/img/sidebar-ui-3-customer.png" alt="客户 Tab" />
+        </div>
+        <div class="badge">话术直发企微聊天框</div>
+      </div>
+      <div class="foot">
+        <span class="brand"><b>如故</b><i>Remo</i></span
+        ><span>04 / 07</span>
+      </div>
+    </div>
+  </body>
 </html>

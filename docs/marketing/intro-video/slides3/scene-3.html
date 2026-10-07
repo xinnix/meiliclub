@@ -1,53 +1,146 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<script>document.documentElement.style.setProperty("--d",(new URLSearchParams(location.search).get("d")||"10")+"s");</script>
-<link rel="stylesheet" href="common3.css">
-<style>
-  .col-text { position: absolute; left: 120px; top: 0; bottom: 0; width: 760px; display: flex; flex-direction: column; justify-content: center; }
-  .col-text h1 { font-size: 88px; margin: 38px 0 66px; }
-  .pts { display: flex; flex-direction: column; gap: 36px; }
-  .pt { display: flex; gap: 22px; align-items: flex-start; font-size: 34px; line-height: 1.45; color: rgba(250, 247, 242, 0.85); }
-  .pt .dm { flex: 0 0 auto; width: 15px; height: 15px; margin-top: 15px; background: var(--terra); transform: rotate(45deg); }
-  .pt b { color: var(--cream); }
-  .pt .em { color: var(--rose); font-weight: 600; }
-  .col-visual { position: absolute; right: 100px; top: 140px; width: 950px; }
-  .col-visual .browser img { height: 596px; }
-  .float-chip {
-    position: absolute; z-index: 5; padding: 16px 30px; border-radius: 14px;
-    background: rgba(23, 19, 15, 0.92); border: 1.5px solid var(--line);
-    font-size: 27px; letter-spacing: 0.06em; color: var(--cream);
-    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
-  }
-  .float-chip b { color: var(--terra); }
-  .c1 { right: 790px; top: 208px; }
-  .c2 { right: 60px; top: 640px; }
-  .caption { margin-top: 24px; text-align: right; font-size: 23px; letter-spacing: 0.12em; color: var(--mut); }
-  .caption b { color: var(--olive); font-weight: 600; }
-</style>
-</head>
-<body>
-<div class="stage">
-  <div class="col-text">
-    <div class="kicker a-inL" style="animation-delay: calc(var(--d) * 0.02)">能力 01 · 微信客服 AI 接待</div>
-    <h1 class="big a-wipe" style="animation-delay: calc(var(--d) * 0.09)">顾客咨询，<br>AI <span class="mark" style="animation-delay: calc(var(--d) * 0.20)">秒回</span>不漏接</h1>
-    <div class="pts">
-      <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.36)"><span class="dm"></span><span>识别购买意向，自动创建<b>成交订单</b></span></div>
-      <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.50)"><span class="dm"></span><span>支付卡片直达小程序，<span class="em">逼单不靠人盯</span></span></div>
-      <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.64)"><span class="dm"></span><span>人设、话术全场景<b>一处配置</b></span></div>
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      document.documentElement.style.setProperty(
+        '--d',
+        (new URLSearchParams(location.search).get('d') || '10') + 's',
+      );
+    </script>
+    <link rel="stylesheet" href="common3.css" />
+    <style>
+      .col-text {
+        position: absolute;
+        left: 120px;
+        top: 0;
+        bottom: 0;
+        width: 760px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .col-text h1 {
+        font-size: 88px;
+        margin: 38px 0 66px;
+      }
+      .pts {
+        display: flex;
+        flex-direction: column;
+        gap: 36px;
+      }
+      .pt {
+        display: flex;
+        gap: 22px;
+        align-items: flex-start;
+        font-size: 34px;
+        line-height: 1.45;
+        color: rgba(250, 247, 242, 0.85);
+      }
+      .pt .dm {
+        flex: 0 0 auto;
+        width: 15px;
+        height: 15px;
+        margin-top: 15px;
+        background: var(--terra);
+        transform: rotate(45deg);
+      }
+      .pt b {
+        color: var(--cream);
+      }
+      .pt .em {
+        color: var(--rose);
+        font-weight: 600;
+      }
+      .col-visual {
+        position: absolute;
+        right: 100px;
+        top: 140px;
+        width: 950px;
+      }
+      .col-visual .browser img {
+        height: 596px;
+      }
+      .float-chip {
+        position: absolute;
+        z-index: 5;
+        padding: 16px 30px;
+        border-radius: 14px;
+        background: rgba(23, 19, 15, 0.92);
+        border: 1.5px solid var(--line);
+        font-size: 27px;
+        letter-spacing: 0.06em;
+        color: var(--cream);
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+      }
+      .float-chip b {
+        color: var(--terra);
+      }
+      .c1 {
+        right: 790px;
+        top: 208px;
+      }
+      .c2 {
+        right: 60px;
+        top: 640px;
+      }
+      .caption {
+        margin-top: 24px;
+        text-align: right;
+        font-size: 23px;
+        letter-spacing: 0.12em;
+        color: var(--mut);
+      }
+      .caption b {
+        color: var(--olive);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="col-text">
+        <div class="kicker a-inL" style="animation-delay: calc(var(--d) * 0.02)">
+          能力 01 · 微信客服 AI 接待
+        </div>
+        <h1 class="big a-wipe" style="animation-delay: calc(var(--d) * 0.09)">
+          顾客咨询，<br />AI
+          <span class="mark" style="animation-delay: calc(var(--d) * 0.2)">秒回</span>不漏接
+        </h1>
+        <div class="pts">
+          <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.36)">
+            <span class="dm"></span><span>识别购买意向，自动创建<b>成交订单</b></span>
+          </div>
+          <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.5)">
+            <span class="dm"></span
+            ><span>支付卡片直达小程序，<span class="em">逼单不靠人盯</span></span>
+          </div>
+          <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.64)">
+            <span class="dm"></span><span>人设、话术全场景<b>一处配置</b></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-visual a-inR" style="animation-delay: calc(var(--d) * 0.18)">
+        <div class="browser">
+          <div class="bar">
+            <i></i><i></i><i></i><span class="addr">商家工作台 · AI 能力配置</span>
+          </div>
+          <img src="../assets/img/kf-08-agent-profiles-4-scenes.png" alt="AI 能力配置" />
+        </div>
+        <div class="caption a-rise" style="animation-delay: calc(var(--d) * 0.8)">
+          <b>客服接待 / 加好友欢迎语 / 侧边栏话术 / 用户画像</b>，四大场景一处配置
+        </div>
+      </div>
+      <div class="float-chip c1 a-pop" style="animation-delay: calc(var(--d) * 0.42)">
+        <b>✔</b>&nbsp; 自动建单
+      </div>
+      <div class="float-chip c2 a-pop" style="animation-delay: calc(var(--d) * 0.56)">
+        <b>✔</b>&nbsp; 支付卡片直达小程序
+      </div>
+      <div class="foot">
+        <span><b>如故</b><i>Remo</i></span
+        ><span>03 / 07</span>
+      </div>
     </div>
-  </div>
-  <div class="col-visual a-inR" style="animation-delay: calc(var(--d) * 0.18)">
-    <div class="browser">
-      <div class="bar"><i></i><i></i><i></i><span class="addr">商家工作台 · AI 能力配置</span></div>
-      <img src="../assets/img/kf-08-agent-profiles-4-scenes.png" alt="AI 能力配置">
-    </div>
-    <div class="caption a-rise" style="animation-delay: calc(var(--d) * 0.8)"><b>客服接待 / 加好友欢迎语 / 侧边栏话术 / 用户画像</b>，四大场景一处配置</div>
-  </div>
-  <div class="float-chip c1 a-pop" style="animation-delay: calc(var(--d) * 0.42)"><b>✔</b>&nbsp; 自动建单</div>
-  <div class="float-chip c2 a-pop" style="animation-delay: calc(var(--d) * 0.56)"><b>✔</b>&nbsp; 支付卡片直达小程序</div>
-  <div class="foot"><span><b>如故</b><i>Remo</i></span><span>03 / 07</span></div>
-</div>
-</body>
+  </body>
 </html>

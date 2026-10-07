@@ -1,61 +1,167 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<script>document.documentElement.style.setProperty("--d",(new URLSearchParams(location.search).get("d")||"10")+"s");</script>
-<link rel="stylesheet" href="common3.css">
-<style>
-  .col-text { position: absolute; left: 120px; top: 0; bottom: 0; width: 740px; display: flex; flex-direction: column; justify-content: center; }
-  .col-text h1 { font-size: 88px; margin: 38px 0 62px; }
-  .pts { display: flex; flex-direction: column; gap: 36px; }
-  .pt { display: flex; gap: 22px; align-items: flex-start; font-size: 34px; line-height: 1.45; color: rgba(250, 247, 242, 0.85); }
-  .pt .dm { flex: 0 0 auto; width: 15px; height: 15px; margin-top: 15px; background: var(--terra); transform: rotate(45deg); }
-  .pt b { color: var(--cream); }
-  .pt .em { color: var(--rose); font-weight: 600; }
-  .visual { position: absolute; right: 80px; top: 120px; width: 990px; height: 900px; }
-  .visual .browser { position: absolute; left: 0; top: 40px; width: 990px; }
-  .visual .browser img { height: 466px; }
-  .visual .phone { position: absolute; right: 24px; top: 0; transform: rotate(2.5deg); z-index: 4; }
-  .visual .phone img { width: 296px; height: 604px; }
-  .taskcard {
-    position: absolute; left: 10px; top: 596px; z-index: 5;
-    display: flex; align-items: center; gap: 22px;
-    background: rgba(250, 247, 242, 0.97); color: #1e1915; border-radius: 18px; padding: 26px 36px;
-    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55);
-    font-size: 30px; letter-spacing: 0.04em;
-  }
-  .taskcard .bell {
-    width: 62px; height: 62px; border-radius: 16px; flex: 0 0 auto;
-    background: linear-gradient(135deg, #b95c6f, #8e4553); color: #fff;
-    display: flex; align-items: center; justify-content: center; font-size: 32px;
-  }
-  .taskcard b { font-family: var(--serif); }
-  .taskcard small { display: block; font-size: 23px; color: rgba(30, 25, 21, 0.55); margin-top: 4px; }
-</style>
-</head>
-<body>
-<div class="stage">
-  <div class="col-text">
-    <div class="kicker a-inL" style="animation-delay: calc(var(--d) * 0.02)">能力 03 · 复购任务 · 积分留存</div>
-    <h1 class="big a-wipe" style="animation-delay: calc(var(--d) * 0.09)">复购不靠优惠，<br>靠<span class="mark" style="animation-delay: calc(var(--d) * 0.20)">记得</span></h1>
-    <div class="pts">
-      <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.40)"><span class="dm"></span><span>订单履约后，<b>自动生成</b>复购任务</span></div>
-      <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.55)"><span class="dm"></span><span>置顶企微侧边栏，附 <span class="em">AI 跟进话术</span></span></div>
-      <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.70)"><span class="dm"></span><span>积分商城沉淀会员，<b>把客户留在小程序</b></span></div>
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      document.documentElement.style.setProperty(
+        '--d',
+        (new URLSearchParams(location.search).get('d') || '10') + 's',
+      );
+    </script>
+    <link rel="stylesheet" href="common3.css" />
+    <style>
+      .col-text {
+        position: absolute;
+        left: 120px;
+        top: 0;
+        bottom: 0;
+        width: 740px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .col-text h1 {
+        font-size: 88px;
+        margin: 38px 0 62px;
+      }
+      .pts {
+        display: flex;
+        flex-direction: column;
+        gap: 36px;
+      }
+      .pt {
+        display: flex;
+        gap: 22px;
+        align-items: flex-start;
+        font-size: 34px;
+        line-height: 1.45;
+        color: rgba(250, 247, 242, 0.85);
+      }
+      .pt .dm {
+        flex: 0 0 auto;
+        width: 15px;
+        height: 15px;
+        margin-top: 15px;
+        background: var(--terra);
+        transform: rotate(45deg);
+      }
+      .pt b {
+        color: var(--cream);
+      }
+      .pt .em {
+        color: var(--rose);
+        font-weight: 600;
+      }
+      .visual {
+        position: absolute;
+        right: 80px;
+        top: 120px;
+        width: 990px;
+        height: 900px;
+      }
+      .visual .browser {
+        position: absolute;
+        left: 0;
+        top: 40px;
+        width: 990px;
+      }
+      .visual .browser img {
+        height: 466px;
+      }
+      .visual .phone {
+        position: absolute;
+        right: 24px;
+        top: 0;
+        transform: rotate(2.5deg);
+        z-index: 4;
+      }
+      .visual .phone img {
+        width: 296px;
+        height: 604px;
+      }
+      .taskcard {
+        position: absolute;
+        left: 10px;
+        top: 596px;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        background: rgba(250, 247, 242, 0.97);
+        color: #1e1915;
+        border-radius: 18px;
+        padding: 26px 36px;
+        box-shadow: 0 26px 70px rgba(0, 0, 0, 0.55);
+        font-size: 30px;
+        letter-spacing: 0.04em;
+      }
+      .taskcard .bell {
+        width: 62px;
+        height: 62px;
+        border-radius: 16px;
+        flex: 0 0 auto;
+        background: linear-gradient(135deg, #b95c6f, #8e4553);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 32px;
+      }
+      .taskcard b {
+        font-family: var(--serif);
+      }
+      .taskcard small {
+        display: block;
+        font-size: 23px;
+        color: rgba(30, 25, 21, 0.55);
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="col-text">
+        <div class="kicker a-inL" style="animation-delay: calc(var(--d) * 0.02)">
+          能力 03 · 复购任务 · 积分留存
+        </div>
+        <h1 class="big a-wipe" style="animation-delay: calc(var(--d) * 0.09)">
+          复购不靠优惠，<br />靠<span class="mark" style="animation-delay: calc(var(--d) * 0.2)"
+            >记得</span
+          >
+        </h1>
+        <div class="pts">
+          <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.4)">
+            <span class="dm"></span><span>订单履约后，<b>自动生成</b>复购任务</span>
+          </div>
+          <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.55)">
+            <span class="dm"></span
+            ><span>置顶企微侧边栏，附 <span class="em">AI 跟进话术</span></span>
+          </div>
+          <div class="pt a-inL" style="animation-delay: calc(var(--d) * 0.7)">
+            <span class="dm"></span><span>积分商城沉淀会员，<b>把客户留在小程序</b></span>
+          </div>
+        </div>
+      </div>
+      <div class="visual">
+        <div class="browser a-inR" style="animation-delay: calc(var(--d) * 0.18)">
+          <div class="bar">
+            <i></i><i></i><i></i><span class="addr">商家工作台 · 销售任务</span>
+          </div>
+          <img src="../assets/img/task-e2e-04-tasklist.png" alt="销售任务列表" />
+        </div>
+        <div class="phone a-inR" style="animation-delay: calc(var(--d) * 0.3)">
+          <div class="notch"></div>
+          <img src="../assets/img/home-fixed-logged-in.png" alt="小程序会员首页" />
+        </div>
+        <div class="taskcard a-pop" style="animation-delay: calc(var(--d) * 0.52)">
+          <span class="bell">🔔</span>
+          <span><b>复购跟进 · 婴儿益生菌</b><small>订单发货自动触发 · 已购 35 天</small></span>
+        </div>
+      </div>
+      <div class="foot">
+        <span><b>如故</b><i>Remo</i></span
+        ><span>05 / 07</span>
+      </div>
     </div>
-  </div>
-  <div class="visual">
-    <div class="browser a-inR" style="animation-delay: calc(var(--d) * 0.18)">
-      <div class="bar"><i></i><i></i><i></i><span class="addr">商家工作台 · 销售任务</span></div>
-      <img src="../assets/img/task-e2e-04-tasklist.png" alt="销售任务列表">
-    </div>
-    <div class="phone a-inR" style="animation-delay: calc(var(--d) * 0.30)"><div class="notch"></div><img src="../assets/img/home-fixed-logged-in.png" alt="小程序会员首页"></div>
-    <div class="taskcard a-pop" style="animation-delay: calc(var(--d) * 0.52)">
-      <span class="bell">🔔</span>
-      <span><b>复购跟进 · 婴儿益生菌</b><small>订单发货自动触发 · 已购 35 天</small></span>
-    </div>
-  </div>
-  <div class="foot"><span><b>如故</b><i>Remo</i></span><span>05 / 07</span></div>
-</div>
-</body>
+  </body>
 </html>
