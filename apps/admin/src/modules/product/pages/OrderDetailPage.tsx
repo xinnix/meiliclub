@@ -1,6 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { useOne } from '@refinedev/core';
-import { Card, Descriptions, Button, Spin, Typography, Tag } from 'antd';
+import { useOne, useUpdate, useInvalidate } from '@refinedev/core';
+import { Card, Descriptions, Button, Spin, Typography, Tag, message, Space } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { OrderStatusTag } from '../components/OrderStatusTag';
 
@@ -23,8 +23,31 @@ export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { query } = useOne({ resource: 'order', id });
-  const { data: responseData, isLoading } = query;
+  const { data: responseData, isLoading, refetch } = query;
   const order = (responseData?.data as any) ?? null;
+  const { mutate: retrySync } = useUpdate();
+  const invalidate = useInvalidate();
+
+  const handleRetrySync = () => {
+    retrySync(
+      {
+        resource: 'order',
+        id,
+        meta: { method: 'retryShippingSync' },
+        values: {},
+      },
+      {
+        onSuccess: () => {
+          message.success('发货信息已同步微信');
+          refetch();
+          invalidate({ resource: 'order', invalidates: ['list'] });
+        },
+        onError: (error: any) => {
+          message.error(`同步失败：${error?.message || '请稍后重试'}`);
+        },
+      },
+    );
+  };
 
   if (isLoading) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
   if (!order) return <Typography.Text>订单不存在</Typography.Text>;
@@ -81,7 +104,33 @@ export function OrderDetailPage() {
             <>
               <Descriptions.Item label="物流公司">{order.shipCompany || '-'}</Descriptions.Item>
               <Descriptions.Item label="物流单号">{order.shipNo || '-'}</Descriptions.Item>
+              <Descriptions.Item label="发货时间">
+                {order.shippedAt ? new Date(order.shippedAt).toLocaleString('zh-CN') : '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label="确认收货时间">
+                {order.confirmedAt ? new Date(order.confirmedAt).toLocaleString('zh-CN') : '-'}
+              </Descriptions.Item>
             </>
+          )}
+          {order.paidTransactionId && (
+            <Descriptions.Item label="微信发货上报" span={2}>
+              {order.wechatShippingUploadedAt ? (
+                <Typography.Text type="success">
+                  已上报（{new Date(order.wechatShippingUploadedAt).toLocaleString('zh-CN')}）
+                </Typography.Text>
+              ) : order.wechatShippingError ? (
+                <Space size="small">
+                  <Typography.Text type="danger" style={{ whiteSpace: 'pre-wrap' }}>
+                    {order.wechatShippingError}
+                  </Typography.Text>
+                  <Button size="small" onClick={handleRetrySync}>
+                    重试同步
+                  </Button>
+                </Space>
+              ) : (
+                <Typography.Text type="secondary">待上报</Typography.Text>
+              )}
+            </Descriptions.Item>
           )}
         </Descriptions>
       </Card>

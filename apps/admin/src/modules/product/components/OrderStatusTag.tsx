@@ -3,6 +3,7 @@ import { Tag } from 'antd';
 const colorMap: Record<string, string> = {
   PENDING: 'default',
   PAID: 'green',
+  SHIPPED: 'cyan',
   COMPLETED: 'blue',
   REFUNDING: 'orange',
   REFUNDED: 'red',
@@ -11,7 +12,8 @@ const colorMap: Record<string, string> = {
 
 const labelMap: Record<string, string> = {
   PENDING: '待支付',
-  PAID: '已支付',
+  PAID: '待发货',
+  SHIPPED: '待收货',
   COMPLETED: '已完成',
   REFUNDING: '退款中',
   REFUNDED: '已退款',

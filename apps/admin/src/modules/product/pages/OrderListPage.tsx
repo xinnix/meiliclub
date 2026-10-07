@@ -1,10 +1,14 @@
-import { Space, Button, message, Modal, Input, Typography, Tag } from 'antd';
+import { Space, Button, message, Modal, Input, Select, Typography, Tag } from 'antd';
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { OrderStatusTag } from '../components/OrderStatusTag';
 import { useUpdate, useInvalidate } from '@refinedev/core';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+
+const trpc = getTrpcClient() as any;
 
 const sourceLabels: Record<string, { text: string; color: string }> = {
   KF_SESSION: { text: 'KF 会话', color: 'blue' },
@@ -25,6 +29,7 @@ interface OrderRecord {
   source: string;
   status: string;
   createdAt: string;
+  wechatShippingError?: string | null;
   product?: { id: string; name: string; coverImage?: string };
   gift?: { id: string; name: string; coverImage?: string };
   contact?: { id: string; nickname?: string; avatarUrl?: string };
@@ -83,6 +88,11 @@ const columns: ColumnType<OrderRecord>[] = [
   },
 ];
 
+interface DeliveryOption {
+  value: string;
+  label: string;
+}
+
 export function OrderListPage() {
   // 支持外部带参跳转（工作台待办等）：/orders?status=PAID
   const [searchParams] = useSearchParams();
@@ -105,12 +115,42 @@ export function OrderListPage() {
     orderId: '',
     orderNo: '',
   });
+  const [shipModal, setShipModal] = useState<{
+    visible: boolean;
+    orderId: string;
+    orderNo: string;
+  }>({
+    visible: false,
+    orderId: '',
+    orderNo: '',
+  });
   const [refundReason, setRefundReason] = useState('');
   const [cancelReason, setCancelReason] = useState('');
+  const [shipCompanyCode, setShipCompanyCode] = useState<string>();
+  const [shipNo, setShipNo] = useState('');
   const { mutate: refundOrder } = useUpdate();
   const { mutate: cancelRedeemOrder } = useUpdate();
+  const { mutate: shipOrderMutate } = useUpdate();
+  const { mutate: retrySync } = useUpdate();
   const invalidate = useInvalidate();
   const navigate = useNavigate();
+
+  // 微信运力列表：打开发货 Modal 时懒加载（后端 24h 内存缓存 + 常用快递兜底）
+  const deliveryListQuery = useQuery<DeliveryOption[]>({
+    queryKey: ['order', 'deliveryList'],
+    queryFn: async () => trpc.order.deliveryList.query(),
+    enabled: shipModal.visible,
+    staleTime: 24 * 3600 * 1000,
+  });
+
+  const closeModalAndReset = (
+    setter: React.Dispatch<
+      React.SetStateAction<{ visible: boolean; orderId: string; orderNo: string }>
+    >,
+  ) => {
+    setter({ visible: false, orderId: '', orderNo: '' });
+    invalidate({ resource: 'order', invalidates: ['list'] });
+  };
 
   const handleRefund = () => {
     if (!refundReason.trim()) {
@@ -121,14 +161,17 @@ export function OrderListPage() {
       {
         resource: 'order',
         id: refundModal.orderId,
-        meta: { action: 'refundOrder' },
-        values: { refundReason },
+        meta: { method: 'refundOrder' },
+        values: { data: { refundReason } },
       },
       {
         onSuccess: () => {
           message.success('退款申请已提交');
-          setRefundModal({ visible: false, orderId: '', orderNo: '' });
+          closeModalAndReset(setRefundModal);
           setRefundReason('');
+        },
+        onError: (error: any) => {
+          message.error(error?.message || '退款失败');
         },
       },
     );
@@ -143,18 +186,75 @@ export function OrderListPage() {
       {
         resource: 'order',
         id: cancelModal.orderId,
-        meta: { action: 'cancelRedeemOrder' },
-        values: { cancelReason },
+        meta: { method: 'cancelRedeemOrder' },
+        values: { data: { cancelReason } },
       },
       {
         onSuccess: () => {
           message.success('兑换单已取消，积分已退回');
-          setCancelModal({ visible: false, orderId: '', orderNo: '' });
+          closeModalAndReset(setCancelModal);
           setCancelReason('');
-          invalidate({ resource: 'order', invalidates: ['list'] });
         },
         onError: (error: any) => {
           message.error(error?.message || '取消失败');
+        },
+      },
+    );
+  };
+
+  const handleShip = () => {
+    if (!shipCompanyCode) {
+      message.warning('请选择快递公司');
+      return;
+    }
+    if (!shipNo.trim()) {
+      message.warning('请输入快递单号');
+      return;
+    }
+    const deliveryLabel =
+      deliveryListQuery.data?.find((d) => d.value === shipCompanyCode)?.label || shipCompanyCode;
+    shipOrderMutate(
+      {
+        resource: 'order',
+        id: shipModal.orderId,
+        meta: { method: 'shipOrder' },
+        values: {
+          data: {
+            shipCompany: deliveryLabel,
+            shipCompanyCode,
+            shipNo: shipNo.trim(),
+          },
+        },
+      },
+      {
+        onSuccess: () => {
+          message.success('发货成功，发货信息已同步微信');
+          closeModalAndReset(setShipModal);
+          setShipCompanyCode(undefined);
+          setShipNo('');
+        },
+        onError: (error: any) => {
+          message.error(error?.message || '发货失败');
+        },
+      },
+    );
+  };
+
+  const handleRetrySync = (record: OrderRecord) => {
+    retrySync(
+      {
+        resource: 'order',
+        id: record.id,
+        meta: { method: 'retryShippingSync' },
+        values: {},
+      },
+      {
+        onSuccess: () => {
+          message.success('发货信息已同步微信');
+          invalidate({ resource: 'order', invalidates: ['list'] });
+        },
+        onError: (error: any) => {
+          message.error(`同步失败：${error?.message || '请稍后重试'}`);
         },
       },
     );
@@ -175,7 +275,8 @@ export function OrderListPage() {
             placeholder: '订单状态',
             options: [
               { value: 'PENDING', label: '待支付' },
-              { value: 'PAID', label: '已支付' },
+              { value: 'PAID', label: '待发货' },
+              { value: 'SHIPPED', label: '待收货' },
               { value: 'COMPLETED', label: '已完成' },
               { value: 'REFUNDING', label: '退款中' },
               { value: 'REFUNDED', label: '已退款' },
@@ -202,6 +303,22 @@ export function OrderListPage() {
             <Button size="small" type="link" onClick={() => navigate(`/orders/${record.id}`)}>
               详情
             </Button>
+            {record.status === 'PAID' && (
+              <Button
+                size="small"
+                type="link"
+                onClick={() =>
+                  setShipModal({ visible: true, orderId: record.id, orderNo: record.orderNo })
+                }
+              >
+                发货
+              </Button>
+            )}
+            {record.status === 'SHIPPED' && record.wechatShippingError && (
+              <Button size="small" type="link" onClick={() => handleRetrySync(record)}>
+                重试同步
+              </Button>
+            )}
             {record.status === 'PAID' && record.source === 'POINTS_REDEEM' && (
               <Button
                 size="small"
@@ -229,6 +346,45 @@ export function OrderListPage() {
           </Space>
         )}
       />
+
+      <Modal
+        title={`发货 - ${shipModal.orderNo}`}
+        open={shipModal.visible}
+        onOk={handleShip}
+        onCancel={() => {
+          setShipModal({ visible: false, orderId: '', orderNo: '' });
+          setShipCompanyCode(undefined);
+          setShipNo('');
+        }}
+        okText="确认发货"
+        cancelText="取消"
+      >
+        <div style={{ marginBottom: 16 }}>
+          <Typography.Text>快递公司：</Typography.Text>
+          <Select
+            style={{ width: '100%', marginTop: 4 }}
+            placeholder="选择快递公司"
+            showSearch
+            optionFilterProp="label"
+            loading={deliveryListQuery.isLoading}
+            options={deliveryListQuery.data ?? []}
+            value={shipCompanyCode}
+            onChange={(val) => setShipCompanyCode(val)}
+          />
+        </div>
+        <div>
+          <Typography.Text>快递单号：</Typography.Text>
+          <Input
+            style={{ marginTop: 4 }}
+            value={shipNo}
+            onChange={(e) => setShipNo(e.target.value)}
+            placeholder="物流单号"
+          />
+        </div>
+        <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
+          发货后将自动同步发货信息到微信（买家会收到发货通知）。
+        </Typography.Text>
+      </Modal>
 
       <Modal
         title={`退款 - ${refundModal.orderNo}`}
