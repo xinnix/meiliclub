@@ -520,11 +520,15 @@ export const UpdateArticleSchema = z.object({
 export const OrderStatusSchema = z.enum([
   'PENDING',
   'PAID',
+  'SHIPPED',
   'COMPLETED',
   'REFUNDING',
   'REFUNDED',
   'CANCELLED',
 ]);
+
+/** 已支付口径（成交/营收统计共用）：含在途的 SHIPPED */
+export const PAID_LIKE_STATUSES = ['PAID', 'SHIPPED', 'COMPLETED'] as const;
 
 export const OrderSourceSchema = z.enum([
   'KF_SESSION',
@@ -551,6 +555,7 @@ export const CreateMiniappOrderSchema = z.object({
 
 export const ShipOrderSchema = z.object({
   shipCompany: z.string().min(1, '物流公司不能为空'),
+  shipCompanyCode: z.string().min(1, '物流公司编码不能为空').optional(), // 微信运力编码（上报发货信息用）
   shipNo: z.string().min(1, '物流单号不能为空'),
 });
 

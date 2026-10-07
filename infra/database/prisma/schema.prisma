@@ -387,6 +387,7 @@ enum BillingCycle {
 enum OrderStatus {
   PENDING
   PAID
+  SHIPPED // 已发货待确认收货
   COMPLETED
   REFUNDING
   REFUNDED
@@ -786,8 +787,13 @@ model Order {
   pointsCost        Int?        @map("points_cost") // 积分兑换消耗积分（POINTS_REDEEM 单必填）
   status            OrderStatus @default(PENDING)
   addressSnapshot   Json? // 下单时收货地址快照（防地址后续被改）
-  shipCompany       String?     @map("ship_company") // 物流公司（SHIPPED 后填写）
+  shipCompany       String?     @map("ship_company") // 物流公司名称（展示用，SHIPPED 后填写）
+  shipCompanyCode   String?     @map("ship_company_code") // 微信运力编码 delivery_id（如 ZTO，上报微信用）
   shipNo            String?     @map("ship_no") // 物流单号
+  shippedAt         DateTime?   @map("shipped_at") // 发货时间
+  wechatShippingUploadedAt DateTime? @map("wechat_shipping_uploaded_at") // 发货信息上报微信成功时间
+  wechatShippingError      String?   @map("wechat_shipping_error") // 上报失败原因（可重试）
+  confirmedAt       DateTime?   @map("confirmed_at") // 确认收货时间
   expireAt          DateTime?   @map("expire_at") // 支付截止时间（超时关单用）
   paidAt            DateTime?   @map("paid_at")
   paidTransactionId String?     @map("paid_transaction_id")
