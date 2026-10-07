@@ -99,11 +99,16 @@ export default function BenefitsPage() {
 
           {/* 口径说明：账是怎么算的 */}
           <details className="group mt-8 rounded-xl border border-canvas-border bg-canvas-card">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
-              <span>展开：这套账是怎么算的</span>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 transition-colors hover:bg-canvas-deep/60 [&::-webkit-details-marker]:hidden">
+              <span className="flex flex-wrap items-center gap-3">
+                <span className="rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-accent">
+                  7 条口径
+                </span>
+                <span className="text-sm font-medium text-ink">这套账是怎么算的</span>
+              </span>
               <span
                 aria-hidden
-                className="font-mono text-xs text-ink-muted transition-transform group-open:rotate-45"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-canvas-border text-sm text-ink-muted transition-all group-open:rotate-45 group-open:border-accent group-open:text-accent"
               >
                 ＋
               </span>

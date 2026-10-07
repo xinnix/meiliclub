@@ -106,7 +106,7 @@ export default function ArchitectureSection() {
           </p>
         </Reveal>
 
-        {/* 产品实景（整体介绍视频 + Tab 切换三个模块） */}
+        {/* 产品实景（Tab 切换三个模块） */}
         <div className="mt-16 border-t border-canvas-border pt-14">
           <Reveal>
             <div className="mb-2 flex items-baseline gap-3">
@@ -116,31 +116,11 @@ export default function ArchitectureSection() {
               <h3 className="text-2xl font-semibold text-ink">从一次温和咨询，到一段长久陪伴。</h3>
             </div>
             <p className="mb-6 text-sm leading-relaxed text-ink-muted sm:text-base">
-              先用 80
-              秒看一遍系统全貌，再切换查看三个模块如何协同——它们守护着同一个温存的顾客记忆档案。
+              切换查看三个模块如何协同——它们守护着同一个温存的顾客记忆档案。
             </p>
           </Reveal>
 
-          {/* 整体介绍视频 */}
-          <Reveal>
-            <figure className="overflow-hidden rounded-2xl border border-canvas-border bg-canvas-card shadow-card">
-              <video
-                controls
-                preload="metadata"
-                playsInline
-                src="/videos/remo-intro.mp4"
-                className="aspect-video w-full"
-              />
-              <figcaption className="flex items-center justify-between gap-4 border-t border-canvas-border px-6 py-3.5">
-                <span className="font-mono text-xs tracking-widest text-ink-muted">
-                  如故 Remo · 系统整体介绍
-                </span>
-                <span className="font-mono text-xs text-ink-muted">80 秒</span>
-              </figcaption>
-            </figure>
-          </Reveal>
-
-          <Reveal className="mt-12">
+          <Reveal className="mt-10">
             <ProductShowcase />
           </Reveal>
         </div>

@@ -24,51 +24,122 @@ const KF_STEPS = [
   { no: '06', title: '全链流转', note: '长久档案沉淀与回馈' },
 ];
 
-const KF_STATES = [
-  { label: '订单', state: 'PAID 履约', tone: 'text-accent' },
-  { label: '客户', state: 'CONVERTED 会员', tone: 'text-signal' },
-  { label: '会话', state: 'CONVERTED 存档', tone: 'text-signal' },
+const KF_STATS = [
+  { value: '秒级', label: '首响，不排队' },
+  { value: '7×24', label: '全时在线' },
+  { value: '并发', label: '高峰也接得住' },
 ];
 
-/** 微信客服实景：全链路六步 + 状态流转 */
+/** 知识库回答拟真：每句回答都可溯源到知识条目 */
+const KB_REFS = [
+  { label: 'product_kb · 成分禁忌', no: '#A-102' },
+  { label: 'objection_rules · 孕期顾虑 SOP', no: '#R-07' },
+];
+
+/** 人工介入时机：AI 意图判断为主，轮次阈值兜底（PRD F2 / 红线 9） */
+const ESCALATION_RULES = [
+  { trigger: '售后情绪、投诉、过敏', action: '人工优先，AI 不接话', icon: Meditation },
+  { trigger: 'AI 判断超出能力，或客户主动要求人工', action: '立即转接顾问', icon: ChatBubble },
+  { trigger: '单会话轮次超阈值（默认 20 轮）', action: '兜底转接，阈值可调', icon: ShieldCheck },
+];
+
+/** 微信客服实景：大规模接待 + 知识库回答 + 人工介入时机 */
 function KfPanel() {
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr]">
-      <div>
-        <span className="mb-5 block font-mono text-xs uppercase tracking-wider text-ink-muted">
-          全链路从容闭环
-        </span>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {KF_STEPS.map((step) => (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.05fr]">
+      {/* 左：AI 大规模接待 */}
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-3 gap-3">
+          {KF_STATS.map((s) => (
             <div
-              key={step.no}
-              className="flex flex-col gap-1 rounded-xl border border-canvas-border/70 bg-canvas-deep p-3.5"
+              key={s.value}
+              className="flex flex-col gap-0.5 rounded-xl border border-canvas-border bg-canvas-deep p-4"
             >
-              <span className="font-mono text-xs font-semibold text-accent">{step.no}</span>
-              <span className="text-sm font-medium text-ink">{step.title}</span>
-              <span className="text-[11px] text-ink-muted">{step.note}</span>
+              <span className="font-mono text-xl font-semibold text-accent">{s.value}</span>
+              <span className="text-xs text-ink-muted">{s.label}</span>
             </div>
           ))}
         </div>
+
+        <div>
+          <span className="mb-3 block font-mono text-xs uppercase tracking-wider text-ink-muted">
+            从进线到支付，全链路无人值守
+          </span>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {KF_STEPS.map((step) => (
+              <div
+                key={step.no}
+                className="flex flex-col gap-1 rounded-xl border border-canvas-border/70 bg-canvas-deep p-3.5"
+              >
+                <span className="font-mono text-xs font-semibold text-accent">{step.no}</span>
+                <span className="text-sm font-medium text-ink">{step.title}</span>
+                <span className="text-[11px] text-ink-muted">{step.note}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <p className="mt-auto rounded-xl border border-dashed border-ink/15 bg-canvas p-4 text-xs leading-relaxed text-ink-muted">
+          每一条消息全量入库——接待即建档，顾客下次再来时，AI 记得她上次问过什么。
+        </p>
       </div>
 
-      <div className="flex flex-col gap-4 rounded-xl border border-canvas-border bg-canvas-deep p-5">
-        <span className="font-mono text-xs uppercase tracking-wider text-ink-muted">
-          支付回调后 · 随心顺意自流转
-        </span>
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-          {KF_STATES.map((s) => (
-            <span
-              key={s.label}
-              className="rounded-md border border-canvas-border bg-white px-2.5 py-1 text-ink"
-            >
-              {s.label} <strong className={`font-semibold ${s.tone}`}>→ {s.state}</strong>
-            </span>
-          ))}
+      {/* 右：知识库回答 + 人工介入时机 */}
+      <div className="flex flex-col gap-4">
+        {/* 知识库拟真对话 */}
+        <div className="rounded-xl border border-canvas-border bg-canvas-card p-5">
+          <span className="mb-4 block font-mono text-xs uppercase tracking-wider text-ink-muted">
+            回答有据 · 知识库驱动
+          </span>
+
+          {/* 访客 */}
+          <div className="mb-3 flex justify-start">
+            <p className="max-w-[85%] rounded-2xl rounded-bl-md bg-canvas-deep px-4 py-2.5 text-sm text-ink-soft">
+              你们这款精华，孕妇能用吗？
+            </p>
+          </div>
+          {/* AI */}
+          <div className="mb-3 flex justify-end">
+            <p className="max-w-[85%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-sm leading-relaxed text-canvas">
+              这款含视黄醇，孕期不建议使用。可以选择孕期友好系列——无 A
+              醇配方，成分都已备案；产后想换回来，随时告诉我。
+            </p>
+          </div>
+          {/* 引用条目 */}
+          <div className="flex flex-wrap gap-2">
+            {KB_REFS.map((ref) => (
+              <span
+                key={ref.no}
+                className="inline-flex items-center gap-1.5 rounded-md bg-accent-tint px-2.5 py-1 font-mono text-[11px] text-accent"
+              >
+                <BookOpen className="h-3 w-3" />
+                {ref.label}
+                <span className="text-accent/50">{ref.no}</span>
+              </span>
+            ))}
+          </div>
+          <p className="mt-3 border-t border-canvas-border pt-3 text-[11px] text-ink-muted">
+            向量 + 关键词双轨检索，行业知识、售后 SOP 均可后台配置——每句回答可溯源，不编造。
+          </p>
         </div>
-        <div className="mt-auto flex items-center gap-2 border-t border-canvas-border/60 pt-3 text-xs text-ink-muted">
-          <Meditation className="h-4 w-4 shrink-0 text-amber" />
-          <span>遇见生僻难事：温和转交资深人工，推送顾问名片</span>
+
+        {/* 人工介入时机 */}
+        <div className="flex flex-col gap-3 rounded-xl border border-signal/20 bg-signal-soft p-5">
+          <span className="text-sm font-medium text-signal">人工介入的时机，AI 自己判断</span>
+          <ul className="flex flex-col gap-2.5">
+            {ESCALATION_RULES.map(({ icon: Icon, trigger, action }) => (
+              <li key={trigger} className="flex items-start gap-2.5 text-xs leading-relaxed">
+                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal" />
+                <span className="text-ink-soft">
+                  <strong className="font-medium text-ink">{trigger}</strong>
+                  <span className="text-ink-muted"> → {action}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-auto border-t border-signal/15 pt-3 text-[11px] leading-relaxed text-ink-muted">
+            转接时携带完整会话记录与客户档案——顾客不用向下一位接待者重复自述。
+          </p>
         </div>
       </div>
     </div>

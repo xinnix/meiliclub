@@ -56,16 +56,19 @@ export default function JourneySection() {
             id="scenario"
             className="group mt-12 rounded-xl border border-canvas-border bg-canvas-card"
           >
-            <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
-              <span>
-                展开：以化妆品行业为例
-                <span className="ml-3 font-sans text-xs font-normal text-ink-muted">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 transition-colors hover:bg-canvas-deep/60 [&::-webkit-details-marker]:hidden">
+              <span className="flex flex-wrap items-center gap-3">
+                <span className="rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-accent">
+                  8 个场景
+                </span>
+                <span className="text-sm font-medium text-ink">以化妆品行业为例</span>
+                <span className="text-xs font-normal text-ink-muted">
                   母婴、健康、健身、高客单耐消同理
                 </span>
               </span>
               <span
                 aria-hidden
-                className="font-mono text-xs text-ink-muted transition-transform group-open:rotate-45"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-canvas-border text-sm text-ink-muted transition-all group-open:rotate-45 group-open:border-accent group-open:text-accent"
               >
                 ＋
               </span>

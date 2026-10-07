@@ -118,6 +118,52 @@
     transform: none;
   }
 
+  /* 首屏轨道系统：呼应品牌标（环 + 点），光点沿轨道运行 */
+  @keyframes orbit-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .animate-orbit-1 {
+    animation: orbit-spin 52s linear infinite;
+  }
+  .animate-orbit-2 {
+    animation: orbit-spin 96s linear infinite reverse;
+  }
+  .animate-orbit-3 {
+    animation: orbit-spin 34s linear infinite;
+  }
+
+  /* 首屏氛围光：极慢漂移呼吸（20s+ 周期，subtle 高级感） */
+  @keyframes hero-drift-a {
+    0%,
+    100% {
+      transform: translate(0, 0) scale(1);
+      opacity: 1;
+    }
+    50% {
+      transform: translate(48px, -36px) scale(1.1);
+      opacity: 0.65;
+    }
+  }
+  @keyframes hero-drift-b {
+    0%,
+    100% {
+      transform: translate(0, 0) scale(1);
+      opacity: 0.8;
+    }
+    50% {
+      transform: translate(-56px, 40px) scale(1.15);
+      opacity: 1;
+    }
+  }
+  .animate-hero-drift-a {
+    animation: hero-drift-a 18s ease-in-out infinite;
+  }
+  .animate-hero-drift-b {
+    animation: hero-drift-b 26s ease-in-out infinite;
+  }
+
   /* 子项交错：同一容器内的直接子项依次浮现 */
   .reveal-stagger[data-revealed] > :nth-child(2) {
     transition-delay: 70ms;

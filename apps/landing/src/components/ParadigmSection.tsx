@@ -102,11 +102,13 @@ export default function ParadigmSection() {
                 <span className="mr-1 rounded-full bg-accent px-2.5 py-0.5 font-mono text-[11px] tracking-wider text-canvas">
                   现在
                 </span>
-                {['授权', '长期记忆', '实时意图', 'Agent 协作', '履约'].map((term) => (
+                {['授权', '长期记忆', '实时意图', 'Agent 协作', '履约'].map((term, i) => (
                   <span key={term} className="flex items-center gap-1.5">
-                    <span aria-hidden className="text-accent">
-                      ×
-                    </span>
+                    {i > 0 && (
+                      <span aria-hidden className="text-accent">
+                        +
+                      </span>
+                    )}
                     <span className="rounded-lg bg-canvas-deep px-3 py-1.5 font-medium">
                       {term}
                     </span>
@@ -143,11 +145,16 @@ export default function ParadigmSection() {
         {/* 二级展开：七维对比 */}
         <Reveal>
           <details className="group mt-10 rounded-xl border border-canvas-border bg-canvas-card">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
-              <span>展开：七个维度，看清两种私域</span>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 transition-colors hover:bg-canvas-deep/60 [&::-webkit-details-marker]:hidden">
+              <span className="flex flex-wrap items-center gap-3">
+                <span className="rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-accent">
+                  7 个维度
+                </span>
+                <span className="text-sm font-medium text-ink">看清两种私域的完整对照</span>
+              </span>
               <span
                 aria-hidden
-                className="font-mono text-xs text-ink-muted transition-transform group-open:rotate-45"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-canvas-border text-sm text-ink-muted transition-all group-open:rotate-45 group-open:border-accent group-open:text-accent"
               >
                 ＋
               </span>
