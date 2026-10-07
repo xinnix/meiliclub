@@ -1,3 +1,5 @@
+import Reveal from '@/components/Reveal';
+
 const HIGHLIGHTS = [
   {
     no: '01',
@@ -53,37 +55,35 @@ export default function HighlightsSection() {
   return (
     <section id="highlights" className="py-24">
       <div className="mx-auto max-w-7xl px-6 lg:px-12">
-        <div className="mb-16 max-w-2xl">
-          <span className="font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
+        <Reveal className="mb-16 max-w-2xl">
+          <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
             03 / 核心亮点
           </span>
-          <h2 className="mt-2 mb-4 font-serif text-3xl font-normal tracking-tight text-espresso sm:text-4xl">
+          <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             八个能力，构成一台操作系统。
           </h2>
-          <p className="text-base leading-relaxed text-espresso-muted">
+          <p className="text-base leading-relaxed text-ink-muted">
             每一个亮点都回答同一个问题：如何让关系成为资产。
           </p>
-        </div>
+        </Reveal>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <Reveal stagger className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
           {HIGHLIGHTS.map((h) => (
             <div
               key={h.no}
-              className="flex flex-col rounded-pebble-sm border border-parchment-border bg-parchment-card p-6 shadow-editorial transition-all hover:border-olive/40"
+              className="flex flex-col rounded-xl border border-canvas-border bg-canvas-card p-6 shadow-card transition-all hover:border-accent/40"
             >
-              <span className="font-mono text-xs font-semibold text-olive">{h.no}</span>
-              <h3 className="mt-2 font-serif text-lg font-medium leading-snug text-espresso">
-                {h.title}
-              </h3>
-              <p className="mt-3 text-xs leading-relaxed text-espresso-muted sm:text-sm">
+              <span className="font-mono text-xs font-semibold text-accent">{h.no}</span>
+              <h3 className="mt-2 text-lg font-medium leading-snug text-ink">{h.title}</h3>
+              <p className="mt-3 mb-4 text-xs leading-relaxed text-ink-muted sm:text-sm">
                 {h.body}
               </p>
-              <p className="mt-4 border-t border-parchment-border pt-3 font-serif text-xs font-medium leading-relaxed text-terracotta">
+              <p className="mt-auto border-t border-canvas-border pt-3 text-xs font-medium leading-relaxed text-accent">
                 {h.value}
               </p>
             </div>
           ))}
-        </div>
+        </Reveal>
       </div>
     </section>
   );

@@ -12,42 +12,38 @@ const FOOTER_NAV = [
 
 export default function Footer() {
   return (
-    <footer className="w-full border-t border-parchment-border bg-parchment-deep">
+    <footer className="w-full border-t border-canvas-border bg-canvas-deep">
       <div className="mx-auto max-w-7xl px-6 py-16 lg:px-12">
-        <div className="flex flex-col items-start justify-between gap-8 border-b border-parchment-border pb-10 md:flex-row md:items-center">
+        <div className="flex flex-col items-start justify-between gap-8 border-b border-canvas-border pb-10 md:flex-row md:items-center">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
-              <span className="font-serif text-lg font-medium text-espresso">如故 Remo</span>
-              <span className="rounded-full border border-parchment-border bg-white px-2.5 py-0.5 font-mono text-xs text-olive">
+              <span className="text-lg font-medium text-ink">如故 Remo</span>
+              <span className="rounded-full border border-canvas-border bg-white px-2.5 py-0.5 font-mono text-xs text-accent">
                 Humanist AI
               </span>
             </div>
-            <p className="font-serif text-xs text-espresso-muted sm:text-sm">
+            <p className="text-xs text-ink-muted sm:text-sm">
               记住每一个具体的你 — 让私域回归人与人之间朴素而真实的共鸣
             </p>
           </div>
 
           <nav
-            className="flex flex-wrap items-center gap-6 font-serif text-xs text-espresso-soft"
+            className="flex flex-wrap items-center gap-6 text-xs text-ink-soft"
             aria-label="页脚导航"
           >
             {FOOTER_NAV.map((item) => (
-              <a
-                key={item.label}
-                href={item.href}
-                className="transition-colors hover:text-terracotta"
-              >
+              <a key={item.label} href={item.href} className="transition-colors hover:text-accent">
                 {item.label}
               </a>
             ))}
           </nav>
         </div>
 
-        <div className="flex flex-col items-center justify-between gap-4 pt-8 font-mono text-xs text-espresso-muted sm:flex-row">
+        <div className="flex flex-col items-center justify-between gap-4 pt-8 font-mono text-xs text-ink-muted sm:flex-row">
           <div>© {new Date().getFullYear()} 如故 Remo · 润物细无声</div>
           <div className="flex items-center gap-4">
             <span>严格遵循行业合规与数据安全隔离准则</span>
-            <span className="h-1.5 w-1.5 rounded-full bg-olive" />
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
             <span>节点静谧运转</span>
           </div>
         </div>

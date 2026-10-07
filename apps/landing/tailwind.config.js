@@ -4,57 +4,50 @@ module.exports = {
   theme: {
     extend: {
       fontFamily: {
-        // 无衬线：西文若装有人文字体则优先，中文回退系统黑体。
-        // 不加载任何外部字体（中国网络环境不可达），见 globals.css 同款决策。
+        // 全站无衬线：系统字体栈优先（SF Pro / PingFang / MiSans），
+        // 不加载任何外部字体（中国网络环境不可达），零 FOUT。
         sans: [
-          '"Plus Jakarta Sans"',
+          'system-ui',
+          '-apple-system',
+          '"SF Pro Text"',
           'PingFang SC',
+          '"MiSans"',
+          '"HarmonyOS Sans SC"',
           'Microsoft YaHei',
-          'Helvetica Neue',
+          '"Helvetica Neue"',
           'Arial',
           'sans-serif',
         ],
-        // 衬线承担本页大部分编辑气质：标题、引文、模块文案。系统宋体栈，零外部加载。
-        serif: ['Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', 'Georgia', 'serif'],
-        mono: [
-          '"JetBrains Mono"',
-          'ui-monospace',
-          'SF Mono',
-          'SFMono-Regular',
-          'Menlo',
-          'Consolas',
-          'monospace',
-        ],
+        // 等宽只承担编号、公式、状态码等机器语汇，与系统字体形成质感对撞。
+        mono: ['ui-monospace', '"SF Mono"', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       colors: {
-        // 羊皮纸 × 浓咖啡 × 橄榄绿 × 赤陶——温润纸感的编辑版式
-        parchment: {
-          DEFAULT: '#FAF7F2',
-          deep: '#F3EDE2',
+        // 纯白 × 苹果浅灰 × 近黑 × 科技蓝——现代、克制、可信
+        canvas: {
+          DEFAULT: '#FFFFFF',
+          deep: '#F5F5F7',
           card: '#FFFFFF',
-          border: 'rgba(45, 35, 25, 0.09)',
+          border: 'rgba(0, 0, 0, 0.08)',
         },
-        espresso: {
-          DEFAULT: '#1E1915',
-          soft: '#38312B',
-          muted: '#756A60',
+        ink: {
+          DEFAULT: '#1D1D1F',
+          soft: '#424245',
+          muted: '#86868B',
         },
-        olive: {
-          DEFAULT: '#2D4A3E',
-          light: '#3C5E50',
-          tint: '#E8EFEA',
+        accent: {
+          DEFAULT: '#0071E3',
+          light: '#0077ED',
+          tint: '#EAF3FF',
         },
-        terracotta: {
-          DEFAULT: '#C86D51',
-          soft: '#FAF0EB',
+        signal: {
+          DEFAULT: '#059669',
+          soft: '#E7F6EF',
         },
-        amber: '#D97706',
-        ochre: '#B88346',
       },
-      borderRadius: {
-        pebble: '28px',
-        'pebble-lg': '36px',
-        'pebble-sm': '18px',
+      boxShadow: {
+        // 干净的低透明度中性影：层次靠模糊不靠颜色
+        card: '0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -8px rgba(0, 0, 0, 0.08)',
+        'card-lg': '0 2px 4px rgba(0, 0, 0, 0.04), 0 24px 48px -12px rgba(0, 0, 0, 0.12)',
       },
     },
   },

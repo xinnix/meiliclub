@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import LogoMark from '@/components/LogoMark';
 
 const NAV = [
   { href: '/#paradigm', label: '新范式' },
@@ -8,43 +8,39 @@ const NAV = [
   { href: '/#highlights', label: '核心亮点' },
   { href: '/#workflow', label: '运营全程' },
   { href: '/#boundaries', label: '衡量与边界' },
+  { href: 'https://classmaster.cn', label: '企业主页' },
 ];
 
 export default function Header() {
   return (
-    <header className="sticky top-0 z-40 border-b border-parchment-border bg-parchment/90 backdrop-blur-md transition-all">
+    <header className="sticky top-0 z-40 border-b border-canvas-border bg-canvas/90 backdrop-blur-md transition-all">
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-12">
         {/* 品牌铭牌 */}
-        <a href="/" className="group flex items-center gap-3.5">
-          <Image
-            src="/logo-mark.png"
-            alt="如故 Remo"
-            width={40}
-            height={40}
-            className="h-10 w-10 object-contain transition-transform group-hover:scale-105"
-          />
+        <a href="/" className="group flex items-center gap-3">
+          <LogoMark className="h-10 w-10 transition-transform group-hover:scale-105" />
           <div className="flex flex-col">
             <div className="flex items-baseline gap-2">
-              <span className="font-serif text-xl font-medium tracking-tight text-espresso">
-                如故
+              <span className="text-xl font-semibold text-ink">如故</span>
+              <span className="font-mono text-xs font-medium tracking-widest text-accent">
+                Remo
               </span>
-              <span className="font-mono text-xs font-medium tracking-widest text-olive">Remo</span>
             </div>
-            <span className="text-[11px] tracking-wider text-espresso-muted">
-              AI 原生私域运营系统
-            </span>
+            <span className="text-[11px] tracking-wider text-ink-muted">AI 原生私域运营系统</span>
           </div>
         </a>
 
         <nav
-          className="hidden items-center gap-8 text-[14px] tracking-wide text-espresso-soft md:flex"
+          className="hidden items-center gap-8 text-[14px] tracking-wide text-ink-soft md:flex"
           aria-label="主导航"
         >
           {NAV.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="py-1 transition-colors hover:text-terracotta"
+              {...(item.href.startsWith('http')
+                ? { target: '_blank', rel: 'noopener noreferrer' }
+                : {})}
+              className="py-1 transition-colors hover:text-accent"
             >
               {item.label}
             </a>

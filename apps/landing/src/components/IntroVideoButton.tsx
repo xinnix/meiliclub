@@ -27,19 +27,19 @@ export default function IntroVideoButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group -ml-2 mt-6 inline-flex items-center gap-3 rounded-full py-2 pr-5 pl-2 transition-colors hover:bg-parchment-deep"
+        className="group -ml-2 mt-6 inline-flex items-center gap-3 rounded-full py-2 pr-5 pl-2 transition-colors hover:bg-canvas-deep"
       >
         <span
           aria-hidden
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-olive transition-transform group-hover:scale-105"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent transition-transform group-hover:scale-105"
         >
-          <svg viewBox="0 0 24 24" className="ml-0.5 h-4 w-4 fill-parchment">
+          <svg viewBox="0 0 24 24" className="ml-0.5 h-4 w-4 fill-canvas">
             <path d="M8 5v14l11-7z" />
           </svg>
         </span>
-        <span className="text-sm text-espresso-soft transition-colors group-hover:text-espresso">
+        <span className="text-sm text-ink-soft transition-colors group-hover:text-ink">
           <span className="font-medium">80 秒视频</span>
-          <span className="text-espresso-muted">，看懂如故 Remo</span>
+          <span className="text-ink-muted">，看懂如故 Remo</span>
         </span>
       </button>
 
@@ -48,19 +48,19 @@ export default function IntroVideoButton() {
           role="dialog"
           aria-modal="true"
           aria-label="系统整体介绍视频"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-espresso/85 p-4 backdrop-blur-sm sm:p-8"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/85 p-4 backdrop-blur-sm sm:p-8"
           onClick={() => setOpen(false)}
         >
           <div className="w-full max-w-4xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3">
-              <span className="font-mono text-xs tracking-widest text-parchment/80">
+              <span className="font-mono text-xs tracking-widest text-canvas/80">
                 如故 Remo · 系统整体介绍
               </span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="关闭视频"
-                className="px-2 py-1 font-mono text-xl leading-none text-parchment/80 transition-colors hover:text-parchment"
+                className="px-2 py-1 font-mono text-xl leading-none text-canvas/80 transition-colors hover:text-canvas"
               >
                 ×
               </button>
@@ -70,7 +70,7 @@ export default function IntroVideoButton() {
               controls
               autoPlay
               playsInline
-              className="shadow-editorial-lg aspect-video w-full rounded-pebble border border-parchment/20 bg-black"
+              className="shadow-card-lg aspect-video w-full rounded-2xl border border-canvas/20 bg-black"
             />
           </div>
         </div>

@@ -5,7 +5,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
-  themeColor: '#FAF7F2',
+  themeColor: '#FFFFFF',
 };
 
 export const metadata: Metadata = {
@@ -50,6 +50,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="zh-CN">
       <head>
         <link rel="icon" href="/icon.png" type="image/png" />
+        <noscript>
+          {/* 滚动渐入依赖 JS：无 JS 环境下内容直接可见 */}
+          <style>{`.reveal-item,.reveal-stagger>*{opacity:1;transform:none}`}</style>
+        </noscript>
       </head>
       <body className="flex min-h-screen flex-col">{children}</body>
     </html>

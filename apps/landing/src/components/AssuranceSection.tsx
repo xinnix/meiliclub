@@ -1,4 +1,5 @@
 import { ThumbUp, BadgeCard, MenuBook, DoorOpen, PersonCheck, LockClock } from '@/components/icons';
+import Reveal from '@/components/Reveal';
 
 const OLD_METRICS = ['加粉率', '群发打开率', '优惠券核销率', '单次粗暴 GMV'];
 
@@ -42,24 +43,24 @@ const COMMITMENTS = [
 
 export default function AssuranceSection() {
   return (
-    <section id="boundaries" className="border-t border-parchment-border bg-parchment-deep py-24">
+    <section id="boundaries" className="border-t border-canvas-border bg-canvas-deep py-24">
       <div className="mx-auto max-w-7xl px-6 lg:px-12">
-        <div className="mb-14 max-w-2xl">
-          <span className="font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
+        <Reveal className="mb-14 max-w-2xl">
+          <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
             05 / 衡量与边界
           </span>
-          <h2 className="mt-2 mb-4 font-serif text-3xl font-normal tracking-tight text-espresso sm:text-4xl">
+          <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             换一把尺子，守一条底线。
           </h2>
-          <p className="font-serif text-base leading-relaxed text-espresso-muted">
+          <p className="text-base leading-relaxed text-ink-muted">
             旧的标尺只贪恋打扰的频次；新的度量关切关系的质量，而能力越强，边界越须清澈。
           </p>
-        </div>
+        </Reveal>
 
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
           {/* 左：度量之尺 */}
-          <div className="flex flex-col">
-            <div className="mb-5 flex flex-wrap items-center gap-2 font-serif text-xs text-espresso-muted">
+          <Reveal className="flex flex-col">
+            <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
               <span className="font-mono text-[11px] uppercase tracking-wider">渐行渐远</span>
               {OLD_METRICS.map((m) => (
                 <span key={m} className="rounded bg-white px-2 py-0.5 line-through">
@@ -71,53 +72,51 @@ export default function AssuranceSection() {
               {NEW_METRICS.map((m, i) => (
                 <li
                   key={m.name}
-                  className="flex items-baseline gap-4 border-b border-parchment-border/60 py-3 last:border-0"
+                  className="flex items-baseline gap-4 border-b border-canvas-border/60 py-3 last:border-0"
                 >
-                  <span className="font-mono text-xs font-semibold text-olive">
+                  <span className="font-mono text-xs font-semibold text-accent">
                     {String(i + 1).padStart(2, '0')}
                   </span>
-                  <span className="w-36 shrink-0 font-serif text-sm font-medium text-espresso">
-                    {m.name}
-                  </span>
-                  <span className="text-xs leading-relaxed text-espresso-muted sm:text-sm">
+                  <span className="w-36 shrink-0 text-sm font-medium text-ink">{m.name}</span>
+                  <span className="text-xs leading-relaxed text-ink-muted sm:text-sm">
                     {m.gloss}
                   </span>
                 </li>
               ))}
             </ul>
-          </div>
+          </Reveal>
 
           {/* 右：边界与克制 */}
-          <div className="flex flex-col gap-3">
+          <Reveal stagger className="flex flex-col gap-3">
             {COMMITMENTS.map((c) => (
               <div
                 key={c.title}
-                className="flex items-start gap-4 rounded-pebble-sm border border-parchment-border bg-parchment-card p-5"
+                className="flex items-start gap-4 rounded-xl border border-canvas-border bg-canvas-card p-5"
               >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-olive-tint text-olive">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent">
                   <c.icon className="h-[18px] w-[18px]" />
                 </div>
                 <div>
-                  <h3 className="font-serif text-sm font-medium text-espresso">{c.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-espresso-muted">{c.desc}</p>
+                  <h3 className="text-sm font-medium text-ink">{c.title}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">{c.desc}</p>
                 </div>
               </div>
             ))}
-          </div>
+          </Reveal>
         </div>
 
         {/* 誓约横条 */}
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 rounded-pebble bg-olive p-7 text-parchment shadow-editorial sm:flex-row sm:items-center sm:p-8">
+        <Reveal className="mt-12 flex flex-col items-start justify-between gap-4 rounded-2xl bg-ink p-7 text-canvas shadow-card sm:flex-row sm:items-center sm:p-8">
           <div className="flex items-center gap-3">
-            <LockClock className="h-5 w-5 shrink-0 text-parchment/80" />
-            <p className="font-serif text-lg font-light leading-snug sm:text-xl">
+            <LockClock className="h-5 w-5 shrink-0 text-canvas/80" />
+            <p className="text-lg font-light leading-snug sm:text-xl">
               「没有授权，就没有长期记忆；没有长期记忆，就没有真正的私域。」
             </p>
           </div>
-          <span className="shrink-0 font-mono text-[11px] uppercase tracking-widest text-parchment/70">
+          <span className="shrink-0 font-mono text-[11px] uppercase tracking-widest text-canvas/70">
             我们不做更高效的骚扰
           </span>
-        </div>
+        </Reveal>
       </div>
     </section>
   );

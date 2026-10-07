@@ -12,7 +12,7 @@
   }
 
   body {
-    @apply bg-parchment text-espresso;
+    @apply bg-canvas text-ink;
   }
 
   /* 锚点跳转时为 sticky 头部留出空间 */
@@ -21,8 +21,8 @@
   }
 
   ::selection {
-    background-color: #e8ddd0;
-    color: #1e1915;
+    background-color: rgba(0, 113, 227, 0.15);
+    color: #1d1d1f;
   }
 
   /* Ensure proper tap target sizing on mobile */
@@ -33,7 +33,7 @@
     }
   }
 
-  /* 测算器纸面滑杆：细轨 + 赤陶圆钮（原生 range，零依赖） */
+  /* 测算器滑杆：细轨 + 蓝色圆钮（原生 range，零依赖） */
   input[type='range'] {
     -webkit-appearance: none;
     appearance: none;
@@ -44,7 +44,7 @@
   input[type='range']::-webkit-slider-runnable-track {
     height: 3px;
     border-radius: 9999px;
-    background: rgba(45, 74, 62, 0.35);
+    background: rgba(0, 0, 0, 0.12);
   }
   input[type='range']::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -53,25 +53,25 @@
     height: 22px;
     width: 22px;
     border-radius: 9999px;
-    background: #c86d51;
-    border: 3px solid #faf7f2;
-    box-shadow: 0 2px 6px 0 rgba(60, 48, 38, 0.25);
+    background: #0071e3;
+    border: 3px solid #ffffff;
+    box-shadow: 0 2px 6px 0 rgba(0, 0, 0, 0.2);
   }
   input[type='range']::-moz-range-track {
     height: 3px;
     border-radius: 9999px;
-    background: rgba(45, 74, 62, 0.35);
+    background: rgba(0, 0, 0, 0.12);
   }
   input[type='range']::-moz-range-thumb {
     height: 16px;
     width: 16px;
     border-radius: 9999px;
-    background: #c86d51;
-    border: 3px solid #faf7f2;
-    box-shadow: 0 2px 6px 0 rgba(60, 48, 38, 0.25);
+    background: #0071e3;
+    border: 3px solid #ffffff;
+    box-shadow: 0 2px 6px 0 rgba(0, 0, 0, 0.2);
   }
   input[type='range']:focus-visible {
-    outline: 2px solid #2d4a3e;
+    outline: 2px solid #0071e3;
     outline-offset: 4px;
     border-radius: 9999px;
   }
@@ -96,22 +96,48 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
-  /* 纸面颗粒：极淡点阵模拟手工纸的呼吸纹理 */
+  /* 极淡中性点阵：给大面积白底一点精密质感 */
   .bg-grain {
-    background-image: radial-gradient(rgba(30, 25, 21, 0.035) 1px, transparent 1px);
+    background-image: radial-gradient(rgba(0, 0, 0, 0.035) 1px, transparent 1px);
     background-size: 24px 24px;
   }
 
-  /* 有机纸影：柔和、低对比，像压在桌面上的卡纸 */
-  .shadow-editorial {
-    box-shadow:
-      0 16px 40px -12px rgba(60, 48, 38, 0.07),
-      0 2px 6px 0 rgba(60, 48, 38, 0.03);
+  /* 滚动渐入：进入视口时上浮显现（Reveal 组件驱动，prefers-reduced-motion 下全局降级） */
+  .reveal-item,
+  .reveal-stagger > * {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+      transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .shadow-editorial-lg {
-    box-shadow:
-      0 24px 60px -16px rgba(60, 48, 38, 0.1),
-      0 4px 12px 0 rgba(60, 48, 38, 0.04);
+  .reveal-item[data-revealed],
+  .reveal-stagger[data-revealed] > * {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* 子项交错：同一容器内的直接子项依次浮现 */
+  .reveal-stagger[data-revealed] > :nth-child(2) {
+    transition-delay: 70ms;
+  }
+  .reveal-stagger[data-revealed] > :nth-child(3) {
+    transition-delay: 140ms;
+  }
+  .reveal-stagger[data-revealed] > :nth-child(4) {
+    transition-delay: 210ms;
+  }
+  .reveal-stagger[data-revealed] > :nth-child(5) {
+    transition-delay: 280ms;
+  }
+  .reveal-stagger[data-revealed] > :nth-child(6) {
+    transition-delay: 350ms;
+  }
+  .reveal-stagger[data-revealed] > :nth-child(7) {
+    transition-delay: 420ms;
+  }
+  .reveal-stagger[data-revealed] > :nth-child(8) {
+    transition-delay: 490ms;
   }
 }

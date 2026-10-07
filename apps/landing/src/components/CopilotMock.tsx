@@ -6,11 +6,11 @@ import { MenuBook, Meditation } from '@/components/icons';
 function PsyBar({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
     <div>
-      <div className="mb-1 flex justify-between text-espresso-muted">
+      <div className="mb-1 flex justify-between text-ink-muted">
         <span>{label}</span>
-        <span className="font-mono text-espresso">{value.toFixed(2)}</span>
+        <span className="font-mono text-ink">{value.toFixed(2)}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-parchment-deep">
+      <div className="h-1.5 overflow-hidden rounded-full bg-canvas-deep">
         <div className={`h-full rounded-full ${tone}`} style={{ width: `${value * 100}%` }} />
       </div>
     </div>
@@ -25,8 +25,8 @@ const ASSETS = [
 
 const PSY = [
   { label: '关切焦虑', value: 0.72, tone: 'bg-amber' },
-  { label: '价值敏感', value: 0.35, tone: 'bg-terracotta' },
-  { label: '品牌信赖', value: 0.81, tone: 'bg-olive' },
+  { label: '价值敏感', value: 0.35, tone: 'bg-signal' },
+  { label: '品牌信赖', value: 0.81, tone: 'bg-accent' },
 ];
 
 const STRATEGIES = [
@@ -58,7 +58,7 @@ function ConfirmButton() {
         setTimeout(() => setSent(false), 1800);
       }}
       className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
-        sent ? 'bg-terracotta text-parchment' : 'bg-olive text-parchment hover:bg-espresso'
+        sent ? 'bg-signal text-canvas' : 'bg-accent text-canvas hover:bg-accent-light'
       }`}
     >
       {sent ? '心意已达' : '确认发送'}
@@ -72,46 +72,46 @@ function ConfirmButton() {
  */
 export default function CopilotMock() {
   return (
-    <div className="w-full rounded-pebble-lg border border-parchment-border bg-parchment-card p-6 shadow-editorial-lg sm:p-8">
+    <div className="w-full rounded-3xl border border-canvas-border bg-canvas-card p-6 shadow-card-lg sm:p-8">
       {/* 面板头 */}
-      <div className="mb-6 flex items-center justify-between border-b border-parchment-border pb-4">
-        <div className="flex items-center gap-2 text-espresso">
-          <MenuBook className="h-5 w-5 text-olive" />
-          <span className="font-serif text-sm font-medium">企微助手 · 顾客心境侧边栏</span>
+      <div className="mb-6 flex items-center justify-between border-b border-canvas-border pb-4">
+        <div className="flex items-center gap-2 text-ink">
+          <MenuBook className="h-5 w-5 text-accent" />
+          <span className="text-sm font-medium">企微助手 · 顾客心境侧边栏</span>
         </div>
-        <div className="flex items-center gap-1.5 rounded-full bg-olive-tint px-3 py-1 font-mono text-xs text-olive">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-olive" />
+        <div className="flex items-center gap-1.5 rounded-full bg-accent-tint px-3 py-1 font-mono text-xs text-accent">
+          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
           <span>Copilot 守护中</span>
         </div>
       </div>
 
       {/* 顾客心相横幅 */}
-      <div className="mb-5 rounded-pebble border border-parchment-border bg-parchment-deep p-5">
+      <div className="mb-5 rounded-2xl border border-canvas-border bg-canvas-deep p-5">
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-olive font-serif font-medium text-parchment">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent font-medium text-canvas">
               林
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-serif text-base font-medium text-espresso">林女士</span>
-                <span className="font-mono text-xs text-espresso-muted">来源：包裹心意卡 A03</span>
+                <span className="text-base font-medium text-ink">林女士</span>
+                <span className="font-mono text-xs text-ink-muted">来源：包裹心意卡 A03</span>
               </div>
-              <span className="text-[11px] text-espresso-muted">常购高端奶粉 · 重视细微品质</span>
+              <span className="text-[11px] text-ink-muted">常购高端奶粉 · 重视细微品质</span>
             </div>
           </div>
-          <span className="rounded-full border border-parchment-border bg-white px-2.5 py-1 font-serif text-xs text-olive">
+          <span className="rounded-full border border-canvas-border bg-white px-2.5 py-1 text-xs text-accent">
             深厚信任
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 border-t border-parchment-border pt-3 text-center">
+        <div className="grid grid-cols-3 gap-2 border-t border-canvas-border pt-3 text-center">
           {ASSETS.map((a) => (
             <div key={a.label} className="p-2">
-              <span className="block text-xs text-espresso-muted">{a.label}</span>
+              <span className="block text-xs text-ink-muted">{a.label}</span>
               <span
                 className={`text-sm font-semibold ${
-                  a.label === '暖心积分' ? 'font-mono text-terracotta' : 'font-serif text-espresso'
+                  a.label === '暖心积分' ? 'font-mono text-signal' : 'text-ink'
                 }`}
               >
                 {a.value}
@@ -122,12 +122,10 @@ export default function CopilotMock() {
       </div>
 
       {/* 当下意图与心境雷达 */}
-      <div className="mb-5 rounded-xl border border-parchment-border bg-white p-4">
+      <div className="mb-5 rounded-xl border border-canvas-border bg-white p-4">
         <div className="mb-3 flex items-center justify-between text-xs">
-          <span className="font-serif font-medium text-espresso">
-            当下心境体察：考虑转段 (2 段 → 3 段)
-          </span>
-          <span className="font-mono text-olive">共鸣度 98.4%</span>
+          <span className="font-medium text-ink">当下心境体察：考虑转段 (2 段 → 3 段)</span>
+          <span className="font-mono text-accent">共鸣度 98.4%</span>
         </div>
         <div className="grid grid-cols-3 gap-4 text-[11px]">
           {PSY.map((p) => (
@@ -138,22 +136,22 @@ export default function CopilotMock() {
 
       {/* 三重心意构思 */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between px-1 font-serif text-xs text-espresso-muted">
+        <div className="flex items-center justify-between px-1 text-xs text-ink-muted">
           <span>三重心意构思 · 逐条斟酌</span>
-          <span className="text-olive">顾问审阅后发出</span>
+          <span className="text-accent">顾问审阅后发出</span>
         </div>
 
         {STRATEGIES.map((s) => (
           <div
             key={s.key}
-            className="flex items-center justify-between gap-4 rounded-xl border border-parchment-border bg-parchment-deep p-3.5 transition-colors hover:border-olive/40"
+            className="flex items-center justify-between gap-4 rounded-xl border border-canvas-border bg-canvas-deep p-3.5 transition-colors hover:border-accent/40"
           >
             <div className="flex min-w-0 flex-col">
               <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-bold text-olive">{s.key} /</span>
-                <span className="font-serif text-xs font-medium text-espresso">{s.title}</span>
+                <span className="font-mono text-xs font-bold text-accent">{s.key} /</span>
+                <span className="text-xs font-medium text-ink">{s.title}</span>
               </div>
-              <p className="mt-0.5 truncate text-xs text-espresso-muted">{s.gist}</p>
+              <p className="mt-0.5 truncate text-xs text-ink-muted">{s.gist}</p>
             </div>
             <ConfirmButton />
           </div>
@@ -161,7 +159,7 @@ export default function CopilotMock() {
       </div>
 
       {/* 安静的脚注 */}
-      <div className="mt-5 flex items-center justify-center gap-2 border-t border-parchment-border pt-3 text-center text-[11px] text-espresso-muted">
+      <div className="mt-5 flex items-center justify-center gap-2 border-t border-canvas-border pt-3 text-center text-[11px] text-ink-muted">
         <Meditation className="h-4 w-4 shrink-0 text-amber" />
         <span>AI 不替你发消息 · 每一次触达皆为人心的慎重投射</span>
       </div>
