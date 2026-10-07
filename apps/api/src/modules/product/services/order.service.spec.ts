@@ -18,13 +18,27 @@ function createOrderService(findUniqueImpl?: (args: any) => Promise<any>, tx?: a
   const orderNoService = new OrderNoService(prisma as any);
   const pointsService = { earnForOrder: vi.fn(async () => null) };
   const copilotTaskService = { createRepurchaseForOrder: vi.fn(async () => undefined) };
+  const wechatService = {
+    uploadShippingInfo: vi.fn(async () => 'ok'),
+    getOrderShippingState: vi.fn(async () => 2),
+    setMsgJumpPath: vi.fn(async () => undefined),
+  };
   const service = new OrderService(
     prisma,
     orderNoService,
     pointsService as any,
     copilotTaskService as any,
+    wechatService as any,
   );
-  return { service, order, prisma, orderNoService, pointsService, copilotTaskService };
+  return {
+    service,
+    order,
+    prisma,
+    orderNoService,
+    pointsService,
+    copilotTaskService,
+    wechatService,
+  };
 }
 
 describe('OrderNoService.generate', () => {
@@ -82,6 +96,7 @@ describe('OrderService.markPaidByOrderNo', () => {
       new OrderNoService(prisma),
       pointsService as any,
       { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
+      { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
     );
 
     const result = await service.markPaidByOrderNo('WS20260908AAAAAA', 'tx123');
@@ -166,6 +181,7 @@ describe('OrderService.markPaidByOrderNo', () => {
       new OrderNoService(prisma),
       pointsService as any,
       { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
+      { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
     );
 
     await service.markPaidByOrderNo('WS20260909EEEEEE', 'tx000');
@@ -226,38 +242,57 @@ describe('OrderService.markPaidByOrderNo', () => {
 });
 
 describe('OrderService.shipOrder', () => {
-  function createShipPrisma(updatedOrder: any) {
+  function createShipPrisma(updatedOrder: any, findUniqueImpl?: (args: any) => Promise<any>) {
     return {
-      order: { update: vi.fn(async () => updatedOrder) },
+      order: {
+        update: vi.fn(async () => updatedOrder),
+        findUnique: vi.fn(findUniqueImpl ?? (async () => updatedOrder)),
+      },
       $transaction: vi.fn(async (fn: any) => fn({ order: { findUnique: vi.fn() } })),
     } as any;
   }
 
-  it('发货履约后按订单排期复购跟进任务（带产品名）', async () => {
-    const updated = {
-      id: 'o1',
-      orderNo: 'WS20260924AAAAAA',
-      status: 'COMPLETED',
-      source: 'MINIAPP',
-      contactId: 'c1',
-      totalAmountFen: 29900,
-      product: { name: '修护精华' },
-    };
-    const prisma = createShipPrisma(updated);
+  function createShipService(prisma: any, wechatService: any) {
     const copilotTaskService = { createRepurchaseForOrder: vi.fn(async () => undefined) };
     const service = new OrderService(
       prisma,
       new OrderNoService(prisma),
       { earnForOrder: vi.fn() } as any,
       copilotTaskService as any,
+      wechatService as any,
     );
+    return { service, copilotTaskService };
+  }
+
+  const wechatMock = (uploadResult: any = 'ok', uploadError?: Error) => ({
+    uploadShippingInfo: uploadError
+      ? vi.fn(async () => {
+          throw uploadError;
+        })
+      : vi.fn(async () => uploadResult),
+    getOrderShippingState: vi.fn(async () => 2),
+    setMsgJumpPath: vi.fn(async () => undefined),
+  });
+
+  it('发货置为 SHIPPED 并按订单排期复购跟进任务（带产品名）', async () => {
+    const updated = {
+      id: 'o1',
+      orderNo: 'WS20260924AAAAAA',
+      status: 'SHIPPED',
+      source: 'MINIAPP',
+      contactId: 'c1',
+      totalAmountFen: 29900,
+      product: { name: '修护精华' },
+    };
+    const prisma = createShipPrisma(updated);
+    const { service, copilotTaskService } = createShipService(prisma, wechatMock());
 
     await service.shipOrder('o1', { shipCompany: '顺丰', shipNo: 'SF001' });
 
     expect(prisma.order.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'o1' },
-        data: expect.objectContaining({ status: 'COMPLETED', shipCompany: '顺丰' }),
+        data: expect.objectContaining({ status: 'SHIPPED', shipCompany: '顺丰' }),
       }),
     );
     expect(copilotTaskService.createRepurchaseForOrder).toHaveBeenCalledWith(
@@ -269,29 +304,255 @@ describe('OrderService.shipOrder', () => {
     );
   });
 
-  it('无 Contact 的小程序单照常发货，任务钩子收到空 contactId（由 TaskService 决定跳过）', async () => {
+  it('微信支付单发货后上报发货信息并落 wechatShippingUploadedAt', async () => {
     const updated = {
-      id: 'o2',
-      orderNo: 'WS20260924BBBBBB',
-      status: 'COMPLETED',
+      id: 'o1',
+      orderNo: 'WS20260924AAAAAA',
+      status: 'SHIPPED',
       source: 'MINIAPP',
       contactId: null,
-      totalAmountFen: 100,
-      product: null,
+      totalAmountFen: 29900,
+      quantity: 2,
+      shippedAt: new Date('2026-10-07T06:00:00Z'),
+      paidTransactionId: 'wx_tx_1',
+      shipCompanyCode: 'ZTO',
+      shipNo: 'ZTO001',
+      addressSnapshot: { phone: '13812345678' },
+      product: { name: '修护精华' },
+      gift: null,
+      user: { openid: 'oX-123' },
     };
     const prisma = createShipPrisma(updated);
-    const copilotTaskService = { createRepurchaseForOrder: vi.fn(async () => undefined) };
+    const wechat = wechatMock('ok');
+    const { service } = createShipService(prisma, wechat);
+
+    await service.shipOrder('o1', {
+      shipCompany: '中通快递',
+      shipCompanyCode: 'ZTO',
+      shipNo: 'ZTO001',
+    });
+
+    expect(wechat.uploadShippingInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transactionId: 'wx_tx_1',
+        openid: 'oX-123',
+        trackingNo: 'ZTO001',
+        expressCompany: 'ZTO',
+        itemDesc: '修护精华×2',
+        receiverContact: '138****5678',
+      }),
+    );
+    // 上报成功：二次 update 写 uploadedAt 并清 error
+    expect(prisma.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o1' },
+        data: expect.objectContaining({
+          wechatShippingUploadedAt: expect.any(Date),
+          wechatShippingError: null,
+        }),
+      }),
+    );
+  });
+
+  it('上报失败只落 wechatShippingError，不阻断发货', async () => {
+    const updated = {
+      id: 'o1',
+      orderNo: 'WS20260924AAAAAA',
+      status: 'SHIPPED',
+      source: 'MINIAPP',
+      contactId: null,
+      quantity: 1,
+      shippedAt: new Date(),
+      paidTransactionId: 'wx_tx_1',
+      shipCompanyCode: 'ZTO',
+      shipNo: 'ZTO001',
+      addressSnapshot: null,
+      product: { name: '修护精华' },
+      gift: null,
+      user: { openid: 'oX-123' },
+    };
+    const prisma = createShipPrisma(updated);
+    const wechat = wechatMock(undefined, new Error('invalid transaction_id'));
+    const { service, copilotTaskService } = createShipService(prisma, wechat);
+
+    await expect(
+      service.shipOrder('o1', {
+        shipCompany: '中通快递',
+        shipCompanyCode: 'ZTO',
+        shipNo: 'ZTO001',
+      }),
+    ).resolves.toBeDefined();
+
+    expect(prisma.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o1' },
+        data: expect.objectContaining({
+          wechatShippingError: expect.stringContaining('invalid transaction_id'),
+        }),
+      }),
+    );
+    expect(copilotTaskService.createRepurchaseForOrder).toHaveBeenCalled();
+  });
+
+  it('积分兑换单（无 paidTransactionId）跳过微信上报', async () => {
+    const updated = {
+      id: 'o3',
+      orderNo: 'WS20260924CCCCCC',
+      status: 'SHIPPED',
+      source: 'POINTS_REDEEM',
+      contactId: null,
+      quantity: 1,
+      shippedAt: new Date(),
+      paidTransactionId: null,
+      shipCompanyCode: 'SF',
+      shipNo: 'SF003',
+      addressSnapshot: null,
+      product: null,
+      gift: { name: '定制礼盒' },
+      user: { openid: 'oX-123' },
+    };
+    const prisma = createShipPrisma(updated);
+    const wechat = wechatMock();
+    const { service, copilotTaskService } = createShipService(prisma, wechat);
+
+    await service.shipOrder('o3', { shipCompany: '顺丰', shipNo: 'SF003' });
+
+    expect(wechat.uploadShippingInfo).not.toHaveBeenCalled();
+    expect(wechat.setMsgJumpPath).not.toHaveBeenCalled();
+    // 礼品单复购任务用礼品名
+    expect(copilotTaskService.createRepurchaseForOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ productName: '定制礼盒' }),
+    );
+  });
+
+  it('syncWechatShipping：已上报的单只复核 get_order，不重复 upload（保护唯一重发机会）', async () => {
+    const shipped = {
+      id: 'o1',
+      orderNo: 'WS20260924AAAAAA',
+      status: 'SHIPPED',
+      paidTransactionId: 'wx_tx_1',
+      wechatShippingUploadedAt: new Date(),
+      shipCompanyCode: 'ZTO',
+      shipNo: 'ZTO001',
+    };
+    const prisma = createShipPrisma(shipped);
+    const wechat = wechatMock();
+    wechat.getOrderShippingState = vi.fn(async () => 2); // 微信侧已发货
+    const { service } = createShipService(prisma, wechat);
+
+    await service.syncWechatShipping('o1');
+
+    expect(wechat.getOrderShippingState).toHaveBeenCalledWith('wx_tx_1');
+    expect(wechat.uploadShippingInfo).not.toHaveBeenCalled();
+  });
+
+  it('syncWechatShipping：未上报的单重新 upload', async () => {
+    const shipped = {
+      id: 'o1',
+      orderNo: 'WS20260924AAAAAA',
+      status: 'SHIPPED',
+      quantity: 1,
+      shippedAt: new Date(),
+      paidTransactionId: 'wx_tx_1',
+      wechatShippingUploadedAt: null,
+      wechatShippingError: 'system busy',
+      shipCompanyCode: 'ZTO',
+      shipNo: 'ZTO001',
+      addressSnapshot: null,
+      product: { name: '修护精华' },
+      gift: null,
+      user: { openid: 'oX-123' },
+    };
+    const prisma = createShipPrisma(shipped);
+    const wechat = wechatMock('ok');
+    const { service } = createShipService(prisma, wechat);
+
+    await service.syncWechatShipping('o1');
+
+    expect(wechat.uploadShippingInfo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OrderService.confirmReceipt', () => {
+  function createConfirmPrisma(order: any, updatedOrder?: any) {
+    return {
+      order: {
+        findFirst: vi.fn(async () => order),
+        findUnique: vi.fn(async () => order),
+        update: vi.fn(async () => updatedOrder ?? { ...order, status: 'COMPLETED' }),
+      },
+    } as any;
+  }
+
+  const shippedOrder = {
+    id: 'o1',
+    orderNo: 'WS20260924AAAAAA',
+    status: 'SHIPPED',
+    userId: 'u1',
+    paidTransactionId: 'wx_tx_1',
+  };
+
+  function createConfirmService(prisma: any, wechatState: number | null) {
+    const wechatService = {
+      uploadShippingInfo: vi.fn(),
+      getOrderShippingState: vi.fn(async () => wechatState),
+      setMsgJumpPath: vi.fn(),
+    };
     const service = new OrderService(
       prisma,
       new OrderNoService(prisma),
       { earnForOrder: vi.fn() } as any,
-      copilotTaskService as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      wechatService as any,
     );
+    return { service, wechatService };
+  }
 
-    await service.shipOrder('o2', { shipCompany: '顺丰', shipNo: 'SF002' });
+  it('微信侧已确认收货（state=3）→ 落地 COMPLETED + confirmedAt', async () => {
+    const prisma = createConfirmPrisma(shippedOrder);
+    const { service, wechatService } = createConfirmService(prisma, 3);
 
-    expect(copilotTaskService.createRepurchaseForOrder).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'o2', contactId: null, productName: undefined }),
+    const result = await service.confirmReceipt('WS20260924AAAAAA', 'u1');
+
+    expect(wechatService.getOrderShippingState).toHaveBeenCalledWith('wx_tx_1');
+    expect(result.status).toBe('COMPLETED');
+    expect(prisma.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o1' },
+        data: expect.objectContaining({ status: 'COMPLETED', confirmedAt: expect.any(Date) }),
+      }),
     );
+  });
+
+  it('微信侧未确认（state=2）→ 拒绝，保持 SHIPPED', async () => {
+    const prisma = createConfirmPrisma(shippedOrder);
+    const { service } = createConfirmService(prisma, 2);
+
+    await expect(service.confirmReceipt('WS20260924AAAAAA', 'u1')).rejects.toThrow(
+      '请先在微信确认收货弹窗中完成确认',
+    );
+    expect(prisma.order.update).not.toHaveBeenCalled();
+  });
+
+  it('无支付单号（积分兑换单）直接确认收货', async () => {
+    const redeemOrder = { ...shippedOrder, paidTransactionId: null };
+    const prisma = createConfirmPrisma(redeemOrder);
+    const { service, wechatService } = createConfirmService(prisma, null);
+
+    const result = await service.confirmReceipt('WS20260924AAAAAA', 'u1');
+
+    expect(wechatService.getOrderShippingState).not.toHaveBeenCalled();
+    expect(result.status).toBe('COMPLETED');
+  });
+
+  it('已 COMPLETED 的重复确认幂等返回', async () => {
+    const completedOrder = { ...shippedOrder, status: 'COMPLETED' };
+    const prisma = createConfirmPrisma(completedOrder);
+    const { service } = createConfirmService(prisma, 4);
+
+    const result = await service.confirmReceipt('WS20260924AAAAAA', 'u1');
+
+    expect(result).toBe(completedOrder);
+    expect(prisma.order.update).not.toHaveBeenCalled();
   });
 });

@@ -5,6 +5,7 @@ import { FileStorageService } from '../shared/services/file-storage.service';
 import { OrderService } from '../modules/product/services/order.service';
 import { WechatPayService } from '../modules/payment/services/wechat-pay.service';
 import { WechatKfApiService } from '../modules/wechat-kf/services/kf-api.service';
+import { WechatService } from '../modules/wechat/wechat.service';
 import { WecomApiService } from '../modules/wecom/services/wecom-api.service';
 import { SettingsService } from '../modules/settings/settings.service';
 import { PointsService } from '../modules/points/services/points.service';
@@ -34,6 +35,7 @@ let pointsServiceInstance: PointsService | null = null;
 let membershipServiceInstance: MembershipService | null = null;
 let giftServiceInstance: GiftService | null = null;
 let wechatKfApiServiceInstance: WechatKfApiService | null = null;
+let wechatServiceInstance: WechatService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
@@ -89,6 +91,17 @@ export const setWechatPayService = (wechatPayService: WechatPayService) => {
 
 export const setWechatKfApiService = (service: WechatKfApiService) => {
   wechatKfApiServiceInstance = service;
+};
+
+export const setWechatService = (service: WechatService) => {
+  wechatServiceInstance = service;
+};
+
+export const getWechatService = (): WechatService => {
+  if (!wechatServiceInstance) {
+    throw new Error('WechatService 未注册（应在 main.ts 启动时通过 setWechatService 注入）');
+  }
+  return wechatServiceInstance;
 };
 
 export const setWecomApiService = (service: WecomApiService) => {

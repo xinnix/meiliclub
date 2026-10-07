@@ -2,12 +2,18 @@ import { z } from 'zod';
 import {
   CancelRedeemOrderSchema,
   CreateOrderSchema,
+  PAID_LIKE_STATUSES,
   RefundOrderSchema,
   ShipOrderSchema,
 } from '@wesale/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
-import { getOrderService, getWechatPayService, getGiftService } from '../../../trpc/trpc';
+import {
+  getOrderService,
+  getWechatPayService,
+  getGiftService,
+  getWechatService,
+} from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 const orderGetManySchema = z
@@ -149,6 +155,24 @@ export const orderRouter = createCrudRouterWithCustom(
         return refunding;
       }),
 
+    /** 微信运力列表（发货表单的快递公司下拉，含常用快递兜底） */
+    deliveryList: permissionProcedure('order', 'read').query(async () => {
+      const list = await getWechatService().getDeliveryList();
+      return list.map((d) => ({ value: d.id, label: d.name }));
+    }),
+
+    /** 重试上报微信发货信息（上报失败的单：cron 之外的手动入口） */
+    retryShippingSync: permissionProcedure('order', 'ship')
+      .input(z.object({ id: z.string() }))
+      .mutation(async ({ ctx, input }) => {
+        const order = await ctx.prisma.order.findUnique({ where: { id: input.id } });
+        if (!order)
+          throw new NotFoundBusinessException('Order', input.id, ErrorCodes.ORDER_NOT_FOUND);
+        if (order.status !== 'SHIPPED')
+          throw new NotFoundBusinessException('Order', input.id, ErrorCodes.ORDER_INVALID_STATUS);
+        return getOrderService().syncWechatShipping(input.id);
+      }),
+
     /** 取消积分兑换单：退积分 + 回补库存（与微信退款互斥） */
     cancelRedeemOrder: permissionProcedure('order', 'cancel')
       .input(z.object({ id: z.string(), data: CancelRedeemOrderSchema }))
@@ -159,8 +183,11 @@ export const orderRouter = createCrudRouterWithCustom(
     getStats: permissionProcedure('order', 'read').query(async ({ ctx }) => {
       const [totalOrders, paidOrders, totalRevenue, pendingOrders] = await Promise.all([
         ctx.prisma.order.count(),
-        ctx.prisma.order.count({ where: { status: 'PAID' } }),
-        ctx.prisma.order.aggregate({ _sum: { totalAmountFen: true }, where: { status: 'PAID' } }),
+        ctx.prisma.order.count({ where: { status: { in: [...PAID_LIKE_STATUSES] } } }),
+        ctx.prisma.order.aggregate({
+          _sum: { totalAmountFen: true },
+          where: { status: { in: [...PAID_LIKE_STATUSES] } },
+        }),
         ctx.prisma.order.count({ where: { status: 'PENDING' } }),
       ]);
 

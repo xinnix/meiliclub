@@ -76,6 +76,12 @@ export class MallController {
     return this.mallService.claimOrder(userId, orderNo);
   }
 
+  /** 确认收货：微信支付单经 get_order 复核（前端在 wx.openBusinessView 组件确认后调用） */
+  @Post('orders/:orderNo/confirm-receipt')
+  confirmReceipt(@CurrentUser('id') userId: string, @Param('orderNo') orderNo: string) {
+    return this.mallService.confirmReceipt(userId, orderNo);
+  }
+
   // ─── 支付 ────────────────────────────────────────────────────
 
   @Post('orders/:orderNo/prepay')

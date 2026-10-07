@@ -165,7 +165,22 @@ export class MallService {
       include: { product: { select: PRODUCT_CARD_SELECT } },
     });
     if (!order) throw new NotFoundException('订单不存在');
+
+    // SHIPPED 单惰性同步微信侧状态（用户可能从微信服务消息确认收货，或被微信超时自动确认）
+    if (order.status === 'SHIPPED') {
+      const synced = await this.orderService.syncFromWechatIfNeeded(order.id);
+      return { ...order, ...synced, product: order.product };
+    }
     return order;
+  }
+
+  /** 用户确认收货：微信支付单经 get_order 复核后落地 COMPLETED（见 OrderService.confirmReceipt） */
+  async confirmReceipt(userId: string, orderNo: string) {
+    try {
+      return await this.orderService.confirmReceipt(orderNo, userId);
+    } catch (error: any) {
+      throw new BadRequestException(error.message);
+    }
   }
 
   /**

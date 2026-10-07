@@ -101,7 +101,7 @@ export class WelcomeMessageService {
     }
   }
 
-  /** 上下文收集：已购 SKU（PAID/COMPLETED）+ 渠道名 + 称呼 */
+  /** 上下文收集：已购 SKU（PAID/SHIPPED/COMPLETED）+ 渠道名 + 称呼 */
   private async collectVars(
     contactId: string,
     meta: Record<string, any>,
@@ -109,7 +109,7 @@ export class WelcomeMessageService {
     nickname: string | null | undefined,
   ): Promise<WelcomeVars> {
     const orders = await this.prisma.order.findMany({
-      where: { contactId, status: { in: ['PAID', 'COMPLETED'] } },
+      where: { contactId, status: { in: ['PAID', 'SHIPPED', 'COMPLETED'] } },
       include: { product: { select: { name: true } } },
       orderBy: { paidAt: 'desc' },
       take: 5,

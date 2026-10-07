@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PAID_LIKE_STATUSES } from '@wesale/shared';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { computeOverview } from '../services/overview-agg';
 import type { AgentToolDef } from './types';
@@ -63,7 +64,7 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
         // （toISOString 是 UTC，UTC+8 晚 8 小时会把桶整体偏移一天）
         const dayKey = (d: Date) =>
           `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const paidStatuses = ['PAID', 'COMPLETED'] as const;
+        const paidStatuses = PAID_LIKE_STATUSES;
         const revenueSources = ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL'] as const;
         const rows = await prisma.order.findMany({
           where: {
@@ -124,7 +125,7 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
         const { since, until } = resolveRange(input.preset);
         const limit = clampLimit(input.limit);
 
-        const paidStatuses = ['PAID', 'COMPLETED'] as const;
+        const paidStatuses = PAID_LIKE_STATUSES;
         const groups = await prisma.order.groupBy({
           by: ['productId'],
           where: {

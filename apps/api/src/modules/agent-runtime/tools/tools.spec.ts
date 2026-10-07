@@ -6,7 +6,7 @@ import { createUserTools } from './user.tools';
 import { createCustomerTools } from './customer.tools';
 
 /**
- * 业务工具行为测试：口径（PAID/COMPLETED、排除兑换单源）、金额元分双给、
+ * 业务工具行为测试：口径（PAID/SHIPPED/COMPLETED、排除兑换单源）、金额元分双给、
  * phone 遮蔽、limit 收敛、客户画像只读守卫（不触发 getProfile 自动建档）。
  */
 
@@ -64,7 +64,7 @@ describe('sales.tools', () => {
     ({ registry, prisma } = makeRegistry(prisma) as any);
   });
 
-  it('query_sales_overview：口径 = PAID/COMPLETED 且营收排除兑换单源', async () => {
+  it('query_sales_overview：口径 = PAID/SHIPPED/COMPLETED 且营收排除兑换单源', async () => {
     // computeOverview 内部大量并行调用，逐个 mock 太重——验证 findMany/groupBy 层的 where 即可
     prisma.order.findMany.mockResolvedValue([]);
     const r = await registry.execute('query_sales_overview', { preset: '7d' }, CTX);
@@ -79,7 +79,7 @@ describe('sales.tools', () => {
     expect(prisma.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          status: { in: ['PAID', 'COMPLETED'] },
+          status: { in: ['PAID', 'SHIPPED', 'COMPLETED'] },
           source: { in: ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL'] },
         }),
       }),
@@ -115,7 +115,7 @@ describe('sales.tools', () => {
     expect(out.items[0].revenue).toEqual({ fen: 50000, yuan: '500.00' });
     // groupBy where 断言口径
     const where = prisma.order.groupBy.mock.calls[0][0].where;
-    expect(where.status).toEqual({ in: ['PAID', 'COMPLETED'] });
+    expect(where.status).toEqual({ in: ['PAID', 'SHIPPED', 'COMPLETED'] });
     expect(where.productId).toEqual({ not: null });
   });
 });

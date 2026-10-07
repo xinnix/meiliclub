@@ -150,7 +150,7 @@ export class GiftService {
     if (order.source !== 'POINTS_REDEEM') {
       throw new BadRequestException('仅积分兑换单可取消退积分');
     }
-    if (order.status !== 'PAID' && order.status !== 'COMPLETED') {
+    if (order.status !== 'PAID' && order.status !== 'SHIPPED' && order.status !== 'COMPLETED') {
       throw new BadRequestException(`订单状态为 ${order.status}，无法取消`);
     }
 

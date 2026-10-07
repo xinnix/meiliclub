@@ -1,3 +1,4 @@
+import { PAID_LIKE_STATUSES } from '@wesale/shared';
 import type { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -6,7 +7,7 @@ import type { PrismaService } from '../../../prisma/prisma.service';
  * 保证「管理后台看到的数字」与「AI 助手回答的数字」永远一致。
  *
  * 指标口径（与 PRD 对齐，原 getOverview 注释保留）：
- * - 今日成交：按下单时间近似，status ∈ {PAID, COMPLETED}
+ * - 今日成交：按下单时间近似，status ∈ {PAID, SHIPPED, COMPLETED}
  * - 今日营收：排除 0 元兑换单（POINTS_REDEEM / COUPON_REDEEM）
  * - 转人工（近期）：ESCALATED 是终态，只看近 48h
  * - 采纳率（北极星）：强采纳口径，滚动近 30 日
@@ -16,7 +17,7 @@ export async function computeOverview(prisma: PrismaService, since: Date, until:
   const since48h = new Date(now.getTime() - 48 * 3600 * 1000);
   const since30d = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
 
-  const paidStatuses = ['PAID', 'COMPLETED'] as const;
+  const paidStatuses = PAID_LIKE_STATUSES;
   const revenueSources = ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL'] as const;
 
   const [

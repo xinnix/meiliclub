@@ -30,7 +30,9 @@ export class SidebarTagsService {
   private readonly sleepDays = 90; // >90 天未购视为沉睡客户
 
   deriveBehaviorTags(orders: BehaviorOrderInput[], now = new Date()): TagItem[] {
-    const paid = orders.filter((o) => o.status === 'PAID' || o.status === 'COMPLETED');
+    const paid = orders.filter(
+      (o) => o.status === 'PAID' || o.status === 'SHIPPED' || o.status === 'COMPLETED',
+    );
     if (paid.length === 0) return [];
 
     const tags: TagItem[] = [];

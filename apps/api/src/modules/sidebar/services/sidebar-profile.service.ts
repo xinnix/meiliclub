@@ -94,7 +94,9 @@ export class SidebarProfileService {
     const behaviorTags = this.tagsService.deriveBehaviorTags(orders as any);
     const tags = this.tagsService.merge((contact.tags as unknown as TagItem[]) ?? [], behaviorTags);
 
-    const paidOrders = orders.filter((o) => o.status === 'PAID' || o.status === 'COMPLETED');
+    const paidOrders = orders.filter(
+      (o) => o.status === 'PAID' || o.status === 'SHIPPED' || o.status === 'COMPLETED',
+    );
     const stats = {
       totalOrders: orders.length,
       paidOrders: paidOrders.length,

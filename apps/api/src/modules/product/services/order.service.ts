@@ -1,12 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { BaseService } from '../../../common/base.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
 import { PointsService } from '../../points/services/points.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
+import { WechatService } from '../../wechat/wechat.service';
 
 /** 待支付订单有效期（毫秒） */
 const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
+
+/** 收货人手机号打码：保留前 3 位与后 4 位（微信要求掩码传输，最后 4 位不能打） */
+function maskPhone(phone: string): string {
+  return phone.length >= 8 ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '****';
+}
+
+/** 上报失败的错误文案截断长度（入库字段 wechat_shipping_error） */
+const SHIP_ERROR_MAX_LEN = 500;
 
 @Injectable()
 export class OrderService extends BaseService<'order'> {
@@ -17,6 +27,7 @@ export class OrderService extends BaseService<'order'> {
     private readonly orderNoService: OrderNoService,
     private readonly pointsService: PointsService,
     private readonly copilotTaskService: CopilotTaskService,
+    private readonly wechatService: WechatService,
   ) {
     super(prisma, 'order');
   }
@@ -177,18 +188,28 @@ export class OrderService extends BaseService<'order'> {
   }
 
   /**
-   * 发货履约（admin）：PAID→COMPLETED + 履约钩子排期复购跟进任务（F7）。
+   * 发货履约（admin）：PAID→SHIPPED + 履约钩子排期复购跟进任务（F7）。
    * 任务生成幂等且失败不阻断发货（见 CopilotTaskService）。
+   * 有微信支付单号且用户有 openid 时，同步上报微信发货信息（失败不阻断，落 wechatShippingError 可重试）。
    */
-  async shipOrder(id: string, data: { shipCompany: string; shipNo: string }) {
+  async shipOrder(
+    id: string,
+    data: { shipCompany: string; shipCompanyCode?: string; shipNo: string },
+  ) {
     const updated = await this.model.update({
       where: { id },
       data: {
-        status: 'COMPLETED',
+        status: 'SHIPPED',
         shipCompany: data.shipCompany,
+        shipCompanyCode: data.shipCompanyCode,
         shipNo: data.shipNo,
+        shippedAt: new Date(),
       },
-      include: { product: { select: { name: true } } },
+      include: {
+        product: { select: { name: true } },
+        gift: { select: { name: true } },
+        user: { select: { openid: true } },
+      },
     });
 
     await this.copilotTaskService.createRepurchaseForOrder({
@@ -197,10 +218,168 @@ export class OrderService extends BaseService<'order'> {
       orderNo: updated.orderNo,
       source: updated.source,
       totalAmountFen: updated.totalAmountFen,
-      productName: updated.product?.name,
+      productName: updated.product?.name ?? updated.gift?.name,
     });
 
+    await this.tryUploadWechatShipping(updated);
+
     return updated;
+  }
+
+  /**
+   * 重试上报微信发货信息（admin「重试同步」+ cron 兜底共用）。
+   * 已上报过的单只复核 get_order，绝不重新 upload（每支付单仅一次重发机会）；
+   * 仅当微信侧显示未发货（数据漂移）时才补一次 upload。
+   */
+  async syncWechatShipping(orderId: string) {
+    const order = await this.model.findUnique({
+      where: { id: orderId },
+      include: {
+        product: { select: { name: true } },
+        gift: { select: { name: true } },
+        user: { select: { openid: true } },
+      },
+    });
+    if (!order) throw new Error('Order not found');
+    if (!order.paidTransactionId) return order; // 非微信支付单（积分兑换等），无需上报
+
+    if (order.wechatShippingUploadedAt) {
+      const state = await this.wechatService.getOrderShippingState(order.paidTransactionId);
+      if (state === 1) {
+        this.logger.warn(`订单 ${order.orderNo} 本地已标记上报但微信侧待发货，尝试补报一次`);
+        await this.tryUploadWechatShipping(order);
+      } else if (state !== null) {
+        this.logger.log(`订单 ${order.orderNo} 微信侧发货状态 ${state}，无需重报`);
+      }
+      return this.model.findUnique({ where: { id: orderId } });
+    }
+
+    await this.tryUploadWechatShipping(order);
+    return this.model.findUnique({ where: { id: orderId } });
+  }
+
+  /**
+   * 上报微信发货信息（shipOrder 后置步骤）。失败只落 wechatShippingError，不抛错不阻断发货。
+   * 非微信支付单（无 paidTransactionId）或用户无 openid 时静默跳过。
+   */
+  private async tryUploadWechatShipping(order: {
+    id: string;
+    orderNo: string;
+    quantity: number;
+    shippedAt: Date | null;
+    paidTransactionId: string | null;
+    shipCompanyCode: string | null;
+    shipNo: string | null;
+    addressSnapshot: unknown;
+    product?: { name: string } | null;
+    gift?: { name: string } | null;
+    user?: { openid: string | null } | null;
+  }) {
+    const openid = order.user?.openid;
+    if (!order.paidTransactionId || !openid) return;
+
+    // 首次上报前设置发货消息跳转路径（幂等，进程内一次）
+    await this.wechatService.setMsgJumpPath();
+
+    const itemName = order.product?.name ?? order.gift?.name ?? '商品';
+    const snapshot = (order.addressSnapshot ?? null) as { phone?: string } | null;
+    try {
+      if (!order.shipCompanyCode || !order.shipNo) {
+        throw new Error('缺少物流公司编码或单号，无法上报微信');
+      }
+      const result = await this.wechatService.uploadShippingInfo({
+        transactionId: order.paidTransactionId,
+        openid,
+        trackingNo: order.shipNo,
+        expressCompany: order.shipCompanyCode,
+        itemDesc: `${itemName}×${order.quantity}`.slice(0, 120),
+        receiverContact: snapshot?.phone ? maskPhone(snapshot.phone) : undefined,
+      });
+      await this.model.update({
+        where: { id: order.id },
+        data: {
+          wechatShippingUploadedAt: order.shippedAt ?? new Date(),
+          wechatShippingError: null,
+        },
+      });
+      this.logger.log(
+        `订单 ${order.orderNo} 微信发货信息上报${result === 'ok' ? '成功' : '命中已发货'}`,
+      );
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.error(`订单 ${order.orderNo} 微信发货信息上报失败: ${msg}`);
+      await this.model.update({
+        where: { id: order.id },
+        data: { wechatShippingError: msg.slice(0, SHIP_ERROR_MAX_LEN) },
+      });
+    }
+  }
+
+  /**
+   * 用户确认收货（小程序端）。微信支付单须经 get_order 复核（官方安全要求）；
+   * 无支付单号的单（积分兑换/兑换卡）直接完成。
+   */
+  async confirmReceipt(orderNo: string, userId: string) {
+    const order = await this.model.findFirst({ where: { orderNo, userId } });
+    if (!order) throw new Error('订单不存在');
+    if (order.status === 'COMPLETED') return order; // 幂等
+    if (order.status !== 'SHIPPED') {
+      throw new Error(`订单状态为 ${order.status}，无法确认收货`);
+    }
+
+    if (order.paidTransactionId) {
+      const state = await this.wechatService.getOrderShippingState(order.paidTransactionId);
+      if (state === null || (state !== 3 && state !== 4)) {
+        throw new Error('请先在微信确认收货弹窗中完成确认');
+      }
+    }
+
+    return this.model.update({
+      where: { id: order.id },
+      data: { status: 'COMPLETED', confirmedAt: new Date() },
+    });
+  }
+
+  /**
+   * 惰性同步微信侧状态（用户查订单详情时调用）：
+   * SHIPPED 单若微信侧已确认收货/交易完成（用户从微信服务消息确认、或超时自动确认），落地 COMPLETED。
+   */
+  async syncFromWechatIfNeeded(orderId: string) {
+    const order = await this.model.findUnique({ where: { id: orderId } });
+    if (!order || order.status !== 'SHIPPED' || !order.paidTransactionId) return order;
+
+    const state = await this.wechatService.getOrderShippingState(order.paidTransactionId);
+    if (state === 3 || state === 4) {
+      this.logger.log(`订单 ${order.orderNo} 微信侧已确认收货（state=${state}），同步落地`);
+      return this.model.update({
+        where: { id: orderId },
+        data: { status: 'COMPLETED', confirmedAt: new Date() },
+      });
+    }
+    return order;
+  }
+
+  /** cron 兜底：重试上报失败的发货单（10 分钟一轮，单轮上限 20 单） */
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  async retryWechatShippingUpload() {
+    const orders = await this.model.findMany({
+      where: {
+        status: 'SHIPPED',
+        paidTransactionId: { not: null },
+        wechatShippingUploadedAt: null,
+        updatedAt: { lt: new Date(Date.now() - 5 * 60 * 1000) }, // 避开刚发货的同步上报
+      },
+      take: 20,
+    });
+    for (const order of orders) {
+      try {
+        await this.syncWechatShipping(order.id);
+      } catch (error) {
+        this.logger.warn(
+          `cron 重试订单 ${order.orderNo} 微信上报失败: ${error instanceof Error ? error.message : error}`,
+        );
+      }
+    }
   }
 
   async markRefunded(orderId: string, amount: number, reason: string) {
@@ -225,8 +404,11 @@ export class OrderService extends BaseService<'order'> {
       this.logger.log(`订单 ${orderNo} 已是 REFUNDED，幂等跳过`);
       return order;
     }
-    if (order.status !== 'REFUNDING')
-      throw new Error(`Order status is ${order.status}, expected REFUNDING`);
+    if (order.status !== 'REFUNDING') {
+      // 微信商户平台手动退款也会回调此 URL，本地非 REFUNDING（如 SHIPPED 在途单）时不无限报错，让微信停止重试
+      this.logger.warn(`订单 ${orderNo} 状态为 ${order.status}，非 REFUNDING，忽略退款回调`);
+      return order;
+    }
 
     const updated = await this.model.update({
       where: { orderNo },

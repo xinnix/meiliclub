@@ -4,6 +4,7 @@ import {
   permissionProcedure,
   getSettingsService,
   getRedisService,
+  getWechatService,
   router,
 } from '../../../trpc/trpc';
 
@@ -181,6 +182,29 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
       label: '侧边栏接待白名单非空',
       ok: false,
       message: '无法读取企业微信应用配置',
+    });
+  }
+
+  // 发货信息管理：自营类小程序实物交易需在微信侧录入发货信息，未开通会持续收到违规提醒且资金冻结
+  try {
+    const managed = await getWechatService().isTradeManaged();
+    checks.push({
+      key: 'wechat_trade_managed',
+      label: '微信发货信息管理已开通',
+      ok: managed === true,
+      message:
+        managed === true
+          ? '已开通，订单发货信息可正常上报'
+          : managed === false
+            ? '小程序未开通发货信息管理，实物交易订单将无法结算；请到微信小程序后台完成交易结算管理确认'
+            : '无法查询（检查 WX_APP_ID/SECRET 配置与网络）',
+    });
+  } catch {
+    checks.push({
+      key: 'wechat_trade_managed',
+      label: '微信发货信息管理已开通',
+      ok: false,
+      message: 'WechatService 未就绪，无法查询',
     });
   }
 
