@@ -288,6 +288,14 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '超过该时长未活跃的客户再发消息时重置为新一轮（状态/轮次/企微引导机会），默认 720（12 小时）',
         optional: true,
       },
+      {
+        key: 'KF_ESCALATE_TURN_THRESHOLD',
+        label: '专属顾问兜底轮次',
+        type: 'text',
+        isSecret: false,
+        help: '单次会话内客户消息达到该轮数时兜底推送专属顾问名片（引导以 AI 意图判断为主，此为防漏判兜底），默认 20',
+        optional: true,
+      },
     ],
   },
   {

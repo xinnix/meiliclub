@@ -345,7 +345,7 @@ export class WechatKfService implements OnModuleDestroy {
       }
 
       // 5. 查回实际插入的消息，按 session 统计客户消息数更新 turnCount
-      // （turnCount 语义 = 本轮客户消息条数，供「超三轮引导企微」判定）
+      // （turnCount 语义 = 本轮客户消息条数，供「超阈值兜底引导企微」判定）
       const insertedMsgs = await tx.conversationMessage.findMany({
         where: { kfMsgId: { in: messageRows.map((m: any) => m.kfMsgId) } },
         select: { kfMsgId: true, sessionId: true, origin: true },
@@ -544,8 +544,8 @@ export class WechatKfService implements OnModuleDestroy {
         this.logger.log(
           `AI 回复已发送: to=${externalUserId}, state=${validatedState}, confidence=${response.confidence}`,
         );
-        // 超三轮 → 推联系人名片引导加企微（单会话一次）
-        if (session.turnCount >= 3) {
+        // 意图判断未触发时，单会话轮次超阈值兜底引导（防 LLM 漏判，默认 20）
+        if (session.turnCount >= Number(this.settings.get('KF_ESCALATE_TURN_THRESHOLD') ?? '20')) {
           await this.maybeSendContactCard(openKfId, externalUserId, session);
         }
       }
@@ -608,7 +608,7 @@ export class WechatKfService implements OnModuleDestroy {
 
   /**
    * F2 引导加企微：推送员工的「联系我」二维码图片（单会话一次，幂等）
-   * 触发：识别到呼叫人工（escalateToHuman）或对话超过三轮
+   * 触发：AI 意图判断（要求人工 / 解决不了，escalateToHuman）或单会话轮次超阈值兜底
    * 客户长按识别二维码 → 添加企微成员（state 归因到该成员）
    *
    * 注：微信客服 send_msg 不支持 business_card 类型（40008），
