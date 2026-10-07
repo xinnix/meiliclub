@@ -15,7 +15,8 @@ definePage({
 const TABS: { label: string; status?: OrderStatus }[] = [
   { label: '全部' },
   { label: '待支付', status: 'PENDING' },
-  { label: '已支付', status: 'PAID' },
+  { label: '待发货', status: 'PAID' },
+  { label: '待收货', status: 'SHIPPED' },
   { label: '已完成', status: 'COMPLETED' },
 ]
 
@@ -270,7 +271,7 @@ function openDetail(order: MallOrder) {
 }
 
 .tab-text {
-  font-size: 28rpx;
+  font-size: 26rpx;
   color: #9a8f92;
 }
 

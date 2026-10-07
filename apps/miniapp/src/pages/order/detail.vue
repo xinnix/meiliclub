@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MallOrder } from '@/api/mall'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { formatPrice, mallApi, ORDER_STATUS_TEXT } from '@/api/mall'
 
@@ -20,6 +20,16 @@ onLoad((options: any) => {
   fetchOrder()
 })
 
+// 从微信确认收货组件/服务消息返回时刷新（onLoad 已拉过一次，跳过首次 onShow）
+let skipNextShow = true
+onShow(() => {
+  if (skipNextShow) {
+    skipNextShow = false
+    return
+  }
+  if (orderNo.value) fetchOrder()
+})
+
 async function fetchOrder() {
   loading.value = true
   try {
@@ -35,6 +45,7 @@ async function fetchOrder() {
 /** 状态副文案（与 ORDER_STATUS_TEXT 的短标签互补） */
 const STATUS_HINT: Record<string, string> = {
   PAID: '商家将尽快为你安排发货',
+  SHIPPED: '包裹运输中，请留意物流信息',
   COMPLETED: '交易已完成，感谢你的信任',
   REFUNDING: '退款处理中，请留意到账通知',
   REFUNDED: '已退款，欢迎下次再来',
@@ -56,7 +67,7 @@ function statusHint(o: MallOrder) {
   return STATUS_HINT[o.status] ?? ''
 }
 
-function formatTime(val?: string) {
+function formatTime(val?: string | null) {
   return val ? new Date(val).toLocaleString('zh-CN') : ''
 }
 
@@ -65,8 +76,76 @@ function copyOrderNo() {
   uni.setClipboardData({ data: order.value.orderNo, success: () => uni.hideToast() })
 }
 
+function copyShipNo() {
+  if (!order.value?.shipNo) return
+  uni.setClipboardData({ data: order.value.shipNo, success: () => uni.hideToast() })
+}
+
 function payOrder() {
   uni.navigateTo({ url: `/pages/order/confirm/index?orderNo=${order.value?.orderNo}` })
+}
+
+/** 提交确认收货（服务端复核微信侧状态后才落地完成）；retryOnPending 供组件回调时序兜底重试 */
+async function submitConfirmReceipt(retryOnPending = false) {
+  const o = order.value
+  if (!o) return
+  try {
+    const res = await mallApi.confirmReceipt(o.orderNo)
+    order.value = res.data
+    uni.showToast({ title: '确认收货成功', icon: 'success' })
+  } catch (e: any) {
+    const msg: string = e?.message || ''
+    if (retryOnPending && msg.includes('确认')) {
+      // 组件刚返回、微信侧状态可能尚未落库，稍等重试一次
+      setTimeout(() => submitConfirmReceipt(false), 2000)
+      return
+    }
+    uni.showToast({ title: msg || '确认收货失败，请稍后再试', icon: 'none' })
+  }
+}
+
+function confirmReceipt() {
+  const o = order.value
+  if (!o) return
+
+  // 微信支付单：拉起官方确认收货组件，用户在微信侧确认后服务端复核落地
+  if (o.paidTransactionId) {
+    // #ifdef MP-WEIXIN
+    // openBusinessView 尚未收录进项目的 Wx 类型定义，运行时按基础库能力判断
+    const wxApi = wx as any
+    if (!wxApi?.openBusinessView) {
+      uni.showModal({
+        title: '无法打开确认收货',
+        content: '请将微信升级到最新版本后，在手机上完成确认收货',
+        showCancel: false,
+      })
+      return
+    }
+    wxApi.openBusinessView({
+      businessType: 'weappOrderConfirm',
+      extraData: { transaction_id: o.paidTransactionId },
+      success: () => {
+        setTimeout(() => submitConfirmReceipt(true), 1500)
+      },
+      fail: (err: any) => {
+        console.warn('[order] openBusinessView fail:', err?.errMsg)
+        uni.showToast({ title: '未完成确认收货', icon: 'none' })
+      },
+    })
+    // #endif
+
+    // #ifndef MP-WEIXIN
+    uni.showModal({
+      title: '请在手机微信中操作',
+      content: '微信支付订单需在手机微信内打开小程序完成确认收货',
+      showCancel: false,
+    })
+    // #endif
+    return
+  }
+
+  // 积分兑换等无微信支付单号的订单：直接确认
+  submitConfirmReceipt()
 }
 </script>
 
@@ -109,6 +188,26 @@ function payOrder() {
               }}{{ order.addressSnapshot.district }} {{ order.addressSnapshot.detail }}
             </text>
           </view>
+        </view>
+      </view>
+
+      <!-- 物流信息 -->
+      <view v-if="order.shipNo" class="card mt-3 rounded-xl p-4">
+        <text class="text-base text-on-surface font-bold"> 物流信息 </text>
+        <view class="info-row mt-3">
+          <text class="info-label">快递公司</text>
+          <text class="info-value">{{ order.shipCompany || '-' }}</text>
+        </view>
+        <view class="info-row mt-2">
+          <text class="info-label">快递单号</text>
+          <view class="flex items-center gap-2" @tap="copyShipNo">
+            <text class="info-value">{{ order.shipNo }}</text>
+            <text class="copy-btn">复制</text>
+          </view>
+        </view>
+        <view v-if="order.shippedAt" class="info-row mt-2">
+          <text class="info-label">发货时间</text>
+          <text class="info-value">{{ formatTime(order.shippedAt) }}</text>
         </view>
       </view>
 
@@ -183,10 +282,15 @@ function payOrder() {
       </view>
     </view>
 
-    <!-- 底部操作：待支付继续付款 -->
+    <!-- 底部操作：待支付继续付款 / 待收货确认收货 -->
     <view v-if="order?.status === 'PENDING' && order.source !== 'POINTS_REDEEM'" class="btn-bar">
       <view class="btn primary" @tap="payOrder">
         <text class="btn-text">去支付 ¥{{ formatPrice(order.totalAmountFen) }}</text>
+      </view>
+    </view>
+    <view v-else-if="order?.status === 'SHIPPED'" class="btn-bar">
+      <view class="btn primary" @tap="confirmReceipt">
+        <text class="btn-text">确认收货</text>
       </view>
     </view>
   </view>

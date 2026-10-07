@@ -59,7 +59,7 @@ export interface PointsSummary {
 export interface RedeemOrder {
   id: string
   orderNo: string
-  status: 'PAID' | 'COMPLETED' | 'CANCELLED'
+  status: 'PAID' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED'
   pointsCost?: number
   quantity: number
   createdAt: string

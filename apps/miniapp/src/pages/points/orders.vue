@@ -17,9 +17,10 @@ const page = ref(1)
 const totalPages = ref(1)
 const loading = ref(false)
 
-// PAID = 积分已结算等待发货；COMPLETED = 已发货完成
+// PAID = 积分已结算等待发货；SHIPPED = 已发货待确认收货；COMPLETED = 已确认收货
 function statusText(order: RedeemOrder) {
   if (order.status === 'PAID') return '待发货'
+  if (order.status === 'SHIPPED') return '待收货'
   if (order.status === 'COMPLETED') return '已完成'
   return '已取消'
 }

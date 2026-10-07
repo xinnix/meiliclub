@@ -51,7 +51,14 @@ export interface AddressSnapshot {
   detail: string
 }
 
-export type OrderStatus = 'PENDING' | 'PAID' | 'COMPLETED' | 'REFUNDING' | 'REFUNDED' | 'CANCELLED'
+export type OrderStatus =
+  | 'PENDING'
+  | 'PAID'
+  | 'SHIPPED'
+  | 'COMPLETED'
+  | 'REFUNDING'
+  | 'REFUNDED'
+  | 'CANCELLED'
 
 export type OrderSource =
   | 'KF_SESSION'
@@ -72,6 +79,11 @@ export interface MallOrder {
   expireAt?: string
   paidAt?: string
   createdAt: string
+  paidTransactionId?: string | null
+  shipCompany?: string | null
+  shipNo?: string | null
+  shippedAt?: string | null
+  confirmedAt?: string | null
   product?: Pick<MallProduct, 'id' | 'name' | 'slug' | 'coverImage'>
   gift?: { id: string; name: string; coverImage?: string }
   addressSnapshot?: AddressSnapshot
@@ -98,7 +110,8 @@ export interface PayParams {
 
 export const ORDER_STATUS_TEXT: Record<OrderStatus, string> = {
   PENDING: '待支付',
-  PAID: '已支付',
+  PAID: '待发货',
+  SHIPPED: '待收货',
   COMPLETED: '已完成',
   REFUNDING: '退款中',
   REFUNDED: '已退款',
@@ -132,6 +145,9 @@ export const mallApi = {
   getOrder: (orderNo: string) => http.get<MallOrder>(API_ENDPOINTS.mallOrderDetail(orderNo)),
   /** KF 卡片落地：把 PENDING 无主单绑定到当前用户（幂等） */
   claimOrder: (orderNo: string) => http.post<MallOrder>(API_ENDPOINTS.mallOrderClaim(orderNo)),
+  /** 确认收货：微信支付单由服务端复核微信侧确认状态后落地完成 */
+  confirmReceipt: (orderNo: string) =>
+    http.post<MallOrder>(API_ENDPOINTS.mallOrderConfirmReceipt(orderNo)),
   couponDetail: (token: string) => http.get<MallCoupon>(API_ENDPOINTS.mallCouponDetail(token)),
   couponRedeem: (token: string, addressId: string) =>
     http.post<{ orderNo: string }>(API_ENDPOINTS.mallCouponRedeem(token), { addressId }),
