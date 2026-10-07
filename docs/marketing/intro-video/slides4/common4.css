@@ -1,0 +1,564 @@
+/* 如故 Remo 介绍视频 v4 · 设计系统
+   概念：单镜连续画布（blueprint grid + telemetry type + 四色图例 + 关系线）
+   画布 1920×1080，逐帧 seek 渲染。所有动画必须可 seek（fill: both）。 */
+
+:root {
+  --bg: #0a0908;
+  --paper: #f5efe6;
+  --mut: rgba(245, 239, 230, 0.56);
+  --faint: rgba(245, 239, 230, 0.3);
+  --ghost: rgba(245, 239, 230, 0.12);
+  --grid: rgba(245, 239, 230, 0.035);
+  --grid2: rgba(245, 239, 230, 0.062);
+
+  /* 四色图例：颜色即语义，一个节拍只用自己那一个色 */
+  --c1: #e08a63; /* 接住 · 接待 */
+  --c2: #d4778a; /* 记住 · 懂人 */
+  --c3: #e3b455; /* 成交 · 支付 */
+  --c4: #8fb59d; /* 再来 · 复购 */
+
+  --serif: 'Songti SC', 'STSongti-SC', 'Noto Serif CJK SC', serif;
+  --sans: 'PingFang SC', 'Helvetica Neue', 'Hiragino Sans GB', sans-serif;
+  --mono: 'SF Mono', 'Menlo', 'Roboto Mono', Consolas, monospace;
+
+  --d: 80s; /* 总时长，由 <head> 脚本按旁白实际时长写入 */
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+html,
+body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--bg);
+}
+body {
+  font-family: var(--sans);
+  color: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+.stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* ---------- 背景：蓝图网格（不是光晕） ---------- */
+.grid {
+  position: absolute;
+  inset: -140px;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(var(--grid2) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid2) 1px, transparent 1px);
+  background-size:
+    120px 120px,
+    120px 120px,
+    600px 600px,
+    600px 600px;
+  animation: gridDrift 400s linear infinite;
+}
+@keyframes gridDrift {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-600px, -300px);
+  }
+}
+/* 四角坐标刻度 */
+.ticks {
+  position: absolute;
+  inset: 0;
+  font-family: var(--mono);
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  color: rgba(245, 239, 230, 0.2);
+}
+.ticks span {
+  position: absolute;
+}
+.ticks .tl {
+  left: 28px;
+  top: 24px;
+}
+.ticks .tr {
+  right: 28px;
+  top: 24px;
+}
+.ticks .bl {
+  left: 28px;
+  bottom: 24px;
+}
+.ticks .br {
+  right: 28px;
+  bottom: 24px;
+}
+
+/* ---------- 世界（8 节拍横向排布，镜头由生成的 cam 动画驱动） ---------- */
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 1080px;
+  width: 15360px;
+  animation: cam var(--d) linear both;
+  will-change: transform;
+}
+.beat {
+  position: absolute;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  /* 裁掉超出本节拍的元素（如溢出屏幕的设备框），避免滑入下一个节拍 */
+  overflow: hidden;
+}
+
+/* ---------- 排版三层：主张（衬线）/ 信息（无衬线）/ 遥测（等宽） ---------- */
+.h1 {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 92px;
+  line-height: 1.22;
+  letter-spacing: 0.02em;
+}
+.h1 em {
+  font-style: normal;
+  color: var(--acc, var(--paper));
+}
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  font-family: var(--mono);
+  font-size: 22px;
+  letter-spacing: 0.22em;
+  color: var(--acc, var(--mut));
+  text-transform: uppercase;
+}
+.kicker::before {
+  content: '';
+  width: 46px;
+  height: 2px;
+  background: var(--acc, var(--mut));
+  transform-origin: left;
+  animation: draw 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: inherit;
+}
+.mono {
+  font-family: var(--mono);
+  font-size: 19px;
+  letter-spacing: 0.14em;
+  color: var(--mut);
+}
+.note {
+  font-size: 25px;
+  line-height: 1.6;
+  color: var(--mut);
+}
+
+/* 遥测锚点：数字像仪表读数 */
+.anchors {
+  display: flex;
+  gap: 62px;
+}
+.anchor .v {
+  font-family: var(--mono);
+  font-size: 58px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--acc, var(--paper));
+  line-height: 1;
+}
+.anchor .k {
+  display: block;
+  margin-top: 12px;
+  font-size: 22px;
+  letter-spacing: 0.1em;
+  color: var(--mut);
+}
+/* 单位（秒/天/次/步）用中文小一号，避开等宽字体给 CJK 的宽边距 */
+.anchor .v .u {
+  font-size: 30px;
+  margin-left: 10px;
+  letter-spacing: 0;
+}
+
+/* 下划线强调：绘制而非淡入 */
+.mark {
+  position: relative;
+  display: inline-block;
+}
+.mark::after {
+  content: '';
+  position: absolute;
+  left: -1%;
+  bottom: 0.04em;
+  width: 102%;
+  height: 0.1em;
+  background: var(--acc, var(--paper));
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: draw 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: inherit;
+}
+/* 否定划线：全片只用于「旧私域」 */
+.strike::after {
+  content: '';
+  position: absolute;
+  left: -3%;
+  top: 54%;
+  width: 106%;
+  height: 6px;
+  background: var(--faint);
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: draw 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: inherit;
+}
+
+/* ---------- 关系线 ---------- */
+.thread {
+  position: absolute;
+  height: 1.5px;
+  background: var(--paper);
+  opacity: 0.5;
+  transform-origin: left;
+  animation: draw 1.1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: inherit;
+}
+.node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  transform: translateX(-50%);
+}
+.node .dm {
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  transform: rotate(45deg);
+  animation: pop 0.5s cubic-bezier(0.34, 1.4, 0.5, 1) both;
+  animation-delay: inherit;
+}
+.node .ping {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 15px;
+  height: 15px;
+  margin-left: -7.5px;
+  border: 1.5px solid currentColor;
+  transform: rotate(45deg) scale(1);
+  opacity: 0;
+  animation: ping 0.9s ease-out both;
+  animation-delay: inherit;
+}
+@keyframes ping {
+  0% {
+    opacity: 0.9;
+    transform: rotate(45deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(45deg) scale(4.2);
+  }
+}
+.node .nm {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 44px;
+  letter-spacing: 0.06em;
+}
+.node .sub {
+  font-family: var(--mono);
+  font-size: 17px;
+  letter-spacing: 0.08em;
+  color: var(--mut);
+  text-align: center;
+  line-height: 1.7;
+}
+
+/* ---------- 设备框 ---------- */
+.phone {
+  background: #0b0a08;
+  border-radius: 42px;
+  padding: 11px;
+  box-shadow:
+    0 40px 90px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(245, 239, 230, 0.13);
+  position: relative;
+}
+.phone .notch {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 124px;
+  height: 20px;
+  border-radius: 11px;
+  background: #0b0a08;
+  z-index: 3;
+}
+.phone img {
+  display: block;
+  width: 100%;
+  border-radius: 32px;
+  background: #fff;
+}
+.browser {
+  background: #fff;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow:
+    0 40px 90px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(245, 239, 230, 0.13);
+}
+.browser .bar {
+  height: 42px;
+  background: #17130f;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 20px;
+}
+.browser .bar i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(245, 239, 230, 0.22);
+}
+.browser .bar .addr {
+  margin-left: 14px;
+  font-family: var(--mono);
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  color: rgba(245, 239, 230, 0.5);
+}
+.browser img {
+  display: block;
+  width: 100%;
+}
+
+/* 通用面板 */
+.panel {
+  background: rgba(245, 239, 230, 0.045);
+  border: 1px solid rgba(245, 239, 230, 0.1);
+  border-radius: 18px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid rgba(245, 239, 230, 0.14);
+  border-radius: 999px;
+  padding: 14px 30px;
+  font-size: 26px;
+  letter-spacing: 0.05em;
+  color: rgba(245, 239, 230, 0.86);
+}
+.chip .dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--acc, var(--paper));
+}
+
+/* ---------- 顶部常驻 HUD（体系导航） ---------- */
+.hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 168px;
+  animation: hudfade var(--d) linear both;
+}
+.hud-brand {
+  position: absolute;
+  left: 90px;
+  top: 44px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 30px;
+  letter-spacing: 0.12em;
+}
+.hud-brand i {
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--c2);
+  margin-left: 8px;
+}
+.hud-step {
+  position: absolute;
+  right: 90px;
+  top: 50px;
+  height: 24px;
+  font-family: var(--mono);
+  font-size: 18px;
+  letter-spacing: 0.16em;
+  color: var(--faint);
+}
+.hud-step .hs {
+  position: absolute;
+  right: 0;
+  top: 0;
+  white-space: nowrap;
+  opacity: 0;
+  animation-duration: var(--d);
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+.rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 96px;
+  height: 46px;
+}
+.rail-line {
+  position: absolute;
+  left: 480px;
+  width: 960px;
+  top: 22px;
+  height: 1px;
+  background: rgba(245, 239, 230, 0.14);
+}
+.rail-fill {
+  position: absolute;
+  inset: 0;
+  background: rgba(245, 239, 230, 0.55);
+  transform-origin: left;
+  animation: railgrow var(--d) linear both;
+}
+@keyframes railgrow {
+  from {
+    transform: scaleX(0.02);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.st {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  font-size: 25px;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+.st .dim,
+.st .lit {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.st .dm {
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.st .dim {
+  color: rgba(245, 239, 230, 0.3);
+}
+.st .lit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  color: var(--c);
+  animation-duration: var(--d);
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+/* ---------- 动效库（绘制 / 落定，无回弹） ---------- */
+.a-draw {
+  animation: draw 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.a-rise {
+  animation: rise 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.a-dock {
+  animation: dock 0.78s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.a-dockL {
+  animation: dockL 0.78s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.a-fade {
+  animation: fadeIn 0.7s ease-out both;
+}
+.a-pop {
+  animation: pop 0.5s cubic-bezier(0.34, 1.4, 0.5, 1) both;
+}
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(42px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dock {
+  from {
+    opacity: 0;
+    transform: translateY(74px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes dockL {
+  from {
+    opacity: 0;
+    transform: translateX(-70px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
