@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { computeRoi, formatThousand, type RecallTier } from '@/lib/roi';
+import { INDUSTRIES, type IndustryProfile } from '@/lib/industries';
 
 const SLIDERS = [
   {
@@ -51,67 +52,110 @@ const RECALL_TIERS: { key: RecallTier; label: string }[] = [
   { key: 'optimistic', label: '乐观 5%' },
 ];
 
-/** 账目行：虚线引导线 + 右侧衬线数值，纸面账本的视觉隐喻 */
+/** 账目行：虚线引导线 + 右侧大数值，账本的视觉隐喻 */
 function LedgerRow({
   label,
   note,
   value,
   unit,
+  emphasized,
 }: {
   label: string;
   note?: string;
   value: string;
   unit: string;
+  /** 年账行：数值用信号绿，作整卡的收益落点 */
+  emphasized?: boolean;
 }) {
   return (
     <div className="py-4">
       <div className="flex items-baseline justify-between gap-4">
-        <span className="font-serif text-sm text-espresso-soft">{label}</span>
-        <span className="font-serif text-2xl font-medium tabular-nums text-espresso sm:text-3xl">
+        <span className="text-sm text-ink-soft">{label}</span>
+        <span
+          className={`text-2xl font-semibold tabular-nums sm:text-3xl ${
+            emphasized ? 'text-signal' : 'text-ink'
+          }`}
+        >
           {value}
-          <span className="ml-1.5 font-mono text-xs font-normal text-espresso-muted">{unit}</span>
+          <span className="ml-1.5 font-mono text-xs font-normal text-ink-muted">{unit}</span>
         </span>
       </div>
       <div aria-hidden className="mt-2 flex items-center gap-3">
-        <span className="flex-1 border-b border-dashed border-espresso/20" />
-        <span className="font-mono text-[11px] text-espresso-muted">{note}</span>
+        <span className="flex-1 border-b border-dashed border-ink/20" />
+        <span className="font-mono text-[11px] text-ink-muted">{note}</span>
       </div>
     </div>
   );
 }
 
 export default function RoiCalculator() {
-  const [agents, setAgents] = useState(3);
-  const [salary, setSalary] = useState(6000);
-  const [inquiries, setInquiries] = useState(5000);
-  const [aov, setAov] = useState(300);
-  const [orders, setOrders] = useState(2000);
-  const [recallTier, setRecallTier] = useState<RecallTier>('conservative');
+  const [industry, setIndustry] = useState<IndustryProfile>(INDUSTRIES[0]);
+  const [values, setValues] = useState<Record<SliderKey, number>>({ ...INDUSTRIES[0].defaults });
+  const [recallTier, setRecallTier] = useState<RecallTier>(INDUSTRIES[0].recallTierDefault);
 
-  const values: Record<SliderKey, number> = { agents, salary, inquiries, aov, orders };
-  const setters: Record<SliderKey, (v: number) => void> = {
-    agents: setAgents,
-    salary: setSalary,
-    inquiries: setInquiries,
-    aov: setAov,
-    orders: setOrders,
+  /** 模板语义：切换行业即整体代入该行预设 */
+  const selectIndustry = (profile: IndustryProfile) => {
+    setIndustry(profile);
+    setValues({ ...profile.defaults });
+    setRecallTier(profile.recallTierDefault);
   };
 
-  const result = useMemo(
-    () => computeRoi({ agents, salary, inquiries, aov, orders, recallTier }),
-    [agents, salary, inquiries, aov, orders, recallTier],
-  );
+  const result = useMemo(() => computeRoi({ ...values, recallTier }), [values, recallTier]);
 
   return (
-    <div className="overflow-hidden rounded-pebble border border-parchment-border bg-parchment-card shadow-editorial">
-      {/* 章内眉题 */}
-      <div className="border-b border-parchment-border px-6 py-6 sm:px-8 sm:py-7">
-        <span className="font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
+    <div className="overflow-hidden rounded-2xl border border-canvas-border bg-canvas-card shadow-card">
+      {/* 章内眉题 + 行业切换 */}
+      <div className="border-b border-canvas-border px-6 py-6 sm:px-8 sm:py-7">
+        <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
           算一算
         </span>
-        <h3 className="mt-2 font-serif text-2xl font-normal tracking-tight text-espresso">
-          把你的账，代入进去。
-        </h3>
+        <h3 className="mt-2 text-2xl font-semibold text-ink">把你的账，代入进去。</h3>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="mr-1 font-mono text-[11px] uppercase tracking-widest text-ink-muted">
+            选行业
+          </span>
+          {INDUSTRIES.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              aria-pressed={industry.key === p.key}
+              onClick={() => selectIndustry(p)}
+              className={`rounded-full border px-4 py-1.5 font-mono text-xs transition-colors ${
+                industry.key === p.key
+                  ? 'border-accent bg-accent text-canvas'
+                  : 'border-canvas-border bg-canvas text-ink-muted hover:border-accent/40 hover:text-ink'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 这一行的账：痛点 → 如故机制 */}
+      <div className="border-b border-canvas-border px-6 py-7 sm:px-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h4 className="text-sm font-medium text-ink">这一行的账，常算在这三处</h4>
+          <span className="text-xs text-ink-muted">{industry.tagline}</span>
+        </div>
+        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+          {industry.pains.map((p, i) => (
+            <div
+              key={p.pain}
+              className="rounded-xl border border-canvas-border bg-canvas-deep/50 p-4"
+            >
+              <span className="font-mono text-[10px] font-semibold text-accent">
+                {String(i + 1).padStart(2, '0')}
+              </span>
+              <p className="mt-1.5 text-sm font-medium leading-snug text-ink">{p.pain}</p>
+              <p className="mt-2 text-xs leading-relaxed text-ink-muted">{p.remedy}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 font-mono text-[11px] leading-relaxed text-ink-muted">
+          {industry.note}
+          已代入下方测算；你的店不同，拖动滑杆即可。
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-8 px-6 py-8 sm:px-8 lg:grid-cols-2 lg:gap-12">
@@ -120,10 +164,10 @@ export default function RoiCalculator() {
           {SLIDERS.map((s) => (
             <div key={s.key}>
               <div className="flex items-baseline justify-between">
-                <label htmlFor={`roi-${s.key}`} className="text-sm text-espresso-soft">
+                <label htmlFor={`roi-${s.key}`} className="text-sm text-ink-soft">
                   {s.label}
                 </label>
-                <span className="font-mono text-sm font-medium tabular-nums text-olive">
+                <span className="font-mono text-sm font-medium tabular-nums text-accent">
                   {formatThousand(values[s.key])} {s.unit}
                 </span>
               </div>
@@ -134,7 +178,7 @@ export default function RoiCalculator() {
                 max={s.max}
                 step={s.step}
                 value={values[s.key]}
-                onChange={(e) => setters[s.key](Number(e.target.value))}
+                onChange={(e) => setValues((v) => ({ ...v, [s.key]: Number(e.target.value) }))}
                 className="mt-3 w-full"
               />
             </div>
@@ -142,7 +186,7 @@ export default function RoiCalculator() {
 
           {/* 复购唤醒率档位 */}
           <div>
-            <span className="text-sm text-espresso-soft">复购唤醒率</span>
+            <span className="text-sm text-ink-soft">复购唤醒率</span>
             <div className="mt-3 flex gap-2">
               {RECALL_TIERS.map((t) => (
                 <button
@@ -152,8 +196,8 @@ export default function RoiCalculator() {
                   onClick={() => setRecallTier(t.key)}
                   className={`rounded-full border px-4 py-1.5 font-mono text-xs transition-colors ${
                     recallTier === t.key
-                      ? 'border-olive bg-olive text-parchment'
-                      : 'border-parchment-border bg-parchment text-espresso-muted hover:border-olive/40 hover:text-espresso'
+                      ? 'border-accent bg-accent text-canvas'
+                      : 'border-canvas-border bg-canvas text-ink-muted hover:border-accent/40 hover:text-ink'
                   }`}
                 >
                   {t.label}
@@ -166,22 +210,22 @@ export default function RoiCalculator() {
         {/* 右：账目输出 */}
         <div
           aria-live="polite"
-          className="flex flex-col rounded-pebble-sm border border-olive/15 bg-parchment px-6 py-2 sm:px-7"
+          className="flex flex-col rounded-xl border border-accent/15 bg-canvas px-6 py-2 sm:px-7"
         >
           <LedgerRow
             label="或可精简的客服人力"
-            note={`在编 ${agents} 人 → 约 ${result.headcountAfter} 人`}
+            note={`在编 ${values.agents} 人 → 约 ${result.headcountAfter} 人`}
             value={String(result.savedHeads)}
             unit="人 / 月"
           />
-          <div className="border-t border-parchment-border" />
+          <div className="border-t border-canvas-border" />
           <LedgerRow
             label="对应的人力费用"
             note={`≈ ¥${formatThousand(result.laborSavingMonthly * 12)} / 年`}
             value={`¥${formatThousand(result.laborSavingMonthly)}`}
             unit="/ 月"
           />
-          <div className="border-t border-parchment-border" />
+          <div className="border-t border-canvas-border" />
           <LedgerRow
             label="多回捞的复购订单"
             note={`约 ¥${formatThousand(result.recoveredRevenue)} 营业额，不是利润`}
@@ -190,12 +234,30 @@ export default function RoiCalculator() {
           />
 
           {result.savedHeads === 0 && (
-            <p className="pb-3 font-serif text-xs leading-relaxed text-espresso-muted">
+            <p className="pb-3 text-xs leading-relaxed text-ink-muted">
               以当前的咨询构成，现有在编已经接得住——不必增员，也暂无精简空间。
             </p>
           )}
 
-          <p className="mt-auto border-t border-parchment-border pb-3 pt-4 font-serif text-xs leading-relaxed text-espresso-muted">
+          {/* 年账：两笔分开列，不加总 */}
+          <div className="border-t border-canvas-border" />
+          <LedgerRow
+            emphasized
+            label="一年下来，或可省下的人力"
+            note="= 月省 × 12"
+            value={`¥${formatThousand(result.laborSavingAnnual)}`}
+            unit="/ 年"
+          />
+          <div className="border-t border-canvas-border" />
+          <LedgerRow
+            emphasized
+            label="一年或可多回捞的营业额"
+            note="营业额，不是利润"
+            value={`¥${formatThousand(result.recoveredRevenueAnnual)}`}
+            unit="/ 年"
+          />
+
+          <p className="mt-auto border-t border-canvas-border pb-3 pt-4 text-xs leading-relaxed text-ink-muted">
             以上是机制推演，不是收益承诺。你的店铺可能更好，也可能更差。
           </p>
         </div>

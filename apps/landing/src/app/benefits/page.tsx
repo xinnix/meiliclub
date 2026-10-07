@@ -52,22 +52,22 @@ export default function BenefitsPage() {
           <div className="relative z-10 mx-auto max-w-7xl px-6 lg:px-12">
             <a
               href="/"
-              className="inline-flex items-center gap-1.5 font-mono text-xs tracking-widest text-espresso-muted transition-colors hover:text-terracotta"
+              className="inline-flex items-center gap-1.5 font-mono text-xs tracking-widest text-ink-muted transition-colors hover:text-accent"
             >
               ← 返回首页
             </a>
-            <p className="mt-5 font-mono text-xs font-medium uppercase tracking-widest text-terracotta">
+            <p className="mt-5 font-mono text-xs font-medium uppercase tracking-widest text-accent">
               商家的账 · 收益与测算
             </p>
-            <h1 className="mt-3 font-serif text-4xl font-normal leading-[1.25] tracking-tight text-espresso sm:text-5xl">
+            <h1 className="mt-3 text-4xl font-semibold leading-[1.25] text-ink sm:text-5xl">
               收益不讲故事，
               <br />
-              <span className="font-light text-terracotta">摊成一本账。</span>
+              <span className="text-accent">摊成一本账。</span>
             </h1>
-            <p className="mt-6 max-w-2xl font-serif text-base leading-relaxed text-espresso-soft sm:text-lg">
+            <p className="mt-6 max-w-2xl text-base leading-relaxed text-ink-soft sm:text-lg">
               我们没有「平均提升 300%」这类数字可讲——产品还年轻，不编客户故事。
               首屏说「复购不靠优惠」，落到经营上，是四笔账。
-              下面把每笔账对应的机制摆出来，再用你店里的数字，亲手算一遍。
+              选你的行业，账已按这行的常例摆好；再用你店里的数字，亲手算一遍。
             </p>
           </div>
         </section>
@@ -78,16 +78,14 @@ export default function BenefitsPage() {
             {BENEFITS.map((b) => (
               <div
                 key={b.no}
-                className="flex flex-col rounded-pebble-sm border border-parchment-border bg-parchment-card p-6 shadow-editorial transition-all hover:border-olive/40"
+                className="flex flex-col rounded-xl border border-canvas-border bg-canvas-card p-6 shadow-card transition-all hover:border-accent/40"
               >
-                <span className="font-mono text-xs font-semibold text-olive">{b.no}</span>
-                <h2 className="mt-2 font-serif text-lg font-medium leading-snug text-espresso">
-                  {b.title}
-                </h2>
-                <p className="mt-3 text-xs leading-relaxed text-espresso-muted sm:text-sm">
+                <span className="font-mono text-xs font-semibold text-accent">{b.no}</span>
+                <h2 className="mt-2 text-lg font-medium leading-snug text-ink">{b.title}</h2>
+                <p className="mt-3 mb-4 text-xs leading-relaxed text-ink-muted sm:text-sm">
                   {b.body}
                 </p>
-                <p className="mt-4 border-t border-parchment-border pt-3 font-serif text-xs font-medium leading-relaxed text-terracotta">
+                <p className="mt-auto border-t border-canvas-border pt-3 text-xs font-medium leading-relaxed text-accent">
                   {b.value}
                 </p>
               </div>
@@ -100,18 +98,18 @@ export default function BenefitsPage() {
           </div>
 
           {/* 口径说明：账是怎么算的 */}
-          <details className="group mt-8 rounded-pebble-sm border border-parchment-border bg-parchment-card">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 font-serif text-sm font-medium text-espresso [&::-webkit-details-marker]:hidden">
+          <details className="group mt-8 rounded-xl border border-canvas-border bg-canvas-card">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
               <span>展开：这套账是怎么算的</span>
               <span
                 aria-hidden
-                className="font-mono text-xs text-espresso-muted transition-transform group-open:rotate-45"
+                className="font-mono text-xs text-ink-muted transition-transform group-open:rotate-45"
               >
                 ＋
               </span>
             </summary>
-            <div className="border-t border-parchment-border px-6 py-5 sm:px-8">
-              <ol className="flex list-decimal flex-col gap-3 pl-5 text-sm leading-relaxed text-espresso-muted">
+            <div className="border-t border-canvas-border px-6 py-5 sm:px-8">
+              <ol className="flex list-decimal flex-col gap-3 pl-5 text-sm leading-relaxed text-ink-muted">
                 <li>
                   用后所需客服 = 咨询量 × 40% ÷
                   1500。假设十次咨询里六次是查订单、问用法这类标准问题，AI 直接承接；1500
@@ -125,6 +123,13 @@ export default function BenefitsPage() {
                 <li>
                   唤醒率的意思是：每 100
                   个老客里，几位因为「在对的时候被问了一句」而多下一次单。默认取最低的保守档 1%。
+                </li>
+                <li>
+                  行业预设（美妆 / 母婴 / 服装 /
+                  零食）取该行业腰部店铺的典型经营参数，只是帮你省去逐项拖动——你的店不同，改滑杆即可。
+                </li>
+                <li>
+                  算式不分行业：标准问题占比、人均接待量、唤醒率三处假设刻意全局统一，不因行业调整——账算得诚实，比算得好看重要。
                 </li>
                 <li>
                   我们不把「省下的钱」和「多赚的钱」加在一起——它们不是一回事；回捞的金额是营业额，不是利润。

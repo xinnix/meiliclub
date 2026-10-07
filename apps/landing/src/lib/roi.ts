@@ -7,6 +7,9 @@
  * 埋点路标：本阶段测算交互不上报（需动 Prisma landingPageView + api + admin 三处，
  * 伪 path hack 会污染 PV 统计）。若后续需要信号，可给 landingPageView 加可空
  * event 列，在滑杆首次拖动时（每 session 一次）上报 roi_calc_used。
+ *
+ * 行业模板（美妆/母婴/服装/零食）见 industries.ts：只预设输入参数与痛点叙事，
+ * 不改这里的任何算式常量。
  */
 
 export interface RoiInputs {
@@ -53,6 +56,10 @@ export interface RoiResult {
   recoveredOrders: number;
   /** 回捞订单对应营业额（元，不是利润） */
   recoveredRevenue: number;
+  /** 一年的人力费用节省（月省 × 12，与回捞分开列，禁止加总） */
+  laborSavingAnnual: number;
+  /** 一年回捞的营业额（月回捞 × 12，是营业额不是利润，禁止与人力节省加总） */
+  recoveredRevenueAnnual: number;
 }
 
 export function computeRoi(input: RoiInputs): RoiResult {
@@ -69,7 +76,15 @@ export function computeRoi(input: RoiInputs): RoiResult {
   const recoveredOrders = Math.round(input.orders * RECALL_RATES[input.recallTier]);
   const recoveredRevenue = recoveredOrders * input.aov;
 
-  return { headcountAfter, savedHeads, laborSavingMonthly, recoveredOrders, recoveredRevenue };
+  return {
+    headcountAfter,
+    savedHeads,
+    laborSavingMonthly,
+    recoveredOrders,
+    recoveredRevenue,
+    laborSavingAnnual: laborSavingMonthly * 12,
+    recoveredRevenueAnnual: recoveredRevenue * 12,
+  };
 }
 
 /** 千分位格式化。手写而非 toLocaleString，避免 SSR 与客户端水合差异。 */
