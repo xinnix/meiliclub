@@ -7,6 +7,15 @@
 # - .env.prod 双重用途：compose 插值变量 + 容器运行时环境变量（模板见 .env.prod.example）
 # - 宿主机需预先准备 .env.prod 与 certs/（微信支付证书）
 #
+# ── 定时拉取部署（1Panel → 计划任务 → Shell 脚本，如每 30 分钟）──
+#   cd <compose 目录>
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod pull
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#   docker image prune -f
+# - up -d 只重建镜像 digest 变化的容器，未变更服务零中断
+# - api 重建时 entrypoint 自动执行 prisma migrate deploy（迁移闭环）
+# - 回滚：TAG=sha-xxxxxx docker compose -f docker-compose.prod.yml --env-file .env.prod up -d
+#
 # ── 端口约定：一个数字在全系统只属于一个服务 ──────────────
 #   api     容器内 3000（NestJS 原生）  宿主机 ${API_PORT:-3000}
 #   landing 容器内 3001（Next standalone）宿主机 ${LANDING_PORT:-3001}
