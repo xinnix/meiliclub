@@ -931,11 +931,13 @@ export type CreateLlmConfigPayload = z.input<typeof CreateLlmConfigSchema>;
 // llmConfigId 关联 LLM 接入实体（空 = 用全局平台参数）
 // ============================================
 
-// 场景即消费方：kf_reception（微信客服接待）/ welcome_msg（加好友欢迎语）/
+// 场景即消费方：kf_reception（微信客服接待）/ kf_intent（微信客服前置意图分类）/
+// welcome_msg（加好友欢迎语）/
 // copilot_copy（企微侧边栏话术生成：3 策略 + 复购跟进）/ contact_tags（用户画像标签萃取）/
 // moment_post（朋友圈文案生成）/ boss_insight（管理后台经营洞察助手，消费业务工具查询）
 export const AgentProfileSceneKeySchema = z.enum([
   'kf_reception',
+  'kf_intent',
   'welcome_msg',
   'copilot_copy',
   'contact_tags',
@@ -1048,6 +1050,43 @@ export function parseSalesLlmResponse(data: unknown): SalesLlmResponse | null {
   const r = SalesLlmResponseSchema.safeParse(data);
   return r.success ? (r.data as SalesLlmResponse) : null;
 }
+
+// ============================================
+// KF 前置路由意图（意图识别 + 分发路由的出参契约）
+// 与 IntentCategory（侧边栏「问什么」）、IntentLevel（「多强」）正交：本枚举决策「接下来怎么处理」
+// ============================================
+
+export const KfRouteIntentSchema = z.enum([
+  'OFF_TOPIC',
+  'CONSULT',
+  'SALES',
+  'AFTERSALE',
+  'UNKNOWN',
+]);
+export type KfRouteIntent = z.infer<typeof KfRouteIntentSchema>;
+
+/** KF 意图分类 JSON 出参；intent 非法值收敛为 CONSULT（可用性优先，降级走生成全流程） */
+// 手写恒有值类型，同 SalesLlmResponse 模式（zod v4 .catch() 字段 infer 成 optional 但运行时恒有值）
+export interface KfIntentResponse {
+  intent: KfRouteIntent;
+  confidence: number;
+  recommendedProductId?: string;
+}
+export const KfIntentResponseSchema = z.object({
+  intent: KfRouteIntentSchema.catch('CONSULT'),
+  confidence: z.number().transform(clamp01).catch(0.5),
+  recommendedProductId: z
+    .string()
+    .nullish()
+    .transform((v) => v || undefined)
+    .catch(undefined),
+});
+
+export function parseKfIntentResponse(data: unknown): KfIntentResponse | null {
+  const r = KfIntentResponseSchema.safeParse(data);
+  return r.success ? (r.data as KfIntentResponse) : null;
+}
+
 /** Copilot 意图分析出参：category 白名单外 → GENERAL；心理值 clamp；缺失 → 0.5（恒有值） */
 export interface CopilotIntentAnalysis {
   category: IntentCategory;

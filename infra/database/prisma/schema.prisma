@@ -327,6 +327,16 @@ enum IntentCategory {
   GENERAL // 一般
 }
 
+// KF 接待前置路由意图（决策"接下来怎么处理"：短路话术/知识库生成/产品卡/转人工）。
+// 与 IntentCategory（侧边栏"问什么"）、IntentLevel（"多强"）三者正交
+enum KfRouteIntent {
+  OFF_TOPIC // 无关话题 → 固定话术
+  CONSULT // 商品咨询 → 知识库 RAG + 生成
+  SALES // 购买意向 → 产品卡
+  AFTERSALE // 售后 → 转人工
+  UNKNOWN // 无法判断 → 转人工
+}
+
 // 三策略（F4.4）
 enum CopilotStrategy {
   A_RATIONAL // 理性/科普
@@ -639,6 +649,7 @@ model ConversationMessage {
   sendTime             DateTime?     @map("send_time")
   aiIntentLevel        IntentLevel?  @map("ai_intent_level")
   aiConfidence         Float?        @map("ai_confidence")
+  routeIntent          KfRouteIntent? @map("route_intent")
   sendPaymentCard      Boolean       @default(false) @map("send_payment_card")
   recommendedProductId String?       @map("recommended_product_id")
   escalationReason     String?       @map("escalation_reason")
