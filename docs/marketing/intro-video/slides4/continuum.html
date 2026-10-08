@@ -731,9 +731,30 @@
         letter-spacing: 0.06em;
         color: #9a938a;
       }
+      .taskcard .tags {
+        margin-top: 14px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .taskcard .tags .t {
+        font-size: 15px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(143, 181, 157, 0.16);
+        border: 1px solid rgba(143, 181, 157, 0.4);
+        color: #24614a;
+      }
+      .taskcard .tags .ai {
+        margin-left: auto;
+        font-family: var(--mono);
+        font-size: 13px;
+        letter-spacing: 0.1em;
+        color: #6f8579;
+      }
       .points {
         position: absolute;
-        left: 1520px;
+        left: 1560px;
         top: 900px;
         z-index: 7;
         display: flex;
@@ -1356,7 +1377,7 @@
               </div>
             </div>
             <p class="note a-rise" style="animation-delay: calc(var(--t6) + 1.4s)">
-              订单发货，复购任务自动生成。不是群发，是到了该问的时候，提醒对的人问对的话。
+              Agent 自动洞察：使用指导、回访、复购——任务自动生成，逐条经人确认。
             </p>
           </div>
 
@@ -1384,6 +1405,12 @@
               <div class="knob"></div>
             </div>
             <div class="meta"><span>已购 0 天</span><span>今天 · 第 35 天</span></div>
+            <div class="tags a-fade" style="animation-delay: calc(var(--t6) + 3s)">
+              <span class="t">使用指导</span>
+              <span class="t">回访</span>
+              <span class="t">复购提醒</span>
+              <span class="ai">AGENT 洞察 · 人确认</span>
+            </div>
           </div>
 
           <div class="points a-pop" style="animation-delay: calc(var(--t6) + 3.4s)">+120 积分</div>
