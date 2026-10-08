@@ -87,75 +87,121 @@
     </script>
     <link rel="stylesheet" href="common4.css" />
     <style>
-      /* ============ 节拍 1 · 深夜的一句话 ============ */
+      /* ============ 节拍 1 · 两条老路 ============ */
       .b1 {
         --acc: var(--c2);
       }
-      .b1 .qmark {
+      .b1 .xmark {
         position: absolute;
-        right: 90px;
-        top: -140px;
+        right: 30px;
+        top: -200px;
         font-family: var(--serif);
         font-weight: 700;
-        font-size: 900px;
+        font-size: 1000px;
         line-height: 1;
-        color: rgba(245, 239, 230, 0.045);
+        color: rgba(245, 239, 230, 0.035);
         animation: rise 1.4s cubic-bezier(0.16, 1, 0.3, 1) both;
         animation-delay: calc(var(--t1) + 0.2s);
       }
-      .b1 .msgcard {
+      .b1 .tag {
         position: absolute;
-        left: 200px;
-        top: 200px;
-        width: 720px;
-        padding: 38px 44px;
-        background: rgba(245, 239, 230, 0.055);
-        border: 1px solid rgba(245, 239, 230, 0.12);
-        border-left: 3px solid var(--c2);
-        border-radius: 6px 20px 20px 6px;
+        left: 182px;
+        top: 132px;
       }
-      .b1 .msgcard .meta {
+      .b1 .lanes {
+        position: absolute;
+        left: 182px;
+        right: 182px;
+        top: 224px;
+        display: flex;
+        flex-direction: column;
+        gap: 64px;
+      }
+      .b1 .lane {
+        display: flex;
+        align-items: center;
+        height: 128px;
+      }
+      .b1 .lane .no {
+        flex: 0 0 78px;
         font-family: var(--mono);
-        font-size: 19px;
-        letter-spacing: 0.14em;
+        font-size: 22px;
+        letter-spacing: 0.18em;
         color: var(--faint);
-        margin-bottom: 20px;
       }
-      .b1 .msgcard .line {
+      .b1 .lane .nm {
+        flex: 0 0 300px;
         font-family: var(--serif);
         font-weight: 700;
         font-size: 52px;
-        letter-spacing: 0.02em;
+        letter-spacing: 0.04em;
       }
-      .b1 .dots {
-        display: flex;
-        gap: 10px;
-        margin-top: 26px;
+      .b1 .lane .track {
+        position: relative;
+        flex: 1;
+        height: 100%;
       }
-      .b1 .dots i {
-        width: 11px;
-        height: 11px;
+      .b1 .lane .rail {
+        position: absolute;
+        left: 0;
+        right: 96px;
+        top: 50%;
+        height: 1.5px;
+        margin-top: -0.75px;
+        background: rgba(245, 239, 230, 0.42);
+        transform-origin: left;
+      }
+      .b1 .lane .step {
+        position: absolute;
+        top: 0;
+        height: 100%;
+      }
+      .b1 .lane .step .dm {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        margin: -7px 0 0 -7px;
         border-radius: 50%;
-        background: var(--faint);
-        animation: dotBlink 1.5s ease-in-out infinite both;
+        background: rgba(245, 239, 230, 0.72);
       }
-      @keyframes dotBlink {
-        0%,
-        100% {
-          opacity: 0.25;
-        }
-        50% {
-          opacity: 1;
-        }
+      .b1 .lane .step.bad .dm {
+        background: var(--paper);
+      }
+      .b1 .lane .step .cap {
+        position: absolute;
+        left: 50%;
+        top: calc(50% + 22px);
+        transform: translateX(-50%);
+        white-space: nowrap;
+        font-size: 24px;
+        letter-spacing: 0.04em;
+        color: rgba(245, 239, 230, 0.82);
+      }
+      .b1 .lane .step.bad .cap {
+        color: var(--paper);
+      }
+      .b1 .lane .dead {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        margin-top: -24px;
+        width: 96px;
+        line-height: 48px;
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 38px;
+        color: rgba(245, 239, 230, 0.62);
       }
       .b1 .head {
         position: absolute;
-        left: 200px;
-        bottom: 200px;
-        width: 1300px;
+        left: 182px;
+        bottom: 128px;
+        width: 1500px;
       }
       .b1 .head .h1 {
-        margin-top: 34px;
+        margin-top: 30px;
       }
 
       /* ============ 节拍 2 · 先看地图 ============ */
@@ -995,26 +1041,77 @@
       </div>
 
       <div class="world">
-        <!-- ========== 1 · 深夜的一句话 ========== -->
+        <!-- ========== 1 · 两条老路 ========== -->
         <section class="beat b1">
-          <div class="qmark">?</div>
-          <div class="msgcard a-rise" style="animation-delay: calc(var(--t1) + 0.35s)">
-            <div class="meta">顾客 · 21:47 · 非工作时间</div>
-            <div class="line">我上次买的是哪款来着？</div>
-            <div class="dots">
-              <i style="animation-delay: 0.2s"></i>
-              <i style="animation-delay: 0.4s"></i>
-              <i style="animation-delay: 0.6s"></i>
+          <div class="xmark">×</div>
+
+          <span class="kicker a-fade tag" style="animation-delay: calc(var(--t1) + 0.35s)"
+            >私域之前 · 两条老路</span
+          >
+
+          <div class="lanes">
+            <div class="lane a-dockL" style="animation-delay: calc(var(--t1) + 0.9s)">
+              <span class="no">01</span>
+              <span class="nm">没做私域</span>
+              <div class="track">
+                <span class="rail a-draw" style="animation-delay: calc(var(--t1) + 1.2s)"></span>
+                <div class="step" style="left: 16%">
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 1.6s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 1.7s)"
+                    >公域买量</span
+                  >
+                </div>
+                <div class="step" style="left: 50%">
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 2.2s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 2.3s)"
+                    >成本越来越高</span
+                  >
+                </div>
+                <div class="step bad" style="left: 84%">
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 3s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 3.1s)"
+                    >客户只来一次</span
+                  >
+                </div>
+                <span class="dead a-pop" style="animation-delay: calc(var(--t1) + 3.5s)">×</span>
+              </div>
+            </div>
+
+            <div class="lane a-dockL" style="animation-delay: calc(var(--t1) + 4.7s)">
+              <span class="no">02</span>
+              <span class="nm">做了私域</span>
+              <div class="track">
+                <span class="rail a-draw" style="animation-delay: calc(var(--t1) + 5s)"></span>
+                <div class="step" style="left: 16%">
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 5.4s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 5.5s)"
+                    >加了好友</span
+                  >
+                </div>
+                <div class="step" style="left: 50%">
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 6s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 6.1s)"
+                    >只会群发优惠券</span
+                  >
+                </div>
+                <div class="step bad" style="left: 84%">
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 6.8s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 6.9s)"
+                    >关系没有生长</span
+                  >
+                </div>
+                <span class="dead a-pop" style="animation-delay: calc(var(--t1) + 7.3s)">×</span>
+              </div>
             </div>
           </div>
+
           <div class="head">
-            <span class="kicker a-fade" style="animation-delay: calc(var(--t1) + 1.5s)"
-              >私域的分水岭</span
-            >
-            <h1 class="h1 a-rise" style="animation-delay: calc(var(--t1) + 1.9s)">
-              答不上来，<br />他就去<em class="mark" style="animation-delay: calc(var(--t1) + 3s)"
-                >问别人</em
-              >了。
+            <h1 class="h1 a-rise" style="animation-delay: calc(var(--t1) + 7s)">
+              两条老路，<br />都没把客户<em
+                class="mark"
+                style="animation-delay: calc(var(--t1) + 7.5s)"
+                >记住</em
+              >。
             </h1>
           </div>
         </section>

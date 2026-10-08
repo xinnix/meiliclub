@@ -562,3 +562,12 @@ body {
     transform: scale(1);
   }
 }
+@keyframes dotBlink {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
