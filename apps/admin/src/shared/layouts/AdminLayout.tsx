@@ -34,6 +34,7 @@ import { useState, useMemo } from 'react';
 import { useAuth } from '../auth';
 import { ProfileModal } from '../components/ProfileModal';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';
+import { LogoMark } from '../components/LogoMark';
 
 const { Header, Sider, Content } = Layout;
 
@@ -294,10 +295,10 @@ export function AdminLayout() {
           }}
         >
           {collapsed ? (
-            <img src="/logo.png" alt="" width={36} height={36} />
+            <LogoMark />
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <img src="/logo.png" alt="" width={36} height={36} />
+              <LogoMark />
               <div style={{ color: '#fff', fontWeight: 600, fontSize: 16, whiteSpace: 'nowrap' }}>
                 商家工作台
               </div>
