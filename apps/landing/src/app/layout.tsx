@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   keywords: [
     '如故',
     'Remo',
+    'Rememory',
+    '再次记起',
     'AI原生私域',
     '私域运营系统',
     '企微侧边栏',

@@ -21,11 +21,23 @@ export default function Header() {
           <div className="flex flex-col">
             <div className="flex items-baseline gap-2">
               <span className="text-xl font-semibold text-ink">如故</span>
-              <span className="font-mono text-xs font-medium tracking-widest text-accent">
+              <span
+                className="font-mono text-xs font-medium tracking-widest text-accent"
+                title="Remo = Re·memory，再次记起"
+              >
                 Remo
               </span>
             </div>
-            <span className="text-[11px] tracking-wider text-ink-muted">AI 原生私域运营系统</span>
+            <span className="flex items-center gap-2 text-[11px] tracking-wider text-ink-muted">
+              AI 原生私域运营系统
+              {/* 词源：Remo = Re·memory，再次记起（大屏常显，窄屏避让） */}
+              <span className="hidden items-center gap-2 xl:inline-flex">
+                <span aria-hidden className="h-3 w-px bg-canvas-border" />
+                <span className="font-mono tracking-widest">
+                  <span className="text-accent">Re</span>·memory，再次记起
+                </span>
+              </span>
+            </span>
           </div>
         </a>
 

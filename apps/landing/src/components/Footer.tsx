@@ -25,6 +25,10 @@ export default function Footer() {
             <p className="text-xs text-ink-muted sm:text-sm">
               记住每一个具体的你 — 让私域回归人与人之间朴素而真实的共鸣
             </p>
+            <p className="font-mono text-[11px] tracking-wider text-ink-muted">
+              Remo，取自 <span className="text-accent">Re</span>·memory ——
+              再次记起；如同故人重逢，一切如故。
+            </p>
           </div>
 
           <nav
