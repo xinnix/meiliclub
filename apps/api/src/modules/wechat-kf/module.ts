@@ -9,6 +9,7 @@ import { WechatKfCryptoService } from './services/kf-crypto.service';
 import { WechatKfApiService } from './services/kf-api.service';
 import { WechatKfService } from './services/kf.service';
 import { SalesLlmService } from './services/sales-llm.service';
+import { KfIntentService } from './services/kf-intent.service';
 import { KfController } from './rest/kf.controller';
 import { CustomerServiceController } from './rest/customer-service.controller';
 
@@ -20,6 +21,7 @@ import { CustomerServiceController } from './rest/customer-service.controller';
     WechatKfApiService,
     WechatKfService,
     SalesLlmService,
+    KfIntentService,
     AgentResolverService,
     LlmClientService,
     RedisService,

@@ -43,9 +43,13 @@ export class OrderService extends BaseService<'order'> {
     metadata?: any;
     userId?: string;
   }) {
-    const product = await this.prisma.product.findUnique({
+    // LLM 推荐链路传的是 slug（formatForPrompt 以 slug 为产品标识），id 未中时回退 slug 查询
+    let product = await this.prisma.product.findUnique({
       where: { id: data.productId },
     });
+    if (!product) {
+      product = await this.prisma.product.findUnique({ where: { slug: data.productId } });
+    }
     if (!product) throw new Error('Product not found');
 
     const quantity = data.quantity ?? 1;
@@ -56,7 +60,7 @@ export class OrderService extends BaseService<'order'> {
         orderNo,
         source: 'KF_SESSION',
         contactId: data.contactId,
-        productId: data.productId,
+        productId: product.id,
         sessionId: data.sessionId,
         quantity,
         unitPriceFen: product.priceFen,

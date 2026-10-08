@@ -1,11 +1,13 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import * as path from 'path';
+import type { KfRouteIntent } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
 import { SettingsService } from '../../settings/settings.service';
 import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WechatKfApiService } from './kf-api.service';
 import { SalesLlmService } from './sales-llm.service';
+import { KfIntentService, KfIntentResult } from './kf-intent.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { OrderService } from '../../product/services/order.service';
 
@@ -83,6 +85,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly orderService: OrderService,
     private readonly contactWayService: ContactWayService,
     private readonly knowledge: KnowledgeService,
+    private readonly kfIntentService: KfIntentService,
   ) {}
 
   onModuleDestroy() {
@@ -499,6 +502,43 @@ export class WechatKfService implements OnModuleDestroy {
         select: { role: true, content: true },
       });
 
+      // 2.5 前置意图路由（KF_INTENT_ROUTING_ENABLED=false 时跳过分类，回退单次生成全流程）
+      let route: KfIntentResult = { intent: 'CONSULT', confidence: 0 };
+      if (this.settings.get('KF_INTENT_ROUTING_ENABLED') !== 'false') {
+        route = await this.kfIntentService.classify(
+          recentMessages as { role: 'user' | 'assistant'; content: string }[],
+        );
+        this.logger.log(
+          `意图路由: intent=${route.intent}, confidence=${route.confidence}, to=${externalUserId}`,
+        );
+      }
+
+      switch (route.intent) {
+        // 无关话题：固定话术短路（不检索、不生成）
+        case 'OFF_TOPIC':
+          await this.replyOffTopic(openKfId, externalUserId, session, route);
+          return;
+        // 购买意向：引导语 + 产品卡短路；已发过卡/未命中商品则落回下方生成全流程
+        case 'SALES':
+          if (route.product && !(await this.hasSentProductCard(session))) {
+            await this.replyWithProductCard(openKfId, externalUserId, session, route);
+            return;
+          }
+          break;
+        // 售后/无法判断：转人工
+        case 'AFTERSALE':
+        case 'UNKNOWN':
+          await this.escalateAndReply(openKfId, externalUserId, session, {
+            reply:
+              this.settings.get('KF_ESCALATE_REPLY') ??
+              '您的需求需要人工为您处理，已为您转接专属顾问，请稍候～',
+            reason: `意图识别: ${route.intent}`,
+            routeIntent: route.intent,
+            confidence: route.confidence,
+          });
+          return;
+      }
+
       // 3. 知识检索（M3）：以最近一条客户消息为 query，失败降级为空
       const lastUserMsg = [...recentMessages].reverse().find((m) => m.role === 'user');
       const knowledgeRefs = await this.knowledge
@@ -529,25 +569,23 @@ export class WechatKfService implements OnModuleDestroy {
 
       // 5. 发送回复
       if (response.escalateToHuman) {
-        // 转人工状态变更失败不阻断回复发送
-        try {
-          await this.kfApiService.transKfServiceState(openKfId, externalUserId, 3);
-        } catch (err: any) {
-          this.logger.warn(`转人工状态变更失败（继续发消息）: ${err.message}`);
-        }
-        await this.kfApiService.sendText(openKfId, externalUserId, response.reply);
-        this.logger.log(`已转人工: externalUserId=${externalUserId}`);
-        // 呼叫人工 → 推联系人名片引导添加企微（单会话一次）
+        await this.escalateAndReply(openKfId, externalUserId, session, {
+          reply: response.reply,
+          reason: response.escalationReason ?? 'LLM 判断转人工',
+          routeIntent: 'CONSULT',
+          confidence: response.confidence,
+          aiIntentLevel: response.intentLevel,
+        });
+        // 转人工后直接收敛：escalate 与 sendPaymentLink prompt 语义互斥，LLM 同真属噪声，不再逼单
+        return;
+      }
+      await this.kfApiService.sendText(openKfId, externalUserId, response.reply);
+      this.logger.log(
+        `AI 回复已发送: to=${externalUserId}, state=${validatedState}, confidence=${response.confidence}`,
+      );
+      // 意图判断未触发时，单会话轮次超阈值兜底引导（防 LLM 漏判，默认 20）
+      if (session.turnCount >= Number(this.settings.get('KF_ESCALATE_TURN_THRESHOLD') ?? '20')) {
         await this.maybeSendContactCard(openKfId, externalUserId, session);
-      } else {
-        await this.kfApiService.sendText(openKfId, externalUserId, response.reply);
-        this.logger.log(
-          `AI 回复已发送: to=${externalUserId}, state=${validatedState}, confidence=${response.confidence}`,
-        );
-        // 意图判断未触发时，单会话轮次超阈值兜底引导（防 LLM 漏判，默认 20）
-        if (session.turnCount >= Number(this.settings.get('KF_ESCALATE_TURN_THRESHOLD') ?? '20')) {
-          await this.maybeSendContactCard(openKfId, externalUserId, session);
-        }
       }
 
       // 6. 逼单转化：AI 建单（PENDING）→ 发小程序卡片 → 顾客进小程序支付
@@ -571,6 +609,7 @@ export class WechatKfService implements OnModuleDestroy {
           openKfId,
           externalUserId,
           sendTime: new Date(),
+          routeIntent: route.intent,
           aiIntentLevel: response.intentLevel as any,
           aiConfidence: response.confidence,
           sendPaymentCard: response.sendPaymentLink,
@@ -589,13 +628,8 @@ export class WechatKfService implements OnModuleDestroy {
         },
       });
 
-      // 9. 更新联系人状态
-      if (response.escalateToHuman) {
-        await this.prisma.contact.update({
-          where: { id: session.contactId },
-          data: { status: 'ESCALATED' },
-        });
-      } else if (validatedState === 'CONVERTED') {
+      // 9. 更新联系人状态（转人工的 ESCALATED 已在 escalateAndReply 内收敛）
+      if (validatedState === 'CONVERTED') {
         await this.prisma.contact.update({
           where: { id: session.contactId },
           data: { status: 'CONVERTED', convertedAt: new Date() },
@@ -684,6 +718,171 @@ export class WechatKfService implements OnModuleDestroy {
   }
 
   // ─── 工具方法 ───────────────────────────────────────────────
+
+  /**
+   * 转人工收敛：trans(3) → 发文本 → 幂等二维码引导 → 持久化 + 会话/联系人置 ESCALATED。
+   * 触发方：前置意图路由（AFTERSALE/UNKNOWN）或生成层 escalateToHuman。
+   */
+  private async escalateAndReply(
+    openKfId: string,
+    externalUserId: string,
+    session: { id: string; contactId: string; turnCount: number; resetAt: Date | null },
+    opts: {
+      reply: string;
+      reason: string;
+      routeIntent: KfRouteIntent;
+      confidence: number;
+      aiIntentLevel?: string;
+    },
+  ): Promise<void> {
+    // 转人工状态变更失败不阻断回复发送
+    try {
+      await this.kfApiService.transKfServiceState(openKfId, externalUserId, 3);
+    } catch (err: any) {
+      this.logger.warn(`转人工状态变更失败（继续发消息）: ${err.message}`);
+    }
+    await this.kfApiService.sendText(openKfId, externalUserId, opts.reply);
+    this.logger.log(`已转人工: externalUserId=${externalUserId}, reason=${opts.reason}`);
+    // 呼叫人工 → 推联系人名片引导添加企微（单会话一次）
+    await this.maybeSendContactCard(openKfId, externalUserId, session);
+
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'TEXT',
+        origin: 'SERVICER',
+        content: opts.reply,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        routeIntent: opts.routeIntent,
+        aiIntentLevel: opts.aiIntentLevel as any,
+        aiConfidence: opts.confidence,
+        escalationReason: opts.reason,
+      },
+    });
+
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: { state: 'ESCALATED', lastActiveAt: new Date() },
+    });
+    await this.prisma.contact.update({
+      where: { id: session.contactId },
+      data: { status: 'ESCALATED' },
+    });
+  }
+
+  /** 无关话题：固定话术短路；会话状态/意向/轮次一律不动（闲聊不代表意向变化） */
+  private async replyOffTopic(
+    openKfId: string,
+    externalUserId: string,
+    session: { id: string },
+    route: KfIntentResult,
+  ): Promise<void> {
+    const reply =
+      this.settings.get('KF_OFF_TOPIC_REPLY') ??
+      '这个问题超出了我的服务范围，您可以问问我们的产品和使用方法哦～';
+    await this.kfApiService.sendText(openKfId, externalUserId, reply);
+
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'TEXT',
+        origin: 'SERVICER',
+        content: reply,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        routeIntent: 'OFF_TOPIC',
+        aiConfidence: route.confidence,
+      },
+    });
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: { lastActiveAt: new Date() },
+    });
+  }
+
+  /**
+   * 购买意向：先发固定引导语、后发小程序产品卡（商品详情页）。
+   * 卡片发送失败仅记日志——引导语已送达，微信 send 故障时再调 LLM 兜底同样发不出。
+   */
+  private async replyWithProductCard(
+    openKfId: string,
+    externalUserId: string,
+    session: { id: string },
+    route: KfIntentResult,
+  ): Promise<void> {
+    const product = route.product!;
+    const guide =
+      this.settings.get('KF_PRODUCT_CARD_GUIDE') ?? '为您找到了匹配的商品，点击卡片即可查看详情～';
+    await this.kfApiService.sendText(openKfId, externalUserId, guide);
+
+    const appid = this.settings.get('MINIAPP_APPID') ?? '';
+    const pagePath = `pages/product/detail?slug=${product.slug}`;
+    if (appid) {
+      try {
+        const thumbMediaId = await this.resolveCardThumbMediaId();
+        await this.kfApiService.sendMiniProgram(openKfId, externalUserId, {
+          appid,
+          title: `「${product.name}」点击查看详情`,
+          thumbMediaId,
+          pagePath,
+        });
+      } catch (err: any) {
+        this.logger.error(`产品卡发送失败: ${err.message}`);
+      }
+    } else {
+      this.logger.warn('缺少 MINIAPP_APPID 配置，跳过产品卡发送');
+    }
+
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'MINIPROGRAM',
+        origin: 'SERVICER',
+        content: guide,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        routeIntent: 'SALES',
+        aiConfidence: route.confidence,
+        recommendedProductId: product.slug,
+        internalNote: `产品卡: ${pagePath}`,
+      },
+    });
+
+    // 意图驱动的代码转移：不经 validateTransition（它约束的是 LLM 幻觉跳转，表内无
+    // GREETING→PRODUCT_MATCH 边）；先例：router takeOver 直写 ESCALATED
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: { state: 'PRODUCT_MATCH', lastActiveAt: new Date() },
+    });
+    this.logger.log(`产品卡已发送: slug=${product.slug}, to=${externalUserId}`);
+  }
+
+  /**
+   * 产品卡防重：单轮会话（resetAt 后）已发过（SERVICER+MINIPROGRAM 消息为本分支独占哨兵）
+   * 则落回生成全流程，购买信号交给对话推进（生成层 sendPaymentLink 订单卡）。
+   */
+  private async hasSentProductCard(session: {
+    id: string;
+    resetAt: Date | null;
+  }): Promise<boolean> {
+    const sent = await this.prisma.conversationMessage.findFirst({
+      where: {
+        sessionId: session.id,
+        origin: 'SERVICER',
+        type: 'MINIPROGRAM',
+        sendTime: { gt: session.resetAt ?? new Date(0) },
+      },
+      select: { id: true },
+    });
+    return !!sent;
+  }
 
   private extractContent(msg: KfSyncMsg): string {
     const type = msg.msgtype;
