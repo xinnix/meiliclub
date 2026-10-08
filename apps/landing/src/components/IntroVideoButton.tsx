@@ -38,7 +38,7 @@ export default function IntroVideoButton() {
           </svg>
         </span>
         <span className="text-sm text-ink-soft transition-colors group-hover:text-ink">
-          <span className="font-medium">80 秒视频</span>
+          <span className="font-medium">94 秒视频</span>
           <span className="text-ink-muted">，看懂如故 Remo</span>
         </span>
       </button>
