@@ -209,6 +209,7 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 - 意图分类：`USAGE_CONSULTATION` / `OBJECTION_PRICE` / `SAFETY_CONCERN` / `COMPLAINT` 等（对齐现有 `IntentLevel` 枚举体系扩展）
 - 萃取心理状态：焦虑度、价格敏感度、信任度
+- 已落地（2026-10-08）：KF 接待前置路由意图 `KfRouteIntent`（OFF_TOPIC/CONSULT/SALES/AFTERSALE/UNKNOWN，分发动作：固定话术/知识库生成/产品卡/转人工）——与侧边栏 `IntentCategory`（问什么）、`IntentLevel`（多强）三者正交
 
 **F4.4 三策略回复生成（M2）**
 

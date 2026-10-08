@@ -63,7 +63,7 @@ function parsePrismaEnums(): PrismaEnum[] {
     const name = match[1];
     const values = match[2]
       .split('\n')
-      .map((line) => line.trim())
+      .map((line) => line.replace(/\s*\/\/.*$/, '').trim())
       .filter((line) => line && !line.startsWith('//'));
 
     enums.push({ name, values });
