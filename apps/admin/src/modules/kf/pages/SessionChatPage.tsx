@@ -22,7 +22,7 @@ import {
   FileTextOutlined,
   LinkOutlined,
 } from '@ant-design/icons';
-import { SessionStateTag, IntentLevelTag } from '../components/SessionStateTag';
+import { SessionStateTag, IntentLevelTag, RouteIntentTag } from '../components/SessionStateTag';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
 const { Text } = Typography;
@@ -36,6 +36,7 @@ interface Message {
   sendTime: string;
   servicerUserId?: string;
   internalNote?: string;
+  routeIntent?: string;
 }
 
 interface Session {
@@ -312,6 +313,7 @@ export const SessionChatPage = () => {
               }}
             >
               {msg.sendTime ? new Date(msg.sendTime).toLocaleString('zh-CN') : ''}
+              {msg.routeIntent && <RouteIntentTag intent={msg.routeIntent} />}
             </div>
           </div>
           {isCustomer && <Avatar size="small" icon={<UserOutlined />} />}

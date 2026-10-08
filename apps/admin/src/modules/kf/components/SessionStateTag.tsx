@@ -40,3 +40,17 @@ export const ContactStatusTag = ({ status }: { status: string }) => {
   const config = statusConfig[status] || { color: 'default', label: status };
   return <Tag color={config.color}>{config.label}</Tag>;
 };
+
+// KF 前置路由意图（AI 本轮的分发决策：闲聊短路/知识库生成/发产品卡/转人工）
+const routeIntentConfig: Record<string, { color: string; label: string }> = {
+  OFF_TOPIC: { color: 'default', label: '闲聊' },
+  CONSULT: { color: 'blue', label: '咨询' },
+  SALES: { color: 'orange', label: '购买' },
+  AFTERSALE: { color: 'red', label: '售后' },
+  UNKNOWN: { color: 'default', label: '未知' },
+};
+
+export const RouteIntentTag = ({ intent }: { intent: string }) => {
+  const config = routeIntentConfig[intent] || { color: 'default', label: intent };
+  return <Tag color={config.color}>{config.label}</Tag>;
+};

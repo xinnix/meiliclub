@@ -11,6 +11,7 @@ const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
   value,
   label: {
     kf_reception: '客服接待（微信客服）',
+    kf_intent: '客服意图分类（微信客服）',
     welcome_msg: '加好友欢迎语',
     copilot_copy: '侧边栏话术生成',
     contact_tags: '用户画像标签',
@@ -58,7 +59,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
       showOnlyInCreate: true,
       options: SCENE_KEY_OPTIONS,
       tooltip:
-        '程序寻址键（新增场景需后端先扩枚举）：kf_reception 客服接待 / welcome_msg 加好友欢迎语 / copilot_copy 侧边栏话术生成 / contact_tags 用户画像标签 / moment_post 朋友圈文案 / boss_insight 经营洞察助手',
+        '程序寻址键（新增场景需后端先扩枚举）：kf_reception 客服接待 / kf_intent 客服意图分类 / welcome_msg 加好友欢迎语 / copilot_copy 侧边栏话术生成 / contact_tags 用户画像标签 / moment_post 朋友圈文案 / boss_insight 经营洞察助手',
     },
     {
       key: 'name',
