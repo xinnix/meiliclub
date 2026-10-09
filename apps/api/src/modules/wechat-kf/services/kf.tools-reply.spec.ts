@@ -1,0 +1,240 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WechatKfService } from './kf.service';
+
+/**
+ * CONSULT 生成全流程的工具循环接线语义：
+ * - KfAgentService 成功 + references 白名单过滤（只发本轮检索命中条目的 URL，≤2 条，LINK_CARD 落库）
+ * - 工具循环 throw → 回退单次生成；单次也 throw → 固定兜底
+ * - KF_TOOLS_ENABLED=false → 直接单次生成（不触工具循环）
+ */
+
+const SESSION = {
+  id: 'session1',
+  contactId: 'contact1',
+  sessionKey: 'wk:wo',
+  state: 'GREETING',
+  intentLevel: 'UNKNOWN',
+  turnCount: 1,
+  resetAt: null as Date | null,
+};
+
+const BASE_RESPONSE = {
+  reply: '根据知识库，这款产品支持七天无理由退货。',
+  newState: 'NEEDS_DISCOVERY',
+  intentLevel: 'LOW',
+  sendPaymentLink: false,
+  escalateToHuman: false,
+  confidence: 0.9,
+};
+
+function createService(
+  opts: {
+    kfAgentError?: Error;
+    kfAgentToolTrace?: string[];
+    singleReply?: any;
+    singleReplyError?: Error;
+    knowledgeHits?: any[];
+    llmReferences?: string[];
+    settingsMap?: Record<string, string>;
+  } = {},
+) {
+  const prisma = {
+    conversationSession: {
+      findUnique: vi.fn().mockResolvedValue({ ...SESSION }),
+      update: vi.fn().mockResolvedValue({}),
+    },
+    conversationMessage: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockResolvedValue({}),
+      findMany: vi.fn().mockResolvedValue([{ role: 'user', content: '能退货吗' }]),
+    },
+    contact: {
+      update: vi.fn().mockResolvedValue({}),
+      findUnique: vi.fn().mockResolvedValue({ id: 'contact1', userId: 'user_1' }),
+    },
+  };
+  const kfApiService = {
+    getKfServiceState: vi.fn().mockResolvedValue({ service_state: 1 }),
+    transKfServiceState: vi.fn().mockResolvedValue({}),
+    sendText: vi.fn().mockResolvedValue({}),
+    sendLink: vi.fn().mockResolvedValue({}),
+    sendMiniProgram: vi.fn().mockResolvedValue({}),
+    sendKfMessage: vi.fn().mockResolvedValue({}),
+    humanServicerUserid: undefined,
+  };
+  const settingsMap: Record<string, string | undefined> = {
+    LLM_MAX_HISTORY_MESSAGES: '20',
+    KF_ESCALATE_TURN_THRESHOLD: '20',
+    ...opts.settingsMap,
+  };
+  const settings = { get: vi.fn((key: string) => settingsMap[key]) };
+  const salesLlmService = {
+    generateReply: opts.singleReplyError
+      ? vi.fn().mockRejectedValue(opts.singleReplyError)
+      : vi.fn().mockResolvedValue(opts.singleReply ?? BASE_RESPONSE),
+    validateTransition: vi.fn((_c: string, s: string) => s),
+    getFallbackResponse: vi.fn().mockReturnValue({ ...BASE_RESPONSE, reply: '兜底话术' }),
+  };
+  const knowledge = {
+    retrieve: vi.fn().mockResolvedValue(opts.knowledgeHits ?? []),
+    formatForPrompt: vi.fn(() => '## 知识库参考资料\n- 【政策】退货政策'),
+  };
+  const kfIntentService = {
+    classify: vi.fn().mockResolvedValue({ intent: 'CONSULT', confidence: 0.8 }),
+  };
+  const escalationRouter = {
+    transferToHuman: vi.fn().mockResolvedValue({ target: null, transOk: false }),
+    dispatchHandoff: vi.fn().mockResolvedValue(undefined),
+  };
+  const kfAgentService = {
+    generateReplyWithTools: opts.kfAgentError
+      ? vi.fn().mockRejectedValue(opts.kfAgentError)
+      : vi.fn().mockResolvedValue({
+          ...BASE_RESPONSE,
+          references: opts.llmReferences,
+          toolTrace: opts.kfAgentToolTrace ?? [],
+        }),
+  };
+
+  const service = new WechatKfService(
+    kfApiService as any,
+    settings as any,
+    prisma as any,
+    null as any, // redisService
+    salesLlmService as any,
+    { createOrder: vi.fn() } as any, // orderService
+    null as any, // contactWayService
+    knowledge as any,
+    kfIntentService as any,
+    escalationRouter as any,
+    kfAgentService as any,
+  );
+  (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  return { service, kfApiService, prisma, salesLlmService, kfAgentService };
+}
+
+describe('executeAutoReply 工具循环接线', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('references 白名单：只发本轮检索命中的 sourceUrl，标题取条目 title，LINK_CARD 落库', async () => {
+    const { service, kfApiService, prisma } = createService({
+      knowledgeHits: [
+        {
+          nodeType: 'POLICY',
+          title: '退货政策',
+          content: '7 天无理由',
+          sourceUrl: 'https://shop.example.com/return',
+          score: 0.9,
+        },
+        {
+          nodeType: 'ENTITY',
+          title: '净水器说明',
+          content: '…',
+          sourceUrl: 'https://shop.example.com/purifier',
+          score: 0.8,
+        },
+      ],
+      llmReferences: [
+        'https://shop.example.com/return', // 白名单内
+        'https://evil.example.com/fake', // 编造 → 过滤
+        'https://shop.example.com/purifier', // 白名单内
+      ],
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+
+    expect(kfApiService.sendLink).toHaveBeenCalledTimes(2);
+    expect(kfApiService.sendLink).toHaveBeenCalledWith('wk', 'wo', {
+      title: '退货政策',
+      desc: '来源链接，点击查看详情',
+      url: 'https://shop.example.com/return',
+    });
+    const linkCards = prisma.conversationMessage.create.mock.calls
+      .map((c: any[]) => c[0].data)
+      .filter((d: any) => d.type === 'LINK_CARD');
+    expect(linkCards).toHaveLength(2);
+    expect(linkCards[0]).toMatchObject({
+      type: 'LINK_CARD',
+      origin: 'SERVICER',
+      content: '退货政策',
+      internalNote: 'https://shop.example.com/return',
+    });
+  });
+
+  it('references 超上限 → 只发前 2 条', async () => {
+    const { service, kfApiService } = createService({
+      knowledgeHits: [
+        { nodeType: 'POLICY', title: 'A', content: '', sourceUrl: 'https://s.example/a', score: 1 },
+        {
+          nodeType: 'POLICY',
+          title: 'B',
+          content: '',
+          sourceUrl: 'https://s.example/b',
+          score: 0.9,
+        },
+        {
+          nodeType: 'POLICY',
+          title: 'C',
+          content: '',
+          sourceUrl: 'https://s.example/c',
+          score: 0.8,
+        },
+      ],
+      llmReferences: ['https://s.example/a', 'https://s.example/b', 'https://s.example/c'],
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+    expect(kfApiService.sendLink).toHaveBeenCalledTimes(2);
+  });
+
+  it('检索无命中（白名单空）→ LLM 回抄的 URL 全部过滤不发', async () => {
+    const { service, kfApiService } = createService({
+      knowledgeHits: [{ nodeType: 'POLICY', title: 'A', content: '', score: 1 }], // 无 sourceUrl
+      llmReferences: ['https://s.example/a'],
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+    expect(kfApiService.sendLink).not.toHaveBeenCalled();
+  });
+
+  it('主回复 internalNote 记录 toolTrace 审计', async () => {
+    const { service, prisma } = createService({
+      kfAgentToolTrace: ['query_my_orders', 'query_my_points'],
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+    const mainReply = prisma.conversationMessage.create.mock.calls
+      .map((c: any[]) => c[0].data)
+      .find((d: any) => d.role === 'assistant' && d.type === 'TEXT');
+    expect(mainReply.internalNote).toBe('tools=query_my_orders,query_my_points');
+  });
+
+  it('工具循环 throw → 回退单次生成仍成功发送', async () => {
+    const { service, kfApiService, salesLlmService, kfAgentService } = createService({
+      kfAgentError: new Error('工具循环轮数达上限'),
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+    expect(kfAgentService.generateReplyWithTools).toHaveBeenCalled();
+    expect(salesLlmService.generateReply).toHaveBeenCalled();
+    expect(kfApiService.sendText).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      expect.stringContaining('七天无理由'),
+    );
+  });
+
+  it('工具循环与单次生成都失败 → 固定兜底话术', async () => {
+    const { service, kfApiService } = createService({
+      kfAgentError: new Error('LLM 超时'),
+      singleReplyError: new Error('LLM 超时'),
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+    expect(kfApiService.sendText).toHaveBeenCalledWith('wk', 'wo', '兜底话术');
+  });
+
+  it('KF_TOOLS_ENABLED=false → 不触工具循环，直接单次生成', async () => {
+    const { service, kfApiService, salesLlmService, kfAgentService } = createService({
+      settingsMap: { KF_TOOLS_ENABLED: 'false' },
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+    expect(kfAgentService.generateReplyWithTools).not.toHaveBeenCalled();
+    expect(salesLlmService.generateReply).toHaveBeenCalled();
+    expect(kfApiService.sendText).toHaveBeenCalled();
+  });
+});

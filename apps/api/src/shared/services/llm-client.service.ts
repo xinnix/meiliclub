@@ -47,6 +47,41 @@ export interface LlmChatStreamParams {
   signal?: AbortSignal;
 }
 
+/** OpenAI tools 协议规格（z.toJSONSchema 派生，注册表 toToolSpecs 产物） */
+export interface LlmToolSpec {
+  type: 'function';
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+}
+
+/** 非流式 assistant 响应：content 与 toolCalls 互斥或并存视模型而定，由调用方分支 */
+export interface LlmAssistantMessage {
+  content: string | null;
+  toolCalls: Array<{ id: string; name: string; arguments: string }>;
+  finishReason: string | null;
+  /** DeepSeek thinking 模型的思维链；tools 循环回填 assistant(tool_calls) 时必须原样带回，否则 400 */
+  reasoningContent: string | null;
+}
+
+/** /chat/completions 响应中 tool_calls 的 wire 形状（仅取消费方所需字段） */
+interface LlmWireToolCall {
+  id?: string;
+  function?: { name?: string; arguments?: string };
+}
+
+export interface LlmChatWithToolsParams {
+  /** 完整消息数组（含 system 首条；允许 assistant(tool_calls)/tool 回填消息形状） */
+  messages: Array<Record<string, unknown>>;
+  tools: LlmToolSpec[];
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  timeoutMs?: number;
+  apiUrl?: string;
+  apiKey?: string;
+  /** null/省略 = 不发 thinking 字段（跟随模型默认） */
+  thinkingParam?: LlmThinkingParam;
+}
+
 /**
  * 共享 LLM 调用客户端（OpenAI 兼容 /chat/completions；chat/chatJson 非流式，chatStream 流式）。
  * 基础设施配置读平台参数（LLM_API_URL / LLM_API_KEY / LLM_MODEL），
@@ -96,6 +131,60 @@ export class LlmClientService {
       messages: params.messages,
       responseFormat: { type: 'json_object' },
     });
+  }
+
+  /**
+   * 非流式 tools 调用（OpenAI tools 协议）：tool_choice auto，不用 response_format
+   * （json_object 与 tools 并用在兼容端点不稳；JSON 契约由 prompt 协议 + 调用方解析降级兜底）。
+   * content 为空 + toolCalls 非空是合法响应（工具轮次），不视为错误。
+   */
+  async chatWithTools(params: LlmChatWithToolsParams): Promise<LlmAssistantMessage> {
+    const { apiUrl, apiKey } = this.resolveConnection(params.apiUrl, params.apiKey);
+    const model = params.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), params.timeoutMs ?? 15_000);
+
+    try {
+      const response = await fetch(`${apiUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: params.messages,
+          tools: params.tools,
+          tool_choice: 'auto',
+          ...(params.thinkingParam ? { thinking: params.thinkingParam } : {}),
+          temperature: params.temperature ?? 0.7,
+          max_tokens: params.maxTokens ?? 1024,
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`LLM API error: ${response.status} ${errorText}`);
+      }
+
+      const data = await response.json();
+      const message = data.choices?.[0]?.message;
+      const rawCalls: LlmWireToolCall[] = message?.tool_calls ?? [];
+      return {
+        content: message?.content ?? null,
+        toolCalls: rawCalls.map((c) => ({
+          id: c.id ?? '',
+          name: c.function?.name ?? '',
+          arguments: c.function?.arguments ?? '',
+        })),
+        finishReason: data.choices?.[0]?.finish_reason ?? null,
+        reasoningContent: message?.reasoning_content ?? null,
+      };
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   /**

@@ -82,6 +82,7 @@ function createService(
   const settingsMap: Record<string, string | undefined> = {
     LLM_MAX_HISTORY_MESSAGES: '20',
     KF_ESCALATE_TURN_THRESHOLD: '20',
+    KF_TOOLS_ENABLED: 'false', // 本 spec 聚焦意图分发，工具循环由 kf.tools-reply.spec 覆盖
     ...opts.settingsMap,
   };
   const settings = { get: vi.fn((key: string) => settingsMap[key]) };
@@ -111,6 +112,7 @@ function createService(
     knowledge as any,
     kfIntentService as any,
     escalationRouter as any,
+    null as any, // kfAgentService（工具循环，本 spec 走 KF_TOOLS_ENABLED 关闭路径不受影响）
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   (service as any).resolveCardThumbMediaId = vi.fn().mockResolvedValue('thumb-media-id');

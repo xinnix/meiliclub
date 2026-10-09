@@ -7,6 +7,8 @@ export interface KnowledgeHit {
   nodeType: string;
   title: string;
   content: string;
+  /** 参考链接（条目录入，可空）；KF 解答引用时以链接卡片下发 */
+  sourceUrl?: string | null;
   score: number;
 }
 
@@ -15,6 +17,7 @@ interface CachedNode {
   nodeType: string;
   title: string;
   content: string;
+  sourceUrl: string | null;
   metadataText: string;
   embedding: number[] | null;
   embeddingModel: string | null;
@@ -70,6 +73,7 @@ export class KnowledgeService {
         nodeType: r.nodeType,
         title: r.title,
         content: r.content,
+        sourceUrl: r.sourceUrl,
         metadataText: r.metadata ? JSON.stringify(r.metadata) : '',
         embedding,
         embeddingModel: r.embeddingModel,
@@ -108,7 +112,13 @@ export class KnowledgeService {
         }
         const score = fuse(kw, vec);
         if (score >= KEYWORD_FLOOR) {
-          hits.push({ nodeType: n.nodeType, title: n.title, content: n.content, score });
+          hits.push({
+            nodeType: n.nodeType,
+            title: n.title,
+            content: n.content,
+            sourceUrl: n.sourceUrl,
+            score,
+          });
         }
       }
       hits.sort((a, b) => b.score - a.score);
@@ -188,11 +198,12 @@ export class KnowledgeService {
     if (!hits || hits.length === 0) return '';
     const lines = hits.map((h) => {
       const typeLabel = NODE_TYPES[h.nodeType] ?? h.nodeType;
-      return `- 【${typeLabel}】${h.title}：${(h.content || '').slice(0, HIT_CONTENT_MAX)}`;
+      const ref = h.sourceUrl ? `（参考链接: ${h.sourceUrl}）` : '';
+      return `- 【${typeLabel}】${h.title}：${(h.content || '').slice(0, HIT_CONTENT_MAX)}${ref}`;
     });
     const section = [
       '## 知识库参考资料',
-      '以下是商家知识库中与当前对话相关的条目，回答与推荐时优先依据这些内容，确保信息准确、不编造：',
+      '以下是商家知识库中与当前对话相关的条目，回答与推荐时优先依据这些内容，确保信息准确、不编造；若需给客户发送参考链接，只能原样使用条目给出的链接，禁止编造或修改 URL：',
       ...lines,
     ].join('\n');
     return section.length > PROMPT_SECTION_MAX ? section.slice(0, PROMPT_SECTION_MAX) : section;

@@ -1,22 +1,39 @@
-import { Module } from '@nestjs/common';
+import { Module, Provider } from '@nestjs/common';
 import { WecomModule } from '../wecom/module';
 import { ProductModule } from '../product/module';
 import { KnowledgeModule } from '../knowledge/module';
 import { TaskModule } from '../task/module';
+import { PointsModule } from '../points/module';
+import { PointsService } from '../points/services/points.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
+import { ToolRegistryService } from '../agent-runtime/services/tool-registry.service';
 import { WechatKfCryptoService } from './services/kf-crypto.service';
 import { WechatKfApiService } from './services/kf-api.service';
 import { WechatKfService } from './services/kf.service';
 import { SalesLlmService } from './services/sales-llm.service';
 import { KfIntentService } from './services/kf-intent.service';
 import { KfEscalationRouterService } from './services/kf-escalation-router.service';
+import { KfAgentService } from './services/kf-agent.service';
+import { createKfCustomerTools } from './services/kf-customer.tools';
+import { KF_TOOL_REGISTRY } from './kf-tokens';
 import { KfController } from './rest/kf.controller';
 import { CustomerServiceController } from './rest/customer-service.controller';
 
+/** 启动时向 KF 注册表登记顾客自助查询工具 */
+const KF_TOOLS_SETUP: Provider = {
+  provide: 'KF_TOOLS_SETUP',
+  inject: [KF_TOOL_REGISTRY, PrismaService, PointsService],
+  useFactory: (registry: ToolRegistryService, prisma: PrismaService, points: PointsService) => {
+    registry.register(createKfCustomerTools(prisma, points));
+    return true;
+  },
+};
+
 @Module({
-  imports: [WecomModule, ProductModule, KnowledgeModule, TaskModule],
+  imports: [WecomModule, ProductModule, KnowledgeModule, TaskModule, PointsModule],
   controllers: [KfController, CustomerServiceController],
   providers: [
     WechatKfCryptoService,
@@ -25,9 +42,12 @@ import { CustomerServiceController } from './rest/customer-service.controller';
     SalesLlmService,
     KfIntentService,
     KfEscalationRouterService,
+    KfAgentService,
     AgentResolverService,
     LlmClientService,
     RedisService,
+    { provide: KF_TOOL_REGISTRY, useClass: ToolRegistryService },
+    KF_TOOLS_SETUP,
   ],
   exports: [WechatKfApiService, WechatKfCryptoService, WechatKfService],
 })

@@ -224,4 +224,88 @@ describe('LlmClientService', () => {
     });
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).thinking).toEqual({ type: 'disabled' });
   });
+
+  describe('chatWithTools', () => {
+    const TOOLS = [
+      {
+        type: 'function' as const,
+        function: {
+          name: 'query_my_orders',
+          description: '查我的订单',
+          parameters: { type: 'object', properties: {} },
+        },
+      },
+    ];
+
+    it('请求体含 tools/tool_choice:auto，不含 response_format；tool_calls 扁平映射', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: null,
+                reasoning_content: '需要查订单发货状态',
+                tool_calls: [
+                  {
+                    id: 'call_1',
+                    type: 'function',
+                    function: { name: 'query_my_orders', arguments: '{"limit":5}' },
+                  },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        }),
+      });
+      const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+      const msg = await svc.chatWithTools({
+        messages: [{ role: 'system', content: 's' }],
+        tools: TOOLS,
+        model: 'test-model',
+      });
+      expect(msg).toEqual({
+        content: null,
+        toolCalls: [{ id: 'call_1', name: 'query_my_orders', arguments: '{"limit":5}' }],
+        finishReason: 'tool_calls',
+        reasoningContent: '需要查订单发货状态',
+      });
+
+      const [, init] = fetchMock.mock.calls[0];
+      const body = JSON.parse(init.body);
+      expect(body.tools).toEqual(TOOLS);
+      expect(body.tool_choice).toBe('auto');
+      expect(body.response_format).toBeUndefined(); // tools 与 json_object 不并用（兼容性既定设计）
+      expect(body.model).toBe('test-model');
+    });
+
+    it('纯文本响应（无 tool_calls）→ content + 空 toolCalls；缺字段容错', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [{ message: { content: '{"reply":"ok"}' }, finish_reason: 'stop' }],
+        }),
+      });
+      const svc = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+      const msg = await svc.chatWithTools({ messages: [], tools: TOOLS });
+      expect(msg.content).toBe('{"reply":"ok"}');
+      expect(msg.toolCalls).toEqual([]);
+      expect(msg.finishReason).toBe('stop');
+      expect(msg.reasoningContent).toBeNull(); // 无 reasoning_content 的端点 → null，不回填
+    });
+
+    it('未配置连接 throw；HTTP 非 2xx throw', async () => {
+      const svc = createService({});
+      await expect(svc.chatWithTools({ messages: [], tools: TOOLS })).rejects.toThrow(
+        'LLM_API_URL 或 LLM_API_KEY 未配置',
+      );
+
+      const svc2 = createService({ LLM_API_URL: 'https://api.x.com/v1', LLM_API_KEY: 'sk-1' });
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 404, text: async () => 'no tools' });
+      await expect(svc2.chatWithTools({ messages: [], tools: TOOLS })).rejects.toThrow(
+        /LLM API error: 404/,
+      );
+    });
+  });
 });

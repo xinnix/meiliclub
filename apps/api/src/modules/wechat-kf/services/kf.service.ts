@@ -14,6 +14,7 @@ import {
 } from './kf-escalation-router.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { OrderService } from '../../product/services/order.service';
+import { KfAgentService } from './kf-agent.service';
 
 /** sync_msg 返回的单条消息 */
 interface KfSyncMsg {
@@ -91,6 +92,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly knowledge: KnowledgeService,
     private readonly kfIntentService: KfIntentService,
     private readonly escalationRouter: KfEscalationRouterService,
+    private readonly kfAgentService: KfAgentService,
   ) {}
 
   onModuleDestroy() {
@@ -202,6 +204,9 @@ export class WechatKfService implements OnModuleDestroy {
 
           // 会话转接台账：session_status_change 事件校准当前接待人（best-effort，不阻断同步）
           await this.syncServicerLedger(openKfId, newMsgs);
+
+          // 进会话欢迎语：enter_session 事件补发能力介绍（best-effort，不阻断同步）
+          await this.syncWelcomeOnEnterSession(openKfId, newMsgs);
         } else if (result.next_cursor) {
           // 空批次也推进 cursor
           await this.prisma.kfSyncCursor.upsert({
@@ -498,8 +503,12 @@ export class WechatKfService implements OnModuleDestroy {
       const serviceState = stateRes.service_state;
 
       if (serviceState === 3) {
-        this.logger.log(`会话已人工接待，跳过自动回复: externalUserId=${externalUserId}`);
-        return;
+        // 人工接待中：顾问超时未响应则自动切回 AI（回收成功继续走下方 AI 流程），否则不打扰人工
+        const reclaimed = await this.reclaimIfHumanIdle(openKfId, externalUserId, sessionKey);
+        if (!reclaimed) {
+          this.logger.log(`会话已人工接待，跳过自动回复: externalUserId=${externalUserId}`);
+          return;
+        }
       }
 
       if (serviceState === 0) {
@@ -572,26 +581,32 @@ export class WechatKfService implements OnModuleDestroy {
           return;
       }
 
-      // 3. 知识检索（M3）：以最近一条客户消息为 query，失败降级为空
+      // 3. 知识检索（M3）：以最近一条客户消息为 query，失败降级为空；hits 保留供 references 白名单
       const lastUserMsg = [...recentMessages].reverse().find((m) => m.role === 'user');
-      const knowledgeRefs = await this.knowledge
+      const knowledgeHits = await this.knowledge
         .retrieve(lastUserMsg?.content ?? '')
-        .then((hits) => this.knowledge.formatForPrompt(hits) || undefined)
-        .catch(() => undefined);
+        .catch(() => []);
+      const knowledgeRefs = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
 
-      // 4. 调用 LLM
+      // 4. 调用 LLM：工具循环优先（查顾客本人订单/积分/消费），降级链 = 单次生成 → 固定兜底
+      const llmCtx = {
+        sessionState: session.state as string,
+        intentLevel: session.intentLevel as string,
+        turnCount: session.turnCount,
+        messages: recentMessages as { role: 'user' | 'assistant'; content: string }[],
+        knowledgeRefs,
+      };
       let response: import('./sales-llm.service').SalesLlmResponse;
-      try {
-        response = await this.salesLlmService.generateReply({
-          sessionState: session.state as string,
-          intentLevel: session.intentLevel as string,
-          turnCount: session.turnCount,
-          messages: recentMessages as { role: 'user' | 'assistant'; content: string }[],
-          knowledgeRefs,
-        });
-      } catch (err: any) {
-        this.logger.error(`LLM 调用失败，使用降级回复: ${err.message}`);
-        response = this.salesLlmService.getFallbackResponse();
+      if (this.settings.get('KF_TOOLS_ENABLED') !== 'false') {
+        try {
+          const identity = await this.loadKfIdentity(session.contactId, externalUserId);
+          response = await this.kfAgentService.generateReplyWithTools(llmCtx, identity);
+        } catch (err: any) {
+          this.logger.warn(`工具循环失败，回退单次生成: ${err.message}`);
+          response = await this.generateSingleReply(llmCtx);
+        }
+      } else {
+        response = await this.generateSingleReply(llmCtx);
       }
 
       // 4. 校验状态转换
@@ -618,6 +633,17 @@ export class WechatKfService implements OnModuleDestroy {
       this.logger.log(
         `AI 回复已发送: to=${externalUserId}, state=${validatedState}, confidence=${response.confidence}`,
       );
+
+      // 5.5 知识库参考链接：LLM 回抄的 URL 过白名单（本轮检索命中条目）后以链接卡片补发
+      await this.sendKnowledgeReferences(
+        openKfId,
+        externalUserId,
+        session.id,
+        route.intent,
+        knowledgeHits,
+        response.references,
+      );
+
       // 意图判断未触发时，单会话轮次超阈值兜底引导（防 LLM 漏判，默认 20）
       if (session.turnCount >= Number(this.settings.get('KF_ESCALATE_TURN_THRESHOLD') ?? '20')) {
         await this.maybeSendContactCard(openKfId, externalUserId, session);
@@ -633,7 +659,8 @@ export class WechatKfService implements OnModuleDestroy {
         );
       }
 
-      // 7. 持久化 AI 回复（写入所有 AI 字段）
+      // 7. 持久化 AI 回复（写入所有 AI 字段；工具循环审计记 internalNote）
+      const toolTrace = (response as { toolTrace?: string[] }).toolTrace;
       await this.prisma.conversationMessage.create({
         data: {
           sessionId: session.id,
@@ -644,6 +671,7 @@ export class WechatKfService implements OnModuleDestroy {
           openKfId,
           externalUserId,
           sendTime: new Date(),
+          internalNote: toolTrace?.length ? `tools=${toolTrace.join(',')}` : null,
           routeIntent: route.intent,
           aiIntentLevel: response.intentLevel as any,
           aiConfidence: response.confidence,
@@ -673,6 +701,269 @@ export class WechatKfService implements OnModuleDestroy {
     } catch (error: any) {
       this.logger.error(`自动回复执行失败: to=${externalUserId}`, error);
     }
+  }
+
+  /** 单次生成（无工具循环）：失败降级固定兜底话术——与工具循环共同构成三级降级链 */
+  private async generateSingleReply(llmCtx: {
+    sessionState: string;
+    intentLevel: string;
+    turnCount: number;
+    messages: { role: 'user' | 'assistant'; content: string }[];
+    knowledgeRefs?: string;
+  }): Promise<import('./sales-llm.service').SalesLlmResponse> {
+    try {
+      return await this.salesLlmService.generateReply(llmCtx);
+    } catch (err: any) {
+      this.logger.error(`LLM 调用失败，使用降级回复: ${err.message}`);
+      return this.salesLlmService.getFallbackResponse();
+    }
+  }
+
+  /** 顾客身份解析：会话 → Contact → OneID 关联的 User（未绑定则 userId=null，工具侧兜底） */
+  private async loadKfIdentity(
+    contactId: string,
+    externalUserId: string,
+  ): Promise<{ externalUserId: string; contactId: string; userId: string | null }> {
+    const contact = await this.prisma.contact
+      .findUnique({ where: { id: contactId }, select: { userId: true } })
+      .catch(() => null);
+    return { externalUserId, contactId, userId: contact?.userId ?? null };
+  }
+
+  /**
+   * 知识库参考链接下发：LLM 回抄的 URL 只认本轮检索命中条目的 sourceUrl（精确匹配，防编造），
+   * 逐条 sendLink 链接卡片（每条独立 try/catch，失败不阻断——主文本回复已送达）。
+   */
+  private async sendKnowledgeReferences(
+    openKfId: string,
+    externalUserId: string,
+    sessionId: string,
+    routeIntent: KfRouteIntent,
+    hits: Awaited<ReturnType<KnowledgeService['retrieve']>>,
+    references?: string[],
+  ): Promise<void> {
+    if (!references || references.length === 0) return;
+    // 白名单 = 本轮命中的非空 sourceUrl → hit（标题取条目 title，服务端权威）
+    const whitelist = new Map(
+      hits.filter((h) => h.sourceUrl).map((h) => [h.sourceUrl as string, h]),
+    );
+    if (whitelist.size === 0) return;
+    const picked = [...new Set(references)].filter((u) => whitelist.has(u)).slice(0, 2);
+    for (const url of picked) {
+      const hit = whitelist.get(url)!;
+      try {
+        await this.kfApiService.sendLink(openKfId, externalUserId, {
+          title: hit.title,
+          desc: '来源链接，点击查看详情',
+          url,
+        });
+        await this.prisma.conversationMessage.create({
+          data: {
+            sessionId,
+            role: 'assistant',
+            type: 'LINK_CARD',
+            origin: 'SERVICER',
+            content: hit.title,
+            openKfId,
+            externalUserId,
+            sendTime: new Date(),
+            internalNote: url,
+            routeIntent,
+          },
+        });
+      } catch (err: any) {
+        this.logger.warn(`参考链接发送失败（不阻断）: ${err.message}`);
+      }
+    }
+  }
+
+  // ─── 进会话欢迎语（enter_session 事件）────────────────────────
+
+  /** 内置默认欢迎语：能力介绍（平台参数 KF_ENTER_WELCOME_TEXT 可覆盖） */
+  private static readonly DEFAULT_ENTER_WELCOME =
+    '您好，欢迎咨询～我可以帮您：① 查询订单和物流进度；② 查询积分与消费记录；③ 解答产品和使用问题。请问有什么可以帮您？';
+
+  /**
+   * 扫描本批消息中的 enter_session 事件并补发欢迎语（best-effort，不阻断 sync 循环）。
+   * 欢迎语落库 internalNote='enter_session_welcome' 作哨兵：
+   * session 模式下复用 sendTime > resetAt 幂等（同 maybeSendContactCard 模式）。
+   */
+  private async syncWelcomeOnEnterSession(openKfId: string, newMsgs: KfSyncMsg[]): Promise<void> {
+    if (this.settings.get('KF_ENTER_WELCOME_ENABLED') === 'false') return;
+    const triggeredExternalIds = new Set<string>();
+    for (const msg of newMsgs) {
+      if (msg.msgtype !== 'event' || msg.event?.event_type !== 'enter_session') continue;
+      if (!msg.external_userid) continue;
+      triggeredExternalIds.add(msg.external_userid); // 同批去重
+    }
+    for (const externalUserId of triggeredExternalIds) {
+      try {
+        await this.sendEnterWelcome(openKfId, externalUserId);
+      } catch (err: any) {
+        this.logger.warn(
+          `进会话欢迎语发送失败（不阻断同步）: to=${externalUserId}, ${err.message}`,
+        );
+      }
+    }
+  }
+
+  private async sendEnterWelcome(openKfId: string, externalUserId: string): Promise<void> {
+    const sessionKey = `${openKfId}:${externalUserId}`;
+    const session = await this.prisma.conversationSession.findUnique({
+      where: { sessionKey },
+      select: { id: true, resetAt: true },
+    });
+    if (!session) {
+      this.logger.warn(`进会话欢迎语跳过：未找到会话 sessionKey=${sessionKey}`);
+      return;
+    }
+
+    // 人工接待中不发（机器人在人工服务时插话失礼）；state 查询失败按可发处理（best-effort）
+    try {
+      const stateRes = await this.kfApiService.getKfServiceState(openKfId, externalUserId);
+      if (stateRes.service_state === 3) {
+        this.logger.log(`人工接待中，跳过欢迎语: to=${externalUserId}`);
+        return;
+      }
+    } catch (err: any) {
+      this.logger.warn(`查询接待状态失败（按可发处理）: ${err.message}`);
+    }
+
+    // session 口径幂等闸门：本轮会话（resetAt 之后）已发过欢迎语则跳过；
+    // 默认 every 口径（每次进入都发）不做此检查
+    if (this.settings.get('KF_ENTER_WELCOME_MODE') === 'session') {
+      const sent = await this.prisma.conversationMessage.findFirst({
+        where: {
+          sessionId: session.id,
+          origin: 'SERVICER',
+          internalNote: 'enter_session_welcome',
+          sendTime: { gt: session.resetAt ?? new Date(0) },
+        },
+        select: { id: true },
+      });
+      if (sent) return;
+    }
+
+    const text =
+      this.settings.get('KF_ENTER_WELCOME_TEXT') || WechatKfService.DEFAULT_ENTER_WELCOME;
+    await this.kfApiService.sendText(openKfId, externalUserId, text);
+    // 哨兵落库：幂等依据 + 自然进入后续 LLM 历史（能力介绍有益后续对话）；不改会话状态
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'TEXT',
+        origin: 'SERVICER',
+        content: text,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        internalNote: 'enter_session_welcome',
+      },
+    });
+    this.logger.log(`进会话欢迎语已发送: to=${externalUserId}`);
+  }
+
+  // ─── 人工无响应回收（service_state=3 → AI 接管）──────────────
+
+  /**
+   * 转人工后顾问超时未响应，顾客再发消息时自动切回 AI 接待。
+   * 背景：顾客关闭聊天窗口不会结束企微会话（service_state 停在 3 直到接待人手动结束或 API 结束），
+   * 「顾问过了一阵没理、顾客想继续咨询」必须由商家侧回收。
+   *
+   * 空闲锚点 = 最近一条人工回复（servicerUserId 非空）？否：最近一条 SERVICER 消息
+   * （转人工话术是转接后最后一条 SERVICER 消息，其时间 ≈ 转人工时刻——接待人从未响应时兜底用）。
+   *
+   * 切回路径：trans(1) 直转智能助手（官方流程图未承诺 3→1，被拒则）→ trans(4) 结束会话
+   * （状态 4 明确允许 API 变更；结束后顾客下一条消息 service_state 回 0，现有逻辑自动 trans(1)）。
+   * send_msg 仅受 48h 窗口约束、与 service_state 解耦，回收后提示语与本次 AI 回复均可送达。
+   *
+   * @returns true = 已回收（调用方继续 AI 回复流程）；false = 保持人工接待（跳过自动回复）
+   */
+  private async reclaimIfHumanIdle(
+    openKfId: string,
+    externalUserId: string,
+    sessionKey: string,
+  ): Promise<boolean> {
+    const thresholdMinutes = Number(this.settings.get('KF_HUMAN_IDLE_RECLAIM_MINUTES') ?? '10');
+    if (!Number.isFinite(thresholdMinutes) || thresholdMinutes <= 0) return false; // 0/false = 关闭
+
+    const session = await this.prisma.conversationSession.findUnique({
+      where: { sessionKey },
+      select: { id: true, contactId: true, resetAt: true },
+    });
+    if (!session) return false;
+    const since = session.resetAt ?? new Date(0);
+
+    const lastHuman = await this.prisma.conversationMessage.findFirst({
+      where: { sessionId: session.id, servicerUserId: { not: null }, sendTime: { gt: since } },
+      orderBy: { sendTime: 'desc' },
+      select: { sendTime: true },
+    });
+    const anchor =
+      lastHuman ??
+      (await this.prisma.conversationMessage.findFirst({
+        where: { sessionId: session.id, origin: 'SERVICER', sendTime: { gt: since } },
+        orderBy: { sendTime: 'desc' },
+        select: { sendTime: true },
+      }));
+    if (!anchor) return false; // 本地无任何 SERVICER 消息（状态与台账不同步），保守不回收
+
+    const idleMs = Date.now() - anchor.sendTime.getTime();
+    if (idleMs < thresholdMinutes * 60_000) return false; // 人工仍在服务窗口内
+
+    // 先试直转智能助手；被拒则结束会话兜底（见方法注释）
+    try {
+      await this.kfApiService.transKfServiceState(openKfId, externalUserId, 1);
+    } catch {
+      try {
+        await this.kfApiService.transKfServiceState(openKfId, externalUserId, 4);
+      } catch (err: any) {
+        this.logger.warn(
+          `人工回收失败（保持人工接待）: externalUserId=${externalUserId}, ${err.message}`,
+        );
+        return false;
+      }
+    }
+
+    // 提示语（失败不阻断回收本身——会话已切回，AI 回复即将送达）
+    const reply =
+      this.settings.get('KF_RECLAIM_REPLY') ??
+      '您的专属顾问暂时不在线，我先继续为您服务～如需人工随时告诉我';
+    await this.kfApiService
+      .sendText(openKfId, externalUserId, reply)
+      .catch((err: any) => this.logger.warn(`回收提示语发送失败（不阻断）: ${err.message}`));
+
+    // 本地状态重置：ESCALATED 是吸收态（VALID_TRANSITIONS 不允许转出），必须先重置为新会话语义
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: { state: 'GREETING', servicerUserId: null },
+    });
+    await this.prisma.contact
+      .update({ where: { id: session.contactId }, data: { status: 'ACTIVE' } })
+      .catch(() => undefined);
+
+    // 回收动作落库（审计 + 自然进入后续 LLM 历史）
+    await this.prisma.conversationMessage
+      .create({
+        data: {
+          sessionId: session.id,
+          role: 'assistant',
+          type: 'TEXT',
+          origin: 'SERVICER',
+          content: reply,
+          openKfId,
+          externalUserId,
+          sendTime: new Date(),
+          internalNote: `human_idle_reclaim: idleMinutes=${Math.floor(idleMs / 60_000)}`,
+        },
+      })
+      .catch(() => undefined);
+
+    this.logger.log(
+      `人工无响应超时，已切回 AI 接待: externalUserId=${externalUserId}, idleMinutes=${Math.floor(idleMs / 60_000)}`,
+    );
+    return true;
   }
 
   /**
