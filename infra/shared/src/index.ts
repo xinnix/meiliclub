@@ -667,11 +667,18 @@ export const KnowledgeMetadataSchema = z
     return v;
   });
 
+/** sourceUrl 兼容 admin 表单空串；归一为 undefined（知识条目的参考链接，KF 解答引用时下发） */
+export const KnowledgeSourceUrlSchema = z
+  .union([z.url().max(2048), z.literal('')])
+  .optional()
+  .transform((v) => (v === '' ? undefined : v));
+
 export const CreateKnowledgeNodeSchema = z.object({
   nodeType: KnowledgeNodeTypeSchema,
   title: z.string().min(1, '标题不能为空').max(100),
   content: z.string().min(1, '内容不能为空').max(5000),
   metadata: KnowledgeMetadataSchema,
+  sourceUrl: KnowledgeSourceUrlSchema,
   status: KnowledgeNodeStatusSchema.optional().default('DRAFT'),
   sort: z.number().int().optional().default(0),
 });
@@ -681,6 +688,7 @@ export const UpdateKnowledgeNodeSchema = z.object({
   title: z.string().min(1).max(100).optional(),
   content: z.string().min(1).max(5000).optional(),
   metadata: KnowledgeMetadataSchema,
+  sourceUrl: KnowledgeSourceUrlSchema,
   status: KnowledgeNodeStatusSchema.optional(),
   sort: z.number().int().optional(),
 });
@@ -1027,6 +1035,8 @@ export interface SalesLlmResponse {
   confidence: number;
   recommendedProductId?: string;
   escalationReason?: string;
+  /** 知识库参考链接（LLM 只能原样回抄 prompt 注入的条目 URL；服务端白名单二次过滤后经 sendLink 下发） */
+  references?: string[];
 }
 export const SalesLlmResponseSchema = z.object({
   reply: z.string().min(1),
@@ -1046,6 +1056,12 @@ export const SalesLlmResponseSchema = z.object({
     .nullish()
     .transform((v) => v || undefined)
     .catch(undefined),
+  /** 协议级宽松过滤（https? 前缀 + 上限 5）；防编造的强校验 = 服务端白名单精确匹配，此处不管 */
+  references: z
+    .array(z.string().max(2048))
+    .nullish()
+    .transform((v) => (v ?? []).filter((u) => /^https?:\/\//.test(u)).slice(0, 5))
+    .catch([]),
 });
 
 /**

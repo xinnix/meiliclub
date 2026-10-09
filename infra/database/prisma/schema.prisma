@@ -967,6 +967,7 @@ model KnowledgeNode {
   metadata       Json? // 结构化附加信息（RECO：{ mainSku, recoSkus[] } 等），参与检索文本
   status         String    @default("DRAFT") // 程序枚举：DRAFT / ACTIVE / ARCHIVED（KnowledgeNodeStatusSchema）；仅 ACTIVE 进检索缓存
   sort           Int       @default(0)
+  sourceUrl      String?   @map("source_url") // 参考链接（官方文档/商品页）；KF 解答引用该条目时以链接卡片下发
   embedding      String?   @db.Text // JSON float[]；纯关键词模式或未生成时为 null
   embeddingModel String? // 生成时模型名（重建索引对齐当前 provider 用）
   embeddingDim   Int? // 向量维度（检索时维度不一致则跳过该条向量分）
