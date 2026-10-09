@@ -41,6 +41,13 @@ const fields: FieldDefinition[] = [
     tooltip: '知识正文，建议 50-500 字；生成话术时将引用此内容',
   },
   {
+    key: 'sourceUrl',
+    label: '参考链接（可选）',
+    type: 'input',
+    rules: [{ type: 'url', message: '须为合法 URL' }],
+    tooltip: '知识出处/落地页 URL；AI 解答引用该条目时会以链接卡片发给顾客，增加可信度',
+  },
+  {
     key: 'metadata',
     label: '元数据（JSON，可选）',
     type: 'custom',
