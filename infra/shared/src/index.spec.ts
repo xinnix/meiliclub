@@ -260,8 +260,26 @@ describe('LLM 出参契约 Schemas', () => {
         confidence: 1,
         recommendedProductId: undefined,
         escalationReason: undefined,
+        references: [],
       });
       expect(parseSalesLlmResponse({ newState: 'GREETING' })).toBeNull();
+    });
+
+    it('references：非 http(s) 项过滤、截断 5 条、缺省收敛空数组', () => {
+      const parsed = parseSalesLlmResponse({
+        reply: 'x',
+        references: [
+          'https://shop.example.com/a',
+          'ftp://bad.example.com/b', // 非 http(s) → 过滤
+          'not-a-url',
+          'https://shop.example.com/c',
+        ],
+      });
+      expect(parsed?.references).toEqual([
+        'https://shop.example.com/a',
+        'https://shop.example.com/c',
+      ]);
+      expect(parseSalesLlmResponse({ reply: 'x' })?.references).toEqual([]);
     });
   });
 
