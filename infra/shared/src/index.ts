@@ -720,6 +720,7 @@ export const CreateEmployeeSchema = z.object({
   title: z.string().max(50).optional(),
   bio: z.string().max(500).optional(),
   avatar: z.string().optional(),
+  skills: z.string().max(200, '技能标签不能超过 200 字').optional(),
   wecomUserid: z.string().min(1, '企微 userid 不能为空').max(64),
   sort: z.number().int().optional().default(0),
   isActive: z.boolean().optional().default(true),
@@ -730,6 +731,7 @@ export const UpdateEmployeeSchema = z.object({
   title: z.string().max(50).nullable().optional(),
   bio: z.string().max(500).nullable().optional(),
   avatar: z.string().nullable().optional(),
+  skills: z.string().max(200).nullable().optional(),
   wecomUserid: z.string().min(1).max(64).optional(),
   sort: z.number().int().optional(),
   isActive: z.boolean().optional(),
@@ -867,9 +869,9 @@ export type CreateSendEventInput = z.infer<typeof CreateSendEventSchema>;
 // 枚举值与 schema.prisma 的 CopilotTaskType/CopilotTaskSourceType/CopilotTaskStatus 对齐
 // ============================================
 
-export const CopilotTaskTypeSchema = z.enum(['REPURCHASE', 'FOLLOW_UP']);
+export const CopilotTaskTypeSchema = z.enum(['REPURCHASE', 'FOLLOW_UP', 'ESCALATION']);
 
-export const CopilotTaskSourceTypeSchema = z.enum(['ORDER', 'ADMIN_MANUAL']);
+export const CopilotTaskSourceTypeSchema = z.enum(['ORDER', 'ADMIN_MANUAL', 'KF_ESCALATION']);
 
 export const CopilotTaskStatusSchema = z.enum(['PENDING', 'DONE', 'DISMISSED', 'EXPIRED']);
 
@@ -877,12 +879,14 @@ export const CopilotTaskStatusSchema = z.enum(['PENDING', 'DONE', 'DISMISSED', '
 export const COPILOT_TASK_TYPE_META: Record<string, { label: string }> = {
   REPURCHASE: { label: '复购跟进' },
   FOLLOW_UP: { label: '跟进提醒' },
+  ESCALATION: { label: '转接交接' },
 };
 
 /** 触发源展示元数据（admin 列表「来源」列） */
 export const COPILOT_TASK_SOURCE_META: Record<string, { label: string }> = {
   ORDER: { label: '订单发货' },
   ADMIN_MANUAL: { label: '手动创建' },
+  KF_ESCALATION: { label: 'AI 客服升级' },
 };
 
 /** admin 手建任务入参（派单一律从 Contact.owner 解析，不直传 assignee） */
@@ -932,12 +936,14 @@ export type CreateLlmConfigPayload = z.input<typeof CreateLlmConfigSchema>;
 // ============================================
 
 // 场景即消费方：kf_reception（微信客服接待）/ kf_intent（微信客服前置意图分类）/
+// kf_handoff（客服升级转接交接摘要）/
 // welcome_msg（加好友欢迎语）/
 // copilot_copy（企微侧边栏话术生成：3 策略 + 复购跟进）/ contact_tags（用户画像标签萃取）/
 // moment_post（朋友圈文案生成）/ boss_insight（管理后台经营洞察助手，消费业务工具查询）
 export const AgentProfileSceneKeySchema = z.enum([
   'kf_reception',
   'kf_intent',
+  'kf_handoff',
   'welcome_msg',
   'copilot_copy',
   'contact_tags',
@@ -1085,6 +1091,30 @@ export const KfIntentResponseSchema = z.object({
 export function parseKfIntentResponse(data: unknown): KfIntentResponse | null {
   const r = KfIntentResponseSchema.safeParse(data);
   return r.success ? (r.data as KfIntentResponse) : null;
+}
+
+/** KF 升级转接交接摘要（kf_handoff 场景 LLM 出参）：给接手专员的一眼上下文 */
+// 手写恒有值类型，同 KfIntentResponse 模式；解析失败或诉求为空 → null（降级为无摘要交接）
+export interface KfHandoffSummary {
+  customerDemand: string; // 客户诉求
+  aiAnswered: string; // AI 已答
+  emotion: string; // 客户情绪（自由词，如 着急/不满/平静）
+  keyMemory: string[]; // 关键记忆（历史偏好/订单/禁忌）
+  suggestedAction: string; // 建议优先动作
+}
+export const KfHandoffSummarySchema = z.object({
+  customerDemand: z.string().catch(''),
+  aiAnswered: z.string().catch(''),
+  emotion: z.string().catch(''),
+  keyMemory: z.array(z.string()).catch([]),
+  suggestedAction: z.string().catch(''),
+});
+
+export function parseKfHandoffSummary(data: unknown): KfHandoffSummary | null {
+  const r = KfHandoffSummarySchema.safeParse(data);
+  if (!r.success) return null;
+  const s = r.data as KfHandoffSummary;
+  return s.customerDemand ? s : null;
 }
 
 /** Copilot 意图分析出参：category 白名单外 → GENERAL；心理值 clamp；缺失 → 0.5（恒有值） */

@@ -510,8 +510,18 @@ async function main() {
     update: {},
     create: { sceneKey: 'boss_insight', name: '经营洞察助手', enabled: true },
   });
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'kf_intent' },
+    update: {},
+    create: { sceneKey: 'kf_intent', name: '客服意图分类', enabled: true },
+  });
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'kf_handoff' },
+    update: {},
+    create: { sceneKey: 'kf_handoff', name: '客服转接交接摘要', enabled: true },
+  });
   console.log(
-    '✅ Seeded agent profiles (kf_reception, welcome_msg, copilot_copy, contact_tags, moment_post, boss_insight)',
+    '✅ Seeded agent profiles (kf_reception, welcome_msg, copilot_copy, contact_tags, moment_post, boss_insight, kf_intent, kf_handoff)',
   );
 
   // ============================================

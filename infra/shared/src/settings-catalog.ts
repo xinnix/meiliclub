@@ -328,6 +328,22 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '意图识别为「购买意向」时随产品卡片发送的引导话术；留空用内置默认文案',
         optional: true,
       },
+      {
+        key: 'KF_ESCALATION_NOTIFY_ENABLED',
+        label: '升级转接通知开关',
+        type: 'text',
+        isSecret: false,
+        help: '客服升级转接成功后，给目标顾问发企微应用消息（客户名+升级原因+诉求摘要）。填 false 关闭，留空默认开启',
+        optional: true,
+      },
+      {
+        key: 'KF_ESCALATION_NOTIFY_TEMPLATE',
+        label: '升级转接通知模板',
+        type: 'textarea',
+        isSecret: false,
+        help: '通知文案模板，支持占位符 {{nickname}}（客户昵称）/ {{reason}}（升级原因）/ {{summary}}（诉求摘要）；留空用内置默认文案',
+        optional: true,
+      },
     ],
   },
   {

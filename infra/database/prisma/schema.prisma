@@ -441,12 +441,14 @@ enum ArticleStatus {
 enum CopilotTaskType {
   REPURCHASE // 复购跟进（空瓶期唤醒）
   FOLLOW_UP // 通用跟进（admin 手建/销售待办）
+  ESCALATION // AI 转人工交接（升级专员接力）
 }
 
 // 销售任务触发源（sourceId 存触发对象 id；与 taskType 联合唯一防重）
 enum CopilotTaskSourceType {
   ORDER // 订单履约触发
   ADMIN_MANUAL // admin 手动创建
+  KF_ESCALATION // 微信客服 AI 升级转接触发
 }
 
 enum CopilotTaskStatus {
@@ -609,17 +611,18 @@ model PastedConversation {
 // 对话会话 (ConversationSession)
 // ============================================
 model ConversationSession {
-  id           String       @id @default(cuid())
-  contactId    String       @map("contact_id")
-  openKfId     String       @map("open_kf_id")
-  sessionKey   String       @unique @map("session_key")
-  state        SessionState @default(GREETING)
-  intentLevel  IntentLevel  @default(UNKNOWN) @map("intent_level")
-  turnCount    Int          @default(0) @map("turn_count")
-  resetAt      DateTime?    @map("reset_at")
-  lastActiveAt DateTime     @default(now()) @map("last_active_at")
-  createdAt    DateTime     @default(now()) @map("created_at")
-  updatedAt    DateTime     @updatedAt @map("updated_at")
+  id             String       @id @default(cuid())
+  contactId      String       @map("contact_id")
+  openKfId       String       @map("open_kf_id")
+  sessionKey     String       @unique @map("session_key")
+  state          SessionState @default(GREETING)
+  intentLevel    IntentLevel  @default(UNKNOWN) @map("intent_level")
+  turnCount      Int          @default(0) @map("turn_count")
+  servicerUserId String?      @map("servicer_user_id") // 转接台账：当前接待人员企微 userid（升级转接写入，session_status_change 事件校准）
+  resetAt        DateTime?    @map("reset_at")
+  lastActiveAt   DateTime     @default(now()) @map("last_active_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
 
   contact  Contact               @relation(fields: [contactId], references: [id])
   messages ConversationMessage[]
@@ -866,6 +869,7 @@ model Employee {
   title              String? // 职务（如「资深销售顾问」）
   bio                String?  @db.Text // 一句话简介
   avatar             String? // 头像 URL（管理端上传）
+  skills             String? // 技能标签（逗号分隔，如「售后,退换货」），客服升级按意图匹配顾问
   wecomUserid        String   @unique @map("wecom_userid") // 企微成员 userid，生成「联系我」二维码的依据
   qrUrl              String?  @map("qr_url") // 活码二维码 URL（lazy 生成后缓存）
   contactWayConfigId String?  @map("contact_way_config_id") // 企微 contact_way config_id
