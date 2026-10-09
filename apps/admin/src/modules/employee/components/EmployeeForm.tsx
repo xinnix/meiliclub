@@ -36,6 +36,13 @@ const fields: FieldDefinition[] = [
       '企微管理后台 → 成员详情的账号(userid)，用于自动生成「联系我」二维码；修改后二维码将重新生成',
   },
   {
+    key: 'skills',
+    label: '技能标签',
+    type: 'input',
+    tooltip:
+      '逗号分隔，如「售后,退换货」。客服转人工时按会话意图匹配顾问：售后类升级优先转给含「售后」标签的顾问',
+  },
+  {
     key: 'sort',
     label: '排序',
     type: 'number',

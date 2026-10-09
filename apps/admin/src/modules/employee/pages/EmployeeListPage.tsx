@@ -46,6 +46,27 @@ const columns: ColumnType<EmployeeRecord>[] = [
     render: (val: string) => val || '-',
   },
   {
+    title: '技能标签',
+    dataIndex: 'skills',
+    key: 'skills',
+    width: 140,
+    render: (val: string) =>
+      val ? (
+        <>
+          {val
+            .split(/[,，、;；\s]+/)
+            .filter(Boolean)
+            .map((s) => (
+              <Tag key={s} color="blue">
+                {s}
+              </Tag>
+            ))}
+        </>
+      ) : (
+        '-'
+      ),
+  },
+  {
     title: '企微 userid',
     dataIndex: 'wecomUserid',
     key: 'wecomUserid',
