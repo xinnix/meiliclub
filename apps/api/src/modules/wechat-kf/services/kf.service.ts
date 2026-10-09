@@ -8,6 +8,10 @@ import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WechatKfApiService } from './kf-api.service';
 import { SalesLlmService } from './sales-llm.service';
 import { KfIntentService, KfIntentResult } from './kf-intent.service';
+import {
+  EscalationHandoffContext,
+  KfEscalationRouterService,
+} from './kf-escalation-router.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { OrderService } from '../../product/services/order.service';
 
@@ -86,6 +90,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly contactWayService: ContactWayService,
     private readonly knowledge: KnowledgeService,
     private readonly kfIntentService: KfIntentService,
+    private readonly escalationRouter: KfEscalationRouterService,
   ) {}
 
   onModuleDestroy() {
@@ -194,6 +199,9 @@ export class WechatKfService implements OnModuleDestroy {
             const content = msg.text?.content || '';
             await this.enqueueForAutoReply(sessionKey, openKfId, msg.external_userid!, content);
           }
+
+          // 会话转接台账：session_status_change 事件校准当前接待人（best-effort，不阻断同步）
+          await this.syncServicerLedger(openKfId, newMsgs);
         } else if (result.next_cursor) {
           // 空批次也推进 cursor
           await this.prisma.kfSyncCursor.upsert({
@@ -222,6 +230,29 @@ export class WechatKfService implements OnModuleDestroy {
   }
 
   // ─── 批量持久化（事务）─────────────────────────────────────
+
+  /**
+   * 会话转接台账：session_status_change 事件回写当前接待人。
+   * 升级时 sync 侧（escalateAndReply）已先行写入，事件回写做校准修正（覆盖人工间再转接）；
+   * 仅在 new_servicer_userid 非空时写（不揣测 change_type 全集语义），best-effort 不阻断同步循环。
+   */
+  private async syncServicerLedger(openKfId: string, newMsgs: KfSyncMsg[]): Promise<void> {
+    for (const msg of newMsgs) {
+      if (msg.msgtype !== 'event' || msg.event?.event_type !== 'session_status_change') continue;
+      const servicer = msg.event.new_servicer_userid as string | undefined;
+      if (!servicer || !msg.external_userid) continue;
+      try {
+        await this.prisma.conversationSession.updateMany({
+          where: { sessionKey: `${openKfId}:${msg.external_userid}` },
+          data: { servicerUserId: servicer },
+        });
+      } catch (err: any) {
+        this.logger.warn(
+          `转接台账回写失败: sessionKey=${openKfId}:${msg.external_userid}, ${err?.message}`,
+        );
+      }
+    }
+  }
 
   /**
    * 在单个事务内：批量 upsert Contact/Session + createMany Message + 更新 cursor
@@ -535,6 +566,8 @@ export class WechatKfService implements OnModuleDestroy {
             reason: `意图识别: ${route.intent}`,
             routeIntent: route.intent,
             confidence: route.confidence,
+            recentMessages,
+            intentLevel: session.intentLevel as string,
           });
           return;
       }
@@ -575,6 +608,8 @@ export class WechatKfService implements OnModuleDestroy {
           routeIntent: 'CONSULT',
           confidence: response.confidence,
           aiIntentLevel: response.intentLevel,
+          recentMessages,
+          intentLevel: session.intentLevel as string,
         });
         // 转人工后直接收敛：escalate 与 sendPaymentLink prompt 语义互斥，LLM 同真属噪声，不再逼单
         return;
@@ -652,6 +687,7 @@ export class WechatKfService implements OnModuleDestroy {
     openKfId: string,
     externalUserId: string,
     session: { id: string; contactId: string; turnCount: number; resetAt: Date | null },
+    cardMemberUserid?: string,
   ): Promise<void> {
     try {
       // 幂等：本轮会话（resetAt 之后）已发过名片/二维码引导则跳过（宁少勿扰，PRD F2 单会话 ≤1 次）
@@ -666,8 +702,8 @@ export class WechatKfService implements OnModuleDestroy {
       });
       if (sent) return;
 
-      // 名片指向的企微成员（WX_WORK_CONTACT_CARD_USERID，平台参数页配置；未配置则跳过引导）
-      const cardUserid = this.kfApiService.humanServicerUserid;
+      // 名片指向的企微成员（升级转接=目标顾问；缺省回落 WX_WORK_CONTACT_CARD_USERID；未配置则跳过引导）
+      const cardUserid = cardMemberUserid || this.kfApiService.humanServicerUserid;
       if (!cardUserid) {
         this.logger.warn(
           '未配置 WX_WORK_CONTACT_CARD_USERID，跳过企微联系人引导（可在管理后台「系统设置 → 平台参数 → 企业微信」填写）',
@@ -720,7 +756,8 @@ export class WechatKfService implements OnModuleDestroy {
   // ─── 工具方法 ───────────────────────────────────────────────
 
   /**
-   * 转人工收敛：trans(3) → 发文本 → 幂等二维码引导 → 持久化 + 会话/联系人置 ESCALATED。
+   * 转人工收敛：智能选顾问并转接 → 发文本 → 幂等二维码引导 → 持久化 + 会话/联系人置 ESCALATED
+   * → 异步交接接力（摘要 → ESCALATION 任务 → 应用消息通知）。
    * 触发方：前置意图路由（AFTERSALE/UNKNOWN）或生成层 escalateToHuman。
    */
   private async escalateAndReply(
@@ -733,18 +770,23 @@ export class WechatKfService implements OnModuleDestroy {
       routeIntent: KfRouteIntent;
       confidence: number;
       aiIntentLevel?: string;
+      recentMessages?: { role: 'user' | 'assistant'; content: string }[];
+      intentLevel?: string;
     },
   ): Promise<void> {
-    // 转人工状态变更失败不阻断回复发送
-    try {
-      await this.kfApiService.transKfServiceState(openKfId, externalUserId, 3);
-    } catch (err: any) {
-      this.logger.warn(`转人工状态变更失败（继续发消息）: ${err.message}`);
-    }
+    // 智能选顾问 + 转接（失败降级待接入池，不阻断回复发送）
+    const { target, transOk, transState } = await this.escalationRouter.transferToHuman(
+      openKfId,
+      externalUserId,
+      session.contactId,
+      opts.routeIntent,
+    );
     await this.kfApiService.sendText(openKfId, externalUserId, opts.reply);
-    this.logger.log(`已转人工: externalUserId=${externalUserId}, reason=${opts.reason}`);
-    // 呼叫人工 → 推联系人名片引导添加企微（单会话一次）
-    await this.maybeSendContactCard(openKfId, externalUserId, session);
+    this.logger.log(
+      `已转人工: externalUserId=${externalUserId}, reason=${opts.reason}, servicer=${target.servicerUserid ?? 'pool'}`,
+    );
+    // 呼叫人工 → 推目标顾问的名片二维码引导添加企微（单会话一次；POOL 回落指向默认人）
+    await this.maybeSendContactCard(openKfId, externalUserId, session, target.memberUserid);
 
     await this.prisma.conversationMessage.create({
       data: {
@@ -760,16 +802,41 @@ export class WechatKfService implements OnModuleDestroy {
         aiIntentLevel: opts.aiIntentLevel as any,
         aiConfidence: opts.confidence,
         escalationReason: opts.reason,
+        internalNote: `升级转接: reason=${target.reason}, servicer=${target.servicerUserid ?? 'pool'}, transOk=${transOk}`,
       },
     });
 
     await this.prisma.conversationSession.update({
       where: { id: session.id },
-      data: { state: 'ESCALATED', lastActiveAt: new Date() },
+      data: {
+        state: 'ESCALATED',
+        lastActiveAt: new Date(),
+        // 转接台账：仅在指定人转接成功时记录（POOL/失败留空，等 session_status_change 事件校准）
+        servicerUserId: transOk && transState === 3 ? target.servicerUserid : null,
+      },
     });
     await this.prisma.contact.update({
       where: { id: session.contactId },
       data: { status: 'ESCALATED' },
+    });
+
+    // 异步交接接力：摘要 → ESCALATION 任务 → 应用消息通知（fire-and-forget，不阻断主链路）
+    const handoffCtx: EscalationHandoffContext = {
+      openKfId,
+      externalUserId,
+      sessionId: session.id,
+      sessionResetAt: session.resetAt,
+      contactId: session.contactId,
+      recentMessages: opts.recentMessages ?? [],
+      routeIntent: opts.routeIntent,
+      escalationReason: opts.reason,
+      intentLevel: opts.intentLevel,
+      target,
+      transOk,
+      transState,
+    };
+    void this.escalationRouter.dispatchHandoff(handoffCtx).catch((err: any) => {
+      this.logger.warn(`升级交接派发异常: ${err?.message}`);
     });
   }
 

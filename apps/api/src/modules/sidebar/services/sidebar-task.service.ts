@@ -47,6 +47,10 @@ export class SidebarTaskService {
         fulfilledAt: payload.fulfilledAt,
         note: payload.note ?? null,
         suggestText: payload.suggestText,
+        // ESCALATION（AI 转人工交接）专有：交接摘要 + 路由原因，前端交接卡渲染
+        escalationReason: payload.escalationReason ?? null,
+        targetReason: payload.targetReason ?? null,
+        summary: payload.summary ?? null,
       };
     });
   }

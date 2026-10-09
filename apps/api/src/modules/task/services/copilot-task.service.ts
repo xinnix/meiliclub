@@ -14,12 +14,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** 任务创建入参（通用入口：系统事件钩子 / admin 手建共用） */
 export interface CreateCopilotTaskInput {
   contactId: string;
-  taskType: 'REPURCHASE' | 'FOLLOW_UP';
-  sourceType?: 'ORDER' | 'ADMIN_MANUAL' | null; // 与 sourceId 组成幂等键；null = 无触发源（手建可多条）
+  taskType: 'REPURCHASE' | 'FOLLOW_UP' | 'ESCALATION';
+  sourceType?: 'ORDER' | 'ADMIN_MANUAL' | 'KF_ESCALATION' | null; // 与 sourceId 组成幂等键；null = 无触发源（手建可多条）
   sourceId?: string | null;
   title?: string | null;
   payload?: Record<string, unknown>;
   triggerAt?: Date;
+  assigneeId?: string | null; // 显式派单覆盖（如 KF 升级转接指定顾问）；缺省回落 Contact.ownerEmployeeId
 }
 
 /** 发货钩子的最小订单信息（OrderService 组装，productName 需 include） */
@@ -62,12 +63,13 @@ export class CopilotTaskService {
           sourceId: input.sourceId ?? null,
           title: input.title ?? null,
           triggerAt: input.triggerAt ?? new Date(),
-          assigneeId: contact.ownerEmployeeId, // 派单：归属销售；无主留空
+          // 派单：显式指定优先（升级转接指定顾问），缺省归属销售；无主留空
+          assigneeId: input.assigneeId !== undefined ? input.assigneeId : contact.ownerEmployeeId,
           payload: (input.payload ?? {}) as any,
         },
       });
       this.logger.log(
-        `销售任务已生成: ${input.taskType} contact=${input.contactId} assignee=${contact.ownerEmployeeId ?? '无主'}`,
+        `销售任务已生成: ${input.taskType} contact=${input.contactId} assignee=${input.assigneeId ?? contact.ownerEmployeeId ?? '无主'}`,
       );
       return { id: task.id };
     } catch (err: any) {

@@ -81,6 +81,17 @@ export class WecomApiService {
   }
 
   /**
+   * 获取客服账号的接待人员列表（含实时接待状态）
+   * GET /cgi-bin/kf/servicer/list
+   * 返回 servicer_list: [{ userid, status }]，status: 1=接待中 0=停止接待
+   * （service_state/trans 指定接待人要求对方「正在接待」，选人前须过滤）
+   */
+  async listKfServicers(accessToken: string, openKfId: string): Promise<any> {
+    const url = `${WECOM_API_BASE}/kf/servicer/list?access_token=${accessToken}&open_kfid=${encodeURIComponent(openKfId)}`;
+    return this.get(url);
+  }
+
+  /**
    * 变更客服会话状态
    * POST /cgi-bin/kf/service_state/trans
    */

@@ -33,6 +33,13 @@ export class WechatKfApiService {
     return this.wecomApiService.getKfServiceState(accessToken, openKfId, externalUserId);
   }
 
+  /** 接待人员列表（含实时接待状态）：[{ userid, status }]，status 1=接待中 0=停止接待 */
+  async getKfServicerList(openKfId: string): Promise<Array<{ userid: string; status: number }>> {
+    const accessToken = await this.getAccessToken();
+    const result = await this.wecomApiService.listKfServicers(accessToken, openKfId);
+    return result.servicer_list ?? [];
+  }
+
   /** 名片指向 / 人工接待的企微成员 userid（WX_WORK_CONTACT_CARD_USERID，未配置时为空，调用侧跳过名片推送） */
   get humanServicerUserid(): string {
     return this.settings.get('WX_WORK_CONTACT_CARD_USERID') ?? '';

@@ -35,6 +35,7 @@ function createService(
     existingCard?: boolean;
     turnCount?: number;
     settingsMap?: Record<string, string>;
+    escalationResult?: { target?: any; transOk?: boolean; transState?: number };
   } = {},
 ) {
   const prisma = {
@@ -62,6 +63,21 @@ function createService(
     sendKfMessage: vi.fn().mockResolvedValue({}),
     // 未配置人工接待成员 → maybeSendContactCard 内跳过二维码引导
     humanServicerUserid: undefined,
+  };
+  const escalationRouter = {
+    transferToHuman: vi.fn().mockResolvedValue({
+      target: {
+        servicerUserid: 'emp_zhang',
+        memberUserid: 'emp_zhang',
+        employee: { id: 'emp1', name: '张顾问', wecomUserid: 'emp_zhang' },
+        reason: 'OWNER',
+        poolFallback: false,
+      },
+      transOk: true,
+      transState: 3,
+      ...opts.escalationResult,
+    }),
+    dispatchHandoff: vi.fn().mockResolvedValue(undefined),
   };
   const settingsMap: Record<string, string | undefined> = {
     LLM_MAX_HISTORY_MESSAGES: '20',
@@ -94,6 +110,7 @@ function createService(
     null as any, // contactWayService
     knowledge as any,
     kfIntentService as any,
+    escalationRouter as any,
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   (service as any).resolveCardThumbMediaId = vi.fn().mockResolvedValue('thumb-media-id');
@@ -105,6 +122,7 @@ function createService(
     kfIntentService,
     knowledge,
     orderService,
+    escalationRouter,
   };
 }
 
@@ -190,26 +208,71 @@ describe('executeAutoReply 前置意图路由分发', () => {
     expect(salesLlmService.generateReply).toHaveBeenCalled();
   });
 
-  it('AFTERSALE：trans(3) + 固定话术 + 消息与会话/联系人收敛 ESCALATED', async () => {
-    const { service, kfApiService, prisma, salesLlmService } = createService({
+  it('AFTERSALE：智能选顾问转接 + 固定话术 + 消息与会话/联系人收敛 ESCALATED', async () => {
+    const { service, kfApiService, prisma, salesLlmService, escalationRouter } = createService({
       route: { intent: 'AFTERSALE', confidence: 0.8 },
       settingsMap: { KF_ESCALATE_REPLY: '转接话术' },
     });
     await run(service);
 
-    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 3);
+    expect(escalationRouter.transferToHuman).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      'contact1',
+      'AFTERSALE',
+    );
+    // 转接由 escalationRouter 执行（指定 servicer），kf.service 不再直调 transKfServiceState
+    expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
     expect(kfApiService.sendText).toHaveBeenCalledWith('wk', 'wo', '转接话术');
     expect(salesLlmService.generateReply).not.toHaveBeenCalled();
 
     const msg = prisma.conversationMessage.create.mock.calls[0][0].data;
     expect(msg.routeIntent).toBe('AFTERSALE');
     expect(msg.escalationReason).toContain('AFTERSALE');
+    expect(msg.internalNote).toContain('OWNER');
     const update = prisma.conversationSession.update.mock.calls[0][0].data;
     expect(update.state).toBe('ESCALATED');
+    expect(update.servicerUserId).toBe('emp_zhang'); // 转接台账
+    // 异步交接接力已派发（fire-and-forget）
+    expect(escalationRouter.dispatchHandoff).toHaveBeenCalledTimes(1);
+    const ctx = escalationRouter.dispatchHandoff.mock.calls[0][0];
+    expect(ctx.contactId).toBe('contact1');
+    expect(ctx.routeIntent).toBe('AFTERSALE');
+    expect(ctx.target.servicerUserid).toBe('emp_zhang');
     expect(prisma.contact.update).toHaveBeenCalledWith({
       where: { id: 'contact1' },
       data: { status: 'ESCALATED' },
     });
+  });
+
+  it('POOL 回落（transOk=false/transState=2）→ 会话台账 servicerUserId 留空', async () => {
+    const { service, prisma, escalationRouter } = createService({
+      route: { intent: 'UNKNOWN', confidence: 0.6 },
+      escalationResult: {
+        target: {
+          servicerUserid: null,
+          memberUserid: 'emp_default',
+          employee: null,
+          reason: 'POOL',
+          poolFallback: true,
+        },
+        transOk: true,
+        transState: 2,
+      },
+    });
+    await run(service);
+
+    expect(escalationRouter.transferToHuman).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      'contact1',
+      'UNKNOWN',
+    );
+    const update = prisma.conversationSession.update.mock.calls[0][0].data;
+    expect(update.state).toBe('ESCALATED');
+    expect(update.servicerUserId).toBeNull();
+    const ctx = escalationRouter.dispatchHandoff.mock.calls[0][0];
+    expect(ctx.target.reason).toBe('POOL');
   });
 
   it('意图路由开关 false → 跳过分类直接走生成（回退兼容）', async () => {
@@ -234,8 +297,8 @@ describe('executeAutoReply 前置意图路由分发', () => {
     expect(msg.aiIntentLevel).toBe('LOW');
   });
 
-  it('CONSULT + 生成层 escalateToHuman → trans(3) + ESCALATED（重构后行为保持）', async () => {
-    const { service, kfApiService, prisma } = createService({
+  it('CONSULT + 生成层 escalateToHuman → 智能选顾问转接 + ESCALATED（重构后行为保持）', async () => {
+    const { service, prisma, escalationRouter } = createService({
       llmResponse: {
         escalateToHuman: true,
         reply: '人工话术',
@@ -244,7 +307,12 @@ describe('executeAutoReply 前置意图路由分发', () => {
     });
     await run(service);
 
-    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 3);
+    expect(escalationRouter.transferToHuman).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      'contact1',
+      'CONSULT',
+    );
     const msg = prisma.conversationMessage.create.mock.calls[0][0].data;
     expect(msg.routeIntent).toBe('CONSULT');
     expect(msg.escalationReason).toBe('客户要求人工');
