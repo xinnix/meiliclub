@@ -12,6 +12,16 @@ export interface CopilotTaskBrief {
   fulfilledAt?: string;
   note?: string | null;
   suggestText?: string | null;
+  // ESCALATION（AI 转人工交接）专有
+  escalationReason?: string | null;
+  targetReason?: string | null;
+  summary?: {
+    customerDemand: string;
+    aiAnswered: string;
+    emotion: string;
+    keyMemory: string[];
+    suggestedAction: string;
+  } | null;
 }
 
 /** 待跟进任务列表（到期 PENDING，派单任务仅归属销售可见，附已缓存话术） */

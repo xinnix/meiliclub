@@ -9,13 +9,15 @@ interface Props {
   externalUserId: string;
   /** 任务数上报（tab bar badge 用） */
   onCount?: (n: number) => void;
+  /** 打开「客户」Tab（ESCALATION 交接卡的「查看会话上下文」入口） */
+  onOpenCustomer?: () => void;
 }
 
 /**
  * 待跟进面板（F7 / mvp.md 步骤 5）：生命周期任务置顶提醒
  * 生成 AI 跟进话术 → 一键发送（企微客户端人工确认，P1 红线内）→ 完成上报
  */
-export default function TaskPanel({ token, wx, externalUserId, onCount }: Props) {
+export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCustomer }: Props) {
   const [tasks, setTasks] = useState<CopilotTaskBrief[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -115,6 +117,57 @@ export default function TaskPanel({ token, wx, externalUserId, onCount }: Props)
     return t.taskLabel ?? t.title ?? '跟进提醒';
   };
 
+  /** AI 转人工交接卡：摘要块（诉求/已答/情绪/建议/关键记忆）+ 查看会话/完成/忽略 */
+  const renderEscalationCard = (t: CopilotTaskBrief) => {
+    const s = t.summary;
+    return (
+      <>
+        {s ? (
+          <div className="task-body">
+            {s.customerDemand && <div>诉求：{s.customerDemand}</div>}
+            {s.aiAnswered && <div>AI 已答：{s.aiAnswered}</div>}
+            {s.emotion && <div>情绪：{s.emotion}</div>}
+            {s.suggestedAction && <div>建议：{s.suggestedAction}</div>}
+            {s.keyMemory?.length > 0 && <div>记忆：{s.keyMemory.join('；')}</div>}
+          </div>
+        ) : (
+          t.escalationReason && <div className="task-body">升级原因：{t.escalationReason}</div>
+        )}
+        <div className="strategy-actions">
+          {onOpenCustomer && (
+            <button className="mini primary" onClick={onOpenCustomer}>
+              查看会话上下文
+            </button>
+          )}
+          <button
+            className="mini"
+            disabled={busy === `done-${t.id}`}
+            onClick={async () => {
+              setBusy(`done-${t.id}`);
+              try {
+                await completeTask(token, t.id, externalUserId, 'sent');
+                refresh();
+              } catch (e: any) {
+                setStatus(`操作失败：${e.message}`);
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            完成接待
+          </button>
+          <button
+            className="mini ghost"
+            disabled={busy === `dismiss-${t.id}`}
+            onClick={() => doDismiss(t)}
+          >
+            忽略
+          </button>
+        </div>
+      </>
+    );
+  };
+
   return (
     <section className="section">
       <h3>待跟进</h3>
@@ -128,7 +181,9 @@ export default function TaskPanel({ token, wx, externalUserId, onCount }: Props)
                 {t.taskType === 'REPURCHASE' && days !== null ? `已购 ${days} 天` : ''}
               </span>
             </div>
-            {t.suggestText ? (
+            {t.taskType === 'ESCALATION' ? (
+              renderEscalationCard(t)
+            ) : t.suggestText ? (
               <>
                 <div className="task-body">{t.suggestText}</div>
                 <div className="strategy-actions">

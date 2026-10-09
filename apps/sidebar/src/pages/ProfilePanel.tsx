@@ -174,7 +174,13 @@ export default function ProfilePanel({ token, onLogout }: Props) {
       {/* tab 保活：display:none 切换（不卸载），SSE 流式生成到一半切走不中断 */}
       <div className={`tab-page${activeTab === 'follow' ? '' : ' hidden'}`}>
         {/* 待跟进置顶（F7：生命周期任务到期提醒） */}
-        <TaskPanel token={token} wx={wx} externalUserId={externalUserId!} onCount={setTaskCount} />
+        <TaskPanel
+          token={token}
+          wx={wx}
+          externalUserId={externalUserId!}
+          onCount={setTaskCount}
+          onOpenCustomer={() => setActiveTab('customer')}
+        />
         <CopilotPanel token={token} wx={wx} externalUserId={externalUserId!} stream={stream} />
       </div>
       <div className={`tab-page${activeTab === 'recommend' ? '' : ' hidden'}`}>
