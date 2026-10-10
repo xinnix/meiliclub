@@ -1,8 +1,13 @@
 import { useState } from 'react';
 import { useTable } from '@refinedev/core';
 import { List } from '@refinedev/antd';
-import { Table, Card, Input, Modal, Select, App as AntApp } from 'antd';
-import { SearchOutlined, TagsOutlined, UserSwitchOutlined } from '@ant-design/icons';
+import { Table, Card, Input, Modal, Select, App as AntApp, Button, Tag, Alert } from 'antd';
+import {
+  SearchOutlined,
+  TagsOutlined,
+  UserSwitchOutlined,
+  FileTextOutlined,
+} from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { ContactStatusTag, IntentLevelTag } from '../components/SessionStateTag';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
@@ -16,6 +21,9 @@ interface Contact {
   status: string;
   intentLevel: string;
   createdAt: string;
+  profileSummary?: string | null;
+  profileUpdatedAt?: string | null;
+  metadata?: { profileLockedAt?: string } | null;
   owner?: { id: string; name?: string | null } | null;
 }
 
@@ -63,6 +71,28 @@ export const ContactListPage = () => {
     onSuccess: () => {
       message.success('归属销售已更新');
       setOwnerContact(null);
+      tableQuery.refetch();
+    },
+  });
+
+  // —— 客户画像（查看/编辑/锁定/再生）——
+  const [profileContact, setProfileContact] = useState<Contact | null>(null);
+  const [profileSummary, setProfileSummary] = useState('');
+  const [profileLocked, setProfileLocked] = useState(false);
+  const updateProfile = useTrpcMutation<{ ok: boolean }>('wechatKf.contact.updateProfile', {
+    onSuccess: (_data, variables) => {
+      const v = variables as { lock?: boolean; regenerate?: boolean };
+      if (v.regenerate) {
+        message.success('已提交后台重新生成，稍后刷新查看');
+      } else if (v.lock === true) {
+        message.success('画像已保存并锁定（自动更新跳过该客户）');
+        setProfileLocked(true);
+      } else if (v.lock === false) {
+        message.success('已解锁，恢复自动更新');
+        setProfileLocked(false);
+      } else {
+        message.success('画像已保存');
+      }
       tableQuery.refetch();
     },
   });
@@ -119,11 +149,21 @@ export const ContactListPage = () => {
     },
     {
       title: '操作',
-      width: 220,
+      width: 260,
       render: (_: any, record: Contact) => (
         <>
           <a onClick={() => navigate(`/kf/sessions?contactId=${record.id}`)}>查看会话</a>
           <PermissionGuard permission="contacttag:write">
+            <a
+              style={{ marginLeft: 12 }}
+              onClick={() => {
+                setProfileContact(record);
+                setProfileSummary(record.profileSummary ?? '');
+                setProfileLocked(Boolean(record.metadata?.profileLockedAt));
+              }}
+            >
+              画像
+            </a>
             <a
               style={{ marginLeft: 12 }}
               onClick={() => {
@@ -182,6 +222,92 @@ export const ContactListPage = () => {
           />
         </Card>
       </List>
+
+      <Modal
+        title={
+          <>
+            <FileTextOutlined /> 客户画像 ·{' '}
+            {profileContact?.nickname || profileContact?.openId?.slice(-8)}
+          </>
+        }
+        open={!!profileContact}
+        confirmLoading={updateProfile.isPending}
+        onCancel={() => setProfileContact(null)}
+        destroyOnClose
+        footer={[
+          <Button key="cancel" onClick={() => setProfileContact(null)}>
+            关闭
+          </Button>,
+          <Button
+            key="regenerate"
+            loading={updateProfile.isPending}
+            onClick={() =>
+              updateProfile.mutate({ contactId: profileContact!.id, regenerate: true })
+            }
+          >
+            AI 重新生成
+          </Button>,
+          ...(profileLocked
+            ? [
+                <Button
+                  key="unlock"
+                  loading={updateProfile.isPending}
+                  onClick={() =>
+                    updateProfile.mutate({ contactId: profileContact!.id, lock: false })
+                  }
+                >
+                  解锁
+                </Button>,
+              ]
+            : []),
+          <Button
+            key="saveLock"
+            loading={updateProfile.isPending}
+            onClick={() =>
+              updateProfile.mutate({
+                contactId: profileContact!.id,
+                profileSummary,
+                lock: true,
+              })
+            }
+          >
+            保存并锁定
+          </Button>,
+          <Button
+            key="save"
+            type="primary"
+            loading={updateProfile.isPending}
+            onClick={() => updateProfile.mutate({ contactId: profileContact!.id, profileSummary })}
+          >
+            保存
+          </Button>,
+        ]}
+      >
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="画像随客户行为自动更新（客服消息/订单/粘贴对话）；手动编辑后建议锁定，防止被自动覆盖"
+        />
+        {profileLocked && (
+          <div style={{ marginBottom: 8 }}>
+            <Tag color="green">已锁定 · 自动更新跳过</Tag>
+          </div>
+        )}
+        {profileContact?.profileUpdatedAt && (
+          <div style={{ marginBottom: 8, color: '#8a9099', fontSize: 12 }}>
+            最近生成：{new Date(profileContact.profileUpdatedAt).toLocaleString('zh-CN')}
+          </div>
+        )}
+        <Input.TextArea
+          rows={8}
+          maxLength={2000}
+          showCount
+          placeholder="暂无画像：客户产生客服消息/订单/粘贴对话后自动生成，或点「AI 重新生成」"
+          value={profileSummary}
+          onChange={(e) => setProfileSummary(e.target.value)}
+        />
+      </Modal>
 
       <Modal
         title={
