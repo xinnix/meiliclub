@@ -611,6 +611,38 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
     ],
   },
+  {
+    key: 'profile',
+    label: '客户画像',
+    description:
+      '客户画像段落（记忆库雏形）：随客户行为自动更新的自然语言画像，注入客服接待/侧边栏/交接摘要',
+    fields: [
+      {
+        key: 'PROFILE_AUTO_UPDATE_ENABLED',
+        label: '自动更新开关',
+        type: 'text',
+        isSecret: false,
+        help: '客户行为（客服消息/订单支付/粘贴对话）与每日 Cron 自动更新画像；填 false 关闭自动链路（手动「更新画像」不受影响），留空默认开启',
+        optional: true,
+      },
+      {
+        key: 'PROFILE_UPDATE_MIN_INTERVAL_MINUTES',
+        label: '最短更新间隔（分钟）',
+        type: 'text',
+        isSecret: false,
+        help: '同一客户两次自动更新的最短间隔（每次更新是一次 LLM 调用），默认 60',
+        optional: true,
+      },
+      {
+        key: 'PROFILE_CRON_BATCH_LIMIT',
+        label: '每日兜底刷新上限（个）',
+        type: 'text',
+        isSecret: false,
+        help: '每日低峰 Cron 最多刷新多少个有变动的活跃客户，默认 50',
+        optional: true,
+      },
+    ],
+  },
 ];
 
 /** 旧变量名 → 目录 key 的别名（代码中历史命名，读取时归一） */

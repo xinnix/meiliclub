@@ -520,8 +520,13 @@ async function main() {
     update: {},
     create: { sceneKey: 'kf_handoff', name: '客服转接交接摘要', enabled: true },
   });
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'customer_profile' },
+    update: {},
+    create: { sceneKey: 'customer_profile', name: '客户画像', enabled: true },
+  });
   console.log(
-    '✅ Seeded agent profiles (kf_reception, welcome_msg, copilot_copy, contact_tags, moment_post, boss_insight, kf_intent, kf_handoff)',
+    '✅ Seeded agent profiles (kf_reception, welcome_msg, copilot_copy, contact_tags, moment_post, boss_insight, kf_intent, kf_handoff, customer_profile)',
   );
 
   // ============================================

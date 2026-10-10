@@ -946,8 +946,9 @@ export type CreateLlmConfigPayload = z.input<typeof CreateLlmConfigSchema>;
 // 场景即消费方：kf_reception（微信客服接待）/ kf_intent（微信客服前置意图分类）/
 // kf_handoff（客服升级转接交接摘要）/
 // welcome_msg（加好友欢迎语）/
-// copilot_copy（企微侧边栏话术生成：3 策略 + 复购跟进）/ contact_tags（用户画像标签萃取）/
-// moment_post（朋友圈文案生成）/ boss_insight（管理后台经营洞察助手，消费业务工具查询）
+// copilot_copy（企微侧边栏话术生成：3 策略 + 复购跟进）/ contact_tags（用户画像标签萃取，已被 customer_profile 取代，枚举保留防既有行校验不一致）/
+// moment_post（朋友圈文案生成）/ boss_insight（管理后台经营洞察助手，消费业务工具查询）/
+// customer_profile（客户画像段落生成：随行为自动更新的自然语言记忆）
 export const AgentProfileSceneKeySchema = z.enum([
   'kf_reception',
   'kf_intent',
@@ -957,6 +958,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'contact_tags',
   'moment_post',
   'boss_insight',
+  'customer_profile',
 ]);
 
 export const CreateAgentProfileSchema = z.object({
@@ -1131,6 +1133,33 @@ export function parseKfHandoffSummary(data: unknown): KfHandoffSummary | null {
   if (!r.success) return null;
   const s = r.data as KfHandoffSummary;
   return s.customerDemand ? s : null;
+}
+
+/** 客户画像更新出参（customer_profile 场景 LLM 出参）：一段自然语言画像 + 标签副产品 */
+// 手写恒有值类型（zod v4 .catch 会把 infer 变 optional）；summary 为空 = 生成失败 → null（调用方按 llm_failed 降级）
+export interface CustomerProfileUpdate {
+  summary: string; // 画像段落（150-300 字自然语言）
+  tags: string[]; // 语义标签副产品（写回 Contact.tags BEHAVIOR 条目）
+}
+export const CustomerProfileUpdateSchema = z.object({
+  summary: z
+    .string()
+    .transform((s) => s.trim().slice(0, 2000))
+    .catch(''),
+  tags: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim().slice(0, 12))
+        .slice(0, 8),
+    )
+    .catch([]),
+});
+
+export function parseCustomerProfileUpdate(data: unknown): CustomerProfileUpdate | null {
+  const r = CustomerProfileUpdateSchema.safeParse(data);
+  return r.success && r.data.summary ? (r.data as CustomerProfileUpdate) : null;
 }
 
 /** Copilot 意图分析出参：category 白名单外 → GENERAL；心理值 clamp；缺失 → 0.5（恒有值） */
