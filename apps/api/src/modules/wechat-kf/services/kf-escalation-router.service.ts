@@ -264,7 +264,10 @@ export class KfEscalationRouterService {
       if (!resolved.apiUrl || !resolved.apiKey) return null;
 
       const contact = await this.prisma.contact
-        .findUnique({ where: { id: ctx.contactId }, select: { tags: true } })
+        .findUnique({
+          where: { id: ctx.contactId },
+          select: { tags: true, profileSummary: true },
+        })
         .catch(() => null);
       const tagNames = Array.isArray(contact?.tags)
         ? (contact!.tags as Array<{ name?: string }>)
@@ -280,6 +283,8 @@ export class KfEscalationRouterService {
             content: JSON.stringify({
               messages: ctx.recentMessages.slice(-HANDOFF_HISTORY),
               tags: tagNames,
+              // 客户画像段落（customer_profile 场景产物）：空则不传字段
+              ...(contact?.profileSummary ? { profile: contact.profileSummary } : {}),
               intentLevel: ctx.intentLevel ?? null,
               routeIntent: ctx.routeIntent,
               escalationReason: ctx.escalationReason,
@@ -308,6 +313,7 @@ export class KfEscalationRouterService {
 ## 输入说明
 - messages: 最近的对话记录（role=user 为客户，role=assistant 为 AI 客服）
 - tags: 客户画像标签
+- profile: 客户画像摘要（可选：历史偏好/禁忌/消费习惯的自然语言描述）
 - intentLevel / routeIntent / escalationReason: 客户意向度、路由意图与升级原因
 
 ## 输出格式

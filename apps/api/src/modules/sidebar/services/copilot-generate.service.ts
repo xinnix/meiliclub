@@ -4,6 +4,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { CopilotContext, CopilotLlmService } from './copilot-llm.service';
 import { SidebarProfileService } from './sidebar-profile.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
+import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 
 export type CopilotEvent =
   | {
@@ -33,6 +34,7 @@ export class CopilotGenerateService {
     private readonly profileService: SidebarProfileService,
     private readonly prisma: PrismaService,
     private readonly knowledge: KnowledgeService,
+    private readonly customerProfileService: CustomerProfileService,
   ) {}
 
   /**
@@ -62,6 +64,10 @@ export class CopilotGenerateService {
     // 1.5 粘贴对话资产化：回填意图 + 意图自动写入客户标签（身份标签闭环）
     if (pastedId && contactId) {
       await this.finalizePasted(pastedId, contactId, analysis.category);
+      // 粘贴对话资产化后异步刷新客户画像（fire-and-forget，不阻断 SSE 生成；服务内部节流）
+      void this.customerProfileService
+        .scheduleUpdate({ contactId, trigger: 'pasted_conversation' })
+        .catch((err: any) => this.logger.warn(`画像更新失败(粘贴): ${err?.message}`));
     }
 
     // 2. 3 策略并行流：用队列把并行 producer 汇聚到单一 generator
@@ -141,6 +147,7 @@ export class CopilotGenerateService {
         content: m.content,
       })),
       pastedConversation: pastedConversation?.trim() || undefined,
+      profileSummary: (profile.contact as any).profileSummary ?? undefined,
     };
 
     const generationId = `gen_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -201,37 +208,36 @@ export class CopilotGenerateService {
   }
 
   /**
-   * 根据对话生成用户语义标签并写入 Contact.tags（去重）
-   * 独立于话术生成的按钮入口：粘贴对话 → 萃取标签 → 客户画像完善
+   * 更新客户画像（原「从对话生成用户标签」入口升级，vision §8：标签不是记忆）：
+   * 粘贴对话已由 prepare 落库，强制重生成画像段落（force 绕过节流；锁定时返回 skippedReason）。
+   * 标签副产品由画像服务写回 Contact.tags（BEHAVIOR 条目）。
    */
-  async generateTags(
+  async updateProfile(
     externalUserId: string,
     member: { userId: string; corpId: string },
     pastedConversation?: string,
-  ): Promise<{ tags: string[] }> {
-    const { ctx, contactId } = await this.prepare(externalUserId, member, pastedConversation);
+  ): Promise<{
+    summary: string | null;
+    profileUpdatedAt: string | null;
+    skippedReason: string | null;
+  }> {
+    const { contactId } = await this.prepare(externalUserId, member, pastedConversation);
+    if (!contactId) throw new Error('未找到客户档案');
 
-    const tags = await this.llm.generateUserTags(ctx);
-    if (contactId && tags.length) {
-      const contact = await this.prisma.contact.findUnique({
-        where: { id: contactId },
-        select: { tags: true },
-      });
-      const existing = Array.isArray(contact?.tags) ? (contact!.tags as any[]) : [];
-      const now = new Date().toISOString();
-      const merged = [...existing];
-      for (const name of tags) {
-        if (!merged.some((x) => x.source === 'BEHAVIOR' && x.name === name)) {
-          merged.push({ name, source: 'BEHAVIOR', at: now } as any);
-        }
-      }
-      await this.prisma.contact.update({
-        where: { id: contactId },
-        data: { tags: merged as any },
-      });
-      this.logger.log(`[user-tags] ${externalUserId} 写入标签: ${tags.join('、')}`);
-    }
-    return { tags };
+    const result = await this.customerProfileService.regenerate({
+      contactId,
+      trigger: 'manual',
+    });
+
+    const contact = await this.prisma.contact.findUnique({
+      where: { id: contactId },
+      select: { profileSummary: true, profileUpdatedAt: true },
+    });
+    return {
+      summary: contact?.profileSummary ?? null,
+      profileUpdatedAt: contact?.profileUpdatedAt?.toISOString() ?? null,
+      skippedReason: result.skippedReason ?? null,
+    };
   }
 
   private buildOrdersSummary(stats: any): string {

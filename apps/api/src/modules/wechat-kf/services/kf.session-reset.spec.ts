@@ -58,6 +58,7 @@ function createService(opts: { existing?: any; inserted?: any[]; ttlMinutes?: st
     null as any, // kfIntentService
     null as any, // escalationRouter
     null as any, // kfAgentService
+    null as any, // customerProfileService
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, tx, updatedSession };

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { CopilotIntentAnalysis } from '@wesale/shared';
-import { parseCopilotIntent, parseCopilotUserTags } from '@wesale/shared';
+import { parseCopilotIntent } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
@@ -16,6 +16,8 @@ export interface CopilotContext {
   recentMessages: { role: string; content: string }[];
   /** 销售实时粘贴的对话片段（最高优先级上下文，替代拿不到的私聊记录） */
   pastedConversation?: string;
+  /** 客户画像段落（长期记忆，customer_profile 场景产物）；空/缺省则不注入 */
+  profileSummary?: string;
 }
 
 export type IntentAnalysis = CopilotIntentAnalysis;
@@ -145,6 +147,8 @@ export class CopilotLlmService {
     parts.push(`意向强度：${ctx.intentLevel}`);
     if (ctx.tags?.length) parts.push(`已有标签：${ctx.tags.join('、')}`);
     if (ctx.ordersSummary) parts.push(`消费画像：${ctx.ordersSummary}`);
+    // 客户画像段（长期记忆）：空/缺省时不加行，parts 与既有行为逐字节一致
+    if (ctx.profileSummary) parts.push(`客户画像：${ctx.profileSummary}`);
 
     if (ctx.pastedConversation) {
       // 实时粘贴的对话是最高优先级上下文（私聊记录企微不开放，由销售手动粘贴）
@@ -161,51 +165,6 @@ export class CopilotLlmService {
       parts.push('最近会话：（无会话记录，请仅依据画像生成）');
     }
     return parts.join('\n');
-  }
-
-  /**
-   * 从对话萃取用户语义标签（非流式 JSON）
-   * 标签描述用户身份特征/偏好/场景/关注点，写入 Contact.tags 供画像与后期分析
-   */
-  async generateUserTags(ctx: CopilotContext): Promise<string[]> {
-    const resolved = await this.agentResolver.resolve('contact_tags');
-    const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
-    if (!apiUrl || !apiKey) return [];
-
-    try {
-      const content = await this.llmClient.chatJson({
-        messages: [
-          {
-            role: 'system',
-            content: this.withPersona(this.buildTagPrompt(), resolved.personaPrompt),
-          },
-          { role: 'user', content: this.describeContext(ctx) },
-        ],
-        model,
-        thinkingParam: thinking,
-        temperature: resolved.temperature ?? 0.5,
-        maxTokens: 1000, // 推理型模型思考也耗 token
-        timeoutMs: 12_000,
-        apiUrl,
-        apiKey,
-      });
-      // 出参契约（shared）：逐项过滤 / 截断 / 空数组收敛于 schema
-      return parseCopilotUserTags(JSON.parse(content)) ?? [];
-    } catch (err: any) {
-      this.logger.warn(`用户标签生成失败: ${err.message}`);
-      return [];
-    }
-  }
-
-  private buildTagPrompt(): string {
-    return `你是用户画像分析助手。根据销售提供的客户画像与对话，萃取 3-6 个描述该用户的语义化标签。
-
-## 要求
-- 标签描述用户的身份特征、生活方式、偏好、购买场景、关注点等
-- 每个标签 2-6 个字的短语（如：咖啡爱好者、注重品质、送礼场景、新手妈妈、性价比敏感）
-- 依据充分才生成，不要臆测
-- 只返回 JSON：{"tags":["标签1","标签2"]}
-- 无法判断时返回 {"tags":[]}`;
   }
 
   private buildIntentPrompt(): string {

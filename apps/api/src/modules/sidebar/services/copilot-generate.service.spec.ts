@@ -32,6 +32,7 @@ describe('CopilotGenerateService', () => {
         retrieve: async () => [],
         formatForPrompt: () => '',
       } as any,
+      { scheduleUpdate: async () => ({ updated: true }) } as any, // customerProfileService
     );
     const events: CopilotEvent[] = [];
     for await (const e of service.generateStream('wm_x', { userId: 'u', corpId: 'c' })) {
@@ -71,6 +72,7 @@ describe('CopilotGenerateService', () => {
         retrieve: async () => [],
         formatForPrompt: () => '',
       } as any,
+      { scheduleUpdate: async () => ({ updated: true }) } as any, // customerProfileService
     );
     const events: CopilotEvent[] = [];
     for await (const e of service.generateStream('wm_x', { userId: 'u', corpId: 'c' })) {

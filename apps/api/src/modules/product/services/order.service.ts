@@ -6,6 +6,7 @@ import { OrderNoService } from '../../../common/order-no.service';
 import { PointsService } from '../../points/services/points.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { WechatService } from '../../wechat/wechat.service';
+import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 
 /** 待支付订单有效期（毫秒） */
 const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -28,6 +29,7 @@ export class OrderService extends BaseService<'order'> {
     private readonly pointsService: PointsService,
     private readonly copilotTaskService: CopilotTaskService,
     private readonly wechatService: WechatService,
+    private readonly customerProfileService: CustomerProfileService,
   ) {
     super(prisma, 'order');
   }
@@ -126,7 +128,7 @@ export class OrderService extends BaseService<'order'> {
    * 已 PAID 的重复回调幂等返回；金额与订单不符时拒绝入账（抛错 → 回调返回 FAIL）。
    */
   async markPaidByOrderNo(orderNo: string, transactionId: string, expectedAmountFen?: number) {
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { orderNo } });
       if (!order) throw new Error('Order not found');
 
@@ -189,6 +191,20 @@ export class OrderService extends BaseService<'order'> {
 
       return updated;
     });
+
+    // 客户画像异步更新（fire-and-forget）：仅覆盖现金支付单；
+    // 积分/兑换卡单不走此方法（gift.service 直建 PAID），由每日 Cron 兜底
+    void this.customerProfileService
+      .scheduleUpdate({
+        contactId: updated.contactId,
+        userId: updated.userId,
+        trigger: 'order_paid',
+      })
+      .catch((err: Error) =>
+        this.logger.warn(`客户画像更新失败(订单 ${updated.orderNo}): ${err?.message}`),
+      );
+
+    return updated;
   }
 
   /**

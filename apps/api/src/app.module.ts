@@ -33,6 +33,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { AgentProfileModule } from './modules/agent-profile/module';
 import { LlmConfigModule } from './modules/llm-config/module';
 import { AgentRuntimeModule } from './modules/agent-runtime/module';
+import { CustomerProfileModule } from './modules/customer-profile/customer-profile.module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { FileStorageService } from './shared/services/file-storage.service';
@@ -85,6 +86,7 @@ import { OrderNoModule } from './common/order-no.module';
     LivecodeModule,
     MomentModule,
     SidebarModule,
+    CustomerProfileModule,
   ],
   providers: [
     Reflector,

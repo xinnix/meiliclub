@@ -305,6 +305,20 @@ describe('KfEscalationRouterService.dispatchHandoff 异步接力', () => {
     expect(sent.text.content).toContain('升级原因');
   });
 
+  it('客户画像注入：contact.profileSummary 有值 → 交接 LLM user JSON 含 profile；无值 → 不含该字段', async () => {
+    const { service, llmClient } = createService({
+      contact: { nickname: '王客户', tags: [], profileSummary: '她偏好温和配方；对酒精成分过敏。' },
+    });
+    await service['dispatchHandoff'](CTX as any);
+    const userContent = JSON.parse(llmClient.chatJson.mock.calls[0][0].messages[1].content);
+    expect(userContent.profile).toBe('她偏好温和配方；对酒精成分过敏。');
+
+    const { service: svc2, llmClient: llm2 } = createService({});
+    await svc2['dispatchHandoff'](CTX as any);
+    const userContent2 = JSON.parse(llm2.chatJson.mock.calls[0][0].messages[1].content);
+    expect(userContent2.profile).toBeUndefined();
+  });
+
   it('开关 false → 建任务但不发应用消息', async () => {
     const { service, taskService, wecomApiService } = createService({
       settingsMap: { KF_ESCALATION_NOTIFY_ENABLED: 'false' },

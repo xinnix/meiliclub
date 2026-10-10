@@ -4,6 +4,7 @@ import { ProductModule } from '../product/module';
 import { KnowledgeModule } from '../knowledge/module';
 import { TaskModule } from '../task/module';
 import { PointsModule } from '../points/module';
+import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
 import { PointsService } from '../points/services/points.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../shared/services/redis.service';
@@ -33,7 +34,14 @@ const KF_TOOLS_SETUP: Provider = {
 };
 
 @Module({
-  imports: [WecomModule, ProductModule, KnowledgeModule, TaskModule, PointsModule],
+  imports: [
+    WecomModule,
+    ProductModule,
+    KnowledgeModule,
+    TaskModule,
+    PointsModule,
+    CustomerProfileModule,
+  ],
   controllers: [KfController, CustomerServiceController],
   providers: [
     WechatKfCryptoService,

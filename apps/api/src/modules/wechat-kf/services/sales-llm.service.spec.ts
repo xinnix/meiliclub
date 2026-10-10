@@ -88,4 +88,25 @@ describe('SalesLlmService.buildSystemPrompt 三层优先级', () => {
     const prompt = await service.buildSystemPrompt(CTX);
     expect(prompt).toContain('输出格式');
   });
+
+  it('客户画像注入：无 profileSummary 时骨架逐字节不变；有值时插画像段且协议段不被破坏', async () => {
+    const { service } = createService();
+    const baseline = await service.buildSystemPrompt(CTX);
+    const withEmpty = await service.buildSystemPrompt({ ...CTX, profileSummary: '   ' });
+    const withUndefined = await service.buildSystemPrompt({ ...CTX, profileSummary: undefined });
+    // 空/缺省 → 输出与基线逐字节相等（向后兼容红线）
+    expect(withEmpty).toBe(baseline);
+    expect(withUndefined).toBe(baseline);
+
+    const withProfile = await service.buildSystemPrompt({
+      ...CTX,
+      profileSummary: '她偏好云南豆手冲；近期关注粉水比例。',
+    });
+    expect(withProfile).toContain('## 客户画像（长期记忆');
+    expect(withProfile).toContain('她偏好云南豆手冲；近期关注粉水比例。');
+    // 画像段之外的骨架内容不变（协议段/状态机段保留）
+    expect(withProfile).toContain('输出格式');
+    expect(withProfile).toContain('销售流程状态机');
+    expect(withProfile).toContain('- 测试产品');
+  });
 });

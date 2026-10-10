@@ -196,56 +196,25 @@ describe('CopilotLlmService', () => {
     expect(JSON.parse((global.fetch as any).mock.calls[0][1].body).temperature).toBe(0.9);
   });
 
-  it('generateUserTags 走 contact_tags 场景且停用的 AgentProfile 回落全局', async () => {
-    const scenePrisma = {
-      agentProfile: { findUnique: async () => ({ enabled: false, llmConfigId: 'c1' }) },
-      llmConfig: {
-        findUnique: async () => ({ enabled: true, apiUrl: 'http://x', apiKey: 'k', model: 'm2' }),
-      },
-    } as any;
+  it('describeContext 注入客户画像段：有 profileSummary 追加行，无则不出现（向后兼容）', async () => {
     global.fetch = vi.fn(async () => ({
       ok: true,
-      json: async () => ({
-        choices: [{ message: { content: '{"tags":["咖啡爱好者"]}' } }],
-      }),
+      body: sseStream(['data: [DONE]\n\n']),
     })) as any;
 
-    const service = createService(scenePrisma);
-    const tags = await service.generateUserTags(ctx);
-    expect(tags).toEqual(['咖啡爱好者']);
-    const [url, init] = (global.fetch as any).mock.calls[0];
-    expect(url).toBe('http://llm/chat/completions'); // 全局
-    expect(JSON.parse(init.body).model).toBe('m'); // 全局模型
-  });
+    const service = createService();
+    const withProfile: CopilotContext = {
+      ...ctx,
+      profileSummary: '她偏好云南豆手冲；近期关注粉水比例。',
+    };
+    for await (const _ of service.streamStrategy('A_RATIONAL', withProfile)) void _;
+    const body = JSON.parse((global.fetch as any).mock.calls[0][1].body);
+    expect(body.messages[1].content).toContain('客户画像：她偏好云南豆手冲；近期关注粉水比例。');
 
-  it('generateUserTags 走 contact_tags 关联的 LlmConfig', async () => {
-    const scenePrisma = {
-      agentProfile: {
-        findUnique: async () => ({ enabled: true, llmConfigId: 'c1' }),
-      },
-      llmConfig: {
-        findUnique: async () => ({
-          enabled: true,
-          apiUrl: 'http://tags-llm',
-          apiKey: 'sk-tags',
-          model: 'tags-model',
-        }),
-      },
-    } as any;
-    global.fetch = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        choices: [{ message: { content: '{"tags":["新手妈妈","注重成分"]}' } }],
-      }),
-    })) as any;
-
-    const service = createService(scenePrisma);
-    await service.generateUserTags(ctx);
-
-    const [url, init] = (global.fetch as any).mock.calls[0];
-    expect(url).toBe('http://tags-llm/chat/completions');
-    expect(init.headers.Authorization).toBe('Bearer sk-tags');
-    expect(JSON.parse(init.body).model).toBe('tags-model');
+    (global.fetch as any).mockClear();
+    for await (const _ of service.streamStrategy('A_RATIONAL', ctx)) void _;
+    const body2 = JSON.parse((global.fetch as any).mock.calls[0][1].body);
+    expect(body2.messages[1].content).not.toContain('客户画像：');
   });
 
   it('classifyIntent 是内部分析调用：场景已配 LlmConfig 时仍打全局', async () => {

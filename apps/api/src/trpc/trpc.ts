@@ -19,6 +19,7 @@ import { MomentPublishService } from '../modules/moment/services/moment-publish.
 import { RedisService } from '../shared/services/redis.service';
 import { KnowledgeService } from '../modules/knowledge/services/knowledge.service';
 import { CopilotTaskService } from '../modules/task/services/copilot-task.service';
+import { CustomerProfileService } from '../modules/customer-profile/services/customer-profile.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -43,6 +44,7 @@ let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
 let copilotTaskServiceInstance: CopilotTaskService | null = null;
+let customerProfileServiceInstance: CustomerProfileService | null = null;
 let momentDraftServiceInstance: MomentDraftService | null = null;
 let momentLlmServiceInstance: MomentLlmService | null = null;
 let momentPublishServiceInstance: MomentPublishService | null = null;
@@ -113,6 +115,19 @@ export const getOrderService = (): OrderService => {
     throw new Error('OrderService 未注册（应在 main.ts 启动时通过 setOrderService 注入）');
   }
   return orderServiceInstance;
+};
+
+export const setCustomerProfileService = (service: CustomerProfileService) => {
+  customerProfileServiceInstance = service;
+};
+
+export const getCustomerProfileService = (): CustomerProfileService => {
+  if (!customerProfileServiceInstance) {
+    throw new Error(
+      'CustomerProfileService 未注册（应在 main.ts 启动时通过 setCustomerProfileService 注入）',
+    );
+  }
+  return customerProfileServiceInstance;
 };
 
 export const getWechatPayService = (): WechatPayService | null => {

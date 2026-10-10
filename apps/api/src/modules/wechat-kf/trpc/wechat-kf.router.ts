@@ -5,16 +5,59 @@ import {
   protectedProcedure,
 } from '../../../trpc/trpc.helper';
 import { UpdateContactSchema, UpdateConversationSessionSchema } from '@wesale/shared';
-import { getWechatKfApiService } from '../../../trpc/trpc';
+import { getWechatKfApiService, getCustomerProfileService } from '../../../trpc/trpc';
 
 // ============================================
 // Contact 子路由 — 访客管理
 // ============================================
-const contactRouter = createCrudRouter(
+const contactRouter = createCrudRouterWithCustom(
   'Contact',
   {
     update: UpdateContactSchema,
   },
+  () => ({
+    /**
+     * 画像查看/编辑/锁定/再生（vision §8 精神：人工可查改删）：
+     * - profileSummary 传值则覆盖写；lock=true 锁定（metadata.profileLockedAt，自动更新跳过）；
+     *   lock=false 解锁；regenerate=true 后台重生成（不阻塞返回）
+     * - metadata 读改写合并（防整体覆盖抹掉 liveCodeId 等既有键）
+     */
+    updateProfile: protectedProcedure
+      .input(
+        z.object({
+          contactId: z.string().min(1),
+          profileSummary: z.string().max(2000).nullable().optional(),
+          lock: z.boolean().optional(),
+          regenerate: z.boolean().optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const contact = await ctx.prisma.contact.findUnique({
+          where: { id: input.contactId },
+          select: { id: true, metadata: true },
+        });
+        if (!contact) throw new Error('客户不存在');
+
+        const meta = { ...((contact.metadata as Record<string, unknown>) ?? {}) };
+        if (input.lock === true) meta.profileLockedAt = new Date().toISOString();
+        if (input.lock === false) delete meta.profileLockedAt;
+
+        await ctx.prisma.contact.update({
+          where: { id: input.contactId },
+          data: {
+            metadata: meta,
+            ...(input.profileSummary !== undefined ? { profileSummary: input.profileSummary } : {}),
+          },
+        });
+
+        if (input.regenerate) {
+          void getCustomerProfileService()
+            .regenerate({ contactId: input.contactId, trigger: 'admin' })
+            .catch(() => {});
+        }
+        return { ok: true };
+      }),
+  }),
   {
     searchFields: ['openId', 'nickname', 'phone'],
     filterableFields: ['status', 'intentLevel'],

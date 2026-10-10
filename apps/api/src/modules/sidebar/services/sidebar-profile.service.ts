@@ -116,6 +116,12 @@ export class SidebarProfileService {
         avatarUrl: contact.avatarUrl,
         intentLevel: contact.intentLevel,
         status: contact.status,
+        // 画像段落（customer_profile 场景产物）：空 = 尚未生成
+        profileSummary: contact.profileSummary ?? null,
+        profileUpdatedAt: contact.profileUpdatedAt?.toISOString() ?? null,
+        profileLocked: Boolean(
+          (contact.metadata as Record<string, unknown> | null)?.profileLockedAt,
+        ),
       },
       tags,
       orders: orders.map((o) => ({

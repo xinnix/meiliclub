@@ -15,6 +15,7 @@ import {
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { OrderService } from '../../product/services/order.service';
 import { KfAgentService } from './kf-agent.service';
+import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 
 /** sync_msg 返回的单条消息 */
 interface KfSyncMsg {
@@ -93,6 +94,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly kfIntentService: KfIntentService,
     private readonly escalationRouter: KfEscalationRouterService,
     private readonly kfAgentService: KfAgentService,
+    private readonly customerProfileService: CustomerProfileService,
   ) {}
 
   onModuleDestroy() {
@@ -207,6 +209,20 @@ export class WechatKfService implements OnModuleDestroy {
 
           // 进会话欢迎语：enter_session 事件补发能力介绍（best-effort，不阻断同步）
           await this.syncWelcomeOnEnterSession(openKfId, newMsgs);
+
+          // 客户画像异步更新（fire-and-forget）：服务内部自带节流/锁定/开关，失败不阻断同步
+          const profileExternalIds = [
+            ...new Set(
+              newMsgs
+                .filter((m) => m.origin === 3 && m.external_userid)
+                .map((m) => m.external_userid!),
+            ),
+          ];
+          for (const uid of profileExternalIds) {
+            void this.customerProfileService
+              .scheduleUpdate({ externalUserId: uid, trigger: 'kf_message' })
+              .catch((err: Error) => this.logger.warn(`客户画像更新失败: ${uid} ${err?.message}`));
+          }
         } else if (result.next_cursor) {
           // 空批次也推进 cursor
           await this.prisma.kfSyncCursor.upsert({
@@ -521,9 +537,10 @@ export class WechatKfService implements OnModuleDestroy {
         }
       }
 
-      // 2. 加载会话上下文
+      // 2. 加载会话上下文（连带客户画像段落，注入 LLM 长期记忆）
       const session = await this.prisma.conversationSession.findUnique({
         where: { sessionKey },
+        include: { contact: { select: { profileSummary: true } } },
       });
       if (!session) {
         this.logger.warn(`自动回复跳过: 未找到会话 sessionKey=${sessionKey}`);
@@ -595,6 +612,7 @@ export class WechatKfService implements OnModuleDestroy {
         turnCount: session.turnCount,
         messages: recentMessages as { role: 'user' | 'assistant'; content: string }[],
         knowledgeRefs,
+        profileSummary: session.contact?.profileSummary ?? undefined,
       };
       let response: import('./sales-llm.service').SalesLlmResponse;
       if (this.settings.get('KF_TOOLS_ENABLED') !== 'false') {

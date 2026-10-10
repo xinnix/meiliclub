@@ -90,6 +90,7 @@ export class SidebarTaskService {
           role: m.role === 'assistant' ? 'assistant' : 'user',
           content: m.content,
         })),
+        profileSummary: (profile.contact as any).profileSummary ?? undefined,
       },
       {
         taskType: task.taskType,

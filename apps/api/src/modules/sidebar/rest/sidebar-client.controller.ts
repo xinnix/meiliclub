@@ -87,14 +87,14 @@ export class SidebarClientController {
     res.end();
   }
 
-  /** 根据对话生成用户语义标签（写入 Contact.tags） */
-  @Post('tags/generate')
-  generateTags(
+  /** 更新客户画像（原「生成标签」入口升级）：粘贴对话 → 强制重生成画像段落 + 标签副产品 */
+  @Post('profile/update')
+  updateProfile(
     @Body() body: { externalUserId?: string; pastedConversation?: string },
     @CurrentMember() member: { userId: string; corpId: string },
   ) {
     if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
-    return this.copilotGenerateService.generateTags(
+    return this.copilotGenerateService.updateProfile(
       body.externalUserId,
       member,
       body.pastedConversation,

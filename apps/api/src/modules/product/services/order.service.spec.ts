@@ -29,6 +29,7 @@ function createOrderService(findUniqueImpl?: (args: any) => Promise<any>, tx?: a
     pointsService as any,
     copilotTaskService as any,
     wechatService as any,
+    { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
   );
   return {
     service,
@@ -97,6 +98,7 @@ describe('OrderService.markPaidByOrderNo', () => {
       pointsService as any,
       { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
       { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
+      { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
     );
 
     const result = await service.markPaidByOrderNo('WS20260908AAAAAA', 'tx123');
@@ -182,6 +184,7 @@ describe('OrderService.markPaidByOrderNo', () => {
       pointsService as any,
       { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
       { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
+      { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
     );
 
     await service.markPaidByOrderNo('WS20260909EEEEEE', 'tx000');
@@ -260,6 +263,7 @@ describe('OrderService.shipOrder', () => {
       { earnForOrder: vi.fn() } as any,
       copilotTaskService as any,
       wechatService as any,
+      { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
     );
     return { service, copilotTaskService };
   }
@@ -504,6 +508,7 @@ describe('OrderService.confirmReceipt', () => {
       { earnForOrder: vi.fn() } as any,
       { createRepurchaseForOrder: vi.fn() } as any,
       wechatService as any,
+      { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
     );
     return { service, wechatService };
   }

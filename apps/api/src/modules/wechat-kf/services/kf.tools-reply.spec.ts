@@ -108,6 +108,7 @@ function createService(
     kfIntentService as any,
     escalationRouter as any,
     kfAgentService as any,
+    null as any, // customerProfileService
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, kfApiService, prisma, salesLlmService, kfAgentService };

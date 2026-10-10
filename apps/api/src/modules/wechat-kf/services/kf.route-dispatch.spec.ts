@@ -113,6 +113,7 @@ function createService(
     kfIntentService as any,
     escalationRouter as any,
     null as any, // kfAgentService（工具循环，本 spec 走 KF_TOOLS_ENABLED 关闭路径不受影响）
+    null as any, // customerProfileService
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   (service as any).resolveCardThumbMediaId = vi.fn().mockResolvedValue('thumb-media-id');

@@ -18,6 +18,8 @@ export interface SalesLlmContext {
   messages: { role: 'user' | 'assistant'; content: string }[];
   /** 知识库检索结果段（M3）；空/缺省则不注入 */
   knowledgeRefs?: string;
+  /** 客户画像段落（长期记忆，customer_profile 场景产物）；空/缺省则不注入 */
+  profileSummary?: string;
 }
 
 // ─── 状态转换规则 ──────────────────────────────────────────
@@ -120,12 +122,16 @@ export class SalesLlmService {
     }
 
     const knowledgeSection = ctx.knowledgeRefs ? `\n${ctx.knowledgeRefs}\n` : '';
+    // 客户画像段（长期记忆）：空/缺省时为空串，prompt 其余部分逐字节不变（向后兼容）
+    const profileSection = ctx.profileSummary?.trim()
+      ? `\n## 客户画像（长期记忆，越近的事件权重越大；回答偏好/禁忌/历史消费类问题时优先参考）\n${ctx.profileSummary.trim()}\n`
+      : '';
 
     return `你是一个专业的 AI 销售助手，通过企业微信为客户提供产品咨询和购买引导。
 
 ## 可推荐的产品
 ${productsText}
-${knowledgeSection}
+${knowledgeSection}${profileSection}
 ## 当前会话状态
 - 状态: ${ctx.sessionState}
 - 客户意向: ${ctx.intentLevel}
