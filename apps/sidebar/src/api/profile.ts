@@ -28,6 +28,10 @@ export interface ProfileResponse {
     avatarUrl: string | null;
     intentLevel: string;
     status: string;
+    /** 画像段落（customer_profile 场景产物）：null = 尚未生成 */
+    profileSummary: string | null;
+    profileUpdatedAt: string | null;
+    profileLocked: boolean;
   };
   tags: TagItem[];
   orders: OrderBrief[];

@@ -99,14 +99,19 @@ export default function ProfilePanel({ token, onLogout }: Props) {
       .catch((e) => setError(e.message));
   }, [wx.ready, wx]);
 
-  // 3. 拉取客户画像
-  useEffect(() => {
+  // 3. 拉取客户画像（供自身与子面板「更新画像」后刷新复用）
+  const refreshProfile = () => {
     if (!externalUserId) return;
     setLoading(true);
     fetchProfile(token, externalUserId)
       .then(setProfile)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    refreshProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalUserId, token]);
 
   if (error) {
@@ -181,7 +186,13 @@ export default function ProfilePanel({ token, onLogout }: Props) {
           onCount={setTaskCount}
           onOpenCustomer={() => setActiveTab('customer')}
         />
-        <CopilotPanel token={token} wx={wx} externalUserId={externalUserId!} stream={stream} />
+        <CopilotPanel
+          token={token}
+          wx={wx}
+          externalUserId={externalUserId!}
+          stream={stream}
+          onProfileUpdated={refreshProfile}
+        />
       </div>
       <div className={`tab-page${activeTab === 'recommend' ? '' : ' hidden'}`}>
         <RecommendPanel token={token} wx={wx} externalUserId={externalUserId!} stream={stream} />

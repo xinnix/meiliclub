@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import {
-  generateUserTags,
   INTENT_LABELS,
   reportSend,
   STRATEGY_LABELS,
   STRATEGY_ORDER,
+  updateProfile,
 } from '../api/copilot';
 import type { CopilotState } from '../hooks/useCopilotStream';
 import type { WxAgent } from '../hooks/useWxAgent';
@@ -14,6 +14,8 @@ interface Props {
   wx: WxAgent;
   externalUserId: string;
   stream: CopilotState;
+  /** 画像更新成功后回调（ProfilePanel 刷新画像与标签） */
+  onProfileUpdated?: () => void;
 }
 
 function fmt(v?: number): string {
@@ -25,30 +27,39 @@ function fmt(v?: number): string {
  * 发送走 ww.sendChatMessage，销售在企微客户端逐条确认（P1 红线）
  * stream 状态由 ProfilePanel 提升（tab 保活 + generationId 跨面板归因）
  */
-export default function CopilotPanel({ token, wx, externalUserId, stream }: Props) {
+export default function CopilotPanel({
+  token,
+  wx,
+  externalUserId,
+  stream,
+  onProfileUpdated,
+}: Props) {
   const { intent, strategies, generationId, running, error, start } = stream;
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
-  const [userTags, setUserTags] = useState<string[]>([]);
-  const [tagBusy, setTagBusy] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
 
-  /** 根据粘贴对话生成用户语义标签并写入画像 */
-  const doGenerateTags = async () => {
-    setTagBusy(true);
+  /** 更新客户画像（原「生成标签」升级）：粘贴对话 → 强制重生成画像段落 */
+  const doUpdateProfile = async () => {
+    setProfileBusy(true);
     setStatus(null);
     try {
-      const r = await generateUserTags(token, externalUserId, pasted.trim() || undefined);
-      setUserTags(r.tags || []);
-      setStatus(
-        r.tags?.length
-          ? `已生成 ${r.tags.length} 个用户标签并写入客户画像`
-          : '未能萃取标签（对话信息不足）',
-      );
+      const r = await updateProfile(token, externalUserId, pasted.trim() || undefined);
+      if (r.skippedReason === 'locked') {
+        setStatus('画像已被管理员锁定，暂不能自动更新');
+      } else if (r.skippedReason === 'no_material') {
+        setStatus('暂无可供分析的素材（对话/订单不足）');
+      } else if (r.skippedReason === 'llm_failed') {
+        setStatus('画像生成失败，请稍后重试');
+      } else {
+        setStatus('客户画像已更新，可在「客户」页查看');
+        onProfileUpdated?.();
+      }
     } catch (e: any) {
-      setStatus(`标签生成失败：${e.message}`);
+      setStatus(`画像更新失败：${e.message}`);
     } finally {
-      setTagBusy(false);
+      setProfileBusy(false);
     }
   };
 
@@ -117,20 +128,10 @@ export default function CopilotPanel({ token, wx, externalUserId, stream }: Prop
         />
 
         <div className="actions-row" style={{ marginBottom: 10 }}>
-          <button disabled={tagBusy || running} onClick={() => doGenerateTags()}>
-            {tagBusy ? '分析中…' : '从对话生成用户标签'}
+          <button disabled={profileBusy || running} onClick={() => doUpdateProfile()}>
+            {profileBusy ? '分析中…' : '更新画像'}
           </button>
         </div>
-
-        {userTags.length > 0 && (
-          <div className="tags" style={{ padding: 0, marginBottom: 10 }}>
-            {userTags.map((t) => (
-              <span key={t} className="tag tag-behavior">
-                {t}
-              </span>
-            ))}
-          </div>
-        )}
 
         {intent && (
           <div className="intent-bar">

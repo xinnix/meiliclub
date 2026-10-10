@@ -88,13 +88,13 @@ export function reportSend(token: string, payload: SendRecordInput) {
   return apiPost<{ id: string; sentAt: string }>('/sidebar/send/record', token, payload);
 }
 
-/** 根据对话生成用户语义标签（写入 Contact.tags） */
-export function generateUserTags(
-  token: string,
-  externalUserId: string,
-  pastedConversation?: string,
-) {
-  return apiPost<{ tags: string[] }>('/sidebar/tags/generate', token, {
+/** 更新客户画像（原「生成标签」升级）：粘贴对话 → 强制重生成画像段落 + 标签副产品 */
+export function updateProfile(token: string, externalUserId: string, pastedConversation?: string) {
+  return apiPost<{
+    summary: string | null;
+    profileUpdatedAt: string | null;
+    skippedReason: string | null;
+  }>('/sidebar/profile/update', token, {
     externalUserId,
     pastedConversation: pastedConversation?.trim() || undefined,
   });
