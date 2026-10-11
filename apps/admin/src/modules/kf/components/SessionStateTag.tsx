@@ -16,6 +16,21 @@ export const SessionStateTag = ({ state }: { state: string }) => {
   return <Tag color={config.color}>{config.label}</Tag>;
 };
 
+// 企微客服接待状态（service_state 原值同步回写，见 schema ConversationSession.kfServiceState）
+const kfServiceStateConfig: Record<number, { color: string; label: string }> = {
+  0: { color: 'default', label: '未受理' },
+  1: { color: 'blue', label: 'AI 接待中' },
+  2: { color: 'orange', label: '排队中' },
+  3: { color: 'red', label: '人工接待中' },
+  4: { color: 'default', label: '已结束' },
+};
+
+export const KfServiceStateTag = ({ state }: { state?: number | null }) => {
+  if (state === null || state === undefined) return <Tag color="default">未知</Tag>;
+  const config = kfServiceStateConfig[state] || { color: 'default', label: String(state) };
+  return <Tag color={config.color}>{config.label}</Tag>;
+};
+
 const intentConfig: Record<string, { color: string; label: string }> = {
   UNKNOWN: { color: 'default', label: '未知' },
   LOW: { color: 'default', label: '低' },

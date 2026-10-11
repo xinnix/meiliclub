@@ -10,6 +10,7 @@ import {
   EditOutlined,
   LockOutlined,
   RobotOutlined,
+  ClusterOutlined,
   WechatOutlined,
   MessageOutlined,
   ThunderboltOutlined,
@@ -43,6 +44,7 @@ const iconMap: Record<string, React.ReactNode> = {
   AppstoreOutlined: <SettingOutlined />,
   EditOutlined: <EditOutlined />,
   RobotOutlined: <RobotOutlined />,
+  ClusterOutlined: <ClusterOutlined />,
   SafetyCertificateOutlined: <SafetyCertificateOutlined />,
   SettingOutlined: <SettingOutlined />,
   UserOutlined: <UserOutlined />,
@@ -149,6 +151,7 @@ const menuConfig = [
     children: [
       { key: "/llm-configs", label: "LLM 接入", icon: "ApiOutlined", permission: "menu:llmconfig" },
       { key: "/agent-profiles", label: "Agent 配置", icon: "RobotOutlined", permission: "menu:agentprofile" },
+      { key: "/agent-pipelines", label: "接待管线", icon: "ClusterOutlined", permission: "menu:agentpipeline" },
       { key: "/agent-tools", label: "工具清单", icon: "ToolOutlined", permission: "menu:agentprofile" },
     ],
   },

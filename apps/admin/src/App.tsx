@@ -30,6 +30,7 @@ import { CopilotPage } from './modules/copilot/suggestions';
 import { CopilotTaskListPage } from './modules/copilot/tasks';
 import { KnowledgeListPage } from './modules/knowledge';
 import { AgentProfileListPage } from './modules/agent-profile';
+import { AgentPipelineListPage } from './modules/agent-pipeline';
 import { LlmConfigListPage } from './modules/llm-config/pages/LlmConfigListPage';
 import { AgentChatPage } from './modules/agent-chat';
 import { AgentToolListPage } from './modules/agent-tools';
@@ -113,6 +114,7 @@ function AppContent() {
           { name: 'settings', list: '/settings' },
           { name: 'system', list: '/system' },
           { name: 'agentProfile', list: '/agent-profiles' },
+          { name: 'agentPipeline', list: '/agent-pipelines' },
           { name: 'llmConfig', list: '/llm-configs' },
         ]}
       >
@@ -142,6 +144,7 @@ function AppContent() {
             <Route path="copilot-tasks" element={<CopilotTaskListPage />} />
             <Route path="knowledge" element={<KnowledgeListPage />} />
             <Route path="agent-profiles" element={<AgentProfileListPage />} />
+            <Route path="agent-pipelines" element={<AgentPipelineListPage />} />
             <Route path="llm-configs" element={<LlmConfigListPage />} />
             <Route path="coupon-templates" element={<CouponTemplateListPage />} />
             <Route path="coupon-records" element={<CouponRecordListPage />} />

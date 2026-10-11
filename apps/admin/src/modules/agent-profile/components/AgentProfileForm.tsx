@@ -1,4 +1,4 @@
-import { Form, Input, Select, Spin } from 'antd';
+import { Form, Input, InputNumber, Select, Space, Spin } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
 import { useQuery } from '@tanstack/react-query';
 import { AgentProfileSceneKeySchema } from '@wesale/shared';
@@ -18,6 +18,8 @@ const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
     contact_tags: '用户画像标签',
     moment_post: '朋友圈文案',
     boss_insight: '经营洞察助手',
+    customer_profile: '客户画像',
+    kf_query_fix: '客服检索查询改写',
   }[value],
 }));
 
@@ -28,8 +30,75 @@ const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
  * - thinkingEnabled：思考开关（推理模型思考会消耗输出预算）
  * - llmModel：关联 LLM 后从其 /models 拉取模型列表下拉选择；未关联时手填
  */
+/** 工具循环预算覆盖的双输入控件（null = 场景默认值；两框全空 → null） */
+function LoopParamsControl({
+  value,
+  onChange,
+}: {
+  value?: { maxTurns?: number; totalTimeoutMs?: number } | null;
+  onChange?: (v: { maxTurns?: number; totalTimeoutMs?: number } | null) => void;
+}) {
+  const emit = (patch: { maxTurns?: number; totalTimeoutMs?: number }) => {
+    const merged = { ...value, ...patch };
+    const cleaned: { maxTurns?: number; totalTimeoutMs?: number } = {};
+    if (merged.maxTurns != null) cleaned.maxTurns = merged.maxTurns;
+    if (merged.totalTimeoutMs != null) cleaned.totalTimeoutMs = merged.totalTimeoutMs;
+    onChange?.(Object.keys(cleaned).length ? cleaned : null);
+  };
+  return (
+    <Space size="middle" wrap>
+      <span>
+        轮数上限{' '}
+        <InputNumber
+          min={1}
+          max={10}
+          precision={0}
+          style={{ width: 90 }}
+          placeholder="默认"
+          value={value?.maxTurns}
+          onChange={(v) => emit({ maxTurns: v ?? undefined })}
+        />
+      </span>
+      <span>
+        总时限(ms){' '}
+        <InputNumber
+          min={5000}
+          max={300000}
+          step={1000}
+          style={{ width: 130 }}
+          placeholder="默认"
+          value={value?.totalTimeoutMs}
+          onChange={(v) => emit({ totalTimeoutMs: v ?? undefined })}
+        />
+      </span>
+    </Space>
+  );
+}
+
+/** 消费工具循环的场景（其余场景不展示工具配置字段） */
+const TOOL_LOOP_SCENES = ['kf_reception', 'boss_insight'];
+
 export function AgentProfileForm({ form, isEdit }: FormProps) {
   const llmConfigId = useWatch('llmConfigId', form);
+  // sceneKey 字段在编辑态被 showOnlyInCreate 卸载，useWatch 不可靠 → store 直读兜底
+  const sceneKey = useWatch('sceneKey', form) ?? form.getFieldValue('sceneKey');
+  const showToolFields = sceneKey === 'kf_reception' || sceneKey === 'boss_insight';
+
+  // 工具清单数据源：kf_reception 用 KF 注册表，boss_insight 用 boss 注册表（agentTools.getMany scope）
+  const toolsScope = sceneKey === 'kf_reception' ? 'kf' : 'boss';
+  const toolsQuery = useQuery({
+    queryKey: ['agentTools', 'getMany', toolsScope],
+    queryFn: async () => {
+      const res: any = await (getTrpcClient() as any).agentTools.getMany.query({
+        scope: toolsScope,
+      });
+      return ((res?.items ?? []) as Array<{ name: string; label: string }>).map((t) => ({
+        value: t.name,
+        label: `${t.label}（${t.name}）`,
+      }));
+    },
+    enabled: showToolFields,
+  });
 
   // 关联 LLM 变化 → 拉取该接入的模型列表（llmConfig.listModels，Bearer 该记录 apiKey）。
   // 数据完全由 llmConfigId 派生（queryKey 缓存隔离 + enabled 门控），无 effect/setState。
@@ -60,7 +129,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
       showOnlyInCreate: true,
       options: SCENE_KEY_OPTIONS,
       tooltip:
-        '程序寻址键（新增场景需后端先扩枚举）：kf_reception 客服接待 / kf_intent 客服意图分类 / kf_handoff 客服转接交接摘要 / welcome_msg 加好友欢迎语 / copilot_copy 侧边栏话术生成 / contact_tags 用户画像标签 / moment_post 朋友圈文案 / boss_insight 经营洞察助手',
+        '程序寻址键（新增场景需后端先扩枚举）：kf_reception 客服接待 / kf_intent 客服意图分类 / kf_handoff 客服转接交接摘要 / welcome_msg 加好友欢迎语 / copilot_copy 侧边栏话术生成 / contact_tags 用户画像标签 / moment_post 朋友圈文案 / boss_insight 经营洞察助手 / customer_profile 客户画像 / kf_query_fix 客服检索查询改写',
     },
     {
       key: 'name',
@@ -179,6 +248,51 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
       precision: 1,
       tooltip: '留空使用场景默认值（接待 0.7 / 话术 0.7 / 标签 0.5 / 跟进 0.8；0-2 越高越发散）',
     },
+    ...(showToolFields
+      ? [
+          {
+            key: 'tools',
+            label: '工具白名单',
+            type: 'custom',
+            render: () => (
+              <Form.Item
+                name="tools"
+                label="工具白名单"
+                tooltip={`限制本场景 AI 可调用的业务查询工具；未修改时保持「不限」。注意：显式清空全部后保存 = 全禁工具（客服将走单次生成，不再查实时数据）。当前注册表：${toolsScope === 'kf' ? 'KF 顾客自助查询' : '经营洞察'}`}
+                getValueFromEvent={(v: string[] | undefined) => ({ allow: v ?? [] })}
+                getValueProps={(v: { allow?: string[] } | null | undefined) => ({
+                  value: v?.allow ?? [],
+                })}
+              >
+                <Select
+                  mode="multiple"
+                  allowClear
+                  loading={toolsQuery.isPending}
+                  placeholder="不选 = 不限制（全部工具）"
+                  options={toolsQuery.data ?? []}
+                  filterOption={(input, option) =>
+                    (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+                  }
+                />
+              </Form.Item>
+            ),
+          },
+          {
+            key: 'loopParams',
+            label: '循环预算',
+            type: 'custom',
+            render: () => (
+              <Form.Item
+                name="loopParams"
+                label="循环预算"
+                tooltip="工具循环轮数与总时限覆盖；留空用场景默认（接待 3 轮/30s，洞察 6 轮/90s）。客服场景有硬上限（5 轮/60s），配置超出会被收紧"
+              >
+                <LoopParamsControl />
+              </Form.Item>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return <StandardForm form={form} isEdit={isEdit} fields={fields} />;

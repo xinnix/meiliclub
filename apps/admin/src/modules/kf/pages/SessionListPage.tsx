@@ -5,7 +5,7 @@ import { SearchOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
-import { SessionStateTag, IntentLevelTag } from '../components/SessionStateTag';
+import { SessionStateTag, IntentLevelTag, KfServiceStateTag } from '../components/SessionStateTag';
 
 interface Session {
   id: string;
@@ -13,6 +13,7 @@ interface Session {
   openKfId: string;
   state: string;
   intentLevel: string;
+  kfServiceState?: number | null;
   turnCount: number;
   lastActiveAt: string;
   contact?: {
@@ -85,7 +86,13 @@ export const SessionListPage = () => {
       render: (id: string) => id?.slice(-12) || '-',
     },
     {
-      title: '状态',
+      title: '接待状态',
+      dataIndex: 'kfServiceState',
+      width: 110,
+      render: (state: number | null | undefined) => <KfServiceStateTag state={state} />,
+    },
+    {
+      title: '销售阶段',
       dataIndex: 'state',
       width: 100,
       render: (state: string) => <SessionStateTag state={state} />,

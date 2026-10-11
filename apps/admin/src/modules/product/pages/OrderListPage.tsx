@@ -32,6 +32,7 @@ interface OrderRecord {
   wechatShippingError?: string | null;
   product?: { id: string; name: string; coverImage?: string };
   gift?: { id: string; name: string; coverImage?: string };
+  items?: { id: string; quantity: number; product?: { id: string; name: string } | null }[];
   contact?: { id: string; nickname?: string; avatarUrl?: string };
   [key: string]: unknown;
 }
@@ -48,7 +49,18 @@ const columns: ColumnType<OrderRecord>[] = [
     title: '商品/礼品',
     key: 'item',
     width: 160,
-    render: (_: unknown, record: OrderRecord) => record.product?.name || record.gift?.name || '-',
+    render: (_: unknown, record: OrderRecord) => {
+      const first = record.items?.[0]?.product?.name ?? record.product?.name ?? record.gift?.name;
+      if (!first) return '-';
+      if ((record.items?.length ?? 0) > 1) {
+        return (
+          <span>
+            {first} <Tag style={{ marginLeft: 4 }}>+{record.items!.length - 1}</Tag>
+          </span>
+        );
+      }
+      return first;
+    },
   },
   {
     title: '来源',

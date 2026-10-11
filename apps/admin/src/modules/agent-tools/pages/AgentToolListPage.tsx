@@ -1,13 +1,13 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Card, Input, Space, Table, Tag, Typography } from 'antd';
+import { Card, Input, Segmented, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
 /**
- * 工具清单（只读内省）：展示 agent-runtime 注册的业务工具。
- * 工具由代码定义（非配置实体），此处供「AI 能力配置」侧查看 boss agent 能查什么、参数是什么。
+ * 工具清单（只读内省）：展示各注册表登记的业务工具（boss = 经营洞察 / kf = 客服顾客自助查询）。
+ * 工具由代码定义（非配置实体），此处供「AI 能力配置」侧查看各场景 agent 能查什么、参数是什么。
  * 非 CRUD 数据页，豁免 StandardListPage（无 resource/增删改语义，与 Dashboard 同类）。
  */
 
@@ -32,12 +32,19 @@ function paramRows(parameters: Record<string, any>) {
   }));
 }
 
+/** 注册表实例（后端 DI 隔离的两个 ToolRegistryService） */
+const SCOPES = [
+  { value: 'boss', label: '经营洞察工具' },
+  { value: 'kf', label: '客服自助查询工具' },
+] as const;
+
 export function AgentToolListPage() {
   const [search, setSearch] = useState('');
+  const [scope, setScope] = useState<'boss' | 'kf'>('boss');
 
   const tools = useQuery({
-    queryKey: ['agentTools', 'getMany', search],
-    queryFn: () => trpc.agentTools.getMany.query(search ? { search } : undefined),
+    queryKey: ['agentTools', 'getMany', scope, search],
+    queryFn: () => trpc.agentTools.getMany.query({ scope, ...(search ? { search } : {}) }),
   });
 
   const columns: ColumnsType<ToolRecord> = useMemo(
@@ -76,18 +83,25 @@ export function AgentToolListPage() {
     <Card
       title="工具清单"
       extra={
-        <Input.Search
-          placeholder="搜索工具名/用途"
-          allowClear
-          style={{ width: 260 }}
-          onSearch={(v) => setSearch(v)}
-        />
+        <Space>
+          <Segmented
+            options={SCOPES.map((s) => ({ value: s.value as string, label: s.label }))}
+            value={scope}
+            onChange={(v) => setScope(v as 'boss' | 'kf')}
+          />
+          <Input.Search
+            placeholder="搜索工具名/用途"
+            allowClear
+            style={{ width: 220 }}
+            onSearch={(v) => setSearch(v)}
+          />
+        </Space>
       }
     >
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        以下是「经营洞察助手」可调用的业务查询工具（代码定义，只读）。AI
-        回答经营问题前会先调用这些工具查真实数据；
-        数据口径与后台对应页面一致（如销售概览与工作台同源）。
+        {scope === 'boss'
+          ? '「经营洞察助手」可调用的业务查询工具（代码定义，只读）。AI 回答经营问题前会先调用这些工具查真实数据；数据口径与后台对应页面一致（如销售概览与工作台同源）。'
+          : '微信客服接待可调用的顾客本人自助查询工具（代码定义，只读）。顾客身份由系统从会话链路服务端绑定注入，AI 无法查询其他顾客数据。'}
       </Typography.Paragraph>
       <Table<ToolRecord>
         rowKey="name"

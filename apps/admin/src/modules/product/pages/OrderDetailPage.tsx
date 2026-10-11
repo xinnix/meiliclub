@@ -1,6 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useOne, useUpdate, useInvalidate } from '@refinedev/core';
-import { Card, Descriptions, Button, Spin, Typography, Tag, message, Space } from 'antd';
+import { Card, Descriptions, Button, Spin, Typography, Tag, message, Space, Table } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { OrderStatusTag } from '../components/OrderStatusTag';
 
@@ -177,6 +177,35 @@ export function OrderDetailPage() {
               {order.paidTransactionId || '-'}
             </Descriptions.Item>
           </Descriptions>
+        </Card>
+      )}
+
+      {order.items?.length > 1 && (
+        <Card title="商品明细" style={{ marginBottom: 16 }}>
+          <Table
+            size="small"
+            pagination={false}
+            rowKey="id"
+            dataSource={order.items}
+            columns={[
+              { title: '商品名称', dataIndex: ['product', 'name'], key: 'name' },
+              {
+                title: '单价',
+                dataIndex: 'unitPriceFen',
+                key: 'unitPriceFen',
+                width: 120,
+                render: (val: number) => `¥${(val / 100).toFixed(2)}`,
+              },
+              { title: '数量', dataIndex: 'quantity', key: 'quantity', width: 80 },
+              {
+                title: '小计',
+                dataIndex: 'totalAmountFen',
+                key: 'totalAmountFen',
+                width: 120,
+                render: (val: number) => `¥${(val / 100).toFixed(2)}`,
+              },
+            ]}
+          />
         </Card>
       )}
 
