@@ -2,6 +2,7 @@
 import type { MallProduct } from '@/api/mall'
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
+import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
 
 definePage({
@@ -30,14 +31,28 @@ onLoad(async (options: any) => {
   }
 })
 
-function buyNow() {
-  if (!product.value) return
-
+/** 登录守卫：未登录跳登录页（登录后返回本页） */
+function requireLogin(): boolean {
   if (!uni.getStorageSync('token')) {
     uni.navigateTo({ url: '/pages/login' })
-    return
+    return false
   }
+  return true
+}
+
+function buyNow() {
+  if (!product.value || !requireLogin()) return
   uni.navigateTo({ url: `/pages/order/confirm/index?slug=${product.value.slug}` })
+}
+
+async function addToCart() {
+  if (!product.value || !requireLogin()) return
+  try {
+    await cartApi.add({ productId: product.value.id })
+    uni.showToast({ title: '已加入购物车', icon: 'success' })
+  } catch (error: any) {
+    uni.showToast({ title: error?.message || '加入购物车失败', icon: 'none' })
+  }
 }
 </script>
 
@@ -82,8 +97,11 @@ function buyNow() {
         </view>
       </view>
 
-      <!-- 底部购买栏 -->
+      <!-- 底部购买栏：加购 + 立即购买 -->
       <view class="bottom-bar">
+        <view class="cart-btn" @tap="addToCart">
+          <text class="cart-btn-text"> 加入购物车 </text>
+        </view>
         <view class="buy-btn" @tap="buyNow">
           <text class="buy-btn-text"> 立即购买 </text>
         </view>
@@ -113,13 +131,38 @@ function buyNow() {
   bottom: 0;
   left: 0;
   right: 0;
+  display: flex;
+  gap: 20rpx;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
   border-top: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
+.cart-btn {
+  height: 88rpx;
+  flex: 1;
+  background: transparent;
+  border: 2rpx solid #c4737e;
+  border-radius: 44rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:active {
+    transform: scale(0.98);
+    opacity: 0.85;
+  }
+}
+
+.cart-btn-text {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #c4737e;
+}
+
 .buy-btn {
   height: 88rpx;
+  flex: 1;
   background: #c4737e;
   border-radius: 44rpx;
   display: flex;

@@ -46,9 +46,11 @@ export const API_ENDPOINTS = {
   articles: '/articles',
   articleDetail: (id: string) => `/articles/${id}`,
 
-  // 商城（地址/订单/支付）
+  // 商城（地址/购物车/订单/支付）
   mallAddresses: '/mall/addresses',
   mallAddressDetail: (id: string) => `/mall/addresses/${id}`,
+  mallCart: '/mall/cart',
+  mallCartDetail: (id: string) => `/mall/cart/${id}`,
   mallOrders: '/mall/orders',
   mallOrderDetail: (orderNo: string) => `/mall/orders/${orderNo}`,
   mallOrderClaim: (orderNo: string) => `/mall/orders/${orderNo}/claim`,

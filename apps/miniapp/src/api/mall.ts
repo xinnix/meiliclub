@@ -67,6 +67,15 @@ export type OrderSource =
   | 'POINTS_REDEEM'
   | 'COUPON_REDEEM'
 
+export interface MallOrderItem {
+  id: string
+  productId: string
+  quantity: number
+  unitPriceFen: number
+  totalAmountFen: number
+  product?: Pick<MallProduct, 'id' | 'name' | 'slug' | 'coverImage' | 'priceFen'>
+}
+
 export interface MallOrder {
   id: string
   orderNo: string
@@ -86,6 +95,7 @@ export interface MallOrder {
   confirmedAt?: string | null
   product?: Pick<MallProduct, 'id' | 'name' | 'slug' | 'coverImage'>
   gift?: { id: string; name: string; coverImage?: string }
+  items?: MallOrderItem[]
   addressSnapshot?: AddressSnapshot
 }
 
@@ -138,8 +148,12 @@ export const mallApi = {
   deleteAddress: (id: string) => http.delete<{ id: string }>(API_ENDPOINTS.mallAddressDetail(id)),
 
   // ─── 订单 ───
-  createOrder: (data: { productId: string; addressId: string; quantity?: number }) =>
-    http.post<MallOrder>(API_ENDPOINTS.mallOrders, data),
+  createOrder: (data: {
+    productId?: string
+    addressId: string
+    quantity?: number
+    items?: { productId: string; quantity: number }[]
+  }) => http.post<MallOrder>(API_ENDPOINTS.mallOrders, data),
   listOrders: (params?: { page?: number; limit?: number; status?: OrderStatus }) =>
     http.get<MallOrder[]>(API_ENDPOINTS.mallOrders, params),
   getOrder: (orderNo: string) => http.get<MallOrder>(API_ENDPOINTS.mallOrderDetail(orderNo)),

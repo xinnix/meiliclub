@@ -26,6 +26,23 @@ const page = ref(1)
 const totalPages = ref(1)
 const loading = ref(false)
 
+/** 多商品合单显示首商品名 + 件数概要；单商品/存量单回落 gift/product 名 */
+function displayName(order: MallOrder): string {
+  const items = order.items ?? []
+  const first = items[0]?.product?.name ?? order.gift?.name ?? order.product?.name
+  if (!first) return '商品已下架'
+  return items.length > 1 ? `${first} 等${items.length}件商品` : first
+}
+
+function firstCover(order: MallOrder): string {
+  return (
+    order.items?.[0]?.product?.coverImage ||
+    order.gift?.coverImage ||
+    order.product?.coverImage ||
+    '/static/logo-mark.png'
+  )
+}
+
 onShow(() => {
   reload()
 })
@@ -144,14 +161,10 @@ function openDetail(order: MallOrder) {
         </view>
 
         <view class="mt-3 flex gap-3">
-          <image
-            class="h-120rpx w-120rpx rounded-lg"
-            :src="order.gift?.coverImage || order.product?.coverImage || '/static/logo-mark.png'"
-            mode="aspectFill"
-          />
+          <image class="h-120rpx w-120rpx rounded-lg" :src="firstCover(order)" mode="aspectFill" />
           <view class="flex-1">
             <text class="block text-base text-on-surface font-bold">
-              {{ order.gift?.name || order.product?.name || '商品已下架' }}
+              {{ displayName(order) }}
             </text>
             <text v-if="order.source === 'POINTS_REDEEM'" class="redeem-badge"> 积分兑换 </text>
             <text class="mt-1 block text-xs text-on-surface-variant">

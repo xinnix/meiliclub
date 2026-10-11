@@ -212,7 +212,35 @@ function confirmReceipt() {
       </view>
 
       <!-- 商品卡 -->
-      <view class="card mt-3 rounded-xl p-4">
+      <!-- 多商品明细（存量单无 items 回落单商品卡） -->
+      <view v-if="order.items?.length" class="card mt-3 rounded-xl p-4">
+        <view
+          v-for="item in order.items"
+          :key="item.id"
+          class="flex gap-3"
+          :class="{ 'mt-3': item.id !== order.items![0].id }"
+        >
+          <image
+            class="h-120rpx w-120rpx rounded-lg"
+            :src="item.product?.coverImage || '/static/logo-mark.png'"
+            mode="aspectFill"
+          />
+          <view class="flex-1">
+            <view class="flex items-start justify-between gap-3">
+              <text class="block flex-1 text-base text-on-surface font-bold">
+                {{ item.product?.name ?? '商品' }}
+              </text>
+              <text class="text-base text-on-surface"> ¥{{ formatPrice(item.unitPriceFen) }} </text>
+            </view>
+            <view class="mt-1 flex items-center justify-between">
+              <text v-if="order.source === 'POINTS_REDEEM'" class="redeem-badge"> 积分兑换 </text>
+              <text class="ml-auto text-sm text-on-surface-variant"> ×{{ item.quantity }} </text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view v-else class="card mt-3 rounded-xl p-4">
         <view class="flex gap-3">
           <image
             class="h-120rpx w-120rpx rounded-lg"
@@ -250,7 +278,11 @@ function confirmReceipt() {
             ¥{{ formatPrice(order.totalAmountFen) }}
           </text>
         </view>
-        <view v-if="order.source !== 'POINTS_REDEEM' && order.quantity > 1" class="info-row mt-2">
+        <!-- 单价 × 数量 仅存量单商品卡展示（多商品明细已含单价数量） -->
+        <view
+          v-if="order.source !== 'POINTS_REDEEM' && !order.items?.length && order.quantity > 1"
+          class="info-row mt-2"
+        >
           <text class="info-label">单价 × 数量</text>
           <text class="info-value"
             >¥{{ formatPrice(order.unitPriceFen) }} × {{ order.quantity }}</text

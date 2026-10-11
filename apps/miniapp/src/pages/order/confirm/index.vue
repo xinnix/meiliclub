@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { MallAddress, MallOrder, MallProduct } from '@/api/mall'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { cartApi } from '@/api/cart'
 import { formatPrice, mallApi, ORDER_STATUS_TEXT, productApi } from '@/api/mall'
 
 definePage({
@@ -11,12 +12,15 @@ definePage({
   },
 })
 
-// create：从商品详情发起下单；pay：KF 卡片/待支付订单直达（orderNo）
-const mode = ref<'create' | 'pay'>('create')
+// create：从商品详情发起下单（单商品）；create-cart：从购物车结算（多商品）；
+// pay：KF 卡片/待支付订单直达（orderNo）
+const mode = ref<'create' | 'create-cart' | 'pay'>('create')
 const slug = ref('')
 const orderNo = ref('')
+const fromCartIds = ref<string[]>([])
 
 const product = ref<MallProduct | null>(null)
+const cartItems = ref<{ cartId: string; product: MallProduct; quantity: number }[]>([])
 const order = ref<MallOrder | null>(null)
 const addresses = ref<MallAddress[]>([])
 const selectedAddress = ref<MallAddress | null>(null)
@@ -27,10 +31,21 @@ const errorMsg = ref('')
 // onShow 首次完整初始化；返回时静默刷新地址（保留已选，新建地址可见）
 const inited = ref(false)
 
+const totalFen = computed(() => {
+  if (mode.value === 'create-cart') {
+    return cartItems.value.reduce((sum, i) => sum + i.product.priceFen * i.quantity, 0)
+  }
+  if (mode.value === 'create') return (product.value?.priceFen ?? 0) * quantity.value
+  return order.value?.totalAmountFen ?? 0
+})
+
 onLoad((options: any) => {
   if (options?.orderNo) {
     mode.value = 'pay'
     orderNo.value = options.orderNo
+  } else if (options?.cart) {
+    mode.value = 'create-cart'
+    fromCartIds.value = options.ids ? String(options.ids).split(',') : []
   } else if (options?.slug) {
     mode.value = 'create'
     slug.value = options.slug
@@ -52,7 +67,7 @@ onShow(() => {
 })
 
 async function refreshAddresses() {
-  if (mode.value !== 'create') return
+  if (mode.value === 'pay') return
   try {
     const addressRes = await mallApi.listAddresses()
     addresses.value = addressRes.data || []
@@ -75,6 +90,20 @@ async function init() {
         mallApi.listAddresses(),
       ])
       product.value = productRes.data
+      addresses.value = addressRes.data || []
+      selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
+    } else if (mode.value === 'create-cart') {
+      const [cartRes, addressRes] = await Promise.all([cartApi.list(), mallApi.listAddresses()])
+      const all = cartRes.data || []
+      const picked = fromCartIds.value.length
+        ? all.filter((i) => fromCartIds.value.includes(i.id))
+        : all
+      cartItems.value = picked
+        .filter((i) => i.product && i.product.status === 'ACTIVE')
+        .map((i) => ({ cartId: i.id, product: i.product!, quantity: i.quantity }))
+      if (!cartItems.value.length) {
+        errorMsg.value = '所选商品已下架或购物车为空'
+      }
       addresses.value = addressRes.data || []
       selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
     } else {
@@ -110,6 +139,13 @@ function changeQuantity(delta: number) {
   if (next >= 1 && next <= 99) quantity.value = next
 }
 
+/** 购物车结算模式：数量只调本地提交值（购物车行以支付成功清理为准） */
+function changeCartQuantity(index: number, delta: number) {
+  const item = cartItems.value[index]
+  const next = item.quantity + delta
+  if (next >= 1 && next <= 99) item.quantity = next
+}
+
 async function payOrder(payOrderNo: string) {
   submitting.value = true
   try {
@@ -127,6 +163,10 @@ async function payOrder(payOrderNo: string) {
         fail: (err: any) => reject(err),
       } as any)
     })
+    // 支付成功：清理购物车中已购项（best-effort；取消支付则保留，可从订单列表续付）
+    if (fromCartIds.value.length) {
+      fromCartIds.value.forEach((id) => cartApi.remove(id).catch(() => {}))
+    }
     uni.redirectTo({ url: `/pages/order/result?orderNo=${payOrderNo}&status=success` })
   } catch (error: any) {
     if (error?.errMsg?.includes('cancel')) {
@@ -152,10 +192,14 @@ async function submitOrder() {
 
   submitting.value = true
   try {
+    // 购物车结算（多商品）/ 详情直购（单商品）共用 items 入参
+    const items =
+      mode.value === 'create-cart'
+        ? cartItems.value.map((i) => ({ productId: i.product.id, quantity: i.quantity }))
+        : [{ productId: product.value!.id, quantity: quantity.value }]
     const res = await mallApi.createOrder({
-      productId: product.value!.id,
+      items,
       addressId: selectedAddress.value.id,
-      quantity: quantity.value,
     })
     await payOrder(res.data.orderNo)
   } catch (error: any) {
@@ -236,6 +280,37 @@ function goOrders() {
           </view>
         </template>
 
+        <!-- 购物车结算：多商品明细行 -->
+        <template v-else-if="mode === 'create-cart'">
+          <view
+            v-for="(item, idx) in cartItems"
+            :key="item.cartId"
+            class="flex gap-3"
+            :class="{ 'mt-3': idx > 0 }"
+          >
+            <image
+              class="h-140rpx w-140rpx rounded-lg"
+              :src="item.product.coverImage || '/static/logo-mark.png'"
+              mode="aspectFill"
+            />
+            <view class="flex-1">
+              <text class="block text-base text-on-surface font-bold">{{ item.product.name }}</text>
+              <text class="mt-1 block text-sm text-primary font-bold">
+                ¥{{ formatPrice(item.product.priceFen) }}
+              </text>
+            </view>
+            <view class="stepper">
+              <view class="step-btn" @tap="changeCartQuantity(idx, -1)">
+                <text> − </text>
+              </view>
+              <text class="step-num">{{ item.quantity }}</text>
+              <view class="step-btn" @tap="changeCartQuantity(idx, 1)">
+                <text> + </text>
+              </view>
+            </view>
+          </view>
+        </template>
+
         <template v-else-if="order">
           <view class="flex items-center justify-between">
             <text class="text-base text-on-surface font-bold"> 订单 {{ order.orderNo }} </text>
@@ -246,7 +321,25 @@ function goOrders() {
               {{ ORDER_STATUS_TEXT[order.status] }}
             </text>
           </view>
-          <view v-if="order.product" class="mt-3 flex gap-3">
+          <!-- 多商品明细；存量单（无 items）回落单商品渲染 -->
+          <view v-if="order.items?.length" class="mt-1">
+            <view v-for="item in order.items" :key="item.id" class="mt-3 flex gap-3">
+              <image
+                class="h-140rpx w-140rpx rounded-lg"
+                :src="item.product?.coverImage || '/static/logo-mark.png'"
+                mode="aspectFill"
+              />
+              <view class="flex-1">
+                <text class="block text-base text-on-surface font-bold">
+                  {{ item.product?.name ?? '商品' }}
+                </text>
+                <text class="mt-1 block text-sm text-on-surface-variant">
+                  ¥{{ formatPrice(item.unitPriceFen) }} ×{{ item.quantity }}
+                </text>
+              </view>
+            </view>
+          </view>
+          <view v-else-if="order.product" class="mt-3 flex gap-3">
             <image
               class="h-140rpx w-140rpx rounded-lg"
               :src="order.product.coverImage || '/static/logo-mark.png'"
@@ -278,14 +371,7 @@ function goOrders() {
       <view class="card mx-4 mt-4 rounded-xl p-4">
         <view class="flex items-center justify-between">
           <text class="text-sm text-on-surface-variant"> 合计 </text>
-          <text class="text-xl text-primary font-extrabold">
-            ¥{{
-              formatPrice(
-                (mode === 'create' ? (product?.priceFen ?? 0) : (order?.totalAmountFen ?? 0)) *
-                  (mode === 'create' ? quantity : 1),
-              )
-            }}
-          </text>
+          <text class="text-xl text-primary font-extrabold"> ¥{{ formatPrice(totalFen) }} </text>
         </view>
       </view>
 
@@ -293,7 +379,7 @@ function goOrders() {
       <view class="bottom-bar">
         <view class="pay-btn" :class="{ disabled: submitting }" @tap="submitOrder">
           <text class="pay-btn-text">
-            {{ submitting ? '处理中...' : mode === 'create' ? '提交订单并支付' : '立即支付' }}
+            {{ submitting ? '处理中...' : mode === 'pay' ? '立即支付' : '提交订单并支付' }}
           </text>
         </view>
       </view>
