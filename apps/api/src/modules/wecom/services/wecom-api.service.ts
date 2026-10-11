@@ -81,6 +81,16 @@ export class WecomApiService {
   }
 
   /**
+   * 批量获取微信客服访客基本信息（含 unionid，需企业绑定微信开放平台）
+   * POST /cgi-bin/kf/customer/batchget
+   */
+  async getKfCustomers(accessToken: string, externalUserids: string[]): Promise<any> {
+    return this.post(`${WECOM_API_BASE}/kf/customer/batchget?access_token=${accessToken}`, {
+      external_userid_list: externalUserids,
+    });
+  }
+
+  /**
    * 获取客服账号的接待人员列表（含实时接待状态）
    * GET /cgi-bin/kf/servicer/list
    * 返回 servicer_list: [{ userid, status }]，status: 1=接待中 0=停止接待

@@ -6,6 +6,7 @@ import { WecomConfigService } from './services/wecom-config.service';
 import { WecomMessageService } from './services/wecom-message.service';
 import { WecomEventService } from './services/wecom-event.service';
 import { ExternalContactService } from './services/external-contact.service';
+import { OneidMergeService } from './services/oneid-merge.service';
 import { ContactWayService } from './services/contact-way.service';
 import { WelcomeMessageService } from './services/welcome-message.service';
 import { RedisService } from '../../shared/services/redis.service';
@@ -21,6 +22,7 @@ import { AgentResolverService } from '../../shared/services/agent-resolver.servi
     WecomMessageService,
     WecomEventService,
     ExternalContactService,
+    OneidMergeService,
     ContactWayService,
     WelcomeMessageService,
     AgentResolverService,
@@ -32,6 +34,7 @@ import { AgentResolverService } from '../../shared/services/agent-resolver.servi
     WecomCryptoService,
     WecomConfigService,
     ExternalContactService,
+    OneidMergeService,
     ContactWayService,
   ],
 })

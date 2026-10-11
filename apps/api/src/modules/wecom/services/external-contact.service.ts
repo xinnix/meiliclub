@@ -3,6 +3,7 @@ import { Prisma } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from './wecom-api.service';
+import { OneidMergeService } from './oneid-merge.service';
 import { WelcomeMessageService } from './welcome-message.service';
 
 interface LiveCodeRecord {
@@ -33,6 +34,7 @@ export class ExternalContactService {
     private readonly settings: SettingsService,
     private readonly wecomApi: WecomApiService,
     private readonly welcomeMessage: WelcomeMessageService,
+    private readonly oneidMerge: OneidMergeService,
   ) {}
 
   async handleChangeEvent(
@@ -108,6 +110,13 @@ export class ExternalContactService {
         },
       });
     });
+
+    // OneID 归并（fire-and-forget）：拉客户详情写 unionid + 按小程序 User 归并，失败不阻断回调
+    void this.oneidMerge
+      .syncExternalContact(config.corpId, externalUserId)
+      .catch((err: Error) =>
+        this.logger.warn(`OneID 归并失败（不阻断归因）: ${externalUserId} ${err.message}`),
+      );
 
     // 企微原生 mark_tags 双写（尽力而为，失败降级 log 不阻断回调）
     if (liveCode && autoTags.length) {

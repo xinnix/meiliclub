@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
+import { OneidMergeService } from '../../wecom/services/oneid-merge.service';
 import { SidebarTagsService, TagItem } from './sidebar-tags.service';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class SidebarProfileService {
     private readonly wecomApi: WecomApiService,
     private readonly tagsService: SidebarTagsService,
     private readonly settings: SettingsService,
+    private readonly oneidMerge: OneidMergeService,
   ) {}
 
   /**
@@ -50,8 +52,17 @@ export class SidebarProfileService {
 
     if (!contact) throw new NotFoundException('客户画像创建失败');
 
-    // 企微客户详情软校验（quarantine：API 不可用/未配置不阻断，失败仅告警）
+    // OneID 归并（unionid 桥接）：企微好友详情自带 unionid；未加好友的 KF 访客
+    // 走 kf/customer/batchget 兜底（contact.unionId 缺失才调，拿到即落库缓存）
     const external = await this.fetchExternalDetail(externalUserId, member.corpId);
+    let unionId = external?.unionId ?? contact.unionId ?? null;
+    if (!unionId) {
+      unionId = await this.oneidMerge.fetchKfUnionId(member.corpId, externalUserId);
+    }
+    const mergedUserId = await this.oneidMerge.applyMerge(contact.id, unionId);
+    if (mergedUserId && mergedUserId !== contact.userId) {
+      contact = { ...contact, userId: mergedUserId }; // 归并当次请求即联出订单
+    }
 
     // OneID 打通后联出小程序用户完整订单历史
     const user = contact.userId
@@ -152,7 +163,7 @@ export class SidebarProfileService {
     return [...map.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
-  /** 企微客户详情补充（name/avatar）；未配置 secret 或 API 失败时降级 null 不阻断 */
+  /** 企微客户详情补充（name/avatar/unionid）；未配置 secret 或 API 失败时降级 null 不阻断 */
   private async fetchExternalDetail(
     externalUserId: string,
     corpId: string,
@@ -160,6 +171,7 @@ export class SidebarProfileService {
     userName?: string | null;
     avatarUrl?: string | null;
     isFollow?: boolean;
+    unionId?: string | null;
   } | null> {
     const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
     if (!secret) return null;
@@ -173,6 +185,7 @@ export class SidebarProfileService {
         userName: info.name ?? null,
         avatarUrl: info.avatar ?? null,
         isFollow: Array.isArray(data?.follow_user) && data.follow_user.length > 0,
+        unionId: info.unionid ?? null,
       };
     } catch (err: any) {
       this.logger.warn(`客户详情软校验失败（降级返回自有画像）: ${externalUserId}`, err.message);
