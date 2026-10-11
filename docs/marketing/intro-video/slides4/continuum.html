@@ -381,6 +381,80 @@
         animation: dotBlink 1.2s ease-in-out infinite both;
       }
 
+      /* 公域引入（v4.1）：左栏来源/身份 mono + 包裹卡 + 归因虚线 */
+      .b3 .srcmono {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        font-family: var(--mono);
+        font-size: 19px;
+        letter-spacing: 0.1em;
+      }
+      .b3 .srcmono .ln {
+        display: flex;
+        gap: 14px;
+        color: var(--mut);
+      }
+      .b3 .srcmono .ln b {
+        font-weight: 400;
+        color: var(--c1);
+      }
+      .b3 .srcmono .ln.hl {
+        color: var(--paper);
+      }
+      .b3 .pcard {
+        position: absolute;
+        left: 560px;
+        top: 810px;
+        width: 330px;
+        padding: 20px 22px;
+        border-radius: 16px;
+        background: rgba(11, 10, 8, 0.94);
+        border: 1px solid rgba(245, 239, 230, 0.16);
+        box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55);
+      }
+      .b3 .pcard .ptag {
+        font-family: var(--mono);
+        font-size: 14px;
+        letter-spacing: 0.16em;
+        color: var(--mut);
+      }
+      .b3 .pcard .prow {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        margin-top: 14px;
+      }
+      .b3 .pcard .qr {
+        display: block;
+        width: 76px;
+        height: 76px;
+        flex: 0 0 auto;
+        border-radius: 7px;
+      }
+      .b3 .pcard .pt {
+        font-size: 24px;
+        font-weight: 600;
+        color: var(--paper);
+      }
+      .b3 .pcard .pline {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(245, 239, 230, 0.1);
+        font-family: var(--mono);
+        font-size: 13px;
+        letter-spacing: 0.12em;
+        color: var(--c1);
+      }
+      .b3 .linkdash {
+        position: absolute;
+        left: 890px;
+        top: 878px;
+        width: 170px;
+        border-top: 2px dashed rgba(224, 138, 99, 0.75);
+        transform-origin: left center;
+      }
+
       /* ============ 节拍 4 · 记住 ============ */
       .b4 {
         --acc: var(--c2);
@@ -481,6 +555,14 @@
         font-family: var(--mono);
         font-size: 18px;
         letter-spacing: 0.1em;
+        color: var(--c2);
+      }
+      .b4 .callout.distilled {
+        top: 1046px;
+        color: var(--paper);
+      }
+      .b4 .callout.distilled i {
+        font-style: normal;
         color: var(--c2);
       }
 
@@ -651,12 +733,12 @@
         width: 800px;
       }
       .b6 .dev {
-        left: 1690px;
-        top: 560px;
-        width: 380px;
+        left: 1500px;
+        top: 372px;
+        width: 360px;
       }
       .b6 .dev .scr {
-        height: 700px;
+        height: 640px;
       }
       .b6 .dev img {
         display: block;
@@ -1098,39 +1180,39 @@
               </div>
             </div>
 
-            <div class="lane a-dockL" style="animation-delay: calc(var(--t1) + 4.7s)">
+            <div class="lane a-dockL" style="animation-delay: calc(var(--t1) + 3.9s)">
               <span class="no">02</span>
               <span class="nm">做了私域</span>
               <div class="track">
-                <span class="rail a-draw" style="animation-delay: calc(var(--t1) + 5s)"></span>
+                <span class="rail a-draw" style="animation-delay: calc(var(--t1) + 4.2s)"></span>
                 <div class="step" style="left: 16%">
-                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 5.4s)"></span>
-                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 5.5s)"
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 4.5s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 4.6s)"
                     >加了好友</span
                   >
                 </div>
                 <div class="step" style="left: 50%">
-                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 6s)"></span>
-                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 6.1s)"
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 5s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 5.1s)"
                     >只会群发优惠券</span
                   >
                 </div>
                 <div class="step bad" style="left: 84%">
-                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 6.8s)"></span>
-                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 6.9s)"
+                  <span class="dm a-pop" style="animation-delay: calc(var(--t1) + 5.5s)"></span>
+                  <span class="cap a-fade" style="animation-delay: calc(var(--t1) + 5.6s)"
                     >关系没有生长</span
                   >
                 </div>
-                <span class="dead a-pop" style="animation-delay: calc(var(--t1) + 7.3s)">×</span>
+                <span class="dead a-pop" style="animation-delay: calc(var(--t1) + 5.9s)">×</span>
               </div>
             </div>
           </div>
 
           <div class="head">
-            <h1 class="h1 a-rise" style="animation-delay: calc(var(--t1) + 7s)">
+            <h1 class="h1 a-rise" style="animation-delay: calc(var(--t1) + 4.4s)">
               两条老路，<br />都没把客户<em
                 class="mark"
-                style="animation-delay: calc(var(--t1) + 7.5s)"
+                style="animation-delay: calc(var(--t1) + 5.2s)"
                 >记住</em
               >。
             </h1>
@@ -1214,17 +1296,18 @@
                 <span class="k">漏接</span>
               </div>
             </div>
-            <p class="note a-rise" style="animation-delay: calc(var(--t3) + 1.4s)">
-              答案来自你自己的知识库——人设、话术、商品口径，一处配置，全场景生效。
-            </p>
+            <div class="srcmono a-rise" style="animation-delay: calc(var(--t3) + 1.4s)">
+              <div class="ln"><b>来源</b>抖音订单 · 包裹卡</div>
+              <div class="ln hl">积分换的不是优惠 · 是身份</div>
+            </div>
           </div>
 
           <div class="dev a-dock" style="animation-delay: calc(var(--t3) + 0.35s)">
             <div class="notch"></div>
             <div class="scr">
               <div class="kf-hd">
-                <div class="t1">微信客服 · 咨询中</div>
-                <div class="t2">AI 接待中 · 首响 0.4s</div>
+                <div class="t1">微信客服 · AI 接待中</div>
+                <div class="t2">来源 · 抖音订单 / 包裹卡</div>
               </div>
               <div class="kf-body">
                 <div class="msg in a-rise" style="animation-delay: calc(var(--t3) + 1.2s)">
@@ -1246,6 +1329,48 @@
               </div>
             </div>
           </div>
+
+          <div class="pcard a-dockL" style="animation-delay: calc(var(--t3) + 0.5s)">
+            <div class="ptag">包裹卡</div>
+            <div class="prow">
+              <svg class="qr" viewBox="0 0 21 21" aria-hidden="true">
+                <rect width="21" height="21" fill="#ffffff" />
+                <g fill="#1c1a17">
+                  <rect x="0" y="0" width="7" height="7" />
+                  <rect x="1" y="1" width="5" height="5" fill="#ffffff" />
+                  <rect x="2" y="2" width="3" height="3" />
+                  <rect x="14" y="0" width="7" height="7" />
+                  <rect x="15" y="1" width="5" height="5" fill="#ffffff" />
+                  <rect x="16" y="2" width="3" height="3" />
+                  <rect x="0" y="14" width="7" height="7" />
+                  <rect x="1" y="15" width="5" height="5" fill="#ffffff" />
+                  <rect x="2" y="16" width="3" height="3" />
+                  <rect x="9" y="0" width="2" height="2" />
+                  <rect x="12" y="2" width="2" height="2" />
+                  <rect x="9" y="4" width="2" height="2" />
+                  <rect x="0" y="9" width="2" height="2" />
+                  <rect x="3" y="9" width="2" height="2" />
+                  <rect x="6" y="9" width="2" height="2" />
+                  <rect x="9" y="9" width="3" height="3" />
+                  <rect x="14" y="9" width="2" height="2" />
+                  <rect x="18" y="9" width="2" height="2" />
+                  <rect x="9" y="13" width="2" height="2" />
+                  <rect x="12" y="15" width="2" height="2" />
+                  <rect x="9" y="18" width="2" height="2" />
+                  <rect x="14" y="14" width="2" height="2" />
+                  <rect x="18" y="14" width="2" height="2" />
+                  <rect x="16" y="18" width="2" height="2" />
+                  <rect x="12" y="18" width="2" height="2" />
+                  <rect x="19" y="19" width="2" height="2" />
+                </g>
+              </svg>
+              <div>
+                <div class="pt">扫码领积分</div>
+              </div>
+            </div>
+            <div class="pline">扫码归因 · 自动打标签</div>
+          </div>
+          <div class="linkdash a-draw" style="animation-delay: calc(var(--t3) + 0.95s)"></div>
         </section>
 
         <!-- ========== 4 · 记住 ========== -->
@@ -1284,7 +1409,10 @@
             人工确认<small>逐条发送 · 系统无自动发送</small>
           </div>
           <div class="callout a-fade" style="animation-delay: calc(var(--t4) + 4s)">
-            三条话术：理性科普 / 感性逼单 / 搭售升级
+            三条话术 · 理性科普 / 感性逼单 / 搭售升级
+          </div>
+          <div class="callout distilled a-fade" style="animation-delay: calc(var(--t4) + 4.4s)">
+            <i>◆</i> 蒸馏自 · 销冠话术库 1,247 条历史对话
           </div>
         </section>
 
