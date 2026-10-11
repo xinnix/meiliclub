@@ -300,6 +300,24 @@ async function main() {
       }),
     ),
 
+    // AgentPipeline CRUD（接待管线；steps 结构由 shared KfPipelineDocSchema 在写入口校验）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'agentpipeline', action } },
+        update: {},
+        create: {
+          resource: 'agentpipeline',
+          action,
+          description: {
+            create: '创建接待管线',
+            read: '查看接待管线',
+            update: '更新接待管线',
+            delete: '删除接待管线',
+          }[action],
+        },
+      }),
+    ),
+
     // LlmConfig CRUD（LLM 接入实体，供 AI 场景选择）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -447,6 +465,11 @@ async function main() {
       create: { resource: 'menu', action: 'agentprofile', description: 'AI 配置菜单' },
     }),
     prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'agentpipeline' } },
+      update: {},
+      create: { resource: 'menu', action: 'agentpipeline', description: '接待管线菜单' },
+    }),
+    prisma.permission.upsert({
       where: { resource_action: { resource: 'menu', action: 'llmconfig' } },
       update: {},
       create: { resource: 'menu', action: 'llmconfig', description: 'LLM 接入菜单' },
@@ -525,9 +548,50 @@ async function main() {
     update: {},
     create: { sceneKey: 'customer_profile', name: '客户画像', enabled: true },
   });
-  console.log(
-    '✅ Seeded agent profiles (kf_reception, welcome_msg, copilot_copy, contact_tags, moment_post, boss_insight, kf_intent, kf_handoff, customer_profile)',
-  );
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'kf_query_fix' },
+    update: {},
+    create: { sceneKey: 'kf_query_fix', name: '客服检索查询改写', enabled: true },
+  });
+  console.log('✅ Seeded agent profiles (…, customer_profile, kf_query_fix)');
+
+  // ============================================
+  // 1.6 AgentPipeline 默认管线（= 内置硬编码流程逐字翻译；结构常量与 shared
+  // KF_DEFAULT_PIPELINE_STEPS 对齐——seed 不依赖 shared 包，改动时两处同步）
+  // update: {} 不覆盖运营已改配置
+  // ============================================
+  console.log('Seeding agent pipelines...');
+  await prisma.agentPipeline.upsert({
+    where: { sceneKey: 'kf_reception' },
+    update: {},
+    create: {
+      sceneKey: 'kf_reception',
+      name: '微信客服接待管线',
+      enabled: true,
+      steps: {
+        steps: [
+          { type: 'intent' },
+          {
+            type: 'branch',
+            cases: [
+              { when: ['OFF_TOPIC'], steps: [{ type: 'offTopicReply' }] },
+              { when: ['SALES'], steps: [{ type: 'productCardReply' }] },
+              {
+                when: ['AFTERSALE', 'UNKNOWN'],
+                steps: [{ type: 'escalate', reasonSource: 'intent' }],
+              },
+            ],
+          },
+          { type: 'queryFix', enabled: false }, // 新能力默认关（等价性优先，验证后在管理端开）
+          { type: 'knowledgeRetrieve' },
+          { type: 'generate', mode: 'toolLoopFirst' },
+          { type: 'deliverReply' },
+          { type: 'persistTurn' },
+        ],
+      },
+    },
+  });
+  console.log('✅ Seeded agent pipelines (kf_reception)');
 
   // ============================================
   // 2. Roles

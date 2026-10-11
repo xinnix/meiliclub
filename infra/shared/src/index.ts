@@ -538,20 +538,33 @@ export const OrderSourceSchema = z.enum([
   'COUPON_REDEEM',
 ]);
 
-export const CreateOrderSchema = z.object({
-  contactId: z.string().min(1, '客户ID不能为空'),
-  productId: z.string().min(1, '产品ID不能为空'),
-  sessionId: z.string().optional(),
-  quantity: z.number().int().min(1).optional().default(1),
-  metadata: z.record(z.string(), z.any()).optional(),
+/** 订单商品明细入参（多商品合单；KF 打包建单 / 小程序购物车结算共用） */
+export const OrderItemInputSchema = z.object({
+  productId: z.string().min(1, '产品不能为空'),
+  quantity: z.number().int().min(1).max(99).optional().default(1),
 });
+export type OrderItemInput = z.infer<typeof OrderItemInputSchema>;
+
+export const CreateOrderSchema = z
+  .object({
+    contactId: z.string().min(1, '客户ID不能为空'),
+    productId: z.string().min(1, '产品ID不能为空').optional(),
+    items: z.array(OrderItemInputSchema).min(1).max(10).optional(),
+    sessionId: z.string().optional(),
+    quantity: z.number().int().min(1).optional().default(1),
+    metadata: z.record(z.string(), z.any()).optional(),
+  })
+  .refine((d) => !!d.productId || !!d.items?.length, { message: '请选择商品' });
 
 // 小程序用户下单（userId 由服务端从 JWT 注入，不收自客户端）
-export const CreateMiniappOrderSchema = z.object({
-  productId: z.string().min(1, '产品ID不能为空'),
-  quantity: z.number().int().min(1).optional().default(1),
-  addressId: z.string().min(1, '请选择收货地址'),
-});
+export const CreateMiniappOrderSchema = z
+  .object({
+    productId: z.string().min(1, '产品ID不能为空').optional(),
+    quantity: z.number().int().min(1).optional().default(1),
+    items: z.array(OrderItemInputSchema).min(1).max(10).optional(),
+    addressId: z.string().min(1, '请选择收货地址'),
+  })
+  .refine((d) => !!d.productId || !!d.items?.length, { message: '请选择商品' });
 
 export const ShipOrderSchema = z.object({
   shipCompany: z.string().min(1, '物流公司不能为空'),
@@ -584,6 +597,19 @@ export const CreateAddressSchema = z.object({
 
 export const UpdateAddressSchema = CreateAddressSchema.partial().extend({
   isDefault: z.boolean().optional(),
+});
+
+// ============================================
+// 购物车 Schemas（小程序端；userId 服务端从 JWT 注入）
+// ============================================
+
+export const CartAddSchema = z.object({
+  productId: z.string().min(1, '产品不能为空'),
+  quantity: z.number().int().min(1).max(99).optional().default(1),
+});
+
+export const CartUpdateQuantitySchema = z.object({
+  quantity: z.number().int().min(1, '数量至少为1').max(99, '数量最多为99'),
 });
 
 // ============================================
@@ -948,7 +974,7 @@ export type CreateLlmConfigPayload = z.input<typeof CreateLlmConfigSchema>;
 // welcome_msg（加好友欢迎语）/
 // copilot_copy（企微侧边栏话术生成：3 策略 + 复购跟进）/ contact_tags（用户画像标签萃取，已被 customer_profile 取代，枚举保留防既有行校验不一致）/
 // moment_post（朋友圈文案生成）/ boss_insight（管理后台经营洞察助手，消费业务工具查询）/
-// customer_profile（客户画像段落生成：随行为自动更新的自然语言记忆）
+// customer_profile（客户画像段落生成：随行为自动更新的自然语言记忆）/ kf_query_fix（客服检索查询改写）
 export const AgentProfileSceneKeySchema = z.enum([
   'kf_reception',
   'kf_intent',
@@ -959,7 +985,22 @@ export const AgentProfileSceneKeySchema = z.enum([
   'moment_post',
   'boss_insight',
   'customer_profile',
+  'kf_query_fix',
 ]);
+
+/** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
+export const AgentToolsConfigSchema = z.object({
+  allow: z.array(z.string().regex(/^[a-z][a-z0-9_]{2,63}$/)).max(32),
+});
+export type AgentToolsConfig = z.infer<typeof AgentToolsConfigSchema>;
+
+/** 工具循环预算覆盖（消费端另有场景 clamp 上限，配置只能收紧不能放大） */
+export const AgentLoopParamsSchema = z.object({
+  maxTurns: z.number().int().min(1).max(10).optional(),
+  totalTimeoutMs: z.number().int().min(5000).max(300_000).optional(),
+  turnTimeoutMs: z.number().int().min(3000).max(60_000).optional(),
+});
+export type AgentLoopParams = z.infer<typeof AgentLoopParamsSchema>;
 
 export const CreateAgentProfileSchema = z.object({
   // 场景即消费方（枚举收敛）：新增场景必须先扩 AgentProfileSceneKeySchema
@@ -973,6 +1014,10 @@ export const CreateAgentProfileSchema = z.object({
   /** 思考开关：null/省略 = 跟随模型默认；true = thinking enabled；false = thinking disabled */
   thinkingEnabled: z.boolean().nullable().optional(),
   llmConfigId: z.string().max(50).nullable().optional(),
+  /** 工具白名单：null/省略 = 不限（注册表全量）；[] = 显式全禁（消费方走非工具降级链） */
+  tools: AgentToolsConfigSchema.nullable().optional(),
+  /** 工具循环预算覆盖：null/省略 = 场景默认值 */
+  loopParams: AgentLoopParamsSchema.nullable().optional(),
 });
 
 // 寻址键 sceneKey 不可改（消费方按场景键查找）
@@ -1134,6 +1179,223 @@ export function parseKfHandoffSummary(data: unknown): KfHandoffSummary | null {
   const s = r.data as KfHandoffSummary;
   return s.customerDemand ? s : null;
 }
+
+// ============================================
+// KF 接待管线（AgentPipeline.steps）：声明式步骤编排契约
+// 边界（对 ROADMAP 2026-09-30 Pipeline YAML 否决的正面回应）：
+// 可配置 = 分支映射 / 动作话术来源 / queryFix 开关；不可配置 = 主动触达（PRD P1 红线）、
+// 出参 JSON 契约（SalesLlmResponse）、VALID_TRANSITIONS 状态机、动作步内部执行顺序（协议保留区）
+// ============================================
+
+/** 动作步文本来源：setting = 平台参数键（未配置用 fallback，永不空发送）；literal = 字面量 */
+export const PipelineTextSourceSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('setting'),
+    key: z.string().min(1).max(100),
+    fallback: z.string().min(1).max(2000),
+  }),
+  z.object({ kind: z.literal('literal'), text: z.string().min(1).max(2000) }),
+]);
+export type PipelineTextSource = z.infer<typeof PipelineTextSourceSchema>;
+
+// ── 处理步（无对外副作用，产出进管线上下文）──
+
+/** 前置意图分类（KfIntentService.classify；保留 KF_INTENT_ROUTING_ENABLED 开关语义） */
+export const IntentStepSchema = z.object({ type: z.literal('intent') });
+
+/** 检索查询改写（新增能力：多轮上下文 → 独立检索 query；失败降级原文，不阻断） */
+export const QueryFixStepSchema = z.object({
+  type: z.literal('queryFix'),
+  enabled: z.boolean().default(false),
+  historyWindow: z.number().int().min(2).max(12).default(6),
+  timeoutMs: z.number().int().min(3000).max(15000).default(8000),
+});
+
+/** 知识检索（query = 改写结果 ?? 最后一条客户消息原文；命中作为 references 白名单）；topK 默认与 KnowledgeService.TOP_K 一致 */
+export const KnowledgeRetrieveStepSchema = z.object({
+  type: z.literal('knowledgeRetrieve'),
+  topK: z.number().int().min(1).max(10).default(5),
+});
+
+/** 关键词转人工（确定性零成本前置）：扫最后一条客户消息，命中 → 走转人工协议并短路 */
+export const KeywordScanStepSchema = z.object({
+  type: z.literal('keywordScan'),
+  // 词表=领域内容进配置（P6）；默认保守（单字「人工」会误报「人工智能」类提问，不进默认表）
+  keywords: z
+    .array(z.string().min(1).max(50))
+    .min(1)
+    .max(50)
+    .default(['转人工', '人工客服', '投诉', '真人']),
+  reply: PipelineTextSourceSchema.default({
+    kind: 'setting',
+    key: 'KF_ESCALATE_REPLY',
+    fallback: '您的需求需要人工为您处理，已为您转接专属顾问，请稍候～',
+  }),
+});
+
+/** 确定性工具调用步（非 agentic）：调 KF 注册表工具（受白名单约束），身份仍服务端硬绑定注入 */
+export const ToolCallStepSchema = z.object({
+  type: z.literal('toolCall'),
+  tool: z.string().regex(/^[a-z][a-z0-9_]{2,63}$/),
+  args: z.record(z.string(), z.unknown()).default({}),
+  outputKey: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{2,63}$/)
+    .default('toolOutput'),
+  /** continue = 记审计后继续；abort = 短路本轮（不发送任何回复） */
+  onFailure: z.enum(['continue', 'abort']).default('continue'),
+});
+
+/** LLM 生成（内建三级降级链 工具循环→单次→固定兜底 + validateTransition 状态机校验） */
+export const GenerateStepSchema = z.object({
+  type: z.literal('generate'),
+  mode: z.enum(['toolLoopFirst', 'singleOnly']).default('toolLoopFirst'),
+});
+
+// ── 动作步（对外副作用，受控动词 = KfReplyActionsService 方法一对一包装）──
+
+export const OffTopicReplyStepSchema = z.object({
+  type: z.literal('offTopicReply'),
+  text: PipelineTextSourceSchema.default({
+    kind: 'setting',
+    key: 'KF_OFF_TOPIC_REPLY',
+    fallback: '这个问题超出了我的服务范围，您可以问问我们的产品和使用方法哦～',
+  }),
+});
+
+/** 内建：未命中商品/已发过卡 → skipped → 落回主链（与硬编码分支语义一致） */
+export const ProductCardReplyStepSchema = z.object({
+  type: z.literal('productCardReply'),
+  guide: PipelineTextSourceSchema.default({
+    kind: 'setting',
+    key: 'KF_PRODUCT_CARD_GUIDE',
+    fallback: '为您找到了匹配的商品，点击卡片即可查看详情～',
+  }),
+});
+
+/** 内建整串协议：transferToHuman → 话术 → 名片二维码 → 落库 → ESCALATED → 异步 handoff */
+export const EscalateStepSchema = z.object({
+  type: z.literal('escalate'),
+  reply: PipelineTextSourceSchema.default({
+    kind: 'setting',
+    key: 'KF_ESCALATE_REPLY',
+    fallback: '您的需求需要人工为您处理，已为您转接专属顾问，请稍候～',
+  }),
+  reasonSource: z.enum(['intent', 'llm']).default('intent'),
+});
+
+/** 协议保留区：escalateToHuman 短路 → sendText → references 白名单 ≤2 卡 → 轮次二维码 → 订单卡 */
+export const DeliverReplyStepSchema = z.object({ type: z.literal('deliverReply') });
+
+/** 协议保留区：消息落库（全审计字段）+ 会话状态更新 + CONVERTED 联动 */
+export const PersistTurnStepSchema = z.object({ type: z.literal('persistTurn') });
+
+/** path 内步骤（branch 内禁止再分支，嵌套 ≤1） */
+export const KfPathStepSchema = z.discriminatedUnion('type', [
+  KeywordScanStepSchema,
+  IntentStepSchema,
+  QueryFixStepSchema,
+  KnowledgeRetrieveStepSchema,
+  GenerateStepSchema,
+  ToolCallStepSchema,
+  OffTopicReplyStepSchema,
+  ProductCardReplyStepSchema,
+  EscalateStepSchema,
+  DeliverReplyStepSchema,
+  PersistTurnStepSchema,
+]);
+export type KfPathStep = z.infer<typeof KfPathStepSchema>;
+export type KfPathStepInput = z.input<typeof KfPathStepSchema>;
+
+export const BranchStepSchema = z.object({
+  type: z.literal('branch'),
+  cases: z
+    .array(
+      z.object({
+        when: z.array(KfRouteIntentSchema).min(1),
+        steps: z.array(KfPathStepSchema).min(1).max(6),
+      }),
+    )
+    .min(1)
+    .max(5),
+});
+
+export const KfPipelineStepSchema = z.discriminatedUnion('type', [
+  BranchStepSchema,
+  ...KfPathStepSchema.options,
+]);
+export type KfPipelineStep = z.infer<typeof KfPipelineStepSchema>;
+export type KfPipelineStepInput = z.input<typeof KfPipelineStepSchema>;
+
+/** 结构不变式：回复必达 + 审计落库不可拆 + 关键步骤顺序固定 */
+export const KfPipelineDocSchema = z
+  .object({ steps: z.array(KfPipelineStepSchema).max(12) })
+  .superRefine((doc, ctx) => {
+    const steps = doc.steps;
+    const count = (t: string) => steps.filter((s) => s.type === t).length;
+    const idx = (t: string) => steps.findIndex((s) => s.type === t);
+    const issue = (message: string) => ctx.addIssue({ code: 'custom', message, path: ['steps'] });
+
+    for (const t of ['generate', 'deliverReply', 'persistTurn'] as const) {
+      if (count(t) !== 1) issue(`${t} 步骤必须恰好出现 1 次（当前 ${count(t)} 次）`);
+    }
+    if (count('generate') === 1) {
+      const g = idx('generate');
+      if (idx('deliverReply') < g) issue('deliverReply 必须在 generate 之后');
+      if (idx('persistTurn') < idx('deliverReply')) issue('persistTurn 必须在 deliverReply 之后');
+      for (const t of ['intent', 'queryFix'] as const) {
+        if (count(t) > 1) issue(`${t} 至多出现 1 次`);
+        if (idx(t) > g) issue(`${t} 必须在 generate 之前`);
+      }
+      if (count('keywordScan') > 1) issue('keywordScan 至多出现 1 次');
+      if (idx('keywordScan') > g) issue('keywordScan 必须在 generate 之前');
+      if (count('toolCall') > 3) issue('toolCall 至多出现 3 次');
+      steps.forEach((s, i) => {
+        if (s.type === 'toolCall' && g >= 0 && i > g) issue('toolCall 必须在 generate 之前');
+      });
+    }
+  });
+export type KfPipelineDoc = z.infer<typeof KfPipelineDocSchema>;
+export type KfPipelineDocInput = z.input<typeof KfPipelineDocSchema>;
+
+/** 默认管线（2026-10-10 起含 keywordScan 前置——有意的行为变更：显式转人工请求不再烧意图 LLM） */
+export const KF_DEFAULT_PIPELINE_STEPS: KfPipelineStepInput[] = [
+  { type: 'keywordScan' },
+  { type: 'intent' },
+  {
+    type: 'branch',
+    cases: [
+      { when: ['OFF_TOPIC'], steps: [{ type: 'offTopicReply' }] },
+      { when: ['SALES'], steps: [{ type: 'productCardReply' }] },
+      { when: ['AFTERSALE', 'UNKNOWN'], steps: [{ type: 'escalate', reasonSource: 'intent' }] },
+    ],
+  },
+  { type: 'queryFix', enabled: false }, // 新能力默认关（等价性优先，验证后在管理端开）
+  { type: 'knowledgeRetrieve' },
+  { type: 'generate', mode: 'toolLoopFirst' },
+  { type: 'deliverReply' },
+  { type: 'persistTurn' },
+];
+
+/** kf_query_fix 出参契约：多轮上下文 → 独立检索 query；失败由服务方降级原文 */
+export const KfQueryFixResponseSchema = z.object({ query: z.string().min(1).max(500) });
+export type KfQueryFixResponse = z.infer<typeof KfQueryFixResponseSchema>;
+
+export const CreateAgentPipelineSchema = z.object({
+  // 场景寻址键（v1 仅 kf_reception 有默认管线）；创建后不可改
+  sceneKey: AgentProfileSceneKeySchema,
+  name: z.string().min(1, '名称不能为空').max(50),
+  enabled: z.boolean().optional().default(true),
+  steps: KfPipelineDocSchema,
+});
+
+/** sceneKey 不可改；version = 乐观锁（提交时的版本，不匹配即并发冲突） */
+export const UpdateAgentPipelineSchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  enabled: z.boolean().optional(),
+  steps: KfPipelineDocSchema.optional(),
+  version: z.number().int().positive(),
+});
 
 /** 客户画像更新出参（customer_profile 场景 LLM 出参）：一段自然语言画像 + 标签副产品 */
 // 手写恒有值类型（zod v4 .catch 会把 infer 变 optional）；summary 为空 = 生成失败 → null（调用方按 llm_failed 降级）

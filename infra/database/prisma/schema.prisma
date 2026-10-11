@@ -48,6 +48,8 @@ model Admin {
   articleUpdatedBy         Article[]           @relation("ArticleUpdatedBy")
   agentProfileCreatedBy    AgentProfile[]      @relation("AgentProfileCreatedBy")
   agentProfileUpdatedBy    AgentProfile[]      @relation("AgentProfileUpdatedBy")
+  agentPipelineCreatedBy   AgentPipeline[]     @relation("AgentPipelineCreatedBy")
+  agentPipelineUpdatedBy   AgentPipeline[]     @relation("AgentPipelineUpdatedBy")
   llmConfigCreatedBy       LlmConfig[]         @relation("LlmConfigCreatedBy")
   llmConfigUpdatedBy       LlmConfig[]         @relation("LlmConfigUpdatedBy")
   momentDraftCreatedBy     MomentDraft[]       @relation("MomentDraftCreatedBy")
@@ -92,6 +94,7 @@ model User {
   orders         Order[]
   contacts       Contact[]
   ledgers        PointsLedger[]
+  cartItems      CartItem[]
   claimedCoupons Coupon[]           @relation("CouponClaimedUser")
 
   @@index([openid])
@@ -620,6 +623,9 @@ model ConversationSession {
   state          SessionState @default(GREETING)
   intentLevel    IntentLevel  @default(UNKNOWN) @map("intent_level")
   turnCount      Int          @default(0) @map("turn_count")
+  // 企微客服会话接待状态（service_state 原值：0 未受理 / 1 AI 接待 / 2 待接入池 / 3 人工接待 / 4 已结束）；
+  // 回写点：executeAutoReply 状态检查、转接落地、人工无响应回收、session_status_change 事件
+  kfServiceState Int?         @map("kf_service_state")
   servicerUserId String?      @map("servicer_user_id") // 转接台账：当前接待人员企微 userid（升级转接写入，session_status_change 事件校准）
   resetAt        DateTime?    @map("reset_at")
   lastActiveAt   DateTime     @default(now()) @map("last_active_at")
@@ -713,6 +719,8 @@ model Product {
   createdBy       Admin?           @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy       Admin?           @relation("ProductUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   orders          Order[]
+  orderItems      OrderItem[]      @relation("OrderItemProduct")
+  cartItems       CartItem[]       @relation("CartItemProduct")
   couponTemplates CouponTemplate[]
 
   @@index([slug])
@@ -827,6 +835,7 @@ model Order {
   gift    Gift?                @relation(fields: [giftId], references: [id])
   coupon  Coupon?              @relation(fields: [couponId], references: [id])
   session ConversationSession? @relation(fields: [sessionId], references: [id])
+  items   OrderItem[]
 
   @@index([contactId])
   @@index([userId])
@@ -836,6 +845,28 @@ model Order {
   @@index([orderNo])
   @@index([createdAt])
   @@map("orders")
+}
+
+// ============================================
+// 订单商品明细 (OrderItem) —— 多商品合单
+// 存量单无明细（读路径 items 为空时 fallback Order.productId 单商品渲染）；
+// 金额/状态/支付/发货字段全在订单级，明细仅承载商品行
+// ============================================
+model OrderItem {
+  id             String   @id @default(cuid())
+  orderId        String   @map("order_id")
+  productId      String   @map("product_id")
+  quantity       Int      @default(1)
+  unitPriceFen   Int      @map("unit_price_fen") // 下单时刻价格快照
+  totalAmountFen Int      @map("total_amount_fen") // unitPriceFen × quantity
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  order   Order   @relation(fields: [orderId], references: [id])
+  product Product @relation("OrderItemProduct", fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
 }
 
 // ============================================
@@ -913,6 +944,26 @@ model Address {
 
   @@index([userId])
   @@map("addresses")
+}
+
+// ============================================
+// 购物车 (CartItem) —— 小程序端服务端存储
+// 用户恒有 userId（微信静默登录）；同商品重复加购 → 数量累加（unique 约束 upsert）
+// ============================================
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  productId String   @map("product_id")
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user    User    @relation(fields: [userId], references: [id])
+  product Product @relation("CartItemProduct", fields: [productId], references: [id])
+
+  @@unique([userId, productId])
+  @@index([userId])
+  @@map("cart_items")
 }
 
 // ============================================
@@ -1116,6 +1167,8 @@ model AgentProfile {
   llmTemperature  Float?   @map("llm_temperature") // 空 = 调用方默认
   thinkingEnabled Boolean? @map("thinking_enabled") // 思考开关：null = 跟随模型默认；true = thinking enabled；false = thinking disabled（API: thinking.type）
   llmConfigId     String?  @map("llm_config_id") // 关联 LLM 接入；空 = 用全局 LLM_API_URL/KEY
+  tools           Json?    // 工具白名单 { allow: [工具名] }；空 = 不限（注册表全量）。契约 shared AgentToolsConfigSchema
+  loopParams      Json?    @map("loop_params") // 工具循环预算覆盖 maxTurns/totalTimeoutMs/turnTimeoutMs；空 = 场景默认。契约 shared AgentLoopParamsSchema
   createdById     String?  @map("created_by_id")
   updatedById     String?  @map("updated_by_id")
   createdAt       DateTime @default(now()) @map("created_at")
@@ -1126,6 +1179,30 @@ model AgentProfile {
   llmConfig LlmConfig? @relation(fields: [llmConfigId], references: [id], onDelete: SetNull)
 
   @@map("agent_profiles")
+}
+
+// ============================================
+// AgentPipeline —— KF 接待管线（声明式步骤编排，ROADMAP 2026-09-30 否决边界的落地形态）
+// 管线=流程结构，AgentProfile=LLM 身份/人设层，二者经 sceneKey 正交关联，互不包含。
+// steps 契约 shared KfPipelineDocSchema（结构不变式 superRefine，tRPC 写入口拦截）；
+// 可配置 = 分支映射/话术来源/queryFix 开关；出参契约、VALID_TRANSITIONS、企微状态闸门留在代码（P1 红线）
+// ============================================
+model AgentPipeline {
+  id          String   @id @default(cuid())
+  sceneKey    String   @unique @map("scene_key") // 程序枚举（v1 仅 kf_reception 有默认管线），寻址同 AgentProfile 模式
+  name        String // 展示名
+  enabled     Boolean  @default(true)
+  steps       Json // KfPipelineDoc：{ steps: PipelineStep[] }，shared KfPipelineDocSchema
+  version     Int      @default(1) // 并发编辑乐观锁（update where version=N 后 N+1；非版本树）
+  createdById String?  @map("created_by_id")
+  updatedById String?  @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("AgentPipelineCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("AgentPipelineUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("agent_pipelines")
 }
 
 // ============================================
