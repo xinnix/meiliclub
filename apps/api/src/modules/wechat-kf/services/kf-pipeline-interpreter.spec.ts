@@ -37,31 +37,27 @@ function makeDeps() {
     formatForPrompt: vi.fn(() => 'refs'),
   };
   const kfAgentService = {
-    generateReplyWithTools: vi
-      .fn()
-      .mockResolvedValue({
-        reply: 'r',
-        newState: 'NEEDS_DISCOVERY',
-        intentLevel: 'LOW',
-        sendPaymentLink: false,
-        escalateToHuman: false,
-        confidence: 0.8,
-        references: [],
-        toolTrace: ['query_my_orders'],
-      }),
+    generateReplyWithTools: vi.fn().mockResolvedValue({
+      reply: 'r',
+      newState: 'NEEDS_DISCOVERY',
+      intentLevel: 'LOW',
+      sendPaymentLink: false,
+      escalateToHuman: false,
+      confidence: 0.8,
+      references: [],
+      toolTrace: ['query_my_orders'],
+    }),
   };
   const salesLlmService = {
-    generateReply: vi
-      .fn()
-      .mockResolvedValue({
-        reply: 's',
-        newState: 'NEEDS_DISCOVERY',
-        intentLevel: 'LOW',
-        sendPaymentLink: false,
-        escalateToHuman: false,
-        confidence: 0.6,
-        references: [],
-      }),
+    generateReply: vi.fn().mockResolvedValue({
+      reply: 's',
+      newState: 'NEEDS_DISCOVERY',
+      intentLevel: 'LOW',
+      sendPaymentLink: false,
+      escalateToHuman: false,
+      confidence: 0.6,
+      references: [],
+    }),
     validateTransition: vi.fn((_c: string, s: string) => s),
     getFallbackResponse: vi.fn(),
   };
