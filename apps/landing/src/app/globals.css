@@ -90,6 +90,109 @@
   }
 }
 
+@layer components {
+  /* 文章正文排版：与全站 ink/accent 体系一致，不引入 @tailwindcss/typography */
+  .article-body {
+    color: #424245;
+    font-size: 1.0625rem;
+    line-height: 1.85;
+  }
+
+  .article-body > :first-child {
+    margin-top: 0;
+  }
+  .article-body > :last-child {
+    margin-bottom: 0;
+  }
+
+  .article-body h2 {
+    margin: 2.5em 0 0.9em;
+    font-size: 1.35rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: #1d1d1f;
+  }
+  .article-body h2:first-of-type {
+    margin-top: 1.6em;
+  }
+
+  .article-body h3 {
+    margin: 2em 0 0.7em;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #1d1d1f;
+  }
+
+  .article-body p {
+    margin: 1.1em 0;
+  }
+
+  .article-body strong {
+    font-weight: 600;
+    color: #1d1d1f;
+  }
+
+  .article-body ul,
+  .article-body ol {
+    margin: 1.2em 0;
+    padding-left: 1.4em;
+  }
+  .article-body ul {
+    list-style: disc;
+  }
+  .article-body ol {
+    list-style: decimal;
+  }
+  .article-body li {
+    margin: 0.55em 0;
+    padding-left: 0.25em;
+  }
+  .article-body li::marker {
+    color: #0071e3;
+  }
+
+  .article-body blockquote {
+    margin: 1.8em 0;
+    padding: 0.4em 1.2em;
+    border-left: 3px solid #0071e3;
+    background: #eaf3ff;
+    border-radius: 0 12px 12px 0;
+    color: #1d1d1f;
+    font-weight: 500;
+  }
+  .article-body blockquote p {
+    margin: 0.4em 0;
+  }
+
+  .article-body a {
+    color: #0071e3;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .article-body a:hover {
+    color: #0077ed;
+  }
+
+  .article-body hr {
+    margin: 2.5em 0;
+    border: none;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+  }
+
+  .article-body code {
+    font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: #f5f5f7;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    border-radius: 6px;
+    padding: 0.15em 0.4em;
+  }
+
+  .article-body em {
+    color: #1d1d1f;
+  }
+}
+
 @layer utilities {
   /* WeChat in-app browser safe area insets */
   .safe-bottom {

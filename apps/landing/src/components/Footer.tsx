@@ -5,6 +5,7 @@ const FOOTER_NAV = [
   { href: '/#highlights', label: '核心亮点' },
   { href: '/#workflow', label: '运营全程' },
   { href: '/solutions', label: '行业方案' },
+  { href: '/articles', label: '思考' },
   { href: '/#boundaries', label: '衡量与边界' },
   { href: '#', label: '服务协议' },
   { href: '#', label: '隐私权承诺' },

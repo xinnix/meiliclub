@@ -7,6 +7,7 @@ const NAV = [
   { href: '/#architecture', label: '系统架构' },
   { href: '/#highlights', label: '核心亮点' },
   { href: '/#workflow', label: '运营全程' },
+  { href: '/articles', label: '思考' },
   { href: '/#boundaries', label: '衡量与边界' },
   { href: 'https://classmaster.cn', label: '企业主页' },
 ];
