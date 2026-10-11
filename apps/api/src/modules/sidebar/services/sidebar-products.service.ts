@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { resolveServerUrl } from '../../../shared/utils/file-url';
-import { getDefaultCardCoverUrl } from '../../../shared/utils/wecom-card';
+import { resolveCardCoverUrl } from '../../../shared/utils/wecom-card';
 
 /**
  * 侧边栏产品卡片：选在售商品 → 组装小程序卡片参数
@@ -38,8 +38,11 @@ export class SidebarProductsService {
     return {
       appid,
       title: product.name,
-      // 企微卡片一律用默认封面（商品 cover_image 多为开发机地址，发卡必失败）
-      imgUrl: getDefaultCardCoverUrl(resolveServerUrl(this.settings)),
+      // 主图优先（cover_image，缺失回退 images[0]）；不可公网加载/无图回落默认封面
+      imgUrl: resolveCardCoverUrl(
+        product.coverImage ?? product.images[0] ?? null,
+        resolveServerUrl(this.settings),
+      ),
       page: `pages/product/detail.html?slug=${product.slug}`, // 企微要求 .html 后缀
     };
   }

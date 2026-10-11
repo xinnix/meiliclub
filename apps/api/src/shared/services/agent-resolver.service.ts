@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { AgentProfile } from '@wesale/database';
-import type { AgentProfileSceneKey } from '@wesale/shared';
+import type { AgentLoopParams, AgentProfileSceneKey } from '@wesale/shared';
+import { AgentLoopParamsSchema, AgentToolsConfigSchema } from '@wesale/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../../modules/settings/settings.service';
 import { toThinkingParam } from '../utils/llm-thinking';
@@ -26,6 +27,10 @@ export interface ResolvedAgentLlm {
   personaPrompt: string | undefined;
   /** 兜底模板（trim 后非空才有值；当前仅 welcome_msg 消费） */
   fallbackText: string | undefined;
+  /** 工具白名单（profile.tools.allow）；null = 不限（注册表全量，存量行为） */
+  toolAllowlist: string[] | null;
+  /** 工具循环预算覆盖（profile.loopParams）；null = 场景默认值 */
+  loopParams: AgentLoopParams | null;
   /** 原始 profile 行（含停用的也返回），调用方复用可避免二次查询 */
   profile: AgentProfile | null;
   source: LlmConnectionSource;
@@ -58,6 +63,8 @@ export class AgentResolverService {
       thinkingParam: null,
       personaPrompt: undefined,
       fallbackText: undefined,
+      toolAllowlist: null,
+      loopParams: null,
       profile: null,
       source: 'global',
     };
@@ -67,6 +74,19 @@ export class AgentResolverService {
       .catch(() => null);
     if (!profile?.enabled) return base;
 
+    const toolsParsed = AgentToolsConfigSchema.nullable().safeParse(profile.tools ?? null);
+    if (!toolsParsed.success) {
+      this.logger.warn(
+        `AgentProfile 场景 ${sceneKey} 的 tools 字段不合法，按「不限」处理: ${toolsParsed.error.message.slice(0, 200)}`,
+      );
+    }
+    const loopParsed = AgentLoopParamsSchema.nullable().safeParse(profile.loopParams ?? null);
+    if (!loopParsed.success) {
+      this.logger.warn(
+        `AgentProfile 场景 ${sceneKey} 的 loopParams 字段不合法，按场景默认处理: ${loopParsed.error.message.slice(0, 200)}`,
+      );
+    }
+
     const resolved: ResolvedAgentLlm = {
       ...base,
       enabled: true,
@@ -74,6 +94,8 @@ export class AgentResolverService {
       fallbackText: profile.fallbackText?.trim() || undefined,
       temperature: typeof profile.llmTemperature === 'number' ? profile.llmTemperature : null,
       thinkingParam: toThinkingParam(profile.thinkingEnabled),
+      toolAllowlist: toolsParsed.success ? (toolsParsed.data?.allow ?? null) : null,
+      loopParams: loopParsed.success ? loopParsed.data : null,
       profile,
     };
 

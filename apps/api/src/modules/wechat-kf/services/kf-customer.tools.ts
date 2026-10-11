@@ -19,6 +19,10 @@ export interface KfToolExecContext extends ToolExecContext {
   contactId: string;
   /** OneID 关联的小程序用户；null = 未绑定（积分不可查） */
   userId: string | null;
+  /** 发卡通道：订单卡小程序消息目标（打包建单工具用） */
+  openKfId: string;
+  /** 会话归属：建单挂 session + 打包单防重哨兵检索 */
+  sessionId: string;
 }
 
 /** 从注册表透传的 ToolExecContext 取回顾客身份（注册表仅透传，类型收窄在此收敛） */
@@ -73,6 +77,7 @@ export function createKfCustomerTools(
             shipNo: true,
             product: { select: { name: true } },
             gift: { select: { name: true } },
+            items: { select: { quantity: true, product: { select: { name: true } } } },
           },
         });
         return {
@@ -80,7 +85,11 @@ export function createKfCustomerTools(
           items: orders.map((o) => ({
             orderNo: o.orderNo,
             status: o.status,
-            productName: o.product?.name ?? o.gift?.name ?? null,
+            // 多商品合单透出明细概要；单商品/存量单回落 product/gift 名
+            orderItems: o.items.length
+              ? o.items.map((i) => ({ name: i.product?.name ?? '商品', quantity: i.quantity }))
+              : undefined,
+            productName: o.items[0]?.product?.name ?? o.product?.name ?? o.gift?.name ?? null,
             quantity: o.quantity,
             amount: money(o.totalAmountFen),
             createdAt: o.createdAt.toISOString(),

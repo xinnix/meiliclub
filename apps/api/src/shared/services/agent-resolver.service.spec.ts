@@ -180,6 +180,42 @@ describe('AgentResolverService.resolve', () => {
     expect(r.fallbackText).toBeUndefined();
   });
 
+  it('tools/loopParams 透传：合法 Json → allow 数组与参数对象；未设 → null', async () => {
+    const { service } = createService({
+      profile: {
+        enabled: true,
+        tools: { allow: ['query_my_orders'] },
+        loopParams: { maxTurns: 4, totalTimeoutMs: 45000 },
+      },
+      settings: GLOBAL,
+    });
+    const r = await service.resolve('kf_reception');
+    expect(r.toolAllowlist).toEqual(['query_my_orders']);
+    expect(r.loopParams).toEqual({ maxTurns: 4, totalTimeoutMs: 45000 });
+
+    const { service: s2 } = createService({
+      profile: { enabled: true },
+      settings: GLOBAL,
+    });
+    const r2 = await s2.resolve('kf_reception');
+    expect(r2.toolAllowlist).toBeNull();
+    expect(r2.loopParams).toBeNull();
+  });
+
+  it('tools/loopParams 非法 Json → 降级 null（不限/场景默认），不炸', async () => {
+    const { service } = createService({
+      profile: {
+        enabled: true,
+        tools: { allow: ['Bad-Name!', 'query_my_orders'] }, // 工具名不合法
+        loopParams: { maxTurns: 999 }, // 超出域宽
+      },
+      settings: GLOBAL,
+    });
+    const r = await service.resolve('kf_reception');
+    expect(r.toolAllowlist).toBeNull();
+    expect(r.loopParams).toBeNull();
+  });
+
   it('场景路由：welcome_msg / copilot_copy / contact_tags 各按 sceneKey 查询', async () => {
     for (const sceneKey of ['welcome_msg', 'copilot_copy', 'contact_tags'] as const) {
       const { service, prisma } = createService({ settings: GLOBAL });

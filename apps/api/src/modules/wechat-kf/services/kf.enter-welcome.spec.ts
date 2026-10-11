@@ -3,7 +3,8 @@ import { WechatKfService } from './kf.service';
 
 /**
  * 进会话欢迎语（enter_session 事件）语义：
- * - 事件触发 → sendText 能力介绍 + 哨兵落库（internalNote='enter_session_welcome'）
+ * - 事件带 welcome_code → 官方 send_msg_on_event 通道（20 秒有效，不受 48h 交互窗口限制）+ 哨兵落库
+ * - 无 code（48h 内已收过欢迎语或已发过消息）：48h 内有客户消息 → sendText 兜底；无 → 按微信规则跳过
  * - session 口径幂等（哨兵已存在不重发）；every 口径（默认）重发
  * - 人工接待中跳过；开关关闭全跳过；发送失败不炸 sync；同批去重；其他事件不触发
  */
@@ -13,10 +14,12 @@ const SESSION = { id: 'session1', contactId: 'contact1', resetAt: null as Date |
 function createService(
   opts: {
     existingWelcome?: boolean;
+    noRecentCustomerMsg?: boolean;
     settingsMap?: Record<string, string>;
     serviceState?: number;
     stateQueryError?: Error;
     sendTextError?: Error;
+    sendEventError?: Error;
     noSession?: boolean;
   } = {},
 ) {
@@ -25,7 +28,13 @@ function createService(
       findUnique: vi.fn().mockResolvedValue(opts.noSession ? null : { ...SESSION }),
     },
     conversationMessage: {
-      findFirst: vi.fn().mockResolvedValue(opts.existingWelcome ? { id: 'sent' } : null),
+      // 按入参分流：哨兵查询（where.internalNote）与 48h 可达性查询（where.origin）共用 findFirst
+      findFirst: vi.fn(async (args: any) => {
+        if (args?.where?.internalNote !== undefined) {
+          return opts.existingWelcome ? { id: 'sent' } : null;
+        }
+        return opts.noRecentCustomerMsg ? null : { id: 'm1' };
+      }),
       create: vi.fn().mockResolvedValue({}),
     },
   };
@@ -33,6 +42,9 @@ function createService(
     getKfServiceState: opts.stateQueryError
       ? vi.fn().mockRejectedValue(opts.stateQueryError)
       : vi.fn().mockResolvedValue({ service_state: opts.serviceState ?? 1 }),
+    sendMsgOnEvent: opts.sendEventError
+      ? vi.fn().mockRejectedValue(opts.sendEventError)
+      : vi.fn().mockResolvedValue({}),
     sendText: opts.sendTextError
       ? vi.fn().mockRejectedValue(opts.sendTextError)
       : vi.fn().mockResolvedValue({}),
@@ -49,25 +61,25 @@ function createService(
     prisma as any,
     null as any, // redisService
     null as any, // salesLlmService
-    null as any, // orderService
-    null as any, // contactWayService
     null as any, // knowledge
     null as any, // kfIntentService
-    null as any, // escalationRouter
     null as any, // kfAgentService
     null as any, // customerProfileService
+    null as any, // replyActions（welcome 路径不触达出站动作层）
+    null as any, // compliance（正常回复无违规词，不触达拦截）
+    null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, kfApiService, prisma, settings };
 }
 
-function enterSessionMsg(externalUserid = 'wo_c1') {
+function enterSessionMsg(externalUserid = 'wo_c1', welcomeCode: string | null = 'WC1') {
   return {
     msgid: 'msg_enter',
     origin: 3,
     msgtype: 'event',
     external_userid: externalUserid,
-    event: { event_type: 'enter_session' },
+    event: { event_type: 'enter_session', ...(welcomeCode ? { welcome_code: welcomeCode } : {}) },
   };
 }
 
@@ -78,15 +90,15 @@ async function runSync(service: WechatKfService, msgs: any[], openKfId = 'wk') {
 describe('syncWelcomeOnEnterSession', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('enter_session 事件 → 发送默认欢迎语 + 哨兵落库（internalNote=enter_session_welcome）', async () => {
+  it('带 welcome_code → 官方 send_msg_on_event 通道 + 哨兵落库（不走 sendText）', async () => {
     const { service, kfApiService, prisma } = createService();
     await runSync(service, [enterSessionMsg()]);
 
-    expect(kfApiService.sendText).toHaveBeenCalledWith(
-      'wk',
-      'wo_c1',
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledWith(
+      'WC1',
       expect.stringContaining('我可以帮您'),
     );
+    expect(kfApiService.sendText).not.toHaveBeenCalled();
     const welcome = prisma.conversationMessage.create.mock.calls[0][0].data;
     expect(welcome).toMatchObject({
       role: 'assistant',
@@ -101,13 +113,35 @@ describe('syncWelcomeOnEnterSession', () => {
       settingsMap: { KF_ENTER_WELCOME_TEXT: '自定义欢迎语' },
     });
     await runSync(service, [enterSessionMsg()]);
-    expect(kfApiService.sendText).toHaveBeenCalledWith('wk', 'wo_c1', '自定义欢迎语');
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledWith('WC1', '自定义欢迎语');
+  });
+
+  it('无 code + 48h 内有客户消息 → sendText 兜底（48h 窗口已开）', async () => {
+    const { service, kfApiService, prisma } = createService();
+    await runSync(service, [enterSessionMsg('wo_c1', null)]);
+
+    expect(kfApiService.sendText).toHaveBeenCalledWith(
+      'wk',
+      'wo_c1',
+      expect.stringContaining('我可以帮您'),
+    );
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
+    expect(prisma.conversationMessage.create).toHaveBeenCalled();
+  });
+
+  it('无 code + 48h 内无客户交互 → 按微信规则跳过（不发送、哨兵不落库）', async () => {
+    const { service, kfApiService, prisma } = createService({ noRecentCustomerMsg: true });
+    await runSync(service, [enterSessionMsg('wo_c1', null)]);
+
+    expect(kfApiService.sendText).not.toHaveBeenCalled();
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
+    expect(prisma.conversationMessage.create).not.toHaveBeenCalled();
   });
 
   it('every 口径（默认，MODE 未设）→ 哨兵已存在也重发', async () => {
     const { service, kfApiService } = createService({ existingWelcome: true });
     await runSync(service, [enterSessionMsg()]);
-    expect(kfApiService.sendText).toHaveBeenCalledTimes(1);
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
   });
 
   it('session 口径 → 哨兵已存在不重发；无哨兵才发', async () => {
@@ -115,31 +149,39 @@ describe('syncWelcomeOnEnterSession', () => {
       settingsMap: { KF_ENTER_WELCOME_MODE: 'session' },
     });
     await runSync(first.service, [enterSessionMsg()]);
-    expect(first.kfApiService.sendText).toHaveBeenCalledTimes(1);
+    expect(first.kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
 
     const second = createService({
       existingWelcome: true,
       settingsMap: { KF_ENTER_WELCOME_MODE: 'session' },
     });
     await runSync(second.service, [enterSessionMsg()]);
+    expect(second.kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
     expect(second.kfApiService.sendText).not.toHaveBeenCalled();
   });
 
   it('人工接待中（service_state=3）→ 跳过', async () => {
     const { service, kfApiService } = createService({ serviceState: 3 });
     await runSync(service, [enterSessionMsg()]);
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
     expect(kfApiService.sendText).not.toHaveBeenCalled();
   });
 
   it('接待状态查询失败 → 按可发处理，不跳过', async () => {
     const { service, kfApiService } = createService({ stateQueryError: new Error('api down') });
     await runSync(service, [enterSessionMsg()]);
-    expect(kfApiService.sendText).toHaveBeenCalledTimes(1);
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
   });
 
-  it('sendText 失败 → 不炸 sync（resolve 收敛），哨兵不落库', async () => {
-    const { service, prisma } = createService({ sendTextError: new Error('48h 窗口外') });
+  it('send_msg_on_event 失败 → 不炸 sync（resolve 收敛），哨兵不落库', async () => {
+    const { service, prisma } = createService({ sendEventError: new Error('code 已失效') });
     await expect(runSync(service, [enterSessionMsg()])).resolves.toBeUndefined();
+    expect(prisma.conversationMessage.create).not.toHaveBeenCalled();
+  });
+
+  it('sendText 兜底失败 → 不炸 sync，哨兵不落库', async () => {
+    const { service, prisma } = createService({ sendTextError: new Error('发送被拒') });
+    await expect(runSync(service, [enterSessionMsg('wo_c1', null)])).resolves.toBeUndefined();
     expect(prisma.conversationMessage.create).not.toHaveBeenCalled();
   });
 
@@ -148,7 +190,7 @@ describe('syncWelcomeOnEnterSession', () => {
       settingsMap: { KF_ENTER_WELCOME_ENABLED: 'false' },
     });
     await runSync(service, [enterSessionMsg()]);
-    expect(kfApiService.sendText).not.toHaveBeenCalled();
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
     expect(prisma.conversationSession.findUnique).not.toHaveBeenCalled();
   });
 
@@ -171,18 +213,27 @@ describe('syncWelcomeOnEnterSession', () => {
       },
       { msgid: 'm3', origin: 3, msgtype: 'event', event: { event_type: 'enter_session' } }, // 无 external_userid
     ]);
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
     expect(kfApiService.sendText).not.toHaveBeenCalled();
   });
 
-  it('同批多个 enter_session（同顾客）→ 去重只发一次', async () => {
+  it('同批多个 enter_session（同顾客）→ 去重只发一次（取首条 code）', async () => {
     const { service, kfApiService } = createService();
-    await runSync(service, [enterSessionMsg(), { ...enterSessionMsg(), msgid: 'msg_enter_2' }]);
-    expect(kfApiService.sendText).toHaveBeenCalledTimes(1);
+    await runSync(service, [
+      enterSessionMsg(),
+      { ...enterSessionMsg('wo_c1', 'WC2'), msgid: 'msg_enter_2' },
+    ]);
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledWith(
+      'WC1',
+      expect.stringContaining('我可以帮您'),
+    );
   });
 
   it('会话不存在 → 跳过（事件未建档的防御）', async () => {
     const { service, kfApiService } = createService({ noSession: true });
     await runSync(service, [enterSessionMsg()]);
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
     expect(kfApiService.sendText).not.toHaveBeenCalled();
   });
 });

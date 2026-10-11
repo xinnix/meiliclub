@@ -14,11 +14,12 @@ import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser } from '../../auth/decorators/decorators';
 import { MallService } from '../services/mall.service';
 import { CouponService } from '../services/coupon.service';
+import { CartService } from '../services/cart.service';
 
 /**
  * 用户端商城 REST（小程序专用，user JWT）。
  * 商品列表/详情复用现有公开端点 /api/products/active 与 /api/products/:slug，
- * 这里只承载需要登录的部分：地址、订单、支付。
+ * 这里只承载需要登录的部分：地址、购物车、订单、支付。
  */
 @Controller('mall')
 @UseGuards(JwtAuthGuard)
@@ -26,6 +27,7 @@ export class MallController {
   constructor(
     private readonly mallService: MallService,
     private readonly couponService: CouponService,
+    private readonly cartService: CartService,
   ) {}
 
   // ─── 收货地址 ────────────────────────────────────────────────
@@ -48,6 +50,37 @@ export class MallController {
   @Delete('addresses/:id')
   deleteAddress(@CurrentUser('id') userId: string, @Param('id') id: string) {
     return this.mallService.deleteAddress(userId, id);
+  }
+
+  // ─── 购物车 ──────────────────────────────────────────────────
+
+  @Get('cart')
+  listCart(@CurrentUser('id') userId: string) {
+    return this.cartService.list(userId);
+  }
+
+  @Post('cart')
+  addToCart(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    return this.cartService.add(userId, body);
+  }
+
+  @Delete('cart')
+  clearCart(@CurrentUser('id') userId: string) {
+    return this.cartService.clear(userId);
+  }
+
+  @Put('cart/:id')
+  updateCartQuantity(
+    @CurrentUser('id') userId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.cartService.updateQuantity(userId, id, body);
+  }
+
+  @Delete('cart/:id')
+  removeCartItem(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.cartService.remove(userId, id);
   }
 
   // ─── 订单 ────────────────────────────────────────────────────

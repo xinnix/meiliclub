@@ -28,6 +28,7 @@ function createService(opts: { existing?: any; inserted?: any[]; ttlMinutes?: st
   const tx = {
     contact: { upsert: vi.fn().mockResolvedValue({ id: 'contact1' }) },
     conversationSession: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findUnique: vi.fn().mockResolvedValue(opts.existing ?? null),
       update: vi.fn().mockImplementation(({ data }: any) => {
         updatedSession.data = data;
@@ -52,13 +53,13 @@ function createService(opts: { existing?: any; inserted?: any[]; ttlMinutes?: st
     prisma as any,
     null as any, // redisService
     null as any, // salesLlmService
-    null as any, // orderService
-    null as any, // contactWayService
     null as any, // knowledge
     null as any, // kfIntentService
-    null as any, // escalationRouter
     null as any, // kfAgentService
     null as any, // customerProfileService
+    null as any, // replyActions（batchPersist 路径不触达出站动作层）
+    null as any, // compliance（正常回复无违规词，不触达拦截）
+    null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, tx, updatedSession };

@@ -1,0 +1,468 @@
+import { Injectable, Logger } from '@nestjs/common';
+import * as path from 'path';
+import type { KfRouteIntent } from '@wesale/shared';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { RedisService } from '../../../shared/services/redis.service';
+import { SettingsService } from '../../settings/settings.service';
+import { ContactWayService } from '../../wecom/services/contact-way.service';
+import { WechatKfApiService } from './kf-api.service';
+import { KfIntentResult } from './kf-intent.service';
+import {
+  EscalationHandoffContext,
+  KfEscalationRouterService,
+} from './kf-escalation-router.service';
+import { KnowledgeService } from '../../knowledge/services/knowledge.service';
+import { OrderService } from '../../product/services/order.service';
+
+/**
+ * KF 出站动作层：接待流程各分支的对外副作用（发消息/落库/状态收敛）统一收敛于此。
+ * 纯等价抽取自 WechatKfService（实现逐字节保留），供其与后续 KfPipelineInterpreter 共享，
+ * 保证「硬编码路径」与「配置管线」两种编排下的动作语义完全一致。
+ */
+@Injectable()
+export class KfReplyActionsService {
+  private readonly logger = new Logger(KfReplyActionsService.name);
+
+  constructor(
+    private readonly kfApiService: WechatKfApiService,
+    private readonly settings: SettingsService,
+    private readonly prisma: PrismaService,
+    private readonly redisService: RedisService,
+    private readonly contactWayService: ContactWayService,
+    private readonly escalationRouter: KfEscalationRouterService,
+    private readonly orderService: OrderService,
+  ) {}
+
+  /**
+   * 知识库参考链接下发：LLM 回抄的 URL 只认本轮检索命中条目的 sourceUrl（精确匹配，防编造），
+   * 逐条 sendLink 链接卡片（每条独立 try/catch，失败不阻断——主文本回复已送达）。
+   */
+  async sendKnowledgeReferences(
+    openKfId: string,
+    externalUserId: string,
+    sessionId: string,
+    routeIntent: KfRouteIntent,
+    hits: Awaited<ReturnType<KnowledgeService['retrieve']>>,
+    references?: string[],
+  ): Promise<void> {
+    if (!references || references.length === 0) return;
+    // 白名单 = 本轮命中的非空 sourceUrl → hit（标题取条目 title，服务端权威）
+    const whitelist = new Map(
+      hits.filter((h) => h.sourceUrl).map((h) => [h.sourceUrl as string, h]),
+    );
+    if (whitelist.size === 0) return;
+    const picked = [...new Set(references)].filter((u) => whitelist.has(u)).slice(0, 2);
+    for (const url of picked) {
+      const hit = whitelist.get(url)!;
+      try {
+        await this.kfApiService.sendLink(openKfId, externalUserId, {
+          title: hit.title,
+          desc: '来源链接，点击查看详情',
+          url,
+        });
+        await this.prisma.conversationMessage.create({
+          data: {
+            sessionId,
+            role: 'assistant',
+            type: 'LINK_CARD',
+            origin: 'SERVICER',
+            content: hit.title,
+            openKfId,
+            externalUserId,
+            sendTime: new Date(),
+            internalNote: url,
+            routeIntent,
+          },
+        });
+      } catch (err: any) {
+        this.logger.warn(`参考链接发送失败（不阻断）: ${err.message}`);
+      }
+    }
+  }
+
+  /**
+   * F2 引导加企微：推送员工的「联系我」二维码图片（单会话一次，幂等）
+   * 触发：AI 意图判断（要求人工 / 解决不了，escalateToHuman）或单会话轮次超阈值兜底
+   * 客户长按识别二维码 → 添加企微成员（state 归因到该成员）
+   *
+   * 注：微信客服 send_msg 不支持 business_card 类型（40008），
+   * 故采用 PRD F2 方案 B——活码二维码图片消息
+   */
+  async maybeSendContactCard(
+    openKfId: string,
+    externalUserId: string,
+    session: { id: string; contactId: string; turnCount: number; resetAt: Date | null },
+    cardMemberUserid?: string,
+  ): Promise<void> {
+    try {
+      // 幂等：本轮会话（resetAt 之后）已发过名片/二维码引导则跳过（宁少勿扰，PRD F2 单会话 ≤1 次）
+      const sent = await this.prisma.conversationMessage.findFirst({
+        where: {
+          sessionId: session.id,
+          origin: 'SERVICER',
+          content: '已推送企微联系人二维码',
+          sendTime: { gt: session.resetAt ?? new Date(0) },
+        },
+        select: { id: true },
+      });
+      if (sent) return;
+
+      // 名片指向的企微成员（升级转接=目标顾问；缺省回落 WX_WORK_CONTACT_CARD_USERID；未配置则跳过引导）
+      const cardUserid = cardMemberUserid || this.kfApiService.humanServicerUserid;
+      if (!cardUserid) {
+        this.logger.warn(
+          '未配置 WX_WORK_CONTACT_CARD_USERID，跳过企微联系人引导（可在管理后台「系统设置 → 平台参数 → 企业微信」填写）',
+        );
+        return;
+      }
+
+      // 1. 取员工的「联系我」二维码（LiveCode 复用：按成员查活跃活码，无则创建）
+      const { qrUrl, state } = await this.contactWayService.resolveForMember(cardUserid, {
+        statePrefix: 'kf_',
+        remark: '客服名片引导（自动创建）',
+      });
+
+      // 2. 下载二维码 → 企微临时素材
+      const qrRes = await fetch(qrUrl);
+      if (!qrRes.ok) throw new Error(`二维码下载失败: HTTP ${qrRes.status}`);
+      const buffer = Buffer.from(await qrRes.arrayBuffer());
+      const mediaId = await this.kfApiService.uploadKfTempImage(buffer, 'contact-qr.png');
+
+      // 3. 发送图片消息（客户长按识别添加）
+      await this.kfApiService.sendKfMessage({
+        touser: externalUserId,
+        open_kfid: openKfId,
+        msgtype: 'image',
+        image: { media_id: mediaId },
+      });
+
+      // 持久化引导动作（幂等标记 + 会话审计）
+      await this.prisma.conversationMessage.create({
+        data: {
+          sessionId: session.id,
+          role: 'assistant',
+          type: 'IMAGE',
+          origin: 'SERVICER',
+          content: '已推送企微联系人二维码',
+          openKfId,
+          externalUserId,
+          sendTime: new Date(),
+          internalNote: `引导添加企微成员: ${cardUserid} (state=${state})`,
+        },
+      });
+      this.logger.log(
+        `联系人二维码已发送: to=${externalUserId}, member=${cardUserid}, state=${state}`,
+      );
+    } catch (err: any) {
+      this.logger.warn(`联系人二维码发送失败: ${err.message}`);
+    }
+  }
+
+  /**
+   * 转人工收敛：智能选顾问并转接 → 发文本 → 幂等二维码引导 → 持久化 + 会话/联系人置 ESCALATED
+   * → 异步交接接力（摘要 → ESCALATION 任务 → 应用消息通知）。
+   * 触发方：前置意图路由（AFTERSALE/UNKNOWN）或生成层 escalateToHuman。
+   */
+  async escalateAndReply(
+    openKfId: string,
+    externalUserId: string,
+    session: { id: string; contactId: string; turnCount: number; resetAt: Date | null },
+    opts: {
+      reply: string;
+      reason: string;
+      routeIntent: KfRouteIntent;
+      confidence: number;
+      aiIntentLevel?: string;
+      recentMessages?: { role: 'user' | 'assistant'; content: string }[];
+      intentLevel?: string;
+    },
+  ): Promise<void> {
+    // 智能选顾问 + 转接（失败降级待接入池，不阻断回复发送）
+    const { target, transOk, transState, transCode } = await this.escalationRouter.transferToHuman(
+      openKfId,
+      externalUserId,
+      session.contactId,
+      opts.routeIntent,
+    );
+    // 转接话术：转接后 service_state=2/3，普通 send_msg 被微信拒（session status invalid），
+    // 必须凭转接响应的 code 走 send_msg_on_event；无 code（转接失败）时降级 sendText best-effort
+    try {
+      if (transCode) {
+        await this.kfApiService.sendMsgOnEvent(transCode, opts.reply);
+      } else {
+        await this.kfApiService.sendText(openKfId, externalUserId, opts.reply);
+      }
+    } catch (err: any) {
+      this.logger.warn(`转接话术发送失败（转接已完成，不阻断）: ${err.message}`);
+    }
+    this.logger.log(
+      `已转人工: externalUserId=${externalUserId}, reason=${opts.reason}, servicer=${target.servicerUserid ?? 'pool'}`,
+    );
+    // 呼叫人工 → 推目标顾问的名片二维码引导添加企微（单会话一次；POOL 回落指向默认人）
+    await this.maybeSendContactCard(openKfId, externalUserId, session, target.memberUserid);
+
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'TEXT',
+        origin: 'SERVICER',
+        content: opts.reply,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        routeIntent: opts.routeIntent,
+        aiIntentLevel: opts.aiIntentLevel as any,
+        aiConfidence: opts.confidence,
+        escalationReason: opts.reason,
+        internalNote: `升级转接: reason=${target.reason}, servicer=${target.servicerUserid ?? 'pool'}, transOk=${transOk}`,
+      },
+    });
+
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: {
+        state: 'ESCALATED',
+        lastActiveAt: new Date(),
+        // 转接台账：仅在指定人转接成功时记录（POOL/失败留空，等 session_status_change 事件校准）
+        servicerUserId: transOk && transState === 3 ? target.servicerUserid : null,
+      },
+    });
+    await this.prisma.contact.update({
+      where: { id: session.contactId },
+      data: { status: 'ESCALATED' },
+    });
+
+    // 异步交接接力：摘要 → ESCALATION 任务 → 应用消息通知（fire-and-forget，不阻断主链路）
+    const handoffCtx: EscalationHandoffContext = {
+      openKfId,
+      externalUserId,
+      sessionId: session.id,
+      sessionResetAt: session.resetAt,
+      contactId: session.contactId,
+      recentMessages: opts.recentMessages ?? [],
+      routeIntent: opts.routeIntent,
+      escalationReason: opts.reason,
+      intentLevel: opts.intentLevel,
+      target,
+      transOk,
+      transState,
+    };
+    void this.escalationRouter.dispatchHandoff(handoffCtx).catch((err: any) => {
+      this.logger.warn(`升级交接派发异常: ${err?.message}`);
+    });
+  }
+
+  /** 无关话题：固定话术短路；会话状态/意向/轮次一律不动（闲聊不代表意向变化） */
+  async replyOffTopic(
+    openKfId: string,
+    externalUserId: string,
+    session: { id: string },
+    route: KfIntentResult,
+  ): Promise<void> {
+    const reply =
+      this.settings.get('KF_OFF_TOPIC_REPLY') ??
+      '这个问题超出了我的服务范围，您可以问问我们的产品和使用方法哦～';
+    await this.kfApiService.sendText(openKfId, externalUserId, reply);
+
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'TEXT',
+        origin: 'SERVICER',
+        content: reply,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        routeIntent: 'OFF_TOPIC',
+        aiConfidence: route.confidence,
+      },
+    });
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: { lastActiveAt: new Date() },
+    });
+  }
+
+  /**
+   * 购买意向：先发固定引导语、后发小程序产品卡（商品详情页）。
+   * 卡片发送失败仅记日志——引导语已送达，微信 send 故障时再调 LLM 兜底同样发不出。
+   */
+  async replyWithProductCard(
+    openKfId: string,
+    externalUserId: string,
+    session: { id: string },
+    route: KfIntentResult,
+  ): Promise<void> {
+    const product = route.product!;
+    const guide =
+      this.settings.get('KF_PRODUCT_CARD_GUIDE') ?? '为您找到了匹配的商品，点击卡片即可查看详情～';
+    await this.kfApiService.sendText(openKfId, externalUserId, guide);
+
+    const appid = this.settings.get('MINIAPP_APPID') ?? '';
+    const pagePath = `pages/product/detail?slug=${product.slug}`;
+    if (appid) {
+      try {
+        const thumbMediaId = await this.resolveCardThumbMediaId();
+        await this.kfApiService.sendMiniProgram(openKfId, externalUserId, {
+          appid,
+          title: `「${product.name}」点击查看详情`,
+          thumbMediaId,
+          pagePath,
+        });
+      } catch (err: any) {
+        this.logger.error(`产品卡发送失败: ${err.message}`);
+      }
+    } else {
+      this.logger.warn('缺少 MINIAPP_APPID 配置，跳过产品卡发送');
+    }
+
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'MINIPROGRAM',
+        origin: 'SERVICER',
+        content: guide,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        routeIntent: 'SALES',
+        aiConfidence: route.confidence,
+        recommendedProductId: product.slug,
+        internalNote: `产品卡: ${pagePath}`,
+      },
+    });
+
+    // 意图驱动的代码转移：不经 validateTransition（它约束的是 LLM 幻觉跳转，表内无
+    // GREETING→PRODUCT_MATCH 边）；先例：router takeOver 直写 ESCALATED
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: { state: 'PRODUCT_MATCH', lastActiveAt: new Date() },
+    });
+    this.logger.log(`产品卡已发送: slug=${product.slug}, to=${externalUserId}`);
+  }
+
+  /**
+   * 产品卡防重：单轮会话（resetAt 后）已发过（SERVICER+MINIPROGRAM 消息为本分支独占哨兵）
+   * 则落回生成全流程，购买信号交给对话推进（生成层 sendPaymentLink 订单卡）。
+   */
+  async hasSentProductCard(session: { id: string; resetAt: Date | null }): Promise<boolean> {
+    const sent = await this.prisma.conversationMessage.findFirst({
+      where: {
+        sessionId: session.id,
+        origin: 'SERVICER',
+        type: 'MINIPROGRAM',
+        sendTime: { gt: session.resetAt ?? new Date(0) },
+      },
+      select: { id: true },
+    });
+    return !!sent;
+  }
+
+  /**
+   * 为已建订单发送小程序订单卡（标题多商品拼接）。失败 throw——订单已建，调用方决定降级。
+   */
+  async sendOrderCardForOrder(
+    openKfId: string,
+    externalUserId: string,
+    order: {
+      orderNo: string;
+      product?: { name: string } | null;
+      items?: { product?: { name: string } | null }[];
+    },
+  ): Promise<void> {
+    const appid = this.settings.get('MINIAPP_APPID') ?? '';
+    if (!appid) throw new Error('缺少 MINIAPP_APPID 配置');
+
+    // 多商品取首商品名 + 件数概要；单商品/存量单沿用原名
+    const itemNames = (order.items ?? [])
+      .map((i) => i.product?.name)
+      .filter((n): n is string => !!n);
+    const title =
+      itemNames.length > 1
+        ? `「${itemNames[0]}」等${itemNames.length}件商品，点击完成购买`
+        : `「${order.product?.name ?? itemNames[0] ?? '商品'}」点击完成购买`;
+
+    const thumbMediaId = await this.resolveCardThumbMediaId();
+    await this.kfApiService.sendMiniProgram(openKfId, externalUserId, {
+      appid,
+      title,
+      thumbMediaId,
+      pagePath: `pages/order/confirm/index?orderNo=${order.orderNo}`,
+    });
+
+    this.logger.log(`订单卡片已发送: orderNo=${order.orderNo}, to=${externalUserId}`);
+  }
+
+  /**
+   * 逼单转化：为推荐商品创建 PENDING 订单并发送小程序卡片。
+   * 顾客点卡片进小程序订单确认页完成 JSAPI 支付；
+   * 建单或发卡失败时降级发文本兜底话术。
+   */
+  async sendOrderCard(
+    openKfId: string,
+    externalUserId: string,
+    sessionId: string,
+    items?: { slug: string; quantity?: number }[],
+  ): Promise<void> {
+    try {
+      if (!items?.length) {
+        await this.kfApiService.sendText(
+          openKfId,
+          externalUserId,
+          '请回复您感兴趣的商品名称，我来为您下单～',
+        );
+        return;
+      }
+
+      // 1. 建单（PENDING，关联会话，归因 Contact）
+      const contact = await this.prisma.contact.findUnique({ where: { openId: externalUserId } });
+      if (!contact) throw new Error(`未找到访客档案: ${externalUserId}`);
+
+      const order = await this.orderService.createOrder({
+        contactId: contact.id,
+        items: items.map((i) => ({ productId: i.slug, quantity: i.quantity ?? 1 })),
+        sessionId,
+      });
+
+      // 2. 发小程序卡片（封面 media_id 缓存 2.5 天，media_id 本身 3 天有效）
+      await this.sendOrderCardForOrder(openKfId, externalUserId, order);
+    } catch (err: any) {
+      this.logger.error(`订单卡片发送失败，降级发文本: ${err.message}`);
+      try {
+        await this.kfApiService.sendText(
+          openKfId,
+          externalUserId,
+          '购买链接生成失败，请稍后重试或直接联系我们～',
+        );
+      } catch (sendErr: any) {
+        this.logger.error(`降级文本发送也失败: ${sendErr.message}`);
+      }
+    }
+  }
+
+  /** 小程序卡片默认封面 media_id（media/upload 通用接口，内部自动降级自建应用 token） */
+  async resolveCardThumbMediaId(): Promise<string> {
+    const cacheKey = 'kf:card:thumb_media_id';
+    const CACHE_TTL_MS = 2.5 * 24 * 60 * 60 * 1000;
+
+    try {
+      const cached = await this.redisService.get<string>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Redis 不可用则每次重新上传（成本可接受）
+    }
+
+    const coverPath = path.resolve(process.cwd(), 'assets/default-card-cover.png');
+    const mediaId = await this.kfApiService.uploadCardCover(coverPath);
+
+    try {
+      await this.redisService.set(cacheKey, mediaId, CACHE_TTL_MS);
+    } catch {
+      // 忽略缓存写入失败
+    }
+    return mediaId;
+  }
+}

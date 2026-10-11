@@ -13,6 +13,9 @@ export interface KfAgentIdentity {
   externalUserId: string;
   contactId: string;
   userId: string | null;
+  /** 发卡通道与会话归属（打包建单工具消费） */
+  openKfId: string;
+  sessionId: string;
 }
 
 /** 出参附携实际调用过的工具名，供主回复消息 internalNote 审计 */
@@ -22,6 +25,10 @@ export type KfAgentReply = SalesLlmResponse & { toolTrace?: string[] };
 const MAX_TURNS = 3; // 最多 2 次工具轮 + 1 次最终输出
 const TOTAL_BUDGET_MS = 30_000;
 const TURN_TIMEOUT_MS = 12_000;
+// 场景 clamp 上限：AgentProfile.loopParams 只能收紧不能放大 KF 预算（异步客服墙钟红线在代码，不在配置）
+const MAX_TURNS_CAP = 5;
+const TOTAL_BUDGET_CAP_MS = 60_000;
+const TURN_TIMEOUT_CAP_MS = 20_000;
 
 /** 最终回复 JSON 契约与工具规则的协议段（append 在骨架尾部，与 persona 叠加同构，不改坏骨架内协议） */
 function buildToolProtocolSection(toolSpecs: LlmToolSpec[]): string {
@@ -39,6 +46,10 @@ ${toolLines}
 - 查询完成后，最终回复必须且只能输出一个 JSON 对象（不调用工具直接回答时同样如此），字段固定为：reply（回复文本）、newState（状态）、intentLevel（意向等级）、sendPaymentLink、escalateToHuman、confidence、recommendedProductId、escalationReason、references
 - references 字段：若回复内容依据了「知识库参考资料」中的条目，从该段落各条目括号内给出的参考链接中原样挑选（字符串数组，最多 2 条）；没有合适链接则为空数组。只能原样使用参考资料中出现的 URL，禁止编造、拼接或修改链接`;
 }
+
+/** 最终输出非 JSON 时的自纠指令（寒暄类裸话术是高发失败形态） */
+const JSON_RETRY_INSTRUCTION =
+  '你上一条回复没有按约定输出 JSON 对象。请重新输出：必须且只能输出一个 JSON 对象，字段固定为 reply、newState、intentLevel、sendPaymentLink、escalateToHuman、confidence、recommendedProductId、escalationReason、references，除 JSON 外不要输出任何其他文字。';
 
 /**
  * KF 接待的非流式受限工具循环（区别于 agent-runtime 的流式 SSE agent-loop）：
@@ -64,16 +75,21 @@ export class KfAgentService {
     if (this.settings.get('KF_TOOLS_ENABLED') === 'false') {
       throw new Error('KF_TOOLS_ENABLED=false');
     }
-    const toolSpecs = this.registry.toToolSpecs();
-    if (toolSpecs.length === 0) {
-      throw new Error('KF 工具注册表为空');
-    }
-
     const resolved = await this.agentResolver.resolve('kf_reception');
     if (!resolved.apiUrl || !resolved.apiKey) {
       throw new Error('LLM_API_URL 或 LLM_API_KEY 未配置（且场景未关联有效 LlmConfig）');
     }
     const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
+
+    // 工具白名单（AgentProfile.tools）：null = 不限；[] = 显式全禁 → throw 走单次生成降级链
+    const allow = resolved.toolAllowlist ?? undefined;
+    if (allow && allow.length === 0) {
+      throw new Error('工具白名单为空（tools.allow=[]），跳过工具循环');
+    }
+    const toolSpecs = this.registry.toToolSpecs(allow);
+    if (toolSpecs.length === 0) {
+      throw new Error('KF 工具注册表为空');
+    }
 
     const basePrompt = await this.salesLlm.buildSystemPrompt(ctx, resolved.profile);
     const systemPrompt = `${basePrompt}\n\n${buildToolProtocolSection(toolSpecs)}`;
@@ -90,12 +106,19 @@ export class KfAgentService {
       externalUserId: identity.externalUserId,
       contactId: identity.contactId,
       userId: identity.userId,
+      openKfId: identity.openKfId,
+      sessionId: identity.sessionId,
     };
 
-    const deadline = Date.now() + TOTAL_BUDGET_MS;
+    const loopCfg = resolved.loopParams;
+    const maxTurns = Math.min(loopCfg?.maxTurns ?? MAX_TURNS, MAX_TURNS_CAP);
+    const totalBudgetMs = Math.min(loopCfg?.totalTimeoutMs ?? TOTAL_BUDGET_MS, TOTAL_BUDGET_CAP_MS);
+    const turnTimeoutMs = Math.min(loopCfg?.turnTimeoutMs ?? TURN_TIMEOUT_MS, TURN_TIMEOUT_CAP_MS);
+
+    const deadline = Date.now() + totalBudgetMs;
     const toolTrace: string[] = [];
 
-    for (let turn = 1; turn <= MAX_TURNS; turn++) {
+    for (let turn = 1; turn <= maxTurns; turn++) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) throw new Error('工具循环总时限耗尽');
 
@@ -105,17 +128,46 @@ export class KfAgentService {
         model,
         temperature: resolved.temperature ?? 0.7,
         maxTokens: 1024,
-        timeoutMs: Math.min(remaining, TURN_TIMEOUT_MS),
+        timeoutMs: Math.min(remaining, turnTimeoutMs),
         apiUrl,
         apiKey,
         thinkingParam: thinking,
       });
 
       if (assistant.toolCalls.length === 0) {
-        // 最终轮：必须输出 JSON 契约；失败 throw → 调用方回退单次生成
+        // 最终轮：必须输出 JSON 契约；偶发裸话术（寒暄类高发）先自纠重试一次，仍失败 throw → 调用方回退单次生成
         if (!assistant.content) throw new Error('工具循环最终输出为空');
-        const parsed = this.salesLlm.parseResponse(assistant.content);
-        return { ...parsed, toolTrace };
+        try {
+          return { ...this.salesLlm.parseResponse(assistant.content), toolTrace };
+        } catch {
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) throw new Error('工具循环总时限耗尽');
+          this.logger.warn(
+            `最终输出非 JSON，自纠重试: to=${identity.externalUserId}, raw=${assistant.content.slice(0, 80)}`,
+          );
+          messages.push({
+            role: 'assistant',
+            content: assistant.content,
+            ...(assistant.reasoningContent
+              ? { reasoning_content: assistant.reasoningContent }
+              : {}),
+          });
+          messages.push({ role: 'user', content: JSON_RETRY_INSTRUCTION });
+          // 不带工具（空注册表）：纠正重试只收 JSON，禁止再发起 tool_calls
+          const retried = await this.llmClient.chatWithTools({
+            messages,
+            tools: [],
+            model,
+            temperature: 0, // 纠正任务去随机性，提高 JSON 服从率
+            maxTokens: 1024,
+            timeoutMs: Math.min(remaining, turnTimeoutMs),
+            apiUrl,
+            apiKey,
+            thinkingParam: thinking,
+          });
+          if (!retried.content) throw new Error('自纠重试输出为空');
+          return { ...this.salesLlm.parseResponse(retried.content), toolTrace };
+        }
       }
 
       // 工具轮：回填 assistant(tool_calls) → 逐个执行 → 回填 tool 消息
@@ -139,7 +191,7 @@ export class KfAgentService {
         } catch {
           // 保留原串
         }
-        const { content } = await this.registry.execute(call.name, args, kfCtx);
+        const { content } = await this.registry.execute(call.name, args, kfCtx, allow);
         messages.push({ role: 'tool', tool_call_id: call.id, content });
       }
       this.logger.log(

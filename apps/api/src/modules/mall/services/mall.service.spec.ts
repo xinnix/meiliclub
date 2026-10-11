@@ -284,6 +284,7 @@ describe('MallService 支付', () => {
       totalAmountFen: 9900,
       expireAt: new Date(Date.now() + 60_000),
       product: { name: '测试商品' },
+      items: [],
     });
     ctx.user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
 

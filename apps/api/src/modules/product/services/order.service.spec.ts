@@ -287,6 +287,7 @@ describe('OrderService.shipOrder', () => {
       contactId: 'c1',
       totalAmountFen: 29900,
       product: { name: '修护精华' },
+      items: [],
     };
     const prisma = createShipPrisma(updated);
     const { service, copilotTaskService } = createShipService(prisma, wechatMock());
@@ -325,6 +326,7 @@ describe('OrderService.shipOrder', () => {
       product: { name: '修护精华' },
       gift: null,
       user: { openid: 'oX-123' },
+      items: [],
     };
     const prisma = createShipPrisma(updated);
     const wechat = wechatMock('ok');
@@ -374,6 +376,7 @@ describe('OrderService.shipOrder', () => {
       product: { name: '修护精华' },
       gift: null,
       user: { openid: 'oX-123' },
+      items: [],
     };
     const prisma = createShipPrisma(updated);
     const wechat = wechatMock(undefined, new Error('invalid transaction_id'));
@@ -414,6 +417,7 @@ describe('OrderService.shipOrder', () => {
       product: null,
       gift: { name: '定制礼盒' },
       user: { openid: 'oX-123' },
+      items: [],
     };
     const prisma = createShipPrisma(updated);
     const wechat = wechatMock();
@@ -466,6 +470,7 @@ describe('OrderService.shipOrder', () => {
       product: { name: '修护精华' },
       gift: null,
       user: { openid: 'oX-123' },
+      items: [],
     };
     const prisma = createShipPrisma(shipped);
     const wechat = wechatMock('ok');
@@ -559,5 +564,217 @@ describe('OrderService.confirmReceipt', () => {
 
     expect(result).toBe(completedOrder);
     expect(prisma.order.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => {
+  const PRODUCTS = [
+    {
+      id: 'p1',
+      name: '水光精华',
+      slug: 'shuiguang',
+      priceFen: 29900,
+      status: 'ACTIVE',
+      deletedAt: null,
+    },
+    {
+      id: 'p2',
+      name: '修护面霜',
+      slug: 'xiuhu',
+      priceFen: 19900,
+      status: 'ACTIVE',
+      deletedAt: null,
+    },
+    {
+      id: 'p3',
+      name: '选品中样例',
+      slug: 'draft-sku',
+      priceFen: 9900,
+      status: 'DRAFT',
+      deletedAt: null,
+    },
+  ];
+
+  function createMultiPrisma() {
+    const tx = {
+      order: { create: vi.fn(async ({ data }: any) => ({ id: 'o-new', ...data })) },
+      orderItem: { createMany: vi.fn(async () => ({ count: 2 })) },
+    };
+    const prisma: any = {
+      product: { findMany: vi.fn(async () => PRODUCTS) },
+      address: {
+        findFirst: vi.fn(async () => ({ id: 'addr1', receiver: '张三', phone: '13812345678' })),
+      },
+      order: {
+        findUnique: vi.fn(async ({ where }: any) => ({
+          id: 'o-new',
+          orderNo: where.orderNo,
+          items: [{ id: 'i1', product: { name: '水光精华' } }],
+        })),
+      },
+      $transaction: vi.fn(async (fn: any) => fn(tx)),
+    };
+    return { prisma, tx };
+  }
+
+  function createService(prisma: any) {
+    // stub 订单号服务：真实 OrderNoService.generate 的冲突检查 findUnique 会与
+    // 本用例的建单回查 mock（恒返回订单）互相干扰
+    const orderNoService = { generate: vi.fn(async () => 'WS20261011XXXXXX') } as any;
+    return new OrderService(
+      prisma,
+      orderNoService,
+      { earnForOrder: vi.fn() } as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      {
+        setMsgJumpPath: vi.fn(),
+        uploadShippingInfo: vi.fn(),
+        getOrderShippingState: vi.fn(),
+      } as any,
+      { scheduleUpdate: vi.fn() } as any,
+    );
+  }
+
+  it('多商品建单：明细快照 + 金额求和 + 冗余字段写首商品 + quantity=总件数', async () => {
+    const { prisma, tx } = createMultiPrisma();
+    const service = createService(prisma);
+
+    await service.createOrder({
+      contactId: 'c1',
+      items: [{ productId: 'shuiguang', quantity: 2 }, { productId: 'xiuhu' }],
+      sessionId: 's1',
+    });
+
+    expect(tx.order.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        source: 'KF_SESSION',
+        contactId: 'c1',
+        productId: 'p1', // 冗余 = 首商品
+        quantity: 3, // 总件数 = 2 + 1
+        unitPriceFen: 29900,
+        totalAmountFen: 29900 * 2 + 19900,
+        status: 'PENDING',
+      }),
+    });
+    expect(tx.orderItem.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          orderId: 'o-new',
+          productId: 'p1',
+          quantity: 2,
+          unitPriceFen: 29900,
+          totalAmountFen: 59800,
+        },
+        {
+          orderId: 'o-new',
+          productId: 'p2',
+          quantity: 1,
+          unitPriceFen: 19900,
+          totalAmountFen: 19900,
+        },
+      ],
+    });
+  });
+
+  it('slug 与 id 混传且同商品重复 → 解析后合并数量', async () => {
+    const { prisma, tx } = createMultiPrisma();
+    const service = createService(prisma);
+
+    await service.createOrder({
+      contactId: 'c1',
+      items: [
+        { productId: 'shuiguang' }, // slug
+        { productId: 'p1' }, // 同商品 id
+      ],
+    });
+
+    expect(tx.orderItem.createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ productId: 'p1', quantity: 2 })],
+    });
+  });
+
+  it('未知名（slug/id 均未命中）→ throw 不落库', async () => {
+    const { prisma, tx } = createMultiPrisma();
+    const service = createService(prisma);
+
+    await expect(
+      service.createOrder({ contactId: 'c1', items: [{ productId: 'nope' }] }),
+    ).rejects.toThrow('Product not found');
+    expect(tx.order.create).not.toHaveBeenCalled();
+  });
+
+  it('小程序下单含下架商品 → throw（requireActive）', async () => {
+    const { prisma, tx } = createMultiPrisma();
+    const service = createService(prisma);
+
+    await expect(
+      service.createMiniappOrder({
+        userId: 'u1',
+        items: [
+          { productId: 'shuiguang' },
+          { productId: 'draft-sku' }, // DRAFT
+        ],
+        addressId: 'addr1',
+      }),
+    ).rejects.toThrow('Product not found or not active');
+    expect(tx.order.create).not.toHaveBeenCalled();
+  });
+
+  it('多商品发货：itemDesc 按明细拼接 + 复购任务名带件数概要', async () => {
+    const updated = {
+      id: 'o1',
+      orderNo: 'WS20261011AAAAAA',
+      status: 'SHIPPED',
+      source: 'KF_SESSION',
+      contactId: 'c1',
+      totalAmountFen: 79700,
+      quantity: 3,
+      shippedAt: new Date(),
+      paidTransactionId: 'wx_tx_9',
+      shipCompanyCode: 'ZTO',
+      shipNo: 'ZTO009',
+      addressSnapshot: { phone: '13812345678' },
+      product: { name: '水光精华' },
+      gift: null,
+      user: { openid: 'oX-123' },
+      items: [
+        { quantity: 2, product: { name: '水光精华' } },
+        { quantity: 1, product: { name: '修护面霜' } },
+      ],
+    };
+    const prisma = {
+      order: {
+        update: vi.fn(async () => updated),
+        findUnique: vi.fn(async () => updated),
+      },
+      $transaction: vi.fn(async (fn: any) => fn({ order: { findUnique: vi.fn() } })),
+    } as any;
+    const wechat = {
+      uploadShippingInfo: vi.fn(async () => 'ok'),
+      getOrderShippingState: vi.fn(async () => 2),
+      setMsgJumpPath: vi.fn(async () => undefined),
+    };
+    const copilotTaskService = { createRepurchaseForOrder: vi.fn(async () => undefined) };
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      { earnForOrder: vi.fn() } as any,
+      copilotTaskService as any,
+      wechat as any,
+      { scheduleUpdate: vi.fn() } as any,
+    );
+
+    await service.shipOrder('o1', {
+      shipCompany: '中通',
+      shipCompanyCode: 'ZTO',
+      shipNo: 'ZTO009',
+    });
+
+    expect(wechat.uploadShippingInfo).toHaveBeenCalledWith(
+      expect.objectContaining({ itemDesc: '水光精华×2，修护面霜×1' }),
+    );
+    expect(copilotTaskService.createRepurchaseForOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ productName: '水光精华 等2件商品' }),
+    );
   });
 });

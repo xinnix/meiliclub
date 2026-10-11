@@ -56,7 +56,8 @@ export class KfIntentService {
         timeoutMs: 8_000,
         apiUrl,
         apiKey,
-        thinkingParam: thinking,
+        // 分类是小 JSON 任务，thinking 会挤占 200 token 预算（空 content/截断）——profile 未显式开启时默认关
+        thinkingParam: thinking ?? { type: 'disabled' },
       });
 
       const parsed: KfIntentResponse | null = parseKfIntentResponse(JSON.parse(content));
@@ -92,24 +93,42 @@ export class KfIntentService {
       ? this.productService.formatForPrompt(products)
       : '（暂无在售商品）';
 
-    let prompt = `你是微信客服的意图路由器。根据对话判断客户最新消息的意图，用于分发处理。
+    let prompt = `你是微信客服的意图路由器。判断客户最新一条消息的意图，用于分发处理；历史消息仅作上下文参考。
+
+## 本店业务范围（判断「是否与本店有关」的依据）
+1. 商品咨询与选购：下述在售商品的任何问题（功效、用法、区别、价格、活动政策等）。
+2. 自助服务：帮客户查询本人的订单、物流进度、积分、消费记录、会员等级。即使客户还没下过单，这类服务请求也属于本店业务。
+3. 售后：已购订单的退换货、物流异常、破损、发票、投诉。
 
 ## 在售商品目录（仅 SALES 意图时从中选品）
 ${productsText}
 
 ## 意图定义
-- SALES: 有购买意向（想买/询价/求推荐/要链接/怎么下单）。必须选出最匹配的一款，recommendedProductId 填其 slug。
-- CONSULT: 围绕商品的咨询（功效、用法、区别、活动政策等）或与商品相关的其他问题。
+- CONSULT: 与本店业务相关的咨询或服务请求。包括：围绕商品的咨询；打招呼、寒暄、开场白；询问客服能做什么/有什么服务；要求查订单/查积分/查物流等服务请求；其他与本店相关但无法归入下列类别的问题。
+- SALES: 有明确购买意向（想买/询价求购/求推荐/要购买链接/怎么下单）。必须从目录中选出最匹配的一款，recommendedProductId 填其 slug。
 - AFTERSALE: 已购订单的售后问题（退换货、物流、破损、发票、投诉）。
-- OFF_TOPIC: 与本店业务完全无关的话题（闲聊、测试、无关提问）。
-- UNKNOWN: 无法判断。
+- OFF_TOPIC: 与本店业务完全无关、也没有服务诉求的内容（纯闲聊灌水、明显的机器人测试消息）。注意：打招呼、能力询问、服务请求都不属于 OFF_TOPIC。
+- UNKNOWN: 乱码、语无伦次等确实无法理解的消息。注意：判断模糊时选 CONSULT，不要选 UNKNOWN。
+
+## 判定原则
+- 宁可误判为 CONSULT，不可误判为 OFF_TOPIC 或 UNKNOWN：CONSULT 会进入正常接待流程，误拒客户的代价远大于多处理一条普通咨询。
+- 只有确信与本店业务完全无关时，才判 OFF_TOPIC。
+
+## 判定示例
+- 「哈喽」「你好」「在吗」→ {"intent": "CONSULT", "confidence": 0.95, "recommendedProductId": null}
+- 「你能干什么」「你们有什么服务」→ {"intent": "CONSULT", "confidence": 0.9, "recommendedProductId": null}
+- 「查询我的订单」「我的积分还有多少」→ {"intent": "CONSULT", "confidence": 0.9, "recommendedProductId": null}
+- 「这款面霜敏感肌能用吗」「这两款有什么区别」→ {"intent": "CONSULT", "confidence": 0.85, "recommendedProductId": null}
+- 「面霜怎么卖」「帮我推荐一款适合干皮的」「怎么下单」→ {"intent": "SALES", "confidence": 0.9, "recommendedProductId": "<目录中最匹配的 slug>"}
+- 「上周买的还没发货」「我要退货」→ {"intent": "AFTERSALE", "confidence": 0.9, "recommendedProductId": null}
+- 「今天天气怎么样」「给我讲个笑话」「test」→ {"intent": "OFF_TOPIC", "confidence": 0.9, "recommendedProductId": null}
 
 ## 输出格式
 只返回一个 JSON 对象，不要输出任何其他内容：
-{ "intent": "OFF_TOPIC", "confidence": 0.85, "recommendedProductId": null }
+{ "intent": "CONSULT", "confidence": 0.9, "recommendedProductId": null }
 
 字段说明：
-- intent: 可选值 OFF_TOPIC, CONSULT, SALES, AFTERSALE, UNKNOWN
+- intent: 可选值 CONSULT, SALES, AFTERSALE, OFF_TOPIC, UNKNOWN
 - confidence: 判断置信度（0-1）
 - recommendedProductId: 仅 intent=SALES 时填目录中的 slug，其余一律 null`;
 

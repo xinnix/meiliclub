@@ -77,6 +77,16 @@ export class WechatKfApiService {
     });
   }
 
+  /** 事件响应消息：凭 enter_session 事件的 welcome_code 发欢迎语（20 秒有效、仅 1 条，不要求 48h 交互） */
+  async sendMsgOnEvent(code: string, content: string): Promise<any> {
+    const accessToken = await this.getAccessToken();
+    return this.wecomApiService.sendKfMsgOnEvent(accessToken, {
+      code,
+      msgtype: 'text',
+      text: { content },
+    });
+  }
+
   async sendLink(
     openKfId: string,
     externalUserId: string,

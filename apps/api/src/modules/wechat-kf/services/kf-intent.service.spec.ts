@@ -148,7 +148,7 @@ describe('KfIntentService.classify', () => {
     expect(res).toEqual({ intent: 'CONSULT', confidence: 0 });
   });
 
-  it('参数装配：默认温度 0.1 / maxTokens 200 / 历史窗口 slice(-6)', async () => {
+  it('参数装配：默认温度 0.1 / maxTokens 200 / thinking 默认关 / 历史窗口 slice(-6)', async () => {
     const { service } = createService({ settings: globalSettings() });
     const long = Array.from({ length: 20 }, (_, i) => ({
       role: i % 2 ? ('assistant' as const) : ('user' as const),
@@ -159,9 +159,21 @@ describe('KfIntentService.classify', () => {
     const body = JSON.parse((global.fetch as any).mock.calls[0][1].body);
     expect(body.temperature).toBe(0.1);
     expect(body.max_tokens).toBe(200);
+    // 小 JSON 任务 thinking 会挤占 token 预算（空 content），profile 未显式开启时默认关
+    expect(body.thinking).toEqual({ type: 'disabled' });
     // system + 最近 6 条
     expect(body.messages).toHaveLength(7);
     expect(body.messages[body.messages.length - 1].content).toBe('m19');
+  });
+
+  it('profile.thinkingEnabled=true 显式开启 → 透传 enabled（覆盖默认关）', async () => {
+    const { service } = createService({
+      settings: globalSettings(),
+      profile: { enabled: true, thinkingEnabled: true },
+    });
+    await service.classify(HISTORY);
+    const body = JSON.parse((global.fetch as any).mock.calls[0][1].body);
+    expect(body.thinking).toEqual({ type: 'enabled' });
   });
 
   it('profile.llmTemperature 覆盖默认 0.1；personaPrompt 注入骨架尾', async () => {
@@ -176,6 +188,36 @@ describe('KfIntentService.classify', () => {
     expect(body.messages[0].content).toContain('我们是敏感肌护肤品品牌');
     // 协议段（输出 JSON 契约）在业务补充说明之前，不被改坏
     const sys = body.messages[0].content;
+    expect(sys.indexOf('## 输出格式')).toBeLessThan(sys.indexOf('## 业务补充说明'));
+  });
+});
+
+describe('buildSystemPrompt 协议契约', () => {
+  function create() {
+    return createService({ settings: { LLM_API_URL: 'u', LLM_API_KEY: 'k' } }).service;
+  }
+
+  it('输出示例不再偏置 OFF_TOPIC，判定原则含不对称提示', () => {
+    const sys = create().buildSystemPrompt(undefined, PRODUCTS);
+    // 旧版示例偏置：单示例值恰为 OFF_TOPIC + 枚举列表 OFF_TOPIC 列首，低温下模型照抄
+    expect(sys).not.toContain('{ "intent": "OFF_TOPIC"');
+    expect(sys.indexOf('CONSULT, SALES, AFTERSALE')).toBeLessThan(
+      sys.indexOf('OFF_TOPIC, UNKNOWN'),
+    );
+    expect(sys).toContain('宁可误判为 CONSULT');
+    // 打招呼/服务请求归 CONSULT（线上误判「你好」「查询我的订单」的修复锚点）
+    expect(sys).toContain('打招呼');
+    expect(sys).toContain('查询本人的订单');
+  });
+
+  it('UNKNOWN 收敛提示在位（防误判漂移到转人工分支）', () => {
+    const sys = create().buildSystemPrompt(undefined, PRODUCTS);
+    expect(sys).toContain('判断模糊时选 CONSULT，不要选 UNKNOWN');
+  });
+
+  it('personaPrompt append 契约不破：输出格式在业务补充说明之前', () => {
+    const sys = create().buildSystemPrompt('我们是敏感肌护肤品品牌', PRODUCTS);
+    expect(sys).toContain('我们是敏感肌护肤品品牌');
     expect(sys.indexOf('## 输出格式')).toBeLessThan(sys.indexOf('## 业务补充说明'));
   });
 });

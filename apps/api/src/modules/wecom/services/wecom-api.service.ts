@@ -125,6 +125,15 @@ export class WecomApiService {
   }
 
   /**
+   * 发送事件响应消息（欢迎语等）
+   * POST /cgi-bin/kf/send_msg_on_event
+   * code 来自事件回调（enter_session 欢迎语 20 秒有效、仅 1 条），不要求 48h 交互窗口
+   */
+  async sendKfMsgOnEvent(accessToken: string, params: Record<string, any>): Promise<any> {
+    return this.post(`${WECOM_API_BASE}/kf/send_msg_on_event?access_token=${accessToken}`, params);
+  }
+
+  /**
    * 同步客服消息
    * POST /cgi-bin/kf/sync_msg
    */

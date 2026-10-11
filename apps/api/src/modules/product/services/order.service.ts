@@ -11,6 +11,12 @@ import { CustomerProfileService } from '../../customer-profile/services/customer
 /** 待支付订单有效期（毫秒） */
 const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
 
+/** 多商品合单的商品种数上限（与 shared CreateOrder/CreateMiniappOrderSchema max 对齐） */
+export const MAX_ORDER_ITEMS = 10;
+
+/** 单商品数量上限（与 shared OrderItemInputSchema max 对齐） */
+const MAX_ITEM_QUANTITY = 99;
+
 /** 收货人手机号打码：保留前 3 位与后 4 位（微信要求掩码传输，最后 4 位不能打） */
 function maskPhone(phone: string): string {
   return phone.length >= 8 ? `${phone.slice(0, 3)}****${phone.slice(-4)}` : '****';
@@ -35,90 +41,192 @@ export class OrderService extends BaseService<'order'> {
   }
 
   /**
-   * 客服会话建单（AI 逼单时调用）：关联 Contact 与会话
+   * 明细归一化：合并同商品（id 优先、slug 兜底解析后按 id 合并、数量累加）→
+   * clamp 数量 [1,99]、条数 [1,10] → 快照价格。
+   * requireActive=true 时校验 ACTIVE 且未删（小程序自主下单）；KF 逼单路径不校验（既有行为）。
+   */
+  private async resolveOrderLines(
+    inputs: { productId: string; quantity?: number }[],
+    opts: { requireActive: boolean },
+  ): Promise<
+    { product: { id: string; name: string; slug: string; priceFen: number }; quantity: number }[]
+  > {
+    if (!inputs.length) throw new Error('请选择商品');
+
+    // clamp 条数 + 数量，合并同商品（先按原始标识去重累加，累加总量再 clamp）
+    const merged = new Map<string, number>();
+    for (const item of inputs.slice(0, MAX_ORDER_ITEMS)) {
+      const quantity = Math.min(MAX_ITEM_QUANTITY, Math.max(1, Math.trunc(item.quantity ?? 1)));
+      merged.set(item.productId, (merged.get(item.productId) ?? 0) + quantity);
+    }
+    for (const [key, total] of merged) {
+      merged.set(key, Math.min(MAX_ITEM_QUANTITY, total));
+    }
+
+    const keys = [...merged.keys()];
+    // id 优先、slug 兜底（沿用 LLM 推荐链路传 slug 的既有语义）
+    const products = await this.prisma.product.findMany({
+      where: { OR: [{ id: { in: keys } }, { slug: { in: keys } }] },
+      select: { id: true, name: true, slug: true, priceFen: true, status: true, deletedAt: true },
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const bySlug = new Map(products.map((p) => [p.slug, p]));
+
+    const lines: {
+      product: { id: string; name: string; slug: string; priceFen: number };
+      quantity: number;
+    }[] = [];
+    for (const [key, quantity] of merged) {
+      const product = byId.get(key) ?? bySlug.get(key);
+      if (!product) throw new Error('Product not found');
+      if (opts.requireActive && (product.status !== 'ACTIVE' || product.deletedAt)) {
+        throw new Error('Product not found or not active');
+      }
+      const existing = lines.find((l) => l.product.id === product.id);
+      if (existing) {
+        existing.quantity = Math.min(MAX_ITEM_QUANTITY, existing.quantity + quantity);
+      } else {
+        lines.push({ product, quantity });
+      }
+    }
+    if (lines.length > MAX_ORDER_ITEMS) throw new Error(`商品种数最多 ${MAX_ORDER_ITEMS} 种`);
+    return lines;
+  }
+
+  /**
+   * 客服会话建单（AI 逼单/打包工具调用）：关联 Contact 与会话。
+   * 支持多商品明细（items）；单商品入参（productId）自动归一化为单条明细。
    */
   async createOrder(data: {
     contactId: string;
-    productId: string;
+    productId?: string;
+    items?: { productId: string; quantity?: number }[];
     sessionId?: string;
     quantity?: number;
     metadata?: any;
     userId?: string;
   }) {
-    // LLM 推荐链路传的是 slug（formatForPrompt 以 slug 为产品标识），id 未中时回退 slug 查询
-    let product = await this.prisma.product.findUnique({
-      where: { id: data.productId },
-    });
-    if (!product) {
-      product = await this.prisma.product.findUnique({ where: { slug: data.productId } });
-    }
-    if (!product) throw new Error('Product not found');
-
-    const quantity = data.quantity ?? 1;
+    const inputs = data.items?.length
+      ? data.items
+      : [{ productId: data.productId as string, quantity: data.quantity }];
+    const lines = await this.resolveOrderLines(inputs, { requireActive: false });
     const orderNo = await this.orderNoService.generate();
+    const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
 
-    return this.model.create({
-      data: {
-        orderNo,
-        source: 'KF_SESSION',
-        contactId: data.contactId,
-        productId: product.id,
-        sessionId: data.sessionId,
-        quantity,
-        unitPriceFen: product.priceFen,
-        totalAmountFen: product.priceFen * quantity,
-        status: 'PENDING',
-        expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
-        metadata: data.metadata,
-        createdById: data.userId,
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.create({
+        data: {
+          orderNo,
+          source: 'KF_SESSION',
+          contactId: data.contactId,
+          // 冗余字段写首商品（旧消费方兜底）；quantity=总件数；金额权威 = Σ items
+          productId: lines[0].product.id,
+          sessionId: data.sessionId,
+          quantity: totalQuantity,
+          unitPriceFen: lines[0].product.priceFen,
+          totalAmountFen: lines.reduce((sum, l) => sum + l.product.priceFen * l.quantity, 0),
+          status: 'PENDING',
+          expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
+          metadata: data.metadata,
+          createdById: data.userId,
+        },
+      });
+      await tx.orderItem.createMany({
+        data: lines.map((l) => ({
+          orderId: order.id,
+          productId: l.product.id,
+          quantity: l.quantity,
+          unitPriceFen: l.product.priceFen,
+          totalAmountFen: l.product.priceFen * l.quantity,
+        })),
+      });
+    });
+
+    return this.model.findUnique({
+      where: { orderNo },
+      include: {
+        product: true,
+        contact: true,
+        items: {
+          include: {
+            product: {
+              select: { id: true, name: true, slug: true, coverImage: true, priceFen: true },
+            },
+          },
+        },
       },
-      include: { product: true, contact: true },
     });
   }
 
   /**
-   * 小程序商城下单：地址快照 + 支付截止时间
+   * 小程序商城下单：地址快照 + 支付截止时间。
+   * 支持多商品明细（items，购物车结算）；单商品入参（productId）自动归一化。
    */
   async createMiniappOrder(data: {
     userId: string;
-    productId: string;
+    productId?: string;
     quantity?: number;
+    items?: { productId: string; quantity?: number }[];
     addressId: string;
   }) {
-    const product = await this.prisma.product.findFirst({
-      where: { id: data.productId, status: 'ACTIVE', deletedAt: null },
-    });
-    if (!product) throw new Error('Product not found or not active');
+    const inputs = data.items?.length
+      ? data.items
+      : [{ productId: data.productId as string, quantity: data.quantity }];
+    const lines = await this.resolveOrderLines(inputs, { requireActive: true });
 
     const address = await this.prisma.address.findFirst({
       where: { id: data.addressId, userId: data.userId, deletedAt: null },
     });
     if (!address) throw new Error('收货地址不存在');
 
-    const quantity = data.quantity ?? 1;
     const orderNo = await this.orderNoService.generate();
+    const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
 
-    return this.model.create({
-      data: {
-        orderNo,
-        source: 'MINIAPP',
-        userId: data.userId,
-        productId: data.productId,
-        quantity,
-        unitPriceFen: product.priceFen,
-        totalAmountFen: product.priceFen * quantity,
-        status: 'PENDING',
-        addressSnapshot: {
-          receiver: address.receiver,
-          phone: address.phone,
-          province: address.province,
-          city: address.city,
-          district: address.district,
-          detail: address.detail,
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.create({
+        data: {
+          orderNo,
+          source: 'MINIAPP',
+          userId: data.userId,
+          productId: lines[0].product.id,
+          quantity: totalQuantity,
+          unitPriceFen: lines[0].product.priceFen,
+          totalAmountFen: lines.reduce((sum, l) => sum + l.product.priceFen * l.quantity, 0),
+          status: 'PENDING',
+          addressSnapshot: {
+            receiver: address.receiver,
+            phone: address.phone,
+            province: address.province,
+            city: address.city,
+            district: address.district,
+            detail: address.detail,
+          },
+          expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
         },
-        expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
+      });
+      await tx.orderItem.createMany({
+        data: lines.map((l) => ({
+          orderId: order.id,
+          productId: l.product.id,
+          quantity: l.quantity,
+          unitPriceFen: l.product.priceFen,
+          totalAmountFen: l.product.priceFen * l.quantity,
+        })),
+      });
+    });
+
+    return this.model.findUnique({
+      where: { orderNo },
+      include: {
+        product: true,
+        items: {
+          include: {
+            product: {
+              select: { id: true, name: true, slug: true, coverImage: true, priceFen: true },
+            },
+          },
+        },
       },
-      include: { product: true },
     });
   }
 
@@ -229,8 +337,16 @@ export class OrderService extends BaseService<'order'> {
         product: { select: { name: true } },
         gift: { select: { name: true } },
         user: { select: { openid: true } },
+        items: { include: { product: { select: { name: true } } } },
       },
     });
+
+    // 复购任务商品名：多商品取首商品名 + 件数概要
+    const itemNames = updated.items.map((i) => i.product?.name).filter((n): n is string => !!n);
+    const productName =
+      itemNames.length > 1
+        ? `${itemNames[0]} 等${itemNames.length}件商品`
+        : (itemNames[0] ?? updated.product?.name ?? updated.gift?.name);
 
     await this.copilotTaskService.createRepurchaseForOrder({
       id: updated.id,
@@ -238,7 +354,7 @@ export class OrderService extends BaseService<'order'> {
       orderNo: updated.orderNo,
       source: updated.source,
       totalAmountFen: updated.totalAmountFen,
-      productName: updated.product?.name ?? updated.gift?.name,
+      productName,
     });
 
     await this.tryUploadWechatShipping(updated);
@@ -258,6 +374,7 @@ export class OrderService extends BaseService<'order'> {
         product: { select: { name: true } },
         gift: { select: { name: true } },
         user: { select: { openid: true } },
+        items: { include: { product: { select: { name: true } } } },
       },
     });
     if (!order) throw new Error('Order not found');
@@ -294,6 +411,7 @@ export class OrderService extends BaseService<'order'> {
     product?: { name: string } | null;
     gift?: { name: string } | null;
     user?: { openid: string | null } | null;
+    items?: { quantity: number; product?: { name: string } | null }[];
   }) {
     const openid = order.user?.openid;
     if (!order.paidTransactionId || !openid) return;
@@ -301,7 +419,12 @@ export class OrderService extends BaseService<'order'> {
     // 首次上报前设置发货消息跳转路径（幂等，进程内一次）
     await this.wechatService.setMsgJumpPath();
 
-    const itemName = order.product?.name ?? order.gift?.name ?? '商品';
+    // 多商品拼明细（120 字符微信侧截断）；存量单（无 items）回落旧逻辑
+    const itemDesc = (
+      order.items?.length
+        ? order.items.map((i) => `${i.product?.name ?? '商品'}×${i.quantity}`).join('，')
+        : `${order.product?.name ?? order.gift?.name ?? '商品'}×${order.quantity}`
+    ).slice(0, 120);
     const snapshot = (order.addressSnapshot ?? null) as { phone?: string } | null;
     try {
       if (!order.shipCompanyCode || !order.shipNo) {
@@ -312,7 +435,7 @@ export class OrderService extends BaseService<'order'> {
         openid,
         trackingNo: order.shipNo,
         expressCompany: order.shipCompanyCode,
-        itemDesc: `${itemName}×${order.quantity}`.slice(0, 120),
+        itemDesc,
         receiverContact: snapshot?.phone ? maskPhone(snapshot.phone) : undefined,
       });
       await this.model.update({

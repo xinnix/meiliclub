@@ -54,18 +54,29 @@ export class BossAgentService {
       `[boss-agent] admin=${admin.id} turns=${sanitized.length} model=${resolved.model}`,
     );
 
+    // 工具白名单与循环预算（AgentProfile 配置；null/undefined = 存量默认）
+    const allow = resolved.toolAllowlist ?? undefined;
+    const loop = resolved.loopParams;
+
     await runAgentLoop({
       apiUrl: resolved.apiUrl,
       apiKey: resolved.apiKey,
       model: resolved.model,
       systemPrompt: this.buildSystemPrompt(resolved),
       history: sanitized,
-      toolSpecs: this.toolRegistry.toToolSpecs(),
-      toolLabels: Object.fromEntries(this.toolRegistry.list().map((d) => [d.name, d.label])),
+      toolSpecs: this.toolRegistry.toToolSpecs(allow),
+      toolLabels: Object.fromEntries(
+        this.toolRegistry
+          .list()
+          .filter((d) => !allow || allow.includes(d.name))
+          .map((d) => [d.name, d.label]),
+      ),
       executeTool: (name, rawArgs) =>
-        this.toolRegistry.execute(name, rawArgs, { adminId: admin.id }),
+        this.toolRegistry.execute(name, rawArgs, { adminId: admin.id }, allow),
       signal,
       temperature: resolved.temperature ?? 0.5,
+      maxTurns: loop?.maxTurns,
+      timeoutMs: loop?.totalTimeoutMs,
       onEvent,
     });
   }

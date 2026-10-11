@@ -37,23 +37,27 @@ export class ToolRegistryService {
     return [...this.tools.values()];
   }
 
-  /** OpenAI tools 协议规格（zod → JSON Schema 派生） */
-  toToolSpecs(): ToolFunctionSpec[] {
-    return this.list().map((def) => ({
-      type: 'function' as const,
-      function: {
-        name: def.name,
-        description: def.description,
-        parameters: z.toJSONSchema(def.inputSchema) as Record<string, unknown>,
-      },
-    }));
+  /** OpenAI tools 协议规格（zod → JSON Schema 派生）；allow = 工具白名单，undefined/省略 = 全量（存量行为） */
+  toToolSpecs(allow?: readonly string[]): ToolFunctionSpec[] {
+    const set = allow ? new Set(allow) : null;
+    return this.list()
+      .filter((def) => !set || set.has(def.name))
+      .map((def) => ({
+        type: 'function' as const,
+        function: {
+          name: def.name,
+          description: def.description,
+          parameters: z.toJSONSchema(def.inputSchema) as Record<string, unknown>,
+        },
+      }));
   }
 
-  /** 校验并执行；返回给 LLM 的 content 字符串 + 结构化结果 */
+  /** 校验并执行；返回给 LLM 的 content 字符串 + 结构化结果。allow = 工具白名单（双保险：防 LLM 幻觉调用未授权工具） */
   async execute(
     name: string,
     rawArgs: unknown,
     ctx: ToolExecContext,
+    allow?: readonly string[],
   ): Promise<{ ok: boolean; content: string; result: Record<string, unknown> }> {
     const def = this.tools.get(name);
     if (!def) {
@@ -61,6 +65,14 @@ export class ToolRegistryService {
         ok: false,
         content: `未知工具: ${name}`,
         result: { isError: true, error: `未知工具: ${name}` },
+      };
+    }
+    if (allow && !allow.includes(name)) {
+      this.logger.warn(`[tool] admin=${ctx.adminId} tool=${name} 不在白名单内，拒绝执行`);
+      return {
+        ok: false,
+        content: `工具不在当前场景授权清单内: ${name}`,
+        result: { isError: true, error: `工具不在当前场景授权清单内: ${name}` },
       };
     }
 

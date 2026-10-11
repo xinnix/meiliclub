@@ -37,6 +37,9 @@ function createService(
   } = {},
 ) {
   const prisma = {
+    conversationSession: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     contact: {
       findUnique: vi.fn().mockImplementation(({ select }: any) => {
         if (select?.nickname !== undefined || select?.tags !== undefined) {

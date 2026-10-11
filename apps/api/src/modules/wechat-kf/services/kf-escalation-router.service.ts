@@ -44,6 +44,8 @@ export interface EscalationTransferResult {
   target: EscalationTarget;
   transOk: boolean;
   transState: number; // 实际落到的 service_state（3 人工 / 2 待接入池）
+  /** 转接响应的 code（官方事件响应通道：转接话术必须凭它走 send_msg_on_event，普通 send_msg 在 2/3 状态被拒） */
+  transCode?: string;
 }
 
 /** 升级交接上下文（escalateAndReply 组装，异步派发用） */
@@ -116,27 +118,32 @@ export class KfEscalationRouterService {
           poolFallback: true,
         };
 
-    // 执行转接：POOL → trans(2)；指定人失败 → 降级 trans(2)；再失败仅记日志
+    // 执行转接：POOL → trans(2)；指定人失败 → 降级 trans(2)；再失败仅记日志。
+    // 成功的 trans 响应带 code（事件响应消息凭证），原样返回给调用方发转接话术
     let transOk = false;
     let transState = target.poolFallback ? 2 : 3;
+    let transCode: string | undefined;
     try {
       if (target.poolFallback) {
-        await this.kfApiService.transKfServiceState(openKfId, externalUserId, 2);
+        const res = await this.kfApiService.transKfServiceState(openKfId, externalUserId, 2);
+        transCode = res?.code;
         transOk = true;
       } else {
         try {
-          await this.kfApiService.transKfServiceState(
+          const res = await this.kfApiService.transKfServiceState(
             openKfId,
             externalUserId,
             3,
             target.servicerUserid ?? undefined,
           );
+          transCode = res?.code;
           transOk = true;
         } catch (err: any) {
           this.logger.warn(
             `指定顾问转接失败（${target.servicerUserid}），降级待接入池: ${err?.message}`,
           );
-          await this.kfApiService.transKfServiceState(openKfId, externalUserId, 2);
+          const res = await this.kfApiService.transKfServiceState(openKfId, externalUserId, 2);
+          transCode = res?.code;
           transOk = true;
           transState = 2;
           target = { ...target, servicerUserid: null, reason: 'POOL' };
@@ -147,9 +154,18 @@ export class KfEscalationRouterService {
     }
 
     this.logger.log(
-      `升级转接路由: externalUserId=${externalUserId}, reason=${target.reason}, servicer=${target.servicerUserid ?? 'pool'}, transState=${transOk ? transState : 'fail'}`,
+      `升级转接路由: externalUserId=${externalUserId}, reason=${target.reason}, servicer=${target.servicerUserid ?? 'pool'}, transState=${transOk ? transState : 'fail'}${transCode ? ', hasCode' : ''}`,
     );
-    return { target, transOk, transState };
+    // best-effort 回写企微接待状态（管理端列表对齐展示）
+    if (transOk) {
+      await this.prisma.conversationSession
+        .updateMany({
+          where: { sessionKey: `${openKfId}:${externalUserId}` },
+          data: { kfServiceState: transState },
+        })
+        .catch(() => undefined);
+    }
+    return { target, transOk, transState, transCode };
   }
 
   /**

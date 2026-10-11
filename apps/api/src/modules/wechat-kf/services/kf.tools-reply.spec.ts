@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WechatKfService } from './kf.service';
+import { KfReplyActionsService } from './kf-reply-actions.service';
 
 /**
  * CONSULT 生成全流程的工具循环接线语义：
@@ -31,6 +32,7 @@ function createService(
   opts: {
     kfAgentError?: Error;
     kfAgentToolTrace?: string[];
+    kfAgentResponse?: any;
     singleReply?: any;
     singleReplyError?: Error;
     knowledgeHits?: any[];
@@ -42,6 +44,7 @@ function createService(
     conversationSession: {
       findUnique: vi.fn().mockResolvedValue({ ...SESSION }),
       update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     conversationMessage: {
       findFirst: vi.fn().mockResolvedValue(null),
@@ -60,6 +63,7 @@ function createService(
     sendLink: vi.fn().mockResolvedValue({}),
     sendMiniProgram: vi.fn().mockResolvedValue({}),
     sendKfMessage: vi.fn().mockResolvedValue({}),
+    uploadCardCover: vi.fn().mockResolvedValue('thumb_media_1'),
     humanServicerUserid: undefined,
   };
   const settingsMap: Record<string, string | undefined> = {
@@ -89,26 +93,52 @@ function createService(
   const kfAgentService = {
     generateReplyWithTools: opts.kfAgentError
       ? vi.fn().mockRejectedValue(opts.kfAgentError)
-      : vi.fn().mockResolvedValue({
-          ...BASE_RESPONSE,
-          references: opts.llmReferences,
-          toolTrace: opts.kfAgentToolTrace ?? [],
-        }),
+      : vi.fn().mockResolvedValue(
+          opts.kfAgentResponse ?? {
+            ...BASE_RESPONSE,
+            references: opts.llmReferences,
+            toolTrace: opts.kfAgentToolTrace ?? [],
+          },
+        ),
   };
 
+  const orderService = {
+    createOrder: vi.fn().mockResolvedValue({
+      orderNo: 'WS20261011TEST01',
+      product: { name: 'a-slug 商品' },
+      items: [{ product: { name: 'a-slug 商品' } }],
+    }),
+  };
+  // 真实动作层（与主服务共享同一批 mock）
+  const replyActions = new KfReplyActionsService(
+    kfApiService as any,
+    settings as any,
+    prisma as any,
+    null as any, // redisService
+    null as any, // contactWayService
+    escalationRouter as any,
+    orderService as any,
+  );
+  (replyActions as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+
+  const complianceStub = {
+    isEnabled: () => true,
+    fallbackReply: () => '合规兜底话术',
+    check: () => ({ ok: true }) as const,
+  };
   const service = new WechatKfService(
     kfApiService as any,
     settings as any,
     prisma as any,
     null as any, // redisService
     salesLlmService as any,
-    { createOrder: vi.fn() } as any, // orderService
-    null as any, // contactWayService
     knowledge as any,
     kfIntentService as any,
-    escalationRouter as any,
     kfAgentService as any,
     null as any, // customerProfileService
+    replyActions as any,
+    null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
+    complianceStub as any, // 主回复路径会跑 check（stub 恒 ok）
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, kfApiService, prisma, salesLlmService, kfAgentService };
@@ -237,5 +267,42 @@ describe('executeAutoReply 工具循环接线', () => {
     expect(kfAgentService.generateReplyWithTools).not.toHaveBeenCalled();
     expect(salesLlmService.generateReply).toHaveBeenCalled();
     expect(kfApiService.sendText).toHaveBeenCalled();
+  });
+
+  it('防双卡：toolTrace 含 create_package_order 时 sendPaymentLink 不再触发单商品订单卡', async () => {
+    const { service, kfApiService } = createService({
+      settingsMap: { MINIAPP_APPID: 'wx123' },
+      kfAgentResponse: {
+        ...BASE_RESPONSE,
+        sendPaymentLink: true,
+        recommendedProductId: 'a-slug',
+        toolTrace: ['create_package_order'],
+      },
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+    // 守卫生效：不建单、不发订单卡（LLM 收尾话术照发）
+    expect(kfApiService.sendText).toHaveBeenCalled();
+    expect(kfApiService.sendMiniProgram).not.toHaveBeenCalled();
+  });
+
+  it('无打包工具时 sendPaymentLink 仍走单商品订单卡（items 归一化传参）', async () => {
+    const { service, kfApiService } = createService({
+      settingsMap: { MINIAPP_APPID: 'wx123' },
+      kfAgentResponse: {
+        ...BASE_RESPONSE,
+        sendPaymentLink: true,
+        recommendedProductId: 'a-slug',
+        toolTrace: ['query_my_points'],
+      },
+    });
+    await (service as any).executeAutoReply('wk', 'wo');
+    // 单商品订单卡：pagePath 落订单确认页（标题/建单细节由 kf-reply-actions 测试覆盖）
+    expect(kfApiService.sendMiniProgram).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      expect.objectContaining({
+        pagePath: expect.stringContaining('pages/order/confirm/index?orderNo='),
+      }),
+    );
   });
 });

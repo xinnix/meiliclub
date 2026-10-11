@@ -145,6 +145,13 @@ export class MallService {
         include: {
           product: { select: PRODUCT_CARD_SELECT },
           gift: { select: { id: true, name: true, coverImage: true } },
+          items: {
+            include: {
+              product: {
+                select: { id: true, name: true, slug: true, coverImage: true, priceFen: true },
+              },
+            },
+          },
         },
       }),
     ]);
@@ -162,7 +169,16 @@ export class MallService {
   async getOrder(userId: string, orderNo: string) {
     const order = await this.prisma.order.findFirst({
       where: { orderNo, userId },
-      include: { product: { select: PRODUCT_CARD_SELECT } },
+      include: {
+        product: { select: PRODUCT_CARD_SELECT },
+        items: {
+          include: {
+            product: {
+              select: { id: true, name: true, slug: true, coverImage: true, priceFen: true },
+            },
+          },
+        },
+      },
     });
     if (!order) throw new NotFoundException('订单不存在');
 
@@ -191,7 +207,16 @@ export class MallService {
   async claimOrder(userId: string, orderNo: string) {
     const order = await this.prisma.order.findUnique({
       where: { orderNo },
-      include: { product: { select: PRODUCT_CARD_SELECT } },
+      include: {
+        product: { select: PRODUCT_CARD_SELECT },
+        items: {
+          include: {
+            product: {
+              select: { id: true, name: true, slug: true, coverImage: true, priceFen: true },
+            },
+          },
+        },
+      },
     });
     if (!order) throw new NotFoundException('订单不存在');
 
@@ -224,7 +249,10 @@ export class MallService {
   async prepay(userId: string, orderNo: string) {
     const order = await this.prisma.order.findFirst({
       where: { orderNo, userId },
-      include: { product: { select: { name: true } } },
+      include: {
+        product: { select: { name: true } },
+        items: { include: { product: { select: { name: true } } } },
+      },
     });
     if (!order) throw new NotFoundException('订单不存在');
     if (order.status !== 'PENDING') {
@@ -237,12 +265,19 @@ export class MallService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.openid) throw new BadRequestException('缺少微信 openid，无法发起支付');
 
+    // 微信账单文案：多商品取首商品名 + 件数概要
+    const itemNames = order.items.map((i) => i.product?.name).filter((n): n is string => !!n);
+    const description =
+      itemNames.length > 1
+        ? `${itemNames[0]} 等${itemNames.length}件商品`
+        : (itemNames[0] ?? order.product.name);
+
     try {
       const prepayId = await this.wechatPayService.createOrder({
         orderId: order.id,
         orderNo: order.orderNo,
         amount: order.totalAmountFen,
-        description: order.product.name,
+        description,
         openid: user.openid,
       });
       return {

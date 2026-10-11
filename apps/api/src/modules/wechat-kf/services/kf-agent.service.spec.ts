@@ -11,6 +11,8 @@ const IDENTITY: KfAgentIdentity = {
   externalUserId: 'wo_c1',
   contactId: 'contact_1',
   userId: 'user_1',
+  openKfId: 'kf_demo',
+  sessionId: 'session_1',
 };
 
 const BASE_CTX: SalesLlmContext = {
@@ -118,7 +120,10 @@ describe('KfAgentService.generateReplyWithTools', () => {
         externalUserId: 'wo_c1',
         contactId: 'contact_1',
         userId: 'user_1',
+        openKfId: 'kf_demo',
+        sessionId: 'session_1',
       },
+      undefined, // 未配白名单 → allow=undefined（注册表全量）
     );
 
     // 第 2 轮消息含 assistant(tool_calls，带 reasoning_content) 与 tool 回填
@@ -172,7 +177,7 @@ describe('KfAgentService.generateReplyWithTools', () => {
     expect(deps.llmClient.chatWithTools).toHaveBeenCalledTimes(3); // MAX_TURNS = 3
   });
 
-  it('最终输出非 JSON → throw', async () => {
+  it('最终输出非 JSON → 自纠重试一次成功返回契约（纠正指令入栈、重试不带工具）', async () => {
     deps.llmClient.chatWithTools
       .mockResolvedValueOnce({
         content: null,
@@ -180,11 +185,47 @@ describe('KfAgentService.generateReplyWithTools', () => {
         finishReason: 'tool_calls',
       })
       .mockResolvedValueOnce({
-        content: '抱歉，我没有查到您的订单信息呢。', // 纯文本，非 JSON
+        content: '抱歉，我没有查到您的订单信息呢。', // 裸话术，非 JSON（寒暄类高发）
+        toolCalls: [],
+        finishReason: 'stop',
+      })
+      .mockResolvedValueOnce({
+        content:
+          '{"reply":"抱歉，暂未查到您的订单。","newState":"OBJECTION_HANDLING","intentLevel":"MEDIUM","confidence":0.6}',
+        toolCalls: [],
+        finishReason: 'stop',
+      });
+    const r = await deps.service.generateReplyWithTools(BASE_CTX, IDENTITY);
+    expect(r.reply).toContain('暂未查到');
+    expect(r.toolTrace).toEqual(['query_my_orders']); // 工具轮记录不丢
+
+    // 重试调用：原话术 + 纠正指令入栈，不带工具、temperature=0
+    expect(deps.llmClient.chatWithTools).toHaveBeenCalledTimes(3);
+    const retryParams = deps.llmClient.chatWithTools.mock.calls[2][0];
+    const retryMessages = retryParams.messages;
+    expect(retryMessages[retryMessages.length - 2]).toMatchObject({
+      role: 'assistant',
+      content: '抱歉，我没有查到您的订单信息呢。',
+    });
+    expect(String(retryMessages[retryMessages.length - 1].content)).toContain('JSON');
+    expect(retryParams.tools).toEqual([]);
+    expect(retryParams.temperature).toBe(0);
+  });
+
+  it('最终输出非 JSON 且重试仍非 JSON → throw（调用方回退单次生成）', async () => {
+    deps.llmClient.chatWithTools
+      .mockResolvedValueOnce({
+        content: null,
+        toolCalls: [{ id: 'call_1', name: 'query_my_orders', arguments: '{}' }],
+        finishReason: 'tool_calls',
+      })
+      .mockResolvedValue({
+        content: '抱歉，我没有查到您的订单信息呢。',
         toolCalls: [],
         finishReason: 'stop',
       });
     await expect(deps.service.generateReplyWithTools(BASE_CTX, IDENTITY)).rejects.toThrow();
+    expect(deps.llmClient.chatWithTools).toHaveBeenCalledTimes(3); // 工具轮 + 首答 + 自纠重试
   });
 
   it('KF_TOOLS_ENABLED=false → 快速 throw（不调 LLM）', async () => {
@@ -226,6 +267,83 @@ describe('KfAgentService.generateReplyWithTools', () => {
       'query_my_orders',
       '{"limit": oops}',
       expect.anything(),
+      undefined,
     );
+  });
+
+  it('tools.allow 白名单 → toToolSpecs/execute 透传 allow（协议段只列白名单工具）', async () => {
+    deps.registry.toToolSpecs.mockImplementation((allow?: string[]) =>
+      allow ? TOOLS.filter((t) => allow.includes(t.function.name)) : TOOLS,
+    );
+    deps.agentResolver.resolve.mockResolvedValue({
+      apiUrl: 'https://api.x.com/v1',
+      apiKey: 'sk-1',
+      model: 'test-model',
+      thinkingParam: null,
+      temperature: undefined,
+      toolAllowlist: ['query_my_orders'],
+      loopParams: null,
+      profile: null,
+    });
+    deps.llmClient.chatWithTools
+      .mockResolvedValueOnce({
+        content: null,
+        toolCalls: [{ id: 'call_1', name: 'query_my_orders', arguments: '{}' }],
+        finishReason: 'tool_calls',
+      })
+      .mockResolvedValueOnce({
+        content: '{"reply":"ok","newState":"GREETING","intentLevel":"LOW","confidence":0.5}',
+        toolCalls: [],
+        finishReason: 'stop',
+      });
+    await deps.service.generateReplyWithTools(BASE_CTX, IDENTITY);
+
+    expect(deps.registry.toToolSpecs).toHaveBeenCalledWith(['query_my_orders']);
+    expect(deps.registry.execute).toHaveBeenCalledWith('query_my_orders', {}, expect.anything(), [
+      'query_my_orders',
+    ]);
+    const systemPrompt = deps.salesLlm.buildChatMessages.mock.calls[0][0] as string;
+    expect(systemPrompt).toContain('query_my_orders');
+  });
+
+  it('tools.allow=[] 显式全禁 → throw（调用方回退单次生成，不调 LLM）', async () => {
+    deps.agentResolver.resolve.mockResolvedValue({
+      apiUrl: 'https://api.x.com/v1',
+      apiKey: 'sk-1',
+      model: 'test-model',
+      thinkingParam: null,
+      temperature: undefined,
+      toolAllowlist: [],
+      loopParams: null,
+      profile: null,
+    });
+    await expect(deps.service.generateReplyWithTools(BASE_CTX, IDENTITY)).rejects.toThrow(
+      '工具白名单为空',
+    );
+    expect(deps.llmClient.chatWithTools).not.toHaveBeenCalled();
+  });
+
+  it('loopParams 配置放大 → clamp 到场景硬上限（5 轮 / 每轮 20s）', async () => {
+    deps.agentResolver.resolve.mockResolvedValue({
+      apiUrl: 'https://api.x.com/v1',
+      apiKey: 'sk-1',
+      model: 'test-model',
+      thinkingParam: null,
+      temperature: undefined,
+      toolAllowlist: null,
+      loopParams: { maxTurns: 9, totalTimeoutMs: 300000, turnTimeoutMs: 60000 },
+      profile: null,
+    });
+    deps.llmClient.chatWithTools.mockResolvedValue({
+      content: null,
+      toolCalls: [{ id: 'call_x', name: 'query_my_orders', arguments: '{}' }],
+      finishReason: 'tool_calls',
+    });
+    await expect(deps.service.generateReplyWithTools(BASE_CTX, IDENTITY)).rejects.toThrow(
+      '轮数达上限',
+    );
+    expect(deps.llmClient.chatWithTools).toHaveBeenCalledTimes(5); // MAX_TURNS_CAP = 5
+    // 每轮超时 clamp：min(剩余≈60s, TURN_TIMEOUT_CAP 20s) = 20000
+    expect(deps.llmClient.chatWithTools.mock.calls[0][0].timeoutMs).toBe(20_000);
   });
 });

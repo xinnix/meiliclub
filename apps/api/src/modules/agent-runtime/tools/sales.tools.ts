@@ -108,7 +108,7 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
       name: 'query_product_sales_rank',
       label: '商品销量排行',
       description:
-        '查询指定时间段内销量/营收 Top N 商品排行（按成交单数降序）。回答「哪个产品卖得最好」「卖得 top5 的商品」用这个。',
+        '查询指定时间段内销量/营收 Top N 商品排行（按成交件数降序，多商品合单按明细行归属各商品）。回答「哪个产品卖得最好」「卖得 top5 的商品」用这个。',
       inputSchema: z.object({
         preset: z
           .enum(['today', '7d', '30d', '90d'])
@@ -126,38 +126,63 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
         const limit = clampLimit(input.limit);
 
         const paidStatuses = PAID_LIKE_STATUSES;
-        const groups = await prisma.order.groupBy({
-          by: ['productId'],
-          where: {
-            createdAt: { gte: since, lt: until },
-            status: { in: [...paidStatuses] },
-            productId: { not: null },
-          },
-          _count: { _all: true },
-          _sum: { totalAmountFen: true },
-          orderBy: { _count: { productId: 'desc' } },
-          take: limit,
-        });
+        const rangeWhere = {
+          createdAt: { gte: since, lt: until },
+          status: { in: [...paidStatuses] },
+        };
 
-        const productIds = groups.map((g) => g.productId).filter((id): id is string => id !== null);
+        // 双源合并：新单（多商品合单）按明细行统计；存量单（无明细）按订单 productId 统计
+        const [itemGroups, legacyGroups] = await Promise.all([
+          prisma.orderItem.groupBy({
+            by: ['productId'],
+            where: { order: rangeWhere },
+            _count: { _all: true },
+            _sum: { totalAmountFen: true },
+          }),
+          prisma.order.groupBy({
+            by: ['productId'],
+            where: { ...rangeWhere, productId: { not: null }, items: { none: {} } },
+            _count: { _all: true },
+            _sum: { totalAmountFen: true },
+          }),
+        ]);
+
+        const merged = new Map<string, { orderCount: number; totalFen: number }>();
+        for (const g of itemGroups) {
+          const cur = merged.get(g.productId) ?? { orderCount: 0, totalFen: 0 };
+          cur.orderCount += g._count._all;
+          cur.totalFen += g._sum.totalAmountFen ?? 0;
+          merged.set(g.productId, cur);
+        }
+        for (const g of legacyGroups) {
+          if (!g.productId) continue;
+          const cur = merged.get(g.productId) ?? { orderCount: 0, totalFen: 0 };
+          cur.orderCount += g._count._all;
+          cur.totalFen += g._sum.totalAmountFen ?? 0;
+          merged.set(g.productId, cur);
+        }
+
+        const ranked = [...merged.entries()]
+          .sort((a, b) => b[1].orderCount - a[1].orderCount)
+          .slice(0, limit);
+
+        const productIds = ranked.map(([id]) => id);
         const products = await prisma.product.findMany({
           where: { id: { in: productIds } },
           select: { id: true, name: true, category: true, priceFen: true },
         });
-        const nameOf = (id: string | null) =>
-          products.find((p) => p.id === id)?.name ?? '（已下架/删除）';
-        const categoryOf = (id: string | null) =>
-          products.find((p) => p.id === id)?.category ?? null;
+        const nameOf = (id: string) => products.find((p) => p.id === id)?.name ?? '（已下架/删除）';
+        const categoryOf = (id: string) => products.find((p) => p.id === id)?.category ?? null;
 
         return {
           range: input.preset,
-          items: groups.map((g, i) => ({
+          items: ranked.map(([productId, agg], i) => ({
             rank: i + 1,
-            productId: g.productId,
-            productName: nameOf(g.productId),
-            category: categoryOf(g.productId),
-            orderCount: g._count._all,
-            revenue: money(g._sum.totalAmountFen ?? 0),
+            productId,
+            productName: nameOf(productId),
+            category: categoryOf(productId),
+            orderCount: agg.orderCount,
+            revenue: money(agg.totalFen),
           })),
         };
       },

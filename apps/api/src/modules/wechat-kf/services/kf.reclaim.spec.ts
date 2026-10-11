@@ -28,6 +28,7 @@ function createService(
           opts.noSession ? null : { id: 'session1', contactId: 'contact1', resetAt: null },
         ),
       update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     conversationMessage: {
       findFirst: vi.fn().mockImplementation(({ where }: any) => {
@@ -65,13 +66,13 @@ function createService(
     prisma as any,
     null as any, // redisService
     null as any, // salesLlmService
-    null as any, // orderService
-    null as any, // contactWayService
     null as any, // knowledge
     null as any, // kfIntentService
-    null as any, // escalationRouter
     null as any, // kfAgentService
     null as any, // customerProfileService
+    null as any, // replyActions（reclaim 路径不触达出站动作层）
+    null as any, // compliance（正常回复无违规词，不触达拦截）
+    null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, kfApiService, prisma, settings };
@@ -94,7 +95,7 @@ describe('reclaimIfHumanIdle', () => {
     );
     expect(prisma.conversationSession.update).toHaveBeenCalledWith({
       where: { id: 'session1' },
-      data: { state: 'GREETING', servicerUserId: null },
+      data: { state: 'GREETING', servicerUserId: null, kfServiceState: 1 },
     });
     expect(prisma.contact.update).toHaveBeenCalledWith({
       where: { id: 'contact1' },

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WechatKfService } from './kf.service';
+import { KfReplyActionsService } from './kf-reply-actions.service';
 
 /**
  * executeAutoReply 前置意图路由分发语义：
@@ -44,6 +45,7 @@ function createService(
         .fn()
         .mockResolvedValue({ ...SESSION, turnCount: opts.turnCount ?? SESSION.turnCount }),
       update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     conversationMessage: {
       findFirst: vi.fn().mockResolvedValue(opts.existingCard ? { id: 'sent' } : null),
@@ -101,22 +103,39 @@ function createService(
     createOrder: vi.fn().mockResolvedValue({ orderNo: 'NO1', product: { name: 'X' } }),
   };
 
+  // 真实动作层（与主服务共享同一批 mock，保证分支断言仍打在 prisma/kfApi 桩上）
+  const replyActions = new KfReplyActionsService(
+    kfApiService as any,
+    settings as any,
+    prisma as any,
+    null as any, // redisService
+    null as any, // contactWayService（未配置人工接待成员，二维码引导内跳过）
+    escalationRouter as any,
+    orderService as any,
+  );
+  (replyActions as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  (replyActions as any).resolveCardThumbMediaId = vi.fn().mockResolvedValue('thumb-media-id');
+
+  const complianceStub = {
+    isEnabled: () => true,
+    fallbackReply: () => '合规兜底话术',
+    check: () => ({ ok: true }) as const,
+  };
   const service = new WechatKfService(
     kfApiService as any,
     settings as any,
     prisma as any,
     null as any, // redisService
     salesLlmService as any,
-    orderService as any,
-    null as any, // contactWayService
     knowledge as any,
     kfIntentService as any,
-    escalationRouter as any,
     null as any, // kfAgentService（工具循环，本 spec 走 KF_TOOLS_ENABLED 关闭路径不受影响）
     null as any, // customerProfileService
+    replyActions as any,
+    null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
+    complianceStub as any, // 主回复路径会跑 check（stub 恒 ok）
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  (service as any).resolveCardThumbMediaId = vi.fn().mockResolvedValue('thumb-media-id');
   return {
     service,
     kfApiService,

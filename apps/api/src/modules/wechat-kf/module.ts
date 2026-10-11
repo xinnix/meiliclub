@@ -6,6 +6,7 @@ import { TaskModule } from '../task/module';
 import { PointsModule } from '../points/module';
 import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
 import { PointsService } from '../points/services/points.service';
+import { OrderService } from '../product/services/order.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
@@ -18,17 +19,29 @@ import { SalesLlmService } from './services/sales-llm.service';
 import { KfIntentService } from './services/kf-intent.service';
 import { KfEscalationRouterService } from './services/kf-escalation-router.service';
 import { KfAgentService } from './services/kf-agent.service';
+import { KfReplyActionsService } from './services/kf-reply-actions.service';
+import { KfPipelineInterpreter } from './services/kf-pipeline-interpreter.service';
+import { KfQueryFixService } from './services/kf-query-fix.service';
+import { KfComplianceService } from './services/kf-compliance.service';
 import { createKfCustomerTools } from './services/kf-customer.tools';
+import { createKfOrderTools } from './services/kf-order.tools';
 import { KF_TOOL_REGISTRY } from './kf-tokens';
 import { KfController } from './rest/kf.controller';
 import { CustomerServiceController } from './rest/customer-service.controller';
 
-/** 启动时向 KF 注册表登记顾客自助查询工具 */
+/** 启动时向 KF 注册表登记顾客自助查询工具 + 打包建单工具 */
 const KF_TOOLS_SETUP: Provider = {
   provide: 'KF_TOOLS_SETUP',
-  inject: [KF_TOOL_REGISTRY, PrismaService, PointsService],
-  useFactory: (registry: ToolRegistryService, prisma: PrismaService, points: PointsService) => {
+  inject: [KF_TOOL_REGISTRY, PrismaService, PointsService, OrderService, KfReplyActionsService],
+  useFactory: (
+    registry: ToolRegistryService,
+    prisma: PrismaService,
+    points: PointsService,
+    orderService: OrderService,
+    replyActions: KfReplyActionsService,
+  ) => {
     registry.register(createKfCustomerTools(prisma, points));
+    registry.register(createKfOrderTools(prisma, orderService, replyActions));
     return true;
   },
 };
@@ -51,6 +64,10 @@ const KF_TOOLS_SETUP: Provider = {
     KfIntentService,
     KfEscalationRouterService,
     KfAgentService,
+    KfReplyActionsService,
+    KfQueryFixService,
+    KfComplianceService,
+    KfPipelineInterpreter,
     AgentResolverService,
     LlmClientService,
     RedisService,

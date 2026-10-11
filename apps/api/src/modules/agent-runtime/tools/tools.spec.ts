@@ -20,6 +20,9 @@ function makePrisma() {
       count: vi.fn().mockResolvedValue(0),
       aggregate: vi.fn().mockResolvedValue({ _sum: { totalAmountFen: null } }),
     },
+    orderItem: {
+      groupBy: vi.fn().mockResolvedValue([]),
+    },
     product: {
       findMany: vi.fn().mockResolvedValue([]),
     },
@@ -100,10 +103,15 @@ describe('sales.tools', () => {
     expect(out.series[0].revenueYuan).toBe('0.00');
   });
 
-  it('query_product_sales_rank：groupBy 按 _count 降序 + 补商品名', async () => {
-    prisma.order.groupBy.mockResolvedValue([
-      { productId: 'p1', _count: { _all: 5 }, _sum: { totalAmountFen: 50000 } },
+  it('query_product_sales_rank：双源合并（明细行 + 存量单）按件数降序 + 补商品名', async () => {
+    // 新单（多商品合单）按明细行统计
+    prisma.orderItem.groupBy.mockResolvedValue([
+      { productId: 'p1', _count: { _all: 4 }, _sum: { totalAmountFen: 40000 } },
       { productId: 'p2', _count: { _all: 3 }, _sum: { totalAmountFen: 9000 } },
+    ]);
+    // 存量单（无明细）按订单 productId 统计，p1 双源合并 = 4 + 1
+    prisma.order.groupBy.mockResolvedValue([
+      { productId: 'p1', _count: { _all: 1 }, _sum: { totalAmountFen: 10000 } },
     ]);
     prisma.product.findMany.mockResolvedValue([
       { id: 'p1', name: '净水器', category: '家电', priceFen: 10000 },
@@ -113,10 +121,12 @@ describe('sales.tools', () => {
     const out = JSON.parse(r.content);
     expect(out.items[0]).toMatchObject({ rank: 1, productName: '净水器', orderCount: 5 });
     expect(out.items[0].revenue).toEqual({ fen: 50000, yuan: '500.00' });
-    // groupBy where 断言口径
-    const where = prisma.order.groupBy.mock.calls[0][0].where;
-    expect(where.status).toEqual({ in: ['PAID', 'SHIPPED', 'COMPLETED'] });
-    expect(where.productId).toEqual({ not: null });
+    expect(out.items[1]).toMatchObject({ rank: 2, productName: '体脂秤', orderCount: 3 });
+    // 存量单 groupBy where 断言口径（items none 排除已迁移单）
+    const legacyWhere = prisma.order.groupBy.mock.calls[0][0].where;
+    expect(legacyWhere.status).toEqual({ in: ['PAID', 'SHIPPED', 'COMPLETED'] });
+    expect(legacyWhere.productId).toEqual({ not: null });
+    expect(legacyWhere.items).toEqual({ none: {} });
   });
 });
 

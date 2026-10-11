@@ -74,4 +74,28 @@ describe('ToolRegistryService', () => {
     expect(r.ok).toBe(false);
     expect(r.content).toContain('db down');
   });
+
+  it('toToolSpecs(allow)：白名单过滤；undefined/省略 = 全量（存量行为）', () => {
+    registry.register([makeDef(), makeDef({ name: 'other_tool' })]);
+    expect(registry.toToolSpecs().map((s) => s.function.name)).toEqual(['demo_tool', 'other_tool']);
+    expect(registry.toToolSpecs(['other_tool']).map((s) => s.function.name)).toEqual([
+      'other_tool',
+    ]);
+    expect(registry.toToolSpecs([])).toEqual([]); // 空白名单 = 全部过滤（全禁语义）
+  });
+
+  it('execute(allow)：白名单外工具 → isError 拒绝，不触达 handler（防 LLM 幻觉调用的双保险）', async () => {
+    const handler = vi.fn(async (args) => ({ echo: args as Record<string, unknown> }));
+    registry.register([makeDef({ execute: handler })]);
+
+    const denied = await registry.execute('demo_tool', { q: 'x' }, ctx, ['other_tool']);
+    expect(denied.ok).toBe(false);
+    expect(denied.result.isError).toBe(true);
+    expect(denied.content).toContain('不在当前场景授权清单内');
+    expect(handler).not.toHaveBeenCalled();
+
+    const allowed = await registry.execute('demo_tool', { q: 'x' }, ctx, ['demo_tool']);
+    expect(allowed.ok).toBe(true);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
 });

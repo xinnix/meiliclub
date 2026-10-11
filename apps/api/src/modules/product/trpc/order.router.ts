@@ -58,6 +58,13 @@ export const orderRouter = createCrudRouterWithCustom(
               product: { select: { id: true, name: true, coverImage: true } },
               gift: { select: { id: true, name: true, coverImage: true } },
               contact: { select: { id: true, nickname: true, avatarUrl: true } },
+              items: {
+                include: {
+                  product: {
+                    select: { id: true, name: true, slug: true, coverImage: true, priceFen: true },
+                  },
+                },
+              },
             },
           }),
           ctx.prisma.order.count({ where }),
@@ -76,6 +83,13 @@ export const orderRouter = createCrudRouterWithCustom(
             gift: { select: { id: true, name: true, coverImage: true } },
             contact: { select: { id: true, nickname: true, avatarUrl: true, phone: true } },
             session: { select: { id: true, state: true } },
+            items: {
+              include: {
+                product: {
+                  select: { id: true, name: true, slug: true, coverImage: true, priceFen: true },
+                },
+              },
+            },
           },
         });
         if (!order)
@@ -89,6 +103,7 @@ export const orderRouter = createCrudRouterWithCustom(
         return getOrderService().createOrder({
           contactId: input.contactId,
           productId: input.productId,
+          items: input.items,
           sessionId: input.sessionId,
           quantity: input.quantity,
           metadata: input.metadata,

@@ -12,6 +12,8 @@ const IDENTITY: KfToolExecContext = {
   externalUserId: 'wo_customer',
   contactId: 'contact_1',
   userId: 'user_1',
+  openKfId: 'kf_demo',
+  sessionId: 'session_1',
 };
 
 const VISITOR_CTX: KfToolExecContext = {
@@ -19,6 +21,8 @@ const VISITOR_CTX: KfToolExecContext = {
   externalUserId: 'wo_visitor',
   contactId: 'contact_2',
   userId: null,
+  openKfId: 'kf_demo',
+  sessionId: 'session_2',
 };
 
 function makePrisma() {
@@ -46,6 +50,7 @@ const SAMPLE_ORDER = {
   shipNo: 'ZTO123456789',
   product: { name: '智能净水器 Pro' },
   gift: null,
+  items: [],
 };
 
 describe('kf-customer.tools', () => {
