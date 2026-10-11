@@ -82,7 +82,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
   const llmConfigId = useWatch('llmConfigId', form);
   // sceneKey 字段在编辑态被 showOnlyInCreate 卸载，useWatch 不可靠 → store 直读兜底
   const sceneKey = useWatch('sceneKey', form) ?? form.getFieldValue('sceneKey');
-  const showToolFields = sceneKey === 'kf_reception' || sceneKey === 'boss_insight';
+  const showToolFields = TOOL_LOOP_SCENES.includes(sceneKey);
 
   // 工具清单数据源：kf_reception 用 KF 注册表，boss_insight 用 boss 注册表（agentTools.getMany scope）
   const toolsScope = sceneKey === 'kf_reception' ? 'kf' : 'boss';
