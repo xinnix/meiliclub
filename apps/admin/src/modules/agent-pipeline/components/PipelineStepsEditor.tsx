@@ -170,7 +170,7 @@ function StepParams({ step, patch }: { step: any; patch: (p: any) => void }) {
             placeholder="输入关键词后回车（如：转人工 / 投诉）"
             value={step.keywords ?? []}
             onChange={(v: string[]) => patch({ keywords: v })}
-            tokenSeparations={[',']}
+            tokenSeparators={[',']}
             style={{ width: '100%' }}
           />
           <TextSourceControl value={step.reply} onChange={(v) => patch({ reply: v })} />
