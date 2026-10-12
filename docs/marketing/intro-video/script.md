@@ -4,10 +4,14 @@
 
 ## 版本
 
-| 版本 | 文件                     | 风格                                                                                                   | 状态     |
-| ---- | ------------------------ | ------------------------------------------------------------------------------------------------------ | -------- |
-| v2   | `remo-intro-16x9.mp4`    | 纸面编辑风（米白底），Ken Burns + 1s 叠化，Wholesome 民谣 BGM                                          | 上代     |
-| v3   | `remo-intro-16x9-v3.mp4` | **深色 motion graphics**（slides3/），文字逐拍砸入/划线强调/设备弹入、硬切节奏，Electrodoodle 电子 BGM | 当前主推 |
+| 版本 | 文件                        | 风格                                                                                                               | 状态         |
+| ---- | --------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------ |
+| v2   | `remo-intro-16x9.mp4`       | 纸面编辑风（米白底），Ken Burns + 1s 叠化，Wholesome 民谣 BGM                                                      | 归档         |
+| v3   | `remo-intro-16x9-v3.mp4`    | **深色 motion graphics**（slides3/），文字逐拍砸入/划线强调/设备弹入、硬切节奏，Electrodoodle 电子 BGM             | 归档         |
+| v4   | `remo-intro-16x9-v4.mp4`    | 单镜连续画布（slides4/，详见 [script-v4.md](./script-v4.md)），MiniMax 旁白，已上 landing                          | 通用主推     |
+| v5   | `remo-intro-for-her-v5.mp4` | **定制推介片「为她而作」**：v4 骨架 + 定制文案皮肤（slides5/），情绪价值/信任/女性精神领袖叙事，MiniMax 女声 93.5s | 当前（定制） |
+
+v5 说明（2026-10-12）：为向带货博主「沉默就好.」推介定制，文案见 [narration-v5.md](./narration-v5.md)，见面物料见 [meeting-chenmo-jiuhao.md](./meeting-chenmo-jiuhao.md)。婷婷速渲版保留为 `remo-intro-for-her-quick.mp4`；待办：暖色视觉重装（奶油纸底 + 衬线大字 + ambient piano BGM）。
 
 v3 技术要点（`render-v3.sh` + `/tmp/video-tools/capture3.mjs`）：场景 = 动画 HTML（节拍延迟按 `var(--d)` 场景时长比例排布），puppeteer 逐帧 seek 截图（30fps JPEG）→ 硬切 concat → 旁白/BGM 闪避混音。场景时长 = 旁白 + 0.7s。两个必踩坑：
 
