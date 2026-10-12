@@ -79,6 +79,11 @@ export const MessageOriginOptions = [
   { label: 'SERVICER', value: 'SERVICER' },
 ] as const;
 
+export const ConversationChannelOptions = [
+  { label: 'WECHAT_KF', value: 'WECHAT_KF' },
+  { label: 'MINIAPP', value: 'MINIAPP' },
+] as const;
+
 export const ProductStatusOptions = [
   { label: '草稿', value: 'DRAFT' },
   { label: '启用', value: 'ACTIVE' },
@@ -144,6 +149,7 @@ export const CopilotTaskSourceTypeOptions = [
   { label: 'ORDER', value: 'ORDER' },
   { label: 'ADMIN_MANUAL', value: 'ADMIN_MANUAL' },
   { label: 'KF_ESCALATION', value: 'KF_ESCALATION' },
+  { label: 'AGENT_TRIGGER', value: 'AGENT_TRIGGER' },
 ] as const;
 
 export const CopilotTaskStatusOptions = [
@@ -158,5 +164,41 @@ export const MomentDraftStatusOptions = [
   { label: 'SUBMITTING', value: 'SUBMITTING' },
   { label: 'SUBMITTED', value: 'SUBMITTED' },
   { label: 'TASK_CREATED', value: 'TASK_CREATED' },
+  { label: '失败', value: 'FAILED' },
+] as const;
+
+export const LlmCallStatusOptions = [
+  { label: '成功', value: 'SUCCESS' },
+  { label: '失败', value: 'ERROR' },
+  { label: '超时', value: 'TIMEOUT' },
+  { label: '中断', value: 'ABORTED' },
+  { label: '降级', value: 'DEGRADED' },
+] as const;
+
+export const LlmCallTypeOptions = [
+  { label: '对话', value: 'CHAT' },
+  { label: 'JSON 调用', value: 'CHAT_JSON' },
+  { label: '工具调用', value: 'CHAT_WITH_TOOLS' },
+  { label: '流式', value: 'CHAT_STREAM' },
+  { label: 'Agent 循环', value: 'AGENT_LOOP' },
+  { label: '向量化', value: 'EMBEDDING' },
+] as const;
+
+export const AgentTriggerActionOptions = [
+  { label: 'GENERATE_TASK', value: 'GENERATE_TASK' },
+  { label: 'PROFILE_REFRESH', value: 'PROFILE_REFRESH' },
+  { label: 'SUMMARY_REPORT', value: 'SUMMARY_REPORT' },
+] as const;
+
+export const AgentTriggerScheduleOptions = [
+  { label: 'HOURLY', value: 'HOURLY' },
+  { label: 'DAILY_04', value: 'DAILY_04' },
+  { label: 'DAILY_09', value: 'DAILY_09' },
+  { label: 'DAILY_21', value: 'DAILY_21' },
+] as const;
+
+export const AgentRunStatusOptions = [
+  { label: 'RUNNING', value: 'RUNNING' },
+  { label: 'SUCCEEDED', value: 'SUCCEEDED' },
   { label: '失败', value: 'FAILED' },
 ] as const;
