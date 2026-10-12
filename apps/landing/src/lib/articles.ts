@@ -52,7 +52,7 @@ function parseArticle(fileName: string): Article {
     title: String(data.title ?? slug),
     wechatTitle: String(data.wechatTitle ?? data.title ?? slug),
     description: String(data.description ?? ''),
-    date: String(data.date ?? ''),
+    date: normalizeDate(data.date),
     series: String(data.series ?? '未分类'),
     order: Number(data.order ?? 999),
     keywords: Array.isArray(data.keywords) ? data.keywords.map(String) : [],
@@ -61,6 +61,28 @@ function parseArticle(fileName: string): Article {
     faq: Array.isArray(data.faq) ? data.faq : [],
     body: content.trim(),
   };
+}
+
+/**
+ * 日期归一化：frontmatter 的 `date: 2026-10-11` 会被 YAML 解析成 JS Date，
+ * String 化之后变成 “Sun Oct 11 2026 00:00:00 GMT+0000” 的丑样子。
+ * 统一归一为 YYYY-MM-DD（取 UTC，避免服务器时区偏移改日期）。
+ */
+function normalizeDate(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const y = value.getUTCFullYear();
+    const m = String(value.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(value.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) return normalizeDate(parsed);
+    return value;
+  }
+  return '';
 }
 
 /** 全部文章，按 order 升序 */
@@ -111,4 +133,19 @@ export function formatDate(date: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!m) return date;
   return `${m[1]} 年 ${Number(m[2])} 月 ${Number(m[3])} 日`;
+}
+
+export function getArticleSeriesStats(): { count: number; seriesCount: number } {
+  const series = getArticleSeries();
+  return {
+    count: series.reduce((n, s) => n + s.articles.length, 0),
+    seriesCount: series.length,
+  };
+}
+
+/** 列表用紧凑格式：2026-10-11 → 2026.10.11 */
+export function formatDateShort(date: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return date;
+  return `${m[1]}.${m[2]}.${m[3]}`;
 }

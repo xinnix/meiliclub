@@ -2,13 +2,18 @@
 
 import LogoMark from '@/components/LogoMark';
 
-const NAV = [
+/** 首页内锚点分栏：思考/企业主页是独立页面，不与分栏混排 */
+const SECTION_NAV = [
   { href: '/#paradigm', label: '新范式' },
   { href: '/#architecture', label: '系统架构' },
   { href: '/#highlights', label: '核心亮点' },
   { href: '/#workflow', label: '运营全程' },
-  { href: '/articles', label: '思考' },
   { href: '/#boundaries', label: '衡量与边界' },
+];
+
+/** 独立页面导航：思考为内容专栏，企业主页为外链 */
+const PAGE_NAV = [
+  { href: '/articles', label: '思考', accent: true },
   { href: 'https://classmaster.cn', label: '企业主页' },
 ];
 
@@ -43,17 +48,29 @@ export default function Header() {
         </a>
 
         <nav
-          className="hidden items-center gap-8 text-[14px] tracking-wide text-ink-soft md:flex"
+          className="hidden items-center gap-7 text-[14px] tracking-wide text-ink-soft md:flex"
           aria-label="主导航"
         >
-          {NAV.map((item) => (
+          {SECTION_NAV.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="py-1 transition-colors hover:text-accent"
+            >
+              {item.label}
+            </a>
+          ))}
+          <span aria-hidden className="h-4 w-px bg-canvas-border" />
+          {PAGE_NAV.map((item) => (
             <a
               key={item.href}
               href={item.href}
               {...(item.href.startsWith('http')
                 ? { target: '_blank', rel: 'noopener noreferrer' }
                 : {})}
-              className="py-1 transition-colors hover:text-accent"
+              className={`py-1 transition-colors hover:text-accent ${
+                item.accent ? 'font-medium text-accent' : ''
+              }`}
             >
               {item.label}
             </a>

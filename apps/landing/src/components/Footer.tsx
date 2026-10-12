@@ -1,12 +1,19 @@
 const FOOTER_NAV = [
-  { href: '/benefits', label: '商家的账' },
   { href: '/#paradigm', label: '新范式' },
   { href: '/#architecture', label: '系统架构' },
   { href: '/#highlights', label: '核心亮点' },
   { href: '/#workflow', label: '运营全程' },
-  { href: '/solutions', label: '行业方案' },
-  { href: '/articles', label: '思考' },
   { href: '/#boundaries', label: '衡量与边界' },
+];
+
+/** 独立页面与专栏：与首页锚点分栏分开排布 */
+const FOOTER_PAGE_NAV = [
+  { href: '/benefits', label: '商家的账' },
+  { href: '/solutions', label: '行业方案' },
+  { href: '/articles', label: '思考', accent: true },
+];
+
+const FOOTER_LEGAL_NAV = [
   { href: '#', label: '服务协议' },
   { href: '#', label: '隐私权承诺' },
 ];
@@ -33,10 +40,28 @@ export default function Footer() {
           </div>
 
           <nav
-            className="flex flex-wrap items-center gap-6 text-xs text-ink-soft"
+            className="flex flex-wrap items-center gap-x-4 gap-y-3 text-xs text-ink-soft sm:gap-x-5"
             aria-label="页脚导航"
           >
             {FOOTER_NAV.map((item) => (
+              <a key={item.label} href={item.href} className="transition-colors hover:text-accent">
+                {item.label}
+              </a>
+            ))}
+            <span aria-hidden className="mx-1 h-3 w-px bg-canvas-border" />
+            {FOOTER_PAGE_NAV.map((item) => (
+              <a
+                key={item.label}
+                href={item.href}
+                className={`transition-colors hover:text-accent ${
+                  item.accent ? 'font-medium text-accent' : ''
+                }`}
+              >
+                {item.label}
+              </a>
+            ))}
+            <span aria-hidden className="mx-1 h-3 w-px bg-canvas-border" />
+            {FOOTER_LEGAL_NAV.map((item) => (
               <a key={item.label} href={item.href} className="transition-colors hover:text-accent">
                 {item.label}
               </a>
