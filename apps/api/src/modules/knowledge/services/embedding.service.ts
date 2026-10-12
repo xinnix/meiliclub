@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { SettingsService } from '../../settings/settings.service';
+import { LlmTraceService } from '../../llm-trace/llm-trace.service';
 
 interface EmbeddingConfig {
   baseUrl: string;
@@ -25,7 +26,11 @@ export class EmbeddingService {
   private configVersion = -1;
   private config: EmbeddingConfig | null = null;
 
-  constructor(private readonly settings: SettingsService) {}
+  constructor(
+    private readonly settings: SettingsService,
+    /** @Optional：用量埋点（EMBEDDING 行）；缺省时静默跳过 */
+    @Optional() private readonly trace?: LlmTraceService,
+  ) {}
 
   private loadConfig(): EmbeddingConfig | null {
     const version = this.settings.getVersion();
@@ -55,34 +60,71 @@ export class EmbeddingService {
     return this.loadConfig()?.model ?? null;
   }
 
-  /** 批量向量化；失败抛错由调用方决定降级 */
+  /** 批量向量化；失败抛错由调用方决定降级。整次 embed() 记一条用量（usage 顺手解析，缺省靠 chars 估算） */
   async embed(texts: string[]): Promise<number[][]> {
     const cfg = this.loadConfig();
     if (!cfg) throw new Error('Embedding 未配置');
     const input = texts.map((t) => (t || '').slice(0, MAX_TEXT_LENGTH));
 
+    const startedAt = Date.now();
+    let inputTokens: number | null = null;
+    let errorInfo: { errorClass: string; errorMsg: string } | null = null;
     const out: number[][] = [];
-    for (let i = 0; i < input.length; i += BATCH_SIZE) {
-      const batch = input.slice(i, i + BATCH_SIZE);
-      const res = await fetch(`${cfg.baseUrl}/embeddings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
-        body: JSON.stringify({
-          model: cfg.model,
-          input: batch,
-          ...(cfg.dim ? { dimensions: cfg.dim } : {}),
-        }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        const body = await res.text().catch(() => '');
-        throw new Error(`Embedding API ${res.status}: ${body.slice(0, 200)}`);
+    try {
+      for (let i = 0; i < input.length; i += BATCH_SIZE) {
+        const batch = input.slice(i, i + BATCH_SIZE);
+        const res = await fetch(`${cfg.baseUrl}/embeddings`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+          body: JSON.stringify({
+            model: cfg.model,
+            input: batch,
+            ...(cfg.dim ? { dimensions: cfg.dim } : {}),
+          }),
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          const body = await res.text().catch(() => '');
+          throw new Error(`Embedding API ${res.status}: ${body.slice(0, 200)}`);
+        }
+        const json: {
+          data: Array<{ index: number; embedding: number[] }>;
+          usage?: { prompt_tokens?: number };
+        } = await res.json();
+        if (typeof json.usage?.prompt_tokens === 'number') {
+          inputTokens = (inputTokens ?? 0) + json.usage.prompt_tokens;
+        }
+        const sorted = [...json.data].sort((a, b) => a.index - b.index);
+        if (sorted.length !== batch.length) throw new Error('Embedding API 返回数量不符');
+        out.push(...sorted.map((d) => d.embedding));
       }
-      const json: { data: Array<{ index: number; embedding: number[] }> } = await res.json();
-      const sorted = [...json.data].sort((a, b) => a.index - b.index);
-      if (sorted.length !== batch.length) throw new Error('Embedding API 返回数量不符');
-      out.push(...sorted.map((d) => d.embedding));
+      return out;
+    } catch (e) {
+      const msg = (e as Error)?.message ?? String(e);
+      const hm = /Embedding API (\d{3})/.exec(msg);
+      errorInfo = {
+        errorClass:
+          (e as Error)?.name === 'TimeoutError' || /timeout/i.test(msg)
+            ? 'timeout'
+            : hm
+              ? Number(hm[1]) < 500
+                ? 'http_4xx'
+                : 'http_5xx'
+              : 'unknown',
+        errorMsg: msg.slice(0, 200),
+      };
+      throw e;
+    } finally {
+      this.trace?.record({
+        callType: 'EMBEDDING',
+        model: cfg.model,
+        status: errorInfo ? 'ERROR' : 'SUCCESS',
+        inputTokens,
+        promptChars: input.reduce((n, t) => n + t.length, 0),
+        latencyMs: Date.now() - startedAt,
+        refType: 'knowledge',
+        ...(errorInfo ?? {}),
+      });
     }
-    return out;
   }
 }

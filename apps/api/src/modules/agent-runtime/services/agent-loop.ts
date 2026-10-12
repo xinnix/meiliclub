@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import type { BossAgentChatEvent } from '@wesale/shared';
+import type { LlmTraceMeta } from '../../../shared/services/llm-client.service';
+import type { LlmCallLogDraft } from '../../llm-trace/llm-trace.service';
 import type { ToolFunctionSpec } from './tool-registry.service';
 
 export interface AgentLoopMessage {
@@ -32,6 +35,10 @@ export interface AgentLoopOptions {
   temperature?: number;
   maxTokens?: number;
   onEvent: (event: BossAgentChatEvent) => void;
+  /** 用量埋点：场景元数据（sceneKey/refType/refId/llmConfigId）；traceId 缺省时本函数生成一个全轮共享 */
+  trace?: LlmTraceMeta;
+  /** 落库出口（纯函数不经 DI，由 BossAgentService 注入 LlmTraceService.record） */
+  traceSink?: (draft: LlmCallLogDraft) => void;
 }
 
 export interface AgentLoopResult {
@@ -65,13 +72,47 @@ export async function runAgentLoop(opts: AgentLoopOptions): Promise<AgentLoopRes
   let outputTokens: number | null = null;
   let aborted = false;
 
+  // 用量埋点：全轮共享一个 traceId（缺省自生成）；轮级 SUCCESS 行 + 终态行收口（llm-observability-plan）
+  const traceId = opts.trace?.traceId ?? randomUUID();
+  let turn = 0;
+  let turnStartedAt = Date.now();
+  let promptChars = 0;
+  type TurnDraft = Omit<LlmCallLogDraft, 'model' | 'traceId'>;
+  const recordTurn: ((draft: TurnDraft) => void) | undefined = opts.traceSink
+    ? (draft) =>
+        opts.traceSink?.({
+          ...draft,
+          model: opts.model,
+          traceId,
+          temperature: draft.temperature ?? opts.temperature ?? 0.5,
+          maxTokens: draft.maxTokens ?? opts.maxTokens ?? 4096,
+          ...(opts.trace ?? {}),
+        })
+    : undefined;
+
   try {
-    for (let turn = 0; turn < maxTurns; turn++) {
+    for (turn = 0; turn < maxTurns; turn++) {
+      turnStartedAt = Date.now();
+      promptChars = JSON.stringify(messages).length;
       const assistant = await streamOnce(opts, messages, controller.signal, (event) => {
         if (event.usage) {
-          inputTokens = event.usage.inputTokens;
-          outputTokens = event.usage.outputTokens;
+          // 累加而非覆盖（修复：多轮时 done 事件的 usage 现在是全轮总和）
+          inputTokens = (inputTokens ?? 0) + (event.usage.inputTokens ?? 0);
+          outputTokens = (outputTokens ?? 0) + (event.usage.outputTokens ?? 0);
         }
+      });
+
+      recordTurn?.({
+        callType: 'AGENT_LOOP',
+        status: 'SUCCESS',
+        turns: turn + 1,
+        inputTokens: assistant.usage?.inputTokens ?? null,
+        outputTokens: assistant.usage?.outputTokens ?? null,
+        promptChars,
+        completionChars:
+          (assistant.content?.length ?? 0) +
+          assistant.tool_calls.reduce((n, c) => n + (c.function.arguments?.length ?? 0), 0),
+        latencyMs: Date.now() - turnStartedAt,
       });
 
       // 无工具调用 → 最终回答已完成
@@ -113,6 +154,22 @@ export async function runAgentLoop(opts: AgentLoopOptions): Promise<AgentLoopRes
     // 轮数耗尽仍未收敛
     opts.onEvent({ type: 'error', message: '本次分析轮数达上限，请缩小问题范围后重试' });
     return { inputTokens, outputTokens, aborted: false };
+  } catch (e) {
+    const status: 'ABORTED' | 'TIMEOUT' | 'ERROR' = opts.signal?.aborted
+      ? 'ABORTED'
+      : controller.signal.aborted
+        ? 'TIMEOUT'
+        : 'ERROR';
+    recordTurn?.({
+      callType: 'AGENT_LOOP',
+      status,
+      turns: turn + 1,
+      promptChars,
+      latencyMs: Date.now() - turnStartedAt,
+      errorClass: status === 'TIMEOUT' ? 'timeout' : status === 'ABORTED' ? 'abort' : 'unknown',
+      errorMsg: (e as Error)?.message?.slice(0, 200),
+    });
+    throw e;
   } finally {
     clearTimeout(timer);
     opts.signal?.removeEventListener('abort', onExternalAbort);

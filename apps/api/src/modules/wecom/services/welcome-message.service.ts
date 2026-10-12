@@ -3,7 +3,7 @@ import type { ResolvedAgentLlm } from '../../../shared/services/agent-resolver.s
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
-import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { WecomApiService } from './wecom-api.service';
 
 /** 欢迎语上下文变量（fallbackText 模板占位符） */
@@ -82,7 +82,7 @@ export class WelcomeMessageService {
     });
 
     const vars = await this.collectVars(contact.id, meta, contact.utmSource, contact.nickname);
-    const content = await this.generateContent(resolved, vars);
+    const content = await this.generateContent(resolved, vars, contact.id);
 
     const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
     if (!secret) {
@@ -132,7 +132,11 @@ export class WelcomeMessageService {
   }
 
   /** LLM 生成（8s 限时）→ fallbackText 变量替换 → 硬编码默认 */
-  private async generateContent(resolved: ResolvedAgentLlm, vars: WelcomeVars): Promise<string> {
+  private async generateContent(
+    resolved: ResolvedAgentLlm,
+    vars: WelcomeVars,
+    contactId: string,
+  ): Promise<string> {
     const systemPrompt =
       resolved.personaPrompt ||
       '你是商家的专属顾问，正在微信上迎接一位刚添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；如提供了客户购买过的产品可自然提及并附一句使用关照；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
@@ -153,6 +157,12 @@ export class WelcomeMessageService {
           model: resolved.model,
           temperature: resolved.temperature ?? undefined,
           ...connection,
+          trace: {
+            sceneKey: 'welcome_msg',
+            llmConfigId: resolved.llmConfigId,
+            refType: 'contact',
+            refId: contactId,
+          },
         });
         const trimmed = content.trim();
         if (trimmed) return trimmed;

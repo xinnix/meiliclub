@@ -98,6 +98,7 @@ export class SidebarTaskService {
         daysSinceFulfilled,
         title: task.title,
         note: payload.note ?? null,
+        contactId: task.contactId,
       },
       knowledgeText,
     );

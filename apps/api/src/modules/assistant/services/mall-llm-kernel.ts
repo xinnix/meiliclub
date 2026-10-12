@@ -52,6 +52,7 @@ export class MallLlmKernel {
       apiUrl: resolved.apiUrl,
       apiKey: resolved.apiKey,
       thinkingParam: resolved.thinkingParam,
+      trace: { ...ctx.trace, sceneKey: 'mall_assistant', llmConfigId: resolved.llmConfigId },
     });
     return this.parseResponse(content);
   }

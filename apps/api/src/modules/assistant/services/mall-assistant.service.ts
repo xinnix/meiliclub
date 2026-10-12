@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { ConversationEngine } from '../../conversation/services/conversation-engine.service';
@@ -255,6 +256,8 @@ export class MallAssistantService {
         totalBudgetMs: 20_000,
         turnTimeoutMs: 12_000,
       },
+      // 用量埋点：一次会话请求 = 一个 traceId（工具循环/降级链共享）
+      trace: { traceId: randomUUID(), refType: 'session', refId: session.id },
     };
 
     const turn = await this.engine.execute(turnInput);

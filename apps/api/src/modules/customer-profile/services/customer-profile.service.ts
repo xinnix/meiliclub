@@ -199,7 +199,7 @@ export class CustomerProfileService {
     if (!(await this.tryClaim(contact.id, req.force === true))) {
       return { updated: false, skippedReason: 'claim_failed' };
     }
-    const result = await this.callLlm(materials);
+    const result = await this.callLlm(materials, contact.id);
     if (!result) {
       // LLM 失败回滚节流水位，防客户静默卡死一个周期
       await this.prisma.contact.updateMany({
@@ -387,7 +387,10 @@ export class CustomerProfileService {
     return sections.join('\n\n');
   }
 
-  private async callLlm(materials: string): Promise<CustomerProfileUpdate | null> {
+  private async callLlm(
+    materials: string,
+    contactId: string,
+  ): Promise<CustomerProfileUpdate | null> {
     const resolved = await this.agentResolver.resolve('customer_profile');
     if (!resolved.enabled) return null;
     if (!this.llmClient.isConfigured({ apiUrl: resolved.apiUrl, apiKey: resolved.apiKey })) {
@@ -407,6 +410,12 @@ export class CustomerProfileService {
         apiUrl: resolved.apiUrl,
         apiKey: resolved.apiKey,
         thinkingParam: resolved.thinkingParam,
+        trace: {
+          sceneKey: 'customer_profile',
+          llmConfigId: resolved.llmConfigId,
+          refType: 'contact',
+          refId: contactId,
+        },
       });
       return parseCustomerProfileUpdate(JSON.parse(content));
     } catch (err: unknown) {

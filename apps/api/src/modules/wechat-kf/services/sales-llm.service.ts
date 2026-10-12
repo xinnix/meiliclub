@@ -4,6 +4,7 @@ import type { SalesLlmResponse } from '@wesale/shared';
 import { parseSalesLlmResponse } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
+import type { LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
 import { validateSessionTransition } from '../../conversation/services/conversation-state.service';
@@ -21,6 +22,8 @@ export interface SalesLlmContext {
   knowledgeRefs?: string;
   /** 客户画像段落（长期记忆，customer_profile 场景产物）；空/缺省则不注入 */
   profileSummary?: string;
+  /** 用量埋点元数据（调用方传 traceId/refType/refId；sceneKey/llmConfigId 本服务内部补齐） */
+  trace?: LlmTraceMeta;
 }
 
 // ─── Demo 产品（MVP） ─────────────────────────────────────
@@ -64,6 +67,7 @@ export class SalesLlmService {
       apiUrl,
       apiKey,
       thinkingParam: thinking,
+      trace: { ...ctx.trace, sceneKey: 'kf_reception', llmConfigId: resolved.llmConfigId },
     });
 
     return this.parseResponse(content);

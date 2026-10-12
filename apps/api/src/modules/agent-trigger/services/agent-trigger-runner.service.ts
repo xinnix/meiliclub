@@ -39,7 +39,7 @@ export class AgentTriggerRunnerService {
       case 'PROFILE_REFRESH':
         return this.profileRefresh(ProfileRefreshParamsSchema.parse(rawParams ?? {}));
       case 'SUMMARY_REPORT':
-        return this.summaryReport();
+        return this.summaryReport(runId);
       default:
         throw new Error(`未知动作: ${trigger.action as string}`);
     }
@@ -98,7 +98,7 @@ export class AgentTriggerRunnerService {
   }
 
   /** 经营日报：computeOverview 销售口径单源（只读）+ boss_insight 场景 LLM 叙事（失败不判 FAILED） */
-  private async summaryReport() {
+  private async summaryReport(runId: string) {
     const until = startOfToday(new Date());
     const since = new Date(until.getTime() - 24 * 3600_000);
     const metrics = await computeOverview(this.prisma, since, until);
@@ -118,6 +118,12 @@ export class AgentTriggerRunnerService {
           apiUrl: llm.apiUrl,
           apiKey: llm.apiKey,
           thinkingParam: llm.thinkingParam,
+          trace: {
+            sceneKey: 'boss_insight',
+            llmConfigId: llm.llmConfigId,
+            refType: 'agentRun',
+            refId: runId,
+          },
         });
         narrative = narrative?.trim() || null;
       }

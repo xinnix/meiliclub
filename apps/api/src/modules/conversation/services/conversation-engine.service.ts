@@ -56,6 +56,7 @@ export class ConversationEngine {
       knowledgeRefs,
       profileSummary: input.profileSummary,
       extraContext: input.extraContext,
+      trace: input.trace,
     };
 
     // 3. 三级降级链：工具循环 → 单次生成 → 固定兜底（顺序与失败语义协议化，不可配置）
@@ -68,7 +69,10 @@ export class ConversationEngine {
       } catch (err: any) {
         this.logger.warn(`工具循环失败，回退单次生成: ${err.message}`);
         degradedFromTools = true;
-        response = await this.singleGenerateWithFallback(genCtx);
+        response = await this.singleGenerateWithFallback({
+          ...genCtx,
+          trace: { ...genCtx.trace, degradedFrom: 'tools_loop' },
+        });
       }
     } else {
       response = await this.singleGenerateWithFallback(genCtx);

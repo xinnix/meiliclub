@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { KfIntentResponse } from '@wesale/shared';
 import { parseKfIntentResponse } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
-import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 
 /** 意图分类结果形状已上移 conversation 模块（S2 引擎抽取）；旧路径保留 re-export */
@@ -32,6 +32,7 @@ export class KfIntentService {
    */
   async classify(
     messages: { role: 'user' | 'assistant'; content: string }[],
+    trace?: LlmTraceMeta,
   ): Promise<KfIntentResult> {
     try {
       const resolved = await this.agentResolver.resolve('kf_intent');
@@ -55,6 +56,7 @@ export class KfIntentService {
         apiKey,
         // 分类是小 JSON 任务，thinking 会挤占 200 token 预算（空 content/截断）——profile 未显式开启时默认关
         thinkingParam: thinking ?? { type: 'disabled' },
+        trace: { ...trace, sceneKey: 'kf_intent', llmConfigId: resolved.llmConfigId },
       });
 
       const parsed: KfIntentResponse | null = parseKfIntentResponse(JSON.parse(content));

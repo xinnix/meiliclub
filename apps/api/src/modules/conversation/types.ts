@@ -1,6 +1,7 @@
 import type { SessionState, SalesLlmResponse } from '@wesale/shared';
 import type { KnowledgeService } from '../knowledge/services/knowledge.service';
 import type { KfIntentResult } from './services/kf-intent.types';
+import type { LlmTraceMeta } from '../../shared/services/llm-client.service';
 
 /** 自助会话身份（服务端从会话链路解析，硬绑定注入——LLM 不可传身份参数） */
 export interface SelfServiceIdentity {
@@ -48,6 +49,8 @@ export interface GenerationContext {
   profileSummary?: string;
   /** 通道附加 prompt 段落（mall 商品上下文等）；空/缺省则不注入 */
   extraContext?: string;
+  /** 用量埋点元数据（traceId/refType/refId；degradedFrom 由降级链注入） */
+  trace?: LlmTraceMeta;
 }
 
 /** 受限工具循环的通道无关接口（KF=KfAgentService 包装；mall=assistant 模块实现） */
@@ -107,6 +110,8 @@ export interface ConversationTurnInput {
   /** toolsEnabled=true 时必传（工具侧身份硬绑定） */
   identity?: SelfServiceIdentity;
   clamp?: TurnClamp;
+  /** 用量埋点元数据：入口生成 traceId，全链 LLM 调用共享 */
+  trace?: LlmTraceMeta;
 }
 
 /** 引擎产出（归一化动作语义，零 I/O——发送/落库/状态回写全归通道适配器） */

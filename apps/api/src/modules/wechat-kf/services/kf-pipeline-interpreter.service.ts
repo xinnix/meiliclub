@@ -11,6 +11,7 @@ import { KfIntentService, KfIntentResult } from './kf-intent.service';
 import { KfQueryFixService } from './kf-query-fix.service';
 import { KfAgentService } from './kf-agent.service';
 import { SalesLlmService, type SalesLlmResponse } from './sales-llm.service';
+import type { LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { KfReplyActionsService } from './kf-reply-actions.service';
 import { KfComplianceService } from './kf-compliance.service';
 import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
@@ -31,6 +32,8 @@ export interface KfPipelineRunContext {
     contact?: { profileSummary: string | null } | null;
   };
   recentMessages: { role: 'user' | 'assistant'; content: string }[];
+  /** 用量埋点元数据（executeAutoReply 生成的 traceId 全链共享） */
+  trace?: LlmTraceMeta;
   // ── 以下由步骤产出 ──
   route: KfIntentResult;
   fixedQuery?: string;
@@ -80,7 +83,10 @@ export class KfPipelineInterpreter {
    */
   async tryRun(
     sceneKey: string,
-    base: Pick<KfPipelineRunContext, 'openKfId' | 'externalUserId' | 'session' | 'recentMessages'>,
+    base: Pick<
+      KfPipelineRunContext,
+      'openKfId' | 'externalUserId' | 'session' | 'recentMessages' | 'trace'
+    >,
   ): Promise<boolean> {
     const row = await this.prisma.agentPipeline
       .findUnique({ where: { sceneKey } })
@@ -101,7 +107,10 @@ export class KfPipelineInterpreter {
 
   async run(
     doc: KfPipelineDoc,
-    base: Pick<KfPipelineRunContext, 'openKfId' | 'externalUserId' | 'session' | 'recentMessages'>,
+    base: Pick<
+      KfPipelineRunContext,
+      'openKfId' | 'externalUserId' | 'session' | 'recentMessages' | 'trace'
+    >,
   ): Promise<void> {
     const ctx: KfPipelineRunContext = {
       ...base,
@@ -132,7 +141,7 @@ export class KfPipelineInterpreter {
       case 'intent': {
         // 与硬编码语义一致：KF_INTENT_ROUTING_ENABLED=false 时跳过分类，route 保持 CONSULT 降级
         if (this.settings.get('KF_INTENT_ROUTING_ENABLED') !== 'false') {
-          ctx.route = await this.kfIntentService.classify(ctx.recentMessages);
+          ctx.route = await this.kfIntentService.classify(ctx.recentMessages, ctx.trace);
           this.logger.log(
             `意图路由: intent=${ctx.route.intent}, confidence=${ctx.route.confidence}, to=${ctx.externalUserId}`,
           );
@@ -146,6 +155,7 @@ export class KfPipelineInterpreter {
         ctx.fixedQuery = await this.kfQueryFixService.fixQuery(ctx.recentMessages, current, {
           historyWindow: step.historyWindow,
           timeoutMs: step.timeoutMs,
+          trace: ctx.trace,
         });
         return;
       }
@@ -265,6 +275,7 @@ export class KfPipelineInterpreter {
       messages: ctx.recentMessages,
       knowledgeRefs,
       profileSummary: session.contact?.profileSummary ?? undefined,
+      trace: ctx.trace,
     };
 
     let response: SalesLlmResponse & { toolTrace?: string[] };
@@ -282,7 +293,10 @@ export class KfPipelineInterpreter {
         });
       } catch (err: any) {
         this.logger.warn(`工具循环失败，回退单次生成: ${err.message}`);
-        response = await this.generateSingleReply(llmCtx);
+        response = await this.generateSingleReply({
+          ...llmCtx,
+          trace: { ...ctx.trace, degradedFrom: 'kf_tools_loop' },
+        });
       }
     } else {
       response = await this.generateSingleReply(llmCtx);
@@ -431,6 +445,7 @@ export class KfPipelineInterpreter {
     messages: { role: 'user' | 'assistant'; content: string }[];
     knowledgeRefs?: string;
     profileSummary?: string;
+    trace?: LlmTraceMeta;
   }): Promise<SalesLlmResponse> {
     try {
       return await this.salesLlmService.generateReply(llmCtx);

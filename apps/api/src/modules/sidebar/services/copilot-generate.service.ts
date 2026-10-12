@@ -55,7 +55,12 @@ export class CopilotGenerateService {
 
     // 1. 意图分类与知识检索并行（检索耗时藏在意图分类里，保 TTFT）
     const [analysis, knowledgeHits] = await Promise.all([
-      this.llm.classifyIntent(ctx),
+      // 用量埋点：一次侧边栏生成 = 一个 traceId（复用 generationId），意图分类 + 3 策略共享
+      this.llm.classifyIntent(ctx, {
+        traceId: generationId,
+        refType: 'contact',
+        refId: contactId ?? undefined,
+      }),
       this.knowledge.retrieve(this.buildRetrievalQuery(ctx)).catch(() => []),
     ]);
     const knowledgeText = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
@@ -83,7 +88,11 @@ export class CopilotGenerateService {
     for (const strategy of STRATEGIES) {
       void (async () => {
         try {
-          for await (const delta of this.llm.streamStrategy(strategy, ctx, signal, knowledgeText)) {
+          for await (const delta of this.llm.streamStrategy(strategy, ctx, signal, knowledgeText, {
+            traceId: generationId,
+            refType: 'contact',
+            refId: contactId ?? undefined,
+          })) {
             emit({ type: 'strategy', strategy, delta });
           }
         } catch (err: any) {

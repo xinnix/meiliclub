@@ -110,6 +110,7 @@ export class MallAgentService implements ConversationAgent {
         apiUrl: resolved.apiUrl,
         apiKey: resolved.apiKey,
         thinkingParam: resolved.thinkingParam,
+        trace: { ...ctx.trace, sceneKey: 'mall_assistant', llmConfigId: resolved.llmConfigId },
       });
 
       if (assistant.toolCalls.length === 0) {
@@ -138,6 +139,12 @@ export class MallAgentService implements ConversationAgent {
             apiUrl: resolved.apiUrl,
             apiKey: resolved.apiKey,
             thinkingParam: resolved.thinkingParam,
+            trace: {
+              ...ctx.trace,
+              sceneKey: 'mall_assistant',
+              llmConfigId: resolved.llmConfigId,
+              props: { ...ctx.trace?.props, sub: 'json_retry' },
+            },
           });
           if (!retried.content) throw new Error('自纠重试输出为空');
           return { ...this.kernel.parseResponse(retried.content), toolTrace, toolCalls };

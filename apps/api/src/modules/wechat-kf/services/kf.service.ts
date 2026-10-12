@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, Optional, Inject } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type { KfRouteIntent } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
@@ -602,12 +603,16 @@ export class WechatKfService implements OnModuleDestroy {
       // 2.5 管线编排接管（KF_PIPELINE_ENABLED=true 且存在启用管线时）：
       // 加载/解析失败落回下方硬编码路径（尚无对外副作用，安全）；run 启动后异常由外层
       // catch 收敛，不做中途落回——管线已产生发送副作用，重放硬编码路径会重复回复
+      // 用量埋点：一次消息处理 = 一个 traceId（intent→工具循环→降级链共享，llm-observability-plan）
+      const trace = { traceId: randomUUID(), refType: 'session', refId: session.id };
+
       if (this.settings.get('KF_PIPELINE_ENABLED') === 'true') {
         const handled = await this.pipelineInterpreter.tryRun('kf_reception', {
           openKfId,
           externalUserId,
           session,
           recentMessages: recentMessages as { role: 'user' | 'assistant'; content: string }[],
+          trace,
         });
         if (handled) return;
       }
@@ -617,6 +622,7 @@ export class WechatKfService implements OnModuleDestroy {
       if (this.settings.get('KF_INTENT_ROUTING_ENABLED') !== 'false') {
         route = await this.kfIntentService.classify(
           recentMessages as { role: 'user' | 'assistant'; content: string }[],
+          trace,
         );
         this.logger.log(
           `意图路由: intent=${route.intent}, confidence=${route.confidence}, to=${externalUserId}`,
@@ -653,6 +659,7 @@ export class WechatKfService implements OnModuleDestroy {
         profileSummary: session.contact?.profileSummary ?? undefined,
         toolsEnabled,
         identity,
+        trace,
       });
 
       // 意图路由短路：话术/发送归通道动作层（与抽取前 switch 语义逐字节一致）

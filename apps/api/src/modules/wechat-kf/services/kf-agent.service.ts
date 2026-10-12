@@ -1,7 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { SettingsService } from '../../../modules/settings/settings.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
-import { LlmClientService, LlmToolSpec } from '../../../shared/services/llm-client.service';
+import {
+  LlmClientService,
+  LlmToolSpec,
+  type LlmTraceMeta,
+} from '../../../shared/services/llm-client.service';
 import { ToolRegistryService } from '../../agent-runtime/services/tool-registry.service';
 import type { SalesLlmResponse } from '@wesale/shared';
 import { SalesLlmService, type SalesLlmContext } from './sales-llm.service';
@@ -137,6 +141,7 @@ export class KfAgentService {
         apiUrl,
         apiKey,
         thinkingParam: thinking,
+        trace: { ...ctx.trace, sceneKey: 'kf_reception', llmConfigId: resolved.llmConfigId },
       });
 
       if (assistant.toolCalls.length === 0) {
@@ -169,6 +174,12 @@ export class KfAgentService {
             apiUrl,
             apiKey,
             thinkingParam: thinking,
+            trace: {
+              ...ctx.trace,
+              sceneKey: 'kf_reception',
+              llmConfigId: resolved.llmConfigId,
+              props: { ...ctx.trace?.props, sub: 'json_retry' },
+            },
           });
           if (!retried.content) throw new Error('自纠重试输出为空');
           return { ...this.salesLlm.parseResponse(retried.content), toolTrace, toolCalls };

@@ -71,6 +71,11 @@ export class MomentLlmService {
         timeoutMs: 30_000,
         apiUrl: resolved.apiUrl,
         apiKey: resolved.apiKey,
+        trace: {
+          sceneKey: 'moment_post',
+          llmConfigId: resolved.llmConfigId,
+          ...(input.productId ? { refType: 'product', refId: input.productId } : {}),
+        },
       });
       // 出参契约（shared）：过滤空串/截 3 版收敛于 schema；variants 为空视为生成失败
       const parsed = parseMomentCopyVariants(JSON.parse(content));

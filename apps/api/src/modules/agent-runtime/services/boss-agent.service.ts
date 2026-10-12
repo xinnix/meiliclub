@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { BossChatHistorySchema, type BossAgentChatEvent } from '@wesale/shared';
 import {
   AgentResolverService,
   type ResolvedAgentLlm,
 } from '../../../shared/services/agent-resolver.service';
 import { runAgentLoop } from './agent-loop';
+import { LlmTraceService } from '../../llm-trace/llm-trace.service';
 import { ToolRegistryService } from './tool-registry.service';
 
 const SYSTEM_SKELETON = (
@@ -26,6 +27,8 @@ export class BossAgentService {
   constructor(
     private readonly agentResolver: AgentResolverService,
     private readonly toolRegistry: ToolRegistryService,
+    /** @Optional：app 内由全局 LlmTraceModule 提供；spec 直构时缺省，埋点静默跳过 */
+    @Optional() private readonly trace?: LlmTraceService,
   ) {}
 
   /**
@@ -78,6 +81,14 @@ export class BossAgentService {
       maxTurns: loop?.maxTurns,
       timeoutMs: loop?.totalTimeoutMs,
       onEvent,
+      // 用量埋点：每轮一行（trace 服务收口）；traceId 由 loop 内部生成全轮共享
+      trace: {
+        sceneKey: resolved.sceneKey,
+        llmConfigId: resolved.llmConfigId,
+        refType: 'adminUser',
+        refId: admin.id,
+      },
+      traceSink: (draft) => this.trace?.record(draft),
     });
   }
 

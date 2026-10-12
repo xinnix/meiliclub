@@ -314,6 +314,13 @@ export class KfEscalationRouterService {
         apiUrl: resolved.apiUrl,
         apiKey: resolved.apiKey,
         thinkingParam: resolved.thinkingParam,
+        // 用量归因：轮内终末调用，traceId 由 trace 服务自动补 uuid，refId 指向客户
+        trace: {
+          sceneKey: 'kf_handoff',
+          llmConfigId: resolved.llmConfigId,
+          refType: 'contact',
+          refId: ctx.contactId,
+        },
       });
       return parseKfHandoffSummary(JSON.parse(content));
     } catch (err: any) {

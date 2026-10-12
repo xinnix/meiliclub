@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
-import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { KfQueryFixResponseSchema } from '@wesale/shared';
 
 /** 查询改写 prompt 骨架：多轮上下文 → 面向知识库检索的独立 query（指代消解 + 口语压缩） */
@@ -42,7 +42,7 @@ export class KfQueryFixService {
   async fixQuery(
     history: { role: 'user' | 'assistant'; content: string }[],
     currentMessage: string,
-    opts: { historyWindow: number; timeoutMs: number },
+    opts: { historyWindow: number; timeoutMs: number; trace?: LlmTraceMeta },
   ): Promise<string> {
     const original = currentMessage.trim();
     if (!original) return original;
@@ -70,6 +70,7 @@ export class KfQueryFixService {
         apiUrl,
         apiKey,
         thinkingParam: thinking ?? { type: 'disabled' },
+        trace: { ...opts.trace, sceneKey: 'kf_query_fix', llmConfigId: resolved.llmConfigId },
       });
 
       const parsed = KfQueryFixResponseSchema.safeParse(JSON.parse(content));

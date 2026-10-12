@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { KfPipelineDoc } from '@wesale/shared';
 import { KfPipelineDocSchema, KF_DEFAULT_PIPELINE_STEPS } from '@wesale/shared';
@@ -59,6 +60,13 @@ export class PipelineAssistantService {
       throw new Error('LLM 未配置（平台参数 LLM_API_URL/LLM_API_KEY）');
     }
 
+    // 用量埋点：一次编排 = 一个 traceId，校验-修复循环各行以 props.attempt 区分
+    const trace = {
+      traceId: randomUUID(),
+      sceneKey: 'pipeline_assistant',
+      llmConfigId: llm.llmConfigId,
+    };
+
     const toolDigest = kfRegistry
       .list()
       .map((d) => `- ${d.name}：${d.description}`)
@@ -77,6 +85,7 @@ export class PipelineAssistantService {
         apiUrl: llm.apiUrl,
         apiKey: llm.apiKey,
         thinkingParam: llm.thinkingParam,
+        trace: { ...trace, props: { attempt: attempt + 1 } },
       });
       const parsed = safeParseJsonObject(stripCodeFence(raw));
       // KfPipelineDoc = { steps: [...] }：assistant 输出契约的外层就是 doc，notes 为附加键（zod 默认剥离）

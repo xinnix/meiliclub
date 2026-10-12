@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { CopilotIntentAnalysis } from '@wesale/shared';
 import { parseCopilotIntent } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
-import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
 
@@ -70,7 +70,7 @@ export class CopilotLlmService {
    * 与 3 策略流式生成解耦：先返回，前端先渲染意图标签。
    * 内部分析调用，保持全局平台参数（不走 AgentProfile 场景配置）
    */
-  async classifyIntent(ctx: CopilotContext): Promise<IntentAnalysis> {
+  async classifyIntent(ctx: CopilotContext, trace?: LlmTraceMeta): Promise<IntentAnalysis> {
     const fallback: IntentAnalysis = {
       category: 'GENERAL',
       psychology: { anxiety: 0.5, priceSensitivity: 0.5, trust: 0.5 },
@@ -90,6 +90,8 @@ export class CopilotLlmService {
         timeoutMs: 8_000,
         apiUrl,
         apiKey,
+        // 内部分类调用：走全局参数（llmConfigId 空），记账评估「是否值得保留/换更便宜模型」
+        trace: { ...trace, sceneKey: 'copilot_copy', props: { sub: 'intent_classify' } },
       });
       return this.parseIntent(content);
     } catch (err: any) {
@@ -107,6 +109,7 @@ export class CopilotLlmService {
     ctx: CopilotContext,
     signal?: AbortSignal,
     knowledgeText?: string,
+    trace?: LlmTraceMeta,
   ): AsyncGenerator<string> {
     const resolved = await this.agentResolver.resolve('copilot_copy');
     const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
@@ -127,6 +130,7 @@ export class CopilotLlmService {
       apiUrl,
       apiKey,
       signal,
+      trace: { ...trace, sceneKey: 'copilot_copy', llmConfigId: resolved.llmConfigId },
     });
   }
 
@@ -221,6 +225,7 @@ ${productsText}${knowledgeSection}
       daysSinceFulfilled?: number;
       title?: string | null;
       note?: string | null;
+      contactId?: string | null;
     },
     knowledgeText?: string,
   ): Promise<string> {
@@ -257,6 +262,13 @@ ${productsText}${knowledgeSection}
       timeoutMs: 15_000,
       apiUrl,
       apiKey,
+      // 复购跟进任务生成：任务粒度归因到客户
+      trace: {
+        sceneKey: 'copilot_copy',
+        llmConfigId: resolved.llmConfigId,
+        refType: 'contact',
+        refId: task.contactId ?? undefined,
+      },
     });
     const trimmed = content.trim();
     if (!trimmed) throw new Error('空响应');
