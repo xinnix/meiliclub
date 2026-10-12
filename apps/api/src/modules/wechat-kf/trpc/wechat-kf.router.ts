@@ -73,7 +73,7 @@ const contactRouter = createCrudRouterWithCustom(
 // ============================================
 // Session 子路由 — 会话管理
 // ============================================
-const sessionRouter = createCrudRouterWithCustom(
+export const sessionRouter = createCrudRouterWithCustom(
   'ConversationSession',
   {
     update: UpdateConversationSessionSchema,
@@ -198,9 +198,29 @@ const sessionRouter = createCrudRouterWithCustom(
     closeSession: protectedProcedure
       .input(z.object({ id: z.string() }))
       .mutation(async ({ ctx, input }) => {
+        const session = await ctx.prisma.conversationSession.findUnique({
+          where: { id: input.id },
+          include: { contact: true },
+        });
+        if (!session) throw new Error('会话不存在');
+
+        // 结束企微侧接待（service_state=4）。只在企微侧结束，session_status_change(finish)
+        // 事件才会回写，否则企微仍按人工接待（3）处理，管理端列表状态永久滞留「人工接待中」
+        try {
+          await getWechatKfApiService().transKfServiceState(
+            session.openKfId,
+            session.contact.openId,
+            4,
+          );
+        } catch (e) {
+          console.error('transKfServiceState failed:', e);
+        }
+
+        // 本地镜像同步写 4（best-effort：即便企微 trans 失败，管理端也即时对齐关闭态；
+        // 下一轮入站消息 executeAutoReply 会从企微实时状态重新校准）
         return ctx.prisma.conversationSession.update({
           where: { id: input.id },
-          data: { state: 'TIMED_OUT' },
+          data: { state: 'TIMED_OUT', kfServiceState: 4, servicerUserId: null },
           include: { contact: true },
         });
       }),
