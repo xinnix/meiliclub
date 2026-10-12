@@ -198,10 +198,12 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
       )
       .then((res: any) => {
         const row = autoOpenEditParam === 'id' ? res : (res?.items ?? res?.data)?.[0];
-        if (row) openRecord(row);
-        else
-          (searchParams.delete(autoOpenEditParam),
-            setSearchParams(searchParams, { replace: true }));
+        if (row) {
+          openRecord(row);
+        } else {
+          searchParams.delete(autoOpenEditParam);
+          setSearchParams(searchParams, { replace: true });
+        }
       })
       .catch(() => {
         searchParams.delete(autoOpenEditParam);

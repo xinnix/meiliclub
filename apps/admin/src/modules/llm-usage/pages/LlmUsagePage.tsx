@@ -88,20 +88,6 @@ function UsageOverview() {
     [overview.data],
   );
 
-  const sceneOptions = useMemo(
-    () => [
-      ...AgentProfileSceneKeySchema.options.map((value) => ({
-        value,
-        label: SCENE_LABELS[value] ?? value,
-      })),
-    ],
-    [],
-  );
-  const modelOptions = useMemo(
-    () => (overview.data?.byModel || []).map((m: any) => ({ value: m.model, label: m.model })),
-    [overview.data],
-  );
-
   const totals = overview.data?.totals;
 
   return (
