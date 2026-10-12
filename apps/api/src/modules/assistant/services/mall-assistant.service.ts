@@ -1,0 +1,385 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
+import { ConversationEngine } from '../../conversation/services/conversation-engine.service';
+import { KnowledgeService } from '../../knowledge/services/knowledge.service';
+import { KfComplianceService } from '../../conversation/services/kf-compliance.service';
+import type {
+  AssistantTurn,
+  ConversationTurnInput,
+  SelfServiceIdentity,
+} from '../../conversation/types';
+import { ProductContextProvider, MallContextRef } from './context-provider';
+import { MallLlmKernel } from './mall-llm-kernel';
+import { MallAgentService } from './mall-agent.service';
+
+// ─── 入参契约（REST 手动校验；小程序端不入 tRPC 强类型体系） ─────────────
+
+export const AssistantChatSchema = z.object({
+  sessionId: z.string().min(1).max(64),
+  message: z.string().trim().min(1).max(2000),
+  contextSlug: z.string().max(200).optional(),
+});
+export const AssistantSessionSchema = z.object({ contextSlug: z.string().max(200).optional() });
+
+const ANON_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** 默认欢迎语与快捷问（v1 静态；后续可从 AgentProfile.personaPrompt 派生） */
+const DEFAULT_WELCOME = '你好，我是商城助手～可以帮你介绍商品、查订单、查积分，有什么想了解的？';
+const DEFAULT_QUICK_QUESTIONS = ['有什么推荐？', '怎么查我的订单？', '积分怎么用？'];
+
+/** 会话历史窗口（与 KF 同参数） */
+
+export interface AssistantChatResponse {
+  sessionId: string;
+  reply: string;
+  references: string[];
+  degraded: boolean;
+  suggestedActions: SuggestedAction[];
+  context: ReturnType<ProductContextProvider['display']> | null;
+  quickQuestions: string[];
+}
+
+export type SuggestedAction =
+  | { type: 'go_product'; slug: string; label: string }
+  | { type: 'go_order_confirm'; items: { slug: string; quantity: number }[]; label: string }
+  | { type: 'open_customer_service'; label: string };
+
+/**
+ * mall 通道适配器（ChannelAdapter）：会话生命周期 + 引擎调用 + 动作执行 + 落库。
+ * 与 KF 的 WechatKfService.executeAutoReply 残余段同层——引擎判定之上的通道 I/O 全部收敛于此。
+ * 红线（PRD N3②）：仅响应本端用户主动提问；sendPaymentLink 强制 false（骨架禁 + 此处双保险）；
+ * 不自动建单（suggestedActions 仅引导跳转下单页）。
+ */
+@Injectable()
+export class MallAssistantService {
+  private readonly logger = new Logger(MallAssistantService.name);
+  private readonly engine: ConversationEngine;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+    private readonly contextProvider: ProductContextProvider,
+    private readonly knowledge: KnowledgeService,
+    compliance: KfComplianceService,
+    kernel: MallLlmKernel,
+    agent: MallAgentService,
+  ) {
+    // mall 通道引擎装配（KF 侧同构：createKfConversationEngine 工厂在 wechat-kf）
+    this.engine = new ConversationEngine({
+      agent,
+      kernel: {
+        singleGenerate: (ctx) => kernel.generateReply(ctx),
+        validateTransition: (current, suggested) => kernel.validateTransition(current, suggested),
+        fallbackResponse: () => kernel.fallbackResponse(),
+      },
+      knowledge,
+      compliance,
+    });
+  }
+
+  // ─── 配置与会话 ────────────────────────────────────────────
+
+  /** 硬门控：404 而非 503（防重试风暴且不暴露端点存在性） */
+  assertEnabled(): void {
+    if (this.settings.get('MALL_ASSISTANT_ENABLED') === 'false') {
+      throw new NotFoundException('助手未开放');
+    }
+  }
+
+  async getConfig(contextSlug?: string) {
+    this.assertEnabled();
+    let quickQuestions = DEFAULT_QUICK_QUESTIONS;
+    if (contextSlug) {
+      const resolved = await this.contextProvider.resolve(contextSlug);
+      if (resolved) quickQuestions = this.contextProvider.quickQuestions(resolved.ref);
+    }
+    return { enabled: true, welcome: DEFAULT_WELCOME, quickQuestions };
+  }
+
+  /** 会话 get-or-create（登录 `ma:u:<userId>` / 匿名 `ma:anon:<anonId>`）+ 历史回放 */
+  async ensureSession(input: { userId?: string | null; anonId?: string; contextSlug?: string }) {
+    this.assertEnabled();
+    const sessionKey = this.buildSessionKey(input.userId ?? null, input.anonId);
+    let session = await this.prisma.conversationSession.findUnique({ where: { sessionKey } });
+
+    // TTL：过期顺路重置为新一轮（与 KF batchPersist 同语义，参数独立）
+    const ttlMs = Number(this.settings.get('ASSISTANT_SESSION_TTL_MINUTES') ?? '720') * 60_000;
+    const expired = !!session && Date.now() - session.lastActiveAt.getTime() > ttlMs;
+    if (expired) {
+      session = await this.prisma.conversationSession.update({
+        where: { id: session.id },
+        data: { state: 'GREETING', intentLevel: 'UNKNOWN', turnCount: 0, resetAt: new Date() },
+      });
+    }
+
+    // 页面上下文：每轮入参而非会话固定；切换时顺路重置（从商品 A 跳商品 B，新话题新轮次）
+    let contextRef: MallContextRef | null = this.readContextRef(session?.contextRef);
+    let contextProduct = contextRef
+      ? ((await this.contextProvider.resolve(contextRef.slug))?.product ?? null)
+      : null;
+    if (input.contextSlug && input.contextSlug !== contextRef?.slug) {
+      const resolved = await this.contextProvider.resolve(input.contextSlug);
+      if (!resolved) throw new BadRequestException(`商品不存在或已下架: ${input.contextSlug}`);
+      contextRef = resolved.ref;
+      contextProduct = resolved.product;
+      session = session
+        ? await this.prisma.conversationSession.update({
+            where: { id: session.id },
+            data: {
+              contextRef: contextRef as unknown as object,
+              state: 'GREETING',
+              intentLevel: 'UNKNOWN',
+              turnCount: 0,
+              resetAt: new Date(),
+            },
+          })
+        : null;
+    }
+
+    if (!session) {
+      session = await this.prisma.conversationSession.create({
+        data: {
+          channel: 'MINIAPP',
+          sessionKey,
+          userId: input.userId ?? null,
+          anonId: input.userId ? null : (input.anonId ?? null),
+          contactId: null,
+          openKfId: null,
+          contextRef: contextRef ? (contextRef as unknown as object) : undefined,
+        },
+      });
+    }
+
+    const history = await this.loadHistory(session.id);
+    return {
+      sessionId: session.id,
+      context: contextRef ? this.contextProvider.display(contextRef) : null,
+      quickQuestions:
+        contextRef && contextProduct
+          ? this.contextProvider.quickQuestions(contextRef)
+          : DEFAULT_QUICK_QUESTIONS,
+      history,
+    };
+  }
+
+  /** 一轮对话：归属校验 → 上下文切换 → 引擎 → suggestedActions → 落库 */
+  async chat(input: {
+    sessionId: string;
+    message: string;
+    contextSlug?: string;
+    userId?: string | null;
+    anonId?: string;
+  }): Promise<AssistantChatResponse> {
+    this.assertEnabled();
+    const session = await this.prisma.conversationSession.findUnique({
+      where: { id: input.sessionId },
+    });
+    if (!session || session.channel !== 'MINIAPP') {
+      throw new BadRequestException('会话不存在');
+    }
+    // 归属：登录态校验归属；匿名会话以 sessionId 为 bearer capability（cuid 不可枚举，v1 接受）
+    if (session.userId && input.userId !== session.userId) {
+      throw new ForbiddenException('会话不属于当前用户');
+    }
+
+    // 页面上下文（每轮入参；切换顺路重置 + 更新）
+    let contextRef = this.readContextRef(session.contextRef);
+    let contextProduct: Awaited<ReturnType<ProductContextProvider['resolve']>>['product'] | null =
+      contextRef ? ((await this.contextProvider.resolve(contextRef.slug))?.product ?? null) : null;
+    if (input.contextSlug && input.contextSlug !== contextRef?.slug) {
+      const resolved = await this.contextProvider.resolve(input.contextSlug);
+      if (!resolved) throw new BadRequestException(`商品不存在或已下架: ${input.contextSlug}`);
+      contextRef = resolved.ref;
+      contextProduct = resolved.product;
+      await this.prisma.conversationSession.update({
+        where: { id: session.id },
+        data: {
+          contextRef: contextRef as unknown as object,
+          state: 'GREETING',
+          intentLevel: 'UNKNOWN',
+          turnCount: 0,
+          resetAt: new Date(),
+        },
+      });
+    }
+
+    // 先落用户消息（含上下文审计），再加载历史（含本轮）
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'user',
+        type: 'TEXT',
+        origin: 'CUSTOMER',
+        content: input.message,
+        contextRef: contextRef ? (contextRef as unknown as object) : undefined,
+        sendTime: new Date(),
+      },
+    });
+    const history = await this.loadHistory(session.id);
+
+    const identity: SelfServiceIdentity = {
+      channel: 'MINIAPP',
+      sessionId: session.id,
+      userId: input.userId ?? null,
+      contactId: null,
+      anonId: input.userId ? undefined : (input.anonId ?? undefined),
+    };
+    // 未登录 tools:false（匿名不跑工具循环省无效轮次；登录态白名单由 AgentProfile.tools 控制）
+    const toolsEnabled = Boolean(input.userId);
+
+    const turnInput: ConversationTurnInput = {
+      sceneKey: 'mall_assistant',
+      state: session.state as string,
+      intentLevel: session.intentLevel as string,
+      turnCount: session.turnCount,
+      messages: history,
+      profileSummary: undefined, // v1 mall 不懒建 Contact，无画像长期记忆（P2 OneID 回填）
+      retrievalQueryOverride: contextRef
+        ? `${input.message} ${this.contextProvider.retrievalHint(contextRef)}`
+        : undefined,
+      extraContext: contextProduct
+        ? this.contextProvider.buildPromptSection(contextProduct)
+        : undefined,
+      toolsEnabled,
+      identity,
+      clamp: {
+        maxTurns: 2,
+        totalBudgetMs: 20_000,
+        turnTimeoutMs: 12_000,
+      },
+    };
+
+    const turn = await this.engine.execute(turnInput);
+    await this.persistTurn(session.id, identity, input.message, contextRef, turn);
+
+    return {
+      sessionId: session.id,
+      reply: turn.reply,
+      references: turn.references,
+      degraded: turn.degradedFromTools,
+      suggestedActions: this.buildSuggestedActions(turn),
+      context: contextRef ? this.contextProvider.display(contextRef) : null,
+      quickQuestions:
+        contextRef && contextProduct
+          ? this.contextProvider.quickQuestions(contextRef)
+          : DEFAULT_QUICK_QUESTIONS,
+    };
+  }
+
+  /** 重置：状态/轮次归零 + resetAt（历史保留供回放，与 KF session-reset 同语义） */
+  async reset(input: { sessionId: string; userId?: string | null }) {
+    this.assertEnabled();
+    const session = await this.prisma.conversationSession.findUnique({
+      where: { id: input.sessionId },
+    });
+    if (!session || session.channel !== 'MINIAPP') throw new BadRequestException('会话不存在');
+    if (session.userId && input.userId !== session.userId) {
+      throw new ForbiddenException('会话不属于当前用户');
+    }
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: { state: 'GREETING', intentLevel: 'UNKNOWN', turnCount: 0, resetAt: new Date() },
+    });
+    return { ok: true };
+  }
+
+  // ─── 内部 ──────────────────────────────────────────────────
+
+  private buildSessionKey(userId: string | null, anonId?: string): string {
+    if (userId) return `ma:u:${userId}`;
+    if (anonId && ANON_ID_RE.test(anonId)) return `ma:anon:${anonId}`;
+    throw new BadRequestException('缺少身份：请登录或携带 x-anon-id 头（8-64 位字母数字）');
+  }
+
+  private readContextRef(raw: unknown): MallContextRef | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const ref = raw as { type?: string; slug?: string };
+    if (ref.type !== 'product' || !ref.slug) return null;
+    return raw as MallContextRef;
+  }
+
+  private async loadHistory(sessionId: string) {
+    const maxHistory = Number(this.settings.get('LLM_MAX_HISTORY_MESSAGES') ?? '20');
+    const rows = await this.prisma.conversationMessage.findMany({
+      where: { sessionId, role: { in: ['user', 'assistant'] }, type: 'TEXT' },
+      orderBy: { sendTime: 'desc' },
+      take: maxHistory,
+      select: { role: true, content: true },
+    });
+    return rows.reverse() as { role: 'user' | 'assistant'; content: string }[];
+  }
+
+  /** 落库 + 会话回写（⑭⑮ 的 mall 子集；无 CONVERTED→Contact 联动） */
+  private async persistTurn(
+    sessionId: string,
+    identity: SelfServiceIdentity,
+    userMessage: string,
+    contextRef: MallContextRef | null,
+    turn: AssistantTurn,
+  ): Promise<void> {
+    // sendPaymentLink 双保险（骨架禁 + 此处强制）：mall 永不出 LINK_CARD
+    const sendPaymentLink = false;
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId,
+        role: 'assistant',
+        type: 'TEXT',
+        origin: 'SERVICER',
+        content: turn.reply,
+        sendTime: new Date(),
+        internalNote: turn.toolTrace.length ? `tools=${turn.toolTrace.join(',')}` : null,
+        aiIntentLevel: turn.intentLevel as any,
+        aiConfidence: turn.confidence,
+        sendPaymentCard: sendPaymentLink,
+        recommendedProductId: turn.recommendedProductId || null,
+        escalationReason: turn.escalationReason || null,
+        contextRef: contextRef ? (contextRef as unknown as object) : undefined,
+      },
+    });
+    await this.prisma.conversationSession.update({
+      where: { id: sessionId },
+      data: {
+        state: turn.newState as any,
+        intentLevel: turn.intentLevel as any,
+        turnCount: { increment: 1 },
+        lastActiveAt: new Date(),
+      },
+    });
+    void userMessage;
+    void identity;
+  }
+
+  /** AssistantTurn → 前端动作按钮（购买引导由页面承接，不自动建单） */
+  private buildSuggestedActions(turn: AssistantTurn): SuggestedAction[] {
+    const actions: SuggestedAction[] = [];
+    if (turn.escalateToHuman || turn.complianceBlocked) {
+      actions.push({ type: 'open_customer_service', label: '联系人工客服' });
+      return actions; // 转人工收敛：不再叠加购买引导
+    }
+    if (turn.recommendedProductId) {
+      const high = ['HIGH', 'CLOSING'].includes(turn.intentLevel);
+      if (high) {
+        actions.push({
+          type: 'go_order_confirm',
+          items: [{ slug: turn.recommendedProductId, quantity: 1 }],
+          label: '去下单',
+        });
+      } else {
+        actions.push({
+          type: 'go_product',
+          slug: turn.recommendedProductId,
+          label: '查看商品',
+        });
+      }
+    }
+    return actions;
+  }
+}
