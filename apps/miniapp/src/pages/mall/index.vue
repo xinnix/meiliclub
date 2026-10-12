@@ -67,8 +67,8 @@ function goToDetail(product: MallProduct) {
   <view class="page-root">
     <AppNavBar />
     <view class="px-4 pb-8">
-      <!-- 浮动购物车入口（带数量角标） -->
-      <view class="cart-fab" @tap="goToCart">
+      <!-- 购物车栏（列表上方，文档流内；右下角始终只属于 AI Remo） -->
+      <view class="cart-bar" @tap="goToCart">
         <svg
           viewBox="0 0 24 24"
           fill="none"
@@ -76,15 +76,15 @@ function goToDetail(product: MallProduct) {
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          class="cart-fab-icon"
+          class="cart-bar-icon"
         >
           <circle cx="9" cy="21" r="1" />
           <circle cx="20" cy="21" r="1" />
           <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
         </svg>
-        <view v-if="cartCount > 0" class="cart-badge">
-          <text>{{ cartCount > 99 ? '99+' : cartCount }}</text>
-        </view>
+        <text class="cart-bar-title">购物车</text>
+        <text v-if="cartCount > 0" class="cart-bar-count">{{ cartCount }} 件</text>
+        <text class="cart-bar-action">{{ cartCount > 0 ? '去结算 ›' : '去看看 ›' }}</text>
       </view>
 
       <view v-if="loading && products.length === 0" class="py-20 text-center">
@@ -147,49 +147,42 @@ function goToDetail(product: MallProduct) {
   border: 1rpx solid rgba(43, 34, 38, 0.08);
 }
 
-.cart-fab {
-  position: fixed;
-  right: 32rpx;
-  bottom: calc(180rpx + env(safe-area-inset-bottom));
-  width: 104rpx;
-  height: 104rpx;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.98);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
-  box-shadow: 0 8rpx 32rpx rgba(43, 34, 38, 0.12);
+.cart-bar {
   display: flex;
   align-items: center;
-  justify-content: center;
-  z-index: 40;
+  gap: 12rpx;
+  margin-top: 12rpx;
+  padding: 20rpx 24rpx;
+  background: #fff;
+  border-radius: 20rpx;
+  box-shadow: 0 4rpx 16rpx rgba(43, 34, 38, 0.06);
 
   &:active {
-    transform: scale(0.95);
+    opacity: 0.85;
   }
 }
-
-.cart-fab-icon {
-  width: 44rpx;
-  height: 44rpx;
+.cart-bar-icon {
+  width: 40rpx;
+  height: 40rpx;
   color: #c4737e;
+  flex-shrink: 0;
 }
-
-.cart-badge {
-  position: absolute;
-  top: -6rpx;
-  right: -6rpx;
-  min-width: 36rpx;
-  height: 36rpx;
-  padding: 0 8rpx;
+.cart-bar-title {
+  font-size: 28rpx;
+  color: #2c2118;
+  font-weight: 600;
+}
+.cart-bar-count {
+  font-size: 22rpx;
+  color: #8e4553;
+  background: #f2d5d8;
   border-radius: 999rpx;
-  background: #c4737e;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  text {
-    font-size: 20rpx;
-    color: #fff;
-    font-weight: bold;
-  }
+  padding: 2rpx 14rpx;
+}
+.cart-bar-action {
+  margin-left: auto;
+  font-size: 26rpx;
+  color: #8e4553;
+  font-weight: 600;
 }
 </style>

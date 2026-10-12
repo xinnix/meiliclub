@@ -12,6 +12,7 @@ type _LocationUrl =
   "/pages/agreement/privacy-policy" |
   "/pages/agreement/user-agreement" |
   "/pages/article/detail" |
+  "/pages/assistant/index" |
   "/pages/cart/index" |
   "/pages/coupon/redeem" |
   "/pages/mall/index" |

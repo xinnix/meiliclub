@@ -97,7 +97,7 @@ async function addToCart() {
         </view>
       </view>
 
-      <!-- 底部购买栏：加购 + 立即购买 -->
+      <!-- 底部购买栏：加购 + 立即购买（问AI 由常驻悬浮球承接，自动携带本页商品上下文） -->
       <view class="bottom-bar">
         <view class="cart-btn" @tap="addToCart">
           <text class="cart-btn-text"> 加入购物车 </text>

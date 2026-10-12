@@ -47,6 +47,10 @@ onShow(async () => {
   }
 })
 
+function goAssistant() {
+  uni.navigateTo({ url: '/pages/assistant/index' })
+}
+
 async function startChat() {
   if (submitting.value) return
   submitting.value = true
@@ -78,6 +82,12 @@ async function startChat() {
       </view>
     </view>
 
+    <!-- 商城 AI 助手（应用内问答，S4） -->
+    <view class="assistant-entry" @tap="goAssistant">
+      <text class="assistant-entry-title">🤖 商城 AI 助手</text>
+      <text class="assistant-entry-sub">商品咨询、查订单、查积分，应用内即时回答</text>
+    </view>
+
     <!-- 开始咨询 -->
     <view class="chat-btn" @tap="startChat">
       <text class="chat-btn-text">开始咨询</text>
@@ -86,6 +96,28 @@ async function startChat() {
 </template>
 
 <style lang="scss" scoped>
+.assistant-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  margin: 24rpx 32rpx;
+  padding: 28rpx 32rpx;
+  background: #fff;
+  border: 1rpx solid #e6d9c6;
+  border-radius: 20rpx;
+
+  .assistant-entry-title {
+    font-size: 30rpx;
+    font-weight: 600;
+    color: #2c2118;
+  }
+
+  .assistant-entry-sub {
+    font-size: 24rpx;
+    color: #8a6d4f;
+  }
+}
+
 .page-root {
   min-height: 100vh;
   background-color: #fbf7f4;

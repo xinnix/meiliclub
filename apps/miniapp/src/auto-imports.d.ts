@@ -7,6 +7,7 @@
 export {}
 declare global {
   const EffectScope: (typeof import('vue'))['EffectScope']
+  const aiRemoRetracted: (typeof import('./composables/useAiRemoRetract'))['aiRemoRetracted']
   const asyncComputed: (typeof import('@vueuse/core'))['asyncComputed']
   const autoResetRef: (typeof import('@vueuse/core'))['autoResetRef']
   const computed: (typeof import('vue'))['computed']
@@ -48,6 +49,8 @@ declare global {
   const isReadonly: (typeof import('vue'))['isReadonly']
   const isRef: (typeof import('vue'))['isRef']
   const makeDestructurable: (typeof import('@vueuse/core'))['makeDestructurable']
+  const markAiRemoScroll: (typeof import('./composables/useAiRemoRetract'))['markAiRemoScroll']
+  const markAiRemoTouch: (typeof import('./composables/useAiRemoRetract'))['markAiRemoTouch']
   const markRaw: (typeof import('vue'))['markRaw']
   const nextTick: (typeof import('vue'))['nextTick']
   const onActivated: (typeof import('vue'))['onActivated']
@@ -351,6 +354,9 @@ declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<(typeof import('vue'))['EffectScope']>
+    readonly aiRemoRetracted: UnwrapRef<
+      (typeof import('./composables/useAiRemoRetract'))['aiRemoRetracted']
+    >
     readonly asyncComputed: UnwrapRef<(typeof import('@vueuse/core'))['asyncComputed']>
     readonly autoResetRef: UnwrapRef<(typeof import('@vueuse/core'))['autoResetRef']>
     readonly computed: UnwrapRef<(typeof import('vue'))['computed']>
@@ -400,6 +406,12 @@ declare module 'vue' {
     readonly isReadonly: UnwrapRef<(typeof import('vue'))['isReadonly']>
     readonly isRef: UnwrapRef<(typeof import('vue'))['isRef']>
     readonly makeDestructurable: UnwrapRef<(typeof import('@vueuse/core'))['makeDestructurable']>
+    readonly markAiRemoScroll: UnwrapRef<
+      (typeof import('./composables/useAiRemoRetract'))['markAiRemoScroll']
+    >
+    readonly markAiRemoTouch: UnwrapRef<
+      (typeof import('./composables/useAiRemoRetract'))['markAiRemoTouch']
+    >
     readonly markRaw: UnwrapRef<(typeof import('vue'))['markRaw']>
     readonly nextTick: UnwrapRef<(typeof import('vue'))['nextTick']>
     readonly onActivated: UnwrapRef<(typeof import('vue'))['onActivated']>
