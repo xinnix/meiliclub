@@ -3,6 +3,10 @@ import { CreateAgentPipelineSchema, UpdateAgentPipelineSchema } from '@wesale/sh
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
 import { ConflictException, NotFoundBusinessException } from '../../../core/exceptions';
+import { KfPipelineDocSchema } from '@wesale/shared';
+import { PipelineAssistantService } from '../services/pipeline-assistant.service';
+import type { ToolRegistryService } from '../../agent-runtime/services/tool-registry.service';
+import { KF_TOOL_REGISTRY } from '../../wechat-kf/kf-tokens';
 
 const agentPipelineGetManySchema = z
   .object({
@@ -27,6 +31,23 @@ export const agentPipelineRouter = createCrudRouterWithCustom(
     update: UpdateAgentPipelineSchema,
   },
   () => ({
+    /** 管线编辑 AI 助手（B6）：自然语言 → steps JSON；LLM 只产配置不执行，应用走既有保存路径 */
+    composeSteps: permissionProcedure('agentpipeline', 'update')
+      .input(
+        z.object({
+          request: z.string().min(2).max(1000),
+          currentSteps: KfPipelineDocSchema.optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const assistant = ctx.app.get(PipelineAssistantService);
+        const kfRegistry = ctx.app.get(KF_TOOL_REGISTRY) as ToolRegistryService;
+        return assistant.composeSteps(
+          { request: input.request, currentSteps: input.currentSteps },
+          kfRegistry,
+        );
+      }),
+
     getMany: permissionProcedure('agentpipeline', 'read')
       .input(agentPipelineGetManySchema)
       .query(async ({ ctx, input }) => {

@@ -27,6 +27,8 @@ import { agentProfileRouter } from '../modules/agent-profile/trpc/agent-profile.
 import { llmConfigRouter } from '../modules/llm-config/trpc/llm-config.router';
 import { agentToolsRouter } from '../modules/agent-runtime/trpc/agent-tools.router';
 import { agentPipelineRouter } from '../modules/agent-pipeline/trpc/agent-pipeline.router';
+import { agentTriggerRouter } from '../modules/agent-trigger/trpc/agent-trigger.router';
+import { agentRunRouter } from '../modules/agent-trigger/trpc/agent-run.router';
 import { couponRouter } from '../modules/coupon/trpc/coupon.router';
 import { dashboardRouter } from '../modules/dashboard/trpc/dashboard.router';
 
@@ -57,6 +59,8 @@ export const appRouter = router({
   llmConfig: llmConfigRouter,
   agentTools: agentToolsRouter,
   agentPipeline: agentPipelineRouter,
+  agentTrigger: agentTriggerRouter,
+  agentRun: agentRunRouter,
   coupon: couponRouter,
   dashboard: dashboardRouter,
 });
