@@ -159,6 +159,7 @@ const menuConfig = [
       { key: "/agent-triggers", label: "定时触发器", icon: "ClockCircleOutlined", permission: "menu:agenttrigger" },
       { key: "/agent-runs", label: "执行审计", icon: "FileSearchOutlined", permission: "menu:agenttrigger" },
       { key: "/agent-tools", label: "工具清单", icon: "ToolOutlined", permission: "menu:agentprofile" },
+      { key: "/llm-usage", label: "AI 用量", icon: "BarChartOutlined", permission: "menu:llmusage" },
     ],
   },
   {

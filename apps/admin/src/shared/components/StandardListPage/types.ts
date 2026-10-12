@@ -97,6 +97,9 @@ export interface StandardListPageProps<T = Record<string, unknown>> {
 
   /** 在 renderRowActions 之外保留内置的「编辑/删除」按钮（默认关闭，保持旧行为） */
   showDefaultRowActions?: boolean;
+
+  /** 深链：URL ?param=value 命中行同名字段时自动打开该行编辑 Modal（如 scene=kf_intent 直达调优），打开后清参数防重开 */
+  autoOpenEditParam?: string;
 }
 
 /**

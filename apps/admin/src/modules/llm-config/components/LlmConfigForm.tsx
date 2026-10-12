@@ -62,6 +62,25 @@ export function LlmConfigForm({ form, isEdit }: FormProps) {
       tooltip: '停用后引用该接入的 AI 场景回落平台参数的全局 LLM',
     },
     {
+      key: 'inputPricePer1M',
+      label: '输入单价（元/百万 tokens）',
+      type: 'number',
+      min: 0,
+      max: 10000,
+      tooltip:
+        '用于「AI 用量」看板的成本归因；留空回退平台参数的默认输入单价。仅核算展示，不参与计费',
+      placeholder: '如 DeepSeek-chat 输入 2',
+    },
+    {
+      key: 'outputPricePer1M',
+      label: '输出单价（元/百万 tokens）',
+      type: 'number',
+      min: 0,
+      max: 10000,
+      tooltip: '同上，输出 token 单价',
+      placeholder: '如 DeepSeek-chat 输出 8',
+    },
+    {
       key: 'remark',
       label: '备注',
       type: 'textarea',

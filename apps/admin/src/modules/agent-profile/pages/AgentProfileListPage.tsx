@@ -88,6 +88,7 @@ export function AgentProfileListPage() {
       formWidth={640}
       showDefaultRowActions
       searchFields={[{ field: 'search', placeholder: '搜索名称 / 场景键' }]}
+      autoOpenEditParam="sceneKey"
       permissions={{
         create: 'agentprofile:create',
         update: 'agentprofile:update',

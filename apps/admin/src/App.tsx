@@ -17,6 +17,9 @@ import { SystemHealthPage } from './modules/system';
 import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
 import { ContactListPage, SessionListPage, SessionChatPage, KfAccountListPage } from './modules/kf';
 import { LandingStatsPage } from './modules/landing-stats';
+import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
+import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
+import { AgentRunListPage } from './modules/agent-trigger/pages/AgentRunListPage';
 import { DashboardPage } from './modules/dashboard';
 import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/product';
 import { ArticleListPage } from './modules/article';
@@ -156,6 +159,7 @@ function AppContent() {
             <Route path="kf/sessions/:id" element={<SessionChatPage />} />
             <Route path="kf/accounts" element={<KfAccountListPage />} />
             <Route path="landing-stats" element={<LandingStatsPage />} />
+            <Route path="llm-usage" element={<LlmUsagePage />} />
             <Route path="products" element={<ProductListPage />} />
             <Route path="gifts" element={<GiftListPage />} />
             <Route path="levels" element={<MembershipLevelListPage />} />
