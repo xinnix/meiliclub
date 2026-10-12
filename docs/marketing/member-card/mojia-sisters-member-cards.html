@@ -1,271 +1,587 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8" />
-<title>默家姐妹 · 会员卡 · 效果示意</title>
-<style>
-  @page { size: 1123px 794px; margin: 0; }
-  html, body { margin: 0; padding: 0; width: 1123px; background: #FAF7F2; }
-  * { box-sizing: border-box; }
+  <head>
+    <meta charset="UTF-8" />
+    <title>默家姐妹 · 会员卡 · 效果示意</title>
+    <style>
+      @page {
+        size: 1123px 794px;
+        margin: 0;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 1123px;
+        background: #faf7f2;
+      }
+      * {
+        box-sizing: border-box;
+      }
 
-  :root {
-    --bg: #FAF7F2;        /* 奶油纸 */
-    --ink: #1E1915;       /* 墨棕 */
-    --ink-60: rgba(30, 25, 21, 0.6);
-    --ink-40: rgba(30, 25, 21, 0.4);
-    --gold: #C9A46A;      /* 金 · 挚己 */
-    --gold-deep: #A9803F;
-    --clay: #B2583C;      /* 陶土 · 常伴 */
-    --plum: #8E4553;      /* 酒渍梅 · 知心 */
-    --black: #141210;     /* 黑卡底 */
-  }
+      :root {
+        --bg: #faf7f2; /* 奶油纸 */
+        --ink: #1e1915; /* 墨棕 */
+        --ink-60: rgba(30, 25, 21, 0.6);
+        --ink-40: rgba(30, 25, 21, 0.4);
+        --gold: #c9a46a; /* 金 · 挚己 */
+        --gold-deep: #a9803f;
+        --clay: #b2583c; /* 陶土 · 常伴 */
+        --plum: #8e4553; /* 酒渍梅 · 知心 */
+        --black: #141210; /* 黑卡底 */
+      }
 
-  .poster {
-    width: 1123px; height: 794px;
-    background: var(--bg);
-    color: var(--ink);
-    font-family: "PingFang SC", "Noto Sans SC", sans-serif;
-    padding: 40px 48px 34px;
-    display: flex; flex-direction: column; justify-content: space-between;
-    position: relative;
-  }
-  .serif { font-family: "Songti SC", "Noto Serif SC", serif; }
-  .mono  { font-family: "SF Mono", "Menlo", monospace; }
+      .poster {
+        width: 1123px;
+        height: 794px;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'PingFang SC', 'Noto Sans SC', sans-serif;
+        padding: 40px 48px 34px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+      }
+      .serif {
+        font-family: 'Songti SC', 'Noto Serif SC', serif;
+      }
+      .mono {
+        font-family: 'SF Mono', 'Menlo', monospace;
+      }
 
-  /* ── 顶部信息条 ─────────────────────────── */
-  .kicker-row { display: flex; justify-content: space-between; align-items: baseline; }
-  .kicker {
-    font-size: 10px; letter-spacing: 3px; color: var(--ink-60);
-  }
-  .kicker b { color: var(--gold-deep); font-weight: 600; }
-  .kicker-r { font-size: 10px; letter-spacing: 2px; color: var(--ink-40); }
+      /* ── 顶部信息条 ─────────────────────────── */
+      .kicker-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+      }
+      .kicker {
+        font-size: 10px;
+        letter-spacing: 3px;
+        color: var(--ink-60);
+      }
+      .kicker b {
+        color: var(--gold-deep);
+        font-weight: 600;
+      }
+      .kicker-r {
+        font-size: 10px;
+        letter-spacing: 2px;
+        color: var(--ink-40);
+      }
 
-  /* ── 标题区 ─────────────────────────────── */
-  .title-block { margin-top: 14px; display: flex; align-items: baseline; gap: 22px; }
-  .title { font-size: 40px; font-weight: 700; letter-spacing: 6px; line-height: 1.15; }
-  .title i { font-style: normal; color: var(--gold-deep); }
-  .subtitle { font-size: 14px; color: var(--ink-60); letter-spacing: 1px; }
-  .subtitle b { color: var(--ink); font-weight: 600; }
+      /* ── 标题区 ─────────────────────────────── */
+      .title-block {
+        margin-top: 14px;
+        display: flex;
+        align-items: baseline;
+        gap: 22px;
+      }
+      .title {
+        font-size: 40px;
+        font-weight: 700;
+        letter-spacing: 6px;
+        line-height: 1.15;
+      }
+      .title i {
+        font-style: normal;
+        color: var(--gold-deep);
+      }
+      .subtitle {
+        font-size: 14px;
+        color: var(--ink-60);
+        letter-spacing: 1px;
+      }
+      .subtitle b {
+        color: var(--ink);
+        font-weight: 600;
+      }
 
-  /* ── 主区：黑卡 + 等级阶梯 ─────────────── */
-  .main-row { display: flex; gap: 40px; margin-top: 22px; }
+      /* ── 主区：黑卡 + 等级阶梯 ─────────────── */
+      .main-row {
+        display: flex;
+        gap: 40px;
+        margin-top: 22px;
+      }
 
-  .hero-card {
-    width: 560px; height: 353px; flex: none;
-    background: var(--black);
-    border-radius: 18px;
-    position: relative;
-    overflow: hidden;
-    color: #EBDDC3;
-    box-shadow: 0 18px 40px rgba(30, 25, 21, 0.28);
-  }
-  .hero-card .guilloche { position: absolute; top: -110px; right: -120px; width: 460px; height: 460px; }
-  .hero-card .inner-line {
-    position: absolute; inset: 12px; border: 1px solid rgba(201, 164, 106, 0.35);
-    border-radius: 12px; pointer-events: none;
-  }
-  .hero-top { position: absolute; top: 30px; left: 34px; right: 34px; display: flex; justify-content: space-between; align-items: flex-start; }
-  .hero-brand .cn { font-size: 21px; font-weight: 700; letter-spacing: 5px; color: var(--gold); }
-  .hero-brand .en { font-size: 9.5px; letter-spacing: 4px; color: rgba(201, 164, 106, 0.65); margin-top: 7px; }
-  .hero-chip {
-    border: 1px solid rgba(201, 164, 106, 0.55); color: var(--gold);
-    font-size: 10px; letter-spacing: 3px; padding: 6px 12px; border-radius: 3px;
-  }
-  .hero-tier { position: absolute; left: 34px; top: 112px; }
-  .hero-tier .big { font-size: 64px; font-weight: 700; letter-spacing: 14px; color: var(--gold); line-height: 1; }
-  .hero-tier .en { font-size: 10px; letter-spacing: 5px; color: rgba(235, 221, 195, 0.5); margin-top: 14px; }
-  .hero-no { position: absolute; right: 34px; bottom: 96px; font-size: 12px; letter-spacing: 3px; color: rgba(201, 164, 106, 0.85); }
-  .hero-bottom {
-    position: absolute; left: 34px; right: 34px; bottom: 26px;
-    display: flex; justify-content: space-between; align-items: flex-end;
-    border-top: 1px solid rgba(201, 164, 106, 0.28); padding-top: 16px;
-  }
-  .holder .lab { font-size: 9px; letter-spacing: 3px; color: rgba(235, 221, 195, 0.45); }
-  .holder .nm { font-size: 24px; font-weight: 700; letter-spacing: 8px; margin-top: 6px; }
-  .holder .memo { font-size: 10px; color: rgba(235, 221, 195, 0.62); margin-top: 7px; letter-spacing: 1px; }
-  .valid { text-align: right; }
-  .valid .lab { font-size: 9px; letter-spacing: 3px; color: rgba(235, 221, 195, 0.45); }
-  .valid .val { font-size: 13px; letter-spacing: 2px; margin-top: 6px; color: #EBDDC3; }
+      .hero-card {
+        width: 560px;
+        height: 353px;
+        flex: none;
+        background: var(--black);
+        border-radius: 18px;
+        position: relative;
+        overflow: hidden;
+        color: #ebddc3;
+        box-shadow: 0 18px 40px rgba(30, 25, 21, 0.28);
+      }
+      .hero-card .guilloche {
+        position: absolute;
+        top: -110px;
+        right: -120px;
+        width: 460px;
+        height: 460px;
+      }
+      .hero-card .inner-line {
+        position: absolute;
+        inset: 12px;
+        border: 1px solid rgba(201, 164, 106, 0.35);
+        border-radius: 12px;
+        pointer-events: none;
+      }
+      .hero-top {
+        position: absolute;
+        top: 30px;
+        left: 34px;
+        right: 34px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+      }
+      .hero-brand .cn {
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: 5px;
+        color: var(--gold);
+      }
+      .hero-brand .en {
+        font-size: 9.5px;
+        letter-spacing: 4px;
+        color: rgba(201, 164, 106, 0.65);
+        margin-top: 7px;
+      }
+      .hero-chip {
+        border: 1px solid rgba(201, 164, 106, 0.55);
+        color: var(--gold);
+        font-size: 10px;
+        letter-spacing: 3px;
+        padding: 6px 12px;
+        border-radius: 3px;
+      }
+      .hero-tier {
+        position: absolute;
+        left: 34px;
+        top: 112px;
+      }
+      .hero-tier .big {
+        font-size: 64px;
+        font-weight: 700;
+        letter-spacing: 14px;
+        color: var(--gold);
+        line-height: 1;
+      }
+      .hero-tier .en {
+        font-size: 10px;
+        letter-spacing: 5px;
+        color: rgba(235, 221, 195, 0.5);
+        margin-top: 14px;
+      }
+      .hero-no {
+        position: absolute;
+        right: 34px;
+        bottom: 96px;
+        font-size: 12px;
+        letter-spacing: 3px;
+        color: rgba(201, 164, 106, 0.85);
+      }
+      .hero-bottom {
+        position: absolute;
+        left: 34px;
+        right: 34px;
+        bottom: 26px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-top: 1px solid rgba(201, 164, 106, 0.28);
+        padding-top: 16px;
+      }
+      .holder .lab {
+        font-size: 9px;
+        letter-spacing: 3px;
+        color: rgba(235, 221, 195, 0.45);
+      }
+      .holder .nm {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 8px;
+        margin-top: 6px;
+      }
+      .holder .memo {
+        font-size: 10px;
+        color: rgba(235, 221, 195, 0.62);
+        margin-top: 7px;
+        letter-spacing: 1px;
+      }
+      .valid {
+        text-align: right;
+      }
+      .valid .lab {
+        font-size: 9px;
+        letter-spacing: 3px;
+        color: rgba(235, 221, 195, 0.45);
+      }
+      .valid .val {
+        font-size: 13px;
+        letter-spacing: 2px;
+        margin-top: 6px;
+        color: #ebddc3;
+      }
 
-  /* 等级阶梯 */
-  .ladder { flex: 1; padding-top: 4px; }
-  .ladder-title { font-size: 15px; font-weight: 600; letter-spacing: 3px; margin-bottom: 4px; }
-  .ladder-title span { font-size: 10px; color: var(--ink-40); letter-spacing: 2px; margin-left: 10px; font-weight: 400; }
-  .ladder-rows { margin-top: 10px; }
-  .lrow {
-    display: flex; align-items: flex-start; gap: 16px;
-    padding: 13px 0 13px 2px; position: relative;
-  }
-  .lrow + .lrow { border-top: 1px solid rgba(30, 25, 21, 0.1); }
-  .ldot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; }
-  .lmain { flex: 1; }
-  .lhead { display: flex; align-items: baseline; gap: 12px; }
-  .lname { font-size: 20px; font-weight: 700; letter-spacing: 3px; }
-  .lth { font-size: 10px; letter-spacing: 1px; color: var(--ink-60); }
-  .lben { font-size: 11px; color: var(--ink-60); margin-top: 6px; letter-spacing: 0.5px; }
-  .ltag {
-    flex: none; font-size: 9px; letter-spacing: 2px; color: var(--gold-deep);
-    border: 1px solid rgba(169, 128, 63, 0.45); border-radius: 3px; padding: 4px 9px; margin-top: 3px;
-  }
-  .l1 .ldot { background: var(--ink-40); }
-  .l2 .ldot { background: var(--clay); }
-  .l3 .ldot { background: var(--plum); }
-  .l4 .ldot { background: var(--gold); box-shadow: 0 0 0 3px rgba(201, 164, 106, 0.22); }
-  .l4 .lname { color: var(--gold-deep); }
+      /* 等级阶梯 */
+      .ladder {
+        flex: 1;
+        padding-top: 4px;
+      }
+      .ladder-title {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 3px;
+        margin-bottom: 4px;
+      }
+      .ladder-title span {
+        font-size: 10px;
+        color: var(--ink-40);
+        letter-spacing: 2px;
+        margin-left: 10px;
+        font-weight: 400;
+      }
+      .ladder-rows {
+        margin-top: 10px;
+      }
+      .lrow {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+        padding: 13px 0 13px 2px;
+        position: relative;
+      }
+      .lrow + .lrow {
+        border-top: 1px solid rgba(30, 25, 21, 0.1);
+      }
+      .ldot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        margin-top: 6px;
+        flex: none;
+      }
+      .lmain {
+        flex: 1;
+      }
+      .lhead {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+      }
+      .lname {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 3px;
+      }
+      .lth {
+        font-size: 10px;
+        letter-spacing: 1px;
+        color: var(--ink-60);
+      }
+      .lben {
+        font-size: 11px;
+        color: var(--ink-60);
+        margin-top: 6px;
+        letter-spacing: 0.5px;
+      }
+      .ltag {
+        flex: none;
+        font-size: 9px;
+        letter-spacing: 2px;
+        color: var(--gold-deep);
+        border: 1px solid rgba(169, 128, 63, 0.45);
+        border-radius: 3px;
+        padding: 4px 9px;
+        margin-top: 3px;
+      }
+      .l1 .ldot {
+        background: var(--ink-40);
+      }
+      .l2 .ldot {
+        background: var(--clay);
+      }
+      .l3 .ldot {
+        background: var(--plum);
+      }
+      .l4 .ldot {
+        background: var(--gold);
+        box-shadow: 0 0 0 3px rgba(201, 164, 106, 0.22);
+      }
+      .l4 .lname {
+        color: var(--gold-deep);
+      }
 
-  /* ── 底部：三张等级卡 + 自定义位 ───────── */
-  .minis { display: flex; gap: 22px; margin-top: 24px; }
-  .mini {
-    width: 240px; height: 152px; flex: none;
-    border-radius: 12px; position: relative; padding: 18px 20px;
-    border: 1px solid rgba(30, 25, 21, 0.14);
-  }
-  .mini .m-brand { font-size: 11px; font-weight: 700; letter-spacing: 3px; color: var(--ink-60); }
-  .mini .m-tier { font-size: 24px; font-weight: 700; letter-spacing: 6px; margin-top: 16px; }
-  .mini .m-en { font-size: 9px; letter-spacing: 3px; color: var(--ink-40); margin-top: 8px; }
-  .mini .m-th { position: absolute; right: 20px; bottom: 18px; font-size: 10px; letter-spacing: 1px; color: var(--ink-60); }
-  .mini.m1 { background: #FFFFFF; }
-  .mini.m2 { background: #F6E7DF; }
-  .mini.m2 .m-tier { color: var(--clay); }
-  .mini.m3 { background: #F2E3E2; }
-  .mini.m3 .m-tier { color: var(--plum); }
-  .mini.custom {
-    background: transparent; border: 1.5px dashed rgba(30, 25, 21, 0.3);
-    display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
-  }
-  .mini.custom .c1 { font-size: 15px; font-weight: 700; letter-spacing: 3px; }
-  .mini.custom .c2 { font-size: 10px; color: var(--ink-60); letter-spacing: 2px; margin-top: 12px; line-height: 2; }
+      /* ── 底部：三张等级卡 + 自定义位 ───────── */
+      .minis {
+        display: flex;
+        gap: 22px;
+        margin-top: 24px;
+      }
+      .mini {
+        width: 240px;
+        height: 152px;
+        flex: none;
+        border-radius: 12px;
+        position: relative;
+        padding: 18px 20px;
+        border: 1px solid rgba(30, 25, 21, 0.14);
+      }
+      .mini .m-brand {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: var(--ink-60);
+      }
+      .mini .m-tier {
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 6px;
+        margin-top: 16px;
+      }
+      .mini .m-en {
+        font-size: 9px;
+        letter-spacing: 3px;
+        color: var(--ink-40);
+        margin-top: 8px;
+      }
+      .mini .m-th {
+        position: absolute;
+        right: 20px;
+        bottom: 18px;
+        font-size: 10px;
+        letter-spacing: 1px;
+        color: var(--ink-60);
+      }
+      .mini.m1 {
+        background: #ffffff;
+      }
+      .mini.m2 {
+        background: #f6e7df;
+      }
+      .mini.m2 .m-tier {
+        color: var(--clay);
+      }
+      .mini.m3 {
+        background: #f2e3e2;
+      }
+      .mini.m3 .m-tier {
+        color: var(--plum);
+      }
+      .mini.custom {
+        background: transparent;
+        border: 1.5px dashed rgba(30, 25, 21, 0.3);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+      }
+      .mini.custom .c1 {
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 3px;
+      }
+      .mini.custom .c2 {
+        font-size: 10px;
+        color: var(--ink-60);
+        letter-spacing: 2px;
+        margin-top: 12px;
+        line-height: 2;
+      }
 
-  /* ── 页脚 ──────────────────────────────── */
-  .footer { display: flex; justify-content: space-between; align-items: baseline; margin-top: 24px; }
-  .footer .note { font-size: 10px; color: var(--ink-40); letter-spacing: 1px; }
-  .footer .brand { font-size: 11px; letter-spacing: 2px; color: var(--ink-60); }
-  .footer .brand b { color: var(--ink); font-weight: 700; letter-spacing: 3px; }
+      /* ── 页脚 ──────────────────────────────── */
+      .footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-top: 24px;
+      }
+      .footer .note {
+        font-size: 10px;
+        color: var(--ink-40);
+        letter-spacing: 1px;
+      }
+      .footer .brand {
+        font-size: 11px;
+        letter-spacing: 2px;
+        color: var(--ink-60);
+      }
+      .footer .brand b {
+        color: var(--ink);
+        font-weight: 700;
+        letter-spacing: 3px;
+      }
 
-  /* 浏览器预览自适应缩放（打印/PDF 不受影响） */
-  @media screen {
-    html { height: auto; display: flex; justify-content: center; background: #FAF7F2; }
-    body {
-      transform-origin: top center;
-      scale: min(1, calc(100vw / 1123), calc(100vh / 794));
-      margin: 0 auto;
-      box-shadow: 0 0 48px rgba(30, 25, 21, 0.18);
-    }
-  }
-</style>
-</head>
-<body>
-<div class="poster">
-
-  <div class="kicker-row">
-    <div class="kicker mono"><b>如故 REMO</b>&nbsp;&nbsp;·&nbsp;&nbsp;会员体系效果示意&nbsp;&nbsp;·&nbsp;&nbsp;FOR 沉默就好.</div>
-    <div class="kicker-r mono">2026 · 单实例部署 · 数据归你</div>
-  </div>
-
-  <div class="title-block">
-    <div class="title serif">默家姐妹<i> · 会员卡</i></div>
-    <div class="subtitle">积分换的不是优惠，是<b>身份</b> —— 复购不靠券，靠<b>记得</b></div>
-  </div>
-
-  <div class="main-row">
-    <div class="hero-card">
-      <svg class="guilloche" viewBox="0 0 460 460" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="230" cy="230" r="120" stroke="#C9A46A" stroke-opacity="0.16" stroke-width="1"/>
-        <circle cx="230" cy="230" r="165" stroke="#C9A46A" stroke-opacity="0.11" stroke-width="1"/>
-        <circle cx="230" cy="230" r="210" stroke="#C9A46A" stroke-opacity="0.07" stroke-width="1"/>
-      </svg>
-      <div class="inner-line"></div>
-      <div class="hero-top">
-        <div class="hero-brand">
-          <div class="cn serif">默家姐妹</div>
-          <div class="en mono">MOJIA SISTERS</div>
+      /* 浏览器预览自适应缩放（打印/PDF 不受影响） */
+      @media screen {
+        html {
+          height: auto;
+          display: flex;
+          justify-content: center;
+          background: #faf7f2;
+        }
+        body {
+          transform-origin: top center;
+          scale: min(1, calc(100vw / 1123), calc(100vh / 794));
+          margin: 0 auto;
+          box-shadow: 0 0 48px rgba(30, 25, 21, 0.18);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="poster">
+      <div class="kicker-row">
+        <div class="kicker mono">
+          <b>如故 REMO</b>&nbsp;&nbsp;·&nbsp;&nbsp;会员体系效果示意&nbsp;&nbsp;·&nbsp;&nbsp;FOR
+          沉默就好.
         </div>
-        <div class="hero-chip mono">BLACK · 挚己</div>
+        <div class="kicker-r mono">2026 · 单实例部署 · 数据归你</div>
       </div>
-      <div class="hero-tier">
-        <div class="big serif">挚己</div>
-        <div class="en mono">ZHI JI · THE INNER CIRCLE</div>
+
+      <div class="title-block">
+        <div class="title serif">默家姐妹<i> · 会员卡</i></div>
+        <div class="subtitle">积分换的不是优惠，是<b>身份</b> —— 复购不靠券，靠<b>记得</b></div>
       </div>
-      <div class="hero-no mono">NO. 000001</div>
-      <div class="hero-bottom">
-        <div class="holder">
-          <div class="lab mono">CARD HOLDER · 持卡人</div>
-          <div class="nm serif">王 姐</div>
-          <div class="memo">已陪伴 486 天 · 累计 38 单</div>
+
+      <div class="main-row">
+        <div class="hero-card">
+          <svg
+            class="guilloche"
+            viewBox="0 0 460 460"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle
+              cx="230"
+              cy="230"
+              r="120"
+              stroke="#C9A46A"
+              stroke-opacity="0.16"
+              stroke-width="1"
+            />
+            <circle
+              cx="230"
+              cy="230"
+              r="165"
+              stroke="#C9A46A"
+              stroke-opacity="0.11"
+              stroke-width="1"
+            />
+            <circle
+              cx="230"
+              cy="230"
+              r="210"
+              stroke="#C9A46A"
+              stroke-opacity="0.07"
+              stroke-width="1"
+            />
+          </svg>
+          <div class="inner-line"></div>
+          <div class="hero-top">
+            <div class="hero-brand">
+              <div class="cn serif">默家姐妹</div>
+              <div class="en mono">MOJIA SISTERS</div>
+            </div>
+            <div class="hero-chip mono">BLACK · 挚己</div>
+          </div>
+          <div class="hero-tier">
+            <div class="big serif">挚己</div>
+            <div class="en mono">ZHI JI · THE INNER CIRCLE</div>
+          </div>
+          <div class="hero-no mono">NO. 000001</div>
+          <div class="hero-bottom">
+            <div class="holder">
+              <div class="lab mono">CARD HOLDER · 持卡人</div>
+              <div class="nm serif">王 姐</div>
+              <div class="memo">已陪伴 486 天 · 累计 38 单</div>
+            </div>
+            <div class="valid">
+              <div class="lab mono">EST.</div>
+              <div class="val mono">2026 · 长期有效</div>
+            </div>
+          </div>
         </div>
-        <div class="valid">
-          <div class="lab mono">EST.</div>
-          <div class="val mono">2026 · 长期有效</div>
+
+        <div class="ladder">
+          <div class="ladder-title serif">四级会员<span class="mono">越处，越像自己人</span></div>
+          <div class="ladder-rows">
+            <div class="lrow l4">
+              <span class="ldot"></span>
+              <div class="lmain">
+                <div class="lhead">
+                  <span class="lname serif">挚己</span><span class="lth mono">累计消费 ¥5,000</span>
+                </div>
+                <div class="lben">2 倍积分 · 生日礼 · 姐妹沙龙线下席位</div>
+              </div>
+              <span class="ltag mono">当前卡面</span>
+            </div>
+            <div class="lrow l3">
+              <span class="ldot"></span>
+              <div class="lmain">
+                <div class="lhead">
+                  <span class="lname serif">知心</span><span class="lth mono">累计消费 ¥1,500</span>
+                </div>
+                <div class="lben">1v1 顾问 · 优先售后 · 新品先试</div>
+              </div>
+            </div>
+            <div class="lrow l2">
+              <span class="ldot"></span>
+              <div class="lmain">
+                <div class="lhead">
+                  <span class="lname serif">常伴</span><span class="lth mono">累计消费 ¥300</span>
+                </div>
+                <div class="lben">1.2 倍积分 · 生日关怀 · 老价回购</div>
+              </div>
+            </div>
+            <div class="lrow l1">
+              <span class="ldot"></span>
+              <div class="lmain">
+                <div class="lhead">
+                  <span class="lname serif">初见</span><span class="lth mono">注册即入级</span>
+                </div>
+                <div class="lben">赠 100 积分 · 专属包裹卡欢迎</div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="ladder">
-      <div class="ladder-title serif">四级会员<span class="mono">越处，越像自己人</span></div>
-      <div class="ladder-rows">
-        <div class="lrow l4">
-          <span class="ldot"></span>
-          <div class="lmain">
-            <div class="lhead"><span class="lname serif">挚己</span><span class="lth mono">累计消费 ¥5,000</span></div>
-            <div class="lben">2 倍积分 · 生日礼 · 姐妹沙龙线下席位</div>
-          </div>
-          <span class="ltag mono">当前卡面</span>
+      <div class="minis">
+        <div class="mini m1">
+          <div class="m-brand serif">默家姐妹</div>
+          <div class="m-tier serif">初见</div>
+          <div class="m-en mono">FIRST MEET</div>
+          <div class="m-th mono">注册即入级</div>
         </div>
-        <div class="lrow l3">
-          <span class="ldot"></span>
-          <div class="lmain">
-            <div class="lhead"><span class="lname serif">知心</span><span class="lth mono">累计消费 ¥1,500</span></div>
-            <div class="lben">1v1 顾问 · 优先售后 · 新品先试</div>
-          </div>
+        <div class="mini m2">
+          <div class="m-brand serif">默家姐妹</div>
+          <div class="m-tier serif">常伴</div>
+          <div class="m-en mono">ALWAYS TOGETHER</div>
+          <div class="m-th mono">累计 ¥300</div>
         </div>
-        <div class="lrow l2">
-          <span class="ldot"></span>
-          <div class="lmain">
-            <div class="lhead"><span class="lname serif">常伴</span><span class="lth mono">累计消费 ¥300</span></div>
-            <div class="lben">1.2 倍积分 · 生日关怀 · 老价回购</div>
-          </div>
+        <div class="mini m3">
+          <div class="m-brand serif">默家姐妹</div>
+          <div class="m-tier serif">知心</div>
+          <div class="m-en mono">CLOSE AT HEART</div>
+          <div class="m-th mono">累计 ¥1,500</div>
         </div>
-        <div class="lrow l1">
-          <span class="ldot"></span>
-          <div class="lmain">
-            <div class="lhead"><span class="lname serif">初见</span><span class="lth mono">注册即入级</span></div>
-            <div class="lben">赠 100 积分 · 专属包裹卡欢迎</div>
-          </div>
+        <div class="mini custom">
+          <div class="c1 serif">下一张卡面 · 由你定义</div>
+          <div class="c2 mono">默家姐妹 / 沉默裳 / 直播间限定</div>
         </div>
       </div>
-    </div>
-  </div>
 
-  <div class="minis">
-    <div class="mini m1">
-      <div class="m-brand serif">默家姐妹</div>
-      <div class="m-tier serif">初见</div>
-      <div class="m-en mono">FIRST MEET</div>
-      <div class="m-th mono">注册即入级</div>
+      <div class="footer">
+        <div class="note">等级门槛与权益均为示意 · 可按你的粉丝节奏一天配好</div>
+        <div class="brand"><b class="serif">如故 Remo</b>&nbsp;&nbsp;理解在前，交易在后</div>
+      </div>
     </div>
-    <div class="mini m2">
-      <div class="m-brand serif">默家姐妹</div>
-      <div class="m-tier serif">常伴</div>
-      <div class="m-en mono">ALWAYS TOGETHER</div>
-      <div class="m-th mono">累计 ¥300</div>
-    </div>
-    <div class="mini m3">
-      <div class="m-brand serif">默家姐妹</div>
-      <div class="m-tier serif">知心</div>
-      <div class="m-en mono">CLOSE AT HEART</div>
-      <div class="m-th mono">累计 ¥1,500</div>
-    </div>
-    <div class="mini custom">
-      <div class="c1 serif">下一张卡面 · 由你定义</div>
-      <div class="c2 mono">默家姐妹 / 沉默裳 / 直播间限定</div>
-    </div>
-  </div>
-
-  <div class="footer">
-    <div class="note">等级门槛与权益均为示意 · 可按你的粉丝节奏一天配好</div>
-    <div class="brand"><b class="serif">如故 Remo</b>&nbsp;&nbsp;理解在前，交易在后</div>
-  </div>
-
-</div>
-</body>
+  </body>
 </html>

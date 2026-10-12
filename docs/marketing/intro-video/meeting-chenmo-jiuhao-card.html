@@ -1,246 +1,540 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8" />
-<title>见面辅助卡 · 向「沉默就好.」推介如故</title>
-<style>
-  @page { size: 794px 1123px; margin: 0; }
-  html, body { margin: 0; padding: 0; background: #FBF9F5; }
-  * { box-sizing: border-box; }
+  <head>
+    <meta charset="UTF-8" />
+    <title>见面辅助卡 · 向「沉默就好.」推介如故</title>
+    <style>
+      @page {
+        size: 794px 1123px;
+        margin: 0;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #fbf9f5;
+      }
+      * {
+        box-sizing: border-box;
+      }
 
-  :root {
-    --bg: #FBF9F5;
-    --card: #FFFFFF;
-    --ink: #1E1915;
-    --ink-70: rgba(30, 25, 21, 0.72);
-    --ink-50: rgba(30, 25, 21, 0.5);
-    --ink-14: rgba(30, 25, 21, 0.14);
-    --gold: #A9803F;
-    --clay: #B2583C;
-    --plum: #8E4553;
-  }
+      :root {
+        --bg: #fbf9f5;
+        --card: #ffffff;
+        --ink: #1e1915;
+        --ink-70: rgba(30, 25, 21, 0.72);
+        --ink-50: rgba(30, 25, 21, 0.5);
+        --ink-14: rgba(30, 25, 21, 0.14);
+        --gold: #a9803f;
+        --clay: #b2583c;
+        --plum: #8e4553;
+      }
 
-  .page {
-    width: 794px; height: 1123px;
-    background: var(--bg);
-    padding: 46px 56px 38px;
-    position: relative;
-    break-after: page;
-    font-family: "PingFang SC", "Noto Sans SC", sans-serif;
-    color: var(--ink);
-    display: flex; flex-direction: column;
-  }
-  .page:last-child { break-after: auto; }
-  .serif { font-family: "Songti SC", "Noto Serif SC", serif; }
-  .mono  { font-family: "SF Mono", "Menlo", monospace; }
+      .page {
+        width: 794px;
+        height: 1123px;
+        background: var(--bg);
+        padding: 46px 56px 38px;
+        position: relative;
+        break-after: page;
+        font-family: 'PingFang SC', 'Noto Sans SC', sans-serif;
+        color: var(--ink);
+        display: flex;
+        flex-direction: column;
+      }
+      .page:last-child {
+        break-after: auto;
+      }
+      .serif {
+        font-family: 'Songti SC', 'Noto Serif SC', serif;
+      }
+      .mono {
+        font-family: 'SF Mono', 'Menlo', monospace;
+      }
 
-  .kicker-row { display: flex; justify-content: space-between; align-items: baseline; }
-  .kicker { font-size: 10px; letter-spacing: 3px; color: var(--ink-50); }
-  .kicker b { color: var(--gold); font-weight: 600; }
-  .kicker-r { font-size: 10px; letter-spacing: 2px; color: var(--ink-50); }
+      .kicker-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+      }
+      .kicker {
+        font-size: 10px;
+        letter-spacing: 3px;
+        color: var(--ink-50);
+      }
+      .kicker b {
+        color: var(--gold);
+        font-weight: 600;
+      }
+      .kicker-r {
+        font-size: 10px;
+        letter-spacing: 2px;
+        color: var(--ink-50);
+      }
 
-  .doc-title { margin-top: 22px; font-size: 30px; font-weight: 700; letter-spacing: 2px; line-height: 1.3; }
-  .doc-title i { font-style: normal; color: var(--gold); }
-  .doc-sub { margin-top: 12px; font-size: 12px; color: var(--ink-70); letter-spacing: 0.5px; line-height: 1.7; }
-  .doc-sub b { color: var(--ink); }
+      .doc-title {
+        margin-top: 22px;
+        font-size: 30px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        line-height: 1.3;
+      }
+      .doc-title i {
+        font-style: normal;
+        color: var(--gold);
+      }
+      .doc-sub {
+        margin-top: 12px;
+        font-size: 12px;
+        color: var(--ink-70);
+        letter-spacing: 0.5px;
+        line-height: 1.7;
+      }
+      .doc-sub b {
+        color: var(--ink);
+      }
 
-  .sec { margin-top: 22px; }
-  .sec-head {
-    display: flex; align-items: baseline; gap: 12px;
-    padding-bottom: 7px; border-bottom: 1px solid var(--ink-14); margin-bottom: 10px;
-  }
-  .sec-no { font-size: 11px; color: var(--gold); letter-spacing: 2px; }
-  .sec-title { font-size: 17px; font-weight: 700; letter-spacing: 2px; }
-  .sec-note { font-size: 10px; color: var(--ink-50); letter-spacing: 1px; margin-left: auto; }
+      .sec {
+        margin-top: 22px;
+      }
+      .sec-head {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        padding-bottom: 7px;
+        border-bottom: 1px solid var(--ink-14);
+        margin-bottom: 10px;
+      }
+      .sec-no {
+        font-size: 11px;
+        color: var(--gold);
+        letter-spacing: 2px;
+      }
+      .sec-title {
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: 2px;
+      }
+      .sec-note {
+        font-size: 10px;
+        color: var(--ink-50);
+        letter-spacing: 1px;
+        margin-left: auto;
+      }
 
-  .quote {
-    background: var(--card); border-left: 3px solid var(--gold);
-    border-radius: 0 10px 10px 0; padding: 14px 20px;
-    font-size: 13px; line-height: 1.9; color: var(--ink);
-  }
-  .quote b { color: var(--gold); }
+      .quote {
+        background: var(--card);
+        border-left: 3px solid var(--gold);
+        border-radius: 0 10px 10px 0;
+        padding: 14px 20px;
+        font-size: 13px;
+        line-height: 1.9;
+        color: var(--ink);
+      }
+      .quote b {
+        color: var(--gold);
+      }
 
-  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden; }
-  th {
-    background: rgba(169, 128, 63, 0.1); text-align: left;
-    font-size: 11px; font-weight: 600; letter-spacing: 2px; color: var(--gold);
-    padding: 10px 14px;
-  }
-  td {
-    font-size: 12px; line-height: 1.65; color: var(--ink-70);
-    padding: 9px 14px; border-top: 1px solid rgba(30, 25, 21, 0.08);
-    vertical-align: top;
-  }
-  td.k { color: var(--ink); font-weight: 600; white-space: nowrap; }
-  td.k.c-clay { color: var(--clay); }
-  td.k.c-plum { color: var(--plum); }
-  td b { color: var(--ink); font-weight: 600; }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--card);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      th {
+        background: rgba(169, 128, 63, 0.1);
+        text-align: left;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 2px;
+        color: var(--gold);
+        padding: 10px 14px;
+      }
+      td {
+        font-size: 12px;
+        line-height: 1.65;
+        color: var(--ink-70);
+        padding: 9px 14px;
+        border-top: 1px solid rgba(30, 25, 21, 0.08);
+        vertical-align: top;
+      }
+      td.k {
+        color: var(--ink);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      td.k.c-clay {
+        color: var(--clay);
+      }
+      td.k.c-plum {
+        color: var(--plum);
+      }
+      td b {
+        color: var(--ink);
+        font-weight: 600;
+      }
 
-  .redlines { counter-reset: rl; }
-  .rl {
-    position: relative; padding: 8px 0 8px 40px;
-    font-size: 12.5px; line-height: 1.75; color: var(--ink-70);
-  }
-  .rl + .rl { border-top: 1px dashed rgba(30, 25, 21, 0.12); }
-  .rl::before {
-    counter-increment: rl; content: counter(rl, decimal-leading-zero);
-    position: absolute; left: 0; top: 12px;
-    font-size: 12px; color: var(--clay); letter-spacing: 1px;
-  }
-  .rl b { color: var(--clay); }
-  .rl .okay { color: var(--ink); font-weight: 600; }
+      .redlines {
+        counter-reset: rl;
+      }
+      .rl {
+        position: relative;
+        padding: 8px 0 8px 40px;
+        font-size: 12.5px;
+        line-height: 1.75;
+        color: var(--ink-70);
+      }
+      .rl + .rl {
+        border-top: 1px dashed rgba(30, 25, 21, 0.12);
+      }
+      .rl::before {
+        counter-increment: rl;
+        content: counter(rl, decimal-leading-zero);
+        position: absolute;
+        left: 0;
+        top: 12px;
+        font-size: 12px;
+        color: var(--clay);
+        letter-spacing: 1px;
+      }
+      .rl b {
+        color: var(--clay);
+      }
+      .rl .okay {
+        color: var(--ink);
+        font-weight: 600;
+      }
 
-  .steps { counter-reset: st; }
-  .step { position: relative; padding: 6px 0 6px 40px; font-size: 12.5px; line-height: 1.7; color: var(--ink-70); }
-  .step::before {
-    counter-increment: st; content: counter(st);
-    position: absolute; left: 0; top: 8px; width: 24px; height: 24px;
-    border: 1px solid var(--gold); border-radius: 50%;
-    font-size: 11px; color: var(--gold);
-    display: flex; align-items: center; justify-content: center;
-  }
-  .step b { color: var(--ink); }
-  .step .tag { font-size: 10px; color: var(--gold); letter-spacing: 1px; margin-left: 6px; }
+      .steps {
+        counter-reset: st;
+      }
+      .step {
+        position: relative;
+        padding: 6px 0 6px 40px;
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: var(--ink-70);
+      }
+      .step::before {
+        counter-increment: st;
+        content: counter(st);
+        position: absolute;
+        left: 0;
+        top: 8px;
+        width: 24px;
+        height: 24px;
+        border: 1px solid var(--gold);
+        border-radius: 50%;
+        font-size: 11px;
+        color: var(--gold);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .step b {
+        color: var(--ink);
+      }
+      .step .tag {
+        font-size: 10px;
+        color: var(--gold);
+        letter-spacing: 1px;
+        margin-left: 6px;
+      }
 
-  .index { background: var(--card); border-radius: 10px; padding: 16px 20px; }
-  .index .row { display: flex; gap: 14px; padding: 5px 0; font-size: 11px; line-height: 1.65; }
-  .index .row + .row { border-top: 1px dashed rgba(30, 25, 21, 0.1); }
-  .index .lab { flex: none; width: 88px; color: var(--ink-50); letter-spacing: 1px; }
-  .index .val { color: var(--ink-70); }
+      .index {
+        background: var(--card);
+        border-radius: 10px;
+        padding: 16px 20px;
+      }
+      .index .row {
+        display: flex;
+        gap: 14px;
+        padding: 5px 0;
+        font-size: 11px;
+        line-height: 1.65;
+      }
+      .index .row + .row {
+        border-top: 1px dashed rgba(30, 25, 21, 0.1);
+      }
+      .index .lab {
+        flex: none;
+        width: 88px;
+        color: var(--ink-50);
+        letter-spacing: 1px;
+      }
+      .index .val {
+        color: var(--ink-70);
+      }
 
-  .page-foot {
-    margin-top: auto; padding-top: 18px;
-    display: flex; justify-content: space-between; align-items: baseline;
-    border-top: 1px solid var(--ink-14);
-  }
-  .page-foot .l { font-size: 10px; color: var(--ink-50); letter-spacing: 1px; }
-  .page-foot .r { font-size: 11px; color: var(--ink-70); letter-spacing: 2px; }
-  .page-foot .r b { color: var(--ink); letter-spacing: 3px; font-weight: 700; }
+      .page-foot {
+        margin-top: auto;
+        padding-top: 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        border-top: 1px solid var(--ink-14);
+      }
+      .page-foot .l {
+        font-size: 10px;
+        color: var(--ink-50);
+        letter-spacing: 1px;
+      }
+      .page-foot .r {
+        font-size: 11px;
+        color: var(--ink-70);
+        letter-spacing: 2px;
+      }
+      .page-foot .r b {
+        color: var(--ink);
+        letter-spacing: 3px;
+        font-weight: 700;
+      }
 
-  /* 浏览器预览自适应缩放（打印/PDF 不受影响） */
-  @media screen {
-    html { background: #FBF9F5; display: flex; justify-content: center; }
-    body { margin: 0 auto; }
-  }
-</style>
-</head>
-<body>
+      /* 浏览器预览自适应缩放（打印/PDF 不受影响） */
+      @media screen {
+        html {
+          background: #fbf9f5;
+          display: flex;
+          justify-content: center;
+        }
+        body {
+          margin: 0 auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ═══════════ 第 1 页 ═══════════ -->
+    <div class="page">
+      <div class="kicker-row">
+        <div class="kicker mono">
+          <b>如故 REMO</b>&nbsp;&nbsp;·&nbsp;&nbsp;会议作战卡&nbsp;&nbsp;MEETING CARD
+        </div>
+        <div class="kicker-r mono">2026.10 · 1/2</div>
+      </div>
 
-<!-- ═══════════ 第 1 页 ═══════════ -->
-<div class="page">
-  <div class="kicker-row">
-    <div class="kicker mono"><b>如故 REMO</b>&nbsp;&nbsp;·&nbsp;&nbsp;会议作战卡&nbsp;&nbsp;MEETING CARD</div>
-    <div class="kicker-r mono">2026.10 · 1/2</div>
-  </div>
+      <div class="doc-title serif">向「沉默就好.」推介<i>如故</i></div>
+      <div class="doc-sub">
+        她是谁：<b>131.2 万粉带货博主</b> · 40 岁单亲妈妈 · 全品类低价好物 · 16+
+        个「默家姐妹」群手工运营 · 简介即信任宣言（理性消费 / 反刷礼物 / 防冒充）。
+        她的价值观与如故产品哲学同构——<b>不是巧合式卖点，是同一件事</b>。
+      </div>
 
-  <div class="doc-title serif">向「沉默就好.」推介<i>如故</i></div>
-  <div class="doc-sub">
-    她是谁：<b>131.2 万粉带货博主</b> · 40 岁单亲妈妈 · 全品类低价好物 · 16+ 个「默家姐妹」群手工运营 · 简介即信任宣言（理性消费 / 反刷礼物 / 防冒充）。
-    她的价值观与如故产品哲学同构——<b>不是巧合式卖点，是同一件事</b>。
-  </div>
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-no mono">01</span><span class="sec-title serif">开场三十秒</span
+          ><span class="sec-note mono">视频放完后的第一句话</span>
+        </div>
+        <div class="quote serif">
+          「这支片子里那个『不敢长大』的处境，是我照着你主页写出来的——你的简介本身就是一套信任原则。如故做的事只有一件：<b>让你不用雇人、不用群发，也能让一百三十万个姐妹里的每一个『她』被记得。</b>」
+        </div>
+      </div>
 
-  <div class="sec">
-    <div class="sec-head"><span class="sec-no mono">01</span><span class="sec-title serif">开场三十秒</span><span class="sec-note mono">视频放完后的第一句话</span></div>
-    <div class="quote serif">
-      「这支片子里那个『不敢长大』的处境，是我照着你主页写出来的——你的简介本身就是一套信任原则。如故做的事只有一件：<b>让你不用雇人、不用群发，也能让一百三十万个姐妹里的每一个『她』被记得。</b>」
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-no mono">02</span><span class="sec-title serif">三个角度怎么讲</span
+          ><span class="sec-note mono">对应视频节拍</span>
+        </div>
+        <table>
+          <tr>
+            <th style="width: 86px">角度</th>
+            <th>口头展开</th>
+            <th style="width: 218px">对应产品（可现场演示）</th>
+          </tr>
+          <tr>
+            <td class="k">情绪价值</td>
+            <td>
+              她们跟着你，不是因为便宜，是因为「你把我当姐妹」。姐妹感 =
+              被记得：孩子几岁、买的什么还剩多少、比价过几次。群里她是「5 群 332
+              人」，系统里她是「王姐，宝宝三岁，益生菌还剩 22 天」
+            </td>
+            <td>KF 会话 AI 自动带客户档案回复；侧边栏关系摘要</td>
+          </tr>
+          <tr>
+            <td class="k c-clay">信任</td>
+            <td>
+              你的简介就是信任宣言。如故三条红线一一对应：①「允许不成交 / 最小必要」写进知识库，AI
+              会劝人少买；②所有主动发送必须人工逐条确认，<b>系统无自动群发（硬编码，不可配置）</b>；③单实例部署，粉丝数据在你自己服务器
+            </td>
+            <td>知识库 POLICY 条目；侧边栏「人工确认」印章</td>
+          </tr>
+          <tr>
+            <td class="k c-plum">女性精神领袖</td>
+            <td>
+              「孩子第一，工作第二」——你陪孩子、不开播的时候，姐妹的问题不该没人管。AI
+              用<b>你的口气</b>（你配置的人设 + 话术库）7×24 接住；你上线时，AI
+              把说过的话整理成交接摘要
+            </td>
+            <td>AI 人设配置页；转人工上下文交接摘要</td>
+          </tr>
+          <tr>
+            <td class="k">冒充私信</td>
+            <td>
+              官方企业微信认证身份 +
+              微信客服官方入口，就是「哪个才是真的你」的答案。粉丝认准认证标识，冒充者无处遁形
+            </td>
+            <td>企微认证页面</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-no mono">03</span><span class="sec-title serif">诚实口径</span
+          ><span class="sec-note mono">红线 · 说之前想清楚</span>
+        </div>
+        <div class="redlines">
+          <div class="rl">
+            <b>「学你的口气」= 人工配置人设 + 导入你的话术</b>（personaPrompt +
+            话术库蒸馏）。可以说「把你的话术和分寸教给它」，<span class="okay">不要说</span
+            >「它自动学习你的历史对话」
+          </div>
+          <div class="rl">
+            <b>「抖音订单导入领积分」目前是占位入口，即将上线</b
+            >。包裹卡扫码归因、活码获客是已上线能力（F8）；她最想要的「直播间订单批量核销」要在
+            roadmap 里明确「上线中」
+          </div>
+          <div class="rl">
+            <b>「冒充」只能说「官方认证身份让粉丝有唯一可信入口」</b>，不承诺根除假冒行为
+          </div>
+          <div class="rl">
+            mock 演示数据是「皮肤精老刘」（124
+            万粉护肤博主，同行镜像）——<b>如实说明是演示数据</b>，客单价、话术风格可按她的品类当天重配
+          </div>
+        </div>
+      </div>
+
+      <div class="page-foot">
+        <div class="l mono">如故 Remo · 会议作战卡 · 仅内部使用</div>
+        <div class="r"><b class="serif">如故 Remo</b>&nbsp;&nbsp;理解在前，交易在后</div>
+      </div>
     </div>
-  </div>
 
-  <div class="sec">
-    <div class="sec-head"><span class="sec-no mono">02</span><span class="sec-title serif">三个角度怎么讲</span><span class="sec-note mono">对应视频节拍</span></div>
-    <table>
-      <tr><th style="width:86px">角度</th><th>口头展开</th><th style="width:218px">对应产品（可现场演示）</th></tr>
-      <tr>
-        <td class="k">情绪价值</td>
-        <td>她们跟着你，不是因为便宜，是因为「你把我当姐妹」。姐妹感 = 被记得：孩子几岁、买的什么还剩多少、比价过几次。群里她是「5 群 332 人」，系统里她是「王姐，宝宝三岁，益生菌还剩 22 天」</td>
-        <td>KF 会话 AI 自动带客户档案回复；侧边栏关系摘要</td>
-      </tr>
-      <tr>
-        <td class="k c-clay">信任</td>
-        <td>你的简介就是信任宣言。如故三条红线一一对应：①「允许不成交 / 最小必要」写进知识库，AI 会劝人少买；②所有主动发送必须人工逐条确认，<b>系统无自动群发（硬编码，不可配置）</b>；③单实例部署，粉丝数据在你自己服务器</td>
-        <td>知识库 POLICY 条目；侧边栏「人工确认」印章</td>
-      </tr>
-      <tr>
-        <td class="k c-plum">女性精神领袖</td>
-        <td>「孩子第一，工作第二」——你陪孩子、不开播的时候，姐妹的问题不该没人管。AI 用<b>你的口气</b>（你配置的人设 + 话术库）7×24 接住；你上线时，AI 把说过的话整理成交接摘要</td>
-        <td>AI 人设配置页；转人工上下文交接摘要</td>
-      </tr>
-      <tr>
-        <td class="k">冒充私信</td>
-        <td>官方企业微信认证身份 + 微信客服官方入口，就是「哪个才是真的你」的答案。粉丝认准认证标识，冒充者无处遁形</td>
-        <td>企微认证页面</td>
-      </tr>
-    </table>
-  </div>
+    <!-- ═══════════ 第 2 页 ═══════════ -->
+    <div class="page">
+      <div class="kicker-row">
+        <div class="kicker mono">
+          <b>如故 REMO</b>&nbsp;&nbsp;·&nbsp;&nbsp;会议作战卡&nbsp;&nbsp;MEETING CARD
+        </div>
+        <div class="kicker-r mono">2026.10 · 2/2</div>
+      </div>
 
-  <div class="sec">
-    <div class="sec-head"><span class="sec-no mono">03</span><span class="sec-title serif">诚实口径</span><span class="sec-note mono">红线 · 说之前想清楚</span></div>
-    <div class="redlines">
-      <div class="rl"><b>「学你的口气」= 人工配置人设 + 导入你的话术</b>（personaPrompt + 话术库蒸馏）。可以说「把你的话术和分寸教给它」，<span class="okay">不要说</span>「它自动学习你的历史对话」</div>
-      <div class="rl"><b>「抖音订单导入领积分」目前是占位入口，即将上线</b>。包裹卡扫码归因、活码获客是已上线能力（F8）；她最想要的「直播间订单批量核销」要在 roadmap 里明确「上线中」</div>
-      <div class="rl"><b>「冒充」只能说「官方认证身份让粉丝有唯一可信入口」</b>，不承诺根除假冒行为</div>
-      <div class="rl">mock 演示数据是「皮肤精老刘」（124 万粉护肤博主，同行镜像）——<b>如实说明是演示数据</b>，客单价、话术风格可按她的品类当天重配</div>
+      <div class="sec" style="margin-top: 6px">
+        <div class="sec-head">
+          <span class="sec-no mono">04</span><span class="sec-title serif">现场演示动线</span
+          ><span class="sec-note mono">15 分钟版</span>
+        </div>
+        <div class="steps">
+          <div class="step">
+            <b>微信客服 AI 接待</b>：模拟粉丝问「孩子能不能吃」→ AI 带档案秒回 →
+            购买意图自动建单发支付卡<span class="tag mono">F1 已上线</span>
+          </div>
+          <div class="step">
+            <b>企微侧边栏 Copilot</b>：打开王女士画像（¥1280 白钻套盒 + 13 天前两次支付）→
+            三策略话术流式生成 → 人工确认发送<span class="tag mono">F4</span>
+          </div>
+          <div class="step">
+            <b>小程序商城 + 积分</b>：首页 → 下单 → JSAPI 支付 → 积分入账 →
+            积分商城兑换；顺势拿出<b>会员卡效果示意</b>——她的姐妹拿到的是身份，不是优惠券<span
+              class="tag mono"
+              >PHASE 1</span
+            >
+          </div>
+          <div class="step">
+            <b>复购任务</b>：订单履约 +35 天自动生成跟进任务、附 AI 话术草稿<span class="tag mono"
+              >F6/F7</span
+            >
+          </div>
+          <div class="step">收在她的话上：<b>「你教它的分寸，它一条都不会忘」</b></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-no mono">05</span><span class="sec-title serif">她可能的顾虑与回答</span>
+        </div>
+        <table>
+          <tr>
+            <th style="width: 96px">顾虑</th>
+            <th>回答</th>
+          </tr>
+          <tr>
+            <td class="k">「我不懂技术」</td>
+            <td>
+              配置是三个 Markdown 文件：产品、人设话术、异议规则。我们 FDE 现场配置，1
+              天上线，之后你只需要会看任务清单
+            </td>
+          </tr>
+          <tr>
+            <td class="k">「贵不贵」</td>
+            <td>
+              单实例买断式部署（每商家一套），不是按人头抽成的 SaaS；具体报价见面后按她体量出方案
+            </td>
+          </tr>
+          <tr>
+            <td class="k">「粉丝数据安全」</td>
+            <td>单实例部署在你自己的服务器/云账号，数据主权归你；我们交付后无后台访问</td>
+          </tr>
+          <tr>
+            <td class="k">「AI 乱说话砸我招牌」</td>
+            <td>
+              广告法合规词表拦截 + 知识库边界（红旗就医等安全问题转人工）+
+              主动发送全部人工确认——三道锁
+            </td>
+          </tr>
+          <tr>
+            <td class="k">「和抖音小店客服什么区别」</td>
+            <td>
+              平台客服是售后的，留不下关系；这里是把粉丝变成<b>你的</b>会员资产：积分、等级、复购，跟着你走，不跟着平台走
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-no mono">06</span><span class="sec-title serif">收尾 CTA</span>
+        </div>
+        <div class="quote serif">
+          「你主页写着『善待一切』。如故就是把你对姐妹的善待，变成一套不会累、不会忘、不会变口气的系统。——<b>粉丝一百三十万，依然如故。</b>下一步：我们拿你的十件爆款商品
+          + 你平时的话术，一天配一套给你试用。」
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">
+          <span class="sec-no mono">07</span><span class="sec-title serif">随身物料</span>
+        </div>
+        <div class="index">
+          <div class="row">
+            <span class="lab mono">视频</span
+            ><span class="val"
+              >remo-intro-for-her-v5.mp4（MiniMax 女声 93.5s）· 备份
+              remo-intro-for-her-quick.mp4</span
+            >
+          </div>
+          <div class="row">
+            <span class="lab mono">会员卡</span
+            ><span class="val"
+              >docs/marketing/member-card/mojia-sisters-member-cards.pdf（+ 微信预览图 PNG）</span
+            >
+          </div>
+          <div class="row">
+            <span class="lab mono">本卡</span
+            ><span class="val">meeting-chenmo-jiuhao.pdf（源 markdown 同名）</span>
+          </div>
+          <div class="row">
+            <span class="lab mono">口径 SSOT</span
+            ><span class="val">narration-v5.md（含口径红线与朗读提示）</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="page-foot">
+        <div class="l mono">如故 Remo · 会议作战卡 · 仅内部使用</div>
+        <div class="r"><b class="serif">如故 Remo</b>&nbsp;&nbsp;理解在前，交易在后</div>
+      </div>
     </div>
-  </div>
-
-  <div class="page-foot">
-    <div class="l mono">如故 Remo · 会议作战卡 · 仅内部使用</div>
-    <div class="r"><b class="serif">如故 Remo</b>&nbsp;&nbsp;理解在前，交易在后</div>
-  </div>
-</div>
-
-<!-- ═══════════ 第 2 页 ═══════════ -->
-<div class="page">
-  <div class="kicker-row">
-    <div class="kicker mono"><b>如故 REMO</b>&nbsp;&nbsp;·&nbsp;&nbsp;会议作战卡&nbsp;&nbsp;MEETING CARD</div>
-    <div class="kicker-r mono">2026.10 · 2/2</div>
-  </div>
-
-  <div class="sec" style="margin-top: 6px;">
-    <div class="sec-head"><span class="sec-no mono">04</span><span class="sec-title serif">现场演示动线</span><span class="sec-note mono">15 分钟版</span></div>
-    <div class="steps">
-      <div class="step"><b>微信客服 AI 接待</b>：模拟粉丝问「孩子能不能吃」→ AI 带档案秒回 → 购买意图自动建单发支付卡<span class="tag mono">F1 已上线</span></div>
-      <div class="step"><b>企微侧边栏 Copilot</b>：打开王女士画像（¥1280 白钻套盒 + 13 天前两次支付）→ 三策略话术流式生成 → 人工确认发送<span class="tag mono">F4</span></div>
-      <div class="step"><b>小程序商城 + 积分</b>：首页 → 下单 → JSAPI 支付 → 积分入账 → 积分商城兑换；顺势拿出<b>会员卡效果示意</b>——她的姐妹拿到的是身份，不是优惠券<span class="tag mono">PHASE 1</span></div>
-      <div class="step"><b>复购任务</b>：订单履约 +35 天自动生成跟进任务、附 AI 话术草稿<span class="tag mono">F6/F7</span></div>
-      <div class="step">收在她的话上：<b>「你教它的分寸，它一条都不会忘」</b></div>
-    </div>
-  </div>
-
-  <div class="sec">
-    <div class="sec-head"><span class="sec-no mono">05</span><span class="sec-title serif">她可能的顾虑与回答</span></div>
-    <table>
-      <tr><th style="width:96px">顾虑</th><th>回答</th></tr>
-      <tr><td class="k">「我不懂技术」</td><td>配置是三个 Markdown 文件：产品、人设话术、异议规则。我们 FDE 现场配置，1 天上线，之后你只需要会看任务清单</td></tr>
-      <tr><td class="k">「贵不贵」</td><td>单实例买断式部署（每商家一套），不是按人头抽成的 SaaS；具体报价见面后按她体量出方案</td></tr>
-      <tr><td class="k">「粉丝数据安全」</td><td>单实例部署在你自己的服务器/云账号，数据主权归你；我们交付后无后台访问</td></tr>
-      <tr><td class="k">「AI 乱说话砸我招牌」</td><td>广告法合规词表拦截 + 知识库边界（红旗就医等安全问题转人工）+ 主动发送全部人工确认——三道锁</td></tr>
-      <tr><td class="k">「和抖音小店客服什么区别」</td><td>平台客服是售后的，留不下关系；这里是把粉丝变成<b>你的</b>会员资产：积分、等级、复购，跟着你走，不跟着平台走</td></tr>
-    </table>
-  </div>
-
-  <div class="sec">
-    <div class="sec-head"><span class="sec-no mono">06</span><span class="sec-title serif">收尾 CTA</span></div>
-    <div class="quote serif">
-      「你主页写着『善待一切』。如故就是把你对姐妹的善待，变成一套不会累、不会忘、不会变口气的系统。——<b>粉丝一百三十万，依然如故。</b>下一步：我们拿你的十件爆款商品 + 你平时的话术，一天配一套给你试用。」
-    </div>
-  </div>
-
-  <div class="sec">
-    <div class="sec-head"><span class="sec-no mono">07</span><span class="sec-title serif">随身物料</span></div>
-    <div class="index">
-      <div class="row"><span class="lab mono">视频</span><span class="val">remo-intro-for-her-v5.mp4（MiniMax 女声 93.5s）· 备份 remo-intro-for-her-quick.mp4</span></div>
-      <div class="row"><span class="lab mono">会员卡</span><span class="val">docs/marketing/member-card/mojia-sisters-member-cards.pdf（+ 微信预览图 PNG）</span></div>
-      <div class="row"><span class="lab mono">本卡</span><span class="val">meeting-chenmo-jiuhao.pdf（源 markdown 同名）</span></div>
-      <div class="row"><span class="lab mono">口径 SSOT</span><span class="val">narration-v5.md（含口径红线与朗读提示）</span></div>
-    </div>
-  </div>
-
-  <div class="page-foot">
-    <div class="l mono">如故 Remo · 会议作战卡 · 仅内部使用</div>
-    <div class="r"><b class="serif">如故 Remo</b>&nbsp;&nbsp;理解在前，交易在后</div>
-  </div>
-</div>
-
-</body>
+  </body>
 </html>
