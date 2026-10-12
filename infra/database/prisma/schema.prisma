@@ -1157,6 +1157,8 @@ model LlmConfig {
   model       String // 默认模型名，如 deepseek-chat
   enabled     Boolean  @default(true)
   remark      String?
+  inputPricePer1M  Float?   @map("input_price_per_1m") // 输入单价（元/百万 tokens）；空 = 回退全局兜底键，仅成本归因不参与计费
+  outputPricePer1M Float?   @map("output_price_per_1m") // 输出单价（元/百万 tokens）；空 = 回退全局兜底键
   createdById String?  @map("created_by_id")
   updatedById String?  @map("updated_by_id")
   createdAt   DateTime @default(now()) @map("created_at")
@@ -1198,6 +1200,62 @@ model AgentProfile {
   llmConfig LlmConfig? @relation(fields: [llmConfigId], references: [id], onDelete: SetNull)
 
   @@map("agent_profiles")
+}
+
+// ============================================
+// LLM 调用流水 (LlmCallLog) —— 可观测/成本归因（docs/dev/llm-observability-plan）
+// 记账本只记 token/耗时/错误摘要，不落 prompt/出参全文（隐私红线）；
+// 写入走 LlmTraceService 缓冲异步，失败不阻断业务；sceneKey 值域在 shared
+// AgentProfileSceneKeySchema（12 键），不建 FK；day 为写时统计日桶（UTC+8）。
+// ============================================
+enum LlmCallStatus {
+  SUCCESS
+  ERROR // 请求失败（HTTP 错误 / 空内容 / 网络）
+  TIMEOUT // 主动超时中断
+  ABORTED // 外部 signal 中断（如客户端断开）
+  DEGRADED // 成功但走降级链（trace.degradedFrom 标注来源）
+}
+
+enum LlmCallType {
+  CHAT
+  CHAT_JSON
+  CHAT_WITH_TOOLS
+  CHAT_STREAM
+  AGENT_LOOP // agent-loop 一次执行（turns = 轮次）
+  EMBEDDING // 知识库向量化（usage 多为估算）
+}
+
+model LlmCallLog {
+  id              String        @id @default(cuid())
+  traceId         String        @map("trace_id") // 一次业务动作内多次调用的关联键；未传由 LlmTraceService 生成 uuid
+  sceneKey        String?       @map("scene_key") // 场景归因；空 = 内部分类调用/未标注
+  callType        LlmCallType   @map("call_type")
+  model           String
+  llmConfigId     String?       @map("llm_config_id") // 价格归因链接；走全局平台参数时为空
+  status          LlmCallStatus @default(SUCCESS)
+  inputTokens     Int?          @map("input_tokens")
+  outputTokens    Int?          @map("output_tokens")
+  promptChars     Int?          @map("prompt_chars") // 恒记录：无 usage 时估算依据 + 系数校准数据
+  completionChars Int?          @map("completion_chars")
+  latencyMs       Int?          @map("latency_ms")
+  errorClass      String?       @map("error_class") // timeout | abort | network | http_4xx | http_5xx | empty_content | unknown
+  errorMsg        String?       @map("error_msg") // 截 200 字
+  temperature     Float?
+  maxTokens       Int?          @map("max_tokens")
+  thinkingEnabled Boolean?      @map("thinking_enabled")
+  turns           Int? // AGENT_LOOP 轮次（1-based）
+  refType         String?       @map("ref_type") // session | contact | product | adminUser | agentRun
+  refId           String?       @map("ref_id") // 业务引用，明细页可跳回业务对象
+  day             String // 统计日桶（UTC+8，YYYY-MM-DD）写时计算
+  props           Json? // 场景自定义（意图路由结果、降级原因、sub 标注等）
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  @@index([sceneKey, createdAt])
+  @@index([status, createdAt])
+  @@index([traceId])
+  @@index([day])
+  @@index([createdAt])
+  @@map("llm_call_logs")
 }
 
 // ============================================

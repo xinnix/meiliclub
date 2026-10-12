@@ -529,6 +529,22 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
       },
       {
+        key: 'LLM_INPUT_PRICE_PER_1M',
+        label: '默认输入单价（元/百万 tokens）',
+        type: 'text',
+        isSecret: false,
+        help: '成本归因兜底价：LLM 接入未填单价时使用；留空 = 不计成本。接入级单价在「AI 接入」页按条配置',
+        optional: true,
+      },
+      {
+        key: 'LLM_OUTPUT_PRICE_PER_1M',
+        label: '默认输出单价（元/百万 tokens）',
+        type: 'text',
+        isSecret: false,
+        help: '同上，输出 token 兜底单价',
+        optional: true,
+      },
+      {
         key: 'WX_WORK_KF_AUTO_REPLY',
         label: 'AI 失败兜底话术',
         type: 'textarea',

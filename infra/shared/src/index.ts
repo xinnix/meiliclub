@@ -953,6 +953,8 @@ export const CreateLlmConfigSchema = z.object({
   model: z.string().min(1, '模型名不能为空').max(100),
   enabled: z.boolean().optional().default(true),
   remark: z.string().max(500).nullable().optional(),
+  inputPricePer1M: z.number().min(0, '单价不能为负').max(10000, '单价过大').nullable().optional(),
+  outputPricePer1M: z.number().min(0, '单价不能为负').max(10000, '单价过大').nullable().optional(),
 });
 
 // 编辑时 apiKey 留空 = 不修改（空串/null 预处理为 undefined，跳过更新）
@@ -967,6 +969,20 @@ export type CreateLlmConfigInput = z.infer<typeof CreateLlmConfigSchema>;
 export type UpdateLlmConfigInput = z.infer<typeof UpdateLlmConfigSchema>;
 /** 输入形状（default 字段可省略），供 service/router 入参使用 */
 export type CreateLlmConfigPayload = z.input<typeof CreateLlmConfigSchema>;
+
+// LLM 调用流水枚举（值域对齐 schema.prisma enum LlmCallStatus / LlmCallType；
+// 本文件为消费源，enums.ts 为 enum-sync 生成产物仅作参考）
+export const LlmCallStatusSchema = z.enum(['SUCCESS', 'ERROR', 'TIMEOUT', 'ABORTED', 'DEGRADED']);
+export const LlmCallTypeSchema = z.enum([
+  'CHAT',
+  'CHAT_JSON',
+  'CHAT_WITH_TOOLS',
+  'CHAT_STREAM',
+  'AGENT_LOOP',
+  'EMBEDDING',
+]);
+export type LlmCallStatus = z.infer<typeof LlmCallStatusSchema>;
+export type LlmCallType = z.infer<typeof LlmCallTypeSchema>;
 
 // ============================================
 // AgentProfile Schemas（统一 AI 配置中心：场景级 AI 身份）

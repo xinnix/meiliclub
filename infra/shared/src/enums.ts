@@ -59,6 +59,9 @@ export type MessageType = z.infer<typeof MessageTypeEnum>;
 export const MessageOriginEnum = z.enum(['CUSTOMER', 'SYSTEM', 'SERVICER']);
 export type MessageOrigin = z.infer<typeof MessageOriginEnum>;
 
+export const ConversationChannelEnum = z.enum(['WECHAT_KF', 'MINIAPP']);
+export type ConversationChannel = z.infer<typeof ConversationChannelEnum>;
+
 export const ProductStatusEnum = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
 export type ProductStatus = z.infer<typeof ProductStatusEnum>;
 
@@ -100,7 +103,12 @@ export type ArticleStatus = z.infer<typeof ArticleStatusEnum>;
 export const CopilotTaskTypeEnum = z.enum(['REPURCHASE', 'FOLLOW_UP', 'ESCALATION']);
 export type CopilotTaskType = z.infer<typeof CopilotTaskTypeEnum>;
 
-export const CopilotTaskSourceTypeEnum = z.enum(['ORDER', 'ADMIN_MANUAL', 'KF_ESCALATION']);
+export const CopilotTaskSourceTypeEnum = z.enum([
+  'ORDER',
+  'ADMIN_MANUAL',
+  'KF_ESCALATION',
+  'AGENT_TRIGGER',
+]);
 export type CopilotTaskSourceType = z.infer<typeof CopilotTaskSourceTypeEnum>;
 
 export const CopilotTaskStatusEnum = z.enum(['PENDING', 'DONE', 'DISMISSED', 'EXPIRED']);
@@ -114,3 +122,29 @@ export const MomentDraftStatusEnum = z.enum([
   'FAILED',
 ]);
 export type MomentDraftStatus = z.infer<typeof MomentDraftStatusEnum>;
+
+export const LlmCallStatusEnum = z.enum(['SUCCESS', 'ERROR', 'TIMEOUT', 'ABORTED', 'DEGRADED']);
+export type LlmCallStatus = z.infer<typeof LlmCallStatusEnum>;
+
+export const LlmCallTypeEnum = z.enum([
+  'CHAT',
+  'CHAT_JSON',
+  'CHAT_WITH_TOOLS',
+  'CHAT_STREAM',
+  'AGENT_LOOP',
+  'EMBEDDING',
+]);
+export type LlmCallType = z.infer<typeof LlmCallTypeEnum>;
+
+export const AgentTriggerActionEnum = z.enum([
+  'GENERATE_TASK',
+  'PROFILE_REFRESH',
+  'SUMMARY_REPORT',
+]);
+export type AgentTriggerAction = z.infer<typeof AgentTriggerActionEnum>;
+
+export const AgentTriggerScheduleEnum = z.enum(['HOURLY', 'DAILY_04', 'DAILY_09', 'DAILY_21']);
+export type AgentTriggerSchedule = z.infer<typeof AgentTriggerScheduleEnum>;
+
+export const AgentRunStatusEnum = z.enum(['RUNNING', 'SUCCEEDED', 'FAILED']);
+export type AgentRunStatus = z.infer<typeof AgentRunStatusEnum>;
