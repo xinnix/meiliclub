@@ -10,6 +10,11 @@ import {
   Space,
   Switch,
   Typography,
+  Drawer,
+  Button,
+  Alert,
+  Modal,
+  Spin,
 } from 'antd';
 import {
   DeleteOutlined,
@@ -19,6 +24,7 @@ import {
 } from '@ant-design/icons';
 import { useState } from 'react';
 import { dump, load } from 'js-yaml';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { PipelineTextSource } from '@wesale/shared';
 import { KfPipelineDocSchema, KfRouteIntentSchema } from '@wesale/shared';
 
@@ -467,6 +473,28 @@ export function PipelineStepsField({
   const [mode, setMode] = useState<'gui' | 'yaml'>('gui');
   const [yamlText, setYamlText] = useState('');
   const [yamlError, setYamlError] = useState<string | null>(null);
+  const [aiOpen, setAiOpen] = useState(false);
+
+  /** AI proposal 应用 = 写表单 state（与手工编辑同一通道，保存仍走结构校验+乐观锁+权限） */
+  const applyAiProposal = (proposal: { steps: unknown[] }) => {
+    if (value?.steps?.length) {
+      Modal.confirm({
+        title: '应用 AI 生成的步骤编排？',
+        content: '将覆盖当前步骤编排（尚未保存）。应用后仍需点击「保存」才会写库。',
+        okText: '应用',
+        cancelText: '取消',
+        onOk: () => {
+          setYamlError(null);
+          onChange?.(proposal);
+          setAiOpen(false);
+        },
+      });
+      return;
+    }
+    setYamlError(null);
+    onChange?.(proposal);
+    setAiOpen(false);
+  };
 
   const switchMode = (m: string | number) => {
     if (m === 'yaml') {
@@ -514,6 +542,9 @@ export function PipelineStepsField({
             修改即时解析并写回，保存仍走结构校验
           </Typography.Text>
         )}
+        <Button type="primary" ghost size="small" onClick={() => setAiOpen(true)}>
+          AI 助手
+        </Button>
       </Space>
       {yamlError && (
         <Typography.Paragraph type="danger" style={{ margin: '0 0 8px' }}>
@@ -530,6 +561,108 @@ export function PipelineStepsField({
           style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12 }}
         />
       )}
+      <PipelineAssistantDrawer
+        open={aiOpen}
+        currentSteps={value as never}
+        onClose={() => setAiOpen(false)}
+        onApply={applyAiProposal}
+      />
     </div>
+  );
+}
+
+interface AssistantResult {
+  steps: { steps: unknown[] };
+  notes: string[];
+}
+
+/** AI 助手抽屉：自然语言 → composeSteps → YAML 预览（已过服务端 zod 硬校验）→ 人工确认应用 */
+function PipelineAssistantDrawer({
+  open,
+  currentSteps,
+  onClose,
+  onApply,
+}: {
+  open: boolean;
+  currentSteps: { steps?: unknown[] };
+  onClose: () => void;
+  onApply: (proposal: { steps: unknown[] }) => void;
+}) {
+  const [request, setRequest] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<AssistantResult | null>(null);
+
+  const run = async () => {
+    if (!request.trim() || loading) return;
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    try {
+      const trpc = getTrpcClient() as any;
+      const res = await trpc.agentPipeline.composeSteps.mutate({
+        request: request.trim(),
+        currentSteps: currentSteps?.steps?.length ? currentSteps : undefined,
+      });
+      setResult(res as AssistantResult);
+    } catch (e: any) {
+      setError(e?.message ?? 'AI 生成失败，请稍后重试');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Drawer title="AI 编排助手" width={480} open={open} onClose={onClose} destroyOnClose>
+      <Input.TextArea
+        value={request}
+        onChange={(e) => setRequest(e.target.value)}
+        rows={4}
+        maxLength={1000}
+        placeholder={'例：售后问题直接转人工；销售意向先检索知识库再生成；查询改写窗口 8 条'}
+      />
+      <Space style={{ marginTop: 12 }}>
+        <Button type="primary" loading={loading} onClick={run} disabled={!request.trim()}>
+          {currentSteps?.steps?.length ? '按当前管线修改' : '生成'}
+        </Button>
+        {loading && <Typography.Text type="secondary">AI 生成中（约 10-30 秒）…</Typography.Text>}
+      </Space>
+      {error && <Alert type="error" showIcon style={{ marginTop: 12 }} message={error} />}
+      {result && (
+        <div style={{ marginTop: 16 }}>
+          <Alert
+            type="success"
+            showIcon
+            message="已通过服务端结构校验"
+            description={
+              result.notes?.length ? (
+                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                  {result.notes.map((n, i) => (
+                    <li key={i}>{n}</li>
+                  ))}
+                </ul>
+              ) : undefined
+            }
+          />
+          <Input.TextArea
+            value={dump(result.steps, { lineWidth: -1, noRefs: true, quotingType: '"' })}
+            readOnly
+            rows={16}
+            style={{
+              marginTop: 12,
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              fontSize: 12,
+            }}
+          />
+          <Button
+            type="primary"
+            style={{ marginTop: 12 }}
+            onClick={() => onApply(result.steps as { steps: unknown[] })}
+          >
+            应用到表单（保存仍需人工确认）
+          </Button>
+        </div>
+      )}
+    </Drawer>
   );
 }

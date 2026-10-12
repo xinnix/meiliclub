@@ -10,6 +10,8 @@ import {
   EditOutlined,
   LockOutlined,
   RobotOutlined,
+  ClockCircleOutlined,
+  FileSearchOutlined,
   ClusterOutlined,
   WechatOutlined,
   MessageOutlined,
@@ -41,6 +43,8 @@ const { Header, Sider, Content } = Layout;
 
 const iconMap: Record<string, React.ReactNode> = {
   DashboardOutlined: <DashboardOutlined />,
+  ClockCircleOutlined: <ClockCircleOutlined />,
+  FileSearchOutlined: <FileSearchOutlined />,
   AppstoreOutlined: <SettingOutlined />,
   EditOutlined: <EditOutlined />,
   RobotOutlined: <RobotOutlined />,
@@ -152,6 +156,8 @@ const menuConfig = [
       { key: "/llm-configs", label: "LLM 接入", icon: "ApiOutlined", permission: "menu:llmconfig" },
       { key: "/agent-profiles", label: "Agent 配置", icon: "RobotOutlined", permission: "menu:agentprofile" },
       { key: "/agent-pipelines", label: "接待管线", icon: "ClusterOutlined", permission: "menu:agentpipeline" },
+      { key: "/agent-triggers", label: "定时触发器", icon: "ClockCircleOutlined", permission: "menu:agenttrigger" },
+      { key: "/agent-runs", label: "执行审计", icon: "FileSearchOutlined", permission: "menu:agenttrigger" },
       { key: "/agent-tools", label: "工具清单", icon: "ToolOutlined", permission: "menu:agentprofile" },
     ],
   },

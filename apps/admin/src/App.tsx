@@ -115,6 +115,8 @@ function AppContent() {
           { name: 'system', list: '/system' },
           { name: 'agentProfile', list: '/agent-profiles' },
           { name: 'agentPipeline', list: '/agent-pipelines' },
+          { name: 'agentTrigger', list: '/agent-triggers' },
+          { name: 'agentRun', list: '/agent-runs' },
           { name: 'llmConfig', list: '/llm-configs' },
         ]}
       >
@@ -145,6 +147,8 @@ function AppContent() {
             <Route path="knowledge" element={<KnowledgeListPage />} />
             <Route path="agent-profiles" element={<AgentProfileListPage />} />
             <Route path="agent-pipelines" element={<AgentPipelineListPage />} />
+            <Route path="agent-triggers" element={<AgentTriggerListPage />} />
+            <Route path="agent-runs" element={<AgentRunListPage />} />
             <Route path="llm-configs" element={<LlmConfigListPage />} />
             <Route path="coupon-templates" element={<CouponTemplateListPage />} />
             <Route path="coupon-records" element={<CouponRecordListPage />} />
