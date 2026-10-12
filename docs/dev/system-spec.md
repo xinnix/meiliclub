@@ -6,22 +6,23 @@
 
 ## 一、数据模型（核心实体）
 
-| 实体          | 关键字段                                                                                                                                        |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| User          | user_id, one_id, status, created_at                                                                                                             |
-| Identity      | identity_id, user_id, type, value, source, verified                                                                                             |
-| Consent       | consent_id, user_id, scope, status, granted_at, expires_at, revocable                                                                           |
-| Event         | event_id, user_id, source, type, payload, timestamp, session_id                                                                                 |
-| Memory        | memory_id, user_id, type, key, value, confidence, source_event, editable, updated_at                                                            |
-| Intent        | intent_id, user_id, type, confidence, evidence, expires_at                                                                                      |
-| Agent         | agent_id, role, permissions, model, tools, audit_required                                                                                       |
-| AgentPipeline | scene_key（v1=kf_reception）, steps Json（封闭步骤集+结构不变式）, version, enabled——已实现（2026-10-10，KF 接待管线；Trigger/AgentRun 渐进中） |
-| Trigger       | trigger_id, event_condition, state_condition, action, priority                                                                                  |
-| Task          | task_id, trigger_id, agent_id, status, action, audit_log                                                                                        |
-| Message       | message_id, channel, user_id, content, source, consent_ref                                                                                      |
-| Conversation  | conversation_id, user_id, advisor_id, channel, archived                                                                                         |
-| Order/Product | order_id, user_id, product_id, sku, category, purchased_at                                                                                      |
-| Advisor       | advisor_id, name, team, clients, permissions                                                                                                    |
+| 实体          | 关键字段                                                                                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| User          | user_id, one_id, status, created_at                                                                                                                                                                                  |
+| Identity      | identity_id, user_id, type, value, source, verified                                                                                                                                                                  |
+| Consent       | consent_id, user_id, scope, status, granted_at, expires_at, revocable                                                                                                                                                |
+| Event         | event_id, user_id, source, type, payload, timestamp, session_id                                                                                                                                                      |
+| Memory        | memory_id, user_id, type, key, value, confidence, source_event, editable, updated_at                                                                                                                                 |
+| Intent        | intent_id, user_id, type, confidence, evidence, expires_at                                                                                                                                                           |
+| Agent         | agent_id, role, permissions, model, tools, audit_required                                                                                                                                                            |
+| AgentPipeline | scene_key（v1=kf_reception）, steps Json（封闭步骤集+结构不变式）, version, enabled——已实现（2026-10-10，KF 接待管线）                                                                                               |
+| AgentRun      | trigger_id, action, status, started_at, finished_at, duration_ms, output Json, error——只读执行审计（2026-10-12）                                                                                                     |
+| Trigger       | trigger_id, event_condition, state_condition, action, priority——现行实现 AgentTrigger 受限定时（action 白名单枚举 GENERATE_TASK/PROFILE_REFRESH/SUMMARY_REPORT + 受限 schedule + CAS 抢占，2026-10-12；事件触发 V2） |
+| Task          | task_id, trigger_id, agent_id, status, action, audit_log                                                                                                                                                             |
+| Message       | message_id, channel, user_id, content, source, consent_ref                                                                                                                                                           |
+| Conversation  | conversation_id, user_id, advisor_id, channel, archived——现行实现 ConversationSession 已双通道（`channel WECHAT_KF                                                                                                   | MINIAPP`，mall 侧 contactId 可空、userId/anonId/contextRef 归属，2026-10-12） |
+| Order/Product | order_id, user_id, product_id, sku, category, purchased_at                                                                                                                                                           |
+| Advisor       | advisor_id, name, team, clients, permissions                                                                                                                                                                         |
 
 ## 二、事件字典（通用 + 行业示例）
 
