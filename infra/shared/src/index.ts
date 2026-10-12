@@ -905,7 +905,12 @@ export type CreateSendEventInput = z.infer<typeof CreateSendEventSchema>;
 
 export const CopilotTaskTypeSchema = z.enum(['REPURCHASE', 'FOLLOW_UP', 'ESCALATION']);
 
-export const CopilotTaskSourceTypeSchema = z.enum(['ORDER', 'ADMIN_MANUAL', 'KF_ESCALATION']);
+export const CopilotTaskSourceTypeSchema = z.enum([
+  'ORDER',
+  'ADMIN_MANUAL',
+  'KF_ESCALATION',
+  'AGENT_TRIGGER',
+]);
 
 export const CopilotTaskStatusSchema = z.enum(['PENDING', 'DONE', 'DISMISSED', 'EXPIRED']);
 
@@ -986,6 +991,8 @@ export const AgentProfileSceneKeySchema = z.enum([
   'boss_insight',
   'customer_profile',
   'kf_query_fix',
+  'mall_assistant', // 商城导购助手（小程序被动接待，PRD N3② 措辞修订后纳入全自动白名单）
+  'pipeline_assistant', // 接待管线编辑 AI 助手（管理端消费，LLM 只产配置不执行）
 ]);
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
@@ -1395,6 +1402,86 @@ export const UpdateAgentPipelineSchema = z.object({
   enabled: z.boolean().optional(),
   steps: KfPipelineDocSchema.optional(),
   version: z.number().int().positive(),
+});
+
+// ─── Agent 触发器（三期：受限 cron + 动作白名单 + AgentRun 审计）──────────────
+// 动作白名单 = 枚举封闭集（无发送类动作值可存在，PRD P1 结构性保障）；
+// schedule 受限枚举（非任意 cron），dispatcher 每小时整点扫表 CAS 抢占。
+
+export const AgentTriggerActionSchema = z.enum([
+  'GENERATE_TASK',
+  'PROFILE_REFRESH',
+  'SUMMARY_REPORT',
+]);
+export const AgentTriggerScheduleSchema = z.enum(['HOURLY', 'DAILY_04', 'DAILY_09', 'DAILY_21']);
+export const AgentRunStatusSchema = z.enum(['RUNNING', 'SUCCEEDED', 'FAILED']);
+export type AgentTriggerAction = z.infer<typeof AgentTriggerActionSchema>;
+export type AgentTriggerSchedule = z.infer<typeof AgentTriggerScheduleSchema>;
+export type AgentRunStatus = z.infer<typeof AgentRunStatusSchema>;
+
+/** GENERATE_TASK 参数：给「有主且近 N 天无互动」客户批量建 FOLLOW_UP 任务（v1 仅 FOLLOW_UP：REPURCHASE 挂订单钩子 / ESCALATION 挂转人工） */
+export const GenerateTaskParamsSchema = z.object({
+  taskType: z.literal('FOLLOW_UP').default('FOLLOW_UP'),
+  title: z.string().min(1).max(100),
+  maxCount: z.number().int().min(1).max(200).default(20),
+  idleDays: z.number().int().min(1).max(30).default(3),
+});
+/** PROFILE_REFRESH 参数：复用 customer-profile 批量刷新（stale 过滤 + 锁防双跑） */
+export const ProfileRefreshParamsSchema = z.object({
+  maxCount: z.number().int().min(1).max(200).default(50),
+});
+/** SUMMARY_REPORT 参数：v1 固定昨日口径（空对象占位，判别联合要求 params 键存在） */
+export const SummaryReportParamsSchema = z.object({}).default({});
+
+/** 判别联合：params 形状绑定 action，写入口拦截 */
+export const CreateAgentTriggerSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('GENERATE_TASK'),
+    name: z.string().min(1, '名称不能为空').max(50),
+    schedule: AgentTriggerScheduleSchema,
+    enabled: z.boolean().optional().default(true),
+    params: GenerateTaskParamsSchema,
+  }),
+  z.object({
+    action: z.literal('PROFILE_REFRESH'),
+    name: z.string().min(1).max(50),
+    schedule: AgentTriggerScheduleSchema,
+    enabled: z.boolean().optional().default(true),
+    params: ProfileRefreshParamsSchema,
+  }),
+  z.object({
+    action: z.literal('SUMMARY_REPORT'),
+    name: z.string().min(1).max(50),
+    schedule: AgentTriggerScheduleSchema,
+    enabled: z.boolean().optional().default(true),
+    params: SummaryReportParamsSchema.optional(),
+  }),
+]);
+export type CreateAgentTriggerInput = z.infer<typeof CreateAgentTriggerSchema>;
+
+/** action 创建后不可改（params 形状绑定）；params 由 router 读行内 action 后按对应 Schema 复核 */
+export const UpdateAgentTriggerSchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  enabled: z.boolean().optional(),
+  schedule: AgentTriggerScheduleSchema.optional(),
+  params: z.unknown().optional(),
+});
+
+/** AgentRun 产出摘要（SUMMARY_REPORT output 渲染契约；metrics 保持宽类型，展示映射在管理端） */
+export const SummaryReportRunOutputSchema = z.object({
+  window: z.object({ since: z.string(), until: z.string() }),
+  metrics: z.record(z.string(), z.unknown()),
+  narrative: z.string().nullable(),
+});
+export const GenerateTaskRunOutputSchema = z.object({
+  scanned: z.number(),
+  created: z.number(),
+  skippedExisting: z.number(),
+});
+export const ProfileRefreshRunOutputSchema = z.object({
+  scanned: z.number(),
+  refreshed: z.number(),
+  failed: z.number(),
 });
 
 /** 客户画像更新出参（customer_profile 场景 LLM 出参）：一段自然语言画像 + 标签副产品 */

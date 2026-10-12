@@ -21,6 +21,11 @@ import {
   parseSalesLlmResponse,
   parseCopilotIntent,
   parseCopilotUserTags,
+  CreateAgentTriggerSchema,
+  UpdateAgentTriggerSchema,
+  GenerateTaskRunOutputSchema,
+  ProfileRefreshRunOutputSchema,
+  SummaryReportRunOutputSchema,
 } from './index';
 
 describe('Auth Schemas', () => {
@@ -546,5 +551,83 @@ describe('KfPipelineDocSchema（接待管线契约）', () => {
         ]),
       ).success,
     ).toBe(false);
+  });
+});
+
+describe('AgentTrigger 契约（三期）', () => {
+  it('三种 action 各自 create 合法（params 形状绑定 action）', () => {
+    expect(
+      CreateAgentTriggerSchema.safeParse({
+        action: 'GENERATE_TASK',
+        name: '唤醒',
+        schedule: 'HOURLY',
+        params: { title: '跟进' },
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateAgentTriggerSchema.safeParse({
+        action: 'PROFILE_REFRESH',
+        name: '画像',
+        schedule: 'DAILY_04',
+        params: {},
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateAgentTriggerSchema.safeParse({
+        action: 'SUMMARY_REPORT',
+        name: '日报',
+        schedule: 'DAILY_09',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('action↔params 错配拒绝（GENERATE_TASK 缺必填 title）；schedule 枚举外拒绝', () => {
+    expect(
+      CreateAgentTriggerSchema.safeParse({
+        action: 'GENERATE_TASK',
+        name: 'x',
+        schedule: 'HOURLY',
+        params: {},
+      }).success,
+    ).toBe(false);
+    // SUMMARY_REPORT 收到多余键：zod 默认剥离（宽进严出，非错误）
+    expect(
+      CreateAgentTriggerSchema.safeParse({
+        action: 'SUMMARY_REPORT',
+        name: 'x',
+        schedule: 'HOURLY',
+        params: { title: 't' },
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateAgentTriggerSchema.safeParse({
+        action: 'GENERATE_TASK',
+        name: 'x',
+        schedule: 'EVERY_10MIN',
+        params: { title: 't' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('Update schema 拒绝改 action（字段被剥离，语义上不可改）', () => {
+    const r = UpdateAgentTriggerSchema.safeParse({ enabled: false });
+    expect(r.success).toBe(true);
+    expect((r.data as { action?: string }).action).toBeUndefined();
+  });
+
+  it('RunOutput schemas round-trip', () => {
+    expect(
+      GenerateTaskRunOutputSchema.safeParse({ scanned: 3, created: 2, skippedExisting: 1 }).success,
+    ).toBe(true);
+    expect(
+      ProfileRefreshRunOutputSchema.safeParse({ scanned: 5, refreshed: 4, failed: 1 }).success,
+    ).toBe(true);
+    expect(
+      SummaryReportRunOutputSchema.safeParse({
+        window: { since: '2026-10-11T00:00:00Z', until: '2026-10-12T00:00:00Z' },
+        metrics: { orders: 12 },
+        narrative: null,
+      }).success,
+    ).toBe(true);
   });
 });

@@ -318,6 +318,29 @@ async function main() {
       }),
     ),
 
+    // AgentTrigger CRUD（Agent 定时触发器，三期）+ AgentRun 只读审计
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'agenttrigger', action } },
+        update: {},
+        create: {
+          resource: 'agenttrigger',
+          action,
+          description: {
+            create: '创建定时触发器',
+            read: '查看定时触发器',
+            update: '更新定时触发器',
+            delete: '删除定时触发器',
+          }[action],
+        },
+      }),
+    ),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'agentrun', action: 'read' } },
+      update: {},
+      create: { resource: 'agentrun', action: 'read', description: '查看执行审计' },
+    }),
+
     // LlmConfig CRUD（LLM 接入实体，供 AI 场景选择）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -470,6 +493,11 @@ async function main() {
       create: { resource: 'menu', action: 'agentpipeline', description: '接待管线菜单' },
     }),
     prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'agenttrigger' } },
+      update: {},
+      create: { resource: 'menu', action: 'agenttrigger', description: '定时触发器菜单' },
+    }),
+    prisma.permission.upsert({
       where: { resource_action: { resource: 'menu', action: 'llmconfig' } },
       update: {},
       create: { resource: 'menu', action: 'llmconfig', description: 'LLM 接入菜单' },
@@ -553,7 +581,25 @@ async function main() {
     update: {},
     create: { sceneKey: 'kf_query_fix', name: '客服检索查询改写', enabled: true },
   });
-  console.log('✅ Seeded agent profiles (…, customer_profile, kf_query_fix)');
+  // 商城导购助手（S4）：预算收紧（同步 HTTP 等待，2 轮/20s），仅 3 只读工具白名单
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'mall_assistant' },
+    update: {},
+    create: {
+      sceneKey: 'mall_assistant',
+      name: '商城导购助手',
+      enabled: true,
+      loopParams: { maxTurns: 2, totalTimeoutMs: 20000, turnTimeoutMs: 12000 },
+      tools: { allow: ['query_my_orders', 'query_my_points', 'query_my_spending'] },
+    },
+  });
+  // 管线编辑 AI 助手（B6）：LLM 只产配置不执行，zod 硬校验 + 人工确认生效
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'pipeline_assistant' },
+    update: {},
+    create: { sceneKey: 'pipeline_assistant', name: '管线编辑 AI 助手', enabled: true },
+  });
+  console.log('✅ Seeded agent profiles (…, kf_query_fix, mall_assistant, pipeline_assistant)');
 
   // ============================================
   // 1.6 AgentPipeline 默认管线（= 内置硬编码流程逐字翻译；结构常量与 shared

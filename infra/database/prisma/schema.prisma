@@ -50,6 +50,8 @@ model Admin {
   agentProfileUpdatedBy    AgentProfile[]      @relation("AgentProfileUpdatedBy")
   agentPipelineCreatedBy   AgentPipeline[]     @relation("AgentPipelineCreatedBy")
   agentPipelineUpdatedBy   AgentPipeline[]     @relation("AgentPipelineUpdatedBy")
+  agentTriggerCreatedBy    AgentTrigger[]      @relation("AgentTriggerCreatedBy")
+  agentTriggerUpdatedBy    AgentTrigger[]      @relation("AgentTriggerUpdatedBy")
   llmConfigCreatedBy       LlmConfig[]         @relation("LlmConfigCreatedBy")
   llmConfigUpdatedBy       LlmConfig[]         @relation("LlmConfigUpdatedBy")
   momentDraftCreatedBy     MomentDraft[]       @relation("MomentDraftCreatedBy")
@@ -89,13 +91,14 @@ model User {
   totalPaidFen  Int @default(0) @map("total_paid_fen") // 累计消费（会员等级匹配依据）
 
   // 关联
-  refreshTokens  UserRefreshToken[]
-  addresses      Address[]
-  orders         Order[]
-  contacts       Contact[]
-  ledgers        PointsLedger[]
-  cartItems      CartItem[]
-  claimedCoupons Coupon[]           @relation("CouponClaimedUser")
+  refreshTokens        UserRefreshToken[]
+  addresses            Address[]
+  orders               Order[]
+  contacts             Contact[]
+  ledgers              PointsLedger[]
+  cartItems            CartItem[]
+  claimedCoupons       Coupon[]           @relation("CouponClaimedUser")
+  conversationSessions ConversationSession[]
 
   @@index([openid])
   @@index([email])
@@ -384,6 +387,12 @@ enum MessageOrigin {
   SERVICER
 }
 
+// 会话通道（S1 泛化：同一张会话表承载 KF 客服与小程序商城助手）
+enum ConversationChannel {
+  WECHAT_KF
+  MINIAPP
+}
+
 enum ProductStatus {
   DRAFT
   ACTIVE
@@ -452,6 +461,7 @@ enum CopilotTaskSourceType {
   ORDER // 订单履约触发
   ADMIN_MANUAL // admin 手动创建
   KF_ESCALATION // 微信客服 AI 升级转接触发
+  AGENT_TRIGGER // Agent 定时触发器批量生成（sourceId = runId:contactId）
 }
 
 enum CopilotTaskStatus {
@@ -616,23 +626,31 @@ model PastedConversation {
 // 对话会话 (ConversationSession)
 // ============================================
 model ConversationSession {
-  id             String       @id @default(cuid())
-  contactId      String       @map("contact_id")
-  openKfId       String       @map("open_kf_id")
-  sessionKey     String       @unique @map("session_key")
-  state          SessionState @default(GREETING)
-  intentLevel    IntentLevel  @default(UNKNOWN) @map("intent_level")
-  turnCount      Int          @default(0) @map("turn_count")
+  id        String              @id @default(cuid())
+  channel   ConversationChannel @default(WECHAT_KF)
+  contactId String?             @map("contact_id") // KF 恒有；MINIAPP v1 不懒建 Contact，恒 null（userId 身份）
+  openKfId  String?             @map("open_kf_id") // KF 专属；MINIAPP 为 null
+  // 会话寻址键，格式随通道：KF 存量 `${openKfId}:${externalUserId}`（冻结不动）；
+  // MINIAPP 新前缀 `ma:u:${userId}`（登录）/ `ma:anon:${anonId}`（未登录）。
+  // 新通道必须用 `<channelPrefix>:` 格式，避免与存量无前缀格式碰撞
+  sessionKey   String            @unique @map("session_key")
+  userId       String?           @map("user_id") // MINIAPP 登录态归属（User.id）
+  anonId       String? // MINIAPP 未登录归属（服务端校验格式，sessionId 即 bearer capability）
+  contextRef   Json? // 最近一次页面上下文 {type:'product', slug, productId?, name?, priceFen?}
+  state        SessionState      @default(GREETING)
+  intentLevel  IntentLevel       @default(UNKNOWN) @map("intent_level")
+  turnCount    Int               @default(0) @map("turn_count")
   // 企微客服会话接待状态（service_state 原值：0 未受理 / 1 AI 接待 / 2 待接入池 / 3 人工接待 / 4 已结束）；
   // 回写点：executeAutoReply 状态检查、转接落地、人工无响应回收、session_status_change 事件
-  kfServiceState Int?         @map("kf_service_state")
-  servicerUserId String?      @map("servicer_user_id") // 转接台账：当前接待人员企微 userid（升级转接写入，session_status_change 事件校准）
-  resetAt        DateTime?    @map("reset_at")
-  lastActiveAt   DateTime     @default(now()) @map("last_active_at")
-  createdAt      DateTime     @default(now()) @map("created_at")
-  updatedAt      DateTime     @updatedAt @map("updated_at")
+  kfServiceState Int?            @map("kf_service_state")
+  servicerUserId String?         @map("servicer_user_id") // 转接台账：当前接待人员企微 userid（升级转接写入，session_status_change 事件校准）
+  resetAt        DateTime?       @map("reset_at")
+  lastActiveAt   DateTime        @default(now()) @map("last_active_at")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
 
-  contact  Contact               @relation(fields: [contactId], references: [id])
+  contact  Contact?              @relation(fields: [contactId], references: [id])
+  user     User?                 @relation(fields: [userId], references: [id])
   messages ConversationMessage[]
   orders   Order[]
 
@@ -665,6 +683,7 @@ model ConversationMessage {
   recommendedProductId String?       @map("recommended_product_id")
   escalationReason     String?       @map("escalation_reason")
   internalNote         String?       @map("internal_note") @db.Text
+  contextRef           Json? // 本条提问时的页面上下文（审计：此回复由商品 X 页面提问触发）
   createdAt            DateTime      @default(now()) @map("created_at")
 
   session ConversationSession @relation(fields: [sessionId], references: [id])
@@ -1203,6 +1222,72 @@ model AgentPipeline {
   updatedBy Admin? @relation("AgentPipelineUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("agent_pipelines")
+}
+
+// ============================================
+// Agent 触发器（vision §10：触发条件→权限校验→执行→记录→可回滚，三期已批方案落地）
+// 动作白名单 = 枚举本身（硬红线：只有产出任务/内部数据的动作，无任何发送类动作值可存在，
+// 不可配置绕过）；schedule = 受限枚举（非任意 cron），dispatcher 每小时整点扫表。
+// 幂等与抢占：next_run_at 作为 CAS 水位（updateMany where next_run_at=<读值> 抢占），
+// 与 AgentPipeline.version 乐观锁同型；AgentRun 为执行审计流水（vision §10「记录」）。
+// 模块依赖图隔离：agent-trigger 模块不 import 任何消息发送通道（Wecom/WechatKf 不可达）。
+// ============================================
+enum AgentTriggerAction {
+  GENERATE_TASK // 批量生成跟进任务（CopilotTask，产出任务不发消息）
+  PROFILE_REFRESH // 批量刷新客户画像（内部数据 Contact.profile_summary）
+  SUMMARY_REPORT // 经营日报（内部数据，存 AgentRun.output，管理端审计页查看）
+}
+
+enum AgentTriggerSchedule {
+  HOURLY // 每小时整点
+  DAILY_04 // 每天 04:00（低峰批处理窗口）
+  DAILY_09 // 每天 09:00（早班开始）
+  DAILY_21 // 每天 21:00（晚间）
+}
+
+enum AgentRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model AgentTrigger {
+  id        String               @id @default(cuid())
+  name      String // 展示名
+  action    AgentTriggerAction // 动作白名单枚举；创建后不可改（params 形状绑定 action，同 sceneKey 不可改先例）
+  schedule  AgentTriggerSchedule // 受限调度枚举；改动后重算 next_run_at
+  params    Json? // 动作参数（形状随 action，shared CreateAgentTriggerSchema 判别校验）
+  enabled   Boolean              @default(true)
+  lastRunAt DateTime?            @map("last_run_at")
+  nextRunAt DateTime?            @map("next_run_at") // CAS 抢占水位 + 下次执行展示；创建/改 schedule 时重算
+  createdById String?            @map("created_by_id")
+  updatedById String?            @map("updated_by_id")
+  createdAt DateTime             @default(now()) @map("created_at")
+  updatedAt DateTime             @updatedAt @map("updated_at")
+
+  createdBy Admin?      @relation("AgentTriggerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?      @relation("AgentTriggerUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  runs      AgentRun[]
+
+  @@index([enabled, nextRunAt])
+  @@map("agent_triggers")
+}
+
+model AgentRun {
+  id         String            @id @default(cuid())
+  triggerId  String?           @map("trigger_id") // 可空：预留手动触发/未来事件触发
+  action     AgentTriggerAction // 冗余快照（trigger 删除后审计仍可读）
+  status     AgentRunStatus    @default(RUNNING)
+  startedAt  DateTime          @default(now()) @map("started_at")
+  finishedAt DateTime?         @map("finished_at")
+  durationMs Int?              @map("duration_ms")
+  output     Json? // 产出摘要（任务数/画像数/日报 metrics+narrative）；不落任何对外发送凭证
+  error      String?           @db.Text
+  trigger    AgentTrigger?     @relation(fields: [triggerId], references: [id], onDelete: SetNull)
+
+  @@index([triggerId, startedAt])
+  @@index([status, startedAt])
+  @@map("agent_runs")
 }
 
 // ============================================

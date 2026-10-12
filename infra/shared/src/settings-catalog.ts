@@ -289,6 +289,22 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
       },
       {
+        key: 'MALL_ASSISTANT_ENABLED',
+        label: '商城 AI 助手开关',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: 'false = 下线小程序商城 AI 助手（/api/assistant/* 全部 404）；留空或其他值默认开启。助手仅响应本端用户主动提问（被动接待），不主动触达、不自动建单',
+      },
+      {
+        key: 'ASSISTANT_SESSION_TTL_MINUTES',
+        label: '商城助手会话过期时长（分钟）',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '商城助手会话超过该时长未活跃后，下次提问重置为新一轮（状态/轮次归零），默认 720（12 小时）',
+      },
+      {
         key: 'KF_ESCALATE_TURN_THRESHOLD',
         label: '专属顾问兜底轮次',
         type: 'text',
@@ -303,6 +319,14 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         optional: true,
         help: 'true = 按「接待管线」配置（Agent 管线页）编排接待流程；关闭或配置缺失时走内置硬编码流程（等价默认管线）。查询改写等新步骤仅在管线模式下生效',
+      },
+      {
+        key: 'AGENT_TRIGGER_ENABLED',
+        label: 'Agent 定时任务开关',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: 'true = dispatcher 每小时整点按「定时触发器」配置执行（产出任务/画像/日报，不发任何消息）；非 true 时跳过全部触发（灰度门控，与 KF_PIPELINE_ENABLED 同模式）',
       },
       {
         key: 'KF_COMPLIANCE_ENABLED',
