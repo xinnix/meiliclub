@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
-import type { SessionState, SalesLlmResponse } from '@wesale/shared';
+import type { SalesLlmResponse } from '@wesale/shared';
 import { parseSalesLlmResponse } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
+import { validateSessionTransition } from '../../conversation/services/conversation-state.service';
 
 export type { SalesLlmResponse };
 
@@ -21,19 +22,6 @@ export interface SalesLlmContext {
   /** 客户画像段落（长期记忆，customer_profile 场景产物）；空/缺省则不注入 */
   profileSummary?: string;
 }
-
-// ─── 状态转换规则 ──────────────────────────────────────────
-
-const VALID_TRANSITIONS: Record<SessionState, Set<SessionState>> = {
-  GREETING: new Set(['GREETING', 'NEEDS_DISCOVERY', 'ESCALATED']),
-  NEEDS_DISCOVERY: new Set(['NEEDS_DISCOVERY', 'PRODUCT_MATCH', 'ESCALATED']),
-  PRODUCT_MATCH: new Set(['PRODUCT_MATCH', 'OBJECTION_HANDLING', 'CLOSING', 'ESCALATED']),
-  OBJECTION_HANDLING: new Set(['OBJECTION_HANDLING', 'PRODUCT_MATCH', 'CLOSING', 'ESCALATED']),
-  CLOSING: new Set(['CLOSING', 'CONVERTED', 'OBJECTION_HANDLING', 'ESCALATED']),
-  CONVERTED: new Set(['CONVERTED']),
-  ESCALATED: new Set(['ESCALATED']),
-  TIMED_OUT: new Set(['TIMED_OUT']),
-};
 
 // ─── Demo 产品（MVP） ─────────────────────────────────────
 // 已替换为动态产品加载，以下仅作 fallback
@@ -111,7 +99,7 @@ export class SalesLlmService {
     return skeleton;
   }
 
-  /** 代码默认骨架（协议层，领域中性）：产品目录 + 状态机 + 输出 JSON 格式 */
+  /** KF 销售接待骨架（领域特定）：产品目录 + 销售状态机 + 输出 JSON 格式（mall 导购骨架另建） */
   private async buildDefaultSkeleton(ctx: SalesLlmContext): Promise<string> {
     let productsText: string;
     try {
@@ -211,10 +199,9 @@ ${knowledgeSection}${profileSection}
     return result;
   }
 
+  /** 状态机白名单已上移 conversation 模块（S2），此处委托保持既有调用面不变 */
   validateTransition(current: string, suggested: string): string {
-    const allowed = VALID_TRANSITIONS[current];
-    if (!allowed) return current;
-    return allowed.has(suggested) ? suggested : current;
+    return validateSessionTransition(current, suggested);
   }
 
   getFallbackResponse(): SalesLlmResponse {

@@ -3,8 +3,9 @@ import { ToolRegistryService } from '../../agent-runtime/services/tool-registry.
 import { createKfOrderTools, KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 
 /**
- * 打包建单工具行为测试：建单发卡、clamp/去重、哨兵复用不重复建单、
- * 建单失败 isError 回灌、发卡失败不吞单、LLM 幻觉身份参数被 strip。
+ * 打包建单工具行为测试（S3 拆分后：工具只做业务——建单，卡片发送上移通道适配器）：
+ * 建单入参映射、clamp/去重、哨兵复用不重复建单、建单失败 isError 回灌、
+ * 出参零发卡语义（cardSent 已删除）、LLM 幻觉身份参数被 strip。
  */
 
 const EXEC_CTX = {
@@ -31,15 +32,14 @@ function makeRegistry(opts?: { pendingPackages?: any[] }) {
     order: { findMany: vi.fn().mockResolvedValue(opts?.pendingPackages ?? []) },
   };
   const orderService: any = { createOrder: vi.fn().mockResolvedValue(PACKAGE_ORDER) };
-  const replyActions: any = { sendOrderCardForOrder: vi.fn().mockResolvedValue(undefined) };
   const registry = new ToolRegistryService();
-  registry.register(createKfOrderTools(prisma, orderService, replyActions));
-  return { registry, prisma, orderService, replyActions };
+  registry.register(createKfOrderTools(prisma, orderService));
+  return { registry, prisma, orderService };
 }
 
 describe('create_package_order', () => {
-  it('建单成功并发卡：入参映射/身份来自 ctx/返回明细与金额', async () => {
-    const { registry, orderService, replyActions } = makeRegistry();
+  it('建单成功：入参映射/身份来自 ctx/返回明细与金额（发卡已上移适配器，出参无 cardSent）', async () => {
+    const { registry, orderService } = makeRegistry();
 
     const r = await registry.execute(
       KF_PACKAGE_ORDER_TOOL,
@@ -60,13 +60,10 @@ describe('create_package_order', () => {
         ],
       }),
     );
-    expect(replyActions.sendOrderCardForOrder).toHaveBeenCalledWith(
-      'kf_demo',
-      'wo_customer',
-      PACKAGE_ORDER,
-    );
     const out = JSON.parse(r.content);
-    expect(out).toMatchObject({ reused: false, cardSent: true, orderNo: 'WS20261011AAAAAA' });
+    expect(out).toMatchObject({ reused: false, orderNo: 'WS20261011AAAAAA' });
+    expect(out.cardSent).toBeUndefined();
+    expect(out.message).toContain('稍后自动发送');
     expect(out.items[0]).toMatchObject({ name: '水光精华', quantity: 2 });
     expect(out.totalAmount).toEqual({ fen: 79700, yuan: '797.00' });
   });
@@ -112,14 +109,14 @@ describe('create_package_order', () => {
     expect(orderService.createOrder).not.toHaveBeenCalled();
   });
 
-  it('会话内已有未过期 PENDING 打包单 → 复用不重复建单，重发卡片', async () => {
+  it('会话内已有未过期 PENDING 打包单 → 复用不重复建单（重发卡片由适配器负责）', async () => {
     const pending = {
       orderNo: 'WS20261011OLD9999',
       totalAmountFen: 10000,
       metadata: { packagedBy: 'kf_package_tool' },
       items: [{ product: { name: '水光精华' } }],
     };
-    const { registry, orderService, replyActions } = makeRegistry({ pendingPackages: [pending] });
+    const { registry, orderService } = makeRegistry({ pendingPackages: [pending] });
 
     const r = await registry.execute(
       KF_PACKAGE_ORDER_TOOL,
@@ -128,13 +125,9 @@ describe('create_package_order', () => {
     );
 
     expect(orderService.createOrder).not.toHaveBeenCalled();
-    expect(replyActions.sendOrderCardForOrder).toHaveBeenCalledWith(
-      'kf_demo',
-      'wo_customer',
-      pending,
-    );
     const out = JSON.parse(r.content);
-    expect(out).toMatchObject({ reused: true, cardSent: true, orderNo: 'WS20261011OLD9999' });
+    expect(out).toMatchObject({ reused: true, orderNo: 'WS20261011OLD9999' });
+    expect(out.cardSent).toBeUndefined();
   });
 
   it('他人来源的 PENDING 单（无 packagedBy 标记）不复用，正常建单', async () => {
@@ -163,18 +156,6 @@ describe('create_package_order', () => {
 
     expect(r.ok).toBe(false);
     expect(r.content).toContain('Product not found');
-  });
-
-  it('发卡失败不吞单：cardSent=false + 引导话术回灌', async () => {
-    const { registry, replyActions } = makeRegistry();
-    replyActions.sendOrderCardForOrder.mockRejectedValue(new Error('缺少 MINIAPP_APPID 配置'));
-
-    const r = await registry.execute(KF_PACKAGE_ORDER_TOOL, { items: [{ slug: 'a' }] }, EXEC_CTX);
-
-    expect(r.ok).toBe(true);
-    const out = JSON.parse(r.content);
-    expect(out.cardSent).toBe(false);
-    expect(out.message).toContain('卡片发送失败');
   });
 
   it('LLM 幻觉传入身份参数被 zod strip，身份恒取执行上下文', async () => {

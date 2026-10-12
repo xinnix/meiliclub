@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, Optional, Inject } from '@nestjs/common';
 import type { KfRouteIntent } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
@@ -11,7 +11,11 @@ import { KfAgentService } from './kf-agent.service';
 import { KfReplyActionsService } from './kf-reply-actions.service';
 import { KfPipelineInterpreter } from './kf-pipeline-interpreter.service';
 import { KfComplianceService } from './kf-compliance.service';
+import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
+import { CONVERSATION_ENGINE } from '../../conversation/conversation.tokens';
+import { ConversationEngine } from '../../conversation/services/conversation-engine.service';
+import { createKfConversationEngine } from './kf-conversation.factory';
 
 /** sync_msg 返回的单条消息 */
 interface KfSyncMsg {
@@ -77,6 +81,8 @@ const MSGTYPE_MAP: Record<string, string> = {
 export class WechatKfService implements OnModuleDestroy {
   private readonly logger = new Logger(WechatKfService.name);
   private debounceTimers = new Map<string, NodeJS.Timeout>();
+  /** 会话引擎（S2 抽取）：spec 直构（12 参）时走默认装配，与模块 DI 共用同一工厂防双路径漂移 */
+  private engineRef: ConversationEngine;
 
   constructor(
     private readonly kfApiService: WechatKfApiService,
@@ -91,7 +97,17 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly replyActions: KfReplyActionsService,
     private readonly pipelineInterpreter: KfPipelineInterpreter,
     private readonly compliance: KfComplianceService,
-  ) {}
+    @Optional() @Inject(CONVERSATION_ENGINE) private readonly engine?: ConversationEngine,
+  ) {
+    this.engineRef =
+      engine ??
+      createKfConversationEngine({
+        agent: kfAgentService,
+        kernel: salesLlmService,
+        knowledge,
+        compliance,
+      });
+  }
 
   onModuleDestroy() {
     for (const [, timer] of this.debounceTimers) {
@@ -607,108 +623,91 @@ export class WechatKfService implements OnModuleDestroy {
         );
       }
 
-      switch (route.intent) {
-        // 无关话题：固定话术短路（不检索、不生成）
-        case 'OFF_TOPIC':
-          await this.replyActions.replyOffTopic(openKfId, externalUserId, session, route);
-          return;
-        // 购买意向：引导语 + 产品卡短路；已发过卡/未命中商品则落回下方生成全流程
-        case 'SALES':
-          if (route.product && !(await this.replyActions.hasSentProductCard(session))) {
-            await this.replyActions.replyWithProductCard(openKfId, externalUserId, session, route);
-            return;
+      // 2.7 SALES 短路辅助事实：仅命中商品时预查本会话已发过产品卡（与抽取前调用条件一致）
+      const salesCardAlreadySent =
+        route.intent === 'SALES' && route.product
+          ? await this.replyActions.hasSentProductCard(session)
+          : undefined;
+
+      // 2.8 工具身份：仅工具开启时惰性解析（loadKfIdentity 内部自兜底，不抛错）
+      const toolsEnabled = this.settings.get('KF_TOOLS_ENABLED') !== 'false';
+      const identity = toolsEnabled
+        ? {
+            channel: 'WECHAT_KF' as const,
+            ...(await this.loadKfIdentity(session.contactId, externalUserId)),
+            openKfId,
+            sessionId: session.id,
           }
-          break;
-        // 售后/无法判断：转人工
-        case 'AFTERSALE':
-        case 'UNKNOWN':
-          await this.replyActions.escalateAndReply(openKfId, externalUserId, session, {
-            reply:
-              this.settings.get('KF_ESCALATE_REPLY') ??
-              '您的需求需要人工为您处理，已为您转接专属顾问，请稍候～',
-            reason: `意图识别: ${route.intent}`,
-            routeIntent: route.intent,
-            confidence: route.confidence,
-            recentMessages,
-            intentLevel: session.intentLevel as string,
-          });
-          return;
-      }
+        : undefined;
 
-      // 3. 知识检索（M3）：以最近一条客户消息为 query，失败降级为空；hits 保留供 references 白名单
-      const lastUserMsg = [...recentMessages].reverse().find((m) => m.role === 'user');
-      const knowledgeHits = await this.knowledge
-        .retrieve(lastUserMsg?.content ?? '')
-        .catch(() => []);
-      const knowledgeRefs = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
-
-      // 4. 调用 LLM：工具循环优先（查顾客本人订单/积分/消费），降级链 = 单次生成 → 固定兜底
-      const llmCtx = {
-        sessionState: session.state as string,
+      // 3-4. 会话引擎：知识检索 → 工具循环/单次生成（三级降级链）→ 状态机校验 → 合规判定
+      // （通道无关内核，零对外 I/O；发送/落库/回写仍在下方通道动作层）
+      const turn = await this.engineRef.execute({
+        sceneKey: 'kf_reception',
+        state: session.state as string,
         intentLevel: session.intentLevel as string,
         turnCount: session.turnCount,
         messages: recentMessages as { role: 'user' | 'assistant'; content: string }[],
-        knowledgeRefs,
+        route,
+        salesCardAlreadySent,
         profileSummary: session.contact?.profileSummary ?? undefined,
-      };
-      let response: import('./sales-llm.service').SalesLlmResponse;
-      if (this.settings.get('KF_TOOLS_ENABLED') !== 'false') {
-        try {
-          const identity = await this.loadKfIdentity(session.contactId, externalUserId);
-          response = await this.kfAgentService.generateReplyWithTools(llmCtx, {
-            ...identity,
-            openKfId,
-            sessionId: session.id,
-          });
-        } catch (err: any) {
-          this.logger.warn(`工具循环失败，回退单次生成: ${err.message}`);
-          response = await this.generateSingleReply(llmCtx);
-        }
-      } else {
-        response = await this.generateSingleReply(llmCtx);
+        toolsEnabled,
+        identity,
+      });
+
+      // 意图路由短路：话术/发送归通道动作层（与抽取前 switch 语义逐字节一致）
+      if (turn.kind === 'off_topic') {
+        await this.replyActions.replyOffTopic(openKfId, externalUserId, session, route);
+        return;
+      }
+      if (turn.kind === 'product_card') {
+        await this.replyActions.replyWithProductCard(openKfId, externalUserId, session, route);
+        return;
+      }
+      if (turn.kind === 'escalate') {
+        await this.replyActions.escalateAndReply(openKfId, externalUserId, session, {
+          reply:
+            this.settings.get('KF_ESCALATE_REPLY') ??
+            '您的需求需要人工为您处理，已为您转接专属顾问，请稍候～',
+          reason: turn.escalationReason ?? `意图识别: ${route.intent}`,
+          routeIntent: route.intent,
+          confidence: turn.confidence,
+          recentMessages,
+          intentLevel: session.intentLevel as string,
+        });
+        return;
       }
 
-      // 4. 校验状态转换
-      const validatedState = this.salesLlmService.validateTransition(
-        session.state as string,
-        response.newState,
-      );
-
       // 5. 发送回复
-      if (response.escalateToHuman) {
+      if (turn.escalateToHuman) {
         await this.replyActions.escalateAndReply(openKfId, externalUserId, session, {
-          reply: response.reply,
-          reason: response.escalationReason ?? 'LLM 判断转人工',
+          reply: turn.reply,
+          reason: turn.escalationReason ?? 'LLM 判断转人工',
           routeIntent: 'CONSULT',
-          confidence: response.confidence,
-          aiIntentLevel: response.intentLevel,
+          confidence: turn.confidence,
+          aiIntentLevel: turn.intentLevel,
           recentMessages,
           intentLevel: session.intentLevel as string,
         });
         // 转人工后直接收敛：escalate 与 sendPaymentLink prompt 语义互斥，LLM 同真属噪声，不再逼单
         return;
       }
-      // 合规红线（与管线路径同语义；②b 删硬编码路径时一并消失）
-      const compliance = this.compliance.check(response.reply);
-      if (compliance.ok === false) {
-        this.logger.warn(
-          `合规拦截: words=[${compliance.words.join(',')}], to=${externalUserId}, reply=${response.reply.slice(0, 60)}`,
-        );
+      if (turn.complianceBlocked) {
         await this.replyActions.escalateAndReply(openKfId, externalUserId, session, {
-          reply: this.compliance.fallbackReply(),
-          reason: `合规拦截: ${compliance.words.join(',')}`,
+          reply: turn.reply, // 引擎已替换为合规兜底话术
+          reason: turn.escalationReason ?? '合规拦截',
           routeIntent: 'CONSULT',
-          confidence: response.confidence,
-          aiIntentLevel: response.intentLevel,
+          confidence: turn.confidence,
+          aiIntentLevel: turn.intentLevel,
           recentMessages,
           intentLevel: session.intentLevel as string,
         });
         return; // 转人工收敛：链接卡/订单卡全跳过（与 escalateToHuman 互斥语义一致）
       }
 
-      await this.kfApiService.sendText(openKfId, externalUserId, response.reply);
+      await this.kfApiService.sendText(openKfId, externalUserId, turn.reply);
       this.logger.log(
-        `AI 回复已发送: to=${externalUserId}, state=${validatedState}, confidence=${response.confidence}`,
+        `AI 回复已发送: to=${externalUserId}, state=${turn.newState}, confidence=${turn.confidence}`,
       );
 
       // 5.5 知识库参考链接：LLM 回抄的 URL 过白名单（本轮检索命中条目）后以链接卡片补发
@@ -717,8 +716,8 @@ export class WechatKfService implements OnModuleDestroy {
         externalUserId,
         session.id,
         route.intent,
-        knowledgeHits,
-        response.references,
+        turn.knowledgeHits,
+        turn.references,
       );
 
       // 意图判断未触发时，单会话轮次超阈值兜底引导（防 LLM 漏判，默认 20）
@@ -727,15 +726,23 @@ export class WechatKfService implements OnModuleDestroy {
       }
 
       // 6. 逼单转化：AI 建单（PENDING）→ 发小程序卡片 → 顾客进小程序支付
-      // 本轮已由 create_package_order 打包建单发卡时跳过（防双卡）
-      const toolTrace = (response as { toolTrace?: string[] }).toolTrace;
-      if (response.sendPaymentLink && !toolTrace?.includes('create_package_order')) {
+      // S3 发卡上移：工具调用过 create_package_order → 按其结果查单发卡；
+      // toolTrace 兜底守卫防双卡（toolCalls 缺失的降级形态）
+      const packageCall = turn.toolCalls.find((c) => c.name === KF_PACKAGE_ORDER_TOOL);
+      if (packageCall) {
+        await this.replyActions.sendCardForToolCall(
+          openKfId,
+          externalUserId,
+          session.id,
+          packageCall,
+        );
+      } else if (turn.sendPaymentLink && !turn.toolTrace.includes('create_package_order')) {
         await this.replyActions.sendOrderCard(
           openKfId,
           externalUserId,
           session.id,
-          response.recommendedProductId
-            ? [{ slug: response.recommendedProductId, quantity: 1 }]
+          turn.recommendedProductId
+            ? [{ slug: turn.recommendedProductId, quantity: 1 }]
             : undefined,
         );
       }
@@ -745,19 +752,19 @@ export class WechatKfService implements OnModuleDestroy {
         data: {
           sessionId: session.id,
           role: 'assistant',
-          type: response.sendPaymentLink ? 'LINK_CARD' : 'TEXT',
+          type: turn.sendPaymentLink ? 'LINK_CARD' : 'TEXT',
           origin: 'SERVICER',
-          content: response.reply,
+          content: turn.reply,
           openKfId,
           externalUserId,
           sendTime: new Date(),
-          internalNote: toolTrace?.length ? `tools=${toolTrace.join(',')}` : null,
+          internalNote: turn.toolTrace.length ? `tools=${turn.toolTrace.join(',')}` : null,
           routeIntent: route.intent,
-          aiIntentLevel: response.intentLevel as any,
-          aiConfidence: response.confidence,
-          sendPaymentCard: response.sendPaymentLink,
-          recommendedProductId: response.recommendedProductId || null,
-          escalationReason: response.escalationReason || null,
+          aiIntentLevel: turn.intentLevel as any,
+          aiConfidence: turn.confidence,
+          sendPaymentCard: turn.sendPaymentLink,
+          recommendedProductId: turn.recommendedProductId || null,
+          escalationReason: turn.escalationReason || null,
         },
       });
 
@@ -765,14 +772,14 @@ export class WechatKfService implements OnModuleDestroy {
       await this.prisma.conversationSession.update({
         where: { id: session.id },
         data: {
-          state: validatedState as any,
-          intentLevel: response.intentLevel as any,
+          state: turn.newState as any,
+          intentLevel: turn.intentLevel as any,
           lastActiveAt: new Date(),
         },
       });
 
       // 9. 更新联系人状态（转人工的 ESCALATED 已在 escalateAndReply 内收敛）
-      if (validatedState === 'CONVERTED') {
+      if (turn.newState === 'CONVERTED') {
         await this.prisma.contact.update({
           where: { id: session.contactId },
           data: { status: 'CONVERTED', convertedAt: new Date() },
@@ -780,22 +787,6 @@ export class WechatKfService implements OnModuleDestroy {
       }
     } catch (error: any) {
       this.logger.error(`自动回复执行失败: to=${externalUserId}`, error);
-    }
-  }
-
-  /** 单次生成（无工具循环）：失败降级固定兜底话术——与工具循环共同构成三级降级链 */
-  private async generateSingleReply(llmCtx: {
-    sessionState: string;
-    intentLevel: string;
-    turnCount: number;
-    messages: { role: 'user' | 'assistant'; content: string }[];
-    knowledgeRefs?: string;
-  }): Promise<import('./sales-llm.service').SalesLlmResponse> {
-    try {
-      return await this.salesLlmService.generateReply(llmCtx);
-    } catch (err: any) {
-      this.logger.error(`LLM 调用失败，使用降级回复: ${err.message}`);
-      return this.salesLlmService.getFallbackResponse();
     }
   }
 

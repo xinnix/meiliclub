@@ -7,6 +7,7 @@ import { SettingsService } from '../../settings/settings.service';
 import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WechatKfApiService } from './kf-api.service';
 import { KfIntentResult } from './kf-intent.service';
+import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import {
   EscalationHandoffContext,
   KfEscalationRouterService,
@@ -394,6 +395,40 @@ export class KfReplyActionsService {
     });
 
     this.logger.log(`订单卡片已发送: orderNo=${order.orderNo}, to=${externalUserId}`);
+  }
+
+  /**
+   * 打包建单工具的发卡上移（S3：工具只做业务，通道只做投递）——硬编码路径与管线共用。
+   * 按工具调用结果查单后发卡；发卡失败不吞单（订单已建，顾客可从订单列表找回），warn 留痕。
+   */
+  async sendCardForToolCall(
+    openKfId: string,
+    externalUserId: string,
+    sessionId: string,
+    call: { name: string; result: Record<string, unknown> },
+  ): Promise<void> {
+    if (call.name !== KF_PACKAGE_ORDER_TOOL) return;
+    const orderNo = typeof call.result?.orderNo === 'string' ? call.result.orderNo : null;
+    if (!orderNo) {
+      this.logger.warn(`打包建单结果缺 orderNo，跳过发卡: to=${externalUserId}`);
+      return;
+    }
+    const order = await this.prisma.order.findFirst({
+      where: { orderNo, sessionId },
+      include: {
+        product: { select: { name: true } },
+        items: { include: { product: { select: { name: true } } } },
+      },
+    });
+    if (!order) {
+      this.logger.warn(`打包建单未找到订单，跳过发卡: orderNo=${orderNo}, to=${externalUserId}`);
+      return;
+    }
+    try {
+      await this.sendOrderCardForOrder(openKfId, externalUserId, order);
+    } catch (err: any) {
+      this.logger.warn(`打包单卡片发送失败（不吞单）: orderNo=${orderNo}, ${err.message}`);
+    }
   }
 
   /**

@@ -2,9 +2,13 @@ import { Module, Provider } from '@nestjs/common';
 import { WecomModule } from '../wecom/module';
 import { ProductModule } from '../product/module';
 import { KnowledgeModule } from '../knowledge/module';
+import { KnowledgeService } from '../knowledge/services/knowledge.service';
 import { TaskModule } from '../task/module';
 import { PointsModule } from '../points/module';
 import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
+import { ConversationModule } from '../conversation/conversation.module';
+import { CONVERSATION_ENGINE } from '../conversation/conversation.tokens';
+import { createKfConversationEngine } from './services/kf-conversation.factory';
 import { PointsService } from '../points/services/points.service';
 import { OrderService } from '../product/services/order.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -29,19 +33,29 @@ import { KF_TOOL_REGISTRY } from './kf-tokens';
 import { KfController } from './rest/kf.controller';
 import { CustomerServiceController } from './rest/customer-service.controller';
 
-/** 启动时向 KF 注册表登记顾客自助查询工具 + 打包建单工具 */
+/**
+ * 会话引擎（S2 通道内核）KF 侧装配：与 WechatKfService spec 直构的默认路径
+ * 共用 createKfConversationEngine 工厂，两条构造路径逐字段同构（防漂移）。
+ */
+const CONVERSATION_ENGINE_PROVIDER: Provider = {
+  provide: CONVERSATION_ENGINE,
+  inject: [KfAgentService, SalesLlmService, KnowledgeService, KfComplianceService],
+  useFactory: (agent, kernel, knowledge, compliance) =>
+    createKfConversationEngine({ agent, kernel, knowledge, compliance }),
+};
+
+/** 启动时向 KF 注册表登记顾客自助查询工具 + 打包建单工具（发卡已上移适配器，工具无 I/O 依赖） */
 const KF_TOOLS_SETUP: Provider = {
   provide: 'KF_TOOLS_SETUP',
-  inject: [KF_TOOL_REGISTRY, PrismaService, PointsService, OrderService, KfReplyActionsService],
+  inject: [KF_TOOL_REGISTRY, PrismaService, PointsService, OrderService],
   useFactory: (
     registry: ToolRegistryService,
     prisma: PrismaService,
     points: PointsService,
     orderService: OrderService,
-    replyActions: KfReplyActionsService,
   ) => {
     registry.register(createKfCustomerTools(prisma, points));
-    registry.register(createKfOrderTools(prisma, orderService, replyActions));
+    registry.register(createKfOrderTools(prisma, orderService));
     return true;
   },
 };
@@ -54,6 +68,7 @@ const KF_TOOLS_SETUP: Provider = {
     TaskModule,
     PointsModule,
     CustomerProfileModule,
+    ConversationModule,
   ],
   controllers: [KfController, CustomerServiceController],
   providers: [
@@ -66,8 +81,9 @@ const KF_TOOLS_SETUP: Provider = {
     KfAgentService,
     KfReplyActionsService,
     KfQueryFixService,
-    KfComplianceService,
+    // KfComplianceService 由 ConversationModule 提供并 export（S2 平移，避免双实例）
     KfPipelineInterpreter,
+    CONVERSATION_ENGINE_PROVIDER,
     AgentResolverService,
     LlmClientService,
     RedisService,

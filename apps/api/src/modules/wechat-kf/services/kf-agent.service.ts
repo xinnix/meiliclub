@@ -7,6 +7,7 @@ import type { SalesLlmResponse } from '@wesale/shared';
 import { SalesLlmService, type SalesLlmContext } from './sales-llm.service';
 import { KF_TOOL_REGISTRY } from '../kf-tokens';
 import type { KfToolExecContext } from './kf-customer.tools';
+import type { ConversationToolCall } from '../../conversation/types';
 
 /** 顾客身份（服务端从会话链路解析，硬绑定注入工具上下文——LLM 不可传身份参数） */
 export interface KfAgentIdentity {
@@ -18,8 +19,11 @@ export interface KfAgentIdentity {
   sessionId: string;
 }
 
-/** 出参附携实际调用过的工具名，供主回复消息 internalNote 审计 */
-export type KfAgentReply = SalesLlmResponse & { toolTrace?: string[] };
+/** 出参附携实际调用过的工具名与调用结果（S3：发卡上移由适配器按 toolCalls 投递） */
+export type KfAgentReply = SalesLlmResponse & {
+  toolTrace?: string[];
+  toolCalls?: ConversationToolCall[];
+};
 
 // 受限预算：KF 是异步客服消息，预算远紧于 boss agent（90s/6 轮）
 const MAX_TURNS = 3; // 最多 2 次工具轮 + 1 次最终输出
@@ -117,6 +121,7 @@ export class KfAgentService {
 
     const deadline = Date.now() + totalBudgetMs;
     const toolTrace: string[] = [];
+    const toolCalls: ConversationToolCall[] = [];
 
     for (let turn = 1; turn <= maxTurns; turn++) {
       const remaining = deadline - Date.now();
@@ -138,7 +143,7 @@ export class KfAgentService {
         // 最终轮：必须输出 JSON 契约；偶发裸话术（寒暄类高发）先自纠重试一次，仍失败 throw → 调用方回退单次生成
         if (!assistant.content) throw new Error('工具循环最终输出为空');
         try {
-          return { ...this.salesLlm.parseResponse(assistant.content), toolTrace };
+          return { ...this.salesLlm.parseResponse(assistant.content), toolTrace, toolCalls };
         } catch {
           const remaining = deadline - Date.now();
           if (remaining <= 0) throw new Error('工具循环总时限耗尽');
@@ -166,7 +171,7 @@ export class KfAgentService {
             thinkingParam: thinking,
           });
           if (!retried.content) throw new Error('自纠重试输出为空');
-          return { ...this.salesLlm.parseResponse(retried.content), toolTrace };
+          return { ...this.salesLlm.parseResponse(retried.content), toolTrace, toolCalls };
         }
       }
 
@@ -191,7 +196,8 @@ export class KfAgentService {
         } catch {
           // 保留原串
         }
-        const { content } = await this.registry.execute(call.name, args, kfCtx, allow);
+        const { content, result } = await this.registry.execute(call.name, args, kfCtx, allow);
+        toolCalls.push({ name: call.name, result });
         messages.push({ role: 'tool', tool_call_id: call.id, content });
       }
       this.logger.log(

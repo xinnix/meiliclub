@@ -13,6 +13,7 @@ import { KfAgentService } from './kf-agent.service';
 import { SalesLlmService, type SalesLlmResponse } from './sales-llm.service';
 import { KfReplyActionsService } from './kf-reply-actions.service';
 import { KfComplianceService } from './kf-compliance.service';
+import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import { WechatKfApiService } from './kf-api.service';
 import { KF_TOOL_REGISTRY } from '../kf-tokens';
 
@@ -352,9 +353,20 @@ export class KfPipelineInterpreter {
       await this.replyActions.maybeSendContactCard(ctx.openKfId, ctx.externalUserId, ctx.session);
     }
 
-    // 本轮已由 create_package_order 打包建单发卡时跳过（防双卡）
+    // S3 发卡上移：工具调用过 create_package_order → 按其结果查单发卡；toolTrace 兜底守卫防双卡
+    const toolCalls =
+      (response as { toolCalls?: { name: string; result: Record<string, unknown> }[] }).toolCalls ??
+      [];
+    const packageCall = toolCalls.find((c) => c.name === KF_PACKAGE_ORDER_TOOL);
     const toolTrace = (response as { toolTrace?: string[] }).toolTrace;
-    if (response.sendPaymentLink && !toolTrace?.includes('create_package_order')) {
+    if (packageCall) {
+      await this.replyActions.sendCardForToolCall(
+        ctx.openKfId,
+        ctx.externalUserId,
+        ctx.session.id,
+        packageCall,
+      );
+    } else if (response.sendPaymentLink && !toolTrace?.includes('create_package_order')) {
       await this.replyActions.sendOrderCard(
         ctx.openKfId,
         ctx.externalUserId,

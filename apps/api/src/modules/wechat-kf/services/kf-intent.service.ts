@@ -1,16 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { KfIntentResponse, KfRouteIntent } from '@wesale/shared';
+import type { KfIntentResponse } from '@wesale/shared';
 import { parseKfIntentResponse } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 
-/** 意图分类结果；SALES 且目录命中时携带产品（发卡用），否则 product 为 undefined */
-export interface KfIntentResult {
-  intent: KfRouteIntent;
-  confidence: number;
-  product?: { id: string; name: string; slug: string };
-}
+/** 意图分类结果形状已上移 conversation 模块（S2 引擎抽取）；旧路径保留 re-export */
+export type { KfIntentResult } from '../../conversation/services/kf-intent.types';
+import type { KfIntentResult } from '../../conversation/services/kf-intent.types';
 
 /** 分类失败/超时的统一降级：走 CONSULT 生成全流程（可用性优先，不炸接待） */
 const FALLBACK_RESULT: KfIntentResult = { intent: 'CONSULT', confidence: 0 };
