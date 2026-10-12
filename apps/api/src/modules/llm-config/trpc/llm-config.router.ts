@@ -159,6 +159,8 @@ const llmConfigListSelect = {
   apiUrl: true,
   model: true,
   enabled: true,
+  inputPricePer1M: true,
+  outputPricePer1M: true,
   remark: true,
   createdAt: true,
   updatedAt: true,

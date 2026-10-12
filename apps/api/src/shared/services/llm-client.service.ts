@@ -1,5 +1,43 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { SettingsService } from '../../modules/settings/settings.service';
+import { LlmTraceService } from '../../modules/llm-trace/llm-trace.service';
+import type { LlmCallLogDraft } from '../../modules/llm-trace/llm-trace.service';
+
+/** 埋点元数据：调用点标注场景与业务引用（docs/dev/llm-observability-plan）。
+ *  llmConfigId 由 AgentResolver 解析产物填入（调用方透传 resolved.llmConfigId）；
+ *  degradedFrom 存在即视为「降级成功」（status=DEGRADED），来源记入 props.degradedFrom。 */
+export interface LlmTraceMeta {
+  sceneKey?: string;
+  refType?: string;
+  refId?: string;
+  traceId?: string;
+  llmConfigId?: string;
+  degradedFrom?: string;
+  props?: Record<string, unknown>;
+}
+
+/** 入参字符数（JSON 序列化口径；content 可能为数组/对象，统一 stringify 估算） */
+function jsonChars(v: unknown): number {
+  try {
+    return JSON.stringify(v)?.length ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** 错误分类（errorClass 值域见 LlmCallLog 注释）；timedOut = 本端主动超时中断 */
+function classifyError(e: unknown, timedOut: boolean): { errorClass: string; errorMsg: string } {
+  const msg = (e as Error)?.message ?? String(e);
+  if (timedOut) return { errorClass: 'timeout', errorMsg: msg };
+  const m = /LLM API error: (\d{3})/.exec(msg);
+  if (m) return { errorClass: Number(m[1]) < 500 ? 'http_4xx' : 'http_5xx', errorMsg: msg };
+  if (msg.includes('空内容')) return { errorClass: 'empty_content', errorMsg: msg };
+  if ((e as Error)?.name === 'AbortError') return { errorClass: 'abort', errorMsg: msg };
+  if (/fetch failed|ENOTFOUND|ECONNREFUSED|EAI_AGAIN|socket hang up/i.test(msg)) {
+    return { errorClass: 'network', errorMsg: msg };
+  }
+  return { errorClass: 'unknown', errorMsg: msg };
+}
 
 export interface LlmChatParams {
   systemPrompt: string;
@@ -15,6 +53,8 @@ export interface LlmChatParams {
   timeoutMs?: number;
   /** DeepSeek thinking 参数透传；null/省略 = 不发（跟随模型默认） */
   thinkingParam?: LlmThinkingParam;
+  /** 用量埋点元数据（docs/dev/llm-observability-plan）；缺省不埋点 */
+  trace?: LlmTraceMeta;
 }
 
 /** DeepSeek thinking 参数（AgentResolver 解析的 thinkingParam 原样透传） */
@@ -31,6 +71,7 @@ export interface LlmChatJsonParams {
   apiKey?: string;
   /** null/省略 = 不发 thinking 字段（跟随模型默认） */
   thinkingParam?: LlmThinkingParam;
+  trace?: LlmTraceMeta;
 }
 
 export interface LlmChatStreamParams {
@@ -45,6 +86,7 @@ export interface LlmChatStreamParams {
   thinkingParam?: LlmThinkingParam;
   /** 外部中断（如 SSE 客户端断开）；本方法不设内部超时，跟随调用方 signal */
   signal?: AbortSignal;
+  trace?: LlmTraceMeta;
 }
 
 /** OpenAI tools 协议规格（z.toJSONSchema 派生，注册表 toToolSpecs 产物） */
@@ -80,6 +122,7 @@ export interface LlmChatWithToolsParams {
   apiKey?: string;
   /** null/省略 = 不发 thinking 字段（跟随模型默认） */
   thinkingParam?: LlmThinkingParam;
+  trace?: LlmTraceMeta;
 }
 
 /**
@@ -87,10 +130,16 @@ export interface LlmChatWithToolsParams {
  * 基础设施配置读平台参数（LLM_API_URL / LLM_API_KEY / LLM_MODEL），
  * 场景差异（连接/人设/模型/温度）由 AgentResolver 解析 AgentProfile 后经参数传入。
  * 调用失败 throw，由调用方决定降级策略。
+ * 埋点铁律（llm-observability-plan §4）：记录失败/埋点缺失绝不改变返回值与异常行为，
+ * params.trace 缺省（如单测直接 new）时不埋点。
  */
 @Injectable()
 export class LlmClientService {
-  constructor(private readonly settings: SettingsService) {}
+  constructor(
+    private readonly settings: SettingsService,
+    /** @Optional：app 内由全局 LlmTraceModule 提供；单测直 new 时缺省，埋点静默跳过 */
+    @Optional() private readonly trace?: LlmTraceService,
+  ) {}
 
   isConfigured(params: Pick<LlmChatParams, 'apiUrl' | 'apiKey'> = {}): boolean {
     return Boolean(
@@ -108,6 +157,8 @@ export class LlmClientService {
       apiUrl: params.apiUrl,
       apiKey: params.apiKey,
       thinkingParam: params.thinkingParam,
+      trace: params.trace,
+      callType: 'CHAT',
       messages: [
         { role: 'system', content: params.systemPrompt },
         { role: 'user', content: params.userContent },
@@ -128,6 +179,8 @@ export class LlmClientService {
       apiUrl: params.apiUrl,
       apiKey: params.apiKey,
       thinkingParam: params.thinkingParam,
+      trace: params.trace,
+      callType: 'CHAT_JSON',
       messages: params.messages,
       responseFormat: { type: 'json_object' },
     });
@@ -141,9 +194,19 @@ export class LlmClientService {
   async chatWithTools(params: LlmChatWithToolsParams): Promise<LlmAssistantMessage> {
     const { apiUrl, apiKey } = this.resolveConnection(params.apiUrl, params.apiKey);
     const model = params.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+    const startedAt = Date.now();
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), params.timeoutMs ?? 15_000);
+
+    const metrics = {
+      callType: 'CHAT_WITH_TOOLS' as const,
+      model,
+      promptChars: jsonChars(params.messages),
+      temperature: params.temperature ?? 0.7,
+      maxTokens: params.maxTokens ?? 1024,
+      thinkingEnabled: params.thinkingParam ? params.thinkingParam.type === 'enabled' : null,
+    };
 
     try {
       const response = await fetch(`${apiUrl}/chat/completions`, {
@@ -172,7 +235,7 @@ export class LlmClientService {
       const data = await response.json();
       const message = data.choices?.[0]?.message;
       const rawCalls: LlmWireToolCall[] = message?.tool_calls ?? [];
-      return {
+      const result: LlmAssistantMessage = {
         content: message?.content ?? null,
         toolCalls: rawCalls.map((c) => ({
           id: c.id ?? '',
@@ -182,6 +245,25 @@ export class LlmClientService {
         finishReason: data.choices?.[0]?.finish_reason ?? null,
         reasoningContent: message?.reasoning_content ?? null,
       };
+      this.recordTrace(params.trace, {
+        ...metrics,
+        status: 'SUCCESS',
+        inputTokens: data.usage?.prompt_tokens ?? null,
+        outputTokens: data.usage?.completion_tokens ?? null,
+        completionChars:
+          (result.content?.length ?? 0) +
+          rawCalls.reduce((n, c) => n + (c.function?.arguments?.length ?? 0), 0),
+        latencyMs: Date.now() - startedAt,
+      });
+      return result;
+    } catch (e) {
+      this.recordTrace(params.trace, {
+        ...metrics,
+        status: controller.signal.aborted ? 'TIMEOUT' : 'ERROR',
+        latencyMs: Date.now() - startedAt,
+        ...classifyError(e, controller.signal.aborted),
+      });
+      throw e;
     } finally {
       clearTimeout(timeout);
     }
@@ -191,66 +273,131 @@ export class LlmClientService {
    * 流式纯文本调用：逐 delta yield（供 Copilot 3 策略等 TTFT 敏感场景）。
    * 不用 response_format（json_object 与流式组合会拖垮 TTFT，既定设计）。
    * 不设内部超时——跟随调用方 signal（copilot 的 SSE 客户端断开 → abort）。
+   * 埋点：请求带 stream_options.include_usage（末尾 usage chunk 的 choices 为空数组，
+   * 既有 delta 取法天然安全）；个别网关对该字段 400 时去参重试一次（护栏，不改成功路径行为）。
    */
   async *chatStream(params: LlmChatStreamParams): AsyncGenerator<string> {
     const { apiUrl, apiKey } = this.resolveConnection(params.apiUrl, params.apiKey);
     const model = params.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+    const startedAt = Date.now();
+    const messages = [
+      { role: 'system', content: params.systemPrompt },
+      { role: 'user', content: params.userContent },
+    ];
 
-    const response = await fetch(`${apiUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
+    const buildBody = (withUsage: boolean) =>
+      JSON.stringify({
         model,
-        messages: [
-          { role: 'system', content: params.systemPrompt },
-          { role: 'user', content: params.userContent },
-        ],
+        messages,
         ...(params.thinkingParam ? { thinking: params.thinkingParam } : {}),
         stream: true,
+        ...(withUsage ? { stream_options: { include_usage: true } } : {}),
         temperature: params.temperature ?? 0.7,
         max_tokens: params.maxTokens ?? 1024,
-      }),
-      signal: params.signal,
-    });
+      });
 
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(`LLM API error: ${response.status} ${text.slice(0, 120)}`);
-    }
-    if (!response.body) {
-      throw new Error('LLM API error: 空响应体');
-    }
+    const metrics = {
+      callType: 'CHAT_STREAM' as const,
+      model,
+      promptChars: jsonChars(messages),
+      temperature: params.temperature ?? 0.7,
+      maxTokens: params.maxTokens ?? 1024,
+      thinkingEnabled: params.thinkingParam ? params.thinkingParam.type === 'enabled' : null,
+    };
 
-    // 行缓冲解析 SSE（data: {...} / data: [DONE]），只取文本 delta
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
+    let endStatus: 'SUCCESS' | 'ABORTED' | 'ERROR' = 'SUCCESS';
+    let usage: { input: number | null; output: number | null } | null = null;
+    let completionChars = 0;
+    let errInfo: { errorClass?: string; errorMsg?: string } = {};
+
     try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed.startsWith('data:')) continue;
-          const payload = trimmed.slice(5).trim();
-          if (payload === '[DONE]') return;
-          try {
-            const json = JSON.parse(payload);
-            const delta = json.choices?.[0]?.delta?.content;
-            if (delta) yield delta;
-          } catch {
-            /* 跳过非法分片 */
+      let response = await fetch(`${apiUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: buildBody(true),
+        signal: params.signal,
+      });
+      // include_usage 兼容护栏：仅 400 时去参重试一次（不改非 400 行为）
+      if (!response.ok && response.status === 400) {
+        await response.text().catch(() => '');
+        response = await fetch(`${apiUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: buildBody(false),
+          signal: params.signal,
+        });
+      }
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => '');
+        throw new Error(`LLM API error: ${response.status} ${text.slice(0, 120)}`);
+      }
+      if (!response.body) {
+        throw new Error('LLM API error: 空响应体');
+      }
+
+      // 行缓冲解析 SSE（data: {...} / data: [DONE]），只取文本 delta
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const payload = trimmed.slice(5).trim();
+            if (payload === '[DONE]') return;
+            try {
+              const json = JSON.parse(payload);
+              if (json.usage) {
+                usage = {
+                  input:
+                    typeof json.usage.prompt_tokens === 'number' ? json.usage.prompt_tokens : null,
+                  output:
+                    typeof json.usage.completion_tokens === 'number'
+                      ? json.usage.completion_tokens
+                      : null,
+                };
+              }
+              const delta = json.choices?.[0]?.delta?.content;
+              if (delta) {
+                completionChars += delta.length;
+                yield delta;
+              }
+            } catch {
+              /* 跳过非法分片 */
+            }
           }
         }
+      } finally {
+        reader.releaseLock();
       }
+    } catch (e) {
+      endStatus = params.signal?.aborted ? 'ABORTED' : 'ERROR';
+      errInfo = classifyError(e, false);
+      throw e;
     } finally {
-      reader.releaseLock();
+      // 恰好一次埋点：正常结束/[DONE] 提前返回/中途异常/消费方提前终止都经此收口
+      this.recordTrace(params.trace, {
+        ...metrics,
+        status: endStatus,
+        inputTokens: usage?.input ?? null,
+        outputTokens: usage?.output ?? null,
+        completionChars,
+        latencyMs: Date.now() - startedAt,
+        ...errInfo,
+      });
     }
   }
 
@@ -264,6 +411,14 @@ export class LlmClientService {
     return { apiUrl: url, apiKey: key };
   }
 
+  /** 埋点统一出口：trace 缺省（单测直 new）时静默跳过 */
+  private recordTrace(
+    meta: LlmTraceMeta | undefined,
+    metrics: Omit<LlmCallLogDraft, keyof LlmTraceMeta>,
+  ): void {
+    this.trace?.record({ ...metrics, ...meta });
+  }
+
   /** 所有非流式 /chat/completions 调用的单源：鉴权 / 超时 / 错误收敛 */
   private async complete(opts: {
     messages: Array<{ role: string; content: string }>;
@@ -275,12 +430,24 @@ export class LlmClientService {
     apiKey?: string;
     thinkingParam?: LlmThinkingParam;
     responseFormat?: { type: 'json_object' };
+    callType?: 'CHAT' | 'CHAT_JSON';
+    trace?: LlmTraceMeta;
   }): Promise<string> {
     const { apiUrl, apiKey } = this.resolveConnection(opts.apiUrl, opts.apiKey);
     const model = opts.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+    const startedAt = Date.now();
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15_000);
+
+    const metrics = {
+      callType: opts.callType ?? ('CHAT' as const),
+      model,
+      promptChars: jsonChars(opts.messages),
+      temperature: opts.temperature ?? 0.7,
+      maxTokens: opts.maxTokens ?? 1024,
+      thinkingEnabled: opts.thinkingParam ? opts.thinkingParam.type === 'enabled' : null,
+    };
 
     try {
       const response = await fetch(`${apiUrl}/chat/completions`, {
@@ -310,7 +477,23 @@ export class LlmClientService {
       if (!content) {
         throw new Error('LLM 返回空内容');
       }
+      this.recordTrace(opts.trace, {
+        ...metrics,
+        status: 'SUCCESS',
+        inputTokens: data.usage?.prompt_tokens ?? null,
+        outputTokens: data.usage?.completion_tokens ?? null,
+        completionChars: content.length,
+        latencyMs: Date.now() - startedAt,
+      });
       return content;
+    } catch (e) {
+      this.recordTrace(opts.trace, {
+        ...metrics,
+        status: controller.signal.aborted ? 'TIMEOUT' : 'ERROR',
+        latencyMs: Date.now() - startedAt,
+        ...classifyError(e, controller.signal.aborted),
+      });
+      throw e;
     } finally {
       clearTimeout(timeout);
     }

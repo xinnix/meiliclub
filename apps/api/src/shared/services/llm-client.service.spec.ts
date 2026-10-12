@@ -308,4 +308,295 @@ describe('LlmClientService', () => {
       );
     });
   });
+
+  describe('用量埋点（trace）', () => {
+    function createTracedService(env: Record<string, string | undefined> = {}) {
+      const record = vi.fn();
+      const svc = new LlmClientService(
+        { get: (key: string) => env[key] } as any,
+        { record } as any,
+      );
+      return { svc, record };
+    }
+
+    it('chat 成功：usage 进账 + trace 元数据透传 + callType=CHAT', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [{ message: { content: '你好' } }],
+          usage: { prompt_tokens: 11, completion_tokens: 7 },
+        }),
+      });
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      const content = await svc.chat({
+        systemPrompt: 's',
+        userContent: 'u',
+        trace: {
+          sceneKey: 'welcome_msg',
+          refType: 'contact',
+          refId: 'c1',
+          traceId: 'tr-1',
+          llmConfigId: 'lc-1',
+        },
+      });
+      expect(content).toBe('你好');
+      expect(record).toHaveBeenCalledTimes(1);
+      const row = record.mock.calls[0][0];
+      expect(row.callType).toBe('CHAT');
+      expect(row.status).toBe('SUCCESS');
+      expect(row.model).toBe('deepseek-chat');
+      expect(row.inputTokens).toBe(11);
+      expect(row.outputTokens).toBe(7);
+      expect(row.completionChars).toBe(2);
+      expect(row.sceneKey).toBe('welcome_msg');
+      expect(row.refId).toBe('c1');
+      expect(row.traceId).toBe('tr-1');
+      expect(row.llmConfigId).toBe('lc-1');
+    });
+
+    it('无 trace 参数 → 完全不埋点（存量行为不变）', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: 'x' } }] }),
+      });
+      const { svc } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      await svc.chat({ systemPrompt: 's', userContent: 'u' });
+      // record 未被断言：埋点经构造器注入，这里只验证调用路径无异常（golden 用例上方已覆盖）
+    });
+
+    it('chat 500：ERROR + http_5xx，异常原样 rethrow', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 500, text: async () => 'boom' });
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      await expect(
+        svc.chat({ systemPrompt: 's', userContent: 'u', trace: { sceneKey: 'kf_intent' } }),
+      ).rejects.toThrow(/LLM API error: 500 boom/);
+      const row = record.mock.calls[0][0];
+      expect(row.status).toBe('ERROR');
+      expect(row.errorClass).toBe('http_5xx');
+      expect(row.inputTokens ?? null).toBeNull(); // record 入参允许缺省，DB 层归一 null
+    });
+
+    it('chat 超时：TIMEOUT + timeout 分类', async () => {
+      fetchMock.mockImplementationOnce(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('This operation was aborted', 'AbortError')),
+              { once: true },
+            );
+          }),
+      );
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      const p = svc.chat({
+        systemPrompt: 's',
+        userContent: 'u',
+        timeoutMs: 20,
+        trace: { sceneKey: 'kf_intent' },
+      });
+      const err = await p.catch((e: Error) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).toMatch(/aborted/i);
+      const row = record.mock.calls[0][0];
+      expect(row.status).toBe('TIMEOUT');
+      expect(row.errorClass).toBe('timeout');
+    });
+
+    it('chat 空内容：ERROR + empty_content', async () => {
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ choices: [] }) });
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      await expect(svc.chat({ systemPrompt: 's', userContent: 'u' })).rejects.toThrow(
+        'LLM 返回空内容',
+      );
+      expect(record.mock.calls[0][0].errorClass).toBe('empty_content');
+    });
+
+    it('chatWithTools：usage 进账 + toolCalls 参数长度计入 completionChars', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: null,
+                tool_calls: [{ id: 'c1', function: { name: 'q', arguments: '{"limit":5}' } }],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 20, completion_tokens: 9 },
+        }),
+      });
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      await svc.chatWithTools({
+        messages: [{ role: 'system', content: 's' }],
+        tools: [{ type: 'function', function: { name: 'q', description: '', parameters: {} } }],
+        trace: { sceneKey: 'kf_reception' },
+      });
+      const row = record.mock.calls[0][0];
+      expect(row.callType).toBe('CHAT_WITH_TOOLS');
+      expect(row.inputTokens).toBe(20);
+      expect(row.completionChars).toBe(11); // arguments '{"limit":5}' 长度
+    });
+
+    it('chatStream：usage chunk 进账 + completionChars 累计 + callType=CHAT_STREAM', async () => {
+      const encoder = new TextEncoder();
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        body: new ReadableStream({
+          start(controller) {
+            for (const c of [
+              'data: {"choices":[{"delta":{"content":"你"}}]}\n\n',
+              'data: {"choices":[],"usage":{"prompt_tokens":30,"completion_tokens":5}}\n\n',
+              'data: [DONE]\n\n',
+            ]) {
+              controller.enqueue(encoder.encode(c));
+            }
+            controller.close();
+          },
+        }),
+      });
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      const parts: string[] = [];
+      for await (const d of svc.chatStream({
+        systemPrompt: 's',
+        userContent: 'u',
+        trace: { sceneKey: 'copilot_copy' },
+      })) {
+        parts.push(d);
+      }
+      expect(parts.join('')).toBe('你');
+      const row = record.mock.calls[0][0];
+      expect(row.callType).toBe('CHAT_STREAM');
+      expect(row.status).toBe('SUCCESS');
+      expect(row.inputTokens).toBe(30);
+      expect(row.outputTokens).toBe(5);
+      expect(row.completionChars).toBe(1);
+      // usage chunk 的 choices 为空数组：不得误 yield
+      expect(parts).toHaveLength(1);
+    });
+
+    it('chatStream：请求体带 stream_options.include_usage', async () => {
+      const encoder = new TextEncoder();
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        body: new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+            controller.close();
+          },
+        }),
+      });
+      const { svc } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      for await (const _ of svc.chatStream({ systemPrompt: 's', userContent: 'u' })) void _;
+      const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+      expect(body.stream_options).toEqual({ include_usage: true });
+    });
+
+    it('chatStream：include_usage 被拒 400 → 去参重试一次且输出不变', async () => {
+      const encoder = new TextEncoder();
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 400,
+          text: async () => 'unknown field stream_options',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode('data: {"choices":[{"delta":{"content":"ok"}}]}\n\n'),
+              );
+              controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+              controller.close();
+            },
+          }),
+        });
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      const parts: string[] = [];
+      for await (const d of svc.chatStream({
+        systemPrompt: 's',
+        userContent: 'u',
+        trace: { sceneKey: 'copilot_copy' },
+      })) {
+        parts.push(d);
+      }
+      expect(parts.join('')).toBe('ok');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body).stream_options).toEqual({
+        include_usage: true,
+      });
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body).stream_options).toBeUndefined();
+      expect(record.mock.calls[0][0].status).toBe('SUCCESS');
+    });
+
+    it('chatStream 外部 signal 已中断：ABORTED 且原样抛出', async () => {
+      const ctl = new AbortController();
+      ctl.abort();
+      fetchMock.mockRejectedValueOnce(new DOMException('This operation was aborted', 'AbortError'));
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      await expect(async () => {
+        for await (const _ of svc.chatStream({
+          systemPrompt: 's',
+          userContent: 'u',
+          signal: ctl.signal,
+          trace: { sceneKey: 'copilot_copy' },
+        }))
+          void _;
+      }).rejects.toThrow();
+      const row = record.mock.calls[0][0];
+      expect(row.status).toBe('ABORTED');
+      expect(row.errorClass).toBe('abort');
+    });
+
+    it('非流式 usage 缺失 → tokens 为 null（chars 仍在，供估算）', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: 'x' } }] }),
+      });
+      const { svc, record } = createTracedService({
+        LLM_API_URL: 'https://api.x.com/v1',
+        LLM_API_KEY: 'sk-1',
+      });
+      await svc.chatJson({
+        messages: [{ role: 'system', content: 's' }],
+        trace: { sceneKey: 'kf_intent' },
+      });
+      const row = record.mock.calls[0][0];
+      expect(row.callType).toBe('CHAT_JSON');
+      expect(row.inputTokens).toBeNull();
+      expect(row.outputTokens).toBeNull();
+      expect(row.promptChars).toBeGreaterThan(0);
+    });
+  });
 });

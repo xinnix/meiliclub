@@ -517,6 +517,16 @@ async function main() {
       update: {},
       create: { resource: 'menu', action: 'articles', description: '资讯管理菜单' },
     }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'llmusage' } },
+      update: {},
+      create: { resource: 'menu', action: 'llmusage', description: 'AI 用量看板菜单' },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'llmusage', action: 'read' } },
+      update: {},
+      create: { resource: 'llmusage', action: 'read', description: '查看 LLM 用量明细' },
+    }),
   ]);
 
   console.log(`✅ Created ${permissions.length} permissions`);

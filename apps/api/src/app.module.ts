@@ -30,6 +30,7 @@ import { LivecodeModule } from './modules/livecode/module';
 import { MomentModule } from './modules/moment/module';
 import { SidebarModule } from './modules/sidebar/module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { LlmTraceModule } from './modules/llm-trace/module';
 import { AgentProfileModule } from './modules/agent-profile/module';
 import { LlmConfigModule } from './modules/llm-config/module';
 import { AgentRuntimeModule } from './modules/agent-runtime/module';
@@ -54,6 +55,7 @@ import { OrderNoModule } from './common/order-no.module';
     // 业务服务显式注入 SettingsService（历史覆盖 ConfigService 的方案已废弃，
     // 见 docs/dev/settings-config-injection-refactor.md）。
     SettingsModule,
+    LlmTraceModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],

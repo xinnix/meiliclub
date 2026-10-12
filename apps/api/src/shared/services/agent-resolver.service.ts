@@ -19,6 +19,8 @@ export interface ResolvedAgentLlm {
   apiKey: string | undefined;
   /** 模型覆盖链：profile.llmModel > llmConfig.model > 全局 LLM_MODEL > 'deepseek-chat'；恒有值 */
   model: string;
+  /** 命中的 LlmConfig id（LLM 用量成本归因用）；source=global 恒 null */
+  llmConfigId: string | null;
   /** profile.llmTemperature；null = 未覆盖（调用方用各自场景默认值） */
   temperature: number | null;
   /** toThinkingParam(profile.thinkingEnabled)；null = 不传，跟随模型默认 */
@@ -59,6 +61,7 @@ export class AgentResolverService {
       apiUrl: this.settings.get('LLM_API_URL'),
       apiKey: this.settings.get('LLM_API_KEY'),
       model: this.settings.get('LLM_MODEL') ?? 'deepseek-chat',
+      llmConfigId: null,
       temperature: null,
       thinkingParam: null,
       personaPrompt: undefined,
@@ -107,6 +110,7 @@ export class AgentResolverService {
         resolved.apiUrl = cfg.apiUrl;
         resolved.apiKey = cfg.apiKey;
         resolved.model = cfg.model;
+        resolved.llmConfigId = cfg.id;
         resolved.source = 'llm_config';
       } else {
         this.logger.warn(
