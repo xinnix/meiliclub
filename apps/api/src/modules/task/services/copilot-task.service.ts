@@ -15,7 +15,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface CreateCopilotTaskInput {
   contactId: string;
   taskType: 'REPURCHASE' | 'FOLLOW_UP' | 'ESCALATION';
-  sourceType?: 'ORDER' | 'ADMIN_MANUAL' | 'KF_ESCALATION' | null; // 与 sourceId 组成幂等键；null = 无触发源（手建可多条）
+  sourceType?: 'ORDER' | 'ADMIN_MANUAL' | 'KF_ESCALATION' | 'AGENT_TRIGGER' | null; // 与 sourceId 组成幂等键；null = 无触发源（手建可多条）
   sourceId?: string | null;
   title?: string | null;
   payload?: Record<string, unknown>;

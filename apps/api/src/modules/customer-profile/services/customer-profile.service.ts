@@ -138,11 +138,14 @@ export class CustomerProfileService {
     return this.run({ ...req, force: true });
   }
 
-  /** 每日低峰兜底：刷新「有变动但画像滞后」的活跃客户（事件触发覆盖不到的，如兑换单/离线期变动） */
-  @Cron('30 4 * * *')
-  async refreshStaleProfiles(): Promise<void> {
-    if (this.settings.get('PROFILE_AUTO_UPDATE_ENABLED') === 'false') return;
-    const limit = Number(this.settings.get('PROFILE_CRON_BATCH_LIMIT') ?? '50') || 50;
+  /**
+   * 批量刷新滞后画像（AgentTrigger PROFILE_REFRESH 复用入口，2026-10-12 外科抽取）。
+   * 与事件驱动/Cron 兜底不双跑：stale 过滤（profileUpdatedAt 滞后）+ regenerate 内部
+   * tryClaim 节流 + profileLockedAt 锁三重兜底，重叠执行只有一方真正更新。
+   */
+  async refreshStaleBatch(
+    limit: number,
+  ): Promise<{ scanned: number; refreshed: number; failed: number }> {
     const since = new Date(Date.now() - 7 * 86_400_000);
     // Prisma 不支持列间比较 → 走 lastActiveAt 索引取窗口后内存过滤
     const rows = await this.prisma.contact.findMany({
@@ -155,13 +158,27 @@ export class CustomerProfileService {
       .filter((r) => !(r.metadata as Record<string, unknown> | null)?.profileLockedAt)
       .filter((r) => !r.profileUpdatedAt || r.lastActiveAt > r.profileUpdatedAt)
       .slice(0, limit);
-    if (stale.length) {
-      this.logger.log(`[customer-profile] Cron 兜底刷新 ${stale.length} 个客户画像`);
-    }
+    let refreshed = 0;
+    let failed = 0;
     for (const r of stale) {
-      await this.regenerate({ contactId: r.id, trigger: 'cron' }).catch((err: Error) =>
-        this.logger.warn(`[customer-profile] Cron 刷新失败 ${r.id}: ${err?.message}`),
-      );
+      await this.regenerate({ contactId: r.id, trigger: 'cron' })
+        .then(() => refreshed++)
+        .catch((err: Error) => {
+          failed++;
+          this.logger.warn(`[customer-profile] 批量刷新失败 ${r.id}: ${err?.message}`);
+        });
+    }
+    return { scanned: stale.length, refreshed, failed };
+  }
+
+  /** 每日低峰兜底：刷新「有变动但画像滞后」的活跃客户（事件触发覆盖不到的，如兑换单/离线期变动） */
+  @Cron('30 4 * * *')
+  async refreshStaleProfiles(): Promise<void> {
+    if (this.settings.get('PROFILE_AUTO_UPDATE_ENABLED') === 'false') return;
+    const limit = Number(this.settings.get('PROFILE_CRON_BATCH_LIMIT') ?? '50') || 50;
+    const result = await this.refreshStaleBatch(limit);
+    if (result.scanned) {
+      this.logger.log(`[customer-profile] Cron 兜底刷新 ${result.scanned} 个客户画像`);
     }
   }
 
