@@ -89,6 +89,7 @@ const menuConfig = [
     children: [
       { key: "/products", label: "商品管理", icon: "ShoppingOutlined", permission: null },
       { key: "/orders", label: "订单管理", icon: "FileTextOutlined", permission: null },
+      { key: "/external-orders", label: "公域订单", icon: "FileTextOutlined", permission: null },
     ],
   },
   {

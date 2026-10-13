@@ -115,6 +115,16 @@ export const OrderSourceOptions = [
   { label: 'COUPON_REDEEM', value: 'COUPON_REDEEM' },
 ] as const;
 
+export const ExternalOrderPlatformOptions = [
+  { label: '抖音', value: 'DOUYIN' },
+  { label: '天猫', value: 'TMALL' },
+] as const;
+
+export const ExternalOrderStatusOptions = [
+  { label: '待处理', value: 'PENDING' },
+  { label: '已核销', value: 'REDEEMED' },
+] as const;
+
 export const CouponTemplateStatusOptions = [
   { label: '草稿', value: 'DRAFT' },
   { label: '启用', value: 'ACTIVE' },
@@ -123,7 +133,7 @@ export const CouponTemplateStatusOptions = [
 
 export const CouponStatusOptions = [
   { label: 'ISSUED', value: 'ISSUED' },
-  { label: 'REDEEMED', value: 'REDEEMED' },
+  { label: '已核销', value: 'REDEEMED' },
   { label: 'EXPIRED', value: 'EXPIRED' },
 ] as const;
 
@@ -169,19 +179,19 @@ export const MomentDraftStatusOptions = [
 
 export const LlmCallStatusOptions = [
   { label: '成功', value: 'SUCCESS' },
-  { label: '失败', value: 'ERROR' },
-  { label: '超时', value: 'TIMEOUT' },
-  { label: '中断', value: 'ABORTED' },
-  { label: '降级', value: 'DEGRADED' },
+  { label: 'ERROR', value: 'ERROR' },
+  { label: 'TIMEOUT', value: 'TIMEOUT' },
+  { label: 'ABORTED', value: 'ABORTED' },
+  { label: 'DEGRADED', value: 'DEGRADED' },
 ] as const;
 
 export const LlmCallTypeOptions = [
-  { label: '对话', value: 'CHAT' },
-  { label: 'JSON 调用', value: 'CHAT_JSON' },
-  { label: '工具调用', value: 'CHAT_WITH_TOOLS' },
-  { label: '流式', value: 'CHAT_STREAM' },
-  { label: 'Agent 循环', value: 'AGENT_LOOP' },
-  { label: '向量化', value: 'EMBEDDING' },
+  { label: 'CHAT', value: 'CHAT' },
+  { label: 'CHAT_JSON', value: 'CHAT_JSON' },
+  { label: 'CHAT_WITH_TOOLS', value: 'CHAT_WITH_TOOLS' },
+  { label: 'CHAT_STREAM', value: 'CHAT_STREAM' },
+  { label: 'AGENT_LOOP', value: 'AGENT_LOOP' },
+  { label: 'EMBEDDING', value: 'EMBEDDING' },
 ] as const;
 
 export const AgentTriggerActionOptions = [

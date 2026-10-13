@@ -15,6 +15,7 @@ import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from '.
 import { SettingsPage } from './modules/settings';
 import { SystemHealthPage } from './modules/system';
 import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
+import { ExternalOrderListPage } from './modules/external-order';
 import { ContactListPage, SessionListPage, SessionChatPage, KfAccountListPage } from './modules/kf';
 import { LandingStatsPage } from './modules/landing-stats';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
@@ -106,6 +107,7 @@ function AppContent() {
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
           { name: 'order', list: '/orders' },
+          { name: 'externalOrder', list: '/external-orders' },
           { name: 'article', list: '/articles' },
           { name: 'points.gift', list: '/gifts' },
           { name: 'points.level', list: '/levels' },
@@ -165,6 +167,7 @@ function AppContent() {
             <Route path="levels" element={<MembershipLevelListPage />} />
             <Route path="employees" element={<EmployeeListPage />} />
             <Route path="orders" element={<OrderListPage />} />
+            <Route path="external-orders" element={<ExternalOrderListPage />} />
             <Route path="orders/:id" element={<OrderDetailPage />} />
             <Route path="articles" element={<ArticleListPage />} />
             <Route path="settings" element={<SettingsPage />} />
