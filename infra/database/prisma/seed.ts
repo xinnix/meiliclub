@@ -614,7 +614,11 @@ async function main() {
   // ============================================
   // 1.6 AgentPipeline 默认管线（= 内置硬编码流程逐字翻译；结构常量与 shared
   // KF_DEFAULT_PIPELINE_STEPS 对齐——seed 不依赖 shared 包，改动时两处同步）
-  // update: {} 不覆盖运营已改配置
+  //
+  // 双源模式（与 Loom ADR-005 D1 同思想）：本 upsert = 「出厂默认」，DB 行 = 运营权威。
+  // update: {} 存在不覆盖——运营在 Admin 改过的配置永不被 seed 回写。
+  // 约定：新场景的默认管线沿用此模式（seed upsert 一次性写入），禁止运行时从
+  // 代码读默认值覆盖 DB；管线结构契约以 shared 的 KfPipelineDocSchema 为准。
   // ============================================
   console.log('Seeding agent pipelines...');
   await prisma.agentPipeline.upsert({

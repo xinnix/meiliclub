@@ -63,3 +63,9 @@ src/
 - userId 注入：BaseService 自动处理 `createdById`/`updatedById`
 - 数据隔离：User 端查询必须加 `where: { userId }`
 - **图片 URL 约定**：数据库存相对路径（如 `images/merchant_gallery/xxx.jpg`），出口由 tRPC 中间件 / TransformInterceptor 拼装 SERVER_URL，写入由 file-url Prisma 扩展剥离域名（`shared/utils/file-url.ts` 白名单驱动）。新模块的图片字段命名在白名单内即可自动生效；REST service 直写图片字段需显式调 `stripFileUrl`（不走 extended client）
+
+## Agent 循环内核与编排双源（2026-10-13 归一）
+
+- **工具循环单源**：三场景（Boss/KF/mall）的工具循环一律走 `modules/agent-runtime/services/agent-loop.ts` 的 `runToolLoop`（流式 `streaming: true`；JSON 出参契约传 `output: { parse, retryInstruction }`）。新场景禁止再手写 agent loop——只写场景壳（prompt 组装、身份上下文、出参解析）
+- **工具注册表单源**：`ToolRegistryService`（zod + 白名单 + 身份硬绑定 + 审计）是唯一工具层；各场景用独立注册表实例（KF_TOOL_REGISTRY/MALL_TOOL_REGISTRY token）
+- **编排双源**：AgentPipeline 默认管线只在 seed 里 upsert（出厂默认），DB 行是运营权威（Admin 可改）；新场景默认管线沿用 seed upsert 模式，禁止运行时从代码读默认值覆盖 DB
