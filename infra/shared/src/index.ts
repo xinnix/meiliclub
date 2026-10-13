@@ -625,6 +625,7 @@ export const PointsReasonCodeSchema = z.enum([
   'ORDER_REDEEM',
   'ORDER_REDEEM_REFUND',
   'ADMIN_ADJUST',
+  'EXTERNAL_ORDER_REDEEM', // 公域订单核销领积分
 ]);
 
 export const CreateGiftSchema = z.object({
@@ -790,6 +791,33 @@ export const AdjustPointsSchema = z.object({
   reason: z.string().min(1, '调整原因不能为空').max(100),
   idempotencyKey: z.string().optional(),
 });
+
+// ============================================
+// 公域订单 Schemas（抖音订单导入 / 订单号核销）
+// ============================================
+
+/** 小程序核销：输抖音父订单号（抖音 App 订单详情可复制） */
+export const RedeemExternalByOrderNoSchema = z.object({
+  parentOrderNo: z.string().trim().min(6, '订单号格式不正确').max(64, '订单号过长'),
+});
+
+/** 导入失败行 */
+export const ImportFailedRowSchema = z.object({
+  row: z.number().int(),
+  reason: z.string(),
+});
+
+/** Excel 导入报告（admin 展示用） */
+export const ExternalOrderImportReportSchema = z.object({
+  totalRows: z.number().int(),
+  created: z.number().int(),
+  duplicateSkipped: z.number().int(), // platform+orderNo 已存在
+  invalidSkipped: z.number().int(), // 退款成功/交易关闭
+  phoneMaskedCount: z.number().int(), // 脱敏手机号行数（不影响订单号核销）
+  failed: z.array(ImportFailedRowSchema),
+});
+
+export type ExternalOrderImportReport = z.infer<typeof ExternalOrderImportReportSchema>;
 
 // ============================================
 // LiveCode Schemas（企微「联系我」活码）

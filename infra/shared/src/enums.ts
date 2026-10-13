@@ -88,6 +88,12 @@ export const OrderSourceEnum = z.enum([
 ]);
 export type OrderSource = z.infer<typeof OrderSourceEnum>;
 
+export const ExternalOrderPlatformEnum = z.enum(['DOUYIN', 'TMALL']);
+export type ExternalOrderPlatform = z.infer<typeof ExternalOrderPlatformEnum>;
+
+export const ExternalOrderStatusEnum = z.enum(['PENDING', 'REDEEMED']);
+export type ExternalOrderStatus = z.infer<typeof ExternalOrderStatusEnum>;
+
 export const CouponTemplateStatusEnum = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
 export type CouponTemplateStatus = z.infer<typeof CouponTemplateStatusEnum>;
 

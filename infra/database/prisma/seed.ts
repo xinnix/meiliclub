@@ -158,6 +158,22 @@ async function main() {
       }),
     ),
 
+    // ExternalOrder 权限（公域订单导入）
+    ...['read', 'import'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'externalOrder', action } },
+        update: {},
+        create: {
+          resource: 'externalOrder',
+          action,
+          description: {
+            read: '查看公域订单',
+            import: '导入公域订单',
+          }[action],
+        },
+      }),
+    ),
+
     // Knowledge CRUD（知识库）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({

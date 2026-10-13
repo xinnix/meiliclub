@@ -99,10 +99,12 @@ model User {
   cartItems            CartItem[]
   claimedCoupons       Coupon[]           @relation("CouponClaimedUser")
   conversationSessions ConversationSession[]
+  redeemedExternalOrders ExternalOrder[]  @relation("ExternalOrderRedeemedBy")
 
   @@index([openid])
   @@index([email])
   @@index([username])
+  @@index([phone])
   @@index([deletedAt])
   @@map("users")
 }
@@ -422,6 +424,16 @@ enum OrderSource {
   ADMIN_MANUAL // 管理后台手工创建
   POINTS_REDEEM // 积分兑换（纯积分，金额为 0，建单即 PAID）
   COUPON_REDEEM // 兑换卡核销（0 元，建单即 PAID）
+}
+
+enum ExternalOrderPlatform {
+  DOUYIN // 抖店后台导出 Excel
+  TMALL // 天猫（预留，解析器未实现）
+}
+
+enum ExternalOrderStatus {
+  PENDING // 未核销（白名单内，可领积分）
+  REDEEMED // 已核销（已绑定用户并发分）
 }
 
 enum CouponTemplateStatus {
@@ -864,6 +876,56 @@ model Order {
   @@index([orderNo])
   @@index([createdAt])
   @@map("orders")
+}
+
+// ============================================
+// 公域订单 (ExternalOrder) —— 抖音等平台导出订单的白名单库
+// 白名单语义 = 有效消费：退款成功/交易关闭的行导入时跳过不落库
+// 核销 = 用户在小程序输父订单号绑定并发积分（幂等，唯一键 platform+externalOrderNo）
+// 行粒度 = 抖店商品维度导出一行一 SKU；用户在抖音 App 复制的是父订单号
+// ============================================
+model ExternalOrder {
+  id                    String                @id @default(cuid())
+  platform              ExternalOrderPlatform @default(DOUYIN)
+  externalOrderNo       String                @map("external_order_no") // 行级单号（子订单编号优先，订单维度导出时=父单号）
+  parentExternalOrderNo String                @map("parent_external_order_no") // 父订单号（核销匹配键）
+  status                ExternalOrderStatus   @default(PENDING)
+
+  // 买家信息（抖店导出手机号必然脱敏，如 138****5678；本期不参与匹配，仅留档）
+  buyerPhone    String?  @map("buyer_phone")
+  phoneMasked   Boolean  @default(false) @map("phone_masked")
+  buyerNickname String?  @map("buyer_nickname")
+
+  // 交易信息（抖店金额为元两位小数，入库转分）
+  skuCode       String?   @map("sku_code")
+  skuName       String?   @map("sku_name")
+  quantity      Int       @default(1)
+  paidAmountFen Int       @map("paid_amount_fen")
+  orderedAt     DateTime? @map("ordered_at") // 平台下单/付款时间
+
+  // 核销归属
+  redeemedByUserId String?   @map("redeemed_by_user_id")
+  redeemedAt       DateTime? @map("redeemed_at")
+  pointsAwarded    Int       @default(0) @map("points_awarded") // 实发积分（0 元单=0）
+  redeemMethod     String?   @map("redeem_method") // 核销方式：'ORDER_NO'（远期扩展 'PHONE'/'API_SYNC'）
+
+  // 导入审计
+  importedById  String? @map("imported_by_id") // admin id
+  importBatchNo String? @map("import_batch_no") // 同一次导入批次号
+  metadata      Json? // Excel 原始行关键字段快照（列适配排障用）
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  redeemedByUser User? @relation("ExternalOrderRedeemedBy", fields: [redeemedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([platform, externalOrderNo])
+  @@index([parentExternalOrderNo])
+  @@index([status])
+  @@index([buyerPhone])
+  @@index([redeemedByUserId])
+  @@index([importBatchNo])
+  @@map("external_orders")
 }
 
 // ============================================

@@ -41,6 +41,9 @@ const LABEL_MAP: Record<string, string> = {
   PUBLIC: '公开',
   PRIVATE: '私有',
   READONLY: '只读',
+  REDEEMED: '已核销',
+  DOUYIN: '抖音',
+  TMALL: '天猫',
 };
 
 function getLabel(value: string): string {
