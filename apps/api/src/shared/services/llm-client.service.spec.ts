@@ -600,3 +600,151 @@ describe('LlmClientService', () => {
     });
   });
 });
+
+describe('chatWithToolsStream（流式 tools 门面）', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    global.fetch = fetchMock as any;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** 构造一个 SSE data 帧 */
+  const frame = (obj: unknown) => `data: ${JSON.stringify(obj)}\n\n`;
+
+  function sseResponse(frames: string[]) {
+    const encoder = new TextEncoder();
+    return {
+      ok: true,
+      body: new ReadableStream({
+        start(controller) {
+          for (const f of frames) controller.enqueue(encoder.encode(f));
+          controller.close();
+        },
+      }),
+    };
+  }
+
+  async function collect(
+    svc: LlmClientService,
+    params: Parameters<LlmClientService['chatWithToolsStream']>[0],
+  ) {
+    const deltas: string[] = [];
+    let result: any;
+    for await (const ev of svc.chatWithToolsStream(params)) {
+      if (ev.type === 'text_delta') deltas.push(ev.delta);
+      else result = ev.result;
+    }
+    return { deltas, result };
+  }
+
+  it('text delta 实时产出；tool_calls 分片按 index 拼装；reasoning_content/usage 汇入 result', async () => {
+    fetchMock.mockResolvedValueOnce(
+      sseResponse([
+        frame({ choices: [{ delta: { reasoning_content: 'think ' } }] }),
+        frame({ choices: [{ delta: { content: '你好' } }] }),
+        frame({
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: 'call_1',
+                    type: 'function',
+                    function: { name: 'query', arguments: '' },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        frame({
+          choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '{"a":1}' } }] } }],
+        }),
+        frame({ choices: [{ delta: { content: '呀' } }] }),
+        frame({ choices: [], usage: { prompt_tokens: 12, completion_tokens: 34 } }),
+        'data: [DONE]\n\n',
+      ]),
+    );
+    const { deltas, result } = await collect(createService({}), {
+      messages: [{ role: 'user', content: 'hi' }],
+      tools: [],
+      apiUrl: 'https://api.x.com/v1',
+      apiKey: 'sk-1',
+    });
+
+    expect(deltas).toEqual(['你好', '呀']);
+    expect(result).toEqual({
+      content: '你好呀',
+      toolCalls: [{ id: 'call_1', name: 'query', arguments: '{"a":1}' }],
+      reasoningContent: 'think ',
+      usage: { inputTokens: 12, outputTokens: 34 },
+    });
+
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.stream).toBe(true);
+    expect(body.stream_options).toEqual({ include_usage: true });
+    expect(body.tool_choice).toBe('auto');
+  });
+
+  it('纯文本轮（无 tool_calls）→ toolCalls 空数组；无 usage 帧 → usage 全 null', async () => {
+    fetchMock.mockResolvedValueOnce(
+      sseResponse([frame({ choices: [{ delta: { content: 'ok' } }] }), 'data: [DONE]\n\n']),
+    );
+    const { result } = await collect(createService({}), {
+      messages: [],
+      tools: [],
+      apiUrl: 'https://api.x.com/v1',
+      apiKey: 'sk-1',
+    });
+    expect(result.content).toBe('ok');
+    expect(result.toolCalls).toEqual([]);
+    expect(result.usage).toEqual({ inputTokens: null, outputTokens: null });
+  });
+
+  it('未配置连接 throw；非 2xx 抛错含状态码', async () => {
+    await expect(collect(createService({}), { messages: [], tools: [] })).rejects.toThrow(
+      'LLM_API_URL 或 LLM_API_KEY 未配置',
+    );
+
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 502, text: async () => 'bad gateway' });
+    await expect(
+      collect(createService({}), {
+        messages: [],
+        tools: [],
+        apiUrl: 'https://api.x.com/v1',
+        apiKey: 'sk-1',
+      }),
+    ).rejects.toThrow('LLM API error: 502');
+  });
+
+  it('成功路径埋点：callType=CHAT_WITH_TOOLS + usage 进账（与配置文件流式/非流式分类策略一致）', async () => {
+    const trace = { record: vi.fn() };
+    const svc = new LlmClientService({ get: () => undefined } as any, trace as any);
+    fetchMock.mockResolvedValueOnce(
+      sseResponse([
+        frame({ choices: [{ delta: { content: 'hi' } }] }),
+        frame({ choices: [], usage: { prompt_tokens: 5, completion_tokens: 6 } }),
+        'data: [DONE]\n\n',
+      ]),
+    );
+    await collect(svc, {
+      messages: [{ role: 'user', content: 'x' }],
+      tools: [],
+      apiUrl: 'https://api.x.com/v1',
+      apiKey: 'sk-1',
+      trace: { sceneKey: 'boss_insight' },
+    });
+
+    expect(trace.record).toHaveBeenCalledTimes(1);
+    const row = trace.record.mock.calls[0][0];
+    expect(row.callType).toBe('CHAT_WITH_TOOLS');
+    expect(row.status).toBe('SUCCESS');
+    expect(row.inputTokens).toBe(5);
+    expect(row.outputTokens).toBe(6);
+    expect(row.sceneKey).toBe('boss_insight');
+  });
+});

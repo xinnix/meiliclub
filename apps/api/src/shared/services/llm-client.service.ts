@@ -125,6 +125,36 @@ export interface LlmChatWithToolsParams {
   trace?: LlmTraceMeta;
 }
 
+/** 流式 tools 调用的结果（流结束时刻的完整拼装产物） */
+export interface LlmToolStreamResult {
+  content: string | null;
+  toolCalls: Array<{ id: string; name: string; arguments: string }>;
+  /** DeepSeek thinking 思维链（流式 reasoning_content 增量拼装；工具轮回填 assistant 消息时必须原样带回） */
+  reasoningContent: string | null;
+  usage: { inputTokens: number | null; outputTokens: number | null };
+}
+
+/** 流式 tools 调用的事件流：文本增量实时产出，流结束产出一次完整 result */
+export type LlmToolStreamEvent =
+  | { type: 'text_delta'; delta: string }
+  | { type: 'result'; result: LlmToolStreamResult };
+
+export interface LlmChatWithToolsStreamParams {
+  /** 完整消息数组（含 system 首条；允许 assistant(tool_calls)/tool 回填消息形状） */
+  messages: Array<Record<string, unknown>>;
+  tools: LlmToolSpec[];
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  apiUrl?: string;
+  apiKey?: string;
+  /** null/省略 = 不发 thinking 字段（跟随模型默认） */
+  thinkingParam?: LlmThinkingParam;
+  /** 外部中断（如 SSE 客户端断开）；本方法不设内部超时，轮级/总时限由调用方管理 */
+  signal?: AbortSignal;
+  trace?: LlmTraceMeta;
+}
+
 /**
  * 共享 LLM 调用客户端（OpenAI 兼容 /chat/completions；chat/chatJson 非流式，chatStream 流式）。
  * 基础设施配置读平台参数（LLM_API_URL / LLM_API_KEY / LLM_MODEL），
@@ -266,6 +296,175 @@ export class LlmClientService {
       throw e;
     } finally {
       clearTimeout(timeout);
+    }
+  }
+
+  /**
+   * 流式 tools 调用（OpenAI tools 协议）：text delta 实时 yield、tool_calls/reasoning_content
+   * 增量拼装，流结束 yield 一次完整 result（含 usage）。供 agent 工具循环的流式通道。
+   * 不设内部超时——轮级/总时限由调用方管理（经 signal 合并）。
+   * 埋点 callType 复用 CHAT_WITH_TOOLS（看板聚合口径：工具调用；流式与否不分类）。
+   * include_usage 400 护栏与 chatStream 相同。
+   */
+  async *chatWithToolsStream(
+    params: LlmChatWithToolsStreamParams,
+  ): AsyncGenerator<LlmToolStreamEvent> {
+    const { apiUrl, apiKey } = this.resolveConnection(params.apiUrl, params.apiKey);
+    const model = params.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+    const startedAt = Date.now();
+
+    const buildBody = (withUsage: boolean) =>
+      JSON.stringify({
+        model,
+        messages: params.messages,
+        tools: params.tools,
+        tool_choice: 'auto',
+        ...(params.thinkingParam ? { thinking: params.thinkingParam } : {}),
+        stream: true,
+        ...(withUsage ? { stream_options: { include_usage: true } } : {}),
+        temperature: params.temperature ?? 0.7,
+        max_tokens: params.maxTokens ?? 1024,
+      });
+
+    const metrics = {
+      callType: 'CHAT_WITH_TOOLS' as const,
+      model,
+      promptChars: jsonChars(params.messages),
+      temperature: params.temperature ?? 0.7,
+      maxTokens: params.maxTokens ?? 1024,
+      thinkingEnabled: params.thinkingParam ? params.thinkingParam.type === 'enabled' : null,
+    };
+
+    let endStatus: 'SUCCESS' | 'ABORTED' | 'ERROR' = 'SUCCESS';
+    let usage: LlmToolStreamResult['usage'] = { inputTokens: null, outputTokens: null };
+    let completionChars = 0;
+    let errInfo: { errorClass?: string; errorMsg?: string } = {};
+
+    try {
+      let response = await fetch(`${apiUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: buildBody(true),
+        signal: params.signal,
+      });
+      // include_usage 兼容护栏：仅 400 时去参重试一次（不改非 400 行为）
+      if (!response.ok && response.status === 400) {
+        await response.text().catch(() => '');
+        response = await fetch(`${apiUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: buildBody(false),
+          signal: params.signal,
+        });
+      }
+
+      if (!response.ok) {
+        const text = await response.text().catch(() => '');
+        throw new Error(`LLM API error: ${response.status} ${text.slice(0, 120)}`);
+      }
+      if (!response.body) {
+        throw new Error('LLM API error: 空响应体');
+      }
+
+      // 行缓冲解析 SSE：text delta 实时产出；tool_calls / reasoning_content 按 index 拼装
+      let content: string | null = null;
+      let reasoningContent: string | null = null;
+      const toolCalls: Array<{ id: string; name: string; arguments: string }> = [];
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith('data:')) continue;
+            const payload = trimmed.slice(5).trim();
+            if (payload === '[DONE]') continue;
+            let chunk: {
+              usage?: { prompt_tokens?: number; completion_tokens?: number };
+              choices?: Array<{
+                delta?: {
+                  content?: string | null;
+                  reasoning_content?: string | null;
+                  tool_calls?: Array<{
+                    index?: number;
+                    id?: string;
+                    function?: { name?: string; arguments?: string };
+                  }>;
+                };
+              }>;
+            };
+            try {
+              chunk = JSON.parse(payload);
+            } catch {
+              continue;
+            }
+            if (chunk.usage) {
+              usage = {
+                inputTokens:
+                  typeof chunk.usage.prompt_tokens === 'number' ? chunk.usage.prompt_tokens : null,
+                outputTokens:
+                  typeof chunk.usage.completion_tokens === 'number'
+                    ? chunk.usage.completion_tokens
+                    : null,
+              };
+            }
+            const delta = chunk.choices?.[0]?.delta;
+            if (!delta) continue;
+            if (typeof delta.content === 'string' && delta.content) {
+              content = (content ?? '') + delta.content;
+              completionChars += delta.content.length;
+              yield { type: 'text_delta', delta: delta.content };
+            }
+            if (delta.reasoning_content) {
+              reasoningContent = (reasoningContent ?? '') + delta.reasoning_content;
+            }
+            for (const tc of delta.tool_calls ?? []) {
+              const idx = tc.index ?? 0;
+              if (!toolCalls[idx]) {
+                toolCalls[idx] = { id: '', name: '', arguments: '' };
+              }
+              if (tc.id) toolCalls[idx].id = tc.id;
+              if (tc.function?.name) toolCalls[idx].name += tc.function.name;
+              if (tc.function?.arguments) toolCalls[idx].arguments += tc.function.arguments;
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+
+      yield {
+        type: 'result',
+        result: { content, toolCalls: toolCalls.filter(Boolean), reasoningContent, usage },
+      };
+    } catch (e) {
+      endStatus = params.signal?.aborted ? 'ABORTED' : 'ERROR';
+      errInfo = classifyError(e, false);
+      throw e;
+    } finally {
+      // 恰好一次埋点：正常结束/中途异常/消费方提前终止都经此收口
+      this.recordTrace(params.trace, {
+        ...metrics,
+        status: endStatus,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        completionChars,
+        latencyMs: Date.now() - startedAt,
+        ...errInfo,
+      });
     }
   }
 

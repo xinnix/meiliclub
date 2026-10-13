@@ -1,11 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
-import { SettingsService } from '../../settings/settings.service';
 import { ToolRegistryService } from '../../agent-runtime/services/tool-registry.service';
+import { runToolLoop } from '../../agent-runtime/services/agent-loop';
+import { SettingsService } from '../../settings/settings.service';
 import type {
   ConversationAgent,
-  ConversationToolCall,
   GenerationContext,
   SelfServiceIdentity,
   TurnClamp,
@@ -24,10 +24,8 @@ const MAX_TURNS_CAP = 5;
 const TOTAL_BUDGET_CAP_MS = 60_000;
 const TURN_TIMEOUT_CAP_MS = 20_000;
 
-type MallAgentReply = Awaited<ReturnType<ConversationAgent['generate']>>;
-
 /**
- * mall 受限工具循环（ConversationAgent 的 mall 实现）：
+ * mall 受限工具循环场景壳（ConversationAgent 的 mall 实现；循环机制单源于 runToolLoop，非流式）：
  * mall_assistant 场景 + MALL_TOOL_REGISTRY（仅 3 只读工具，无建单——PRD N3 不自动建单）。
  * 任何失败（未配置/超时/轮数耗尽/最终输出非 JSON）都 throw，由引擎降级链回退单次生成。
  */
@@ -67,10 +65,6 @@ export class MallAgentService implements ConversationAgent {
     const systemPrompt = `${basePrompt}\n\n${buildMallToolProtocolSection(toolSpecs)}`;
 
     const maxHistory = Number(this.settings.get('LLM_MAX_HISTORY_MESSAGES') ?? '20');
-    const messages: Array<Record<string, unknown>> = [
-      { role: 'system', content: systemPrompt },
-      ...ctx.messages.slice(-maxHistory).map((m) => ({ role: m.role, content: m.content })),
-    ];
 
     const toolCtx: SelfServiceToolContext = {
       channel: 'MINIAPP',
@@ -80,104 +74,45 @@ export class MallAgentService implements ConversationAgent {
       contactId: identity.contactId,
     };
 
-    // clamp：引擎传入的场景预算 → 硬上限收紧（配置放大不了墙钟红线）
+    // clamp：引擎传入的场景预算优先 → 硬上限收紧（配置放大不了墙钟红线）
     const cfg = clamp ?? resolved.loopParams ?? {};
-    const maxTurns = Math.min(Number(cfg.maxTurns ?? MAX_TURNS), MAX_TURNS_CAP);
-    const totalBudgetMs = Math.min(
-      Number((cfg as { totalTimeoutMs?: number }).totalTimeoutMs ?? TOTAL_BUDGET_MS),
-      TOTAL_BUDGET_CAP_MS,
-    );
-    const turnTimeoutMs = Math.min(
-      Number(cfg.turnTimeoutMs ?? TURN_TIMEOUT_MS),
-      TURN_TIMEOUT_CAP_MS,
-    );
 
-    const deadline = Date.now() + totalBudgetMs;
-    const toolTrace: string[] = [];
-    const toolCalls: ConversationToolCall[] = [];
+    const result = await runToolLoop({
+      llmClient: this.llmClient,
+      apiUrl: resolved.apiUrl,
+      apiKey: resolved.apiKey,
+      model: resolved.model,
+      thinkingParam: resolved.thinkingParam,
+      temperature: resolved.temperature ?? 0.7,
+      maxTokens: 1024,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        ...ctx.messages.slice(-maxHistory).map((m) => ({ role: m.role, content: m.content })),
+      ],
+      toolSpecs,
+      executeTool: (name, args) => this.registry.execute(name, args, toolCtx, allow),
+      clamp: {
+        maxTurns: Math.min(Number(cfg.maxTurns ?? MAX_TURNS), MAX_TURNS_CAP),
+        totalBudgetMs: Math.min(
+          Number((cfg as { totalTimeoutMs?: number }).totalTimeoutMs ?? TOTAL_BUDGET_MS),
+          TOTAL_BUDGET_CAP_MS,
+        ),
+        turnTimeoutMs: Math.min(Number(cfg.turnTimeoutMs ?? TURN_TIMEOUT_MS), TURN_TIMEOUT_CAP_MS),
+      },
+      output: {
+        parse: (text) => this.kernel.parseResponse(text),
+        retryInstruction: MALL_JSON_RETRY_INSTRUCTION,
+      },
+      trace: { ...ctx.trace, sceneKey: 'mall_assistant', llmConfigId: resolved.llmConfigId },
+    });
 
-    for (let turn = 1; turn <= maxTurns; turn++) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) throw new Error('工具循环总时限耗尽');
-
-      const assistant = await this.llmClient.chatWithTools({
-        messages,
-        tools: toolSpecs,
-        model: resolved.model,
-        temperature: resolved.temperature ?? 0.7,
-        maxTokens: 1024,
-        timeoutMs: Math.min(remaining, turnTimeoutMs),
-        apiUrl: resolved.apiUrl,
-        apiKey: resolved.apiKey,
-        thinkingParam: resolved.thinkingParam,
-        trace: { ...ctx.trace, sceneKey: 'mall_assistant', llmConfigId: resolved.llmConfigId },
-      });
-
-      if (assistant.toolCalls.length === 0) {
-        if (!assistant.content) throw new Error('工具循环最终输出为空');
-        try {
-          return { ...this.kernel.parseResponse(assistant.content), toolTrace, toolCalls };
-        } catch {
-          const remain = deadline - Date.now();
-          if (remain <= 0) throw new Error('工具循环总时限耗尽');
-          this.logger.warn(`最终输出非 JSON，自纠重试: anon/user=${toolCtx.adminId}`);
-          messages.push({
-            role: 'assistant',
-            content: assistant.content,
-            ...(assistant.reasoningContent
-              ? { reasoning_content: assistant.reasoningContent }
-              : {}),
-          });
-          messages.push({ role: 'user', content: MALL_JSON_RETRY_INSTRUCTION });
-          const retried = await this.llmClient.chatWithTools({
-            messages,
-            tools: [],
-            model: resolved.model,
-            temperature: 0,
-            maxTokens: 1024,
-            timeoutMs: Math.min(remain, turnTimeoutMs),
-            apiUrl: resolved.apiUrl,
-            apiKey: resolved.apiKey,
-            thinkingParam: resolved.thinkingParam,
-            trace: {
-              ...ctx.trace,
-              sceneKey: 'mall_assistant',
-              llmConfigId: resolved.llmConfigId,
-              props: { ...ctx.trace?.props, sub: 'json_retry' },
-            },
-          });
-          if (!retried.content) throw new Error('自纠重试输出为空');
-          return { ...this.kernel.parseResponse(retried.content), toolTrace, toolCalls };
-        }
-      }
-
-      messages.push({
-        role: 'assistant',
-        content: assistant.content ?? null,
-        ...(assistant.reasoningContent ? { reasoning_content: assistant.reasoningContent } : {}),
-        tool_calls: assistant.toolCalls.map((c) => ({
-          id: c.id,
-          type: 'function',
-          function: { name: c.name, arguments: c.arguments },
-        })),
-      });
-      for (const call of assistant.toolCalls) {
-        toolTrace.push(call.name);
-        let args: unknown = call.arguments;
-        try {
-          args = JSON.parse(call.arguments || '{}');
-        } catch {
-          // 保留原串——注册表 zod 校验失败会返回自纠信息给 LLM
-        }
-        const { content, result } = await this.registry.execute(call.name, args, toolCtx, allow);
-        toolCalls.push({ name: call.name, result });
-        messages.push({ role: 'tool', tool_call_id: call.id, content });
-      }
-      this.logger.log(
-        `工具轮完成: ctx=${toolCtx.adminId}, turn=${turn}, tools=${toolTrace.join(',')}`,
-      );
-    }
-
-    throw new Error('工具循环轮数达上限，未产出最终回复');
+    this.logger.log(`工具循环完成: ctx=${toolCtx.adminId}, tools=${result.toolTrace.join(',')}`);
+    return {
+      ...result.parsed!,
+      toolTrace: result.toolTrace,
+      toolCalls: result.toolCalls,
+    } as MallAgentReply;
   }
 }
+
+type MallAgentReply = Awaited<ReturnType<ConversationAgent['generate']>>;

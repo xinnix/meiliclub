@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BossAgentChatEvent } from '@wesale/shared';
 import { BossAgentService } from './boss-agent.service';
 import { ToolRegistryService } from './tool-registry.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { z } from 'zod';
 
 /**
@@ -100,7 +101,12 @@ describe('BossAgentService.chat', () => {
         },
       ),
     } as any;
-    service = new BossAgentService(agentResolver, registry);
+    service = new BossAgentService(
+      agentResolver,
+      registry,
+      // 真 LlmClientService：fetch 已 stub 全局，SSE 帧录制直接复用
+      new LlmClientService({ get: () => undefined } as any),
+    );
     events.length = 0;
   }
 

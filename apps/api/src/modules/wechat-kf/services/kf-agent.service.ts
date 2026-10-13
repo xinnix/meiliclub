@@ -1,12 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { SettingsService } from '../../../modules/settings/settings.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
-import {
-  LlmClientService,
-  LlmToolSpec,
-  type LlmTraceMeta,
-} from '../../../shared/services/llm-client.service';
+import { LlmClientService, LlmToolSpec } from '../../../shared/services/llm-client.service';
 import { ToolRegistryService } from '../../agent-runtime/services/tool-registry.service';
+import { runToolLoop } from '../../agent-runtime/services/agent-loop';
 import type { SalesLlmResponse } from '@wesale/shared';
 import { SalesLlmService, type SalesLlmContext } from './sales-llm.service';
 import { KF_TOOL_REGISTRY } from '../kf-tokens';
@@ -60,7 +57,7 @@ const JSON_RETRY_INSTRUCTION =
   '你上一条回复没有按约定输出 JSON 对象。请重新输出：必须且只能输出一个 JSON 对象，字段固定为 reply、newState、intentLevel、sendPaymentLink、escalateToHuman、confidence、recommendedProductId、escalationReason、references，除 JSON 外不要输出任何其他文字。';
 
 /**
- * KF 接待的非流式受限工具循环（区别于 agent-runtime 的流式 SSE agent-loop）：
+ * KF 接待的受限工具循环场景壳（循环机制单源于 agent-runtime runToolLoop，非流式）：
  * 输出仍是 SalesLlmResponse JSON 契约，executeAutoReply 9 步管线除 LLM 调用块外零改动。
  * 任何失败（未配置/超时/轮数耗尽/最终输出非 JSON）都 throw，由调用方回退单次生成。
  */
@@ -103,11 +100,6 @@ export class KfAgentService {
     const systemPrompt = `${basePrompt}\n\n${buildToolProtocolSection(toolSpecs)}`;
 
     const maxHistory = Number(this.settings.get('LLM_MAX_HISTORY_MESSAGES') ?? '20');
-    const messages: Array<Record<string, unknown>> = this.salesLlm.buildChatMessages(
-      systemPrompt,
-      ctx.messages,
-      maxHistory,
-    );
 
     const kfCtx: KfToolExecContext = {
       adminId: `kf:${identity.externalUserId}`,
@@ -119,103 +111,33 @@ export class KfAgentService {
     };
 
     const loopCfg = resolved.loopParams;
-    const maxTurns = Math.min(loopCfg?.maxTurns ?? MAX_TURNS, MAX_TURNS_CAP);
-    const totalBudgetMs = Math.min(loopCfg?.totalTimeoutMs ?? TOTAL_BUDGET_MS, TOTAL_BUDGET_CAP_MS);
-    const turnTimeoutMs = Math.min(loopCfg?.turnTimeoutMs ?? TURN_TIMEOUT_MS, TURN_TIMEOUT_CAP_MS);
 
-    const deadline = Date.now() + totalBudgetMs;
-    const toolTrace: string[] = [];
-    const toolCalls: ConversationToolCall[] = [];
+    const result = await runToolLoop<SalesLlmResponse>({
+      llmClient: this.llmClient,
+      apiUrl,
+      apiKey,
+      model,
+      thinkingParam: thinking,
+      temperature: resolved.temperature ?? 0.7,
+      maxTokens: 1024,
+      messages: this.salesLlm.buildChatMessages(systemPrompt, ctx.messages, maxHistory),
+      toolSpecs,
+      executeTool: (name, args) => this.registry.execute(name, args, kfCtx, allow),
+      clamp: {
+        maxTurns: Math.min(loopCfg?.maxTurns ?? MAX_TURNS, MAX_TURNS_CAP),
+        totalBudgetMs: Math.min(loopCfg?.totalTimeoutMs ?? TOTAL_BUDGET_MS, TOTAL_BUDGET_CAP_MS),
+        turnTimeoutMs: Math.min(loopCfg?.turnTimeoutMs ?? TURN_TIMEOUT_MS, TURN_TIMEOUT_CAP_MS),
+      },
+      output: {
+        parse: (text) => this.salesLlm.parseResponse(text),
+        retryInstruction: JSON_RETRY_INSTRUCTION,
+      },
+      trace: { ...ctx.trace, sceneKey: 'kf_reception', llmConfigId: resolved.llmConfigId },
+    });
 
-    for (let turn = 1; turn <= maxTurns; turn++) {
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) throw new Error('工具循环总时限耗尽');
-
-      const assistant = await this.llmClient.chatWithTools({
-        messages,
-        tools: toolSpecs,
-        model,
-        temperature: resolved.temperature ?? 0.7,
-        maxTokens: 1024,
-        timeoutMs: Math.min(remaining, turnTimeoutMs),
-        apiUrl,
-        apiKey,
-        thinkingParam: thinking,
-        trace: { ...ctx.trace, sceneKey: 'kf_reception', llmConfigId: resolved.llmConfigId },
-      });
-
-      if (assistant.toolCalls.length === 0) {
-        // 最终轮：必须输出 JSON 契约；偶发裸话术（寒暄类高发）先自纠重试一次，仍失败 throw → 调用方回退单次生成
-        if (!assistant.content) throw new Error('工具循环最终输出为空');
-        try {
-          return { ...this.salesLlm.parseResponse(assistant.content), toolTrace, toolCalls };
-        } catch {
-          const remaining = deadline - Date.now();
-          if (remaining <= 0) throw new Error('工具循环总时限耗尽');
-          this.logger.warn(
-            `最终输出非 JSON，自纠重试: to=${identity.externalUserId}, raw=${assistant.content.slice(0, 80)}`,
-          );
-          messages.push({
-            role: 'assistant',
-            content: assistant.content,
-            ...(assistant.reasoningContent
-              ? { reasoning_content: assistant.reasoningContent }
-              : {}),
-          });
-          messages.push({ role: 'user', content: JSON_RETRY_INSTRUCTION });
-          // 不带工具（空注册表）：纠正重试只收 JSON，禁止再发起 tool_calls
-          const retried = await this.llmClient.chatWithTools({
-            messages,
-            tools: [],
-            model,
-            temperature: 0, // 纠正任务去随机性，提高 JSON 服从率
-            maxTokens: 1024,
-            timeoutMs: Math.min(remaining, turnTimeoutMs),
-            apiUrl,
-            apiKey,
-            thinkingParam: thinking,
-            trace: {
-              ...ctx.trace,
-              sceneKey: 'kf_reception',
-              llmConfigId: resolved.llmConfigId,
-              props: { ...ctx.trace?.props, sub: 'json_retry' },
-            },
-          });
-          if (!retried.content) throw new Error('自纠重试输出为空');
-          return { ...this.salesLlm.parseResponse(retried.content), toolTrace, toolCalls };
-        }
-      }
-
-      // 工具轮：回填 assistant(tool_calls) → 逐个执行 → 回填 tool 消息
-      // reasoning_content 必须原样带回（DeepSeek thinking 模式硬要求，缺失直接 400）
-      messages.push({
-        role: 'assistant',
-        content: assistant.content ?? null,
-        ...(assistant.reasoningContent ? { reasoning_content: assistant.reasoningContent } : {}),
-        tool_calls: assistant.toolCalls.map((c) => ({
-          id: c.id,
-          type: 'function',
-          function: { name: c.name, arguments: c.arguments },
-        })),
-      });
-      for (const call of assistant.toolCalls) {
-        toolTrace.push(call.name);
-        // arguments JSON.parse 失败喂原串——注册表 zod 校验失败会返回自纠信息给 LLM
-        let args: unknown = call.arguments;
-        try {
-          args = JSON.parse(call.arguments || '{}');
-        } catch {
-          // 保留原串
-        }
-        const { content, result } = await this.registry.execute(call.name, args, kfCtx, allow);
-        toolCalls.push({ name: call.name, result });
-        messages.push({ role: 'tool', tool_call_id: call.id, content });
-      }
-      this.logger.log(
-        `工具轮完成: to=${identity.externalUserId}, turn=${turn}, tools=${assistant.toolCalls.map((c) => c.name).join(',')}`,
-      );
-    }
-
-    throw new Error('工具循环轮数达上限，未产出最终回复');
+    this.logger.log(
+      `工具循环完成: to=${identity.externalUserId}, turns=${result.toolTrace.length > 0 ? 'with tools' : 'direct'}, tools=${result.toolTrace.join(',')}`,
+    );
+    return { ...result.parsed!, toolTrace: result.toolTrace, toolCalls: result.toolCalls };
   }
 }

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
+import { LlmClientService } from '../../shared/services/llm-client.service';
 import { PointsModule } from '../points/module';
 import { SidebarModule } from '../sidebar/module';
 import { PointsService } from '../points/services/points.service';
@@ -14,8 +15,8 @@ import { createUserTools } from './tools/user.tools';
 import { createCustomerTools } from './tools/customer.tools';
 
 /**
- * Agent 运行时域：业务工具注册表（MCP 形状）+ 老板经营洞察 Agent。
- * 工具全部只读查询；BossAgent 服务消费注册表跑 OpenAI tools 协议循环。
+ * Agent 运行时域：业务工具注册表（MCP 形状）+ 老板经营洞察 Agent + 统一工具循环内核。
+ * 工具全部只读查询；BossAgent/KF/mall 三场景经 runToolLoop 消费注册表（OpenAI tools 协议）。
  */
 export const AGENT_RUNTIME_TOOLS_SETUP = 'AGENT_RUNTIME_TOOLS_SETUP';
 
@@ -26,6 +27,7 @@ export const AGENT_RUNTIME_TOOLS_SETUP = 'AGENT_RUNTIME_TOOLS_SETUP';
     ToolRegistryService,
     BossAgentService,
     AgentResolverService,
+    LlmClientService,
     {
       provide: AGENT_RUNTIME_TOOLS_SETUP,
       inject: [ToolRegistryService, PrismaService, PointsService, SidebarProfileService],
