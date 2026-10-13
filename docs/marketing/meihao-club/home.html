@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>美好俱乐部 · 小程序首页效果图</title>
+    <style>
+      /* 「院线处方笺」× 暖致瑰：奶油纸底 / 深可可 / 致瑰红 / 金铜细线
+         390 × 844 逻辑像素，2x 截图输出 780×1688 */
+      :root {
+        --paper: #f7f1e8;
+        --paper-2: #fdfaf4;
+        --ink: #3b2a26;
+        --ink-soft: #7a5f58;
+        --rose: #9e4a5a;
+        --rose-deep: #7c3547;
+        --gold: #b08350;
+        --gold-soft: #cfb08a;
+        --line: rgba(120, 82, 74, 0.18);
+        --serif: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'STSong', serif;
+        --sans: 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--paper);
+      }
+      body {
+        width: 390px;
+        height: 844px;
+        overflow: hidden;
+        position: relative;
+        font-family: var(--sans);
+        color: var(--ink);
+        background:
+          radial-gradient(420px 300px at 85% -60px, rgba(158, 74, 90, 0.1), transparent 70%),
+          radial-gradient(360px 260px at -40px 320px, rgba(176, 131, 80, 0.08), transparent 70%),
+          var(--paper);
+      }
+      /* 纸纹 */
+      body::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: repeating-linear-gradient(
+          0deg,
+          rgba(120, 82, 74, 0.015) 0 1px,
+          transparent 1px 3px
+        );
+        pointer-events: none;
+        z-index: 0;
+      }
+      .page {
+        position: relative;
+        z-index: 1;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* ---------- 状态栏 ---------- */
+      .status {
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 22px 0 26px;
+        font-family: var(--sans);
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .status .icons {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+      }
+      .status .bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 11px;
+      }
+      .status .bars i {
+        width: 3px;
+        background: var(--ink);
+        border-radius: 1px;
+        display: block;
+      }
+      .status .batt {
+        width: 22px;
+        height: 11px;
+        border: 1.5px solid var(--ink);
+        border-radius: 3.5px;
+        position: relative;
+        display: flex;
+        align-items: center;
+        padding: 1.5px;
+      }
+      .status .batt::after {
+        content: '';
+        position: absolute;
+        right: -4px;
+        top: 3px;
+        width: 2px;
+        height: 5px;
+        background: var(--ink);
+        border-radius: 0 1px 1px 0;
+      }
+      .status .batt i {
+        display: block;
+        width: 70%;
+        height: 100%;
+        background: var(--ink);
+        border-radius: 1.5px;
+      }
+
+      /* ---------- 品牌头 ---------- */
+      .brand {
+        padding: 6px 20px 14px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+      .brand .lockup {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+      .brand .seal {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: linear-gradient(150deg, #a85a68, var(--rose-deep));
+        color: #fff7f0;
+        font-family: var(--serif);
+        font-size: 21px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 6px 16px rgba(124, 53, 71, 0.28);
+      }
+      .brand h1 {
+        font-family: var(--serif);
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        line-height: 1.1;
+      }
+      .brand h1 small {
+        display: block;
+        font-family: var(--sans);
+        font-weight: 500;
+        font-size: 10px;
+        letter-spacing: 0.34em;
+        color: var(--gold);
+        margin-top: 4px;
+      }
+      .brand .hello {
+        text-align: right;
+        font-size: 11px;
+        color: var(--ink-soft);
+        line-height: 1.7;
+      }
+      .brand .hello b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      /* ---------- 会员卡 ---------- */
+      .member {
+        margin: 2px 16px 0;
+        border-radius: 18px;
+        background:
+          radial-gradient(240px 160px at 90% -30px, rgba(247, 241, 232, 0.16), transparent 70%),
+          linear-gradient(135deg, #8d3d4f 0%, var(--rose-deep) 46%, #5f2735 100%);
+        color: #f9eee6;
+        padding: 16px 18px 15px;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 14px 30px rgba(95, 39, 53, 0.3);
+      }
+      .member::after {
+        content: 'MEIHAO';
+        position: absolute;
+        right: -8px;
+        bottom: -22px;
+        font-family: Georgia, serif;
+        font-style: italic;
+        font-size: 74px;
+        letter-spacing: 0.04em;
+        color: rgba(247, 241, 232, 0.07);
+        pointer-events: none;
+      }
+      .member .row1 {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .member .lv {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .member .lv .tag {
+        font-family: var(--serif);
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+      }
+      .member .lv .badge {
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        padding: 3px 8px;
+        border: 1px solid rgba(207, 176, 138, 0.75);
+        border-radius: 999px;
+        color: var(--gold-soft);
+      }
+      .member .pts {
+        font-size: 11px;
+        color: rgba(249, 238, 230, 0.85);
+      }
+      .member .pts b {
+        font-family: Georgia, serif;
+        font-size: 19px;
+        color: #f5e3c8;
+        margin-right: 2px;
+      }
+      .member .ladder {
+        margin-top: 13px;
+        display: flex;
+        align-items: center;
+      }
+      .member .ladder .step {
+        flex: 1;
+        text-align: center;
+        font-size: 9.5px;
+        letter-spacing: 0.1em;
+        color: rgba(249, 238, 230, 0.6);
+        position: relative;
+        padding-top: 9px;
+      }
+      .member .ladder .step::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: rgba(249, 238, 230, 0.35);
+      }
+      .member .ladder .step.done {
+        color: var(--gold-soft);
+      }
+      .member .ladder .step.done::before {
+        background: var(--gold-soft);
+      }
+      .member .ladder .step.now {
+        color: #fff6ea;
+        font-weight: 600;
+      }
+      .member .ladder .step.now::before {
+        background: #ffe9c4;
+        box-shadow: 0 0 0 3px rgba(255, 233, 196, 0.22);
+      }
+      .member .ladder .bar {
+        position: absolute;
+        top: 2px;
+        left: 12%;
+        right: 30%;
+        height: 1px;
+        background: linear-gradient(90deg, var(--gold-soft), rgba(207, 176, 138, 0.25));
+      }
+      .member .next {
+        margin-top: 11px;
+        font-size: 10px;
+        color: rgba(249, 238, 230, 0.72);
+        display: flex;
+        justify-content: space-between;
+        border-top: 1px dashed rgba(207, 176, 138, 0.35);
+        padding-top: 10px;
+      }
+
+      /* ---------- 疗程卡 ---------- */
+      .course {
+        margin: 12px 16px 0;
+        background: var(--paper-2);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 14px 16px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .course .ring {
+        flex: 0 0 58px;
+        height: 58px;
+        border-radius: 50%;
+        background:
+          conic-gradient(var(--rose) 0 232deg, rgba(158, 74, 90, 0.14) 232deg 360deg);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .course .ring .in {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        background: var(--paper-2);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .course .ring .in b {
+        font-family: Georgia, serif;
+        font-size: 16px;
+        color: var(--rose-deep);
+      }
+      .course .ring .in span {
+        font-size: 8px;
+        color: var(--ink-soft);
+        letter-spacing: 0.08em;
+      }
+      .course .info {
+        flex: 1;
+      }
+      .course .info .t {
+        font-family: var(--serif);
+        font-size: 15.5px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .course .info .d {
+        margin-top: 4px;
+        font-size: 10.5px;
+        color: var(--ink-soft);
+        line-height: 1.6;
+      }
+      .course .go {
+        flex: 0 0 auto;
+        font-size: 11px;
+        color: var(--rose-deep);
+        border: 1px solid rgba(158, 74, 90, 0.45);
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(158, 74, 90, 0.06);
+      }
+
+      /* ---------- 金刚区 ---------- */
+      .quick {
+        margin: 14px 16px 0;
+        display: flex;
+        justify-content: space-between;
+        padding: 0 6px;
+      }
+      .quick .q {
+        width: 76px;
+        text-align: center;
+      }
+      .quick .ico {
+        width: 46px;
+        height: 46px;
+        margin: 0 auto;
+        border-radius: 14px;
+        background: var(--paper-2);
+        border: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+      }
+      .quick .q:nth-child(1) .ico {
+        background: linear-gradient(150deg, rgba(176, 131, 80, 0.14), rgba(176, 131, 80, 0.04));
+        border-color: rgba(176, 131, 80, 0.35);
+      }
+      .quick .q:nth-child(2) .ico {
+        background: linear-gradient(150deg, rgba(158, 74, 90, 0.12), rgba(158, 74, 90, 0.03));
+        border-color: rgba(158, 74, 90, 0.32);
+      }
+      .quick .k {
+        margin-top: 7px;
+        font-size: 11px;
+        color: var(--ink);
+        letter-spacing: 0.02em;
+      }
+      .quick .s {
+        font-size: 8.5px;
+        color: var(--ink-soft);
+        margin-top: 2px;
+      }
+
+      /* ---------- 分节标题 ---------- */
+      .sec {
+        margin: 20px 20px 10px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .sec .h {
+        font-family: var(--serif);
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .sec .h::before {
+        content: '';
+        width: 14px;
+        height: 3px;
+        background: var(--rose);
+        border-radius: 2px;
+        align-self: center;
+        transform: translateY(-1px);
+      }
+      .sec .more {
+        font-size: 10.5px;
+        color: var(--ink-soft);
+        letter-spacing: 0.06em;
+      }
+
+      /* ---------- 跟练营 banner ---------- */
+      .banner {
+        margin: 0 16px;
+        border-radius: 16px;
+        padding: 16px 18px;
+        position: relative;
+        overflow: hidden;
+        color: #fdf6ee;
+        background:
+          radial-gradient(200px 130px at 92% 10%, rgba(255, 226, 190, 0.2), transparent 70%),
+          linear-gradient(120deg, #5f2735, #8d3d4f 68%, #a85a68);
+        box-shadow: 0 10px 24px rgba(95, 39, 53, 0.25);
+      }
+      .banner .eyebrow {
+        font-size: 9px;
+        letter-spacing: 0.3em;
+        color: var(--gold-soft);
+      }
+      .banner .t {
+        margin-top: 6px;
+        font-family: var(--serif);
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+      }
+      .banner .d {
+        margin-top: 5px;
+        font-size: 10.5px;
+        color: rgba(253, 246, 238, 0.82);
+      }
+      .banner .join {
+        position: absolute;
+        right: 16px;
+        bottom: 15px;
+        font-size: 10.5px;
+        background: #f5e3c8;
+        color: #6b2c3b;
+        font-weight: 600;
+        padding: 6px 13px;
+        border-radius: 999px;
+      }
+      .banner .eye {
+        position: absolute;
+        right: 14px;
+        top: 10px;
+        width: 74px;
+        height: 40px;
+        opacity: 0.5;
+      }
+      .banner .eye svg {
+        width: 100%;
+        height: 100%;
+      }
+
+      /* ---------- 今日跟练 ---------- */
+      .today {
+        margin: 0 16px;
+        display: flex;
+        gap: 10px;
+      }
+      .today .card {
+        flex: 1;
+        background: var(--paper-2);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 12px 13px;
+      }
+      .today .th {
+        font-size: 9px;
+        letter-spacing: 0.2em;
+        color: var(--gold);
+      }
+      .today .tt {
+        margin-top: 5px;
+        font-family: var(--serif);
+        font-size: 14px;
+        font-weight: 700;
+      }
+      .today .td {
+        margin-top: 3px;
+        font-size: 9.5px;
+        color: var(--ink-soft);
+      }
+      .today .play {
+        margin-top: 9px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 9.5px;
+        color: var(--rose-deep);
+      }
+      .today .play i {
+        width: 0;
+        height: 0;
+        border-left: 7px solid var(--rose);
+        border-top: 4.5px solid transparent;
+        border-bottom: 4.5px solid transparent;
+        display: block;
+      }
+
+      /* ---------- 商品 ---------- */
+      .goods {
+        margin: 0 16px;
+        display: flex;
+        gap: 10px;
+      }
+      .goods .g {
+        flex: 1;
+        background: var(--paper-2);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .goods .pic {
+        height: 118px;
+        position: relative;
+        overflow: hidden;
+      }
+      .goods .pic img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .goods .pic .corner {
+        position: absolute;
+        left: 0;
+        top: 0;
+        background: rgba(124, 53, 71, 0.88);
+        color: #f9eee6;
+        font-size: 8.5px;
+        letter-spacing: 0.12em;
+        padding: 4px 8px;
+        border-radius: 0 0 9px 0;
+      }
+      .goods .meta {
+        padding: 10px 12px 12px;
+      }
+      .goods .nm {
+        font-family: var(--serif);
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+      }
+      .goods .sub {
+        margin-top: 3px;
+        font-size: 9px;
+        color: var(--ink-soft);
+        letter-spacing: 0.04em;
+      }
+      .goods .buy {
+        margin-top: 8px;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .goods .pr {
+        font-family: Georgia, serif;
+        color: var(--rose-deep);
+        font-size: 16px;
+      }
+      .goods .pr small {
+        font-size: 10px;
+      }
+      .goods .pts {
+        font-size: 8.5px;
+        color: var(--gold);
+        letter-spacing: 0.04em;
+      }
+
+      /* ---------- TabBar ---------- */
+      .space {
+        flex: 1;
+        min-height: 8px;
+      }
+      .tabbar {
+        height: 78px;
+        margin-top: 6px;
+        background: rgba(253, 250, 244, 0.94);
+        border-top: 1px solid var(--line);
+        display: flex;
+        padding: 7px 8px 0;
+      }
+      .tabbar .tb {
+        flex: 1;
+        text-align: center;
+        font-size: 9.5px;
+        color: var(--ink-soft);
+        letter-spacing: 0.04em;
+      }
+      .tabbar .tb .ic {
+        font-size: 19px;
+        height: 26px;
+        line-height: 26px;
+      }
+      .tabbar .tb.on {
+        color: var(--rose-deep);
+        font-weight: 600;
+      }
+      .homebar {
+        position: absolute;
+        bottom: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 134px;
+        height: 5px;
+        border-radius: 3px;
+        background: rgba(59, 42, 38, 0.28);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <div class="status">
+        <span>9:41</span>
+        <div class="icons">
+          <div class="bars">
+            <i style="height: 4px"></i>
+            <i style="height: 6px"></i>
+            <i style="height: 8px"></i>
+            <i style="height: 11px"></i>
+          </div>
+          <svg width="15" height="11" viewBox="0 0 15 11" aria-hidden="true">
+            <path
+              d="M1 8.5a2 2 0 0 1 2.8 0 2 2 0 0 1 2.9 0 2 2 0 0 1 2.9 0 2 2 0 0 1 2.8 0"
+              fill="none"
+              stroke="#3b2a26"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
+            <circle cx="12.6" cy="3.4" r="1.1" fill="#3b2a26" />
+          </svg>
+          <div class="batt"><i></i></div>
+        </div>
+      </div>
+
+      <div class="brand">
+        <div class="lockup">
+          <div class="seal">美</div>
+          <h1>
+            美好俱乐部
+            <small>MEIHAO CLUB</small>
+          </h1>
+        </div>
+        <div class="hello">晚上好，<b>小美</b><br />把美容院，搬回家</div>
+      </div>
+
+      <div class="member">
+        <div class="row1">
+          <div class="lv">
+            <span class="tag">常伴会员</span>
+            <span class="badge">MEIHAO · SILVER</span>
+          </div>
+          <div class="pts"><b>1,280</b>积分</div>
+        </div>
+        <div class="ladder">
+          <div class="bar"></div>
+          <div class="step done">初见</div>
+          <div class="step now">常伴</div>
+          <div class="step">知心</div>
+          <div class="step">挚己</div>
+        </div>
+        <div class="next">
+          <span>再攒 220 积分，升级「知心」</span>
+          <span>会员特权 ›</span>
+        </div>
+      </div>
+
+      <div class="course">
+        <div class="ring">
+          <div class="in"><b>21</b><span>/28天</span></div>
+        </div>
+        <div class="info">
+          <div class="t">眼周密集修护 · 第 3 周</div>
+          <div class="d">下次跟练：今晚 21:30 · 睡前眼周八段锦</div>
+        </div>
+        <div class="go">继续 ›</div>
+      </div>
+
+      <div class="quick">
+        <div class="q">
+          <div class="ico">🫧</div>
+          <div class="k">积分兑换</div>
+          <div class="s">院线小样</div>
+        </div>
+        <div class="q">
+          <div class="ico">🌿</div>
+          <div class="k">我的疗程</div>
+          <div class="s">28 天跟练</div>
+        </div>
+        <div class="q">
+          <div class="ico">📋</div>
+          <div class="k">肤质档案</div>
+          <div class="s">AI 记得你</div>
+        </div>
+        <div class="q">
+          <div class="ico">💬</div>
+          <div class="k">顾问姐姐</div>
+          <div class="s">在线秒回</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="h">本月跟练营</div>
+        <div class="more">全部课程 ›</div>
+      </div>
+
+      <div class="banner">
+        <div class="eyebrow">28 天 · 第 4 期招募中</div>
+        <div class="t">眼周八段锦跟练营</div>
+        <div class="d">每天十分钟 · 饭饭姐亲自带练 · 打卡返 200 积分</div>
+        <div class="join">免费报名</div>
+        <div class="eye">
+          <svg viewBox="0 0 74 40" fill="none" aria-hidden="true">
+            <path
+              d="M4 20 C 20 2, 54 2, 70 20 C 54 38, 20 38, 4 20 Z"
+              stroke="#f0d9b8"
+              stroke-width="2"
+              fill="none"
+              opacity="0.9"
+            />
+            <circle cx="37" cy="20" r="9" stroke="#f0d9b8" stroke-width="2" fill="none" />
+            <circle cx="37" cy="20" r="3.4" fill="#f0d9b8" opacity="0.85" />
+            <path d="M70 20 l -6 -3 v6 Z" fill="#f0d9b8" opacity="0.9" />
+          </svg>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="h">今日跟练</div>
+        <div class="more">已连续 21 天</div>
+      </div>
+
+      <div class="today">
+        <div class="card">
+          <div class="th">MORNING</div>
+          <div class="tt">晨间十分钟 · 眼周唤醒</div>
+          <div class="td">消肿 · 提亮 · 3 个动作</div>
+          <div class="play"><i></i>08:12 · 跟练 1.2 万人</div>
+        </div>
+        <div class="card">
+          <div class="th">NIGHT</div>
+          <div class="tt">睡前八段锦 · 眼周抗衰</div>
+          <div class="td">舒展 · 以油养肤 · 8 个动作</div>
+          <div class="play"><i></i>14:36 · 跟练 2.8 万人</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="h">俱乐部精选</div>
+        <div class="more">饭饭姐亲测 ›</div>
+      </div>
+
+      <div class="goods">
+        <div class="g">
+          <div class="pic">
+            <img src="p01.jpg" alt="眼周密集修护套组" />
+            <div class="corner">疗程同款</div>
+          </div>
+          <div class="meta">
+            <div class="nm">眼周密集修护套组</div>
+            <div class="sub">敏感肌可用 · 28 天一疗程</div>
+            <div class="buy">
+              <div class="pr"><small>¥</small>899</div>
+              <div class="pts">得 899 积分</div>
+            </div>
+          </div>
+        </div>
+        <div class="g">
+          <div class="pic">
+            <img src="p04.jpg" alt="眼部臻护精华油" />
+            <div class="corner">跟练伴侣</div>
+          </div>
+          <div class="meta">
+            <div class="nm">眼部臻护精华油</div>
+            <div class="sub">以油养肤 · 八段锦同款</div>
+            <div class="buy">
+              <div class="pr"><small>¥</small>459</div>
+              <div class="pts">得 459 积分</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="space"></div>
+
+      <div class="tabbar">
+        <div class="tb on"><div class="ic">⌂</div>首页</div>
+        <div class="tb"><div class="ic">◫</div>商城</div>
+        <div class="tb"><div class="ic">▷</div>课程</div>
+        <div class="tb"><div class="ic">☺</div>我的</div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </body>
+</html>
