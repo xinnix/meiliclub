@@ -32,6 +32,7 @@ import { agentRunRouter } from '../modules/agent-trigger/trpc/agent-run.router';
 import { llmUsageRouter } from '../modules/llm-trace/trpc/llm-usage.router';
 import { couponRouter } from '../modules/coupon/trpc/coupon.router';
 import { dashboardRouter } from '../modules/dashboard/trpc/dashboard.router';
+import { externalOrderRouter } from '../modules/external-order/trpc/external-order.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -65,6 +66,7 @@ export const appRouter = router({
   llmUsage: llmUsageRouter,
   coupon: couponRouter,
   dashboard: dashboardRouter,
+  externalOrder: externalOrderRouter,
 });
 
 export type AppRouter = typeof appRouter;

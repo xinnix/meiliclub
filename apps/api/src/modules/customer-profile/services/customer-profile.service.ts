@@ -14,6 +14,7 @@ import { SettingsService } from '../../settings/settings.service';
 export type ProfileTrigger =
   | 'kf_message'
   | 'order_paid'
+  | 'external_order_redeem'
   | 'pasted_conversation'
   | 'manual'
   | 'admin'

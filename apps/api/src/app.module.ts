@@ -23,6 +23,7 @@ import { KnowledgeModule } from './modules/knowledge/module';
 import { CouponModule } from './modules/coupon/module';
 import { ProductModule } from './modules/product/module';
 import { MallModule } from './modules/mall/module';
+import { ExternalOrderModule } from './modules/external-order/module';
 import { ArticleModule } from './modules/article/module';
 import { PointsModule } from './modules/points/module';
 import { EmployeeModule } from './modules/employee/module';
@@ -85,6 +86,7 @@ import { OrderNoModule } from './common/order-no.module';
     CouponModule,
     ProductModule,
     MallModule,
+    ExternalOrderModule,
     ArticleModule,
     PointsModule,
     EmployeeModule,
