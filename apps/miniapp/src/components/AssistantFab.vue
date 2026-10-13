@@ -11,6 +11,11 @@ import { aiRemoRetracted } from '../composables/useAiRemoRetract'
 const visible = ref(true)
 
 onMounted(() => {
+  // 未登录不展示 AI 入口；悬浮球是每页 layout 实例，导航即重新判断
+  if (!uni.getStorageSync('token')) {
+    visible.value = false
+    return
+  }
   try {
     const pages = getCurrentPages()
     const top = pages[pages.length - 1] as any

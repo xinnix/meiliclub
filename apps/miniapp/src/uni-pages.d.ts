@@ -29,6 +29,7 @@ type _LocationUrl =
   "/pages/service/index" |
   "/pages/staff/index" |
   "/pages/order/confirm/index" |
+  "/pages/order/external/redeem" |
   "/undefined";
 
 interface NavigateToOptions {

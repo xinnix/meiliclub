@@ -66,6 +66,10 @@ export const API_ENDPOINTS = {
   pointsRedeem: '/points/redeem',
   pointsRedeemOrders: '/points/redeem-orders',
 
+  // 公域订单（抖音订单导入/订单号核销）
+  externalOrders: '/mall/external-orders',
+  externalOrderRedeem: '/mall/external-orders/redeem',
+
   // 销售顾问 / 智能客服
   employees: '/employees',
   customerServiceEntry: '/customer-service/entry',

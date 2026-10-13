@@ -95,14 +95,9 @@ function payOrder(order: MallOrder) {
   uni.navigateTo({ url: `/pages/order/confirm/index?orderNo=${order.orderNo}` })
 }
 
-/** 抖音订单导入（占位入口，功能后续落地） */
+/** 抖音订单导入（订单号核销领积分） */
 function importDyOrders() {
-  uni.showModal({
-    title: '导入抖音订单',
-    content: '绑定抖音订单后可一键导入并领取积分，功能即将上线，敬请期待',
-    showCancel: false,
-    confirmText: '知道了',
-  })
+  uni.navigateTo({ url: '/pages/order/external/redeem' })
 }
 
 function openDetail(order: MallOrder) {
