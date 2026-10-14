@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { WecomModule } from '../wecom/module';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { JWT_DEV_FALLBACK_SECRET } from '../../shared/jwt-fallback';
@@ -29,6 +30,8 @@ import { WechatModule } from '../wechat/wechat.module';
       }),
     }),
     WechatModule,
+    // OneidMergeService：手机号归并（bindPhone 后 fire-and-forget）
+    WecomModule,
   ],
   controllers: [AuthController],
   providers: [

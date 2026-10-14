@@ -11,6 +11,7 @@ function createService() {
   const contact = {
     findUnique: vi.fn(async () => null),
     findFirst: vi.fn(async () => null),
+    findMany: vi.fn(async () => []),
     update: vi.fn(async (args: any) => ({ id: args.where.id, ...args.data })),
     updateMany: vi.fn(async () => ({ count: 1 })),
   };
@@ -136,5 +137,83 @@ describe('OneidMergeService KF 兜底通道', () => {
       where: { id: 'c1', userId: null },
       data: { userId: 'u1' },
     });
+  });
+});
+
+describe('OneidMergeService.mergeByPhone（手机号归并通道）', () => {
+  let ctx: ReturnType<typeof createService>;
+
+  beforeEach(() => {
+    ctx = createService();
+  });
+
+  it('phone 匹配仅空写反写 userId + 已关联 Contact 补写 phone（只填空）', async () => {
+    const merged = await ctx.service.mergeByPhone('u1', '13800138000');
+
+    expect(merged).toBe(1);
+    expect(ctx.contact.updateMany).toHaveBeenCalledTimes(2);
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { phone: '13800138000', userId: null },
+      data: { userId: 'u1' },
+    });
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'u1', phone: null },
+      data: { phone: '13800138000' },
+    });
+  });
+
+  it('phone 为空时不做任何事', async () => {
+    expect(await ctx.service.mergeByPhone('u1', null)).toBe(0);
+    expect(await ctx.service.mergeByPhone('u1', '')).toBe(0);
+    expect(ctx.contact.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('OneidMergeService.syncKfBatchUnionId（KF sync 批量通道）', () => {
+  let ctx: ReturnType<typeof createService>;
+
+  beforeEach(() => {
+    ctx = createService();
+  });
+
+  it('批量拉 unionid → 逐个归并；请求过的 openId 全部进冷却（24h 内不重打）', async () => {
+    ctx.prisma.contact.findMany.mockResolvedValue([
+      { id: 'c1', openId: 'wo1' },
+      { id: 'c2', openId: 'wo2' },
+    ]);
+    ctx.wecomApi.getKfCustomers.mockResolvedValue({
+      customer_list: [
+        { external_userid: 'wo1', unionid: 'union-1' },
+        { external_userid: 'wo2', unionid: null }, // 取不到也进冷却
+      ],
+    });
+    ctx.contact.findUnique.mockImplementation((async ({ where }: any) =>
+      where.id === 'c1' ? { id: 'c1', unionId: null, userId: null } : null) as any);
+    ctx.user.findUnique.mockResolvedValue({ id: 'u1' });
+
+    const merged = await ctx.service.syncKfBatchUnionId(['wo1', 'wo2']);
+
+    expect(merged).toBe(1);
+    expect(ctx.wecomApi.getKfCustomers).toHaveBeenCalledWith('token_demo', ['wo1', 'wo2']);
+    // 冷却：同样的请求第二次调用不再发 API
+    await ctx.service.syncKfBatchUnionId(['wo1', 'wo2']);
+    expect(ctx.wecomApi.getKfCustomers).toHaveBeenCalledTimes(1);
+  });
+
+  it('无配置（corpId/secret 缺失）或无候选时零调用', async () => {
+    ctx.settings.get.mockImplementation((k: string) => (k === 'WX_WORK_CORP_ID' ? '' : 'secret'));
+    expect(await ctx.service.syncKfBatchUnionId(['wo1'])).toBe(0);
+    expect(ctx.wecomApi.getKfCustomers).not.toHaveBeenCalled();
+
+    ctx.settings.get.mockReturnValue('ok');
+    ctx.prisma.contact.findMany.mockResolvedValue([]);
+    expect(await ctx.service.syncKfBatchUnionId(['wo1'])).toBe(0);
+    expect(ctx.wecomApi.getAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('API 失败降级返回 0 不抛出（best-effort）', async () => {
+    ctx.prisma.contact.findMany.mockResolvedValue([{ id: 'c1', openId: 'wo1' }]);
+    ctx.wecomApi.getAccessToken.mockRejectedValue(new Error('token down'));
+    await expect(ctx.service.syncKfBatchUnionId(['wo1'])).resolves.toBe(0);
   });
 });

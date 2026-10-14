@@ -91,15 +91,15 @@ model User {
   totalPaidFen  Int @default(0) @map("total_paid_fen") // 累计消费（会员等级匹配依据）
 
   // 关联
-  refreshTokens        UserRefreshToken[]
-  addresses            Address[]
-  orders               Order[]
-  contacts             Contact[]
-  ledgers              PointsLedger[]
-  cartItems            CartItem[]
-  claimedCoupons       Coupon[]           @relation("CouponClaimedUser")
-  conversationSessions ConversationSession[]
-  redeemedExternalOrders ExternalOrder[]  @relation("ExternalOrderRedeemedBy")
+  refreshTokens          UserRefreshToken[]
+  addresses              Address[]
+  orders                 Order[]
+  contacts               Contact[]
+  ledgers                PointsLedger[]
+  cartItems              CartItem[]
+  claimedCoupons         Coupon[]              @relation("CouponClaimedUser")
+  conversationSessions   ConversationSession[]
+  redeemedExternalOrders ExternalOrder[]       @relation("ExternalOrderRedeemedBy")
 
   @@index([openid])
   @@index([email])
@@ -496,31 +496,31 @@ enum MomentDraftStatus {
 // 访客档案 (Contact)
 // ============================================
 model Contact {
-  id              String        @id @default(cuid())
-  openId          String        @unique @map("open_id")
-  unionId         String?       @map("union_id")
-  userId          String?       @map("user_id") // OneID 关联：与小程序 User 打通（订单归并反写）
-  externalUserId  String?       @unique @map("external_user_id") // 企微好友 external_userid（与 KF openId 同体系）
-  nickname        String?
-  avatarUrl       String?       @map("avatar_url")
-  phone           String?
-  status          ContactStatus @default(ACTIVE)
-  intentLevel     IntentLevel   @default(UNKNOWN) @map("intent_level")
-  utmSource       String?       @map("utm_source")
-  utmMedium       String?       @map("utm_medium")
-  utmCampaign     String?       @map("utm_campaign")
-  utmContent      String?       @map("utm_content")
-  firstActiveAt   DateTime      @default(now()) @map("first_active_at")
-  lastActiveAt    DateTime      @default(now()) @map("last_active_at")
-  convertedAt     DateTime?     @map("converted_at")
-  paidAmountFen   Int?          @map("paid_amount_fen") // 企微侧客户画像口径（有 contactId 的订单累计）
-  ownerEmployeeId String?       @map("owner_employee_id") // 归属销售（admin 手工维护；任务派单依据）
-  tags            Json          @default("[]") // 语义标签 [{name,source,refId,at}]，双写 SSOT（轻量同步层）
-  profileSummary   String?      @map("profile_summary") @db.Text // 画像段落：自然语言长期记忆（LLM 全量重生成覆盖写）
-  profileUpdatedAt DateTime?    @map("profile_updated_at") // 最近画像生成时间（兼自动更新节流水位）
-  metadata        Json? // 公域订单属性 / 活码归因缓存 / 画像锁定（profileLockedAt）
-  createdAt       DateTime      @default(now()) @map("created_at")
-  updatedAt       DateTime      @updatedAt @map("updated_at")
+  id               String        @id @default(cuid())
+  openId           String        @unique @map("open_id")
+  unionId          String?       @map("union_id")
+  userId           String?       @map("user_id") // OneID 关联：与小程序 User 打通（订单归并反写）
+  externalUserId   String?       @unique @map("external_user_id") // 企微好友 external_userid（与 KF openId 同体系）
+  nickname         String?
+  avatarUrl        String?       @map("avatar_url")
+  phone            String?
+  status           ContactStatus @default(ACTIVE)
+  intentLevel      IntentLevel   @default(UNKNOWN) @map("intent_level")
+  utmSource        String?       @map("utm_source")
+  utmMedium        String?       @map("utm_medium")
+  utmCampaign      String?       @map("utm_campaign")
+  utmContent       String?       @map("utm_content")
+  firstActiveAt    DateTime      @default(now()) @map("first_active_at")
+  lastActiveAt     DateTime      @default(now()) @map("last_active_at")
+  convertedAt      DateTime?     @map("converted_at")
+  paidAmountFen    Int?          @map("paid_amount_fen") // 企微侧客户画像口径（有 contactId 的订单累计）
+  ownerEmployeeId  String?       @map("owner_employee_id") // 归属销售（admin 手工维护；任务派单依据）
+  tags             Json          @default("[]") // 语义标签 [{name,source,refId,at}]，双写 SSOT（轻量同步层）
+  profileSummary   String?       @map("profile_summary") @db.Text // 画像段落：自然语言长期记忆（LLM 全量重生成覆盖写）
+  profileUpdatedAt DateTime?     @map("profile_updated_at") // 最近画像生成时间（兼自动更新节流水位）
+  metadata         Json? // 公域订单属性 / 活码归因缓存 / 画像锁定（profileLockedAt）
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
 
   sessions     ConversationSession[]
   orders       Order[]
@@ -638,28 +638,28 @@ model PastedConversation {
 // 对话会话 (ConversationSession)
 // ============================================
 model ConversationSession {
-  id        String              @id @default(cuid())
-  channel   ConversationChannel @default(WECHAT_KF)
-  contactId String?             @map("contact_id") // KF 恒有；MINIAPP v1 不懒建 Contact，恒 null（userId 身份）
-  openKfId  String?             @map("open_kf_id") // KF 专属；MINIAPP 为 null
+  id             String              @id @default(cuid())
+  channel        ConversationChannel @default(WECHAT_KF)
+  contactId      String?             @map("contact_id") // KF 恒有；MINIAPP v1 不懒建 Contact，恒 null（userId 身份）
+  openKfId       String?             @map("open_kf_id") // KF 专属；MINIAPP 为 null
   // 会话寻址键，格式随通道：KF 存量 `${openKfId}:${externalUserId}`（冻结不动）；
   // MINIAPP 新前缀 `ma:u:${userId}`（登录）/ `ma:anon:${anonId}`（未登录）。
   // 新通道必须用 `<channelPrefix>:` 格式，避免与存量无前缀格式碰撞
-  sessionKey   String            @unique @map("session_key")
-  userId       String?           @map("user_id") // MINIAPP 登录态归属（User.id）
-  anonId       String? // MINIAPP 未登录归属（服务端校验格式，sessionId 即 bearer capability）
-  contextRef   Json? // 最近一次页面上下文 {type:'product', slug, productId?, name?, priceFen?}
-  state        SessionState      @default(GREETING)
-  intentLevel  IntentLevel       @default(UNKNOWN) @map("intent_level")
-  turnCount    Int               @default(0) @map("turn_count")
+  sessionKey     String              @unique @map("session_key")
+  userId         String?             @map("user_id") // MINIAPP 登录态归属（User.id）
+  anonId         String? // MINIAPP 未登录归属（服务端校验格式，sessionId 即 bearer capability）
+  contextRef     Json? // 最近一次页面上下文 {type:'product', slug, productId?, name?, priceFen?}
+  state          SessionState        @default(GREETING)
+  intentLevel    IntentLevel         @default(UNKNOWN) @map("intent_level")
+  turnCount      Int                 @default(0) @map("turn_count")
   // 企微客服会话接待状态（service_state 原值：0 未受理 / 1 AI 接待 / 2 待接入池 / 3 人工接待 / 4 已结束）；
   // 回写点：executeAutoReply 状态检查、转接落地、人工无响应回收、session_status_change 事件
-  kfServiceState Int?            @map("kf_service_state")
-  servicerUserId String?         @map("servicer_user_id") // 转接台账：当前接待人员企微 userid（升级转接写入，session_status_change 事件校准）
-  resetAt        DateTime?       @map("reset_at")
-  lastActiveAt   DateTime        @default(now()) @map("last_active_at")
-  createdAt      DateTime        @default(now()) @map("created_at")
-  updatedAt      DateTime        @updatedAt @map("updated_at")
+  kfServiceState Int?                @map("kf_service_state")
+  servicerUserId String?             @map("servicer_user_id") // 转接台账：当前接待人员企微 userid（升级转接写入，session_status_change 事件校准）
+  resetAt        DateTime?           @map("reset_at")
+  lastActiveAt   DateTime            @default(now()) @map("last_active_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
 
   contact  Contact?              @relation(fields: [contactId], references: [id])
   user     User?                 @relation(fields: [userId], references: [id])
@@ -677,26 +677,26 @@ model ConversationSession {
 // 对话消息 (ConversationMessage)
 // ============================================
 model ConversationMessage {
-  id                   String        @id @default(cuid())
-  sessionId            String        @map("session_id")
+  id                   String         @id @default(cuid())
+  sessionId            String         @map("session_id")
   role                 MessageRole
-  type                 MessageType   @default(TEXT)
-  origin               MessageOrigin @default(CUSTOMER)
-  content              String        @db.Text
-  kfMsgId              String?       @unique @map("kf_msg_id")
-  openKfId             String?       @map("open_kf_id")
-  externalUserId       String?       @map("external_user_id")
-  servicerUserId       String?       @map("servicer_user_id")
-  sendTime             DateTime?     @map("send_time")
-  aiIntentLevel        IntentLevel?  @map("ai_intent_level")
-  aiConfidence         Float?        @map("ai_confidence")
+  type                 MessageType    @default(TEXT)
+  origin               MessageOrigin  @default(CUSTOMER)
+  content              String         @db.Text
+  kfMsgId              String?        @unique @map("kf_msg_id")
+  openKfId             String?        @map("open_kf_id")
+  externalUserId       String?        @map("external_user_id")
+  servicerUserId       String?        @map("servicer_user_id")
+  sendTime             DateTime?      @map("send_time")
+  aiIntentLevel        IntentLevel?   @map("ai_intent_level")
+  aiConfidence         Float?         @map("ai_confidence")
   routeIntent          KfRouteIntent? @map("route_intent")
-  sendPaymentCard      Boolean       @default(false) @map("send_payment_card")
-  recommendedProductId String?       @map("recommended_product_id")
-  escalationReason     String?       @map("escalation_reason")
-  internalNote         String?       @map("internal_note") @db.Text
+  sendPaymentCard      Boolean        @default(false) @map("send_payment_card")
+  recommendedProductId String?        @map("recommended_product_id")
+  escalationReason     String?        @map("escalation_reason")
+  internalNote         String?        @map("internal_note") @db.Text
   contextRef           Json? // 本条提问时的页面上下文（审计：此回复由商品 X 页面提问触发）
-  createdAt            DateTime      @default(now()) @map("created_at")
+  createdAt            DateTime       @default(now()) @map("created_at")
 
   session ConversationSession @relation(fields: [sessionId], references: [id])
 
@@ -766,22 +766,22 @@ model Product {
 // 结构对齐 Product（status 三态/软删/sort），但不复用 Product（价格/计费字段不适用）
 // ============================================
 model Gift {
-  id          String     @id @default(cuid())
-  name        String
-  description String?    @db.Text
-  coverImage  String?    @map("cover_image")
-  images      String[]   @default([])
-  category    String? // 展示分类（自由文本）
-  pointsPrice Int        @map("points_price") // 兑换所需积分（正整数）
-  cashPriceFen Int       @default(0) @map("cash_price_fen") // 换购邮费（分）；0 = 纯积分兑换，>0 建单后走 JSAPI 支付该金额
-  stock       Int        @default(0) // 库存；0 = 售罄不可兑换
-  status      GiftStatus @default(DRAFT)
-  sort        Int        @default(0)
-  createdById String?    @map("created_by_id")
-  updatedById String?    @map("updated_by_id")
-  createdAt   DateTime   @default(now()) @map("created_at")
-  updatedAt   DateTime   @updatedAt @map("updated_at")
-  deletedAt   DateTime?  @map("deleted_at")
+  id           String     @id @default(cuid())
+  name         String
+  description  String?    @db.Text
+  coverImage   String?    @map("cover_image")
+  images       String[]   @default([])
+  category     String? // 展示分类（自由文本）
+  pointsPrice  Int        @map("points_price") // 兑换所需积分（正整数）
+  cashPriceFen Int        @default(0) @map("cash_price_fen") // 换购邮费（分）；0 = 纯积分兑换，>0 建单后走 JSAPI 支付该金额
+  stock        Int        @default(0) // 库存；0 = 售罄不可兑换
+  status       GiftStatus @default(DRAFT)
+  sort         Int        @default(0)
+  createdById  String?    @map("created_by_id")
+  updatedById  String?    @map("updated_by_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  deletedAt    DateTime?  @map("deleted_at")
 
   createdBy Admin?  @relation("GiftCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin?  @relation("GiftUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
@@ -828,38 +828,38 @@ model Article {
 // 订单模型 (Order)
 // ============================================
 model Order {
-  id                String      @id @default(cuid())
-  orderNo           String      @unique @map("order_no")
-  source            OrderSource @default(KF_SESSION)
-  contactId         String?     @map("contact_id") // 可空：小程序自主下单无客服 Contact
-  userId            String?     @map("user_id") // 小程序下单用户
-  productId         String?     @map("product_id") // 可空：积分兑换单无现金商品
-  giftId            String?     @map("gift_id") // 积分兑换的礼品
-  couponId          String?     @unique @map("coupon_id") // 兑换卡核销（COUPON_REDEEM 单必填）
-  sessionId         String?     @map("session_id")
-  quantity          Int         @default(1)
-  unitPriceFen      Int         @map("unit_price_fen")
-  totalAmountFen    Int         @map("total_amount_fen")
-  pointsCost        Int?        @map("points_cost") // 积分兑换消耗积分（POINTS_REDEEM 单必填）
-  status            OrderStatus @default(PENDING)
-  addressSnapshot   Json? // 下单时收货地址快照（防地址后续被改）
-  shipCompany       String?     @map("ship_company") // 物流公司名称（展示用，SHIPPED 后填写）
-  shipCompanyCode   String?     @map("ship_company_code") // 微信运力编码 delivery_id（如 ZTO，上报微信用）
-  shipNo            String?     @map("ship_no") // 物流单号
-  shippedAt         DateTime?   @map("shipped_at") // 发货时间
-  wechatShippingUploadedAt DateTime? @map("wechat_shipping_uploaded_at") // 发货信息上报微信成功时间
-  wechatShippingError      String?   @map("wechat_shipping_error") // 上报失败原因（可重试）
-  confirmedAt       DateTime?   @map("confirmed_at") // 确认收货时间
-  expireAt          DateTime?   @map("expire_at") // 支付截止时间（超时关单用）
-  paidAt            DateTime?   @map("paid_at")
-  paidTransactionId String?     @map("paid_transaction_id")
-  refundedAt        DateTime?   @map("refunded_at")
-  refundAmountFen   Int?        @map("refund_amount_fen")
-  refundReason      String?     @map("refund_reason")
-  metadata          Json?
-  createdById       String?     @map("created_by_id")
-  createdAt         DateTime    @default(now()) @map("created_at")
-  updatedAt         DateTime    @updatedAt @map("updated_at")
+  id                       String      @id @default(cuid())
+  orderNo                  String      @unique @map("order_no")
+  source                   OrderSource @default(KF_SESSION)
+  contactId                String?     @map("contact_id") // 可空：小程序自主下单无客服 Contact
+  userId                   String?     @map("user_id") // 小程序下单用户
+  productId                String?     @map("product_id") // 可空：积分兑换单无现金商品
+  giftId                   String?     @map("gift_id") // 积分兑换的礼品
+  couponId                 String?     @unique @map("coupon_id") // 兑换卡核销（COUPON_REDEEM 单必填）
+  sessionId                String?     @map("session_id")
+  quantity                 Int         @default(1)
+  unitPriceFen             Int         @map("unit_price_fen")
+  totalAmountFen           Int         @map("total_amount_fen")
+  pointsCost               Int?        @map("points_cost") // 积分兑换消耗积分（POINTS_REDEEM 单必填）
+  status                   OrderStatus @default(PENDING)
+  addressSnapshot          Json? // 下单时收货地址快照（防地址后续被改）
+  shipCompany              String?     @map("ship_company") // 物流公司名称（展示用，SHIPPED 后填写）
+  shipCompanyCode          String?     @map("ship_company_code") // 微信运力编码 delivery_id（如 ZTO，上报微信用）
+  shipNo                   String?     @map("ship_no") // 物流单号
+  shippedAt                DateTime?   @map("shipped_at") // 发货时间
+  wechatShippingUploadedAt DateTime?   @map("wechat_shipping_uploaded_at") // 发货信息上报微信成功时间
+  wechatShippingError      String?     @map("wechat_shipping_error") // 上报失败原因（可重试）
+  confirmedAt              DateTime?   @map("confirmed_at") // 确认收货时间
+  expireAt                 DateTime?   @map("expire_at") // 支付截止时间（超时关单用）
+  paidAt                   DateTime?   @map("paid_at")
+  paidTransactionId        String?     @map("paid_transaction_id")
+  refundedAt               DateTime?   @map("refunded_at")
+  refundAmountFen          Int?        @map("refund_amount_fen")
+  refundReason             String?     @map("refund_reason")
+  metadata                 Json?
+  createdById              String?     @map("created_by_id")
+  createdAt                DateTime    @default(now()) @map("created_at")
+  updatedAt                DateTime    @updatedAt @map("updated_at")
 
   contact Contact?             @relation(fields: [contactId], references: [id])
   user    User?                @relation(fields: [userId], references: [id])
@@ -893,9 +893,9 @@ model ExternalOrder {
   status                ExternalOrderStatus   @default(PENDING)
 
   // 买家信息（抖店导出手机号必然脱敏，如 138****5678；本期不参与匹配，仅留档）
-  buyerPhone    String?  @map("buyer_phone")
-  phoneMasked   Boolean  @default(false) @map("phone_masked")
-  buyerNickname String?  @map("buyer_nickname")
+  buyerPhone    String? @map("buyer_phone")
+  phoneMasked   Boolean @default(false) @map("phone_masked")
+  buyerNickname String? @map("buyer_nickname")
 
   // 交易信息（抖店金额为元两位小数，入库转分）
   skuCode       String?   @map("sku_code")
@@ -915,8 +915,8 @@ model ExternalOrder {
   importBatchNo String? @map("import_batch_no") // 同一次导入批次号
   metadata      Json? // Excel 原始行关键字段快照（列适配排障用）
 
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   redeemedByUser User? @relation("ExternalOrderRedeemedBy", fields: [redeemedByUserId], references: [id], onDelete: SetNull)
 
@@ -1213,19 +1213,19 @@ model CopilotTask {
 // apiUrl/apiKey/model 三件套一条记录；AI 场景（AgentProfile）引用选择
 // ============================================
 model LlmConfig {
-  id          String   @id @default(cuid())
-  name        String // 展示名，如「DeepSeek 官方」
-  apiUrl      String   @map("api_url") // OpenAI 兼容 base，如 https://api.deepseek.com
-  apiKey      String   @map("api_key")
-  model       String // 默认模型名，如 deepseek-chat
-  enabled     Boolean  @default(true)
-  remark      String?
+  id               String   @id @default(cuid())
+  name             String // 展示名，如「DeepSeek 官方」
+  apiUrl           String   @map("api_url") // OpenAI 兼容 base，如 https://api.deepseek.com
+  apiKey           String   @map("api_key")
+  model            String // 默认模型名，如 deepseek-chat
+  enabled          Boolean  @default(true)
+  remark           String?
   inputPricePer1M  Float?   @map("input_price_per_1m") // 输入单价（元/百万 tokens）；空 = 回退全局兜底键，仅成本归因不参与计费
   outputPricePer1M Float?   @map("output_price_per_1m") // 输出单价（元/百万 tokens）；空 = 回退全局兜底键
-  createdById String?  @map("created_by_id")
-  updatedById String?  @map("updated_by_id")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdById      String?  @map("created_by_id")
+  updatedById      String?  @map("updated_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   createdBy     Admin?         @relation("LlmConfigCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy     Admin?         @relation("LlmConfigUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
@@ -1251,7 +1251,7 @@ model AgentProfile {
   llmTemperature  Float?   @map("llm_temperature") // 空 = 调用方默认
   thinkingEnabled Boolean? @map("thinking_enabled") // 思考开关：null = 跟随模型默认；true = thinking enabled；false = thinking disabled（API: thinking.type）
   llmConfigId     String?  @map("llm_config_id") // 关联 LLM 接入；空 = 用全局 LLM_API_URL/KEY
-  tools           Json?    // 工具白名单 { allow: [工具名] }；空 = 不限（注册表全量）。契约 shared AgentToolsConfigSchema
+  tools           Json? // 工具白名单 { allow: [工具名] }；空 = 不限（注册表全量）。契约 shared AgentToolsConfigSchema
   loopParams      Json?    @map("loop_params") // 工具循环预算覆盖 maxTurns/totalTimeoutMs/turnTimeoutMs；空 = 场景默认。契约 shared AgentLoopParamsSchema
   createdById     String?  @map("created_by_id")
   updatedById     String?  @map("updated_by_id")
@@ -1364,6 +1364,7 @@ enum AgentTriggerSchedule {
   DAILY_04 // 每天 04:00（低峰批处理窗口）
   DAILY_09 // 每天 09:00（早班开始）
   DAILY_21 // 每天 21:00（晚间）
+  ON_EVENT // 事件驱动：统一事件流（Event）到达即评估；next_run_at 置空，定时扫表天然跳过
 }
 
 enum AgentRunStatus {
@@ -1373,21 +1374,22 @@ enum AgentRunStatus {
 }
 
 model AgentTrigger {
-  id        String               @id @default(cuid())
-  name      String // 展示名
-  action    AgentTriggerAction // 动作白名单枚举；创建后不可改（params 形状绑定 action，同 sceneKey 不可改先例）
-  schedule  AgentTriggerSchedule // 受限调度枚举；改动后重算 next_run_at
-  params    Json? // 动作参数（形状随 action，shared CreateAgentTriggerSchema 判别校验）
-  enabled   Boolean              @default(true)
-  lastRunAt DateTime?            @map("last_run_at")
-  nextRunAt DateTime?            @map("next_run_at") // CAS 抢占水位 + 下次执行展示；创建/改 schedule 时重算
-  createdById String?            @map("created_by_id")
-  updatedById String?            @map("updated_by_id")
-  createdAt DateTime             @default(now()) @map("created_at")
-  updatedAt DateTime             @updatedAt @map("updated_at")
+  id          String               @id @default(cuid())
+  name        String // 展示名
+  action      AgentTriggerAction // 动作白名单枚举；创建后不可改（params 形状绑定 action，同 sceneKey 不可改先例）
+  schedule    AgentTriggerSchedule // 受限调度枚举；ON_EVENT=事件驱动（不排程）；改动后重算 next_run_at
+  eventType   String?              @map("event_type") // schedule=ON_EVENT 时必填：匹配的事件 type（目录见 @wesale/shared EVENT_CATALOG）
+  params      Json? // 动作参数（形状随 action，shared CreateAgentTriggerSchema 判别校验）
+  enabled     Boolean              @default(true)
+  lastRunAt   DateTime?            @map("last_run_at")
+  nextRunAt   DateTime?            @map("next_run_at") // CAS 抢占水位 + 下次执行展示；创建/改 schedule 时重算
+  createdById String?              @map("created_by_id")
+  updatedById String?              @map("updated_by_id")
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
 
-  createdBy Admin?      @relation("AgentTriggerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin?      @relation("AgentTriggerUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy Admin?     @relation("AgentTriggerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?     @relation("AgentTriggerUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   runs      AgentRun[]
 
   @@index([enabled, nextRunAt])
@@ -1395,19 +1397,21 @@ model AgentTrigger {
 }
 
 model AgentRun {
-  id         String            @id @default(cuid())
-  triggerId  String?           @map("trigger_id") // 可空：预留手动触发/未来事件触发
+  id         String             @id @default(cuid())
+  triggerId  String?            @map("trigger_id") // 可空：预留手动触发/未来事件触发
+  eventId    String?            @map("event_id") // 事件驱动触发（schedule=ON_EVENT）的来源 Event.id；(trigger_id,event_id) 唯一索引兼作去重键
   action     AgentTriggerAction // 冗余快照（trigger 删除后审计仍可读）
-  status     AgentRunStatus    @default(RUNNING)
-  startedAt  DateTime          @default(now()) @map("started_at")
-  finishedAt DateTime?         @map("finished_at")
-  durationMs Int?              @map("duration_ms")
+  status     AgentRunStatus     @default(RUNNING)
+  startedAt  DateTime           @default(now()) @map("started_at")
+  finishedAt DateTime?          @map("finished_at")
+  durationMs Int?               @map("duration_ms")
   output     Json? // 产出摘要（任务数/画像数/日报 metrics+narrative）；不落任何对外发送凭证
-  error      String?           @db.Text
-  trigger    AgentTrigger?     @relation(fields: [triggerId], references: [id], onDelete: SetNull)
+  error      String?            @db.Text
+  trigger    AgentTrigger?      @relation(fields: [triggerId], references: [id], onDelete: SetNull)
 
   @@index([triggerId, startedAt])
   @@index([status, startedAt])
+  @@unique([triggerId, eventId]) // 同一触发器对同一事件只跑一次（event_id 为空的定时/手动 run 不受约束）
   @@map("agent_runs")
 }
 
@@ -1444,4 +1448,36 @@ model MomentDraft {
   @@index([status])
   @@index([deletedAt])
   @@map("moment_drafts")
+}
+
+// ============================================
+// 统一事件流 (Event) —— vision §4.3 认知层地基：收敛 ConversationMessage / LandingPageView /
+// Order 状态 / SendEvent 四源为统一事件模型 + 订阅机制（backlog V2 #1）。
+// 设计约束：
+// - 只追加事实流，无 FK（LandingPageView 先例）：身份键冗余存储，为 OneID 落地后回填留口；
+// - type/category/source 用 String 而非枚举：类型目录在 @wesale/shared EVENT_CATALOG（zod 校验），
+//   避免每加一个行业事件类型就一次 migration（vision §25 领域可配置）；
+// - payload 存引用（messageId/orderId）+ 小快照，不存全文；
+// - occurredAt（业务发生时间）与 createdAt（入库时间）分开：KF 游标同步会迟到；
+// - dedupeKey 防 KF 重放/支付回调重试造成重复事件。
+// ============================================
+model Event {
+  id             String   @id @default(cuid())
+  type           String // 点分式，如 trade.order_paid；目录见 @wesale/shared EVENT_CATALOG
+  category       String // identity|behavior|trade|conversation|lifecycle|risk|touch
+  contactId      String?  @map("contact_id") // 企微客户 Contact.id（侧边栏/KF 链路可得）
+  userId         String?  @map("user_id") // 小程序商城用户 User.id
+  externalUserId String?  @map("external_user_id") // 企微外部联系人 id
+  sessionId      String?  @map("session_id") // 会话/浏览会话关联
+  source         String // kf|miniapp|mall|copilot|system
+  payload        Json? // 引用 + 小快照；形状随 type，shared EVENT_CATALOG zod 校验
+  dedupeKey      String?  @unique @map("dedupe_key")
+  occurredAt     DateTime @map("occurred_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([contactId, occurredAt])
+  @@index([userId, occurredAt])
+  @@index([type, occurredAt])
+  @@index([occurredAt])
+  @@map("events")
 }

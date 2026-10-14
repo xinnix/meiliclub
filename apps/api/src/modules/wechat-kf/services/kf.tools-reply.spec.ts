@@ -139,6 +139,8 @@ function createService(
     replyActions as any,
     null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
     complianceStub as any, // 主回复路径会跑 check（stub 恒 ok）
+    { emit: vi.fn(async () => null) } as any, // eventService
+    { applyMerge: vi.fn(async () => null), syncKfBatchUnionId: vi.fn(async () => 0) } as any, // oneidMerge
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, kfApiService, prisma, salesLlmService, kfAgentService };

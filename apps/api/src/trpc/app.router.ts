@@ -34,6 +34,8 @@ import { couponRouter } from '../modules/coupon/trpc/coupon.router';
 import { dashboardRouter } from '../modules/dashboard/trpc/dashboard.router';
 import { externalOrderRouter } from '../modules/external-order/trpc/external-order.router';
 import { materialRouter } from '../modules/material/trpc/material.router';
+import { eventRouter } from '../modules/event/trpc/event.router';
+import { oneidRouter } from '../modules/wecom/trpc/oneid.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -69,6 +71,8 @@ export const appRouter = router({
   dashboard: dashboardRouter,
   externalOrder: externalOrderRouter,
   material: materialRouter,
+  event: eventRouter,
+  oneid: oneidRouter,
 });
 
 export type AppRouter = typeof appRouter;

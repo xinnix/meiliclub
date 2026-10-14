@@ -5,6 +5,7 @@ import { randomBytes } from 'crypto';
 import { z } from 'zod';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { WechatService } from '../../wechat/wechat.service';
+import { OneidMergeService } from '../../wecom/services/oneid-merge.service';
 import { SettingsService } from '../../settings/settings.service';
 import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
 
@@ -13,10 +14,12 @@ import { LoginSchema, RegisterSchema, RefreshTokenSchema, User } from '@wesale/s
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly wechatService: WechatService,
+    private readonly oneidMerge: OneidMergeService,
     private readonly settings: SettingsService,
   ) {}
 
@@ -368,10 +371,9 @@ export class AuthService {
   /**
    * 📝 更新用户信息
    */
-  async updateUserProfile(
-    userId: string,
-    data: { nickname?: string; avatar?: string; phone?: string },
-  ) {
+  async updateUserProfile(userId: string, data: { nickname?: string; avatar?: string }) {
+    // 注：phone 不在此写入——手机号唯一可信路径是 bindVerifiedPhone（微信 getPhoneNumber 实名验证），
+    // 自报 phone 会污染 User.phone 并被 OneID phone 匹配通道当成可信标识
     // avatar 入库前剥离本域前缀（REST 直连 PrismaService，不走 extended client 的 file-url 扩展）
     const avatar =
       data.avatar !== undefined
@@ -383,12 +385,24 @@ export class AuthService {
       data: {
         ...(data.nickname && { nickname: data.nickname }),
         ...(avatar && { avatar }),
-        ...(data.phone && { phone: data.phone }),
       },
     });
 
     const { passwordHash: _, ...sanitizedUser } = user;
     return sanitizedUser;
+  }
+
+  /**
+   * 手机号绑定（微信 getPhoneNumber 实名验证后的唯一写入路径）：
+   * 持久化 User.phone + 触发 OneID 手机号归并（fire-and-forget，失败不阻断绑定）。
+   */
+  async bindVerifiedPhone(userId: string, phone: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { phone } });
+    void this.oneidMerge
+      .mergeByPhone(userId, phone)
+      .catch((err: Error) =>
+        this.logger.warn(`OneID 手机号归并失败 user=${userId}: ${err?.message}`),
+      );
   }
 
   /**

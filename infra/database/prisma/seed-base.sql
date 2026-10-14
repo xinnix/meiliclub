@@ -27,7 +27,9 @@ VALUES
   ('p21', 'menu', 'agents', 'Agent 管理菜单'),
   ('p22', 'menu', 'admins', '管理员管理菜单'),
   ('p23', 'menu', 'roles', '角色管理菜单'),
-  ('p24', 'menu', 'wecom', '企业微信菜单')
+  ('p24', 'menu', 'wecom', '企业微信菜单'),
+  -- 统一事件流（vision §4.3，只读查询）
+  ('p25', 'event', 'read', '查看统一事件流')
 ON CONFLICT (resource, action) DO NOTHING;
 
 -- ============================================

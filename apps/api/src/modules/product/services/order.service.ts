@@ -8,6 +8,7 @@ import { PointsService } from '../../points/services/points.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { WechatService } from '../../wechat/wechat.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
+import { EventService } from '../../event/services/event.service';
 
 /** 待支付订单有效期（毫秒）；积分换购单建单时固化到 expireAt（gift.service 引用） */
 export const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -37,8 +38,48 @@ export class OrderService extends BaseService<'order'> {
     private readonly copilotTaskService: CopilotTaskService,
     private readonly wechatService: WechatService,
     private readonly customerProfileService: CustomerProfileService,
+    private readonly eventService: EventService,
   ) {
     super(prisma, 'order');
+  }
+
+  /** 统一事件流打点（vision §4.3）：best-effort、EventService.emit 内部永不抛出，fire-and-forget */
+  private emitTradeEvent(
+    type:
+      | 'trade.order_created'
+      | 'trade.order_paid'
+      | 'trade.order_refunded'
+      | 'trade.order_cancelled',
+    order: {
+      id: string;
+      orderNo: string;
+      totalAmountFen: number;
+      contactId: string | null;
+      userId: string | null;
+      source: string;
+    },
+    extra?: {
+      dedupeKey?: string;
+      occurredAt?: Date;
+      reason?: string;
+      items?: { productId: string; qty: number }[];
+    },
+  ): void {
+    void this.eventService.emit({
+      type,
+      source: order.source === 'KF_SESSION' ? 'kf' : 'mall',
+      contactId: order.contactId ?? undefined,
+      userId: order.userId ?? undefined,
+      dedupeKey: extra?.dedupeKey,
+      occurredAt: extra?.occurredAt,
+      payload: {
+        orderId: order.id,
+        orderNo: order.orderNo,
+        amountFen: order.totalAmountFen,
+        ...(extra?.reason ? { reason: extra.reason } : {}),
+        ...(extra?.items ? { items: extra.items.slice(0, 20) } : {}),
+      },
+    });
   }
 
   /**
@@ -143,7 +184,7 @@ export class OrderService extends BaseService<'order'> {
       });
     });
 
-    return this.model.findUnique({
+    const created = await this.model.findUnique({
       where: { orderNo },
       include: {
         product: true,
@@ -157,6 +198,12 @@ export class OrderService extends BaseService<'order'> {
         },
       },
     });
+    if (created) {
+      this.emitTradeEvent('trade.order_created', created, {
+        items: created.items.map((i) => ({ productId: i.productId, qty: i.quantity })),
+      });
+    }
+    return created;
   }
 
   /**
@@ -216,7 +263,7 @@ export class OrderService extends BaseService<'order'> {
       });
     });
 
-    return this.model.findUnique({
+    const created = await this.model.findUnique({
       where: { orderNo },
       include: {
         product: true,
@@ -229,6 +276,12 @@ export class OrderService extends BaseService<'order'> {
         },
       },
     });
+    if (created) {
+      this.emitTradeEvent('trade.order_created', created, {
+        items: created.items.map((i) => ({ productId: i.productId, qty: i.quantity })),
+      });
+    }
+    return created;
   }
 
   /**
@@ -237,6 +290,7 @@ export class OrderService extends BaseService<'order'> {
    * 已 PAID 的重复回调幂等返回；金额与订单不符时拒绝入账（抛错 → 回调返回 FAIL）。
    */
   async markPaidByOrderNo(orderNo: string, transactionId: string, expectedAmountFen?: number) {
+    let transitioned = false; // 幂等跳过的重复回调不打事件
     const updated = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { orderNo } });
       if (!order) throw new Error('Order not found');
@@ -298,8 +352,16 @@ export class OrderService extends BaseService<'order'> {
         await this.pointsService.earnForOrder(tx, order);
       }
 
+      transitioned = true;
       return updated;
     });
+
+    if (transitioned) {
+      this.emitTradeEvent('trade.order_paid', updated, {
+        dedupeKey: `order-paid:${updated.id}`,
+        occurredAt: updated.paidAt ?? undefined,
+      });
+    }
 
     // 客户画像异步更新（fire-and-forget）：换购/普通现金单经本方法入账；
     // 纯积分/兑换卡单 gift/coupon.service 直建 PAID 不经此路径，由每日 Cron 兜底
@@ -542,7 +604,8 @@ export class OrderService extends BaseService<'order'> {
   }
 
   async handleRefundCallback(orderNo: string) {
-    return this.prisma.$transaction(async (tx) => {
+    let transitioned = false; // 幂等跳过/非 REFUNDING 忽略均不打事件
+    const result = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { orderNo } });
       if (!order) throw new Error('Order not found');
       if (order.status === 'REFUNDED') {
@@ -606,8 +669,17 @@ export class OrderService extends BaseService<'order'> {
         }
       }
 
+      transitioned = true;
       return updated;
     });
+    if (transitioned) {
+      this.emitTradeEvent('trade.order_refunded', result, {
+        dedupeKey: `order-refunded:${result.id}`,
+        occurredAt: result.refundedAt ?? undefined,
+        reason: result.refundReason ?? undefined,
+      });
+    }
+    return result;
   }
 
   /**
@@ -616,7 +688,7 @@ export class OrderService extends BaseService<'order'> {
    * 条件更新守卫：并发支付回调已入账时 count=0 放弃关单。回补库存 + 积分（幂等键同取消退积分）。
    */
   async cancelExpiredRedeemOrder(orderId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order || order.source !== 'POINTS_REDEEM' || order.status !== 'PENDING') return null;
 
@@ -658,5 +730,12 @@ export class OrderService extends BaseService<'order'> {
       this.logger.log(`积分换购单 ${order.orderNo} 超时未支付，已关单并回补积分/库存`);
       return order;
     });
+    if (result) {
+      this.emitTradeEvent('trade.order_cancelled', result, {
+        dedupeKey: `order-cancelled:${result.id}`,
+        reason: '超时未支付，系统自动关闭',
+      });
+    }
+    return result;
   }
 }

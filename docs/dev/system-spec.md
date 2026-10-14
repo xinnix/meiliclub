@@ -9,23 +9,23 @@
 
 > 按 vision §4.1 分层：Identity / Consent / Event / Memory / Intent 属**认知层**；Agent / Trigger / Task / Message 属**执行层**；Order / Product 属**履约**；User 为 OneID 载体。
 
-| 实体          | 关键字段                                                                                                                                                                                                             |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| User          | user_id, one_id, status, created_at                                                                                                                                                                                  |
-| Identity      | identity_id, user_id, type, value, source, verified                                                                                                                                                                  |
-| Consent       | consent_id, user_id, scope, status, granted_at, expires_at, revocable                                                                                                                                                |
-| Event         | event_id, user_id, source, type, payload, timestamp, session_id                                                                                                                                                      |
-| Memory        | memory_id, user_id, type, key, value, confidence, source_event, editable, updated_at                                                                                                                                 |
-| Intent        | intent_id, user_id, type, confidence, evidence, expires_at                                                                                                                                                           |
-| Agent         | agent_id, role, permissions, model, tools, audit_required                                                                                                                                                            |
-| AgentPipeline | scene_key（v1=kf_reception）, steps Json（封闭步骤集+结构不变式）, version, enabled——已实现（2026-10-10，KF 接待管线）                                                                                               |
-| AgentRun      | trigger_id, action, status, started_at, finished_at, duration_ms, output Json, error——只读执行审计（2026-10-12）                                                                                                     |
-| Trigger       | trigger_id, event_condition, state_condition, action, priority——现行实现 AgentTrigger 受限定时（action 白名单枚举 GENERATE_TASK/PROFILE_REFRESH/SUMMARY_REPORT + 受限 schedule + CAS 抢占，2026-10-12；事件触发 V2） |
-| Task          | task_id, trigger_id, agent_id, status, action, audit_log                                                                                                                                                             |
-| Message       | message_id, channel, user_id, content, source, consent_ref                                                                                                                                                           |
-| Conversation  | conversation_id, user_id, advisor_id, channel, archived——现行实现 ConversationSession 已双通道（`channel WECHAT_KF                                                                                                   | MINIAPP`，mall 侧 contactId 可空、userId/anonId/contextRef 归属，2026-10-12） |
-| Order/Product | order_id, user_id, product_id, sku, category, purchased_at                                                                                                                                                           |
-| Advisor       | advisor_id, name, team, clients, permissions                                                                                                                                                                         |
+| 实体          | 关键字段                                                                                                                                                                                                                                      |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| User          | user_id, one_id, status, created_at                                                                                                                                                                                                           |
+| Identity      | identity_id, user_id, type, value, source, verified                                                                                                                                                                                           |
+| Consent       | consent_id, user_id, scope, status, granted_at, expires_at, revocable                                                                                                                                                                         |
+| Event         | event_id, user_id, source, type, payload, timestamp, session_id——已实现统一事件流 `events` 表（2026-10-14，见 §2.3）                                                                                                                          |
+| Memory        | memory_id, user_id, type, key, value, confidence, source_event, editable, updated_at                                                                                                                                                          |
+| Intent        | intent_id, user_id, type, confidence, evidence, expires_at                                                                                                                                                                                    |
+| Agent         | agent_id, role, permissions, model, tools, audit_required                                                                                                                                                                                     |
+| AgentPipeline | scene_key（v1=kf_reception）, steps Json（封闭步骤集+结构不变式）, version, enabled——已实现（2026-10-10，KF 接待管线）                                                                                                                        |
+| AgentRun      | trigger_id, event_id（事件驱动触发溯源 + (trigger_id,event_id) 唯一索引去重，2026-10-14）, action, status, started_at, finished_at, duration_ms, output Json, error——只读执行审计（2026-10-12）                                               |
+| Trigger       | trigger_id, event_condition, state_condition, action, priority——现行实现 AgentTrigger：action 白名单枚举 GENERATE_TASK/PROFILE_REFRESH/SUMMARY_REPORT + 受限 schedule（含 ON_EVENT 事件驱动，2026-10-14）+ CAS 抢占；事件触发已接入统一事件流 |
+| Task          | task_id, trigger_id, agent_id, status, action, audit_log                                                                                                                                                                                      |
+| Message       | message_id, channel, user_id, content, source, consent_ref                                                                                                                                                                                    |
+| Conversation  | conversation_id, user_id, advisor_id, channel, archived——现行实现 ConversationSession 已双通道（`channel WECHAT_KF                                                                                                                            | MINIAPP`，mall 侧 contactId 可空、userId/anonId/contextRef 归属，2026-10-12） |
+| Order/Product | order_id, user_id, product_id, sku, category, purchased_at                                                                                                                                                                                    |
+| Advisor       | advisor_id, name, team, clients, permissions                                                                                                                                                                                                  |
 
 **补充实体（vision §4.3 概念基建，未实现）**：
 
@@ -35,6 +35,23 @@
 | Touch          | touch_id, user_id, channel, content_ref, consent_ref, intent_ref, scheduled_at, sent_at, status——触达须过授权/频率/状态闸门（vision §12） |
 
 ## 二、事件字典（通用 + 行业示例）
+
+> **已实现（2026-10-14，统一事件流 backlog V2 #1）**：四源（ConversationMessage / LandingPageView / Order 状态 / SendEvent）收敛为只追加 `events` 表 + 进程内订阅（`@nestjs/event-emitter`，频道 `event.received`）。类型目录 SSOT 在 `@wesale/shared` `EVENT_CATALOG`（点分式 type → category → payload zod），避免每加一个行业事件就一次 migration（vision §25）。写入红线：`EventService.emit` best-effort 永不抛出；`occurredAt`（业务时间）与 `createdAt`（入库时间）分离；`dedupeKey` 防重放。AgentTrigger `schedule=ON_EVENT` 为首个消费者（事件到达即评估，动作白名单不变）。
+
+### 2.3 已落库事件类型（首批，v1）
+
+| type                          | category     | source 默认 | 触发点                                  |
+| ----------------------------- | ------------ | ----------- | --------------------------------------- |
+| conversation.message_received | conversation | kf          | KF sync 落库后（origin=客户）           |
+| conversation.message_sent     | conversation | kf          | KF sync 落库后（origin=接待人员）       |
+| trade.order_created           | trade        | mall        | createOrder / createMiniappOrder 事务后 |
+| trade.order_paid              | trade        | mall        | 支付回调幂等转换成功后                  |
+| trade.order_refunded          | trade        | mall        | 退款回调幂等转换成功后                  |
+| trade.order_cancelled         | trade        | mall        | 换购单超时关单                          |
+| touch.message_sent            | touch        | copilot     | 侧边栏 SendEvent 上报（人工确认后）     |
+| behavior.page_viewed          | behavior     | landing     | 落地页埋点（匿名，sessionId 串联）      |
+
+注：identity/lifecycle/risk 类尚未产生实际事件（身份融合/生命周期/风险事件 V2+）。
 
 ### 2.1 通用事件类别
 

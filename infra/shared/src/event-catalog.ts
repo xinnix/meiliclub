@@ -1,0 +1,184 @@
+import { z } from 'zod';
+
+// ============================================
+// 统一事件流目录（Event Catalog）—— 前后端共享的事件类型 SSOT
+//
+// vision §4.3 / backlog V2 #1：收敛 ConversationMessage / LandingPageView / Order 状态 /
+// SendEvent 四源为统一事件模型。数据库 events 表的 type/category/source 是 String（非枚举），
+// 校验由本目录的 zod schema 承担，避免每加一个行业事件类型就一次 migration（vision §25）。
+//
+// 约束：payload 只存引用（messageId/orderId）+ 小快照，不存全文；文本快照截断 120 字。
+// ============================================
+
+/** 通用事件类别（system-spec §2.1 六类 + touch 触达类） */
+export const EVENT_CATEGORIES = [
+  'identity',
+  'behavior',
+  'trade',
+  'conversation',
+  'lifecycle',
+  'risk',
+  'touch',
+] as const;
+export type EventCategory = (typeof EVENT_CATEGORIES)[number];
+
+/** 事件来源端 */
+export const EVENT_SOURCES = ['kf', 'miniapp', 'mall', 'copilot', 'landing', 'system'] as const;
+export type EventSource = (typeof EVENT_SOURCES)[number];
+
+export interface EventTypeDef {
+  /** 点分式类型，如 trade.order_paid */
+  type: string;
+  category: EventCategory;
+  /** 默认来源（emit 时可省略，按目录回填） */
+  source: EventSource;
+  description: string;
+  /** payload 形状校验（emit 写入口拦截） */
+  payloadSchema: z.ZodTypeAny;
+}
+
+// ─── payload schemas ────────────────────────────────────────────────
+
+const textPreview = z.string().max(120).optional();
+
+const ConversationMessagePayload = z.object({
+  messageId: z.string(),
+  sessionId: z.string(),
+  msgType: z.string(),
+  textPreview,
+  routeIntent: z.string().optional(),
+  aiIntentLevel: z.string().optional(),
+  origin: z.string().optional(),
+});
+
+const OrderRefPayload = z.object({
+  orderId: z.string(),
+  orderNo: z.string(),
+  amountFen: z.number().int().nonnegative().optional(),
+  reason: z.string().optional(),
+  items: z
+    .array(z.object({ productId: z.string(), qty: z.number().int().positive() }))
+    .max(20)
+    .optional(),
+});
+
+const TouchMessageSentPayload = z.object({
+  sendEventId: z.string(),
+  memberUserId: z.string(),
+  msgType: z.string(),
+  strategy: z.string().optional(),
+  adopted: z.boolean().optional(),
+});
+
+const PageViewedPayload = z.object({
+  path: z.string().max(255),
+  referrer: z.string().max(512).optional(),
+  utmSource: z.string().max(128).optional(),
+  utmMedium: z.string().max(128).optional(),
+  utmCampaign: z.string().max(128).optional(),
+});
+
+// ─── 目录本体 ───────────────────────────────────────────────────────
+
+const defs: EventTypeDef[] = [
+  {
+    type: 'conversation.message_received',
+    category: 'conversation',
+    source: 'kf',
+    description: '客户消息进入微信客服会话（KF 同步落库后打点）',
+    payloadSchema: ConversationMessagePayload,
+  },
+  {
+    type: 'conversation.message_sent',
+    category: 'conversation',
+    source: 'kf',
+    description: '客服/AI 消息发出（KF 链路）',
+    payloadSchema: ConversationMessagePayload,
+  },
+  {
+    type: 'trade.order_created',
+    category: 'trade',
+    source: 'mall',
+    description: '小程序商城订单创建',
+    payloadSchema: OrderRefPayload,
+  },
+  {
+    type: 'trade.order_paid',
+    category: 'trade',
+    source: 'mall',
+    description: '订单支付成功（支付回调确认）',
+    payloadSchema: OrderRefPayload,
+  },
+  {
+    type: 'trade.order_cancelled',
+    category: 'trade',
+    source: 'mall',
+    description: '订单取消/超时关闭（PENDING → CANCELLED，如积分换购超时关单）',
+    payloadSchema: OrderRefPayload,
+  },
+  {
+    type: 'trade.order_refunded',
+    category: 'trade',
+    source: 'mall',
+    description: '订单退款',
+    payloadSchema: OrderRefPayload,
+  },
+  {
+    type: 'touch.message_sent',
+    category: 'touch',
+    source: 'copilot',
+    description: '侧边栏话术/卡片经人工确认后发出（SendEvent 流水双写）',
+    payloadSchema: TouchMessageSentPayload,
+  },
+  {
+    type: 'behavior.page_viewed',
+    category: 'behavior',
+    source: 'landing',
+    description: '落地页浏览（LandingPageView 双写）',
+    payloadSchema: PageViewedPayload,
+  },
+];
+
+export const EVENT_CATALOG: Record<string, EventTypeDef> = Object.fromEntries(
+  defs.map((d) => [d.type, d]),
+);
+
+/** 全部事件类型（Admin 下拉选项等场景） */
+export const EVENT_TYPES = defs.map((d) => d.type);
+
+export function getEventTypeDef(type: string): EventTypeDef | undefined {
+  return EVENT_CATALOG[type];
+}
+
+// ─── emit 入口 schema ───────────────────────────────────────────────
+
+/**
+ * EventService.emit 的输入契约。身份键冗余存储（contactId/userId/externalUserId），
+ * 为 OneID 落地后回填留口；occurredAt 缺省 now（业务发生时间，KF 同步会迟到需显式传）。
+ */
+export const EmitEventSchema = z.object({
+  type: z.string().min(1),
+  source: z.enum(EVENT_SOURCES).optional(),
+  contactId: z.string().optional(),
+  userId: z.string().optional(),
+  externalUserId: z.string().optional(),
+  sessionId: z.string().optional(),
+  payload: z.unknown().optional(),
+  dedupeKey: z.string().max(191).optional(),
+  occurredAt: z.coerce.date().optional(),
+});
+export type EmitEventInput = z.infer<typeof EmitEventSchema>;
+
+/** event.list 查询输入（管理端只读） */
+export const ListEventsSchema = z.object({
+  contactId: z.string().optional(),
+  userId: z.string().optional(),
+  externalUserId: z.string().optional(),
+  type: z.string().optional(),
+  category: z.enum(EVENT_CATEGORIES).optional(),
+  since: z.coerce.date().optional(),
+  until: z.coerce.date().optional(),
+  limit: z.number().int().min(1).max(200).default(50),
+  cursor: z.string().optional(),
+});
+export type ListEventsInput = z.infer<typeof ListEventsSchema>;

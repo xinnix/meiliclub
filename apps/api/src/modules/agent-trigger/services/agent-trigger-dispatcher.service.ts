@@ -1,10 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { OnEvent } from '@nestjs/event-emitter';
 import type { AgentTriggerAction, AgentTriggerSchedule } from '@wesale/shared';
+import type { Event } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { AgentTriggerRunnerService } from './agent-trigger-runner.service';
 import { computeNextRunAt } from './compute-next-run';
+import { EVENT_RECEIVED } from '../../event/services/event.service';
 
 /** dispatcher 消费的触发器最小形状（runTrigger 内复查完整行） */
 interface DueTrigger {
@@ -48,6 +51,47 @@ export class AgentTriggerDispatcherService {
     const trigger = await this.prisma.agentTrigger.findUnique({ where: { id: triggerId } });
     if (!trigger) return;
     await this.executeAndFinalize(trigger, runId);
+  }
+
+  /**
+   * 事件驱动触发（schedule=ON_EVENT，vision §4.3 → §10）：统一事件流到达即评估。
+   * 与定时扫表共用 executeAndFinalize 执行链与 AgentRun 审计壳（含 eventId 来源溯源）。
+   * (triggerId,eventId) 唯一索引兼作去重：同事件对同触发器只跑一次，P2002 静默跳过。
+   * 门控与 dispatch 相同：AGENT_TRIGGER_ENABLED!=='true' 时零动作；动作白名单不变，P1 红线不破。
+   */
+  @OnEvent(EVENT_RECEIVED, { async: true })
+  async dispatchEventDriven(event: Event): Promise<void> {
+    try {
+      if (this.settings.get('AGENT_TRIGGER_ENABLED') !== 'true') return;
+      const triggers = await this.prisma.agentTrigger.findMany({
+        where: { enabled: true, schedule: 'ON_EVENT', eventType: event.type },
+        take: 20,
+      });
+      for (const trigger of triggers) {
+        try {
+          const run = await this.prisma.agentRun.create({
+            data: {
+              triggerId: trigger.id,
+              action: trigger.action,
+              status: 'RUNNING',
+              eventId: event.id,
+            },
+          });
+          await this.prisma.agentTrigger.update({
+            where: { id: trigger.id },
+            data: { lastRunAt: new Date() },
+          });
+          await this.executeAndFinalize(trigger, run.id);
+        } catch (err: any) {
+          // 同 trigger+event 已跑过（唯一索引）→ 静默跳过；其余记日志不中断后续触发器
+          if (err?.code !== 'P2002') {
+            this.logger.warn(`事件触发失败 ${trigger.id} @ ${event.type}: ${err?.message}`);
+          }
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`事件驱动触发评估失败 @ ${event?.type}: ${err?.message}`);
+    }
   }
 
   /** CAS 原子抢占（next_run_at 水位 compare-and-swap）→ 审计行 → 执行 */

@@ -29,7 +29,10 @@ function createOrderService(findUniqueImpl?: (args: any) => Promise<any>, tx?: a
     pointsService as any,
     copilotTaskService as any,
     wechatService as any,
-    { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
+    {
+      scheduleUpdate: vi.fn(async () => ({ updated: true })),
+    } as any,
+    { emit: vi.fn(async () => null) } as any,
   );
   return {
     service,
@@ -98,7 +101,10 @@ describe('OrderService.markPaidByOrderNo', () => {
       pointsService as any,
       { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
       { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
-      { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
+      {
+        scheduleUpdate: vi.fn(async () => ({ updated: true })),
+      } as any,
+      { emit: vi.fn(async () => null) } as any,
     );
 
     const result = await service.markPaidByOrderNo('WS20260908AAAAAA', 'tx123');
@@ -184,7 +190,10 @@ describe('OrderService.markPaidByOrderNo', () => {
       pointsService as any,
       { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
       { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
-      { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
+      {
+        scheduleUpdate: vi.fn(async () => ({ updated: true })),
+      } as any,
+      { emit: vi.fn(async () => null) } as any,
     );
 
     await service.markPaidByOrderNo('WS20260909EEEEEE', 'tx000');
@@ -263,7 +272,10 @@ describe('OrderService.shipOrder', () => {
       { earnForOrder: vi.fn() } as any,
       copilotTaskService as any,
       wechatService as any,
-      { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
+      {
+        scheduleUpdate: vi.fn(async () => ({ updated: true })),
+      } as any,
+      { emit: vi.fn(async () => null) } as any,
     );
     return { service, copilotTaskService };
   }
@@ -513,7 +525,10 @@ describe('OrderService.confirmReceipt', () => {
       { earnForOrder: vi.fn() } as any,
       { createRepurchaseForOrder: vi.fn() } as any,
       wechatService as any,
-      { scheduleUpdate: vi.fn(async () => ({ updated: true })) } as any,
+      {
+        scheduleUpdate: vi.fn(async () => ({ updated: true })),
+      } as any,
+      { emit: vi.fn(async () => null) } as any,
     );
     return { service, wechatService };
   }
@@ -632,6 +647,7 @@ describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => 
         getOrderShippingState: vi.fn(),
       } as any,
       { scheduleUpdate: vi.fn() } as any,
+      { emit: vi.fn(async () => null) } as any,
     );
   }
 
@@ -762,6 +778,7 @@ describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => 
       copilotTaskService as any,
       wechat as any,
       { scheduleUpdate: vi.fn() } as any,
+      { emit: vi.fn(async () => null) } as any,
     );
 
     await service.shipOrder('o1', {
@@ -815,6 +832,7 @@ describe('OrderService 积分换购编排', () => {
           setMsgJumpPath: vi.fn(),
         } as any,
         { scheduleUpdate: vi.fn() } as any,
+        { emit: vi.fn(async () => null) } as any,
       );
       return { service: svc, prisma };
     })();

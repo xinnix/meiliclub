@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { EventService } from '../../event/services/event.service';
 
 export interface SendEventInput {
   externalUserId: string;
@@ -20,7 +21,10 @@ const VALID_STRATEGIES = new Set(['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL']);
 export class SendEventService {
   private readonly logger = new Logger(SendEventService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eventService: EventService,
+  ) {}
 
   async record(input: SendEventInput, member: { userId: string; corpId: string }) {
     // 不信任前端 contactId，按 externalUserId 服务端反查
@@ -46,6 +50,21 @@ export class SendEventService {
     this.logger.log(
       `发送上报: member=${member.userId} contact=${externalContactLabel(contact)} strategy=${event.strategy ?? '-'} adopted=${event.adopted}`,
     );
+    // 统一事件流打点（vision §4.3，best-effort）：SendEvent 是触达类事实的流水源
+    void this.eventService.emit({
+      type: 'touch.message_sent',
+      contactId: contact?.id ?? undefined,
+      externalUserId: input.externalUserId,
+      dedupeKey: `send-event:${event.id}`,
+      occurredAt: event.sentAt,
+      payload: {
+        sendEventId: event.id,
+        memberUserId: member.userId,
+        msgType: event.msgType,
+        strategy: event.strategy ?? undefined,
+        adopted: event.adopted,
+      },
+    });
     return { id: event.id, sentAt: event.sentAt };
   }
 }

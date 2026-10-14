@@ -4,15 +4,17 @@ import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from './wecom-api.service';
 
 /**
- * OneID 归并：unionid 桥接企微 Contact 与小程序 User。
+ * OneID 归并：unionid / 手机号双通道桥接企微 Contact 与小程序 User。
  *
  * 数据通道：
  * - 企微好友：externalcontact/get 返回 external_contact.unionid
- * - KF 访客（未加好友）：kf/customer/batchget 返回 unionid
+ * - KF 访客（未加好友）：kf/customer/batchget 返回 unionid（侧边栏按需单查 + KF sync 批量兜底）
+ * - 手机号：getPhoneNumber 实名授权后按 User.phone 匹配 Contact.phone
  *
  * 归并规则（与 mall.claimOrder / 兑换卡核销一致）：
  * - 仅空写：contact.userId 为 null 才写，OneID 1:1 不覆盖既有关联
- * - unionid 写入幂等（变化时回写，企微侧联系人 unionid 稳定）
+ * - unionid/phone 写入幂等（变化时回写，企微侧联系人 unionid 稳定）
+ * - 换绑不回溯：phone 匹配只在绑定时点发生，后续换绑不解除不重扫（防误合并）
  */
 @Injectable()
 export class OneidMergeService {
@@ -57,6 +59,96 @@ export class OneidMergeService {
     });
     this.logger.log(`OneID 归并: contact=${contactId} ← user=${user.id} (unionid 匹配)`);
     return user.id;
+  }
+
+  /**
+   * 手机号归并通道（getPhoneNumber 实名授权后触发，fire-and-forget）：
+   * ① phone 匹配：Contact.phone 相同且未归并 → 仅空写反写 userId
+   * ② 已关联回填：该 User 已关联的 Contact，phone 为空则补写（只填空不覆盖）
+   * @returns 新归并的 Contact 数
+   */
+  async mergeByPhone(userId: string, phone: string | null | undefined): Promise<number> {
+    if (!userId || !phone) return 0;
+
+    // ① phone 匹配（仅空写；手机号经微信实名验证，仍只信绑定时点）
+    const matched = await this.prisma.contact.updateMany({
+      where: { phone, userId: null },
+      data: { userId },
+    });
+
+    // ② 已关联 Contact 补写 phone（只填空，不覆盖既有值）
+    await this.prisma.contact.updateMany({
+      where: { userId, phone: null },
+      data: { phone },
+    });
+
+    if (matched.count > 0) {
+      this.logger.log(`OneID 手机号归并: user=${userId} 新归并 ${matched.count} 个 Contact`);
+    }
+    return matched.count;
+  }
+
+  /**
+   * KF sync 批量兜底通道（fire-and-forget，AI 自动接待主场景）：
+   * 批内 unionId 缺失的联系人一次 batchget 拉 unionid → 逐个 applyMerge。
+   * 限流三重：只查 unionId IS NULL + 进程内 24h 冷却（取不到的不反复打）+ 单批上限 50。
+   * 单实例部署下进程内冷却即够；多实例化时冷却失效最坏是多几次 API 调用，不影响正确性。
+   * @returns 本次新写入 unionid 的 Contact 数
+   */
+  async syncKfBatchUnionId(externalUserIds: string[]): Promise<number> {
+    const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
+    if (!corpId || !secret || externalUserIds.length === 0) return 0;
+
+    const candidates = await this.prisma.contact.findMany({
+      where: { openId: { in: externalUserIds }, unionId: null },
+      select: { id: true, openId: true },
+      take: 50,
+    });
+    const todo = candidates.filter((c) => this.kfUnionIdCooldownOk(c.openId));
+    if (todo.length === 0) return 0;
+
+    try {
+      const token = await this.wecomApi.getAccessToken(corpId, secret);
+      const data = await this.wecomApi.getKfCustomers(
+        token,
+        todo.map((c) => c.openId),
+      );
+      const unionidByOpenId = new Map<string, string>();
+      for (const item of data?.customer_list ?? []) {
+        if (item?.external_userid && item?.unionid) {
+          unionidByOpenId.set(item.external_userid, item.unionid);
+        }
+      }
+
+      // 请求过的全部进冷却（无论是否取到），防对拿不到 unionid 的访客反复调用
+      for (const c of todo) this.kfUnionIdCooldownSet(c.openId);
+
+      let merged = 0;
+      for (const c of todo) {
+        const unionid = unionidByOpenId.get(c.openId);
+        if (unionid && (await this.applyMerge(c.id, unionid))) merged++;
+      }
+      return merged;
+    } catch (err: any) {
+      this.logger.warn(`KF sync 批量 unionid 获取失败（降级跳过）: ${err?.message}`);
+      return 0;
+    }
+  }
+
+  // ── KF 批量通道进程内冷却（24h）──────────────────────────────
+  private readonly kfCooldownUntil = new Map<string, number>();
+  private static readonly KF_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+  private kfUnionIdCooldownOk(openId: string): boolean {
+    const until = this.kfCooldownUntil.get(openId);
+    return !until || until < Date.now();
+  }
+
+  private kfUnionIdCooldownSet(openId: string): void {
+    // 防无限增长：超 5000 条全量清（冷却场景下重建成本可忽略）
+    if (this.kfCooldownUntil.size > 5000) this.kfCooldownUntil.clear();
+    this.kfCooldownUntil.set(openId, Date.now() + OneidMergeService.KF_COOLDOWN_MS);
   }
 
   /**

@@ -40,6 +40,7 @@ function makeDispatcher(overrides: Record<string, any> = {}) {
       findMany: vi.fn().mockResolvedValue(overrides.due ?? []),
       findUnique: vi.fn().mockResolvedValue(triggerRow),
       updateMany: vi.fn().mockResolvedValue({ count: overrides.claimCount ?? 1 }),
+      update: vi.fn().mockResolvedValue({}),
     },
     agentRun: {
       create: vi.fn().mockResolvedValue({ id: 'run_1' }),
@@ -127,6 +128,65 @@ describe('computeNextRunAt', () => {
     const next = computeNextRunAt('DAILY_21', base);
     expect(next.getDate()).toBe(12);
     expect(next.getHours()).toBe(21);
+  });
+  it('ON_EVENT → null 不排程（事件驱动，由 dispatcher 监听器接管）', () => {
+    expect(computeNextRunAt('ON_EVENT', base)).toBeNull();
+  });
+});
+
+describe('AgentTriggerDispatcherService.dispatchEventDriven（事件驱动触发）', () => {
+  const event = { id: 'evt_1', type: 'trade.order_paid' } as any;
+
+  it('门控关闭 → 零动作', async () => {
+    const { dispatcher, prisma } = makeDispatcher({
+      settings: { AGENT_TRIGGER_ENABLED: undefined },
+    });
+    await dispatcher.dispatchEventDriven(event);
+    expect(prisma.agentTrigger.findMany).not.toHaveBeenCalled();
+  });
+
+  it('匹配 ON_EVENT 触发器 → 建 AgentRun 带 eventId + 执行成功 + lastRunAt 推进', async () => {
+    const { dispatcher, prisma, runner } = makeDispatcher({
+      settings: { AGENT_TRIGGER_ENABLED: 'true' },
+      due: [{ id: 't1', schedule: 'ON_EVENT' } as any],
+    });
+    await dispatcher.dispatchEventDriven(event);
+    expect(prisma.agentTrigger.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          schedule: 'ON_EVENT',
+          eventType: 'trade.order_paid',
+        }),
+      }),
+    );
+    expect(prisma.agentRun.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ triggerId: 't1', eventId: 'evt_1' }),
+      }),
+    );
+    expect(prisma.agentTrigger.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ lastRunAt: expect.any(Date) }) }),
+    );
+    expect(runner.execute).toHaveBeenCalled();
+    expect(prisma.agentRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) }),
+    );
+  });
+
+  it('同 trigger+event 已跑过（P2002）→ 静默跳过不执行', async () => {
+    const { dispatcher, prisma, runner } = makeDispatcher({
+      settings: { AGENT_TRIGGER_ENABLED: 'true' },
+      due: [{ id: 't1', schedule: 'ON_EVENT' } as any],
+    });
+    prisma.agentRun.create.mockRejectedValue(Object.assign(new Error('unique'), { code: 'P2002' }));
+    await dispatcher.dispatchEventDriven(event);
+    expect(runner.execute).not.toHaveBeenCalled();
+  });
+
+  it('无匹配触发器 → 不建 run', async () => {
+    const { dispatcher, prisma } = makeDispatcher({ due: [] });
+    await dispatcher.dispatchEventDriven(event);
+    expect(prisma.agentRun.create).not.toHaveBeenCalled();
   });
 });
 

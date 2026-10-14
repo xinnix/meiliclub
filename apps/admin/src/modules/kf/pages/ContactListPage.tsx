@@ -13,6 +13,15 @@ import { ContactStatusTag, IntentLevelTag } from '../components/SessionStateTag'
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { useTrpcQuery, useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
 
+/** OneID 归并率报表（oneid.stats，unionid + 手机号双通道覆盖水位） */
+interface OneidStats {
+  totalContacts: number;
+  contactsMerged: number;
+  mergeRate: number;
+  contacts: { withUnionid: number; withPhone: number };
+  users: { total: number; withPhone: number; withUnionid: number };
+}
+
 interface Contact {
   id: string;
   openId: string;
@@ -43,6 +52,9 @@ export const ContactListPage = () => {
   const [searchText, setSearchText] = useState('');
   const navigate = useNavigate();
   const { message } = AntApp.useApp();
+
+  // —— OneID 归并率（只读水位）——
+  const oneidStatsQuery = useTrpcQuery<OneidStats>('oneid.stats', {});
 
   // —— 手动打标 ——
   const [taggingContact, setTaggingContact] = useState<Contact | null>(null);
@@ -193,6 +205,26 @@ export const ContactListPage = () => {
       <List>
         <Card>
           <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>客户管理</h1>
+
+          {oneidStatsQuery.data && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message={
+                <span>
+                  OneID 归并率 <b>{oneidStatsQuery.data.mergeRate}%</b>
+                  （已归并 {oneidStatsQuery.data.contactsMerged} /{' '}
+                  {oneidStatsQuery.data.totalContacts}）， unionid 覆盖{' '}
+                  {oneidStatsQuery.data.contacts.withUnionid}、手机号覆盖{' '}
+                  {oneidStatsQuery.data.contacts.withPhone}；可归并用户池：手机号{' '}
+                  {oneidStatsQuery.data.users.withPhone}/{oneidStatsQuery.data.users.total}
+                  。回填存量：
+                  <code>pnpm --filter @wesale/api exec tsx scripts/oneid-backfill.ts</code>
+                </span>
+              }
+            />
+          )}
 
           <Input
             placeholder="搜索昵称、手机号、openId"

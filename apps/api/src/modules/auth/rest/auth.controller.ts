@@ -64,9 +64,14 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async updateCurrentUser(
     @CurrentUser() user: any,
-    @Body() body: { nickname?: string; avatar?: string; phone?: string },
+    @Body() body: { nickname?: string; avatar?: string },
   ) {
-    return this.authService.updateUserProfile(user.id, body);
+    // phone 剥离：手机号只能经微信 getPhoneNumber 实名验证路径写入（bindPhone），
+    // 自报 phone 会污染 User.phone 并被 OneID phone 匹配通道当成可信标识（联系人劫持面）
+    return this.authService.updateUserProfile(user.id, {
+      nickname: body.nickname,
+      avatar: body.avatar,
+    });
   }
 
   /**
@@ -78,7 +83,8 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async getPhoneNumber(@CurrentUser() user: any, @Body('code') code: string) {
     const { phoneNumber } = await this.wechatService.getPhoneNumber(code);
-    await this.authService.updateUserProfile(user.id, { phone: phoneNumber });
+    // 微信实名验证过的手机号：唯一可信写入路径，触达 OneID 手机号归并
+    await this.authService.bindVerifiedPhone(user.id, phoneNumber);
     return { phoneNumber };
   }
 

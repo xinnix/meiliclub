@@ -6,10 +6,11 @@ import {
   ProfileRefreshParamsSchema,
   SummaryReportParamsSchema,
   UpdateAgentTriggerSchema,
+  validateTriggerScheduleEventType,
 } from '@wesale/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
-import { NotFoundBusinessException } from '../../../core/exceptions';
+import { ValidationException, NotFoundBusinessException } from '../../../core/exceptions';
 import { computeNextRunAt } from '../services/compute-next-run';
 import { AgentTriggerDispatcherService } from '../services/agent-trigger-dispatcher.service';
 
@@ -87,11 +88,14 @@ export const agentTriggerRouter = createCrudRouterWithCustom(
       )
       .mutation(async ({ ctx, input }) => {
         const { data } = input;
+        const pairError = validateTriggerScheduleEventType(data.schedule, data.eventType);
+        if (pairError) throw new ValidationException(pairError);
         return ctx.prisma.agentTrigger.create({
           data: {
             name: data.name,
             action: data.action,
             schedule: data.schedule,
+            eventType: data.schedule === 'ON_EVENT' ? data.eventType : null,
             enabled: data.enabled,
             params: (data.params ?? undefined) as never,
             nextRunAt: computeNextRunAt(data.schedule, new Date()),
@@ -122,15 +126,22 @@ export const agentTriggerRouter = createCrudRouterWithCustom(
         if (data.params !== undefined) {
           params = PARAMS_SCHEMAS[existing.action as AgentTriggerAction].parse(data.params);
         }
+        // schedule/eventType 合并后校验配对；schedule 变更时重算 CAS 水位（ON_EVENT → null 退出定时扫表）
+        const mergedSchedule = data.schedule ?? existing.schedule;
+        const mergedEventType =
+          data.eventType !== undefined ? data.eventType || null : (existing.eventType ?? null);
+        const pairError = validateTriggerScheduleEventType(mergedSchedule, mergedEventType);
+        if (pairError) throw new ValidationException(pairError);
         return ctx.prisma.agentTrigger.update({
           where: { id },
           data: {
             ...(data.name !== undefined ? { name: data.name } : {}),
             ...(data.enabled !== undefined ? { enabled: data.enabled } : {}),
+            ...(data.eventType !== undefined ? { eventType: data.eventType || null } : {}),
             ...(data.schedule !== undefined
               ? {
                   schedule: data.schedule,
-                  // 调度变更重算 CAS 水位（旧水位丢弃，下个整点重新起算）
+                  // 调度变更重算 CAS 水位（旧水位丢弃）；ON_EVENT 返回 null，由事件监听器接管
                   nextRunAt: computeNextRunAt(data.schedule, new Date()),
                 }
               : {}),

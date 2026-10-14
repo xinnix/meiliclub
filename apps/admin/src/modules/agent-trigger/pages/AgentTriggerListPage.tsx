@@ -26,6 +26,7 @@ const SCHEDULE_LABELS: Record<string, string> = {
   DAILY_04: '每天 04:00',
   DAILY_09: '每天 09:00',
   DAILY_21: '每天 21:00',
+  ON_EVENT: '事件驱动',
 };
 
 export function AgentTriggerListPage() {

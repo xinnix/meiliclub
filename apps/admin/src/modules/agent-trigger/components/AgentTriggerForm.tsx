@@ -1,5 +1,5 @@
 import { Form, Input, InputNumber, Select, Switch, Typography } from 'antd';
-import { AgentTriggerScheduleSchema } from '@wesale/shared';
+import { AgentTriggerScheduleSchema, EVENT_TYPES } from '@wesale/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 
@@ -22,8 +22,28 @@ const SCHEDULE_OPTIONS = AgentTriggerScheduleSchema.options.map((v) => ({
     DAILY_04: '每天 04:00',
     DAILY_09: '每天 09:00',
     DAILY_21: '每天 21:00',
+    ON_EVENT: '事件驱动',
   }[v],
 }));
+
+const EVENT_TYPE_OPTIONS = EVENT_TYPES.map((t) => ({ value: t, label: t }));
+
+/** 事件驱动调度时的配套字段：选择目录内的事件 type（服务端校验配对） */
+function EventTypeField() {
+  const form = Form.useFormInstance();
+  const schedule = Form.useWatch('schedule', form);
+  if (schedule !== 'ON_EVENT') return null;
+  return (
+    <Form.Item
+      name="eventType"
+      label="触发事件"
+      preserve={false} // 切回定时调度时卸载即清除，避免提交残留 eventType 被服务端拒绝
+      rules={[{ required: true, message: 'ON_EVENT 触发器必须指定事件类型' }]}
+    >
+      <Select options={EVENT_TYPE_OPTIONS} showSearch placeholder="选择统一事件流中的事件类型" />
+    </Form.Item>
+  );
+}
 
 /** params 自定义子表单：Form.useWatch('action') 分派（值与 params 对象互转） */
 function TriggerParamsField() {
@@ -94,9 +114,16 @@ export function AgentTriggerForm({ form, isEdit }: FormProps) {
       label: '调度',
       type: 'custom',
       render: () => (
-        <Form.Item name="schedule" label="调度" rules={[{ required: true, message: '请选择调度' }]}>
-          <Select options={SCHEDULE_OPTIONS} placeholder="受限时段枚举（整点对齐）" />
-        </Form.Item>
+        <>
+          <Form.Item
+            name="schedule"
+            label="调度"
+            rules={[{ required: true, message: '请选择调度' }]}
+          >
+            <Select options={SCHEDULE_OPTIONS} placeholder="受限时段枚举或事件驱动" />
+          </Form.Item>
+          <EventTypeField />
+        </>
       ),
     },
     {

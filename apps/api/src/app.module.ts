@@ -43,6 +43,8 @@ import { AgentPipelineModule } from './modules/agent-pipeline/module';
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { FileStorageService } from './shared/services/file-storage.service';
 import { OrderNoModule } from './common/order-no.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
+import { EventModule } from './modules/event/module';
 
 @Module({
   imports: [
@@ -52,6 +54,9 @@ import { OrderNoModule } from './common/order-no.module';
     ScheduleModule.forRoot(),
     // 订单号生成（全局）：现金订单与积分兑换共用
     OrderNoModule,
+    // 统一事件流（vision §4.3，全局）：EventEmitter=进程内订阅通知层，events 表=真理源
+    EventEmitterModule.forRoot(),
+    EventModule,
     // 平台参数（全局）：SettingsService 提供 DB → env → derived 三层兜底的配置读取，
     // 业务服务显式注入 SettingsService（历史覆盖 ConfigService 的方案已废弃，
     // 见 docs/dev/settings-config-injection-refactor.md）。

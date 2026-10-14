@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EVENT_CATALOG } from './event-catalog.js';
 
 // ============================================
 // Auth Schemas
@@ -1506,7 +1507,13 @@ export const AgentTriggerActionSchema = z.enum([
   'PROFILE_REFRESH',
   'SUMMARY_REPORT',
 ]);
-export const AgentTriggerScheduleSchema = z.enum(['HOURLY', 'DAILY_04', 'DAILY_09', 'DAILY_21']);
+export const AgentTriggerScheduleSchema = z.enum([
+  'HOURLY',
+  'DAILY_04',
+  'DAILY_09',
+  'DAILY_21',
+  'ON_EVENT',
+]);
 export const AgentRunStatusSchema = z.enum(['RUNNING', 'SUCCEEDED', 'FAILED']);
 export type AgentTriggerAction = z.infer<typeof AgentTriggerActionSchema>;
 export type AgentTriggerSchedule = z.infer<typeof AgentTriggerScheduleSchema>;
@@ -1527,36 +1534,54 @@ export const ProfileRefreshParamsSchema = z.object({
 export const SummaryReportParamsSchema = z.object({}).default({});
 
 /** 判别联合：params 形状绑定 action，写入口拦截 */
+const triggerFields = {
+  name: z.string().min(1, '名称不能为空').max(50),
+  schedule: AgentTriggerScheduleSchema,
+  /** schedule=ON_EVENT 时必填：匹配的事件 type（须在 EVENT_CATALOG 内）；其余 schedule 不允许携带 */
+  eventType: z.string().optional(),
+  enabled: z.boolean().optional().default(true),
+};
 export const CreateAgentTriggerSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('GENERATE_TASK'),
-    name: z.string().min(1, '名称不能为空').max(50),
-    schedule: AgentTriggerScheduleSchema,
-    enabled: z.boolean().optional().default(true),
+    ...triggerFields,
     params: GenerateTaskParamsSchema,
   }),
   z.object({
     action: z.literal('PROFILE_REFRESH'),
-    name: z.string().min(1).max(50),
-    schedule: AgentTriggerScheduleSchema,
-    enabled: z.boolean().optional().default(true),
+    ...triggerFields,
     params: ProfileRefreshParamsSchema,
   }),
   z.object({
     action: z.literal('SUMMARY_REPORT'),
-    name: z.string().min(1).max(50),
-    schedule: AgentTriggerScheduleSchema,
-    enabled: z.boolean().optional().default(true),
+    ...triggerFields,
     params: SummaryReportParamsSchema.optional(),
   }),
 ]);
 export type CreateAgentTriggerInput = z.infer<typeof CreateAgentTriggerSchema>;
+
+/**
+ * schedule=ON_EVENT 与 eventType 的配对校验（create/update 共用）。
+ * 返回错误信息或 null（合法）：ON_EVENT 必须携带目录内事件 type；其余 schedule 不允许携带。
+ */
+export function validateTriggerScheduleEventType(
+  schedule: AgentTriggerSchedule,
+  eventType: string | null | undefined,
+): string | null {
+  if (schedule === 'ON_EVENT') {
+    if (!eventType) return 'ON_EVENT 触发器必须指定 eventType';
+    if (!EVENT_CATALOG[eventType]) return `未知事件类型：${eventType}（须在 EVENT_CATALOG 登记）`;
+    return null;
+  }
+  return eventType ? '仅 ON_EVENT 触发器可指定 eventType' : null;
+}
 
 /** action 创建后不可改（params 形状绑定）；params 由 router 读行内 action 后按对应 Schema 复核 */
 export const UpdateAgentTriggerSchema = z.object({
   name: z.string().min(1).max(50).optional(),
   enabled: z.boolean().optional(),
   schedule: AgentTriggerScheduleSchema.optional(),
+  eventType: z.string().optional(),
   params: z.unknown().optional(),
 });
 
@@ -1734,3 +1759,21 @@ export type {
   SaveSettingGroupInput,
   SettingFieldView,
 } from './settings-catalog.js';
+
+// ─── 统一事件流目录（vision §4.3 / backlog V2 #1）───────────────────────────
+export {
+  EVENT_CATEGORIES,
+  EVENT_SOURCES,
+  EVENT_CATALOG,
+  EVENT_TYPES,
+  getEventTypeDef,
+  EmitEventSchema,
+  ListEventsSchema,
+} from './event-catalog.js';
+export type {
+  EventCategory,
+  EventSource,
+  EventTypeDef,
+  EmitEventInput,
+  ListEventsInput,
+} from './event-catalog.js';

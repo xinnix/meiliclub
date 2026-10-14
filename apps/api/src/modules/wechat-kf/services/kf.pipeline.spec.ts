@@ -165,6 +165,8 @@ function createService(
     replyActions as any,
     interpreter as any,
     complianceStub as any, // legacy 路径主回复会跑 check（stub 恒 ok）
+    { emit: vi.fn(async () => null) } as any, // eventService
+    { applyMerge: vi.fn(async () => null), syncKfBatchUnionId: vi.fn(async () => 0) } as any, // oneidMerge
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, kfApiService, prisma, salesLlmService, kfIntentService, escalationRouter };

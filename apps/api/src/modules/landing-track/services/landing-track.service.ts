@@ -1,12 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { EventService } from '../../event/services/event.service';
 import { createHash } from 'crypto';
 
 @Injectable()
 export class LandingTrackService {
   private readonly logger = new Logger(LandingTrackService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // 可选：landing-stats tRPC 路由手动构造本服务（纯读路径），打点仅在 Nest DI 完整注入时生效
+    private readonly eventService?: EventService,
+  ) {}
 
   async recordView(input: {
     path: string;
@@ -31,7 +36,7 @@ export class LandingTrackService {
     const ipHash = input.ip ? this.hashIp(input.ip) : null;
 
     try {
-      await this.prisma.landingPageView.create({
+      const view = await this.prisma.landingPageView.create({
         data: {
           path,
           referrer,
@@ -42,6 +47,19 @@ export class LandingTrackService {
           userAgent,
           ipHash,
         },
+      });
+      // 统一事件流打点（vision §4.3，best-effort）：匿名浏览无身份键，sessionId 串联
+      void this.eventService?.emit({
+        type: 'behavior.page_viewed',
+        sessionId,
+        payload: {
+          path,
+          referrer: referrer ?? undefined,
+          utmSource: utmSource ?? undefined,
+          utmMedium: utmMedium ?? undefined,
+          utmCampaign: utmCampaign ?? undefined,
+        },
+        occurredAt: view.createdAt,
       });
     } catch (err) {
       this.logger.warn(`Failed to record page view: ${(err as Error).message}`);

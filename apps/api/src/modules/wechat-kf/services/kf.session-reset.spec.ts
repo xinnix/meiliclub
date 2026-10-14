@@ -60,6 +60,8 @@ function createService(opts: { existing?: any; inserted?: any[]; ttlMinutes?: st
     null as any, // replyActions（batchPersist 路径不触达出站动作层）
     null as any, // compliance（正常回复无违规词，不触达拦截）
     null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
+    { emit: vi.fn(async () => null) } as any, // eventService
+    { applyMerge: vi.fn(async () => null), syncKfBatchUnionId: vi.fn(async () => 0) } as any, // oneidMerge
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return { service, tx, updatedSession };

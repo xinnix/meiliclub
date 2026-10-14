@@ -4,6 +4,8 @@ import type { KfRouteIntent } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
 import { SettingsService } from '../../settings/settings.service';
+import { EventService } from '../../event/services/event.service';
+import { OneidMergeService } from '../../wecom/services/oneid-merge.service';
 import { WechatKfApiService } from './kf-api.service';
 import { SalesLlmService } from './sales-llm.service';
 import { KfIntentService, KfIntentResult } from './kf-intent.service';
@@ -98,6 +100,8 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly replyActions: KfReplyActionsService,
     private readonly pipelineInterpreter: KfPipelineInterpreter,
     private readonly compliance: KfComplianceService,
+    private readonly eventService: EventService,
+    private readonly oneidMerge: OneidMergeService,
     @Optional() @Inject(CONVERSATION_ENGINE) private readonly engine?: ConversationEngine,
   ) {
     this.engineRef =
@@ -206,6 +210,26 @@ export class WechatKfService implements OnModuleDestroy {
             openKfId,
             result.next_cursor,
           );
+
+          // 统一事件流打点（vision §4.3，best-effort 不阻断同步）：
+          // sync 是 KF 消息的唯一入口漏斗，dedupeKey=kf msgid 防游标重放；仅 origin 3/5，事件消息不入流
+          void this.emitKfMessageEvents(newMsgs).catch((err: Error) =>
+            this.logger.warn(`事件流打点失败（不阻断同步）: ${err?.message}`),
+          );
+
+          // OneID 批量归并（fire-and-forget，best-effort）：本批出现过的访客 unionId 缺失则拉
+          // batchget 补齐归并（AI 自动接待主场景，无销售开侧边栏也能归并）；
+          // 服务内自带三重限流（只查 unionId IS NULL + 进程内 24h 冷却 + 单批 50）
+          const batchExternalIds = [
+            ...new Set(result.msg_list.map((m: KfSyncMsg) => m.external_userid).filter(Boolean)),
+          ] as string[];
+          if (batchExternalIds.length > 0) {
+            void this.oneidMerge
+              .syncKfBatchUnionId(batchExternalIds)
+              .catch((err: Error) =>
+                this.logger.warn(`OneID 批量归并失败（不阻断同步）: ${err?.message}`),
+              );
+          }
 
           // 仅对真正新增的客户文本消息入队防抖自动回复
           const customerMsgs = newMsgs.filter(
@@ -457,6 +481,50 @@ export class WechatKfService implements OnModuleDestroy {
       this.logger.log(`批量持久化完成: ${msgList.length} 条中 ${newSyncMsgs.length} 条为新消息`);
       return newSyncMsgs;
     });
+  }
+
+  /**
+   * 统一事件流打点：把本批真正新落库的 KF 消息双写为 conversation.message_received/sent。
+   * 双写以会话行（含 contactId 冗余身份键）为准；event 类消息（enter_session 等）暂不入流。
+   * 注：AI 回复本地先行持久化（无 kfMsgId），事件以 sync 回捞的企微侧副本为准，避免双计。
+   */
+  private async emitKfMessageEvents(newMsgs: KfSyncMsg[]): Promise<void> {
+    const candidates = newMsgs.filter(
+      (m) => m.msgtype !== 'event' && m.external_userid && (m.origin === 3 || m.origin === 5),
+    );
+    if (candidates.length === 0) return;
+    const persisted = await this.prisma.conversationMessage.findMany({
+      where: { kfMsgId: { in: candidates.map((m) => m.msgid) } },
+      select: {
+        id: true,
+        kfMsgId: true,
+        sessionId: true,
+        externalUserId: true,
+        origin: true,
+        type: true,
+        content: true,
+        sendTime: true,
+        session: { select: { contactId: true } },
+      },
+    });
+    for (const msg of persisted) {
+      await this.eventService.emit({
+        type:
+          msg.origin === 'CUSTOMER' ? 'conversation.message_received' : 'conversation.message_sent',
+        contactId: msg.session?.contactId ?? undefined,
+        externalUserId: msg.externalUserId ?? undefined,
+        sessionId: msg.sessionId,
+        dedupeKey: msg.kfMsgId ? `kf:${msg.kfMsgId}` : undefined,
+        occurredAt: msg.sendTime ?? undefined,
+        payload: {
+          messageId: msg.id,
+          sessionId: msg.sessionId,
+          msgType: msg.type,
+          origin: msg.origin,
+          textPreview: msg.content?.slice(0, 120),
+        },
+      });
+    }
   }
 
   // ─── Redis 防抖自动回复 ────────────────────────────────────
