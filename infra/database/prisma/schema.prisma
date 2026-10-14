@@ -773,6 +773,7 @@ model Gift {
   images      String[]   @default([])
   category    String? // 展示分类（自由文本）
   pointsPrice Int        @map("points_price") // 兑换所需积分（正整数）
+  cashPriceFen Int       @default(0) @map("cash_price_fen") // 换购邮费（分）；0 = 纯积分兑换，>0 建单后走 JSAPI 支付该金额
   stock       Int        @default(0) // 库存；0 = 售罄不可兑换
   status      GiftStatus @default(DRAFT)
   sort        Int        @default(0)

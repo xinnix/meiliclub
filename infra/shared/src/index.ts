@@ -635,6 +635,7 @@ export const CreateGiftSchema = z.object({
   images: z.array(z.string()).optional().default([]),
   category: z.string().optional(),
   pointsPrice: z.number().int().positive('积分价必须为正整数'),
+  cashPriceFen: z.number().int().min(0, '换购邮费不能为负').optional().default(0),
   stock: z.number().int().min(0).optional().default(0),
   status: GiftStatusSchema.optional().default('DRAFT'),
   sort: z.number().int().optional().default(0),
@@ -647,6 +648,7 @@ export const UpdateGiftSchema = z.object({
   images: z.array(z.string()).optional(),
   category: z.string().nullable().optional(),
   pointsPrice: z.number().int().positive().optional(),
+  cashPriceFen: z.number().int().min(0, '换购邮费不能为负').optional(),
   stock: z.number().int().min(0).optional(),
   status: GiftStatusSchema.optional(),
   sort: z.number().int().optional(),
@@ -799,6 +801,8 @@ export const AdjustPointsSchema = z.object({
 /** 小程序核销：输抖音父订单号（抖音 App 订单详情可复制） */
 export const RedeemExternalByOrderNoSchema = z.object({
   parentOrderNo: z.string().trim().min(6, '订单号格式不正确').max(64, '订单号过长'),
+  /** 物料渠道标识（带参小程序码 scene c= 值，仅空写归因到 Contact.metadata.externalOrders.channel） */
+  channel: z.string().trim().max(32).optional(),
 });
 
 /** 导入失败行 */

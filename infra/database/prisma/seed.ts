@@ -298,6 +298,13 @@ async function main() {
       }),
     ),
 
+    // Material（带参小程序码物料，只读工具）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'material', action: 'read' } },
+      update: {},
+      create: { resource: 'material', action: 'read', description: '生成带参小程序码物料' },
+    }),
+
     // AgentProfile CRUD（统一 AI 配置；资源名不可用 'agent'——上方 Dify 清理块会删 resource:'agent'）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -487,6 +494,11 @@ async function main() {
       where: { resource_action: { resource: 'menu', action: 'livecode' } },
       update: {},
       create: { resource: 'menu', action: 'livecode', description: '活码管理菜单' },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'material' } },
+      update: {},
+      create: { resource: 'menu', action: 'material', description: '增长物料菜单' },
     }),
     prisma.permission.upsert({
       where: { resource_action: { resource: 'menu', action: 'employees' } },
