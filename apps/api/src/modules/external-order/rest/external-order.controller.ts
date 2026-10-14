@@ -29,8 +29,8 @@ export class ExternalOrderController {
 
   @Post('redeem')
   async redeem(@CurrentUser('id') userId: string, @Body() body: unknown) {
-    const { parentOrderNo } = parseOrBadRequest(RedeemExternalByOrderNoSchema, body);
-    const result = await this.externalOrderService.redeemByOrderNo(userId, parentOrderNo);
+    const { parentOrderNo, channel } = parseOrBadRequest(RedeemExternalByOrderNoSchema, body);
+    const result = await this.externalOrderService.redeemByOrderNo(userId, parentOrderNo, channel);
     return { success: true, data: result };
   }
 

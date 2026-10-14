@@ -214,13 +214,10 @@ export class WechatService {
    * 文档: https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/qrcode-link/qr-code/getUnlimitedQRCode.html
    *
    * @param sceneId 场景值 ID（最多 32 个可见字符）
-   * @param page 扫码后跳转的页面路径（必须与 app.json 中的路径一致，不带 / 前缀）
+   * @param page 扫码后跳转的页面路径（必须为已发布小程序版本中存在的路径，不带 / 前缀；调用方必须显式给出）
    * @returns 小程序码图片 Buffer
    */
-  async generateMiniProgramCode(
-    sceneId: string,
-    page: string = 'pages/coupon/detail',
-  ): Promise<Buffer> {
+  async generateMiniProgramCode(sceneId: string, page: string): Promise<Buffer> {
     const accessToken = await this.getAccessToken();
 
     // 构建请求参数

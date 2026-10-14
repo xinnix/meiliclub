@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { Prisma } from '@wesale/database';
 import { BaseService } from '../../../common/base.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
@@ -8,8 +9,8 @@ import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { WechatService } from '../../wechat/wechat.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 
-/** 待支付订单有效期（毫秒） */
-const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
+/** 待支付订单有效期（毫秒）；积分换购单建单时固化到 expireAt（gift.service 引用） */
+export const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
 
 /** 多商品合单的商品种数上限（与 shared CreateOrder/CreateMiniappOrderSchema max 对齐） */
 export const MAX_ORDER_ITEMS = 10;
@@ -300,8 +301,8 @@ export class OrderService extends BaseService<'order'> {
       return updated;
     });
 
-    // 客户画像异步更新（fire-and-forget）：仅覆盖现金支付单；
-    // 积分/兑换卡单不走此方法（gift.service 直建 PAID），由每日 Cron 兜底
+    // 客户画像异步更新（fire-and-forget）：换购/普通现金单经本方法入账；
+    // 纯积分/兑换卡单 gift/coupon.service 直建 PAID 不经此路径，由每日 Cron 兜底
     void this.customerProfileService
       .scheduleUpdate({
         contactId: updated.contactId,
@@ -541,40 +542,121 @@ export class OrderService extends BaseService<'order'> {
   }
 
   async handleRefundCallback(orderNo: string) {
-    const order = await this.model.findUnique({ where: { orderNo } });
-    if (!order) throw new Error('Order not found');
-    if (order.status === 'REFUNDED') {
-      this.logger.log(`订单 ${orderNo} 已是 REFUNDED，幂等跳过`);
-      return order;
-    }
-    if (order.status !== 'REFUNDING') {
-      // 微信商户平台手动退款也会回调此 URL，本地非 REFUNDING（如 SHIPPED 在途单）时不无限报错，让微信停止重试
-      this.logger.warn(`订单 ${orderNo} 状态为 ${order.status}，非 REFUNDING，忽略退款回调`);
-      return order;
-    }
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { orderNo } });
+      if (!order) throw new Error('Order not found');
+      if (order.status === 'REFUNDED') {
+        this.logger.log(`订单 ${orderNo} 已是 REFUNDED，幂等跳过`);
+        return order;
+      }
+      if (order.status !== 'REFUNDING') {
+        // 微信商户平台手动退款也会回调此 URL，本地非 REFUNDING（如 SHIPPED 在途单）时不无限报错，让微信停止重试
+        this.logger.warn(`订单 ${orderNo} 状态为 ${order.status}，非 REFUNDING，忽略退款回调`);
+        return order;
+      }
 
-    const updated = await this.model.update({
-      where: { orderNo },
-      data: {
-        status: 'REFUNDED',
-        refundedAt: new Date(),
-      },
+      const updated = await tx.order.update({
+        where: { orderNo },
+        data: {
+          status: 'REFUNDED',
+          refundedAt: new Date(),
+        },
+      });
+
+      if (order.refundAmountFen && order.contactId) {
+        await tx.contact.update({
+          where: { id: order.contactId },
+          data: { paidAmountFen: { decrement: order.refundAmountFen } },
+        });
+      }
+      // 用户侧累计消费对称扣减（等级依据）
+      if (order.refundAmountFen && order.userId) {
+        await tx.user.update({
+          where: { id: order.userId },
+          data: { totalPaidFen: { decrement: order.refundAmountFen } },
+        });
+      }
+
+      // 积分换购单：现金退款成功后回补积分与库存（与退款发起解耦——发起时不动补偿，
+      // 退款 API 失败只需回滚 REFUNDING 状态；补偿幂等键与「取消退积分」共用：
+      // 同一单只会走其中一条路径）。整体事务化：补偿失败即回滚 REFUNDED，等微信重试回调。
+      if (order.source === 'POINTS_REDEEM' && order.giftId) {
+        await tx.gift.updateMany({
+          where: { id: order.giftId },
+          data: { stock: { increment: order.quantity } },
+        });
+        const spendLedger = await tx.pointsLedger.findFirst({
+          where: { refOrderId: order.id, reasonCode: 'ORDER_REDEEM' },
+        });
+        if (spendLedger && spendLedger.userId) {
+          const refundKey = `ORDER_REDEEM_REFUND:${order.id}`;
+          const exists = await tx.pointsLedger.findUnique({
+            where: { idempotencyKey: refundKey },
+          });
+          if (!exists) {
+            await this.pointsService.earn(tx, {
+              userId: spendLedger.userId,
+              delta: -spendLedger.delta,
+              reason: '换购退款退回积分',
+              reasonCode: 'ORDER_REDEEM_REFUND',
+              idempotencyKey: refundKey,
+              refOrderId: order.id,
+            });
+          }
+        }
+      }
+
+      return updated;
     });
+  }
 
-    if (order.refundAmountFen && order.contactId) {
-      await this.prisma.contact.update({
-        where: { id: order.contactId },
-        data: { paidAmountFen: { decrement: order.refundAmountFen } },
-      });
-    }
-    // 用户侧累计消费对称扣减（等级依据）
-    if (order.refundAmountFen && order.userId) {
-      await this.prisma.user.update({
-        where: { id: order.userId },
-        data: { totalPaidFen: { decrement: order.refundAmountFen } },
-      });
-    }
+  /**
+   * 关闭超时未支付的积分换购单（payment 模块 RedeemExpiryService 在确认微信侧未付后调用；
+   * 本类不可引 PaymentModule 否则与 PaymentModule→ProductModule 成环）。
+   * 条件更新守卫：并发支付回调已入账时 count=0 放弃关单。回补库存 + 积分（幂等键同取消退积分）。
+   */
+  async cancelExpiredRedeemOrder(orderId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order || order.source !== 'POINTS_REDEEM' || order.status !== 'PENDING') return null;
 
-    return updated;
+      const meta = (order.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      const closed = await tx.order.updateMany({
+        where: { id: orderId, status: 'PENDING' },
+        data: {
+          status: 'CANCELLED',
+          metadata: { ...meta, cancelReason: '超时未支付，系统自动关闭' },
+        },
+      });
+      if (closed.count === 0) return null;
+
+      if (order.giftId) {
+        await tx.gift.updateMany({
+          where: { id: order.giftId },
+          data: { stock: { increment: order.quantity } },
+        });
+      }
+
+      const spendLedger = await tx.pointsLedger.findFirst({
+        where: { refOrderId: order.id, reasonCode: 'ORDER_REDEEM' },
+      });
+      if (spendLedger && spendLedger.userId) {
+        const refundKey = `ORDER_REDEEM_REFUND:${order.id}`;
+        const exists = await tx.pointsLedger.findUnique({ where: { idempotencyKey: refundKey } });
+        if (!exists) {
+          await this.pointsService.earn(tx, {
+            userId: spendLedger.userId,
+            delta: -spendLedger.delta,
+            reason: '换购超时退回积分',
+            reasonCode: 'ORDER_REDEEM_REFUND',
+            idempotencyKey: refundKey,
+            refOrderId: order.id,
+          });
+        }
+      }
+
+      this.logger.log(`积分换购单 ${order.orderNo} 超时未支付，已关单并回补积分/库存`);
+      return order;
+    });
   }
 }

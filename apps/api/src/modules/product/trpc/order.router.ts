@@ -132,10 +132,16 @@ export const orderRouter = createCrudRouterWithCustom(
         if (!order) throw new NotFoundBusinessException('Order', id, ErrorCodes.ORDER_NOT_FOUND);
         if (order.status !== 'PAID')
           throw new NotFoundBusinessException('Order', id, ErrorCodes.ORDER_INVALID_STATUS);
-        // 积分兑换单无微信支付单，走取消退积分，不能发起微信退款
-        if (order.source === 'POINTS_REDEEM' || order.totalAmountFen === 0) {
-          throw new Error('积分兑换单请使用「取消退积分」，不支持微信退款');
+        // 0 元单无现金可退：纯积分兑换单走取消退积分；兑换卡单本就 0 元
+        if (order.totalAmountFen === 0) {
+          throw new Error(
+            order.source === 'POINTS_REDEEM'
+              ? '积分兑换单请使用「取消退积分」，不支持微信退款'
+              : '0 元订单无现金可退，不支持微信退款',
+          );
         }
+        // 积分换购单（POINTS_REDEEM + totalAmountFen>0）走同一微信原路退款；
+        // 退款成功回调（handleRefundCallback）负责回补积分与库存
 
         // 先落 REFUNDING 状态，再调微信退款 API；API 失败则回滚状态
         const refunding = await getOrderService().markRefunded(

@@ -778,3 +778,148 @@ describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => 
     );
   });
 });
+
+describe('OrderService 积分换购编排', () => {
+  /** 构造换购关单/退款回调所需的 tx mock */
+  function createRedeemTx(order: Record<string, any>) {
+    const tx: any = {
+      order: {
+        findUnique: vi.fn(async () => order),
+        update: vi.fn(async () => ({ ...order, status: 'REFUNDED' })),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+      gift: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      pointsLedger: { findFirst: vi.fn(), findUnique: vi.fn() },
+      user: { update: vi.fn() },
+      contact: { update: vi.fn() },
+    };
+    return tx;
+  }
+
+  function createServiceWithTx(tx: any) {
+    const pointsService = { earnForOrder: vi.fn(), earn: vi.fn(), spend: vi.fn() };
+    const { service, prisma } = (() => {
+      const order = { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() };
+      const prisma: any = {
+        order,
+        $transaction: vi.fn(async (fn: any) => fn(tx)),
+      };
+      const svc = new OrderService(
+        prisma,
+        new OrderNoService(prisma as any),
+        pointsService as any,
+        { createRepurchaseForOrder: vi.fn() } as any,
+        {
+          uploadShippingInfo: vi.fn(),
+          getOrderShippingState: vi.fn(),
+          setMsgJumpPath: vi.fn(),
+        } as any,
+        { scheduleUpdate: vi.fn() } as any,
+      );
+      return { service: svc, prisma };
+    })();
+    return { service, prisma, pointsService };
+  }
+
+  it('cancelExpiredRedeemOrder：PENDING 换购单关单 + 回补库存与积分（幂等键）', async () => {
+    const order = {
+      id: 'o1',
+      orderNo: 'WS1',
+      source: 'POINTS_REDEEM',
+      status: 'PENDING',
+      giftId: 'g1',
+      quantity: 1,
+      metadata: { giftName: '试用装' },
+    };
+    const tx = createRedeemTx(order);
+    tx.pointsLedger.findFirst.mockResolvedValue({ userId: 'u1', delta: -100 });
+    tx.pointsLedger.findUnique.mockResolvedValue(null);
+    const { service, pointsService } = createServiceWithTx(tx);
+
+    await service.cancelExpiredRedeemOrder('o1');
+
+    expect(tx.order.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o1', status: 'PENDING' },
+        data: expect.objectContaining({ status: 'CANCELLED' }),
+      }),
+    );
+    expect(tx.gift.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'g1' }, data: { stock: { increment: 1 } } }),
+    );
+    expect(pointsService.earn).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        userId: 'u1',
+        delta: 100,
+        idempotencyKey: 'ORDER_REDEEM_REFUND:o1',
+        reasonCode: 'ORDER_REDEEM_REFUND',
+      }),
+    );
+  });
+
+  it('cancelExpiredRedeemOrder：非 PENDING/非兑换单直接放弃（并发回调已入账）', async () => {
+    const tx = createRedeemTx({ id: 'o1', source: 'POINTS_REDEEM', status: 'PAID' });
+    const { service } = createServiceWithTx(tx);
+
+    const result = await service.cancelExpiredRedeemOrder('o1');
+
+    expect(result).toBeNull();
+    expect(tx.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('handleRefundCallback：换购单退款成功回调补积分与库存', async () => {
+    const order = {
+      id: 'o1',
+      orderNo: 'WS1',
+      source: 'POINTS_REDEEM',
+      status: 'REFUNDING',
+      refundAmountFen: 990,
+      giftId: 'g1',
+      quantity: 1,
+      contactId: null,
+      userId: 'u1',
+    };
+    const tx = createRedeemTx(order);
+    tx.pointsLedger.findFirst.mockResolvedValue({ userId: 'u1', delta: -100 });
+    tx.pointsLedger.findUnique.mockResolvedValue(null);
+    const { service, pointsService } = createServiceWithTx(tx);
+
+    const updated = await service.handleRefundCallback('WS1');
+
+    expect(updated.status).toBe('REFUNDED');
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'u1' },
+        data: { totalPaidFen: { decrement: 990 } },
+      }),
+    );
+    expect(tx.gift.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { stock: { increment: 1 } } }),
+    );
+    expect(pointsService.earn).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ delta: 100, idempotencyKey: 'ORDER_REDEEM_REFUND:o1' }),
+    );
+  });
+
+  it('handleRefundCallback：普通单退款回调不触发换购补偿', async () => {
+    const order = {
+      id: 'o2',
+      orderNo: 'WS2',
+      source: 'MINIAPP',
+      status: 'REFUNDING',
+      refundAmountFen: 500,
+      giftId: null,
+      contactId: 'c1',
+      userId: 'u1',
+    };
+    const tx = createRedeemTx(order);
+    const { service } = createServiceWithTx(tx);
+
+    await service.handleRefundCallback('WS2');
+
+    expect(tx.gift.updateMany).not.toHaveBeenCalled();
+    expect(tx.pointsLedger.findFirst).not.toHaveBeenCalled();
+  });
+});

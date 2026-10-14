@@ -346,3 +346,47 @@ describe('MallService 支付', () => {
     await expect(ctx.service.prepay('u1', 'WS1')).rejects.toThrow('openid');
   });
 });
+
+describe('MallService.prepay 积分换购单', () => {
+  it('POINTS_REDEEM 单（product null）账单文案回落礼品名，不再 TypeError', async () => {
+    const { service, prisma, order, user, wechatPayService } = createMallService();
+    order.findFirst.mockResolvedValue({
+      id: 'o1',
+      orderNo: 'WS1',
+      status: 'PENDING',
+      totalAmountFen: 990,
+      expireAt: new Date(Date.now() + 60_000),
+      product: null,
+      gift: { name: '试用装' },
+      items: [],
+    });
+    user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
+
+    await service.prepay('u1', 'WS1');
+
+    expect(wechatPayService.createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 990, description: '试用装' }),
+    );
+  });
+
+  it('无商品且无礼品时账单文案兜底「商品」', async () => {
+    const { service, order, user, wechatPayService } = createMallService();
+    order.findFirst.mockResolvedValue({
+      id: 'o1',
+      orderNo: 'WS1',
+      status: 'PENDING',
+      totalAmountFen: 100,
+      expireAt: new Date(Date.now() + 60_000),
+      product: null,
+      gift: null,
+      items: [],
+    });
+    user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
+
+    await service.prepay('u1', 'WS1');
+
+    expect(wechatPayService.createOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ description: '商品' }),
+    );
+  });
+});

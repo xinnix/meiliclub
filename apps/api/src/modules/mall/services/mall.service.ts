@@ -171,6 +171,7 @@ export class MallService {
       where: { orderNo, userId },
       include: {
         product: { select: PRODUCT_CARD_SELECT },
+        gift: { select: { id: true, name: true, coverImage: true } },
         items: {
           include: {
             product: {
@@ -251,6 +252,7 @@ export class MallService {
       where: { orderNo, userId },
       include: {
         product: { select: { name: true } },
+        gift: { select: { name: true } },
         items: { include: { product: { select: { name: true } } } },
       },
     });
@@ -265,12 +267,12 @@ export class MallService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.openid) throw new BadRequestException('缺少微信 openid，无法发起支付');
 
-    // 微信账单文案：多商品取首商品名 + 件数概要
+    // 微信账单文案：多商品取首商品名 + 件数概要；积分换购单回落礼品名（product 为 null）
     const itemNames = order.items.map((i) => i.product?.name).filter((n): n is string => !!n);
     const description =
       itemNames.length > 1
         ? `${itemNames[0]} 等${itemNames.length}件商品`
-        : (itemNames[0] ?? order.product.name);
+        : (itemNames[0] ?? order.product?.name ?? order.gift?.name ?? '商品');
 
     try {
       const prepayId = await this.wechatPayService.createOrder({

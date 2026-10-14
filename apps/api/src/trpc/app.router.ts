@@ -33,6 +33,7 @@ import { llmUsageRouter } from '../modules/llm-trace/trpc/llm-usage.router';
 import { couponRouter } from '../modules/coupon/trpc/coupon.router';
 import { dashboardRouter } from '../modules/dashboard/trpc/dashboard.router';
 import { externalOrderRouter } from '../modules/external-order/trpc/external-order.router';
+import { materialRouter } from '../modules/material/trpc/material.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -67,6 +68,7 @@ export const appRouter = router({
   coupon: couponRouter,
   dashboard: dashboardRouter,
   externalOrder: externalOrderRouter,
+  material: materialRouter,
 });
 
 export type AppRouter = typeof appRouter;

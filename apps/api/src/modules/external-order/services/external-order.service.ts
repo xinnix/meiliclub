@@ -124,7 +124,7 @@ export class ExternalOrderService {
    * 按父订单号核销：抖音 App 订单详情复制的单号。
    * 同父单多行（商品维度导出）一起抢占入账；行级条件更新防并发重复。
    */
-  async redeemByOrderNo(userId: string, parentOrderNo: string) {
+  async redeemByOrderNo(userId: string, parentOrderNo: string, channel?: string) {
     const no = parentOrderNo.trim();
     if (!/^\d{6,64}$/.test(no)) {
       throw new BadRequestException('订单号格式不正确');
@@ -224,7 +224,7 @@ export class ExternalOrderService {
     });
 
     // OneID 归并 + 公域属性 + 画像（fire-and-forget，失败不阻断核销）
-    void this.linkContactAndProfile(userId, result.rows).catch((err: Error) =>
+    void this.linkContactAndProfile(userId, result.rows, channel).catch((err: Error) =>
       this.logger.warn(`公域订单归并失败 user=${userId}: ${err?.message}`),
     );
 
@@ -268,6 +268,7 @@ export class ExternalOrderService {
   private async linkContactAndProfile(
     userId: string,
     rows: { id: string; externalOrderNo: string; skuName: string | null; paidAmountFen: number }[],
+    channel?: string,
   ): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -291,10 +292,17 @@ export class ExternalOrderService {
 
       // 公域属性挂 metadata.externalOrders 子键（不覆盖活码归因/画像锁定等既有键）
       const meta = (contact.metadata as Record<string, unknown> | null) ?? {};
-      const prev = (meta.externalOrders as { count?: number; firstSkuCode?: string } | null) ?? {};
+      const prev =
+        (meta.externalOrders as {
+          count?: number;
+          firstSkuCode?: string;
+          channel?: string;
+        } | null) ?? {};
       const next = {
         count: (prev.count ?? 0) + rows.length,
         firstSkuCode: prev.firstSkuCode ?? rows[0]?.skuName ?? undefined,
+        // 首触渠道归因：首次核销时的物料渠道（带参小程序码 scene），后续核销不覆盖
+        channel: prev.channel ?? channel,
         lastPaidAmountFen: rows.reduce((s, r) => s + r.paidAmountFen, 0),
         lastRedeemAt: now.toISOString(),
       };
