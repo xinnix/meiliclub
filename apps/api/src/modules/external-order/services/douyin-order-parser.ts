@@ -32,23 +32,40 @@ const MAX_ROWS = 5000;
  */
 const COLUMN_DEFS = {
   itemOrderNo: { label: '子订单编号', candidates: ['子订单编号', '子订单号', 'sku订单编号'] },
-  parentOrderNo: { label: '订单编号', candidates: ['订单编号', '订单号', '订单id', 'order_id'] },
+  parentOrderNo: {
+    label: '订单编号',
+    candidates: ['订单编号', '主订单编号', '订单号', '订单id', 'order_id'],
+  },
   phone: {
     label: '手机号',
     candidates: ['收件人手机号', '买家手机号', '收货人手机', '手机号', '电话', 'phone'],
   },
   nickname: {
     label: '买家昵称',
-    candidates: ['买家昵称', '收件人姓名', '收货人', '买家', 'nick_name'],
+    candidates: ['买家昵称', '收件人姓名', '收件人', '收货人', '买家', 'nick_name'],
   },
   skuCode: { label: '商品编号', candidates: ['商品编号', 'sku编号', 'sku_id', '商品id'] },
-  skuName: { label: '商品名称', candidates: ['商品名称', '宝贝标题', '商品标题', 'sku名称'] },
+  skuName: {
+    label: '商品名称',
+    candidates: ['选购商品', '商品名称', '宝贝标题', '商品标题', 'sku名称'],
+  },
   quantity: { label: '数量', candidates: ['数量', '购买数量', '商品数量', '件数'] },
   paidAmount: {
     label: '实付金额',
-    candidates: ['实付金额', '实收金额', '支付金额', '买家实付金额', '付款金额', '实付'],
+    candidates: [
+      '实付金额',
+      '实收金额',
+      '支付金额',
+      '订单应付金额',
+      '买家实付金额',
+      '付款金额',
+      '实付',
+    ],
   },
-  orderedAt: { label: '时间', candidates: ['付款时间', '下单时间', '创建时间'] },
+  orderedAt: {
+    label: '时间',
+    candidates: ['付款时间', '支付完成时间', '订单提交时间', '下单时间', '创建时间'],
+  },
   status: { label: '订单状态', candidates: ['订单状态', '状态'] },
 } as const;
 
@@ -141,8 +158,12 @@ export async function parseDouyinOrders(buffer: Buffer): Promise<DouyinParseResu
     }
     for (const cand of candidates) {
       const target = normalizeHeader(cand);
-      const partial = normalizedHeaders.find((h) => h.text.includes(target));
-      if (partial) return partial.col;
+      const partials = normalizedHeaders.filter((h) => h.text.includes(target));
+      if (partials.length) {
+        // 多个包含命中时取最短表头（与候选最接近），避免误命中
+        // 「福袋采购订单商品名称」这类长前缀派生列
+        return partials.reduce((a, b) => (b.text.length < a.text.length ? b : a)).col;
+      }
     }
     return undefined;
   };

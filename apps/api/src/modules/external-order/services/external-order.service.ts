@@ -64,6 +64,11 @@ export class ExternalOrderService {
         invalidSkipped += 1;
         continue;
       }
+      // 0 元行为赠品/征集权益（抖店订单报表常见「买家秀征集」行），核销 0 积分，不落库
+      if (row.paidAmountFen === 0) {
+        invalidSkipped += 1;
+        continue;
+      }
       if (row.phoneMasked) phoneMaskedCount += 1;
 
       const existing = await this.prisma.externalOrder.findUnique({
