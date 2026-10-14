@@ -723,6 +723,51 @@ export const UpdateKnowledgeNodeSchema = z.object({
 });
 
 // ============================================
+// 领域可配置包（Industry Pack）三件套导入 —— PRD D11 / vision §25
+// product_kb.md（产品知识 → ENTITY 节点）/ objection_rules.md（异议规则 → POLICY 节点）
+// 以 ## 分节：每节首行为标题、其余为正文；persona_prompt.md 整篇写入
+// AgentProfile(kf_reception).personaPrompt，不拆分。
+// mode：replace = 归档该类型现有节点后全量重建（FDE 以 Markdown 为 SSOT）；
+// append = 仅追加。
+// ============================================
+
+export const IndustryPackFileTypeSchema = z.enum([
+  'product_kb',
+  'objection_rules',
+  'persona_prompt',
+]);
+export type IndustryPackFileType = z.infer<typeof IndustryPackFileTypeSchema>;
+
+export const IndustryPackImportModeSchema = z.enum(['replace', 'append']);
+export type IndustryPackImportMode = z.infer<typeof IndustryPackImportModeSchema>;
+
+export const ImportIndustryPackSchema = z.object({
+  fileType: IndustryPackFileTypeSchema,
+  content: z.string().min(1, '内容不能为空').max(400_000),
+  mode: IndustryPackImportModeSchema.default('replace'),
+});
+export type ImportIndustryPackInput = z.infer<typeof ImportIndustryPackSchema>;
+
+export interface IndustryPackImportResult {
+  fileType: IndustryPackFileType;
+  mode: IndustryPackImportMode;
+  /** 解析出的 ## 章节数（含因无正文被跳过的） */
+  sectionsParsed: number;
+  /** 新建知识节点数（persona_prompt 恒为 0，见 personaUpdated） */
+  nodesCreated: number;
+  /** replace 模式归档的旧节点数 */
+  nodesArchived: number;
+  /** 无正文被跳过的章节数 */
+  sectionsSkipped: number;
+  /** 标题/正文超长被截断的章节数（标题>100 / 正文>5000，与知识库字段上限一致） */
+  sectionsTruncated: number;
+  /** persona_prompt：AgentProfile(kf_reception).personaPrompt 已写入 */
+  personaUpdated: boolean;
+  /** 配置了 Embedding 时的建索引统计（未配置时缺省，走纯关键词检索） */
+  embedding?: { embedded: number; failed: number };
+}
+
+// ============================================
 // 专属兑换卡（M4）：0 元一次性兑换权益
 // ============================================
 

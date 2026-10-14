@@ -14,6 +14,7 @@ import { OrderService } from '../product/services/order.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
+import { IndustryContextService } from '../../shared/services/industry-context.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { ToolRegistryService } from '../agent-runtime/services/tool-registry.service';
 import { WechatKfCryptoService } from './services/kf-crypto.service';
@@ -85,6 +86,8 @@ const KF_TOOLS_SETUP: Provider = {
     KfPipelineInterpreter,
     CONVERSATION_ENGINE_PROVIDER,
     AgentResolverService,
+
+    IndustryContextService,
     LlmClientService,
     RedisService,
     { provide: KF_TOOL_REGISTRY, useClass: ToolRegistryService },

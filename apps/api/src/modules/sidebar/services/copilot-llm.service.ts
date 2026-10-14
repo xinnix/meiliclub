@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { CopilotIntentAnalysis } from '@wesale/shared';
 import { parseCopilotIntent } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { IndustryContextService } from '../../../shared/services/industry-context.service';
 import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
@@ -41,6 +42,7 @@ export class CopilotLlmService {
     private readonly settings: SettingsService,
     private readonly productService: ProductService,
     private readonly agentResolver: AgentResolverService,
+    private readonly industryContext: IndustryContextService,
     private readonly llmClient: LlmClientService,
   ) {}
 
@@ -57,6 +59,12 @@ export class CopilotLlmService {
     return persona
       ? `${basePrompt}\n\n## 人设与语气（运营配置，优先遵守）\n${persona}`
       : basePrompt;
+  }
+
+  /** 领域语境叠加段（行业包 INDUSTRY_CONTEXT；未配置不叠加），位于人设层之前 */
+  private withIndustry(basePrompt: string): string {
+    const section = this.industryContext.getSection();
+    return section ? `${basePrompt}\n\n${section}` : basePrompt;
   }
 
   /** 是否已配置 LLM（未配置时上层走降级话术） */
@@ -119,7 +127,7 @@ export class CopilotLlmService {
     // 流式调用无内部超时，跟随调用方 signal（SSE 客户端断开 → abort）
     yield* this.llmClient.chatStream({
       systemPrompt: this.withPersona(
-        this.buildStrategyPrompt(strategy, productsText, knowledgeText),
+        this.withIndustry(this.buildStrategyPrompt(strategy, productsText, knowledgeText)),
         resolved.personaPrompt,
       ),
       userContent: this.describeContext(ctx),
@@ -237,14 +245,16 @@ ${productsText}${knowledgeSection}
     const productsText = await this.loadProductsText();
     const content = await this.llmClient.chat({
       systemPrompt: this.withPersona(
-        isRepurchase
-          ? this.buildRepurchaseFollowupPrompt(productsText, knowledgeText)
-          : this.buildGenericFollowupPrompt(
-              task.title ?? null,
-              task.note ?? null,
-              productsText,
-              knowledgeText,
-            ),
+        this.withIndustry(
+          isRepurchase
+            ? this.buildRepurchaseFollowupPrompt(productsText, knowledgeText)
+            : this.buildGenericFollowupPrompt(
+                task.title ?? null,
+                task.note ?? null,
+                productsText,
+                knowledgeText,
+              ),
+        ),
         resolved.personaPrompt,
       ),
       userContent: [

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { CreateKnowledgeNodeSchema, UpdateKnowledgeNodeSchema } from '@wesale/shared';
+import {
+  CreateKnowledgeNodeSchema,
+  ImportIndustryPackSchema,
+  UpdateKnowledgeNodeSchema,
+} from '@wesale/shared';
 import { router, permissionProcedure, getKnowledgeService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
@@ -112,4 +116,11 @@ export const knowledgeRouter = router({
   rebuildIndex: permissionProcedure('knowledge', 'update').mutation(async () => {
     return getKnowledgeService().rebuildIndex();
   }),
+
+  /** 领域包三件套 Markdown 导入（PRD D11）：product_kb/objection_rules → 知识节点；persona_prompt → KF 接待人设 */
+  importIndustryPack: permissionProcedure('knowledge', 'create')
+    .input(ImportIndustryPackSchema)
+    .mutation(async ({ ctx, input }) => {
+      return getKnowledgeService().importIndustryPack(input, ctx.user?.id);
+    }),
 });

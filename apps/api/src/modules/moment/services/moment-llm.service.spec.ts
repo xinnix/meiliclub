@@ -33,6 +33,7 @@ function createService(
     prisma as any,
     resolver,
     { retrieve: vi.fn().mockResolvedValue([]) } as any,
+    { getSection: () => '' } as any,
     new LlmClientService(settings as any),
   );
   return { service, prisma };
@@ -98,6 +99,7 @@ describe('MomentLlmService.generateCopy', () => {
       prisma as any,
       resolver,
       { retrieve: vi.fn().mockResolvedValue([]) } as any,
+      { getSection: () => '' } as any,
       new LlmClientService(settings as any),
     );
     await expect(service.generateCopy(INPUT)).rejects.toMatchObject({

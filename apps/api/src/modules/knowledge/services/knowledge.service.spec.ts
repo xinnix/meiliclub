@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { KnowledgeService } from './knowledge.service';
+import { KnowledgeService, parseKnowledgeMarkdown } from './knowledge.service';
 
 /**
  * sourceUrl 贯通：检索命中带出条目参考链接、formatForPrompt 附链接行 + 防编造指令、
@@ -86,5 +86,48 @@ describe('KnowledgeService sourceUrl 贯通', () => {
     const { service } = makeDeps([]);
     expect(await service.retrieve('')).toEqual([]);
     expect(await service.retrieve('退货')).toEqual([]);
+  });
+});
+
+describe('parseKnowledgeMarkdown（领域包三件套导入解析）', () => {
+  it('## 分节：首行为标题、其余为正文；首个 ## 前的前言丢弃', () => {
+    const md = [
+      '# 产品手册\n\n这里是前言，应被丢弃。',
+      '## 精华液 A',
+      '主打烟酰胺成分。',
+      '',
+      '适合油皮。',
+      '## 面霜 B',
+      '含神经酰胺。',
+    ].join('\n');
+    const { sections, skipped } = parseKnowledgeMarkdown(md);
+    expect(sections).toEqual([
+      { title: '精华液 A', content: '主打烟酰胺成分。\n\n适合油皮。', truncated: false },
+      { title: '面霜 B', content: '含神经酰胺。', truncated: false },
+    ]);
+    expect(skipped).toBe(0);
+  });
+
+  it('空标题或空正文的节跳过并计数', () => {
+    const md = '## 只有标题没有正文\n\n## \n有正文但标题为空\n## 正常节\n内容';
+    const { sections, skipped } = parseKnowledgeMarkdown(md);
+    expect(sections.map((s) => s.title)).toEqual(['正常节']);
+    expect(skipped).toBe(2);
+  });
+
+  it('### 更深层级留在正文内；超长截断并标记', () => {
+    const long = 'x'.repeat(5001);
+    const md = `## 产品 A\n### 成分表\n水、甘油\n${long}`;
+    const { sections } = parseKnowledgeMarkdown(md);
+    expect(sections).toHaveLength(1);
+    expect(sections[0].content.startsWith('### 成分表')).toBe(true);
+    expect(sections[0].content.length).toBe(5000);
+    expect(sections[0].truncated).toBe(true);
+  });
+
+  it('CRLF 换行与结尾无换行均正常解析', () => {
+    const { sections } = parseKnowledgeMarkdown('## 节一\r\n正文\r\n\r\n## 节二\r\n内容二');
+    expect(sections.map((s) => s.title)).toEqual(['节一', '节二']);
+    expect(sections[1].content).toBe('内容二');
   });
 });

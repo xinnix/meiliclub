@@ -669,6 +669,31 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     ],
   },
   {
+    key: 'industry',
+    label: '领域包（Industry Pack）',
+    description:
+      '行业领域语境：FDE 现场配置，注入 AI 生成场景的提示词分层（骨架 → 领域语境 → 知识检索 → 人设）',
+    fields: [
+      {
+        key: 'INDUSTRY_KEY',
+        label: '领域标识',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '行业标识（如 beauty / apparel / snack），供报表与模板钩子区分行业；留空表示未配置领域包',
+        placeholder: 'beauty',
+      },
+      {
+        key: 'INDUSTRY_CONTEXT',
+        label: '领域语境段',
+        type: 'textarea',
+        isSecret: false,
+        optional: true,
+        help: '行业语境要点（行业话术、场景意识、禁忌提醒），配置后注入客服接待 / 商城导购 / 侧边栏话术 / 朋友圈文案的 AI 提示词，与知识库检索、场景人设叠加生效',
+      },
+    ],
+  },
+  {
     key: 'lifecycle',
     label: '生命周期任务',
     description: '订单履约后自动生成销售跟进任务（侧边栏「待跟进」置顶提醒）',

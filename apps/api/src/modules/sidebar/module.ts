@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { RedisService } from '../../shared/services/redis.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
+import { IndustryContextService } from '../../shared/services/industry-context.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { ProductModule } from '../product/module';
 import { KnowledgeModule } from '../knowledge/module';
@@ -42,6 +43,8 @@ import { SidebarTaskService } from './services/sidebar-task.service';
     SidebarCouponService,
     SidebarTaskService,
     AgentResolverService,
+
+    IndustryContextService,
     LlmClientService,
     RedisService,
   ],

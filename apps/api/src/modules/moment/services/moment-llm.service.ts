@@ -4,6 +4,7 @@ import { parseMomentCopyVariants } from '@wesale/shared';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { IndustryContextService } from '../../../shared/services/industry-context.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 
@@ -20,6 +21,7 @@ export class MomentLlmService {
     private readonly prisma: PrismaService,
     private readonly agentResolver: AgentResolverService,
     private readonly knowledgeService: KnowledgeService,
+    private readonly industryContext: IndustryContextService,
     private readonly llmClient: LlmClientService,
   ) {}
 
@@ -28,6 +30,12 @@ export class MomentLlmService {
     return persona
       ? `${basePrompt}\n\n## 人设与语气（运营配置，优先遵守）\n${persona}`
       : basePrompt;
+  }
+
+  /** 领域语境叠加段（行业包 INDUSTRY_CONTEXT；未配置不叠加），位于人设层之前 */
+  private withIndustry(basePrompt: string): string {
+    const section = this.industryContext.getSection();
+    return section ? `${basePrompt}\n\n${section}` : basePrompt;
   }
 
   async generateCopy(input: GenerateMomentCopyInput): Promise<MomentCopyVariants> {
@@ -58,7 +66,7 @@ export class MomentLlmService {
           {
             role: 'system',
             content: this.withPersona(
-              this.buildPrompt(productText, knowledgeText),
+              this.withIndustry(this.buildPrompt(productText, knowledgeText)),
               resolved.personaPrompt,
             ),
           },

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { FileStorageService } from '../../shared/services/file-storage.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
+import { IndustryContextService } from '../../shared/services/industry-context.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { KnowledgeModule } from '../knowledge/module';
 import { WecomModule } from '../wecom/module';
@@ -21,6 +22,8 @@ import { MomentPublishService } from './services/moment-publish.service';
     MomentLlmService,
     MomentPublishService,
     AgentResolverService,
+
+    IndustryContextService,
     LlmClientService,
     RedisService,
     FileStorageService,

@@ -6,6 +6,7 @@ import { PointsModule } from '../points/module';
 import { PointsService } from '../points/services/points.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
+import { IndustryContextService } from '../../shared/services/industry-context.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { ToolRegistryService } from '../agent-runtime/services/tool-registry.service';
 import { MALL_TOOL_REGISTRY } from './assistant.tokens';
@@ -40,6 +41,8 @@ const MALL_TOOLS_SETUP: Provider = {
     ProductContextProvider,
     MallAssistantService,
     AgentResolverService,
+
+    IndustryContextService,
     LlmClientService,
     { provide: MALL_TOOL_REGISTRY, useClass: ToolRegistryService },
     MALL_TOOLS_SETUP,

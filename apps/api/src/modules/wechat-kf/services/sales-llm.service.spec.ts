@@ -28,6 +28,7 @@ function createService(overrides: Record<string, any> = {}) {
       settings as any,
       productService as any,
       agentResolver,
+      { getSection: () => '' } as any,
       new LlmClientService(settings as any),
     ),
     prisma,

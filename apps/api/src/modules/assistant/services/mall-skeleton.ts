@@ -18,17 +18,20 @@ export function buildMallSkeleton(ctx: {
   productsText: string;
   knowledgeSection?: string;
   productSection?: string;
+  /** 领域语境段（行业包 INDUSTRY_CONTEXT，自带标题；层序：骨架 → 领域语境 → 知识检索） */
+  industrySection?: string;
 }): string {
   const knowledgeSection = ctx.knowledgeSection ? `\n${ctx.knowledgeSection}\n` : '';
   const productSection = ctx.productSection
     ? `\n## 用户当前浏览的商品（优先解答与该商品相关的问题）\n${ctx.productSection}\n`
     : '';
+  const industrySection = ctx.industrySection ? `\n${ctx.industrySection}\n` : '';
 
   return `你是小程序商城的 AI 导购助手，帮助用户了解商品、解答使用问题并引导购买。
 
 ## 可推荐的产品
 ${ctx.productsText}
-${knowledgeSection}${productSection}
+${industrySection}${knowledgeSection}${productSection}
 ## 当前会话状态
 - 状态: ${ctx.sessionState}
 - 用户意向: ${ctx.intentLevel}

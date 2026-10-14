@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { ImportIndustryPackInput, IndustryPackImportResult } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EmbeddingService } from './embedding.service';
 import { cosine, fuse, KEYWORD_FLOOR, keywordScore } from './knowledge-score';
@@ -208,4 +209,154 @@ export class KnowledgeService {
     ].join('\n');
     return section.length > PROMPT_SECTION_MAX ? section.slice(0, PROMPT_SECTION_MAX) : section;
   }
+
+  /**
+   * 领域包三件套导入（PRD D11 / vision §25）：product_kb / objection_rules →
+   * 知识节点（## 分节，replace 归档旧节点后全量重建、append 追加）；
+   * persona_prompt → AgentProfile(kf_reception).personaPrompt 整篇写入。
+   * 配置了 Embedding 时导入即重建向量索引（FDE 一步到位），未配置走纯关键词。
+   */
+  async importIndustryPack(
+    input: ImportIndustryPackInput,
+    adminId?: string,
+  ): Promise<IndustryPackImportResult> {
+    const { fileType, mode } = input;
+
+    if (fileType === 'persona_prompt') {
+      const personaPrompt = input.content.trim();
+      await this.prisma.agentProfile.upsert({
+        where: { sceneKey: 'kf_reception' },
+        update: { personaPrompt, updatedById: adminId },
+        create: {
+          sceneKey: 'kf_reception',
+          name: '客服接待人设',
+          enabled: true,
+          personaPrompt,
+          createdById: adminId,
+          updatedById: adminId,
+        },
+      });
+      return {
+        fileType,
+        mode,
+        sectionsParsed: 1,
+        nodesCreated: 0,
+        nodesArchived: 0,
+        sectionsSkipped: 0,
+        sectionsTruncated: 0,
+        personaUpdated: true,
+      };
+    }
+
+    const nodeType = fileType === 'product_kb' ? 'ENTITY' : 'POLICY';
+    const { sections, skipped } = parseKnowledgeMarkdown(input.content);
+    if (sections.length === 0) {
+      throw new Error('未解析到任何 ## 章节或章节均无正文：每个 ## 标题下需有正文内容');
+    }
+
+    // 软删旧节点 + 全量重建必须同一事务：否则 createMany 失败时旧节点已被归档，
+    // 该类型知识全量清空（列表以 deletedAt 过滤，UI 无法恢复）
+    const nodesArchived = await this.prisma.$transaction(async (tx) => {
+      let archived = 0;
+      if (mode === 'replace') {
+        const res = await tx.knowledgeNode.updateMany({
+          where: { nodeType, deletedAt: null },
+          data: { deletedAt: new Date() },
+        });
+        archived = res.count;
+      }
+
+      await tx.knowledgeNode.createMany({
+        data: sections.map((s, i) => ({
+          nodeType,
+          title: s.title,
+          content: s.content,
+          status: 'ACTIVE',
+          sort: i,
+          createdById: adminId,
+          updatedById: adminId,
+        })),
+      });
+      return archived;
+    });
+    this.invalidate();
+
+    // 配置了向量检索时导入即建索引；未配置静默跳过（关键词检索仍可用）
+    let embedding: IndustryPackImportResult['embedding'];
+    if (this.embedding.isConfigured()) {
+      const r = await this.rebuildIndex();
+      embedding = { embedded: r.embedded, failed: r.failed };
+    }
+
+    return {
+      fileType,
+      mode,
+      sectionsParsed: sections.length + skipped,
+      nodesCreated: sections.length,
+      nodesArchived,
+      sectionsSkipped: skipped,
+      sectionsTruncated: sections.filter((s) => s.truncated).length,
+      personaUpdated: false,
+      embedding,
+    };
+  }
+}
+
+// ─── 领域包 Markdown 解析（纯函数，可单测） ──────────────────
+
+export interface ParsedKnowledgeSection {
+  title: string;
+  content: string;
+  /** 标题>100 / 正文>5000 被截断（与知识库字段上限一致） */
+  truncated: boolean;
+}
+
+const TITLE_MAX = 100;
+const CONTENT_MAX = 5000;
+
+function finalizeSection(title: string, content: string): ParsedKnowledgeSection {
+  const truncated = title.length > TITLE_MAX || content.length > CONTENT_MAX;
+  return {
+    title: title.slice(0, TITLE_MAX),
+    content: content.slice(0, CONTENT_MAX),
+    truncated,
+  };
+}
+
+/**
+ * ## H2 分节解析：首个 ## 之前的前言丢弃；每节首行为标题、其余为正文；
+ * 标题为空或正文为空的节跳过（计入 skipped）。### 及更深层级留在正文内。
+ */
+export function parseKnowledgeMarkdown(content: string): {
+  sections: ParsedKnowledgeSection[];
+  skipped: number;
+} {
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const sections: ParsedKnowledgeSection[] = [];
+  let skipped = 0;
+  let current: { title: string; body: string[] } | null = null;
+
+  const flush = () => {
+    if (!current) return;
+    const body = current.body.join('\n').trim();
+    if (current.title && body) {
+      sections.push(finalizeSection(current.title, body));
+    } else {
+      skipped++;
+    }
+    current = null;
+  };
+
+  for (const line of lines) {
+    const m = line.match(/^##\s+(.*)$/);
+    if (m) {
+      flush();
+      current = { title: m[1].trim(), body: [] };
+    } else if (current) {
+      current.body.push(line);
+    }
+  }
+  flush();
+
+  return { sections, skipped };
 }

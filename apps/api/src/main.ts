@@ -98,7 +98,7 @@ async function bootstrap() {
     origin: corsOrigin === '*' ? true : corsOrigin.split(','),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID', 'x-anon-id'],
   });
 
   // Body size limit + raw body capture for WeChat callbacks (XML body)

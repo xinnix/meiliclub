@@ -3,6 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import type { SalesLlmResponse } from '@wesale/shared';
 import { parseSalesLlmResponse } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { IndustryContextService } from '../../../shared/services/industry-context.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import type { LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
@@ -26,13 +27,10 @@ export interface SalesLlmContext {
   trace?: LlmTraceMeta;
 }
 
-// ─── Demo 产品（MVP） ─────────────────────────────────────
-// 已替换为动态产品加载，以下仅作 fallback
-const FALLBACK_PRODUCTS = `
-- SKU001: "智能净水器 Pro" - 六级过滤，直饮级净水。价格：1299元。
-- SKU002: "便携式空气净化器" - 桌面级净化，静音运行。价格：599元。
-- SKU003: "智能体脂秤" - 14项身体指标监测。价格：299元。
-`;
+// ─── 商品目录兜底（领域中性） ─────────────────────────────
+// 商品加载失败时不得编造产品/价格（领域残留审查项，vision §25.6）
+const FALLBACK_PRODUCTS =
+  '（商品目录暂不可用——请告知客户商品信息稍后提供，严禁编造产品、价格或功效）';
 
 // ─── Service ──────────────────────────────────────────────
 
@@ -43,6 +41,7 @@ export class SalesLlmService {
     private readonly settings: SettingsService,
     private readonly productService: ProductService,
     private readonly agentResolver: AgentResolverService,
+    private readonly industryContext: IndustryContextService,
     private readonly llmClient: LlmClientService,
   ) {}
 
@@ -114,6 +113,9 @@ export class SalesLlmService {
     }
 
     const knowledgeSection = ctx.knowledgeRefs ? `\n${ctx.knowledgeRefs}\n` : '';
+    // 领域语境段（行业包 INDUSTRY_CONTEXT；层序：骨架 → 领域语境 → 知识检索 → 画像 → 人设）
+    const industryRaw = this.industryContext.getSection();
+    const industrySection = industryRaw ? `\n${industryRaw}\n` : '';
     // 客户画像段（长期记忆）：空/缺省时为空串，prompt 其余部分逐字节不变（向后兼容）
     const profileSection = ctx.profileSummary?.trim()
       ? `\n## 客户画像（长期记忆，越近的事件权重越大；回答偏好/禁忌/历史消费类问题时优先参考）\n${ctx.profileSummary.trim()}\n`
@@ -123,7 +125,7 @@ export class SalesLlmService {
 
 ## 可推荐的产品
 ${productsText}
-${knowledgeSection}${profileSection}
+${industrySection}${knowledgeSection}${profileSection}
 ## 当前会话状态
 - 状态: ${ctx.sessionState}
 - 客户意向: ${ctx.intentLevel}

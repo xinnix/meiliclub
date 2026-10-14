@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { SalesLlmResponse } from '@wesale/shared';
 import { parseSalesLlmResponse } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { IndustryContextService } from '../../../shared/services/industry-context.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
@@ -9,11 +10,9 @@ import { validateSessionTransition } from '../../conversation/services/conversat
 import type { GenerationContext } from '../../conversation/types';
 import { buildMallSkeleton } from './mall-skeleton';
 
-const FALLBACK_PRODUCTS = `
-- SKU001: "智能净水器 Pro" - 六级过滤，直饮级净水。价格：1299元。
-- SKU002: "便携式空气净化器" - 桌面级净化，静音运行。价格：599元。
-- SKU003: "智能体脂秤" - 14项身体指标监测。价格：299元。
-`;
+// 商品目录兜底（领域中性）：加载失败时不得编造产品/价格（领域残留审查项，vision §25.6）
+const FALLBACK_PRODUCTS =
+  '（商品目录暂不可用——请告知用户商品信息稍后提供，严禁编造商品、价格或功效）';
 
 /**
  * mall 导购 LLM 内核（ConversationKernel 的 mall 实现）：mall 骨架 + mall_assistant 场景解析。
@@ -25,6 +24,7 @@ export class MallLlmKernel {
     private readonly settings: SettingsService,
     private readonly productService: ProductService,
     private readonly agentResolver: AgentResolverService,
+    private readonly industryContext: IndustryContextService,
     private readonly llmClient: LlmClientService,
   ) {}
 
@@ -77,6 +77,7 @@ export class MallLlmKernel {
       productsText,
       knowledgeSection: ctx.knowledgeRefs,
       productSection: ctx.extraContext,
+      industrySection: this.industryContext.getSection() || undefined,
     });
 
     const p = profile;

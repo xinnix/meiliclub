@@ -31,7 +31,13 @@ const prismaMock = {
 /** 构造：resolver 与被测服务共享同一组 prisma/settings mock（LLM 请求经真实 LlmClientService 发出，stub global.fetch 在 wire 层断言） */
 function createService(prisma: any = prismaMock, settings: any = config) {
   const resolver = new AgentResolverService(prisma, settings);
-  return new CopilotLlmService(settings, productService, resolver, new LlmClientService(settings));
+  return new CopilotLlmService(
+    settings,
+    productService,
+    resolver,
+    { getSection: () => '' } as any,
+    new LlmClientService(settings),
+  );
 }
 
 const ctx: CopilotContext = {
