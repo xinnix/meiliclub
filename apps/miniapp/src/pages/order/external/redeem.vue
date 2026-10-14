@@ -4,10 +4,12 @@ import type {
   ExternalOrderRedeemResult,
   ExternalOrderRow,
 } from '@/api/external-order'
-import { onShow } from '@dcloudio/uni-app'
+import type { StaffMember } from '@/api/staff'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { authApi } from '@/api/auth'
 import { externalOrderApi } from '@/api/external-order'
+import { staffApi } from '@/api/staff'
 import AppNavBar from '@/components/AppNavBar.vue'
 
 definePage({
@@ -37,6 +39,24 @@ const totalPaidYuan = computed(() => {
 
 onShow(() => {
   reloadRecords()
+})
+
+// ─── 带参小程序码渠道归因（包裹卡物料 scene=c=<campaign>）──────
+const STORAGE_WX_CHANNEL = 'wx_channel'
+const activeChannel = ref('')
+
+onLoad((options: any) => {
+  // scene 为 URL 编码的 k=v&k=v；也兼容普通分享链接的 ?channel= 查询参数
+  const rawScene = options?.scene ? decodeURIComponent(options.scene) : ''
+  const sceneChannel = rawScene.split('&').reduce<string | null>((found, kv) => {
+    const [k, v] = kv.split('=')
+    return !found && k === 'c' && v ? v : found
+  }, null)
+  const stored = uni.getStorageSync(STORAGE_WX_CHANNEL)
+  activeChannel.value = String(sceneChannel || options?.channel || stored || '')
+  if (activeChannel.value) {
+    uni.setStorageSync(STORAGE_WX_CHANNEL, activeChannel.value)
+  }
 })
 
 function reloadRecords() {
@@ -69,14 +89,33 @@ function loadMoreRecords() {
   }
 }
 
+// ─── 顾问加粉引导（mvp 步骤 1→2 转化，核销成功后展示）────────────
+const advisor = ref<StaffMember | null>(null)
+
+async function loadAdvisor() {
+  try {
+    const res = await staffApi.list()
+    // 取排序首位有活码的顾问；列表失败或无人有码则整卡不渲染
+    advisor.value = (res.data || []).find((e) => e.qrUrl) || null
+  } catch {
+    advisor.value = null
+  }
+}
+
+function showAdvisorQr() {
+  if (!advisor.value?.qrUrl) return
+  uni.previewImage({ urls: [advisor.value.qrUrl] })
+}
+
 async function submitRedeem() {
   const no = orderNo.value.trim()
   if (submitting.value || no.length < 6) return
   submitting.value = true
   try {
-    const res = await externalOrderApi.redeem(no)
+    const res = await externalOrderApi.redeem(no, activeChannel.value || undefined)
     redeemResult.value = res.data ?? res
     orderNo.value = ''
+    if (!advisor.value) loadAdvisor()
     reloadRecords()
   } catch (error: any) {
     console.error('核销失败:', error)
@@ -162,6 +201,7 @@ function goPoints() {
       <text class="result-sub">
         共 {{ redeemResult.matchedCount }} 件商品，实付 ¥{{ totalPaidYuan }}
       </text>
+      <text v-if="activeChannel" class="result-channel"> 来源：{{ activeChannel }} </text>
       <view v-for="o in redeemResult.orders" :key="o.externalOrderNo" class="result-item">
         <text class="result-item-name">{{ o.skuName || '商品' }}</text>
         <text class="result-item-points">+{{ o.pointsAwarded }}</text>
@@ -169,6 +209,26 @@ function goPoints() {
       <view class="result-actions">
         <view class="ghost-btn" @tap="goPoints">
           <text class="ghost-btn-text">去查看积分</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 顾问加粉引导（核销成功后展示，加粉转化优先于手机号补全） -->
+    <view v-if="redeemResult && advisor" class="card advisor-card">
+      <text class="card-title">添加专属顾问</text>
+      <text class="card-sub">点击领取，长按识别二维码添加企业微信</text>
+      <view class="advisor-row" @tap="showAdvisorQr">
+        <image
+          class="advisor-avatar"
+          :src="advisor.avatar || '/static/default-avatar.png'"
+          mode="aspectFill"
+        />
+        <view class="advisor-info">
+          <text class="advisor-name">{{ advisor.name }}</text>
+          <text v-if="advisor.title" class="advisor-title">{{ advisor.title }}</text>
+        </view>
+        <view class="advisor-btn">
+          <text class="advisor-btn-text">点击领取</text>
         </view>
       </view>
     </view>
@@ -292,6 +352,61 @@ function goPoints() {
   color: #8e4553;
 }
 
+/* 顾问加粉引导 */
+.advisor-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  margin-top: 20rpx;
+  padding: 20rpx;
+  background: rgba(233, 208, 203, 0.25);
+  border-radius: 16rpx;
+
+  &:active {
+    opacity: 0.8;
+  }
+}
+
+.advisor-avatar {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(233, 208, 203, 0.4);
+}
+
+.advisor-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  overflow: hidden;
+}
+
+.advisor-name {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2b2226;
+}
+
+.advisor-title {
+  font-size: 22rpx;
+  color: #9a8f92;
+}
+
+.advisor-btn {
+  padding: 12rpx 30rpx;
+  background: #c4737e;
+  border-radius: 30rpx;
+  flex-shrink: 0;
+}
+
+.advisor-btn-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #ffffff;
+}
+
 .result-card {
   border-color: rgba(142, 69, 83, 0.35);
 }
@@ -319,6 +434,16 @@ function goPoints() {
   margin-top: 6rpx;
   font-size: 22rpx;
   color: #9a8f92;
+}
+
+.result-channel {
+  display: inline-block;
+  margin-top: 10rpx;
+  padding: 4rpx 16rpx;
+  font-size: 20rpx;
+  color: #8e4553;
+  background: rgba(233, 208, 203, 0.35);
+  border-radius: 16rpx;
 }
 
 .result-item {

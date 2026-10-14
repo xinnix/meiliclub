@@ -12,6 +12,8 @@ export interface GiftCard {
   coverImage?: string
   category?: string
   pointsPrice: number
+  /** 换购邮费（分）；0 = 纯积分兑换，>0 需在积分外支付该金额 */
+  cashPriceFen?: number
   stock: number
 }
 
@@ -59,8 +61,10 @@ export interface PointsSummary {
 export interface RedeemOrder {
   id: string
   orderNo: string
-  status: 'PAID' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED'
+  status: 'PENDING' | 'PAID' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED'
   pointsCost?: number
+  /** 换购邮费（分）；>0 表示含现金支付部分 */
+  totalAmountFen?: number
   quantity: number
   createdAt: string
   shipCompany?: string

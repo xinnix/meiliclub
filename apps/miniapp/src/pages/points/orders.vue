@@ -17,12 +17,18 @@ const page = ref(1)
 const totalPages = ref(1)
 const loading = ref(false)
 
-// PAID = 积分已结算等待发货；SHIPPED = 已发货待确认收货；COMPLETED = 已确认收货
+// PENDING = 换购单待支付邮费；PAID = 已支付等待发货；SHIPPED = 已发货待确认收货；COMPLETED = 已确认收货
 function statusText(order: RedeemOrder) {
+  if (order.status === 'PENDING') return '待支付'
   if (order.status === 'PAID') return '待发货'
   if (order.status === 'SHIPPED') return '待收货'
   if (order.status === 'COMPLETED') return '已完成'
   return '已取消'
+}
+
+/** 换购单去支付邮费（订单确认页 pay 模式） */
+function goPay(order: RedeemOrder) {
+  uni.redirectTo({ url: `/pages/order/confirm/index?orderNo=${order.orderNo}` })
 }
 
 async function reload() {
@@ -112,6 +118,12 @@ function copyShipNo(shipNo: string) {
         <view v-if="order.shipCompany || order.shipNo" class="order-ship">
           <text class="ship-text"> {{ order.shipCompany || '' }} {{ order.shipNo || '' }} </text>
           <text v-if="order.shipNo" class="ship-copy" @tap="copyShipNo(order.shipNo)">复制</text>
+        </view>
+        <view v-if="order.status === 'PENDING'" class="order-pay">
+          <text class="order-pay-hint">积分已锁定，支付邮费后完成兑换</text>
+          <view class="pay-mini-btn" @tap="goPay(order)">
+            <text class="pay-mini-btn-text">去支付</text>
+          </view>
         </view>
       </view>
       <view v-if="page >= totalPages && orders.length > 0" class="list-end">没有更多了</view>
@@ -221,6 +233,38 @@ function copyShipNo(shipNo: string) {
   font-size: 24rpx;
   color: #8e4553;
   font-weight: 600;
+}
+
+.order-pay {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 2rpx solid rgba(43, 34, 38, 0.06);
+}
+
+.order-pay-hint {
+  flex: 1;
+  font-size: 22rpx;
+  color: #9a8f92;
+}
+
+.pay-mini-btn {
+  padding: 10rpx 32rpx;
+  background: #c4737e;
+  border-radius: 28rpx;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.pay-mini-btn-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #ffffff;
 }
 
 .list-end {

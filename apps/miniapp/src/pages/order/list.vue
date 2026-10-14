@@ -95,6 +95,12 @@ function payOrder(order: MallOrder) {
   uni.navigateTo({ url: `/pages/order/confirm/index?orderNo=${order.orderNo}` })
 }
 
+/** 积分换购单价签：积分 + 邮费现金部分 */
+function redeemPriceText(order: MallOrder): string {
+  const cash = (order.totalAmountFen ?? 0) > 0 ? ` + ¥${formatPrice(order.totalAmountFen)}` : ''
+  return `${order.pointsCost ?? 0} 积分${cash}`
+}
+
 /** 抖音订单导入（订单号核销领积分） */
 function importDyOrders() {
   uni.navigateTo({ url: '/pages/order/external/redeem' })
@@ -169,7 +175,7 @@ function openDetail(order: MallOrder) {
               v-if="order.source === 'POINTS_REDEEM'"
               class="mt-1 block text-base text-primary font-extrabold"
             >
-              {{ order.pointsCost ?? 0 }} 积分
+              {{ redeemPriceText(order) }}
             </text>
             <text v-else class="mt-1 block text-base text-primary font-extrabold">
               ¥{{ formatPrice(order.totalAmountFen) }}
@@ -178,7 +184,10 @@ function openDetail(order: MallOrder) {
         </view>
 
         <view
-          v-if="order.status === 'PENDING' && order.source !== 'POINTS_REDEEM'"
+          v-if="
+            order.status === 'PENDING' &&
+            (order.source !== 'POINTS_REDEEM' || (order.totalAmountFen ?? 0) > 0)
+          "
           class="mt-3 flex justify-end"
         >
           <view class="pay-mini-btn" @tap.stop="payOrder(order)">

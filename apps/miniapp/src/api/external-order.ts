@@ -37,8 +37,11 @@ export interface ExternalOrderListResult {
 
 export const externalOrderApi = {
   /** 输抖音父订单号核销（抖音 App 订单详情可复制） */
-  redeem: (parentOrderNo: string) =>
-    http.post<ExternalOrderRedeemResult>(API_ENDPOINTS.externalOrderRedeem, { parentOrderNo }),
+  redeem: (parentOrderNo: string, channel?: string) =>
+    http.post<ExternalOrderRedeemResult>(API_ENDPOINTS.externalOrderRedeem, {
+      parentOrderNo,
+      channel,
+    }),
   listMine: (params?: { page?: number; limit?: number }) =>
     http.get<ExternalOrderRow[]>(API_ENDPOINTS.externalOrders, params),
 }

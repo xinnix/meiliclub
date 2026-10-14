@@ -123,7 +123,12 @@ function goRedeem(gift: GiftCard) {
         <view class="gift-info">
           <text class="gift-name">{{ gift.name }}</text>
           <view class="gift-bottom">
-            <text class="gift-price">{{ gift.pointsPrice }} 积分</text>
+            <text class="gift-price">
+              {{ gift.pointsPrice }} 积分
+              <text v-if="(gift.cashPriceFen ?? 0) > 0" class="gift-cash">
+                + ¥{{ ((gift.cashPriceFen ?? 0) / 100).toFixed(2) }}
+              </text>
+            </text>
             <text v-if="gift.stock <= 0" class="gift-soldout">售罄</text>
             <text v-else-if="gift.stock <= 5" class="gift-stock-low">仅剩 {{ gift.stock }} 件</text>
           </view>
@@ -287,6 +292,10 @@ function goRedeem(gift: GiftCard) {
   font-size: 26rpx;
   font-weight: 700;
   color: #8e4553;
+}
+
+.gift-cash {
+  font-size: 24rpx;
 }
 
 .gift-soldout {

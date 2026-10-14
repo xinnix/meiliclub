@@ -85,6 +85,12 @@ function payOrder() {
   uni.navigateTo({ url: `/pages/order/confirm/index?orderNo=${order.value?.orderNo}` })
 }
 
+/** 积分换购单价签：积分 + 邮费现金部分 */
+function redeemPriceText(o: MallOrder): string {
+  const cash = (o.totalAmountFen ?? 0) > 0 ? ` + ¥${formatPrice(o.totalAmountFen)}` : ''
+  return `${o.pointsCost ?? 0} 积分${cash}`
+}
+
 /** 提交确认收货（服务端复核微信侧状态后才落地完成）；retryOnPending 供组件回调时序兜底重试 */
 async function submitConfirmReceipt(retryOnPending = false) {
   const o = order.value
@@ -272,7 +278,7 @@ function confirmReceipt() {
             v-if="order.source === 'POINTS_REDEEM'"
             class="text-base text-primary font-extrabold"
           >
-            {{ order.pointsCost ?? 0 }} 积分
+            {{ redeemPriceText(order) }}
           </text>
           <text v-else class="text-base text-primary font-extrabold">
             ¥{{ formatPrice(order.totalAmountFen) }}
@@ -314,8 +320,14 @@ function confirmReceipt() {
       </view>
     </view>
 
-    <!-- 底部操作：待支付继续付款 / 待收货确认收货 -->
-    <view v-if="order?.status === 'PENDING' && order.source !== 'POINTS_REDEEM'" class="btn-bar">
+    <!-- 底部操作：待支付继续付款（含积分换购单邮费）/ 待收货确认收货 -->
+    <view
+      v-if="
+        order?.status === 'PENDING' &&
+        (order.source !== 'POINTS_REDEEM' || (order.totalAmountFen ?? 0) > 0)
+      "
+      class="btn-bar"
+    >
       <view class="btn primary" @tap="payOrder">
         <text class="btn-text">去支付 ¥{{ formatPrice(order.totalAmountFen) }}</text>
       </view>

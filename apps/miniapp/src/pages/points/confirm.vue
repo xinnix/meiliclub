@@ -83,6 +83,13 @@ function goAddAddress() {
   uni.navigateTo({ url: '/pages/address/edit' })
 }
 
+/** 价签：纯积分「X 积分」；换购「X 积分 + ¥y」 */
+function priceText(item: GiftCard) {
+  const cash =
+    item.cashPriceFen && item.cashPriceFen > 0 ? ` + ¥${(item.cashPriceFen / 100).toFixed(2)}` : ''
+  return `${item.pointsPrice} 积分${cash}`
+}
+
 async function submitRedeem() {
   if (!gift.value) return
   if (!selectedAddress.value) {
@@ -92,10 +99,16 @@ async function submitRedeem() {
   if (submitting.value) return
   submitting.value = true
   try {
-    await pointsApi.redeem({
+    const res = await pointsApi.redeem({
       giftId: gift.value.id,
       addressId: selectedAddress.value.id,
     })
+    const order = res.data
+    // 换购单（积分+邮费）：积分已扣，跳订单确认页支付邮费；超时未支付系统自动退回积分与名额
+    if (order && order.status === 'PENDING' && (order.totalAmountFen ?? 0) > 0) {
+      uni.redirectTo({ url: `/pages/order/confirm/index?orderNo=${order.orderNo}` })
+      return
+    }
     uni.showToast({ title: '兑换成功', icon: 'success' })
     setTimeout(() => {
       uni.redirectTo({ url: '/pages/points/orders' })
@@ -124,7 +137,10 @@ async function submitRedeem() {
         <view class="gift-info">
           <text class="gift-name">{{ gift.name }}</text>
           <text class="gift-desc">{{ gift.description || '暂无描述' }}</text>
-          <text class="gift-price">{{ gift.pointsPrice }} 积分</text>
+          <text class="gift-price">{{ priceText(gift) }}</text>
+          <text v-if="(gift.cashPriceFen ?? 0) > 0" class="gift-hint">
+            积分立即扣除，超时未完成支付将自动退回积分与名额
+          </text>
         </view>
       </view>
 
@@ -159,7 +175,7 @@ async function submitRedeem() {
           :disabled="submitting || !selectedAddress || gift.stock <= 0"
           @tap="submitRedeem"
         >
-          {{ gift.stock <= 0 ? '已售罄' : `确认兑换（${gift.pointsPrice} 积分）` }}
+          {{ gift.stock <= 0 ? '已售罄' : `确认兑换（${priceText(gift)}）` }}
         </button>
       </view>
     </template>
@@ -220,6 +236,11 @@ async function submitRedeem() {
   font-size: 28rpx;
   font-weight: 700;
   color: #8e4553;
+}
+
+.gift-hint {
+  font-size: 22rpx;
+  color: #c4737e;
 }
 
 /* 地址卡 */

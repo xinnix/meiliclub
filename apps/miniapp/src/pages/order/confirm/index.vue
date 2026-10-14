@@ -339,6 +339,22 @@ function goOrders() {
               </view>
             </view>
           </view>
+          <!-- 积分换购单：礼品 + 邮费（product 为 null） -->
+          <view v-else-if="order.gift" class="mt-3 flex gap-3">
+            <image
+              class="h-140rpx w-140rpx rounded-lg"
+              :src="order.gift.coverImage || '/static/logo-mark.png'"
+              mode="aspectFill"
+            />
+            <view class="flex-1">
+              <text class="block text-base text-on-surface font-bold">
+                {{ order.gift.name }}
+              </text>
+              <text class="mt-1 block text-sm text-on-surface-variant">
+                积分换购 · 邮费 ¥{{ formatPrice(order.totalAmountFen) }}
+              </text>
+            </view>
+          </view>
           <view v-else-if="order.product" class="mt-3 flex gap-3">
             <image
               class="h-140rpx w-140rpx rounded-lg"
