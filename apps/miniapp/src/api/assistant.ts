@@ -53,6 +53,11 @@ export function getOrCreateAnonId(): string {
   return anonId
 }
 
+/** 匿名会话请求头：未登录时以 x-anon-id 归属会话（后端校验 8-64 位字母数字下划线连字符） */
+function anonHeader(): { 'x-anon-id': string } {
+  return { 'x-anon-id': getOrCreateAnonId() }
+}
+
 export const assistantApi = {
   config: (contextSlug?: string) =>
     http.get<AssistantConfig>('/assistant/config', { contextSlug }, { showLoading: false }),
@@ -61,13 +66,16 @@ export const assistantApi = {
     http.post<AssistantSession>('/assistant/session', data, {
       timeout: 15000,
       showLoading: false,
+      header: anonHeader(),
     }),
 
   chat: (data: { sessionId: string; message: string; contextSlug?: string }) =>
     http.post<AssistantChatResult>('/assistant/chat', data, {
       timeout: 60000, // 同步 LLM + 工具循环预算 20s + 排队余量
       showLoading: false, // 页面自带 typing 指示器
+      header: anonHeader(),
     }),
 
-  reset: (data: { sessionId: string }) => http.post<{ ok: boolean }>('/assistant/reset', data),
+  reset: (data: { sessionId: string }) =>
+    http.post<{ ok: boolean }>('/assistant/reset', data, { header: anonHeader() }),
 }
