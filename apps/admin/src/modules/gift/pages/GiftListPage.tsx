@@ -10,6 +10,7 @@ interface GiftRecord {
   name: string;
   coverImage?: string;
   pointsPrice: number;
+  cashPriceFen?: number;
   stock: number;
   category?: string;
   status: string;
@@ -29,7 +30,10 @@ const columns: ColumnType<GiftRecord>[] = [
     dataIndex: 'pointsPrice',
     key: 'pointsPrice',
     width: 110,
-    render: (val: number) => `${val} 分`,
+    render: (val: number, record: GiftRecord) =>
+      record.cashPriceFen && record.cashPriceFen > 0
+        ? `${val} 分 + ¥${(record.cashPriceFen / 100).toFixed(2)}`
+        : `${val} 分`,
   },
   {
     title: '库存',

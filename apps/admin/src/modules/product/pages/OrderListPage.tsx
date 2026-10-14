@@ -77,12 +77,18 @@ const columns: ColumnType<OrderRecord>[] = [
     dataIndex: 'totalAmountFen',
     key: 'amount',
     width: 110,
-    render: (val: number, record: OrderRecord) =>
-      record.source === 'POINTS_REDEEM' ? (
-        <span style={{ color: '#fa8c16' }}>{record.pointsCost ?? 0} 积分</span>
-      ) : (
-        `¥${(val / 100).toFixed(2)}`
-      ),
+    render: (val: number, record: OrderRecord) => {
+      if (record.source === 'POINTS_REDEEM') {
+        // 积分换购单附邮费现金部分
+        const cash = val > 0 ? ` + ¥${(val / 100).toFixed(2)}` : '';
+        return (
+          <span style={{ color: '#fa8c16' }}>
+            {record.pointsCost ?? 0} 积分{cash}
+          </span>
+        );
+      }
+      return `¥${(val / 100).toFixed(2)}`;
+    },
   },
   {
     title: '状态',
@@ -331,30 +337,33 @@ export function OrderListPage() {
                 重试同步
               </Button>
             )}
-            {record.status === 'PAID' && record.source === 'POINTS_REDEEM' && (
-              <Button
-                size="small"
-                type="link"
-                danger
-                onClick={() =>
-                  setCancelModal({ visible: true, orderId: record.id, orderNo: record.orderNo })
-                }
-              >
-                取消退积分
-              </Button>
-            )}
-            {record.status === 'PAID' && record.source !== 'POINTS_REDEEM' && (
-              <Button
-                size="small"
-                type="link"
-                danger
-                onClick={() =>
-                  setRefundModal({ visible: true, orderId: record.id, orderNo: record.orderNo })
-                }
-              >
-                退款
-              </Button>
-            )}
+            {record.status === 'PAID' &&
+              record.source === 'POINTS_REDEEM' &&
+              !record.totalAmountFen && (
+                <Button
+                  size="small"
+                  type="link"
+                  danger
+                  onClick={() =>
+                    setCancelModal({ visible: true, orderId: record.id, orderNo: record.orderNo })
+                  }
+                >
+                  取消退积分
+                </Button>
+              )}
+            {record.status === 'PAID' &&
+              (record.source !== 'POINTS_REDEEM' || record.totalAmountFen > 0) && (
+                <Button
+                  size="small"
+                  type="link"
+                  danger
+                  onClick={() =>
+                    setRefundModal({ visible: true, orderId: record.id, orderNo: record.orderNo })
+                  }
+                >
+                  退款
+                </Button>
+              )}
           </Space>
         )}
       />

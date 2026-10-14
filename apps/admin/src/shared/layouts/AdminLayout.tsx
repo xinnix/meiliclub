@@ -21,6 +21,7 @@ import {
   FileTextOutlined,
   DashboardOutlined,
   TagsOutlined,
+  TagOutlined,
   GiftOutlined,
   RiseOutlined,
   QrcodeOutlined,
@@ -62,6 +63,7 @@ const iconMap: Record<string, React.ReactNode> = {
   GiftOutlined: <GiftOutlined />,
   RiseOutlined: <RiseOutlined />,
   QrcodeOutlined: <QrcodeOutlined />,
+  TagOutlined: <TagOutlined />,
   BarChartOutlined: <BarChartOutlined />,
   CustomerServiceOutlined: <CustomerServiceOutlined />,
   BulbOutlined: <BulbOutlined />,
@@ -132,6 +134,7 @@ const menuConfig = [
     permission: null,
     children: [
       { key: "/live-codes", label: "活码管理", icon: "QrcodeOutlined", permission: "menu:livecode" },
+      { key: "/qr-material", label: "增长物料", icon: "TagOutlined", permission: "menu:material" },
       { key: "/landing-stats", label: "落地页统计", icon: "BarChartOutlined", permission: null },
     ],
   },

@@ -29,6 +29,7 @@ import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage } from './modules/growth/live-code';
+import { QrMaterialPage } from './modules/growth/pages/QrMaterialPage';
 import { MomentDraftListPage } from './modules/moment';
 import { CopilotPage } from './modules/copilot/suggestions';
 import { CopilotTaskListPage } from './modules/copilot/tasks';
@@ -146,6 +147,7 @@ function AppContent() {
             <Route path="customer-tags" element={<CustomerTagsPage />} />
             <Route path="points" element={<MemberPointsPage />} />
             <Route path="live-codes" element={<LiveCodeListPage />} />
+            <Route path="qr-material" element={<QrMaterialPage />} />
             <Route path="moment-drafts" element={<MomentDraftListPage />} />
             <Route path="copilot" element={<CopilotPage />} />
             <Route path="copilot-tasks" element={<CopilotTaskListPage />} />

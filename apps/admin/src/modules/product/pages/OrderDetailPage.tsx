@@ -88,7 +88,10 @@ export function OrderDetailPage() {
           <Descriptions.Item label="数量">{order.quantity}</Descriptions.Item>
           <Descriptions.Item label="金额">
             {order.source === 'POINTS_REDEEM' ? (
-              <span style={{ color: '#fa8c16' }}>{order.pointsCost ?? 0} 积分</span>
+              <span style={{ color: '#fa8c16' }}>
+                {order.pointsCost ?? 0} 积分
+                {order.totalAmountFen > 0 ? ` + ¥${(order.totalAmountFen / 100).toFixed(2)}` : ''}
+              </span>
             ) : (
               `¥${(order.totalAmountFen / 100).toFixed(2)}`
             )}
@@ -140,6 +143,11 @@ export function OrderDetailPage() {
           <Descriptions column={2} bordered size="small">
             <Descriptions.Item label="礼品名称">{order.gift.name}</Descriptions.Item>
             <Descriptions.Item label="消耗积分">{order.pointsCost ?? 0} 积分</Descriptions.Item>
+            {order.totalAmountFen > 0 && (
+              <Descriptions.Item label="换购邮费">
+                ¥{(order.totalAmountFen / 100).toFixed(2)}
+              </Descriptions.Item>
+            )}
           </Descriptions>
         </Card>
       )}

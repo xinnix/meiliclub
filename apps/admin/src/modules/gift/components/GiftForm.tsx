@@ -1,3 +1,4 @@
+import { Form, InputNumber } from 'antd';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
@@ -28,6 +29,28 @@ const fields: FieldDefinition[] = [
     type: 'number',
     required: true,
     tooltip: '兑换所需积分（正整数）',
+  },
+  {
+    key: 'cashPriceFen',
+    label: '换购邮费（元）',
+    type: 'custom',
+    render: () => (
+      <Form.Item
+        name="cashPriceFen"
+        label="换购邮费（元）"
+        tooltip="0 = 纯积分兑换；>0 时用户需在积分外支付该金额（如 9.9 元邮费换购），走微信支付"
+        getValueProps={(v) => ({ value: typeof v === 'number' ? v / 100 : v })}
+        normalize={(v) => (v === null || v === undefined ? 0 : Math.round(v * 100))}
+      >
+        <InputNumber
+          min={0}
+          precision={2}
+          style={{ width: '100%' }}
+          placeholder="0.00"
+          addonAfter="元"
+        />
+      </Form.Item>
+    ),
   },
   {
     key: 'stock',
