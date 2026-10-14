@@ -110,11 +110,21 @@ function parseQuantity(text: string): number {
   return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 1;
 }
 
-/** 时间文本 → Date（exceljs 已可能是 Date；字符串交给 Date 构造，失败置空） */
+/** 时间文本 → Date。
+ * 抖店导出时间为北京时间字符串（无时区标记），显式按 +08:00 解析，
+ * 不依赖运行环境本地时区（UTC 容器/CI 按本地解析会偏移 8 小时） */
 function parseDateTime(text: string, rawValue: ExcelJS.CellValue): Date | undefined {
   if (rawValue instanceof Date && !Number.isNaN(rawValue.getTime())) return rawValue;
   if (!text.trim()) return undefined;
-  const d = new Date(text.trim().replace(/-/g, '/'));
+  const trimmed = text.trim();
+  const m = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) {
+    const [, y, mo, d, h, mi, s] = m;
+    const pad = (v: string) => v.padStart(2, '0');
+    const parsed = new Date(`${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${mi}:${pad(s ?? '00')}+08:00`);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  const d = new Date(trimmed.replace(/-/g, '/'));
   return Number.isNaN(d.getTime()) ? undefined : d;
 }
 
