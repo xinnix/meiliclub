@@ -2,9 +2,12 @@
 
 > **文档定位**：本文件承接 vision.md 的工程设计规范层——数据模型、事件字典、技术集成、非功能需求与验收基准。
 > 方向/红线/能力蓝图见 [`vision.md`](../product/vision.md)（§0-5、§8-17）；v1 功能规格见 [`prd.md`](../product/prd.md)。
+> **概念分层**见 [`vision.md`](../product/vision.md) §4（触达 / 认知 / 执行 / 横向底座四层模型与 §4.3 演进方向）。
 > 变更频率：随实现演化；不承载方向性决策。
 
 ## 一、数据模型（核心实体）
+
+> 按 vision §4.1 分层：Identity / Consent / Event / Memory / Intent 属**认知层**；Agent / Trigger / Task / Message 属**执行层**；Order / Product 属**履约**；User 为 OneID 载体。
 
 | 实体          | 关键字段                                                                                                                                                                                                             |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -23,6 +26,13 @@
 | Conversation  | conversation_id, user_id, advisor_id, channel, archived——现行实现 ConversationSession 已双通道（`channel WECHAT_KF                                                                                                   | MINIAPP`，mall 侧 contactId 可空、userId/anonId/contextRef 归属，2026-10-12） |
 | Order/Product | order_id, user_id, product_id, sku, category, purchased_at                                                                                                                                                           |
 | Advisor       | advisor_id, name, team, clients, permissions                                                                                                                                                                         |
+
+**补充实体（vision §4.3 概念基建，未实现）**：
+
+| 实体           | 关键字段                                                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| LifecycleState | user_id, state, entered_at, exit_condition, trigger_event——用户生命周期状态及迁移（vision §13）                                           |
+| Touch          | touch_id, user_id, channel, content_ref, consent_ref, intent_ref, scheduled_at, sent_at, status——触达须过授权/频率/状态闸门（vision §12） |
 
 ## 二、事件字典（通用 + 行业示例）
 
