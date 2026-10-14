@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Space, Button, message, Popconfirm } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
-import { useUpdate } from '@refinedev/core';
+import { useInvalidate, useUpdate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { KnowledgeForm } from '../components/KnowledgeForm';
+import { KnowledgeImportModal } from '../components/KnowledgeImportModal';
 import { KnowledgeStatusTag, KnowledgeTypeTag } from '../components/KnowledgeStatusTag';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
@@ -61,7 +63,9 @@ const columns: ColumnType<KnowledgeRecord>[] = [
 
 export function KnowledgeListPage() {
   const { mutate: updateNode } = useUpdate();
+  const invalidate = useInvalidate();
   const trpcClient = getTrpcClient() as any;
+  const [importOpen, setImportOpen] = useState(false);
 
   const rebuildIndex = () => {
     trpcClient.knowledge.rebuildIndex
@@ -77,92 +81,104 @@ export function KnowledgeListPage() {
   };
 
   return (
-    <StandardListPage<KnowledgeRecord>
-      resource="knowledge"
-      title="知识库"
-      columns={columns}
-      formComponent={KnowledgeForm}
-      formWidth={720}
-      showDefaultRowActions
-      searchFields={[{ field: 'search', placeholder: '搜索标题/内容' }]}
-      filterFields={[
-        {
-          field: 'nodeType',
-          type: 'select',
-          placeholder: '类型',
-          options: [
-            { value: 'ENTITY', label: '实体' },
-            { value: 'POLICY', label: '政策' },
-            { value: 'RECO', label: '推荐' },
-          ],
-        },
-        {
-          field: 'status',
-          type: 'select',
-          placeholder: '状态',
-          options: [
-            { value: 'DRAFT', label: '草稿' },
-            { value: 'ACTIVE', label: '启用' },
-            { value: 'ARCHIVED', label: '停用' },
-          ],
-        },
-      ]}
-      permissions={{
-        create: 'knowledge:create',
-        update: 'knowledge:update',
-        delete: 'knowledge:delete',
-      }}
-      renderRowActions={(record) => (
-        <Space size="small">
-          {record.status === 'DRAFT' && (
-            <Button
-              size="small"
-              type="link"
-              onClick={() =>
-                updateNode(
-                  {
-                    resource: 'knowledge',
-                    id: record.id,
-                    meta: { action: 'update' },
-                    values: { status: 'ACTIVE' },
-                  },
-                  { onSuccess: () => message.success('已启用，条目进入检索') },
-                )
-              }
-            >
-              启用
+    <>
+      <StandardListPage<KnowledgeRecord>
+        resource="knowledge"
+        title="知识库"
+        columns={columns}
+        formComponent={KnowledgeForm}
+        formWidth={720}
+        showDefaultRowActions
+        searchFields={[{ field: 'search', placeholder: '搜索标题/内容' }]}
+        filterFields={[
+          {
+            field: 'nodeType',
+            type: 'select',
+            placeholder: '类型',
+            options: [
+              { value: 'ENTITY', label: '实体' },
+              { value: 'POLICY', label: '政策' },
+              { value: 'RECO', label: '推荐' },
+            ],
+          },
+          {
+            field: 'status',
+            type: 'select',
+            placeholder: '状态',
+            options: [
+              { value: 'DRAFT', label: '草稿' },
+              { value: 'ACTIVE', label: '启用' },
+              { value: 'ARCHIVED', label: '停用' },
+            ],
+          },
+        ]}
+        permissions={{
+          create: 'knowledge:create',
+          update: 'knowledge:update',
+          delete: 'knowledge:delete',
+        }}
+        renderRowActions={(record) => (
+          <Space size="small">
+            {record.status === 'DRAFT' && (
+              <Button
+                size="small"
+                type="link"
+                onClick={() =>
+                  updateNode(
+                    {
+                      resource: 'knowledge',
+                      id: record.id,
+                      meta: { action: 'update' },
+                      values: { status: 'ACTIVE' },
+                    },
+                    { onSuccess: () => message.success('已启用，条目进入检索') },
+                  )
+                }
+              >
+                启用
+              </Button>
+            )}
+            {record.status === 'ACTIVE' && (
+              <Button
+                size="small"
+                type="link"
+                onClick={() =>
+                  updateNode(
+                    {
+                      resource: 'knowledge',
+                      id: record.id,
+                      meta: { action: 'update' },
+                      values: { status: 'ARCHIVED' },
+                    },
+                    { onSuccess: () => message.success('已停用，条目退出检索') },
+                  )
+                }
+              >
+                停用
+              </Button>
+            )}
+          </Space>
+        )}
+        specialActions={
+          <Space>
+            <Button icon={<FileTextOutlined />} onClick={() => setImportOpen(true)}>
+              Markdown 导入
             </Button>
-          )}
-          {record.status === 'ACTIVE' && (
-            <Button
-              size="small"
-              type="link"
-              onClick={() =>
-                updateNode(
-                  {
-                    resource: 'knowledge',
-                    id: record.id,
-                    meta: { action: 'update' },
-                    values: { status: 'ARCHIVED' },
-                  },
-                  { onSuccess: () => message.success('已停用，条目退出检索') },
-                )
-              }
+            <Popconfirm
+              title="重建向量索引"
+              description="对全部启用条目重新生成向量（更换 Embedding 模型后使用）"
+              onConfirm={rebuildIndex}
             >
-              停用
-            </Button>
-          )}
-        </Space>
-      )}
-      specialActions={
-        <Popconfirm
-          title="重建向量索引"
-          description="对全部启用条目重新生成向量（更换 Embedding 模型后使用）"
-          onConfirm={rebuildIndex}
-        >
-          <Button icon={<ReloadOutlined />}>重建向量索引</Button>
-        </Popconfirm>
-      }
-    />
+              <Button icon={<ReloadOutlined />}>重建向量索引</Button>
+            </Popconfirm>
+          </Space>
+        }
+      />
+      <KnowledgeImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => invalidate({ resource: 'knowledge', invalidates: ['list'] })}
+      />
+    </>
   );
 }
