@@ -10,7 +10,7 @@ import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions'
  */
 export const userRouter = router({
   // Get list of miniapp users
-  getMany: publicProcedure
+  getMany: permissionProcedure('user', 'read')
     .input(
       z.object({
         page: z.number().optional().default(1),

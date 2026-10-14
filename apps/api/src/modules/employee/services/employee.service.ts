@@ -12,7 +12,7 @@ import { WecomApiService } from '../../wecom/services/wecom-api.service';
  * 管理端：从企微通讯录按部门一键同步成员
  */
 @Injectable()
-export class EmployeeService extends BaseService<'Employee'> {
+export class EmployeeService extends BaseService<'employee'> {
   private readonly logger = new Logger(EmployeeService.name);
   /** 进行中的活码生成 Promise（单实例并发去重） */
   private qrPending = new Map<string, Promise<string | null>>();
@@ -26,7 +26,7 @@ export class EmployeeService extends BaseService<'Employee'> {
     private readonly contactWayService: ContactWayService,
     private readonly wecomApiService: WecomApiService,
   ) {
-    super(prisma, 'Employee');
+    super(prisma, 'employee');
   }
 
   /** 小程序「销售顾问」列表：公开字段 + 缺失二维码的并行补齐（失败降级为无码） */

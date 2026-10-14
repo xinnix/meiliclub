@@ -4,14 +4,15 @@ import { PrismaService } from '../prisma/prisma.service';
 /**
  * Generic CRUD base service providing standard database operations.
  *
- * @template T - The Prisma model name (e.g., 'Todo', 'User', 'Post')
+ * @template T - The Prisma model name（必须与 Prisma delegate 属性一致，即 camelCase：
+ *              'user'、'gift'——传 'User' 会解析到 prisma['User']=undefined）
  *
  * @example
  * ```typescript
  * @Injectable()
- * export class TodoService extends BaseService<'Todo'> {
+ * export class TodoService extends BaseService<'todo'> {
  *   constructor(prisma: PrismaService) {
- *     super(prisma, 'Todo');
+ *     super(prisma, 'todo');
  *   }
  *
  *   // Override for custom logic

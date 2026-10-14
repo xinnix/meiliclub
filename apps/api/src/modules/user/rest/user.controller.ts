@@ -1,17 +1,50 @@
-import { Controller, Get, UseGuards, Param, Query } from '@nestjs/common';
+import { Controller, Get, UseGuards, Param, Query, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser } from '../../../modules/auth/decorators/decorators';
+
+/**
+ * 用户表按需暴露的字段白名单。
+ * 绝不返回 passwordHash / sessionKey / unionid 等敏感列。
+ */
+const USER_SAFE_SELECT = {
+  id: true,
+  username: true,
+  email: true,
+  phone: true,
+  avatar: true,
+  nickname: true,
+  isActive: true,
+  lastLoginAt: true,
+  pointsBalance: true,
+  totalPaidFen: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+interface RequestUser {
+  id: string;
+  permissions?: string[];
+  roles?: { slug?: string }[];
+}
 
 @Controller('user')
 export class UserController {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** 列表/详情属管理端数据面，拒绝小程序用户 JWT 跨用户枚举（照 external-order admin 断言先例） */
+  private assertAdmin(user: RequestUser) {
+    const allowed =
+      user.roles?.some((r) => r?.slug === 'super_admin') || user.permissions?.includes('user:read');
+    if (!allowed) throw new ForbiddenException('缺少用户读取权限');
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  async getCurrentUser(@CurrentUser() currentUser: any) {
+  async getCurrentUser(@CurrentUser() currentUser: RequestUser) {
     const user = await this.prisma.user.findUnique({
       where: { id: currentUser.id },
+      select: { ...USER_SAFE_SELECT, openid: true },
     });
 
     if (!user) {
@@ -21,17 +54,17 @@ export class UserController {
       };
     }
 
-    const { passwordHash: _, ...sanitizedUser } = user;
-
     return {
       success: true,
-      data: sanitizedUser,
+      data: user,
     };
   }
 
   @Get()
   @UseGuards(JwtAuthGuard)
-  async getUsers(@Query() query: any) {
+  async getUsers(@CurrentUser() currentUser: RequestUser, @Query() query: any) {
+    this.assertAdmin(currentUser);
+
     const { page = 1, pageSize = 10, search, isActive } = query;
 
     const where: any = {};
@@ -53,16 +86,14 @@ export class UserController {
         skip: (Number(page) - 1) * Number(pageSize),
         take: Number(pageSize),
         orderBy: { createdAt: 'desc' },
+        select: USER_SAFE_SELECT,
       }),
       this.prisma.user.count({ where }),
     ]);
 
     return {
       success: true,
-      data: users.map((user) => {
-        const { passwordHash: _, ...sanitizedUser } = user;
-        return sanitizedUser;
-      }),
+      data: users,
       meta: {
         total,
         page: Number(page),
@@ -74,9 +105,12 @@ export class UserController {
 
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  async getUserById(@Param('id') id: string) {
+  async getUserById(@CurrentUser() currentUser: RequestUser, @Param('id') id: string) {
+    this.assertAdmin(currentUser);
+
     const user = await this.prisma.user.findUnique({
       where: { id },
+      select: USER_SAFE_SELECT,
     });
 
     if (!user) {
@@ -86,11 +120,9 @@ export class UserController {
       };
     }
 
-    const { passwordHash: _, ...sanitizedUser } = user;
-
     return {
       success: true,
-      data: sanitizedUser,
+      data: user,
     };
   }
 }
