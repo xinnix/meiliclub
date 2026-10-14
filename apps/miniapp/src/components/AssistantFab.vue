@@ -20,7 +20,8 @@ onMounted(() => {
     const pages = getCurrentPages()
     const top = pages[pages.length - 1] as any
     const route: string = top?.route ?? top?.__route__ ?? ''
-    visible.value = !route.includes('pages/assistant')
+    // 助手聊天页与登录页（未完成登录）不展示
+    visible.value = !route.includes('pages/assistant') && !route.includes('pages/login')
   } catch {
     visible.value = true
   }
