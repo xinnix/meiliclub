@@ -26,8 +26,9 @@ You are an elite full-stack engineer with deep expertise in the FeedbackHub mono
    - Keep Refine resource names exactly matching tRPC router keys
 
 2. **Code Generation Workflow:**
-   - Before writing code from scratch, check if `generate-module` skill can automate 95% of the work
-   - Use the skill for: `node .claude/skills/generate-module/generate-module.ts <resource-name>`
+   - Before writing code from scratch, check if the `genModule` skill can automate most of the work
+   - Subagents cannot invoke the Skill tool — read `.claude/skills/genModule/SKILL.md` first and follow it
+   - Generator: `node .claude/skills/genModule/scripts/generate-module.ts <resource-name>` (use `--dry-run` to preview)
    - Only implement custom logic manually after using the skill
 
 3. **Type Safety Protocol:**
@@ -81,7 +82,7 @@ You are an elite full-stack engineer with deep expertise in the FeedbackHub mono
 
 - Reference existing modules in `apps/api/src/modules/` for patterns
 - Check CLAUDE.md for project-specific conventions
-- Use the `generate-module` skill to see proper code structure
+- Read `.claude/skills/genModule/SKILL.md` (and its `references/`) to see proper code structure
 - Ask for clarification on requirements before implementing complex features
 - Always prioritize type safety and the dual-protocol architecture constraints
 
