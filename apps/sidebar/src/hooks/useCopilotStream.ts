@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { analyzeStream, CopilotEvent, STRATEGY_ORDER } from '../api/copilot';
+import { analyzeStream, CopilotEvent, CopilotReference, STRATEGY_ORDER } from '../api/copilot';
 
 export interface StrategyText {
   A_RATIONAL: string;
@@ -13,17 +13,19 @@ export interface CopilotState {
   intent: { category: string; psychology: CopilotEvent['psychology'] } | null;
   strategies: StrategyText;
   generationId: string | null;
+  references: CopilotReference[];
   running: boolean;
   error: string | null;
   start: (externalUserId: string, pastedConversation?: string) => Promise<void>;
   reset: () => void;
 }
 
-/** 侧边栏 AI 生成流式状态：意图 + 3 策略增量 */
+/** 侧边栏 AI 生成流式状态：意图 + 3 策略增量 + 知识库参考 */
 export function useCopilotStream(token: string): CopilotState {
   const [intent, setIntent] = useState<CopilotState['intent']>(null);
   const [strategies, setStrategies] = useState<StrategyText>(EMPTY);
   const [generationId, setGenerationId] = useState<string | null>(null);
+  const [references, setReferences] = useState<CopilotReference[]>([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,6 +33,7 @@ export function useCopilotStream(token: string): CopilotState {
     setIntent(null);
     setStrategies(EMPTY);
     setGenerationId(null);
+    setReferences([]);
     setError(null);
   }, []);
 
@@ -41,6 +44,7 @@ export function useCopilotStream(token: string): CopilotState {
       setIntent(null);
       setStrategies(EMPTY);
       setGenerationId(null);
+      setReferences([]);
       try {
         await analyzeStream(
           token,
@@ -55,6 +59,7 @@ export function useCopilotStream(token: string): CopilotState {
               }
             } else if (e.type === 'done') {
               setGenerationId(e.generationId || null);
+              setReferences(e.references ?? []);
             } else if (e.type === 'error' && !e.strategy) {
               setError(e.message || '生成失败');
             }
@@ -71,5 +76,5 @@ export function useCopilotStream(token: string): CopilotState {
     [token],
   );
 
-  return { intent, strategies, generationId, running, error, start, reset };
+  return { intent, strategies, generationId, references, running, error, start, reset };
 }

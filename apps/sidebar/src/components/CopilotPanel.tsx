@@ -34,7 +34,7 @@ export default function CopilotPanel({
   stream,
   onProfileUpdated,
 }: Props) {
-  const { intent, strategies, generationId, running, error, start } = stream;
+  const { intent, strategies, generationId, references, running, error, start } = stream;
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
@@ -175,6 +175,17 @@ export default function CopilotPanel({
             </div>
           </div>
         ))}
+
+        {references.length > 0 && (
+          <div className="ref-block">
+            <div className="ref-title">参考来源</div>
+            {references.map((r) => (
+              <a key={r.url} href={r.url} target="_blank" rel="noreferrer" className="ref-link">
+                {r.title}
+              </a>
+            ))}
+          </div>
+        )}
 
         {status && <div className="status">{status}</div>}
         <div className="hint">发送经企业微信客户端逐条人工确认（P1 红线，系统无自动发送）</div>

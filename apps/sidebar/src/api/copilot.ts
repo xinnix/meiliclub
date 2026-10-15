@@ -1,5 +1,10 @@
 import { apiPost } from './http';
 
+export interface CopilotReference {
+  title: string;
+  url: string;
+}
+
 export interface CopilotEvent {
   type: 'intent' | 'strategy' | 'error' | 'done';
   category?: string;
@@ -8,6 +13,7 @@ export interface CopilotEvent {
   delta?: string;
   message?: string;
   generationId?: string;
+  references?: CopilotReference[];
 }
 
 export const STRATEGY_LABELS: Record<string, string> = {

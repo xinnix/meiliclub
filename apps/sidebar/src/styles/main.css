@@ -392,6 +392,25 @@ button.mini {
 .ghost {
   color: var(--text-sub);
 }
+.ref-block {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.ref-title {
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-bottom: 4px;
+}
+.ref-link {
+  display: block;
+  font-size: 12px;
+  color: var(--primary);
+  text-decoration: none;
+  padding: 2px 0;
+  word-break: break-all;
+}
 
 /* Tab 导航（跟进/发卡/客户） */
 .tab-bar {
