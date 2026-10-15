@@ -1,5 +1,5 @@
 import { TAB_GROUPS } from '../constants';
-import { useSettings } from '../components/SettingsLayout';
+import { useSettings } from '../components/useSettings';
 import { SettingGroupCard } from '../components/SettingGroupCard';
 
 /** 按子页渲染其所属分组卡片（普通子页通用：base / wechat / ai / business） */

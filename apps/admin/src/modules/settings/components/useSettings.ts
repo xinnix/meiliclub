@@ -1,0 +1,22 @@
+import { createContext, useContext } from 'react';
+import type { Edits, GroupState } from '../types';
+
+export interface SettingsContextValue {
+  groups: GroupState[];
+  edits: Edits;
+  /** 正在保存的分组 key（用于按钮 loading） */
+  savingGroup: string | null;
+  setEdit: (key: string, value: string) => void;
+  saveGroup: (groupKey: string) => Promise<void>;
+  reload: () => Promise<void>;
+  /** base 分组的 PUBLIC_API_URL（拼接回调 URL 展示用） */
+  publicOrigin: string;
+}
+
+export const SettingsContext = createContext<SettingsContextValue | null>(null);
+
+export const useSettings = () => {
+  const ctx = useContext(SettingsContext);
+  if (!ctx) throw new Error('useSettings 必须在 SettingsLayout 内使用');
+  return ctx;
+};

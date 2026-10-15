@@ -2,7 +2,7 @@ import { Badge, Button, Card, List, Space, Typography } from 'antd';
 import { RightOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { SETTINGS_TAB_ITEMS, TAB_GROUPS } from '../constants';
-import { useSettings } from '../components/SettingsLayout';
+import { useSettings } from '../components/useSettings';
 import { groupConfigStatus, type GroupState } from '../types';
 
 /** 配置总览：全部分组的配置完成度 + 跳转入口（/settings 默认落地页） */

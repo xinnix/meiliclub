@@ -1,6 +1,6 @@
 import { SettingGroupCard } from '../components/SettingGroupCard';
 import { CallbackUrlBox } from '../components/CallbackUrlBox';
-import { useSettings } from '../components/SettingsLayout';
+import { useSettings } from '../components/useSettings';
 import type { SettingSection } from '../types';
 
 /**

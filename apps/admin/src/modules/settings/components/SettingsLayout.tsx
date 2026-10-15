@@ -1,38 +1,11 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Spin, Tabs, message } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import type { SettingFieldView } from '@wesale/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { SETTINGS_TAB_ITEMS } from '../constants';
 import type { Edits, GroupState } from '../types';
-
-interface SettingsContextValue {
-  groups: GroupState[];
-  edits: Edits;
-  /** 正在保存的分组 key（用于按钮 loading） */
-  savingGroup: string | null;
-  setEdit: (key: string, value: string) => void;
-  saveGroup: (groupKey: string) => Promise<void>;
-  reload: () => Promise<void>;
-  /** base 分组的 PUBLIC_API_URL（拼接回调 URL 展示用） */
-  publicOrigin: string;
-}
-
-const SettingsContext = createContext<SettingsContextValue | null>(null);
-
-export const useSettings = () => {
-  const ctx = useContext(SettingsContext);
-  if (!ctx) throw new Error('useSettings 必须在 SettingsLayout 内使用');
-  return ctx;
-};
+import { SettingsContext, type SettingsContextValue } from './useSettings';
 
 export const SettingsLayout = () => {
   const trpcClient = useMemo(() => getTrpcClient() as any, []);
