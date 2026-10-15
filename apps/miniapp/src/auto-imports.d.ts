@@ -10,6 +10,7 @@ declare global {
   const aiRemoRetracted: (typeof import('./composables/useAiRemoRetract'))['aiRemoRetracted']
   const asyncComputed: (typeof import('@vueuse/core'))['asyncComputed']
   const autoResetRef: (typeof import('@vueuse/core'))['autoResetRef']
+  const clearLoginCancelled: (typeof import('./utils/login-guard'))['clearLoginCancelled']
   const computed: (typeof import('vue'))['computed']
   const computedAsync: (typeof import('@vueuse/core'))['computedAsync']
   const computedEager: (typeof import('@vueuse/core'))['computedEager']
@@ -44,6 +45,7 @@ declare global {
   const inject: (typeof import('vue'))['inject']
   const injectLocal: (typeof import('@vueuse/core'))['injectLocal']
   const isDefined: (typeof import('@vueuse/core'))['isDefined']
+  const isLoginRecentlyCancelled: (typeof import('./utils/login-guard'))['isLoginRecentlyCancelled']
   const isProxy: (typeof import('vue'))['isProxy']
   const isReactive: (typeof import('vue'))['isReactive']
   const isReadonly: (typeof import('vue'))['isReadonly']
@@ -51,6 +53,7 @@ declare global {
   const makeDestructurable: (typeof import('@vueuse/core'))['makeDestructurable']
   const markAiRemoScroll: (typeof import('./composables/useAiRemoRetract'))['markAiRemoScroll']
   const markAiRemoTouch: (typeof import('./composables/useAiRemoRetract'))['markAiRemoTouch']
+  const markLoginCancelled: (typeof import('./utils/login-guard'))['markLoginCancelled']
   const markRaw: (typeof import('vue'))['markRaw']
   const nextTick: (typeof import('vue'))['nextTick']
   const onActivated: (typeof import('vue'))['onActivated']
@@ -359,6 +362,9 @@ declare module 'vue' {
     >
     readonly asyncComputed: UnwrapRef<(typeof import('@vueuse/core'))['asyncComputed']>
     readonly autoResetRef: UnwrapRef<(typeof import('@vueuse/core'))['autoResetRef']>
+    readonly clearLoginCancelled: UnwrapRef<
+      (typeof import('./utils/login-guard'))['clearLoginCancelled']
+    >
     readonly computed: UnwrapRef<(typeof import('vue'))['computed']>
     readonly computedAsync: UnwrapRef<(typeof import('@vueuse/core'))['computedAsync']>
     readonly computedEager: UnwrapRef<(typeof import('@vueuse/core'))['computedEager']>
@@ -401,6 +407,9 @@ declare module 'vue' {
     readonly inject: UnwrapRef<(typeof import('vue'))['inject']>
     readonly injectLocal: UnwrapRef<(typeof import('@vueuse/core'))['injectLocal']>
     readonly isDefined: UnwrapRef<(typeof import('@vueuse/core'))['isDefined']>
+    readonly isLoginRecentlyCancelled: UnwrapRef<
+      (typeof import('./utils/login-guard'))['isLoginRecentlyCancelled']
+    >
     readonly isProxy: UnwrapRef<(typeof import('vue'))['isProxy']>
     readonly isReactive: UnwrapRef<(typeof import('vue'))['isReactive']>
     readonly isReadonly: UnwrapRef<(typeof import('vue'))['isReadonly']>
@@ -411,6 +420,9 @@ declare module 'vue' {
     >
     readonly markAiRemoTouch: UnwrapRef<
       (typeof import('./composables/useAiRemoRetract'))['markAiRemoTouch']
+    >
+    readonly markLoginCancelled: UnwrapRef<
+      (typeof import('./utils/login-guard'))['markLoginCancelled']
     >
     readonly markRaw: UnwrapRef<(typeof import('vue'))['markRaw']>
     readonly nextTick: UnwrapRef<(typeof import('vue'))['nextTick']>

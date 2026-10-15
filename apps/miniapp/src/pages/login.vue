@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onUnload } from '@dcloudio/uni-app'
 import { onMounted, ref } from 'vue'
 import { authApi } from '@/api/auth'
+import { clearLoginCancelled, markLoginCancelled } from '@/utils/login-guard'
 
 definePage({
   style: {
@@ -48,6 +49,7 @@ async function onLoginTap() {
     uni.setStorageSync('token', res.data.accessToken)
     uni.setStorageSync('refreshToken', res.data.refreshToken)
     uni.setStorageSync('userInfo', res.data.user)
+    clearLoginCancelled()
 
     // 用户已有手机号则跳过第二步，否则进入第二步获取手机号
     if (res.data.user.phone) {
@@ -109,6 +111,29 @@ async function navigateAfterLogin() {
   }
 }
 
+/**
+ * 返回/取消：第一步（未完成登录）直接退出登录页，不弹「登录成功」——
+ * App 启动静默登录写入的 token 不算走完登录流程；
+ * 第二步（已完成微信登录）视为跳过绑定直接进入
+ */
+function exitLogin() {
+  if (step.value === 2) {
+    navigateAfterLogin()
+    return
+  }
+  uni.navigateBack({
+    fail: () => uni.reLaunch({ url: '/pages/index' }),
+  })
+}
+
+// 审核合规：无论用户以何种方式离开登录页（返回按钮/手势/胶囊），
+// 只要未完成登录就记录取消标记，其他页面的 onShow 守卫据此不再反复跳转登录页
+onUnload(() => {
+  if (!uni.getStorageSync('token')) {
+    markLoginCancelled()
+  }
+})
+
 // 跳转到用户协议页面
 function navigateToUserAgreement() {
   uni.navigateTo({ url: '/pages/agreement/user-agreement' })
@@ -122,6 +147,11 @@ function navigateToPrivacyPolicy() {
 
 <template>
   <view class="login-container">
+    <!-- 返回/取消按钮：显著有效的退出登录流程入口 -->
+    <view class="nav-back" :style="{ top: `${statusBarHeight + 8}px` }" @tap="exitLogin">
+      <view class="nav-back-arrow" />
+    </view>
+
     <!-- 背景品牌图案 -->
     <view
       class="brand-pattern pointer-events-none fixed left-0 top-0 z--1 h-full w-full"
@@ -151,9 +181,14 @@ function navigateToPrivacyPolicy() {
           </view>
         </view>
 
+        <!-- 暂不登录：显著可取消，不强制登录 -->
+        <view class="skip-btn" @tap="exitLogin">
+          <text class="skip-text"> 暂不登录，先去逛逛 </text>
+        </view>
+
         <view class="agreement" @tap.stop="agreed = !agreed">
           <view class="checkbox" :class="{ checked: agreed }">
-            <text v-if="agreed" class="check-icon"> ✓ </text>
+            <text v-if="agreed" class="check-icon">✓</text>
           </view>
           <view class="agreement-text">
             <text class="tip"> 我已阅读并同意 </text>
@@ -201,6 +236,35 @@ function navigateToPrivacyPolicy() {
   position: relative;
   display: flex;
   flex-direction: column;
+}
+
+/* 返回/取消按钮 */
+.nav-back {
+  position: fixed;
+  left: 24rpx;
+  z-index: 10;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  box-shadow: 0 4rpx 16rpx rgba(23, 28, 32, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.nav-back-arrow {
+  width: 20rpx;
+  height: 20rpx;
+  border-left: 5rpx solid #2b2226;
+  border-bottom: 5rpx solid #2b2226;
+  transform: rotate(45deg);
+  margin-left: 8rpx;
 }
 
 /* 品牌图案背景 */
@@ -262,7 +326,7 @@ function navigateToPrivacyPolicy() {
   justify-content: center;
   box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
   border: none;
-  margin-bottom: 40rpx;
+  margin-bottom: 24rpx;
   transition: all 0.3s ease;
 
   &:active {
@@ -287,13 +351,12 @@ function navigateToPrivacyPolicy() {
   color: #ffffff;
 }
 
-/* 协议勾选 */
+/* 协议勾选：放最底部，与按钮组保持距离 */
 .agreement {
   display: flex;
   align-items: flex-start;
   gap: 12rpx;
-  margin-top: 32rpx;
-  padding: 0 8rpx;
+  margin-top: 40rpx;
 }
 
 .checkbox {
@@ -349,22 +412,34 @@ function navigateToPrivacyPolicy() {
   background: #c4737e;
   color: #ffffff;
   border: none;
-  margin-bottom: 24rpx;
+  margin-bottom: 40rpx;
 
   &::after {
     border: none;
   }
 }
 
-/* 跳过按钮 */
+/* 跳过按钮：显著可取消的次级入口（白底描边胶囊，与主登录按钮形成主次配对） */
 .skip-btn {
-  padding: 20rpx 0;
+  width: 100%;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 44rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(196, 115, 126, 0.45);
+  box-shadow: 0 4rpx 16rpx rgba(23, 28, 32, 0.04);
+
+  &:active {
+    opacity: 0.7;
+  }
 }
 
 .skip-text {
-  font-size: 28rpx;
-  color: rgba(154, 143, 146, 0.8);
-  font-weight: 500;
+  font-size: 30rpx;
+  color: #8e4553;
+  font-weight: 600;
 }
 
 .tip {

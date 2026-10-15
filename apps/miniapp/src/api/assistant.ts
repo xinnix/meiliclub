@@ -33,10 +33,16 @@ export interface AssistantSession {
   history: { role: 'user' | 'assistant'; content: string }[]
 }
 
+/** 知识库参考标注（与后端 AssistantChatResponse.references 对齐） */
+export interface AssistantReference {
+  title: string
+  url: string
+}
+
 export interface AssistantChatResult {
   sessionId: string
   reply: string
-  references: string[]
+  references: AssistantReference[]
   degraded: boolean
   suggestedActions: AssistantSuggestedAction[]
   context: AssistantContext | null

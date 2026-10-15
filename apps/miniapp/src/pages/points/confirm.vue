@@ -5,6 +5,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { mallApi } from '@/api/mall'
 import { giftApi, pointsApi } from '@/api/points'
+import { clearLoginCancelled, isLoginRecentlyCancelled } from '@/utils/login-guard'
 
 definePage({
   style: {
@@ -29,9 +30,16 @@ onLoad((options: any) => {
 
 onShow(() => {
   if (!uni.getStorageSync('token')) {
+    // 审核合规：兑换虽需登录，但用户已取消过登录时不再反复跳转，轻提示后返回上一页
+    if (isLoginRecentlyCancelled()) {
+      uni.showToast({ title: '登录后即可兑换，可在「我的」页登录', icon: 'none' })
+      uni.navigateBack({ fail: () => uni.reLaunch({ url: '/pages/index' }) })
+      return
+    }
     uni.navigateTo({ url: '/pages/login' })
     return
   }
+  clearLoginCancelled()
   if (inited.value) {
     refreshAddresses()
     return

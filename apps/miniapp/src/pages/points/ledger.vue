@@ -17,6 +17,8 @@ const rows = ref<PointsLedgerRow[]>([])
 const page = ref(1)
 const totalPages = ref(1)
 const loading = ref(false)
+// 审核合规：未登录不再自动跳转登录页，展示可浏览空态，由用户主动选择登录
+const notLoggedIn = ref(false)
 
 async function reload() {
   page.value = 1
@@ -51,12 +53,18 @@ async function loadMore() {
 }
 
 onShow(() => {
+  // 审核合规：未登录不强制跳转，展示引导空态，用户可随时返回或主动登录
   if (!uni.getStorageSync('token')) {
-    uni.navigateTo({ url: '/pages/login' })
+    notLoggedIn.value = true
     return
   }
+  notLoggedIn.value = false
   reload()
 })
+
+function goToLogin() {
+  uni.navigateTo({ url: '/pages/login' })
+}
 
 onPullDownRefresh(async () => {
   await reload()
@@ -86,7 +94,13 @@ function reasonText(row: PointsLedgerRow) {
     </view>
 
     <!-- 流水列表 -->
-    <view v-if="rows.length === 0 && !loading" class="empty-text">暂无积分记录</view>
+    <view v-if="notLoggedIn" class="empty-wrap">
+      <text class="empty-text">登录后查看积分明细</text>
+      <view class="login-cta" @tap="goToLogin">
+        <text class="login-cta-text"> 去登录 </text>
+      </view>
+    </view>
+    <view v-else-if="rows.length === 0 && !loading" class="empty-text">暂无积分记录</view>
     <view v-else class="ledger-list">
       <view v-for="row in rows" :key="row.id" class="ledger-item">
         <view class="ledger-info">
@@ -207,5 +221,36 @@ function reasonText(row: PointsLedgerRow) {
   padding: 120rpx 0;
   font-size: 26rpx;
   color: #9a8f92;
+}
+
+/* 未登录空态与登录引导 */
+.empty-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.empty-wrap .empty-text {
+  padding-bottom: 0;
+}
+
+.login-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 32rpx;
+  padding: 20rpx 80rpx;
+  background: #c4737e;
+  border-radius: 44rpx;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.login-cta-text {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #ffffff;
 }
 </style>

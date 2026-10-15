@@ -4,6 +4,7 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, mallApi, ORDER_STATUS_TEXT, productApi } from '@/api/mall'
+import { clearLoginCancelled, isLoginRecentlyCancelled } from '@/utils/login-guard'
 
 definePage({
   style: {
@@ -54,10 +55,17 @@ onLoad((options: any) => {
 
 onShow(() => {
   if (!uni.getStorageSync('token')) {
-    // 未登录先去登录（登录后 navigateBack 回到本页）
+    // 审核合规：下单虽需登录，但用户已取消过登录时不再反复跳转，轻提示后返回上一页
+    if (isLoginRecentlyCancelled()) {
+      uni.showToast({ title: '登录后即可下单，可在「我的」页登录', icon: 'none' })
+      uni.navigateBack({ fail: () => uni.reLaunch({ url: '/pages/index' }) })
+      return
+    }
+    // 首次未登录先去登录（登录后 navigateBack 回到本页）
     uni.navigateTo({ url: '/pages/login' })
     return
   }
+  clearLoginCancelled()
   if (inited.value) {
     refreshAddresses()
     return

@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { AssistantContext, AssistantSuggestedAction } from '@/api/assistant'
+import type {
+  AssistantContext,
+  AssistantReference,
+  AssistantSuggestedAction,
+} from '@/api/assistant'
 import { onLoad } from '@dcloudio/uni-app'
 import { nextTick, ref } from 'vue'
 import { assistantApi } from '@/api/assistant'
@@ -17,7 +21,7 @@ interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   actions?: AssistantSuggestedAction[]
-  references?: string[]
+  references?: AssistantReference[]
 }
 
 const contextSlug = ref<string>('')
@@ -113,6 +117,25 @@ async function send(text?: string) {
   }
 }
 
+/** 参考标注渲染兜底：后端先发/小程序未发的部署间隙可能出现旧 string 形态 */
+type ReferenceItem = AssistantReference | string
+
+function refTitle(r: ReferenceItem): string {
+  return typeof r === 'string' ? r : r.title
+}
+
+function refUrl(r: ReferenceItem): string {
+  return typeof r === 'string' ? r : r.url
+}
+
+/** 小程序无 web-view 容器且来源域名不可控，点击复制链接是 v1 的查看方式 */
+function copyReference(r: ReferenceItem) {
+  uni.setClipboardData({
+    data: refUrl(r),
+    success: () => uni.showToast({ title: '链接已复制', icon: 'none' }),
+  })
+}
+
 function runAction(action: AssistantSuggestedAction) {
   switch (action.type) {
     case 'go_product':
@@ -196,9 +219,15 @@ function resetChat() {
           <view class="bubble" :class="m.role">
             <text class="bubble-text" user-select>{{ m.content }}</text>
             <view v-if="m.references?.length" class="refs">
-              <text v-for="(r, ri) in m.references" :key="ri" class="ref-item" user-select
-                >参考：{{ r }}</text
+              <view
+                v-for="(r, ri) in m.references"
+                :key="ri"
+                class="ref-item"
+                @tap="copyReference(r)"
               >
+                <text user-select>参考：{{ refTitle(r) }}</text>
+                <text class="ref-copy">复制链接</text>
+              </view>
             </view>
           </view>
           <view v-if="m.actions?.length" class="actions">
@@ -380,9 +409,16 @@ function resetChat() {
   gap: 4rpx;
 }
 .ref-item {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
   font-size: 20rpx;
   color: #999;
   word-break: break-all;
+}
+.ref-copy {
+  flex-shrink: 0;
+  color: #1d6fe3;
 }
 .actions {
   display: flex;

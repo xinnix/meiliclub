@@ -15,6 +15,8 @@ definePage({
 const items = ref<CartItem[]>([])
 const checkedIds = ref<Set<string>>(new Set())
 const loading = ref(true)
+// 审核合规：未登录不再自动跳转登录页，展示可浏览空态，由用户主动选择登录
+const notLoggedIn = ref(false)
 
 const availableItems = computed(() => items.value.filter((i) => i.product?.status === 'ACTIVE'))
 const allChecked = computed(
@@ -29,12 +31,19 @@ const totalFen = computed(() =>
 )
 
 onShow(async () => {
+  // 审核合规：未登录不强制跳转，展示引导空态，用户可随时返回或主动登录
   if (!uni.getStorageSync('token')) {
-    uni.navigateTo({ url: '/pages/login' })
+    notLoggedIn.value = true
+    loading.value = false
     return
   }
+  notLoggedIn.value = false
   await load()
 })
+
+function goToLogin() {
+  uni.navigateTo({ url: '/pages/login' })
+}
 
 async function load() {
   loading.value = true
@@ -102,7 +111,14 @@ function goMall() {
   <view class="page-root">
     <AppNavBar title="购物车" />
 
-    <view v-if="loading" class="py-20 text-center">
+    <view v-if="notLoggedIn" class="py-24 text-center">
+      <text class="block text-sm text-on-surface-variant"> 登录后查看购物车 </text>
+      <view class="login-cta" @tap="goToLogin">
+        <text class="login-cta-text"> 去登录 </text>
+      </view>
+    </view>
+
+    <view v-else-if="loading" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>
 
@@ -266,5 +282,26 @@ function goMall() {
   &:active {
     opacity: 0.85;
   }
+}
+
+/* 登录引导按钮 */
+.login-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 32rpx;
+  padding: 20rpx 80rpx;
+  background: #c4737e;
+  border-radius: 44rpx;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.login-cta-text {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #ffffff;
 }
 </style>

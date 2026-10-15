@@ -3,6 +3,7 @@ import type { MallAddress, MallCoupon } from '@/api/mall'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { mallApi } from '@/api/mall'
+import { isLoginRecentlyCancelled } from '@/utils/login-guard'
 
 definePage({
   style: {
@@ -41,6 +42,11 @@ onShow(() => {
         startOnce()
       } else if (tries >= 8) {
         clearInterval(timer)
+        // 审核合规：用户已取消过登录时不再反复跳转，保持当前页面可返回
+        if (isLoginRecentlyCancelled()) {
+          loading.value = false
+          return
+        }
         uni.navigateTo({ url: '/pages/login' })
       }
     }, 250)
