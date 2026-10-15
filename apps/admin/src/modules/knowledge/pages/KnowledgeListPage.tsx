@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Space, Button, message, Popconfirm } from 'antd';
+import { Space, Button, message, Popconfirm, Tag } from 'antd';
 import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import { useInvalidate, useUpdate } from '@refinedev/core';
@@ -17,6 +17,7 @@ interface KnowledgeRecord {
   status: string;
   sort: number;
   embeddingModel?: string | null;
+  embeddingDim?: number | null;
   updatedAt: string;
   [key: string]: unknown;
 }
@@ -41,14 +42,17 @@ const columns: ColumnType<KnowledgeRecord>[] = [
     title: '向量',
     dataIndex: 'embeddingModel',
     key: 'embeddingModel',
-    width: 70,
-    render: (val?: string | null) =>
+    width: 120,
+    render: (val?: string | null, record?: KnowledgeRecord) =>
       val ? (
-        <span title={`模型：${val}`} style={{ color: '#52c41a' }}>
-          ✓
-        </span>
+        <Tag color="green" title={`已向量化：${val} · ${record?.embeddingDim ?? '?'} 维`}>
+          {val}
+          {record?.embeddingDim ? `·${record.embeddingDim}` : ''}
+        </Tag>
       ) : (
-        <span style={{ color: '#d9d9d9' }}>—</span>
+        <span title="未向量化（点击「重建向量索引」生成）" style={{ color: '#d9d9d9' }}>
+          —
+        </span>
       ),
   },
   {
@@ -71,6 +75,7 @@ export function KnowledgeListPage() {
     trpcClient.knowledge.rebuildIndex
       .mutate()
       .then((r: { total: number; embedded: number; failed: number }) => {
+        invalidate({ resource: 'knowledge', invalidates: ['list'] });
         if (r.failed > 0) {
           message.warning(`重建完成：成功 ${r.embedded} / 失败 ${r.failed}（共 ${r.total} 条）`);
         } else {

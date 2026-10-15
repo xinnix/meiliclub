@@ -17,49 +17,113 @@ interface Permission {
   description?: string;
 }
 
+// 资源按业务域排序（对齐 AdminLayout menuConfig 十大分组的顺序）
+const RESOURCE_ORDER = [
+  'menu',
+  'llmusage',
+  'agentrun',
+  'contact',
+  'user',
+  'contacttag',
+  'product',
+  'order',
+  'externalOrder',
+  'points',
+  'level',
+  'gift',
+  'coupon',
+  'article',
+  'moment',
+  'livecode',
+  'material',
+  'copilottask',
+  'knowledge',
+  'agentprofile',
+  'agentpipeline',
+  'agenttrigger',
+  'llmconfig',
+  'wecom',
+  'wecom_config',
+  'employee',
+  'event',
+  'setting',
+  'admin',
+  'role',
+];
+
 const RESOURCE_LABELS: Record<string, string> = {
-  menu: '菜单权限',
-  todo: '待办事项',
-  user: '用户管理',
-  role: '角色管理',
-  handler: '核销员管理',
-  admin: '管理员管理',
-  merchant: '商户管理',
-  merchantCategory: '商户分类管理',
-  news: '新闻管理',
-  article: '资讯管理',
-  couponTemplate: '券模板管理',
-  order: '订单管理',
-  settlement: '结算管理',
-  settings: '系统设置',
+  menu: '菜单与页面',
+  llmusage: 'AI 用量',
+  agentrun: '执行审计',
+  contact: '客户',
+  user: '小程序用户',
+  contacttag: '客户标签',
+  product: '商品',
+  order: '订单',
+  externalOrder: '公域订单',
+  points: '积分',
+  level: '会员等级',
+  gift: '礼品',
+  coupon: '兑换卡',
+  article: '资讯',
+  moment: '朋友圈内容',
+  livecode: '活码',
+  material: '增长物料',
+  copilottask: '销售任务',
+  knowledge: '知识库',
+  agentprofile: 'Agent 配置',
+  agentpipeline: '接待管线',
+  agenttrigger: '定时触发器',
+  llmconfig: 'LLM 接入',
+  wecom: '企微（旧）',
+  wecom_config: '企微配置',
+  employee: '员工',
+  event: '事件记录',
+  setting: '平台参数',
+  admin: '管理员',
+  role: '角色',
 };
 
 const ACTION_LABELS: Record<string, string> = {
-  // 菜单权限 action
-  dashboard: '仪表盘',
-  merchants: '商户管理',
-  merchant_categories: '商户分类管理',
-  coupon_templates: '券模板管理',
-  orders: '订单管理',
-  settlements: '结算管理',
-  redemptions: '核销记录',
-  users: '用户管理',
-  news: '新闻管理',
-  articles: '资讯管理菜单',
-  admins: '管理员管理',
-  roles: '角色管理',
+  // 菜单组权限（整组放行）
+  insight: '经营洞察（组）',
+  customer: '客户（组）',
+  commerce: '交易（组）',
+  membership: '会员与积分（组）',
+  marketing: '内容与获客（组）',
+  service: '客服与销售（组）',
+  ai: 'AI 中心（组）',
+  wecom: '渠道集成（组）',
+  settings: '系统设置（组）',
+  // 菜单叶子权限
+  admins: '管理员页',
+  roles: '角色权限页',
+  agentchat: '经营洞察助手页',
+  kf: '客服会话/账号',
+  copilot: '推荐话术页',
+  articles: '资讯管理页',
+  livecode: '活码管理页',
+  material: '增长物料页',
+  moment: '朋友圈内容页',
+  landingstats: '落地页统计页',
+  llmconfig: 'LLM 接入页',
+  agentprofile: 'Agent 配置/工具清单页',
+  agentpipeline: '接待管线页',
+  agenttrigger: '定时触发器页',
+  employees: '员工管理页',
   // 标准 CRUD action
   create: '创建',
-  read: '读取',
+  read: '查看',
   update: '更新',
   delete: '删除',
   // 特殊 action
-  manage_roles: '管理角色',
-  adjust_stock: '调整库存',
-  approve_refund: '审批退款',
-  reject_refund: '拒绝退款',
-  confirm: '确认结算',
-  mark_paid: '标记已支付',
+  manage_roles: '分配角色',
+  ship: '发货',
+  refund: '退款',
+  cancel: '取消/退积分',
+  import: '导入',
+  adjust: '手动调分',
+  write: '打标/代处理',
 };
 
 export const PermissionCheckboxGroup = ({
@@ -140,10 +204,16 @@ export const PermissionCheckboxGroup = ({
     return <Alert message={error} type="error" showIcon />;
   }
 
+  const orderedEntries = Object.entries(groupedPermissions).sort(([a], [b]) => {
+    const ia = RESOURCE_ORDER.indexOf(a);
+    const ib = RESOURCE_ORDER.indexOf(b);
+    return (ia === -1 ? RESOURCE_ORDER.length : ia) - (ib === -1 ? RESOURCE_ORDER.length : ib);
+  });
+
   return (
     <div>
       <Space direction="vertical" style={{ width: '100%' }} size="large">
-        {Object.entries(groupedPermissions).map(([resource, permissions]) => {
+        {orderedEntries.map(([resource, permissions]) => {
           const fullySelected = isGroupFullySelected(resource);
           const partiallySelected = isGroupPartiallySelected(resource);
 

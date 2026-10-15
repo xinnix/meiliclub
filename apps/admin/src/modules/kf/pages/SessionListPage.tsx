@@ -1,6 +1,6 @@
 import { useTable } from '@refinedev/core';
 import { List } from '@refinedev/antd';
-import { Table, Card, Input, Space, Select, App } from 'antd';
+import { Table, Card, Input, Space, Select, App, Popconfirm, Typography } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -14,6 +14,7 @@ interface Session {
   state: string;
   intentLevel: string;
   kfServiceState?: number | null;
+  sessionRound?: number;
   turnCount: number;
   lastActiveAt: string;
   contact?: {
@@ -72,12 +73,42 @@ export const SessionListPage = () => {
     }
   };
 
+  // 关闭会话：结束企微侧接待（trans(4)）并复位本地状态；顾客下一条消息回到 AI 接待
+  const handleCloseSession = async (session: Session) => {
+    try {
+      const trpc = getTrpcClient() as any;
+      await trpc.wechatKf.session.closeSession.mutate({ id: session.id });
+      message.success('已关闭会话');
+      tableQuery.refetch();
+    } catch (e: any) {
+      message.error('关闭失败: ' + (e.message || '未知错误'));
+    }
+  };
+
   const columns = [
     {
       title: '访客',
       width: 150,
       render: (_: any, record: Session) =>
         record.contact?.nickname || record.contact?.openId?.slice(-8) || '-',
+    },
+    {
+      title: '会话 ID',
+      width: 150,
+      render: (_: any, record: Session) => (
+        <Typography.Text
+          copyable={{ text: record.id, tooltips: ['复制完整会话 ID', '已复制'] }}
+          style={{ fontFamily: 'monospace', fontSize: 12 }}
+        >
+          {record.id}
+        </Typography.Text>
+      ),
+    },
+    {
+      title: '进线',
+      width: 80,
+      render: (_: any, record: Session) =>
+        record.sessionRound ? `第 ${record.sessionRound} 次` : '-',
     },
     {
       title: '客服账号',
@@ -104,9 +135,9 @@ export const SessionListPage = () => {
       render: (level: string) => <IntentLevelTag level={level} />,
     },
     {
-      title: '轮次',
+      title: '消息轮数',
       dataIndex: 'turnCount',
-      width: 70,
+      width: 90,
     },
     {
       title: '最后活跃',
@@ -116,7 +147,7 @@ export const SessionListPage = () => {
     },
     {
       title: '操作',
-      width: 160,
+      width: 200,
       render: (_: any, record: Session) => (
         <Space>
           <a onClick={() => navigate(`/kf/sessions/${record.id}`)}>进入会话</a>
@@ -126,6 +157,14 @@ export const SessionListPage = () => {
             <a onClick={() => handleTakeOver(record)} style={{ color: '#ff4d4f' }}>
               接手
             </a>
+          )}
+          {record.kfServiceState !== 4 && (
+            <Popconfirm
+              title="关闭后访客下一条消息将由 AI 接待，确认关闭？"
+              onConfirm={() => handleCloseSession(record)}
+            >
+              <a>关闭</a>
+            </Popconfirm>
           )}
         </Space>
       ),

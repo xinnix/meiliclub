@@ -12,7 +12,15 @@ import { AdminListPage, AdminDetailPage } from './modules/admin';
 import { UserListPage, UserDetailPage } from './modules/user';
 import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from './modules/wecom';
-import { SettingsPage } from './modules/settings';
+import {
+  SettingsLayout,
+  OverviewSettingsPage,
+  BaseSettingsPage,
+  WechatSettingsPage,
+  KfSettingsPage,
+  AiSettingsPage,
+  BusinessSettingsPage,
+} from './modules/settings';
 import { SystemHealthPage } from './modules/system';
 import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
 import { ExternalOrderListPage } from './modules/external-order';
@@ -172,7 +180,15 @@ function AppContent() {
             <Route path="external-orders" element={<ExternalOrderListPage />} />
             <Route path="orders/:id" element={<OrderDetailPage />} />
             <Route path="articles" element={<ArticleListPage />} />
-            <Route path="settings" element={<SettingsPage />} />
+            <Route path="settings" element={<SettingsLayout />}>
+              <Route index element={<Navigate to="overview" replace />} />
+              <Route path="overview" element={<OverviewSettingsPage />} />
+              <Route path="base" element={<BaseSettingsPage />} />
+              <Route path="wechat" element={<WechatSettingsPage />} />
+              <Route path="kf" element={<KfSettingsPage />} />
+              <Route path="ai" element={<AiSettingsPage />} />
+              <Route path="business" element={<BusinessSettingsPage />} />
+            </Route>
             <Route path="system" element={<SystemHealthPage />} />
           </Route>
           <Route path="/404" element={<NotFoundPage />} />

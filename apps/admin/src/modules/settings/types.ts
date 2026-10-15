@@ -1,0 +1,29 @@
+import type { SettingFieldView } from '@wesale/shared';
+
+/** 后端返回的一个配置分组（元信息 + 字段视图） */
+export interface GroupState {
+  key: string;
+  label: string;
+  description: string;
+  guideLabel?: string;
+  guideUrl?: string;
+  fields: SettingFieldView[];
+}
+
+/** 用户编辑中的值（key → 输入内容；secret 输入框不回填已有明文） */
+export type Edits = Record<string, string>;
+
+/** 同一后端分组内的前端展示分段（仅影响渲染，保存仍按整组提交） */
+export interface SettingSection {
+  title: string;
+  description?: string;
+  fieldKeys: string[];
+}
+
+/** 分组配置完成度 → antd Badge status */
+export const groupConfigStatus = (group: GroupState): 'success' | 'warning' | 'error' => {
+  const total = group.fields.filter((f) => !f.derivedOnly).length;
+  const configured = group.fields.filter((f) => f.isSet && !f.derivedOnly).length;
+  if (configured === total) return 'success';
+  return configured > 0 ? 'warning' : 'error';
+};

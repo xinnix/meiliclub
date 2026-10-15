@@ -75,115 +75,113 @@ const iconMap: Record<string, React.ReactNode> = {
 };
 
 // prettier-ignore
+// 菜单按业务职能分十大组（2026-10-15 重组）。可见性规则：组权限(menu:<group>)
+// 整组放行 OR 叶子权限(resource:read / menu:<leaf>)单项放行；permission 为 null
+// 表示登录即可见（仅工作台）。权限常量唯一来源：infra/shared PERMISSIONS.MENU。
 const menuConfig = [
   { key: "/dashboard", label: "工作台", icon: "DashboardOutlined", permission: null },
   {
-    key: "/agent-chat",
-    label: "经营洞察助手",
-    icon: "MessageOutlined",
-    permission: "menu:agentchat",
-  },
-  {
-    key: "commerce",
-    label: "商品订单",
-    icon: "ShoppingOutlined",
-    permission: null,
+    key: "insight",
+    label: "经营洞察",
+    icon: "RiseOutlined",
+    permission: "menu:insight",
     children: [
-      { key: "/products", label: "商品管理", icon: "ShoppingOutlined", permission: null },
-      { key: "/orders", label: "订单管理", icon: "FileTextOutlined", permission: null },
-      { key: "/external-orders", label: "公域订单", icon: "FileTextOutlined", permission: null },
-    ],
-  },
-  {
-    key: "content",
-    label: "内容运营",
-    icon: "FileTextOutlined",
-    permission: null,
-    children: [
-      { key: "/articles", label: "资讯管理", icon: "FileTextOutlined", permission: "menu:articles" },
+      { key: "/agent-chat", label: "经营洞察助手", icon: "MessageOutlined", permission: "menu:agentchat" },
+      { key: "/llm-usage", label: "AI 用量", icon: "BarChartOutlined", permission: "menu:llmusage" },
+      { key: "/agent-runs", label: "执行审计", icon: "FileSearchOutlined", permission: "agentrun:read" },
     ],
   },
   {
     key: "customers",
-    label: "客户经营",
+    label: "客户",
     icon: "TeamOutlined",
-    permission: null,
+    permission: "menu:customer",
     children: [
-      { key: "/customers", label: "客户管理", icon: "UserOutlined", permission: null },
-      { key: "/customer-tags", label: "客户标签", icon: "TagsOutlined", permission: null },
-      { key: "/users", label: "小程序用户", icon: "UserOutlined", permission: null },
+      { key: "/customers", label: "客户管理", icon: "UserOutlined", permission: "contact:read" },
+      { key: "/users", label: "小程序用户", icon: "UserOutlined", permission: "user:read" },
+      { key: "/customer-tags", label: "客户标签", icon: "TagsOutlined", permission: "contacttag:read" },
+    ],
+  },
+  {
+    key: "commerce",
+    label: "交易",
+    icon: "ShoppingOutlined",
+    permission: "menu:commerce",
+    children: [
+      { key: "/products", label: "商品管理", icon: "ShoppingOutlined", permission: "product:read" },
+      { key: "/orders", label: "订单管理", icon: "FileTextOutlined", permission: "order:read" },
+      { key: "/external-orders", label: "公域订单", icon: "FileTextOutlined", permission: "externalOrder:read" },
     ],
   },
   {
     key: "membership",
     label: "会员与积分",
     icon: "GiftOutlined",
-    permission: null,
+    permission: "menu:membership",
     children: [
-      { key: "/points", label: "会员积分", icon: "GiftOutlined", permission: null },
-      { key: "/levels", label: "会员等级", icon: "TeamOutlined", permission: null },
-      { key: "/gifts", label: "礼品管理", icon: "GiftOutlined", permission: null },
-      { key: "/coupon-templates", label: "兑换卡", icon: "CreditCardOutlined", permission: null },
-      { key: "/coupon-records", label: "发卡记录", icon: "AuditOutlined", permission: null },
+      { key: "/points", label: "会员积分", icon: "GiftOutlined", permission: "points:read" },
+      { key: "/levels", label: "会员等级", icon: "TeamOutlined", permission: "level:read" },
+      { key: "/gifts", label: "礼品管理", icon: "GiftOutlined", permission: "gift:read" },
+      { key: "/coupon-templates", label: "兑换卡", icon: "CreditCardOutlined", permission: "coupon:read" },
+      { key: "/coupon-records", label: "发卡记录", icon: "AuditOutlined", permission: "coupon:read" },
     ],
   },
   {
-    key: "growth",
-    label: "获客增长",
-    icon: "RiseOutlined",
-    permission: null,
+    key: "marketing",
+    label: "内容与获客",
+    icon: "FileTextOutlined",
+    permission: "menu:marketing",
     children: [
+      { key: "/articles", label: "资讯管理", icon: "FileTextOutlined", permission: "menu:articles" },
+      { key: "/moment-drafts", label: "朋友圈内容", icon: "EditOutlined", permission: "menu:moment" },
       { key: "/live-codes", label: "活码管理", icon: "QrcodeOutlined", permission: "menu:livecode" },
       { key: "/qr-material", label: "增长物料", icon: "TagOutlined", permission: "menu:material" },
-      { key: "/landing-stats", label: "落地页统计", icon: "BarChartOutlined", permission: null },
+      { key: "/landing-stats", label: "落地页统计", icon: "BarChartOutlined", permission: "menu:landingstats" },
     ],
   },
   {
     key: "service",
-    label: "客服运营",
-    icon: "RobotOutlined",
-    permission: null,
+    label: "客服与销售",
+    icon: "CustomerServiceOutlined",
+    permission: "menu:service",
     children: [
       { key: "/kf/sessions", label: "客服会话", icon: "MessageOutlined", permission: "menu:kf" },
       { key: "/kf/accounts", label: "客服账号", icon: "CustomerServiceOutlined", permission: "menu:kf" },
-      { key: "/copilot", label: "推荐话术", icon: "BulbOutlined", permission: null },
-      { key: "/copilot-tasks", label: "销售任务", icon: "ThunderboltOutlined", permission: null },
-      { key: "/knowledge", label: "知识库", icon: "BookOutlined", permission: null },
+      { key: "/copilot", label: "推荐话术", icon: "BulbOutlined", permission: "menu:copilot" },
+      { key: "/copilot-tasks", label: "销售任务", icon: "ThunderboltOutlined", permission: "copilottask:read" },
+      { key: "/knowledge", label: "知识库", icon: "BookOutlined", permission: "knowledge:read" },
     ],
   },
   {
     key: "ai",
-    label: "AI 能力配置",
+    label: "AI 中心",
     icon: "RobotOutlined",
-    permission: null,
+    permission: "menu:ai",
     children: [
       { key: "/llm-configs", label: "LLM 接入", icon: "ApiOutlined", permission: "menu:llmconfig" },
       { key: "/agent-profiles", label: "Agent 配置", icon: "RobotOutlined", permission: "menu:agentprofile" },
       { key: "/agent-pipelines", label: "接待管线", icon: "ClusterOutlined", permission: "menu:agentpipeline" },
       { key: "/agent-triggers", label: "定时触发器", icon: "ClockCircleOutlined", permission: "menu:agenttrigger" },
-      { key: "/agent-runs", label: "执行审计", icon: "FileSearchOutlined", permission: "menu:agenttrigger" },
       { key: "/agent-tools", label: "工具清单", icon: "ToolOutlined", permission: "menu:agentprofile" },
-      { key: "/llm-usage", label: "AI 用量", icon: "BarChartOutlined", permission: "menu:llmusage" },
     ],
   },
   {
     key: "wecom",
-    label: "企业微信",
+    label: "渠道集成",
     icon: "WechatOutlined",
-    permission: null,
+    permission: "menu:wecom",
     children: [
       { key: "/wecom", label: "应用配置", icon: "SettingOutlined", permission: "menu:wecom" },
-      { key: "/employees", label: "员工管理", icon: "TeamOutlined", permission: "menu:wecom" },
+      { key: "/employees", label: "员工管理", icon: "TeamOutlined", permission: "menu:employees" },
       { key: "/wecom/messages", label: "消息记录", icon: "MessageOutlined", permission: "menu:wecom" },
       { key: "/wecom/events", label: "事件记录", icon: "ThunderboltOutlined", permission: "menu:wecom" },
-      { key: "/moment-drafts", label: "朋友圈内容", icon: "EditOutlined", permission: "menu:moment" },
     ],
   },
   {
     key: "system",
     label: "系统设置",
     icon: "SettingOutlined",
-    permission: null,
+    permission: "menu:settings",
     children: [
       { key: "/system", label: "系统体检", icon: "ApiOutlined", permission: "menu:settings" },
       { key: "/settings", label: "平台参数", icon: "SettingOutlined", permission: "menu:settings" },
@@ -226,17 +224,28 @@ export function AdminLayout() {
     const hasSuperAdminRole = user?.roles?.some((r: any) => r?.slug === 'super_admin') || false;
     if (hasSuperAdminRole) return items;
 
+    // permission 为 null 表示登录即可见；否则要求用户拥有该权限字符串
+    const hasPerm = (permission?: string | null) =>
+      !permission || user?.permissions?.includes(permission) || false;
+
     return items
       .filter((item) => {
         if (item.children) {
-          return filterMenuByPermission(item.children).length > 0;
+          // 组可见 = 组权限整组放行（叶子全保留），或至少一个叶子可见（细粒度放行）
+          if (hasPerm(item.permission)) return true;
+          return item.children.some((child: any) => hasPerm(child.permission));
         }
-        if (!item.permission) return true;
-        return user?.permissions?.includes(item.permission) || false;
+        return hasPerm(item.permission);
       })
       .map((item) => ({
         ...item,
-        ...(item.children ? { children: filterMenuByPermission(item.children) } : {}),
+        ...(item.children
+          ? {
+              children: hasPerm(item.permission)
+                ? item.children
+                : item.children.filter((child: any) => hasPerm(child.permission)),
+            }
+          : {}),
       }));
   };
 
@@ -244,6 +253,14 @@ export function AdminLayout() {
     () => filterMenuByPermission(allMenuItems),
     [allMenuItems, filterMenuByPermission],
   );
+
+  // 子路径（如 /settings/base）也高亮对应的菜单项
+  const menuKeys: string[] = menuItems.flatMap((item: any) =>
+    item.children?.length ? item.children.map((c: any) => c.key) : [item.key],
+  );
+  const resolvedSelectedKey =
+    menuKeys.find((key) => location.pathname === key || location.pathname.startsWith(`${key}/`)) ??
+    location.pathname;
 
   const userMenuItems = [
     {
@@ -323,7 +340,7 @@ export function AdminLayout() {
         <Menu
           theme="dark"
           mode="inline"
-          selectedKeys={[location.pathname]}
+          selectedKeys={[resolvedSelectedKey]}
           defaultOpenKeys={getDefaultOpenKeys()}
           items={menuItems}
         />

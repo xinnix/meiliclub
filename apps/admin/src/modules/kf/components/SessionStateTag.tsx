@@ -26,7 +26,9 @@ const kfServiceStateConfig: Record<number, { color: string; label: string }> = {
 };
 
 export const KfServiceStateTag = ({ state }: { state?: number | null }) => {
-  if (state === null || state === undefined) return <Tag color="default">未知</Tag>;
+  // null/undefined = 无企微接待状态（小程序会话或回写功能上线前的存量会话），
+  // 显示 "-" 而非「未知」——避免把“非 KF 通道”误读成“状态未知”
+  if (state === null || state === undefined) return <span style={{ color: '#bfbfbf' }}>-</span>;
   const config = kfServiceStateConfig[state] || { color: 'default', label: String(state) };
   return <Tag color={config.color}>{config.label}</Tag>;
 };

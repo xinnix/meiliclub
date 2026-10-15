@@ -5,7 +5,7 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
 /**
  * 增长物料：带参小程序码生成（工具页，非 CRUD，豁免 StandardListPage；
- * 先例：SessionChatPage / SettingsPage）。即生成即下载，不落库。
+ * 先例：SessionChatPage / CallbackUrlBox）。即生成即下载，不落库。
  * 注意：page 须为已发布小程序版本中的页面，体验版需先发布体验版并选中。
  */
 
