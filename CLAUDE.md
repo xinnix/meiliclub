@@ -60,6 +60,7 @@ pnpm dev                        # 启动全部服务（API + Admin + Miniapp）
 
 # 构建
 /build-all                      # 构建整个 monorepo
+/build-mini                     # 构建微信小程序生产包（mp-weixin）
 ```
 
 ## 快速开发命令
