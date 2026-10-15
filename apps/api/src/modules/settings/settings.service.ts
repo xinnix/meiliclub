@@ -32,16 +32,31 @@ export class SettingsService implements OnModuleInit {
   private loaded = false;
   private loading: Promise<void> | null = null;
 
+  /** 启动重试参数（实例字段便于测试覆写）：DB 晚于 API 就绪（如容器重启顺序）的竞态兑现 */
+  onInitRetryAttempts = 4;
+  onInitRetryBackoffMs = 2_000;
+  /** 加载失败后 get() 触发后台重载的最小间隔（自愈节流） */
+  private static readonly LAZY_RELOAD_INTERVAL_MS = 5_000;
+  private lastLazyReloadAt = 0;
+
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   async onModuleInit(): Promise<void> {
-    try {
-      await this.reload();
-    } catch (e) {
-      // 配置表不可用不阻断启动（env 兜底仍然有效）
-      this.logger.warn(
-        `SystemSetting 加载失败，全部走环境变量兜底: ${e instanceof Error ? e.message : e}`,
-      );
+    for (let attempt = 1; attempt <= this.onInitRetryAttempts; attempt++) {
+      try {
+        await this.reload();
+        return;
+      } catch (e) {
+        if (attempt === this.onInitRetryAttempts) {
+          // 配置表不可用不阻断启动（env 兜底仍然有效）；DB 可达后由懒重载自愈
+          this.logger.warn(
+            `SystemSetting 加载失败（已重试 ${attempt} 次），先走环境变量兜底，DB 可达后自动重载: ` +
+              `${e instanceof Error ? e.message : e}`,
+          );
+          return;
+        }
+        await new Promise((r) => setTimeout(r, attempt * this.onInitRetryBackoffMs));
+      }
     }
   }
 
@@ -78,6 +93,7 @@ export class SettingsService implements OnModuleInit {
 
   /** 同步读取：DB → env → 派生 → undefined */
   get(key: string): string | undefined {
+    this.scheduleLazyReload();
     const k = this.resolveKey(key);
     const row = this.cache.get(k);
     if (row && row.value !== '') return row.value;
@@ -97,6 +113,7 @@ export class SettingsService implements OnModuleInit {
 
   /** 值的实际来源（供配置页展示） */
   getSource(key: string): 'db' | 'env' | 'derived' | 'none' {
+    this.scheduleLazyReload();
     const k = this.resolveKey(key);
     if (this.cache.has(k)) return 'db';
     const envVal = process.env[k];
@@ -171,6 +188,19 @@ export class SettingsService implements OnModuleInit {
   private maskValue(value: string): string {
     if (value.length <= 4) return '****';
     return `${value.slice(0, 4)}****`;
+  }
+
+  /**
+   * 启动加载失败后的自愈：从未成功加载过时，节流触发一次后台重载。
+   * 不阻塞同步读取（调用方继续拿 env 兜底值），重载失败静默——下个节流窗口再试。
+   * 场景：API 先于 DB 就绪启动（容器重启竞态），此前缓存永远为空导致全链路配置丢失。
+   */
+  private scheduleLazyReload(): void {
+    if (this.loaded) return;
+    const now = Date.now();
+    if (now - this.lastLazyReloadAt < SettingsService.LAZY_RELOAD_INTERVAL_MS) return;
+    this.lastLazyReloadAt = now;
+    void this.reload().catch(() => undefined);
   }
 
   private resolveKey(key: string): string {

@@ -118,9 +118,71 @@ describe('SettingsService', () => {
       },
     } as any;
     const service = new SettingsService(prisma);
+    service.onInitRetryAttempts = 1; // 测试不等待退避
     await expect(service.onModuleInit()).resolves.toBeUndefined();
     vi.stubEnv('LLM_MODEL', 'env-fallback');
     expect(service.get('LLM_MODEL')).toBe('env-fallback');
     expect(service.isLoaded()).toBe(false);
+  });
+
+  it('启动竞态自愈：初始加载失败后 DB 恢复，get() 触发懒重载回填 DB 值', async () => {
+    const prisma = {
+      systemSetting: {
+        findMany: vi
+          .fn<(opts?: any) => Promise<any>>()
+          .mockRejectedValueOnce(new Error('db not ready'))
+          .mockResolvedValue([
+            { key: 'LLM_MODEL', value: 'db-model', isSecret: false, group: 'llm' },
+          ]),
+      },
+    } as any;
+    const service = new SettingsService(prisma);
+    service.onInitRetryAttempts = 1;
+    await service.onModuleInit();
+    expect(service.isLoaded()).toBe(false);
+
+    vi.stubEnv('LLM_MODEL', 'env-fallback');
+    // 同步读先拿 env 兑底，同时已触发后台重载
+    expect(service.get('LLM_MODEL')).toBe('env-fallback');
+    await vi.waitFor(() => {
+      expect(service.get('LLM_MODEL')).toBe('db-model');
+    });
+    expect(service.isLoaded()).toBe(true);
+    expect(service.getSource('LLM_MODEL')).toBe('db');
+  });
+
+  it('启动重试：DB 短暂不可用，退避重试后加载成功', async () => {
+    const prisma = {
+      systemSetting: {
+        findMany: vi
+          .fn<(opts?: any) => Promise<any>>()
+          .mockRejectedValueOnce(new Error('db not ready'))
+          .mockResolvedValue([
+            { key: 'LLM_MODEL', value: 'db-model', isSecret: false, group: 'llm' },
+          ]),
+      },
+    } as any;
+    const service = new SettingsService(prisma);
+    service.onInitRetryAttempts = 2;
+    service.onInitRetryBackoffMs = 1;
+    await service.onModuleInit();
+    expect(service.isLoaded()).toBe(true);
+    expect(service.get('LLM_MODEL')).toBe('db-model');
+  });
+
+  it('懒重载节流：未加载期间连续读不重复触发 reload', async () => {
+    const prisma = {
+      systemSetting: {
+        findMany: vi.fn<(opts?: any) => Promise<any>>().mockRejectedValue(new Error('db down')),
+      },
+    } as any;
+    const service = new SettingsService(prisma);
+    service.onInitRetryAttempts = 1;
+    await service.onModuleInit();
+    const callsAfterInit = prisma.systemSetting.findMany.mock.calls.length;
+    service.get('A');
+    service.get('B');
+    service.getSource('C');
+    expect(prisma.systemSetting.findMany.mock.calls.length).toBe(callsAfterInit + 1);
   });
 });

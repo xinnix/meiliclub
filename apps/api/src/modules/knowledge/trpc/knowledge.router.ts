@@ -46,7 +46,14 @@ export const knowledgeRouter = router({
         }),
         ctx.prisma.knowledgeNode.count({ where }),
       ]);
-      return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+      return {
+        // 剥离 embedding 大字段（1024 维 float JSON，列表不需要，白耗带宽）
+        items: items.map(({ embedding: _embedding, ...rest }) => rest),
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize),
+      };
     }),
 
   getOne: permissionProcedure('knowledge', 'read')

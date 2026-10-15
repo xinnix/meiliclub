@@ -14,7 +14,11 @@ export type CopilotEvent =
     }
   | { type: 'strategy'; strategy: string; delta: string }
   | { type: 'error'; strategy?: string; message: string }
-  | { type: 'done'; generationId: string };
+  | {
+      type: 'done';
+      generationId: string;
+      references: { title: string; url: string }[];
+    };
 
 const STRATEGIES = ['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL'];
 
@@ -117,7 +121,15 @@ export class CopilotGenerateService {
       yield event;
     }
 
-    yield { type: 'done', generationId };
+    yield { type: 'done', generationId, references: this.pickReferences(knowledgeHits) };
+  }
+
+  /** 参考标注：只认本轮命中条目的非空 sourceUrl（服务端权威，防编造标题/链接），上限与 KF/mall 对齐 */
+  private pickReferences(hits: Awaited<ReturnType<KnowledgeService['retrieve']>>) {
+    return hits
+      .filter((h) => h.sourceUrl)
+      .map((h) => ({ title: h.title, url: h.sourceUrl as string }))
+      .slice(0, 2);
   }
 
   /** 检索 query：粘贴对话优先（尾 500 字），否则取最近会话消息拼接 */

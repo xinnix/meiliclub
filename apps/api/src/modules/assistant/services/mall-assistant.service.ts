@@ -41,11 +41,17 @@ const DEFAULT_QUICK_QUESTIONS = ['有什么推荐？', '怎么查我的订单？
 export interface AssistantChatResponse {
   sessionId: string;
   reply: string;
-  references: string[];
+  references: AssistantReference[];
   degraded: boolean;
   suggestedActions: SuggestedAction[];
   context: ReturnType<ProductContextProvider['display']> | null;
   quickQuestions: string[];
+}
+
+/** 知识库参考标注：标题取条目 title（服务端权威），url 过白名单（本轮命中条目） */
+export interface AssistantReference {
+  title: string;
+  url: string;
 }
 
 export type SuggestedAction =
@@ -266,7 +272,7 @@ export class MallAssistantService {
     return {
       sessionId: session.id,
       reply: turn.reply,
-      references: turn.references,
+      references: this.pickReferences(turn),
       degraded: turn.degradedFromTools,
       suggestedActions: this.buildSuggestedActions(turn),
       context: contextRef ? this.contextProvider.display(contextRef) : null,
@@ -275,6 +281,19 @@ export class MallAssistantService {
           ? this.contextProvider.quickQuestions(contextRef)
           : DEFAULT_QUICK_QUESTIONS,
     };
+  }
+
+  /**
+   * 参考标注：LLM 回抄的 URL 只认本轮命中条目的 sourceUrl（精确匹配，防编造——
+   * 实测模型会把订单号等误填进 references），标题取条目 title（服务端权威）。
+   * 白名单语义与 KF sendKnowledgeReferences 一致，因 KF 版耦合 sendLink 副作用而不抽公共。
+   */
+  private pickReferences(turn: AssistantTurn): AssistantReference[] {
+    const whitelist = new Map(
+      turn.knowledgeHits.filter((h) => h.sourceUrl).map((h) => [h.sourceUrl as string, h]),
+    );
+    const picked = [...new Set(turn.references)].filter((u) => whitelist.has(u)).slice(0, 2);
+    return picked.map((u) => ({ title: whitelist.get(u)!.title, url: u }));
   }
 
   /** 重置：状态/轮次归零 + resetAt（历史保留供回放，与 KF session-reset 同语义） */

@@ -25,6 +25,36 @@ const INTENT_SKILL_KEYWORDS: Partial<Record<KfRouteIntent, string>> = {
 /** 交接摘要只需最近上下文窗口 */
 const HANDOFF_HISTORY = 12;
 
+/**
+ * 从 LLM 输出中提取首个平衡的 JSON 对象字面量。
+ * 模型偶发在 JSON 前后夹带说明文字/代码栅栏，直接 JSON.parse 会抛
+ * 「Unexpected non-whitespace character after JSON」（2026-10-15 实测 position 554）。
+ * 未找到起始 `{` 或对象未闭合时原样返回，让 JSON.parse 抛出原始错误。
+ */
+export function extractLeadingJsonObject(text: string): string {
+  const start = text.indexOf('{');
+  if (start < 0) return text;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return text.slice(start);
+}
+
 /** 候选顾问（选人流水线中间态，servicerUserid 即企微 userid） */
 interface EscalationCandidate {
   reason: 'OWNER' | 'SKILLS' | 'DEFAULT';
@@ -44,7 +74,7 @@ export interface EscalationTransferResult {
   target: EscalationTarget;
   transOk: boolean;
   transState: number; // 实际落到的 service_state（3 人工 / 2 待接入池）
-  /** 转接响应的 code（官方事件响应通道：转接话术必须凭它走 send_msg_on_event，普通 send_msg 在 2/3 状态被拒） */
+  /** 转接响应的 msg_code（官方事件响应通道：会话初次变更为 2/3 时返回，转接话术必须凭它走 send_msg_on_event，普通 send_msg 在 2/3 状态被拒） */
   transCode?: string;
 }
 
@@ -119,14 +149,14 @@ export class KfEscalationRouterService {
         };
 
     // 执行转接：POOL → trans(2)；指定人失败 → 降级 trans(2)；再失败仅记日志。
-    // 成功的 trans 响应带 code（事件响应消息凭证），原样返回给调用方发转接话术
+    // 成功的 trans 响应带 msg_code（事件响应消息凭证），原样返回给调用方发转接话术
     let transOk = false;
     let transState = target.poolFallback ? 2 : 3;
     let transCode: string | undefined;
     try {
       if (target.poolFallback) {
         const res = await this.kfApiService.transKfServiceState(openKfId, externalUserId, 2);
-        transCode = res?.code;
+        transCode = res?.msg_code;
         transOk = true;
       } else {
         try {
@@ -136,14 +166,14 @@ export class KfEscalationRouterService {
             3,
             target.servicerUserid ?? undefined,
           );
-          transCode = res?.code;
+          transCode = res?.msg_code;
           transOk = true;
         } catch (err: any) {
           this.logger.warn(
             `指定顾问转接失败（${target.servicerUserid}），降级待接入池: ${err?.message}`,
           );
           const res = await this.kfApiService.transKfServiceState(openKfId, externalUserId, 2);
-          transCode = res?.code;
+          transCode = res?.msg_code;
           transOk = true;
           transState = 2;
           target = { ...target, servicerUserid: null, reason: 'POOL' };
@@ -309,7 +339,8 @@ export class KfEscalationRouterService {
         ],
         model: resolved.model,
         temperature: resolved.temperature ?? 0.3,
-        maxTokens: 500,
+        // 五字段 JSON 摘要在 500 tokens 下会被截断（JSON.parse 抛 Unterminated string），放宽到 1024
+        maxTokens: 1024,
         timeoutMs: 15_000,
         apiUrl: resolved.apiUrl,
         apiKey: resolved.apiKey,
@@ -322,7 +353,7 @@ export class KfEscalationRouterService {
           refId: ctx.contactId,
         },
       });
-      return parseKfHandoffSummary(JSON.parse(content));
+      return parseKfHandoffSummary(JSON.parse(extractLeadingJsonObject(content)));
     } catch (err: any) {
       this.logger.warn(`交接摘要生成失败（降级无摘要交接）: ${err?.message}`);
       return null;

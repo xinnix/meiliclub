@@ -84,4 +84,30 @@ describe('CopilotGenerateService', () => {
     expect((errors[0] as any).strategy).toBe('B_EMOTIONAL');
     expect(events[events.length - 1].type).toBe('done');
   });
+
+  it('done 事件携带参考标注：只取有 sourceUrl 的命中条目，上限 2 条', async () => {
+    const knowledge = {
+      retrieve: async () => [
+        { title: 'T1', sourceUrl: 'https://a.example/x' },
+        { title: 'T2', sourceUrl: null }, // 无 sourceUrl 不进参考
+        { title: 'T3', sourceUrl: 'https://b.example/y' },
+        { title: 'T4', sourceUrl: 'https://c.example/z' }, // 超上限被截断
+      ],
+      formatForPrompt: () => '知识段',
+    } as any;
+    const service = new CopilotGenerateService(llm, profile, {} as any, knowledge, {
+      scheduleUpdate: async () => ({ updated: true }),
+    } as any);
+    const events: CopilotEvent[] = [];
+    for await (const e of service.generateStream('wm_x', { userId: 'u', corpId: 'c' })) {
+      events.push(e);
+    }
+
+    const last = events[events.length - 1];
+    expect(last.type).toBe('done');
+    expect((last as any).references).toEqual([
+      { title: 'T1', url: 'https://a.example/x' },
+      { title: 'T3', url: 'https://b.example/y' },
+    ]);
+  });
 });

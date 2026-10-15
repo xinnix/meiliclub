@@ -35,8 +35,9 @@ export class KfReplyActionsService {
   ) {}
 
   /**
-   * 知识库参考链接下发：LLM 回抄的 URL 只认本轮检索命中条目的 sourceUrl（精确匹配，防编造），
-   * 逐条 sendLink 链接卡片（每条独立 try/catch，失败不阻断——主文本回复已送达）。
+   * 知识库参考下发：LLM 回抄的 URL 只认本轮检索命中条目的 sourceUrl（精确匹配，防编造），
+   * 逐条 sendLink 链接卡片；没有链接可发（条目未填 sourceUrl / LLM 漏抄）但本轮命中了知识时，
+   * 补发一条来源标注文本（标题取条目 title，服务端权威）。逐条独立 try/catch，失败不阻断——主文本回复已送达。
    */
   async sendKnowledgeReferences(
     openKfId: string,
@@ -46,13 +47,12 @@ export class KfReplyActionsService {
     hits: Awaited<ReturnType<KnowledgeService['retrieve']>>,
     references?: string[],
   ): Promise<void> {
-    if (!references || references.length === 0) return;
+    if (hits.length === 0) return;
     // 白名单 = 本轮命中的非空 sourceUrl → hit（标题取条目 title，服务端权威）
     const whitelist = new Map(
       hits.filter((h) => h.sourceUrl).map((h) => [h.sourceUrl as string, h]),
     );
-    if (whitelist.size === 0) return;
-    const picked = [...new Set(references)].filter((u) => whitelist.has(u)).slice(0, 2);
+    const picked = [...new Set(references ?? [])].filter((u) => whitelist.has(u)).slice(0, 2);
     for (const url of picked) {
       const hit = whitelist.get(url)!;
       try {
@@ -78,6 +78,31 @@ export class KfReplyActionsService {
       } catch (err: any) {
         this.logger.warn(`参考链接发送失败（不阻断）: ${err.message}`);
       }
+    }
+    if (picked.length > 0) return;
+    // 无链接可发 → 文本标注来源条目（最多 2 条，与链接卡片上限一致）
+    const text = `📎 参考来源：${hits
+      .slice(0, 2)
+      .map((h) => `《${h.title}》`)
+      .join('、')}`;
+    try {
+      await this.kfApiService.sendText(openKfId, externalUserId, text);
+      await this.prisma.conversationMessage.create({
+        data: {
+          sessionId,
+          role: 'assistant',
+          type: 'TEXT',
+          origin: 'SERVICER',
+          content: text,
+          openKfId,
+          externalUserId,
+          sendTime: new Date(),
+          internalNote: 'knowledge_reference',
+          routeIntent,
+        },
+      });
+    } catch (err: any) {
+      this.logger.warn(`参考来源标注发送失败（不阻断）: ${err.message}`);
     }
   }
 

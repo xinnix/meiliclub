@@ -205,6 +205,13 @@ export class WechatKfService implements OnModuleDestroy {
 
         if (result.msg_list?.length > 0) {
           this.logger.log(`sync_msg 返回 ${result.msg_list.length} 条消息`);
+          // 事件类型可观测：仅事件批次历来静默（不入库），排查 enter_session 是否下发必须能看到类型
+          const eventTypes = result.msg_list
+            .filter((m: KfSyncMsg) => m.msgtype === 'event')
+            .map((m: KfSyncMsg) => m.event?.event_type || 'unknown');
+          if (eventTypes.length > 0) {
+            this.logger.log(`本批事件: ${eventTypes.join(',')}`);
+          }
           const newMsgs = await this.batchPersistMessages(
             result.msg_list,
             openKfId,
@@ -244,8 +251,10 @@ export class WechatKfService implements OnModuleDestroy {
           // 会话转接台账：session_status_change 事件校准当前接待人（best-effort，不阻断同步）
           await this.syncServicerLedger(openKfId, newMsgs);
 
-          // 进会话欢迎语：enter_session 事件补发能力介绍（best-effort，不阻断同步）
-          await this.syncWelcomeOnEnterSession(openKfId, newMsgs);
+          // 进会话欢迎语：enter_session 事件补发能力介绍（best-effort，不阻断同步）。
+          // 必须扫原始批：enter_session 常单独成批（顾客打开窗口不说话），batchPersistMessages
+          // 对仅事件批次返回 []，扫 newMsgs 会漏掉全部事件
+          await this.syncWelcomeOnEnterSession(openKfId, result.msg_list);
 
           // 客户画像异步更新（fire-and-forget）：服务内部自带节流/锁定/开关，失败不阻断同步
           const profileExternalIds = [
@@ -405,7 +414,13 @@ export class WechatKfService implements OnModuleDestroy {
               data: {
                 lastActiveAt,
                 ...(expired
-                  ? { state: 'GREETING', intentLevel: 'UNKNOWN', turnCount: 0, resetAt: new Date() }
+                  ? {
+                      state: 'GREETING',
+                      intentLevel: 'UNKNOWN',
+                      turnCount: 0,
+                      resetAt: new Date(),
+                      sessionRound: { increment: 1 }, // 新一轮进线生命周期（admin 会话管理区分多次进线）
+                    }
                   : {}),
               },
             })
@@ -624,9 +639,17 @@ export class WechatKfService implements OnModuleDestroy {
       }
 
       if (serviceState === 2) {
-        // 待接入池排队中：send_msg 在此状态会被微信拒（session status invalid），等人工接入
-        this.logger.log(`待接入池排队中，跳过自动回复: externalUserId=${externalUserId}`);
-        return;
+        // 待接入池排队中：send_msg 在此状态会被微信拒（session status invalid）。
+        // 排队超时无人接待 → 回收回 AI（否则无人接单时会话永久滞留排队，顾客后续消息全被静默忽略）
+        const reclaimed = await this.reclaimIfHumanIdle(openKfId, externalUserId, sessionKey, {
+          fromQueue: true,
+        });
+        if (!reclaimed) {
+          this.logger.log(
+            `待接入池排队中（未达回收阈值），跳过自动回复: externalUserId=${externalUserId}`,
+          );
+          return;
+        }
       }
 
       if (serviceState === 0) {
@@ -883,19 +906,24 @@ export class WechatKfService implements OnModuleDestroy {
     '您好，欢迎咨询～我可以帮您：① 查询订单和物流进度；② 查询积分与消费记录；③ 解答产品和使用问题。请问有什么可以帮您？';
 
   /**
-   * 扫描本批消息中的 enter_session 事件并补发欢迎语（best-effort，不阻断 sync 循环）。
+   * 扫描本批原始 sync_msg 消息中的 enter_session 事件并补发欢迎语（best-effort，不阻断 sync 循环）。
    * 优先走官方 send_msg_on_event 通道（事件自带 welcome_code，20 秒有效、不受 48h 交互窗口限制）；
    * 欢迎语落库 internalNote='enter_session_welcome' 作哨兵：
    * session 模式下复用 sendTime > resetAt 幂等（同 maybeSendContactCard 模式）。
    */
-  private async syncWelcomeOnEnterSession(openKfId: string, newMsgs: KfSyncMsg[]): Promise<void> {
+  private async syncWelcomeOnEnterSession(openKfId: string, msgList: KfSyncMsg[]): Promise<void> {
     if (this.settings.get('KF_ENTER_WELCOME_ENABLED') === 'false') return;
     const triggered = new Map<string, string | undefined>(); // externalUserId -> welcomeCode（同批去重，取首条）
-    for (const msg of newMsgs) {
+    for (const msg of msgList) {
       if (msg.msgtype !== 'event' || msg.event?.event_type !== 'enter_session') continue;
-      if (!msg.external_userid) continue;
-      if (!triggered.has(msg.external_userid)) {
-        triggered.set(msg.external_userid, msg.event?.welcome_code);
+      // 事件体可观测：external_userid 缺失时会静默跳过，必须能看到原始 JSON 才能定位
+      this.logger.log(`enter_session 事件体: ${JSON.stringify(msg)}`);
+      // external_userid/welcome_code 兼容两种形状：文档口径在消息顶层，实测（2026-10-15）嵌在 event 对象内
+      const externalUserId = msg.external_userid || msg.event?.external_userid;
+      const welcomeCode = msg.welcome_code || msg.event?.welcome_code;
+      if (!externalUserId) continue;
+      if (!triggered.has(externalUserId)) {
+        triggered.set(externalUserId, welcomeCode);
       }
     }
     for (const [externalUserId, welcomeCode] of triggered) {
@@ -917,7 +945,13 @@ export class WechatKfService implements OnModuleDestroy {
     const sessionKey = `${openKfId}:${externalUserId}`;
     const session = await this.prisma.conversationSession.findUnique({
       where: { sessionKey },
-      select: { id: true, resetAt: true },
+      select: {
+        id: true,
+        resetAt: true,
+        contact: {
+          select: { nickname: true, user: { select: { nickname: true } } },
+        },
+      },
     });
     if (!session) {
       this.logger.warn(`进会话欢迎语跳过：未找到会话 sessionKey=${sessionKey}`);
@@ -950,8 +984,16 @@ export class WechatKfService implements OnModuleDestroy {
       if (sent) return;
     }
 
-    const text =
+    const baseText =
       this.settings.get('KF_ENTER_WELCOME_TEXT') || WechatKfService.DEFAULT_ENTER_WELCOME;
+    // 个性化称呼：已注册用户优先小程序昵称，其次企微侧昵称（2026-10-15：无性别字段，不拼先生/女士）。
+    // 文案以「您好」开头则原地替换为「{昵称}您好」，否则昵称前置，兼容管理员自定义任意文案
+    const displayName = session.contact?.user?.nickname || session.contact?.nickname || '';
+    const text = displayName
+      ? /^您好/.test(baseText)
+        ? baseText.replace(/^您好/, `${displayName}您好`)
+        : `${displayName}您好！${baseText}`
+      : baseText;
     if (welcomeCode) {
       // 官方通道：send_msg_on_event（code 20 秒有效），新客户无 48h 交互也能送达
       await this.kfApiService.sendMsgOnEvent(welcomeCode, text);
@@ -991,26 +1033,30 @@ export class WechatKfService implements OnModuleDestroy {
     this.logger.log(`进会话欢迎语已发送: to=${externalUserId}`);
   }
 
-  // ─── 人工无响应回收（service_state=3 → AI 接管）──────────────
+  // ─── 人工无响应/排队无人接待回收（service_state=3/2 → AI 接管）──────────────
 
   /**
-   * 转人工后顾问超时未响应，顾客再发消息时自动切回 AI 接待。
+   * 转人工（或降级入池排队）后无人响应，顾客再发消息时自动切回 AI 接待。
    * 背景：顾客关闭聊天窗口不会结束企微会话（service_state 停在 3 直到接待人手动结束或 API 结束），
-   * 「顾问过了一阵没理、顾客想继续咨询」必须由商家侧回收。
+   * 「顾问过了一阵没理、顾客想继续咨询」必须由商家侧回收；
+   * 待接入池（service_state=2）同理：无人接单时会话永久滞留排队，顾客被静默忽略。
    *
-   * 空闲锚点 = 最近一条人工回复（servicerUserId 非空）？否：最近一条 SERVICER 消息
-   * （转人工话术是转接后最后一条 SERVICER 消息，其时间 ≈ 转人工时刻——接待人从未响应时兜底用）。
+   * 空闲锚点 = 最近一条人工侧消息（接待人消息 servicerUserId 非空，或机器人以 SERVICER 身份落库的
+   * 转接/回收话术）——两类取时间最新者。此前「lastHuman 优先覆盖」的写法会让更旧的指定人名片
+   * 压住更新的转接话术（后者 servicerUserId 为空），刚转接就被误判超时回收（2026-10-15 实测）；
+   * 排队场景（fromQueue）再兜底：本轮首条顾客消息（企微侧直接入池、本地无人工侧消息时衡量排队时长）。
    *
    * 切回路径：trans(1) 直转智能助手（官方流程图未承诺 3→1，被拒则）→ trans(4) 结束会话
    * （状态 4 明确允许 API 变更；结束后顾客下一条消息 service_state 回 0，现有逻辑自动 trans(1)）。
    * send_msg 仅受 48h 窗口约束、与 service_state 解耦，回收后提示语与本次 AI 回复均可送达。
    *
-   * @returns true = 已回收（调用方继续 AI 回复流程）；false = 保持人工接待（跳过自动回复）
+   * @returns true = 已回收（调用方继续 AI 回复流程）；false = 保持人工/排队（跳过自动回复）
    */
   private async reclaimIfHumanIdle(
     openKfId: string,
     externalUserId: string,
     sessionKey: string,
+    opts: { fromQueue?: boolean } = {},
   ): Promise<boolean> {
     const thresholdMinutes = Number(this.settings.get('KF_HUMAN_IDLE_RECLAIM_MINUTES') ?? '10');
     if (!Number.isFinite(thresholdMinutes) || thresholdMinutes <= 0) return false; // 0/false = 关闭
@@ -1022,19 +1068,25 @@ export class WechatKfService implements OnModuleDestroy {
     if (!session) return false;
     const since = session.resetAt ?? new Date(0);
 
-    const lastHuman = await this.prisma.conversationMessage.findFirst({
-      where: { sessionId: session.id, servicerUserId: { not: null }, sendTime: { gt: since } },
+    let anchor = await this.prisma.conversationMessage.findFirst({
+      where: {
+        sessionId: session.id,
+        sendTime: { gt: since },
+        OR: [{ servicerUserId: { not: null } }, { origin: 'SERVICER' }],
+      },
       orderBy: { sendTime: 'desc' },
       select: { sendTime: true },
     });
-    const anchor =
-      lastHuman ??
-      (await this.prisma.conversationMessage.findFirst({
-        where: { sessionId: session.id, origin: 'SERVICER', sendTime: { gt: since } },
-        orderBy: { sendTime: 'desc' },
+    // 排队场景（待接入池）兑底锚点：本地无任何 SERVICER 消息（如企微侧直接入池、无转接话术）时，
+    // 用本轮首条顾客消息衡量排队时长——等了超阈值还没人接 → 回收，而非保守放弃
+    if (!anchor && opts.fromQueue) {
+      anchor = await this.prisma.conversationMessage.findFirst({
+        where: { sessionId: session.id, origin: 'CUSTOMER', sendTime: { gt: since } },
+        orderBy: { sendTime: 'asc' },
         select: { sendTime: true },
-      }));
-    if (!anchor) return false; // 本地无任何 SERVICER 消息（状态与台账不同步），保守不回收
+      });
+    }
+    if (!anchor) return false; // 本地无任何可用锚点（状态与台账不同步），保守不回收
 
     const idleMs = Date.now() - anchor.sendTime.getTime();
     if (idleMs < thresholdMinutes * 60_000) return false; // 人工仍在服务窗口内
@@ -1055,13 +1107,34 @@ export class WechatKfService implements OnModuleDestroy {
       }
     }
 
-    // 提示语（失败不阻断回收本身——会话已切回，AI 回复即将送达）
-    const reply =
-      this.settings.get('KF_RECLAIM_REPLY') ??
-      '您的专属顾问暂时不在线，我先继续为您服务～如需人工随时告诉我';
-    await this.kfApiService
-      .sendText(openKfId, externalUserId, reply)
-      .catch((err: any) => this.logger.warn(`回收提示语发送失败（不阻断）: ${err.message}`));
+    // 提示语仅在真切回 AI（trans(1) 成功）时发送；结束会话兜底（trans(4)）后 service_state=4，
+    // 普通 send_msg 必被拒（95018，「send_msg 与 service_state 解耦」的旧断言已被实测推翻），
+    // 且会话已终结、提示语无处可达——不发也不落库
+    if (reclaimedState === 1) {
+      const reply =
+        this.settings.get('KF_RECLAIM_REPLY') ??
+        '您的专属顾问暂时不在线，我先继续为您服务～如需人工随时告诉我';
+      await this.kfApiService
+        .sendText(openKfId, externalUserId, reply)
+        .catch((err: any) => this.logger.warn(`回收提示语发送失败（不阻断）: ${err.message}`));
+
+      // 回收动作落库（审计 + 自然进入后续 LLM 历史）
+      await this.prisma.conversationMessage
+        .create({
+          data: {
+            sessionId: session.id,
+            role: 'assistant',
+            type: 'TEXT',
+            origin: 'SERVICER',
+            content: reply,
+            openKfId,
+            externalUserId,
+            sendTime: new Date(),
+            internalNote: `human_idle_reclaim: idleMinutes=${Math.floor(idleMs / 60_000)}`,
+          },
+        })
+        .catch(() => undefined);
+    }
 
     // 本地状态重置：ESCALATED 是吸收态（VALID_TRANSITIONS 不允许转出），必须先重置为新会话语义
     await this.prisma.conversationSession.update({
@@ -1072,26 +1145,15 @@ export class WechatKfService implements OnModuleDestroy {
       .update({ where: { id: session.contactId }, data: { status: 'ACTIVE' } })
       .catch(() => undefined);
 
-    // 回收动作落库（审计 + 自然进入后续 LLM 历史）
-    await this.prisma.conversationMessage
-      .create({
-        data: {
-          sessionId: session.id,
-          role: 'assistant',
-          type: 'TEXT',
-          origin: 'SERVICER',
-          content: reply,
-          openKfId,
-          externalUserId,
-          sendTime: new Date(),
-          internalNote: `human_idle_reclaim: idleMinutes=${Math.floor(idleMs / 60_000)}`,
-        },
-      })
-      .catch(() => undefined);
-
-    this.logger.log(
-      `人工无响应超时，已切回 AI 接待: externalUserId=${externalUserId}, idleMinutes=${Math.floor(idleMs / 60_000)}`,
-    );
+    if (reclaimedState === 4) {
+      this.logger.log(
+        `人工无响应超时，会话已在企微侧结束（兜底 trans(4)）: externalUserId=${externalUserId}, idleMinutes=${Math.floor(idleMs / 60_000)}，等顾客下条消息开启新会话`,
+      );
+    } else {
+      this.logger.log(
+        `人工无响应超时，已切回 AI 接待: externalUserId=${externalUserId}, idleMinutes=${Math.floor(idleMs / 60_000)}`,
+      );
+    }
     return true;
   }
 

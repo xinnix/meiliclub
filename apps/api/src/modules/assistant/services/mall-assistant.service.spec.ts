@@ -261,6 +261,31 @@ describe('MallAssistantService 引擎接线与出参', () => {
     expect(login.agent.generate).toHaveBeenCalled();
   });
 
+  it('参考标注白名单：LLM 回抄 URL 只认本轮命中条目 sourceUrl，标题取条目 title', async () => {
+    const deps = makeDeps();
+    deps.knowledge.retrieve.mockResolvedValue([
+      { title: 'T1', content: 'c1', sourceUrl: 'https://a.example/x' },
+      { title: 'T2', content: 'c2', sourceUrl: null }, // 无 sourceUrl 不进白名单
+    ]);
+    deps.agent.generate.mockResolvedValue({
+      reply: '回复',
+      newState: 'PRODUCT_MATCH',
+      intentLevel: 'MEDIUM',
+      sendPaymentLink: false,
+      escalateToHuman: false,
+      confidence: 0.9,
+      recommendedProductId: null,
+      escalationReason: null,
+      // 编造 URL / 订单号形态的误填均应被白名单滤掉（ROADMAP 2026-10-09 教训）
+      references: ['https://a.example/x', 'https://fake.example/y', 'R20261015001'],
+      toolTrace: [],
+      toolCalls: [],
+    });
+
+    const res = await deps.service.chat(chatInput());
+    expect(res.references).toEqual([{ title: 'T1', url: 'https://a.example/x' }]);
+  });
+
   it('sendPaymentLink 双保险：LLM 违约置 true → 响应与落库仍为 false', async () => {
     const { service, prisma } = makeDeps({
       turnSendPaymentLink: true,
