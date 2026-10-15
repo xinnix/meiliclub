@@ -657,6 +657,8 @@ model ConversationSession {
   kfServiceState Int?                @map("kf_service_state")
   servicerUserId String?             @map("servicer_user_id") // 转接台账：当前接待人员企微 userid（升级转接写入，session_status_change 事件校准）
   resetAt        DateTime?           @map("reset_at")
+  // 会话生命周期轮次：TTL 过期重置（新一轮进线）时 +1；admin 会话管理以此区分同一访客的多次进线
+  sessionRound   Int                 @default(1) @map("session_round")
   lastActiveAt   DateTime            @default(now()) @map("last_active_at")
   createdAt      DateTime            @default(now()) @map("created_at")
   updatedAt      DateTime            @updatedAt @map("updated_at")

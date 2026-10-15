@@ -82,11 +82,34 @@ export interface RefreshTokenResponse {
 
 export const PERMISSIONS = {
   MENU: {
+    // —— 业务域组权限（整组放行，对齐 AdminLayout menuConfig 十大分组）——
+    INSIGHT: 'menu:insight',
+    CUSTOMER: 'menu:customer',
+    COMMERCE: 'menu:commerce',
+    MEMBERSHIP: 'menu:membership',
+    MARKETING: 'menu:marketing',
+    SERVICE: 'menu:service',
+    AI: 'menu:ai',
+    // —— 组权限（沿用）——
+    WECOM: 'menu:wecom',
+    SETTINGS: 'menu:settings',
+    // —— 叶子权限（单项放行）——
     ADMINS: 'menu:admins',
     ROLES: 'menu:roles',
-    WECOM: 'menu:wecom',
-    LIVECODE: 'menu:livecode',
+    AGENTCHAT: 'menu:agentchat',
+    LLMUSAGE: 'menu:llmusage',
+    KF: 'menu:kf',
+    COPILOT: 'menu:copilot',
     ARTICLES: 'menu:articles',
+    LIVECODE: 'menu:livecode',
+    MATERIAL: 'menu:material',
+    MOMENT: 'menu:moment',
+    LANDINGSTATS: 'menu:landingstats',
+    LLMCONFIG: 'menu:llmconfig',
+    AGENTPROFILE: 'menu:agentprofile',
+    AGENTPIPELINE: 'menu:agentpipeline',
+    AGENTTRIGGER: 'menu:agenttrigger',
+    EMPLOYEES: 'menu:employees',
   },
   USER: {
     CREATE: 'user:create',
@@ -166,6 +189,9 @@ export const PERMISSIONS = {
   COPILOTTASK: {
     READ: 'copilottask:read',
     WRITE: 'copilottask:write',
+  },
+  CONTACT: {
+    READ: 'contact:read',
   },
   EMPLOYEE: {
     CREATE: 'employee:create',

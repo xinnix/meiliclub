@@ -555,6 +555,44 @@ async function main() {
       update: {},
       create: { resource: 'llmusage', action: 'read', description: '查看 LLM 用量明细' },
     }),
+    // 业务域组权限（2026-10-15 菜单重组：整组放行，对齐 AdminLayout menuConfig）
+    ...(
+      ['insight', 'customer', 'commerce', 'membership', 'marketing', 'service', 'ai'] as const
+    ).map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'menu', action } },
+        update: {},
+        create: {
+          resource: 'menu',
+          action,
+          description: {
+            insight: '经营洞察菜单组',
+            customer: '客户菜单组',
+            commerce: '交易菜单组',
+            membership: '会员与积分菜单组',
+            marketing: '内容与获客菜单组',
+            service: '客服与销售菜单组',
+            ai: 'AI 中心菜单组',
+          }[action],
+        },
+      }),
+    ),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'copilot' } },
+      update: {},
+      create: { resource: 'menu', action: 'copilot', description: '推荐话术菜单' },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'landingstats' } },
+      update: {},
+      create: { resource: 'menu', action: 'landingstats', description: '落地页统计菜单' },
+    }),
+    // Contact（企微客户列表页，2026-10-15 菜单重组补齐叶子权限）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'contact', action: 'read' } },
+      update: {},
+      create: { resource: 'contact', action: 'read', description: '查看客户' },
+    }),
   ]);
 
   console.log(`✅ Created ${permissions.length} permissions`);
@@ -664,8 +702,10 @@ async function main() {
             cases: [
               { when: ['OFF_TOPIC'], steps: [{ type: 'offTopicReply' }] },
               { when: ['SALES'], steps: [{ type: 'productCardReply' }] },
+              // UNKNOWN 不进转人工分支（fall-through 到 generate 由 AI 接待）：线上验证纯寒暄被
+              // LLM 误判 UNKNOWN 时直接转人工，无顾问可接即落待接入池，顾客体感「无人应答」（2026-10-15）
               {
-                when: ['AFTERSALE', 'UNKNOWN'],
+                when: ['AFTERSALE'],
                 steps: [{ type: 'escalate', reasonSource: 'intent' }],
               },
             ],
