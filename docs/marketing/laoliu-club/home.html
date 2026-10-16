@@ -4,212 +4,191 @@
     <meta charset="UTF-8" />
     <title>老刘护肤俱乐部 · 小程序首页展示图</title>
     <style>
-      /* v7 配套物料 · 小程序首页展示长图（780×~2000，对齐 v6 meihao-club 骨架）
-         内容全部来自老刘公开资料与 v7 片子语境；深底沿用推介套件视觉家族 */
+      /* v7 配套物料 · 小程序首页展示长图（780×~1600）
+         浅色独立视觉（奶油纸 + 墨棕 + 金/陶土/酒渍梅），与视频脱钩；
+         会员体系照抄默家姐妹命名：初见/常伴/知心/挚己 */
       :root {
-        --bg: #0a0908;
-        --card: rgba(245, 239, 230, 0.04);
-        --paper: #f5efe6;
-        --mut: rgba(245, 239, 230, 0.6);
-        --faint: rgba(245, 239, 230, 0.32);
-        --ghost: rgba(245, 239, 230, 0.12);
-        --grid: rgba(245, 239, 230, 0.035);
-        --c1: #e08a63;
-        --c2: #d4778a;
-        --c3: #e3b455;
-        --c4: #8fb59d;
-        --serif: 'Songti SC', 'STSongti-SC', 'Noto Serif CJK SC', serif;
-        --sans: 'PingFang SC', 'Helvetica Neue', 'Hiragino Sans GB', sans-serif;
-        --mono: 'SF Mono', Menlo, 'Roboto Mono', Consolas, monospace;
+        --bg: #faf7f2;
+        --card: #ffffff;
+        --ink: #1e1915;
+        --mut: rgba(30, 25, 21, 0.6);
+        --faint: rgba(30, 25, 21, 0.4);
+        --line: rgba(30, 25, 21, 0.12);
+        --gold: #c9a46a;
+        --gold-deep: #a9803f;
+        --clay: #b2583c;
+        --plum: #8e4553;
+        --serif: 'Songti SC', 'Noto Serif SC', serif;
+        --sans: 'PingFang SC', 'Noto Sans SC', sans-serif;
+        --mono: 'SF Mono', Menlo, monospace;
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body { width: 780px; overflow: hidden; }
-      body { background: var(--bg); font-family: var(--sans); position: relative; }
-      .grid {
-        position: absolute; inset: 0;
-        background:
-          linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 45px 45px,
-          linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 45px 45px;
-      }
+      body { background: var(--bg); color: var(--ink); font-family: var(--sans); position: relative; }
       .wrap { position: relative; padding-bottom: 8px; }
 
-      /* 状态栏 */
       .status {
         display: flex; justify-content: space-between; align-items: center;
-        padding: 18px 36px 6px; font-family: var(--mono); font-size: 15px; color: var(--paper);
+        padding: 18px 36px 6px; font-family: var(--mono); font-size: 15px; color: var(--ink);
       }
       .status .icons { letter-spacing: 6px; }
 
-      /* 品牌头 */
       .hero { position: relative; padding: 18px 36px 24px; overflow: hidden; }
       .hero .halo {
         position: absolute; right: -120px; top: -60px; width: 300px; height: 300px;
-        border: 1px solid var(--ghost); border-radius: 50%;
+        border: 1px solid rgba(201, 164, 106, 0.35); border-radius: 50%;
       }
       .hero .halo::after {
-        content: '如'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%);
-        font-family: var(--serif); font-size: 210px; font-weight: 600;
-        color: rgba(245, 239, 230, 0.05); line-height: 1;
+        content: '刘'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%);
+        font-family: var(--serif); font-size: 190px; font-weight: 700;
+        color: rgba(201, 164, 106, 0.16); line-height: 1;
       }
       .brand { display: flex; align-items: baseline; gap: 14px; }
-      .brand h1 { font-family: var(--serif); font-size: 40px; font-weight: 600; color: var(--paper); letter-spacing: 0.04em; }
-      .brand em { font-family: var(--serif); font-style: italic; font-size: 21px; color: var(--c1); }
-      .slogan { margin-top: 10px; font-size: 15px; color: var(--mut); letter-spacing: 0.2em; }
-      .slogan b { color: var(--c1); font-weight: 400; }
+      .brand h1 { font-family: var(--serif); font-size: 40px; font-weight: 700; color: var(--ink); letter-spacing: 4px; }
+      .brand em { font-family: var(--serif); font-style: italic; font-size: 21px; color: var(--gold-deep); }
+      .slogan { margin-top: 10px; font-size: 15px; color: var(--mut); letter-spacing: 2px; }
+      .slogan b { color: var(--clay); font-weight: 500; }
 
-      /* 会员卡 */
       .member {
-        margin: 6px 36px 0; border: 1px solid var(--ghost); border-radius: 18px;
-        background: linear-gradient(135deg, rgba(224, 138, 99, 0.12), rgba(212, 119, 138, 0.06));
+        margin: 6px 36px 0; border: 1px solid var(--line); border-radius: 18px;
+        background: linear-gradient(135deg, #f6ead2, #f6e7df);
         padding: 20px 24px 18px; position: relative;
       }
       .member .row1 { display: flex; justify-content: space-between; align-items: baseline; }
       .member .lv { display: flex; align-items: baseline; gap: 10px; }
-      .member .lv b { font-family: var(--serif); font-size: 26px; font-weight: 600; color: var(--c3); letter-spacing: 0.06em; }
-      .member .lv span { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: 0.12em; }
+      .member .lv b { font-family: var(--serif); font-size: 28px; font-weight: 700; color: var(--clay); letter-spacing: 4px; }
+      .member .lv span { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: 2px; }
       .member .pts { font-family: var(--mono); font-size: 13px; color: var(--mut); }
-      .member .pts b { color: var(--paper); font-size: 19px; font-weight: 600; }
-      .track { margin-top: 14px; height: 4px; border-radius: 2px; background: var(--ghost); position: relative; }
-      .track .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 43%; border-radius: 2px;
-        background: linear-gradient(90deg, var(--c1), var(--c3)); }
+      .member .pts b { color: var(--ink); font-size: 19px; font-weight: 600; }
+      .track { margin-top: 14px; height: 4px; border-radius: 2px; background: rgba(30, 25, 21, 0.1); position: relative; }
+      .track .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 74%; border-radius: 2px;
+        background: linear-gradient(90deg, var(--gold), var(--clay)); }
       .track i { position: absolute; top: -2.5px; width: 9px; height: 9px; border-radius: 50%; }
-      .track i:nth-child(1) { left: 2%; background: var(--c1); }
-      .track i:nth-child(2) { left: 34%; background: var(--c2); }
-      .track i:nth-child(3) { left: 66%; background: var(--c3); }
-      .track i:nth-child(4) { left: 96%; background: var(--c4); }
+      .track i:nth-child(1) { left: 2%; background: var(--faint); }
+      .track i:nth-child(2) { left: 34%; background: var(--clay); }
+      .track i:nth-child(3) { left: 66%; background: var(--plum); }
+      .track i:nth-child(4) { left: 96%; background: var(--gold); box-shadow: 0 0 0 2px rgba(201, 164, 106, 0.25); }
       .member .row2 { margin-top: 12px; display: flex; justify-content: space-between; align-items: baseline; }
       .member .next { font-size: 13px; color: var(--mut); }
-      .member .next b { color: var(--c4); font-weight: 400; }
+      .member .next b { color: var(--plum); font-weight: 600; }
       .member .perks { display: flex; gap: 8px; }
       .member .perks i {
         font-style: normal; font-size: 12px; color: var(--mut); letter-spacing: 0.04em;
-        border: 1px solid var(--ghost); border-radius: 999px; padding: 4px 10px;
+        border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; background: rgba(255, 255, 255, 0.6);
       }
 
-      /* 搜索/分类 */
       .cats { display: flex; gap: 8px; margin: 18px 36px 0; }
       .cats span {
-        font-size: 14px; color: var(--mut); border: 1px solid var(--ghost); border-radius: 999px;
-        padding: 7px 16px; letter-spacing: 0.06em;
+        font-size: 14px; color: var(--mut); border: 1px solid var(--line); border-radius: 999px;
+        padding: 7px 16px; letter-spacing: 0.06em; background: var(--card);
       }
-      .cats span.on { color: var(--bg); background: var(--c1); border-color: var(--c1); font-weight: 500; }
+      .cats span.on { color: #fff; background: var(--clay); border-color: var(--clay); font-weight: 500; }
 
-      /* 主推大卡 */
       .featured {
-        margin: 16px 36px 0; border: 1px solid var(--ghost); border-radius: 18px;
+        margin: 16px 36px 0; border: 1px solid var(--line); border-radius: 18px;
         background: var(--card); padding: 20px 22px; display: flex; gap: 20px;
+        box-shadow: 0 8px 24px rgba(30, 25, 21, 0.06);
       }
       .thumb {
         flex-shrink: 0; width: 132px; height: 132px; border-radius: 12px;
-        border: 1px solid var(--ghost); position: relative; overflow: hidden;
-        background:
-          radial-gradient(circle at 30% 30%, rgba(224, 138, 99, 0.25), transparent 60%),
-          rgba(245, 239, 230, 0.03);
+        border: 1px solid var(--line); position: relative; overflow: hidden;
+        display: flex; align-items: center; justify-content: center;
+        font-family: var(--serif); font-size: 32px; letter-spacing: 4px;
       }
-      .thumb::after {
-        content: '棉片'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-        font-family: var(--serif); font-size: 34px; color: var(--c1); letter-spacing: 0.1em;
-      }
-      .thumb.t2::after { content: '洁面'; color: var(--c2); }
-      .thumb.t3::after { content: '防晒'; color: var(--c3); }
+      .thumb { background: #f6e7df; color: var(--clay); }
+      .thumb.t2 { background: #f2e3e2; color: var(--plum); }
+      .thumb.t3 { background: #f5ecd9; color: var(--gold-deep); }
       .feat-body { flex: 1; display: flex; flex-direction: column; }
-      .feat-body h3 { font-family: var(--serif); font-size: 23px; font-weight: 600; color: var(--paper); letter-spacing: 0.03em; }
-      .feat-body h3 small { font-family: var(--sans); font-size: 13px; color: var(--faint); font-weight: 400; margin-left: 10px; letter-spacing: 0.08em; }
+      .feat-body h3 { font-family: var(--serif); font-size: 23px; font-weight: 700; color: var(--ink); letter-spacing: 1px; }
+      .feat-body h3 small { font-family: var(--sans); font-size: 13px; color: var(--faint); font-weight: 400; margin-left: 10px; letter-spacing: 2px; }
       .feat-tags { display: flex; gap: 8px; margin-top: 10px; }
       .feat-tags i {
         font-style: normal; font-size: 12px; letter-spacing: 0.04em;
-        color: var(--c1); border: 1px solid rgba(224, 138, 99, 0.35); border-radius: 999px; padding: 4px 10px;
+        color: var(--clay); border: 1px solid rgba(178, 88, 60, 0.35); border-radius: 999px; padding: 4px 10px;
       }
-      .feat-tags i.plain { color: var(--mut); border-color: var(--ghost); }
+      .feat-tags i.plain { color: var(--mut); border-color: var(--line); }
       .feat-note { margin-top: 10px; font-size: 13px; color: var(--mut); line-height: 1.6; }
       .feat-buy { margin-top: auto; display: flex; justify-content: space-between; align-items: baseline; }
-      .price { font-family: var(--mono); font-size: 24px; color: var(--c3); font-weight: 600; }
+      .price { font-family: var(--mono); font-size: 24px; color: var(--clay); font-weight: 600; }
       .price small { font-size: 13px; margin-right: 2px; }
       .btn {
-        font-size: 14px; letter-spacing: 0.1em; color: var(--bg); background: var(--c1);
+        font-size: 14px; letter-spacing: 2px; color: #fff; background: var(--clay);
         border-radius: 999px; padding: 9px 22px; font-weight: 500;
       }
 
-      /* 双列商品 */
       .duo { display: flex; gap: 14px; margin: 14px 36px 0; }
       .goods {
-        flex: 1; border: 1px solid var(--ghost); border-radius: 16px; background: var(--card);
+        flex: 1; border: 1px solid var(--line); border-radius: 16px; background: var(--card);
         padding: 16px 16px 14px;
       }
-      .goods .thumb { width: 100%; height: 118px; margin-bottom: 12px; }
-      .goods h4 { font-size: 16.5px; color: var(--paper); font-weight: 500; letter-spacing: 0.02em; }
+      .goods .thumb { width: 100%; height: 118px; margin-bottom: 12px; font-size: 28px; }
+      .goods h4 { font-size: 16.5px; color: var(--ink); font-weight: 500; letter-spacing: 0.02em; }
       .goods .gtag { margin-top: 6px; font-size: 12px; color: var(--mut); }
       .goods .grow2 { margin-top: 10px; display: flex; justify-content: space-between; align-items: baseline; }
       .goods .price { font-size: 19px; }
 
-      /* 档案卡（记住） */
       .panel { margin: 22px 36px 0; }
       .panel-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
-      .panel-head .k { font-family: var(--mono); font-size: 13px; letter-spacing: 0.3em; color: var(--c2); }
-      .panel-head .more { margin-left: auto; font-size: 12px; color: var(--faint); letter-spacing: 0.08em; }
-      .profile {
-        border: 1px solid var(--ghost); border-radius: 16px; background: var(--card); padding: 18px 20px;
-      }
+      .panel-head .k { font-family: var(--serif); font-size: 17px; font-weight: 600; letter-spacing: 3px; color: var(--ink); }
+      .panel-head .k::before { content: '—— '; color: var(--clay); }
+      .panel-head .more { margin-left: auto; font-size: 12px; color: var(--faint); letter-spacing: 1px; }
+      .profile { border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 18px 20px; }
       .profile .who { display: flex; align-items: baseline; gap: 12px; }
-      .profile .who b { font-family: var(--serif); font-size: 21px; color: var(--paper); font-weight: 600; letter-spacing: 0.04em; }
-      .profile .who span { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: 0.1em; }
+      .profile .who b { font-family: var(--serif); font-size: 21px; color: var(--ink); font-weight: 700; letter-spacing: 2px; }
+      .profile .who span { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: 1px; }
       .prow { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
       .prow i {
-        font-style: normal; font-size: 12.5px; color: var(--mut); border: 1px solid var(--ghost);
+        font-style: normal; font-size: 12.5px; color: var(--mut); border: 1px solid var(--line);
         border-radius: 999px; padding: 4px 11px;
       }
-      .prow i.hot { color: var(--c2); border-color: rgba(212, 119, 138, 0.4); }
+      .prow i.hot { color: var(--plum); border-color: rgba(142, 69, 83, 0.4); }
       .pnext {
-        margin-top: 14px; border-top: 1px dashed var(--ghost); padding-top: 12px;
+        margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 12px;
         display: flex; justify-content: space-between; align-items: baseline;
       }
-      .pnext .lbl { font-size: 12px; color: var(--faint); letter-spacing: 0.14em; }
-      .pnext .val { font-size: 14px; color: var(--paper); }
-      .pnext .val b { color: var(--c2); font-weight: 500; }
+      .pnext .lbl { font-size: 12px; color: var(--faint); letter-spacing: 2px; }
+      .pnext .val { font-size: 14px; color: var(--ink); }
+      .pnext .val b { color: var(--plum); font-weight: 500; }
 
-      /* 跟老刘学（科普栏目） */
-      .lessons { border: 1px solid var(--ghost); border-radius: 16px; background: var(--card); overflow: hidden; }
+      .lessons { border: 1px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; }
       .lesson { display: flex; align-items: center; gap: 16px; padding: 15px 20px; }
-      .lesson + .lesson { border-top: 1px solid rgba(245, 239, 230, 0.07); }
-      .lesson .no { font-family: var(--mono); font-size: 13px; color: var(--faint); letter-spacing: 0.08em; }
+      .lesson + .lesson { border-top: 1px solid rgba(30, 25, 21, 0.07); }
+      .lesson .no { font-family: var(--mono); font-size: 13px; color: var(--faint); letter-spacing: 1px; }
       .lesson .lt { flex: 1; }
-      .lesson .lt b { font-size: 16.5px; color: var(--paper); font-weight: 500; letter-spacing: 0.02em; }
+      .lesson .lt b { font-size: 16.5px; color: var(--ink); font-weight: 500; letter-spacing: 0.02em; }
       .lesson .lt small { display: block; margin-top: 3px; font-size: 12px; color: var(--mut); }
-      .lesson .meta { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: 0.06em; }
-      .lesson .pin { font-size: 11px; color: var(--c3); border: 1px solid rgba(227, 180, 85, 0.4); border-radius: 4px; padding: 2px 7px; letter-spacing: 0.1em; }
+      .lesson .meta { font-family: var(--mono); font-size: 12px; color: var(--faint); letter-spacing: 1px; }
+      .lesson .pin { font-size: 11px; color: var(--gold-deep); border: 1px solid rgba(169, 128, 63, 0.45); border-radius: 3px; padding: 2px 7px; letter-spacing: 2px; }
 
-      /* 积分商城 */
       .mall { display: flex; gap: 12px; }
       .mitem {
-        flex: 1; border: 1px solid var(--ghost); border-radius: 16px; background: var(--card);
+        flex: 1; border: 1px solid var(--line); border-radius: 16px; background: var(--card);
         padding: 14px 14px 12px; text-align: center;
       }
       .mitem .mi {
         height: 64px; border-radius: 10px; margin-bottom: 10px;
-        border: 1px solid var(--ghost); display: flex; align-items: center; justify-content: center;
-        font-family: var(--serif); font-size: 20px; letter-spacing: 0.14em;
+        border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
+        font-family: var(--serif); font-size: 20px; letter-spacing: 6px;
       }
-      .mitem:nth-child(1) .mi { color: var(--c1); }
-      .mitem:nth-child(2) .mi { color: var(--c3); }
-      .mitem:nth-child(3) .mi { color: var(--c4); }
-      .mitem h5 { font-size: 14.5px; color: var(--paper); font-weight: 500; }
+      .mitem:nth-child(1) .mi { background: #f6e7df; color: var(--clay); }
+      .mitem:nth-child(2) .mi { background: #f5ecd9; color: var(--gold-deep); }
+      .mitem:nth-child(3) .mi { background: #f2e3e2; color: var(--plum); }
+      .mitem h5 { font-size: 14.5px; color: var(--ink); font-weight: 500; }
       .mitem .cost { margin-top: 5px; font-family: var(--mono); font-size: 12px; color: var(--mut); }
-      .mitem .cost b { color: var(--c3); font-weight: 600; }
+      .mitem .cost b { color: var(--gold-deep); font-weight: 600; }
 
-      /* 底部 tabbar */
       .tabbar {
         position: sticky; bottom: 0; margin-top: 26px;
-        display: flex; border-top: 1px solid var(--ghost);
-        background: rgba(10, 9, 8, 0.92); backdrop-filter: blur(6px);
+        display: flex; border-top: 1px solid var(--line);
+        background: rgba(250, 247, 242, 0.95); backdrop-filter: blur(6px);
       }
       .tab { flex: 1; text-align: center; padding: 13px 0 15px; }
-      .tab b { display: block; font-size: 14px; color: var(--faint); font-weight: 400; letter-spacing: 0.12em; }
-      .tab.on b { color: var(--c1); font-weight: 500; }
-      .tab small { display: block; margin-top: 3px; font-family: var(--mono); font-size: 9px; color: var(--faint); letter-spacing: 0.14em; }
+      .tab b { display: block; font-size: 14px; color: var(--faint); font-weight: 400; letter-spacing: 3px; }
+      .tab.on b { color: var(--clay); font-weight: 600; }
+      .tab small { display: block; margin-top: 3px; font-family: var(--mono); font-size: 9px; color: var(--faint); letter-spacing: 2px; }
     </style>
   </head>
   <body>
-    <div class="grid"></div>
     <div class="wrap">
       <div class="status"><span>09:41</span><span class="icons">●●● ⌁ ▮</span></div>
 
@@ -221,13 +200,13 @@
 
       <div class="member">
         <div class="row1">
-          <div class="lv"><b>金卡会员</b><span>L2 · 老刘护肤俱乐部</span></div>
-          <div class="pts">积分 <b>1,860</b></div>
+          <div class="lv"><b>常伴</b><span>ALWAYS TOGETHER · 会员第 63 天</span></div>
+          <div class="pts">积分 <b>2,140</b></div>
         </div>
         <div class="track"><i></i><i></i><i></i><i></i></div>
         <div class="row2">
-          <div class="next">距 <b>铂金会员（L3）</b> 还差 1,140 分</div>
-          <div class="perks"><i>消费 1 元得 1 分</i><i>用药节点提醒</i></div>
+          <div class="next">累计消费 ¥1,120 · 距 <b>知心</b> 还差 ¥380</div>
+          <div class="perks"><i>1.2 倍积分</i><i>用药节点提醒</i></div>
         </div>
       </div>
 
@@ -236,7 +215,7 @@
       </div>
 
       <div class="featured">
-        <div class="thumb"></div>
+        <div class="thumb">棉片</div>
         <div class="feat-body">
           <h3>刷酸棉片 · 家庭三支装<small>主推</small></h3>
           <div class="feat-tags"><i>屏障稳定期可用</i><i class="plain">按三步走，别贪快</i></div>
@@ -250,13 +229,13 @@
 
       <div class="duo">
         <div class="goods">
-          <div class="thumb t2"></div>
+          <div class="thumb t2">洁面</div>
           <h4>氨基酸洁面 · 温和款</h4>
           <div class="gtag">刷酸期同步可用</div>
           <div class="grow2"><div class="price"><small>¥</small>89</div><span class="gtag">得 89 分</span></div>
         </div>
         <div class="goods">
-          <div class="thumb t3"></div>
+          <div class="thumb t3">防晒</div>
           <h4>物理防晒 · 痘肌友好</h4>
           <div class="gtag">白天防住，别留印</div>
           <div class="grow2"><div class="price"><small>¥</small>129</div><span class="gtag">得 129 分</span></div>
@@ -264,7 +243,7 @@
       </div>
 
       <div class="panel">
-        <div class="panel-head"><span class="k">—— 你的护肤档案</span><span class="more">仅你和刘老师可见 ›</span></div>
+        <div class="panel-head"><span class="k">你的护肤档案</span><span class="more">仅你和刘老师可见 ›</span></div>
         <div class="profile">
           <div class="who"><b>林小姐</b><span>28 岁 · 会员第 63 天</span></div>
           <div class="prow"><i class="hot">油痘肌</i><i>刷酸第 8 周</i><i>屏障稳定期</i><i>备孕成分已避开</i></div>
@@ -276,7 +255,7 @@
       </div>
 
       <div class="panel">
-        <div class="panel-head"><span class="k">—— 跟老刘学</span><span class="more">更多科普 ›</span></div>
+        <div class="panel-head"><span class="k">跟老刘学</span><span class="more">更多科普 ›</span></div>
         <div class="lessons">
           <div class="lesson">
             <span class="no">01</span>
@@ -297,11 +276,11 @@
       </div>
 
       <div class="panel">
-        <div class="panel-head"><span class="k">—— 积分商城</span><span class="more">全部可兑 ›</span></div>
+        <div class="panel-head"><span class="k">积分商城</span><span class="more">全部可兑 ›</span></div>
         <div class="mall">
           <div class="mitem"><div class="mi">正装</div><h5>棉片正装加赠</h5><div class="cost"><b>2,000</b> 分</div></div>
           <div class="mitem"><div class="mi">旅行</div><h5>洁面旅行装</h5><div class="cost"><b>800</b> 分</div></div>
-          <div class="mitem"><div class="mi">礼盒</div><h5>黑金年度礼盒</h5><div class="cost"><b>5,000</b> 分</div></div>
+          <div class="mitem"><div class="mi">礼盒</div><h5>挚己年度礼盒</h5><div class="cost"><b>5,000</b> 分</div></div>
         </div>
       </div>
 
