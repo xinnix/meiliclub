@@ -613,6 +613,8 @@ async function main() {
       sceneKey: 'welcome_msg',
       name: '加好友欢迎语',
       enabled: true,
+      // 欢迎语 60 字内短文案，显式关 thinking（deepseek-flash 推理吃满小 maxTokens 致 content 空）
+      thinkingEnabled: false,
       fallbackText:
         '您好呀～我是您的专属顾问，很高兴认识你！有任何问题随时找我，小程序里还有新人福利等你领取哦～',
     },
@@ -640,22 +642,46 @@ async function main() {
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'kf_intent' },
     update: {},
-    create: { sceneKey: 'kf_intent', name: '客服意图分类', enabled: true },
+    create: {
+      sceneKey: 'kf_intent',
+      name: '客服意图分类',
+      enabled: true,
+      // 意图分类 = 机械短 JSON 输出，无需推理（thinking 只会拖慢首响）
+      thinkingEnabled: false,
+    },
   });
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'kf_handoff' },
     update: {},
-    create: { sceneKey: 'kf_handoff', name: '客服转接交接摘要', enabled: true },
+    create: {
+      sceneKey: 'kf_handoff',
+      name: '客服转接交接摘要',
+      enabled: true,
+      // 交接摘要 = 短文本抽取，无需推理
+      thinkingEnabled: false,
+    },
   });
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'customer_profile' },
     update: {},
-    create: { sceneKey: 'customer_profile', name: '客户画像', enabled: true },
+    create: {
+      sceneKey: 'customer_profile',
+      name: '客户画像',
+      enabled: true,
+      // 画像一段话摘要，显式关 thinking（deepseek thinking 吃满 maxTokens 致 content 空的既有坑）
+      thinkingEnabled: false,
+    },
   });
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'kf_query_fix' },
     update: {},
-    create: { sceneKey: 'kf_query_fix', name: '客服检索查询改写', enabled: true },
+    create: {
+      sceneKey: 'kf_query_fix',
+      name: '客服检索查询改写',
+      enabled: true,
+      // 查询改写 = 机械短输出，无需推理
+      thinkingEnabled: false,
+    },
   });
   // 商城导购助手（S4）：预算收紧（同步 HTTP 等待，2 轮/20s），仅 3 只读工具白名单
   await prisma.agentProfile.upsert({
