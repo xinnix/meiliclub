@@ -79,3 +79,6 @@ screenshots/
 
 # Claude Code local worktrees
 .claude/worktrees/
+
+# Marketing 素材（视频/音频/HTML 落地物，1.7G 本地保留不入库）
+docs/marketing/
