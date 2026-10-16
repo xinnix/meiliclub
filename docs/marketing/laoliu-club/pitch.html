@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>老刘护肤俱乐部 · 推介文案长图</title>
+    <style>
+      /* v7 配套物料 · 推介文案长图（1080 宽，浅色家族，与 membership/home 同视觉） */
+      :root {
+        --bg: #faf7f2;
+        --card: #ffffff;
+        --ink: #1e1915;
+        --mut: rgba(30, 25, 21, 0.62);
+        --faint: rgba(30, 25, 21, 0.4);
+        --line: rgba(30, 25, 21, 0.12);
+        --gold: #c9a46a;
+        --gold-deep: #a9803f;
+        --clay: #b2583c;
+        --plum: #8e4553;
+        --serif: 'Songti SC', 'Noto Serif SC', serif;
+        --sans: 'PingFang SC', 'Noto Sans SC', sans-serif;
+        --mono: 'SF Mono', Menlo, monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; overflow: hidden; }
+      body { background: var(--bg); color: var(--ink); font-family: var(--sans); position: relative; }
+      .wrap { padding: 60px 76px 48px; }
+
+      .kicker-row { display: flex; justify-content: space-between; align-items: baseline; }
+      .kicker { font-family: var(--mono); font-size: 14px; letter-spacing: 3px; color: var(--mut); }
+      .kicker b { color: var(--gold-deep); font-weight: 600; }
+      .kicker-r { font-family: var(--mono); font-size: 13px; letter-spacing: 2px; color: var(--faint); }
+
+      .title-block { margin-top: 26px; display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap; }
+      .title { font-family: var(--serif); font-size: 54px; font-weight: 700; letter-spacing: 4px; }
+      .title i { font-style: normal; color: var(--gold-deep); }
+      .subtitle { font-size: 18px; color: var(--mut); letter-spacing: 1px; }
+      .subtitle b { color: var(--ink); font-weight: 600; }
+
+      .sec { margin-top: 44px; }
+      .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; }
+      .sec-no { font-family: var(--mono); font-size: 14px; letter-spacing: 2px; color: var(--gold-deep); }
+      .sec-title { font-family: var(--serif); font-size: 30px; font-weight: 700; letter-spacing: 3px; }
+      .sec-note { margin-left: auto; font-size: 13px; color: var(--faint); letter-spacing: 1px; }
+
+      /* 微信首发消息卡 */
+      .msg {
+        background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+        padding: 26px 30px 24px; box-shadow: 0 8px 24px rgba(30, 25, 21, 0.05);
+      }
+      .msg-meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; }
+      .msg-from { font-family: var(--mono); font-size: 12px; letter-spacing: 2px; color: var(--faint); }
+      .msg-tag { font-family: var(--mono); font-size: 11px; letter-spacing: 2px; color: var(--gold-deep); border: 1px solid rgba(169, 128, 63, 0.45); border-radius: 3px; padding: 4px 9px; }
+      .msg-body { font-size: 19px; line-height: 2; color: var(--ink); letter-spacing: 0.03em; }
+      .msg-body p + p { margin-top: 14px; }
+      .msg-body b { color: var(--clay); font-weight: 600; }
+
+      /* 价值卡 */
+      .value { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px 22px; }
+      .value + .value { margin-top: 14px; }
+      .v-head { display: flex; align-items: baseline; gap: 14px; }
+      .v-no {
+        font-family: var(--serif); font-size: 20px; font-weight: 700; color: #fff;
+        border-radius: 8px; padding: 3px 12px; letter-spacing: 1px;
+      }
+      .value:nth-child(1) .v-no { background: var(--clay); }
+      .value:nth-child(2) .v-no { background: var(--plum); }
+      .value:nth-child(3) .v-no { background: var(--gold-deep); }
+      .v-title { font-family: var(--serif); font-size: 25px; font-weight: 700; letter-spacing: 2px; }
+      .value:nth-child(1) .v-title { color: var(--clay); }
+      .value:nth-child(2) .v-title { color: var(--plum); }
+      .value:nth-child(3) .v-title { color: var(--gold-deep); }
+      .v-body { margin-top: 12px; font-size: 17.5px; line-height: 1.95; color: var(--mut); letter-spacing: 0.02em; }
+      .v-body b { color: var(--ink); font-weight: 600; }
+
+      /* 会员迷你阶梯 */
+      .tiers { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 8px 28px; }
+      .trow { display: flex; align-items: baseline; gap: 16px; padding: 15px 0; }
+      .trow + .trow { border-top: 1px solid rgba(30, 25, 21, 0.08); }
+      .tdot { width: 10px; height: 10px; border-radius: 50%; align-self: center; flex: none; }
+      .trow:nth-child(1) .tdot { background: var(--faint); }
+      .trow:nth-child(2) .tdot { background: var(--clay); }
+      .trow:nth-child(3) .tdot { background: var(--plum); }
+      .trow:nth-child(4) .tdot { background: var(--gold); box-shadow: 0 0 0 3px rgba(201, 164, 106, 0.22); }
+      .tname { font-family: var(--serif); font-size: 23px; font-weight: 700; letter-spacing: 3px; width: 96px; flex: none; }
+      .trow:nth-child(2) .tname { color: var(--clay); }
+      .trow:nth-child(3) .tname { color: var(--plum); }
+      .trow:nth-child(4) .tname { color: var(--gold-deep); }
+      .tth { font-family: var(--mono); font-size: 12.5px; color: var(--faint); letter-spacing: 1px; width: 190px; flex: none; }
+      .tben { font-size: 15.5px; color: var(--mut); letter-spacing: 0.02em; }
+      .tiers-note { margin-top: 12px; font-size: 13.5px; color: var(--faint); letter-spacing: 0.05em; }
+
+      /* 分寸引言卡 */
+      .quote {
+        background: linear-gradient(135deg, #f6e7df, #f2e3e2); border: 1px solid rgba(142, 69, 83, 0.18);
+        border-radius: 16px; padding: 26px 30px;
+        font-family: var(--serif); font-size: 21px; line-height: 2; letter-spacing: 0.06em; color: var(--ink);
+      }
+      .quote b { color: var(--plum); font-weight: 700; }
+
+      /* 内部备忘 */
+      .memo-card { border: 1.5px dashed rgba(30, 25, 21, 0.3); border-radius: 14px; padding: 20px 26px 18px; }
+      .memo-tag { display: inline-block; font-family: var(--mono); font-size: 11px; letter-spacing: 3px; color: var(--plum); border: 1px solid rgba(142, 69, 83, 0.45); border-radius: 3px; padding: 4px 10px; margin-bottom: 12px; }
+      .memo-card ul { list-style: none; }
+      .memo-card li { font-size: 15px; line-height: 1.8; color: var(--mut); letter-spacing: 0.02em; padding-left: 18px; position: relative; }
+      .memo-card li + li { margin-top: 6px; }
+      .memo-card li::before { content: '·'; position: absolute; left: 2px; color: var(--faint); }
+      .memo-card b { color: var(--ink); font-weight: 600; }
+
+      .footer { margin-top: 46px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; }
+      .footer .note { font-size: 13px; color: var(--faint); letter-spacing: 1px; }
+      .footer .brand { font-size: 14px; letter-spacing: 2px; color: var(--mut); }
+      .footer .brand b { font-family: var(--serif); color: var(--ink); font-weight: 700; letter-spacing: 3px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="kicker-row">
+        <div class="kicker"><b>如故 REMO</b>&nbsp;&nbsp;·&nbsp;&nbsp;推介文案&nbsp;&nbsp;·&nbsp;&nbsp;FOR 皮肤精老刘</div>
+        <div class="kicker-r">2026 · 单实例部署 · 数据归你</div>
+      </div>
+
+      <div class="title-block">
+        <div class="title">老刘护肤俱乐部<i> · 推介</i></div>
+        <div class="subtitle">把你的专业，做成一条线 —— <b>复购靠记得，不靠券</b></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="sec-no">01</span><span class="sec-title">第一条消息</span><span class="sec-note">微信直发 · 配视频</span></div>
+        <div class="msg">
+          <div class="msg-meta">
+            <span class="msg-from">FROM 如故 REMO —— TO 皮肤精老刘</span>
+            <span class="msg-tag">可直接复制发送</span>
+          </div>
+          <div class="msg-body">
+            <p>刘老师，看了你主页那句话——「没有团队，不昧良心」。一百二十四万人跟着你学护肤，可公域的流量来了又走，专场满 798 送 399，一场场让利，等于用利润把人一次次买回来。</p>
+            <p>我们做了如故 Remo，把你的专业做成一条线：<b>接住、记住、成交、再来</b>。深夜粉丝问「水杨酸棉片能不能天天用」，AI 第一秒用你的口气接住——先问屏障，再谈浓度；每位粉丝的服务都始于她被记住；从咨询到付款，都在你的「老刘护肤俱乐部」里，不用跳出去。</p>
+            <p>一分半的视频讲完了，看完你觉得对，我们再聊细节。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="sec-no">02</span><span class="sec-title">三条核心价值</span><span class="sec-note">懂行的人看这里</span></div>
+        <div class="value">
+          <div class="v-head"><span class="v-no">壹</span><span class="v-title">接得住 —— AI 用你的口气，答一百遍不走样</span></div>
+          <div class="v-body">你置顶教过的三步挤痘、屏障判断的分寸，AI 都按你的话术来：<b>先问屏障，再谈浓度</b>。备孕期的成分，先劝她别买——这是你的处方习惯，现在系统替你守住。转人工随时在线，深夜也不掉线。</div>
+        </div>
+        <div class="value">
+          <div class="v-head"><span class="v-no">贰</span><span class="v-title">记得住 —— 每次的服务，都始于她被记住</span></div>
+          <div class="v-body">二十八岁、油痘肌、刷酸第八周——买过什么、聊过什么、到哪个节点，一屏看完。棉片第 56 天，提醒的不是「该买了」，是<b>「最近熬夜多吗，又冒闭口了吗」</b>。复购靠记得，不靠券。</div>
+        </div>
+        <div class="value">
+          <div class="v-head"><span class="v-no">叁</span><span class="v-title">成交一条线 —— 从咨询到付款，不用跳出去</span></div>
+          <div class="v-body">AI 认出购买意向，自动建单，支付直达「老刘护肤俱乐部」小程序。没有跳转、没有加好友、没有发链接，<b>咨询的热乎劲直接落到订单上</b>。</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="sec-no">03</span><span class="sec-title">会员体系</span><span class="sec-note">配会员体系图发</span></div>
+        <div class="tiers">
+          <div class="trow"><span class="tdot"></span><span class="tname">初见</span><span class="tth">注册即入级</span><span class="tben">赠 100 积分 · 建立肌肤档案</span></div>
+          <div class="trow"><span class="tdot"></span><span class="tname">常伴</span><span class="tth">累计消费 ¥300</span><span class="tben">1.2 倍积分 · 生日月关怀 · 老价复购</span></div>
+          <div class="trow"><span class="tdot"></span><span class="tname">知心</span><span class="tth">累计消费 ¥1,500</span><span class="tben">1v1 肤质咨询 · 优先售后 · 新品先试</span></div>
+          <div class="trow"><span class="tdot"></span><span class="tname">挚己</span><span class="tth">累计消费 ¥5,000</span><span class="tben">2 倍积分 · 生日礼 · 会员沙龙线下席位</span></div>
+        </div>
+        <div class="tiers-note">四级命名沿用关系递进（初见 → 常伴 → 知心 → 挚己）；门槛按累计消费计，均为示意，后台可自定义。</div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="sec-no">04</span><span class="sec-title">分寸</span><span class="sec-note">说给懂行的人</span></div>
+        <div class="quote">AI 只负责起草，每一条都要你确认才发出去——<b>不该承诺的，一个字不替你说</b>。疗效不说满，档案不出你的服务器。专业是你的底气，信任，从来不外包。</div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><span class="sec-no">05</span><span class="sec-title">口径与合规备忘</span></div>
+        <div class="memo-card">
+          <span class="memo-tag">内部 · 不外发</span>
+          <ul>
+            <li><b>只用公开信息</b>：引用数字（124 万粉、专场满 798 送 399）来自主页公开内容，语气对人不讽刺、不揭短</li>
+            <li><b>能力表述</b>：说「用你的口气」，不说「自动学习」（实际能力为话术库人工配置蒸馏）</li>
+            <li><b>医美合规</b>：不出现品牌名（伊肤泉 / 丽驻兰 / 丝素蛋白等），不提针剂与医美项目，对话只到刷酸 / 挤痘 / 棉片科普层，不承诺疗效</li>
+            <li><b>不承诺</b>：「抖音订单导入」为占位能力，口头只说「即将上线」</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer">
+        <div class="note">老刘护肤俱乐部 · 推介物料 · 2026</div>
+        <div class="brand"><b>如故 Remo</b>&nbsp;&nbsp;理解在前，交易在后</div>
+      </div>
+    </div>
+  </body>
+</html>
