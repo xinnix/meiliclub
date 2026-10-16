@@ -90,6 +90,9 @@ COPY --from=builder /app/apps/api/dist ./dist
 # 容器内 main.js 位于 /app/dist → path.resolve(__dirname, '../../sidebar/dist') = /sidebar/dist
 COPY --from=builder /app/apps/sidebar/dist /sidebar/dist
 
+# 2b. KF 小程序卡片默认封面（kf-reply-actions resolveCardThumbMediaId 按 cwd/assets 读取上传）
+COPY --from=builder /app/apps/api/assets ./assets
+
 # 3. 拷贝完整的 Prisma Schema 以便在生产环境运行迁移（必须在 node_modules 拷贝前）
 # 包含 migrations 目录，用于 prisma migrate deploy
 COPY --from=builder /app/infra/database ./infra/database
