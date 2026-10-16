@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>cover4 · 如故 Remo 系统整体介绍</title>
+    <style>
+      /* v4 封面卡（landing 页官方系统介绍）· 与 slides4 同设计系统
+         （blueprint 底 + Songti 标题 + 四色一条线），口径为官方介绍而非 From/To 献词 */
+      :root {
+        --bg: #0a0908;
+        --paper: #f5efe6;
+        --mut: rgba(245, 239, 230, 0.56);
+        --faint: rgba(245, 239, 230, 0.3);
+        --ghost: rgba(245, 239, 230, 0.12);
+        --grid: rgba(245, 239, 230, 0.035);
+        --grid2: rgba(245, 239, 230, 0.062);
+        --c1: #e08a63; /* 接住 · 接待 */
+        --c2: #d4778a; /* 记住 · 懂人 */
+        --c3: #e3b455; /* 成交 · 支付 */
+        --c4: #8fb59d; /* 再来 · 复购 */
+        --serif: 'Songti SC', 'STSongti-SC', 'Noto Serif CJK SC', serif;
+        --sans: 'PingFang SC', 'Helvetica Neue', 'Hiragino Sans GB', sans-serif;
+        --mono: 'SF Mono', Menlo, 'Roboto Mono', Consolas, monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; }
+      body { background: var(--bg); font-family: var(--sans); position: relative; }
+
+      .grid {
+        position: absolute; inset: 0;
+        background:
+          linear-gradient(var(--grid2) 1px, transparent 1px) 0 0 / 240px 240px,
+          linear-gradient(90deg, var(--grid2) 1px, transparent 1px) 0 0 / 240px 240px,
+          linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 48px 48px,
+          linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 48px 48px;
+      }
+      /* 巨型「如」字圆环水印，呼应片尾 Logo */
+      .halo {
+        position: absolute; left: 50%; top: 50%;
+        width: 760px; height: 760px; transform: translate(-50%, -50%);
+        border: 1px solid var(--ghost); border-radius: 50%;
+      }
+      .halo::after {
+        content: '如';
+        position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%);
+        font-family: var(--serif); font-size: 560px; font-weight: 600;
+        color: rgba(245, 239, 230, 0.045); line-height: 1;
+      }
+      .frame { position: absolute; inset: 44px; border: 1px solid var(--ghost); }
+      .frame i { position: absolute; width: 22px; height: 22px; border: 0 solid var(--faint); }
+      .frame i.a { left: -1px; top: -1px; border-left-width: 2px; border-top-width: 2px; }
+      .frame i.b { right: -1px; top: -1px; border-right-width: 2px; border-top-width: 2px; }
+      .frame i.c { left: -1px; bottom: -1px; border-left-width: 2px; border-bottom-width: 2px; }
+      .frame i.d { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; }
+
+      .hud { position: absolute; font-family: var(--mono); font-size: 15px; letter-spacing: 0.18em; color: var(--faint); }
+      .hud.tl { top: 66px; left: 78px; }
+      .hud.tr { top: 66px; right: 78px; text-align: right; }
+      .hud.bl { bottom: 66px; left: 78px; }
+
+      .stage {
+        position: absolute; inset: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+      }
+      .kicker {
+        font-family: var(--mono); font-size: 21px; letter-spacing: 0.42em; text-indent: 0.42em;
+        color: var(--mut); display: flex; align-items: baseline; gap: 26px;
+      }
+      .kicker .tag {
+        font-size: 15px; letter-spacing: 0.32em; color: var(--faint);
+        border: 1px solid var(--ghost); padding: 7px 14px 6px 17px; border-radius: 999px;
+      }
+      .kicker b { color: var(--paper); font-weight: 400; letter-spacing: 0.2em; font-size: 24px; }
+
+      .line { width: 560px; height: 1px; background: var(--ghost); position: relative; margin: 46px 0; }
+      .line i { position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; }
+      .line i:nth-child(1) { left: 6%; background: var(--c1); }
+      .line i:nth-child(2) { left: 37%; background: var(--c2); }
+      .line i:nth-child(3) { left: 68%; background: var(--c3); }
+      .line i:nth-child(4) { left: 94%; background: var(--c4); }
+
+      h1 {
+        font-family: var(--serif); font-weight: 600; font-size: 168px;
+        letter-spacing: 0.06em; text-indent: 0.06em; color: var(--c1); line-height: 1.14;
+      }
+      h1 em { font-style: italic; letter-spacing: 0.02em; }
+      .sub {
+        font-family: var(--serif); font-size: 31px; font-weight: 400;
+        letter-spacing: 0.62em; text-indent: 0.62em; color: var(--mut); margin-top: 30px;
+      }
+
+      /* 收口行 = 视频四拍骨架，颜色即语义 */
+      .loop {
+        font-family: var(--mono); font-size: 21px; letter-spacing: 0.32em; text-indent: 0.32em;
+        color: var(--mut); display: flex; align-items: baseline; gap: 24px;
+      }
+      .loop .tag {
+        font-size: 15px; letter-spacing: 0.32em; color: var(--faint);
+        border: 1px solid var(--ghost); padding: 7px 11px 6px 15px; border-radius: 999px;
+      }
+      .loop b { font-weight: 400; font-size: 24px; letter-spacing: 0.1em; display: flex; align-items: baseline; gap: 18px; }
+      .loop b s { text-decoration: none; color: var(--faint); font-size: 15px; }
+      .loop b .w1 { color: var(--c1); }
+      .loop b .w2 { color: var(--c2); }
+      .loop b .w3 { color: var(--c3); }
+      .loop b .w4 { color: var(--c4); }
+    </style>
+  </head>
+  <body>
+    <div class="grid"></div>
+    <div class="halo"></div>
+    <div class="frame"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></div>
+    <div class="hud tl">REMO / 系统整体介绍 · V4</div>
+    <div class="hud tr">ONE TAKE · 88 SEC<br />X 0960 · Y 0540</div>
+    <div class="hud bl">微信客服 · 企微侧边栏 · 小程序商城 · 会员积分</div>
+    <div class="stage">
+      <div class="kicker"><span class="tag">REMO</span><b>系统整体介绍</b></div>
+      <div class="line"><i></i><i></i><i></i><i></i></div>
+      <h1>如故 <em>Remo</em></h1>
+      <div class="sub">理解在前，交易在后</div>
+      <div class="line"><i></i><i></i><i></i><i></i></div>
+      <div class="loop">
+        <span class="tag">LOOP</span>
+        <b>
+          <span class="w1">接住</span><s>·</s><span class="w2">记住</span><s>·</s><span class="w3">成交</span><s>·</s><span class="w4">再来</span>
+        </b>
+      </div>
+    </div>
+  </body>
+</html>
