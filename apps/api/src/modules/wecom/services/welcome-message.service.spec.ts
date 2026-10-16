@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
-import { WelcomeMessageService } from './welcome-message.service';
+import { WELCOME_TIMING, WelcomeMessageService } from './welcome-message.service';
 
 function buildDeps(overrides: Record<string, any> = {}) {
   const contactMeta: Record<string, any> = overrides.contactMeta ?? { liveCodeId: 'lc1' };
@@ -85,6 +85,8 @@ function createService(deps: ReturnType<typeof buildDeps>) {
 }
 
 describe('WelcomeMessageService', () => {
+  // mock contact 无 userId（陌生人场景为主）；OneID 归并等待窗口置 0 避免拖慢用例
+  WELCOME_TIMING.oneidMergeWaitMs = 0;
   afterEach(() => vi.restoreAllMocks());
 
   it('profile 禁用 → 不查客户不发消息', async () => {
@@ -183,6 +185,47 @@ describe('WelcomeMessageService', () => {
     });
     expect(deps.llmClient.chat).not.toHaveBeenCalled();
     expect(deps.wecomApi.sendWelcomeMsg).toHaveBeenCalled();
+  });
+
+  it('OneID 已归并 → 昵称用小程序 User 昵称 + 老客户口吻，不再等待重查', async () => {
+    const deps = buildDeps({
+      contact: {
+        id: 'c1',
+        openId: 'wmX',
+        nickname: '莉莉',
+        utmSource: 'lc_abc',
+        metadata: { liveCodeId: 'lc1' },
+        userId: 'u1',
+        user: { nickname: '王小微' },
+      },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    const chatBody = deps.llmClient.chat.mock.calls[0][0];
+    expect(chatBody.userContent).toContain('王小微');
+    expect(chatBody.userContent).toContain('老客户');
+    expect(deps.prisma.contact.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('OneID 未归并（陌生人）→ 等待窗口后重查，仍用企微昵称', async () => {
+    WELCOME_TIMING.oneidMergeWaitMs = 5;
+    try {
+      const deps = buildDeps();
+      await createService(deps).sendWelcome({
+        corpId: 'corp',
+        externalUserId: 'wmX',
+        welcomeCode: 'WC1',
+      });
+      const chatBody = deps.llmClient.chat.mock.calls[0][0];
+      expect(chatBody.userContent).toContain('莉莉');
+      expect(chatBody.userContent).toContain('新朋友');
+      expect(deps.prisma.contact.findUnique).toHaveBeenCalledTimes(2);
+    } finally {
+      WELCOME_TIMING.oneidMergeWaitMs = 0;
+    }
   });
 
   it('sendWelcomeMsg 失败 → metadata FAILED + welcomeError，不重抛', async () => {

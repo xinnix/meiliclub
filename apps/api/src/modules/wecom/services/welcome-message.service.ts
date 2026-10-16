@@ -11,10 +11,19 @@ interface WelcomeVars {
   nickname: string;
   skuNames: string;
   channel: string;
+  /** OneID 已归并小程序 User → 老客户（「欢迎回来」口吻） */
+  isKnown: boolean;
 }
 
 const DEFAULT_FALLBACK =
   '您好呀～我是您的专属顾问，很高兴认识你！有任何问题随时找我，小程序里还有新人福利等你领取哦～';
+
+/**
+ * OneID 归并等待窗口（ms）：syncExternalContact 与欢迎语并发 fire-and-forget，
+ * unionid 桥接（externalcontact/get 往返）通常几百 ms 完成；userId 为空时等一个窗口重查，
+ * 让认识的老客户带出小程序昵称。spec 置 0 跳过等待。
+ */
+export const WELCOME_TIMING = { oneidMergeWaitMs: 800 };
 
 /**
  * 加好友欢迎语（mvp.md 步骤 2 / backlog 缺口 2）：
@@ -61,9 +70,12 @@ export class WelcomeMessageService {
     const resolved = await this.agentResolver.resolve('welcome_msg');
     if (!resolved.enabled) return;
 
-    const contact = await this.prisma.contact.findUnique({
-      where: { openId: externalUserId },
-    });
+    const findContact = () =>
+      this.prisma.contact.findUnique({
+        where: { openId: externalUserId },
+        include: { user: { select: { nickname: true } } },
+      });
+    let contact = await findContact();
     if (!contact) return;
 
     // 幂等闸门：已处理过（任意状态）直接跳过
@@ -81,7 +93,21 @@ export class WelcomeMessageService {
       data: { metadata: { ...meta } },
     });
 
-    const vars = await this.collectVars(contact.id, meta, contact.utmSource, contact.nickname);
+    // OneID 归并竞态：syncExternalContact 还在跑（userId 未反写）时等一个窗口重查
+    if (!contact.userId && WELCOME_TIMING.oneidMergeWaitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, WELCOME_TIMING.oneidMergeWaitMs));
+      contact = await findContact();
+      if (!contact) return;
+    }
+
+    const nickname = contact.user?.nickname?.trim() || contact.nickname?.trim() || '';
+    const vars = await this.collectVars(
+      contact.id,
+      meta,
+      contact.utmSource,
+      nickname,
+      Boolean(contact.userId),
+    );
     const content = await this.generateContent(resolved, vars, contact.id);
 
     const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
@@ -101,12 +127,13 @@ export class WelcomeMessageService {
     }
   }
 
-  /** 上下文收集：已购 SKU（PAID/SHIPPED/COMPLETED）+ 渠道名 + 称呼 */
+  /** 上下文收集：已购 SKU（PAID/SHIPPED/COMPLETED）+ 渠道名 + 称呼 + OneID 老客户标记 */
   private async collectVars(
     contactId: string,
     meta: Record<string, any>,
     utmSource: string | null | undefined,
-    nickname: string | null | undefined,
+    nickname: string,
+    isKnown: boolean,
   ): Promise<WelcomeVars> {
     const orders = await this.prisma.order.findMany({
       where: { contactId, status: { in: ['PAID', 'SHIPPED', 'COMPLETED'] } },
@@ -128,7 +155,12 @@ export class WelcomeMessageService {
       if (liveCode) channel = liveCode.name;
     }
 
-    return { nickname: nickname || '朋友', skuNames, channel: channel || '直接添加' };
+    return {
+      nickname: nickname || '朋友',
+      skuNames,
+      channel: channel || '直接添加',
+      isKnown,
+    };
   }
 
   /** LLM 生成（8s 限时）→ fallbackText 变量替换 → 硬编码默认 */
@@ -139,9 +171,10 @@ export class WelcomeMessageService {
   ): Promise<string> {
     const systemPrompt =
       resolved.personaPrompt ||
-      '你是商家的专属顾问，正在微信上迎接一位刚添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；如提供了客户购买过的产品可自然提及并附一句使用关照；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
+      '你是商家的专属顾问，正在微信上迎接一位添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；老客户用欢迎回来的口吻，新朋友自然打招呼；如提供了客户购买过的产品可自然提及并附一句使用关照；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
     const userContent = [
       `客户称呼：${vars.nickname}`,
+      `客户关系：${vars.isKnown ? '老客户（此前在小程序互动或购买过，欢迎回来）' : '新朋友（初次添加）'}`,
       vars.skuNames ? `购买过的产品：${vars.skuNames}` : '暂无购买记录，不要提及具体产品',
       `来源渠道：${vars.channel}`,
     ].join('\n');
@@ -152,7 +185,8 @@ export class WelcomeMessageService {
         const content = await this.llmClient.chat({
           systemPrompt,
           userContent,
-          maxTokens: 200,
+          // 512：deepseek-flash 偶发推理吃满小额度导致 content 为空（empty_content），放宽保 content
+          maxTokens: 512,
           timeoutMs: 8_000,
           model: resolved.model,
           temperature: resolved.temperature ?? undefined,

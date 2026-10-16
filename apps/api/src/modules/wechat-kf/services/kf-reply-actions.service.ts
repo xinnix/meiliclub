@@ -1,8 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'crypto';
 import * as path from 'path';
 import type { KfRouteIntent } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
+import { resolveServerUrl } from '../../../shared/utils/file-url';
+import { getDefaultCardCoverUrl, resolveCardCoverUrl } from '../../../shared/utils/wecom-card';
 import { SettingsService } from '../../settings/settings.service';
 import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WechatKfApiService } from './kf-api.service';
@@ -35,75 +38,37 @@ export class KfReplyActionsService {
   ) {}
 
   /**
-   * 知识库参考下发：LLM 回抄的 URL 只认本轮检索命中条目的 sourceUrl（精确匹配，防编造），
-   * 逐条 sendLink 链接卡片；没有链接可发（条目未填 sourceUrl / LLM 漏抄）但本轮命中了知识时，
-   * 补发一条来源标注文本（标题取条目 title，服务端权威）。逐条独立 try/catch，失败不阻断——主文本回复已送达。
+   * 知识库参考合入主回复（单条下发）：LLM 回抄的 URL 只认本轮检索命中条目的 sourceUrl
+   * （精确匹配，防编造），有链接拼「《标题》 URL」（微信文本内 URL 自动可点击）；
+   * 没有链接可发（条目未填 sourceUrl / LLM 漏抄 / URL 被白名单拒绝）但命中了知识时，
+   * 兜底拼来源标注（标题取条目 title，服务端权威）。拼接后超企微 text 2048 字节上限则
+   * 放弃参考保发送（宁丢参考不可发送失败）。
    */
-  async sendKnowledgeReferences(
-    openKfId: string,
-    externalUserId: string,
-    sessionId: string,
-    routeIntent: KfRouteIntent,
+  appendKnowledgeReferences(
+    reply: string,
     hits: Awaited<ReturnType<KnowledgeService['retrieve']>>,
     references?: string[],
-  ): Promise<void> {
-    if (hits.length === 0) return;
+  ): string {
+    if (hits.length === 0 || !reply) return reply;
     // 白名单 = 本轮命中的非空 sourceUrl → hit（标题取条目 title，服务端权威）
     const whitelist = new Map(
       hits.filter((h) => h.sourceUrl).map((h) => [h.sourceUrl as string, h]),
     );
     const picked = [...new Set(references ?? [])].filter((u) => whitelist.has(u)).slice(0, 2);
-    for (const url of picked) {
-      const hit = whitelist.get(url)!;
-      try {
-        await this.kfApiService.sendLink(openKfId, externalUserId, {
-          title: hit.title,
-          desc: '来源链接，点击查看详情',
-          url,
-        });
-        await this.prisma.conversationMessage.create({
-          data: {
-            sessionId,
-            role: 'assistant',
-            type: 'LINK_CARD',
-            origin: 'SERVICER',
-            content: hit.title,
-            openKfId,
-            externalUserId,
-            sendTime: new Date(),
-            internalNote: url,
-            routeIntent,
-          },
-        });
-      } catch (err: any) {
-        this.logger.warn(`参考链接发送失败（不阻断）: ${err.message}`);
-      }
+    let merged: string;
+    if (picked.length > 0) {
+      merged = `${reply}\n\n📎 参考来源：${picked
+        .map((url) => `《${whitelist.get(url)!.title}》 ${url}`)
+        .join('\n')}`;
+    } else {
+      merged = `${reply}\n\n📎 参考来源：${hits
+        .slice(0, 2)
+        .map((h) => `《${h.title}》`)
+        .join('、')}`;
     }
-    if (picked.length > 0) return;
-    // 无链接可发 → 文本标注来源条目（最多 2 条，与链接卡片上限一致）
-    const text = `📎 参考来源：${hits
-      .slice(0, 2)
-      .map((h) => `《${h.title}》`)
-      .join('、')}`;
-    try {
-      await this.kfApiService.sendText(openKfId, externalUserId, text);
-      await this.prisma.conversationMessage.create({
-        data: {
-          sessionId,
-          role: 'assistant',
-          type: 'TEXT',
-          origin: 'SERVICER',
-          content: text,
-          openKfId,
-          externalUserId,
-          sendTime: new Date(),
-          internalNote: 'knowledge_reference',
-          routeIntent,
-        },
-      });
-    } catch (err: any) {
-      this.logger.warn(`参考来源标注发送失败（不阻断）: ${err.message}`);
-    }
+    // 企微客服 text content 上限 2048 字节（UTF-8），超限放弃参考保主回复送达
+    if (Buffer.byteLength(merged, 'utf8') > 2048) return reply;
+    return merged;
   }
 
   /**
@@ -389,14 +354,17 @@ export class KfReplyActionsService {
 
   /**
    * 为已建订单发送小程序订单卡（标题多商品拼接）。失败 throw——订单已建，调用方决定降级。
+   * 封面优先首商品主图（与标题取首商品名一致）；无图/不可公网加载回落本地默认封面。
    */
   async sendOrderCardForOrder(
     openKfId: string,
     externalUserId: string,
     order: {
       orderNo: string;
-      product?: { name: string } | null;
-      items?: { product?: { name: string } | null }[];
+      product?: { name: string; coverImage?: string | null; images?: string[] } | null;
+      items?: {
+        product?: { name: string; coverImage?: string | null; images?: string[] } | null;
+      }[];
     },
   ): Promise<void> {
     const appid = this.settings.get('MINIAPP_APPID') ?? '';
@@ -411,7 +379,18 @@ export class KfReplyActionsService {
         ? `「${itemNames[0]}」等${itemNames.length}件商品，点击完成购买`
         : `「${order.product?.name ?? itemNames[0] ?? '商品'}」点击完成购买`;
 
-    const thumbMediaId = await this.resolveCardThumbMediaId();
+    // 封面：首商品 cover_image（缺失回退 images[0]），resolveCardCoverUrl 做公网校验；
+    // 回落形态（= 默认封面 URL）直接走本地默认封面路径，吃全局 media_id 缓存
+    const serverUrl = resolveServerUrl(this.settings);
+    const firstProduct = order.items?.[0]?.product ?? order.product;
+    const resolvedCover = resolveCardCoverUrl(
+      firstProduct?.coverImage ?? firstProduct?.images?.[0] ?? null,
+      serverUrl,
+    );
+    const coverUrl =
+      resolvedCover === getDefaultCardCoverUrl(serverUrl) ? undefined : resolvedCover;
+
+    const thumbMediaId = await this.resolveCardThumbMediaId(coverUrl);
     await this.kfApiService.sendMiniProgram(openKfId, externalUserId, {
       appid,
       title,
@@ -419,7 +398,9 @@ export class KfReplyActionsService {
       pagePath: `pages/order/confirm/index?orderNo=${order.orderNo}`,
     });
 
-    this.logger.log(`订单卡片已发送: orderNo=${order.orderNo}, to=${externalUserId}`);
+    this.logger.log(
+      `订单卡片已发送: orderNo=${order.orderNo}, to=${externalUserId}, 封面=${coverUrl ?? '默认'}`,
+    );
   }
 
   /**
@@ -441,8 +422,11 @@ export class KfReplyActionsService {
     const order = await this.prisma.order.findFirst({
       where: { orderNo, sessionId },
       include: {
-        product: { select: { name: true } },
-        items: { include: { product: { select: { name: true } } } },
+        // 封面字段：发卡时优先首商品主图
+        product: { select: { name: true, coverImage: true, images: true } },
+        items: {
+          include: { product: { select: { name: true, coverImage: true, images: true } } },
+        },
       },
     });
     if (!order) {
@@ -503,8 +487,18 @@ export class KfReplyActionsService {
     }
   }
 
-  /** 小程序卡片默认封面 media_id（media/upload 通用接口，内部自动降级自建应用 token） */
-  async resolveCardThumbMediaId(): Promise<string> {
+  /**
+   * 小程序卡片封面 media_id（media/upload 通用接口，内部自动降级自建应用 token）。
+   * 传 coverUrl 时下载商品图上传，按 URL 哈希独立缓存（media_id 3 天有效，缓存 2.5 天）；
+   * 下载/上传失败回落本地默认封面（保证发卡不因封面挂掉）。
+   */
+  async resolveCardThumbMediaId(coverUrl?: string): Promise<string> {
+    if (coverUrl) {
+      const mediaId = await this.uploadCoverFromUrl(coverUrl);
+      if (mediaId) return mediaId;
+      this.logger.warn(`商品封面下载/上传失败，回落默认封面: ${coverUrl}`);
+    }
+
     const cacheKey = 'kf:card:thumb_media_id';
     const CACHE_TTL_MS = 2.5 * 24 * 60 * 60 * 1000;
 
@@ -524,5 +518,33 @@ export class KfReplyActionsService {
       // 忽略缓存写入失败
     }
     return mediaId;
+  }
+
+  /** 远程封面下载→上传，按 URL 哈希缓存 media_id；任何失败返回 null 由调用方回落 */
+  private async uploadCoverFromUrl(coverUrl: string): Promise<string | null> {
+    const cacheKey = `kf:card:thumb_media_id:${createHash('sha1').update(coverUrl).digest('hex')}`;
+    const CACHE_TTL_MS = 2.5 * 24 * 60 * 60 * 1000;
+
+    try {
+      const cached = await this.redisService.get<string>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Redis 不可用则重新上传
+    }
+
+    try {
+      const res = await fetch(coverUrl);
+      if (!res.ok) return null;
+      const buffer = Buffer.from(await res.arrayBuffer());
+      const mediaId = await this.kfApiService.uploadCardCoverBuffer(buffer);
+      try {
+        await this.redisService.set(cacheKey, mediaId, CACHE_TTL_MS);
+      } catch {
+        // 忽略缓存写入失败
+      }
+      return mediaId;
+    } catch {
+      return null;
+    }
   }
 }

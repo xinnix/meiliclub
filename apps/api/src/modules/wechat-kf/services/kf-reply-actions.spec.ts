@@ -1,51 +1,83 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { KfReplyActionsService } from './kf-reply-actions.service';
 
 /**
- * sendKnowledgeReferences 参考下发语义：
- * - 链接卡片：LLM 回抄 URL 精确命中本轮条目 sourceUrl 白名单才发（防编造）
- * - 来源标注：无链接可发（条目未填 sourceUrl / LLM 漏抄 / URL 被白名单拒绝）但命中了知识 → 补发文本
- * - hits 为空（本轮未检索到知识）→ 什么都不发
+ * appendKnowledgeReferences 参考合入主回复语义（单条下发，不再补发链接卡片）：
+ * - 白名单：LLM 回抄 URL 精确命中本轮条目 sourceUrl 才拼「《标题》 URL」（防编造）
+ * - 来源标注：无链接可发（条目未填 sourceUrl / LLM 漏抄 / URL 被白名单拒绝）但命中了知识 → 拼标题标注
+ * - hits 为空（本轮未检索到知识）→ 原样返回
+ * - 拼接后超企微 text 2048 字节上限 → 放弃参考保主回复
  */
 
-function makeService() {
+function makeService(overrides?: {
+  settings?: Record<string, string>;
+  redisGet?: (key: string) => Promise<string | null>;
+}) {
+  const settingsGet = (key: string) => overrides?.settings?.[key] ?? '';
+  const settings = { get: vi.fn(settingsGet) } as any;
+  const redisService = {
+    get: vi.fn(overrides?.redisGet ?? (async () => null)),
+    set: vi.fn(async () => undefined),
+  } as any;
   const kfApiService = {
-    sendText: vi.fn().mockResolvedValue({}),
-    sendLink: vi.fn().mockResolvedValue({}),
-  };
-  const prisma = {
-    conversationMessage: { create: vi.fn().mockResolvedValue({}) },
-  };
+    sendMiniProgram: vi.fn(async () => undefined),
+    uploadCardCover: vi.fn(async () => 'media-default'),
+    uploadCardCoverBuffer: vi.fn(async () => 'media-remote'),
+  } as any;
   const service = new KfReplyActionsService(
-    kfApiService as any,
+    kfApiService,
+    settings,
     {} as any,
-    prisma as any,
-    {} as any,
+    redisService,
     {} as any,
     {} as any,
     {} as any,
   );
-  (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  return { service, kfApiService, prisma };
+  return { service, settings, redisService, kfApiService };
 }
 
-const ARGS = ['kf1', 'cust1', 'session1', 'CONSULT'] as const;
+const HITS = [
+  {
+    nodeType: 'POLICY',
+    title: '孕期哺乳期能用吗',
+    content: 'c1',
+    sourceUrl: 'https://a.example/pregnancy',
+    score: 1,
+  },
+  { nodeType: 'ENTITY', title: '神经酰胺屏障修护霜', content: 'c2', sourceUrl: null, score: 0.8 },
+];
 
-describe('KfReplyActionsService.sendKnowledgeReferences', () => {
-  let ctx: ReturnType<typeof makeService>;
-
-  beforeEach(() => {
-    ctx = makeService();
+describe('KfReplyActionsService.appendKnowledgeReferences', () => {
+  it('hits 为空时原样返回', () => {
+    const { service } = makeService();
+    expect(service.appendKnowledgeReferences('回复内容', [], ['https://x'])).toBe('回复内容');
   });
 
-  it('hits 为空时什么都不发', async () => {
-    await ctx.service.sendKnowledgeReferences(...ARGS, [], ['https://x']);
-    expect(ctx.kfApiService.sendLink).not.toHaveBeenCalled();
-    expect(ctx.kfApiService.sendText).not.toHaveBeenCalled();
-    expect(ctx.prisma.conversationMessage.create).not.toHaveBeenCalled();
+  it('回抄 URL 命中白名单 → 拼《标题》 URL（≤2 条）', () => {
+    const { service } = makeService();
+    const hits = [
+      {
+        nodeType: 'ENTITY',
+        title: '防晒乳',
+        content: 'c',
+        sourceUrl: 'https://a.example/p',
+        score: 1,
+      },
+      { nodeType: 'ENTITY', title: 'B', content: '', sourceUrl: 'https://a.example/b', score: 0.9 },
+      { nodeType: 'ENTITY', title: 'C', content: '', sourceUrl: 'https://a.example/c', score: 0.8 },
+    ];
+    const merged = service.appendKnowledgeReferences('回复', hits, [
+      'https://a.example/p',
+      'https://a.example/c',
+      'https://a.example/b',
+    ]);
+    expect(merged).toBe(
+      '回复\n\n📎 参考来源：《防晒乳》 https://a.example/p\n《C》 https://a.example/c',
+    );
   });
 
-  it('条目无 sourceUrl 且无回抄 → 补发来源标注文本（最多 2 条）并落库 TEXT', async () => {
+  it('条目无 sourceUrl 且无回抄 → 拼来源标注标题（最多 2 条）', () => {
+    const { service } = makeService();
     const hits = [
       { nodeType: 'POLICY', title: '孕期哺乳期能用吗', content: 'c1', sourceUrl: null, score: 1 },
       {
@@ -57,45 +89,13 @@ describe('KfReplyActionsService.sendKnowledgeReferences', () => {
       },
       { nodeType: 'RECO', title: '晒后修护组合', content: 'c3', sourceUrl: null, score: 0.7 },
     ];
-    await ctx.service.sendKnowledgeReferences(...ARGS, hits, []);
-    expect(ctx.kfApiService.sendLink).not.toHaveBeenCalled();
-    expect(ctx.kfApiService.sendText).toHaveBeenCalledWith(
-      'kf1',
-      'cust1',
-      '📎 参考来源：《孕期哺乳期能用吗》、《神经酰胺屏障修护霜》',
+    expect(service.appendKnowledgeReferences('回复', hits, [])).toBe(
+      '回复\n\n📎 参考来源：《孕期哺乳期能用吗》、《神经酰胺屏障修护霜》',
     );
-    expect(ctx.prisma.conversationMessage.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        sessionId: 'session1',
-        type: 'TEXT',
-        internalNote: 'knowledge_reference',
-      }),
-    });
   });
 
-  it('回抄 URL 命中白名单 → 发链接卡片，不再补文本', async () => {
-    const hits = [
-      {
-        nodeType: 'ENTITY',
-        title: '防晒乳',
-        content: 'c',
-        sourceUrl: 'https://a.example/p',
-        score: 1,
-      },
-    ];
-    await ctx.service.sendKnowledgeReferences(...ARGS, hits, ['https://a.example/p']);
-    expect(ctx.kfApiService.sendLink).toHaveBeenCalledWith('kf1', 'cust1', {
-      title: '防晒乳',
-      desc: '来源链接，点击查看详情',
-      url: 'https://a.example/p',
-    });
-    expect(ctx.kfApiService.sendText).not.toHaveBeenCalled();
-    expect(ctx.prisma.conversationMessage.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ type: 'LINK_CARD', internalNote: 'https://a.example/p' }),
-    });
-  });
-
-  it('回抄 URL 不在白名单（编造/改写）→ 拒发链接，回退来源标注文本', async () => {
+  it('回抄 URL 不在白名单（编造/改写）→ 拒拼链接，回退标题标注', () => {
+    const { service } = makeService();
     const hits = [
       {
         nodeType: 'POLICY',
@@ -105,12 +105,97 @@ describe('KfReplyActionsService.sendKnowledgeReferences', () => {
         score: 1,
       },
     ];
-    await ctx.service.sendKnowledgeReferences(...ARGS, hits, ['https://evil.example/fake']);
-    expect(ctx.kfApiService.sendLink).not.toHaveBeenCalled();
-    expect(ctx.kfApiService.sendText).toHaveBeenCalledWith(
-      'kf1',
-      'cust1',
-      '📎 参考来源：《退换货口径》',
+    expect(service.appendKnowledgeReferences('回复', hits, ['https://evil.example/fake'])).toBe(
+      '回复\n\n📎 参考来源：《退换货口径》',
     );
+  });
+
+  it('拼接后超 2048 字节 → 放弃参考，返回原回复', () => {
+    const { service } = makeService();
+    const longReply = '长'.repeat(700); // 2100 字节，本身未超限
+    expect(
+      service.appendKnowledgeReferences(longReply, HITS, ['https://a.example/pregnancy']),
+    ).toBe(longReply);
+    // 主回复本身可发送（≤2048 字节）且无参考时不受影响
+    const shortReply = '短回复';
+    expect(
+      service.appendKnowledgeReferences(shortReply, HITS, ['https://a.example/pregnancy']),
+    ).toBe('短回复\n\n📎 参考来源：《孕期哺乳期能用吗》 https://a.example/pregnancy');
+  });
+});
+
+/**
+ * sendOrderCardForOrder 封面选择：优先首商品主图（与标题取首商品名一致），
+ * localhost 系（企微加载不到）/无图回落本地默认封面，下载失败降级不挡发卡。
+ */
+describe('KfReplyActionsService.sendOrderCardForOrder 封面选择', () => {
+  const SERVER = { MINIAPP_APPID: 'wx-app', SERVER_URL: 'https://cdn.example' };
+
+  it('首商品可公网主图 → 下载上传该图作封面', async () => {
+    const { service, kfApiService } = makeService({ settings: SERVER });
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(8),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await service.sendOrderCardForOrder('kf1', 'user1', {
+        orderNo: 'O1',
+        items: [{ product: { name: 'A', coverImage: 'images/a.png' } }],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(fetchMock).toHaveBeenCalledWith('https://cdn.example/images/a.png');
+    expect(kfApiService.uploadCardCoverBuffer).toHaveBeenCalled();
+    expect(kfApiService.sendMiniProgram).toHaveBeenCalledWith(
+      'kf1',
+      'user1',
+      expect.objectContaining({ thumbMediaId: 'media-remote' }),
+    );
+  });
+
+  it('首商品 localhost 图（企微加载不到）→ 走本地默认封面，不下载', async () => {
+    const { service, kfApiService } = makeService({ settings: SERVER });
+    await service.sendOrderCardForOrder('kf1', 'user1', {
+      orderNo: 'O1',
+      items: [{ product: { name: 'A', coverImage: 'http://localhost:3000/images/a.png' } }],
+    });
+    expect(kfApiService.uploadCardCoverBuffer).not.toHaveBeenCalled();
+    expect(kfApiService.uploadCardCover).toHaveBeenCalled();
+    expect(kfApiService.sendMiniProgram).toHaveBeenCalledWith(
+      'kf1',
+      'user1',
+      expect.objectContaining({ thumbMediaId: 'media-default' }),
+    );
+  });
+
+  it('首商品无图 → 默认封面，不翻次商品图（与标题取首商品口径一致）', async () => {
+    const { service, kfApiService } = makeService({ settings: SERVER });
+    await service.sendOrderCardForOrder('kf1', 'user1', {
+      orderNo: 'O1',
+      items: [{ product: { name: 'A' } }, { product: { name: 'B', coverImage: 'images/b.png' } }],
+    });
+    expect(kfApiService.uploadCardCoverBuffer).not.toHaveBeenCalled();
+    expect(kfApiService.uploadCardCover).toHaveBeenCalled();
+  });
+
+  it('封面下载失败 → 回落默认封面，发卡不失败', async () => {
+    const { service, kfApiService } = makeService({ settings: SERVER });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 404 })),
+    );
+    try {
+      await service.sendOrderCardForOrder('kf1', 'user1', {
+        orderNo: 'O1',
+        items: [{ product: { name: 'A', coverImage: 'images/a.png' } }],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(kfApiService.uploadCardCoverBuffer).not.toHaveBeenCalled();
+    expect(kfApiService.uploadCardCover).toHaveBeenCalled();
+    expect(kfApiService.sendMiniProgram).toHaveBeenCalled();
   });
 });

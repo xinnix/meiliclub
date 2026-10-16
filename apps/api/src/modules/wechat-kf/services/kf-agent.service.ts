@@ -119,7 +119,7 @@ export class KfAgentService {
       model,
       thinkingParam: thinking,
       temperature: resolved.temperature ?? 0.7,
-      maxTokens: 1024,
+      maxTokens: 2048,
       messages: this.salesLlm.buildChatMessages(systemPrompt, ctx.messages, maxHistory),
       toolSpecs,
       executeTool: (name, args) => this.registry.execute(name, args, kfCtx, allow),

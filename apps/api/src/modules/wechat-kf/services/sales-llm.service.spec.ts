@@ -111,3 +111,63 @@ describe('SalesLlmService.buildSystemPrompt 三层优先级', () => {
     expect(withProfile).toContain('- 测试产品');
   });
 });
+
+describe('SalesLlmService.buildChatMessages 历史时间前缀', () => {
+  let service: SalesLlmService;
+  beforeEach(() => {
+    vi.stubGlobal(
+      'Intl',
+      new Proxy(Intl, {
+        get(t, k) {
+          return k === 'DateTimeFormat'
+            ? class {
+                constructor(_locale: string, _opts?: Record<string, string>) {}
+                formatToParts(d: Date) {
+                  // 固定「北京时间」视角的伪实现：UTC+8 偏移后按字段取值
+                  const shifted = new Date(d.getTime() + 8 * 3600_000);
+                  const pad = (n: number) => String(n).padStart(2, '0');
+                  return [
+                    { type: 'month', value: pad(shifted.getUTCMonth() + 1) },
+                    { type: 'day', value: pad(shifted.getUTCDate()) },
+                    { type: 'hour', value: pad(shifted.getUTCHours()) },
+                    { type: 'minute', value: pad(shifted.getUTCMinutes()) },
+                  ];
+                }
+              }
+            : (t as any)[k];
+        },
+      }),
+    );
+    service = createService().service;
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('带 sendTime 的历史消息加 [MM-DD HH:mm] 北京时间前缀', () => {
+    const msgs = service.buildChatMessages(
+      'sys',
+      [
+        { role: 'user', content: '山椒素适合什么情况', sendTime: new Date('2026-10-16T08:19:00Z') },
+        { role: 'assistant', content: '适合晒后修护', sendTime: new Date('2026-10-16T08:20:00Z') },
+        { role: 'user', content: '哈喽', sendTime: new Date('2026-10-16T08:49:00Z') },
+      ],
+      20,
+    );
+    expect(msgs[0]).toEqual({ role: 'system', content: 'sys' });
+    expect(msgs[1].content).toBe('[10-16 16:19] 山椒素适合什么情况');
+    expect(msgs[2].content).toBe('[10-16 16:20] 适合晒后修护');
+    expect(msgs[3].content).toBe('[10-16 16:49] 哈喽');
+  });
+
+  it('无 sendTime 的历史消息保持原样（兼容旧调用方/测试桩）', () => {
+    const msgs = service.buildChatMessages(
+      'sys',
+      [
+        { role: 'user', content: '无时间消息' },
+        { role: 'assistant', content: '回复' },
+      ],
+      20,
+    );
+    expect(msgs[1]).toEqual({ role: 'user', content: '无时间消息' });
+    expect(msgs[2]).toEqual({ role: 'assistant', content: '回复' });
+  });
+});

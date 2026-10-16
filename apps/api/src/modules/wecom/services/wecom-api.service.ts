@@ -249,7 +249,7 @@ export class WecomApiService {
   ): Promise<any> {
     return this.post(
       `${WECOM_API_BASE}/externalcontact/send_welcome_msg?access_token=${accessToken}`,
-      { code: params.code, text: { content: params.content } },
+      { welcome_code: params.code, text: { content: params.content } },
     );
   }
 

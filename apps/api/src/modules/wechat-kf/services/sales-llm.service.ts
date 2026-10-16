@@ -18,7 +18,7 @@ export interface SalesLlmContext {
   sessionState: string;
   intentLevel: string;
   turnCount: number;
-  messages: { role: 'user' | 'assistant'; content: string }[];
+  messages: { role: 'user' | 'assistant'; content: string; sendTime?: Date }[];
   /** 知识库检索结果段（M3）；空/缺省则不注入 */
   knowledgeRefs?: string;
   /** 客户画像段落（长期记忆，customer_profile 场景产物）；空/缺省则不注入 */
@@ -61,7 +61,7 @@ export class SalesLlmService {
       messages,
       model,
       temperature: resolved.temperature ?? 0.7,
-      maxTokens: 1024,
+      maxTokens: 2048,
       timeoutMs: 15_000,
       apiUrl,
       apiKey,
@@ -173,7 +173,7 @@ ${industrySection}${knowledgeSection}${profileSection}
 
   buildChatMessages(
     systemPrompt: string,
-    history: { role: 'user' | 'assistant'; content: string }[],
+    history: { role: 'user' | 'assistant'; content: string; sendTime?: Date }[],
     maxHistory: number,
   ): Array<{ role: string; content: string }> {
     const messages: Array<{ role: string; content: string }> = [
@@ -182,7 +182,10 @@ ${industrySection}${knowledgeSection}${profileSection}
 
     const windowed = history.slice(-maxHistory);
     for (const msg of windowed) {
-      messages.push({ role: msg.role, content: msg.content });
+      // 时间前缀是 LLM 区分久远旧问题与当前话题的唯一依据（无时间时 LLM 会把数小时前的
+      // 未回复消息当最近话题接——2026-10-16 实测「哈喽」被历史里三连问山椒素带偏）
+      const label = msg.sendTime ? `[${historyTimeLabel(msg.sendTime)}] ` : '';
+      messages.push({ role: msg.role, content: `${label}${msg.content}` });
     }
 
     return messages;
@@ -224,4 +227,19 @@ ${industrySection}${knowledgeSection}${profileSection}
       escalationReason: undefined,
     };
   }
+}
+
+/** 历史消息时间标签（北京时间，分钟精度）：LLM 唯一的时间感知来源，区分久远旧问题与当前话题 */
+function historyTimeLabel(d: Date): string {
+  const p = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .formatToParts(d)
+    .reduce<Record<string, string>>((acc, x) => ((acc[x.type] = x.value), acc), {});
+  return `${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }

@@ -43,24 +43,43 @@ export class KfIntentService {
 
       const products = await this.productService.findActive();
 
-      const content = await this.llmClient.chatJson({
-        messages: [
-          { role: 'system', content: this.buildSystemPrompt(resolved.personaPrompt, products) },
-          ...messages.slice(-INTENT_HISTORY),
-        ],
-        model,
-        temperature: resolved.temperature ?? 0.1,
-        maxTokens: 200,
-        timeoutMs: 8_000,
-        apiUrl,
-        apiKey,
-        // 分类是小 JSON 任务，thinking 会挤占 200 token 预算（空 content/截断）——profile 未显式开启时默认关
-        thinkingParam: thinking ?? { type: 'disabled' },
-        trace: { ...trace, sceneKey: 'kf_intent', llmConfigId: resolved.llmConfigId },
-      });
-
-      const parsed: KfIntentResponse | null = parseKfIntentResponse(JSON.parse(content));
-      if (!parsed) throw new Error('意图响应缺少 intent 字段');
+      // deepseek-flash 在 JSON mode 下偶发返回纯空白(2026-10-16 埋点实测:chars≈tokens、
+      // content 全空格,JSON.parse 报 Unexpected end):立即重试一次,两次都失败才降级 CONSULT
+      // (分类预算 8s、单次 ~1s,重试成本可控;重试成功不打扰,失败日志用 stringify 让空白可见)
+      let parsed: KfIntentResponse | null = null;
+      let lastError: Error | null = null;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const content = await this.llmClient.chatJson({
+            messages: [
+              { role: 'system', content: this.buildSystemPrompt(resolved.personaPrompt, products) },
+              ...messages.slice(-INTENT_HISTORY),
+            ],
+            model,
+            temperature: resolved.temperature ?? 0.1,
+            maxTokens: 200,
+            timeoutMs: 8_000,
+            apiUrl,
+            apiKey,
+            // 分类是小 JSON 任务,thinking 会挤占 200 token 预算(空 content/截断)——profile 未显式开启时默认关
+            thinkingParam: thinking ?? { type: 'disabled' },
+            trace: { ...trace, sceneKey: 'kf_intent', llmConfigId: resolved.llmConfigId },
+          });
+          try {
+            parsed = parseKfIntentResponse(JSON.parse(content));
+          } catch {
+            throw new Error(`意图响应非法 JSON: ${JSON.stringify(content.slice(0, 60))}`);
+          }
+          if (!parsed) throw new Error('意图响应缺少 intent 字段');
+          lastError = null;
+          break;
+        } catch (err: any) {
+          lastError = err;
+        }
+      }
+      if (!parsed) {
+        throw lastError ?? new Error('意图识别失败(未知错误)');
+      }
 
       const product =
         parsed.intent === 'SALES'

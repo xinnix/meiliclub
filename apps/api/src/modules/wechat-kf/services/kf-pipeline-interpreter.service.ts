@@ -31,7 +31,7 @@ export interface KfPipelineRunContext {
     resetAt: Date | null;
     contact?: { profileSummary: string | null } | null;
   };
-  recentMessages: { role: 'user' | 'assistant'; content: string }[];
+  recentMessages: { role: 'user' | 'assistant'; content: string; sendTime?: Date }[];
   /** 用量埋点元数据（executeAutoReply 生成的 traceId 全链共享） */
   trace?: LlmTraceMeta;
   // ── 以下由步骤产出 ──
@@ -349,18 +349,15 @@ export class KfPipelineInterpreter {
       return;
     }
 
+    // 知识参考合入主回复单条下发（写回 response.reply，persistTurn 落库与实发一致）
+    response.reply = this.replyActions.appendKnowledgeReferences(
+      response.reply,
+      ctx.knowledgeHits,
+      response.references,
+    );
     await this.kfApiService.sendText(ctx.openKfId, ctx.externalUserId, response.reply);
     this.logger.log(
       `AI 回复已发送: to=${ctx.externalUserId}, state=${ctx.validatedState}, confidence=${response.confidence}`,
-    );
-
-    await this.replyActions.sendKnowledgeReferences(
-      ctx.openKfId,
-      ctx.externalUserId,
-      ctx.session.id,
-      ctx.route.intent,
-      ctx.knowledgeHits,
-      response.references,
     );
 
     if (ctx.session.turnCount >= Number(this.settings.get('KF_ESCALATE_TURN_THRESHOLD') ?? '20')) {

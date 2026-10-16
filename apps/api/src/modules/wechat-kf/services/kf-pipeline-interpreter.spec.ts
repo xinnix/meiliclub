@@ -66,7 +66,7 @@ function makeDeps() {
     replyWithProductCard: vi.fn().mockResolvedValue(undefined),
     hasSentProductCard: vi.fn().mockResolvedValue(false),
     escalateAndReply: vi.fn().mockResolvedValue(undefined),
-    sendKnowledgeReferences: vi.fn().mockResolvedValue(undefined),
+    appendKnowledgeReferences: vi.fn((reply: string) => reply),
     maybeSendContactCard: vi.fn().mockResolvedValue(undefined),
     sendOrderCard: vi.fn().mockResolvedValue(undefined),
   };

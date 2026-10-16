@@ -4,7 +4,7 @@ import { KfReplyActionsService } from './kf-reply-actions.service';
 
 /**
  * CONSULT 生成全流程的工具循环接线语义：
- * - KfAgentService 成功 + references 白名单过滤（只发本轮检索命中条目的 URL，≤2 条，LINK_CARD 落库）
+ * - KfAgentService 成功 + references 白名单过滤（只拼本轮检索命中条目的 URL，≤2 条，合入主回复单条下发）
  * - 工具循环 throw → 回退单次生成；单次也 throw → 固定兜底
  * - KF_TOOLS_ENABLED=false → 直接单次生成（不触工具循环）
  */
@@ -149,7 +149,7 @@ function createService(
 describe('executeAutoReply 工具循环接线', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('references 白名单：只发本轮检索命中的 sourceUrl，标题取条目 title，LINK_CARD 落库', async () => {
+  it('references 白名单：只拼本轮检索命中的 sourceUrl（≤2 条），合入主回复单条发送', async () => {
     const { service, kfApiService, prisma } = createService({
       knowledgeHits: [
         {
@@ -175,25 +175,22 @@ describe('executeAutoReply 工具循环接线', () => {
     });
     await (service as any).executeAutoReply('wk', 'wo');
 
-    expect(kfApiService.sendLink).toHaveBeenCalledTimes(2);
-    expect(kfApiService.sendLink).toHaveBeenCalledWith('wk', 'wo', {
-      title: '退货政策',
-      desc: '来源链接，点击查看详情',
-      url: 'https://shop.example.com/return',
-    });
-    const linkCards = prisma.conversationMessage.create.mock.calls
-      .map((c: any[]) => c[0].data)
-      .filter((d: any) => d.type === 'LINK_CARD');
-    expect(linkCards).toHaveLength(2);
-    expect(linkCards[0]).toMatchObject({
-      type: 'LINK_CARD',
-      origin: 'SERVICER',
-      content: '退货政策',
-      internalNote: 'https://shop.example.com/return',
-    });
+    // 单条下发：不再发链接卡片，参考合入主回复
+    expect(kfApiService.sendLink).not.toHaveBeenCalled();
+    expect(kfApiService.sendText).toHaveBeenCalledTimes(1);
+    const sent = kfApiService.sendText.mock.calls[0][2];
+    expect(sent).toContain('七天无理由退货');
+    expect(sent).toContain('《退货政策》 https://shop.example.com/return');
+    expect(sent).toContain('《净水器说明》 https://shop.example.com/purifier');
+    expect(sent).not.toContain('evil.example.com');
+    // 落库无 LINK_CARD，主消息 content 与实发一致
+    const creates = prisma.conversationMessage.create.mock.calls.map((c: any[]) => c[0].data);
+    expect(creates.filter((d: any) => d.type === 'LINK_CARD')).toHaveLength(0);
+    const mainReply = creates.find((d: any) => d.role === 'assistant' && d.type === 'TEXT');
+    expect(mainReply.content).toBe(sent);
   });
 
-  it('references 超上限 → 只发前 2 条', async () => {
+  it('references 超上限 → 只拼前 2 条', async () => {
     const { service, kfApiService } = createService({
       knowledgeHits: [
         { nodeType: 'POLICY', title: 'A', content: '', sourceUrl: 'https://s.example/a', score: 1 },
@@ -215,16 +212,21 @@ describe('executeAutoReply 工具循环接线', () => {
       llmReferences: ['https://s.example/a', 'https://s.example/b', 'https://s.example/c'],
     });
     await (service as any).executeAutoReply('wk', 'wo');
-    expect(kfApiService.sendLink).toHaveBeenCalledTimes(2);
+    const sent = kfApiService.sendText.mock.calls[0][2];
+    expect(sent).toContain('https://s.example/a');
+    expect(sent).toContain('https://s.example/b');
+    expect(sent).not.toContain('https://s.example/c');
   });
 
-  it('检索无命中（白名单空）→ LLM 回抄的 URL 全部过滤不发', async () => {
+  it('检索无命中（白名单空）→ LLM 回抄的 URL 全部过滤，回退标题标注', async () => {
     const { service, kfApiService } = createService({
       knowledgeHits: [{ nodeType: 'POLICY', title: 'A', content: '', score: 1 }], // 无 sourceUrl
       llmReferences: ['https://s.example/a'],
     });
     await (service as any).executeAutoReply('wk', 'wo');
-    expect(kfApiService.sendLink).not.toHaveBeenCalled();
+    const sent = kfApiService.sendText.mock.calls[0][2];
+    expect(sent).not.toContain('https://s.example/a');
+    expect(sent).toContain('《A》');
   });
 
   it('主回复 internalNote 记录 toolTrace 审计', async () => {

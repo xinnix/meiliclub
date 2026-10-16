@@ -148,12 +148,16 @@ export class WechatKfApiService {
   }
 
   /**
-   * 上传小程序卡片默认封面图。
+   * 上传小程序卡片封面图（本地文件路径版，读文件后走 buffer 版）。
    * media/upload 属通用接口，按自建应用校验可信 IP（errcode 60020），
    * kf token 被拒时自动降级用自建应用 token 上传。
    */
   async uploadCardCover(coverPath: string): Promise<string> {
-    const buffer = fs.readFileSync(coverPath);
+    return this.uploadCardCoverBuffer(fs.readFileSync(coverPath));
+  }
+
+  /** 小程序卡片封面图 buffer 版（商品图下载后上传复用同一套 60020 降级逻辑） */
+  async uploadCardCoverBuffer(buffer: Buffer): Promise<string> {
     try {
       return await this.uploadKfTempImage(buffer, 'card-cover.png');
     } catch (err: any) {

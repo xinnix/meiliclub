@@ -636,6 +636,9 @@ export class WechatKfService implements OnModuleDestroy {
           this.logger.log(`会话已人工接待，跳过自动回复: externalUserId=${externalUserId}`);
           return;
         }
+        // 回收=接单+结束会话（→4）：本条消息的普通 send_msg 必被拒（95018，2026-10-16 实测），
+        // 顾客已收到回收提示语（接单 msg_code 事件消息），AI 回复从下一条消息的新会话开始
+        return;
       }
 
       if (serviceState === 2) {
@@ -650,6 +653,8 @@ export class WechatKfService implements OnModuleDestroy {
           );
           return;
         }
+        // 同上：回收以结束会话（→4）落地，本条消息无法再 send，收敛等下一条消息
+        return;
       }
 
       if (serviceState === 0) {
@@ -678,6 +683,7 @@ export class WechatKfService implements OnModuleDestroy {
 
       const maxHistory = Number(this.settings.get('LLM_MAX_HISTORY_MESSAGES') ?? '20');
       // desc+take 取最新 N 条，再反转为时间正序（asc+take 会拿到最老的历史——老会话里是过期测试数据）
+      // sendTime 透传给 LLM（消息加时间前缀）：无时间时 LLM 会把数小时前未回复的消息当最近话题接
       const recentMessages = (
         await this.prisma.conversationMessage.findMany({
           where: {
@@ -687,7 +693,7 @@ export class WechatKfService implements OnModuleDestroy {
           },
           orderBy: { sendTime: 'desc' },
           take: maxHistory,
-          select: { role: true, content: true },
+          select: { role: true, content: true, sendTime: true },
         })
       ).reverse();
 
@@ -803,19 +809,15 @@ export class WechatKfService implements OnModuleDestroy {
         return; // 转人工收敛：链接卡/订单卡全跳过（与 escalateToHuman 互斥语义一致）
       }
 
+      // 5. 发送回复：知识参考合入主回复单条下发（不再补发链接卡片，落库 content 与实发一致）
+      turn.reply = this.replyActions.appendKnowledgeReferences(
+        turn.reply,
+        turn.knowledgeHits,
+        turn.references,
+      );
       await this.kfApiService.sendText(openKfId, externalUserId, turn.reply);
       this.logger.log(
         `AI 回复已发送: to=${externalUserId}, state=${turn.newState}, confidence=${turn.confidence}`,
-      );
-
-      // 5.5 知识库参考链接：LLM 回抄的 URL 过白名单（本轮检索命中条目）后以链接卡片补发
-      await this.replyActions.sendKnowledgeReferences(
-        openKfId,
-        externalUserId,
-        session.id,
-        route.intent,
-        turn.knowledgeHits,
-        turn.references,
       );
 
       // 意图判断未触发时，单会话轮次超阈值兜底引导（防 LLM 漏判，默认 20）
@@ -1091,34 +1093,43 @@ export class WechatKfService implements OnModuleDestroy {
     const idleMs = Date.now() - anchor.sendTime.getTime();
     if (idleMs < thresholdMinutes * 60_000) return false; // 人工仍在服务窗口内
 
-    // 先试直转智能助手；被拒则结束会话兜底（见方法注释）
-    let reclaimedState = 1;
+    // 企微状态机实测（2026-10-16，errcode 95016）：排队 2→1 / 2→4 拒、人工 3→1 拒——
+    // 「直转智能助手」在任何人工态都不可达。唯一回收路径：指定成员接单（→3）→
+    // 凭接单 msg_code 发提示语 → 结束会话（→4）；之后顾客下条消息回 service_state=0，
+    // 由主链路 0→1 转回 AI。
+    const cardUserid = this.kfApiService.humanServicerUserid;
+    if (!cardUserid) {
+      this.logger.warn(
+        '未配置 WX_WORK_CONTACT_CARD_USERID，无法执行人工超时回收（回收需指定成员接单后结束会话）',
+      );
+      return false;
+    }
+    let transCode: string | undefined;
     try {
-      await this.kfApiService.transKfServiceState(openKfId, externalUserId, 1);
-    } catch {
-      try {
-        await this.kfApiService.transKfServiceState(openKfId, externalUserId, 4);
-        reclaimedState = 4;
-      } catch (err: any) {
-        this.logger.warn(
-          `人工回收失败（保持人工接待）: externalUserId=${externalUserId}, ${err.message}`,
-        );
-        return false;
-      }
+      const res = await this.kfApiService.transKfServiceState(
+        openKfId,
+        externalUserId,
+        3,
+        cardUserid,
+      );
+      transCode = res?.msg_code;
+    } catch (err: any) {
+      this.logger.warn(
+        `人工回收失败·接单（保持原接待状态）: externalUserId=${externalUserId}, ${err.message}`,
+      );
+      return false;
     }
 
-    // 提示语仅在真切回 AI（trans(1) 成功）时发送；结束会话兜底（trans(4)）后 service_state=4，
-    // 普通 send_msg 必被拒（95018，「send_msg 与 service_state 解耦」的旧断言已被实测推翻），
-    // 且会话已终结、提示语无处可达——不发也不落库
-    if (reclaimedState === 1) {
+    // 提示语凭接单响应的 msg_code 走事件消息（state=3 下普通 send_msg 受会话状态约束，
+    // msg_code 是转接/接单场景的可靠凭证，与 escalation 同模式）；发完落库审计，随后结束会话
+    if (transCode) {
       const reply =
         this.settings.get('KF_RECLAIM_REPLY') ??
         '您的专属顾问暂时不在线，我先继续为您服务～如需人工随时告诉我';
       await this.kfApiService
-        .sendText(openKfId, externalUserId, reply)
+        .sendMsgOnEvent(transCode, reply)
         .catch((err: any) => this.logger.warn(`回收提示语发送失败（不阻断）: ${err.message}`));
 
-      // 回收动作落库（审计 + 自然进入后续 LLM 历史）
       await this.prisma.conversationMessage
         .create({
           data: {
@@ -1136,24 +1147,27 @@ export class WechatKfService implements OnModuleDestroy {
         .catch(() => undefined);
     }
 
+    try {
+      await this.kfApiService.transKfServiceState(openKfId, externalUserId, 4, cardUserid);
+    } catch (err: any) {
+      this.logger.warn(
+        `人工回收失败·结束会话（已接单，保持人工接待）: externalUserId=${externalUserId}, ${err.message}`,
+      );
+      return false;
+    }
+
     // 本地状态重置：ESCALATED 是吸收态（VALID_TRANSITIONS 不允许转出），必须先重置为新会话语义
     await this.prisma.conversationSession.update({
       where: { id: session.id },
-      data: { state: 'GREETING', servicerUserId: null, kfServiceState: reclaimedState },
+      data: { state: 'GREETING', servicerUserId: null, kfServiceState: 4 },
     });
     await this.prisma.contact
       .update({ where: { id: session.contactId }, data: { status: 'ACTIVE' } })
       .catch(() => undefined);
 
-    if (reclaimedState === 4) {
-      this.logger.log(
-        `人工无响应超时，会话已在企微侧结束（兜底 trans(4)）: externalUserId=${externalUserId}, idleMinutes=${Math.floor(idleMs / 60_000)}，等顾客下条消息开启新会话`,
-      );
-    } else {
-      this.logger.log(
-        `人工无响应超时，已切回 AI 接待: externalUserId=${externalUserId}, idleMinutes=${Math.floor(idleMs / 60_000)}`,
-      );
-    }
+    this.logger.log(
+      `人工无响应超时，已接单并结束会话（→4），等顾客下条消息开启新会话转回 AI: externalUserId=${externalUserId}, idleMinutes=${Math.floor(idleMs / 60_000)}`,
+    );
     return true;
   }
 

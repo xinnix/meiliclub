@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WechatKfService } from './kf.service';
 
 /**
- * 人工无响应回收（service_state=3 → AI 接管）+ 排队无人接待回收（service_state=2，fromQueue）语义：
- * - 顾问超阈值未响应 → trans(1) 回 AI（被拒降级 trans(4) 结束会话）+ 提示语 + 本地状态重置
- *   （仅 trans(1) 成功才发提示语/落库审计；trans(4) 结束会话后 send_msg 必被 95018 拒，不发不落库）
+ * 人工无响应回收（service_state=3 / 排队=2，fromQueue）语义（2026-10-16 企微状态机实测修订）：
+ * - 实测 95016 拒绝矩阵：排队 2→1 / 2→4 拒、人工 3→1 拒——「直转智能助手」在任何人工态不可达
+ * - 唯一回收路径：指定成员接单（→3，WX_WORK_CONTACT_CARD_USERID）→ 凭 msg_code 发提示语
+ *   → 结束会话（→4）；顾客下条消息回 state=0，主链路 0→1 转回 AI
  * - 锚点 = 最近一条人工侧消息（指定人消息 servicerUserId 非空，或 SERVICER 话术），取时间最新者
  * - 排队场景额外兜底锚点：本轮首条顾客消息（企微侧直接入池、本地无转接话术时）
- * - 阈值内 / 开关关闭 / 无锚点 / 双 trans 失败 → 保持人工/排队（跳过自动回复）
+ * - 阈值内 / 开关关闭 / 无锚点 / 未配置接单成员 / 接单或结束失败 → 保持人工/排队（跳过自动回复）
  */
 
 const TEN_MIN_AGO = new Date(Date.now() - 11 * 60_000);
@@ -20,8 +21,9 @@ function createService(
     lastServicerMsg?: Date | null;
     noMessages?: boolean;
     firstCustomerMsg?: Date | null;
-    transFailAt?: number[]; // 失败的调用序号（1-based；[1]=trans(1) 被拒，[1,2]=双失败）
+    transFailAt?: number[]; // 失败的调用序号（1-based；[1]=接单(→3) 被拒，[2]=结束(→4) 被拒）
     noSession?: boolean;
+    noCardUserid?: boolean;
   } = {},
 ) {
   const prisma = {
@@ -61,11 +63,13 @@ function createService(
     transKfServiceState: vi.fn().mockImplementation(() => {
       transCalls += 1;
       if (opts.transFailAt?.includes(transCalls)) {
-        return Promise.reject(new Error(`trans errcode 500`));
+        return Promise.reject(new Error(`trans errcode 95016`));
       }
-      return Promise.resolve({});
+      // trans 成功响应带 msg_code（事件响应消息凭证），接单(→3) 时返回
+      return Promise.resolve({ errcode: 0, msg_code: 'TRANS_MSG_CODE' });
     }),
-    sendText: vi.fn().mockResolvedValue({}),
+    sendMsgOnEvent: vi.fn().mockResolvedValue({}),
+    humanServicerUserid: opts.noCardUserid ? '' : 'xinnix',
   };
   const settingsMap: Record<string, string | undefined> = {
     KF_HUMAN_IDLE_RECLAIM_MINUTES: opts.threshold ?? '10',
@@ -95,21 +99,23 @@ function createService(
 describe('reclaimIfHumanIdle', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('顾问 11 分钟未响应（锚点=转人工话术）→ trans(1) 回 AI + 提示语 + 状态重置 ESCALATED→GREETING', async () => {
+  it('顾问 11 分钟未响应（锚点=转人工话术）→ 接单(→3) + msg_code 提示语 + 结束(→4) + 状态重置', async () => {
     const { service, kfApiService, prisma } = createService({
       lastServicerMsg: TEN_MIN_AGO, // 无人工回复，兜底锚点 = 转人工话术时间
     });
     const reclaimed = await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo');
     expect(reclaimed).toBe(true);
-    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 1);
-    expect(kfApiService.sendText).toHaveBeenCalledWith(
-      'wk',
-      'wo',
+    // 接单与结束都指定接单成员（企微要求 trans(3) servicer 必填；→4 同人收尾）
+    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(1, 'wk', 'wo', 3, 'xinnix');
+    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(2, 'wk', 'wo', 4, 'xinnix');
+    // 提示语凭接单 msg_code 走事件消息
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledWith(
+      'TRANS_MSG_CODE',
       expect.stringContaining('顾问暂时不在线'),
     );
     expect(prisma.conversationSession.update).toHaveBeenCalledWith({
       where: { id: 'session1' },
-      data: { state: 'GREETING', servicerUserId: null, kfServiceState: 1 },
+      data: { state: 'GREETING', servicerUserId: null, kfServiceState: 4 },
     });
     expect(prisma.contact.update).toHaveBeenCalledWith({
       where: { id: 'contact1' },
@@ -136,7 +142,7 @@ describe('reclaimIfHumanIdle', () => {
       lastServicerMsg: new Date(Date.now() - 12 * 60_000),
     });
     expect(await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo')).toBe(true);
-    expect(kfApiService.transKfServiceState).toHaveBeenCalledTimes(1);
+    expect(kfApiService.transKfServiceState).toHaveBeenCalledTimes(2);
   });
 
   it('顾问 1 分钟前刚回复（阈值内）→ 保持人工不回收', async () => {
@@ -146,7 +152,7 @@ describe('reclaimIfHumanIdle', () => {
     });
     expect(await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo')).toBe(false);
     expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
-    expect(kfApiService.sendText).not.toHaveBeenCalled();
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
   });
 
   it('刚转人工（转人工话术 1 分钟前，接待人未响应）→ 不抢跑，保持人工', async () => {
@@ -170,30 +176,34 @@ describe('reclaimIfHumanIdle', () => {
     expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
   });
 
-  it('trans(1) 被拒（官方未承诺 3→1）→ 降级 trans(4) 结束会话，回收成功但不发提示语不落库', async () => {
-    const { service, kfApiService, prisma } = createService({
+  it('未配置 WX_WORK_CONTACT_CARD_USERID → 无法接单，保守不回收', async () => {
+    const { service, kfApiService } = createService({
       lastServicerMsg: TEN_MIN_AGO,
-      transFailAt: [1], // trans(1) 被拒
-    });
-    const reclaimed = await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo');
-    expect(reclaimed).toBe(true);
-    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(1, 'wk', 'wo', 1);
-    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(2, 'wk', 'wo', 4);
-    expect(prisma.conversationSession.update).toHaveBeenCalled();
-    // trans(4) 结束会话后 service_state=4，提示语无处可达（95018）：不发也不落库
-    expect(kfApiService.sendText).not.toHaveBeenCalled();
-    expect(prisma.conversationMessage.create).not.toHaveBeenCalled();
-  });
-
-  it('trans(1) 与 trans(4) 都失败 → 保持人工，不重置状态不发提示语', async () => {
-    const { service, kfApiService, prisma } = createService({
-      lastServicerMsg: TEN_MIN_AGO,
-      transFailAt: [1, 2], // 双失败
+      noCardUserid: true,
     });
     expect(await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo')).toBe(false);
-    expect(kfApiService.sendText).not.toHaveBeenCalled();
+    expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
+  });
+
+  it('接单(→3) 被拒 → 保持原接待状态，不重置不发提示语', async () => {
+    const { service, kfApiService, prisma } = createService({
+      lastServicerMsg: TEN_MIN_AGO,
+      transFailAt: [1],
+    });
+    expect(await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo')).toBe(false);
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
     expect(prisma.conversationSession.update).not.toHaveBeenCalled();
     expect(prisma.contact.update).not.toHaveBeenCalled();
+  });
+
+  it('接单成功但结束(→4) 被拒 → 保持人工（已被接单），不重置状态', async () => {
+    const { service, kfApiService, prisma } = createService({
+      lastServicerMsg: TEN_MIN_AGO,
+      transFailAt: [2],
+    });
+    expect(await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo')).toBe(false);
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1); // 提示语已发（msg_code 有效）
+    expect(prisma.conversationSession.update).not.toHaveBeenCalled();
   });
 
   it('会话不存在 → 保持人工', async () => {
@@ -214,14 +224,14 @@ describe('reclaimIfHumanIdle', () => {
           : undefined,
     );
     await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo');
-    expect(kfApiService.sendText).toHaveBeenCalledWith('wk', 'wo', '顾问忙，我来帮您');
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledWith('TRANS_MSG_CODE', '顾问忙，我来帮您');
   });
 });
 
 describe('reclaimIfHumanIdle: fromQueue（待接入池排队回收）', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('排队场景：本地有转接话术（SERVICER 锚点）且已超阈值 → 回收回 AI', async () => {
+  it('排队场景：本地有转接话术（SERVICER 锚点）且已超阈值 → 接单+结束回收（2→1/2→4 均被企微拒）', async () => {
     const { service, kfApiService, prisma } = createService({
       lastServicerMsg: TEN_MIN_AGO, // 转接话术 ≈ 入池时刻，无人接单
     });
@@ -229,10 +239,11 @@ describe('reclaimIfHumanIdle: fromQueue（待接入池排队回收）', () => {
       fromQueue: true,
     });
     expect(reclaimed).toBe(true);
-    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 1);
+    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(1, 'wk', 'wo', 3, 'xinnix');
+    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(2, 'wk', 'wo', 4, 'xinnix');
     expect(prisma.conversationSession.update).toHaveBeenCalledWith({
       where: { id: 'session1' },
-      data: { state: 'GREETING', servicerUserId: null, kfServiceState: 1 },
+      data: { state: 'GREETING', servicerUserId: null, kfServiceState: 4 },
     });
   });
 
@@ -244,8 +255,7 @@ describe('reclaimIfHumanIdle: fromQueue（待接入池排队回收）', () => {
       fromQueue: true,
     });
     expect(reclaimed).toBe(true);
-    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 1);
-    expect(kfApiService.sendText).toHaveBeenCalled();
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
   });
 
   it('排队场景：首条顾客消息在阈值内 → 保持排队不回收（等人工接单）', async () => {
