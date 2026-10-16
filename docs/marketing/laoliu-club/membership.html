@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>老刘护肤俱乐部 · 会员体系图</title>
+    <style>
+      /* v7 配套物料 · 会员体系一图看懂（1080×1620 竖版，手机端阅读友好） */
+      :root {
+        --bg: #0a0908;
+        --paper: #f5efe6;
+        --mut: rgba(245, 239, 230, 0.56);
+        --faint: rgba(245, 239, 230, 0.3);
+        --ghost: rgba(245, 239, 230, 0.12);
+        --grid: rgba(245, 239, 230, 0.035);
+        --grid2: rgba(245, 239, 230, 0.062);
+        --c1: #e08a63;
+        --c2: #d4778a;
+        --c3: #e3b455;
+        --c4: #8fb59d;
+        --serif: 'Songti SC', 'STSongti-SC', 'Noto Serif CJK SC', serif;
+        --sans: 'PingFang SC', 'Helvetica Neue', 'Hiragino Sans GB', sans-serif;
+        --mono: 'SF Mono', Menlo, 'Roboto Mono', Consolas, monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1620px; overflow: hidden; }
+      body { background: var(--bg); font-family: var(--sans); position: relative; }
+      .grid {
+        position: absolute; inset: 0;
+        background:
+          linear-gradient(var(--grid2) 1px, transparent 1px) 0 0 / 180px 180px,
+          linear-gradient(90deg, var(--grid2) 1px, transparent 1px) 0 0 / 180px 180px,
+          linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 45px 45px,
+          linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 45px 45px;
+      }
+      .frame { position: absolute; inset: 36px; border: 1px solid var(--ghost); }
+      .hud { position: absolute; font-family: var(--mono); font-size: 14px; letter-spacing: 0.16em; color: var(--faint); }
+      .hud.tl { top: 54px; left: 64px; }
+      .hud.tr { top: 54px; right: 64px; text-align: right; }
+
+      .wrap { position: absolute; inset: 0; padding: 108px 84px 96px; display: flex; flex-direction: column; }
+      .kicker { font-family: var(--mono); font-size: 15px; letter-spacing: 0.34em; color: var(--c1); }
+      h1 {
+        font-family: var(--serif); font-weight: 600; font-size: 58px;
+        letter-spacing: 0.04em; color: var(--paper); margin-top: 14px; line-height: 1.2;
+      }
+      h1 em { font-style: normal; color: var(--c1); }
+      .h1sub { font-family: var(--sans); font-size: 18px; color: var(--mut); margin-top: 12px; letter-spacing: 0.12em; }
+
+      /* 等级阶梯：左侧贯通的成长线 */
+      .ladder { position: relative; margin-top: 44px; flex: 1; display: flex; flex-direction: column; gap: 18px; }
+      .ladder::before {
+        content: ''; position: absolute; left: 27px; top: 30px; bottom: 30px;
+        width: 1px; background: linear-gradient(var(--c1), var(--c2), var(--c3), var(--c4)); opacity: 0.5;
+      }
+      .tier {
+        position: relative; display: flex; gap: 24px; align-items: flex-start;
+        background: rgba(245, 239, 230, 0.03); border: 1px solid var(--ghost);
+        border-radius: 14px; padding: 22px 26px 20px 22px;
+      }
+      .badge {
+        flex-shrink: 0; width: 56px; height: 56px; border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        font-family: var(--mono); font-size: 19px; color: var(--bg); font-weight: 700;
+        position: relative; z-index: 1;
+      }
+      .t1 .badge { background: var(--c1); }
+      .t2 .badge { background: var(--c2); }
+      .t3 .badge { background: var(--c3); }
+      .t4 .badge { background: var(--c4); }
+      .tbody { flex: 1; }
+      .tname { display: flex; align-items: baseline; gap: 16px; }
+      .tname b { font-family: var(--serif); font-size: 30px; font-weight: 600; color: var(--paper); letter-spacing: 0.06em; }
+      .tname span { font-family: var(--mono); font-size: 14px; color: var(--faint); letter-spacing: 0.1em; }
+      .tperks { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 12px; }
+      .tperks i {
+        font-style: normal; font-size: 16.5px; color: var(--mut); letter-spacing: 0.04em;
+        border: 1px solid var(--ghost); border-radius: 999px; padding: 6px 14px 5px;
+        background: rgba(10, 9, 8, 0.5);
+      }
+      .t1 .tperks i:first-child { color: var(--c1); border-color: rgba(224, 138, 99, 0.35); }
+      .t2 .tperks i:first-child { color: var(--c2); border-color: rgba(212, 119, 138, 0.35); }
+      .t3 .tperks i:first-child { color: var(--c3); border-color: rgba(227, 180, 85, 0.35); }
+      .t4 .tperks i:first-child { color: var(--c4); border-color: rgba(143, 181, 157, 0.35); }
+
+      /* 积分闭环 */
+      .loophead {
+        margin-top: 40px; font-family: var(--mono); font-size: 15px;
+        letter-spacing: 0.34em; color: var(--c1);
+      }
+      .loop { display: flex; align-items: stretch; gap: 10px; margin-top: 18px; }
+      .node {
+        flex: 1; border: 1px solid var(--ghost); border-radius: 14px;
+        padding: 18px 10px 16px; text-align: center; background: rgba(245, 239, 230, 0.03);
+      }
+      .node b { display: block; font-family: var(--serif); font-size: 26px; font-weight: 600; letter-spacing: 0.1em; }
+      .node small { display: block; margin-top: 8px; font-size: 14.5px; color: var(--mut); letter-spacing: 0.02em; line-height: 1.5; }
+      .n1 b { color: var(--c1); } .n2 b { color: var(--c2); } .n3 b { color: var(--c3); } .n4 b { color: var(--c4); }
+      .arrow { align-self: center; color: var(--faint); font-size: 20px; font-family: var(--mono); }
+
+      .foot {
+        margin-top: 34px; display: flex; justify-content: space-between; align-items: baseline;
+        font-family: var(--mono); font-size: 13px; color: var(--faint); letter-spacing: 0.08em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="grid"></div>
+    <div class="frame"></div>
+    <div class="hud tl">REMO / 老刘护肤俱乐部 · v7</div>
+    <div class="hud tr">会员体系<br />X 0000 · Y 0000</div>
+    <div class="wrap">
+      <div class="kicker">—— 会员体系 · 一图看懂</div>
+      <h1>老朋友，<em>自己回来</em></h1>
+      <div class="h1sub">入会即建档 · 消费得积分 · 等级有权益 · 积分商城能兑换</div>
+
+      <div class="ladder">
+        <div class="tier t1">
+          <div class="badge">L1</div>
+          <div class="tbody">
+            <div class="tname"><b>新朋友</b><span>入会 · 首次咨询</span></div>
+            <div class="tperks"><i>首次咨询自动建档</i><i>新人积分 +100</i></div>
+          </div>
+        </div>
+        <div class="tier t2">
+          <div class="badge">L2</div>
+          <div class="tbody">
+            <div class="tname"><b>会员</b><span>首单起</span></div>
+            <div class="tperks"><i>消费 1 元得 1 积分</i><i>用药节点自动提醒</i></div>
+          </div>
+        </div>
+        <div class="tier t3">
+          <div class="badge">L3</div>
+          <div class="tbody">
+            <div class="tname"><b>老朋友</b><span>累计 1,000 分</span></div>
+            <div class="tperks"><i>积分 1.2 倍</i><i>生日月双倍</i><i>复购节点跟进</i></div>
+          </div>
+        </div>
+        <div class="tier t4">
+          <div class="badge">L4</div>
+          <div class="tbody">
+            <div class="tname"><b>座上宾</b><span>累计 3,000 分</span></div>
+            <div class="tperks"><i>积分 1.5 倍</i><i>专属咨询时段</i><i>年度礼盒</i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="loophead">—— 积分闭环</div>
+      <div class="loop">
+        <div class="node n1"><b>攒</b><small>消费 / 签到<br />分享得积分</small></div>
+        <div class="arrow">→</div>
+        <div class="node n2"><b>升</b><small>权益随等级<br />逐级成长</small></div>
+        <div class="arrow">→</div>
+        <div class="node n3"><b>兑</b><small>积分商城<br />换正装与小样</small></div>
+        <div class="arrow">→</div>
+        <div class="node n4"><b>回</b><small>复购节点<br />老朋友回来</small></div>
+      </div>
+
+      <div class="foot">
+        <span>等级门槛与倍率为示意 · 俱乐部后台可自定义</span>
+        <span>如故 REMO · AI 原生私域运营系统</span>
+      </div>
+    </div>
+  </body>
+</html>
