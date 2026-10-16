@@ -17,10 +17,11 @@ export default function CtaSection() {
           券会过期，记忆不会。
         </h2>
         <p className="mx-auto mb-10 max-w-xl text-base text-ink-muted sm:text-lg">
-          微信扫码，体验 AI 客服如何有礼有节地接纳你的第一声垂询；若在微信内浏览本页，亦可顺畅入局。
+          微信扫码，体验 AI
+          客服如何有礼有节地接纳你的第一声垂询，或直接逛逛小程序商城；若在微信内浏览本页，亦可顺畅入局。
         </p>
 
-        <div className="w-full max-w-xs">
+        <div className="w-full max-w-sm">
           <QrExperienceCard inWechat={inWechat} onOpen={openKf} variant="finale" />
         </div>
       </Reveal>
