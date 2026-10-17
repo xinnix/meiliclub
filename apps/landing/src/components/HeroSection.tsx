@@ -1,12 +1,12 @@
 'use client';
 
-import QrExperienceCard from '@/components/QrExperienceCard';
-import IntroVideoButton from '@/components/IntroVideoButton';
-import { useWechatKf } from '@/hooks/useWechatKf';
+import { useRef, useState } from 'react';
+
 import { ArrowRight, Receipt } from '@/components/icons';
 
 export default function HeroSection() {
-  const { inWechat, openKf } = useWechatKf();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [videoStarted, setVideoStarted] = useState(false);
 
   return (
     <section className="relative flex min-h-[calc(100vh-5rem)] items-center overflow-hidden py-14 lg:py-20">
@@ -41,9 +41,9 @@ export default function HeroSection() {
       </div>
 
       <div className="relative z-10 mx-auto max-w-7xl px-6 lg:px-12">
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-14">
+        <div className="grid grid-cols-1 items-stretch gap-12 lg:grid-cols-12 lg:gap-14">
           {/* 主张 */}
-          <div className="flex flex-col items-start lg:col-span-7">
+          <div className="flex flex-col items-start lg:col-span-6 lg:justify-between">
             <h1 className="mb-6 text-4xl font-semibold leading-[1.25] text-ink sm:text-5xl lg:text-[56px]">
               理解在前，
               <br />
@@ -73,15 +73,47 @@ export default function HeroSection() {
                 <span>算一笔自己的账</span>
               </a>
             </div>
-
-            {/* 视频入口：轻量一行，点击弹出全屏播放 */}
-            <IntroVideoButton />
           </div>
 
-          {/* 体验入口：倾听的入口 */}
-          <div id="experience" className="flex justify-center lg:col-span-5 lg:justify-end">
-            <div className="w-full max-w-md">
-              <QrExperienceCard inWechat={inWechat} onOpen={openKf} />
+          {/* 介绍视频：首屏右侧直接可播；上下端与左栏对齐 */}
+          <div className="flex justify-center lg:col-span-6 lg:justify-end">
+            <div className="flex w-full max-w-2xl flex-col justify-between">
+              <div className="shadow-card-lg relative overflow-hidden rounded-2xl border border-canvas-border bg-black">
+                <video
+                  ref={videoRef}
+                  src="/videos/remo-intro.mp4"
+                  poster="/videos/remo-title-card.jpg"
+                  controls
+                  playsInline
+                  preload="metadata"
+                  aria-label="如故 Remo 系统整体介绍视频"
+                  className="aspect-video w-full"
+                  onPlay={() => setVideoStarted(true)}
+                />
+                {/* 封面覆盖层：Chromium 预载后会用视频首帧盖掉 poster 属性，故用图层固定封面 */}
+                {!videoStarted && (
+                  <button
+                    type="button"
+                    aria-label="播放介绍视频"
+                    onClick={() => videoRef.current?.play()}
+                    className="group absolute inset-0 flex items-center justify-center"
+                  >
+                    <img
+                      src="/videos/remo-title-card.jpg"
+                      alt=""
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-accent/95 opacity-100 shadow-card-lg transition-opacity duration-200 lg:opacity-0 lg:group-hover:opacity-100">
+                      <svg viewBox="0 0 24 24" className="ml-1 h-6 w-6 fill-canvas">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    </span>
+                  </button>
+                )}
+              </div>
+              <p className="mt-3 text-center font-mono text-xs tracking-widest text-ink-muted">
+                90 秒视频 · 看懂如故 Remo
+              </p>
             </div>
           </div>
         </div>
