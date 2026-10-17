@@ -78,7 +78,7 @@ export default function HeroSection() {
           {/* 介绍视频：首屏右侧直接可播；上下端与左栏对齐 */}
           <div className="flex justify-center lg:col-span-6 lg:justify-end">
             <div className="flex w-full max-w-2xl flex-col justify-between">
-              <div className="shadow-card-lg relative overflow-hidden rounded-2xl border border-canvas-border bg-black">
+              <div className="shadow-card-lg relative overflow-hidden rounded-2xl border border-canvas-border bg-canvas-deep">
                 <video
                   ref={videoRef}
                   src="/videos/remo-intro.mp4"
