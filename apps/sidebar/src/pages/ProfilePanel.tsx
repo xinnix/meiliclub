@@ -198,7 +198,7 @@ export default function ProfilePanel({ token, onLogout }: Props) {
         <RecommendPanel token={token} wx={wx} externalUserId={externalUserId!} stream={stream} />
       </div>
       <div className={`tab-page${activeTab === 'customer' ? '' : ' hidden'}`}>
-        <CustomerPanel profile={profile} />
+        <CustomerPanel profile={profile} token={token} externalUserId={externalUserId!} />
       </div>
     </div>
   );

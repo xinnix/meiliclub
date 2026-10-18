@@ -1,5 +1,6 @@
 import OrderHistory from './OrderHistory';
 import RecentSession from './RecentSession';
+import MemoryCard from './MemoryCard';
 import type { ProfileResponse } from '../api/profile';
 
 /** 相对时间（前端简版：n 分钟前/n 小时前/n 天前/n 个月前） */
@@ -16,8 +17,16 @@ function relativeTime(iso: string | null): string {
   return `${Math.floor(days / 30)} 个月前`;
 }
 
-/** 客户资料面板：画像摘要卡（记忆库雏形）+ 统计 + 历史订单 + 最近 KF 会话（低频查询区） */
-export default function CustomerPanel({ profile }: { profile: ProfileResponse }) {
+/** 客户资料面板：画像摘要卡（记忆库雏形）+ 结构化记忆卡 + 统计 + 历史订单 + 最近 KF 会话（低频查询区） */
+export default function CustomerPanel({
+  profile,
+  token,
+  externalUserId,
+}: {
+  profile: ProfileResponse;
+  token: string;
+  externalUserId: string;
+}) {
   const stats = [
     { label: '累计订单', value: String(profile.stats.totalOrders) },
     { label: '已支付', value: String(profile.stats.paidOrders) },
@@ -46,6 +55,11 @@ export default function CustomerPanel({ profile }: { profile: ProfileResponse })
           </p>
         )}
       </section>
+      <MemoryCard
+        token={token}
+        externalUserId={externalUserId}
+        initialMemories={profile.memories ?? []}
+      />
       <section className="stats">
         {stats.map((s) => (
           <div key={s.label} className="stat">

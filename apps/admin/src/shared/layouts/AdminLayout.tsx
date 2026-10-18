@@ -100,6 +100,7 @@ const menuConfig = [
       { key: "/customers", label: "客户管理", icon: "UserOutlined", permission: "contact:read" },
       { key: "/users", label: "小程序用户", icon: "UserOutlined", permission: "user:read" },
       { key: "/customer-tags", label: "客户标签", icon: "TagsOutlined", permission: "contacttag:read" },
+      { key: "/kf/memories", label: "客户记忆", icon: "BulbOutlined", permission: "contact:read" },
     ],
   },
   {

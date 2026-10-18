@@ -24,7 +24,13 @@ import {
 import { SystemHealthPage } from './modules/system';
 import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
 import { ExternalOrderListPage } from './modules/external-order';
-import { ContactListPage, SessionListPage, SessionChatPage, KfAccountListPage } from './modules/kf';
+import {
+  ContactListPage,
+  SessionListPage,
+  SessionChatPage,
+  KfAccountListPage,
+  ContactMemoryListPage,
+} from './modules/kf';
 import { LandingStatsPage } from './modules/landing-stats';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
@@ -118,6 +124,7 @@ function AppContent() {
           { name: 'wecom.message', list: '/wecom/messages' },
           { name: 'wecom.event', list: '/wecom/events' },
           { name: 'wechatKf.contact', list: '/kf/contacts' },
+          { name: 'wechatKf.contactMemory', list: '/kf/memories' },
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
           { name: 'order', list: '/orders' },
@@ -158,6 +165,7 @@ function AppContent() {
             <Route path="wecom/events" element={<WecomEventListPage />} />
             <Route path="customers" element={<ContactListPage />} />
             <Route path="customer-tags" element={<CustomerTagsPage />} />
+            <Route path="kf/memories" element={<ContactMemoryListPage />} />
             <Route path="points" element={<MemberPointsPage />} />
             <Route path="live-codes" element={<LiveCodeListPage />} />
             <Route path="qr-material" element={<QrMaterialPage />} />

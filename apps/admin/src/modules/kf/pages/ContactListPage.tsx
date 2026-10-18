@@ -161,10 +161,16 @@ export const ContactListPage = () => {
     },
     {
       title: '操作',
-      width: 260,
+      width: 300,
       render: (_: any, record: Contact) => (
         <>
           <a onClick={() => navigate(`/kf/sessions?contactId=${record.id}`)}>查看会话</a>
+          <a
+            style={{ marginLeft: 12 }}
+            onClick={() => navigate(`/kf/memories?contactId=${record.id}`)}
+          >
+            记忆
+          </a>
           <PermissionGuard permission="contacttag:write">
             <a
               style={{ marginLeft: 12 }}

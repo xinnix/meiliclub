@@ -244,6 +244,109 @@ button:not(:disabled):active {
   background: var(--tag-livecode);
   color: var(--tag-livecode-text);
 }
+
+/* 客户记忆卡（ContactMemory）：禁忌置顶、待确认高亮、行内查改删 */
+.memory-card {
+  border-left: 3px solid var(--primary-weak);
+}
+.memory-group {
+  margin-bottom: 8px;
+}
+.memory-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.memory-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg, #f6f7f9);
+  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.memory-item.needs-review {
+  background: #fff7e6;
+}
+.memory-body {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.memory-subject {
+  font-weight: 600;
+  margin-right: 6px;
+}
+.memory-content {
+  color: var(--text);
+}
+.memory-lock {
+  margin-left: 4px;
+  font-size: 11px;
+}
+.memory-review-btn {
+  border: none;
+  background: #faad14;
+  color: #fff;
+  font-size: 11px;
+  border-radius: 4px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.memory-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.memory-actions .link {
+  font-size: 12px;
+}
+.memory-error {
+  color: #e64545;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.memory-form {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.memory-form-row {
+  display: flex;
+  gap: 8px;
+}
+.memory-form-row select {
+  flex-shrink: 0;
+  border: 1px solid var(--border, #e0e0e0);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.memory-form-row input,
+.memory-form textarea {
+  flex: 1;
+  border: 1px solid var(--border, #e0e0e0);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+}
+.memory-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.memory-form-actions button.primary {
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
 .empty {
   color: var(--text-sub);
   font-size: 13px;
