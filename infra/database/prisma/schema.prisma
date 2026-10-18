@@ -50,6 +50,8 @@ model Admin {
   agentProfileUpdatedBy    AgentProfile[]      @relation("AgentProfileUpdatedBy")
   agentPipelineCreatedBy   AgentPipeline[]     @relation("AgentPipelineCreatedBy")
   agentPipelineUpdatedBy   AgentPipeline[]     @relation("AgentPipelineUpdatedBy")
+  styleBatchCreatedBy      StyleTrainingBatch[] @relation("StyleBatchCreatedBy")
+  styleBatchAppliedBy      StyleTrainingBatch[] @relation("StyleBatchAppliedBy")
   agentTriggerCreatedBy    AgentTrigger[]      @relation("AgentTriggerCreatedBy")
   agentTriggerUpdatedBy    AgentTrigger[]      @relation("AgentTriggerUpdatedBy")
   llmConfigCreatedBy       LlmConfig[]         @relation("LlmConfigCreatedBy")
@@ -1255,6 +1257,7 @@ model AgentProfile {
   llmConfigId     String?  @map("llm_config_id") // 关联 LLM 接入；空 = 用全局 LLM_API_URL/KEY
   tools           Json? // 工具白名单 { allow: [工具名] }；空 = 不限（注册表全量）。契约 shared AgentToolsConfigSchema
   loopParams      Json?    @map("loop_params") // 工具循环预算覆盖 maxTurns/totalTimeoutMs/turnTimeoutMs；空 = 场景默认。契约 shared AgentLoopParamsSchema
+  styleProfile    Json? // 语气画像（style_analysis 场景批次 apply 写入）；null = 不注入（清除即回滚）。契约 shared AgentStyleProfileSchema
   createdById     String?  @map("created_by_id")
   updatedById     String?  @map("updated_by_id")
   createdAt       DateTime @default(now()) @map("created_at")
@@ -1415,6 +1418,60 @@ model AgentRun {
   @@index([status, startedAt])
   @@unique([triggerId, eventId]) // 同一触发器对同一事件只跑一次（event_id 为空的定时/手动 run 不受约束）
   @@map("agent_runs")
+}
+
+// ============================================
+// 语气风格学习 (StyleTrainingBatch / StyleExample) —— 历史聊天记录导入 → AI 提炼 → 确认生效
+// 商家级 Persona 资产（PRD F5 增强；客户记忆是另一模块，见 backlog V2 #2，勿混）。
+// 状态机 DRAFT → ANALYZING → PENDING_REVIEW → APPLIED → RETIRED（FAILED 兜底），
+// CAS 抢占与 AgentPipeline.version / AgentTrigger.next_run_at 同型；
+// 生效语义：批次 apply 写 AgentProfile(kf_reception).styleProfile + 本批次 examples 激活
+// （旧批次归档），retire 清字段（仅当当前值与批次快照一致，防误清新批次）。
+// 示例检索只认 status=ACTIVE 且 batch.status=APPLIED，避免第二套行状态。
+// ============================================
+model StyleTrainingBatch {
+  id                  String    @id @default(cuid())
+  sourceType          String // 程序枚举 PASTE / FILE（shared StyleBatchSourceTypeSchema）
+  fileName            String? // FILE 来源的原始文件名
+  rawContent          String    @db.Text // 导入原文快照（审计可回放，入口上限 5000 行 / 2MB）
+  status              String    @default("DRAFT") // DRAFT / ANALYZING / PENDING_REVIEW / APPLIED / RETIRED / FAILED
+  parsedPairs         Json      @default("[]") // 解析出的对话对 [{customerMsg, servicerReply}]
+  stats               Json? // { pairCount, turnCount, skippedLines, errorLines: [{line, reason}] }
+  styleProfileDraft   Json? // 提炼产物（admin 可编辑，预览 = 将生效内容）。契约 shared AgentStyleProfileSchema
+  analysisStartedAt   DateTime? @map("analysis_started_at") // ANALYZING 起始（孤儿清扫水位）
+  analysisError       String?   @db.Text
+  styleProfileApplied Json?     @map("style_profile_applied") // 生效时最终快照（审计 / retire 比对）
+  appliedAt           DateTime? @map("applied_at")
+  appliedById         String?   @map("applied_by_id")
+  createdById         String?   @map("created_by_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  appliedBy Admin? @relation("StyleBatchAppliedBy", fields: [appliedById], references: [id], onDelete: SetNull)
+  createdBy Admin? @relation("StyleBatchCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  examples StyleExample[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("style_training_batches")
+}
+
+model StyleExample {
+  id            String   @id @default(cuid())
+  batchId       String   @map("batch_id")
+  sceneTag      String   @default("OTHER") // 程序枚举（shared StyleSceneTagSchema）；仅管理侧分类，检索不按标签过滤
+  customerMsg   String   @db.Text
+  servicerReply String   @db.Text
+  status        String   @default("ACTIVE") // ACTIVE / ARCHIVED；检索取数条件 status=ACTIVE 且所属批次 APPLIED
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  batch StyleTrainingBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([batchId])
+  @@map("style_examples")
 }
 
 // ============================================

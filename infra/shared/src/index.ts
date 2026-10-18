@@ -1113,6 +1113,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'kf_query_fix',
   'mall_assistant', // 商城导购助手（小程序被动接待，PRD N3② 措辞修订后纳入全自动白名单）
   'pipeline_assistant', // 接待管线编辑 AI 助手（管理端消费，LLM 只产配置不执行）
+  'style_analysis', // 语气风格提炼（管理端消费：从导入的历史聊天记录提炼商家语气画像，产出写 kf_reception.styleProfile）
 ]);
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
@@ -1128,6 +1129,115 @@ export const AgentLoopParamsSchema = z.object({
   turnTimeoutMs: z.number().int().min(3000).max(60_000).optional(),
 });
 export type AgentLoopParams = z.infer<typeof AgentLoopParamsSchema>;
+
+// ============================================
+// 语气风格学习（style-training）：批次来源 / 场景标签 / 语气画像契约
+// ============================================
+
+/** 批次来源：粘贴文本 / 上传文件（txt/csv） */
+export const StyleBatchSourceTypeSchema = z.enum(['PASTE', 'FILE']);
+export type StyleBatchSourceType = z.infer<typeof StyleBatchSourceTypeSchema>;
+
+/** 示例话术场景标签（管理侧分类位；检索不按标签过滤，为后续优化留口） */
+export const StyleSceneTagSchema = z.enum([
+  'OFF_TOPIC',
+  'GREETING',
+  'CONSULT',
+  'SALES',
+  'AFTERSALE',
+  'OTHER',
+]);
+export type StyleSceneTag = z.infer<typeof StyleSceneTagSchema>;
+
+/**
+ * 语气画像（style_analysis 场景 LLM 出参 → AgentProfile.styleProfile）。
+ * 手写恒有值类型（zod v4 .catch 会把 infer 变 optional），字段全 clamp/catch——LLM 出参永不炸注入链。
+ */
+export interface AgentStyleProfile {
+  overview: string; // 整体语气画像一段话（≤500 字）
+  traits: string[]; // 语气特征短句（3-8 条）
+  vocabulary: string[]; // 高频用语/口头禅（≤15 条）
+  taboos: string[]; // 语气禁忌（≤5 条）
+  formality: 'CASUAL' | 'FRIENDLY' | 'PROFESSIONAL' | 'FORMAL';
+}
+export const AgentStyleProfileSchema = z.object({
+  overview: z
+    .string()
+    .transform((s) => s.trim().slice(0, 500))
+    .catch(''),
+  traits: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim().slice(0, 80))
+        .slice(0, 8),
+    )
+    .catch([]),
+  vocabulary: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim().slice(0, 30))
+        .slice(0, 15),
+    )
+    .catch([]),
+  taboos: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim().slice(0, 80))
+        .slice(0, 5),
+    )
+    .catch([]),
+  formality: z.enum(['CASUAL', 'FRIENDLY', 'PROFESSIONAL', 'FORMAL']).catch('FRIENDLY'),
+});
+export type AgentStyleProfileInput = z.input<typeof AgentStyleProfileSchema>;
+
+/** 提炼出的代表性问答示例（style_analysis 出参数组元素） */
+export const StyleExampleDraftSchema = z.object({
+  sceneTag: StyleSceneTagSchema.catch('OTHER'),
+  customerMsg: z
+    .string()
+    .transform((s) => s.trim().slice(0, 500))
+    .catch(''),
+  servicerReply: z
+    .string()
+    .transform((s) => s.trim().slice(0, 500))
+    .catch(''),
+});
+
+/** style_analysis 场景 LLM 出参：语气画像 + 代表性问答示例 */
+export interface StyleAnalysisResult {
+  styleProfile: AgentStyleProfile;
+  examples: { sceneTag: StyleSceneTag; customerMsg: string; servicerReply: string }[];
+}
+export const StyleAnalysisResultSchema = z.object({
+  styleProfile: AgentStyleProfileSchema,
+  examples: z
+    .array(StyleExampleDraftSchema)
+    .transform((items) => {
+      const seen = new Set<string>();
+      return items
+        .filter((e) => {
+          if (!e.customerMsg || !e.servicerReply) return false;
+          const key = `${e.customerMsg}::${e.servicerReply}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, 20);
+    })
+    .catch([]),
+});
+
+export function parseStyleAnalysisResult(data: unknown): StyleAnalysisResult | null {
+  const r = StyleAnalysisResultSchema.safeParse(data);
+  // 画像 overview 为空 = 提炼失败（示例可缺，画像不可缺）
+  return r.success && r.data.styleProfile.overview ? (r.data as StyleAnalysisResult) : null;
+}
 
 export const CreateAgentProfileSchema = z.object({
   // 场景即消费方（枚举收敛）：新增场景必须先扩 AgentProfileSceneKeySchema
@@ -1145,6 +1255,8 @@ export const CreateAgentProfileSchema = z.object({
   tools: AgentToolsConfigSchema.nullable().optional(),
   /** 工具循环预算覆盖：null/省略 = 场景默认值 */
   loopParams: AgentLoopParamsSchema.nullable().optional(),
+  /** 语气画像（style_analysis 场景产物，批次 apply 写入）：null/省略 = 不注入；清空即回滚 */
+  styleProfile: AgentStyleProfileSchema.nullable().optional(),
 });
 
 // 寻址键 sceneKey 不可改（消费方按场景键查找）

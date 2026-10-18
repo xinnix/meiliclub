@@ -192,6 +192,24 @@ async function main() {
       }),
     ),
 
+    // StyleTraining CRUD（语气风格学习：聊天记录导入与提炼批次）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'styleTraining', action } },
+        update: {},
+        create: {
+          resource: 'styleTraining',
+          action,
+          description: {
+            create: '导入聊天记录（语气学习）',
+            read: '查看语气学习批次',
+            update: '编辑/生效/回滚语气批次',
+            delete: '删除语气批次',
+          }[action],
+        },
+      }),
+    ),
+
     // Coupon CRUD（兑换卡）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -701,7 +719,21 @@ async function main() {
     update: {},
     create: { sceneKey: 'pipeline_assistant', name: '管线编辑 AI 助手', enabled: true },
   });
-  console.log('✅ Seeded agent profiles (…, kf_query_fix, mall_assistant, pipeline_assistant)');
+  // 语气风格提炼（style-training）：管理端消费，从导入的历史聊天提炼商家语气画像
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'style_analysis' },
+    update: {},
+    create: {
+      sceneKey: 'style_analysis',
+      name: '语气风格提炼',
+      enabled: true,
+      // 结构化 JSON 出参，显式关 thinking（deepseek thinking 吃满 maxTokens 致 content 空的既有坑）
+      thinkingEnabled: false,
+    },
+  });
+  console.log(
+    '✅ Seeded agent profiles (…, kf_query_fix, mall_assistant, pipeline_assistant, style_analysis)',
+  );
 
   // ============================================
   // 1.6 AgentPipeline 默认管线（= 内置硬编码流程逐字翻译；结构常量与 shared
