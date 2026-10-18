@@ -150,6 +150,7 @@ const menuConfig = [
       { key: "/copilot", label: "推荐话术", icon: "BulbOutlined", permission: "menu:copilot" },
       { key: "/copilot-tasks", label: "销售任务", icon: "ThunderboltOutlined", permission: "copilottask:read" },
       { key: "/knowledge", label: "知识库", icon: "BookOutlined", permission: "knowledge:read" },
+      { key: "/kf/style", label: "语气风格", icon: "SoundOutlined", permission: "styleTraining:read" },
     ],
   },
   {

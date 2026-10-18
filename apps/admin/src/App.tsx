@@ -42,6 +42,11 @@ import { MomentDraftListPage } from './modules/moment';
 import { CopilotPage } from './modules/copilot/suggestions';
 import { CopilotTaskListPage } from './modules/copilot/tasks';
 import { KnowledgeListPage } from './modules/knowledge';
+import {
+  StyleBatchListPage,
+  StyleBatchCreatePage,
+  StyleBatchDetailPage,
+} from './modules/style-training';
 import { AgentProfileListPage } from './modules/agent-profile';
 import { AgentPipelineListPage } from './modules/agent-pipeline';
 import { LlmConfigListPage } from './modules/llm-config/pages/LlmConfigListPage';
@@ -170,6 +175,9 @@ function AppContent() {
             <Route path="kf/sessions" element={<SessionListPage />} />
             <Route path="kf/sessions/:id" element={<SessionChatPage />} />
             <Route path="kf/accounts" element={<KfAccountListPage />} />
+            <Route path="kf/style" element={<StyleBatchListPage />} />
+            <Route path="kf/style/new" element={<StyleBatchCreatePage />} />
+            <Route path="kf/style/:id" element={<StyleBatchDetailPage />} />
             <Route path="landing-stats" element={<LandingStatsPage />} />
             <Route path="llm-usage" element={<LlmUsagePage />} />
             <Route path="products" element={<ProductListPage />} />
