@@ -1,15 +1,17 @@
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
+import { StyleExampleService } from '../../style-training/services/style-example.service';
 import { ConversationEngine } from '../../conversation/services/conversation-engine.service';
 import type { ConversationAgent } from '../../conversation/types';
 import { SalesLlmService } from './sales-llm.service';
 import { KfAgentService, KfAgentIdentity } from './kf-agent.service';
 import { KfComplianceService } from './kf-compliance.service';
 
-/** KF 通道引擎装配入参（全部为 WechatKfService 构造器已注入的实例） */
+/** KF 通道引擎装配入参（全部为 WechatKfService 构造器已注入的实例）；style 可选（spec 直构路径可不带） */
 export interface KfConversationEngineDeps {
   agent: KfAgentService;
   kernel: SalesLlmService;
   knowledge: KnowledgeService;
+  style?: StyleExampleService;
   compliance: KfComplianceService;
 }
 
@@ -33,6 +35,7 @@ export function createKfConversationEngine(deps: KfConversationEngineDeps): Conv
       fallbackResponse: () => deps.kernel.getFallbackResponse(),
     },
     knowledge: deps.knowledge,
+    style: deps.style,
     compliance: deps.compliance,
   });
 }

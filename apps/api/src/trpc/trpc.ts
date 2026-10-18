@@ -18,6 +18,7 @@ import { MomentLlmService } from '../modules/moment/services/moment-llm.service'
 import { MomentPublishService } from '../modules/moment/services/moment-publish.service';
 import { RedisService } from '../shared/services/redis.service';
 import { KnowledgeService } from '../modules/knowledge/services/knowledge.service';
+import { StyleTrainingService } from '../modules/style-training/services/style-training.service';
 import { CopilotTaskService } from '../modules/task/services/copilot-task.service';
 import { CustomerProfileService } from '../modules/customer-profile/services/customer-profile.service';
 import jwt from 'jsonwebtoken';
@@ -43,6 +44,7 @@ let liveCodeServiceInstance: LiveCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
+let styleTrainingServiceInstance: StyleTrainingService | null = null;
 let copilotTaskServiceInstance: CopilotTaskService | null = null;
 let customerProfileServiceInstance: CustomerProfileService | null = null;
 let momentDraftServiceInstance: MomentDraftService | null = null;
@@ -263,6 +265,19 @@ export const getKnowledgeService = (): KnowledgeService => {
     throw new Error('KnowledgeService 未注册（应在 main.ts 启动时通过 setKnowledgeService 注入）');
   }
   return knowledgeServiceInstance;
+};
+
+export const setStyleTrainingService = (service: StyleTrainingService) => {
+  styleTrainingServiceInstance = service;
+};
+
+export const getStyleTrainingService = (): StyleTrainingService => {
+  if (!styleTrainingServiceInstance) {
+    throw new Error(
+      'StyleTrainingService 未注册（应在 main.ts 启动时通过 setStyleTrainingService 注入）',
+    );
+  }
+  return styleTrainingServiceInstance;
 };
 
 export const setAppInstance = (app: INestApplication) => {

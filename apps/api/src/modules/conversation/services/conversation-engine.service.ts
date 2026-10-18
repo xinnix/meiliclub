@@ -42,11 +42,18 @@ export class ConversationEngine {
       };
     }
 
-    // 2. 知识检索：以最近一条用户消息为 query（可被适配器覆盖，如 mall 拼页面商品名），失败降级为空
+    // 2. 知识检索 + 示例话术检索：以最近一条用户消息为 query（可被适配器覆盖，如 mall 拼页面商品名），失败降级为空
     const lastUserMsg = [...input.messages].reverse().find((m) => m.role === 'user');
     const query = input.retrievalQueryOverride ?? lastUserMsg?.content ?? '';
     const knowledgeHits = await this.deps.knowledge.retrieve(query).catch(() => []);
     const knowledgeRefs = this.deps.knowledge.formatForPrompt(knowledgeHits) || undefined;
+    // 语气学习 few-shot：deps 未提供（mall）或检索失败均不注入
+    const styleRefs = this.deps.style
+      ? await this.deps.style
+          .retrieve(query)
+          .then((hits) => this.deps.style!.formatForPrompt(hits) || undefined)
+          .catch(() => undefined)
+      : undefined;
 
     const genCtx = {
       sessionState: input.state,
@@ -54,6 +61,7 @@ export class ConversationEngine {
       turnCount: input.turnCount,
       messages: input.messages,
       knowledgeRefs,
+      styleRefs,
       profileSummary: input.profileSummary,
       extraContext: input.extraContext,
       trace: input.trace,

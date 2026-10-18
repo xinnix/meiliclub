@@ -3,6 +3,8 @@ import { WecomModule } from '../wecom/module';
 import { ProductModule } from '../product/module';
 import { KnowledgeModule } from '../knowledge/module';
 import { KnowledgeService } from '../knowledge/services/knowledge.service';
+import { StyleTrainingModule } from '../style-training/style-training.module';
+import { StyleExampleService } from '../style-training/services/style-example.service';
 import { TaskModule } from '../task/module';
 import { PointsModule } from '../points/module';
 import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
@@ -40,9 +42,15 @@ import { CustomerServiceController } from './rest/customer-service.controller';
  */
 const CONVERSATION_ENGINE_PROVIDER: Provider = {
   provide: CONVERSATION_ENGINE,
-  inject: [KfAgentService, SalesLlmService, KnowledgeService, KfComplianceService],
-  useFactory: (agent, kernel, knowledge, compliance) =>
-    createKfConversationEngine({ agent, kernel, knowledge, compliance }),
+  inject: [
+    KfAgentService,
+    SalesLlmService,
+    KnowledgeService,
+    KfComplianceService,
+    StyleExampleService,
+  ],
+  useFactory: (agent, kernel, knowledge, compliance, style) =>
+    createKfConversationEngine({ agent, kernel, knowledge, style, compliance }),
 };
 
 /** 启动时向 KF 注册表登记顾客自助查询工具 + 打包建单工具（发卡已上移适配器，工具无 I/O 依赖） */
@@ -66,6 +74,7 @@ const KF_TOOLS_SETUP: Provider = {
     WecomModule,
     ProductModule,
     KnowledgeModule,
+    StyleTrainingModule,
     TaskModule,
     PointsModule,
     CustomerProfileModule,

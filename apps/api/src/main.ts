@@ -40,6 +40,7 @@ import {
   setKnowledgeService,
   setCopilotTaskService,
   setCustomerProfileService,
+  setStyleTrainingService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
@@ -52,6 +53,7 @@ import { RedisService } from './shared/services/redis.service';
 import { KnowledgeService } from './modules/knowledge/services/knowledge.service';
 import { CopilotTaskService } from './modules/task/services/copilot-task.service';
 import { CustomerProfileService } from './modules/customer-profile/services/customer-profile.service';
+import { StyleTrainingService } from './modules/style-training/services/style-training.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -182,6 +184,7 @@ async function bootstrap() {
   setKnowledgeService(app.get(KnowledgeService));
   setCopilotTaskService(app.get(CopilotTaskService));
   setCustomerProfileService(app.get(CustomerProfileService));
+  setStyleTrainingService(app.get(StyleTrainingService));
 
   setAppInstance(app);
 

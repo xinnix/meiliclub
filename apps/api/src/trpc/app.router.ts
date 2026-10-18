@@ -36,6 +36,7 @@ import { externalOrderRouter } from '../modules/external-order/trpc/external-ord
 import { materialRouter } from '../modules/material/trpc/material.router';
 import { eventRouter } from '../modules/event/trpc/event.router';
 import { oneidRouter } from '../modules/wecom/trpc/oneid.router';
+import { styleTrainingRouter } from '../modules/style-training/trpc/style-training.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -73,6 +74,7 @@ export const appRouter = router({
   material: materialRouter,
   event: eventRouter,
   oneid: oneidRouter,
+  styleTraining: styleTrainingRouter,
 });
 
 export type AppRouter = typeof appRouter;

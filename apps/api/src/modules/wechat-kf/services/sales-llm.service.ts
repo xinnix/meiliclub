@@ -8,6 +8,7 @@ import { LlmClientService } from '../../../shared/services/llm-client.service';
 import type { LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
 import { SettingsService } from '../../settings/settings.service';
+import { formatStyleProfileSection } from '../../style-training/services/style-example.service';
 import { validateSessionTransition } from '../../conversation/services/conversation-state.service';
 
 export type { SalesLlmResponse };
@@ -21,6 +22,8 @@ export interface SalesLlmContext {
   messages: { role: 'user' | 'assistant'; content: string; sendTime?: Date }[];
   /** 知识库检索结果段（M3）；空/缺省则不注入 */
   knowledgeRefs?: string;
+  /** 示例话术段（语气学习 few-shot，styleRefs 由引擎检索产出）；空/缺省则不注入 */
+  styleRefs?: string;
   /** 客户画像段落（长期记忆，customer_profile 场景产物）；空/缺省则不注入 */
   profileSummary?: string;
   /** 用量埋点元数据（调用方传 traceId/refType/refId；sceneKey/llmConfigId 本服务内部补齐） */
@@ -83,15 +86,20 @@ export class SalesLlmService {
    * 三层优先级：① AgentProfile(kf_reception) 人设叠加段（append 在骨架尾部，
    * JSON 输出协议段在代码骨架内不被改坏）→ ② 旧 LLM_SYSTEM_PROMPT_OVERRIDE 整段覆盖
    * （向后兼容）→ ③ 代码默认骨架。
+   * 语气画像（styleProfile，style_analysis 批次产物）插在画像段之后、协议段之前（代码层序控制，
+   * 不依赖自由文本顺序）。
    * @param profile 调用方已加载的场景配置；缺省时内部自查（generateReply 复用一次查询）
    */
   async buildSystemPrompt(
     ctx: SalesLlmContext,
     profile?: Awaited<ReturnType<SalesLlmService['loadKfProfile']>>,
   ): Promise<string> {
-    const skeleton = await this.buildDefaultSkeleton(ctx);
-
     const p = profile === undefined ? await this.loadKfProfile() : profile;
+    const skeleton = await this.buildDefaultSkeleton(
+      ctx,
+      formatStyleProfileSection(p?.styleProfile),
+    );
+
     if (p?.enabled && p.personaPrompt?.trim()) {
       return `${skeleton}\n\n## 人设与语气（运营配置，优先遵守）\n${p.personaPrompt.trim()}`;
     }
@@ -103,7 +111,10 @@ export class SalesLlmService {
   }
 
   /** KF 销售接待骨架（领域特定）：产品目录 + 销售状态机 + 输出 JSON 格式（mall 导购骨架另建） */
-  private async buildDefaultSkeleton(ctx: SalesLlmContext): Promise<string> {
+  private async buildDefaultSkeleton(
+    ctx: SalesLlmContext,
+    styleProfileSection = '',
+  ): Promise<string> {
     let productsText: string;
     try {
       const products = await this.productService.findActive();
@@ -113,19 +124,21 @@ export class SalesLlmService {
     }
 
     const knowledgeSection = ctx.knowledgeRefs ? `\n${ctx.knowledgeRefs}\n` : '';
-    // 领域语境段（行业包 INDUSTRY_CONTEXT；层序：骨架 → 领域语境 → 知识检索 → 画像 → 人设）
+    // 领域语境段（行业包 INDUSTRY_CONTEXT；层序：骨架 → 领域语境 → 知识检索 → 画像 → 语气风格/示例话术 → 人设）
     const industryRaw = this.industryContext.getSection();
     const industrySection = industryRaw ? `\n${industryRaw}\n` : '';
     // 客户画像段（长期记忆）：空/缺省时为空串，prompt 其余部分逐字节不变（向后兼容）
     const profileSection = ctx.profileSummary?.trim()
       ? `\n## 客户画像（长期记忆，越近的事件权重越大；回答偏好/禁忌/历史消费类问题时优先参考）\n${ctx.profileSummary.trim()}\n`
       : '';
+    // 示例话术段（语气学习 few-shot 检索产物）：空/缺省时为空串（向后兼容）
+    const styleExampleSection = ctx.styleRefs?.trim() ? `\n${ctx.styleRefs.trim()}\n` : '';
 
     return `你是一个专业的 AI 销售助手，通过企业微信为客户提供产品咨询和购买引导。
 
 ## 可推荐的产品
 ${productsText}
-${industrySection}${knowledgeSection}${profileSection}
+${industrySection}${knowledgeSection}${profileSection}${styleProfileSection}${styleExampleSection}
 ## 当前会话状态
 - 状态: ${ctx.sessionState}
 - 客户意向: ${ctx.intentLevel}

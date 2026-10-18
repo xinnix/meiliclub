@@ -1,5 +1,6 @@
 import type { SessionState, SalesLlmResponse } from '@wesale/shared';
 import type { KnowledgeService } from '../knowledge/services/knowledge.service';
+import type { StyleExampleService } from '../style-training/services/style-example.service';
 import type { KfIntentResult } from './services/kf-intent.types';
 import type { LlmTraceMeta } from '../../shared/services/llm-client.service';
 
@@ -45,6 +46,8 @@ export interface GenerationContext {
   messages: { role: 'user' | 'assistant'; content: string }[];
   /** 知识库检索结果段；空/缺省则不注入 */
   knowledgeRefs?: string;
+  /** 示例话术段（语气学习 few-shot，style-training 产出）；空/缺省则不注入 */
+  styleRefs?: string;
   /** 客户画像段落（长期记忆）；空/缺省则不注入 */
   profileSummary?: string;
   /** 通道附加 prompt 段落（mall 商品上下文等）；空/缺省则不注入 */
@@ -87,6 +90,8 @@ export interface ConversationEngineDeps {
   agent?: ConversationAgent;
   kernel: ConversationKernel;
   knowledge: Pick<KnowledgeService, 'retrieve' | 'formatForPrompt'>;
+  /** 示例话术检索（语气学习 few-shot）；缺省（mall）不检索不注入 */
+  style?: Pick<StyleExampleService, 'retrieve' | 'formatForPrompt'>;
   compliance: ConversationCompliance;
 }
 

@@ -36,6 +36,7 @@ import { AgentProfileModule } from './modules/agent-profile/module';
 import { LlmConfigModule } from './modules/llm-config/module';
 import { AgentRuntimeModule } from './modules/agent-runtime/module';
 import { CustomerProfileModule } from './modules/customer-profile/customer-profile.module';
+import { StyleTrainingModule } from './modules/style-training/style-training.module';
 import { AssistantModule } from './modules/assistant/module';
 import { AgentTriggerModule } from './modules/agent-trigger/module';
 import { AgentPipelineModule } from './modules/agent-pipeline/module';
@@ -99,6 +100,7 @@ import { EventModule } from './modules/event/module';
     MomentModule,
     SidebarModule,
     CustomerProfileModule,
+    StyleTrainingModule,
     AssistantModule,
     AgentTriggerModule,
     AgentPipelineModule,
