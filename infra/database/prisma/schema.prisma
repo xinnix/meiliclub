@@ -323,6 +323,25 @@ enum ContactStatus {
   ARCHIVED
 }
 
+// 客户记忆六类（vision §8：不是标签，是可调用的长期上下文）
+enum ContactMemoryType {
+  PREFERENCE // 偏好：品类/色号/质地/香型/价格带
+  TABOO // 禁忌：过敏史/成分禁忌/孕妇哺乳期/沟通雷区
+  CYCLE // 周期：消耗周期/复购周期/会员节点
+  HISTORY // 历史承诺与顾虑：购买/咨询/异议/承诺/售后
+  CONTEXT // 场景：换季/出行/孕期/宝宝阶段
+  AUTHORIZATION // 授权偏好：可联系时间/渠道偏好/频率上限
+}
+
+// NEEDS_REVIEW 仍注入 prompt（带「待确认」标注）——禁忌类漏注入的代价远高于误注入；
+// SUPERSEDED/RETIRED 为软墓碑（留审计，不注入）
+enum ContactMemoryStatus {
+  ACTIVE
+  NEEDS_REVIEW
+  SUPERSEDED
+  RETIRED
+}
+
 enum LiveCodeStatus {
   ACTIVE
   DISABLED
@@ -528,6 +547,7 @@ model Contact {
   orders       Order[]
   coupons      Coupon[]
   copilotTasks CopilotTask[]
+  memories     ContactMemory[]
   user         User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   owner        Employee?             @relation(fields: [ownerEmployeeId], references: [id], onDelete: SetNull)
 
@@ -539,6 +559,46 @@ model Contact {
   @@index([externalUserId])
   @@index([ownerEmployeeId])
   @@map("contacts")
+}
+
+// ============================================
+// 客户结构化记忆 (ContactMemory) —— vision §8：不是标签，是可调用的长期上下文。
+// 双轨之一：Contact.profileSummary 是「一段话速览」读模型，本表是结构化主存储。
+// 设计约束：
+// - stableKey = normalizeMemoryKey(type, subject)，LLM 全量产出与现存条目按此匹配合并；
+//   唯一约束 + 复活语义：RETIRED 键被新证据再次提取时原行复活（status 翻回，审计留同一条链）
+// - 删除只有两条路：人工删（RETIRED）/ LLM 显式 retract（SUPERSEDED）；
+//   LLM 产出列表中「缺失」绝不等于删除（防合并幻觉误删）
+// - 锁：lockedAt 行级锁（人工编辑自动上锁），LLM 不可更新/废弃；
+//   与 Contact.metadata.profileLockedAt（画像整跑锁）是两个正交语义
+// - 来源 v1 为 run 级（profile_run 的 trigger + sourceRunAt + excerpt 原句摘录），
+//   逐事件 lineage（source_event）留记忆专用提取再上
+// ============================================
+model ContactMemory {
+  id            String              @id @default(cuid())
+  contactId     String              @map("contact_id")
+  type          ContactMemoryType
+  subject       String // 主题词 2-12 字（如「过敏原」「香型偏好」「复购周期」），合并匹配键的一半
+  content       String // 一句话结论 ≤200 字（如「对山椒素过敏，外用含辣产品会红肿」）
+  confidence    Float               @default(0.5) // 0-1，LLM 自评；≥0.8 ACTIVE，<0.8 NEEDS_REVIEW（阈值常量在 shared）
+  status        ContactMemoryStatus @default(ACTIVE)
+  note          String? // 人工备注 / SUPERSEDED 原因（「2026-10-18 客户澄清已不过敏」）
+  sourceType    String              @map("source_type") // profile_run | manual | admin | sidebar
+  sourceRef     String?             @map("source_ref") // profile_run:trigger；manual/admin:adminId；sidebar:member.userId
+  sourceExcerpt String?             @map("source_excerpt") @db.Text // LLM 摘录的素材原句（人读回链依据）
+  sourceRunAt   DateTime?           @map("source_run_at") // 产出/最近确认它的一次画像运行时间
+  stableKey     String              @map("stable_key") // normalizeMemoryKey(type, subject)，@@unique 键
+  lockedAt      DateTime?           @map("locked_at") // 行级锁：人工编辑/锁定后 LLM 不可改不可废
+  confirmedAt   DateTime?           @map("confirmed_at") // 最近人工确认时间
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, stableKey])
+  @@index([contactId, status]) // 注入读取 + needsReview 队列
+  @@index([status]) // 全局待审队列页
+  @@map("contact_memories")
 }
 
 // ============================================

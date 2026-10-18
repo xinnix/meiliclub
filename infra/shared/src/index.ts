@@ -374,6 +374,36 @@ export const SessionStateSchema = z.enum([
 export const MessageRoleSchema = z.enum(['user', 'assistant']);
 export const MessageTypeSchema = z.enum(['TEXT', 'IMAGE', 'LINK_CARD', 'SYSTEM_NOTE']);
 
+// 客户记忆枚举（ContactMemory，vision §8 六类 + 状态机；与 Prisma ContactMemoryType/Status 对齐）
+export const ContactMemoryTypeSchema = z.enum([
+  'PREFERENCE',
+  'TABOO',
+  'CYCLE',
+  'HISTORY',
+  'CONTEXT',
+  'AUTHORIZATION',
+]);
+export const ContactMemoryStatusSchema = z.enum([
+  'ACTIVE',
+  'NEEDS_REVIEW',
+  'SUPERSEDED',
+  'RETIRED',
+]);
+export type ContactMemoryType = z.infer<typeof ContactMemoryTypeSchema>;
+export type ContactMemoryStatus = z.infer<typeof ContactMemoryStatusSchema>;
+
+// 记忆合并/注入常量（单源，api 与注入渲染共用）
+export const MEMORY_ACTIVE_CONFIDENCE = 0.8; // ≥ 则 ACTIVE，否则 NEEDS_REVIEW
+export const MEMORY_EXTRACT_CAP = 30; // 单次画像运行产出记忆条数上限
+export const MEMORY_RETRACT_CAP = 10; // 单次废弃条数上限
+export const MEMORY_PROMPT_MAX_ITEMS = 40; // 注入 prompt 条数预算
+export const MEMORY_PROMPT_MAX_CHARS = 2000; // 注入 prompt 字符预算
+
+/** 记忆合并匹配键（与 ContactMemory.stableKey 同一函数，防 api/shared 漂移） */
+export function normalizeMemoryKey(type: string, subject: string): string {
+  return `${type}:${subject.trim().toLowerCase()}`;
+}
+
 // ============================================
 // Contact Schemas
 // ============================================
@@ -1740,12 +1770,59 @@ export const ProfileRefreshRunOutputSchema = z.object({
   failed: z.number(),
 });
 
-/** 客户画像更新出参（customer_profile 场景 LLM 出参）：一段自然语言画像 + 标签副产品 */
+/** 客户画像更新出参（customer_profile 场景 LLM 出参）：一段自然语言画像 + 标签副产品 + 结构化记忆 */
 // 手写恒有值类型（zod v4 .catch 会把 infer 变 optional）；summary 为空 = 生成失败 → null（调用方按 llm_failed 降级）
 export interface CustomerProfileUpdate {
   summary: string; // 画像段落（150-300 字自然语言）
   tags: string[]; // 语义标签副产品（写回 Contact.tags BEHAVIOR 条目）
+  memories: ContactMemoryExtract[]; // 结构化记忆产出（applyRunResult diff 合并，缺失=保留）
+  retractions: ContactMemoryRetract[]; // 显式废弃（唯一 LLM 删除通道，缺失绝不等于删除）
 }
+export interface ContactMemoryExtract {
+  type: ContactMemoryType;
+  subject: string; // ≤12 字主题词（沿用既有记忆的 subject 优先）
+  content: string; // ≤200 字一句话结论
+  confidence: number; // 0-1 自评，≥0.8 直接生效
+  excerpt: string; // 素材原句摘录 ≤120 字（人读回链依据）
+}
+export interface ContactMemoryRetract {
+  type: ContactMemoryType;
+  subject: string;
+  reason: string;
+}
+
+// 清洗单条记忆产出：字段缺省/超长/非法类型一律 catch 到合法值（LLM 出参永不炸注入链）
+const MemoryExtractItemSchema = z.object({
+  type: ContactMemoryTypeSchema.catch('PREFERENCE'),
+  subject: z
+    .string()
+    .transform((s) => s.trim().slice(0, 12))
+    .catch(''),
+  content: z
+    .string()
+    .transform((s) => s.trim().slice(0, 200))
+    .catch(''),
+  confidence: z
+    .number()
+    .transform((n) => Math.min(1, Math.max(0, n)))
+    .catch(0.5),
+  excerpt: z
+    .string()
+    .transform((s) => s.trim().slice(0, 120))
+    .catch(''),
+});
+const MemoryRetractItemSchema = z.object({
+  type: ContactMemoryTypeSchema.catch('PREFERENCE'),
+  subject: z
+    .string()
+    .transform((s) => s.trim().slice(0, 12))
+    .catch(''),
+  reason: z
+    .string()
+    .transform((s) => s.trim().slice(0, 200))
+    .catch(''),
+});
+
 export const CustomerProfileUpdateSchema = z.object({
   summary: z
     .string()
@@ -1760,12 +1837,74 @@ export const CustomerProfileUpdateSchema = z.object({
         .slice(0, 8),
     )
     .catch([]),
+  memories: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .map((m) => {
+          const r = MemoryExtractItemSchema.safeParse(m);
+          return r.success ? r.data : null;
+        })
+        .filter(
+          (m): m is ContactMemoryExtract => !!m && m.subject.length > 0 && m.content.length > 0,
+        )
+        .slice(0, MEMORY_EXTRACT_CAP),
+    )
+    .catch([]),
+  retractions: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .map((r) => {
+          const p = MemoryRetractItemSchema.safeParse(r);
+          return p.success ? p.data : null;
+        })
+        .filter((r): r is ContactMemoryRetract => !!r && r.subject.length > 0)
+        .slice(0, MEMORY_RETRACT_CAP),
+    )
+    .catch([]),
 });
 
 export function parseCustomerProfileUpdate(data: unknown): CustomerProfileUpdate | null {
   const r = CustomerProfileUpdateSchema.safeParse(data);
   return r.success && r.data.summary ? (r.data as CustomerProfileUpdate) : null;
 }
+
+// ============================================
+// ContactMemory Schemas（管理端/侧边栏人工写入）
+// ============================================
+
+/** 管理端/侧边栏保存记忆（人工条目自动上锁，LLM 不可覆盖） */
+export const SaveContactMemorySchema = z.object({
+  contactId: z.string().min(1),
+  id: z.string().optional(), // 有 = 编辑既有条目
+  type: ContactMemoryTypeSchema,
+  subject: z
+    .string()
+    .transform((s) => s.trim().slice(0, 12))
+    .refine((s) => s.length > 0, '主题词不能为空'),
+  content: z
+    .string()
+    .transform((s) => s.trim().slice(0, 200))
+    .refine((s) => s.length > 0, '内容不能为空'),
+  confidence: z.number().min(0).max(1).optional(),
+});
+export type SaveContactMemoryInput = z.infer<typeof SaveContactMemorySchema>;
+
+/** tRPC update 沿用的记忆字段校验（编辑既有条目） */
+export const UpdateContactMemorySchema = z.object({
+  type: ContactMemoryTypeSchema.optional(),
+  subject: z
+    .string()
+    .transform((s) => s.trim().slice(0, 12))
+    .optional(),
+  content: z
+    .string()
+    .transform((s) => s.trim().slice(0, 200))
+    .optional(),
+  confidence: z.number().min(0).max(1).optional(),
+  note: z.string().max(500).optional(),
+});
 
 /** Copilot 意图分析出参：category 白名单外 → GENERAL；心理值 clamp；缺失 → 0.5（恒有值） */
 export interface CopilotIntentAnalysis {
