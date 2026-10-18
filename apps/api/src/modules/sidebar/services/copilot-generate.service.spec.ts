@@ -33,6 +33,7 @@ describe('CopilotGenerateService', () => {
         formatForPrompt: () => '',
       } as any,
       { scheduleUpdate: async () => ({ updated: true }) } as any, // customerProfileService
+      { listInjectable: async () => [], formatForPrompt: () => '' } as any, // contactMemory
     );
     const events: CopilotEvent[] = [];
     for await (const e of service.generateStream('wm_x', { userId: 'u', corpId: 'c' })) {
@@ -73,6 +74,7 @@ describe('CopilotGenerateService', () => {
         formatForPrompt: () => '',
       } as any,
       { scheduleUpdate: async () => ({ updated: true }) } as any, // customerProfileService
+      { listInjectable: async () => [], formatForPrompt: () => '' } as any, // contactMemory
     );
     const events: CopilotEvent[] = [];
     for await (const e of service.generateStream('wm_x', { userId: 'u', corpId: 'c' })) {
@@ -95,9 +97,16 @@ describe('CopilotGenerateService', () => {
       ],
       formatForPrompt: () => '知识段',
     } as any;
-    const service = new CopilotGenerateService(llm, profile, {} as any, knowledge, {
-      scheduleUpdate: async () => ({ updated: true }),
-    } as any);
+    const service = new CopilotGenerateService(
+      llm,
+      profile,
+      {} as any,
+      knowledge,
+      {
+        scheduleUpdate: async () => ({ updated: true }),
+      } as any,
+      { listInjectable: async () => [], formatForPrompt: () => '' } as any,
+    );
     const events: CopilotEvent[] = [];
     for await (const e of service.generateStream('wm_x', { userId: 'u', corpId: 'c' })) {
       events.push(e);

@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { SettingsService } from '../../settings/settings.service';
 
 /** 触发来源（决定节流/开关语义：manual/admin = force 绕过节流与总开关，永不绕锁定） */
@@ -77,7 +78,7 @@ const INTENT_LEVEL_LABEL: Record<string, string> = {
 /** BEHAVIOR 标签保留上限（防 Contact.tags Json 膨胀；MANUAL/LIVECODE 条目不受限） */
 const BEHAVIOR_TAG_CAP = 12;
 
-const SYSTEM_PROMPT = `你是电商私域商家的客户画像分析师。根据下方素材，为该客户撰写一段自然语言画像，供销售顾问与 AI 客服作为长期记忆上下文使用。
+const SYSTEM_PROMPT = `你是电商私域商家的客户画像分析师。根据下方素材，为该客户撰写一段自然语言画像，并抽取结构化记忆条目，供销售顾问与 AI 客服作为长期记忆上下文使用。
 
 ## 写作要求
 - 一段话 150-300 字，段内可用分号或换行区分主题（喜好/消费习惯/禁忌/关注点），不用 Markdown 标题、不用序号列表
@@ -86,10 +87,18 @@ const SYSTEM_PROMPT = `你是电商私域商家的客户画像分析师。根据
 - 只写素材中有依据的结论，宁缺毋滥；商品名/金额/时间原样取自素材，禁止编造
 - 用第三人称陈述句，可直接作为 prompt 上下文段落嵌入
 
+## 记忆抽取要求（memories）
+- 只从素材提取有明确依据的结构化事实，宁缺毋滥；每条必须能在素材中指出原句依据，excerpt 摘录该原句（≤120 字）
+- type 取值：PREFERENCE(偏好)/TABOO(禁忌)/CYCLE(周期)/HISTORY(历史承诺与顾虑)/CONTEXT(场景)/AUTHORIZATION(授权偏好)
+- subject 为 2-12 字主题词（如「过敏原」「香型偏好」「复购周期」）；**「现有结构化记忆」中已有的条目优先原样沿用其 subject**（同主题更新而非另立新词）
+- confidence 自评：素材有明确原话 ≥0.8；多事件归纳/推测 0.5-0.7；纯猜测不写
+- retractions 只列被新证据**明确推翻**的「现有结构化记忆」条目（写 reason），没有把握就不列；未列出的现有记忆一律视为继续有效
+
 ## 输出
-只返回一个 JSON 对象，不要任何其他文字：{"summary":"画像段落","tags":["标签1","标签2"]}
+只返回一个 JSON 对象，不要任何其他文字：
+{"summary":"画像段落","tags":["标签1"],"memories":[{"type":"TABOO","subject":"过敏原","content":"对山椒素过敏，外用含辣产品会红肿","confidence":0.9,"excerpt":"我对辣椒过敏，上次用了就红肿"}],"retractions":[{"type":"PREFERENCE","subject":"香型","reason":"客户澄清已不用香水"}]}
 - tags：从素材萃取的 2-6 字描述词（最多 8 个），无充分依据返回 []
-- summary 缺失或空串视为失败`;
+- memories/retractions 无则返回 []；summary 缺失或空串视为失败`;
 
 function buildProfileSystemPrompt(persona?: string): string {
   if (!persona?.trim()) return SYSTEM_PROMPT;
@@ -127,6 +136,7 @@ export class CustomerProfileService {
     private readonly settings: SettingsService,
     private readonly agentResolver: AgentResolverService,
     private readonly llmClient: LlmClientService,
+    private readonly contactMemory: ContactMemoryService,
   ) {}
 
   /** 事件触发唯一入口（调用方一律 void ....catch()） */
@@ -209,9 +219,9 @@ export class CustomerProfileService {
       });
       return { updated: false, skippedReason: 'llm_failed' };
     }
-    await this.persist(contact.id, result);
+    await this.persist(contact.id, result, req.trigger);
     this.logger.log(
-      `[customer-profile] ${req.trigger} 更新画像 contact=${contact.id} 标签:${result.tags.join('、') || '无'}`,
+      `[customer-profile] ${req.trigger} 更新画像 contact=${contact.id} 标签:${result.tags.join('、') || '无'} 记忆:+${result.memories.length}/-${result.retractions.length}`,
     );
     return { updated: true, summary: result.summary };
   }
@@ -277,7 +287,7 @@ export class CustomerProfileService {
     user: { totalPaidFen: number; pointsBalance: number } | null;
   }): Promise<string | null> {
     const now = new Date();
-    const [kfMessages, pasted, orders, membershipLevels] = await Promise.all([
+    const [kfMessages, pasted, orders, membershipLevels, existingMemories] = await Promise.all([
       contact.externalUserId
         ? this.prisma.conversationMessage.findMany({
             where: { externalUserId: contact.externalUserId, origin: { not: 'SYSTEM' } },
@@ -319,6 +329,7 @@ export class CustomerProfileService {
             orderBy: { minPaidAmountFen: 'desc' },
           })
         : Promise.resolve([]),
+      this.contactMemory.listInjectable(contact.id),
     ]);
 
     if (!kfMessages.length && !pasted.length && !orders.length && !contact.profileSummary) {
@@ -343,6 +354,16 @@ export class CustomerProfileService {
         ? `${formatRelativeTime(contact.profileUpdatedAt, now)}更新，`
         : '';
       sections.push(`【现有画像】（${at}未被新事件推翻的结论请保留）\n${contact.profileSummary}`);
+    }
+
+    if (existingMemories.length) {
+      const lines = existingMemories.map(
+        (m) =>
+          `- [${m.type}] ${m.subject}：${m.content}${m.status === 'NEEDS_REVIEW' ? '（待确认）' : ''}`,
+      );
+      sections.push(
+        `【现有结构化记忆】（未被推翻的条目请保留并沿用原 subject；被新证据推翻的写入 retractions）\n${lines.join('\n')}`,
+      );
     }
 
     const tagItems = (Array.isArray(contact.tags) ? contact.tags : []) as TagItem[];
@@ -405,8 +426,9 @@ export class CustomerProfileService {
         ],
         model: resolved.model,
         temperature: resolved.temperature ?? 0.3,
-        // DeepSeek thinking 默认开：思考也耗 completion token，素材长时可达 1-2k，过小导致 content 为空（copilot-llm 同款坑）
-        maxTokens: 3000,
+        // DeepSeek thinking 默认开：思考也耗 completion token，素材长时可达 1-2k，过小导致 content 为空（copilot-llm 同款坑）；
+        // 4000 = 原画像/标签出参 + memories(≤30 条)+retractions(≤10 条) 出参余量（该场景 seed 已关 thinking，completion 可预测）
+        maxTokens: 4000,
         timeoutMs: 45_000,
         apiUrl: resolved.apiUrl,
         apiKey: resolved.apiKey,
@@ -425,8 +447,12 @@ export class CustomerProfileService {
     }
   }
 
-  /** 覆盖写画像 + 标签副产品写回（BEHAVIOR 条目去重/刷新 at/截 12 条；失败仅 warn 不影响 summary） */
-  private async persist(contactId: string, result: CustomerProfileUpdate): Promise<void> {
+  /** 覆盖写画像 + 标签副产品写回（BEHAVIOR 条目去重/刷新 at/截 12 条；失败仅 warn 不影响 summary）+ 记忆 diff 合并 */
+  private async persist(
+    contactId: string,
+    result: CustomerProfileUpdate,
+    trigger: ProfileTrigger,
+  ): Promise<void> {
     let data: Record<string, unknown> = {
       profileSummary: result.summary,
       profileUpdatedAt: new Date(),
@@ -453,5 +479,9 @@ export class CustomerProfileService {
       data = { ...data, tags: [...others, ...mergedBehavior] };
     }
     await this.prisma.contact.update({ where: { id: contactId }, data });
+    // 记忆合并是副产品语义：失败只 warn，不影响画像段落落库（对齐上方 tags 容错）
+    await this.contactMemory.applyRunResult(contactId, result.memories, result.retractions, {
+      trigger,
+    });
   }
 }

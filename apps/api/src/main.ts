@@ -40,11 +40,13 @@ import {
   setKnowledgeService,
   setCopilotTaskService,
   setCustomerProfileService,
+  setContactMemoryService,
   setStyleTrainingService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
 import { EmployeeService } from './modules/employee/services/employee.service';
+import { ContactMemoryService } from './modules/contact-memory/services/contact-memory.service';
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
 import { MomentDraftService } from './modules/moment/services/moment-draft.service';
 import { MomentLlmService } from './modules/moment/services/moment-llm.service';
@@ -184,6 +186,7 @@ async function bootstrap() {
   setKnowledgeService(app.get(KnowledgeService));
   setCopilotTaskService(app.get(CopilotTaskService));
   setCustomerProfileService(app.get(CustomerProfileService));
+  setContactMemoryService(app.get(ContactMemoryService));
   setStyleTrainingService(app.get(StyleTrainingService));
 
   setAppInstance(app);

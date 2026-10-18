@@ -16,6 +16,7 @@ import { KfPipelineInterpreter } from './kf-pipeline-interpreter.service';
 import { KfComplianceService } from './kf-compliance.service';
 import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
+import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { CONVERSATION_ENGINE } from '../../conversation/conversation.tokens';
 import { ConversationEngine } from '../../conversation/services/conversation-engine.service';
 import { createKfConversationEngine } from './kf-conversation.factory';
@@ -97,6 +98,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly kfIntentService: KfIntentService,
     private readonly kfAgentService: KfAgentService,
     private readonly customerProfileService: CustomerProfileService,
+    private readonly contactMemory: ContactMemoryService,
     private readonly replyActions: KfReplyActionsService,
     private readonly pipelineInterpreter: KfPipelineInterpreter,
     private readonly compliance: KfComplianceService,
@@ -671,10 +673,20 @@ export class WechatKfService implements OnModuleDestroy {
         }
       }
 
-      // 2. 加载会话上下文（连带客户画像段落，注入 LLM 长期记忆）
+      // 2. 加载会话上下文（连带客户画像段落 + 结构化记忆，注入 LLM 长期记忆）
       const session = await this.prisma.conversationSession.findUnique({
         where: { sessionKey },
-        include: { contact: { select: { profileSummary: true } } },
+        include: {
+          contact: {
+            select: {
+              profileSummary: true,
+              memories: {
+                where: { status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } },
+                orderBy: { updatedAt: 'desc' },
+              },
+            },
+          },
+        },
       });
       if (!session) {
         this.logger.warn(`自动回复跳过: 未找到会话 sessionKey=${sessionKey}`);
@@ -745,6 +757,7 @@ export class WechatKfService implements OnModuleDestroy {
 
       // 3-4. 会话引擎：知识检索 → 工具循环/单次生成（三级降级链）→ 状态机校验 → 合规判定
       // （通道无关内核，零对外 I/O；发送/落库/回写仍在下方通道动作层）
+      const memorySection = this.contactMemory.formatForPrompt(session.contact?.memories ?? []);
       const turn = await this.engineRef.execute({
         sceneKey: 'kf_reception',
         state: session.state as string,
@@ -754,6 +767,7 @@ export class WechatKfService implements OnModuleDestroy {
         route,
         salesCardAlreadySent,
         profileSummary: session.contact?.profileSummary ?? undefined,
+        memorySection: memorySection || undefined,
         toolsEnabled,
         identity,
         trace,

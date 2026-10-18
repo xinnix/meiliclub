@@ -124,6 +124,7 @@ function createService(
     taskService as any,
     agentResolver as any,
     llmClient as any,
+    { formatForPrompt: vi.fn(() => '') } as any, // contactMemory
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return {

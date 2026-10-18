@@ -111,6 +111,8 @@ export interface ConversationTurnInput {
   /** 通道附加 prompt 段落（mall：页面商品上下文），kernel append 在知识段之后 */
   extraContext?: string;
   profileSummary?: string;
+  /** 客户记忆卡段（结构化长期记忆，预渲染字符串；空/缺省则不注入） */
+  memorySection?: string;
   toolsEnabled: boolean;
   /** toolsEnabled=true 时必传（工具侧身份硬绑定） */
   identity?: SelfServiceIdentity;

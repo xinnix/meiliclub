@@ -5,6 +5,7 @@ import { CopilotContext, CopilotLlmService } from './copilot-llm.service';
 import { SidebarProfileService } from './sidebar-profile.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
+import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 
 export type CopilotEvent =
   | {
@@ -39,6 +40,7 @@ export class CopilotGenerateService {
     private readonly prisma: PrismaService,
     private readonly knowledge: KnowledgeService,
     private readonly customerProfileService: CustomerProfileService,
+    private readonly contactMemory: ContactMemoryService,
   ) {}
 
   /**
@@ -157,6 +159,11 @@ export class CopilotGenerateService {
     contactId?: string;
   }> {
     const profile = await this.profileService.getProfile(externalUserId, member);
+    // 结构化记忆卡行（复用 getProfile 已建立的 Contact；失败降级为空，不阻断生成）
+    const memoryLines = await this.contactMemory
+      .listInjectable(profile.contact.id)
+      .then((rows) => this.contactMemory.formatForPrompt(rows) || undefined)
+      .catch(() => undefined);
 
     const ctx: CopilotContext = {
       contactNickname: profile.contact.nickname,
@@ -169,6 +176,7 @@ export class CopilotGenerateService {
       })),
       pastedConversation: pastedConversation?.trim() || undefined,
       profileSummary: (profile.contact as any).profileSummary ?? undefined,
+      memoryLines,
     };
 
     const generationId = `gen_${randomUUID().replace(/-/g, '').slice(0, 16)}`;

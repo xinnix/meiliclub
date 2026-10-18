@@ -8,6 +8,7 @@ import { KnowledgeModule } from '../knowledge/module';
 import { WecomModule } from '../wecom/module';
 import { TaskModule } from '../task/module';
 import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
+import { ContactMemoryModule } from '../contact-memory/contact-memory.module';
 import { SidebarClientController } from './rest/sidebar-client.controller';
 import { SidebarOauthController } from './rest/sidebar-oauth.controller';
 import { CopilotGenerateService } from './services/copilot-generate.service';
@@ -30,7 +31,14 @@ import { SidebarTaskService } from './services/sidebar-task.service';
  * KnowledgeModule（RAG 检索）、TaskModule（任务领域层）
  */
 @Module({
-  imports: [WecomModule, ProductModule, KnowledgeModule, TaskModule, CustomerProfileModule],
+  imports: [
+    WecomModule,
+    ProductModule,
+    KnowledgeModule,
+    TaskModule,
+    CustomerProfileModule,
+    ContactMemoryModule,
+  ],
   controllers: [SidebarOauthController, SidebarClientController],
   providers: [
     SidebarAuthService,

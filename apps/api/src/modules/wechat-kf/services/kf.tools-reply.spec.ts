@@ -136,6 +136,7 @@ function createService(
     kfIntentService as any,
     kfAgentService as any,
     null as any, // customerProfileService
+    { formatForPrompt: vi.fn(() => '') } as any, // contactMemory（空记忆卡不注入）
     replyActions as any,
     null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
     complianceStub as any, // 主回复路径会跑 check（stub 恒 ok）

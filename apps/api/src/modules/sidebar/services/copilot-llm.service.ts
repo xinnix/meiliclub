@@ -19,6 +19,8 @@ export interface CopilotContext {
   pastedConversation?: string;
   /** 客户画像段落（长期记忆，customer_profile 场景产物）；空/缺省则不注入 */
   profileSummary?: string;
+  /** 客户记忆卡行（结构化长期记忆，formatForPrompt 渲染产物）；空/缺省则不注入 */
+  memoryLines?: string;
 }
 
 export type IntentAnalysis = CopilotIntentAnalysis;
@@ -161,6 +163,8 @@ export class CopilotLlmService {
     if (ctx.ordersSummary) parts.push(`消费画像：${ctx.ordersSummary}`);
     // 客户画像段（长期记忆）：空/缺省时不加行，parts 与既有行为逐字节一致
     if (ctx.profileSummary) parts.push(`客户画像：${ctx.profileSummary}`);
+    // 客户记忆卡（结构化长期记忆）：空/缺省时不加行（向后兼容）
+    if (ctx.memoryLines) parts.push(`结构化记忆（禁忌类必须遵守）：\n${ctx.memoryLines}`);
 
     if (ctx.pastedConversation) {
       // 实时粘贴的对话是最高优先级上下文（私聊记录企微不开放，由销售手动粘贴）

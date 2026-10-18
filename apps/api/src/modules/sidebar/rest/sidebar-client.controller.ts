@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Param,
   Post,
   Query,
@@ -13,6 +14,7 @@ import {
 import { Request, Response } from 'express';
 import { CurrentMember } from '../decorators/current-member';
 import { MemberJwtGuard } from '../guards/member-jwt.guard';
+import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { CopilotGenerateService } from '../services/copilot-generate.service';
 import { SendEventInput, SendEventService } from '../services/send-event.service';
 import { SidebarAuthService } from '../services/sidebar-auth.service';
@@ -20,6 +22,7 @@ import { SidebarProductsService } from '../services/sidebar-products.service';
 import { SidebarCouponService } from '../services/sidebar-coupon.service';
 import { SidebarProfileService } from '../services/sidebar-profile.service';
 import { SidebarTaskService } from '../services/sidebar-task.service';
+import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
  * 侧边栏客户数据（Member 数据面：画像 + AI 生成 + 发送上报 + 产品卡片 + JS-SDK 签名）
@@ -36,6 +39,8 @@ export class SidebarClientController {
     private readonly productsService: SidebarProductsService,
     private readonly couponService: SidebarCouponService,
     private readonly taskService: SidebarTaskService,
+    private readonly contactMemory: ContactMemoryService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /** 客户画像聚合（标签/积分/订单历史/最近 KF 会话摘要） */
@@ -182,5 +187,84 @@ export class SidebarClientController {
   jsapiConfig(@Body('url') url: string) {
     if (!url) throw new BadRequestException('缺少 url');
     return this.authService.getJsapiConfig(url);
+  }
+
+  // ─── 客户记忆（ContactMemory，vision §8 可查改删） ────────────────
+
+  private static readonly MEMORY_TYPES = [
+    'PREFERENCE',
+    'TABOO',
+    'CYCLE',
+    'HISTORY',
+    'CONTEXT',
+    'AUTHORIZATION',
+  ];
+
+  /** externalUserId → contactId（unique 优先，openId 同体系回退，对齐 getProfile） */
+  private async resolveContactId(externalUserId: string): Promise<string> {
+    const contact =
+      (await this.prisma.contact.findUnique({ where: { externalUserId } })) ??
+      (await this.prisma.contact.findFirst({ where: { openId: externalUserId } }));
+    if (!contact) throw new NotFoundException('客户档案不存在');
+    return contact.id;
+  }
+
+  /** 跨客户写防护：memoryId 必须归属当前解析出的客户 */
+  private async assertMemoryInScope(memoryId: string, contactId: string): Promise<void> {
+    const row = await this.prisma.contactMemory.findUnique({ where: { id: memoryId } });
+    if (!row || row.contactId !== contactId) {
+      throw new NotFoundException('记忆不存在');
+    }
+  }
+
+  /** 新建/编辑记忆（人工条目自动上锁，免疫 AI 覆盖） */
+  @Post('memories/save')
+  async saveMemory(
+    @Body()
+    body: {
+      externalUserId?: string;
+      memoryId?: string;
+      type?: string;
+      subject?: string;
+      content?: string;
+    },
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
+    if (!body?.externalUserId || !body?.type || !body?.subject?.trim() || !body?.content?.trim()) {
+      throw new BadRequestException('缺少 externalUserId / type / subject / content');
+    }
+    if (!SidebarClientController.MEMORY_TYPES.includes(body.type)) {
+      throw new BadRequestException('非法记忆类型');
+    }
+    const contactId = await this.resolveContactId(body.externalUserId);
+    if (body.memoryId) await this.assertMemoryInScope(body.memoryId, contactId);
+    return this.contactMemory.upsertManual(
+      {
+        contactId,
+        id: body.memoryId,
+        type: body.type as never,
+        subject: body.subject.trim().slice(0, 12),
+        content: body.content.trim().slice(0, 200),
+      },
+      { type: 'sidebar', ref: member.userId },
+    );
+  }
+
+  /** 待确认 → 已确认 */
+  @Post('memories/:id/confirm')
+  async confirmMemory(@Param('id') id: string, @Body() body: { externalUserId?: string }) {
+    if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
+    const contactId = await this.resolveContactId(body.externalUserId);
+    await this.assertMemoryInScope(id, contactId);
+    return this.contactMemory.confirm(id);
+  }
+
+  /** 删除记忆（软墓碑 RETIRED） */
+  @Post('memories/:id/delete')
+  async deleteMemory(@Param('id') id: string, @Body() body: { externalUserId?: string }) {
+    if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
+    const contactId = await this.resolveContactId(body.externalUserId);
+    await this.assertMemoryInScope(id, contactId);
+    return this.contactMemory.remove(id);
   }
 }

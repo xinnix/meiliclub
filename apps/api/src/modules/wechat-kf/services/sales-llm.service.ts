@@ -26,6 +26,8 @@ export interface SalesLlmContext {
   styleRefs?: string;
   /** 客户画像段落（长期记忆，customer_profile 场景产物）；空/缺省则不注入 */
   profileSummary?: string;
+  /** 客户记忆卡段（结构化长期记忆，ContactMemory 渲染产物，禁忌置顶带短 ID）；空/缺省则不注入 */
+  memorySection?: string;
   /** 用量埋点元数据（调用方传 traceId/refType/refId；sceneKey/llmConfigId 本服务内部补齐） */
   trace?: LlmTraceMeta;
 }
@@ -86,7 +88,7 @@ export class SalesLlmService {
    * 三层优先级：① AgentProfile(kf_reception) 人设叠加段（append 在骨架尾部，
    * JSON 输出协议段在代码骨架内不被改坏）→ ② 旧 LLM_SYSTEM_PROMPT_OVERRIDE 整段覆盖
    * （向后兼容）→ ③ 代码默认骨架。
-   * 语气画像（styleProfile，style_analysis 批次产物）插在画像段之后、协议段之前（代码层序控制，
+   * 语气画像（styleProfile，style_analysis 批次产物）插在画像/记忆卡段之后、协议段之前（代码层序控制，
    * 不依赖自由文本顺序）。
    * @param profile 调用方已加载的场景配置；缺省时内部自查（generateReply 复用一次查询）
    */
@@ -131,6 +133,10 @@ export class SalesLlmService {
     const profileSection = ctx.profileSummary?.trim()
       ? `\n## 客户画像（长期记忆，越近的事件权重越大；回答偏好/禁忌/历史消费类问题时优先参考）\n${ctx.profileSummary.trim()}\n`
       : '';
+    // 客户记忆卡段（结构化长期记忆）：空/缺省时为空串（向后兼容）
+    const memoryCardSection = ctx.memorySection?.trim()
+      ? `\n## 客户记忆卡（结构化长期记忆；回复涉及这些主题时优先参考并在合适时自然印证；[ID] 供内部归因引用）\n${ctx.memorySection.trim()}\n## 「禁忌」类必须严格遵守；标注（待确认）且涉及健康/安全时，先向客户求证再下结论\n`
+      : '';
     // 示例话术段（语气学习 few-shot 检索产物）：空/缺省时为空串（向后兼容）
     const styleExampleSection = ctx.styleRefs?.trim() ? `\n${ctx.styleRefs.trim()}\n` : '';
 
@@ -138,7 +144,7 @@ export class SalesLlmService {
 
 ## 可推荐的产品
 ${productsText}
-${industrySection}${knowledgeSection}${profileSection}${styleProfileSection}${styleExampleSection}
+${industrySection}${knowledgeSection}${profileSection}${memoryCardSection}${styleProfileSection}${styleExampleSection}
 ## 当前会话状态
 - 状态: ${ctx.sessionState}
 - 客户意向: ${ctx.intentLevel}

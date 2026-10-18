@@ -4,6 +4,7 @@ import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 import { OneidMergeService } from '../../wecom/services/oneid-merge.service';
 import { SidebarTagsService, TagItem } from './sidebar-tags.service';
+import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 
 @Injectable()
 export class SidebarProfileService {
@@ -15,6 +16,7 @@ export class SidebarProfileService {
     private readonly tagsService: SidebarTagsService,
     private readonly settings: SettingsService,
     private readonly oneidMerge: OneidMergeService,
+    private readonly contactMemory: ContactMemoryService,
   ) {}
 
   /**
@@ -104,6 +106,8 @@ export class SidebarProfileService {
     const orders = this.mergeOrders(user?.orders ?? [], contactOrders);
     const behaviorTags = this.tagsService.deriveBehaviorTags(orders as any);
     const tags = this.tagsService.merge((contact.tags as unknown as TagItem[]) ?? [], behaviorTags);
+    // 结构化记忆（ContactMemory）：销售侧记忆卡数据源（可查改删，vision §8）
+    const memories = await this.contactMemory.listInjectable(contact.id);
 
     const paidOrders = orders.filter(
       (o) => o.status === 'PAID' || o.status === 'SHIPPED' || o.status === 'COMPLETED',
@@ -135,6 +139,16 @@ export class SidebarProfileService {
         ),
       },
       tags,
+      memories: memories.map((m) => ({
+        id: m.id,
+        type: m.type,
+        subject: m.subject,
+        content: m.content,
+        confidence: m.confidence,
+        status: m.status,
+        locked: Boolean(m.lockedAt),
+        updatedAt: m.updatedAt,
+      })),
       orders: orders.map((o) => ({
         id: o.id,
         orderNo: o.orderNo,

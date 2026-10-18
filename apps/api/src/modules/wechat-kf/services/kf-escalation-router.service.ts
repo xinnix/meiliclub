@@ -8,6 +8,7 @@ import { WecomApiService } from '../../wecom/services/wecom-api.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 
 /**
  * 升级转接路由（客服升级专员服务）
@@ -106,6 +107,7 @@ export class KfEscalationRouterService {
     private readonly taskService: CopilotTaskService,
     private readonly agentResolver: AgentResolverService,
     private readonly llmClient: LlmClientService,
+    private readonly contactMemory: ContactMemoryService,
   ) {}
 
   /**
@@ -312,7 +314,14 @@ export class KfEscalationRouterService {
       const contact = await this.prisma.contact
         .findUnique({
           where: { id: ctx.contactId },
-          select: { tags: true, profileSummary: true },
+          select: {
+            tags: true,
+            profileSummary: true,
+            memories: {
+              where: { status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } },
+              orderBy: { updatedAt: 'desc' },
+            },
+          },
         })
         .catch(() => null);
       const tagNames = Array.isArray(contact?.tags)
@@ -320,6 +329,8 @@ export class KfEscalationRouterService {
             .map((t) => t?.name)
             .filter((n): n is string => Boolean(n))
         : [];
+      // 记忆卡行（结构化长期记忆）：交接摘要的 keyMemory 有了结构化依据
+      const memorySection = this.contactMemory.formatForPrompt(contact?.memories ?? []);
 
       const content = await this.llmClient.chatJson({
         messages: [
@@ -331,6 +342,8 @@ export class KfEscalationRouterService {
               tags: tagNames,
               // 客户画像段落（customer_profile 场景产物）：空则不传字段
               ...(contact?.profileSummary ? { profile: contact.profileSummary } : {}),
+              // 结构化记忆卡（ContactMemory 渲染产物）：空则不传字段
+              ...(memorySection ? { memories: memorySection } : {}),
               intentLevel: ctx.intentLevel ?? null,
               routeIntent: ctx.routeIntent,
               escalationReason: ctx.escalationReason,

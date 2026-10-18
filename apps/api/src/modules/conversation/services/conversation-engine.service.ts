@@ -63,6 +63,7 @@ export class ConversationEngine {
       knowledgeRefs,
       styleRefs,
       profileSummary: input.profileSummary,
+      memorySection: input.memorySection,
       extraContext: input.extraContext,
       trace: input.trace,
     };

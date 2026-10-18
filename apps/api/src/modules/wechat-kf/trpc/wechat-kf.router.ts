@@ -4,8 +4,17 @@ import {
   createCrudRouterWithCustom,
   protectedProcedure,
 } from '../../../trpc/trpc.helper';
-import { UpdateContactSchema, UpdateConversationSessionSchema } from '@wesale/shared';
-import { getWechatKfApiService, getCustomerProfileService } from '../../../trpc/trpc';
+import {
+  UpdateContactSchema,
+  UpdateConversationSessionSchema,
+  UpdateContactMemorySchema,
+  SaveContactMemorySchema,
+} from '@wesale/shared';
+import {
+  getWechatKfApiService,
+  getCustomerProfileService,
+  getContactMemoryService,
+} from '../../../trpc/trpc';
 
 // ============================================
 // Contact 子路由 — 访客管理
@@ -409,10 +418,57 @@ const accountRouter = {
 };
 
 // ============================================
+// ContactMemory 子路由 — 客户结构化记忆（vision §8：可查改删 + 行级锁）
+// ============================================
+const contactMemoryRouter = createCrudRouterWithCustom(
+  'ContactMemory',
+  { update: UpdateContactMemorySchema },
+  () => ({
+    /** 人工新建/编辑（自动上锁：人工条目免疫 LLM 合并） */
+    save: protectedProcedure.input(SaveContactMemorySchema).mutation(async ({ input }) => {
+      return getContactMemoryService().upsertManual(
+        {
+          contactId: input.contactId,
+          id: input.id,
+          type: input.type,
+          subject: input.subject,
+          content: input.content,
+          confidence: input.confidence,
+        },
+        { type: 'admin' },
+      );
+    }),
+    /** 待确认 → 已确认 */
+    confirm: protectedProcedure
+      .input(z.object({ id: z.string() }))
+      .mutation(async ({ input }) => getContactMemoryService().confirm(input.id)),
+    /** 行级锁切换（锁定 = LLM 不可改不可废；解锁 = 重新交还自动化） */
+    setLock: protectedProcedure
+      .input(z.object({ id: z.string(), lock: z.boolean() }))
+      .mutation(async ({ input }) => getContactMemoryService().setLock(input.id, input.lock)),
+    /** 人工删除：软墓碑 RETIRED（留审计） */
+    remove: protectedProcedure
+      .input(z.object({ id: z.string() }))
+      .mutation(async ({ input }) => getContactMemoryService().remove(input.id)),
+  }),
+  {
+    searchFields: ['subject', 'content'],
+    filterableFields: ['status', 'type', 'contactId'],
+    includeCreate: false,
+    includeDelete: false,
+    includeDeleteMany: false,
+    protectedGetMany: true,
+    protectedGetOne: true,
+    protectedUpdate: true,
+  },
+);
+
+// ============================================
 // 主 Router
 // ============================================
 export const wechatKfRouter = {
   contact: contactRouter,
+  contactMemory: contactMemoryRouter,
   session: sessionRouter,
   message: messageRouter,
   account: accountRouter,

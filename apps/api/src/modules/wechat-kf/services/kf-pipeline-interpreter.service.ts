@@ -13,6 +13,7 @@ import { KfAgentService } from './kf-agent.service';
 import { SalesLlmService, type SalesLlmResponse } from './sales-llm.service';
 import type { LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { KfReplyActionsService } from './kf-reply-actions.service';
+import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { KfComplianceService } from './kf-compliance.service';
 import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import { WechatKfApiService } from './kf-api.service';
@@ -29,7 +30,10 @@ export interface KfPipelineRunContext {
     intentLevel: string;
     turnCount: number;
     resetAt: Date | null;
-    contact?: { profileSummary: string | null } | null;
+    contact?: {
+      profileSummary: string | null;
+      memories?: { type: string; subject: string; content: string; status: string; id: string }[];
+    } | null;
   };
   recentMessages: { role: 'user' | 'assistant'; content: string; sendTime?: Date }[];
   /** 用量埋点元数据（executeAutoReply 生成的 traceId 全链共享） */
@@ -74,6 +78,7 @@ export class KfPipelineInterpreter {
     private readonly kfApiService: WechatKfApiService,
     private readonly compliance: KfComplianceService,
     private readonly agentResolver: AgentResolverService,
+    private readonly contactMemory: ContactMemoryService,
     @Inject(KF_TOOL_REGISTRY) private readonly registry: ToolRegistryService,
   ) {}
 
@@ -268,6 +273,9 @@ export class KfPipelineInterpreter {
   ): Promise<void> {
     const session = ctx.session;
     const knowledgeRefs = this.knowledge.formatForPrompt(ctx.knowledgeHits) || undefined;
+    const memoryLines = this.contactMemory.formatForPrompt(
+      (session.contact?.memories ?? []) as never[],
+    );
     const llmCtx = {
       sessionState: session.state,
       intentLevel: session.intentLevel,
@@ -275,6 +283,7 @@ export class KfPipelineInterpreter {
       messages: ctx.recentMessages,
       knowledgeRefs,
       profileSummary: session.contact?.profileSummary ?? undefined,
+      memorySection: memoryLines || undefined,
       trace: ctx.trace,
     };
 

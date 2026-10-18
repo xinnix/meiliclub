@@ -94,6 +94,7 @@ function makeDeps() {
     kfApiService as any,
     compliance as any,
     agentResolver as any,
+    { formatForPrompt: vi.fn(() => '') } as any, // contactMemory
     registry as any,
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };

@@ -21,6 +21,7 @@ import { KnowledgeService } from '../modules/knowledge/services/knowledge.servic
 import { StyleTrainingService } from '../modules/style-training/services/style-training.service';
 import { CopilotTaskService } from '../modules/task/services/copilot-task.service';
 import { CustomerProfileService } from '../modules/customer-profile/services/customer-profile.service';
+import { ContactMemoryService } from '../modules/contact-memory/services/contact-memory.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -130,6 +131,21 @@ export const getCustomerProfileService = (): CustomerProfileService => {
     );
   }
   return customerProfileServiceInstance;
+};
+
+let contactMemoryServiceInstance: ContactMemoryService | null = null;
+
+export const setContactMemoryService = (service: ContactMemoryService) => {
+  contactMemoryServiceInstance = service;
+};
+
+export const getContactMemoryService = (): ContactMemoryService => {
+  if (!contactMemoryServiceInstance) {
+    throw new Error(
+      'ContactMemoryService 未注册（应在 main.ts 启动时通过 setContactMemoryService 注入）',
+    );
+  }
+  return contactMemoryServiceInstance;
 };
 
 export const getWechatPayService = (): WechatPayService | null => {

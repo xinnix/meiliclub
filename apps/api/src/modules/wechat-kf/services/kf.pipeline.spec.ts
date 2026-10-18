@@ -143,6 +143,7 @@ function createService(
     kfApiService as any,
     compliance as any,
     { resolve: vi.fn().mockResolvedValue({ toolAllowlist: null }) } as any,
+    { formatForPrompt: vi.fn(() => '') } as any, // contactMemory
     { execute: vi.fn() } as any,
   );
   (interpreter as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -162,6 +163,7 @@ function createService(
     kfIntentService as any,
     kfAgentService as any,
     null as any, // customerProfileService
+    { formatForPrompt: vi.fn(() => '') } as any, // contactMemory（空记忆卡不注入）
     replyActions as any,
     interpreter as any,
     complianceStub as any, // legacy 路径主回复会跑 check（stub 恒 ok）
