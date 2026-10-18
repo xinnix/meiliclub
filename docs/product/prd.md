@@ -240,6 +240,14 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 - 导入：admin 后台支持 JSON/Markdown 批量导入
 - Persona 配置 DB 化：✅ 已完成（`SystemSetting` + 平台参数页热生效，当前以 `LLM_SYSTEM_PROMPT_OVERRIDE` 整段覆盖形态）；**下一步**：结构化人设字段（称呼偏好/语气基调/欢迎语模板拼装，对齐 mvp.md 的 `persona_prompt.md` 导入）
 
+**语气风格学习（2026-10-17 增补，兑现「按商家语气接待」承诺）**：
+
+- 概念边界：商家语气 ≠ 客户记忆（vision 红线 4）——语气是商家级 Persona 资产，客户记忆（backlog V2 #2）另行立项
+- 导入：admin 客服与销售组「语气风格」页上传/粘贴历史聊天记录（宽松行式解析：`角色: 内容`，客户/客服别名表，≤5000 行；CSV 两列表头兜底），解析预览确认后建批次
+- 提炼：`style_analysis` 场景异步提炼（批次状态机 DRAFT→ANALYZING→PENDING_REVIEW→APPLIED/RETIRED，CAS 防双跑 + 5min Cron 孤儿清扫），产出结构化语气画像（overview/traits/vocabulary/taboos/formality）+ 8-12 条代表性问答示例
+- 生效：预览可编辑 → 人工确认 → 事务内写 `AgentProfile(kf_reception).styleProfile`（独立字段，不被行业包 persona_prompt 导入覆盖，清除即回滚）+ 激活本批次示例/归档旧批次示例；审计快照留批次表（红线 8）
+- 注入：接待时 ①语气画像段（层序：骨架→领域→知识→画像→**语气风格→示例话术**→协议段→人设）②示例话术 few-shot——按当前客户消息 keywordScore 检索 top3（复用知识检索打分），段首带防照抄条款（禁止照抄历史价格/承诺/优惠）
+
 **验收**：新增知识条目后，Copilot 生成结果实际引用该条目；admin 可完成知识与人设的全生命周期管理。
 
 ### F6 小程序会员积分终端（Phase 2.5 M5）
