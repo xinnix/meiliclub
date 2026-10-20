@@ -33,7 +33,7 @@ export class WechatKfApiService {
     return this.wecomApiService.getKfServiceState(accessToken, openKfId, externalUserId);
   }
 
-  /** 接待人员列表（含实时接待状态）：[{ userid, status }]，status 1=接待中 0=停止接待 */
+  /** 接待人员列表（含实时接待状态）：[{ userid, status }]，status 0=接待中 1=停止接待 */
   async getKfServicerList(openKfId: string): Promise<Array<{ userid: string; status: number }>> {
     const accessToken = await this.getAccessToken();
     const result = await this.wecomApiService.listKfServicers(accessToken, openKfId);
@@ -176,6 +176,26 @@ export class WechatKfApiService {
     const [pathname, query] = path.split('?');
     const withSuffix = pathname.endsWith('.html') ? pathname : `${pathname}.html`;
     return query ? `${withSuffix}?${query}` : withSuffix;
+  }
+
+  /**
+   * 升级服务：为客户指定专属服务专员（企微原生配置，非消息下发，
+   * 故不受转接后 service_state=2/3 的 send_msg 限制）。
+   * 要求 userid 已在企微「微信客服 → 升级服务」配置为专员服务，否则 95021。
+   */
+  async upgradeService(
+    openKfId: string,
+    externalUserId: string,
+    userid: string,
+    wording?: string,
+  ): Promise<any> {
+    const accessToken = await this.getAccessToken();
+    return this.wecomApiService.upgradeKfService(accessToken, {
+      open_kfid: openKfId,
+      external_userid: externalUserId,
+      type: 1,
+      member: wording ? { userid, wording } : { userid },
+    });
   }
 
   async syncKfMessage(

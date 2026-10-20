@@ -93,7 +93,7 @@ export class WecomApiService {
   /**
    * 获取客服账号的接待人员列表（含实时接待状态）
    * GET /cgi-bin/kf/servicer/list
-   * 返回 servicer_list: [{ userid, status }]，status: 1=接待中 0=停止接待
+   * 返回 servicer_list: [{ userid, status }]，status: 0=接待中 1=停止接待
    * （service_state/trans 指定接待人要求对方「正在接待」，选人前须过滤）
    */
   async listKfServicers(accessToken: string, openKfId: string): Promise<any> {
@@ -141,6 +141,19 @@ export class WecomApiService {
    */
   async sendKfMsgOnEvent(accessToken: string, params: Record<string, any>): Promise<any> {
     return this.post(`${WECOM_API_BASE}/kf/send_msg_on_event?access_token=${accessToken}`, params);
+  }
+
+  /**
+   * 升级服务：为客户指定专属服务专员（type=1）或客户群（type=2）
+   * POST /cgi-bin/kf/customer/upgrade_service
+   * 该接口为配置类操作（非消息下发），不受转接后 service_state=2/3 的 send_msg 限制。
+   * 要求 userid/chat_id 已在企微「微信客服 → 升级服务」中配置，否则返回 95021。
+   */
+  async upgradeKfService(accessToken: string, params: Record<string, any>): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/kf/customer/upgrade_service?access_token=${accessToken}`,
+      params,
+    );
   }
 
   /**

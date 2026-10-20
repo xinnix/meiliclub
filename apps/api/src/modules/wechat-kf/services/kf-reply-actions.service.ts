@@ -78,6 +78,13 @@ export class KfReplyActionsService {
    *
    * 注：微信客服 send_msg 不支持 business_card 类型（40008），
    * 故采用 PRD F2 方案 B——活码二维码图片消息
+   *
+   * 已知缺陷（2026-10-19 查明，待修）：转接成功后 service_state=2/3，普通 send_msg 被拒
+   * 95018（send msg session status invalid）；而事件响应通道 send_msg_on_event **仅支持
+   * 文本/菜单**、code 亦仅可使用一次（官方文档 path/95122），图片无法借此补发——
+   * 故「转人工」路径的二维码引导当前必然静默失败。修复方向：改用 kf/customer/upgrade_service
+   * （升级服务）指定专员，不再依赖转接后发消息。轮次超阈值兜底路径未发生转接（state 仍为 1），
+   * 普通 send_msg 可正常送达。
    */
   async maybeSendContactCard(
     openKfId: string,
@@ -186,6 +193,24 @@ export class KfReplyActionsService {
     } catch (err: any) {
       this.logger.warn(`转接话术发送失败（转接已完成，不阻断）: ${err.message}`);
     }
+    // 升级服务：为客户指定专属服务专员（企微原生配置，非消息下发，故不受转接后
+    // service_state=2/3 的 send_msg 限制）。失败不阻断转接；结果记入下方 internalNote
+    // 便于真机排查（95021 = 该专员未在企微「微信客服 → 升级服务」中配置）
+    let upgradeNote = 'skip';
+    if (target.servicerUserid) {
+      try {
+        await this.kfApiService.upgradeService(
+          openKfId,
+          externalUserId,
+          target.servicerUserid,
+          this.settings.get('KF_UPGRADE_WORDING'),
+        );
+        upgradeNote = 'ok';
+      } catch (err: any) {
+        upgradeNote = `fail(${String(err?.message ?? err).slice(0, 60)})`;
+        this.logger.warn(`升级服务设置失败（不阻断转接）: ${err?.message}`);
+      }
+    }
     this.logger.log(
       `已转人工: externalUserId=${externalUserId}, reason=${opts.reason}, servicer=${target.servicerUserid ?? 'pool'}`,
     );
@@ -206,7 +231,7 @@ export class KfReplyActionsService {
         aiIntentLevel: opts.aiIntentLevel as any,
         aiConfidence: opts.confidence,
         escalationReason: opts.reason,
-        internalNote: `升级转接: reason=${target.reason}, servicer=${target.servicerUserid ?? 'pool'}, transOk=${transOk}`,
+        internalNote: `升级转接: reason=${target.reason}, servicer=${target.servicerUserid ?? 'pool'}, transOk=${transOk}, upgrade=${upgradeNote}`,
       },
     });
 

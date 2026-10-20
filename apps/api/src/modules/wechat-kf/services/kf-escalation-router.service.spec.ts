@@ -148,7 +148,7 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
     const { service, kfApiService } = createService({
       ownerEmployee: EMP_OWNER,
       skillEmployees: [EMP_SKILL],
-      servicerList: [{ userid: 'zhang_owner', status: 1 }],
+      servicerList: [{ userid: 'zhang_owner', status: 0 }],
     });
     const { target, transOk, transState } = await run(service);
 
@@ -164,7 +164,7 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
     const { service } = createService({
       ownerEmployee: { ...EMP_OWNER, isActive: false },
       skillEmployees: [EMP_SKILL],
-      servicerList: [{ userid: 'li_skill', status: 1 }],
+      servicerList: [{ userid: 'li_skill', status: 0 }],
     });
     const { target } = await run(service);
 
@@ -176,7 +176,7 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
     const { service } = createService({
       skillEmployees: [],
       defaultEmployee: { id: 'emp_default', name: '默认接待', wecomUserid: 'servicer_default' },
-      servicerList: [{ userid: 'servicer_default', status: 1 }],
+      servicerList: [{ userid: 'servicer_default', status: 0 }],
     });
     const { target } = await run(service);
 
@@ -185,10 +185,10 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
     expect(target.employee?.id).toBe('emp_default');
   });
 
-  it('默认人停止接待（status=0）→ POOL 回落 trans(2)，活码仍指向默认人', async () => {
+  it('默认人停止接待（status=1）→ POOL 回落 trans(2)，活码仍指向默认人', async () => {
     const { service, kfApiService } = createService({
       skillEmployees: [],
-      servicerList: [{ userid: 'servicer_default', status: 0 }],
+      servicerList: [{ userid: 'servicer_default', status: 1 }],
     });
     const { target, transOk, transState } = await run(service);
 
@@ -214,7 +214,7 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
   it('指定人 trans(3) 失败 → 降级 trans(2) 待接入池', async () => {
     const { service, kfApiService } = createService({
       ownerEmployee: EMP_OWNER,
-      servicerList: [{ userid: 'zhang_owner', status: 1 }],
+      servicerList: [{ userid: 'zhang_owner', status: 0 }],
     });
     kfApiService.transKfServiceState
       .mockRejectedValueOnce(new Error('95014 not activated'))
@@ -231,7 +231,7 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
   it('skills 容错：中英文逗号/顿号/空白混排均可命中', async () => {
     const { service } = createService({
       skillEmployees: [{ ...EMP_SKILL, skills: ' 高客单 ，、售后 ；换货 ' }],
-      servicerList: [{ userid: 'li_skill', status: 1 }],
+      servicerList: [{ userid: 'li_skill', status: 0 }],
     });
     const { target } = await run(service);
 
@@ -242,8 +242,8 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
     const { service, prisma } = createService({
       skillEmployees: [EMP_SKILL],
       servicerList: [
-        { userid: 'li_skill', status: 1 },
-        { userid: 'servicer_default', status: 1 },
+        { userid: 'li_skill', status: 0 },
+        { userid: 'servicer_default', status: 0 },
       ],
     });
     const { target } = await run(service, 'UNKNOWN');

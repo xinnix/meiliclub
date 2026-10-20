@@ -123,6 +123,8 @@ export class KfEscalationRouterService {
     const candidates = await this.buildCandidates(contactId, routeIntent);
 
     // 接待状态过滤：service_state/trans 指定接待人要求对方「正在接待」；
+    // 企微 servicer_list 的 status 语义为 0=接待中 / 1=停止接待（与「接待人员状态变更事件」
+    // 的 1/2 取值不同，勿混用）；
     // list 拉取失败 → 跳过过滤按序盲转首个候选（trans 错误兜底），空列表 → 视为均不可接待
     let servicers: Array<{ userid: string; status: number }> | null = null;
     try {
@@ -131,7 +133,7 @@ export class KfEscalationRouterService {
       this.logger.warn(`接待人员列表拉取失败，跳过状态过滤盲转: ${err?.message}`);
     }
     const isReceiving = (userid: string): boolean =>
-      servicers === null || servicers.some((s) => s.userid === userid && s.status === 1);
+      servicers === null || servicers.some((s) => s.userid === userid && s.status === 0);
 
     const picked = candidates.find((c) => isReceiving(c.servicerUserid));
     let target: EscalationTarget = picked

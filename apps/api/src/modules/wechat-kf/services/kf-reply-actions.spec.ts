@@ -199,3 +199,113 @@ describe('KfReplyActionsService.sendOrderCardForOrder 封面选择', () => {
     expect(kfApiService.sendMiniProgram).toHaveBeenCalled();
   });
 });
+
+/**
+ * 升级服务（kf/customer/upgrade_service）：转人工时为客户指定专属专员。
+ * 该接口是配置类操作（非消息下发），不受转接后 service_state=2/3 的 send_msg 限制，
+ * 因此是「转人工后无法再发富媒体」约束下的正确通道。失败必须不阻断转接。
+ */
+function makeEscalationHarness(wording = '') {
+  const kfApiService = {
+    sendMsgOnEvent: vi.fn(async () => undefined),
+    sendText: vi.fn(async () => undefined),
+    upgradeService: vi.fn(async () => undefined),
+  } as any;
+  const settings = {
+    get: vi.fn((k: string) => (k === 'KF_UPGRADE_WORDING' ? wording : '')),
+  } as any;
+  const prisma = {
+    conversationMessage: { create: vi.fn(async () => undefined) },
+    conversationSession: { update: vi.fn(async () => undefined) },
+    contact: { update: vi.fn(async () => undefined) },
+  } as any;
+  const escalationRouter = {
+    transferToHuman: vi.fn(),
+    dispatchHandoff: vi.fn(async () => undefined),
+  } as any;
+  const service = new KfReplyActionsService(
+    kfApiService,
+    settings,
+    prisma,
+    {} as any,
+    {} as any,
+    escalationRouter,
+    {} as any,
+  );
+  // 二维码引导与主链路无关，隔离掉（其自身行为由 kf.route-dispatch.spec.ts 覆盖）
+  vi.spyOn(service, 'maybeSendContactCard').mockResolvedValue(undefined);
+
+  const run = async (target: Record<string, unknown>, transOk = true, transState = 3) => {
+    escalationRouter.transferToHuman.mockResolvedValue({
+      target,
+      transOk,
+      transState,
+      transCode: 'CODE',
+    });
+    await service.escalateAndReply(
+      'wk',
+      'wo',
+      { id: 's1', contactId: 'c1', turnCount: 1, resetAt: null },
+      {
+        reply: '已为您转人工',
+        reason: 'AFTERSALE',
+        routeIntent: 'AFTERSALE' as any,
+        confidence: 0.9,
+      },
+    );
+  };
+  const note = () => prisma.conversationMessage.create.mock.calls[0][0].data.internalNote as string;
+
+  return { service, kfApiService, settings, prisma, escalationRouter, run, note };
+}
+
+const TARGET_ASSIGNED = {
+  servicerUserid: 'xinnix',
+  memberUserid: 'xinnix',
+  employee: null,
+  reason: 'DEFAULT',
+  poolFallback: false,
+};
+const TARGET_POOL = {
+  servicerUserid: null,
+  memberUserid: 'xinnix',
+  employee: null,
+  reason: 'POOL',
+  poolFallback: true,
+};
+
+describe('KfReplyActionsService.escalateAndReply 升级服务', () => {
+  it('指定顾问 → 调 upgrade_service 并透传推荐语，台账记 upgrade=ok', async () => {
+    const h = makeEscalationHarness('你好，我是你的专属服务专员');
+    await h.run(TARGET_ASSIGNED);
+
+    expect(h.kfApiService.upgradeService).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      'xinnix',
+      '你好，我是你的专属服务专员',
+    );
+    expect(h.note()).toContain('upgrade=ok');
+  });
+
+  it('POOL（无指定顾问）→ 不调 upgrade_service，台账记 upgrade=skip', async () => {
+    const h = makeEscalationHarness();
+    await h.run(TARGET_POOL);
+
+    expect(h.kfApiService.upgradeService).not.toHaveBeenCalled();
+    expect(h.note()).toContain('upgrade=skip');
+  });
+
+  it('upgrade_service 报 95021（未在企微配置）→ 不阻断转接，台账留错误码', async () => {
+    const h = makeEscalationHarness();
+    h.kfApiService.upgradeService.mockRejectedValue(new Error('95021 not allow to use api'));
+
+    await h.run(TARGET_ASSIGNED);
+
+    expect(h.note()).toContain('upgrade=fail(95021');
+    // 转接话术与落库不受影响
+    expect(h.kfApiService.sendMsgOnEvent).toHaveBeenCalledWith('CODE', '已为您转人工');
+    expect(h.prisma.conversationSession.update).toHaveBeenCalled();
+    expect(h.prisma.contact.update).toHaveBeenCalled();
+  });
+});
