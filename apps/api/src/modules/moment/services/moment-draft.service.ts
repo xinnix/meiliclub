@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { BaseService } from '../../../common/base.service';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
+import { SettingsService } from '../../settings/settings.service';
 import type { CreateMomentDraftPayload, UpdateMomentDraftPayload } from '@wesale/shared';
 
 /** 仅这两种状态可编辑/删除/再次下发（已提交企微的内容不可变更） */
@@ -13,7 +15,10 @@ const EDITABLE_STATUSES = ['DRAFT', 'FAILED'];
  */
 @Injectable()
 export class MomentDraftService extends BaseService<'momentDraft'> {
-  constructor(prisma: PrismaService) {
+  constructor(
+    prisma: PrismaService,
+    private readonly settings: SettingsService,
+  ) {
     super(prisma, 'momentDraft');
   }
 
@@ -26,12 +31,21 @@ export class MomentDraftService extends BaseService<'momentDraft'> {
     }
   }
 
+  /**
+   * images 入库前剥离本域前缀（DI 注入的是原始 client，不走 extended client 的 file-url 扩展，
+   * 对齐 auth.service updateUserProfile 先例）；外部 URL 原样放行
+   */
+  private normalizeImages(images: string[] | undefined): string[] {
+    const serverUrl = resolveServerUrl(this.settings);
+    return (images ?? []).map((img) => stripFileUrl(img, serverUrl));
+  }
+
   async createDraft(data: CreateMomentDraftPayload, adminId?: string) {
     return this.prisma.momentDraft.create({
       data: {
         title: data.title,
         content: data.content ?? '',
-        images: data.images ?? [],
+        images: this.normalizeImages(data.images),
         purpose: data.purpose ?? null,
         productId: data.productId ?? null,
         receiverUserids: data.receiverUserids ?? [],
@@ -52,7 +66,11 @@ export class MomentDraftService extends BaseService<'momentDraft'> {
     this.assertEditable(draft.status);
     return this.prisma.momentDraft.update({
       where: { id },
-      data: { ...data, updatedById: adminId },
+      data: {
+        ...data,
+        ...(data.images !== undefined ? { images: this.normalizeImages(data.images) } : {}),
+        updatedById: adminId,
+      },
     });
   }
 

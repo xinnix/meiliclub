@@ -6,6 +6,7 @@ import * as path from 'path';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { FileStorageService } from '../../../shared/services/file-storage.service';
+import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 
@@ -249,20 +250,24 @@ export class MomentPublishService {
   }
 
   /**
-   * 读取图片二进制。DB 中 images 经 file-url 扩展为两种形态：
-   * 本地上传 = 相对路径（直接 fs 读，禁止回环请求自身）；OSS = 完整 URL（签名后 fetch）
+   * 读取图片二进制。DB 中 images 为两种形态：
+   * 本地 = 相对路径（本域绝对 URL 先剥域，存量数据兼容），直接 fs 读，禁止回环请求自身；
+   * 外部 = 完整 URL（OSS/企微 CDN），签名后 fetch
    */
   private async readImageBuffer(url: string): Promise<{ buffer: Buffer; filename: string }> {
-    if (/^https?:\/\//i.test(url)) {
-      const signed = await this.fileStorage.getSignedUrl(url);
+    const filePath = stripFileUrl(url, resolveServerUrl(this.settings));
+    if (/^https?:\/\//i.test(filePath)) {
+      const signed = await this.fileStorage.getSignedUrl(filePath);
       const res = await fetch(signed);
-      if (!res.ok) throw new Error(`图片读取失败(HTTP ${res.status}): ${url}`);
+      if (!res.ok) throw new Error(`图片读取失败(HTTP ${res.status}): ${filePath}`);
       const buffer = Buffer.from(await res.arrayBuffer());
-      const filename = decodeURIComponent(new URL(url).pathname.split('/').pop() || 'image.png');
+      const filename = decodeURIComponent(
+        new URL(filePath).pathname.split('/').pop() || 'image.png',
+      );
       return { buffer, filename };
     }
     const uploadPath = this.config.get<string>('UPLOAD_PATH', './uploads') || './uploads';
-    const buffer = await fs.readFile(path.resolve(process.cwd(), uploadPath, url));
-    return { buffer, filename: path.basename(url) };
+    const buffer = await fs.readFile(path.resolve(process.cwd(), uploadPath, filePath));
+    return { buffer, filename: path.basename(filePath) };
   }
 }
