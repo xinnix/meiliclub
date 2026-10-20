@@ -1,7 +1,9 @@
-import { Form, Input } from 'antd';
+import { useEffect, useState } from 'react';
+import { Form, Input, Select } from 'antd';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
+import { trpcClient } from '../../../shared/dataProvider/dataProvider';
 
 const nodeTypeOptions = [
   { value: 'ENTITY', label: '实体（商品知识/成分/禁忌）' },
@@ -58,6 +60,20 @@ const fields: FieldDefinition[] = [
     ),
   },
   {
+    key: 'assetIds',
+    label: '关联素材（可选）',
+    type: 'custom',
+    render: () => (
+      <Form.Item
+        name="assetIds"
+        label="关联素材（可选）"
+        tooltip="在「素材库」上传图片/视频/文档后在此关联；检索命中该条目时，注入段会附「关联素材」行"
+      >
+        <AssetSelect />
+      </Form.Item>
+    ),
+  },
+  {
     key: 'status',
     label: '状态',
     type: 'select',
@@ -76,6 +92,51 @@ const fields: FieldDefinition[] = [
 
 export function KnowledgeForm({ form, isEdit }: FormProps) {
   return <StandardForm form={form} isEdit={isEdit} fields={fields} />;
+}
+
+const ASSET_TYPE_LABELS: Record<string, string> = { IMAGE: '图片', VIDEO: '视频', DOC: '文档' };
+
+/**
+ * 关联素材选择器：数据源为启用中的 ContentAsset（F10 P1 素材库）
+ */
+function AssetSelect(props: { value?: string[]; onChange?: (v: string[]) => void }) {
+  const [options, setOptions] = useState<{ value: string; label: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (trpcClient as any).contentAsset.options
+      .query({})
+      .then((rows: { id: string; type: string; caption?: string | null; assetUrl: string }[]) => {
+        if (cancelled) return;
+        setOptions(
+          rows.map((a) => ({
+            value: a.id,
+            label: `${ASSET_TYPE_LABELS[a.type] ?? a.type}｜${a.caption || a.assetUrl}`,
+          })),
+        );
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <Select
+      mode="multiple"
+      allowClear
+      loading={loading}
+      options={options}
+      value={props.value}
+      onChange={props.onChange}
+      placeholder="选择要关联的素材（先到「素材库」上传）"
+      style={{ width: '100%' }}
+    />
+  );
 }
 
 /**

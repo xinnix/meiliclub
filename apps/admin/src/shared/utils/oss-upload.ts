@@ -13,6 +13,12 @@ export interface UploadResult {
   fileSize: number;
 }
 
+/** 素材上传结果（F10 P1）：额外带回类型与 MIME，供 ContentAsset 落库 */
+export interface AssetUploadResult extends UploadResult {
+  mimeType: string;
+  type: 'IMAGE' | 'VIDEO' | 'DOC';
+}
+
 export type UploadType =
   | 'merchant_logo'
   | 'news_banner'
@@ -110,6 +116,41 @@ export class OSSUploader {
     if (!data?.url) throw new Error('上传响应缺少 url');
 
     return { url: data.url, fileName: file.name, fileSize: file.size };
+  }
+
+  /**
+   * 素材上传（F10 P1 素材库）：图片 / 视频 / 文档
+   *
+   * 始终走服务端中转 POST /api/upload/asset，**不走 OSS 直传**——
+   * 素材的体积/MIME 校验必须在服务端生效（直传可绕过前端校验），
+   * 且目录按类型分流（assets/image|video|doc）只有服务端知道。
+   */
+  static async uploadAsset(file: File): Promise<AssetUploadResult> {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) throw new Error('登录已失效，请重新登录');
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch('/api/upload/asset', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: formData,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.message ?? `上传失败: HTTP ${res.status}`);
+    }
+    const data = json?.data ?? json;
+    if (!data?.url) throw new Error('上传响应缺少 url');
+
+    return {
+      url: data.url,
+      fileName: data.fileName ?? file.name,
+      fileSize: data.fileSize ?? file.size,
+      mimeType: data.mimeType,
+      type: data.type,
+    };
   }
 
   /**

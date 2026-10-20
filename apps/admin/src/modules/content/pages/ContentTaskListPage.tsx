@@ -1,0 +1,322 @@
+import { useState } from 'react';
+import {
+  App as AntApp,
+  Button,
+  Card,
+  Modal,
+  Popconfirm,
+  Space,
+  Spin,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
+import {
+  BulbOutlined,
+  CaretRightOutlined,
+  FileTextOutlined,
+  RobotOutlined,
+} from '@ant-design/icons';
+import type { ColumnType } from 'antd/es/table';
+import { useInvalidate, useList } from '@refinedev/core';
+import {
+  CONTENT_TASK_CHANNELS,
+  CONTENT_TASK_CONTENT_TYPES,
+  CONTENT_TASK_STATUSES,
+} from '@wesale/shared';
+import { StandardListPage } from '../../../shared/components/StandardListPage';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { ContentTaskForm } from '../components/ContentTaskForm';
+import { ContentTaskOutputDrawer } from '../components/ContentTaskOutputDrawer';
+import type { ContentTaskRecord } from '../components/ContentTaskOutputDrawer';
+
+const STATUS_META: Record<string, { color: string; hint?: string }> = {
+  DRAFT: { color: 'default', hint: '待生成文案' },
+  GENERATING: { color: 'processing', hint: 'AI 正在撰写（约 10-30 秒），完成后刷新' },
+  READY: { color: 'success', hint: '产物就绪并已过合规校验，可转朋友圈草稿' },
+  DISTRIBUTING: { color: 'cyan', hint: '已创建朋友圈草稿，待在「朋友圈内容」页下发' },
+  DISTRIBUTED: { color: 'green', hint: '朋友圈发表任务已完成（成员已确认）' },
+  EXPORTED: { color: 'purple', hint: '物料包已导出（P3）' },
+  FAILED: { color: 'error', hint: '生成失败或合规拦截，可重新生成' },
+};
+
+const CHANNEL_COLORS: Record<string, string> = {
+  WECOM_MOMENT: 'green',
+  XIAOHONGSHU: 'red',
+  DOUYIN: 'black',
+  GENERIC: 'default',
+};
+
+interface TopicSuggestion {
+  topic: string;
+  angle: string;
+  evidence: string[];
+}
+
+export function ContentTaskListPage() {
+  const { message } = AntApp.useApp();
+  const invalidate = useInvalidate();
+  const [drawerTask, setDrawerTask] = useState<ContentTaskRecord | null>(null);
+  const [generatingId, setGeneratingId] = useState<string | null>(null);
+  const [topicsOpen, setTopicsOpen] = useState(false);
+  const [topicsLoading, setTopicsLoading] = useState(false);
+  const [topics, setTopics] = useState<TopicSuggestion[]>([]);
+
+  // 负责成员 id → 姓名（列展示用）
+  const { result: employeeResult } = useList({
+    resource: 'employee',
+    pagination: { pageSize: 100 },
+  });
+  const employeeNameById = new Map<string, string>(
+    (employeeResult?.data ?? []).map((e: any) => [e.id, e.name]),
+  );
+
+  function refresh() {
+    invalidate({ resource: 'contentTask', invalidates: ['list'] });
+  }
+
+  async function handleGenerate(record: ContentTaskRecord) {
+    setGeneratingId(record.id);
+    try {
+      await (getTrpcClient() as any).contentTask.generateCopy.mutate({ id: record.id });
+      message.success('文案已生成并通过合规校验，可「产物与分发」转朋友圈草稿');
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '生成失败');
+    } finally {
+      setGeneratingId(null);
+      refresh(); // 成功/失败都落库了状态（FAILED + failReason），统一刷新
+    }
+  }
+
+  async function handleOpenTopics() {
+    setTopicsOpen(true);
+    setTopicsLoading(true);
+    setTopics([]);
+    try {
+      const result: TopicSuggestion[] = await (
+        getTrpcClient() as any
+      ).contentTask.generateTopics.mutate({ data: { channel: 'WECOM_MOMENT' } });
+      setTopics(result);
+      if (result.length === 0) {
+        message.info('暂无客户记忆可用：先让客户画像跑起来（接待/订单会自动累积记忆）');
+      }
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '选题生成失败');
+    } finally {
+      setTopicsLoading(false);
+    }
+  }
+
+  const columns: ColumnType<ContentTaskRecord>[] = [
+    { title: '标题', dataIndex: 'title', key: 'title', width: 160, ellipsis: true },
+    {
+      title: '通道',
+      dataIndex: 'channel',
+      key: 'channel',
+      width: 110,
+      render: (v: string) => (
+        <Tag color={CHANNEL_COLORS[v] ?? 'default'}>
+          {CONTENT_TASK_CHANNELS[v as keyof typeof CONTENT_TASK_CHANNELS]?.label ?? v}
+        </Tag>
+      ),
+    },
+    {
+      title: '类型',
+      dataIndex: 'contentType',
+      key: 'contentType',
+      width: 80,
+      render: (v: string) =>
+        CONTENT_TASK_CONTENT_TYPES[v as keyof typeof CONTENT_TASK_CONTENT_TYPES] ?? v,
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 100,
+      render: (v: string, record) => {
+        const meta = STATUS_META[v] ?? { color: 'default' };
+        return (
+          <Tooltip title={meta.hint ?? record.failReason}>
+            <Tag color={meta.color}>
+              {CONTENT_TASK_STATUSES[v as keyof typeof CONTENT_TASK_STATUSES] ?? v}
+            </Tag>
+          </Tooltip>
+        );
+      },
+    },
+    {
+      title: '产物预览',
+      key: 'output',
+      ellipsis: true,
+      render: (_, record) => {
+        const first = record.output?.variants?.[0];
+        if (first) {
+          return <Typography.Text type="secondary">{first.slice(0, 60)}</Typography.Text>;
+        }
+        if (record.failReason) {
+          return (
+            <Tooltip title={record.failReason}>
+              <Typography.Text type="danger">{record.failReason.slice(0, 40)}</Typography.Text>
+            </Tooltip>
+          );
+        }
+        return '-';
+      },
+    },
+    {
+      title: '合规',
+      dataIndex: 'compliance',
+      key: 'compliance',
+      width: 80,
+      render: (v: ContentTaskRecord['compliance']) =>
+        v === undefined || v === null ? (
+          '-'
+        ) : v.ok ? (
+          <Tag color="success">通过</Tag>
+        ) : (
+          <Tooltip title={`命中：${(v.words ?? []).join('、')}`}>
+            <Tag color="error">拦截</Tag>
+          </Tooltip>
+        ),
+    },
+    {
+      title: '负责成员',
+      dataIndex: 'assigneeId',
+      key: 'assigneeId',
+      width: 100,
+      render: (id: string | null) => (id ? (employeeNameById.get(id) ?? id) : '-'),
+    },
+    {
+      title: '更新时间',
+      dataIndex: 'updatedAt',
+      key: 'updatedAt',
+      width: 150,
+      render: (v: string) => new Date(v).toLocaleString('zh-CN'),
+    },
+  ];
+
+  return (
+    <>
+      <StandardListPage<ContentTaskRecord>
+        resource="contentTask"
+        title="内容任务"
+        columns={columns}
+        formComponent={ContentTaskForm}
+        formWidth={680}
+        showDefaultRowActions
+        searchFields={[{ field: 'search', placeholder: '搜索标题' }]}
+        filterFields={[
+          {
+            field: 'channel',
+            type: 'select',
+            placeholder: '通道',
+            options: Object.entries(CONTENT_TASK_CHANNELS).map(([value, meta]) => ({
+              value,
+              label: meta.label,
+            })),
+          },
+          {
+            field: 'status',
+            type: 'select',
+            placeholder: '状态',
+            options: Object.entries(CONTENT_TASK_STATUSES).map(([value, label]) => ({
+              value,
+              label,
+            })),
+          },
+        ]}
+        permissions={{
+          create: 'content:create',
+          update: 'content:update',
+          delete: 'content:delete',
+        }}
+        specialActions={
+          <Popconfirm
+            title="将聚合客户记忆（仅私域，群体级脱敏）生成内容选题，由 AI 产生一次调用。继续？"
+            onConfirm={handleOpenTopics}
+          >
+            <Button icon={<BulbOutlined />}>AI 选题</Button>
+          </Popconfirm>
+        }
+        renderRowActions={(record) => {
+          const canGenerate = ['DRAFT', 'READY', 'FAILED'].includes(record.status);
+          const canView = (record.output?.variants?.length ?? 0) > 0 || record.status !== 'DRAFT';
+          return (
+            <Space size={8}>
+              {canGenerate && (
+                <Popconfirm
+                  title={
+                    record.status === 'READY'
+                      ? '将重新生成文案并覆盖当前产物，确定？'
+                      : record.status === 'FAILED'
+                        ? '将重新生成（上次失败原因见列表），确定？'
+                        : '生成 3 版文案（含话题标签），生成后需过合规校验。继续？'
+                  }
+                  onConfirm={() => handleGenerate(record)}
+                >
+                  <a>
+                    {generatingId === record.id ? (
+                      <Spin size="small" style={{ marginRight: 4 }} />
+                    ) : (
+                      <RobotOutlined />
+                    )}
+                    {record.status === 'DRAFT' ? '生成文案' : '重新生成'}
+                  </a>
+                </Popconfirm>
+              )}
+              {canView && (
+                <a onClick={() => setDrawerTask(record)}>
+                  <CaretRightOutlined /> 产物与分发
+                </a>
+              )}
+            </Space>
+          );
+        }}
+      />
+      <ContentTaskOutputDrawer
+        task={drawerTask}
+        open={!!drawerTask}
+        onClose={() => setDrawerTask(null)}
+      />
+      <Modal
+        title={
+          <Space>
+            <BulbOutlined />
+            记忆驱动选题（企微朋友圈）
+          </Space>
+        }
+        open={topicsOpen}
+        onCancel={() => setTopicsOpen(false)}
+        footer={
+          <Button icon={<FileTextOutlined />} onClick={handleOpenTopics} loading={topicsLoading}>
+            重新生成
+          </Button>
+        }
+        width={560}
+      >
+        {topicsLoading ? (
+          <div style={{ textAlign: 'center', padding: 32 }}>
+            <Spin tip="正在聚合客户记忆生成选题…" />
+          </div>
+        ) : (
+          <Space direction="vertical" style={{ width: '100%' }} size={8}>
+            {topics.map((t, i) => (
+              <Card key={i} size="small" title={t.topic}>
+                <Typography.Paragraph style={{ marginBottom: 4 }}>{t.angle}</Typography.Paragraph>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  证据：{(t.evidence ?? []).join('、') || '-'}
+                </Typography.Text>
+              </Card>
+            ))}
+            {!topicsLoading && topics.length === 0 && (
+              <Typography.Text type="secondary">
+                暂无可用选题。客户记忆（偏好/禁忌/周期/场景）会随接待与订单自动累积，积累后在此生成选题，
+                把选题填入新建任务的「主题/目的」即可生成物料。
+              </Typography.Text>
+            )}
+          </Space>
+        )}
+      </Modal>
+    </>
+  );
+}
