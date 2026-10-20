@@ -78,17 +78,18 @@
 
 ### 2.1 In-Scope（V1 范围，标注所属阶段）
 
-| #   | 范围                                                                                                  | 阶段                     |
-| --- | ----------------------------------------------------------------------------------------------------- | ------------------------ |
-| 1   | 微信客服 AI 全自动接待 + AI 建单发小程序卡片逼单                                                      | Phase 1（已运行/进行中） |
-| 2   | 自动引导加企微成员（二维码方案 + 归因回调）                                                           | Phase 2 M1               |
-| 3   | 企微原生侧边栏 Copilot：OAuth2 身份、画像聚合、意图识别、三策略流式生成、一键复制                     | Phase 2 M1-M2            |
-| 4   | 知识库 RAG（pgvector + 关键词双轨）+ Persona/欢迎语配置 DB 化                                         | Phase 2 M3               |
-| 5   | 动态兑换卡/优惠券链接生成（绑定 contactId 的一次性链接）                                              | Phase 2 M4               |
-| 6   | 小程序会员终端：积分查询、订单核销入账、积分/积分+微额支付兑换、成功页企微获客按钮                    | Phase 2.5 M5             |
-| 7   | 生命周期任务引擎：Offset 规则调度 + 侧边栏待办置顶 + AI 跟进话术                                      | Phase 2.5 M6             |
-| 8   | RAG 知识库导入（JSON/Markdown 格式）                                                                  | Phase 2 M3               |
-| 9   | 企微活码获客：admin 生成/管理「联系我」活码（state 渠道参数 + 自动标签 + 归因），投放物料扫码添加好友 | Phase 2 M1               |
+| #   | 范围                                                                                                                 | 阶段                                    |
+| --- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| 1   | 微信客服 AI 全自动接待 + AI 建单发小程序卡片逼单                                                                     | Phase 1（已运行/进行中）                |
+| 2   | 自动引导加企微成员（二维码方案 + 归因回调）                                                                          | Phase 2 M1                              |
+| 3   | 企微原生侧边栏 Copilot：OAuth2 身份、画像聚合、意图识别、三策略流式生成、一键复制                                    | Phase 2 M1-M2                           |
+| 4   | 知识库 RAG（pgvector + 关键词双轨）+ Persona/欢迎语配置 DB 化                                                        | Phase 2 M3                              |
+| 5   | 动态兑换卡/优惠券链接生成（绑定 contactId 的一次性链接）                                                             | Phase 2 M4                              |
+| 6   | 小程序会员终端：积分查询、订单核销入账、积分/积分+微额支付兑换、成功页企微获客按钮                                   | Phase 2.5 M5                            |
+| 7   | 生命周期任务引擎：Offset 规则调度 + 侧边栏待办置顶 + AI 跟进话术                                                     | Phase 2.5 M6                            |
+| 8   | RAG 知识库导入（JSON/Markdown 格式）                                                                                 | Phase 2 M3                              |
+| 9   | 企微活码获客：admin 生成/管理「联系我」活码（state 渠道参数 + 自动标签 + 归因），投放物料扫码添加好友                | Phase 2 M1                              |
+| 10  | AI 内容助手：素材库 + 内容任务 + 文案/图片物料生产，经企微朋友圈人工确认分发；公域平台产出可导出物料包（不自动发布） | AI 内容助手线（计划外轨道，2026-10-19） |
 
 ### 2.2 Out-of-Scope（严格排除）
 
@@ -325,6 +326,37 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 **约束来源**：vision §10（触发→权限→执行→记录）、红线 6（售后转人工，AFTERSALE→open_customer_service）、红线 7（不自动承诺/建单）、N3②（被动接待白名单）
 
+---
+
+### F10 AI 内容助手（2026-10-19 调研立项，计划外新增轨道；P1 素材库 + P2 内容任务 2026-10-20 落地）
+
+**描述**：把已有的上下文资产（知识库 `KnowledgeNode` + 客户记忆 `ContactMemory` + 领域语境 `INDUSTRY_CONTEXT`）转化为**可发的营销物料**，经**企微朋友圈**（唯一官方可用的员工号内容通道，成员手动确认发表）分发；对无发布 API 的公域平台（小红书/抖音/视频号）产出**可导出的人工发布物料包**。整件事抽象为**内容任务**（`ContentTask`）。
+
+**关键行为**：
+
+- **素材库（`ContentAsset`）**：图片/视频/文档的独立实体（**不塞进 `KnowledgeNode`**——vision §4.2 Knowledge 是检索能力层，媒体是素材）；上传通道扩展放行 video；`KnowledgeNode.assetIds` 让知识条目**引用**素材，并在 `formatForPrompt` 命中时附「关联素材」行（避免死字段）
+- **内容任务（`ContentTask`）**：`channel`（WECOM_MOMENT / XIAOHONGSHU / DOUYIN / GENERIC）× `contentType`（COPY / CAROUSEL / SCRIPT）× 状态机（DRAFT → GENERATING → READY → DISTRIBUTING → DISTRIBUTED / EXPORTED / FAILED）；与 `CopilotTask` **同层不同维度**（客户维度 vs 内容维度），不合并
+- **文案生产**：sceneKey `content_copy`（物料文案/脚本/话题标签），prompt 分层复用 `moment-llm` 范式（骨架 → 领域语境 → 知识检索 → 人设）
+- **记忆驱动选题**：sceneKey `content_topics`，聚合 `ContactMemory` 产出**客户群体高频关注点**选题（非用个体记忆生成公开内容）——**仅限私域通道**
+- **图片合成**：admin 前端 HTML 模板渲染（零服务端依赖），产物走既有上传通道；OSS `x-oss-process` 做裁剪/水印/压缩后处理
+- **分发**：`WECOM_MOMENT` 通道**生成阶段只创建 `MomentDraft` 草稿**，下发（`add_moment_task`）由运营在 admin 手动触发并经理企微客户端确认；公域通道产出物料包（文案 + 图片 + 话题标签）供一键导出/复制
+
+**约束**：
+
+- **P1 不可绕过**：禁止任何「生成即下发」路径；朋友圈发表始终由成员在企微客户端确认
+- **红线 3**：朋友圈达及员工全部客户，**本质是广播式触达**，不得以「公开内容非定向触达」豁免——分发前须过 `ContactMemory.AUTHORIZATION`（可联系时段/频率上限）闸门（该字段此前零消费点，本功能补上；默认宽松 + 可关）
+- **红线 10**：核心指标仅「内容采纳率」（对齐北极星）；产出量/确认率/选题命中率**只作运营观察，不进考核**；不用曝光量/播放量/涨粉数
+- **数据隔离（红线级）**：**公域物料（小红书/抖音）一律禁止注入 `ContactMemory`**，只注入商家级资产（知识库 + 领域语境 + 人设/语气风格），按 `channel` 硬隔离（vision §2.2「不是未经授权采集和跨平台滥用数据」）
+- **合规**：产物进 `READY` 前与导出前过广告法禁用词校验（`kf-compliance.service.ts` 词表扩展覆盖内容产物，此前仅覆盖 KF 接待）
+- **AI 生成内容标识**：沿用 mall 助手既有口径（不另造标准），文案交付运营处即带标识，下发链校验已标识；若未来引入 AI 生成图片/视频，须满足显著标识 + 文件元数据隐式标识
+- **范围**：公域内容不在 vision §14 六运营环节内，属计划外轨道扩张；**本期只做「产出物料 + 人工发布」，不承诺自动发布**；不做抖音/小红书/视频号自动发布（含 CDP 直驱）、企微群发、`AgentTrigger` 发送类动作
+
+**验收**：素材上传（含视频）入库可复用；知识条目可关联素材且检索命中时注入段体现；记忆聚合选题可用；内容任务生成文案→合成图片→过合规与频率闸门→下发朋友圈→成员客户端确认发表；公域物料包可导出且**不含任何客户记忆内容**；全仓无绕过人工确认的自动发表路径。
+
+**约束来源**：vision §1 红线 3/7/8/10、§2.2 非目标、§4.1 四层归位、§14 六运营环节、§23 六元组；PRD §1.4 P1、§六 N3；平台官方文档（企微 `add_moment_task`、抖音开放平台发布能力规范、小红书开放平台 Scope）
+
+---
+
 ## 五、数据模型（目标态）
 
 ### 复用（已存在）
@@ -333,19 +365,21 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 ### 新增 / 变更
 
-| 模型                               | 变更类型 | 关键字段/说明                                                                                                                                                                                                                                                                                     |
-| ---------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Contact`                          | 变更     | +`userId`（OneID 关联）、+`metadata Jsonb`（公域订单属性）、+`pointsBalance`、+`tags Jsonb`（渠道/自动标签，企微原生标签双写）                                                                                                                                                                    |
-| `PointsLedger`                     | 新增     | 积分流水：contactId / delta / reason / refOrderId / 幂等键                                                                                                                                                                                                                                        |
-| `KnowledgeNode`                    | 新增     | nodeType（ENTITY/POLICY/RECO）/ title / content / embedding（pgvector）/ metadata                                                                                                                                                                                                                 |
-| `CopilotTask`                      | 新增     | contactId / assigneeId（派单归属销售）/ handledBy（实际处理人）/ taskType / status / sourceType+sourceId（触发源幂等键）/ title / payload Jsonb / triggerAt（10-06 泛化）                                                                                                                         |
-| `Contact.ownerEmployeeId`          | 新增     | 归属销售 FK→Employee（admin 手工维护，任务派单依据，10-06）                                                                                                                                                                                                                                       |
-| `Setting`                          | 新增     | 店铺名/logo/欢迎语/Persona prompt 模板（KV 或单行 JSONB）                                                                                                                                                                                                                                         |
-| `LiveCode`                         | 新增     | 活码：name / state 短码 / contactWayConfigId / qrUrl / memberUserids / autoTags Jsonb / status                                                                                                                                                                                                    |
-| 兑换订单                           | ✅ 已定  | 复用 Order：`POINTS_REDEEM`（09-21）/ `COUPON_REDEEM`（09-23）+ `CouponTemplate`/`Coupon`（兑换卡，09-23）                                                                                                                                                                                        |
-| 枚举扩展                           | 变更     | `IntentLevel` 对齐 F4.3 意图分类；`OrderSource` 已扩展 `COUPON_REDEEM`                                                                                                                                                                                                                            |
-| `AgentPipeline`                    | 新增     | 接待管线（2026-10-10）：sceneKey unique（v1 仅 kf_reception）/ steps Json（shared `KfPipelineDocSchema` 封闭步骤集+结构不变式）/ version 乐观锁 / enabled；管线=流程结构，与 AgentProfile（LLM 身份/人设）经 sceneKey 正交关联                                                                    |
-| **V2 实体（vision 对齐，未实现）** | 规划     | `Consent`（授权 scope/撤回）、`Event`（统一事件流，✅ 2026-10-14）、~~`Memory`（✅ 2026-10-18 已落地 `ContactMemory`，见「愿景对齐」表）~~、`IntentRecord`（长期意图+证据+有效期）、`AgentRun`（编排审计，✅ 2026-10-12）——实体定义详见 `docs/dev/system-spec.md`（承接 vision §4.2 术语表 / §6） |
+| 模型                               | 变更类型 | 关键字段/说明                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Contact`                          | 变更     | +`userId`（OneID 关联）、+`metadata Jsonb`（公域订单属性）、+`pointsBalance`、+`tags Jsonb`（渠道/自动标签，企微原生标签双写）                                                                                                                                                                                                                                           |
+| `PointsLedger`                     | 新增     | 积分流水：contactId / delta / reason / refOrderId / 幂等键                                                                                                                                                                                                                                                                                                               |
+| `KnowledgeNode`                    | 新增     | nodeType（ENTITY/POLICY/RECO）/ title / content / embedding（pgvector）/ metadata                                                                                                                                                                                                                                                                                        |
+| `CopilotTask`                      | 新增     | contactId / assigneeId（派单归属销售）/ handledBy（实际处理人）/ taskType / status / sourceType+sourceId（触发源幂等键）/ title / payload Jsonb / triggerAt（10-06 泛化）                                                                                                                                                                                                |
+| `Contact.ownerEmployeeId`          | 新增     | 归属销售 FK→Employee（admin 手工维护，任务派单依据，10-06）                                                                                                                                                                                                                                                                                                              |
+| `Setting`                          | 新增     | 店铺名/logo/欢迎语/Persona prompt 模板（KV 或单行 JSONB）                                                                                                                                                                                                                                                                                                                |
+| `LiveCode`                         | 新增     | 活码：name / state 短码 / contactWayConfigId / qrUrl / memberUserids / autoTags Jsonb / status                                                                                                                                                                                                                                                                           |
+| 兑换订单                           | ✅ 已定  | 复用 Order：`POINTS_REDEEM`（09-21）/ `COUPON_REDEEM`（09-23）+ `CouponTemplate`/`Coupon`（兑换卡，09-23）                                                                                                                                                                                                                                                               |
+| 枚举扩展                           | 变更     | `IntentLevel` 对齐 F4.3 意图分类；`OrderSource` 已扩展 `COUPON_REDEEM`                                                                                                                                                                                                                                                                                                   |
+| `AgentPipeline`                    | 新增     | 接待管线（2026-10-10）：sceneKey unique（v1 仅 kf_reception）/ steps Json（shared `KfPipelineDocSchema` 封闭步骤集+结构不变式）/ version 乐观锁 / enabled；管线=流程结构，与 AgentProfile（LLM 身份/人设）经 sceneKey 正交关联                                                                                                                                           |
+| `ContentAsset`                     | 新增     | 素材库（F10，2026-10-19 立项）：type（IMAGE/VIDEO/DOC）/ source（UPLOAD/GENERATED/PRODUCT）/ url（相对路径，须入 `FILE_URL_FIELDS` 白名单）/ mimeType / size / caption / ownerType+ownerId / status；`KnowledgeNode.assetIds String[]` 反向引用（消费点 = admin 关联 + `formatForPrompt` 附「关联素材」行）                                                              |
+| `ContentTask`                      | 新增     | 内容生产作业（F10）：channel（WECOM_MOMENT/XIAOHONGSHU/DOUYIN/GENERIC）/ contentType（COPY/CAROUSEL/SCRIPT）/ status（DRAFT→GENERATING→READY→DISTRIBUTING→DISTRIBUTED/EXPORTED/FAILED）/ brief / output Json / assetIds / generatedAssetIds / assigneeId / sourceType+sourceId（幂等键）/ publishRef Json；与 `CopilotTask` 同层不同维度（客户维度 vs 内容维度），不合并 |
+| **V2 实体（vision 对齐，未实现）** | 规划     | `Consent`（授权 scope/撤回）、`Event`（统一事件流，✅ 2026-10-14）、~~`Memory`（✅ 2026-10-18 已落地 `ContactMemory`，见「愿景对齐」表）~~、`IntentRecord`（长期意图+证据+有效期）、`AgentRun`（编排审计，✅ 2026-10-12）——实体定义详见 `docs/dev/system-spec.md`（承接 vision §4.2 术语表 / §6）                                                                        |
 
 > PRD v1.0 草图中的 `tenant_id` 不建（P3）。所有枚举遵循 `infra/database/CLAUDE.md` 规范（Prisma enum + `/enum-sync`）。
 
@@ -353,14 +387,14 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 ## 六、非功能需求
 
-| #   | 类别       | 要求                                                                                                                                                                                                                                                                                                               |
-| --- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| N1  | 延迟       | 侧边栏点击「分析」后 TTFT ≤1.5s；三策略完整生成 ≤4.0s（流式 + 3 策略并行）                                                                                                                                                                                                                                         |
-| N2  | 数据安全   | 全链路 HTTPS；手机号/详细地址 AES-256 列级加密；不向 LLM API 传输明文手机号与真实姓名                                                                                                                                                                                                                              |
-| N3  | 风控红线   | ① 侧边栏发送仅能由销售逐条手动触发并经企微客户端确认（`sendChatMessage`），严禁静默/定时/批量自动发送（P1，硬编码）；② 全自动消息仅存在于两类被动接待通道：KF 客服自动回复，与小程序商城 AI 助手（仅响应本端用户主动提问，不主动发起会话、不主动触达、不自动建单）；③ 加好友欢迎语等自动消息仅使用企微官方原生能力 |
-| N4  | 身份与权限 | 三类身份（Admin 全量 / User 仅自己 / Member 仅接待客户画像与话术）；Member JWT 短时效                                                                                                                                                                                                                              |
-| N5  | 部署       | 单实例 docker-compose；Postgres + pgvector 扩展；迁移走容器 entrypoint `prisma migrate deploy`                                                                                                                                                                                                                     |
-| N6  | 幂等       | 支付回调、积分入账、核销、任务生成均幂等                                                                                                                                                                                                                                                                           |
+| #   | 类别       | 要求                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | 延迟       | 侧边栏点击「分析」后 TTFT ≤1.5s；三策略完整生成 ≤4.0s（流式 + 3 策略并行）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| N2  | 数据安全   | 全链路 HTTPS；手机号/详细地址 AES-256 列级加密；不向 LLM API 传输明文手机号与真实姓名                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| N3  | 风控红线   | ① 侧边栏发送仅能由销售逐条手动触发并经企微客户端确认（`sendChatMessage`），严禁静默/定时/批量自动发送（P1，硬编码）；② 全自动消息仅存在于两类被动接待通道：KF 客服自动回复，与小程序商城 AI 助手（仅响应本端用户主动提问，不主动发起会话、不主动触达、不自动建单）；③ 加好友欢迎语等自动消息仅使用企微官方原生能力；④ 内容分发（F10）同为人工确认：生成只产草稿，朋友圈下发（`add_moment_task`）必须运营手动触发并经成员企微客户端确认，**不存在生成即下发路径**；产物进 `READY` 前与公域导出前过广告法合规校验（`kf-compliance` 词表扩展覆盖内容产物），且**公域物料（小红书/抖音）一律禁止注入 `ContactMemory`**（按 channel 硬隔离）；AI 生成内容标识沿用 mall 助手既有口径（F9），交付运营处即带标识 |
+| N4  | 身份与权限 | 三类身份（Admin 全量 / User 仅自己 / Member 仅接待客户画像与话术）；Member JWT 短时效                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| N5  | 部署       | 单实例 docker-compose；Postgres + pgvector 扩展；迁移走容器 entrypoint `prisma migrate deploy`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| N6  | 幂等       | 支付回调、积分入账、核销、任务生成均幂等                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ---
 
