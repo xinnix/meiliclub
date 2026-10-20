@@ -1,12 +1,12 @@
 ---
 name: promo-video
-description: 为特定博主/商家定制推介视频的完整流程：从扒抖音主页做作品与人设分析，到 8 拍旁白文案、单镜画布、TTS 配音、渲染对位验证、封面与小程序效果图。触发方式：/promo-video、「分析这个抖音博主/扒主页/人设分析/作品特点」「给 XX 做推介视频/推广视频/定制片」「改造一个新推广视频」「出视频封面」「生成小程序首页效果图」「加旁白/换配音/重渲视频」，以及任何涉及 docs/marketing/intro-video/（narration、slides、render 脚本）的操作。
+description: 为特定博主/商家定制推介视频的完整流程：从扒抖音主页做作品与人设分析，到 8 拍旁白文案、单镜画布、TTS 配音、渲染对位验证、封面与小程序效果图。触发方式：/promo-video、「分析这个抖音博主/扒主页/人设分析/作品特点」「给 XX 做推介视频/推广视频/定制片」「改造一个新推广视频」「出视频封面」「生成小程序首页效果图」「加旁白/换配音/重渲视频」，以及任何涉及 docs/marketing/（intro-video 自有主版本或各客户目录的 narration、slides、render 脚本）的操作。
 ---
 
 # promo-video · 定制推介视频管线
 
 为一位被推广对象（博主/商家）产出：**博主扒号与人设分析 → 定制推介视频（8 拍单镜画布 + 旁白对位）→ 封面 → 配套效果图**。
-管线真源在 `docs/marketing/intro-video/`（v4 单镜画布是骨架，v5/v6 是两个完整先例）。
+管线真源在 `docs/marketing/intro-video/`（**自有主版本**，v1–v4 + 共享管线 capture4.mjs/bgm/img4，主版本从 v4 起继续升级）。客户定制版各归一个目录，自带 narration/slides/render 脚本/音频/成片：`chenmo-jiuhao/`（v5 沉默就好）、`meihao-club/`（v6 古力饭饭）、`laoliu-club/`（v7 皮肤精老刘）；客户 render 脚本经 `../intro-video` 复用主管线。
 
 ## 开工前先读
 
@@ -36,11 +36,11 @@ description: 为特定博主/商家定制推介视频的完整流程：从扒抖
 
 ### 4. 文案 SSOT
 
-`docs/marketing/intro-video/narration-vN.md`，四段式格式见 copywriting.md。用户逐句反馈改稿时：**只改 SSOT 不动音视频**，等终稿确认后一次性重生成受影响段并重渲。每次修订记 `vN.M 修订记录`（旧句→新句+原因）。
+客户定制落 `docs/marketing/<客户>/narration-vN.md`（自有主版本落 `docs/marketing/intro-video/`），四段式格式见 copywriting.md。用户逐句反馈改稿时：**只改 SSOT 不动音视频**，等终稿确认后一次性重生成受影响段并重渲。每次修订记 `vN.M 修订记录`（旧句→新句+原因）。
 
 ### 5. 画布皮肤
 
-`cp -r slides(N-1) slidesN/`，按替换清单改 `continuum.html` 文案（唯一字符串用 Edit，逐处确认）。注意：
+在客户目录内 `cp -r` 骨架画布（`../intro-video/slides4/` 或上一版皮肤）为 `slidesN/`，并 `cp -r ../intro-video/assets/img4 assets/`（slides 引用 `../assets/img4/` 三张截图）。按替换清单改 `continuum.html` 文案（唯一字符串用 Edit，逐处确认）。注意：
 
 - 口播关键句与屏显大标题**逐字一致**（用户盯画面听口播会挑错位）
 - 换旁白后核对：拍内最大动画延迟 ≤ 该拍节拍时长 − 0.8s
@@ -52,7 +52,7 @@ description: 为特定博主/商家定制推介视频的完整流程：从扒抖
 
 ### 7. 渲染
 
-复制上一版 `render-v*-quick.sh` 改四处：音频前缀、slides 目录、TMP 目录、OUT 文件名。运行前确认 `/tmp/video-tools` 依赖在（坑见 pipeline.md）。
+复制上一版 `render-v*-quick.sh` 到客户目录改四处：音频前缀、slides 目录、TMP 目录、OUT 文件名（`MAIN=../intro-video` 指向主管线，不用改）。运行前确认 `/tmp/video-tools` 依赖在（坑见 pipeline.md）。
 
 ### 8. 验证（不可省，两道都要）
 

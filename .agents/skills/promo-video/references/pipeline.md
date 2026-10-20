@@ -22,20 +22,20 @@
 ## 婷婷速渲 8 段
 
 ```bash
-cd docs/marketing/intro-video
+cd docs/marketing/<客户目录>   # 自有主版本在 intro-video/
 for i in 1..8: say -v Tingting -r 178 -o assets/narrN-$i.aiff "<第 $i 段文案（去 SSML、去书名号）>"
 ```
 
 ## 渲染脚本要改的四处
 
-复制 `render-v(N-1)-quick.sh` → `render-vN-quick.sh`：
+从上一版客户目录（或 `intro-video/`）复制 `render-v*-quick.sh` → 本客户目录 `render-vN-quick.sh`（脚本内 `MAIN=../intro-video` 指向主管线，保持不动）：
 
 1. 音频前缀 `narr(N-1)-` → `narrN-`（narr_file 函数内）
 2. `SLIDES_DIR=...slides(N-1)` → `slidesN`
 3. `TMP=assets/tmp(N-1)` → `tmpN`
 4. `OUT=remo-intro-for-<对象>-quick.mp4`；正式版用 `OUT=remo-intro-for-<对象>-vN.mp4 ./render-vN-quick.sh`
 
-脚本逻辑（不用重写，理解即可）：旁白时长 + 0.7s 呼吸 = 节拍时长 → 生成 `?d=总秒数&t=各拍起点` → capture4.mjs 逐帧截 15360px 长画布 → 拼视频 → 旁白按节拍起点 adelay(+0.35s) 混音 → BGM 循环 + sidechain 闪避（`BGM_VOL=0.4`，暖叙事用 assets/bgm.mp3，勿用 bgm-energetic.mp3）。
+脚本逻辑（不用重写，理解即可）：旁白时长 + 0.7s 呼吸 = 节拍时长 → 生成 `?d=总秒数&t=各拍起点` → capture4.mjs 逐帧截 15360px 长画布 → 拼视频 → 旁白按节拍起点 adelay(+0.35s) 混音 → BGM 循环 + sidechain 闪避（`BGM_VOL=0.4`，暖叙事用主目录 bgm.mp3——脚本已带 `../intro-video/assets/bgm.mp3` 回退，勿用 bgm-energetic.mp3）。
 
 ## 对位验证
 
