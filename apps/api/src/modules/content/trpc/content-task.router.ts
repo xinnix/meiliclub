@@ -1,0 +1,120 @@
+import { z } from 'zod';
+import {
+  CreateContentTaskSchema,
+  GenerateContentTopicsInputSchema,
+  SendContentToMomentInputSchema,
+  UpdateContentTaskSchema,
+} from '@wesale/shared';
+import { router, permissionProcedure } from '../../../trpc/trpc';
+import { getContentTaskService } from '../../../trpc/trpc';
+
+const listQuerySchema = z
+  .object({
+    page: z.number().int().positive().optional(),
+    limit: z.number().int().positive().optional(),
+    pageSize: z.number().int().positive().optional(),
+    search: z.string().optional(),
+    where: z.any().optional(),
+    orderBy: z.any().optional(),
+  })
+  .optional();
+
+/**
+ * 内容任务（F10 P2）：CRUD + 生成/选题/转草稿/分发同步。
+ * 状态流转只走动作（generateCopy/sendToMoment/syncDistribution），不经 update 直改状态机。
+ * 红线：sendToMoment 仅创建 MomentDraft 草稿，add_moment_task 下发在 moment 页手动触发。
+ */
+export const contentTaskRouter = router({
+  getMany: permissionProcedure('content', 'read')
+    .input(listQuerySchema)
+    .query(async ({ ctx, input }) => {
+      const page = input?.page ?? 1;
+      const pageSize = input?.limit ?? input?.pageSize ?? 10;
+
+      const where: any = input?.where && typeof input.where === 'object' ? { ...input.where } : {};
+      const search =
+        input?.search ?? (typeof where.search === 'string' ? where.search : where.search?.contains);
+      delete where.search;
+      where.deletedAt = null;
+      if (search) {
+        where.title = { contains: search, mode: 'insensitive' };
+      }
+
+      const [items, total] = await Promise.all([
+        ctx.prisma.contentTask.findMany({
+          where,
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+          orderBy: input?.orderBy || [{ createdAt: 'desc' }],
+        }),
+        ctx.prisma.contentTask.count({ where }),
+      ]);
+      return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+    }),
+
+  getOne: permissionProcedure('content', 'read')
+    .input(z.object({ id: z.string() }))
+    .query(async ({ ctx, input }) => {
+      return ctx.prisma.contentTask.findFirst({ where: { id: input.id, deletedAt: null } });
+    }),
+
+  create: permissionProcedure('content', 'create')
+    .input(z.object({ data: CreateContentTaskSchema }))
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().create(input.data, ctx.user?.id);
+    }),
+
+  update: permissionProcedure('content', 'update')
+    .input(z.object({ id: z.string(), data: UpdateContentTaskSchema }))
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().update(input.id, input.data, ctx.user?.id);
+    }),
+
+  delete: permissionProcedure('content', 'delete')
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().remove(input.id, ctx.user?.id);
+    }),
+
+  deleteMany: permissionProcedure('content', 'delete')
+    .input(z.object({ ids: z.array(z.string()) }))
+    .mutation(async ({ ctx, input }) => {
+      const r = await ctx.prisma.contentTask.updateMany({
+        where: { id: { in: input.ids }, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      return { count: r.count };
+    }),
+
+  /** AI 生成物料文案：任务状态机 DRAFT/READY/FAILED → GENERATING → READY/FAILED（brief 以任务落库值为准） */
+  generateCopy: permissionProcedure('content', 'update')
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().generateCopy(input.id, ctx.user?.id);
+    }),
+
+  /**
+   * 记忆驱动选题（仅私域通道；公域 channel 硬拒在服务层）。
+   * 建议即时返回不落库，运营点选回填 brief。
+   */
+  generateTopics: permissionProcedure('content', 'update')
+    .input(z.object({ data: GenerateContentTopicsInputSchema }))
+    .mutation(async ({ input }) => {
+      return getContentTaskService().generateTopics(input.data.channel);
+    }),
+
+  /** 转朋友圈草稿（闸门四项；仅建草稿不下发，content:publish 单独授权） */
+  sendToMoment: permissionProcedure('content', 'publish')
+    .input(z.object({ id: z.string(), data: SendContentToMomentInputSchema.optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const data = input.data ?? { variantIndex: 0 };
+      return getContentTaskService().sendToMoment(input.id, data, ctx.user?.id);
+    }),
+
+  /** 拉取关联朋友圈草稿状态推进任务（DISTRIBUTING → DISTRIBUTED / 自愈回 READY） */
+  syncDistribution: permissionProcedure('content', 'read')
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ input }) => {
+      return getContentTaskService().syncDistribution(input.id);
+    }),
+});

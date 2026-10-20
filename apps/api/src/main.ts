@@ -36,6 +36,7 @@ import {
   setMomentDraftService,
   setMomentLlmService,
   setMomentPublishService,
+  setContentTaskService,
   setRedisService,
   setKnowledgeService,
   setCopilotTaskService,
@@ -51,6 +52,7 @@ import { LiveCodeService } from './modules/livecode/services/livecode.service';
 import { MomentDraftService } from './modules/moment/services/moment-draft.service';
 import { MomentLlmService } from './modules/moment/services/moment-llm.service';
 import { MomentPublishService } from './modules/moment/services/moment-publish.service';
+import { ContentTaskService } from './modules/content/services/content-task.service';
 import { RedisService } from './shared/services/redis.service';
 import { KnowledgeService } from './modules/knowledge/services/knowledge.service';
 import { CopilotTaskService } from './modules/task/services/copilot-task.service';
@@ -182,6 +184,7 @@ async function bootstrap() {
   setMomentDraftService(app.get(MomentDraftService));
   setMomentLlmService(app.get(MomentLlmService));
   setMomentPublishService(app.get(MomentPublishService));
+  setContentTaskService(app.get(ContentTaskService));
   setRedisService(app.get(RedisService));
   setKnowledgeService(app.get(KnowledgeService));
   setCopilotTaskService(app.get(CopilotTaskService));

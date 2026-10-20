@@ -246,7 +246,9 @@ class LocalStorageStrategy implements IFileStorage {
   }
 
   async getSignedUrl(filePath: string): Promise<string> {
-    // 本地文件直接返回路径
+    // 绝对 URL 原样放行（与 OSS 策略对称），否则会拼出 `/https://...` 导致 fetch 报
+    // "Failed to parse URL"；本地相对路径返回给前端拼域名用的相对地址
+    if (/^https?:\/\//i.test(filePath)) return filePath;
     return `/${filePath}`;
   }
 

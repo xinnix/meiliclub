@@ -8,12 +8,15 @@ import { KnowledgeService, parseKnowledgeMarkdown } from './knowledge.service';
 
 type MockNode = Record<string, unknown> & { title: string; content: string };
 
-function makeDeps(nodes: MockNode[]) {
+function makeDeps(nodes: MockNode[], assets: Record<string, unknown>[] = []) {
   const prisma = {
     knowledgeNode: {
       findMany: vi.fn().mockResolvedValue(nodes),
       findUnique: vi.fn().mockResolvedValue(null),
       update: vi.fn().mockResolvedValue({}),
+    },
+    contentAsset: {
+      findMany: vi.fn().mockResolvedValue(assets),
     },
   };
   const embedding = {
@@ -86,6 +89,72 @@ describe('KnowledgeService sourceUrl 贯通', () => {
     const { service } = makeDeps([]);
     expect(await service.retrieve('')).toEqual([]);
     expect(await service.retrieve('退货')).toEqual([]);
+  });
+});
+
+describe('KnowledgeService 关联素材（F10 P1）', () => {
+  beforeEach(() => vi.restoreAllMocks());
+
+  const ASSET = {
+    id: 'asset1',
+    type: 'IMAGE',
+    caption: '产品使用步骤图',
+    assetUrl: 'assets/image/steps.png',
+  };
+
+  it('retrieve 按 assetIds 带出素材（相对路径拼装为完整 URL）', async () => {
+    const { service, prisma } = makeDeps([{ ...BASE_NODE, assetIds: ['asset1'] }], [ASSET]);
+    const hits = await service.retrieve('退货政策是什么');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].assets).toHaveLength(1);
+    expect(hits[0].assets?.[0]).toMatchObject({ type: 'IMAGE', caption: '产品使用步骤图' });
+    expect(hits[0].assets?.[0].url).toMatch(/assets\/image\/steps\.png$/);
+    expect(prisma.contentAsset.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('无 assetIds → 不查素材表，命中无 assets（既有消费方零感知）', async () => {
+    const { service, prisma } = makeDeps([{ ...BASE_NODE }]);
+    const hits = await service.retrieve('退货政策是什么');
+    expect(hits[0].assets).toEqual([]);
+    expect(prisma.contentAsset.findMany).not.toHaveBeenCalled();
+  });
+
+  it('formatForPrompt：有素材 → 行尾附「关联素材」；无素材 → 输出与既有格式一致', () => {
+    const { service } = makeDeps([]);
+    const withAssets = service.formatForPrompt([
+      {
+        nodeType: 'ENTITY',
+        title: '精华液 A',
+        content: '主打烟酰胺',
+        assets: [
+          { type: 'IMAGE', caption: '使用步骤图', url: 'https://cdn.example.com/steps.png' },
+        ],
+        score: 0.9,
+      },
+    ]);
+    expect(withAssets).toContain(
+      '（关联素材: 图片「使用步骤图」https://cdn.example.com/steps.png）',
+    );
+
+    const withoutAssets = service.formatForPrompt([
+      { nodeType: 'ENTITY', title: '精华液 A', content: '主打烟酰胺', assets: [], score: 0.9 },
+    ]);
+    expect(withoutAssets).not.toContain('关联素材');
+  });
+
+  it('素材已删（查不到）→ 静默跳过，不产生空的关联素材行', async () => {
+    const { service } = makeDeps([{ ...BASE_NODE, assetIds: ['gone'] }], []);
+    const hits = await service.retrieve('退货政策是什么');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].assets).toEqual([]);
+  });
+
+  it('素材查询异常 → 检索仍返回命中（只丢关联素材行）', async () => {
+    const { service, prisma } = makeDeps([{ ...BASE_NODE, assetIds: ['asset1'] }]);
+    prisma.contentAsset.findMany.mockRejectedValue(new Error('db down'));
+    const hits = await service.retrieve('退货政策是什么');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].assets).toEqual([]);
   });
 });
 

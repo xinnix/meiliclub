@@ -16,6 +16,7 @@ import { LiveCodeService } from '../modules/livecode/services/livecode.service';
 import { MomentDraftService } from '../modules/moment/services/moment-draft.service';
 import { MomentLlmService } from '../modules/moment/services/moment-llm.service';
 import { MomentPublishService } from '../modules/moment/services/moment-publish.service';
+import { ContentTaskService } from '../modules/content/services/content-task.service';
 import { RedisService } from '../shared/services/redis.service';
 import { KnowledgeService } from '../modules/knowledge/services/knowledge.service';
 import { StyleTrainingService } from '../modules/style-training/services/style-training.service';
@@ -51,6 +52,7 @@ let customerProfileServiceInstance: CustomerProfileService | null = null;
 let momentDraftServiceInstance: MomentDraftService | null = null;
 let momentLlmServiceInstance: MomentLlmService | null = null;
 let momentPublishServiceInstance: MomentPublishService | null = null;
+let contentTaskServiceInstance: ContentTaskService | null = null;
 let appInstance: INestApplication | null = null;
 
 export const setPrismaService = (prisma: PrismaService) => {
@@ -248,6 +250,19 @@ export const getMomentPublishService = (): MomentPublishService => {
     );
   }
   return momentPublishServiceInstance;
+};
+
+export const setContentTaskService = (service: ContentTaskService) => {
+  contentTaskServiceInstance = service;
+};
+
+export const getContentTaskService = (): ContentTaskService => {
+  if (!contentTaskServiceInstance) {
+    throw new Error(
+      'ContentTaskService 未注册（应在 main.ts 启动时通过 setContentTaskService 注入）',
+    );
+  }
+  return contentTaskServiceInstance;
 };
 
 export const setSettingsService = (service: SettingsService) => {

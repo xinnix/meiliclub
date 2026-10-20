@@ -1,5 +1,38 @@
 import { Injectable } from '@nestjs/common';
 import { FileStorageService } from '../../../shared/services/file-storage.service';
+import { ValidationException } from '../../../core/exceptions';
+
+/** 素材上传规则（F10 P1 素材库）：按 MIME 分流目录与体积上限 */
+const ASSET_RULES = {
+  IMAGE: {
+    dir: 'image',
+    label: '图片',
+    maxSize: 5 * 1024 * 1024,
+    mimes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+    hint: 'JPG、PNG、GIF、WEBP',
+  },
+  VIDEO: {
+    dir: 'video',
+    // 10MB 对齐企微朋友圈视频附件上限（add_moment_task）
+    label: '视频',
+    maxSize: 10 * 1024 * 1024,
+    mimes: ['video/mp4', 'video/mpeg', 'video/quicktime'],
+    hint: 'MP4、MPEG、MOV',
+  },
+  DOC: {
+    dir: 'doc',
+    label: '文档',
+    maxSize: 10 * 1024 * 1024,
+    mimes: [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ],
+    hint: 'PDF、DOC、DOCX',
+  },
+} as const;
+
+type AssetKind = keyof typeof ASSET_RULES;
 
 @Injectable()
 export class UploadService {
@@ -38,5 +71,44 @@ export class UploadService {
       fileName: result.fileName,
       fileSize: result.fileSize,
     };
+  }
+
+  /**
+   * 素材上传（F10 P1）：图片 / 视频 / 文档，按 MIME 推断类型与目录 assets/{kind}
+   */
+  async uploadAssetFile(file: any) {
+    if (!file?.buffer) {
+      throw new ValidationException('未接收到文件');
+    }
+
+    const kind = this.resolveAssetKind(file.mimetype);
+    const rule = ASSET_RULES[kind];
+
+    if (file.size > rule.maxSize) {
+      throw new ValidationException(`${rule.label}大小不能超过 ${rule.maxSize / 1024 / 1024}MB`);
+    }
+
+    const result = await this.fileStorage.upload(file, `assets/${rule.dir}`);
+
+    return {
+      url: result.url,
+      fileName: result.fileName,
+      fileSize: result.fileSize,
+      mimeType: file.mimetype,
+      type: kind,
+    };
+  }
+
+  private resolveAssetKind(mimeType: string): AssetKind {
+    const kind = (Object.keys(ASSET_RULES) as AssetKind[]).find((k) =>
+      (ASSET_RULES[k].mimes as readonly string[]).includes(mimeType),
+    );
+    if (!kind) {
+      const all = (Object.keys(ASSET_RULES) as AssetKind[])
+        .map((k) => `${ASSET_RULES[k].label}（${ASSET_RULES[k].hint}）`)
+        .join('、');
+      throw new ValidationException(`不支持的文件类型，仅支持：${all}`);
+    }
+    return kind;
   }
 }

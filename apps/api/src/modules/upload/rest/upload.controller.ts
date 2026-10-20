@@ -33,4 +33,18 @@ export class UploadController {
       data: result,
     };
   }
+
+  /**
+   * 素材上传（F10 P1 素材库）：图片 / 视频 / 文档，落 assets/{kind} 目录。
+   * 服务端中转而非 OSS 直传——体积与 MIME 校验必须在服务端生效（直传可绕过）。
+   */
+  @Post('asset')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadAsset(@UploadedFile() file: any) {
+    const result = await this.uploadService.uploadAssetFile(file);
+    return {
+      success: true,
+      data: result,
+    };
+  }
 }

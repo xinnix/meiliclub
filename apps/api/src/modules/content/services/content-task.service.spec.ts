@@ -1,0 +1,454 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ContentTaskService, assertTransition } from './content-task.service';
+
+/**
+ * ContentTask 单测（F10 P2 验收）：
+ * - 状态机迁移合法性
+ * - content_copy 出参 .catch() 兜底（非法输出 → FAILED + failReason）
+ * - content_topics 空记忆不炸；公域 channel 注入 ContactMemory 被硬拒
+ * - 分发闸门：超频率上限被拒 / 时段外被拒 / 合规命中拦截 / AI 标识校验
+ * - 转草稿：只建 MomentDraft 草稿（生成 ≠ 下发）
+ */
+
+function buildTask(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 't1',
+    title: '新品上新',
+    channel: 'WECOM_MOMENT',
+    contentType: 'COPY',
+    status: 'DRAFT',
+    brief: '推广新款精华',
+    productId: null,
+    output: null,
+    assetIds: [],
+    assigneeId: null,
+    publishRef: null,
+    failReason: null,
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+/** 排除当前时刻的可发时段窗（保证时段闸门确定性拦截，不受测试运行时间影响） */
+function windowExcludingNow(): string {
+  const now = new Date();
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const fmt = (m: number) =>
+    `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return `${fmt((cur + 1) % 1440)}-${fmt((cur + 2) % 1440)}`;
+}
+
+function createService(
+  overrides: { task?: Record<string, unknown>; settings?: Record<string, string> } = {},
+) {
+  const task = buildTask(overrides.task);
+  const prisma = {
+    contentTask: {
+      findFirst: vi.fn().mockResolvedValue(task),
+      create: vi.fn().mockImplementation(({ data }) => data),
+      update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ ...task, ...data })),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    contactMemory: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    momentDraft: {
+      count: vi.fn().mockResolvedValue(0),
+      findUnique: vi.fn().mockResolvedValue(null),
+    },
+    contentAsset: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    product: { findUnique: vi.fn().mockResolvedValue(null) },
+    employee: { findUnique: vi.fn().mockResolvedValue(null) },
+  };
+  const agentResolver = {
+    resolve: vi.fn().mockResolvedValue({
+      sceneKey: 'content_copy',
+      enabled: true,
+      apiUrl: 'https://llm.example.com',
+      apiKey: 'sk-test',
+      model: 'test-model',
+      llmConfigId: null,
+      temperature: null,
+      thinkingParam: null,
+      personaPrompt: undefined,
+      profile: null,
+      source: 'global',
+    }),
+  };
+  const knowledgeService = {
+    retrieve: vi.fn().mockResolvedValue([]),
+    formatForPrompt: vi.fn().mockReturnValue(''),
+  };
+  const industryContext = { getSection: vi.fn().mockReturnValue(null) };
+  const llmClient = { chatJson: vi.fn().mockResolvedValue('{}') };
+  const settings = {
+    get: (key: string) => overrides.settings?.[key],
+  };
+  const compliance = {
+    check: vi.fn().mockReturnValue({ ok: true }),
+    checkWords: vi.fn().mockReturnValue({ ok: true }),
+  };
+  const momentDraftService = { createDraft: vi.fn().mockResolvedValue({ id: 'draft-1' }) };
+
+  const service = new ContentTaskService(
+    prisma as any,
+    agentResolver as any,
+    knowledgeService as any,
+    industryContext as any,
+    llmClient as any,
+    settings as any,
+    compliance as any,
+    momentDraftService as any,
+  );
+  return { service, prisma, agentResolver, llmClient, compliance, momentDraftService, settings };
+}
+
+// ============================================
+// 状态机
+// ============================================
+
+describe('ContentTask 状态机迁移合法性', () => {
+  it('合法迁移全通过', () => {
+    expect(assertTransition('DRAFT', 'GENERATING')).toBe(true);
+    expect(assertTransition('GENERATING', 'READY')).toBe(true);
+    expect(assertTransition('GENERATING', 'FAILED')).toBe(true);
+    expect(assertTransition('READY', 'GENERATING')).toBe(true);
+    expect(assertTransition('READY', 'DISTRIBUTING')).toBe(true);
+    expect(assertTransition('DISTRIBUTING', 'DISTRIBUTED')).toBe(true);
+    expect(assertTransition('DISTRIBUTING', 'READY')).toBe(true);
+    expect(assertTransition('FAILED', 'GENERATING')).toBe(true);
+  });
+
+  it('非法迁移全拒绝（终态不可出；跳步不可；DISTRIBUTED 不可回退）', () => {
+    expect(assertTransition('DRAFT', 'READY')).toBe(false);
+    expect(assertTransition('DRAFT', 'DISTRIBUTING')).toBe(false);
+    expect(assertTransition('READY', 'DISTRIBUTED')).toBe(false);
+    expect(assertTransition('DISTRIBUTED', 'READY')).toBe(false);
+    expect(assertTransition('DISTRIBUTED', 'GENERATING')).toBe(false);
+    expect(assertTransition('EXPORTED', 'GENERATING')).toBe(false);
+    expect(assertTransition('UNKNOWN', 'READY')).toBe(false);
+  });
+});
+
+// ============================================
+// content_copy 文案生成
+// ============================================
+
+describe('ContentTaskService.generateCopy', () => {
+  let ctx: ReturnType<typeof createService>;
+  beforeEach(() => {
+    ctx = createService();
+  });
+
+  it('LLM 未配置：改状态前快速失败（不进 GENERATING）', async () => {
+    ctx.agentResolver.resolve.mockResolvedValue({ apiUrl: undefined, apiKey: undefined });
+    await expect(ctx.service.generateCopy('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'LLM_NOT_CONFIGURED',
+    });
+    expect(ctx.prisma.contentTask.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('生成成功 → READY + output 带 AI 标识 + compliance.ok', async () => {
+    ctx.llmClient.chatJson.mockResolvedValue(
+      JSON.stringify({
+        variants: ['版本一', '版本二'],
+        hashtags: ['#上新'],
+        imageHint: '白底产品图',
+      }),
+    );
+    const updated: any = await ctx.service.generateCopy('t1', 'a1');
+    expect(updated.status).toBe('READY');
+    expect(updated.output.aiGenerated).toBe(true);
+    expect(updated.output.disclaimer).toContain('人工智能');
+    expect(updated.compliance.ok).toBe(true);
+    expect(updated.failReason).toBeNull();
+  });
+
+  it('出参非法（.catch 收敛后 variants 为空）→ FAILED + 可读 failReason', async () => {
+    ctx.llmClient.chatJson.mockResolvedValue('不是 JSON');
+    await expect(ctx.service.generateCopy('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_COPY_GENERATE_FAILED',
+    });
+    const calls = ctx.prisma.contentTask.update.mock.calls;
+    const update = calls[calls.length - 1][0];
+    expect(update.data.status).toBe('FAILED');
+    expect(update.data.failReason).toBeTruthy();
+  });
+
+  it('合规命中 → FAILED + compliance 记录命中词 + 产物留存 + 抛拦截错误', async () => {
+    ctx.llmClient.chatJson.mockResolvedValue(
+      JSON.stringify({ variants: ['全网最好的精华'], hashtags: [] }),
+    );
+    ctx.compliance.checkWords.mockReturnValue({ ok: false, words: ['最好'] });
+    await expect(ctx.service.generateCopy('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_COMPLIANCE_BLOCKED',
+    });
+    const calls = ctx.prisma.contentTask.update.mock.calls;
+    const update = calls[calls.length - 1][0];
+    expect(update.data.status).toBe('FAILED');
+    expect(update.data.compliance.ok).toBe(false);
+    expect(update.data.compliance.words).toEqual(['最好']);
+    expect(update.data.output.variants).toEqual(['全网最好的精华']);
+    expect(update.data.failReason).toContain('最好');
+  });
+
+  it('合规开关关闭（CONTENT_COMPLIANCE_ENABLED=false）→ 不校验直接 READY', async () => {
+    const off = createService({ settings: { CONTENT_COMPLIANCE_ENABLED: 'false' } });
+    off.llmClient.chatJson.mockResolvedValue(
+      JSON.stringify({ variants: ['含禁用词最好'], hashtags: [] }),
+    );
+    const updated = await off.service.generateCopy('t1', 'a1');
+    expect(updated.status).toBe('READY');
+    expect(off.compliance.checkWords).not.toHaveBeenCalled();
+  });
+
+  it('并发双击：CAS 抢占失败 → 抛锁冲突（不重复生成）', async () => {
+    ctx.prisma.contentTask.updateMany.mockResolvedValue({ count: 0 });
+    await expect(ctx.service.generateCopy('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_TASK_LOCKED',
+    });
+    expect(ctx.llmClient.chatJson).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================
+// content_topics 记忆驱动选题
+// ============================================
+
+describe('ContentTaskService.generateTopics', () => {
+  it('公域 channel 硬拒（不查记忆表、不调 LLM）', async () => {
+    const { service, prisma, agentResolver } = createService();
+    for (const channel of ['XIAOHONGSHU', 'DOUYIN', 'GENERIC'] as const) {
+      await expect(service.generateTopics(channel)).rejects.toMatchObject({
+        errorCode: 'CONTENT_MEMORY_CHANNEL_FORBIDDEN',
+      });
+    }
+    expect(prisma.contactMemory.findMany).not.toHaveBeenCalled();
+    expect(agentResolver.resolve).not.toHaveBeenCalled();
+  });
+
+  it('空记忆 → 返回空数组不炸（不调 LLM）', async () => {
+    const { service, prisma, llmClient } = createService();
+    prisma.contactMemory.findMany.mockResolvedValue([]);
+    const topics = await service.generateTopics('WECOM_MOMENT');
+    expect(topics).toEqual([]);
+    expect(llmClient.chatJson).not.toHaveBeenCalled();
+  });
+
+  it('出参解析失败 → 返回空数组不炸（对齐契约：thinking 吃满 maxTokens 致 content 空的已知坑）', async () => {
+    const { service, prisma, llmClient } = createService();
+    prisma.contactMemory.findMany.mockResolvedValue([
+      { id: 'aaaaaaaa123456', type: 'TABOO', subject: '酒精', content: '对酒精过敏' },
+    ]);
+    llmClient.chatJson.mockResolvedValue(''); // content 为空，JSON.parse 会抛
+    const topics = await service.generateTopics('WECOM_MOMENT');
+    expect(topics).toEqual([]);
+  });
+
+  it('私域聚合 → 调 LLM 并解析选题（含证据短 ID）', async () => {
+    const { service, prisma, llmClient } = createService();
+    prisma.contactMemory.findMany.mockResolvedValue([
+      { id: 'aaaaaaaa123456', type: 'TABOO', subject: '酒精', content: '对酒精过敏' },
+      { id: 'bbbbbbbb223456', type: 'TABOO', subject: '酒精', content: '敏感肌避酒精' },
+      { id: 'cccccccc323456', type: 'PREFERENCE', subject: '香型', content: '喜欢无香型' },
+    ]);
+    llmClient.chatJson.mockResolvedValue(
+      JSON.stringify({
+        topics: [
+          { topic: '无香配方为什么更安全', angle: '回应香精敏感人群', evidence: ['323456'] },
+        ],
+      }),
+    );
+    const topics = await service.generateTopics('WECOM_MOMENT');
+    expect(llmClient.chatJson).toHaveBeenCalledTimes(1);
+    expect(topics).toEqual([
+      { topic: '无香配方为什么更安全', angle: '回应香精敏感人群', evidence: ['323456'] },
+    ]);
+    // prompt 中注入了聚合统计（禁忌组 + 计数 + 证据短 ID），无个体可识别字段
+    const prompt = llmClient.chatJson.mock.calls[0][0].messages[0].content as string;
+    expect(prompt).toContain('酒精');
+    expect(prompt).toContain('2 位客户涉及');
+    expect(prompt).toContain('123456');
+  });
+});
+
+// ============================================
+// 分发闸门 + 转朋友圈草稿
+// ============================================
+
+describe('ContentTaskService.sendToMoment', () => {
+  const readyOutput = {
+    variants: ['安全版本文案', '第二版'],
+    hashtags: ['上新'],
+    aiGenerated: true,
+    disclaimer: '内容由人工智能（AI）生成，仅供参考',
+  };
+
+  function readyCtx(overrides: Record<string, unknown> = {}) {
+    return createService({
+      task: { status: 'READY', output: readyOutput, ...overrides },
+    });
+  }
+
+  it('happy path：只建 MomentDraft 草稿（不调企微）+ 先 CAS 占位再回填 publishRef', async () => {
+    const ctx = readyCtx({ assetIds: ['a1'] });
+    ctx.prisma.contentAsset.findMany.mockResolvedValue([{ assetUrl: 'images/assets/x.png' }]);
+    const draft = await ctx.service.sendToMoment('t1', { variantIndex: 0 }, 'a1');
+
+    expect(ctx.momentDraftService.createDraft).toHaveBeenCalledTimes(1);
+    const draftData = ctx.momentDraftService.createDraft.mock.calls[0][0];
+    expect(draftData.content).toBe('安全版本文案');
+    expect(draftData.images).toEqual(['images/assets/x.png']);
+
+    // 先 CAS 占位（READY → DISTRIBUTING，无回执），建草稿成功后才回填 publishRef
+    const claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.where.status).toBe('READY');
+    expect(claim.data.status).toBe('DISTRIBUTING');
+    expect(claim.data.publishRef).toBeUndefined();
+    const fill = ctx.prisma.contentTask.updateMany.mock.calls[1][0];
+    expect(fill.data.publishRef).toEqual({ momentDraftId: 'draft-1' });
+    expect(draft.id).toBe('draft-1');
+  });
+
+  it('并发双击：CAS 占位失败 → 抛锁冲突且不创建草稿（先占位后建草稿，败者不产生孤儿草稿）', async () => {
+    const ctx = readyCtx();
+    ctx.prisma.contentTask.updateMany.mockResolvedValue({ count: 0 });
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toMatchObject({
+      errorCode: 'CONTENT_TASK_LOCKED',
+    });
+    expect(ctx.momentDraftService.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('建草稿失败 → 自愈回 READY（清占位，允许重试）', async () => {
+    const ctx = readyCtx();
+    ctx.momentDraftService.createDraft.mockRejectedValue(new Error('db down'));
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toThrow('db down');
+    const calls = ctx.prisma.contentTask.updateMany.mock.calls;
+    const heal = calls[calls.length - 1][0];
+    expect(heal.where.status).toBe('DISTRIBUTING');
+    expect(heal.data.status).toBe('READY');
+  });
+
+  it('派单员工未绑企微 userid → 拒（不静默回退全员发表）', async () => {
+    const ctx = readyCtx({ assigneeId: 'emp-1' });
+    ctx.prisma.employee.findUnique.mockResolvedValue({ wecomUserid: null });
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toMatchObject({
+      errorCode: 'CONTENT_ASSIGNEE_NOT_BOUND',
+    });
+    expect(ctx.momentDraftService.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('非 READY 状态拒绝', async () => {
+    const ctx = readyCtx({ status: 'DRAFT' });
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toMatchObject({
+      errorCode: 'CONTENT_TASK_LOCKED',
+    });
+    expect(ctx.momentDraftService.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('产物缺 AI 标识 → 拒（下发链校验）', async () => {
+    const ctx = readyCtx({ output: { ...readyOutput, aiGenerated: undefined } });
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toMatchObject({
+      errorCode: 'CONTENT_AI_LABEL_MISSING',
+    });
+  });
+
+  it('所选版本合规命中 → 拒且不建草稿', async () => {
+    const ctx = readyCtx();
+    ctx.compliance.checkWords.mockReturnValue({ ok: false, words: ['最好'] });
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toMatchObject({
+      errorCode: 'CONTENT_COMPLIANCE_BLOCKED',
+    });
+    expect(ctx.momentDraftService.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('非 WECOM_MOMENT 通道拒绝', async () => {
+    const ctx = readyCtx({ channel: 'XIAOHONGSHU' });
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toMatchObject({
+      errorCode: 'CONTENT_TASK_CHANNEL_MISMATCH',
+    });
+  });
+
+  it('闸门开启 + 超频率上限 → 拒（AUTHORIZATION 频率约束的群体化落地）', async () => {
+    const ctx = readyCtx();
+    ctx.settings.get = (key: string) =>
+      ({
+        CONTENT_MOMENT_GATE_ENABLED: 'true',
+        CONTENT_MOMENT_ALLOWED_HOURS: '00:00-24:00', // 时段全放行，隔离出频率判定
+        CONTENT_MOMENT_FREQ_DAILY: '3',
+      })[key];
+    ctx.prisma.momentDraft.count.mockResolvedValue(3);
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toMatchObject({
+      errorCode: 'CONTENT_MOMENT_GATE_FREQ',
+    });
+    expect(ctx.momentDraftService.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('闸门开启 + 时段外 → 拒', async () => {
+    const ctx = readyCtx();
+    ctx.settings.get = (key: string) =>
+      ({ CONTENT_MOMENT_GATE_ENABLED: 'true', CONTENT_MOMENT_ALLOWED_HOURS: windowExcludingNow() })[
+        key
+      ];
+    await expect(ctx.service.sendToMoment('t1', { variantIndex: 0 })).rejects.toMatchObject({
+      errorCode: 'CONTENT_MOMENT_GATE_TIME',
+    });
+  });
+
+  it('闸门关闭（默认）→ 不查频率直接放行（宽松可关）', async () => {
+    const ctx = readyCtx();
+    await ctx.service.sendToMoment('t1', { variantIndex: 0 });
+    expect(ctx.prisma.momentDraft.count).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================
+// 分发状态同步（拉取草稿状态推进任务）
+// ============================================
+
+describe('ContentTaskService.syncDistribution', () => {
+  it('草稿 TASK_CREATED → DISTRIBUTED + 回填 momentId', async () => {
+    const ctx = createService({
+      task: { status: 'DISTRIBUTING', publishRef: { momentDraftId: 'draft-1' } },
+    });
+    ctx.prisma.momentDraft.findUnique.mockResolvedValue({
+      id: 'draft-1',
+      status: 'TASK_CREATED',
+      momentId: 'mom_123',
+      deletedAt: null,
+    });
+    const updated = await ctx.service.syncDistribution('t1');
+    expect(updated.status).toBe('DISTRIBUTED');
+    expect(updated.publishRef).toEqual({ momentDraftId: 'draft-1', momentId: 'mom_123' });
+  });
+
+  it('草稿被删 → 自愈回 READY 并清回执（允许重转）', async () => {
+    const ctx = createService({
+      task: { status: 'DISTRIBUTING', publishRef: { momentDraftId: 'draft-1' } },
+    });
+    ctx.prisma.momentDraft.findUnique.mockResolvedValue({ id: 'draft-1', deletedAt: new Date() });
+    const updated = await ctx.service.syncDistribution('t1');
+    expect(updated.status).toBe('READY');
+    expect(updated.publishRef).toBeNull();
+  });
+
+  it('DISTRIBUTING 但无回执（占位后建草稿链路中断的崩溃残留）→ 自愈回 READY', async () => {
+    const ctx = createService({ task: { status: 'DISTRIBUTING', publishRef: null } });
+    const updated = await ctx.service.syncDistribution('t1');
+    expect(updated.status).toBe('READY');
+    expect(ctx.prisma.momentDraft.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('非 DISTRIBUTING 状态原样返回', async () => {
+    const ctx = createService({ task: { status: 'READY' } });
+    const task = await ctx.service.syncDistribution('t1');
+    expect(task.status).toBe('READY');
+    expect(ctx.prisma.momentDraft.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('非法状态迁移（DISTRIBUTED 终态）被状态机拒绝', () => {
+    expect(assertTransition('DISTRIBUTED', 'DISTRIBUTING')).toBe(false);
+  });
+});

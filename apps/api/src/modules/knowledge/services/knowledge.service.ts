@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { ImportIndustryPackInput, IndustryPackImportResult } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { assembleFileUrl, resolveServerUrl } from '../../../shared/utils/file-url';
 import { EmbeddingService } from './embedding.service';
 import { cosine, fuse, KEYWORD_FLOOR, keywordScore } from './knowledge-score';
 
@@ -10,7 +11,16 @@ export interface KnowledgeHit {
   content: string;
   /** 参考链接（条目录入，可空）；KF 解答引用时以链接卡片下发 */
   sourceUrl?: string | null;
+  /** 关联素材（ContentAsset，F10 P1）；命中时由 formatForPrompt 附「关联素材」行 */
+  assets?: KnowledgeAssetRef[];
   score: number;
+}
+
+/** 知识条目关联的素材引用（已解析为完整 URL） */
+export interface KnowledgeAssetRef {
+  type: string;
+  caption: string | null;
+  url: string;
 }
 
 interface CachedNode {
@@ -19,6 +29,7 @@ interface CachedNode {
   title: string;
   content: string;
   sourceUrl: string | null;
+  assetIds: string[];
   metadataText: string;
   embedding: number[] | null;
   embeddingModel: string | null;
@@ -29,6 +40,14 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 const TOP_K = 5;
 const REBUILD_BATCH = 16;
 const NODE_TYPES: Record<string, string> = { ENTITY: '实体', POLICY: '政策', RECO: '推荐' };
+const ASSET_TYPES: Record<string, string> = { IMAGE: '图片', VIDEO: '视频', DOC: '文档' };
+
+/** 关联素材片段：有说明文字时优先展示（人读更友好），URL 供生成时选用 */
+function formatAssetRef(a: KnowledgeAssetRef): string {
+  const label = ASSET_TYPES[a.type] ?? a.type;
+  return a.caption ? `${label}「${a.caption}」${a.url}` : `${label} ${a.url}`;
+}
+
 const PROMPT_SECTION_MAX = 1600;
 const HIT_CONTENT_MAX = 300;
 
@@ -39,7 +58,12 @@ const HIT_CONTENT_MAX = 300;
 @Injectable()
 export class KnowledgeService {
   private readonly logger = new Logger(KnowledgeService.name);
-  private cache: { nodes: CachedNode[]; loadedAt: number } | null = null;
+  private cache: {
+    nodes: CachedNode[];
+    /** 素材 id → 引用（与 nodes 同一次重建加载，避免命中时逐条查库） */
+    assets: Map<string, KnowledgeAssetRef>;
+    loadedAt: number;
+  } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -59,6 +83,7 @@ export class KnowledgeService {
       where: { deletedAt: null, status: 'ACTIVE' },
       orderBy: [{ sort: 'asc' }, { updatedAt: 'desc' }],
     });
+    const assets = await this.loadAssetRefs(rows.flatMap((r) => r.assetIds ?? []));
     const nodes: CachedNode[] = rows.map((r) => {
       let embedding: number[] | null = null;
       if (r.embedding) {
@@ -75,14 +100,43 @@ export class KnowledgeService {
         title: r.title,
         content: r.content,
         sourceUrl: r.sourceUrl,
+        assetIds: r.assetIds ?? [],
         metadataText: r.metadata ? JSON.stringify(r.metadata) : '',
         embedding,
         embeddingModel: r.embeddingModel,
         sort: r.sort,
       };
     });
-    this.cache = { nodes, loadedAt: Date.now() };
+    this.cache = { nodes, assets, loadedAt: Date.now() };
     return nodes;
+  }
+
+  /**
+   * 批量解析素材引用（id → 完整 URL）。
+   * 素材缺失（已硬删/停用）时静默跳过：关联行不是必需要素，不能拖垮检索。
+   */
+  private async loadAssetRefs(ids: string[]): Promise<Map<string, KnowledgeAssetRef>> {
+    const map = new Map<string, KnowledgeAssetRef>();
+    const unique = [...new Set(ids.filter(Boolean))];
+    if (unique.length === 0) return map;
+    try {
+      const rows = await this.prisma.contentAsset.findMany({
+        where: { id: { in: unique }, deletedAt: null },
+        select: { id: true, type: true, caption: true, assetUrl: true },
+      });
+      const serverUrl = resolveServerUrl();
+      for (const a of rows) {
+        map.set(a.id, {
+          type: a.type,
+          caption: a.caption,
+          url: assembleFileUrl(a.assetUrl, serverUrl),
+        });
+      }
+    } catch (e: any) {
+      // 素材是附加信息，查不到只丢「关联素材」行，不能让知识检索整体降级
+      this.logger.warn(`关联素材加载失败（已跳过）: ${e?.message}`);
+    }
+    return map;
   }
 
   /** 检索；query 为客户消息/粘贴对话。任何异常降级为空结果，不阻塞生成链路 */
@@ -92,6 +146,7 @@ export class KnowledgeService {
       if (!q) return [];
       const nodes = await this.ensureCache();
       if (nodes.length === 0) return [];
+      const assetRefs = this.cache?.assets ?? new Map<string, KnowledgeAssetRef>();
 
       // 查询向量化：未配置或失败 → null（纯关键词）
       let queryVector: number[] | null = null;
@@ -118,6 +173,9 @@ export class KnowledgeService {
             title: n.title,
             content: n.content,
             sourceUrl: n.sourceUrl,
+            assets: n.assetIds
+              .map((id) => assetRefs.get(id))
+              .filter(Boolean) as KnowledgeAssetRef[],
             score,
           });
         }
@@ -200,7 +258,10 @@ export class KnowledgeService {
     const lines = hits.map((h) => {
       const typeLabel = NODE_TYPES[h.nodeType] ?? h.nodeType;
       const ref = h.sourceUrl ? `（参考链接: ${h.sourceUrl}）` : '';
-      return `- 【${typeLabel}】${h.title}：${(h.content || '').slice(0, HIT_CONTENT_MAX)}${ref}`;
+      const assets = h.assets?.length
+        ? `（关联素材: ${h.assets.map(formatAssetRef).join('、')}）`
+        : '';
+      return `- 【${typeLabel}】${h.title}：${(h.content || '').slice(0, HIT_CONTENT_MAX)}${ref}${assets}`;
     });
     const section = [
       '## 知识库参考资料',

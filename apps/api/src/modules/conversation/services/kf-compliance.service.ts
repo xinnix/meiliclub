@@ -41,9 +41,18 @@ export class KfComplianceService {
     );
   }
 
-  /** 子串匹配（大小写不敏感）；返回命中的词（去重，供审计与转人工 reason） */
+  /** 子串匹配（大小写不敏感）；返回命中的词（去重，供审计与转人工 reason）。含 KF 总开关判断 */
   check(text: string): ComplianceCheckResult {
     if (!this.isEnabled() || !text) return { ok: true };
+    return this.checkWords(text);
+  }
+
+  /**
+   * 纯词表校验（不含 KF 总开关）：供内容产物等非 KF 链路复用（F10 P2，
+   * 调用方自带各自的总开关，如 CONTENT_COMPLIANCE_ENABLED）。
+   */
+  checkWords(text: string): ComplianceCheckResult {
+    if (!text) return { ok: true };
 
     const words = this.loadWords();
     const lower = text.toLowerCase();
