@@ -418,6 +418,31 @@ async function main() {
       }),
     ),
 
+    // ContentAsset CRUD（内容素材库：F10 P1，图片/视频/文档）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'content', action } },
+        update: {},
+        create: {
+          resource: 'content',
+          action,
+          description: {
+            create: '上传内容素材',
+            read: '查看内容素材',
+            update: '更新内容素材',
+            delete: '删除内容素材',
+          }[action],
+        },
+      }),
+    ),
+
+    // content:publish（内容任务转朋友圈草稿：F10 P2，下发类动作单独授权，对齐 moment:update 先例）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'content', action: 'publish' } },
+      update: {},
+      create: { resource: 'content', action: 'publish', description: '内容任务转朋友圈草稿' },
+    }),
+
     // ContactTag（客户标签：聚合查看 + 手动打标）
     ...(['read', 'write'] as const).map((action) =>
       prisma.permission.upsert({
@@ -728,6 +753,30 @@ async function main() {
       name: '语气风格提炼',
       enabled: true,
       // 结构化 JSON 出参，显式关 thinking（deepseek thinking 吃满 maxTokens 致 content 空的既有坑）
+      thinkingEnabled: false,
+    },
+  });
+  // 内容物料文案生成（F10 P2）：管理端消费，产出仅内容建议、分发由运营手动触发
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'content_copy' },
+    update: {},
+    create: {
+      sceneKey: 'content_copy',
+      name: '内容物料文案',
+      enabled: true,
+      // 结构化 JSON 出参，显式关 thinking（deepseek thinking 吃满 maxTokens 致 content 空的既有坑）
+      thinkingEnabled: false,
+    },
+  });
+  // 记忆驱动选题（F10 P2）：聚合 ContactMemory 产出群体级关注点，仅私域通道（公域硬拒在服务层）
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'content_topics' },
+    update: {},
+    create: {
+      sceneKey: 'content_topics',
+      name: '记忆驱动选题',
+      enabled: true,
+      // 结构化 JSON 出参，显式关 thinking（同上）
       thinkingEnabled: false,
     },
   });

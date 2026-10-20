@@ -765,6 +765,7 @@ export const CreateKnowledgeNodeSchema = z.object({
   content: z.string().min(1, '内容不能为空').max(5000),
   metadata: KnowledgeMetadataSchema,
   sourceUrl: KnowledgeSourceUrlSchema,
+  assetIds: z.array(z.string()).optional().default([]),
   status: KnowledgeNodeStatusSchema.optional().default('DRAFT'),
   sort: z.number().int().optional().default(0),
 });
@@ -775,9 +776,230 @@ export const UpdateKnowledgeNodeSchema = z.object({
   content: z.string().min(1).max(5000).optional(),
   metadata: KnowledgeMetadataSchema,
   sourceUrl: KnowledgeSourceUrlSchema,
+  assetIds: z.array(z.string()).optional(),
   status: KnowledgeNodeStatusSchema.optional(),
   sort: z.number().int().optional(),
 });
+
+// ============================================
+// 内容素材（ContentAsset）—— F10 AI 内容助手 P1：素材库
+// 图片/视频/文档的独立实体，供知识条目引用（KnowledgeNode.assetIds）；
+// 检索命中该条目时 KnowledgeService.formatForPrompt 附「关联素材」行。
+// ============================================
+
+export const ContentAssetTypeSchema = z.enum(['IMAGE', 'VIDEO', 'DOC']);
+export const ContentAssetSourceSchema = z.enum(['UPLOAD', 'GENERATED', 'PRODUCT']);
+export const ContentAssetStatusSchema = z.enum(['ACTIVE', 'ARCHIVED']);
+
+/** 可空文本字段兼容 admin 表单：空串与 null（Refine 编辑回填 Prisma nullable 字段）均归一为 undefined */
+const EmptyToUndefined = z
+  .union([z.string().max(500), z.literal(''), z.null()])
+  .optional()
+  .transform((v) => (v === '' || v === null || v === undefined ? undefined : v));
+
+export const CreateContentAssetSchema = z.object({
+  type: ContentAssetTypeSchema,
+  source: ContentAssetSourceSchema.optional().default('UPLOAD'),
+  assetUrl: z.string().min(1, '请先上传文件'),
+  mimeType: z.string().min(1),
+  size: z.coerce.number().int().nonnegative(), // admin 表单隐藏字段回传字符串
+  caption: EmptyToUndefined,
+  ownerType: EmptyToUndefined,
+  ownerId: EmptyToUndefined,
+  status: ContentAssetStatusSchema.optional().default('ACTIVE'),
+});
+
+export const UpdateContentAssetSchema = z.object({
+  type: ContentAssetTypeSchema.optional(),
+  assetUrl: z.string().min(1).optional(),
+  mimeType: z.string().min(1).optional(),
+  size: z.coerce.number().int().nonnegative().optional(),
+  caption: EmptyToUndefined,
+  ownerType: EmptyToUndefined,
+  ownerId: EmptyToUndefined,
+  status: ContentAssetStatusSchema.optional(),
+});
+
+export type ContentAssetType = z.infer<typeof ContentAssetTypeSchema>;
+export type ContentAssetSource = z.infer<typeof ContentAssetSourceSchema>;
+export type ContentAssetStatus = z.infer<typeof ContentAssetStatusSchema>;
+export type CreateContentAssetInput = z.infer<typeof CreateContentAssetSchema>;
+export type UpdateContentAssetInput = z.infer<typeof UpdateContentAssetSchema>;
+export type CreateContentAssetPayload = z.input<typeof CreateContentAssetSchema>;
+export type UpdateContentAssetPayload = z.input<typeof UpdateContentAssetSchema>;
+
+// ============================================
+// 内容任务（ContentTask）—— F10 AI 内容助手 P2：内容生产作业
+// 与 CopilotTask 同层不同维度（客户维度 vs 内容维度），不合并（vision §4.1）；
+// 生成 ≠ 下发：生成只回填 output，转朋友圈草稿须运营手动触发（content:publish），
+// add_moment_task 下发与成员确认发表复用 moment 模块既有链路。
+// 公域通道禁止注入 ContactMemory（vision §2.2 跨平台滥用数据，红线级）——
+// 硬隔离判据即 CONTENT_TASK_CHANNELS[channel].private。
+// ============================================
+
+export const ContentTaskChannelSchema = z.enum([
+  'WECOM_MOMENT',
+  'XIAOHONGSHU',
+  'DOUYIN',
+  'GENERIC',
+]);
+export const ContentTaskContentTypeSchema = z.enum(['COPY', 'CAROUSEL', 'SCRIPT']);
+export const ContentTaskStatusSchema = z.enum([
+  'DRAFT',
+  'GENERATING',
+  'READY',
+  'DISTRIBUTING',
+  'DISTRIBUTED',
+  'EXPORTED',
+  'FAILED',
+]);
+
+/** 通道元数据（admin 展示 + 记忆硬隔离判据）：private=true 才允许消费 ContactMemory（本期仅企微朋友圈） */
+export const CONTENT_TASK_CHANNELS: Record<
+  ContentTaskChannel,
+  { label: string; private: boolean }
+> = {
+  WECOM_MOMENT: { label: '企微朋友圈', private: true },
+  XIAOHONGSHU: { label: '小红书', private: false },
+  DOUYIN: { label: '抖音', private: false },
+  GENERIC: { label: '通用', private: false },
+};
+
+export const CONTENT_TASK_CONTENT_TYPES: Record<ContentTaskContentType, string> = {
+  COPY: '文案',
+  CAROUSEL: '轮播图',
+  SCRIPT: '脚本',
+};
+
+export const CONTENT_TASK_STATUSES: Record<ContentTaskStatus, string> = {
+  DRAFT: '草稿',
+  GENERATING: '生成中',
+  READY: '待分发',
+  DISTRIBUTING: '分发中',
+  DISTRIBUTED: '已分发',
+  EXPORTED: '已导出',
+  FAILED: '失败',
+};
+
+export const CreateContentTaskSchema = z.object({
+  title: z.string().min(1, '请填写标题').max(100),
+  channel: ContentTaskChannelSchema,
+  contentType: ContentTaskContentTypeSchema.optional().default('COPY'),
+  brief: z.string().min(1, '请填写主题/目的').max(2000),
+  productId: EmptyToUndefined,
+  assetIds: z.array(z.string()).optional().default([]),
+  assigneeId: EmptyToUndefined,
+  sourceType: EmptyToUndefined, // 触发源（P4 GENERATE_CONTENT 预留）；admin 表单不传
+  sourceId: EmptyToUndefined,
+});
+
+export const UpdateContentTaskSchema = z.object({
+  title: z.string().min(1).max(100).optional(),
+  channel: ContentTaskChannelSchema.optional(),
+  contentType: ContentTaskContentTypeSchema.optional(),
+  brief: z.string().min(1).max(2000).optional(),
+  productId: EmptyToUndefined,
+  assetIds: z.array(z.string()).optional(),
+  assigneeId: EmptyToUndefined,
+});
+// 状态不经 update 改：流转只走 generate/sendToMoment/syncDistribution 动作（状态机单源在 service）
+
+export const GenerateContentTopicsInputSchema = z.object({
+  channel: ContentTaskChannelSchema,
+});
+
+export const SendContentToMomentInputSchema = z.object({
+  variantIndex: z.number().int().nonnegative().default(0),
+  /** 转草稿配图（ContentAsset id，IMAGE）：不传用任务 assetIds 里的图片素材 */
+  imageIds: z.array(z.string()).max(9).optional(),
+  /** 发表成员（wecomUserid）：不传用派单员工的 wecomUserid，再不传 = 应用可见范围全员 */
+  receiverUserids: z.array(z.string()).optional(),
+});
+export type SendContentToMomentInput = z.infer<typeof SendContentToMomentInputSchema>;
+
+// —— LLM 出参契约（内容物料文案）：手写类型 + .catch() 宽容收敛，同 MomentCopyVariants 模式 ——
+// 用 type alias 而非 interface：alias 有隐式索引签名，可直接赋 Prisma Json 字段（output 落库）
+export type ContentCopyOutput = {
+  variants: string[];
+  hashtags: string[];
+  /** 配图建议（仅提示文案，AI 不产图；P3 图片合成消费） */
+  imageHint?: string;
+  /** AI 生成标识（《人工智能生成合成内容标识办法》，沿用 mall 助手 F9 口径；服务端构造，恒 true） */
+  aiGenerated: true;
+  disclaimer: string;
+};
+
+const ContentCopyRawSchema = z.object({
+  variants: z
+    .array(z.string())
+    .transform((items) =>
+      items.filter((t) => typeof t === 'string' && t.trim().length > 0).slice(0, 3),
+    )
+    .catch([]),
+  hashtags: z
+    .array(z.string())
+    .transform((items) =>
+      items
+        .map((t) => String(t).trim().replace(/^#/, ''))
+        .filter(Boolean)
+        .slice(0, 10),
+    )
+    .catch([]),
+  imageHint: z
+    .string()
+    .nullish()
+    .transform((v) => v || undefined)
+    .catch(undefined),
+});
+
+export const AI_CONTENT_DISCLAIMER = '内容由人工智能（AI）生成，仅供参考';
+
+/** 解析失败（非法 JSON / variants 为空）返回 null，调用方置 FAILED 并给可读 failReason */
+export function parseContentCopyOutput(data: unknown): ContentCopyOutput | null {
+  const r = ContentCopyRawSchema.safeParse(data);
+  if (!r.success || r.data.variants.length === 0) return null;
+  return { ...r.data, aiGenerated: true, disclaimer: AI_CONTENT_DISCLAIMER };
+}
+
+// —— 选题建议（content_topics，仅私域）：群体级关注点 + 证据引用（vision §9 意图可解释） ——
+export interface ContentTopicSuggestion {
+  topic: string;
+  angle: string;
+  /** 证据 = 记忆短 ID（ContactMemory.id 后 6 位，同 formatForPrompt 口径），不落任何个体可识别内容 */
+  evidence: string[];
+}
+
+const ContentTopicsRawSchema = z.object({
+  topics: z
+    .array(
+      z.object({
+        topic: z.string().min(1).catch(''),
+        angle: z.string().catch(''),
+        evidence: z.array(z.string()).catch([]),
+      }),
+    )
+    .transform((items) =>
+      items
+        .filter((t) => t.topic.trim().length > 0)
+        .slice(0, 5)
+        .map((t) => ({ topic: t.topic.trim(), angle: t.angle.trim(), evidence: t.evidence })),
+    )
+    .catch([]),
+});
+
+/** 空记忆 / 解析失败返回空数组（不炸，UI 提示「暂无客户记忆」），同「空记忆不炸」验收 */
+export function parseContentTopicsOutput(data: unknown): ContentTopicSuggestion[] {
+  const r = ContentTopicsRawSchema.safeParse(data);
+  return r.success ? r.data.topics : [];
+}
+
+export type ContentTaskChannel = z.infer<typeof ContentTaskChannelSchema>;
+export type ContentTaskContentType = z.infer<typeof ContentTaskContentTypeSchema>;
+export type ContentTaskStatus = z.infer<typeof ContentTaskStatusSchema>;
+export type CreateContentTaskInput = z.infer<typeof CreateContentTaskSchema>;
+export type UpdateContentTaskInput = z.infer<typeof UpdateContentTaskSchema>;
+export type CreateContentTaskPayload = z.input<typeof CreateContentTaskSchema>;
+export type UpdateContentTaskPayload = z.input<typeof UpdateContentTaskSchema>;
 
 // ============================================
 // 领域可配置包（Industry Pack）三件套导入 —— PRD D11 / vision §25
@@ -1144,6 +1366,8 @@ export const AgentProfileSceneKeySchema = z.enum([
   'mall_assistant', // 商城导购助手（小程序被动接待，PRD N3② 措辞修订后纳入全自动白名单）
   'pipeline_assistant', // 接待管线编辑 AI 助手（管理端消费，LLM 只产配置不执行）
   'style_analysis', // 语气风格提炼（管理端消费：从导入的历史聊天记录提炼商家语气画像，产出写 kf_reception.styleProfile）
+  'content_copy', // 内容物料文案生成（F10 P2 管理端消费：文案/脚本/话题标签，产出仍由运营手动分发）
+  'content_topics', // 记忆驱动选题（F10 P2 管理端消费：聚合 ContactMemory 产出群体级关注点，仅私域通道）
 ]);
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
