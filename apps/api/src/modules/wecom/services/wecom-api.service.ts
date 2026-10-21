@@ -440,6 +440,38 @@ export class WecomApiService {
   }
 
   /**
+   * 获取朋友圈任务详情（P2.5 P0 发表回执）：按 moment_id 查每个成员的发表状态
+   * POST /cgi-bin/externalcontact/get_moment_task?access_token=TOKEN  body: { moment_id, cursor? }
+   * 返回 { errcode, next_cursor, task_list: [{userid, publish_status}] }（1=未发表 2=已发表）
+   * 2026-10-21 真机实测结构；成员多时 next_cursor 分页，调用方需循环取全
+   */
+  async getMomentTask(
+    accessToken: string,
+    momentId: string,
+    cursor = '',
+  ): Promise<{ errcode?: number; errmsg?: string; next_cursor?: string; task_list?: any[] }> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/get_moment_task?access_token=${accessToken}`,
+      { moment_id: momentId, ...(cursor ? { cursor } : {}) },
+    );
+  }
+
+  /**
+   * 获取朋友圈互动数据（P2.5 P1）：按 moment_id 查点赞/评论客户列表
+   * POST /cgi-bin/externalcontact/get_moment_comments?access_token=TOKEN  body: { moment_id }
+   * 返回顶层 { errcode, comment_list: [{userid, createtime}], like_list: [{userid, createtime}] }
+   * 2026-10-21 真机实测：端点为 get_moment_comments（get_moment_detail 返回空 body 不存在）；
+   * 需要应用开通「客户联系 → 朋友圈互动数据」权限，未开通报 errcode=60011
+   * 红线10：互动数据仅作运营观察，不进考核指标
+   */
+  async getMomentComments(accessToken: string, momentId: string): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/get_moment_comments?access_token=${accessToken}`,
+      { moment_id: momentId },
+    );
+  }
+
+  /**
    * 上传朋友圈图片资源（仅 JPG/PNG，≤10MB），返回 media_id（3 天有效，不落库复用）
    * POST /cgi-bin/media/upload_attachment?access_token=TOKEN&media_type=image&attachment_type=1
    * attachment_type: 1 = 朋友圈图片

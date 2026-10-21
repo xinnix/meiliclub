@@ -452,3 +452,54 @@ describe('ContentTaskService.syncDistribution', () => {
     expect(assertTransition('DISTRIBUTED', 'DISTRIBUTING')).toBe(false);
   });
 });
+
+// ============================================
+// 分发回执（P2.5）：成员发表回执 + 互动数据（拉模式零耦合，只读 moment 草稿快照）
+// ============================================
+describe('ContentTaskService.getDistribution', () => {
+  it('无 publishRef → draft 为 null（不查 momentDraft）', async () => {
+    const ctx = createService({ task: { status: 'READY', publishRef: null } });
+    const resp = await ctx.service.getDistribution('t1');
+    expect(resp.taskStatus).toBe('READY');
+    expect(resp.draft).toBeNull();
+    expect(ctx.prisma.momentDraft.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('有关联回执：publishTotal/publishDone 计数 + interactions 透传', async () => {
+    const ctx = createService({
+      task: { status: 'DISTRIBUTED', publishRef: { momentDraftId: 'draft-1', momentId: 'mom_1' } },
+    });
+    ctx.prisma.momentDraft.findUnique.mockResolvedValue({
+      id: 'draft-1',
+      status: 'TASK_CREATED',
+      momentId: 'mom_1',
+      publishStatus: [
+        { userid: 'a', published: true },
+        { userid: 'b', published: true },
+        { userid: 'c', published: false },
+      ],
+      interactions: { likeCount: 5, commentCount: 2 },
+      publishSyncedAt: new Date('2026-10-21T03:00:00Z'),
+      interactionsSyncedAt: new Date('2026-10-21T03:00:00Z'),
+      deletedAt: null,
+    });
+    const resp = await ctx.service.getDistribution('t1');
+    expect(resp.draft).not.toBeNull();
+    expect(resp.draft.publishTotal).toBe(3);
+    expect(resp.draft.publishDone).toBe(2);
+    expect(resp.draft.interactions).toEqual({ likeCount: 5, commentCount: 2 });
+    expect(ctx.prisma.momentDraft.findUnique).toHaveBeenCalledWith({
+      where: { id: 'draft-1' },
+      select: expect.objectContaining({ publishStatus: true, interactions: true }),
+    });
+  });
+
+  it('关联草稿已删 → draft 为 null（不暴露已删快照）', async () => {
+    const ctx = createService({
+      task: { status: 'DISTRIBUTED', publishRef: { momentDraftId: 'draft-1' } },
+    });
+    ctx.prisma.momentDraft.findUnique.mockResolvedValue({ id: 'draft-1', deletedAt: new Date() });
+    const resp = await ctx.service.getDistribution('t1');
+    expect(resp.draft).toBeNull();
+  });
+});

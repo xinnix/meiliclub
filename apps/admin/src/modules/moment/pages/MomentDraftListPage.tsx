@@ -17,6 +17,15 @@ interface MomentDraftRecord {
   invalidSenders?: { user_list?: string[]; department_list?: number[] } | null;
   publishError?: string | null;
   taskCreatedAt?: string | null;
+  publishStatus?: Array<{ userid: string; published: boolean }> | null;
+  publishSyncedAt?: string | null;
+  interactions?: {
+    likeCount?: number;
+    commentCount?: number;
+    likeList?: Array<{ userid: string }>;
+    commentList?: Array<{ userid: string }>;
+  } | null;
+  interactionsSyncedAt?: string | null;
   updatedAt: string;
   [key: string]: unknown;
 }
@@ -182,6 +191,83 @@ export function MomentDraftListPage() {
           </Tooltip>
         ) : (
           '-'
+        );
+      },
+    },
+    {
+      title: '发表回执',
+      dataIndex: 'publishStatus',
+      key: 'publishStatus',
+      width: 110,
+      render: (_: unknown, record: MomentDraftRecord) => {
+        const receipt = record.publishStatus ?? [];
+        if (receipt.length === 0) return '-';
+        const done = receipt.filter((r) => r.published);
+        const pending = receipt.filter((r) => !r.published);
+        const tip = [
+          done.length > 0
+            ? `已发表：${done.map((r) => memberName.get(r.userid) ?? r.userid).join('、')}`
+            : '',
+          pending.length > 0
+            ? `待发表：${pending.map((r) => memberName.get(r.userid) ?? r.userid).join('、')}`
+            : '',
+          record.publishSyncedAt
+            ? `同步于 ${new Date(record.publishSyncedAt).toLocaleString('zh-CN')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+        return (
+          <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{tip}</span>}>
+            <span>
+              {done.length === receipt.length ? (
+                <Tag color="success">
+                  {done.length}/{receipt.length} 已发表
+                </Tag>
+              ) : (
+                <Tag color="processing">
+                  {done.length}/{receipt.length} 已发表
+                </Tag>
+              )}
+            </span>
+          </Tooltip>
+        );
+      },
+    },
+    {
+      title: '互动',
+      dataIndex: 'interactions',
+      key: 'interactions',
+      width: 110,
+      render: (_: unknown, record: MomentDraftRecord) => {
+        const it = record.interactions;
+        if (!it) return '-';
+        const likeUsers = (it.likeList ?? []).map((l) => memberName.get(l.userid) ?? l.userid);
+        const tip = [
+          likeUsers.length > 0
+            ? `点赞客户：${likeUsers.slice(0, 10).join('、')}${likeUsers.length > 10 ? ' 等' : ''}`
+            : '',
+          (it.commentList ?? []).length > 0
+            ? `评论客户：${(it.commentList ?? [])
+                .slice(0, 10)
+                .map((c) => memberName.get(c.userid) ?? c.userid)
+                .join('、')}`
+            : '',
+          record.interactionsSyncedAt
+            ? `同步于 ${new Date(record.interactionsSyncedAt).toLocaleString('zh-CN')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+        const content = (
+          <span>
+            👍 {it.likeCount ?? 0} · 💬 {it.commentCount ?? 0}
+          </span>
+        );
+        return tip ? (
+          <Tooltip title={<span style={{ whiteSpace: 'pre-wrap' }}>{tip}</span>}>{content}</Tooltip>
+        ) : (
+          content
         );
       },
     },

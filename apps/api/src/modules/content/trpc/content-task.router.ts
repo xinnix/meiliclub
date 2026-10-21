@@ -117,4 +117,11 @@ export const contentTaskRouter = router({
     .mutation(async ({ input }) => {
       return getContentTaskService().syncDistribution(input.id);
     }),
+
+  /** 分发回执（P2.5）：成员发表回执 + 互动数据（采纳率分子数据源；红线10 仅运营观察） */
+  distribution: permissionProcedure('content', 'read')
+    .input(z.object({ id: z.string() }))
+    .query(async ({ input }) => {
+      return getContentTaskService().getDistribution(input.id);
+    }),
 });

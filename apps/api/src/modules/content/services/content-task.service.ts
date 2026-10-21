@@ -509,6 +509,50 @@ export class ContentTaskService {
     return task;
   }
 
+  /**
+   * 分发回执（P2.5）：任务 → 关联朋友圈草稿的成员发表回执与互动数据。
+   * 拉模式零耦合（同 syncDistribution）：moment 模块拥有数据，content 只读快照；
+   * 采纳率 = publishDone / publishTotal（红线10：互动数据仅运营观察，不进考核）
+   */
+  async getDistribution(id: string) {
+    const task = await this.findTask(id);
+    const ref = (task.publishRef ?? {}) as { momentDraftId?: string };
+    if (!ref.momentDraftId) return { taskStatus: task.status, draft: null };
+    const draft = await this.prisma.momentDraft.findUnique({
+      where: { id: ref.momentDraftId },
+      select: {
+        id: true,
+        status: true,
+        momentId: true,
+        publishStatus: true,
+        interactions: true,
+        publishSyncedAt: true,
+        interactionsSyncedAt: true,
+        deletedAt: true,
+      },
+    });
+    if (!draft || draft.deletedAt) return { taskStatus: task.status, draft: null };
+    const receipt = Array.isArray(draft.publishStatus)
+      ? (draft.publishStatus as Array<{ userid: string; published: boolean }>)
+      : [];
+    return {
+      taskStatus: task.status,
+      draft: {
+        id: draft.id,
+        status: draft.status,
+        momentId: draft.momentId,
+        publishTotal: receipt.length,
+        publishDone: receipt.filter((r) => r.published).length,
+        publishSyncedAt: draft.publishSyncedAt,
+        interactions: (draft.interactions ?? null) as {
+          likeCount?: number;
+          commentCount?: number;
+        } | null,
+        interactionsSyncedAt: draft.interactionsSyncedAt,
+      },
+    };
+  }
+
   /** 闸门 ②：频率/时段（AUTHORIZATION「可联系时段/频率上限」的群体化落地；默认关闭 = 宽松可关） */
   private async assertMomentGate() {
     if (this.settings.get('CONTENT_MOMENT_GATE_ENABLED') !== 'true') return;

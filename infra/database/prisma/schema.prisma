@@ -1561,6 +1561,10 @@ model MomentDraft {
   taskCreatedAt   DateTime?         @map("task_created_at") // 企微任务创建完成时间
   submittedAt     DateTime?         @map("submitted_at") // 提交企微时间（24h 超时扫描判据）
   syncedAt        DateTime?         @map("synced_at") // 最近一次任务结果同步时间
+  publishStatus   Json? // 成员发表回执（P2.5 P0）：[{userid, published}]（get_moment_task 轮询回填；内容采纳率分子数据源）
+  publishSyncedAt DateTime?         @map("publish_synced_at") // 最近一次发表回执同步时间
+  interactions    Json? // 互动数据（P2.5 P1）：{likeCount, commentCount, likeList≤500, commentList≤500}（get_moment_detail 回填；红线10：仅运营观察不进考核）
+  interactionsSyncedAt DateTime?    @map("interactions_synced_at") // 最近一次互动数据同步时间
   createdById     String?           @map("created_by_id")
   updatedById     String?           @map("updated_by_id")
   createdAt       DateTime          @default(now()) @map("created_at")

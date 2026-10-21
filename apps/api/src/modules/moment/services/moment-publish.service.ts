@@ -16,6 +16,16 @@ const CONTENT_BYTE_LIMIT = 4000;
 const SUBMITTING_STALE_MS = 30 * 60 * 1000;
 /** jobid 24h 有效，超时未完成即放弃 */
 const SUBMITTED_TIMEOUT_MS = 24 * 3600 * 1000;
+/** P2.5：发表回执轮询节流（发表是低频事件，10 分钟粒度足够；靠 publishSyncedAt 节流） */
+const RECEIPT_MIN_INTERVAL_MS = 10 * 60 * 1000;
+/** P2.5：互动数据轮询节流（点赞/评论累积慢，6h 一拉） */
+const INTERACTION_MIN_INTERVAL_MS = 6 * 3600 * 1000;
+/** P2.5：发表回执/互动数据跟踪退役期（30d 后不再轮询，控企微调用量） */
+const MOMENT_TRACK_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
+/** P2.5：每轮 cron 扫描条数上限（与 pending 同步同量级） */
+const RECEIPT_SWEEP_TAKE = 20;
+/** 企微发表状态枚举：2=已发表（1=未发表） */
+const WECOM_PUBLISH_STATUS_PUBLISHED = 2;
 
 /**
  * 朋友圈下发与任务结果同步（backlog Phase 3 #4：内容辅助，不自动发）
@@ -148,7 +158,10 @@ export class MomentPublishService {
     }
   }
 
-  /** 手动刷新单条任务结果（admin「刷新状态」按钮） */
+  /**
+   * 手动刷新单条任务结果（admin「刷新状态」按钮）；
+   * TASK_CREATED 后强制拉发表回执与互动数据（绕过 cron 节流，按钮语义=「现在就查」）
+   */
   async syncStatus(id: string) {
     const draft = await this.prisma.momentDraft.findFirst({ where: { id, deletedAt: null } });
     if (!draft) {
@@ -156,6 +169,15 @@ export class MomentPublishService {
         message: '朋友圈草稿不存在',
         errorCode: 'MOMENT_DRAFT_NOT_FOUND',
       });
+    }
+    if (draft.status === 'TASK_CREATED' && draft.momentId) {
+      await this.syncPublishReceipt(draft).catch((err) =>
+        this.logger.warn(`发表回执同步失败(${id}): ${err.message}`),
+      );
+      await this.syncInteractions(draft).catch((err) =>
+        this.logger.warn(`互动数据同步失败(${id}): ${err.message}`),
+      );
+      return this.prisma.momentDraft.findUnique({ where: { id } });
     }
     if (draft.status !== 'SUBMITTED' || !draft.jobId) return draft;
     return this.syncOne(draft);
@@ -206,6 +228,12 @@ export class MomentPublishService {
         });
         this.logger.warn(`朋友圈任务超时降级: ${draft.id} (${draft.status})`);
       }
+
+      // P2.5 P0：TASK_CREATED 草稿轮询成员发表回执（任务创建 ≠ 成员已发表；采纳率分子数据源）
+      await this.syncPublishReceipts();
+
+      // P2.5 P1：互动数据（点赞/评论客户列表；6h 节流，30d 退役；红线10 仅运营观察）
+      await this.syncInteractionsSweep();
     } catch (err: any) {
       this.logger.warn(`朋友圈任务同步扫描失败: ${err.message}`);
     }
@@ -247,6 +275,142 @@ export class MomentPublishService {
       data: { syncedAt: new Date() },
     });
     return this.prisma.momentDraft.findUnique({ where: { id: draft.id } });
+  }
+
+  /** P2.5 P0：批量轮询成员发表回执（10 分钟节流，30d 退役） */
+  private async syncPublishReceipts() {
+    const dueBefore = new Date(Date.now() - RECEIPT_MIN_INTERVAL_MS);
+    const createdAfter = new Date(Date.now() - MOMENT_TRACK_MAX_AGE_MS);
+    const drafts = await this.prisma.momentDraft.findMany({
+      where: {
+        status: 'TASK_CREATED',
+        momentId: { not: null },
+        deletedAt: null,
+        taskCreatedAt: { gte: createdAfter },
+        OR: [{ publishSyncedAt: null }, { publishSyncedAt: { lt: dueBefore } }],
+      },
+      take: RECEIPT_SWEEP_TAKE,
+      orderBy: { taskCreatedAt: 'asc' },
+    });
+    for (const draft of drafts) {
+      await this.syncPublishReceipt(draft).catch((err) =>
+        this.logger.warn(`发表回执同步失败(${draft.id}): ${err.message}`),
+      );
+    }
+  }
+
+  /**
+   * 单条发表回执：get_moment_task（next_cursor 分页循环，cap 10 页）→ task_list 归一化 [{userid, published}]；
+   * errcode≠0 / 字段缺失只记时间不存脏数据（下轮重试或 30d 退役兑底），不阻塞批次
+   * 2026-10-21 真机实测结构：{errcode, next_cursor, task_list: [{userid, publish_status}]}
+   */
+  private async syncPublishReceipt(draft: { id: string; momentId: string | null }) {
+    if (!draft.momentId) return null;
+    const token = await this.resolveToken();
+    const collected: Array<{ userid: string; publish_status: number }> = [];
+    let cursor = '';
+    try {
+      for (let page = 0; page < 10; page++) {
+        const resp = await this.wecomApi.getMomentTask(token, draft.momentId, cursor);
+        if (resp?.errcode !== undefined && resp.errcode !== 0) {
+          this.logger.warn(
+            `发表回执查询非零 errcode(${draft.id}): ${resp.errcode} ${resp.errmsg ?? ''}`,
+          );
+          return this.prisma.momentDraft.update({
+            where: { id: draft.id },
+            data: { publishSyncedAt: new Date() },
+          });
+        }
+        if (Array.isArray(resp?.task_list)) collected.push(...resp.task_list);
+        cursor = resp?.next_cursor ?? '';
+        if (!cursor) break;
+      }
+    } catch (err: any) {
+      // post 封装对 errcode≠0 直接抛错：只记时间防 cron 热循环（下轮重试或 30d 退役兑底）
+      this.logger.warn(`发表回执查询失败(${draft.id}): ${err.message}`);
+      return this.prisma.momentDraft.update({
+        where: { id: draft.id },
+        data: { publishSyncedAt: new Date() },
+      });
+    }
+    if (collected.length === 0) {
+      // 空回执（任务刚创建企微侧尚未生成明细）：只记时间，下轮重试
+      return this.prisma.momentDraft.update({
+        where: { id: draft.id },
+        data: { publishSyncedAt: new Date() },
+      });
+    }
+    const memberPublish = collected
+      .filter((it) => it && typeof it.userid === 'string')
+      .map((it) => ({
+        userid: it.userid,
+        published: Number(it.publish_status) === WECOM_PUBLISH_STATUS_PUBLISHED,
+      }));
+    return this.prisma.momentDraft.update({
+      where: { id: draft.id },
+      data: { publishStatus: memberPublish, publishSyncedAt: new Date() },
+    });
+  }
+
+  /** P2.5 P1：批量同步互动数据（6h 节流，30d 退役） */
+  private async syncInteractionsSweep() {
+    const dueBefore = new Date(Date.now() - INTERACTION_MIN_INTERVAL_MS);
+    const createdAfter = new Date(Date.now() - MOMENT_TRACK_MAX_AGE_MS);
+    const drafts = await this.prisma.momentDraft.findMany({
+      where: {
+        status: 'TASK_CREATED',
+        momentId: { not: null },
+        deletedAt: null,
+        taskCreatedAt: { gte: createdAfter },
+        OR: [{ interactionsSyncedAt: null }, { interactionsSyncedAt: { lt: dueBefore } }],
+      },
+      take: RECEIPT_SWEEP_TAKE,
+      orderBy: { interactionsSyncedAt: { sort: 'asc', nulls: 'first' } },
+    });
+    for (const draft of drafts) {
+      await this.syncInteractions(draft).catch((err) =>
+        this.logger.warn(`互动数据同步失败(${draft.id}): ${err.message}`),
+      );
+    }
+  }
+
+  /**
+   * 单条互动数据：get_moment_comments → 顶层 {comment_list, like_list} → {likeCount, commentCount, ≤500 截断}；
+   * errcode≠0（含 60011 未开通互动数据权限，post 封装会抛出由 sweep catch 记 warn）只记时间不存脏结构；
+   * 红线10：数据仅作运营观察，不进考核指标
+   */
+  private async syncInteractions(draft: { id: string; momentId: string | null }) {
+    if (!draft.momentId) return null;
+    const token = await this.resolveToken();
+    let resp: any;
+    try {
+      resp = await this.wecomApi.getMomentComments(token, draft.momentId);
+    } catch (err: any) {
+      // post 封装对 errcode≠0 直接抛错（如 60011 未开通朋友圈互动数据权限）：只记时间防 cron 热循环
+      this.logger.warn(`互动数据查询失败(${draft.id}): ${err.message}`);
+      return this.prisma.momentDraft.update({
+        where: { id: draft.id },
+        data: { interactionsSyncedAt: new Date() },
+      });
+    }
+    const likeList = Array.isArray(resp?.like_list) ? resp.like_list : [];
+    const commentList = Array.isArray(resp?.comment_list) ? resp.comment_list : [];
+    if (!Array.isArray(resp?.like_list) && !Array.isArray(resp?.comment_list)) {
+      return this.prisma.momentDraft.update({
+        where: { id: draft.id },
+        data: { interactionsSyncedAt: new Date() },
+      });
+    }
+    const interactions = {
+      likeCount: likeList.length,
+      commentCount: commentList.length,
+      likeList: likeList.slice(0, 500),
+      commentList: commentList.slice(0, 500),
+    };
+    return this.prisma.momentDraft.update({
+      where: { id: draft.id },
+      data: { interactions, interactionsSyncedAt: new Date() },
+    });
   }
 
   /**

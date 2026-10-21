@@ -6,6 +6,12 @@
       "sourceType": "github",
       "skillPath": "SKILL.md",
       "computedHash": "60c5e3d1089f58e895b8eac5c374322e55447e98ec2165e268162e81574f6f18"
+    },
+    "huashu-motion": {
+      "source": "alchaincyf/huashu-motion",
+      "sourceType": "github",
+      "skillPath": "skills/huashu-motion/SKILL.md",
+      "computedHash": "9ba485a2d270ba8cc9f0ad3b022d75bbdc4ef688ed687db24fbba7f9569705aa"
     }
   }
 }

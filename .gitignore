@@ -82,3 +82,7 @@ screenshots/
 
 # Marketing 素材板块（视频/音频/HTML 落地物，3.6G 本地保留不入库）
 marketing/
+
+# 本地大素材 skill（41M assets/demos，不入库；.agents 侧为指向它的 symlink 一并出库）
+.claude/skills/huashu-design/
+.agents/skills/huashu-design

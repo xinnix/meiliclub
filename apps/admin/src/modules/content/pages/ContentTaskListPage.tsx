@@ -61,6 +61,8 @@ export function ContentTaskListPage() {
   const [topicsOpen, setTopicsOpen] = useState(false);
   const [topicsLoading, setTopicsLoading] = useState(false);
   const [topics, setTopics] = useState<TopicSuggestion[]>([]);
+  const [creatingTopicIndex, setCreatingTopicIndex] = useState<number | null>(null);
+  const [createdTopicIdxs, setCreatedTopicIdxs] = useState<Set<number>>(new Set());
 
   // 负责成员 id → 姓名（列展示用）
   const { result: employeeResult } = useList({
@@ -104,6 +106,27 @@ export function ContentTaskListPage() {
       message.error(err instanceof Error ? err.message : '选题生成失败');
     } finally {
       setTopicsLoading(false);
+    }
+  }
+
+  /** 点选选题卡片直接创建草稿任务（title=选题截断，brief=切入角度；后续生成→转草稿→下发仍全人工） */
+  async function handleCreateFromTopic(t: TopicSuggestion, index: number) {
+    setCreatingTopicIndex(index);
+    try {
+      await (getTrpcClient() as any).contentTask.create.mutate({
+        data: {
+          title: t.topic.slice(0, 100),
+          channel: 'WECOM_MOMENT',
+          brief: t.angle || t.topic,
+        },
+      });
+      message.success('已从选题创建草稿任务，可在列表行「生成文案」继续');
+      setCreatedTopicIdxs((prev) => new Set(prev).add(index));
+      refresh();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '创建任务失败');
+    } finally {
+      setCreatingTopicIndex(null);
     }
   }
 
@@ -300,14 +323,38 @@ export function ContentTaskListPage() {
           </div>
         ) : (
           <Space direction="vertical" style={{ width: '100%' }} size={8}>
-            {topics.map((t, i) => (
-              <Card key={i} size="small" title={t.topic}>
-                <Typography.Paragraph style={{ marginBottom: 4 }}>{t.angle}</Typography.Paragraph>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  证据：{(t.evidence ?? []).join('、') || '-'}
-                </Typography.Text>
-              </Card>
-            ))}
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              点击选题卡片直接创建「企微朋友圈」草稿任务（切入角度作为任务主题），可连续创建多条
+            </Typography.Text>
+            {topics.map((t, i) => {
+              const created = createdTopicIdxs.has(i);
+              return (
+                <Card
+                  key={i}
+                  size="small"
+                  title={t.topic}
+                  hoverable={!created}
+                  onClick={created ? undefined : () => handleCreateFromTopic(t, i)}
+                  style={{ cursor: created ? 'default' : 'pointer' }}
+                  extra={
+                    created ? (
+                      <Tag color="success">已创建</Tag>
+                    ) : creatingTopicIndex === i ? (
+                      <Spin size="small" />
+                    ) : (
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        点击创建任务
+                      </Typography.Text>
+                    )
+                  }
+                >
+                  <Typography.Paragraph style={{ marginBottom: 4 }}>{t.angle}</Typography.Paragraph>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    证据：{(t.evidence ?? []).join('、') || '-'}
+                  </Typography.Text>
+                </Card>
+              );
+            })}
             {!topicsLoading && topics.length === 0 && (
               <Typography.Text type="secondary">
                 暂无可用选题。客户记忆（偏好/禁忌/周期/场景）会随接待与订单自动累积，积累后在此生成选题，

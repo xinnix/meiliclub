@@ -59,6 +59,8 @@ export function ContentTaskOutputDrawer({
   const [receivers, setReceivers] = useState<string[] | undefined>(undefined);
   const [sending, setSending] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [distribution, setDistribution] = useState<DistributionReceipt | null>(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
 
   const imageOptions = useImageAssetOptions(open);
 
@@ -67,8 +69,43 @@ export function ContentTaskOutputDrawer({
       setVariantIndex(0);
       setImageIds(task.assetIds ?? []);
       setReceivers(undefined);
+      setDistribution(null);
     }
   }, [open, task]);
+
+  /** 分发回执（P2.5）：DISTRIBUTING/DISTRIBUTED 时拉取成员发表回执与互动计数 */
+  useEffect(() => {
+    if (open && task && (task.status === 'DISTRIBUTING' || task.status === 'DISTRIBUTED')) {
+      fetchDistribution();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, task?.id, task?.status]);
+
+  async function fetchDistribution() {
+    if (!task) return;
+    try {
+      const resp = await (getTrpcClient() as any).contentTask.distribution.query({ id: task.id });
+      setDistribution(resp ?? null);
+    } catch {
+      /* 回执拉取失败不打断抽屉，同步时间显示为 - */
+    }
+  }
+
+  /** 强制拉取：调 moment.syncStatus（绕过 cron 节流）后重读回执 */
+  async function handleRefreshReceipt() {
+    const draftId = distribution?.draft?.id;
+    if (!draftId) return;
+    setReceiptLoading(true);
+    try {
+      await (getTrpcClient() as any).moment.syncStatus.mutate({ id: draftId });
+      await fetchDistribution();
+      message.success('已从企微拉取最新发表回执与互动数据');
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '回执刷新失败');
+    } finally {
+      setReceiptLoading(false);
+    }
+  }
 
   if (!task) return null;
 
@@ -263,7 +300,15 @@ export function ContentTaskOutputDrawer({
           </Card>
         )}
 
-        {task.status === 'DISTRIBUTED' && (
+        {distribution?.draft && (
+          <PublishReceiptCard
+            distribution={distribution}
+            loading={receiptLoading}
+            onRefresh={handleRefreshReceipt}
+          />
+        )}
+
+        {task.status === 'DISTRIBUTED' && !distribution?.draft && (
           <Alert
             type="success"
             showIcon
@@ -271,7 +316,7 @@ export function ContentTaskOutputDrawer({
             description={
               task.publishRef?.momentId
                 ? `企微朋友圈任务已完成（momentId: ${task.publishRef.momentId}）`
-                : '朋友圈发表任务已创建并经成员确认'
+                : '朋友圈发表任务已创建'
             }
           />
         )}
@@ -281,6 +326,77 @@ export function ContentTaskOutputDrawer({
         </Typography.Paragraph>
       </Space>
     </Drawer>
+  );
+}
+
+/** 分发回执（P2.5）：contentTask.distribution 返回结构 */
+interface DistributionReceipt {
+  taskStatus: string;
+  draft: {
+    id: string;
+    status: string;
+    momentId: string | null;
+    publishTotal: number;
+    publishDone: number;
+    publishSyncedAt: string | null;
+    interactions: { likeCount?: number; commentCount?: number } | null;
+    interactionsSyncedAt: string | null;
+  } | null;
+}
+
+/** 发表回执卡片：成员采纳进度 + 互动计数（红线10：仅运营观察，不进考核） */
+function PublishReceiptCard({
+  distribution,
+  loading,
+  onRefresh,
+}: {
+  distribution: DistributionReceipt;
+  loading: boolean;
+  onRefresh: () => void;
+}) {
+  const d = distribution.draft!;
+  const pct = d.publishTotal > 0 ? Math.round((d.publishDone / d.publishTotal) * 100) : 0;
+  const allPublished = d.publishTotal > 0 && d.publishDone === d.publishTotal;
+  return (
+    <Card
+      size="small"
+      title="发表回执与互动"
+      extra={
+        <Button size="small" icon={<SyncOutlined />} loading={loading} onClick={onRefresh}>
+          立即拉取
+        </Button>
+      }
+    >
+      <Space direction="vertical" style={{ width: '100%' }} size={4}>
+        <Space wrap size={16}>
+          <span>
+            成员采纳{' '}
+            <Typography.Text strong>
+              {d.publishDone}/{d.publishTotal}
+            </Typography.Text>{' '}
+            {d.publishTotal > 0 && (
+              <Tag color={allPublished ? 'success' : 'processing'}>{pct}%</Tag>
+            )}
+          </span>
+          {d.interactions && (
+            <span>
+              👍 <Typography.Text strong>{d.interactions.likeCount ?? 0}</Typography.Text> · 💬{' '}
+              <Typography.Text strong>{d.interactions.commentCount ?? 0}</Typography.Text>
+            </span>
+          )}
+        </Space>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          回执每 10 分钟自动同步，互动数据每 6 小时同步；
+          {d.publishSyncedAt
+            ? `回执 ${new Date(d.publishSyncedAt).toLocaleString('zh-CN')}`
+            : '回执未同步'}
+          {' · '}
+          {d.interactionsSyncedAt
+            ? `互动 ${new Date(d.interactionsSyncedAt).toLocaleString('zh-CN')}`
+            : '互动未同步'}
+        </Typography.Text>
+      </Space>
+    </Card>
   );
 }
 
