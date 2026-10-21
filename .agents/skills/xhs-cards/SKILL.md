@@ -7,7 +7,7 @@ description: 从一篇文章/主题产出小红书图文物料的完整流程：
 
 从一篇已有文章（通常是 landing 思考系列 `apps/landing/content/articles/*.md`）或一个主题，产出可直接发布的小红书笔记物料：**卡片组 PNG（4-7 张，3:4 竖版 2160×2880）+ note.md 发布文案包（标题表/正文/标签/发布说明）**。
 
-首例真源：`marketing/xhs-resignation-test/`（思考系列第 2 篇，2026-10-21，视觉门 6/6 pass）。骨架样式已验收，**改文案不改样式**。
+首例真源：`marketing/weekly/2026-W43/xhs/`（思考系列第 2 篇，2026-10-21，视觉门 6/6 pass；2026-10-21 前产出、现居 weekly 分期目录）。骨架样式已验收，**改文案不改样式**。
 
 ## 开工前先读
 
@@ -36,7 +36,7 @@ cp .agents/skills/xhs-cards/templates/cards.html marketing/xhs-<slug>/
 cp .agents/skills/xhs-cards/templates/render.mjs marketing/xhs-<slug>/
 ```
 
-cards.html 顶部注释即原型速查。改内容时全局样式不动；删页保留 footer dots 数量与页码的同步修改。
+cards.html 顶部注释即原型速查。改内容时全局样式不动；删页保留 footer dots 数量与页码的同步修改。**周更定时任务改落 `marketing/weekly/<期>/xhs/`**（2026-10-21 起，目录内布局相同）；交互式产出默认仍落 `marketing/xhs-<slug>/`。
 
 ### 5. 渲染与溢出修复
 
