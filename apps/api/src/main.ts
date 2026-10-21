@@ -119,8 +119,9 @@ async function bootstrap() {
   // 额外捕获 text/xml 类型的原始 body（微信回调用 XML）
   app.use(express.text({ type: 'text/xml', limit: '10mb' }));
 
-  // 配置静态文件服务（用于访问上传的文件）
-  const uploadPath = process.env.UPLOAD_PATH || path.resolve(__dirname, '../../../uploads');
+  // 配置静态文件服务（用于访问上传的文件）——与 FileStorageService 写入侧同源：
+  // UPLOAD_PATH env 优先，未设时相对 CWD 的 ./uploads（写入侧默认一致；旧 __dirname 推导在 dev/容器下错位致静态 404）
+  const uploadPath = process.env.UPLOAD_PATH || path.resolve(process.cwd(), 'uploads');
   app.use(express.static(uploadPath));
 
   // 侧边栏 H5 静态托管（同域：<domain>/sidebar/，供企微聊天工具栏加载）

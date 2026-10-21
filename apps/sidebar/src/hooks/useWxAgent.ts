@@ -3,6 +3,7 @@ import {
   register,
   getCurExternalContact as sdkGetCurExternalContact,
   sendChatMessage as sdkSendChatMessage,
+  previewImage as sdkPreviewImage,
 } from '@wecom/jssdk';
 import { fetchJsapiConfig } from '../api/profile';
 
@@ -19,6 +20,8 @@ export interface WxAgent {
     text?: { content: string };
     miniprogram?: { appid: string; title: string; imgUrl: string; page: string };
   }) => Promise<{ errMsg: string }>;
+  /** 原生图片预览（长按保存/转发；物料页用，非工具栏 webview 可能鉴权失败由调用方降级） */
+  previewImage: (params: { current?: string; urls: string[] }) => Promise<void>;
 }
 
 /**
@@ -51,7 +54,7 @@ function formatSdkError(e: unknown): string {
  * 不再手动 wx.config/wx.agentConfig——register 内部按需拉取双签名（企业 + 应用），
  * SDK 自动完成两级鉴权；getCurExternalContact 等 Promise 化接口注册后直接可用。
  */
-export function useWxAgent(token: string): WxAgent {
+export function useWxAgent(token: string | null): WxAgent {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState('idle');
@@ -71,7 +74,7 @@ export function useWxAgent(token: string): WxAgent {
         register({
           corpId: cfg.appId,
           agentId: cfg.agentid,
-          jsApiList: ['getCurExternalContact', 'sendChatMessage'],
+          jsApiList: ['getCurExternalContact', 'sendChatMessage', 'previewImage'],
           // 企业身份签名（wx.config 层）
           async getConfigSignature(signUrl: string) {
             const c = await fetchJsapiConfig(token, signUrl);
@@ -144,5 +147,15 @@ export function useWxAgent(token: string): WxAgent {
     [],
   );
 
-  return { ready, error, stage, getCurExternalContact, sendChatMessage };
+  const previewImage = useCallback(async (params: { current?: string; urls: string[] }) => {
+    try {
+      const r = await sdkPreviewImage(params as any);
+      if (r.errMsg?.includes('ok')) return;
+      throw new Error(formatSdkError(r));
+    } catch (e: any) {
+      throw new Error(formatSdkError(e));
+    }
+  }, []);
+
+  return { ready, error, stage, getCurExternalContact, sendChatMessage, previewImage };
 }

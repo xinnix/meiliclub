@@ -22,6 +22,7 @@ import { SidebarProductsService } from '../services/sidebar-products.service';
 import { SidebarCouponService } from '../services/sidebar-coupon.service';
 import { SidebarProfileService } from '../services/sidebar-profile.service';
 import { SidebarTaskService } from '../services/sidebar-task.service';
+import { SidebarMaterialService } from '../services/sidebar-material.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -39,6 +40,7 @@ export class SidebarClientController {
     private readonly productsService: SidebarProductsService,
     private readonly couponService: SidebarCouponService,
     private readonly taskService: SidebarTaskService,
+    private readonly materialService: SidebarMaterialService,
     private readonly contactMemory: ContactMemoryService,
     private readonly prisma: PrismaService,
   ) {}
@@ -168,6 +170,21 @@ export class SidebarClientController {
       throw new BadRequestException('缺少 externalUserId / action');
     }
     return this.taskService.complete(id, body.externalUserId, body.action, member);
+  }
+
+  /** 派给我的公域物料列表（F10 P3：EXPORTED + assigneeId = 当前成员；内容维度，不绑客户） */
+  @Get('materials')
+  materials(@CurrentMember() member: { userId: string; corpId: string }) {
+    return this.materialService.listMaterials(member);
+  }
+
+  /** 物料详情：卡片文案 + 按序合成图 URL（非本人派发按不存在处理） */
+  @Get('materials/:id')
+  materialDetail(
+    @Param('id') id: string,
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
+    return this.materialService.getMaterial(id, member);
   }
 
   /** 定向发放兑换卡，返回小程序卡片发送参数 */

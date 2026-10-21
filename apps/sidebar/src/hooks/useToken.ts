@@ -38,7 +38,8 @@ export function initTokenFromUrl(): boolean {
   const urlToken = readTokenFromUrl();
   if (!urlToken) return false;
   sessionStorage.setItem(TOKEN_KEY, urlToken);
-  const cleanUrl = window.location.origin + window.location.pathname;
+  // 保留 hash：OAuth 回调把 #/materials/… 深链带回来，只清 query 里的 token（防泄露），不洗路由
+  const cleanUrl = window.location.origin + window.location.pathname + window.location.hash;
   window.history.replaceState({}, '', cleanUrl);
   return true;
 }
