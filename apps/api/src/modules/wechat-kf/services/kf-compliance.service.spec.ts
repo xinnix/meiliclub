@@ -33,6 +33,25 @@ describe('KfComplianceService', () => {
     expect(service.check('')).toEqual({ ok: true });
   });
 
+  it('白名单复合词：时序义「第一次」不因「第一」误拦（2026-10-21 内容文案误拦实测）', () => {
+    const { service } = createService();
+    expect(service.checkWords('第一次回购的体验真的很好')).toEqual({ ok: true });
+    expect(service.checkWords('第一口就很惊艳，第一时间想分享')).toEqual({ ok: true });
+  });
+
+  it('白名单覆盖实测误杀形态：第一步/第一反应（第二轮实测补齐）', () => {
+    const { service } = createService();
+    expect(service.checkWords('洁面永远是第一步，但第一步的任务只是洗干净')).toEqual({ ok: true });
+    expect(service.checkWords('很多人第一反应是换掉洁面')).toEqual({ ok: true });
+  });
+
+  it('白名单不破底线：排名义宣称仍拦「第一」；混合文本命中不受白名单庇护', () => {
+    const { service } = createService();
+    expect(service.check('行业第一品牌')).toEqual({ ok: false, words: ['第一'] });
+    expect(service.check('销量第一的精华')).toEqual({ ok: false, words: ['第一'] });
+    expect(service.checkWords('我第一次买，全网销量第一')).toEqual({ ok: false, words: ['第一'] });
+  });
+
   it('KF_COMPLIANCE_ENABLED=false → 跳过检查', () => {
     const { service } = createService({ KF_COMPLIANCE_ENABLED: 'false' });
     expect(service.isEnabled()).toBe(false);

@@ -8,6 +8,7 @@ import { WecomApiService } from '../../wecom/services/wecom-api.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { extractJsonPayload } from '../../../shared/services/llm-json';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 
 /**
@@ -25,36 +26,6 @@ const INTENT_SKILL_KEYWORDS: Partial<Record<KfRouteIntent, string>> = {
 
 /** 交接摘要只需最近上下文窗口 */
 const HANDOFF_HISTORY = 12;
-
-/**
- * 从 LLM 输出中提取首个平衡的 JSON 对象字面量。
- * 模型偶发在 JSON 前后夹带说明文字/代码栅栏，直接 JSON.parse 会抛
- * 「Unexpected non-whitespace character after JSON」（2026-10-15 实测 position 554）。
- * 未找到起始 `{` 或对象未闭合时原样返回，让 JSON.parse 抛出原始错误。
- */
-export function extractLeadingJsonObject(text: string): string {
-  const start = text.indexOf('{');
-  if (start < 0) return text;
-  let depth = 0;
-  let inStr = false;
-  let esc = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (inStr) {
-      if (esc) esc = false;
-      else if (ch === '\\') esc = true;
-      else if (ch === '"') inStr = false;
-      continue;
-    }
-    if (ch === '"') inStr = true;
-    else if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) return text.slice(start, i + 1);
-    }
-  }
-  return text.slice(start);
-}
 
 /** 候选顾问（选人流水线中间态，servicerUserid 即企微 userid） */
 interface EscalationCandidate {
@@ -368,7 +339,7 @@ export class KfEscalationRouterService {
           refId: ctx.contactId,
         },
       });
-      return parseKfHandoffSummary(JSON.parse(extractLeadingJsonObject(content)));
+      return parseKfHandoffSummary(JSON.parse(extractJsonPayload(content)));
     } catch (err: any) {
       this.logger.warn(`交接摘要生成失败（降级无摘要交接）: ${err?.message}`);
       return null;

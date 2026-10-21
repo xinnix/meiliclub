@@ -342,7 +342,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'textarea',
         isSecret: false,
         optional: true,
-        help: '一行一词。命中即拦截（子串匹配，大小写不敏感）。内置默认覆盖广告法禁用词/医疗功效声明/绝对化用语三类；此处配置与内置默认合并生效',
+        help: '一行一词。命中即拦截（子串匹配，大小写不敏感）。内置默认覆盖广告法禁用词/医疗功效声明/绝对化用语三类；此处配置与内置默认合并生效。内置白名单会先剥除时序义复合词（如「第一次」）再匹配，避免误拦；排名义宣称（如「行业第一」）仍会拦截',
       },
       {
         key: 'KF_COMPLIANCE_FALLBACK_REPLY',

@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { SettingsService } from '../../modules/settings/settings.service';
 import { LlmTraceService } from '../../modules/llm-trace/llm-trace.service';
 import type { LlmCallLogDraft } from '../../modules/llm-trace/llm-trace.service';
+import { extractJsonPayload } from './llm-json';
 
 /** 埋点元数据：调用点标注场景与业务引用（docs/dev/llm-observability-plan）。
  *  llmConfigId 由 AgentResolver 解析产物填入（调用方透传 resolved.llmConfigId）；
@@ -199,9 +200,12 @@ export class LlmClientService {
   /**
    * JSON mode 单次调用：固定 response_format json_object + 可选 thinking 透传。
    * 与 chat() 同为非流式，一次调用一次超时（不重试），失败 throw 由调用方降级。
+   * 返回经 extractJsonPayload 兜底清洗：json_object 只是尽力保证，模型偶发夹带
+   * 围栏/前后说明文字（2026-10-15/10-21 两次实测），此处剥杂后返回；
+   * 清洗不出的异常形态（空白/截断）原样返回，调用方 JSON.parse 仍报原始错误。
    */
   async chatJson(params: LlmChatJsonParams): Promise<string> {
-    return this.complete({
+    const content = await this.complete({
       model: params.model,
       temperature: params.temperature,
       maxTokens: params.maxTokens,
@@ -214,6 +218,7 @@ export class LlmClientService {
       messages: params.messages,
       responseFormat: { type: 'json_object' },
     });
+    return extractJsonPayload(content);
   }
 
   /**
