@@ -24,8 +24,8 @@ const INTERACTION_MIN_INTERVAL_MS = 6 * 3600 * 1000;
 const MOMENT_TRACK_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 /** P2.5：每轮 cron 扫描条数上限（与 pending 同步同量级） */
 const RECEIPT_SWEEP_TAKE = 20;
-/** 企微发表状态枚举：2=已发表（1=未发表） */
-const WECOM_PUBLISH_STATUS_PUBLISHED = 2;
+/** 企微发表状态枚举（get_moment_task 官方文档）：0=未发表 1=已发表（2026-10-21 修正——曾误用 1/2 枚举致已发表被读成未发表） */
+const WECOM_PUBLISH_STATUS_PUBLISHED = 1;
 
 /**
  * 朋友圈下发与任务结果同步（backlog Phase 3 #4：内容辅助，不自动发）
@@ -174,9 +174,13 @@ export class MomentPublishService {
       await this.syncPublishReceipt(draft).catch((err) =>
         this.logger.warn(`发表回执同步失败(${id}): ${err.message}`),
       );
-      await this.syncInteractions(draft).catch((err) =>
-        this.logger.warn(`互动数据同步失败(${id}): ${err.message}`),
-      );
+      // 重读最新行：互动同步按发表回执的已发表成员查询，需看到本轮翻转
+      const fresh = await this.prisma.momentDraft.findUnique({ where: { id } });
+      if (fresh) {
+        await this.syncInteractions(fresh).catch((err) =>
+          this.logger.warn(`互动数据同步失败(${id}): ${err.message}`),
+        );
+      }
       return this.prisma.momentDraft.findUnique({ where: { id } });
     }
     if (draft.status !== 'SUBMITTED' || !draft.jobId) return draft;
@@ -375,37 +379,73 @@ export class MomentPublishService {
   }
 
   /**
-   * 单条互动数据：get_moment_comments → 顶层 {comment_list, like_list} → {likeCount, commentCount, ≤500 截断}；
-   * errcode≠0（含 60011 未开通互动数据权限，post 封装会抛出由 sweep catch 记 warn）只记时间不存脏结构；
+   * 单条互动数据：get_moment_comments **按成员查询**（2026-10-21 真机实测：只传 moment_id 会被企微
+   * 误报 60011 no privilege，必须带 userid）→ 对发表回执 published=true 的成员逐个拉取聚合去重；
+   * 尚无成员发表时只记时间不调 API；errcode≠0（post 封装抛错）只记时间不存脏结构；
    * 红线10：数据仅作运营观察，不进考核指标
    */
-  private async syncInteractions(draft: { id: string; momentId: string | null }) {
+  private async syncInteractions(draft: {
+    id: string;
+    momentId: string | null;
+    publishStatus?: unknown;
+  }) {
     if (!draft.momentId) return null;
+    const receipt = Array.isArray(draft.publishStatus)
+      ? (draft.publishStatus as Array<{ userid: string; published: boolean }>)
+      : [];
+    const publishers = [
+      ...new Set(receipt.filter((r) => r?.published && r.userid).map((r) => r.userid)),
+    ];
+    if (publishers.length === 0) {
+      // 尚无成员发表：无互动可查（接口按成员查询），只记时间等回执翻转
+      return this.prisma.momentDraft.update({
+        where: { id: draft.id },
+        data: { interactionsSyncedAt: new Date() },
+      });
+    }
     const token = await this.resolveToken();
-    let resp: any;
+    const likeMap = new Map<string, any>();
+    const commentMap = new Map<string, any>();
     try {
-      resp = await this.wecomApi.getMomentComments(token, draft.momentId);
+      for (const userid of publishers) {
+        let cursor = '';
+        for (let page = 0; page < 10; page++) {
+          const resp = await this.wecomApi.getMomentComments(token, draft.momentId, userid, cursor);
+          if (resp?.errcode !== undefined && resp.errcode !== 0) {
+            this.logger.warn(
+              `互动数据查询非零 errcode(${draft.id}/${userid}): ${resp.errcode} ${resp.errmsg ?? ''}`,
+            );
+            return this.prisma.momentDraft.update({
+              where: { id: draft.id },
+              data: { interactionsSyncedAt: new Date() },
+            });
+          }
+          // 条目身份二选一：external_userid=外部客户 / userid=企业成员（官方文档，不同时出现）；create_time 为秒级时间戳
+          for (const like of Array.isArray(resp?.like_list) ? resp.like_list : []) {
+            const id = like?.external_userid ?? like?.userid;
+            if (id) likeMap.set(id, like);
+          }
+          for (const c of Array.isArray(resp?.comment_list) ? resp.comment_list : []) {
+            const id = c?.external_userid ?? c?.userid;
+            if (id) commentMap.set(`${id}:${c.create_time ?? ''}`, c);
+          }
+          cursor = resp?.next_cursor ?? '';
+          if (!cursor) break;
+        }
+      }
     } catch (err: any) {
-      // post 封装对 errcode≠0 直接抛错（如 60011 未开通朋友圈互动数据权限）：只记时间防 cron 热循环
+      // post 封装对 errcode≠0 直接抛错：只记时间防 cron 热循环（下轮重试或 30d 退役兜底）
       this.logger.warn(`互动数据查询失败(${draft.id}): ${err.message}`);
       return this.prisma.momentDraft.update({
         where: { id: draft.id },
         data: { interactionsSyncedAt: new Date() },
       });
     }
-    const likeList = Array.isArray(resp?.like_list) ? resp.like_list : [];
-    const commentList = Array.isArray(resp?.comment_list) ? resp.comment_list : [];
-    if (!Array.isArray(resp?.like_list) && !Array.isArray(resp?.comment_list)) {
-      return this.prisma.momentDraft.update({
-        where: { id: draft.id },
-        data: { interactionsSyncedAt: new Date() },
-      });
-    }
     const interactions = {
-      likeCount: likeList.length,
-      commentCount: commentList.length,
-      likeList: likeList.slice(0, 500),
-      commentList: commentList.slice(0, 500),
+      likeCount: likeMap.size,
+      commentCount: commentMap.size,
+      likeList: [...likeMap.values()].slice(0, 500),
+      commentList: [...commentMap.values()].slice(0, 500),
     };
     return this.prisma.momentDraft.update({
       where: { id: draft.id },

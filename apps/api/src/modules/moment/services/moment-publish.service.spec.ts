@@ -154,14 +154,14 @@ function createPrismaMock(draftRow: Record<string, any> = {}) {
 describe('MomentPublishService 发表回执（P2.5 P0）', () => {
   const baseDraft = { id: 'd1', momentId: 'mom_1' };
 
-  it('task_list 归一化：2=已发表 / 1=未发表（2026-10-21 真机实测结构）', async () => {
+  it('task_list 归一化：1=已发表 / 0=未发表（官方枚举，2026-10-21 修正）', async () => {
     const wecomApi = {
       getMomentTask: vi.fn().mockResolvedValue({
         errcode: 0,
         next_cursor: '',
         task_list: [
-          { userid: 'a', publish_status: 2 },
-          { userid: 'b', publish_status: 1 },
+          { userid: 'a', publish_status: 1 },
+          { userid: 'b', publish_status: 0 },
         ],
       }),
     };
@@ -185,21 +185,19 @@ describe('MomentPublishService 发表回执（P2.5 P0）', () => {
 
   it('next_cursor 分页：循环取全（cap 10 页）', async () => {
     const wecomApi = {
-      getMomentTask: vi
-        .fn()
-        .mockImplementation((_token: string, _mid: string, cursor: string) =>
-          cursor === ''
-            ? Promise.resolve({
-                errcode: 0,
-                next_cursor: 'c1',
-                task_list: [{ userid: 'a', publish_status: 2 }],
-              })
-            : Promise.resolve({
-                errcode: 0,
-                next_cursor: '',
-                task_list: [{ userid: 'b', publish_status: 1 }],
-              }),
-        ),
+      getMomentTask: vi.fn().mockImplementation((_token: string, _mid: string, cursor: string) =>
+        cursor === ''
+          ? Promise.resolve({
+              errcode: 0,
+              next_cursor: 'c1',
+              task_list: [{ userid: 'a', publish_status: 1 }],
+            })
+          : Promise.resolve({
+              errcode: 0,
+              next_cursor: '',
+              task_list: [{ userid: 'b', publish_status: 0 }],
+            }),
+      ),
     };
     const prisma = createPrismaMock();
     const service = createSyncService(wecomApi, prisma);
@@ -254,47 +252,89 @@ describe('MomentPublishService 发表回执（P2.5 P0）', () => {
   });
 });
 
-describe('MomentPublishService 互动数据（P2.5 P1，get_moment_comments）', () => {
-  const baseDraft = { id: 'd1', momentId: 'mom_1' };
-
-  it('顶层 like_list/comment_list → 计数 + 列表（≤500 截断）', async () => {
+describe('MomentPublishService 互动数据（P2.5 P1，get_moment_comments 按成员查询）', () => {
+  it('对已发表成员逐个拉取 + 跨成员聚合去重（external_userid/userid 混合，≤500 截断）', async () => {
     const likes = Array.from({ length: 501 }, (_, i) => ({
-      userid: `u${i}`,
-      createtime: 1700000000,
+      external_userid: `woEx${i}`,
+      create_time: 1700000000,
     }));
     const wecomApi = {
-      getMomentComments: vi.fn().mockResolvedValue({
-        errcode: 0,
-        like_list: likes,
-        comment_list: [{ userid: 'c1', createtime: 1700000001 }],
-      }),
+      getMomentComments: vi.fn().mockImplementation((_t: string, _mid: string, userid: string) =>
+        userid === 'a'
+          ? Promise.resolve({
+              errcode: 0,
+              like_list: [{ userid: 'staff1', create_time: 1 }, ...likes],
+              comment_list: [{ external_userid: 'woC1', create_time: 2 }],
+            })
+          : Promise.resolve({
+              errcode: 0,
+              like_list: [
+                { userid: 'staff1', create_time: 1 },
+                { userid: 'staff2', create_time: 3 },
+              ],
+              comment_list: [
+                { external_userid: 'woC1', create_time: 2 },
+                { external_userid: 'woC2', create_time: 4 },
+              ],
+            }),
+      ),
     };
     const prisma = createPrismaMock();
     const service = createSyncService(wecomApi, prisma);
+    const draft = {
+      id: 'd1',
+      momentId: 'mom_1',
+      publishStatus: [
+        { userid: 'a', published: true },
+        { userid: 'b', published: true },
+        { userid: 'c', published: false },
+      ],
+    };
 
-    await (service as any).syncInteractions(baseDraft);
+    await (service as any).syncInteractions(draft);
 
-    expect(wecomApi.getMomentComments).toHaveBeenCalledWith(expect.any(String), 'mom_1');
+    // 仅查 published 成员（未发表成员 c 不查）；userid 必传（官方契约）
+    expect(wecomApi.getMomentComments).toHaveBeenCalledTimes(2);
+    expect(wecomApi.getMomentComments).toHaveBeenNthCalledWith(
+      1,
+      expect.any(String),
+      'mom_1',
+      'a',
+      '',
+    );
+    expect(wecomApi.getMomentComments).toHaveBeenNthCalledWith(
+      2,
+      expect.any(String),
+      'mom_1',
+      'b',
+      '',
+    );
     const arg = prisma.momentDraft.update.mock.calls[0][0];
-    expect(arg.data.interactions.likeCount).toBe(501);
-    expect(arg.data.interactions.commentCount).toBe(1);
+    expect(arg.data.interactions.likeCount).toBe(503); // staff1/staff2 + 501 外部客户，staff1 跨成员去重
+    expect(arg.data.interactions.commentCount).toBe(2); // woC1 + woC2
     expect(arg.data.interactions.likeList).toHaveLength(500); // 截断
     expect(arg.data.interactionsSyncedAt).toBeInstanceOf(Date);
   });
 
-  it('双字段均缺（空返回）：只记同步时间不存脏结构', async () => {
-    const wecomApi = { getMomentComments: vi.fn().mockResolvedValue({ errcode: 0 }) };
+  it('尚无成员发表（回执未翻转）：不调 API 只记时间', async () => {
+    const wecomApi = { getMomentComments: vi.fn() };
     const prisma = createPrismaMock();
     const service = createSyncService(wecomApi, prisma);
+    const draft = {
+      id: 'd1',
+      momentId: 'mom_1',
+      publishStatus: [{ userid: 'a', published: false }],
+    };
 
-    await (service as any).syncInteractions(baseDraft);
+    await (service as any).syncInteractions(draft);
 
+    expect(wecomApi.getMomentComments).not.toHaveBeenCalled();
     const arg = prisma.momentDraft.update.mock.calls[0][0];
     expect('interactions' in arg.data).toBe(false);
     expect(arg.data.interactionsSyncedAt).toBeInstanceOf(Date);
   });
 
-  it('post 抛错（如 60011 未开通互动数据权限）：只记同步时间防 cron 热循环', async () => {
+  it('post 抛错（如参数缺失被企微误报 60011）：只记同步时间防 cron 热循环', async () => {
     const wecomApi = {
       getMomentComments: vi
         .fn()
@@ -302,8 +342,13 @@ describe('MomentPublishService 互动数据（P2.5 P1，get_moment_comments）',
     };
     const prisma = createPrismaMock();
     const service = createSyncService(wecomApi, prisma);
+    const draft = {
+      id: 'd1',
+      momentId: 'mom_1',
+      publishStatus: [{ userid: 'a', published: true }],
+    };
 
-    await (service as any).syncInteractions(baseDraft);
+    await (service as any).syncInteractions(draft);
 
     const arg = prisma.momentDraft.update.mock.calls[0][0];
     expect('interactions' in arg.data).toBe(false);
@@ -312,15 +357,13 @@ describe('MomentPublishService 互动数据（P2.5 P1，get_moment_comments）',
 });
 
 describe('MomentPublishService 手动刷新（syncStatus）', () => {
-  it('TASK_CREATED 草稿：强制拉回执+互动（绕过 cron 节流）后返回最新行', async () => {
+  it('TASK_CREATED 草稿：强制拉回执+互动（回执翻转后互动按已发表成员查询）', async () => {
     const wecomApi = {
-      getMomentTask: vi
-        .fn()
-        .mockResolvedValue({
-          errcode: 0,
-          next_cursor: '',
-          task_list: [{ userid: 'a', publish_status: 2 }],
-        }),
+      getMomentTask: vi.fn().mockResolvedValue({
+        errcode: 0,
+        next_cursor: '',
+        task_list: [{ userid: 'a', publish_status: 1 }],
+      }),
       getMomentComments: vi
         .fn()
         .mockResolvedValue({ errcode: 0, like_list: [{ userid: 'c1' }], comment_list: [] }),
@@ -332,12 +375,23 @@ describe('MomentPublishService 手动刷新（syncStatus）', () => {
       momentId: 'mom_1',
       jobId: null,
     });
+    // 第 1 次 findUnique（重读回执后行）带翻转回执 → 互动按已发表成员 a 查询
+    prisma.momentDraft.findUnique
+      .mockImplementationOnce(() =>
+        Promise.resolve({
+          id: 'd1',
+          status: 'TASK_CREATED',
+          momentId: 'mom_1',
+          publishStatus: [{ userid: 'a', published: true }],
+        }),
+      )
+      .mockResolvedValue({ id: 'd1', status: 'TASK_CREATED', momentId: 'mom_1' });
     const service = createSyncService(wecomApi, prisma);
 
     await service.syncStatus('d1');
 
     expect(wecomApi.getMomentTask).toHaveBeenCalled();
-    expect(wecomApi.getMomentComments).toHaveBeenCalled();
+    expect(wecomApi.getMomentComments).toHaveBeenCalledWith(expect.any(String), 'mom_1', 'a', '');
     expect(prisma.momentDraft.findUnique).toHaveBeenCalledWith({ where: { id: 'd1' } });
   });
 
@@ -387,13 +441,15 @@ describe('MomentPublishService cron 扫描（P2.5）', () => {
       getMomentComments: vi.fn().mockResolvedValue({ errcode: 0, like_list: [], comment_list: [] }),
     };
     const prisma = createPrismaMock();
-    prisma.momentDraft.findMany.mockResolvedValue([{ id: 'd1', momentId: 'mom_1' }]);
+    prisma.momentDraft.findMany.mockResolvedValue([
+      { id: 'd1', momentId: 'mom_1', publishStatus: [{ userid: 'a', published: true }] },
+    ]);
     const service = createSyncService(wecomApi, prisma);
 
     await (service as any).syncInteractionsSweep();
 
     const where = prisma.momentDraft.findMany.mock.calls[0][0].where;
     expect(where.status).toBe('TASK_CREATED');
-    expect(wecomApi.getMomentComments).toHaveBeenCalled();
+    expect(wecomApi.getMomentComments).toHaveBeenCalledWith(expect.any(String), 'mom_1', 'a', '');
   });
 });

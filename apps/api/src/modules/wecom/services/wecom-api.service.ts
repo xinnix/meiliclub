@@ -457,17 +457,22 @@ export class WecomApiService {
   }
 
   /**
-   * 获取朋友圈互动数据（P2.5 P1）：按 moment_id 查点赞/评论客户列表
-   * POST /cgi-bin/externalcontact/get_moment_comments?access_token=TOKEN  body: { moment_id }
-   * 返回顶层 { errcode, comment_list: [{userid, createtime}], like_list: [{userid, createtime}] }
-   * 2026-10-21 真机实测：端点为 get_moment_comments（get_moment_detail 返回空 body 不存在）；
-   * 需要应用开通「客户联系 → 朋友圈互动数据」权限，未开通报 errcode=60011
-   * 红线10：互动数据仅作运营观察，不进考核指标
+   * 获取朋友圈互动数据（P2.5 P1）：按 moment_id + userid 查指定成员发表的朋友圈的点赞/评论客户列表
+   * POST /cgi-bin/externalcontact/get_moment_comments?access_token=TOKEN
+   * body: { moment_id, userid, cursor, limit } → 顶层 { errcode, comment_list, like_list, next_cursor? }
+   * 2026-10-21 真机实测：**userid 必传**——只传 moment_id 会被企微误报 60011 no privilege；
+   * 成员未发表时返回空列表 errcode=0。红线10：互动数据仅作运营观察，不进考核指标
    */
-  async getMomentComments(accessToken: string, momentId: string): Promise<any> {
+  async getMomentComments(
+    accessToken: string,
+    momentId: string,
+    userid: string,
+    cursor = '',
+    limit = 100,
+  ): Promise<any> {
     return this.post(
       `${WECOM_API_BASE}/externalcontact/get_moment_comments?access_token=${accessToken}`,
-      { moment_id: momentId },
+      { moment_id: momentId, userid, cursor, limit },
     );
   }
 
