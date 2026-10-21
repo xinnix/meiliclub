@@ -15,8 +15,10 @@ export const metadata: Metadata = {
 export default function ArticlesIndexPage() {
   const series = getArticleSeries();
   const { count, seriesCount } = getArticleSeriesStats();
-  // 置顶一篇「最近更新」，其余文章按系列收进列表
-  const featured = series[0]?.articles[0];
+  // 置顶一篇「最近更新」：按发布日期（同日按 order）取最新，其余文章按系列收进列表
+  const featured = series
+    .flatMap((s) => s.articles)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.order - a.order)[0];
 
   return (
     <>
