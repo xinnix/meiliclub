@@ -49,7 +49,7 @@ coverage/
 .temp/
 
 # 视频渲染中间产物（逐帧序列 / 混音，可由 render-v4.sh 重生成）
-docs/marketing/intro-video/assets/tmp*/
+marketing/intro-video/assets/tmp*/
 *.aiff.tmp
 
 # 本地工具目录（zcode：commands 绝对路径软链 + 会话 plans，不入库）
@@ -80,5 +80,5 @@ screenshots/
 # Claude Code local worktrees
 .claude/worktrees/
 
-# Marketing 素材（视频/音频/HTML 落地物，1.7G 本地保留不入库）
-docs/marketing/
+# Marketing 素材板块（视频/音频/HTML 落地物，3.6G 本地保留不入库）
+marketing/

@@ -11,7 +11,7 @@
  *   - 正文不含 URL（内链存放在 frontmatter, 由 landing 注入）→ 天然满足公众号无外链约束
  *   - 生成后手动在 <!— 公众号二维码: 占位处贴自己的公众号二维码图片 —> 替换
  *
- * 输出：../docs/marketing/wechat/<slug>-<style>.html（相对本文件，落 docs 归档）
+ * 输出：../marketing/wechat/<slug>-<style>.html（相对本文件，落 docs 归档）
  */
 
 import fs from 'node:fs';
@@ -22,7 +22,7 @@ import { marked } from 'marked';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)); // apps/landing/scripts
 const CONTENT_DIR = path.resolve(HERE, '../content/articles');
-const OUT_DIR = path.resolve(HERE, '../../../docs/marketing/wechat');
+const OUT_DIR = path.resolve(HERE, '../../../marketing/wechat');
 
 /** 公众号排版风格：与 sites 无关的内联 CSS（<style> 会被微信后台保留） */
 const STYLES = {

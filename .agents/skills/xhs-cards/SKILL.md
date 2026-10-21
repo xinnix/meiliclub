@@ -1,13 +1,13 @@
 ---
 name: xhs-cards
-description: 从一篇文章/主题产出小红书图文物料的完整流程：标题公式选型（联动 dbs-xhs-title）、正文小红书化改写、6 类页面原型卡片组（1080×1440 @2x）、puppeteer 渲染、溢出修复、visual-judge 视觉验收门、note.md 发布文案包。触发方式：/xhs-cards、「做成小红书物料/小红书卡片/小红书图文/把这篇做成小红书/出一套小红书图」，以及任何涉及 docs/marketing/xhs-*/ 目录操作。
+description: 从一篇文章/主题产出小红书图文物料的完整流程：标题公式选型（联动 dbs-xhs-title）、正文小红书化改写、6 类页面原型卡片组（1080×1440 @2x）、puppeteer 渲染、溢出修复、visual-judge 视觉验收门、note.md 发布文案包。触发方式：/xhs-cards、「做成小红书物料/小红书卡片/小红书图文/把这篇做成小红书/出一套小红书图」，以及任何涉及 marketing/xhs-*/ 目录操作。
 ---
 
 # xhs-cards · 小红书图文物料管线
 
 从一篇已有文章（通常是 landing 思考系列 `apps/landing/content/articles/*.md`）或一个主题，产出可直接发布的小红书笔记物料：**卡片组 PNG（4-7 张，3:4 竖版 2160×2880）+ note.md 发布文案包（标题表/正文/标签/发布说明）**。
 
-首例真源：`docs/marketing/xhs-resignation-test/`（思考系列第 2 篇，2026-10-21，视觉门 6/6 pass）。骨架样式已验收，**改文案不改样式**。
+首例真源：`marketing/xhs-resignation-test/`（思考系列第 2 篇，2026-10-21，视觉门 6/6 pass）。骨架样式已验收，**改文案不改样式**。
 
 ## 开工前先读
 
@@ -31,9 +31,9 @@ description: 从一篇文章/主题产出小红书图文物料的完整流程：
 ### 4. 落盘与套骨架
 
 ```bash
-mkdir -p docs/marketing/xhs-<slug>/
-cp .agents/skills/xhs-cards/templates/cards.html docs/marketing/xhs-<slug>/
-cp .agents/skills/xhs-cards/templates/render.mjs docs/marketing/xhs-<slug>/
+mkdir -p marketing/xhs-<slug>/
+cp .agents/skills/xhs-cards/templates/cards.html marketing/xhs-<slug>/
+cp .agents/skills/xhs-cards/templates/render.mjs marketing/xhs-<slug>/
 ```
 
 cards.html 顶部注释即原型速查。改内容时全局样式不动；删页保留 footer dots 数量与页码的同步修改。
@@ -41,7 +41,7 @@ cards.html 顶部注释即原型速查。改内容时全局样式不动；删页
 ### 5. 渲染与溢出修复
 
 ```bash
-cd docs/marketing/xhs-<slug> && node render.mjs
+cd marketing/xhs-<slug> && node render.mjs
 ```
 
 - 依赖：puppeteer-core 解析自 `/tmp/video-tools/node_modules` + 本机 Chrome；`/tmp` 被清空时在物料目录 `pnpm i puppeteer-core` 后直跑（Chrome 路径写在脚本里）。
@@ -58,7 +58,7 @@ cd docs/marketing/xhs-<slug> && node render.mjs
 
 ### 8. 台账与提交
 
-- 物料目录已被 gitignore（docs/marketing 整目录不跟踪），**全部本地留存**，只把 ROADMAP 营销获客线表格补一行（目录、日期、卡片构成、验收结论）。
+- 物料目录已被 gitignore（marketing 整目录不跟踪），**全部本地留存**，只把 ROADMAP 营销获客线表格补一行（目录、日期、卡片构成、验收结论）。
 - git 只提交 ROADMAP：`docs(roadmap): <slug> 小红书卡片组台账回写`。
 
 ## 硬规则（违反必返工）

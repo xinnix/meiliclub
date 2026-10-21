@@ -1,12 +1,12 @@
 ---
 name: promo-video
-description: 为特定博主/商家定制推介视频的完整流程：从扒抖音主页做作品与人设分析，到 8 拍旁白文案、单镜画布、TTS 配音、渲染对位验证、封面与小程序效果图。触发方式：/promo-video、「分析这个抖音博主/扒主页/人设分析/作品特点」「给 XX 做推介视频/推广视频/定制片」「改造一个新推广视频」「出视频封面」「生成小程序首页效果图」「加旁白/换配音/重渲视频」，以及任何涉及 docs/marketing/（intro-video 自有主版本或各客户目录的 narration、slides、render 脚本）的操作。
+description: 为特定博主/商家定制推介视频的完整流程：从扒抖音主页做作品与人设分析，到 8 拍旁白文案、单镜画布、TTS 配音、渲染对位验证、封面与小程序效果图。触发方式：/promo-video、「分析这个抖音博主/扒主页/人设分析/作品特点」「给 XX 做推介视频/推广视频/定制片」「改造一个新推广视频」「出视频封面」「生成小程序首页效果图」「加旁白/换配音/重渲视频」，以及任何涉及 marketing/（intro-video 自有主版本或各客户目录的 narration、slides、render 脚本）的操作。
 ---
 
 # promo-video · 定制推介视频管线
 
 为一位被推广对象（博主/商家）产出：**博主扒号与人设分析 → 定制推介视频（8 拍单镜画布 + 旁白对位）→ 封面 → 配套效果图**。
-管线真源在 `docs/marketing/intro-video/`（**自有主版本**，v1–v4 + 共享管线 capture4.mjs/bgm/img4，主版本从 v4 起继续升级）。客户定制版各归一个目录，自带 narration/slides/render 脚本/音频/成片：`chenmo-jiuhao/`（v5 沉默就好）、`meihao-club/`（v6 古力饭饭）、`laoliu-club/`（v7 皮肤精老刘）；客户 render 脚本经 `../intro-video` 复用主管线。
+管线真源在 `marketing/intro-video/`（**自有主版本**，v1–v4 + 共享管线 capture4.mjs/bgm/img4，主版本从 v4 起继续升级）。客户定制版各归一个目录，自带 narration/slides/render 脚本/音频/成片：`chenmo-jiuhao/`（v5 沉默就好）、`meihao-club/`（v6 古力饭饭）、`laoliu-club/`（v7 皮肤精老刘）；客户 render 脚本经 `../intro-video` 复用主管线。
 
 ## 开工前先读
 
@@ -36,7 +36,7 @@ description: 为特定博主/商家定制推介视频的完整流程：从扒抖
 
 ### 4. 文案 SSOT
 
-客户定制落 `docs/marketing/<客户>/narration-vN.md`（自有主版本落 `docs/marketing/intro-video/`），四段式格式见 copywriting.md。用户逐句反馈改稿时：**只改 SSOT 不动音视频**，等终稿确认后一次性重生成受影响段并重渲。每次修订记 `vN.M 修订记录`（旧句→新句+原因）。
+客户定制落 `marketing/<客户>/narration-vN.md`（自有主版本落 `marketing/intro-video/`），四段式格式见 copywriting.md。用户逐句反馈改稿时：**只改 SSOT 不动音视频**，等终稿确认后一次性重生成受影响段并重渲。每次修订记 `vN.M 修订记录`（旧句→新句+原因）。
 
 ### 5. 画布皮肤
 
@@ -61,7 +61,7 @@ description: 为特定博主/商家定制推介视频的完整流程：从扒抖
 
 ### 9. 封面
 
-同族视觉做 1920×1080 封面卡（献词「To <对象>」），`scripts/shot.mjs` 2x 截图 → sips 缩到 1920 → 入库 `docs/marketing/<品牌名>/cover.png`。**是否拼进视频片头（2.6s + 音视频同移）必须先问用户**——两种交付都常见，用 `scripts/prepend-cover.sh`。
+同族视觉做 1920×1080 封面卡（献词「To <对象>」），`scripts/shot.mjs` 2x 截图 → sips 缩到 1920 → 入库 `marketing/<品牌名>/cover.png`。**是否拼进视频片头（2.6s + 音视频同移）必须先问用户**——两种交付都常见，用 `scripts/prepend-cover.sh`。
 
 ### 10. 配套效果图（可选）
 

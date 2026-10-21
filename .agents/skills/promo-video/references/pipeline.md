@@ -22,7 +22,7 @@
 ## 婷婷速渲 8 段
 
 ```bash
-cd docs/marketing/<客户目录>   # 自有主版本在 intro-video/
+cd marketing/<客户目录>   # 自有主版本在 intro-video/
 for i in 1..8: say -v Tingting -r 178 -o assets/narrN-$i.aiff "<第 $i 段文案（去 SSML、去书名号）>"
 ```
 
