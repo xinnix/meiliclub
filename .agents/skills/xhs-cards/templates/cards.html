@@ -396,6 +396,15 @@
   .page.tight .brandfoot svg { width: 62px; height: 62px; }
   .page.tight .brandfoot .slogan { font-size: 29px; }
   .page.tight .interact { margin-top: 24px; font-size: 25px; }
+
+  /* chat 页四条消息（如一条群发×三个客户反应）时的紧凑变体：section 加 dense */
+  .page.dense .chat { margin-top: 36px; gap: 22px; }
+  .page.dense .msg .bubble { padding: 20px 30px; font-size: 28px; }
+  .page.dense .msg .ava { width: 64px; height: 64px; font-size: 23px; border-radius: 20px; }
+  .page.dense .sec h2 { font-size: 56px; }
+  .page.dense .chat .aside { font-size: 25px; }
+  .page.dense .assert { padding: 28px 40px; font-size: 31px; }
+  /* dense 仍溢出时的砍文案顺序：aside 三行并两行 → 标题单行化 → lead 一行化 */
 </style>
 </head>
 <body>

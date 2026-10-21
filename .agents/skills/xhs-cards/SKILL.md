@@ -45,7 +45,7 @@ cd marketing/xhs-<slug> && node render.mjs
 ```
 
 - 依赖：puppeteer-core 解析自 `/tmp/video-tools/node_modules` + 本机 Chrome；`/tmp` 被清空时在物料目录 `pnpm i puppeteer-core` 后直跑（Chrome 路径写在脚本里）。
-- 每页打印 `overflow:true|false`。**true 必修**：优先砍文案；砍不动时给该 `<section class="page">` 加 `tight` 类（模板 CSS 尾部的收紧覆盖组，勿调全局字号防回归其他页）。
+- 每页打印 `overflow:true|false`。**true 必修**：优先砍文案；砍不动时给该 `<section class="page">` 加 `tight` 类（P6 行动卡）或 `dense` 类（chat 页 ≥4 条消息），都是模板 CSS 尾部的收紧覆盖组，勿调全局字号防回归其他页。chat 页砍文案顺序：aside 三行并两行 → 标题单行化 → lead 一行化。
 - 渲染前自检两处历史坑：`.assert`/`.interact` 的 margin-bottom 还在（≥40px，防贴页脚）；短行居中文本无末字孤行（`<br>` 控制断行）。
 
 ### 6. 视觉验收门（不可省）
