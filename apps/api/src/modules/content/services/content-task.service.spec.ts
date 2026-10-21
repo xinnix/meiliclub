@@ -91,6 +91,10 @@ function createService(
     checkWords: vi.fn().mockReturnValue({ ok: true }),
   };
   const momentDraftService = { createDraft: vi.fn().mockResolvedValue({ id: 'draft-1' }) };
+  const wecomApi = {
+    getAccessToken: vi.fn().mockResolvedValue('token'),
+    sendMessage: vi.fn().mockResolvedValue({ errcode: 0 }),
+  };
 
   const service = new ContentTaskService(
     prisma as any,
@@ -101,8 +105,18 @@ function createService(
     settings as any,
     compliance as any,
     momentDraftService as any,
+    wecomApi as any,
   );
-  return { service, prisma, agentResolver, llmClient, compliance, momentDraftService, settings };
+  return {
+    service,
+    prisma,
+    agentResolver,
+    llmClient,
+    compliance,
+    momentDraftService,
+    settings,
+    wecomApi,
+  };
 }
 
 // ============================================
@@ -210,6 +224,48 @@ describe('ContentTaskService.generateCopy', () => {
       errorCode: 'CONTENT_TASK_LOCKED',
     });
     expect(ctx.llmClient.chatJson).not.toHaveBeenCalled();
+  });
+
+  it('重新生成：CAS 抢占清 compliance（旧拦截记录不与新 failReason 残留叠加双 Alert）', async () => {
+    ctx.llmClient.chatJson.mockResolvedValue(
+      JSON.stringify({ variants: ['安全文案'], hashtags: [] }),
+    );
+    await ctx.service.generateCopy('t1', 'a1');
+    const claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.where.status.in).toEqual(['DRAFT', 'READY', 'FAILED']);
+    expect(claim.data.failReason).toBeNull();
+    expect(claim.data.compliance).toBeDefined(); // Prisma.DbNull（Json 列置 NULL）
+  });
+
+  it('非合规生成失败 → FAILED 落库时同样清 compliance（拦截记录只属于当次校验）', async () => {
+    ctx.llmClient.chatJson.mockRejectedValue(new Error('LLM API error: 500'));
+    await expect(ctx.service.generateCopy('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_COPY_GENERATE_FAILED',
+    });
+    const update = ctx.prisma.contentTask.update.mock.calls[0][0];
+    expect(update.data.status).toBe('FAILED');
+    expect(update.data.compliance).toBeDefined(); // Prisma.DbNull
+  });
+
+  it('LLM 偶发畸形 JSON → 自动重试一次成功（2026-10-21 实测 position 414 语法错）', async () => {
+    ctx.llmClient.chatJson
+      .mockResolvedValueOnce('{"variants":["坏') // 畸形 JSON（截断语法错）
+      .mockResolvedValueOnce(JSON.stringify({ variants: ['重试后好文案'], hashtags: [] }));
+    const updated: any = await ctx.service.generateCopy('t1', 'a1');
+    expect(updated.status).toBe('READY');
+    expect(ctx.llmClient.chatJson).toHaveBeenCalledTimes(2);
+    expect(updated.output.variants).toEqual(['重试后好文案']);
+  });
+
+  it('两次都失败（畸形 JSON/空产物）→ FAILED + 可读 failReason 含解析错误', async () => {
+    ctx.llmClient.chatJson.mockResolvedValueOnce('{"a":').mockResolvedValueOnce('{"a":');
+    await expect(ctx.service.generateCopy('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_COPY_GENERATE_FAILED',
+    });
+    expect(ctx.llmClient.chatJson).toHaveBeenCalledTimes(2);
+    const update = ctx.prisma.contentTask.update.mock.calls[0][0];
+    expect(update.data.status).toBe('FAILED');
+    expect(update.data.failReason).toBeTruthy();
   });
 });
 
@@ -501,5 +557,144 @@ describe('ContentTaskService.getDistribution', () => {
     ctx.prisma.momentDraft.findUnique.mockResolvedValue({ id: 'draft-1', deletedAt: new Date() });
     const resp = await ctx.service.getDistribution('t1');
     expect(resp.draft).toBeNull();
+  });
+});
+
+// ============================================
+// content_carousel 卡片组生成（P3:xhs-cards 管线系统化）
+// ============================================
+
+const CAROUSEL_JSON = JSON.stringify({
+  pages: [
+    {
+      prototype: 'cover',
+      fields: { eyebrow: '写给老板', title: '你的私域\\n经得起[[一次离职]]吗' },
+    },
+    { prototype: 'lab', fields: { title: '一张接手卡', slogan: '记忆存在系统里' } },
+  ],
+  titleOptions: ['当销冠提离职，老板第一反应是数好友'],
+  body: '🔹上周和一个老板吃饭……',
+  hashtags: ['私域运营', '创业日常'],
+  publishNotes: '首图必须第 1 张',
+});
+
+describe('ContentTaskService.generateCarousel', () => {
+  let ctx: ReturnType<typeof createService>;
+  beforeEach(() => {
+    ctx = createService({
+      task: { channel: 'XIAOHONGSHU', contentType: 'CAROUSEL' },
+    });
+  });
+
+  it('生成成功 → READY + output.pages 过滤未知原型 + AI 标识', async () => {
+    ctx.llmClient.chatJson.mockResolvedValue(
+      JSON.stringify({
+        ...JSON.parse(CAROUSEL_JSON),
+        pages: [
+          ...JSON.parse(CAROUSEL_JSON).pages,
+          { prototype: 'unknown-proto', fields: { x: 1 } },
+        ],
+      }),
+    );
+    const updated: any = await ctx.service.generateCarousel('t1', 'a1');
+    expect(updated.status).toBe('READY');
+    expect(updated.output.pages).toHaveLength(2); // 未知原型被过滤
+    expect(updated.output.pages[0].prototype).toBe('cover');
+    expect(updated.output.aiGenerated).toBe(true);
+    expect(updated.output.disclaimer).toContain('人工智能');
+    expect(updated.compliance.ok).toBe(true);
+  });
+
+  it('出参非法（pages 不足/无标题）→ FAILED + 可读 failReason', async () => {
+    ctx.llmClient.chatJson.mockResolvedValue(JSON.stringify({ pages: [], titleOptions: [] }));
+    await expect(ctx.service.generateCarousel('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_CAROUSEL_GENERATE_FAILED',
+    });
+    const calls = ctx.prisma.contentTask.update.mock.calls;
+    const update = calls[calls.length - 1][0];
+    expect(update.data.status).toBe('FAILED');
+    expect(update.data.failReason).toBeTruthy();
+  });
+
+  it('合规命中（页面正文含禁用词）→ FAILED + 产物留存', async () => {
+    ctx.llmClient.chatJson.mockResolvedValue(CAROUSEL_JSON);
+    ctx.compliance.checkWords.mockReturnValue({ ok: false, words: ['最好'] });
+    await expect(ctx.service.generateCarousel('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_COMPLIANCE_BLOCKED',
+    });
+    const calls = ctx.prisma.contentTask.update.mock.calls;
+    const update = calls[calls.length - 1][0];
+    expect(update.data.status).toBe('FAILED');
+    expect(update.data.output).toBeTruthy(); // 产物留存供运营查看
+  });
+});
+
+// ============================================
+// 合成图片回填 + 公域派发（P3）
+// ============================================
+
+describe('ContentTaskService.attachGeneratedAssets / dispatch', () => {
+  let ctx: ReturnType<typeof createService>;
+  beforeEach(() => {
+    ctx = createService({
+      task: {
+        channel: 'XIAOHONGSHU',
+        contentType: 'CAROUSEL',
+        status: 'READY',
+        generatedAssetIds: [],
+      },
+    });
+  });
+
+  it('attachGeneratedAssets：非 READY 拒绝', async () => {
+    ctx.prisma.contentAsset.findMany.mockResolvedValue([{ id: 'a1' }]);
+    ctx.prisma.contentTask.updateMany.mockResolvedValue({ count: 0 });
+    await expect(ctx.service.attachGeneratedAssets('t1', ['a1'], 'admin1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_TASK_LOCKED',
+    });
+  });
+
+  it('attachGeneratedAssets：素材不存在/非图片拒绝', async () => {
+    ctx.prisma.contentAsset.findMany.mockResolvedValue([]);
+    await expect(ctx.service.attachGeneratedAssets('t1', ['a1'], 'admin1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_ASSET_MISSING',
+    });
+  });
+
+  it('attachGeneratedAssets：READY 覆盖写 generatedAssetIds', async () => {
+    ctx.prisma.contentAsset.findMany.mockResolvedValue([{ id: 'a1' }, { id: 'a2' }]);
+    await ctx.service.attachGeneratedAssets('t1', ['a1', 'a2'], 'admin1');
+    const claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.where.status).toBe('READY');
+    expect(claim.data.generatedAssetIds).toEqual(['a1', 'a2']);
+  });
+
+  it('dispatch：企微朋友圈通道拒绝（走 sendToMoment）', async () => {
+    ctx = createService({ task: { channel: 'WECOM_MOMENT', status: 'READY' } });
+    await expect(ctx.service.dispatch('t1', 'e1', 'admin1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_TASK_CHANNEL_MISMATCH',
+    });
+  });
+
+  it('dispatch：员工不存在拒绝', async () => {
+    await expect(ctx.service.dispatch('t1', 'e-none', 'admin1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_ASSIGNEE_NOT_FOUND',
+    });
+  });
+
+  it('dispatch：READY → EXPORTED + assigneeId + 应用消息通知', async () => {
+    ctx = createService({
+      task: { channel: 'XIAOHONGSHU', contentType: 'CAROUSEL', status: 'READY' },
+      settings: { WX_WORK_CORP_ID: 'corp', WX_WORK_SECRET: 's', WX_WORK_AGENT_ID: '1000002' },
+    });
+    ctx.prisma.employee.findUnique.mockResolvedValue({ id: 'e1', wecomUserid: 'zhang' });
+    await ctx.service.dispatch('t1', 'e1', 'admin1');
+    const claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.data.status).toBe('EXPORTED');
+    expect(claim.data.assigneeId).toBe('e1');
+    expect(ctx.wecomApi.sendMessage).toHaveBeenCalledTimes(1);
+    const msg = ctx.wecomApi.sendMessage.mock.calls[0][1];
+    expect(msg.touser).toBe('zhang');
+    expect(msg.text.content).toContain('/sidebar/#/materials/t1');
   });
 });

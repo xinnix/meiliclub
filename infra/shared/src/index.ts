@@ -961,6 +961,80 @@ export function parseContentCopyOutput(data: unknown): ContentCopyOutput | null 
   return { ...r.data, aiGenerated: true, disclaimer: AI_CONTENT_DISCLAIMER };
 }
 
+// —— 小红书卡片组产物（P3:CAROUSEL 分化，xhs-cards 管线系统化）——
+// 六页面原型（.agents/skills/xhs-cards/references/page-patterns.md 的 JSON 化）：
+// 封面钩子 / 左右对比 / 聊天气泡 / 编号清单 / 数字对撞 / 行动卡。
+// fields 形状随 prototype（消费方 fillCardsHtml 与 prompt 资产共用本契约）；
+// 文本约定：`[[文字]]` = 高亮片段、`\n` 分行、"主文|注脚" 切分注脚（vs 条目）。
+export const XHS_CARD_PROTOTYPES = ['cover', 'vs', 'chat', 'list', 'clash', 'lab'] as const;
+export type XhsCardPrototype = (typeof XHS_CARD_PROTOTYPES)[number];
+
+export type XhsCardPage = {
+  prototype: XhsCardPrototype;
+  /** 原型槽位文案（形状随 prototype，消费方 fillCardsHtml 与 prompt 资产共用本契约）；any 以兼容 Prisma Json 入参 */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  fields: Record<string, any>;
+};
+
+export type ContentCarouselOutput = {
+  /** 卡片页（4-7 张；首张建议 cover 封面钩子、末张 lab 行动卡） */
+  pages: XhsCardPage[];
+  /** 标题候选（1 主推 + 备选，≤20 字含标点） */
+  titleOptions: string[];
+  /** 笔记正文（≤1000 字，与图内文字互补不重复） */
+  body: string;
+  /** 话题标签（约 10 个，不带 # 号） */
+  hashtags: string[];
+  /** 发布说明（首图必须第 1 张、按序上传等） */
+  publishNotes: string;
+  aiGenerated: true;
+  disclaimer: string;
+};
+
+const XhsCardPageRawSchema = z.object({
+  prototype: z.string(),
+  fields: z.record(z.string(), z.unknown()).catch({}),
+});
+
+const ContentCarouselRawSchema = z.object({
+  pages: z
+    .array(XhsCardPageRawSchema)
+    .transform((items) =>
+      items
+        .filter((p) => (XHS_CARD_PROTOTYPES as readonly string[]).includes(p.prototype))
+        .slice(0, 7)
+        .map((p) => ({ prototype: p.prototype as XhsCardPrototype, fields: p.fields })),
+    )
+    .catch([]),
+  titleOptions: z
+    .array(z.string())
+    .transform((items) =>
+      items
+        .map((t) => String(t).trim())
+        .filter(Boolean)
+        .slice(0, 4),
+    )
+    .catch([]),
+  body: z.string().catch(''),
+  hashtags: z
+    .array(z.string())
+    .transform((items) =>
+      items
+        .map((t) => String(t).trim().replace(/^#/, ''))
+        .filter(Boolean)
+        .slice(0, 10),
+    )
+    .catch([]),
+  publishNotes: z.string().catch(''),
+});
+
+/** 解析失败 / 页面不足 2 张 / 无标题候选 → null（调用方置 FAILED） */
+export function parseContentCarouselOutput(data: unknown): ContentCarouselOutput | null {
+  const r = ContentCarouselRawSchema.safeParse(data);
+  if (!r.success || r.data.pages.length < 2 || r.data.titleOptions.length === 0) return null;
+  return { ...r.data, aiGenerated: true, disclaimer: AI_CONTENT_DISCLAIMER };
+}
+
 // —— 选题建议（content_topics，仅私域）：群体级关注点 + 证据引用（vision §9 意图可解释） ——
 export interface ContentTopicSuggestion {
   topic: string;
@@ -1368,6 +1442,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'style_analysis', // 语气风格提炼（管理端消费：从导入的历史聊天记录提炼商家语气画像，产出写 kf_reception.styleProfile）
   'content_copy', // 内容物料文案生成（F10 P2 管理端消费：文案/脚本/话题标签，产出仍由运营手动分发）
   'content_topics', // 记忆驱动选题（F10 P2 管理端消费：聚合 ContactMemory 产出群体级关注点，仅私域通道）
+  'content_carousel', // 小红书卡片组生成（F10 P3 管理端消费：六原型结构化文案，渲染合成在 admin 前端）
 ]);
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */

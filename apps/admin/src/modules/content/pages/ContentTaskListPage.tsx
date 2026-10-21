@@ -15,6 +15,7 @@ import {
   BulbOutlined,
   CaretRightOutlined,
   FileTextOutlined,
+  PictureOutlined,
   RobotOutlined,
 } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
@@ -29,6 +30,7 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { ContentTaskForm } from '../components/ContentTaskForm';
 import { ContentTaskOutputDrawer } from '../components/ContentTaskOutputDrawer';
 import type { ContentTaskRecord } from '../components/ContentTaskOutputDrawer';
+import { XhsCardsPreviewModal } from '../components/XhsCardsPreviewModal';
 
 const STATUS_META: Record<string, { color: string; hint?: string }> = {
   DRAFT: { color: 'default', hint: '待生成文案' },
@@ -57,6 +59,7 @@ export function ContentTaskListPage() {
   const { message } = AntApp.useApp();
   const invalidate = useInvalidate();
   const [drawerTask, setDrawerTask] = useState<ContentTaskRecord | null>(null);
+  const [previewTask, setPreviewTask] = useState<ContentTaskRecord | null>(null);
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [topicsOpen, setTopicsOpen] = useState(false);
   const [topicsLoading, setTopicsLoading] = useState(false);
@@ -79,9 +82,15 @@ export function ContentTaskListPage() {
 
   async function handleGenerate(record: ContentTaskRecord) {
     setGeneratingId(record.id);
+    const isCarousel = record.contentType === 'CAROUSEL';
     try {
-      await (getTrpcClient() as any).contentTask.generateCopy.mutate({ id: record.id });
-      message.success('文案已生成并通过合规校验，可「产物与分发」转朋友圈草稿');
+      if (isCarousel) {
+        await (getTrpcClient() as any).contentTask.generateCarousel.mutate({ id: record.id });
+        message.success('卡片组已生成并通过合规校验，可在「预览卡片」查看与合成图片');
+      } else {
+        await (getTrpcClient() as any).contentTask.generateCopy.mutate({ id: record.id });
+        message.success('文案已生成并通过合规校验，可「产物与分发」转朋友圈草稿');
+      }
     } catch (err) {
       message.error(err instanceof Error ? err.message : '生成失败');
     } finally {
@@ -173,8 +182,10 @@ export function ContentTaskListPage() {
       ellipsis: true,
       render: (_, record) => {
         const first = record.output?.variants?.[0];
-        if (first) {
-          return <Typography.Text type="secondary">{first.slice(0, 60)}</Typography.Text>;
+        const mainTitle = (record.output as any)?.titleOptions?.[0];
+        const text = first ?? mainTitle;
+        if (text) {
+          return <Typography.Text type="secondary">{text.slice(0, 60)}</Typography.Text>;
         }
         if (record.failReason) {
           return (
@@ -263,17 +274,27 @@ export function ContentTaskListPage() {
         }
         renderRowActions={(record) => {
           const canGenerate = ['DRAFT', 'READY', 'FAILED'].includes(record.status);
-          const canView = (record.output?.variants?.length ?? 0) > 0 || record.status !== 'DRAFT';
+          const isCarousel = record.contentType === 'CAROUSEL';
+          const canPreview =
+            isCarousel &&
+            record.status === 'READY' &&
+            Array.isArray((record.output as any)?.pages) &&
+            ((record.output as any)?.pages?.length ?? 0) > 0;
+          const canView =
+            !isCarousel &&
+            ((record.output?.variants?.length ?? 0) > 0 || record.status !== 'DRAFT');
           return (
             <Space size={8}>
               {canGenerate && (
                 <Popconfirm
                   title={
                     record.status === 'READY'
-                      ? '将重新生成文案并覆盖当前产物，确定？'
+                      ? '将重新生成并覆盖当前产物，确定？'
                       : record.status === 'FAILED'
                         ? '将重新生成（上次失败原因见列表），确定？'
-                        : '生成 3 版文案（含话题标签），生成后需过合规校验。继续？'
+                        : isCarousel
+                          ? '生成 4-7 页小红书卡片组文案（含标题/正文/标签），生成后需过合规校验。继续？'
+                          : '生成 3 版文案（含话题标签），生成后需过合规校验。继续？'
                   }
                   onConfirm={() => handleGenerate(record)}
                 >
@@ -283,9 +304,18 @@ export function ContentTaskListPage() {
                     ) : (
                       <RobotOutlined />
                     )}
-                    {record.status === 'DRAFT' ? '生成文案' : '重新生成'}
+                    {record.status === 'DRAFT'
+                      ? isCarousel
+                        ? '生成卡片组'
+                        : '生成文案'
+                      : '重新生成'}
                   </a>
                 </Popconfirm>
+              )}
+              {canPreview && (
+                <a onClick={() => setPreviewTask(record)}>
+                  <PictureOutlined /> 预览卡片
+                </a>
               )}
               {canView && (
                 <a onClick={() => setDrawerTask(record)}>
@@ -300,6 +330,12 @@ export function ContentTaskListPage() {
         task={drawerTask}
         open={!!drawerTask}
         onClose={() => setDrawerTask(null)}
+      />
+      <XhsCardsPreviewModal
+        task={previewTask}
+        open={!!previewTask}
+        onClose={() => setPreviewTask(null)}
+        onChanged={refresh}
       />
       <Modal
         title={

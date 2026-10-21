@@ -780,6 +780,18 @@ async function main() {
       thinkingEnabled: false,
     },
   });
+  // 小红书卡片组生成（F10 P3）：六原型结构化文案（渲染合成在 admin 前端），公域物料禁客户记忆
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'content_carousel' },
+    update: {},
+    create: {
+      sceneKey: 'content_carousel',
+      name: '小红书卡片组',
+      enabled: true,
+      // 大体积结构化 JSON 出参，显式关 thinking（同上）
+      thinkingEnabled: false,
+    },
+  });
   console.log(
     '✅ Seeded agent profiles (…, kf_query_fix, mall_assistant, pipeline_assistant, style_analysis)',
   );

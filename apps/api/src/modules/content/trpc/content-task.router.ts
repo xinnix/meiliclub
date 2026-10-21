@@ -93,6 +93,45 @@ export const contentTaskRouter = router({
       return getContentTaskService().generateCopy(input.id, ctx.user?.id);
     }),
 
+  /** AI 生成小红书卡片组（CAROUSEL 分化，P3）：产出 ContentCarouselOutput，渲染/合成在 admin 前端 */
+  generateCarousel: permissionProcedure('content', 'update')
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().generateCarousel(input.id, ctx.user?.id);
+    }),
+
+  /** 单页重写（预览溢出修复循环）：只重写指定页 fields，原位替换 */
+  regenerateCarouselPage: permissionProcedure('content', 'update')
+    .input(
+      z.object({
+        id: z.string(),
+        pageIndex: z.number().int().nonnegative(),
+        instruction: z.string().max(500).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().regenerateCarouselPage(
+        input.id,
+        input.pageIndex,
+        input.instruction,
+        ctx.user?.id,
+      );
+    }),
+
+  /** 合成图片回填（admin 截图上传后）：READY 态覆盖写 generatedAssetIds */
+  attachGeneratedAssets: permissionProcedure('content', 'update')
+    .input(z.object({ id: z.string(), assetIds: z.array(z.string()).min(1).max(9) }))
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().attachGeneratedAssets(input.id, input.assetIds, ctx.user?.id);
+    }),
+
+  /** 公域物料派发（P3）：READY → EXPORTED + assigneeId + 企微应用消息通知（销售手动发布，P1 红线内） */
+  dispatch: permissionProcedure('content', 'publish')
+    .input(z.object({ id: z.string(), assigneeId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().dispatch(input.id, input.assigneeId, ctx.user?.id);
+    }),
+
   /**
    * 记忆驱动选题（仅私域通道；公域 channel 硬拒在服务层）。
    * 建议即时返回不落库，运营点选回填 brief。

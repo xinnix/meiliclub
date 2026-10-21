@@ -1,18 +1,24 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@wesale/database';
 import type {
+  ContentCarouselOutput,
+  ContentCopyOutput,
   ContentTaskChannel,
   ContentTopicSuggestion,
   CreateContentTaskPayload,
   SendContentToMomentInput,
   UpdateContentTaskPayload,
+  XhsCardPage,
 } from '@wesale/shared';
 import {
   CONTENT_TASK_CHANNELS,
+  parseContentCarouselOutput,
   parseContentCopyOutput,
   parseContentTopicsOutput,
 } from '@wesale/shared';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { resolveServerUrl } from '../../../shared/utils/file-url';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { IndustryContextService } from '../../../shared/services/industry-context.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
@@ -23,15 +29,17 @@ import {
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { MomentDraftService } from '../../moment/services/moment-draft.service';
 import { SettingsService } from '../../settings/settings.service';
+import { WecomApiService } from '../../wecom/services/wecom-api.service';
+import { XHS_CARDS_EXAMPLE, XHS_CARDS_GUIDE } from './xhs-cards-guide';
 
 /** 状态机：生成 ≠ 下发（READY → DISTRIBUTING 仅运营手动触发，content:publish 单独授权） */
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   DRAFT: ['GENERATING'],
   GENERATING: ['READY', 'FAILED'],
-  READY: ['GENERATING', 'DISTRIBUTING'],
+  READY: ['GENERATING', 'DISTRIBUTING', 'EXPORTED'], // EXPORTED = 公域物料派发（dispatch，P3）
   DISTRIBUTING: ['DISTRIBUTED', 'READY'], // READY = 关联草稿被删后自愈回退
   DISTRIBUTED: [],
-  EXPORTED: [], // P3 物料包导出接线
+  EXPORTED: [], // 终态：物料包已派发/导出
   FAILED: ['GENERATING'],
 };
 
@@ -57,6 +65,17 @@ function parseFreqLimit(raw: string | undefined): { value: number; warned?: stri
 
 /** 选题聚合的记忆类型（HISTORY 不参与选题：历史交易≠内容关注点） */
 const TOPIC_MEMORY_TYPES = ['TABOO', 'PREFERENCE', 'CYCLE', 'CONTEXT', 'AUTHORIZATION'] as const;
+
+/** 递归收集对象/数组里的全部字符串（卡片组 fields 合规检查用） */
+function collectStrings(value: unknown, out: string[]): void {
+  if (typeof value === 'string') {
+    if (value.trim()) out.push(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectStrings(item, out);
+  } else if (value && typeof value === 'object') {
+    for (const v of Object.values(value)) collectStrings(v, out);
+  }
+}
 
 /** 转草稿配图上限（企微 add_moment_task 图片 ≤9） */
 const MOMENT_IMAGE_LIMIT = 9;
@@ -85,6 +104,7 @@ export class ContentTaskService {
     private readonly settings: SettingsService,
     private readonly compliance: KfComplianceService,
     private readonly momentDraftService: MomentDraftService,
+    private readonly wecomApi: WecomApiService,
   ) {}
 
   // ============================================
@@ -151,10 +171,16 @@ export class ContentTaskService {
       });
     }
 
-    // CAS 抢占进 GENERATING（双击/并发只一次生效）
+    // CAS 抢占进 GENERATING（双击/并发只一次生效）；compliance 一并清空，
+    // 避免上一次失败的拦截记录残留（与本次 failReason 叠加出双 Alert）
     const claimed = await this.prisma.contentTask.updateMany({
       where: { id, status: { in: ['DRAFT', 'READY', 'FAILED'] }, deletedAt: null },
-      data: { status: 'GENERATING', failReason: null, updatedById: adminId },
+      data: {
+        status: 'GENERATING',
+        failReason: null,
+        compliance: Prisma.DbNull,
+        updatedById: adminId,
+      },
     });
     if (claimed.count === 0) {
       throw new BusinessException({
@@ -183,34 +209,45 @@ export class ContentTaskService {
 
       const persona =
         resolved.personaPrompt ?? this.personaFallbackFor(task.channel as ContentTaskChannel);
-      const content = await this.llmClient.chatJson({
-        messages: [
-          {
-            role: 'system',
-            content: this.withPersona(
-              this.withIndustry(this.buildCopyPrompt(task, productText, knowledgeText, assetText)),
-              persona,
-            ),
+      // chatJson 出口已兜底提取夹带文字/围栏，但模型偶发仍产出畸形 JSON（2026-10-21
+      // 实测 position 414 语法错）——调用+解析整体重试一次，两次都失败才落 FAILED
+      let output: ContentCopyOutput | null = null;
+      let parseError: unknown = new Error('生成结果为空');
+      for (let attempt = 0; attempt < 2 && !output; attempt++) {
+        const content = await this.llmClient.chatJson({
+          messages: [
+            {
+              role: 'system',
+              content: this.withPersona(
+                this.withIndustry(
+                  this.buildCopyPrompt(task, productText, knowledgeText, assetText),
+                ),
+                persona,
+              ),
+            },
+            { role: 'user', content: `主题/目的：${task.brief}` },
+          ],
+          model: resolved.model,
+          thinkingParam: resolved.thinkingParam,
+          temperature: resolved.temperature ?? 0.8,
+          maxTokens: 2000, // 推理型模型思考也耗 token，过小会导致 content 为空
+          timeoutMs: 30_000,
+          apiUrl: resolved.apiUrl,
+          apiKey: resolved.apiKey,
+          trace: {
+            sceneKey: 'content_copy',
+            llmConfigId: resolved.llmConfigId,
+            refType: 'content_task',
+            refId: id,
           },
-          { role: 'user', content: `主题/目的：${task.brief}` },
-        ],
-        model: resolved.model,
-        thinkingParam: resolved.thinkingParam,
-        temperature: resolved.temperature ?? 0.8,
-        maxTokens: 2000, // 推理型模型思考也耗 token，过小会导致 content 为空
-        timeoutMs: 30_000,
-        apiUrl: resolved.apiUrl,
-        apiKey: resolved.apiKey,
-        trace: {
-          sceneKey: 'content_copy',
-          llmConfigId: resolved.llmConfigId,
-          refType: 'content_task',
-          refId: id,
-        },
-      });
-
-      const output = parseContentCopyOutput(JSON.parse(content));
-      if (!output) throw new Error('生成结果为空');
+        });
+        try {
+          output = parseContentCopyOutput(JSON.parse(content));
+        } catch (e) {
+          parseError = e;
+        }
+      }
+      if (!output) throw parseError;
 
       // 闸门 3：广告法合规——产物进 READY 前校验（词表与 KF 合规共用，开关独立）
       const complianceResult: ComplianceCheckResult = this.contentComplianceEnabled()
@@ -251,7 +288,10 @@ export class ContentTaskService {
       }
       const reason = String(err?.message ?? err).slice(0, 500);
       await this.prisma.contentTask
-        .update({ where: { id }, data: { status: 'FAILED', failReason: reason } })
+        .update({
+          where: { id },
+          data: { status: 'FAILED', failReason: reason, compliance: Prisma.DbNull },
+        })
         .catch(() => undefined);
       this.logger.warn(`内容文案生成失败(${id}): ${reason}`);
       throw new BusinessException({
@@ -259,6 +299,387 @@ export class ContentTaskService {
         errorCode: 'CONTENT_COPY_GENERATE_FAILED',
       });
     }
+  }
+
+  // ============================================
+  // 卡片组生成（sceneKey content_carousel，P3:CAROUSEL 分化）
+  // xhs-cards 管线系统化：LLM 按 prompt 资产产 ContentCarouselOutput，
+  // 渲染/合成在 admin 前端（fillCardsHtml + 截图，见 ROADMAP 决策 6），产物图经
+  // attachGeneratedAssets 回填 generatedAssetIds。
+  // ============================================
+
+  /**
+   * 生成小红书卡片组物料：DRAFT/READY/FAILED → GENERATING →（LLM + 合规）→ READY | FAILED。
+   * 复用 generateCopy 骨架（CAS 抢占 / 调用+解析重试一次 / 合规拦截落 FAILED）；
+   * 出参大（4-7 页 fields JSON），maxTokens 与超时放宽。
+   */
+  async generateCarousel(id: string, adminId?: string) {
+    const task = await this.findTask(id);
+
+    const resolved = await this.agentResolver.resolve('content_carousel');
+    if (!resolved.apiUrl || !resolved.apiKey) {
+      throw new BusinessException({
+        message: 'LLM 未配置，请先在平台参数或 AI 配置中心接入',
+        errorCode: 'LLM_NOT_CONFIGURED',
+      });
+    }
+
+    const claimed = await this.prisma.contentTask.updateMany({
+      where: { id, status: { in: ['DRAFT', 'READY', 'FAILED'] }, deletedAt: null },
+      data: {
+        status: 'GENERATING',
+        failReason: null,
+        compliance: Prisma.DbNull,
+        updatedById: adminId,
+      },
+    });
+    if (claimed.count === 0) {
+      throw new BusinessException({
+        message: '任务状态已变化，请刷新后重试',
+        errorCode: 'CONTENT_TASK_LOCKED',
+      });
+    }
+
+    try {
+      const product = task.productId
+        ? await this.prisma.product.findUnique({ where: { id: task.productId } }).catch(() => null)
+        : null;
+      const hits = await this.knowledgeService.retrieve(task.brief, 3).catch(() => []);
+      const assetLines = await this.resolveAssetLines(task.assetIds);
+
+      const productText = product
+        ? `商品：${product.name}${product.description ? `\n介绍：${String(product.description).slice(0, 300)}` : ''}`
+        : '（未关联商品，仅按主题撰写）';
+      const knowledgeText = hits.length
+        ? this.knowledgeService.formatForPrompt(hits)
+        : '（无检索结果）';
+      const assetText = assetLines.length
+        ? assetLines.map((a) => `- ${a}`).join('\n')
+        : '（未选用素材）';
+
+      const persona =
+        resolved.personaPrompt ?? this.personaFallbackFor(task.channel as ContentTaskChannel);
+      let output: ContentCarouselOutput | null = null;
+      let parseError: unknown = new Error('生成结果为空');
+      for (let attempt = 0; attempt < 2 && !output; attempt++) {
+        const content = await this.llmClient.chatJson({
+          messages: [
+            {
+              role: 'system',
+              content: this.withPersona(
+                this.withIndustry(this.buildCarouselPrompt(productText, knowledgeText, assetText)),
+                persona,
+              ),
+            },
+            { role: 'user', content: `主题/目的：${task.brief}` },
+          ],
+          model: resolved.model,
+          thinkingParam: resolved.thinkingParam,
+          temperature: resolved.temperature ?? 0.8,
+          maxTokens: 8000, // 4-7 页 fields JSON 体积大，小了截断致解析失败
+          timeoutMs: 120_000,
+          apiUrl: resolved.apiUrl,
+          apiKey: resolved.apiKey,
+          trace: {
+            sceneKey: 'content_carousel',
+            llmConfigId: resolved.llmConfigId,
+            refType: 'content_task',
+            refId: id,
+          },
+        });
+        try {
+          output = parseContentCarouselOutput(JSON.parse(content));
+        } catch (e) {
+          parseError = e;
+        }
+      }
+      if (!output) throw parseError;
+
+      const hitWords = this.checkCarouselCompliance(output);
+      const complianceRecord = {
+        ok: hitWords.length === 0,
+        ...(hitWords.length ? { words: hitWords } : {}),
+        checkedAt: new Date().toISOString(),
+      };
+      if (hitWords.length > 0) {
+        await this.prisma.contentTask.update({
+          where: { id },
+          data: {
+            status: 'FAILED',
+            output,
+            compliance: complianceRecord,
+            failReason: `合规拦截：命中禁用词「${hitWords.join('、')}」，请调整主题后重新生成（词表可在平台参数 → 客服与合规维护）`,
+          },
+        });
+        throw new BusinessException({
+          message: `卡片组未通过合规校验，命中禁用词：${hitWords.join('、')}`,
+          errorCode: 'CONTENT_COMPLIANCE_BLOCKED',
+        });
+      }
+
+      return this.prisma.contentTask.update({
+        where: { id },
+        data: { status: 'READY', output, compliance: complianceRecord, failReason: null },
+      });
+    } catch (err: any) {
+      if (err instanceof BusinessException && err.errorCode === 'CONTENT_COMPLIANCE_BLOCKED') {
+        throw err;
+      }
+      const reason = String(err?.message ?? err).slice(0, 500);
+      await this.prisma.contentTask
+        .update({
+          where: { id },
+          data: { status: 'FAILED', failReason: reason, compliance: Prisma.DbNull },
+        })
+        .catch(() => undefined);
+      this.logger.warn(`卡片组生成失败(${id}): ${reason}`);
+      throw new BusinessException({
+        message: '卡片组生成失败，请重试或调整主题',
+        errorCode: 'CONTENT_CAROUSEL_GENERATE_FAILED',
+      });
+    }
+  }
+
+  /**
+   * 单页重写（预览溢出/文案不满意时的修复循环）：只重写指定页 fields，
+   * 整组上下文随 prompt 保持论证链一致；产物过合规后原位替换。
+   */
+  async regenerateCarouselPage(
+    id: string,
+    pageIndex: number,
+    instruction?: string,
+    adminId?: string,
+  ) {
+    const task = await this.findTask(id);
+    if (task.status !== 'READY') {
+      throw new BusinessException({
+        message: '仅「待分发」状态可重写单页',
+        errorCode: 'CONTENT_TASK_LOCKED',
+      });
+    }
+    const output = parseContentCarouselOutput(task.output ?? null);
+    if (!output || !output.pages[pageIndex]) {
+      throw new BusinessException({
+        message: '卡片组产物不存在或页码无效，请先生成卡片组',
+        errorCode: 'CONTENT_TASK_VARIANT_MISSING',
+      });
+    }
+
+    const resolved = await this.agentResolver.resolve('content_carousel');
+    if (!resolved.apiUrl || !resolved.apiKey) {
+      throw new BusinessException({
+        message: 'LLM 未配置，请先在平台参数或 AI 配置中心接入',
+        errorCode: 'LLM_NOT_CONFIGURED',
+      });
+    }
+
+    const page = output.pages[pageIndex];
+    const others = output.pages
+      .map((p, i) => (i === pageIndex ? null : `${i + 1}. ${p.prototype}`))
+      .filter(Boolean)
+      .join('，');
+    const content = await this.llmClient.chatJson({
+      messages: [
+        {
+          role: 'system',
+          content: `你是小红书卡片组文案修复助手。整组卡片共 ${output.pages.length} 页（${others}），请只重写第 ${pageIndex + 1} 页（原型 ${page.prototype}）。保持文本标记约定（[[高亮]]、\\n 分行、"主文|注脚"）与密度红线。
+${instruction ? `\n## 修复要求（运营指定）\n${instruction}` : '\n## 修复要求\n降低本页文案密度，确保不溢出画布（优先删句，不压缩必要信息）'}
+
+## 输出 JSON（只返回该页对象，不要其他内容）
+{"prototype":"${page.prototype}","fields":{...按原字段名输出全部文案}}`,
+        },
+        { role: 'user', content: `当前页面内容：\n${JSON.stringify(page, null, 2)}` },
+      ],
+      model: resolved.model,
+      thinkingParam: resolved.thinkingParam,
+      temperature: resolved.temperature ?? 0.7,
+      maxTokens: 3000,
+      timeoutMs: 60_000,
+      apiUrl: resolved.apiUrl,
+      apiKey: resolved.apiKey,
+      trace: {
+        sceneKey: 'content_carousel',
+        llmConfigId: resolved.llmConfigId,
+        refType: 'content_task',
+        refId: id,
+      },
+    });
+
+    // 宽容解析：{prototype,fields} 或裸 fields 均收；原型沿用原页
+    let fields: Record<string, unknown> | null = null;
+    try {
+      const parsed = JSON.parse(content);
+      fields = (parsed?.fields ?? parsed) as Record<string, unknown>;
+      if (typeof fields !== 'object' || fields === null || Object.keys(fields).length === 0) {
+        fields = null;
+      }
+    } catch {
+      /* 落入下方统一报错 */
+    }
+    if (!fields) {
+      throw new BusinessException({
+        message: '单页重写解析失败，请重试',
+        errorCode: 'CONTENT_CAROUSEL_GENERATE_FAILED',
+      });
+    }
+
+    const nextPage: XhsCardPage = { prototype: page.prototype, fields };
+    const hitWords = this.checkCarouselCompliance({
+      ...output,
+      pages: output.pages.map((p, i) => (i === pageIndex ? nextPage : p)),
+    });
+    if (hitWords.length > 0) {
+      throw new BusinessException({
+        message: `重写结果命中禁用词：${hitWords.join('、')}，请重试`,
+        errorCode: 'CONTENT_COMPLIANCE_BLOCKED',
+      });
+    }
+
+    const pages = output.pages.map((p, i) => (i === pageIndex ? nextPage : p));
+    const updated = await this.prisma.contentTask.update({
+      where: { id },
+      data: { output: { ...output, pages }, updatedById: adminId },
+    });
+    return { ...updated, page: nextPage, pageIndex };
+  }
+
+  /** 合成图片回填（admin 前端截图上传后调用）：READY 态覆盖写 generatedAssetIds */
+  async attachGeneratedAssets(id: string, assetIds: string[], adminId?: string) {
+    if (!assetIds.length) {
+      throw new BusinessException({
+        message: '缺少合成图片',
+        errorCode: 'CONTENT_ASSET_MISSING',
+      });
+    }
+    const assets = await this.prisma.contentAsset.findMany({
+      where: { id: { in: assetIds }, type: 'IMAGE', deletedAt: null },
+      select: { id: true },
+    });
+    if (assets.length !== assetIds.length) {
+      throw new BusinessException({
+        message: '存在无效或非图片素材，请重新上传合成',
+        errorCode: 'CONTENT_ASSET_MISSING',
+      });
+    }
+    const claimed = await this.prisma.contentTask.updateMany({
+      where: { id, status: 'READY', deletedAt: null },
+      data: { generatedAssetIds: assetIds, updatedById: adminId },
+    });
+    if (claimed.count === 0) {
+      throw new BusinessException({
+        message: '任务状态已变化（仅「待分发」可回填合成图），请刷新后重试',
+        errorCode: 'CONTENT_TASK_LOCKED',
+      });
+    }
+    return this.findTask(id);
+  }
+
+  /**
+   * 公域物料派发（P3）：READY → EXPORTED + assigneeId，并发企微应用消息通知责任发布人。
+   * 派发 ≠ 发布：销售在物料页保存图片/复制文案后于平台手动发布（P1 红线内人工操作）。
+   * assigneeId 语义统一为「内容任务责任发布人」：朋友圈场景解析为发表成员（resolveAssigneeReceiver），
+   * 公域场景即负责发布的销售；通知失败/企微未配置不回滚派发（物料页本身可见）。
+   */
+  async dispatch(id: string, assigneeId: string, adminId?: string) {
+    const task = await this.findTask(id);
+    if (task.channel === 'WECOM_MOMENT') {
+      throw new BusinessException({
+        message: '企微朋友圈通道请使用「转朋友圈草稿」，不走物料派发',
+        errorCode: 'CONTENT_TASK_CHANNEL_MISMATCH',
+      });
+    }
+    if (task.status !== 'READY') {
+      throw new BusinessException({
+        message: '仅「待分发」状态可派发',
+        errorCode: 'CONTENT_TASK_LOCKED',
+      });
+    }
+    const employee = await this.prisma.employee
+      .findUnique({ where: { id: assigneeId }, select: { id: true, wecomUserid: true } })
+      .catch(() => null);
+    if (!employee) {
+      throw new BusinessException({
+        message: '负责成员不存在，请重新选择',
+        errorCode: 'CONTENT_ASSIGNEE_NOT_FOUND',
+      });
+    }
+
+    const claimed = await this.prisma.contentTask.updateMany({
+      where: { id, status: 'READY', deletedAt: null },
+      data: { status: 'EXPORTED', assigneeId, updatedById: adminId },
+    });
+    if (claimed.count === 0) {
+      throw new BusinessException({
+        message: '任务状态已变化，请刷新后重试',
+        errorCode: 'CONTENT_TASK_LOCKED',
+      });
+    }
+
+    if (employee.wecomUserid) {
+      await this.notifyAssignee(id, task, employee.wecomUserid).catch((err) => {
+        this.logger.warn(`派发通知发送失败(${id}): ${String(err?.message ?? err).slice(0, 200)}`);
+      });
+    }
+    this.logger.log(`公域物料已派发: ${id} → assignee=${assigneeId}（销售手动发布）`);
+    return this.findTask(id);
+  }
+
+  /** 企微应用消息通知责任发布人（自建应用未配置时静默跳过，同 kf-escalation 先例） */
+  private async notifyAssignee(
+    id: string,
+    task: { title: string; output: unknown },
+    touser: string,
+  ) {
+    const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings.get('WX_WORK_SECRET') ?? '';
+    if (!corpId || !secret) return;
+    const serverUrl = resolveServerUrl(this.settings);
+    const output = (task.output ?? null) as { titleOptions?: string[] } | null;
+    const mainTitle = output?.titleOptions?.[0]?.trim() || task.title;
+    // text 消息上限 2048 字节：链接被截断就打不开，超长时砍主推标题行
+    let text = `📋 小红书物料已派给你\n《${mainTitle}》\n图片按序保存、文案一键复制：\n${serverUrl}/sidebar/#/materials/${id}`;
+    if (Buffer.byteLength(text, 'utf8') > 2000) {
+      text = `📋 小红书物料已派给你\n图片按序保存、文案一键复制：\n${serverUrl}/sidebar/#/materials/${id}`;
+    }
+    await this.wecomApi.sendMessage(await this.wecomApi.getAccessToken(corpId, secret), {
+      touser,
+      msgtype: 'text',
+      agentid: Number(this.settings.get('WX_WORK_AGENT_ID') ?? '0'),
+      text: { content: text },
+    });
+  }
+
+  /** 卡片组合规：标题/正文/标签/全部页面文本拼接查禁用词，返回命中词 */
+  private checkCarouselCompliance(output: ContentCarouselOutput): string[] {
+    if (!this.contentComplianceEnabled()) return [];
+    const texts: string[] = [...output.titleOptions, output.body, ...output.hashtags];
+    for (const page of output.pages) {
+      collectStrings(page.fields, texts);
+    }
+    const result: ComplianceCheckResult = this.compliance.checkWords(texts.join('\n'));
+    return result.ok === false ? result.words : [];
+  }
+
+  private buildCarouselPrompt(
+    productText: string,
+    knowledgeText: string,
+    assetText: string,
+  ): string {
+    return `你是私域运营的小红书内容物料助手，为商家生产一组可直接发布的小红书图文卡片物料。
+
+${XHS_CARDS_GUIDE}
+
+## 输出 JSON（只返回 JSON，不要其他内容；严格按示例形状，pages 4-7 张，首张 cover、末张 lab）
+${XHS_CARDS_EXAMPLE}
+
+## 商品资料
+${productText}
+
+## 参考资料（知识库检索）
+${knowledgeText}
+
+## 选用素材（生成时可参考其内容方向）
+${assetText}`;
   }
 
   // ============================================
