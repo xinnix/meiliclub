@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Form, Select } from 'antd';
+import { Form, Select, Typography } from 'antd';
 import { useList } from '@refinedev/core';
-import { CONTENT_TASK_CHANNELS, CONTENT_TASK_CONTENT_TYPES } from '@wesale/shared';
+import {
+  CONTENT_TASK_CHANNELS,
+  CONTENT_TASK_CONTENT_TYPES,
+  parseContentStyleTextConfig,
+  XHS_VISUAL_THEMES,
+} from '@wesale/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { resolveThemeAccent } from '../utils/xhsCardsTemplate';
 
 const ASSET_TYPE_LABELS: Record<string, string> = { IMAGE: '图片', VIDEO: '视频', DOC: '文档' };
 
@@ -29,6 +35,14 @@ export function ContentTaskForm({ form, isEdit }: FormProps) {
   }));
 
   const channel = Form.useWatch('channel', form);
+  const contentType = Form.useWatch('contentType', form);
+
+  // 轮播图专属字段：切走 CAROUSEL 时清值（showCondition 只隐藏不清值）
+  useEffect(() => {
+    if (contentType && contentType !== 'CAROUSEL') {
+      form.setFieldValue('styleTemplateId', undefined);
+    }
+  }, [contentType, form]);
 
   const fields: FieldDefinition[] = [
     {
@@ -61,6 +75,22 @@ export function ContentTaskForm({ form, isEdit }: FormProps) {
       })),
       initialValue: 'COPY',
       tooltip: '脚本 = 口播/视频脚本；轮播图的图片合成属 P3，当前先产出逐页文案',
+    },
+    {
+      key: 'styleTemplateId',
+      label: '风格模板',
+      type: 'custom',
+      watchDependency: 'contentType',
+      showCondition: (v) => v === 'CAROUSEL',
+      render: () => (
+        <Form.Item
+          name="styleTemplateId"
+          label="风格模板"
+          tooltip="视觉主题 + 文案风格一套选；仅轮播图生成与图片合成生效，重新生成后生效。不选 = 默认基线"
+        >
+          <StyleTemplateSelect />
+        </Form.Item>
+      ),
     },
     {
       key: 'brief',
@@ -144,5 +174,118 @@ function ImageAssetSelect(props: { value?: string[]; onChange?: (v: string[]) =>
       maxTagCount={3}
       {...props}
     />
+  );
+}
+
+interface StyleTemplateOption {
+  id: string;
+  name: string;
+  description?: string | null;
+  visualTheme: string;
+  previewAssetUrl?: string | null;
+  textConfig: unknown;
+}
+
+/** 风格模板卡片选择器（数据源：contentStyleTemplate.options；「不选」卡片 = 默认基线，undefined 零回归） */
+function StyleTemplateSelect(props: { value?: string; onChange?: (v?: string) => void }) {
+  const [options, setOptions] = useState<StyleTemplateOption[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (getTrpcClient() as any).contentStyleTemplate.options
+      .query()
+      .then((rows: StyleTemplateOption[]) => {
+        if (cancelled) return;
+        setOptions(rows ?? []);
+      })
+      .catch(() => undefined)
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const themeLabel = (visualTheme: string) =>
+    XHS_VISUAL_THEMES[visualTheme as keyof typeof XHS_VISUAL_THEMES]?.label ?? visualTheme;
+
+  const cards: { value: string; title: string; subtitle: string }[] = [
+    { value: '', title: '不选', subtitle: '默认基线 · 经典蓝' },
+    ...options.map((t) => {
+      const cfg = parseContentStyleTextConfig(t.textConfig);
+      return {
+        value: t.id,
+        title: t.name,
+        subtitle: `${themeLabel(t.visualTheme)} · ${cfg.tone.slice(0, 16)}…`,
+      };
+    }),
+  ];
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 8,
+        opacity: loading ? 0.6 : 1,
+        pointerEvents: loading ? 'none' : 'auto',
+      }}
+    >
+      {cards.map((c, idx) => {
+        const t = idx === 0 ? undefined : options[idx - 1];
+        const selected = (props.value ?? '') === c.value;
+        return (
+          <div
+            key={c.value || '__default__'}
+            onClick={() => props.onChange?.(c.value === '' ? undefined : c.value)}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              width: 150,
+              border: `1px solid ${selected ? '#0071E3' : '#d9d9d9'}`,
+              borderRadius: 8,
+              overflow: 'hidden',
+              cursor: 'pointer',
+              boxShadow: selected ? '0 0 0 2px rgba(0,113,227,0.15)' : 'none',
+            }}
+          >
+            {t?.previewAssetUrl ? (
+              <img
+                src={t.previewAssetUrl}
+                alt={c.title}
+                style={{ width: '100%', height: 84, objectFit: 'cover' }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: '100%',
+                  height: 84,
+                  background: `linear-gradient(135deg, ${
+                    t ? resolveThemeAccent(t.visualTheme) : '#0071E3'
+                  } 0%, ${t ? resolveThemeAccent(t.visualTheme) : '#0071E3'}BB 100%)`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Typography.Text style={{ color: '#fff', fontSize: 12 }}>
+                  {t ? themeLabel(t.visualTheme) : '默认'}
+                </Typography.Text>
+              </div>
+            )}
+            <div style={{ padding: '6px 8px' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{c.title}</div>
+              <Typography.Text
+                type="secondary"
+                style={{ fontSize: 12 }}
+                ellipsis={{ tooltip: c.subtitle }}
+              >
+                {c.subtitle}
+              </Typography.Text>
+            </div>
+          </div>
+        );
+      })}
+    </div>
   );
 }

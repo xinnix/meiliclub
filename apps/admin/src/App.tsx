@@ -48,7 +48,11 @@ import { MomentDraftListPage } from './modules/moment';
 import { CopilotPage } from './modules/copilot/suggestions';
 import { CopilotTaskListPage } from './modules/copilot/tasks';
 import { KnowledgeListPage } from './modules/knowledge';
-import { ContentAssetListPage, ContentTaskListPage } from './modules/content';
+import {
+  ContentAssetListPage,
+  ContentTaskListPage,
+  StyleTemplateListPage,
+} from './modules/content';
 import {
   StyleBatchListPage,
   StyleBatchCreatePage,
@@ -147,6 +151,7 @@ function AppContent() {
           { name: 'llmConfig', list: '/llm-configs' },
           { name: 'contentAsset', list: '/content-assets' },
           { name: 'contentTask', list: '/content-tasks' },
+          { name: 'contentStyleTemplate', list: '/style-templates' },
         ]}
       >
         <Routes>
@@ -178,6 +183,7 @@ function AppContent() {
             <Route path="knowledge" element={<KnowledgeListPage />} />
             <Route path="content-assets" element={<ContentAssetListPage />} />
             <Route path="content-tasks" element={<ContentTaskListPage />} />
+            <Route path="style-templates" element={<StyleTemplateListPage />} />
             <Route path="agent-profiles" element={<AgentProfileListPage />} />
             <Route path="agent-pipelines" element={<AgentPipelineListPage />} />
             <Route path="agent-triggers" element={<AgentTriggerListPage />} />

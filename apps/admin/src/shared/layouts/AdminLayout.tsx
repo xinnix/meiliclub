@@ -34,6 +34,7 @@ import {
   ApiOutlined,
   ToolOutlined,
   PictureOutlined,
+  BgColorsOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { useAuth } from '../auth';
@@ -74,6 +75,7 @@ const iconMap: Record<string, React.ReactNode> = {
   ApiOutlined: <ApiOutlined />,
   ToolOutlined: <ToolOutlined />,
   PictureOutlined: <PictureOutlined />,
+  BgColorsOutlined: <BgColorsOutlined />,
 };
 
 // prettier-ignore
@@ -139,6 +141,7 @@ const menuConfig = [
       { key: "/moment-drafts", label: "朋友圈内容", icon: "EditOutlined", permission: "menu:moment" },
       { key: "/content-assets", label: "素材库", icon: "PictureOutlined", permission: "content:read" },
       { key: "/content-tasks", label: "内容任务", icon: "BulbOutlined", permission: "content:read" },
+      { key: "/style-templates", label: "风格模板", icon: "BgColorsOutlined", permission: "content:read" },
       { key: "/live-codes", label: "活码管理", icon: "QrcodeOutlined", permission: "menu:livecode" },
       { key: "/qr-material", label: "增长物料", icon: "TagOutlined", permission: "menu:material" },
       { key: "/landing-stats", label: "落地页统计", icon: "BarChartOutlined", permission: "menu:landingstats" },

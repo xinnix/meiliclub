@@ -1,4 +1,6 @@
-import type { XhsCardPage } from '@wesale/shared';
+import type { XhsCardPage, XhsVisualThemeId } from '@wesale/shared';
+import { DEFAULT_VISUAL_THEME } from '@wesale/shared';
+import { DARK_CONTRAST_CSS, WARM_MAGAZINE_CSS } from './xhsCardsThemes';
 
 /**
  * 小红书卡片组 HTML 渲染(框架无关纯函数,零依赖)。
@@ -7,6 +9,9 @@ import type { XhsCardPage } from '@wesale/shared';
  * 只做「结构化文案 → HTML」的机械填充。admin 预览(innerHTML)与截图(modern-screenshot)
  * 消费;若未来回退服务端 puppeteer 渲染,本文件平移到 api 即可(无 React/浏览器依赖)。
  *
+ * 主题机制:HTML 结构与主题无关,按 brand.themeId 从 XHS_THEME_REGISTRY 选一套 CSS
+ * 注入 <style>;未知/缺省回退 CLASSIC_BLUE(原移植版,零回归基线)。
+ *
  * 文本约定(与 shared ContentCarouselOutput / api xhs-cards-guide.ts 一致):
  * `[[文字]]` = 高亮、`\n` 分行、"主文|注脚" 切分注脚(vs 条目)。
  */
@@ -14,6 +19,8 @@ import type { XhsCardPage } from '@wesale/shared';
 export interface XhsCardsBrand {
   /** 页脚域名(如 remo.classmaster.cn);期号行取 fields.issue(可省) */
   domain?: string;
+  /** 视觉主题 id(省略或未知 → CLASSIC_BLUE);来自 ContentTask.styleSnapshot.visualTheme */
+  themeId?: string;
 }
 
 /** 画布尺寸(与 skill 模板一致:1080×1440,@2x 截图后 2160×2880) */
@@ -79,7 +86,7 @@ function renderCover(f: Record<string, any>, i: number, n: number, brand: XhsCar
   const domain = brand.domain ?? 'remo.classmaster.cn';
   return pageShell({
     pageClass: 'cover',
-    brandline: `${LOGO_BLUE}<span class="wordmark">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'cover')}<span class="wordmark">如故 Remo</span>`,
     issue: str(f, 'issue'),
     body: `<p class="eyebrow">${rich(str(f, 'eyebrow'))}</p>
   <h1>${rich(str(f, 'title'))}</h1>
@@ -100,7 +107,7 @@ function renderVs(f: Record<string, any>, i: number, n: number, brand: XhsCardsB
   const okItems = Array.isArray(f.okItems) ? f.okItems : [];
   const noItems = Array.isArray(f.noItems) ? f.noItems : [];
   return pageShell({
-    brandline: `${LOGO_INK}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -148,7 +155,7 @@ function renderChat(f: Record<string, any>, i: number, n: number, brand: XhsCard
     .join('\n');
   return pageShell({
     pageClass: dense,
-    brandline: `${LOGO_INK}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -180,7 +187,7 @@ function renderList(f: Record<string, any>, i: number, n: number, brand: XhsCard
     })
     .join('\n');
   return pageShell({
-    brandline: `${LOGO_INK}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -198,7 +205,7 @@ function renderList(f: Record<string, any>, i: number, n: number, brand: XhsCard
 function renderClash(f: Record<string, any>, i: number, n: number, brand: XhsCardsBrand): string {
   const domain = brand.domain ?? 'remo.classmaster.cn';
   return pageShell({
-    brandline: `${LOGO_INK}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -229,7 +236,7 @@ function renderLab(f: Record<string, any>, i: number, n: number, brand: XhsCards
   const questions = Array.isArray(f.questions) ? f.questions.slice(0, 3) : [];
   return pageShell({
     pageClass: 'tight', // P6 内容最满,默认收紧一档(skill 模板先例)
-    brandline: `${LOGO_INK}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -242,7 +249,7 @@ function renderLab(f: Record<string, any>, i: number, n: number, brand: XhsCards
       ${f.res ? `<p class="res">${rich(f.res)}</p>` : ''}
     </div>
     <div class="brandfoot">
-      ${LOGO_INK.replace('fill="#1D1D1F"', 'fill="rgba(255,255,255,0.16)"')}
+      ${brandLogo(brand, 'foot')}
       <div>
         <div class="slogan">${rich(str(f, 'slogan'))}</div>
         <div class="sub">${esc(str(f, 'sloganSub', '如故 Remo · AI 原生私域运营系统'))}</div>
@@ -266,8 +273,8 @@ const RENDERERS: Record<
   lab: renderLab,
 };
 
-/** 卡片组 CSS(与 skill cards.html 逐字一致,已过视觉验收门,勿改) */
-const CARDS_CSS = `
+/** 卡片组 CSS · 经典蓝主题(与 skill cards.html 逐字一致,已过视觉验收门,勿改;零回归基线) */
+export const CLASSIC_BLUE_CSS = `
   :root {
     --ink: #1D1D1F;
     --ink-soft: #424245;
@@ -409,10 +416,81 @@ const CARDS_CSS = `
   .page.overflow-flagged { outline: 6px solid #ff4d4f; outline-offset: -6px; }
 `;
 
+/** 主题元数据:CSS + 代表色 + 品牌行 logo 变体(按用途分槽,保证 CLASSIC_BLUE 逐字节不变) */
+export interface XhsThemeMeta {
+  label: string;
+  /** 主题代表色(列表色块/选择器无预览图时的兜底) */
+  accent: string;
+  css: string;
+  /** 封面页品牌行(P1 浅底大标题) */
+  logoCover: 'blue' | 'ink';
+  /** 内页品牌行(P2-P5 浅底) */
+  logoPage: 'blue' | 'ink';
+  /** 品牌条 logo(P6 lab.brandfoot;ink-translucent = 近黑方块半透明白化,适配深色条底) */
+  logoFoot: 'blue' | 'ink' | 'ink-translucent';
+}
+
+/** 视觉主题注册表(新主题:先在 xhsCardsThemes.ts 写整份 CSS,再在此登记) */
+export const XHS_THEME_REGISTRY: Record<XhsVisualThemeId, XhsThemeMeta> = {
+  CLASSIC_BLUE: {
+    label: '经典蓝',
+    accent: '#0071E3',
+    css: CLASSIC_BLUE_CSS,
+    logoCover: 'blue',
+    logoPage: 'ink',
+    logoFoot: 'ink-translucent',
+  },
+  WARM_MAGAZINE: {
+    label: '暖调杂志',
+    accent: '#C4573B',
+    css: WARM_MAGAZINE_CSS,
+    logoCover: 'ink',
+    logoPage: 'ink',
+    logoFoot: 'ink',
+  },
+  DARK_CONTRAST: {
+    label: '深色高对比',
+    accent: '#2BD999',
+    css: DARK_CONTRAST_CSS,
+    logoCover: 'blue',
+    logoPage: 'blue',
+    logoFoot: 'blue',
+  },
+};
+
+/** 解析主题 id:非法/缺省回退 CLASSIC_BLUE(存量任务与脏数据兜底) */
+export function resolveThemeId(themeId?: string | null): XhsVisualThemeId {
+  if (typeof themeId === 'string' && themeId in XHS_THEME_REGISTRY) {
+    return themeId as XhsVisualThemeId;
+  }
+  return DEFAULT_VISUAL_THEME;
+}
+
+/** 按主题取整份 CSS(未知/缺省回退 CLASSIC_BLUE) */
+export function resolveThemeCss(themeId?: string | null): string {
+  return XHS_THEME_REGISTRY[resolveThemeId(themeId)].css;
+}
+
+/** 按主题取代表色(未知/缺省回退 CLASSIC_BLUE) */
+export function resolveThemeAccent(themeId?: string | null): string {
+  return XHS_THEME_REGISTRY[resolveThemeId(themeId)].accent;
+}
+
+/** 品牌行 logo:按主题选 SVG 变体(CLASSIC_BLUE 各槽位输出与移植版逐字节一致) */
+function brandLogo(brand: XhsCardsBrand, slot: 'cover' | 'page' | 'foot'): string {
+  const meta = XHS_THEME_REGISTRY[resolveThemeId(brand.themeId)];
+  const kind = slot === 'cover' ? meta.logoCover : slot === 'page' ? meta.logoPage : meta.logoFoot;
+  if (kind === 'blue') return LOGO_BLUE;
+  if (kind === 'ink-translucent') {
+    return LOGO_INK.replace('fill="#1D1D1F"', 'fill="rgba(255,255,255,0.16)"');
+  }
+  return LOGO_INK;
+}
+
 /**
  * 填充完整卡片组 HTML 文档。
  * @param pages 卡片页(4-7 张,shared ContentCarouselOutput.pages)
- * @param brand 品牌变量(页脚域名;期号在各页 fields.issue)
+ * @param brand 品牌变量(页脚域名、视觉主题 themeId;期号在各页 fields.issue)
  */
 export function fillCardsHtml(pages: XhsCardPage[], brand: XhsCardsBrand = {}): string {
   const n = pages.length;
@@ -423,7 +501,7 @@ export function fillCardsHtml(pages: XhsCardPage[], brand: XhsCardsBrand = {}): 
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<style>${CARDS_CSS}</style>
+<style>${resolveThemeCss(brand.themeId)}</style>
 </head>
 <body>
 ${sections}

@@ -22,6 +22,7 @@ import {
 import { useList } from '@refinedev/core';
 import { domToPng } from 'modern-screenshot';
 import type { ContentCarouselOutput } from '@wesale/shared';
+import { parseContentStyleSnapshot } from '@wesale/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { OSSUploader } from '../../../shared/utils/oss-upload';
 import type { ContentTaskRecord } from './ContentTaskOutputDrawer';
@@ -81,7 +82,16 @@ export function XhsCardsPreviewModal({
     return o as ContentCarouselOutput;
   }, [current]);
 
-  const html = useMemo(() => (carousel ? fillCardsHtml(carousel.pages) : ''), [carousel]);
+  // 渲染主题取生成时快照（模板后续编辑/停用不影响历史任务；无快照的存量任务回退默认主题）
+  const html = useMemo(
+    () =>
+      carousel
+        ? fillCardsHtml(carousel.pages, {
+            themeId: parseContentStyleSnapshot(current?.styleSnapshot)?.visualTheme,
+          })
+        : '',
+    [carousel, current],
+  );
 
   /** 溢出检测:同 skill render.mjs 判据(scrollHeight/scrollWidth 超画布),溢出页加红框 */
   const detectOverflow = useCallback(() => {
