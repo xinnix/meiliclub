@@ -2,6 +2,7 @@
 
 import QrExperienceCard from '@/components/QrExperienceCard';
 import Reveal from '@/components/Reveal';
+import { MenuBook } from '@/components/icons';
 import { useWechatKf } from '@/hooks/useWechatKf';
 
 export default function CtaSection() {
@@ -24,6 +25,15 @@ export default function CtaSection() {
         <div className="w-full max-w-sm">
           <QrExperienceCard inWechat={inWechat} onOpen={openKf} variant="finale" />
         </div>
+
+        <a
+          href="/decks/remo-product-deck.pdf"
+          download
+          className="group mt-8 inline-flex items-center gap-2 rounded-full border border-ink/15 px-5 py-2.5 text-sm text-ink-muted transition-colors hover:border-accent hover:text-accent"
+        >
+          <MenuBook className="h-4 w-4 transition-transform group-hover:-translate-y-0.5" />
+          下载《产品讲解》PDF · 15 页
+        </a>
       </Reveal>
     </section>
   );

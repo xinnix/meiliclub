@@ -11,6 +11,7 @@ const FOOTER_PAGE_NAV = [
   { href: '/benefits', label: '商家的账' },
   { href: '/solutions', label: '行业方案' },
   { href: '/articles', label: '思考', accent: true },
+  { href: '/decks/remo-product-deck.pdf', label: '产品讲解 PDF' },
 ];
 
 const FOOTER_LEGAL_NAV = [
