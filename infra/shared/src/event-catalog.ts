@@ -23,7 +23,15 @@ export const EVENT_CATEGORIES = [
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
 /** 事件来源端 */
-export const EVENT_SOURCES = ['kf', 'miniapp', 'mall', 'copilot', 'landing', 'system'] as const;
+export const EVENT_SOURCES = [
+  'kf',
+  'wecom',
+  'miniapp',
+  'mall',
+  'copilot',
+  'landing',
+  'system',
+] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 
 export interface EventTypeDef {
@@ -78,6 +86,20 @@ const PageViewedPayload = z.object({
   utmCampaign: z.string().max(128).optional(),
 });
 
+const ExternalOrderRedeemedPayload = z.object({
+  parentOrderNo: z.string().min(1),
+  platform: z.string(),
+  pointsAwarded: z.number().int().nonnegative(),
+  rows: z.array(z.object({ externalOrderId: z.string(), externalOrderNo: z.string() })).max(20),
+});
+
+const FriendAddedPayload = z.object({
+  corpId: z.string(),
+  liveCodeName: z.string().max(100).optional(),
+  liveCodeState: z.string().max(100).optional(),
+  hasWelcomeCode: z.boolean().optional(),
+});
+
 // ─── 目录本体 ───────────────────────────────────────────────────────
 
 const defs: EventTypeDef[] = [
@@ -122,6 +144,20 @@ const defs: EventTypeDef[] = [
     source: 'mall',
     description: '订单退款',
     payloadSchema: OrderRefPayload,
+  },
+  {
+    type: 'trade.external_order_redeemed',
+    category: 'trade',
+    source: 'mall',
+    description: '公域订单（抖店）核销积分（行级抢占成功后打点）',
+    payloadSchema: ExternalOrderRedeemedPayload,
+  },
+  {
+    type: 'lifecycle.friend_added',
+    category: 'lifecycle',
+    source: 'wecom',
+    description: '企微客户添加好友（活码归因 / 欢迎语入口）',
+    payloadSchema: FriendAddedPayload,
   },
   {
     type: 'touch.message_sent',
