@@ -1,5 +1,5 @@
 import * as bcrypt from 'bcryptjs';
-import { PrismaClient } from '@wesale/database';
+import { PrismaClient, Prisma } from '@wesale/database';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 
@@ -839,6 +839,77 @@ async function main() {
     },
   });
   console.log('✅ Seeded agent pipelines (kf_reception)');
+
+  // ============================================
+  // 1.7 内容风格模板出厂内置（F10 增强：小红书 CAROUSEL 生成前可选图文一体风格）
+  //
+  // 双源模式（同 AgentPipeline）：slug 寻址 upsert + update:{} —— 出厂默认只写一次，
+  // 运营在 Admin 改过的模板永不被 seed 回写；textConfig 契约见 shared
+  // ContentStyleTextConfigInputSchema（seed 不依赖 shared 包，字段两处同步）。
+  // visualTheme 对应 admin xhsCardsTemplate.ts 主题注册表的 CSS（CLASSIC_BLUE = 现状基线）。
+  // ============================================
+  console.log('Seeding content style templates...');
+  await prisma.contentStyleTemplate.upsert({
+    where: { slug: 'classic-blue-pro' },
+    update: {},
+    create: {
+      slug: 'classic-blue-pro',
+      name: '经典蓝 · 专业口吻',
+      description: '现有默认风格基线：Apple 式蓝色卡片 + 资深顾问口吻',
+      visualTheme: 'CLASSIC_BLUE',
+      isBuiltin: true,
+      textConfig: {
+        tone: '专业、克制、有洞察力：像资深行业顾问向老板讲透一件事。多用短句与因果链，少感叹号；不堆网络热词，专业术语跟一句大白话解释。',
+        audience: '中小企业老板与私域/销售团队负责人',
+        lengthPolicy: 'standard',
+        emojiDensity: 'low',
+        structurePreference:
+          '观点先行、论据跟随；每张卡片只讲一件事；正文小标题分节，结尾一句价值观收束加一个问句引评论。',
+        bannedElements: ['网络流行梗', '夸张感叹号连用', '「家人们谁懂啊」式口语'],
+      } as unknown as Prisma.InputJsonValue,
+    },
+  });
+  await prisma.contentStyleTemplate.upsert({
+    where: { slug: 'warm-magazine-seeding' },
+    update: {},
+    create: {
+      slug: 'warm-magazine-seeding',
+      name: '暖调杂志 · 种草口吻',
+      description: '生活方式杂志感暖色卡片 + 闺蜜分享口吻',
+      visualTheme: 'WARM_MAGAZINE',
+      isBuiltin: true,
+      textConfig: {
+        tone: '温柔真诚的朋友口吻：像信任的闺蜜分享真实体验。多用第一人称视角与场景细节（周几、几点、什么天气），句子短、有呼吸感；允许适度轻感叹，但每个观点都要落到具体事实。',
+        audience: '注重生活品质的 C 端消费者（美容/健康/家居类目为主）',
+        lengthPolicy: 'standard',
+        emojiDensity: 'medium',
+        structurePreference:
+          '场景切入（一个具体瞬间）→ 感受 → 转折（原来如此）→ 轻建议；卡片标题口语化；正文超短段落（1-2 句一段），结尾留一个开放式提问。',
+        bannedElements: ['绝对化断言', '专业术语堆砌', '命令式催促（快抢/别犹豫）'],
+      } as unknown as Prisma.InputJsonValue,
+    },
+  });
+  await prisma.contentStyleTemplate.upsert({
+    where: { slug: 'dark-contrast-review' },
+    update: {},
+    create: {
+      slug: 'dark-contrast-review',
+      name: '深色高对比 · 测评口吻',
+      description: '深色高对比科技感卡片 + 冷静测评者口吻',
+      visualTheme: 'DARK_CONTRAST',
+      isBuiltin: true,
+      textConfig: {
+        tone: '冷静犀利的测评者口吻：先给结论再摆证据，像第三方横评博主。敢下判断、敢说局限（适合谁、不适合谁），用数据与对比说话；不堆形容词，每个评价都附一个可验证依据。',
+        audience: '做购买决策前做功课的理性用户',
+        lengthPolicy: 'concise',
+        emojiDensity: 'none',
+        structurePreference:
+          '结论前置（首卡即给判断）→ 三条硬证据（优先用数字对撞页）→ 局限说明 → 适用人群圈定；正文条目化，一句一条；结尾给一句话决策建议。',
+        bannedElements: ['模糊评价（还不错/挺好的）', '无出处的数据', '情绪化感叹'],
+      } as unknown as Prisma.InputJsonValue,
+    },
+  });
+  console.log('✅ Seeded content style templates (3 builtin)');
 
   // ============================================
   // 2. Roles

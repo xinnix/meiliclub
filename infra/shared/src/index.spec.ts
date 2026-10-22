@@ -26,7 +26,13 @@ import {
   GenerateTaskRunOutputSchema,
   ProfileRefreshRunOutputSchema,
   SummaryReportRunOutputSchema,
+  CreateContentStyleTemplateSchema,
+  parseContentStyleTextConfig,
+  parseContentStyleSnapshot,
+  parseXhsVisualTheme,
 } from './index';
+
+const CreateStyleTemplateSafe = (v: unknown) => CreateContentStyleTemplateSchema.safeParse(v);
 
 describe('Auth Schemas', () => {
   describe('LoginSchema', () => {
@@ -629,5 +635,97 @@ describe('AgentTrigger 契约（三期）', () => {
         narrative: null,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('风格模板契约（ContentStyleTemplate）', () => {
+  it('parseContentStyleTextConfig：非法/缺字段 → 恒有值默认', () => {
+    const cfg = parseContentStyleTextConfig(null);
+    expect(cfg).toEqual({
+      tone: '',
+      audience: '',
+      lengthPolicy: 'standard',
+      emojiDensity: 'low',
+      structurePreference: '',
+      bannedElements: [],
+    });
+    expect(cfg.lengthPolicy).toBe('standard');
+  });
+
+  it('parseContentStyleTextConfig：合法输入保留 + 超长 clamp + 数组收敛', () => {
+    const longTone = 'a'.repeat(400);
+    const cfg = parseContentStyleTextConfig({
+      tone: longTone,
+      audience: '  C 端消费者  ',
+      lengthPolicy: 'rich',
+      emojiDensity: 'none',
+      structurePreference: '结论前置',
+      bannedElements: [' x ', 123, '', '绝对化断言'],
+    });
+    expect(cfg.tone.length).toBe(300);
+    expect(cfg.audience).toBe('C 端消费者');
+    expect(cfg.lengthPolicy).toBe('rich');
+    expect(cfg.emojiDensity).toBe('none');
+    expect(cfg.bannedElements).toEqual(['x', '绝对化断言']);
+  });
+
+  it('parseContentStyleTextConfig：非法枚举回默认', () => {
+    const cfg = parseContentStyleTextConfig({ lengthPolicy: 'whatever', emojiDensity: 42 });
+    expect(cfg.lengthPolicy).toBe('standard');
+    expect(cfg.emojiDensity).toBe('low');
+  });
+
+  it('parseContentStyleSnapshot：合法快照解析（textConfig 宽容收敛）', () => {
+    const snap = parseContentStyleSnapshot({
+      templateId: 'tpl1',
+      templateName: '暖调杂志',
+      visualTheme: 'WARM_MAGAZINE',
+      textConfig: { tone: '闺蜜口吻' },
+      snapshottedAt: '2026-10-22T00:00:00.000Z',
+    });
+    expect(snap).not.toBeNull();
+    expect(snap!.templateId).toBe('tpl1');
+    expect(snap!.visualTheme).toBe('WARM_MAGAZINE');
+    expect(snap!.textConfig.tone).toBe('闺蜜口吻');
+    expect(snap!.textConfig.lengthPolicy).toBe('standard');
+  });
+
+  it('parseContentStyleSnapshot：非对象/非法输入 → null；未知主题回默认', () => {
+    expect(parseContentStyleSnapshot(null)).toBeNull();
+    expect(parseContentStyleSnapshot('x')).toBeNull();
+    const snap = parseContentStyleSnapshot({ templateId: 't', visualTheme: 'NOPE' });
+    expect(snap).not.toBeNull();
+    expect(snap!.visualTheme).toBe('CLASSIC_BLUE');
+    expect(snap!.templateId).toBe('t');
+  });
+
+  it('parseXhsVisualTheme：非法 → CLASSIC_BLUE', () => {
+    expect(parseXhsVisualTheme('WARM_MAGAZINE')).toBe('WARM_MAGAZINE');
+    expect(parseXhsVisualTheme(undefined)).toBe('CLASSIC_BLUE');
+    expect(parseXhsVisualTheme(42)).toBe('CLASSIC_BLUE');
+  });
+
+  it('CreateContentStyleTemplateSchema：必填校验与默认值', () => {
+    const ok = {
+      name: '测试模板',
+      visualTheme: 'CLASSIC_BLUE',
+      textConfig: { tone: '口吻' },
+    };
+    const r = CreateStyleTemplateSafe(ok);
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.textConfig.lengthPolicy).toBe('standard');
+      expect(r.data.status).toBe('ACTIVE');
+    }
+    expect(
+      CreateStyleTemplateSafe({ visualTheme: 'CLASSIC_BLUE', textConfig: { tone: 'x' } }).success,
+    ).toBe(false);
+    expect(
+      CreateStyleTemplateSafe({ name: 'x', visualTheme: 'NOPE', textConfig: { tone: 'x' } })
+        .success,
+    ).toBe(false);
+    expect(
+      CreateStyleTemplateSafe({ name: 'x', visualTheme: 'CLASSIC_BLUE', textConfig: {} }).success,
+    ).toBe(false);
   });
 });

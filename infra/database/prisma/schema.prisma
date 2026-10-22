@@ -62,6 +62,8 @@ model Admin {
   contentAssetUpdatedBy    ContentAsset[]       @relation("ContentAssetUpdatedBy")
   contentTaskCreatedBy     ContentTask[]        @relation("ContentTaskCreatedBy")
   contentTaskUpdatedBy     ContentTask[]        @relation("ContentTaskUpdatedBy")
+  contentStyleTemplateCreatedBy ContentStyleTemplate[] @relation("ContentStyleTemplateCreatedBy")
+  contentStyleTemplateUpdatedBy ContentStyleTemplate[] @relation("ContentStyleTemplateUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -1707,6 +1709,8 @@ model ContentTask {
   assetIds          String[]              @default([]) // 选用素材（ContentAsset，生成参考与转草稿配图）
   generatedAssetIds String[]              @default([]) // 合成产物素材（P3 图片合成回填，本期空）
   assigneeId        String?               @map("assignee_id") // 派给员工（转草稿时映射其 wecomUserid 为发表成员）
+  styleTemplateId   String?               @map("style_template_id") // 风格模板（仅 CAROUSEL 生成输入，不建外键；productId 先例）
+  styleSnapshot     Json? // 生成时风格快照 { templateId, templateName, visualTheme, textConfig, snapshottedAt }（shared parseContentStyleSnapshot）——模板后续编辑/停用不影响历史任务重渲染与单页重写
   sourceType        String?               @map("source_type") // 触发源类型；与 sourceId 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
   sourceId          String?               @map("source_id")
   publishRef        Json? // 分发回执 { momentDraftId, momentId }（syncDistribution 回填 momentId）
@@ -1725,4 +1729,40 @@ model ContentTask {
   @@index([channel, status])
   @@index([deletedAt])
   @@map("content_tasks")
+}
+
+enum ContentStyleTemplateStatus {
+  ACTIVE
+  ARCHIVED // 停用：不再出现在任务表单可选列表；历史任务快照引用不失效
+}
+
+// ============================================
+// 风格模板 (ContentStyleTemplate) —— F10 增强：小红书 CAROUSEL 生成前可选的图文一体风格
+// 视觉主题（CSS）+ 文案风格（语气/篇幅/emoji）打包一套；出厂内置模板由 seed 写入
+// （slug 寻址 + update:{} 幂等，运营改过不回写——AgentPipeline 双源模式）。
+// visualTheme 用 String 而非 Prisma enum：主题候选集由 admin 渲染层 CSS 注册表定义
+// （程序枚举，收敛在 shared XhsVisualThemeIdSchema），加主题不触发 DB 迁移（AgentProfile.sceneKey 先例）。
+// previewAssetUrl 命名走 file-url 白名单口径（禁裸 url，ContentAsset.assetUrl 同理）。
+// ============================================
+model ContentStyleTemplate {
+  id              String                      @id @default(cuid())
+  name            String // 模板名（任务表单选择器展示）
+  slug            String?                     @unique // 出厂模板 seed 幂等寻址（运营自建模板 NULL，NULL 不参与唯一）
+  description     String?                     @db.Text
+  visualTheme     String // 程序枚举：CLASSIC_BLUE / WARM_MAGAZINE / DARK_CONTRAST（shared XhsVisualThemeIdSchema）
+  textConfig      Json // 文案风格六字段（shared ContentStyleTextConfigInputSchema；读侧 parseContentStyleTextConfig 恒有值收敛）
+  previewAssetUrl String?                     @map("preview_asset_url") // 相对路径（出口由 file-url 白名单拼装 SERVER_URL）
+  status          ContentStyleTemplateStatus  @default(ACTIVE)
+  isBuiltin       Boolean                     @default(false) // 出厂内置（seed 写入），UI 提示用
+  createdById     String?                     @map("created_by_id")
+  updatedById     String?                     @map("updated_by_id")
+  createdAt       DateTime                    @default(now()) @map("created_at")
+  updatedAt       DateTime                    @updatedAt @map("updated_at")
+  deletedAt       DateTime?                   @map("deleted_at")
+
+  createdBy Admin? @relation("ContentStyleTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("ContentStyleTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([status, deletedAt])
+  @@map("content_style_templates")
 }

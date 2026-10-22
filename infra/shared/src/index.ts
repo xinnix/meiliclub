@@ -889,6 +889,7 @@ export const CreateContentTaskSchema = z.object({
   productId: EmptyToUndefined,
   assetIds: z.array(z.string()).optional().default([]),
   assigneeId: EmptyToUndefined,
+  styleTemplateId: EmptyToUndefined, // 风格模板（仅 CAROUSEL 消费；undefined = 默认基线，零回归）
   sourceType: EmptyToUndefined, // 触发源（P4 GENERATE_CONTENT 预留）；admin 表单不传
   sourceId: EmptyToUndefined,
 });
@@ -901,6 +902,7 @@ export const UpdateContentTaskSchema = z.object({
   productId: EmptyToUndefined,
   assetIds: z.array(z.string()).optional(),
   assigneeId: EmptyToUndefined,
+  styleTemplateId: EmptyToUndefined,
 });
 // 状态不经 update 改：流转只走 generate/sendToMoment/syncDistribution 动作（状态机单源在 service）
 
@@ -1034,6 +1036,141 @@ export function parseContentCarouselOutput(data: unknown): ContentCarouselOutput
   if (!r.success || r.data.pages.length < 2 || r.data.titleOptions.length === 0) return null;
   return { ...r.data, aiGenerated: true, disclaimer: AI_CONTENT_DISCLAIMER };
 }
+
+// —— 风格模板（ContentStyleTemplate，图文一体：视觉主题 + 文案风格）——
+// 视觉主题 = admin 渲染层 CSS 主题（xhsCardsTemplate.ts 主题注册表），本枚举是三端共用
+// 白名单：api 校验 visualTheme、管理页下拉、任务表单展示 label 都吃这里；CSS 本体只有
+// admin 消费，不进 shared（避免打进 api/miniapp bundle）。
+export const XhsVisualThemeIdSchema = z.enum(['CLASSIC_BLUE', 'WARM_MAGAZINE', 'DARK_CONTRAST']);
+export type XhsVisualThemeId = z.infer<typeof XhsVisualThemeIdSchema>;
+export const DEFAULT_VISUAL_THEME: XhsVisualThemeId = 'CLASSIC_BLUE';
+export const XHS_VISUAL_THEMES: Record<XhsVisualThemeId, { label: string }> = {
+  CLASSIC_BLUE: { label: '经典蓝' },
+  WARM_MAGAZINE: { label: '暖调杂志' },
+  DARK_CONTRAST: { label: '深色高对比' },
+};
+
+/** 非法/缺失主题 → CLASSIC_BLUE（存量任务无快照的渲染兜底） */
+export function parseXhsVisualTheme(value: unknown): XhsVisualThemeId {
+  return XhsVisualThemeIdSchema.catch(DEFAULT_VISUAL_THEME).parse(value);
+}
+
+/** 文案风格六字段（消费端恒有值形状——手写 interface，规避 zod v4 .catch() 使 infer 变 optional 的坑） */
+export type ContentStyleTextConfig = {
+  /** 语气人设（怎么说话）；空 = 遵循默认文风 */
+  tone: string;
+  /** 目标受众（说给谁听）；空 = 按任务 brief 默认 */
+  audience: string;
+  /** 篇幅策略：concise 更短 / standard 默认 / rich 用满密度红线（不突破正文 1000 字平台硬限） */
+  lengthPolicy: 'concise' | 'standard' | 'rich';
+  /** emoji 密度：none 不用 / low 导航级（默认，与 GUIDE 口径一致）/ medium 每节 1-2 个 */
+  emojiDensity: 'none' | 'low' | 'medium';
+  /** 结构偏好（卡片论证链/正文组织） */
+  structurePreference: string;
+  /** 禁用元素（产出中出现即违背模板风格） */
+  bannedElements: string[];
+};
+
+/** 创建/编辑入参校验（严格：必填项与长度上限在此把关） */
+export const ContentStyleTextConfigInputSchema = z.object({
+  tone: z.string().min(1, '请填写语气描述').max(300),
+  audience: z.string().max(200).optional().default(''),
+  lengthPolicy: z.enum(['concise', 'standard', 'rich']).optional().default('standard'),
+  emojiDensity: z.enum(['none', 'low', 'medium']).optional().default('low'),
+  structurePreference: z.string().max(500).optional().default(''),
+  bannedElements: z.array(z.string().min(1).max(50)).max(10).optional().default([]),
+});
+
+const ContentStyleTextConfigRawSchema = z.object({
+  tone: z
+    .string()
+    .transform((s) => s.trim().slice(0, 300))
+    .catch(''),
+  audience: z
+    .string()
+    .transform((s) => s.trim().slice(0, 200))
+    .catch(''),
+  lengthPolicy: z.enum(['concise', 'standard', 'rich']).catch('standard'),
+  emojiDensity: z.enum(['none', 'low', 'medium']).catch('low'),
+  structurePreference: z
+    .string()
+    .transform((s) => s.trim().slice(0, 500))
+    .catch(''),
+  bannedElements: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim().slice(0, 50))
+        .slice(0, 10),
+    )
+    .catch([]),
+});
+
+/** 宽容收敛：DB Json / 残缺输入 → 恒有值 textConfig（AgentStyleProfileSchema 同型范式） */
+export function parseContentStyleTextConfig(data: unknown): ContentStyleTextConfig {
+  return ContentStyleTextConfigRawSchema.parse(data ?? {}) as unknown as ContentStyleTextConfig;
+}
+
+/** 生成时快照（ContentTask.styleSnapshot）：模板后续编辑/停用不影响历史任务重渲染与单页重写 */
+export type ContentStyleSnapshot = {
+  /** null = 未选模板（默认基线）或模板已失效 */
+  templateId: string | null;
+  templateName: string | null;
+  visualTheme: XhsVisualThemeId;
+  textConfig: ContentStyleTextConfig;
+  /** 快照时间 ISO */
+  snapshottedAt: string;
+};
+
+const ContentStyleSnapshotRawSchema = z.object({
+  templateId: z.string().nullable().catch(null),
+  templateName: z.string().nullable().catch(null),
+  visualTheme: XhsVisualThemeIdSchema.catch(DEFAULT_VISUAL_THEME),
+  textConfig: z.unknown().optional(),
+  snapshottedAt: z.string().catch(''),
+});
+
+/** 宽容解析快照；非对象输入 → null（存量任务无快照的判据） */
+export function parseContentStyleSnapshot(data: unknown): ContentStyleSnapshot | null {
+  if (!data || typeof data !== 'object') return null;
+  const r = ContentStyleSnapshotRawSchema.safeParse(data);
+  if (!r.success) return null;
+  return {
+    templateId: r.data.templateId,
+    templateName: r.data.templateName,
+    visualTheme: r.data.visualTheme,
+    textConfig: parseContentStyleTextConfig(r.data.textConfig),
+    snapshottedAt: r.data.snapshottedAt,
+  };
+}
+
+export const ContentStyleTemplateStatusSchema = z.enum(['ACTIVE', 'ARCHIVED']);
+export type ContentStyleTemplateStatus = z.infer<typeof ContentStyleTemplateStatusSchema>;
+
+export const CreateContentStyleTemplateSchema = z.object({
+  name: z.string().min(1, '请填写模板名').max(50),
+  slug: EmptyToUndefined, // 仅出厂 seed 寻址用；admin 表单不传
+  description: EmptyToUndefined,
+  visualTheme: XhsVisualThemeIdSchema,
+  textConfig: ContentStyleTextConfigInputSchema,
+  previewAssetUrl: EmptyToUndefined, // 相对路径（file-url 白名单按 key 名出口拼 SERVER_URL）
+  status: ContentStyleTemplateStatusSchema.optional().default('ACTIVE'),
+});
+
+export const UpdateContentStyleTemplateSchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  description: EmptyToUndefined,
+  visualTheme: XhsVisualThemeIdSchema.optional(),
+  textConfig: ContentStyleTextConfigInputSchema.optional(),
+  previewAssetUrl: EmptyToUndefined,
+  status: ContentStyleTemplateStatusSchema.optional(),
+});
+
+export type CreateContentStyleTemplateInput = z.infer<typeof CreateContentStyleTemplateSchema>;
+export type UpdateContentStyleTemplateInput = z.infer<typeof UpdateContentStyleTemplateSchema>;
+export type CreateContentStyleTemplatePayload = z.input<typeof CreateContentStyleTemplateSchema>;
+export type UpdateContentStyleTemplatePayload = z.input<typeof UpdateContentStyleTemplateSchema>;
 
 // —— 选题建议（content_topics，仅私域）：群体级关注点 + 证据引用（vision §9 意图可解释） ——
 export interface ContentTopicSuggestion {
