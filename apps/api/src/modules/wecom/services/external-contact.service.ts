@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import { EventService } from '../../event/services/event.service';
 import { WecomApiService } from './wecom-api.service';
 import { OneidMergeService } from './oneid-merge.service';
 import { WelcomeMessageService } from './welcome-message.service';
@@ -32,6 +33,7 @@ export class ExternalContactService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
+    private readonly eventService: EventService,
     private readonly wecomApi: WecomApiService,
     private readonly welcomeMessage: WelcomeMessageService,
     private readonly oneidMerge: OneidMergeService,
@@ -109,6 +111,19 @@ export class ExternalContactService {
             : undefined,
         },
       });
+    });
+
+    // 统一事件流打点（emit best-effort 永不抛；dedupeKey 按日桶防企微 5s 重试窗口双计，次日重加不拦截）
+    void this.eventService.emit({
+      type: 'lifecycle.friend_added',
+      contactId: contact.id,
+      externalUserId,
+      dedupeKey: `friend-added:${config.corpId}:${externalUserId}:${new Date().toISOString().slice(0, 10)}`,
+      payload: {
+        corpId: config.corpId,
+        ...(liveCode ? { liveCodeName: liveCode.name, liveCodeState: liveCode.state } : {}),
+        ...(welcomeCode ? { hasWelcomeCode: true } : {}),
+      },
     });
 
     // OneID 归并（fire-and-forget）：拉客户详情写 unionid + 按小程序 User 归并，失败不阻断回调

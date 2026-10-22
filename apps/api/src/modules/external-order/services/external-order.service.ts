@@ -7,6 +7,7 @@ import { ErrorCodes } from '../../../core/exceptions/error-codes';
 import { PointsService, POINTS_EARN_RATE_KEY } from '../../points/services/points.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 import { SettingsService } from '../../settings/settings.service';
+import { EventService } from '../../event/services/event.service';
 import { parseDouyinOrders } from './douyin-order-parser';
 import type { ExternalOrderImportReport } from '@wesale/shared';
 
@@ -34,6 +35,7 @@ export class ExternalOrderService {
     private readonly settings: SettingsService,
     private readonly pointsService: PointsService,
     private readonly customerProfileService: CustomerProfileService,
+    private readonly eventService: EventService,
   ) {}
 
   // ─── 导入（admin）────────────────────────────────────────────
@@ -232,6 +234,22 @@ export class ExternalOrderService {
     void this.linkContactAndProfile(userId, result.rows, channel).catch((err: Error) =>
       this.logger.warn(`公域订单归并失败 user=${userId}: ${err?.message}`),
     );
+
+    // 统一事件流打点（emit best-effort 永不抛；dedupeKey 防企微式重放/重试双计）
+    void this.eventService.emit({
+      type: 'trade.external_order_redeemed',
+      userId,
+      dedupeKey: `external-redeem:${no}`,
+      payload: {
+        parentOrderNo: no,
+        platform: 'DOUYIN',
+        pointsAwarded: result.result.pointsAwarded,
+        rows: result.rows.slice(0, 20).map((row) => ({
+          externalOrderId: row.id,
+          externalOrderNo: row.externalOrderNo,
+        })),
+      },
+    });
 
     this.logger.log(
       `公域订单核销: user=${userId} parentNo=${no} 行数=${result.result.matchedCount} 积分=${result.result.pointsAwarded}`,
