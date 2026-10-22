@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ContentTaskService, assertTransition } from './content-task.service';
+import type { ContentStyleTextConfig } from '@wesale/shared';
+import { ContentTaskService, assertTransition, buildStyleSection } from './content-task.service';
 
 /**
  * ContentTask 单测（F10 P2 验收）：
@@ -8,6 +9,7 @@ import { ContentTaskService, assertTransition } from './content-task.service';
  * - content_topics 空记忆不炸；公域 channel 注入 ContactMemory 被硬拒
  * - 分发闸门：超频率上限被拒 / 时段外被拒 / 合规命中拦截 / AI 标识校验
  * - 转草稿：只建 MomentDraft 草稿（生成 ≠ 下发）
+ * - 风格模板（F10 增强）：文风段注入 / 生成快照 / 未选模板零回归 / 单页重写不漂移
  */
 
 function buildTask(overrides: Record<string, unknown> = {}) {
@@ -58,6 +60,9 @@ function createService(
     },
     contentAsset: {
       findMany: vi.fn().mockResolvedValue([]),
+    },
+    contentStyleTemplate: {
+      findFirst: vi.fn().mockResolvedValue(null),
     },
     product: { findUnique: vi.fn().mockResolvedValue(null) },
     employee: { findUnique: vi.fn().mockResolvedValue(null) },
@@ -626,6 +631,168 @@ describe('ContentTaskService.generateCarousel', () => {
     const update = calls[calls.length - 1][0];
     expect(update.data.status).toBe('FAILED');
     expect(update.data.output).toBeTruthy(); // 产物留存供运营查看
+  });
+});
+
+// ============================================
+// 风格模板（F10 增强）：文风段注入 + 生成快照 + 零回归
+// ============================================
+
+const TPL_TEXT_CONFIG: ContentStyleTextConfig = {
+  tone: '温柔真诚的朋友口吻：像信任的闺蜜分享真实体验',
+  audience: '注重生活品质的 C 端消费者',
+  lengthPolicy: 'standard',
+  emojiDensity: 'medium',
+  structurePreference: '场景切入→感受→转折→轻建议',
+  bannedElements: ['绝对化断言', '命令式催促'],
+};
+
+describe('buildStyleSection（纯函数）', () => {
+  it('六字段映射齐全 + 合规最高优先声明', () => {
+    const section = buildStyleSection('暖调杂志 · 种草口吻', TPL_TEXT_CONFIG);
+    expect(section).toContain('## 本单文风指令（风格模板：暖调杂志 · 种草口吻）');
+    expect(section).toContain('- 语气：温柔真诚的朋友口吻：像信任的闺蜜分享真实体验');
+    expect(section).toContain('- 受众：注重生活品质的 C 端消费者');
+    expect(section).toContain('默认（正文 ≤1000 字');
+    expect(section).toContain('每节可用 1-2 个 emoji');
+    expect(section).toContain('- 结构偏好：场景切入→感受→转折→轻建议');
+    expect(section).toContain('- 禁用元素：绝对化断言、命令式催促');
+    expect(section).toContain('严禁出现「第一」');
+    expect(section).toContain('始终最高优先');
+    expect(section).toContain('其文风不作为本单依据');
+  });
+
+  it('空可选字段不产生空行；concise/none 映射正确', () => {
+    const section = buildStyleSection('t', {
+      tone: 'x',
+      audience: '',
+      lengthPolicy: 'concise',
+      emojiDensity: 'none',
+      structurePreference: '',
+      bannedElements: [],
+    });
+    expect(section).not.toContain('- 受众：');
+    expect(section).not.toContain('- 结构偏好：');
+    expect(section).not.toContain('- 禁用元素：');
+    expect(section).toContain('正文 ≤500 字');
+    expect(section).toContain('不使用 emoji');
+  });
+});
+
+describe('ContentTaskService.generateCarousel 风格模板', () => {
+  it('未选模板：prompt 不含文风段（零回归）+ 快照落默认基线', async () => {
+    const ctx = createService({ task: { channel: 'XIAOHONGSHU', contentType: 'CAROUSEL' } });
+    ctx.llmClient.chatJson.mockResolvedValue(CAROUSEL_JSON);
+    await ctx.service.generateCarousel('t1', 'a1');
+    const content = ctx.llmClient.chatJson.mock.calls[0][0].messages[0].content;
+    expect(content).not.toContain('本单文风指令');
+    const readyUpdate =
+      ctx.prisma.contentTask.update.mock.calls[
+        ctx.prisma.contentTask.update.mock.calls.length - 1
+      ][0];
+    expect(readyUpdate.data.styleSnapshot.templateId).toBeNull();
+    expect(readyUpdate.data.styleSnapshot.visualTheme).toBe('CLASSIC_BLUE');
+  });
+
+  it('选模板：prompt 含文风段且排在人设段之后 + READY 落快照', async () => {
+    const ctx = createService({
+      task: { channel: 'XIAOHONGSHU', contentType: 'CAROUSEL', styleTemplateId: 'tpl1' },
+    });
+    ctx.prisma.contentStyleTemplate.findFirst.mockResolvedValue({
+      id: 'tpl1',
+      name: '暖调杂志 · 种草口吻',
+      visualTheme: 'WARM_MAGAZINE',
+      textConfig: TPL_TEXT_CONFIG,
+    });
+    ctx.llmClient.chatJson.mockResolvedValue(CAROUSEL_JSON);
+    await ctx.service.generateCarousel('t1', 'a1');
+    const content = ctx.llmClient.chatJson.mock.calls[0][0].messages[0].content as string;
+    expect(content).toContain('## 本单文风指令（风格模板：暖调杂志 · 种草口吻）');
+    expect(content.indexOf('人设与语气')).toBeLessThan(content.indexOf('本单文风指令'));
+    const readyUpdate =
+      ctx.prisma.contentTask.update.mock.calls[
+        ctx.prisma.contentTask.update.mock.calls.length - 1
+      ][0];
+    expect(readyUpdate.data.styleSnapshot.templateId).toBe('tpl1');
+    expect(readyUpdate.data.styleSnapshot.visualTheme).toBe('WARM_MAGAZINE');
+    expect(readyUpdate.data.styleSnapshot.textConfig.tone).toContain('闺蜜');
+    expect(readyUpdate.data.styleSnapshot.snapshottedAt).toBeTruthy();
+  });
+
+  it('模板失效（已删/停用，findFirst 空）→ 回默认基线', async () => {
+    const ctx = createService({
+      task: { channel: 'XIAOHONGSHU', contentType: 'CAROUSEL', styleTemplateId: 'tpl-gone' },
+    });
+    ctx.llmClient.chatJson.mockResolvedValue(CAROUSEL_JSON);
+    await ctx.service.generateCarousel('t1', 'a1');
+    const content = ctx.llmClient.chatJson.mock.calls[0][0].messages[0].content;
+    expect(content).not.toContain('本单文风指令');
+    const readyUpdate =
+      ctx.prisma.contentTask.update.mock.calls[
+        ctx.prisma.contentTask.update.mock.calls.length - 1
+      ][0];
+    expect(readyUpdate.data.styleSnapshot.templateId).toBeNull();
+  });
+
+  it('合规拦截 FAILED 路径同样落快照', async () => {
+    const ctx = createService({
+      task: { channel: 'XIAOHONGSHU', contentType: 'CAROUSEL', styleTemplateId: 'tpl1' },
+    });
+    ctx.prisma.contentStyleTemplate.findFirst.mockResolvedValue({
+      id: 'tpl1',
+      name: '深色高对比 · 测评口吻',
+      visualTheme: 'DARK_CONTRAST',
+      textConfig: TPL_TEXT_CONFIG,
+    });
+    ctx.llmClient.chatJson.mockResolvedValue(CAROUSEL_JSON);
+    ctx.compliance.checkWords.mockReturnValue({ ok: false, words: ['最好'] });
+    await expect(ctx.service.generateCarousel('t1', 'a1')).rejects.toMatchObject({
+      errorCode: 'CONTENT_COMPLIANCE_BLOCKED',
+    });
+    const failedUpdate =
+      ctx.prisma.contentTask.update.mock.calls[
+        ctx.prisma.contentTask.update.mock.calls.length - 1
+      ][0];
+    expect(failedUpdate.data.status).toBe('FAILED');
+    expect(failedUpdate.data.styleSnapshot.visualTheme).toBe('DARK_CONTRAST');
+  });
+});
+
+describe('regenerateCarouselPage 风格快照', () => {
+  const SNAPSHOT = {
+    templateId: 'tpl1',
+    templateName: '暖调杂志 · 种草口吻',
+    visualTheme: 'WARM_MAGAZINE',
+    textConfig: TPL_TEXT_CONFIG,
+    snapshottedAt: '2026-10-22T00:00:00.000Z',
+  };
+
+  function readyCtx(styleSnapshot: unknown) {
+    return createService({
+      task: {
+        channel: 'XIAOHONGSHU',
+        contentType: 'CAROUSEL',
+        status: 'READY',
+        output: JSON.parse(CAROUSEL_JSON),
+        styleSnapshot,
+      },
+    });
+  }
+
+  it('有快照：修复 prompt 拼文风段（防单页重写漂移）', async () => {
+    const ctx = readyCtx(SNAPSHOT);
+    ctx.llmClient.chatJson.mockResolvedValue(JSON.stringify({ fields: { title: '重写后' } }));
+    await ctx.service.regenerateCarouselPage('t1', 0, undefined, 'a1');
+    const content = ctx.llmClient.chatJson.mock.calls[0][0].messages[0].content;
+    expect(content).toContain('本单文风指令（风格模板：暖调杂志 · 种草口吻）');
+  });
+
+  it('无快照（存量任务）：修复 prompt 不含文风段', async () => {
+    const ctx = readyCtx(null);
+    ctx.llmClient.chatJson.mockResolvedValue(JSON.stringify({ fields: { title: '重写后' } }));
+    await ctx.service.regenerateCarouselPage('t1', 0, undefined, 'a1');
+    const content = ctx.llmClient.chatJson.mock.calls[0][0].messages[0].content;
+    expect(content).not.toContain('本单文风指令');
   });
 });
 

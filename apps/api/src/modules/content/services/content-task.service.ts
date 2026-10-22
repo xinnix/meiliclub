@@ -3,6 +3,8 @@ import { Prisma } from '@wesale/database';
 import type {
   ContentCarouselOutput,
   ContentCopyOutput,
+  ContentStyleSnapshot,
+  ContentStyleTextConfig,
   ContentTaskChannel,
   ContentTopicSuggestion,
   CreateContentTaskPayload,
@@ -12,9 +14,13 @@ import type {
 } from '@wesale/shared';
 import {
   CONTENT_TASK_CHANNELS,
+  DEFAULT_VISUAL_THEME,
   parseContentCarouselOutput,
   parseContentCopyOutput,
+  parseContentStyleSnapshot,
+  parseContentStyleTextConfig,
   parseContentTopicsOutput,
+  parseXhsVisualTheme,
 } from '@wesale/shared';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -50,6 +56,38 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
  */
 export function assertTransition(from: string, to: string): boolean {
   return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
+/** 篇幅/emoji 策略的 prompt 映射文案（rich 不突破正文 1000 字平台硬限） */
+const LENGTH_POLICY_HINTS: Record<ContentStyleTextConfig['lengthPolicy'], string> = {
+  concise: '更短：卡片文案在密度红线内尽量精简，正文 ≤500 字',
+  standard: '默认（正文 ≤1000 字，卡片按密度红线常规密度）',
+  rich: '饱满：卡片密度用满红线内上限，正文贴近 1000 字上限（平台硬限，不得超出）',
+};
+const EMOJI_DENSITY_HINTS: Record<ContentStyleTextConfig['emojiDensity'], string> = {
+  none: '正文与卡片文案均不使用 emoji',
+  low: 'emoji 只做导航，≤1/3 行（默认口径）',
+  medium: '每节可用 1-2 个 emoji，行密度 ≤1/2',
+};
+
+/**
+ * 风格模板 → prompt「本单文风指令」段（纯函数，单测直测；assertTransition 先例）。
+ * 优先级声明内嵌段内：本段优先于人设与默认文风，但合规红线（禁「第一」等口径红线 +
+ * 合规词表硬校验）始终最高优先，本段不得被理解为豁免。
+ */
+export function buildStyleSection(name: string, cfg: ContentStyleTextConfig): string {
+  const lines = [`## 本单文风指令（风格模板：${name}）`];
+  lines.push(`- 语气：${cfg.tone || '遵循上文默认文风'}`);
+  if (cfg.audience) lines.push(`- 受众：${cfg.audience}`);
+  lines.push(`- 篇幅：${LENGTH_POLICY_HINTS[cfg.lengthPolicy]}`);
+  lines.push(`- emoji：${EMOJI_DENSITY_HINTS[cfg.emojiDensity]}`);
+  if (cfg.structurePreference) lines.push(`- 结构偏好：${cfg.structurePreference}`);
+  if (cfg.bannedElements.length) lines.push(`- 禁用元素：${cfg.bannedElements.join('、')}`);
+  lines.push(
+    '- 优先级：本段优先于上方「人设与语气」段与上文默认文风；上方「输出 JSON」示例仅示范字段格式、密度红线与标记约定，其文风不作为本单依据。',
+    '- 合规不受本段影响：上方口径红线（全文严禁出现「第一」等）与合规词表校验始终最高优先，本段不得被理解为豁免。',
+  );
+  return lines.join('\n');
 }
 
 /** 可编辑（表单字段）状态：生成中/已分发锁定 */
@@ -121,6 +159,7 @@ export class ContentTaskService {
         productId: data.productId ?? null,
         assetIds: data.assetIds ?? [],
         assigneeId: data.assigneeId ?? null,
+        styleTemplateId: data.styleTemplateId ?? null,
         sourceType: data.sourceType ?? null,
         sourceId: data.sourceId ?? null,
         createdById: adminId,
@@ -341,6 +380,7 @@ export class ContentTaskService {
     }
 
     try {
+      const style = await this.resolveStyleSnapshot(task.styleTemplateId);
       const product = task.productId
         ? await this.prisma.product.findUnique({ where: { id: task.productId } }).catch(() => null)
         : null;
@@ -366,9 +406,14 @@ export class ContentTaskService {
           messages: [
             {
               role: 'system',
-              content: this.withPersona(
-                this.withIndustry(this.buildCarouselPrompt(productText, knowledgeText, assetText)),
-                persona,
+              content: this.withTemplateStyle(
+                this.withPersona(
+                  this.withIndustry(
+                    this.buildCarouselPrompt(productText, knowledgeText, assetText),
+                  ),
+                  persona,
+                ),
+                style.styleSection,
               ),
             },
             { role: 'user', content: `主题/目的：${task.brief}` },
@@ -408,6 +453,7 @@ export class ContentTaskService {
             status: 'FAILED',
             output,
             compliance: complianceRecord,
+            styleSnapshot: style.snapshot as unknown as Prisma.InputJsonValue,
             failReason: `合规拦截：命中禁用词「${hitWords.join('、')}」，请调整主题后重新生成（词表可在平台参数 → 客服与合规维护）`,
           },
         });
@@ -419,7 +465,13 @@ export class ContentTaskService {
 
       return this.prisma.contentTask.update({
         where: { id },
-        data: { status: 'READY', output, compliance: complianceRecord, failReason: null },
+        data: {
+          status: 'READY',
+          output,
+          compliance: complianceRecord,
+          styleSnapshot: style.snapshot as unknown as Prisma.InputJsonValue,
+          failReason: null,
+        },
       });
     } catch (err: any) {
       if (err instanceof BusinessException && err.errorCode === 'CONTENT_COMPLIANCE_BLOCKED') {
@@ -478,6 +530,11 @@ export class ContentTaskService {
       .map((p, i) => (i === pageIndex ? null : `${i + 1}. ${p.prototype}`))
       .filter(Boolean)
       .join('，');
+    // 生成时快照的文风段：单页重写保持整组文风一致（无快照的存量任务不拼，行为不变）
+    const snapshot = parseContentStyleSnapshot(task.styleSnapshot ?? null);
+    const styleSection = snapshot
+      ? buildStyleSection(snapshot.templateName ?? '风格模板', snapshot.textConfig)
+      : undefined;
     const content = await this.llmClient.chatJson({
       messages: [
         {
@@ -486,7 +543,7 @@ export class ContentTaskService {
 ${instruction ? `\n## 修复要求（运营指定）\n${instruction}` : '\n## 修复要求\n降低本页文案密度，确保不溢出画布（优先删句，不压缩必要信息）'}
 
 ## 输出 JSON（只返回该页对象，不要其他内容）
-{"prototype":"${page.prototype}","fields":{...按原字段名输出全部文案}}`,
+{"prototype":"${page.prototype}","fields":{...按原字段名输出全部文案}}${styleSection ? `\n\n${styleSection}` : ''}`,
         },
         { role: 'user', content: `当前页面内容：\n${JSON.stringify(page, null, 2)}` },
       ],
@@ -1101,6 +1158,49 @@ ${assetText}`;
     return persona
       ? `${basePrompt}\n\n## 人设与语气（运营配置，优先遵守）\n${persona}`
       : basePrompt;
+  }
+
+  /** 任务级风格段（全 prompt 末位，任务级显式选择覆盖场景级人设）；无模板原样返回（零回归） */
+  private withTemplateStyle(basePrompt: string, section?: string): string {
+    return section ? `${basePrompt}\n\n${section}` : basePrompt;
+  }
+
+  /**
+   * 解析任务所选风格模板 → prompt 文风段 + 生成快照。
+   * 未选 / 模板已删或停用（ARCHIVED）→ 默认基线快照（templateId null、CLASSIC_BLUE）、
+   * styleSection 为 undefined（prompt 与现状逐字节一致）；命中 → 渲染文风段 + 快照落库，
+   * 模板后续编辑/停用不影响历史任务（重渲染与单页重写读快照）。
+   */
+  private async resolveStyleSnapshot(
+    templateId?: string | null,
+  ): Promise<{ styleSection?: string; snapshot: ContentStyleSnapshot }> {
+    const template = templateId
+      ? await this.prisma.contentStyleTemplate
+          .findFirst({ where: { id: templateId, deletedAt: null, status: 'ACTIVE' } })
+          .catch(() => null)
+      : null;
+    if (!template) {
+      return {
+        snapshot: {
+          templateId: null,
+          templateName: null,
+          visualTheme: DEFAULT_VISUAL_THEME,
+          textConfig: parseContentStyleTextConfig({}),
+          snapshottedAt: new Date().toISOString(),
+        },
+      };
+    }
+    const textConfig = parseContentStyleTextConfig(template.textConfig);
+    return {
+      styleSection: buildStyleSection(template.name, textConfig),
+      snapshot: {
+        templateId: template.id,
+        templateName: template.name,
+        visualTheme: parseXhsVisualTheme(template.visualTheme),
+        textConfig,
+        snapshottedAt: new Date().toISOString(),
+      },
+    };
   }
 
   private buildCopyPrompt(

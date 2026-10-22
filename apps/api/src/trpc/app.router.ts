@@ -39,6 +39,7 @@ import { oneidRouter } from '../modules/wecom/trpc/oneid.router';
 import { styleTrainingRouter } from '../modules/style-training/trpc/style-training.router';
 import { contentAssetRouter } from '../modules/content/trpc/content-asset.router';
 import { contentTaskRouter } from '../modules/content/trpc/content-task.router';
+import { contentStyleTemplateRouter } from '../modules/content/trpc/content-style-template.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -79,6 +80,7 @@ export const appRouter = router({
   styleTraining: styleTrainingRouter,
   contentAsset: contentAssetRouter,
   contentTask: contentTaskRouter,
+  contentStyleTemplate: contentStyleTemplateRouter,
 });
 
 export type AppRouter = typeof appRouter;
