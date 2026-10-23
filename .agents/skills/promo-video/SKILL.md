@@ -6,7 +6,7 @@ description: 为特定博主/商家定制推介视频的完整流程：从扒抖
 # promo-video · 定制推介视频管线
 
 为一位被推广对象（博主/商家）产出：**博主扒号与人设分析 → 定制推介视频（8 拍单镜画布 + 旁白对位）→ 封面 → 配套效果图**。
-管线真源在 `marketing/intro-video/`（**自有主版本**，v1–v4 + 共享管线 capture4.mjs/bgm/img4，主版本从 v4 起继续升级）。客户定制版各归一个目录，自带 narration/slides/render 脚本/音频/成片：`chenmo-jiuhao/`（v5 沉默就好）、`meihao-club/`（v6 古力饭饭）、`laoliu-club/`（v7 皮肤精老刘）；客户 render 脚本经 `../intro-video` 复用主管线。
+管线真源在 `marketing/intro-video/`（**自有主版本**，按版本归档在 `intro-video/v1-v2 … v8/` 各文件夹，版本索引见 `intro-video/README.md`；共享管线 capture4.mjs 与 `assets/`（bgm/img4/narrN-* 旁白音频）留在根目录，主版本迭代从新建 v 文件夹开始）。历史客户定制全套已打包归档在对应版本文件夹：`v5/chenmo-jiuhao.zip`（沉默就好）、`v6/meihao-club.zip`（古力饭饭）、`v7/laoliu-club.zip`（皮肤精老刘）；客户 render 脚本经 `../intro-video` 复用主管线。
 
 ## 开工前先读
 
@@ -36,11 +36,11 @@ description: 为特定博主/商家定制推介视频的完整流程：从扒抖
 
 ### 4. 文案 SSOT
 
-客户定制落 `marketing/<客户>/narration-vN.md`（自有主版本落 `marketing/intro-video/`），四段式格式见 copywriting.md。用户逐句反馈改稿时：**只改 SSOT 不动音视频**，等终稿确认后一次性重生成受影响段并重渲。每次修订记 `vN.M 修订记录`（旧句→新句+原因）。
+客户定制落 `marketing/<客户>/narration-vN.md`（自有主版本落 `marketing/intro-video/vN/`），四段式格式见 copywriting.md。用户逐句反馈改稿时：**只改 SSOT 不动音视频**，等终稿确认后一次性重生成受影响段并重渲。每次修订记 `vN.M 修订记录`（旧句→新句+原因）。
 
 ### 5. 画布皮肤
 
-在客户目录内 `cp -r` 骨架画布（`../intro-video/slides4/` 或上一版皮肤）为 `slidesN/`，并 `cp -r ../intro-video/assets/img4 assets/`（slides 引用 `../assets/img4/` 三张截图）。按替换清单改 `continuum.html` 文案（唯一字符串用 Edit，逐处确认）。注意：
+在客户目录内 `cp -r` 骨架画布（`../intro-video/v4/slides4/` 或上一版皮肤）为 `slidesN/`，并 `cp -r ../intro-video/assets/img4 assets/`（slides 引用 `../assets/img4/` 三张截图）。按替换清单改 `continuum.html` 文案（唯一字符串用 Edit，逐处确认）。注意：
 
 - 口播关键句与屏显大标题**逐字一致**（用户盯画面听口播会挑错位）
 - 换旁白后核对：拍内最大动画延迟 ≤ 该拍节拍时长 − 0.8s

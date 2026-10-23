@@ -22,13 +22,13 @@
 ## 婷婷速渲 8 段
 
 ```bash
-cd marketing/<客户目录>   # 自有主版本在 intro-video/
+cd marketing/<客户目录>   # 自有主版本按版本归档在 intro-video/vN/
 for i in 1..8: say -v Tingting -r 178 -o assets/narrN-$i.aiff "<第 $i 段文案（去 SSML、去书名号）>"
 ```
 
 ## 渲染脚本要改的四处
 
-从上一版客户目录（或 `intro-video/`）复制 `render-v*-quick.sh` → 本客户目录 `render-vN-quick.sh`（脚本内 `MAIN=../intro-video` 指向主管线，保持不动）：
+从上一版客户目录（或主管线版本文件夹 `intro-video/v4/`）复制 `render-v*-quick.sh` → 本客户目录 `render-vN-quick.sh`（脚本内 `MAIN=../intro-video` 指向主管线共享资源，保持不动）：
 
 1. 音频前缀 `narr(N-1)-` → `narrN-`（narr_file 函数内）
 2. `SLIDES_DIR=...slides(N-1)` → `slidesN`
