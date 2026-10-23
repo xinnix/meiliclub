@@ -41,6 +41,8 @@ import { StyleTrainingModule } from './modules/style-training/style-training.mod
 import { AssistantModule } from './modules/assistant/module';
 import { AgentTriggerModule } from './modules/agent-trigger/module';
 import { AgentPipelineModule } from './modules/agent-pipeline/module';
+import { CustomerModule } from './modules/customer/customer.module';
+import { CampaignModule } from './modules/campaign/campaign.module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { FileStorageService } from './shared/services/file-storage.service';
@@ -106,6 +108,8 @@ import { EventModule } from './modules/event/module';
     AssistantModule,
     AgentTriggerModule,
     AgentPipelineModule,
+    CustomerModule,
+    CampaignModule,
   ],
   providers: [
     Reflector,

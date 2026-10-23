@@ -477,6 +477,94 @@ export class WecomApiService {
   }
 
   /**
+   * 创建企业群发任务（PRD F11 计划群发）
+   * POST /cgi-bin/externalcontact/add_msg_template
+   * 官方语义：调用该接口并不会直接发送消息给客户——任务创建后每个成员的企微客户端
+   * 收到「群发助手」通知，成员确认后才会执行发送（P1 人工确认红线的官方承载）。
+   * 任务自动路由到每客户的「最后互动成员」（与本系统归属销售可能不一致，预检须提示）。
+   * external_userid 单次 ≤10000（超限调用方分片）；text.content ≤4000 字节；attachments ≤9。
+   * 返回 { msgid, fail_list }；官方频控（成员每月可接收条数=当月天数）在终端侧，调用方不可见。
+   */
+  async addMsgTemplate(
+    accessToken: string,
+    params: {
+      externalUserids: string[];
+      text?: { content: string };
+      attachments?: Array<Record<string, any>>;
+    },
+  ): Promise<{ msgid?: string; fail_list?: string[] }> {
+    const body: Record<string, any> = {
+      chat_type: 'single',
+      external_userid: params.externalUserids,
+    };
+    if (params.text) body.text = params.text;
+    if (params.attachments?.length) body.attachments = params.attachments;
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/add_msg_template?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 获取群发成员发送任务列表（回执第一跳：sender 级）
+   * POST /cgi-bin/externalcontact/get_groupmsg_task
+   * sender status: 0未执行 / 1发送中 / 2已发送 / 3已过期（全部 ∈ {2,3} = 任务终态）
+   */
+  async getGroupMsgTask(
+    accessToken: string,
+    msgid: string,
+  ): Promise<{ sender_list?: Array<{ userid: string; status: number; send_time?: number }> }> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/get_groupmsg_task?access_token=${accessToken}`,
+      { msgid },
+    );
+  }
+
+  /**
+   * 获取企业群发成员执行结果（回执第二跳：逐 sender，cursor 分页）
+   * POST /cgi-bin/externalcontact/get_groupmsg_send_result
+   * send_list[].status: 0未发送 / 1已发送 / 2客户非好友 / 3客户已收到其他群发（官方频控拒绝的事后实证）
+   */
+  async getGroupMsgSendResult(
+    accessToken: string,
+    msgid: string,
+    userid: string,
+    cursor = '',
+  ): Promise<{
+    next_cursor?: string;
+    send_list?: Array<{ external_userid: string; status: number; send_time?: number }>;
+  }> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/get_groupmsg_send_result?access_token=${accessToken}`,
+      { msgid, userid, cursor },
+    );
+  }
+
+  /** 临时素材上传（群发 image/小程序封面用，media_id 3 天有效，派发时现传现用） */
+  async uploadTempAsset(
+    accessToken: string,
+    buffer: Buffer,
+    filename = 'image.png',
+  ): Promise<{ media_id: string }> {
+    const type = filename.toLowerCase().endsWith('.gif')
+      ? 'image/gif'
+      : filename.toLowerCase().endsWith('.jpg') || filename.toLowerCase().endsWith('.jpeg')
+        ? 'image/jpeg'
+        : 'image/png';
+    const form = new FormData();
+    form.append('media', new Blob([new Uint8Array(buffer)], { type }), filename);
+    const response = await fetch(
+      `${WECOM_API_BASE}/media/upload?access_token=${accessToken}&type=image`,
+      { method: 'POST', body: form },
+    );
+    const data = await response.json();
+    if (data.errcode && data.errcode !== 0) {
+      throw new Error(`上传临时素材失败: ${data.errmsg} (errcode: ${data.errcode})`);
+    }
+    return data;
+  }
+
+  /**
    * 上传朋友圈图片资源（仅 JPG/PNG，≤10MB），返回 media_id（3 天有效，不落库复用）
    * POST /cgi-bin/media/upload_attachment?access_token=TOKEN&media_type=image&attachment_type=1
    * attachment_type: 1 = 朋友圈图片

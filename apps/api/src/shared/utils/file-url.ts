@@ -26,6 +26,8 @@ export const FILE_URL_FIELDS = new Set([
   'imgUrl', // 侧边栏发企微小程序卡片的图片
   'assetUrl', // ContentAsset 素材地址（F10 P1）；刻意不叫 url（过于通用，见下）
   'previewAssetUrl', // ContentStyleTemplate 风格模板预览图（F10 增强）；同 assetUrl 命名口径
+  'imageAssetUrl', // Campaign content IMAGE 素材（F11 计划群发；Json 字段内部，深遍历覆盖）
+  'picAssetUrl', // Campaign content LINK/MINIPROGRAM 封面（F11）；同 assetUrl 命名口径
 ]);
 
 // 明确不处理：content（富文本内嵌图，暂缓）、qrUrl（企微活码外部 URL）、
