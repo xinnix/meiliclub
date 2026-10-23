@@ -94,7 +94,10 @@ export class OneidMergeService {
    * 与 applyMerge（Contact→User 方向）互补，三端口（企微好友/KF 访客/小程序登录）任意进入顺序均归并到同一人。
    * @returns 本次新归并的 Contact 数
    */
-  async mergeContactsByUnionid(userId: string, unionId: string | null | undefined): Promise<number> {
+  async mergeContactsByUnionid(
+    userId: string,
+    unionId: string | null | undefined,
+  ): Promise<number> {
     if (!userId || !unionId) return 0;
 
     // 仅空写（并发安全，同 mergeByPhone）：userId 已设的 Contact 不覆盖
