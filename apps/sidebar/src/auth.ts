@@ -32,12 +32,48 @@ export function markOAuthAttempt(): void {
   sessionStorage.setItem(OAUTH_GUARD_KEY, String(Date.now()));
 }
 
+/** 401 无感续登防死循环：15s 内已续登过仍撞 401（token 签发/校验异常），不再整页跳转 */
+const REAUTH_GUARD_KEY = 'wesale_reauth_at';
+
 /** 强制重新走 OAuth（登录过期 401 时）：清 token + 清防死循环标记后整页跳授权 */
 export function forceReauth(): void {
+  const last = Number(sessionStorage.getItem(REAUTH_GUARD_KEY) || 0);
+  if (Date.now() - last < 15_000) {
+    throw new Error('登录态异常：续登后仍鉴权失败，请关闭侧边栏重新打开');
+  }
+  sessionStorage.setItem(REAUTH_GUARD_KEY, String(Date.now()));
   clearToken();
   sessionStorage.removeItem(OAUTH_GUARD_KEY);
+  markNavReason('401 无感续登（整页跳 OAuth）');
   const next = encodeURIComponent(window.location.hash);
   window.location.href = `/api/sidebar/oauth/authorize${next ? `?next=${next}` : ''}`;
+}
+
+/**
+ * 整页导航归因标记：任何主动触发整页跳转/reload 的出口先打标，
+ * 新文档加载后读出（consumeNavReason），用于诊断「页面为什么被重新加载」
+ */
+const NAV_REASON_KEY = 'wesale_nav_reason';
+
+export function markNavReason(reason: string): void {
+  try {
+    sessionStorage.setItem(NAV_REASON_KEY, JSON.stringify({ reason, at: Date.now() }));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function consumeNavReason(): string | null {
+  try {
+    const raw = sessionStorage.getItem(NAV_REASON_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(NAV_REASON_KEY);
+    const parsed = JSON.parse(raw) as { reason?: string; at?: number };
+    if (!parsed?.reason || !parsed?.at || Date.now() - parsed.at > 60_000) return null;
+    return parsed.reason;
+  } catch {
+    return null;
+  }
 }
 
 /** 从地址栏解析 OAuth 回调带回的 token（兼容 query 与 hash 内 query） */

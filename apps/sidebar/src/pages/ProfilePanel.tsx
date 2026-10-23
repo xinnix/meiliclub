@@ -6,7 +6,7 @@ import TagChips from '../components/TagChips';
 import TaskPanel from '../components/TaskPanel';
 import { fetchProfile, ProfileResponse } from '../api/profile';
 import { useCopilotStream } from '../hooks/useCopilotStream';
-import { useWxAgent } from '../hooks/useWxAgent';
+import type { WxAgent } from '../hooks/useWxAgent';
 
 const INTENT_LABEL: Record<string, string> = {
   UNKNOWN: '意向未知',
@@ -89,11 +89,77 @@ const TABS: { key: TabKey; label: string }[] = [
 
 interface Props {
   token: string;
+  /** JS-SDK 实例由 App 统一创建后传入：SDK 是全局单例，双实例 register 会互相
+   * 覆盖回调，导致一方永远 ready=false、其超时定时器不断触发整页 reload（死循环） */
+  wx: WxAgent;
   onLogout: () => void;
 }
 
+/** 加载骨架屏：贴近面板首屏布局（速览条/标签行/Tab 条/内容卡），撑满视口；
+ * 底部状态条展示 loading 文案与 JS-SDK 阶段，出错时换错误文案 + 重试 */
+function ProfileSkeleton({
+  stage,
+  diag,
+  onRetry,
+}: {
+  stage: string;
+  diag?: string | null;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="sk-wrap">
+      <div className="skeleton" aria-hidden>
+        <div className="sk-quickbar">
+          <div className="skel skel-circle" />
+          <div className="sk-rows">
+            <div className="skel sk-line" style={{ width: '42%' }} />
+            <div className="skel sk-line" style={{ width: '68%' }} />
+          </div>
+        </div>
+        <div className="sk-tags">
+          <div className="skel sk-chip" />
+          <div className="skel sk-chip" style={{ width: 64 }} />
+          <div className="skel sk-chip" style={{ width: 44 }} />
+        </div>
+        <div className="sk-tabs">
+          <div className="skel sk-tab" />
+          <div className="skel sk-tab" />
+          <div className="skel sk-tab" />
+        </div>
+        <div className="sk-card">
+          <div className="skel sk-line" style={{ width: '30%' }} />
+          <div className="skel sk-line" style={{ width: '92%' }} />
+          <div className="skel sk-line" style={{ width: '76%' }} />
+        </div>
+        <div className="sk-card grow">
+          <div className="skel sk-line" style={{ width: '38%' }} />
+          <div className="skel sk-line" style={{ width: '84%' }} />
+        </div>
+      </div>
+      <div className="sk-status">
+        {diag ? (
+          <>
+            <p className="error-text diag">{diag}</p>
+            <button onClick={onRetry}>重试</button>
+          </>
+        ) : (
+          <>
+            <div className="sk-dots" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </div>
+            <span className="sk-status-text">正在加载客户画像…</span>
+            <p className="diag-subtle">JS-SDK：{stage}</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** 客户画像主面板：JS-SDK 签名 → 定位当前客户 → 拉画像 → 固定页头 + 3 Tab */
-export default function ProfilePanel({ token, onLogout }: Props) {
+export default function ProfilePanel({ token, wx, onLogout }: Props) {
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [externalUserId, setExternalUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -101,7 +167,6 @@ export default function ProfilePanel({ token, onLogout }: Props) {
   const [activeTab, setActiveTab] = useState<TabKey>('follow');
   const [taskCount, setTaskCount] = useState(0);
 
-  const wx = useWxAgent(token);
   // 生成流提升到此处：CopilotPanel 渲染话术，RecommendPanel 复用 generationId 归因
   const stream = useCopilotStream(token);
 
@@ -135,7 +200,7 @@ export default function ProfilePanel({ token, onLogout }: Props) {
     return (
       <div className="center feedback">
         <p className="error-text">{error}</p>
-        <p className="diag">JS-SDK 阶段：{wx.stage}</p>
+        <p className="diag">JS-SDK：{wx.stage}</p>
         <button onClick={() => window.location.reload()}>重试</button>
         <button onClick={onLogout}>重新登录</button>
       </div>
@@ -145,12 +210,7 @@ export default function ProfilePanel({ token, onLogout }: Props) {
   if (loading || !profile) {
     const diag = wx.error || error;
     return (
-      <div className="center feedback loading">
-        <p>正在加载客户画像…</p>
-        <p className="diag">JS-SDK 阶段：{wx.stage}</p>
-        {diag && <p className="error-text diag">{diag}</p>}
-        {diag && <button onClick={() => window.location.reload()}>重试</button>}
-      </div>
+      <ProfileSkeleton stage={wx.stage} diag={diag} onRetry={() => window.location.reload()} />
     );
   }
 

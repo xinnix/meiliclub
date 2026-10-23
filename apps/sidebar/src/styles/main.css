@@ -159,9 +159,140 @@ textarea:focus-visible {
   color: var(--text-sub);
   gap: 8px;
 }
+/* ── 骨架屏（加载态）：贴近面板首屏布局，shimmer 微光 ── */
+/* wrap 撑满视口：骨架 flex:1 占主体，底部状态条贴屏底 */
+.sk-wrap {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.skeleton {
+  flex: 1;
+  padding: 12px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.skel {
+  background: linear-gradient(90deg, var(--border) 25%, #f8f9fa 50%, var(--border) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+  border-radius: 6px;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.skel-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.sk-quickbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.sk-rows {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sk-line {
+  height: 12px;
+}
+.sk-tags {
+  display: flex;
+  gap: 6px;
+  padding: 0 2px;
+}
+.sk-chip {
+  width: 52px;
+  height: 20px;
+  border-radius: 10px;
+}
+.sk-tabs {
+  display: flex;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.sk-tab {
+  flex: 1;
+  height: 14px;
+  margin: 12px 18%;
+  border-radius: 6px;
+}
+.sk-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* 底部状态条：loading 文案 + 弱化阶段行，贴在骨架屏底部 */
+.sk-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 24px 28px;
+}
+.sk-status-text {
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.sk-dots {
+  display: flex;
+  gap: 4px;
+}
+.sk-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-sub);
+  animation: sk-bounce 1.2s infinite ease-in-out;
+}
+.sk-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.sk-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes sk-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+/* 骨架收尾卡：flex 撑满剩余高度，骨架铺满整屏 */
+.sk-card.grow {
+  flex: 1;
+  min-height: 160px;
+}
 .diag {
   font-size: 12px;
   color: var(--text-sub);
+  max-width: 90%;
+  word-break: break-all;
+}
+/* 诊断弱化态：正常加载路径只留一行极淡的阶段字，不抢注意力 */
+.diag-subtle {
+  font-size: 10px;
+  opacity: 0.5;
   max-width: 90%;
   word-break: break-all;
 }

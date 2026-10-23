@@ -1,4 +1,5 @@
 import { initTokenFromUrl, lastOAuthAttempt, markOAuthAttempt, useToken } from './hooks/useToken';
+import { markNavReason } from './auth';
 import { useWxAgent } from './hooks/useWxAgent';
 import ProfilePanel from './pages/ProfilePanel';
 import MaterialsPage from './pages/MaterialsPage';
@@ -14,6 +15,7 @@ void initTokenFromUrl();
 function autoAuthorize(): void {
   if (Date.now() - lastOAuthAttempt() < 30_000) return;
   markOAuthAttempt();
+  markNavReason('无 token 自动跳授权');
   const next = encodeURIComponent(window.location.hash);
   window.location.href = `/api/sidebar/oauth/authorize${next ? `?next=${next}` : ''}`;
 }
@@ -45,6 +47,7 @@ export default function App() {
           className="primary"
           onClick={() => {
             sessionStorage.removeItem('wesale_oauth_attempt_at');
+            markNavReason('手动重试登录');
             const next = encodeURIComponent(window.location.hash);
             window.location.href = `/api/sidebar/oauth/authorize${next ? `?next=${next}` : ''}`;
           }}
@@ -63,5 +66,5 @@ export default function App() {
     );
   }
 
-  return <ProfilePanel token={token} onLogout={clear} />;
+  return <ProfilePanel token={token} wx={wx} onLogout={clear} />;
 }
