@@ -636,6 +636,40 @@ async function main() {
       update: {},
       create: { resource: 'contact', action: 'read', description: '查看客户' },
     }),
+    // CustomerSegment CRUD（F11 自然语言客户分群，页面挂「客户」菜单组）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'segment', action } },
+        update: {},
+        create: {
+          resource: 'segment',
+          action,
+          description: {
+            create: '创建客户分群',
+            read: '查看客户分群',
+            update: '更新客户分群',
+            delete: '删除客户分群',
+          }[action],
+        },
+      }),
+    ),
+    // Campaign CRUD（F11 计划性群发，页面挂「内容与获客」菜单组）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'campaign', action } },
+        update: {},
+        create: {
+          resource: 'campaign',
+          action,
+          description: {
+            create: '创建计划群发',
+            read: '查看计划群发',
+            update: '更新/排期/下发计划群发',
+            delete: '删除计划群发',
+          }[action],
+        },
+      }),
+    ),
   ]);
 
   console.log(`✅ Created ${permissions.length} permissions`);
@@ -789,6 +823,18 @@ async function main() {
       name: '小红书卡片组',
       enabled: true,
       // 大体积结构化 JSON 出参，显式关 thinking（同上）
+      thinkingEnabled: false,
+    },
+  });
+  // 自然语言客户分群编译（F11）：NL→筛选 DSL，LLM 只产配置不执行（pipeline_assistant 同范式）
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'customer_segment' },
+    update: {},
+    create: {
+      sceneKey: 'customer_segment',
+      name: '客户分群编译',
+      enabled: true,
+      // 结构化 JSON 出参，显式关 thinking（同上）
       thinkingEnabled: false,
     },
   });

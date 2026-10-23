@@ -64,6 +64,10 @@ model Admin {
   contentTaskUpdatedBy     ContentTask[]        @relation("ContentTaskUpdatedBy")
   contentStyleTemplateCreatedBy ContentStyleTemplate[] @relation("ContentStyleTemplateCreatedBy")
   contentStyleTemplateUpdatedBy ContentStyleTemplate[] @relation("ContentStyleTemplateUpdatedBy")
+  segmentCreatedBy         CustomerSegment[]    @relation("SegmentCreatedBy")
+  segmentUpdatedBy         CustomerSegment[]    @relation("SegmentUpdatedBy")
+  campaignCreatedBy        Campaign[]           @relation("CampaignCreatedBy")
+  campaignUpdatedBy        Campaign[]           @relation("CampaignUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -519,6 +523,26 @@ enum MomentDraftStatus {
   FAILED // 下发/查询失败（publishError 记原因；可重发）
 }
 
+// 计划群发内容类型（PRD F11；对齐企微 add_msg_template attachments 支持的 msgtype 子集）
+enum CampaignMsgType {
+  TEXT // 纯文本（≤4000 字节，服务端校验）
+  IMAGE // 图片（派发时 uploadTempImage 换 media_id，3 天有效不落库）
+  LINK // 链接卡片（title/url/desc/picUrl）
+  MINIPROGRAM // 小程序卡片（title/page/appid/picUrl → pic_media_id）
+}
+
+// 计划群发状态机（PRD F11）——「定时」只作用于创建企微群发任务（任务创建 ≠ 消息发送）：
+// 成员在企微客户端确认后才会真正触达客户（P1 人工确认红线的收敛形态）
+enum CampaignStatus {
+  DRAFT // 草稿（可编辑内容/排期）
+  SCHEDULED // 已排期（预检通过，等 dispatch cron 到点建任务）
+  DISPATCHING // 派发占位（防双发；调 add_msg_template 前置，仿 MomentDraft.SUBMITTING）
+  DISPATCHED // 企微群发任务已创建（msgid 回填；等成员企微客户端确认发送）
+  COMPLETED // 回执终态（全部 sender 已发送/已过期，报告聚合完成）
+  FAILED // 创建失败/占位卡死（dispatchError 记原因，可重派）
+  CANCELLED // 运营取消（DRAFT/SCHEDULED 可取消）
+}
+
 // ============================================
 // 访客档案 (Contact)
 // ============================================
@@ -531,6 +555,7 @@ model Contact {
   nickname         String?
   avatarUrl        String?       @map("avatar_url")
   phone            String?
+  gender           Int           @default(0) // 企微档案性别 0未知/1男/2女（externalcontact 通道顺手落库，存量 batchget 回填；分群筛选维度）
   status           ContactStatus @default(ACTIVE)
   intentLevel      IntentLevel   @default(UNKNOWN) @map("intent_level")
   utmSource        String?       @map("utm_source")
@@ -605,6 +630,76 @@ model ContactMemory {
   @@index([contactId, status]) // 注入读取 + needsReview 队列
   @@index([status]) // 全局待审队列页
   @@map("contact_memories")
+}
+
+// ============================================
+// 自然语言客户分群 (CustomerSegment) —— PRD F11：NL 编译产物沉淀为可复用资产
+// naturalQuery 是原始描述（重编译依据），filterSpec 是编译后 DSL（shared CustomerSegmentSpecSchema，
+// 执行器 segment-query.service 单源消费）；成员不落库——每次消费实时执行 DSL，
+// lastMemberCount/lastComputedAt 只是列表页展示缓存（可陈旧，配手动刷新）。
+// compileVersion 是 DSL schema 版本，不兼容升级时按此判重编译。
+// ============================================
+model CustomerSegment {
+  id              String    @id @default(cuid())
+  name            String // 展示名（LLM 编译建议 + 运营可改）
+  naturalQuery    String    @map("natural_query") @db.Text // 原始自然语言描述
+  filterSpec      Json // 编译产物 DSL；契约 shared CustomerSegmentSpecSchema
+  compileVersion  Int       @default(1) @map("compile_version") // DSL schema 版本（不兼容升级重编译判据）
+  lastMemberCount Int?      @map("last_member_count") // 展示缓存（可陈旧；成员实时执行 DSL）
+  lastComputedAt  DateTime? @map("last_computed_at")
+  remark          String?   @db.Text
+  createdById     String?   @map("created_by_id")
+  updatedById     String?   @map("updated_by_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at") // 软删；router 手动过滤（moment 先例）
+
+  createdBy Admin? @relation("SegmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("SegmentUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  campaigns Campaign[]
+
+  @@index([deletedAt])
+  @@map("customer_segments")
+}
+
+// ============================================
+// 计划群发 (Campaign) —— PRD F11：分群 × 内容 × 排期 → 企微官方群发任务。
+// 合规形态：到点只创建 add_msg_template 任务（msgid 回填），消息触达恒定需要
+// 每个成员在企微客户端确认（任务创建 ≠ 消息发送，P1 收敛口径见 PRD）。
+// 回执走轮询（get_groupmsg_task → get_groupmsg_send_result，无回调事件）；
+// dispatchReport 只存聚合快照（不存全量 external_userid——1 万 id 塞 Json 列是反模式）。
+// 成员实时执行 Segment.filterSpec 物化（不落快照表，V2 再议）。
+// ============================================
+model Campaign {
+  id              String          @id @default(cuid())
+  name            String
+  segmentId       String          @map("segment_id")
+  msgType         CampaignMsgType @default(TEXT) @map("msg_type")
+  content         Json // 契约 shared CampaignContentSchema（判别联合，按 msgType 分支）
+  status          CampaignStatus  @default(DRAFT)
+  scheduledAt     DateTime?       @map("scheduled_at") // 排期：到点由 dispatch cron 创建企微任务
+  precheckReport  Json? // @map("precheck_report") 预检快照 { totalCount, reachableCount, byOwner, freqSkipEstimate }
+  msgid           String? // 企微群发任务 id（dispatch 成功回填）
+  failList        Json?           @map("fail_list") // add_msg_template 返回的无效 external_userid（原始快照）
+  dispatchReport  Json? // @map("dispatch_report") 聚合快照 { materializedCount, byOwner, senders, sendResult }
+  dispatchedAt    DateTime?       @map("dispatched_at")
+  completedAt     DateTime?       @map("completed_at")
+  dispatchError   String?         @map("dispatch_error") @db.Text
+  syncedAt        DateTime?       @map("synced_at") // 最近回执同步时间（节流水位，moment 同款）
+  createdById     String?         @map("created_by_id")
+  updatedById     String?         @map("updated_by_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  deletedAt       DateTime?       @map("deleted_at")
+
+  segment   CustomerSegment @relation(fields: [segmentId], references: [id])
+  createdBy Admin?          @relation("CampaignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?          @relation("CampaignUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([status, scheduledAt]) // dispatch 扫描判据
+  @@index([segmentId])
+  @@index([deletedAt])
+  @@map("campaigns")
 }
 
 // ============================================

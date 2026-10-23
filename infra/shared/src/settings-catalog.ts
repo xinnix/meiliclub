@@ -788,6 +788,54 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
     ],
   },
+  {
+    key: 'campaign',
+    label: '计划群发',
+    description:
+      '计划性群发（F11）闸门：频控/时段/人数上限（红线 3 无授权不触达的商家级落地；到点只创建企微群发任务，触达仍需成员客户端确认）',
+    fields: [
+      {
+        key: 'CAMPAIGN_ENABLED',
+        label: '计划群发总开关',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '到点自动创建企微群发任务的 dispatch cron 总开关（默认关闭）。开启前请确认企微「群发助手」可用且成员知悉确认义务',
+      },
+      {
+        key: 'CAMPAIGN_GATE_ENABLED',
+        label: '频控时段闸门',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '派发前的频率/时段闸门总开关（默认关闭 = 宽松模式）；开启后按下方三项拦截。对应客户记忆 AUTHORIZATION 的群体化落地',
+      },
+      {
+        key: 'CAMPAIGN_FREQ_MIN_DAYS',
+        label: '同一客户最短触达间隔（天）',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '闸门开启时，近 N 天已被群发触达（SendEvent 口径）的客户从本次任务中排除，默认 7',
+      },
+      {
+        key: 'CAMPAIGN_ALLOWED_HOURS',
+        label: '允许派发时段',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '闸门开启时，仅允许在该时段内创建群发任务，格式 HH:mm-HH:mm（默认 09:00-21:00）',
+      },
+      {
+        key: 'CAMPAIGN_MAX_RECIPIENTS',
+        label: '单次派发人数上限',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '单次群发任务的客户数上限（默认 2000；官方上限 10000，此处是从严双保险）',
+      },
+    ],
+  },
 ];
 
 /** 旧变量名 → 目录 key 的别名（代码中历史命名，读取时归一） */

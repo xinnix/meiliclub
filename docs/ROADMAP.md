@@ -167,6 +167,19 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 5. Member 身份无法访问 admin 路由与数据面
 6. F8 活码：物料扫码添加好友 → Contact 渠道来源 + 自动标签生效，侧边栏画像可见渠道来源
 
+### ✅ 侧边栏信息架构 + UI 重构（2026-10-23，纯前端）
+
+面向销售的「简单快捷」改造，后端接口与发送链路（P1 红线）零改动：
+
+| 任务         | 内容                                                                                                                                                                                                                                                                          | 关键产物                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 客户速览条   | 头部三层（header+标签区+Tab 栏）压成一条：头像（品牌渐变底）+ 姓名 + 意向度色阶徽章 + 一行关键信号（行为标签 · 累计金额 · 积分 · N 天前下单，后端已有字段前端计算）；标签 chips 默认 3 个 +「+N」二级展开；退出降级为图标按钮                                                 | `ProfilePanel.tsx`/`TagChips.tsx`                                          |
+| 查询区二级化 | 客户 Tab 五块平铺 → 四个折叠组（新增 `Collapse` 组件）：画像默认展开限 4 行 +「展开全部」；记忆组级折叠（仅禁忌默认展开，待确认在组头角标）；订单/会话默认收起（头部带数量与首单时间）；订单行点开三级详情（订单号/来源/类目/时间——已返回未展示字段）                         | `CustomerPanel`/`MemoryCard`/`OrderHistory`/`RecentSession`/`Collapse.tsx` |
+| 行动区降噪   | 跟进 Tab 交互保持最短路径不变；粘贴对话框默认收起为「+ 粘贴客户对话（可选）」；参考来源改默认收起折叠；发卡 Tab 加名称搜索 + 两组计数标题，「发卡片」升主按钮                                                                                                                 | `CopilotPanel`/`RecommendPanel`                                            |
+| 主题色统一   | 主色改用 logo 渐变深端 `#0064D2`（原四套蓝/三套红/两套灰板收敛为一套 token；标签统一低饱和浅底深字色板；`.task-card` 暖橙仅用于任务）；MaterialsPage 去内联硬编码色、暖橙卡挪用改白卡体系                                                                                     | `main.css`（token 层重写）                                                 |
+| dev 预览入口 | `#/dev`（及 `#/dev/materials`）：DEV_TOKEN 走 http 层 mock 路由表 + `useWxAgent`/`analyzeStream` mock（SSE 模拟流），企微环境外可全 UI 截图验收；仅 `import.meta.env.DEV` 生效，生产构建剔除                                                                                  | `src/dev/mock.ts`/`http.ts`/`useWxAgent.ts`                                |
+| 登录态修复   | token 由 sessionStorage 改 **localStorage**（企微每个聊天侧边栏是独立 webview，session 互不共享导致换客户就重走 OAuth 静默登录）；新增 `src/auth.ts` 统一存储事实源 + 任意接口/SSE 401 → `forceReauth` 整页无感续登（2h JWT 到期不再报错卡死）；退出登录打 30s 防自动回登标记 | `auth.ts`/`useToken.ts`/`http.ts`/`copilot.ts`（2026-10-23）               |
+
 ## 营销获客线（计划外新增轨道，2026-09-21 启动）
 
 服务「单实例售卖」的商家获客：对外官网 + 转化埋点。此轨道不在原 Phase 规划内，09-21 起并行推进。
@@ -197,7 +210,7 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 | **红线自检**                 | 朋友圈本质是广播式触达 → 不得豁免红线 3，须补 `ContactMemory.AUTHORIZATION` 闸门（现零消费点）；指标只用「内容采纳率」（红线 10）；**公域物料禁注入 `ContactMemory`**（§2.2 跨平台滥用数据）；AI 生成标识沿用 mall 助手口径并落下发链校验                                                                                                        |
 | **范围声明**                 | 公域内容不在 vision §14 六运营环节内，属**计划外轨道扩张**；本期只做「产出物料 + 人工发布」，不承诺自动发布（对齐 09-21 landing 官网先例）                                                                                                                                                                                                       |
 | **交付阶段**                 | **P1 素材库 ✅ 已落地（2026-10-20）** → **P2 内容任务 + 文案生产 + 分发闸门 ✅ 已落地（2026-10-20）** → **P2.5 发表回执 + 互动数据 ✅ 已落地（2026-10-21）** → **P3 图片合成 ✅ 已落地（2026-10-21，xhs-cards 接入）→ P3.5 风格模板 ✅ 已落地（2026-10-22）** → 物料包导出 → P4 后续（朋友圈视频/链接附件、视频切片、`GENERATE_CONTENT` 触发器） |
-| **明确不做**                 | 抖音/小红书/视频号自动发布（含 CDP 直驱）；企微群发；媒体塞进 `KnowledgeNode`；`AgentTrigger` 发送类动作；「生成即下发」                                                                                                                                                                                                                         |
+| **明确不做**                 | 抖音/小红书/视频号自动发布（含 CDP 直驱）；企微群发（2026-10-23 起由 PRD F11 计划性群发独立承载收敛形态，**本轨道仍不做**）；媒体塞进 `KnowledgeNode`；`AgentTrigger` 发送类动作；「生成即下发」                                                                                                                                                 |
 
 > **待拍板**：~~`ContentTask` 新建 vs 泛化 `MomentDraft`~~（2026-10-20 拍板：**新建并关联**）；~~图片合成渲染位置~~（拍板：**admin 前端**）；~~朋友圈是否受频率闸门约束~~（拍板：**是，默认宽松 + 可关**）。
 
@@ -287,7 +300,7 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 任务明细已迁至 [backlog.md](./product/backlog.md)（Phase 3 节）。此处仅记阶段状态与结论：
 
 - **会话存档**：从「评估项」升为 Phase 3 头号调研项（愿景层级：记忆库/意图引擎的核心数据源）；出合规与成本评估结论再排期。
-- **朋友圈辅助（Phase 3 首项落地，2026-09-30）**：backlog Phase 3 #4 提前落地——admin「企业微信 → 朋友圈内容」：MomentDraft 草稿 + AI（moment_post 场景）生成 3 版文案挑选回填 + 人工下发 `add_moment_task`（成员在企微客户端确认后发表，内容辅助不自动发）；群发消息经评估维持灰区（vision 旧公式组成，若做须收敛形态），暂不排期。
+- **朋友圈辅助（Phase 3 首项落地，2026-09-30）**：backlog Phase 3 #4 提前落地——admin「企业微信 → 朋友圈内容」：MomentDraft 草稿 + AI（moment_post 场景）生成 3 版文案挑选回填 + 人工下发 `add_moment_task`（成员在企微客户端确认后发表，内容辅助不自动发）；~~群发消息经评估维持灰区（vision 旧公式组成，若做须收敛形态），暂不排期~~（**2026-10-23 拍板解禁**：以收敛形态立项 PRD F11「自然语言客户分群 + 计划性群发」——系统批量准备分群+草稿+排期+预检，到点只创建企微官方群发任务，消息触达恒定需成员企微客户端确认，任务创建 ≠ 消息发送；详见 PRD F11 与 2026-10-23 台账条目）。
 
 ---
 
@@ -303,6 +316,8 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 8. 小程序 `pages.json` 无死页面；`pnpm type-check`、`/build-all` 通过
 
 ---
+
+- **2026-10-23 自然语言客户分群 + 计划性群发（PRD F11 全链路落地；用户发起：「通过自然语言去筛选客户……不是选一堆东西……筛选背后是推送信息，把群发集成进来，但不是滥用，是有计划的用」；两轮拍板：编译式 DSL/企微官方群发 API/Segment 实体沉淀/到点自动建任务/Phase 1 落 gender）**：合规收敛形态落地（灰区解禁详见 vision/backlog/PRD 当日修订）——系统批量准备（分群+草稿+排期+预检）→ 到点只创建企微官方群发任务（add_msg_template）→ 消息触达恒定需成员企微客户端确认（任务创建 ≠ 消息发送）。**落点**：① DSL 契约（shared `CustomerSegmentSpecSchema`：11 维度白名单 discriminatedUnion + superRefine 同型去重/必填约束，V1 AND 平面无 OR/嵌套）+ 编译器（`customer_segment` 场景 LlmConfig，chatJson 温度 0.2 + zod 回喂 ≤3 次，pipeline_assistant 范式——LLM 只产配置不执行；prompt 注入维度白名单表+数据源限制，年龄无数据源禁输出转 warnings）；② 执行器（`SegmentQueryService`：DSL→确定性 SQL，contacts 主体 LEFT JOIN users/employees，purchase=EXISTS(orders⨝products 已支付口径)、tag=jsonb_array_elements，countMembers/listMembers/countByOwner/materializeExternalUserIds 四出口，成员永不落快照实时执行）；③ Contact.gender（企微档案 0/1/2，externalcontact 通道落库 + 存量 batchget 回填脚本）；④ Campaign 模型（状态机 DRAFT/SCHEDULED/DISPATCHING/DISPATCHED/COMPLETED/FAILED/CANCELLED + content 判别联合 TEXT/IMAGE/LINK/MINIPROGRAM + dispatchReport 只存聚合不存全量 id）；⑤ 派发/回执双 Cron（@Cron 单模块声明；CAS 占位防双发 moment 先例；DISPATCHING 30min 卡死兜底；回执轮询 get_groupmsg_task→get_groupmsg_send_result 逐 sender cursor 分页，全终态才聚合 COMPLETED；已发送客户落 SendEvent msgType='campaign' 作平台频控数据面）；⑥ 平台侧闸门 5 key（CAMPAIGN_ENABLED 默认关/FREQ_MIN_DAYS=7/ALLOWED_HOURS 09-21/MAX_RECIPIENTS=2000，频控跳过为估算值 UI 如实标注——官方终端频控调用方不可见）；⑦ admin 双页（segment：AI 编译抽屉 NL→条件 chips+warnings+采样预览→保存/成员抽屉/刷新人数；campaign：预检弹窗数字面板+归属分布+warnings/排期/立即下发 Popconfirm 合规话术/刷新状态，行操作按状态机显隐）。**验证**：shared 68/68 + api spec 26/26（DSL 条件编译每型/编译循环回喂/状态机迁移矩阵/CAS 防双发/频控交集估算/回执聚合+SendEvent 幂等）+ api/admin tsc 零新增 + E2E 全链路（编译「美白套装女性」正确出 DSL、创建带排期直接 SCHEDULED、precheck 估算面板、dispatchNow 闸门拒绝、cancel/重复 cancel 拒、SCHEDULED 内容锁、非法 content zod 拒、软删过滤）+ Playwright UI（菜单/新建抽屉/预检弹窗截图）。**红线自查**：AgentTrigger 未加发送类动作、runToolLoop 未动、无打开率/回复率指标。**遗留**：真机 E2E（企微客户端实际确认发送→COMPLETED 回执对账，需真企微环境）；Phase 3 可选 AgentTrigger REFRESH_SEGMENT（只重算人数不发送）；存量 gender 回填脚本待跑（`scripts/gender-backfill.ts`）。相关：[[agent-pipeline-config]] [[moment-assistant]] [[llm-config-scene-routing]]
 
 - **2026-10-23 聚合客户页移除「状态」「意向度」列（用户反馈：「意向会衰减，状态完全是和会话相关的，不应该展示到这个地方」）**：设计边界拍板——聚合客户页是客户档案总册（OneID 视角：这个人是谁/归属谁/消费多少），`status` 属会话接待维度（看 KF 会话页）、`intentLevel` 属衰减中的意向快照（看销售侧边栏工作现场），列表展示会误导为可靠信号。列/筛选/SQL 输出列/input 参数四处同步清理（UNION 两支同步删列，psql 实测对齐防 42804）。
 

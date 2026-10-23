@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  CustomerSegmentSpecSchema,
+  CustomerSegmentCompileOutputSchema,
   KfPipelineDocSchema,
   KF_DEFAULT_PIPELINE_STEPS,
   LoginSchema,
@@ -727,5 +729,81 @@ describe('风格模板契约（ContentStyleTemplate）', () => {
     expect(
       CreateStyleTemplateSafe({ name: 'x', visualTheme: 'CLASSIC_BLUE', textConfig: {} }).success,
     ).toBe(false);
+  });
+});
+
+describe('Customer Segment DSL (F11)', () => {
+  const ok = {
+    conditions: [
+      { type: 'purchase', productKeyword: '美白', withinDays: 30, minCount: 1, exclude: false },
+      { type: 'gender', value: 'FEMALE' },
+    ],
+  };
+
+  it('合法 spec 通过（AND 平面条件）', () => {
+    const r = CustomerSegmentSpecSchema.safeParse(ok);
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.conditions).toHaveLength(2);
+    }
+  });
+
+  it('tag 条件缺省 match/sources 有默认', () => {
+    const r = CustomerSegmentSpecSchema.safeParse({
+      conditions: [{ type: 'tag', names: ['干性肤质'] }],
+    });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.conditions[0]).toMatchObject({ match: 'any' });
+    }
+  });
+
+  it('同 type 重复拒绝', () => {
+    const r = CustomerSegmentSpecSchema.safeParse({
+      conditions: [
+        { type: 'gender', value: 'FEMALE' },
+        { type: 'gender', value: 'MALE' },
+      ],
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('purchase 缺商品维度拒绝', () => {
+    const r = CustomerSegmentSpecSchema.safeParse({
+      conditions: [{ type: 'purchase', withinDays: 30 }],
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('paidAmount 缺 min/max 拒绝', () => {
+    const r = CustomerSegmentSpecSchema.safeParse({ conditions: [{ type: 'paidAmount' }] });
+    expect(r.success).toBe(false);
+  });
+
+  it('conditions 空数组拒绝', () => {
+    expect(CustomerSegmentSpecSchema.safeParse({ conditions: [] }).success).toBe(false);
+  });
+
+  it('白名单外 type 拒绝（含 mergeStatus=USER_ONLY 与不存在的 age）', () => {
+    expect(
+      CustomerSegmentSpecSchema.safeParse({
+        conditions: [{ type: 'mergeStatus', values: ['USER_ONLY'] }],
+      }).success,
+    ).toBe(false);
+    expect(
+      CustomerSegmentSpecSchema.safeParse({ conditions: [{ type: 'age', value: 30 }] }).success,
+    ).toBe(false);
+  });
+
+  it('编译出参 warnings/assumptions 缺省 catch 为空数组', () => {
+    const r = CustomerSegmentCompileOutputSchema.safeParse({
+      name: '美白女客',
+      spec: ok,
+    });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.warnings).toEqual([]);
+      expect(r.data.assumptions).toEqual([]);
+    }
   });
 });

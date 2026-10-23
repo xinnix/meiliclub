@@ -1580,6 +1580,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'content_copy', // 内容物料文案生成（F10 P2 管理端消费：文案/脚本/话题标签，产出仍由运营手动分发）
   'content_topics', // 记忆驱动选题（F10 P2 管理端消费：聚合 ContactMemory 产出群体级关注点，仅私域通道）
   'content_carousel', // 小红书卡片组生成（F10 P3 管理端消费：六原型结构化文案，渲染合成在 admin 前端）
+  'customer_segment', // 自然语言客户分群编译（F11 管理端消费：NL→筛选 DSL，LLM 只产配置不执行）
 ]);
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
@@ -1595,6 +1596,192 @@ export const AgentLoopParamsSchema = z.object({
   turnTimeoutMs: z.number().int().min(3000).max(60_000).optional(),
 });
 export type AgentLoopParams = z.infer<typeof AgentLoopParamsSchema>;
+
+// ============================================
+// 客户分群筛选 DSL（PRD F11）—— NL 编译产物（customer_segment 场景），
+// 执行器 segment-query.service 单源消费。V1：AND 语义平面条件数组，
+// 无 OR/嵌套；同 type 至多 1 条（superRefine）。
+// 维度白名单与数据源限制（年龄无数据源/抖音仅核销子集）在编译 prompt 与本 schema 双写。
+// ============================================
+
+/** tag 来源过滤（对齐 Contact.tags 的 source 值域）；缺省 = 不限来源 */
+export const SegmentTagSourceSchema = z.enum(['CHANNEL', 'LIVECODE', 'BEHAVIOR', 'MANUAL']);
+export type SegmentTagSource = z.infer<typeof SegmentTagSourceSchema>;
+
+export const SegmentConditionSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('keyword'),
+    keyword: z.string().min(1).max(50), // 昵称/手机号 ILIKE
+  }),
+  z.object({
+    type: z.literal('tag'),
+    names: z.array(z.string().min(1).max(30)).min(1).max(10),
+    match: z.enum(['any', 'all']).default('any'),
+    sources: z.array(SegmentTagSourceSchema).max(4).optional(),
+  }),
+  z.object({
+    type: z.literal('purchase'),
+    productKeyword: z.string().min(1).max(50).optional(), // Product.name ILIKE
+    category: z.string().min(1).max(50).optional(), // Product.category ILIKE
+    withinDays: z.number().int().min(1).max(365).optional(), // 近 N 天已支付（paid_at 口径）
+    minCount: z.number().int().min(1).max(99).default(1),
+    exclude: z.boolean().default(false), // true = 未购买过（NOT EXISTS）
+  }),
+  z.object({
+    type: z.literal('paidAmount'),
+    minFen: z.number().int().min(0).optional(),
+    maxFen: z.number().int().min(0).optional(),
+  }),
+  z.object({
+    type: z.literal('lastActiveWithin'),
+    days: z.number().int().min(1).max(365),
+    negate: z.boolean().default(false), // true = 超过 N 天未活跃（沉默客户）
+  }),
+  z.object({
+    type: z.literal('gender'),
+    value: z.enum(['MALE', 'FEMALE', 'UNKNOWN']), // 映射企微 1/2/0
+  }),
+  z.object({
+    type: z.literal('pointsBalance'),
+    min: z.number().int().min(0).optional(),
+    max: z.number().int().min(0).optional(),
+  }),
+  z.object({
+    type: z.literal('totalPaidFen'),
+    min: z.number().int().min(0).optional(),
+    max: z.number().int().min(0).optional(),
+  }),
+  z.object({
+    type: z.literal('intentLevel'),
+    values: z
+      .array(z.enum(['UNKNOWN', 'LOW', 'MEDIUM', 'HIGH', 'CLOSING']))
+      .min(1)
+      .max(5),
+  }),
+  z.object({
+    type: z.literal('ownerEmployeeId'),
+    employeeId: z.string().min(1),
+  }),
+  z.object({
+    type: z.literal('mergeStatus'),
+    // USER_ONLY 无 externalUserId 群发不可达，枚举层直接排除
+    values: z
+      .array(z.enum(['MERGED', 'CONTACT_ONLY']))
+      .min(1)
+      .max(2),
+  }),
+]);
+export type SegmentCondition = z.infer<typeof SegmentConditionSchema>;
+
+export const CustomerSegmentSpecSchema = z
+  .object({ conditions: z.array(SegmentConditionSchema).min(1).max(8) })
+  .superRefine((spec, ctx) => {
+    const issue = (message: string) =>
+      ctx.addIssue({ code: 'custom', message, path: ['conditions'] });
+    // 不变式：同 type 至多 1 条（AND 平面语义，多值用条件自身的数组字段表达）
+    const seen = new Set<string>();
+    for (const c of spec.conditions) {
+      if (seen.has(c.type)) issue(`${c.type} 条件至多出现 1 次`);
+      seen.add(c.type);
+    }
+    for (const c of spec.conditions) {
+      if (c.type === 'purchase' && !c.productKeyword && !c.category) {
+        issue('purchase 条件至少指定 productKeyword 或 category 其一');
+      }
+      if (c.type === 'paidAmount' && c.minFen === undefined && c.maxFen === undefined) {
+        issue('paidAmount 条件至少指定 minFen/maxFen 其一');
+      }
+      if (
+        (c.type === 'pointsBalance' || c.type === 'totalPaidFen') &&
+        c.min === undefined &&
+        c.max === undefined
+      ) {
+        issue(`${c.type} 条件至少指定 min/max 其一`);
+      }
+    }
+  });
+export type CustomerSegmentSpec = z.infer<typeof CustomerSegmentSpecSchema>;
+
+/** customer_segment 场景编译出参契约（pipeline_assistant 的 AssistantOutputSchema 同构：warnings 单出口） */
+export const CustomerSegmentCompileOutputSchema = z.object({
+  name: z.string().min(1).max(30), // LLM 建议分群名（运营可改）
+  spec: CustomerSegmentSpecSchema,
+  warnings: z.array(z.string()).max(5).catch([]), // 数据缺口/不可查维度（年龄无数据源等）
+  assumptions: z.array(z.string()).max(5).catch([]), // 「近期=30天」等默认假设
+});
+export type CustomerSegmentCompileOutput = z.infer<typeof CustomerSegmentCompileOutputSchema>;
+
+// ============================================
+// 计划群发契约（PRD F11）——Campaign.content 的判别联合 + 预检/回执聚合形状。
+// 附件口径对齐企微 add_msg_template（text ≤4000 字节 / attachments ≤9 / image 走
+// media_id 派发时上传）。图片/封面字段命名走 file-url 白名单口径（存相对路径，禁裸 url）。
+// ============================================
+
+export const CampaignMsgTypeSchema = z.enum(['TEXT', 'IMAGE', 'LINK', 'MINIPROGRAM']);
+export type CampaignMsgType = z.infer<typeof CampaignMsgTypeSchema>;
+
+export const CampaignContentSchema = z.discriminatedUnion('msgType', [
+  z.object({ msgType: z.literal('TEXT'), text: z.string().min(1).max(4000) }),
+  z.object({ msgType: z.literal('IMAGE'), imageAssetUrl: z.string().min(1) }),
+  z.object({
+    msgType: z.literal('LINK'),
+    title: z.string().min(1).max(100),
+    url: z.string().min(1).max(500),
+    desc: z.string().max(200).optional(),
+    picAssetUrl: z.string().optional(),
+  }),
+  z.object({
+    msgType: z.literal('MINIPROGRAM'),
+    title: z.string().min(1).max(100),
+    page: z.string().min(1).max(500),
+    appid: z.string().min(1),
+    picAssetUrl: z.string().min(1), // 小程序卡封面必填（pic_media_id）
+  }),
+]);
+export type CampaignContent = z.infer<typeof CampaignContentSchema>;
+
+/** 预检快照（Campaign.precheckReport；频控跳过为估算值——官方终端频控对调用方不可见） */
+export const CampaignPrecheckReportSchema = z.object({
+  totalCount: z.number().int(), // 分群命中总人数
+  reachableCount: z.number().int(), // 群发可达（有 external_userid 且有归属）
+  byOwner: z.array(
+    z.object({
+      ownerEmployeeId: z.string(),
+      ownerName: z.string().nullable(),
+      count: z.number().int(),
+    }),
+  ),
+  freqSkipEstimate: z.number().int().default(0), // 平台频控预计跳过（估算）
+  estimatedSend: z.number().int(), // 预计实际送入任务人数
+});
+export type CampaignPrecheckReport = z.infer<typeof CampaignPrecheckReportSchema>;
+
+/** 派发/回执聚合快照（Campaign.dispatchReport；不存全量 id） */
+export const CampaignDispatchReportSchema = z.object({
+  materializedCount: z.number().int().optional(), // dispatch 时物化人数
+  byOwner: z
+    .array(
+      z.object({
+        ownerEmployeeId: z.string(),
+        ownerName: z.string().nullable(),
+        count: z.number().int(),
+      }),
+    )
+    .optional(),
+  senders: z
+    .array(
+      z.object({ userid: z.string(), status: z.number().int(), sendTime: z.number().optional() }),
+    )
+    .optional(), // get_groupmsg_task status: 0未执行/1发送中/2已发送/3已过期
+  sendResult: z
+    .object({
+      sent: z.number().int().default(0), // 已发送
+      failedNotFriend: z.number().int().default(0), // 客户非好友
+      blockedByOfficialFreq: z.number().int().default(0), // 客户已收到其他群发（官方频控拒绝）
+    })
+    .optional(),
+});
+export type CampaignDispatchReport = z.infer<typeof CampaignDispatchReportSchema>;
 
 // ============================================
 // 语气风格学习（style-training）：批次来源 / 场景标签 / 语气画像契约
