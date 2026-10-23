@@ -1,3 +1,5 @@
+import { forceReauth } from '../auth';
+
 const API_BASE = '/api';
 
 /** dev 预览 token（#/dev）：http 层拦截走本地 mock，仅开发构建可达 */
@@ -38,11 +40,18 @@ async function unpack<T>(res: Response): Promise<T> {
   return json as T;
 }
 
+/** 登录过期（2h Member JWT 到期）：整页无感续登，调用方只会收到一次中断 */
+function handle401(): never {
+  forceReauth();
+  throw new Error('登录已过期，正在重新登录…');
+}
+
 export async function apiGet<T>(path: string, token: string): Promise<T> {
   if (token === DEV_TOKEN && import.meta.env.DEV) return devRespond<T>(path);
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
+  if (res.status === 401) handle401();
   if (!res.ok) await parseError(res);
   return unpack<T>(res);
 }
@@ -54,6 +63,7 @@ export async function apiPost<T>(path: string, token: string, body?: unknown): P
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 401) handle401();
   if (!res.ok) await parseError(res);
   return unpack<T>(res);
 }

@@ -1,4 +1,5 @@
 import { apiPost, DEV_TOKEN } from './http';
+import { forceReauth } from '../auth';
 
 export interface CopilotReference {
   title: string;
@@ -54,6 +55,10 @@ export async function analyzeStream(
     }),
     signal,
   });
+  if (res.status === 401) {
+    forceReauth();
+    throw new Error('登录已过期，正在重新登录…');
+  }
   if (!res.ok || !res.body) {
     throw new Error(`分析失败：HTTP ${res.status}`);
   }
