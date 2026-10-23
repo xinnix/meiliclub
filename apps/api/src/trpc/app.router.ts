@@ -36,6 +36,7 @@ import { externalOrderRouter } from '../modules/external-order/trpc/external-ord
 import { materialRouter } from '../modules/material/trpc/material.router';
 import { eventRouter } from '../modules/event/trpc/event.router';
 import { oneidRouter } from '../modules/wecom/trpc/oneid.router';
+import { customerRouter } from '../modules/customer/trpc/customer.router';
 import { styleTrainingRouter } from '../modules/style-training/trpc/style-training.router';
 import { contentAssetRouter } from '../modules/content/trpc/content-asset.router';
 import { contentTaskRouter } from '../modules/content/trpc/content-task.router';
@@ -77,6 +78,7 @@ export const appRouter = router({
   material: materialRouter,
   event: eventRouter,
   oneid: oneidRouter,
+  customer: customerRouter,
   styleTraining: styleTrainingRouter,
   contentAsset: contentAssetRouter,
   contentTask: contentTaskRouter,
