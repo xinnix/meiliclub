@@ -1,798 +1,223 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <style>
-      :root {
-        --ink: #1d1d1f;
-        --ink-soft: #424245;
-        --ink-muted: #86868b;
-        --accent: #0071e3;
-        --accent-deep: #0064d2;
-        --accent-tint: #eaf3ff;
-        --canvas-deep: #f5f5f7;
-        --border: rgba(0, 0, 0, 0.08);
-        --card-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 24px 48px -12px rgba(0, 0, 0, 0.1);
-      }
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        background: #e9e9ec;
-      }
-      body {
-        font-family:
-          system-ui,
-          -apple-system,
-          'SF Pro Text',
-          'PingFang SC',
-          'MiSans',
-          'HarmonyOS Sans SC',
-          'Microsoft YaHei',
-          sans-serif;
-        color: var(--ink);
-        -webkit-font-smoothing: antialiased;
-      }
-      .page {
-        width: 1080px;
-        height: 1440px;
-        overflow: hidden;
-        position: relative;
-        background: linear-gradient(180deg, #ffffff 0%, #ffffff 56%, var(--accent-tint) 100%);
-        display: flex;
-        flex-direction: column;
-        padding: 76px 76px 96px;
-        margin: 0 auto 40px;
-      }
-      .topbar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .brandline {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-      }
-      .brandline svg {
-        width: 46px;
-        height: 46px;
-        display: block;
-      }
-      .brandline .wordmark {
-        font-size: 24px;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-      }
-      .issue {
-        font-size: 22px;
-        font-weight: 500;
-        letter-spacing: 0.18em;
-        color: var(--accent);
-      }
-      .eyebrow {
-        margin-top: 54px;
-        font-size: 24px;
-        font-weight: 500;
-        letter-spacing: 0.34em;
-        text-indent: 0.34em;
-        color: var(--accent);
-        text-align: center;
-      }
-      .footer {
-        margin-top: auto;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        color: var(--ink-muted);
-        font-size: 22px;
-        letter-spacing: 0.12em;
-      }
-      .footer .dots {
-        display: flex;
-        gap: 10px;
-        align-items: center;
-      }
-      .footer .dots i {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        background: rgba(0, 113, 227, 0.22);
-      }
-      .footer .dots i.on {
-        background: var(--accent);
-      }
-      .assert {
-        background: var(--ink);
-        color: #fff;
-        border-radius: 28px;
-        padding: 34px 44px;
-        font-size: 33px;
-        font-weight: 600;
-        line-height: 1.55;
-        text-align: center;
-        margin-bottom: 44px;
-      }
-      .assert em {
-        font-style: normal;
-        color: #6fb6ff;
-      }
-      .cover {
-        text-align: center;
-      }
-      .cover h1 {
-        margin-top: 44px;
-        font-size: 96px;
-        font-weight: 700;
-        line-height: 1.3;
-        letter-spacing: 0.02em;
-      }
-      .cover h1 .hl {
-        color: var(--accent);
-        position: relative;
-        white-space: nowrap;
-      }
-      .cover .scene {
-        margin: 58px auto 0;
-        width: 860px;
-        background: #fff;
-        border: 1px solid var(--border);
-        border-radius: 32px;
-        box-shadow: var(--card-shadow);
-        padding: 44px 52px;
-        text-align: left;
-      }
-      .cover .scene .k {
-        font-size: 22px;
-        font-weight: 600;
-        letter-spacing: 0.28em;
-        color: var(--ink-muted);
-      }
-      .cover .scene p {
-        margin-top: 20px;
-        font-size: 32px;
-        line-height: 1.8;
-        color: var(--ink-soft);
-      }
-      .cover .scene p strong {
-        color: var(--ink);
-        font-weight: 600;
-      }
-      .cover .punch {
-        margin-top: 54px;
-        font-size: 40px;
-        font-weight: 600;
-        line-height: 1.6;
-      }
-      .cover .punch .dim {
-        color: var(--ink-muted);
-        font-weight: 400;
-      }
-      .cover .swipe {
-        margin-top: 30px;
-        display: inline-flex;
-        align-items: center;
-        gap: 14px;
-        color: var(--accent);
-        font-size: 26px;
-        font-weight: 500;
-        letter-spacing: 0.1em;
-      }
-      .sec {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-      }
-      .sec .no {
-        font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 26px;
-        font-weight: 500;
-        color: var(--ink-muted);
-        letter-spacing: 0.1em;
-      }
-      .sec h2 {
-        margin-top: 18px;
-        font-size: 62px;
-        font-weight: 700;
-        line-height: 1.35;
-        letter-spacing: 0.01em;
-      }
-      .sec h2 .hl {
-        color: var(--accent);
-      }
-      .sec .lead {
-        margin-top: 22px;
-        font-size: 30px;
-        line-height: 1.7;
-        color: var(--ink-soft);
-      }
-      .vs {
-        margin-top: 44px;
-        display: flex;
-        gap: 28px;
-      }
-      .vs .col {
-        flex: 1;
-        border-radius: 32px;
-        padding: 38px 36px;
-        display: flex;
-        flex-direction: column;
-      }
-      .vs .col.ok {
-        background: var(--canvas-deep);
-        border: 1px solid var(--border);
-      }
-      .vs .col.no {
-        background: var(--accent-tint);
-        border: 1px solid rgba(0, 113, 227, 0.18);
-      }
-      .vs .col .tag {
-        display: inline-flex;
-        align-self: flex-start;
-        align-items: center;
-        gap: 10px;
-        font-size: 24px;
-        font-weight: 600;
-        letter-spacing: 0.1em;
-      }
-      .vs .col.ok .tag {
-        color: var(--ink-muted);
-      }
-      .vs .col.no .tag {
-        color: var(--accent-deep);
-      }
-      .vs .col .tag svg {
-        width: 30px;
-        height: 30px;
-      }
-      .vs .col ul {
-        margin-top: 26px;
-        list-style: none;
-      }
-      .vs .col li {
-        font-size: 27px;
-        line-height: 1.55;
-        color: var(--ink-soft);
-        padding: 14px 0;
-      }
-      .vs .col.ok li + li,
-      .vs .col.no li + li {
-        border-top: 1px dashed rgba(0, 0, 0, 0.1);
-      }
-      .vs .col.no li {
-        color: var(--ink);
-      }
-      .vs .col li small {
-        display: block;
-        margin-top: 4px;
-        font-size: 22px;
-        color: var(--ink-muted);
-      }
-      .vs .col .cap {
-        margin-top: auto;
-        padding-top: 24px;
-        font-size: 25px;
-        font-weight: 600;
-      }
-      .vs .col.ok .cap {
-        color: var(--ink-muted);
-      }
-      .vs .col.no .cap {
-        color: var(--accent-deep);
-      }
-      .chat {
-        margin-top: 46px;
-        display: flex;
-        flex-direction: column;
-        gap: 30px;
-      }
-      .msg {
-        display: flex;
-        gap: 18px;
-        align-items: flex-start;
-      }
-      .msg .ava {
-        flex: none;
-        width: 76px;
-        height: 76px;
-        border-radius: 24px;
-        background: linear-gradient(135deg, #45a6ff 0%, #0064d2 100%);
-        color: #fff;
-        font-size: 26px;
-        font-weight: 600;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        letter-spacing: 0.05em;
-      }
-      .msg.cust .ava {
-        background: linear-gradient(135deg, #f2b8a0 0%, #d98e6a 100%);
-      }
-      .msg .bubble {
-        max-width: 700px;
-        background: #fff;
-        border: 1px solid var(--border);
-        border-radius: 8px 30px 30px 30px;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
-        padding: 26px 34px;
-        font-size: 30px;
-        line-height: 1.6;
-        color: var(--ink-soft);
-      }
-      .msg.cust {
-        flex-direction: row-reverse;
-      }
-      .msg.cust .bubble {
-        border-radius: 30px 8px 30px 30px;
-        background: #f0f4f8;
-      }
-      .msg .who {
-        font-size: 21px;
-        color: var(--ink-muted);
-        margin: 0 8px 8px;
-      }
-      .msg .col {
-        display: flex;
-        flex-direction: column;
-      }
-      .msg.cust .col {
-        align-items: flex-end;
-      }
-      .chat .aside {
-        margin-top: 8px;
-        text-align: center;
-        font-size: 26px;
-        color: var(--ink-muted);
-        line-height: 1.6;
-      }
-      .chat .aside strong {
-        color: var(--accent-deep);
-        font-weight: 600;
-      }
-      .list {
-        margin-top: 44px;
-        display: flex;
-        flex-direction: column;
-        gap: 26px;
-      }
-      .list .item {
-        background: #fff;
-        border: 1px solid var(--border);
-        border-radius: 30px;
-        box-shadow: var(--card-shadow);
-        padding: 34px 40px;
-        display: flex;
-        gap: 30px;
-        align-items: flex-start;
-      }
-      .list .chip {
-        flex: none;
-        width: 66px;
-        height: 66px;
-        border-radius: 20px;
-        background: linear-gradient(135deg, #45a6ff 0%, #0064d2 100%);
-        color: #fff;
-        font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 27px;
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .list .t {
-        font-size: 32px;
-        font-weight: 600;
-        line-height: 1.5;
-      }
-      .list .d {
-        margin-top: 10px;
-        font-size: 26px;
-        line-height: 1.65;
-        color: var(--ink-muted);
-      }
-      .list .d strong {
-        color: var(--ink-soft);
-        font-weight: 500;
-      }
-      .list .quote {
-        margin: 6px 0 0;
-        padding: 14px 22px;
-        background: var(--accent-tint);
-        border-left: 5px solid var(--accent);
-        border-radius: 6px 18px 18px 6px;
-        font-size: 25px;
-        color: var(--ink);
-      }
-      .clash {
-        margin-top: 52px;
-        display: flex;
-        align-items: stretch;
-        gap: 24px;
-      }
-      .clash .num {
-        flex: 1;
-        border-radius: 32px;
-        padding: 46px 30px 40px;
-        text-align: center;
-      }
-      .clash .num.a {
-        background: #fff;
-        border: 1px solid var(--border);
-        box-shadow: var(--card-shadow);
-      }
-      .clash .num.b {
-        background: var(--ink);
-        color: #fff;
-      }
-      .clash .v {
-        font-size: 108px;
-        font-weight: 700;
-        line-height: 1;
-        letter-spacing: -0.01em;
-      }
-      .clash .num.a .v {
-        color: var(--accent);
-      }
-      .clash .u {
-        margin-top: 16px;
-        font-size: 27px;
-        font-weight: 600;
-      }
-      .clash .e {
-        margin-top: 12px;
-        font-size: 23px;
-        line-height: 1.6;
-      }
-      .clash .num.a .e {
-        color: var(--ink-muted);
-      }
-      .clash .num.b .e {
-        color: rgba(255, 255, 255, 0.62);
-      }
-      .clash .mid {
-        flex: none;
-        align-self: center;
-        font-size: 34px;
-        font-weight: 700;
-        color: var(--ink-muted);
-        letter-spacing: 0.08em;
-      }
-      .seq {
-        margin-top: 40px;
-        display: flex;
-        align-items: center;
-        gap: 20px;
-        justify-content: center;
-      }
-      .lab {
-        margin-top: 44px;
-        background: #fff;
-        border: 1px solid var(--border);
-        border-radius: 34px;
-        box-shadow: var(--card-shadow);
-        padding: 44px 48px;
-      }
-      .lab .k {
-        font-size: 23px;
-        font-weight: 600;
-        letter-spacing: 0.26em;
-        color: var(--accent);
-      }
-      .lab h3 {
-        margin-top: 18px;
-        font-size: 42px;
-        font-weight: 700;
-        line-height: 1.4;
-      }
-      .lab .card {
-        margin-top: 30px;
-        background: var(--accent-tint);
-        border-radius: 24px;
-        padding: 30px 36px;
-      }
-      .lab .card .row {
-        display: flex;
-        gap: 16px;
-        align-items: baseline;
-        padding: 10px 0;
-      }
-      .lab .card .q {
-        flex: none;
-        font-size: 26px;
-        color: var(--accent-deep);
-        font-weight: 700;
-        font-family: ui-monospace, Menlo, monospace;
-      }
-      .lab .card .row p {
-        font-size: 29px;
-        line-height: 1.6;
-      }
-      .lab .ask {
-        margin-top: 30px;
-        font-size: 30px;
-        font-weight: 600;
-        line-height: 1.65;
-      }
-      .lab .ask .hl {
-        color: var(--accent);
-      }
-      .lab .res {
-        margin-top: 16px;
-        font-size: 26px;
-        line-height: 1.7;
-        color: var(--ink-muted);
-      }
-      .lab .res strong {
-        color: var(--ink-soft);
-        font-weight: 500;
-      }
-      .brandfoot {
-        margin-top: 46px;
-        display: flex;
-        align-items: center;
-        gap: 26px;
-        background: linear-gradient(135deg, #45a6ff 0%, #0064d2 100%);
-        border-radius: 30px;
-        padding: 34px 40px;
-        color: #fff;
-      }
-      .brandfoot svg {
-        flex: none;
-        width: 72px;
-        height: 72px;
-      }
-      .brandfoot .slogan {
-        font-size: 31px;
-        font-weight: 600;
-        line-height: 1.55;
-      }
-      .brandfoot .sub {
-        margin-top: 8px;
-        font-size: 23px;
-        color: rgba(255, 255, 255, 0.78);
-        letter-spacing: 0.06em;
-      }
-      .interact {
-        margin-top: 34px;
-        margin-bottom: 40px;
-        text-align: center;
-        font-size: 26px;
-        color: var(--ink-muted);
-      }
-      .interact strong {
-        color: var(--accent-deep);
-        font-weight: 600;
-      }
-      .page.tight {
-        padding-bottom: 72px;
-      }
-      .page.tight .sec h2 {
-        font-size: 56px;
-      }
-      .page.tight .lab {
-        margin-top: 34px;
-        padding: 36px 44px;
-      }
-      .page.tight .lab h3 {
-        font-size: 38px;
-      }
-      .page.tight .lab .card {
-        margin-top: 24px;
-        padding: 24px 32px;
-      }
-      .page.tight .lab .ask {
-        margin-top: 24px;
-        font-size: 28px;
-      }
-      .page.tight .lab .res {
-        font-size: 25px;
-        line-height: 1.62;
-      }
-      .page.tight .brandfoot {
-        margin-top: 32px;
-        padding: 28px 36px;
-      }
-      .page.tight .brandfoot svg {
-        width: 62px;
-        height: 62px;
-      }
-      .page.tight .brandfoot .slogan {
-        font-size: 29px;
-      }
-      .page.tight .interact {
-        margin-top: 24px;
-        font-size: 25px;
-      }
-      .page.dense .chat {
-        margin-top: 36px;
-        gap: 22px;
-      }
-      .page.dense .msg .bubble {
-        padding: 20px 30px;
-        font-size: 28px;
-      }
-      .page.dense .msg .ava {
-        width: 64px;
-        height: 64px;
-        font-size: 23px;
-        border-radius: 20px;
-      }
-      .page.dense .sec h2 {
-        font-size: 56px;
-      }
-      .page.dense .chat .aside {
-        font-size: 25px;
-      }
-      .page.dense .assert {
-        padding: 28px 40px;
-        font-size: 31px;
-      }
-      /* 溢出检测标记(系统注入,非 skill 模板) */
-      .page.overflow-flagged {
-        outline: 6px solid #ff4d4f;
-        outline-offset: -6px;
-      }
-    </style>
-  </head>
-  <body>
-    <section class="page cover">
-      <div class="topbar">
-        <div class="brandline">
-          <svg viewBox="0 0 96 96" role="img" aria-label="如故 Remo">
-            <defs>
-              <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#45A6FF" />
-                <stop offset="1" stop-color="#0064D2" />
-              </linearGradient>
-            </defs>
-            <rect width="96" height="96" rx="22" fill="url(#g1)" />
-            <circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7" />
-            <circle cx="52.5" cy="43.5" r="6" fill="#fff" /></svg
-          ><span class="wordmark">如故 Remo</span>
-        </div>
-        <span class="issue"></span>
+<head>
+<meta charset="UTF-8">
+<style>
+  :root {
+    --ink: #1D1D1F;
+    --ink-soft: #424245;
+    --ink-muted: #86868B;
+    --accent: #0071E3;
+    --accent-deep: #0064D2;
+    --accent-tint: #EAF3FF;
+    --canvas-deep: #F5F5F7;
+    --border: rgba(0, 0, 0, 0.08);
+    --card-shadow: 0 2px 4px rgba(0,0,0,0.04), 0 24px 48px -12px rgba(0,0,0,0.10);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: #E9E9EC; }
+  body {
+    font-family: system-ui, -apple-system, "SF Pro Text", "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    width: 1080px;
+    height: 1440px;
+    overflow: hidden;
+    position: relative;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 56%, var(--accent-tint) 100%);
+    display: flex;
+    flex-direction: column;
+    padding: 76px 76px 96px;
+    margin: 0 auto 40px;
+  }
+  .topbar { display: flex; align-items: center; justify-content: space-between; }
+  .brandline { display: flex; align-items: center; gap: 14px; }
+  .brandline svg { width: 46px; height: 46px; display: block; }
+  .brandline .wordmark { font-size: 24px; font-weight: 600; letter-spacing: 0.02em; }
+  .issue { font-size: 22px; font-weight: 500; letter-spacing: 0.18em; color: var(--accent); }
+  .eyebrow { margin-top: 54px; font-size: 24px; font-weight: 500; letter-spacing: 0.34em; text-indent: 0.34em; color: var(--accent); text-align: center; }
+  .footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; color: var(--ink-muted); font-size: 22px; letter-spacing: 0.12em; }
+  .footer .dots { display: flex; gap: 10px; align-items: center; }
+  .footer .dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(0,113,227,0.22); }
+  .footer .dots i.on { background: var(--accent); }
+  .assert { background: var(--ink); color: #fff; border-radius: 28px; padding: 34px 44px; font-size: 33px; font-weight: 600; line-height: 1.55; text-align: center; margin-bottom: 44px; }
+  .assert em { font-style: normal; color: #6FB6FF; }
+  .cover { text-align: center; }
+  .cover h1 { margin-top: 44px; font-size: 96px; font-weight: 700; line-height: 1.3; letter-spacing: 0.02em; }
+  .cover h1 .hl { color: var(--accent); position: relative; white-space: nowrap; }
+  .cover .scene { margin: 58px auto 0; width: 860px; background: #fff; border: 1px solid var(--border); border-radius: 32px; box-shadow: var(--card-shadow); padding: 44px 52px; text-align: left; }
+  .cover .scene .k { font-size: 22px; font-weight: 600; letter-spacing: 0.28em; color: var(--ink-muted); }
+  .cover .scene p { margin-top: 20px; font-size: 32px; line-height: 1.8; color: var(--ink-soft); }
+  .cover .scene p strong { color: var(--ink); font-weight: 600; }
+  .cover .punch { margin-top: 54px; font-size: 40px; font-weight: 600; line-height: 1.6; }
+  .cover .punch .dim { color: var(--ink-muted); font-weight: 400; }
+  .cover .swipe { margin-top: 30px; display: inline-flex; align-items: center; gap: 14px; color: var(--accent); font-size: 26px; font-weight: 500; letter-spacing: 0.1em; }
+  .sec { flex: 1; display: flex; flex-direction: column; }
+  .sec .no { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-size: 26px; font-weight: 500; color: var(--ink-muted); letter-spacing: 0.1em; }
+  .sec h2 { margin-top: 18px; font-size: 62px; font-weight: 700; line-height: 1.35; letter-spacing: 0.01em; }
+  .sec h2 .hl { color: var(--accent); }
+  .sec .lead { margin-top: 22px; font-size: 30px; line-height: 1.7; color: var(--ink-soft); }
+  .vs { margin-top: 44px; display: flex; gap: 28px; }
+  .vs .col { flex: 1; border-radius: 32px; padding: 38px 36px; display: flex; flex-direction: column; }
+  .vs .col.ok { background: var(--canvas-deep); border: 1px solid var(--border); }
+  .vs .col.no { background: var(--accent-tint); border: 1px solid rgba(0,113,227,0.18); }
+  .vs .col .tag { display: inline-flex; align-self: flex-start; align-items: center; gap: 10px; font-size: 24px; font-weight: 600; letter-spacing: 0.1em; }
+  .vs .col.ok .tag { color: var(--ink-muted); }
+  .vs .col.no .tag { color: var(--accent-deep); }
+  .vs .col .tag svg { width: 30px; height: 30px; }
+  .vs .col ul { margin-top: 26px; list-style: none; }
+  .vs .col li { font-size: 27px; line-height: 1.55; color: var(--ink-soft); padding: 14px 0; }
+  .vs .col.ok li + li, .vs .col.no li + li { border-top: 1px dashed rgba(0,0,0,0.10); }
+  .vs .col.no li { color: var(--ink); }
+  .vs .col li small { display: block; margin-top: 4px; font-size: 22px; color: var(--ink-muted); }
+  .vs .col .cap { margin-top: auto; padding-top: 24px; font-size: 25px; font-weight: 600; }
+  .vs .col.ok .cap { color: var(--ink-muted); }
+  .vs .col.no .cap { color: var(--accent-deep); }
+  .chat { margin-top: 46px; display: flex; flex-direction: column; gap: 30px; }
+  .msg { display: flex; gap: 18px; align-items: flex-start; }
+  .msg .ava { flex: none; width: 76px; height: 76px; border-radius: 24px; background: linear-gradient(135deg, #45A6FF 0%, #0064D2 100%); color: #fff; font-size: 26px; font-weight: 600; display: flex; align-items: center; justify-content: center; letter-spacing: 0.05em; }
+  .msg.cust .ava { background: linear-gradient(135deg, #F2B8A0 0%, #D98E6A 100%); }
+  .msg .bubble { max-width: 700px; background: #fff; border: 1px solid var(--border); border-radius: 8px 30px 30px 30px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); padding: 26px 34px; font-size: 30px; line-height: 1.6; color: var(--ink-soft); }
+  .msg.cust { flex-direction: row-reverse; }
+  .msg.cust .bubble { border-radius: 30px 8px 30px 30px; background: #F0F4F8; }
+  .msg .who { font-size: 21px; color: var(--ink-muted); margin: 0 8px 8px; }
+  .msg .col { display: flex; flex-direction: column; }
+  .msg.cust .col { align-items: flex-end; }
+  .chat .aside { margin-top: 8px; text-align: center; font-size: 26px; color: var(--ink-muted); line-height: 1.6; }
+  .chat .aside strong { color: var(--accent-deep); font-weight: 600; }
+  .list { margin-top: 44px; display: flex; flex-direction: column; gap: 26px; }
+  .list .item { background: #fff; border: 1px solid var(--border); border-radius: 30px; box-shadow: var(--card-shadow); padding: 34px 40px; display: flex; gap: 30px; align-items: flex-start; }
+  .list .chip { flex: none; width: 66px; height: 66px; border-radius: 20px; background: linear-gradient(135deg, #45A6FF 0%, #0064D2 100%); color: #fff; font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-size: 27px; font-weight: 500; display: flex; align-items: center; justify-content: center; }
+  .list .t { font-size: 32px; font-weight: 600; line-height: 1.5; }
+  .list .d { margin-top: 10px; font-size: 26px; line-height: 1.65; color: var(--ink-muted); }
+  .list .d strong { color: var(--ink-soft); font-weight: 500; }
+  .list .quote { margin: 6px 0 0; padding: 14px 22px; background: var(--accent-tint); border-left: 5px solid var(--accent); border-radius: 6px 18px 18px 6px; font-size: 25px; color: var(--ink); }
+  .clash { margin-top: 52px; display: flex; align-items: stretch; gap: 24px; }
+  .clash .num { flex: 1; border-radius: 32px; padding: 46px 30px 40px; text-align: center; }
+  .clash .num.a { background: #fff; border: 1px solid var(--border); box-shadow: var(--card-shadow); }
+  .clash .num.b { background: var(--ink); color: #fff; }
+  .clash .v { font-size: 108px; font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+  .clash .num.a .v { color: var(--accent); }
+  .clash .u { margin-top: 16px; font-size: 27px; font-weight: 600; }
+  .clash .e { margin-top: 12px; font-size: 23px; line-height: 1.6; }
+  .clash .num.a .e { color: var(--ink-muted); }
+  .clash .num.b .e { color: rgba(255,255,255,0.62); }
+  .clash .mid { flex: none; align-self: center; font-size: 34px; font-weight: 700; color: var(--ink-muted); letter-spacing: 0.08em; }
+  .seq { margin-top: 40px; display: flex; align-items: center; gap: 20px; justify-content: center; }
+  .lab { margin-top: 44px; background: #fff; border: 1px solid var(--border); border-radius: 34px; box-shadow: var(--card-shadow); padding: 44px 48px; }
+  .lab .k { font-size: 23px; font-weight: 600; letter-spacing: 0.26em; color: var(--accent); }
+  .lab h3 { margin-top: 18px; font-size: 42px; font-weight: 700; line-height: 1.4; }
+  .lab .card { margin-top: 30px; background: var(--accent-tint); border-radius: 24px; padding: 30px 36px; }
+  .lab .card .row { display: flex; gap: 16px; align-items: baseline; padding: 10px 0; }
+  .lab .card .q { flex: none; font-size: 26px; color: var(--accent-deep); font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
+  .lab .card .row p { font-size: 29px; line-height: 1.6; }
+  .lab .ask { margin-top: 30px; font-size: 30px; font-weight: 600; line-height: 1.65; }
+  .lab .ask .hl { color: var(--accent); }
+  .lab .res { margin-top: 16px; font-size: 26px; line-height: 1.7; color: var(--ink-muted); }
+  .lab .res strong { color: var(--ink-soft); font-weight: 500; }
+  .brandfoot { margin-top: 46px; display: flex; align-items: center; gap: 26px; background: linear-gradient(135deg, #45A6FF 0%, #0064D2 100%); border-radius: 30px; padding: 34px 40px; color: #fff; }
+  .brandfoot svg { flex: none; width: 72px; height: 72px; }
+  .brandfoot .slogan { font-size: 31px; font-weight: 600; line-height: 1.55; }
+  .brandfoot .sub { margin-top: 8px; font-size: 23px; color: rgba(255,255,255,0.78); letter-spacing: 0.06em; }
+  .interact { margin-top: 34px; margin-bottom: 40px; text-align: center; font-size: 26px; color: var(--ink-muted); }
+  .interact strong { color: var(--accent-deep); font-weight: 600; }
+  .page.tight { padding-bottom: 72px; }
+  .page.tight .sec h2 { font-size: 56px; }
+  .page.tight .lab { margin-top: 34px; padding: 36px 44px; }
+  .page.tight .lab h3 { font-size: 38px; }
+  .page.tight .lab .card { margin-top: 24px; padding: 24px 32px; }
+  .page.tight .lab .ask { margin-top: 24px; font-size: 28px; }
+  .page.tight .lab .res { font-size: 25px; line-height: 1.62; }
+  .page.tight .brandfoot { margin-top: 32px; padding: 28px 36px; }
+  .page.tight .brandfoot svg { width: 62px; height: 62px; }
+  .page.tight .brandfoot .slogan { font-size: 29px; }
+  .page.tight .interact { margin-top: 24px; font-size: 25px; }
+  .page.dense .chat { margin-top: 36px; gap: 22px; }
+  .page.dense .msg .bubble { padding: 20px 30px; font-size: 28px; }
+  .page.dense .msg .ava { width: 64px; height: 64px; font-size: 23px; border-radius: 20px; }
+  .page.dense .sec h2 { font-size: 56px; }
+  .page.dense .chat .aside { font-size: 25px; }
+  .page.dense .assert { padding: 28px 40px; font-size: 31px; }
+  /* 溢出检测标记(系统注入,非 skill 模板) */
+  .page.overflow-flagged { outline: 6px solid #ff4d4f; outline-offset: -6px; }
+</style>
+</head>
+<body>
+<section class="page cover">
+  <div class="topbar">
+    <div class="brandline"><svg viewBox="0 0 96 96" role="img" aria-label="如故 Remo"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45A6FF"/><stop offset="1" stop-color="#0064D2"/></linearGradient></defs><rect width="96" height="96" rx="22" fill="url(#g1)"/><circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7"/><circle cx="52.5" cy="43.5" r="6" fill="#fff"/></svg><span class="wordmark">如故 Remo</span></div>
+    <span class="issue"></span>
+  </div>
+  <p class="eyebrow">风格预览样例</p>
+  <h1>主题色与<span class="hl">版式</span>示意</h1>
+  <div class="scene">
+    <div class="k">真实一幕</div>
+    <p>这里是场景卡示意文案，<br>用于预览当前主题的卡片观感。</p>
+  </div>
+  <p class="punch">强调色高亮与断言样式<br><span class="dim">灰色补充行示意</span></p>
+  <div class="swipe">左滑查看全部原型
+    <svg width="34" height="24" viewBox="0 0 34 24" fill="none"><path d="M2 12h28m0 0-9-9m9 9-9 9" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </div>
+  <div class="footer"><span>remo.classmaster.cn</span><span class="dots"><i class="on"></i><i></i><i></i></span><span>01 / 03</span></div>
+</section>
+<section class="page ">
+  <div class="topbar">
+    <div class="brandline"><svg viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#1D1D1F"/><circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7"/><circle cx="52.5" cy="43.5" r="6" fill="#fff"/></svg><span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span></div>
+    <span class="issue"></span>
+  </div>
+  <div class="sec">
+    <div class="no">01</div>
+    <h2>左右对比页<span class="hl">版式</span></h2>
+    <p class="lead">对比页引导句示意。</p>
+    <div class="vs">
+      <div class="col ok">
+        <span class="tag">
+          <svg viewBox="0 0 30 30" fill="none"><circle cx="15" cy="15" r="13" stroke="#86868B" stroke-width="2.5"/><path d="M9.5 15.5l3.5 3.5 7-7.5" stroke="#86868B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          常规做法
+        </span>
+        <ul><li>条目一</li><li>条目二</li></ul>
+        <div class="cap">左侧点题</div>
       </div>
-      <p class="eyebrow">风格预览样例</p>
-      <h1>主题色与<span class="hl">版式</span>示意</h1>
-      <div class="scene">
-        <div class="k">真实一幕</div>
-        <p>这里是场景卡示意文案，<br />用于预览当前主题的卡片观感。</p>
+      <div class="col no">
+        <span class="tag">
+          <svg viewBox="0 0 30 30" fill="none"><circle cx="15" cy="15" r="13" stroke="#0064D2" stroke-width="2.5"/><path d="M10 10l10 10M20 10l-10 10" stroke="#0064D2" stroke-width="2.5" stroke-linecap="round"/></svg>
+          本主题做法
+        </span>
+        <ul><li>条目一</li><li>条目二<small>注脚示意</small></li></ul>
+        <div class="cap">右侧点题</div>
       </div>
-      <p class="punch">强调色高亮与断言样式<br /><span class="dim">灰色补充行示意</span></p>
-      <div class="swipe">
-        左滑查看全部原型
-        <svg width="34" height="24" viewBox="0 0 34 24" fill="none">
-          <path
-            d="M2 12h28m0 0-9-9m9 9-9 9"
-            stroke="currentColor"
-            stroke-width="3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
+    </div>
+  </div>
+  <div class="assert">断言条样式示意</div>
+  <div class="footer"><span>remo.classmaster.cn</span><span class="dots"><i></i><i class="on"></i><i></i></span><span>02 / 03</span></div>
+</section>
+<section class="page tight">
+  <div class="topbar">
+    <div class="brandline"><svg viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#1D1D1F"/><circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7"/><circle cx="52.5" cy="43.5" r="6" fill="#fff"/></svg><span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span></div>
+    <span class="issue"></span>
+  </div>
+  <div class="sec">
+    <div class="no">05</div>
+    <h2>行动卡页<span class="hl">版式</span></h2>
+    <div class="lab">
+      <div class="k">5 分钟小实验</div>
+      <h3>指令标题示意：</h3>
+      <div class="card"><div class="row"><span class="q">Q1</span><p>问题一示意</p></div><div class="row"><span class="q">Q2</span><p>问题二示意</p></div><div class="row"><span class="q">Q3</span><p>问题三示意</p></div></div>
+      <p class="ask">反问句样式示意</p>
+      <p class="res">结果预告样式示意</p>
+    </div>
+    <div class="brandfoot">
+      <svg viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="rgba(255,255,255,0.16)"/><circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7"/><circle cx="52.5" cy="43.5" r="6" fill="#fff"/></svg>
+      <div>
+        <div class="slogan">品牌条 slogan 示意</div>
+        <div class="sub">品牌条副行示意</div>
       </div>
-      <div class="footer">
-        <span>remo.classmaster.cn</span><span class="dots"><i class="on"></i><i></i><i></i></span
-        ><span>01 / 03</span>
-      </div>
-    </section>
-    <section class="page">
-      <div class="topbar">
-        <div class="brandline">
-          <svg viewBox="0 0 96 96">
-            <rect width="96" height="96" rx="22" fill="#1D1D1F" />
-            <circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7" />
-            <circle cx="52.5" cy="43.5" r="6" fill="#fff" /></svg
-          ><span class="wordmark" style="color: var(--ink-muted)">如故 Remo</span>
-        </div>
-        <span class="issue"></span>
-      </div>
-      <div class="sec">
-        <div class="no">01</div>
-        <h2>左右对比页<span class="hl">版式</span></h2>
-        <p class="lead">对比页引导句示意。</p>
-        <div class="vs">
-          <div class="col ok">
-            <span class="tag">
-              <svg viewBox="0 0 30 30" fill="none">
-                <circle cx="15" cy="15" r="13" stroke="#86868B" stroke-width="2.5" />
-                <path
-                  d="M9.5 15.5l3.5 3.5 7-7.5"
-                  stroke="#86868B"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              常规做法
-            </span>
-            <ul>
-              <li>条目一</li>
-              <li>条目二</li>
-            </ul>
-            <div class="cap">左侧点题</div>
-          </div>
-          <div class="col no">
-            <span class="tag">
-              <svg viewBox="0 0 30 30" fill="none">
-                <circle cx="15" cy="15" r="13" stroke="#0064D2" stroke-width="2.5" />
-                <path
-                  d="M10 10l10 10M20 10l-10 10"
-                  stroke="#0064D2"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                />
-              </svg>
-              本主题做法
-            </span>
-            <ul>
-              <li>条目一</li>
-              <li>条目二<small>注脚示意</small></li>
-            </ul>
-            <div class="cap">右侧点题</div>
-          </div>
-        </div>
-      </div>
-      <div class="assert">断言条样式示意</div>
-      <div class="footer">
-        <span>remo.classmaster.cn</span><span class="dots"><i></i><i class="on"></i><i></i></span
-        ><span>02 / 03</span>
-      </div>
-    </section>
-    <section class="page tight">
-      <div class="topbar">
-        <div class="brandline">
-          <svg viewBox="0 0 96 96">
-            <rect width="96" height="96" rx="22" fill="#1D1D1F" />
-            <circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7" />
-            <circle cx="52.5" cy="43.5" r="6" fill="#fff" /></svg
-          ><span class="wordmark" style="color: var(--ink-muted)">如故 Remo</span>
-        </div>
-        <span class="issue"></span>
-      </div>
-      <div class="sec">
-        <div class="no">05</div>
-        <h2>行动卡页<span class="hl">版式</span></h2>
-        <div class="lab">
-          <div class="k">5 分钟小实验</div>
-          <h3>指令标题示意：</h3>
-          <div class="card">
-            <div class="row">
-              <span class="q">Q1</span>
-              <p>问题一示意</p>
-            </div>
-            <div class="row">
-              <span class="q">Q2</span>
-              <p>问题二示意</p>
-            </div>
-            <div class="row">
-              <span class="q">Q3</span>
-              <p>问题三示意</p>
-            </div>
-          </div>
-          <p class="ask">反问句样式示意</p>
-          <p class="res">结果预告样式示意</p>
-        </div>
-        <div class="brandfoot">
-          <svg viewBox="0 0 96 96">
-            <rect width="96" height="96" rx="22" fill="rgba(255,255,255,0.16)" />
-            <circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7" />
-            <circle cx="52.5" cy="43.5" r="6" fill="#fff" />
-          </svg>
-          <div>
-            <div class="slogan">品牌条 slogan 示意</div>
-            <div class="sub">品牌条副行示意</div>
-          </div>
-        </div>
-      </div>
-      <div class="interact">互动引导问句？</div>
-      <div class="footer">
-        <span>remo.classmaster.cn</span><span class="dots"><i></i><i></i><i class="on"></i></span
-        ><span>03 / 03</span>
-      </div>
-    </section>
-  </body>
+    </div>
+  </div>
+  <div class="interact">互动引导问句？</div>
+  <div class="footer"><span>remo.classmaster.cn</span><span class="dots"><i></i><i></i><i class="on"></i></span><span>03 / 03</span></div>
+</section>
+</body>
 </html>

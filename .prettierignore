@@ -5,6 +5,9 @@ generated
 pnpm-lock.yaml
 *.min.js
 
+# 金标准快照：必须与渲染函数输出逐字节一致，禁止 Prettier 重排（重排会让断言永远失败）
+apps/admin/src/modules/content/utils/__fixtures__/*.html
+
 # 技能目录（本地工具与素材，非业务代码）
 .agents/
 .claude/
