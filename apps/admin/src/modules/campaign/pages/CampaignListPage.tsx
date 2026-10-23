@@ -8,7 +8,7 @@ import {
   SendOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import type { CampaignMsgType } from '@wesale/shared';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
@@ -57,17 +57,16 @@ const canPrecheck = (s: string) => ['DRAFT', 'SCHEDULED', 'FAILED', 'CANCELLED']
  */
 export const CampaignListPage = () => {
   const { message } = AntApp.useApp();
-  const { modal } = AntApp.useApp();
   const invalidate = useInvalidate();
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<CampaignEditTarget | null>(null);
   const [precheckTarget, setPrecheckTarget] = useState<CampaignRow | null>(null);
   const [scheduleTarget, setScheduleTarget] = useState<CampaignRow | null>(null);
-  const [scheduleTime, setScheduleTime] = useState<any>(null);
+  const [scheduleTime, setScheduleTime] = useState<Dayjs | null>(null);
 
   const refreshList = () => invalidate({ resource: 'campaign', invalidates: ['list'] });
 
-  const onError = (fallback: string) => (err: any) => message.error(err?.message || fallback);
+  const onError = (fallback: string) => (err: Error) => message.error(err?.message || fallback);
 
   const scheduleMut = useTrpcMutation('campaign.schedule', {
     onSuccess: () => {
