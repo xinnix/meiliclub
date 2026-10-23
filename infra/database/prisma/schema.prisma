@@ -541,7 +541,7 @@ model Contact {
   lastActiveAt     DateTime      @default(now()) @map("last_active_at")
   convertedAt      DateTime?     @map("converted_at")
   paidAmountFen    Int?          @map("paid_amount_fen") // 企微侧客户画像口径（有 contactId 的订单累计）
-  ownerEmployeeId  String?       @map("owner_employee_id") // 归属销售（admin 手工维护；任务派单依据）
+  ownerEmployeeId  String?       @map("owner_employee_id") // 归属销售（加好友事件自动首属，仅空写；admin 可改派；任务派单依据）
   tags             Json          @default("[]") // 语义标签 [{name,source,refId,at}]，双写 SSOT（轻量同步层）
   profileSummary   String?       @map("profile_summary") @db.Text // 画像段落：自然语言长期记忆（LLM 全量重生成覆盖写）
   profileUpdatedAt DateTime?     @map("profile_updated_at") // 最近画像生成时间（兼自动更新节流水位）
@@ -1068,7 +1068,7 @@ model Employee {
   createdBy Admin? @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  ownedContacts Contact[] // 归属客户（admin 手工维护）
+  ownedContacts Contact[] // 归属客户（加好友事件自动首属；admin 可改派）
   assignedTasks CopilotTask[] @relation("CopilotTaskAssignee") // 派单的销售任务
   assignedContentTasks ContentTask[] @relation("ContentTaskAssignee") // 派单的内容任务（F10 P2）
 

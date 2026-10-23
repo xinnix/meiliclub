@@ -23,7 +23,8 @@ interface TagItem {
 
 /**
  * change_external_contact 企微好友事件归因分发（F2/F8 获客归因）
- * - add_external_contact / add_half_external_contact：按 state 匹配活码 → Contact 关联/建立 + autoTags 双写
+ * - add_external_contact / add_half_external_contact：按 state 匹配活码 → Contact 关联/建立 + autoTags 双写；
+ *   按回调 UserID（添加方成员）反查 Employee 自动建立归属（仅空写，首属自动/改派人工）
  * - del_external_contact：清空 Contact.externalUserId（保留行与订单/会话）
  */
 @Injectable()
@@ -48,7 +49,8 @@ export class ExternalContactService {
     if (!externalUserId) return;
 
     if (changeType === 'add_external_contact' || changeType === 'add_half_external_contact') {
-      await this.handleAdd(config, parsed.State, externalUserId, parsed.WelcomeCode);
+      // UserID = 企微回调携带的添加方成员 userid，归属销售自动创建的依据（add_half 同样携带）
+      await this.handleAdd(config, parsed.State, externalUserId, parsed.WelcomeCode, parsed.UserID);
     } else if (changeType === 'del_external_contact') {
       await this.handleDelete(externalUserId);
     }
@@ -60,6 +62,7 @@ export class ExternalContactService {
     state: string | undefined,
     externalUserId: string,
     welcomeCode?: string,
+    ownerWecomUserid?: string,
   ): Promise<void> {
     // 按 state 匹配 ACTIVE 活码（物料活码归因；无 state / 未匹配 = KF 引导或普通加好友，仅关联）
     let liveCode: LiveCodeRecord | null = null;
@@ -76,15 +79,33 @@ export class ExternalContactService {
     }
     const autoTags = liveCode?.autoTags ?? [];
 
+    // 归属销售自动化：加好友那一刻按添加方员工建立归属（首属自动、改派人工）。
+    // 仅空写：Contact 已有归属不覆盖（防踩 admin 手工改派）；未建档/停用员工保持无主（无主任务全员可见是现有设计）。
+    const owner = ownerWecomUserid
+      ? await this.prisma.employee.findUnique({
+          where: { wecomUserid: ownerWecomUserid },
+          select: { id: true, isActive: true },
+        })
+      : null;
+    const ownerEmployeeId = owner?.isActive ? owner.id : undefined;
+    if (ownerWecomUserid && !ownerEmployeeId) {
+      this.logger.warn(
+        `归属跳过: 员工 ${ownerWecomUserid} 未在员工管理建档或已停用, externalUserId=${externalUserId}`,
+      );
+    }
+
+    let existingOwner: string | null = null;
     const contact = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const existing = await tx.contact.findUnique({ where: { openId: externalUserId } });
       const now = new Date().toISOString();
+      existingOwner = existing?.ownerEmployeeId ?? null;
 
       if (existing) {
         return tx.contact.update({
           where: { id: existing.id },
           data: {
             externalUserId,
+            ownerEmployeeId: existing.ownerEmployeeId ?? ownerEmployeeId,
             utmSource: liveCode ? liveCode.state : existing.utmSource,
             metadata: this.mergeMetadata(existing.metadata, liveCode),
             tags: liveCode
@@ -102,6 +123,7 @@ export class ExternalContactService {
         data: {
           openId: externalUserId,
           externalUserId,
+          ownerEmployeeId,
           utmSource: liveCode?.state,
           metadata: liveCode ? { liveCodeId: liveCode.id } : undefined,
           tags: liveCode
@@ -112,6 +134,12 @@ export class ExternalContactService {
         },
       });
     });
+
+    if (ownerEmployeeId && !existingOwner) {
+      this.logger.log(
+        `归属销售: ${externalUserId} → employee=${ownerEmployeeId}（加好友自动首属）`,
+      );
+    }
 
     // 统一事件流打点（emit best-effort 永不抛；dedupeKey 按日桶防企微 5s 重试窗口双计，次日重加不拦截）
     void this.eventService.emit({
