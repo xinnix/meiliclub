@@ -89,6 +89,27 @@ export class OneidMergeService {
   }
 
   /**
+   * unionid 反向归并通道（小程序登录侧补写 unionid 后触发，fire-and-forget）：
+   * 该 unionid 下未归并的 Contact 批量反写 userId（仅空写，OneID 1:1）。
+   * 与 applyMerge（Contact→User 方向）互补，三端口（企微好友/KF 访客/小程序登录）任意进入顺序均归并到同一人。
+   * @returns 本次新归并的 Contact 数
+   */
+  async mergeContactsByUnionid(userId: string, unionId: string | null | undefined): Promise<number> {
+    if (!userId || !unionId) return 0;
+
+    // 仅空写（并发安全，同 mergeByPhone）：userId 已设的 Contact 不覆盖
+    const matched = await this.prisma.contact.updateMany({
+      where: { unionId, userId: null },
+      data: { userId },
+    });
+
+    if (matched.count > 0) {
+      this.logger.log(`OneID unionid 归并: user=${userId} 新归并 ${matched.count} 个 Contact`);
+    }
+    return matched.count;
+  }
+
+  /**
    * KF sync 批量兜底通道（fire-and-forget，AI 自动接待主场景）：
    * 批内 unionId 缺失的联系人一次 batchget 拉 unionid → 逐个 applyMerge。
    * 限流三重：只查 unionId IS NULL + 进程内 24h 冷却（取不到的不反复打）+ 单批上限 50。

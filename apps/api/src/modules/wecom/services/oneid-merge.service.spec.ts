@@ -169,6 +169,38 @@ describe('OneidMergeService.mergeByPhone（手机号归并通道）', () => {
   });
 });
 
+describe('OneidMergeService.mergeContactsByUnionid（unionid 反向通道）', () => {
+  let ctx: ReturnType<typeof createService>;
+
+  beforeEach(() => {
+    ctx = createService();
+  });
+
+  it('按 unionId 批量仅空写反写 userId（where 带 userId:null，OneID 1:1）', async () => {
+    const merged = await ctx.service.mergeContactsByUnionid('u1', 'union-1');
+
+    expect(merged).toBe(1);
+    expect(ctx.contact.updateMany).toHaveBeenCalledTimes(1);
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { unionId: 'union-1', userId: null },
+      data: { userId: 'u1' },
+    });
+  });
+
+  it('userId 或 unionId 为空时零操作', async () => {
+    expect(await ctx.service.mergeContactsByUnionid('u1', null)).toBe(0);
+    expect(await ctx.service.mergeContactsByUnionid('u1', undefined)).toBe(0);
+    expect(await ctx.service.mergeContactsByUnionid('', 'union-1')).toBe(0);
+    expect(ctx.contact.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('count=0（无匹配）时返回 0', async () => {
+    ctx.contact.updateMany.mockResolvedValue({ count: 0 });
+    const merged = await ctx.service.mergeContactsByUnionid('u1', 'union-none');
+    expect(merged).toBe(0);
+  });
+});
+
 describe('OneidMergeService.syncKfBatchUnionId（KF sync 批量通道）', () => {
   let ctx: ReturnType<typeof createService>;
 

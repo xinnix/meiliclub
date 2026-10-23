@@ -137,6 +137,7 @@ export class AuthService {
       where: { openid },
     });
 
+    let shouldMergeByUnionid = false;
     if (!user) {
       // 创建新用户
       user = await this.prisma.user.create({
@@ -149,12 +150,28 @@ export class AuthService {
           passwordHash: '', // 微信用户不需要密码
         },
       });
+      shouldMergeByUnionid = Boolean(unionid);
     } else {
-      // 更新 sessionKey
+      // 更新 sessionKey；unionid 仅空写补齐（open-platform 后绑定时 code2Session 才开始返回）
+      const needUnionidBackfill = Boolean(unionid && !user.unionid);
       user = await this.prisma.user.update({
         where: { id: user.id },
-        data: { sessionKey, lastLoginAt: new Date() },
+        data: {
+          sessionKey,
+          lastLoginAt: new Date(),
+          ...(needUnionidBackfill ? { unionid } : {}),
+        },
       });
+      shouldMergeByUnionid = needUnionidBackfill;
+    }
+
+    if (shouldMergeByUnionid && unionid) {
+      // OneID 反向归并：把同 unionid 的企微/KF Contact 接到该用户（fire-and-forget，失败不阻断登录）
+      void this.oneidMerge
+        .mergeContactsByUnionid(user.id, unionid)
+        .catch((err: Error) =>
+          this.logger.warn(`OneID unionid 归并失败 user=${user.id}: ${err?.message}`),
+        );
     }
 
     // 3. 生成令牌

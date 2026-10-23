@@ -4,6 +4,7 @@ import {
   publicProcedure,
   protectedProcedure,
   rateLimitedPublicProcedure,
+  getOneidMergeService,
 } from '../../../trpc/trpc';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
@@ -202,6 +203,7 @@ export const authRouter = router({
         where: { openid },
       });
 
+      let shouldMergeByUnionid = false;
       if (!user) {
         // Create new user
         user = await ctx.prisma.user.create({
@@ -214,12 +216,28 @@ export const authRouter = router({
             passwordHash: '',
           },
         });
+        shouldMergeByUnionid = Boolean(unionid);
       } else {
-        // Update sessionKey
+        // Update sessionKey；unionid 仅空写补齐（open-platform 后绑定时才开始返回）
+        const needUnionidBackfill = Boolean(unionid && !user.unionid);
         user = await ctx.prisma.user.update({
           where: { id: user.id },
-          data: { sessionKey, lastLoginAt: new Date() },
+          data: {
+            sessionKey,
+            lastLoginAt: new Date(),
+            ...(needUnionidBackfill ? { unionid } : {}),
+          },
         });
+        shouldMergeByUnionid = needUnionidBackfill;
+      }
+
+      if (shouldMergeByUnionid && unionid) {
+        // OneID 反向归并：把同 unionid 的企微/KF Contact 接到该用户（fire-and-forget）
+        void getOneidMergeService()
+          .mergeContactsByUnionid(user.id, unionid)
+          .catch((err: Error) =>
+            console.warn(`OneID unionid 归并失败 user=${user.id}: ${err?.message}`),
+          );
       }
 
       // Generate tokens

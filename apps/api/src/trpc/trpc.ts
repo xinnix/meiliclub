@@ -7,6 +7,7 @@ import { WechatPayService } from '../modules/payment/services/wechat-pay.service
 import { WechatKfApiService } from '../modules/wechat-kf/services/kf-api.service';
 import { WechatService } from '../modules/wechat/wechat.service';
 import { WecomApiService } from '../modules/wecom/services/wecom-api.service';
+import { OneidMergeService } from '../modules/wecom/services/oneid-merge.service';
 import { SettingsService } from '../modules/settings/settings.service';
 import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
@@ -41,6 +42,7 @@ let giftServiceInstance: GiftService | null = null;
 let wechatKfApiServiceInstance: WechatKfApiService | null = null;
 let wechatServiceInstance: WechatService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
+let oneidMergeServiceInstance: OneidMergeService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
@@ -113,6 +115,19 @@ export const getWechatService = (): WechatService => {
 
 export const setWecomApiService = (service: WecomApiService) => {
   wecomApiServiceInstance = service;
+};
+
+export const setOneidMergeService = (service: OneidMergeService) => {
+  oneidMergeServiceInstance = service;
+};
+
+export const getOneidMergeService = (): OneidMergeService => {
+  if (!oneidMergeServiceInstance) {
+    throw new Error(
+      'OneidMergeService 未注册（应在 main.ts 启动时通过 setOneidMergeService 注入）',
+    );
+  }
+  return oneidMergeServiceInstance;
 };
 
 export const getOrderService = (): OrderService => {
