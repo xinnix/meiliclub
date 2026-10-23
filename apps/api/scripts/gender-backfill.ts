@@ -3,11 +3,13 @@
  *
  * 背景：Contact.gender（企微口径 0未知/1男/2女）2026-10-23 建字段，存量全为 0；
  * 分群筛选用（如「女性客户」），不回填则性别筛选上线即空结果。
- * 通道：externalcontact/batchget（100 个/批）拉 external_contact.gender → 仅空写（gender=0 才写）。
+ * 通道：externalcontact/batch/get_by_user（按跟进人成员拉其全部客户，
+ * userid_list=企业成员 userid 非 external_userid；100/页 cursor 分页）→ 仅空写。
  *
  * 运行：pnpm --filter @wesale/api exec tsx scripts/gender-backfill.ts
- * 幂等：仅空写，重复执行零副作用；无增量通道（加好友回调不带 gender），可定期重跑吃新客。
- * 限流：批间 200ms（客户联系接口限额远高于此，纯保护）。
+ * 幂等：仅空写（gender=0 才写），重复执行零副作用；无增量通道（加好友回调不带
+ * gender），可定期重跑吃新客。
+ * 限流：成员间 200ms（客户联系接口限额远高于此，纯保护）。
  */
 import { config } from 'dotenv';
 config({ path: '../../.env' });
@@ -16,7 +18,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@wesale/database';
 
 const WECOM_API_BASE = 'https://qyapi.weixin.qq.com/cgi-bin';
-const BATCH_SIZE = 100; // 官方上限 100/批
+const PAGE_LIMIT = 100; // 官方上限 100/页
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
@@ -57,53 +59,72 @@ async function main() {
     const before = await coverage();
     console.log(`回填前: 企微好友=${before.total} 已知性别=${before.known}（${before.rate}%）`);
 
-    const pending = await prisma.contact.findMany({
-      where: { gender: 0, externalUserId: { not: null }, status: { not: 'ARCHIVED' } },
-      select: { id: true, externalUserId: true },
-      orderBy: { createdAt: 'asc' },
+    // 跟进人 = 在职且已建档企微 userid 的员工（batch/get_by_user 的 userid_list 是成员而非客户）
+    const members = await prisma.employee.findMany({
+      where: { wecomUserid: { not: '' }, isActive: true },
+      select: { wecomUserid: true, name: true },
     });
-    console.log(`待回填: ${pending.length} 个（gender=0 且 externalUserId 非空）`);
-    if (pending.length === 0) return;
+    console.log(`跟进人: ${members.length} 个（${members.map((m) => m.name).join('/')}）`);
+
+    // 企微好友集合（只回填库内存在的联系人）
+    const contacts = await prisma.contact.findMany({
+      where: { gender: 0, externalUserId: { not: null }, status: { not: 'ARCHIVED' } },
+      select: { externalUserId: true },
+    });
+    const pendingIds = new Set(contacts.map((c) => c.externalUserId as string));
+    console.log(`待回填: ${pendingIds.size} 个（gender=0 且 externalUserId 非空）`);
+    if (pendingIds.size === 0) return;
 
     let updated = 0;
     let skipped = 0;
     let failed = 0;
-    for (let i = 0; i < pending.length; i += BATCH_SIZE) {
-      const batch = pending.slice(i, i + BATCH_SIZE);
-      const idSet = new Map(batch.map((c) => [c.externalUserId as string, c.id]));
-      try {
+    for (const member of members) {
+      let cursor = '';
+      for (let page = 0; page < 50; page++) {
         const res = await fetch(
-          `${WECOM_API_BASE}/externalcontact/batchget?access_token=${token}`,
+          `${WECOM_API_BASE}/externalcontact/batch/get_by_user?access_token=${token}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userid_list: [...idSet.keys()] }),
+            body: JSON.stringify({ userid_list: [member.wecomUserid], cursor, limit: PAGE_LIMIT }),
           },
         );
-        const data: any = await res.json();
-        if (data.errcode && data.errcode !== 0) {
-          failed += batch.length;
-          console.warn(`  batchget errcode=${data.errcode} ${data.errmsg}`);
-        } else {
-          for (const item of data.contact_list ?? []) {
-            const contactId = idSet.get(item.external_userid);
-            const gender = item.external_contact?.gender;
-            if (!contactId || typeof gender !== 'number' || gender === 0) {
-              skipped++;
-              continue;
-            }
-            const r = await prisma.contact.updateMany({
-              where: { id: contactId, gender: 0 }, // 仅空写（与运行时同语义）
-              data: { gender },
-            });
-            if (r.count > 0) updated++;
-          }
-          // invalid_user_list 里的失效 id（已删除/非好友）
-          skipped += data.invalid_user_list?.length ?? 0;
+        let data: any;
+        try {
+          data = await res.json();
+        } catch {
+          failed++;
+          console.warn(`  ${member.wecomUserid} 第${page + 1}页响应非 JSON（HTTP ${res.status}）`);
+          break;
         }
-      } catch (err: any) {
-        failed += batch.length;
-        console.warn(`  batch 异常: ${err?.message}`);
+        if (data.errcode && data.errcode !== 0) {
+          failed++;
+          console.warn(`  ${member.wecomUserid} errcode=${data.errcode} ${data.errmsg}`);
+          break;
+        }
+        for (const item of data.external_contact_list ?? []) {
+          const ec = item.external_contact ?? {};
+          if (
+            !pendingIds.has(ec.external_userid) ||
+            typeof ec.gender !== 'number' ||
+            ec.gender === 0
+          ) {
+            skipped++;
+            continue;
+          }
+          const r = await prisma.contact.updateMany({
+            where: { externalUserId: ec.external_userid, gender: 0 }, // 仅空写（与运行时同语义）
+            data: { gender: ec.gender },
+          });
+          if (r.count > 0) updated++;
+        }
+        // 无有效互通许可的成员（fail_info）——其客户拉不到
+        const unlicensed = data.fail_info?.unlicensed_userid_list ?? [];
+        if (unlicensed.length > 0) {
+          console.warn(`  ${member.wecomUserid} 无有效互通许可（客户信息拉不到）`);
+        }
+        if (!data.next_cursor) break;
+        cursor = data.next_cursor;
       }
       await sleep(200);
     }
