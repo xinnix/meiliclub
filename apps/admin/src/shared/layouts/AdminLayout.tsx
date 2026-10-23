@@ -35,6 +35,8 @@ import {
   ToolOutlined,
   PictureOutlined,
   BgColorsOutlined,
+  PartitionOutlined,
+  NotificationOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { useAuth } from '../auth';
@@ -76,6 +78,8 @@ const iconMap: Record<string, React.ReactNode> = {
   ToolOutlined: <ToolOutlined />,
   PictureOutlined: <PictureOutlined />,
   BgColorsOutlined: <BgColorsOutlined />,
+  PartitionOutlined: <PartitionOutlined />,
+  NotificationOutlined: <NotificationOutlined />,
 };
 
 // prettier-ignore
@@ -102,6 +106,7 @@ const menuConfig = [
     permission: "menu:customer",
     children: [
       { key: "/customers", label: "客户管理", icon: "UserOutlined", permission: "contact:read" },
+      { key: "/segments", label: "客户分群", icon: "PartitionOutlined", permission: "segment:read" },
       { key: "/customer-tags", label: "客户标签", icon: "TagsOutlined", permission: "contacttag:read" },
       { key: "/kf/memories", label: "客户记忆", icon: "BulbOutlined", permission: "contact:read" },
     ],
@@ -138,6 +143,7 @@ const menuConfig = [
     children: [
       { key: "/articles", label: "资讯管理", icon: "FileTextOutlined", permission: "menu:articles" },
       { key: "/moment-drafts", label: "朋友圈内容", icon: "EditOutlined", permission: "menu:moment" },
+      { key: "/campaigns", label: "计划群发", icon: "NotificationOutlined", permission: "campaign:read" },
       { key: "/content-assets", label: "素材库", icon: "PictureOutlined", permission: "content:read" },
       { key: "/content-tasks", label: "内容任务", icon: "BulbOutlined", permission: "content:read" },
       { key: "/style-templates", label: "风格模板", icon: "BgColorsOutlined", permission: "content:read" },

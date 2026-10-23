@@ -30,6 +30,8 @@ import {
   ContactMemoryListPage,
 } from './modules/kf';
 import { CustomerListPage } from './modules/customer';
+import { SegmentListPage } from './modules/segment';
+import { CampaignListPage } from './modules/campaign';
 import { LandingStatsPage } from './modules/landing-stats';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
@@ -127,6 +129,8 @@ function AppContent() {
           { name: 'wecom.message', list: '/wecom/messages' },
           { name: 'wecom.event', list: '/wecom/events' },
           { name: 'customer', list: '/customers' },
+          { name: 'segment', list: '/segments' },
+          { name: 'campaign', list: '/campaigns' },
           { name: 'wechatKf.contactMemory', list: '/kf/memories' },
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
@@ -168,6 +172,8 @@ function AppContent() {
             <Route path="wecom/messages" element={<WecomMessageListPage />} />
             <Route path="wecom/events" element={<WecomEventListPage />} />
             <Route path="customers" element={<CustomerListPage />} />
+            <Route path="segments" element={<SegmentListPage />} />
+            <Route path="campaigns" element={<CampaignListPage />} />
             <Route path="customer-tags" element={<CustomerTagsPage />} />
             <Route path="kf/memories" element={<ContactMemoryListPage />} />
             <Route path="points" element={<MemberPointsPage />} />
