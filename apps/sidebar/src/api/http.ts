@@ -1,5 +1,19 @@
 const API_BASE = '/api';
 
+/** dev 预览 token（#/dev）：http 层拦截走本地 mock，仅开发构建可达 */
+export const DEV_TOKEN = '__dev_preview__';
+/** dev 预览用「当前会话客户」id（useWxAgent mock 返回） */
+export const DEV_EXTERNAL_USERID = 'dev-external-userid';
+
+/** dev 预览：按 path 查本地 mock 路由表，未覆盖的接口显式报错 */
+async function devRespond<T>(path: string, body?: unknown): Promise<T> {
+  const { devMock } = await import('../dev/mock');
+  await new Promise((r) => setTimeout(r, 120)); // 模拟网络延迟
+  const data = devMock(path, body);
+  if (data === undefined) throw new Error(`[dev] 未 mock 的接口：${path}`);
+  return data as T;
+}
+
 async function parseError(res: Response): Promise<never> {
   const text = await res.text();
   let message = text || `HTTP ${res.status}`;
@@ -25,6 +39,7 @@ async function unpack<T>(res: Response): Promise<T> {
 }
 
 export async function apiGet<T>(path: string, token: string): Promise<T> {
+  if (token === DEV_TOKEN && import.meta.env.DEV) return devRespond<T>(path);
   const res = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -33,6 +48,7 @@ export async function apiGet<T>(path: string, token: string): Promise<T> {
 }
 
 export async function apiPost<T>(path: string, token: string, body?: unknown): Promise<T> {
+  if (token === DEV_TOKEN && import.meta.env.DEV) return devRespond<T>(path, body);
   const res = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

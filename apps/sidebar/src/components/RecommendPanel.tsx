@@ -12,13 +12,14 @@ interface Props {
   stream: CopilotState;
 }
 
-/** 发卡面板：产品小程序卡片 + 专属兑换卡（发送走 P1 红线内人工确认） */
+/** 发卡面板：搜索 + 产品小程序卡片 + 专属兑换卡（发送走 P1 红线内人工确认） */
 export default function RecommendPanel({ token, wx, externalUserId, stream }: Props) {
   const { generationId } = stream;
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductBrief[]>([]);
   const [coupons, setCoupons] = useState<CouponTemplateBrief[]>([]);
+  const [keyword, setKeyword] = useState('');
 
   // 在售商品列表（产品卡片选择用）+ 可发兑换卡种
   useEffect(() => {
@@ -90,56 +91,83 @@ export default function RecommendPanel({ token, wx, externalUserId, stream }: Pr
     }
   };
 
+  // 名称即滤（前端过滤足够，列表规模小）
+  const kw = keyword.trim().toLowerCase();
+  const filteredProducts = kw
+    ? products.filter((p) => p.name.toLowerCase().includes(kw))
+    : products;
+  const filteredCoupons = kw ? coupons.filter((t) => t.name.toLowerCase().includes(kw)) : coupons;
+  const hasAny = products.length > 0 || coupons.length > 0;
+
   return (
-    <>
-      <section className="section">
-        {products.length > 0 ? (
-          <>
-            <div className="products-title">产品卡片</div>
-            {products.map((p) => (
-              <div key={p.id} className="product-row">
-                <span className="product-name">
-                  {p.name} · ¥{(p.priceFen / 100).toFixed(0)}
-                </span>
-                <button
-                  className="mini"
-                  disabled={busy === `card-${p.id}`}
-                  onClick={() => sendCard(p)}
-                >
-                  {busy === `card-${p.id}` ? '…' : '发卡片'}
-                </button>
-              </div>
-            ))}
-          </>
-        ) : (
-          <div className="empty">暂无可发的在售商品</div>
-        )}
+    <section className="section">
+      {hasAny ? (
+        <>
+          <input
+            className="search-box"
+            placeholder="搜索产品 / 兑换卡名称"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
 
-        {coupons.length > 0 && (
-          <>
-            <div className="products-title" style={{ marginTop: 12 }}>
-              专属兑换卡
-            </div>
-            {coupons.map((t) => (
-              <div key={t.id} className="product-row">
-                <span className="product-name">
-                  {t.name} · 剩余 {t.remaining ?? '∞'}
+          {products.length > 0 && (
+            <>
+              <div className="products-title no-line">
+                产品卡片
+                <span className="cnt">
+                  {filteredProducts.length}/{products.length}
                 </span>
-                <button
-                  className="mini"
-                  disabled={busy === `coupon-${t.id}` || (t.remaining !== null && t.remaining <= 0)}
-                  onClick={() => sendCouponCard(t)}
-                >
-                  {busy === `coupon-${t.id}` ? '…' : '发卡'}
-                </button>
               </div>
-            ))}
-          </>
-        )}
+              {filteredProducts.map((p) => (
+                <div key={p.id} className="product-row">
+                  <span className="product-name">{p.name}</span>
+                  <span className="product-price">¥{(p.priceFen / 100).toFixed(0)}</span>
+                  <button
+                    className="mini primary"
+                    disabled={busy === `card-${p.id}`}
+                    onClick={() => sendCard(p)}
+                  >
+                    {busy === `card-${p.id}` ? '…' : '发卡片'}
+                  </button>
+                </div>
+              ))}
+              {filteredProducts.length === 0 && <div className="empty">没有匹配的产品</div>}
+            </>
+          )}
 
-        {status && <div className="status">{status}</div>}
-        <div className="hint">发送经企业微信客户端逐条人工确认（P1 红线，系统无自动发送）</div>
-      </section>
-    </>
+          {coupons.length > 0 && (
+            <>
+              <div className="products-title">
+                专属兑换卡
+                <span className="cnt">
+                  {filteredCoupons.length}/{coupons.length}
+                </span>
+              </div>
+              {filteredCoupons.map((t) => (
+                <div key={t.id} className="product-row">
+                  <span className="product-name">{t.name}</span>
+                  <span className="product-price">剩余 {t.remaining ?? '∞'}</span>
+                  <button
+                    className="mini primary"
+                    disabled={
+                      busy === `coupon-${t.id}` || (t.remaining !== null && t.remaining <= 0)
+                    }
+                    onClick={() => sendCouponCard(t)}
+                  >
+                    {busy === `coupon-${t.id}` ? '…' : '发卡'}
+                  </button>
+                </div>
+              ))}
+              {filteredCoupons.length === 0 && <div className="empty">没有匹配的兑换卡</div>}
+            </>
+          )}
+        </>
+      ) : (
+        <div className="empty">暂无可发的在售商品</div>
+      )}
+
+      {status && <div className="status">{status}</div>}
+      <div className="hint">发送经企业微信客户端逐条人工确认（P1 红线，系统无自动发送）</div>
+    </section>
   );
 }

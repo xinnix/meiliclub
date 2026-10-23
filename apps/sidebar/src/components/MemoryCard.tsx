@@ -4,13 +4,13 @@ import { confirmMemory, deleteMemory, saveMemory, type MemoryBrief } from '../ap
 /** 组序：禁忌置顶（健康安全优先），授权殿后（与 API 侧 formatForPrompt 同序） */
 const TYPE_ORDER = ['TABOO', 'PREFERENCE', 'CYCLE', 'CONTEXT', 'HISTORY', 'AUTHORIZATION'] as const;
 
-const TYPE_META: Record<MemoryBrief['type'], { label: string; color: string }> = {
-  TABOO: { label: '禁忌', color: '#e64545' },
-  PREFERENCE: { label: '偏好', color: '#2f6fed' },
-  CYCLE: { label: '周期', color: '#0e9488' },
-  CONTEXT: { label: '场景', color: '#7c5cd6' },
-  HISTORY: { label: '历史', color: '#8a8f99' },
-  AUTHORIZATION: { label: '授权', color: '#2e9e5b' },
+const TYPE_LABEL: Record<MemoryBrief['type'], string> = {
+  TABOO: '禁忌',
+  PREFERENCE: '偏好',
+  CYCLE: '周期',
+  CONTEXT: '场景',
+  HISTORY: '历史',
+  AUTHORIZATION: '授权',
 };
 
 interface Props {
@@ -22,10 +22,12 @@ interface Props {
 
 /**
  * 客户记忆卡（ContactMemory，vision §8）：销售侧查改删。
- * 禁忌置顶红标；待确认可一键确认；人工编辑自动上锁（AI 不再覆盖）。
+ * 组级折叠（二级）：仅「禁忌」默认展开（红线必读），其余组收起只显数量；
+ * 待确认条目在收起组里不可见，组头以「待确认」角标提示。
  */
 export default function MemoryCard({ token, externalUserId, initialMemories }: Props) {
   const [memories, setMemories] = useState<MemoryBrief[]>(initialMemories);
+  const [openTypes, setOpenTypes] = useState<Set<string>>(() => new Set(['TABOO']));
   const [editing, setEditing] = useState<MemoryBrief | null>(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState<{ type: MemoryBrief['type']; subject: string; content: string }>(
@@ -58,6 +60,15 @@ export default function MemoryCard({ token, externalUserId, initialMemories }: P
     type,
     items: memories.filter((m) => m.type === type),
   })).filter((g) => g.items.length > 0);
+
+  const toggleGroup = (type: string) => {
+    setOpenTypes((prev) => {
+      const next = new Set(prev);
+      if (next.has(type)) next.delete(type);
+      else next.add(type);
+      return next;
+    });
+  };
 
   const doConfirm = async (m: MemoryBrief) => {
     setBusy(m.id);
@@ -126,9 +137,9 @@ export default function MemoryCard({ token, externalUserId, initialMemories }: P
             value={form.type}
             onChange={(e) => setForm({ ...form, type: e.target.value as MemoryBrief['type'] })}
           >
-            {(Object.keys(TYPE_META) as MemoryBrief['type'][]).map((t) => (
+            {TYPE_ORDER.map((t) => (
               <option key={t} value={t}>
-                {TYPE_META[t].label}
+                {TYPE_LABEL[t]}
               </option>
             ))}
           </select>
@@ -168,7 +179,7 @@ export default function MemoryCard({ token, externalUserId, initialMemories }: P
   return (
     <section className="section memory-card">
       <div className="section-title-row">
-        <h3>客户记忆</h3>
+        <h3>客户记忆{memories.length > 0 ? `（${memories.length}）` : ''}</h3>
         <button
           className="link"
           onClick={() => {
@@ -180,56 +191,74 @@ export default function MemoryCard({ token, externalUserId, initialMemories }: P
         </button>
       </div>
       {error && <p className="memory-error">{error}</p>}
-      {grouped.map((g) => (
-        <div key={g.type} className="memory-group">
-          <div className="memory-group-title" style={{ color: TYPE_META[g.type].color }}>
-            {TYPE_META[g.type].label}
-          </div>
-          {g.items.map((m) => (
-            <div
-              key={m.id}
-              className={`memory-item${m.status === 'NEEDS_REVIEW' ? ' needs-review' : ''}`}
-            >
-              {m.status === 'NEEDS_REVIEW' ? (
-                <button
-                  className="memory-review-btn"
-                  disabled={busy === m.id}
-                  onClick={() => doConfirm(m)}
-                  title="点击确认这条记忆"
+      {grouped.map((g) => {
+        const open = openTypes.has(g.type);
+        const hasReview = g.items.some((m) => m.status === 'NEEDS_REVIEW');
+        return (
+          <div key={g.type} className={`mem-group${open ? ' open' : ''}`}>
+            <button className="mem-group-head" onClick={() => toggleGroup(g.type)}>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+              <span className={`mem-group-label t-${g.type}`}>{TYPE_LABEL[g.type]}</span>
+              <span className="mem-group-cnt">{g.items.length}</span>
+              {hasReview && <span className="mem-review-flag">待确认</span>}
+            </button>
+            {open &&
+              g.items.map((m) => (
+                <div
+                  key={m.id}
+                  className={`memory-item${m.status === 'NEEDS_REVIEW' ? ' needs-review' : ''}`}
                 >
-                  待确认
-                </button>
-              ) : null}
-              <div className="memory-body">
-                <span className="memory-subject">{m.subject}</span>
-                <span className="memory-content">
-                  {m.content}
-                  {m.locked && (
-                    <span className="memory-lock" title="已锁定，AI 不会覆盖">
-                      🔒
+                  {m.status === 'NEEDS_REVIEW' ? (
+                    <button
+                      className="memory-review-btn"
+                      disabled={busy === m.id}
+                      onClick={() => doConfirm(m)}
+                      title="点击确认这条记忆"
+                    >
+                      待确认
+                    </button>
+                  ) : null}
+                  <div className="memory-body">
+                    <span className="memory-subject">{m.subject}</span>
+                    <span className="memory-content">
+                      {m.content}
+                      {m.locked && (
+                        <span className="memory-lock" title="已锁定，AI 不会覆盖">
+                          🔒
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
-              </div>
-              <div className="memory-actions">
-                <button
-                  className="link"
-                  onClick={() => {
-                    setEditing(m);
-                    setAdding(true);
-                    setForm({ type: m.type, subject: m.subject, content: m.content });
-                  }}
-                >
-                  改
-                </button>
-                <button className="link" disabled={busy === m.id} onClick={() => doDelete(m)}>
-                  删
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      ))}
+                  </div>
+                  <div className="memory-actions">
+                    <button
+                      className="link"
+                      onClick={() => {
+                        setEditing(m);
+                        setAdding(true);
+                        setForm({ type: m.type, subject: m.subject, content: m.content });
+                      }}
+                    >
+                      改
+                    </button>
+                    <button className="link" disabled={busy === m.id} onClick={() => doDelete(m)}>
+                      删
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        );
+      })}
       {(adding || editing) && renderForm()}
     </section>
   );

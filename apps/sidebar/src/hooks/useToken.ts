@@ -1,3 +1,5 @@
+import { DEV_TOKEN } from '../api/http';
+
 const TOKEN_KEY = 'wesale_member_token';
 
 /** 从地址栏解析 OAuth 回调带回的 token（兼容 query 与 hash 内 query） */
@@ -21,6 +23,10 @@ export interface TokenState {
 
 /** Member JWT 管理：sessionStorage 持久 + 落地后清理地址栏 token */
 export function useToken(): TokenState {
+  // dev 预览（#/dev 与 #/dev/materials）：绕过 OAuth 直接用 mock token，仅开发构建生效
+  if (import.meta.env.DEV && window.location.hash.startsWith('#/dev')) {
+    return { token: DEV_TOKEN, clear: () => {} };
+  }
   // 简单实现：模块级读 token（无 reactive state），由调用方在变化时 reload
   const token = sessionStorage.getItem(TOKEN_KEY);
   const clear = () => {

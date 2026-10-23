@@ -23,8 +23,10 @@ function autoAuthorize(): void {
 
 export default function App() {
   const { token, clear } = useToken();
-  // 物料页（#/materials）：内容维度路由，不进客户工具栏面板（vision §4.1 两维度）
-  const isMaterials = window.location.hash.startsWith('#/materials');
+  // 物料页（#/materials；dev 预览为 #/dev/materials）：内容维度路由，不进客户工具栏面板
+  const isMaterials =
+    window.location.hash.startsWith('#/materials') ||
+    (import.meta.env.DEV && window.location.hash.startsWith('#/dev/materials'));
   const wx = useWxAgent(token);
 
   if (!token) {
@@ -58,7 +60,7 @@ export default function App() {
 
   if (isMaterials) {
     return (
-      <div className="login-wrap" style={{ maxWidth: 480 }}>
+      <div className="page-wrap">
         <MaterialsPage token={token} wx={wx} />
       </div>
     );

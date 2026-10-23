@@ -1,4 +1,4 @@
-import { apiPost } from './http';
+import { apiPost, DEV_TOKEN } from './http';
 
 export interface CopilotReference {
   title: string;
@@ -44,6 +44,7 @@ export async function analyzeStream(
   signal?: AbortSignal,
   pastedConversation?: string,
 ): Promise<void> {
+  if (token === DEV_TOKEN && import.meta.env.DEV) return devAnalyze(onEvent);
   const res = await fetch('/api/sidebar/analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -78,6 +79,37 @@ export async function analyzeStream(
       }
     }
   }
+}
+
+/** dev 预览：模拟 SSE 事件序列（intent → 3 策略增量 → done），验收流式视觉 */
+async function devAnalyze(onEvent: (e: CopilotEvent) => void): Promise<void> {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  await wait(400);
+  onEvent({
+    type: 'intent',
+    category: 'OBJECTION_PRICE',
+    psychology: { anxiety: 6.5, priceSensitivity: 8.2, trust: 4.1 },
+  });
+  const texts: Record<string, string> = {
+    A_RATIONAL:
+      '姐，这款精华的核心成分是 2% 神经酰胺复配，专门修护敏感肌屏障。实验室数据 28 天泛红面积降 42%，成分表我发您，可以先看再决定～',
+    B_EMOTIONAL:
+      '姐，您上次说换季脸就容易闹脾气，这次会员日第二件半价就两天，囤两瓶正好用到一个换季周期，错过又要等俩月啦～',
+    C_UPSELL:
+      '姐，精华配同系列的洁颜蜜效果更好——弱酸配方不打乱屏障。两件一起拿我给您走会员价，比单买省 46 元～',
+  };
+  for (const s of STRATEGY_ORDER) {
+    for (const chunk of texts[s].match(/.{1,8}/g) ?? []) {
+      onEvent({ type: 'strategy', strategy: s, delta: chunk });
+      await wait(50);
+    }
+  }
+  await wait(200);
+  onEvent({
+    type: 'done',
+    generationId: 'dev-gen-' + Date.now(),
+    references: [{ title: '知识库 · 神经酰胺修护机理', url: 'https://example.com/kb/ceramide' }],
+  });
 }
 
 export interface SendRecordInput {

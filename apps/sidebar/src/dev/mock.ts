@@ -1,0 +1,384 @@
+/**
+ * dev 预览 mock 数据（#/dev 入口，仅开发构建生效）：
+ * 企微 JS-SDK 环境本地进不了主面板，这里给全量假数据渲染三个 Tab，
+ * 用于截图验收视觉。路径路由表由 http.ts devRespond 调用。
+ */
+import type { ProfileResponse, MemoryBrief, OrderBrief, TagItem } from '../api/profile';
+import type { CopilotTaskBrief } from '../api/tasks';
+import type { ProductBrief, ProductCard } from '../api/products';
+import type { CouponTemplateBrief, IssueCouponResult } from '../api/coupons';
+import type { MaterialBrief, MaterialDetail } from '../api/materials';
+
+const DAY = 86_400_000;
+const daysAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString();
+
+/** SVG 占位图（品牌渐变 + 序号），离线可渲染 */
+function ph(i: number, label: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45A6FF"/><stop offset="1" stop-color="#0064D2"/></linearGradient></defs><rect width="600" height="800" fill="url(#g)"/><text x="50%" y="46%" font-size="220" fill="rgba(255,255,255,0.92)" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif">${i}</text><text x="50%" y="72%" font-size="40" fill="rgba(255,255,255,0.85)" text-anchor="middle" font-family="sans-serif">${label}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const tags: TagItem[] = [
+  { name: '复购常客', source: 'BEHAVIOR', at: daysAgo(3) },
+  { name: '高客单价', source: 'BEHAVIOR', at: daysAgo(3) },
+  { name: '偏好·精华类', source: 'BEHAVIOR', at: daysAgo(10) },
+  { name: '抖音主页引流', source: 'CHANNEL', refId: 'ch-dy', at: daysAgo(120) },
+  { name: '39 节活码', source: 'LIVECODE', refId: 'lc-39', at: daysAgo(95) },
+  { name: '朋友圈投放', source: 'CHANNEL', refId: 'ch-moments', at: daysAgo(60) },
+  { name: '会员日直播', source: 'LIVECODE', refId: 'lc-live', at: daysAgo(45) },
+];
+
+const memories: MemoryBrief[] = [
+  {
+    id: 'm1',
+    type: 'TABOO',
+    subject: '过敏原',
+    content: '对山椒素过敏，严禁推荐含刺激成分的精华',
+    confidence: 0.97,
+    status: 'ACTIVE',
+    locked: true,
+    updatedAt: daysAgo(30),
+  },
+  {
+    id: 'm2',
+    type: 'TABOO',
+    subject: '肤质',
+    content: '敏感肌，换新品前必须先寄小样试用',
+    confidence: 0.9,
+    status: 'ACTIVE',
+    locked: false,
+    updatedAt: daysAgo(28),
+  },
+  {
+    id: 'm3',
+    type: 'PREFERENCE',
+    subject: '质地',
+    content: '偏好清爽不粘腻的乳液质地，讨厌厚重面霜',
+    confidence: 0.88,
+    status: 'ACTIVE',
+    locked: false,
+    updatedAt: daysAgo(20),
+  },
+  {
+    id: 'm4',
+    type: 'PREFERENCE',
+    subject: '价格带',
+    content: '心理价位 300-500 元，客单价不敏感但要求正品',
+    confidence: 0.75,
+    status: 'NEEDS_REVIEW',
+    locked: false,
+    updatedAt: daysAgo(5),
+  },
+  {
+    id: 'm5',
+    type: 'CYCLE',
+    subject: '补货周期',
+    content: '精华约 45 天用完一次，适合按周期提醒复购',
+    confidence: 0.85,
+    status: 'ACTIVE',
+    locked: false,
+    updatedAt: daysAgo(12),
+  },
+  {
+    id: 'm6',
+    type: 'CONTEXT',
+    subject: '家庭',
+    content: '有 6 岁女儿，母亲节母子套装是好切入点',
+    confidence: 0.8,
+    status: 'ACTIVE',
+    locked: false,
+    updatedAt: daysAgo(40),
+  },
+  {
+    id: 'm7',
+    type: 'HISTORY',
+    subject: '售后',
+    content: '3 月曾因物流慢投诉过一次，发货后要主动同步单号',
+    confidence: 0.92,
+    status: 'ACTIVE',
+    locked: true,
+    updatedAt: daysAgo(180),
+  },
+  {
+    id: 'm8',
+    type: 'AUTHORIZATION',
+    subject: '回访',
+    content: '同意每周三晚 8 点后微信回访',
+    confidence: 0.9,
+    status: 'ACTIVE',
+    locked: false,
+    updatedAt: daysAgo(15),
+  },
+];
+
+const orders: OrderBrief[] = [
+  {
+    id: 'o1',
+    orderNo: 'W2026091500123',
+    status: 'COMPLETED',
+    totalAmountFen: 39900,
+    productName: '山椒素修护精华 30ml',
+    category: '精华',
+    source: 'MINIAPP',
+    createdAt: daysAgo(52),
+    paidAt: daysAgo(52),
+  },
+  {
+    id: 'o2',
+    orderNo: 'W2026100200456',
+    status: 'PAID',
+    totalAmountFen: 52800,
+    productName: '玻尿酸安瓶面膜 ×2 盒',
+    category: '面膜',
+    source: 'KF_SESSION',
+    createdAt: daysAgo(21),
+    paidAt: daysAgo(21),
+  },
+  {
+    id: 'o3',
+    orderNo: 'W2026101000789',
+    status: 'PENDING',
+    totalAmountFen: 26900,
+    productName: '氨基酸洁颜蜜',
+    category: '清洁',
+    source: 'MINIAPP',
+    createdAt: daysAgo(1),
+    paidAt: null,
+  },
+  {
+    id: 'o4',
+    orderNo: 'W2026101800032',
+    status: 'COMPLETED',
+    totalAmountFen: 0,
+    productName: null,
+    category: '礼品',
+    source: 'POINTS_REDEEM',
+    createdAt: daysAgo(5),
+    paidAt: daysAgo(5),
+  },
+];
+
+const profile: ProfileResponse = {
+  member: { userId: 'dev-member', corpId: 'dev-corp' },
+  external: { userName: '王艳', avatarUrl: null, isFollow: true },
+  contact: {
+    id: 'dev-contact',
+    nickname: '王艳',
+    avatarUrl: null,
+    intentLevel: 'HIGH',
+    status: 'ACTIVE',
+    profileSummary:
+      '32 岁敏感肌宝妈，长期回购精华类（偏好清爽质地），心理价位 300-500 元。' +
+      '对山椒素过敏（红线，推荐前必查禁忌）。补货周期约 45 天，上单 21 天前。' +
+      '在意正品与物流时效，3 月有过一次物流投诉；有 6 岁女儿，节日套装是好的切入点。' +
+      '沟通风格直爽，吃专业科普不吃硬广。',
+    profileUpdatedAt: daysAgo(0.2),
+    profileLocked: false,
+  },
+  tags,
+  memories,
+  orders,
+  stats: {
+    totalOrders: 7,
+    paidOrders: 6,
+    totalPaidAmountFen: 238000,
+    pointsBalance: 860,
+    firstOrderAt: daysAgo(300),
+    lastOrderAt: daysAgo(21),
+  },
+  recentMessages: [
+    { role: 'customer', content: '上次那个精华用完了，这次有活动吗？', createdAt: daysAgo(1) },
+    { role: 'assistant', content: '有的姐，这次会员日精华第二件半价～', createdAt: daysAgo(1) },
+    { role: 'customer', content: '我皮肤敏感，和上次那个成分一样吗', createdAt: daysAgo(1) },
+    { role: 'assistant', content: '一样的配方，无添加刺激成分，您放心～', createdAt: daysAgo(1) },
+    { role: 'note', content: '【销售粘贴】顾客在抖音私信问了孕妇能不能用', createdAt: daysAgo(2) },
+    { role: 'customer', content: '价格能不能再便宜点，别家好像更划算', createdAt: daysAgo(3) },
+    {
+      role: 'assistant',
+      content: '姐咱们是正品质检+过敏包退，这个别家给不了',
+      createdAt: daysAgo(3),
+    },
+  ],
+};
+
+const tasks: CopilotTaskBrief[] = [
+  {
+    id: 't1',
+    taskType: 'REPURCHASE',
+    taskLabel: '复购跟进',
+    title: '复购跟进 · 玻尿酸安瓶面膜 ×2 盒',
+    triggerAt: daysAgo(1),
+    orderNo: 'W2026100200456',
+    productName: '玻尿酸安瓶面膜',
+    totalAmountFen: 52800,
+    fulfilledAt: daysAgo(21),
+    suggestText:
+      '姐，您 10 月初囤的安瓶面膜差不多该见底了吧？这次会员日同款第二件半价，' +
+      '敏感肌温和配方您也用惯了，要不要趁活动补两盒？我帮您留两盒哈～',
+  },
+  {
+    id: 't2',
+    taskType: 'ESCALATION',
+    taskLabel: '转人工接待',
+    title: 'AI 转人工：价格异议 + 安全顾虑',
+    triggerAt: daysAgo(0.1),
+    escalationReason: '顾客连续追问孕妇可用性，触发安全红线',
+    summary: {
+      customerDemand: '怀孕 2 个月，问山椒素精华孕妇能不能继续用',
+      aiAnswered: '已建议暂停使用并承诺提供成分表，未做医学结论',
+      emotion: '焦虑，担心影响胎儿',
+      keyMemory: ['过敏原：对山椒素过敏', '敏感肌需先小样试用'],
+      suggestedAction: '发送官方成分检测报告 + 建议咨询产科医生，勿做医学承诺',
+    },
+  },
+];
+
+const products: ProductBrief[] = [
+  { id: 'p1', name: '山椒素修护精华 30ml', priceFen: 39900, slug: 'capsaicin-serum' },
+  { id: 'p2', name: '玻尿酸安瓶面膜（5 片装）', priceFen: 26400, slug: 'ha-mask' },
+  { id: 'p3', name: '氨基酸温和洁颜蜜', priceFen: 26900, slug: 'amino-cleanser' },
+  { id: 'p4', name: '神经酰胺屏障面霜 50g', priceFen: 45800, slug: 'ceramide-cream' },
+  { id: 'p5', name: '烟酰胺身体乳 200ml', priceFen: 15900, slug: 'nia-body-lotion' },
+];
+
+const productCard = (id: string, title: string): ProductCard => ({
+  appid: 'wx-dev-appid',
+  title,
+  imgUrl: ph(1, title),
+  page: 'pages/product/detail.html?id=' + id,
+});
+
+const couponTemplates: CouponTemplateBrief[] = [
+  {
+    id: 'ct1',
+    name: '老客专属 · 精华 50 元券',
+    validDays: 30,
+    totalCount: 100,
+    issuedCount: 63,
+    remaining: 37,
+    product: { id: 'p1', name: '山椒素修护精华 30ml', priceFen: 39900, coverImage: null },
+  },
+  {
+    id: 'ct2',
+    name: '会员日 · 面膜买一送一券',
+    validDays: 14,
+    totalCount: null,
+    issuedCount: 12,
+    remaining: null,
+    product: { id: 'p2', name: '玻尿酸安瓶面膜（5 片装）', priceFen: 26400, coverImage: null },
+  },
+];
+
+const materials: MaterialBrief[] = [
+  {
+    id: 'mt1',
+    title: '敏感肌换季维稳攻略（图文）',
+    channel: 'XHS',
+    contentType: 'IMAGE_TEXT',
+    imageCount: 4,
+    updatedAt: daysAgo(2),
+  },
+  {
+    id: 'mt2',
+    title: '山椒素精华成分党拆解（纯文案）',
+    channel: 'XHS',
+    contentType: 'TEXT',
+    imageCount: 0,
+    updatedAt: daysAgo(6),
+  },
+];
+
+const materialDetail = (id: string): MaterialDetail => ({
+  id,
+  title: materials[0].title,
+  channel: 'XHS',
+  contentType: 'IMAGE_TEXT',
+  titleOptions: [
+    '敏感肌换季烂脸？皮肤科闺蜜教我 3 步维稳',
+    '换季敏感肌自救指南｜第 2 步 90% 的人做错了',
+    '秋风一起脸就刺痛？这份维稳清单快收好',
+  ],
+  body:
+    '姐妹们，一到换季脸就开始闹脾气：泛红、刺痛、爆皮全来了😭\n' +
+    '作为 8 年敏感肌，我的维稳三步法分享给你们：\n' +
+    '1️⃣ 精简护肤：停掉所有功效型，只留温和清洁+修护保湿\n' +
+    '2️⃣ 屏障修护：选含神经酰胺的精华，睡前厚涂锁水\n' +
+    '3️⃣ 防晒不能停：物理防晒优先，出门戴帽子打伞\n' +
+    '坚持两周，脸真的会回来！评论区蹲你们的换季护肤难题👇',
+  hashtags: ['敏感肌', '换季护肤', '屏障修护', '护肤攻略', '干皮救星'],
+  publishNotes: '发布时间建议工作日 12:00 或 21:00；封面用第 1 张（泛红对比图点击率最高）。',
+  aiGenerated: true,
+  disclaimer: '成分表述已按知识库校对',
+  images: [1, 2, 3, 4].map((i) => ({
+    id: `img${i}`,
+    url: ph(i, i === 1 ? '封面 · 泛红对比' : '步骤 ' + (i - 1)),
+    caption: i === 1 ? '封面：换季泛红对比' : `维稳第 ${i - 1} 步`,
+  })),
+});
+
+/**
+ * mock 路由表：按去 query 的 path 匹配；未覆盖返回 undefined（http 层报错）
+ */
+export function devMock(path: string, body?: unknown): unknown {
+  const p = path.split('?')[0];
+  if (p === '/sidebar/profile') return profile;
+  if (p === '/sidebar/tasks') return tasks;
+  if (p === '/sidebar/profile/update') {
+    return {
+      summary: profile.contact.profileSummary,
+      profileUpdatedAt: new Date().toISOString(),
+      skippedReason: null,
+    };
+  }
+  if (p === '/sidebar/products') return products;
+  if (/^\/sidebar\/products\/[^/]+\/card$/.test(p)) {
+    const id = p.split('/')[3];
+    const prod = products.find((x) => x.id === id) ?? products[0];
+    return productCard(prod.id, prod.name);
+  }
+  if (p === '/sidebar/coupon-templates') return couponTemplates;
+  if (p === '/sidebar/coupons/issue') {
+    const t = couponTemplates.find((x) => x.id === (body as any)?.templateId) ?? couponTemplates[0];
+    const result: IssueCouponResult = {
+      couponId: 'dev-coupon-1',
+      tokenPrefix: 'DEV8F',
+      card: productCard(t.product.id, t.name),
+    };
+    return result;
+  }
+  if (p === '/sidebar/materials') return materials;
+  if (/^\/sidebar\/materials\/[^/]+$/.test(p)) return materialDetail(p.split('/')[3]);
+  if (/^\/sidebar\/tasks\/[^/]+\/followup$/.test(p)) {
+    return { suggestText: '姐，上次的面膜用得还顺吗？这周到货了一批新批次，老客户优先留～' };
+  }
+  if (/^\/sidebar\/tasks\/[^/]+\/complete$/.test(p)) return { status: 'DONE' };
+  if (p === '/sidebar/memories/save') {
+    const b = body as { type: MemoryBrief['type']; subject: string; content: string };
+    const mem: MemoryBrief = {
+      id: 'dev-m-' + Date.now(),
+      type: b.type,
+      subject: b.subject,
+      content: b.content,
+      confidence: 1,
+      status: 'ACTIVE',
+      locked: true,
+      updatedAt: new Date().toISOString(),
+    };
+    return mem;
+  }
+  if (/^\/sidebar\/memories\/[^/]+\/confirm$/.test(p)) return { status: 'ACTIVE' };
+  if (/^\/sidebar\/memories\/[^/]+\/delete$/.test(p)) return { status: 'RETIRED' };
+  if (p === '/sidebar/send/record')
+    return { id: 'dev-send-' + Date.now(), sentAt: new Date().toISOString() };
+  if (p === '/sidebar/jsapi-config') {
+    return {
+      appId: 'dev-corp',
+      agentid: 1,
+      timestamp: Date.now() / 1000,
+      nonceStr: 'dev',
+      signature: 'dev',
+      agentSignature: 'dev',
+    };
+  }
+  return undefined;
+}

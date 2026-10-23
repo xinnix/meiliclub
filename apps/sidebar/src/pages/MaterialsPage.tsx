@@ -70,75 +70,47 @@ export default function MaterialsPage({ token, wx }: { token: string; wx: WxAgen
           </button>
         </div>
         {detail.aiGenerated && (
-          <div className="task-card">
-            <div className="task-body">
-              ⚠️ 本物料由 AI 生成{detail.disclaimer ? `（${detail.disclaimer}）` : ''}
-              ，发布前请确认内容无误
-            </div>
+          <div className="notice notice-warn">
+            ⚠️ 本物料由 AI 生成{detail.disclaimer ? `（${detail.disclaimer}）` : ''}
+            ，发布前请确认内容无误
           </div>
         )}
 
-        <div className="task-card">
-          <div className="task-head">
-            <span className="task-title">图片（{images.length} 张，按序上传）</span>
+        <div className="mat-block">
+          <div className="mat-block-head">
+            <span>图片（{images.length} 张，按序上传）</span>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+          <div className="mat-grid">
             {images.map((img, i) => (
               <div
                 key={img.id}
-                style={{ position: 'relative', width: '31%' }}
+                className={`mat-thumb${i === 0 ? ' first' : ''}`}
                 onClick={() => void previewImages(i)}
               >
-                <img
-                  src={img.url}
-                  alt={img.caption ?? `卡片 ${i + 1}`}
-                  style={{
-                    width: '100%',
-                    display: 'block',
-                    borderRadius: 8,
-                    border: i === 0 ? '2px solid #0071E3' : '1px solid rgba(0,0,0,0.08)',
-                  }}
-                />
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 4,
-                    left: 4,
-                    background: i === 0 ? '#0071E3' : 'rgba(0,0,0,0.55)',
-                    color: '#fff',
-                    fontSize: 11,
-                    borderRadius: 8,
-                    padding: '1px 6px',
-                  }}
-                >
-                  {i + 1}
-                </span>
+                <img src={img.url} alt={img.caption ?? `卡片 ${i + 1}`} />
+                <span className="mat-index">{i + 1}</span>
               </div>
             ))}
-            {images.length === 0 && <div className="task-body">该物料无图片，直接复制文案发布</div>}
+            {images.length === 0 && <div className="empty">该物料无图片，直接复制文案发布</div>}
           </div>
-          <div className="strategy-actions">
-            <button className="mini primary" onClick={() => void previewImages(0)}>
-              逐张查看 / 长按保存
-            </button>
-          </div>
-          <div className="task-body" style={{ marginTop: 6, color: '#86868B' }}>
-            首图必须是第 1 张（封面钩子决定点击率），按序上传
-          </div>
+          {images.length > 0 && (
+            <div className="btn-row mat-actions">
+              <button className="mini primary" onClick={() => void previewImages(0)}>
+                逐张查看 / 长按保存
+              </button>
+            </div>
+          )}
+          <div className="mat-note">首图必须是第 1 张（封面钩子决定点击率），按序上传</div>
         </div>
 
         {titleOptions.length > 0 && (
-          <div className="task-card">
-            <div className="task-head">
-              <span className="task-title">标题（主推 + 备选）</span>
+          <div className="mat-block">
+            <div className="mat-block-head">
+              <span>标题（主推 + 备选）</span>
             </div>
             {titleOptions.map((t, i) => (
-              <div
-                key={i}
-                className="task-body"
-                style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}
-              >
-                <span style={{ flex: 1 }}>
+              <div key={i} className="mat-line">
+                <span className="grow">
                   {i === 0 ? '⭐ ' : ''}
                   {t}
                 </span>
@@ -154,23 +126,21 @@ export default function MaterialsPage({ token, wx }: { token: string; wx: WxAgen
         )}
 
         {body && (
-          <div className="task-card">
-            <div className="task-head">
-              <span className="task-title">正文（{body.length} 字）</span>
+          <div className="mat-block">
+            <div className="mat-block-head">
+              <span>正文（{body.length} 字）</span>
               <button className="mini primary" onClick={() => void copy(body, '正文')}>
                 复制正文
               </button>
             </div>
-            <div className="task-body" style={{ whiteSpace: 'pre-wrap' }}>
-              {body}
-            </div>
+            <div className="mat-pre">{body}</div>
           </div>
         )}
 
         {hashtags.length > 0 && (
-          <div className="task-card">
-            <div className="task-head">
-              <span className="task-title">话题标签（{hashtags.length} 个）</span>
+          <div className="mat-block">
+            <div className="mat-block-head">
+              <span>话题标签（{hashtags.length} 个）</span>
               <button
                 className="mini"
                 onClick={() => void copy(hashtags.map((h) => `#${h}`).join(' '), '标签')}
@@ -178,18 +148,16 @@ export default function MaterialsPage({ token, wx }: { token: string; wx: WxAgen
                 复制标签
               </button>
             </div>
-            <div className="task-body">{hashtags.map((h) => `#${h}`).join(' ')}</div>
+            <div className="mat-pre">{hashtags.map((h) => `#${h}`).join(' ')}</div>
           </div>
         )}
 
         {publishNotes && (
-          <div className="task-card">
-            <div className="task-head">
-              <span className="task-title">发布说明</span>
+          <div className="mat-block">
+            <div className="mat-block-head">
+              <span>发布说明</span>
             </div>
-            <div className="task-body" style={{ whiteSpace: 'pre-wrap' }}>
-              {publishNotes}
-            </div>
+            <div className="mat-pre">{publishNotes}</div>
           </div>
         )}
 
@@ -202,25 +170,18 @@ export default function MaterialsPage({ token, wx }: { token: string; wx: WxAgen
     <section className="section">
       <h3>我的物料</h3>
       {(materials ?? []).map((m) => (
-        <div
-          key={m.id}
-          className="task-card"
-          onClick={() => void openDetail(m.id)}
-          style={{ cursor: 'pointer' }}
-        >
-          <div className="task-head">
-            <span className="task-title">{m.title}</span>
+        <div key={m.id} className="mat-card" onClick={() => void openDetail(m.id)}>
+          <div className="mat-block-head mat-card-head">
+            <span>{m.title}</span>
             <span className="task-meta">{m.imageCount > 0 ? `${m.imageCount} 图` : '纯文案'}</span>
           </div>
-          <div className="task-body">
+          <div className="mat-note">
             {new Date(m.updatedAt).toLocaleString('zh-CN')} · 保存图片 + 复制文案，小红书手动发布
           </div>
         </div>
       ))}
       {materials !== null && materials.length === 0 && (
-        <div className="task-body" style={{ color: '#86868B' }}>
-          暂无派给你的物料。运营在管理后台派发后会收到企微通知。
-        </div>
+        <div className="empty">暂无派给你的物料。运营在管理后台派发后会收到企微通知。</div>
       )}
       {loading && <div className="status">加载中…</div>}
       {status && <div className="status">{status}</div>}

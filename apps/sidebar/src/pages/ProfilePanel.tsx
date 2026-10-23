@@ -9,12 +9,29 @@ import { useCopilotStream } from '../hooks/useCopilotStream';
 import { useWxAgent } from '../hooks/useWxAgent';
 
 const INTENT_LABEL: Record<string, string> = {
-  UNKNOWN: '未知',
-  LOW: '低',
-  MEDIUM: '中',
-  HIGH: '高',
-  CLOSING: '迫单',
+  UNKNOWN: '意向未知',
+  LOW: '低意向',
+  MEDIUM: '中意向',
+  HIGH: '高意向',
+  CLOSING: '迫单期',
 };
+
+/** 速览行：行为标签 + 累计金额/积分 + 距上次下单天数（接口已有、前端计算） */
+function quickLine(profile: ProfileResponse): string {
+  const parts: string[] = [];
+  const behavior = profile.tags.find((t) => t.source === 'BEHAVIOR');
+  if (behavior) parts.push(behavior.name);
+  const paidFen = profile.stats.totalPaidAmountFen;
+  parts.push(paidFen > 0 ? `累计 ¥${Math.round(paidFen / 100).toLocaleString()}` : '暂无成交');
+  if (profile.stats.pointsBalance > 0) parts.push(`积分 ${profile.stats.pointsBalance}`);
+  if (profile.stats.lastOrderAt) {
+    const days = Math.floor(
+      (Date.now() - new Date(profile.stats.lastOrderAt).getTime()) / 86_400_000,
+    );
+    parts.push(days <= 0 ? '今天下单' : `${days} 天前下单`);
+  }
+  return parts.join(' · ');
+}
 
 type TabKey = 'follow' | 'recommend' | 'customer';
 
@@ -139,28 +156,44 @@ export default function ProfilePanel({ token, onLogout }: Props) {
 
   return (
     <div className="panel">
-      <header className="contact-header">
-        <div className="avatar">
-          {profile.external?.avatarUrl ? (
-            <img src={profile.external.avatarUrl} alt="" />
-          ) : (
-            (profile.contact.nickname?.[0] ?? '客')
-          )}
-        </div>
-        <div className="meta">
-          <div className="name">
-            {profile.external?.userName ?? profile.contact.nickname ?? '未命名客户'}
+      {/* 客户速览条：头像 + 姓名/意向徽章 + 一行关键信号，3 秒看清「这人是谁」 */}
+      <header className="quickbar">
+        <div className="quickbar-main">
+          <div className="avatar">
+            {profile.external?.avatarUrl ? (
+              <img src={profile.external.avatarUrl} alt="" />
+            ) : (
+              (profile.contact.nickname?.[0] ?? '客')
+            )}
           </div>
-          <div className="sub">
-            意向度：{INTENT_LABEL[profile.contact.intentLevel] ?? profile.contact.intentLevel}
+          <div className="meta">
+            <div className="name-row">
+              <span className="name">
+                {profile.external?.userName ?? profile.contact.nickname ?? '未命名客户'}
+              </span>
+              <span className={`intent-badge intent-${profile.contact.intentLevel}`}>
+                {INTENT_LABEL[profile.contact.intentLevel] ?? profile.contact.intentLevel}
+              </span>
+            </div>
+            <div className="quick-line">{quickLine(profile)}</div>
           </div>
+          <button className="icon-btn" title="退出登录" onClick={onLogout}>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+              <line x1="12" y1="2" x2="12" y2="12" />
+            </svg>
+          </button>
         </div>
-        <button className="link" onClick={onLogout}>
-          退出
-        </button>
+        <TagChips tags={profile.tags} />
       </header>
-
-      <TagChips tags={profile.tags} />
 
       <nav className="tab-bar">
         {TABS.map((t) => (

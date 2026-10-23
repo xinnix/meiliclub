@@ -6,6 +6,7 @@ import {
   previewImage as sdkPreviewImage,
 } from '@wecom/jssdk';
 import { fetchJsapiConfig } from '../api/profile';
+import { DEV_TOKEN, DEV_EXTERNAL_USERID } from '../api/http';
 
 export interface WxAgent {
   ready: boolean;
@@ -55,12 +56,13 @@ function formatSdkError(e: unknown): string {
  * SDK 自动完成两级鉴权；getCurExternalContact 等 Promise 化接口注册后直接可用。
  */
 export function useWxAgent(token: string | null): WxAgent {
-  const [ready, setReady] = useState(false);
+  const isDev = token === DEV_TOKEN;
+  const [ready, setReady] = useState(isDev);
   const [error, setError] = useState<string | null>(null);
-  const [stage, setStage] = useState('idle');
+  const [stage, setStage] = useState(isDev ? 'dev-mock' : 'idle');
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || isDev) return;
     let cancelled = false;
 
     (async () => {
@@ -121,6 +123,7 @@ export function useWxAgent(token: string | null): WxAgent {
   }, [token, ready, stage]);
 
   const getCurExternalContact = useCallback(async () => {
+    if (token === DEV_TOKEN) return { userId: DEV_EXTERNAL_USERID };
     try {
       const r = await sdkGetCurExternalContact();
       if (r.userId) return { userId: r.userId };
@@ -128,7 +131,7 @@ export function useWxAgent(token: string | null): WxAgent {
     } catch (e: any) {
       throw new Error(formatSdkError(e));
     }
-  }, []);
+  }, [token]);
 
   const sendChatMessage = useCallback(
     async (message: {
@@ -136,6 +139,7 @@ export function useWxAgent(token: string | null): WxAgent {
       text?: { content: string };
       miniprogram?: { appid: string; title: string; imgUrl: string; page: string };
     }) => {
+      if (token === DEV_TOKEN) return { errMsg: 'dev:ok' };
       try {
         const r = await sdkSendChatMessage(message as any);
         if (r.errMsg?.includes('ok')) return { errMsg: r.errMsg };
@@ -144,18 +148,25 @@ export function useWxAgent(token: string | null): WxAgent {
         throw new Error(formatSdkError(e));
       }
     },
-    [],
+    [token],
   );
 
-  const previewImage = useCallback(async (params: { current?: string; urls: string[] }) => {
-    try {
-      const r = await sdkPreviewImage(params as any);
-      if (r.errMsg?.includes('ok')) return;
-      throw new Error(formatSdkError(r));
-    } catch (e: any) {
-      throw new Error(formatSdkError(e));
-    }
-  }, []);
+  const previewImage = useCallback(
+    async (params: { current?: string; urls: string[] }) => {
+      if (token === DEV_TOKEN) {
+        window.open(params.current, '_blank');
+        return;
+      }
+      try {
+        const r = await sdkPreviewImage(params as any);
+        if (r.errMsg?.includes('ok')) return;
+        throw new Error(formatSdkError(r));
+      } catch (e: any) {
+        throw new Error(formatSdkError(e));
+      }
+    },
+    [token],
+  );
 
   return { ready, error, stage, getCurExternalContact, sendChatMessage, previewImage };
 }

@@ -170,7 +170,7 @@ export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCu
 
   return (
     <section className="section">
-      <h3>待跟进</h3>
+      <h3>待跟进{tasks.length > 1 ? `（${tasks.length}）` : ''}</h3>
       {tasks.map((t) => {
         const days = daysAgo(t);
         return (

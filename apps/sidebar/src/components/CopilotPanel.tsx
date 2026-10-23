@@ -38,6 +38,8 @@ export default function CopilotPanel({
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [refOpen, setRefOpen] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
 
   /** 更新客户画像（原「生成标签」升级）：粘贴对话 → 强制重生成画像段落 */
@@ -119,19 +121,25 @@ export default function CopilotPanel({
           </button>
         </div>
 
-        <textarea
-          className="paste-box"
-          rows={3}
-          placeholder="可选：粘贴当前与客户的对话，AI 将据此判断意图并生成更贴的回复"
-          value={pasted}
-          onChange={(e) => setPasted(e.target.value)}
-        />
-
-        <div className="actions-row" style={{ marginBottom: 10 }}>
-          <button disabled={profileBusy || running} onClick={() => doUpdateProfile()}>
-            {profileBusy ? '分析中…' : '更新画像'}
+        {/* 次级工具行：粘贴对话（默认收起，多数场景直接生成）/ 更新画像 */}
+        <div className="copilot-tools">
+          <button className="link" onClick={() => setPasteOpen(!pasteOpen)}>
+            {pasteOpen ? '− 收起粘贴框' : '+ 粘贴客户对话（可选）'}
+          </button>
+          <button className="link" disabled={profileBusy || running} onClick={doUpdateProfile}>
+            {profileBusy ? '画像分析中…' : '更新画像'}
           </button>
         </div>
+
+        {pasteOpen && (
+          <textarea
+            className="paste-box"
+            rows={3}
+            placeholder="粘贴当前与客户的对话，AI 将据此判断意图并生成更贴的回复"
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+          />
+        )}
 
         {intent && (
           <div className="intent-bar">
@@ -178,12 +186,29 @@ export default function CopilotPanel({
 
         {references.length > 0 && (
           <div className="ref-block">
-            <div className="ref-title">参考来源</div>
-            {references.map((r) => (
-              <a key={r.url} href={r.url} target="_blank" rel="noreferrer" className="ref-link">
-                {r.title}
-              </a>
-            ))}
+            <button
+              className={`ref-toggle${refOpen ? ' open' : ''}`}
+              onClick={() => setRefOpen(!refOpen)}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+              参考来源（{references.length}）
+            </button>
+            {refOpen &&
+              references.map((r) => (
+                <a key={r.url} href={r.url} target="_blank" rel="noreferrer" className="ref-link">
+                  {r.title}
+                </a>
+              ))}
           </div>
         )}
 
