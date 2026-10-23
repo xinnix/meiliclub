@@ -9,7 +9,6 @@ import { authProvider, AuthProvider } from './shared/auth';
 import { LoginPage, SessionExpiredPage, NotFoundPage } from './modules/auth';
 import { AdminLayout } from './shared/layouts';
 import { AdminListPage, AdminDetailPage } from './modules/admin';
-import { UserListPage, UserDetailPage } from './modules/user';
 import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from './modules/wecom';
 import {
@@ -25,12 +24,12 @@ import { SystemHealthPage } from './modules/system';
 import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
 import { ExternalOrderListPage } from './modules/external-order';
 import {
-  ContactListPage,
   SessionListPage,
   SessionChatPage,
   KfAccountListPage,
   ContactMemoryListPage,
 } from './modules/kf';
+import { CustomerListPage } from './modules/customer';
 import { LandingStatsPage } from './modules/landing-stats';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
@@ -122,13 +121,12 @@ function AppContent() {
           },
         }}
         resources={[
-          { name: 'user', list: '/users' },
           { name: 'admin', list: '/admins' },
           { name: 'role', list: '/roles' },
           { name: 'wecom.config', list: '/wecom' },
           { name: 'wecom.message', list: '/wecom/messages' },
           { name: 'wecom.event', list: '/wecom/events' },
-          { name: 'wechatKf.contact', list: '/kf/contacts' },
+          { name: 'customer', list: '/customers' },
           { name: 'wechatKf.contactMemory', list: '/kf/memories' },
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
@@ -162,8 +160,6 @@ function AppContent() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="agent-chat" element={<AgentChatPage />} />
             <Route path="agent-tools" element={<AgentToolListPage />} />
-            <Route path="users" element={<UserListPage />} />
-            <Route path="users/:id" element={<UserDetailPage />} />
             <Route path="roles" element={<RoleListPage />} />
             <Route path="roles/:id" element={<RoleDetailPage />} />
             <Route path="admins" element={<AdminListPage />} />
@@ -171,7 +167,7 @@ function AppContent() {
             <Route path="wecom" element={<WecomConfigListPage />} />
             <Route path="wecom/messages" element={<WecomMessageListPage />} />
             <Route path="wecom/events" element={<WecomEventListPage />} />
-            <Route path="customers" element={<ContactListPage />} />
+            <Route path="customers" element={<CustomerListPage />} />
             <Route path="customer-tags" element={<CustomerTagsPage />} />
             <Route path="kf/memories" element={<ContactMemoryListPage />} />
             <Route path="points" element={<MemberPointsPage />} />

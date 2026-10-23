@@ -112,7 +112,7 @@ export function MemberPointsPage() {
   const searchUsers = async (keyword: string) => {
     setUserSearching(true);
     try {
-      const res = await trpcClient.user.getMany.query({ search: keyword, limit: 20 });
+      const res = await trpcClient.user.getMany.query({ where: { search: keyword }, limit: 20 });
       setUserOptions(res.items || []);
     } catch {
       // 搜索失败保留旧选项
