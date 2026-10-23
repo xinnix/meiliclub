@@ -4,7 +4,6 @@ import { Modal, Select, App as AntApp, Button, Tag, Alert, Input } from 'antd';
 import { TagsOutlined, UserSwitchOutlined, FileTextOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
-import { ContactStatusTag, IntentLevelTag } from '../../kf/components/SessionStateTag';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { useTrpcQuery, useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
 import { MergeStatusTag } from '../components/MergeStatusTag';
@@ -27,8 +26,6 @@ interface CustomerRow extends Record<string, unknown> {
   nickname?: string | null;
   avatarUrl?: string | null;
   phone?: string | null;
-  status?: string | null;
-  intentLevel?: string | null;
   paidAmountFen?: number | null;
   pointsBalance?: number | null;
   totalPaidFen?: number | null;
@@ -140,18 +137,6 @@ export const CustomerListPage = () => {
       render: (status: string) => <MergeStatusTag status={status} />,
     },
     {
-      title: '状态',
-      dataIndex: 'status',
-      width: 90,
-      render: (status: string) => (status ? <ContactStatusTag status={status} /> : '-'),
-    },
-    {
-      title: '意向度',
-      dataIndex: 'intentLevel',
-      width: 90,
-      render: (level: string) => (level ? <IntentLevelTag level={level} /> : '-'),
-    },
-    {
       title: '归属销售',
       dataIndex: 'ownerName',
       width: 110,
@@ -207,18 +192,11 @@ export const CustomerListPage = () => {
             ],
           },
           {
-            field: 'intentLevel',
+            field: 'ownerId',
             type: 'select',
-            placeholder: '意向度',
-            options: [
-              { value: 'UNKNOWN', label: '未知' },
-              { value: 'LOW', label: '低' },
-              { value: 'MEDIUM', label: '中' },
-              { value: 'HIGH', label: '高' },
-              { value: 'CLOSING', label: '临门' },
-            ],
+            placeholder: '归属销售',
+            resource: 'employee',
           },
-          { field: 'ownerId', type: 'select', placeholder: '归属销售', resource: 'employee' },
         ]}
         renderHeader={() => (
           <>

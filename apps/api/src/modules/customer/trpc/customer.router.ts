@@ -26,8 +26,6 @@ export interface CustomerAggRow {
   nickname: string | null;
   avatarUrl: string | null;
   phone: string | null;
-  status: string | null;
-  intentLevel: string | null;
   paidAmountFen: number | null;
   pointsBalance: number | null;
   totalPaidFen: number | null;
@@ -44,7 +42,6 @@ export interface CustomerAggRow {
 function buildAggCte(
   kw: string | null,
   mergeStatus: string | null,
-  intent: string | null,
   owner: string | null,
 ): Prisma.Sql {
   return Prisma.sql`
@@ -56,8 +53,6 @@ function buildAggCte(
       COALESCE(NULLIF(c.nickname, ''), u.nickname)      AS "nickname",
       COALESCE(c.avatar_url, u.avatar)                  AS "avatarUrl",
       COALESCE(NULLIF(c.phone, ''), u.phone)            AS "phone",
-      c.status::text                                    AS "status",
-      c.intent_level::text                              AS "intentLevel",
       c.paid_amount_fen                                 AS "paidAmountFen",
       u.points_balance                                  AS "pointsBalance",
       u.total_paid_fen                                  AS "totalPaidFen",
@@ -76,21 +71,19 @@ function buildAggCte(
         OR c.nickname ILIKE ${kw} OR c.phone ILIKE ${kw}
         OR c.union_id ILIKE ${kw} OR c.open_id ILIKE ${kw}
         OR u.nickname ILIKE ${kw} OR u.phone ILIKE ${kw} OR u.unionid ILIKE ${kw})
-      AND (${intent}::text IS NULL OR c.intent_level::text = ${intent})
       AND (${owner}::text IS NULL OR c.owner_employee_id = ${owner})
     UNION ALL
     SELECT
       'u_' || u.id, NULL, u.id, 'USER_ONLY',
       u.nickname, u.avatar, u.phone,
-      NULL::text, NULL::text, NULL::integer,
+      NULL::integer,
       u.points_balance, u.total_paid_fen,
       NULL::text, NULL::text, u."lastLoginAt", u."createdAt", NULL::text, NULL::timestamptz, NULL::jsonb
     FROM users u
     WHERE NOT EXISTS (SELECT 1 FROM contacts c WHERE c.user_id = u.id)
       AND ${mergeStatus} IS DISTINCT FROM 'MERGED'
       AND ${mergeStatus} IS DISTINCT FROM 'CONTACT_ONLY'
-      -- 意向度/归属是 Contact 侧维度，筛选它们时纯小程序用户无意义，整支排除
-      AND ${intent}::text IS NULL
+      -- 归属是 Contact 侧维度，筛选它时纯小程序用户无意义，整支排除
       AND ${owner}::text IS NULL
       AND (${kw}::text IS NULL
         OR u.nickname ILIKE ${kw} OR u.phone ILIKE ${kw}
@@ -106,19 +99,17 @@ export const customerRouter = router({
         limit: z.number().int().min(1).max(100).optional().default(20),
         keyword: z.string().trim().min(1).optional(),
         mergeStatus: z.enum(MERGE_STATUSES).optional(),
-        intentLevel: z.string().optional(),
         ownerId: z.string().optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
-      const { page, limit, mergeStatus, intentLevel, ownerId } = input;
+      const { page, limit, mergeStatus, ownerId } = input;
       // $queryRaw 不接受 undefined 参数，可选值统一转 null
       const kw = input.keyword ? `%${input.keyword}%` : null;
-      const intent = intentLevel ?? null;
       const owner = ownerId ?? null;
       const offset = (page - 1) * limit;
 
-      const cte = buildAggCte(kw, mergeStatus ?? null, intent, owner);
+      const cte = buildAggCte(kw, mergeStatus ?? null, owner);
 
       const items = await ctx.prisma.$queryRaw<CustomerAggRow[]>`
         WITH agg AS (${cte})
