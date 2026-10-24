@@ -1,6 +1,7 @@
 import { Space, Input, Select, DatePicker } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
-import { useList } from '@refinedev/core';
+import { useList, type CrudFilter } from '@refinedev/core';
+import type { Dayjs } from 'dayjs';
 import type { SearchFieldConfig, FilterFieldConfig } from './types';
 
 interface SearchBarProps {
@@ -77,7 +78,7 @@ export function SearchBar({
             <DatePicker.RangePicker
               key={field.field}
               placeholder={[field.placeholder || '开始日期', '结束日期']}
-              value={filterValues[field.field] as [unknown, unknown] | null}
+              value={filterValues[field.field] as [Dayjs, Dayjs] | null}
               onChange={(dates) => onFilterChange(field.field, dates)}
               style={{ width: field.width || 240 }}
             />
@@ -105,7 +106,7 @@ function DynamicSelectFilter({
   const { result } = useList<Record<string, unknown>>({
     resource: field.resource!,
     pagination: { pageSize: 100 },
-    filters: field.resourceFilter ? [field.resourceFilter] : [],
+    filters: field.resourceFilter ? [field.resourceFilter as CrudFilter] : [],
   });
 
   const data = result?.data || [];

@@ -57,11 +57,7 @@ export const RoleDetailPage = () => {
   const [loading, setLoading] = useState(false);
   const { message } = App.useApp();
 
-  const {
-    result,
-    isLoading,
-    query: roleQuery,
-  } = useOne<RoleDetail>({
+  const { result, query: roleQuery } = useOne<RoleDetail>({
     resource: 'role',
     id: id || '',
     queryOptions: {
@@ -71,8 +67,6 @@ export const RoleDetailPage = () => {
 
   const { result: usersResult, query: usersQuery } = useList<User>({
     resource: 'role',
-    id: id || '',
-    action: 'getUsers',
     pagination: { pageSize: 10 },
     queryOptions: {
       enabled: !!id && activeTab === 'users',
@@ -83,7 +77,8 @@ export const RoleDetailPage = () => {
   void deleteOne; // available for future delete operations
 
   const role = result;
-  const users = usersResult || [];
+  // refine v5 的 result 是数组或 {data,total} 的联合，防御两种形状
+  const users = Array.isArray(usersResult) ? usersResult : (usersResult?.data ?? []);
 
   useEffect(() => {
     if (role?.permissions) {
@@ -118,7 +113,7 @@ export const RoleDetailPage = () => {
     }
   };
 
-  if (isLoading) {
+  if (roleQuery.isLoading) {
     return <div style={{ padding: 24, textAlign: 'center' }}>加载中...</div>;
   }
 

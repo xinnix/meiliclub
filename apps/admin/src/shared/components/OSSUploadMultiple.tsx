@@ -84,7 +84,7 @@ export const OSSUploadMultiple: React.FC<OSSUploadMultipleProps> = ({
         {
           uid: file.uid,
           name: file.name,
-          status: 'done',
+          status: 'done' as const,
           url: result.url,
         },
       ];

@@ -150,11 +150,11 @@ function MetadataInput(props: {
   const display =
     props.value && typeof props.value === 'object'
       ? JSON.stringify(props.value, null, 2)
-      : props.value;
+      : ((props.value as string | undefined) ?? '');
   return (
     <Input.TextArea
-      {...props}
       value={display}
+      onChange={(e) => props.onChange?.(e.target.value)}
       rows={3}
       placeholder={'{"mainSku":"coffee-bean","recoSkus":["pour-kettle"]}'}
     />

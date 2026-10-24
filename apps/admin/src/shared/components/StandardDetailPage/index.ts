@@ -1,2 +1,2 @@
-export { StandardDetailPage } from './index';
+export { StandardDetailPage } from './StandardDetailPage';
 export * from './types';

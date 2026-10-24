@@ -106,20 +106,19 @@ function AppContent() {
       <Refine
         dataProvider={dataProvider}
         authProvider={authProvider}
+        notificationProvider={{
+          open: (params) => {
+            if (params.type === 'success') {
+              messageApi.success(params.message);
+            } else if (params.type === 'error') {
+              messageApi.error(params.message);
+            }
+          },
+          close: () => {},
+        }}
         options={{
           reactQuery: {
             clientConfig: queryClient,
-          },
-          notification: {
-            success: (msg: unknown) => {
-              if (typeof msg === 'string') {
-                messageApi.success(msg);
-              }
-            },
-            error: (msg: unknown) => {
-              const errorMsg = typeof msg === 'string' ? msg : '操作失败';
-              messageApi.error(errorMsg);
-            },
           },
         }}
         resources={[

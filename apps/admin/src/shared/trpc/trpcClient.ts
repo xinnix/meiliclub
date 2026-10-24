@@ -101,6 +101,9 @@ function handleUnauthorized(): void {
  * and redirects to the session expired page if refresh fails.
  */
 export const createTrpcClient = () => {
+  // AppRouter 桥接为 any（types/api.ts Known Issue）：createTRPCProxyClient<any>
+  // 会推出无法属性访问的 procedure 联合类型，这里统一放宽为弱类型记录，
+  // 业务侧 trpcClient.xxx.yyy.query() 形状保持不变（本就无类型校验）
   return createTRPCProxyClient<AppRouter>({
     links: [
       httpLink({
@@ -119,11 +122,13 @@ export const createTrpcClient = () => {
             if (response.status === 401) {
               // 🔥 如果是登录相关的请求返回 401，不要触发全局处理
               // 登录失败应该由 authProvider.login 处理，显示错误信息而不是跳转
+              // inputUrl 类型是 URL | RequestInfo，统一转字符串再做路径判断
+              const requestUrl = String(inputUrl);
               const isLoginRequest =
-                inputUrl.includes('auth.adminLogin') ||
-                inputUrl.includes('auth.login') ||
-                inputUrl.includes('auth.register') ||
-                inputUrl.includes('auth.wechatLogin');
+                requestUrl.includes('auth.adminLogin') ||
+                requestUrl.includes('auth.login') ||
+                requestUrl.includes('auth.register') ||
+                requestUrl.includes('auth.wechatLogin');
 
               if (isLoginRequest) {
                 console.log('[tRPC] 登录请求返回 401，不触发全局处理');
@@ -154,7 +159,7 @@ export const createTrpcClient = () => {
         },
       }),
     ],
-  });
+  }) as unknown as Record<string, any>;
 };
 
 // Singleton instance

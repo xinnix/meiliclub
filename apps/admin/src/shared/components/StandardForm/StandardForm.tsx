@@ -1,5 +1,5 @@
 import { Form, Input, InputNumber, Select, Switch, Checkbox, DatePicker } from 'antd';
-import { useList } from '@refinedev/core';
+import { useList, type CrudFilter } from '@refinedev/core';
 import { useWatch, type FormInstance } from 'antd/es/form/Form';
 import type { StandardFormProps, FieldDefinition } from './types';
 import { OSSUpload } from '../OSSUpload';
@@ -258,7 +258,7 @@ function DynamicSelect({ field, mode }: { field: FieldDefinition; mode?: 'multip
   const { result } = useList<Record<string, unknown>>({
     resource: field.resource!,
     pagination: { pageSize: 100 },
-    filters: field.resourceFilter ? [field.resourceFilter] : [],
+    filters: field.resourceFilter ? [field.resourceFilter as CrudFilter] : [],
   });
 
   const data = result?.data || [];

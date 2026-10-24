@@ -253,7 +253,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
           {
             key: 'tools',
             label: '工具白名单',
-            type: 'custom',
+            type: 'custom' as const,
             render: () => (
               <Form.Item
                 name="tools"
@@ -280,7 +280,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
           {
             key: 'loopParams',
             label: '循环预算',
-            type: 'custom',
+            type: 'custom' as const,
             render: () => (
               <Form.Item
                 name="loopParams"

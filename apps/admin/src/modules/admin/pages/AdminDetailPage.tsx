@@ -53,11 +53,7 @@ export const AdminDetailPage = () => {
   const [selectedRoleId, setSelectedRoleId] = useState<string | undefined>(undefined);
   const { message } = App.useApp();
 
-  const {
-    result: admin,
-    isLoading,
-    query: adminQuery,
-  } = useOne<AdminDetail>({
+  const { result: admin, query: adminQuery } = useOne<AdminDetail>({
     resource: 'admin',
     id: id!,
   });
@@ -97,7 +93,7 @@ export const AdminDetailPage = () => {
     }
   };
 
-  if (isLoading) {
+  if (adminQuery.isLoading) {
     return (
       <div
         style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}
