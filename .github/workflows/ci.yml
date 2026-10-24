@@ -34,7 +34,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Type Check
-        run: pnpm --filter @wesale/shared build && pnpm --filter @wesale/database generate && pnpm type-check
+        # generate 必须走 exec：database 包没有 generate script，
+        # `pnpm --filter @wesale/database generate` 会空转导致 Prisma client 缺失
+        run: pnpm --filter @wesale/shared build && pnpm --filter @wesale/database exec prisma generate && pnpm type-check
 
   lint:
     runs-on: ubuntu-latest
