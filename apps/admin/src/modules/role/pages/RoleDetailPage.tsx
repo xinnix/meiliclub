@@ -68,6 +68,11 @@ export const RoleDetailPage = () => {
   const { result: usersResult, query: usersQuery } = useList<User>({
     resource: 'role',
     pagination: { pageSize: 10 },
+    // 走 dataProvider 的 meta.method 自定义通道调 role.getUsers；
+    // roleId 借 filters 透传为 procedure input 的 id
+    // （通道额外发的 limit 会被 getUsers 的 zod schema strip，pageSize 用后端默认 10）
+    filters: [{ field: 'id', operator: 'eq', value: id || '' }],
+    meta: { method: 'getUsers' },
     queryOptions: {
       enabled: !!id && activeTab === 'users',
     },
