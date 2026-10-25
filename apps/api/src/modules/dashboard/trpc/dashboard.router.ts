@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { router, protectedProcedure } from '../../../trpc/trpc';
+import { router, protectedProcedure, permissionProcedure } from '../../../trpc/trpc';
 import {
   computeOverview,
   endOfToday,
   startOfToday,
 } from '../../agent-runtime/services/overview-agg';
+import { computeCopilotAnalytics } from '../copilot-analytics-agg';
 
 /**
  * 工作台聚合端点（admin 首页）。
@@ -75,6 +76,19 @@ export const dashboardRouter = router({
     const adopted = strategies.reduce((sum, s) => sum + s.adopted, 0);
     return { summary: { sent, adopted, rate: sent > 0 ? adopted / sent : 0 }, strategies };
   }),
+
+  /**
+   * 采纳率报表（北极星，admin「采纳率报表」页）。
+   * 动作口径（分母 = SendEvent 全部动作，含复制弱采纳），详见 copilot-analytics-agg.ts 头注释。
+   * 按销售细分含员工维度数据，挂独立权限点（对齐 llmusage 先例），不给无权限者看。
+   */
+  getCopilotAnalytics: permissionProcedure('copilotanalytics', 'read')
+    .input(
+      z.object({
+        days: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(30),
+      }),
+    )
+    .query(({ ctx, input }) => computeCopilotAnalytics(ctx.prisma, input.days)),
 
   /** 推荐话术最近发送流水（话术快照 + 采纳标记，供 admin 复盘） */
   listSendEvents: protectedProcedure
