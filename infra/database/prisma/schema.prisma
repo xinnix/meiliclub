@@ -21,6 +21,10 @@ model Admin {
   isActive      Boolean   @default(true)
   emailVerified DateTime?
   lastLoginAt   DateTime?
+  // 企微成员 userid：经营洞察智能机器人回调 from.userid → Admin 身份映射的绑定键
+  // （智能机器人以超管创建时回调为明文 userid；非超管为加密 open_userid）。
+  // 唯一约束用于反查；未绑定的成员无法使用机器人（工具查全店数据，无 per-user 隔离）。
+  wecomUserid   String?   @unique @map("wecom_userid")
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   deletedAt     DateTime?

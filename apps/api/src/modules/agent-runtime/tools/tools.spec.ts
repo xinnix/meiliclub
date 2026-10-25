@@ -73,12 +73,12 @@ describe('sales.tools', () => {
     const r = await registry.execute('query_sales_overview', { preset: '7d' }, CTX);
     expect(r.ok).toBe(true);
     const out = JSON.parse(r.content);
-    expect(out.range.preset).toBe('7d');
+    expect(out.range.expression).toBe('7d');
     expect(out.funnel.revenueYuan).toBe('0.00');
   });
 
   it('query_revenue_trend：revenue 指标带 source 排除兑换单；orders 指标不筛 source', async () => {
-    await registry.execute('query_revenue_trend', { days: 7, metric: 'revenue' }, CTX);
+    await registry.execute('query_revenue_trend', { preset: '7d', metric: 'revenue' }, CTX);
     expect(prisma.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -88,14 +88,18 @@ describe('sales.tools', () => {
       }),
     );
 
-    await registry.execute('query_revenue_trend', { days: 30, metric: 'orders' }, CTX);
+    await registry.execute('query_revenue_trend', { preset: '30d', metric: 'orders' }, CTX);
     const secondWhere = prisma.order.findMany.mock.calls[1][0].where;
     expect(secondWhere.source).toBeUndefined();
   });
 
   it('query_revenue_trend：金额元分双给', async () => {
     prisma.order.findMany.mockResolvedValue([{ createdAt: new Date(), totalAmountFen: 12990 }]);
-    const r = await registry.execute('query_revenue_trend', { days: 7, metric: 'revenue' }, CTX);
+    const r = await registry.execute(
+      'query_revenue_trend',
+      { preset: '7d', metric: 'revenue' },
+      CTX,
+    );
     const out = JSON.parse(r.content);
     expect(out.total).toEqual({ fen: 12990, yuan: '129.90' });
     // 订单落在今天的桶（本地时区日期键，跨月不错位）
@@ -127,6 +131,63 @@ describe('sales.tools', () => {
     expect(legacyWhere.status).toEqual({ in: ['PAID', 'SHIPPED', 'COMPLETED'] });
     expect(legacyWhere.productId).toEqual({ not: null });
     expect(legacyWhere.items).toEqual({ none: {} });
+  });
+
+  it('自定义区间（跨月）：startDate/endDate 穿透到 Prisma where 且含结束当天', async () => {
+    prisma.order.findMany.mockResolvedValue([]);
+    const r = await registry.execute(
+      'query_revenue_trend',
+      { startDate: '2026-06-01', endDate: '2026-06-30', metric: 'revenue' },
+      CTX,
+    );
+    expect(r.ok).toBe(true);
+    const out = JSON.parse(r.content);
+
+    // 30 天（6/1~6/30 含首尾）
+    expect(out.range.days).toBe(30);
+    expect(out.series).toHaveLength(30);
+    expect(out.series[0].date).toBe('2026-06-01');
+    expect(out.series[29].date).toBe('2026-06-30');
+
+    // where 边界：since=6/1 00:00，until=7/1 00:00（含 6/30 整天）
+    const where = prisma.order.findMany.mock.calls[0][0].where;
+    const since: Date = where.createdAt.gte;
+    const until: Date = where.createdAt.lt;
+    expect(since.getFullYear()).toBe(2026);
+    expect(since.getMonth()).toBe(5); // 6 月
+    expect(since.getDate()).toBe(1);
+    expect(until.getMonth()).toBe(6); // 7 月
+    expect(until.getDate()).toBe(1);
+  });
+
+  it('自定义区间：商品排行也支持（range 回显区间说明）', async () => {
+    prisma.orderItem.groupBy.mockResolvedValue([]);
+    prisma.order.groupBy.mockResolvedValue([]);
+    const r = await registry.execute(
+      'query_product_sales_rank',
+      { startDate: '2026-05-01', endDate: '2026-05-31' },
+      CTX,
+    );
+    expect(r.ok).toBe(true);
+    const out = JSON.parse(r.content);
+    expect(out.range.expression).toBe('2026-05-01~2026-05-31');
+    expect(out.range.label).toContain('31 天');
+  });
+
+  it('非法日期：工具返回 isError 而非抛断（LLM 可自纠）', async () => {
+    const r = await registry.execute(
+      'query_sales_overview',
+      { startDate: '2026-02-30', endDate: '2026-03-01' },
+      CTX,
+    );
+    expect(r.ok).toBe(false);
+    expect(r.content).toMatch(/YYYY-MM-DD/);
+  });
+
+  it('只给 startDate：明确报错要求配对（不静默兜底成 preset）', async () => {
+    const r = await registry.execute('query_sales_overview', { startDate: '2026-06-01' }, CTX);
+    expect(r.ok).toBe(false);
+    expect(r.content).toMatch(/同时提供/);
   });
 });
 

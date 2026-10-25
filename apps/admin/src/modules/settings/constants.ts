@@ -22,6 +22,8 @@ export const TAB_GROUPS: Record<string, string[]> = {
   base: ['base', 'storage'],
   wechat: ['miniapp', 'wepay', 'wecom', 'sidebar'],
   kf: ['kf'],
-  ai: ['llm', 'embedding', 'industry'],
-  business: ['points', 'lifecycle', 'profile'],
+  // aibot（企微智能机器人经营洞察）与 LLM/场景人设同属 AI 能力
+  ai: ['llm', 'embedding', 'industry', 'aibot'],
+  // content/campaign 此前漏登记，导致这两组参数在页面上无处可配
+  business: ['points', 'lifecycle', 'profile', 'content', 'campaign'],
 };

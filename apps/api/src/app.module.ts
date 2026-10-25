@@ -43,6 +43,7 @@ import { AgentTriggerModule } from './modules/agent-trigger/module';
 import { AgentPipelineModule } from './modules/agent-pipeline/module';
 import { CustomerModule } from './modules/customer/customer.module';
 import { CampaignModule } from './modules/campaign/campaign.module';
+import { AibotModule } from './modules/aibot/module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 import { FileStorageService } from './shared/services/file-storage.service';
@@ -110,6 +111,7 @@ import { EventModule } from './modules/event/module';
     AgentPipelineModule,
     CustomerModule,
     CampaignModule,
+    AibotModule,
   ],
   providers: [
     Reflector,

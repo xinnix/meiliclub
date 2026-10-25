@@ -71,6 +71,14 @@ export const AdminForm: React.FC<AdminFormProps> = ({
         <Input placeholder="请输入姓" />
       </Form.Item>
 
+      <Form.Item
+        name="wecomUserid"
+        label="企微成员 UserID"
+        extra="可选。绑定后可在企微直接向「经营洞察」机器人查经营数据（需同时具备「经营洞察助手」权限）。填企微通讯录里的成员账号，如 xinnix；留空 = 不绑定"
+      >
+        <Input placeholder="例如 xinnix" allowClear />
+      </Form.Item>
+
       <Form.Item name="roleIds" label="角色">
         <Select
           mode="multiple"

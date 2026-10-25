@@ -169,6 +169,8 @@ export const adminRouter = router({
           lastName: z.string().optional(),
           avatar: z.string().optional(),
           isActive: z.boolean().optional(),
+          // 企微成员 userid（经营洞察机器人身份映射；可空）
+          wecomUserid: z.string().max(64).optional(),
         }),
         include: z.any().optional(),
         select: z.any().optional(),
@@ -191,6 +193,18 @@ export const adminRouter = router({
         );
       }
 
+      // 企微 userid 唯一性（一个企微成员只能绑一个后台账号，否则机器人身份映射有歧义）
+      const wecomUserid = normalizeWecomUserid(data.wecomUserid);
+      if (wecomUserid) {
+        const bound = await ctx.prisma.admin.findUnique({ where: { wecomUserid } });
+        if (bound) {
+          throw new ConflictException(
+            `企微成员 ${wecomUserid} 已绑定其他账号`,
+            ErrorCodes.ADMIN_ALREADY_EXISTS,
+          );
+        }
+      }
+
       // Hash password
       const passwordHash = await bcrypt.hash(data.password, 10);
 
@@ -208,6 +222,7 @@ export const adminRouter = router({
           lastName: data.lastName,
           avatar: data.avatar,
           isActive: data.isActive ?? true,
+          wecomUserid,
           roles: viewerRole
             ? {
                 create: {
@@ -225,6 +240,7 @@ export const adminRouter = router({
           lastName: true,
           avatar: true,
           isActive: true,
+          wecomUserid: true,
           createdAt: true,
         },
         include: input.include,
@@ -245,6 +261,8 @@ export const adminRouter = router({
           lastName: z.string().optional(),
           avatar: z.string().optional(),
           isActive: z.boolean().optional(),
+          // 传空串 = 解绑；不传 = 不改
+          wecomUserid: z.string().max(64).optional(),
         }),
         include: z.any().optional(),
         select: z.any().optional(),
@@ -282,9 +300,31 @@ export const adminRouter = router({
         }
       }
 
+      // 企微 userid 唯一性：改绑到已被占用的 userid 直接拒绝（避免两个账号抢同一身份）
+      const nextWecomUserid =
+        data.wecomUserid !== undefined ? normalizeWecomUserid(data.wecomUserid) : undefined;
+      if (nextWecomUserid) {
+        const bound = await ctx.prisma.admin.findUnique({
+          where: { wecomUserid: nextWecomUserid },
+        });
+        if (bound && bound.id !== id) {
+          throw new ConflictException(
+            `企微成员 ${nextWecomUserid} 已绑定其他账号`,
+            ErrorCodes.ADMIN_ALREADY_EXISTS,
+          );
+        }
+      }
+
       const admin = await ctx.prisma.admin.update({
         where: { id },
-        data,
+        data: {
+          ...data,
+          // 传入 wecomUserid 时统一归一：空白串 → null（真解绑，写库生效）。
+          // ⚠️ 不能用 undefined —— Prisma 会忽略 undefined 字段，导致「清空输入框」解绑静默失效。
+          ...(data.wecomUserid !== undefined
+            ? { wecomUserid: normalizeWecomUserid(data.wecomUserid) ?? null }
+            : {}),
+        },
         select: input.select || {
           id: true,
           username: true,
@@ -292,6 +332,7 @@ export const adminRouter = router({
           firstName: true,
           lastName: true,
           avatar: true,
+          wecomUserid: true,
           updatedAt: true,
         },
         include: input.include,
@@ -615,3 +656,12 @@ export const adminRouter = router({
       return { success: true };
     }),
 });
+
+/**
+ * 企微 userid 归一：trim + 空串转 undefined（解绑）。
+ * 统一在写入口处理，避免「只输了空格」被当成有效绑定而占掉唯一索引。
+ */
+function normalizeWecomUserid(raw?: string | null): string | undefined {
+  const v = raw?.trim();
+  return v ? v : undefined;
+}

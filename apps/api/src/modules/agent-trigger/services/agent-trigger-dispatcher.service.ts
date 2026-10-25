@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import type { AgentTriggerAction, AgentTriggerSchedule } from '@wesale/shared';
 import type { Event } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -8,6 +8,7 @@ import { SettingsService } from '../../settings/settings.service';
 import { AgentTriggerRunnerService } from './agent-trigger-runner.service';
 import { computeNextRunAt } from './compute-next-run';
 import { EVENT_RECEIVED } from '../../event/services/event.service';
+import { AGENT_RUN_SUCCEEDED, type AgentRunSucceededPayload } from './agent-run-events';
 
 /** dispatcher 消费的触发器最小形状（runTrigger 内复查完整行） */
 interface DueTrigger {
@@ -29,9 +30,25 @@ export class AgentTriggerDispatcherService {
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly runner: AgentTriggerRunnerService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  @Cron('0 * * * *')
+  /**
+   * 定时扫表：**每 5 分钟**（原为每小时整点）。
+   *
+   * 为什么加密到 5 分钟：
+   * 1. 原 `0 * * * *` 只有每小时 1 次机会——API 若在 08:55 重启未及时就绪、
+   *    或 09:00~10:00 之间宕机，当次 Cron 直接丢失，日报要等一整天。
+   * 2. 边界抖动：`nextRunAt lte now` 在整点前后毫秒级差异下可能错过，
+   *    下一小时才补。
+   *
+   * 安全性：多扫不会重复执行——runTrigger 的 CAS
+   * （`updateMany where nextRunAt=<读值>`）保证只有一个执行者能推进水位，
+   * 其余 count===0 静默跳过（与 AgentPipeline.version 乐观锁同型）。
+   * 触发时刻本身仍由 computeNextRunAt 精确控制（如 09:00），
+   * 扫表频率只影响「最多迟到多久」——从 ≤60 分钟降到 ≤5 分钟。
+   */
+  @Cron('*/5 * * * *')
   async dispatch(): Promise<void> {
     if (this.settings.get('AGENT_TRIGGER_ENABLED') !== 'true') return;
     const now = new Date();
@@ -129,6 +146,15 @@ export class AgentTriggerDispatcherService {
         },
       });
       this.logger.log(`触发器执行成功: ${trigger.name} (${trigger.action})`);
+      // 广播「run 成功 + 产出」（不带任何发送凭证）：经营日报等下游消费者自行决定是否推送。
+      // 本类不 import 任何发送通道，依赖图红线（PRD P1）不破。
+      this.eventEmitter.emit(AGENT_RUN_SUCCEEDED, {
+        runId,
+        triggerId: trigger.id ?? null,
+        triggerName: trigger.name,
+        action: trigger.action,
+        output,
+      } satisfies AgentRunSucceededPayload);
     } catch (err: any) {
       await this.prisma.agentRun
         .update({

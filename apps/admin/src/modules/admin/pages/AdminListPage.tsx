@@ -46,6 +46,8 @@ interface AdminRecord {
   avatar?: string;
   isActive: boolean;
   emailVerified?: boolean;
+  /** 企微成员 userid：经营洞察机器人的身份绑定键（未绑定为空） */
+  wecomUserid?: string | null;
   lastLoginAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -317,6 +319,13 @@ export const AdminListPage = () => {
         const name = [record.lastName, record.firstName].filter(Boolean).join('');
         return name || '-';
       },
+    },
+    {
+      title: '企微成员',
+      dataIndex: 'wecomUserid',
+      width: 140,
+      render: (v: string | null) =>
+        v ? <Tag color="green">{v}</Tag> : <span style={{ color: '#bbb' }}>未绑定</span>,
     },
     {
       title: '角色',

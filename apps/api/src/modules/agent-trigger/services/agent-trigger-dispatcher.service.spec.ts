@@ -49,9 +49,10 @@ function makeDispatcher(overrides: Record<string, any> = {}) {
   };
   const settings: any = { get: vi.fn((k: string) => overrides.settings?.[k]) };
   const runner: any = { execute: vi.fn().mockResolvedValue({ created: 1 }) };
-  const dispatcher = new AgentTriggerDispatcherService(prisma, settings, runner);
+  const eventEmitter: any = { emit: vi.fn() };
+  const dispatcher = new AgentTriggerDispatcherService(prisma, settings, runner, eventEmitter);
   (dispatcher as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  return { dispatcher, prisma, settings, runner };
+  return { dispatcher, prisma, settings, runner, eventEmitter };
 }
 
 describe('AgentTriggerDispatcherService', () => {
@@ -290,5 +291,49 @@ describe('AgentTriggerRunnerService', () => {
     )) as any;
     expect(out2.narrative).toBeNull();
     expect(out2.metrics).toBeTruthy();
+  });
+});
+
+/**
+ * 扫表频率提高后（每小时 → 每 5 分钟）的核心安全保证：
+ * 同一到点触发器被连续多次扫到，CAS 只能让一个执行者推进水位，其余静默跳过。
+ * 这条保证是「提高频率」的前提，破坏它就会重复建日报任务/重复推日报。
+ */
+describe('高频扫表下的幂等（CAS 守卫）', () => {
+  it('同一触发器被扫到两次，只执行一次（第二次 CAS count=0）', async () => {
+    const nextRunAt = new Date('2026-10-12T02:00:00Z');
+    const prisma: any = {
+      agentTrigger: {
+        // 两次扫表都扫到同一行（模拟 5 分钟内多次 Cron 命中）
+        findMany: vi.fn().mockResolvedValue([{ id: 't1', nextRunAt, schedule: 'DAILY_09' }]),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 't1',
+          name: '经营日报',
+          action: 'SUMMARY_REPORT',
+          schedule: 'DAILY_09',
+          params: {},
+        }),
+        // 首次抢占成功，第二次被前一次推进了水位 → count=0
+        updateMany: vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      agentRun: {
+        create: vi.fn().mockResolvedValue({ id: 'run_1' }),
+        update: vi.fn().mockResolvedValue({}),
+      },
+    };
+    const settings: any = { get: vi.fn(() => 'true') };
+    const runner: any = { execute: vi.fn().mockResolvedValue({ ok: true }) };
+    const eventEmitter: any = { emit: vi.fn() };
+    const dispatcher = new AgentTriggerDispatcherService(prisma, settings, runner, eventEmitter);
+    (dispatcher as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
+
+    await dispatcher.dispatch(); // 第一次：抢占成功 → 执行
+    await dispatcher.dispatch(); // 第二次：CAS 失败 → 跳过
+
+    expect(runner.execute).toHaveBeenCalledTimes(1);
+    expect(prisma.agentRun.create).toHaveBeenCalledTimes(1);
+    // 成功广播也只发一次（防重复推日报）
+    expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
   });
 });

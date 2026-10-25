@@ -33,6 +33,7 @@
     "@trpc/server": "^11.8.1",
     "@wesale/database": "workspace:*",
     "@wesale/shared": "workspace:*",
+    "aibot-node-sdk": "1.0.3",
     "ali-oss": "^6.23.0",
     "axios": "^1.13.2",
     "bcryptjs": "^2.4.3",
