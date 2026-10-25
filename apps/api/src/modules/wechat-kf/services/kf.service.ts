@@ -757,6 +757,13 @@ export class WechatKfService implements OnModuleDestroy {
 
       // 3-4. 会话引擎：知识检索 → 工具循环/单次生成（三级降级链）→ 状态机校验 → 合规判定
       // （通道无关内核，零对外 I/O；发送/落库/回写仍在下方通道动作层）
+      // C2-1 接续：消费「回收提示语未送达」标记，注入本轮生成（读后即删；TTL 1h 兜底）
+      const reclaimNotice = await this.redisService
+        .get<string>(`kf:reclaim:notice:${sessionKey}`)
+        .catch(() => null);
+      if (reclaimNotice) {
+        await this.redisService.del(`kf:reclaim:notice:${sessionKey}`).catch(() => undefined);
+      }
       const memorySection = this.contactMemory.formatForPrompt(session.contact?.memories ?? []);
       const turn = await this.engineRef.execute({
         sceneKey: 'kf_reception',
@@ -768,6 +775,9 @@ export class WechatKfService implements OnModuleDestroy {
         salesCardAlreadySent,
         profileSummary: session.contact?.profileSummary ?? undefined,
         memorySection: memorySection || undefined,
+        extraContext: reclaimNotice
+          ? `## 接续说明（系统提示）\n顾客刚经历人工接待超时未响应、已自动收回由你接待：回复开头先自然致歉并告知「专属顾问暂时不在线，我先继续为您服务」，再回应顾客本次消息（参考话术：${reclaimNotice}）`
+          : undefined,
         toolsEnabled,
         identity,
         trace,
@@ -1136,14 +1146,20 @@ export class WechatKfService implements OnModuleDestroy {
 
     // 提示语凭接单响应的 msg_code 走事件消息（state=3 下普通 send_msg 受会话状态约束，
     // msg_code 是转接/接单场景的可靠凭证，与 escalation 同模式）；发完落库审计，随后结束会话
+    const reclaimReply =
+      this.settings.get('KF_RECLAIM_REPLY') ??
+      '您的专属顾问暂时不在线，我先继续为您服务～如需人工随时告诉我';
     if (transCode) {
-      const reply =
-        this.settings.get('KF_RECLAIM_REPLY') ??
-        '您的专属顾问暂时不在线，我先继续为您服务～如需人工随时告诉我';
       await this.kfApiService
-        .sendMsgOnEvent(transCode, reply)
-        .catch((err: any) => this.logger.warn(`回收提示语发送失败（不阻断）: ${err.message}`));
-
+        .sendMsgOnEvent(transCode, reclaimReply)
+        .then(() => undefined)
+        .catch(async (err: any) => {
+          this.logger.warn(`回收提示语发送失败（不阻断）: ${err.message}`);
+          // 提示语未确认送达 → 交由回收后首条 AI 回复接续（C2-1 兜底）
+          await this.redisService
+            .set(`kf:reclaim:notice:${sessionKey}`, reclaimReply, 60 * 60 * 1000)
+            .catch(() => undefined);
+        });
       await this.prisma.conversationMessage
         .create({
           data: {
@@ -1151,13 +1167,22 @@ export class WechatKfService implements OnModuleDestroy {
             role: 'assistant',
             type: 'TEXT',
             origin: 'SERVICER',
-            content: reply,
+            content: reclaimReply,
             openKfId,
             externalUserId,
             sendTime: new Date(),
             internalNote: `human_idle_reclaim: idleMinutes=${Math.floor(idleMs / 60_000)}`,
           },
         })
+        .catch(() => undefined);
+    } else {
+      // C2-1：接单响应无 msg_code（典型：接单成员===当前 servicer，3→3 同人企微视为无变化），
+      // state=3 下普通 send_msg 又被拒（95018）→ 即时提示语不可达，交由回收后首条 AI 回复接续
+      this.logger.warn(
+        `回收提示语跳过（接单响应无 msg_code，多为同人接单）: externalUserId=${externalUserId}, servicer=${cardUserid}，已转交 AI 下条回复接续`,
+      );
+      await this.redisService
+        .set(`kf:reclaim:notice:${sessionKey}`, reclaimReply, 60 * 60 * 1000)
         .catch(() => undefined);
     }
 

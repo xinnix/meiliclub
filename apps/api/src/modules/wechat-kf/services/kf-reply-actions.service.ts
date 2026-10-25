@@ -39,10 +39,10 @@ export class KfReplyActionsService {
 
   /**
    * 知识库参考合入主回复（单条下发）：LLM 回抄的 URL 只认本轮检索命中条目的 sourceUrl
-   * （精确匹配，防编造），有链接拼「《标题》 URL」（微信文本内 URL 自动可点击）；
-   * 没有链接可发（条目未填 sourceUrl / LLM 漏抄 / URL 被白名单拒绝）但命中了知识时，
-   * 兜底拼来源标注（标题取条目 title，服务端权威）。拼接后超企微 text 2048 字节上限则
-   * 放弃参考保发送（宁丢参考不可发送失败）。
+   * （精确匹配，防编造），有链接拼「《标题》 URL」（微信文本内 URL 自动可点击）。
+   * LLM 未挑选或挑选被白名单拒绝时一律不附来源（A2-4：检索命中≠回复依据知识，
+   * 工具查询等场景误附不相关来源反而伤信任——宁少附不误附）。拼接后超企微 text
+   * 2048 字节上限则放弃参考保发送（宁丢参考不可发送失败）。
    */
   appendKnowledgeReferences(
     reply: string,
@@ -55,17 +55,10 @@ export class KfReplyActionsService {
       hits.filter((h) => h.sourceUrl).map((h) => [h.sourceUrl as string, h]),
     );
     const picked = [...new Set(references ?? [])].filter((u) => whitelist.has(u)).slice(0, 2);
-    let merged: string;
-    if (picked.length > 0) {
-      merged = `${reply}\n\n📎 参考来源：${picked
-        .map((url) => `《${whitelist.get(url)!.title}》 ${url}`)
-        .join('\n')}`;
-    } else {
-      merged = `${reply}\n\n📎 参考来源：${hits
-        .slice(0, 2)
-        .map((h) => `《${h.title}》`)
-        .join('、')}`;
-    }
+    if (picked.length === 0) return reply;
+    const merged = `${reply}\n\n📎 参考来源：${picked
+      .map((url) => `《${whitelist.get(url)!.title}》 ${url}`)
+      .join('\n')}`;
     // 企微客服 text content 上限 2048 字节（UTF-8），超限放弃参考保主回复送达
     if (Buffer.byteLength(merged, 'utf8') > 2048) return reply;
     return merged;

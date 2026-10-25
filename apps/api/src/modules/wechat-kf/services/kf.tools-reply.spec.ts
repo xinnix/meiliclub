@@ -114,7 +114,11 @@ function createService(
     kfApiService as any,
     settings as any,
     prisma as any,
-    null as any, // redisService
+    {
+      get: vi.fn().mockResolvedValue(null),
+      del: vi.fn().mockResolvedValue(undefined),
+      set: vi.fn().mockResolvedValue(undefined),
+    } as any, // redisService（C2-1 回收接续标记）
     null as any, // contactWayService
     escalationRouter as any,
     orderService as any,
@@ -130,7 +134,11 @@ function createService(
     kfApiService as any,
     settings as any,
     prisma as any,
-    null as any, // redisService
+    {
+      get: vi.fn().mockResolvedValue(null),
+      del: vi.fn().mockResolvedValue(undefined),
+      set: vi.fn().mockResolvedValue(undefined),
+    } as any, // redisService（C2-1 回收接续标记）
     salesLlmService as any,
     knowledge as any,
     kfIntentService as any,
@@ -219,7 +227,7 @@ describe('executeAutoReply 工具循环接线', () => {
     expect(sent).not.toContain('https://s.example/c');
   });
 
-  it('检索无命中（白名单空）→ LLM 回抄的 URL 全部过滤，回退标题标注', async () => {
+  it('检索无命中（白名单空）→ LLM 回抄的 URL 全部过滤，不附来源（A2-4：宁少附不误附）', async () => {
     const { service, kfApiService } = createService({
       knowledgeHits: [{ nodeType: 'POLICY', title: 'A', content: '', score: 1 }], // 无 sourceUrl
       llmReferences: ['https://s.example/a'],
@@ -227,7 +235,7 @@ describe('executeAutoReply 工具循环接线', () => {
     await (service as any).executeAutoReply('wk', 'wo');
     const sent = kfApiService.sendText.mock.calls[0][2];
     expect(sent).not.toContain('https://s.example/a');
-    expect(sent).toContain('《A》');
+    expect(sent).not.toContain('📎 参考来源');
   });
 
   it('主回复 internalNote 记录 toolTrace 审计', async () => {

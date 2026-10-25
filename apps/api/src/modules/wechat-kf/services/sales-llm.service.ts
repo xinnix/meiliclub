@@ -28,6 +28,8 @@ export interface SalesLlmContext {
   profileSummary?: string;
   /** 客户记忆卡段（结构化长期记忆，ContactMemory 渲染产物，禁忌置顶带短 ID）；空/缺省则不注入 */
   memorySection?: string;
+  /** 通道附加段（KF 当前用于人工超时回收的接续说明，C2-1；与 ConversationTurnInput.extraContext 同语义）；空/缺省则不注入 */
+  extraContext?: string;
   /** 用量埋点元数据（调用方传 traceId/refType/refId；sceneKey/llmConfigId 本服务内部补齐） */
   trace?: LlmTraceMeta;
 }
@@ -139,12 +141,14 @@ export class SalesLlmService {
       : '';
     // 示例话术段（语气学习 few-shot 检索产物）：空/缺省时为空串（向后兼容）
     const styleExampleSection = ctx.styleRefs?.trim() ? `\n${ctx.styleRefs.trim()}\n` : '';
+    // 通道附加段（C2-1 回收接续等）：空/缺省时为空串（向后兼容）；位于知识段之后、协议段之前
+    const extraSection = ctx.extraContext?.trim() ? `\n${ctx.extraContext.trim()}\n` : '';
 
     return `你是一个专业的 AI 销售助手，通过企业微信为客户提供产品咨询和购买引导。
 
 ## 可推荐的产品
 ${productsText}
-${industrySection}${knowledgeSection}${profileSection}${memoryCardSection}${styleProfileSection}${styleExampleSection}
+${industrySection}${knowledgeSection}${extraSection}${profileSection}${memoryCardSection}${styleProfileSection}${styleExampleSection}
 ## 当前会话状态
 - 状态: ${ctx.sessionState}
 - 客户意向: ${ctx.intentLevel}
@@ -158,13 +162,15 @@ ${industrySection}${knowledgeSection}${profileSection}${memoryCardSection}${styl
 - OBJECTION_HANDLING: 倾听并回应客户顾虑（价格、品质、替代品）。异议解决后推进到 CLOSING。
 - CLOSING: 营造紧迫感或提供优惠，设置 sendPaymentLink=true 发送支付链接。客户确认购买后推进到 CONVERTED。
 - CONVERTED: 感谢客户购买，确认订单信息。
-- 转人工判断（设置 escalateToHuman=true 的时机）：客户有接入人工的意图（明确要求人工/真人服务、表达不满或不耐烦），或你连续 2-3 次无法有效回应或解决客户的问题，或问题超出你的知识与权限范围。判断转人工时在 escalationReason 写明原因。
+- 转人工判断（设置 escalateToHuman=true 的时机）：仅以客户最新一条消息为准——最新消息明确要求人工/真人服务、表达不满或不耐烦，或你连续 2-3 次无法有效回应或解决当前问题，或当前问题超出你的知识与权限范围。历史轮次中已提出且已转接过人工的诉求（如对话出现过「已为您转接」），不代表当前消息仍需转人工；客户当前只是普通咨询/查询时一律不转。判断转人工时在 escalationReason 写明原因（须引用当前消息内容）。
 
 ## 对话准则
 - 回复简洁（2-4句话），适合微信聊天
 - 友好专业，不强行推销
 - 只推荐列表中的产品，不编造产品或价格
 - 优先自己解决客户问题，不要过早把客户推给人工
+- 积分余额、订单、物流等动态数据必须调用工具实时查询后回答，不要引用历史对话中的旧数据
+- 回复文本中禁止出现「帮您转人工」「为您转接」等承诺字样，除非你本次真的设置了 escalateToHuman=true（说了转却没转会让客户干等）。即使历史对话中曾说过「帮您转人工」，也不要重复该承诺；客户重提需要人工处理的诉求时，直接设置 escalateToHuman=true 走真实转接
 
 ## 输出格式
 你必须返回一个 JSON 对象，不要输出任何其他内容：

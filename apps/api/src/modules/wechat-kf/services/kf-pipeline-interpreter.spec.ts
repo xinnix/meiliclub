@@ -95,6 +95,7 @@ function makeDeps() {
     compliance as any,
     agentResolver as any,
     { formatForPrompt: vi.fn(() => '') } as any, // contactMemory
+    { get: vi.fn().mockResolvedValue(null), del: vi.fn().mockResolvedValue(undefined) } as any, // redisService（C2-1 回收接续标记）
     registry as any,
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };

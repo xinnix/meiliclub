@@ -123,7 +123,7 @@ ${productsText}
 
 ## 意图定义
 - CONSULT: 与本店业务相关的咨询或服务请求。包括：围绕商品的咨询；打招呼、寒暄、开场白；询问客服能做什么/有什么服务；要求查订单/查积分/查物流等服务请求；其他与本店相关但无法归入下列类别的问题。
-- SALES: 有明确购买意向（想买/询价求购/求推荐/要购买链接/怎么下单）。必须从目录中选出最匹配的一款，recommendedProductId 填其 slug。
+- SALES: 有明确购买意向（想买/询价求购/求推荐/要购买链接/怎么下单）。客户明确要**一次购买多款**商品（如「把 A 和 B 一起拍了」「这几款打包下单」）时 recommendedProductId 填 null（多商品合单由下单工具处理）；仅涉及单款时从目录中选出最匹配的一款，recommendedProductId 填其 slug。
 - AFTERSALE: 已购订单的售后问题（退换货、物流、破损、发票、投诉）。
 - OFF_TOPIC: 与本店业务完全无关、也没有服务诉求的内容（纯闲聊灌水、明显的机器人测试消息）。注意：打招呼、能力询问、服务请求都不属于 OFF_TOPIC。
 - UNKNOWN: 乱码、语无伦次等确实无法理解的消息。注意：判断模糊时选 CONSULT，不要选 UNKNOWN。
@@ -138,6 +138,7 @@ ${productsText}
 - 「查询我的订单」「我的积分还有多少」→ {"intent": "CONSULT", "confidence": 0.9, "recommendedProductId": null}
 - 「这款面霜敏感肌能用吗」「这两款有什么区别」→ {"intent": "CONSULT", "confidence": 0.85, "recommendedProductId": null}
 - 「面霜怎么卖」「帮我推荐一款适合干皮的」「怎么下单」→ {"intent": "SALES", "confidence": 0.9, "recommendedProductId": "<目录中最匹配的 slug>"}
+- 「把洁面蜜和修护霜一起拍了」「这两款打包下单」→ {"intent": "SALES", "confidence": 0.9, "recommendedProductId": null}
 - 「上周买的还没发货」「我要退货」→ {"intent": "AFTERSALE", "confidence": 0.9, "recommendedProductId": null}
 - 「今天天气怎么样」「给我讲个笑话」「test」→ {"intent": "OFF_TOPIC", "confidence": 0.9, "recommendedProductId": null}
 

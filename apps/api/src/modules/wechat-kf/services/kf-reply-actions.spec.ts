@@ -89,12 +89,11 @@ describe('KfReplyActionsService.appendKnowledgeReferences', () => {
       },
       { nodeType: 'RECO', title: '晒后修护组合', content: 'c3', sourceUrl: null, score: 0.7 },
     ];
-    expect(service.appendKnowledgeReferences('回复', hits, [])).toBe(
-      '回复\n\n📎 参考来源：《孕期哺乳期能用吗》、《神经酰胺屏障修护霜》',
-    );
+    // A2-4 新语义：LLM 未挑选（回复不基于知识）→ 不附来源，防工具查询等场景误附不相关条目
+    expect(service.appendKnowledgeReferences('回复', hits, [])).toBe('回复');
   });
 
-  it('回抄 URL 不在白名单（编造/改写）→ 拒拼链接，回退标题标注', () => {
+  it('回抄 URL 不在白名单（编造/改写）→ 拒绝采纳，不附来源', () => {
     const { service } = makeService();
     const hits = [
       {
@@ -106,7 +105,7 @@ describe('KfReplyActionsService.appendKnowledgeReferences', () => {
       },
     ];
     expect(service.appendKnowledgeReferences('回复', hits, ['https://evil.example/fake'])).toBe(
-      '回复\n\n📎 参考来源：《退换货口径》',
+      '回复',
     );
   });
 

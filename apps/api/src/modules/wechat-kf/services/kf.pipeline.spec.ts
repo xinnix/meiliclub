@@ -144,6 +144,7 @@ function createService(
     compliance as any,
     { resolve: vi.fn().mockResolvedValue({ toolAllowlist: null }) } as any,
     { formatForPrompt: vi.fn(() => '') } as any, // contactMemory
+    { get: vi.fn().mockResolvedValue(null), del: vi.fn().mockResolvedValue(undefined) } as any, // redisService（C2-1 回收接续标记）
     { execute: vi.fn() } as any,
   );
   (interpreter as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -157,7 +158,11 @@ function createService(
     kfApiService as any,
     settings as any,
     prisma,
-    null as any, // redisService
+    {
+      get: vi.fn().mockResolvedValue(null),
+      del: vi.fn().mockResolvedValue(undefined),
+      set: vi.fn().mockResolvedValue(undefined),
+    } as any, // redisService（C2-1 回收接续标记）
     salesLlmService as any,
     knowledge as any,
     kfIntentService as any,

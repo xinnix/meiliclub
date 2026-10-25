@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { KfPipelineDoc, KfPipelineStep, KfPathStep, PipelineTextSource } from '@wesale/shared';
 import { KfPipelineDocSchema } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { RedisService } from '../../../shared/services/redis.service';
 import { SettingsService } from '../../settings/settings.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { Inject } from '@nestjs/common';
@@ -79,6 +80,7 @@ export class KfPipelineInterpreter {
     private readonly compliance: KfComplianceService,
     private readonly agentResolver: AgentResolverService,
     private readonly contactMemory: ContactMemoryService,
+    private readonly redisService: RedisService,
     @Inject(KF_TOOL_REGISTRY) private readonly registry: ToolRegistryService,
   ) {}
 
@@ -276,6 +278,13 @@ export class KfPipelineInterpreter {
     const memoryLines = this.contactMemory.formatForPrompt(
       (session.contact?.memories ?? []) as never[],
     );
+    // C2-1 接续：消费「回收提示语未送达」标记（读后即删；TTL 1h 兜底），与硬编码路径同语义
+    // （ctx.session 为窄化 select 无 sessionKey，按其组合格式 `${openKfId}:${externalUserId}` 拼）
+    const reclaimNoticeKey = `kf:reclaim:notice:${ctx.openKfId}:${ctx.externalUserId}`;
+    const reclaimNotice = await this.redisService.get<string>(reclaimNoticeKey).catch(() => null);
+    if (reclaimNotice) {
+      await this.redisService.del(reclaimNoticeKey).catch(() => undefined);
+    }
     const llmCtx = {
       sessionState: session.state,
       intentLevel: session.intentLevel,
@@ -284,6 +293,9 @@ export class KfPipelineInterpreter {
       knowledgeRefs,
       profileSummary: session.contact?.profileSummary ?? undefined,
       memorySection: memoryLines || undefined,
+      extraContext: reclaimNotice
+        ? `## 接续说明（系统提示）\n顾客刚经历人工接待超时未响应、已自动收回由你接待：回复开头先自然致歉并告知「专属顾问暂时不在线，我先继续为您服务」，再回应顾客本次消息（参考话术：${reclaimNotice}）`
+        : undefined,
       trace: ctx.trace,
     };
 
