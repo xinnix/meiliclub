@@ -598,6 +598,16 @@ async function main() {
       update: {},
       create: { resource: 'llmusage', action: 'read', description: '查看 LLM 用量明细' },
     }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'menu', action: 'copilotanalytics' } },
+      update: {},
+      create: { resource: 'menu', action: 'copilotanalytics', description: '采纳率报表菜单' },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'copilotanalytics', action: 'read' } },
+      update: {},
+      create: { resource: 'copilotanalytics', action: 'read', description: '查看采纳率报表' },
+    }),
     // 业务域组权限（2026-10-15 菜单重组：整组放行，对齐 AdminLayout menuConfig）
     ...(
       ['insight', 'customer', 'commerce', 'membership', 'marketing', 'service', 'ai'] as const

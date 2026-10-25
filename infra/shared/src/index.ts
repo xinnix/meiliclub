@@ -98,6 +98,7 @@ export const PERMISSIONS = {
     ROLES: 'menu:roles',
     AGENTCHAT: 'menu:agentchat',
     LLMUSAGE: 'menu:llmusage',
+    COPILOT_ANALYTICS: 'menu:copilotanalytics',
     KF: 'menu:kf',
     COPILOT: 'menu:copilot',
     ARTICLES: 'menu:articles',
