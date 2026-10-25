@@ -96,6 +96,7 @@ const menuConfig = [
     children: [
       { key: "/agent-chat", label: "经营洞察助手", icon: "MessageOutlined", permission: "menu:agentchat" },
       { key: "/llm-usage", label: "AI 用量", icon: "BarChartOutlined", permission: "menu:llmusage" },
+      { key: "/copilot-analytics", label: "采纳率报表", icon: "DashboardOutlined", permission: "menu:copilotanalytics" },
       { key: "/agent-runs", label: "执行审计", icon: "FileSearchOutlined", permission: "agentrun:read" },
     ],
   },

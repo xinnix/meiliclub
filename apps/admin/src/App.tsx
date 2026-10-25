@@ -34,6 +34,7 @@ import { SegmentListPage } from './modules/segment';
 import { CampaignListPage } from './modules/campaign';
 import { LandingStatsPage } from './modules/landing-stats';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
+import { CopilotAnalyticsPage } from './modules/copilot/analytics/CopilotAnalyticsPage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
 import { AgentRunListPage } from './modules/agent-trigger/pages/AgentRunListPage';
 import { DashboardPage } from './modules/dashboard';
@@ -200,6 +201,7 @@ function AppContent() {
             <Route path="kf/style/:id" element={<StyleBatchDetailPage />} />
             <Route path="landing-stats" element={<LandingStatsPage />} />
             <Route path="llm-usage" element={<LlmUsagePage />} />
+            <Route path="copilot-analytics" element={<CopilotAnalyticsPage />} />
             <Route path="products" element={<ProductListPage />} />
             <Route path="gifts" element={<GiftListPage />} />
             <Route path="levels" element={<MembershipLevelListPage />} />
