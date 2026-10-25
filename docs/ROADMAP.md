@@ -38,6 +38,8 @@ Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）   
 mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ 已落地 / 🔨 缺口）：
 
 > 五步骤与 B 端上线指南的逐项缺口明细已迁至 [backlog.md](./product/backlog.md)（MVP 缺口包 7 项）；V2 演进方向见 `docs/product/prd.md` §三点五「愿景对齐」表。
+>
+> ✅ **缺口包 #4 采纳率报表已落地（2026-10-24）**：`dashboard.getCopilotAnalytics`（`copilot-analytics-agg.ts` 纯函数聚合 + 单测）+ admin「采纳率报表」页（`/copilot-analytics`，经营洞察组，按日趋势 / 按销售细分 / 弱采纳口径区分，权限 `menu:copilotanalytics`）。**口径拍板：动作口径**——分母 = SendEvent 动作总数（发送+复制），出强采纳率 + 复制占比；mvp.md 原始分母「生成建议总数」因生成动作不落库不可得，精确口径待生成事件落库后切换。PRD 实现度快照与缺口分层清单见 `docs/product/prd-implementation-status.md`（2026-10-24 起，大节点回写）。
 
 ---
 
