@@ -302,6 +302,7 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 任务明细已迁至 [backlog.md](./product/backlog.md)（Phase 3 节）。此处仅记阶段状态与结论：
 
 - **会话存档**：从「评估项」升为 Phase 3 头号调研项（愿景层级：记忆库/意图引擎的核心数据源）；出合规与成本评估结论再排期。
+- **PENDING 订单超时关单已落地（2026-10-25，backlog Phase 3 #7 部分）**：关单 Cron 通用化——`RedeemExpiryService` 改名 `OrderExpiryService`（`order-expiry.service.ts`），原换购段（POINTS_REDEEM，含积分/库存回补）不动，新增普通 PENDING 单段（source 白名单 KF_SESSION/MINIAPP，5 分钟宽限 + 微信侧预检 + `OrderService.cancelExpiredOrder` CAS 关单 + `trade.order_cancelled` 事件）；存量 `expire_at IS NULL` 单实测 0 条且现有写入路径全覆盖，回填迁移取消。队列页与会话超时提醒仍挂 backlog。
 - **朋友圈辅助（Phase 3 首项落地，2026-09-30）**：backlog Phase 3 #4 提前落地——admin「企业微信 → 朋友圈内容」：MomentDraft 草稿 + AI（moment_post 场景）生成 3 版文案挑选回填 + 人工下发 `add_moment_task`（成员在企微客户端确认后发表，内容辅助不自动发）；~~群发消息经评估维持灰区（vision 旧公式组成，若做须收敛形态），暂不排期~~（**2026-10-23 拍板解禁**：以收敛形态立项 PRD F11「自然语言客户分群 + 计划性群发」——系统批量准备分群+草稿+排期+预检，到点只创建企微官方群发任务，消息触达恒定需成员企微客户端确认，任务创建 ≠ 消息发送；详见 PRD F11 与 2026-10-23 台账条目）。
 
 ---
