@@ -38,21 +38,6 @@
 
 > **已实现（2026-10-14，统一事件流 backlog V2 #1）**：四源（ConversationMessage / LandingPageView / Order 状态 / SendEvent）收敛为只追加 `events` 表 + 进程内订阅（`@nestjs/event-emitter`，频道 `event.received`）。类型目录 SSOT 在 `@wesale/shared` `EVENT_CATALOG`（点分式 type → category → payload zod），避免每加一个行业事件就一次 migration（vision §25）。写入红线：`EventService.emit` best-effort 永不抛出；`occurredAt`（业务时间）与 `createdAt`（入库时间）分离；`dedupeKey` 防重放。AgentTrigger `schedule=ON_EVENT` 为首个消费者（事件到达即评估，动作白名单不变）。
 
-### 2.3 已落库事件类型（首批，v1）
-
-| type                          | category     | source 默认 | 触发点                                  |
-| ----------------------------- | ------------ | ----------- | --------------------------------------- |
-| conversation.message_received | conversation | kf          | KF sync 落库后（origin=客户）           |
-| conversation.message_sent     | conversation | kf          | KF sync 落库后（origin=接待人员）       |
-| trade.order_created           | trade        | mall        | createOrder / createMiniappOrder 事务后 |
-| trade.order_paid              | trade        | mall        | 支付回调幂等转换成功后                  |
-| trade.order_refunded          | trade        | mall        | 退款回调幂等转换成功后                  |
-| trade.order_cancelled         | trade        | mall        | 换购单超时关单                          |
-| touch.message_sent            | touch        | copilot     | 侧边栏 SendEvent 上报（人工确认后）     |
-| behavior.page_viewed          | behavior     | landing     | 落地页埋点（匿名，sessionId 串联）      |
-
-注：identity/lifecycle/risk 类尚未产生实际事件（身份融合/生命周期/风险事件 V2+）。
-
 ### 2.1 通用事件类别
 
 - 身份：扫码、注册、绑定、授权
@@ -74,6 +59,25 @@
 | 企微问“含酒精吗”       | 成分咨询             |
 | 提到“过敏”“刺痛”       | 售后风险，人工优先   |
 | 主动发使用反馈         | KOC 培育信号         |
+
+### 2.3 已落库事件类型（v1，2026-10-24 与 `EVENT_CATALOG` 对齐）
+
+> 类型目录 SSOT 是 `infra/shared/src/event-catalog.ts`（本表为其只读镜像，加类型改目录即可，本表随后补）。
+
+| type                          | category     | source 默认 | 触发点                                                                              |
+| ----------------------------- | ------------ | ----------- | ----------------------------------------------------------------------------------- |
+| conversation.message_received | conversation | kf          | KF sync 落库后（origin=客户）                                                       |
+| conversation.message_sent     | conversation | kf          | KF sync 落库后（origin=接待人员）                                                   |
+| trade.order_created           | trade        | mall        | createOrder / createMiniappOrder 事务后                                             |
+| trade.order_paid              | trade        | mall        | 支付回调幂等转换成功后                                                              |
+| trade.order_refunded          | trade        | mall        | 退款回调幂等转换成功后                                                              |
+| trade.order_cancelled         | trade        | mall        | 换购单超时关单                                                                      |
+| trade.external_order_redeemed | trade        | mall        | 公域订单（抖店）核销积分成功后（external-order.service）                            |
+| lifecycle.friend_added        | lifecycle    | wecom       | 企微加好友回调（活码归因/欢迎语入口，dedupeKey 按日桶防 5s 重试双计，次日重加不拦） |
+| touch.message_sent            | touch        | copilot     | 侧边栏 SendEvent 上报（人工确认后）                                                 |
+| behavior.page_viewed          | behavior     | landing     | 落地页埋点（匿名，sessionId 串联）                                                  |
+
+注：identity/risk 类尚未产生实际事件（身份融合/风险事件 V2+）；lifecycle 已有 friend_added。
 
 ## 三、技术集成
 

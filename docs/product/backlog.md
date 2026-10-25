@@ -62,6 +62,20 @@
 
 **待拍板**：~~① `ContentTask` 新建并关联 vs 泛化 `MomentDraft`~~（2026-10-20 拍板：**新建并关联**，零回归）；~~② 图片合成渲染位置~~（拍板：**admin 前端**）；~~③ 朋友圈是否受 `AUTHORIZATION` 频率闸门约束~~（拍板：**是，默认宽松 + 可关**）。
 
+## KOC 培育（vision §15 场景 5，2026-10-24 调研挂账，未排期）
+
+> **来源**：用户发起「把用户变成 KOC 怎么实现」——vision §15 场景 5（触发=高质量反馈，动作=邀请试用/鼓励发布）自愿景立稿一直是空转占位，系统内零实现；要求先成方案、后期处理。
+> **方案文档**：[`docs/dev/koc-nurture-plan.md`](../dev/koc-nurture-plan.md)（五环现状盘点 / 六元组 / 红线逐项自查 / 分阶段路径 / 待拍板决策点，2026-10-24 已过事实核查）。**排期时功能规格须进 PRD（F 编号），先拍板方案文档 §7 的四个决策点**。
+> **红线结论**：触达只有一条范式——触发→CopilotTask→销售人工执行（AgentTrigger 发送类动作硬红线 + Consent/Touch V2 未建 + 「事件→发送」不建直通路径的结构裁决）；不做自动触达/自动发券/站外抓取/拉群裂变；不新增触发器动作（避开触发动作注册表缓做重访扳机）。
+> **六元组**（vision §23，草案详见方案文档 §4）：实体 = `KocContribution` 新表 + Contact.tags `KOC候选`/`KOC` 标签；事件 = `conversation.feedback_positive` + `koc.contribution_submitted`（event-catalog 扩类型免迁移）；触发 = 新 LLM 场景 `feedback_quality` 判定 → 判定服务内联建任务（照 KF_ESCALATION 先例）；动作 = 邀请试用（侧边栏定向发 0 元兑换卡）/ 鼓励发布（晒单入口 + 积分 reasonCode `KOC_POST`）；权限 = 复用 `copilottask`/`contacttag`/`contact` 既有权限点，不新增权限面；指标 = KOC 产出 + 口碑转化（口径随 PRD 定稿）。
+
+| #   | 任务                         | 说明                                                                                                                                                                                                                                                                                                     | 来源             |
+| --- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| A   | 识别与标记（零 DB 迁移）     | LLM 场景 `feedback_quality` 反馈质量判定 + 事件 `conversation.feedback_positive` + Contact.tags `KOC候选` 打标（qualityScore 低于阈值只落事件不打标不建任务）+ settings-catalog koc 组；顺手修事件双写 routeIntent/aiIntentLevel 预留未填；可选：朋友圈互动接信号（按 external_userid 过滤排除内部成员） | 方案文档 Phase A |
+| B   | 培育任务闭环（一次枚举迁移） | `CopilotTaskType` + `KOC_NURTURE`（sourceType `KOC_FEEDBACK`，sourceId=eventId 幂等）→ 侧边栏「待跟进」派归属销售，payload 带判定依据（vision §9 可解释）；执行 = 定向发卡（试用钩子）或晒单邀请话术；同客户冷却期（建议 30 天）防过度商业化                                                             | 方案文档 Phase B |
+| C   | 产出回收（一次新表迁移）     | `KocContribution` 表 + 小程序晒单反馈表单（人工登记档可先行，指标即可成立）+ 积分 reasonCode `KOC_POST`（DB 列 String 免迁移，幂等键防重）+ admin 看板（KOC 产出/池水位，口径见方案文档 §9）                                                                                                             | 方案文档 Phase C |
+| D   | 状态机与归因升级（勿提前）   | 「推荐者」生命周期态（LifecycleState system-spec 已定义、届时先入池）+ 用户级邀请归因（与「老客推荐」vision §14 第 6 环合并设计）+ KOC 等级轴；前置依赖 Consent/Touch V2 概念基建                                                                                                                        | 方案文档 Phase D |
+
 ## 待决策 · 架构归一（2026-10-13 提出，当日晚 Phase 1/2 已落地）
 
 - **Agent 运行时归一**：当前 weSale 内部三套 agent 运行时并存（Boss Agent 自研 loop / KF 管线解释器 AgentPipeline / 商城 ConversationEngine），Loom 脚手架又落地了第四套（三层架构：pi 底座 + YML 编排，ADR-005）。四者概念同名不同形（AgentRun/工具注册表/配置模型各异）。需决策：weSale 是否收敛、以哪套为基座、何时收敛。影响缺口包⑥（领域可配置包）与 Phase 3 意图引擎的实现落点。
