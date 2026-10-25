@@ -815,6 +815,7 @@ describe('OrderService 积分换购编排', () => {
 
   function createServiceWithTx(tx: any) {
     const pointsService = { earnForOrder: vi.fn(), earn: vi.fn(), spend: vi.fn() };
+    const eventService = { emit: vi.fn(async () => null) };
     const { service, prisma } = (() => {
       const order = { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() };
       const prisma: any = {
@@ -832,11 +833,11 @@ describe('OrderService 积分换购编排', () => {
           setMsgJumpPath: vi.fn(),
         } as any,
         { scheduleUpdate: vi.fn() } as any,
-        { emit: vi.fn(async () => null) } as any,
+        eventService as any,
       );
       return { service: svc, prisma };
     })();
-    return { service, prisma, pointsService };
+    return { service, prisma, pointsService, eventService };
   }
 
   it('cancelExpiredRedeemOrder：PENDING 换购单关单 + 回补库存与积分（幂等键）', async () => {
@@ -881,6 +882,59 @@ describe('OrderService 积分换购编排', () => {
     const { service } = createServiceWithTx(tx);
 
     const result = await service.cancelExpiredRedeemOrder('o1');
+
+    expect(result).toBeNull();
+    expect(tx.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('cancelExpiredOrder：PENDING 普通单关单 + 事件打点（无预占回补）', async () => {
+    const tx = createRedeemTx({
+      id: 'o1',
+      orderNo: 'WS1',
+      source: 'MINIAPP',
+      status: 'PENDING',
+      metadata: null,
+    });
+    const { service, eventService } = createServiceWithTx(tx);
+
+    const result = await service.cancelExpiredOrder('o1');
+
+    expect(result).toMatchObject({ id: 'o1' });
+    expect(tx.order.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o1', status: 'PENDING' },
+        data: expect.objectContaining({
+          status: 'CANCELLED',
+          metadata: { cancelReason: '超时未支付，系统自动关闭' },
+        }),
+      }),
+    );
+    // 普通单无预占：不碰 gift/pointsLedger
+    expect(tx.gift.updateMany).not.toHaveBeenCalled();
+    expect(tx.pointsLedger.findFirst).not.toHaveBeenCalled();
+    expect(eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'trade.order_cancelled',
+        dedupeKey: 'order-cancelled:o1',
+      }),
+    );
+  });
+
+  it('cancelExpiredOrder：非 PENDING 放弃（并发回调已入账）', async () => {
+    const tx = createRedeemTx({ id: 'o1', source: 'MINIAPP', status: 'PAID' });
+    const { service } = createServiceWithTx(tx);
+
+    const result = await service.cancelExpiredOrder('o1');
+
+    expect(result).toBeNull();
+    expect(tx.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('cancelExpiredOrder：兑换类 source 拒绝（白名单防误关）', async () => {
+    const tx = createRedeemTx({ id: 'o1', source: 'POINTS_REDEEM', status: 'PENDING' });
+    const { service } = createServiceWithTx(tx);
+
+    const result = await service.cancelExpiredOrder('o1');
 
     expect(result).toBeNull();
     expect(tx.order.updateMany).not.toHaveBeenCalled();

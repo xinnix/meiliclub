@@ -683,7 +683,7 @@ export class OrderService extends BaseService<'order'> {
   }
 
   /**
-   * 关闭超时未支付的积分换购单（payment 模块 RedeemExpiryService 在确认微信侧未付后调用；
+   * 关闭超时未支付的积分换购单（payment 模块 OrderExpiryService 在确认微信侧未付后调用；
    * 本类不可引 PaymentModule 否则与 PaymentModule→ProductModule 成环）。
    * 条件更新守卫：并发支付回调已入账时 count=0 放弃关单。回补库存 + 积分（幂等键同取消退积分）。
    */
@@ -728,6 +728,39 @@ export class OrderService extends BaseService<'order'> {
       }
 
       this.logger.log(`积分换购单 ${order.orderNo} 超时未支付，已关单并回补积分/库存`);
+      return order;
+    });
+    if (result) {
+      this.emitTradeEvent('trade.order_cancelled', result, {
+        dedupeKey: `order-cancelled:${result.id}`,
+        reason: '超时未支付，系统自动关闭',
+      });
+    }
+    return result;
+  }
+
+  /**
+   * 关闭超时未支付的普通 PENDING 单（payment 模块 OrderExpiryService 在确认微信侧未付后调用）。
+   * 与 cancelExpiredRedeemOrder 的差异：普通单（KF 建单/小程序下单）无积分/库存预占，
+   * 关单只做状态 CAS + 事件打点；source 白名单防误关兑换类单。
+   */
+  async cancelExpiredOrder(orderId: string) {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order || order.status !== 'PENDING') return null;
+      if (order.source !== 'KF_SESSION' && order.source !== 'MINIAPP') return null;
+
+      const meta = (order.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      const closed = await tx.order.updateMany({
+        where: { id: orderId, status: 'PENDING' },
+        data: {
+          status: 'CANCELLED',
+          metadata: { ...meta, cancelReason: '超时未支付，系统自动关闭' },
+        },
+      });
+      if (closed.count === 0) return null;
+
+      this.logger.log(`订单 ${order.orderNo}（${order.source}）超时未支付，已自动关单`);
       return order;
     });
     if (result) {
