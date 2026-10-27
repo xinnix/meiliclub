@@ -8,6 +8,8 @@ import { dataProvider } from './shared/dataProvider';
 import { authProvider, AuthProvider } from './shared/auth';
 import { LoginPage, SessionExpiredPage, NotFoundPage } from './modules/auth';
 import { AdminLayout } from './shared/layouts';
+import { RequirePermission } from './shared/auth';
+import { ADMIN_NAV_PAGES } from '@wesale/shared';
 import { AdminListPage, AdminDetailPage } from './modules/admin';
 import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from './modules/wecom';
@@ -34,7 +36,6 @@ import { SegmentListPage } from './modules/segment';
 import { CampaignListPage } from './modules/campaign';
 import { LandingStatsPage } from './modules/landing-stats';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
-import { CopilotAnalyticsPage } from './modules/copilot/analytics/CopilotAnalyticsPage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
 import { AgentRunListPage } from './modules/agent-trigger/pages/AgentRunListPage';
 import { DashboardPage } from './modules/dashboard';
@@ -47,7 +48,7 @@ import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage } from './modules/growth/live-code';
 import { QrMaterialPage } from './modules/growth/pages/QrMaterialPage';
 import { MomentDraftListPage } from './modules/moment';
-import { CopilotPage } from './modules/copilot/suggestions';
+import { CopilotReportPage } from './modules/copilot';
 import { CopilotTaskListPage } from './modules/copilot/tasks';
 import { KnowledgeListPage } from './modules/knowledge';
 import {
@@ -60,12 +61,74 @@ import {
   StyleBatchCreatePage,
   StyleBatchDetailPage,
 } from './modules/style-training';
-import { AgentProfileListPage } from './modules/agent-profile';
+import { AgentProfilePageWithTools } from './modules/agent-profile';
 import { AgentPipelineListPage } from './modules/agent-pipeline';
 import { LlmConfigListPage } from './modules/llm-config/pages/LlmConfigListPage';
 import { AgentChatPage } from './modules/agent-chat';
-import { AgentToolListPage } from './modules/agent-tools';
 import { useMessageInitializer } from './shared/hooks/useMessageInitializer';
+
+// ============================================
+// 路由表：路径 → 页面元素
+//
+// 菜单结构、可见权限由 shared ADMIN_NAV 定义（单一来源）；
+// 本文件只声明「路由路径 → 渲染哪个组件」，路径必须与 ADMIN_NAV 的 key 对齐（启动期由
+// admin-nav.spec.ts 与 API 的 AdminNavConsistencyService 双向校验）。
+// ============================================
+const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
+  '/dashboard': <DashboardPage />,
+  '/agent-chat': <AgentChatPage />,
+  '/customers': <CustomerListPage />,
+  '/segments': <SegmentListPage />,
+  '/customer-tags': <CustomerTagsPage />,
+  '/kf/memories': <ContactMemoryListPage />,
+  '/orders': <OrderListPage />,
+  '/products': <ProductListPage />,
+  '/external-orders': <ExternalOrderListPage />,
+  '/points': <MemberPointsPage />,
+  '/levels': <MembershipLevelListPage />,
+  '/gifts': <GiftListPage />,
+  '/coupon-templates': <CouponTemplateListPage />,
+  '/coupon-records': <CouponRecordListPage />,
+  '/content-assets': <ContentAssetListPage />,
+  '/content-tasks': <ContentTaskListPage />,
+  '/style-templates': <StyleTemplateListPage />,
+  '/moment-drafts': <MomentDraftListPage />,
+  '/campaigns': <CampaignListPage />,
+  '/articles': <ArticleListPage />,
+  '/live-codes': <LiveCodeListPage />,
+  '/qr-material': <QrMaterialPage />,
+  '/kf/sessions': <SessionListPage />,
+  '/kf/accounts': <KfAccountListPage />,
+  '/copilot-tasks': <CopilotTaskListPage />,
+  '/copilot': <CopilotReportPage />,
+  '/kf/style': <StyleBatchListPage />,
+  '/llm-configs': <LlmConfigListPage />,
+  '/agent-profiles': <AgentProfilePageWithTools />,
+  '/agent-pipelines': <AgentPipelineListPage />,
+  '/agent-triggers': <AgentTriggerListPage />,
+  '/knowledge': <KnowledgeListPage />,
+  '/llm-usage': <LlmUsagePage />,
+  '/agent-runs': <AgentRunListPage />,
+  '/wecom': <WecomConfigListPage />,
+  '/employees': <EmployeeListPage />,
+  '/system': <SystemHealthPage />,
+  '/settings': <SettingsLayout />,
+  '/wecom/messages': <WecomMessageListPage />,
+  '/wecom/events': <WecomEventListPage />,
+  '/admins': <AdminListPage />,
+  '/roles': <RoleListPage />,
+};
+
+/** 路径 → ADMIN_NAV 页面定义（用于路由守卫的权限判定） */
+const NAV_PAGE = Object.fromEntries(ADMIN_NAV_PAGES.map((p) => [p.key, p]));
+
+/** ADMIN_NAV 驱动的路由（顺序即菜单顺序） */
+const ADMIN_ROUTES = ADMIN_NAV_PAGES.filter((page) => PAGE_ELEMENTS[page.key]).map((page) => ({
+  path: page.key,
+  page,
+  element: PAGE_ELEMENTS[page.key],
+}));
+
 // Create QueryClient outside component to prevent re-creation
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -161,56 +224,91 @@ function AppContent() {
           <Route path="/unauthorized" element={<SessionExpiredPage />} />
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<Navigate to="/dashboard" replace />} />
-            <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="agent-chat" element={<AgentChatPage />} />
-            <Route path="agent-tools" element={<AgentToolListPage />} />
-            <Route path="roles" element={<RoleListPage />} />
-            <Route path="roles/:id" element={<RoleDetailPage />} />
-            <Route path="admins" element={<AdminListPage />} />
-            <Route path="admins/:id" element={<AdminDetailPage />} />
-            <Route path="wecom" element={<WecomConfigListPage />} />
-            <Route path="wecom/messages" element={<WecomMessageListPage />} />
-            <Route path="wecom/events" element={<WecomEventListPage />} />
-            <Route path="customers" element={<CustomerListPage />} />
-            <Route path="segments" element={<SegmentListPage />} />
-            <Route path="campaigns" element={<CampaignListPage />} />
-            <Route path="customer-tags" element={<CustomerTagsPage />} />
-            <Route path="kf/memories" element={<ContactMemoryListPage />} />
-            <Route path="points" element={<MemberPointsPage />} />
-            <Route path="live-codes" element={<LiveCodeListPage />} />
-            <Route path="qr-material" element={<QrMaterialPage />} />
-            <Route path="moment-drafts" element={<MomentDraftListPage />} />
-            <Route path="copilot" element={<CopilotPage />} />
-            <Route path="copilot-tasks" element={<CopilotTaskListPage />} />
-            <Route path="knowledge" element={<KnowledgeListPage />} />
-            <Route path="content-assets" element={<ContentAssetListPage />} />
-            <Route path="content-tasks" element={<ContentTaskListPage />} />
-            <Route path="style-templates" element={<StyleTemplateListPage />} />
-            <Route path="agent-profiles" element={<AgentProfileListPage />} />
-            <Route path="agent-pipelines" element={<AgentPipelineListPage />} />
-            <Route path="agent-triggers" element={<AgentTriggerListPage />} />
-            <Route path="agent-runs" element={<AgentRunListPage />} />
-            <Route path="llm-configs" element={<LlmConfigListPage />} />
-            <Route path="coupon-templates" element={<CouponTemplateListPage />} />
-            <Route path="coupon-records" element={<CouponRecordListPage />} />
-            <Route path="kf/sessions" element={<SessionListPage />} />
-            <Route path="kf/sessions/:id" element={<SessionChatPage />} />
-            <Route path="kf/accounts" element={<KfAccountListPage />} />
-            <Route path="kf/style" element={<StyleBatchListPage />} />
-            <Route path="kf/style/new" element={<StyleBatchCreatePage />} />
-            <Route path="kf/style/:id" element={<StyleBatchDetailPage />} />
-            <Route path="landing-stats" element={<LandingStatsPage />} />
-            <Route path="llm-usage" element={<LlmUsagePage />} />
-            <Route path="copilot-analytics" element={<CopilotAnalyticsPage />} />
-            <Route path="products" element={<ProductListPage />} />
-            <Route path="gifts" element={<GiftListPage />} />
-            <Route path="levels" element={<MembershipLevelListPage />} />
-            <Route path="employees" element={<EmployeeListPage />} />
-            <Route path="orders" element={<OrderListPage />} />
-            <Route path="external-orders" element={<ExternalOrderListPage />} />
-            <Route path="orders/:id" element={<OrderDetailPage />} />
-            <Route path="articles" element={<ArticleListPage />} />
-            <Route path="settings" element={<SettingsLayout />}>
+            {ADMIN_ROUTES.map(({ path, page, element }) => (
+              <Route
+                key={path}
+                path={path.replace(/^\//, '')}
+                element={<RequirePermission page={page}>{element}</RequirePermission>}
+              />
+            ))}
+
+            {/* —— 以下为 ADMIN_NAV 之外的子页面：详情/创建页与其所属列表页同权 —— */}
+            <Route
+              path="kf/sessions/:id"
+              element={
+                <RequirePermission page={NAV_PAGE['/kf/sessions']}>
+                  <SessionChatPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="kf/style/new"
+              element={
+                <RequirePermission page={NAV_PAGE['/kf/style']}>
+                  <StyleBatchCreatePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="kf/style/:id"
+              element={
+                <RequirePermission page={NAV_PAGE['/kf/style']}>
+                  <StyleBatchDetailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="orders/:id"
+              element={
+                <RequirePermission page={NAV_PAGE['/orders']}>
+                  <OrderDetailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="admins/:id"
+              element={
+                <RequirePermission page={NAV_PAGE['/admins']}>
+                  <AdminDetailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="roles/:id"
+              element={
+                <RequirePermission page={NAV_PAGE['/roles']}>
+                  <RoleDetailPage />
+                </RequirePermission>
+              }
+            />
+
+            {/*
+              非菜单路由：
+              - /landing-stats 是如故 Remo 自身的获客数据（非商家经营数据），已从菜单摘除，
+                保留 URL 供内部排查；权限沿用 landingstats:read。
+              - /copilot-analytics、/agent-tools 已分别并入 /copilot、/agent-profiles，
+                保留重定向兼容历史书签。
+            */}
+            <Route
+              path="landing-stats"
+              element={
+                <RequirePermission page={{ permission: 'landingstats:read' }}>
+                  <LandingStatsPage />
+                </RequirePermission>
+              }
+            />
+            <Route path="copilot-analytics" element={<Navigate to="/copilot" replace />} />
+            <Route path="agent-tools" element={<Navigate to="/agent-profiles" replace />} />
+
+            {/* 平台参数子页：由 SettingsLayout 内 Tabs 驱动，权限按 Tab 的配置域在页内裁剪 */}
+            <Route
+              path="settings"
+              element={
+                <RequirePermission page={NAV_PAGE['/settings']}>
+                  <SettingsLayout />
+                </RequirePermission>
+              }
+            >
               <Route index element={<Navigate to="overview" replace />} />
               <Route path="overview" element={<OverviewSettingsPage />} />
               <Route path="base" element={<BaseSettingsPage />} />
@@ -219,7 +317,6 @@ function AppContent() {
               <Route path="ai" element={<AiSettingsPage />} />
               <Route path="business" element={<BusinessSettingsPage />} />
             </Route>
-            <Route path="system" element={<SystemHealthPage />} />
           </Route>
           <Route path="/404" element={<NotFoundPage />} />
           <Route path="*" element={<NotFoundPage />} />

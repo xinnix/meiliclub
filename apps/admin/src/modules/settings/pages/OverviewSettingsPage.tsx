@@ -5,7 +5,11 @@ import { SETTINGS_TAB_ITEMS, TAB_GROUPS } from '../constants';
 import { useSettings } from '../components/useSettings';
 import { groupConfigStatus, type GroupState } from '../types';
 
-/** 配置总览：全部分组的配置完成度 + 跳转入口（/settings 默认落地页） */
+/**
+ * 配置总览：全部分组的配置完成度 + 跳转入口（/settings 默认落地页）。
+ *
+ * 只展示 data 里实际返回的分组——后端已按配置域过滤，因此无权限的域天然不出现。
+ */
 export const OverviewSettingsPage = () => {
   const { groups } = useSettings();
   const navigate = useNavigate();
@@ -45,6 +49,11 @@ export const OverviewSettingsPage = () => {
     </List.Item>
   );
 
+  /** 只渲染「本页可读」的分组：某 Tab 一个分组都没返回就整块跳过 */
+  const visibleTabs = SETTINGS_TAB_ITEMS.filter((t) => t.key !== 'overview').filter(({ key }) =>
+    (TAB_GROUPS[key] ?? []).some((k) => groups.some((g) => g.key === k)),
+  );
+
   return (
     <>
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
@@ -52,7 +61,7 @@ export const OverviewSettingsPage = () => {
         项。点击分组跳转对应子页。
       </Typography.Paragraph>
 
-      {SETTINGS_TAB_ITEMS.filter((t) => t.key !== 'overview').map(({ key, label, icon: Icon }) => {
+      {visibleTabs.map(({ key, label, icon: Icon }) => {
         const tabGroups = (TAB_GROUPS[key] ?? [])
           .map((k) => groups.find((g) => g.key === k))
           .filter((g): g is GroupState => Boolean(g));

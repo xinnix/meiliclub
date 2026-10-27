@@ -134,6 +134,9 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
         .filter(({ fields }) => fields.length > 0)
     : null;
 
+  /** 本次实际变更的字段（保存前展示，避免误改敏感项而不自知） */
+  const changedFields = group.fields.filter((f) => !f.derivedOnly && edits[f.key] !== undefined);
+
   return (
     <Card
       style={{ marginBottom: 16 }}
@@ -203,8 +206,19 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
 
       <div style={{ marginTop: 16, textAlign: 'right' }}>
         <Popconfirm
-          title="确认保存该分组？"
-          description="敏感项留空不会被修改；保存后即时生效。"
+          title={`确认保存「${group.label}」？`}
+          description={
+            <div style={{ maxWidth: 320 }}>
+              <div>
+                本次将修改 {changedFields.length} 项，保存后即时生效；敏感项留空不会被修改。
+              </div>
+              <div style={{ marginTop: 6, fontSize: 12, color: '#666' }}>
+                {changedFields.map((f) => (
+                  <div key={f.key}>· {f.label}</div>
+                ))}
+              </div>
+            </div>
+          }
           onConfirm={() => saveGroup(group.key)}
           disabled={!dirty}
         >

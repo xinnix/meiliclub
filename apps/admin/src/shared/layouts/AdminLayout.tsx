@@ -1,4 +1,5 @@
 import { Layout, Menu, Dropdown, Avatar, Button } from 'antd';
+import type { MenuProps } from 'antd';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   UserOutlined,
@@ -23,7 +24,6 @@ import {
   TagsOutlined,
   TagOutlined,
   GiftOutlined,
-  RiseOutlined,
   QrcodeOutlined,
   BarChartOutlined,
   CustomerServiceOutlined,
@@ -37,8 +37,17 @@ import {
   BgColorsOutlined,
   PartitionOutlined,
   NotificationOutlined,
+  SoundOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
+import {
+  ADMIN_NAV,
+  canSeeNavPage,
+  isNavGroup,
+  resolveNavOpenKeys,
+  resolveNavSelectedKey,
+  type AdminNavEntry,
+} from '@wesale/shared';
 import { useAuth } from '../auth';
 import { ProfileModal } from '../components/ProfileModal';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';
@@ -50,7 +59,6 @@ const iconMap: Record<string, React.ReactNode> = {
   DashboardOutlined: <DashboardOutlined />,
   ClockCircleOutlined: <ClockCircleOutlined />,
   FileSearchOutlined: <FileSearchOutlined />,
-  AppstoreOutlined: <SettingOutlined />,
   EditOutlined: <EditOutlined />,
   RobotOutlined: <RobotOutlined />,
   ClusterOutlined: <ClusterOutlined />,
@@ -65,7 +73,6 @@ const iconMap: Record<string, React.ReactNode> = {
   FileTextOutlined: <FileTextOutlined />,
   TagsOutlined: <TagsOutlined />,
   GiftOutlined: <GiftOutlined />,
-  RiseOutlined: <RiseOutlined />,
   QrcodeOutlined: <QrcodeOutlined />,
   TagOutlined: <TagOutlined />,
   BarChartOutlined: <BarChartOutlined />,
@@ -80,132 +87,18 @@ const iconMap: Record<string, React.ReactNode> = {
   BgColorsOutlined: <BgColorsOutlined />,
   PartitionOutlined: <PartitionOutlined />,
   NotificationOutlined: <NotificationOutlined />,
+  SoundOutlined: <SoundOutlined />,
 };
 
-// prettier-ignore
-// 菜单按业务职能分十大组（2026-10-15 重组）。可见性规则：组权限(menu:<group>)
-// 整组放行 OR 叶子权限(resource:read / menu:<leaf>)单项放行；permission 为 null
-// 表示登录即可见（仅工作台）。权限常量唯一来源：infra/shared PERMISSIONS.MENU。
-const menuConfig = [
-  { key: "/dashboard", label: "工作台", icon: "DashboardOutlined", permission: null },
-  {
-    key: "insight",
-    label: "经营洞察",
-    icon: "RiseOutlined",
-    permission: "menu:insight",
-    children: [
-      { key: "/agent-chat", label: "经营洞察助手", icon: "MessageOutlined", permission: "menu:agentchat" },
-      { key: "/llm-usage", label: "AI 用量", icon: "BarChartOutlined", permission: "menu:llmusage" },
-      { key: "/copilot-analytics", label: "采纳率报表", icon: "DashboardOutlined", permission: "menu:copilotanalytics" },
-      { key: "/agent-runs", label: "执行审计", icon: "FileSearchOutlined", permission: "agentrun:read" },
-    ],
-  },
-  {
-    key: "customers",
-    label: "客户",
-    icon: "TeamOutlined",
-    permission: "menu:customer",
-    children: [
-      { key: "/customers", label: "客户管理", icon: "UserOutlined", permission: "contact:read" },
-      { key: "/segments", label: "客户分群", icon: "PartitionOutlined", permission: "segment:read" },
-      { key: "/customer-tags", label: "客户标签", icon: "TagsOutlined", permission: "contacttag:read" },
-      { key: "/kf/memories", label: "客户记忆", icon: "BulbOutlined", permission: "contact:read" },
-    ],
-  },
-  {
-    key: "commerce",
-    label: "交易",
-    icon: "ShoppingOutlined",
-    permission: "menu:commerce",
-    children: [
-      { key: "/products", label: "商品管理", icon: "ShoppingOutlined", permission: "product:read" },
-      { key: "/orders", label: "订单管理", icon: "FileTextOutlined", permission: "order:read" },
-      { key: "/external-orders", label: "公域订单", icon: "FileTextOutlined", permission: "externalOrder:read" },
-    ],
-  },
-  {
-    key: "membership",
-    label: "会员与积分",
-    icon: "GiftOutlined",
-    permission: "menu:membership",
-    children: [
-      { key: "/points", label: "会员积分", icon: "GiftOutlined", permission: "points:read" },
-      { key: "/levels", label: "会员等级", icon: "TeamOutlined", permission: "level:read" },
-      { key: "/gifts", label: "礼品管理", icon: "GiftOutlined", permission: "gift:read" },
-      { key: "/coupon-templates", label: "兑换卡", icon: "CreditCardOutlined", permission: "coupon:read" },
-      { key: "/coupon-records", label: "发卡记录", icon: "AuditOutlined", permission: "coupon:read" },
-    ],
-  },
-  {
-    key: "marketing",
-    label: "内容与获客",
-    icon: "FileTextOutlined",
-    permission: "menu:marketing",
-    children: [
-      { key: "/articles", label: "资讯管理", icon: "FileTextOutlined", permission: "menu:articles" },
-      { key: "/moment-drafts", label: "朋友圈内容", icon: "EditOutlined", permission: "menu:moment" },
-      { key: "/campaigns", label: "计划群发", icon: "NotificationOutlined", permission: "campaign:read" },
-      { key: "/content-assets", label: "素材库", icon: "PictureOutlined", permission: "content:read" },
-      { key: "/content-tasks", label: "内容任务", icon: "BulbOutlined", permission: "content:read" },
-      { key: "/style-templates", label: "风格模板", icon: "BgColorsOutlined", permission: "content:read" },
-      { key: "/live-codes", label: "活码管理", icon: "QrcodeOutlined", permission: "menu:livecode" },
-      { key: "/qr-material", label: "增长物料", icon: "TagOutlined", permission: "menu:material" },
-      { key: "/landing-stats", label: "落地页统计", icon: "BarChartOutlined", permission: "menu:landingstats" },
-    ],
-  },
-  {
-    key: "service",
-    label: "客服与销售",
-    icon: "CustomerServiceOutlined",
-    permission: "menu:service",
-    children: [
-      { key: "/kf/sessions", label: "客服会话", icon: "MessageOutlined", permission: "menu:kf" },
-      { key: "/kf/accounts", label: "客服账号", icon: "CustomerServiceOutlined", permission: "menu:kf" },
-      { key: "/copilot", label: "推荐话术", icon: "BulbOutlined", permission: "menu:copilot" },
-      { key: "/copilot-tasks", label: "销售任务", icon: "ThunderboltOutlined", permission: "copilottask:read" },
-      { key: "/knowledge", label: "知识库", icon: "BookOutlined", permission: "knowledge:read" },
-      { key: "/kf/style", label: "语气风格", icon: "SoundOutlined", permission: "styleTraining:read" },
-    ],
-  },
-  {
-    key: "ai",
-    label: "AI 中心",
-    icon: "RobotOutlined",
-    permission: "menu:ai",
-    children: [
-      { key: "/llm-configs", label: "LLM 接入", icon: "ApiOutlined", permission: "menu:llmconfig" },
-      { key: "/agent-profiles", label: "Agent 配置", icon: "RobotOutlined", permission: "menu:agentprofile" },
-      { key: "/agent-pipelines", label: "接待管线", icon: "ClusterOutlined", permission: "menu:agentpipeline" },
-      { key: "/agent-triggers", label: "定时触发器", icon: "ClockCircleOutlined", permission: "menu:agenttrigger" },
-      { key: "/agent-tools", label: "工具清单", icon: "ToolOutlined", permission: "menu:agentprofile" },
-    ],
-  },
-  {
-    key: "wecom",
-    label: "渠道集成",
-    icon: "WechatOutlined",
-    permission: "menu:wecom",
-    children: [
-      { key: "/wecom", label: "应用配置", icon: "SettingOutlined", permission: "menu:wecom" },
-      { key: "/employees", label: "员工管理", icon: "TeamOutlined", permission: "menu:employees" },
-      { key: "/wecom/messages", label: "消息记录", icon: "MessageOutlined", permission: "menu:wecom" },
-      { key: "/wecom/events", label: "事件记录", icon: "ThunderboltOutlined", permission: "menu:wecom" },
-    ],
-  },
-  {
-    key: "system",
-    label: "系统设置",
-    icon: "SettingOutlined",
-    permission: "menu:settings",
-    children: [
-      { key: "/system", label: "系统体检", icon: "ApiOutlined", permission: "menu:settings" },
-      { key: "/settings", label: "平台参数", icon: "SettingOutlined", permission: "menu:settings" },
-      { key: "/admins", label: "管理员", icon: "SafetyCertificateOutlined", permission: "menu:admins" },
-      { key: "/roles", label: "角色权限", icon: "TeamOutlined", permission: "menu:roles" },
-    ],
-  },
-];
+const icon = (name: string) => iconMap[name] ?? <SettingOutlined />;
 
+/**
+ * 菜单完全由 shared `ADMIN_NAV` 派生（菜单 / 路由 / 角色勾选树三处同源）。
+ *
+ * 可见性判定只有一条：`canSeeNavPage(page, user)`——持有该页 permission 即可见。
+ * 不存在「组权限整组放行」（旧 `menu:<group>` 会让无叶子权限的页面出现在菜单里、
+ * 点进去又 403，2026-10-25 已废弃）。
+ */
 export function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -214,68 +107,66 @@ export function AdminLayout() {
   const [profileModalVisible, setProfileModalVisible] = useState(false);
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
 
-  const allMenuItems = menuConfig.map((group) => {
-    const base: any = {
-      key: group.key,
-      icon: iconMap[group.icon] || <SettingOutlined />,
-      label: group.label,
-    };
-    if ('children' in group && group.children) {
-      base.children = group.children.map((item: any) => ({
-        key: item.key,
-        permission: item.permission,
-        icon: iconMap[item.icon] || <SettingOutlined />,
-        label: item.label,
-        onClick: () => navigate(item.key),
-      }));
-    } else {
-      base.permission = group.permission;
-      base.onClick = () => navigate(group.key);
-    }
-    return base;
-  });
+  const menuItems = useMemo((): MenuProps['items'] => {
+    const buildLeaf = (page: AdminNavEntry & { key: string }) => ({
+      key: page.key,
+      icon: icon((page as any).icon),
+      label: (page as any).label,
+    });
 
-  const filterMenuByPermission = (items: any[]): any[] => {
-    const hasSuperAdminRole = user?.roles?.some((r: any) => r?.slug === 'super_admin') || false;
-    if (hasSuperAdminRole) return items;
+    return ADMIN_NAV.flatMap((entry): NonNullable<MenuProps['items']> => {
+      if (!isNavGroup(entry)) {
+        return canSeeNavPage(entry, user) ? [buildLeaf(entry)] : [];
+      }
 
-    // permission 为 null 表示登录即可见；否则要求用户拥有该权限字符串
-    const hasPerm = (permission?: string | null) =>
-      !permission || user?.permissions?.includes(permission) || false;
+      const visiblePages = entry.pages.filter((page) => canSeeNavPage(page, user));
+      if (visiblePages.length === 0) return [];
 
-    return items
-      .filter((item) => {
-        if (item.children) {
-          // 组可见 = 组权限整组放行（叶子全保留），或至少一个叶子可见（细粒度放行）
-          if (hasPerm(item.permission)) return true;
-          return item.children.some((child: any) => hasPerm(child.permission));
-        }
-        return hasPerm(item.permission);
-      })
-      .map((item) => ({
-        ...item,
-        ...(item.children
-          ? {
-              children: hasPerm(item.permission)
-                ? item.children
-                : item.children.filter((child: any) => hasPerm(child.permission)),
-            }
-          : {}),
-      }));
-  };
+      // 有 sections 的组用 ItemGroup 二级分区（如「系统设置 → 运维 / 账号与权限」）
+      if (entry.sections?.length) {
+        const groups = entry.sections
+          .map((section) => ({
+            type: 'group' as const,
+            key: `${entry.key}__${section.key}`,
+            label: section.label,
+            children: visiblePages
+              .filter((page) => page.section === section.key)
+              .map((page) => buildLeaf(page)),
+          }))
+          .filter((g) => g.children.length > 0);
 
-  const menuItems = useMemo(
-    () => filterMenuByPermission(allMenuItems),
-    [allMenuItems, filterMenuByPermission],
+        // 未声明 section 的页面归入组默认区（放在最前）
+        const ungrouped = visiblePages
+          .filter((page) => !page.section)
+          .map((page) => buildLeaf(page));
+
+        return [
+          {
+            key: entry.key,
+            icon: icon(entry.icon),
+            label: entry.label,
+            children: [...ungrouped, ...groups],
+          },
+        ];
+      }
+
+      return [
+        {
+          key: entry.key,
+          icon: icon(entry.icon),
+          label: entry.label,
+          children: visiblePages.map((page) => buildLeaf(page)),
+        },
+      ];
+    });
+  }, [user]);
+
+  const menuKeys = useMemo(
+    () => ADMIN_NAV.flatMap((e) => (isNavGroup(e) ? e.pages.map((p) => p.key) : [e.key])),
+    [],
   );
-
-  // 子路径（如 /settings/base）也高亮对应的菜单项
-  const menuKeys: string[] = menuItems.flatMap((item: any) =>
-    item.children?.length ? item.children.map((c: any) => c.key) : [item.key],
-  );
-  const resolvedSelectedKey =
-    menuKeys.find((key) => location.pathname === key || location.pathname.startsWith(`${key}/`)) ??
-    location.pathname;
+  const resolvedSelectedKey = resolveNavSelectedKey(location.pathname);
+  const defaultOpenKeys = useMemo(() => resolveNavOpenKeys(location.pathname), [location.pathname]);
 
   const userMenuItems = [
     {
@@ -305,15 +196,6 @@ export function AdminLayout() {
       },
     },
   ];
-
-  const getDefaultOpenKeys = () => {
-    for (const group of menuConfig) {
-      if (group.children && group.children.some((item) => location.pathname.startsWith(item.key))) {
-        return [group.key];
-      }
-    }
-    return [];
-  };
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -356,8 +238,11 @@ export function AdminLayout() {
           theme="dark"
           mode="inline"
           selectedKeys={[resolvedSelectedKey]}
-          defaultOpenKeys={getDefaultOpenKeys()}
+          defaultOpenKeys={defaultOpenKeys}
           items={menuItems}
+          onClick={({ key }) => {
+            if (menuKeys.includes(key)) navigate(key);
+          }}
         />
       </Sider>
       <Layout style={{ marginLeft: collapsed ? 80 : 200, transition: 'all 0.2s' }}>

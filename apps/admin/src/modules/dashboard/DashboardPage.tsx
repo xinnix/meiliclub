@@ -556,7 +556,7 @@ function DashboardPage() {
   const isSuper = user?.roles?.some((r: any) => r?.slug === 'super_admin') ?? false;
   const can = (p: string) => isSuper || (user?.permissions ?? []).includes(p);
   const canOrder = can('order:read');
-  const canKf = can('menu:kf');
+  const canKf = can('kf:read');
 
   const trpc = getTrpcClient() as any;
   const overview = useQuery({
