@@ -81,37 +81,6 @@ export interface RefreshTokenResponse {
 // ============================================
 
 export const PERMISSIONS = {
-  MENU: {
-    // —— 业务域组权限（整组放行，对齐 AdminLayout menuConfig 十大分组）——
-    INSIGHT: 'menu:insight',
-    CUSTOMER: 'menu:customer',
-    COMMERCE: 'menu:commerce',
-    MEMBERSHIP: 'menu:membership',
-    MARKETING: 'menu:marketing',
-    SERVICE: 'menu:service',
-    AI: 'menu:ai',
-    // —— 组权限（沿用）——
-    WECOM: 'menu:wecom',
-    SETTINGS: 'menu:settings',
-    // —— 叶子权限（单项放行）——
-    ADMINS: 'menu:admins',
-    ROLES: 'menu:roles',
-    AGENTCHAT: 'menu:agentchat',
-    LLMUSAGE: 'menu:llmusage',
-    COPILOT_ANALYTICS: 'menu:copilotanalytics',
-    KF: 'menu:kf',
-    COPILOT: 'menu:copilot',
-    ARTICLES: 'menu:articles',
-    LIVECODE: 'menu:livecode',
-    MATERIAL: 'menu:material',
-    MOMENT: 'menu:moment',
-    LANDINGSTATS: 'menu:landingstats',
-    LLMCONFIG: 'menu:llmconfig',
-    AGENTPROFILE: 'menu:agentprofile',
-    AGENTPIPELINE: 'menu:agentpipeline',
-    AGENTTRIGGER: 'menu:agenttrigger',
-    EMPLOYEES: 'menu:employees',
-  },
   USER: {
     CREATE: 'user:create',
     READ: 'user:read',
@@ -2656,6 +2625,7 @@ export type UpdateMomentDraftPayload = z.input<typeof UpdateMomentDraftSchema>;
 export {
   SETTING_GROUPS,
   SETTING_KEY_ALIASES,
+  SETTING_DOMAIN_LABELS,
   DERIVED_SETTINGS,
   DISPLAY_CALLBACK_TEMPLATES,
   GetSettingGroupInputSchema,
@@ -2665,9 +2635,37 @@ export type {
   SettingFieldType,
   SettingFieldDef,
   SettingGroupDef,
+  SettingDomain,
   SaveSettingGroupInput,
   SettingFieldView,
 } from './settings-catalog.js';
+
+// ─── 管理后台信息架构（菜单 / 路由 / 角色勾选树 单一来源）───────────────────────
+export {
+  ADMIN_NAV,
+  ADMIN_NAV_PAGES,
+  ADMIN_NAV_PERMISSIONS,
+  isNavGroup,
+  isSuperAdminUser,
+  canSeeNavPage,
+  resolveNavSelectedKey,
+  resolveNavOpenKeys,
+  GRANT_GROUPS,
+  GRANT_PERMISSIONS,
+  GRANT_PERMISSION_LABELS,
+  NON_NAV_PAGE_PERMISSIONS,
+  MENU_PERMISSION_MIGRATION_MAP,
+  SETTING_DOMAIN_KEYS,
+} from './admin-nav.js';
+export type {
+  NavPermissionUser,
+  AdminNavLeaf,
+  AdminNavGroup,
+  AdminNavEntry,
+  GrantActionDef,
+  GrantResourceDef,
+  GrantGroupDef,
+} from './admin-nav.js';
 
 // ─── 统一事件流目录（vision §4.3 / backlog V2 #1）───────────────────────────
 export {

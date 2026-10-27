@@ -21,15 +21,27 @@ async function main() {
   // ============================================
   console.log('Creating permissions...');
 
-  // 清理已废弃的 Dify agent 权限（脚手架遗留，2026-09-22 移除 agents 模块）
-  await prisma.rolePermission.deleteMany({
-    where: { permission: { resource: 'agent' } },
-  });
-  await prisma.permission.deleteMany({
+  // 清理已废弃权限（2026-10-25 收口：menu:* 全域废弃 + Dify agent 脚手架遗留）
+  //
+  // 只清「没有角色在用」的僵尸权限；仍在用的（如 menu:kf 尚待迁移脚本处理）
+  // 由 scripts/rbac-migrate-nav.ts 迁移完再删，避免这一步把线上角色权限清空。
+  const ZOMBIE_RESOURCE_LIST = ['agent', 'landinglead', 'wecom', 'user'];
+  const zombiePermissions = await prisma.permission.findMany({
     where: {
-      OR: [{ resource: 'agent' }, { resource: 'menu', action: 'agents' }],
+      OR: [
+        { resource: { in: ZOMBIE_RESOURCE_LIST } },
+        { resource: 'setting', action: { in: ['create', 'delete'] } },
+        { resource: 'menu', action: 'agents' },
+      ],
     },
+    select: { id: true },
   });
+  if (zombiePermissions.length > 0) {
+    const ids = zombiePermissions.map((p) => p.id);
+    await prisma.rolePermission.deleteMany({ where: { permissionId: { in: ids } } });
+    await prisma.permission.deleteMany({ where: { id: { in: ids } } });
+    console.log(`♻️  Removed ${ids.length} zombie permissions`);
+  }
 
   const permissions = await Promise.all([
     // Admin CRUD
@@ -45,24 +57,6 @@ async function main() {
             read: '查看管理员',
             update: '更新管理员',
             delete: '删除管理员',
-          }[action],
-        },
-      }),
-    ),
-
-    // User CRUD
-    ...['create', 'read', 'update', 'delete'].map((action) =>
-      prisma.permission.upsert({
-        where: { resource_action: { resource: 'user', action } },
-        update: {},
-        create: {
-          resource: 'user',
-          action,
-          description: {
-            create: '创建用户',
-            read: '查看用户',
-            update: '更新用户',
-            delete: '删除用户',
           }[action],
         },
       }),
@@ -86,40 +80,30 @@ async function main() {
       }),
     ),
 
-    // WeCom permissions
-    ...['create', 'read', 'update', 'delete'].map((action) =>
-      prisma.permission.upsert({
-        where: { resource_action: { resource: 'wecom', action } },
-        update: {},
-        create: {
-          resource: 'wecom',
-          action,
-          description: {
-            create: '创建企微配置',
-            read: '查看企微配置',
-            update: '更新企微配置',
-            delete: '删除企微配置',
-          }[action],
-        },
-      }),
-    ),
-
-    // 平台参数（系统设置）permissions
-    ...['create', 'read', 'update', 'delete'].map((action) =>
-      prisma.permission.upsert({
-        where: { resource_action: { resource: 'setting', action } },
-        update: {},
-        create: {
-          resource: 'setting',
-          action,
-          description: {
-            create: '创建平台参数',
-            read: '查看平台参数',
-            update: '更新平台参数',
-            delete: '删除平台参数',
-          }[action],
-        },
-      }),
+    // 平台参数：按配置域分权（setting:<domain>:read|update）
+    // domain 与 shared settings-catalog 的 SETTING_GROUPS.domain 一一对应；
+    // 客服主管只该拿到 kf，技术拿 base/channel/ai，运营拿 rules。
+    ...[
+      ['base', '基础设施（公网地址 / 文件存储）'],
+      ['channel', '渠道凭据（小程序 / 支付 / 企微 / 侧边栏）'],
+      ['ai', 'AI 能力（LLM / 向量 / 领域包 / 机器人）'],
+      ['kf', '客服策略'],
+      ['rules', '业务规则（积分 / 生命周期 / 画像 / 内容 / 群发）'],
+    ].flatMap(([domain, label]) =>
+      [
+        ['read', '查看'],
+        ['update', '编辑'],
+      ].map(([action, verb]) =>
+        prisma.permission.upsert({
+          where: { resource_action: { resource: `setting:${domain}`, action } },
+          update: {},
+          create: {
+            resource: `setting:${domain}`,
+            action,
+            description: `${verb}${label}`,
+          },
+        }),
+      ),
     ),
 
     // Product CRUD
@@ -512,134 +496,58 @@ async function main() {
       create: { resource: 'admin', action: 'manage_roles', description: '分配管理员角色' },
     }),
 
-    // Menu visibility permissions (match menuConfig in AdminLayout)
+    // ─── 2026-10-25 菜单/权限收口：废弃全部 menu:* 权限 ───────────────────────
+    //
+    // 页面可见性统一落到「该页主资源的 :read」（判定链见 shared admin-nav.ts）。
+    // 旧的 menu:<group> 整组放行会导致「菜单可见、点进去 403」（如 ops_test 只给
+    // menu:customer 时，客户分群出现在菜单里但 segment:read 缺失），已整体移除。
+    // 存量角色的菜单权限迁移见 scripts/rbac-migrate-nav.ts。
+    //
+    // 以下为「无 CRUD 实体但需要独立权限」的页面资源：
+
+    // 经营洞察助手（admin 聊天页 + 企微机器人身份校验共用）
     prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'admins' } },
+      where: { resource_action: { resource: 'agentchat', action: 'read' } },
       update: {},
-      create: { resource: 'menu', action: 'admins', description: '管理员管理菜单' },
+      create: { resource: 'agentchat', action: 'read', description: '使用经营洞察助手' },
     }),
+    // 系统体检
     prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'roles' } },
+      where: { resource_action: { resource: 'system', action: 'read' } },
       update: {},
-      create: { resource: 'menu', action: 'roles', description: '角色管理菜单' },
+      create: { resource: 'system', action: 'read', description: '查看系统体检报告' },
     }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'wecom' } },
-      update: {},
-      create: { resource: 'menu', action: 'wecom', description: '企业微信菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'kf' } },
-      update: {},
-      create: { resource: 'menu', action: 'kf', description: '客服/客户菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'livecode' } },
-      update: {},
-      create: { resource: 'menu', action: 'livecode', description: '活码管理菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'material' } },
-      update: {},
-      create: { resource: 'menu', action: 'material', description: '增长物料菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'employees' } },
-      update: {},
-      create: { resource: 'menu', action: 'employees', description: '员工管理菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'settings' } },
-      update: {},
-      create: { resource: 'menu', action: 'settings', description: '平台参数菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'agentprofile' } },
-      update: {},
-      create: { resource: 'menu', action: 'agentprofile', description: 'AI 配置菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'agentpipeline' } },
-      update: {},
-      create: { resource: 'menu', action: 'agentpipeline', description: '接待管线菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'agenttrigger' } },
-      update: {},
-      create: { resource: 'menu', action: 'agenttrigger', description: '定时触发器菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'llmconfig' } },
-      update: {},
-      create: { resource: 'menu', action: 'llmconfig', description: 'LLM 接入菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'moment' } },
-      update: {},
-      create: { resource: 'menu', action: 'moment', description: '朋友圈内容菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'agentchat' } },
-      update: {},
-      create: { resource: 'menu', action: 'agentchat', description: '经营洞察助手菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'articles' } },
-      update: {},
-      create: { resource: 'menu', action: 'articles', description: '资讯管理菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'llmusage' } },
-      update: {},
-      create: { resource: 'menu', action: 'llmusage', description: 'AI 用量看板菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'llmusage', action: 'read' } },
-      update: {},
-      create: { resource: 'llmusage', action: 'read', description: '查看 LLM 用量明细' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'copilotanalytics' } },
-      update: {},
-      create: { resource: 'menu', action: 'copilotanalytics', description: '采纳率报表菜单' },
-    }),
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'copilotanalytics', action: 'read' } },
-      update: {},
-      create: { resource: 'copilotanalytics', action: 'read', description: '查看采纳率报表' },
-    }),
-    // 业务域组权限（2026-10-15 菜单重组：整组放行，对齐 AdminLayout menuConfig）
-    ...(
-      ['insight', 'customer', 'commerce', 'membership', 'marketing', 'service', 'ai'] as const
-    ).map((action) =>
+    // 客服会话 / 客服账号（此前 16 个 procedure 无任何权限校验）
+    ...['read', 'write'].map((action) =>
       prisma.permission.upsert({
-        where: { resource_action: { resource: 'menu', action } },
+        where: { resource_action: { resource: 'kf', action } },
         update: {},
         create: {
-          resource: 'menu',
+          resource: 'kf',
           action,
-          description: {
-            insight: '经营洞察菜单组',
-            customer: '客户菜单组',
-            commerce: '交易菜单组',
-            membership: '会员与积分菜单组',
-            marketing: '内容与获客菜单组',
-            service: '客服与销售菜单组',
-            ai: 'AI 中心菜单组',
-          }[action],
+          description: action === 'read' ? '查看客服会话与账号' : '接管 / 发消息 / 关闭客服会话',
         },
       }),
     ),
+    // Copilot 报表（策略效果 + 采纳率趋势，同一页两 Tab）
     prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'copilot' } },
+      where: { resource_action: { resource: 'copilot', action: 'read' } },
       update: {},
-      create: { resource: 'menu', action: 'copilot', description: '推荐话术菜单' },
+      create: { resource: 'copilot', action: 'read', description: '查看 Copilot 报表' },
     }),
+    // 落地页统计（菜单已摘除，保留 URL 与权限供内部排查）
     prisma.permission.upsert({
-      where: { resource_action: { resource: 'menu', action: 'landingstats' } },
+      where: { resource_action: { resource: 'landingstats', action: 'read' } },
       update: {},
-      create: { resource: 'menu', action: 'landingstats', description: '落地页统计菜单' },
+      create: { resource: 'landingstats', action: 'read', description: '查看落地页统计' },
     }),
+    // 增长物料（带参小程序码生成）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'material', action: 'read' } },
+      update: {},
+      create: { resource: 'material', action: 'read', description: '生成增长物料小程序码' },
+    }),
+
     // Contact（企微客户列表页，2026-10-15 菜单重组补齐叶子权限）
     prisma.permission.upsert({
       where: { resource_action: { resource: 'contact', action: 'read' } },
@@ -1050,8 +958,9 @@ async function main() {
     });
   }
 
-  // Viewer gets only read + menu permissions
-  const viewerPermissions = permissions.filter((p) => p.action === 'read' || p.resource === 'menu');
+  // Viewer：全部只读权限（menu:* 已废弃，页面可见性由各资源 :read 决定）
+  // 注意 setting:*:read 也给，否则访客看不到任何配置页（只读仍然可看）。
+  const viewerPermissions = permissions.filter((p) => p.action === 'read');
   for (const permission of viewerPermissions) {
     await prisma.rolePermission.upsert({
       where: {

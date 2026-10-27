@@ -1,0 +1,707 @@
+/**
+ * 管理后台信息架构（IA）单一来源。
+ *
+ * 三处消费，禁止各自硬编码：
+ *   1. apps/admin 菜单渲染（AdminLayout）
+ *   2. apps/admin 路由表 + 路由级权限守卫（App.tsx）
+ *   3. apps/admin 角色权限勾选树（PermissionCheckboxGroup）
+ *
+ * 判定链只有一条：**页面可见 ⇔ 用户持有该页 permission**。
+ * 组没有独立权限（旧 menu:<group> 的「整组放行」会导致菜单可见但页面 403，已废弃）。
+ *
+ * 漂移防护：
+ *   - `GRANT_GROUPS` 是「可授予权限」的唯一清单，本文件声明的每个 permission 必须在其中存在
+ *     （admin-nav.spec.ts 静态校验）；
+ *   - API 启动期用数据库 permissions 表做双向校验（见 AdminNavConsistencyService）。
+ */
+
+/** 权限判定所需的最小用户形状（与 JwtStrategy.validate 返回一致） */
+export interface NavPermissionUser {
+  permissions?: string[];
+  roles?: Array<{ slug?: string } | null> | null;
+}
+
+export interface AdminNavLeaf {
+  /** 路由 path，必须与 App.tsx 的 <Route path> 严格一致（相对 AdminLayout 根） */
+  key: string;
+  label: string;
+  icon: string;
+  /**
+   * 页面可见所需权限：
+   *   null      = 登录即可见（仅工作台）
+   *   string    = 精确匹配
+   *   string[]  = 任一命中即可（多域页面，如 /settings 按配置域分权）
+   */
+  permission: string | string[] | null;
+  /** 组内二级分区（映射 antd Menu 的 ItemGroup），缺省归入组默认区 */
+  section?: string;
+}
+
+export interface AdminNavGroup {
+  key: string;
+  label: string;
+  icon: string;
+  /** 组内二级分区定义（顺序即渲染顺序） */
+  sections?: Array<{ key: string; label: string }>;
+  pages: AdminNavLeaf[];
+}
+
+export type AdminNavEntry = AdminNavGroup | AdminNavLeaf;
+
+/** 组 vs 叶子判别：组一定有 pages */
+export const isNavGroup = (entry: AdminNavEntry): entry is AdminNavGroup =>
+  Array.isArray((entry as AdminNavGroup).pages);
+
+export const ADMIN_NAV: AdminNavEntry[] = [
+  { key: '/dashboard', label: '工作台', icon: 'DashboardOutlined', permission: null },
+  // 老板最高频入口，提为顶级（原埋在「经营洞察」折叠组内，每次多点一次）
+  {
+    key: '/agent-chat',
+    label: '经营洞察助手',
+    icon: 'MessageOutlined',
+    permission: 'agentchat:read',
+  },
+  {
+    key: 'customers',
+    label: '客户',
+    icon: 'TeamOutlined',
+    pages: [
+      { key: '/customers', label: '客户管理', icon: 'UserOutlined', permission: 'contact:read' },
+      {
+        key: '/segments',
+        label: '客户分群',
+        icon: 'PartitionOutlined',
+        permission: 'segment:read',
+      },
+      {
+        key: '/customer-tags',
+        label: '客户标签',
+        icon: 'TagsOutlined',
+        permission: 'contacttag:read',
+      },
+      { key: '/kf/memories', label: '客户记忆', icon: 'BulbOutlined', permission: 'contact:read' },
+    ],
+  },
+  {
+    key: 'commerce',
+    label: '交易',
+    icon: 'ShoppingOutlined',
+    pages: [
+      { key: '/orders', label: '订单管理', icon: 'FileTextOutlined', permission: 'order:read' },
+      { key: '/products', label: '商品管理', icon: 'ShoppingOutlined', permission: 'product:read' },
+      {
+        key: '/external-orders',
+        label: '公域订单',
+        icon: 'FileTextOutlined',
+        permission: 'externalOrder:read',
+      },
+    ],
+  },
+  {
+    key: 'membership',
+    label: '会员与积分',
+    icon: 'GiftOutlined',
+    pages: [
+      { key: '/points', label: '会员积分', icon: 'GiftOutlined', permission: 'points:read' },
+      { key: '/levels', label: '会员等级', icon: 'TeamOutlined', permission: 'level:read' },
+      { key: '/gifts', label: '礼品管理', icon: 'GiftOutlined', permission: 'gift:read' },
+      {
+        key: '/coupon-templates',
+        label: '兑换卡',
+        icon: 'CreditCardOutlined',
+        permission: 'coupon:read',
+      },
+      {
+        key: '/coupon-records',
+        label: '发卡记录',
+        icon: 'AuditOutlined',
+        permission: 'coupon:read',
+      },
+    ],
+  },
+  {
+    key: 'marketing',
+    label: '内容与获客',
+    icon: 'FileTextOutlined',
+    pages: [
+      {
+        key: '/content-assets',
+        label: '素材库',
+        icon: 'PictureOutlined',
+        permission: 'content:read',
+      },
+      {
+        key: '/content-tasks',
+        label: '内容任务',
+        icon: 'BulbOutlined',
+        permission: 'content:read',
+      },
+      {
+        key: '/style-templates',
+        label: '风格模板',
+        icon: 'BgColorsOutlined',
+        permission: 'content:read',
+      },
+      {
+        key: '/moment-drafts',
+        label: '朋友圈内容',
+        icon: 'EditOutlined',
+        permission: 'moment:read',
+      },
+      {
+        key: '/campaigns',
+        label: '计划群发',
+        icon: 'NotificationOutlined',
+        permission: 'campaign:read',
+      },
+      { key: '/articles', label: '资讯管理', icon: 'FileTextOutlined', permission: 'article:read' },
+      {
+        key: '/live-codes',
+        label: '活码管理',
+        icon: 'QrcodeOutlined',
+        permission: 'livecode:read',
+      },
+      { key: '/qr-material', label: '增长物料', icon: 'TagOutlined', permission: 'material:read' },
+    ],
+  },
+  {
+    key: 'service',
+    label: '客服与销售',
+    icon: 'CustomerServiceOutlined',
+    pages: [
+      { key: '/kf/sessions', label: '客服会话', icon: 'MessageOutlined', permission: 'kf:read' },
+      {
+        key: '/kf/accounts',
+        label: '客服账号',
+        icon: 'CustomerServiceOutlined',
+        permission: 'kf:read',
+      },
+      {
+        key: '/copilot-tasks',
+        label: '销售任务',
+        icon: 'ThunderboltOutlined',
+        permission: 'copilottask:read',
+      },
+      {
+        key: '/copilot',
+        label: 'Copilot 报表',
+        icon: 'DashboardOutlined',
+        permission: 'copilot:read',
+      },
+      {
+        key: '/kf/style',
+        label: '语气风格',
+        icon: 'SoundOutlined',
+        permission: 'styleTraining:read',
+      },
+    ],
+  },
+  {
+    key: 'ai',
+    label: 'AI 与自动化',
+    icon: 'RobotOutlined',
+    pages: [
+      { key: '/llm-configs', label: 'LLM 接入', icon: 'ApiOutlined', permission: 'llmconfig:read' },
+      {
+        key: '/agent-profiles',
+        label: 'Agent 配置',
+        icon: 'RobotOutlined',
+        permission: 'agentprofile:read',
+      },
+      {
+        key: '/agent-pipelines',
+        label: '接待管线',
+        icon: 'ClusterOutlined',
+        permission: 'agentpipeline:read',
+      },
+      {
+        key: '/agent-triggers',
+        label: '定时触发器',
+        icon: 'ClockCircleOutlined',
+        permission: 'agenttrigger:read',
+      },
+      { key: '/knowledge', label: '知识库', icon: 'BookOutlined', permission: 'knowledge:read' },
+      {
+        key: '/llm-usage',
+        label: 'AI 用量',
+        icon: 'BarChartOutlined',
+        permission: 'llmusage:read',
+      },
+      {
+        key: '/agent-runs',
+        label: '执行审计',
+        icon: 'FileSearchOutlined',
+        permission: 'agentrun:read',
+      },
+    ],
+  },
+  {
+    key: 'wecom',
+    label: '渠道与集成',
+    icon: 'WechatOutlined',
+    pages: [
+      {
+        key: '/wecom',
+        label: '企微应用',
+        icon: 'SettingOutlined',
+        permission: 'wecom_config:read',
+      },
+      { key: '/employees', label: '员工管理', icon: 'TeamOutlined', permission: 'employee:read' },
+    ],
+  },
+  {
+    key: 'system',
+    label: '系统设置',
+    icon: 'SettingOutlined',
+    sections: [
+      { key: 'ops', label: '运维' },
+      { key: 'accounts', label: '账号与权限' },
+    ],
+    pages: [
+      {
+        key: '/system',
+        label: '系统体检',
+        icon: 'ApiOutlined',
+        permission: 'system:read',
+        section: 'ops',
+      },
+      {
+        key: '/settings',
+        label: '平台参数',
+        icon: 'SettingOutlined',
+        // 五个配置域任一可读即可进入（Tab 级再按域裁剪）
+        permission: [
+          'setting:base:read',
+          'setting:channel:read',
+          'setting:ai:read',
+          'setting:kf:read',
+          'setting:rules:read',
+        ],
+        section: 'ops',
+      },
+      {
+        key: '/wecom/messages',
+        label: '企微消息记录',
+        icon: 'MessageOutlined',
+        permission: 'event:read',
+        section: 'ops',
+      },
+      {
+        key: '/wecom/events',
+        label: '企微事件记录',
+        icon: 'ThunderboltOutlined',
+        permission: 'event:read',
+        section: 'ops',
+      },
+      {
+        key: '/admins',
+        label: '管理员',
+        icon: 'SafetyCertificateOutlined',
+        permission: 'admin:read',
+        section: 'accounts',
+      },
+      {
+        key: '/roles',
+        label: '角色权限',
+        icon: 'TeamOutlined',
+        permission: 'role:read',
+        section: 'accounts',
+      },
+    ],
+  },
+];
+
+/** 拍平所有页面（顺序即菜单顺序） */
+export const ADMIN_NAV_PAGES: AdminNavLeaf[] = ADMIN_NAV.flatMap((entry) =>
+  isNavGroup(entry) ? entry.pages : [entry],
+);
+
+/** 页面声明的全部权限字符串（拍平数组形式） */
+export const ADMIN_NAV_PERMISSIONS: string[] = Array.from(
+  new Set(
+    ADMIN_NAV_PAGES.flatMap((page) =>
+      page.permission === null
+        ? []
+        : Array.isArray(page.permission)
+          ? page.permission
+          : [page.permission],
+    ),
+  ),
+);
+
+/** 是否 super_admin（整站放行，不受权限清单限制） */
+export const isSuperAdminUser = (user?: NavPermissionUser | null): boolean =>
+  Boolean(user?.roles?.some((r) => r?.slug === 'super_admin'));
+
+/** 单个页面权限判定（null = 登录即可见） */
+export const canSeeNavPage = (page: AdminNavLeaf, user?: NavPermissionUser | null): boolean => {
+  if (page.permission === null) return true;
+  if (isSuperAdminUser(user)) return true;
+  const owned = user?.permissions ?? [];
+  return Array.isArray(page.permission)
+    ? page.permission.some((p) => owned.includes(p))
+    : owned.includes(page.permission);
+};
+
+/**
+ * 解析当前路径应高亮的菜单项。
+ * 取「最长前缀命中」——`/kf/sessions/xxx` 命中 `/kf/sessions` 而非 `/kf/style` 之外的任何短前缀。
+ */
+export const resolveNavSelectedKey = (
+  pathname: string,
+  pages: AdminNavLeaf[] = ADMIN_NAV_PAGES,
+): string => {
+  let best = '';
+  for (const page of pages) {
+    if (pathname === page.key || pathname.startsWith(`${page.key}/`)) {
+      if (page.key.length > best.length) best = page.key;
+    }
+  }
+  return best || pathname;
+};
+
+/** 解析当前路径所属的组 key（用于默认展开；返回全部命中组，修复原实现只展开首个组） */
+export const resolveNavOpenKeys = (
+  pathname: string,
+  entries: AdminNavEntry[] = ADMIN_NAV,
+): string[] => {
+  const keys: string[] = [];
+  for (const entry of entries) {
+    if (!isNavGroup(entry)) continue;
+    if (entry.pages.some((p) => pathname === p.key || pathname.startsWith(`${p.key}/`))) {
+      keys.push(entry.key);
+    }
+  }
+  return keys;
+};
+
+// ============================================
+// 可授予权限清单（角色勾选树唯一来源）
+//
+// 与 ADMIN_NAV 的关系：ADMIN_NAV 决定「页面能否进入」，
+// GRANT_GROUPS 决定「角色页能勾选什么」。两者由 admin-nav.spec.ts 静态对齐，
+// 并由 API 启动期与 permissions 表做双向校验（僵尸权限告警）。
+// ============================================
+
+export interface GrantActionDef {
+  action: string;
+  label: string;
+  hint?: string;
+}
+
+export interface GrantResourceDef {
+  /** 权限资源名（`${resource}:${action}` 的前半段） */
+  resource: string;
+  label: string;
+  actions: GrantActionDef[];
+}
+
+export interface GrantGroupDef {
+  /** 对齐 ADMIN_NAV 组 key；'ungrouped' 为兜底 */
+  key: string;
+  label: string;
+  resources: GrantResourceDef[];
+}
+
+const CRUD = (
+  labels: Partial<Record<'create' | 'read' | 'update' | 'delete', string>> = {},
+): GrantActionDef[] => [
+  { action: 'read', label: labels.read ?? '查看' },
+  { action: 'create', label: labels.create ?? '新建' },
+  { action: 'update', label: labels.update ?? '编辑' },
+  { action: 'delete', label: labels.delete ?? '删除' },
+];
+
+const SETTING_DOMAIN_ACTIONS: GrantActionDef[] = [
+  { action: 'read', label: '查看' },
+  { action: 'update', label: '编辑' },
+];
+
+export const GRANT_GROUPS: GrantGroupDef[] = [
+  {
+    key: 'customers',
+    label: '客户',
+    resources: [
+      { resource: 'contact', label: '客户', actions: [{ action: 'read', label: '查看' }] },
+      { resource: 'segment', label: '客户分群', actions: CRUD() },
+      {
+        resource: 'contacttag',
+        label: '客户标签',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'write', label: '打标 / 代处理（含调整客户归属）' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'commerce',
+    label: '交易',
+    resources: [
+      {
+        resource: 'order',
+        label: '订单',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'ship', label: '发货' },
+          { action: 'refund', label: '退款' },
+          { action: 'cancel', label: '取消 / 退积分' },
+        ],
+      },
+      { resource: 'product', label: '商品', actions: CRUD() },
+      {
+        resource: 'externalOrder',
+        label: '公域订单',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'import', label: '导入核销' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'membership',
+    label: '会员与积分',
+    resources: [
+      {
+        resource: 'points',
+        label: '积分',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'adjust', label: '手动调分' },
+        ],
+      },
+      { resource: 'level', label: '会员等级', actions: CRUD() },
+      { resource: 'gift', label: '礼品', actions: CRUD() },
+      { resource: 'coupon', label: '兑换卡', actions: CRUD() },
+    ],
+  },
+  {
+    key: 'marketing',
+    label: '内容与获客',
+    resources: [
+      {
+        resource: 'content',
+        label: '素材库 / 内容任务 / 风格模板',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'create', label: '新建' },
+          { action: 'update', label: '编辑' },
+          { action: 'delete', label: '删除' },
+          { action: 'publish', label: '发布' },
+        ],
+      },
+      { resource: 'moment', label: '朋友圈内容', actions: CRUD() },
+      { resource: 'campaign', label: '计划群发', actions: CRUD() },
+      { resource: 'article', label: '资讯', actions: CRUD() },
+      { resource: 'livecode', label: '活码', actions: CRUD() },
+      {
+        resource: 'material',
+        label: '增长物料',
+        actions: [{ action: 'read', label: '生成小程序码' }],
+      },
+    ],
+  },
+  {
+    key: 'service',
+    label: '客服与销售',
+    resources: [
+      {
+        resource: 'kf',
+        label: '客服会话 / 客服账号',
+        actions: [
+          { action: 'read', label: '查看会话与账号' },
+          { action: 'write', label: '接管 / 发消息 / 关闭会话' },
+        ],
+      },
+      {
+        resource: 'copilottask',
+        label: '销售任务',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'write', label: '新建 / 改状态' },
+        ],
+      },
+      { resource: 'copilot', label: 'Copilot 报表', actions: [{ action: 'read', label: '查看' }] },
+      { resource: 'styleTraining', label: '语气风格', actions: CRUD() },
+    ],
+  },
+  {
+    key: 'ai',
+    label: 'AI 与自动化',
+    resources: [
+      {
+        resource: 'agentchat',
+        label: '经营洞察助手',
+        actions: [{ action: 'read', label: '使用聊天 / 企微机器人' }],
+      },
+      { resource: 'llmconfig', label: 'LLM 接入', actions: CRUD() },
+      {
+        resource: 'agentprofile',
+        label: 'Agent 配置（含工具清单 Tab）',
+        actions: CRUD(),
+      },
+      { resource: 'agentpipeline', label: '接待管线', actions: CRUD() },
+      { resource: 'agenttrigger', label: '定时触发器', actions: CRUD() },
+      { resource: 'agentrun', label: '执行审计', actions: [{ action: 'read', label: '查看' }] },
+      { resource: 'knowledge', label: '知识库', actions: CRUD() },
+      { resource: 'llmusage', label: 'AI 用量', actions: [{ action: 'read', label: '查看' }] },
+    ],
+  },
+  {
+    key: 'wecom',
+    label: '渠道与集成',
+    resources: [
+      { resource: 'wecom_config', label: '企微应用（回调配置）', actions: CRUD() },
+      {
+        resource: 'employee',
+        label: '员工',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'create', label: '新建 / 从企微同步' },
+          { action: 'update', label: '编辑' },
+          { action: 'delete', label: '删除' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'system',
+    label: '系统设置',
+    resources: [
+      { resource: 'system', label: '系统体检', actions: [{ action: 'read', label: '查看' }] },
+      {
+        resource: 'setting:base',
+        label: '平台参数 · 基础设施（公网地址 / 文件存储）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      {
+        resource: 'setting:channel',
+        label: '平台参数 · 渠道凭据（小程序 / 支付 / 企微 / 侧边栏）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      {
+        resource: 'setting:ai',
+        label: '平台参数 · AI（LLM / 向量 / 领域包 / 机器人）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      { resource: 'setting:kf', label: '平台参数 · 客服策略', actions: SETTING_DOMAIN_ACTIONS },
+      {
+        resource: 'setting:rules',
+        label: '平台参数 · 业务规则（积分 / 生命周期 / 画像 / 内容 / 群发）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      {
+        resource: 'event',
+        label: '企微消息 / 事件记录',
+        actions: [{ action: 'read', label: '查看' }],
+      },
+      {
+        resource: 'landingstats',
+        label: '落地页统计（非菜单页，仅供内部排查时直连 URL）',
+        actions: [{ action: 'read', label: '查看' }],
+      },
+      {
+        resource: 'admin',
+        label: '管理员',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'create', label: '新建' },
+          { action: 'update', label: '编辑 / 启停' },
+          { action: 'delete', label: '删除' },
+          { action: 'manage_roles', label: '分配角色' },
+        ],
+      },
+      { resource: 'role', label: '角色', actions: CRUD() },
+    ],
+  },
+];
+
+/** 可授予的全部权限字符串（布局顺序拍平） */
+export const GRANT_PERMISSIONS: string[] = GRANT_GROUPS.flatMap((group) =>
+  group.resources.flatMap((r) => r.actions.map((a) => `${r.resource}:${a.action}`)),
+);
+
+/**
+ * 刻意不进入菜单的页面权限（有页面、有权限，但 ADMIN_NAV 不列）。
+ * 供 spec 的「孤立 read 权限」检查豁免，避免每次都要改断言。
+ */
+export const NON_NAV_PAGE_PERMISSIONS: string[] = ['landingstats:read'];
+
+/** permission 字符串 → 中文说明（供旧数据/兜底展示） */
+export const GRANT_PERMISSION_LABELS: Record<string, string> = Object.fromEntries(
+  GRANT_PERMISSIONS.map((permission) => {
+    const resource = permission.slice(0, permission.lastIndexOf(':'));
+    const action = permission.slice(permission.lastIndexOf(':') + 1);
+    const res = GRANT_GROUPS.flatMap((g) => g.resources).find((r) => r.resource === resource);
+    const act = res?.actions.find((a) => a.action === action);
+    return [permission, `${res?.label ?? resource} · ${act?.label ?? action}`];
+  }),
+);
+
+// ============================================
+// RBAC 迁移映射（旧 menu:* → 新资源权限）
+//
+// 2026-10-25 菜单/权限收口的一次性迁移表。放在 shared 而不是迁移脚本里，
+// 是为了让迁移脚本与 spec 共用同一份数据（否则两处漂移，测的与实际跑的不是一个东西）。
+// 迁移完成后本表可删除；保留至今仅为兼容未迁移的实例。
+// ============================================
+
+export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
+  'menu:insight': ['agentchat:read', 'llmusage:read', 'copilot:read', 'agentrun:read'],
+  'menu:customer': ['contact:read', 'segment:read', 'contacttag:read'],
+  'menu:commerce': ['order:read', 'product:read', 'externalOrder:read'],
+  'menu:membership': ['points:read', 'level:read', 'gift:read', 'coupon:read'],
+  'menu:marketing': [
+    'content:read',
+    'moment:read',
+    'campaign:read',
+    'article:read',
+    'livecode:read',
+    'material:read',
+  ],
+  'menu:service': ['kf:read', 'copilottask:read', 'copilot:read', 'styleTraining:read'],
+  'menu:ai': [
+    'llmconfig:read',
+    'agentprofile:read',
+    'agentpipeline:read',
+    'agenttrigger:read',
+    'knowledge:read',
+    'llmusage:read',
+    'agentrun:read',
+  ],
+  'menu:wecom': ['wecom_config:read', 'employee:read', 'event:read'],
+  'menu:settings': [
+    'system:read',
+    'setting:base:read',
+    'setting:channel:read',
+    'setting:ai:read',
+    'setting:kf:read',
+    'setting:rules:read',
+    'event:read',
+    'admin:read',
+    'role:read',
+  ],
+  'menu:admins': ['admin:read'],
+  'menu:roles': ['role:read'],
+  'menu:agentchat': ['agentchat:read'],
+  'menu:llmusage': ['llmusage:read'],
+  'menu:copilotanalytics': ['copilot:read'],
+  'menu:kf': ['kf:read'],
+  'menu:copilot': ['copilot:read'],
+  'menu:articles': ['article:read'],
+  'menu:livecode': ['livecode:read'],
+  'menu:material': ['material:read'],
+  'menu:moment': ['moment:read'],
+  'menu:landingstats': ['landingstats:read'],
+  'menu:llmconfig': ['llmconfig:read'],
+  'menu:agentprofile': ['agentprofile:read'],
+  'menu:agentpipeline': ['agentpipeline:read'],
+  'menu:agenttrigger': ['agenttrigger:read'],
+  'menu:employees': ['employee:read'],
+  'menu:agents': [],
+  'menu:landinglead': [],
+};
+
+/** 旧全局 setting:read/update → 5 个配置域（保持原可见范围不变） */
+export const SETTING_DOMAIN_KEYS = ['base', 'channel', 'ai', 'kf', 'rules'] as const;
