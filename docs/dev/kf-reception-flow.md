@@ -16,7 +16,9 @@
     → 循环 sync_msg 拉批次（每批 ≤1000，has_more 继续，空批也推进 cursor）
       → batchPersistMessages（单事务）
       → 事件流打点 / OneID unionid 归并 / 客户画像更新（均 fire-and-forget，不阻断同步）
-      → 顾客文本消息 → Redis 防抖队列 → executeAutoReply（AI 接待主链路）
+      → 顾客文本/媒体消息 → Redis 防抖队列 → executeAutoReply（AI 接待主链路；
+        媒体消息 P0 起入队仅作触发信号，批次构成由 executeAutoReply 从 DB 圈定，
+        受 KF_MEDIA_REPLY_ENABLED 开关，见 kf-media-handling-plan.md）
       → session_status_change 事件 → 接待人台账校准（best-effort）
       → enter_session 事件 → 欢迎语补发（best-effort）
 ```
@@ -209,33 +211,34 @@ TTL 过期（默认 720 分钟未活跃）触发：state→GREETING、intentLeve
 
 ## 9. 情况处理对照表
 
-| #   | 情况                     | 检测点                             | 处理                                                                          |
-| --- | ------------------------ | ---------------------------------- | ----------------------------------------------------------------------------- |
-| 1   | 新顾客首次进线           | service_state=0                    | trans(1) → AI 接待 → 意图路由 → 生成回复                                      |
-| 2   | 顾客打开窗口不说话       | enter_session 事件（单独成批）     | 欢迎语补发（welcome_code 通道），不入库消息                                   |
-| 3   | 顾客连发多条消息         | 防抖队列定时器重置                 | 3s 内合并为一次 AI 回复                                                       |
-| 4   | 闲聊/无关话题            | 意图路由 OFF_TOPIC                 | 固定话术短路，状态/轮次不动                                                   |
-| 5   | 售后/投诉                | 意图路由 AFTERSALE → escalate      | 转人工链路 §4                                                                 |
-| 6   | LLM 判断解决不了         | turn.escalateToHuman               | 转人工链路 §4（链接卡/订单卡跳过）                                            |
-| 7   | 合规词命中               | engine 合规判定                    | reply 替换兜底话术 → 转人工收敛（当前全局关闭）                               |
-| 8   | 意图识别失败             | classify 抛错/解析失败             | 降级 CONSULT 走全流程，不炸接待                                               |
-| 9   | 生成层三级全失败         | 降级链兜底                         | 固定兜底话术回复                                                              |
-| 10  | 人工接待中顾客又发消息   | state=3                            | 回收检查：空闲超阈值→回收回 AI；否则完全静默（不打扰人工）                    |
-| 11  | 排队中顾客发消息         | state=2                            | 排队回收检查：超阈值无人接→回 AI；否则静默等接单                              |
-| 12  | 排队态回收 trans(1)      | 95016（2→1 不允许）                | 降级 trans(4) 结束会话，顾客下条消息开新会话                                  |
-| 13  | 会话已结束仍收到操作     | 95013 conversation end             | 终态；等顾客下条消息自动开新会话（state 4→0→1）                               |
-| 14  | 转接后发图片（二维码）   | 95018（send_msg_on_event 仅 text） | **已知问题**：二维码引导在转接后必失败（见下方遗留项）                        |
-| 15  | 指定顾问不在线/未接待    | servicer list status≠1             | POOL 回落 trans(2) 待接入池                                                   |
-| 16  | 指定转接失败             | trans(3) 抛错                      | 自动降级 trans(2)；话术照发                                                   |
-| 17  | 交接摘要 LLM 输出脏数据  | JSON.parse 失败（截断/尾部垃圾）   | extractLeadingJsonObject 清洗 + maxTokens 1024；仍失败→无摘要交接（任务照建） |
-| 18  | 目标顾问不在应用可见范围 | 通知发送失败                       | 静默降级，任务派单不受影响                                                    |
-| 19  | 会话 TTL 过期后顾客回来  | lastActiveAt 超 720min             | 新一轮：状态/轮次归零，sessionRound+1，引导机会重新计算                       |
-| 20  | 单轮轮次超阈值           | turnCount ≥ 20 且意图未触发转人工  | 二维码引导兜底（单轮幂等，宁少勿扰）                                          |
-| 21  | 游标重放/重复回调        | kfMsgId 唯一索引 skipDuplicates    | 消息不重复入库；防抖队列按 sessionKey 合并                                    |
-| 22  | Redis 不可用             | 各使用点 try/catch                 | 同步锁跳过（照常同步）、防抖降级逐条立即回复                                  |
-| 23  | 同一客服账号并发回调     | Redis 分布式锁 kf:sync:{openKfId}  | 后到者跳过本轮同步（锁占用日志可观测）                                        |
-| 24  | 管理员点「接手」         | takeOver                           | trans(3) + 本地 ESCALATED；此后受回收规则约束                                 |
-| 25  | 管理员点「关闭」         | closeSession                       | trans(4)（必须）+ TIMED_OUT；顾客下条消息回 AI                                |
+| #   | 情况                      | 检测点                                            | 处理                                                                                                                                                                                                                                         |
+| --- | ------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | 新顾客首次进线            | service_state=0                                   | trans(1) → AI 接待 → 意图路由 → 生成回复                                                                                                                                                                                                     |
+| 2   | 顾客打开窗口不说话        | enter_session 事件（单独成批）                    | 欢迎语补发（welcome_code 通道），不入库消息                                                                                                                                                                                                  |
+| 3   | 顾客连发多条消息          | 防抖队列定时器重置                                | 3s 内合并为一次 AI 回复                                                                                                                                                                                                                      |
+| 4   | 闲聊/无关话题             | 意图路由 OFF_TOPIC                                | 固定话术短路，状态/轮次不动                                                                                                                                                                                                                  |
+| 5   | 售后/投诉                 | 意图路由 AFTERSALE → escalate                     | 转人工链路 §4                                                                                                                                                                                                                                |
+| 6   | LLM 判断解决不了          | turn.escalateToHuman                              | 转人工链路 §4（链接卡/订单卡跳过）                                                                                                                                                                                                           |
+| 7   | 合规词命中                | engine 合规判定                                   | reply 替换兜底话术 → 转人工收敛（当前全局关闭）                                                                                                                                                                                              |
+| 8   | 意图识别失败              | classify 抛错/解析失败                            | 降级 CONSULT 走全流程，不炸接待                                                                                                                                                                                                              |
+| 9   | 生成层三级全失败          | 降级链兜底                                        | 固定兜底话术回复                                                                                                                                                                                                                             |
+| 10  | 人工接待中顾客又发消息    | state=3                                           | 回收检查：空闲超阈值→回收回 AI；否则完全静默（不打扰人工）                                                                                                                                                                                   |
+| 11  | 排队中顾客发消息          | state=2                                           | 排队回收检查：超阈值无人接→回 AI；否则静默等接单                                                                                                                                                                                             |
+| 12  | 排队态回收 trans(1)       | 95016（2→1 不允许）                               | 降级 trans(4) 结束会话，顾客下条消息开新会话                                                                                                                                                                                                 |
+| 13  | 会话已结束仍收到操作      | 95013 conversation end                            | 终态；等顾客下条消息自动开新会话（state 4→0→1）                                                                                                                                                                                              |
+| 14  | 转接后发图片（二维码）    | 95018（send_msg_on_event 仅 text）                | **已知问题**：二维码引导在转接后必失败（见下方遗留项）                                                                                                                                                                                       |
+| 15  | 指定顾问不在线/未接待     | servicer list status≠1                            | POOL 回落 trans(2) 待接入池                                                                                                                                                                                                                  |
+| 16  | 指定转接失败              | trans(3) 抛错                                     | 自动降级 trans(2)；话术照发                                                                                                                                                                                                                  |
+| 17  | 交接摘要 LLM 输出脏数据   | JSON.parse 失败（截断/尾部垃圾）                  | extractLeadingJsonObject 清洗 + maxTokens 1024；仍失败→无摘要交接（任务照建）                                                                                                                                                                |
+| 18  | 目标顾问不在应用可见范围  | 通知发送失败                                      | 静默降级，任务派单不受影响                                                                                                                                                                                                                   |
+| 19  | 会话 TTL 过期后顾客回来   | lastActiveAt 超 720min                            | 新一轮：状态/轮次归零，sessionRound+1，引导机会重新计算                                                                                                                                                                                      |
+| 20  | 单轮轮次超阈值            | turnCount ≥ 20 且意图未触发转人工                 | 二维码引导兜底（单轮幂等，宁少勿扰）                                                                                                                                                                                                         |
+| 21  | 游标重放/重复回调         | kfMsgId 唯一索引 skipDuplicates                   | 消息不重复入库；防抖队列按 sessionKey 合并                                                                                                                                                                                                   |
+| 22  | Redis 不可用              | 各使用点 try/catch                                | 同步锁跳过（照常同步）、防抖降级逐条立即回复                                                                                                                                                                                                 |
+| 23  | 同一客服账号并发回调      | Redis 分布式锁 kf:sync:{openKfId}                 | 后到者跳过本轮同步（锁占用日志可观测）                                                                                                                                                                                                       |
+| 24  | 管理员点「接手」          | takeOver                                          | trans(3) + 本地 ESCALATED；此后受回收规则约束                                                                                                                                                                                                |
+| 25  | 管理员点「关闭」          | closeSession                                      | trans(4)（必须）+ TIMED_OUT；顾客下条消息回 AI                                                                                                                                                                                               |
+| 26  | 顾客发图片/语音/视频/文件 | P0 多媒体回执（`KF_MEDIA_REPLY_ENABLED`，默认开） | 纯媒体批 → 分类型确认话术（90s 去重窗防连发刷屏，发送成功才落库 `media_ack` 标记）；图文混合批 → 媒体占位注入历史由 AI 正常回复（盲答修复）；state 2/3 不打扰人工；Redis 不可用媒体静默（防无语境幻觉）。详见 `kf-media-handling-plan.md` §4 |
 
 ## 10. 配置项清单（管理后台 → 平台参数）
 
@@ -250,18 +253,20 @@ TTL 过期（默认 720 分钟未活跃）触发：state→GREETING、intentLeve
 
 ### 接待行为
 
-| 键                                             | 默认       | 说明                                         |
-| ---------------------------------------------- | ---------- | -------------------------------------------- |
-| `KF_DEBOUNCE_MS`                               | 3000       | 防抖窗口，连发合并                           |
-| `KF_SESSION_TTL_MINUTES`                       | 720        | 会话 TTL，过期开新一轮（sessionRound+1）     |
-| `KF_INTENT_ROUTING_ENABLED`                    | 开         | 前置意图路由开关（false 跳过分类直接全流程） |
-| `KF_TOOLS_ENABLED`                             | 开         | 工具循环开关（false 走单次生成）             |
-| `KF_PIPELINE_ENABLED`                          | 关         | 管线编排接管（接管后异常不落回）             |
-| `KF_ENTER_WELCOME_ENABLED` / `_MODE` / `_TEXT` | 开 / every | 欢迎语；mode=session 时按轮幂等              |
-| `KF_ESCALATE_REPLY`                            | 内置话术   | 转人工提示语                                 |
-| `KF_OFF_TOPIC_REPLY` / `KF_PRODUCT_CARD_GUIDE` | 内置       | 闲聊话术 / 产品卡引导语                      |
-| `KF_ESCALATE_TURN_THRESHOLD`                   | 20         | 轮次超阈值二维码引导兜底                     |
-| `LLM_MAX_HISTORY_MESSAGES`                     | 20         | 注入 LLM 的历史条数                          |
+| 键                                                        | 默认       | 说明                                               |
+| --------------------------------------------------------- | ---------- | -------------------------------------------------- |
+| `KF_DEBOUNCE_MS`                                          | 3000       | 防抖窗口，连发合并                                 |
+| `KF_SESSION_TTL_MINUTES`                                  | 720        | 会话 TTL，过期开新一轮（sessionRound+1）           |
+| `KF_INTENT_ROUTING_ENABLED`                               | 开         | 前置意图路由开关（false 跳过分类直接全流程）       |
+| `KF_TOOLS_ENABLED`                                        | 开         | 工具循环开关（false 走单次生成）                   |
+| `KF_PIPELINE_ENABLED`                                     | 关         | 管线编排接管（接管后异常不落回）                   |
+| `KF_ENTER_WELCOME_ENABLED` / `_MODE` / `_TEXT`            | 开 / every | 欢迎语；mode=session 时按轮幂等                    |
+| `KF_ESCALATE_REPLY`                                       | 内置话术   | 转人工提示语                                       |
+| `KF_OFF_TOPIC_REPLY` / `KF_PRODUCT_CARD_GUIDE`            | 内置       | 闲聊话术 / 产品卡引导语                            |
+| `KF_ESCALATE_TURN_THRESHOLD`                              | 20         | 轮次超阈值二维码引导兜底                           |
+| `KF_MEDIA_REPLY_ENABLED`                                  | 开         | 多媒体回执总开关（false = 媒体静默落库）           |
+| `KF_MEDIA_ACK_TEXT_IMAGE` / `_VOICE` / `_VIDEO` / `_FILE` | 内置话术   | 分媒体类型回执话术（两层真实性措辞）               |
+| `LLM_MAX_HISTORY_MESSAGES`                                | 20         | 注入 LLM 的历史条数（媒体行占名额，占位/转写映射） |
 
 ### 回收
 

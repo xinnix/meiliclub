@@ -10,6 +10,7 @@ import { AgentResolverService } from '../../../shared/services/agent-resolver.se
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { SettingsService } from '../../settings/settings.service';
+import { describeKfMessage } from '../../wechat-kf/services/kf-media-describe';
 
 /** 触发来源（决定节流/开关语义：manual/admin = force 绕过节流与总开关，永不绕锁定） */
 export type ProfileTrigger =
@@ -293,7 +294,7 @@ export class CustomerProfileService {
             where: { externalUserId: contact.externalUserId, origin: { not: 'SYSTEM' } },
             orderBy: { createdAt: 'desc' },
             take: 50,
-            select: { origin: true, content: true, routeIntent: true, createdAt: true },
+            select: { origin: true, type: true, content: true, routeIntent: true, createdAt: true },
           })
         : Promise.resolve([]),
       this.prisma.pastedConversation.findMany({
@@ -394,7 +395,8 @@ export class CustomerProfileService {
           m.origin === 'CUSTOMER' && m.routeIntent
             ? `｜${ROUTE_INTENT_LABEL[m.routeIntent] ?? m.routeIntent}`
             : '';
-        return `- ${formatRelativeTime(m.createdAt, now)}【${role}${intent}】：${(m.content || '').slice(0, 200)}`;
+        // 媒体行经 describeKfMessage 投影为占位/转写：原始 {"media_id"} JSON 不再喂提取 LLM（潜伏 bug 修复）
+        return `- ${formatRelativeTime(m.createdAt, now)}【${role}${intent}】：${describeKfMessage(m).slice(0, 200)}`;
       });
       sections.push(`【近期客服会话】（新→旧，方括号为 AI 路由意图）\n${lines.join('\n')}`);
     }

@@ -20,6 +20,7 @@ import { ContactMemoryService } from '../../contact-memory/services/contact-memo
 import { CONVERSATION_ENGINE } from '../../conversation/conversation.tokens';
 import { ConversationEngine } from '../../conversation/services/conversation-engine.service';
 import { createKfConversationEngine } from './kf-conversation.factory';
+import { describeKfMessage } from './kf-media-describe';
 
 /** sync_msg 返回的单条消息 */
 interface KfSyncMsg {
@@ -80,6 +81,33 @@ const MSGTYPE_MAP: Record<string, string> = {
   business_card: 'BUSINESS_CARD',
   event: 'EVENT',
 };
+
+/** 参与防抖回执的媒体消息类型（P0 多媒体回执，docs/dev/kf-media-handling-plan.md §4） */
+const MEDIA_MSGTYPES = new Set(['image', 'voice', 'video', 'file']);
+/** 回执话术的多类型拼接顺序（连发多类媒体时单条回执的行序） */
+const MEDIA_ACK_ORDER = ['VOICE', 'IMAGE', 'VIDEO', 'FILE'] as const;
+type MediaAckType = (typeof MEDIA_ACK_ORDER)[number];
+/** 分类型回执话术：平台参数键 + 内置默认（两层真实性措辞——理解层开关前后都成立，§7） */
+const MEDIA_ACK_TEXTS: Record<MediaAckType, { key: string; fallback: string }> = {
+  VOICE: {
+    key: 'KF_MEDIA_ACK_TEXT_VOICE',
+    fallback: '收到您的语音啦～如果方便，也可以直接打字描述，我都能看到哦',
+  },
+  IMAGE: {
+    key: 'KF_MEDIA_ACK_TEXT_IMAGE',
+    fallback: '收到您的图片啦～方便的话请补充一句想咨询的内容（如商品名/订单号），我能更快帮您处理',
+  },
+  VIDEO: {
+    key: 'KF_MEDIA_ACK_TEXT_VIDEO',
+    fallback: '收到您的视频啦～请用文字补充一下您想咨询的问题，我来帮您处理',
+  },
+  FILE: {
+    key: 'KF_MEDIA_ACK_TEXT_FILE',
+    fallback: '收到您的文件啦～请说明一下您的问题，我来帮您查看',
+  },
+};
+/** 回执防刷屏去重窗：距上次媒体回执不足该时长时静默（顾客连发截图场景） */
+const MEDIA_ACK_DEDUP_MS = 90_000;
 
 @Injectable()
 export class WechatKfService implements OnModuleDestroy {
@@ -240,14 +268,25 @@ export class WechatKfService implements OnModuleDestroy {
               );
           }
 
-          // 仅对真正新增的客户文本消息入队防抖自动回复
+          // 顾客消息入队防抖自动回复：文本 + 媒体四类型（P0 多媒体回执）。
+          // 媒体消息的入队内容仅作触发信号，批次构成由 executeAutoReply 从 DB 圈定（防 sentinel 误判）；
+          // KF_MEDIA_REPLY_ENABLED=false 时媒体不入队，行为与开关前一致
+          const mediaReplyEnabled = this.settings.get('KF_MEDIA_REPLY_ENABLED') !== 'false';
           const customerMsgs = newMsgs.filter(
-            (m) => m.origin === 3 && m.external_userid && m.msgtype === 'text',
+            (m) =>
+              m.origin === 3 &&
+              m.external_userid &&
+              (m.msgtype === 'text' || (mediaReplyEnabled && MEDIA_MSGTYPES.has(m.msgtype))),
           );
           for (const msg of customerMsgs) {
             const sessionKey = `${openKfId}:${msg.external_userid}`;
-            const content = msg.text?.content || '';
-            await this.enqueueForAutoReply(sessionKey, openKfId, msg.external_userid!, content);
+            const isMedia = msg.msgtype !== 'text';
+            const content = isMedia
+              ? `[media:${msg.msgtype}:${msg.msgid}]`
+              : msg.text?.content || '';
+            await this.enqueueForAutoReply(sessionKey, openKfId, msg.external_userid!, content, {
+              isMedia,
+            });
           }
 
           // 会话转接台账：session_status_change 事件校准当前接待人（best-effort，不阻断同步）
@@ -538,7 +577,10 @@ export class WechatKfService implements OnModuleDestroy {
           sessionId: msg.sessionId,
           msgType: msg.type,
           origin: msg.origin,
-          textPreview: msg.content?.slice(0, 120),
+          textPreview: describeKfMessage({ type: msg.type, content: msg.content ?? '' }).slice(
+            0,
+            120,
+          ),
         },
       });
     }
@@ -551,10 +593,16 @@ export class WechatKfService implements OnModuleDestroy {
     openKfId: string,
     externalUserId: string,
     content: string,
+    opts: { isMedia?: boolean } = {},
   ): Promise<void> {
     const redisClient = this.redisService.getClient();
     if (!redisClient) {
-      // Redis 不可用时降级为立即回复
+      // Redis 不可用时降级为立即回复；媒体消息不降级直闯 AI 链——纯媒体批对 LLM 无新语境，
+      // 立即回复只会对陈旧历史生成幻觉（比静默更糟），保持静默等下条文本消息
+      if (opts.isMedia) {
+        this.logger.warn('Redis 不可用，媒体消息跳过自动回复');
+        return;
+      }
       this.logger.warn('Redis 不可用，立即发送自动回复');
       await this.executeAutoReply(openKfId, externalUserId);
       return;
@@ -564,6 +612,10 @@ export class WechatKfService implements OnModuleDestroy {
       await redisClient.rpush(`kf:debounce:${sessionKey}`, content);
     } catch {
       this.logger.warn('Redis RPUSH 失败，降级为立即回复');
+      if (opts.isMedia) {
+        this.logger.warn('Redis RPUSH 失败，媒体消息跳过自动回复');
+        return;
+      }
       await this.executeAutoReply(openKfId, externalUserId);
       return;
     }
@@ -693,21 +745,38 @@ export class WechatKfService implements OnModuleDestroy {
         return;
       }
 
+      // 2.4 多媒体回执三态判定（P0，docs/dev/kf-media-handling-plan.md §4.2）：
+      // 混合批（含文本）→ 继续下方 AI 流程（媒体行占位注入历史）；纯媒体批 → 分类型回执后收敛
+      // （不跑 AI——此刻媒体对 LLM 不可见，跑只会对陈旧历史答非所问）。位置在状态闸门之后：
+      // state 2/3 未回收已 return（无回执，人工/排队不打扰），state 0 已 trans(1)，结构上杜绝 95018
+      if (this.settings.get('KF_MEDIA_REPLY_ENABLED') !== 'false') {
+        const acked = await this.decideMediaAck(session, openKfId, externalUserId);
+        if (acked) return;
+      }
+
       const maxHistory = Number(this.settings.get('LLM_MAX_HISTORY_MESSAGES') ?? '20');
       // desc+take 取最新 N 条，再反转为时间正序（asc+take 会拿到最老的历史——老会话里是过期测试数据）
       // sendTime 透传给 LLM（消息加时间前缀）：无时间时 LLM 会把数小时前未回复的消息当最近话题接
+      // 媒体行放宽注入（describeKfMessage 占位/转写映射）：混合批下 AI 至少承认收到媒体并引导补充，
+      // 不再对「看看这张图」盲答；媒体行占 20 条窗口名额（设计 §6 已拍板），转写文本 cap 400 字
       const recentMessages = (
         await this.prisma.conversationMessage.findMany({
           where: {
             sessionId: session.id,
             role: { in: ['user', 'assistant'] },
-            type: 'TEXT',
+            type: { in: ['TEXT', 'IMAGE', 'VOICE', 'VIDEO', 'FILE'] },
           },
           orderBy: { sendTime: 'desc' },
           take: maxHistory,
-          select: { role: true, content: true, sendTime: true },
+          select: { role: true, content: true, sendTime: true, type: true },
         })
-      ).reverse();
+      )
+        .reverse()
+        .map((m) => ({
+          role: m.role,
+          content: describeKfMessage(m),
+          sendTime: m.sendTime,
+        }));
 
       // 2.5 管线编排接管（KF_PIPELINE_ENABLED=true 且存在启用管线时）：
       // 加载/解析失败落回下方硬编码路径（尚无对外副作用，安全）；run 启动后异常由外层
@@ -913,6 +982,89 @@ export class WechatKfService implements OnModuleDestroy {
     } catch (error: any) {
       this.logger.error(`自动回复执行失败: to=${externalUserId}`, error);
     }
+  }
+
+  /**
+   * 多媒体回执三态判定（P0，docs/dev/kf-media-handling-plan.md §4.2）。
+   * 批次口径从 DB 圈定 = 最近一条「人工侧或非 media_ack 的 SERVICER 侧行」之后的顾客消息：
+   * 锚点谓词复用回收主锚点形状（人工回捞行 origin=SYSTEM 仅带 servicerUserId，须 OR 兜住），
+   * 并排除 media_ack 标记行——回执自身不重置批次边界（否则补发判定被 ACK 自锁）。
+   * 返回 true = 该批已收敛（回执已发/去重窗内/发送失败），调用方直接 return；
+   * 返回 false = 混合批或无媒体，继续 AI 流程。P0 无理解层，媒体行恒为「未到理解终态」→
+   * 纯媒体批恒走回执分支；P1 理解层接入后「全部终态」分支在此扩展。
+   */
+  private async decideMediaAck(
+    session: { id: string },
+    openKfId: string,
+    externalUserId: string,
+  ): Promise<boolean> {
+    const rows = await this.prisma.conversationMessage.findMany({
+      where: { sessionId: session.id },
+      orderBy: { sendTime: 'desc' },
+      take: 50,
+      select: {
+        role: true,
+        type: true,
+        origin: true,
+        sendTime: true,
+        servicerUserId: true,
+        internalNote: true,
+      },
+    });
+
+    // 回执防刷屏去重窗：距上次媒体回执不足 90s 时静默（顾客隔几秒连发截图场景）
+    const lastAck = rows.find((r) => r.internalNote?.startsWith('media_ack'));
+    if (lastAck && Date.now() - lastAck.sendTime.getTime() < MEDIA_ACK_DEDUP_MS) return true;
+
+    // 批次 = 锚点（desc 序中首个边界行）之前的所有行
+    const anchorIdx = rows.findIndex(
+      (r) =>
+        r.servicerUserId || (r.origin === 'SERVICER' && !r.internalNote?.startsWith('media_ack')),
+    );
+    const batchRows = anchorIdx === -1 ? rows : rows.slice(0, anchorIdx);
+    const customerBatch = batchRows.filter((r) => r.role === 'user' && r.origin === 'CUSTOMER');
+    if (customerBatch.length === 0) return false; // 防御：无新顾客消息按文本路径兜底
+    if (customerBatch.some((r) => r.type === 'TEXT')) return false; // 混合批：AI 单次回复即反馈，不回执
+
+    const mediaTypes = MEDIA_ACK_ORDER.filter((t) => customerBatch.some((r) => r.type === t));
+    if (mediaTypes.length === 0) return false; // 纯 EVENT/LOCATION 等非反馈类型，P0 不回执
+
+    const ackText = mediaTypes
+      .map((t) => this.settings.get(MEDIA_ACK_TEXTS[t].key) || MEDIA_ACK_TEXTS[t].fallback)
+      .join('\n');
+
+    let msgId: string | undefined;
+    try {
+      const res = await this.kfApiService.sendText(openKfId, externalUserId, ackText);
+      msgId = res?.msgid ?? res?.data?.msgid;
+    } catch (err: any) {
+      // 回执失败：log 收敛，不落库不落回 AI（无标记行 → 去重窗/批次口径不受污染，防「话术未送达先落库」）
+      this.logger.warn(`媒体回执发送失败: to=${externalUserId}, ${err?.message}`);
+      return true;
+    }
+
+    // 发送成功后落库：msgid 写 kfMsgId，sync 回捞副本经唯一索引 skipDuplicates 自然去重；
+    // internalNote 标记同时服务去重窗与批次口径排除
+    await this.prisma.conversationMessage
+      .create({
+        data: {
+          sessionId: session.id,
+          role: 'assistant',
+          type: 'TEXT',
+          origin: 'SERVICER',
+          content: ackText,
+          openKfId,
+          externalUserId,
+          sendTime: new Date(),
+          kfMsgId: msgId ?? null,
+          internalNote: `media_ack:${mediaTypes.join(',').toLowerCase()}`,
+        },
+      })
+      .catch(() => undefined);
+    this.logger.log(
+      `媒体回执已发送: to=${externalUserId}, types=${mediaTypes.join(',').toLowerCase()}`,
+    );
+    return true;
   }
 
   /** 顾客身份解析：会话 → Contact → OneID 关联的 User（未绑定则 userId=null，工具侧兜底） */

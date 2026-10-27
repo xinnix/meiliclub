@@ -85,6 +85,15 @@
 **归因坑（必须真机验证）**：社区实测 scene=2 config_id 走插件弹层添加，`add_external_contact`事件 **state 为空** →`utm_source`归因丢失；scene=1 路径是否带 state 未知。**坑未验证前不得替换现有二维码链路**（长按识别是归因可靠的兜底，插件做增强不做唯一入口）。方案另设 unionid 反推归属作第二路兜底（分配记录让归因不再单靠 state）。
 **分期**：Phase 0 KF 知会模式（零迁移，用现有`ownerEmployeeId`，先缓解转接待体验问题）→ Phase A 分配与粘性（零企微依赖，投递仍用现有二维码，先解决「分给谁」）→ Phase B 插件事（`ADVISOR_PLUGIN_ENABLED` 默认关，过真机 V1-V7 再开，解决「怎么加」）→ Phase C unionid 兜底 + 指标 + KF 候选链收敛（知会分流扩展到 ASSIGNED）。
 
+## KF 入站多媒体处理：回执 + 资产化 + 理解接续（2026-10-26 提出并拍板，未排期）
+
+> **来源**：用户反馈「客服对语音和图片视频都没有反馈，这是不合理的」——媒体消息经 `extractContent` 落库 `{"media_id"}` 后即终结：防抖入队只放行 text（kf.service.ts:243-251）、无任何回复、对 LLM 完全不可见（历史加载 `type:'TEXT'` 硬过滤）；连带盘点 4 个潜伏 bug（媒体静默推高 turnCount 逼近转人工阈值 / `{"media_id"}` 垃圾串喂画像记忆引擎 / 侧边栏最近会话裸 JSON / admin 会话页 IMAGE 裂图）。
+> **方案文档**：[`docs/dev/kf-media-handling-plan.md`](../dev/kf-media-handling-plan.md)（三级管线 L1 回执/L2 资产化/L3 理解接续 + 三态批次判定 + describeKfMessage 单源五端 + 成本公式与双配额熔断 + §13 九项对抗评审缺陷修正 + §14 spike 清单，2026-10-26 三角度独立方案+逐案对抗评审综合定稿）。**排期时功能规格须进 PRD（建议 F1.1）**。
+> **红线结论**：KF 被动接待自动反馈属 N3② 白名单，不触 vision 十条红线；理解全部异步、任何理解层失败不击穿「ACK 已发出」；content 永不覆写（PRD F1「消息全量入库」审计承诺）；顾客入站媒体不混入 ContentAsset（F10 概念规则）；mall 通道本期不动、设计不排异（字段通道无关，mall loadHistory 同构放宽挂 P2）。
+> **已拍板**（2026-10-26）：回执层默认开（`KF_MEDIA_REPLY_ENABLED=true`，零模型成本，关=现状逐字节一致）；ASR/VLM 按推荐（ASR spike 后定：腾讯云一句话→DashScope Paraformer→OpenAI 兼容端点；VLM=qwen3-vl-plus via DashScope compatible-mode，LlmConfig 一行接入）；视频/文件一期仅回执+落盘（ffmpeg 不引入）；客户媒体公开 URL 访问模型接受、OSS 私有读挂 P2。
+> **关键前置**：① 等在途 advisor-assignment Phase 0（约 754 行未提交：kf.service.ts / settings-catalog kf 组 / escalation-router / sidebar 共文件）提交后 rebase；② 动工前 5 项真机 spike（media/get 60020 可信 IP 行为、amr 直传 ASR、qwen3-vl json_object、sync_msg file 是否带 file_name、send_msg msgid 回捞幂等形态）。
+> **分期**：P0 回执层（零迁移零模型，1-2 天：入队放宽 + 三态批次判定 + 分类型 ACK + 混合批占位注入 + 画像/事件流去污）→ Spike（半天级）→ P1 资产化+理解（一次迁移 3 列+2 枚举值，3-5 天：media/get+转存 + KfMediaUnderstandService CAS/计费去重/双配额 + ASR/VLM + 补发 + admin/sidebar 真渲染）→ P2 挂账（视频抽帧 / amr 转码可播 / 补扫 Cron / mall 对齐 / OSS 私有读）。
+
 ## 待决策 · 架构归一（2026-10-13 提出，当日晚 Phase 1/2 已落地）
 
 - **Agent 运行时归一**：当前 weSale 内部三套 agent 运行时并存（Boss Agent 自研 loop / KF 管线解释器 AgentPipeline / 商城 ConversationEngine），Loom 脚手架又落地了第四套（三层架构：pi 底座 + YML 编排，ADR-005）。四者概念同名不同形（AgentRun/工具注册表/配置模型各异）。需决策：weSale 是否收敛、以哪套为基座、何时收敛。影响缺口包⑥（领域可配置包）与 Phase 3 意图引擎的实现落点。

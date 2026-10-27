@@ -5,6 +5,7 @@ import { WecomApiService } from '../../wecom/services/wecom-api.service';
 import { OneidMergeService } from '../../wecom/services/oneid-merge.service';
 import { SidebarTagsService, TagItem } from './sidebar-tags.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
+import { describeKfMessage } from '../../wechat-kf/services/kf-media-describe';
 
 @Injectable()
 export class SidebarProfileService {
@@ -98,7 +99,8 @@ export class SidebarProfileService {
         content: p.content,
         createdAt: p.createdAt,
       })),
-      ...kfMessages,
+      // 媒体行投影为占位/转写：裸 {"media_id"} JSON 不再直出侧边栏（RecentSession 纯文本渲染零改动）
+      ...kfMessages.map((m) => ({ ...m, content: describeKfMessage(m) })),
     ]
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(0, 10);

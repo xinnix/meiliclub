@@ -26,8 +26,24 @@ export interface SettingFieldDef {
   placeholder?: string;
 }
 
+/**
+ * 配置域：平台参数按「谁负责改」的粒度分权。
+ * 权限 = `setting:<domain>:read` / `setting:<domain>:update`。
+ */
+export type SettingDomain = 'base' | 'channel' | 'ai' | 'kf' | 'rules';
+
+export const SETTING_DOMAIN_LABELS: Record<SettingDomain, string> = {
+  base: '基础设施',
+  channel: '渠道凭据',
+  ai: 'AI 能力',
+  kf: '客服策略',
+  rules: '业务规则',
+};
+
 export interface SettingGroupDef {
   key: string;
+  /** 所属配置域，决定读写权限（setting:<domain>:read|update） */
+  domain: SettingDomain;
   label: string;
   description: string;
   /** 第三方平台申请入口（外链） */
@@ -39,6 +55,7 @@ export interface SettingGroupDef {
 export const SETTING_GROUPS: SettingGroupDef[] = [
   {
     key: 'base',
+    domain: 'base',
     label: '基础',
     description: '公网地址等基础参数，用于派生各类回调 URL',
     fields: [
@@ -62,6 +79,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'miniapp',
+    domain: 'channel',
     label: '微信小程序',
     description: '小程序登录、获取手机号、小程序码',
     guideLabel: '微信公众平台',
@@ -85,6 +103,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'wepay',
+    domain: 'channel',
     label: '微信支付',
     description: 'JSAPI 支付与退款（商户平台 APIv3）',
     guideLabel: '微信支付商户平台',
@@ -176,6 +195,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'wecom',
+    domain: 'channel',
     label: '企业微信（主应用）',
     description:
       '发消息、活码、JS-SDK/OAuth 的主应用凭据；消息接收回调在「企业微信 → 应用配置」按应用维护',
@@ -222,6 +242,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'kf',
+    domain: 'kf',
     label: '微信客服',
     description: '微信客服自动接待（回调验签 + 消息同步）',
     guideLabel: '微信客服官网',
@@ -472,10 +493,51 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '转人工时调「升级服务」为客户指定专属专员，随附的推荐语（如「你好，我是你的专属服务专员」）；留空则不传推荐语。注意：该专员须先在企微「微信客服 → 升级服务」中配置，否则接口返回 95021',
         optional: true,
       },
+      {
+        key: 'KF_MEDIA_REPLY_ENABLED',
+        label: '多媒体回执开关',
+        type: 'text',
+        isSecret: false,
+        help: '顾客发图片/语音/视频/文件时自动回执确认话术，消灭媒体消息静默（纯文本反馈零模型成本；纯媒体批回执、图文混合批由 AI 正常回复）。填 false 关闭（回到静默落库）；留空或其他值默认开启',
+        optional: true,
+      },
+      {
+        key: 'KF_MEDIA_ACK_TEXT_IMAGE',
+        label: '图片回执话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '顾客发图片且未附文字时回复的话术；留空用内置默认文案。建议保持「引导补充文字描述」型措辞——理解层开启前后该话术都真实',
+        optional: true,
+      },
+      {
+        key: 'KF_MEDIA_ACK_TEXT_VOICE',
+        label: '语音回执话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '顾客发语音时回复的话术；留空用内置默认文案',
+        optional: true,
+      },
+      {
+        key: 'KF_MEDIA_ACK_TEXT_VIDEO',
+        label: '视频回执话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '顾客发视频时回复的话术；留空用内置默认文案',
+        optional: true,
+      },
+      {
+        key: 'KF_MEDIA_ACK_TEXT_FILE',
+        label: '文件回执话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '顾客发文件时回复的话术；留空用内置默认文案',
+        optional: true,
+      },
     ],
   },
   {
     key: 'sidebar',
+    domain: 'channel',
     label: '企微侧边栏',
     description: '销售 Copilot 侧边栏（OAuth 登录 + 客户联系）',
     guideLabel: '企业微信管理后台',
@@ -515,6 +577,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'llm',
+    domain: 'ai',
     label: 'AI 能力（LLM）',
     description: '客服自动接待与侧边栏 Copilot 的模型配置；场景人设/欢迎语请在「AI 配置」页维护',
     guideLabel: 'DeepSeek 开放平台',
@@ -579,6 +642,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'embedding',
+    domain: 'ai',
     label: '向量检索（Embedding）',
     description:
       '知识库语义检索的向量化服务（OpenAI 兼容 /embeddings 接口）；全部留空 = 纯关键词检索',
@@ -619,6 +683,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'storage',
+    domain: 'base',
     label: '文件存储',
     description: '上传文件存储（本地或阿里云 OSS）',
     guideLabel: '阿里云 OSS 控制台',
@@ -679,6 +744,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'points',
+    domain: 'rules',
     label: '积分',
     description: '积分商城的发放规则',
     fields: [
@@ -694,6 +760,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'industry',
+    domain: 'ai',
     label: '领域包（Industry Pack）',
     description:
       '行业领域语境：FDE 现场配置，注入 AI 生成场景的提示词分层（骨架 → 领域语境 → 知识检索 → 人设）',
@@ -719,6 +786,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'lifecycle',
+    domain: 'rules',
     label: '生命周期任务',
     description: '订单履约后自动生成销售跟进任务（侧边栏「待跟进」置顶提醒）',
     fields: [
@@ -734,6 +802,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'profile',
+    domain: 'rules',
     label: '客户画像',
     description:
       '客户画像段落（记忆库雏形）：随客户行为自动更新的自然语言画像，注入客服接待/侧边栏/交接摘要',
@@ -766,6 +835,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'content',
+    domain: 'rules',
     label: '内容助手',
     description:
       'AI 内容助手（F10）朋友圈分发闸门：频率/时段上限（消费 ContactMemory.AUTHORIZATION 的群体化落地）',
@@ -806,6 +876,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'campaign',
+    domain: 'rules',
     label: '计划群发',
     description:
       '计划性群发（F11）闸门：频控/时段/人数上限（红线 3 无授权不触达的商家级落地；到点只创建企微群发任务，触达仍需成员客户端确认）',
@@ -854,6 +925,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'aibot',
+    domain: 'ai',
     label: '经营洞察机器人（企微智能机器人）',
     description:
       '在企微里直接向「经营洞察」机器人提问查经营数据（单聊 / 群聊 @）。走智能机器人 API 模式 + WebSocket 长连接，不受自建应用 2048 字节与不支持表格的限制',
