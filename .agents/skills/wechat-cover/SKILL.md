@@ -1,6 +1,6 @@
 ---
 name: wechat-cover
-description: 为 landing 思考系列文章生成公众号图文封面（1800×766 · 2.35:1）的完整流程：frontmatter 自动排版、依赖自检、布局实测、唯一文件名视觉核验、周更归档。触发方式：/wechat-cover、「给公众号文章生成封面 / 出公众号封面 / 补封面图」，以及任何涉及 apps/landing/scripts/wechat-cover.mjs 或 marketing/weekly/*/wechat/*-cover.png 的操作。
+description: 为 landing 思考系列文章生成公众号图文封面（1800×766 · 2.35:1）的完整流程：frontmatter 自动排版、依赖自检、布局实测、唯一文件名视觉核验、周更归档。触发方式：/wechat-cover、「给公众号文章生成封面 / 出公众号封面 / 补封面图」，以及任何涉及 marketing/tools/wechat-cover.mjs 或 marketing/weekly/*/wechat/*-cover.png 的操作。
 ---
 
 # wechat-cover · 公众号封面生成管线
@@ -14,15 +14,16 @@ description: 为 landing 思考系列文章生成公众号图文封面（1800×7
 ### 1. 生成
 
 ```bash
-cd apps/landing
-node scripts/wechat-cover.mjs <slug>   # → marketing/wechat/<slug>-cover.png
+node marketing/tools/wechat-cover.mjs <slug>   # 任意目录可跑（路径按脚本位置推导）→ marketing/wechat/<slug>-cover.png
 ```
 
-自动读 frontmatter：`series`+`order` → 顶部胶囊；`title` → 特大标题（按首个全角逗号切分，后半句品牌蓝强调）；`tldr`（缺省 fallback `description`）→ 副标两行（CSS line-clamp 截断）。**封面不新造文案，全部来自文章元数据**。
+自动读文章 SSOT（`apps/landing/content/articles/<slug>.md`，只读）：`series`+`order` → 顶部胶囊；`title` → 特大标题（按首个全角逗号切分，后半句品牌蓝强调）；`tldr`（缺省 fallback `description`）→ 副标两行（CSS line-clamp 截断）。**封面不新造文案，全部来自文章元数据**。
+
+**工具自包含于 marketing/（gitignore 覆盖，不入开发库）**：零仓库依赖——frontmatter 用脚本内置轻量解析（只取标量字段），不 import apps/landing 的任何包；文章 SSOT 只作输入读取。
 
 ### 2. 依赖自检（失败再修）
 
-脚本经 /tmp/video-tools 解析 puppeteer-core，报「puppeteer-core 不可用」时：
+唯一外部依赖是 puppeteer-core，经 /tmp/video-tools 解析（环境级，非仓库）。报「puppeteer-core 不可用」时：
 
 - /tmp 被清（重启会清）：`mkdir -p /tmp/video-tools && cd /tmp/video-tools && npm i puppeteer-core`
 - 锚点坑（2026-10-26 实测）：/tmp/video-tools 常只有裸 node_modules 没有 package.json，`createRequire` 锚点必须落在**真实存在的文件**上——脚本已按 `node_modules/puppeteer-core/package.json` fallback 探测，改脚本时别退回固定锚 `/tmp/video-tools/package.json`。
