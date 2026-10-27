@@ -3,8 +3,8 @@ import { KfReplyActionsService } from './kf-reply-actions.service';
 
 /**
  * appendKnowledgeReferences 参考合入主回复语义（单条下发，不再补发链接卡片）：
- * - 白名单：LLM 回抄 URL 精确命中本轮条目 sourceUrl 才拼「《标题》 URL」（防编造）
- * - 来源标注：无链接可发（条目未填 sourceUrl / LLM 漏抄 / URL 被白名单拒绝）但命中了知识 → 拼标题标注
+ * - 白名单：LLM 回抄 URL 精确命中本轮条目 sourceUrl 才拼参考块（防编造）
+ * - 排版：正文后空行起「📎 参考来源」，每条参考标题一行 + URL 一行，条目间空行
  * - hits 为空（本轮未检索到知识）→ 原样返回
  * - 拼接后超企微 text 2048 字节上限 → 放弃参考保主回复
  */
@@ -53,7 +53,7 @@ describe('KfReplyActionsService.appendKnowledgeReferences', () => {
     expect(service.appendKnowledgeReferences('回复内容', [], ['https://x'])).toBe('回复内容');
   });
 
-  it('回抄 URL 命中白名单 → 拼《标题》 URL（≤2 条）', () => {
+  it('回抄 URL 命中白名单 → 每条标题独立行 + URL 独立行，条目间空行（≤2 条）', () => {
     const { service } = makeService();
     const hits = [
       {
@@ -72,8 +72,10 @@ describe('KfReplyActionsService.appendKnowledgeReferences', () => {
       'https://a.example/b',
     ]);
     expect(merged).toBe(
-      '回复\n\n📎 参考来源：《防晒乳》 https://a.example/p\n《C》 https://a.example/c',
+      '回复\n\n📎 参考来源\n\n《防晒乳》\nhttps://a.example/p\n\n《C》\nhttps://a.example/c',
     );
+    // 参考区与正文、条目之间均为空行分隔；标题与 URL 不挤在同一行
+    expect(merged).not.toContain('》 https');
   });
 
   it('条目无 sourceUrl 且无回抄 → 拼来源标注标题（最多 2 条）', () => {
@@ -119,7 +121,7 @@ describe('KfReplyActionsService.appendKnowledgeReferences', () => {
     const shortReply = '短回复';
     expect(
       service.appendKnowledgeReferences(shortReply, HITS, ['https://a.example/pregnancy']),
-    ).toBe('短回复\n\n📎 参考来源：《孕期哺乳期能用吗》 https://a.example/pregnancy');
+    ).toBe('短回复\n\n📎 参考来源\n\n《孕期哺乳期能用吗》\nhttps://a.example/pregnancy');
   });
 });
 
@@ -204,14 +206,14 @@ describe('KfReplyActionsService.sendOrderCardForOrder 封面选择', () => {
  * 该接口是配置类操作（非消息下发），不受转接后 service_state=2/3 的 send_msg 限制，
  * 因此是「转人工后无法再发富媒体」约束下的正确通道。失败必须不阻断转接。
  */
-function makeEscalationHarness(wording = '') {
+function makeEscalationHarness(wording = '', settingsMap: Record<string, string> = {}) {
   const kfApiService = {
     sendMsgOnEvent: vi.fn(async () => undefined),
     sendText: vi.fn(async () => undefined),
     upgradeService: vi.fn(async () => undefined),
   } as any;
   const settings = {
-    get: vi.fn((k: string) => (k === 'KF_UPGRADE_WORDING' ? wording : '')),
+    get: vi.fn((k: string) => (k === 'KF_UPGRADE_WORDING' ? wording : settingsMap[k])),
   } as any;
   const prisma = {
     conversationMessage: { create: vi.fn(async () => undefined) },
@@ -265,6 +267,15 @@ const TARGET_ASSIGNED = {
   reason: 'DEFAULT',
   poolFallback: false,
 };
+const TARGET_NOTIFY = {
+  servicerUserid: 'zhang_owner',
+  memberUserid: 'zhang_owner',
+  employee: { id: 'emp_owner', name: '王顾问', wecomUserid: 'zhang_owner' },
+  reason: 'OWNER',
+  poolFallback: false,
+  mode: 'NOTIFY',
+};
+
 const TARGET_POOL = {
   servicerUserid: null,
   memberUserid: 'xinnix',
@@ -272,6 +283,108 @@ const TARGET_POOL = {
   reason: 'POOL',
   poolFallback: true,
 };
+
+/**
+ * 知会模式（advisor-assignment-plan §3.6）：目标为归属顾问时不转接待——
+ * 话术普通 sendText（无 msg_code 依赖）、二维码引导可达、会话/联系人状态不动（AI 继续服务）、
+ * 异步派单知会顾问（dispatchHandoff 收 NOTIFY target）。
+ */
+describe('KfReplyActionsService.escalateAndReply 知会模式（NOTIFY）', () => {
+  it('不转接待：话术走普通 sendText（{name} 占位替换），不调 sendMsgOnEvent', async () => {
+    const h = makeEscalationHarness();
+    await h.run(TARGET_NOTIFY, false, 1);
+
+    expect(h.kfApiService.sendText).toHaveBeenCalledTimes(1);
+    const sentText = h.kfApiService.sendText.mock.calls[0][2] as string;
+    expect(sentText).toContain('王顾问');
+    expect(h.kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
+  });
+
+  it('会话/联系人状态不动（AI 继续服务）：session 仅刷新 lastActiveAt，contact.update 不调', async () => {
+    const h = makeEscalationHarness();
+    await h.run(TARGET_NOTIFY, false, 1);
+
+    expect(h.prisma.conversationSession.update).toHaveBeenCalledTimes(1);
+    const update = h.prisma.conversationSession.update.mock.calls[0][0].data;
+    expect(update.state).toBeUndefined(); // 不置 ESCALATED
+    expect(update.servicerUserId).toBeUndefined(); // 无转接台账
+    expect(update.lastActiveAt).toBeDefined();
+    expect(h.prisma.contact.update).not.toHaveBeenCalled();
+  });
+
+  it('落库台账带 mode=NOTIFY；升级服务照调；二维码引导指向归属顾问', async () => {
+    const h = makeEscalationHarness('你好，我是你的专属服务专员');
+    await h.run(TARGET_NOTIFY, false, 1);
+
+    const msg = h.prisma.conversationMessage.create.mock.calls[0][0].data;
+    expect(msg.internalNote).toContain('mode=NOTIFY');
+    expect(msg.content).toContain('王顾问');
+    expect(h.kfApiService.upgradeService).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      'zhang_owner',
+      '你好，我是你的专属服务专员',
+    );
+    expect(h.service.maybeSendContactCard).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      expect.anything(),
+      'zhang_owner',
+    );
+  });
+
+  it('配置了 KF_ADVISOR_NOTIFY_REPLY 模板 → 用配置话术替换占位符', async () => {
+    const h = makeEscalationHarness('', {
+      KF_ADVISOR_NOTIFY_REPLY: '已通知您的专属顾问{name}，请稍候',
+    });
+    await h.run(TARGET_NOTIFY, false, 1);
+
+    expect(h.kfApiService.sendText).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      '已通知您的专属顾问王顾问，请稍候',
+    );
+  });
+
+  it('异步派单知会：dispatchHandoff 收到 NOTIFY target（transOk=false/transState=1）', async () => {
+    const h = makeEscalationHarness();
+    await h.run(TARGET_NOTIFY, false, 1);
+
+    expect(h.escalationRouter.dispatchHandoff).toHaveBeenCalledTimes(1);
+    const ctx = h.escalationRouter.dispatchHandoff.mock.calls[0][0];
+    expect(ctx.target.mode).toBe('NOTIFY');
+    expect(ctx.target.reason).toBe('OWNER');
+    expect(ctx.transOk).toBe(false);
+    expect(ctx.transState).toBe(1);
+  });
+
+  it('forceTransfer 透传 router：默认 false；合规拦截场景显式 true（分流判定在 router 侧）', async () => {
+    const h = makeEscalationHarness();
+    await h.run(TARGET_NOTIFY);
+    expect(h.escalationRouter.transferToHuman).toHaveBeenCalledWith('wk', 'wo', 'c1', 'AFTERSALE', {
+      forceTransfer: false,
+    });
+
+    // 显式 forceTransfer: true（合规拦截调用形态）——此时 mock 返回 NOTIFY target 也会因
+    // 真实 router 分流为 TRANSFER；这里直接断言透传参数
+    h.escalationRouter.transferToHuman.mockClear();
+    await h.service.escalateAndReply(
+      'wk',
+      'wo',
+      { id: 's1', contactId: 'c1', turnCount: 1, resetAt: null },
+      {
+        reply: '合规兜底话术',
+        reason: '合规拦截',
+        routeIntent: 'CONSULT' as any,
+        confidence: 0.9,
+        forceTransfer: true,
+      },
+    );
+    expect(h.escalationRouter.transferToHuman).toHaveBeenCalledWith('wk', 'wo', 'c1', 'CONSULT', {
+      forceTransfer: true,
+    });
+  });
+});
 
 describe('KfReplyActionsService.escalateAndReply 升级服务', () => {
   it('指定顾问 → 调 upgrade_service 并透传推荐语，台账记 upgrade=ok', async () => {

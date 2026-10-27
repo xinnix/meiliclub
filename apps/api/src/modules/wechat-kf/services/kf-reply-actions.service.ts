@@ -13,6 +13,7 @@ import { KfIntentResult } from './kf-intent.service';
 import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import {
   EscalationHandoffContext,
+  EscalationTarget,
   KfEscalationRouterService,
 } from './kf-escalation-router.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
@@ -39,7 +40,9 @@ export class KfReplyActionsService {
 
   /**
    * 知识库参考合入主回复（单条下发）：LLM 回抄的 URL 只认本轮检索命中条目的 sourceUrl
-   * （精确匹配，防编造），有链接拼「《标题》 URL」（微信文本内 URL 自动可点击）。
+   * （精确匹配，防编造）。排版：正文后空一行起「📎 参考来源」，每条参考独立成块
+   * （标题一行、URL 一行），条目之间空一行——避免标题与正文/链接挤在一起难辨认；
+   * 标题不可做成锚点文本（企微 text 只把裸 URL 转可点），故 URL 单独成行交给客户端识别。
    * LLM 未挑选或挑选被白名单拒绝时一律不附来源（A2-4：检索命中≠回复依据知识，
    * 工具查询等场景误附不相关来源反而伤信任——宁少附不误附）。拼接后超企微 text
    * 2048 字节上限则放弃参考保发送（宁丢参考不可发送失败）。
@@ -56,9 +59,8 @@ export class KfReplyActionsService {
     );
     const picked = [...new Set(references ?? [])].filter((u) => whitelist.has(u)).slice(0, 2);
     if (picked.length === 0) return reply;
-    const merged = `${reply}\n\n📎 参考来源：${picked
-      .map((url) => `《${whitelist.get(url)!.title}》 ${url}`)
-      .join('\n')}`;
+    const blocks = picked.map((url) => `《${whitelist.get(url)!.title}》\n${url}`);
+    const merged = `${reply}\n\n📎 参考来源\n\n${blocks.join('\n\n')}`;
     // 企微客服 text content 上限 2048 字节（UTF-8），超限放弃参考保主回复送达
     if (Buffer.byteLength(merged, 'utf8') > 2048) return reply;
     return merged;
@@ -150,9 +152,12 @@ export class KfReplyActionsService {
   }
 
   /**
-   * 转人工收敛：智能选顾问并转接 → 发文本 → 幂等二维码引导 → 持久化 + 会话/联系人置 ESCALATED
-   * → 异步交接接力（摘要 → ESCALATION 任务 → 应用消息通知）。
-   * 触发方：前置意图路由（AFTERSALE/UNKNOWN）或生成层 escalateToHuman。
+   * 升级收敛（advisor-assignment-plan §3.6 双模式）：
+   * - NOTIFY 知会模式（目标为归属顾问）：话术普通 sendText + 二维码引导 + 升级服务 +
+   *   落库（会话/联系人状态不动，AI 继续服务）→ 异步派单知会顾问
+   * - TRANSFER 接管模式（合规/POOL/无归属候选）：转接待 → 凭 msg_code 发话术 → 幂等二维码
+   *   引导 → 落库置 ESCALATED → 异步交接接力（摘要 → ESCALATION 任务 → 应用消息通知）
+   * 触发方：前置意图路由（AFTERSALE/UNKNOWN）、生成层 escalateToHuman、合规拦截（forceTransfer）。
    */
   async escalateAndReply(
     openKfId: string,
@@ -166,15 +171,25 @@ export class KfReplyActionsService {
       aiIntentLevel?: string;
       recentMessages?: { role: 'user' | 'assistant'; content: string }[];
       intentLevel?: string;
+      /** 合规拦截等必须真转接待的场景置 true（跳过知会分流，红线保守） */
+      forceTransfer?: boolean;
     },
   ): Promise<void> {
-    // 智能选顾问 + 转接（失败降级待接入池，不阻断回复发送）
+    // 智能选人 + 分流（NOTIFY 不执行转接；TRANSFER 失败降级待接入池，不阻断回复发送）
     const { target, transOk, transState, transCode } = await this.escalationRouter.transferToHuman(
       openKfId,
       externalUserId,
       session.contactId,
       opts.routeIntent,
+      { forceTransfer: opts.forceTransfer === true },
     );
+
+    // 知会模式：目标是有归属的专属顾问 → 不转接待，AI 继续服务
+    if (target.mode === 'NOTIFY') {
+      await this.notifyAdvisorAndReply(openKfId, externalUserId, session, opts, target);
+      return;
+    }
+
     // 转接话术：转接后 service_state=2/3，普通 send_msg 被微信拒（session status invalid），
     // 必须凭转接响应的 code 走 send_msg_on_event；无 code（转接失败）时降级 sendText best-effort
     try {
@@ -259,6 +274,105 @@ export class KfReplyActionsService {
     };
     void this.escalationRouter.dispatchHandoff(handoffCtx).catch((err: any) => {
       this.logger.warn(`升级交接派发异常: ${err?.message}`);
+    });
+  }
+
+  /**
+   * 知会模式（advisor-assignment-plan §3.6）：目标为归属顾问时不转接待——
+   * 话术普通 sendText（state 仍为 AI 接待，无 95018 限制）→ 幂等二维码引导（可达）→
+   * 升级服务照调 → 落库（会话/联系人状态不动，AI 继续全流程服务）→ 异步派单知会顾问
+   * （ESCALATION 任务 payload.mode=NOTIFY + 企微应用消息；顾问经企微好友私聊联系客户）。
+   */
+  private async notifyAdvisorAndReply(
+    openKfId: string,
+    externalUserId: string,
+    session: { id: string; contactId: string; turnCount: number; resetAt: Date | null },
+    opts: {
+      reply: string;
+      reason: string;
+      routeIntent: KfRouteIntent;
+      confidence: number;
+      aiIntentLevel?: string;
+      recentMessages?: { role: 'user' | 'assistant'; content: string }[];
+      intentLevel?: string;
+    },
+    target: EscalationTarget,
+  ): Promise<void> {
+    const advisorName = target.employee?.name ?? '专属顾问';
+    const reply = (
+      this.settings.get('KF_ADVISOR_NOTIFY_REPLY') ??
+      `已为您通知专属顾问${advisorName}，TA 会尽快与您联系；您也可以长按下方二维码提前加上 TA，方便随时沟通~`
+    ).replaceAll('{name}', advisorName);
+
+    try {
+      await this.kfApiService.sendText(openKfId, externalUserId, reply);
+    } catch (err: any) {
+      this.logger.warn(`知会话术发送失败（不阻断知会派单）: ${err.message}`);
+    }
+    // 二维码引导：本轮一次；此时 state 未变，普通通道必然可达（转接待路径的 95018 限制不适用）
+    await this.maybeSendContactCard(openKfId, externalUserId, session, target.memberUserid);
+
+    // 升级服务：为客户设置专属专员（与转接状态正交，客户侧获得顾问入口）；失败不阻断
+    let upgradeNote = 'skip';
+    if (target.servicerUserid) {
+      try {
+        await this.kfApiService.upgradeService(
+          openKfId,
+          externalUserId,
+          target.servicerUserid,
+          this.settings.get('KF_UPGRADE_WORDING'),
+        );
+        upgradeNote = 'ok';
+      } catch (err: any) {
+        upgradeNote = `fail(${String(err?.message ?? err).slice(0, 60)})`;
+        this.logger.warn(`升级服务设置失败（不阻断知会）: ${err?.message}`);
+      }
+    }
+    this.logger.log(
+      `已知会专属顾问（未转接待）: externalUserId=${externalUserId}, reason=${opts.reason}, servicer=${target.servicerUserid ?? '-'}`,
+    );
+
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'TEXT',
+        origin: 'SERVICER',
+        content: reply,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        routeIntent: opts.routeIntent,
+        aiIntentLevel: opts.aiIntentLevel as any,
+        aiConfidence: opts.confidence,
+        escalationReason: opts.reason,
+        internalNote: `顾问知会(未转接待): reason=${target.reason}, servicer=${target.servicerUserid ?? '-'}, upgrade=${upgradeNote}, mode=NOTIFY`,
+      },
+    });
+
+    // 会话状态不动（AI 继续服务，后续轮次自然走全流程），仅刷新活跃时间
+    await this.prisma.conversationSession.update({
+      where: { id: session.id },
+      data: { lastActiveAt: new Date() },
+    });
+
+    // 异步交接接力（复用 TRANSFER 通道）：摘要 → ESCALATION 任务（payload.mode=NOTIFY）→ 通知顾问
+    const handoffCtx: EscalationHandoffContext = {
+      openKfId,
+      externalUserId,
+      sessionId: session.id,
+      sessionResetAt: session.resetAt,
+      contactId: session.contactId,
+      recentMessages: opts.recentMessages ?? [],
+      routeIntent: opts.routeIntent,
+      escalationReason: opts.reason,
+      intentLevel: opts.intentLevel,
+      target,
+      transOk: false,
+      transState: 1,
+    };
+    void this.escalationRouter.dispatchHandoff(handoffCtx).catch((err: any) => {
+      this.logger.warn(`顾问知会派发异常: ${err?.message}`);
     });
   }
 

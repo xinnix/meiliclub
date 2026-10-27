@@ -189,8 +189,12 @@ describe('executeAutoReply 工具循环接线', () => {
     expect(kfApiService.sendText).toHaveBeenCalledTimes(1);
     const sent = kfApiService.sendText.mock.calls[0][2];
     expect(sent).toContain('七天无理由退货');
-    expect(sent).toContain('《退货政策》 https://shop.example.com/return');
-    expect(sent).toContain('《净水器说明》 https://shop.example.com/purifier');
+    expect(sent).toContain('《退货政策》\nhttps://shop.example.com/return');
+    expect(sent).toContain('《净水器说明》\nhttps://shop.example.com/purifier');
+    // 参考区排版：正文后空行起「📎 参考来源」，标题与 URL 分行，条目前空行
+    expect(sent).toContain(
+      '\n\n📎 参考来源\n\n《退货政策》\nhttps://shop.example.com/return\n\n《净水器说明》\nhttps://shop.example.com/purifier',
+    );
     expect(sent).not.toContain('evil.example.com');
     // 落库无 LINK_CARD，主消息 content 与实发一致
     const creates = prisma.conversationMessage.create.mock.calls.map((c: any[]) => c[0].data);

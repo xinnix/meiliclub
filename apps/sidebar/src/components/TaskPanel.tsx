@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { fetchTasks, generateFollowup, completeTask, CopilotTaskBrief } from '../api/tasks';
 import { reportSend } from '../api/copilot';
 import type { WxAgent } from '../hooks/useWxAgent';
+import EscalationCard from './EscalationCard';
 
 interface Props {
   token: string;
@@ -117,56 +118,7 @@ export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCu
     return t.taskLabel ?? t.title ?? '跟进提醒';
   };
 
-  /** AI 转人工交接卡：摘要块（诉求/已答/情绪/建议/关键记忆）+ 查看会话/完成/忽略 */
-  const renderEscalationCard = (t: CopilotTaskBrief) => {
-    const s = t.summary;
-    return (
-      <>
-        {s ? (
-          <div className="task-body">
-            {s.customerDemand && <div>诉求：{s.customerDemand}</div>}
-            {s.aiAnswered && <div>AI 已答：{s.aiAnswered}</div>}
-            {s.emotion && <div>情绪：{s.emotion}</div>}
-            {s.suggestedAction && <div>建议：{s.suggestedAction}</div>}
-            {s.keyMemory?.length > 0 && <div>记忆：{s.keyMemory.join('；')}</div>}
-          </div>
-        ) : (
-          t.escalationReason && <div className="task-body">升级原因：{t.escalationReason}</div>
-        )}
-        <div className="strategy-actions">
-          {onOpenCustomer && (
-            <button className="mini primary" onClick={onOpenCustomer}>
-              查看会话上下文
-            </button>
-          )}
-          <button
-            className="mini"
-            disabled={busy === `done-${t.id}`}
-            onClick={async () => {
-              setBusy(`done-${t.id}`);
-              try {
-                await completeTask(token, t.id, externalUserId, 'sent');
-                refresh();
-              } catch (e: any) {
-                setStatus(`操作失败：${e.message}`);
-              } finally {
-                setBusy(null);
-              }
-            }}
-          >
-            完成接待
-          </button>
-          <button
-            className="mini ghost"
-            disabled={busy === `dismiss-${t.id}`}
-            onClick={() => doDismiss(t)}
-          >
-            忽略
-          </button>
-        </div>
-      </>
-    );
-  };
+  /** AI 转人工交接卡：摘要块与操作区已提取至共享组件 EscalationCard（交接深链页复用） */
 
   return (
     <section className="section">
@@ -182,7 +134,42 @@ export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCu
               </span>
             </div>
             {t.taskType === 'ESCALATION' ? (
-              renderEscalationCard(t)
+              <EscalationCard
+                task={t}
+                actions={
+                  <div className="strategy-actions">
+                    {onOpenCustomer && (
+                      <button className="mini primary" onClick={onOpenCustomer}>
+                        查看会话上下文
+                      </button>
+                    )}
+                    <button
+                      className="mini"
+                      disabled={busy === `done-${t.id}`}
+                      onClick={async () => {
+                        setBusy(`done-${t.id}`);
+                        try {
+                          await completeTask(token, t.id, externalUserId, 'sent');
+                          refresh();
+                        } catch (e: any) {
+                          setStatus(`操作失败：${e.message}`);
+                        } finally {
+                          setBusy(null);
+                        }
+                      }}
+                    >
+                      完成接待
+                    </button>
+                    <button
+                      className="mini ghost"
+                      disabled={busy === `dismiss-${t.id}`}
+                      onClick={() => doDismiss(t)}
+                    >
+                      忽略
+                    </button>
+                  </div>
+                }
+              />
             ) : t.suggestText ? (
               <>
                 <div className="task-body">{t.suggestText}</div>

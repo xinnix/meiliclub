@@ -1496,6 +1496,14 @@ export const COPILOT_TASK_SOURCE_META: Record<string, { label: string }> = {
   KF_ESCALATION: { label: 'AI 客服升级' },
 };
 
+/** AI 转人工路由分类 → 展示标签（升级通知 title 与侧边栏交接卡共用；键宽松：payload 来自 DB JSON 可能含旧值） */
+export const KF_TARGET_REASON_LABELS: Record<string, string> = {
+  OWNER: '专属顾问',
+  SKILLS: '技能专员',
+  DEFAULT: '客服',
+  POOL: '待接入池',
+};
+
 /** admin 手建任务入参（派单一律从 Contact.owner 解析，不直传 assignee） */
 export const CreateCopilotTaskSchema = z.object({
   contactId: z.string().min(1, 'contactId 不能为空'),

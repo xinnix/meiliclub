@@ -50,9 +50,13 @@ ROADMAP.md（阶段状态台账）
 
 ## dev/ — 开发参考
 
-| 文件                                           | 说明                      |
-| ---------------------------------------------- | ------------------------- |
-| [`error-handling.md`](./dev/error-handling.md) | 错误处理架构（tRPC/REST） |
+| 文件                                                             | 说明                                                            |
+| ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| [`error-handling.md`](./dev/error-handling.md)                   | 错误处理架构（tRPC/REST）                                       |
+| [`system-spec.md`](./dev/system-spec.md)                         | 系统设计规范（数据模型/事件字典/技术集成）                      |
+| [`kf-reception-flow.md`](./dev/kf-reception-flow.md)             | KF 接待全链路（含转人工选人流水线）                             |
+| [`advisor-assignment-plan.md`](./dev/advisor-assignment-plan.md) | 专属顾问分配 + 「联系我」插件方案（负载均衡/粘性换人/双模投递） |
+| [`koc-nurture-plan.md`](./dev/koc-nurture-plan.md)               | KOC 培育方案（验证定稿未排期）                                  |
 
 ## archive/ — 过期存档（不再维护，仅留历史）
 

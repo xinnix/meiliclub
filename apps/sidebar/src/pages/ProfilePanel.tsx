@@ -8,7 +8,8 @@ import { fetchProfile, ProfileResponse } from '../api/profile';
 import { useCopilotStream } from '../hooks/useCopilotStream';
 import type { WxAgent } from '../hooks/useWxAgent';
 
-const INTENT_LABEL: Record<string, string> = {
+/** 意向等级展示标签（ProfilePanel 徽章与交接深链页 HandoffPage 共用） */
+export const INTENT_LABEL: Record<string, string> = {
   UNKNOWN: '意向未知',
   LOW: '低意向',
   MEDIUM: '中意向',

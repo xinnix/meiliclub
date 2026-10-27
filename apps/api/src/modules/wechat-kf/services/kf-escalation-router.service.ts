@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { KfHandoffSummary, KfRouteIntent } from '@wesale/shared';
-import { parseKfHandoffSummary } from '@wesale/shared';
+import { parseKfHandoffSummary, KF_TARGET_REASON_LABELS } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { WechatKfApiService } from './kf-api.service';
@@ -27,6 +27,16 @@ const INTENT_SKILL_KEYWORDS: Partial<Record<KfRouteIntent, string>> = {
 /** 交接摘要只需最近上下文窗口 */
 const HANDOFF_HISTORY = 12;
 
+/** UTF-8 安全字节截断（textcard title≤128B / description≤512B，企微超限整条拒绝）：逐字符回退留出省略号位置 */
+function truncateUtf8Bytes(s: string, maxBytes: number): string {
+  if (Buffer.byteLength(s, 'utf8') <= maxBytes) return s;
+  let out = s;
+  while (out.length > 1 && Buffer.byteLength(`${out}…`, 'utf8') > maxBytes) {
+    out = out.slice(0, -1);
+  }
+  return `${out}…`;
+}
+
 /** 候选顾问（选人流水线中间态，servicerUserid 即企微 userid） */
 interface EscalationCandidate {
   reason: 'OWNER' | 'SKILLS' | 'DEFAULT';
@@ -40,13 +50,15 @@ export interface EscalationTarget {
   employee: { id: string; name: string; wecomUserid: string } | null; // 任务派单依据
   reason: 'OWNER' | 'SKILLS' | 'DEFAULT' | 'POOL';
   poolFallback: boolean; // true = 转待接入池（trans(2)）
+  /** 分流模式（advisor-assignment-plan §3.6）：NOTIFY=知会顾问不转接待（AI 继续服务）；TRANSFER=真转接待 */
+  mode: 'NOTIFY' | 'TRANSFER';
 }
 
 export interface EscalationTransferResult {
   target: EscalationTarget;
-  transOk: boolean;
-  transState: number; // 实际落到的 service_state（3 人工 / 2 待接入池）
-  /** 转接响应的 msg_code（官方事件响应通道：会话初次变更为 2/3 时返回，转接话术必须凭它走 send_msg_on_event，普通 send_msg 在 2/3 状态被拒） */
+  transOk: boolean; // NOTIFY 分支恒 false（未执行 trans）
+  transState: number; // 实际落到的 service_state（3 人工 / 2 待接入池；NOTIFY=1 保持 AI 接待）
+  /** 转接响应的 msg_code（官方事件响应通道：会话初次变更为 2/3 时返回，转接话术必须凭它走 send_msg_on_event，普通 send_msg 在 2/3 状态被拒）；NOTIFY 分支无 */
   transCode?: string;
 }
 
@@ -82,16 +94,41 @@ export class KfEscalationRouterService {
   ) {}
 
   /**
-   * 选人 + 执行转接（同步链路，自身不 throw——任何失败降级待接入池）。
-   * 转接失败不阻断回复话术发送（话术由调用方 WechatKfService 负责）。
+   * 选人 + 分流（同步链路，自身不 throw——TRANSFER 任何失败降级待接入池）。
+   * 分流（advisor-assignment-plan §3.6 按目标分）：首位候选是归属顾问（OWNER）→ NOTIFY
+   * 知会模式（不调 trans、service_state 保持、AI 继续服务，只返回目标供调用方派单知会）；
+   * SKILLS/DEFAULT/POOL 无归属承诺 → TRANSFER 真转接待。例外：调用方显式 forceTransfer
+   * （合规拦截红线保守）或售后意图强制（KF_AFTERSALE_TRANSFER=true）时永远 TRANSFER。
+   * TRANSFER 转接失败不阻断回复话术发送（话术由调用方 WechatKfService 负责）。
    */
   async transferToHuman(
     openKfId: string,
     externalUserId: string,
     contactId: string,
     routeIntent: KfRouteIntent,
+    opts?: { forceTransfer?: boolean },
   ): Promise<EscalationTransferResult> {
     const candidates = await this.buildCandidates(contactId, routeIntent);
+
+    const aftersaleForceTransfer =
+      routeIntent === 'AFTERSALE' && this.settings.get('KF_AFTERSALE_TRANSFER') === 'true';
+    const head = candidates[0];
+    if (!opts?.forceTransfer && !aftersaleForceTransfer && head?.reason === 'OWNER') {
+      // 知会模式不做接待状态过滤：顾问是销售，不在 KF 接待列表很正常（真转反而常因
+      // 「不在接待」落空）。目标即 OWNER 候选，员工信息完备（任务派单依据）。
+      const target: EscalationTarget = {
+        servicerUserid: head.servicerUserid,
+        memberUserid: head.servicerUserid,
+        employee: head.employee,
+        reason: head.reason,
+        poolFallback: false,
+        mode: 'NOTIFY',
+      };
+      this.logger.log(
+        `升级知会路由（不转接待）: externalUserId=${externalUserId}, reason=${target.reason}, servicer=${target.servicerUserid}`,
+      );
+      return { target, transOk: false, transState: 1, transCode: undefined };
+    }
 
     // 接待状态过滤：service_state/trans 指定接待人要求对方「正在接待」；
     // 企微 servicer_list 的 status 语义为 0=接待中 / 1=停止接待（与「接待人员状态变更事件」
@@ -114,6 +151,7 @@ export class KfEscalationRouterService {
           employee: picked.employee,
           reason: picked.reason,
           poolFallback: false,
+          mode: 'TRANSFER',
         }
       : {
           servicerUserid: null,
@@ -121,6 +159,7 @@ export class KfEscalationRouterService {
           employee: null,
           reason: 'POOL',
           poolFallback: true,
+          mode: 'TRANSFER',
         };
 
     // 执行转接：POOL → trans(2)；指定人失败 → 降级 trans(2)；再失败仅记日志。
@@ -159,7 +198,7 @@ export class KfEscalationRouterService {
     }
 
     this.logger.log(
-      `升级转接路由: externalUserId=${externalUserId}, reason=${target.reason}, servicer=${target.servicerUserid ?? 'pool'}, transState=${transOk ? transState : 'fail'}${transCode ? ', hasCode' : ''}`,
+      `升级转接路由（TRANSFER）: externalUserId=${externalUserId}, reason=${target.reason}, servicer=${target.servicerUserid ?? 'pool'}, transState=${transOk ? transState : 'fail'}${transCode ? ', hasCode' : ''}`,
     );
     // best-effort 回写企微接待状态（管理端列表对齐展示）
     if (transOk) {
@@ -187,10 +226,12 @@ export class KfEscalationRouterService {
         sourceType: 'KF_ESCALATION',
         // 幂等键：会话 + 本轮（resetAt）；会话 TTL 过期开启新轮 → 可再生成新交接任务
         sourceId: `${ctx.sessionId}:${ctx.sessionResetAt?.getTime() ?? 0}`,
-        title: 'AI 转人工交接',
+        title: ctx.target.mode === 'NOTIFY' ? 'AI 顾问知会' : 'AI 转人工交接',
         triggerAt: new Date(),
         assigneeId: ctx.target.employee?.id ?? null,
         payload: {
+          // 分流模式（advisor-assignment-plan §3.6）：NOTIFY=知会跟进（未转接待）/ TRANSFER=转人工交接
+          mode: ctx.target.mode,
           routeIntent: ctx.routeIntent,
           escalationReason: ctx.escalationReason,
           targetReason: ctx.target.reason,
@@ -200,7 +241,9 @@ export class KfEscalationRouterService {
         },
       });
 
-      if (ctx.transOk && ctx.transState === 3 && ctx.target.servicerUserid) {
+      // 通知条件：TRANSFER 指定人转接成功（state=3），或 NOTIFY 知会模式（未转接待但必须告知顾问）
+      const shouldNotify = ctx.target.mode === 'NOTIFY' || (ctx.transOk && ctx.transState === 3);
+      if (shouldNotify && ctx.target.servicerUserid) {
         await this.notifyServicer(ctx, summary);
       }
     } catch (err: any) {
@@ -373,7 +416,17 @@ export class KfEscalationRouterService {
     return prompt;
   }
 
-  /** 企微应用消息通知目标顾问（KF_ESCALATION_NOTIFY_ENABLED=false 关闭；失败静默） */
+  /** 转接分类展示标签：SKILLS 按意图关键词细化（如售后专员），其余走 shared 通用映射 */
+  private buildNotifyCategory(ctx: EscalationHandoffContext): string {
+    if (ctx.target.reason === 'SKILLS') {
+      const kw = INTENT_SKILL_KEYWORDS[ctx.routeIntent];
+      if (kw) return `${kw}专员`;
+    }
+    return KF_TARGET_REASON_LABELS[ctx.target.reason] ?? '客服';
+  }
+
+  /** 企微应用消息通知目标顾问（KF_ESCALATION_NOTIFY_ENABLED=false 关闭；失败静默）。
+   *  SIDEBAR_EXTERNAL_URL 已配置 → textcard 卡片（title 带分类，点击跳交接深链页）；未配置 → 纯文本降级 */
   private async notifyServicer(
     ctx: EscalationHandoffContext,
     summary: KfHandoffSummary | null,
@@ -389,16 +442,60 @@ export class KfEscalationRouterService {
         .catch(() => null);
       const nickname = contact?.nickname || '微信客户';
 
+      const sidebarUrl = this.settings.get('SIDEBAR_EXTERNAL_URL')?.trim();
       const template = this.settings.get('KF_ESCALATION_NOTIFY_TEMPLATE')?.trim();
-      let content: string;
-      if (template) {
-        content = template
+      const category = this.buildNotifyCategory(ctx);
+      // 占位符统一填充（{{nickname}}/{{reason}}/{{summary}} 保留 + {{category}} 新增），卡片/文本两路径共用
+      const fill = (s: string) =>
+        s
           .replaceAll('{{nickname}}', nickname)
           .replaceAll('{{reason}}', ctx.escalationReason)
-          .replaceAll('{{summary}}', summary?.customerDemand || '（未生成）');
+          .replaceAll('{{summary}}', summary?.customerDemand || '（未生成）')
+          .replaceAll('{{category}}', category);
+
+      const agentid = Number(this.settings.get('WX_WORK_AGENT_ID') ?? '0');
+      // 知会模式（未转接待）与转接待的通知文案区分：知会=跟进语义，转接=接管语义
+      const isNotify = ctx.target.mode === 'NOTIFY';
+      const titlePrefix = isNotify ? 'AI知会' : 'AI转人工';
+      const titleVerb = isNotify ? '需您跟进' : '转接给您';
+      if (sidebarUrl) {
+        await this.wecomApiService.sendMessage(
+          await this.wecomApiService.getAccessToken(corpId, secret),
+          {
+            touser: ctx.target.servicerUserid,
+            msgtype: 'textcard',
+            agentid,
+            textcard: {
+              title: truncateUtf8Bytes(
+                `【${titlePrefix}·${category}】${nickname}${titleVerb}`,
+                128,
+              ),
+              description: truncateUtf8Bytes(
+                fill(
+                  template ?? '升级原因：{{reason}}\n诉求：{{summary}}\n请在「查看交接」中接手处理',
+                ),
+                512,
+              ),
+              // auto=1：交接页鉴权完成后自动调 openEnterpriseChat（点卡片一步到聊天；失败由页内手动按钮兜底）
+              url: `${sidebarUrl}#/handoff?externalUserId=${encodeURIComponent(ctx.externalUserId)}&auto=1`,
+              btntxt: '查看交接',
+            },
+          },
+        );
+        this.logger.log(
+          `升级通知已发送（textcard）: target=${ctx.target.servicerUserid}, category=${category}`,
+        );
+        return;
+      }
+
+      let content: string;
+      if (template) {
+        content = fill(template);
       } else {
         const lines = [
-          `【AI 转人工】客户 ${nickname} 已转接给您`,
+          isNotify
+            ? `【顾问知会】客户 ${nickname} 需要您跟进（AI 继续接待中，请主动联系客户）`
+            : `【AI 转人工】客户 ${nickname} 已转接给您`,
           `升级原因：${ctx.escalationReason}`,
         ];
         if (summary?.customerDemand) lines.push(`诉求摘要：${summary.customerDemand}`);
@@ -411,7 +508,7 @@ export class KfEscalationRouterService {
         {
           touser: ctx.target.servicerUserid,
           msgtype: 'text',
-          agentid: Number(this.settings.get('WX_WORK_AGENT_ID') ?? '0'),
+          agentid,
           text: { content },
         },
       );

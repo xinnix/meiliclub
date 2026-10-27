@@ -377,6 +377,22 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
       },
       {
+        key: 'KF_ADVISOR_NOTIFY_REPLY',
+        label: '顾问知会话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '升级目标为客户的归属顾问时（不转接待、AI 继续服务，仅派单通知顾问跟进）回复的话术；支持占位符 {name}（顾问姓名）；留空用内置默认文案',
+        optional: true,
+      },
+      {
+        key: 'KF_AFTERSALE_TRANSFER',
+        label: '售后强制转接待',
+        type: 'text',
+        isSecret: false,
+        help: '售后/投诉意图是否强制真转接待（填 true 强制；默认知会归属顾问、AI 继续服务）。仅影响有归属顾问的客户，无归属客户始终走真转接待',
+        optional: true,
+      },
+      {
         key: 'KF_PRODUCT_CARD_GUIDE',
         label: '产品卡引导语',
         type: 'textarea',
@@ -397,7 +413,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '升级转接通知模板',
         type: 'textarea',
         isSecret: false,
-        help: '通知文案模板，支持占位符 {{nickname}}（客户昵称）/ {{reason}}（升级原因）/ {{summary}}（诉求摘要）；留空用内置默认文案',
+        help: '升级通知卡片描述模板（点击卡片展开的正文；卡片标题由系统生成，含转接分类）。支持占位符 {{nickname}}（客户昵称）/ {{reason}}（升级原因）/ {{summary}}（诉求摘要）/ {{category}}（转接分类）；留空用内置默认文案。未配置「侧边栏 H5 地址」时降级为纯文本通知',
         optional: true,
       },
       {

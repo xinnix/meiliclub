@@ -829,6 +829,7 @@ export class WechatKfService implements OnModuleDestroy {
           aiIntentLevel: turn.intentLevel,
           recentMessages,
           intentLevel: session.intentLevel as string,
+          forceTransfer: true, // 合规红线保守：命中拦截永远真转接待，不做知会分流
         });
         return; // 转人工收敛：链接卡/订单卡全跳过（与 escalateToHuman 互斥语义一致）
       }

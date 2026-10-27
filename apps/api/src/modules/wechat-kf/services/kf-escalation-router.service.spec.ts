@@ -3,9 +3,11 @@ import { KfEscalationRouterService } from './kf-escalation-router.service';
 
 /**
  * 升级转接路由语义：
- * - 选人流水线：owner → skills（按意图关键词）→ 默认人 → 待接入池，全程经接待状态过滤
+ * - 分流（advisor-assignment-plan §3.6 按目标分）：首位候选为归属顾问（OWNER）→ NOTIFY
+ *   知会模式（不调 trans、state 保持 1、AI 继续服务，不做接待状态过滤）；其余 → TRANSFER 真转
+ * - TRANSFER 选人流水线：owner → skills（按意图关键词）→ 默认人 → 待接入池，全程经接待状态过滤
  * - trans：指定人失败降级 trans(2)；全程不 throw
- * - dispatchHandoff：摘要失败降级无摘要、任务照建、通知可关可静默，整体不抛
+ * - dispatchHandoff：摘要失败降级无摘要、任务照建、NOTIFY 与 TRANSFER 指定人成功均通知，整体不抛
  */
 
 const EMP_OWNER = {
@@ -76,6 +78,7 @@ function createService(
     WX_WORK_CORP_ID: 'ww1',
     WX_WORK_SECRET: 'secret1',
     WX_WORK_AGENT_ID: '1000002',
+    SIDEBAR_EXTERNAL_URL: 'https://wesale.example.com/sidebar/',
     ...opts.settingsMap,
   };
   const settings = { get: vi.fn((key: string) => settingsMap[key]) };
@@ -138,25 +141,94 @@ function createService(
   };
 }
 
-const run = (svc: KfEscalationRouterService, intent = 'AFTERSALE') =>
-  svc['transferToHuman']('wk', 'wo', 'contact1', intent as any);
+const run = (
+  svc: KfEscalationRouterService,
+  intent = 'AFTERSALE',
+  opts?: { forceTransfer?: boolean },
+) => svc['transferToHuman']('wk', 'wo', 'contact1', intent as any, opts);
 
 describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('归属销售在接待中 → OWNER 最优先，trans(3) 指定其 userid', async () => {
+  it('首位候选为归属销售 → 知会模式 NOTIFY：不调 trans，state 保持 1（AI 继续服务）', async () => {
     const { service, kfApiService } = createService({
       ownerEmployee: EMP_OWNER,
       skillEmployees: [EMP_SKILL],
       servicerList: [{ userid: 'zhang_owner', status: 0 }],
     });
-    const { target, transOk, transState } = await run(service);
+    const { target, transOk, transState, transCode } = await run(service);
 
+    expect(target.mode).toBe('NOTIFY');
     expect(target.reason).toBe('OWNER');
     expect(target.servicerUserid).toBe('zhang_owner');
     expect(target.employee?.id).toBe('emp_owner');
+    expect(transOk).toBe(false);
+    expect(transState).toBe(1);
+    expect(transCode).toBeUndefined();
+    expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
+  });
+
+  it('归属销售不在 KF 接待列表 → 仍知会（销售非客服，知会模式不做接待状态过滤）', async () => {
+    const { service, kfApiService } = createService({
+      ownerEmployee: EMP_OWNER,
+      servicerList: [], // 归属销售不在接待列表——真转会落空，知会不受影响
+    });
+    const { target } = await run(service);
+
+    expect(target.mode).toBe('NOTIFY');
+    expect(target.servicerUserid).toBe('zhang_owner');
+    expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
+  });
+
+  it('首位 SKILLS（无 OWNER）→ TRANSFER 真转（知会仅限归属顾问）', async () => {
+    const { service, kfApiService } = createService({
+      skillEmployees: [EMP_SKILL],
+      servicerList: [{ userid: 'li_skill', status: 0 }],
+    });
+    const { target, transOk, transState } = await run(service);
+
+    expect(target.mode).toBe('TRANSFER');
+    expect(target.reason).toBe('SKILLS');
     expect(transOk).toBe(true);
     expect(transState).toBe(3);
+    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 3, 'li_skill');
+  });
+
+  it('CONSULT 意图首位 OWNER → 同样知会（分流按目标不按意图，售后强制除外）', async () => {
+    const { service } = createService({
+      ownerEmployee: EMP_OWNER,
+      servicerList: [{ userid: 'zhang_owner', status: 0 }],
+    });
+    const { target } = await run(service, 'CONSULT');
+
+    expect(target.mode).toBe('NOTIFY');
+  });
+
+  it('KF_AFTERSALE_TRANSFER=true 且 AFTERSALE 意图 → 强制 TRANSFER（首位 OWNER 也不知会）', async () => {
+    const { service, kfApiService } = createService({
+      ownerEmployee: EMP_OWNER,
+      servicerList: [{ userid: 'zhang_owner', status: 0 }],
+      settingsMap: { KF_AFTERSALE_TRANSFER: 'true' },
+    });
+    const { target, transOk, transState } = await run(service);
+
+    expect(target.mode).toBe('TRANSFER');
+    expect(target.reason).toBe('OWNER');
+    expect(transOk).toBe(true);
+    expect(transState).toBe(3);
+    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 3, 'zhang_owner');
+  });
+
+  it('forceTransfer（合规拦截）→ 跳过知会分流：首位 OWNER 也真转接待', async () => {
+    const { service, kfApiService } = createService({
+      ownerEmployee: EMP_OWNER,
+      servicerList: [{ userid: 'zhang_owner', status: 0 }],
+    });
+    const { target, transOk } = await run(service, 'CONSULT', { forceTransfer: true });
+
+    expect(target.mode).toBe('TRANSFER');
+    expect(target.reason).toBe('OWNER');
+    expect(transOk).toBe(true);
     expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 3, 'zhang_owner');
   });
 
@@ -200,18 +272,19 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
     expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 2);
   });
 
-  it('接待列表拉取失败 → 跳过过滤盲转首个候选（owner）', async () => {
+  it('forceTransfer + 接待列表拉取失败 → 跳过状态过滤盲转首个候选（owner）', async () => {
     const { service } = createService({
       ownerEmployee: EMP_OWNER,
       servicerList: new Error('network'),
     });
-    const { target } = await run(service);
+    const { target } = await run(service, 'AFTERSALE', { forceTransfer: true });
 
+    expect(target.mode).toBe('TRANSFER');
     expect(target.reason).toBe('OWNER');
     expect(target.servicerUserid).toBe('zhang_owner');
   });
 
-  it('指定人 trans(3) 失败 → 降级 trans(2) 待接入池', async () => {
+  it('forceTransfer 指定人 trans(3) 失败 → 降级 trans(2) 待接入池', async () => {
     const { service, kfApiService } = createService({
       ownerEmployee: EMP_OWNER,
       servicerList: [{ userid: 'zhang_owner', status: 0 }],
@@ -220,7 +293,9 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
       .mockRejectedValueOnce(new Error('95014 not activated'))
       .mockResolvedValueOnce({});
 
-    const { target, transOk, transState } = await run(service);
+    const { target, transOk, transState } = await run(service, 'AFTERSALE', {
+      forceTransfer: true,
+    });
 
     expect(transOk).toBe(true);
     expect(transState).toBe(2);
@@ -277,7 +352,7 @@ describe('KfEscalationRouterService.dispatchHandoff 异步接力', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it('LLM 正常 → 任务 payload 含五字段摘要，通知含诉求摘要', async () => {
+  it('LLM 正常 → 任务 payload 含五字段摘要，通知为 textcard（分类 title + 摘要 desc + 交接深链）', async () => {
     const { service, taskService, wecomApiService } = createService({});
     await service['dispatchHandoff'](CTX as any);
 
@@ -292,11 +367,17 @@ describe('KfEscalationRouterService.dispatchHandoff 异步接力', () => {
     const sent = wecomApiService.sendMessage.mock.calls[0][1];
     expect(sent.touser).toBe('zhang_owner');
     expect(sent.agentid).toBe(1000002);
-    expect(sent.text.content).toContain('想退货');
-    expect(sent.text.content).toContain('王客户');
+    expect(sent.msgtype).toBe('textcard');
+    expect(sent.textcard.title).toContain('王客户');
+    expect(sent.textcard.title).toContain('专属顾问'); // OWNER 分类标签
+    expect(sent.textcard.description).toContain('想退货');
+    expect(sent.textcard.url).toBe(
+      'https://wesale.example.com/sidebar/#/handoff?externalUserId=wo&auto=1',
+    );
+    expect(sent.textcard.btntxt).toBe('查看交接');
   });
 
-  it('LLM 失败 → 任务照建（无 summary 键），通知降级无摘要文案', async () => {
+  it('LLM 失败 → 任务照建（无 summary 键），通知描述降级无摘要文案', async () => {
     const { service, taskService, wecomApiService } = createService({
       llmError: new Error('timeout'),
     });
@@ -305,8 +386,58 @@ describe('KfEscalationRouterService.dispatchHandoff 异步接力', () => {
     const input = taskService.createTask.mock.calls[0][0];
     expect(input.payload.summary).toBeUndefined();
     const sent = wecomApiService.sendMessage.mock.calls[0][1];
-    expect(sent.text.content).not.toContain('诉求摘要');
+    expect(sent.textcard.description).not.toContain('想退货');
+    expect(sent.textcard.description).toContain('升级原因');
+  });
+
+  it('SIDEBAR_EXTERNAL_URL 未配置 → 降级纯文本通知（text 路径回归）', async () => {
+    const { service, wecomApiService } = createService({
+      settingsMap: { SIDEBAR_EXTERNAL_URL: undefined },
+    });
+    await service['dispatchHandoff'](CTX as any);
+
+    const sent = wecomApiService.sendMessage.mock.calls[0][1];
+    expect(sent.msgtype).toBe('text');
+    expect(sent.text.content).toContain('王客户');
     expect(sent.text.content).toContain('升级原因');
+  });
+
+  it('超长昵称/摘要 → title/description 按 UTF-8 字节上限安全截断', async () => {
+    const { service, wecomApiService } = createService({
+      contact: { nickname: '长'.repeat(200), tags: [] },
+    });
+    await service['dispatchHandoff'](CTX as any);
+
+    const sent = wecomApiService.sendMessage.mock.calls[0][1];
+    expect(Buffer.byteLength(sent.textcard.title, 'utf8')).toBeLessThanOrEqual(128);
+    expect(Buffer.byteLength(sent.textcard.description, 'utf8')).toBeLessThanOrEqual(512);
+  });
+
+  it('分类标签：SKILLS+AFTERSALE → title 含「售后专员」；DEFAULT → title 含「客服」', async () => {
+    const skillsCtx = {
+      ...CTX,
+      target: { ...CTX.target, servicerUserid: 'li_skill', reason: 'SKILLS' as const },
+    };
+    const { service: svc1, wecomApiService: api1 } = createService({});
+    await svc1['dispatchHandoff'](skillsCtx as any);
+    expect(api1.sendMessage.mock.calls[0][1].textcard.title).toContain('售后专员');
+
+    const defaultCtx = { ...CTX, target: { ...CTX.target, reason: 'DEFAULT' as const } };
+    const { service: svc2, wecomApiService: api2 } = createService({});
+    await svc2['dispatchHandoff'](defaultCtx as any);
+    expect(api2.sendMessage.mock.calls[0][1].textcard.title).toContain('客服');
+  });
+
+  it('自定义模板含 {{category}} → 卡片描述中被替换', async () => {
+    const { service, wecomApiService } = createService({
+      settingsMap: {
+        KF_ESCALATION_NOTIFY_TEMPLATE: '客户{{nickname}}（{{category}}）升级：{{reason}}',
+      },
+    });
+    await service['dispatchHandoff'](CTX as any);
+
+    const sent = wecomApiService.sendMessage.mock.calls[0][1];
+    expect(sent.textcard.description).toBe('客户王客户（专属顾问）升级：意图识别: AFTERSALE');
   });
 
   it('客户画像注入：contact.profileSummary 有值 → 交接 LLM user JSON 含 profile；无值 → 不含该字段', async () => {
@@ -331,6 +462,43 @@ describe('KfEscalationRouterService.dispatchHandoff 异步接力', () => {
 
     expect(taskService.createTask).toHaveBeenCalled();
     expect(wecomApiService.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('NOTIFY 知会 target（transOk=false/transState=1）→ 照发通知，payload.mode=NOTIFY，任务标题「AI 顾问知会」', async () => {
+    const { service, taskService, wecomApiService } = createService({});
+    await service['dispatchHandoff']({
+      ...CTX,
+      target: { ...CTX.target, mode: 'NOTIFY' as const },
+      transOk: false,
+      transState: 1,
+    } as any);
+
+    const input = taskService.createTask.mock.calls[0][0];
+    expect(input.title).toBe('AI 顾问知会');
+    expect(input.payload.mode).toBe('NOTIFY');
+    expect(input.assigneeId).toBe('emp_owner');
+    const sent = wecomApiService.sendMessage.mock.calls[0][1];
+    expect(sent.msgtype).toBe('textcard');
+    expect(sent.textcard.title).toContain('AI知会');
+    expect(sent.textcard.title).toContain('需您跟进');
+  });
+
+  it('纯文本降级 + NOTIFY → 首行为顾问知会文案（非「已转接给您」）', async () => {
+    const { service, wecomApiService } = createService({
+      settingsMap: { SIDEBAR_EXTERNAL_URL: undefined },
+    });
+    await service['dispatchHandoff']({
+      ...CTX,
+      target: { ...CTX.target, mode: 'NOTIFY' as const },
+      transOk: false,
+      transState: 1,
+    } as any);
+
+    const sent = wecomApiService.sendMessage.mock.calls[0][1];
+    expect(sent.msgtype).toBe('text');
+    expect(sent.text.content).toContain('顾问知会');
+    expect(sent.text.content).toContain('AI 继续接待中');
+    expect(sent.text.content).not.toContain('已转接给您');
   });
 
   it('POOL 回落（transState=2）→ 不发通知（无目标）', async () => {

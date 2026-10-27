@@ -1,8 +1,10 @@
 import { initTokenFromUrl, lastOAuthAttempt, markOAuthAttempt, useToken } from './hooks/useToken';
+import { isHandoffRoute } from './hooks/useWxAgent';
 import { markNavReason } from './auth';
 import { useWxAgent } from './hooks/useWxAgent';
 import ProfilePanel from './pages/ProfilePanel';
 import MaterialsPage from './pages/MaterialsPage';
+import HandoffPage from './pages/HandoffPage';
 
 // OAuth 回调落地：持久化 token 并清理地址栏（幂等，双调用无害）
 void initTokenFromUrl();
@@ -26,6 +28,9 @@ export default function App() {
   const isMaterials =
     window.location.hash.startsWith('#/materials') ||
     (import.meta.env.DEV && window.location.hash.startsWith('#/dev/materials'));
+  // 交接深链页（#/handoff；dev 预览为 #/dev/handoff）：应用消息卡片打开，只读交接视图
+  const isHandoff =
+    isHandoffRoute() || (import.meta.env.DEV && window.location.hash.startsWith('#/dev/handoff'));
   const wx = useWxAgent(token);
 
   if (!token) {
@@ -62,6 +67,14 @@ export default function App() {
     return (
       <div className="page-wrap">
         <MaterialsPage token={token} wx={wx} />
+      </div>
+    );
+  }
+
+  if (isHandoff) {
+    return (
+      <div className="page-wrap">
+        <HandoffPage token={token} wx={wx} />
       </div>
     );
   }

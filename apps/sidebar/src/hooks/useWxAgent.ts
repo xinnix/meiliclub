@@ -132,12 +132,30 @@ function formatSdkError(e: unknown): string {
 }
 
 /**
+ * 交接深链页（#/handoff?externalUserId=…）：企微应用消息卡片打开，不在聊天工具栏 webview 内。
+ * 客户 id 单点取 URL 参数（getCurExternalContact 仅工具栏可用）；仍走 register 注册
+ * openEnterpriseChat（「打开聊天」按钮需要 agentConfig 鉴权），但注册超时不做 reload
+ * 重试（交接内容不重载，按钮置灰降级）。
+ */
+export function isHandoffRoute(): boolean {
+  return window.location.hash.startsWith('#/handoff');
+}
+
+export function readHandoffExternalUserId(): string | null {
+  if (!isHandoffRoute()) return null;
+  const q = window.location.hash.split('?')[1];
+  return q ? new URLSearchParams(q).get('externalUserId') : null;
+}
+
+/**
  * 企微新版官方 JS-SDK（@wecom/jssdk，ww.register）：
  * 不再手动 wx.config/wx.agentConfig——register 内部按需拉取双签名（企业 + 应用），
  * SDK 自动完成两级鉴权；getCurExternalContact 等 Promise 化接口注册后直接可用。
  */
 export function useWxAgent(token: string | null): WxAgent {
   const isDev = token === DEV_TOKEN;
+  // hash 在整个生命周期不变（无前端路由器），求值一次
+  const isHandoff = isHandoffRoute();
   const [ready, setReady] = useState(isDev);
   const [error, setError] = useState<string | null>(null);
   const [stage, setStageState] = useState(isDev ? 'dev-mock' : 'idle');
@@ -189,7 +207,13 @@ export function useWxAgent(token: string | null): WxAgent {
         register({
           corpId: cfg.appId,
           agentId: cfg.agentid,
-          jsApiList: ['getCurExternalContact', 'sendChatMessage', 'previewImage'],
+          // openEnterpriseChat：交接深链页「打开聊天」按钮需要（工具栏内注册多余但无副作用）
+          jsApiList: [
+            'getCurExternalContact',
+            'sendChatMessage',
+            'previewImage',
+            'openEnterpriseChat',
+          ],
           // 企业身份签名（wx.config 层）——stage 记录 SDK 是否真的调了签名回调与传入的 signUrl，
           // 静默卡死时用于区分「SDK 未发起鉴权（环境/状态机）」vs「签名请求失败」vs「鉴权静默」
           async getConfigSignature(signUrl: string) {
@@ -261,6 +285,17 @@ export function useWxAgent(token: string | null): WxAgent {
   // 里取消刚排期的 reload（自我抵消，还会引起计时反复重置），诊断走 timelineAppend 直写
   useEffect(() => {
     if (!token || isDev || ready) return;
+    // 交接深链页不 reload（交接内容不能反复重载）：超时仅标记失败，按钮置灰降级
+    if (isHandoff) {
+      const timer = setTimeout(() => {
+        setError(
+          (prev) =>
+            prev ??
+            '企微鉴权未完成，「打开聊天」不可用；交接内容不受影响。请确认在企微客户端内打开。',
+        );
+      }, 8000);
+      return () => clearTimeout(timer);
+    }
     const attempt = readSdkAttempt();
     const timer = setTimeout(
       () => {
@@ -288,10 +323,13 @@ export function useWxAgent(token: string | null): WxAgent {
         reloadTimerRef.current = null;
       }
     };
-  }, [token, isDev, ready]);
+  }, [token, isDev, isHandoff, ready]);
 
   const getCurExternalContact = useCallback(async () => {
     if (token === DEV_TOKEN) return { userId: DEV_EXTERNAL_USERID };
+    // 交接深链页：客户 id 从 URL 参数取（getCurExternalContact 仅聊天工具栏内可用）
+    const handoff = readHandoffExternalUserId();
+    if (handoff) return { userId: handoff };
     try {
       const r = await sdkGetCurExternalContact();
       if (r.userId) return { userId: r.userId };
@@ -308,6 +346,7 @@ export function useWxAgent(token: string | null): WxAgent {
       miniprogram?: { appid: string; title: string; imgUrl: string; page: string };
     }) => {
       if (token === DEV_TOKEN) return { errMsg: 'dev:ok' };
+      if (isHandoff) throw new Error('交接页为只读，不支持发送消息');
       try {
         const r = await sdkSendChatMessage(message as any);
         if (r.errMsg?.includes('ok')) return { errMsg: r.errMsg };

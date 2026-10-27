@@ -76,6 +76,15 @@
 | C   | 产出回收（一次新表迁移）     | `KocContribution` 表 + 小程序晒单反馈表单（人工登记档可先行，指标即可成立）+ 积分 reasonCode `KOC_POST`（DB 列 String 免迁移，幂等键防重）+ admin 看板（KOC 产出/池水位，口径见方案文档 §9）                                                                                                             | 方案文档 Phase C |
 | D   | 状态机与归因升级（勿提前）   | 「推荐者」生命周期态（LifecycleState system-spec 已定义、届时先入池）+ 用户级邀请归因（与「老客推荐」vision §14 第 6 环合并设计）+ KOC 等级轴；前置依赖 Consent/Touch V2 概念基建                                                                                                                        | 方案文档 Phase D |
 
+## 专属顾问分配 + 加粉组件升级：公共列表 → 分配式「联系我」插件 + KF 知会模式（2026-10-26 提出，方案定稿未排期）
+
+> **来源**：① 用户反馈——核销页顾问卡点开是裸二维码图片（`uni.previewImage` 长按识别），体验不如企微官方「联系我」小程序插件（`<cell plugid={config_id}>` 点击直接拉起添加流程）；② 用户提出「顾问应该有分配逻辑，不应该一次展示所有顾问」——现状 `GET /employees` 无身份全量返回、核销页 `.find(e=>e.qrUrl)` 恒取首位（sort 全 0 时永远同一个人），且 `Contact.ownerEmployeeId` 只在加好友**之后**才由回调写入，加好友前系统无「这个客户归谁」的记录；③ 用户提出「转到专属顾问时不需要在客服对话里转人工——AI 说一句已通知顾问、稍后联系，继续保持 AI 服务」。
+> **方案文档**：[`docs/dev/advisor-assignment-plan.md`](../dev/advisor-assignment-plan.md)（现状盘点 / 负载最少优先分配 / 粘性 + 限次换人 / `AdvisorAssignment` 模型 / 插件双模投递 / 归因三路兜底 / **KF 转人工分流知会模式 §3.6** / 红线自查 / Phase 0+A-C / 真机清单 V1-V7 / 11 条实施坑，2026-10-26 已过官方文档核实 + 代码基线评审修正五点：scene=1 幂等形态、负载口径对齐 utm、枚举收敛、匿名升级并发边角、state 前缀定死）。**排期时功能规格须进 PRD（F12 分配 / F12.1 插件），先拍板方案文档 §7 剩余决策点**。
+> **已拍板**（2026-10-26）：交付=先出方案文档；分配策略=**负载最少优先**（activeAssignments + 0.5×近30天新增好友，同分轮询，可设承接上限）；粘性=**长期粘性 + 用户限次换人**（3 次/30 天，顾问停用自动重分配）；转人工=**按目标分流**——有归属顾问走知会模式（不转接待、AI 继续服务、派单通知顾问），DEFAULT/POOL 与合规拦截仍真转接待，售后强制真转为可配置项默认关（`KF_AFTERSALE_TRANSFER`）；知会模式（Phase 0，零迁移）先行、候选链收敛（Phase C）随后。
+> **关键前置**：插件 plugid 需要「在小程序中联系」型 config*id（`add_contact_way` **scene=1**）；现有活码全为 scene=2 二维码型 → 需 API 侧加 scene=1 变体 + Employee 关联字段（一次 DB 迁移）+ 小程序 manifest 引插件（ID `wx104a1a20c3f81ec2`，免审核，需小程序管理后台手动添加）。**官方文档补充三坑**：`scene=1` 不返回 `qr_code` → `LiveCode.qrUrl` 非空字段须放开可空；`resolveForMember` 按 state 前缀查活码，scene=1 须独立前缀（建议 `ap*`）否则串到 scene=2 活码；插件**仅支持微信小程序环境**（企微宿主不支持）→ 二维码兜底不可删。
+**归因坑（必须真机验证）**：社区实测 scene=2 config_id 走插件弹层添加，`add_external_contact`事件 **state 为空** →`utm_source`归因丢失；scene=1 路径是否带 state 未知。**坑未验证前不得替换现有二维码链路**（长按识别是归因可靠的兜底，插件做增强不做唯一入口）。方案另设 unionid 反推归属作第二路兜底（分配记录让归因不再单靠 state）。
+**分期**：Phase 0 KF 知会模式（零迁移，用现有`ownerEmployeeId`，先缓解转接待体验问题）→ Phase A 分配与粘性（零企微依赖，投递仍用现有二维码，先解决「分给谁」）→ Phase B 插件事（`ADVISOR_PLUGIN_ENABLED` 默认关，过真机 V1-V7 再开，解决「怎么加」）→ Phase C unionid 兜底 + 指标 + KF 候选链收敛（知会分流扩展到 ASSIGNED）。
+
 ## 待决策 · 架构归一（2026-10-13 提出，当日晚 Phase 1/2 已落地）
 
 - **Agent 运行时归一**：当前 weSale 内部三套 agent 运行时并存（Boss Agent 自研 loop / KF 管线解释器 AgentPipeline / 商城 ConversationEngine），Loom 脚手架又落地了第四套（三层架构：pi 底座 + YML 编排，ADR-005）。四者概念同名不同形（AgentRun/工具注册表/配置模型各异）。需决策：weSale 是否收敛、以哪套为基座、何时收敛。影响缺口包⑥（领域可配置包）与 Phase 3 意图引擎的实现落点。

@@ -222,6 +222,7 @@ const tasks: CopilotTaskBrief[] = [
     taskLabel: '转人工接待',
     title: 'AI 转人工：价格异议 + 安全顾虑',
     triggerAt: daysAgo(0.1),
+    targetReason: 'SKILLS',
     escalationReason: '顾客连续追问孕妇可用性，触发安全红线',
     summary: {
       customerDemand: '怀孕 2 个月，问山椒素精华孕妇能不能继续用',

@@ -1161,3 +1161,24 @@ button.mini {
   font-size: 11px;
   color: var(--text-sub);
 }
+
+/* 交接深链页（#/handoff） */
+.handoff-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.handoff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.handoff-nickname {
+  font-size: 16px;
+  font-weight: 600;
+}
+.escalation-tags {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
