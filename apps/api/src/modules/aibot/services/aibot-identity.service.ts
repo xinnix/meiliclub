@@ -20,7 +20,7 @@ export interface AibotIdentityResult {
  *
  * 为什么必须做：boss_insight 的工具集查的是**全店数据**（销售概览/排行/客户画像），
  * 无 per-user 数据隔离。若不做身份校验，任何能向机器人发消息的企微成员都能看全店经营数据。
- * 因此：Admin.wecomUserid 绑定 = 白名单，再叠加 RBAC（menu:agentchat）双重闸门。
+ * 因此：Admin.wecomUserid 绑定 = 白名单，再叠加 RBAC（agentchat:read）双重闸门。
  *
  * 加密 userid 场景：若机器人非企业超管创建，from.userid 为加密 open_userid，
  * 此时无明文可比对 → 统一按「未绑定」处理并提示用超管创建（见 ROADMAP 记录）。

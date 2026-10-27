@@ -1,9 +1,6 @@
 import { z } from 'zod';
-import {
-  createCrudRouter,
-  createCrudRouterWithCustom,
-  protectedProcedure,
-} from '../../../trpc/trpc.helper';
+import { createCrudRouter, createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
+import { permissionProcedure } from '../../../trpc/trpc';
 import {
   UpdateContactSchema,
   UpdateConversationSessionSchema,
@@ -31,7 +28,7 @@ const contactRouter = createCrudRouterWithCustom(
      *   lock=false 解锁；regenerate=true 后台重生成（不阻塞返回）
      * - metadata 读改写合并（防整体覆盖抹掉 liveCodeId 等既有键）
      */
-    updateProfile: protectedProcedure
+    updateProfile: permissionProcedure('kf', 'write')
       .input(
         z.object({
           contactId: z.string().min(1),
@@ -73,9 +70,12 @@ const contactRouter = createCrudRouterWithCustom(
     includeCreate: false,
     includeDelete: false,
     includeDeleteMany: false,
-    protectedGetMany: true,
-    protectedGetOne: true,
-    protectedUpdate: true,
+    // 客户主数据读写沿用 contact 资源；画像重建等副作用动作按 kf:write（见 updateProfile）
+    permissions: {
+      getMany: { resource: 'contact', action: 'read' },
+      getOne: { resource: 'contact', action: 'read' },
+      update: { resource: 'contacttag', action: 'write' },
+    },
   },
 );
 
@@ -88,7 +88,7 @@ export const sessionRouter = createCrudRouterWithCustom(
     update: UpdateConversationSessionSchema,
   },
   () => ({
-    getMany: protectedProcedure
+    getMany: permissionProcedure('kf', 'read')
       .input(
         z.object({
           page: z.number().int().positive().optional().default(1),
@@ -151,19 +151,21 @@ export const sessionRouter = createCrudRouterWithCustom(
         return { items, total, page, pageSize: limit, totalPages: Math.ceil(total / limit) };
       }),
 
-    getOne: protectedProcedure.input(z.object({ id: z.string() })).query(async ({ ctx, input }) => {
-      return ctx.prisma.conversationSession.findUnique({
-        where: { id: input.id },
-        include: {
-          contact: true,
-          messages: {
-            orderBy: { sendTime: 'asc' },
+    getOne: permissionProcedure('kf', 'read')
+      .input(z.object({ id: z.string() }))
+      .query(async ({ ctx, input }) => {
+        return ctx.prisma.conversationSession.findUnique({
+          where: { id: input.id },
+          include: {
+            contact: true,
+            messages: {
+              orderBy: { sendTime: 'asc' },
+            },
           },
-        },
-      });
-    }),
+        });
+      }),
 
-    update: protectedProcedure
+    update: permissionProcedure('kf', 'write')
       .input(
         z.object({
           id: z.string(),
@@ -178,7 +180,7 @@ export const sessionRouter = createCrudRouterWithCustom(
         });
       }),
 
-    takeOver: protectedProcedure
+    takeOver: permissionProcedure('kf', 'write')
       .input(z.object({ id: z.string() }))
       .mutation(async ({ ctx, input }) => {
         const session = await ctx.prisma.conversationSession.findUnique({
@@ -204,7 +206,7 @@ export const sessionRouter = createCrudRouterWithCustom(
         });
       }),
 
-    closeSession: protectedProcedure
+    closeSession: permissionProcedure('kf', 'write')
       .input(z.object({ id: z.string() }))
       .mutation(async ({ ctx, input }) => {
         const session = await ctx.prisma.conversationSession.findUnique({
@@ -251,7 +253,7 @@ const messageRouter = createCrudRouterWithCustom(
   'ConversationMessage',
   {},
   () => ({
-    getMany: protectedProcedure
+    getMany: permissionProcedure('kf', 'read')
       .input(
         z.object({
           sessionId: z.string().min(1),
@@ -276,7 +278,7 @@ const messageRouter = createCrudRouterWithCustom(
         return { items, total, page, pageSize: limit, totalPages: Math.ceil(total / limit) };
       }),
 
-    sendText: protectedProcedure
+    sendText: permissionProcedure('kf', 'write')
       .input(
         z.object({
           sessionId: z.string().min(1),
@@ -318,7 +320,7 @@ const messageRouter = createCrudRouterWithCustom(
         return message;
       }),
 
-    sendLink: protectedProcedure
+    sendLink: permissionProcedure('kf', 'write')
       .input(
         z.object({
           sessionId: z.string().min(1),
@@ -369,7 +371,7 @@ const messageRouter = createCrudRouterWithCustom(
         return message;
       }),
 
-    addNote: protectedProcedure
+    addNote: permissionProcedure('kf', 'write')
       .input(
         z.object({
           sessionId: z.string().min(1),
@@ -405,7 +407,7 @@ const messageRouter = createCrudRouterWithCustom(
 // Account 子路由 — 客服账号
 // ============================================
 const accountRouter = {
-  getKfAccounts: protectedProcedure
+  getKfAccounts: permissionProcedure('kf', 'read')
     .input(
       z.object({
         offset: z.number().int().min(0).optional().default(0),
@@ -425,29 +427,31 @@ const contactMemoryRouter = createCrudRouterWithCustom(
   { update: UpdateContactMemorySchema },
   () => ({
     /** 人工新建/编辑（自动上锁：人工条目免疫 LLM 合并） */
-    save: protectedProcedure.input(SaveContactMemorySchema).mutation(async ({ input }) => {
-      return getContactMemoryService().upsertManual(
-        {
-          contactId: input.contactId,
-          id: input.id,
-          type: input.type,
-          subject: input.subject,
-          content: input.content,
-          confidence: input.confidence,
-        },
-        { type: 'admin' },
-      );
-    }),
+    save: permissionProcedure('kf', 'write')
+      .input(SaveContactMemorySchema)
+      .mutation(async ({ input }) => {
+        return getContactMemoryService().upsertManual(
+          {
+            contactId: input.contactId,
+            id: input.id,
+            type: input.type,
+            subject: input.subject,
+            content: input.content,
+            confidence: input.confidence,
+          },
+          { type: 'admin' },
+        );
+      }),
     /** 待确认 → 已确认 */
-    confirm: protectedProcedure
+    confirm: permissionProcedure('kf', 'write')
       .input(z.object({ id: z.string() }))
       .mutation(async ({ input }) => getContactMemoryService().confirm(input.id)),
     /** 行级锁切换（锁定 = LLM 不可改不可废；解锁 = 重新交还自动化） */
-    setLock: protectedProcedure
+    setLock: permissionProcedure('kf', 'write')
       .input(z.object({ id: z.string(), lock: z.boolean() }))
       .mutation(async ({ input }) => getContactMemoryService().setLock(input.id, input.lock)),
     /** 人工删除：软墓碑 RETIRED（留审计） */
-    remove: protectedProcedure
+    remove: permissionProcedure('kf', 'write')
       .input(z.object({ id: z.string() }))
       .mutation(async ({ input }) => getContactMemoryService().remove(input.id)),
   }),
@@ -457,9 +461,12 @@ const contactMemoryRouter = createCrudRouterWithCustom(
     includeCreate: false,
     includeDelete: false,
     includeDeleteMany: false,
-    protectedGetMany: true,
-    protectedGetOne: true,
-    protectedUpdate: true,
+    // 客户记忆与客户详情同权限（页面 /kf/memories 挂 contact:read）
+    permissions: {
+      getMany: { resource: 'contact', action: 'read' },
+      getOne: { resource: 'contact', action: 'read' },
+      update: { resource: 'kf', action: 'write' },
+    },
   },
 );
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CreateRoleSchema, UpdateRoleSchema, UpdateRolePermissionsSchema } from '@wesale/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
-import { permissionProcedure, publicProcedure } from '../../../trpc/trpc';
+import { permissionProcedure } from '../../../trpc/trpc';
 import {
   NotFoundBusinessException,
   ConflictException,
@@ -27,64 +27,67 @@ export const roleRouter = createCrudRouterWithCustom(
     update: UpdateRoleSchema,
   },
   () => ({
-    getMany: publicProcedure.input(roleGetManySchema).query(async ({ ctx, input }) => {
-      const page = input?.page ?? 1;
-      const pageSize = input?.limit ?? input?.pageSize ?? 10;
-      const skip = (page - 1) * pageSize;
+    getMany: permissionProcedure('role', 'read')
+      .input(roleGetManySchema)
+      .query(async ({ ctx, input }) => {
+        const page = input?.page ?? 1;
+        const pageSize = input?.limit ?? input?.pageSize ?? 10;
+        const skip = (page - 1) * pageSize;
 
-      const where: any = input?.where && typeof input.where === 'object' ? { ...input.where } : {};
+        const where: any =
+          input?.where && typeof input.where === 'object' ? { ...input.where } : {};
 
-      let searchTerm = input?.search;
-      const whereSearch = where.search;
-      if (!searchTerm && whereSearch) {
-        if (typeof whereSearch === 'string') {
-          searchTerm = whereSearch;
-        } else if (typeof whereSearch?.contains === 'string') {
-          searchTerm = whereSearch.contains;
+        let searchTerm = input?.search;
+        const whereSearch = where.search;
+        if (!searchTerm && whereSearch) {
+          if (typeof whereSearch === 'string') {
+            searchTerm = whereSearch;
+          } else if (typeof whereSearch?.contains === 'string') {
+            searchTerm = whereSearch.contains;
+          }
         }
-      }
-      delete where.search;
+        delete where.search;
 
-      if (searchTerm) {
-        where.OR = [
-          { name: { contains: searchTerm, mode: 'insensitive' } },
-          { slug: { contains: searchTerm, mode: 'insensitive' } },
-          { description: { contains: searchTerm, mode: 'insensitive' } },
-        ];
-      }
+        if (searchTerm) {
+          where.OR = [
+            { name: { contains: searchTerm, mode: 'insensitive' } },
+            { slug: { contains: searchTerm, mode: 'insensitive' } },
+            { description: { contains: searchTerm, mode: 'insensitive' } },
+          ];
+        }
 
-      const [roles, total] = await Promise.all([
-        ctx.prisma.role.findMany({
-          where,
-          skip,
-          take: pageSize,
-          orderBy: input?.orderBy || { level: 'asc' },
-          include: {
-            _count: {
-              select: {
-                admins: true,
-                permissions: true,
+        const [roles, total] = await Promise.all([
+          ctx.prisma.role.findMany({
+            where,
+            skip,
+            take: pageSize,
+            orderBy: input?.orderBy || { level: 'asc' },
+            include: {
+              _count: {
+                select: {
+                  admins: true,
+                  permissions: true,
+                },
               },
             },
-          },
-        }),
-        ctx.prisma.role.count({ where }),
-      ]);
+          }),
+          ctx.prisma.role.count({ where }),
+        ]);
 
-      return {
-        items: roles.map((role) => ({
-          ...role,
-          _count: {
-            users: role._count.admins,
-            permissions: role._count.permissions,
-          },
-        })),
-        total,
-        page,
-        pageSize,
-        totalPages: Math.ceil(total / pageSize),
-      };
-    }),
+        return {
+          items: roles.map((role) => ({
+            ...role,
+            _count: {
+              users: role._count.admins,
+              permissions: role._count.permissions,
+            },
+          })),
+          total,
+          page,
+          pageSize,
+          totalPages: Math.ceil(total / pageSize),
+        };
+      }),
 
     getOne: permissionProcedure('role', 'read')
       .input(

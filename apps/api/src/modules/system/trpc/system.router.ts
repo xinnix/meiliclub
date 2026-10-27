@@ -17,7 +17,7 @@ import {
  * - checks：跨字段业务约束（支付 AppID 一致性、密钥文件、LLM 就绪、侧边栏白名单等）
  */
 export const systemRouter = router({
-  report: permissionProcedure('setting', 'read').query(async ({ ctx }) => {
+  report: permissionProcedure('system', 'read').query(async ({ ctx }) => {
     const settings = getSettingsService();
     const val = (key: string) => settings.get(key)?.trim() || '';
 

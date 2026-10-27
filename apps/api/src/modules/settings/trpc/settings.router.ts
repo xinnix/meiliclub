@@ -1,40 +1,71 @@
+import { TRPCError } from '@trpc/server';
 import { GetSettingGroupInputSchema, SaveSettingGroupSchema, SETTING_GROUPS } from '@wesale/shared';
-import { router, permissionProcedure, getSettingsService } from '../../../trpc/trpc';
+import { router, protectedProcedure, getSettingsService } from '../../../trpc/trpc';
+import {
+  canAccessGroup,
+  findSettingGroup,
+  permissionOfGroup,
+  readableDomains,
+  type SettingPermissionUser,
+} from '../settings-permission';
 
 /**
- * 平台参数配置 router。
+ * 平台参数配置 router —— **按配置域分权**。
  *
- * getGroup 返回目录 + 脱敏视图（敏感值永不回传明文）；
- * saveGroup 的 isSecret 字段传空串/null = 留空不修改。
+ * 权限粒度：`setting:<domain>:read` / `setting:<domain>:update`，
+ * domain ∈ base | channel | ai | kf | rules（见 shared settings-catalog）。
+ *
+ * 判定逻辑在 ../settings-permission.ts（纯函数，有单测）；
+ * 本文件只负责把它接到 tRPC 上。
  */
+
+const requireGroupPermission = (
+  user: SettingPermissionUser,
+  groupKey: string,
+  action: 'read' | 'update',
+): void => {
+  const groupDef = findSettingGroup(groupKey);
+  if (!groupDef) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: `未知的配置分组: ${groupKey}` });
+  }
+  if (canAccessGroup(user, groupKey, action)) return;
+  throw new TRPCError({
+    code: 'FORBIDDEN',
+    message: `缺少权限 ${permissionOfGroup(groupKey, action)}（「${groupDef.label}」属于 ${groupDef.domain} 配置域）`,
+  });
+};
+
 export const settingsRouter = router({
-  groups: permissionProcedure('setting', 'read').query(() =>
-    SETTING_GROUPS.map(({ key, label, description, guideLabel, guideUrl }) => ({
-      key,
-      label,
-      description,
-      guideLabel,
-      guideUrl,
-      fieldKeys: SETTING_GROUPS.find((g) => g.key === key)!.fields.map((f) => f.key),
-    })),
-  ),
+  /** 返回当前用户可读的配置分组（前端 Tab/卡片按此裁剪） */
+  groups: protectedProcedure.query(({ ctx }) => {
+    const domains = new Set(readableDomains(ctx.user as SettingPermissionUser));
+    return SETTING_GROUPS.filter((g) => domains.has(g.domain)).map(
+      ({ key, label, description, guideLabel, guideUrl, domain }) => ({
+        key,
+        label,
+        description,
+        guideLabel,
+        guideUrl,
+        domain,
+        fieldKeys: SETTING_GROUPS.find((g) => g.key === key)!.fields.map((f) => f.key),
+      }),
+    );
+  }),
 
-  getGroup: permissionProcedure('setting', 'read')
-    .input(GetSettingGroupInputSchema)
-    .query(({ input }) => {
-      return {
-        group: input.group,
-        fields: getSettingsService().getGroupView(input.group),
-      };
-    }),
+  getGroup: protectedProcedure.input(GetSettingGroupInputSchema).query(({ ctx, input }) => {
+    requireGroupPermission(ctx.user as SettingPermissionUser, input.group, 'read');
+    return {
+      group: input.group,
+      fields: getSettingsService().getGroupView(input.group),
+    };
+  }),
 
-  saveGroup: permissionProcedure('setting', 'update')
-    .input(SaveSettingGroupSchema)
-    .mutation(async ({ input }) => {
-      await getSettingsService().setMany(input.group, input.values);
-      return {
-        success: true,
-        fields: getSettingsService().getGroupView(input.group),
-      };
-    }),
+  saveGroup: protectedProcedure.input(SaveSettingGroupSchema).mutation(async ({ ctx, input }) => {
+    requireGroupPermission(ctx.user as SettingPermissionUser, input.group, 'update');
+    await getSettingsService().setMany(input.group, input.values);
+    return {
+      success: true,
+      fields: getSettingsService().getGroupView(input.group),
+    };
+  }),
 });

@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { protectedProcedure } from '../../../trpc/trpc';
+import { permissionProcedure } from '../../../trpc/trpc';
 import { LandingTrackService } from '../services/landing-track.service';
+
+const readStats = permissionProcedure('landingstats', 'read');
 
 const rangeSchema = z.object({
   days: z.number().int().min(1).max(90).optional(),
@@ -17,22 +19,22 @@ const sinceDate = (days: number) => {
 const getService = (ctx: any) => new LandingTrackService(ctx.prisma);
 
 export const landingStatsRouter = {
-  overview: protectedProcedure.input(rangeSchema.optional()).query(async ({ ctx, input }) => {
+  overview: readStats.input(rangeSchema.optional()).query(async ({ ctx, input }) => {
     const days = getDays(input);
     return getService(ctx).getOverview(sinceDate(days));
   }),
 
-  timeSeries: protectedProcedure.input(rangeSchema.optional()).query(async ({ ctx, input }) => {
+  timeSeries: readStats.input(rangeSchema.optional()).query(async ({ ctx, input }) => {
     const days = getDays(input);
     return getService(ctx).getTimeSeries(sinceDate(days), days);
   }),
 
-  topPaths: protectedProcedure.input(rangeSchema.optional()).query(async ({ ctx, input }) => {
+  topPaths: readStats.input(rangeSchema.optional()).query(async ({ ctx, input }) => {
     const days = getDays(input);
     return getService(ctx).getTopPaths(sinceDate(days), 5);
   }),
 
-  topSources: protectedProcedure.input(rangeSchema.optional()).query(async ({ ctx, input }) => {
+  topSources: readStats.input(rangeSchema.optional()).query(async ({ ctx, input }) => {
     const days = getDays(input);
     return getService(ctx).getTopSources(sinceDate(days), 5);
   }),

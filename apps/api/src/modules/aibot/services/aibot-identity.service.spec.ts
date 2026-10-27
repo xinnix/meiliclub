@@ -22,7 +22,7 @@ function adminRow(opts: {
   permissionKeys?: string[];
   roleSlug?: string;
 }) {
-  const permissionKeys = opts.permissionKeys ?? ['menu:agentchat'];
+  const permissionKeys = opts.permissionKeys ?? ['agentchat:read'];
   return {
     id: 'admin_1',
     username: 'xinnix',
@@ -45,7 +45,7 @@ function adminRow(opts: {
 }
 
 describe('AibotIdentityService.resolve', () => {
-  it('已绑定 + 有 menu:agentchat → 放行并带出展示名', async () => {
+  it('已绑定 + 有 agentchat:read → 放行并带出展示名', async () => {
     const { svc, prisma } = makeIdentity(adminRow({}));
     const r = await svc.resolve('xinnix');
 
@@ -88,7 +88,7 @@ describe('AibotIdentityService.resolve', () => {
     expect(r.reason).toBe('unbound');
   });
 
-  it('有账号但缺 menu:agentchat → 拒绝（原因 forbidden）', async () => {
+  it('有账号但缺 agentchat:read → 拒绝（原因 forbidden）', async () => {
     const { svc } = makeIdentity(adminRow({ permissionKeys: ['menu:orders'] }));
     const r = await svc.resolve('xinnix');
     expect(r.ok).toBe(false);

@@ -1,4 +1,4 @@
-import { router, permissionProcedure, publicProcedure } from '../../../trpc/trpc';
+import { router, permissionProcedure } from '../../../trpc/trpc';
 import { z } from 'zod';
 import * as bcrypt from 'bcryptjs';
 import {
@@ -16,7 +16,7 @@ import {
  */
 export const adminRouter = router({
   // Custom getMany with search and role filter
-  getMany: publicProcedure
+  getMany: permissionProcedure('admin', 'read')
     .input(
       z.object({
         page: z.number().optional().default(1),

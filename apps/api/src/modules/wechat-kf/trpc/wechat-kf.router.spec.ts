@@ -29,7 +29,8 @@ describe('wechatKf.session.closeSession', () => {
       router({ session: sessionRouter }),
       {
         _extraModels: ['conversationSession', 'contact'],
-        user: { id: 'admin1' },
+        // kf:read/write 权限（2026-10-25 收口后 wechat-kf 全部 procedure 均需鉴权）
+        user: { id: 'admin1', permissions: ['kf:read', 'kf:write'], roles: [] },
       },
     );
     // createCaller 直接基于最外层 router 建 caller；session 子路由需要再进一层

@@ -1,4 +1,4 @@
-import { router, publicProcedure, permissionProcedure } from '../../../trpc/trpc';
+import { router, permissionProcedure } from '../../../trpc/trpc';
 import { z } from 'zod';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 

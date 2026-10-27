@@ -46,6 +46,8 @@ import { CampaignModule } from './modules/campaign/campaign.module';
 import { AibotModule } from './modules/aibot/module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
+// 启动期 admin 导航 ↔ 权限表一致性校验
+import { AdminNavConsistencyService } from './core/services/admin-nav-consistency.service';
 import { FileStorageService } from './shared/services/file-storage.service';
 import { OrderNoModule } from './common/order-no.module';
 import { EventEmitterModule } from '@nestjs/event-emitter';
@@ -116,6 +118,7 @@ import { EventModule } from './modules/event/module';
   providers: [
     Reflector,
     FileStorageService,
+    AdminNavConsistencyService,
     {
       provide: APP_INTERCEPTOR,
       useClass: TransformInterceptor,

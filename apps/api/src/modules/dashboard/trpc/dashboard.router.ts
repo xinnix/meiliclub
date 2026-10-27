@@ -41,7 +41,7 @@ export const dashboardRouter = router({
    * 滚动 30 日按策略聚合发送/采纳数与采纳率（与 getOverview 的北极星口径一致：
    * 强采纳 = sendChatMessage 成功上报）。
    */
-  getStrategyStats: protectedProcedure.query(async ({ ctx }) => {
+  getStrategyStats: permissionProcedure('copilot', 'read').query(async ({ ctx }) => {
     const since30d = new Date(Date.now() - 30 * 24 * 3600 * 1000);
 
     const [sentGroups, adoptedGroups] = await Promise.all([
@@ -82,7 +82,7 @@ export const dashboardRouter = router({
    * 动作口径（分母 = SendEvent 全部动作，含复制弱采纳），详见 copilot-analytics-agg.ts 头注释。
    * 按销售细分含员工维度数据，挂独立权限点（对齐 llmusage 先例），不给无权限者看。
    */
-  getCopilotAnalytics: permissionProcedure('copilotanalytics', 'read')
+  getCopilotAnalytics: permissionProcedure('copilot', 'read')
     .input(
       z.object({
         days: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(30),
@@ -91,7 +91,7 @@ export const dashboardRouter = router({
     .query(({ ctx, input }) => computeCopilotAnalytics(ctx.prisma, input.days)),
 
   /** 推荐话术最近发送流水（话术快照 + 采纳标记，供 admin 复盘） */
-  listSendEvents: protectedProcedure
+  listSendEvents: permissionProcedure('copilot', 'read')
     .input(
       z
         .object({

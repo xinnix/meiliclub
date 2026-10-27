@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { router, publicProcedure, protectedProcedure } from './trpc';
+import { router, publicProcedure, protectedProcedure, permissionProcedure } from './trpc';
 import { SearchSchema, FilterSchema, FilterCondition } from './search-filter.types';
 import { buildWhereClause } from './search-filter.builder';
 
@@ -34,6 +34,16 @@ export interface CrudRouterOptions {
   protectedDelete?: boolean;
   /** Require authentication for deleteMany */
   protectedDeleteMany?: boolean;
+  /**
+   * 权限映射（优先级高于 protected* 布尔开关）：为某个操作指定 `resource:action` 校验。
+   * 用于「内置 CRUD 也必须过 RBAC」的场景（如 wechatKf 的 Contact/Session）。
+   */
+  permissions?: Partial<
+    Record<
+      'getMany' | 'getOne' | 'create' | 'update' | 'delete' | 'deleteMany',
+      { resource: string; action: string }
+    >
+  >;
   /** Fields to search when `search.keyword` is provided in getMany */
   searchFields?: string[];
   /** Fields that are allowed in filter conditions (whitelist for security) */
@@ -138,6 +148,19 @@ export const createCrudRouter = <TModelName extends string>(
 
   const hasSearchFilter = !!(options.searchFields?.length || options.filterableFields?.length);
 
+  /**
+   * 解析单个操作使用的 procedure：
+   * permissions 映射 > protected* 布尔 > public
+   */
+  const resolveProcedure = (
+    op: 'getMany' | 'getOne' | 'create' | 'update' | 'delete' | 'deleteMany',
+    protectedFlag: boolean,
+  ) => {
+    const perm = options.permissions?.[op];
+    if (perm) return permissionProcedure(perm.resource, perm.action);
+    return protectedFlag ? protectedProcedure : publicProcedure;
+  };
+
   const procedures: Record<string, any> = {};
 
   /**
@@ -179,7 +202,7 @@ export const createCrudRouter = <TModelName extends string>(
 
   // getMany - List records with pagination, search, and filter
   if (includeGetMany) {
-    const procedure = protectedGetMany ? protectedProcedure : publicProcedure;
+    const procedure = resolveProcedure('getMany', protectedGetMany);
     const getManySchema = hasSearchFilter ? searchFilterGetManySchema : defaultGetManySchema;
 
     procedures.getMany = procedure
@@ -244,7 +267,7 @@ export const createCrudRouter = <TModelName extends string>(
 
   // getOne - Get a single record by ID
   if (includeGetOne) {
-    const procedure = protectedGetOne ? protectedProcedure : publicProcedure;
+    const procedure = resolveProcedure('getOne', protectedGetOne);
     procedures.getOne = procedure
       .input(schemas.getOne || defaultGetOneSchema)
       .query(async ({ ctx, input }) => {
@@ -265,7 +288,7 @@ export const createCrudRouter = <TModelName extends string>(
 
   // create - Create a new record
   if (includeCreate) {
-    const procedure = protectedCreate ? protectedProcedure : publicProcedure;
+    const procedure = resolveProcedure('create', protectedCreate);
     const createInputSchema = z.object({
       data: schemas.create || z.any(),
       include: z.any().optional(),
@@ -298,7 +321,7 @@ export const createCrudRouter = <TModelName extends string>(
 
   // update - Update an existing record
   if (includeUpdate) {
-    const procedure = protectedUpdate ? protectedProcedure : publicProcedure;
+    const procedure = resolveProcedure('update', protectedUpdate);
     const updateInputSchema = z.object({
       id: z.string(),
       data: schemas.update || schemas.create || z.any(),
@@ -341,7 +364,7 @@ export const createCrudRouter = <TModelName extends string>(
 
   // delete - Delete a single record
   if (includeDelete) {
-    const procedure = protectedDelete ? protectedProcedure : publicProcedure;
+    const procedure = resolveProcedure('delete', protectedDelete);
     procedures.delete = procedure.input(defaultDeleteOneSchema).mutation(async ({ ctx, input }) => {
       const model = (ctx.prisma as any)[modelName.charAt(0).toLowerCase() + modelName.slice(1)];
       return model.delete({
@@ -352,7 +375,7 @@ export const createCrudRouter = <TModelName extends string>(
 
   // deleteMany - Delete multiple records
   if (includeDeleteMany) {
-    const procedure = protectedDeleteMany ? protectedProcedure : publicProcedure;
+    const procedure = resolveProcedure('deleteMany', protectedDeleteMany);
     procedures.deleteMany = procedure
       .input(defaultDeleteManySchema)
       .mutation(async ({ ctx, input }) => {

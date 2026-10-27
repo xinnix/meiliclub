@@ -3,8 +3,8 @@
  * 单一职责：跨服务共享的字面量与限额，避免各服务重复硬编码。
  */
 
-/** 复用 admin 端经营洞察助手的菜单权限键（与 tRPC/菜单同源，见 shared index.ts） */
-export const ADMIN_AGENT_CHAT_PERMISSION = 'menu:agentchat';
+/** 经营洞察助手权限键（与 ADMIN_NAV / GRANT_GROUPS 同源，见 shared admin-nav.ts） */
+export const ADMIN_AGENT_CHAT_PERMISSION = 'agentchat:read';
 
 /** 平台参数 key（settings-catalog aibot 组） */
 export const AIBOT_SETTING_KEYS = {

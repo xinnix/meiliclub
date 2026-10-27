@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { publicProcedure, router } from '../../../trpc/trpc';
+import { permissionProcedure, router } from '../../../trpc/trpc';
 
 export const permissionRouter = router({
-  getMany: publicProcedure
+  getMany: permissionProcedure('role', 'read')
     .input(
       z.object({
         page: z.number().optional().default(1),
@@ -37,7 +37,7 @@ export const permissionRouter = router({
       };
     }),
 
-  getOne: publicProcedure
+  getOne: permissionProcedure('role', 'read')
     .input(
       z.object({
         id: z.string(),
@@ -49,7 +49,7 @@ export const permissionRouter = router({
       });
     }),
 
-  getByResource: publicProcedure.query(async ({ ctx }) => {
+  getByResource: permissionProcedure('role', 'read').query(async ({ ctx }) => {
     const permissions = await ctx.prisma.permission.findMany({
       orderBy: [{ resource: 'asc' }, { action: 'asc' }],
     });
