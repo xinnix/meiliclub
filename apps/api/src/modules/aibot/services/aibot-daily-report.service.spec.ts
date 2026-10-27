@@ -87,6 +87,37 @@ describe('AibotDailyReportService.render', () => {
     });
     expect(md).toContain('建议看看引流和话术');
   });
+
+  it('累计行用引用块（不用 <font>，智能机器人通道不支持三色字体）', () => {
+    const md = svc.render(METRICS);
+    expect(md).toContain('> 累计：20 单 / ¥9999.00');
+  });
+
+  /**
+   * 通道语法护栏：智能机器人的 markdown 只支持「常见 markdown」，
+   * `<font color=...>` 是自建应用消息/群机器人 webhook 专有扩展。
+   * 一旦混入会被原样当纯文本显示（2026-10-26 日报事故形态）。
+   */
+  it('渲染结果不含任何 HTML 标签（含 <font color> 三色语法）', () => {
+    const samples = [
+      svc.render(METRICS),
+      svc.render(METRICS, '昨日成交平稳。'),
+      svc.render({
+        ...METRICS,
+        funnel: { newSessions: 0, newFriends: 0, paidOrders: 0, revenueFen: 0 },
+        todos: {
+          toShip: 0,
+          pendingPayment: 0,
+          escalatedRecent: 0,
+          tasksDueToday: 0,
+          tasksExpired: 0,
+        },
+      }),
+    ];
+    for (const md of samples) {
+      expect(md).not.toMatch(/<\/?[a-zA-Z][^>]*>/);
+    }
+  });
 });
 
 describe('AibotDailyReportService.pushDailyReport', () => {

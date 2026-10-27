@@ -122,7 +122,17 @@ export class AibotDailyReportService {
     return false;
   }
 
-  /** 渲染 markdown（企微智能机器人支持表格/列表/加粗，直接用） */
+  /**
+   * 渲染 markdown。
+   *
+   * ⚠️ 语法边界（官方文档实抓，勿凭印象加 HTML）：
+   * 智能机器人（主动回复/主动推送/长连接）的 markdown 只支持「常见 markdown」——
+   * 标题/斜体/加粗/有序无序列表/引用/链接/图片/分割线/行内代码/代码块/表格。
+   * `<font color="info|comment|warning">` 三色字体是**自建应用消息**（path 90236）与
+   * **群机器人 webhook**（path 91770）的专有扩展，智能机器人通道不支持，写进去会被
+   * 原样当纯文本显示（日报曾因此把 `<font color="comment">` 整串发到企微）。
+   * 弱化脚注请用「分割线 + 引用块」表达。
+   */
   render(metrics: Awaited<ReturnType<typeof computeOverview>>, narrative?: string | null): string {
     const yuan = (fen: number) => (fen / 100).toFixed(2);
     const { funnel, totals, todos } = metrics;
@@ -153,15 +163,15 @@ export class AibotDailyReportService {
       lines.push(`> ${narrative.trim()}`);
     }
 
-    lines.push('');
-    lines.push(
-      `<font color="comment">累计：${totals.totalOrders} 单 / ¥${yuan(totals.totalRevenueFen)}</font>`,
-    );
-
     if (funnel.paidOrders === 0 && funnel.newFriends === 0) {
       lines.push('');
       lines.push('昨日无成交也无新增好友，建议看看引流和话术。');
     }
+
+    // 脚注：分割线 + 引用块（智能机器人无字体颜色语法，引用块是官方支持的弱化层）
+    lines.push('');
+    lines.push('---');
+    lines.push(`> 累计：${totals.totalOrders} 单 / ¥${yuan(totals.totalRevenueFen)}`);
 
     return lines.join('\n');
   }
