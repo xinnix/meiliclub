@@ -74,6 +74,15 @@ export default defineManifestConfig({
     usingComponents: true,
     darkmode: true,
     themeLocation: 'theme.json',
+    // 企微「联系我」插件（advisor-assignment-plan §1.3 / Phase B）：点击直接拉起加好友半屏。
+    // 前置：小程序管理后台 → 设置 → 第三方服务 → 插件管理 → 添加 wx104a1a20c3f81ec2（免审核）。
+    // 未添加插件时构建会报「plugin not found」，此时删掉本段即回退纯二维码模式。
+    plugins: {
+      contactPlugin: {
+        version: '1.4.3',
+        provider: 'wx104a1a20c3f81ec2',
+      },
+    },
   },
   'mp-alipay': {
     usingComponents: true,

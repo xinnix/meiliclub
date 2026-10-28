@@ -72,6 +72,10 @@ export const API_ENDPOINTS = {
 
   // 销售顾问 / 智能客服
   employees: '/employees',
+  /** 客户专属顾问（分配式，advisor-assignment-plan Phase A） */
+  advisor: '/employees/advisor',
+  advisorRotate: '/employees/advisor/rotate',
+  advisorPluginResult: '/employees/advisor/plugin-result',
   customerServiceEntry: '/customer-service/entry',
 } as const
 

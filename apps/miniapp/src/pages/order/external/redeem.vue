@@ -1,21 +1,26 @@
 <script setup lang="ts">
+import type { AdvisorView } from '@wesale/shared'
 import type {
   ExternalOrderListResult,
   ExternalOrderRedeemResult,
   ExternalOrderRow,
 } from '@/api/external-order'
-import type { StaffMember } from '@/api/staff'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
+import { advisorApi } from '@/api/advisor'
 import { authApi } from '@/api/auth'
 import { externalOrderApi } from '@/api/external-order'
-import { staffApi } from '@/api/staff'
+import AdvisorCell from '@/components/AdvisorCell.vue'
 import AppNavBar from '@/components/AppNavBar.vue'
 
 definePage({
   style: {
     navigationStyle: 'custom',
     backgroundColor: '#FBF7F4',
+    // 「联系我」插件组件注册（核销成功卡双模投递；uni-app 中属 style 层级）
+    usingComponents: {
+      'contact-plugin-cell': 'plugin://contactPlugin/cell',
+    },
   },
 })
 
@@ -89,22 +94,19 @@ function loadMoreRecords() {
   }
 }
 
-// ─── 顾问加粉引导（mvp 步骤 1→2 转化，核销成功后展示）────────────
-const advisor = ref<StaffMember | null>(null)
+// ─── 专属顾问加粉引导（advisor-assignment-plan：分配式，非列表首位）────
+// 旧实现 `.find(e => e.qrUrl)` 取公开列表首位（sort 全 0 时永远同一个人，且不是「分配」）
+const advisorView = ref<AdvisorView | null>(null)
+const advisor = computed(() => advisorView.value?.advisor ?? null)
 
 async function loadAdvisor() {
   try {
-    const res = await staffApi.list()
-    // 取排序首位有活码的顾问；列表失败或无人有码则整卡不渲染
-    advisor.value = (res.data || []).find((e) => e.qrUrl) || null
+    const res = await advisorApi.get('REDEEM')
+    advisorView.value = res.data ?? null
   } catch {
-    advisor.value = null
+    // 分配失败则整卡不渲染（不阻断核销主流程）
+    advisorView.value = null
   }
-}
-
-function showAdvisorQr() {
-  if (!advisor.value?.qrUrl) return
-  uni.previewImage({ urls: [advisor.value.qrUrl] })
 }
 
 async function submitRedeem() {
@@ -213,11 +215,11 @@ function goPoints() {
       </view>
     </view>
 
-    <!-- 顾问加粉引导（核销成功后展示，加粉转化优先于手机号补全） -->
+    <!-- 专属顾问加粉引（核销成功后展示；分配式单卡 + 插件/二维码双模投递） -->
     <view v-if="redeemResult && advisor" class="card advisor-card">
-      <text class="card-title">添加专属顾问</text>
-      <text class="card-sub">点击领取，长按识别二维码添加企业微信</text>
-      <view class="advisor-row" @tap="showAdvisorQr">
+      <text class="card-title">您的专属顾问</text>
+      <text class="card-sub">一对一服务，有任何问题随时联系 TA</text>
+      <view class="advisor-row">
         <image
           class="advisor-avatar"
           :src="advisor.avatar || '/static/default-avatar.png'"
@@ -227,10 +229,12 @@ function goPoints() {
           <text class="advisor-name">{{ advisor.name }}</text>
           <text v-if="advisor.title" class="advisor-title">{{ advisor.title }}</text>
         </view>
-        <view class="advisor-btn">
-          <text class="advisor-btn-text">点击领取</text>
-        </view>
       </view>
+      <AdvisorCell
+        :delivery="advisorView?.delivery ?? null"
+        :employee-id="advisor.id"
+        @fallback="() => {}"
+      />
     </view>
 
     <!-- 手机号授权引导（核销成功后展示一次） -->
@@ -352,19 +356,16 @@ function goPoints() {
   color: #8e4553;
 }
 
-/* 顾问加粉引导 */
+/* 专属顾问加粉引导 */
 .advisor-row {
   display: flex;
   align-items: center;
   gap: 20rpx;
   margin-top: 20rpx;
+  margin-bottom: 24rpx;
   padding: 20rpx;
   background: rgba(233, 208, 203, 0.25);
   border-radius: 16rpx;
-
-  &:active {
-    opacity: 0.8;
-  }
 }
 
 .advisor-avatar {
@@ -392,19 +393,6 @@ function goPoints() {
 .advisor-title {
   font-size: 22rpx;
   color: #9a8f92;
-}
-
-.advisor-btn {
-  padding: 12rpx 30rpx;
-  background: #c4737e;
-  border-radius: 30rpx;
-  flex-shrink: 0;
-}
-
-.advisor-btn-text {
-  font-size: 24rpx;
-  font-weight: 600;
-  color: #ffffff;
 }
 
 .result-card {
