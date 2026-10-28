@@ -140,14 +140,18 @@ export class EmployeeService extends BaseService<'employee'> {
         });
         if (!emp?.wecomUserid) return null;
 
+        // scene=2 二维码型：顾问页长按识别添加的兜底通道（scene=1 是插件 plugid，不含二维码）
         const { qrUrl } = await this.contactWayService.resolveForMember(emp.wecomUserid, {
           statePrefix: 'emp_',
           remark: '小程序销售顾问页（自动创建）',
+          scene: 2,
         });
-        await this.model.update({
-          where: { id: employeeId },
-          data: { qrUrl },
-        });
+        if (qrUrl) {
+          await this.model.update({
+            where: { id: employeeId },
+            data: { qrUrl },
+          });
+        }
         this.qrFailedAt.delete(employeeId);
         return qrUrl;
       } catch (err: any) {

@@ -45,10 +45,12 @@ import {
   setCustomerProfileService,
   setContactMemoryService,
   setStyleTrainingService,
+  setAdvisorAssignService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
 import { EmployeeService } from './modules/employee/services/employee.service';
+import { AdvisorAssignService } from './modules/employee/services/advisor-assign.service';
 import { ContactMemoryService } from './modules/contact-memory/services/contact-memory.service';
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
 import { MomentDraftService } from './modules/moment/services/moment-draft.service';
@@ -184,6 +186,7 @@ async function bootstrap() {
   setMembershipService(app.get(MembershipService));
   setGiftService(app.get(GiftService));
   setEmployeeService(app.get(EmployeeService));
+  setAdvisorAssignService(app.get(AdvisorAssignService));
   setLiveCodeService(app.get(LiveCodeService));
   setMomentDraftService(app.get(MomentDraftService));
   setMomentLlmService(app.get(MomentLlmService));

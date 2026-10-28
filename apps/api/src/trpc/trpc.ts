@@ -13,6 +13,7 @@ import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
 import { GiftService } from '../modules/points/services/gift.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
+import { AdvisorAssignService } from '../modules/employee/services/advisor-assign.service';
 import { LiveCodeService } from '../modules/livecode/services/livecode.service';
 import { MomentDraftService } from '../modules/moment/services/moment-draft.service';
 import { MomentLlmService } from '../modules/moment/services/moment-llm.service';
@@ -44,6 +45,7 @@ let wechatServiceInstance: WechatService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
 let oneidMergeServiceInstance: OneidMergeService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
+let advisorAssignServiceInstance: AdvisorAssignService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
@@ -217,6 +219,19 @@ export const getEmployeeService = (): EmployeeService => {
     throw new Error('EmployeeService 未注册（应在 main.ts 启动时通过 setEmployeeService 注入）');
   }
   return employeeServiceInstance;
+};
+
+export const setAdvisorAssignService = (service: AdvisorAssignService) => {
+  advisorAssignServiceInstance = service;
+};
+
+export const getAdvisorAssignService = (): AdvisorAssignService => {
+  if (!advisorAssignServiceInstance) {
+    throw new Error(
+      'AdvisorAssignService 未注册（应在 main.ts 启动时通过 setAdvisorAssignService 注入）',
+    );
+  }
+  return advisorAssignServiceInstance;
 };
 
 export const setLiveCodeService = (service: LiveCodeService) => {

@@ -1,7 +1,12 @@
 import { z } from 'zod';
-import { CreateEmployeeSchema, UpdateEmployeeSchema } from '@wesale/shared';
+import {
+  CreateEmployeeSchema,
+  UpdateEmployeeSchema,
+  ReassignAdvisorSchema,
+  RevokeAdvisorSchema,
+} from '@wesale/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
-import { getEmployeeService } from '../../../trpc/trpc';
+import { getEmployeeService, getAdvisorAssignService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 const listQuerySchema = z
@@ -66,9 +71,12 @@ export const employeeRouter = router({
   update: permissionProcedure('employee', 'update')
     .input(z.object({ id: z.string(), data: UpdateEmployeeSchema }))
     .mutation(async ({ ctx, input }) => {
-      // 企微 userid 变更 → 清空活码缓存，下次小程序查询时按新 userid 重新生成
+      // 企微 userid 变更 → 清空三个投递缓存（二维码/二维码 config_id/插件 config_id），
+      // 下次小程序查询时按新 userid 重新生成（advisor-assignment-plan §9.3）
       const invalidate =
-        input.data.wecomUserid !== undefined ? { qrUrl: null, contactWayConfigId: null } : {};
+        input.data.wecomUserid !== undefined
+          ? { qrUrl: null, contactWayConfigId: null, pluginConfigId: null }
+          : {};
       return ctx.prisma.employee.update({
         where: { id: input.id },
         data: { ...input.data, ...invalidate, updatedById: ctx.user?.id },
@@ -92,5 +100,43 @@ export const employeeRouter = router({
     .input(z.object({}).optional())
     .mutation(async ({ ctx }) => {
       return getEmployeeService().syncFromWecom(ctx.user?.id);
+    }),
+
+  // ─── 专属顾问分配（advisor-assignment-plan Phase A admin 侧）──────
+
+  /** 员工列表附加指标：在跟客户数 / 30 天顾问渠道新增好友（批量一次查，避免 N+1） */
+  assignStats: permissionProcedure('employee', 'read')
+    .input(z.object({ employeeIds: z.array(z.string()).max(200) }))
+    .query(async ({ input }) => {
+      const stats = await getAdvisorAssignService().getEmployeeStats(input.employeeIds);
+      return Object.fromEntries(stats);
+    }),
+
+  /** 某顾问的分配记录（抽屉明细） */
+  listAssignments: permissionProcedure('employee', 'read')
+    .input(
+      z.object({
+        employeeId: z.string().optional(),
+        page: z.number().int().positive().optional(),
+        pageSize: z.number().int().positive().optional(),
+      }),
+    )
+    .query(async ({ input }) => {
+      return getAdvisorAssignService().listAssignments(input);
+    }),
+
+  /** 强制改派（旧记录 REVOKED/ADMIN，新记录 source=ADMIN） */
+  reassign: permissionProcedure('employee', 'update')
+    .input(ReassignAdvisorSchema)
+    .mutation(async ({ input }) => {
+      const result = await getAdvisorAssignService().reassign(input);
+      return result.view;
+    }),
+
+  /** 收回分配（客户回到无主状态，下次访问重新分配） */
+  revokeAssignment: permissionProcedure('employee', 'update')
+    .input(RevokeAdvisorSchema)
+    .mutation(async ({ input }) => {
+      return getAdvisorAssignService().revokeAssignment(input.assignmentId);
     }),
 });
