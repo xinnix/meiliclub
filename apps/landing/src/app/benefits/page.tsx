@@ -3,6 +3,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import CtaSection from '@/components/CtaSection';
 import RoiCalculator from '@/components/RoiCalculator';
+import RoiVideo from '@/components/RoiVideo';
 
 /**
  * 收益卡的机制句必须对应 HighlightsSection 里真实存在的能力，禁止无中生有。
@@ -90,6 +91,23 @@ export default function BenefitsPage() {
                 </p>
               </div>
             ))}
+          </div>
+
+          {/* 先看替你算：算账视频 → 再亲手算 */}
+          <div className="mt-20">
+            <div className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+              <div>
+                <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
+                  先看我们算
+                </span>
+                <h2 className="mt-2 text-2xl font-semibold text-ink">50 秒，替你把账算一遍。</h2>
+              </div>
+              <p className="max-w-md text-xs leading-relaxed text-ink-muted sm:text-sm">
+                按美妆行的常例代入，两笔账当面算完、口径摊开。
+                你的店不同——下面的测算器，换你的数字再算一遍。
+              </p>
+            </div>
+            <RoiVideo />
           </div>
 
           {/* 测算器 */}
