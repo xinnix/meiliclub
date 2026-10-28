@@ -143,6 +143,9 @@ export class WechatKfApiService {
   /** 上传临时图片素材（供小程序卡片封面等场景），media_id 3 天有效 */
   async uploadKfTempImage(buffer: Buffer, filename = 'cover.png'): Promise<string> {
     const accessToken = await this.getAccessToken();
+    this.logger.log(
+      `上传临时素材: bytes=${buffer.length}, filename=${filename}, tokenHead=${accessToken.slice(0, 8)}`,
+    );
     const result = await this.wecomApiService.uploadTempImage(accessToken, buffer, filename);
     return result.media_id;
   }

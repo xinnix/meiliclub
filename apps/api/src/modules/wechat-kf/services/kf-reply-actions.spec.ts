@@ -363,6 +363,7 @@ describe('KfReplyActionsService.escalateAndReply 知会模式（NOTIFY）', () =
     await h.run(TARGET_NOTIFY);
     expect(h.escalationRouter.transferToHuman).toHaveBeenCalledWith('wk', 'wo', 'c1', 'AFTERSALE', {
       forceTransfer: false,
+      sessionId: 's1',
     });
 
     // 显式 forceTransfer: true（合规拦截调用形态）——此时 mock 返回 NOTIFY target 也会因
@@ -382,7 +383,65 @@ describe('KfReplyActionsService.escalateAndReply 知会模式（NOTIFY）', () =
     );
     expect(h.escalationRouter.transferToHuman).toHaveBeenCalledWith('wk', 'wo', 'c1', 'CONSULT', {
       forceTransfer: true,
+      sessionId: 's1',
     });
+  });
+});
+
+const TARGET_RETAIN = {
+  servicerUserid: null,
+  memberUserid: 'xinnix',
+  employee: null,
+  reason: 'POOL',
+  poolFallback: true,
+  mode: 'RETAIN',
+};
+
+/**
+ * 排队前挽留（RETAIN）：无具体顾问可转且首次触发时不进待接入池——
+ * 话术普通 sendText（挽留模板）、会话/联系人状态不动（AI 继续服务）、
+ * 不派交接任务、不发二维码；24h 内再次升级由 router 直接真转，不走本分支。
+ */
+describe('KfReplyActionsService.escalateAndReply 排队挽留（RETAIN）', () => {
+  it('不转接待：话术走普通 sendText（内置挽留文案），不调 sendMsgOnEvent', async () => {
+    const h = makeEscalationHarness();
+    await h.run(TARGET_RETAIN, false, 1);
+
+    expect(h.kfApiService.sendText).toHaveBeenCalledWith(
+      'wk',
+      'wo',
+      expect.stringContaining('再回复一次「转人工」'),
+    );
+    expect(h.kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
+  });
+
+  it('会话/联系人状态不动：session 仅刷新 lastActiveAt，contact.update 与派单均不调', async () => {
+    const h = makeEscalationHarness();
+    await h.run(TARGET_RETAIN, false, 1);
+
+    expect(h.prisma.conversationSession.update).toHaveBeenCalledWith({
+      where: { id: 's1' },
+      data: { lastActiveAt: expect.any(Date) },
+    });
+    expect(h.prisma.contact.update).not.toHaveBeenCalled();
+    expect(h.escalationRouter.dispatchHandoff).not.toHaveBeenCalled();
+  });
+
+  it('落库台账带 mode=RETAIN；二维码引导不触发', async () => {
+    const h = makeEscalationHarness();
+    await h.run(TARGET_RETAIN, false, 1);
+
+    expect(h.note()).toContain('mode=RETAIN');
+    const msg = h.prisma.conversationMessage.create.mock.calls[0][0].data;
+    expect(msg.escalationReason).toBe('AFTERSALE');
+    expect(h.service.maybeSendContactCard).not.toHaveBeenCalled();
+  });
+
+  it('配置了 KF_POOL_RETAIN_REPLY → 用配置话术', async () => {
+    const h = makeEscalationHarness('', { KF_POOL_RETAIN_REPLY: '客服繁忙，我先为您服务' });
+    await h.run(TARGET_RETAIN, false, 1);
+
+    expect(h.kfApiService.sendText).toHaveBeenCalledWith('wk', 'wo', '客服繁忙，我先为您服务');
   });
 });
 

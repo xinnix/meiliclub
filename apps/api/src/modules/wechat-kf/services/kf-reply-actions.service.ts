@@ -110,15 +110,32 @@ export class KfReplyActionsService {
       }
 
       // 1. 取员工的「联系我」二维码（LiveCode 复用：按成员查活跃活码，无则创建）
+      // scene 默认 2（二维码型）：客服引导必须发图片，scene=1 无 qr_code
       const { qrUrl, state } = await this.contactWayService.resolveForMember(cardUserid, {
         statePrefix: 'kf_',
         remark: '客服名片引导（自动创建）',
+        scene: 2,
       });
+      if (!qrUrl) {
+        this.logger.warn(`客服引导活码无二维码（scene=2 不应发生）state=${state}`);
+        return;
+      }
 
-      // 2. 下载二维码 → 企微临时素材
-      const qrRes = await fetch(qrUrl);
+      // 2. 下载二维码 → 企微临时素材（qpic CDN 偶发 200 空响应体，上传即 44001 empty
+      // media data——实测出现过一次，空体重试一次下载）
+      let qrRes = await fetch(qrUrl);
       if (!qrRes.ok) throw new Error(`二维码下载失败: HTTP ${qrRes.status}`);
-      const buffer = Buffer.from(await qrRes.arrayBuffer());
+      let buffer = Buffer.from(await qrRes.arrayBuffer());
+      if (!buffer.length) {
+        this.logger.warn('二维码下载得到空响应体，重试一次');
+        qrRes = await fetch(qrUrl);
+        if (!qrRes.ok) throw new Error(`二维码重试下载失败: HTTP ${qrRes.status}`);
+        buffer = Buffer.from(await qrRes.arrayBuffer());
+      }
+      if (!buffer.length) throw new Error('二维码下载重试后仍为空，放弃本次引导');
+      this.logger.log(
+        `二维码下载完成: bytes=${buffer.length}, urlHead=${qrUrl.slice(0, 60)}, pngMagic=${buffer[0] === 0x89 && buffer[1] === 0x50}`,
+      );
       const mediaId = await this.kfApiService.uploadKfTempImage(buffer, 'contact-qr.png');
 
       // 3. 发送图片消息（客户长按识别添加）
@@ -175,18 +192,57 @@ export class KfReplyActionsService {
       forceTransfer?: boolean;
     },
   ): Promise<void> {
-    // 智能选人 + 分流（NOTIFY 不执行转接；TRANSFER 失败降级待接入池，不阻断回复发送）
+    // 智能选人 + 分流（NOTIFY/RETAIN 不执行转接；TRANSFER 失败降级待接入池，不阻断回复发送）
     const { target, transOk, transState, transCode } = await this.escalationRouter.transferToHuman(
       openKfId,
       externalUserId,
       session.contactId,
       opts.routeIntent,
-      { forceTransfer: opts.forceTransfer === true },
+      { forceTransfer: opts.forceTransfer === true, sessionId: session.id },
     );
 
     // 知会模式：目标是有归属的专属顾问 → 不转接待，AI 继续服务
     if (target.mode === 'NOTIFY') {
       await this.notifyAdvisorAndReply(openKfId, externalUserId, session, opts, target);
+      return;
+    }
+
+    // 排队前挽留：无具体顾问可转且首次触发 → 不进待接入池，话术挽留让 AI 继续服务
+    //（24h 内同一会话再次升级 → router 直接真转，不走本分支）；状态不动、不派任务、不发码
+    if (target.mode === 'RETAIN') {
+      const reply =
+        this.settings.get('KF_POOL_RETAIN_REPLY') ??
+        '当前人工客服都在忙碌中，您可以先把问题告诉我，我会尽力帮您处理；如仍需人工客服，请再回复一次「转人工」，我马上为您排队。';
+      try {
+        await this.kfApiService.sendText(openKfId, externalUserId, reply);
+      } catch (err: any) {
+        this.logger.warn(`排队挽留话术发送失败（不阻断）: ${err.message}`);
+      }
+      this.logger.log(
+        `排队挽留已回复: externalUserId=${externalUserId}, reason=${opts.reason}（24h 内再次升级将真转排队）`,
+      );
+      await this.prisma.conversationMessage.create({
+        data: {
+          sessionId: session.id,
+          role: 'assistant',
+          type: 'TEXT',
+          origin: 'SERVICER',
+          content: reply,
+          openKfId,
+          externalUserId,
+          sendTime: new Date(),
+          routeIntent: opts.routeIntent,
+          aiIntentLevel: opts.aiIntentLevel as any,
+          aiConfidence: opts.confidence,
+          escalationReason: opts.reason,
+          internalNote: `排队挽留(未转接待): reason=POOL, mode=RETAIN`,
+        },
+      });
+      // 会话/联系人状态不动（AI 继续服务），仅刷新活跃时间
+      await this.prisma.conversationSession.update({
+        where: { id: session.id },
+        data: { lastActiveAt: new Date() },
+      });
       return;
     }
 

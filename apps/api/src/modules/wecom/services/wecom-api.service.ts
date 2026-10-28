@@ -353,12 +353,26 @@ export class WecomApiService {
     buffer: Buffer,
     filename = 'image.png',
   ): Promise<{ media_id: string; created_at?: string; type?: string }> {
-    const form = new FormData();
-    form.append('media', new Blob([new Uint8Array(buffer)], { type: 'image/png' }), filename);
+    // 手拼 multipart 而非全局 FormData+Blob：Node 22.12 内置 undici 的 fetch+FormData
+    // 上传存在请求体丢失 bug（实测 22.12.0 恒定被企微拒 44001 empty media data、22.21 正常，
+    // FormData 序列化本身正常、丢在传输层）——手拼 Buffer body 对 Node 版本免疫
+    const safeName = filename.replace(/["\r\n]/g, '');
+    const boundary = `----wesale${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const head = Buffer.from(
+      `--${boundary}\r\n` +
+        `Content-Disposition: form-data; name="media"; filename="${safeName}"\r\n` +
+        `Content-Type: image/png\r\n\r\n`,
+    );
+    const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+    const body = Buffer.concat([head, buffer, tail]);
 
     const response = await fetch(
       `${WECOM_API_BASE}/media/upload?access_token=${accessToken}&type=image`,
-      { method: 'POST', body: form },
+      {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+        body: new Uint8Array(body),
+      },
     );
     const data = await response.json();
 
