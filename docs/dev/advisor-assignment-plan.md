@@ -1,6 +1,7 @@
 # 专属顾问分配 + 加粉组件升级方案（advisor-assignment-plan）
 
-> 状态：**设计定稿，未排期**（2026-10-26。用户发起「添加顾问这块应该升级为联系我组件」+「顾问应该有分配逻辑，不应该一次展示所有顾问」；三轮拍板：交付=只出设计文档 / 策略=负载最少优先 / 粘性=长期粘性 + 用户限次换人 / 转人工=按目标分流入知会模式（§3.6），知会模式先行落地）
+> 状态：**Phase 0 / A / B 已落地（Phase 0 于 2026-10-27 `b19419c`；Phase A+B 于 2026-10-27 实现并 API 层 E2E 验证），Phase C 与真机 V1-V7 未做**。实现记录见 `docs/ROADMAP.md`「专属顾问分配 + 「联系我」插件已落地」条目。
+> 原始立项（2026-10-26，用户发起「添加顾问这块应该升级为联系我组件」+「顾问应该有分配逻辑，不应该一次展示所有顾问」；三轮拍板：交付=只出设计文档 / 策略=负载最少优先 / 粘性=长期粘性 + 用户限次换人 / 转人工=按目标分流入知会模式（§3.6），知会模式先行落地）
 > 关联：`docs/product/prd.md` F2（引导加企微）、F8（活码获客）、D6（联系我 vs 获客助手）、D10（引入双路径）；`docs/product/backlog.md`（挂账条目，本方案取代该条目原始描述）；`docs/ops/wecom-e2e-checklist.md` B.1/B.2；`docs/dev/kf-reception-flow.md` §4（现有选人流水线）、§11（二维码 95018 已知缺陷，本方案 §3.6 根治其知会路径）；`docs/dev/system-spec.md` §2.2
 > 立项规则提醒（`docs/README.md` 配合规则）：排期时功能规格进 PRD 为 **F12**（分配）/ **F12.1**（联系我插件），本文降级为实现参考。当前按 KOC 方案先例挂 backlog，不进 PRD。
 
@@ -260,6 +261,8 @@ GET  /employees                                      # 保留，语义收窄：�
 routeIntent=AFTERSALE 且 KF_AFTERSALE_TRANSFER=true  → 强制 TRANSFER（默认 false=NOTIFY）
 ```
 
+**流失例外（2026-10-28 并入）**：客户删除好友（`del_external_contact` 事件，`Contact.metadata.lostExternalAt` 流失标记）后升级转人工，**跳过 OWNER 不走知会**——好友关系已解除，知会/转接原顾问是错误路由，直接按 SKILLS/DEFAULT/POOL 真转。回流（再加好友）由 add 事件清标记，归属路由自动恢复；归属本身（`ownerEmployeeId`）不清，历史归因与任务派单依据保留。
+
 设置项（settings-catalog kf 组）：
 
 | key                       | 默认     | 说明                                                                                                                                 |
@@ -328,7 +331,7 @@ routeIntent=AFTERSALE 且 KF_AFTERSALE_TRANSFER=true  → 强制 TRANSFER（默�
 
 > 知会模式用现有 `Contact.ownerEmployeeId` 作「专属顾问」依据，不依赖本方案 Phase A 的分配表——两条线互不阻塞；Phase C 落地后分流自动扩展到 ASSIGNED 候选。
 
-### Phase A —— 分配与粘性（零企微依赖，先落）
+### Phase A —— 分配与粘性（零企微依赖，先落）✅ 已实现（2026-10-27）
 
 1. 迁移（§3.1，一次）+ shared schema（`AdvisorAssignmentSchema`、`RotateAdvisorSchema`）
 2. `AdvisorAssignService`（候选池/score/上限/粘性/lazy 主体升级/partial unique 并发）+ 单测（**≥14 例**：新分配/粘性命中/顾问停用重分配/上限剔除/池耗尽两策略/同分 tie-break/并发冲突重查/配额超限/排除近期被换下/匿名升级/临时主体不落库/score 快照正确/权重可配/无投递能力剔除）
@@ -339,7 +342,7 @@ routeIntent=AFTERSALE 且 KF_AFTERSALE_TRANSFER=true  → 强制 TRANSFER（默�
 
 > Phase A 的投递仍是**现有二维码**（`delivery.mode='QR'`）。**先解决"分给谁"，再解决"怎么加"** —— 两者无依赖，出货风险隔离。
 
-### Phase B —— 联系我插件（门控默认关，真机验证后开）
+### Phase B —— 联系我插件（门控默认关，真机验证后开）✅ 已实现（2026-10-27，门控待真机）
 
 1. `LiveCode.scene` + `qrUrl` 可空 + `Employee.pluginConfigId`（与 Phase A 同一次迁移，见 §3.1）
 2. `ContactWayService.resolveForMember({ scene: 1, statePrefix: 'ap_' })` + `ensurePluginConfig`

@@ -76,7 +76,10 @@
 | C   | 产出回收（一次新表迁移）     | `KocContribution` 表 + 小程序晒单反馈表单（人工登记档可先行，指标即可成立）+ 积分 reasonCode `KOC_POST`（DB 列 String 免迁移，幂等键防重）+ admin 看板（KOC 产出/池水位，口径见方案文档 §9）                                                                                                             | 方案文档 Phase C |
 | D   | 状态机与归因升级（勿提前）   | 「推荐者」生命周期态（LifecycleState system-spec 已定义、届时先入池）+ 用户级邀请归因（与「老客推荐」vision §14 第 6 环合并设计）+ KOC 等级轴；前置依赖 Consent/Touch V2 概念基建                                                                                                                        | 方案文档 Phase D |
 
-## 专属顾问分配 + 加粉组件升级：公共列表 → 分配式「联系我」插件 + KF 知会模式（2026-10-26 提出，方案定稿未排期）
+## 专属顾问分配 + 加粉组件升级：公共列表 → 分配式「联系我」插件 + KF 知会模式（2026-10-26 提出；**2026-10-27 Phase 0 + Phase A + Phase B 已落地，Phase C 与真机验证挂账**）
+
+> **落地状态**：Phase 0（KF 知会模式，`b19419c`）/ Phase A（分配与粘性）/ Phase B（联系我插件）均已完成，台账见 `docs/ROADMAP.md`「专属顾问分配 + 「联系我」插件已落地」条目。**插件门控 `ADVISOR_PLUGIN_ENABLED` 默认关，线上仍走二维码**，需过真机 V1-V7 再开。
+> **剩余挂账**：① 真机验证 V1-V7（核心 = V2 回调 `State` 是否回传 `ap_xxx`）；② Phase C（unionid 反推归属 / 三指标看板 / KF 候选链收敛到 ASSIGNED）；③ 小程序管理后台手动添加插件 `wx104a1a20c3f81ec2`（免审核）；④ admin 强制改派端点已就绪但 UI 仅收回无改派入口。
 
 > **来源**：① 用户反馈——核销页顾问卡点开是裸二维码图片（`uni.previewImage` 长按识别），体验不如企微官方「联系我」小程序插件（`<cell plugid={config_id}>` 点击直接拉起添加流程）；② 用户提出「顾问应该有分配逻辑，不应该一次展示所有顾问」——现状 `GET /employees` 无身份全量返回、核销页 `.find(e=>e.qrUrl)` 恒取首位（sort 全 0 时永远同一个人），且 `Contact.ownerEmployeeId` 只在加好友**之后**才由回调写入，加好友前系统无「这个客户归谁」的记录；③ 用户提出「转到专属顾问时不需要在客服对话里转人工——AI 说一句已通知顾问、稍后联系，继续保持 AI 服务」。
 > **方案文档**：[`docs/dev/advisor-assignment-plan.md`](../dev/advisor-assignment-plan.md)（现状盘点 / 负载最少优先分配 / 粘性 + 限次换人 / `AdvisorAssignment` 模型 / 插件双模投递 / 归因三路兜底 / **KF 转人工分流知会模式 §3.6** / 红线自查 / Phase 0+A-C / 真机清单 V1-V7 / 11 条实施坑，2026-10-26 已过官方文档核实 + 代码基线评审修正五点：scene=1 幂等形态、负载口径对齐 utm、枚举收敛、匿名升级并发边角、state 前缀定死）。**排期时功能规格须进 PRD（F12 分配 / F12.1 插件），先拍板方案文档 §7 剩余决策点**。
@@ -85,7 +88,20 @@
 **归因坑（必须真机验证）**：社区实测 scene=2 config_id 走插件弹层添加，`add_external_contact`事件 **state 为空** →`utm_source`归因丢失；scene=1 路径是否带 state 未知。**坑未验证前不得替换现有二维码链路**（长按识别是归因可靠的兜底，插件做增强不做唯一入口）。方案另设 unionid 反推归属作第二路兜底（分配记录让归因不再单靠 state）。
 **分期**：Phase 0 KF 知会模式（零迁移，用现有`ownerEmployeeId`，先缓解转接待体验问题）→ Phase A 分配与粘性（零企微依赖，投递仍用现有二维码，先解决「分给谁」）→ Phase B 插件事（`ADVISOR_PLUGIN_ENABLED` 默认关，过真机 V1-V7 再开，解决「怎么加」）→ Phase C unionid 兜底 + 指标 + KF 候选链收敛（知会分流扩展到 ASSIGNED）。
 
-## KF 入站多媒体处理：回执 + 资产化 + 理解接续（2026-10-26 提出并拍板，未排期）
+## 企微配置面收敛:KF 账号/接待人员/标签字典等集成(2026-10-27 评估挂账,未排期)
+
+> **来源**:用户反馈「很多配置要在管理后台与企微后台反复配置」,希望评估哪些企微后台功能可集成进自有后台、统一使用入口。
+> **方案文档**:[`docs/dev/wecom-config-consolidation.md`](../dev/wecom-config-consolidation.md)(三档矩阵:已集成盘点 / 可集成 P1-P3 / 无 API 必须留企微六类 + 互斥提醒 + P1 包概要,2026-10-27 已过代码勘察)。**排期时先拍方案文档 §6 四个决策点,P1 包端点参数以官方文档逐项核对**。
+> **红线结论**:与 vision 红线 1/9 同向(配置面收敛=大脑在自有后台的落实);纯配置管理面,不新增触达路径,不触红线 3。
+> **关键事实**:凭据零新增(KF/SIDEBAR secret 现成);KF 账号页现只读(`kf/account/list`);企微原生标签字典完全未封装且 PRD F8 的 `add_corp_tag` 兜底未实现(自动打标签链路缺口);`del_follow_user` 回调被忽略(离职客户悬空)。
+
+| #   | 任务                               | 说明                                                                                                                                                          | 来源              |
+| --- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| P1  | KF 账号 + 接待人员管理 + 标签字典  | `kf/account/{add,upd,del}`、`kf/servicer/{add,del,upd}`、`externalcontact/*_corp_tag`;KfAccountListPage 改 CRUD + 标签字典页;补活码自动标签 add_corp_tag 兜底 | 方案文档 §四      |
+| P2  | 离职继承/客户分配 + 客户群基础管理 | `transfer_customer`/`get_unassigned_list`/`transfer_result`/`groupchat/transfer` + `groupchat/{list,get,add}`                                                 | 方案文档 §三 B 档 |
+| P3  | 通讯录写(成员创建/编辑/禁用)       | `user/{create,update,delete}`;低频可选                                                                                                                        | 方案文档 §三 B 档 |
+
+## KF 入站多媒体处理:回执 + 资产化 + 理解接续(2026-10-26 提出并拍板,未排期)
 
 > **来源**：用户反馈「客服对语音和图片视频都没有反馈，这是不合理的」——媒体消息经 `extractContent` 落库 `{"media_id"}` 后即终结：防抖入队只放行 text（kf.service.ts:243-251）、无任何回复、对 LLM 完全不可见（历史加载 `type:'TEXT'` 硬过滤）；连带盘点 4 个潜伏 bug（媒体静默推高 turnCount 逼近转人工阈值 / `{"media_id"}` 垃圾串喂画像记忆引擎 / 侧边栏最近会话裸 JSON / admin 会话页 IMAGE 裂图）。
 > **方案文档**：[`docs/dev/kf-media-handling-plan.md`](../dev/kf-media-handling-plan.md)（三级管线 L1 回执/L2 资产化/L3 理解接续 + 三态批次判定 + describeKfMessage 单源五端 + 成本公式与双配额熔断 + §13 九项对抗评审缺陷修正 + §14 spike 清单，2026-10-26 三角度独立方案+逐案对抗评审综合定稿）。**排期时功能规格须进 PRD（建议 F1.1）**。
