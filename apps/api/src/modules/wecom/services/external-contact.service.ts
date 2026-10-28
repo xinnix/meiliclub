@@ -25,7 +25,8 @@ interface TagItem {
  * change_external_contact 企微好友事件归因分发（F2/F8 获客归因）
  * - add_external_contact / add_half_external_contact：按 state 匹配活码 → Contact 关联/建立 + autoTags 双写；
  *   按回调 UserID（添加方成员）反查 Employee 自动建立归属（仅空写，首属自动/改派人工）
- * - del_external_contact：清空 Contact.externalUserId（保留行与订单/会话）
+ * - del_external_contact：清空 Contact.externalUserId + metadata.lostExternalAt 流失标记
+ *   （保留行与订单/会话/归属；回流 add 清标记，KF 归属路由据此跳过已解除好友的顾问）
  */
 @Injectable()
 export class ExternalContactService {
@@ -52,7 +53,7 @@ export class ExternalContactService {
       // UserID = 企微回调携带的添加方成员 userid，归属销售自动创建的依据（add_half 同样携带）
       await this.handleAdd(config, parsed.State, externalUserId, parsed.WelcomeCode, parsed.UserID);
     } else if (changeType === 'del_external_contact') {
-      await this.handleDelete(externalUserId);
+      await this.handleDelete(config.corpId, externalUserId);
     }
     // del_follow_user（接待成员解除）V1 忽略
   }
@@ -107,7 +108,8 @@ export class ExternalContactService {
             externalUserId,
             ownerEmployeeId: existing.ownerEmployeeId ?? ownerEmployeeId,
             utmSource: liveCode ? liveCode.state : existing.utmSource,
-            metadata: this.mergeMetadata(existing.metadata, liveCode),
+            // 回流清流失标记（KF 归属路由/分群据此恢复）；活码归因缓存照常合并
+            metadata: this.mergeMetadata(existing.metadata, liveCode, true),
             tags: liveCode
               ? (this.mergeAutoTags(
                   existing.tags,
@@ -182,25 +184,55 @@ export class ExternalContactService {
     );
   }
 
-  private async handleDelete(externalUserId: string): Promise<void> {
-    await this.prisma.contact.updateMany({
-      where: { openId: externalUserId },
-      data: { externalUserId: null },
+  private async handleDelete(corpId: string, externalUserId: string): Promise<void> {
+    // OneID 双通道建档 openId 可能≠externalUserId（KF 先建/反向归并），双条件兜底匹配
+    const contact = await this.prisma.contact.findFirst({
+      where: { OR: [{ openId: externalUserId }, { externalUserId }] },
+      select: { id: true, metadata: true },
+    });
+    if (contact) {
+      const base = (contact.metadata as Record<string, any>) ?? {};
+      await this.prisma.contact.update({
+        where: { id: contact.id },
+        data: {
+          externalUserId: null,
+          // 流失标记（不改归属：历史归因/任务派单依据保留，回流再加好友时清除）
+          metadata: { ...base, lostExternalAt: new Date().toISOString() },
+        },
+      });
+      this.logger.log(
+        `客户删除好友: externalUserId=${externalUserId}, contact=${contact.id}（清 externalUserId + 标记流失, 归属保留）`,
+      );
+    } else {
+      this.logger.warn(
+        `删除好友事件未匹配到档案: externalUserId=${externalUserId}（仅打点，数据不变）`,
+      );
+    }
+
+    // 事件流打点（emit best-effort 永不抛；dedupeKey 按日桶防企微 5s 重试窗口双计）
+    void this.eventService.emit({
+      type: 'lifecycle.friend_lost',
+      ...(contact ? { contactId: contact.id } : {}),
+      externalUserId,
+      dedupeKey: `friend-lost:${corpId}:${externalUserId}:${new Date().toISOString().slice(0, 10)}`,
+      payload: { corpId },
     });
   }
 
   private mergeMetadata(
     metadata: Prisma.JsonValue | null | undefined,
     liveCode: LiveCodeRecord | null,
+    clearLost = false,
   ): Prisma.JsonObject | undefined {
-    if (!liveCode) return undefined;
-    const base: Record<string, any> = (metadata as Record<string, any>) ?? {};
-    return {
-      ...base,
-      liveCodeId: liveCode.id,
-      liveCodeState: liveCode.state,
-      addedAt: new Date().toISOString(),
-    };
+    if (!liveCode && !clearLost) return undefined;
+    const next: Record<string, any> = { ...((metadata as Record<string, any>) ?? {}) };
+    if (clearLost) next.lostExternalAt = null;
+    if (liveCode) {
+      next.liveCodeId = liveCode.id;
+      next.liveCodeState = liveCode.state;
+      next.addedAt = new Date().toISOString();
+    }
+    return next;
   }
 
   private mergeAutoTags(

@@ -5,6 +5,8 @@ import { KfEscalationRouterService } from './kf-escalation-router.service';
  * 升级转接路由语义：
  * - 分流（advisor-assignment-plan §3.6 按目标分）：首位候选为归属顾问（OWNER）→ NOTIFY
  *   知会模式（不调 trans、state 保持 1、AI 继续服务，不做接待状态过滤）；其余 → TRANSFER 真转
+ * - 客户已删除好友（metadata.lostExternalAt 流失标记）→ 跳过 OWNER（好友关系已解除，回落
+ *   SKILLS/DEFAULT/POOL）；回流（再加好友）清标记后归属路由自动恢复
  * - TRANSFER 选人流水线：owner → skills（按意图关键词）→ 默认人 → 待接入池，全程经接待状态过滤
  * - trans：指定人失败降级 trans(2)；全程不 throw
  * - dispatchHandoff：摘要失败降级无摘要、任务照建、NOTIFY 与 TRANSFER 指定人成功均通知，整体不抛
@@ -38,6 +40,8 @@ function createService(
     createTaskError?: Error;
     /** Redis 挽留标记是否可写（false = 标记已存在，第二次触发）；undefined = 首次可写 */
     redisRetain?: boolean;
+    /** 客户已删除好友（metadata.lostExternalAt 流失标记存在） */
+    contactLost?: boolean;
   } = {},
 ) {
   const prisma = {
@@ -55,6 +59,7 @@ function createService(
                 id: 'contact1',
                 ownerEmployeeId: opts.ownerEmployee?.id ?? null,
                 owner: opts.ownerEmployee ?? null,
+                metadata: opts.contactLost ? { lostExternalAt: '2026-10-01T00:00:00.000Z' } : null,
               }
             : opts.contact,
         );
@@ -249,6 +254,36 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
 
     expect(target.reason).toBe('SKILLS');
     expect(target.servicerUserid).toBe('li_skill');
+  });
+
+  it('客户已删除好友（lostExternalAt）→ 跳过 OWNER 不知会原顾问，skills 命中 → SKILLS TRANSFER', async () => {
+    const { service, kfApiService } = createService({
+      ownerEmployee: { ...EMP_OWNER },
+      skillEmployees: [EMP_SKILL],
+      contactLost: true,
+      servicerList: [{ userid: 'li_skill', status: 0 }],
+    });
+    const { target, transOk } = await run(service);
+
+    expect(target.reason).toBe('SKILLS');
+    expect(target.mode).toBe('TRANSFER');
+    expect(target.servicerUserid).toBe('li_skill');
+    expect(transOk).toBe(true);
+    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 3, 'li_skill');
+  });
+
+  it('客户已删除好友 + 无技能命中 → 回落默认配置人（DEFAULT），不走知会', async () => {
+    const { service } = createService({
+      ownerEmployee: { ...EMP_OWNER },
+      contactLost: true,
+      skillEmployees: [],
+      defaultEmployee: { id: 'emp_default', name: '默认接待', wecomUserid: 'servicer_default' },
+      servicerList: [{ userid: 'servicer_default', status: 0 }],
+    });
+    const { target } = await run(service);
+
+    expect(target.reason).toBe('DEFAULT');
+    expect(target.mode).toBe('TRANSFER');
   });
 
   it('无归属 + 无技能命中 → 默认配置人（DEFAULT），Employee 表可查则任务可派单', async () => {

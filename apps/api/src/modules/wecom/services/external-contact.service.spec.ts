@@ -10,6 +10,7 @@ import { ExternalContactService } from './external-contact.service';
 function createService() {
   const contact = {
     findUnique: vi.fn(async () => null),
+    findFirst: vi.fn(async () => null),
     update: vi.fn(async (args: any) => ({
       id: args.where.id,
       ownerEmployeeId: null,
@@ -150,17 +151,62 @@ describe('ExternalContactService 归属销售自动化', () => {
     expect(data.ownerEmployeeId).toBeUndefined();
   });
 
-  it('del_external_contact 不涉及归属逻辑', async () => {
+  it('del_external_contact：清 externalUserId + 流失标记，不涉及归属逻辑', async () => {
+    ctx.contact.findFirst.mockResolvedValue({ id: 'c1', metadata: { liveCodeId: 'lc1' } });
+
     await ctx.service.handleChangeEvent(
       { corpId: 'corp_demo' },
       { ChangeType: 'del_external_contact', ExternalUserID: 'woExt1' },
     );
 
     expect(ctx.employee.findUnique).not.toHaveBeenCalled();
-    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
-      where: { openId: 'woExt1' },
-      data: { externalUserId: null },
+    expect(ctx.contact.findFirst).toHaveBeenCalledWith({
+      where: { OR: [{ openId: 'woExt1' }, { externalUserId: 'woExt1' }] },
+      select: { id: true, metadata: true },
     });
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.externalUserId).toBeNull();
+    expect(data.metadata.liveCodeId).toBe('lc1'); // 既有 metadata 保留
+    expect(data.metadata.lostExternalAt).toBeTruthy();
+    expect(ctx.eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'lifecycle.friend_lost',
+        contactId: 'c1',
+        externalUserId: 'woExt1',
+        payload: { corpId: 'corp_demo' },
+      }),
+    );
+  });
+
+  it('del_external_contact 未匹配档案：仅打点，不改数据', async () => {
+    ctx.contact.findFirst.mockResolvedValue(null);
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      { ChangeType: 'del_external_contact', ExternalUserID: 'woExt1' },
+    );
+
+    expect(ctx.contact.update).not.toHaveBeenCalled();
+    expect(ctx.eventService.emit).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'lifecycle.friend_lost', externalUserId: 'woExt1' }),
+    );
+  });
+
+  it('回流再加好友：清 lostExternalAt 流失标记（归属路由恢复）', async () => {
+    ctx.employee.findUnique.mockResolvedValue({ id: 'emp1', isActive: true });
+    ctx.contact.findUnique.mockResolvedValue({
+      id: 'c1',
+      ownerEmployeeId: 'emp1',
+      utmSource: null,
+      metadata: { lostExternalAt: '2026-10-01T00:00:00.000Z' },
+      tags: null,
+    });
+
+    await ctx.service.handleChangeEvent({ corpId: 'corp_demo' }, addEvent());
+
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.externalUserId).toBe('woExt1');
+    expect(data.metadata.lostExternalAt).toBeNull();
   });
 
   it('归属与活码归因并存：state + UserID 双归因同时生效', async () => {

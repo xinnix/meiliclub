@@ -293,13 +293,17 @@ export class KfEscalationRouterService {
         where: { id: contactId },
         select: {
           ownerEmployeeId: true,
+          metadata: true,
           owner: { select: { id: true, name: true, wecomUserid: true, isActive: true } },
         },
       })
       .catch(() => null);
 
-    // L1 归属销售优先（isActive 才有效）
-    if (contact?.owner && contact.owner.isActive) {
+    // L1 归属销售优先（isActive 才有效）。
+    // 客户已删除好友（friend_lost 标记）不走归属承诺：好友关系已解除，知会/转接原顾问是错误
+    // 路由，回落 SKILLS/DEFAULT/POOL。回流（再加好友）由 add 事件清 lostExternalAt，自动恢复。
+    const lostExternalAt = (contact?.metadata as Record<string, any> | null)?.lostExternalAt;
+    if (contact?.owner && contact.owner.isActive && !lostExternalAt) {
       candidates.push({
         reason: 'OWNER',
         servicerUserid: contact.owner.wecomUserid,
@@ -309,6 +313,10 @@ export class KfEscalationRouterService {
           wecomUserid: contact.owner.wecomUserid,
         },
       });
+    } else if (contact?.owner && contact.owner.isActive && lostExternalAt) {
+      this.logger.log(
+        `客户已删除好友（lostExternalAt=${lostExternalAt}），跳过归属顾问路由: contactId=${contactId}`,
+      );
     }
 
     // L2 会话意图匹配技能标签（UNKNOWN/CONSULT 等无关键词 → 跳过）
