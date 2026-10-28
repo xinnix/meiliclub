@@ -315,7 +315,7 @@ function AppContent() {
               <Route path="wechat" element={<WechatSettingsPage />} />
               <Route path="kf" element={<KfSettingsPage />} />
               <Route path="ai" element={<AiSettingsPage />} />
-              <Route path="business" element={<BusinessSettingsPage />} />
+              <Route path="rules" element={<BusinessSettingsPage />} />
             </Route>
           </Route>
           <Route path="/404" element={<NotFoundPage />} />

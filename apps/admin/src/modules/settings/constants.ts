@@ -28,8 +28,8 @@ export const SETTINGS_TAB_ITEMS = [
 /** 各子页包含的平台参数分组 key（与后端 settings-catalog 分组一一对应，不拆组） */
 export const TAB_GROUPS: Record<string, string[]> = {
   kf: ['kf'],
-  // points/lifecycle/profile/content/campaign 同属规则域
-  rules: ['points', 'lifecycle', 'profile', 'content', 'campaign'],
+  // points/lifecycle/profile/content/campaign/advisor 同属规则域
+  rules: ['points', 'lifecycle', 'profile', 'content', 'campaign', 'advisor'],
   // aibot（企微智能机器人经营洞察）与 LLM/场景人设同属 AI 域
   ai: ['llm', 'embedding', 'industry', 'aibot'],
   wechat: ['miniapp', 'wepay', 'wecom', 'sidebar'],
