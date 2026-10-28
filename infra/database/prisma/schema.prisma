@@ -30,48 +30,48 @@ model Admin {
   deletedAt     DateTime?
 
   // 关联
-  refreshTokens            AdminRefreshToken[]
-  roles                    AdminRole[]
-  wecomConfigCreatedBy     WecomConfig[]        @relation("WecomConfigCreatedBy")
-  wecomConfigUpdatedBy     WecomConfig[]        @relation("WecomConfigUpdatedBy")
-  productCreatedBy         Product[]            @relation("ProductCreatedBy")
-  productUpdatedBy         Product[]            @relation("ProductUpdatedBy")
-  giftCreatedBy            Gift[]               @relation("GiftCreatedBy")
-  giftUpdatedBy            Gift[]               @relation("GiftUpdatedBy")
-  membershipLevelCreatedBy MembershipLevel[]    @relation("MembershipLevelCreatedBy")
-  membershipLevelUpdatedBy MembershipLevel[]    @relation("MembershipLevelUpdatedBy")
-  liveCodesCreatedBy       LiveCode[]           @relation("LiveCodeCreatedBy")
-  employeeCreatedBy        Employee[]           @relation("EmployeeCreatedBy")
-  employeeUpdatedBy        Employee[]           @relation("EmployeeUpdatedBy")
-  systemSettingUpdatedBy   SystemSetting[]      @relation("SystemSettingUpdatedBy")
-  knowledgeNodeCreatedBy   KnowledgeNode[]      @relation("KnowledgeNodeCreatedBy")
-  knowledgeNodeUpdatedBy   KnowledgeNode[]      @relation("KnowledgeNodeUpdatedBy")
-  couponTemplateCreatedBy  CouponTemplate[]     @relation("CouponTemplateCreatedBy")
-  couponTemplateUpdatedBy  CouponTemplate[]     @relation("CouponTemplateUpdatedBy")
-  articleCreatedBy         Article[]            @relation("ArticleCreatedBy")
-  articleUpdatedBy         Article[]            @relation("ArticleUpdatedBy")
-  agentProfileCreatedBy    AgentProfile[]       @relation("AgentProfileCreatedBy")
-  agentProfileUpdatedBy    AgentProfile[]       @relation("AgentProfileUpdatedBy")
-  agentPipelineCreatedBy   AgentPipeline[]      @relation("AgentPipelineCreatedBy")
-  agentPipelineUpdatedBy   AgentPipeline[]      @relation("AgentPipelineUpdatedBy")
-  styleBatchCreatedBy      StyleTrainingBatch[] @relation("StyleBatchCreatedBy")
-  styleBatchAppliedBy      StyleTrainingBatch[] @relation("StyleBatchAppliedBy")
-  agentTriggerCreatedBy    AgentTrigger[]       @relation("AgentTriggerCreatedBy")
-  agentTriggerUpdatedBy    AgentTrigger[]       @relation("AgentTriggerUpdatedBy")
-  llmConfigCreatedBy       LlmConfig[]          @relation("LlmConfigCreatedBy")
-  llmConfigUpdatedBy       LlmConfig[]          @relation("LlmConfigUpdatedBy")
-  momentDraftCreatedBy     MomentDraft[]        @relation("MomentDraftCreatedBy")
-  momentDraftUpdatedBy     MomentDraft[]        @relation("MomentDraftUpdatedBy")
-  contentAssetCreatedBy    ContentAsset[]       @relation("ContentAssetCreatedBy")
-  contentAssetUpdatedBy    ContentAsset[]       @relation("ContentAssetUpdatedBy")
-  contentTaskCreatedBy     ContentTask[]        @relation("ContentTaskCreatedBy")
-  contentTaskUpdatedBy     ContentTask[]        @relation("ContentTaskUpdatedBy")
+  refreshTokens                 AdminRefreshToken[]
+  roles                         AdminRole[]
+  wecomConfigCreatedBy          WecomConfig[]          @relation("WecomConfigCreatedBy")
+  wecomConfigUpdatedBy          WecomConfig[]          @relation("WecomConfigUpdatedBy")
+  productCreatedBy              Product[]              @relation("ProductCreatedBy")
+  productUpdatedBy              Product[]              @relation("ProductUpdatedBy")
+  giftCreatedBy                 Gift[]                 @relation("GiftCreatedBy")
+  giftUpdatedBy                 Gift[]                 @relation("GiftUpdatedBy")
+  membershipLevelCreatedBy      MembershipLevel[]      @relation("MembershipLevelCreatedBy")
+  membershipLevelUpdatedBy      MembershipLevel[]      @relation("MembershipLevelUpdatedBy")
+  liveCodesCreatedBy            LiveCode[]             @relation("LiveCodeCreatedBy")
+  employeeCreatedBy             Employee[]             @relation("EmployeeCreatedBy")
+  employeeUpdatedBy             Employee[]             @relation("EmployeeUpdatedBy")
+  systemSettingUpdatedBy        SystemSetting[]        @relation("SystemSettingUpdatedBy")
+  knowledgeNodeCreatedBy        KnowledgeNode[]        @relation("KnowledgeNodeCreatedBy")
+  knowledgeNodeUpdatedBy        KnowledgeNode[]        @relation("KnowledgeNodeUpdatedBy")
+  couponTemplateCreatedBy       CouponTemplate[]       @relation("CouponTemplateCreatedBy")
+  couponTemplateUpdatedBy       CouponTemplate[]       @relation("CouponTemplateUpdatedBy")
+  articleCreatedBy              Article[]              @relation("ArticleCreatedBy")
+  articleUpdatedBy              Article[]              @relation("ArticleUpdatedBy")
+  agentProfileCreatedBy         AgentProfile[]         @relation("AgentProfileCreatedBy")
+  agentProfileUpdatedBy         AgentProfile[]         @relation("AgentProfileUpdatedBy")
+  agentPipelineCreatedBy        AgentPipeline[]        @relation("AgentPipelineCreatedBy")
+  agentPipelineUpdatedBy        AgentPipeline[]        @relation("AgentPipelineUpdatedBy")
+  styleBatchCreatedBy           StyleTrainingBatch[]   @relation("StyleBatchCreatedBy")
+  styleBatchAppliedBy           StyleTrainingBatch[]   @relation("StyleBatchAppliedBy")
+  agentTriggerCreatedBy         AgentTrigger[]         @relation("AgentTriggerCreatedBy")
+  agentTriggerUpdatedBy         AgentTrigger[]         @relation("AgentTriggerUpdatedBy")
+  llmConfigCreatedBy            LlmConfig[]            @relation("LlmConfigCreatedBy")
+  llmConfigUpdatedBy            LlmConfig[]            @relation("LlmConfigUpdatedBy")
+  momentDraftCreatedBy          MomentDraft[]          @relation("MomentDraftCreatedBy")
+  momentDraftUpdatedBy          MomentDraft[]          @relation("MomentDraftUpdatedBy")
+  contentAssetCreatedBy         ContentAsset[]         @relation("ContentAssetCreatedBy")
+  contentAssetUpdatedBy         ContentAsset[]         @relation("ContentAssetUpdatedBy")
+  contentTaskCreatedBy          ContentTask[]          @relation("ContentTaskCreatedBy")
+  contentTaskUpdatedBy          ContentTask[]          @relation("ContentTaskUpdatedBy")
   contentStyleTemplateCreatedBy ContentStyleTemplate[] @relation("ContentStyleTemplateCreatedBy")
   contentStyleTemplateUpdatedBy ContentStyleTemplate[] @relation("ContentStyleTemplateUpdatedBy")
-  segmentCreatedBy         CustomerSegment[]    @relation("SegmentCreatedBy")
-  segmentUpdatedBy         CustomerSegment[]    @relation("SegmentUpdatedBy")
-  campaignCreatedBy        Campaign[]           @relation("CampaignCreatedBy")
-  campaignUpdatedBy        Campaign[]           @relation("CampaignUpdatedBy")
+  segmentCreatedBy              CustomerSegment[]      @relation("SegmentCreatedBy")
+  segmentUpdatedBy              CustomerSegment[]      @relation("SegmentUpdatedBy")
+  campaignCreatedBy             Campaign[]             @relation("CampaignCreatedBy")
+  campaignUpdatedBy             Campaign[]             @relation("CampaignUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -359,6 +359,30 @@ enum ContactMemoryStatus {
 enum LiveCodeStatus {
   ACTIVE
   DISABLED
+}
+
+// 专属顾问分配（advisor-assignment-plan §3.1）
+// USER=小程序登录用户（users.id）；ANON=未登录临时身份（x-anon-id，登录后 lazy 升级为 USER）
+enum AdvisorSubjectType {
+  USER
+  ANON
+}
+
+// ACTIVE=当前生效；REPLACED=用户主动换人；REVOKED=顾问不可用/管理端收回
+enum AdvisorAssignmentStatus {
+  ACTIVE
+  REPLACED
+  REVOKED
+}
+
+// 首次分配触发场景（换人为 USER_ROTATE，admin 强制改派为 ADMIN）
+enum AdvisorAssignSource {
+  STAFF_PAGE
+  REDEEM
+  MALL
+  KF_UPGRADE
+  USER_ROTATE
+  ADMIN
 }
 
 // 意图分类（与 IntentLevel 强度正交：一个表"问什么"，一个表"多强"）
@@ -658,8 +682,8 @@ model CustomerSegment {
   updatedAt       DateTime  @updatedAt @map("updated_at")
   deletedAt       DateTime? @map("deleted_at") // 软删；router 手动过滤（moment 先例）
 
-  createdBy Admin? @relation("SegmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin? @relation("SegmentUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy Admin?     @relation("SegmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?     @relation("SegmentUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   campaigns Campaign[]
 
   @@index([deletedAt])
@@ -675,26 +699,26 @@ model CustomerSegment {
 // 成员实时执行 Segment.filterSpec 物化（不落快照表，V2 再议）。
 // ============================================
 model Campaign {
-  id              String          @id @default(cuid())
-  name            String
-  segmentId       String          @map("segment_id")
-  msgType         CampaignMsgType @default(TEXT) @map("msg_type")
-  content         Json // 契约 shared CampaignContentSchema（判别联合，按 msgType 分支）
-  status          CampaignStatus  @default(DRAFT)
-  scheduledAt     DateTime?       @map("scheduled_at") // 排期：到点由 dispatch cron 创建企微任务
-  precheckReport  Json? // @map("precheck_report") 预检快照 { totalCount, reachableCount, byOwner, freqSkipEstimate }
-  msgid           String? // 企微群发任务 id（dispatch 成功回填）
-  failList        Json?           @map("fail_list") // add_msg_template 返回的无效 external_userid（原始快照）
-  dispatchReport  Json? // @map("dispatch_report") 聚合快照 { materializedCount, byOwner, senders, sendResult }
-  dispatchedAt    DateTime?       @map("dispatched_at")
-  completedAt     DateTime?       @map("completed_at")
-  dispatchError   String?         @map("dispatch_error") @db.Text
-  syncedAt        DateTime?       @map("synced_at") // 最近回执同步时间（节流水位，moment 同款）
-  createdById     String?         @map("created_by_id")
-  updatedById     String?         @map("updated_by_id")
-  createdAt       DateTime        @default(now()) @map("created_at")
-  updatedAt       DateTime        @updatedAt @map("updated_at")
-  deletedAt       DateTime?       @map("deleted_at")
+  id             String          @id @default(cuid())
+  name           String
+  segmentId      String          @map("segment_id")
+  msgType        CampaignMsgType @default(TEXT) @map("msg_type")
+  content        Json // 契约 shared CampaignContentSchema（判别联合，按 msgType 分支）
+  status         CampaignStatus  @default(DRAFT)
+  scheduledAt    DateTime?       @map("scheduled_at") // 排期：到点由 dispatch cron 创建企微任务
+  precheckReport Json? // @map("precheck_report") 预检快照 { totalCount, reachableCount, byOwner, freqSkipEstimate }
+  msgid          String? // 企微群发任务 id（dispatch 成功回填）
+  failList       Json?           @map("fail_list") // add_msg_template 返回的无效 external_userid（原始快照）
+  dispatchReport Json? // @map("dispatch_report") 聚合快照 { materializedCount, byOwner, senders, sendResult }
+  dispatchedAt   DateTime?       @map("dispatched_at")
+  completedAt    DateTime?       @map("completed_at")
+  dispatchError  String?         @map("dispatch_error") @db.Text
+  syncedAt       DateTime?       @map("synced_at") // 最近回执同步时间（节流水位，moment 同款）
+  createdById    String?         @map("created_by_id")
+  updatedById    String?         @map("updated_by_id")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  deletedAt      DateTime?       @map("deleted_at")
 
   segment   CustomerSegment @relation(fields: [segmentId], references: [id])
   createdBy Admin?          @relation("CampaignCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -1128,7 +1152,10 @@ model LiveCode {
   name               String
   state              String         @unique // ≤30 字节短码：lc_ + 6 位 base36（DB 内映射渠道）
   contactWayConfigId String         @map("contact_way_config_id") // add_contact_way 返回的 config_id
-  qrUrl              String         @map("qr_url") // 企微生成的联系我二维码 URL
+  // 企微生成的联系我二维码 URL。scene=1（在小程序中联系）不返回 qr_code，此类记录恒为 null
+  qrUrl              String?        @map("qr_url")
+  // add_contact_way 的 scene：1=在小程序中联系（小程序插件 plugid 来源，无二维码）/ 2=通过二维码联系
+  scene              Int            @default(2)
   memberUserids      Json           @default("[]") // 接待成员 userid[]（企微行为：多人随机分配）
   autoTags           Json           @default("[]") // [{name, tagId?}] add_contact_way 自动打标签规则
   status             LiveCodeStatus @default(ACTIVE)
@@ -1156,9 +1183,15 @@ model Employee {
   skills             String? // 技能标签（逗号分隔，如「售后,退换货」），客服升级按意图匹配顾问
   wecomUserid        String   @unique @map("wecom_userid") // 企微成员 userid，生成「联系我」二维码的依据
   qrUrl              String?  @map("qr_url") // 活码二维码 URL（lazy 生成后缓存）
-  contactWayConfigId String?  @map("contact_way_config_id") // 企微 contact_way config_id
+  contactWayConfigId String?  @map("contact_way_config_id") // 企微 contact_way config_id（scene=2 二维码）
+  // scene=1「在小程序中联系」型 config_id，即小程序「联系我」插件的 plugid（lazy 生成后缓存）
+  pluginConfigId     String?  @map("plugin_config_id")
   sort               Int      @default(0)
   isActive           Boolean  @default(true)
+  // 承接上限（ACTIVE 分配数），null=不限；达上限后移出分配候选池（不影响存量客户）
+  maxActiveCustomers Int?     @map("max_active_customers")
+  // 是否接新客：false 仅暂停新分配，存量客户不受影响（与 isActive=停用的语义不同）
+  acceptingNew       Boolean  @default(true) @map("accepting_new")
   createdById        String?  @map("created_by_id")
   updatedById        String?  @map("updated_by_id")
   createdAt          DateTime @default(now()) @map("created_at")
@@ -1167,12 +1200,45 @@ model Employee {
   createdBy Admin? @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  ownedContacts Contact[] // 归属客户（加好友事件自动首属；admin 可改派）
-  assignedTasks CopilotTask[] @relation("CopilotTaskAssignee") // 派单的销售任务
-  assignedContentTasks ContentTask[] @relation("ContentTaskAssignee") // 派单的内容任务（F10 P2）
+  ownedContacts        Contact[] // 归属客户（加好友事件自动首属；admin 可改派）
+  assignedTasks        CopilotTask[]       @relation("CopilotTaskAssignee") // 派单的销售任务
+  assignedContentTasks ContentTask[]       @relation("ContentTaskAssignee") // 派单的内容任务（F10 P2）
+  advisorAssignments   AdvisorAssignment[] // 专属顾问分配单（客户-顾问关系）
 
   @@index([isActive, sort])
   @@map("employees")
+}
+
+// ============================================
+// 专属顾问分配单 (AdvisorAssignment) —— 客户与顾问关系的唯一事实源
+// 加好友「之前」的归属由本表承载（加好友之后的归属走 Contact.ownerEmployeeId）。
+// 分配策略/粘性/换人见 docs/dev/advisor-assignment-plan.md §2.2-2.3、§3.2。
+// 同一主体只能有 1 条 ACTIVE：partial unique index 由迁移手写
+// （advisor_assignments_active_subject_uq，Prisma schema 表达不了 WHERE 条件）。
+// ============================================
+model AdvisorAssignment {
+  id            String                  @id @default(cuid())
+  subjectType   AdvisorSubjectType      @map("subject_type") // USER（登录）/ ANON（未登录临时身份）
+  subjectId     String                  @map("subject_id")
+  employeeId    String                  @map("employee_id")
+  status        AdvisorAssignmentStatus @default(ACTIVE)
+  source        AdvisorAssignSource // 首次分配来源
+  reason        String? // OWNER | LEAST_LOAD | OVERFLOW | STICKY | REASSIGN（可解释性）
+  // 分配时的决策快照：{ score, activeAssignments, newFriends30d, candidates }
+  scoreSnapshot Json?                   @map("score_snapshot")
+  assignedAt    DateTime                @default(now()) @map("assigned_at")
+  endedAt       DateTime?               @map("ended_at")
+  endedReason   String?                 @map("ended_reason") // USER_ROTATE | ADVISOR_INACTIVE | ADMIN
+  replacedById  String?                 @map("replaced_by_id") // 换人后指向新记录
+  createdAt     DateTime                @default(now()) @map("created_at")
+  updatedAt     DateTime                @updatedAt @map("updated_at")
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, status])
+  @@index([subjectType, subjectId, status])
+  @@index([assignedAt])
+  @@map("advisor_assignments")
 }
 
 // ============================================
@@ -1647,30 +1713,30 @@ model StyleExample {
 // add_moment_task 创建发表任务；发表由成员在企微客户端手动确认（内容辅助，不自动发）
 // ============================================
 model MomentDraft {
-  id              String            @id @default(cuid())
-  title           String // 内部管理标题（不发朋友圈）
-  content         String            @db.Text // 朋友圈文案；企微上限 2000 字（4000 字节，下发时服务端校验）
-  images          Json              @default("[]") // 图片 URL 数组（file-url 白名单），≤9 张，仅 JPG/PNG
-  purpose         String?           @db.Text // AI 生成输入：营销目的/主题说明
-  productId       String?           @map("product_id") // 关联商品（仅 AI 生成输入，不建外键；CopilotTask.assigneeId 先例）
-  receiverUserids Json              @default("[]") // 发表成员 wecomUserid 数组；空 = 应用可见范围全员
-  status          MomentDraftStatus @default(DRAFT)
-  jobId           String?           @map("job_id") // 企微异步任务 jobid（24h 有效）
-  momentId        String?           @map("moment_id") // 企微朋友圈 id（任务创建完成后回填）
-  invalidSenders  Json? // 无效成员（任务完成回填官方原始 {user_list, department_list}）
-  publishError    String?           @db.Text // 下发/查询失败原因
-  taskCreatedAt   DateTime?         @map("task_created_at") // 企微任务创建完成时间
-  submittedAt     DateTime?         @map("submitted_at") // 提交企微时间（24h 超时扫描判据）
-  syncedAt        DateTime?         @map("synced_at") // 最近一次任务结果同步时间
-  publishStatus   Json? // 成员发表回执（P2.5 P0）：[{userid, published}]（get_moment_task 轮询回填；内容采纳率分子数据源）
-  publishSyncedAt DateTime?         @map("publish_synced_at") // 最近一次发表回执同步时间
-  interactions    Json? // 互动数据（P2.5 P1）：{likeCount, commentCount, likeList≤500, commentList≤500}（get_moment_detail 回填；红线10：仅运营观察不进考核）
-  interactionsSyncedAt DateTime?    @map("interactions_synced_at") // 最近一次互动数据同步时间
-  createdById     String?           @map("created_by_id")
-  updatedById     String?           @map("updated_by_id")
-  createdAt       DateTime          @default(now()) @map("created_at")
-  updatedAt       DateTime          @updatedAt @map("updated_at")
-  deletedAt       DateTime?         @map("deleted_at") // 软删；soft-delete 扩展不覆盖此模型，router 手动过滤
+  id                   String            @id @default(cuid())
+  title                String // 内部管理标题（不发朋友圈）
+  content              String            @db.Text // 朋友圈文案；企微上限 2000 字（4000 字节，下发时服务端校验）
+  images               Json              @default("[]") // 图片 URL 数组（file-url 白名单），≤9 张，仅 JPG/PNG
+  purpose              String?           @db.Text // AI 生成输入：营销目的/主题说明
+  productId            String?           @map("product_id") // 关联商品（仅 AI 生成输入，不建外键；CopilotTask.assigneeId 先例）
+  receiverUserids      Json              @default("[]") // 发表成员 wecomUserid 数组；空 = 应用可见范围全员
+  status               MomentDraftStatus @default(DRAFT)
+  jobId                String?           @map("job_id") // 企微异步任务 jobid（24h 有效）
+  momentId             String?           @map("moment_id") // 企微朋友圈 id（任务创建完成后回填）
+  invalidSenders       Json? // 无效成员（任务完成回填官方原始 {user_list, department_list}）
+  publishError         String?           @db.Text // 下发/查询失败原因
+  taskCreatedAt        DateTime?         @map("task_created_at") // 企微任务创建完成时间
+  submittedAt          DateTime?         @map("submitted_at") // 提交企微时间（24h 超时扫描判据）
+  syncedAt             DateTime?         @map("synced_at") // 最近一次任务结果同步时间
+  publishStatus        Json? // 成员发表回执（P2.5 P0）：[{userid, published}]（get_moment_task 轮询回填；内容采纳率分子数据源）
+  publishSyncedAt      DateTime?         @map("publish_synced_at") // 最近一次发表回执同步时间
+  interactions         Json? // 互动数据（P2.5 P1）：{likeCount, commentCount, likeList≤500, commentList≤500}（get_moment_detail 回填；红线10：仅运营观察不进考核）
+  interactionsSyncedAt DateTime?         @map("interactions_synced_at") // 最近一次互动数据同步时间
+  createdById          String?           @map("created_by_id")
+  updatedById          String?           @map("updated_by_id")
+  createdAt            DateTime          @default(now()) @map("created_at")
+  updatedAt            DateTime          @updatedAt @map("updated_at")
+  deletedAt            DateTime?         @map("deleted_at") // 软删；soft-delete 扩展不覆盖此模型，router 手动过滤
 
   createdBy Admin? @relation("MomentDraftCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("MomentDraftUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
@@ -1796,29 +1862,29 @@ enum ContentTaskStatus {
 // 硬隔离在 ContentTaskService.generateTopics（仅私域可调）与 prompt 组装层强制。
 // ============================================
 model ContentTask {
-  id                String                @id @default(cuid())
+  id                String                 @id @default(cuid())
   title             String // 内部管理标题
   channel           ContentTaskChannel
   contentType       ContentTaskContentType @default(COPY)
-  status            ContentTaskStatus     @default(DRAFT)
-  brief             String                @db.Text // 生成输入：主题/目的（写越具体生成越准）
-  productId         String?               @map("product_id") // 关联商品（仅生成输入，不建外键；MomentDraft.productId 先例）
+  status            ContentTaskStatus      @default(DRAFT)
+  brief             String                 @db.Text // 生成输入：主题/目的（写越具体生成越准）
+  productId         String?                @map("product_id") // 关联商品（仅生成输入，不建外键；MomentDraft.productId 先例）
   output            Json? // 产物契约 shared ContentCopyOutputSchema（variants/hashtags/imageHint + aiGenerated 标识）
   compliance        Json? // 最近一次合规校验 { ok, words, checkedAt }（进 READY 的依据/FAILED 的拦截记录）
-  assetIds          String[]              @default([]) // 选用素材（ContentAsset，生成参考与转草稿配图）
-  generatedAssetIds String[]              @default([]) // 合成产物素材（P3 图片合成回填，本期空）
-  assigneeId        String?               @map("assignee_id") // 派给员工（转草稿时映射其 wecomUserid 为发表成员）
-  styleTemplateId   String?               @map("style_template_id") // 风格模板（仅 CAROUSEL 生成输入，不建外键；productId 先例）
+  assetIds          String[]               @default([]) // 选用素材（ContentAsset，生成参考与转草稿配图）
+  generatedAssetIds String[]               @default([]) // 合成产物素材（P3 图片合成回填，本期空）
+  assigneeId        String?                @map("assignee_id") // 派给员工（转草稿时映射其 wecomUserid 为发表成员）
+  styleTemplateId   String?                @map("style_template_id") // 风格模板（仅 CAROUSEL 生成输入，不建外键；productId 先例）
   styleSnapshot     Json? // 生成时风格快照 { templateId, templateName, visualTheme, textConfig, snapshottedAt }（shared parseContentStyleSnapshot）——模板后续编辑/停用不影响历史任务重渲染与单页重写
-  sourceType        String?               @map("source_type") // 触发源类型；与 sourceId 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
-  sourceId          String?               @map("source_id")
+  sourceType        String?                @map("source_type") // 触发源类型；与 sourceId 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
+  sourceId          String?                @map("source_id")
   publishRef        Json? // 分发回执 { momentDraftId, momentId }（syncDistribution 回填 momentId）
-  failReason        String?               @db.Text // 生成失败/合规拦截原因（FAILED 时可读展示）
-  createdById       String?               @map("created_by_id")
-  updatedById       String?               @map("updated_by_id")
-  createdAt         DateTime              @default(now()) @map("created_at")
-  updatedAt         DateTime              @updatedAt @map("updated_at")
-  deletedAt         DateTime?             @map("deleted_at")
+  failReason        String?                @db.Text // 生成失败/合规拦截原因（FAILED 时可读展示）
+  createdById       String?                @map("created_by_id")
+  updatedById       String?                @map("updated_by_id")
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  deletedAt         DateTime?              @map("deleted_at")
 
   assignee  Employee? @relation("ContentTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdBy Admin?    @relation("ContentTaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -1844,20 +1910,20 @@ enum ContentStyleTemplateStatus {
 // previewAssetUrl 命名走 file-url 白名单口径（禁裸 url，ContentAsset.assetUrl 同理）。
 // ============================================
 model ContentStyleTemplate {
-  id              String                      @id @default(cuid())
+  id              String                     @id @default(cuid())
   name            String // 模板名（任务表单选择器展示）
-  slug            String?                     @unique // 出厂模板 seed 幂等寻址（运营自建模板 NULL，NULL 不参与唯一）
-  description     String?                     @db.Text
+  slug            String?                    @unique // 出厂模板 seed 幂等寻址（运营自建模板 NULL，NULL 不参与唯一）
+  description     String?                    @db.Text
   visualTheme     String // 程序枚举：CLASSIC_BLUE / WARM_MAGAZINE / DARK_CONTRAST（shared XhsVisualThemeIdSchema）
   textConfig      Json // 文案风格六字段（shared ContentStyleTextConfigInputSchema；读侧 parseContentStyleTextConfig 恒有值收敛）
-  previewAssetUrl String?                     @map("preview_asset_url") // 相对路径（出口由 file-url 白名单拼装 SERVER_URL）
-  status          ContentStyleTemplateStatus  @default(ACTIVE)
-  isBuiltin       Boolean                     @default(false) // 出厂内置（seed 写入），UI 提示用
-  createdById     String?                     @map("created_by_id")
-  updatedById     String?                     @map("updated_by_id")
-  createdAt       DateTime                    @default(now()) @map("created_at")
-  updatedAt       DateTime                    @updatedAt @map("updated_at")
-  deletedAt       DateTime?                   @map("deleted_at")
+  previewAssetUrl String?                    @map("preview_asset_url") // 相对路径（出口由 file-url 白名单拼装 SERVER_URL）
+  status          ContentStyleTemplateStatus @default(ACTIVE)
+  isBuiltin       Boolean                    @default(false) // 出厂内置（seed 写入），UI 提示用
+  createdById     String?                    @map("created_by_id")
+  updatedById     String?                    @map("updated_by_id")
+  createdAt       DateTime                   @default(now()) @map("created_at")
+  updatedAt       DateTime                   @updatedAt @map("updated_at")
+  deletedAt       DateTime?                  @map("deleted_at")
 
   createdBy Admin? @relation("ContentStyleTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("ContentStyleTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)

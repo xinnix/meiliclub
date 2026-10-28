@@ -100,6 +100,28 @@ const FriendAddedPayload = z.object({
   hasWelcomeCode: z.boolean().optional(),
 });
 
+const FriendLostPayload = z.object({
+  corpId: z.string(),
+});
+
+const AdvisorAssignedPayload = z.object({
+  employeeId: z.string(),
+  source: z.string().max(20),
+  subjectType: z.string().max(10),
+  reason: z.string().max(30).optional(),
+  /** 决策快照（可解释性）：分配时的负载指标 */
+  activeAssignments: z.number().int().optional(),
+  newFriends30d: z.number().int().optional(),
+});
+
+const AdvisorRotatedPayload = z.object({
+  fromEmployeeId: z.string(),
+  toEmployeeId: z.string(),
+  subjectType: z.string().max(10),
+  /** 该主体窗口内第几次换人（从 1 起） */
+  rotateIndex: z.number().int().optional(),
+});
+
 // ─── 目录本体 ───────────────────────────────────────────────────────
 
 const defs: EventTypeDef[] = [
@@ -158,6 +180,27 @@ const defs: EventTypeDef[] = [
     source: 'wecom',
     description: '企微客户添加好友（活码归因 / 欢迎语入口）',
     payloadSchema: FriendAddedPayload,
+  },
+  {
+    type: 'lifecycle.friend_lost',
+    category: 'lifecycle',
+    source: 'wecom',
+    description: '企微客户删除好友（del_external_contact；Contact 清 externalUserId 并标记流失）',
+    payloadSchema: FriendLostPayload,
+  },
+  {
+    type: 'lifecycle.advisor_assigned',
+    category: 'lifecycle',
+    source: 'miniapp',
+    description: '专属顾问分配（小程序顾问场景首次分配 / 重分配）',
+    payloadSchema: AdvisorAssignedPayload,
+  },
+  {
+    type: 'lifecycle.advisor_rotated',
+    category: 'lifecycle',
+    source: 'miniapp',
+    description: '客户主动换专属顾问',
+    payloadSchema: AdvisorRotatedPayload,
   },
   {
     type: 'touch.message_sent',

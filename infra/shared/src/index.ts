@@ -1277,10 +1277,95 @@ export const UpdateEmployeeSchema = z.object({
   wecomUserid: z.string().min(1).max(64).optional(),
   sort: z.number().int().optional(),
   isActive: z.boolean().optional(),
+  /** 承接上限（ACTIVE 分配数），null=不限 */
+  maxActiveCustomers: z.number().int().positive().max(100000).nullable().optional(),
+  /** 是否接新客：false 仅暂停新分配，存量客户不受影响 */
+  acceptingNew: z.boolean().optional(),
 });
 
 export type CreateEmployeeInput = z.infer<typeof CreateEmployeeSchema>;
 export type UpdateEmployeeInput = z.infer<typeof UpdateEmployeeSchema>;
+
+// ============================================
+// 专属顾问分配（advisor-assignment-plan §3.3）
+// pluginConfigId 等投递字段由服务端 lazy 生成维护，不开放给 create/update
+// ============================================
+
+export const AdvisorSourceSchema = z.enum([
+  'STAFF_PAGE',
+  'REDEEM',
+  'MALL',
+  'KF_UPGRADE',
+  'USER_ROTATE',
+  'ADMIN',
+]);
+export type AdvisorSource = z.infer<typeof AdvisorSourceSchema>;
+
+/** 小程序可主动声明的场景（USER_ROTATE/ADMIN 由服务端内部使用，不接受客户端传入） */
+export const AdvisorPublicSourceSchema = z.enum(['STAFF_PAGE', 'REDEEM', 'MALL', 'KF_UPGRADE']);
+export type AdvisorPublicSource = z.infer<typeof AdvisorPublicSourceSchema>;
+
+export const GetAdvisorQuerySchema = z.object({
+  source: AdvisorPublicSourceSchema.optional().default('STAFF_PAGE'),
+});
+
+/** 「联系我」插件 completemessage 回告（弱信号审计，不作归属依据） */
+export const AdvisorPluginResultSchema = z.object({
+  errcode: z.number().int(),
+  employeeId: z.string().min(1).max(50),
+  notifytype: z.number().int().optional(),
+});
+
+export type AdvisorPluginResultInput = z.infer<typeof AdvisorPluginResultSchema>;
+
+export const RotateAdvisorSchema = z.object({
+  source: AdvisorPublicSourceSchema.optional().default('STAFF_PAGE'),
+});
+export type RotateAdvisorInput = z.infer<typeof RotateAdvisorSchema>;
+
+/** 管理端：强制改派 / 收回分配 */
+export const ReassignAdvisorSchema = z.object({
+  subjectType: z.enum(['USER', 'ANON']),
+  subjectId: z.string().min(1).max(64),
+  employeeId: z.string().min(1).max(50),
+});
+export type ReassignAdvisorInput = z.infer<typeof ReassignAdvisorSchema>;
+
+export const RevokeAdvisorSchema = z.object({
+  assignmentId: z.string().min(1).max(50),
+});
+export type RevokeAdvisorInput = z.infer<typeof RevokeAdvisorSchema>;
+
+/** 顾问投递形态：PLUGIN=「联系我」插件（点击拉起）/ QR=二维码（长按识别兜底） */
+export interface AdvisorDelivery {
+  mode: 'PLUGIN' | 'QR';
+  /** PLUGIN 模式下的插件 plugid（scene=1 config_id） */
+  configId?: string;
+  /** QR 模式下的二维码 URL；PLUGIN 模式下也会附带作兜底 */
+  qrUrl?: string;
+  buttonText: string;
+}
+
+/** 小程序「我的专属顾问」视图 */
+export interface AdvisorView {
+  advisor: {
+    id: string;
+    name: string;
+    title?: string;
+    bio?: string;
+    avatar?: string;
+  } | null;
+  assignment: {
+    id: string;
+    assignedAt: string;
+    source: AdvisorSource;
+    reason?: string;
+    sticky: boolean;
+    canRotate: boolean;
+    rotateRemaining: number;
+  } | null;
+  delivery: AdvisorDelivery | null;
+}
 
 // 小程序积分兑换（userId 由服务端从 JWT 注入）
 export const CreateRedeemSchema = z.object({
