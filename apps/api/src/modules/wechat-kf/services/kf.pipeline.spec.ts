@@ -255,7 +255,7 @@ describe.each(['legacy', 'pipeline'] as const)('executeAutoReply 意图分发等
       'wo',
       'contact1',
       'AFTERSALE',
-      { forceTransfer: false },
+      { forceTransfer: false, sessionId: 'session1' },
     );
     // 转接话术凭 transCode 走 send_msg_on_event
     expect(d.kfApiService.sendText).not.toHaveBeenCalled();

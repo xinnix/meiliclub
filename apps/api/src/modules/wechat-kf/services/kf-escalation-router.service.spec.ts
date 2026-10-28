@@ -36,6 +36,8 @@ function createService(
     llmContent?: string;
     llmError?: Error;
     createTaskError?: Error;
+    /** Redis 挽留标记是否可写（false = 标记已存在，第二次触发）；undefined = 首次可写 */
+    redisRetain?: boolean;
   } = {},
 ) {
   const prisma = {
@@ -82,6 +84,9 @@ function createService(
     ...opts.settingsMap,
   };
   const settings = { get: vi.fn((key: string) => settingsMap[key]) };
+  const redis = {
+    setIfAbsent: vi.fn().mockResolvedValue(opts.redisRetain !== false),
+  };
   const wecomApiService = {
     getAccessToken: vi.fn().mockResolvedValue('token1'),
     sendMessage: vi.fn().mockResolvedValue({ errcode: 0 }),
@@ -128,6 +133,7 @@ function createService(
     agentResolver as any,
     llmClient as any,
     { formatForPrompt: vi.fn(() => '') } as any, // contactMemory
+    redis as any,
   );
   (service as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return {
@@ -138,13 +144,14 @@ function createService(
     taskService,
     agentResolver,
     llmClient,
+    redis,
   };
 }
 
 const run = (
   svc: KfEscalationRouterService,
   intent = 'AFTERSALE',
-  opts?: { forceTransfer?: boolean },
+  opts?: { forceTransfer?: boolean; sessionId?: string },
 ) => svc['transferToHuman']('wk', 'wo', 'contact1', intent as any, opts);
 
 describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
@@ -270,6 +277,74 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
     expect(transOk).toBe(true);
     expect(transState).toBe(2);
     expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 2);
+  });
+
+  it('POOL 回落 + 首次（Redis NX 成功）→ RETAIN 挽留：不调 trans，state 保持 1', async () => {
+    const { service, kfApiService } = createService({
+      skillEmployees: [],
+      servicerList: [{ userid: 'servicer_default', status: 1 }],
+    });
+    const { target, transOk, transState } = await run(service, 'AFTERSALE', {
+      sessionId: 'sess1',
+    });
+
+    expect(target.mode).toBe('RETAIN');
+    expect(target.reason).toBe('POOL');
+    expect(transOk).toBe(false);
+    expect(transState).toBe(1);
+    expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
+  });
+
+  it('POOL 回落 + 24h 内第二次（Redis NX 失败）→ 真转 trans(2) 排队', async () => {
+    const { service, kfApiService } = createService({
+      skillEmployees: [],
+      servicerList: [{ userid: 'servicer_default', status: 1 }],
+      redisRetain: false,
+    });
+    const { target, transOk, transState } = await run(service, 'AFTERSALE', {
+      sessionId: 'sess1',
+    });
+
+    expect(target.mode).toBe('TRANSFER');
+    expect(target.reason).toBe('POOL');
+    expect(transOk).toBe(true);
+    expect(transState).toBe(2);
+    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 2);
+  });
+
+  it('KF_POOL_RETAIN_ENABLED=false → 关闭挽留，POOL 直接真转', async () => {
+    const { service, kfApiService } = createService({
+      skillEmployees: [],
+      servicerList: [{ userid: 'servicer_default', status: 1 }],
+      settingsMap: { KF_POOL_RETAIN_ENABLED: 'false' },
+    });
+    const { target } = await run(service, 'AFTERSALE', { sessionId: 'sess1' });
+
+    expect(target.mode).toBe('TRANSFER');
+    expect(target.reason).toBe('POOL');
+    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 2);
+  });
+
+  it('forceTransfer / 售后强制真转 → 不挽留（POOL 回落直接 trans(2)）', async () => {
+    const forcedCtx = createService({
+      skillEmployees: [],
+      servicerList: [{ userid: 'servicer_default', status: 1 }],
+    });
+    const forced = await run(forcedCtx.service, 'AFTERSALE', {
+      forceTransfer: true,
+      sessionId: 'sess1',
+    });
+    expect(forced.target.mode).toBe('TRANSFER');
+    expect(forced.transOk).toBe(true);
+
+    const aftersaleCtx = createService({
+      skillEmployees: [],
+      servicerList: [{ userid: 'servicer_default', status: 1 }],
+      settingsMap: { KF_AFTERSALE_TRANSFER: 'true' },
+    });
+    const aftersale = await run(aftersaleCtx.service, 'AFTERSALE', { sessionId: 'sess1' });
+    expect(aftersale.target.mode).toBe('TRANSFER');
+    expect(aftersale.transOk).toBe(true);
   });
 
   it('forceTransfer + 接待列表拉取失败 → 跳过状态过滤盲转首个候选（owner）', async () => {

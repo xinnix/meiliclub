@@ -151,6 +151,20 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * 仅当 key 不存在时写入（SET NX + PX 原子语义，ttl 单位毫秒）
+   * @returns 是否写入成功（false = key 已存在或 Redis 异常——调用方按「失败走保守路径」处理）
+   */
+  async setIfAbsent(key: string, value: any, ttl: number): Promise<boolean> {
+    try {
+      const result = await this.client.set(key, JSON.stringify(value), 'PX', ttl, 'NX');
+      return result === 'OK';
+    } catch (error) {
+      this.logger.error(`setIfAbsent 失败: ${key}`, error);
+      return false;
+    }
+  }
+
+  /**
    * 获取缓存
    */
   async get<T>(key: string): Promise<T | null> {

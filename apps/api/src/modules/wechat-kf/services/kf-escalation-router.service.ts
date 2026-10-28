@@ -3,6 +3,7 @@ import type { KfHandoffSummary, KfRouteIntent } from '@wesale/shared';
 import { parseKfHandoffSummary, KF_TARGET_REASON_LABELS } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import { RedisService } from '../../../shared/services/redis.service';
 import { WechatKfApiService } from './kf-api.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
@@ -50,8 +51,11 @@ export interface EscalationTarget {
   employee: { id: string; name: string; wecomUserid: string } | null; // 任务派单依据
   reason: 'OWNER' | 'SKILLS' | 'DEFAULT' | 'POOL';
   poolFallback: boolean; // true = 转待接入池（trans(2)）
-  /** 分流模式（advisor-assignment-plan §3.6）：NOTIFY=知会顾问不转接待（AI 继续服务）；TRANSFER=真转接待 */
-  mode: 'NOTIFY' | 'TRANSFER';
+  /**
+   * 分流模式（advisor-assignment-plan §3.6）：NOTIFY=知会顾问不转接待（AI 继续服务）；
+   * RETAIN=排队前挽留（无具体顾问可转，首次不进池、话术挽留，24h 内再次升级才真转）；TRANSFER=真转接待
+   */
+  mode: 'NOTIFY' | 'TRANSFER' | 'RETAIN';
 }
 
 export interface EscalationTransferResult {
@@ -78,6 +82,9 @@ export interface EscalationHandoffContext {
   transState: number;
 }
 
+/** 排队前挽留的 Redis 标记 TTL（同一会话 24h 内再次升级即真转排队） */
+const POOL_RETAIN_TTL_MS = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class KfEscalationRouterService {
   private readonly logger = new Logger(KfEscalationRouterService.name);
@@ -91,6 +98,7 @@ export class KfEscalationRouterService {
     private readonly agentResolver: AgentResolverService,
     private readonly llmClient: LlmClientService,
     private readonly contactMemory: ContactMemoryService,
+    private readonly redis: RedisService,
   ) {}
 
   /**
@@ -106,7 +114,7 @@ export class KfEscalationRouterService {
     externalUserId: string,
     contactId: string,
     routeIntent: KfRouteIntent,
-    opts?: { forceTransfer?: boolean },
+    opts?: { forceTransfer?: boolean; sessionId?: string },
   ): Promise<EscalationTransferResult> {
     const candidates = await this.buildCandidates(contactId, routeIntent);
 
@@ -161,6 +169,29 @@ export class KfEscalationRouterService {
           poolFallback: true,
           mode: 'TRANSFER',
         };
+
+    // 排队前挽留（RETAIN）：无具体顾问可转（全部不在线）且非强制场景时，首次不进待接入池——
+    // 话术挽留客户让 AI 继续服务，24h 内同一会话再次升级才真转排队。合规拦截/售后强制/
+    // 开关关闭（显式 false）/Redis 异常时不挽留，一律按原链路真转。
+    if (
+      target.poolFallback &&
+      !opts?.forceTransfer &&
+      !aftersaleForceTransfer &&
+      opts?.sessionId &&
+      this.settings.get('KF_POOL_RETAIN_ENABLED') !== 'false'
+    ) {
+      const retained = await this.redis.setIfAbsent(
+        `kf:pool:retain:${opts.sessionId}`,
+        '1',
+        POOL_RETAIN_TTL_MS,
+      );
+      if (retained) {
+        this.logger.log(
+          `排队前挽留（不进待接入池）: externalUserId=${externalUserId}, 会话 24h 内再次升级将真转排队`,
+        );
+        return { target: { ...target, mode: 'RETAIN' }, transOk: false, transState: 1 };
+      }
+    }
 
     // 执行转接：POOL → trans(2)；指定人失败 → 降级 trans(2)；再失败仅记日志。
     // 成功的 trans 响应带 msg_code（事件响应消息凭证），原样返回给调用方发转接话术

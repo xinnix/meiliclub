@@ -253,7 +253,7 @@ describe('executeAutoReply 前置意图路由分发', () => {
       'wo',
       'contact1',
       'AFTERSALE',
-      { forceTransfer: false },
+      { forceTransfer: false, sessionId: 'session1' },
     );
     // 转接由 escalationRouter 执行（指定 servicer），kf.service 不再直调 transKfServiceState
     expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
@@ -301,7 +301,7 @@ describe('executeAutoReply 前置意图路由分发', () => {
       'wo',
       'contact1',
       'UNKNOWN',
-      { forceTransfer: false },
+      { forceTransfer: false, sessionId: 'session1' },
     );
     const update = prisma.conversationSession.update.mock.calls[0][0].data;
     expect(update.state).toBe('ESCALATED');
@@ -347,7 +347,7 @@ describe('executeAutoReply 前置意图路由分发', () => {
       'wo',
       'contact1',
       'CONSULT',
-      { forceTransfer: false },
+      { forceTransfer: false, sessionId: 'session1' },
     );
     const msg = prisma.conversationMessage.create.mock.calls[0][0].data;
     expect(msg.routeIntent).toBe('CONSULT');
