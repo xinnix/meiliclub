@@ -30,11 +30,11 @@ const MIDDLEWARE = ['OneID', '事件流', '记忆库', 'Agent 编排', '授权�
 
 export default function ArchitectureSection() {
   return (
-    <section id="architecture" className="border-y border-canvas-border bg-canvas-deep py-24">
+    <section id="architecture" className="py-24">
       <div className="mx-auto max-w-7xl px-6 lg:px-12">
         <Reveal className="mb-16 max-w-2xl">
           <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
-            02 / 系统架构
+            03 / 系统架构
           </span>
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             三端一体，中间层把它们变成系统。

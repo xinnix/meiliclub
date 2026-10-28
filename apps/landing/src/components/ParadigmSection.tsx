@@ -40,7 +40,7 @@ export default function ParadigmSection() {
       <div className="mx-auto max-w-7xl px-6 lg:px-12">
         <Reveal className="mb-14 max-w-2xl">
           <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
-            01 / 旧私域失效，新范式升起
+            02 / 旧私域失效，新范式升起
           </span>
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             私域的古老算式，已然新生。

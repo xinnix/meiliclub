@@ -53,11 +53,11 @@ const HIGHLIGHTS = [
 
 export default function HighlightsSection() {
   return (
-    <section id="highlights" className="py-24">
+    <section id="highlights" className="border-y border-canvas-border bg-canvas-deep py-24">
       <div className="mx-auto max-w-7xl px-6 lg:px-12">
         <Reveal className="mb-16 max-w-2xl">
           <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
-            03 / 核心亮点
+            04 / 核心亮点
           </span>
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             八个能力，构成一台操作系统。

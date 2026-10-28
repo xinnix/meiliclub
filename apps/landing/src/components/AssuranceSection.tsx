@@ -47,7 +47,7 @@ export default function AssuranceSection() {
       <div className="mx-auto max-w-7xl px-6 lg:px-12">
         <Reveal className="mb-14 max-w-2xl">
           <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
-            05 / 衡量与边界
+            06 / 衡量与边界
           </span>
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             换一把尺子，守一条底线。

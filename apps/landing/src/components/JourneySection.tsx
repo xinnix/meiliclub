@@ -23,7 +23,7 @@ export default function JourneySection() {
       <div className="mx-auto max-w-7xl px-6 lg:px-12">
         <Reveal className="mb-14 max-w-2xl">
           <span className="font-mono text-xs font-medium uppercase tracking-widest text-accent">
-            04 / 运营全程
+            05 / 运营全程
           </span>
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             六个环节，贯穿关系的一生。

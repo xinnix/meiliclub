@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import Header from '@/components/Header';
 import HeroSection from '@/components/HeroSection';
+import PersonaSection from '@/components/PersonaSection';
 import ParadigmSection from '@/components/ParadigmSection';
 import ArchitectureSection from '@/components/ArchitectureSection';
 import HighlightsSection from '@/components/HighlightsSection';
@@ -21,6 +22,7 @@ export default function Home() {
       <Header />
       <main className="w-full flex-1">
         <HeroSection />
+        <PersonaSection />
         <ParadigmSection />
         <ArchitectureSection />
         <HighlightsSection />

@@ -4,6 +4,7 @@ import LogoMark from '@/components/LogoMark';
 
 /** 首页内锚点分栏：思考/企业主页是独立页面，不与分栏混排 */
 const SECTION_NAV = [
+  { href: '/#personas', label: '看懂如故' },
   { href: '/#paradigm', label: '新范式' },
   { href: '/#architecture', label: '系统架构' },
   { href: '/#highlights', label: '核心亮点' },
