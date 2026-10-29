@@ -3,23 +3,21 @@ import { reportSend } from '../api/copilot';
 import { fetchProductCard, fetchProducts, ProductBrief } from '../api/products';
 import { fetchCouponTemplates, issueCoupon, CouponTemplateBrief } from '../api/coupons';
 import { fetchRecommendations, SidebarRecommendations } from '../api/recommendations';
-import type { CopilotState } from '../hooks/useCopilotStream';
 import type { WxAgent } from '../hooks/useWxAgent';
 
 interface Props {
   token: string;
   wx: WxAgent;
   externalUserId: string;
-  stream: CopilotState;
 }
 
 /**
  * 推荐面板：画像驱动推荐（后端规则引擎）为主视图 + 全局产品搜索。
  * 不再全量平铺产品/券；券收敛到推荐区（不参与搜索）。
  * 发送走 P1 红线内人工确认（sendChatMessage）。
+ * 上报来源 PRODUCT_CARD/COUPON_CARD；不带 generationId（与话术生成无采纳因果，归因锚点专属话术）。
  */
-export default function RecommendPanel({ token, wx, externalUserId, stream }: Props) {
-  const { generationId } = stream;
+export default function RecommendPanel({ token, wx, externalUserId }: Props) {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [recs, setRecs] = useState<SidebarRecommendations | null>(null);
@@ -55,7 +53,7 @@ export default function RecommendPanel({ token, wx, externalUserId, stream }: Pr
       setStatus(`已调起发送（${p.name} 卡片），请在企微客户端内确认`);
       void reportSend(token, {
         externalUserId,
-        generationId: generationId ?? undefined,
+        source: 'PRODUCT_CARD',
         msgType: 'miniprogram',
         adopted: true,
         contentSnapshot: p.name,
@@ -85,7 +83,7 @@ export default function RecommendPanel({ token, wx, externalUserId, stream }: Pr
       setStatus(`已调起发送（${t.name}），请在企微客户端内确认`);
       void reportSend(token, {
         externalUserId,
-        generationId: generationId ?? undefined,
+        source: 'COUPON_CARD',
         msgType: 'miniprogram',
         adopted: true,
         contentSnapshot: `兑换卡：${t.name} token:${tokenPrefix}`,

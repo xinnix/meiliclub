@@ -167,7 +167,7 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
   const [sessionOpen, setSessionOpen] = useState(false);
   const sessionRef = useRef<HTMLDivElement>(null);
 
-  // 生成流提升到此处：CopilotPanel 渲染话术，RecommendPanel 复用 generationId 归因
+  // 生成流提升到此处：CopilotPanel 渲染话术（RecommendPanel 不再消费 generationId）
   const stream = useCopilotStream(token);
 
   // 2. 聊天工具栏内定位当前客户
@@ -335,7 +335,7 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
         </div>
       </div>
       <div className={`tab-page${activeTab === 'recommend' ? '' : ' hidden'}`}>
-        <RecommendPanel token={token} wx={wx} externalUserId={externalUserId!} stream={stream} />
+        <RecommendPanel token={token} wx={wx} externalUserId={externalUserId!} />
       </div>
     </div>
   );

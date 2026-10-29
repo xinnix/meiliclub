@@ -184,10 +184,14 @@ async function devStrategyStream(
   });
 }
 
+/** 上报来源（看板主维度，对齐后端 SendEventSource） */
+export type SendEventSource = 'COPILOT' | 'TASK' | 'PRODUCT_CARD' | 'COUPON_CARD';
+
 export interface SendRecordInput {
   externalUserId: string;
   generationId?: string;
   strategy?: string;
+  source?: SendEventSource;
   msgType: 'text' | 'miniprogram';
   adopted?: boolean;
   contentSnapshot?: string;

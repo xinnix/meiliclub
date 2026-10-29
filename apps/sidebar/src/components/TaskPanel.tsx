@@ -112,6 +112,7 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
       await completeTask(token, t.id, 'sent');
       void reportSend(token, {
         externalUserId,
+        source: 'TASK',
         msgType: 'text',
         adopted: true,
         contentSnapshot: t.suggestText,
@@ -137,6 +138,7 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
       // 采纳归因挂任务归属客户（跨客户任务的话术是为该客户写的）
       void reportSend(token, {
         externalUserId: t.contactExternalUserId ?? externalUserId,
+        source: 'TASK',
         msgType: 'text',
         adopted: false,
         contentSnapshot: t.suggestText,
@@ -355,10 +357,7 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
         );
       })}
       {collapsible && (
-        <button
-          className="btn-mini plain task-more"
-          onClick={() => setExpandedAll((v) => !v)}
-        >
+        <button className="btn-mini plain task-more" onClick={() => setExpandedAll((v) => !v)}>
           {expandedAll ? '收起待办' : `还有 ${tasks.length - PREVIEW_COUNT} 件待办`}
         </button>
       )}
