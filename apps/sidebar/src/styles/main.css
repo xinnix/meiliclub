@@ -79,6 +79,7 @@ body {
   max-width: 480px;
   margin: 0 auto;
   min-height: 100vh;
+  min-height: 100dvh; /* 企微移动 WebView 地址栏收展时 vh 跳变，dvh 跟随可视高度 */
 }
 
 button {
@@ -197,6 +198,7 @@ textarea:focus-visible {
 .login-wrap,
 .center {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -786,6 +788,10 @@ button.tag {
   font-size: 11px;
   color: var(--text-sub);
   align-self: center;
+}
+/* 「还有 N 件待办」整体折叠开关（inline-block 自然左对齐） */
+.task-more {
+  margin-top: 8px;
 }
 
 /* ESCALATION 摘要键值化：label 灰小字 + 值墨字，可扫读（TaskPanel/交接页共享） */
@@ -1547,6 +1553,7 @@ button.mini {
   max-width: 480px;
   margin: 0 auto;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 12px 0 32px;
 }
 .mat-card {
@@ -1649,6 +1656,66 @@ button.mini {
 .btn-row {
   display: flex;
   gap: 6px;
+}
+
+/* ── 触控热区与 hover 反馈（企微双端：手机触屏 / 桌面鼠标） ── */
+
+/* 热区外扩：视觉尺寸不变，可点范围 +6px，缓解小按钮误触（密排间隙轻度重叠可接受） */
+button.tag,
+button.mini,
+.btn-mini,
+.memory-review-btn,
+.task-jump {
+  position: relative;
+}
+button.tag::after,
+button.mini::after,
+.btn-mini::after,
+.memory-review-btn::after,
+.task-jump::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+/* 桌面端（有鼠标）hover 反馈；@media (hover) 避免触屏粘滞高亮 */
+@media (hover: hover) {
+  /* 主按钮加深；白底次级按钮浮灰 */
+  button.primary:not(:disabled):hover,
+  .btn-primary:not(:disabled):hover,
+  .btn-mini.primary:not(:disabled):hover {
+    background: var(--primary-strong);
+  }
+  button.ghost:not(:disabled):hover,
+  .btn-ghost:not(:disabled):hover,
+  .icon-btn:hover {
+    background: var(--bg);
+  }
+  /* 灰底/纯文字可点件：整体淡化 */
+  .btn-mini.plain:not(:disabled):hover,
+  button.mini:not(:disabled):hover,
+  button.tag:hover,
+  .link:hover,
+  .clamp-toggle:hover {
+    opacity: 0.7;
+  }
+  /* 可点行（任务/折叠头/记忆/订单/推荐/商品/物料卡） */
+  .task-main:hover,
+  .collapse-head:hover,
+  .mem-group-head:hover,
+  .memory-main:hover,
+  .order:hover,
+  .rec-main:hover,
+  .product-row:hover,
+  .mat-card:hover {
+    opacity: 0.75;
+  }
+  .tab-item:not(.active):hover {
+    color: var(--ink-soft);
+  }
+  .ref-line a:hover {
+    text-decoration: underline;
+  }
 }
 
 /* ── 通用小件 ────────────────────────────────────────── */

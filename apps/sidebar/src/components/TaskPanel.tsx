@@ -28,6 +28,9 @@ const TYPE_LABEL: Record<string, string> = {
   FOLLOW_UP: '跟进',
 };
 
+/** 折叠预览条数：待办卡在面板第一屏，压缩自身高度，保 AI 话术卡留在 534px 最小高度首屏 */
+const PREVIEW_COUNT = 2;
+
 function relativeTime(iso: string | null): string {
   if (!iso) return '';
   const ms = Date.now() - new Date(iso).getTime();
@@ -54,6 +57,8 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
   const [busy, setBusy] = useState<string | null>(null);
   /** 用户手动展开/覆盖记录；未触碰的任务走默认展开规则 */
   const [toggledOpen, setToggledOpen] = useState<Record<string, boolean>>({});
+  /** 列表整体折叠：任务多时预览只露前 2 条（转人工置顶），避免把首屏的话术生成卡挤下去 */
+  const [expandedAll, setExpandedAll] = useState(false);
 
   const refresh = () => {
     fetchTasks(token)
@@ -65,6 +70,13 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
 
   if (tasks === null) return null; // 加载中不占位
   if (tasks.length === 0) return null;
+
+  /** 展示顺序：转人工（最高优）置顶，折叠预览时不被藏住 */
+  const orderedTasks = [...tasks].sort(
+    (a, b) => Number(b.taskType === 'ESCALATION') - Number(a.taskType === 'ESCALATION'),
+  );
+  const visibleTasks = expandedAll ? orderedTasks : orderedTasks.slice(0, PREVIEW_COUNT);
+  const collapsible = tasks.length > PREVIEW_COUNT;
 
   /** 默认展开规则：ESCALATION 高优始终展开；仅一条任务时展开（其余折叠） */
   const defaultOpen = (t: CopilotTaskBrief) => t.taskType === 'ESCALATION' || tasks.length === 1;
@@ -195,7 +207,7 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
           {tasks.length} 件 · 点击行展开{hasCross ? '，↗ 跳转客户会话' : ''}
         </span>
       </div>
-      {tasks.map((t) => {
+      {visibleTasks.map((t) => {
         const open = isOpen(t);
         const current = isCurrent(t);
         return (
@@ -342,6 +354,14 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
           </div>
         );
       })}
+      {collapsible && (
+        <button
+          className="btn-mini plain task-more"
+          onClick={() => setExpandedAll((v) => !v)}
+        >
+          {expandedAll ? '收起待办' : `还有 ${tasks.length - PREVIEW_COUNT} 件待办`}
+        </button>
+      )}
       {status && <div className="status">{status}</div>}
     </section>
   );
