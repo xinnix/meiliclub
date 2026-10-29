@@ -50,7 +50,7 @@ export default function PersonaSection() {
               </span>
               <h3 className="mt-4 text-xl font-medium leading-snug text-ink">{p.claim}</h3>
               <p className="mt-3 mb-6 text-sm leading-relaxed text-ink-muted">{p.body}</p>
-              <p className="mt-auto flex items-start gap-2 border-t border-canvas-border pt-4 text-xs leading-relaxed text-ink-muted">
+              <p className="mt-auto flex min-h-[3.5rem] items-start gap-2 border-t border-canvas-border pt-4 text-xs leading-relaxed text-ink-muted">
                 <span className="shrink-0 rounded-full bg-canvas-deep px-2.5 py-0.5 font-mono text-[11px] tracking-wider">
                   过去
                 </span>
@@ -64,8 +64,7 @@ export default function PersonaSection() {
         <Reveal className="mt-6">
           <div className="rounded-2xl border border-accent/20 bg-canvas-card px-7 py-6 text-center shadow-card sm:px-10">
             <p className="text-sm leading-relaxed text-ink-soft sm:text-base">
-              让三个角度同时成立的，是中间那层{' '}
-              <strong className="font-medium text-ink">AI 调度</strong>。
+              三个角度，同一层 <strong className="font-medium text-ink">AI 调度</strong>。
             </p>
             <p className="mt-2 text-sm font-medium text-accent sm:text-base">
               AI 负责记忆与判断，人负责确认与裁量。
