@@ -1,45 +1,13 @@
-import { useState } from 'react';
-import { Tabs } from 'antd';
-import { BarChartOutlined, DashboardOutlined } from '@ant-design/icons';
-import { CopilotPage } from '../suggestions/CopilotPage';
 import { CopilotAnalyticsPage } from '../analytics/CopilotAnalyticsPage';
 
 /**
- * Copilot 报表页（P2 合并）：策略效果 + 采纳率报表两个 Tab。
+ * Copilot 报表页（2026-10-29 起单一视图）。
  *
- * 原来 `/copilot`（策略效果）与 `/copilot-analytics`（采纳率趋势）是两个菜单项，
- * 但数据源同属 dashboard 的 SendEvent 聚合，一个看「哪个策略有效」、
- * 一个看「趋势和按销售细分」，是同一件事的两个切面。合并后统一挂 copilot:read。
+ * 沿革：原 /copilot（策略效果）与 /copilot-analytics（采纳率趋势）两个菜单项先合并为
+ * 双 Tab 页；侧边栏两 Tab 改版后评估维度从 A/B/C 策略切换为来源（AI 话术/任务跟进/卡片），
+ * 聚合单源到 getCopilotAnalytics，两 Tab 内容不再有分野，直接渲染采纳率报表
+ * （汇总卡 + 趋势 + 按来源/风格/销售细分 + 发送流水）。
  */
 export function CopilotReportPage() {
-  const [tab, setTab] = useState('effects');
-
-  return (
-    <Tabs
-      activeKey={tab}
-      onChange={setTab}
-      items={[
-        {
-          key: 'effects',
-          label: (
-            <span>
-              <BarChartOutlined style={{ marginRight: 6 }} />
-              策略效果
-            </span>
-          ),
-          children: <CopilotPage />,
-        },
-        {
-          key: 'analytics',
-          label: (
-            <span>
-              <DashboardOutlined style={{ marginRight: 6 }} />
-              采纳率趋势
-            </span>
-          ),
-          children: <CopilotAnalyticsPage />,
-        },
-      ]}
-    />
-  );
+  return <CopilotAnalyticsPage />;
 }

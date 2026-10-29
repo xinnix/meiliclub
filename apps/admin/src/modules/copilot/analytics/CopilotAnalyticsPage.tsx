@@ -1,4 +1,16 @@
-import { Card, Col, Empty, Row, Segmented, Spin, Statistic, Table, Typography } from 'antd';
+import {
+  Card,
+  Col,
+  Empty,
+  Row,
+  Segmented,
+  Spin,
+  Statistic,
+  Table,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import {
@@ -8,35 +20,54 @@ import {
   Legend,
   Line,
   ResponsiveContainer,
-  Tooltip,
+  Tooltip as RTooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
-const { Title, Text } = Typography;
+const { Title, Text, Paragraph } = Typography;
 
 type RangeDay = 7 | 14 | 30;
 
-/** 策略中文标签（与 dashboard.getStrategyStats 口径一致） */
+/** AI 话术风格标签（COPILOT 来源子维度，仅风格细分表使用） */
 const STRATEGY_LABELS: Record<string, string> = {
   A_RATIONAL: 'A 理性科普',
   B_EMOTIONAL: 'B 感性逼单',
   C_UPSELL: 'C 搭售升级',
 };
 
+/** 来源维度标签与配色（2026-10-29 两 Tab 改版后的看板主维度） */
+const SOURCE_META: Record<string, { label: string; color: string }> = {
+  COPILOT: { label: 'AI 话术', color: 'blue' },
+  TASK: { label: '任务跟进', color: 'purple' },
+  PRODUCT_CARD: { label: '产品卡片', color: 'cyan' },
+  COUPON_CARD: { label: '兑换卡', color: 'orange' },
+};
+const sourceLabel = (s: string | null) => (s ? (SOURCE_META[s]?.label ?? s) : '改版前（未分类）');
+
 const fmtInt = (n: number | null | undefined) => (n == null ? '-' : n.toLocaleString('zh-CN'));
 const fmtRate = (n: number | null | undefined) =>
   n == null ? '-' : `${((n ?? 0) * 100).toFixed(1)}%`;
 
+interface SendEventRecord {
+  id: string;
+  source: string | null;
+  strategy: string | null;
+  msgType: string;
+  adopted: boolean;
+  contentSnapshot?: string | null;
+  memberUserId: string;
+  sentAt: string;
+}
+
 /**
- * 北极星采纳率报表（backlog 缺口包 #4）。
+ * 采纳率报表（北极星，/copilot「采纳率」页签内容）。
  *
- * 口径（2026-10-24 拍板：动作口径）：
- * - 分母 = SendEvent 动作总数（发送 + 复制事件）。mvp.md 原始公式「(复制+发送)/生成建议总数」
- *   的分母「生成」动作目前不落库，精确口径待生成事件落库后另行切换（见 prd-implementation-status.md）。
- * - 强采纳率 = 发送(adopted=true)/全部动作（与工作台北极星卡同口径）；复制占比 = 复制/全部动作。
- * - 因此 mvp.md 的「≥40%」目标线不适用于本页比率（不同源），仅作方向参考，不画目标线。
+ * 口径（2026-10-29 拍板：来源分层）：
+ * - 话术采纳率（北极星）=（AI 话术+任务跟进的发送）/（两者动作总数），PRD「≥40%」目标线适用；
+ * - 总体采纳率 = 全来源发送 / 全部动作（含卡片，大盘观察）；
+ * - 卡片（产品/兑换卡）只有发送路径，cardSent 只看量不展示比率（动作口径下恒 100%，属口径陷阱）。
  */
 export function CopilotAnalyticsPage() {
   const [days, setDays] = useState<RangeDay>(30);
@@ -48,13 +79,19 @@ export function CopilotAnalyticsPage() {
     refetchInterval: 60_000,
   });
 
+  const events = useQuery({
+    queryKey: ['sendEvents'],
+    queryFn: () => trpc.dashboard.listSendEvents.query({ pageSize: 50 }),
+  });
+
   const chartData = useMemo(
     () =>
       (report.data?.trend || []).map((d: any) => ({
         day: d.day.slice(5),
         发送: d.sent,
         复制: d.copied,
-        强采纳率: Math.round(d.strongRate * 1000) / 10,
+        话术采纳率: Math.round(d.textStrongRate * 1000) / 10,
+        总体采纳率: Math.round(d.strongRate * 1000) / 10,
       })),
     [report.data],
   );
@@ -68,8 +105,8 @@ export function CopilotAnalyticsPage() {
         采纳率报表
       </Title>
       <Text type="secondary">
-        口径说明：分母为侧边栏动作总数（发送 + 复制），强采纳 = 企微 sendChatMessage 成功上报，
-        复制视为弱采纳。mvp.md 原始口径「(复制+发送)/生成建议总数」待生成动作落库后启用。
+        口径说明：话术采纳率（北极星）=（AI 话术 + 任务跟进的发送）/ 两者动作总数，目标 ≥40%；
+        总体采纳率含卡片动作；卡片只有发送路径，只看量不计算比率。
       </Text>
 
       <Spin spinning={report.isLoading}>
@@ -88,22 +125,34 @@ export function CopilotAnalyticsPage() {
         <Row gutter={16}>
           <Col span={4}>
             <Card size="small">
-              <Statistic title="动作总数" value={fmtInt(summary?.actions)} />
+              <Statistic
+                title={
+                  <Tooltip title="（AI 话术 + 任务跟进的发送）/ 两者动作总数，PRD 北极星口径">
+                    <span>话术采纳率（北极星）</span>
+                  </Tooltip>
+                }
+                value={fmtRate(summary?.textStrongRate)}
+                suffix={
+                  <Tag color={summary && summary.textStrongRate >= 0.4 ? 'green' : 'orange'}>
+                    目标 ≥40%
+                  </Tag>
+                }
+              />
             </Card>
           </Col>
           <Col span={4}>
             <Card size="small">
-              <Statistic title="发送（强采纳）" value={fmtInt(summary?.sent)} />
+              <Statistic title="总体采纳率" value={fmtRate(summary?.strongRate)} />
             </Card>
           </Col>
           <Col span={4}>
             <Card size="small">
-              <Statistic title="复制（弱采纳）" value={fmtInt(summary?.copied)} />
+              <Statistic title="话术动作" value={fmtInt(summary?.textActions)} />
             </Card>
           </Col>
           <Col span={4}>
             <Card size="small">
-              <Statistic title="强采纳率" value={fmtRate(summary?.strongRate)} />
+              <Statistic title="卡片发送" value={fmtInt(summary?.cardSent)} />
             </Card>
           </Col>
           <Col span={4}>
@@ -118,7 +167,7 @@ export function CopilotAnalyticsPage() {
           </Col>
         </Row>
 
-        <Card title="动作与强采纳率趋势" style={{ marginTop: 16 }}>
+        <Card title="动作与采纳率趋势" style={{ marginTop: 16 }}>
           {chartData.length === 0 ? (
             <Empty description="暂无数据（侧边栏发送/复制上报后逐日累积）" />
           ) : (
@@ -134,7 +183,7 @@ export function CopilotAnalyticsPage() {
                   tick={{ fontSize: 12 }}
                   tickFormatter={(v: number) => `${v}%`}
                 />
-                <Tooltip />
+                <RTooltip />
                 <Legend />
                 <Bar
                   yAxisId="count"
@@ -153,14 +202,93 @@ export function CopilotAnalyticsPage() {
                 <Line
                   yAxisId="rate"
                   type="monotone"
-                  dataKey="强采纳率"
+                  dataKey="话术采纳率"
                   stroke="#fa8c16"
                   strokeWidth={2}
                   dot={false}
                 />
+                <Line
+                  yAxisId="rate"
+                  type="monotone"
+                  dataKey="总体采纳率"
+                  stroke="#fa8c16"
+                  strokeWidth={1.5}
+                  strokeDasharray="4 4"
+                  dot={false}
+                  legendType="plainline"
+                />
               </ComposedChart>
             </ResponsiveContainer>
           )}
+        </Card>
+
+        <Card title="按来源细分" style={{ marginTop: 16 }}>
+          <Table
+            size="small"
+            rowKey={(r: any) => r.source ?? '_none'}
+            dataSource={report.data?.bySource || []}
+            pagination={false}
+            columns={[
+              {
+                title: '来源',
+                dataIndex: 'source',
+                render: (v: string | null) => {
+                  const meta = v ? SOURCE_META[v] : undefined;
+                  return meta ? (
+                    <Tag color={meta.color}>{meta.label}</Tag>
+                  ) : (
+                    <Text type="secondary">{sourceLabel(v)}</Text>
+                  );
+                },
+              },
+              { title: '动作', dataIndex: 'actions', width: 90, align: 'right', render: fmtInt },
+              { title: '发送', dataIndex: 'sent', width: 90, align: 'right', render: fmtInt },
+              { title: '复制', dataIndex: 'copied', width: 90, align: 'right', render: fmtInt },
+              {
+                title: '采纳率',
+                dataIndex: 'strongRate',
+                width: 100,
+                align: 'right',
+                render: (v: number, r: any) =>
+                  r.source === 'PRODUCT_CARD' || r.source === 'COUPON_CARD' ? (
+                    <Tooltip title="卡片只有发送动作，比率恒为 100%，不作评估">
+                      <Text type="secondary">—</Text>
+                    </Tooltip>
+                  ) : (
+                    fmtRate(v)
+                  ),
+              },
+            ]}
+            locale={{ emptyText: <Empty description="暂无数据" /> }}
+          />
+        </Card>
+
+        <Card title="AI 话术风格细分（仅 AI 话术来源）" style={{ marginTop: 16 }}>
+          <Table
+            size="small"
+            rowKey={(r: any) => r.strategy ?? '_none'}
+            dataSource={report.data?.byCopilotStyle || []}
+            pagination={false}
+            columns={[
+              {
+                title: '风格',
+                dataIndex: 'strategy',
+                render: (v: string | null) =>
+                  v ? (STRATEGY_LABELS[v] ?? v) : <Text type="secondary">未识别</Text>,
+              },
+              { title: '动作', dataIndex: 'actions', width: 90, align: 'right', render: fmtInt },
+              { title: '发送', dataIndex: 'sent', width: 90, align: 'right', render: fmtInt },
+              { title: '复制', dataIndex: 'copied', width: 90, align: 'right', render: fmtInt },
+              {
+                title: '采纳率',
+                dataIndex: 'strongRate',
+                width: 100,
+                align: 'right',
+                render: fmtRate,
+              },
+            ]}
+            locale={{ emptyText: <Empty description="暂无数据" /> }}
+          />
         </Card>
 
         <Card title="按销售细分" style={{ marginTop: 16 }}>
@@ -182,19 +310,25 @@ export function CopilotAnalyticsPage() {
                 width: 160,
                 render: (v: string) => new Date(v).toLocaleString('zh-CN'),
               },
-              { title: '动作', dataIndex: 'actions', width: 90, align: 'right', render: fmtInt },
-              { title: '发送', dataIndex: 'sent', width: 90, align: 'right', render: fmtInt },
-              { title: '复制', dataIndex: 'copied', width: 90, align: 'right', render: fmtInt },
+              { title: '动作', dataIndex: 'actions', width: 80, align: 'right', render: fmtInt },
               {
-                title: '强采纳率',
-                dataIndex: 'strongRate',
-                width: 100,
+                title: '话术发送',
+                dataIndex: 'textSent',
+                width: 90,
                 align: 'right',
-                render: fmtRate,
+                render: fmtInt,
+              },
+              { title: '复制', dataIndex: 'copied', width: 80, align: 'right', render: fmtInt },
+              {
+                title: '卡片发送',
+                dataIndex: 'cardSent',
+                width: 90,
+                align: 'right',
+                render: fmtInt,
               },
               {
-                title: '复制占比',
-                dataIndex: 'copyShare',
+                title: '话术采纳率',
+                dataIndex: 'textStrongRate',
                 width: 100,
                 align: 'right',
                 render: fmtRate,
@@ -204,28 +338,70 @@ export function CopilotAnalyticsPage() {
           />
         </Card>
 
-        <Card title="按策略细分" style={{ marginTop: 16, marginBottom: 16 }}>
-          <Table
+        <Card
+          title={`最近发送（${events.data?.total ?? 0} 条累计）`}
+          style={{ marginTop: 16, marginBottom: 16 }}
+        >
+          <Table<SendEventRecord>
             size="small"
-            rowKey={(r: any) => r.strategy ?? '_none'}
-            dataSource={report.data?.byStrategy || []}
-            pagination={false}
+            rowKey="id"
+            dataSource={events.data?.items || []}
+            loading={events.isLoading}
+            pagination={{ pageSize: 10, showTotal: (total) => `共 ${total} 条` }}
             columns={[
+              {
+                title: '时间',
+                dataIndex: 'sentAt',
+                width: 160,
+                render: (v: string) => new Date(v).toLocaleString('zh-CN'),
+              },
+              {
+                title: '来源',
+                dataIndex: 'source',
+                width: 110,
+                render: (v: string | null) => {
+                  const meta = v ? SOURCE_META[v] : undefined;
+                  return meta ? (
+                    <Tag color={meta.color}>{meta.label}</Tag>
+                  ) : (
+                    <Text type="secondary">—</Text>
+                  );
+                },
+              },
               {
                 title: '策略',
                 dataIndex: 'strategy',
+                width: 110,
                 render: (v: string | null) =>
-                  v ? (STRATEGY_LABELS[v] ?? v) : <Text type="secondary">未识别</Text>,
+                  v ? (STRATEGY_LABELS[v] ?? v) : <Text type="secondary">—</Text>,
               },
-              { title: '动作', dataIndex: 'actions', width: 90, align: 'right', render: fmtInt },
-              { title: '发送', dataIndex: 'sent', width: 90, align: 'right', render: fmtInt },
-              { title: '复制', dataIndex: 'copied', width: 90, align: 'right', render: fmtInt },
               {
-                title: '强采纳率',
-                dataIndex: 'strongRate',
-                width: 100,
-                align: 'right',
-                render: fmtRate,
+                title: '类型',
+                dataIndex: 'msgType',
+                width: 90,
+                render: (v: string) => (v === 'miniprogram' ? '小程序卡片' : '文本'),
+              },
+              {
+                title: '采纳',
+                dataIndex: 'adopted',
+                width: 80,
+                render: (v: boolean) =>
+                  v ? <Tag color="success">已发送</Tag> : <Tag color="default">仅复制</Tag>,
+              },
+              {
+                title: '快照',
+                dataIndex: 'contentSnapshot',
+                render: (v: string | null) =>
+                  v ? (
+                    <Paragraph
+                      ellipsis={{ rows: 2, expandable: true, symbol: '展开' }}
+                      style={{ marginBottom: 0 }}
+                    >
+                      {v}
+                    </Paragraph>
+                  ) : (
+                    '-'
+                  ),
               },
             ]}
             locale={{ emptyText: <Empty description="暂无数据" /> }}

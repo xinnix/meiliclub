@@ -29,8 +29,19 @@ const { Text } = Typography;
 
 // —— 单色蓝阶（AntD blue-3..6）：漏斗从浅到深，浅进深出 ——
 const FUNNEL_BAR_COLORS = ['#bae0ff', '#91caff', '#69b1ff', '#1677ff'];
-// —— 策略分布三类（categorical，已过 CVD 校验；cyan 对比度 WARN 以直接文字标注补偿） ——
-const STRATEGY_COLORS = { A: '#1677ff', B: '#13c2c2', C: '#722ed1' };
+// —— 采纳来源四类（categorical，与采纳率报表页 Tag 配色一致；cyan 对比度 WARN 以直接文字标注补偿） ——
+const SOURCE_COLORS: Record<string, string> = {
+  COPILOT: '#1677ff',
+  TASK: '#722ed1',
+  PRODUCT_CARD: '#13c2c2',
+  COUPON_CARD: '#fa8c16',
+};
+const SOURCE_NAMES: Record<string, string> = {
+  COPILOT: 'AI 话术',
+  TASK: '任务跟进',
+  PRODUCT_CARD: '产品卡片',
+  COUPON_CARD: '兑换卡',
+};
 
 const SOURCE_LABELS: Record<string, { text: string; color: string }> = {
   KF_SESSION: { text: 'KF 会话', color: 'blue' },
@@ -350,15 +361,33 @@ function TodoCard({ o, canOrder, canKf }: { o: Overview; canOrder: boolean; canK
 
 const ADOPTION_TARGET = 0.4;
 
-function CopilotCard({ o }: { o: Overview }) {
-  const c = o.copilot;
-  const rate = c.sent30d > 0 ? c.adopted30d / c.sent30d : null;
-  const strategies = [
-    { key: 'A', label: 'A 理性科普', count: c.strategyA, color: STRATEGY_COLORS.A },
-    { key: 'B', label: 'B 感性逼单', count: c.strategyB, color: STRATEGY_COLORS.B },
-    { key: 'C', label: 'C 搭售升级', count: c.strategyC, color: STRATEGY_COLORS.C },
-  ];
-  const segs = strategies.filter((s) => s.count > 0);
+/** dashboard.getCopilotAnalytics 载荷（本卡只用 summary + bySource 的发送计数） */
+interface CopilotReport {
+  summary: {
+    textStrongRate: number;
+    textSent: number;
+    textActions: number;
+    cardSent: number;
+  };
+  bySource: { source: string | null; sent: number }[];
+}
+
+/**
+ * 北极星卡（2026-10-29 口径切换）：大数字 = 话术采纳率（AI 话术+任务跟进，卡片不计入分母），
+ * 数据源从 getOverview 的策略计数切到 getCopilotAnalytics（聚合单源）。
+ */
+function CopilotCard({ report }: { report: CopilotReport | undefined }) {
+  const s = report?.summary;
+  const rate = s && s.textActions > 0 ? s.textStrongRate : null;
+  const sources = (report?.bySource ?? [])
+    .filter((r): r is { source: string; sent: number } => !!r.source && !!SOURCE_NAMES[r.source])
+    .map((r) => ({
+      key: r.source,
+      label: SOURCE_NAMES[r.source],
+      count: r.sent,
+      color: SOURCE_COLORS[r.source],
+    }));
+  const segs = sources.filter((x) => x.count > 0);
 
   return (
     <Card title="AI Copilot 表现" bordered={false}>
@@ -407,12 +436,13 @@ function CopilotCard({ o }: { o: Overview }) {
         />
       </div>
       <Text type="secondary" style={{ fontSize: 12, marginTop: 8, display: 'block' }}>
-        近 30 日采纳 {c.adopted30d}/{c.sent30d} 条 · 累计发送 {c.totalSent} 条
+        近 30 日话术采纳 {s ? `${s.textSent}/${s.textActions}` : '-'} 条 · 卡片发送{' '}
+        {s?.cardSent ?? 0} 次
       </Text>
 
       <div style={{ marginTop: 20 }}>
         <Text type="secondary" style={{ fontSize: 13 }}>
-          采纳策略分布（近 30 日）
+          采纳来源分布（近 30 日，按发送计）
         </Text>
         {segs.length > 0 ? (
           <>
@@ -431,7 +461,7 @@ function CopilotCard({ o }: { o: Overview }) {
               ))}
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 8 }}>
-              {strategies.map((s) => (
+              {sources.map((s) => (
                 <span key={s.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <span
                     style={{
@@ -564,6 +594,14 @@ function DashboardPage() {
     queryFn: () => trpc.dashboard.getOverview.query(todayRange()),
     refetchInterval: 60_000,
   });
+  // 北极星卡数据（getCopilotAnalytics 挂 copilot:read，无权限不查询，卡片显示「—」）
+  const canCopilot = can('copilot:read');
+  const copilotReport = useQuery({
+    queryKey: ['dashboard', 'getCopilotAnalytics', 30],
+    queryFn: () => trpc.dashboard.getCopilotAnalytics.query({ days: 30 }),
+    enabled: canCopilot,
+    refetchInterval: 60_000,
+  });
 
   const reload = () => {
     overview.refetch();
@@ -613,7 +651,7 @@ function DashboardPage() {
             }}
           >
             <TodoCard o={overview.data} canOrder={canOrder} canKf={canKf} />
-            <CopilotCard o={overview.data} />
+            <CopilotCard report={canCopilot ? copilotReport.data : undefined} />
           </div>
           {canOrder && (
             <div style={{ marginTop: 16 }}>
