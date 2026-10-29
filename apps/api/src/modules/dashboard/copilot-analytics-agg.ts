@@ -3,37 +3,57 @@ import { PrismaService } from '../../prisma/prisma.service';
 /**
  * 采纳率报表聚合（纯函数，照 llm-usage-agg.ts 先例）：
  * 拉时间窗内全量 SendEvent 行（单商家量级小，每日数十条）后 JS 透视出
- * 汇总/按日趋势/按销售细分/按策略四块。
+ * 汇总/按日趋势/按来源细分/AI 话术风格细分/按销售细分。
  *
- * 口径（2026-10-24 拍板：动作口径）：
- * - 分母 = SendEvent 动作总数（发送 + 复制事件）。mvp.md 原始公式「(复制+发送)/生成建议总数」
- *   的分母因生成动作不落库而不可得，精确口径待生成事件落库后另行切换。
- * - 强采纳率 strongRate = 发送(adopted=true) / 全部动作（与 dashboard 北极星口径一致）；
- *   复制占比 copyShare = 复制(adopted=false) / 全部动作（弱采纳观察）。
+ * 口径（2026-10-29 拍板：来源分层，替代 2026-10-24 的单一动作口径）：
+ * - SendEvent.source 四类：COPILOT（AI 话术）/ TASK（任务跟进话术）/ PRODUCT_CARD / COUPON_CARD（推荐 Tab 卡片）。
+ *   NULL = 两 Tab 改版前旧数据（迁移已按 strategy/msgType 回填，仅极早期残留）。
+ * - 话术口径（北极星）：分母 = 话术动作总数（话术发送+复制）；
+ *   textStrongRate = 话术发送 / 话术动作，PRD「≥40%」目标线在此口径下成立。
+ * - 总体口径：strongRate = 全来源发送 / 全部动作（大盘观察，含卡片）。
+ * - 卡片只有发送路径（复制弱采纳仅存在于话术），cardSent 只看量不算比率——
+ *   动作口径下卡片比率恒 100%，属口径陷阱，前端对该行/该列不展示比率。
  * - 日桶 UTC+8：与 llm-trace 的 dayBucketUtc8 单源约定一致；SendEvent 无写时 day 列，
  *   此处对查询结果内联同款分桶逻辑（勿跨模块 import，避免拉入 Nest 依赖链）。
  */
 
 export interface CopilotAnalyticsSummary {
-  actions: number;
-  sent: number;
-  copied: number;
-  strongRate: number;
-  copyShare: number;
+  actions: number; // 全来源动作总数
+  sent: number; // 发送（全来源，强采纳）
+  copied: number; // 复制（全来源；仅话术有复制路径）
+  strongRate: number; // 总体采纳率 = sent / actions
+  copyShare: number; // 复制占比 = copied / actions
+  textActions: number; // 话术动作（COPILOT+TASK 的发送+复制）
+  textSent: number; // 话术发送
+  textStrongRate: number; // 话术采纳率（北极星，≥40% 目标线口径）
+  cardSent: number; // 卡片发送量（PRODUCT_CARD+COUPON_CARD，仅观察量）
 }
 
 export interface CopilotAnalyticsTrendPoint extends CopilotAnalyticsSummary {
   day: string;
 }
 
-export interface CopilotAnalyticsMemberRow extends CopilotAnalyticsSummary {
+export interface CopilotAnalyticsMemberRow {
   memberUserId: string;
   name: string;
   lastActiveAt: string;
+  actions: number; // 全来源动作
+  textSent: number; // 话术发送
+  copied: number;
+  cardSent: number;
+  textStrongRate: number; // 话术口径（与北极星一致，不混卡片）
 }
 
-export interface CopilotAnalyticsStrategyRow {
-  strategy: string | null; // null = 上报未带/不在白名单，前端展示「未识别」
+export interface CopilotAnalyticsSourceRow {
+  source: string | null; // null = 改版前未分类残留，前端展示「改版前」
+  actions: number;
+  sent: number;
+  copied: number;
+  strongRate: number; // 卡片行恒 1（仅发送路径），前端不展示
+}
+
+export interface CopilotAnalyticsStyleRow {
+  strategy: string | null; // null = 上报未带/不在白名单，前端展示「未识别」；仅统计 COPILOT 来源
   actions: number;
   sent: number;
   copied: number;
@@ -45,8 +65,9 @@ export interface CopilotAnalytics {
   until: string;
   summary: CopilotAnalyticsSummary;
   trend: CopilotAnalyticsTrendPoint[];
+  bySource: CopilotAnalyticsSourceRow[];
+  byCopilotStyle: CopilotAnalyticsStyleRow[];
   byMember: CopilotAnalyticsMemberRow[];
-  byStrategy: CopilotAnalyticsStrategyRow[];
 }
 
 /** UTC+8 日桶（YYYY-MM-DD）；同 llm-trace.service 的 dayBucketUtc8 */
@@ -67,8 +88,28 @@ function dayRangeUtc8(from: Date, to: Date): string[] {
 
 const rate = (part: number, total: number) => (total > 0 ? part / total : 0);
 
-type Counter = { sent: number; copied: number };
-const bump = (c: Counter, isSent: boolean) => (isSent ? c.sent++ : c.copied++);
+/** 基础计数：sent/copied 之外单列 cardSent（卡片只有发送），供话术口径剥离卡片 */
+type Counter = { sent: number; copied: number; cardSent: number };
+const EMPTY: Counter = { sent: 0, copied: 0, cardSent: 0 };
+const isCardSource = (source: string | null) =>
+  source === 'PRODUCT_CARD' || source === 'COUPON_CARD';
+
+/** 从混合来源计数拆出话术口径（复制仅存在于话术：textActions = textSent + copied） */
+function withTextRate(c: Counter): CopilotAnalyticsSummary {
+  const textSent = c.sent - c.cardSent;
+  const textActions = textSent + c.copied;
+  return {
+    actions: c.sent + c.copied,
+    sent: c.sent,
+    copied: c.copied,
+    strongRate: rate(c.sent, c.sent + c.copied),
+    copyShare: rate(c.copied, c.sent + c.copied),
+    textActions,
+    textSent,
+    textStrongRate: rate(textSent, textActions),
+    cardSent: c.cardSent,
+  };
+}
 
 export async function computeCopilotAnalytics(
   prisma: PrismaService,
@@ -80,37 +121,53 @@ export async function computeCopilotAnalytics(
 
   const events = await prisma.sendEvent.findMany({
     where: { sentAt: { gte: since } },
-    select: { memberUserId: true, strategy: true, adopted: true, sentAt: true },
+    select: { memberUserId: true, source: true, strategy: true, adopted: true, sentAt: true },
     orderBy: { sentAt: 'asc' },
   });
 
-  const summary: Counter = { sent: 0, copied: 0 };
+  const total: Counter = { ...EMPTY };
   const byDay = new Map<string, Counter>();
   const byMember = new Map<string, Counter & { lastActiveAt: Date }>();
-  const byStrategy = new Map<string, Counter>();
+  const bySource = new Map<string, Counter>();
+  const byStyle = new Map<string, Counter>();
+
+  const counterOf = <T>(map: Map<string, T>, key: string, make: () => T): T => {
+    let v = map.get(key);
+    if (!v) {
+      v = make();
+      map.set(key, v);
+    }
+    return v;
+  };
 
   for (const e of events) {
     const isSent = e.adopted; // adopted=true 发送（强采纳）；false 复制（弱采纳）
-    bump(summary, isSent);
+    const source = (e.source as string | null) ?? null;
+    const card = isCardSource(source);
 
-    const day = dayBucketUtc8(e.sentAt);
-    const d = byDay.get(day) ?? { sent: 0, copied: 0 };
-    bump(d, isSent);
-    byDay.set(day, d);
-
-    const m = byMember.get(e.memberUserId) ?? {
-      sent: 0,
-      copied: 0,
-      lastActiveAt: e.sentAt,
+    const bump = (c: Counter) => {
+      if (isSent) c.sent++;
+      else c.copied++;
+      if (card) c.cardSent++;
     };
-    bump(m, isSent);
-    m.lastActiveAt = e.sentAt; // 行按 sentAt 升序，末次覆盖即最近活跃
-    byMember.set(e.memberUserId, m);
 
-    const sKey = e.strategy ?? '_none';
-    const s = byStrategy.get(sKey) ?? { sent: 0, copied: 0 };
-    bump(s, isSent);
-    byStrategy.set(sKey, s);
+    bump(total);
+    bump(counterOf(byDay, dayBucketUtc8(e.sentAt), () => ({ ...EMPTY })));
+
+    // 行按 sentAt 升序，末次覆盖即最近活跃
+    const m = counterOf(byMember, e.memberUserId, () => ({
+      ...EMPTY,
+      lastActiveAt: e.sentAt,
+    }));
+    bump(m);
+    m.lastActiveAt = e.sentAt;
+
+    bump(counterOf(bySource, source ?? '_none', () => ({ ...EMPTY })));
+
+    // 风格子维度只统计 AI 话术来源（TASK 话术无 strategy，不混入）
+    if (source === 'COPILOT') {
+      bump(counterOf(byStyle, e.strategy ?? '_none', () => ({ ...EMPTY })));
+    }
   }
 
   // 销售姓名解析：SendEvent.memberUserId（企微 userid，无外键）→ Employee.wecomUserid
@@ -123,38 +180,43 @@ export async function computeCopilotAnalytics(
     : [];
   const nameMap = new Map(employees.map((e) => [e.wecomUserid, e.name]));
 
-  const toSummary = (c: Counter): CopilotAnalyticsSummary => ({
-    actions: c.sent + c.copied,
-    sent: c.sent,
-    copied: c.copied,
-    strongRate: rate(c.sent, c.sent + c.copied),
-    copyShare: rate(c.copied, c.sent + c.copied),
-  });
-
   return {
     since: since.toISOString(),
     until: until.toISOString(),
-    summary: toSummary(summary),
-    trend: dayRangeUtc8(since, until).map((day) => {
-      const c = byDay.get(day) ?? { sent: 0, copied: 0 };
-      return { day, ...toSummary(c) };
-    }),
+    summary: withTextRate(total),
+    trend: dayRangeUtc8(since, until).map((day) => ({
+      day,
+      ...withTextRate(byDay.get(day) ?? EMPTY),
+    })),
+    bySource: [...bySource.entries()]
+      .map(([key, c]) => ({
+        source: key === '_none' ? null : key,
+        actions: c.sent + c.copied,
+        sent: c.sent,
+        copied: c.copied,
+        strongRate: rate(c.sent, c.sent + c.copied), // 卡片行恒 1，前端不展示
+      }))
+      .sort((a, b) => b.actions - a.actions),
+    byCopilotStyle: [...byStyle.entries()]
+      .map(([key, c]) => ({
+        strategy: key === '_none' ? null : key,
+        actions: c.sent + c.copied,
+        sent: c.sent,
+        copied: c.copied,
+        strongRate: rate(c.sent, c.sent + c.copied),
+      }))
+      .sort((a, b) => b.actions - a.actions),
     byMember: memberIds
       .map((id) => {
         const m = byMember.get(id)!;
+        const { lastActiveAt, ...c } = m;
         return {
           memberUserId: id,
           name: nameMap.get(id) ?? id, // 无 Employee 档案时回退显示企微 userid
-          lastActiveAt: m.lastActiveAt.toISOString(),
-          ...toSummary(m),
+          lastActiveAt: lastActiveAt.toISOString(),
+          ...withTextRate(c), // actions/sent/copied/copyShare/cardSent + strongRate 话术口径
         };
       })
-      .sort((a, b) => b.actions - a.actions),
-    byStrategy: [...byStrategy.entries()]
-      .map(([key, c]) => ({
-        strategy: key === '_none' ? null : key,
-        ...toSummary(c),
-      }))
       .sort((a, b) => b.actions - a.actions),
   };
 }

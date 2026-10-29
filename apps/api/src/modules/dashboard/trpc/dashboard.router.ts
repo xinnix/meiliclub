@@ -37,49 +37,8 @@ export const dashboardRouter = router({
   }),
 
   /**
-   * 推荐话术策略效果（admin「推荐话术」页）。
-   * 滚动 30 日按策略聚合发送/采纳数与采纳率（与 getOverview 的北极星口径一致：
-   * 强采纳 = sendChatMessage 成功上报）。
-   */
-  getStrategyStats: permissionProcedure('copilot', 'read').query(async ({ ctx }) => {
-    const since30d = new Date(Date.now() - 30 * 24 * 3600 * 1000);
-
-    const [sentGroups, adoptedGroups] = await Promise.all([
-      ctx.prisma.sendEvent.groupBy({
-        by: ['strategy'],
-        _count: { _all: true },
-        where: { sentAt: { gte: since30d } },
-      }),
-      ctx.prisma.sendEvent.groupBy({
-        by: ['strategy'],
-        _count: { _all: true },
-        where: { sentAt: { gte: since30d }, adopted: true },
-      }),
-    ]);
-
-    const countBy = (groups: { strategy: string | null; _count: { _all: number } }[], s: string) =>
-      groups.find((g) => g.strategy === s)?._count._all ?? 0;
-
-    const strategies = (
-      [
-        ['A_RATIONAL', 'A 理性科普'],
-        ['B_EMOTIONAL', 'B 感性逼单'],
-        ['C_UPSELL', 'C 搭售升级'],
-      ] as const
-    ).map(([key, label]) => {
-      const sent = countBy(sentGroups, key);
-      const adopted = countBy(adoptedGroups, key);
-      return { key, label, sent, adopted, rate: sent > 0 ? adopted / sent : 0 };
-    });
-
-    const sent = strategies.reduce((sum, s) => sum + s.sent, 0);
-    const adopted = strategies.reduce((sum, s) => sum + s.adopted, 0);
-    return { summary: { sent, adopted, rate: sent > 0 ? adopted / sent : 0 }, strategies };
-  }),
-
-  /**
    * 采纳率报表（北极星，admin「采纳率报表」页）。
-   * 动作口径（分母 = SendEvent 全部动作，含复制弱采纳），详见 copilot-analytics-agg.ts 头注释。
+   * 来源分层口径（话术北极星 / 总体 / 卡片只看量），详见 copilot-analytics-agg.ts 头注释。
    * 按销售细分含员工维度数据，挂独立权限点（对齐 llmusage 先例），不给无权限者看。
    */
   getCopilotAnalytics: permissionProcedure('copilot', 'read')
@@ -110,6 +69,7 @@ export const dashboardRouter = router({
           take: pageSize,
           select: {
             id: true,
+            source: true,
             strategy: true,
             msgType: true,
             adopted: true,
