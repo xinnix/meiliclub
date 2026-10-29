@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:tunnel": "SIDEBAR_TUNNEL=1 vite",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

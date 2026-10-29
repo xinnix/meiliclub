@@ -10,7 +10,8 @@ interface Props {
 
 /**
  * AI 转人工交接卡（TaskPanel 与交接深链页 HandoffPage 共享）：
- * 分类标签（OWNER/SKILLS/DEFAULT，转接路由显性化）+ 五字段摘要（无摘要降级升级原因）
+ * 分类标签（OWNER/SKILLS/DEFAULT，转接路由显性化）+ 五字段键值摘要（无摘要降级升级原因）。
+ * kv 键值化：label 灰小字 + 值墨字，可扫读（v2 设计语言）。
  */
 export default function EscalationCard({ task, actions }: Props) {
   const s = task.summary;
@@ -25,15 +26,45 @@ export default function EscalationCard({ task, actions }: Props) {
         </div>
       )}
       {s ? (
-        <div className="task-body">
-          {s.customerDemand && <div>诉求：{s.customerDemand}</div>}
-          {s.aiAnswered && <div>AI 已答：{s.aiAnswered}</div>}
-          {s.emotion && <div>情绪：{s.emotion}</div>}
-          {s.suggestedAction && <div>建议：{s.suggestedAction}</div>}
-          {s.keyMemory?.length > 0 && <div>记忆：{s.keyMemory.join('；')}</div>}
+        <div className="esc-kv">
+          {s.customerDemand && (
+            <div className="kv">
+              <b>诉求</b>
+              <span>{s.customerDemand}</span>
+            </div>
+          )}
+          {s.aiAnswered && (
+            <div className="kv">
+              <b>AI 已答</b>
+              <span>{s.aiAnswered}</span>
+            </div>
+          )}
+          {s.emotion && (
+            <div className="kv">
+              <b>情绪</b>
+              <span>{s.emotion}</span>
+            </div>
+          )}
+          {s.suggestedAction && (
+            <div className="kv">
+              <b>建议</b>
+              <span>{s.suggestedAction}</span>
+            </div>
+          )}
+          {s.keyMemory?.length > 0 && (
+            <div className="kv">
+              <b>记忆</b>
+              <span>{s.keyMemory.join('；')}</span>
+            </div>
+          )}
         </div>
       ) : (
-        task.escalationReason && <div className="task-body">升级原因：{task.escalationReason}</div>
+        task.escalationReason && (
+          <div className="kv">
+            <b>原因</b>
+            <span>{task.escalationReason}</span>
+          </div>
+        )
       )}
       {actions}
     </>

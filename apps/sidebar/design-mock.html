@@ -1,0 +1,2291 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>如故 Remo · 企微侧边栏设计 Mock</title>
+<!--
+  ════════════════════════════════════════════════════════════════
+  企微侧边栏静态设计 Mock（单文件，双击即开，无需 dev server）
+
+  · 第一个 <style> = apps/sidebar/src/styles/main.css 全量镜像
+    （token 体系 --brand/--primary/--c-* 与线上一致，改这里 = 改设计）
+  · 第二个 <style> = 本 mock 专属（工作台框架 + React 条件渲染的 display 规则）
+  · 数据为静态假数据（王艳画像），直接改 HTML 文本即可
+  · 可交互：主 Tab / 风格滑杆+假流式生成 / 粘贴框联动 /
+    画像↔记忆卡内 Tab / 记忆行展开 / 管理模式 / 折叠卡 / 订单详情 / 标签展开
+  ════════════════════════════════════════════════════════════════
+-->
+<style>
+/* ============================================================
+   如故 Remo Copilot · 企微侧边栏全局样式
+   规范：
+   - 品牌色板唯一来源 = logo 渐变 #45A6FF → #0064D2（深端做主交互色）
+   - 容器两种：白卡 .section（默认）/ 暖橙 .task-card（仅待办任务）
+   - 按钮四态：.primary / 默认 / .mini / .link
+   - 标签一律「低饱和浅底 + 深字」色板（--c-*），禁止内联硬编码色
+   ============================================================ */
+
+:root {
+  /* 品牌色（logo 渐变两端 + 渐变本身） */
+  --brand-light: #45a6ff;
+  --brand-dark: #0064d2;
+  --brand-grad: linear-gradient(135deg, #45a6ff, #0064d2);
+
+  /* 主交互色：链接 / 主按钮 / Tab 激活 / 强调 */
+  --primary: var(--brand-dark);
+  --primary-strong: #004fa8;
+  --primary-weak: rgba(0, 100, 210, 0.08);
+  --primary-line: rgba(0, 100, 210, 0.24);
+
+  /* 中性灰阶（唯一一套） */
+  --bg: #f5f6f8;
+  --card: #ffffff;
+  --text: #1f2329;
+  --text-sub: #8a9099;
+  --border: #eceef1;
+
+  /* 语义色（各只保留一个） */
+  --danger: #e5484d;
+  --danger-weak: #fdecec;
+  --accent: #e8935c; /* 待办任务暖橙 */
+  --accent-weak: rgba(232, 147, 92, 0.1);
+  --accent-line: rgba(232, 147, 92, 0.45);
+  --accent-text: #9a6a1d;
+
+  /* 低饱和标签色板：浅底 + 深字，同一饱和度规则 */
+  --c-blue-bg: #eaf2fc;
+  --c-blue-text: #0064d2;
+  --c-teal-bg: #e7f5f2;
+  --c-teal-text: #0e7c6b;
+  --c-violet-bg: #f0edfb;
+  --c-violet-text: #6350b8;
+  --c-amber-bg: #fcf3e3;
+  --c-amber-text: #9a6a1d;
+  --c-green-bg: #edf7ee;
+  --c-green-text: #2e7d4f;
+  --c-gray-bg: #f1f2f4;
+  --c-gray-text: #6b7280;
+  --c-red-bg: #fdecec;
+  --c-red-text: #c93a3e;
+
+  /* 布局 token：屏幕左右唯一边距 / 卡片间距 / 卡片圆角 */
+  --pad-x: 16px;
+  --gap: 10px;
+  --radius: 10px;
+  --radius-sm: 8px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+#root {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100vh;
+}
+
+button {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+button.primary:not(:disabled):active {
+  background: var(--primary-strong);
+}
+button.link {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  padding: 0;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* 按压反馈：所有可点元素按下时有缩放响应 */
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--primary-line);
+  outline-offset: 1px;
+}
+
+/* 图标按钮（次级动作，如退出登录） */
+.icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  padding: 6px;
+  border-radius: 8px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.icon-btn:active {
+  background: var(--bg);
+}
+
+/* ── 登录 / 错误 / 加载 ──────────────────────────────── */
+
+.login-wrap,
+.center {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.login-wrap h1 {
+  font-size: 20px;
+}
+.sub {
+  color: var(--text-sub);
+  font-size: 13px;
+  max-width: 260px;
+}
+.loading {
+  color: var(--text-sub);
+  gap: 8px;
+}
+/* ── 骨架屏（加载态）：贴近面板首屏布局，shimmer 微光 ── */
+/* wrap 撑满视口：骨架 flex:1 占主体，底部状态条贴屏底 */
+.sk-wrap {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.skeleton {
+  flex: 1;
+  padding: 12px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.skel {
+  background: linear-gradient(90deg, var(--border) 25%, #f8f9fa 50%, var(--border) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s linear infinite;
+  border-radius: 6px;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.skel-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.sk-quickbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.sk-rows {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sk-line {
+  height: 12px;
+}
+.sk-tags {
+  display: flex;
+  gap: 6px;
+  padding: 0 2px;
+}
+.sk-chip {
+  width: 52px;
+  height: 20px;
+  border-radius: 10px;
+}
+.sk-tabs {
+  display: flex;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.sk-tab {
+  flex: 1;
+  height: 14px;
+  margin: 12px 18%;
+  border-radius: 6px;
+}
+.sk-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* 底部状态条：loading 文案 + 弱化阶段行，贴在骨架屏底部 */
+.sk-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 24px 28px;
+}
+.sk-status-text {
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.sk-dots {
+  display: flex;
+  gap: 4px;
+}
+.sk-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-sub);
+  animation: sk-bounce 1.2s infinite ease-in-out;
+}
+.sk-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.sk-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes sk-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+/* 骨架收尾卡：flex 撑满剩余高度，骨架铺满整屏 */
+.sk-card.grow {
+  flex: 1;
+  min-height: 160px;
+}
+.diag {
+  font-size: 12px;
+  color: var(--text-sub);
+  max-width: 90%;
+  word-break: break-all;
+}
+/* 诊断弱化态：正常加载路径只留一行极淡的阶段字，不抢注意力 */
+.diag-subtle {
+  font-size: 10px;
+  opacity: 0.5;
+  max-width: 90%;
+  word-break: break-all;
+}
+.error-text {
+  color: var(--danger);
+}
+
+/* ── 客户速览条（一级：这人是谁，3 秒内看清） ────────── */
+
+.quickbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding: 14px var(--pad-x) 10px;
+}
+.quickbar-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--brand-grad);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.quickbar .meta {
+  flex: 1;
+  min-width: 0;
+}
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.name-row .name {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.intent-badge {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.intent-UNKNOWN,
+.intent-LOW {
+  background: var(--c-gray-bg);
+  color: var(--c-gray-text);
+}
+.intent-MEDIUM {
+  background: var(--c-blue-bg);
+  color: var(--c-blue-text);
+}
+.intent-HIGH {
+  background: var(--c-amber-bg);
+  color: var(--c-amber-text);
+}
+.intent-CLOSING {
+  background: var(--c-red-bg);
+  color: var(--c-red-text);
+}
+.quick-line {
+  font-size: 12px;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+/* 标签 chips：默认 3 个 +「+N」展开（二级） */
+.quick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tag {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: none;
+}
+button.tag {
+  cursor: pointer;
+}
+.tag-behavior,
+.tag-BEHAVIOR {
+  background: var(--c-blue-bg);
+  color: var(--c-blue-text);
+}
+.tag-channel,
+.tag-CHANNEL {
+  background: var(--c-violet-bg);
+  color: var(--c-violet-text);
+}
+.tag-livecode,
+.tag-LIVECODE {
+  background: var(--c-green-bg);
+  color: var(--c-green-text);
+}
+.tag-more {
+  background: var(--c-gray-bg);
+  color: var(--c-gray-text);
+}
+.tag-locked {
+  background: var(--c-green-bg);
+  color: var(--c-green-text);
+}
+
+/* ── Tab 导航（客户/推荐） ───────────────────────────── */
+
+.panel {
+  padding-bottom: 32px;
+}
+.tab-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.tab-item {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 11px 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 14px;
+  position: relative;
+}
+.tab-item svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.tab-item + .tab-item {
+  border-left: 1px solid var(--border);
+}
+.tab-item.active {
+  color: var(--primary);
+  font-weight: 600;
+}
+.tab-item.active::after {
+  content: '';
+  position: absolute;
+  left: 30%;
+  right: 30%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--brand-grad);
+}
+.tab-badge {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 2px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  vertical-align: 1px;
+}
+.tab-page.hidden {
+  display: none;
+}
+
+/* ── 白卡容器 + 折叠组（二级收纳） ───────────────────── */
+
+.section {
+  background: var(--card);
+  margin: var(--gap) var(--pad-x);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+.section h3 {
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.section-title-row h3 {
+  margin-bottom: 0;
+}
+
+.collapse-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+}
+.collapse-head svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-sub);
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+.collapse.open .collapse-head svg {
+  transform: rotate(90deg);
+  color: var(--primary);
+}
+.collapse-extra {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-sub);
+}
+.collapse-body {
+  margin-top: 10px;
+}
+
+/* 画像正文：默认限高 4 行，可展开 */
+.clampable {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.clampable.open {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.clamp-toggle {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.summary-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.summary-body {
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+
+/* ── 待跟进任务卡（F7，唯一允许暖橙的容器） ──────────── */
+
+.task-card {
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 8px;
+  background: var(--accent-weak);
+}
+.task-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.task-meta {
+  color: var(--text-sub);
+  font-weight: 400;
+  font-size: 12px;
+}
+.task-body {
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-bottom: 8px;
+}
+
+/* ── AI 辅助话术（CopilotPanel） ─────────────────────── */
+
+.copilot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.copilot-head h3 {
+  margin: 0;
+}
+.paste-box {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+  margin-bottom: 10px;
+  box-sizing: border-box;
+}
+.paste-box:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+.intent-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.intent-tag {
+  background: var(--primary-weak);
+  color: var(--primary);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.psych {
+  color: var(--text-sub);
+}
+.strategy-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 8px;
+}
+.strategy-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.strategy-actions {
+  display: flex;
+  gap: 6px;
+}
+button.mini {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+.strategy-body {
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 20px;
+}
+.ghost {
+  color: var(--text-sub);
+}
+.ref-block {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.ref-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.ref-toggle svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.15s ease;
+}
+.ref-toggle.open svg {
+  transform: rotate(90deg);
+}
+.ref-link {
+  display: block;
+  font-size: 12px;
+  color: var(--primary);
+  text-decoration: none;
+  padding: 4px 0 0 2px;
+  word-break: break-all;
+}
+
+/* ── 客户记忆卡（组级折叠：禁忌默认展开） ───────────── */
+
+.memory-card {
+  border-left: 3px solid var(--primary-weak);
+}
+.mem-group {
+  margin-bottom: 2px;
+}
+.mem-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 7px 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.mem-group-head svg {
+  width: 12px;
+  height: 12px;
+  color: var(--text-sub);
+  transition: transform 0.15s ease;
+}
+.mem-group.open .mem-group-head svg {
+  transform: rotate(90deg);
+}
+.mem-group-label.t-TABOO {
+  color: var(--c-red-text);
+}
+.mem-group-label.t-PREFERENCE {
+  color: var(--c-blue-text);
+}
+.mem-group-label.t-CYCLE {
+  color: var(--c-teal-text);
+}
+.mem-group-label.t-CONTEXT {
+  color: var(--c-violet-text);
+}
+.mem-group-label.t-HISTORY {
+  color: var(--c-gray-text);
+}
+.mem-group-label.t-AUTHORIZATION {
+  color: var(--c-green-text);
+}
+.mem-group-cnt {
+  color: var(--text-sub);
+  font-weight: 400;
+}
+.mem-review-flag {
+  margin-left: auto;
+  background: var(--c-amber-bg);
+  color: var(--c-amber-text);
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.memory-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.memory-item.needs-review {
+  background: var(--c-amber-bg);
+}
+.memory-body {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.memory-subject {
+  font-weight: 600;
+  margin-right: 6px;
+}
+.memory-content {
+  color: var(--text);
+}
+.memory-lock {
+  margin-left: 4px;
+  font-size: 11px;
+}
+.memory-review-btn {
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  border-radius: 4px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.memory-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.memory-actions .link {
+  font-size: 12px;
+}
+.memory-error {
+  color: var(--danger);
+  font-size: 12px;
+  margin: 4px 0;
+}
+.memory-form {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.memory-form-row {
+  display: flex;
+  gap: 8px;
+}
+.memory-form-row select {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  background: var(--card);
+}
+.memory-form-row input,
+.memory-form textarea {
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-family: inherit;
+  resize: vertical;
+}
+.memory-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.memory-form-actions button.primary {
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+/* ── 历史订单（折叠组内：行点击展开三级详情） ────────── */
+
+.orders,
+.messages {
+  list-style: none;
+}
+.order {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.order:last-child {
+  border-bottom: none;
+}
+.order-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.order-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  word-break: break-all;
+}
+.order-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.order-amount {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.order-status {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.order-status.s-PAID,
+.order-status.s-COMPLETED {
+  color: var(--c-green-text);
+}
+.order-status.s-PENDING {
+  color: var(--c-amber-text);
+}
+.order-status.s-REFUNDING,
+.order-status.s-REFUNDED {
+  color: var(--c-red-text);
+}
+.order-arrow {
+  width: 12px;
+  height: 12px;
+  color: var(--c-gray-text);
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+.order.open .order-arrow {
+  transform: rotate(90deg);
+}
+.order-sub {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+.order-detail {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-sub);
+  display: grid;
+  gap: 3px;
+}
+.order-detail b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* ── 最近会话（折叠组内平铺） ────────────────────────── */
+
+.message {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.message .role {
+  flex-shrink: 0;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+.message.assistant .role {
+  color: var(--primary);
+}
+.message .content {
+  word-break: break-all;
+}
+
+/* ── 推荐面板（画像推荐 + 全局产品搜索） ─────────────── */
+
+.search-box {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  padding: 8px 12px;
+  font-size: 13px;
+  font-family: inherit;
+  margin-bottom: 4px;
+}
+.search-box:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+.products-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 10px 0 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.products-title.no-line {
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: none;
+}
+.products-title .cnt {
+  font-weight: 400;
+  color: var(--text-sub);
+  font-size: 12px;
+  margin-left: 4px;
+}
+.product-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.product-row:last-child {
+  border-bottom: none;
+}
+.product-name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+.product-price {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+/* ── 客户页改版增量（画像记忆融合卡/任务折叠/风格便签/推荐行） ── */
+
+/* 画像 + 记忆融合卡（跟进页上下文区，卡内 tab 切换） */
+.profile-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.profile-summary-head h3 {
+  margin: 0;
+}
+.cp-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile-updated {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.cp-tabs {
+  display: flex;
+  gap: 2px;
+  background: var(--c-gray-bg);
+  border-radius: 999px;
+  padding: 2px;
+}
+.cp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.cp-tab.active {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(31, 35, 41, 0.1);
+}
+.cp-tab-badge {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 15px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--c-gray-bg);
+  color: var(--c-gray-text);
+}
+.cp-tab.active .cp-tab-badge {
+  background: var(--primary-weak);
+  color: var(--primary);
+}
+.cp-memory-block {
+  margin-top: 10px;
+}
+.cp-memory-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.cp-manage-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-sub);
+}
+.cp-more-toggle {
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+/* 记忆单行紧凑条（读模式默认单行截断，点击展开全文） */
+.memory-line {
+  border-radius: 6px;
+  background: var(--bg);
+  margin-bottom: 4px;
+}
+.memory-line.review {
+  background: var(--c-amber-bg);
+}
+.memory-line-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 6px 8px;
+  cursor: pointer;
+  text-align: left;
+}
+.memory-type-badge {
+  flex-shrink: 0;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.memory-type-badge.red {
+  background: var(--c-red-bg);
+  color: var(--c-red-text);
+}
+.memory-type-badge.blue {
+  background: var(--c-blue-bg);
+  color: var(--c-blue-text);
+}
+.memory-type-badge.teal {
+  background: var(--c-teal-bg);
+  color: var(--c-teal-text);
+}
+.memory-type-badge.violet {
+  background: var(--c-violet-bg);
+  color: var(--c-violet-text);
+}
+.memory-type-badge.gray {
+  background: var(--c-gray-bg);
+  color: var(--c-gray-text);
+}
+.memory-type-badge.green {
+  background: var(--c-green-bg);
+  color: var(--c-green-text);
+}
+.memory-line-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.memory-line-text b {
+  margin-right: 2px;
+}
+.memory-line.open .memory-line-text {
+  white-space: normal;
+  word-break: break-word;
+}
+.memory-line-flag {
+  flex-shrink: 0;
+  background: var(--c-amber-bg);
+  color: var(--c-amber-text);
+  border-radius: 999px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.memory-line.review .memory-line-flag {
+  background: var(--card);
+}
+.memory-line-chevron {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--text-sub);
+  transition: transform 0.15s ease;
+}
+.memory-line.open .memory-line-chevron {
+  transform: rotate(90deg);
+}
+.memory-line-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 8px 6px;
+}
+
+/* 任务折叠卡：折叠头整行可点（徽章 + 标题 + meta + 箭头） */
+.task-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+.task-type-badge {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.task-type-badge.red {
+  background: var(--c-red-bg);
+  color: var(--c-red-text);
+}
+.task-type-badge.amber {
+  background: var(--c-amber-bg);
+  color: var(--c-amber-text);
+}
+.task-type-badge.gray {
+  background: var(--c-gray-bg);
+  color: var(--c-gray-text);
+}
+.task-fold-head .task-meta {
+  margin-left: auto;
+}
+.fold-chevron {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  color: var(--text-sub);
+  transition: transform 0.15s ease;
+}
+.task-card.open .fold-chevron {
+  transform: rotate(90deg);
+  color: var(--primary);
+}
+.task-fold-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--accent-line);
+}
+
+/* 理性↔感性风格滑杆：连续倾向选择（<50 理性策略、≥50 感性策略）+ 生成按钮行 */
+.tone-slider {
+  margin-bottom: 10px;
+}
+.tone-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-bottom: 2px;
+}
+.tone-labels .side.active {
+  color: var(--primary);
+  font-weight: 600;
+}
+.tone-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.tone-slider input[type='range'] {
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--primary-line);
+  outline: none;
+  margin: 6px 0 10px;
+}
+.tone-slider input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--primary);
+  box-shadow: 0 1px 4px rgba(31, 35, 41, 0.18);
+  cursor: pointer;
+}
+.tone-slider input[type='range']::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--primary);
+  cursor: pointer;
+}
+.tone-slider input[type='range']:disabled {
+  opacity: 0.5;
+}
+.tone-actions {
+  display: flex;
+  gap: 8px;
+}
+.tone-generate {
+  flex: 1;
+}
+
+/* 搭售升级便签（无程度概念，点选即生成；idle/生成中/已生成三态） */
+.style-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--c-gray-bg);
+  color: var(--c-gray-text);
+}
+.style-chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.style-chip.streaming {
+  background: var(--c-amber-bg);
+  color: var(--c-amber-text);
+  border-color: transparent;
+}
+.style-chip.done {
+  background: var(--c-green-bg);
+  color: var(--c-green-text);
+  border-color: transparent;
+}
+
+/* 粘贴对话区（常驻醒目：灰底容器 + 标签 + 提交按钮行） */
+.paste-wrap {
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.paste-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.paste-wrap .paste-box {
+  margin-bottom: 0;
+  background: var(--card);
+}
+.paste-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-sub);
+}
+.intent-loading {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-bottom: 10px;
+}
+
+/* 推荐行：产品行 + 理由标签排 */
+.rec-row {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.rec-row:last-child {
+  border-bottom: none;
+}
+.rec-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.rec-main .product-name {
+  flex: 1;
+}
+.rec-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.rec-reason {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--c-green-bg);
+  color: var(--c-green-text);
+}
+.rec-reason:nth-child(even) {
+  background: var(--c-violet-bg);
+  color: var(--c-violet-text);
+}
+
+/* ── 物料页（#/materials，样式与主面板同规范） ───────── */
+
+.page-wrap {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100vh;
+  padding: 12px 0 32px;
+}
+.mat-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  padding: 10px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.notice {
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 8px;
+}
+.notice-warn {
+  background: var(--accent-weak);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-text);
+}
+.mat-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 8px;
+}
+.mat-block-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.mat-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mat-thumb {
+  position: relative;
+  width: 31%;
+  cursor: pointer;
+}
+.mat-thumb img {
+  width: 100%;
+  display: block;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.mat-thumb.first img {
+  border: 2px solid var(--primary);
+}
+.mat-index {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.4;
+  border-radius: 8px;
+  padding: 1px 6px;
+}
+.mat-thumb.first .mat-index {
+  background: var(--primary);
+}
+.mat-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.6;
+  margin-bottom: 4px;
+}
+.mat-line .grow {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.mat-pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.mat-note {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-top: 6px;
+}
+.mat-actions {
+  margin-top: 8px;
+}
+.mat-card-head {
+  margin-bottom: 0;
+}
+.btn-row {
+  display: flex;
+  gap: 6px;
+}
+
+/* ── 通用小件 ────────────────────────────────────────── */
+
+.empty {
+  color: var(--text-sub);
+  font-size: 13px;
+  padding: 8px 0;
+}
+.status {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+/* 交接深链页（#/handoff） */
+.handoff-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.handoff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.handoff-nickname {
+  font-size: 16px;
+  font-weight: 600;
+}
+.escalation-tags {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+
+</style>
+<style>
+/* ── mock 工作台专属（不属于产品样式） ───────────────────── */
+body {
+  background: #e8eaef;
+  padding: 24px 16px 48px;
+}
+.mock-topbar {
+  max-width: 640px;
+  margin: 0 auto 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mock-topbar h1 {
+  font-size: 15px;
+  margin: 0;
+  color: #1f2329;
+}
+.mock-topbar p {
+  margin: 0;
+  font-size: 12px;
+  color: #6b7280;
+}
+.sidebar-frame {
+  max-width: 400px;
+  margin: 0 auto;
+  background: #f5f6f8;
+  border-radius: 14px;
+  box-shadow: 0 8px 32px rgba(31, 35, 41, 0.16);
+  overflow: hidden;
+  min-height: 720px;
+}
+
+/* React 里条件渲染的节点，mock 用 display 规则等价（勿动 main.css） */
+.task-fold-body { display: none; }
+.task-card.open .task-fold-body { display: block; }
+.collapse .collapse-body { display: none; }
+.collapse.open .collapse-body { display: block; }
+.order-detail { display: none; }
+.order.open .order-detail { display: block; }
+.memory-line-actions { display: none; }
+.customer-profile-card.managing .memory-line-actions { display: flex; }
+.customer-profile-card .memory-form { display: none; }
+.customer-profile-card.managing.adding .memory-form { display: block; }
+</style>
+</head>
+<body>
+
+<header class="mock-topbar">
+  <h1>如故 Remo · 企微侧边栏设计 Mock</h1>
+  <p>改上方 &lt;style&gt;（main.css 镜像）即时生效 · 数据静态写死可直接改 HTML</p>
+</header>
+
+<div class="sidebar-frame">
+<div class="panel">
+
+  <!-- ══════════ ① quickbar 客户速览条 ══════════ -->
+  <header class="quickbar">
+    <div class="quickbar-main">
+      <div class="avatar">王</div>
+      <div class="meta">
+        <div class="name-row">
+          <span class="name">王艳</span>
+          <span class="intent-badge intent-HIGH">高意向</span>
+        </div>
+        <div class="quick-line">复购常客 · 累计 ¥2,380 · 积分 860 · 21 天前下单</div>
+      </div>
+      <button class="icon-btn" title="退出登录">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden>
+          <path d="M18.36 6.64a9 9 0 1 1-12.73 0" /><line x1="12" y1="2" x2="12" y2="12" />
+        </svg>
+      </button>
+    </div>
+    <div class="quick-tags" id="quickTags">
+      <span class="tag tag-behavior" title="来源：行为">复购常客</span>
+      <span class="tag tag-behavior" title="来源：行为">高客单价</span>
+      <span class="tag tag-behavior" title="来源：行为">偏好·精华类</span>
+      <button class="tag tag-more" id="tagMore">+4</button>
+      <span class="tag tag-channel" title="来源：渠道" hidden>抖音主页引流</span>
+      <span class="tag tag-livecode" title="来源：活码" hidden>39 节活码</span>
+      <span class="tag tag-channel" title="来源：渠道" hidden>朋友圈投放</span>
+      <span class="tag tag-livecode" title="来源：活码" hidden>会员日直播</span>
+    </div>
+  </header>
+
+  <!-- ══════════ ② 主 Tab ══════════ -->
+  <nav class="tab-bar">
+    <button class="tab-item active" data-tab="follow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden>
+        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 5 3 9H3c0-4 3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+      </svg>
+      跟进<span class="tab-badge">2</span>
+    </button>
+    <button class="tab-item" data-tab="recommend">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden>
+        <rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" />
+      </svg>
+      推荐
+    </button>
+  </nav>
+
+  <!-- ══════════ Tab A：跟进 ══════════ -->
+  <div class="tab-page" id="page-follow">
+
+    <!-- ── 待跟进任务简卡 ── -->
+    <section class="section">
+      <h3>待跟进（2）</h3>
+
+      <!-- 复购跟进（折叠态） -->
+      <div class="task-card foldable" id="taskT1">
+        <button class="task-fold-head" aria-expanded="false">
+          <span class="task-type-badge amber">复购跟进</span>
+          <span class="task-title">复购跟进 · 玻尿酸安瓶面膜</span>
+          <span class="task-meta">已购 21 天</span>
+          <svg class="fold-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+        <div class="task-fold-body">
+          <div class="task-body">姐，您 10 月初囤的安瓶面膜差不多该见底了吧？这次会员日同款第二件半价，敏感肌温和配方您也用惯了，要不要趁活动补两盒？我帮您留两盒哈～</div>
+          <div class="strategy-actions">
+            <button class="mini primary" data-toast="已调起发送，请在企微客户端内确认">发送</button>
+            <button class="mini" data-toast="已复制">复制</button>
+            <button class="mini" data-toast="已换一条话术">换一条</button>
+            <button class="mini ghost" data-toast="已忽略任务">忽略</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 转人工接待（ESCALATION 始终展开） -->
+      <div class="task-card foldable open" id="taskT2">
+        <button class="task-fold-head" aria-expanded="true">
+          <span class="task-type-badge red">转人工接待</span>
+          <span class="task-title">转人工接待</span>
+          <span class="task-meta">2 小时前</span>
+          <svg class="fold-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+        <div class="task-fold-body">
+          <div class="escalation-tags"><span class="tag">技能专员</span></div>
+          <div class="task-body"><div>诉求：怀孕 2 个月，问山椒素精华孕妇能不能继续用</div><div>AI 已答：已建议暂停使用并承诺提供成分表，未做医学结论</div><div>情绪：焦虑，担心影响胎儿</div><div>建议：发送官方成分检测报告 + 建议咨询产科医生，勿做医学承诺</div><div>记忆：过敏原：对山椒素过敏；敏感肌需先小样试用</div></div>
+          <div class="strategy-actions">
+            <button class="mini primary" data-open-session>查看会话上下文</button>
+            <button class="mini" data-toast="已完成接待">完成接待</button>
+            <button class="mini ghost" data-toast="已忽略任务">忽略</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── AI 辅助话术（滑杆 + 搭售便签） ── -->
+    <section class="section copilot">
+      <div class="copilot-head"><h3>AI 辅助话术</h3></div>
+
+      <!-- 粘贴对话：非空时点生成 = 一键提交+重跑意图+生成 -->
+      <div class="paste-wrap">
+        <div class="paste-label">
+          <span>粘贴客户当前对话（可选）</span>
+          <span class="paste-hint">粘贴后点生成，AI 按新对话重新判断意图并存入客户记录</span>
+        </div>
+        <textarea class="paste-box" id="pasteBox" rows="3" placeholder="把聊天窗口里最近的对话贴进来，AI 判断意图更准、话术更贴"></textarea>
+      </div>
+
+      <div class="intent-bar">
+        <span class="intent-tag">意图：价格异议</span>
+        <span class="psych">焦虑 6.5 · 价格敏感 8.2 · 信任 4.1</span>
+      </div>
+
+      <!-- 理性↔感性滑杆 -->
+      <div class="tone-slider">
+        <div class="tone-labels">
+          <span class="side active" id="sideL">理性科普</span>
+          <span class="tone-value" id="toneValue">偏理性</span>
+          <span class="side" id="sideR">感性逼单</span>
+        </div>
+        <input type="range" id="toneRange" min="0" max="100" step="5" value="40" aria-label="风格倾向：左偏理性科普，右偏感性逼单" />
+        <div class="tone-actions">
+          <button class="primary tone-generate" id="toneGenerate">生成话术 · 偏理性</button>
+          <button class="style-chip idle" id="chipUpsell">搭售升级</button>
+        </div>
+      </div>
+
+      <!-- 结果卡容器（生成后插入） -->
+      <div id="strategyCards"></div>
+
+      <div class="hint" id="genHint">拖动滑杆选风格倾向，点「生成话术」；搭售升级直接点选</div>
+
+      <div class="ref-block">
+        <button class="ref-toggle" id="refToggle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          参考来源（1）
+        </button>
+        <div class="ref-links" hidden>
+          <a href="#" class="ref-link">知识库 · 神经酰胺修护机理</a>
+        </div>
+      </div>
+
+      <div class="status" id="copilotStatus" hidden></div>
+      <div class="hint">发送经企业微信客户端逐条人工确认（P1 红线，系统无自动发送）</div>
+    </section>
+
+    <!-- ── 画像 + 记忆融合卡（卡内 Tab） ── -->
+    <section class="section customer-profile-card" id="profileCard">
+      <div class="profile-summary-head">
+        <div class="cp-tabs">
+          <button class="cp-tab active" data-cptab="profile">画像</button>
+          <button class="cp-tab" data-cptab="memory">记忆<i class="cp-tab-badge">8</i></button>
+        </div>
+        <div class="cp-head-actions" id="headProfile">
+          <span class="profile-updated">5 小时前更新</span>
+          <button class="mini" data-toast="画像已在后台重新分析">更新</button>
+        </div>
+        <div class="cp-head-actions" id="headMemory" hidden>
+          <button class="mini" id="btnManage">管理</button>
+        </div>
+      </div>
+
+      <!-- 画像 Tab -->
+      <div id="cptab-profile">
+        <p class="summary-body clampable">32 岁敏感肌宝妈，长期回购精华类（偏好清爽质地），心理价位 300-500 元。对山椒素过敏（红线，推荐前必查禁忌）。补货周期约 45 天，上单 21 天前。在意正品与物流时效，3 月有过一次物流投诉；有 6 岁女儿，节日套装是好的切入点。沟通风格直爽，吃专业科普不吃硬广。</p>
+        <button class="link clamp-toggle" id="clampToggle">展开全部</button>
+      </div>
+
+      <!-- 记忆 Tab -->
+      <div class="cp-memory-block" id="cptab-memory" hidden>
+        <div class="cp-memory-title" id="manageTitle" hidden>
+          <span class="cp-manage-hint">点行可改删</span>
+          <button class="link" id="btnAdd">+ 添加</button>
+        </div>
+
+        <!-- 记忆紧凑单行条（禁忌置顶；行点击展开全文） -->
+        <div class="memory-line">
+          <button class="memory-line-main" aria-expanded="false">
+            <span class="memory-type-badge red">禁忌</span>
+            <span class="memory-line-text"><b>过敏原</b> 对山椒素过敏，严禁推荐含刺激成分的精华 🔒</span>
+            <svg class="memory-line-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div class="memory-line-actions">
+            <button class="mini" data-toast="已进入编辑">改</button>
+            <button class="mini ghost" data-toast="已删除">删</button>
+          </div>
+        </div>
+        <div class="memory-line">
+          <button class="memory-line-main" aria-expanded="false">
+            <span class="memory-type-badge red">禁忌</span>
+            <span class="memory-line-text"><b>肤质</b> 敏感肌，换新品前必须先寄小样试用</span>
+            <svg class="memory-line-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div class="memory-line-actions">
+            <button class="mini" data-toast="已进入编辑">改</button>
+            <button class="mini ghost" data-toast="已删除">删</button>
+          </div>
+        </div>
+        <div class="memory-line">
+          <button class="memory-line-main" aria-expanded="false">
+            <span class="memory-type-badge blue">偏好</span>
+            <span class="memory-line-text"><b>质地</b> 偏好清爽不粘腻的乳液质地，讨厌厚重面霜</span>
+            <svg class="memory-line-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div class="memory-line-actions">
+            <button class="mini" data-toast="已进入编辑">改</button>
+            <button class="mini ghost" data-toast="已删除">删</button>
+          </div>
+        </div>
+        <div class="memory-line review">
+          <button class="memory-line-main" aria-expanded="false">
+            <span class="memory-type-badge blue">偏好</span>
+            <span class="memory-line-text"><b>价格带</b> 心理价位 300-500 元，客单价不敏感但要求正品</span>
+            <span class="memory-line-flag">待确认</span>
+            <svg class="memory-line-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div class="memory-line-actions">
+            <button class="mini primary" data-toast="已确认">确认</button>
+            <button class="mini" data-toast="已进入编辑">改</button>
+            <button class="mini ghost" data-toast="已删除">删</button>
+          </div>
+        </div>
+        <div class="memory-line">
+          <button class="memory-line-main" aria-expanded="false">
+            <span class="memory-type-badge teal">周期</span>
+            <span class="memory-line-text"><b>补货周期</b> 精华约 45 天用完一次，适合按周期提醒复购</span>
+            <svg class="memory-line-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div class="memory-line-actions">
+            <button class="mini" data-toast="已进入编辑">改</button>
+            <button class="mini ghost" data-toast="已删除">删</button>
+          </div>
+        </div>
+        <div class="memory-line">
+          <button class="memory-line-main" aria-expanded="false">
+            <span class="memory-type-badge violet">场景</span>
+            <span class="memory-line-text"><b>家庭</b> 有 6 岁女儿，母亲节母子套装是好切入点</span>
+            <svg class="memory-line-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div class="memory-line-actions">
+            <button class="mini" data-toast="已进入编辑">改</button>
+            <button class="mini ghost" data-toast="已删除">删</button>
+          </div>
+        </div>
+        <div class="memory-line">
+          <button class="memory-line-main" aria-expanded="false">
+            <span class="memory-type-badge gray">历史</span>
+            <span class="memory-line-text"><b>售后</b> 3 月曾因物流慢投诉过一次，发货后要主动同步单号 🔒</span>
+            <svg class="memory-line-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div class="memory-line-actions">
+            <button class="mini" data-toast="已进入编辑">改</button>
+            <button class="mini ghost" data-toast="已删除">删</button>
+          </div>
+        </div>
+        <div class="memory-line">
+          <button class="memory-line-main" aria-expanded="false">
+            <span class="memory-type-badge green">授权</span>
+            <span class="memory-line-text"><b>回访</b> 同意每周三晚 8 点后微信回访</span>
+            <svg class="memory-line-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div class="memory-line-actions">
+            <button class="mini" data-toast="已进入编辑">改</button>
+            <button class="mini ghost" data-toast="已删除">删</button>
+          </div>
+        </div>
+
+        <!-- 手动添加/编辑表单（管理模式） -->
+        <div class="memory-form">
+          <div class="memory-form-row">
+            <select><option>偏好</option><option>禁忌</option><option>周期</option><option>场景</option><option>历史</option><option>授权</option></select>
+            <input placeholder="主题词（如：过敏原）" maxlength="12" />
+          </div>
+          <textarea rows="2" maxlength="200" placeholder="一句话结论（如：对山椒素过敏）"></textarea>
+          <div class="memory-form-actions">
+            <button class="link">取消</button>
+            <button class="primary">保存（自动上锁）</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── 低频查询折叠区 ── -->
+    <section class="section collapse">
+      <button class="collapse-head" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+        <span class="collapse-title">历史订单</span>
+        <span class="collapse-extra">共 4 单 · 首单 1月1日</span>
+      </button>
+      <div class="collapse-body">
+        <ul class="orders">
+          <li class="order">
+            <div class="order-row">
+              <span class="order-name">山椒素修护精华 30ml</span>
+              <span class="order-side">
+                <span class="order-amount">¥399.00</span>
+                <span class="order-status s-COMPLETED">已完成</span>
+                <svg class="order-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+              </span>
+            </div>
+            <div class="order-sub">9月6日 支付</div>
+            <div class="order-detail"><div>订单号：<b>W2026091500123</b></div><div>来源：<b>小程序下单</b></div><div>类目：<b>精华</b></div></div>
+          </li>
+          <li class="order">
+            <div class="order-row">
+              <span class="order-name">玻尿酸安瓶面膜 ×2 盒</span>
+              <span class="order-side">
+                <span class="order-amount">¥528.00</span>
+                <span class="order-status s-PAID">已支付</span>
+                <svg class="order-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+              </span>
+            </div>
+            <div class="order-sub">10月7日 支付</div>
+            <div class="order-detail"><div>订单号：<b>W2026100200456</b></div><div>来源：<b>客服会话</b></div><div>类目：<b>面膜</b></div></div>
+          </li>
+          <li class="order">
+            <div class="order-row">
+              <span class="order-name">氨基酸洁颜蜜</span>
+              <span class="order-side">
+                <span class="order-amount">¥269.00</span>
+                <span class="order-status s-PENDING">待支付</span>
+                <svg class="order-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+              </span>
+            </div>
+            <div class="order-sub">10月27日 下单</div>
+            <div class="order-detail"><div>订单号：<b>W2026101000789</b></div><div>来源：<b>小程序下单</b></div></div>
+          </li>
+          <li class="order">
+            <div class="order-row">
+              <span class="order-name">积分兑换</span>
+              <span class="order-side">
+                <span class="order-amount">¥0.00</span>
+                <span class="order-status s-COMPLETED">已完成</span>
+                <svg class="order-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+              </span>
+            </div>
+            <div class="order-sub">10月23日 支付</div>
+            <div class="order-detail"><div>订单号：<b>W2026101800032</b></div><div>来源：<b>积分兑换</b></div><div>类目：<b>礼品</b></div></div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section collapse">
+      <button class="collapse-head" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M9 6l6 6-6 6" /></svg>
+        <span class="collapse-title">最近会话</span>
+        <span class="collapse-extra">7 条</span>
+      </button>
+      <div class="collapse-body">
+        <ul class="messages">
+          <li class="message customer"><span class="role">顾客</span><span class="content">上次那个精华用完了，这次有活动吗？</span></li>
+          <li class="message assistant"><span class="role">客服</span><span class="content">有的姐，这次会员日精华第二件半价～</span></li>
+          <li class="message customer"><span class="role">顾客</span><span class="content">我皮肤敏感，和上次那个成分一样吗</span></li>
+          <li class="message assistant"><span class="role">客服</span><span class="content">一样的配方，无添加刺激成分，您放心～</span></li>
+          <li class="message note"><span class="role">📋 粘贴</span><span class="content">【销售粘贴】顾客在抖音私信问了孕妇能不能用</span></li>
+          <li class="message customer"><span class="role">顾客</span><span class="content">价格能不能再便宜点，别家好像更划算</span></li>
+          <li class="message assistant"><span class="role">客服</span><span class="content">姐咱们是正品质检+过敏包退，这个别家给不了</span></li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <!-- ══════════ Tab B：推荐 ══════════ -->
+  <div class="tab-page hidden" id="page-recommend">
+    <section class="section">
+      <input class="search-box" id="searchBox" placeholder="搜索全部产品" />
+
+      <!-- 浏览模式：为你推荐 + 适用优惠 -->
+      <div id="browseMode">
+        <div class="products-title no-line">为你推荐</div>
+        <div class="rec-row">
+          <div class="rec-main">
+            <span class="product-name">山椒素修护精华 30ml</span>
+            <span class="product-price">¥399</span>
+            <button class="mini primary" data-toast="已调起发送（产品卡片）">发卡片</button>
+          </div>
+          <div class="rec-reasons">
+            <span class="rec-reason">偏好精华，回购正当时</span>
+            <span class="rec-reason">有专属优惠可领</span>
+          </div>
+        </div>
+        <div class="rec-row">
+          <div class="rec-main">
+            <span class="product-name">玻尿酸安瓶面膜（5 片装）</span>
+            <span class="product-price">¥264</span>
+            <button class="mini primary" data-toast="已调起发送（产品卡片）">发卡片</button>
+          </div>
+          <div class="rec-reasons">
+            <span class="rec-reason">上次买的「玻尿酸安瓶面膜」按周期该补货了</span>
+          </div>
+        </div>
+        <div class="rec-row">
+          <div class="rec-main">
+            <span class="product-name">神经酰胺屏障面霜 50g</span>
+            <span class="product-price">¥458</span>
+            <button class="mini primary" data-toast="已调起发送（产品卡片）">发卡片</button>
+          </div>
+          <div class="rec-reasons">
+            <span class="rec-reason">符合您的品质档位</span>
+          </div>
+        </div>
+
+        <div class="products-title">适用优惠</div>
+        <div class="rec-row">
+          <div class="rec-main">
+            <span class="product-name">老客专属 · 精华 50 元券</span>
+            <span class="product-price">剩余 37</span>
+            <button class="mini primary" data-toast="已调起发送（兑换卡）">发卡</button>
+          </div>
+          <div class="rec-reasons">
+            <span class="rec-reason">偏好精华，回购正当时，可发兑换卡</span>
+          </div>
+        </div>
+        <div class="rec-row">
+          <div class="rec-main">
+            <span class="product-name">会员日 · 面膜买一送一券</span>
+            <span class="product-price">剩余 ∞</span>
+            <button class="mini primary" data-toast="已调起发送（兑换卡）">发卡</button>
+          </div>
+          <div class="rec-reasons">
+            <span class="rec-reason">按 45 天使用周期，差不多该回购了</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 搜索模式：全量产品名即滤 -->
+      <div id="searchMode" hidden>
+        <div class="products-title no-line">搜索结果<span class="cnt" id="searchCnt">0/5</span></div>
+        <div id="searchResults"></div>
+      </div>
+
+      <div class="status" id="recStatus" hidden></div>
+      <div class="hint">发送经企业微信客户端逐条人工确认（P1 红线，系统无自动发送）</div>
+    </section>
+  </div>
+
+</div><!-- /.panel -->
+</div><!-- /.sidebar-frame -->
+
+<script>
+/* ═══ 轻交互：结构与 React 版行为一致，数据静态 ═══ */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+/* ── 主 Tab 切换 ── */
+$$('.tab-item').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    $$('.tab-item').forEach((b) => b.classList.toggle('active', b === btn));
+    $$('.tab-page').forEach((p) => p.classList.add('hidden'));
+    $('#page-' + btn.dataset.tab).classList.remove('hidden');
+  });
+});
+
+/* ── 标签 +N 展开 ── */
+$('#tagMore')?.addEventListener('click', (e) => {
+  const more = e.target.textContent.trim().startsWith('+');
+  $$('#quickTags .tag[hidden]').forEach((t) => (t.hidden = !more));
+  e.target.textContent = more ? '收起' : '+4';
+  if (!more) $$('#quickTags .tag[hidden]').forEach((t) => (t.hidden = true));
+});
+
+/* ── 任务折叠头 ── */
+$$('.task-fold-head').forEach((head) => {
+  head.addEventListener('click', () => {
+    const card = head.closest('.task-card');
+    card.classList.toggle('open');
+    head.setAttribute('aria-expanded', card.classList.contains('open'));
+  });
+});
+
+/* ── 折叠卡 / 订单行 ── */
+$$('.collapse-head').forEach((head) => {
+  head.addEventListener('click', () => {
+    const sec = head.closest('.collapse');
+    sec.classList.toggle('open');
+    head.setAttribute('aria-expanded', sec.classList.contains('open'));
+  });
+});
+$$('.order-row').forEach((row) => {
+  row.addEventListener('click', () => row.closest('.order').classList.toggle('open'));
+});
+
+/* ── 画像段展开 ── */
+$('#clampToggle')?.addEventListener('click', () => {
+  const p = $('.clampable');
+  p.classList.toggle('open');
+  $('#clampToggle').textContent = p.classList.contains('open') ? '收起' : '展开全部';
+});
+
+/* ── 理性↔感性滑杆 ── */
+const TONE_LABELS = [
+  [80, '强感性'],
+  [56, '偏感性'],
+  [45, '理性感性均衡'],
+  [20, '偏理性'],
+  [0, '纯理性科普'],
+];
+const toneLabel = (t) => TONE_LABELS.find(([min]) => t >= min)[1];
+const toneRange = $('#toneRange');
+function syncTone() {
+  const t = +toneRange.value;
+  $('#toneValue').textContent = toneLabel(t);
+  $('#sideL').classList.toggle('active', t < 50);
+  $('#sideR').classList.toggle('active', t >= 50);
+  syncGenBtn();
+}
+function syncGenBtn() {
+  const pasted = $('#pasteBox').value.trim();
+  $('#toneGenerate').textContent = `${pasted ? '按新对话生成' : '生成话术'} · ${toneLabel(+toneRange.value)}`;
+}
+toneRange.addEventListener('input', syncTone);
+$('#pasteBox').addEventListener('input', syncGenBtn);
+
+/* ── 假流式生成（文案与 dev mock 五档一致） ── */
+const MOCK_TEXTS = [
+  [0, '姐，这款精华核心成分是 2% 神经酰胺复配，28 天泛红面积降 42%（第三方检测报告可查）。成分表我现在发您，您先核对再决定。'],
+  [20, '姐，这款精华的核心成分是 2% 神经酰胺复配，专门修护敏感肌屏障，实验数据 28 天泛红降 42%。成分表我发您，可以先看再决定，换季用正合适～'],
+  [45, '姐，理解您换季脸上的小心思～这款精华 2% 神经酰胺修护屏障，28 天泛红降 42%。先共情再给个实在理由：会员价这两天有，试试不亏。'],
+  [56, '姐，您上次说换季脸就容易闹脾气，这次会员日第二件半价就两天，囤两瓶正好用到一个换季周期。成分是 2% 神经酰胺，温和有依据的～'],
+  [80, '姐！您惦记的那瓶精华会员日今天最后一天啦，第二件半价错过等俩月！神经酰胺修护屏障，换季刚需，我直接给您留两瓶？'],
+];
+const TEXT_C =
+  '姐，精华配同系列的洁颜蜜效果更好——弱酸配方不打乱屏障。两件一起拿我给您走会员价，比单买省 46 元～';
+const LABELS = { A_RATIONAL: 'A · 理性科普', B_EMOTIONAL: 'B · 感性逼单', C_UPSELL: 'C · 搭售升级' };
+let streamTimer = null;
+
+function pickText(tone) {
+  return [...MOCK_TEXTS].reverse().find(([min]) => tone >= min)[1];
+}
+function fakeStream(style, tone) {
+  clearInterval(streamTimer);
+  const text = style === 'C_UPSELL' ? TEXT_C : pickText(tone);
+  const card = document.createElement('div');
+  card.className = 'strategy-card';
+  const titleText =
+    LABELS[style] + (style === 'C_UPSELL' ? '' : ` · ${toneLabel(tone)}`);
+  card.innerHTML = `
+    <div class="strategy-title"><span>${titleText}</span>
+      <div class="strategy-actions" hidden>
+        <button class="mini primary" data-toast="已调起发送，请在企微客户端内确认">发送</button>
+        <button class="mini" data-toast="已复制">复制</button>
+        <button class="mini" data-regen>换一条</button>
+      </div>
+    </div>
+    <div class="strategy-body"></div>`;
+  $('#strategyCards').prepend(card);
+  $('#genHint').hidden = true;
+  const body = card.querySelector('.strategy-body');
+  let i = 0;
+  const genBtn = $('#toneGenerate');
+  if (style !== 'C_UPSELL') genBtn.textContent = '生成中…';
+  streamTimer = setInterval(() => {
+    i += 4;
+    body.textContent = text.slice(0, i);
+    if (i >= text.length) {
+      clearInterval(streamTimer);
+      card.querySelector('.strategy-actions').hidden = false;
+      syncGenBtn();
+    }
+  }, 30);
+}
+$('#toneGenerate').addEventListener('click', () => {
+  const pasted = $('#pasteBox').value.trim();
+  const tone = +toneRange.value;
+  if (pasted) $('#pasteBox').value = ''; // 一键提交：对话已消费
+  fakeStream(tone < 50 ? 'A_RATIONAL' : 'B_EMOTIONAL', tone);
+});
+$('#chipUpsell').addEventListener('click', () => fakeStream('C_UPSELL'));
+$('#strategyCards').addEventListener('click', (e) => {
+  const regen = e.target.closest('[data-regen]');
+  if (regen) {
+    const title = regen.closest('.strategy-title').querySelector('span').textContent;
+    const style = title.startsWith('A') ? 'A_RATIONAL' : 'B_EMOTIONAL';
+    fakeStream(style, +toneRange.value);
+  }
+});
+
+/* ── 参考来源折叠 ── */
+$('#refToggle')?.addEventListener('click', () => {
+  const open = $('#refToggle').classList.toggle('open');
+  $('#refToggle').nextElementSibling.hidden = !open;
+});
+
+/* ── 画像卡内 Tab ── */
+$$('.cp-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    $$('.cp-tab').forEach((t) => t.classList.toggle('active', t === tab));
+    const isProfile = tab.dataset.cptab === 'profile';
+    $('#cptab-profile').hidden = !isProfile;
+    $('#cptab-memory').hidden = isProfile;
+    $('#headProfile').hidden = !isProfile;
+    $('#headMemory').hidden = isProfile;
+  });
+});
+
+/* ── 记忆行展开 + 管理模式 ── */
+$$('.memory-line-main').forEach((main) => {
+  main.addEventListener('click', () => {
+    const line = main.closest('.memory-line');
+    const open = line.classList.toggle('open');
+    main.setAttribute('aria-expanded', open);
+  });
+});
+$('#btnManage')?.addEventListener('click', () => {
+  const card = $('#profileCard');
+  const managing = card.classList.toggle('managing');
+  card.classList.remove('adding');
+  $('#manageTitle').hidden = !managing;
+  const btn = $('#btnManage');
+  btn.textContent = managing ? '完成' : '管理';
+  btn.classList.toggle('primary', managing);
+});
+$('#btnAdd')?.addEventListener('click', () => $('#profileCard').classList.add('adding'));
+
+/* ── 推荐 Tab：搜索模式 ── */
+const ALL_PRODUCTS = [
+  ['p1', '山椒素修护精华 30ml', '¥399'],
+  ['p2', '玻尿酸安瓶面膜（5 片装）', '¥264'],
+  ['p3', '氨基酸温和洁颜蜜', '¥269'],
+  ['p4', '神经酰胺屏障面霜 50g', '¥458'],
+  ['p5', '烟酰胺身体乳 200ml', '¥159'],
+];
+$('#searchBox')?.addEventListener('input', (e) => {
+  const kw = e.target.value.trim().toLowerCase();
+  const searching = kw.length > 0;
+  $('#browseMode').hidden = searching;
+  $('#searchMode').hidden = !searching;
+  if (!searching) return;
+  const hits = ALL_PRODUCTS.filter(([, name]) => name.toLowerCase().includes(kw));
+  $('#searchCnt').textContent = `${hits.length}/${ALL_PRODUCTS.length}`;
+  $('#searchResults').innerHTML = hits
+    .map(
+      ([, name, price]) => `
+      <div class="product-row">
+        <span class="product-name">${name}</span>
+        <span class="product-price">${price}</span>
+        <button class="mini primary" data-toast="已调起发送（产品卡片）">发卡片</button>
+      </div>`,
+    )
+    .join('') || '<div class="empty">没有匹配的产品</div>';
+});
+
+/* ── toast 提示（假发送/复制反馈） ── */
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-toast]');
+  if (!btn) return;
+  const box = $('#copilotStatus');
+  if (box) {
+    box.textContent = btn.dataset.toast;
+    box.hidden = false;
+    clearTimeout(box._t);
+    box._t = setTimeout(() => (box.hidden = true), 2500);
+  }
+});
+</script>
+</body>
+</html>

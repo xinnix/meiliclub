@@ -5,6 +5,7 @@ export interface ProductBrief {
   name: string;
   priceFen: number;
   slug: string;
+  category: string | null;
 }
 
 export interface ProductCard {

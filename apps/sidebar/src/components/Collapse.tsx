@@ -5,15 +5,31 @@ interface Props {
   /** 折叠头右侧弱信息（数量/时间等），销售不展开也能扫到 */
   extra?: ReactNode;
   defaultOpen?: boolean;
+  /** 受控模式（可选）：传 open 时以外部状态为准（如 ESCALATION 卡「查看会话上下文」联动展开） */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }
 
-/** 白卡折叠组：客户 Tab 查询区二级收纳，头 = 箭头 + 标题 + 右侧 meta */
-export default function Collapse({ title, extra, defaultOpen = false, children }: Props) {
-  const [open, setOpen] = useState(defaultOpen);
+/** 白卡折叠组：客户页查询区二级收纳，头 = 箭头 + 标题 + 右侧 meta */
+export default function Collapse({
+  title,
+  extra,
+  defaultOpen = false,
+  open,
+  onOpenChange,
+  children,
+}: Props) {
+  const [innerOpen, setOpen] = useState(defaultOpen);
+  const isControlled = open !== undefined;
+  const expanded = isControlled ? open : innerOpen;
+  const toggle = () => {
+    if (isControlled) onOpenChange?.(!expanded);
+    else setOpen(!expanded);
+  };
   return (
-    <section className={`section collapse${open ? ' open' : ''}`}>
-      <button className="collapse-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <section className={`section collapse${expanded ? ' open' : ''}`}>
+      <button className="collapse-head" aria-expanded={expanded} onClick={toggle}>
         <svg
           viewBox="0 0 24 24"
           fill="none"
@@ -28,7 +44,7 @@ export default function Collapse({ title, extra, defaultOpen = false, children }
         <span className="collapse-title">{title}</span>
         {extra != null && <span className="collapse-extra">{extra}</span>}
       </button>
-      {open && <div className="collapse-body">{children}</div>}
+      {expanded && <div className="collapse-body">{children}</div>}
     </section>
   );
 }

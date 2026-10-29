@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { reportSend } from '../api/copilot';
 import { fetchProductCard, fetchProducts, ProductBrief } from '../api/products';
 import { fetchCouponTemplates, issueCoupon, CouponTemplateBrief } from '../api/coupons';
+import { fetchRecommendations, SidebarRecommendations } from '../api/recommendations';
 import type { CopilotState } from '../hooks/useCopilotStream';
 import type { WxAgent } from '../hooks/useWxAgent';
 
@@ -12,24 +13,29 @@ interface Props {
   stream: CopilotState;
 }
 
-/** 发卡面板：搜索 + 产品小程序卡片 + 专属兑换卡（发送走 P1 红线内人工确认） */
+/**
+ * 推荐面板：画像驱动推荐（后端规则引擎）为主视图 + 全局产品搜索。
+ * 不再全量平铺产品/券；券收敛到推荐区（不参与搜索）。
+ * 发送走 P1 红线内人工确认（sendChatMessage）。
+ */
 export default function RecommendPanel({ token, wx, externalUserId, stream }: Props) {
   const { generationId } = stream;
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [products, setProducts] = useState<ProductBrief[]>([]);
-  const [coupons, setCoupons] = useState<CouponTemplateBrief[]>([]);
+  const [recs, setRecs] = useState<SidebarRecommendations | null>(null);
+  const [allProducts, setAllProducts] = useState<ProductBrief[]>([]);
+  const [fallbackCoupons, setFallbackCoupons] = useState<CouponTemplateBrief[] | null>(null);
   const [keyword, setKeyword] = useState('');
 
-  // 在售商品列表（产品卡片选择用）+ 可发兑换卡种
+  // 推荐结果 + 全量产品（搜索池/推荐为空时兜底双用）
   useEffect(() => {
+    fetchRecommendations(token, externalUserId)
+      .then(setRecs)
+      .catch(() => setRecs({ products: [], coupons: [] }));
     fetchProducts(token)
-      .then(setProducts)
-      .catch(() => setProducts([]));
-    fetchCouponTemplates(token)
-      .then(setCoupons)
-      .catch(() => setCoupons([]));
-  }, [token]);
+      .then(setAllProducts)
+      .catch(() => setAllProducts([]));
+  }, [token, externalUserId]);
 
   /** 发送产品小程序卡片（thumb_media_id 由后端组装） */
   const sendCard = async (p: ProductBrief) => {
@@ -91,83 +97,134 @@ export default function RecommendPanel({ token, wx, externalUserId, stream }: Pr
     }
   };
 
-  // 名称即滤（前端过滤足够，列表规模小）
+  // 搜索模式（关键词非空）：全局产品名称即滤（前端过滤足够，目录规模小）
   const kw = keyword.trim().toLowerCase();
-  const filteredProducts = kw
-    ? products.filter((p) => p.name.toLowerCase().includes(kw))
-    : products;
-  const filteredCoupons = kw ? coupons.filter((t) => t.name.toLowerCase().includes(kw)) : coupons;
-  const hasAny = products.length > 0 || coupons.length > 0;
+  const searching = kw.length > 0;
+  const searchResults = searching
+    ? allProducts.filter((p) => p.name.toLowerCase().includes(kw))
+    : [];
+
+  // 推荐券为空时兜底列表：惰性拉取（首次渲染推荐区为空才发请求）
+  useEffect(() => {
+    if (recs && recs.coupons.length === 0 && fallbackCoupons === null) {
+      fetchCouponTemplates(token)
+        .then(setFallbackCoupons)
+        .catch(() => setFallbackCoupons([]));
+    }
+  }, [recs, fallbackCoupons, token]);
+
+  const recProducts = recs?.products ?? [];
+  const recCoupons = recs && recs.coupons.length > 0 ? recs.coupons : null;
+  const couponFallback = recCoupons ? null : (fallbackCoupons ?? []);
+
+  const renderProductRow = (p: ProductBrief) => (
+    <div key={p.id} className="product-row">
+      <span className="product-name">{p.name}</span>
+      <span className="product-price">¥{(p.priceFen / 100).toFixed(0)}</span>
+      <button
+        className="btn-mini primary"
+        disabled={busy === `card-${p.id}`}
+        onClick={() => sendCard(p)}
+      >
+        {busy === `card-${p.id}` ? '…' : '发卡片'}
+      </button>
+    </div>
+  );
 
   return (
-    <section className="section">
-      {hasAny ? (
-        <>
-          <input
-            className="search-box"
-            placeholder="搜索产品 / 兑换卡名称"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-          />
+    <section className="card">
+      <input
+        className="search-box"
+        placeholder="搜索全部产品"
+        value={keyword}
+        onChange={(e) => setKeyword(e.target.value)}
+      />
 
-          {products.length > 0 && (
-            <>
-              <div className="products-title no-line">
-                产品卡片
-                <span className="cnt">
-                  {filteredProducts.length}/{products.length}
-                </span>
-              </div>
-              {filteredProducts.map((p) => (
-                <div key={p.id} className="product-row">
-                  <span className="product-name">{p.name}</span>
-                  <span className="product-price">¥{(p.priceFen / 100).toFixed(0)}</span>
+      {searching ? (
+        <>
+          <div className="products-title no-line">
+            搜索结果
+            <span className="cnt">
+              {searchResults.length}/{allProducts.length}
+            </span>
+          </div>
+          {searchResults.map(renderProductRow)}
+          {searchResults.length === 0 && <div className="empty">没有匹配的产品</div>}
+        </>
+      ) : (
+        <>
+          {/* 为你推荐：画像规则引擎产物（带理由标签）；空则回退全量列表 */}
+          <div className="products-title no-line">为你推荐</div>
+          {recProducts.length > 0 ? (
+            recProducts.map(({ product, reasons }) => (
+              <div key={product.id} className="rec-row">
+                <div className="rec-main">
+                  <span className="product-name">{product.name}</span>
+                  <span className="product-price">¥{(product.priceFen / 100).toFixed(0)}</span>
                   <button
-                    className="mini primary"
-                    disabled={busy === `card-${p.id}`}
-                    onClick={() => sendCard(p)}
+                    className="btn-mini primary"
+                    disabled={busy === `card-${product.id}`}
+                    onClick={() => sendCard(product)}
                   >
-                    {busy === `card-${p.id}` ? '…' : '发卡片'}
+                    {busy === `card-${product.id}` ? '…' : '发卡片'}
                   </button>
                 </div>
-              ))}
-              {filteredProducts.length === 0 && <div className="empty">没有匹配的产品</div>}
+                <div className="rec-reasons">
+                  {reasons.map((r) => (
+                    <span key={r} className="rec-reason">
+                      {r}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))
+          ) : recs ? (
+            <>
+              {allProducts.map(renderProductRow)}
+              {allProducts.length === 0 && <div className="empty">暂无可发的在售商品</div>}
             </>
+          ) : (
+            <div className="ghost">推荐生成中…</div>
           )}
 
-          {coupons.length > 0 && (
+          {/* 适用优惠：与推荐产品/常买品类关联的兑换卡；空则回退全部可发卡种 */}
+          {(recCoupons || couponFallback!.length > 0) && (
             <>
-              <div className="products-title">
-                专属兑换卡
-                <span className="cnt">
-                  {filteredCoupons.length}/{coupons.length}
-                </span>
-              </div>
-              {filteredCoupons.map((t) => (
-                <div key={t.id} className="product-row">
-                  <span className="product-name">{t.name}</span>
-                  <span className="product-price">剩余 {t.remaining ?? '∞'}</span>
-                  <button
-                    className="mini primary"
-                    disabled={
-                      busy === `coupon-${t.id}` || (t.remaining !== null && t.remaining <= 0)
-                    }
-                    onClick={() => sendCouponCard(t)}
-                  >
-                    {busy === `coupon-${t.id}` ? '…' : '发卡'}
-                  </button>
+              <div className="products-title">适用优惠</div>
+              {(recCoupons
+                ? recCoupons.map(({ template, reason }) => ({ template, reason }))
+                : couponFallback!.map((template) => ({ template, reason: '' }))
+              ).map(({ template, reason }) => (
+                <div key={template.id} className="rec-row">
+                  <div className="rec-main">
+                    <span className="product-name">{template.name}</span>
+                    <span className="product-price">
+                      {template.remaining === null ? '不限量' : `剩 ${template.remaining}`}
+                    </span>
+                    <button
+                      className="btn-mini primary"
+                      disabled={
+                        busy === `coupon-${template.id}` ||
+                        (template.remaining !== null && template.remaining <= 0)
+                      }
+                      onClick={() => sendCouponCard(template)}
+                    >
+                      {busy === `coupon-${template.id}` ? '…' : '发卡'}
+                    </button>
+                  </div>
+                  {reason && (
+                    <div className="rec-reasons">
+                      <span className="rec-reason">{reason}</span>
+                    </div>
+                  )}
                 </div>
               ))}
-              {filteredCoupons.length === 0 && <div className="empty">没有匹配的兑换卡</div>}
             </>
           )}
         </>
-      ) : (
-        <div className="empty">暂无可发的在售商品</div>
       )}
 
       {status && <div className="status">{status}</div>}
-      <div className="hint">发送经企业微信客户端逐条人工确认（P1 红线，系统无自动发送）</div>
     </section>
   );
 }

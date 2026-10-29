@@ -1,10 +1,11 @@
 /**
  * dev 预览 mock 数据（#/dev 入口，仅开发构建生效）：
- * 企微 JS-SDK 环境本地进不了主面板，这里给全量假数据渲染三个 Tab，
+ * 企微 JS-SDK 环境本地进不了主面板，这里给全量假数据渲染两个 Tab，
  * 用于截图验收视觉。路径路由表由 http.ts devRespond 调用。
  */
 import type { ProfileResponse, MemoryBrief, OrderBrief, TagItem } from '../api/profile';
 import type { CopilotTaskBrief } from '../api/tasks';
+import { DEV_EXTERNAL_USERID } from '../api/http';
 import type { ProductBrief, ProductCard } from '../api/products';
 import type { CouponTemplateBrief, IssueCouponResult } from '../api/coupons';
 import type { MaterialBrief, MaterialDetail } from '../api/materials';
@@ -208,6 +209,8 @@ const tasks: CopilotTaskBrief[] = [
     taskLabel: '复购跟进',
     title: '复购跟进 · 玻尿酸安瓶面膜 ×2 盒',
     triggerAt: daysAgo(1),
+    contactNickname: '王艳',
+    contactExternalUserId: DEV_EXTERNAL_USERID,
     orderNo: 'W2026100200456',
     productName: '玻尿酸安瓶面膜',
     totalAmountFen: 52800,
@@ -222,6 +225,8 @@ const tasks: CopilotTaskBrief[] = [
     taskLabel: '转人工接待',
     title: 'AI 转人工：价格异议 + 安全顾虑',
     triggerAt: daysAgo(0.1),
+    contactNickname: '王艳',
+    contactExternalUserId: DEV_EXTERNAL_USERID,
     targetReason: 'SKILLS',
     escalationReason: '顾客连续追问孕妇可用性，触发安全红线',
     summary: {
@@ -232,14 +237,51 @@ const tasks: CopilotTaskBrief[] = [
       suggestedAction: '发送官方成分检测报告 + 建议咨询产科医生，勿做医学承诺',
     },
   },
+  {
+    id: 't3',
+    taskType: 'FOLLOW_UP',
+    taskLabel: '手动跟进',
+    title: '李静说周末到店自提，记得提前备货',
+    triggerAt: daysAgo(0.5),
+    contactNickname: '李静',
+    contactExternalUserId: 'wm-demo-lijing',
+    note: '周末到店自提神经酰胺面霜，提前备货并准备小样',
+    suggestText:
+      '静姐，您说周末到店自提的神经酰胺面霜我已经帮您备好了，' +
+      '到店报手机号就能拿，再送您两片安瓶面膜小样，周末见～',
+  },
 ];
 
 const products: ProductBrief[] = [
-  { id: 'p1', name: '山椒素修护精华 30ml', priceFen: 39900, slug: 'capsaicin-serum' },
-  { id: 'p2', name: '玻尿酸安瓶面膜（5 片装）', priceFen: 26400, slug: 'ha-mask' },
-  { id: 'p3', name: '氨基酸温和洁颜蜜', priceFen: 26900, slug: 'amino-cleanser' },
-  { id: 'p4', name: '神经酰胺屏障面霜 50g', priceFen: 45800, slug: 'ceramide-cream' },
-  { id: 'p5', name: '烟酰胺身体乳 200ml', priceFen: 15900, slug: 'nia-body-lotion' },
+  {
+    id: 'p1',
+    name: '山椒素修护精华 30ml',
+    priceFen: 39900,
+    slug: 'capsaicin-serum',
+    category: '精华',
+  },
+  {
+    id: 'p2',
+    name: '玻尿酸安瓶面膜（5 片装）',
+    priceFen: 26400,
+    slug: 'ha-mask',
+    category: '面膜',
+  },
+  { id: 'p3', name: '氨基酸温和洁颜蜜', priceFen: 26900, slug: 'amino-cleanser', category: '清洁' },
+  {
+    id: 'p4',
+    name: '神经酰胺屏障面霜 50g',
+    priceFen: 45800,
+    slug: 'ceramide-cream',
+    category: '面霜',
+  },
+  {
+    id: 'p5',
+    name: '烟酰胺身体乳 200ml',
+    priceFen: 15900,
+    slug: 'nia-body-lotion',
+    category: '身体护理',
+  },
 ];
 
 const productCard = (id: string, title: string): ProductCard => ({
@@ -332,6 +374,30 @@ export function devMock(path: string, body?: unknown): unknown {
     };
   }
   if (p === '/sidebar/products') return products;
+  if (p === '/sidebar/intent') {
+    return {
+      category: 'OBJECTION_PRICE',
+      psychology: { anxiety: 6.5, priceSensitivity: 8.2, trust: 4.1 },
+      generationId: 'dev-gen-' + Date.now(),
+      cached: false,
+    };
+  }
+  if (p === '/sidebar/recommendations') {
+    const byId = (id: string) => products.find((x) => x.id === id)!;
+    const tplById = (id: string) => couponTemplates.find((x) => x.id === id)!;
+    return {
+      // 贴合 mock 画像（敏感肌/偏好精华/45 天周期/高客单价）的推荐面
+      products: [
+        { product: byId('p1'), score: 75, reasons: ['偏好精华，回购正当时', '有专属优惠可领'] },
+        { product: byId('p2'), score: 55, reasons: ['上次买的「玻尿酸安瓶面膜」按周期该补货了'] },
+        { product: byId('p4'), score: 40, reasons: ['符合您的品质档位'] },
+      ],
+      coupons: [
+        { template: tplById('ct1'), reason: '偏好精华，回购正当时，可发兑换卡' },
+        { template: tplById('ct2'), reason: '按 45 天使用周期，差不多该回购了' },
+      ],
+    };
+  }
   if (/^\/sidebar\/products\/[^/]+\/card$/.test(p)) {
     const id = p.split('/')[3];
     const prod = products.find((x) => x.id === id) ?? products[0];

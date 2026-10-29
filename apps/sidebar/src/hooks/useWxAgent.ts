@@ -142,8 +142,10 @@ export function isHandoffRoute(): boolean {
 }
 
 export function readHandoffExternalUserId(): string | null {
-  if (!isHandoffRoute()) return null;
-  const q = window.location.hash.split('?')[1];
+  const hash = window.location.hash;
+  // dev 预览路由（#/dev/handoff?…）与生产深链（#/handoff?…）同参解析
+  if (!hash.startsWith('#/handoff') && !hash.startsWith('#/dev/handoff')) return null;
+  const q = hash.split('?')[1];
   return q ? new URLSearchParams(q).get('externalUserId') : null;
 }
 

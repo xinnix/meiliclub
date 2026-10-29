@@ -1,50 +1,87 @@
 import { useEffect, useState } from 'react';
+import { openEnterpriseChat } from '@wecom/jssdk';
 import { fetchTasks, generateFollowup, completeTask, CopilotTaskBrief } from '../api/tasks';
 import { reportSend } from '../api/copilot';
+import { DEV_TOKEN } from '../api/http';
 import type { WxAgent } from '../hooks/useWxAgent';
 import EscalationCard from './EscalationCard';
 
 interface Props {
   token: string;
   wx: WxAgent;
+  /** 当前会话客户：判断任务是否跨客户（↗ 跳转、发送防呆）与采纳上报归因 */
   externalUserId: string;
-  /** 任务数上报（tab bar badge 用） */
-  onCount?: (n: number) => void;
-  /** 打开「客户」Tab（ESCALATION 交接卡的「查看会话上下文」入口） */
-  onOpenCustomer?: () => void;
+  /** 当前客户 ESCALATION「查看会话上下文」入口（跨客户任务以 ↗ 跳转会话替代） */
+  onOpenSession?: () => void;
+}
+
+/** 左侧状态条：红=转人工，蓝=复购，灰=普通跟进 */
+const STATE_CLASS: Record<string, string> = {
+  ESCALATION: 'urgent',
+  REPURCHASE: 'blue',
+};
+
+/** 短标签（行内紧凑，完整名在标题里） */
+const TYPE_LABEL: Record<string, string> = {
+  ESCALATION: '转人工',
+  REPURCHASE: '复购',
+  FOLLOW_UP: '跟进',
+};
+
+function relativeTime(iso: string | null): string {
+  if (!iso) return '';
+  const ms = Date.now() - new Date(iso).getTime();
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} 天前`;
+  return `${Math.floor(days / 30)} 个月前`;
 }
 
 /**
- * 待跟进面板（F7 / mvp.md 步骤 5）：生命周期任务置顶提醒
- * 生成 AI 跟进话术 → 一键发送（企微客户端人工确认，P1 红线内）→ 完成上报
+ * 待跟进面板（F7 / mvp.md 步骤 5）：销售跨客户全局待办，置顶于 Tab 之外。
+ * 行 = 客户名 + 类型标签 + 标题 + meta，点击展开处理；
+ * 跨客户任务带 ↗ 跳转（企微 openEnterpriseChat），且不显示「发送」——
+ * sendChatMessage 只发当前打开的会话，跨客户直接发会话术发错人（P1 红线），
+ * 改为复制后去目标客户会话粘贴发送。
  */
-export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCustomer }: Props) {
+export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: Props) {
   const [tasks, setTasks] = useState<CopilotTaskBrief[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** 用户手动展开/覆盖记录；未触碰的任务走默认展开规则 */
+  const [toggledOpen, setToggledOpen] = useState<Record<string, boolean>>({});
 
   const refresh = () => {
-    fetchTasks(token, externalUserId)
+    fetchTasks(token)
       .then(setTasks)
       .catch(() => setTasks([]));
   };
 
-  useEffect(refresh, [token, externalUserId]);
-
-  // 待办数上报（tab badge）；列表为空/加载失败按 0 计
-  useEffect(() => {
-    if (tasks !== null) onCount?.(tasks.length);
-  }, [tasks, onCount]);
+  useEffect(refresh, [token]);
 
   if (tasks === null) return null; // 加载中不占位
   if (tasks.length === 0) return null;
 
-  /** 生成/换一条话术 */
+  /** 默认展开规则：ESCALATION 高优始终展开；仅一条任务时展开（其余折叠） */
+  const defaultOpen = (t: CopilotTaskBrief) => t.taskType === 'ESCALATION' || tasks.length === 1;
+  const isOpen = (t: CopilotTaskBrief) => toggledOpen[t.id] ?? defaultOpen(t);
+  const toggle = (t: CopilotTaskBrief) =>
+    setToggledOpen((prev) => ({ ...prev, [t.id]: !isOpen(t) }));
+
+  /** 任务客户是否就是当前会话客户（externalUserId 缺失时保守按当前客户处理） */
+  const isCurrent = (t: CopilotTaskBrief) =>
+    !t.contactExternalUserId || t.contactExternalUserId === externalUserId;
+
+  /** 生成/换一条话术（后端按任务归属客户生成，跨客户任务不取当前会话画像） */
   const doGenerate = async (t: CopilotTaskBrief, force: boolean) => {
     setBusy(`gen-${t.id}`);
     setStatus(null);
     try {
-      const { suggestText } = await generateFollowup(token, t.id, externalUserId, force);
+      const { suggestText } = await generateFollowup(token, t.id, force);
       setTasks((prev) => (prev ?? []).map((x) => (x.id === t.id ? { ...x, suggestText } : x)));
     } catch (e: any) {
       setStatus(`话术生成失败：${e.message}`);
@@ -53,14 +90,14 @@ export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCu
     }
   };
 
-  /** 发送话术（D9：企微客户端逐条人工确认）→ 完成任务 + 采纳上报 */
+  /** 发送话术（仅当前客户任务出现；企微客户端逐条人工确认，P1 红线内）→ 完成任务 + 采纳上报 */
   const doSend = async (t: CopilotTaskBrief) => {
     if (!t.suggestText) return;
     setBusy(`send-${t.id}`);
     setStatus(null);
     try {
       await wx.sendChatMessage({ msgtype: 'text', text: { content: t.suggestText } });
-      await completeTask(token, t.id, externalUserId, 'sent');
+      await completeTask(token, t.id, 'sent');
       void reportSend(token, {
         externalUserId,
         msgType: 'text',
@@ -80,9 +117,14 @@ export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCu
     if (!t.suggestText) return;
     try {
       await navigator.clipboard.writeText(t.suggestText);
-      setStatus('已复制（发送后可手动点击「忽略」关闭任务）');
+      setStatus(
+        isCurrent(t)
+          ? '已复制（发送后可手动点击「忽略」关闭任务）'
+          : `已复制，请到与「${t.contactNickname ?? '该客户'}」的会话中粘贴发送`,
+      );
+      // 采纳归因挂任务归属客户（跨客户任务的话术是为该客户写的）
       void reportSend(token, {
-        externalUserId,
+        externalUserId: t.contactExternalUserId ?? externalUserId,
         msgType: 'text',
         adopted: false,
         contentSnapshot: t.suggestText,
@@ -92,11 +134,31 @@ export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCu
     }
   };
 
+  /** ↗ 跳转到任务客户的会话（企微 openEnterpriseChat；dev 模式仅提示） */
+  const doJump = async (t: CopilotTaskBrief) => {
+    if (!t.contactExternalUserId) return;
+    if (token === DEV_TOKEN) {
+      setStatus(`演示环境：模拟打开与「${t.contactNickname ?? '客户'}」的会话`);
+      return;
+    }
+    try {
+      await openEnterpriseChat({
+        userIds: '',
+        externalUserIds: [t.contactExternalUserId],
+        groupName: '',
+        chatId: '',
+      } as never);
+      setStatus(`已打开与「${t.contactNickname ?? '客户'}」的会话`);
+    } catch (e: any) {
+      setStatus(`跳转会话失败：${e?.errMsg || e?.message || '未知错误'}`);
+    }
+  };
+
   /** 忽略任务 */
   const doDismiss = async (t: CopilotTaskBrief) => {
     setBusy(`dismiss-${t.id}`);
     try {
-      await completeTask(token, t.id, externalUserId, 'dismissed');
+      await completeTask(token, t.id, 'dismissed');
       refresh();
     } catch (e: any) {
       setStatus(`操作失败：${e.message}`);
@@ -110,112 +172,171 @@ export default function TaskPanel({ token, wx, externalUserId, onCount, onOpenCu
     return Math.max(0, Math.floor((Date.now() - new Date(t.fulfilledAt).getTime()) / 86_400_000));
   };
 
-  /** 卡片标题：复购任务带商品名，通用任务显示标题 */
+  /** 行标题：复购任务带商品名，其余显示标题 */
   const taskTitle = (t: CopilotTaskBrief): string => {
-    if (t.taskType === 'REPURCHASE') {
-      return `复购跟进${t.productName ? ` · ${t.productName}` : ''}`;
-    }
-    return t.taskLabel ?? t.title ?? '跟进提醒';
+    if (t.taskType === 'REPURCHASE') return t.productName ?? '复购提醒';
+    return t.title ?? t.taskLabel ?? '跟进提醒';
   };
 
-  /** AI 转人工交接卡：摘要块与操作区已提取至共享组件 EscalationCard（交接深链页复用） */
+  /** 行 meta：复购任务显「已购 N 天」，其余显触发时间 */
+  const taskMeta = (t: CopilotTaskBrief): string => {
+    const days = daysAgo(t);
+    if (t.taskType === 'REPURCHASE' && days !== null) return `已购 ${days} 天`;
+    return relativeTime(t.triggerAt);
+  };
+
+  const hasCross = tasks.some((t) => !isCurrent(t));
 
   return (
-    <section className="section">
-      <h3>待跟进{tasks.length > 1 ? `（${tasks.length}）` : ''}</h3>
+    <section className="card">
+      <div className="sec-head">
+        <h3>待跟进</h3>
+        <span className="sec-sub">
+          {tasks.length} 件 · 点击行展开{hasCross ? '，↗ 跳转客户会话' : ''}
+        </span>
+      </div>
       {tasks.map((t) => {
-        const days = daysAgo(t);
+        const open = isOpen(t);
+        const current = isCurrent(t);
         return (
-          <div key={t.id} className="task-card">
-            <div className="task-head">
-              <span className="task-title">{taskTitle(t)}</span>
-              <span className="task-meta">
-                {t.taskType === 'REPURCHASE' && days !== null ? `已购 ${days} 天` : ''}
-              </span>
+          <div
+            key={t.id}
+            className={`task${open ? ' open' : ''} ${STATE_CLASS[t.taskType] ?? ''}`.trimEnd()}
+          >
+            <div className="task-top">
+              <button className="task-main" aria-expanded={open} onClick={() => toggle(t)}>
+                <span className="task-who">{t.contactNickname ?? '客户'}</span>
+                <span className="task-label">
+                  {TYPE_LABEL[t.taskType] ?? t.taskLabel ?? '任务'}
+                </span>
+                <span className="task-title">{taskTitle(t)}</span>
+                <span className="task-meta">{taskMeta(t)}</span>
+                <svg
+                  className="task-chevron"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden
+                >
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+              </button>
+              {!current && (
+                <button
+                  className="task-jump"
+                  title={`跳转到${t.contactNickname ?? ''}的会话`}
+                  onClick={() => void doJump(t)}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d="M7 17L17 7" />
+                    <path d="M9 7h8v8" />
+                  </svg>
+                </button>
+              )}
             </div>
-            {t.taskType === 'ESCALATION' ? (
-              <EscalationCard
-                task={t}
-                actions={
-                  <div className="strategy-actions">
-                    {onOpenCustomer && (
-                      <button className="mini primary" onClick={onOpenCustomer}>
-                        查看会话上下文
+
+            {open && (
+              <div className="task-body">
+                {t.taskType === 'ESCALATION' ? (
+                  <EscalationCard
+                    task={t}
+                    actions={
+                      <div className="actions" style={{ marginTop: 10 }}>
+                        {current && onOpenSession && (
+                          <button className="btn-mini primary" onClick={onOpenSession}>
+                            查看会话上下文
+                          </button>
+                        )}
+                        <button
+                          className="btn-mini plain"
+                          disabled={busy === `done-${t.id}`}
+                          onClick={async () => {
+                            setBusy(`done-${t.id}`);
+                            try {
+                              await completeTask(token, t.id, 'sent');
+                              refresh();
+                            } catch (e: any) {
+                              setStatus(`操作失败：${e.message}`);
+                            } finally {
+                              setBusy(null);
+                            }
+                          }}
+                        >
+                          完成接待
+                        </button>
+                        <button
+                          className="btn-mini plain"
+                          disabled={busy === `dismiss-${t.id}`}
+                          onClick={() => doDismiss(t)}
+                        >
+                          忽略
+                        </button>
+                      </div>
+                    }
+                  />
+                ) : t.suggestText ? (
+                  <>
+                    <p className="task-suggest">{t.suggestText}</p>
+                    <div className="actions">
+                      {current ? (
+                        <button
+                          className="btn-mini primary"
+                          disabled={busy === `send-${t.id}`}
+                          onClick={() => doSend(t)}
+                        >
+                          发送
+                        </button>
+                      ) : (
+                        <span className="task-hint">↗ 打开会话后发送</span>
+                      )}
+                      <button className="btn-mini plain" onClick={() => doCopy(t)}>
+                        复制
                       </button>
-                    )}
+                      <button
+                        className="btn-mini plain"
+                        disabled={busy === `gen-${t.id}`}
+                        onClick={() => doGenerate(t, true)}
+                      >
+                        {busy === `gen-${t.id}` ? '…' : '换一条'}
+                      </button>
+                      <button
+                        className="btn-mini plain"
+                        disabled={busy === `dismiss-${t.id}`}
+                        onClick={() => doDismiss(t)}
+                      >
+                        忽略
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="actions">
                     <button
-                      className="mini"
-                      disabled={busy === `done-${t.id}`}
-                      onClick={async () => {
-                        setBusy(`done-${t.id}`);
-                        try {
-                          await completeTask(token, t.id, externalUserId, 'sent');
-                          refresh();
-                        } catch (e: any) {
-                          setStatus(`操作失败：${e.message}`);
-                        } finally {
-                          setBusy(null);
-                        }
-                      }}
+                      className="btn-mini primary"
+                      disabled={busy === `gen-${t.id}`}
+                      onClick={() => doGenerate(t, false)}
                     >
-                      完成接待
+                      {busy === `gen-${t.id}` ? '生成中…' : '生成跟进话术'}
                     </button>
                     <button
-                      className="mini ghost"
+                      className="btn-mini plain"
                       disabled={busy === `dismiss-${t.id}`}
                       onClick={() => doDismiss(t)}
                     >
                       忽略
                     </button>
                   </div>
-                }
-              />
-            ) : t.suggestText ? (
-              <>
-                <div className="task-body">{t.suggestText}</div>
-                <div className="strategy-actions">
-                  <button
-                    className="mini primary"
-                    disabled={busy === `send-${t.id}`}
-                    onClick={() => doSend(t)}
-                  >
-                    发送
-                  </button>
-                  <button className="mini" onClick={() => doCopy(t)}>
-                    复制
-                  </button>
-                  <button
-                    className="mini"
-                    disabled={busy === `gen-${t.id}`}
-                    onClick={() => doGenerate(t, true)}
-                  >
-                    {busy === `gen-${t.id}` ? '…' : '换一条'}
-                  </button>
-                  <button
-                    className="mini ghost"
-                    disabled={busy === `dismiss-${t.id}`}
-                    onClick={() => doDismiss(t)}
-                  >
-                    忽略
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="strategy-actions">
-                <button
-                  className="mini primary"
-                  disabled={busy === `gen-${t.id}`}
-                  onClick={() => doGenerate(t, false)}
-                >
-                  {busy === `gen-${t.id}` ? '生成中…' : '生成跟进话术'}
-                </button>
-                <button
-                  className="mini ghost"
-                  disabled={busy === `dismiss-${t.id}`}
-                  onClick={() => doDismiss(t)}
-                >
-                  忽略
-                </button>
+                )}
               </div>
             )}
           </div>

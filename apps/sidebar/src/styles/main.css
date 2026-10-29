@@ -1,60 +1,64 @@
 /* ============================================================
-   如故 Remo Copilot · 企微侧边栏全局样式
-   规范：
-   - 品牌色板唯一来源 = logo 渐变 #45A6FF → #0064D2（深端做主交互色）
-   - 容器两种：白卡 .section（默认）/ 暖橙 .task-card（仅待办任务）
-   - 按钮四态：.primary / 默认 / .mini / .link
+   如故 Remo Copilot · 企微侧边栏全局样式（v2「安静的白，克制的蓝」）
+   设计语言对齐 landing（apps/landing tailwind.config.js）：
+   - 蓝 #0071E3 只给「可点/激活/意向」，红只给禁忌与转人工，绿只给成功
+   - 容器：页面底 #F5F5F7（--bg）+ 纯白卡（.card/.section）+ 卡内灰底分区
+   - 层次靠字重与留白：话术正文 15px 全页最大，meta 退到 11-12px
    - 标签一律「低饱和浅底 + 深字」色板（--c-*），禁止内联硬编码色
    ============================================================ */
 
 :root {
-  /* 品牌色（logo 渐变两端 + 渐变本身） */
-  --brand-light: #45a6ff;
-  --brand-dark: #0064d2;
-  --brand-grad: linear-gradient(135deg, #45a6ff, #0064d2);
+  /* 品牌色（对齐 landing accent #0071E3；渐变两端同系，视觉≈纯蓝） */
+  --brand-light: #3b9bff;
+  --brand-dark: #0071e3;
+  --brand-grad: linear-gradient(135deg, #0077ed, #0071e3);
 
   /* 主交互色：链接 / 主按钮 / Tab 激活 / 强调 */
   --primary: var(--brand-dark);
-  --primary-strong: #004fa8;
-  --primary-weak: rgba(0, 100, 210, 0.08);
-  --primary-line: rgba(0, 100, 210, 0.24);
+  --primary-strong: #005bb8;
+  --primary-weak: #eaf3ff; /* accent-tint */
+  --primary-line: rgba(0, 113, 227, 0.28);
 
-  /* 中性灰阶（唯一一套） */
-  --bg: #f5f6f8;
+  /* 中性灰阶（唯一一套）：canvas / canvas-deep / ink / ink-muted */
+  --bg: #f5f5f7;
   --card: #ffffff;
-  --text: #1f2329;
-  --text-sub: #8a9099;
-  --border: #eceef1;
+  --text: #1d1d1f;
+  --ink-soft: #424245;
+  --text-sub: #86868b;
+  --border: rgba(0, 0, 0, 0.08);
 
-  /* 语义色（各只保留一个） */
+  /* 语义色（各只保留一个）：红=警示，橙仅存物料页警告条 */
   --danger: #e5484d;
-  --danger-weak: #fdecec;
-  --accent: #e8935c; /* 待办任务暖橙 */
+  --danger-weak: #fdeeee;
+  --accent: #e8935c;
   --accent-weak: rgba(232, 147, 92, 0.1);
   --accent-line: rgba(232, 147, 92, 0.45);
   --accent-text: #9a6a1d;
+  --signal: #059669; /* 仅成功/已完成 */
+  --signal-tint: #e7f6ef;
 
   /* 低饱和标签色板：浅底 + 深字，同一饱和度规则 */
-  --c-blue-bg: #eaf2fc;
-  --c-blue-text: #0064d2;
+  --c-blue-bg: #eaf3ff;
+  --c-blue-text: #0071e3;
   --c-teal-bg: #e7f5f2;
   --c-teal-text: #0e7c6b;
   --c-violet-bg: #f0edfb;
   --c-violet-text: #6350b8;
   --c-amber-bg: #fcf3e3;
   --c-amber-text: #9a6a1d;
-  --c-green-bg: #edf7ee;
-  --c-green-text: #2e7d4f;
-  --c-gray-bg: #f1f2f4;
+  --c-green-bg: #e7f6ef;
+  --c-green-text: #059669;
+  --c-gray-bg: #f5f5f7;
   --c-gray-text: #6b7280;
-  --c-red-bg: #fdecec;
+  --c-red-bg: #fdeeee;
   --c-red-text: #c93a3e;
 
-  /* 布局 token：屏幕左右唯一边距 / 卡片间距 / 卡片圆角 */
-  --pad-x: 16px;
+  /* 布局 token：屏幕左右唯一边距 / 卡片间距 / 圆角（卡 14 / 元素 10） */
+  --pad-x: 12px;
   --gap: 10px;
-  --radius: 10px;
-  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -8px rgba(0, 0, 0, 0.08);
 }
 
 * {
@@ -78,31 +82,42 @@ body {
 }
 
 button {
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text);
-  padding: 8px 16px;
-  border-radius: 6px;
-  font-size: 14px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-size: inherit;
   font-family: inherit;
   cursor: pointer;
 }
+/* 兼容按钮（登录页/交接页/旧组件）：主实心与弱边框次级 */
 button.primary {
   background: var(--primary);
   border-color: var(--primary);
   color: #fff;
+  border-radius: var(--radius-sm);
+  padding: 9px 16px;
+  font-weight: 600;
 }
 button.primary:not(:disabled):active {
   background: var(--primary-strong);
 }
+button.ghost {
+  color: var(--ink-soft);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 13px;
+}
 button.link {
   border: none;
   background: transparent;
-  color: var(--text-sub);
+  color: var(--primary);
   padding: 0;
 }
 button:disabled {
-  opacity: 0.6;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 /* 按压反馈：所有可点元素按下时有缩放响应 */
@@ -114,6 +129,49 @@ input:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--primary-line);
   outline-offset: 1px;
+}
+
+/* v2 三级按钮：主实心 / 次级描边 / 迷你（卡内动作行） */
+.btn-primary {
+  background: var(--primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  padding: 10px 16px;
+  text-align: center;
+}
+.btn-primary:not(:disabled):active {
+  background: var(--primary-strong);
+}
+.btn-ghost {
+  font-size: 12px;
+  color: var(--ink-soft);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+}
+.btn-mini {
+  font-size: 12px;
+  color: var(--ink-soft);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.btn-mini.primary {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 500;
+}
+.btn-mini.plain {
+  background: var(--bg);
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.actions.right {
+  justify-content: flex-end;
 }
 
 /* 图标按钮（次级动作，如退出登录） */
@@ -300,12 +358,74 @@ textarea:focus-visible {
   color: var(--danger);
 }
 
-/* ── 客户速览条（一级：这人是谁，3 秒内看清） ────────── */
+/* ── 白卡基座（v2）：页面灰底 + 纯白卡 + 低影 ────────── */
+
+.card,
+.section {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 16px;
+}
+.card h3,
+.section h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+/* 卡头：标题 + spacer + 右侧 meta/徽章/动作 */
+.sec-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.sec-head .spacer {
+  flex: 1;
+}
+.sec-sub {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+/* 面板：纵向 flex + 统一卡距；卡在面板内不再自带外边距 */
+.panel {
+  padding: 12px var(--pad-x) 32px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.panel .card {
+  margin: 0;
+}
+.tab-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.tab-page .card,
+.tab-page .section {
+  margin: 0;
+}
+/* 独立页面（物料页 .page-wrap 等）：卡片自带外边距 */
+.page-wrap .section,
+.page-wrap .card {
+  margin: 0 var(--pad-x) var(--gap);
+}
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.section-title-row h3 {
+  margin-bottom: 0;
+}
+
+/* ── 客户速览条（v2：身份 + 两个关键数字 + 标签，3 秒看清这人是谁） ── */
 
 .quickbar {
-  background: var(--card);
-  border-bottom: 1px solid var(--border);
-  padding: 14px var(--pad-x) 10px;
+  padding: 16px 16px 14px;
 }
 .quickbar-main {
   display: flex;
@@ -316,12 +436,13 @@ textarea:focus-visible {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--brand-grad);
+  background: var(--primary);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 18px;
+  font-weight: 600;
   overflow: hidden;
   flex-shrink: 0;
 }
@@ -341,15 +462,16 @@ textarea:focus-visible {
   min-width: 0;
 }
 .name-row .name {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .intent-badge {
   flex-shrink: 0;
-  padding: 1px 8px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
@@ -360,12 +482,12 @@ textarea:focus-visible {
   color: var(--c-gray-text);
 }
 .intent-MEDIUM {
-  background: var(--c-blue-bg);
-  color: var(--c-blue-text);
+  background: var(--primary-weak);
+  color: var(--primary);
 }
 .intent-HIGH {
-  background: var(--c-amber-bg);
-  color: var(--c-amber-text);
+  background: var(--primary-weak);
+  color: var(--primary);
 }
 .intent-CLOSING {
   background: var(--c-red-bg);
@@ -379,73 +501,86 @@ textarea:focus-visible {
   text-overflow: ellipsis;
   margin-top: 2px;
 }
+/* 两个关键数字：数字大、标签小 */
+.qb-stats {
+  display: flex;
+  gap: 28px;
+  margin-top: 12px;
+}
+.qb-stat b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.qb-stat span {
+  font-size: 11px;
+  color: var(--text-sub);
+}
 
-/* 标签 chips：默认 3 个 +「+N」展开（二级） */
+/* 标签 chips：统一灰底墨字 +「+N」展开 */
 .quick-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 .tag {
-  padding: 2px 10px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11px;
   border: none;
+  background: var(--bg);
+  color: var(--ink-soft);
 }
 button.tag {
   cursor: pointer;
 }
 .tag-behavior,
-.tag-BEHAVIOR {
-  background: var(--c-blue-bg);
-  color: var(--c-blue-text);
-}
+.tag-BEHAVIOR,
 .tag-channel,
-.tag-CHANNEL {
-  background: var(--c-violet-bg);
-  color: var(--c-violet-text);
-}
+.tag-CHANNEL,
 .tag-livecode,
 .tag-LIVECODE {
-  background: var(--c-green-bg);
-  color: var(--c-green-text);
+  background: var(--bg);
+  color: var(--ink-soft);
 }
 .tag-more {
-  background: var(--c-gray-bg);
-  color: var(--c-gray-text);
+  background: transparent;
+  color: var(--text-sub);
 }
 .tag-locked {
-  background: var(--c-green-bg);
-  color: var(--c-green-text);
+  background: var(--signal-tint);
+  color: var(--signal);
 }
 
-/* ── Tab 导航（跟进/发卡/客户） ──────────────────────── */
+/* ── Tab 导航（跟进/推荐，v2 胶囊卡） ─────────────────── */
 
-.panel {
-  padding-bottom: 32px;
-}
 .tab-bar {
   position: sticky;
-  top: 0;
+  top: 8px;
   z-index: 10;
   display: flex;
   background: var(--card);
-  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 4px;
+  gap: 4px;
 }
 .tab-item {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 11px 0;
+  gap: 6px;
+  padding: 9px 0;
   border: none;
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-sub);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 500;
   position: relative;
 }
 .tab-item svg {
@@ -453,60 +588,13 @@ button.tag {
   height: 15px;
   flex-shrink: 0;
 }
-.tab-item + .tab-item {
-  border-left: 1px solid var(--border);
-}
 .tab-item.active {
-  color: var(--primary);
+  background: var(--bg);
+  color: var(--text);
   font-weight: 600;
-}
-.tab-item.active::after {
-  content: '';
-  position: absolute;
-  left: 30%;
-  right: 30%;
-  bottom: 0;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--brand-grad);
-}
-.tab-badge {
-  display: inline-block;
-  min-width: 16px;
-  margin-left: 2px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--danger);
-  color: #fff;
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
-  vertical-align: 1px;
 }
 .tab-page.hidden {
   display: none;
-}
-
-/* ── 白卡容器 + 折叠组（二级收纳） ───────────────────── */
-
-.section {
-  background: var(--card);
-  margin: var(--gap) var(--pad-x);
-  border-radius: var(--radius);
-  padding: 14px;
-}
-.section h3 {
-  font-size: 14px;
-  margin-bottom: 10px;
-}
-.section-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-.section-title-row h3 {
-  margin-bottom: 0;
 }
 
 .collapse-head {
@@ -568,110 +656,373 @@ button.tag {
   font-size: 12px;
 }
 .summary-body {
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: 14px;
+  line-height: 1.75;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--text);
+  color: var(--ink-soft);
+  margin: 12px 0 0;
 }
 
-/* ── 待跟进任务卡（F7，唯一允许暖橙的容器） ──────────── */
+/* ── 待跟进任务行（v2：跨客户队列，白卡内灰底分区 + 左侧 3px 状态条） ──
+   红=转人工，蓝=复购，灰=普通跟进；待办不属于任何 Tab，固定面板最顶 */
 
-.task-card {
-  border: 1px solid var(--accent-line);
+.task {
+  position: relative;
   border-radius: var(--radius-sm);
-  padding: 10px;
-  margin-bottom: 8px;
-  background: var(--accent-weak);
+  background: var(--bg);
+  padding: 12px 14px 12px 17px;
+  overflow: hidden;
+}
+.task + .task {
+  margin-top: 8px;
+}
+.task::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--text-sub);
+}
+.task.urgent::before {
+  background: var(--danger);
+}
+.task.blue::before {
+  background: var(--primary);
+}
+.task-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+.task-who {
+  flex-shrink: 0;
+  max-width: 72px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+.task.urgent .task-label {
+  color: var(--danger);
+}
+.task-title {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-meta {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.task-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--text-sub);
+  transition: transform 0.18s;
+}
+.task.open .task-chevron {
+  transform: rotate(90deg);
+}
+/* 跳转目标客户会话（仅跨客户任务显示；企微 openEnterpriseChat） */
+.task-jump {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--primary-weak);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.task-jump svg {
+  width: 13px;
+  height: 13px;
+}
+.task-body {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  word-break: break-word;
+}
+.task-suggest {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text);
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+}
+.task-hint {
+  font-size: 11px;
+  color: var(--text-sub);
+  align-self: center;
+}
+
+/* ESCALATION 摘要键值化：label 灰小字 + 值墨字，可扫读（TaskPanel/交接页共享） */
+.esc-kv .kv,
+.kv {
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.kv + .kv {
+  margin-top: 7px;
+}
+.kv b {
+  flex-shrink: 0;
+  width: 44px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-sub);
+  padding-top: 2px;
+}
+.kv span {
+  color: var(--text);
+  word-break: break-word;
+}
+
+/* 交接深链页任务卡（#/handoff，只读展示 EscalationCard）：v2 同款灰底分区 */
+.task-card {
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  padding: 12px 14px;
 }
 .task-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
   margin-bottom: 6px;
 }
-.task-meta {
-  color: var(--text-sub);
+.task-head .task-meta {
   font-weight: 400;
+  font-size: 11px;
+}
+
+/* ── AI 话术（v2：意图上标题行 + 心理三格 + 滑杆 + 大主按钮） ── */
+
+.intent-chip {
   font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-weak);
+  padding: 3px 10px;
+  border-radius: 999px;
 }
-.task-body {
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin-bottom: 8px;
-}
-
-/* ── AI 辅助话术（CopilotPanel） ─────────────────────── */
-
-.copilot-head {
+/* 心理三格：数字大、标签小，一眼三个信号 */
+.mind {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
+  margin: 0 -8px;
 }
-.copilot-head h3 {
-  margin: 0;
+.mind-cell {
+  flex: 1;
+  text-align: center;
+  padding: 2px 8px;
 }
-/* 次级工具行：粘贴对话（可选）/ 更新画像 */
-.copilot-tools {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 0 0 10px;
+.mind-cell + .mind-cell {
+  border-left: 1px solid var(--border);
 }
-.copilot-tools .link {
-  font-size: 13px;
+.mind-cell b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.mind-cell span {
+  font-size: 10px;
+  color: var(--text-sub);
 }
 .paste-box {
   width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 10px;
-  font-size: 13px;
-  font-family: inherit;
+  border: none;
   resize: vertical;
-  margin-bottom: 10px;
+  outline: none;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+  font-family: inherit;
   box-sizing: border-box;
 }
-.paste-box:focus {
-  outline: none;
-  border-color: var(--primary);
-}
-.intent-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 10px;
-  font-size: 12px;
-}
-.intent-tag {
-  background: var(--primary-weak);
-  color: var(--primary);
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-.psych {
+.paste-box::placeholder {
   color: var(--text-sub);
 }
-.strategy-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px;
-  margin-bottom: 8px;
+.paste-box:focus {
+  box-shadow: 0 0 0 1.5px var(--primary);
 }
-.strategy-title {
+.intent-loading {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-bottom: 10px;
+}
+
+/* 理性↔感性滑杆：大 thumb、当前档位居中大字、两端档名高亮 */
+.tone {
+  margin: 14px 0 12px;
+}
+.tone-ends {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-bottom: 2px;
+}
+.tone-ends .on {
+  color: var(--primary);
   font-weight: 600;
+}
+.tone-cur {
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 2px;
+}
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  background: transparent;
+  margin: 0;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.1);
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: -9px;
+  height: 22px;
+  width: 22px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2.5px solid var(--primary);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.1);
+}
+input[type='range']::-moz-range-thumb {
+  height: 17px;
+  width: 17px;
+  border-radius: 999px;
+  background: #fff;
+  border: 2.5px solid var(--primary);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+input[type='range']:disabled {
+  opacity: 0.5;
+}
+
+/* 生成行：主按钮占主导，搭售是次动作 */
+.gen-row {
+  display: flex;
+  gap: 8px;
+}
+.gen-row .btn-primary {
+  flex: 1;
+  padding: 12px 16px;
+  font-size: 15px;
+}
+.gen-row .btn-ghost {
+  padding: 0 16px;
   font-size: 13px;
+}
+
+/* 结果卡：话术是全页最大的正文（15px/1.7），流式完成后出现操作行 */
+.strategy {
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-top: 10px;
+}
+.strategy-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-sub);
   margin-bottom: 6px;
 }
+.strategy-head .done-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--signal);
+  flex-shrink: 0;
+}
+.strategy-head .sp {
+  flex: 1;
+}
+.strategy-acts {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.strategy-text {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.7;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 20px;
+}
+.ref-line {
+  font-size: 12px;
+  margin-top: 10px;
+  color: var(--text-sub);
+}
+.ref-line a {
+  color: var(--primary);
+  text-decoration: none;
+}
+.p1-note {
+  font-size: 11px;
+  color: var(--text-sub);
+  text-align: center;
+  margin: 12px 0 0;
+}
+/* 兼容旧类（交接页深链等处 strategy-actions 引用） */
 .strategy-actions {
   display: flex;
   gap: 6px;
@@ -679,48 +1030,11 @@ button.tag {
 button.mini {
   padding: 2px 10px;
   font-size: 12px;
-}
-.strategy-body {
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
-  min-height: 20px;
+  background: var(--bg);
+  border-radius: 8px;
 }
 .ghost {
   color: var(--text-sub);
-}
-.ref-block {
-  margin: 4px 0 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.ref-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-size: 12px;
-  color: var(--text-sub);
-}
-.ref-toggle svg {
-  width: 12px;
-  height: 12px;
-  transition: transform 0.15s ease;
-}
-.ref-toggle.open svg {
-  transform: rotate(90deg);
-}
-.ref-link {
-  display: block;
-  font-size: 12px;
-  color: var(--primary);
-  text-decoration: none;
-  padding: 4px 0 0 2px;
-  word-break: break-all;
 }
 
 /* ── 客户记忆卡（组级折叠：禁忌默认展开） ───────────── */
@@ -914,18 +1228,24 @@ button.mini {
   color: var(--text-sub);
 }
 .order-status {
-  font-size: 12px;
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg);
   color: var(--text-sub);
 }
 .order-status.s-PAID,
 .order-status.s-COMPLETED {
-  color: var(--c-green-text);
+  background: var(--signal-tint);
+  color: var(--signal);
 }
 .order-status.s-PENDING {
-  color: var(--c-amber-text);
+  background: var(--primary-weak);
+  color: var(--primary);
 }
 .order-status.s-REFUNDING,
 .order-status.s-REFUNDED {
+  background: var(--c-red-bg);
   color: var(--c-red-text);
 }
 .order-arrow {
@@ -958,27 +1278,36 @@ button.mini {
   font-weight: 500;
 }
 
-/* ── 最近会话（折叠组内平铺） ────────────────────────── */
+/* ── 最近会话（折叠组内平铺，v2 气泡化） ─────────────── */
 
 .message {
   display: flex;
   gap: 8px;
-  padding: 6px 0;
+  padding: 5px 0;
   font-size: 13px;
 }
 .message .role {
   flex-shrink: 0;
+  width: 44px;
   color: var(--text-sub);
-  font-size: 12px;
+  font-size: 11px;
+  padding-top: 2px;
+}
+.message .content {
+  word-break: break-all;
+  padding: 6px 10px;
+  border-radius: 12px 4px 12px 12px;
+  background: var(--bg);
 }
 .message.assistant .role {
   color: var(--primary);
 }
-.message .content {
-  word-break: break-all;
+.message.assistant .content {
+  background: var(--primary-weak);
+  border-radius: 4px 12px 12px 12px;
 }
 
-/* ── 发卡面板（搜索 + 两组计数） ─────────────────────── */
+/* ── 推荐面板（画像推荐 + 全局产品搜索） ─────────────── */
 
 .search-box {
   width: 100%;
@@ -1032,6 +1361,184 @@ button.mini {
   flex-shrink: 0;
   font-size: 12px;
   color: var(--text-sub);
+}
+
+/* ── 客户页改版增量（画像记忆融合卡/任务折叠/风格便签/推荐行） ── */
+
+/* 画像 + 记忆融合卡：文字型卡内 tab（激活=墨字+蓝短线，未激活=灰字） */
+.cp-tabs {
+  display: flex;
+  gap: 16px;
+}
+.cp-tab {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-sub);
+  padding: 2px 0;
+  position: relative;
+}
+.cp-tab.active {
+  color: var(--text);
+  font-weight: 700;
+}
+.cp-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+.cp-tab .n {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-sub);
+  margin-left: 2px;
+}
+.cp-memory-block {
+  margin-top: 12px;
+}
+.cp-memory-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.cp-manage-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-sub);
+}
+.cp-more-toggle {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.profile-text {
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-soft);
+  margin: 12px 0 0;
+}
+
+/* 记忆行（v2 去六彩）：灰底统一 + 类型前缀文字；禁忌唯一红底 */
+.memory {
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  padding: 9px 12px;
+}
+.memory + .memory {
+  margin-top: 6px;
+}
+.memory.taboo {
+  background: var(--danger-weak);
+}
+.memory-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.memory-type {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-sub);
+  width: 30px;
+}
+.memory.taboo .memory-type {
+  color: var(--danger);
+  font-weight: 600;
+}
+.memory-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.memory-text b {
+  font-weight: 600;
+}
+.memory.open .memory-text {
+  white-space: normal;
+  word-break: break-word;
+}
+.memory-text .lock {
+  font-size: 10px;
+  color: var(--text-sub);
+  margin-left: 4px;
+}
+.memory-flag {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--primary);
+  background: var(--primary-weak);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+.memory-chevron {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--text-sub);
+  transition: transform 0.15s;
+}
+.memory.open .memory-chevron {
+  transform: rotate(90deg);
+}
+.memory-full {
+  display: none;
+  font-size: 13px;
+  color: var(--ink-soft);
+  padding: 6px 0 0 38px;
+  word-break: break-word;
+}
+.memory.open .memory-full {
+  display: block;
+}
+.memory-act {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* 推荐行：产品行 + 理由标签排 */
+.rec-row {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.rec-row:last-child {
+  border-bottom: none;
+}
+.rec-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.rec-main .product-name {
+  flex: 1;
+}
+.rec-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.rec-reason {
+  font-size: 11px;
+  color: var(--primary);
+  background: var(--primary-weak);
+  border-radius: 999px;
+  padding: 2px 8px;
 }
 
 /* ── 物料页（#/materials，样式与主面板同规范） ───────── */
