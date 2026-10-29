@@ -34,6 +34,22 @@ const STRATEGY_PERSONA: Record<string, string> = {
     '策略 C（搭售/升级）：在满足当前需求的基础上，自然引入搭配使用效果更好的关联产品，或引导升级到更合适的方案/套餐。',
 };
 
+/**
+ * 理性↔感性风格倾向（滑杆 tone 0-100，仅 A/B 策略注入；档位与前端展示文案一致）：
+ * <50 归 A_RATIONAL、≥50 归 B_EMOTIONAL（strategy 由位置决定），此处只调制表达程度。
+ */
+export function toneDirective(tone: number): string | null {
+  if (!Number.isFinite(tone)) return null;
+  const t = Math.round(tone);
+  if (t < 20) return '风格纯度：纯理性科普，只讲成分/原理/证据，不带情绪化与营销话术。';
+  if (t < 45)
+    return `风格倾向：以理性为主（理性约 ${Math.round((100 - t) / 10)} 成），事实为主体，结尾可带一句感性关怀。`;
+  if (t <= 55) return '风格倾向：理性与感性均衡，先共情再给一个清晰的理由。';
+  if (t < 80)
+    return `风格倾向：以感性为主（感性约 ${Math.round(t / 10)} 成），先情绪共鸣，事实做支撑。`;
+  return '风格纯度：强感性，情绪共鸣与适度紧迫感为主，但不得编造、不夸张功效。';
+}
+
 const FALLBACK_PRODUCTS = '（暂无在售商品目录）';
 
 @Injectable()
@@ -113,6 +129,7 @@ export class CopilotLlmService {
   /**
    * 单策略流式生成（纯文本，逐 delta yield）
    * 不用 response_format:json_object——与流式组合会拖垮 TTFT
+   * tone：理性↔感性滑杆 0-100（仅 A/B 策略注入风格倾向，C_UPSELL 忽略）
    */
   async *streamStrategy(
     strategy: string,
@@ -120,6 +137,7 @@ export class CopilotLlmService {
     signal?: AbortSignal,
     knowledgeText?: string,
     trace?: LlmTraceMeta,
+    tone?: number,
   ): AsyncGenerator<string> {
     const resolved = await this.agentResolver.resolve('copilot_copy');
     const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
@@ -129,7 +147,7 @@ export class CopilotLlmService {
     // 流式调用无内部超时，跟随调用方 signal（SSE 客户端断开 → abort）
     yield* this.llmClient.chatStream({
       systemPrompt: this.withPersona(
-        this.withIndustry(this.buildStrategyPrompt(strategy, productsText, knowledgeText)),
+        this.withIndustry(this.buildStrategyPrompt(strategy, productsText, knowledgeText, tone)),
         resolved.personaPrompt,
       ),
       userContent: this.describeContext(ctx),
@@ -206,13 +224,19 @@ export class CopilotLlmService {
     strategy: string,
     productsText: string,
     knowledgeText?: string,
+    tone?: number,
   ): string {
     const persona = STRATEGY_PERSONA[strategy] || STRATEGY_PERSONA.A_RATIONAL;
+    // 滑杆风格倾向：仅 A/B 注入（与 persona 同段强化），C_UPSELL 无程度概念不注入
+    const directive =
+      (strategy === 'A_RATIONAL' || strategy === 'B_EMOTIONAL') && tone !== undefined
+        ? `\n${toneDirective(tone) ?? ''}`
+        : '';
     const knowledgeSection = knowledgeText ? `\n${knowledgeText}` : '';
     return `你是企业微信里的销售助手，正在为销售生成一条发给客户的辅助话术。
 
 ## 你的策略
-${persona}
+${persona}${directive}
 
 ## 可推荐的产品
 ${productsText}${knowledgeSection}

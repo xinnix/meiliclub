@@ -1,18 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { CopilotContext, CopilotLlmService } from './copilot-llm.service';
+import { RedisService } from '../../../shared/services/redis.service';
+import { CopilotContext, CopilotLlmService, IntentAnalysis } from './copilot-llm.service';
 import { SidebarProfileService } from './sidebar-profile.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 
 export type CopilotEvent =
-  | {
-      type: 'intent';
-      category: string;
-      psychology: { anxiety: number; priceSensitivity: number; trust: number };
-    }
   | { type: 'strategy'; strategy: string; delta: string }
   | { type: 'error'; strategy?: string; message: string }
   | {
@@ -21,7 +17,11 @@ export type CopilotEvent =
       references: { title: string; url: string }[];
     };
 
-const STRATEGIES = ['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL'];
+/** 策略白名单（controller 校验与 SendEventService 归因同源引用） */
+export const COPILOT_STRATEGIES = ['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL'] as const;
+
+/** 意图分析节流：同一客户+成员短时间内不重复跑 LLM（RedisService.set 以毫秒计） */
+const INTENT_THROTTLE_MS = 120_000;
 
 const INTENT_LABELS: Record<string, string> = {
   USAGE_CONSULTATION: '使用咨询',
@@ -41,88 +41,90 @@ export class CopilotGenerateService {
     private readonly knowledge: KnowledgeService,
     private readonly customerProfileService: CustomerProfileService,
     private readonly contactMemory: ContactMemoryService,
+    private readonly redis: RedisService,
   ) {}
 
   /**
-   * 编排：组装上下文 → 意图分类 → 3 策略并行流式 → 事件流
-   * SSE 事件多路复用（type + strategy 标签），controller 逐事件 write
+   * 意图分析（非流式，独立于策略生成）：同一客户+成员 120s Redis 节流。
+   * 粘贴对话（或 force）⇒ 跳过读缓存并覆写——上下文已变，旧意图必须作废。
+   * generationId 在此铸造，strategy 端点回传做归因锚点（SendEvent 采纳率链路）。
    */
-  async *generateStream(
+  async analyzeIntent(
     externalUserId: string,
     member: { userId: string; corpId: string },
-    signal?: AbortSignal,
-    pastedConversation?: string,
-  ): AsyncGenerator<CopilotEvent> {
+    opts?: { pastedConversation?: string; force?: boolean },
+  ): Promise<{ analysis: IntentAnalysis; generationId: string; cached: boolean }> {
+    const pastedConversation = opts?.pastedConversation?.trim() || undefined;
+    const force = Boolean(opts?.force) || Boolean(pastedConversation);
+    const cacheKey = `sidebar:intent:${member.corpId}:${member.userId}:${externalUserId}`;
+    if (!force) {
+      const hit = await this.redis.get<{ analysis: IntentAnalysis; generationId: string }>(
+        cacheKey,
+      );
+      if (hit) return { ...hit, cached: true };
+    }
+
     const { ctx, generationId, pastedId, contactId } = await this.prepare(
       externalUserId,
       member,
       pastedConversation,
     );
+    const analysis = await this.llm.classifyIntent(ctx, {
+      traceId: generationId,
+      refType: 'contact',
+      refId: contactId ?? undefined,
+    });
 
-    // 1. 意图分类与知识检索并行（检索耗时藏在意图分类里，保 TTFT）
-    const [analysis, knowledgeHits] = await Promise.all([
-      // 用量埋点：一次侧边栏生成 = 一个 traceId（复用 generationId），意图分类 + 3 策略共享
-      this.llm.classifyIntent(ctx, {
-        traceId: generationId,
-        refType: 'contact',
-        refId: contactId ?? undefined,
-      }),
-      this.knowledge.retrieve(this.buildRetrievalQuery(ctx)).catch(() => []),
-    ]);
-    const knowledgeText = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
-    yield { type: 'intent', category: analysis.category, psychology: analysis.psychology };
-
-    // 1.5 粘贴对话资产化：回填意图 + 意图自动写入客户标签（身份标签闭环）
+    // 粘贴对话资产化 + 意图回填/打标 + 画像刷新（原 analyze 流语义平移，现状保留）
     if (pastedId && contactId) {
       await this.finalizePasted(pastedId, contactId, analysis.category);
-      // 粘贴对话资产化后异步刷新客户画像（fire-and-forget，不阻断 SSE 生成；服务内部节流）
       void this.customerProfileService
         .scheduleUpdate({ contactId, trigger: 'pasted_conversation' })
         .catch((err: any) => this.logger.warn(`画像更新失败(粘贴): ${err?.message}`));
     }
 
-    // 2. 3 策略并行流：用队列把并行 producer 汇聚到单一 generator
-    const queue: CopilotEvent[] = [];
-    let waiter: (() => void) | null = null;
-    let active = STRATEGIES.length;
-    const emit = (e: CopilotEvent) => {
-      queue.push(e);
-      waiter?.();
-      waiter = null;
-    };
+    await this.redis.set(cacheKey, { analysis, generationId }, INTENT_THROTTLE_MS);
+    return { analysis, generationId, cached: false };
+  }
 
-    for (const strategy of STRATEGIES) {
-      void (async () => {
-        try {
-          for await (const delta of this.llm.streamStrategy(strategy, ctx, signal, knowledgeText, {
-            traceId: generationId,
-            refType: 'contact',
-            refId: contactId ?? undefined,
-          })) {
-            emit({ type: 'strategy', strategy, delta });
-          }
-        } catch (err: any) {
-          this.logger.warn(`策略 ${strategy} 生成失败: ${err.message}`);
-          emit({ type: 'error', strategy, message: err?.message || '生成失败' });
-        } finally {
-          active -= 1;
-          emit({ type: '__finished' } as unknown as CopilotEvent);
-        }
-      })();
-    }
-
-    while (active > 0 || queue.length > 0) {
-      if (queue.length === 0) {
-        await new Promise<void>((resolve) => {
-          waiter = resolve;
-        });
-        continue;
+  /**
+   * 单策略流式生成：事件序 strategy delta → done（单策略失败发 error 后仍 done）。
+   * generationId 由 /intent 铸造后回传（只做归因，不查库）；粘贴对话落库只发生在 intent 端点，
+   * 此处不传 pastedConversation，避免重复资产化。
+   * tone：理性↔感性滑杆 0-100（仅 A/B 策略有意义，透传 LLM 层注入风格倾向）
+   */
+  async *streamStrategyOnce(
+    externalUserId: string,
+    member: { userId: string; corpId: string },
+    strategy: string,
+    generationId: string,
+    signal?: AbortSignal,
+    tone?: number,
+  ): AsyncGenerator<CopilotEvent> {
+    const { ctx, contactId } = await this.prepare(externalUserId, member, undefined, generationId);
+    const knowledgeHits = await this.knowledge
+      .retrieve(this.buildRetrievalQuery(ctx))
+      .catch(() => []);
+    const knowledgeText = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
+    try {
+      for await (const delta of this.llm.streamStrategy(
+        strategy,
+        ctx,
+        signal,
+        knowledgeText,
+        {
+          traceId: generationId,
+          refType: 'contact',
+          refId: contactId ?? undefined,
+        },
+        tone,
+      )) {
+        yield { type: 'strategy', strategy, delta };
       }
-      const event = queue.shift()!;
-      if ((event as any).type === '__finished') continue;
-      yield event;
+    } catch (err: any) {
+      this.logger.warn(`策略 ${strategy} 生成失败: ${err.message}`);
+      yield { type: 'error', strategy, message: err?.message || '生成失败' };
     }
-
     yield { type: 'done', generationId, references: this.pickReferences(knowledgeHits) };
   }
 
@@ -147,11 +149,13 @@ export class CopilotGenerateService {
   /**
    * 组装生成上下文 + 生成 id（复用画像聚合的数据源）
    * 粘贴对话在此落库（资产化）：进"最近会话" + 供后期统一分析
+   * generationId：strategy 端点回传复用（归因锚点）；不传则铸造新 id（intent 路径现状）
    */
   private async prepare(
     externalUserId: string,
     member: { userId: string; corpId: string },
     pastedConversation?: string,
+    generationId?: string,
   ): Promise<{
     ctx: CopilotContext;
     generationId: string;
@@ -179,7 +183,7 @@ export class CopilotGenerateService {
       memoryLines,
     };
 
-    const generationId = `gen_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const gen = generationId ?? `gen_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
     let pastedId: string | undefined;
     if (ctx.pastedConversation) {
@@ -200,7 +204,7 @@ export class CopilotGenerateService {
       }
     }
 
-    return { ctx, generationId, pastedId, contactId: profile.contact.id };
+    return { ctx, generationId: gen, pastedId, contactId: profile.contact.id };
   }
 
   /** 意图分类结果回填粘贴记录 + 意图标签自动写入 Contact.tags（去重，GENERAL 不打标） */

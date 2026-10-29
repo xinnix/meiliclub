@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EventService } from '../../event/services/event.service';
+import { COPILOT_STRATEGIES } from './copilot-generate.service';
 
 export interface SendEventInput {
   externalUserId: string;
@@ -11,7 +12,7 @@ export interface SendEventInput {
   contentSnapshot?: string;
 }
 
-const VALID_STRATEGIES = new Set(['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL']);
+const VALID_STRATEGIES = new Set<string>(COPILOT_STRATEGIES);
 
 /**
  * 发送事件流水（开放问题 #8）：采纳率 + 合规审计

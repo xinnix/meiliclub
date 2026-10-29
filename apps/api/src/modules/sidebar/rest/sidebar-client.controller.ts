@@ -15,7 +15,7 @@ import { Request, Response } from 'express';
 import { CurrentMember } from '../decorators/current-member';
 import { MemberJwtGuard } from '../guards/member-jwt.guard';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
-import { CopilotGenerateService } from '../services/copilot-generate.service';
+import { COPILOT_STRATEGIES, CopilotGenerateService } from '../services/copilot-generate.service';
 import { SendEventInput, SendEventService } from '../services/send-event.service';
 import { SidebarAuthService } from '../services/sidebar-auth.service';
 import { SidebarProductsService } from '../services/sidebar-products.service';
@@ -23,6 +23,7 @@ import { SidebarCouponService } from '../services/sidebar-coupon.service';
 import { SidebarProfileService } from '../services/sidebar-profile.service';
 import { SidebarTaskService } from '../services/sidebar-task.service';
 import { SidebarMaterialService } from '../services/sidebar-material.service';
+import { SidebarRecommendService } from '../services/sidebar-recommend.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -41,6 +42,7 @@ export class SidebarClientController {
     private readonly couponService: SidebarCouponService,
     private readonly taskService: SidebarTaskService,
     private readonly materialService: SidebarMaterialService,
+    private readonly recommendService: SidebarRecommendService,
     private readonly contactMemory: ContactMemoryService,
     private readonly prisma: PrismaService,
   ) {}
@@ -56,18 +58,49 @@ export class SidebarClientController {
   }
 
   /**
-   * AI 生成（SSE）：意图识别 + 3 策略并行流式话术
-   * 事件：intent → strategy(A/B/C) 增量 → done
-   * 可选 pastedConversation：销售粘贴的实时对话（私聊记录企微不开放，人工粘贴替代）
+   * 意图分析（非流式 JSON）：意图分类 + 心理三维；同一客户+成员 120s Redis 节流。
+   * 粘贴对话在此落库（资产化）；generationId 在此铸造，strategy 端点回传做归因锚点。
+   * force / 带 pastedConversation ⇒ 跳过缓存强制重跑。
    */
-  @Post('analyze')
-  async analyze(
-    @Body() body: { externalUserId?: string; pastedConversation?: string },
+  @Post('intent')
+  analyzeIntent(
+    @Body()
+    body: { externalUserId?: string; pastedConversation?: string; force?: boolean },
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
+    if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
+    return this.copilotGenerateService.analyzeIntent(body.externalUserId, member, {
+      pastedConversation: body.pastedConversation,
+      force: body.force,
+    });
+  }
+
+  /**
+   * 单策略话术生成（SSE）：事件 strategy{strategy,delta} 增量 → done{generationId,references}。
+   * generationId 必须来自 /sidebar/intent 响应（归因锚点，仅格式校验不查库）；
+   * 可选 pastedConversation 的落库/意图回填只发生在 intent 端点。
+   * tone：理性↔感性滑杆 0-100（可选，仅 A/B 策略注入风格倾向；非法值忽略）
+   */
+  @Post('strategy')
+  async streamStrategy(
+    @Body()
+    body: { externalUserId?: string; strategy?: string; generationId?: string; tone?: number },
     @CurrentMember() member: { userId: string; corpId: string },
     @Req() req: Request,
     @Res() res: Response,
   ) {
     if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
+    if (!COPILOT_STRATEGIES.includes(body.strategy as never)) {
+      throw new BadRequestException('非法 strategy');
+    }
+    if (!body.generationId || !/^gen_[0-9a-f]{16}$/.test(body.generationId)) {
+      throw new BadRequestException('缺少或非法 generationId（需先调用 /sidebar/intent）');
+    }
+    // 滑杆值：非法/缺省不报错（降级为无 tone 的基础风格），合法则 clamp 进 [0,100]
+    const tone =
+      typeof body.tone === 'number' && Number.isFinite(body.tone)
+        ? Math.min(100, Math.max(0, Math.round(body.tone)))
+        : undefined;
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -80,17 +113,33 @@ export class SidebarClientController {
     req.on('close', () => controller.abort());
 
     try {
-      for await (const event of this.copilotGenerateService.generateStream(
+      for await (const event of this.copilotGenerateService.streamStrategyOnce(
         body.externalUserId,
         member,
+        body.strategy,
+        body.generationId,
         controller.signal,
-        body.pastedConversation,
+        tone,
       )) {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
       }
     } catch (err: any) {
       res.write(`data: ${JSON.stringify({ type: 'error', message: err.message })}\n\n`);
     }
+    res.end();
+  }
+
+  /** 旧版 /analyze 废弃 shim：sidebar 随 api 镜像同发，仅防旧 HTML 缓存残留调用时报 404 无提示 */
+  @Post('analyze')
+  analyzeLegacy(@Res() res: Response) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    res.write(
+      `data: ${JSON.stringify({ type: 'error', message: '页面已更新，请刷新后重试' })}\n\n`,
+    );
     res.end();
   }
 
@@ -126,6 +175,16 @@ export class SidebarClientController {
     return this.productsService.listProducts();
   }
 
+  /** 画像驱动的产品/兑换卡推荐（纯规则引擎，零 LLM；P1 红线：只展示，发送仍人工确认） */
+  @Get('recommendations')
+  recommendations(
+    @Query('externalUserId') externalUserId: string,
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
+    if (!externalUserId) throw new BadRequestException('缺少 externalUserId');
+    return this.recommendService.recommendFor(externalUserId, member);
+  }
+
   /** 组装某商品的小程序卡片发送参数（appid/title/imgUrl/page） */
   @Get('products/:id/card')
   productCard(@Param('id') id: string) {
@@ -138,38 +197,37 @@ export class SidebarClientController {
     return this.couponService.listTemplates();
   }
 
-  /** 待跟进任务列表（销售任务引擎：到期 PENDING，派单任务仅归属销售可见） */
+  /**
+   * 待跟进任务列表（销售任务引擎：到期 PENDING，派单任务仅归属销售可见）。
+   * externalUserId 传 = 限定该客户（交接深链页）；不传 = 当前成员跨客户全局待办（侧边栏置顶区）。
+   */
   @Get('tasks')
   tasks(
-    @Query('externalUserId') externalUserId: string,
+    @Query('externalUserId') externalUserId: string | undefined,
     @CurrentMember() member: { userId: string; corpId: string },
   ) {
-    if (!externalUserId) throw new BadRequestException('缺少 externalUserId');
-    return this.taskService.listTasks(externalUserId, member);
+    return this.taskService.listTasks(externalUserId || undefined, member);
   }
 
-  /** 生成复购跟进话术（缓存到任务；force=true 换一条） */
+  /** 生成复购跟进话术（缓存到任务；force=true 换一条；归属校验改为派单可见性，跨客户可操作） */
   @Post('tasks/:id/followup')
   taskFollowup(
     @Param('id') id: string,
     @Body() body: { externalUserId?: string; force?: boolean },
     @CurrentMember() member: { userId: string; corpId: string },
   ) {
-    if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
-    return this.taskService.generateFollowup(id, body.externalUserId, member, body.force);
+    return this.taskService.generateFollowup(id, member, body?.force);
   }
 
   /** 任务完成（sent）/忽略（dismissed） */
   @Post('tasks/:id/complete')
   taskComplete(
     @Param('id') id: string,
-    @Body() body: { externalUserId?: string; action?: 'sent' | 'dismissed' },
+    @Body() body: { action?: 'sent' | 'dismissed' },
     @CurrentMember() member: { userId: string; corpId: string },
   ) {
-    if (!body?.externalUserId || !body?.action) {
-      throw new BadRequestException('缺少 externalUserId / action');
-    }
-    return this.taskService.complete(id, body.externalUserId, body.action, member);
+    if (!body?.action) throw new BadRequestException('缺少 action');
+    return this.taskService.complete(id, body.action, member);
   }
 
   /** 派给我的公域物料列表（F10 P3：EXPORTED + assigneeId = 当前成员；内容维度，不绑客户） */

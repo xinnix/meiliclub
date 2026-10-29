@@ -28,19 +28,37 @@ export class SidebarTaskService {
     private readonly knowledge: KnowledgeService,
   ) {}
 
-  /** 待跟进列表（到期 PENDING 任务，附已缓存话术；派单任务仅归属销售可见） */
-  async listTasks(externalUserId: string, member: MemberCtx) {
-    const contactId = await this.resolveContactId(externalUserId);
+  /**
+   * 待跟进列表（到期 PENDING 任务，附已缓存话术；派单任务仅归属销售可见）。
+   * externalUserId 传 = 限定该客户（交接深链页）；不传 = 当前成员跨客户全局待办（侧边栏置顶区）。
+   */
+  async listTasks(externalUserId: string | undefined, member: MemberCtx) {
     const employeeId = await this.resolveMemberEmployeeId(member);
-    const tasks = await this.taskService.listDueForContact(contactId, { assigneeId: employeeId });
+    const tasks = externalUserId
+      ? await this.taskService.listDueForContact(await this.resolveContactId(externalUserId), {
+          assigneeId: employeeId,
+        })
+      : await this.taskService.listDueForAssignee({ assigneeId: employeeId });
     return tasks.map((t) => {
       const payload = (t.payload ?? {}) as Record<string, any>;
+      const contact = (
+        t as unknown as {
+          contact?: {
+            nickname: string | null;
+            externalUserId: string | null;
+            openId: string | null;
+          };
+        }
+      ).contact;
       return {
         id: t.id,
         taskType: t.taskType,
         taskLabel: COPILOT_TASK_TYPE_META[t.taskType]?.label ?? t.taskType,
         title: t.title,
         triggerAt: t.triggerAt,
+        // 客户身份：跨客户待办显示客户名并支持跳转会话（openEnterpriseChat）
+        contactNickname: contact?.nickname ?? null,
+        contactExternalUserId: contact?.externalUserId ?? contact?.openId ?? null,
         orderNo: payload.orderNo,
         productName: payload.productName,
         totalAmountFen: payload.totalAmountFen,
@@ -58,18 +76,26 @@ export class SidebarTaskService {
   /**
    * AI 生成跟进话术（结果缓存到 payload.suggestText，二次打开免重生成）
    * force=true 时无视缓存重新生成（销售对首条不满意时换一条）
+   * 生成上下文按任务归属客户解析（跨客户待办：不能拿当前会话客户的画像）。
    */
-  async generateFollowup(taskId: string, externalUserId: string, member: MemberCtx, force = false) {
-    const task = await this.resolveOwnedTask(taskId, externalUserId, member);
+  async generateFollowup(taskId: string, member: MemberCtx, force = false) {
+    const task = await this.resolveVisibleTask(taskId, member);
     if (task.status !== 'PENDING') throw new BadRequestException('任务已处理');
     if (!this.llm.isConfigured()) throw new Error('LLM 未配置，无法生成跟进话术');
 
     const payload = (task.payload ?? {}) as Record<string, any>;
     if (payload.suggestText && !force) return { suggestText: payload.suggestText };
 
+    const taskContact = await this.prisma.contact.findUnique({
+      where: { id: task.contactId },
+      select: { externalUserId: true, openId: true },
+    });
+    const taskExternalUserId = taskContact?.externalUserId ?? taskContact?.openId;
+    if (!taskExternalUserId) throw new NotFoundException('任务客户档案不存在');
+
     // 画像 + 知识库并行（对齐 Copilot 生成链路的数据面）
     const [profile, knowledgeHits] = await Promise.all([
-      this.profileService.getProfile(externalUserId, member),
+      this.profileService.getProfile(taskExternalUserId, member),
       this.knowledge.retrieve(this.buildRetrievalQuery(task.taskType, payload)).catch(() => []),
     ]);
     const knowledgeText = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
@@ -112,13 +138,8 @@ export class SidebarTaskService {
   }
 
   /** 完成/忽略（action=sent 视为跟进成功，回流采纳率口径由前端 reportSend 负责） */
-  async complete(
-    taskId: string,
-    externalUserId: string,
-    action: 'sent' | 'dismissed',
-    member: MemberCtx,
-  ) {
-    await this.resolveOwnedTask(taskId, externalUserId, member);
+  async complete(taskId: string, action: 'sent' | 'dismissed', member: MemberCtx) {
+    await this.resolveVisibleTask(taskId, member);
     return this.taskService.complete(taskId, action, member.userId);
   }
 
@@ -141,13 +162,12 @@ export class SidebarTaskService {
   }
 
   /**
-   * 任务归属校验：任务必须属于当前客户（防跨客户越权操作），
-   * 且当前销售可见（派单任务仅归属销售，无主任务全员）——防同客户跨销售代操作。
+   * 任务可见性校验：派单任务仅归属销售可操作，无主任务全员可操作。
+   * 不再校验任务与当前会话客户绑定——跨客户待办（置顶区跳转后操作）是产品语义。
    */
-  private async resolveOwnedTask(taskId: string, externalUserId: string, member: MemberCtx) {
-    const contactId = await this.resolveContactId(externalUserId);
+  private async resolveVisibleTask(taskId: string, member: MemberCtx) {
     const task = await this.prisma.copilotTask.findUnique({ where: { id: taskId } });
-    if (!task || task.contactId !== contactId) throw new NotFoundException('任务不存在');
+    if (!task) throw new NotFoundException('任务不存在');
     const employeeId = await this.resolveMemberEmployeeId(member);
     if (task.assigneeId && task.assigneeId !== employeeId) {
       throw new NotFoundException('任务不存在');

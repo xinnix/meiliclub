@@ -21,6 +21,7 @@ import { SidebarProfileService } from './services/sidebar-profile.service';
 import { SidebarTagsService } from './services/sidebar-tags.service';
 import { SidebarTaskService } from './services/sidebar-task.service';
 import { SidebarMaterialService } from './services/sidebar-material.service';
+import { SidebarRecommendService } from './services/sidebar-recommend.service';
 
 /**
  * 侧边栏域（Member 第三身份，纯 REST，独立于 Admin/User）
@@ -52,6 +53,7 @@ import { SidebarMaterialService } from './services/sidebar-material.service';
     SidebarCouponService,
     SidebarTaskService,
     SidebarMaterialService,
+    SidebarRecommendService,
     AgentResolverService,
 
     IndustryContextService,

@@ -21,7 +21,7 @@ export class SidebarProductsService {
     return this.prisma.product.findMany({
       where: { status: 'ACTIVE', deletedAt: null },
       orderBy: { sort: 'asc' },
-      select: { id: true, name: true, priceFen: true, slug: true },
+      select: { id: true, name: true, priceFen: true, slug: true, category: true },
     });
   }
 

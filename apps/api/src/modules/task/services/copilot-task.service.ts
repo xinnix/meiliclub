@@ -123,6 +123,7 @@ export class CopilotTaskService {
   /**
    * 到期待跟进列表（侧边栏「待跟进」置顶数据源）。
    * 可见性：派单任务仅归属销售可见，无主任务任何销售可见（谁接待谁跟进）。
+   * include 客户名/externalUserId：跨客户待办需要显示客户并支持跳转会话。
    */
   listDueForContact(contactId: string, opts?: { assigneeId?: string | null }) {
     const where: Record<string, unknown> = {
@@ -139,6 +140,29 @@ export class CopilotTaskService {
       where,
       orderBy: { triggerAt: 'asc' },
       take: 20,
+      include: { contact: { select: { nickname: true, externalUserId: true, openId: true } } },
+    });
+  }
+
+  /**
+   * 成员维度的全部到期任务（跨客户全局待办，侧边栏置顶区数据源）。
+   * 可见性规则与 listDueForContact 一致；take 50（跨客户面比单客户面大）。
+   */
+  listDueForAssignee(opts?: { assigneeId?: string | null }) {
+    const where: Record<string, unknown> = {
+      status: 'PENDING',
+      triggerAt: { lte: new Date() },
+    };
+    if (opts?.assigneeId) {
+      where.OR = [{ assigneeId: null }, { assigneeId: opts.assigneeId }];
+    } else {
+      where.assigneeId = null;
+    }
+    return this.prisma.copilotTask.findMany({
+      where,
+      orderBy: { triggerAt: 'asc' },
+      take: 50,
+      include: { contact: { select: { nickname: true, externalUserId: true, openId: true } } },
     });
   }
 
