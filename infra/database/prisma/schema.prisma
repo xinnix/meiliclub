@@ -404,11 +404,19 @@ enum KfRouteIntent {
   UNKNOWN // 无法判断 → 转人工
 }
 
-// 三策略（F4.4）
+// 三策略（F4.4）；两 Tab 改版后仅作 AI 话术（COPILOT 来源）内部的风格子维度
 enum CopilotStrategy {
   A_RATIONAL // 理性/科普
   B_EMOTIONAL // 感性/逼单
   C_UPSELL // 搭售/升级
+}
+
+// 上报来源（2026-10-29 两 Tab 改版后采纳率看板主维度）
+enum SendEventSource {
+  COPILOT // AI 话术（跟进 Tab）
+  TASK // 任务跟进话术（全局待办）
+  PRODUCT_CARD // 产品小程序卡片（推荐 Tab）
+  COUPON_CARD // 兑换卡（推荐 Tab）
 }
 
 enum SessionState {
@@ -791,7 +799,8 @@ model SendEvent {
   externalUserId  String           @map("external_user_id") // 客户
   contactId       String?          @map("contact_id")
   generationId    String?          @map("generation_id") // 关联哪次生成
-  strategy        CopilotStrategy? // 采纳的策略
+  strategy        CopilotStrategy? // 采纳的策略（AI 话术风格子维度）
+  source          SendEventSource? // 上报来源（看板主维度）；NULL = 2026-10-29 改版前旧数据
   msgType         String           @map("msg_type") // text | miniprogram
   adopted         Boolean          @default(true) // 复制视为弱采纳（false）
   contentSnapshot String?          @map("content_snapshot") @db.Text
