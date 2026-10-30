@@ -23,10 +23,14 @@ type _LocationUrl =
   "/pages/points/index" |
   "/pages/points/ledger" |
   "/pages/points/orders" |
+  "/pages/preference-onboarding/index" |
   "/pages/product/detail" |
   "/pages/profile/edit" |
   "/pages/profile/index" |
   "/pages/service/index" |
+  "/pages/service-feed/index" |
+  "/pages/service-profile/index" |
+  "/pages/service-settings/index" |
   "/pages/staff/index" |
   "/pages/order/confirm/index" |
   "/pages/order/external/redeem" |

@@ -7,6 +7,7 @@ export {}
 
 declare module 'vue' {
   export interface GlobalComponents {
+    AdvisorCell: (typeof import('./components/AdvisorCell.vue'))['default']
     AppFooter: (typeof import('./components/AppFooter.vue'))['default']
     AppLogos: (typeof import('./components/AppLogos.vue'))['default']
     AppNavBar: (typeof import('./components/AppNavBar.vue'))['default']
@@ -16,5 +17,6 @@ declare module 'vue' {
     HiCounter: (typeof import('./components/HiCounter.vue'))['default']
     InputEntry: (typeof import('./components/InputEntry.vue'))['default']
     NewsPopup: (typeof import('./components/NewsPopup.vue'))['default']
+    TodayForYouCard: (typeof import('./components/TodayForYouCard.vue'))['default']
   }
 }

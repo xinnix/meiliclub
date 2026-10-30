@@ -1,0 +1,315 @@
+<script setup lang="ts">
+import type { ServiceProfile } from '@/api/serviceDesk'
+import { onReachBottom, onShow } from '@dcloudio/uni-app'
+import { ref, watch } from 'vue'
+import { serviceDeskApi } from '@/api/serviceDesk'
+import { summarizePreference } from '@/pages/preference-onboarding/questions'
+
+definePage({
+  style: {
+    navigationBarTitleText: '我的服务档案',
+    backgroundColor: '#FBF7F4',
+  },
+})
+
+const profile = ref<ServiceProfile | null>(null)
+const timeline = ref<
+  Array<{
+    id: string
+    kind: string
+    title: string
+    body: string
+    linkPath?: string
+    occurredAt: string
+  }>
+>([])
+const page = ref(1)
+const hasMore = ref(false)
+const loading = ref(false)
+
+onShow(() => {
+  if (!uni.getStorageSync('token')) {
+    uni.showToast({ title: '请先登录', icon: 'none' })
+    setTimeout(() => uni.navigateBack(), 800)
+    return
+  }
+  refresh()
+})
+
+onReachBottom(() => {
+  if (hasMore.value && !loading.value) loadTimeline(page.value + 1)
+})
+
+async function refresh() {
+  loading.value = true
+  try {
+    const [profileRes, timelineRes] = await Promise.all([
+      serviceDeskApi.getProfile(),
+      serviceDeskApi.listTimeline(1),
+    ])
+    profile.value = profileRes.data
+    timeline.value = timelineRes.data.rows
+    page.value = 1
+    hasMore.value = timelineRes.data.hasMore
+  } catch {
+    uni.showToast({ title: '加载失败', icon: 'none' })
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadTimeline(next: number) {
+  loading.value = true
+  try {
+    const res = await serviceDeskApi.listTimeline(next)
+    timeline.value = [...timeline.value, ...res.data.rows]
+    page.value = next
+    hasMore.value = res.data.hasMore
+  } catch {
+    uni.showToast({ title: '加载失败', icon: 'none' })
+  } finally {
+    loading.value = false
+  }
+}
+
+const preferenceRows = ref<[string, string][]>([])
+function buildPreferenceRows() {
+  const p = profile.value?.preferences
+  if (!p) {
+    preferenceRows.value = []
+    return
+  }
+  const rows: [string, string][] = []
+  const favorites = summarizePreference('favorites', p.favorites)
+  if (favorites) rows.push(['偏好', favorites])
+  const taboo = summarizePreference('taboo', p.taboo)
+  if (taboo) rows.push(['禁忌', taboo])
+  const budget = summarizePreference('budgetYuan', p.budgetYuan)
+  if (budget) rows.push(['预算', budget])
+  const cycle = summarizePreference('cycleDays', p.cycleDays)
+  if (cycle) rows.push(['使用周期', cycle])
+  preferenceRows.value = rows
+}
+
+function onItemTap(item: { linkPath?: string }) {
+  if (item.linkPath) uni.navigateTo({ url: item.linkPath, fail: () => undefined })
+}
+
+function goEdit() {
+  uni.navigateTo({ url: '/pages/preference-onboarding/index?edit=1' })
+}
+function goSettings() {
+  uni.navigateTo({ url: '/pages/service-settings/index' })
+}
+function goStaff() {
+  uni.navigateTo({ url: '/pages/staff/index' })
+}
+
+const KIND_LABEL: Record<string, string> = {
+  REMINDER: '动态',
+  ORDER: '订单',
+  POINTS: '积分',
+}
+
+function formatTime(dateStr?: string) {
+  if (!dateStr) return ''
+  const d = new Date(dateStr)
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
+}
+
+// profile 变化后重建偏好摘要行
+watch(profile, buildPreferenceRows, { immediate: true })
+</script>
+
+<template>
+  <view class="profile-page">
+    <!-- 偏好卡：可见可编辑 -->
+    <view class="card">
+      <view class="card-head">
+        <text class="card-title">Remo 记住的你</text>
+        <text class="card-action" @tap="goEdit">{{
+          profile?.preferences ? '编辑' : '去填写'
+        }}</text>
+      </view>
+      <template v-if="preferenceRows.length > 0">
+        <view v-for="[label, value] in preferenceRows" :key="label" class="pref-row">
+          <text class="pref-label">{{ label }}</text>
+          <text class="pref-value">{{ value }}</text>
+        </view>
+        <text class="pref-note">这些偏好已同步给你的专属顾问与 AI 助手</text>
+      </template>
+      <template v-else>
+        <text class="pref-empty">还没有填写偏好。填写后 Remo 会按你的喜好服务，顾问也更懂你</text>
+        <view class="pref-cta" @tap="goEdit"><text>去填写偏好</text></view>
+      </template>
+    </view>
+
+    <!-- 授权设置 -->
+    <view class="card" @tap="goSettings">
+      <view class="card-head">
+        <text class="card-title">偏好与授权</text>
+        <view class="menu-arrow" />
+      </view>
+      <text class="card-desc">个性化开关 · 希望被联系的时间 · 清空偏好</text>
+    </view>
+
+    <!-- 服务时间线 -->
+    <view class="card">
+      <text class="card-title">服务时间线</text>
+      <template v-if="timeline.length > 0">
+        <view v-for="item in timeline" :key="item.id" class="tl-row" @tap="onItemTap(item)">
+          <view class="tl-badge">
+            <text>{{ KIND_LABEL[item.kind] ?? '记录' }}</text>
+          </view>
+          <view class="tl-main">
+            <text class="tl-title">{{ item.title }}</text>
+            <text class="tl-body">{{ item.body }}</text>
+          </view>
+          <text class="tl-time">{{ formatTime(item.occurredAt) }}</text>
+        </view>
+        <text v-if="!hasMore" class="list-end">— 到底了 —</text>
+      </template>
+      <text v-else-if="!loading" class="pref-empty">还没有服务记录</text>
+    </view>
+
+    <!-- 我的顾问 -->
+    <view class="card" @tap="goStaff">
+      <view class="card-head">
+        <text class="card-title">我的专属顾问</text>
+        <view class="menu-arrow" />
+      </view>
+      <text class="card-desc">一对一 · 懂你所需</text>
+    </view>
+  </view>
+</template>
+
+<style scoped>
+.profile-page {
+  min-height: 100vh;
+  background: #fbf7f4;
+  padding: 24rpx 32rpx 60rpx;
+  box-sizing: border-box;
+}
+.card {
+  background: #fff;
+  border: 1rpx solid #f0e4dc;
+  border-radius: 24rpx;
+  padding: 32rpx;
+  margin-bottom: 24rpx;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.card-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #3d2b28;
+}
+.card-action {
+  font-size: 26rpx;
+  color: #8e4553;
+  font-weight: 500;
+}
+.card-desc {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #a08a80;
+  line-height: 1.5;
+}
+.pref-row {
+  display: flex;
+  margin-top: 20rpx;
+}
+.pref-label {
+  width: 140rpx;
+  flex-shrink: 0;
+  font-size: 26rpx;
+  color: #a08a80;
+}
+.pref-value {
+  flex: 1;
+  font-size: 26rpx;
+  color: #3d2b28;
+  line-height: 1.5;
+}
+.pref-note {
+  display: block;
+  margin-top: 20rpx;
+  font-size: 22rpx;
+  color: #b7a49c;
+}
+.pref-empty {
+  display: block;
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: #a08a80;
+  line-height: 1.6;
+}
+.pref-cta {
+  margin-top: 20rpx;
+  display: inline-flex;
+  padding: 12rpx 32rpx;
+  border-radius: 999rpx;
+  background: #8e4553;
+}
+.pref-cta text {
+  font-size: 24rpx;
+  color: #fff;
+}
+.menu-arrow {
+  width: 16rpx;
+  height: 16rpx;
+  border-top: 3rpx solid #c4b3ab;
+  border-right: 3rpx solid #c4b3ab;
+  transform: rotate(45deg);
+}
+.tl-row {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 24rpx;
+}
+.tl-badge {
+  flex-shrink: 0;
+  padding: 4rpx 14rpx;
+  border-radius: 8rpx;
+  background: #faf0ec;
+  margin-right: 16rpx;
+}
+.tl-badge text {
+  font-size: 20rpx;
+  color: #8e4553;
+}
+.tl-main {
+  flex: 1;
+  min-width: 0;
+}
+.tl-title {
+  display: block;
+  font-size: 26rpx;
+  color: #3d2b28;
+  font-weight: 500;
+}
+.tl-body {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: #8a756e;
+  line-height: 1.5;
+}
+.tl-time {
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  font-size: 22rpx;
+  color: #b7a49c;
+}
+.list-end {
+  display: block;
+  text-align: center;
+  margin-top: 20rpx;
+  font-size: 22rpx;
+  color: #c4b3ab;
+}
+</style>

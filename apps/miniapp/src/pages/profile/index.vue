@@ -91,6 +91,14 @@ function goToAddress() {
   uni.navigateTo({ url: '/pages/address/list' })
 }
 
+function goToSettings() {
+  uni.navigateTo({ url: '/pages/service-settings/index' })
+}
+
+function goToServiceProfile() {
+  uni.navigateTo({ url: '/pages/service-profile/index' })
+}
+
 function goToStaff() {
   uni.navigateTo({ url: '/pages/staff/index' })
 }
@@ -168,6 +176,14 @@ function handleLogout() {
 
     <!-- 通用菜单 -->
     <view class="section-card">
+      <view class="menu-item" @tap="goToServiceProfile">
+        <text class="menu-label">服务档案</text>
+        <view class="menu-arrow" />
+      </view>
+      <view class="menu-item" @tap="goToSettings">
+        <text class="menu-label">偏好与授权</text>
+        <view class="menu-arrow" />
+      </view>
       <view class="menu-item" @tap="goToStaff">
         <text class="menu-label">专属顾问</text>
         <view class="menu-arrow" />

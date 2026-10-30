@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
 import type { MallProduct } from '@/api/mall'
+import type { ServiceSummary } from '@/api/serviceDesk'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import { articleApi } from '@/api/article'
 import { formatPrice, productApi } from '@/api/mall'
 import { pointsApi } from '@/api/points'
+import { serviceDeskApi } from '@/api/serviceDesk'
+import TodayForYouCard from '@/components/TodayForYouCard.vue'
 
 definePage({
   type: 'home',
@@ -17,6 +20,8 @@ definePage({
 
 const statusBarHeight = ref(0)
 const isLoggedIn = ref(false)
+const serviceSummary = ref<ServiceSummary | null>(null)
+const serviceSummaryLoading = ref(false)
 const articles = ref<ArticleListItem[]>([])
 const recommendProducts = ref<MallProduct[]>([])
 const userInfo = ref<{ nickname?: string; avatar?: string; username?: string }>({})
@@ -60,9 +65,11 @@ onShow(() => {
     const stored = uni.getStorageSync('userInfo')
     if (stored) userInfo.value = stored
     loadPoints()
+    loadServiceSummary()
   } else {
     userInfo.value = {}
     pointsBalance.value = null
+    serviceSummary.value = null
   }
 
   loadArticles()
@@ -71,7 +78,7 @@ onShow(() => {
 
 onPullDownRefresh(async () => {
   const tasks: Promise<void>[] = [loadArticles(), loadRecommendProducts()]
-  if (isLoggedIn.value) tasks.push(loadPoints())
+  if (isLoggedIn.value) tasks.push(loadPoints(), loadServiceSummary())
   await Promise.all(tasks)
   uni.stopPullDownRefresh()
 })
@@ -88,6 +95,19 @@ async function loadPoints() {
   } catch {
     pointsBalance.value = null
     levelName.value = ''
+  }
+}
+
+/** 首页「今日为你」摘要（失败静默，卡片显示占位态） */
+async function loadServiceSummary() {
+  serviceSummaryLoading.value = true
+  try {
+    const res = await serviceDeskApi.getSummary()
+    serviceSummary.value = res.data
+  } catch {
+    serviceSummary.value = null
+  } finally {
+    serviceSummaryLoading.value = false
   }
 }
 
@@ -118,6 +138,10 @@ function formatDate(dateStr?: string) {
 
 function goToLogin() {
   uni.navigateTo({ url: '/pages/login' })
+}
+
+function goToServiceFeed() {
+  uni.navigateTo({ url: '/pages/service-feed/index' })
 }
 
 function goToArticle(article: ArticleListItem) {
@@ -158,6 +182,15 @@ function goToService() {
     >
       <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
     </view>
+
+    <!-- 今日为你：服务动态第一屏（登录前为引导态） -->
+    <TodayForYouCard
+      :is-logged-in="isLoggedIn"
+      :summary="serviceSummary"
+      :loading="serviceSummaryLoading"
+      @login="goToLogin"
+      @open-feed="goToServiceFeed"
+    />
 
     <!-- 会员卡：用户信息 + 等级成长 + 积分商城 + 专属服务 -->
     <view class="px-4 pt-3">

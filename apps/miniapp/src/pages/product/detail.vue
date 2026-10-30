@@ -4,6 +4,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
+import { serviceDeskApi } from '@/api/serviceDesk'
 
 definePage({
   style: {
@@ -23,6 +24,8 @@ onLoad(async (options: any) => {
   try {
     const res = await productApi.getBySlug(options.slug)
     product.value = res.data
+    // 行为埋点（best-effort，匿名可上报）：意图流「小程序抓意图」入口
+    serviceDeskApi.track('behavior.product_viewed', { slug: options.slug }).catch(() => undefined)
   } catch (error) {
     console.error('加载商品失败:', error)
     uni.showToast({ title: '商品不存在或已下架', icon: 'none' })

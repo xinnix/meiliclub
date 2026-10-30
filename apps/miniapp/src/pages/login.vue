@@ -2,6 +2,7 @@
 import { onLoad, onUnload } from '@dcloudio/uni-app'
 import { onMounted, ref } from 'vue'
 import { authApi } from '@/api/auth'
+import { serviceDeskApi } from '@/api/serviceDesk'
 import { clearLoginCancelled, markLoginCancelled } from '@/utils/login-guard'
 
 definePage({
@@ -104,11 +105,28 @@ async function navigateAfterLogin() {
     setTimeout(() => {
       uni.navigateBack({ delta: 1 })
     }, 1000)
-  } else {
-    setTimeout(() => {
-      uni.reLaunch({ url: '/pages/index' })
-    }, 1000)
+    return
   }
+
+  // 偏好引导：未完成且未跳过过 → 先去引导页（可跳过，入口永存「偏好与授权」）
+  try {
+    const [profileRes, dismissed] = await Promise.all([
+      serviceDeskApi.getProfile().catch(() => null),
+      Promise.resolve(uni.getStorageSync('pref_onboard_dismissed')),
+    ])
+    if (profileRes && !profileRes.data.onboardedAt && !dismissed) {
+      setTimeout(() => {
+        uni.reLaunch({ url: '/pages/preference-onboarding/index' })
+      }, 1000)
+      return
+    }
+  } catch {
+    // 引导判断失败不阻断登录
+  }
+
+  setTimeout(() => {
+    uni.reLaunch({ url: '/pages/index' })
+  }, 1000)
 }
 
 /**

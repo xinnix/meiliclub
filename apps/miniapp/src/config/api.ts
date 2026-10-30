@@ -59,6 +59,16 @@ export const API_ENDPOINTS = {
   mallCouponDetail: (token: string) => `/mall/coupons/${token}`,
   mallCouponRedeem: (token: string) => `/mall/coupons/${token}/redeem`,
 
+  // 服务台（服务档案/授权设置/服务动态/行为埋点）
+  serviceDeskProfile: '/service-desk/profile',
+  serviceDeskPreferences: '/service-desk/profile/preferences',
+  serviceDeskSettings: '/service-desk/profile/settings',
+  serviceDeskSummary: '/service-desk/summary',
+  serviceDeskReminders: '/service-desk/reminders',
+  serviceDeskRemindersRead: '/service-desk/reminders/read',
+  serviceDeskTimeline: '/service-desk/timeline',
+  eventsTrack: '/events/track',
+
   // 积分商城（礼品/积分/兑换）
   gifts: '/gifts',
   pointsSummary: '/points/summary',
