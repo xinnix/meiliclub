@@ -1,11 +1,11 @@
 import Reveal from '@/components/Reveal';
 
-/** 01 三个角度，看懂如故：顶部三角度 slogan（不做代际对比，对比只在底部两栏）+ 三角色卡 + AI 调度收束 */
+/** 01 三个角度，看懂如故：顶部三角度 slogan（不做代际对比，对比只在底部两栏）+ 三角色卡 + 四核一脑收束条 */
 const PERSONAS = [
   {
     role: '顾客 · 她',
     claim: '每一次询问，都被准确接住。',
-    body: '深夜的成分咨询，AI 秒回，答得有据——只按商家的知识库回答；解决不了的，稳稳转给真人顾问。',
+    body: '深夜的成分咨询，AI 秒回，答得有据——只按商家的知识库回答；解决不了的，稳稳转给真人顾问。第二次再来，她的偏好、顾虑、周期都还在——像回到一家认识她的店。',
     past: '询问落在无人认领的会话里，第二天才等到一句「亲，在的」。',
   },
   {
@@ -60,11 +60,12 @@ export default function PersonaSection() {
           ))}
         </Reveal>
 
-        {/* AI 调度条：三个角色由同一层调度串起 */}
+        {/* 四核一脑收束条：四个画面服务同一位顾客、同一份记忆 */}
         <Reveal className="mt-6">
           <div className="rounded-2xl border border-accent/20 bg-canvas-card px-7 py-6 text-center shadow-card sm:px-10">
             <p className="text-sm leading-relaxed text-ink-soft sm:text-base">
-              三个角度，同一层 <strong className="font-medium text-ink">AI 调度</strong>。
+              三个角度，是同一位顾客：客服接住她，副驾认识她，服务台记住她，问数看清她——
+              <strong className="font-medium text-ink">四个画面，同一份记忆</strong>。
             </p>
             <p className="mt-2 text-sm font-medium text-accent sm:text-base">
               AI 负责记忆与判断，人负责确认与裁量。

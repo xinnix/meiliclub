@@ -267,10 +267,117 @@ function MiniappPanel() {
   );
 }
 
+/** 经营问答实景：企微里问数（与后台同源）+ 日报 + 身份闸门 */
+const AIBOT_ROWS = [
+  { name: '李**', concern: '比价两次，问正装规格', advice: '小样邀约先行' },
+  { name: '陈**', concern: '敏感肌，问过 3 次成分', advice: '附成分禁忌卡再谈' },
+  { name: '周**', concern: '咨询后沉默 5 天', advice: '换段关怀提醒' },
+];
+
+const AIBOT_SUGGESTIONS = ['今日日报', '30 天趋势', '单品排行', '上个月赚了多少'];
+
+const AIBOT_REPORT = [
+  '昨日成交 3 单 · 客单 ¥286',
+  '单品第一：舒缓修护精华 · 2 单',
+  '3 位顾客进入复购窗口 · 跟进待办已在侧边栏',
+];
+
+function AibotPanel() {
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.05fr_1fr]">
+      {/* 左：问数对话 */}
+      <div className="rounded-xl border border-canvas-border bg-canvas-card p-5">
+        <span className="mb-4 block font-mono text-xs uppercase tracking-wider text-ink-muted">
+          像问老搭档一样开口
+        </span>
+
+        {/* 老板 */}
+        <div className="mb-3 flex justify-start">
+          <p className="max-w-[85%] rounded-2xl rounded-bl-md bg-canvas-deep px-4 py-2.5 text-sm text-ink-soft">
+            这周谁反复问却没下单？
+          </p>
+        </div>
+        {/* 机器人 */}
+        <div className="mb-3 flex justify-end">
+          <p className="max-w-[85%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-sm leading-relaxed text-canvas">
+            本周有 3 位顾客高频咨询未成交，顾虑集中在比价与敏感肌适配——
+          </p>
+        </div>
+
+        {/* 表格直出 */}
+        <div className="overflow-hidden rounded-lg border border-canvas-border">
+          <table className="w-full text-left text-[11px]">
+            <thead>
+              <tr className="bg-canvas-deep font-mono text-ink-muted">
+                <th className="px-3 py-2 font-medium">顾客</th>
+                <th className="px-3 py-2 font-medium">顾虑</th>
+                <th className="px-3 py-2 font-medium">跟进建议</th>
+              </tr>
+            </thead>
+            <tbody>
+              {AIBOT_ROWS.map((r) => (
+                <tr key={r.name} className="border-t border-canvas-border text-ink-soft">
+                  <td className="px-3 py-2">{r.name}</td>
+                  <td className="px-3 py-2">{r.concern}</td>
+                  <td className="px-3 py-2">{r.advice}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* 接着问 */}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {AIBOT_SUGGESTIONS.map((s) => (
+            <span
+              key={s}
+              className="rounded-full border border-canvas-border bg-canvas-deep px-3 py-1 text-[11px] text-ink-soft"
+            >
+              {s}
+            </span>
+          ))}
+        </div>
+        <p className="mt-3 border-t border-canvas-border pt-3 text-[11px] text-ink-muted">
+          流式回答、表格直出；答案口径与后台同源——不是另一套数。
+        </p>
+      </div>
+
+      {/* 右：日报 + 身份闸门 */}
+      <div className="flex flex-col gap-4">
+        <div className="rounded-xl border border-canvas-border bg-canvas-card p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <Receipt className="h-4 w-4 text-accent" />
+            <span className="text-sm font-medium text-ink">每天早上，一页日报自己走过来</span>
+          </div>
+          <ul className="flex flex-col gap-2 rounded-lg bg-canvas-deep p-4 font-mono text-[11px] leading-relaxed text-ink-soft">
+            {AIBOT_REPORT.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[11px] leading-relaxed text-ink-muted">
+            单聊问、群里也问，上下文记得住；数据只读——机器人不动一笔订单。
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-xl border border-signal/20 bg-signal-soft p-5">
+          <div className="flex items-center gap-2 font-medium text-signal">
+            <ShieldCheck className="h-[18px] w-[18px]" />
+            <span className="text-sm">生意数字，先过身份闸门</span>
+          </div>
+          <p className="text-xs leading-relaxed text-ink-soft">
+            机器人绑定管理账号方可启用，按后台权限逐人校验——未绑定的人，问不出一个数字。
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const TABS = [
   { key: 'kf', label: '微信客服 · AI 接待' },
   { key: 'copilot', label: '企微侧边栏 · 智能副驾' },
-  { key: 'miniapp', label: '小程序 · 全生命周期服务' },
+  { key: 'miniapp', label: '小程序 · 会员服务台' },
+  { key: 'aibot', label: '企微 · 经营问答' },
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
@@ -331,6 +438,7 @@ export default function ProductShowcase() {
           </div>
         )}
         {tab === 'miniapp' && <MiniappPanel />}
+        {tab === 'aibot' && <AibotPanel />}
       </div>
     </div>
   );
