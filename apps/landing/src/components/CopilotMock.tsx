@@ -67,7 +67,7 @@ function ConfirmButton() {
 }
 
 /**
- * 企微侧边栏 AI Copilot 的示意面板。
+ * 企微侧边栏「智能副驾」的示意面板。
  * 数据与真实能力一一对应：画像/积分/渠道归因、意图与心理状态、3 策略话术、发送人工确认红线。
  */
 export default function CopilotMock() {
@@ -77,11 +77,11 @@ export default function CopilotMock() {
       <div className="mb-6 flex items-center justify-between border-b border-canvas-border pb-4">
         <div className="flex items-center gap-2 text-ink">
           <MenuBook className="h-5 w-5 text-accent" />
-          <span className="text-sm font-medium">企微助手 · 顾客心境侧边栏</span>
+          <span className="text-sm font-medium">智能副驾 · 顾客心境侧边栏</span>
         </div>
         <div className="flex items-center gap-1.5 rounded-full bg-accent-tint px-3 py-1 font-mono text-xs text-accent">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
-          <span>Copilot 守护中</span>
+          <span>智能副驾守护中</span>
         </div>
       </div>
 

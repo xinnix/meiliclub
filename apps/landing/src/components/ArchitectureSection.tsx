@@ -15,7 +15,7 @@ const ENDS = [
     tone: 'bg-accent-tint text-accent',
     role: '企微',
     title: '关系沉淀 + 对话补充 + 触达出口',
-    points: ['一对一顾问优先，群做广场', '会话存档回流后台', '销售 Copilot 的工作现场'],
+    points: ['一对一顾问优先，群做广场', '会话存档回流后台', '智能副驾的工作现场'],
   },
   {
     icon: Receipt,

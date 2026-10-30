@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     'AI原生私域',
     '私域运营系统',
     '企微侧边栏',
-    '销售Copilot',
+    '智能副驾',
     '微信客服',
     'AI接待',
     '会员积分',

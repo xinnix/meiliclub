@@ -269,7 +269,7 @@ function MiniappPanel() {
 
 const TABS = [
   { key: 'kf', label: '微信客服 · AI 接待' },
-  { key: 'copilot', label: '企微侧边栏 · Copilot' },
+  { key: 'copilot', label: '企微侧边栏 · 智能副驾' },
   { key: 'miniapp', label: '小程序 · 全生命周期服务' },
 ] as const;
 
@@ -312,7 +312,7 @@ export default function ProductShowcase() {
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-[1fr_1.2fr]">
             <div className="flex flex-col gap-4">
               <p className="text-sm leading-relaxed text-ink-soft sm:text-base">
-                销售顾问在微信或企微工具栏掀开侧边栏，眼前的顾客便有了完整的温度与生命史。AI
+                智能副驾就坐在销售顾问的手边——掀开微信或企微侧边栏，眼前的顾客便有了完整的温度与生命史。AI
                 实时体察当下的心境与困惑，并行凝练出 3
                 种体贴应答——首字秒现，由人工顾问逐字确认后方可发出。
               </p>
