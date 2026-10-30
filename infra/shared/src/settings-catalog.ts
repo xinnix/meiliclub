@@ -875,6 +875,14 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '订单发货完成后隔多少天生成复购跟进任务，默认 35（空瓶期唤醒）；填 0 关闭',
         optional: true,
       },
+      {
+        key: 'SERVICE_REPURCHASE_WINDOW_DAYS',
+        label: '客户复购提醒周期天数',
+        type: 'text',
+        isSecret: false,
+        help: 'C 端「服务动态」复购窗口兜底天数（用户未自填使用周期时生效），默认 35；填 0 关闭该类提醒',
+        optional: true,
+      },
     ],
   },
   {

@@ -116,6 +116,8 @@ model User {
   claimedCoupons         Coupon[]              @relation("CouponClaimedUser")
   conversationSessions   ConversationSession[]
   redeemedExternalOrders ExternalOrder[]       @relation("ExternalOrderRedeemedBy")
+  serviceProfile         UserServiceProfile?
+  serviceReminders       UserServiceReminder[]
 
   @@index([openid])
   @@index([email])
@@ -1939,4 +1941,70 @@ model ContentStyleTemplate {
 
   @@index([status, deletedAt])
   @@map("content_style_templates")
+}
+
+// ============================================
+// 用户服务档案 (UserServiceProfile) —— C 端自声明偏好 + 简化授权设置（一行一用户，upsert）
+// 与 ContactMemory 来源正交（用户自述 vs AI 推断/顾问记录），不双写不镜像，
+// 注入时在 prompt 层合并（service-desk buildMemorySection 统一取数）。
+// aiPersonalization=false = 全端 AI 不引用该用户记忆（红线 3 简化版；人看不关）。
+// contactWindow 是 B 端人工触达的参考信号字段，v1 无自动化消费。
+// ============================================
+model UserServiceProfile {
+  id                String        @id @default(cuid())
+  userId            String        @unique @map("user_id")
+  preferences       Json? // 自声明偏好（shared UserServicePreferencesSchema：favorites/taboo/budgetYuan/cycleDays）
+  onboardedAt       DateTime?     @map("onboarded_at") // 引导问答完成时间；null = 未完成/跳过
+  aiPersonalization Boolean       @default(true) @map("ai_personalization")
+  contactWindow     ContactWindow @default(ANYTIME) @map("contact_window")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_service_profiles")
+}
+
+enum ContactWindow {
+  ANYTIME
+  MORNING
+  AFTERNOON
+  EVENING
+}
+
+// ============================================
+// 用户服务提醒 (UserServiceReminder) —— 站内派生通知（纯拉取展示，无推送通道，N3②）
+// 幂等：[type, sourceId] 唯一（重放 P2002 静默吞，照搬 CopilotTask 范式）；
+// visibleFrom 控制何时可见（复购窗口到点浮现），expiresAt 控制下架（null = 长期留档）。
+// title/body 由代码模板拼接真实快照生成，不经 LLM（红线 7 / 不虚构）。
+// ============================================
+model UserServiceReminder {
+  id          String                  @id @default(cuid())
+  userId      String                  @map("user_id")
+  type        UserServiceReminderType
+  title       String
+  body        String
+  linkPath    String?                 @map("link_path") // 小程序内跳转（如 /pages/order/detail?orderNo=...）
+  sourceType  String                  @map("source_type") // ORDER | COPILOT_TASK
+  sourceId    String                  @map("source_id") // 订单 id / 任务 id
+  occurredAt  DateTime                @map("occurred_at") // 业务发生时间（排序依据）
+  visibleFrom DateTime                @default(now())     @map("visible_from")
+  expiresAt   DateTime?               @map("expires_at")
+  readAt      DateTime?               @map("read_at")
+  metadata    Json? // 快照 { orderNo, productName, shipCompany, shipNo }
+  createdAt   DateTime                @default(now())     @map("created_at")
+  updatedAt   DateTime                @updatedAt          @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([type, sourceId])
+  @@index([userId, readAt])
+  @@map("user_service_reminders")
+}
+
+enum UserServiceReminderType {
+  LOGISTICS_SHIPPED
+  LOGISTICS_DELIVERED
+  REPURCHASE_WINDOW
+  ADVISOR_ACTION
 }

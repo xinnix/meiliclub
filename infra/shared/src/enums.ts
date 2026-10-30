@@ -7,8 +7,37 @@ export type IntentLevel = z.infer<typeof IntentLevelEnum>;
 export const ContactStatusEnum = z.enum(['ACTIVE', 'CONVERTED', 'ESCALATED', 'ARCHIVED']);
 export type ContactStatus = z.infer<typeof ContactStatusEnum>;
 
+export const ContactMemoryTypeEnum = z.enum([
+  'PREFERENCE',
+  'TABOO',
+  'CYCLE',
+  'HISTORY',
+  'CONTEXT',
+  'AUTHORIZATION',
+]);
+export type ContactMemoryType = z.infer<typeof ContactMemoryTypeEnum>;
+
+export const ContactMemoryStatusEnum = z.enum(['ACTIVE', 'NEEDS_REVIEW', 'SUPERSEDED', 'RETIRED']);
+export type ContactMemoryStatus = z.infer<typeof ContactMemoryStatusEnum>;
+
 export const LiveCodeStatusEnum = z.enum(['ACTIVE', 'DISABLED']);
 export type LiveCodeStatus = z.infer<typeof LiveCodeStatusEnum>;
+
+export const AdvisorSubjectTypeEnum = z.enum(['USER', 'ANON']);
+export type AdvisorSubjectType = z.infer<typeof AdvisorSubjectTypeEnum>;
+
+export const AdvisorAssignmentStatusEnum = z.enum(['ACTIVE', 'REPLACED', 'REVOKED']);
+export type AdvisorAssignmentStatus = z.infer<typeof AdvisorAssignmentStatusEnum>;
+
+export const AdvisorAssignSourceEnum = z.enum([
+  'STAFF_PAGE',
+  'REDEEM',
+  'MALL',
+  'KF_UPGRADE',
+  'USER_ROTATE',
+  'ADMIN',
+]);
+export type AdvisorAssignSource = z.infer<typeof AdvisorAssignSourceEnum>;
 
 export const IntentCategoryEnum = z.enum([
   'USAGE_CONSULTATION',
@@ -24,6 +53,9 @@ export type KfRouteIntent = z.infer<typeof KfRouteIntentEnum>;
 
 export const CopilotStrategyEnum = z.enum(['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL']);
 export type CopilotStrategy = z.infer<typeof CopilotStrategyEnum>;
+
+export const SendEventSourceEnum = z.enum(['COPILOT', 'TASK', 'PRODUCT_CARD', 'COUPON_CARD']);
+export type SendEventSource = z.infer<typeof SendEventSourceEnum>;
 
 export const SessionStateEnum = z.enum([
   'GREETING',
@@ -129,6 +161,20 @@ export const MomentDraftStatusEnum = z.enum([
 ]);
 export type MomentDraftStatus = z.infer<typeof MomentDraftStatusEnum>;
 
+export const CampaignMsgTypeEnum = z.enum(['TEXT', 'IMAGE', 'LINK', 'MINIPROGRAM']);
+export type CampaignMsgType = z.infer<typeof CampaignMsgTypeEnum>;
+
+export const CampaignStatusEnum = z.enum([
+  'DRAFT',
+  'SCHEDULED',
+  'DISPATCHING',
+  'DISPATCHED',
+  'COMPLETED',
+  'FAILED',
+  'CANCELLED',
+]);
+export type CampaignStatus = z.infer<typeof CampaignStatusEnum>;
+
 export const LlmCallStatusEnum = z.enum(['SUCCESS', 'ERROR', 'TIMEOUT', 'ABORTED', 'DEGRADED']);
 export type LlmCallStatus = z.infer<typeof LlmCallStatusEnum>;
 
@@ -149,8 +195,54 @@ export const AgentTriggerActionEnum = z.enum([
 ]);
 export type AgentTriggerAction = z.infer<typeof AgentTriggerActionEnum>;
 
-export const AgentTriggerScheduleEnum = z.enum(['HOURLY', 'DAILY_04', 'DAILY_09', 'DAILY_21']);
+export const AgentTriggerScheduleEnum = z.enum([
+  'HOURLY',
+  'DAILY_04',
+  'DAILY_09',
+  'DAILY_21',
+  'ON_EVENT',
+]);
 export type AgentTriggerSchedule = z.infer<typeof AgentTriggerScheduleEnum>;
 
 export const AgentRunStatusEnum = z.enum(['RUNNING', 'SUCCEEDED', 'FAILED']);
 export type AgentRunStatus = z.infer<typeof AgentRunStatusEnum>;
+
+export const ContentAssetTypeEnum = z.enum(['IMAGE', 'VIDEO', 'DOC']);
+export type ContentAssetType = z.infer<typeof ContentAssetTypeEnum>;
+
+export const ContentAssetSourceEnum = z.enum(['UPLOAD', 'GENERATED', 'PRODUCT']);
+export type ContentAssetSource = z.infer<typeof ContentAssetSourceEnum>;
+
+export const ContentAssetStatusEnum = z.enum(['ACTIVE', 'ARCHIVED']);
+export type ContentAssetStatus = z.infer<typeof ContentAssetStatusEnum>;
+
+export const ContentTaskChannelEnum = z.enum(['WECOM_MOMENT', 'XIAOHONGSHU', 'DOUYIN', 'GENERIC']);
+export type ContentTaskChannel = z.infer<typeof ContentTaskChannelEnum>;
+
+export const ContentTaskContentTypeEnum = z.enum(['COPY', 'CAROUSEL', 'SCRIPT']);
+export type ContentTaskContentType = z.infer<typeof ContentTaskContentTypeEnum>;
+
+export const ContentTaskStatusEnum = z.enum([
+  'DRAFT',
+  'GENERATING',
+  'READY',
+  'DISTRIBUTING',
+  'DISTRIBUTED',
+  'EXPORTED',
+  'FAILED',
+]);
+export type ContentTaskStatus = z.infer<typeof ContentTaskStatusEnum>;
+
+export const ContentStyleTemplateStatusEnum = z.enum(['ACTIVE', 'ARCHIVED']);
+export type ContentStyleTemplateStatus = z.infer<typeof ContentStyleTemplateStatusEnum>;
+
+export const ContactWindowEnum = z.enum(['ANYTIME', 'MORNING', 'AFTERNOON', 'EVENING']);
+export type ContactWindow = z.infer<typeof ContactWindowEnum>;
+
+export const UserServiceReminderTypeEnum = z.enum([
+  'LOGISTICS_SHIPPED',
+  'LOGISTICS_DELIVERED',
+  'REPURCHASE_WINDOW',
+  'ADVISOR_ACTION',
+]);
+export type UserServiceReminderType = z.infer<typeof UserServiceReminderTypeEnum>;

@@ -80,10 +80,18 @@ const TouchMessageSentPayload = z.object({
 
 const PageViewedPayload = z.object({
   path: z.string().max(255),
+  /** 匿名浏览归属（未登录时前端 x-anon-id，登录后靠 userId 关联） */
+  anonId: z.string().max(64).optional(),
   referrer: z.string().max(512).optional(),
   utmSource: z.string().max(128).optional(),
   utmMedium: z.string().max(128).optional(),
   utmCampaign: z.string().max(128).optional(),
+});
+
+const ProductViewedPayload = z.object({
+  slug: z.string().min(1).max(128),
+  /** 匿名浏览归属（未登录时前端 x-anon-id，登录后靠 userId 关联） */
+  anonId: z.string().max(64).optional(),
 });
 
 const ExternalOrderRedeemedPayload = z.object({
@@ -215,6 +223,13 @@ const defs: EventTypeDef[] = [
     source: 'landing',
     description: '落地页浏览（LandingPageView 双写）',
     payloadSchema: PageViewedPayload,
+  },
+  {
+    type: 'behavior.product_viewed',
+    category: 'behavior',
+    source: 'miniapp',
+    description: '小程序商品详情浏览（服务台行为埋点）',
+    payloadSchema: ProductViewedPayload,
   },
 ];
 

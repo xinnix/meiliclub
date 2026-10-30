@@ -15,9 +15,45 @@ export const ContactStatusOptions = [
   { label: '已归档', value: 'ARCHIVED' },
 ] as const;
 
+export const ContactMemoryTypeOptions = [
+  { label: 'PREFERENCE', value: 'PREFERENCE' },
+  { label: 'TABOO', value: 'TABOO' },
+  { label: 'CYCLE', value: 'CYCLE' },
+  { label: 'HISTORY', value: 'HISTORY' },
+  { label: 'CONTEXT', value: 'CONTEXT' },
+  { label: 'AUTHORIZATION', value: 'AUTHORIZATION' },
+] as const;
+
+export const ContactMemoryStatusOptions = [
+  { label: '启用', value: 'ACTIVE' },
+  { label: 'NEEDS_REVIEW', value: 'NEEDS_REVIEW' },
+  { label: 'SUPERSEDED', value: 'SUPERSEDED' },
+  { label: 'RETIRED', value: 'RETIRED' },
+] as const;
+
 export const LiveCodeStatusOptions = [
   { label: '启用', value: 'ACTIVE' },
   { label: '禁用', value: 'DISABLED' },
+] as const;
+
+export const AdvisorSubjectTypeOptions = [
+  { label: 'USER', value: 'USER' },
+  { label: 'ANON', value: 'ANON' },
+] as const;
+
+export const AdvisorAssignmentStatusOptions = [
+  { label: '启用', value: 'ACTIVE' },
+  { label: 'REPLACED', value: 'REPLACED' },
+  { label: 'REVOKED', value: 'REVOKED' },
+] as const;
+
+export const AdvisorAssignSourceOptions = [
+  { label: 'STAFF_PAGE', value: 'STAFF_PAGE' },
+  { label: 'REDEEM', value: 'REDEEM' },
+  { label: 'MALL', value: 'MALL' },
+  { label: 'KF_UPGRADE', value: 'KF_UPGRADE' },
+  { label: 'USER_ROTATE', value: 'USER_ROTATE' },
+  { label: 'ADMIN', value: 'ADMIN' },
 ] as const;
 
 export const IntentCategoryOptions = [
@@ -40,6 +76,13 @@ export const CopilotStrategyOptions = [
   { label: 'A_RATIONAL', value: 'A_RATIONAL' },
   { label: 'B_EMOTIONAL', value: 'B_EMOTIONAL' },
   { label: 'C_UPSELL', value: 'C_UPSELL' },
+] as const;
+
+export const SendEventSourceOptions = [
+  { label: 'COPILOT', value: 'COPILOT' },
+  { label: 'TASK', value: 'TASK' },
+  { label: 'PRODUCT_CARD', value: 'PRODUCT_CARD' },
+  { label: 'COUPON_CARD', value: 'COUPON_CARD' },
 ] as const;
 
 export const SessionStateOptions = [
@@ -177,6 +220,23 @@ export const MomentDraftStatusOptions = [
   { label: '失败', value: 'FAILED' },
 ] as const;
 
+export const CampaignMsgTypeOptions = [
+  { label: 'TEXT', value: 'TEXT' },
+  { label: 'IMAGE', value: 'IMAGE' },
+  { label: 'LINK', value: 'LINK' },
+  { label: 'MINIPROGRAM', value: 'MINIPROGRAM' },
+] as const;
+
+export const CampaignStatusOptions = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: 'SCHEDULED', value: 'SCHEDULED' },
+  { label: 'DISPATCHING', value: 'DISPATCHING' },
+  { label: 'DISPATCHED', value: 'DISPATCHED' },
+  { label: '已完成', value: 'COMPLETED' },
+  { label: '失败', value: 'FAILED' },
+  { label: '已取消', value: 'CANCELLED' },
+] as const;
+
 export const LlmCallStatusOptions = [
   { label: '成功', value: 'SUCCESS' },
   { label: 'ERROR', value: 'ERROR' },
@@ -205,10 +265,70 @@ export const AgentTriggerScheduleOptions = [
   { label: 'DAILY_04', value: 'DAILY_04' },
   { label: 'DAILY_09', value: 'DAILY_09' },
   { label: 'DAILY_21', value: 'DAILY_21' },
+  { label: 'ON_EVENT', value: 'ON_EVENT' },
 ] as const;
 
 export const AgentRunStatusOptions = [
   { label: 'RUNNING', value: 'RUNNING' },
   { label: 'SUCCEEDED', value: 'SUCCEEDED' },
   { label: '失败', value: 'FAILED' },
+] as const;
+
+export const ContentAssetTypeOptions = [
+  { label: 'IMAGE', value: 'IMAGE' },
+  { label: 'VIDEO', value: 'VIDEO' },
+  { label: 'DOC', value: 'DOC' },
+] as const;
+
+export const ContentAssetSourceOptions = [
+  { label: 'UPLOAD', value: 'UPLOAD' },
+  { label: 'GENERATED', value: 'GENERATED' },
+  { label: 'PRODUCT', value: 'PRODUCT' },
+] as const;
+
+export const ContentAssetStatusOptions = [
+  { label: '启用', value: 'ACTIVE' },
+  { label: '已归档', value: 'ARCHIVED' },
+] as const;
+
+export const ContentTaskChannelOptions = [
+  { label: 'WECOM_MOMENT', value: 'WECOM_MOMENT' },
+  { label: 'XIAOHONGSHU', value: 'XIAOHONGSHU' },
+  { label: '抖音', value: 'DOUYIN' },
+  { label: 'GENERIC', value: 'GENERIC' },
+] as const;
+
+export const ContentTaskContentTypeOptions = [
+  { label: 'COPY', value: 'COPY' },
+  { label: 'CAROUSEL', value: 'CAROUSEL' },
+  { label: 'SCRIPT', value: 'SCRIPT' },
+] as const;
+
+export const ContentTaskStatusOptions = [
+  { label: '草稿', value: 'DRAFT' },
+  { label: 'GENERATING', value: 'GENERATING' },
+  { label: 'READY', value: 'READY' },
+  { label: 'DISTRIBUTING', value: 'DISTRIBUTING' },
+  { label: 'DISTRIBUTED', value: 'DISTRIBUTED' },
+  { label: 'EXPORTED', value: 'EXPORTED' },
+  { label: '失败', value: 'FAILED' },
+] as const;
+
+export const ContentStyleTemplateStatusOptions = [
+  { label: '启用', value: 'ACTIVE' },
+  { label: '已归档', value: 'ARCHIVED' },
+] as const;
+
+export const ContactWindowOptions = [
+  { label: 'ANYTIME', value: 'ANYTIME' },
+  { label: 'MORNING', value: 'MORNING' },
+  { label: 'AFTERNOON', value: 'AFTERNOON' },
+  { label: 'EVENING', value: 'EVENING' },
+] as const;
+
+export const UserServiceReminderTypeOptions = [
+  { label: 'LOGISTICS_SHIPPED', value: 'LOGISTICS_SHIPPED' },
+  { label: 'LOGISTICS_DELIVERED', value: 'LOGISTICS_DELIVERED' },
+  { label: 'REPURCHASE_WINDOW', value: 'REPURCHASE_WINDOW' },
+  { label: 'ADVISOR_ACTION', value: 'ADVISOR_ACTION' },
 ] as const;

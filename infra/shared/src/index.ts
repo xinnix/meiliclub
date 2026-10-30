@@ -1493,6 +1493,60 @@ export type AdjustPointsInput = z.infer<typeof AdjustPointsSchema>;
 export type CancelRedeemOrderInput = z.infer<typeof CancelRedeemOrderSchema>;
 
 // ============================================
+// 用户服务档案 / 服务台 Schemas（C 端自声明偏好 + 授权设置 + 服务提醒 + 行为埋点）
+// 模型真理源：schema.prisma UserServiceProfile / UserServiceReminder
+// ============================================
+
+/** C 端自声明偏好（引导问答与档案页编辑共用形状；undefined = 未填，null = 显式清空） */
+export const UserServicePreferencesSchema = z.object({
+  favorites: z.array(z.string().min(1).max(30)).max(10).optional(),
+  taboo: z.array(z.string().min(1).max(30)).max(10).optional(),
+  budgetYuan: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  cycleDays: z.number().int().min(1).max(365).nullable().optional(),
+});
+export type UserServicePreferences = z.infer<typeof UserServicePreferencesSchema>;
+
+/** 简化授权设置（红线 3 简化版；ContactWindow 值域与 schema.prisma 枚举对齐） */
+export const ContactWindowSchema = z.enum(['ANYTIME', 'MORNING', 'AFTERNOON', 'EVENING']);
+export type ContactWindow = z.infer<typeof ContactWindowSchema>;
+
+export const UpdateServiceSettingsSchema = z.object({
+  aiPersonalization: z.boolean().optional(),
+  contactWindow: ContactWindowSchema.optional(),
+});
+export type UpdateServiceSettingsInput = z.infer<typeof UpdateServiceSettingsSchema>;
+
+/** C 端行为埋点上报（type 白名单 = EVENT_CATALOG behavior.*，source 服务端强制 miniapp） */
+export const TrackEventSchema = z.object({
+  type: z.string().min(1).max(64),
+  payload: z.unknown().optional(),
+});
+export type TrackEventInput = z.infer<typeof TrackEventSchema>;
+
+export const MarkRemindersReadSchema = z
+  .object({
+    ids: z.array(z.string()).max(100).optional(),
+    all: z.boolean().optional(),
+  })
+  .refine((v) => v.all === true || (v.ids?.length ?? 0) > 0, {
+    message: '需提供 ids 或 all=true',
+  });
+export type MarkRemindersReadInput = z.infer<typeof MarkRemindersReadSchema>;
+
+/** 服务提醒读模型（C 端仅见 title/body/time/read，不暴露 confidence/lineage/来源细分） */
+export const UserServiceReminderDtoSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  title: z.string(),
+  body: z.string(),
+  linkPath: z.string().nullable().optional(),
+  occurredAt: z.coerce.date(),
+  readAt: z.coerce.date().nullable().optional(),
+  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+});
+export type UserServiceReminderDto = z.infer<typeof UserServiceReminderDtoSchema>;
+
+// ============================================
 // Copilot / SendEvent Schemas（侧边栏 AI 生成 + 发送流水）
 // ============================================
 
