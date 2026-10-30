@@ -3,6 +3,10 @@ import { App as AntApp, Button, Card, Form, Input, Space, Spin, Tag, Typography 
 import { RobotOutlined } from '@ant-design/icons';
 import type { FormInstance } from 'antd/es/form/Form';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { usePhaseHint } from '../../../shared/hooks/usePhaseHint';
+
+/** AI 文案等待的拟人化阶段提示（单请求无阶段信号，前端轮换） */
+const COPY_PHASES = ['正在阅读营销主题…', '正在起草 3 版文案…', '正在调整语气与排版…'];
 
 /**
  * AI 朋友圈文案生成面板（StandardForm custom 字段）
@@ -17,6 +21,7 @@ export function AiCopyPanel({ form }: { form: FormInstance }) {
   const [loading, setLoading] = useState(false);
   const [variants, setVariants] = useState<string[]>([]);
   const [imageHint, setImageHint] = useState<string | undefined>(undefined);
+  const copyPhase = usePhaseHint(loading, COPY_PHASES);
 
   async function handleGenerate() {
     if (!purpose?.trim()) {
@@ -73,7 +78,7 @@ export function AiCopyPanel({ form }: { form: FormInstance }) {
       </Space.Compact>
       {loading && (
         <div style={{ textAlign: 'center', padding: 16 }}>
-          <Spin tip="AI 正在撰写，约需数秒…" />
+          <Spin tip={copyPhase || 'AI 正在撰写…'} />
         </div>
       )}
       {variants.map((text, i) => (

@@ -1,4 +1,8 @@
 import { useState } from 'react';
+import { usePhaseHint } from '../../../shared/hooks/usePhaseHint';
+
+/** AI 选题等待的拟人化阶段提示（单请求无阶段信号，前端轮换） */
+const TOPIC_PHASES = ['正在翻阅客户记忆…', '正在寻找值得写的话题…', '正在斟酌切入角度…'];
 import {
   App as AntApp,
   Button,
@@ -63,6 +67,7 @@ export function ContentTaskListPage() {
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [topicsOpen, setTopicsOpen] = useState(false);
   const [topicsLoading, setTopicsLoading] = useState(false);
+  const topicPhase = usePhaseHint(topicsLoading, TOPIC_PHASES);
   const [topics, setTopics] = useState<TopicSuggestion[]>([]);
   const [creatingTopicIndex, setCreatingTopicIndex] = useState<number | null>(null);
   const [createdTopicIdxs, setCreatedTopicIdxs] = useState<Set<number>>(new Set());
@@ -355,7 +360,7 @@ export function ContentTaskListPage() {
       >
         {topicsLoading ? (
           <div style={{ textAlign: 'center', padding: 32 }}>
-            <Spin tip="正在聚合客户记忆生成选题…" />
+            <Spin tip={topicPhase || '正在聚合客户记忆生成选题…'} />
           </div>
         ) : (
           <Space direction="vertical" style={{ width: '100%' }} size={8}>

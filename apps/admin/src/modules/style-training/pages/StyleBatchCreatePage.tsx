@@ -17,6 +17,15 @@ import { ArrowLeftOutlined, InboxOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import type { ColumnsType } from 'antd/es/table';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { usePhaseHint } from '../../../shared/hooks/usePhaseHint';
+
+/** 提交提炼等待的拟人化阶段提示（分析为单请求无阶段信号，前端轮换） */
+const SUBMIT_PHASES = [
+  '正在创建批次…',
+  '正在逐对研读对话…',
+  '正在提炼语气特征…',
+  '正在整理示例话术…',
+];
 
 interface ParsePair {
   customerMsg: string;
@@ -61,6 +70,7 @@ export function StyleBatchCreatePage() {
   const [content, setContent] = useState('');
   const [preview, setPreview] = useState<ParsePreview | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submitPhase = usePhaseHint(submitting, SUBMIT_PHASES);
 
   const trpcClient = getTrpcClient() as any;
 
@@ -231,7 +241,7 @@ export function StyleBatchCreatePage() {
             <Space>
               <Button onClick={() => setCurrent(1)}>上一步</Button>
               <Button type="primary" loading={submitting} onClick={submit}>
-                创建并提炼
+                {submitting ? submitPhase : '创建并提炼'}
               </Button>
             </Space>
           }

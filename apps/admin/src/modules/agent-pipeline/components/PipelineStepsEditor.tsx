@@ -21,6 +21,14 @@ import {
   PlusOutlined,
 } from '@ant-design/icons';
 import { useState } from 'react';
+import { usePhaseHint } from '../../../shared/hooks/usePhaseHint';
+
+/** AI 编排助手等待的拟人化阶段提示（单请求无阶段信号，前端轮换） */
+const ORCHESTRATE_PHASES = [
+  'AI 正在阅读需求（约 10-30 秒）…',
+  '正在对照现有管线…',
+  '正在编排执行步骤…',
+];
 import { dump, load } from 'js-yaml';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { PipelineTextSource } from '@wesale/shared';
@@ -588,6 +596,7 @@ function PipelineAssistantDrawer({
 }) {
   const [request, setRequest] = useState('');
   const [loading, setLoading] = useState(false);
+  const aiPhase = usePhaseHint(loading, ORCHESTRATE_PHASES);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AssistantResult | null>(null);
 
@@ -623,7 +632,7 @@ function PipelineAssistantDrawer({
         <Button type="primary" loading={loading} onClick={run} disabled={!request.trim()}>
           {currentSteps?.steps?.length ? '按当前管线修改' : '生成'}
         </Button>
-        {loading && <Typography.Text type="secondary">AI 生成中（约 10-30 秒）…</Typography.Text>}
+        {loading && <Typography.Text type="secondary">{aiPhase}</Typography.Text>}
       </Space>
       {error && <Alert type="error" showIcon style={{ marginTop: 12 }} message={error} />}
       {result && (

@@ -13,6 +13,14 @@ import {
   message,
 } from 'antd';
 import { useState } from 'react';
+import { usePhaseHint } from '../../../shared/hooks/usePhaseHint';
+
+/** AI 编译等待的拟人化阶段提示（单请求无阶段信号，前端轮换） */
+const COMPILE_PHASES = [
+  '正在理解筛选意图（约 10-30 秒）…',
+  '正在翻译为查询条件…',
+  '正在核对可用字段…',
+];
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { CustomerSegmentSpec } from '@wesale/shared';
 import { formatCondition, GENDER_LABEL } from './conditionFormat';
@@ -59,6 +67,7 @@ export function SegmentCompileDrawer({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CompileResult | null>(null);
+  const compilePhase = usePhaseHint(compiling, COMPILE_PHASES);
   const [preview, setPreview] = useState<{ total: number; items: PreviewRow[] } | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
@@ -167,7 +176,7 @@ export function SegmentCompileDrawer({
 
       {compiling && (
         <div style={{ textAlign: 'center', padding: 24 }}>
-          <Spin tip="AI 正在编译筛选条件（约 10-30 秒）…" />
+          <Spin tip={compilePhase || 'AI 正在编译筛选条件…'} />
         </div>
       )}
 
