@@ -11,6 +11,7 @@ import { ContactMemoryService } from '../../contact-memory/services/contact-memo
 export type CopilotEvent =
   | { type: 'strategy'; strategy: string; delta: string }
   | { type: 'error'; strategy?: string; message: string }
+  | { type: 'stage'; stage: 'retrieving' | 'thinking' }
   | {
       type: 'done';
       generationId: string;
@@ -88,7 +89,8 @@ export class CopilotGenerateService {
   }
 
   /**
-   * 单策略流式生成：事件序 strategy delta → done（单策略失败发 error 后仍 done）。
+   * 单策略流式生成：事件序 stage×2（retrieving/thinking）→ strategy delta → done
+   * （单策略失败发 error 后仍 done）。
    * generationId 由 /intent 铸造后回传（只做归因，不查库）；粘贴对话落库只发生在 intent 端点，
    * 此处不传 pastedConversation，避免重复资产化。
    * tone：理性↔感性滑杆 0-100（仅 A/B 策略有意义，透传 LLM 层注入风格倾向）
@@ -102,10 +104,12 @@ export class CopilotGenerateService {
     tone?: number,
   ): AsyncGenerator<CopilotEvent> {
     const { ctx, contactId } = await this.prepare(externalUserId, member, undefined, generationId);
+    yield { type: 'stage', stage: 'retrieving' };
     const knowledgeHits = await this.knowledge
       .retrieve(this.buildRetrievalQuery(ctx))
       .catch(() => []);
     const knowledgeText = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
+    yield { type: 'stage', stage: 'thinking' };
     try {
       for await (const delta of this.llm.streamStrategy(
         strategy,

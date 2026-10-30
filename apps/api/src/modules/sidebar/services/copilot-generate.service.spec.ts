@@ -128,10 +128,12 @@ describe('CopilotGenerateService.streamStrategyOnce', () => {
       events.push(e);
     }
 
-    expect(events.map((e) => e.type)).toEqual(['strategy', 'strategy', 'done']);
-    expect(events.every((e) => (e as any).strategy === 'B_EMOTIONAL' || e.type === 'done')).toBe(
-      true,
-    );
+    expect(events.map((e) => e.type)).toEqual(['stage', 'stage', 'strategy', 'strategy', 'done']);
+    expect(
+      events.every(
+        (e) => e.type === 'stage' || (e as any).strategy === 'B_EMOTIONAL' || e.type === 'done',
+      ),
+    ).toBe(true);
     expect((events[events.length - 1] as any).generationId).toBe(GEN);
   });
 
@@ -148,11 +150,11 @@ describe('CopilotGenerateService.streamStrategyOnce', () => {
       events.push(e);
     }
 
-    expect(events).toHaveLength(2);
-    expect(events[0].type).toBe('error');
-    expect((events[0] as any).strategy).toBe('A_RATIONAL');
-    expect((events[0] as any).message).toBe('上游超时');
-    expect(events[1].type).toBe('done');
+    expect(events.map((e) => e.type)).toEqual(['stage', 'stage', 'error', 'done']);
+    const err = events.find((e) => e.type === 'error')!;
+    expect((err as any).strategy).toBe('A_RATIONAL');
+    expect((err as any).message).toBe('上游超时');
+    expect(events[events.length - 1].type).toBe('done');
   });
 
   it('done.references：只取有 sourceUrl 的命中条目，上限 2 条', async () => {
