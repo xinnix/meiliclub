@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ServiceDeskModule } from '../service-desk/module';
 import { RedisService } from '../../shared/services/redis.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { IndustryContextService } from '../../shared/services/industry-context.service';
@@ -34,6 +35,7 @@ import { SidebarRecommendService } from './services/sidebar-recommend.service';
  */
 @Module({
   imports: [
+    ServiceDeskModule,
     WecomModule,
     ProductModule,
     KnowledgeModule,

@@ -9,6 +9,7 @@ import { TaskModule } from '../task/module';
 import { PointsModule } from '../points/module';
 import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
 import { ContactMemoryModule } from '../contact-memory/contact-memory.module';
+import { ServiceDeskModule } from '../service-desk/module';
 import { ConversationModule } from '../conversation/conversation.module';
 import { CONVERSATION_ENGINE } from '../conversation/conversation.tokens';
 import { createKfConversationEngine } from './services/kf-conversation.factory';
@@ -80,6 +81,7 @@ const KF_TOOLS_SETUP: Provider = {
     PointsModule,
     CustomerProfileModule,
     ContactMemoryModule,
+    ServiceDeskModule,
     ConversationModule,
   ],
   controllers: [KfController, CustomerServiceController],

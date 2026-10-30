@@ -16,6 +16,7 @@ import { MallAssistantService } from './services/mall-assistant.service';
 import { MallAgentService } from './services/mall-agent.service';
 import { MallLlmKernel } from './services/mall-llm-kernel';
 import { ProductContextProvider } from './services/context-provider';
+import { ServiceDeskModule } from '../service-desk/module';
 
 /** 启动时向 mall 注册表登记自助读工具（仅 3 只读；无 create_package_order——能力红线物理隔离） */
 const MALL_TOOLS_SETUP: Provider = {
@@ -33,7 +34,7 @@ const MALL_TOOLS_SETUP: Provider = {
  * sendPaymentLink 双保险强制 false（骨架禁 + persistTurn 覆写）。
  */
 @Module({
-  imports: [ConversationModule, KnowledgeModule, ProductModule, PointsModule],
+  imports: [ConversationModule, KnowledgeModule, ProductModule, PointsModule, ServiceDeskModule],
   controllers: [AssistantController],
   providers: [
     MallLlmKernel,

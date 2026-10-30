@@ -33,6 +33,7 @@ function createOrderService(findUniqueImpl?: (args: any) => Promise<any>, tx?: a
       scheduleUpdate: vi.fn(async () => ({ updated: true })),
     } as any,
     { emit: vi.fn(async () => null) } as any,
+    null as any, // userReminder
   );
   return {
     service,
@@ -105,6 +106,7 @@ describe('OrderService.markPaidByOrderNo', () => {
         scheduleUpdate: vi.fn(async () => ({ updated: true })),
       } as any,
       { emit: vi.fn(async () => null) } as any,
+      null as any, // userReminder
     );
 
     const result = await service.markPaidByOrderNo('WS20260908AAAAAA', 'tx123');
@@ -194,6 +196,7 @@ describe('OrderService.markPaidByOrderNo', () => {
         scheduleUpdate: vi.fn(async () => ({ updated: true })),
       } as any,
       { emit: vi.fn(async () => null) } as any,
+      null as any, // userReminder
     );
 
     await service.markPaidByOrderNo('WS20260909EEEEEE', 'tx000');
@@ -276,6 +279,7 @@ describe('OrderService.shipOrder', () => {
         scheduleUpdate: vi.fn(async () => ({ updated: true })),
       } as any,
       { emit: vi.fn(async () => null) } as any,
+      null as any, // userReminder
     );
     return { service, copilotTaskService };
   }
@@ -529,6 +533,7 @@ describe('OrderService.confirmReceipt', () => {
         scheduleUpdate: vi.fn(async () => ({ updated: true })),
       } as any,
       { emit: vi.fn(async () => null) } as any,
+      null as any, // userReminder
     );
     return { service, wechatService };
   }
@@ -648,6 +653,7 @@ describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => 
       } as any,
       { scheduleUpdate: vi.fn() } as any,
       { emit: vi.fn(async () => null) } as any,
+      null as any, // userReminder
     );
   }
 
@@ -779,6 +785,7 @@ describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => 
       wechat as any,
       { scheduleUpdate: vi.fn() } as any,
       { emit: vi.fn(async () => null) } as any,
+      null as any, // userReminder
     );
 
     await service.shipOrder('o1', {
@@ -834,6 +841,7 @@ describe('OrderService 积分换购编排', () => {
         } as any,
         { scheduleUpdate: vi.fn() } as any,
         eventService as any,
+        null as any, // userReminder
       );
       return { service: svc, prisma };
     })();

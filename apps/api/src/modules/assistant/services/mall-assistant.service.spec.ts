@@ -116,6 +116,7 @@ function makeDeps(opts: Record<string, any> = {}) {
     compliance,
     kernel,
     agent,
+    { buildMemorySection: async () => undefined } as any,
   );
   return { service, prisma, settings, knowledge, compliance, kernel, agent, contextProvider };
 }

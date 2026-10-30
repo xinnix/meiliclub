@@ -150,6 +150,7 @@ function createService(
     null as any, // kfAgentService
     null as any, // customerProfileService
     { formatForPrompt: vi.fn(() => '') } as any, // contactMemory
+    { buildMemorySection: async () => undefined } as any, // userServiceProfile
     replyActions as any,
     null as any, // pipelineInterpreter
     complianceStub as any,

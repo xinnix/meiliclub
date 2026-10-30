@@ -29,7 +29,11 @@ function createTaskService(opts?: {
       key === 'TASK_REPURCHASE_OFFSET_DAYS' ? opts?.offsetConfig : undefined,
     ),
   };
-  const service = new CopilotTaskService(prisma, configService as any);
+  const service = new CopilotTaskService(
+    prisma,
+    configService as any,
+    { deriveAdvisorAction: async () => null } as any,
+  );
   return { service, copilotTask, prisma, contact };
 }
 

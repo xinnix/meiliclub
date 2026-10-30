@@ -169,6 +169,7 @@ function createService(
     kfAgentService as any,
     null as any, // customerProfileService
     { formatForPrompt: vi.fn(() => '') } as any, // contactMemory（空记忆卡不注入）
+    { buildMemorySection: async () => undefined } as any, // userServiceProfile
     replyActions as any,
     interpreter as any,
     complianceStub as any, // legacy 路径主回复会跑 check（stub 恒 ok）

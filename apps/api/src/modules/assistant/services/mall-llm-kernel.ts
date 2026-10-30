@@ -78,6 +78,7 @@ export class MallLlmKernel {
       knowledgeSection: ctx.knowledgeRefs,
       productSection: ctx.extraContext,
       industrySection: this.industryContext.getSection() || undefined,
+      memorySection: ctx.memorySection,
     });
 
     const p = profile;

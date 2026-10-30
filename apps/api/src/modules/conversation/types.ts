@@ -50,6 +50,8 @@ export interface GenerationContext {
   styleRefs?: string;
   /** 客户画像段落（长期记忆）；空/缺省则不注入 */
   profileSummary?: string;
+  /** 客户记忆卡段（结构化长期记忆，预渲染字符串）；空/缺省则不注入 */
+  memorySection?: string;
   /** 通道附加 prompt 段落（mall 商品上下文等）；空/缺省则不注入 */
   extraContext?: string;
   /** 用量埋点元数据（traceId/refType/refId；degradedFrom 由降级链注入） */

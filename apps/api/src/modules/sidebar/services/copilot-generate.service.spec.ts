@@ -55,6 +55,7 @@ function makeService(
     knowledge,
     cps,
     { listInjectable: async () => [], formatForPrompt: () => '' } as any, // contactMemory
+    { buildMemorySection: async () => undefined } as any, // userServiceProfile
     redis,
   );
 }

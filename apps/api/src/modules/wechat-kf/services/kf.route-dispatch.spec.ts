@@ -140,6 +140,7 @@ function createService(
     null as any, // kfAgentService（工具循环，本 spec 走 KF_TOOLS_ENABLED 关闭路径不受影响）
     null as any, // customerProfileService
     { formatForPrompt: vi.fn(() => '') } as any, // contactMemory（空记忆卡不注入）
+    { buildMemorySection: async () => undefined } as any, // userServiceProfile
     replyActions as any,
     null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
     complianceStub as any, // 主回复路径会跑 check（stub 恒 ok）

@@ -20,18 +20,23 @@ export function buildMallSkeleton(ctx: {
   productSection?: string;
   /** 领域语境段（行业包 INDUSTRY_CONTEXT，自带标题；层序：骨架 → 领域语境 → 知识检索） */
   industrySection?: string;
+  /** 客户记忆卡段（自声明偏好 + 企微侧记忆，自带小节；空/缺省为空串，向后兼容） */
+  memorySection?: string;
 }): string {
   const knowledgeSection = ctx.knowledgeSection ? `\n${ctx.knowledgeSection}\n` : '';
   const productSection = ctx.productSection
     ? `\n## 用户当前浏览的商品（优先解答与该商品相关的问题）\n${ctx.productSection}\n`
     : '';
   const industrySection = ctx.industrySection ? `\n${ctx.industrySection}\n` : '';
+  const memorySection = ctx.memorySection?.trim()
+    ? `\n## 客户记忆卡（结构化长期记忆；回复涉及这些主题时优先参考并在合适时自然印证）\n${ctx.memorySection.trim()}\n## 「禁忌」类必须严格遵守；标注（待确认）且涉及健康/安全时，先向客户求证再下结论\n`
+    : '';
 
   return `你是小程序商城的 AI 导购助手，帮助用户了解商品、解答使用问题并引导购买。
 
 ## 可推荐的产品
 ${ctx.productsText}
-${industrySection}${knowledgeSection}${productSection}
+${industrySection}${knowledgeSection}${productSection}${memorySection}
 ## 当前会话状态
 - 状态: ${ctx.sessionState}
 - 用户意向: ${ctx.intentLevel}

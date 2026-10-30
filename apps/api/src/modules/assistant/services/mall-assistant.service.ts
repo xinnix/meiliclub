@@ -19,6 +19,7 @@ import type {
 } from '../../conversation/types';
 import { ProductContextProvider, MallContextRef } from './context-provider';
 import { MallLlmKernel } from './mall-llm-kernel';
+import { UserServiceProfileService } from '../../service-desk/services/user-service-profile.service';
 import { MallAgentService } from './mall-agent.service';
 
 // ─── 入参契约（REST 手动校验；小程序端不入 tRPC 强类型体系） ─────────────
@@ -78,6 +79,7 @@ export class MallAssistantService {
     compliance: KfComplianceService,
     kernel: MallLlmKernel,
     agent: MallAgentService,
+    private readonly userServiceProfile: UserServiceProfileService,
   ) {
     // mall 通道引擎装配（KF 侧同构：createKfConversationEngine 工厂在 wechat-kf）
     this.engine = new ConversationEngine({
@@ -248,7 +250,10 @@ export class MallAssistantService {
       intentLevel: session.intentLevel as string,
       turnCount: session.turnCount,
       messages: history,
-      profileSummary: undefined, // v1 mall 不懒建 Contact，无画像长期记忆（P2 OneID 回填）
+      profileSummary: undefined, // B 端长文本画像段不进 C 端语态；记忆走 memorySection（自声明 + 企微侧降级链）
+      memorySection: input.userId
+        ? await this.userServiceProfile.buildMemorySection(input.userId)
+        : undefined,
       retrievalQueryOverride: contextRef
         ? `${input.message} ${this.contextProvider.retrievalHint(contextRef)}`
         : undefined,

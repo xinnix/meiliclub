@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import { UserReminderService } from '../../service-desk/services/user-reminder.service';
 
 /** 任务触发后保留天数：超期未处理自动降级 EXPIRED，不再重复提醒（PRD F7） */
 const TASK_EXPIRE_AFTER_DAYS = 30;
@@ -40,6 +41,7 @@ export class CopilotTaskService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
+    private readonly userReminder: UserReminderService,
   ) {}
 
   /**
@@ -177,6 +179,26 @@ export class CopilotTaskService {
       data: { status, handledBy, doneAt: new Date() },
     });
     if (count === 0) throw new Error('任务不存在或已处理');
+
+    // C 端顾问服务动态：真发送完成的任务派生「顾问为你更新了服务」（best-effort 不阻断）
+    if (action === 'sent') {
+      try {
+        const task = await this.prisma.copilotTask.findUnique({
+          where: { id: taskId },
+          select: { title: true, contact: { select: { userId: true } } },
+        });
+        if (task?.contact?.userId) {
+          await this.userReminder.deriveAdvisorAction({
+            userId: task.contact.userId,
+            taskId,
+            taskTitle: task.title,
+            doneAt: new Date(),
+          });
+        }
+      } catch (err) {
+        this.logger.warn(`顾问服务动态派生失败 (${taskId}): ${(err as Error).message}`);
+      }
+    }
     return { status };
   }
 

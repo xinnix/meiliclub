@@ -17,6 +17,7 @@ import { KfComplianceService } from './kf-compliance.service';
 import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
+import { UserServiceProfileService } from '../../service-desk/services/user-service-profile.service';
 import { CONVERSATION_ENGINE } from '../../conversation/conversation.tokens';
 import { ConversationEngine } from '../../conversation/services/conversation-engine.service';
 import { createKfConversationEngine } from './kf-conversation.factory';
@@ -127,6 +128,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly kfAgentService: KfAgentService,
     private readonly customerProfileService: CustomerProfileService,
     private readonly contactMemory: ContactMemoryService,
+    private readonly userServiceProfile: UserServiceProfileService,
     private readonly replyActions: KfReplyActionsService,
     private readonly pipelineInterpreter: KfPipelineInterpreter,
     private readonly compliance: KfComplianceService,
@@ -732,6 +734,7 @@ export class WechatKfService implements OnModuleDestroy {
           contact: {
             select: {
               profileSummary: true,
+              userId: true, // 自声明偏好桥接键（buildMemorySection 降级链）
               memories: {
                 where: { status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } },
                 orderBy: { updatedAt: 'desc' },
@@ -833,7 +836,14 @@ export class WechatKfService implements OnModuleDestroy {
       if (reclaimNotice) {
         await this.redisService.del(`kf:reclaim:notice:${sessionKey}`).catch(() => undefined);
       }
-      const memorySection = this.contactMemory.formatForPrompt(session.contact?.memories ?? []);
+      // 记忆卡合并取数：企微侧 ContactMemory + 自声明偏好（经 contact.userId 桥接）；
+      // 用户关闭 AI 个性化时源头返回 undefined（红线 3 简化版）
+      const memorySection = await this.userServiceProfile.buildMemorySection(
+        session.contact?.userId ?? null,
+        {
+          contactMemories: session.contact?.memories ?? [],
+        },
+      );
       const turn = await this.engineRef.execute({
         sceneKey: 'kf_reception',
         state: session.state as string,

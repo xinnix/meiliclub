@@ -7,6 +7,7 @@ import { SidebarProfileService } from './sidebar-profile.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
+import { UserServiceProfileService } from '../../service-desk/services/user-service-profile.service';
 
 export type CopilotEvent =
   | { type: 'strategy'; strategy: string; delta: string }
@@ -42,6 +43,7 @@ export class CopilotGenerateService {
     private readonly knowledge: KnowledgeService,
     private readonly customerProfileService: CustomerProfileService,
     private readonly contactMemory: ContactMemoryService,
+    private readonly userServiceProfile: UserServiceProfileService,
     private readonly redis: RedisService,
   ) {}
 
@@ -168,9 +170,10 @@ export class CopilotGenerateService {
   }> {
     const profile = await this.profileService.getProfile(externalUserId, member);
     // 结构化记忆卡行（复用 getProfile 已建立的 Contact；失败降级为空，不阻断生成）
-    const memoryLines = await this.contactMemory
-      .listInjectable(profile.contact.id)
-      .then((rows) => this.contactMemory.formatForPrompt(rows) || undefined)
+    // 合并自声明偏好（经 contact.userId 桥接）；用户关闭 AI 个性化时源头返回 undefined
+    const memoryRows = await this.contactMemory.listInjectable(profile.contact.id).catch(() => []);
+    const memoryLines = await this.userServiceProfile
+      .buildMemorySection(profile.contact.userId ?? null, { contactMemories: memoryRows })
       .catch(() => undefined);
 
     const ctx: CopilotContext = {

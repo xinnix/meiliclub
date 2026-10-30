@@ -9,6 +9,7 @@ import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { WechatService } from '../../wechat/wechat.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 import { EventService } from '../../event/services/event.service';
+import { UserReminderService } from '../../service-desk/services/user-reminder.service';
 
 /** 待支付订单有效期（毫秒）；积分换购单建单时固化到 expireAt（gift.service 引用） */
 export const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -39,6 +40,7 @@ export class OrderService extends BaseService<'order'> {
     private readonly wechatService: WechatService,
     private readonly customerProfileService: CustomerProfileService,
     private readonly eventService: EventService,
+    private readonly userReminder: UserReminderService,
   ) {
     super(prisma, 'order');
   }
@@ -420,6 +422,18 @@ export class OrderService extends BaseService<'order'> {
       productName,
     });
 
+    // C 端服务动态：发货提醒（站内展示，best-effort 不阻断）
+    if (updated.userId) {
+      await this.userReminder.deriveShipped({
+        userId: updated.userId,
+        orderId: updated.id,
+        orderNo: updated.orderNo,
+        productName,
+        shipCompany: updated.shipCompany,
+        shipNo: updated.shipNo,
+      });
+    }
+
     await this.tryUploadWechatShipping(updated);
 
     return updated;
@@ -540,10 +554,52 @@ export class OrderService extends BaseService<'order'> {
       }
     }
 
-    return this.model.update({
+    const updated = await this.model.update({
       where: { id: order.id },
       data: { status: 'COMPLETED', confirmedAt: new Date() },
     });
+    await this.deriveCompletedReminders(updated, updated.confirmedAt ?? new Date());
+    return updated;
+  }
+
+  /** COMPLETED 落地后的 C 端服务动态派生（确认收货 / 微信侧懒同步两条路径共用） */
+  private async deriveCompletedReminders(
+    order: {
+      userId: string | null;
+      id: string;
+      orderNo: string;
+      productId: string | null;
+      giftId: string | null;
+    },
+    confirmedAt: Date,
+  ) {
+    if (!order.userId) return;
+    try {
+      const product = order.productId
+        ? await this.prisma.product.findUnique({
+            where: { id: order.productId },
+            select: { name: true },
+          })
+        : null;
+      const gift =
+        !product && order.giftId
+          ? await this.prisma.gift.findUnique({
+              where: { id: order.giftId },
+              select: { name: true },
+            })
+          : null;
+      await this.userReminder.deriveCompleted(
+        {
+          userId: order.userId,
+          orderId: order.id,
+          orderNo: order.orderNo,
+          productName: product?.name ?? gift?.name,
+        },
+        confirmedAt,
+      );
+    } catch (err) {
+      this.logger.warn?.(`订单 ${order.orderNo} 服务动态派生失败: ${(err as Error).message}`);
+    }
   }
 
   /**
@@ -557,10 +613,12 @@ export class OrderService extends BaseService<'order'> {
     const state = await this.wechatService.getOrderShippingState(order.paidTransactionId);
     if (state === 3 || state === 4) {
       this.logger.log(`订单 ${order.orderNo} 微信侧已确认收货（state=${state}），同步落地`);
-      return this.model.update({
+      const updated = await this.model.update({
         where: { id: orderId },
         data: { status: 'COMPLETED', confirmedAt: new Date() },
       });
+      await this.deriveCompletedReminders(updated, updated.confirmedAt ?? new Date());
+      return updated;
     }
     return order;
   }
