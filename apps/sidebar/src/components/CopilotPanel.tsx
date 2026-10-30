@@ -8,10 +8,20 @@ import {
   toneLabel,
 } from '../api/copilot';
 import type { CopilotState } from '../hooks/useCopilotStream';
+import { usePhaseHint } from '../hooks/usePhaseHint';
 import type { WxAgent } from '../hooks/useWxAgent';
 
 /** 滑杆默认位置：偏理性侧（与旧 chips A 在前的默认顺序一致） */
 const TONE_DEFAULT = 40;
+
+/** 意图分析等待的拟人化阶段提示（单请求无阶段信号，前端轮换） */
+const INTENT_PHASES = ['正在阅读对话…', '正在分析客户意图…', '正在评估心理信号…'];
+
+/** 生成阶段（SSE stage 真实信号）→ 文案；首事件前的空窗按整理要点展示 */
+const STAGE_LABELS: Record<string, string> = {
+  retrieving: '正在检索知识库…',
+  thinking: '正在斟酌话术…',
+};
 
 interface Props {
   token: string;
@@ -38,6 +48,7 @@ export default function CopilotPanel({ token, wx, externalUserId, stream }: Prop
     intentLoading,
     texts,
     streamingStyle,
+    stage,
     generationId,
     references,
     error,
@@ -48,6 +59,7 @@ export default function CopilotPanel({ token, wx, externalUserId, stream }: Prop
   const [busy, setBusy] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
   const [tone, setTone] = useState(TONE_DEFAULT);
+  const intentPhase = usePhaseHint(intentLoading, INTENT_PHASES);
 
   // 意图自动分析：面板常驻挂载（tab 保活），打开即预取；hook 内同客户只跑一次
   useEffect(() => {
@@ -111,13 +123,14 @@ export default function CopilotPanel({ token, wx, externalUserId, stream }: Prop
   // 新生成的卡在上（prepend 语义）
   const generatedStyles = STRATEGY_ORDER.filter((s) => texts[s] !== undefined).reverse();
   const generating = streamingStyle !== null;
+  const generatingLabel = stage ? (STAGE_LABELS[stage] ?? '正在斟酌话术…') : '正在整理对话要点…';
 
   return (
     <section className="card">
       <div className="sec-head">
         <h3>AI 话术</h3>
         <span className="spacer" />
-        {intentLoading && !intent && <span className="sec-sub">意图分析中…</span>}
+        {intentLoading && !intent && <span className="sec-sub">{intentPhase}</span>}
         {intent && (
           <span className="intent-chip">{INTENT_LABELS[intent.category] ?? intent.category}</span>
         )}
@@ -178,9 +191,9 @@ export default function CopilotPanel({ token, wx, externalUserId, stream }: Prop
           onClick={() => doGenerate(strategyForTone(tone))}
         >
           {intentLoading && pasted.trim()
-            ? '按新对话分析中…'
+            ? intentPhase
             : generating && streamingStyle !== 'C_UPSELL'
-              ? '生成中…'
+              ? generatingLabel
               : `${pasted.trim() ? '按新对话生成' : '生成话术'} · ${toneLabel(tone)}`}
         </button>
         <button
@@ -230,7 +243,8 @@ export default function CopilotPanel({ token, wx, externalUserId, stream }: Prop
             )}
           </div>
           <div className="strategy-text">
-            {texts[s] || (streamingStyle === s ? <span className="ghost">生成中…</span> : null)}
+            {texts[s] ||
+              (streamingStyle === s ? <span className="ghost">{generatingLabel}</span> : null)}
           </div>
         </div>
       ))}

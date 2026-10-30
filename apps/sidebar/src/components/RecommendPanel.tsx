@@ -3,7 +3,11 @@ import { reportSend } from '../api/copilot';
 import { fetchProductCard, fetchProducts, ProductBrief } from '../api/products';
 import { fetchCouponTemplates, issueCoupon, CouponTemplateBrief } from '../api/coupons';
 import { fetchRecommendations, SidebarRecommendations } from '../api/recommendations';
+import { usePhaseHint } from '../hooks/usePhaseHint';
 import type { WxAgent } from '../hooks/useWxAgent';
+
+/** 推荐加载的拟人化阶段提示（recs 为 null 即加载中，前端轮换） */
+const REC_PHASES = ['正在结合最近对话…', '正在挑选合适的商品…', '正在按兴趣排序…'];
 
 interface Props {
   token: string;
@@ -21,6 +25,7 @@ export default function RecommendPanel({ token, wx, externalUserId }: Props) {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [recs, setRecs] = useState<SidebarRecommendations | null>(null);
+  const recPhase = usePhaseHint(recs === null, REC_PHASES);
   const [allProducts, setAllProducts] = useState<ProductBrief[]>([]);
   const [fallbackCoupons, setFallbackCoupons] = useState<CouponTemplateBrief[] | null>(null);
   const [keyword, setKeyword] = useState('');
@@ -182,7 +187,7 @@ export default function RecommendPanel({ token, wx, externalUserId }: Props) {
               {allProducts.length === 0 && <div className="empty">暂无可发的在售商品</div>}
             </>
           ) : (
-            <div className="ghost">推荐生成中…</div>
+            <div className="ghost">{recPhase}</div>
           )}
 
           {/* 适用优惠：与推荐产品/常买品类关联的兑换卡；空则回退全部可发卡种 */}

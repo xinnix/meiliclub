@@ -7,12 +7,14 @@ export interface CopilotReference {
 }
 
 export interface CopilotEvent {
-  type: 'strategy' | 'error' | 'done';
+  type: 'strategy' | 'error' | 'done' | 'stage';
   strategy?: string;
   delta?: string;
   message?: string;
   generationId?: string;
   references?: CopilotReference[];
+  /** 生成前置阶段（首 delta 前）：retrieving=检索知识库，thinking=思考话术 */
+  stage?: 'retrieving' | 'thinking';
 }
 
 export interface IntentResult {
@@ -104,7 +106,7 @@ async function consumeSse(res: Response, onEvent: (e: CopilotEvent) => void): Pr
 
 /**
  * 单策略话术流式生成：POST /api/sidebar/strategy
- * 事件序列：strategy{strategy,delta} 增量 → done{generationId,references}
+ * 事件序列：stage{stage} 前置阶段 → strategy{strategy,delta} 增量 → done{generationId,references}
  * generationId 来自 analyzeIntent 响应（后端归因锚点）
  * tone：理性↔感性滑杆 0-100（可选，仅 A/B 策略注入风格倾向）
  */

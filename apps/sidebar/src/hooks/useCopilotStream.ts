@@ -14,6 +14,8 @@ export interface CopilotState {
   /** 已生成风格缓存（切风格不清空；结果卡只渲染存在的键） */
   texts: Partial<Record<StyleKey, string>>;
   streamingStyle: StyleKey | null;
+  /** 在途生成的真实阶段（SSE stage 事件）：retrieving/thinking；null=阶段未上报 */
+  stage: string | null;
   intentLoading: boolean;
   /** intent 或任一策略在途（按钮统一禁用态） */
   running: boolean;
@@ -47,6 +49,7 @@ export function useCopilotStream(token: string): CopilotState {
   const [references, setReferences] = useState<CopilotReference[]>([]);
   const [texts, setTexts] = useState<Partial<Record<StyleKey, string>>>({});
   const [streamingStyle, setStreamingStyle] = useState<StyleKey | null>(null);
+  const [stage, setStage] = useState<string | null>(null);
   const [intentLoading, setIntentLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,6 +69,7 @@ export function useCopilotStream(token: string): CopilotState {
     setReferences([]);
     setTexts({});
     setStreamingStyle(null);
+    setStage(null);
     setIntentLoading(false);
     setError(null);
   }, [abortStream]);
@@ -145,6 +149,7 @@ export function useCopilotStream(token: string): CopilotState {
       const controller = new AbortController();
       abortRef.current = controller;
       setStreamingStyle(style);
+      setStage(null);
       setError(null);
       setTexts((prev) => ({ ...prev, [style]: '' }));
       let refs: CopilotReference[] = [];
@@ -157,6 +162,8 @@ export function useCopilotStream(token: string): CopilotState {
           (e) => {
             if (e.type === 'strategy' && e.strategy === style && e.delta) {
               setTexts((prev) => ({ ...prev, [style]: (prev[style] ?? '') + e.delta }));
+            } else if (e.type === 'stage') {
+              setStage(e.stage ?? null);
             } else if (e.type === 'error' && e.message) {
               setError(e.message);
             } else if (e.type === 'done') {
@@ -172,6 +179,7 @@ export function useCopilotStream(token: string): CopilotState {
       } finally {
         if (abortRef.current === controller) abortRef.current = null;
         setStreamingStyle(null);
+        setStage(null);
         // 参考来源按 url 合并去重（多风格命中可能重叠）
         if (refs.length > 0) {
           setReferences((prev) => {
@@ -194,6 +202,7 @@ export function useCopilotStream(token: string): CopilotState {
     references,
     texts,
     streamingStyle,
+    stage,
     intentLoading,
     running: intentLoading || streamingStyle !== null,
     error,

@@ -3,6 +3,7 @@ import { openEnterpriseChat } from '@wecom/jssdk';
 import { fetchTasks, generateFollowup, completeTask, CopilotTaskBrief } from '../api/tasks';
 import { reportSend } from '../api/copilot';
 import { DEV_TOKEN } from '../api/http';
+import { usePhaseHint } from '../hooks/usePhaseHint';
 import type { WxAgent } from '../hooks/useWxAgent';
 import EscalationCard from './EscalationCard';
 
@@ -31,6 +32,9 @@ const TYPE_LABEL: Record<string, string> = {
 /** 折叠预览条数：待办卡在面板第一屏，压缩自身高度，保 AI 话术卡留在 534px 最小高度首屏 */
 const PREVIEW_COUNT = 2;
 
+/** 跟进话术生成的拟人化阶段提示（单请求无阶段信号，前端轮换） */
+const GEN_PHASES = ['正在回顾客户近况…', '正在组织跟进话术…', '正在斟酌措辞…'];
+
 function relativeTime(iso: string | null): string {
   if (!iso) return '';
   const ms = Date.now() - new Date(iso).getTime();
@@ -55,6 +59,7 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
   const [tasks, setTasks] = useState<CopilotTaskBrief[] | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const genPhase = usePhaseHint(Boolean(busy?.startsWith('gen-')), GEN_PHASES);
   /** 用户手动展开/覆盖记录；未触碰的任务走默认展开规则 */
   const [toggledOpen, setToggledOpen] = useState<Record<string, boolean>>({});
   /** 列表整体折叠：任务多时预览只露前 2 条（转人工置顶），避免把首屏的话术生成卡挤下去 */
@@ -340,7 +345,7 @@ export default function TaskPanel({ token, wx, externalUserId, onOpenSession }: 
                       disabled={busy === `gen-${t.id}`}
                       onClick={() => doGenerate(t, false)}
                     >
-                      {busy === `gen-${t.id}` ? '生成中…' : '生成跟进话术'}
+                      {busy === `gen-${t.id}` ? genPhase : '生成跟进话术'}
                     </button>
                     <button
                       className="btn-mini plain"

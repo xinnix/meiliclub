@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { updateProfile } from '../api/copilot';
+import { usePhaseHint } from '../hooks/usePhaseHint';
 import { confirmMemory, deleteMemory, saveMemory, type MemoryBrief } from '../api/profile';
 
 /** 组序：禁忌置顶（健康安全优先），授权殿后（与 API 侧 formatForPrompt 同序） */
@@ -16,6 +17,9 @@ const TYPE_LABEL: Record<MemoryBrief['type'], string> = {
 
 /** 读模式下记忆单行条数上限（超出收起，点「展开其余」） */
 const MEMORY_VISIBLE = 8;
+
+/** 画像更新的拟人化阶段提示（单请求无阶段信号，前端轮换；展示于 status 区，卡头按钮保持短词） */
+const PROFILE_PHASES = ['正在回顾互动记录…', '正在梳理客户偏好…', '正在更新画像…'];
 
 /** 相对时间（前端简版：n 分钟前/n 小时前/n 天前/n 个月前） */
 function relativeTime(iso: string | null): string {
@@ -86,6 +90,7 @@ export default function CustomerProfileCard({
   const [error, setError] = useState<string | null>(null);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileStatus, setProfileStatus] = useState<string | null>(null);
+  const profilePhase = usePhaseHint(profileBusy, PROFILE_PHASES);
 
   /** 强制重生成画像段落（素材=DB 侧 KF 会话/订单/已资产化的粘贴对话）；锁定时降级提示 */
   const doUpdateProfile = async () => {
@@ -271,7 +276,9 @@ export default function CustomerProfileCard({
       </div>
       {tab === 'profile' ? (
         <>
-          {profileStatus && <div className="status">{profileStatus}</div>}
+          {(profileStatus || profileBusy) && (
+            <div className="status">{profileBusy ? profilePhase : profileStatus}</div>
+          )}
           {profileSummary ? (
             <ClampText text={profileSummary} />
           ) : (
