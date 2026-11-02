@@ -230,6 +230,55 @@ async function main() {
       }),
     ),
 
+    // Store CRUD（门店）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'store', action } },
+        update: {},
+        create: {
+          resource: 'store',
+          action,
+          description: {
+            create: '创建门店',
+            read: '查看门店',
+            update: '更新门店',
+            delete: '删除门店',
+          }[action],
+        },
+      }),
+    ),
+
+    // POS 收银台（门店开单 / 交付确认）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'pos', action: 'operate' } },
+      update: {},
+      create: {
+        resource: 'pos',
+        action: 'operate',
+        description: '收银台：开单 / 生成领取码 / 确认交付',
+      },
+    }),
+
+    // 看板（经营看板 = 老板看结果；运营看板 = 运营看效率，含 LLM 成本）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'insight', action: 'read' } },
+      update: {},
+      create: {
+        resource: 'insight',
+        action: 'read',
+        description: '经营看板：营收 / 订单 / 复购 / 门店维度（老板视角）',
+      },
+    }),
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'opsboard', action: 'read' } },
+      update: {},
+      create: {
+        resource: 'opsboard',
+        action: 'read',
+        description: '运营看板：采纳率 / AI 用量成本 / 执行审计（含 LLM 成本）',
+      },
+    }),
+
     // Article CRUD（资讯内容）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({

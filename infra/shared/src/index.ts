@@ -478,6 +478,8 @@ export type CreateConversationMessageInput = z.infer<typeof CreateConversationMe
 export const ProductStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
 export const BillingCycleSchema = z.enum(['MONTHLY', 'YEARLY', 'ONE_TIME', 'LIFETIME']);
 
+export const StoreStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
+
 export const CreateProductSchema = z.object({
   name: z.string().min(1, '产品名称不能为空'),
   slug: z.string().min(1, '产品标识不能为空'),
@@ -563,7 +565,15 @@ export const OrderSourceSchema = z.enum([
   'ADMIN_MANUAL',
   'POINTS_REDEEM',
   'COUPON_REDEEM',
+  'STORE',
 ]);
+
+/**
+ * 营收口径单源（成交/营收统计共用）：有效现金单来源，排除 0 元兑换单。
+ * 消费方：overview-agg（工作台/boss 工具/企微日报）、sales.tools（营收趋势）。
+ * STORE = 门店收银台单（扫码领取后 JSAPI 支付，真实现金流入）。
+ */
+export const REVENUE_ORDER_SOURCES = ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL', 'STORE'] as const;
 
 /** 订单商品明细入参（多商品合单；KF 打包建单 / 小程序购物车结算共用） */
 export const OrderItemInputSchema = z.object({
@@ -679,6 +689,33 @@ export const UpdateGiftSchema = z.object({
   stock: z.number().int().min(0).optional(),
   status: GiftStatusSchema.optional(),
   sort: z.number().int().optional(),
+});
+
+export const CreateStoreSchema = z.object({
+  name: z.string().min(1, '门店名称不能为空').max(50),
+  code: z.string().max(30).optional(),
+  address: z.string().max(200).optional(),
+  phone: z.string().max(20).optional(),
+  status: StoreStatusSchema.optional().default('ACTIVE'),
+  sort: z.number().int().optional().default(0),
+  remark: z.string().max(500).optional(),
+});
+
+export const UpdateStoreSchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  code: z.string().max(30).nullable().optional(),
+  address: z.string().max(200).nullable().optional(),
+  phone: z.string().max(20).nullable().optional(),
+  status: StoreStatusSchema.optional(),
+  sort: z.number().int().optional(),
+  remark: z.string().max(500).nullable().optional(),
+});
+
+/** 收银台开单（createdById 由服务端注入；金额由服务端按商品现价权威计算） */
+export const CreatePosOrderSchema = z.object({
+  storeId: z.string().min(1, '请选择门店'),
+  items: z.array(OrderItemInputSchema).min(1).max(10),
+  remark: z.string().max(200).optional(),
 });
 
 export const CreateMembershipLevelSchema = z.object({
@@ -1473,6 +1510,10 @@ export type GiftStatus = z.infer<typeof GiftStatusSchema>;
 export type PointsReasonCode = z.infer<typeof PointsReasonCodeSchema>;
 export type CreateGiftInput = z.infer<typeof CreateGiftSchema>;
 export type UpdateGiftInput = z.infer<typeof UpdateGiftSchema>;
+export type StoreStatus = z.infer<typeof StoreStatusSchema>;
+export type CreateStoreInput = z.infer<typeof CreateStoreSchema>;
+export type UpdateStoreInput = z.infer<typeof UpdateStoreSchema>;
+export type CreatePosOrderInput = z.infer<typeof CreatePosOrderSchema>;
 
 // 资讯内容类型导出
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;

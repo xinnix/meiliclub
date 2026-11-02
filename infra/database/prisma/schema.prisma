@@ -72,6 +72,7 @@ model Admin {
   segmentUpdatedBy              CustomerSegment[]      @relation("SegmentUpdatedBy")
   campaignCreatedBy             Campaign[]             @relation("CampaignCreatedBy")
   campaignUpdatedBy             Campaign[]             @relation("CampaignUpdatedBy")
+  storeCreatedBy                Store[]                @relation("StoreCreatedBy")
 
   @@index([email])
   @@index([username])
@@ -493,6 +494,7 @@ enum OrderSource {
   ADMIN_MANUAL // 管理后台手工创建
   POINTS_REDEEM // 积分兑换（纯积分，金额为 0，建单即 PAID）
   COUPON_REDEEM // 兑换卡核销（0 元，建单即 PAID）
+  STORE // 门店收银台开单（客户扫码领取后小程序 JSAPI 支付，到店交付）
 }
 
 enum ExternalOrderPlatform {
@@ -1028,6 +1030,38 @@ model Article {
   @@map("articles")
 }
 
+enum StoreStatus {
+  ACTIVE // 营业中（收银台可开单）
+  INACTIVE // 停业/歇业（不可开单，历史单保留）
+}
+
+// ============================================
+// 门店 (Store) —— 线下经营实体：收银台开单归属 + 报表门店维度。
+// 商品目录复用线上 Product（无门店级库存/SKU）；店员即 admin 账号（pos:operate 权限点控制）。
+// ============================================
+model Store {
+  id          String      @id @default(cuid())
+  name        String // 门店名（如「如故·滨江店」）
+  code        String?     @unique // 门店编码（可选，报表/对接用）
+  address     String? // 门店地址（小程序订单「到店自提」展示用）
+  phone       String? // 门店联系电话
+  status      StoreStatus @default(ACTIVE)
+  sort        Int         @default(0)
+  remark      String?
+  metadata    Json? // 预留：营业时间 / 门店二维码配置
+  createdById String?     @map("created_by_id")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  deletedAt   DateTime?   @map("deleted_at")
+
+  createdBy Admin?  @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  orders    Order[]
+
+  @@index([status])
+  @@index([deletedAt])
+  @@map("stores")
+}
+
 // ============================================
 // 订单模型 (Order)
 // ============================================
@@ -1041,6 +1075,7 @@ model Order {
   giftId                   String?     @map("gift_id") // 积分兑换的礼品
   couponId                 String?     @unique @map("coupon_id") // 兑换卡核销（COUPON_REDEEM 单必填）
   sessionId                String?     @map("session_id")
+  storeId                  String?     @map("store_id") // 门店单归属（source=STORE 时必填，收银台开单）
   quantity                 Int         @default(1)
   unitPriceFen             Int         @map("unit_price_fen")
   totalAmountFen           Int         @map("total_amount_fen")
@@ -1071,10 +1106,12 @@ model Order {
   gift    Gift?                @relation(fields: [giftId], references: [id])
   coupon  Coupon?              @relation(fields: [couponId], references: [id])
   session ConversationSession? @relation(fields: [sessionId], references: [id])
+  store   Store?               @relation(fields: [storeId], references: [id], onDelete: SetNull)
   items   OrderItem[]
 
   @@index([contactId])
   @@index([userId])
+  @@index([storeId])
   @@index([productId])
   @@index([giftId])
   @@index([status])

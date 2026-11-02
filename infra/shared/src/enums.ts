@@ -117,8 +117,12 @@ export const OrderSourceEnum = z.enum([
   'ADMIN_MANUAL',
   'POINTS_REDEEM',
   'COUPON_REDEEM',
+  'STORE',
 ]);
 export type OrderSource = z.infer<typeof OrderSourceEnum>;
+
+export const StoreStatusEnum = z.enum(['ACTIVE', 'INACTIVE']);
+export type StoreStatus = z.infer<typeof StoreStatusEnum>;
 
 export const ExternalOrderPlatformEnum = z.enum(['DOUYIN', 'TMALL']);
 export type ExternalOrderPlatform = z.infer<typeof ExternalOrderPlatformEnum>;

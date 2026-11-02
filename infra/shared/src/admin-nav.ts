@@ -61,6 +61,21 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     icon: 'MessageOutlined',
     permission: 'agentchat:read',
   },
+  // 看板双页：老板看结果（经营）/ 运营看效率（运营），受众拆分（F12 看板拆分）
+  {
+    key: 'boards',
+    label: '看板',
+    icon: 'FundOutlined',
+    pages: [
+      { key: '/insight', label: '经营看板', icon: 'FundOutlined', permission: 'insight:read' },
+      {
+        key: '/opsboard',
+        label: '运营看板',
+        icon: 'DashboardOutlined',
+        permission: 'opsboard:read',
+      },
+    ],
+  },
   {
     key: 'customers',
     label: '客户',
@@ -95,6 +110,8 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         icon: 'FileTextOutlined',
         permission: 'externalOrder:read',
       },
+      { key: '/stores', label: '门店管理', icon: 'ShopOutlined', permission: 'store:read' },
+      { key: '/pos', label: '收银台', icon: 'ScanOutlined', permission: 'pos:operate' },
     ],
   },
   {
@@ -419,6 +436,18 @@ const SETTING_DOMAIN_ACTIONS: GrantActionDef[] = [
 
 export const GRANT_GROUPS: GrantGroupDef[] = [
   {
+    key: 'boards',
+    label: '看板',
+    resources: [
+      { resource: 'insight', label: '经营看板', actions: [{ action: 'read', label: '查看' }] },
+      {
+        resource: 'opsboard',
+        label: '运营看板（含 AI 用量成本）',
+        actions: [{ action: 'read', label: '查看' }],
+      },
+    ],
+  },
+  {
     key: 'customers',
     label: '客户',
     resources: [
@@ -456,6 +485,12 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
           { action: 'read', label: '查看' },
           { action: 'import', label: '导入核销' },
         ],
+      },
+      { resource: 'store', label: '门店', actions: CRUD() },
+      {
+        resource: 'pos',
+        label: '收银台',
+        actions: [{ action: 'operate', label: '开单 / 交付确认' }],
       },
     ],
   },
