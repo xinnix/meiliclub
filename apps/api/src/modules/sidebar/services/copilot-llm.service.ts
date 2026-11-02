@@ -25,6 +25,13 @@ export interface CopilotContext {
 
 export type IntentAnalysis = CopilotIntentAnalysis;
 
+/**
+ * 合并生成输出协议的两个行首标记（prompt 与分段器共用，不两处写死）。
+ * 选【】包尖括号：中文正文里不会自然出现，且与话术口吻无交集。
+ */
+export const ASSIST_BRIEF_MARK = '【判断】';
+export const ASSIST_TALK_MARK = '【话术】';
+
 const STRATEGY_PERSONA: Record<string, string> = {
   A_RATIONAL:
     '策略 A（理性/科普）：以专业、可信的口吻讲清产品成分、原理、适用人群与功效依据，用事实消除疑虑，不夸张不煽情。',
@@ -35,8 +42,43 @@ const STRATEGY_PERSONA: Record<string, string> = {
 };
 
 /**
- * 理性↔感性风格倾向（滑杆 tone 0-100，仅 A/B 策略注入；档位与前端展示文案一致）：
- * <50 归 A_RATIONAL、≥50 归 B_EMOTIONAL（strategy 由位置决定），此处只调制表达程度。
+ * 档位（对话动作）：persona 的唯一真源。
+ * 与旧策略的关键差别：「稳住」在 B_EMOTIONAL 的 persona 下根本生成不出来——
+ * 那份 persona 里写着「营造紧迫感、推动临门一脚」，与「不报价不催」直接冲突。
+ * 所以档位必须是 persona 轴，strategy 只留作归因标签（报表口径连续）。
+ */
+export const COPILOT_GEARS = ['STEADY', 'CLARIFY', 'ADVANCE', 'UPSELL'] as const;
+export type CopilotGear = (typeof COPILOT_GEARS)[number];
+
+const GEAR_PERSONA: Record<CopilotGear, string> = {
+  STEADY:
+    '目标=降低戒备，本轮不推进成交。绝不报价、不给优惠、不给时限、不促单。只做三件事：①复述确认她的顾虑 ②给一条可验证的依据（检测报告/成分表/官方说明） ③给她一个不用现在决定的台阶。',
+  CLARIFY:
+    '目标=用事实建立信任。讲成分、原理、检测数据与同类对比，不施压不催单。结尾可以给一个低成本下一步（看成分表、领小样、先试一支）。',
+  ADVANCE:
+    '目标=促成下单。给一个具体且真实可查的理由（会员价/库存/季节窗口）和一个明确动作（我给您留一瓶）。紧迫感必须真实，禁止编造稀缺或倒计时。',
+  UPSELL:
+    '策略 C（搭售/升级）：在满足当前需求的基础上，自然引入搭配使用效果更好的关联产品，或引导升级到更合适的方案/套餐。',
+};
+
+/** 档位 → 归因 strategy（与前端 lib/gear.ts 同表；稳住/推进都落 B_EMOTIONAL） */
+export const GEAR_TO_STRATEGY: Record<CopilotGear, string> = {
+  STEADY: 'B_EMOTIONAL',
+  CLARIFY: 'A_RATIONAL',
+  ADVANCE: 'B_EMOTIONAL',
+  UPSELL: 'C_UPSELL',
+};
+
+/** 档位 persona（未传 gear 时返回 null，走旧 strategy persona） */
+export function gearPersona(gear?: string | null): string | null {
+  if (!gear || !COPILOT_GEARS.includes(gear as CopilotGear)) return null;
+  return GEAR_PERSONA[gear as CopilotGear];
+}
+
+/**
+ * 理性↔感性风格倾向（旧滑杆 tone 0-100，仅 legacy 路径使用）。
+ * 前端已不再传 tone：档位（gear）取代了它——有了「稳住/说清/推进」三个动作，
+ * 「几成理性」就是第二根多余的轴。保留此函数仅为不带 gear 的旧客户端兼容。
  */
 export function toneDirective(tone: number): string | null {
   if (!Number.isFinite(tone)) return null;
@@ -138,6 +180,7 @@ export class CopilotLlmService {
     knowledgeText?: string,
     trace?: LlmTraceMeta,
     tone?: number,
+    gear?: string,
   ): AsyncGenerator<string> {
     const resolved = await this.agentResolver.resolve('copilot_copy');
     const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
@@ -147,7 +190,9 @@ export class CopilotLlmService {
     // 流式调用无内部超时，跟随调用方 signal（SSE 客户端断开 → abort）
     yield* this.llmClient.chatStream({
       systemPrompt: this.withPersona(
-        this.withIndustry(this.buildStrategyPrompt(strategy, productsText, knowledgeText, tone)),
+        this.withIndustry(
+          this.buildStrategyPrompt(strategy, productsText, knowledgeText, tone, gear),
+        ),
         resolved.personaPrompt,
       ),
       userContent: this.describeContext(ctx),
@@ -159,6 +204,51 @@ export class CopilotLlmService {
       apiKey,
       signal,
       trace: { ...trace, sceneKey: 'copilot_copy', llmConfigId: resolved.llmConfigId },
+    });
+  }
+
+  /**
+   * 合并生成（一次流式调用出两半）：给销售看的判断 + 发给客户的话术。
+   * 输出协议靠行首标记分段（ASSIST_BRIEF_MARK / ASSIST_TALK_MARK），
+   * 分段器在 CopilotGenerateService 侧（本层只管出 prompt 与吐原始 delta）。
+   * 不用 response_format：与流式组合拖垮 TTFT（同 streamStrategy）。
+   */
+  async *streamAssist(
+    strategy: string,
+    ctx: CopilotContext,
+    intentText: string,
+    signal?: AbortSignal,
+    knowledgeText?: string,
+    trace?: LlmTraceMeta,
+    gear?: string,
+  ): AsyncGenerator<string> {
+    const resolved = await this.agentResolver.resolve('copilot_copy');
+    const { apiUrl, apiKey, model, thinkingParam: thinking } = resolved;
+    if (!apiUrl || !apiKey) throw new Error('LLM 未配置');
+
+    const productsText = await this.loadProductsText();
+    yield* this.llmClient.chatStream({
+      systemPrompt: this.withPersona(
+        this.withIndustry(
+          this.buildAssistPrompt(strategy, productsText, knowledgeText, gear, intentText),
+        ),
+        resolved.personaPrompt,
+      ),
+      userContent: this.describeContext(ctx),
+      model,
+      thinkingParam: thinking,
+      temperature: resolved.temperature ?? 0.7,
+      // 两半输出比单话术长（判断 ≤80 字 + 话术 2-4 句）；400 会掐断在标记之前
+      maxTokens: 700,
+      apiUrl,
+      apiKey,
+      signal,
+      trace: {
+        ...trace,
+        sceneKey: 'copilot_copy',
+        llmConfigId: resolved.llmConfigId,
+        props: { sub: 'assist' },
+      },
     });
   }
 
@@ -190,8 +280,10 @@ export class CopilotLlmService {
         `当前实时对话（销售刚从聊天窗口粘贴）：\n${ctx.pastedConversation.slice(0, 2000)}`,
       );
     } else if (ctx.recentMessages?.length) {
+      // recentMessages 是新→旧（sidebar-profile 按 createdAt desc 排），取头部才是「最近」
       const convo = ctx.recentMessages
-        .slice(-6)
+        .slice(0, 6)
+        .reverse()
         .map((m) => `${m.role === 'assistant' ? '客服' : '客户'}：${m.content}`)
         .join('\n');
       parts.push(`最近会话：\n${convo}`);
@@ -225,11 +317,15 @@ export class CopilotLlmService {
     productsText: string,
     knowledgeText?: string,
     tone?: number,
+    gear?: string,
   ): string {
-    const persona = STRATEGY_PERSONA[strategy] || STRATEGY_PERSONA.A_RATIONAL;
-    // 滑杆风格倾向：仅 A/B 注入（与 persona 同段强化），C_UPSELL 无程度概念不注入
+    // gear 优先：档位 persona 完全替换旧策略 persona（两者目标冲突，不能叠加）
+    const persona = gearPersona(gear) ?? STRATEGY_PERSONA[strategy] ?? STRATEGY_PERSONA.A_RATIONAL;
+    // 旧滑杆风格倾向：仅 legacy（无 gear）的 A/B 注入
     const directive =
-      (strategy === 'A_RATIONAL' || strategy === 'B_EMOTIONAL') && tone !== undefined
+      !gearPersona(gear) &&
+      (strategy === 'A_RATIONAL' || strategy === 'B_EMOTIONAL') &&
+      tone !== undefined
         ? `\n${toneDirective(tone) ?? ''}`
         : '';
     const knowledgeSection = knowledgeText ? `\n${knowledgeText}` : '';
@@ -246,6 +342,40 @@ ${productsText}${knowledgeSection}
 - 2-4 句话，适合微信聊天，友好专业
 - 只推荐上方目录中的产品，不编造产品或价格
 - 直接输出话术，不要任何前缀`;
+  }
+
+  /**
+   * 合并生成 prompt：一次输出【判断】+【话术】两段。
+   * 判断段是给销售看的策略概述（替代前端 9 条写死文案），话术段遵守档位 persona。
+   * 读数（intentText）只当校准输入，明确要求不抄数字进正文——销售要看的是人话不是 0.6。
+   */
+  private buildAssistPrompt(
+    strategy: string,
+    productsText: string,
+    knowledgeText: string | undefined,
+    gear: string | undefined,
+    intentText: string,
+  ): string {
+    const persona = gearPersona(gear) ?? STRATEGY_PERSONA[strategy] ?? STRATEGY_PERSONA.A_RATIONAL;
+    const knowledgeSection = knowledgeText ? `\n${knowledgeText}` : '';
+    return `你是企业微信里的销售助手。同一轮里先给出「给销售看的判断」，再给出「发给客户的话术」，严格按下面两行标记输出：
+
+${ASSIST_BRIEF_MARK}<给销售的策略概述：她现在坑在哪里、这一轮该做什么，40-80 字，直指动作>
+${ASSIST_TALK_MARK}<发给客户的话术正文：2-4 句，适合微信聊天>
+
+## 当前读数（由上一轮分析得到，只用于校准判断，不要把数字或枚举名抄进输出）
+${intentText}
+
+## 话术部分的策略
+${persona}
+
+## 可推荐的产品
+${productsText}${knowledgeSection}
+
+## 要求
+- 只输出上面两段，不要第三个小标题、不要 JSON、不要引号包裹、不要解释格式
+- 判断段说人话（具体处境 + 这一步做什么），不复述客户原话、不列清单
+- 只推荐上方目录中的产品，不编造产品或价格`;
   }
 
   /**

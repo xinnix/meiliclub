@@ -2,7 +2,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
-import { CopilotContext, CopilotLlmService, IntentAnalysis } from './copilot-llm.service';
+import {
+  ASSIST_BRIEF_MARK,
+  ASSIST_TALK_MARK,
+  CopilotContext,
+  CopilotLlmService,
+  IntentAnalysis,
+} from './copilot-llm.service';
 import { SidebarProfileService } from './sidebar-profile.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
@@ -11,6 +17,10 @@ import { UserServiceProfileService } from '../../service-desk/services/user-serv
 
 export type CopilotEvent =
   | { type: 'strategy'; strategy: string; delta: string }
+  /** 合并生成（/sidebar/assist）给销售看的判断半 */
+  | { type: 'brief'; delta: string }
+  /** 合并生成把读数回传给界面：意图行与推荐档位随本次点击刷新 */
+  | { type: 'intent'; category: string; psychology: IntentPsychology; generationId: string }
   | { type: 'error'; strategy?: string; message: string }
   | { type: 'stage'; stage: 'retrieving' | 'thinking' }
   | {
@@ -18,6 +28,110 @@ export type CopilotEvent =
       generationId: string;
       references: { title: string; url: string }[];
     };
+
+/** 心理读数三维（与 shared CopilotIntentAnalysis 同形，assist 事件透传用） */
+export type IntentPsychology = IntentAnalysis['psychology'];
+
+/**
+ * 合并流分段器：把一次流式输出按行首标记切成「给销售判断」与「给客户话术」两路 delta。
+ *
+ * 协议外输出（模型没按标记出）整体落 talk —— 等价于旧单策略语义，brief 缺失由前端
+ * 用规则文案兜，不产生半截销售面板。标记可能被拆在两个 delta 里，故结尾最多扣住
+ * mark.length-1 个字符不发（防「【话」这半截标记涌进销售面板）。
+ */
+export function createAssistSplitter() {
+  let buf = '';
+  let part: 'unknown' | 'brief' | 'talk' = 'unknown';
+  let briefChars = 0;
+  let talkChars = 0;
+
+  /** s 结尾中「可能是 mark 前缀」的最长长度 */
+  const markPrefixHold = (s: string, mark: string): number => {
+    const max = Math.min(mark.length - 1, s.length);
+    for (let n = max; n > 0; n--) {
+      if (mark.startsWith(s.slice(s.length - n))) return n;
+    }
+    return 0;
+  };
+
+  const emit = (p: 'brief' | 'talk', delta: string) => {
+    if (p === 'brief') briefChars += delta.length;
+    else talkChars += delta.length;
+    return { part: p, delta };
+  };
+
+  const push = (chunk: string): { part: 'brief' | 'talk'; delta: string }[] => {
+    const out: { part: 'brief' | 'talk'; delta: string }[] = [];
+    buf += chunk;
+
+    if (part === 'unknown') {
+      const lead = buf.replace(/^[\s\u3000]+/, '');
+      if (!lead) {
+        buf = '';
+        return out;
+      }
+      // 前缀还不能定性（【/【判/【话）：等下一片再判
+      if (
+        lead.length < ASSIST_BRIEF_MARK.length &&
+        (ASSIST_BRIEF_MARK.startsWith(lead) || ASSIST_TALK_MARK.startsWith(lead))
+      ) {
+        return out;
+      }
+      if (lead.startsWith(ASSIST_BRIEF_MARK)) {
+        part = 'brief';
+        buf = lead.slice(ASSIST_BRIEF_MARK.length);
+      } else {
+        // 不按协议出标记 ⇒ 全文当话术（旧语义），brief 给前端留规文案降级位
+        part = 'talk';
+        buf = lead;
+      }
+    }
+
+    if (part === 'brief') {
+      const idx = buf.indexOf(ASSIST_TALK_MARK);
+      if (idx >= 0) {
+        if (idx > 0) out.push(emit('brief', buf.slice(0, idx)));
+        buf = buf.slice(idx + ASSIST_TALK_MARK.length);
+        part = 'talk';
+        if (buf) out.push(emit('talk', buf));
+        buf = '';
+        return out;
+      }
+      const hold = markPrefixHold(buf, ASSIST_TALK_MARK);
+      const safe = buf.slice(0, buf.length - hold);
+      if (safe) out.push(emit('brief', safe));
+      buf = buf.slice(safe.length);
+      return out;
+    }
+
+    if (buf) {
+      out.push(emit('talk', buf));
+      buf = '';
+    }
+    return out;
+  };
+
+  /** 流收尾：把拖着的尾巴按当前段刷出（unknown 当 talk） */
+  const flush = () => {
+    const out: { part: 'brief' | 'talk'; delta: string }[] = [];
+    if (buf) {
+      out.push(emit(part === 'talk' ? 'talk' : part === 'brief' ? 'brief' : 'talk', buf));
+      buf = '';
+    }
+    return out;
+  };
+
+  return {
+    push,
+    flush,
+    get briefChars() {
+      return briefChars;
+    },
+    get talkChars() {
+      return talkChars;
+    },
+  };
+}
 
 /** 策略白名单（controller 校验与 SendEventService 归因同源引用） */
 export const COPILOT_STRATEGIES = ['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL'] as const;
@@ -104,6 +218,7 @@ export class CopilotGenerateService {
     generationId: string,
     signal?: AbortSignal,
     tone?: number,
+    gear?: string,
   ): AsyncGenerator<CopilotEvent> {
     const { ctx, contactId } = await this.prepare(externalUserId, member, undefined, generationId);
     yield { type: 'stage', stage: 'retrieving' };
@@ -124,6 +239,7 @@ export class CopilotGenerateService {
           refId: contactId ?? undefined,
         },
         tone,
+        gear,
       )) {
         yield { type: 'strategy', strategy, delta };
       }
@@ -134,6 +250,95 @@ export class CopilotGenerateService {
     yield { type: 'done', generationId, references: this.pickReferences(knowledgeHits) };
   }
 
+  /**
+   * 合并生成（一个按钮跑完）：读数 → 【给销售的判断】+【给客户的话术】两路 delta。
+   *
+   * 与旧双调用链的区分：/intent 后 /strategy 需要销售看见两个在途状态；本方法把
+   * 它们焊成一个动作——读数（含粘贴）先跑，拿到 generationId 后一次流式出两半。
+   * 粘贴对话只在 analyzeIntent 里资产化（与 streamStrategyOnce 同一原则：不重复落库），
+   * 但必须作为最高优先级上下文再挂回 ctx——否则生成那一步看不到刚贴的对话。
+   */
+  async *streamAssist(
+    externalUserId: string,
+    member: { userId: string; corpId: string },
+    strategy: string,
+    signal?: AbortSignal,
+    opts?: { pastedConversation?: string; gear?: string },
+  ): AsyncGenerator<CopilotEvent> {
+    const pastedConversation = opts?.pastedConversation?.trim() || undefined;
+    const gear = opts?.gear;
+
+    // ① 读数：粘贴⇒ force 重算（意图必须基于最新对话）；未粘贴命中 120s 缓存则不烧调用
+    const { analysis, generationId } = await this.analyzeIntent(externalUserId, member, {
+      pastedConversation,
+    });
+    yield {
+      type: 'intent',
+      category: analysis.category,
+      psychology: analysis.psychology,
+      generationId,
+    };
+
+    // ② 上下文（不传 pastedConversation：已由 intent 路径落库，避免重复资产化）
+    const { ctx, contactId } = await this.prepare(externalUserId, member, undefined, generationId);
+    if (pastedConversation) ctx.pastedConversation = pastedConversation;
+
+    yield { type: 'stage', stage: 'retrieving' };
+    const knowledgeHits = await this.knowledge
+      .retrieve(this.buildRetrievalQuery(ctx))
+      .catch(() => []);
+    const knowledgeText = this.knowledge.formatForPrompt(knowledgeHits) || undefined;
+    yield { type: 'stage', stage: 'thinking' };
+
+    const splitter = createAssistSplitter();
+    let upstreamFailed = false;
+    const forward = (segs: { part: 'brief' | 'talk'; delta: string }[]): CopilotEvent[] => {
+      const evts: CopilotEvent[] = [];
+      for (const s of segs) {
+        evts.push(
+          s.part === 'brief'
+            ? { type: 'brief', delta: s.delta }
+            : { type: 'strategy', strategy, delta: s.delta },
+        );
+      }
+      return evts;
+    };
+
+    try {
+      for await (const delta of this.llm.streamAssist(
+        strategy,
+        ctx,
+        this.describeIntentRead(analysis),
+        signal,
+        knowledgeText,
+        { traceId: generationId, refType: 'contact', refId: contactId ?? undefined },
+        gear,
+      )) {
+        for (const evt of forward(splitter.push(delta))) yield evt;
+      }
+      for (const evt of forward(splitter.flush())) yield evt;
+    } catch (err: any) {
+      this.logger.warn(`合并生成失败: ${err.message}`);
+      upstreamFailed = true;
+      yield { type: 'error', strategy, message: err?.message || '生成失败' };
+    }
+
+    // 话术半一字未出（模型只出了判断）：显式报错，不留空白面板
+    // 上游已经报过错就不再补一条——否则真实原因（超时/鉴权）会被这句泛化文案盖掉
+    if (!splitter.talkChars && !upstreamFailed) {
+      yield { type: 'error', strategy, message: '话术没出来，再点一次或换个档位' };
+    }
+
+    yield { type: 'done', generationId, references: this.pickReferences(knowledgeHits) };
+  }
+
+  /** 读数行人话：类别中文 + 三维数值，供 assist prompt 校准用（不进入客户可见正文） */
+  private describeIntentRead(analysis: IntentAnalysis): string {
+    const label = INTENT_LABELS[analysis.category] ?? analysis.category;
+    const p = analysis.psychology;
+    return `意图：${label}；焦虑 ${p.anxiety.toFixed(1)}、价格敏感 ${p.priceSensitivity.toFixed(1)}、信任 ${p.trust.toFixed(1)}`;
+  }
+
   /** 参考标注：只认本轮命中条目的非空 sourceUrl（服务端权威，防编造标题/链接），上限与 KF/mall 对齐 */
   private pickReferences(hits: Awaited<ReturnType<KnowledgeService['retrieve']>>) {
     return hits
@@ -142,11 +347,12 @@ export class CopilotGenerateService {
       .slice(0, 2);
   }
 
-  /** 检索 query：粘贴对话优先（尾 500 字），否则取最近会话消息拼接 */
+  /** 检索 query：粘贴对话优先（尾 500 字），否则取最近会话（recentMessages 是新→旧，取头部才是「最近」） */
   private buildRetrievalQuery(ctx: CopilotContext): string {
     if (ctx.pastedConversation) return ctx.pastedConversation.slice(-500);
     const recent = (ctx.recentMessages ?? [])
-      .slice(-4)
+      .slice(0, 4)
+      .reverse()
       .map((m) => m.content)
       .join('\n');
     return recent.slice(-500);

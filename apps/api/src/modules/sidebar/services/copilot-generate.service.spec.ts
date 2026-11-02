@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CopilotEvent, CopilotGenerateService } from './copilot-generate.service';
+import {
+  CopilotEvent,
+  CopilotGenerateService,
+  createAssistSplitter,
+} from './copilot-generate.service';
 
 const ANALYSIS = {
   category: 'OBJECTION_PRICE',
@@ -212,5 +216,174 @@ describe('CopilotGenerateService.streamStrategyOnce', () => {
     const args = streamSpy.mock.calls[0] as unknown[];
     expect(args[0]).toBe('A_RATIONAL');
     expect(args[5]).toBe(30); // 第 6 参 = tone
+  });
+});
+
+// ─── 合并生成：分段器 ───────────────────────────────────────
+describe('createAssistSplitter', () => {
+  const collect = (chunks: string[]) => {
+    const s = createAssistSplitter();
+    const out: string[] = [];
+    for (const c of chunks) for (const e of s.push(c)) out.push(`${e.part}:${e.delta}`);
+    for (const e of s.flush()) out.push(`${e.part}:${e.delta}`);
+    return out;
+  };
+
+  it('按行首标记切两路，标记本身不外泄', () => {
+    expect(collect(['【判断】她在问安全。别谈单。【话术】姐，这款不含孕妇成分'])).toEqual([
+      'brief:她在问安全。别谈单。',
+      'talk:姐，这款不含孕妇成分',
+    ]);
+  });
+
+  it('标记被拆在两个 delta 里仍正确分段（半截标记不涌进销售面板）', () => {
+    expect(
+      collect(['【判', '断】她在问安全', '。别谈单。', '【话', '术】姐，这款', '不含孕妇成分']),
+    ).toEqual(['brief:她在问安全', 'brief:。别谈单。', 'talk:姐，这款', 'talk:不含孕妇成分']);
+  });
+
+  it('不按协议出标记 ⇒ 整段落 talk（等价旧单策略语义），brief 零字符供前端降级', () => {
+    const s = createAssistSplitter();
+    const parts: string[] = [];
+    for (const e of s.push('姐，这款精华核心成分是 2% 神经酰胺')) parts.push(e.part);
+    for (const e of s.flush()) parts.push(e.part);
+
+    expect(parts.every((p) => p === 'talk')).toBe(true);
+    expect(s.briefChars).toBe(0);
+    expect(s.talkChars).toBeGreaterThan(0);
+  });
+
+  it('talk 之前出现的 brief 尾巴不含标记残字（扣住 ≤mark.length-1 字符）', () => {
+    const s = createAssistSplitter();
+    const out: string[] = [];
+    for (const c of ['【判断】先给依据', '【', '话术】姐，好的']) {
+      for (const e of s.push(c)) out.push(`${e.part}:${e.delta}`);
+    }
+    expect(out).toEqual(['brief:先给依据', 'talk:姐，好的']);
+  });
+
+  it('流中途只有半截标记就结束：按当前段刷出，不吞字', () => {
+    expect(collect(['【判断】她卡在安全顾虑', '【话'])).toEqual([
+      'brief:她卡在安全顾虑',
+      'brief:【话',
+    ]);
+  });
+});
+
+// ─── 合并生成：一个按钮跑完读数 + 两半产出 ───────────────────
+describe('CopilotGenerateService.streamAssist', () => {
+  const assistLlm = (chunks: string[], spy?: any) =>
+    ({
+      classifyIntent: async () => ANALYSIS,
+      streamAssist: async function* (...args: any[]) {
+        spy?.(...args);
+        for (const c of chunks) yield c;
+      },
+    }) as any;
+
+  /** 合并流只需三参：signal 固定 undefined，opts 按用例传 */
+  const run = async (
+    service: CopilotGenerateService,
+    opts?: { pastedConversation?: string; gear?: string },
+  ) => {
+    const events: CopilotEvent[] = [];
+    for await (const e of service.streamAssist('wm_x', member, 'A_RATIONAL', undefined, opts)) {
+      events.push(e);
+    }
+    return events;
+  };
+
+  it('事件序：intent → stage×2 → brief → strategy → done，归因 id 与 intent 一致', async () => {
+    const events = await run(
+      makeService({
+        llm: assistLlm(['【判断】她卡在安全顾虑。【话术】姐，成分表我发您']),
+      }),
+    );
+
+    expect(events.map((e) => e.type)).toEqual([
+      'intent',
+      'stage',
+      'stage',
+      'brief',
+      'strategy',
+      'done',
+    ]);
+    const intent = events[0] as any;
+    expect(intent.category).toBe('OBJECTION_PRICE');
+    expect(intent.psychology).toEqual(ANALYSIS.psychology);
+    expect(intent.generationId).toMatch(/^gen_[0-9a-f]{16}$/);
+    expect((events[events.length - 1] as any).generationId).toBe(intent.generationId);
+    expect((events[3] as any).delta).toBe('她卡在安全顾虑。');
+    expect((events[4] as any).strategy).toBe('A_RATIONAL');
+  });
+
+  it('档位透传到 LLM 层，读数行人话（不含枚举名）作第 3 参', async () => {
+    const spy = vi.fn();
+    await run(makeService({ llm: assistLlm(['【判断】x【话术】y'], spy) }));
+
+    const args = spy.mock.calls[0] as any[];
+    expect(args[0]).toBe('A_RATIONAL');
+    expect(args[2]).toContain('价格异议');
+    expect(args[2]).toContain('0.8');
+  });
+
+  it('粘贴对话：只资产化一次，但仍作最高优先级上下文进生成（不重复落库也看得到）', async () => {
+    const createSpy = vi.fn(async () => ({ id: 'p1' }));
+    const spy = vi.fn();
+    const service = makeService({
+      prisma: {
+        pastedConversation: { create: createSpy, update: async () => ({}) },
+        contact: { findUnique: async () => ({ id: 'c1', tags: [] }), update: async () => ({}) },
+      },
+      llm: assistLlm(['【判断】x【话术】y'], spy),
+    });
+
+    await run(service, { pastedConversation: '客户：孕妇能用吗\n我：可以的', gear: 'STEADY' });
+
+    expect(createSpy).toHaveBeenCalledTimes(1); // intent 路径落库，生成路径不重复
+    const ctx = (spy.mock.calls[0] as any[])[1];
+    expect(ctx.pastedConversation).toContain('孕妇能用吗');
+    expect((spy.mock.calls[0] as any[])[6]).toBe('STEADY');
+  });
+
+  it('话术半一字未出 ⇒ 显式 error，不留空白面板', async () => {
+    const events = await run(makeService({ llm: assistLlm(['【判断】她只是随口问了一句']) }));
+
+    expect(events.filter((e) => e.type === 'error')).toHaveLength(1);
+    expect((events.find((e) => e.type === 'error') as any).strategy).toBe('A_RATIONAL');
+    expect(events[events.length - 1].type).toBe('done');
+    expect(events.some((e) => e.type === 'strategy')).toBe(false);
+  });
+
+  it('模型不按协议出标记 ⇒ 全文当话术，brief 零事件（前端用规则文案兜）', async () => {
+    const events = await run(makeService({ llm: assistLlm(['姐，这款核心成分是 2% 神经酰胺']) }));
+
+    expect(events.some((e) => e.type === 'brief')).toBe(false);
+    expect(events.filter((e) => e.type === 'strategy')).toHaveLength(1);
+    expect(events.some((e) => e.type === 'error')).toBe(false);
+  });
+
+  it('上游抛错：error 后仍 done，且已产出的 brief 不回滚', async () => {
+    const events = await run(
+      makeService({
+        llm: {
+          classifyIntent: async () => ANALYSIS,
+          streamAssist: async function* () {
+            yield '【判断】她卡在安全';
+            throw new Error('上游超时');
+          },
+        } as any,
+      }),
+    );
+
+    expect(events.map((e) => e.type)).toEqual([
+      'intent',
+      'stage',
+      'stage',
+      'brief',
+      'error',
+      'done',
+    ]);
+    expect((events[4] as any).message).toBe('上游超时');
   });
 });

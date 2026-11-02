@@ -16,6 +16,7 @@ import { CurrentMember } from '../decorators/current-member';
 import { MemberJwtGuard } from '../guards/member-jwt.guard';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { COPILOT_STRATEGIES, CopilotGenerateService } from '../services/copilot-generate.service';
+import { COPILOT_GEARS, GEAR_TO_STRATEGY, type CopilotGear } from '../services/copilot-llm.service';
 import { SendEventInput, SendEventService } from '../services/send-event.service';
 import { SidebarAuthService } from '../services/sidebar-auth.service';
 import { SidebarProductsService } from '../services/sidebar-products.service';
@@ -63,16 +64,21 @@ export class SidebarClientController {
    * force / 带 pastedConversation ⇒ 跳过缓存强制重跑。
    */
   @Post('intent')
-  analyzeIntent(
+  async analyzeIntent(
     @Body()
     body: { externalUserId?: string; pastedConversation?: string; force?: boolean },
     @CurrentMember() member: { userId: string; corpId: string },
   ) {
     if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
-    return this.copilotGenerateService.analyzeIntent(body.externalUserId, member, {
-      pastedConversation: body.pastedConversation,
-      force: body.force,
-    });
+    // 响应摊平：前端/dev mock 都按 {category, psychology, generationId, cached} 读。
+    // 之前直接透传 service 的 { analysis, ... } 嵌套形状 ⇒ r.psychology 永远 undefined，
+    // 结论引擎的心理三条规则（焦虑/信任/价敏）在真实后端上从未生效过。
+    const { analysis, generationId, cached } = await this.copilotGenerateService.analyzeIntent(
+      body.externalUserId,
+      member,
+      { pastedConversation: body.pastedConversation, force: body.force },
+    );
+    return { ...analysis, generationId, cached };
   }
 
   /**
@@ -84,7 +90,13 @@ export class SidebarClientController {
   @Post('strategy')
   async streamStrategy(
     @Body()
-    body: { externalUserId?: string; strategy?: string; generationId?: string; tone?: number },
+    body: {
+      externalUserId?: string;
+      strategy?: string;
+      gear?: string;
+      generationId?: string;
+      tone?: number;
+    },
     @CurrentMember() member: { userId: string; corpId: string },
     @Req() req: Request,
     @Res() res: Response,
@@ -96,7 +108,17 @@ export class SidebarClientController {
     if (!body.generationId || !/^gen_[0-9a-f]{16}$/.test(body.generationId)) {
       throw new BadRequestException('缺少或非法 generationId（需先调用 /sidebar/intent）');
     }
-    // 滑杆值：非法/缺省不报错（降级为无 tone 的基础风格），合法则 clamp 进 [0,100]
+    // 档位（可选）：新客户端传 gear 走档位 persona；不传则走 legacy（strategy + tone）
+    const gear: CopilotGear | undefined =
+      typeof body.gear === 'string' && COPILOT_GEARS.includes(body.gear as CopilotGear)
+        ? (body.gear as CopilotGear)
+        : undefined;
+    if (body.gear !== undefined && !gear) throw new BadRequestException('非法 gear');
+    // gear 与 strategy 必须同表（前端两者都传，防止归因与 persona 相背）
+    if (gear && GEAR_TO_STRATEGY[gear] !== body.strategy) {
+      throw new BadRequestException(`gear ${gear} 与 strategy ${body.strategy} 不一致`);
+    }
+    // 滑杆值（legacy）：非法/缺省不报错（降级为无 tone 的基础风格），合法则 clamp 进 [0,100]
     const tone =
       typeof body.tone === 'number' && Number.isFinite(body.tone)
         ? Math.min(100, Math.max(0, Math.round(body.tone)))
@@ -120,6 +142,67 @@ export class SidebarClientController {
         body.generationId,
         controller.signal,
         tone,
+        gear,
+      )) {
+        res.write(`data: ${JSON.stringify(event)}\n\n`);
+      }
+    } catch (err: any) {
+      res.write(`data: ${JSON.stringify({ type: 'error', message: err.message })}\n\n`);
+    }
+    res.end();
+  }
+
+  /**
+   * 合并生成（SSE）：一个按钮跑完「读数 + 判断 + 话术」。
+   * 事件序：intent{category,psychology,generationId} → stage×2 → brief delta ⇄ strategy delta → done。
+   * 与 /strategy 的区别：generationId 在本端点内铸造（/intent 不再前置调用）；
+   * pastedConversation 的资产化与意图回填仍走 analyzeIntent 内部路径。
+   * 旧 /strategy 保留给「换一版」（同一 generationId、同一档位重跑，不重算意图）。
+   */
+  @Post('assist')
+  async streamAssist(
+    @Body()
+    body: {
+      externalUserId?: string;
+      gear?: string;
+      strategy?: string;
+      pastedConversation?: string;
+    },
+    @CurrentMember() member: { userId: string; corpId: string },
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
+    // 档位是主轴：没档位就不存在「按哪种打法写」，直接拒（legacy 无档位路径不并入本端点）
+    if (typeof body.gear !== 'string' || !COPILOT_GEARS.includes(body.gear as CopilotGear)) {
+      throw new BadRequestException('缺少或非法 gear');
+    }
+    const gear = body.gear as CopilotGear;
+    if (body.strategy !== undefined) {
+      if (!COPILOT_STRATEGIES.includes(body.strategy as never)) {
+        throw new BadRequestException('非法 strategy');
+      }
+      if (GEAR_TO_STRATEGY[gear] !== body.strategy) {
+        throw new BadRequestException(`gear ${gear} 与 strategy ${body.strategy} 不一致`);
+      }
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    const controller = new AbortController();
+    req.on('close', () => controller.abort());
+
+    try {
+      for await (const event of this.copilotGenerateService.streamAssist(
+        body.externalUserId,
+        member,
+        GEAR_TO_STRATEGY[gear],
+        controller.signal,
+        { gear, pastedConversation: body.pastedConversation },
       )) {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
       }

@@ -11,7 +11,7 @@ interface MemberCtx {
 
 /**
  * 侧边栏物料页数据面（F10 P3）：派给当前成员的公域内容物料（小红书卡片组）。
- * 与客户维度 TaskPanel 不同维度（vision §4.1 两维度不合并）：物料不绑客户上下文。
+ * 与客户维度「现在」不同维度（vision §4.1 两维度不合并）：物料不绑客户上下文。
  * 可见性 = ContentTask.EXPORTED 且 assigneeId = 当前成员 Employee（派发即派单，无主物料不可见）。
  */
 @Injectable()
