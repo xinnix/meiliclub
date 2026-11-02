@@ -7,8 +7,9 @@ import { OrderStatusTag } from '../components/OrderStatusTag';
 import { useUpdate, useInvalidate } from '@refinedev/core';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
-const trpc = getTrpcClient() as any;
+const trpc = getTrpcClient() as LooseValue;
 
 const sourceLabels: Record<string, { text: string; color: string }> = {
   KF_SESSION: { text: 'KF 会话', color: 'blue' },
@@ -188,7 +189,7 @@ export function OrderListPage() {
           closeModalAndReset(setRefundModal);
           setRefundReason('');
         },
-        onError: (error: any) => {
+        onError: (error) => {
           message.error(error?.message || '退款失败');
         },
       },
@@ -213,7 +214,7 @@ export function OrderListPage() {
           closeModalAndReset(setCancelModal);
           setCancelReason('');
         },
-        onError: (error: any) => {
+        onError: (error) => {
           message.error(error?.message || '取消失败');
         },
       },
@@ -251,7 +252,7 @@ export function OrderListPage() {
           setShipCompanyCode(undefined);
           setShipNo('');
         },
-        onError: (error: any) => {
+        onError: (error) => {
           message.error(error?.message || '发货失败');
         },
       },
@@ -271,7 +272,7 @@ export function OrderListPage() {
           message.success('发货信息已同步微信');
           invalidate({ resource: 'order', invalidates: ['list'] });
         },
-        onError: (error: any) => {
+        onError: (error) => {
           message.error(`同步失败：${error?.message || '请稍后重试'}`);
         },
       },

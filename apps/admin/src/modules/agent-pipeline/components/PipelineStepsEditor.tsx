@@ -33,6 +33,7 @@ import { dump, load } from 'js-yaml';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { PipelineTextSource } from '@wesale/shared';
 import { KfPipelineDocSchema, KfRouteIntentSchema } from '@wesale/shared';
+import type { LooseValue } from '../../../types/api';
 
 /**
  * 接待管线步骤编辑器（custom 字段完全接管）：
@@ -123,7 +124,7 @@ function TextSourceControl({
 }
 
 /** 单个步骤的参数编辑区（按类型渲染） */
-function StepParams({ step, patch }: { step: any; patch: (p: any) => void }) {
+function StepParams({ step, patch }: { step: LooseValue; patch: (p) => void }) {
   switch (step.type) {
     case 'queryFix':
       return (
@@ -294,8 +295,14 @@ function StepParams({ step, patch }: { step: any; patch: (p: any) => void }) {
 }
 
 /** branch 的 cases 编辑器：意图 multiSelect + path 步骤列表（禁再分支） */
-function BranchCasesEditor({ value, onChange }: { value: any[]; onChange?: (v: any[]) => void }) {
-  const patchCase = (idx: number, p: any) => {
+function BranchCasesEditor({
+  value,
+  onChange,
+}: {
+  value: LooseValue[];
+  onChange?: (v: LooseValue[]) => void;
+}) {
+  const patchCase = (idx: number, p: LooseValue) => {
     const next = value.map((c, i) => (i === idx ? { ...c, ...p } : c));
     onChange?.(next);
   };
@@ -352,12 +359,12 @@ function StepList({
   onChange,
   depth,
 }: {
-  steps: any[];
-  onChange?: (v: any[]) => void;
+  steps: LooseValue[];
+  onChange?: (v: LooseValue[]) => void;
   depth: 0 | 1;
 }) {
   const types = depth === 0 ? TOP_STEP_TYPES : PATH_STEP_TYPES;
-  const patchAt = (idx: number, p: any) =>
+  const patchAt = (idx: number, p: LooseValue) =>
     onChange?.(steps.map((s, i) => (i === idx ? { ...s, ...p } : s)));
   const move = (idx: number, dir: -1 | 1) => {
     const j = idx + dir;
@@ -439,8 +446,8 @@ export function PipelineStepsEditor({
   value,
   onChange,
 }: {
-  value?: { steps: any[] };
-  onChange?: (v: { steps: any[] }) => void;
+  value?: { steps: LooseValue[] };
+  onChange?: (v: { steps: LooseValue[] }) => void;
 }) {
   const steps = value?.steps ?? [];
   return (
@@ -526,7 +533,7 @@ export function PipelineStepsField({
       }
       setYamlError(null);
       onChange?.(r.data as { steps: unknown[] });
-    } catch (e: any) {
+    } catch (e) {
       setYamlError(e.message?.split('\n')[0] ?? 'YAML 语法错误');
       onChange?.(undefined);
     }
@@ -606,13 +613,13 @@ function PipelineAssistantDrawer({
     setError(null);
     setResult(null);
     try {
-      const trpc = getTrpcClient() as any;
+      const trpc = getTrpcClient() as LooseValue;
       const res = await trpc.agentPipeline.composeSteps.mutate({
         request: request.trim(),
         currentSteps: currentSteps?.steps?.length ? currentSteps : undefined,
       });
       setResult(res as AssistantResult);
-    } catch (e: any) {
+    } catch (e) {
       setError(e?.message ?? 'AI 生成失败，请稍后重试');
     } finally {
       setLoading(false);

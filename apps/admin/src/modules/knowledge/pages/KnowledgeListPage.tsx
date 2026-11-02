@@ -8,6 +8,7 @@ import { KnowledgeForm } from '../components/KnowledgeForm';
 import { KnowledgeImportModal } from '../components/KnowledgeImportModal';
 import { KnowledgeStatusTag, KnowledgeTypeTag } from '../components/KnowledgeStatusTag';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 interface KnowledgeRecord {
   id: string;
@@ -68,7 +69,7 @@ const columns: ColumnType<KnowledgeRecord>[] = [
 export function KnowledgeListPage() {
   const { mutate: updateNode } = useUpdate();
   const invalidate = useInvalidate();
-  const trpcClient = getTrpcClient() as any;
+  const trpcClient = getTrpcClient() as LooseValue;
   const [importOpen, setImportOpen] = useState(false);
 
   const rebuildIndex = () => {
@@ -82,7 +83,7 @@ export function KnowledgeListPage() {
           message.success(`重建完成：${r.embedded}/${r.total} 条已向量化`);
         }
       })
-      .catch((e: any) => message.error(`重建失败：${e?.message ?? e}`));
+      .catch((e) => message.error(`重建失败：${e?.message ?? e}`));
   };
 
   return (

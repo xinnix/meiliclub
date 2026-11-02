@@ -72,7 +72,7 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
     }
     const common = {
       value: displayValue(f),
-      onChange: (e: any) => setEdit(f.key, e.target.value),
+      onChange: (e) => setEdit(f.key, e.target.value),
       placeholder: f.isSecret ? secretPlaceholder(f) : (f.placeholder ?? ''),
     };
     if (f.options?.length) {

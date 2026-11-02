@@ -19,6 +19,7 @@ import { ArrowLeftOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/ico
 import type { ColumnsType } from 'antd/es/table';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 import {
   STYLE_BATCH_STATUS_META,
   STYLE_FORMALITY_OPTIONS,
@@ -34,7 +35,7 @@ const POLL_MS = 5000;
 export function StyleBatchDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const trpcClient = getTrpcClient() as any;
+  const trpcClient = getTrpcClient() as LooseValue;
   const [form] = Form.useForm();
 
   const [batch, setBatch] = useState<StyleBatchRecord | null>(null);
@@ -58,7 +59,7 @@ export function StyleBatchDetailPage() {
           taboos: (r.styleProfileDraft?.taboos ?? []).map((t) => ({ text: t })),
         });
       }
-    } catch (e: any) {
+    } catch (e) {
       message.error(`加载失败：${e?.message ?? e}`);
     } finally {
       setLoading(false);
@@ -86,7 +87,7 @@ export function StyleBatchDetailPage() {
       await fn();
       message.success(okMsg);
       await reload();
-    } catch (e: any) {
+    } catch (e) {
       message.error(`操作失败：${e?.message ?? e}`);
     } finally {
       setSaving(false);

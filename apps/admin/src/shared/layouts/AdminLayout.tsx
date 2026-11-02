@@ -52,6 +52,7 @@ import { useAuth } from '../auth';
 import { ProfileModal } from '../components/ProfileModal';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';
 import { LogoMark } from '../components/LogoMark';
+import type { LooseValue } from '../../types/api';
 
 const { Header, Sider, Content } = Layout;
 
@@ -110,8 +111,8 @@ export function AdminLayout() {
   const menuItems = useMemo((): MenuProps['items'] => {
     const buildLeaf = (page: AdminNavEntry & { key: string }) => ({
       key: page.key,
-      icon: icon((page as any).icon),
-      label: (page as any).label,
+      icon: icon((page as LooseValue).icon),
+      label: (page as LooseValue).label,
     });
 
     return ADMIN_NAV.flatMap((entry): NonNullable<MenuProps['items']> => {

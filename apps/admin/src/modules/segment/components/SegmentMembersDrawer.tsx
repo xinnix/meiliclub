@@ -1,6 +1,7 @@
 import { Drawer, Table } from 'antd';
 import { useEffect, useState } from 'react';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 interface MemberRow {
   id: string;
@@ -37,7 +38,7 @@ export function SegmentMembersDrawer({
     if (!segment) return;
     setLoading(true);
     try {
-      const trpc = getTrpcClient() as any;
+      const trpc = getTrpcClient() as LooseValue;
       const res = await trpc.segment.preview.query({
         filterSpec: segment.filterSpec,
         page: p,

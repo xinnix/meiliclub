@@ -1,6 +1,7 @@
 import type { XhsCardPage, XhsVisualThemeId } from '@wesale/shared';
 import { DEFAULT_VISUAL_THEME } from '@wesale/shared';
 import { DARK_CONTRAST_CSS, WARM_MAGAZINE_CSS } from './xhsCardsThemes';
+import type { LooseValue } from '../../../types/api';
 
 /**
  * 小红书卡片组 HTML 渲染(框架无关纯函数,零依赖)。
@@ -50,7 +51,7 @@ function itemWithFootnote(raw: unknown): string {
   return `${text.slice(0, idx)}<small>${text.slice(idx + 1)}</small>`;
 }
 
-function str(fields: Record<string, any>, key: string, fallback = ''): string {
+function str(fields: Record<string, LooseValue>, key: string, fallback = ''): string {
   const v = fields[key];
   return typeof v === 'string' && v.trim() ? v : fallback;
 }
@@ -82,7 +83,12 @@ function dots(total: number, active: number): string {
 
 // ===== 六原型渲染(P1 cover / P2 vs / P3 chat / P4 list / P5 clash / P6 lab) =====
 
-function renderCover(f: Record<string, any>, i: number, n: number, brand: XhsCardsBrand): string {
+function renderCover(
+  f: Record<string, LooseValue>,
+  i: number,
+  n: number,
+  brand: XhsCardsBrand,
+): string {
   const domain = brand.domain ?? 'remo.classmaster.cn';
   return pageShell({
     pageClass: 'cover',
@@ -102,7 +108,12 @@ function renderCover(f: Record<string, any>, i: number, n: number, brand: XhsCar
   });
 }
 
-function renderVs(f: Record<string, any>, i: number, n: number, brand: XhsCardsBrand): string {
+function renderVs(
+  f: Record<string, LooseValue>,
+  i: number,
+  n: number,
+  brand: XhsCardsBrand,
+): string {
   const domain = brand.domain ?? 'remo.classmaster.cn';
   const okItems = Array.isArray(f.okItems) ? f.okItems : [];
   const noItems = Array.isArray(f.noItems) ? f.noItems : [];
@@ -137,12 +148,17 @@ function renderVs(f: Record<string, any>, i: number, n: number, brand: XhsCardsB
   });
 }
 
-function renderChat(f: Record<string, any>, i: number, n: number, brand: XhsCardsBrand): string {
+function renderChat(
+  f: Record<string, LooseValue>,
+  i: number,
+  n: number,
+  brand: XhsCardsBrand,
+): string {
   const domain = brand.domain ?? 'remo.classmaster.cn';
   const messages = Array.isArray(f.messages) ? f.messages : [];
   const dense = messages.length >= 4 ? ' dense' : '';
   const bubbles = messages
-    .map((m: any) => {
+    .map((m) => {
       const cust = m?.side === 'customer';
       return `<div class="msg${cust ? ' cust' : ''}">
         <div class="ava">${esc(String(m?.name ?? '?').slice(0, 1))}</div>
@@ -171,11 +187,16 @@ function renderChat(f: Record<string, any>, i: number, n: number, brand: XhsCard
   });
 }
 
-function renderList(f: Record<string, any>, i: number, n: number, brand: XhsCardsBrand): string {
+function renderList(
+  f: Record<string, LooseValue>,
+  i: number,
+  n: number,
+  brand: XhsCardsBrand,
+): string {
   const domain = brand.domain ?? 'remo.classmaster.cn';
   const items = Array.isArray(f.items) ? f.items.slice(0, 4) : [];
   const rows = items
-    .map((it: any, k: number) => {
+    .map((it: LooseValue, k: number) => {
       return `<div class="item">
         <div class="chip">${String(k + 1).padStart(2, '0')}</div>
         <div>
@@ -202,7 +223,12 @@ function renderList(f: Record<string, any>, i: number, n: number, brand: XhsCard
   });
 }
 
-function renderClash(f: Record<string, any>, i: number, n: number, brand: XhsCardsBrand): string {
+function renderClash(
+  f: Record<string, LooseValue>,
+  i: number,
+  n: number,
+  brand: XhsCardsBrand,
+): string {
   const domain = brand.domain ?? 'remo.classmaster.cn';
   return pageShell({
     brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
@@ -231,7 +257,12 @@ function renderClash(f: Record<string, any>, i: number, n: number, brand: XhsCar
   });
 }
 
-function renderLab(f: Record<string, any>, i: number, n: number, brand: XhsCardsBrand): string {
+function renderLab(
+  f: Record<string, LooseValue>,
+  i: number,
+  n: number,
+  brand: XhsCardsBrand,
+): string {
   const domain = brand.domain ?? 'remo.classmaster.cn';
   const questions = Array.isArray(f.questions) ? f.questions.slice(0, 3) : [];
   return pageShell({
@@ -263,7 +294,7 @@ function renderLab(f: Record<string, any>, i: number, n: number, brand: XhsCards
 
 const RENDERERS: Record<
   string,
-  (f: Record<string, any>, i: number, n: number, b: XhsCardsBrand) => string
+  (f: Record<string, LooseValue>, i: number, n: number, b: XhsCardsBrand) => string
 > = {
   cover: renderCover,
   vs: renderVs,

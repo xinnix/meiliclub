@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Checkbox, Space, Spin, Alert, Collapse, Tag, Typography } from 'antd';
 import { GRANT_GROUPS, type GrantGroupDef, type GrantResourceDef } from '@wesale/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 const trpcClient = getTrpcClient();
 
@@ -41,7 +42,7 @@ export const PermissionCheckboxGroup = ({
     const loadPermissions = async () => {
       setLoading(true);
       try {
-        const data = await (trpcClient as any).permission.getMany.query({ limit: 500 });
+        const data = await (trpcClient as LooseValue).permission.getMany.query({ limit: 500 });
         setDbPermissions((data?.items ?? []) as Permission[]);
       } catch (err) {
         console.error('Failed to load permissions:', err);

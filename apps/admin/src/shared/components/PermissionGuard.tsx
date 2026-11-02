@@ -19,7 +19,7 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
   const { user } = useAuth();
 
   const isSuperAdmin = user?.roles?.some(
-    (r: any) => r.role?.slug === 'super_admin' || r.slug === 'super_admin',
+    (r) => r.role?.slug === 'super_admin' || r.slug === 'super_admin',
   );
   if (isSuperAdmin) return <>{children}</>;
 
@@ -43,13 +43,13 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({ roles, fallback = null, ch
   const { user } = useAuth();
 
   const isSuperAdmin = user?.roles?.some(
-    (r: any) => r.role?.slug === 'super_admin' || r.slug === 'super_admin',
+    (r) => r.role?.slug === 'super_admin' || r.slug === 'super_admin',
   );
   if (isSuperAdmin) return <>{children}</>;
 
   const hasRole = (roleName: string) => {
     if (!user?.roles) return false;
-    return user.roles.some((r: any) => r.role?.slug === roleName || r.slug === roleName);
+    return user.roles.some((r) => r.role?.slug === roleName || r.slug === roleName);
   };
 
   if (!roles.some((role) => hasRole(role))) {

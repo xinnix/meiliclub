@@ -3,6 +3,7 @@ import { Alert, Form, Input, Modal, Radio, Select, Upload, message } from 'antd'
 import { InboxOutlined } from '@ant-design/icons';
 import type { IndustryPackImportResult } from '@wesale/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 /**
  * 领域包三件套 Markdown 导入（PRD D11 / vision §25，FDE 现场上线工作流步骤 4）
@@ -49,7 +50,7 @@ export function KnowledgeImportModal({ open, onClose, onImported }: Props) {
     }
     setSubmitting(true);
     try {
-      const trpcClient = getTrpcClient() as any;
+      const trpcClient = getTrpcClient() as LooseValue;
       const r: IndustryPackImportResult = await trpcClient.knowledge.importIndustryPack.mutate({
         fileType,
         content,
@@ -67,7 +68,7 @@ export function KnowledgeImportModal({ open, onClose, onImported }: Props) {
       setContent('');
       onImported();
       onClose();
-    } catch (e: any) {
+    } catch (e) {
       message.error(`导入失败：${e?.message ?? e}`);
     } finally {
       setSubmitting(false);

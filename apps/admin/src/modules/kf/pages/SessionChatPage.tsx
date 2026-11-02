@@ -24,6 +24,7 @@ import {
 } from '@ant-design/icons';
 import { SessionStateTag, IntentLevelTag, RouteIntentTag } from '../components/SessionStateTag';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 const { Text } = Typography;
 
@@ -82,7 +83,7 @@ export const SessionChatPage = () => {
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const [linkForm, setLinkForm] = useState({ title: '', url: '', desc: '' });
 
-  const trpc = getTrpcClient() as any;
+  const trpc = getTrpcClient() as LooseValue;
 
   const fetchSession = async () => {
     if (!id) return;
@@ -99,6 +100,7 @@ export const SessionChatPage = () => {
 
   useEffect(() => {
     fetchSession();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- id 变化重拉;fetchSession 为组件内普通函数,入依赖会每次渲染重拉
   }, [id]);
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -114,7 +116,7 @@ export const SessionChatPage = () => {
       });
       setInputText('');
       fetchSession();
-    } catch (e: any) {
+    } catch (e) {
       message.error('发送失败: ' + (e.message || ''));
     } finally {
       setSending(false);
@@ -134,7 +136,7 @@ export const SessionChatPage = () => {
       setLinkModalOpen(false);
       setLinkForm({ title: '', url: '', desc: '' });
       fetchSession();
-    } catch (e: any) {
+    } catch (e) {
       message.error('发送失败: ' + (e.message || ''));
     } finally {
       setSending(false);

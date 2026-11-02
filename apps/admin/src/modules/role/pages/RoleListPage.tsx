@@ -6,6 +6,7 @@ import { List } from '@refinedev/antd';
 import { Table, Button, Modal, Form, Input, Space, Tag, Card, Row, Col, App } from 'antd';
 import { SearchOutlined, TeamOutlined, KeyOutlined } from '@ant-design/icons';
 import { RoleForm } from '../components/RoleForm';
+import type { LooseValue } from '../../../types/api';
 
 interface Role {
   id: string;
@@ -48,7 +49,7 @@ export const RoleListPage = () => {
     },
     filters: {
       initial: searchText
-        ? [{ field: 'search', operator: 'contains', value: searchText } as any]
+        ? [{ field: 'search', operator: 'contains', value: searchText } as LooseValue]
         : [],
     },
   });
@@ -87,7 +88,7 @@ export const RoleListPage = () => {
               setIsModalVisible(false);
               query.refetch();
             },
-            onError: (error: any) => {
+            onError: (error) => {
               message.error('更新失败: ' + (error.message || '未知错误'));
             },
           },
@@ -153,7 +154,7 @@ export const RoleListPage = () => {
       title: '操作',
       width: 180,
       fixed: 'right' as const,
-      render: (_: any, record: Role) => (
+      render: (_: LooseValue, record: Role) => (
         <Space size="small">
           <Button size="small" type="link" onClick={() => handleEdit(record)}>
             编辑

@@ -4,6 +4,7 @@ import { useUpdate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { CouponTemplateForm } from '../components/CouponTemplateForm';
 import { CouponTemplateStatusTag } from '../components/CouponStatusTag';
+import type { LooseValue } from '../../../types/api';
 
 interface CouponTemplateRecord {
   id: string;
@@ -24,7 +25,7 @@ const columns: ColumnType<CouponTemplateRecord>[] = [
     key: 'product',
     width: 180,
     render: (_v, record) => {
-      const p = (record as any).product;
+      const p = (record as LooseValue).product;
       return p?.name ? `${p.name} · ¥${((p.priceFen ?? 0) / 100).toFixed(0)}` : '-';
     },
   },
@@ -33,7 +34,9 @@ const columns: ColumnType<CouponTemplateRecord>[] = [
     key: 'issued',
     width: 100,
     render: (_v, record) => {
-      const issued = Array.isArray((record as any).coupons) ? (record as any).coupons.length : 0;
+      const issued = Array.isArray((record as LooseValue).coupons)
+        ? (record as LooseValue).coupons.length
+        : 0;
       return record.totalCount == null ? `${issued}/∞` : `${issued}/${record.totalCount}`;
     },
   },

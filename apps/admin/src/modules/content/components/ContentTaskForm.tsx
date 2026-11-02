@@ -11,6 +11,7 @@ import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { resolveThemeAccent } from '../utils/xhsCardsTemplate';
+import type { LooseValue } from '../../../types/api';
 
 const ASSET_TYPE_LABELS: Record<string, string> = { IMAGE: '图片', VIDEO: '视频', DOC: '文档' };
 
@@ -21,7 +22,7 @@ const ASSET_TYPE_LABELS: Record<string, string> = { IMAGE: '图片', VIDEO: '视
  */
 export function ContentTaskForm({ form, isEdit }: FormProps) {
   const { result: productResult } = useList({ resource: 'product', pagination: { pageSize: 100 } });
-  const productOptions = (productResult?.data ?? []).map((p: any) => ({
+  const productOptions = (productResult?.data ?? []).map((p: LooseValue) => ({
     label: p.name,
     value: p.id,
   }));
@@ -29,7 +30,7 @@ export function ContentTaskForm({ form, isEdit }: FormProps) {
     resource: 'employee',
     pagination: { pageSize: 100 },
   });
-  const employeeOptions = (employeeResult?.data ?? []).map((e: any) => ({
+  const employeeOptions = (employeeResult?.data ?? []).map((e: LooseValue) => ({
     label: e.name,
     value: e.id,
   }));
@@ -144,7 +145,7 @@ function ImageAssetSelect(props: { value?: string[]; onChange?: (v: string[]) =>
 
   useEffect(() => {
     let cancelled = false;
-    (getTrpcClient() as any).contentAsset.options
+    (getTrpcClient() as LooseValue).contentAsset.options
       .query({ type: 'IMAGE' })
       .then((rows: { id: string; type: string; caption?: string | null; assetUrl: string }[]) => {
         if (cancelled) return;
@@ -193,7 +194,7 @@ function StyleTemplateSelect(props: { value?: string; onChange?: (v?: string) =>
 
   useEffect(() => {
     let cancelled = false;
-    (getTrpcClient() as any).contentStyleTemplate.options
+    (getTrpcClient() as LooseValue).contentStyleTemplate.options
       .query()
       .then((rows: StyleTemplateOption[]) => {
         if (cancelled) return;

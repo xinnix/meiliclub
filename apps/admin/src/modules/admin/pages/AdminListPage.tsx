@@ -29,6 +29,7 @@ import {
 import { AdminForm } from '../components/AdminForm';
 import { useNavigate } from 'react-router-dom';
 import { trpcClient } from '../../../shared/dataProvider/dataProvider';
+import type { LooseValue } from '../../../types/api';
 
 interface AdminRole {
   id: string;
@@ -116,7 +117,7 @@ export const AdminListPage = () => {
     pagination: { pageSize: 100 },
   });
 
-  const allRoles = ((rolesResult as any)?.data || []).map((r: any) => ({
+  const allRoles = ((rolesResult as LooseValue)?.data || []).map((r) => ({
     id: r.id,
     name: r.name,
     slug: r.slug,
@@ -141,10 +142,10 @@ export const AdminListPage = () => {
 
   const handleToggleActive = async (record: AdminRecord) => {
     try {
-      await (trpcClient as any).admin.toggleActive.mutate({ id: record.id });
+      await (trpcClient as LooseValue).admin.toggleActive.mutate({ id: record.id });
       message.success(record.isActive ? '已停用' : '已启用');
       query.refetch();
-    } catch (error: any) {
+    } catch (error) {
       message.error(error.message || '操作失败');
     }
   };
@@ -158,13 +159,13 @@ export const AdminListPage = () => {
   const handlePasswordSubmit = async () => {
     try {
       const values = await passwordForm.validateFields();
-      await (trpcClient as any).admin.resetPassword.mutate({
+      await (trpcClient as LooseValue).admin.resetPassword.mutate({
         adminId: passwordRecord!.id,
         newPassword: values.newPassword,
       });
       message.success('密码重置成功');
       setIsPasswordModalVisible(false);
-    } catch (error: any) {
+    } catch (error) {
       if (error.errorFields) return;
       message.error(error.message || '重置失败');
     }
@@ -193,7 +194,7 @@ export const AdminListPage = () => {
               try {
                 // 批量添加角色
                 for (const roleId of rolesToAdd) {
-                  await (trpcClient as any).admin.assignRole.mutate({
+                  await (trpcClient as LooseValue).admin.assignRole.mutate({
                     adminId: editingRecord.id,
                     roleId,
                   });
@@ -201,7 +202,7 @@ export const AdminListPage = () => {
 
                 // 批量移除角色
                 for (const roleId of rolesToRemove) {
-                  await (trpcClient as any).admin.removeRole.mutate({
+                  await (trpcClient as LooseValue).admin.removeRole.mutate({
                     adminId: editingRecord.id,
                     roleId,
                   });
@@ -210,11 +211,11 @@ export const AdminListPage = () => {
                 message.success('更新成功');
                 setIsModalVisible(false);
                 query.refetch();
-              } catch (error: any) {
+              } catch (error) {
                 message.error(error.message || '角色分配失败');
               }
             },
-            onError: (error: any) => {
+            onError: (error) => {
               message.error(error.message || '更新失败');
             },
           },
@@ -224,7 +225,7 @@ export const AdminListPage = () => {
         create(
           { resource: 'admin', values: adminData },
           {
-            onSuccess: async (response: any) => {
+            onSuccess: async (response) => {
               // 处理角色分配
               const newAdminId = response.data.id;
               const selectedRoleIds = roleIds || [];
@@ -235,7 +236,7 @@ export const AdminListPage = () => {
                   const viewerRole = allRoles.find((r) => r.slug === 'viewer');
                   if (viewerRole && !selectedRoleIds.includes(viewerRole.id)) {
                     try {
-                      await (trpcClient as any).admin.removeRole.mutate({
+                      await (trpcClient as LooseValue).admin.removeRole.mutate({
                         adminId: newAdminId,
                         roleId: viewerRole.id,
                       });
@@ -246,7 +247,7 @@ export const AdminListPage = () => {
 
                   // 分配用户选择的角色
                   for (const roleId of selectedRoleIds) {
-                    await (trpcClient as any).admin.assignRole.mutate({
+                    await (trpcClient as LooseValue).admin.assignRole.mutate({
                       adminId: newAdminId,
                       roleId,
                     });
@@ -255,7 +256,7 @@ export const AdminListPage = () => {
                   message.success('创建成功');
                   setIsModalVisible(false);
                   query.refetch();
-                } catch (error: any) {
+                } catch (error) {
                   message.error(error.message || '角色分配失败');
                 }
               } else {
@@ -264,7 +265,7 @@ export const AdminListPage = () => {
                 query.refetch();
               }
             },
-            onError: (error: any) => {
+            onError: (error) => {
               message.error(error.message || '创建失败');
             },
           },
@@ -288,7 +289,7 @@ export const AdminListPage = () => {
           setSelectedRowKeys([]);
           query.refetch();
         },
-        onError: (error: any) => {
+        onError: (error) => {
           message.error(error.message || '批量删除失败');
         },
       },
@@ -315,7 +316,7 @@ export const AdminListPage = () => {
     {
       title: '姓名',
       width: 120,
-      render: (_: any, record: AdminRecord) => {
+      render: (_: LooseValue, record: AdminRecord) => {
         const name = [record.lastName, record.firstName].filter(Boolean).join('');
         return name || '-';
       },
@@ -377,7 +378,7 @@ export const AdminListPage = () => {
       title: '操作',
       width: 240,
       fixed: 'right' as const,
-      render: (_: any, record: AdminRecord) => (
+      render: (_: LooseValue, record: AdminRecord) => (
         <Space size="small">
           <Button
             size="small"
@@ -475,13 +476,13 @@ export const AdminListPage = () => {
             }}
             columns={columns}
             rowKey="id"
-            dataSource={(result as any)?.data || []}
+            dataSource={(result as LooseValue)?.data || []}
             loading={query.isLoading}
             scroll={{ x: 1400 }}
             pagination={{
               current: currentPage,
               pageSize: pageSize,
-              total: (result as any)?.total || 0,
+              total: (result as LooseValue)?.total || 0,
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
               onChange: (page, newPageSize) => {

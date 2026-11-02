@@ -7,9 +7,10 @@ import { useAuth } from '../../../shared/auth';
 import { LEGACY_TAB_REDIRECT, SETTINGS_TAB_ITEMS } from '../constants';
 import type { Edits, GroupState } from '../types';
 import { SettingsContext, type SettingsContextValue } from './useSettings';
+import type { LooseValue } from '../../../types/api';
 
 export const SettingsLayout = () => {
-  const trpcClient = useMemo(() => getTrpcClient() as any, []);
+  const trpcClient = useMemo(() => getTrpcClient() as LooseValue, []);
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
@@ -35,7 +36,7 @@ export const SettingsLayout = () => {
       const baseFields = loaded.find((g) => g.key === 'base')?.fields ?? [];
       setPublicOrigin(baseFields.find((f) => f.key === 'PUBLIC_API_URL')?.value ?? '');
       setEdits({});
-    } catch (e: any) {
+    } catch (e) {
       message.error(`加载平台参数失败：${e?.message ?? e}`);
     } finally {
       setLoading(false);
@@ -46,45 +47,48 @@ export const SettingsLayout = () => {
     load();
   }, [load]);
 
-  const setEdit = (key: string, value: string) => {
+  const setEdit = useCallback((key: string, value: string) => {
     setEdits((prev) => ({ ...prev, [key]: value }));
-  };
+  }, []);
 
-  const saveGroup = async (groupKey: string) => {
-    const group = groups.find((g) => g.key === groupKey);
-    if (!group) return;
-    const values: Record<string, string> = {};
-    for (const field of group.fields) {
-      if (field.derivedOnly) continue;
-      if (edits[field.key] !== undefined) {
-        values[field.key] = edits[field.key];
+  const saveGroup = useCallback(
+    async (groupKey: string) => {
+      const group = groups.find((g) => g.key === groupKey);
+      if (!group) return;
+      const values: Record<string, string> = {};
+      for (const field of group.fields) {
+        if (field.derivedOnly) continue;
+        if (edits[field.key] !== undefined) {
+          values[field.key] = edits[field.key];
+        }
       }
-    }
-    setSavingGroup(groupKey);
-    try {
-      const { fields } = await trpcClient.settings.saveGroup.mutate({ group: groupKey, values });
-      setGroups((prev) => prev.map((g) => (g.key === groupKey ? { ...g, fields } : g)));
-      if (groupKey === 'base') {
-        setPublicOrigin(
-          fields.find((f: SettingFieldView) => f.key === 'PUBLIC_API_URL')?.value ?? '',
-        );
+      setSavingGroup(groupKey);
+      try {
+        const { fields } = await trpcClient.settings.saveGroup.mutate({ group: groupKey, values });
+        setGroups((prev) => prev.map((g) => (g.key === groupKey ? { ...g, fields } : g)));
+        if (groupKey === 'base') {
+          setPublicOrigin(
+            fields.find((f: SettingFieldView) => f.key === 'PUBLIC_API_URL')?.value ?? '',
+          );
+        }
+        setEdits((prev) => {
+          const next = { ...prev };
+          for (const key of Object.keys(values)) delete next[key];
+          return next;
+        });
+        message.success(`「${group.label}」已保存，改动即时生效`);
+      } catch (e) {
+        message.error(`保存失败：${e?.message ?? e}`);
+      } finally {
+        setSavingGroup(null);
       }
-      setEdits((prev) => {
-        const next = { ...prev };
-        for (const key of Object.keys(values)) delete next[key];
-        return next;
-      });
-      message.success(`「${group.label}」已保存，改动即时生效`);
-    } catch (e: any) {
-      message.error(`保存失败：${e?.message ?? e}`);
-    } finally {
-      setSavingGroup(null);
-    }
-  };
+    },
+    [groups, edits, trpcClient],
+  );
 
   const ctxValue = useMemo<SettingsContextValue>(
     () => ({ groups, edits, savingGroup, setEdit, saveGroup, reload: load, publicOrigin }),
-    [groups, edits, savingGroup, saveGroup, load, publicOrigin],
+    [groups, edits, savingGroup, setEdit, saveGroup, load, publicOrigin],
   );
 
   /** 当前账号可读的配置域（用于裁剪 Tab；super_admin 全可见） */

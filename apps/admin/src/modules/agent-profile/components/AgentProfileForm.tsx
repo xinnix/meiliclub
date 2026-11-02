@@ -5,6 +5,7 @@ import { AgentProfileSceneKeySchema } from '@wesale/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 /** sceneKey 枚举的中文展示（与 shared AgentProfileSceneKeySchema 对齐，新增场景须扩枚举） */
 const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
@@ -89,7 +90,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
   const toolsQuery = useQuery({
     queryKey: ['agentTools', 'getMany', toolsScope],
     queryFn: async () => {
-      const res: any = await (getTrpcClient() as any).agentTools.getMany.query({
+      const res: LooseValue = await (getTrpcClient() as LooseValue).agentTools.getMany.query({
         scope: toolsScope,
       });
       return ((res?.items ?? []) as Array<{ name: string; label: string }>).map((t) => ({
@@ -105,7 +106,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
   const modelsQuery = useQuery({
     queryKey: ['llmConfig', 'listModels', llmConfigId],
     queryFn: async () => {
-      const res: any = await (getTrpcClient() as any).llmConfig.listModels.query({
+      const res: LooseValue = await (getTrpcClient() as LooseValue).llmConfig.listModels.query({
         id: llmConfigId as string,
       });
       return ((res?.models ?? []) as Array<{ id: string; name?: string }>).map((m) => ({

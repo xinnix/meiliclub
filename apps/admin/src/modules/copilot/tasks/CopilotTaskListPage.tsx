@@ -6,6 +6,7 @@ import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { CopilotTaskForm } from './CopilotTaskForm';
 import { COPILOT_TASK_TYPE_META, COPILOT_TASK_SOURCE_META } from '@wesale/shared';
+import type { LooseValue } from '../../../types/api';
 
 interface CopilotTaskRecord {
   id: string;
@@ -15,7 +16,7 @@ interface CopilotTaskRecord {
   title?: string | null;
   assigneeId?: string | null;
   handledBy?: string | null;
-  payload?: Record<string, any> | null;
+  payload?: Record<string, LooseValue> | null;
   triggerAt: string;
   doneAt?: string | null;
   contact?: { id: string; nickname?: string | null; phone?: string | null } | null;
@@ -116,13 +117,13 @@ export function CopilotTaskListPage() {
       key: 'productName',
       width: 160,
       ellipsis: true,
-      render: (_, record) => (record.payload as any)?.productName || '-',
+      render: (_, record) => (record.payload as LooseValue)?.productName || '-',
     },
     {
       title: '金额',
       key: 'totalAmountFen',
       width: 90,
-      render: (_, record) => fmtMoney((record.payload as any)?.totalAmountFen),
+      render: (_, record) => fmtMoney((record.payload as LooseValue)?.totalAmountFen),
     },
     {
       title: '触发时间',

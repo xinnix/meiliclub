@@ -6,6 +6,7 @@
  */
 
 import { trpcClient } from '../dataProvider/dataProvider';
+import type { LooseValue } from '../../types/api';
 
 export interface UploadResult {
   url: string;
@@ -40,7 +41,7 @@ export class OSSUploader {
    */
   static async upload(file: File, type: UploadType = 'merchant_gallery'): Promise<UploadResult> {
     // 1. 询问上传通道：mode='server' 为本地存储走服务端中转；mode='oss' 携带直传凭证
-    let credentials: any;
+    let credentials: LooseValue;
     try {
       credentials = await trpcClient.upload.getUploadCredentials.query({ type });
     } catch {

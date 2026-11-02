@@ -9,7 +9,7 @@
  * @param value - The Decimal value to convert
  * @returns A safe number for arithmetic operations
  */
-export const toNumber = (value: any): number => {
+export const toNumber = (value: unknown): number => {
   if (typeof value === 'number') return value;
   if (typeof value === 'string') return parseFloat(value) || 0;
   if (value && typeof value === 'object') {
@@ -26,6 +26,6 @@ export const toNumber = (value: any): number => {
  * @param prefix - Currency prefix (default: '¥')
  * @returns Formatted currency string (e.g., '¥99.99')
  */
-export const formatCurrency = (value: any, prefix = '¥'): string => {
+export const formatCurrency = (value: unknown, prefix = '¥'): string => {
   return `${prefix}${toNumber(value).toFixed(2)}`;
 };

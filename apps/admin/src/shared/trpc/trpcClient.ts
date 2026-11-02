@@ -1,4 +1,4 @@
-import type { AppRouter } from '../../types/api';
+import type { AppRouter, LooseValue } from '../../types/api';
 import { createTRPCProxyClient, httpLink } from '@trpc/client';
 
 // Token refresh state (mutex to prevent concurrent refresh calls)
@@ -159,7 +159,7 @@ export const createTrpcClient = () => {
         },
       }),
     ],
-  }) as unknown as Record<string, any>;
+  }) as unknown as Record<string, LooseValue>;
 };
 
 // Singleton instance

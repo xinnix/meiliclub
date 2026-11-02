@@ -1,8 +1,9 @@
 // apps/admin/src/modules/role/components/RoleForm.tsx
 import { Form, Input } from 'antd';
+import type { LooseValue } from '../../../types/api';
 
 interface RoleFormProps {
-  form: any;
+  form: LooseValue;
   isEdit?: boolean;
   isSystemRole?: boolean;
 }

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Card, Table, Avatar, App } from 'antd';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 interface KfAccount {
   open_kfid: string;
@@ -16,16 +17,17 @@ export const KfAccountListPage = () => {
   useEffect(() => {
     const fetchAccounts = async () => {
       try {
-        const trpc = getTrpcClient() as any;
+        const trpc = getTrpcClient() as LooseValue;
         const result = await trpc.wechatKf.account.getKfAccounts.query({ offset: 0, limit: 100 });
         setAccounts(result?.account_list || []);
-      } catch (e: any) {
+      } catch (e) {
         message.error('加载客服账号失败: ' + (e?.message || '未知错误'));
       } finally {
         setLoading(false);
       }
     };
     fetchAccounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 挂载拉取一次;message 来自 useApp() 刻意不入依赖
   }, []);
 
   const columns = [

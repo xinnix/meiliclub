@@ -20,7 +20,7 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'warn',
+      '@typescript-eslint/no-explicit-any': 'error', // 2026-11-02 全量清理后升 error,新 any 由 CI 拦截;弱类型出口 = types/api.ts LooseValue,
     },
   },
 ]);

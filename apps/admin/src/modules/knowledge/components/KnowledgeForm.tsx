@@ -4,6 +4,7 @@ import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
 import { trpcClient } from '../../../shared/dataProvider/dataProvider';
+import type { LooseValue } from '../../../types/api';
 
 const nodeTypeOptions = [
   { value: 'ENTITY', label: '实体（商品知识/成分/禁忌）' },
@@ -105,7 +106,7 @@ function AssetSelect(props: { value?: string[]; onChange?: (v: string[]) => void
 
   useEffect(() => {
     let cancelled = false;
-    (trpcClient as any).contentAsset.options
+    (trpcClient as LooseValue).contentAsset.options
       .query({})
       .then((rows: { id: string; type: string; caption?: string | null; assetUrl: string }[]) => {
         if (cancelled) return;

@@ -1,7 +1,8 @@
 import { Form, Input, Select, Switch } from 'antd';
+import type { LooseValue } from '../../../types/api';
 
 interface WecomConfigFormProps {
-  form: any;
+  form: LooseValue;
   isEdit: boolean;
 }
 

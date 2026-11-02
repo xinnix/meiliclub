@@ -3,6 +3,7 @@ import { useOne, useUpdate, useInvalidate } from '@refinedev/core';
 import { Card, Descriptions, Button, Spin, Typography, Tag, message, Space, Table } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { OrderStatusTag } from '../components/OrderStatusTag';
+import type { LooseValue } from '../../../types/api';
 
 const billingCycleLabels: Record<string, string> = {
   ONE_TIME: '一次性',
@@ -24,7 +25,7 @@ export function OrderDetailPage() {
   const navigate = useNavigate();
   const { query } = useOne({ resource: 'order', id });
   const { data: responseData, isLoading, refetch } = query;
-  const order = (responseData?.data as any) ?? null;
+  const order = (responseData?.data as LooseValue) ?? null;
   const { mutate: retrySync } = useUpdate();
   const invalidate = useInvalidate();
 
@@ -42,7 +43,7 @@ export function OrderDetailPage() {
           refetch();
           invalidate({ resource: 'order', invalidates: ['list'] });
         },
-        onError: (error: any) => {
+        onError: (error) => {
           message.error(`同步失败：${error?.message || '请稍后重试'}`);
         },
       },

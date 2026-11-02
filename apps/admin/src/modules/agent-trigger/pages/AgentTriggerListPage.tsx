@@ -2,6 +2,7 @@ import { App as AntApp, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { AgentTriggerForm } from '../components/AgentTriggerForm';
+import type { LooseValue } from '../../../types/api';
 
 interface AgentTriggerRecord {
   id: string;
@@ -100,7 +101,7 @@ export function AgentTriggerListPage() {
         <Typography.Link
           onClick={async () => {
             const { getTrpcClient } = await import('../../../shared/trpc/trpcClient');
-            const trpc = getTrpcClient() as any;
+            const trpc = getTrpcClient() as LooseValue;
             try {
               const res = await trpc.agentTrigger.runOnce.mutate({ id: record.id });
               message.success('已开始执行，稍后在「执行审计」查看结果');

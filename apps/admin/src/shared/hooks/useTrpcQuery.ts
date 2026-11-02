@@ -5,12 +5,13 @@ import {
   type UseMutationOptions,
 } from '@tanstack/react-query';
 import { trpcClient } from '../dataProvider/dataProvider';
+import type { LooseValue } from '../../types/api';
 
 /**
  * Generic tRPC query hook
  * Usage: useTrpcQuery("statistics.getOverview", { startDate, endDate })
  */
-export function useTrpcQuery<TData = unknown, TError = unknown, TParams = unknown>(
+export function useTrpcQuery<TData = unknown, TError = LooseValue, TParams = unknown>(
   path: string,
   params?: TParams,
   options?: Omit<UseQueryOptions<TData, TError>, 'queryKey' | 'queryFn'>,
@@ -21,11 +22,11 @@ export function useTrpcQuery<TData = unknown, TError = unknown, TParams = unknow
     ...options,
     queryKey: [path, params],
     queryFn: async () => {
-      let result: any = trpcClient as any;
+      let result: LooseValue = trpcClient as LooseValue;
       for (const key of keys) {
         result = result[key];
       }
-      return (result as any).query(params);
+      return (result as LooseValue).query(params);
     },
   });
 }
@@ -34,7 +35,7 @@ export function useTrpcQuery<TData = unknown, TError = unknown, TParams = unknow
  * Generic tRPC mutation hook
  * Usage: useTrpcMutation("statistics.update", { onSuccess: ... })
  */
-export function useTrpcMutation<TData = unknown, TError = unknown, TVariables = unknown>(
+export function useTrpcMutation<TData = unknown, TError = LooseValue, TVariables = unknown>(
   path: string,
   options?: UseMutationOptions<TData, TError, TVariables>,
 ) {
@@ -43,11 +44,11 @@ export function useTrpcMutation<TData = unknown, TError = unknown, TVariables = 
   return useMutation({
     ...options,
     mutationFn: async (variables: TVariables) => {
-      let result: any = trpcClient as any;
+      let result: LooseValue = trpcClient as LooseValue;
       for (const key of keys) {
         result = result[key];
       }
-      return (result as any).mutate(variables);
+      return (result as LooseValue).mutate(variables);
     },
   });
 }

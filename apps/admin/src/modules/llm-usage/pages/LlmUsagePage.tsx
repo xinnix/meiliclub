@@ -33,6 +33,7 @@ import {
 import { AgentProfileSceneKeySchema } from '@wesale/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { LlmCallStatusOptions, LlmCallTypeOptions } from '../../../shared/constants/enums';
+import type { LooseValue } from '../../../types/api';
 
 const { Title, Text } = Typography;
 
@@ -70,7 +71,7 @@ const fmtRate = (n: number | null | undefined) =>
 function UsageOverview() {
   const [days, setDays] = useState<RangeDay>(7);
   const navigate = useNavigate();
-  const trpc = getTrpcClient() as any;
+  const trpc = getTrpcClient() as LooseValue;
 
   const overview = useQuery({
     queryKey: ['llmUsage', 'overview', days],
@@ -80,7 +81,7 @@ function UsageOverview() {
 
   const chartData = useMemo(
     () =>
-      (overview.data?.trend || []).map((d: any) => ({
+      (overview.data?.trend || []).map((d) => ({
         day: d.day.slice(5),
         调用量: d.calls,
         成本: d.cost,
@@ -205,13 +206,15 @@ function UsageOverview() {
               title: '失败率',
               width: 90,
               align: 'right',
-              render: (_: any, r: any) => fmtRate(r.calls ? r.errorCalls / r.calls : 0),
+              render: (_: LooseValue, r: LooseValue) =>
+                fmtRate(r.calls ? r.errorCalls / r.calls : 0),
             },
             {
               title: '降级率',
               width: 90,
               align: 'right',
-              render: (_: any, r: any) => fmtRate(r.calls ? r.degradedCalls / r.calls : 0),
+              render: (_: LooseValue, r: LooseValue) =>
+                fmtRate(r.calls ? r.degradedCalls / r.calls : 0),
             },
             {
               title: '平均延迟',
@@ -223,7 +226,7 @@ function UsageOverview() {
             {
               title: '操作',
               width: 90,
-              render: (_: any, r: any) =>
+              render: (_: LooseValue, r: LooseValue) =>
                 r.sceneKey ? (
                   <Button
                     type="link"
@@ -304,7 +307,7 @@ type LogRow = {
 };
 
 function UsageLogs() {
-  const trpc = getTrpcClient() as any;
+  const trpc = getTrpcClient() as LooseValue;
   const [filters, setFilters] = useState<{ sceneKey?: string; status?: string; model?: string }>(
     {},
   );
@@ -315,7 +318,7 @@ function UsageLogs() {
   const logs = useQuery({
     queryKey: ['llmUsage', 'logs', filters, page, pageSize],
     queryFn: () => trpc.llmUsage.getLogs.query({ ...filters, page, pageSize }),
-    placeholderData: (prev: any) => prev,
+    placeholderData: (prev) => prev,
   });
 
   const sceneOptions = useMemo(
@@ -420,7 +423,8 @@ function UsageLogs() {
             title: 'tokens（入/出）',
             width: 130,
             align: 'right',
-            render: (_: any, r: LogRow) => `${fmtInt(r.inputTokens)} / ${fmtInt(r.outputTokens)}`,
+            render: (_: LooseValue, r: LogRow) =>
+              `${fmtInt(r.inputTokens)} / ${fmtInt(r.outputTokens)}`,
           },
           {
             title: '延迟',
@@ -445,7 +449,7 @@ function UsageLogs() {
           {
             title: '操作',
             width: 70,
-            render: (_: any, r: LogRow) => (
+            render: (_: LooseValue, r: LogRow) => (
               <Button type="link" size="small" onClick={() => setDetail(r)}>
                 详情
               </Button>

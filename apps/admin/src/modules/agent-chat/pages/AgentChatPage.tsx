@@ -4,6 +4,7 @@ import { SendOutlined, StopOutlined, UserOutlined, RobotOutlined } from '@ant-de
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { BossAgentChatEventSchema } from '@wesale/shared';
+import type { LooseValue } from '../../../types/api';
 
 /**
  * 经营洞察助手（boss_insight 场景）：聊天页（新形态，豁免 StandardListPage——
@@ -37,11 +38,15 @@ const SUGGESTED_QUESTIONS = [
  * 表格/加粗/列表是经营回答的高频语法（LLM 习惯用表格列排行数据）。
  */
 const markdownComponents = {
-  p: ({ children }: any) => <p style={{ margin: '0 0 8px' }}>{children}</p>,
-  ul: ({ children }: any) => <ul style={{ margin: '0 0 8px', paddingLeft: 20 }}>{children}</ul>,
-  ol: ({ children }: any) => <ol style={{ margin: '0 0 8px', paddingLeft: 20 }}>{children}</ol>,
-  li: ({ children }: any) => <li style={{ marginBottom: 2 }}>{children}</li>,
-  table: ({ children }: any) => (
+  p: ({ children }: LooseValue) => <p style={{ margin: '0 0 8px' }}>{children}</p>,
+  ul: ({ children }: LooseValue) => (
+    <ul style={{ margin: '0 0 8px', paddingLeft: 20 }}>{children}</ul>
+  ),
+  ol: ({ children }: LooseValue) => (
+    <ol style={{ margin: '0 0 8px', paddingLeft: 20 }}>{children}</ol>
+  ),
+  li: ({ children }: LooseValue) => <li style={{ marginBottom: 2 }}>{children}</li>,
+  table: ({ children }: LooseValue) => (
     <table
       style={{
         borderCollapse: 'collapse',
@@ -53,7 +58,7 @@ const markdownComponents = {
       {children}
     </table>
   ),
-  th: ({ children }: any) => (
+  th: ({ children }: LooseValue) => (
     <th
       style={{
         border: '1px solid #d9d9d9',
@@ -66,22 +71,22 @@ const markdownComponents = {
       {children}
     </th>
   ),
-  td: ({ children }: any) => (
+  td: ({ children }: LooseValue) => (
     <td style={{ border: '1px solid #d9d9d9', padding: '4px 10px' }}>{children}</td>
   ),
-  code: ({ children }: any) => (
+  code: ({ children }: LooseValue) => (
     <code style={{ background: 'rgba(0,0,0,0.06)', padding: '1px 5px', borderRadius: 4 }}>
       {children}
     </code>
   ),
-  pre: ({ children }: any) => (
+  pre: ({ children }: LooseValue) => (
     <pre
       style={{ background: 'rgba(0,0,0,0.04)', padding: 10, borderRadius: 6, overflowX: 'auto' }}
     >
       {children}
     </pre>
   ),
-  blockquote: ({ children }: any) => (
+  blockquote: ({ children }: LooseValue) => (
     <blockquote
       style={{
         margin: '4px 0 8px',
@@ -93,7 +98,7 @@ const markdownComponents = {
       {children}
     </blockquote>
   ),
-  a: ({ children, href }: any) => (
+  a: ({ children, href }: LooseValue) => (
     <a href={href} target="_blank" rel="noreferrer">
       {children}
     </a>
@@ -206,7 +211,7 @@ export function AgentChatPage() {
           // done：流自然结束，无需处理
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       if (err?.name !== 'AbortError') {
         patchAssistant((m) => ({ ...m, error: err?.message ?? '网络异常' }));
       }

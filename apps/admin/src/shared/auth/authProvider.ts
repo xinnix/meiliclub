@@ -1,5 +1,6 @@
 import type { AuthProvider } from '@refinedev/core';
 import { getTrpcClient } from '../trpc/trpcClient';
+import type { LooseValue } from '../../types/api';
 
 // Get shared tRPC client
 const trpcClient = getTrpcClient();
@@ -10,7 +11,7 @@ export const authProvider: AuthProvider = {
       console.log('authProvider: 尝试登录', username);
 
       // Use tRPC mutation - returns data directly
-      const result = await (trpcClient as any).auth.adminLogin.mutate({
+      const result = await (trpcClient as LooseValue).auth.adminLogin.mutate({
         username,
         password,
       });
@@ -25,7 +26,7 @@ export const authProvider: AuthProvider = {
       return Promise.resolve({
         success: true,
       });
-    } catch (error: any) {
+    } catch (error) {
       console.error('authProvider: 登录失败', error);
 
       // tRPC 错误格式: error.message 包含后端返回的错误信息
@@ -57,15 +58,15 @@ export const authProvider: AuthProvider = {
     });
   },
 
-  logout: async (params: any) => {
+  logout: async (params) => {
     try {
       // Call backend logout API if refresh token is provided
       if (params?.refreshToken) {
-        await (trpcClient as any).auth.logout.mutate({
+        await (trpcClient as LooseValue).auth.logout.mutate({
           refreshToken: params.refreshToken,
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Logout API error:', error);
       // Continue with local logout even if API fails
     }
@@ -81,7 +82,7 @@ export const authProvider: AuthProvider = {
     });
   },
 
-  onError: async (error: any) => {
+  onError: async (error) => {
     // Check tRPC error structure
     const trpcCode = error?.data?.code;
     const httpStatus = error?.data?.httpStatus;

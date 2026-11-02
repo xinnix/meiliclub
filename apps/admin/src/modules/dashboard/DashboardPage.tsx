@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getTrpcClient } from '../../shared/trpc/trpcClient';
 import { useAuth } from '../../shared/auth';
 import { OrderStatusTag } from '../product/components/OrderStatusTag';
+import type { LooseValue } from '../../types/api';
 
 const { Text } = Typography;
 
@@ -496,7 +497,7 @@ function CopilotCard({ report }: { report: CopilotReport | undefined }) {
 
 function RecentOrdersCard() {
   const navigate = useNavigate();
-  const trpc = getTrpcClient() as any;
+  const trpc = getTrpcClient() as LooseValue;
   const recentOrders = useQuery({
     queryKey: ['order', 'getMany', 'dashboard-recent'],
     queryFn: () => trpc.order.getMany.query({ page: 1, pageSize: 6 }),
@@ -509,13 +510,13 @@ function RecentOrdersCard() {
       title: '客户',
       key: 'customer',
       width: 120,
-      render: (_: unknown, record: any) => record.contact?.nickname || '-',
+      render: (_: unknown, record: LooseValue) => record.contact?.nickname || '-',
     },
     {
       title: '商品/礼品',
       key: 'item',
       width: 160,
-      render: (_: unknown, record: any) => record.product?.name || record.gift?.name || '-',
+      render: (_: unknown, record: LooseValue) => record.product?.name || record.gift?.name || '-',
     },
     {
       title: '来源',
@@ -583,12 +584,12 @@ function RecentOrdersCard() {
 function DashboardPage() {
   const { user } = useAuth();
   // 权限判断（沿用 AdminLayout 的 super_admin 模式）
-  const isSuper = user?.roles?.some((r: any) => r?.slug === 'super_admin') ?? false;
+  const isSuper = user?.roles?.some((r) => r?.slug === 'super_admin') ?? false;
   const can = (p: string) => isSuper || (user?.permissions ?? []).includes(p);
   const canOrder = can('order:read');
   const canKf = can('kf:read');
 
-  const trpc = getTrpcClient() as any;
+  const trpc = getTrpcClient() as LooseValue;
   const overview = useQuery({
     queryKey: ['dashboard', 'getOverview'],
     queryFn: () => trpc.dashboard.getOverview.query(todayRange()),

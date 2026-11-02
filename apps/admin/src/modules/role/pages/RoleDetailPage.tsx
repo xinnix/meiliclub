@@ -12,6 +12,7 @@ import {
 } from '@ant-design/icons';
 import { PermissionCheckboxGroup } from '../components/PermissionCheckboxGroup';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 const trpcClient = getTrpcClient();
 
@@ -102,7 +103,7 @@ export const RoleDetailPage = () => {
 
     setLoading(true);
     try {
-      await (trpcClient as any).role.updatePermissions.mutate({
+      await (trpcClient as LooseValue).role.updatePermissions.mutate({
         roleId: role.id,
         permissionIds: selectedPermissions,
       });

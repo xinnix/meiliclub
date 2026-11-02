@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { SessionStateTag, IntentLevelTag, KfServiceStateTag } from '../components/SessionStateTag';
+import type { LooseValue } from '../../../types/api';
 
 interface Session {
   id: string;
@@ -51,10 +52,10 @@ export const SessionListPage = () => {
     filters: {
       initial: [
         ...(searchText
-          ? [{ field: 'search', operator: 'contains' as const, value: searchText } as any]
+          ? [{ field: 'search', operator: 'contains' as const, value: searchText } as LooseValue]
           : []),
         ...(stateFilter
-          ? [{ field: 'state', operator: 'eq' as const, value: stateFilter } as any]
+          ? [{ field: 'state', operator: 'eq' as const, value: stateFilter } as LooseValue]
           : []),
       ],
     },
@@ -64,11 +65,11 @@ export const SessionListPage = () => {
 
   const handleTakeOver = async (session: Session) => {
     try {
-      const trpc = getTrpcClient() as any;
+      const trpc = getTrpcClient() as LooseValue;
       await trpc.wechatKf.session.takeOver.mutate({ id: session.id });
       message.success('已接手会话');
       tableQuery.refetch();
-    } catch (e: any) {
+    } catch (e) {
       message.error('接手失败: ' + (e.message || '未知错误'));
     }
   };
@@ -76,11 +77,11 @@ export const SessionListPage = () => {
   // 关闭会话：结束企微侧接待（trans(4)）并复位本地状态；顾客下一条消息回到 AI 接待
   const handleCloseSession = async (session: Session) => {
     try {
-      const trpc = getTrpcClient() as any;
+      const trpc = getTrpcClient() as LooseValue;
       await trpc.wechatKf.session.closeSession.mutate({ id: session.id });
       message.success('已关闭会话');
       tableQuery.refetch();
-    } catch (e: any) {
+    } catch (e) {
       message.error('关闭失败: ' + (e.message || '未知错误'));
     }
   };
@@ -89,13 +90,13 @@ export const SessionListPage = () => {
     {
       title: '访客',
       width: 150,
-      render: (_: any, record: Session) =>
+      render: (_: LooseValue, record: Session) =>
         record.contact?.nickname || record.contact?.openId?.slice(-8) || '-',
     },
     {
       title: '会话 ID',
       width: 150,
-      render: (_: any, record: Session) => (
+      render: (_: LooseValue, record: Session) => (
         <Typography.Text
           copyable={{ text: record.id, tooltips: ['复制完整会话 ID', '已复制'] }}
           style={{ fontFamily: 'monospace', fontSize: 12 }}
@@ -107,7 +108,7 @@ export const SessionListPage = () => {
     {
       title: '进线',
       width: 80,
-      render: (_: any, record: Session) =>
+      render: (_: LooseValue, record: Session) =>
         record.sessionRound ? `第 ${record.sessionRound} 次` : '-',
     },
     {
@@ -148,7 +149,7 @@ export const SessionListPage = () => {
     {
       title: '操作',
       width: 200,
-      render: (_: any, record: Session) => (
+      render: (_: LooseValue, record: Session) => (
         <Space>
           <a onClick={() => navigate(`/kf/sessions/${record.id}`)}>进入会话</a>
           {['GREETING', 'NEEDS_DISCOVERY', 'PRODUCT_MATCH', 'OBJECTION_HANDLING'].includes(

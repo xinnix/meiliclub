@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Modal, Space, Typography } from 'antd';
 import type { CampaignPrecheckReport } from '@wesale/shared';
 import { useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
+import type { LooseValue } from '../../../types/api';
 
 /** 预检结果（campaign.precheck）：数字面板 + 归属分布 + warnings（频控为估算值如实标注） */
 export const CampaignPrecheckModal = ({
@@ -18,8 +19,8 @@ export const CampaignPrecheckModal = ({
   const [report, setReport] = useState<CampaignPrecheckReport | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
 
-  const precheck = useTrpcMutation<any>('campaign.precheck', {
-    onSuccess: (data: any) => {
+  const precheck = useTrpcMutation<LooseValue>('campaign.precheck', {
+    onSuccess: (data) => {
       setReport(data.report);
       setWarnings(data.warnings ?? []);
     },
@@ -46,7 +47,7 @@ export const CampaignPrecheckModal = ({
     <Modal title={`预检：${campaignName}`} open={open} onCancel={onClose} footer={null} width={640}>
       {precheck.isPending && <Typography.Text type="secondary">预检中…</Typography.Text>}
       {precheck.isError && (
-        <Alert type="error" message={(precheck.error as any)?.message || '预检失败'} />
+        <Alert type="error" message={(precheck.error as LooseValue)?.message || '预检失败'} />
       )}
       {report && (
         <Space direction="vertical" style={{ width: '100%' }} size={16}>

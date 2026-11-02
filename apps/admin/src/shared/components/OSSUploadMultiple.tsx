@@ -53,7 +53,7 @@ export const OSSUploadMultiple: React.FC<OSSUploadMultipleProps> = ({
   /**
    * 自定义上传处理
    */
-  const customUpload = async (options: any) => {
+  const customUpload = async (options) => {
     const { file, onSuccess, onError } = options;
 
     try {
@@ -96,7 +96,7 @@ export const OSSUploadMultiple: React.FC<OSSUploadMultipleProps> = ({
 
       onSuccess(result, file);
       message.success('上传成功');
-    } catch (error: any) {
+    } catch (error) {
       onError(error);
       message.error(error.message || '上传失败');
     } finally {

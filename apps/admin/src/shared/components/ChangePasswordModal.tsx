@@ -28,7 +28,7 @@ export const ChangePasswordModal = ({ visible, onCancel, onSuccess }: ChangePass
     }
   }, [visible, form]);
 
-  const handleFinish = async (values: any) => {
+  const handleFinish = async (values) => {
     try {
       await changePasswordMutation.mutateAsync({
         oldPassword: values.oldPassword,
@@ -44,7 +44,7 @@ export const ChangePasswordModal = ({ visible, onCancel, onSuccess }: ChangePass
         localStorage.clear();
         window.location.href = '/login';
       }, 1500);
-    } catch (error: any) {
+    } catch (error) {
       message.error(error.message || '密码修改失败');
     }
   };

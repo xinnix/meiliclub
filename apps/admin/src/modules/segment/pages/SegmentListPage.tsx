@@ -6,13 +6,14 @@ import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
 import { SegmentCompileDrawer } from '../components/SegmentCompileDrawer';
 import { SegmentMembersDrawer } from '../components/SegmentMembersDrawer';
+import type { LooseValue } from '../../../types/api';
 
 /** 分群行（segment.getMany） */
 interface SegmentRow extends Record<string, unknown> {
   id: string;
   name: string;
   naturalQuery: string;
-  filterSpec: { conditions?: Array<Record<string, any>> };
+  filterSpec: { conditions?: Array<Record<string, LooseValue>> };
   compileVersion: number;
   lastMemberCount: number | null;
   lastComputedAt: string | null;
@@ -40,7 +41,7 @@ export const SegmentListPage = () => {
   const [membersTarget, setMembersTarget] = useState<SegmentRow | null>(null);
 
   const refreshCount = useTrpcMutation('segment.refreshCount', {
-    onSuccess: (data: any) => {
+    onSuccess: (data: LooseValue) => {
       message.success(`当前 ${data.count} 人`);
       invalidate({ resource: 'segment', invalidates: ['list'] });
     },

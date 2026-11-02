@@ -12,13 +12,13 @@ export const LoginPage = () => {
   const [isLoading, setIsLoading] = useState(false);
   const { message } = App.useApp();
 
-  const onFinish = async (values: any) => {
+  const onFinish = async (values) => {
     setIsLoading(true);
     try {
       await authLogin(values.username, values.password);
       message.success('登录成功');
       navigate('/dashboard');
-    } catch (error: any) {
+    } catch (error) {
       message.error(error?.message || '登录失败');
     } finally {
       setIsLoading(false);

@@ -27,6 +27,7 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { OSSUploader } from '../../../shared/utils/oss-upload';
 import type { ContentTaskRecord } from './ContentTaskOutputDrawer';
 import { fillCardsHtml, XHS_CARD_HEIGHT, XHS_CARD_WIDTH } from '../utils/xhsCardsTemplate';
+import type { LooseValue } from '../../../types/api';
 
 const PROTOTYPE_LABELS: Record<string, string> = {
   cover: '封面钩子',
@@ -119,7 +120,9 @@ export function XhsCardsPreviewModal({
   async function handleRewritePage(pageIndex: number) {
     setRewritingIdx(pageIndex);
     try {
-      const updated = await (getTrpcClient() as any).contentTask.regenerateCarouselPage.mutate({
+      const updated = await (
+        getTrpcClient() as LooseValue
+      ).contentTask.regenerateCarouselPage.mutate({
         id: current!.id,
         pageIndex,
         instruction: overflowPages.has(pageIndex)
@@ -163,7 +166,9 @@ export function XhsCardsPreviewModal({
         });
         const file = await dataUrlToFile(dataUrl, `card-${String(i + 1).padStart(2, '0')}.png`);
         const up = await OSSUploader.uploadAsset(file);
-        const created: any = await (getTrpcClient() as any).contentAsset.create.mutate({
+        const created: LooseValue = await (
+          getTrpcClient() as LooseValue
+        ).contentAsset.create.mutate({
           data: {
             type: 'IMAGE',
             assetUrl: up.url,
@@ -175,7 +180,9 @@ export function XhsCardsPreviewModal({
         assetIds.push(created.id);
       }
       setComposeProgress('正在回填任务产物…');
-      const updated = await (getTrpcClient() as any).contentTask.attachGeneratedAssets.mutate({
+      const updated = await (
+        getTrpcClient() as LooseValue
+      ).contentTask.attachGeneratedAssets.mutate({
         id: current!.id,
         assetIds,
       });
@@ -191,7 +198,7 @@ export function XhsCardsPreviewModal({
   }
 
   const scale = 0.55; // 1080 → 594px,Modal 760 宽内可读
-  const generatedIds = (current as any).generatedAssetIds as string[] | null;
+  const generatedIds = (current as LooseValue).generatedAssetIds as string[] | null;
   const canDispatch = current.status === 'READY' && !!generatedIds?.length;
   const isExported = current.status === 'EXPORTED';
 
@@ -203,7 +210,7 @@ export function XhsCardsPreviewModal({
     }
     setDispatching(true);
     try {
-      await (getTrpcClient() as any).contentTask.dispatch.mutate({
+      await (getTrpcClient() as LooseValue).contentTask.dispatch.mutate({
         id: current!.id,
         assigneeId,
       });
@@ -224,9 +231,9 @@ export function XhsCardsPreviewModal({
     try {
       const JSZip = (await import('jszip')).default;
       const zip = new JSZip();
-      const client = getTrpcClient() as any;
+      const client = getTrpcClient() as LooseValue;
       for (let i = 0; i < generatedIds.length; i++) {
-        const asset: any = await client.contentAsset.getOne.query({ id: generatedIds[i] });
+        const asset: LooseValue = await client.contentAsset.getOne.query({ id: generatedIds[i] });
         const resp = await fetch(asset.assetUrl);
         if (!resp.ok) throw new Error(`图片拉取失败（第 ${i + 1} 张）：HTTP ${resp.status}`);
         zip.file(`card-${String(i + 1).padStart(2, '0')}.png`, await resp.arrayBuffer());
@@ -430,7 +437,7 @@ function AssigneeSelect({
   onChange?: (v: string | undefined) => void;
 }) {
   const { result } = useList({ resource: 'employee', pagination: { pageSize: 100 } });
-  const options = (result?.data ?? []).map((e: any) => ({
+  const options = (result?.data ?? []).map((e) => ({
     label: e.wecomUserid ? e.name : `${e.name}（未绑企微）`,
     value: e.id,
   }));
@@ -452,9 +459,9 @@ function GeneratedThumb({ assetId }: { assetId: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    (getTrpcClient() as any).contentAsset.getOne
+    (getTrpcClient() as LooseValue).contentAsset.getOne
       .query({ id: assetId })
-      .then((a: any) => {
+      .then((a) => {
         if (!cancelled) setUrl(a?.assetUrl ?? null);
       })
       .catch(() => undefined);

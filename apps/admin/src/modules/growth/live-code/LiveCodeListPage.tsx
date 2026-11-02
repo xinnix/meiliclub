@@ -37,7 +37,7 @@ export function LiveCodeListPage() {
     pagination: { pageSize: 100 },
   });
   const memberName = new Map<string, string>(
-    (employeeResult?.data ?? []).map((e: any) => [e.wecomUserid, e.name]),
+    (employeeResult?.data ?? []).map((e) => [e.wecomUserid, e.name]),
   );
 
   async function handleSetStatus(record: LiveCodeRecord, status: 'ACTIVE' | 'DISABLED') {

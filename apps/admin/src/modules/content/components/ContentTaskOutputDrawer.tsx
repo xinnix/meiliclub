@@ -16,6 +16,7 @@ import {
 import { RobotOutlined, SendOutlined, SyncOutlined } from '@ant-design/icons';
 import { useInvalidate, useList } from '@refinedev/core';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 /**
  * 内容任务产物查看 + 转朋友圈草稿面板。
@@ -84,7 +85,9 @@ export function ContentTaskOutputDrawer({
   async function fetchDistribution() {
     if (!task) return;
     try {
-      const resp = await (getTrpcClient() as any).contentTask.distribution.query({ id: task.id });
+      const resp = await (getTrpcClient() as LooseValue).contentTask.distribution.query({
+        id: task.id,
+      });
       setDistribution(resp ?? null);
     } catch {
       /* 回执拉取失败不打断抽屉，同步时间显示为 - */
@@ -97,7 +100,7 @@ export function ContentTaskOutputDrawer({
     if (!draftId) return;
     setReceiptLoading(true);
     try {
-      await (getTrpcClient() as any).moment.syncStatus.mutate({ id: draftId });
+      await (getTrpcClient() as LooseValue).moment.syncStatus.mutate({ id: draftId });
       await fetchDistribution();
       message.success('已从企微拉取最新发表回执与互动数据');
     } catch (err) {
@@ -115,7 +118,7 @@ export function ContentTaskOutputDrawer({
   async function handleSend() {
     setSending(true);
     try {
-      await (getTrpcClient() as any).contentTask.sendToMoment.mutate({
+      await (getTrpcClient() as LooseValue).contentTask.sendToMoment.mutate({
         id: task!.id,
         data: {
           variantIndex,
@@ -138,7 +141,9 @@ export function ContentTaskOutputDrawer({
   async function handleSync() {
     setSyncing(true);
     try {
-      const updated: any = await (getTrpcClient() as any).contentTask.syncDistribution.mutate({
+      const updated: LooseValue = await (
+        getTrpcClient() as LooseValue
+      ).contentTask.syncDistribution.mutate({
         id: task!.id,
       });
       message.info(
@@ -409,7 +414,7 @@ function ReceiverSelect({
   onChange?: (v: string[] | undefined) => void;
 }) {
   const { result } = useList({ resource: 'employee', pagination: { pageSize: 100 } });
-  const options = (result?.data ?? []).map((e: any) => ({ label: e.name, value: e.wecomUserid }));
+  const options = (result?.data ?? []).map((e) => ({ label: e.name, value: e.wecomUserid }));
   return (
     <Select
       mode="multiple"
@@ -431,7 +436,7 @@ function useImageAssetOptions(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    (getTrpcClient() as any).contentAsset.options
+    (getTrpcClient() as LooseValue).contentAsset.options
       .query({ type: 'IMAGE' })
       .then((rows: { id: string; caption?: string | null; assetUrl: string }[]) => {
         if (cancelled) return;

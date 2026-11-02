@@ -1,5 +1,6 @@
 import type { ReactNode, CSSProperties } from 'react';
 import type { ButtonType } from 'antd/es/button';
+import type { LooseValue } from '../../../types/api';
 
 /**
  * 字段类型
@@ -53,10 +54,10 @@ export interface DetailFieldConfig {
   urlTarget?: string;
 
   // custom
-  render?: (value: any, entity: any) => ReactNode;
+  render?: (value: LooseValue, entity: LooseValue) => ReactNode;
 
   // conditional
-  showCondition?: (entity: any) => boolean;
+  showCondition?: (entity) => boolean;
 }
 
 /**
@@ -74,7 +75,7 @@ export interface HeaderTagConfig {
   field?: string;
   color?: string;
   text?: string;
-  render?: (entity: any) => ReactNode;
+  render?: (entity) => ReactNode;
 }
 
 /**
@@ -83,7 +84,7 @@ export interface HeaderTagConfig {
 export interface DetailTabConfig {
   key: string;
   label: string;
-  render?: (entity: any) => ReactNode;
+  render?: (entity) => ReactNode;
   component?: ReactNode;
   countField?: string;
 }
@@ -98,7 +99,7 @@ export interface DetailActionConfig {
   type?: ButtonType;
   danger?: boolean;
   permission?: { resource: string; action: string };
-  handler?: (entity: any) => void;
+  handler?: (entity) => void;
   confirm?: string;
 }
 
@@ -132,7 +133,7 @@ export type HeaderType = 'simple' | 'avatar' | 'none';
 /**
  * StandardDetailPage Props
  */
-export interface StandardDetailPageProps<T = any> {
+export interface StandardDetailPageProps<T = LooseValue> {
   resource: string;
 
   // layout
@@ -166,13 +167,13 @@ export interface StandardDetailPageProps<T = any> {
   backLabel?: string;
 
   // card extra
-  cardExtra?: ReactNode | ((entity: any) => ReactNode);
+  cardExtra?: ReactNode | ((entity) => ReactNode);
 
   // permissions
   permissions?: PermissionConfig;
 
   // refine meta
-  meta?: any;
+  meta?: LooseValue;
 
   // custom rendering
   renderHeader?: (entity: T) => ReactNode;

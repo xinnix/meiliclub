@@ -14,6 +14,7 @@ import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
 import { CampaignFormDrawer, type CampaignEditTarget } from '../components/CampaignFormDrawer';
 import { CampaignPrecheckModal } from '../components/CampaignPrecheckModal';
+import type { LooseValue } from '../../../types/api';
 
 /** 群发行（campaign.getMany，含 segment 摘要） */
 interface CampaignRow extends Record<string, unknown> {
@@ -108,7 +109,7 @@ export const CampaignListPage = () => {
   const openEdit = async (record: CampaignRow) => {
     // 编辑需要完整 content（getMany 不带 content，单独拉详情）
     const { getTrpcClient } = await import('../../../shared/trpc/trpcClient');
-    const trpc = getTrpcClient() as any;
+    const trpc = getTrpcClient() as LooseValue;
     const detail = await trpc.campaign.getOne.query({ id: record.id });
     setEditTarget({
       id: detail.id,

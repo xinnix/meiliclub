@@ -49,7 +49,7 @@ export const ProfileModal = ({ visible, onCancel, onSuccess }: ProfileModalProps
 
       message.success('头像更新成功');
       onSuccess();
-    } catch (error: any) {
+    } catch (error) {
       message.error(error.message || '头像更新失败');
     }
   };

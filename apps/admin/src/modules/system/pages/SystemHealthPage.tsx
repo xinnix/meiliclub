@@ -9,6 +9,7 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 interface FieldCheck {
   key: string;
@@ -77,7 +78,7 @@ const InfraItem = ({
 );
 
 export const SystemHealthPage = () => {
-  const trpcClient = useMemo(() => getTrpcClient() as any, []);
+  const trpcClient = useMemo(() => getTrpcClient() as LooseValue, []);
   const [report, setReport] = useState<SystemReport | null>(null);
   const [loading, setLoading] = useState(true);
 

@@ -2,6 +2,7 @@ import { TRPCClientError } from '@trpc/client';
 import { QueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
 import { getTrpcClient } from '../trpc/trpcClient';
+import type { LooseValue } from '../../types/api';
 
 // Create QueryClient for React Query
 export const queryClient = new QueryClient({
@@ -20,7 +21,7 @@ let messageInstance: ReturnType<typeof App.useApp>['message'] | null = null;
  * Set the message instance from the app
  * This should be called once in the root component
  */
-export const setMessageInstance = (message: any) => {
+export const setMessageInstance = (message) => {
   messageInstance = message;
 };
 
@@ -129,8 +130,9 @@ async function handleTRPCError(error: unknown): Promise<boolean> {
     }
 
     // Get error code from different possible locations in tRPC error structure
-    const errorCode = (error.data as any)?.code || (error.data as any)?.httpStatus;
-    const httpStatus = (error.shape as any)?.data?.httpStatus || (error.data as any)?.httpStatus;
+    const errorCode = (error.data as LooseValue)?.code || (error.data as LooseValue)?.httpStatus;
+    const httpStatus =
+      (error.shape as LooseValue)?.data?.httpStatus || (error.data as LooseValue)?.httpStatus;
 
     // Resolve effective status for error handling
     const effectiveStatus =
@@ -213,7 +215,7 @@ export const dataProvider = {
   /**
    * Get a paginated list of records
    */
-  getList: async ({ resource, pagination, filters, sorters, meta }: any) => {
+  getList: async ({ resource, pagination, filters, sorters, meta }: LooseValue) => {
     try {
       // Refine 的 getList 接收的 pagination 格式：{ currentPage, pageSize }
       // 参考：https://refine.dev/docs/data/data-provider/#getlist
@@ -222,7 +224,7 @@ export const dataProvider = {
       // Handle custom methods (like getTree, getManyFiltered)
       if (meta?.method) {
         // Extract filter values for custom methods
-        const filterValues: any = {};
+        const filterValues: LooseValue = {};
         if (filters?.length) {
           for (const filter of filters) {
             if (filter.field && filter.value !== undefined) {
@@ -232,7 +234,7 @@ export const dataProvider = {
         }
 
         // Call custom method with filters
-        const customResult = await (trpcClient as any)[resource][meta.method].query({
+        const customResult = await (trpcClient as LooseValue)[resource][meta.method].query({
           page: currentPage,
           limit: pageSize,
           ...filterValues,
@@ -255,7 +257,7 @@ export const dataProvider = {
       }
 
       // Build where clause from filters
-      const where: any = {};
+      const where: LooseValue = {};
       if (filters?.length) {
         for (const filter of filters) {
           if (filter.field && filter.value !== undefined) {
@@ -283,14 +285,14 @@ export const dataProvider = {
       }
 
       // Build orderBy from sorters
-      let orderBy: any = {};
+      let orderBy: LooseValue = {};
       if (sorters?.length) {
         const sorter = sorters[0];
         orderBy = { [sorter.field]: sorter.order === 'asc' ? 'asc' : 'desc' };
       }
 
       // Call the getMany procedure with unified format
-      const result = await (trpcClient as any)[resource].getMany.query({
+      const result = await (trpcClient as LooseValue)[resource].getMany.query({
         page: currentPage,
         limit: pageSize,
         where,
@@ -312,11 +314,11 @@ export const dataProvider = {
   /**
    * Get a single record by ID
    */
-  getOne: async ({ resource, id, meta }: any) => {
+  getOne: async ({ resource, id, meta }: LooseValue) => {
     try {
       // 支持自定义方法（如 getOneForAdmin）
       if (meta?.method) {
-        const result = await (trpcClient as any)[resource][meta.method].query({
+        const result = await (trpcClient as LooseValue)[resource][meta.method].query({
           id,
           include: meta?.include,
           select: meta?.select,
@@ -324,7 +326,7 @@ export const dataProvider = {
         return { data: result };
       }
 
-      const result = await (trpcClient as any)[resource].getOne.query({
+      const result = await (trpcClient as LooseValue)[resource].getOne.query({
         id,
         include: meta?.include,
         select: meta?.select,
@@ -343,16 +345,16 @@ export const dataProvider = {
    * Input format for createCrudRouter: { data, include?, select? }
    * Note: 401 token refresh is handled at the tRPC client level transparently.
    */
-  create: async ({ resource, variables, meta }: any) => {
+  create: async ({ resource, variables, meta }: LooseValue) => {
     try {
       // Handle special procedures (non-CRUD)
       if (meta?.method) {
-        const result = await (trpcClient as any)[resource][meta.method].mutate(variables);
+        const result = await (trpcClient as LooseValue)[resource][meta.method].mutate(variables);
         return { data: result };
       }
 
       // Standard create with new format
-      const result = await (trpcClient as any)[resource].create.mutate({
+      const result = await (trpcClient as LooseValue)[resource].create.mutate({
         data: variables,
         include: meta?.include,
         select: meta?.select,
@@ -371,11 +373,11 @@ export const dataProvider = {
    * Input format for createCrudRouter: { id, data, include?, select? }
    * Note: 401 token refresh is handled at the tRPC client level transparently.
    */
-  update: async ({ resource, id, variables, meta }: any) => {
+  update: async ({ resource, id, variables, meta }: LooseValue) => {
     try {
       // Handle special procedures (non-CRUD)
       if (meta?.method) {
-        const result = await (trpcClient as any)[resource][meta.method].mutate({
+        const result = await (trpcClient as LooseValue)[resource][meta.method].mutate({
           id,
           ...variables,
         });
@@ -383,7 +385,7 @@ export const dataProvider = {
       }
 
       // Standard update with new format
-      const result = await (trpcClient as any)[resource].update.mutate({
+      const result = await (trpcClient as LooseValue)[resource].update.mutate({
         id,
         data: variables,
         include: meta?.include,
@@ -401,9 +403,9 @@ export const dataProvider = {
    * Delete a single record
    * Note: 401 token refresh is handled at the tRPC client level transparently.
    */
-  deleteOne: async ({ resource, id }: any) => {
+  deleteOne: async ({ resource, id }: LooseValue) => {
     try {
-      const result = await (trpcClient as any)[resource].delete.mutate({ id });
+      const result = await (trpcClient as LooseValue)[resource].delete.mutate({ id });
       return { data: result };
     } catch (error) {
       await handleTRPCError(error);
@@ -415,9 +417,9 @@ export const dataProvider = {
    * Delete multiple records
    * Note: 401 token refresh is handled at the tRPC client level transparently.
    */
-  deleteMany: async ({ resource, ids }: any) => {
+  deleteMany: async ({ resource, ids }: LooseValue) => {
     try {
-      const result = await (trpcClient as any)[resource].deleteMany.mutate({ ids });
+      const result = await (trpcClient as LooseValue)[resource].deleteMany.mutate({ ids });
       return { data: result };
     } catch (error) {
       await handleTRPCError(error);

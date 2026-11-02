@@ -35,6 +35,7 @@ import { ContentTaskForm } from '../components/ContentTaskForm';
 import { ContentTaskOutputDrawer } from '../components/ContentTaskOutputDrawer';
 import type { ContentTaskRecord } from '../components/ContentTaskOutputDrawer';
 import { XhsCardsPreviewModal } from '../components/XhsCardsPreviewModal';
+import type { LooseValue } from '../../../types/api';
 
 const STATUS_META: Record<string, { color: string; hint?: string }> = {
   DRAFT: { color: 'default', hint: '待生成文案' },
@@ -78,7 +79,7 @@ export function ContentTaskListPage() {
     pagination: { pageSize: 100 },
   });
   const employeeNameById = new Map<string, string>(
-    (employeeResult?.data ?? []).map((e: any) => [e.id, e.name]),
+    (employeeResult?.data ?? []).map((e: LooseValue) => [e.id, e.name]),
   );
 
   function refresh() {
@@ -90,10 +91,12 @@ export function ContentTaskListPage() {
     const isCarousel = record.contentType === 'CAROUSEL';
     try {
       if (isCarousel) {
-        await (getTrpcClient() as any).contentTask.generateCarousel.mutate({ id: record.id });
+        await (getTrpcClient() as LooseValue).contentTask.generateCarousel.mutate({
+          id: record.id,
+        });
         message.success('卡片组已生成并通过合规校验，可在「预览卡片」查看与合成图片');
       } else {
-        await (getTrpcClient() as any).contentTask.generateCopy.mutate({ id: record.id });
+        await (getTrpcClient() as LooseValue).contentTask.generateCopy.mutate({ id: record.id });
         message.success('文案已生成并通过合规校验，可「产物与分发」转朋友圈草稿');
       }
     } catch (err) {
@@ -110,7 +113,7 @@ export function ContentTaskListPage() {
     setTopics([]);
     try {
       const result: TopicSuggestion[] = await (
-        getTrpcClient() as any
+        getTrpcClient() as LooseValue
       ).contentTask.generateTopics.mutate({ data: { channel: 'WECOM_MOMENT' } });
       setTopics(result);
       if (result.length === 0) {
@@ -127,7 +130,7 @@ export function ContentTaskListPage() {
   async function handleCreateFromTopic(t: TopicSuggestion, index: number) {
     setCreatingTopicIndex(index);
     try {
-      await (getTrpcClient() as any).contentTask.create.mutate({
+      await (getTrpcClient() as LooseValue).contentTask.create.mutate({
         data: {
           title: t.topic.slice(0, 100),
           channel: 'WECOM_MOMENT',
@@ -187,7 +190,7 @@ export function ContentTaskListPage() {
       ellipsis: true,
       render: (_, record) => {
         const first = record.output?.variants?.[0];
-        const mainTitle = (record.output as any)?.titleOptions?.[0];
+        const mainTitle = (record.output as LooseValue)?.titleOptions?.[0];
         const text = first ?? mainTitle;
         if (text) {
           return <Typography.Text type="secondary">{text.slice(0, 60)}</Typography.Text>;
@@ -283,8 +286,8 @@ export function ContentTaskListPage() {
           const canPreview =
             isCarousel &&
             record.status === 'READY' &&
-            Array.isArray((record.output as any)?.pages) &&
-            ((record.output as any)?.pages?.length ?? 0) > 0;
+            Array.isArray((record.output as LooseValue)?.pages) &&
+            ((record.output as LooseValue)?.pages?.length ?? 0) > 0;
           const canView =
             !isCarousel &&
             ((record.output?.variants?.length ?? 0) > 0 || record.status !== 'DRAFT');

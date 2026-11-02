@@ -25,6 +25,7 @@ import {
   YAxis,
 } from 'recharts';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -71,7 +72,7 @@ interface SendEventRecord {
  */
 export function CopilotAnalyticsPage() {
   const [days, setDays] = useState<RangeDay>(30);
-  const trpc = getTrpcClient() as any;
+  const trpc = getTrpcClient() as LooseValue;
 
   const report = useQuery({
     queryKey: ['copilotAnalytics', days],
@@ -86,7 +87,7 @@ export function CopilotAnalyticsPage() {
 
   const chartData = useMemo(
     () =>
-      (report.data?.trend || []).map((d: any) => ({
+      (report.data?.trend || []).map((d) => ({
         day: d.day.slice(5),
         发送: d.sent,
         复制: d.copied,
@@ -225,7 +226,7 @@ export function CopilotAnalyticsPage() {
         <Card title="按来源细分" style={{ marginTop: 16 }}>
           <Table
             size="small"
-            rowKey={(r: any) => r.source ?? '_none'}
+            rowKey={(r) => r.source ?? '_none'}
             dataSource={report.data?.bySource || []}
             pagination={false}
             columns={[
@@ -249,7 +250,7 @@ export function CopilotAnalyticsPage() {
                 dataIndex: 'strongRate',
                 width: 100,
                 align: 'right',
-                render: (v: number, r: any) =>
+                render: (v: number, r: LooseValue) =>
                   r.source === 'PRODUCT_CARD' || r.source === 'COUPON_CARD' ? (
                     <Tooltip title="卡片只有发送动作，比率恒为 100%，不作评估">
                       <Text type="secondary">—</Text>
@@ -266,7 +267,7 @@ export function CopilotAnalyticsPage() {
         <Card title="AI 话术风格细分（仅 AI 话术来源）" style={{ marginTop: 16 }}>
           <Table
             size="small"
-            rowKey={(r: any) => r.strategy ?? '_none'}
+            rowKey={(r: LooseValue) => r.strategy ?? '_none'}
             dataSource={report.data?.byCopilotStyle || []}
             pagination={false}
             columns={[
@@ -301,7 +302,7 @@ export function CopilotAnalyticsPage() {
               {
                 title: '销售',
                 dataIndex: 'name',
-                render: (v: string, r: any) =>
+                render: (v: string, r: LooseValue) =>
                   v === r.memberUserId ? <Text type="secondary">{v}（未建档）</Text> : v,
               },
               {

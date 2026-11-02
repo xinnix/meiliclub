@@ -24,6 +24,7 @@ const COMPILE_PHASES = [
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { CustomerSegmentSpec } from '@wesale/shared';
 import { formatCondition, GENDER_LABEL } from './conditionFormat';
+import type { LooseValue } from '../../../types/api';
 
 /** 编译结果（服务端 CustomerSegmentCompileOutputSchema 已硬校验） */
 interface CompileResult {
@@ -78,7 +79,7 @@ export function SegmentCompileDrawer({
       editSegment
         ? ({
             name: editSegment.name,
-            spec: editSegment.filterSpec as any,
+            spec: editSegment.filterSpec as LooseValue,
             warnings: [],
             assumptions: [],
           } as CompileResult)
@@ -94,11 +95,11 @@ export function SegmentCompileDrawer({
     setError(null);
     setPreview(null);
     try {
-      const trpc = getTrpcClient() as any;
+      const trpc = getTrpcClient() as LooseValue;
       const res = await trpc.segment.compile.mutate({ naturalQuery: naturalQuery.trim() });
       setResult(res as CompileResult);
       setName((res as CompileResult).name);
-    } catch (e: any) {
+    } catch (e) {
       setError(e?.message ?? 'AI 编译失败，请稍后重试');
     } finally {
       setCompiling(false);
@@ -108,10 +109,14 @@ export function SegmentCompileDrawer({
   const runPreview = async (spec: CustomerSegmentSpec) => {
     setPreviewing(true);
     try {
-      const trpc = getTrpcClient() as any;
-      const res = await trpc.segment.preview.query({ filterSpec: spec as any, page: 1, limit: 5 });
+      const trpc = getTrpcClient() as LooseValue;
+      const res = await trpc.segment.preview.query({
+        filterSpec: spec as LooseValue,
+        page: 1,
+        limit: 5,
+      });
       setPreview({ total: res.total, items: res.items });
-    } catch (e: any) {
+    } catch (e) {
       setError(e?.message ?? '预览失败');
     } finally {
       setPreviewing(false);
@@ -123,7 +128,7 @@ export function SegmentCompileDrawer({
     setSaving(true);
     setError(null);
     try {
-      const trpc = getTrpcClient() as any;
+      const trpc = getTrpcClient() as LooseValue;
       const payload = {
         name: name.trim(),
         naturalQuery: naturalQuery.trim(),
@@ -137,7 +142,7 @@ export function SegmentCompileDrawer({
       message.success(editSegment ? '分群已更新' : '分群已保存');
       onSaved();
       onClose();
-    } catch (e: any) {
+    } catch (e) {
       setError(e?.message ?? '保存失败');
     } finally {
       setSaving(false);

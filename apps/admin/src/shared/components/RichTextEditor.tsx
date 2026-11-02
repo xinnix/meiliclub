@@ -44,7 +44,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
           ],
           handlers: {
             // 自定义图片上传处理
-            image: function (this: any) {
+            image: () => {
               const input = document.createElement('input');
               input.setAttribute('type', 'file');
               input.setAttribute('accept', 'image/*');
@@ -77,13 +77,13 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                   message.success({ content: '图片上传成功', key: 'upload' });
 
                   // 获取光标位置
-                  const range = this.quill.getSelection();
+                  const range = quillInstance.getSelection();
                   const index = range?.index ?? 0;
 
                   // 插入图片 URL
-                  this.quill.insertEmbed(index, 'image', result.url);
-                  this.quill.setSelection(index + 1, 0);
-                } catch (error: any) {
+                  quillInstance.insertEmbed(index, 'image', result.url);
+                  quillInstance.setSelection(index + 1, 0);
+                } catch (error) {
                   message.error({
                     content: error.message || '图片上传失败',
                     key: 'upload',
@@ -116,6 +116,8 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
         onChangeRef.current?.(html === '<p><br></p>' ? '' : html);
       }
     });
+    // 刻意不依赖 value:外部更新经 onChangeRef 桥接,跟随会重建编辑器并重置光标
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- value 刻意不入依赖(经 ref 桥接)
   }, [quill]);
 
   // 外部 value 变化时同步到编辑器

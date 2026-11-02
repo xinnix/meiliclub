@@ -18,6 +18,7 @@
 
 import type { MessageInstance } from 'antd/es/message/interface';
 import { queryClient } from '../dataProvider/dataProvider';
+import type { LooseValue } from '../../types/api';
 
 /**
  * Create standard mutation callbacks with success/error notifications
@@ -36,7 +37,7 @@ export function createMutationCallbacks(
       onSuccessCallback?.();
       query?.refetch();
     },
-    onError: (error: any) => {
+    onError: (error) => {
       console.error(`${actionName}失败:`, error);
       query?.refetch();
     },
@@ -61,7 +62,7 @@ export function createBatchMutationCallbacks(
       clearSelection?.();
       query?.refetch();
     },
-    onError: (error: any) => {
+    onError: (error) => {
       console.error(`${actionName}失败:`, error);
       clearSelection?.();
       query?.refetch();
@@ -90,17 +91,17 @@ export function createOptimisticUpdateCallbacks(
   messageApi?: MessageInstance,
 ) {
   return {
-    onMutate: async (variables: { id?: string; values?: Record<string, any> }) => {
+    onMutate: async (variables: { id?: string; values?: Record<string, LooseValue> }) => {
       await queryClient.cancelQueries({ queryKey: [resource] });
 
       const previousData = queryClient.getQueriesData({ queryKey: [resource] });
 
       if (variables.id && variables.values) {
-        queryClient.setQueriesData({ queryKey: [resource] }, (old: any) => {
+        queryClient.setQueriesData({ queryKey: [resource] }, (old: LooseValue) => {
           if (!old?.data) return old;
           return {
             ...old,
-            data: old.data.map((item: any) =>
+            data: old.data.map((item) =>
               item.id === variables.id ? { ...item, ...variables.values } : item,
             ),
           };
@@ -109,9 +110,9 @@ export function createOptimisticUpdateCallbacks(
 
       return { previousData };
     },
-    onError: (_err: any, _variables: any, context: any) => {
+    onError: (_err: LooseValue, _variables: LooseValue, context: LooseValue) => {
       if (context?.previousData) {
-        context.previousData.forEach(([queryKey, data]: [any, any]) => {
+        context.previousData.forEach(([queryKey, data]: [LooseValue, LooseValue]) => {
           queryClient.setQueryData(queryKey, data);
         });
       }

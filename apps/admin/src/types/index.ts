@@ -1,5 +1,6 @@
 // Define local types
 // Note: AppRouter type has been removed from @wesale/shared to avoid circular dependency
+import type { LooseValue } from './api';
 export interface Todo {
   id: string;
   title: string;
@@ -103,7 +104,7 @@ export interface User {
   lastLoginAt?: string | Date;
   createdAt?: string | Date;
   updatedAt?: string | Date;
-  roles?: any[];
+  roles?: LooseValue[];
   permissions?: string[];
 }
 

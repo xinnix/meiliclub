@@ -11,7 +11,7 @@ import type { FieldDefinition, FormProps } from '../../../../shared/components/S
  */
 export function LiveCodeForm({ form, isEdit }: FormProps) {
   const { result } = useList({ resource: 'employee', pagination: { pageSize: 100 } });
-  const memberOptions = (result?.data ?? []).map((e: any) => ({
+  const memberOptions = (result?.data ?? []).map((e) => ({
     label: e.name,
     value: e.wecomUserid,
   }));

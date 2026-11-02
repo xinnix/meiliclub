@@ -18,6 +18,7 @@ import { useNavigate } from 'react-router-dom';
 import type { ColumnsType } from 'antd/es/table';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { usePhaseHint } from '../../../shared/hooks/usePhaseHint';
+import type { LooseValue } from '../../../types/api';
 
 /** 提交提炼等待的拟人化阶段提示（分析为单请求无阶段信号，前端轮换） */
 const SUBMIT_PHASES = [
@@ -72,7 +73,7 @@ export function StyleBatchCreatePage() {
   const [submitting, setSubmitting] = useState(false);
   const submitPhase = usePhaseHint(submitting, SUBMIT_PHASES);
 
-  const trpcClient = getTrpcClient() as any;
+  const trpcClient = getTrpcClient() as LooseValue;
 
   const goPreview = async () => {
     if (!content.trim()) {
@@ -95,7 +96,7 @@ export function StyleBatchCreatePage() {
       await trpcClient.styleTraining.analyze.mutate({ id: created.id });
       message.success(`已创建批次（${created.pairCount} 对对话），正在提炼…`);
       navigate(`/kf/style/${created.id}`);
-    } catch (e: any) {
+    } catch (e) {
       message.error(`创建失败：${e?.message ?? e}`);
     } finally {
       setSubmitting(false);

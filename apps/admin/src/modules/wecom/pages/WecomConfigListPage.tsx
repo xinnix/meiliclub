@@ -18,6 +18,7 @@ import {
 } from 'antd';
 import { SearchOutlined, PlusOutlined, CopyOutlined } from '@ant-design/icons';
 import { WecomConfigForm } from '../components/WecomConfigForm';
+import type { LooseValue } from '../../../types/api';
 
 const { Text } = Typography;
 
@@ -50,7 +51,7 @@ export const WecomConfigListPage = () => {
     pagination: { currentPage: 1, pageSize: 20, mode: 'server' },
     filters: {
       initial: searchText
-        ? [{ field: 'search', operator: 'contains', value: searchText } as any]
+        ? [{ field: 'search', operator: 'contains', value: searchText } as LooseValue]
         : [],
     },
   });
@@ -83,7 +84,7 @@ export const WecomConfigListPage = () => {
       const values = await form.validateFields();
 
       if (editingRecord) {
-        const updateData: any = { ...values };
+        const updateData: LooseValue = { ...values };
         if (!updateData.encodingAESKey) delete updateData.encodingAESKey;
 
         update(
@@ -94,7 +95,7 @@ export const WecomConfigListPage = () => {
               setIsModalVisible(false);
               tableQuery.refetch();
             },
-            onError: (error: any) => message.error('更新失败: ' + (error.message || '未知错误')),
+            onError: (error) => message.error('更新失败: ' + (error.message || '未知错误')),
           },
         );
       } else {
@@ -106,7 +107,7 @@ export const WecomConfigListPage = () => {
               setIsModalVisible(false);
               tableQuery.refetch();
             },
-            onError: (error: any) => message.error('创建失败: ' + (error.message || '未知错误')),
+            onError: (error) => message.error('创建失败: ' + (error.message || '未知错误')),
           },
         );
       }
@@ -123,7 +124,7 @@ export const WecomConfigListPage = () => {
           message.success('删除成功');
           tableQuery.refetch();
         },
-        onError: (error: any) => message.error('删除失败: ' + (error.message || '未知错误')),
+        onError: (error) => message.error('删除失败: ' + (error.message || '未知错误')),
       },
     );
   };
@@ -157,7 +158,7 @@ export const WecomConfigListPage = () => {
     {
       title: '回调 URL',
       width: 200,
-      render: (_: any, record: WecomConfig) => (
+      render: (_: LooseValue, record: WecomConfig) => (
         <Space size="small">
           <Text style={{ maxWidth: 150, fontSize: 12 }} ellipsis>
             {record.callbackUrl || '需先在平台参数填写公网 API 地址'}
@@ -176,7 +177,7 @@ export const WecomConfigListPage = () => {
       title: '操作',
       width: 150,
       fixed: 'right' as const,
-      render: (_: any, record: WecomConfig) => (
+      render: (_: LooseValue, record: WecomConfig) => (
         <Space size="small">
           <Button size="small" type="link" onClick={() => handleEdit(record)}>
             编辑

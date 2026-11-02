@@ -4,6 +4,7 @@ import { Card, Input, Segmented, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useState } from 'react';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 /**
  * 工具清单（只读内省）：展示各注册表登记的业务工具（boss = 经营洞察 / kf = 客服顾客自助查询）。
@@ -11,18 +12,18 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
  * 非 CRUD 数据页，豁免 StandardListPage（无 resource/增删改语义，与 Dashboard 同类）。
  */
 
-const trpc = getTrpcClient() as any;
+const trpc = getTrpcClient() as LooseValue;
 
 interface ToolRecord {
   name: string;
   label: string;
   description: string;
-  parameters: Record<string, any>;
+  parameters: Record<string, LooseValue>;
 }
 
 /** 从 JSON Schema properties 提取参数摘要行 */
-function paramRows(parameters: Record<string, any>) {
-  const props: Record<string, any> = parameters?.properties ?? {};
+function paramRows(parameters: Record<string, LooseValue>) {
+  const props: Record<string, LooseValue> = parameters?.properties ?? {};
   const required: string[] = parameters?.required ?? [];
   return Object.entries(props).map(([name, schema]) => ({
     name,

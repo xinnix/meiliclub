@@ -5,6 +5,7 @@ import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { PlusOutlined } from '@ant-design/icons';
+import type { LooseValue } from '../../../types/api';
 
 const reasonCodeLabels: Record<string, { text: string; color: string }> = {
   REGISTER_WELCOME: { text: '注册欢迎', color: 'blue' },
@@ -100,7 +101,7 @@ const columns: ColumnType<LedgerRow>[] = [
 ];
 
 export function MemberPointsPage() {
-  const trpcClient = useMemo(() => getTrpcClient() as any, []);
+  const trpcClient = useMemo(() => getTrpcClient() as LooseValue, []);
   const invalidate = useInvalidate();
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [form] = Form.useForm<AdjustFormValues>();
@@ -142,7 +143,7 @@ export function MemberPointsPage() {
       form.resetFields();
       setSummary(null);
       invalidate({ resource: 'points.ledger', invalidates: ['list'] });
-    } catch (error: any) {
+    } catch (error) {
       message.error(error?.message || '调分失败');
     } finally {
       setSubmitting(false);

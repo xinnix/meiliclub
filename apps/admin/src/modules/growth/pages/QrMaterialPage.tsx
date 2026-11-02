@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Button, Card, Form, Input, message, Select, Space, Typography } from 'antd';
 import { DownloadOutlined, QrcodeOutlined } from '@ant-design/icons';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 /**
  * 增长物料：带参小程序码生成（工具页，非 CRUD，豁免 StandardListPage；
@@ -24,7 +25,7 @@ export function QrMaterialPage() {
   const [form] = Form.useForm();
   const [generating, setGenerating] = useState(false);
   const [result, setResult] = useState<GenerateResult | null>(null);
-  const trpcClient = useMemo(() => getTrpcClient() as any, []);
+  const trpcClient = useMemo(() => getTrpcClient() as LooseValue, []);
 
   async function handleGenerate() {
     const values = await form.validateFields();
@@ -33,7 +34,7 @@ export function QrMaterialPage() {
     try {
       const res = await trpcClient.material.generateQr.mutate(values);
       setResult(res as GenerateResult);
-    } catch (error: any) {
+    } catch (error) {
       message.error(error?.message || '生成失败，请检查企微配置');
     } finally {
       setGenerating(false);

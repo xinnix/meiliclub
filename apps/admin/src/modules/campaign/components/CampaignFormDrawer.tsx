@@ -17,6 +17,7 @@ import dayjs from 'dayjs';
 import type { CampaignContent, CampaignMsgType } from '@wesale/shared';
 import { OSSUploader } from '../../../shared/utils/oss-upload';
 import { useTrpcMutation, useTrpcQuery } from '../../../shared/hooks/useTrpcQuery';
+import type { LooseValue } from '../../../types/api';
 
 /** msgType 选项与内容字段条件显隐的 SSOT（与 shared CampaignContentSchema 对齐） */
 const MSG_TYPE_OPTIONS: Array<{ value: CampaignMsgType; label: string }> = [
@@ -40,7 +41,7 @@ interface CampaignFormValues {
   mpPage?: string;
   mpAppid?: string;
   mpPic?: string;
-  scheduledAt?: any;
+  scheduledAt?: LooseValue;
 }
 
 /** 编辑回填目标（草稿/失败/取消可全改；已排期仅元信息） */
@@ -109,7 +110,7 @@ export const CampaignFormDrawer = ({
   const [uploading, setUploading] = useState(false);
 
   // 分群选项（只取未删除分群；数量少不分页）
-  const { data: segmentsData } = useTrpcQuery<any>(
+  const { data: segmentsData } = useTrpcQuery<LooseValue>(
     'segment.getMany',
     { limit: 100, orderBy: { updatedAt: 'desc' } },
     { enabled: open },
@@ -147,14 +148,14 @@ export const CampaignFormDrawer = ({
       onSaved();
       onClose();
     },
-    onError: (err: any) => messageApi.error(err?.message || '保存失败'),
+    onError: (err) => messageApi.error(err?.message || '保存失败'),
   });
 
   const uploadImage = async (file: File, field: keyof CampaignFormValues) => {
     setUploading(true);
     try {
       const res = await OSSUploader.upload(file, 'merchant_gallery');
-      form.setFieldsValue({ [field]: res.url } as any);
+      form.setFieldsValue({ [field]: res.url } as LooseValue);
     } catch {
       messageApi.error('上传失败');
     } finally {
@@ -169,7 +170,9 @@ export const CampaignFormDrawer = ({
       messageApi.error('请完整填写群发内容');
       return;
     }
-    const scheduledAt = values.scheduledAt ? (values.scheduledAt as any).toISOString() : null;
+    const scheduledAt = values.scheduledAt
+      ? (values.scheduledAt as LooseValue).toISOString()
+      : null;
     if (editTarget) {
       saveMutation.mutate({
         id: editTarget.id,

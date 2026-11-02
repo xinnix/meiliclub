@@ -1,5 +1,6 @@
 import { Form, Input, Switch, Select, Space, Tag } from 'antd';
 import { useEffect } from 'react';
+import type { LooseValue } from '../../../types/api';
 
 interface Role {
   id: string;
@@ -10,7 +11,7 @@ interface Role {
 }
 
 interface AdminFormProps {
-  form: any;
+  form: LooseValue;
   isEdit: boolean;
   roles?: Role[];
   currentRoles?: string[]; // 当前管理员的角色 ID 列表（编辑时使用）

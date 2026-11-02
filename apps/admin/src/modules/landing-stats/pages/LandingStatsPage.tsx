@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { useQuery } from '@tanstack/react-query';
+import type { LooseValue } from '../../../types/api';
 
 const { Title, Text } = Typography;
 
@@ -19,7 +20,7 @@ type RangeDay = 7 | 14 | 30;
 export function LandingStatsPage() {
   const [days, setDays] = useState<RangeDay>(7);
   // AppRouter 类型在 monorepo 中暂为 unknown（已知问题），这里通过 any 转发到 tRPC proxy
-  const trpc = getTrpcClient() as any;
+  const trpc = getTrpcClient() as LooseValue;
 
   const overview = useQuery({
     queryKey: ['landingStats', 'overview', days],
@@ -49,7 +50,7 @@ export function LandingStatsPage() {
     overview.isLoading || timeSeries.isLoading || topPaths.isLoading || topSources.isLoading;
 
   const chartData = useMemo(
-    () => (timeSeries.data || []).map((d: any) => ({ date: d.date.slice(5), PV: d.pv, UV: d.uv })),
+    () => (timeSeries.data || []).map((d) => ({ date: d.date.slice(5), PV: d.pv, UV: d.uv })),
     [timeSeries.data],
   );
 

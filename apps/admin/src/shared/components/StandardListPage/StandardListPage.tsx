@@ -33,6 +33,10 @@ import {
 } from '../../utils/mutationCallbacks';
 import { SearchBar } from './SearchBar';
 import type { StandardListPageProps, StatisticConfig } from './types';
+import type { LooseValue } from '../../../types/api';
+
+/** 空数组单例:兜底分支返回稳定引用,避免 data 每次渲染新建 [] 导致依赖它的 effect 反复重跑 */
+const EMPTY_LIST: never[] = [];
 
 /**
  * StandardListPage - 标准列表页面组件
@@ -87,6 +91,12 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     return () => clearTimeout(timer);
   }, [searchValues]);
 
+  // useCallback 依赖的序列化键(每次渲染重算字符串,值稳定 ⇒ 依赖稳定)
+  const searchValuesKey = JSON.stringify(debouncedSearchValues);
+  const filterValuesKey = JSON.stringify(filterValues);
+  const searchFieldsKey = JSON.stringify(searchFields);
+  const filterFieldsKey = JSON.stringify(filterFields);
+
   // 构建 filters
   const buildFilters = useCallback(
     (searchState?: Record<string, string>, filterState?: Record<string, unknown>) => {
@@ -133,12 +143,7 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     },
     // Serialize arrays to stable strings to avoid reference instability
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      JSON.stringify(debouncedSearchValues),
-      JSON.stringify(filterValues),
-      JSON.stringify(searchFields),
-      JSON.stringify(filterFields),
-    ],
+    [searchValuesKey, filterValuesKey, searchFieldsKey, filterFieldsKey],
   );
 
   // useTable Hook
@@ -164,7 +169,7 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
 
   const result = tableQuery.data;
   const query = tableQuery;
-  const data = ((result as Record<string, unknown>)?.data as T[]) || [];
+  const data = ((result as Record<string, unknown>)?.data as T[]) || EMPTY_LIST;
   const total = ((result as Record<string, unknown>)?.total as number) || 0;
 
   // 深链直达编辑：?param=value 命中行同名字段 → 自动打开编辑 Modal（看板「去调优」闭环），随后清参数防重开；
@@ -190,13 +195,15 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     }
     if (data.length === 0) return; // 列表未加载完，等下一轮 effect
     autoOpenedRef.current = true;
-    (getTrpcClient() as any)[resource][`${autoOpenEditParam === 'id' ? 'getOne' : 'getMany'}`]
+    (getTrpcClient() as LooseValue)[resource][
+      `${autoOpenEditParam === 'id' ? 'getOne' : 'getMany'}`
+    ]
       .query(
         autoOpenEditParam === 'id'
           ? { id: value }
           : { where: { [autoOpenEditParam]: value }, pageSize: 1 },
       )
-      .then((res: any) => {
+      .then((res) => {
         const row = autoOpenEditParam === 'id' ? res : (res?.items ?? res?.data)?.[0];
         if (row) {
           openRecord(row);
@@ -209,7 +216,7 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
         searchParams.delete(autoOpenEditParam);
         setSearchParams(searchParams, { replace: true });
       });
-  }, [autoOpenEditParam, searchParams, setSearchParams, data, resource]);
+  }, [autoOpenEditParam, searchParams, setSearchParams, data, resource, form]);
 
   // CRUD mutations
   const { mutate: create } = useCreate();

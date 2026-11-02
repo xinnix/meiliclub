@@ -19,8 +19,9 @@ import { ArrowLeftOutlined } from '@ant-design/icons';
 import { useState, useEffect } from 'react';
 import { PermissionGuard } from '../PermissionGuard';
 import type { StandardDetailPageProps, DetailFieldConfig, DetailTabConfig } from './types';
+import type { LooseValue } from '../../../types/api';
 
-export function StandardDetailPage<T extends Record<string, any> = any>(
+export function StandardDetailPage<T extends Record<string, LooseValue> = LooseValue>(
   props: StandardDetailPageProps<T>,
 ) {
   const {
@@ -69,7 +70,7 @@ export function StandardDetailPage<T extends Record<string, any> = any>(
     if (entity && onLoaded) {
       onLoaded(entity);
     }
-  }, [entity]);
+  }, [entity, onLoaded]);
 
   const handleBack = () => {
     if (backPath) {
@@ -104,9 +105,9 @@ export function StandardDetailPage<T extends Record<string, any> = any>(
     );
   }
 
-  const getFieldValue = (key: string): any => {
+  const getFieldValue = (key: string): LooseValue => {
     const keys = key.split('.');
-    let value: any = entity;
+    let value: LooseValue = entity;
     for (const k of keys) {
       value = value?.[k];
       if (value === undefined) return undefined;

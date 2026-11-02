@@ -1,5 +1,6 @@
 import { Form, Select } from 'antd';
 import { useList } from '@refinedev/core';
+import type { LooseValue } from '../../../types/api';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { AiCopyPanel } from './AiCopyPanel';
@@ -12,12 +13,12 @@ import { AiCopyPanel } from './AiCopyPanel';
  */
 export function MomentDraftForm({ form, isEdit }: FormProps) {
   const { result } = useList({ resource: 'employee', pagination: { pageSize: 100 } });
-  const memberOptions = (result?.data ?? []).map((e: any) => ({
+  const memberOptions = (result?.data ?? []).map((e) => ({
     label: e.name,
     value: e.wecomUserid,
   }));
   const { result: productResult } = useList({ resource: 'product', pagination: { pageSize: 100 } });
-  const productOptions = (productResult?.data ?? []).map((p: any) => ({
+  const productOptions = (productResult?.data ?? []).map((p: LooseValue) => ({
     label: p.name,
     value: p.id,
   }));

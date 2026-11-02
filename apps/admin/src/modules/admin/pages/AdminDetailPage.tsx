@@ -19,6 +19,7 @@ import {
 import { ArrowLeftOutlined, UserOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { trpcClient } from '../../../shared/dataProvider/dataProvider';
+import type { LooseValue } from '../../../types/api';
 
 interface AdminRole {
   id: string;
@@ -66,7 +67,7 @@ export const AdminDetailPage = () => {
   const handleAssignRole = async () => {
     if (!selectedRoleId || !id) return;
     try {
-      await (trpcClient as any).admin.assignRole.mutate({
+      await (trpcClient as LooseValue).admin.assignRole.mutate({
         adminId: id,
         roleId: selectedRoleId,
       });
@@ -74,7 +75,7 @@ export const AdminDetailPage = () => {
       setIsAssignModalVisible(false);
       setSelectedRoleId(undefined);
       adminQuery.refetch();
-    } catch (error: any) {
+    } catch (error) {
       message.error(error.message || '分配失败');
     }
   };
@@ -82,13 +83,13 @@ export const AdminDetailPage = () => {
   const handleRemoveRole = async (roleId: string) => {
     if (!id) return;
     try {
-      await (trpcClient as any).admin.removeRole.mutate({
+      await (trpcClient as LooseValue).admin.removeRole.mutate({
         adminId: id,
         roleId,
       });
       message.success('角色已移除');
       adminQuery.refetch();
-    } catch (error: any) {
+    } catch (error) {
       message.error(error.message || '移除失败');
     }
   };
@@ -107,8 +108,8 @@ export const AdminDetailPage = () => {
     return <Empty description="管理员不存在" />;
   }
 
-  const availableRoles = ((rolesResult as any)?.data || []).filter(
-    (r: any) => !admin.roles.some((ar) => ar.id === r.id),
+  const availableRoles = ((rolesResult as LooseValue)?.data || []).filter(
+    (r) => !admin.roles.some((ar) => ar.id === r.id),
   );
 
   const tabItems = [
@@ -187,7 +188,7 @@ export const AdminDetailPage = () => {
                   {
                     title: '操作',
                     width: 100,
-                    render: (_: any, record: AdminRole) => (
+                    render: (_: LooseValue, record: AdminRole) => (
                       <Popconfirm
                         title="确认移除该角色？"
                         onConfirm={() => handleRemoveRole(record.id)}
@@ -255,7 +256,7 @@ export const AdminDetailPage = () => {
           value={selectedRoleId}
           onChange={setSelectedRoleId}
           style={{ width: '100%' }}
-          options={availableRoles.map((r: any) => ({
+          options={availableRoles.map((r) => ({
             value: r.id,
             label: `${r.name} (${r.slug})`,
           }))}

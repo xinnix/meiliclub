@@ -3,6 +3,7 @@ import { List } from '@refinedev/antd';
 import { Table, Card, Row, Col, Tag, Input, Modal } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { useState } from 'react';
+import type { LooseValue } from '../../../types/api';
 
 interface WecomMessage {
   id: string;
@@ -29,7 +30,7 @@ export const WecomMessageListPage = () => {
       pagination: { currentPage: 1, pageSize: 20, mode: 'server' },
       filters: {
         initial: searchText
-          ? [{ field: 'search', operator: 'contains', value: searchText } as any]
+          ? [{ field: 'search', operator: 'contains', value: searchText } as LooseValue]
           : [],
       },
     },
@@ -100,7 +101,7 @@ export const WecomMessageListPage = () => {
     {
       title: '操作',
       width: 80,
-      render: (_: any, record: WecomMessage) => (
+      render: (_: LooseValue, record: WecomMessage) => (
         <a onClick={() => setContentModal({ open: true, content: record.content || '' })}>
           查看详情
         </a>
