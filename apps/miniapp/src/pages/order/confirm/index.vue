@@ -14,11 +14,13 @@ definePage({
 })
 
 // create：从商品详情发起下单（单商品）；create-cart：从购物车结算（多商品）；
-// pay：KF 卡片/待支付订单直达（orderNo）
+// pay：KF 卡片/门店收银台码/待支付订单直达（orderNo）
 const mode = ref<'create' | 'create-cart' | 'pay'>('create')
 const slug = ref('')
 const orderNo = ref('')
 const fromCartIds = ref<string[]>([])
+// 门店收银台扫码进入（scene=o=<orderNo>），领取/加载失败时给出场景化文案
+const fromScene = ref(false)
 
 const product = ref<MallProduct | null>(null)
 const cartItems = ref<{ cartId: string; product: MallProduct; quantity: number }[]>([])
@@ -41,7 +43,16 @@ const totalFen = computed(() => {
 })
 
 onLoad((options: any) => {
-  if (options?.orderNo) {
+  // 收银台小程序码扫码进入：scene 为 URL 编码的 query string（微信文档要求先 decode）
+  if (options?.scene) {
+    const scene = decodeURIComponent(String(options.scene))
+    const matched = scene.match(/(?:^|&)o=([A-Za-z0-9]+)/)
+    if (matched) {
+      mode.value = 'pay'
+      orderNo.value = matched[1]
+      fromScene.value = true
+    }
+  } else if (options?.orderNo) {
     mode.value = 'pay'
     orderNo.value = options.orderNo
   } else if (options?.cart) {
@@ -115,14 +126,23 @@ async function init() {
       addresses.value = addressRes.data || []
       selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
     } else {
-      // KF 卡片落地：无主单先领取（幂等），再查单
+      // KF 卡片/收银台码落地：无主单先领取（幂等），再查单
       try {
         await mallApi.claimOrder(orderNo.value)
       } catch {
         // 非无主单/已领取时忽略，查单阶段做归属与状态校验
       }
-      const orderRes = await mallApi.getOrder(orderNo.value)
-      order.value = orderRes.data
+      try {
+        const orderRes = await mallApi.getOrder(orderNo.value)
+        order.value = orderRes.data
+      } catch (error: any) {
+        // 扫码场景特化文案：码对应的单多半已被领取/超时关单
+        if (fromScene.value) {
+          errorMsg.value = '订单已失效，请联系店员重新开单'
+        } else {
+          throw error
+        }
+      }
     }
   } catch (error: any) {
     errorMsg.value = error?.message || '订单加载失败'
@@ -327,6 +347,15 @@ function goOrders() {
               :class="order.status === 'PENDING' ? 'text-primary' : 'text-on-surface-variant'"
             >
               {{ ORDER_STATUS_TEXT[order.status] }}
+            </text>
+          </view>
+          <!-- 门店收银台单：到店自提卡（无地址快照，地址块自然隐藏） -->
+          <view v-if="order.source === 'STORE' && order.store" class="mt-1">
+            <text class="block text-sm text-primary font-bold">
+              到店自提 · {{ order.store.name }}
+            </text>
+            <text v-if="order.store.address" class="block text-sm text-on-surface-variant">
+              {{ order.store.address }}
             </text>
           </view>
           <!-- 多商品明细；存量单（无 items）回落单商品渲染 -->

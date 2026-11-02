@@ -66,6 +66,7 @@ export type OrderSource =
   | 'ADMIN_MANUAL'
   | 'POINTS_REDEEM'
   | 'COUPON_REDEEM'
+  | 'STORE'
 
 export interface MallOrderItem {
   id: string
@@ -81,6 +82,7 @@ export interface MallOrder {
   orderNo: string
   status: OrderStatus
   source?: OrderSource
+  store?: { id: string; name: string; address?: string | null } | null
   quantity: number
   unitPriceFen: number
   totalAmountFen: number

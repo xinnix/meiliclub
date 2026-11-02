@@ -168,6 +168,7 @@ function openDetail(order: MallOrder) {
               {{ displayName(order) }}
             </text>
             <text v-if="order.source === 'POINTS_REDEEM'" class="redeem-badge"> 积分兑换 </text>
+            <text v-if="order.source === 'STORE'" class="redeem-badge"> 门店消费 </text>
             <text class="mt-1 block text-xs text-on-surface-variant">
               数量 ×{{ order.quantity }}
             </text>

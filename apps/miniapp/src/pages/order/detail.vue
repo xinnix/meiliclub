@@ -58,6 +58,7 @@ const SOURCE_TEXT: Record<string, string> = {
   ADMIN_MANUAL: '后台代下单',
   POINTS_REDEEM: '积分兑换',
   COUPON_REDEEM: '兑换卡兑换',
+  STORE: '门店消费',
 }
 
 function statusHint(o: MallOrder) {
