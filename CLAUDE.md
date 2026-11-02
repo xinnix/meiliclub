@@ -52,7 +52,8 @@ pnpm dev                        # 启动全部服务（API + Admin + Miniapp）
 /start-backend                  # 启动后端 API（localhost:3000）
 /start-frontend                 # 启动管理后台（localhost:5173）
 /start-mini                     # 启动小程序 H5
-/start-all                      # 同时启动三个服务
+/start-sidebar                  # 启动企微侧边栏（localhost:5180）
+/start-all                      # 同时启动全部服务
 
 # 代码质量
 /type-check                     # TypeScript 类型检查
