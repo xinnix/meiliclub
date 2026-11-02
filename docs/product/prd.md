@@ -15,6 +15,7 @@
 | **v2.1** | **2026-09-24** | **愿景对齐**：纳入 vision.md 方向层，新增 V2 演进方向（授权/记忆/意图/Agent）与 MVP 缺口对照                                                     | **本文件**                           |
 | **v2.2** | **2026-10-14** | **概念模型对齐**：交叉引用 vision §4 四层概念模型（触达/认知/执行/底座）与 §4.3 演进次序；澄清客服/Copilot/画像/任务为场景·视图·载体而非并列实体 | **本文件**                           |
 | **v2.3** | **2026-10-23** | **计划性群发解禁**：F11「自然语言客户分群 + 计划性群发」立项（收敛形态：任务创建 ≠ 消息发送，成员企微客户端确认后才触达）；P1 口径细化           | **本文件**                           |
+| **v2.4** | **2026-11-02** | **线下能力补齐**：F12「门店与收银台」（扫码领单支付，P4 不变）立项并落地；数据看板拆分（经营看板 /opsboard 运营看板，受众分离）                  | **本文件**                           |
 
 ---
 
@@ -52,6 +53,8 @@
            复购留存
 ```
 
+> 线下入口（F12，2026-11-02）：门店收银台开单 → 客户扫码领取 → 小程序 JSAPI 支付 → 到店交付。**不走 KF 漏斗**（无咨询/好友前置），订单直接挂 `source=STORE` 进入会员/积分/营收体系；身份强绑定（userId 100%），复购口径按 contactId ∪ userId 归并（见 F12）。
+
 ### 1.4 产品原则
 
 | #   | 原则             | 说明                                                                                                                                                                                                                                                                                                                                |
@@ -79,18 +82,20 @@
 
 ### 2.1 In-Scope（V1 范围，标注所属阶段）
 
-| #   | 范围                                                                                                                 | 阶段                                    |
-| --- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| 1   | 微信客服 AI 全自动接待 + AI 建单发小程序卡片逼单                                                                     | Phase 1（已运行/进行中）                |
-| 2   | 自动引导加企微成员（二维码方案 + 归因回调）                                                                          | Phase 2 M1                              |
-| 3   | 企微原生侧边栏 Copilot：OAuth2 身份、画像聚合、意图识别、三策略流式生成、一键复制                                    | Phase 2 M1-M2                           |
-| 4   | 知识库 RAG（pgvector + 关键词双轨）+ Persona/欢迎语配置 DB 化                                                        | Phase 2 M3                              |
-| 5   | 动态兑换卡/优惠券链接生成（绑定 contactId 的一次性链接）                                                             | Phase 2 M4                              |
-| 6   | 小程序会员终端：积分查询、订单核销入账、积分/积分+微额支付兑换、成功页企微获客按钮                                   | Phase 2.5 M5                            |
-| 7   | 生命周期任务引擎：Offset 规则调度 + 侧边栏待办置顶 + AI 跟进话术                                                     | Phase 2.5 M6                            |
-| 8   | RAG 知识库导入（JSON/Markdown 格式）                                                                                 | Phase 2 M3                              |
-| 9   | 企微活码获客：admin 生成/管理「联系我」活码（state 渠道参数 + 自动标签 + 归因），投放物料扫码添加好友                | Phase 2 M1                              |
-| 10  | AI 内容助手：素材库 + 内容任务 + 文案/图片物料生产，经企微朋友圈人工确认分发；公域平台产出可导出物料包（不自动发布） | AI 内容助手线（计划外轨道，2026-10-19） |
+| #   | 范围                                                                                                                        | 阶段                                    |
+| --- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| 1   | 微信客服 AI 全自动接待 + AI 建单发小程序卡片逼单                                                                            | Phase 1（已运行/进行中）                |
+| 2   | 自动引导加企微成员（二维码方案 + 归因回调）                                                                                 | Phase 2 M1                              |
+| 3   | 企微原生侧边栏 Copilot：OAuth2 身份、画像聚合、意图识别、三策略流式生成、一键复制                                           | Phase 2 M1-M2                           |
+| 4   | 知识库 RAG（pgvector + 关键词双轨）+ Persona/欢迎语配置 DB 化                                                               | Phase 2 M3                              |
+| 5   | 动态兑换卡/优惠券链接生成（绑定 contactId 的一次性链接）                                                                    | Phase 2 M4                              |
+| 6   | 小程序会员终端：积分查询、订单核销入账、积分/积分+微额支付兑换、成功页企微获客按钮                                          | Phase 2.5 M5                            |
+| 7   | 生命周期任务引擎：Offset 规则调度 + 侧边栏待办置顶 + AI 跟进话术                                                            | Phase 2.5 M6                            |
+| 8   | RAG 知识库导入（JSON/Markdown 格式）                                                                                        | Phase 2 M3                              |
+| 9   | 企微活码获客：admin 生成/管理「联系我」活码（state 渠道参数 + 自动标签 + 归因），投放物料扫码添加好友                       | Phase 2 M1                              |
+| 10  | AI 内容助手：素材库 + 内容任务 + 文案/图片物料生产，经企微朋友圈人工确认分发；公域平台产出可导出物料包（不自动发布）        | AI 内容助手线（计划外轨道，2026-10-19） |
+| 11  | 门店收银台：多门店实体 + 收银台开单出小程序码 + 客户扫码领取 JSAPI 支付 + 到店自提交付确认（微信发货上报 logistics_type=4） | F12（2026-11-02 落地）                  |
+| 12  | 数据看板拆分：/insight 经营看板（老板看结果）+ /opsboard 运营看板（运营看效率）+ /dashboard 瘦身为待办执行视角              | F12（2026-11-02 落地）                  |
 
 ### 2.2 Out-of-Scope（严格排除）
 
@@ -384,6 +389,29 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 ---
 
+### F12 门店与收银台 + 数据看板拆分（2026-11-02 拍板立项并落地）
+
+**描述**：补齐线下交易能力与看板受众分离。**F12.1 门店收银台**：多门店实体（`Store`）+ 收银台开单（admin `/pos`，选门店+商品）→ 生成小程序码（scene=`o=<orderNo>`）→ 客户扫码领取无主单（claimOrder 条件更新防并发）→ 小程序 JSAPI 支付 → 店员确认交付（CAS PAID→COMPLETED + 微信发货上报 logistics_type=4 自提）。**F12.2 看板拆分**：`/insight` 经营看板（老板看结果：营收/公域 GMV/订单/客单价/复购/门店维度）+ `/opsboard` 运营看板（运营看效率：采纳率北极星/AI 用量成本/执行审计/待办积压）+ `/dashboard` 瘦身为待办执行视角；营收口径单源 `REVENUE_ORDER_SOURCES`（shared）。
+
+**关键行为**：
+
+- **P4 原则不变声明**：收银台只是「开单工具」而非收款通道——收款仍走小程序 JSAPI（唯一收款路径），收银台不经手资金、不落商家收款码；到店场景复用 claimOrder 无主单领取模式
+- **身份强绑定**：门店单必须经小程序领取才完成支付，userId 100% 绑定；积分/会员等级/画像更新自动生效（markPaidByOrderNo 零改动）；不做 contactId 为空时按 userId 反查 Contact 回填 paidAmountFen（企微侧画像口径不强行归并，OneID 仅空写精神）
+- **营收口径单源**：shared `REVENUE_ORDER_SOURCES = ['KF_SESSION','MINIAPP','ADMIN_MANUAL','STORE']`（含门店单、排除 0 元兑换单）；boss 工具/工作台/经营看板三方同源；门店营收进总营收但**不进 KF 漏斗**（漏斗是线上链路语义）
+- **复购口径拆分**：经营看板复购 = 窗口期 contactId ∪ userId 任一主体 ≥2 单（归并线下会员，STORE 单有 userId 无 contactId）；工作台/boss 工具复购口径（仅 contactId）不动，避免历史口径漂移——两处口径差异在此声明
+- **公域 GMV 防双计**：ExternalOrder 已核销金额独立 KPI 展示，不并入私域营收曲线；总 GMV = 私域营收 + 公域已核销
+- **微信发货合规**：STORE 单 confirmDelivery 后以 logistics_type=4（用户自提）补上报（tracking_no=订单号），失败落 `wechatShippingError` 面板可见；不补报则微信侧永久「待发货」→ 投诉退款风险
+- **订单超时**：expirePlainOrders 白名单含 STORE（2h 未领取/未支付自动关单）
+- **权限**：`store:read/create/update/delete`（门店 CRUD）、`pos:operate`（收银台单钥匙）、`insight:read`（经营看板）、`opsboard:read`（运营看板，持有者可见 LLM 成本——设计如此）；`order.getStats`/`externalOrder.getStats` **不激活**（口径不一致防双口径打架）
+
+**范围外（本期不做）**：店员子账号 / 门店级权限（数据按门店行级隔离）/ 门店库存 / SKU 管理 / Native 支付 / 付款码 / 「已收款登记」模式 / COMPLETED 门店单系统内退款（沿用线下人工处理）
+
+**验收**：门店管理 CRUD；收银台开单出码 → 扫码领取 → 支付成功侧边栏实时感知 → 确认交付落 COMPLETED + 自提上报；经营看板 KPI/趋势/排行/门店分解与 boss 工具同口径；权限裁剪（无 insight:read 菜单不可见）
+
+**约束来源**：PRD §1.4 P4（JSAPI 唯一收款路径不破）；vision §1 红线（扫码是用户主动行为，无新触达通道）；微信发货信息管理合规要求
+
+---
+
 ## 五、数据模型（目标态）
 
 ### 复用（已存在）
@@ -402,11 +430,12 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 | `Setting`                          | 新增     | 店铺名/logo/欢迎语/Persona prompt 模板（KV 或单行 JSONB）                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `LiveCode`                         | 新增     | 活码：name / state 短码 / contactWayConfigId / qrUrl / memberUserids / autoTags Jsonb / status                                                                                                                                                                                                                                                                                                                                                                                        |
 | 兑换订单                           | ✅ 已定  | 复用 Order：`POINTS_REDEEM`（09-21）/ `COUPON_REDEEM`（09-23）+ `CouponTemplate`/`Coupon`（兑换卡，09-23）                                                                                                                                                                                                                                                                                                                                                                            |
-| 枚举扩展                           | 变更     | `IntentLevel` 对齐 F4.3 意图分类；`OrderSource` 已扩展 `COUPON_REDEEM`                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 枚举扩展                           | 变更     | `IntentLevel` 对齐 F4.3 意图分类；`OrderSource` 已扩展 `COUPON_REDEEM`（09-23）、`STORE`（11-02，F12）；营收口径单源 `REVENUE_ORDER_SOURCES`（shared）                                                                                                                                                                                                                                                                                                                                |
 | `AgentPipeline`                    | 新增     | 接待管线（2026-10-10）：sceneKey unique（v1 仅 kf_reception）/ steps Json（shared `KfPipelineDocSchema` 封闭步骤集+结构不变式）/ version 乐观锁 / enabled；管线=流程结构，与 AgentProfile（LLM 身份/人设）经 sceneKey 正交关联                                                                                                                                                                                                                                                        |
 | `ContentAsset`                     | 新增     | 素材库（F10，2026-10-19 立项）：type（IMAGE/VIDEO/DOC）/ source（UPLOAD/GENERATED/PRODUCT）/ url（相对路径，须入 `FILE_URL_FIELDS` 白名单）/ mimeType / size / caption / ownerType+ownerId / status；`KnowledgeNode.assetIds String[]` 反向引用（消费点 = admin 关联 + `formatForPrompt` 附「关联素材」行）                                                                                                                                                                           |
 | `ContentTask`                      | 新增     | 内容生产作业（F10）：channel（WECOM_MOMENT/XIAOHONGSHU/DOUYIN/GENERIC）/ contentType（COPY/CAROUSEL/SCRIPT）/ status（DRAFT→GENERATING→READY→DISTRIBUTING→DISTRIBUTED/EXPORTED/FAILED）/ brief / output Json / assetIds / generatedAssetIds / assigneeId / sourceType+sourceId（幂等键）/ publishRef Json；与 `CopilotTask` 同层不同维度（客户维度 vs 内容维度），不合并；+`styleTemplateId String?` +`styleSnapshot Json?`（2026-10-22，风格模板快照）                               |
 | `ContentStyleTemplate`             | 新增     | 风格模板（F10，2026-10-22）：name / slug @unique（出厂寻址，运营模板 NULL）/ description / visualTheme String（程序枚举：CLASSIC_BLUE/WARM_MAGAZINE/DARK_CONTRAST，加主题不迁移 DB）/ textConfig Json（tone/audience/lengthPolicy/emojiDensity/structurePreference/bannedElements 六字段，shared 双 schema 入严出宽）/ previewAssetUrl（`FILE_URL_FIELDS` 白名单）/ status（ACTIVE/ARCHIVED）/ isBuiltin / 软删审计；CSS 本体与主题注册表留 admin `xhsCardsTemplate.ts`（唯一消费端） |
+| `Store`                            | 新增     | 门店实体（F12，2026-11-02）：name / code @unique / address（小程序「到店自提」展示）/ phone / status（ACTIVE/INACTIVE）/ sort / remark / createdById / 软删；Order 挂 `storeId`（SetNull）+ `OrderSource` 追加 `STORE`。软删对齐商品/礼品惯例                                                                                                                                                                                                                                         |
 | **V2 实体（vision 对齐，未实现）** | 规划     | `Consent`（授权 scope/撤回）、`Event`（统一事件流，✅ 2026-10-14）、~~`Memory`（✅ 2026-10-18 已落地 `ContactMemory`，见「愿景对齐」表）~~、`IntentRecord`（长期意图+证据+有效期）、`AgentRun`（编排审计，✅ 2026-10-12）——实体定义详见 `docs/dev/system-spec.md`（承接 vision §4.2 术语表 / §6）                                                                                                                                                                                     |
 
 > PRD v1.0 草图中的 `tenant_id` 不建（P3）。所有枚举遵循 `infra/database/CLAUDE.md` 规范（Prisma enum + `/enum-sync`）。
