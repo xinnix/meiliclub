@@ -35,7 +35,7 @@ export default function PersonaSection() {
             <span className="whitespace-nowrap">关系有记忆，</span>
             <span className="whitespace-nowrap">生意有答案。</span>
           </h2>
-          <p className="text-base leading-relaxed text-ink-muted">店开起来之后的事，交给如故。</p>
+          <p className="text-base leading-relaxed text-ink-soft">店开起来之后的事，交给如故。</p>
         </Reveal>
 
         {/* 三张角色卡 */}
@@ -49,9 +49,9 @@ export default function PersonaSection() {
                 {p.role}
               </span>
               <h3 className="mt-4 text-xl font-medium leading-snug text-ink">{p.claim}</h3>
-              <p className="mt-3 mb-6 text-sm leading-relaxed text-ink-muted">{p.body}</p>
+              <p className="mt-3 mb-6 text-sm leading-relaxed text-ink-soft">{p.body}</p>
               <p className="mt-auto flex min-h-[3.5rem] items-start gap-2 border-t border-canvas-border pt-4 text-xs leading-relaxed text-ink-muted">
-                <span className="shrink-0 rounded-full bg-canvas-deep px-2.5 py-0.5 font-mono text-[11px] tracking-wider">
+                <span className="shrink-0 rounded-full bg-canvas-deep px-2.5 py-0.5 font-mono text-xs tracking-wider">
                   过去
                 </span>
                 <span>{p.past}</span>

@@ -16,7 +16,7 @@ export default function ScenarioExplorer() {
       {/* 行业 Tab：sticky，长页面就地切换 */}
       <div className="sticky top-20 z-30 border-b border-canvas-border bg-canvas/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-6 py-3 lg:px-12">
-          <span className="mr-1 font-mono text-[11px] uppercase tracking-widest text-ink-muted">
+          <span className="mr-1 font-mono text-xs uppercase tracking-widest text-ink-muted">
             选行业
           </span>
           {SCENARIO_PACKS.map((p) => (
@@ -56,15 +56,15 @@ export default function ScenarioExplorer() {
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {/* 老私域 */}
               <div className="rounded-xl border border-canvas-border bg-canvas-deep p-6">
-                <span className="font-mono text-[11px] uppercase tracking-widest text-ink-muted">
+                <span className="font-mono text-xs uppercase tracking-widest text-ink-muted">
                   老私域怎么做
                 </span>
-                <p className="mt-3 text-sm leading-relaxed text-ink-muted">{s.oldWay}</p>
+                <p className="mt-3 text-sm leading-relaxed text-ink-soft">{s.oldWay}</p>
               </div>
 
               {/* 新系统 */}
               <div className="shadow-card rounded-xl border border-canvas-border bg-canvas-card p-6">
-                <span className="font-mono text-[11px] uppercase tracking-widest text-accent">
+                <span className="font-mono text-xs uppercase tracking-widest text-accent">
                   新系统怎么做
                 </span>
                 <ul className="mt-3 flex flex-col gap-2.5">
@@ -116,7 +116,7 @@ export default function ScenarioExplorer() {
               </tbody>
             </table>
           </div>
-          <p className="mt-6 text-sm leading-relaxed text-ink-muted sm:text-base">{pack.closing}</p>
+          <p className="mt-6 text-sm leading-relaxed text-ink-soft sm:text-base">{pack.closing}</p>
         </div>
       </section>
     </>

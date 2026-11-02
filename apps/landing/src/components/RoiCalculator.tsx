@@ -82,7 +82,7 @@ function LedgerRow({
       </div>
       <div aria-hidden className="mt-2 flex items-center gap-3">
         <span className="flex-1 border-b border-dashed border-ink/20" />
-        <span className="font-mono text-[11px] text-ink-muted">{note}</span>
+        <span className="font-mono text-xs text-ink-muted">{note}</span>
       </div>
     </div>
   );
@@ -111,7 +111,7 @@ export default function RoiCalculator() {
         </span>
         <h3 className="mt-2 text-2xl font-semibold text-ink">把你的账，代入进去。</h3>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="mr-1 font-mono text-[11px] uppercase tracking-widest text-ink-muted">
+          <span className="mr-1 font-mono text-xs uppercase tracking-widest text-ink-muted">
             选行业
           </span>
           {INDUSTRIES.map((p) => (
@@ -144,7 +144,7 @@ export default function RoiCalculator() {
               key={p.pain}
               className="rounded-xl border border-canvas-border bg-canvas-deep/50 p-4"
             >
-              <span className="font-mono text-[10px] font-semibold text-accent">
+              <span className="font-mono text-xs font-semibold text-accent">
                 {String(i + 1).padStart(2, '0')}
               </span>
               <p className="mt-1.5 text-sm font-medium leading-snug text-ink">{p.pain}</p>
@@ -152,7 +152,7 @@ export default function RoiCalculator() {
             </div>
           ))}
         </div>
-        <p className="mt-4 font-mono text-[11px] leading-relaxed text-ink-muted">
+        <p className="mt-4 font-mono text-xs leading-relaxed text-ink-muted">
           {industry.note}
           已代入下方测算；你的店不同，拖动滑杆即可。
         </p>

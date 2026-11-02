@@ -12,17 +12,15 @@ const FOOTER_PAGE_NAV = [
   { href: '/solutions', label: '行业方案' },
   { href: '/articles', label: '思考', accent: true },
   { href: '/decks/remo-product-deck.pdf', label: '产品讲解 PDF' },
+  { href: '/#experience', label: '在线咨询', accent: true },
 ];
 
-const FOOTER_LEGAL_NAV = [
-  { href: '#', label: '服务协议' },
-  { href: '#', label: '隐私权承诺' },
-];
+/** 法务链接在协议页上线前不露出（死链比缺失更伤合规叙事） */
 
 export default function Footer() {
   return (
     <footer className="w-full border-t border-canvas-border bg-canvas-deep">
-      <div className="mx-auto max-w-7xl px-6 py-16 lg:px-12">
+      <div className="mx-auto max-w-7xl px-6 py-16 pb-28 md:pb-16 lg:px-12">
         <div className="flex flex-col items-start justify-between gap-8 border-b border-canvas-border pb-10 md:flex-row md:items-center">
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
@@ -34,7 +32,7 @@ export default function Footer() {
             <p className="text-xs text-ink-muted sm:text-sm">
               记住每一个具体的你 — 让私域回归人与人之间朴素而真实的共鸣
             </p>
-            <p className="font-mono text-[11px] tracking-wider text-ink-muted">
+            <p className="font-mono text-xs tracking-wider text-ink-muted">
               Remo，取自 <span className="text-accent">Re</span>·memory ——
               再次记起；如同故人重逢，一切如故。
             </p>
@@ -58,12 +56,6 @@ export default function Footer() {
                   item.accent ? 'font-medium text-accent' : ''
                 }`}
               >
-                {item.label}
-              </a>
-            ))}
-            <span aria-hidden className="mx-1 h-3 w-px bg-canvas-border" />
-            {FOOTER_LEGAL_NAV.map((item) => (
-              <a key={item.label} href={item.href} className="transition-colors hover:text-accent">
                 {item.label}
               </a>
             ))}

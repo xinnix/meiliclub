@@ -75,7 +75,7 @@ export default function ArticlesIndexPage() {
                 <h2 className="mt-4 text-2xl font-semibold leading-snug text-ink transition-colors group-hover:text-accent sm:text-3xl">
                   {featured.title}
                 </h2>
-                <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-muted sm:text-base">
+                <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-soft sm:text-base">
                   {featured.tldr}
                 </p>
                 <span className="mt-6 inline-flex items-center gap-2 font-mono text-sm text-accent">
@@ -123,7 +123,7 @@ export default function ArticlesIndexPage() {
                             <h3 className="text-lg font-medium leading-snug text-ink transition-colors group-hover:text-accent sm:text-xl">
                               {a.title}
                             </h3>
-                            <p className="mt-1.5 text-sm leading-relaxed text-ink-muted line-clamp-2">
+                            <p className="mt-1.5 text-sm leading-relaxed text-ink-soft line-clamp-2">
                               {a.tldr}
                             </p>
                           </div>

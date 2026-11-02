@@ -52,7 +52,7 @@ export default function AssuranceSection() {
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             换一把尺子，守一条底线。
           </h2>
-          <p className="text-base leading-relaxed text-ink-muted">
+          <p className="text-base leading-relaxed text-ink-soft">
             旧的标尺只贪恋打扰的频次；新的度量关切关系的质量，而能力越强，边界越须清澈。
           </p>
         </Reveal>
@@ -61,7 +61,7 @@ export default function AssuranceSection() {
           {/* 左：度量之尺 */}
           <Reveal className="flex flex-col">
             <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-              <span className="font-mono text-[11px] uppercase tracking-wider">渐行渐远</span>
+              <span className="font-mono text-xs uppercase tracking-wider">渐行渐远</span>
               {OLD_METRICS.map((m) => (
                 <span key={m} className="rounded bg-white px-2 py-0.5 line-through">
                   {m}
@@ -78,7 +78,7 @@ export default function AssuranceSection() {
                     {String(i + 1).padStart(2, '0')}
                   </span>
                   <span className="w-36 shrink-0 text-sm font-medium text-ink">{m.name}</span>
-                  <span className="text-xs leading-relaxed text-ink-muted sm:text-sm">
+                  <span className="text-xs leading-relaxed text-ink-soft sm:text-sm">
                     {m.gloss}
                   </span>
                 </li>
@@ -98,7 +98,7 @@ export default function AssuranceSection() {
                 </div>
                 <div>
                   <h3 className="text-sm font-medium text-ink">{c.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">{c.desc}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-soft">{c.desc}</p>
                 </div>
               </div>
             ))}
@@ -113,7 +113,7 @@ export default function AssuranceSection() {
               「没有授权，就没有长期记忆；没有长期记忆，就没有真正的私域。」
             </p>
           </div>
-          <span className="shrink-0 font-mono text-[11px] uppercase tracking-widest text-canvas/70">
+          <span className="shrink-0 font-mono text-xs uppercase tracking-widest text-canvas/70">
             我们不做更高效的骚扰
           </span>
         </Reveal>

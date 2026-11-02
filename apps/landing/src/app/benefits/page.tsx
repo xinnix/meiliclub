@@ -132,7 +132,7 @@ export default function BenefitsPage() {
               </span>
             </summary>
             <div className="border-t border-canvas-border px-6 py-5 sm:px-8">
-              <ol className="flex list-decimal flex-col gap-3 pl-5 text-sm leading-relaxed text-ink-muted">
+              <ol className="flex list-decimal flex-col gap-3 pl-5 text-sm leading-relaxed text-ink-soft">
                 <li>
                   用后所需客服 = 咨询量 × 40% ÷
                   1500。假设十次咨询里六次是查订单、问用法这类标准问题，AI 直接承接；1500

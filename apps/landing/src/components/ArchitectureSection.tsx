@@ -39,7 +39,7 @@ export default function ArchitectureSection() {
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             三端一体，中间层把它们变成系统。
           </h2>
-          <p className="text-base leading-relaxed text-ink-muted">
+          <p className="text-base leading-relaxed text-ink-soft">
             没有中间层，三块只是工具；有了中间层，才是系统。
           </p>
         </Reveal>
@@ -106,7 +106,7 @@ export default function ArchitectureSection() {
           </p>
         </Reveal>
 
-        {/* 产品实景（Tab 切换三个模块） */}
+        {/* 产品实景（Tab 切换四个模块） */}
         <div className="mt-16 border-t border-canvas-border pt-14">
           <Reveal>
             <div className="mb-2 flex items-baseline gap-3">
@@ -115,8 +115,8 @@ export default function ArchitectureSection() {
               </span>
               <h3 className="text-2xl font-semibold text-ink">从一次温和咨询，到一段长久陪伴。</h3>
             </div>
-            <p className="mb-6 text-sm leading-relaxed text-ink-muted sm:text-base">
-              切换查看三个模块如何协同——它们守护着同一个温存的顾客记忆档案。
+            <p className="mb-6 text-sm leading-relaxed text-ink-soft sm:text-base">
+              切换查看四个模块如何协同——它们守护着同一个温存的顾客记忆档案。
             </p>
           </Reveal>
 

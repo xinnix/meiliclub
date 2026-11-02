@@ -20,7 +20,7 @@ const KF_STEPS = [
   { no: '02', title: '意图识别', note: '读懂真实顾虑与心愿' },
   { no: '03', title: '自动建单', note: '匹配最恰当的权益礼遇' },
   { no: '04', title: '发小程序卡', note: '不打扰的高雅卡片界面' },
-  { no: '05', title: '轻盈直付', note: '微信支付无缝收银闭环' },
+  { no: '05', title: '顾客自主直付', note: '微信支付无缝收银闭环' },
   { no: '06', title: '全链流转', note: '长久档案沉淀与回馈' },
 ];
 
@@ -63,7 +63,7 @@ function KfPanel() {
 
         <div>
           <span className="mb-3 block font-mono text-xs uppercase tracking-wider text-ink-muted">
-            从进线到支付，全链路无人值守
+            进线接待无人值守 · 主动触达一律由人确认
           </span>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {KF_STEPS.map((step) => (
@@ -73,7 +73,7 @@ function KfPanel() {
               >
                 <span className="font-mono text-xs font-semibold text-accent">{step.no}</span>
                 <span className="text-sm font-medium text-ink">{step.title}</span>
-                <span className="text-[11px] text-ink-muted">{step.note}</span>
+                <span className="text-xs text-ink-muted">{step.note}</span>
               </div>
             ))}
           </div>
@@ -110,15 +110,15 @@ function KfPanel() {
             {KB_REFS.map((ref) => (
               <span
                 key={ref.no}
-                className="inline-flex items-center gap-1.5 rounded-md bg-accent-tint px-2.5 py-1 font-mono text-[11px] text-accent"
+                className="inline-flex items-center gap-1.5 rounded-md bg-accent-tint px-2.5 py-1 font-mono text-xs text-accent"
               >
                 <BookOpen className="h-3 w-3" />
                 {ref.label}
-                <span className="text-accent/50">{ref.no}</span>
+                <span className="text-accent">{ref.no}</span>
               </span>
             ))}
           </div>
-          <p className="mt-3 border-t border-canvas-border pt-3 text-[11px] text-ink-muted">
+          <p className="mt-3 border-t border-canvas-border pt-3 text-xs text-ink-muted">
             向量 + 关键词双轨检索，行业知识、售后 SOP 均可后台配置——每句回答可溯源，不编造。
           </p>
         </div>
@@ -137,7 +137,7 @@ function KfPanel() {
               </li>
             ))}
           </ul>
-          <p className="mt-auto border-t border-signal/15 pt-3 text-[11px] leading-relaxed text-ink-muted">
+          <p className="mt-auto border-t border-signal/15 pt-3 text-xs leading-relaxed text-ink-muted">
             转接时携带完整会话记录与客户档案——顾客不用向下一位接待者重复自述。
           </p>
         </div>
@@ -183,12 +183,12 @@ function MiniappPanel() {
               </div>
               <div>
                 <p className="text-sm font-medium">林女士 · 金卡会员</p>
-                <p className="text-[11px] text-canvas/70">已授权 · 记忆档案 12 条 · 渠道 A03</p>
+                <p className="text-xs text-canvas/70">已授权 · 记忆档案 12 条 · 渠道 A03</p>
               </div>
             </div>
             <div className="text-right">
               <p className="font-mono text-lg font-semibold leading-none">278</p>
-              <p className="mt-1 text-[10px] text-canvas/70">暖心积分</p>
+              <p className="mt-1 text-xs text-canvas/70">暖心积分</p>
             </div>
           </div>
         </div>
@@ -200,12 +200,12 @@ function MiniappPanel() {
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-tint text-accent">
                 <s.icon className="h-[18px] w-[18px]" />
               </div>
-              <span className="text-[11px] text-ink-soft">{s.label}</span>
+              <span className="text-xs text-ink-soft">{s.label}</span>
             </div>
           ))}
         </div>
 
-        <div className="border-t border-canvas-border px-5 py-3 text-center text-[11px] text-ink-muted">
+        <div className="border-t border-canvas-border px-5 py-3 text-center text-xs text-ink-muted">
           意图在此发生，服务由 Agent 驱动
         </div>
       </div>
@@ -214,7 +214,7 @@ function MiniappPanel() {
       <div className="rounded-2xl border border-canvas-border bg-canvas-card p-6 shadow-card sm:p-7">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-medium text-ink">全生命周期状态机</span>
-          <span className="font-mono text-[11px] text-ink-muted">按状态驱动 · 不按时间群发</span>
+          <span className="font-mono text-xs text-ink-muted">按状态驱动 · 不按时间群发</span>
         </div>
 
         <ol className="relative flex flex-col gap-0 border-l border-canvas-border pl-5">
@@ -242,20 +242,20 @@ function MiniappPanel() {
                 >
                   {node.name}
                   {node.state === 'now' && (
-                    <span className="ml-2 rounded-full bg-signal-soft px-2 py-0.5 font-sans text-[10px] font-medium text-signal">
+                    <span className="ml-2 rounded-full bg-signal-soft px-2 py-0.5 font-sans text-xs font-medium text-signal">
                       当前
                     </span>
                   )}
                 </span>
                 {node.action && (
-                  <span className="text-[11px] leading-relaxed text-ink-muted">{node.action}</span>
+                  <span className="text-xs leading-relaxed text-ink-muted">{node.action}</span>
                 )}
               </div>
             </li>
           ))}
         </ol>
 
-        <div className="mt-4 flex items-center justify-between border-t border-canvas-border pt-3 text-[11px] text-ink-muted">
+        <div className="mt-4 flex items-center justify-between border-t border-canvas-border pt-3 text-xs text-ink-muted">
           <span>最近：积分关怀礼 −1,200 · 累计结缘 1,478</span>
           <span className="flex items-center gap-1 text-accent">
             <Calendar className="h-3.5 w-3.5" />
@@ -306,7 +306,7 @@ function AibotPanel() {
 
         {/* 表格直出 */}
         <div className="overflow-hidden rounded-lg border border-canvas-border">
-          <table className="w-full text-left text-[11px]">
+          <table className="w-full text-left text-xs">
             <thead>
               <tr className="bg-canvas-deep font-mono text-ink-muted">
                 <th className="px-3 py-2 font-medium">顾客</th>
@@ -331,13 +331,13 @@ function AibotPanel() {
           {AIBOT_SUGGESTIONS.map((s) => (
             <span
               key={s}
-              className="rounded-full border border-canvas-border bg-canvas-deep px-3 py-1 text-[11px] text-ink-soft"
+              className="rounded-full border border-canvas-border bg-canvas-deep px-3 py-1 text-xs text-ink-soft"
             >
               {s}
             </span>
           ))}
         </div>
-        <p className="mt-3 border-t border-canvas-border pt-3 text-[11px] text-ink-muted">
+        <p className="mt-3 border-t border-canvas-border pt-3 text-xs text-ink-muted">
           流式回答、表格直出；答案口径与后台同源——不是另一套数。
         </p>
       </div>
@@ -349,12 +349,12 @@ function AibotPanel() {
             <Receipt className="h-4 w-4 text-accent" />
             <span className="text-sm font-medium text-ink">每天早上，一页日报自己走过来</span>
           </div>
-          <ul className="flex flex-col gap-2 rounded-lg bg-canvas-deep p-4 font-mono text-[11px] leading-relaxed text-ink-soft">
+          <ul className="flex flex-col gap-2 rounded-lg bg-canvas-deep p-4 font-mono text-xs leading-relaxed text-ink-soft">
             {AIBOT_REPORT.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <p className="mt-3 text-[11px] leading-relaxed text-ink-muted">
+          <p className="mt-3 text-xs leading-relaxed text-ink-muted">
             单聊问、群里也问，上下文记得住；数据只读——机器人不动一笔订单。
           </p>
         </div>

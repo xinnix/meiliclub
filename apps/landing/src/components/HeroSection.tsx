@@ -45,16 +45,20 @@ export default function HeroSection() {
           {/* 主张 */}
           <div className="flex flex-col items-start lg:col-span-6 lg:justify-between">
             <h1 className="mb-6 text-4xl font-semibold leading-[1.25] text-ink sm:text-5xl lg:text-[56px]">
-              理解在前，
+              <span className="text-accent">理解在前</span>，
               <br />
-              <span className="text-accent">交易在后。</span>
+              交易在后。
             </h1>
 
-            <p className="mb-9 max-w-xl text-base leading-relaxed sm:text-lg">
+            <p className="mb-5 max-w-xl text-base leading-relaxed sm:text-lg">
               <span className="font-medium text-ink">把一次性的流量，沉淀为一段会生长的关系。</span>
-              <span className="text-ink-muted">
+              <span className="text-ink-soft">
                 复购不靠优惠，靠记得和理解每一位客户——在对的时机，递上用心的服务与成交。
               </span>
+            </p>
+
+            <p className="mb-9 font-mono text-xs tracking-wider text-ink-soft">
+              微信客服 AI 接待 · 企微智能副驾 · 小程序会员运营 —— 跑在商家自有的微信生态里
             </p>
 
             <div className="flex w-full flex-wrap items-center gap-4 sm:w-auto">
@@ -70,7 +74,7 @@ export default function HeroSection() {
                 className="inline-flex items-center gap-2 rounded-full border border-canvas-border px-7 py-3.5 text-sm font-medium tracking-wide text-ink-soft transition-all hover:border-accent hover:text-accent"
               >
                 <Receipt className="h-4 w-4" />
-                <span>算一笔自己的账</span>
+                <span>算一笔商家的账</span>
               </a>
             </div>
           </div>
@@ -103,7 +107,11 @@ export default function HeroSection() {
                       alt=""
                       className="absolute inset-0 h-full w-full object-cover"
                     />
-                    <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-accent/95 opacity-100 shadow-card-lg transition-opacity duration-200 lg:opacity-0 lg:group-hover:opacity-100">
+                    <div
+                      aria-hidden
+                      className="absolute inset-0 bg-gradient-to-t from-ink/30 via-ink/10 to-ink/5"
+                    />
+                    <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-accent/95 shadow-card-lg transition-transform duration-200 group-hover:scale-105">
                       <svg viewBox="0 0 24 24" className="ml-1 h-6 w-6 fill-canvas">
                         <path d="M8 5v14l11-7z" />
                       </svg>

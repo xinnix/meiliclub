@@ -45,7 +45,7 @@ export default function ParadigmSection() {
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             私域的古老算式，已然新生。
           </h2>
-          <p className="text-base leading-relaxed text-ink-muted">
+          <p className="text-base leading-relaxed text-ink-soft">
             不是执行不力，而是底层逻辑到头了——这些场景，你或许每天都在经历。
           </p>
         </Reveal>
@@ -72,7 +72,7 @@ export default function ParadigmSection() {
             <Reveal className="relative overflow-hidden rounded-2xl border border-accent/20 bg-canvas-card p-7 shadow-card sm:p-8">
               {/* 旧公式 */}
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted sm:text-sm">
-                <span className="mr-1 rounded-full bg-canvas-deep px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider">
+                <span className="mr-1 rounded-full bg-canvas-deep px-2.5 py-0.5 font-mono text-xs uppercase tracking-wider">
                   过去
                 </span>
                 {['企微好友', '标签', '群发', '优惠券'].map((term, i) => (
@@ -91,7 +91,7 @@ export default function ParadigmSection() {
 
               <div aria-hidden className="my-5 flex items-center gap-3">
                 <span className="h-px flex-1 bg-canvas-border" />
-                <span className="font-mono text-[10px] uppercase tracking-[0.3em] text-ink-muted">
+                <span className="font-mono text-xs uppercase tracking-[0.3em] text-ink-muted">
                   取而代之
                 </span>
                 <span className="h-px flex-1 bg-canvas-border" />
@@ -99,7 +99,7 @@ export default function ParadigmSection() {
 
               {/* 新公式 */}
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink sm:text-base">
-                <span className="mr-1 rounded-full bg-accent px-2.5 py-0.5 font-mono text-[11px] tracking-wider text-canvas">
+                <span className="mr-1 rounded-full bg-accent px-2.5 py-0.5 font-mono text-xs tracking-wider text-canvas">
                   现在
                 </span>
                 {['授权', '长期记忆', '实时意图', 'Agent 协作', '履约'].map((term, i) => (

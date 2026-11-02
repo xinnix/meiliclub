@@ -47,7 +47,7 @@ const HIGHLIGHTS = [
     no: '08',
     title: '授权、合规与数据主权',
     body: '双告知、可续期、可撤回，数据存于企业自有后台。',
-    value: '完整承诺见文末「衡量与边界」。',
+    value: '数据在你的后台，不在平台手里。',
   },
 ];
 
@@ -62,7 +62,7 @@ export default function HighlightsSection() {
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             八个能力，构成一台操作系统。
           </h2>
-          <p className="text-base leading-relaxed text-ink-muted">
+          <p className="text-base leading-relaxed text-ink-soft">
             每一个亮点都回答同一个问题：如何让关系成为资产。
           </p>
         </Reveal>
@@ -71,14 +71,26 @@ export default function HighlightsSection() {
           {HIGHLIGHTS.map((h) => (
             <div
               key={h.no}
-              className="flex flex-col rounded-xl border border-canvas-border bg-canvas-card p-6 shadow-card transition-all hover:border-accent/40"
+              className={`flex flex-col rounded-xl p-6 shadow-card transition-all ${h.no === '04' ? 'bg-ink text-canvas' : 'border border-canvas-border bg-canvas-card hover:border-accent/40'}`}
             >
-              <span className="font-mono text-xs font-semibold text-accent">{h.no}</span>
-              <h3 className="mt-2 text-lg font-medium leading-snug text-ink">{h.title}</h3>
-              <p className="mt-3 mb-4 text-xs leading-relaxed text-ink-muted sm:text-sm">
+              <span
+                className={`font-mono text-xs font-semibold ${h.no === '04' ? 'text-canvas/60' : 'text-accent'}`}
+              >
+                {h.no}
+              </span>
+              <h3
+                className={`mt-2 text-lg font-medium leading-snug ${h.no === '04' ? 'text-canvas' : 'text-ink'}`}
+              >
+                {h.title}
+              </h3>
+              <p
+                className={`mt-3 mb-4 text-xs leading-relaxed sm:text-sm ${h.no === '04' ? 'text-canvas/70' : 'text-ink-soft'}`}
+              >
                 {h.body}
               </p>
-              <p className="mt-auto border-t border-canvas-border pt-3 text-xs font-medium leading-relaxed text-accent">
+              <p
+                className={`mt-auto border-t pt-3 text-xs font-medium leading-relaxed ${h.no === '04' ? 'border-white/20 text-canvas' : 'border-canvas-border text-accent'}`}
+              >
                 {h.value}
               </p>
             </div>

@@ -28,7 +28,7 @@ export default function JourneySection() {
           <h2 className="mt-2 mb-4 text-3xl font-semibold text-ink sm:text-4xl">
             六个环节，贯穿关系的一生。
           </h2>
-          <p className="text-base leading-relaxed text-ink-muted">
+          <p className="text-base leading-relaxed text-ink-soft">
             引入的核心不是发积分，是拿到授权和初始上下文。
           </p>
         </Reveal>
@@ -45,7 +45,7 @@ export default function JourneySection() {
                 {String(i + 1).padStart(2, '0')}
               </span>
               <h3 className="mt-1 text-base font-medium text-ink">{s.title}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{s.body}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">{s.body}</p>
             </li>
           ))}
         </Reveal>
@@ -59,7 +59,7 @@ export default function JourneySection() {
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-6 py-5 transition-colors hover:bg-canvas-deep/60 [&::-webkit-details-marker]:hidden">
               <span className="flex flex-wrap items-center gap-3">
                 <span className="rounded-full bg-accent-tint px-3 py-1 text-xs font-medium text-accent">
-                  8 个场景
+                  5 个场景示例
                 </span>
                 <span className="text-sm font-medium text-ink">以化妆品行业为例</span>
                 <span className="text-xs font-normal text-ink-muted">

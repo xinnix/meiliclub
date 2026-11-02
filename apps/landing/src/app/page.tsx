@@ -9,6 +9,7 @@ import JourneySection from '@/components/JourneySection';
 import AssuranceSection from '@/components/AssuranceSection';
 import CtaSection from '@/components/CtaSection';
 import Footer from '@/components/Footer';
+import MobileCtaBar from '@/components/MobileCtaBar';
 import { UtmCapture } from '@/components/UtmCapture';
 import { TrackPageView } from '@/components/TrackPageView';
 
@@ -31,6 +32,7 @@ export default function Home() {
         <CtaSection />
       </main>
       <Footer />
+      <MobileCtaBar />
     </>
   );
 }

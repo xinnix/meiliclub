@@ -6,9 +6,9 @@ import { MenuBook, Meditation } from '@/components/icons';
 function PsyBar({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
     <div>
-      <div className="mb-1 flex justify-between text-ink-muted">
-        <span>{label}</span>
-        <span className="font-mono text-ink">{value.toFixed(2)}</span>
+      <div className="mb-1 flex flex-wrap justify-between gap-x-2 text-ink-muted">
+        <span className="whitespace-nowrap">{label}</span>
+        <span className="whitespace-nowrap font-mono text-ink">{value.toFixed(2)}</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-canvas-deep">
         <div className={`h-full rounded-full ${tone}`} style={{ width: `${value * 100}%` }} />
@@ -24,9 +24,9 @@ const ASSETS = [
 ];
 
 const PSY = [
-  { label: '关切焦虑', value: 0.72, tone: 'bg-amber' },
-  { label: '价值敏感', value: 0.35, tone: 'bg-signal' },
-  { label: '品牌信赖', value: 0.81, tone: 'bg-accent' },
+  { label: '关切焦虑', value: 0.72, tone: 'bg-accent' },
+  { label: '价值敏感', value: 0.35, tone: 'bg-accent/40' },
+  { label: '品牌信赖', value: 0.81, tone: 'bg-ink/60' },
 ];
 
 const STRATEGIES = [
@@ -74,7 +74,7 @@ export default function CopilotMock() {
   return (
     <div className="w-full rounded-3xl border border-canvas-border bg-canvas-card p-6 shadow-card-lg sm:p-8">
       {/* 面板头 */}
-      <div className="mb-6 flex items-center justify-between border-b border-canvas-border pb-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2 border-b border-canvas-border pb-4">
         <div className="flex items-center gap-2 text-ink">
           <MenuBook className="h-5 w-5 text-accent" />
           <span className="text-sm font-medium">智能副驾 · 顾客心境侧边栏</span>
@@ -87,17 +87,17 @@ export default function CopilotMock() {
 
       {/* 顾客心相横幅 */}
       <div className="mb-5 rounded-2xl border border-canvas-border bg-canvas-deep p-5">
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent font-medium text-canvas">
               林
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-base font-medium text-ink">林女士</span>
                 <span className="font-mono text-xs text-ink-muted">来源：包裹心意卡 A03</span>
               </div>
-              <span className="text-[11px] text-ink-muted">常购高端奶粉 · 重视细微品质</span>
+              <span className="text-xs text-ink-muted">常购高端奶粉 · 重视细微品质</span>
             </div>
           </div>
           <span className="rounded-full border border-canvas-border bg-white px-2.5 py-1 text-xs text-accent">
@@ -123,11 +123,11 @@ export default function CopilotMock() {
 
       {/* 当下意图与心境雷达 */}
       <div className="mb-5 rounded-xl border border-canvas-border bg-white p-4">
-        <div className="mb-3 flex items-center justify-between text-xs">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
           <span className="font-medium text-ink">当下心境体察：考虑转段 (2 段 → 3 段)</span>
-          <span className="font-mono text-accent">共鸣度 98.4%</span>
+          <span className="whitespace-nowrap font-mono text-accent">共鸣度 98.4%</span>
         </div>
-        <div className="grid grid-cols-3 gap-4 text-[11px]">
+        <div className="grid grid-cols-3 gap-4 text-xs">
           {PSY.map((p) => (
             <PsyBar key={p.label} label={p.label} value={p.value} tone={p.tone} />
           ))}
@@ -149,7 +149,7 @@ export default function CopilotMock() {
             <div className="flex min-w-0 flex-col">
               <div className="flex items-center gap-2">
                 <span className="font-mono text-xs font-bold text-accent">{s.key} /</span>
-                <span className="text-xs font-medium text-ink">{s.title}</span>
+                <span className="whitespace-nowrap text-xs font-medium text-ink">{s.title}</span>
               </div>
               <p className="mt-0.5 truncate text-xs text-ink-muted">{s.gist}</p>
             </div>
@@ -159,8 +159,8 @@ export default function CopilotMock() {
       </div>
 
       {/* 安静的脚注 */}
-      <div className="mt-5 flex items-center justify-center gap-2 border-t border-canvas-border pt-3 text-center text-[11px] text-ink-muted">
-        <Meditation className="h-4 w-4 shrink-0 text-amber" />
+      <div className="mt-5 flex items-center justify-center gap-2 border-t border-canvas-border pt-3 text-center text-xs text-ink-muted">
+        <Meditation className="h-4 w-4 shrink-0 text-signal" />
         <span>AI 不替你发消息 · 每一次触达皆为人心的慎重投射</span>
       </div>
     </div>
