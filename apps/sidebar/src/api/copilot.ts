@@ -1,13 +1,17 @@
 import { apiPost, DEV_TOKEN } from './http';
 import { forceReauth } from '../auth';
+import { GEAR_STRATEGY, type Gear } from '../lib/gear';
 
 export interface CopilotReference {
   title: string;
   url: string;
 }
 
+/** 心理读数三维（与后端 IntentAnalysis.psychology 同形） */
+export type IntentPsychology = { anxiety: number; priceSensitivity: number; trust: number };
+
 export interface CopilotEvent {
-  type: 'strategy' | 'error' | 'done' | 'stage';
+  type: 'strategy' | 'error' | 'done' | 'stage' | 'brief' | 'intent';
   strategy?: string;
   delta?: string;
   message?: string;
@@ -15,44 +19,16 @@ export interface CopilotEvent {
   references?: CopilotReference[];
   /** 生成前置阶段（首 delta 前）：retrieving=检索知识库，thinking=思考话术 */
   stage?: 'retrieving' | 'thinking';
+  /** 合并生成回传的读数（intent 事件） */
+  category?: string;
+  psychology?: IntentPsychology;
 }
 
 export interface IntentResult {
   category: string;
-  psychology: { anxiety: number; priceSensitivity: number; trust: number };
+  psychology: IntentPsychology;
   generationId: string;
   cached?: boolean;
-}
-
-export const STRATEGY_LABELS: Record<string, string> = {
-  A_RATIONAL: 'A · 理性科普',
-  B_EMOTIONAL: 'B · 感性逼单',
-  C_UPSELL: 'C · 搭售升级',
-};
-
-/** 风格便签短标签（chips 用，结果卡标题用全称） */
-export const STRATEGY_SHORT: Record<string, string> = {
-  A_RATIONAL: '理性科普',
-  B_EMOTIONAL: '感性逼单',
-  C_UPSELL: '搭售升级',
-};
-
-export const STRATEGY_ORDER = ['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL'] as const;
-
-/**
- * 理性↔感性滑杆（0-100）：<50 归 A_RATIONAL、≥50 归 B_EMOTIONAL（与后端 toneDirective 同档）。
- * toneLabel 档位文案与后端 prompt 注入档位一一对应。
- */
-export function strategyForTone(tone: number): 'A_RATIONAL' | 'B_EMOTIONAL' {
-  return tone < 50 ? 'A_RATIONAL' : 'B_EMOTIONAL';
-}
-
-export function toneLabel(tone: number): string {
-  if (tone < 20) return '纯理性科普';
-  if (tone < 45) return '偏理性';
-  if (tone <= 55) return '理性感性均衡';
-  if (tone < 80) return '偏感性';
-  return '强感性';
 }
 
 export const INTENT_LABELS: Record<string, string> = {
@@ -105,27 +81,30 @@ async function consumeSse(res: Response, onEvent: (e: CopilotEvent) => void): Pr
 }
 
 /**
- * 单策略话术流式生成：POST /api/sidebar/strategy
+ * 单档位话术流式生成：POST /api/sidebar/strategy
  * 事件序列：stage{stage} 前置阶段 → strategy{strategy,delta} 增量 → done{generationId,references}
- * generationId 来自 analyzeIntent 响应（后端归因锚点）
- * tone：理性↔感性滑杆 0-100（可选，仅 A/B 策略注入风格倾向）
- */
-export async function strategyStream(
+ * gear 决定 persona（稳住/说清/推进/加推）；strategy 仅作归因标签，与 gear 映射一致。
+ * generationId 来自 analyzeIntent 响应（后端归因锚点）。
+ */ export async function gearStream(
   token: string,
   externalUserId: string,
-  strategy: string,
+  gear: Gear,
   generationId: string,
   onEvent: (e: CopilotEvent) => void,
   signal?: AbortSignal,
-  tone?: number,
 ): Promise<void> {
   if (token === DEV_TOKEN && import.meta.env.DEV) {
-    return devStrategyStream(strategy, onEvent, tone);
+    return devGearStream(gear, onEvent);
   }
   const res = await fetch('/api/sidebar/strategy', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ externalUserId, strategy, generationId, tone }),
+    body: JSON.stringify({
+      externalUserId,
+      gear,
+      strategy: GEAR_STRATEGY[gear],
+      generationId,
+    }),
     signal,
   });
   if (res.status === 401) {
@@ -133,50 +112,105 @@ export async function strategyStream(
     throw new Error('登录已过期，正在重新登录…');
   }
   if (!res.ok || !res.body) {
-    throw new Error(`生成失败：HTTP ${res.status}`);
+    const detail = await res.text().catch(() => '');
+    throw new Error(`生成失败：HTTP ${res.status}${detail ? ` ${detail.slice(0, 80)}` : ''}`);
   }
   await consumeSse(res, onEvent);
 }
 
-/** dev 预览：按传入风格+滑杆档位模拟单策略 SSE 流（验收流式视觉；SSE 不走 http.ts 的 JSON mock） */
-async function devStrategyStream(
-  strategy: string,
-  onEvent: (e: CopilotEvent) => void,
-  tone?: number,
-): Promise<void> {
+/** dev 预览：按档位模拟单策略 SSE 流（验收流式视觉；SSE 不走 http.ts 的 JSON mock） */
+async function devGearStream(gear: Gear, onEvent: (e: CopilotEvent) => void): Promise<void> {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const t = tone ?? 40;
-  // 与后端 toneDirective 同档：五档 mock 文案直观演示滑杆差异
-  const byTone: [min: number, text: string][] = [
-    [
-      0,
-      '姐，这款精华核心成分是 2% 神经酰胺复配，28 天泛红面积降 42%（第三方检测报告可查）。成分表我现在发您，您先核对再决定。',
-    ],
-    [
-      20,
-      '姐，这款精华的核心成分是 2% 神经酰胺复配，专门修护敏感肌屏障，实验数据 28 天泛红降 42%。成分表我发您，可以先看再决定，换季用正合适～',
-    ],
-    [
-      45,
-      '姐，理解您换季脸上的小心思～这款精华 2% 神经酰胺修护屏障，28 天泛红降 42%。先共情再给个实在理由：会员价这两天有，试试不亏。',
-    ],
-    [
-      56,
-      '姐，您上次说换季脸就容易闹脾气，这次会员日第二件半价就两天，囤两瓶正好用到一个换季周期。成分是 2% 神经酰胺，温和有依据的～',
-    ],
-    [
-      80,
-      '姐！您惦记的那瓶精华会员日今天最后一天啦，第二件半价错过等俩月！神经酰胺修护屏障，换季刚需，我直接给您留两瓶？',
-    ],
-  ];
   const text =
-    (strategy === 'C_UPSELL'
-      ? '姐，精华配同系列的洁颜蜜效果更好——弱酸配方不打乱屏障。两件一起拿我给您走会员价，比单买省 46 元～'
-      : [...byTone].reverse().find(([min]) => t >= min)?.[1]) ?? byTone[1][1];
+    gear === 'STEADY'
+      ? '姐，怀孕期间用护肤品确实得谨慎，这点您问得对。这款精华我们有一份官方成分表，不含孕妇慎用成分，我发您先看，您也可以拿去问产科医生。不着急决定，您先核对。'
+      : gear === 'ADVANCE'
+        ? '姐，您惦记的那瓶精华会员日今天就结束了，第二件半价。成分是 2% 神经酰胺，温和有依据，我直接给您留两瓶？'
+        : gear === 'UPSELL'
+          ? '姐，精华配同系列的洁颜蜜效果更好——弱酸配方不打乱屏障。两件一起拿我给您走会员价，比单买省 46 元～'
+          : '姐，这款精华核心成分是 2% 神经酰胺复配，28 天泛红面积降 42%（第三方检测报告可查）。成分表我现在发您，您先核对再决定。';
   await wait(300);
   for (const chunk of text.match(/.{1,8}/g) ?? []) {
-    onEvent({ type: 'strategy', strategy, delta: chunk });
-    await wait(50);
+    onEvent({ type: 'strategy', strategy: GEAR_STRATEGY[gear], delta: chunk });
+    await wait(45);
+  }
+  await wait(200);
+  onEvent({
+    type: 'done',
+    generationId: 'dev-gen-' + Date.now(),
+    references: [{ title: '知识库 · 神经酰胺修护机理', url: 'https://example.com/kb/ceramide' }],
+  });
+}
+
+/**
+ * 合并生成流：POST /api/sidebar/assist —— 一个按钮同时拿「读数 + 给销售的判断 + 给客户的话术」
+ * 事件序：intent → stage×2 → brief/strategy 两路 delta → done
+ * pastedConversation 非空时后端强制重算意图（意图必须基于最新对话）。
+ */
+export async function assistStream(
+  token: string,
+  externalUserId: string,
+  gear: Gear,
+  pastedConversation: string | undefined,
+  onEvent: (e: CopilotEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (token === DEV_TOKEN && import.meta.env.DEV) {
+    return devAssistStream(gear, onEvent);
+  }
+  const res = await fetch('/api/sidebar/assist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      externalUserId,
+      gear,
+      strategy: GEAR_STRATEGY[gear],
+      pastedConversation,
+    }),
+    signal,
+  });
+  if (res.status === 401) {
+    forceReauth();
+    throw new Error('登录已过期，正在重新登录…');
+  }
+  if (!res.ok || !res.body) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`生成失败：HTTP ${res.status}${detail ? ` ${detail.slice(0, 80)}` : ''}`);
+  }
+  await consumeSse(res, onEvent);
+}
+
+/** dev 预览：模拟合并流（读数 → 判断半 → 话术半） */
+async function devAssistStream(gear: Gear, onEvent: (e: CopilotEvent) => void): Promise<void> {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  onEvent({
+    type: 'intent',
+    category: 'SAFETY_CONCERN',
+    psychology: { anxiety: 0.55, priceSensitivity: 0.3, trust: 0.6 },
+    generationId: 'dev-gen-' + Date.now(),
+  });
+  await wait(250);
+  onEvent({ type: 'stage', stage: 'retrieving' });
+  await wait(400);
+  onEvent({ type: 'stage', stage: 'thinking' });
+  const brief =
+    '她连着问了两遍孕妇能不能用，卡点在安全顾虑不在价格。这轮先把可验证依据递到手上，别下医学结论，也别提下单。';
+  for (const chunk of brief.match(/.{1,8}/g) ?? []) {
+    onEvent({ type: 'brief', delta: chunk });
+    await wait(35);
+  }
+  const talk =
+    gear === 'STEADY'
+      ? '姐，怀孕期间用护肤品确实得谨慎，这点您问得对。这款我们有一份官方成分表，不含孕妇慎用成分，我发您先看，您也可以拿去问产科医生。不着急决定，您先核对。'
+      : gear === 'ADVANCE'
+        ? '姐，您惦记的那瓶精华会员日今天就结束了，第二件半价。成分是 2% 神经酰胺，温和有依据，我直接给您留两瓶？'
+        : gear === 'UPSELL'
+          ? '姐，精华配同系列的洁颜蜜效果更好——弱酸配方不打乱屏障。两件一起拿我给您走会员价，比单买省 46 元～'
+          : '姐，这款精华核心成分是 2% 神经酰胺复配，28 天泛红面积降 42%（第三方检测报告可查）。成分表我现在发您，您先核对再决定。';
+  await wait(150);
+  for (const chunk of talk.match(/.{1,8}/g) ?? []) {
+    onEvent({ type: 'strategy', strategy: GEAR_STRATEGY[gear], delta: chunk });
+    await wait(45);
   }
   await wait(200);
   onEvent({

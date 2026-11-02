@@ -9,7 +9,7 @@ interface Props {
 }
 
 /**
- * AI 转人工交接卡（TaskPanel 与交接深链页 HandoffPage 共享）：
+ * AI 转人工交接卡（「现在」的接管结论与交接深链页 HandoffPage 共享）：
  * 分类标签（OWNER/SKILLS/DEFAULT，转接路由显性化）+ 五字段键值摘要（无摘要降级升级原因）。
  * kv 键值化：label 灰小字 + 值墨字，可扫读（v2 设计语言）。
  */

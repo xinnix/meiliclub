@@ -8,7 +8,7 @@ import {
 import type { WxAgent } from '../hooks/useWxAgent';
 
 /**
- * 物料页(F10 P3,内容维度;与客户维度 TaskPanel 不同维度,vision §4.1):
+ * 物料页(F10 P3,内容维度;与客户维度「现在」不同维度,vision §4.1):
  * 销售保存图片(原生预览长按保存)+ 分块复制文案,于小红书手动发布(P1 红线内,系统不代发)。
  * 路由 #/materials,不绑客户上下文;JS-SDK 不可用(非工具栏 webview)时预览降级新窗口打开。
  */

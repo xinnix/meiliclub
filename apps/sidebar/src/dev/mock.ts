@@ -192,7 +192,7 @@ const profile: ProfileResponse = {
     { role: 'assistant', content: '有的姐，这次会员日精华第二件半价～', createdAt: daysAgo(1) },
     { role: 'customer', content: '我皮肤敏感，和上次那个成分一样吗', createdAt: daysAgo(1) },
     { role: 'assistant', content: '一样的配方，无添加刺激成分，您放心～', createdAt: daysAgo(1) },
-    { role: 'note', content: '【销售粘贴】顾客在抖音私信问了孕妇能不能用', createdAt: daysAgo(2) },
+    { role: 'note', content: '顾客在抖音私信问了孕妇能不能用', createdAt: daysAgo(2) },
     { role: 'customer', content: '价格能不能再便宜点，别家好像更划算', createdAt: daysAgo(3) },
     {
       role: 'assistant',
@@ -362,10 +362,21 @@ const materialDetail = (id: string): MaterialDetail => ({
 /**
  * mock 路由表：按去 query 的 path 匹配；未覆盖返回 undefined（http 层报错）
  */
+/** dev 预览态切换：?state=follow 去掉转人工（看普通「现在」+ 生成按钮）；默认全量 */
+const DEV_STATE = (() => {
+  try {
+    return new URLSearchParams(window.location.search).get('state');
+  } catch {
+    return null;
+  }
+})();
+
 export function devMock(path: string, body?: unknown): unknown {
   const p = path.split('?')[0];
   if (p === '/sidebar/profile') return profile;
-  if (p === '/sidebar/tasks') return tasks;
+  if (p === '/sidebar/tasks') {
+    return DEV_STATE === 'follow' ? tasks.filter((t) => t.taskType !== 'ESCALATION') : tasks;
+  }
   if (p === '/sidebar/profile/update') {
     return {
       summary: profile.contact.profileSummary,
@@ -377,7 +388,7 @@ export function devMock(path: string, body?: unknown): unknown {
   if (p === '/sidebar/intent') {
     return {
       category: 'OBJECTION_PRICE',
-      psychology: { anxiety: 6.5, priceSensitivity: 8.2, trust: 4.1 },
+      psychology: { anxiety: 0.65, priceSensitivity: 0.82, trust: 0.41 },
       generationId: 'dev-gen-' + Date.now(),
       cached: false,
     };

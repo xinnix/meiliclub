@@ -424,181 +424,6 @@ textarea:focus-visible {
   margin-bottom: 0;
 }
 
-/* ── 客户速览条（v2：身份 + 两个关键数字 + 标签，3 秒看清这人是谁） ── */
-
-.quickbar {
-  padding: 16px 16px 14px;
-}
-.quickbar-main {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--primary);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  font-weight: 600;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.quickbar .meta {
-  flex: 1;
-  min-width: 0;
-}
-.name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.name-row .name {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.intent-badge {
-  flex-shrink: 0;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-}
-.intent-UNKNOWN,
-.intent-LOW {
-  background: var(--c-gray-bg);
-  color: var(--c-gray-text);
-}
-.intent-MEDIUM {
-  background: var(--primary-weak);
-  color: var(--primary);
-}
-.intent-HIGH {
-  background: var(--primary-weak);
-  color: var(--primary);
-}
-.intent-CLOSING {
-  background: var(--c-red-bg);
-  color: var(--c-red-text);
-}
-.quick-line {
-  font-size: 12px;
-  color: var(--text-sub);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 2px;
-}
-/* 两个关键数字：数字大、标签小 */
-.qb-stats {
-  display: flex;
-  gap: 28px;
-  margin-top: 12px;
-}
-.qb-stat b {
-  display: block;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
-}
-.qb-stat span {
-  font-size: 11px;
-  color: var(--text-sub);
-}
-
-/* 标签 chips：统一灰底墨字 +「+N」展开 */
-.quick-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-}
-.tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  border: none;
-  background: var(--bg);
-  color: var(--ink-soft);
-}
-button.tag {
-  cursor: pointer;
-}
-.tag-behavior,
-.tag-BEHAVIOR,
-.tag-channel,
-.tag-CHANNEL,
-.tag-livecode,
-.tag-LIVECODE {
-  background: var(--bg);
-  color: var(--ink-soft);
-}
-.tag-more {
-  background: transparent;
-  color: var(--text-sub);
-}
-.tag-locked {
-  background: var(--signal-tint);
-  color: var(--signal);
-}
-
-/* ── Tab 导航（跟进/推荐，v2 胶囊卡） ─────────────────── */
-
-.tab-bar {
-  position: sticky;
-  top: 8px;
-  z-index: 10;
-  display: flex;
-  background: var(--card);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-card);
-  padding: 4px;
-  gap: 4px;
-}
-.tab-item {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 9px 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-sub);
-  font-size: 13px;
-  font-weight: 500;
-  position: relative;
-}
-.tab-item svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
-}
-.tab-item.active {
-  background: var(--bg);
-  color: var(--text);
-  font-weight: 600;
-}
-.tab-page.hidden {
-  display: none;
-}
-
 .collapse-head {
   display: flex;
   align-items: center;
@@ -666,158 +491,6 @@ button.tag {
   margin: 12px 0 0;
 }
 
-/* ── 待跟进任务行（v2：跨客户队列，白卡内灰底分区 + 左侧 3px 状态条） ──
-   红=转人工，蓝=复购，灰=普通跟进；待办不属于任何 Tab，固定面板最顶 */
-
-.task {
-  position: relative;
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  padding: 12px 14px 12px 17px;
-  overflow: hidden;
-}
-.task + .task {
-  margin-top: 8px;
-}
-.task::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--text-sub);
-}
-.task.urgent::before {
-  background: var(--danger);
-}
-.task.blue::before {
-  background: var(--primary);
-}
-.task-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.task-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: inherit;
-  font-size: inherit;
-  cursor: pointer;
-}
-.task-who {
-  flex-shrink: 0;
-  max-width: 72px;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.task-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-sub);
-  flex-shrink: 0;
-}
-.task.urgent .task-label {
-  color: var(--danger);
-}
-.task-title {
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.task-meta {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--text-sub);
-}
-.task-chevron {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  color: var(--text-sub);
-  transition: transform 0.18s;
-}
-.task.open .task-chevron {
-  transform: rotate(90deg);
-}
-/* 跳转目标客户会话（仅跨客户任务显示；企微 openEnterpriseChat） */
-.task-jump {
-  flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--primary-weak);
-  color: var(--primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.task-jump svg {
-  width: 13px;
-  height: 13px;
-}
-.task-body {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-  word-break: break-word;
-}
-.task-suggest {
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--text);
-  margin: 0 0 10px;
-  white-space: pre-wrap;
-}
-.task-hint {
-  font-size: 11px;
-  color: var(--text-sub);
-  align-self: center;
-}
-/* 「还有 N 件待办」整体折叠开关（inline-block 自然左对齐） */
-.task-more {
-  margin-top: 8px;
-}
-
-/* ESCALATION 摘要键值化：label 灰小字 + 值墨字，可扫读（TaskPanel/交接页共享） */
-.esc-kv .kv,
-.kv {
-  display: flex;
-  gap: 10px;
-  font-size: 13px;
-  line-height: 1.55;
-}
-.kv + .kv {
-  margin-top: 7px;
-}
-.kv b {
-  flex-shrink: 0;
-  width: 44px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-sub);
-  padding-top: 2px;
-}
-.kv span {
-  color: var(--text);
-  word-break: break-word;
-}
-
 /* 交接深链页任务卡（#/handoff，只读展示 EscalationCard）：v2 同款灰底分区 */
 .task-card {
   border-radius: var(--radius-sm);
@@ -835,212 +508,6 @@ button.tag {
 .task-head .task-meta {
   font-weight: 400;
   font-size: 11px;
-}
-
-/* ── AI 话术（v2：意图上标题行 + 心理三格 + 滑杆 + 大主按钮） ── */
-
-.intent-chip {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--primary);
-  background: var(--primary-weak);
-  padding: 3px 10px;
-  border-radius: 999px;
-}
-/* 心理三格：数字大、标签小，一眼三个信号 */
-.mind {
-  display: flex;
-  margin: 0 -8px;
-}
-.mind-cell {
-  flex: 1;
-  text-align: center;
-  padding: 2px 8px;
-}
-.mind-cell + .mind-cell {
-  border-left: 1px solid var(--border);
-}
-.mind-cell b {
-  display: block;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
-}
-.mind-cell span {
-  font-size: 10px;
-  color: var(--text-sub);
-}
-.paste-box {
-  width: 100%;
-  border: none;
-  resize: vertical;
-  outline: none;
-  background: var(--bg);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--text);
-  font-family: inherit;
-  box-sizing: border-box;
-}
-.paste-box::placeholder {
-  color: var(--text-sub);
-}
-.paste-box:focus {
-  box-shadow: 0 0 0 1.5px var(--primary);
-}
-.intent-loading {
-  font-size: 12px;
-  color: var(--text-sub);
-  margin-bottom: 10px;
-}
-
-/* 理性↔感性滑杆：大 thumb、当前档位居中大字、两端档名高亮 */
-.tone {
-  margin: 14px 0 12px;
-}
-.tone-ends {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--text-sub);
-  margin-bottom: 2px;
-}
-.tone-ends .on {
-  color: var(--primary);
-  font-weight: 600;
-}
-.tone-cur {
-  text-align: center;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  margin-bottom: 2px;
-}
-input[type='range'] {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 24px;
-  background: transparent;
-  margin: 0;
-  cursor: pointer;
-}
-input[type='range']::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.1);
-}
-input[type='range']::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  margin-top: -9px;
-  height: 22px;
-  width: 22px;
-  border-radius: 999px;
-  background: #fff;
-  border: 2.5px solid var(--primary);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
-}
-input[type='range']::-moz-range-track {
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.1);
-}
-input[type='range']::-moz-range-thumb {
-  height: 17px;
-  width: 17px;
-  border-radius: 999px;
-  background: #fff;
-  border: 2.5px solid var(--primary);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
-}
-input[type='range']:disabled {
-  opacity: 0.5;
-}
-
-/* 生成行：主按钮占主导，搭售是次动作 */
-.gen-row {
-  display: flex;
-  gap: 8px;
-}
-.gen-row .btn-primary {
-  flex: 1;
-  padding: 12px 16px;
-  font-size: 15px;
-}
-.gen-row .btn-ghost {
-  padding: 0 16px;
-  font-size: 13px;
-}
-
-/* 结果卡：话术是全页最大的正文（15px/1.7），流式完成后出现操作行 */
-.strategy {
-  background: var(--bg);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px;
-  margin-top: 10px;
-}
-.strategy-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-sub);
-  margin-bottom: 6px;
-}
-.strategy-head .done-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--signal);
-  flex-shrink: 0;
-}
-.strategy-head .sp {
-  flex: 1;
-}
-.strategy-acts {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.strategy-text {
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.7;
-  color: var(--text);
-  white-space: pre-wrap;
-  word-break: break-word;
-  min-height: 20px;
-}
-.ref-line {
-  font-size: 12px;
-  margin-top: 10px;
-  color: var(--text-sub);
-}
-.ref-line a {
-  color: var(--primary);
-  text-decoration: none;
-}
-.p1-note {
-  font-size: 11px;
-  color: var(--text-sub);
-  text-align: center;
-  margin: 12px 0 0;
-}
-/* 兼容旧类（交接页深链等处 strategy-actions 引用） */
-.strategy-actions {
-  display: flex;
-  gap: 6px;
-}
-button.mini {
-  padding: 2px 10px;
-  font-size: 12px;
-  background: var(--bg);
-  border-radius: 8px;
-}
-.ghost {
-  color: var(--text-sub);
 }
 
 /* ── 客户记忆卡（组级折叠：禁忌默认展开） ───────────── */
@@ -1313,62 +780,6 @@ button.mini {
   border-radius: 4px 12px 12px 12px;
 }
 
-/* ── 推荐面板（画像推荐 + 全局产品搜索） ─────────────── */
-
-.search-box {
-  width: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  padding: 8px 12px;
-  font-size: 13px;
-  font-family: inherit;
-  margin-bottom: 4px;
-}
-.search-box:focus {
-  outline: none;
-  border-color: var(--primary);
-}
-.products-title {
-  font-size: 13px;
-  font-weight: 600;
-  margin: 10px 0 2px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-.products-title.no-line {
-  margin-top: 6px;
-  padding-top: 0;
-  border-top: none;
-}
-.products-title .cnt {
-  font-weight: 400;
-  color: var(--text-sub);
-  font-size: 12px;
-  margin-left: 4px;
-}
-.product-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 13px;
-}
-.product-row:last-child {
-  border-bottom: none;
-}
-.product-name {
-  flex: 1;
-  min-width: 0;
-  word-break: break-all;
-}
-.product-price {
-  flex-shrink: 0;
-  font-size: 12px;
-  color: var(--text-sub);
-}
-
 /* ── 客户页改版增量（画像记忆融合卡/任务折叠/风格便签/推荐行） ── */
 
 /* 画像 + 记忆融合卡：文字型卡内 tab（激活=墨字+蓝短线，未激活=灰字） */
@@ -1516,37 +927,6 @@ button.mini {
   margin-top: 8px;
 }
 
-/* 推荐行：产品行 + 理由标签排 */
-.rec-row {
-  padding: 7px 0;
-  border-bottom: 1px solid var(--border);
-}
-.rec-row:last-child {
-  border-bottom: none;
-}
-.rec-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-.rec-main .product-name {
-  flex: 1;
-}
-.rec-reasons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 6px;
-}
-.rec-reason {
-  font-size: 11px;
-  color: var(--primary);
-  background: var(--primary-weak);
-  border-radius: 999px;
-  padding: 2px 8px;
-}
-
 /* ── 物料页（#/materials，样式与主面板同规范） ───────── */
 
 .page-wrap {
@@ -1664,15 +1044,13 @@ button.mini {
 button.tag,
 button.mini,
 .btn-mini,
-.memory-review-btn,
-.task-jump {
+.memory-review-btn {
   position: relative;
 }
 button.tag::after,
 button.mini::after,
 .btn-mini::after,
-.memory-review-btn::after,
-.task-jump::after {
+.memory-review-btn::after {
   content: '';
   position: absolute;
   inset: -6px;
@@ -1700,21 +1078,28 @@ button.mini::after,
     opacity: 0.7;
   }
   /* 可点行（任务/折叠头/记忆/订单/推荐/商品/物料卡） */
-  .task-main:hover,
   .collapse-head:hover,
   .mem-group-head:hover,
   .memory-main:hover,
   .order:hover,
-  .rec-main:hover,
-  .product-row:hover,
   .mat-card:hover {
     opacity: 0.75;
   }
-  .tab-item:not(.active):hover {
-    color: var(--ink-soft);
+  /* 副驾可点件：hover 只提亮，不位移（位移留给按压） */
+  .cx-record-head:hover,
+  .cx-others-bar:hover,
+  .cx-refs:hover {
+    background-color: rgba(0, 0, 0, 0.03);
   }
-  .ref-line a:hover {
-    text-decoration: underline;
+  .cx-gear-item:hover {
+    background-color: var(--bg);
+  }
+  .cx-text-btn:hover,
+  .cx-act:hover {
+    color: var(--primary);
+  }
+  .cx-send:not(:disabled):hover {
+    background: var(--primary-strong);
   }
 }
 
@@ -1755,4 +1140,839 @@ button.mini::after,
   display: flex;
   gap: 6px;
   margin: 6px 0 2px;
+}
+
+/* ============================================================
+   副驾 v3「一个主轴 + 三种关系」
+   一个主轴：现在（结论 + 读数 + 上下文入口 + 一个动作）——v3.1 起上白卡
+   三种关系：依据（可引用的事实）/ 递过去（统一的产出物队列）/ 记下了（时间线）
+   主轴装卡的理由：旧版主轴只有一句话 + 一个按钮，靠字号和留白就能站住；
+   v3.1 主轴装了四块（贴对话/读数/判断/动作），裸在灰底上与下面两张白卡割裂。
+   克制项：蓝色只给可点与强调，红只给禁忌与风险，刻度/分隔一律 hairline。
+   ============================================================ */
+
+.cx {
+  gap: 14px;
+  /* 卡壳自带 12px 内缩，页层 12px 再叠就是双重收进：窄侧边栏里左右共吃 54px。
+     页层只留 8px 缝，卡仍悬浮但不浪费横向空间 */
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+/* ── 别的客户：一行提示（跨客户待办与「这个人的下一步」无关） ── */
+.cx-others {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.cx-others-bar {
+  width: 100%;
+  transition: background-color 0.14s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--text-sub);
+  border-radius: 8px;
+  text-align: left;
+}
+.cx-others-bar:active {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+.cx-others-bar.urgent {
+  color: var(--c-red-text);
+  background: var(--danger-weak);
+  font-weight: 500;
+}
+.cx-others-chevron {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  transition: transform 0.16s ease;
+}
+.cx-others.open .cx-others-chevron {
+  transform: rotate(90deg);
+}
+.cx-others-list {
+  list-style: none;
+  margin-top: 4px;
+}
+.cx-other {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 8px 10px;
+  border-left: 3px solid transparent;
+}
+.cx-other + .cx-other {
+  border-top: 1px solid var(--border);
+}
+.cx-other.urgent {
+  border-left-color: var(--danger);
+}
+.cx-other-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.cx-other-who {
+  font-weight: 600;
+}
+.cx-other-type {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+.cx-other.urgent .cx-other-type {
+  background: var(--danger-weak);
+  color: var(--c-red-text);
+}
+.cx-other-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+.cx-other-meta {
+  flex-shrink: 0;
+  color: var(--text-sub);
+  font-size: 11px;
+}
+.cx-other-acts {
+  display: flex;
+  gap: 8px;
+}
+
+/* ── 身份条：谁 + 多重要，两行封顶 ── */
+.cx-identity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cx-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary-weak);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.cx-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cx-name {
+  font-size: 15px;
+  font-weight: 600;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cx-spacer {
+  flex: 1;
+}
+.cx-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cx-lamp i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.cx-lamp.red {
+  background: var(--danger-weak);
+  color: var(--c-red-text);
+}
+.cx-lamp.red i {
+  background: var(--danger);
+}
+.cx-lamp.amber {
+  background: var(--accent-weak);
+  color: var(--accent-text);
+}
+.cx-lamp.amber i {
+  background: var(--accent);
+}
+.cx-trip {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 主轴：现在（不装卡片，靠字号和留白站住） ── */
+/* ── 主轴：现在（与递过去/记下了同卡壳，自上而下：上下文 → 读数 → 判断 → 动作） ── */
+.cx-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  color: var(--text-sub);
+}
+.cx-now {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 12px 14px;
+}
+
+/* 上下文入口：贴对话是「让判断基于最新内容」的第一步，所以排在主轴最上方 */
+.cx-ctx {
+  margin-top: 0;
+}
+.cx-ctx-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--primary);
+  opacity: 0.9;
+  padding: 3px 0;
+}
+.cx-ctx-entry svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.cx-ctx-entry:active {
+  opacity: 0.6;
+}
+
+/* 读数：她在问什么（一行 11px 次级，看不看不影响下一步） */
+.cx-reading {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 15px;
+}
+.cx-reading-cat {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.cx-reading-wait {
+  font-size: 11px;
+  color: var(--text-sub);
+  font-style: italic;
+}
+.cx-psych {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.cx-psych-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.cx-psych-item i {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--text-sub);
+}
+.cx-psych-bar {
+  display: inline-block;
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.cx-psych-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text-sub);
+}
+
+.cx-headline {
+  margin: 6px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  line-height: 1.35;
+  color: var(--text);
+}
+.cx-detail {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+
+/* 判断半（合并流产出）：与规则 detail 同位同字号，看不出是两个来源 */
+.cx-brief {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+.cx-caret {
+  display: inline-block;
+  width: 2px;
+  height: 13px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--primary);
+  animation: cx-blink 0.9s steps(2, start) infinite;
+}
+@keyframes cx-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* 依据：一行 chip，点开看完整事实 */
+.cx-refs {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+}
+.cx-refs-key {
+  font-size: 11px;
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+.cx-refs-chips {
+  display: flex;
+  gap: 5px;
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+}
+.cx-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  /* 页层留白 12→8 后回收的宽度给依据 chip（多读两个字的原话片段） */
+  max-width: 112px;
+  overflow: hidden;
+  /* 超长时靠右缘渐隐提示还有内容，而不是打省略号 */
+  mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent);
+}
+.cx-chip.taboo {
+  background: var(--danger-weak);
+  border-color: transparent;
+  color: var(--c-red-text);
+}
+.cx-refs-chevron {
+  width: 12px;
+  height: 12px;
+  color: var(--text-sub);
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+.cx-refs.open .cx-refs-chevron {
+  transform: rotate(90deg);
+}
+.cx-refs-full {
+  list-style: none;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.cx-refs-full li {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  padding: 3px 0;
+}
+.cx-refs-kind {
+  flex-shrink: 0;
+  color: var(--text-sub);
+  font-size: 11px;
+}
+.cx-refs-fact {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-soft);
+}
+.cx-refs-full li.taboo .cx-refs-fact {
+  color: var(--c-red-text);
+}
+.cx-refs-meta {
+  flex-shrink: 0;
+  color: var(--text-sub);
+  font-size: 11px;
+}
+
+/* 动作：一个实心蓝 + 一个档位下拉（AI 已选好，控件只用于反悔） */
+.cx-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.cx-primary {
+  flex: 1;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.cx-primary:not(:disabled):active {
+  background: var(--primary-strong);
+}
+.cx-primary:disabled {
+  opacity: 0.55;
+}
+.cx-ghost {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.cx-ghost svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.16s ease;
+}
+.cx-ghost.open svg {
+  transform: rotate(180deg);
+}
+.cx-gear {
+  position: relative;
+}
+.cx-gear-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 216px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.06),
+    0 14px 34px -8px rgba(0, 0, 0, 0.26);
+  padding: 4px;
+  z-index: 30;
+}
+.cx-gear-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.cx-gear-item.on {
+  background: var(--primary-weak);
+}
+.cx-gear-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.cx-gear-hint {
+  display: block;
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-top: 1px;
+}
+.cx-star {
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+}
+
+/* 贴对话输入（现在段顶部唯一上下文入口，贴完随主按钮一起提交） */
+.cx-paste-box {
+  width: 100%;
+  resize: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  padding: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+  font-family: inherit;
+}
+.cx-paste-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cx-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--c-red-text);
+}
+
+/* ── 递过去：两层，产出物在上、货源在下 ── */
+.cx-deliver {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 12px 6px;
+}
+.cx-kind {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+.cx-kind.accent {
+  background: var(--primary-weak);
+  color: var(--primary);
+}
+
+/* 产出物：淡蓝内嵌面板（唯一有实体的东西），而非再加一条左边框 */
+.cx-payload {
+  margin-top: 8px;
+  padding: 10px 12px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-weak);
+}
+.cx-payload.streaming {
+  background: var(--bg);
+}
+.cx-payload-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cx-payload-meta {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.cx-payload-body {
+  margin-top: 5px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.72;
+  color: var(--text);
+}
+.cx-payload-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 10px;
+}
+/* 整页唯一的实心按钮 */
+.cx-send {
+  height: 34px;
+  padding: 0 18px;
+  margin-right: 6px;
+  border-radius: 9px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color 0.14s ease,
+    transform 0.1s ease;
+}
+.cx-send:not(:disabled):active {
+  background: var(--primary-strong);
+  transform: scale(0.97);
+}
+.cx-send:disabled {
+  opacity: 0.55;
+}
+.cx-text-btn {
+  font-size: 12px;
+  color: var(--text-sub);
+  padding: 8px 7px;
+  border-radius: 7px;
+  transition:
+    color 0.14s ease,
+    background-color 0.14s ease;
+}
+.cx-text-btn:active {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.cx-sub-label {
+  margin: 14px 0 2px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+/* 货源行：两行栅格（名称/价格/动作 + 理由），行间不画线，靠间距分组 */
+.cx-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: baseline;
+  column-gap: 7px;
+  padding: 9px 0 8px;
+  transition: background-color 0.14s ease;
+}
+.cx-row + .cx-row {
+  box-shadow: inset 0 1px 0 var(--border);
+}
+.cx-row-kind {
+  font-size: 10px;
+  color: var(--text-sub);
+  background: var(--bg);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.cx-row-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cx-row-right {
+  font-size: 12px;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
+/* 行尾文字动作：次要动作用词，不用第二个方块 */
+.cx-act {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--primary);
+  padding: 5px 4px 5px 8px;
+  border-radius: 6px;
+  transition: background-color 0.14s ease;
+}
+.cx-act:active {
+  background: var(--primary-weak);
+}
+.cx-act:disabled {
+  color: var(--text-sub);
+}
+.cx-row-why {
+  grid-column: 2 / -1;
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--primary);
+}
+
+/* 搜索 = 再加一件，放最末 */
+.cx-add {
+  width: 100%;
+  height: 34px;
+  margin-top: 6px;
+  padding: 0 2px;
+  border: none;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  font-size: 12.5px;
+  font-family: inherit;
+  color: var(--text);
+}
+.cx-add::placeholder {
+  color: var(--text-sub);
+}
+.cx-add:focus {
+  outline: none;
+  border-top-color: var(--primary-line);
+}
+.cx-empty {
+  padding: 10px 0 8px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.cx-status {
+  padding: 2px 0 8px;
+  font-size: 12px;
+  color: var(--signal);
+}
+
+/* 小按钮：只用于结论区/别的客户/记录区，队列里不用它 */
+.cx-mini {
+  font-size: 12px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink-soft);
+  transition:
+    background-color 0.14s ease,
+    transform 0.1s ease;
+}
+.cx-mini.primary {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 500;
+}
+.cx-mini.plain {
+  background: transparent;
+  color: var(--text-sub);
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.cx-mini:not(:disabled):active {
+  transform: scale(0.96);
+  background: rgba(0, 0, 0, 0.07);
+}
+.cx-mini.plain:not(:disabled):active {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* ── 记下了：一行按钮 + 时间线 ── */
+.cx-record-head {
+  width: 100%;
+  transition:
+    background-color 0.14s ease,
+    transform 0.1s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: left;
+}
+.cx-record-meta {
+  font-size: 11.5px;
+  color: var(--text-sub);
+  flex: 1;
+  text-align: right;
+}
+.cx-record-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--text-sub);
+  transition: transform 0.16s ease;
+}
+.cx-record.open .cx-record-chevron {
+  transform: rotate(90deg);
+}
+.cx-record-head:active {
+  transform: scale(0.995);
+  background: rgba(0, 0, 0, 0.02);
+}
+.cx-record-body {
+  margin-top: 8px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.cx-record-profile {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.cx-timeline {
+  list-style: none;
+  padding-top: 6px;
+}
+.cx-timeline li {
+  display: flex;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.cx-tl-date {
+  width: 34px;
+  flex-shrink: 0;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  padding-top: 1px;
+}
+.cx-tl-kind {
+  width: 28px;
+  flex-shrink: 0;
+  color: var(--text-sub);
+  font-size: 11px;
+  padding-top: 1px;
+}
+.cx-tl-fact {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-soft);
+}
+.cx-timeline li.taboo .cx-tl-kind,
+.cx-timeline li.taboo .cx-tl-fact {
+  color: var(--c-red-text);
+}
+.cx-record-full {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.cx-record-body > .card {
+  box-shadow: none;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 12px 0 0;
+  margin-top: 10px;
+}
+.cx-foot {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-sub);
+  padding: 2px 0 6px;
+}
+
+/* 转人工作业行为：主操作独占一行，次操作退成文字（一屏一个实心蓝） */
+.cx-acts-stack {
+  margin-top: 14px;
+}
+.cx-acts-stack .cx-acts {
+  margin-top: 0;
+}
+.cx-subacts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 2px;
 }

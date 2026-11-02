@@ -1,89 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import CopilotPanel from '../components/CopilotPanel';
-import Collapse from '../components/Collapse';
-import CustomerProfileCard from '../components/CustomerProfileCard';
-import OrderHistory from '../components/OrderHistory';
-import RecentSession from '../components/RecentSession';
-import RecommendPanel from '../components/RecommendPanel';
-import TagChips from '../components/TagChips';
-import TaskPanel from '../components/TaskPanel';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { reportSend } from '../api/copilot';
 import { fetchProfile, ProfileResponse } from '../api/profile';
+import { completeTask, fetchTasks, CopilotTaskBrief } from '../api/tasks';
 import { useCopilotStream } from '../hooks/useCopilotStream';
 import type { WxAgent } from '../hooks/useWxAgent';
+import { GEAR_LABEL, GEAR_ORDER, GEAR_STRATEGY, type Gear } from '../lib/gear';
+import { buildEvidence, decide } from '../lib/insight';
+import IdentityBar from '../components/cockpit/IdentityBar';
+import OthersStrip from '../components/cockpit/OthersStrip';
+import NowSection from '../components/cockpit/NowSection';
+import DeliverSection, { type TextPayload } from '../components/cockpit/DeliverSection';
+import RecordSection from '../components/cockpit/RecordSection';
 
-/** 意向等级展示标签（ProfilePanel 徽章与交接深链页 HandoffPage 共用） */
-export const INTENT_LABEL: Record<string, string> = {
-  UNKNOWN: '意向未知',
-  LOW: '低意向',
-  MEDIUM: '中意向',
-  HIGH: '高意向',
-  CLOSING: '迫单期',
-};
-
-/** 速览两个关键数字：累计金额 + 距上次下单天数/积分（接口已有、前端计算） */
-function quickStats(profile: ProfileResponse): { label: string; value: string }[] {
-  const stats: { label: string; value: string }[] = [];
-  const paidFen = profile.stats.totalPaidAmountFen;
-  stats.push({
-    label: '累计消费',
-    value: paidFen > 0 ? `¥${Math.round(paidFen / 100).toLocaleString()}` : '—',
-  });
-  if (profile.stats.lastOrderAt) {
-    const days = Math.floor(
-      (Date.now() - new Date(profile.stats.lastOrderAt).getTime()) / 86_400_000,
-    );
-    stats.push({ label: '上次下单', value: days <= 0 ? '今天' : `${days} 天` });
-  }
-  if (profile.stats.pointsBalance > 0) {
-    stats.push({ label: '积分', value: String(profile.stats.pointsBalance) });
-  }
-  return stats.slice(0, 3);
-}
-
-function fmtDate(iso: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
-}
-
-type TabKey = 'follow' | 'recommend';
-
-/* stroke 图标（15px 线性，currentColor）：铃铛=跟进 / 卡片=推荐 */
-const TAB_ICONS: Record<TabKey, ReactNode> = {
-  follow: (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 5 3 9H3c0-4 3-2 3-9" />
-      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-    </svg>
-  ),
-  recommend: (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <path d="M2 10h20" />
-    </svg>
-  ),
-};
-
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'follow', label: '跟进' },
-  { key: 'recommend', label: '推荐' },
-];
+export { INTENT_LABEL } from '../lib/labels';
 
 interface Props {
   token: string;
@@ -93,7 +22,7 @@ interface Props {
   onLogout: () => void;
 }
 
-/** 加载骨架屏：贴近面板首屏布局（速览条/标签行/Tab 条/内容卡），撑满视口；
+/** 加载骨架屏：贴近页面首屏布局（身份条 / 结论 / 队列），撑满视口；
  * 底部状态条展示 loading 文案与 JS-SDK 阶段，出错时换错误文案 + 重试 */
 function ProfileSkeleton({
   stage,
@@ -113,15 +42,6 @@ function ProfileSkeleton({
             <div className="skel sk-line" style={{ width: '42%' }} />
             <div className="skel sk-line" style={{ width: '68%' }} />
           </div>
-        </div>
-        <div className="sk-tags">
-          <div className="skel sk-chip" />
-          <div className="skel sk-chip" style={{ width: 64 }} />
-          <div className="skel sk-chip" style={{ width: 44 }} />
-        </div>
-        <div className="sk-tabs">
-          <div className="skel sk-tab" />
-          <div className="skel sk-tab" />
         </div>
         <div className="sk-card">
           <div className="skel sk-line" style={{ width: '30%' }} />
@@ -155,19 +75,38 @@ function ProfileSkeleton({
   );
 }
 
-/** 客户画像主面板：JS-SDK 签名 → 定位当前客户 → 拉画像 → 固定页头 + 两 Tab
- * ① 跟进：任务简卡 + AI 话术（首屏）+ 画像/记忆融合卡 + 订单/会话折叠
- * ② 推荐：画像推荐 + 全局产品搜索 + 发卡 */
+/** 当前客户身上优先级最高的待办（转人工 > 复购 > 其他）；跨客户任务不参与结论 */
+function pickCurrentTask(tasks: CopilotTaskBrief[], externalUserId: string) {
+  const mine = tasks.filter(
+    (t) => !t.contactExternalUserId || t.contactExternalUserId === externalUserId,
+  );
+  const rank = (t: CopilotTaskBrief) =>
+    t.taskType === 'ESCALATION' ? 0 : t.taskType === 'REPURCHASE' ? 1 : 2;
+  return [...mine].sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
+/**
+ * 副驾主页面：一个主轴（现在）+ 三种关系（依据 / 递过去 / 记下了）。
+ *
+ * 一体化约定：
+ * - 画像/记忆/订单/会话/待办 → 同一份事实（Evidence），既可当结论的依据，也是时间线一行；
+ * - 当前客户的待办会变成「现在」的结论，别的客户的待办退成顶部一行提示；
+ * - 任何发出去的东西（话术/商品/券）都是「递过去」里同一条产出物；
+ * - 发出一条文字后，当前客户的待办自动关闭（不需要再单独点一次「完成」）。
+ * P1 红线不变：全部经 ww.sendChatMessage 由销售在企微客户端逐条确认。
+ */
 export default function ProfilePanel({ token, wx, onLogout }: Props) {
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [externalUserId, setExternalUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<TabKey>('follow');
-  const [sessionOpen, setSessionOpen] = useState(false);
-  const sessionRef = useRef<HTMLDivElement>(null);
+  const [tasks, setTasks] = useState<CopilotTaskBrief[]>([]);
+  const [gearOverride, setGearOverride] = useState<Gear | null>(null);
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const recordRef = useRef<HTMLDivElement>(null);
 
-  // 生成流提升到此处：CopilotPanel 渲染话术（RecommendPanel 不再消费 generationId）
   const stream = useCopilotStream(token);
 
   // 2. 聊天工具栏内定位当前客户
@@ -181,13 +120,7 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       .catch((e) => setError(e.message));
   }, [wx.ready, wx]);
 
-  // 切换客户 ⇒ 清空 AI 生成状态（中止在途流，意图 guard 重置）
-  useEffect(() => {
-    stream.reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [externalUserId]);
-
-  // 3. 拉取客户画像（供自身与子面板「更新画像」后刷新复用）
+  // 3. 拉取客户画像
   const refreshProfile = () => {
     if (!externalUserId) return;
     setLoading(true);
@@ -202,18 +135,67 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalUserId, token]);
 
-  /** ESCALATION 卡「查看会话上下文」：切回跟进 Tab、展开最近会话并滚动到位
-   * （TaskPanel 在 Tab 区之外，ESCALATION 的会话上下文在跟进 Tab 内） */
-  const openSession = () => {
-    setActiveTab('follow');
-    setSessionOpen(true);
-    // 双 rAF：等 tab-page 从 display:none 重排可见后再滚动（单帧可能早于重排）
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        sessionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-      ),
-    );
+  const refreshTasks = () => {
+    fetchTasks(token)
+      .then(setTasks)
+      .catch(() => setTasks([]));
   };
+
+  // 切换客户 ⇒ 清空生成状态与手改档位（推荐档每次都按新读数重算）
+  useEffect(() => {
+    stream.reset();
+    setGearOverride(null);
+    setRecordOpen(false);
+    setStatus(null);
+    refreshTasks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalUserId]);
+
+  // 意图自动分析：打开即预取（同客户只跑一次）
+  useEffect(() => {
+    if (externalUserId) stream.ensureIntent(externalUserId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalUserId]);
+
+  // 事实只收当前客户名下的待办（别人的待办属于「别的客户」，不进这个人的时间线）
+  const evidence = useMemo(() => {
+    if (!profile) return [];
+    const mine = externalUserId
+      ? tasks.filter((t) => !t.contactExternalUserId || t.contactExternalUserId === externalUserId)
+      : tasks;
+    return buildEvidence(profile, mine);
+  }, [profile, tasks, externalUserId]);
+
+  const insight = useMemo(() => {
+    if (!profile) return null;
+    return decide({
+      profile,
+      category: stream.intent?.category,
+      psych: stream.intent?.psychology,
+      currentTask: externalUserId ? pickCurrentTask(tasks, externalUserId) : null,
+      evidence,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, tasks, evidence, stream.intent, externalUserId]);
+
+  const currentTask =
+    externalUserId && tasks.length ? pickCurrentTask(tasks, externalUserId) : null;
+  const otherTasks = externalUserId
+    ? tasks.filter((t) => t.contactExternalUserId && t.contactExternalUserId !== externalUserId)
+    : [];
+
+  const gear: Gear = gearOverride ?? insight?.gear ?? 'CLARIFY';
+  // 合并动作的在途：读数（预取或本次重算）+ 流式生成，同一个按钮、同一条流水线
+  const assistBusy = stream.intentLoading || stream.assistReading || stream.streamingGear !== null;
+  /** 阶段文案只描述本按钮自己的流水线（旧版把读数阶段当作生成阶段报，会谎报职责） */
+  const generatingLabel =
+    stream.assistReading || stream.intentLoading
+      ? '正在读她的对话…'
+      : stream.stage === 'retrieving'
+        ? '正在检索知识库…'
+        : stream.stage === 'thinking' || stream.briefStreaming
+          ? '正在斟酌话术…'
+          : '正在判断…';
 
   if (error) {
     return (
@@ -226,117 +208,193 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
     );
   }
 
-  if (loading || !profile) {
-    const diag = wx.error || error;
+  if (loading || !profile || !insight) {
     return (
-      <ProfileSkeleton stage={wx.stage} diag={diag} onRetry={() => window.location.reload()} />
+      <ProfileSkeleton
+        stage={wx.stage}
+        diag={wx.error || error}
+        onRetry={() => window.location.reload()}
+      />
     );
   }
 
+  /** 发送一条文字：上报采纳 → 若当前客户有待办则一并关闭（一条话术 = 处理完这件事） */
+  const sendText = async (content: string, strategy: string, taskId?: string) => {
+    if (!content) return;
+    setBusy('text');
+    setStatus(null);
+    try {
+      await wx.sendChatMessage({ msgtype: 'text', text: { content } });
+      setStatus('已递出，请在企微客户端内确认');
+      void reportSend(token, {
+        externalUserId: externalUserId!,
+        generationId: stream.generationId ?? undefined,
+        strategy,
+        source: taskId ? 'TASK' : 'COPILOT',
+        msgType: 'text',
+        adopted: true,
+        contentSnapshot: content,
+      }).catch(() => {});
+      if (taskId) {
+        await completeTask(token, taskId, 'sent').catch(() => {});
+        refreshTasks();
+      }
+    } catch (e: any) {
+      setStatus(`发送失败：${e.message}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** 复制兜底（弱采纳，也算处理了这条待办） */
+  const copyText = async (content: string, strategy: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setStatus('已复制，去会话里粘贴发送');
+      void reportSend(token, {
+        externalUserId: externalUserId!,
+        generationId: stream.generationId ?? undefined,
+        strategy,
+        source: currentTask ? 'TASK' : 'COPILOT',
+        msgType: 'text',
+        adopted: false,
+        contentSnapshot: content,
+      }).catch(() => {});
+    } catch {
+      setStatus('复制失败，请手动选择文本');
+    }
+  };
+
+  // 队列：当前客户待办的预置话术 + 已生成的档位话术（同一形状）
+  const payloads: TextPayload[] = [];
+  if (currentTask?.suggestText) {
+    const content = currentTask.suggestText;
+    payloads.push({
+      id: `task-${currentTask.id}`,
+      meta: '跟进',
+      body: content,
+      busy: busy === 'text',
+      onSend: () => void sendText(content, 'B_EMOTIONAL', currentTask.id),
+      onDrop: () => {
+        setTasks((prev) =>
+          prev.map((t) => (t.id === currentTask.id ? { ...t, suggestText: null } : t)),
+        );
+      },
+      onCopy: () => void copyText(content, 'B_EMOTIONAL'),
+    });
+  }
+  for (const g of GEAR_ORDER) {
+    const body = stream.texts[g];
+    if (body === undefined) continue;
+    const streaming = stream.streamingGear === g;
+    payloads.push({
+      id: `text-${g}`,
+      meta: GEAR_LABEL[g],
+      body,
+      streaming,
+      busy: busy === 'text',
+      onSend: () => void sendText(body, GEAR_STRATEGY[g], currentTask?.id),
+      onCopy: () => void copyText(body, GEAR_STRATEGY[g]),
+      onRegenerate: () => void stream.generate(externalUserId!, g),
+      onDrop: () => stream.drop(g),
+    });
+  }
+
+  /** 查看会话上下文：展开「记下了」并滚动到位（双 rAF 等重排后再滚） */
+  const openSession = () => {
+    setRecordOpen(false);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        recordRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      ),
+    );
+  };
+
+  const finishEscalation = async (action: 'sent' | 'dismissed') => {
+    if (!currentTask) return;
+    setBusy(action === 'sent' ? 'done' : 'dismiss');
+    try {
+      await completeTask(token, currentTask.id, action);
+      refreshTasks();
+    } catch (e: any) {
+      setStatus(`操作失败：${e.message}`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const dismissOther = async (id: string) => {
+    try {
+      await completeTask(token, id, 'dismissed');
+      refreshTasks();
+    } catch (e: any) {
+      setStatus(`操作失败：${e.message}`);
+    }
+  };
+
   return (
-    <div className="panel">
-      {/* 待跟进：销售跨客户全局待办，不属于任何 Tab，固定在面板最顶（quickbar 之上） */}
-      <TaskPanel
+    <div className="panel cx">
+      <OthersStrip tasks={otherTasks} token={token} onDismiss={(id) => void dismissOther(id)} />
+
+      <IdentityBar
+        profile={profile}
+        lamp={insight.lamp}
+        lampText={insight.lampText}
+        onLogout={onLogout}
+      />
+
+      <NowSection
+        insight={insight}
+        evidence={evidence}
+        intent={stream.intent}
+        reading={stream.intentLoading || stream.assistReading}
+        brief={stream.brief}
+        briefStreaming={stream.briefStreaming}
+        gear={gear}
+        recommended={insight.gear}
+        onGearChange={setGearOverride}
+        generating={assistBusy}
+        generatingLabel={generatingLabel}
+        onApply={(text) => {
+          if (currentTask?.taskType === 'ESCALATION') {
+            // 转人工不出话术：这段只用来重算读数
+            stream.ensureIntent(externalUserId!, { force: true, pastedConversation: text });
+          } else {
+            void stream.assist(externalUserId!, gear, text);
+          }
+          // 粘贴已在服务端资产化，刷新画像才能进「记下了」时间线
+          if (text) void refreshProfile();
+        }}
+        escalation={currentTask?.taskType === 'ESCALATION' ? currentTask : null}
+        onOpenSession={openSession}
+        onCompleteEscalation={() => void finishEscalation('sent')}
+        onDismissEscalation={() => void finishEscalation('dismissed')}
+        busy={busy}
+        error={stream.error}
+      />
+
+      <DeliverSection
         token={token}
         wx={wx}
         externalUserId={externalUserId!}
-        onOpenSession={openSession}
+        texts={payloads}
+        status={status}
+        setStatus={setStatus}
       />
 
-      {/* 客户速览卡：头像 + 姓名/意向徽章 + 两个关键数字 + 标签，3 秒看清「这人是谁」 */}
-      <header className="card quickbar">
-        <div className="quickbar-main">
-          <div className="avatar">
-            {profile.external?.avatarUrl ? (
-              <img src={profile.external.avatarUrl} alt="" />
-            ) : (
-              (profile.contact.nickname?.[0] ?? '客')
-            )}
-          </div>
-          <div className="meta">
-            <div className="name-row">
-              <span className="name">
-                {profile.external?.userName ?? profile.contact.nickname ?? '未命名客户'}
-              </span>
-              <span className={`intent-badge intent-${profile.contact.intentLevel}`}>
-                {INTENT_LABEL[profile.contact.intentLevel] ?? profile.contact.intentLevel}
-              </span>
-            </div>
-          </div>
-          <button className="icon-btn" title="退出登录" onClick={onLogout}>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden
-            >
-              <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
-              <line x1="12" y1="2" x2="12" y2="12" />
-            </svg>
-          </button>
-        </div>
-        <div className="qb-stats">
-          {quickStats(profile).map((s) => (
-            <div key={s.label} className="qb-stat">
-              <b>{s.value}</b>
-              <span>{s.label}</span>
-            </div>
-          ))}
-        </div>
-        <TagChips tags={profile.tags} />
-      </header>
-
-      <nav className="tab-bar">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            className={`tab-item${activeTab === t.key ? ' active' : ''}`}
-            onClick={() => setActiveTab(t.key)}
-          >
-            {TAB_ICONS[t.key]}
-            {t.label}
-          </button>
-        ))}
-      </nav>
-
-      {/* tab 保活：display:none 切换（不卸载），SSE 流式生成到一半切走不中断 */}
-      <div className={`tab-page${activeTab === 'follow' ? '' : ' hidden'}`}>
-        {/* AI 话术：点选风格生成，保持在首屏可见 */}
-        <CopilotPanel token={token} wx={wx} externalUserId={externalUserId!} stream={stream} />
-        {/* 画像 + 记忆融合卡：画像段落 + 记忆紧凑单行（管理模式查改删） */}
-        <CustomerProfileCard
+      <div ref={recordRef}>
+        <RecordSection
+          profile={profile}
+          evidence={evidence}
           token={token}
           externalUserId={externalUserId!}
-          profileSummary={profile.contact.profileSummary}
-          profileUpdatedAt={profile.contact.profileUpdatedAt}
-          profileLocked={profile.contact.profileLocked}
-          memories={profile.memories ?? []}
+          open={recordOpen}
+          onOpenChange={setRecordOpen}
           onProfileUpdated={refreshProfile}
         />
-        {/* 低频查询区：默认收起 */}
-        <Collapse
-          title="历史订单"
-          extra={`共 ${profile.orders.length} 单 · 首单 ${fmtDate(profile.stats.firstOrderAt)}`}
-        >
-          <OrderHistory orders={profile.orders} />
-        </Collapse>
-        <div ref={sessionRef}>
-          <Collapse
-            title="最近会话"
-            extra={`${profile.recentMessages.length} 条`}
-            open={sessionOpen}
-            onOpenChange={setSessionOpen}
-          >
-            <RecentSession messages={profile.recentMessages} />
-          </Collapse>
-        </div>
       </div>
-      <div className={`tab-page${activeTab === 'recommend' ? '' : ' hidden'}`}>
-        <RecommendPanel token={token} wx={wx} externalUserId={externalUserId!} />
-      </div>
+
+      <p className="cx-foot">发送经企微客户端逐条人工确认</p>
     </div>
   );
 }
