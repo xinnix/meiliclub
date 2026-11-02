@@ -8,7 +8,7 @@ import { WechatPayService } from './wechat-pay.service';
  * 订单超时关单 Cron（10 分钟一轮，单轮各段上限 20 单）。
  * 两段范围：
  * ① 积分换购单（POINTS_REDEEM）——建单时预占了积分与库存，超时必须释放（含回补编排）；
- * ② 普通 PENDING 单（KF_SESSION/MINIAPP）——无预占，关单仅状态收敛 + 事件打点。
+ * ② 普通 PENDING 单（KF_SESSION/MINIAPP/STORE）——无预占，关单仅状态收敛 + 事件打点。
  * 关单前先查微信侧支付状态：NOTPAY/CLOSED 才关，防「关单与支付回调并发」（微信侧已付则
  * 跳过留给回调入账）；查询失败保守跳过本轮，支付未配置（本地环境）视为不可能在途直接关。
  * 独立服务落 PaymentModule：PaymentModule 已引入 ProductModule（OrderService），
@@ -54,11 +54,11 @@ export class OrderExpiryService {
     }
   }
 
-  /** 段②：普通 PENDING 单（KF 建单/小程序下单，无预占）超时关单 */
+  /** 段②：普通 PENDING 单（KF 建单/小程序下单/门店收银台单，无预占）超时关单 */
   private async expirePlainOrders() {
     const orders = await this.prisma.order.findMany({
       where: {
-        source: { in: ['KF_SESSION', 'MINIAPP'] },
+        source: { in: ['KF_SESSION', 'MINIAPP', 'STORE'] },
         status: 'PENDING',
         expireAt: { lt: new Date(Date.now() - 5 * 60 * 1000) },
       },

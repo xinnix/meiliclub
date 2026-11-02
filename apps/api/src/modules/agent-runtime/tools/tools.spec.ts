@@ -83,7 +83,7 @@ describe('sales.tools', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           status: { in: ['PAID', 'SHIPPED', 'COMPLETED'] },
-          source: { in: ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL'] },
+          source: { in: ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL', 'STORE'] },
         }),
       }),
     );
@@ -94,7 +94,9 @@ describe('sales.tools', () => {
   });
 
   it('query_revenue_trend：金额元分双给', async () => {
-    prisma.order.findMany.mockResolvedValue([{ createdAt: new Date(), totalAmountFen: 12990 }]);
+    prisma.order.findMany.mockResolvedValue([
+      { createdAt: new Date(), totalAmountFen: 12990, source: 'MINIAPP' },
+    ]);
     const r = await registry.execute(
       'query_revenue_trend',
       { preset: '7d', metric: 'revenue' },

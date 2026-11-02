@@ -46,7 +46,7 @@ describe('OrderExpiryService.cancelExpiredOrders', () => {
     const plainCall = prisma.order.findMany.mock.calls.find(
       (c: any[]) => c[0].where.source !== 'POINTS_REDEEM',
     );
-    expect(plainCall[0].where.source.in).toEqual(['KF_SESSION', 'MINIAPP']);
+    expect(plainCall[0].where.source.in).toEqual(['KF_SESSION', 'MINIAPP', 'STORE']);
     expect(plainCall[0].where.status).toBe('PENDING');
     expect(plainCall[0].where.expireAt.lt.getTime()).toBeLessThan(Date.now());
     expect(plainCall[0].take).toBe(20);

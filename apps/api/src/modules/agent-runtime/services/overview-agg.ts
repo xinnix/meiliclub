@@ -1,4 +1,4 @@
-import { PAID_LIKE_STATUSES } from '@wesale/shared';
+import { PAID_LIKE_STATUSES, REVENUE_ORDER_SOURCES } from '@wesale/shared';
 import type { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -12,13 +12,34 @@ import type { PrismaService } from '../../../prisma/prisma.service';
  * - 转人工（近期）：ESCALATED 是终态，只看近 48h
  * - 采纳率（北极星）：强采纳口径，滚动近 30 日
  */
-export async function computeOverview(prisma: PrismaService, since: Date, until: Date) {
+/**
+ * 今日待办积压（口径单源）：工作台 getOverview 与运营看板 getOpsBoard 共用。
+ * 转人工窗口固定近 48h；到期跟进以「任务 triggerAt ≤ 今日结束」计。
+ */
+export async function computeTodos(prisma: PrismaService) {
   const now = new Date();
   const since48h = new Date(now.getTime() - 48 * 3600 * 1000);
+  const untilToday = endOfToday(now);
+
+  const [toShip, pendingPayment, escalatedRecent, tasksDueToday, tasksExpired] = await Promise.all([
+    prisma.order.count({ where: { status: 'PAID' } }),
+    prisma.order.count({ where: { status: 'PENDING' } }),
+    prisma.conversationSession.count({
+      where: { state: 'ESCALATED', lastActiveAt: { gte: since48h } },
+    }),
+    prisma.copilotTask.count({ where: { status: 'PENDING', triggerAt: { lte: untilToday } } }),
+    prisma.copilotTask.count({ where: { status: 'EXPIRED' } }),
+  ]);
+  return { toShip, pendingPayment, escalatedRecent, tasksDueToday, tasksExpired };
+}
+
+export async function computeOverview(prisma: PrismaService, since: Date, until: Date) {
+  const now = new Date();
   const since30d = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
 
   const paidStatuses = PAID_LIKE_STATUSES;
-  const revenueSources = ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL'] as const;
+  // 营收口径单源（shared）：含门店收银台单（STORE），排除 0 元兑换单
+  const revenueSources = REVENUE_ORDER_SOURCES;
 
   const [
     newSessions,
@@ -32,11 +53,6 @@ export async function computeOverview(prisma: PrismaService, since: Date, until:
     totalRevenueAgg,
     repurchaseGroups,
     paidCustomerGroups,
-    toShip,
-    pendingPayment,
-    escalatedRecent,
-    tasksDueToday,
-    tasksExpired,
     sent30d,
     adopted30d,
     totalSent,
@@ -78,14 +94,6 @@ export async function computeOverview(prisma: PrismaService, since: Date, until:
       _count: { _all: true },
       where: { status: { in: [...paidStatuses] }, contactId: { not: null } },
     }),
-    // —— 今日待办 ——
-    prisma.order.count({ where: { status: 'PAID' } }),
-    prisma.order.count({ where: { status: 'PENDING' } }),
-    prisma.conversationSession.count({
-      where: { state: 'ESCALATED', lastActiveAt: { gte: since48h } },
-    }),
-    prisma.copilotTask.count({ where: { status: 'PENDING', triggerAt: { lte: until } } }),
-    prisma.copilotTask.count({ where: { status: 'EXPIRED' } }),
     // —— AI Copilot（北极星，滚动 30 日） ——
     prisma.sendEvent.count({ where: { sentAt: { gte: since30d } } }),
     prisma.sendEvent.count({ where: { sentAt: { gte: since30d }, adopted: true } }),
@@ -96,6 +104,8 @@ export async function computeOverview(prisma: PrismaService, since: Date, until:
       where: { sentAt: { gte: since30d }, adopted: true },
     }),
   ]);
+
+  const todos = await computeTodos(prisma);
 
   const strategyCount = (s: string) =>
     strategyGroups.find(
@@ -118,7 +128,7 @@ export async function computeOverview(prisma: PrismaService, since: Date, until:
       repurchaseDone: repurchaseGroups.length,
       repurchaseTotal: paidCustomerGroups.length,
     },
-    todos: { toShip, pendingPayment, escalatedRecent, tasksDueToday, tasksExpired },
+    todos,
     copilot: {
       sent30d,
       adopted30d,

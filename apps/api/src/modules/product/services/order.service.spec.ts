@@ -1003,3 +1003,232 @@ describe('OrderService 积分换购编排', () => {
     expect(tx.pointsLedger.findFirst).not.toHaveBeenCalled();
   });
 });
+
+describe('OrderService.createStoreOrder / confirmDelivery 门店单', () => {
+  const PRODUCTS = [
+    {
+      id: 'p1',
+      name: '水光精华',
+      slug: 'shuiguang',
+      priceFen: 29900,
+      status: 'ACTIVE',
+      deletedAt: null,
+    },
+    {
+      id: 'p3',
+      name: '选品中样例',
+      slug: 'draft-sku',
+      priceFen: 9900,
+      status: 'DRAFT',
+      deletedAt: null,
+    },
+  ];
+
+  function createPosPrisma(store?: { id?: string; name?: string; status: string } | null) {
+    const tx = {
+      order: { create: vi.fn(async ({ data }: any) => ({ id: 'o-pos', ...data })) },
+      orderItem: { createMany: vi.fn(async () => ({ count: 1 })) },
+    };
+    const prisma: any = {
+      store: {
+        findFirst: vi.fn(async () => store ?? { id: 'st1', name: '滨江店', status: 'ACTIVE' }),
+      },
+      product: {
+        findMany: vi.fn(async () => PRODUCTS),
+        findUnique: vi.fn(async () => ({ name: '水光精华' })),
+      },
+      order: {
+        findUnique: vi.fn(async ({ where }: any) => ({
+          id: 'o-pos',
+          orderNo: where.orderNo,
+          items: [{ id: 'i1', product: { name: '水光精华' } }],
+        })),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+        update: vi.fn(async () => null),
+      },
+      $transaction: vi.fn(async (fn: any) => fn(tx)),
+    };
+    return { prisma, tx };
+  }
+
+  function createPosService(prisma: any, overrides?: { userReminder?: any; wechat?: any }) {
+    const orderNoService = { generate: vi.fn(async () => 'WS20261102XXXXXX') } as any;
+    return new OrderService(
+      prisma,
+      orderNoService,
+      { earnForOrder: vi.fn() } as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      overrides?.wechat ??
+        ({
+          setMsgJumpPath: vi.fn(async () => undefined),
+          uploadShippingInfo: vi.fn(async () => 'ok'),
+          getOrderShippingState: vi.fn(async () => 1),
+        } as any),
+      { scheduleUpdate: vi.fn() } as any,
+      { emit: vi.fn(async () => null) } as any,
+      overrides?.userReminder ?? ({ deriveCompleted: vi.fn(async () => null) } as any),
+    );
+  }
+
+  it('门店开单：source=STORE + 门店归属 + 无主无地址 + 明细快照 + 金额求和', async () => {
+    const { prisma, tx } = createPosPrisma();
+    const service = createPosService(prisma);
+
+    await service.createStoreOrder({
+      storeId: 'st1',
+      items: [{ productId: 'shuiguang', quantity: 2 }],
+      createdById: 'admin1',
+      remark: '柜台 demo',
+    });
+
+    expect(tx.order.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        source: 'STORE',
+        storeId: 'st1',
+        createdById: 'admin1',
+        productId: 'p1',
+        quantity: 2,
+        unitPriceFen: 29900,
+        totalAmountFen: 59800,
+        status: 'PENDING',
+        metadata: { posRemark: '柜台 demo' },
+      }),
+    });
+    // 门店单无主无地址：三个字段键位整体不存在（非 undefined 值）
+    const createdData = tx.order.create.mock.calls[0][0].data;
+    expect(createdData).not.toHaveProperty('contactId');
+    expect(createdData).not.toHaveProperty('userId');
+    expect(createdData).not.toHaveProperty('addressSnapshot');
+    expect(tx.orderItem.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          orderId: 'o-pos',
+          productId: 'p1',
+          quantity: 2,
+          unitPriceFen: 29900,
+          totalAmountFen: 59800,
+        },
+      ],
+    });
+    expect(prisma.order.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({ store: { select: { id: true, name: true } } }),
+      }),
+    );
+  });
+
+  it('停业门店拒绝开单', async () => {
+    const { prisma } = createPosPrisma({ id: 'st1', name: '滨江店', status: 'INACTIVE' });
+    const service = createPosService(prisma);
+
+    await expect(
+      service.createStoreOrder({
+        storeId: 'st1',
+        items: [{ productId: 'p1' }],
+        createdById: 'admin1',
+      }),
+    ).rejects.toThrow('门店已停业');
+  });
+
+  it('下架商品拒绝开单（与小程序同口径 requireActive）', async () => {
+    const { prisma } = createPosPrisma();
+    const service = createPosService(prisma);
+
+    await expect(
+      service.createStoreOrder({
+        storeId: 'st1',
+        items: [{ productId: 'draft-sku' }],
+        createdById: 'admin1',
+      }),
+    ).rejects.toThrow('Product not found or not active');
+  });
+
+  it('确认交付：PAID→COMPLETED CAS + 交付时间 + 服务动态 + 微信自提上报（logistics_type=4）', async () => {
+    const { prisma } = createPosPrisma();
+    const paidOrder = {
+      id: 'o-pos',
+      orderNo: 'WS20261102XXXXXX',
+      status: 'PAID',
+      source: 'STORE',
+      storeId: 'st1',
+      productId: 'p1',
+      giftId: null,
+      contactId: null,
+      userId: 'u1',
+      quantity: 2,
+      shippedAt: null,
+      paidTransactionId: 'wx_tx_1',
+      shipCompanyCode: null,
+      shipNo: null,
+      addressSnapshot: null,
+      user: { openid: 'oX1' },
+      items: [{ quantity: 2, product: { name: '水光精华' } }],
+    };
+    prisma.order.findUnique.mockImplementation(async () => paidOrder);
+    const wechat = {
+      setMsgJumpPath: vi.fn(async () => undefined),
+      uploadShippingInfo: vi.fn(async () => 'ok'),
+      getOrderShippingState: vi.fn(async () => 1),
+    };
+    const userReminder = { deriveCompleted: vi.fn(async () => null) };
+    const service2 = createPosService(prisma, {
+      wechat: wechat as any,
+      userReminder: userReminder as any,
+    });
+
+    const result = await service2.confirmDelivery('o-pos');
+
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({
+      where: { id: 'o-pos', status: 'PAID' },
+      data: expect.objectContaining({ status: 'COMPLETED' }),
+    });
+    expect(userReminder.deriveCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'u1', orderId: 'o-pos' }),
+      expect.any(Date),
+    );
+    expect(wechat.uploadShippingInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transactionId: 'wx_tx_1',
+        trackingNo: 'WS20261102XXXXXX',
+        expressCompany: '门店自提',
+        logisticsType: 4,
+      }),
+    );
+    expect(prisma.order.update).toHaveBeenCalledWith({
+      where: { id: 'o-pos' },
+      data: expect.objectContaining({ wechatShippingError: null }),
+    });
+    expect(result.status).toBe('PAID'); // 回查 mock 返回原对象，状态推进由 updateMany 断言覆盖
+  });
+
+  it('确认交付幂等：已 COMPLETED 重入直接返回', async () => {
+    const { prisma } = createPosPrisma();
+    const service = createPosService(prisma);
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+    prisma.order.findUnique.mockResolvedValue({
+      id: 'o-pos',
+      orderNo: 'WS20261102XXXXXX',
+      status: 'COMPLETED',
+      source: 'STORE',
+    });
+
+    const result = await service.confirmDelivery('o-pos');
+
+    expect(result.status).toBe('COMPLETED');
+    expect(prisma.order.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('非 PAID 状态拒绝确认交付', async () => {
+    const { prisma } = createPosPrisma();
+    const service = createPosService(prisma);
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+    prisma.order.findUnique.mockResolvedValue({
+      id: 'o-pos',
+      orderNo: 'WS20261102XXXXXX',
+      status: 'PENDING',
+      source: 'STORE',
+    });
+
+    await expect(service.confirmDelivery('o-pos')).rejects.toThrow('无法确认交付');
+  });
+});

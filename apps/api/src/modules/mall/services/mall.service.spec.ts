@@ -20,6 +20,7 @@ function createMallService() {
     findFirst: vi.fn(async () => null),
     findUnique: vi.fn(async () => null),
     update: vi.fn(async (args: any) => ({ id: args.where.id, ...args.data })),
+    updateMany: vi.fn(async () => ({ count: 1 })),
   };
   const user = {
     findUnique: vi.fn(async () => null),
@@ -208,18 +209,20 @@ describe('MallService 订单', () => {
       product: {},
     };
     ctx.order.findUnique = vi.fn(async () => unclaimed);
-    const update = vi.fn(async () => unclaimed);
-    ctx.order.update = update;
+    const updateMany = vi.fn(async () => ({ count: 1 }));
+    ctx.order.updateMany = updateMany;
 
     await ctx.service.claimOrder('u1', 'WS1');
-    expect(update).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'o1' }, data: { userId: 'u1' } }),
-    );
+    // 条件更新（并发防覆盖）：仅当单仍无主且 PENDING 时绑定
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'o1', userId: null, status: 'PENDING' },
+      data: { userId: 'u1' },
+    });
 
     // 第二次：已是本人订单 → 幂等返回，不再 update
     unclaimed.userId = 'u1';
     await ctx.service.claimOrder('u1', 'WS1');
-    expect(update).toHaveBeenCalledTimes(1);
+    expect(updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('claim：已被他人领取的订单返回 403', async () => {

@@ -172,6 +172,7 @@ export class MallService {
       include: {
         product: { select: PRODUCT_CARD_SELECT },
         gift: { select: { id: true, name: true, coverImage: true } },
+        store: { select: { id: true, name: true, address: true } }, // 门店单「到店自提」展示
         items: {
           include: {
             product: {
@@ -227,7 +228,13 @@ export class MallService {
       throw new BadRequestException(`订单状态为 ${order.status}，无法领取`);
     }
 
-    await this.prisma.order.update({ where: { id: order.id }, data: { userId } });
+    // 条件更新防并发：两个用户同时扫码时只有一方领取成功（另一方 403，
+    // 其后续支付会因归属校验失败被拒，避免互相覆盖）
+    const claimed = await this.prisma.order.updateMany({
+      where: { id: order.id, userId: null, status: 'PENDING' },
+      data: { userId },
+    });
+    if (claimed.count === 0) throw new ForbiddenException('订单已被其他账号领取');
 
     // OneID 订单归并：同一张订单横跨两侧（contactId=企微/KF 侧，userId=小程序侧）
     // → 反写 Contact.userId 打通画像。仅空写（OneID 1:1，已有关联不覆盖）

@@ -1,17 +1,9 @@
 import { z } from 'zod';
-import { PAID_LIKE_STATUSES } from '@wesale/shared';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { computeOverview } from '../services/overview-agg';
+import { computeProductSalesRank, computeRevenueTrend } from '../services/insight-agg';
 import type { AgentToolDef } from './types';
-import {
-  buildDayBuckets,
-  clampLimit,
-  isIsoDate,
-  localDayKey,
-  money,
-  resolveTimeRange,
-  type TimeRangeInput,
-} from './format';
+import { clampLimit, isIsoDate, money, resolveTimeRange, type TimeRangeInput } from './format';
 
 const PRESET_ENUM = z.enum(['today', '7d', '30d', '90d']);
 
@@ -134,44 +126,21 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
         const timeInput = normalizeTimeInput(raw);
         const { since, until, label, expression } = resolveTimeRange(timeInput);
 
-        const dayKey = localDayKey;
-        const paidStatuses = PAID_LIKE_STATUSES;
-        const revenueSources = ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL'] as const;
-        const rows = await prisma.order.findMany({
-          where: {
-            createdAt: { gte: since, lt: until },
-            status: { in: [...paidStatuses] },
-            ...(raw.metric === 'revenue' ? { source: { in: [...revenueSources] } } : {}),
-          },
-          select: { createdAt: true, totalAmountFen: true },
+        // 口径单源（insight-agg）：revenue 指标按营收来源过滤，orders 指标不筛来源
+        const trend = await computeRevenueTrend(prisma, since, until, {
+          revenueSourceFiltered: raw.metric === 'revenue',
         });
 
-        const buckets = buildDayBuckets(since, until).map((d) => ({
-          date: dayKey(d),
-          totalFen: 0,
-          orders: 0,
-        }));
-        for (const r of rows) {
-          const idx = buckets.findIndex((b) => b.date === dayKey(r.createdAt));
-          if (idx >= 0) {
-            buckets[idx].orders += 1;
-            if (raw.metric === 'revenue') buckets[idx].totalFen += r.totalAmountFen;
-          }
-        }
-
-        const series = buckets.map((b) =>
+        const series = trend.series.map((p) =>
           raw.metric === 'revenue'
-            ? { date: b.date, revenueFen: b.totalFen, revenueYuan: (b.totalFen / 100).toFixed(2) }
-            : { date: b.date, orders: b.orders },
+            ? { date: p.date, revenueFen: p.revenueFen, revenueYuan: p.revenueYuan }
+            : { date: p.date, orders: p.orders },
         );
         return {
           metric: raw.metric,
-          range: { expression, label, days: buckets.length },
+          range: { expression, label, days: trend.series.length },
           series,
-          total:
-            raw.metric === 'revenue'
-              ? money(buckets.reduce((s, b) => s + b.totalFen, 0))
-              : buckets.reduce((s, b) => s + b.orders, 0),
+          total: raw.metric === 'revenue' ? money(trend.totalRevenueFen) : trend.totalOrders,
         };
       },
     },
@@ -199,64 +168,18 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
         const { since, until, label, expression } = resolveTimeRange(timeInput);
         const limit = clampLimit(raw.limit);
 
-        const paidStatuses = PAID_LIKE_STATUSES;
-        const rangeWhere = {
-          createdAt: { gte: since, lt: until },
-          status: { in: [...paidStatuses] },
-        };
-
-        // 双源合并：新单（多商品合单）按明细行统计；存量单（无明细）按订单 productId 统计
-        const [itemGroups, legacyGroups] = await Promise.all([
-          prisma.orderItem.groupBy({
-            by: ['productId'],
-            where: { order: rangeWhere },
-            _count: { _all: true },
-            _sum: { totalAmountFen: true },
-          }),
-          prisma.order.groupBy({
-            by: ['productId'],
-            where: { ...rangeWhere, productId: { not: null }, items: { none: {} } },
-            _count: { _all: true },
-            _sum: { totalAmountFen: true },
-          }),
-        ]);
-
-        const merged = new Map<string, { orderCount: number; totalFen: number }>();
-        for (const g of itemGroups) {
-          const cur = merged.get(g.productId) ?? { orderCount: 0, totalFen: 0 };
-          cur.orderCount += g._count._all;
-          cur.totalFen += g._sum.totalAmountFen ?? 0;
-          merged.set(g.productId, cur);
-        }
-        for (const g of legacyGroups) {
-          if (!g.productId) continue;
-          const cur = merged.get(g.productId) ?? { orderCount: 0, totalFen: 0 };
-          cur.orderCount += g._count._all;
-          cur.totalFen += g._sum.totalAmountFen ?? 0;
-          merged.set(g.productId, cur);
-        }
-
-        const ranked = [...merged.entries()]
-          .sort((a, b) => b[1].orderCount - a[1].orderCount)
-          .slice(0, limit);
-
-        const productIds = ranked.map(([id]) => id);
-        const products = await prisma.product.findMany({
-          where: { id: { in: productIds } },
-          select: { id: true, name: true, category: true, priceFen: true },
-        });
-        const nameOf = (id: string) => products.find((p) => p.id === id)?.name ?? '（已下架/删除）';
-        const categoryOf = (id: string) => products.find((p) => p.id === id)?.category ?? null;
+        // 口径单源（insight-agg）：双源合并明细/存量单，按成交件数降序
+        const rank = await computeProductSalesRank(prisma, since, until, { limit });
 
         return {
           range: { expression, label },
-          items: ranked.map(([productId, agg], i) => ({
-            rank: i + 1,
-            productId,
-            productName: nameOf(productId),
-            category: categoryOf(productId),
-            orderCount: agg.orderCount,
-            revenue: money(agg.totalFen),
+          items: rank.items.map((it) => ({
+            rank: it.rank,
+            productId: it.productId,
+            productName: it.productName,
+            category: it.category,
+            orderCount: it.orderCount,
+            revenue: money(it.revenueFen),
           })),
         };
       },

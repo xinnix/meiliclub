@@ -287,6 +287,78 @@ export class OrderService extends BaseService<'order'> {
   }
 
   /**
+   * 门店收银台开单（admin /pos）：不关联用户（等客户扫码领取绑定），无地址快照（到店自提）。
+   * 商品须 ACTIVE 未删（与小程序同口径，收银台不接受下架商品）；金额服务端权威计算。
+   * 后续支付复用小程序 claimOrder → prepay → JSAPI 回调 markPaidByOrderNo 全链路。
+   */
+  async createStoreOrder(data: {
+    storeId: string;
+    items: { productId: string; quantity?: number }[];
+    createdById: string;
+    remark?: string;
+  }) {
+    const store = await this.prisma.store.findFirst({
+      where: { id: data.storeId, deletedAt: null },
+      select: { id: true, name: true, status: true },
+    });
+    if (!store) throw new Error('门店不存在');
+    if (store.status !== 'ACTIVE') throw new Error('门店已停业，无法开单');
+
+    const lines = await this.resolveOrderLines(data.items, { requireActive: true });
+    const orderNo = await this.orderNoService.generate();
+    const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
+
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.create({
+        data: {
+          orderNo,
+          source: 'STORE',
+          storeId: data.storeId,
+          // 冗余字段写首商品（旧消费方兜底）；quantity=总件数；金额权威 = Σ items
+          productId: lines[0].product.id,
+          quantity: totalQuantity,
+          unitPriceFen: lines[0].product.priceFen,
+          totalAmountFen: lines.reduce((sum, l) => sum + l.product.priceFen * l.quantity, 0),
+          status: 'PENDING',
+          expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
+          metadata: data.remark ? { posRemark: data.remark } : undefined,
+          createdById: data.createdById,
+        },
+      });
+      await tx.orderItem.createMany({
+        data: lines.map((l) => ({
+          orderId: order.id,
+          productId: l.product.id,
+          quantity: l.quantity,
+          unitPriceFen: l.product.priceFen,
+          totalAmountFen: l.product.priceFen * l.quantity,
+        })),
+      });
+    });
+
+    const created = await this.model.findUnique({
+      where: { orderNo },
+      include: {
+        product: true,
+        store: { select: { id: true, name: true } },
+        items: {
+          include: {
+            product: {
+              select: { id: true, name: true, slug: true, coverImage: true, priceFen: true },
+            },
+          },
+        },
+      },
+    });
+    if (created) {
+      this.emitTradeEvent('trade.order_created', created, {
+        items: created.items.map((i) => ({ productId: i.productId, qty: i.quantity })),
+      });
+    }
+    return created;
+  }
+
+  /**
    * 支付成功编排（支付回调调用）：
    * 事务内 Order→PAID、Contact→CONVERTED、Session→CONVERTED 全链路同步。
    * 已 PAID 的重复回调幂等返回；金额与订单不符时拒绝入账（抛错 → 回调返回 FAIL）。
@@ -473,23 +545,28 @@ export class OrderService extends BaseService<'order'> {
   }
 
   /**
-   * 上报微信发货信息（shipOrder 后置步骤）。失败只落 wechatShippingError，不抛错不阻断发货。
-   * 非微信支付单（无 paidTransactionId）或用户无 openid 时静默跳过。
+   * 上报微信发货信息（shipOrder / confirmDelivery 后置步骤）。失败只落 wechatShippingError，
+   * 不抛错不阻断主流程。非微信支付单（无 paidTransactionId）或用户无 openid 时静默跳过。
+   * opts.pickup=true 为门店到店自提单：logistics_type=4（用户自提），无物流单号，
+   * tracking_no 以订单号占位（微信仅展示用）。
    */
-  private async tryUploadWechatShipping(order: {
-    id: string;
-    orderNo: string;
-    quantity: number;
-    shippedAt: Date | null;
-    paidTransactionId: string | null;
-    shipCompanyCode: string | null;
-    shipNo: string | null;
-    addressSnapshot: unknown;
-    product?: { name: string } | null;
-    gift?: { name: string } | null;
-    user?: { openid: string | null } | null;
-    items?: { quantity: number; product?: { name: string } | null }[];
-  }) {
+  private async tryUploadWechatShipping(
+    order: {
+      id: string;
+      orderNo: string;
+      quantity: number;
+      shippedAt: Date | null;
+      paidTransactionId: string | null;
+      shipCompanyCode: string | null;
+      shipNo: string | null;
+      addressSnapshot: unknown;
+      product?: { name: string } | null;
+      gift?: { name: string } | null;
+      user?: { openid: string | null } | null;
+      items?: { quantity: number; product?: { name: string } | null }[];
+    },
+    opts?: { pickup?: boolean },
+  ) {
     const openid = order.user?.openid;
     if (!order.paidTransactionId || !openid) return;
 
@@ -504,17 +581,29 @@ export class OrderService extends BaseService<'order'> {
     ).slice(0, 120);
     const snapshot = (order.addressSnapshot ?? null) as { phone?: string } | null;
     try {
-      if (!order.shipCompanyCode || !order.shipNo) {
-        throw new Error('缺少物流公司编码或单号，无法上报微信');
+      let result: 'ok' | 'already_shipped';
+      if (opts?.pickup) {
+        result = await this.wechatService.uploadShippingInfo({
+          transactionId: order.paidTransactionId,
+          openid,
+          trackingNo: order.orderNo,
+          expressCompany: '门店自提',
+          itemDesc,
+          logisticsType: 4, // 用户自提
+        });
+      } else {
+        if (!order.shipCompanyCode || !order.shipNo) {
+          throw new Error('缺少物流公司编码或单号，无法上报微信');
+        }
+        result = await this.wechatService.uploadShippingInfo({
+          transactionId: order.paidTransactionId,
+          openid,
+          trackingNo: order.shipNo,
+          expressCompany: order.shipCompanyCode,
+          itemDesc,
+          receiverContact: snapshot?.phone ? maskPhone(snapshot.phone) : undefined,
+        });
       }
-      const result = await this.wechatService.uploadShippingInfo({
-        transactionId: order.paidTransactionId,
-        openid,
-        trackingNo: order.shipNo,
-        expressCompany: order.shipCompanyCode,
-        itemDesc,
-        receiverContact: snapshot?.phone ? maskPhone(snapshot.phone) : undefined,
-      });
       await this.model.update({
         where: { id: order.id },
         data: {
@@ -559,6 +648,45 @@ export class OrderService extends BaseService<'order'> {
       data: { status: 'COMPLETED', confirmedAt: new Date() },
     });
     await this.deriveCompletedReminders(updated, updated.confirmedAt ?? new Date());
+    return updated;
+  }
+
+  /**
+   * 门店单到店交付确认（admin /pos）：PAID→COMPLETED 条件推进（CAS，幂等重入安全）。
+   * 不走 SHIPPED（无物流语义），confirmedAt 复用为交付时间；
+   * 后置 best-effort 上报微信发货信息（logistics_type=4 用户自提，合规要求），
+   * 不触发复购任务（那是发货履约钩子，到店交付无物流语义）。
+   */
+  async confirmDelivery(orderId: string) {
+    const confirmedAt = new Date();
+    const closed = await this.model.updateMany({
+      where: { id: orderId, status: 'PAID' },
+      data: { status: 'COMPLETED', confirmedAt },
+    });
+    if (closed.count === 0) {
+      const order = await this.model.findUnique({ where: { id: orderId } });
+      if (!order) throw new Error('Order not found');
+      if (order.status === 'COMPLETED') return order; // 幂等
+      throw new Error(`订单状态为 ${order.status}，无法确认交付`);
+    }
+
+    const updated = await this.model.findUnique({
+      where: { id: orderId },
+      include: {
+        product: { select: { name: true } },
+        gift: { select: { name: true } },
+        user: { select: { openid: true } },
+        items: { include: { product: { select: { name: true } } } },
+      },
+    });
+    if (!updated) throw new Error('Order not found');
+
+    // C 端服务动态「已完成」（STORE 单领取后必有 userId）
+    await this.deriveCompletedReminders(updated, confirmedAt);
+
+    // 微信发货信息（用户自提）：微信侧永久「待发货」会引发未发货投诉/退款，须补报
+    await this.tryUploadWechatShipping(updated, { pickup: true });
+
     return updated;
   }
 
@@ -799,14 +927,16 @@ export class OrderService extends BaseService<'order'> {
 
   /**
    * 关闭超时未支付的普通 PENDING 单（payment 模块 OrderExpiryService 在确认微信侧未付后调用）。
-   * 与 cancelExpiredRedeemOrder 的差异：普通单（KF 建单/小程序下单）无积分/库存预占，
+   * 与 cancelExpiredRedeemOrder 的差异：普通单（KF 建单/小程序下单/门店收银台单）无积分/库存预占，
    * 关单只做状态 CAS + 事件打点；source 白名单防误关兑换类单。
    */
   async cancelExpiredOrder(orderId: string) {
     const result = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order || order.status !== 'PENDING') return null;
-      if (order.source !== 'KF_SESSION' && order.source !== 'MINIAPP') return null;
+      if (order.source !== 'KF_SESSION' && order.source !== 'MINIAPP' && order.source !== 'STORE') {
+        return null;
+      }
 
       const meta = (order.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
       const closed = await tx.order.updateMany({

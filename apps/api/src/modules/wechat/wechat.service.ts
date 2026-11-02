@@ -293,6 +293,8 @@ export class WechatService {
     expressCompany: string;
     itemDesc: string;
     receiverContact?: string;
+    /** 物流模式：1 实体物流（默认）｜4 用户自提（门店到店交付） */
+    logisticsType?: number;
   }): Promise<UploadShippingResult> {
     const accessToken = await this.getAccessToken();
     const shipping: Record<string, unknown> = {
@@ -307,7 +309,7 @@ export class WechatService {
     try {
       const data = await this.postApi('/wxa/sec/order/upload_shipping_info', accessToken, {
         order_key: { order_number_type: 2, transaction_id: payload.transactionId },
-        logistics_type: 1, // 实体物流
+        logistics_type: payload.logisticsType ?? 1, // 实体物流（自提单传 4）
         delivery_mode: 1, // 统一发货
         shipping_list: [shipping],
         upload_time: formatRfc3339Cst(new Date()),
