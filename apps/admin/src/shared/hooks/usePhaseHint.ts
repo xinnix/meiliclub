@@ -7,9 +7,15 @@ import { useEffect, useState } from 'react';
 export function usePhaseHint(active: boolean, phrases: string[], intervalMs = 2000): string {
   const [idx, setIdx] = useState(0);
   const count = phrases.length;
+  // active 翻转时在渲染期重置轮换起点（React 认可的 state 调整模式，
+  // 避免 effect 内同步 setState 触发级联渲染）
+  const [prevActive, setPrevActive] = useState(active);
+  if (active !== prevActive) {
+    setPrevActive(active);
+    setIdx(0);
+  }
   useEffect(() => {
     if (!active || count === 0) return;
-    setIdx(0); // 每次进入等待从第一条开始
     const timer = setInterval(() => setIdx((i) => (i + 1) % count), intervalMs);
     return () => clearInterval(timer);
   }, [active, count, intervalMs]);
