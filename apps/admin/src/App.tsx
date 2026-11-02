@@ -39,9 +39,13 @@ import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
 import { AgentRunListPage } from './modules/agent-trigger/pages/AgentRunListPage';
 import { DashboardPage } from './modules/dashboard';
+import { InsightBoardPage } from './modules/insight';
+import { OpsBoardPage } from './modules/opsboard';
 import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/product';
 import { ArticleListPage } from './modules/article';
 import { GiftListPage, MembershipLevelListPage } from './modules/gift';
+import { StoreListPage } from './modules/store';
+import { PosPage } from './modules/pos';
 import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
@@ -76,6 +80,8 @@ import { useMessageInitializer } from './shared/hooks/useMessageInitializer';
 // ============================================
 const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/dashboard': <DashboardPage />,
+  '/insight': <InsightBoardPage />,
+  '/opsboard': <OpsBoardPage />,
   '/agent-chat': <AgentChatPage />,
   '/customers': <CustomerListPage />,
   '/segments': <SegmentListPage />,
@@ -84,6 +90,8 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/orders': <OrderListPage />,
   '/products': <ProductListPage />,
   '/external-orders': <ExternalOrderListPage />,
+  '/stores': <StoreListPage />,
+  '/pos': <PosPage />,
   '/points': <MemberPointsPage />,
   '/levels': <MembershipLevelListPage />,
   '/gifts': <GiftListPage />,
@@ -199,6 +207,7 @@ function AppContent() {
           { name: 'product', list: '/products' },
           { name: 'order', list: '/orders' },
           { name: 'externalOrder', list: '/external-orders' },
+          { name: 'store', list: '/stores' },
           { name: 'article', list: '/articles' },
           { name: 'points.gift', list: '/gifts' },
           { name: 'points.level', list: '/levels' },
