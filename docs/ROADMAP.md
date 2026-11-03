@@ -90,7 +90,7 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 ### 📌 本地调试环境（frp 隧道 + 企微 IP 白名单）
 
 - **回调链路（微信→本地）已通**：`https://wesale.classmaster.cn/api/wechat-kf/callback` → openresty(111.229.4.238, TLS) → frps → frpc（本机 Docker 容器 `frpc`，配置 `~/code/frp/frpc.toml`）→ `host.docker.internal:3000`。实测：curl 探测的请求出现在本地 NestJS 日志中
-- **60020 IP 白名单的真实边界（2026-09-08 实测确认）**：`kf/*` 专属 API（send_msg 等）**不受**可信 IP 校验；通用接口（`media/upload`）才校验。规避方式：封面图上传用自建应用 token（`uploadKfTempImage` 已带 kf→自建应用降级）。**无需在企微后台配置 IP**
+- **60020 IP 白名单的真实边界（2026-09-08 实测确认）**：~~`kf/*` 专属 API（send_msg 等）**不受**可信 IP 校验；通用接口（`media/upload`）才校验。规避方式：封面图上传用自建应用 token（`uploadKfTempImage` 已带 kf→自建应用降级）。**无需在企微后台配置 IP**~~ ⚠️ **该结论已被 2026-10-19 实测推翻**（见 `docs/ops/wecom-e2e-checklist.md` 0 节）：当日 `kf/account/list`、`kf/servicer/list`、`kf/service_state/get`、`kf/customer/batchget` 等 kf 通用读接口同样返回 60020，`kf/*` 不豁免可信 IP；当日已将出口 IP 加白解除阻断。**现行认知：所有企微业务接口（含 kf/\*）都校验可信 IP**，家宽动态 IP 变更后需重新加白（或改固定 IP 出口代理，尚未落地）；`uploadKfTempImage` 的 kf→自建应用降级保留（媒体上传仍走自建应用 token）
 - 支付回调复用同一域名（`WX_PAY_NOTIFY_URL=https://wesale.classmaster.cn/api/payments/wechat/callback`），端到端支付可在本地开发机验收
 - **`.env` 修正记录**：`WX_WORK_KF_OPEN_KFID` 曾是脚手架占位符 `your-open-kfid`，已改为真实客服 ID（主进程不受影响，它从回调消息取 openKfId）
 - **可观测性待办**：`handleCallbackAndSync` 的 sync 异常会被 fire-and-forget 吞掉（2026-09-08 17:18 实测静默失败一次），需补 try/catch 错误日志
