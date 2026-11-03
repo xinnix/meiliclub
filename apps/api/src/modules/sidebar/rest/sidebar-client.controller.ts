@@ -135,6 +135,10 @@ export class SidebarClientController {
     req.on('close', () => controller.abort());
 
     try {
+      // 生成事件跟踪（北极星精确口径分母）：话术 delta 计字，任一 error 即不完整
+      let talkChars = 0;
+      let snapshot = '';
+      let failed = false;
       for await (const event of this.copilotGenerateService.streamStrategyOnce(
         body.externalUserId,
         member,
@@ -145,7 +149,21 @@ export class SidebarClientController {
         gear,
       )) {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
+        if (event.type === 'strategy' && event.delta) {
+          talkChars += event.delta.length;
+          snapshot += event.delta;
+        } else if (event.type === 'error') {
+          failed = true;
+        }
       }
+      this.recordCopilotGeneration(
+        body.externalUserId,
+        member,
+        body.strategy,
+        body.generationId,
+        failed ? 0 : talkChars,
+        snapshot,
+      );
     } catch (err: any) {
       res.write(`data: ${JSON.stringify({ type: 'error', message: err.message })}\n\n`);
     }
@@ -196,6 +214,11 @@ export class SidebarClientController {
     const controller = new AbortController();
     req.on('close', () => controller.abort());
 
+    // 生成事件跟踪：generationId 由 intent 事件回传；strategy delta = 话术半
+    let generationId: string | undefined;
+    let talkChars = 0;
+    let snapshot = '';
+    let failed = false;
     try {
       for await (const event of this.copilotGenerateService.streamAssist(
         body.externalUserId,
@@ -205,11 +228,51 @@ export class SidebarClientController {
         { gear, pastedConversation: body.pastedConversation },
       )) {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
+        if (event.type === 'intent') generationId = event.generationId;
+        else if (event.type === 'strategy' && event.delta) {
+          talkChars += event.delta.length;
+          snapshot += event.delta;
+        } else if (event.type === 'error') failed = true;
       }
+      this.recordCopilotGeneration(
+        body.externalUserId,
+        member,
+        GEAR_TO_STRATEGY[gear],
+        generationId,
+        failed ? 0 : talkChars,
+        snapshot,
+      );
     } catch (err: any) {
       res.write(`data: ${JSON.stringify({ type: 'error', message: err.message })}\n\n`);
     }
     res.end();
+  }
+
+  /**
+   * 生成事件落库（best-effort，不阻塞响应收尾）：话术半有实际产出才算一次生成
+   * （中途断开/上游报错不计——销售没拿到完整话术，不算精确口径分母）。
+   */
+  private recordCopilotGeneration(
+    externalUserId: string,
+    member: { userId: string; corpId: string },
+    strategy: string,
+    generationId: string | undefined,
+    talkChars: number,
+    snapshot: string,
+  ) {
+    if (talkChars <= 0) return;
+    void this.sendEventService
+      .recordGeneration(
+        {
+          externalUserId,
+          generationId,
+          strategy,
+          source: 'COPILOT',
+          contentSnapshot: snapshot,
+        },
+        member,
+      )
+      .catch(() => {});
   }
 
   /** 旧版 /analyze 废弃 shim：sidebar 随 api 镜像同发，仅防旧 HTML 缓存残留调用时报 404 无提示 */

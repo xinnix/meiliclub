@@ -16,13 +16,15 @@ const ANALYSIS = {
 };
 const GEN = `gen_${'b'.repeat(16)}`;
 
-function makeController(copilotGenerateService: any) {
-  // 构造器只用到第 3 个依赖（copilotGenerateService），其余传 null
+function makeController(copilotGenerateService: any, sendEventService?: any) {
+  // 构造器用到第 3 个依赖（copilotGenerateService）与第 4 个（sendEventService：SSE 收尾落生成事件），其余传 null
   return new SidebarClientController(
     null as any,
     null as any,
     copilotGenerateService,
-    null as any,
+    sendEventService ?? {
+      recordGeneration: vi.fn(async (_input: unknown, _member: unknown) => ({})),
+    },
     null as any,
     null as any,
     null as any,
@@ -111,7 +113,8 @@ describe('SidebarClientController.streamAssist', () => {
         for (const e of events) yield e;
       }),
     };
-    const controller = makeController(service);
+    const sendEvent = { recordGeneration: vi.fn(async () => ({})) };
+    const controller = makeController(service, sendEvent);
     const res = fakeRes();
 
     await controller.streamAssist(
@@ -130,6 +133,16 @@ describe('SidebarClientController.streamAssist', () => {
     const frames = res.chunks.map((c) => JSON.parse(c.replace(/^data: /, '').trim()));
     expect(frames).toEqual(events);
     expect(res.chunks.every((c) => c.startsWith('data: ') && c.endsWith('\n\n'))).toBe(true);
+
+    // 流收尾落 COPILOT 生成事件（精确口径分子数据源）
+    expect(sendEvent.recordGeneration).toHaveBeenCalledTimes(1);
+    const genArgs = sendEvent.recordGeneration.mock.calls[0] as unknown[];
+    expect(genArgs[0]).toMatchObject({
+      externalUserId: 'wm_x',
+      source: 'COPILOT',
+      strategy: 'A_RATIONAL',
+      generationId: GEN,
+    });
   });
 
   it('service 抛错 ⇒ 写一条 error 帧后收尾，不裸抛（SSE 已开始流式，HTTP 状态已发出）', async () => {

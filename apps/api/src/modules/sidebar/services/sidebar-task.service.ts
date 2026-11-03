@@ -4,6 +4,7 @@ import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { SidebarProfileService } from './sidebar-profile.service';
 import { CopilotLlmService } from './copilot-llm.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
+import { SendEventService } from './send-event.service';
 import { COPILOT_TASK_TYPE_META } from '@wesale/shared';
 
 interface MemberCtx {
@@ -26,6 +27,7 @@ export class SidebarTaskService {
     private readonly profileService: SidebarProfileService,
     private readonly llm: CopilotLlmService,
     private readonly knowledge: KnowledgeService,
+    private readonly sendEvent: SendEventService,
   ) {}
 
   /**
@@ -134,6 +136,13 @@ export class SidebarTaskService {
       data: { payload: { ...payload, suggestText: text } },
     });
     this.logger.log(`跟进话术已生成: task=${taskId} member=${member.userId}`);
+    // 生成事件落库（北极星精确口径分母，best-effort）：缓存命中路径不算生成
+    void this.sendEvent
+      .recordGeneration(
+        { externalUserId: taskExternalUserId, source: 'TASK', contentSnapshot: text },
+        member,
+      )
+      .catch(() => {});
     return { suggestText: text };
   }
 

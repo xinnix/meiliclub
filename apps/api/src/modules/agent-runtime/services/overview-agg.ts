@@ -94,10 +94,11 @@ export async function computeOverview(prisma: PrismaService, since: Date, until:
       _count: { _all: true },
       where: { status: { in: [...paidStatuses] }, contactId: { not: null } },
     }),
-    // —— AI Copilot（北极星，滚动 30 日） ——
-    prisma.sendEvent.count({ where: { sentAt: { gte: since30d } } }),
+    // —— AI Copilot（北极星，滚动 30 日）——
+    // 排除生成事件行（msgType='generated'，2026-11-02 落库）：生成不是发送，不计入以下计数
+    prisma.sendEvent.count({ where: { sentAt: { gte: since30d }, msgType: { not: 'generated' } } }),
     prisma.sendEvent.count({ where: { sentAt: { gte: since30d }, adopted: true } }),
-    prisma.sendEvent.count(),
+    prisma.sendEvent.count({ where: { msgType: { not: 'generated' } } }),
     prisma.sendEvent.groupBy({
       by: ['strategy'],
       _count: { _all: true },

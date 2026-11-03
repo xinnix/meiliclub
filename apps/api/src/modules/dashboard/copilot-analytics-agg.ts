@@ -13,20 +13,27 @@ import { PrismaService } from '../../prisma/prisma.service';
  * - 总体口径：strongRate = 全来源发送 / 全部动作（大盘观察，含卡片）。
  * - 卡片只有发送路径（复制弱采纳仅存在于话术），cardSent 只看量不算比率——
  *   动作口径下卡片比率恒 100%，属口径陷阱，前端对该行/该列不展示比率。
+ * - 精确口径（2026-11-02 生成事件落库）：msgType='generated' 行 = 一次话术生成成功
+ *   （仅 COPILOT/TASK 有生成语义；卡片只有发送路径）。生成行不进动作口径的
+ *   sent/copied（现有指标逐字节不变），单列 generated；textPreciseRate = 话术发送 /
+ *   话术生成 =「生成话术被销售实际发送的比例」（PRD 北极星原始定义）。
+ *   **观察口径，未切北极星**——与 textStrongRate 并列展示，观察后再拍板切换。
  * - 日桶 UTC+8：与 llm-trace 的 dayBucketUtc8 单源约定一致；SendEvent 无写时 day 列，
  *   此处对查询结果内联同款分桶逻辑（勿跨模块 import，避免拉入 Nest 依赖链）。
  */
 
 export interface CopilotAnalyticsSummary {
-  actions: number; // 全来源动作总数
+  actions: number; // 全来源动作总数（生成事件不计入）
   sent: number; // 发送（全来源，强采纳）
   copied: number; // 复制（全来源；仅话术有复制路径）
   strongRate: number; // 总体采纳率 = sent / actions
   copyShare: number; // 复制占比 = copied / actions
   textActions: number; // 话术动作（COPILOT+TASK 的发送+复制）
   textSent: number; // 话术发送
-  textStrongRate: number; // 话术采纳率（北极星，≥40% 目标线口径）
+  textStrongRate: number; // 话术采纳率（现行北极星口径，≥40% 目标线）
   cardSent: number; // 卡片发送量（PRODUCT_CARD+COUPON_CARD，仅观察量）
+  generated: number; // 话术生成数（msgType='generated'，精确口径分母）
+  textPreciseRate: number; // 精确采纳率 = textSent / generated（观察口径，未切北极星）
 }
 
 export interface CopilotAnalyticsTrendPoint extends CopilotAnalyticsSummary {
@@ -41,7 +48,9 @@ export interface CopilotAnalyticsMemberRow {
   textSent: number; // 话术发送
   copied: number;
   cardSent: number;
-  textStrongRate: number; // 话术口径（与北极星一致，不混卡片）
+  textStrongRate: number; // 话术口径（现行北极星，不混卡片）
+  generated: number; // 话术生成数
+  textPreciseRate: number; // 精确口径（观察）
 }
 
 export interface CopilotAnalyticsSourceRow {
@@ -88,13 +97,13 @@ function dayRangeUtc8(from: Date, to: Date): string[] {
 
 const rate = (part: number, total: number) => (total > 0 ? part / total : 0);
 
-/** 基础计数：sent/copied 之外单列 cardSent（卡片只有发送），供话术口径剥离卡片 */
-type Counter = { sent: number; copied: number; cardSent: number };
-const EMPTY: Counter = { sent: 0, copied: 0, cardSent: 0 };
+/** 基础计数：sent/copied 之外单列 cardSent（卡片只有发送）与 generated（生成事件），供双口径剥离 */
+type Counter = { sent: number; copied: number; cardSent: number; generated: number };
+const EMPTY: Counter = { sent: 0, copied: 0, cardSent: 0, generated: 0 };
 const isCardSource = (source: string | null) =>
   source === 'PRODUCT_CARD' || source === 'COUPON_CARD';
 
-/** 从混合来源计数拆出话术口径（复制仅存在于话术：textActions = textSent + copied） */
+/** 从混合来源计数拆出话术口径（复制仅存在于话术：textActions = textSent + copied）+ 精确口径 */
 function withTextRate(c: Counter): CopilotAnalyticsSummary {
   const textSent = c.sent - c.cardSent;
   const textActions = textSent + c.copied;
@@ -108,6 +117,8 @@ function withTextRate(c: Counter): CopilotAnalyticsSummary {
     textSent,
     textStrongRate: rate(textSent, textActions),
     cardSent: c.cardSent,
+    generated: c.generated,
+    textPreciseRate: rate(textSent, c.generated),
   };
 }
 
@@ -121,7 +132,14 @@ export async function computeCopilotAnalytics(
 
   const events = await prisma.sendEvent.findMany({
     where: { sentAt: { gte: since } },
-    select: { memberUserId: true, source: true, strategy: true, adopted: true, sentAt: true },
+    select: {
+      memberUserId: true,
+      source: true,
+      strategy: true,
+      adopted: true,
+      msgType: true,
+      sentAt: true,
+    },
     orderBy: { sentAt: 'asc' },
   });
 
@@ -141,12 +159,14 @@ export async function computeCopilotAnalytics(
   };
 
   for (const e of events) {
+    const isGeneration = e.msgType === 'generated'; // 生成事件：单列不进动作口径
     const isSent = e.adopted; // adopted=true 发送（强采纳）；false 复制（弱采纳）
     const source = (e.source as string | null) ?? null;
     const card = isCardSource(source);
 
     const bump = (c: Counter) => {
-      if (isSent) c.sent++;
+      if (isGeneration) c.generated++;
+      else if (isSent) c.sent++;
       else c.copied++;
       if (card) c.cardSent++;
     };
