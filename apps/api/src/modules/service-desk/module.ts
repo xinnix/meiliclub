@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ContactMemoryModule } from '../contact-memory/contact-memory.module';
 import { ServiceDeskController } from './rest/service-desk.controller';
+import { PreferenceQuestionsService } from './services/preference-questions.service';
 import { UserReminderService } from './services/user-reminder.service';
 import { UserServiceProfileService } from './services/user-service-profile.service';
 
@@ -14,7 +15,7 @@ import { UserServiceProfileService } from './services/user-service-profile.servi
 @Module({
   imports: [ContactMemoryModule],
   controllers: [ServiceDeskController],
-  providers: [UserReminderService, UserServiceProfileService],
-  exports: [UserReminderService, UserServiceProfileService],
+  providers: [PreferenceQuestionsService, UserReminderService, UserServiceProfileService],
+  exports: [PreferenceQuestionsService, UserReminderService, UserServiceProfileService],
 })
 export class ServiceDeskModule {}

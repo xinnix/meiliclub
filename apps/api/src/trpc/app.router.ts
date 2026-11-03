@@ -45,6 +45,7 @@ import { styleTrainingRouter } from '../modules/style-training/trpc/style-traini
 import { contentAssetRouter } from '../modules/content/trpc/content-asset.router';
 import { contentTaskRouter } from '../modules/content/trpc/content-task.router';
 import { contentStyleTemplateRouter } from '../modules/content/trpc/content-style-template.router';
+import { preferenceQuestionsRouter } from '../modules/service-desk/trpc/preference-questions.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -91,6 +92,7 @@ export const appRouter = router({
   contentAsset: contentAssetRouter,
   contentTask: contentTaskRouter,
   contentStyleTemplate: contentStyleTemplateRouter,
+  preferenceQuestions: preferenceQuestionsRouter,
 });
 
 export type AppRouter = typeof appRouter;

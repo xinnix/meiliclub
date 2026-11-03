@@ -24,6 +24,7 @@ import { CurrentUser } from '../../auth/decorators/decorators';
 import { OptionalUserJwtAuthGuard } from '../../assistant/guards/optional-user-jwt.guard';
 import { UserServiceProfileService } from '../services/user-service-profile.service';
 import { UserReminderService } from '../services/user-reminder.service';
+import { PreferenceQuestionsService } from '../services/preference-questions.service';
 import type { MarkRemindersReadInput } from '@wesale/shared';
 
 /** zod 校验失败 → 400（同 points.controller 范式） */
@@ -42,6 +43,7 @@ function parseOrBadRequest<T>(schema: z.ZodType<T>, data: unknown): T {
 /**
  * 服务台 REST（小程序专用）：
  * - /service-desk/profile* 必须登录（user JWT）——偏好/授权设置无匿名形态（红线 3）
+ * - /service-desk/preference-questions 公开（题面配置，无个人数据）
  * - /events/track 允许匿名（漏斗需要登录前行为），source 强制 miniapp
  */
 @Controller()
@@ -49,6 +51,7 @@ export class ServiceDeskController {
   constructor(
     private readonly profileService: UserServiceProfileService,
     private readonly reminderService: UserReminderService,
+    private readonly prefQuestions: PreferenceQuestionsService,
     private readonly events: EventService,
   ) {}
 
@@ -134,6 +137,25 @@ export class ServiceDeskController {
   updateSettings(@CurrentUser('id') userId: string, @Body() body: unknown) {
     const input = parseOrBadRequest(UpdateServiceSettingsSchema, body ?? {});
     return this.profileService.updateSettings(userId, input);
+  }
+
+  // ─── 偏好题目配置（公开读：题面无个人数据，引导页进入前即需渲染）─────
+
+  /** 小程序偏好引导题集（仅启用题，保序；无配置/坏配置 = 出厂默认全启用） */
+  @Get('service-desk/preference-questions')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  listPreferenceQuestions() {
+    return {
+      questions: this.prefQuestions.getEnabledQuestions().map((q) => ({
+        key: q.key,
+        title: q.title,
+        subtitle: q.subtitle,
+        summaryLabel: q.summaryLabel,
+        options: q.options,
+        maxSelect: q.maxSelect,
+        tiers: q.tiers,
+      })),
+    };
   }
 
   // ─── 行为埋点（type 白名单 = EVENT_CATALOG behavior.*）────────

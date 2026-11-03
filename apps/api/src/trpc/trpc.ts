@@ -25,6 +25,7 @@ import { StyleTrainingService } from '../modules/style-training/services/style-t
 import { CopilotTaskService } from '../modules/task/services/copilot-task.service';
 import { CustomerProfileService } from '../modules/customer-profile/services/customer-profile.service';
 import { ContactMemoryService } from '../modules/contact-memory/services/contact-memory.service';
+import { PreferenceQuestionsService } from '../modules/service-desk/services/preference-questions.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -153,6 +154,20 @@ export const getCustomerProfileService = (): CustomerProfileService => {
 };
 
 let contactMemoryServiceInstance: ContactMemoryService | null = null;
+let preferenceQuestionsServiceInstance: PreferenceQuestionsService | null = null;
+
+export const setPreferenceQuestionsService = (service: PreferenceQuestionsService) => {
+  preferenceQuestionsServiceInstance = service;
+};
+
+export const getPreferenceQuestionsService = (): PreferenceQuestionsService => {
+  if (!preferenceQuestionsServiceInstance) {
+    throw new Error(
+      'PreferenceQuestionsService 未注册（应在 main.ts 启动时通过 setPreferenceQuestionsService 注入）',
+    );
+  }
+  return preferenceQuestionsServiceInstance;
+};
 
 export const setContactMemoryService = (service: ContactMemoryService) => {
   contactMemoryServiceInstance = service;

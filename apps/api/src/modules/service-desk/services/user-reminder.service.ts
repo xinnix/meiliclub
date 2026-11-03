@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import { PreferenceQuestionsService } from './preference-questions.service';
 
 export interface UpsertReminderInput {
   userId: string;
@@ -48,6 +49,7 @@ export class UserReminderService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
+    private readonly prefQuestions: PreferenceQuestionsService,
   ) {}
 
   // ─── 派生入口（由 product / task 模块在业务节点调用，全部 best-effort）───────
@@ -152,19 +154,27 @@ export class UserReminderService {
     }
   }
 
-  /** 周期解析：用户自填 cycleDays 优先；否则平台参数（0=关闭）；读写失败返回默认 */
+  /**
+   * 周期解析：cycleDays 题在启用集时用户自填优先（题被禁用则跳过自填值，不采信旧答案）；
+   * 否则平台参数 SERVICE_REPURCHASE_WINDOW_DAYS（0=关闭）；读写失败返回默认。
+   */
   private async resolveCycleDays(userId: string): Promise<number | null> {
-    try {
-      const profile = await this.prisma.userServiceProfile.findUnique({
-        where: { userId },
-        select: { preferences: true },
-      });
-      const prefs = profile?.preferences as { cycleDays?: unknown } | null;
-      if (prefs && typeof prefs.cycleDays === 'number' && prefs.cycleDays > 0) {
-        return Math.floor(prefs.cycleDays);
+    const cycleQuestionEnabled = this.prefQuestions
+      .getEnabledQuestions()
+      .some((q) => q.key === 'cycleDays');
+    if (cycleQuestionEnabled) {
+      try {
+        const profile = await this.prisma.userServiceProfile.findUnique({
+          where: { userId },
+          select: { preferences: true },
+        });
+        const prefs = profile?.preferences as { cycleDays?: unknown } | null;
+        if (prefs && typeof prefs.cycleDays === 'number' && prefs.cycleDays > 0) {
+          return Math.floor(prefs.cycleDays);
+        }
+      } catch {
+        // 档案读取失败走平台参数兜底
       }
-    } catch {
-      // 档案读取失败走平台参数兜底
     }
     const raw = this.settings.get('SERVICE_REPURCHASE_WINDOW_DAYS');
     if (raw === undefined || raw === '') return REPURCHASE_WINDOW_DAYS_DEFAULT;

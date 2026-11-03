@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { UserServiceProfileService } from './user-service-profile.service';
+import { PreferenceQuestionsService } from './preference-questions.service';
 
 const makePrisma = (profile: any, contacts: any[] = []) => ({
   userServiceProfile: { findUnique: vi.fn(async () => profile) },
@@ -29,7 +30,18 @@ const memRow = (id: string, type: MemoryType, content: string) => ({
 
 const make = (profile: any, contacts: any[] = []) => {
   const prisma = makePrisma(profile, contacts);
-  const svc = new UserServiceProfileService(prisma as any, makeMemoryService() as any);
+  // 出厂默认题集（无配置 = 全启用），renderPreferences 按启用题渲染
+  const prefQuestions = new PreferenceQuestionsService(
+    {} as any,
+    {
+      get: vi.fn(() => undefined),
+    } as any,
+  );
+  const svc = new UserServiceProfileService(
+    prisma as any,
+    makeMemoryService() as any,
+    prefQuestions,
+  );
   return { svc, prisma };
 };
 
@@ -59,6 +71,11 @@ describe('UserServiceProfileService.buildMemorySection', () => {
     expect(section).toContain('禁忌：酒精');
     expect(section).toContain('预算：300 元内');
     expect(section).toContain('约 30 天');
+    // 出厂默认配置下与历史渲染逐字一致（DEFAULT summaryLabel 兼容锚）
+    expect(section).toBe(
+      '### 客户自述（用户在小程序主动填写，置信最高）\n' +
+        '- 偏好：补水面膜、精华\n- 禁忌：酒精\n- 预算：300 元内\n- 使用/回购周期：约 30 天',
+    );
     expect(section).not.toContain('企微侧记录');
   });
 

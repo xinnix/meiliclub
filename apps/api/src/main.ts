@@ -44,6 +44,7 @@ import {
   setCopilotTaskService,
   setCustomerProfileService,
   setContactMemoryService,
+  setPreferenceQuestionsService,
   setStyleTrainingService,
   setAdvisorAssignService,
   setAppInstance,
@@ -52,6 +53,7 @@ import { setServerUrlResolver } from './shared/utils/file-url';
 import { EmployeeService } from './modules/employee/services/employee.service';
 import { AdvisorAssignService } from './modules/employee/services/advisor-assign.service';
 import { ContactMemoryService } from './modules/contact-memory/services/contact-memory.service';
+import { PreferenceQuestionsService } from './modules/service-desk/services/preference-questions.service';
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
 import { MomentDraftService } from './modules/moment/services/moment-draft.service';
 import { MomentLlmService } from './modules/moment/services/moment-llm.service';
@@ -197,6 +199,7 @@ async function bootstrap() {
   setCopilotTaskService(app.get(CopilotTaskService));
   setCustomerProfileService(app.get(CustomerProfileService));
   setContactMemoryService(app.get(ContactMemoryService));
+  setPreferenceQuestionsService(app.get(PreferenceQuestionsService));
   setStyleTrainingService(app.get(StyleTrainingService));
 
   setAppInstance(app);

@@ -4,12 +4,14 @@ import {
   UserServicePreferences,
   UserServicePreferencesSchema,
   UpdateServiceSettingsInput,
+  PreferenceQuestionKey,
 } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   ContactMemoryService,
   type ContactMemoryRow,
 } from '../../contact-memory/services/contact-memory.service';
+import { PreferenceQuestionsService } from './preference-questions.service';
 
 type UserServiceProfileRow = {
   preferences: UserServicePreferences | null;
@@ -32,6 +34,7 @@ export class UserServiceProfileService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly contactMemory: ContactMemoryService,
+    private readonly prefQuestions: PreferenceQuestionsService,
   ) {}
 
   /**
@@ -77,17 +80,35 @@ export class UserServiceProfileService {
       .join('\n');
   }
 
-  /** 自述偏好渲染：缺失项跳过；全空返回 undefined */
+  /**
+   * 自述偏好渲染：按启用题遍历（行序 = 配置题序），每题值非空 → `- summaryLabel：值`。
+   * key→单位映射固定在代码（key 池 = PreferenceQuestionKey 四题）；禁用题/空值跳过；全空 undefined。
+   * DEFAULT 配置下与历史逐字一致（偏好/禁忌 join 顿号、预算 N 元内、使用/回购周期 约 N 天）。
+   */
   private renderPreferences(
     parsed: { success: boolean; data?: unknown } | null,
   ): string | undefined {
     if (!parsed?.success) return undefined;
     const p = parsed.data as UserServicePreferences;
+    const values: Record<PreferenceQuestionKey, unknown> = {
+      favorites: p.favorites,
+      taboo: p.taboo,
+      budgetYuan: p.budgetYuan,
+      cycleDays: p.cycleDays,
+    };
     const lines: string[] = [];
-    if (p.favorites?.length) lines.push(`- 偏好：${p.favorites.join('、')}`);
-    if (p.taboo?.length) lines.push(`- 禁忌：${p.taboo.join('、')}`);
-    if (p.budgetYuan != null) lines.push(`- 预算：${p.budgetYuan} 元内`);
-    if (p.cycleDays != null) lines.push(`- 使用/回购周期：约 ${p.cycleDays} 天`);
+    for (const q of this.prefQuestions.getEnabledQuestions()) {
+      const v = values[q.key];
+      if (v == null) continue;
+      if (Array.isArray(v)) {
+        if (v.length === 0) continue;
+        lines.push(`- ${q.summaryLabel}：${v.join('、')}`);
+      } else if (q.key === 'budgetYuan') {
+        lines.push(`- ${q.summaryLabel}：${v} 元内`);
+      } else if (q.key === 'cycleDays') {
+        lines.push(`- ${q.summaryLabel}：约 ${v} 天`);
+      }
+    }
     return lines.length ? lines.join('\n') : undefined;
   }
 
