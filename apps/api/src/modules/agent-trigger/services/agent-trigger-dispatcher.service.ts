@@ -20,7 +20,8 @@ interface DueTrigger {
 /**
  * Agent 触发器 dispatcher（vision §10）：@Cron 整点扫表 → CAS 原子抢占 → AgentRun 审计壳。
  * 门控 AGENT_TRIGGER_ENABLED!=='true' 时零动作（灰度，与 KF_PIPELINE_ENABLED 同模式）。
- * 崩溃中途留 RUNNING 孤儿行：本时段产出丢失但不重放（nextRunAt 已推进），审计页可见人工排查。
+ * 崩溃中途留 RUNNING 孤儿行：本时段产出丢失但不重放（nextRunAt 已推进），由
+ * AgentRunSweeperService 定时清扫置 FAILED（error 带 timeout-sweeper 标记），无需人工排查。
  */
 @Injectable()
 export class AgentTriggerDispatcherService {

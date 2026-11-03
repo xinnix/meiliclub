@@ -11,6 +11,7 @@ import {
   getWechatKfApiService,
   getCustomerProfileService,
   getContactMemoryService,
+  getSettingsService,
 } from '../../../trpc/trpc';
 
 // ============================================
@@ -234,6 +235,134 @@ export const sessionRouter = createCrudRouterWithCustom(
           data: { state: 'TIMED_OUT', kfServiceState: 4, servicerUserId: null },
           include: { contact: true },
         });
+      }),
+
+    /**
+     * 待接入/升级队列（只读视图）：kfServiceState 2(待接入池)/3(人工接待) 的会话，
+     * 附升级原因（本轮最新一条带 escalationReason 的消息）与等待时长。
+     * 等待锚点与 reclaimIfHumanIdle 语义一致：本轮（resetAt 起）最近一条人工侧消息
+     * （servicerUserId 非空或 SERVICER 身份落库，含转接话术），排队场景兜底本轮首条
+     * 顾客消息（企微侧直接入池、本地无人工侧消息）；无锚点（状态与台账不同步）→
+     * waitingSince=null，保守不标超期。dueForReclaim = 空闲已超回收阈值——顾客下次
+     * 发消息将触发自动回收，本视图只标记不动作。POOL 回落的会话 servicerUserId 为 null
+     * （trans(2) 不指定接待人），页面显示「-」。
+     */
+    escalationQueue: permissionProcedure('kf', 'read')
+      .input(
+        z
+          .object({ limit: z.number().int().positive().max(200).optional().default(100) })
+          .optional(),
+      )
+      .query(async ({ ctx, input }) => {
+        const limit = input?.limit ?? 100;
+        // ctx.prisma 是 $extends 后的 client，select 载荷推断退化（既有先例：metadata 强转），结果显式还原类型
+        const sessions = (await ctx.prisma.conversationSession.findMany({
+          where: { kfServiceState: { in: [2, 3] } },
+          orderBy: { lastActiveAt: 'desc' },
+          take: limit,
+          select: {
+            id: true,
+            openKfId: true,
+            sessionKey: true,
+            state: true,
+            kfServiceState: true,
+            servicerUserId: true,
+            sessionRound: true,
+            resetAt: true,
+            lastActiveAt: true,
+            contact: { select: { id: true, nickname: true, openId: true } },
+          },
+        })) as Array<{
+          id: string;
+          openKfId: string | null;
+          sessionKey: string;
+          state: string;
+          kfServiceState: number | null;
+          servicerUserId: string | null;
+          sessionRound: number;
+          resetAt: Date | null;
+          lastActiveAt: Date;
+          contact: { id: string; nickname: string | null; openId: string } | null;
+        }>;
+
+        // 回收阈值与 reclaimIfHumanIdle 同源设置键；<=0/非法 = 回收关闭 → 不标超期
+        const thresholdMinutes = Number(
+          getSettingsService().get('KF_HUMAN_IDLE_RECLAIM_MINUTES') ?? '10',
+        );
+        const reclaimEnabled = Number.isFinite(thresholdMinutes) && thresholdMinutes > 0;
+        const now = Date.now();
+
+        // 升级原因批量取：各会话最新一条带 escalationReason 的消息（升级消息量少，一次查询）
+        const sessionIds = sessions.map((s) => s.id);
+        const resetById = new Map(sessions.map((s) => [s.id, s.resetAt] as const));
+        // ctx.prisma 是 $extends 后的 client，select 载荷推断退化，结果显式还原类型
+        const escalationMsgs = sessionIds.length
+          ? ((await ctx.prisma.conversationMessage.findMany({
+              where: { sessionId: { in: sessionIds }, escalationReason: { not: null } },
+              orderBy: { sendTime: 'desc' },
+              select: { sessionId: true, escalationReason: true, sendTime: true },
+              take: 500,
+            })) as Array<{
+              sessionId: string;
+              escalationReason: string | null;
+              sendTime: Date | null;
+            }>)
+          : [];
+        const reasonBySession = new Map<string, string>();
+        for (const m of escalationMsgs) {
+          // 只认本轮（resetAt 起）的原因，上一轮的历史原因不误导当前队列
+          const reset = resetById.get(m.sessionId);
+          if (reset && m.sendTime && m.sendTime.getTime() <= reset.getTime()) continue;
+          if (!reasonBySession.has(m.sessionId) && m.escalationReason) {
+            reasonBySession.set(m.sessionId, m.escalationReason);
+          }
+        }
+
+        const items = await Promise.all(
+          sessions.map(async (s) => {
+            const since = s.resetAt ?? new Date(0);
+            let anchor = await ctx.prisma.conversationMessage.findFirst({
+              where: {
+                sessionId: s.id,
+                sendTime: { gt: since },
+                OR: [{ servicerUserId: { not: null } }, { origin: 'SERVICER' }],
+              },
+              orderBy: { sendTime: 'desc' },
+              select: { sendTime: true },
+            });
+            if (!anchor) {
+              anchor = await ctx.prisma.conversationMessage.findFirst({
+                where: { sessionId: s.id, origin: 'CUSTOMER', sendTime: { gt: since } },
+                orderBy: { sendTime: 'asc' },
+                select: { sendTime: true },
+              });
+            }
+            const idleMinutes = anchor
+              ? Math.floor((now - anchor.sendTime.getTime()) / 60_000)
+              : null;
+            return {
+              id: s.id,
+              sessionKey: s.sessionKey,
+              openKfId: s.openKfId,
+              state: s.state,
+              kfServiceState: s.kfServiceState,
+              servicerUserId: s.servicerUserId,
+              sessionRound: s.sessionRound,
+              lastActiveAt: s.lastActiveAt,
+              contact: s.contact,
+              escalationReason: reasonBySession.get(s.id) ?? null,
+              waitingSince: anchor ? anchor.sendTime.toISOString() : null,
+              waitingMinutes: idleMinutes,
+              dueForReclaim:
+                reclaimEnabled && idleMinutes !== null && idleMinutes >= thresholdMinutes,
+            };
+          }),
+        );
+
+        // 等待最久的排最前（比 lastActiveAt 更贴近「谁最该被接」）
+        items.sort((a, b) => (b.waitingMinutes ?? -1) - (a.waitingMinutes ?? -1));
+
+        return { items, reclaimThresholdMinutes: reclaimEnabled ? thresholdMinutes : null };
       }),
   }),
   {
