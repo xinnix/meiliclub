@@ -57,7 +57,8 @@ export class ServiceDeskController {
 
   // ─── 服务动态（提醒只读，C 端不暴露 sourceType/sourceId 内部字段）─────────
 
-  /** 首页「今日为你」：未读数 + 最新 3 条可见提醒 + 最新顾问动态（顾问称呼由前端复用 /employees/advisor） */
+  /** 首页「今日为你」：未读数 + 最新 3 条可见提醒 + 最新顾问动态（顾问称呼由前端复用 /employees/advisor）。
+   * body 走简版文案（不带订单号/运单号），完整信息留在服务动态页/时间线（有简有繁）。 */
   @Get('service-desk/summary')
   @UseGuards(JwtAuthGuard)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
@@ -68,7 +69,12 @@ export class ServiceDeskController {
     ]);
     return {
       unreadCount,
-      reminders: rows.map(ServiceDeskController.toReminderDto),
+      reminders: rows.map((row) => ({
+        ...ServiceDeskController.toReminderDto(row),
+        body: ServiceDeskController.briefBody(row.type, row.body, row.metadata),
+        // 简版出口不下发 metadata（内含订单号/运单号快照），首页 UI 也不消费
+        metadata: undefined,
+      })),
     };
   }
 
@@ -210,6 +216,27 @@ export class ServiceDeskController {
       readAt: row.readAt,
       metadata: row.metadata ?? undefined,
     };
+  }
+
+  /** 首页简版文案：只用派生时落库的快照字段（productName/shipCompany），不含订单号/运单号；
+   * 快照缺失时回落完整 body（老数据 30 天过期自然淘汰）。其余类型原文本就无单号，原样返回。 */
+  private static briefBody(type: string, body: string, metadata: unknown): string {
+    const meta =
+      typeof metadata === 'object' && metadata !== null
+        ? (metadata as Record<string, unknown>)
+        : undefined;
+    const productName = typeof meta?.productName === 'string' ? meta.productName : '';
+    const shipCompany = typeof meta?.shipCompany === 'string' ? meta.shipCompany : '';
+    switch (type) {
+      case 'LOGISTICS_SHIPPED':
+        if (!meta) return body;
+        return `${productName || '您的包裹'} 已由 ${shipCompany || '商家'} 发出`;
+      case 'LOGISTICS_DELIVERED':
+        if (!meta) return body;
+        return `${productName || '订单'} 已签收，使用中有问题随时问 Remo`;
+      default:
+        return body;
+    }
   }
 
   private mergeAnonPayload(payload: unknown, userId: string | null, anonId?: string): unknown {
