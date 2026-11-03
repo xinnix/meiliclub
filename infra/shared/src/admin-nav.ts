@@ -303,6 +303,14 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         section: 'ops',
       },
       {
+        key: '/preference-questions',
+        label: '偏好题目配置',
+        icon: 'FormOutlined',
+        // 小程序偏好引导题目（业务规则配置；写权限走 setting:rules:update）
+        permission: 'setting:rules:read',
+        section: 'ops',
+      },
+      {
         key: '/wecom/messages',
         label: '企微消息记录',
         icon: 'MessageOutlined',

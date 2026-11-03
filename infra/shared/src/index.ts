@@ -1547,6 +1547,167 @@ export const UserServicePreferencesSchema = z.object({
 });
 export type UserServicePreferences = z.infer<typeof UserServicePreferencesSchema>;
 
+// ============================================
+// 小程序偏好题目配置（管理端可编辑）
+// 四题池：key 与 UserServicePreferencesSchema 对齐（favorites/taboo 多选，budgetYuan/cycleDays 单选档位）。
+// 存储：SystemSetting key=MINIAPP_PREFERENCE_QUESTIONS（value=JSON 文档字符串，group='rules'）。
+// DB 空/损坏 → resolvePreferenceQuestions 回落 DEFAULT_PREFERENCE_QUESTIONS（出厂美妆题集，代码内权威）。
+// 用户答案仍按 UserServicePreferencesSchema 校验与存储（Json 列），题目配置只定义「问法」。
+// ============================================
+
+export const PREFERENCE_QUESTIONS_SETTING_KEY = 'MINIAPP_PREFERENCE_QUESTIONS';
+
+export const PreferenceQuestionKeySchema = z.enum([
+  'favorites',
+  'taboo',
+  'budgetYuan',
+  'cycleDays',
+]);
+export type PreferenceQuestionKey = z.infer<typeof PreferenceQuestionKeySchema>;
+
+/** 多选题 key（选项词库）；其余为单选档位题 */
+export const MULTI_PREFERENCE_KEYS = ['favorites', 'taboo'] as const;
+
+export const PreferenceTierSchema = z.object({
+  label: z.string().min(1).max(20),
+  /** 档位值；null = 「不想说/不确定」显式占位档 */
+  value: z.number().int().nullable(),
+});
+export type PreferenceTier = z.infer<typeof PreferenceTierSchema>;
+
+export const PreferenceQuestionDefSchema = z
+  .object({
+    key: PreferenceQuestionKeySchema,
+    enabled: z.boolean(),
+    title: z.string().min(1).max(50),
+    subtitle: z.string().max(100),
+    /** 档案页摘要行与 AI 记忆段的展示标签（如「偏好」「口味偏好」） */
+    summaryLabel: z.string().min(1).max(10),
+    /** 多选题选项（favorites/taboo 必填） */
+    options: z.array(z.string().min(1).max(30)).max(20).optional(),
+    /** 多选题可勾选上限 */
+    maxSelect: z.number().int().min(1).max(10).optional(),
+    /** 单选题档位（budgetYuan/cycleDays 必填） */
+    tiers: z.array(PreferenceTierSchema).max(10).optional(),
+  })
+  .superRefine((q, ctx) => {
+    const isMulti = (MULTI_PREFERENCE_KEYS as readonly string[]).includes(q.key);
+    if (isMulti) {
+      if (!q.options || q.options.length < 2) {
+        ctx.addIssue({ code: 'custom', path: ['options'], message: '多选题至少 2 个选项' });
+      }
+      if (q.tiers !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['tiers'], message: '多选题不应配置档位' });
+      }
+    } else {
+      if (!q.tiers || q.tiers.length < 2) {
+        ctx.addIssue({ code: 'custom', path: ['tiers'], message: '单选题至少 2 个档位' });
+      }
+      if (q.options !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['options'], message: '单选题不应配置选项词库' });
+      }
+    }
+    // 档位值范围与用户答案校验（UserServicePreferencesSchema）对齐，防配置出无法提交的档位
+    for (const [i, tier] of (q.tiers ?? []).entries()) {
+      if (tier.value === null) continue;
+      if (q.key === 'budgetYuan' && (tier.value < 0 || tier.value > 1_000_000)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['tiers', i, 'value'],
+          message: '预算档位值须在 0-1000000 之间',
+        });
+      }
+      if (q.key === 'cycleDays' && (tier.value < 1 || tier.value > 365)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['tiers', i, 'value'],
+          message: '周期档位值须在 1-365 天之间',
+        });
+      }
+    }
+  });
+export type PreferenceQuestionDef = z.infer<typeof PreferenceQuestionDefSchema>;
+
+export const PreferenceQuestionsDocSchema = z
+  .object({ questions: z.array(PreferenceQuestionDefSchema).max(4) })
+  .superRefine((doc, ctx) => {
+    const keys = doc.questions.map((q) => q.key);
+    if (new Set(keys).size !== keys.length) {
+      ctx.addIssue({ code: 'custom', path: ['questions'], message: '题目 key 重复' });
+    }
+  });
+export type PreferenceQuestionsDoc = z.infer<typeof PreferenceQuestionsDocSchema>;
+
+/** 出厂默认题集（美妆行业；DB 未配置/损坏时的兜底，也是管理端「恢复默认」的来源） */
+export const DEFAULT_PREFERENCE_QUESTIONS: PreferenceQuestionsDoc = {
+  questions: [
+    {
+      key: 'favorites',
+      enabled: true,
+      title: '您偏好什么？',
+      subtitle: '可多选，Remo 会优先为您留意相关的好物（最多 10 项）',
+      summaryLabel: '偏好',
+      options: ['补水保湿', '抗初老', '美白淡斑', '舒缓修护', '控油祛痘', '香氛'],
+      maxSelect: 10,
+    },
+    {
+      key: 'taboo',
+      enabled: true,
+      title: '有什么需要避开的？',
+      subtitle: '如成分禁忌、过敏原等，Remo 会严格为您把关（最多 10 项）',
+      summaryLabel: '禁忌',
+      options: ['酒精', '香精', '激素', '色素', '羊毛脂', '暂无'],
+      maxSelect: 10,
+    },
+    {
+      key: 'budgetYuan',
+      enabled: true,
+      title: '单次预算大概多少？',
+      subtitle: '只影响推荐档位，不会限制您的选择',
+      summaryLabel: '预算',
+      tiers: [
+        { label: '100 元内', value: 100 },
+        { label: '100-300 元', value: 300 },
+        { label: '300-600 元', value: 600 },
+        { label: '600 元以上', value: 1200 },
+        { label: '不想说', value: null },
+      ],
+    },
+    {
+      key: 'cycleDays',
+      enabled: true,
+      title: '一套产品大概用多久？',
+      subtitle: '用于到期前提醒您（可在「服务动态」收到空瓶提醒）',
+      // 与历史渲染文案逐字兼容（renderPreferences 旧行：`- 使用/回购周期：约 N 天`）
+      summaryLabel: '使用/回购周期',
+      tiers: [
+        { label: '约半个月', value: 15 },
+        { label: '约 1 个月', value: 30 },
+        { label: '约 2 个月', value: 60 },
+        { label: '约 3 个月', value: 90 },
+        { label: '不确定', value: null },
+      ],
+    },
+  ],
+};
+
+/**
+ * 解析存储的题目配置 → 完整四题数组。
+ * DB 空/解析失败 → 出厂默认（全启用，DEFAULT 顺序）；配置合法但缺题 → 补默认定义且 enabled=false（管理员未启用），追加末尾。
+ * 配置合法时保留管理端配置的题目顺序（引导页/档案页按返回顺序渲染）。
+ */
+export function resolvePreferenceQuestions(raw: unknown): PreferenceQuestionDef[] {
+  const parsed = PreferenceQuestionsDocSchema.safeParse(raw);
+  if (!parsed.success) {
+    return DEFAULT_PREFERENCE_QUESTIONS.questions.map((d) => ({ ...d }));
+  }
+  const configuredKeys = new Set(parsed.data.questions.map((q) => q.key));
+  const missing = DEFAULT_PREFERENCE_QUESTIONS.questions
+    .filter((d) => !configuredKeys.has(d.key))
+    .map((d) => ({ ...d, enabled: false }));
+  return [...parsed.data.questions, ...missing];
+}
+
 /** 简化授权设置（红线 3 简化版；ContactWindow 值域与 schema.prisma 枚举对齐） */
 export const ContactWindowSchema = z.enum(['ANYTIME', 'MORNING', 'AFTERNOON', 'EVENING']);
 export type ContactWindow = z.infer<typeof ContactWindowSchema>;
