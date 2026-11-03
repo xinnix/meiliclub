@@ -23,6 +23,7 @@ import {
   BusinessSettingsPage,
 } from './modules/settings';
 import { SystemHealthPage } from './modules/system';
+import { PreferenceQuestionsPage } from './modules/preference-questions';
 import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
 import { ExternalOrderListPage } from './modules/external-order';
 import {
@@ -123,6 +124,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/employees': <EmployeeListPage />,
   '/system': <SystemHealthPage />,
   '/settings': <SettingsLayout />,
+  '/preference-questions': <PreferenceQuestionsPage />,
   '/wecom/messages': <WecomMessageListPage />,
   '/wecom/events': <WecomEventListPage />,
   '/admins': <AdminListPage />,
