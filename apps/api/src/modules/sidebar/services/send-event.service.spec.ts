@@ -7,16 +7,14 @@ function makeService() {
   const prisma = {
     contact: { findUnique: async () => ({ id: 'c1', nickname: '王女士' }) },
     sendEvent: {
-      create: vi
-        .fn()
-        .mockImplementation(({ data }: any) =>
-          Promise.resolve({
-            id: 'se1',
-            source: data.source,
-            strategy: data.strategy,
-            adopted: data.adopted,
-          }),
-        ),
+      create: vi.fn().mockImplementation(({ data }: any) =>
+        Promise.resolve({
+          id: 'se1',
+          source: data.source,
+          strategy: data.strategy,
+          adopted: data.adopted,
+        }),
+      ),
     },
   };
   const eventService = { emit: vi.fn() };
