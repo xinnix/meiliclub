@@ -180,7 +180,7 @@ function resetChat() {
   <view class="page-root">
     <!-- 与全 App 统一的导航结构（状态栏高度/返回/logo/标题由 AppNavBar 处理） -->
     <AppNavBar title="商城助手" />
-    <!-- 操作行：转人工 / 重置（AppNavBar 无右侧插槽） -->
+    <!-- 操作行：转人工 / 重置 -->
     <view class="action-row">
       <text class="action-pill" @tap="openHumanService">转人工</text>
       <text class="action-pill" @tap="resetChat">重置对话</text>

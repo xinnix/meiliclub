@@ -21,7 +21,11 @@ const finished = ref(false)
 onShow(() => {
   if (!uni.getStorageSync('token')) {
     uni.showToast({ title: '请先登录', icon: 'none' })
-    setTimeout(() => uni.navigateBack(), 800)
+    setTimeout(() => {
+      // H5 端栈=1 时 navigateBack 走 success 且无动作，fail 不触发——显式判栈兜底
+      if (getCurrentPages().length > 1) uni.navigateBack()
+      else uni.reLaunch({ url: '/pages/index' })
+    }, 800)
     return
   }
   refresh()
@@ -75,7 +79,10 @@ async function onItemTap(item: ServiceReminder) {
     serviceDeskApi.markRemindersRead({ ids: [item.id] }).catch(() => undefined)
   }
   if (item.linkPath) {
-    uni.navigateTo({ url: item.linkPath, fail: () => undefined })
+    uni.navigateTo({
+      url: item.linkPath,
+      fail: () => uni.showToast({ title: '链接暂不可用', icon: 'none' }),
+    })
   }
 }
 
@@ -93,28 +100,31 @@ function formatTime(dateStr?: string) {
 
 <template>
   <view class="feed-page">
-    <template v-if="rows.length > 0">
-      <view
-        v-for="item in rows"
-        :key="item.id"
-        class="feed-item"
-        :class="{ unread: !item.readAt }"
-        @tap="onItemTap(item)"
-      >
-        <view class="item-top">
-          <view class="item-head">
-            <view v-if="!item.readAt" class="dot" />
-            <text class="item-title">{{ item.title }}</text>
+    <AppNavBar title="服务动态" />
+    <view class="feed-content">
+      <template v-if="rows.length > 0">
+        <view
+          v-for="item in rows"
+          :key="item.id"
+          class="feed-item"
+          :class="{ unread: !item.readAt }"
+          @tap="onItemTap(item)"
+        >
+          <view class="item-top">
+            <view class="item-head">
+              <view v-if="!item.readAt" class="dot" />
+              <text class="item-title">{{ item.title }}</text>
+            </view>
+            <text class="item-time">{{ formatTime(item.occurredAt) }}</text>
           </view>
-          <text class="item-time">{{ formatTime(item.occurredAt) }}</text>
+          <text class="item-body">{{ item.body }}</text>
         </view>
-        <text class="item-body">{{ item.body }}</text>
+        <text v-if="finished" class="list-end">— 没有更多了 —</text>
+      </template>
+      <view v-else-if="!loading" class="empty">
+        <text class="empty-title">还没有服务动态</text>
+        <text class="empty-desc">下单后，物流进展和使用提醒会出现在这里</text>
       </view>
-      <text v-if="finished" class="list-end">— 没有更多了 —</text>
-    </template>
-    <view v-else-if="!loading" class="empty">
-      <text class="empty-title">还没有服务动态</text>
-      <text class="empty-desc">下单后，物流进展和使用提醒会出现在这里</text>
     </view>
   </view>
 </template>
@@ -123,8 +133,11 @@ function formatTime(dateStr?: string) {
 .feed-page {
   min-height: 100vh;
   background: #fbf7f4;
-  padding: 24rpx 32rpx 60rpx;
+  padding: 0;
   box-sizing: border-box;
+}
+.feed-content {
+  padding: 24rpx 32rpx 60rpx;
 }
 .feed-item {
   background: #fff;

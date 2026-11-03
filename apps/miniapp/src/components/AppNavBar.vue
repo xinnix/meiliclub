@@ -29,6 +29,8 @@ function goBack() {
         <view class="title-divider" />
         <text class="nav-title">{{ title }}</text>
       </template>
+      <!-- 右侧插槽：无内容时是宽 0 的空盒，不影响现有页面布局 -->
+      <view class="ml-auto"><slot name="right" /></view>
     </view>
   </view>
 </template>

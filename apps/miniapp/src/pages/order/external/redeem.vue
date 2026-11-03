@@ -162,7 +162,8 @@ async function onBindPhone(event: any) {
 }
 
 function goPoints() {
-  uni.switchTab({ url: '/pages/points/index' })
+  // points/index 非 tabBar 页：switchTab 会静默失败（同 order/result 真机 F.1 坑），且扫码直达时栈仅 1 层，须用 navigateTo 并带兜底
+  uni.navigateTo({ url: '/pages/points/index', fail: () => uni.reLaunch({ url: '/pages/index' }) })
 }
 </script>
 

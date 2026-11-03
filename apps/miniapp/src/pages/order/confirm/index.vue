@@ -238,7 +238,8 @@ async function submitOrder() {
 }
 
 function goOrders() {
-  uni.redirectTo({ url: '/pages/order/list' })
+  // order/list 是 tabBar 页：redirectTo 跳 tabBar 页会抛 redirectTo:fail（真机 F.1 同款坑），必须 switchTab
+  uni.switchTab({ url: '/pages/order/list' })
 }
 </script>
 
