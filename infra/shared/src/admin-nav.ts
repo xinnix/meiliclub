@@ -188,6 +188,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     pages: [
       { key: '/kf/sessions', label: '客服会话', icon: 'MessageOutlined', permission: 'kf:read' },
       {
+        key: '/kf/queue',
+        label: '待接入队列',
+        icon: 'ClockCircleOutlined',
+        permission: 'kf:read',
+      },
+      {
         key: '/kf/accounts',
         label: '客服账号',
         icon: 'CustomerServiceOutlined',
