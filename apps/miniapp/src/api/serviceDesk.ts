@@ -2,6 +2,7 @@
  * 服务台 API：服务档案（自声明偏好 + 授权设置）、服务动态、行为埋点
  * 后端：apps/api/src/modules/service-desk/rest/service-desk.controller.ts
  */
+import type { PreferenceTier } from '@wesale/shared'
 import { API_ENDPOINTS } from '@/config/api'
 import { http } from '@/utils/http'
 
@@ -10,6 +11,17 @@ export interface UserServicePreferences {
   taboo?: string[]
   budgetYuan?: number | null
   cycleDays?: number | null
+}
+
+/** 偏好题目（C 端视图：仅启用题，无 enabled 字段；管理端配置见 @wesale/shared PreferenceQuestionDef） */
+export interface PreferenceQuestionView {
+  key: string
+  title: string
+  subtitle: string
+  summaryLabel: string
+  options?: string[]
+  maxSelect?: number
+  tiers?: PreferenceTier[]
 }
 
 export type ContactWindow = 'ANYTIME' | 'MORNING' | 'AFTERNOON' | 'EVENING'
@@ -49,6 +61,13 @@ export const serviceDeskApi = {
   /** 服务档案（未登录 401，调用方自行守卫） */
   getProfile() {
     return http.get<ServiceProfile>(API_ENDPOINTS.serviceDeskProfile)
+  },
+
+  /** 偏好题目配置（公开端点，仅启用题、保序；失败由调用方回落 DEFAULT_QUESTIONS） */
+  getPreferenceQuestions() {
+    return http.get<{ questions: PreferenceQuestionView[] }>(
+      API_ENDPOINTS.serviceDeskPreferenceQuestions,
+    )
   },
 
   /** 写偏好；空对象 = 清空。成功即视为完成引导（onboardedAt 落库） */

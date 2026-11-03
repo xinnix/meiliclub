@@ -18,7 +18,20 @@ const WINDOWS: ContactWindow[] = ['ANYTIME', 'MORNING', 'AFTERNOON', 'EVENING']
 
 onShow(() => {
   refresh()
+  loadPrefDesc()
 })
+
+/** 「查看 / 修改偏好」行描述：题集 summaryLabel 拼接；异步更新不阻塞渲染，失败保持兜底文案 */
+const prefDesc = ref('你的个性化偏好')
+function loadPrefDesc() {
+  serviceDeskApi
+    .getPreferenceQuestions()
+    .then((res) => {
+      const desc = res.data.questions.map((q) => q.summaryLabel).join('、')
+      if (desc) prefDesc.value = desc
+    })
+    .catch(() => undefined)
+}
 
 async function refresh() {
   try {
@@ -86,6 +99,7 @@ function goEditPreferences() {
 
 <template>
   <view class="settings-page">
+    <AppNavBar title="偏好与授权" />
     <view class="card">
       <text class="card-title">AI 个性化</text>
       <view class="row">
@@ -123,7 +137,7 @@ function goEditPreferences() {
       <view class="row" @tap="goEditPreferences">
         <view class="row-main">
           <text class="row-label">查看 / 修改偏好</text>
-          <text class="row-desc">偏好、禁忌、预算与使用周期</text>
+          <text class="row-desc">{{ prefDesc }}</text>
         </view>
         <view class="menu-arrow" />
       </view>

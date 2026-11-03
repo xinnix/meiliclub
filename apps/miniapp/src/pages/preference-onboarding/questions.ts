@@ -1,74 +1,32 @@
 /**
- * 偏好引导问答题目配置（引导页与档案页编辑共用）。
+ * 偏好引导问答题目（引导页与档案页编辑共用）。
  * 写入 UserServiceProfile.preferences（shared UserServicePreferencesSchema）。
+ *
+ * 题集动态化：出厂默认题集与 @wesale/shared 的 DEFAULT_PREFERENCE_QUESTIONS 保持同步
+ * （运行时值 import）；管理端可在平台参数（MINIAPP_PREFERENCE_QUESTIONS）配置，
+ * C 端经 GET /service-desk/preference-questions 拉取（仅启用题、保序），失败回落 DEFAULT_QUESTIONS。
  */
-export interface MultiQuestion {
-  key: 'favorites' | 'taboo'
-  title: string
-  subtitle: string
-  options: string[]
-  max: number
+import type { PreferenceQuestionDef, PreferenceQuestionKey, PreferenceTier } from '@wesale/shared'
+import { DEFAULT_PREFERENCE_QUESTIONS, MULTI_PREFERENCE_KEYS } from '@wesale/shared'
+
+export type { PreferenceQuestionDef, PreferenceQuestionKey, PreferenceTier }
+
+/** 出厂默认题集（派生自 @wesale/shared DEFAULT_PREFERENCE_QUESTIONS，深拷贝防外部误改） */
+export const DEFAULT_QUESTIONS: PreferenceQuestionDef[] =
+  DEFAULT_PREFERENCE_QUESTIONS.questions.map((q) => ({
+    ...q,
+    options: q.options ? [...q.options] : undefined,
+    tiers: q.tiers ? [...q.tiers] : undefined,
+  }))
+
+/** 多选题（选项词库：favorites/taboo）判断；其余为单选档位题 */
+export function isMultiQuestion(key: string): boolean {
+  return (MULTI_PREFERENCE_KEYS as readonly string[]).includes(key)
 }
 
-export interface SingleOption {
-  label: string
-  value: number | null
-}
-
-export interface SingleQuestion {
-  key: 'budgetYuan' | 'cycleDays'
-  title: string
-  subtitle: string
-  options: SingleOption[]
-}
-
-export const MULTI_QUESTIONS: MultiQuestion[] = [
-  {
-    key: 'favorites',
-    title: '您偏好什么？',
-    subtitle: '可多选，Remo 会优先为您留意相关的好物（最多 10 项）',
-    options: ['补水保湿', '抗初老', '美白淡斑', '舒缓修护', '控油祛痘', '香氛'],
-    max: 10,
-  },
-  {
-    key: 'taboo',
-    title: '有什么需要避开的？',
-    subtitle: '如成分禁忌、过敏原等，Remo 会严格为您把关（最多 10 项）',
-    options: ['酒精', '香精', '激素', '色素', '羊毛脂', '暂无'],
-    max: 10,
-  },
-]
-
-export const SINGLE_QUESTIONS: SingleQuestion[] = [
-  {
-    key: 'budgetYuan',
-    title: '单次预算大概多少？',
-    subtitle: '只影响推荐档位，不会限制您的选择',
-    options: [
-      { label: '100 元内', value: 100 },
-      { label: '100-300 元', value: 300 },
-      { label: '300-600 元', value: 600 },
-      { label: '600 元以上', value: 1200 },
-      { label: '不想说', value: null },
-    ],
-  },
-  {
-    key: 'cycleDays',
-    title: '一套产品大概用多久？',
-    subtitle: '用于到期前提醒您（可在「服务动态」收到空瓶提醒）',
-    options: [
-      { label: '约半个月', value: 15 },
-      { label: '约 1 个月', value: 30 },
-      { label: '约 2 个月', value: 60 },
-      { label: '约 3 个月', value: 90 },
-      { label: '不确定', value: null },
-    ],
-  },
-]
-
-/** 偏好摘要（档案卡展示用） */
-export function summarizePreference(key: string, value: unknown): string | null {
-  if (key === 'favorites' || key === 'taboo') {
+/** 偏好摘要（档案卡展示用）；空数组/空值返回 null（调用方跳过该行） */
+export function summarizePreferenceValue(key: string, value: unknown): string | null {
+  if (isMultiQuestion(key)) {
     const arr = value as string[] | undefined
     return arr?.length ? arr.join('、') : null
   }

@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import type { ServiceProfile } from '@/api/serviceDesk'
+import type { PreferenceQuestionView, ServiceProfile } from '@/api/serviceDesk'
 import { onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref, watch } from 'vue'
 import { serviceDeskApi } from '@/api/serviceDesk'
-import { summarizePreference } from '@/pages/preference-onboarding/questions'
+import {
+  DEFAULT_QUESTIONS,
+  summarizePreferenceValue,
+} from '@/pages/preference-onboarding/questions'
 
 definePage({
   style: {
@@ -30,15 +33,33 @@ const loading = ref(false)
 onShow(() => {
   if (!uni.getStorageSync('token')) {
     uni.showToast({ title: '请先登录', icon: 'none' })
-    setTimeout(() => uni.navigateBack(), 800)
+    setTimeout(() => {
+      // H5 端栈=1 时 navigateBack 走 success 且无动作，fail 不触发——显式判栈兜底
+      if (getCurrentPages().length > 1) uni.navigateBack()
+      else uni.reLaunch({ url: '/pages/index' })
+    }, 800)
     return
   }
   refresh()
+  // 题集并行拉（仅启用题、保序）；失败回落出厂默认，摘要行随两者到齐重建
+  loadPreferenceQuestions()
 })
 
 onReachBottom(() => {
   if (hasMore.value && !loading.value) loadTimeline(page.value + 1)
 })
+
+const prefQuestions = ref<PreferenceQuestionView[]>([])
+function loadPreferenceQuestions() {
+  serviceDeskApi
+    .getPreferenceQuestions()
+    .then((res) => {
+      prefQuestions.value = res.data.questions
+    })
+    .catch(() => {
+      prefQuestions.value = DEFAULT_QUESTIONS.map((q) => ({ ...q }))
+    })
+}
 
 async function refresh() {
   loading.value = true
@@ -79,15 +100,14 @@ function buildPreferenceRows() {
     preferenceRows.value = []
     return
   }
+  const raw = p as Record<string, unknown>
   const rows: [string, string][] = []
-  const favorites = summarizePreference('favorites', p.favorites)
-  if (favorites) rows.push(['偏好', favorites])
-  const taboo = summarizePreference('taboo', p.taboo)
-  if (taboo) rows.push(['禁忌', taboo])
-  const budget = summarizePreference('budgetYuan', p.budgetYuan)
-  if (budget) rows.push(['预算', budget])
-  const cycle = summarizePreference('cycleDays', p.cycleDays)
-  if (cycle) rows.push(['使用周期', cycle])
+  for (const q of prefQuestions.value) {
+    const text = summarizePreferenceValue(q.key, raw[q.key])
+    // 单选 null / 空数组 → summarizePreferenceValue 返回 null，跳过该行
+    if (!text) continue
+    rows.push([q.summaryLabel, text])
+  }
   preferenceRows.value = rows
 }
 
@@ -117,12 +137,13 @@ function formatTime(dateStr?: string) {
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
 }
 
-// profile 变化后重建偏好摘要行
-watch(profile, buildPreferenceRows, { immediate: true })
+// profile 与题集任一变化后重建偏好摘要行
+watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 </script>
 
 <template>
   <view class="profile-page">
+    <AppNavBar title="我的服务档案" />
     <!-- 偏好卡：可见可编辑 -->
     <view class="card">
       <view class="card-head">

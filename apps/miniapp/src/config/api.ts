@@ -59,8 +59,9 @@ export const API_ENDPOINTS = {
   mallCouponDetail: (token: string) => `/mall/coupons/${token}`,
   mallCouponRedeem: (token: string) => `/mall/coupons/${token}/redeem`,
 
-  // 服务台（服务档案/授权设置/服务动态/行为埋点）
+  // 服务台（服务档案/授权设置/服务动态/行为埋点/偏好题目配置）
   serviceDeskProfile: '/service-desk/profile',
+  serviceDeskPreferenceQuestions: '/service-desk/preference-questions',
   serviceDeskPreferences: '/service-desk/profile/preferences',
   serviceDeskSettings: '/service-desk/profile/settings',
   serviceDeskSummary: '/service-desk/summary',
