@@ -201,6 +201,16 @@ export const orderRouter = createCrudRouterWithCustom(
         return getGiftService().cancelRedeemOrder(input.id, input.data.cancelReason);
       }),
 
+    /**
+     * 0 元兑换单核销（线下提货）：凭订单号原子核销（CAS + 幂等，见 OrderService）。
+     * 权限复用履约点 order:ship（对齐发货/重试同步先例），不新增权限面。
+     */
+    verifyRedeemOrder: permissionProcedure('order', 'ship')
+      .input(z.object({ orderNo: z.string().min(1) }))
+      .mutation(async ({ input }) => {
+        return getOrderService().verifyRedeemOrder(input.orderNo);
+      }),
+
     getStats: permissionProcedure('order', 'read').query(async ({ ctx }) => {
       const [totalOrders, paidOrders, totalRevenue, pendingOrders] = await Promise.all([
         ctx.prisma.order.count(),

@@ -157,7 +157,7 @@ describe('GiftService.cancelRedeemOrder 守卫', () => {
     await expect(service.cancelRedeemOrder('o3', '测试')).rejects.toThrow('微信原路退回');
   });
 
-  it('PAID 纯积分兑换单可取消（守卫放行）', async () => {
+  it('PAID 纯积分兑换单可取消（状态 CAS 放行）', async () => {
     const { service, prisma } = createService();
     prisma.order.findUnique.mockResolvedValue({
       id: 'o1',
@@ -169,7 +169,7 @@ describe('GiftService.cancelRedeemOrder 守卫', () => {
       metadata: {},
       userId: 'u1',
     });
-    prisma.order.update.mockResolvedValue({ id: 'o1', status: 'CANCELLED' });
+    prisma.order.updateMany.mockResolvedValue({ count: 1 });
     prisma.gift.updateMany.mockResolvedValue({ count: 1 });
     prisma.pointsLedger.findFirst.mockResolvedValue({ userId: 'u1', delta: -100 });
     prisma.pointsLedger.findUnique.mockResolvedValue(null);
@@ -177,6 +177,47 @@ describe('GiftService.cancelRedeemOrder 守卫', () => {
 
     const result = await service.cancelRedeemOrder('o1', '不想要了');
 
-    expect(result).toEqual({ id: 'o1', status: 'CANCELLED' });
+    expect(result).toMatchObject({ id: 'o1', status: 'CANCELLED' });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o1', status: { in: ['PAID', 'SHIPPED'] } },
+        data: expect.objectContaining({ status: 'CANCELLED' }),
+      }),
+    );
+  });
+
+  it('COMPLETED（已核销/已确认收货）拒绝取消退积分', async () => {
+    const { service, prisma } = createService();
+    prisma.order.findUnique.mockResolvedValue({
+      id: 'o4',
+      source: 'POINTS_REDEEM',
+      status: 'COMPLETED',
+      totalAmountFen: 0,
+    });
+
+    await expect(service.cancelRedeemOrder('o4', '测试')).rejects.toThrow('无法取消');
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('状态 CAS 失守（并发核销已推进）→ 抛错回滚，不退积分', async () => {
+    const { service, prisma, pointsService } = createService();
+    prisma.order.findUnique.mockResolvedValue({
+      id: 'o1',
+      source: 'POINTS_REDEEM',
+      status: 'PAID',
+      totalAmountFen: 0,
+      giftId: 'g1',
+      quantity: 1,
+      metadata: {},
+      userId: 'u1',
+    });
+    // 读时 PAID，写时已被并发核销推进 → CAS count=0
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+    prisma.pointsLedger.findFirst.mockResolvedValue({ userId: 'u1', delta: -100 });
+    prisma.$transaction.mockImplementation(async (fn: any) => fn(prisma));
+
+    await expect(service.cancelRedeemOrder('o1', '测试')).rejects.toThrow('订单状态已变化');
+    expect(pointsService.earn).not.toHaveBeenCalled();
+    expect(prisma.gift.updateMany).not.toHaveBeenCalled();
   });
 });

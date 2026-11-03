@@ -151,6 +151,8 @@ export class GiftService {
   /**
    * 取消兑换单（管理端）：退积分 + 回补库存。
    * 幂等键 `ORDER_REDEEM_REFUND:${orderId}`，重复执行不重复退。
+   * 仅 PAID/SHIPPED 可取消：COMPLETED（已核销/已确认收货）不可逆——货已交付再退积分成双重受益；
+   * 更新带状态 CAS，防与核销（verifyRedeemOrder）并发时覆盖对方结果。
    */
   async cancelRedeemOrder(orderId: string, cancelReason: string) {
     const order = await this.prisma.order.findUnique({
@@ -161,7 +163,7 @@ export class GiftService {
     if (order.source !== 'POINTS_REDEEM') {
       throw new BadRequestException('仅积分兑换单可取消退积分');
     }
-    if (order.status !== 'PAID' && order.status !== 'SHIPPED' && order.status !== 'COMPLETED') {
+    if (order.status !== 'PAID' && order.status !== 'SHIPPED') {
       throw new BadRequestException(`订单状态为 ${order.status}，无法取消`);
     }
     // 换购单（PENDING 超时由关单 Cron 处理；PAID 已产生现金）不能走纯积分退回
@@ -171,13 +173,15 @@ export class GiftService {
 
     return this.prisma.$transaction(async (tx) => {
       const meta = (order.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
-      const updated = await tx.order.update({
-        where: { id: order.id },
-        data: {
-          status: 'CANCELLED',
-          metadata: { ...meta, cancelReason },
-        },
+      const nextMeta = { ...meta, cancelReason };
+      // 状态 CAS：读后状态已被并发核销/取消推进时 count=0，回滚整个事务（含退积分/回补）
+      const cas = await tx.order.updateMany({
+        where: { id: order.id, status: { in: ['PAID', 'SHIPPED'] } },
+        data: { status: 'CANCELLED', metadata: nextMeta },
       });
+      if (cas.count === 0) {
+        throw new BadRequestException('订单状态已变化，无法取消，请刷新后重试');
+      }
 
       // 回补库存（礼品可能已被软删，关系仍在则照常回补）
       if (order.giftId) {
@@ -206,7 +210,7 @@ export class GiftService {
         }
       }
 
-      return updated;
+      return { ...order, status: 'CANCELLED', metadata: nextMeta };
     });
   }
 }

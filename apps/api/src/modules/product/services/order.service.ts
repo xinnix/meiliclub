@@ -690,6 +690,57 @@ export class OrderService extends BaseService<'order'> {
     return updated;
   }
 
+  /**
+   * 0 元兑换单核销（线下提货，backlog Phase 2.5 #7 收窄版）：凭订单号原子核销。
+   * 仅接受积分/兑换卡来源且 0 元的单（0 元单建单即 PAID、无支付环节，PENDING 0 元仅防御兼容），
+   * CAS 条件更新防并发双核销，终态语义对齐 F12 confirmDelivery 自提单（不走 SHIPPED）。
+   * 幂等：已 COMPLETED 的重复核销直接返回，无副作用；
+   * 协同：CANCELLED/退款中/已退款单拒绝（不在 CAS 白名单），核销后取消退积分路径
+   * 随 COMPLETED 状态被 cancelRedeemOrder 守卫拒绝；超时关单 Cron 只扫 PENDING，互不干扰。
+   */
+  async verifyRedeemOrder(orderNo: string) {
+    const verifiedAt = new Date();
+    const cas = await this.model.updateMany({
+      where: {
+        orderNo,
+        source: { in: ['POINTS_REDEEM', 'COUPON_REDEEM'] },
+        totalAmountFen: 0,
+        status: { in: ['PAID', 'PENDING'] },
+      },
+      data: { status: 'COMPLETED', confirmedAt: verifiedAt },
+    });
+
+    const order = await this.model.findUnique({
+      where: { orderNo },
+      select: {
+        id: true,
+        orderNo: true,
+        status: true,
+        source: true,
+        totalAmountFen: true,
+        userId: true,
+        productId: true,
+        giftId: true,
+      },
+    });
+    if (!order) throw new Error('订单不存在');
+
+    if (cas.count === 0) {
+      if (order.source !== 'POINTS_REDEEM' && order.source !== 'COUPON_REDEEM') {
+        throw new Error('仅兑换卡/礼品订单支持核销');
+      }
+      if (order.totalAmountFen > 0) {
+        throw new Error('含现金的换购单不支持 0 元核销');
+      }
+      if (order.status === 'COMPLETED') return order; // 幂等重放
+      throw new Error(`订单状态为 ${order.status}，无法核销`);
+    }
+
+    this.logger.log(`0 元兑换单 ${order.orderNo}（${order.source}）已核销`);
+    await this.deriveCompletedReminders(order, verifiedAt);
+    return order;
+  }
+
   /** COMPLETED 落地后的 C 端服务动态派生（确认收货 / 微信侧懒同步两条路径共用） */
   private async deriveCompletedReminders(
     order: {

@@ -1232,3 +1232,136 @@ describe('OrderService.createStoreOrder / confirmDelivery 门店单', () => {
     await expect(service.confirmDelivery('o-pos')).rejects.toThrow('无法确认交付');
   });
 });
+
+describe('OrderService.verifyRedeemOrder 0 元兑换单核销', () => {
+  const baseOrder = {
+    id: 'o-r1',
+    orderNo: 'WS20261102RRRRRR',
+    source: 'POINTS_REDEEM',
+    status: 'PAID',
+    totalAmountFen: 0,
+    userId: 'u1',
+    productId: null,
+    giftId: 'g1',
+  };
+
+  function createVerifyPrisma() {
+    return {
+      order: {
+        updateMany: vi.fn(async () => ({ count: 1 })),
+        findUnique: vi.fn(async () => ({ ...baseOrder, status: 'COMPLETED' })),
+      },
+      product: { findUnique: vi.fn(async () => null) },
+      gift: { findUnique: vi.fn(async () => ({ name: '定制礼盒' })) },
+    } as any;
+  }
+
+  function createVerifyService(prisma: any) {
+    const userReminder = { deriveCompleted: vi.fn(async () => null) };
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      { earnForOrder: vi.fn() } as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      {
+        uploadShippingInfo: vi.fn(),
+        getOrderShippingState: vi.fn(),
+        setMsgJumpPath: vi.fn(),
+      } as any,
+      { scheduleUpdate: vi.fn() } as any,
+      { emit: vi.fn(async () => null) } as any,
+      userReminder as any,
+    );
+    return { service, userReminder };
+  }
+
+  it('核销成功：PAID 0 元兑换单 CAS → COMPLETED + confirmedAt + 服务动态', async () => {
+    const prisma = createVerifyPrisma();
+    const { service, userReminder } = createVerifyService(prisma);
+
+    const result = await service.verifyRedeemOrder('WS20261102RRRRRR');
+
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({
+      where: {
+        orderNo: 'WS20261102RRRRRR',
+        source: { in: ['POINTS_REDEEM', 'COUPON_REDEEM'] },
+        totalAmountFen: 0,
+        status: { in: ['PAID', 'PENDING'] },
+      },
+      data: expect.objectContaining({ status: 'COMPLETED', confirmedAt: expect.any(Date) }),
+    });
+    expect(result.status).toBe('COMPLETED');
+    expect(userReminder.deriveCompleted).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'u1', orderId: 'o-r1' }),
+      expect.any(Date),
+    );
+  });
+
+  it('幂等重放：已 COMPLETED 重复核销返回成功且无副作用', async () => {
+    const prisma = createVerifyPrisma();
+    prisma.order.updateMany.mockResolvedValue({ count: 0 }); // CAS 未命中（已完成）
+    prisma.order.findUnique.mockResolvedValue({ ...baseOrder, status: 'COMPLETED' });
+    const { service, userReminder } = createVerifyService(prisma);
+
+    const result = await service.verifyRedeemOrder('WS20261102RRRRRR');
+
+    expect(result.status).toBe('COMPLETED');
+    expect(userReminder.deriveCompleted).not.toHaveBeenCalled();
+  });
+
+  it('并发二次核销：后到方 CAS 未命中，按幂等返回成功', async () => {
+    const prisma = createVerifyPrisma();
+    const { service, userReminder } = createVerifyService(prisma);
+    // 先到方 CAS 命中并读到 COMPLETED；后到方 CAS 未命中、读到已核销单
+    prisma.order.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+
+    await service.verifyRedeemOrder('WS20261102RRRRRR');
+    const second = await service.verifyRedeemOrder('WS20261102RRRRRR');
+
+    expect(second.status).toBe('COMPLETED');
+    expect(userReminder.deriveCompleted).toHaveBeenCalledTimes(1); // 只派生一次
+  });
+
+  it('已取消（CANCELLED）拒绝核销', async () => {
+    const prisma = createVerifyPrisma();
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+    prisma.order.findUnique.mockResolvedValue({ ...baseOrder, status: 'CANCELLED' });
+    const { service } = createVerifyService(prisma);
+
+    await expect(service.verifyRedeemOrder('WS20261102RRRRRR')).rejects.toThrow('无法核销');
+  });
+
+  it('非目标来源（MINIAPP）拒绝核销', async () => {
+    const prisma = createVerifyPrisma();
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+    prisma.order.findUnique.mockResolvedValue({
+      ...baseOrder,
+      source: 'MINIAPP',
+      totalAmountFen: 9900,
+      status: 'PAID',
+    });
+    const { service } = createVerifyService(prisma);
+
+    await expect(service.verifyRedeemOrder('WS20261102RRRRRR')).rejects.toThrow(
+      '仅兑换卡/礼品订单支持核销',
+    );
+  });
+
+  it('含现金换购单（totalAmountFen>0）拒绝 0 元核销', async () => {
+    const prisma = createVerifyPrisma();
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+    prisma.order.findUnique.mockResolvedValue({ ...baseOrder, totalAmountFen: 990 });
+    const { service } = createVerifyService(prisma);
+
+    await expect(service.verifyRedeemOrder('WS20261102RRRRRR')).rejects.toThrow('含现金');
+  });
+
+  it('已发货（SHIPPED）拒绝核销', async () => {
+    const prisma = createVerifyPrisma();
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+    prisma.order.findUnique.mockResolvedValue({ ...baseOrder, status: 'SHIPPED' });
+    const { service } = createVerifyService(prisma);
+
+    await expect(service.verifyRedeemOrder('WS20261102RRRRRR')).rejects.toThrow('无法核销');
+  });
+});
