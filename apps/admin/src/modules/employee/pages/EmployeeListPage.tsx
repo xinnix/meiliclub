@@ -231,6 +231,7 @@ export function EmployeeListPage() {
         open={Boolean(drawerEmployee)}
         employeeId={drawerEmployee?.id ?? null}
         employeeName={drawerEmployee?.name}
+        onChanged={() => void loadStats()}
         onClose={() => {
           setDrawerEmployee(null);
           void loadStats();

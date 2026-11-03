@@ -65,8 +65,10 @@ interface SendEventRecord {
 /**
  * 采纳率报表（北极星，/copilot「采纳率」页签内容）。
  *
- * 口径（2026-10-29 拍板：来源分层）：
+ * 口径（2026-10-29 拍板：来源分层；2026-11-02 增精确口径并列观察）：
  * - 话术采纳率（北极星）=（AI 话术+任务跟进的发送）/（两者动作总数），PRD「≥40%」目标线适用；
+ * - 精确采纳率（观察口径，未切北极星）=（话术发送）/（话术生成数，msgType='generated'
+ *   生成事件）——PRD 北极星原始定义「生成话术被销售实际发送的比例」，待观察后拍板是否切换；
  * - 总体采纳率 = 全来源发送 / 全部动作（含卡片，大盘观察）；
  * - 卡片（产品/兑换卡）只有发送路径，cardSent 只看量不展示比率（动作口径下恒 100%，属口径陷阱）。
  */
@@ -89,8 +91,10 @@ export function CopilotAnalyticsPage() {
     () =>
       (report.data?.trend || []).map((d) => ({
         day: d.day.slice(5),
+        生成: d.generated,
         发送: d.sent,
         复制: d.copied,
+        精确采纳率: Math.round(d.textPreciseRate * 1000) / 10,
         话术采纳率: Math.round(d.textStrongRate * 1000) / 10,
         总体采纳率: Math.round(d.strongRate * 1000) / 10,
       })),
@@ -107,6 +111,8 @@ export function CopilotAnalyticsPage() {
       </Title>
       <Text type="secondary">
         口径说明：话术采纳率（北极星）=（AI 话术 + 任务跟进的发送）/ 两者动作总数，目标 ≥40%；
+        精确采纳率（观察口径，未切北极星）= 话术发送 / 话术生成数（2026-11-02
+        生成事件已落库，观察后拍板是否切换）；
         总体采纳率含卡片动作；卡片只有发送路径，只看量不计算比率。
       </Text>
 
@@ -124,11 +130,11 @@ export function CopilotAnalyticsPage() {
         </div>
 
         <Row gutter={16}>
-          <Col span={4}>
+          <Col span={3}>
             <Card size="small">
               <Statistic
                 title={
-                  <Tooltip title="（AI 话术 + 任务跟进的发送）/ 两者动作总数，PRD 北极星口径">
+                  <Tooltip title="（AI 话术 + 任务跟进的发送）/ 两者动作总数，PRD 北极星现行口径">
                     <span>话术采纳率（北极星）</span>
                   </Tooltip>
                 }
@@ -141,34 +147,51 @@ export function CopilotAnalyticsPage() {
               />
             </Card>
           </Col>
-          <Col span={4}>
+          <Col span={3}>
+            <Card size="small">
+              <Statistic
+                title={
+                  <Tooltip title="话术发送 / 话术生成数（生成事件落库后新增的观察口径，PRD 北极星原始定义；观察后再拍板是否切换）">
+                    <span>精确采纳率（观察）</span>
+                  </Tooltip>
+                }
+                value={fmtRate(summary?.textPreciseRate)}
+              />
+            </Card>
+          </Col>
+          <Col span={3}>
             <Card size="small">
               <Statistic title="总体采纳率" value={fmtRate(summary?.strongRate)} />
             </Card>
           </Col>
-          <Col span={4}>
+          <Col span={3}>
             <Card size="small">
               <Statistic title="话术动作" value={fmtInt(summary?.textActions)} />
             </Card>
           </Col>
-          <Col span={4}>
+          <Col span={3}>
+            <Card size="small">
+              <Statistic title="话术生成" value={fmtInt(summary?.generated)} />
+            </Card>
+          </Col>
+          <Col span={3}>
             <Card size="small">
               <Statistic title="卡片发送" value={fmtInt(summary?.cardSent)} />
             </Card>
           </Col>
-          <Col span={4}>
+          <Col span={3}>
             <Card size="small">
               <Statistic title="复制占比" value={fmtRate(summary?.copyShare)} />
             </Card>
           </Col>
-          <Col span={4}>
+          <Col span={3}>
             <Card size="small">
               <Statistic title="活跃销售" value={fmtInt(activeMembers)} />
             </Card>
           </Col>
         </Row>
 
-        <Card title="动作与采纳率趋势" style={{ marginTop: 16 }}>
+        <Card title="生成、动作与采纳率趋势" style={{ marginTop: 16 }}>
           {chartData.length === 0 ? (
             <Empty description="暂无数据（侧边栏发送/复制上报后逐日累积）" />
           ) : (
@@ -188,6 +211,13 @@ export function CopilotAnalyticsPage() {
                 <Legend />
                 <Bar
                   yAxisId="count"
+                  dataKey="生成"
+                  stackId="generated"
+                  fill="#722ed1"
+                  radius={[3, 0, 0, 0]}
+                />
+                <Bar
+                  yAxisId="count"
                   dataKey="发送"
                   stackId="actions"
                   fill="#1677ff"
@@ -205,6 +235,14 @@ export function CopilotAnalyticsPage() {
                   type="monotone"
                   dataKey="话术采纳率"
                   stroke="#fa8c16"
+                  strokeWidth={2}
+                  dot={false}
+                />
+                <Line
+                  yAxisId="rate"
+                  type="monotone"
+                  dataKey="精确采纳率"
+                  stroke="#52c41a"
                   strokeWidth={2}
                   dot={false}
                 />
@@ -313,6 +351,13 @@ export function CopilotAnalyticsPage() {
               },
               { title: '动作', dataIndex: 'actions', width: 80, align: 'right', render: fmtInt },
               {
+                title: '生成',
+                dataIndex: 'generated',
+                width: 80,
+                align: 'right',
+                render: fmtInt,
+              },
+              {
                 title: '话术发送',
                 dataIndex: 'textSent',
                 width: 90,
@@ -330,6 +375,13 @@ export function CopilotAnalyticsPage() {
               {
                 title: '话术采纳率',
                 dataIndex: 'textStrongRate',
+                width: 100,
+                align: 'right',
+                render: fmtRate,
+              },
+              {
+                title: '精确采纳率',
+                dataIndex: 'textPreciseRate',
                 width: 100,
                 align: 'right',
                 render: fmtRate,
@@ -380,14 +432,21 @@ export function CopilotAnalyticsPage() {
                 title: '类型',
                 dataIndex: 'msgType',
                 width: 90,
-                render: (v: string) => (v === 'miniprogram' ? '小程序卡片' : '文本'),
+                render: (v: string) =>
+                  v === 'miniprogram' ? '小程序卡片' : v === 'generated' ? '生成事件' : '文本',
               },
               {
                 title: '采纳',
                 dataIndex: 'adopted',
                 width: 80,
-                render: (v: boolean) =>
-                  v ? <Tag color="success">已发送</Tag> : <Tag color="default">仅复制</Tag>,
+                render: (v: boolean, r: SendEventRecord) =>
+                  r.msgType === 'generated' ? (
+                    <Text type="secondary">—</Text>
+                  ) : v ? (
+                    <Tag color="success">已发送</Tag>
+                  ) : (
+                    <Tag color="default">仅复制</Tag>
+                  ),
               },
               {
                 title: '快照',

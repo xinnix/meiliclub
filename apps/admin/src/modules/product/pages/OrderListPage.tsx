@@ -143,6 +143,15 @@ export function OrderListPage() {
     orderId: '',
     orderNo: '',
   });
+  const [verifyModal, setVerifyModal] = useState<{
+    visible: boolean;
+    orderId: string;
+    orderNo: string;
+  }>({
+    visible: false,
+    orderId: '',
+    orderNo: '',
+  });
   const [refundReason, setRefundReason] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [shipCompanyCode, setShipCompanyCode] = useState<string>();
@@ -151,6 +160,7 @@ export function OrderListPage() {
   const { mutate: cancelRedeemOrder } = useUpdate();
   const { mutate: shipOrderMutate } = useUpdate();
   const { mutate: retrySync } = useUpdate();
+  const { mutate: verifyRedeemOrder } = useUpdate();
   const invalidate = useInvalidate();
   const navigate = useNavigate();
 
@@ -279,6 +289,26 @@ export function OrderListPage() {
     );
   };
 
+  const handleVerifyRedeem = () => {
+    verifyRedeemOrder(
+      {
+        resource: 'order',
+        id: verifyModal.orderId,
+        meta: { method: 'verifyRedeemOrder' },
+        values: { orderNo: verifyModal.orderNo },
+      },
+      {
+        onSuccess: () => {
+          message.success('核销成功');
+          closeModalAndReset(setVerifyModal);
+        },
+        onError: (error) => {
+          message.error(error?.message || '核销失败');
+        },
+      },
+    );
+  };
+
   return (
     <>
       <StandardListPage<OrderRecord>
@@ -350,6 +380,20 @@ export function OrderListPage() {
                   }
                 >
                   取消退积分
+                </Button>
+              )}
+            {/* 0 元兑换卡/礼品单核销（线下提货）：建单即 PAID，凭订单号原子核销 */}
+            {record.status === 'PAID' &&
+              (record.source === 'POINTS_REDEEM' || record.source === 'COUPON_REDEEM') &&
+              !record.totalAmountFen && (
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() =>
+                    setVerifyModal({ visible: true, orderId: record.id, orderNo: record.orderNo })
+                  }
+                >
+                  核销
                 </Button>
               )}
             {record.status === 'PAID' &&
@@ -453,6 +497,21 @@ export function OrderListPage() {
             style={{ marginTop: 12 }}
           />
         </div>
+      </Modal>
+
+      <Modal
+        title={`核销 - ${verifyModal.orderNo}`}
+        open={verifyModal.visible}
+        onOk={handleVerifyRedeem}
+        onCancel={() => {
+          setVerifyModal({ visible: false, orderId: '', orderNo: '' });
+        }}
+        okText="确认核销"
+        cancelText="返回"
+      >
+        <Typography.Text type="warning">
+          确认客户已到店领取？核销后订单完成，不可再取消退积分。
+        </Typography.Text>
       </Modal>
     </>
   );

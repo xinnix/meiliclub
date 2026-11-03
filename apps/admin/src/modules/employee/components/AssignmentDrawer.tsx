@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Drawer, Popconfirm, Space, Table, Tag, Tooltip, App as AntApp } from 'antd';
+import {
+  Button,
+  Drawer,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Tooltip,
+  App as AntApp,
+} from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
@@ -23,6 +34,13 @@ interface AssignmentRecord {
   assignedAt: string;
   endedAt?: string | null;
   endedReason?: string | null;
+}
+
+/** 目标顾问选项（employee.getMany 返回行的精简形状） */
+interface AdvisorOption {
+  id: string;
+  name: string;
+  title?: string | null;
 }
 
 const STATUS_TAG: Record<string, { color: string; label: string }> = {
@@ -52,6 +70,8 @@ export interface AssignmentDrawerProps {
   employeeId: string | null;
   employeeName?: string;
   onClose: () => void;
+  /** 分配单发生变化（改派/收回成功）后通知外层刷新指标 badge */
+  onChanged?: () => void;
 }
 
 export function AssignmentDrawer({
@@ -59,10 +79,16 @@ export function AssignmentDrawer({
   employeeId,
   employeeName,
   onClose,
+  onChanged,
 }: AssignmentDrawerProps) {
   const { message } = AntApp.useApp();
   const [rows, setRows] = useState<AssignmentRecord[]>([]);
   const [loading, setLoading] = useState(false);
+  const [reassignRecord, setReassignRecord] = useState<AssignmentRecord | null>(null);
+  const [targetEmployeeId, setTargetEmployeeId] = useState<string | undefined>(undefined);
+  const [advisorOptions, setAdvisorOptions] = useState<AdvisorOption[]>([]);
+  const [advisorsLoading, setAdvisorsLoading] = useState(false);
+  const [reassigning, setReassigning] = useState(false);
 
   const load = useCallback(async () => {
     if (!employeeId) return;
@@ -86,12 +112,60 @@ export function AssignmentDrawer({
     if (open) void load();
   }, [open, load]);
 
+  /** 打开改派弹层时拉取可选顾问：仅启用中的员工，排除当前顾问本人 */
+  const loadAdvisors = useCallback(async () => {
+    setAdvisorsLoading(true);
+    try {
+      const trpcClient = await getTrpcClient();
+      const res = await trpcClient.employee.getMany.query({
+        page: 1,
+        limit: 200,
+        where: { isActive: true },
+      });
+      setAdvisorOptions((res.items as AdvisorOption[]).filter((e) => e.id !== employeeId));
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '加载顾问列表失败');
+    } finally {
+      setAdvisorsLoading(false);
+    }
+  }, [employeeId, message]);
+
+  function openReassign(record: AssignmentRecord) {
+    setReassignRecord(record);
+    setTargetEmployeeId(undefined);
+    void loadAdvisors();
+  }
+
+  /** 强制改派：旧分配转 REVOKED/ADMIN，新分配 source=ADMIN（后端 advisor-assign.service） */
+  async function handleReassign() {
+    if (!reassignRecord || !targetEmployeeId) return;
+    setReassigning(true);
+    try {
+      const trpcClient = await getTrpcClient();
+      await trpcClient.employee.reassign.mutate({
+        subjectType: reassignRecord.subjectType,
+        subjectId: reassignRecord.subjectId,
+        employeeId: targetEmployeeId,
+      });
+      const target = advisorOptions.find((e) => e.id === targetEmployeeId);
+      message.success(`已改派给 ${target?.name ?? '目标顾问'}`);
+      setReassignRecord(null);
+      void load();
+      onChanged?.();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '改派失败');
+    } finally {
+      setReassigning(false);
+    }
+  }
+
   async function handleRevoke(record: AssignmentRecord) {
     try {
       const trpcClient = await getTrpcClient();
       await trpcClient.employee.revokeAssignment.mutate({ assignmentId: record.id });
       message.success('已收回该客户的顾问分配，下次访问会重新分配');
       void load();
+      onChanged?.();
     } catch (err) {
       message.error(err instanceof Error ? err.message : '收回失败');
     }
@@ -175,18 +249,23 @@ export function AssignmentDrawer({
     {
       title: '操作',
       key: 'actions',
-      width: 90,
+      width: 120,
       render: (_, record) =>
         record.status === 'ACTIVE' ? (
-          <Popconfirm
-            title="确认收回该分配？"
-            description="收回后客户下次访问会重新分配顾问"
-            onConfirm={() => handleRevoke(record)}
-          >
-            <Button type="link" size="small" danger>
-              收回
+          <Space size={0}>
+            <Button type="link" size="small" onClick={() => openReassign(record)}>
+              改派
             </Button>
-          </Popconfirm>
+            <Popconfirm
+              title="确认收回该分配？"
+              description="收回后客户下次访问会重新分配顾问"
+              onConfirm={() => handleRevoke(record)}
+            >
+              <Button type="link" size="small" danger>
+                收回
+              </Button>
+            </Popconfirm>
+          </Space>
         ) : null,
     },
   ];
@@ -210,8 +289,38 @@ export function AssignmentDrawer({
         columns={columns}
         dataSource={rows}
         pagination={false}
-        scroll={{ x: 980 }}
+        scroll={{ x: 1030 }}
       />
+      <Modal
+        title="强制改派"
+        open={Boolean(reassignRecord)}
+        onOk={() => void handleReassign()}
+        onCancel={() => setReassignRecord(null)}
+        okText="确认改派"
+        cancelText="取消"
+        okButtonProps={{ disabled: !targetEmployeeId }}
+        confirmLoading={reassigning}
+        width={480}
+      >
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <span>
+            客户主体：<code style={{ fontSize: 12 }}>{reassignRecord?.subjectId}</code>
+          </span>
+          <Select
+            style={{ width: '100%' }}
+            placeholder="选择目标顾问（仅启用中的员工）"
+            loading={advisorsLoading}
+            showSearch
+            optionFilterProp="label"
+            value={targetEmployeeId}
+            onChange={setTargetEmployeeId}
+            options={advisorOptions.map((e) => ({
+              value: e.id,
+              label: e.title ? `${e.name}（${e.title}）` : e.name,
+            }))}
+          />
+        </Space>
+      </Modal>
     </Drawer>
   );
 }

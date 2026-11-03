@@ -30,6 +30,7 @@ import {
   SessionChatPage,
   KfAccountListPage,
   ContactMemoryListPage,
+  EscalationQueuePage,
 } from './modules/kf';
 import { CustomerListPage } from './modules/customer';
 import { SegmentListPage } from './modules/segment';
@@ -106,6 +107,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/live-codes': <LiveCodeListPage />,
   '/qr-material': <QrMaterialPage />,
   '/kf/sessions': <SessionListPage />,
+  '/kf/queue': <EscalationQueuePage />,
   '/kf/accounts': <KfAccountListPage />,
   '/copilot-tasks': <CopilotTaskListPage />,
   '/copilot': <CopilotReportPage />,
