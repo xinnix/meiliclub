@@ -1,0 +1,417 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-03",
+  "title": "Design System: 如故 Remo 小程序",
+  "extensions": {
+    "colorMeta": {
+      "rose-duisha": {
+        "role": "primary",
+        "displayName": "玫瑰豆沙",
+        "canonical": "#8e4553",
+        "tonalRamp": [
+          "oklch(24% 0.05 5)",
+          "oklch(31% 0.075 5)",
+          "oklch(38% 0.1 5)",
+          "oklch(46% 0.11 5)",
+          "oklch(55% 0.1 8)",
+          "oklch(68% 0.08 10)",
+          "oklch(82% 0.05 12)",
+          "oklch(93% 0.02 14)"
+        ]
+      },
+      "rose-sakura": {
+        "role": "secondary",
+        "displayName": "樱粉",
+        "canonical": "#c4737e",
+        "tonalRamp": [
+          "oklch(35% 0.07 5)",
+          "oklch(42% 0.09 5)",
+          "oklch(50% 0.1 5)",
+          "oklch(62% 0.1 5)",
+          "oklch(70% 0.09 8)",
+          "oklch(79% 0.07 10)",
+          "oklch(87% 0.045 12)",
+          "oklch(94% 0.02 14)"
+        ]
+      },
+      "rose-mist": {
+        "role": "secondary",
+        "displayName": "雾玫瑰",
+        "canonical": "#d4848e",
+        "tonalRamp": [
+          "oklch(45% 0.08 5)",
+          "oklch(52% 0.09 5)",
+          "oklch(58% 0.1 5)",
+          "oklch(66% 0.095 5)",
+          "oklch(73% 0.08 8)",
+          "oklch(81% 0.06 10)",
+          "oklch(88% 0.04 12)",
+          "oklch(94% 0.02 14)"
+        ]
+      },
+      "rose-ember": {
+        "role": "secondary",
+        "displayName": "烬玫瑰",
+        "canonical": "#a35a67",
+        "tonalRamp": [
+          "oklch(28% 0.06 5)",
+          "oklch(35% 0.08 5)",
+          "oklch(42% 0.1 5)",
+          "oklch(51% 0.105 5)",
+          "oklch(60% 0.095 8)",
+          "oklch(71% 0.075 10)",
+          "oklch(83% 0.05 12)",
+          "oklch(93% 0.02 14)"
+        ]
+      },
+      "cream": {
+        "role": "neutral",
+        "displayName": "奶油米",
+        "canonical": "#fbf7f4",
+        "tonalRamp": [
+          "oklch(28% 0.015 40)",
+          "oklch(40% 0.015 42)",
+          "oklch(55% 0.014 44)",
+          "oklch(70% 0.012 46)",
+          "oklch(82% 0.01 48)",
+          "oklch(90% 0.01 50)",
+          "oklch(95% 0.009 52)",
+          "oklch(97.5% 0.008 54)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "纸白",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(20% 0.005 40)",
+          "oklch(35% 0.005 42)",
+          "oklch(52% 0.005 44)",
+          "oklch(68% 0.004 46)",
+          "oklch(82% 0.003 48)",
+          "oklch(91% 0.003 50)",
+          "oklch(96% 0.002 52)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "暖墨",
+        "canonical": "#2b2226",
+        "tonalRamp": [
+          "oklch(21% 0.018 0)",
+          "oklch(30% 0.018 2)",
+          "oklch(40% 0.016 4)",
+          "oklch(52% 0.014 6)",
+          "oklch(64% 0.012 8)",
+          "oklch(76% 0.01 10)",
+          "oklch(87% 0.008 12)",
+          "oklch(95% 0.005 14)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "暖灰",
+        "canonical": "#9a8f92",
+        "tonalRamp": [
+          "oklch(30% 0.012 15)",
+          "oklch(40% 0.013 16)",
+          "oklch(50% 0.014 17)",
+          "oklch(58% 0.015 18)",
+          "oklch(66% 0.014 19)",
+          "oklch(76% 0.011 20)",
+          "oklch(86% 0.008 22)",
+          "oklch(94% 0.005 24)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "发丝线",
+        "canonical": "rgba(43, 34, 38, 0.08)",
+        "tonalRamp": [
+          "oklch(25% 0.015 0)",
+          "oklch(38% 0.014 2)",
+          "oklch(52% 0.012 4)",
+          "oklch(66% 0.01 6)",
+          "oklch(78% 0.008 8)",
+          "oklch(87% 0.007 10)",
+          "oklch(93% 0.006 12)",
+          "oklch(97% 0.005 14)"
+        ]
+      },
+      "sand": {
+        "role": "neutral",
+        "displayName": "沙杏",
+        "canonical": "#e3d8d2",
+        "tonalRamp": [
+          "oklch(35% 0.02 30)",
+          "oklch(45% 0.02 32)",
+          "oklch(56% 0.018 34)",
+          "oklch(66% 0.016 36)",
+          "oklch(75% 0.015 38)",
+          "oklch(84% 0.014 40)",
+          "oklch(91% 0.012 42)",
+          "oklch(96% 0.01 44)"
+        ]
+      },
+      "blush": {
+        "role": "neutral",
+        "displayName": "腮红雾",
+        "canonical": "#f0e4dc",
+        "tonalRamp": [
+          "oklch(38% 0.025 20)",
+          "oklch(48% 0.025 22)",
+          "oklch(58% 0.023 24)",
+          "oklch(68% 0.02 26)",
+          "oklch(78% 0.018 28)",
+          "oklch(86% 0.016 30)",
+          "oklch(92% 0.014 32)",
+          "oklch(96% 0.012 34)"
+        ]
+      },
+      "gold-ochre": {
+        "role": "tertiary",
+        "displayName": "金赭",
+        "canonical": "#7a5318",
+        "tonalRamp": [
+          "oklch(25% 0.05 70)",
+          "oklch(33% 0.06 72)",
+          "oklch(41% 0.07 74)",
+          "oklch(50% 0.08 76)",
+          "oklch(60% 0.08 78)",
+          "oklch(72% 0.07 80)",
+          "oklch(83% 0.055 82)",
+          "oklch(93% 0.03 84)"
+        ]
+      },
+      "gold": {
+        "role": "tertiary",
+        "displayName": "淡金",
+        "canonical": "#e8bf8a",
+        "tonalRamp": [
+          "oklch(35% 0.06 70)",
+          "oklch(45% 0.07 72)",
+          "oklch(55% 0.075 74)",
+          "oklch(66% 0.08 76)",
+          "oklch(75% 0.08 78)",
+          "oklch(83% 0.075 80)",
+          "oklch(90% 0.06 82)",
+          "oklch(96% 0.035 84)"
+        ]
+      },
+      "success": {
+        "role": "success",
+        "displayName": "成功绿",
+        "canonical": "#22a06b",
+        "tonalRamp": [
+          "oklch(28% 0.06 155)",
+          "oklch(36% 0.075 155)",
+          "oklch(45% 0.09 155)",
+          "oklch(56% 0.1 155)",
+          "oklch(66% 0.09 155)",
+          "oklch(76% 0.075 155)",
+          "oklch(85% 0.055 155)",
+          "oklch(93% 0.03 155)"
+        ]
+      },
+      "danger": {
+        "role": "error",
+        "displayName": "警示红",
+        "canonical": "#e5484d",
+        "tonalRamp": [
+          "oklch(30% 0.09 20)",
+          "oklch(38% 0.11 20)",
+          "oklch(46% 0.13 20)",
+          "oklch(56% 0.15 20)",
+          "oklch(66% 0.14 20)",
+          "oklch(76% 0.115 20)",
+          "oklch(85% 0.08 20)",
+          "oklch(93% 0.045 20)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "积分余额数字等唯一超大数字，一页最多一个（72rpx/700）。"
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "页面主标题、余额卡大字（36rpx/600）。"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "卡片标题、分区标题（32rpx/600）。"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "正文、列表主文案、输入框文字（26–28rpx/400）。"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "辅助说明、元信息、tabBar 文字（20–24rpx/400）。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "rose-glow",
+        "value": "0 8rpx 32rpx rgba(196, 115, 126, 0.25)",
+        "purpose": "主 CTA 与积分余额卡专属玫瑰色环境光，全站复用最广的阴影。"
+      },
+      {
+        "name": "fab-glow",
+        "value": "0 6rpx 20rpx rgba(142, 69, 83, 0.3)",
+        "purpose": "AI Remo 悬浮球专属，更聚焦更深。"
+      },
+      {
+        "name": "micro-dust",
+        "value": "0 2rpx 8rpx rgba(0, 0, 0, 0.04)",
+        "purpose": "商品/内容卡可选的极浅中性影，只提供触感。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "press-scale",
+        "value": "transform: scale(0.98); transition: transform 200ms",
+        "purpose": "按钮/主要可点元素的按压反馈；轻量元素用 0.95（uno active-scale-95/98）。"
+      },
+      {
+        "name": "press-fade",
+        "value": "opacity: 0.6",
+        "purpose": "次级可点元素（返回键、图标钮）的按压反馈。"
+      },
+      {
+        "name": "fab-retract",
+        "value": "1200ms 停止延时",
+        "purpose": "AI Remo 悬浮球滚动/拖动时缩进右缘，停止后延时弹出。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "卡片",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "全站默认容器：纸白底、24rpx 圆角、发丝线描边，28rpx 内边距。",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">精选内容</div><div class=\"ds-card-body\">白卡片浮在奶油米画布上，靠发丝线分层，不堆阴影。</div></div>",
+      "css": ".ds-card { background: #ffffff; border-radius: 12px; border: 1px solid rgba(43, 34, 38, 0.08); padding: 14px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03); } .ds-card-title { font-size: 16px; font-weight: 600; color: #2b2226; margin-bottom: 6px; } .ds-card-body { font-size: 13px; color: #9a8f92; line-height: 1.5; }"
+    },
+    {
+      "name": "主按钮（渐变）",
+      "kind": "button",
+      "refersTo": "button-primary-gradient",
+      "description": "88rpx 高、44rpx 圆角的玫瑰渐变 CTA，白字 + 玫瑰光晕；按压缩放 0.98。",
+      "html": "<button class=\"ds-btn-primary\">立即登录</button>",
+      "css": ".ds-btn-primary { width: 100%; height: 44px; background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%); color: #ffffff; font-size: 15px; font-weight: 600; font-family: inherit; border: none; border-radius: 22px; box-shadow: 0 4px 16px rgba(196, 115, 126, 0.25); cursor: pointer; transition: transform 200ms, opacity 200ms; } .ds-btn-primary:hover { transform: translateY(-1px); } .ds-btn-primary:focus-visible { outline: 2px solid #c4737e; outline-offset: 2px; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:disabled { opacity: 0.6; }"
+    },
+    {
+      "name": "主按钮（樱粉实底）",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "樱粉实底变体（支付按钮形态），同尺寸同光晕。",
+      "html": "<button class=\"ds-btn-solid\">确认支付</button>",
+      "css": ".ds-btn-solid { width: 100%; height: 44px; background: #c4737e; color: #ffffff; font-size: 15px; font-weight: 600; font-family: inherit; border: none; border-radius: 22px; box-shadow: 0 4px 16px rgba(196, 115, 126, 0.25); cursor: pointer; transition: transform 200ms, opacity 200ms; } .ds-btn-solid:focus-visible { outline: 2px solid #8e4553; outline-offset: 2px; } .ds-btn-solid:active { transform: scale(0.98); } .ds-btn-solid:disabled { opacity: 0.6; }"
+    },
+    {
+      "name": "积分余额卡",
+      "kind": "custom",
+      "refersTo": "balance-card",
+      "description": "玫瑰豆沙渐变整卡：左侧标签 + Display 级数字，右侧等级徽标与明细入口，整卡可点。",
+      "html": "<div class=\"ds-balance\"><div class=\"ds-balance-left\"><span class=\"ds-balance-label\">我的积分</span><span class=\"ds-balance-value\">2,580</span></div><div class=\"ds-balance-right\"><span class=\"ds-balance-badge\">金卡会员</span><span class=\"ds-balance-link\">积分明细 ›</span></div></div>",
+      "css": ".ds-balance { display: flex; align-items: center; justify-content: space-between; background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%); border-radius: 12px; padding: 20px 18px; box-shadow: 0 4px 16px rgba(196, 115, 126, 0.25); cursor: pointer; transition: transform 200ms; } .ds-balance:active { transform: scale(0.98); } .ds-balance-left { display: flex; flex-direction: column; gap: 2px; } .ds-balance-label { font-size: 12px; color: rgba(255, 255, 255, 0.85); } .ds-balance-value { font-size: 36px; font-weight: 700; color: #ffffff; line-height: 1.1; } .ds-balance-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; } .ds-balance-badge { font-size: 11px; color: #8e4553; background: rgba(255, 255, 255, 0.9); border-radius: 999px; padding: 2px 10px; font-weight: 600; } .ds-balance-link { font-size: 12px; color: rgba(255, 255, 255, 0.9); }"
+    },
+    {
+      "name": "AI Remo 悬浮球",
+      "kind": "custom",
+      "refersTo": "fab-assistant",
+      "description": "96rpx 玫瑰渐变圆 + 白描边 + 聚焦光晕；滚动时缩进右缘、停止 1.2s 后弹出的品牌触点。",
+      "html": "<button class=\"ds-fab\" aria-label=\"AI Remo 助手\"><span class=\"ds-fab-face\"></span></button>",
+      "css": ".ds-fab { position: relative; width: 48px; height: 48px; border-radius: 50%; background: linear-gradient(135deg, #c4737e, #8e4553); border: 2px solid #ffffff; box-shadow: 0 3px 10px rgba(142, 69, 83, 0.3); cursor: pointer; transition: transform 300ms; } .ds-fab:hover { transform: translateX(6px) scale(0.92); } .ds-fab-face { position: relative; display: block; width: 20px; height: 20px; margin: 0 auto; border-radius: 50%; background: rgba(255, 255, 255, 0.92); }"
+    },
+    {
+      "name": "导航条",
+      "kind": "nav",
+      "refersTo": "card",
+      "description": "半透明奶油米 sticky 导航：手绘 chevron 返回键 + logo + 竖分隔线 + 标题。",
+      "html": "<div class=\"ds-nav\"><button class=\"ds-nav-back\" aria-label=\"返回\"></button><span class=\"ds-nav-logo\">如故 Remo</span><span class=\"ds-nav-divider\"></span><span class=\"ds-nav-title\">收货地址</span></div>",
+      "css": ".ds-nav { display: flex; align-items: center; background: rgba(251, 247, 244, 0.95); padding: 12px 16px; } .ds-nav-back { width: 32px; height: 32px; margin-left: -6px; margin-right: 4px; display: flex; align-items: center; justify-content: center; background: none; border: none; cursor: pointer; } .ds-nav-back::before { content: \"\"; width: 9px; height: 9px; border-left: 2px solid #2b2226; border-bottom: 2px solid #2b2226; transform: rotate(45deg); } .ds-nav-back:active { opacity: 0.6; } .ds-nav-logo { font-size: 17px; font-weight: 700; color: #8e4553; } .ds-nav-divider { width: 1px; height: 18px; margin: 0 8px; background: rgba(43, 34, 38, 0.15); } .ds-nav-title { font-size: 13px; color: #9a8f92; font-weight: 500; }"
+    },
+    {
+      "name": "表单行（无框输入）",
+      "kind": "input",
+      "refersTo": "card",
+      "description": "白卡行内无边框输入：容器即输入框，行间 1rpx 发丝线分隔。",
+      "html": "<div class=\"ds-form\"><div class=\"ds-form-row\"><label class=\"ds-form-label\">收货人</label><input class=\"ds-form-input\" placeholder=\"姓名\" /></div><div class=\"ds-form-row\"><label class=\"ds-form-label\">手机号</label><input class=\"ds-form-input\" placeholder=\"11 位手机号\" /></div></div>",
+      "css": ".ds-form { background: #ffffff; border-radius: 12px; border: 1px solid rgba(43, 34, 38, 0.08); overflow: hidden; } .ds-form-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; } .ds-form-row + .ds-form-row { border-top: 1px solid rgba(43, 34, 38, 0.07); } .ds-form-label { font-size: 13px; color: #9a8f92; flex-shrink: 0; } .ds-form-input { flex: 1; border: none; outline: none; background: transparent; font-size: 14px; color: #2b2226; font-family: inherit; } .ds-form-input::placeholder { color: #9a8f92; } .ds-form-input:focus { color: #2b2226; }"
+    },
+    {
+      "name": "商品卡",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "封顶图 + 信息区（24rpx）的商品/礼品卡；名称 Title 级、价格樱粉强调。",
+      "html": "<div class=\"ds-product\"><div class=\"ds-product-cover\"></div><div class=\"ds-product-info\"><div class=\"ds-product-name\">如故焕颜精华 30ml</div><div class=\"ds-product-price\">¥ 219<span class=\"ds-product-points\">+ 2190 积分</span></div></div></div>",
+      "css": ".ds-product { width: 172px; background: #ffffff; border-radius: 12px; border: 1px solid rgba(43, 34, 38, 0.08); overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03); cursor: pointer; transition: transform 200ms; } .ds-product:active { transform: scale(0.98); } .ds-product-cover { width: 100%; height: 129px; background: linear-gradient(135deg, #f0e4dc, #e3d8d2); } .ds-product-info { padding: 12px; } .ds-product-name { font-size: 15px; font-weight: 600; color: #2b2226; margin-bottom: 6px; } .ds-product-price { font-size: 16px; font-weight: 700; color: #c4737e; } .ds-product-points { font-size: 11px; font-weight: 400; color: #9a8f92; margin-left: 6px; }"
+    },
+    {
+      "name": "Tab 项",
+      "kind": "nav",
+      "refersTo": "tab-item-active",
+      "description": "白底 tabBar 项：暖灰未选中、樱粉选中，iconfont 图标 + 20rpx 文字。",
+      "html": "<div class=\"ds-tabs\"><div class=\"ds-tab is-active\"><span class=\"ds-tab-icon\">◉</span><span class=\"ds-tab-label\">首页</span></div><div class=\"ds-tab\"><span class=\"ds-tab-icon\">◉</span><span class=\"ds-tab-label\">商城</span></div><div class=\"ds-tab\"><span class=\"ds-tab-icon\">◉</span><span class=\"ds-tab-label\">订单</span></div></div>",
+      "css": ".ds-tabs { display: flex; background: #ffffff; border-top: 1px solid rgba(43, 34, 38, 0.05); padding: 6px 0 8px; } .ds-tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; } .ds-tab-icon { font-size: 20px; color: #9a8f92; line-height: 1.2; } .ds-tab-label { font-size: 10px; color: #9a8f92; } .ds-tab.is-active .ds-tab-icon, .ds-tab.is-active .ds-tab-label { color: #c4737e; } .ds-tab:not(.is-active):hover .ds-tab-icon { color: #b7a49c; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "老友的梳妆台",
+    "overview": "米色缇面梳妆台，玫瑰豆沙色的彩妆与信笺。每次打开都是熟客回来，不是顾客进店——这套系统的第一要务是让会员觉得「这里认识我」：今日为你、专属顾问、一如故往的欢迎语，都是老友关系在界面上的延伸。气质是温润熟客：私人、从容、不过度热情；玫瑰只做点缀不泛滥，文案克制，留白慷慨。技术载体是 uni-app（Vue 3）编译的微信小程序（mp-weixin 为主，H5 兜底），全站自定义导航栏，页面底色统一奶油米（#fbf7f4），白色卡片浮于其上，靠发丝线分层而非阴影堆叠。玫瑰豆沙渐变（135°，深豆沙 → 樱粉）是全站唯一的「贵重材质」，只出现在主角身上：积分余额卡、主 CTA、AI Remo 悬浮球，以及有真实提醒时的「今日为你」卡（空态保持安静白卡）。组件触感圆润可亲，克制有度——圆角大、可点必缩，但每个页面的玫瑰用量有纪律。",
+    "keyCharacteristics": [
+      "奶油米画布 + 白卡片 + 发丝线描边，几乎不见黑色阴影",
+      "玫瑰豆沙（#8e4553）× 樱粉（#c4737e）双色主轴，135° 渐变是唯一的渐变语言",
+      "全站暖墨色系（#2b2226），没有任何纯黑文字",
+      "自定义导航栏（半透明米色 sticky）+ 白底原生 tabBar（樱粉选中态）",
+      "按压即回应：可点元素缩放（0.95/0.98）或降透明度（0.6），200ms",
+      "小控件一律 88rpx 热区包 44rpx 视觉体",
+      "AI Remo 悬浮球：滚动时缩进屏幕右缘，停止 1.2s 后弹出",
+      "文字三档灰：暖墨 #2b2226 → 正文灰 #6d5c5e（句子级/meta，AA 达标）→ 暖灰 #9a8f92（限占位/tabBar/大字装饰）；句子级文字 ≥22rpx"
+    ],
+    "rules": [
+      {
+        "name": "暖墨 Rule",
+        "body": "全站只有一种主墨色：暖墨 #2b2226。uno token 层声明的 on-surface #171c20 偏冷，是历史遗留的错位——新写的手写样式一律用暖墨；待收敛 token 层时向 #2b2226 对齐，而不是引入第三种黑。",
+        "section": "colors"
+      },
+      {
+        "name": "一成豆沙 Rule",
+        "body": "玫瑰豆沙 + 樱粉合计不超过一屏视觉面积的一成，其余交给奶油米与纸白。渐变只属于主角（余额卡、主 CTA、悬浮球、有真实提醒时的今日为你），永不用于整页背景、次级卡片或空态占位。",
+        "section": "colors"
+      },
+      {
+        "name": "系统栈 Rule",
+        "body": "不新增 @font-face、不引外部字体文件；层级靠字重（400/600/700）与字号（20–72rpx）表达，不靠换字体。",
+        "section": "typography"
+      },
+      {
+        "name": "光为主角 Rule",
+        "body": "玫瑰色光晕只配渐变主角（余额卡/主 CTA/悬浮球/有提醒的今日为你）。次级卡片、列表项、输入行永不带彩色阴影；需要层次时加发丝线或微尘阴影。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do 用 rpx 表达一切尺寸；新建页面底色显式声明 #fbf7f4（definePage/pages.json）",
+      "Do 玫瑰渐变固定 135°（深→浅），只给余额卡/主 CTA/悬浮球三类主角",
+      "Do 小控件用 88rpx 热区包 44rpx 视觉体（今日为你收起钮是范本）",
+      "Do 可点元素必有按压反馈：active scale(0.98) 或 opacity 0.6",
+      "Do 深链页（卡片/兑换链接直达）未登录时给登录引导兜底，别给死胡同",
+      "Do 卡片描边用发丝线 rgba(43,34,38,0.08)，行分隔用 1rpx 0.07"
+    ],
+    "donts": [
+      "Don't 复活 #ff6b00 橙——它只在 theme.json 里残留，全站已弃用，别把它当成品牌色抄回来",
+      "Don't 引入第三种墨色或冷黑（#000/#171c20）；手写样式一律暖墨 #2b2226",
+      "Don't 用黑色重阴影表达层级；阴影只从玫瑰家族取色，只给主角",
+      "Don't 引入自定义字体或引用 Plus Jakarta Sans（声明未加载的遗留）",
+      "Don't 用 100vw（H5 滚动条溢出）或给 view 叠 w-full + px-*（content-box 撑宽）",
+      "Don't 依赖原生导航栏（全站 navigationStyle: custom，页面自带导航三件套）",
+      "Don't 在 uno 里用属性化模式或特殊字符类（小程序不支持，用自定义 SCSS 替代）"
+    ]
+  }
+}
