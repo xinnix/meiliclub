@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;700&family=IBM+Plex+Mono:wght@500;600&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:390px;height:844px;overflow:hidden;background:#1B2A52;font-family:'Noto Sans SC',sans-serif;color:#F7F5EF;padding:14px 12px;display:flex;flex-direction:column;gap:10px}
+.brand{font:700 13px 'Archivo Narrow';letter-spacing:.14em;text-transform:uppercase;color:rgba(247,245,239,.85);display:flex;justify-content:space-between;align-items:center}
+.brand em{font:500 12px 'IBM Plex Mono';font-style:normal;color:rgba(247,245,239,.78);letter-spacing:.05em}
+.seg{background:#24365F;border:1px solid rgba(247,245,239,.14);border-radius:6px;padding:12px 14px;display:flex;align-items:center;gap:12px}
+.avatar{width:38px;height:38px;border-radius:50%;background:#5E4B8B;color:#F7F5EF;display:flex;align-items:center;justify-content:center;font:700 16px 'Noto Sans SC';flex:none}
+.seg h1{font:700 17px 'Noto Sans SC';color:#F7F5EF}
+.seg p{font:400 11px 'Noto Sans SC';color:rgba(247,245,239,.72);margin-top:2px}
+.lamp{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;font:500 12px 'Noto Sans SC';color:#FFD34D}
+.lamp i{width:8px;height:8px;border-radius:50%;background:#FFD34D}
+.mileage{display:flex;gap:14px;font:600 12px 'IBM Plex Mono';color:#C9B8E8;padding:0 4px}
+.mileage span{color:rgba(247,245,239,.72);font:400 12px 'Noto Sans SC';margin-right:3px}
+.stub{background:#F7F5EF;color:#1B2A52;border-radius:0;position:relative;box-shadow:0 2px 6px rgba(0,0,0,.35);overflow:hidden}
+.stub.red{border-top:4px solid #C8342A}
+.shead{display:flex;align-items:center;gap:8px;padding:10px 14px 6px}
+.shead .no{font:600 11px 'IBM Plex Mono';color:#5E4B8B}
+.shead h2{font:700 14px 'Noto Sans SC';color:#1B2A52}
+.shead .amt{margin-left:auto;font:600 12px 'IBM Plex Mono';color:#5E4B8B}
+.stamp{flex:none;font:700 11px 'Noto Sans SC';color:#C8342A;border:1.5px solid #C8342A;border-radius:3px;padding:1px 5px}
+.sbody{padding:0 14px 10px;font:400 13px/1.65 'Noto Sans SC';color:#2A3548}
+.sbody .dim{font-size:12px;color:#5A6478;margin-top:4px}
+.tear{position:relative;border-top:2px dashed rgba(27,42,82,.25);margin:0 12px}
+.tear i,.tear b{position:absolute;top:-6px;width:12px;height:12px;border-radius:50%;background:#1B2A52}
+.tear i{left:-18px}.tear b{right:-18px}
+.sact{display:flex;gap:8px;padding:10px 14px 12px}
+.btn{flex:1;border:0;border-radius:4px;padding:9px 0;font:700 13px 'Noto Sans SC';cursor:pointer}
+.btn.pri{background:#1B2A52;color:#F7F5EF}
+.btn.pri.redw{background:#C8342A;color:#fff}
+.btn.gho{flex:0 0 72px;background:none;border:1px solid rgba(27,42,82,.3);color:#1B2A52;font-weight:500}
+.count{display:flex;justify-content:space-between;padding:2px 6px;font:500 12px 'Noto Sans SC';color:rgba(247,245,239,.78)}
+.count b{font:600 12px 'IBM Plex Mono';color:#C9B8E8}
+.archive{background:rgba(247,245,239,.08);border:1px dashed rgba(247,245,239,.28);border-radius:6px;padding:8px 14px;font:400 12px 'Noto Sans SC';color:rgba(247,245,239,.85);display:flex;justify-content:space-between;align-items:center}
+.archive b{font-weight:700;color:#F7F5EF;margin-right:6px}
+.foot{text-align:center;font:400 12px 'Noto Sans SC';color:rgba(247,245,239,.68);margin-top:auto}
+</style>
+</head>
+<body>
+  <div class="brand">RUGU REMO COPILOT <em>FLIGHTdeck / 01</em></div>
+
+  <div class="seg">
+    <div class="avatar">王</div>
+    <div>
+      <h1>王艳</h1>
+      <p>32 岁 · 敏感肌宝妈 · 高意向</p>
+    </div>
+    <div class="lamp"><i></i>价格异议中</div>
+  </div>
+  <div class="mileage"><span>7 单 6 付</span><span>累计 ¥2,380</span><span>积分 860</span></div>
+
+  <div class="stub red">
+    <div class="shead"><span class="no">NO.001</span><h2>转人工接待</h2><span class="stamp">急</span></div>
+    <div class="sbody">孕期安全顾虑：怀孕 2 个月，问能否继续用山椒素精华
+      <div class="dim">情绪：焦虑 · 建议：发官方成分检测报告，勿做医学承诺</div>
+    </div>
+    <div class="tear"><i></i><b></b></div>
+    <div class="sact"><button class="btn pri redw">接手处理</button></div>
+  </div>
+
+  <div class="stub">
+    <div class="shead"><span class="no">NO.002</span><h2>复购跟进 · 安瓶面膜</h2><span class="amt">¥528</span></div>
+    <div class="sbody">「姐，您 10 月初囤的安瓶面膜差不多该见底了吧？这次会员日同款第二件半价，敏感肌温和配方您也用惯了，要不要趁活动补两盒？我帮您留两盒哈～」</div>
+    <div class="tear"><i></i><b></b></div>
+    <div class="sact"><button class="btn pri">递出</button><button class="btn gho">复制</button></div>
+  </div>
+
+  <div class="count"><span>今日余 <b>2</b> 联</span><span>已递 <b>1</b> 联</span></div>
+
+  <div class="archive"><span><b>存根</b>8 条记忆 · 4 笔订单 · 7 条会话</span><span>›</span></div>
+
+  <div class="foot">发送经企微客户端逐条人工确认</div>
+</body>
+</html>

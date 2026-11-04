@@ -1,0 +1,156 @@
+{
+  "title": "选择主面板的视觉世界",
+  "question": "掷骰分配了「种草手记」。就用它、换一张备选，或重掷一手。",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "种草手记",
+      "kicker": "THE ROLL",
+      "lineage": "小红书笔记排版 · 内容平台美学",
+      "thesis": "面板读起来像一份为这个客户写好的种草手记：结论是封面，话术是正文，标签即证据。",
+      "palette": ["#FF2442", "#FFF5F6", "#211D1E", "#FFE3E8"],
+      "materials": ["大圆角卡片流", "话题标签 chip", "柔和渐变封面卡"],
+      "viewport": "「现在」结论做成封面级大字卡，意图读数一行 tabular 数字，话术 chip 一键递出。",
+      "risk": "读成「营销模板」而非判断工具——当渐变和圆角喧宾夺主时。中文大标题的亲和力可能稀释判断的严肃性。",
+      "raised": [
+        {
+          "from": "challenger-datamatics",
+          "raise": "数据排印纪律：意图读数（焦虑 0.65 / 价格敏感 0.82 / 信任 0.41）与行程三数用 tabular 等宽数字高密度排印，读数区自带数据场的密度感。"
+        },
+        {
+          "from": "challenger-console",
+          "raise": "破坏性隔离：删记忆、丢话术、作废券的破坏性动作在空间上与其他动作隔离，靠距离而非仅靠红色。"
+        },
+        {
+          "from": "challenger-crouwel",
+          "raise": "网格诚实：分区边界与层级从构造规则本身读出——四区（现在/递送/记录/待办）的骨架一眼可辨，直击「层级不清」。"
+        },
+        {
+          "from": "challenger-shelf",
+          "raise": "实体色带身份：每类记忆（禁忌/偏好/周期…）与每类任务一枚专属 ribbon 色，全面板一致，扫读即辨。"
+        }
+      ],
+      "html": ".impeccable/mocks/decision/assigned.html",
+      "htmlFrame": "390x844"
+    },
+    {
+      "id": "pick-peiyao",
+      "kind": "pick",
+      "label": "配伍药笺",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "中医药房配伍笺 · 传统文书",
+      "thesis": "Copilot 像坐堂先生：先辨证（读数与判断）后开方（话术），客户的禁忌如配伍禁忌朱批在页。",
+      "palette": ["#F5EFE3", "#B3352C", "#2E2A24", "#6E7F5C"],
+      "materials": ["笺纸底", "朱砂批注", "方章印记"],
+      "viewport": "「现在」是辨证结论笺，禁忌红线朱批置顶一行，话术是一张可递出的方笺。",
+      "risk": "两轴最强：禁忌红线=配伍禁忌的天然隐喻，「开方子」就是 Copilot 干的事。但古风容易读成装饰而非工具，且「药」的心智在美妆语境略错位——这也是本类目录最容易被 AI 落地成「东方美学皮肤」的方向。",
+      "case": "我的第一名：机制与世界的映射最准。风险是执行上最熟悉。",
+      "html": ".impeccable/mocks/decision/pick-peiyao.html",
+      "htmlFrame": "390x844"
+    },
+    {
+      "id": "challenger-manual",
+      "kind": "challenger",
+      "catalogId": "rw-manual-acetate-tab-board",
+      "label": "分区手册",
+      "verdict": "competitive",
+      "lineage": "盒装软件参考手册 · 彩色分区板与打孔醋酸页",
+      "thesis": "面板是一本摊开的分区手册：每个工作区一板色，侧缘 tab 轨按篇幅比例指位。",
+      "palette": ["#E8641B", "#F4D442", "#3E6FB1", "#ECEAE4"],
+      "materials": ["分区板色", "打孔状态", "阶梯 tab 轨"],
+      "viewport": "tab 轨挂两 Tab 与各区，当前分区板色全强度铺底，换区是 90ms 两帧步进。",
+      "case": "融合清晰：tab 轨导航与分区板色让信息架构一目了然；受众对手册心智的认同弱半轴。",
+      "risk": "「翻手册」的查阅心智与「现在就行动」的判断心智相斥。",
+      "html": ".impeccable/mocks/decision/challenger-manual.html",
+      "htmlFrame": "390x844",
+      "hero": "https://impeccable.style/worlds/cards/rw-manual-acetate-tab-board-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/rw-manual-acetate-tab-board.webp"
+    },
+    {
+      "id": "challenger-ticket",
+      "kind": "challenger",
+      "catalogId": "vernacular-ephemera-jet-age-ticket-wallet",
+      "label": "航程票夹",
+      "verdict": "competitive",
+      "lineage": "喷气时代机票票夹 · 碳复印联与行李牌",
+      "thesis": "待办是票联：处理一条撕一联，票夹永远显示还剩什么，递出的话术是一张开出即用的票。",
+      "palette": ["#1B2A52", "#C8342A", "#5E4B8B", "#F7F5EF"],
+      "materials": ["碳复印数字", "票联齿孔", "VOID 章"],
+      "viewport": "任务=票联列，每联齿孔配碳字金额，处理即盖「已递」章。",
+      "case": "票券/凭证文化与发券发码的生意日常共鸣（受众胜）；票联拓扑对画像/记忆的持续状态半匹配。",
+      "risk": "航空母题对日常私域场景偏远，流程感可能压过关系感。",
+      "html": ".impeccable/mocks/decision/challenger-ticket.html",
+      "htmlFrame": "390x844",
+      "hero": "https://impeccable.style/worlds/cards/vernacular-ephemera-jet-age-ticket-wallet-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/vernacular-ephemera-jet-age-ticket-wallet.webp"
+    },
+    {
+      "id": "challenger-datamatics",
+      "kind": "challenger",
+      "catalogId": "ikeda-datamatics",
+      "label": "数据场",
+      "verdict": "declined",
+      "lineage": "Ryoji Ikeda 数据崇高 · 纯黑白条码场",
+      "palette": ["#000000", "#FFFFFF"],
+      "materials": ["黑白条码场", "等宽数字阵"],
+      "viewport": "整屏黑白数据列，读数如频谱扫过。",
+      "case": "融合失败：纯黑白禁色让禁忌红线与状态色无处安放，美妆销售对数据艺术零认同。",
+      "kept": "数字排印的密度勇气——已作为 raise 注入分配方向。"
+    },
+    {
+      "id": "challenger-console",
+      "kind": "challenger",
+      "catalogId": "digital-design-canon-dark-first-developer-console",
+      "label": "石墨台",
+      "verdict": "declined",
+      "lineage": "开发者控制台 · 石墨深色面板",
+      "palette": ["#1E2226", "#E6E6E6", "#4C8AE8"],
+      "materials": ["石墨地", "发丝接缝"],
+      "viewport": "深色面板拼贴，发丝缝分隔，破坏动作独自一隅。",
+      "case": "融合失败：开发者控制台是受众操作工具的 costume 陷阱，微信生态白天手机场景深色违和。",
+      "kept": "破坏性动作的刻意空间隔离——已作为 raise 注入分配方向。"
+    },
+    {
+      "id": "challenger-crouwel",
+      "kind": "challenger",
+      "catalogId": "crouwel-grid-specimen",
+      "label": "网格字样",
+      "verdict": "declined",
+      "lineage": "Wim Crouwel 网格字体标本 · 可见构造格",
+      "palette": ["#FFFFFF", "#2244CC", "#111111"],
+      "materials": ["构造网格", "格构字形"],
+      "viewport": "格纸上的巨字标题，正文小 grotesk。",
+      "case": "融合失败：海报性压过工作屏，格构实验字损害中文可读性与判断可信度。",
+      "kept": "构造网格的可见诚实——已作为 raise 注入分配方向。"
+    },
+    {
+      "id": "challenger-shelf",
+      "kind": "challenger",
+      "catalogId": "pop-culture-shelf-character-goods-catalog",
+      "label": "角色货架",
+      "verdict": "declined",
+      "lineage": "角色商品目录 · 圆角吉祥物网格",
+      "palette": ["#FDF0F3", "#8FD0C2", "#F9C74F", "#4A4A4A"],
+      "materials": ["pastel 底", "白描边", "每角色缎带色"],
+      "viewport": "吉祥物网格按人气排名，名牌+生日+一句话人设。",
+      "case": "融合失败：工作屏读成玩具目录，判断工具失去信任。",
+      "kept": "每实体一枚身份色带——已作为 raise 注入分配方向。"
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code" },
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "类目标准",
+    "thesis": "这个类目例行 ship 的东西：干净的白底工作台、蓝 accent、卡片加列表，执行到无可挑剔。",
+    "palette": ["#FFFFFF", "#111827", "#2563EB"],
+    "materials": ["干净网格", "标准控件"],
+    "viewport": "访客预期的排布，全工艺执行。",
+    "risk": "与竞品无法区分——by design。",
+    "html": ".impeccable/mocks/decision/canon.html",
+    "htmlFrame": "390x844"
+  },
+  "steer": true
+}

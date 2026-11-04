@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:390px;height:844px;overflow:hidden;background:#FFF;font-family:'Inter','Noto Sans SC',sans-serif;color:#111827;display:flex;flex-direction:column}
+.top{padding:14px 16px 0}
+.brand{font:700 14px 'Noto Sans SC';letter-spacing:.02em}
+.brand span{color:#2563EB}
+.tabs{display:flex;gap:24px;margin-top:12px;border-bottom:1px solid #E5E7EB}
+.tab{font:500 14px 'Noto Sans SC';color:#6B7280;padding:8px 2px;border-bottom:2px solid transparent}
+.tab.on{color:#111827;font-weight:600;border-bottom-color:#2563EB}
+.main{padding:12px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.card{background:#FFF;border:1px solid #E5E7EB;border-radius:10px;box-shadow:0 1px 3px rgba(17,24,39,.06);padding:14px}
+.cust{display:flex;align-items:center;gap:12px}
+.avatar{width:40px;height:40px;border-radius:50%;background:#EFF6FF;color:#2563EB;display:flex;align-items:center;justify-content:center;font:700 16px 'Noto Sans SC';flex:none}
+.cust h1{font:700 16px 'Noto Sans SC'}
+.cust p{font:400 12px 'Noto Sans SC';color:#6B7280;margin-top:2px;display:flex;align-items:center;gap:5px}
+.dot{width:7px;height:7px;border-radius:50%;background:#F59E0B;flex:none}
+.stats{display:flex;gap:16px;margin-top:10px;padding-top:10px;border-top:1px solid #F3F4F6;font:400 11px 'Noto Sans SC';color:#6B7280}
+.stats b{font:600 12px 'Inter';color:#111827;font-variant-numeric:tabular-nums;margin-right:2px}
+.now h2{font:600 15px 'Noto Sans SC';margin-bottom:8px}
+.now p{font:400 14px/1.65 'Noto Sans SC';color:#374151}
+.meter{display:flex;margin-top:12px;border:1px solid #F3F4F6;border-radius:8px;overflow:hidden}
+.meter div{flex:1;padding:8px 4px;text-align:center;border-left:1px solid #F3F4F6}
+.meter div:first-child{border-left:0}
+.meter b{display:block;font:600 15px 'Inter';font-variant-numeric:tabular-nums;color:#111827}
+.meter span{font:400 11px 'Noto Sans SC';color:#6B7280}
+.meter .tag{text-align:left;font:400 11px 'Noto Sans SC';color:#6B7280;padding:8px 10px;background:#F9FAFB;display:flex;align-items:center}
+.script h3{font:500 12px 'Noto Sans SC';color:#2563EB;margin-bottom:8px}
+.script p{font:400 13px/1.7 'Noto Sans SC';color:#374151}
+.acts{display:flex;gap:8px;margin-top:12px}
+.btn{border:0;border-radius:8px;padding:9px 18px;font:600 13px 'Noto Sans SC';cursor:pointer}
+.btn.pri{background:#2563EB;color:#FFF}
+.btn.gho{background:#FFF;border:1px solid #D1D5DB;color:#374151}
+.task{display:flex;align-items:center;gap:8px;font:400 13px 'Noto Sans SC';color:#374151}
+.task .rd{width:7px;height:7px;border-radius:50%;background:#EF4444;flex:none}
+.records{display:flex;align-items:center;justify-content:space-between;font:400 13px 'Noto Sans SC';color:#374151;padding:2px 2px}
+.records span{color:#6B7280}
+.foot{text-align:center;font:400 12px 'Noto Sans SC';color:#6B7280;margin-top:auto;padding:10px 0 12px}
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand">如故 <span>Remo</span> Copilot</div>
+    <div class="tabs"><div class="tab on">跟进</div><div class="tab">推荐</div></div>
+  </div>
+
+  <div class="main">
+    <div class="card cust">
+      <div class="avatar">王</div>
+      <div>
+        <h1>王艳</h1>
+        <p><span class="dot"></span>敏感肌宝妈 · 高意向 · 价格异议进行中</p>
+      </div>
+    </div>
+
+    <div class="card now">
+      <h2>现在</h2>
+      <p>她在比价，先给正品背书再谈活动，别急着降价。</p>
+      <div class="meter">
+        <div class="tag">价格异议</div>
+        <div><b>0.65</b><span>焦虑</span></div>
+        <div><b>0.82</b><span>价格敏感</span></div>
+        <div><b>0.41</b><span>信任</span></div>
+      </div>
+    </div>
+
+    <div class="card script">
+      <h3>跟进 · 建议话术</h3>
+      <p>「姐，您 10 月初囤的安瓶面膜差不多该见底了吧？这次会员日同款第二件半价，敏感肌温和配方您也用惯了，要不要趁活动补两盒？我帮您留两盒哈～」</p>
+      <div class="acts"><button class="btn pri">递出</button><button class="btn gho">复制</button></div>
+    </div>
+
+    <div class="card task"><span class="rd"></span>转人工接待 · 孕期安全顾虑<span style="margin-left:auto;color:#9CA3AF">›</span></div>
+
+    <div class="records">8 条记忆 · 4 笔订单 · 7 条会话<span>›</span></div>
+  </div>
+
+  <div class="foot">发送经企微客户端逐条人工确认</div>
+</body>
+</html>

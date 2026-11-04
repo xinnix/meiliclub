@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>如故 Remo Copilot · 主面板</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:390px;height:844px;overflow:hidden}
+body{background:#FFF5F6;color:#4A363D;font-family:'Noto Sans SC',sans-serif;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+.wrap{height:100%;display:flex;flex-direction:column;gap:10px;padding:10px}
+.card{background:#fff;border-radius:18px;box-shadow:0 2px 8px rgba(255,36,66,.06)}
+.topbar{display:flex;align-items:center;gap:8px;padding:2px 4px}
+.mark{width:22px;height:22px;border-radius:7px;background:#332229;color:#FFF5F6;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center}
+.topbar h1{font-size:15px;font-weight:900;color:#332229;letter-spacing:.4px}
+.todo{display:flex;align-items:center;gap:8px;background:#FFE9ED;border-radius:18px;padding:9px 12px}
+.todo svg{flex:none}
+.todo p{flex:1;font-size:12.5px;font-weight:500;color:#4A363D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.todo .badge{flex:none;font-size:11px;font-weight:700;color:#332229;background:#fff;border:1px solid #F2D8DD;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.who{padding:14px}
+.whotop{display:flex;align-items:center;gap:10px}
+.avatar{width:42px;height:42px;border-radius:50%;background:#FFE9ED;color:#A83A48;font-size:18px;font-weight:900;display:flex;align-items:center;justify-content:center;flex:none}
+.who h2{font-size:17px;font-weight:900;color:#332229;display:flex;align-items:center;gap:9px}
+.light{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:#6E545A}
+.dot{width:8px;height:8px;border-radius:50%;background:#F5A300}
+.meta{margin-top:5px;font-size:12.5px;color:#6E545A}
+.journey{margin-top:11px;padding-top:10px;border-top:1px solid #F9EDEF;font-size:12px;font-weight:600;color:#4A363D}
+.now{background:linear-gradient(135deg,#FFE3E8,#FFD4DC);border-radius:18px;box-shadow:0 3px 10px rgba(255,36,66,.10);padding:18px 16px 12px}
+.nowhead{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:900;color:#332229;margin-bottom:14px}
+.now p{font-size:28px;line-height:1.32;font-weight:900;color:#2A1B21}
+.read{padding:12px 14px 14px}
+.read h2{font-size:13px;font-weight:700;color:#332229;margin-bottom:8px}
+.cells{display:flex;gap:6px}
+.cell{flex:1;display:flex;align-items:center;justify-content:space-between;gap:4px;background:#FFF7F8;border-radius:10px;padding:9px 10px;font-size:11px;font-weight:500;color:#6E545A;white-space:nowrap}
+.cell b{font-weight:800;color:#332229}
+.tags{display:flex;flex-wrap:wrap;gap:6px;padding:0 2px}
+.tag{font-size:12px;font-weight:500;color:#4A363D;background:#fff;border:1px solid #F2D8DD;border-radius:999px;padding:5px 11px}
+.taboo{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#fff;background:#B3352C;border-radius:999px;padding:5px 11px}
+.script{padding:14px}
+.chip{display:inline-block;font-size:11px;font-weight:700;color:#A83A48;background:#FFE9ED;border-radius:999px;padding:3px 10px;margin-bottom:8px}
+.script>p{font-size:14px;line-height:1.62;color:#332229}
+.btns{display:flex;gap:8px;margin-top:12px}
+.primary{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:#FF2442;color:#fff;font-size:14px;font-weight:700;border:none;border-radius:999px;padding:10px 0;box-shadow:0 2px 6px rgba(255,36,66,.28);letter-spacing:2px}
+.ghost{background:#fff;border:1px solid #F2D8DD;color:#4A363D;font-size:13px;font-weight:600;border-radius:999px;padding:10px 22px}
+.record{display:flex;align-items:center;gap:8px;padding:11px 14px}
+.record p{flex:1;font-size:13px;font-weight:600;color:#332229}
+.foot{margin-top:auto;text-align:center;font-size:11px;color:#6E545A;padding-bottom:2px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="topbar"><span class="mark">R</span><h1>如故 Remo Copilot</h1></header>
+  <section class="todo">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A363D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
+    <p>李静 · 周末到店自提，记得备货</p>
+    <span class="badge num">可标记 2 条待办</span>
+  </section>
+  <section class="card who">
+    <div class="whotop">
+      <div class="avatar">王</div>
+      <div>
+        <h2>王艳 <span class="light"><i class="dot"></i>价格异议进行中</span></h2>
+        <p class="meta">32 岁敏感肌宝妈 · 高意向</p>
+      </div>
+    </div>
+    <p class="journey num">7 单 6 付 · 累计 ¥2,380 · 积分 860</p>
+  </section>
+  <section class="now">
+    <div class="nowhead"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#332229" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>现在</span></div>
+    <p>她在比价，先给正品背书再谈活动，别急着降价</p>
+  </section>
+  <section class="card read">
+    <h2>价格异议</h2>
+    <div class="cells num">
+      <div class="cell">焦虑<b>0.65</b></div>
+      <div class="cell">价格敏感<b>0.82</b></div>
+      <div class="cell">信任<b>0.41</b></div>
+    </div>
+  </section>
+  <section class="tags">
+    <span class="tag">复购常客</span>
+    <span class="tag">高客单价</span>
+    <span class="tag">偏好·精华</span>
+    <span class="tag">45 天补货周期</span>
+    <span class="taboo"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 22 20H2Z"/><path d="M12 9.5v4.5"/><path d="M12 17.2v.1"/></svg>山椒素过敏 · 禁推荐刺激性精华</span>
+    <span class="taboo"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 22 20H2Z"/><path d="M12 9.5v4.5"/><path d="M12 17.2v.1"/></svg>敏感肌 · 换新品先寄小样</span>
+  </section>
+  <section class="card script">
+    <span class="chip">跟进</span>
+    <p>姐，您 10 月初囤的安瓶面膜差不多该见底了吧？这次会员日同款第二件半价，敏感肌温和配方您也用惯了，要不要趁活动补两盒？我帮您留两盒哈～</p>
+    <div class="btns">
+      <button class="primary"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>递出</button>
+      <button class="ghost">复制</button>
+    </div>
+  </section>
+  <section class="card record">
+    <p class="num">记下了 · 8 条记忆 · 4 笔订单 · 7 条会话</p>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6E545A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+  </section>
+  <footer class="foot">发送经企微客户端逐条人工确认</footer>
+</main>
+</body>
+</html>

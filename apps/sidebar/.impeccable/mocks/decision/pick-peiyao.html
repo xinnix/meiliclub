@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>如故 Remo Copilot · 配伍药笺</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--rice:#F5EFE3;--paper:#FFFDF8;--edge:#E3DAC8;--ink:#2E2A24;--zhu:#B3352C;--dai:#5B6B49;--amber:#8A6410;--lamp:#D9A21B}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:390px;height:844px;overflow:hidden}
+body{display:flex;flex-direction:column;padding:14px 16px 12px;font-family:'Noto Serif SC',serif;font-variant-numeric:tabular-nums;color:var(--ink);background:repeating-linear-gradient(to bottom,rgba(0,0,0,.02) 0 1px,transparent 1px 28px),var(--rice)}
+
+/* 顶条 */
+.bar{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.bar::before,.bar::after{content:"";flex:1;height:1px;background:var(--edge)}
+.bar b{font-size:12px;font-weight:600;letter-spacing:.2em;white-space:nowrap}
+
+/* 客户名牌 */
+.plate{background:var(--paper);border:1px solid var(--edge);border-radius:2px;padding:13px 16px 12px;box-shadow:0 1px 3px rgba(46,42,36,.05),0 5px 12px rgba(46,42,36,.05);margin-bottom:12px}
+.plate-top{display:flex;align-items:center}
+.plate-name{font-size:24px;font-weight:700;letter-spacing:.1em;line-height:1.25}
+.lamp{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--amber)}
+.lamp i{width:8px;height:8px;border-radius:50%;background:var(--lamp);box-shadow:0 0 0 3px rgba(217,162,27,.16)}
+.plate-sub{margin-top:5px;font-size:13px}
+.plate-journey{margin-top:7px;padding-top:8px;border-top:1px dashed var(--edge);font-size:12px;color:var(--dai);letter-spacing:.03em}
+
+/* 禁忌朱批（置顶） */
+.taboo{border:1px solid rgba(179,53,44,.6);background:rgba(179,53,44,.04);border-radius:2px;padding:9px 12px;display:flex;flex-direction:column;gap:7px;margin-bottom:12px}
+.taboo-row{display:flex;align-items:center;gap:9px;font-size:13px;line-height:1.5;color:var(--zhu)}
+.ji{flex:none;width:20px;height:20px;border:1px solid var(--zhu);border-radius:1px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
+
+/* 笺卡通用：白纸卡 + 左上方章 */
+.card{background:var(--paper);border:1px solid var(--edge);border-radius:2px;padding:17px 16px 14px;box-shadow:0 1px 3px rgba(46,42,36,.05),0 6px 14px rgba(46,42,36,.05);margin-bottom:12px}
+.card-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.card-head h2{font-size:15px;font-weight:700;letter-spacing:.12em;line-height:1.3}
+.seal{width:22px;height:22px;flex:none}
+
+/* 辨证笺 */
+.verdict{font-size:16px;font-weight:600;line-height:1.75}
+.pulse{display:grid;grid-template-columns:1fr 1fr 1fr;margin-top:12px;border:1px solid var(--edge);border-radius:2px}
+.cell{padding:9px 12px 10px;display:flex;flex-direction:column;gap:4px}
+.cell+.cell{border-left:1px solid var(--edge)}
+.cell span{font-size:12px;color:var(--dai)}
+.cell strong{font-size:17px;font-weight:600;letter-spacing:.02em}
+.track{height:3px;background:rgba(46,42,36,.1);border-radius:2px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--zhu)}
+
+/* 方笺 */
+.script{font-size:15px;line-height:1.95;text-align:justify}
+.actions{display:flex;align-items:stretch;gap:10px;margin-top:13px}
+.btn-main{flex:1;display:flex;align-items:center;justify-content:center;height:38px;background:var(--zhu);color:#FFFDF8;border-radius:2px;font-size:14px;font-weight:600;letter-spacing:.24em;text-indent:.24em;box-shadow:0 2px 6px rgba(179,53,44,.28)}
+.btn-ghost{display:flex;align-items:center;justify-content:center;height:38px;padding:0 15px;border:1px solid rgba(46,42,36,.35);border-radius:2px;font-size:13px;color:var(--ink)}
+
+/* 记录入口 */
+.rec{padding:10px 14px;display:flex;align-items:center;gap:9px}
+.rec .seal{width:19px;height:19px}
+.rec p{font-size:13px;color:var(--dai);letter-spacing:.03em}
+.chev{width:12px;height:12px;margin-left:auto;flex:none}
+
+/* 页脚 */
+footer{margin-top:auto;padding-top:9px;border-top:1px solid var(--edge);text-align:center;font-size:12px;color:var(--dai);letter-spacing:.08em}
+</style>
+</head>
+<body>
+<header class="bar"><b>如故 Remo Copilot</b></header>
+
+<section class="plate">
+  <div class="plate-top">
+    <div class="plate-name">王艳</div>
+    <div class="lamp"><i></i>价格异议</div>
+  </div>
+  <p class="plate-sub">32 岁敏感肌宝妈 · 高意向</p>
+  <p class="plate-journey">7 单 6 付 · 累计 ¥2,380 · 积分 860</p>
+</section>
+
+<div class="taboo">
+  <div class="taboo-row"><span class="ji">忌</span><span>山椒素过敏，严禁推荐含刺激成分精华</span></div>
+  <div class="taboo-row"><span class="ji">忌</span><span>敏感肌换新品，先寄小样试用</span></div>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <svg class="seal" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" fill="none" stroke="#B3352C" stroke-width="1.6"/><text x="12" y="17" text-anchor="middle" font-size="13" font-weight="600" fill="#B3352C" font-family="'Noto Serif SC',serif">现</text></svg>
+    <h2>辨证</h2>
+  </div>
+  <p class="verdict">证：价格异议，虚惊居多——先正背书，勿急让价</p>
+  <div class="pulse">
+    <div class="cell"><span>焦虑</span><strong>0.65</strong><div class="track"><i style="width:65%"></i></div></div>
+    <div class="cell"><span>价格敏感</span><strong>0.82</strong><div class="track"><i style="width:82%"></i></div></div>
+    <div class="cell"><span>信任</span><strong>0.41</strong><div class="track"><i style="width:41%"></i></div></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <svg class="seal" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" fill="none" stroke="#B3352C" stroke-width="1.6"/><text x="12" y="17" text-anchor="middle" font-size="13" font-weight="600" fill="#B3352C" font-family="'Noto Serif SC',serif">方</text></svg>
+    <h2>方一 · 复购跟进</h2>
+  </div>
+  <p class="script">「姐，您 10 月初囤的安瓶面膜差不多该见底了吧？这次会员日同款第二件半价，敏感肌温和配方您也用惯了，要不要趁活动补两盒？我帮您留两盒哈～」</p>
+  <div class="actions">
+    <div class="btn-main">递出</div>
+    <div class="btn-ghost">另誊一份</div>
+  </div>
+</section>
+
+<section class="card rec">
+  <svg class="seal" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" fill="none" stroke="#B3352C" stroke-width="1.6"/><text x="12" y="17" text-anchor="middle" font-size="13" font-weight="600" fill="#B3352C" font-family="'Noto Serif SC',serif">录</text></svg>
+  <p>另附 · 记忆八条 · 订单四笔 · 会话七则</p>
+  <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="#5B6B49" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</section>
+
+<footer>发送经企微客户端逐条人工确认</footer>
+</body>
+</html>

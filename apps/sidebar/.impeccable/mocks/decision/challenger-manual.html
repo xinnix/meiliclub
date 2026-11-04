@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390">
+<title>如故 Remo Copilot · 跟进</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;family=Noto+Sans+SC:wght@400;500;700;900&amp;display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#E9EAE6;--card:#F4F4F1;--ink:#1A1712;--ink2:#5C5850;--hair:#B4B4AE;
+  --orange:#E8641B;--yellow:#F4D442;--blue:#3E6FB1;--red:#B3261E;--amber:#8A5A00;
+  --cn:'Noto Sans SC',sans-serif;--hd:'Archivo','Noto Sans SC',sans-serif;--mono:'IBM Plex Mono','Noto Sans SC',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:390px;height:844px;overflow:hidden}
+body{background:var(--paper);color:var(--ink);font-family:var(--cn);display:flex;flex-direction:column;position:relative;-webkit-font-smoothing:antialiased}
+/* 顶条 */
+.topbar{flex:0 0 48px;display:flex;align-items:center;gap:9px;padding:0 16px;border-bottom:1px solid var(--hair)}
+.mk{width:9px;height:9px;background:var(--ink)}
+.brand{font:800 13px/1 var(--hd);letter-spacing:.07em}
+/* 主列：右缘留出 28px tab 轨 */
+.main{width:362px;flex:1;min-height:0;display:flex;flex-direction:column;border-right:1px solid var(--hair)}
+/* 客户身份条 */
+.custbar{background:var(--card);border-bottom:1px solid var(--hair);padding:13px 16px 12px}
+.crow{display:flex;align-items:center;gap:6px}
+.crow+.crow{margin-top:9px}
+.name{font:900 17px/1 var(--cn);letter-spacing:.02em}
+.sep{color:var(--ink2)}
+.tagtxt{font:500 12.5px/1 var(--cn);letter-spacing:.02em}
+.status{margin-left:auto;display:flex;align-items:center;gap:6px}
+.lamp{width:8px;height:8px;border-radius:50%;background:var(--yellow);border:1px solid #A5997F}
+.stattxt{font:700 12px/1 var(--cn);color:var(--amber);letter-spacing:.03em}
+.stats{font:500 12px/1 var(--mono);color:var(--ink2);letter-spacing:.03em;font-variant-numeric:tabular-nums}
+/* 区头：双语同排 */
+.sec{padding:21px 16px 18px}
+.shead{display:flex;align-items:center;gap:9px;margin-bottom:13px}
+.szh{font:800 12px/1 var(--hd);letter-spacing:.1em}
+.sen{font:700 11px/1 var(--hd);letter-spacing:.26em;color:var(--ink2)}
+/* 「现在」oxide orange 板 */
+.now{background:var(--orange);border-bottom:1px solid var(--hair)}
+.now .sen{color:var(--ink)}
+.verdict{font:600 16px/1.62 var(--cn);letter-spacing:.015em}
+.verdict em{font-style:normal;font-weight:800;border-bottom:2px solid var(--ink);padding-bottom:2px}
+.reads{display:flex;margin-top:18px;border-top:1px solid rgba(26,23,18,.38)}
+.read{flex:1;padding:13px 0 1px}
+.read+.read{border-left:1px solid rgba(26,23,18,.38);padding-left:14px}
+.rlab{font:700 11px/1 var(--cn);letter-spacing:.05em}
+.rval{font:700 21px/1 var(--mono);margin-top:8px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+/* 话术 chrome yellow 板 */
+.script{background:var(--yellow);border-bottom:1px solid var(--hair)}
+.quote{border-left:3px solid var(--ink);padding:2px 0 2px 12px;font:500 13.5px/1.85 var(--cn);letter-spacing:.01em}
+.actions{display:flex;gap:10px;margin-top:17px}
+.btn{height:40px;display:flex;align-items:center;justify-content:center;border:0;border-radius:2px;font:700 14px/1 var(--hd)}
+.btn-main{flex:1;background:var(--ink);color:#FFFFFF}
+.btn-sub{flex:0 0 96px;border:1px solid var(--ink);background:transparent;color:var(--ink)}
+/* 任务：打孔状态语言 */
+.tasks{flex:1;min-height:0;border-bottom:1px solid var(--hair);padding:18px 16px 12px}
+.task{display:flex;align-items:center;gap:11px;padding:12px 0 6px}
+.punch{width:13px;height:13px;flex:0 0 13px;border:1.5px solid var(--ink);border-radius:50%}
+.tmain{font:500 13px/1.5 var(--cn);letter-spacing:.01em}
+.tmain b{font-weight:700}
+.urgent{margin-left:auto;display:flex;align-items:center;gap:5px}
+.rdot{width:6px;height:6px;border-radius:50%;background:var(--red)}
+.urgent span{font:800 11.5px/1 var(--cn);color:var(--red);letter-spacing:.14em}
+/* 记录 ultramarine 窄条 */
+.record{flex:0 0 54px;background:var(--blue);display:flex;align-items:center;gap:9px;padding:0 16px;color:#FFFFFF}
+.rlead{font:700 13.5px/1 var(--cn);letter-spacing:.04em}
+.rcnt{font:500 12px/1 var(--mono);letter-spacing:.02em}
+.rgo{margin-left:auto;font:700 14px/1 var(--hd)}
+/* 页脚 */
+.footer{flex:0 0 34px;display:flex;align-items:center;justify-content:center;border-top:1px solid var(--hair);background:var(--paper);font:500 11px/1 var(--cn);color:var(--ink2);letter-spacing:.06em}
+/* 右缘阶梯 tab 轨 */
+.rail{position:absolute;top:48px;right:0;display:flex;flex-direction:column;align-items:flex-end}
+.rtab{writing-mode:vertical-rl;display:flex;align-items:center;justify-content:flex-start;font:700 12px/1 var(--hd);letter-spacing:.32em;border-left:1px solid var(--hair)}
+.rtab:not(:last-child){border-bottom:1px solid var(--hair)}
+.rtab.on{width:34px;height:142px;padding-top:14px;background:var(--orange);color:var(--ink)}
+.rtab.off{width:30px;height:90px;padding-top:14px;background:#D9DAD5;color:var(--ink)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="mk"></span>
+  <span class="brand">如故 Remo Copilot</span>
+</header>
+<main class="main">
+  <section class="custbar">
+    <div class="crow">
+      <span class="name">王艳</span>
+      <span class="sep">·</span>
+      <span class="tagtxt">敏感肌宝妈</span>
+      <span class="sep">·</span>
+      <span class="tagtxt">高意向</span>
+      <span class="status"><span class="lamp"></span><span class="stattxt">价格异议</span></span>
+    </div>
+    <div class="crow stats">7 单 6 付 · ¥2,380 · 积分 860</div>
+  </section>
+  <section class="sec now">
+    <div class="shead"><span class="szh">现在</span><span class="sen">NOW</span></div>
+    <p class="verdict">她在比价，先给正品背书再谈活动，<em>别急着降价</em>。</p>
+    <div class="reads">
+      <div class="read"><div class="rlab">焦虑</div><div class="rval">0.65</div></div>
+      <div class="read"><div class="rlab">价格敏感</div><div class="rval">0.82</div></div>
+      <div class="read"><div class="rlab">信任</div><div class="rval">0.41</div></div>
+    </div>
+  </section>
+  <section class="sec script">
+    <div class="shead"><span class="szh">话术</span><span class="sen">SCRIPT</span></div>
+    <p class="quote">「姐，您 10 月初囤的安瓶面膜差不多该见底了吧？这次会员日同款第二件半价，敏感肌温和配方您也用惯了，要不要趁活动补两盒？我帮您留两盒哈～」</p>
+    <div class="actions">
+      <button class="btn btn-main" type="button">递出</button>
+      <button class="btn btn-sub" type="button">复制</button>
+    </div>
+  </section>
+  <section class="sec tasks">
+    <div class="shead"><span class="szh">任务</span><span class="sen">TASKS</span></div>
+    <div class="task">
+      <span class="punch"></span>
+      <span class="tmain"><b>转人工接待</b> · 孕期安全顾虑</span>
+      <span class="urgent"><span class="rdot"></span><span>急</span></span>
+    </div>
+  </section>
+  <section class="record">
+    <span class="rlead">记下了</span>
+    <span class="rcnt">8 条记忆 · 4 笔订单 · 7 条会话</span>
+    <span class="rgo">→</span>
+  </section>
+</main>
+<footer class="footer">发送经企微客户端逐条人工确认</footer>
+<nav class="rail">
+  <span class="rtab on">跟进</span>
+  <span class="rtab off">推荐</span>
+  <span class="rtab off">记录</span>
+</nav>
+</body>
+</html>

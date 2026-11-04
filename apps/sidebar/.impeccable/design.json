@@ -1,0 +1,738 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-04",
+  "title": "Design System: 如故 Remo Copilot 侧边栏",
+  "extensions": {
+    "colorMeta": {
+      "brand-dark": {
+        "role": "primary",
+        "displayName": "驾驶舱蓝",
+        "canonical": "#2563eb",
+        "tonalRamp": [
+          "oklch(25% 0.09 262)",
+          "oklch(33% 0.11 262)",
+          "oklch(42% 0.13 262)",
+          "oklch(52% 0.15 262)",
+          "oklch(62% 0.15 262)",
+          "oklch(72% 0.12 262)",
+          "oklch(84% 0.08 262)",
+          "oklch(94% 0.04 262)"
+        ]
+      },
+      "brand-light": {
+        "role": "primary-light",
+        "displayName": "亮蓝（声明未引用）",
+        "canonical": "#4b83f0",
+        "tonalRamp": [
+          "oklch(25% 0.09 262)",
+          "oklch(33% 0.11 262)",
+          "oklch(42% 0.13 262)",
+          "oklch(52% 0.15 262)",
+          "oklch(62% 0.15 262)",
+          "oklch(72% 0.12 262)",
+          "oklch(84% 0.08 262)",
+          "oklch(94% 0.04 262)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "主交互蓝（= brand-dark 别名）",
+        "canonical": "#2563eb",
+        "tonalRamp": [
+          "oklch(25% 0.09 262)",
+          "oklch(33% 0.11 262)",
+          "oklch(42% 0.13 262)",
+          "oklch(52% 0.15 262)",
+          "oklch(62% 0.15 262)",
+          "oklch(72% 0.12 262)",
+          "oklch(84% 0.08 262)",
+          "oklch(94% 0.04 262)"
+        ]
+      },
+      "primary-strong": {
+        "role": "primary",
+        "displayName": "按压深蓝",
+        "canonical": "#1d4ed8",
+        "tonalRamp": [
+          "oklch(25% 0.09 262)",
+          "oklch(33% 0.11 262)",
+          "oklch(42% 0.13 262)",
+          "oklch(52% 0.15 262)",
+          "oklch(62% 0.15 262)",
+          "oklch(72% 0.12 262)",
+          "oklch(84% 0.08 262)",
+          "oklch(94% 0.04 262)"
+        ]
+      },
+      "primary-weak": {
+        "role": "primary",
+        "displayName": "浅蓝底",
+        "canonical": "#eff6ff",
+        "tonalRamp": [
+          "oklch(25% 0.09 262)",
+          "oklch(33% 0.11 262)",
+          "oklch(42% 0.13 262)",
+          "oklch(52% 0.15 262)",
+          "oklch(62% 0.15 262)",
+          "oklch(72% 0.12 262)",
+          "oklch(84% 0.08 262)",
+          "oklch(94% 0.04 262)"
+        ]
+      },
+      "primary-line": {
+        "role": "primary",
+        "displayName": "蓝细线",
+        "canonical": "rgba(37, 99, 235, 0.3)",
+        "tonalRamp": [
+          "oklch(25% 0.09 262)",
+          "oklch(33% 0.11 262)",
+          "oklch(42% 0.13 262)",
+          "oklch(52% 0.15 262)",
+          "oklch(62% 0.15 262)",
+          "oklch(72% 0.12 262)",
+          "oklch(84% 0.08 262)",
+          "oklch(94% 0.04 262)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "纯白页面底",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(20% 0.003 250)",
+          "oklch(35% 0.003 250)",
+          "oklch(50% 0.002 250)",
+          "oklch(65% 0.002 250)",
+          "oklch(78% 0.002 250)",
+          "oklch(88% 0.001 250)",
+          "oklch(95% 0.001 250)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "分区灰",
+        "canonical": "#f3f4f6",
+        "tonalRamp": [
+          "oklch(16% 0.01 250)",
+          "oklch(26% 0.012 250)",
+          "oklch(38% 0.012 250)",
+          "oklch(50% 0.012 250)",
+          "oklch(62% 0.01 250)",
+          "oklch(74% 0.008 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(96% 0.003 250)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "卡白",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(20% 0.003 250)",
+          "oklch(35% 0.003 250)",
+          "oklch(50% 0.002 250)",
+          "oklch(65% 0.002 250)",
+          "oklch(78% 0.002 250)",
+          "oklch(88% 0.001 250)",
+          "oklch(95% 0.001 250)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "墨",
+        "canonical": "#111827",
+        "tonalRamp": [
+          "oklch(16% 0.01 250)",
+          "oklch(26% 0.012 250)",
+          "oklch(38% 0.012 250)",
+          "oklch(50% 0.012 250)",
+          "oklch(62% 0.01 250)",
+          "oklch(74% 0.008 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(96% 0.003 250)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "深灰",
+        "canonical": "#374151",
+        "tonalRamp": [
+          "oklch(16% 0.01 250)",
+          "oklch(26% 0.012 250)",
+          "oklch(38% 0.012 250)",
+          "oklch(50% 0.012 250)",
+          "oklch(62% 0.01 250)",
+          "oklch(74% 0.008 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(96% 0.003 250)"
+        ]
+      },
+      "text-sub": {
+        "role": "neutral",
+        "displayName": "次灰",
+        "canonical": "#6b7280",
+        "tonalRamp": [
+          "oklch(16% 0.01 250)",
+          "oklch(26% 0.012 250)",
+          "oklch(38% 0.012 250)",
+          "oklch(50% 0.012 250)",
+          "oklch(62% 0.01 250)",
+          "oklch(74% 0.008 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(96% 0.003 250)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "边框灰",
+        "canonical": "#e5e7eb",
+        "tonalRamp": [
+          "oklch(16% 0.01 250)",
+          "oklch(26% 0.012 250)",
+          "oklch(38% 0.012 250)",
+          "oklch(50% 0.012 250)",
+          "oklch(62% 0.01 250)",
+          "oklch(74% 0.008 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(96% 0.003 250)"
+        ]
+      },
+      "danger": {
+        "role": "error",
+        "displayName": "警示红",
+        "canonical": "#e5484d",
+        "tonalRamp": [
+          "oklch(26% 0.08 20)",
+          "oklch(34% 0.1 20)",
+          "oklch(43% 0.12 20)",
+          "oklch(53% 0.14 20)",
+          "oklch(63% 0.13 22)",
+          "oklch(74% 0.1 24)",
+          "oklch(85% 0.06 26)",
+          "oklch(94% 0.03 28)"
+        ]
+      },
+      "danger-weak": {
+        "role": "error",
+        "displayName": "红浅底",
+        "canonical": "#fdeeee",
+        "tonalRamp": [
+          "oklch(26% 0.08 20)",
+          "oklch(34% 0.1 20)",
+          "oklch(43% 0.12 20)",
+          "oklch(53% 0.14 20)",
+          "oklch(63% 0.13 22)",
+          "oklch(74% 0.1 24)",
+          "oklch(85% 0.06 26)",
+          "oklch(94% 0.03 28)"
+        ]
+      },
+      "accent": {
+        "role": "warning",
+        "displayName": "告警橙",
+        "canonical": "#e8935c",
+        "tonalRamp": [
+          "oklch(28% 0.06 55)",
+          "oklch(37% 0.08 58)",
+          "oklch(46% 0.1 60)",
+          "oklch(56% 0.11 62)",
+          "oklch(66% 0.1 66)",
+          "oklch(76% 0.08 70)",
+          "oklch(86% 0.055 75)",
+          "oklch(94% 0.03 80)"
+        ]
+      },
+      "accent-weak": {
+        "role": "warning",
+        "displayName": "橙浅底",
+        "canonical": "rgba(232, 147, 92, 0.1)",
+        "tonalRamp": [
+          "oklch(28% 0.06 55)",
+          "oklch(37% 0.08 58)",
+          "oklch(46% 0.1 60)",
+          "oklch(56% 0.11 62)",
+          "oklch(66% 0.1 66)",
+          "oklch(76% 0.08 70)",
+          "oklch(86% 0.055 75)",
+          "oklch(94% 0.03 80)"
+        ]
+      },
+      "accent-line": {
+        "role": "warning",
+        "displayName": "橙细线",
+        "canonical": "rgba(232, 147, 92, 0.45)",
+        "tonalRamp": [
+          "oklch(28% 0.06 55)",
+          "oklch(37% 0.08 58)",
+          "oklch(46% 0.1 60)",
+          "oklch(56% 0.11 62)",
+          "oklch(66% 0.1 66)",
+          "oklch(76% 0.08 70)",
+          "oklch(86% 0.055 75)",
+          "oklch(94% 0.03 80)"
+        ]
+      },
+      "accent-text": {
+        "role": "warning",
+        "displayName": "深琥珀字",
+        "canonical": "#9a6a1d",
+        "tonalRamp": [
+          "oklch(24% 0.05 70)",
+          "oklch(32% 0.06 70)",
+          "oklch(40% 0.075 72)",
+          "oklch(49% 0.08 74)",
+          "oklch(59% 0.075 78)",
+          "oklch(70% 0.06 82)",
+          "oklch(82% 0.045 86)",
+          "oklch(92% 0.025 90)"
+        ]
+      },
+      "signal": {
+        "role": "success",
+        "displayName": "成功绿",
+        "canonical": "#047857",
+        "tonalRamp": [
+          "oklch(25% 0.05 165)",
+          "oklch(33% 0.065 165)",
+          "oklch(41% 0.08 165)",
+          "oklch(50% 0.09 165)",
+          "oklch(60% 0.085 165)",
+          "oklch(71% 0.07 165)",
+          "oklch(83% 0.05 165)",
+          "oklch(93% 0.025 165)"
+        ]
+      },
+      "signal-tint": {
+        "role": "success",
+        "displayName": "绿浅底",
+        "canonical": "#e7f6ef",
+        "tonalRamp": [
+          "oklch(25% 0.05 165)",
+          "oklch(33% 0.065 165)",
+          "oklch(41% 0.08 165)",
+          "oklch(50% 0.09 165)",
+          "oklch(60% 0.085 165)",
+          "oklch(71% 0.07 165)",
+          "oklch(83% 0.05 165)",
+          "oklch(93% 0.025 165)"
+        ]
+      },
+      "c-blue-bg": {
+        "role": "label-blue",
+        "displayName": "标签蓝浅底",
+        "canonical": "#eaf3ff",
+        "tonalRamp": [
+          "oklch(25% 0.09 262)",
+          "oklch(33% 0.11 262)",
+          "oklch(42% 0.13 262)",
+          "oklch(52% 0.15 262)",
+          "oklch(62% 0.15 262)",
+          "oklch(72% 0.12 262)",
+          "oklch(84% 0.08 262)",
+          "oklch(94% 0.04 262)"
+        ]
+      },
+      "c-blue-text": {
+        "role": "label-blue",
+        "displayName": "标签蓝深字",
+        "canonical": "#0071e3",
+        "tonalRamp": [
+          "oklch(25% 0.09 240)",
+          "oklch(33% 0.11 240)",
+          "oklch(42% 0.13 240)",
+          "oklch(52% 0.15 240)",
+          "oklch(62% 0.15 240)",
+          "oklch(72% 0.12 240)",
+          "oklch(84% 0.08 240)",
+          "oklch(94% 0.04 240)"
+        ]
+      },
+      "c-teal-bg": {
+        "role": "label-teal",
+        "displayName": "标签青浅底",
+        "canonical": "#e7f5f2",
+        "tonalRamp": [
+          "oklch(25% 0.045 180)",
+          "oklch(33% 0.06 180)",
+          "oklch(41% 0.07 180)",
+          "oklch(50% 0.08 180)",
+          "oklch(60% 0.075 180)",
+          "oklch(71% 0.06 180)",
+          "oklch(83% 0.04 180)",
+          "oklch(93% 0.02 180)"
+        ]
+      },
+      "c-teal-text": {
+        "role": "label-teal",
+        "displayName": "标签青深字",
+        "canonical": "#0e7c6b",
+        "tonalRamp": [
+          "oklch(25% 0.045 180)",
+          "oklch(33% 0.06 180)",
+          "oklch(41% 0.07 180)",
+          "oklch(50% 0.08 180)",
+          "oklch(60% 0.075 180)",
+          "oklch(71% 0.06 180)",
+          "oklch(83% 0.04 180)",
+          "oklch(93% 0.02 180)"
+        ]
+      },
+      "c-violet-bg": {
+        "role": "label-violet",
+        "displayName": "标签紫浅底",
+        "canonical": "#f0edfb",
+        "tonalRamp": [
+          "oklch(25% 0.06 290)",
+          "oklch(33% 0.08 290)",
+          "oklch(42% 0.1 290)",
+          "oklch(52% 0.11 290)",
+          "oklch(62% 0.1 290)",
+          "oklch(73% 0.08 290)",
+          "oklch(85% 0.05 290)",
+          "oklch(94% 0.02 290)"
+        ]
+      },
+      "c-violet-text": {
+        "role": "label-violet",
+        "displayName": "标签紫深字",
+        "canonical": "#6350b8",
+        "tonalRamp": [
+          "oklch(25% 0.06 290)",
+          "oklch(33% 0.08 290)",
+          "oklch(42% 0.1 290)",
+          "oklch(52% 0.11 290)",
+          "oklch(62% 0.1 290)",
+          "oklch(73% 0.08 290)",
+          "oklch(85% 0.05 290)",
+          "oklch(94% 0.02 290)"
+        ]
+      },
+      "c-amber-bg": {
+        "role": "label-amber",
+        "displayName": "标签琥珀浅底（最热信号）",
+        "canonical": "#fcf3e3",
+        "tonalRamp": [
+          "oklch(28% 0.06 55)",
+          "oklch(37% 0.08 58)",
+          "oklch(46% 0.1 60)",
+          "oklch(56% 0.11 62)",
+          "oklch(66% 0.1 66)",
+          "oklch(76% 0.08 70)",
+          "oklch(86% 0.055 75)",
+          "oklch(94% 0.03 80)"
+        ]
+      },
+      "c-amber-text": {
+        "role": "label-amber",
+        "displayName": "标签琥珀深字",
+        "canonical": "#9a6a1d",
+        "tonalRamp": [
+          "oklch(24% 0.05 70)",
+          "oklch(32% 0.06 70)",
+          "oklch(40% 0.075 72)",
+          "oklch(49% 0.08 74)",
+          "oklch(59% 0.075 78)",
+          "oklch(70% 0.06 82)",
+          "oklch(82% 0.045 86)",
+          "oklch(92% 0.025 90)"
+        ]
+      },
+      "c-green-bg": {
+        "role": "label-green",
+        "displayName": "标签绿浅底",
+        "canonical": "#e7f6ef",
+        "tonalRamp": [
+          "oklch(25% 0.05 165)",
+          "oklch(33% 0.065 165)",
+          "oklch(41% 0.08 165)",
+          "oklch(50% 0.09 165)",
+          "oklch(60% 0.085 165)",
+          "oklch(71% 0.07 165)",
+          "oklch(83% 0.05 165)",
+          "oklch(93% 0.025 165)"
+        ]
+      },
+      "c-green-text": {
+        "role": "label-green",
+        "displayName": "标签绿深字",
+        "canonical": "#059669",
+        "tonalRamp": [
+          "oklch(25% 0.05 165)",
+          "oklch(33% 0.065 165)",
+          "oklch(41% 0.08 165)",
+          "oklch(50% 0.09 165)",
+          "oklch(60% 0.085 165)",
+          "oklch(71% 0.07 165)",
+          "oklch(83% 0.05 165)",
+          "oklch(93% 0.025 165)"
+        ]
+      },
+      "c-gray-bg": {
+        "role": "label-gray",
+        "displayName": "标签灰浅底",
+        "canonical": "#f5f5f7",
+        "tonalRamp": [
+          "oklch(16% 0.01 250)",
+          "oklch(26% 0.012 250)",
+          "oklch(38% 0.012 250)",
+          "oklch(50% 0.012 250)",
+          "oklch(62% 0.01 250)",
+          "oklch(74% 0.008 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(96% 0.003 250)"
+        ]
+      },
+      "c-gray-text": {
+        "role": "label-gray",
+        "displayName": "标签灰深字",
+        "canonical": "#6b7280",
+        "tonalRamp": [
+          "oklch(16% 0.01 250)",
+          "oklch(26% 0.012 250)",
+          "oklch(38% 0.012 250)",
+          "oklch(50% 0.012 250)",
+          "oklch(62% 0.01 250)",
+          "oklch(74% 0.008 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(96% 0.003 250)"
+        ]
+      },
+      "c-red-bg": {
+        "role": "label-red",
+        "displayName": "标签红浅底（禁忌）",
+        "canonical": "#fdeeee",
+        "tonalRamp": [
+          "oklch(26% 0.08 20)",
+          "oklch(34% 0.1 20)",
+          "oklch(43% 0.12 20)",
+          "oklch(53% 0.14 20)",
+          "oklch(63% 0.13 22)",
+          "oklch(74% 0.1 24)",
+          "oklch(85% 0.06 26)",
+          "oklch(94% 0.03 28)"
+        ]
+      },
+      "c-red-text": {
+        "role": "label-red",
+        "displayName": "标签红深字",
+        "canonical": "#c93a3e",
+        "tonalRamp": [
+          "oklch(26% 0.08 20)",
+          "oklch(34% 0.1 20)",
+          "oklch(43% 0.12 20)",
+          "oklch(53% 0.14 20)",
+          "oklch(63% 0.13 22)",
+          "oklch(74% 0.1 24)",
+          "oklch(85% 0.06 26)",
+          "oklch(94% 0.03 28)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "结论 Headline",
+        "purpose": "主轴结论一句话，全页唯一 20px，一屏最多一个（20px/700/1.35/-0.2px）。"
+      },
+      "body": {
+        "displayName": "话术正文",
+        "purpose": "全页最大的可读正文，销售逐字念给客户的内容（15px/500/1.72）。"
+      },
+      "title": {
+        "displayName": "名称 Title",
+        "purpose": "客户名（15px/600）、货源行名（13px/600）、菜单项名（13.5px/600）、tab（13px/500）。"
+      },
+      "subhead": {
+        "displayName": "详情 Subhead",
+        "purpose": "判断详情与正文基准；body 元素 14px/1.5，判断详情 14px/1.65。"
+      },
+      "label": {
+        "displayName": "Meta Label",
+        "purpose": "section label（11px/600，字距 1.2px）、meta/依据 chip（11-12px）、行程读数（11.5px tabular-nums）。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 1px 3px rgba(17, 24, 39, 0.06)",
+        "purpose": "一切卡壳的标配轻影（--shadow-card），与 1px #E5E7EB 边框成对出现。"
+      },
+      {
+        "name": "overlay",
+        "value": "0 2px 6px rgba(0, 0, 0, 0.06), 0 14px 34px -8px rgba(0, 0, 0, 0.26)",
+        "purpose": "档位下拉菜单专属，全页唯一重影，标记浮层离开纸面。"
+      },
+      {
+        "name": "row-divider",
+        "value": "inset 0 1px 0 #e5e7eb",
+        "purpose": "货源行之间的内阴影式分隔线，行间不画实体线。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "press-tint",
+        "value": "background-color 140ms ease",
+        "purpose": "可点件按压/悬停的底色过渡（实心蓝加深、灰底浮起、文字钮浮灰）。"
+      },
+      {
+        "name": "press-scale",
+        "value": "transform 100ms ease（0.97 实心钮 / 0.96 mini / 0.995 记录头）",
+        "purpose": "实心与灰底按钮的按压缩放反馈。"
+      },
+      {
+        "name": "chevron-rotate",
+        "value": "transform 160ms ease（0°→90°）",
+        "purpose": "展开/收起的 chevron 旋转（依据行、别的客户、记录头、档位下拉）。"
+      },
+      {
+        "name": "caret-blink",
+        "value": "cx-blink 0.9s steps(2, start) infinite",
+        "purpose": "话术流式生成态的 2×13px 蓝色光标闪烁。"
+      },
+      {
+        "name": "streaming-dim",
+        "value": "background var(--primary-weak) → var(--bg)",
+        "purpose": "话术面板生成中退灰，完成即回浅蓝实体。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "卡壳",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "一切容器的默认壳：白底、1px 边框、轻影、10px 圆角、12px 内边距。",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-label\">现在</div><div class=\"ds-card-body\">白 canvas 上的白卡，靠 1px 边框 + 轻影浮起，不用灰底衬托。</div></section>",
+      "css": ".ds-card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; box-shadow: 0 1px 3px rgba(17, 24, 39, 0.06); padding: 12px; } .ds-card-label { font-size: 11px; font-weight: 600; letter-spacing: 1.2px; color: #6b7280; margin-bottom: 8px; } .ds-card-body { font-size: 14px; line-height: 1.65; color: #374151; }"
+    },
+    {
+      "name": "主按钮（主轴）",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "44px 通栏实心蓝主操作；按压/桌面 hover 加深至 #1d4ed8；禁用 opacity 0.55。",
+      "html": "<button class=\"ds-btn-primary\">生成话术</button>",
+      "css": ".ds-btn-primary { flex: 1; width: 100%; height: 44px; border: none; border-radius: 8px; background: #2563eb; color: #ffffff; font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer; transition: background-color 140ms ease; } .ds-btn-primary:hover { background: #1d4ed8; } .ds-btn-primary:active { background: #1d4ed8; } .ds-btn-primary:disabled { opacity: 0.55; } .ds-btn-primary:focus-visible { outline: 2px solid rgba(37, 99, 235, 0.3); outline-offset: 2px; }"
+    },
+    {
+      "name": "话术面板 + 发出去",
+      "kind": "custom",
+      "refersTo": "payload",
+      "description": "浅蓝内嵌面板是页面上唯一有实体的产出物；「发出去」是 34px/9px 圆角实心蓝，按压缩放 0.97。",
+      "html": "<div class=\"ds-payload\"><div class=\"ds-payload-head\"><span class=\"ds-kind-accent\">话术</span><span class=\"ds-payload-meta\">稳住</span></div><p class=\"ds-payload-body\">理解的，医学类结论我不能随便给。官方成分检测报告我发您，要不要先看这一份？</p><div class=\"ds-payload-acts\"><button class=\"ds-send\">发出去</button><button class=\"ds-text-btn\">复制</button><button class=\"ds-text-btn\">不用</button></div></div>",
+      "css": ".ds-payload { margin-top: 8px; padding: 10px 12px 9px; border-radius: 8px; background: #eff6ff; } .ds-payload-head { display: flex; align-items: center; gap: 6px; } .ds-kind-accent { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; background: #eff6ff; color: #2563eb; } .ds-payload-meta { font-size: 11px; color: #6b7280; } .ds-payload-body { margin: 5px 0 0; font-size: 15px; font-weight: 500; line-height: 1.72; color: #111827; } .ds-payload-acts { display: flex; align-items: center; gap: 6px; margin-top: 10px; } .ds-send { height: 34px; padding: 0 18px; margin-right: 6px; border: none; border-radius: 9px; background: #2563eb; color: #ffffff; font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; transition: background-color 140ms ease, transform 100ms ease; } .ds-send:active { background: #1d4ed8; transform: scale(0.97); } .ds-send:disabled { opacity: 0.55; } .ds-text-btn { font-size: 12px; color: #6b7280; padding: 8px 7px; border: none; background: none; border-radius: 7px; font-family: inherit; cursor: pointer; position: relative; transition: color 140ms ease, background-color 140ms ease; } .ds-text-btn::after { content: ''; position: absolute; inset: -6px; } .ds-text-btn:active { background: rgba(0, 0, 0, 0.05); }"
+    },
+    {
+      "name": "双 Tab",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "跟进｜推荐：选中=墨字+2px 蓝下划线压在 1px 通栏线上，无填充无胶囊。",
+      "html": "<nav class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-on\" role=\"tab\" aria-selected=\"true\">跟进</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">推荐</button></nav>",
+      "css": ".ds-tabs { display: flex; gap: 22px; padding: 0 4px; border-bottom: 1px solid #e5e7eb; } .ds-tab { appearance: none; background: none; border: none; padding: 6px 2px 8px; font-size: 13px; font-weight: 500; font-family: inherit; color: #6b7280; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color 140ms ease; } .ds-tab-on { color: #111827; border-bottom-color: #2563eb; }"
+    },
+    {
+      "name": "依据 chip（含 taboo）",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "11px 白底细边 pill，一行溢出右缘渐隐；taboo 换红浅底、边框透明。",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-key\">依据</span><span class=\"ds-chip\">待跟进</span><span class=\"ds-chip ds-chip-taboo\">过敏原</span><span class=\"ds-chip\">上次买的「玻尿酸面膜」</span></div>",
+      "css": ".ds-chips { display: flex; align-items: center; gap: 5px; } .ds-key { font-size: 11px; color: #6b7280; flex-shrink: 0; } .ds-chip { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #ffffff; border: 1px solid #e5e7eb; color: #374151; white-space: nowrap; max-width: 112px; overflow: hidden; mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); } .ds-chip-taboo { background: #fdeeee; border-color: transparent; color: #c93a3e; mask-image: none; }"
+    },
+    {
+      "name": "意向徽章 + 状态灯",
+      "kind": "chip",
+      "refersTo": "intent-badge",
+      "description": "pill 徽章与 5px 圆点状态灯：红=禁忌/转人工，橙点=告警；只在有风险时出现。",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-intent ds-intent-amber\">高意向</span><span class=\"ds-lamp ds-lamp-red\"><i></i>转人工待接管</span><span class=\"ds-lamp ds-lamp-amber\"><i></i>复购到期</span></div>",
+      "css": ".ds-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .ds-intent { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; flex-shrink: 0; } .ds-intent-amber { background: #fcf3e3; color: #9a6a1d; } .ds-lamp { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 2px 8px; border-radius: 999px; max-width: 132px; overflow: hidden; white-space: nowrap; } .ds-lamp i { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; } .ds-lamp-red { background: #fdeeee; color: #c93a3e; } .ds-lamp-red i { background: #e5484d; } .ds-lamp-amber { background: rgba(232, 147, 92, 0.1); color: #9a6a1d; } .ds-lamp-amber i { background: #e8935c; }"
+    },
+    {
+      "name": "小按钮 / 文字按钮",
+      "kind": "button",
+      "refersTo": "button-mini",
+      "description": "灰底 mini 与纯文字按钮；两者都带 ::after inset -6px 热区外扩。",
+      "html": "<div class=\"ds-minis\"><button class=\"ds-mini\">完成接待</button><button class=\"ds-mini-primary\">重算读数</button><button class=\"ds-mini-plain\">忽略</button></div>",
+      "css": ".ds-minis { display: flex; gap: 8px; justify-content: flex-end; } .ds-mini, .ds-mini-primary, .ds-mini-plain { position: relative; font-size: 12px; font-family: inherit; padding: 7px 12px; border: none; border-radius: 8px; cursor: pointer; transition: background-color 140ms ease, transform 100ms ease; } .ds-mini, .ds-mini-primary, .ds-mini-plain { } .ds-mini::after, .ds-mini-primary::after, .ds-mini-plain::after { content: ''; position: absolute; inset: -6px; } .ds-mini { background: #f3f4f6; color: #374151; } .ds-mini-primary { background: #2563eb; color: #ffffff; font-weight: 500; } .ds-mini-primary:hover { background: #1d4ed8; } .ds-mini-plain { background: transparent; color: #6b7280; padding-left: 6px; padding-right: 6px; } .ds-mini:active, .ds-mini-primary:active, .ds-mini-plain:active { transform: scale(0.96); }"
+    },
+    {
+      "name": "档位下拉",
+      "kind": "custom",
+      "refersTo": "button-ghost",
+      "description": "216px 白卡浮层：细边 + 全页唯一重影；推荐档带 9.5px 实心蓝 ★ 角标，选中项浅蓝底。",
+      "html": "<div class=\"ds-menu\"><button class=\"ds-menu-item ds-menu-on\"><span class=\"ds-menu-name\">稳住 <span class=\"ds-star\">★</span></span><span class=\"ds-menu-hint\">先接住情绪，不急着推</span></button><button class=\"ds-menu-item\"><span class=\"ds-menu-name\">厘清</span><span class=\"ds-menu-hint\">先把需求问清楚</span></button></div>",
+      "css": ".ds-menu { width: 216px; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06), 0 14px 34px -8px rgba(0, 0, 0, 0.26); padding: 4px; } .ds-menu-item { display: block; width: 100%; text-align: left; border: none; background: none; padding: 8px 10px; border-radius: 8px; font-family: inherit; cursor: pointer; } .ds-menu-on { background: #eff6ff; } .ds-menu-name { display: flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 600; color: #111827; } .ds-star { font-size: 9.5px; font-weight: 600; line-height: 1; padding: 2px 5px; border-radius: 999px; background: #2563eb; color: #ffffff; } .ds-menu-hint { display: block; font-size: 11px; color: #6b7280; margin-top: 1px; }"
+    },
+    {
+      "name": "货源行",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "两行栅格：10px 类型角标 + 13px/600 行名 + tabular 价格 + 行尾蓝色文字动作，第二行理由跨满。",
+      "html": "<div class=\"ds-rowwrap\"><div class=\"ds-row\"><span class=\"ds-kind\">商品</span><span class=\"ds-row-name\">山椒素修护精华 30ml</span><span class=\"ds-row-right\">¥399</span><button class=\"ds-act\">发卡</button></div><div class=\"ds-row-why\">偏好精华，回购正当时</div></div>",
+      "css": ".ds-rowwrap { padding: 9px 0 8px; } .ds-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: baseline; column-gap: 7px; } .ds-row + .ds-row { box-shadow: inset 0 1px 0 #e5e7eb; } .ds-kind { font-size: 10px; font-weight: 600; color: #6b7280; background: #f3f4f6; border-radius: 4px; padding: 1px 5px; } .ds-row-name { font-size: 13px; font-weight: 600; color: #111827; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-row-right { font-size: 12px; color: #6b7280; font-variant-numeric: tabular-nums; } .ds-act { position: relative; border: none; background: none; font-size: 12.5px; font-weight: 500; color: #2563eb; padding: 5px 4px 5px 8px; border-radius: 6px; font-family: inherit; cursor: pointer; transition: background-color 140ms ease; } .ds-act::after { content: ''; position: absolute; inset: -6px; } .ds-act:active { background: #eff6ff; } .ds-row-why { margin-top: 3px; font-size: 11.5px; line-height: 1.5; color: #6b7280; }"
+    },
+    {
+      "name": "回执行",
+      "kind": "custom",
+      "refersTo": "status-receipt",
+      "description": "统一状态通道：成功绿 / 失败红同通道不同色，成功文案指向企微客户端内的人工确认。",
+      "html": "<div class=\"ds-receipts\"><div class=\"ds-status\">已递出，请在企微客户端内确认</div><div class=\"ds-status ds-status-error\">发送失败：SDK 未授权</div></div>",
+      "css": ".ds-receipts { display: flex; flex-direction: column; gap: 4px; } .ds-status { padding: 2px 0 8px; font-size: 12px; color: #047857; } .ds-status-error { color: #c93a3e; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "干净的驾驶舱",
+    "overview": "这是企微聊天工具栏里的 480px webview 工作台：销售边聊边用，界面唯一的任务是把判断和话术最快递到手上。视觉方向为 canon（类目标准）——工艺基线与企业微信/微信同气质（生态原生质感）：白 canvas + 白卡、1px 细边框加轻影、标准控件、系统字体栈。拒绝装饰性世界皮肤与营销化排版——节奏与字号阶梯本身就是工艺，品类惯例全保真执行，不夹带私货。颜色的纪律就是这套系统的骨架：蓝只给可点与强调，红只给禁忌与风险，绿只给成功，橙只给告警。色彩即语义，语义即色彩；蓝色永不装饰，红色永不含糊。层次不靠灰底堆叠（旧版灰底白卡已废除），靠边框、轻影与字重阶梯：结论 20px 墨字站住主轴，话术正文 15px 是全页最大的可读正文，meta 退到 11-12px 灰字，数字一律等宽排印。",
+    "keyCharacteristics": [
+      "白 canvas + 白卡（1px #E5E7EB 边框 + 0 1px 3px rgba(17,24,39,.06) 轻影），无灰底分层",
+      "蓝 #2563EB = 可点/激活/强调的专用色；实心蓝全页稀缺，转人工态收敛为一屏一个",
+      "ink 三级灰：#111827 / #374151 / #6B7280；数字一律 tabular-nums",
+      "字号阶梯即层级：20 结论 → 15 话术 → 14 正文 → 13 行名 → 11-12 meta",
+      "标签一律「低饱和浅底 + 深字」色板（--c-* 七色族），禁止内联硬编码色",
+      "小按钮热区外扩 +6px（::after inset），视觉尺寸不变",
+      "P1 红线铸进界面：全部发送经 ww.sendChatMessage 由销售在企微客户端逐条人工确认"
+    ],
+    "rules": [
+      {
+        "name": "蓝语 Rule",
+        "body": "蓝 #2563EB 只给「可点/激活/强调」：主按钮、选中 tab、链接、文字动作、生成态光标。蓝色出现在哪里，哪里就可以点；不可点的东西永不使用蓝色（含浅蓝底 --primary-weak 只配可点选中态与话术实体）。--brand-light (#4b83f0) 在 :root 声明但当前零引用——渐变亮端的历史遗留，别在新代码里启用它。",
+        "section": "colors"
+      },
+      {
+        "name": "语义三色 Rule",
+        "body": "红=禁忌/风险/错误，绿=成功/已完成，橙=告警/最热信号。三色只做信号，永不装饰、永不扩大用途；红尤其只出现在销售必须停下看一眼的地方。",
+        "section": "colors"
+      },
+      {
+        "name": "浅底深字 Rule",
+        "body": "一切 pill 徽章与标签用「低饱和浅底 + 深字」成对取色（--c-* 色板或语义 weak/text 对），禁止内联硬编码色、禁止高饱和实底小色块。",
+        "section": "colors"
+      },
+      {
+        "name": "排印纪律 Rule",
+        "body": "数字一律 tabular-nums（行程三数、价格、时间线日期）；层级靠字重与字号阶梯（20→15→14→13→11/12），不靠换字体、不靠颜色数量、不加装饰性排版。meta 主动退灰（#6b7280）退小（11-12px），把画面让给结论与话术。",
+        "section": "typography"
+      },
+      {
+        "name": "边框优先 Rule",
+        "body": "分层永远先加 1px 边框、再考虑轻影；重影只配浮层。卡不再用灰底衬托（旧版灰底白卡已废除），白 canvas 上白卡自己站住。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do 蓝色即语义：蓝出现在哪里哪里就可点；新交互态（选中/链接/生成中）从 #2563EB / #1d4ed8 / #eff6ff 三件套取色",
+      "Do 标签从 --c-* 浅底深字色板取成对颜色，语义色（红绿橙）只做信号",
+      "Do 数字一律 tabular-nums；行程读数、价格、时间线日期三处是范本",
+      "Do 小按钮继承 ::after inset: -6px 热区外扩；新小控件不带热区的算没写完",
+      "Do 回执走统一状态行（绿成功/红失败），成功文案必须指向企微客户端内的人工确认",
+      "Do 层次先加 1px #E5E7EB 边框再考虑轻影；卡影固定 --shadow-card 不加码"
+    ],
+    "donts": [
+      "Don't 引入任何自动/批量发送路径——P1 红线：全部发送经 ww.sendChatMessage 由销售在企微客户端逐条人工确认，界面不得出现绕过逐条确认的入口或暗示（页脚常驻「发送经企微客户端逐条人工确认」）",
+      "Don't 蓝色作装饰——非可点/非强调的位置（标题、背景、插图、分割线）不出现 #2563EB",
+      "Don't 内联硬编码色值——一切颜色走 :root token 或 --c-* 色板",
+      "Don't 用灰底白卡区分层次（canon 已废除），也别给卡加第二档阴影",
+      "Don't 为次级动作造第二个实心方块——次动作用文字按钮/行尾词，转人工态一屏只留一个实心蓝",
+      "Don't 引入自定义字体或装饰性排版（大写 kicker、斜体强调、字距拉伸）——canon 的工艺在字号阶梯与留白里"
+    ]
+  }
+}
