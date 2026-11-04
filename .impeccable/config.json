@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [".impeccable/mocks/decision/"],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "iconfont",
+        "createdAt": "2026-11-03T14:26:46.196Z",
+        "reason": "图标系统字体（iconfont @font-face），DESIGN.md 排印节已声明 iconfont 承担图标语义，非文字排印"
+      }
+    ]
+  }
+}
