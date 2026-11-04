@@ -1,31 +1,33 @@
 /* ============================================================
-   如故 Remo Copilot · 企微侧边栏全局样式（v2「安静的白，克制的蓝」）
-   设计语言对齐 landing（apps/landing tailwind.config.js）：
-   - 蓝 #0071E3 只给「可点/激活/意向」，红只给禁忌与转人工，绿只给成功
-   - 容器：页面底 #F5F5F7（--bg）+ 纯白卡（.card/.section）+ 卡内灰底分区
+   如故 Remo Copilot · 企微侧边栏全局样式（v4「类目标准」）
+   canon 方向（2026-11-04 decision page 锁定）：干净的白底工作台，
+   工艺基线与企业微信/微信同气质：
+   - 页面底纯白（--canvas），卡片靠 1px 细边框 + 轻影区分（不再灰底白卡）
+   - 蓝 #2563EB 只给「可点/激活/意向」，红只给禁忌与转人工，绿只给成功
+   - ink 三级灰：#111827 / #374151 / #6B7280；数字一律 tabular-nums
    - 层次靠字重与留白：话术正文 15px 全页最大，meta 退到 11-12px
    - 标签一律「低饱和浅底 + 深字」色板（--c-*），禁止内联硬编码色
    ============================================================ */
 
 :root {
-  /* 品牌色（对齐 landing accent #0071E3；渐变两端同系，视觉≈纯蓝） */
-  --brand-light: #3b9bff;
-  --brand-dark: #0071e3;
-  --brand-grad: linear-gradient(135deg, #0077ed, #0071e3);
+  /* 品牌色（canon accent #2563EB；渐变两端同系，视觉≈纯蓝） */
+  --brand-light: #4b83f0;
+  --brand-dark: #2563eb;
 
   /* 主交互色：链接 / 主按钮 / Tab 激活 / 强调 */
   --primary: var(--brand-dark);
-  --primary-strong: #005bb8;
-  --primary-weak: #eaf3ff; /* accent-tint */
-  --primary-line: rgba(0, 113, 227, 0.28);
+  --primary-strong: #1d4ed8;
+  --primary-weak: #eff6ff; /* accent-tint */
+  --primary-line: rgba(37, 99, 235, 0.3);
 
-  /* 中性灰阶（唯一一套）：canvas / canvas-deep / ink / ink-muted */
-  --bg: #f5f5f7;
+  /* 中性灰阶（唯一一套）：canvas=页面底 / bg=卡内分区底 / ink 三级 */
+  --canvas: #ffffff;
+  --bg: #f3f4f6;
   --card: #ffffff;
-  --text: #1d1d1f;
-  --ink-soft: #424245;
-  --text-sub: #86868b;
-  --border: rgba(0, 0, 0, 0.08);
+  --text: #111827;
+  --ink-soft: #374151;
+  --text-sub: #6b7280;
+  --border: #e5e7eb;
 
   /* 语义色（各只保留一个）：红=警示，橙仅存物料页警告条 */
   --danger: #e5484d;
@@ -34,7 +36,7 @@
   --accent-weak: rgba(232, 147, 92, 0.1);
   --accent-line: rgba(232, 147, 92, 0.45);
   --accent-text: #9a6a1d;
-  --signal: #059669; /* 仅成功/已完成 */
+  --signal: #047857; /* 仅成功/已完成（白底对比度 ≥4.5:1） */
   --signal-tint: #e7f6ef;
 
   /* 低饱和标签色板：浅底 + 深字，同一饱和度规则 */
@@ -53,12 +55,12 @@
   --c-red-bg: #fdeeee;
   --c-red-text: #c93a3e;
 
-  /* 布局 token：屏幕左右唯一边距 / 卡片间距 / 圆角（卡 14 / 元素 10） */
+  /* 布局 token：屏幕左右唯一边距 / 卡片间距 / 圆角（卡 10 / 元素 8） */
   --pad-x: 12px;
   --gap: 10px;
-  --radius: 14px;
-  --radius-sm: 10px;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -8px rgba(0, 0, 0, 0.08);
+  --radius: 10px;
+  --radius-sm: 8px;
+  --shadow-card: 0 1px 3px rgba(17, 24, 39, 0.06);
 }
 
 * {
@@ -69,7 +71,7 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif;
-  background: var(--bg);
+  background: var(--canvas);
   color: var(--text);
   font-size: 14px;
   line-height: 1.5;
@@ -320,7 +322,7 @@ textarea:focus-visible {
   height: 5px;
   border-radius: 50%;
   background: var(--text-sub);
-  animation: sk-bounce 1.2s infinite ease-in-out;
+  animation: sk-pulse 1.2s infinite ease-in-out;
 }
 .sk-dots i:nth-child(2) {
   animation-delay: 0.15s;
@@ -328,7 +330,7 @@ textarea:focus-visible {
 .sk-dots i:nth-child(3) {
   animation-delay: 0.3s;
 }
-@keyframes sk-bounce {
+@keyframes sk-pulse {
   0%,
   80%,
   100% {
@@ -512,9 +514,6 @@ textarea:focus-visible {
 
 /* ── 客户记忆卡（组级折叠：禁忌默认展开） ───────────── */
 
-.memory-card {
-  border-left: 3px solid var(--primary-weak);
-}
 .mem-group {
   margin-bottom: 2px;
 }
@@ -603,8 +602,8 @@ textarea:focus-visible {
 }
 .memory-review-btn {
   border: none;
-  background: var(--accent);
-  color: #fff;
+  background: var(--c-amber-bg);
+  color: var(--c-amber-text);
   font-size: 11px;
   border-radius: 4px;
   padding: 2px 6px;
@@ -1044,13 +1043,17 @@ textarea:focus-visible {
 button.tag,
 button.mini,
 .btn-mini,
-.memory-review-btn {
+.memory-review-btn,
+.cx-act,
+.cx-text-btn {
   position: relative;
 }
 button.tag::after,
 button.mini::after,
 .btn-mini::after,
-.memory-review-btn::after {
+.memory-review-btn::after,
+.cx-act::after,
+.cx-text-btn::after {
   content: '';
   position: absolute;
   inset: -6px;
@@ -1159,6 +1162,31 @@ button.mini::after,
   padding-right: 8px;
 }
 
+/* ── 主面板双 Tab：跟进｜推荐（canon：选中=墨字+蓝下划线，无填充） ── */
+.cx-tabs {
+  display: flex;
+  gap: 22px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border);
+}
+.cx-tab {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 6px 2px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-sub);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color 0.14s ease;
+}
+.cx-tab.on {
+  color: var(--text);
+  border-bottom-color: var(--brand-dark);
+}
+
 /* ── 别的客户：一行提示（跨客户待办与「这个人的下一步」无关） ── */
 .cx-others {
   border-bottom: 1px solid var(--border);
@@ -1250,11 +1278,43 @@ button.mini::after,
   gap: 8px;
 }
 
-/* ── 身份条：谁 + 多重要，两行封顶 ── */
+/* ── 身份条：谁 + 多重要，两行封顶（与主轴/递过去/记下了同卡壳） ── */
+.cx-identity {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 10px 12px;
+}
 .cx-identity-row {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* 意向徽章：低饱和浅底深字，热度阶梯 CLOSING > HIGH > MEDIUM > LOW */
+.intent-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.intent-CLOSING {
+  background: var(--c-amber-bg);
+  color: var(--c-amber-text);
+}
+.intent-HIGH {
+  background: var(--c-blue-bg);
+  color: var(--c-blue-text);
+}
+.intent-MEDIUM {
+  background: var(--bg);
+  color: var(--ink-soft);
+}
+.intent-LOW,
+.intent-UNKNOWN {
+  background: transparent;
+  color: var(--text-sub);
 }
 .cx-avatar {
   width: 28px;
@@ -1338,6 +1398,7 @@ button.mini::after,
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
   padding: 12px 12px 14px;
 }
 
@@ -1650,11 +1711,21 @@ button.mini::after,
   color: var(--c-red-text);
 }
 
+/* ── 推荐 Tab：货源层（商品/券/搜索）——「挑」的那一半，与递过去同卡壳 ── */
+.cx-recommend {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  padding: 12px 12px 6px;
+}
+
 /* ── 递过去：两层，产出物在上、货源在下 ── */
 .cx-deliver {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
   padding: 12px 12px 6px;
 }
 .cx-kind {
@@ -1700,7 +1771,7 @@ button.mini::after,
 .cx-payload-acts {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   margin-top: 10px;
 }
 /* 整页唯一的实心按钮 */
@@ -1796,7 +1867,7 @@ button.mini::after,
   margin-top: 3px;
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--primary);
+  color: var(--text-sub);
 }
 
 /* 搜索 = 再加一件，放最末 */
@@ -1816,7 +1887,6 @@ button.mini::after,
   color: var(--text-sub);
 }
 .cx-add:focus {
-  outline: none;
   border-top-color: var(--primary-line);
 }
 .cx-empty {
@@ -1828,6 +1898,9 @@ button.mini::after,
   padding: 2px 0 8px;
   font-size: 12px;
   color: var(--signal);
+}
+.cx-status.error {
+  color: var(--c-red-text);
 }
 
 /* 小按钮：只用于结论区/别的客户/记录区，队列里不用它 */
@@ -1873,6 +1946,7 @@ button.mini::after,
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
   text-align: left;
 }
 .cx-record-meta {
@@ -1900,6 +1974,7 @@ button.mini::after,
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
 }
 .cx-record-profile {
   font-size: 12.5px;

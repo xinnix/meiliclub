@@ -10,6 +10,7 @@ import IdentityBar from '../components/cockpit/IdentityBar';
 import OthersStrip from '../components/cockpit/OthersStrip';
 import NowSection from '../components/cockpit/NowSection';
 import DeliverSection, { type TextPayload } from '../components/cockpit/DeliverSection';
+import RecommendSection from '../components/cockpit/RecommendSection';
 import RecordSection from '../components/cockpit/RecordSection';
 
 export { INTENT_LABEL } from '../lib/labels';
@@ -103,11 +104,16 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
   const [tasks, setTasks] = useState<CopilotTaskBrief[]>([]);
   const [gearOverride, setGearOverride] = useState<Gear | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatusState] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [tab, setTab] = useState<'follow' | 'recommend'>('follow');
   const recordRef = useRef<HTMLDivElement>(null);
 
   const stream = useCopilotStream(token);
+
+  /** 回执通道：第二参 error=true 走红色（失败与成功同通道、不同语义色） */
+  const setStatus = (text: string | null, error?: boolean) =>
+    setStatusState(text === null ? null : { text, error });
 
   // 2. 聊天工具栏内定位当前客户
   useEffect(() => {
@@ -120,14 +126,19 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       .catch((e) => setError(e.message));
   }, [wx.ready, wx]);
 
-  // 3. 拉取客户画像
-  const refreshProfile = () => {
+  // 3. 拉取客户画像；silent=粘贴入库后的静默刷新（不闪骨架屏，成功有回执）
+  const refreshProfile = (opts?: { silent?: boolean }) => {
     if (!externalUserId) return;
-    setLoading(true);
+    if (!opts?.silent) setLoading(true);
     fetchProfile(token, externalUserId)
-      .then(setProfile)
+      .then((p) => {
+        setProfile(p);
+        if (opts?.silent) setStatus('已记下这段对话，画像已更新');
+      })
       .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!opts?.silent) setLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -240,7 +251,7 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
         refreshTasks();
       }
     } catch (e: any) {
-      setStatus(`发送失败：${e.message}`);
+      setStatus(`发送失败：${e.message}`, true);
     } finally {
       setBusy(null);
     }
@@ -261,7 +272,7 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
         contentSnapshot: content,
       }).catch(() => {});
     } catch {
-      setStatus('复制失败，请手动选择文本');
+      setStatus('复制失败，请手动选择文本', true);
     }
   };
 
@@ -317,7 +328,7 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       await completeTask(token, currentTask.id, action);
       refreshTasks();
     } catch (e: any) {
-      setStatus(`操作失败：${e.message}`);
+      setStatus(`操作失败：${e.message}`, true);
     } finally {
       setBusy(null);
     }
@@ -328,73 +339,103 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       await completeTask(token, id, 'dismissed');
       refreshTasks();
     } catch (e: any) {
-      setStatus(`操作失败：${e.message}`);
+      setStatus(`操作失败：${e.message}`, true);
     }
   };
 
   return (
     <div className="panel cx">
-      <OthersStrip tasks={otherTasks} token={token} onDismiss={(id) => void dismissOther(id)} />
+      <nav className="cx-tabs" role="tablist" aria-label="主面板视图">
+        <button
+          role="tab"
+          aria-selected={tab === 'follow'}
+          className={`cx-tab${tab === 'follow' ? ' on' : ''}`}
+          onClick={() => {
+            setTab('follow');
+            setStatus(null);
+          }}
+        >
+          跟进
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'recommend'}
+          className={`cx-tab${tab === 'recommend' ? ' on' : ''}`}
+          onClick={() => {
+            setTab('recommend');
+            setStatus(null);
+          }}
+        >
+          推荐
+        </button>
+      </nav>
 
-      <IdentityBar
-        profile={profile}
-        lamp={insight.lamp}
-        lampText={insight.lampText}
-        onLogout={onLogout}
-      />
+      {tab === 'follow' ? (
+        <>
+          <OthersStrip tasks={otherTasks} token={token} onDismiss={(id) => void dismissOther(id)} />
 
-      <NowSection
-        insight={insight}
-        evidence={evidence}
-        intent={stream.intent}
-        reading={stream.intentLoading || stream.assistReading}
-        brief={stream.brief}
-        briefStreaming={stream.briefStreaming}
-        gear={gear}
-        recommended={insight.gear}
-        onGearChange={setGearOverride}
-        generating={assistBusy}
-        generatingLabel={generatingLabel}
-        onApply={(text) => {
-          if (currentTask?.taskType === 'ESCALATION') {
-            // 转人工不出话术：这段只用来重算读数
-            stream.ensureIntent(externalUserId!, { force: true, pastedConversation: text });
-          } else {
-            void stream.assist(externalUserId!, gear, text);
-          }
-          // 粘贴已在服务端资产化，刷新画像才能进「记下了」时间线
-          if (text) void refreshProfile();
-        }}
-        escalation={currentTask?.taskType === 'ESCALATION' ? currentTask : null}
-        onOpenSession={openSession}
-        onCompleteEscalation={() => void finishEscalation('sent')}
-        onDismissEscalation={() => void finishEscalation('dismissed')}
-        busy={busy}
-        error={stream.error}
-      />
+          <IdentityBar
+            profile={profile}
+            lamp={insight.lamp}
+            lampText={insight.lampText}
+            onLogout={onLogout}
+          />
 
-      <DeliverSection
-        token={token}
-        wx={wx}
-        externalUserId={externalUserId!}
-        texts={payloads}
-        status={status}
-        setStatus={setStatus}
-      />
+          <NowSection
+            insight={insight}
+            evidence={evidence}
+            intent={stream.intent}
+            reading={stream.intentLoading || stream.assistReading}
+            brief={stream.brief}
+            briefStreaming={stream.briefStreaming}
+            gear={gear}
+            recommended={insight.gear}
+            onGearChange={setGearOverride}
+            generating={assistBusy}
+            generatingLabel={generatingLabel}
+            onApply={(text) => {
+              if (currentTask?.taskType === 'ESCALATION') {
+                // 转人工不出话术：这段只用来重算读数
+                stream.ensureIntent(externalUserId!, { force: true, pastedConversation: text });
+              } else {
+                void stream.assist(externalUserId!, gear, text);
+              }
+              // 粘贴已在服务端资产化，静默刷新画像进「记下了」时间线（不闪骨架屏）
+              if (text) void refreshProfile({ silent: true });
+            }}
+            escalation={currentTask?.taskType === 'ESCALATION' ? currentTask : null}
+            onOpenSession={openSession}
+            onCompleteEscalation={() => void finishEscalation('sent')}
+            onDismissEscalation={() => void finishEscalation('dismissed')}
+            busy={busy}
+            error={stream.error}
+          />
 
-      <div ref={recordRef}>
-        <RecordSection
-          profile={profile}
-          evidence={evidence}
+          <DeliverSection texts={payloads} status={status} />
+
+          <div ref={recordRef}>
+            <RecordSection
+              profile={profile}
+              evidence={evidence}
+              token={token}
+              externalUserId={externalUserId!}
+              open={recordOpen}
+              onOpenChange={setRecordOpen}
+              onProfileUpdated={refreshProfile}
+            />
+          </div>
+
+          <p className="cx-foot">发送经企微客户端逐条人工确认</p>
+        </>
+      ) : (
+        <RecommendSection
           token={token}
+          wx={wx}
           externalUserId={externalUserId!}
-          open={recordOpen}
-          onOpenChange={setRecordOpen}
-          onProfileUpdated={refreshProfile}
+          status={status}
+          setStatus={setStatus}
         />
-      </div>
-
-      <p className="cx-foot">发送经企微客户端逐条人工确认</p>
+      )}
     </div>
   );
 }
