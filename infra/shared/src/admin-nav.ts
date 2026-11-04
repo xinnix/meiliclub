@@ -95,6 +95,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'contacttag:read',
       },
       { key: '/kf/memories', label: '客户记忆', icon: 'BulbOutlined', permission: 'contact:read' },
+      {
+        key: '/preference-questions',
+        label: '偏好题目配置',
+        icon: 'FormOutlined',
+        // 小程序偏好引导题目（客户自述偏好的题面配置；写权限走 setting:rules:update）
+        permission: 'setting:rules:read',
+      },
     ],
   },
   {
@@ -300,14 +307,6 @@ export const ADMIN_NAV: AdminNavEntry[] = [
           'setting:kf:read',
           'setting:rules:read',
         ],
-        section: 'ops',
-      },
-      {
-        key: '/preference-questions',
-        label: '偏好题目配置',
-        icon: 'FormOutlined',
-        // 小程序偏好引导题目（业务规则配置；写权限走 setting:rules:update）
-        permission: 'setting:rules:read',
         section: 'ops',
       },
       {
