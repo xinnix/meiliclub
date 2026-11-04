@@ -15,6 +15,8 @@ definePage({
 
 const products = ref<MallProduct[]>([])
 const loading = ref(true)
+/** 商品加载失败标记：失败显示可重试错误行，而不是让失败伪装成「暂无商品」 */
+const productsError = ref(false)
 const cartCount = ref(0)
 
 onShow(async () => {
@@ -31,8 +33,10 @@ async function loadProducts() {
   try {
     const res = await productApi.listActive()
     products.value = res.data || []
+    productsError.value = false
   } catch (error) {
     console.error('加载商品失败:', error)
+    productsError.value = true
     uni.showToast({ title: '商品加载失败', icon: 'none' })
   } finally {
     loading.value = false
@@ -91,6 +95,11 @@ function goToDetail(product: MallProduct) {
         <text class="text-sm text-on-surface-variant"> 加载中... </text>
       </view>
 
+      <view v-else-if="productsError" class="section-error" @tap="loadProducts">
+        <text class="section-error-text">商品加载失败</text>
+        <text class="section-error-retry">点击重试 ›</text>
+      </view>
+
       <view v-else-if="products.length === 0" class="py-20 text-center">
         <text class="text-sm text-on-surface-variant"> 暂无商品 </text>
       </view>
@@ -108,7 +117,7 @@ function goToDetail(product: MallProduct) {
             mode="aspectFill"
           />
           <view class="p-3">
-            <text class="block text-base text-on-surface font-bold leading-5">
+            <text class="block text-base text-on-surface font-bold leading-5 line-clamp-2">
               {{ product.name }}
             </text>
             <text
@@ -118,7 +127,7 @@ function goToDetail(product: MallProduct) {
               {{ product.shortDescription }}
             </text>
             <view class="mt-2 flex items-baseline gap-2">
-              <text class="text-lg text-primary font-extrabold">
+              <text class="text-lg text-primary font-bold">
                 ¥{{ formatPrice(product.priceFen) }}
               </text>
               <text
@@ -139,7 +148,6 @@ function goToDetail(product: MallProduct) {
 .page-root {
   min-height: 100vh;
   background-color: #fbf7f4;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .product-card {
@@ -181,8 +189,36 @@ function goToDetail(product: MallProduct) {
 }
 .cart-bar-action {
   margin-left: auto;
-  font-size: 26rpx;
+  font-size: 24rpx;
   color: #8e4553;
   font-weight: 600;
+}
+
+/* 错误恢复行：与首页 section-error 同款（白卡 + 发丝线 + 樱粉重试 CTA） */
+.section-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  margin: 40rpx 32rpx 0;
+  padding: 24rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border-radius: 24rpx;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.section-error-text {
+  font-size: 24rpx;
+  color: #6d5c5e;
+}
+
+.section-error-retry {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #8e4553;
 }
 </style>

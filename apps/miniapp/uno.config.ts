@@ -77,11 +77,6 @@ export default defineConfig({
       'on-surface-variant': '#6d5c5e',
       'on-secondary-fixed-variant': '#54372f',
     },
-    fontFamily: {
-      headline: '"Plus Jakarta Sans", sans-serif',
-      body: '"Plus Jakarta Sans", sans-serif',
-      label: '"Plus Jakarta Sans", sans-serif',
-    },
   },
   shortcuts: {
     'no-scrollbar': 'overflow-x-auto overflow-y-hidden',

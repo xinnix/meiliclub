@@ -55,6 +55,7 @@ function onRegionChange(event: any) {
 }
 
 async function save() {
+  if (saving.value) return // 防双击重复保存
   if (!form.value.receiver) {
     uni.showToast({ title: '请填写收货人', icon: 'none' })
     return
@@ -91,7 +92,13 @@ async function save() {
     <view class="card mx-4 mt-4 rounded-xl">
       <view class="form-row">
         <text class="label"> 收货人 </text>
-        <input v-model="form.receiver" class="input" placeholder="姓名" placeholder-class="ph" />
+        <input
+          v-model="form.receiver"
+          class="input"
+          :maxlength="50"
+          placeholder="姓名"
+          placeholder-class="ph"
+        />
       </view>
       <view class="form-row">
         <text class="label"> 手机号 </text>
@@ -123,6 +130,7 @@ async function save() {
         <input
           v-model="form.detail"
           class="input"
+          :maxlength="255"
           placeholder="街道、门牌号等"
           placeholder-class="ph"
         />

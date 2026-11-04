@@ -14,23 +14,36 @@ definePage({
 const isLoggedIn = ref(false)
 const summary = ref<PointsSummary | null>(null)
 const gifts = ref<GiftCard[]>([])
+const giftsError = ref(false)
 const loading = ref(true)
 
 const levelText = computed(() => summary.value?.level?.name || '普通会员')
 
+async function loadGifts() {
+  try {
+    const giftRes = await giftApi.list()
+    gifts.value = giftRes.data || []
+    giftsError.value = false
+  } catch (error: any) {
+    giftsError.value = true
+    console.error('礼品加载失败:', error)
+    uni.showToast({ title: '礼品加载失败', icon: 'none' })
+  }
+}
+
 onShow(async () => {
   isLoggedIn.value = !!uni.getStorageSync('token')
   loading.value = true
+  // 礼品公开可见；积分摘要需登录
+  const summaryTask = isLoggedIn.value
+    ? pointsApi.getSummary()
+    : Promise.resolve({ data: null } as any)
+  await loadGifts()
   try {
-    // 礼品公开可见；积分摘要需登录
-    const [giftRes, summaryRes] = await Promise.all([
-      giftApi.list(),
-      isLoggedIn.value ? pointsApi.getSummary() : Promise.resolve({ data: null } as any),
-    ])
-    gifts.value = giftRes.data || []
+    const summaryRes = await summaryTask
     summary.value = summaryRes.data
   } catch (error: any) {
-    console.error('积分商城加载失败:', error)
+    console.error('积分摘要加载失败:', error)
   } finally {
     loading.value = false
   }
@@ -43,7 +56,11 @@ onPullDownRefresh(async () => {
       isLoggedIn.value ? pointsApi.getSummary() : Promise.resolve({ data: null } as any),
     ])
     gifts.value = giftRes.data || []
+    giftsError.value = false
     summary.value = summaryRes.data
+  } catch (error: any) {
+    console.error('下拉刷新失败:', error)
+    uni.showToast({ title: '刷新失败', icon: 'none' })
   } finally {
     uni.stopPullDownRefresh()
   }
@@ -106,6 +123,10 @@ function goRedeem(gift: GiftCard) {
 
     <!-- 礼品网格 -->
     <view v-if="loading" class="loading-text">加载中...</view>
+    <view v-else-if="giftsError" class="section-error" @tap="loadGifts">
+      <text class="section-error-text">礼品加载失败</text>
+      <text class="section-error-retry">点击重试 ›</text>
+    </view>
     <view v-else-if="gifts.length === 0" class="empty-text">暂无可兑换礼品</view>
     <view v-else class="gift-grid">
       <view
@@ -165,6 +186,7 @@ function goRedeem(gift: GiftCard) {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
+  min-width: 0;
 }
 
 .balance-label {
@@ -173,8 +195,8 @@ function goRedeem(gift: GiftCard) {
 }
 
 .balance-value {
-  font-size: 64rpx;
-  font-weight: 800;
+  font-size: 72rpx;
+  font-weight: 700;
   color: #ffffff;
   line-height: 1.1;
 }
@@ -184,6 +206,7 @@ function goRedeem(gift: GiftCard) {
   flex-direction: column;
   align-items: flex-end;
   gap: 10rpx;
+  min-width: 0;
 }
 
 .level-badge {
@@ -201,6 +224,9 @@ function goRedeem(gift: GiftCard) {
 .level-gap {
   font-size: 20rpx;
   color: rgba(255, 255, 255, 0.85);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ledger-link {
@@ -225,8 +251,8 @@ function goRedeem(gift: GiftCard) {
 }
 
 .orders-entry-text {
-  font-size: 30rpx;
-  font-weight: 500;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #2b2226;
 }
 
@@ -286,12 +312,14 @@ function goRedeem(gift: GiftCard) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .gift-price {
   font-size: 26rpx;
   font-weight: 700;
   color: #8e4553;
+  white-space: nowrap;
 }
 
 .gift-cash {
@@ -314,5 +342,32 @@ function goRedeem(gift: GiftCard) {
   padding: 120rpx 0;
   font-size: 26rpx;
   color: #9a8f92;
+}
+
+.section-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  margin: 40rpx 32rpx 0;
+  padding: 24rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border-radius: 24rpx;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.section-error-text {
+  font-size: 24rpx;
+  color: #6d5c5e;
+}
+
+.section-error-retry {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #8e4553;
 }
 </style>

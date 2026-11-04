@@ -158,7 +158,7 @@ function goMall() {
               已下架
             </text>
             <view class="mt-2 flex items-center justify-between">
-              <text class="text-base text-primary font-extrabold">
+              <text class="text-base text-primary font-bold">
                 ¥{{ formatPrice(item.product?.priceFen ?? 0) }}
               </text>
               <view v-if="item.product?.status === 'ACTIVE'" class="flex items-center gap-2">
@@ -189,7 +189,7 @@ function goMall() {
         <view class="flex items-center gap-3">
           <view class="text-right">
             <text class="block text-xs text-on-surface-variant">合计</text>
-            <text class="text-lg text-primary font-extrabold">¥{{ formatPrice(totalFen) }}</text>
+            <text class="text-lg text-primary font-bold">¥{{ formatPrice(totalFen) }}</text>
           </view>
           <view class="checkout-btn" :class="{ disabled: totalCount === 0 }" @tap="goCheckout">
             <text>结算({{ totalCount }})</text>
@@ -204,7 +204,6 @@ function goMall() {
 .page-root {
   min-height: 100vh;
   background-color: #fbf7f4;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .card {

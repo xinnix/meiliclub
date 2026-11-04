@@ -14,10 +14,24 @@ definePage({
 const orderNo = ref('')
 const order = ref<MallOrder | null>(null)
 const loading = ref(true)
+/** 深链直进未登录：显示登录引导而不是误导性的「订单不存在」 */
+const notLoggedIn = ref(false)
 
 onLoad((options: any) => {
   orderNo.value = options?.orderNo || ''
-  fetchOrder()
+  // 服务消息卡片直进时 App.vue 静默登录可能未完成：无 token 时轮询等待（≤2s）再拉取
+  if (uni.getStorageSync('token')) {
+    fetchOrder()
+  } else {
+    let tries = 0
+    const timer = setInterval(() => {
+      tries += 1
+      if (tries >= 8 || uni.getStorageSync('token')) {
+        clearInterval(timer)
+        fetchOrder() // 无 token 也拉一次，让页面落到登录引导态
+      }
+    }, 250)
+  }
 })
 
 // 从微信确认收货组件/服务消息返回时刷新（onLoad 已拉过一次，跳过首次 onShow）
@@ -36,10 +50,18 @@ async function fetchOrder() {
     const res = await mallApi.getOrder(orderNo.value)
     order.value = res.data
   } catch {
-    uni.showToast({ title: '订单加载失败', icon: 'none' })
+    notLoggedIn.value = !uni.getStorageSync('token')
+    if (!notLoggedIn.value) {
+      uni.showToast({ title: '订单加载失败', icon: 'none' })
+    }
   } finally {
     loading.value = false
   }
+}
+
+/** 未登录兜底：登录成功后 navigateBack 回到本页，onShow 自然重新拉取 */
+function goLogin() {
+  uni.navigateTo({ url: '/pages/login' })
 }
 
 /** 状态副文案（与 ORDER_STATUS_TEXT 的短标签互补） */
@@ -163,6 +185,10 @@ function confirmReceipt() {
     <view v-if="loading && !order" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>
+    <view v-else-if="notLoggedIn" class="py-20 text-center">
+      <text class="block text-sm text-on-surface-variant"> 登录后即可查看订单 </text>
+      <view class="login-cta" @tap="goLogin"> 登录查看订单 </view>
+    </view>
     <view v-else-if="!order" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 订单不存在或已删除 </text>
     </view>
@@ -171,7 +197,7 @@ function confirmReceipt() {
       <!-- 状态卡 -->
       <view class="card mt-3 rounded-xl p-5">
         <text
-          class="block text-2xl font-extrabold"
+          class="block text-lg font-semibold"
           :class="order.status === 'PENDING' ? 'text-primary' : 'text-on-surface'"
         >
           {{ ORDER_STATUS_TEXT[order.status] }}
@@ -275,13 +301,10 @@ function confirmReceipt() {
       <view class="card mt-3 rounded-xl p-4">
         <view class="info-row">
           <text class="info-label">订单总额</text>
-          <text
-            v-if="order.source === 'POINTS_REDEEM'"
-            class="text-base text-primary font-extrabold"
-          >
+          <text v-if="order.source === 'POINTS_REDEEM'" class="text-base text-primary font-bold">
             {{ redeemPriceText(order) }}
           </text>
-          <text v-else class="text-base text-primary font-extrabold">
+          <text v-else class="text-base text-primary font-bold">
             ¥{{ formatPrice(order.totalAmountFen) }}
           </text>
         </view>
@@ -372,6 +395,7 @@ function confirmReceipt() {
 
 .info-value {
   font-size: 26rpx;
+  line-height: 1.5;
   color: #2b2226;
   word-break: break-all;
   text-align: right;
@@ -419,8 +443,24 @@ function confirmReceipt() {
 }
 
 .btn-text {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 700;
   color: #ffffff;
+}
+
+/* 深链未登录引导 CTA：樱粉浅底次级层级（让位于会员卡实底主按钮） */
+.login-cta {
+  display: inline-block;
+  margin-top: 32rpx;
+  padding: 20rpx 56rpx;
+  background: rgba(196, 115, 126, 0.1);
+  border-radius: 999rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #8e4553;
+
+  &:active {
+    opacity: 0.6;
+  }
 }
 </style>

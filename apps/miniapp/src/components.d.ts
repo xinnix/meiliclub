@@ -14,8 +14,6 @@ declare module 'vue' {
     AssistantFab: (typeof import('./components/AssistantFab.vue'))['default']
     CustomTabBar: (typeof import('./components/CustomTabBar.vue'))['default']
     GlobalLoading: (typeof import('./components/GlobalLoading.vue'))['default']
-    HiCounter: (typeof import('./components/HiCounter.vue'))['default']
-    InputEntry: (typeof import('./components/InputEntry.vue'))['default']
     NewsPopup: (typeof import('./components/NewsPopup.vue'))['default']
     TodayForYouCard: (typeof import('./components/TodayForYouCard.vue'))['default']
   }

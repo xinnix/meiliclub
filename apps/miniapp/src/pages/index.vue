@@ -12,6 +12,7 @@ import TodayForYouCard from '@/components/TodayForYouCard.vue'
 
 definePage({
   type: 'home',
+  layout: 'default',
   style: {
     enablePullDownRefresh: true,
     backgroundColor: '#FBF7F4',
@@ -22,6 +23,9 @@ const statusBarHeight = ref(0)
 const isLoggedIn = ref(false)
 const serviceSummary = ref<ServiceSummary | null>(null)
 const serviceSummaryLoading = ref(false)
+/** 区块加载失败标记：失败显示可重试错误行，而不是让区块凭空消失 */
+const articlesError = ref(false)
+const productsError = ref(false)
 const articles = ref<ArticleListItem[]>([])
 const recommendProducts = ref<MallProduct[]>([])
 const userInfo = ref<{ nickname?: string; avatar?: string; username?: string }>({})
@@ -41,6 +45,12 @@ const displayName = computed(() => {
   const u = userInfo.value.username
   if (u && !u.startsWith('wx_')) return u.length > 8 ? `${u.slice(0, 8)}…` : u
   return '如故会员'
+})
+
+/** 头像：无头像时走暖色占位块（腮红雾底+玫瑰描边+「如」字），不再用冷灰默认图 */
+const avatarUrl = computed(() => {
+  if (!isLoggedIn.value) return ''
+  return userInfo.value.avatar?.trim() || ''
 })
 /** 等级成长进度：距下一等级还差多少（已是最高级返回 null） */
 const levelProgress = computed(() => {
@@ -115,9 +125,11 @@ async function loadArticles() {
   try {
     const res = await articleApi.list(20)
     articles.value = res.data || []
+    articlesError.value = false
   } catch (error) {
     console.error('加载资讯失败:', error)
     articles.value = []
+    articlesError.value = true
   }
 }
 
@@ -125,9 +137,11 @@ async function loadRecommendProducts() {
   try {
     const res = await productApi.listActive()
     recommendProducts.value = (res.data || []).slice(0, 6)
+    productsError.value = false
   } catch (error) {
     console.error('加载推荐商品失败:', error)
     recommendProducts.value = []
+    productsError.value = true
   }
 }
 
@@ -183,29 +197,16 @@ function goToService() {
       <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
     </view>
 
-    <!-- 今日为你：服务动态第一屏（登录前为引导态） -->
-    <TodayForYouCard
-      :is-logged-in="isLoggedIn"
-      :summary="serviceSummary"
-      :loading="serviceSummaryLoading"
-      @login="goToLogin"
-      @open-feed="goToServiceFeed"
-    />
-
     <!-- 会员卡：用户信息 + 等级成长 + 积分商城 + 专属服务 -->
     <view class="px-4 pt-3">
       <view class="member-card">
         <view class="member-top">
           <view class="member-left" @tap="!isLoggedIn && goToLogin()">
-            <image
-              class="member-avatar"
-              :src="
-                isLoggedIn
-                  ? userInfo.avatar || '/static/default-avatar.png'
-                  : '/static/default-avatar.png'
-              "
-              mode="aspectFill"
-            />
+            <image v-if="avatarUrl" class="member-avatar" :src="avatarUrl" mode="aspectFill" />
+            <!-- 无头像：腮红雾底暖色占位（冷灰默认头像违反「冷灰不进门」） -->
+            <view v-else class="member-avatar member-avatar-fallback">
+              <text class="member-avatar-glyph">如</text>
+            </view>
             <view class="member-info">
               <view class="member-name-row">
                 <text class="member-name">{{ isLoggedIn ? displayName : '如故新朋友' }}</text>
@@ -214,7 +215,7 @@ function goToService() {
                 </view>
               </view>
               <text class="member-sub">{{
-                isLoggedIn ? '欢迎回来 · 一如故往' : '登录解锁专属服务'
+                isLoggedIn ? '欢迎回来 · 一如故往' : '积分 · 订单 · 专属顾问'
               }}</text>
             </view>
           </view>
@@ -266,8 +267,20 @@ function goToService() {
       </view>
     </view>
 
-    <!-- 精选内容 -->
-    <view v-if="articles.length > 0" class="px-4 pt-5">
+    <!-- 今日为你：服务动态第一屏（登录前为引导态） -->
+    <TodayForYouCard
+      :is-logged-in="isLoggedIn"
+      :summary="serviceSummary"
+      :loading="serviceSummaryLoading"
+      @open-feed="goToServiceFeed"
+    />
+
+    <!-- 精选内容：失败显示可重试错误行，不让区块凭空消失 -->
+    <view v-if="articlesError" class="section-error" @tap="loadArticles">
+      <text class="section-error-text">精选内容加载失败</text>
+      <text class="section-error-retry">点击重试 ›</text>
+    </view>
+    <view v-else-if="articles.length > 0" class="px-4 pt-5">
       <view class="section-header">
         <text class="section-title">精选内容</text>
       </view>
@@ -326,8 +339,16 @@ function goToService() {
       </view>
     </view>
 
-    <!-- 为你推荐 -->
-    <view v-if="recommendProducts.length > 0" class="px-4 pb-8 pt-5">
+    <!-- 为你推荐：失败显示可重试错误行 -->
+    <view
+      v-if="productsError"
+      class="section-error section-error-last"
+      @tap="loadRecommendProducts"
+    >
+      <text class="section-error-text">推荐商品加载失败</text>
+      <text class="section-error-retry">点击重试 ›</text>
+    </view>
+    <view v-else-if="recommendProducts.length > 0" class="px-4 pb-8 pt-5">
       <view class="section-header flex items-center justify-between">
         <text class="section-title">为你推荐</text>
         <view class="flex items-center gap-1" @tap="goToMall">
@@ -350,7 +371,7 @@ function goToService() {
             />
             <view class="p-2.5">
               <text class="recommend-name block">{{ product.name }}</text>
-              <text class="mt-1 block text-base text-primary font-extrabold">
+              <text class="mt-1 block text-base text-primary font-bold">
                 ¥{{ formatPrice(product.priceFen) }}
               </text>
             </view>
@@ -365,7 +386,6 @@ function goToService() {
 .page-root {
   min-height: 100vh;
   background-color: #fbf7f4;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .top-bar-bg {
@@ -397,9 +417,22 @@ function goToService() {
   width: 96rpx;
   height: 96rpx;
   border-radius: 50%;
-  background: rgba(233, 208, 203, 0.4);
+  background: rgba(196, 115, 126, 0.12);
   border: 2rpx solid rgba(196, 115, 126, 0.25);
   flex-shrink: 0;
+}
+
+/* 无头像暖色占位：腮红雾底 + 玫瑰「如」字 */
+.member-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.member-avatar-glyph {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #8e4553;
 }
 
 .member-info {
@@ -451,18 +484,20 @@ function goToService() {
   gap: 4rpx;
   background: rgba(196, 115, 126, 0.08);
   border: 1rpx solid rgba(196, 115, 126, 0.2);
-  border-radius: 22rpx;
+  border-radius: 24rpx;
   padding: 14rpx 26rpx;
   flex-shrink: 0;
 
+  transition: opacity 0.2s ease;
+
   &:active {
-    opacity: 0.7;
+    opacity: 0.85;
   }
 }
 
 .points-value {
   font-size: 36rpx;
-  font-weight: 800;
+  font-weight: 700;
   color: #8e4553;
   line-height: 1.1;
 }
@@ -474,7 +509,7 @@ function goToService() {
 }
 
 .points-label {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #8e4553;
 }
 
@@ -492,9 +527,10 @@ function goToService() {
   border-radius: 999rpx;
   padding: 14rpx 26rpx;
   flex-shrink: 0;
+  transition: transform 0.2s ease;
 
   &:active {
-    opacity: 0.85;
+    transform: scale(0.98);
   }
 }
 
@@ -532,8 +568,8 @@ function goToService() {
 }
 
 .progress-text {
-  font-size: 20rpx;
-  color: #9a8f92;
+  font-size: 22rpx;
+  color: #6d5c5e;
 }
 
 /* 卡内专属服务 */
@@ -552,8 +588,10 @@ function goToService() {
   gap: 18rpx;
   padding: 6rpx 8rpx;
 
+  transition: opacity 0.2s ease;
+
   &:active {
-    opacity: 0.7;
+    opacity: 0.85;
   }
 }
 
@@ -566,7 +604,7 @@ function goToService() {
 .service-icon {
   width: 64rpx;
   height: 64rpx;
-  border-radius: 18rpx;
+  border-radius: 16rpx;
   background: rgba(196, 115, 126, 0.1);
   display: flex;
   align-items: center;
@@ -588,14 +626,14 @@ function goToService() {
 }
 
 .service-title {
-  font-size: 27rpx;
+  font-size: 28rpx;
   font-weight: 700;
   color: #2b2226;
 }
 
 .service-sub {
-  font-size: 20rpx;
-  color: #9a8f92;
+  font-size: 22rpx;
+  color: #6d5c5e;
 }
 
 .logo-image {
@@ -611,7 +649,7 @@ function goToService() {
 }
 
 .section-title {
-  font-size: 34rpx;
+  font-size: 32rpx;
   font-weight: 700;
   color: #2b2226;
 }
@@ -631,6 +669,8 @@ function goToService() {
   background: #ffffff;
   border: 2rpx solid rgba(43, 34, 38, 0.08);
 
+  transition: opacity 0.2s ease;
+
   &:active {
     opacity: 0.85;
   }
@@ -641,7 +681,7 @@ function goToService() {
 }
 
 .hero-title {
-  font-size: 34rpx;
+  font-size: 32rpx;
   font-weight: 700;
   color: #2b2226;
   line-height: 1.4;
@@ -663,7 +703,7 @@ function goToService() {
 
 .hero-meta {
   font-size: 22rpx;
-  color: #b5a9ac;
+  color: #6d5c5e;
 }
 
 .category-tag {
@@ -689,13 +729,15 @@ function goToService() {
   background: #ffffff;
   border: 2rpx solid rgba(43, 34, 38, 0.08);
 
+  transition: opacity 0.2s ease;
+
   &:active {
     opacity: 0.85;
   }
 }
 
 .row-cover {
-  background: rgba(233, 208, 203, 0.4);
+  background: rgba(196, 115, 126, 0.12);
 }
 
 .row-title {
@@ -719,8 +761,8 @@ function goToService() {
 }
 
 .row-meta {
-  font-size: 20rpx;
-  color: #b5a9ac;
+  font-size: 22rpx;
+  color: #6d5c5e;
 }
 
 /* 为你推荐 */
@@ -729,6 +771,8 @@ function goToService() {
   background: #ffffff;
   border: 2rpx solid rgba(43, 34, 38, 0.08);
   white-space: normal;
+
+  transition: opacity 0.2s ease;
 
   &:active {
     opacity: 0.85;
@@ -749,5 +793,39 @@ function goToService() {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+}
+
+/* 区块加载失败错误行：白卡 + 发丝线，整行可点重试 */
+.section-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  margin: 40rpx 32rpx 0;
+  padding: 24rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border-radius: 24rpx;
+
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.section-error-last {
+  margin-bottom: 32rpx;
+}
+
+.section-error-text {
+  font-size: 24rpx;
+  color: #6d5c5e;
+}
+
+.section-error-retry {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #8e4553;
 }
 </style>

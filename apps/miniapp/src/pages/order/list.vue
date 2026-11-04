@@ -25,6 +25,10 @@ const orders = ref<MallOrder[]>([])
 const page = ref(1)
 const totalPages = ref(1)
 const loading = ref(false)
+const loadFailed = ref(false)
+
+/** 请求代数：发起新请求即作废在途旧请求，防止切 tab 后旧响应串写 */
+let reqSeq = 0
 
 /** 多商品合单显示首商品名 + 件数概要；单商品/存量单回落 gift/product 名 */
 function displayName(order: MallOrder): string {
@@ -53,28 +57,37 @@ onPullDownRefresh(async () => {
 })
 
 async function reload() {
+  reqSeq++ // 作废在途请求
+  loading.value = false // 解除互斥，确保切 tab 后能立即重新加载
   page.value = 1
   orders.value = []
+  loadFailed.value = false
   await loadPage()
 }
 
-async function loadPage() {
-  if (loading.value) return
+async function loadPage(targetPage = 1) {
+  if (loading.value) return // 同 tab 重复触发互斥
+  const myReq = ++reqSeq
   loading.value = true
   try {
     const tab = TABS[activeTab.value]
     const res = await mallApi.listOrders({
-      page: page.value,
+      page: targetPage,
       limit: 10,
       status: tab.status,
     })
-    orders.value = page.value === 1 ? res.data : [...orders.value, ...res.data]
+    if (myReq !== reqSeq) return // 过期响应丢弃
+    orders.value = targetPage === 1 ? res.data : [...orders.value, ...res.data]
     totalPages.value = res.totalPages || 1
+    page.value = targetPage
+    loadFailed.value = false
   } catch (error) {
+    if (myReq !== reqSeq) return
     console.error('加载订单失败:', error)
+    loadFailed.value = true
     uni.showToast({ title: '订单加载失败', icon: 'none' })
   } finally {
-    loading.value = false
+    if (myReq === reqSeq) loading.value = false
   }
 }
 
@@ -85,9 +98,9 @@ function switchTab(index: number) {
 }
 
 function loadMore() {
+  if (loading.value) return
   if (page.value < totalPages.value) {
-    page.value += 1
-    loadPage()
+    loadPage(page.value + 1)
   }
 }
 
@@ -108,6 +121,10 @@ function importDyOrders() {
 
 function openDetail(order: MallOrder) {
   uni.navigateTo({ url: `/pages/order/detail?orderNo=${order.orderNo}` })
+}
+
+function goMall() {
+  uni.switchTab({ url: '/pages/mall/index' })
 }
 </script>
 
@@ -139,12 +156,20 @@ function openDetail(order: MallOrder) {
       <text class="import-arrow">›</text>
     </view>
 
-    <view v-if="orders.length === 0" class="py-20 text-center">
-      <text class="text-sm text-on-surface-variant"> 暂无订单 </text>
+    <view v-if="loadFailed && orders.length === 0" class="section-error" @tap="reload">
+      <text class="section-error-text">订单加载失败</text>
+      <text class="section-error-retry">点击重试 ›</text>
+    </view>
+
+    <view v-else-if="orders.length === 0 && !loading && !loadFailed" class="py-20 text-center">
+      <text class="block text-sm text-on-surface-variant"> 暂无订单 </text>
+      <view class="mt-4" @tap="goMall">
+        <text class="text-sm text-primary font-bold">去逛逛 ›</text>
+      </view>
     </view>
 
     <!-- 订单列表 -->
-    <view v-else class="px-4 pb-8">
+    <view v-else-if="orders.length > 0" class="px-4 pb-8">
       <view
         v-for="order in orders"
         :key="order.id"
@@ -174,11 +199,11 @@ function openDetail(order: MallOrder) {
             </text>
             <text
               v-if="order.source === 'POINTS_REDEEM'"
-              class="mt-1 block text-base text-primary font-extrabold"
+              class="mt-1 block text-base text-primary font-bold"
             >
               {{ redeemPriceText(order) }}
             </text>
-            <text v-else class="mt-1 block text-base text-primary font-extrabold">
+            <text v-else class="mt-1 block text-base text-primary font-bold">
               ¥{{ formatPrice(order.totalAmountFen) }}
             </text>
           </view>
@@ -272,7 +297,7 @@ function openDetail(order: MallOrder) {
 
 .import-arrow {
   font-size: 32rpx;
-  color: #b5a9ac;
+  color: #6d5c5e;
 }
 
 .tab-item {
@@ -318,5 +343,33 @@ function openDetail(order: MallOrder) {
   font-size: 26rpx;
   font-weight: 700;
   color: #ffffff;
+}
+
+/* 区块加载失败错误行：白卡 + 发丝线，整行可点重试 */
+.section-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  margin: 40rpx 32rpx 0;
+  padding: 24rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border-radius: 24rpx;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.section-error-text {
+  font-size: 24rpx;
+  color: #6d5c5e;
+}
+
+.section-error-retry {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #8e4553;
 }
 </style>

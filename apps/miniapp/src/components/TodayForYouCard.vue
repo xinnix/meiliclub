@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import type { ServiceSummary } from '@/api/serviceDesk'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
-defineProps<{
+const props = defineProps<{
   isLoggedIn: boolean
   summary: ServiceSummary | null
   loading?: boolean
 }>()
 
 const emit = defineEmits<{
-  (e: 'login'): void
   (e: 'openFeed'): void
 }>()
 
@@ -21,10 +20,13 @@ function toggleCollapsed() {
   collapsed.value = !collapsed.value
   uni.setStorageSync(COLLAPSE_KEY, collapsed.value ? '1' : '0')
 }
+
+/** 形态升级闸门：有真实提醒才展开为渐变「贵重形态」，空态/未登录保持白卡（一成豆沙 Rule） */
+const hasReminders = computed(() => props.isLoggedIn && (props.summary?.reminders?.length ?? 0) > 0)
 </script>
 
 <template>
-  <view class="tody-card" :class="{ collapsed }">
+  <view class="tody-card" :class="{ collapsed, rich: hasReminders && !collapsed }">
     <!-- 头部：标题 + 未读徽标 + 收起开关（toggle 不冒泡；收起态整行点击=展开，展开态登录点击=进服务动态） -->
     <view
       class="today-head"
@@ -51,9 +53,6 @@ function toggleCollapsed() {
     <template v-if="!isLoggedIn">
       <template v-if="!collapsed">
         <text class="today-empty">登录后，Remo 会在这里为你跟进订单物流、使用周期和专属服务</text>
-        <view class="login-cta" @tap="emit('login')">
-          <text>登录解锁专属服务</text>
-        </view>
       </template>
     </template>
 
@@ -86,9 +85,17 @@ function toggleCollapsed() {
 <style scoped>
 .tody-card {
   margin: 24rpx 32rpx 0;
-  background: linear-gradient(135deg, #8e4553 0%, #a35a67 100%);
-  border-radius: 28rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border-radius: 24rpx;
   padding: 32rpx;
+  color: #2b2226;
+}
+/* 贵重形态：有真实提醒才升级为玫瑰渐变主角（与余额卡/CTA 同族 135°，光为主角） */
+.tody-card.rich {
+  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
+  border-color: transparent;
+  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
   color: #fff;
 }
 .tody-card.collapsed {
@@ -98,12 +105,18 @@ function toggleCollapsed() {
   display: flex;
   align-items: center;
 }
+.today-head.tappable {
+  transition: opacity 0.2s ease;
+}
 .today-head.tappable:active {
   opacity: 0.85;
 }
 .today-title {
   font-size: 32rpx;
   font-weight: 600;
+  color: #2b2226;
+}
+.tody-card.rich .today-title {
   color: #fff;
 }
 .unread-badge {
@@ -112,14 +125,17 @@ function toggleCollapsed() {
   height: 32rpx;
   padding: 0 8rpx;
   border-radius: 999rpx;
-  background: #f7e6b8;
+  background: rgba(196, 115, 126, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
 }
+.tody-card.rich .unread-badge {
+  background: rgba(255, 255, 255, 0.92);
+}
 .unread-num {
   font-size: 20rpx;
-  color: #6b4a2b;
+  color: #8e4553;
   font-weight: 600;
 }
 .head-spacer {
@@ -128,10 +144,13 @@ function toggleCollapsed() {
 .menu-arrow {
   width: 14rpx;
   height: 14rpx;
-  border-top: 3rpx solid rgba(255, 255, 255, 0.7);
-  border-right: 3rpx solid rgba(255, 255, 255, 0.7);
+  border-top: 3rpx solid rgba(43, 34, 38, 0.35);
+  border-right: 3rpx solid rgba(43, 34, 38, 0.35);
   transform: rotate(45deg);
   margin-right: 20rpx;
+}
+.tody-card.rich .menu-arrow {
+  border-color: rgba(255, 255, 255, 0.7);
 }
 .collapse-hit {
   width: 88rpx;
@@ -145,23 +164,33 @@ function toggleCollapsed() {
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(43, 34, 38, 0.06);
   display: flex;
   align-items: center;
+  transition: background 0.2s ease;
   justify-content: center;
 }
 .collapse-hit:active .collapse-toggle {
+  background: rgba(43, 34, 38, 0.12);
+}
+.tody-card.rich .collapse-toggle {
+  background: rgba(255, 255, 255, 0.18);
+}
+.tody-card.rich .collapse-hit:active .collapse-toggle {
   background: rgba(255, 255, 255, 0.3);
 }
 /* 展开态箭头朝上（点击收起），收起态翻转朝下（点击展开） */
 .toggle-arrow {
   width: 14rpx;
   height: 14rpx;
-  border-left: 3rpx solid rgba(255, 255, 255, 0.85);
-  border-top: 3rpx solid rgba(255, 255, 255, 0.85);
+  border-left: 3rpx solid rgba(43, 34, 38, 0.6);
+  border-top: 3rpx solid rgba(43, 34, 38, 0.6);
   transform: rotate(45deg);
   margin-top: 4rpx;
   transition: transform 0.2s ease;
+}
+.tody-card.rich .toggle-arrow {
+  border-color: rgba(255, 255, 255, 0.85);
 }
 .collapse-toggle.down .toggle-arrow {
   transform: rotate(225deg);
@@ -177,10 +206,13 @@ function toggleCollapsed() {
   width: 12rpx;
   height: 12rpx;
   border-radius: 50%;
-  background: #f7e6b8;
+  background: rgba(196, 115, 126, 0.6);
   margin-top: 12rpx;
   margin-right: 14rpx;
   flex-shrink: 0;
+}
+.tody-card.rich .dot {
+  background: #ffffff;
 }
 .reminder-main {
   min-width: 0;
@@ -190,37 +222,33 @@ function toggleCollapsed() {
   display: block;
   font-size: 28rpx;
   font-weight: 500;
+  color: #2b2226;
+}
+.tody-card.rich .reminder-title {
   color: #fff;
 }
 .reminder-body {
   display: -webkit-box;
   margin-top: 4rpx;
   font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.82);
+  color: #6d5c5e;
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
+.tody-card.rich .reminder-body {
+  color: rgba(255, 255, 255, 0.82);
+}
 .today-empty {
   display: block;
   margin-top: 16rpx;
   font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.82);
+  color: #6d5c5e;
   line-height: 1.6;
 }
-.login-cta {
-  margin-top: 24rpx;
-  align-self: flex-start;
-  display: inline-flex;
-  padding: 14rpx 36rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.92);
-}
-.login-cta text {
-  font-size: 26rpx;
-  color: #8e4553;
-  font-weight: 500;
+.tody-card.rich .today-empty {
+  color: rgba(255, 255, 255, 0.82);
 }
 </style>

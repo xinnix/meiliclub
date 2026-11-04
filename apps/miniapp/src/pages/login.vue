@@ -34,6 +34,7 @@ onMounted(() => {
 
 // 第一步：微信登录（获取 openid，建立用户）
 async function onLoginTap() {
+  if (loading.value) return // 防双击重复登录（第二次 code 已失效必报错）
   if (!agreed.value) {
     uni.showToast({ title: '请先同意用户协议和隐私政策', icon: 'none' })
     return
@@ -188,7 +189,7 @@ function navigateToPrivacyPolicy() {
       <template v-if="step === 1">
         <view class="login-header">
           <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
-          <text class="title text-on-surface font-extrabold"> 欢迎回来 </text>
+          <text class="title text-on-surface font-semibold"> 欢迎回来 </text>
           <text class="subtitle text-on-surface-variant"> 登录开启精彩体验 </text>
         </view>
 
@@ -223,7 +224,7 @@ function navigateToPrivacyPolicy() {
           <view class="phone-icon-wrap">
             <text class="phone-icon"> 📱 </text>
           </view>
-          <text class="title text-on-surface font-extrabold"> 绑定手机号 </text>
+          <text class="title text-on-surface font-semibold"> 绑定手机号 </text>
           <text class="subtitle text-on-surface-variant"> 绑定手机号以获得更好的服务体验 </text>
         </view>
 
@@ -322,14 +323,16 @@ function navigateToPrivacyPolicy() {
 
 /* 标题 */
 .title {
-  font-size: 48rpx;
+  font-size: 36rpx;
+  font-weight: 600;
+  line-height: 1.3;
   margin-bottom: 16rpx;
   display: block;
 }
 
 .subtitle {
   font-size: 28rpx;
-  font-weight: 500;
+  font-weight: 400;
   display: block;
 }
 
@@ -359,7 +362,7 @@ function navigateToPrivacyPolicy() {
 }
 
 .btn-icon {
-  font-size: 32px;
+  font-size: 64rpx;
   color: #ffffff;
 }
 
@@ -423,7 +426,7 @@ function navigateToPrivacyPolicy() {
 }
 
 .phone-icon {
-  font-size: 48px;
+  font-size: 96rpx;
 }
 
 .phone-btn {
@@ -455,7 +458,7 @@ function navigateToPrivacyPolicy() {
 }
 
 .skip-text {
-  font-size: 30rpx;
+  font-size: 28rpx;
   color: #8e4553;
   font-weight: 600;
 }
@@ -463,7 +466,7 @@ function navigateToPrivacyPolicy() {
 .tip {
   font-size: 24rpx;
   color: rgba(154, 143, 146, 0.6);
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .link {

@@ -415,6 +415,7 @@ function resetChat() {
   font-size: 20rpx;
   color: #999;
   word-break: break-all;
+  line-height: 1.4;
 }
 .ref-copy {
   flex-shrink: 0;

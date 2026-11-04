@@ -62,7 +62,7 @@ async function onChooseAvatar(event: any) {
       // 立即保存到数据库
       const token = uni.getStorageSync('token')
       if (token) {
-        await uni.request({
+        const res = await uni.request({
           url: `${API_CONFIG.baseURL}/auth/me`,
           method: 'POST',
           header: {
@@ -72,6 +72,11 @@ async function onChooseAvatar(event: any) {
             avatar: permanentUrl,
           },
         })
+
+        if (res.statusCode !== 200) {
+          const errMsg = (res.data as any)?.message
+          throw new Error(errMsg || '头像上传失败，请稍后重试')
+        }
 
         // 更新本地存储
         uni.setStorageSync('userInfo', userInfo.value)
@@ -151,6 +156,7 @@ async function getPhoneNumber(event: any) {
 }
 
 async function handleSave() {
+  if (loading.value) return // 防双击重复保存
   if (!userInfo.value.nickname || userInfo.value.nickname.trim() === '') {
     uni.showToast({ title: '请输入昵称', icon: 'none' })
     return
@@ -164,7 +170,7 @@ async function handleSave() {
     }
 
     // 调用后端接口更新用户信息
-    await uni.request({
+    const res = await uni.request({
       url: `${API_CONFIG.baseURL}/auth/me`,
       method: 'POST',
       header: {
@@ -176,6 +182,11 @@ async function handleSave() {
         phone: userInfo.value.phone, // 同时保存手机号
       },
     })
+
+    if (res.statusCode !== 200) {
+      const errMsg = (res.data as any)?.message
+      throw new Error(errMsg || '保存失败，请稍后重试')
+    }
 
     // 更新本地存储
     uni.setStorageSync('userInfo', userInfo.value)
@@ -336,7 +347,7 @@ async function handleSave() {
 }
 
 .avatar-placeholder-icon {
-  font-size: 64px;
+  font-size: 128rpx;
   color: #e3d8d2;
 }
 
@@ -357,7 +368,7 @@ async function handleSave() {
 }
 
 .avatar-camera-icon {
-  font-size: 48px;
+  font-size: 96rpx;
   color: #ffffff;
 }
 
@@ -400,9 +411,9 @@ async function handleSave() {
 .form-input {
   width: 100%;
   height: 80rpx;
-  font-size: 30rpx;
+  font-size: 28rpx;
   color: #2b2226;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .form-input-placeholder {
@@ -418,14 +429,14 @@ async function handleSave() {
 
 .phone-number {
   flex: 1;
-  font-size: 30rpx;
+  font-size: 28rpx;
   color: #2b2226;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .phone-placeholder {
   flex: 1;
-  font-size: 30rpx;
+  font-size: 28rpx;
   color: rgba(154, 143, 146, 0.5);
 }
 
@@ -440,7 +451,6 @@ async function handleSave() {
 
 .phone-btn-text {
   font-size: 24rpx;
-  line-height: 12rpx;
   font-weight: 700;
   color: #c4737e;
 }
@@ -460,7 +470,7 @@ async function handleSave() {
 }
 
 .info-icon {
-  font-size: 32px;
+  font-size: 64rpx;
   color: #c4737e;
   flex-shrink: 0;
 }
@@ -525,7 +535,7 @@ async function handleSave() {
 }
 
 .save-btn-icon {
-  font-size: 18px;
+  font-size: 36rpx;
   color: #ffffff;
 }
 

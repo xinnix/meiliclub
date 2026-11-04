@@ -226,14 +226,19 @@ async function submitRedeem() {
 }
 
 .gift-name {
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #2b2226;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .gift-desc {
   font-size: 24rpx;
   color: #9a8f92;
+  line-height: 1.4;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -249,6 +254,7 @@ async function submitRedeem() {
 .gift-hint {
   font-size: 22rpx;
   color: #c4737e;
+  line-height: 1.4;
 }
 
 /* 地址卡 */
@@ -287,7 +293,7 @@ async function submitRedeem() {
 }
 
 .address-receiver {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 600;
   color: #2b2226;
 }
@@ -300,6 +306,7 @@ async function submitRedeem() {
 .address-detail {
   font-size: 26rpx;
   color: #2b2226;
+  line-height: 1.4;
 }
 
 .address-empty {
@@ -347,10 +354,13 @@ async function submitRedeem() {
   line-height: 92rpx;
   background: #c4737e;
   color: #ffffff;
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 600;
   border-radius: 46rpx;
   border: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 
   &::after {
     border: none;

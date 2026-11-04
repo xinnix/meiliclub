@@ -208,6 +208,7 @@ async function payOrder(payOrderNo: string) {
 }
 
 async function submitOrder() {
+  if (submitting.value) return // 防双击重复下单（pay-btn 是 view+@tap，disabled 仅视觉）
   if (mode.value === 'pay') {
     await payOrder(orderNo.value)
     return
@@ -425,7 +426,7 @@ function goOrders() {
       <view class="card mx-4 mt-4 rounded-xl p-4">
         <view class="flex items-center justify-between">
           <text class="text-sm text-on-surface-variant"> 合计 </text>
-          <text class="text-xl text-primary font-extrabold"> ¥{{ formatPrice(totalFen) }} </text>
+          <text class="text-lg text-primary font-bold"> ¥{{ formatPrice(totalFen) }} </text>
         </view>
       </view>
 

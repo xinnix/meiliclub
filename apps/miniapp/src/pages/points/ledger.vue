@@ -33,6 +33,12 @@ async function reload() {
     totalPages.value = ledgerRes.totalPages || 1
   } catch (error: any) {
     console.error('积分明细加载失败:', error)
+    // 401/未登录（http 层刷新失败已清凭证）→ 走登录引导空态；其余错误提示并保留旧数据
+    if (error?.statusCode === 401 || String(error?.message || '').includes('Unauthorized')) {
+      notLoggedIn.value = true
+    } else {
+      uni.showToast({ title: '加载失败', icon: 'none' })
+    }
   } finally {
     loading.value = false
   }
@@ -47,6 +53,8 @@ async function loadMore() {
     rows.value = [...rows.value, ...(res.data || [])]
     page.value = next
     totalPages.value = res.totalPages || 1
+  } catch {
+    uni.showToast({ title: '加载失败', icon: 'none' })
   } finally {
     loading.value = false
   }
@@ -145,7 +153,7 @@ function reasonText(row: PointsLedgerRow) {
 
 .balance-value {
   font-size: 72rpx;
-  font-weight: 800;
+  font-weight: 700;
   color: #ffffff;
   line-height: 1.1;
 }
@@ -178,7 +186,7 @@ function reasonText(row: PointsLedgerRow) {
 
 .ledger-reason {
   font-size: 28rpx;
-  font-weight: 500;
+  font-weight: 600;
   color: #2b2226;
 }
 
@@ -195,7 +203,7 @@ function reasonText(row: PointsLedgerRow) {
 }
 
 .ledger-delta {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 700;
   color: #e5484d;
 

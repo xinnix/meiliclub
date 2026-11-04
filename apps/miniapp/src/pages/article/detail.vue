@@ -96,12 +96,11 @@ function formatDate(dateStr?: string) {
 .page-root {
   min-height: 100vh;
   background-color: #ffffff;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .article-title {
-  font-size: 44rpx;
-  font-weight: 700;
+  font-size: 36rpx;
+  font-weight: 600;
   color: #2b2226;
   line-height: 1.4;
 }
@@ -120,7 +119,7 @@ function formatDate(dateStr?: string) {
 
 .article-meta {
   font-size: 22rpx;
-  color: #b5a9ac;
+  color: #6d5c5e;
 }
 
 .article-cover {
@@ -129,8 +128,8 @@ function formatDate(dateStr?: string) {
 
 /* 正文基础排版（Quill 的 ql-* class 在 rich-text 中会丢，靠标签默认样式 + 容器设置） */
 .article-content {
-  font-size: 30rpx;
-  line-height: 1.8;
+  font-size: 28rpx;
+  line-height: 1.6;
   color: #2b2226;
   word-break: break-all;
 }

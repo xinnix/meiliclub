@@ -42,6 +42,12 @@ async function reload() {
     totalPages.value = res.totalPages || 1
   } catch (error: any) {
     console.error('兑换记录加载失败:', error)
+    // 401/未登录（http 层刷新失败已清凭证）→ 走登录引导空态；其余错误提示并保留旧数据
+    if (error?.statusCode === 401 || String(error?.message || '').includes('Unauthorized')) {
+      notLoggedIn.value = true
+    } else {
+      uni.showToast({ title: '加载失败', icon: 'none' })
+    }
   } finally {
     loading.value = false
   }
@@ -56,6 +62,8 @@ async function loadMore() {
     orders.value = [...orders.value, ...(res.data || [])]
     page.value = next
     totalPages.value = res.totalPages || 1
+  } catch {
+    uni.showToast({ title: '加载失败', icon: 'none' })
   } finally {
     loading.value = false
   }

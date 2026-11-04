@@ -82,6 +82,7 @@ async function loadRecords() {
     totalPages.value = Math.max(1, Math.ceil(res.total / res.limit))
   } catch (error) {
     console.error('加载核销记录失败:', error)
+    uni.showToast({ title: '记录加载失败', icon: 'none' })
   } finally {
     loadingRecords.value = false
   }
@@ -112,6 +113,11 @@ async function loadAdvisor() {
 async function submitRedeem() {
   const no = orderNo.value.trim()
   if (submitting.value || no.length < 6) return
+  if (!uni.getStorageSync('token')) {
+    uni.showToast({ title: '请先登录', icon: 'none' })
+    setTimeout(() => uni.navigateTo({ url: '/pages/login' }), 600)
+    return
+  }
   submitting.value = true
   try {
     const res = await externalOrderApi.redeem(no, activeChannel.value || undefined)
@@ -121,6 +127,12 @@ async function submitRedeem() {
     reloadRecords()
   } catch (error: any) {
     console.error('核销失败:', error)
+    const msg = String(error?.message || '')
+    if (msg.includes('Unauthorized') || msg.includes('未登录')) {
+      uni.showToast({ title: '登录已过期，请重新登录', icon: 'none' })
+      setTimeout(() => uni.navigateTo({ url: '/pages/login' }), 600)
+      return
+    }
     uni.showToast({ title: error?.message || '核销失败，请确认订单号', icon: 'none' })
   } finally {
     submitting.value = false
@@ -292,8 +304,8 @@ function goPoints() {
 
 .card-title {
   display: block;
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #2b2226;
 }
 
@@ -315,14 +327,14 @@ function goPoints() {
   line-height: 88rpx;
   box-sizing: border-box;
   padding: 0 24rpx;
-  font-size: 30rpx;
+  font-size: 28rpx;
   color: #2b2226;
   background: rgba(43, 34, 38, 0.04);
   border-radius: 14rpx;
 }
 
 .order-input-placeholder {
-  color: #b5a9ac;
+  color: #6d5c5e;
 }
 
 .submit-btn {
@@ -407,14 +419,14 @@ function goPoints() {
 }
 
 .result-title {
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #8e4553;
 }
 
 .result-points {
   font-size: 36rpx;
-  font-weight: 800;
+  font-weight: 700;
   color: #8e4553;
 }
 
@@ -445,11 +457,15 @@ function goPoints() {
 
 .result-item-name {
   flex: 1;
+  min-width: 0;
+  word-break: break-all;
   font-size: 26rpx;
+  line-height: 1.5;
   color: #2b2226;
 }
 
 .result-item-points {
+  flex-shrink: 0;
   font-size: 26rpx;
   font-weight: 700;
   color: #8e4553;
@@ -530,6 +546,6 @@ function goPoints() {
 
 .record-time {
   font-size: 22rpx;
-  color: #b5a9ac;
+  color: #6d5c5e;
 }
 </style>

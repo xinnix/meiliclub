@@ -73,7 +73,7 @@ function goHome() {
       <view v-if="order" class="amount-card mt-6 rounded-xl p-4">
         <view class="flex items-center justify-between">
           <text class="text-sm text-on-surface-variant"> 订单金额 </text>
-          <text class="text-lg text-primary font-extrabold">
+          <text class="text-lg text-primary font-bold">
             ¥{{ formatPrice(order.totalAmountFen) }}
           </text>
         </view>
@@ -136,8 +136,8 @@ function goHome() {
 
 .title {
   margin-top: 40rpx;
-  font-size: 40rpx;
-  font-weight: 800;
+  font-size: 36rpx;
+  font-weight: 600;
   color: #2b2226;
 }
 
@@ -191,13 +191,13 @@ function goHome() {
 }
 
 .btn-text {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 700;
   color: #ffffff;
 }
 
 .btn-plain-text {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 600;
   color: #9a8f92;
 }

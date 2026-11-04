@@ -254,7 +254,7 @@ function handleLogout() {
 }
 
 .user-name {
-  font-size: 34rpx;
+  font-size: 32rpx;
   font-weight: 700;
   color: #2b2226;
 }
@@ -305,9 +305,9 @@ function handleLogout() {
 }
 
 .menu-label {
-  font-size: 30rpx;
+  font-size: 32rpx;
   color: #2b2226;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .menu-right {
@@ -347,7 +347,7 @@ function handleLogout() {
 }
 
 .logout-text {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 700;
   color: #e5484d;
 }

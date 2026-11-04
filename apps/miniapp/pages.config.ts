@@ -5,6 +5,7 @@ export default defineUniPages({
     {
       path: 'pages/index',
       type: 'home',
+      layout: 'default',
     },
     {
       path: 'pages/mall/index',
@@ -14,11 +15,6 @@ export default defineUniPages({
         navigationStyle: 'custom',
         enablePullDownRefresh: true,
       },
-    },
-    {
-      path: 'pages/hi',
-      type: 'page',
-      layout: 'home',
     },
     {
       path: 'pages/login',

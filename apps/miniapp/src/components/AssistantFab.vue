@@ -105,11 +105,11 @@ function open() {
   border-radius: 50%;
 }
 .remo-name {
-  font-size: 18rpx;
+  font-size: 22rpx;
   line-height: 1.5;
   color: #8e4553;
   font-weight: 600;
-  padding: 0 14rpx;
+  padding: 4rpx 16rpx;
   background: rgba(255, 255, 255, 0.95);
   border-radius: 999rpx;
   box-shadow: 0 2rpx 8rpx rgba(43, 34, 38, 0.1);

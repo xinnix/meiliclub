@@ -162,8 +162,8 @@ definePage({
 }
 
 .intro-text {
-  font-size: 24rpx;
-  line-height: 40rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
   color: #c4737e;
   display: block;
   margin-bottom: 8rpx;
@@ -186,8 +186,8 @@ definePage({
 }
 
 .paragraph {
-  font-size: 24rpx;
-  line-height: 40rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
   color: #666;
   display: block;
   margin-bottom: 12rpx;

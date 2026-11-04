@@ -252,8 +252,9 @@ function onSkip() {
 }
 .hero-title {
   display: block;
-  font-size: 44rpx;
+  font-size: 36rpx;
   font-weight: 600;
+  line-height: 1.3;
   color: #3d2b28;
 }
 .hero-sub {

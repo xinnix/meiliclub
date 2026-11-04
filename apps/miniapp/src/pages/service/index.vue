@@ -107,7 +107,7 @@ async function startChat() {
   border-radius: 20rpx;
 
   .assistant-entry-title {
-    font-size: 30rpx;
+    font-size: 32rpx;
     font-weight: 600;
     color: #2c2118;
   }
@@ -143,8 +143,8 @@ async function startChat() {
 }
 
 .hero-welcome {
-  font-size: 34rpx;
-  font-weight: 700;
+  font-size: 36rpx;
+  font-weight: 600;
   color: #2b2226;
 }
 
@@ -162,8 +162,8 @@ async function startChat() {
 }
 
 .section-title {
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #2b2226;
 }
 
@@ -181,7 +181,7 @@ async function startChat() {
 
 .faq-q {
   font-size: 28rpx;
-  font-weight: 500;
+  font-weight: 600;
   color: #2b2226;
 }
 
@@ -205,8 +205,8 @@ async function startChat() {
 }
 
 .chat-btn-text {
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #ffffff;
 }
 </style>

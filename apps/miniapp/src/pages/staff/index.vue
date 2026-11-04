@@ -280,6 +280,6 @@ function goService() {
 .hint-text {
   font-size: 24rpx;
   line-height: 1.7;
-  color: #b5a9ac;
+  color: #6d5c5e;
 }
 </style>

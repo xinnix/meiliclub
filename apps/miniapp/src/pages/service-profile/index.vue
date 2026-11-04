@@ -30,20 +30,24 @@ const page = ref(1)
 const hasMore = ref(false)
 const loading = ref(false)
 
+// 审核合规：未登录不再踢回，展示可浏览空态，由用户主动选择登录
+const notLoggedIn = ref(false)
+
 onShow(() => {
+  // 审核合规：未登录不强制跳转；数据接口未登录会 401，保留「未登录不发请求」短路
   if (!uni.getStorageSync('token')) {
-    uni.showToast({ title: '请先登录', icon: 'none' })
-    setTimeout(() => {
-      // H5 端栈=1 时 navigateBack 走 success 且无动作，fail 不触发——显式判栈兜底
-      if (getCurrentPages().length > 1) uni.navigateBack()
-      else uni.reLaunch({ url: '/pages/index' })
-    }, 800)
+    notLoggedIn.value = true
     return
   }
+  notLoggedIn.value = false
   refresh()
   // 题集并行拉（仅启用题、保序）；失败回落出厂默认，摘要行随两者到齐重建
   loadPreferenceQuestions()
 })
+
+function goToLogin() {
+  uni.navigateTo({ url: '/pages/login' })
+}
 
 onReachBottom(() => {
   if (hasMore.value && !loading.value) loadTimeline(page.value + 1)
@@ -144,8 +148,15 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 <template>
   <view class="profile-page">
     <AppNavBar title="我的服务档案" />
+    <!-- 未登录空态与登录引导 -->
+    <view v-if="notLoggedIn" class="nologin-wrap">
+      <text class="nologin-title">登录后查看服务档案</text>
+      <view class="login-cta" @tap="goToLogin">
+        <text class="login-cta-text"> 去登录 </text>
+      </view>
+    </view>
     <!-- 偏好卡：可见可编辑 -->
-    <view class="card">
+    <view v-if="!notLoggedIn" class="card">
       <view class="card-head">
         <text class="card-title">Remo 记住的你</text>
         <text class="card-action" @tap="goEdit">{{
@@ -166,7 +177,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
     </view>
 
     <!-- 授权设置 -->
-    <view class="card" @tap="goSettings">
+    <view v-if="!notLoggedIn" class="card" @tap="goSettings">
       <view class="card-head">
         <text class="card-title">偏好与授权</text>
         <view class="menu-arrow" />
@@ -175,7 +186,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
     </view>
 
     <!-- 服务时间线 -->
-    <view class="card">
+    <view v-if="!notLoggedIn" class="card">
       <text class="card-title">服务时间线</text>
       <template v-if="timeline.length > 0">
         <view v-for="item in timeline" :key="item.id" class="tl-row" @tap="onItemTap(item)">
@@ -194,7 +205,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
     </view>
 
     <!-- 我的顾问 -->
-    <view class="card" @tap="goStaff">
+    <view v-if="!notLoggedIn" class="card" @tap="goStaff">
       <view class="card-head">
         <text class="card-title">我的专属顾问</text>
         <view class="menu-arrow" />
@@ -231,7 +242,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .card-action {
   font-size: 26rpx;
   color: #8e4553;
-  font-weight: 500;
+  font-weight: 600;
 }
 .card-desc {
   display: block;
@@ -280,6 +291,35 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   font-size: 24rpx;
   color: #fff;
 }
+/* 未登录空态与登录引导 */
+.nologin-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 200rpx;
+}
+.nologin-title {
+  font-size: 32rpx;
+  color: #6b554e;
+  font-weight: 600;
+}
+.login-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 32rpx;
+  padding: 20rpx 80rpx;
+  background: #c4737e;
+  border-radius: 44rpx;
+}
+.login-cta:active {
+  opacity: 0.85;
+}
+.login-cta-text {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #ffffff;
+}
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
@@ -311,7 +351,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   display: block;
   font-size: 26rpx;
   color: #3d2b28;
-  font-weight: 500;
+  font-weight: 600;
 }
 .tl-body {
   display: block;

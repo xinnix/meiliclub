@@ -45,6 +45,7 @@ onShow(() => {
         // 审核合规：用户已取消过登录时不再反复跳转，保持当前页面可返回
         if (isLoginRecentlyCancelled()) {
           loading.value = false
+          errorMsg.value = '登录后即可查看兑换卡'
           return
         }
         uni.navigateTo({ url: '/pages/login' })
@@ -136,13 +137,22 @@ async function submitRedeem() {
 function goOrder(orderNo: string) {
   uni.navigateTo({ url: `/pages/order/detail?orderNo=${orderNo}` })
 }
+
+function goToLogin() {
+  uni.navigateTo({ url: '/pages/login' })
+}
 </script>
 
 <template>
   <view class="page-root">
     <AppNavBar title="专属兑换卡" />
     <view v-if="loading" class="loading-text">加载中...</view>
-    <view v-else-if="errorMsg" class="empty-text">{{ errorMsg }}</view>
+    <template v-else-if="errorMsg">
+      <view class="empty-text">{{ errorMsg }}</view>
+      <view v-if="errorMsg === '登录后即可查看兑换卡'" class="login-cta" @tap="goToLogin">
+        <text class="login-cta-text">去登录</text>
+      </view>
+    </template>
     <template v-else-if="coupon">
       <!-- 商品卡 -->
       <view class="gift-card">
@@ -250,9 +260,13 @@ function goOrder(orderNo: string) {
 }
 
 .gift-name {
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #2b2226;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .price-row {
@@ -276,6 +290,10 @@ function goOrder(orderNo: string) {
 .coupon-name {
   font-size: 24rpx;
   color: #9a8f92;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .state-card {
@@ -329,7 +347,7 @@ function goOrder(orderNo: string) {
 }
 
 .address-receiver {
-  font-size: 30rpx;
+  font-size: 28rpx;
   font-weight: 600;
   color: #2b2226;
 }
@@ -342,6 +360,7 @@ function goOrder(orderNo: string) {
 .address-detail {
   font-size: 26rpx;
   color: #2b2226;
+  line-height: 1.4;
 }
 
 .address-empty {
@@ -394,8 +413,8 @@ function goOrder(orderNo: string) {
   line-height: 92rpx;
   background: #c4737e;
   color: #ffffff;
-  font-size: 30rpx;
-  font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 600;
   border-radius: 46rpx;
   border: none;
 
@@ -419,5 +438,25 @@ function goOrder(orderNo: string) {
   padding: 120rpx 0;
   font-size: 26rpx;
   color: #9a8f92;
+}
+
+.login-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 24rpx;
+  padding: 20rpx 80rpx;
+  background: rgba(196, 115, 126, 0.1);
+  border-radius: 999rpx;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.login-cta-text {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #8e4553;
 }
 </style>

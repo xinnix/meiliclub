@@ -15,23 +15,51 @@ definePage({
 
 const product = ref<MallProduct | null>(null)
 const loading = ref(true)
+// 失败终态：区分「不存在或已下架」（后端明确 404）与「加载失败，点击重试」（网络/其他错误）
+const errorMsg = ref('商品不存在或已下架')
+const retryable = ref(false)
+const currentSlug = ref('')
 
-onLoad(async (options: any) => {
+async function loadProduct(slug: string) {
+  loading.value = true
+  try {
+    const res = await productApi.getBySlug(slug)
+    product.value = res.data
+    // 行为埋点（best-effort，匿名可上报）：意图流「小程序抓意图」入口
+    serviceDeskApi.track('behavior.product_viewed', { slug }).catch(() => undefined)
+  } catch (error: any) {
+    console.error('加载商品失败:', error)
+    if (error?.statusCode === 401 || String(error?.message || '').includes('Unauthorized')) {
+      errorMsg.value = '登录后即可查看商品'
+      retryable.value = false
+    } else if (error?.statusCode === 404) {
+      errorMsg.value = '商品不存在或已下架'
+      retryable.value = false
+    } else {
+      errorMsg.value = '商品加载失败，点击重试'
+      retryable.value = true
+    }
+    uni.showToast({ title: '加载失败', icon: 'none' })
+  } finally {
+    loading.value = false
+  }
+}
+
+function retryLoad() {
+  if (retryable.value && currentSlug.value) loadProduct(currentSlug.value)
+}
+
+function goHome() {
+  uni.reLaunch({ url: '/pages/index' })
+}
+
+onLoad((options: any) => {
   if (!options?.slug) {
     uni.showToast({ title: '参数缺失', icon: 'none' })
     return
   }
-  try {
-    const res = await productApi.getBySlug(options.slug)
-    product.value = res.data
-    // 行为埋点（best-effort，匿名可上报）：意图流「小程序抓意图」入口
-    serviceDeskApi.track('behavior.product_viewed', { slug: options.slug }).catch(() => undefined)
-  } catch (error) {
-    console.error('加载商品失败:', error)
-    uni.showToast({ title: '商品不存在或已下架', icon: 'none' })
-  } finally {
-    loading.value = false
-  }
+  currentSlug.value = options.slug
+  loadProduct(options.slug)
 })
 
 /** 登录守卫：未登录跳登录页（登录后返回本页） */
@@ -75,9 +103,7 @@ async function addToCart() {
 
       <view class="px-4 py-4">
         <view class="flex items-baseline gap-3">
-          <text class="text-2xl text-primary font-extrabold">
-            ¥{{ formatPrice(product.priceFen) }}
-          </text>
+          <text class="text-lg text-primary font-bold"> ¥{{ formatPrice(product.priceFen) }} </text>
           <text
             v-if="product.originalPriceFen"
             class="text-sm text-on-surface-variant line-through"
@@ -86,7 +112,7 @@ async function addToCart() {
           </text>
         </view>
 
-        <text class="mt-2 block text-xl text-on-surface font-bold">
+        <text class="mt-2 block text-lg text-on-surface font-semibold">
           {{ product.name }}
         </text>
         <text v-if="product.shortDescription" class="mt-2 block text-sm text-on-surface-variant">
@@ -112,7 +138,10 @@ async function addToCart() {
     </template>
 
     <view v-else class="py-20 text-center">
-      <text class="text-sm text-on-surface-variant"> 商品不存在或已下架 </text>
+      <text class="block text-sm text-on-surface-variant" @tap="retryLoad">{{ errorMsg }}</text>
+      <view class="home-cta" @tap="goHome">
+        <text class="home-cta-text"> 回到首页 › </text>
+      </view>
     </view>
   </view>
 </template>
@@ -182,5 +211,25 @@ async function addToCart() {
   font-size: 32rpx;
   font-weight: 700;
   color: #ffffff;
+}
+
+/* 失败终态：回到首页轻动作 */
+.home-cta {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 32rpx;
+  padding: 20rpx 56rpx;
+  background: rgba(196, 115, 126, 0.1);
+  border-radius: 999rpx;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.home-cta-text {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #8e4553;
 }
 </style>

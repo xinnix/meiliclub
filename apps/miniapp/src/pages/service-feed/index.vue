@@ -18,18 +18,22 @@ const page = ref(1)
 const loading = ref(false)
 const finished = ref(false)
 
+// 审核合规：未登录不再踢回，展示可浏览空态，由用户主动选择登录
+const notLoggedIn = ref(false)
+
 onShow(() => {
+  // 审核合规：未登录不强制跳转；数据接口未登录会 401，保留「未登录不发请求」短路
   if (!uni.getStorageSync('token')) {
-    uni.showToast({ title: '请先登录', icon: 'none' })
-    setTimeout(() => {
-      // H5 端栈=1 时 navigateBack 走 success 且无动作，fail 不触发——显式判栈兜底
-      if (getCurrentPages().length > 1) uni.navigateBack()
-      else uni.reLaunch({ url: '/pages/index' })
-    }, 800)
+    notLoggedIn.value = true
     return
   }
+  notLoggedIn.value = false
   refresh()
 })
+
+function goToLogin() {
+  uni.navigateTo({ url: '/pages/login' })
+}
 
 onPullDownRefresh(async () => {
   await refresh()
@@ -102,7 +106,14 @@ function formatTime(dateStr?: string) {
   <view class="feed-page">
     <AppNavBar title="服务动态" />
     <view class="feed-content">
-      <template v-if="rows.length > 0">
+      <view v-if="notLoggedIn" class="empty">
+        <text class="empty-title">登录后查看服务动态</text>
+        <text class="empty-desc">下单后，物流进展和使用提醒会出现在这里</text>
+        <view class="login-cta" @tap="goToLogin">
+          <text class="login-cta-text"> 去登录 </text>
+        </view>
+      </view>
+      <template v-else-if="rows.length > 0">
         <view
           v-for="item in rows"
           :key="item.id"
@@ -165,7 +176,7 @@ function formatTime(dateStr?: string) {
   flex-shrink: 0;
 }
 .item-title {
-  font-size: 30rpx;
+  font-size: 32rpx;
   font-weight: 600;
   color: #3d2b28;
 }
@@ -198,11 +209,29 @@ function formatTime(dateStr?: string) {
 .empty-title {
   font-size: 32rpx;
   color: #6b554e;
-  font-weight: 500;
+  font-weight: 600;
 }
 .empty-desc {
   margin-top: 12rpx;
   font-size: 24rpx;
   color: #b7a49c;
+}
+/* 未登录空态登录引导 */
+.login-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 32rpx;
+  padding: 20rpx 80rpx;
+  background: #c4737e;
+  border-radius: 44rpx;
+}
+.login-cta:active {
+  opacity: 0.85;
+}
+.login-cta-text {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #ffffff;
 }
 </style>

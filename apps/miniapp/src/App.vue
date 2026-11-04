@@ -47,9 +47,30 @@ page {
   background-color: #fbf7f4;
   width: 100%;
   max-width: 100%;
+  /* 全站单一系统栈（DESIGN.md 系统栈 Rule）：mp-weixin 以 page 为继承根，H5 端编译为 uni-page-body */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* H5：横向溢出防护必须放在文档层（html/body）。
+   overflow 若落在 page 层，page 会成为 sticky 的最近滚动容器，
+   页面实际由 document 滚动 → 顶栏/导航条 sticky 全部失效（滚动即被带走）。 */
+/* #ifdef H5 */
+html,
+body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  /* 系统栈落到文档层：uni-toast/uni-modal 等浮层挂在 body 直下，须由 body 提供继承根 */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+/* #endif */
+
+/* #ifndef H5 */
+page {
   overflow-x: hidden;
   overflow-y: auto;
 }
+/* #endif */
 
 /* 移除全局 view 的溢出限制，让各个组件自己控制 */
 /* 这样首页的优惠券横向滚动就能正常工作 */
