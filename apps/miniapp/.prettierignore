@@ -1,0 +1,2 @@
+# uni-app tooling 生成物：以生成器输出为准，禁止 prettier 重排
+src/*.d.ts
