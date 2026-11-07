@@ -27,7 +27,7 @@ function tripLine(profile: ProfileResponse): string {
 
 /**
  * 身份卡（卡头「全景画像」）：谁 + 多重要 + 走到哪一步 + 她是什么样的人。
- * 画像要点默认展示 3 条（风险置顶），其余走「展开其余 N 条」手动展开，不再整节折叠。
+ * 画像要点首页默认保留 1 条（风险置顶），其余走「展开其余 N 条」手动展开，不再整节折叠。
  * 告警灯只在有风险时出现，红=禁忌/转人工/投诉，橙=安全顾虑/复购到期。
  */
 export default function IdentityBar({ profile, lamp, lampText, onLogout }: Props) {

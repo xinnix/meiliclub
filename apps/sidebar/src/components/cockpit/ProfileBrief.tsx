@@ -12,8 +12,8 @@ function splitPoints(summary: string): string[] {
   return parts.length ? parts : [summary.trim()];
 }
 
-/** 默认展开几个要点（其余折叠，风险要点置顶不受影响） */
-const VISIBLE_POINTS = 3;
+/** 首页默认只保留 1 条要点（风险置顶），其余折叠，手动展开 */
+const VISIBLE_POINTS = 1;
 
 /** 收展 chevron（展开其余 N 条 / 展开全部按钮尾部） */
 function ToggleChevron() {
@@ -35,7 +35,7 @@ function ToggleChevron() {
 
 /**
  * 画像区（身份卡内，单源）：画像段落的分层展示，纯只读。
- * 拆要点行——风险要点（过敏/禁忌/孕产）红色置顶，默认只显前 3 行，其余折叠展开；
+ * 拆要点行——风险要点（过敏/禁忌/孕产）红色置顶，首页默认只保留 1 条，其余折叠展开；
  * 拆不开的老数据降级为整段 clamp。画像由服务端随咨询/下单事件自动更新，无手动入口。
  */
 export default function ProfileBrief({ profileSummary }: { profileSummary: string | null }) {

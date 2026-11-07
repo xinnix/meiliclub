@@ -59,7 +59,8 @@
   --gap: 10px;
   --radius: 16px;
   --radius-sm: 12px;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.06);
+  /* 平面化：卡片以 1px 边框定形，无投影（token 保留，恢复轻影只改这一行） */
+  --shadow-card: none;
 }
 
 * {
@@ -1140,7 +1141,7 @@ button.mini::after,
    ============================================================ */
 
 .cx {
-  gap: 14px;
+  gap: 10px;
   /* 卡壳自带 12px 内缩，页层 12px 再叠就是双重收进：窄侧边栏里左右共吃 54px。
      页层只留 8px 缝，卡仍悬浮但不浪费横向空间 */
   padding-left: 8px;
@@ -1153,18 +1154,18 @@ button.mini::after,
   top: 0;
   z-index: 20;
   display: flex;
-  gap: 22px;
+  gap: 18px;
   /* 负 margin 抵消 .cx 的 8px 页边，sticky 时导航条全宽贴顶 */
   margin: -14px -8px 0;
-  padding: 14px 12px 0;
+  padding: 8px 12px 0;
   background: var(--canvas);
 }
 .cx-tab {
   appearance: none;
   background: none;
   border: none;
-  padding: 6px 2px 8px;
-  font-size: 16px;
+  padding: 4px 2px 6px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--text-sub);
   cursor: pointer;
@@ -1329,7 +1330,7 @@ button.mini::after,
   object-fit: cover;
 }
 .cx-name {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   max-width: 120px;
   overflow: hidden;
