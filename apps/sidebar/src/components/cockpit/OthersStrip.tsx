@@ -57,7 +57,7 @@ export default function OthersStrip({ tasks, token, onDismiss }: Props) {
     <div className={`cx-others${open ? ' open' : ''}`}>
       <button className={`cx-others-bar${urgent ? ' urgent' : ''}`} onClick={() => setOpen(!open)}>
         <span>
-          另有 {total} 位客户在等你{urgent ? ` · ${urgent} 件转人工` : ''}
+          另有 {total} 位客户正在等你{urgent ? ` · ${urgent} 件转人工` : ''}
         </span>
         <svg
           className="cx-others-chevron"

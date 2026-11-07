@@ -1,27 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CopilotTaskBrief } from '../../api/tasks';
 import { INTENT_LABELS, type IntentPsychology } from '../../api/copilot';
-import { GEAR_HINT, GEAR_LABEL, GEAR_ORDER, type Gear } from '../../lib/gear';
 import { EVIDENCE_LABEL, type Evidence, type Insight } from '../../lib/insight';
+import DeliverSection, { type StatusNotice, type TextPayload } from './DeliverSection';
 
 interface Props {
   insight: Insight;
   /** 全域事实（refs 里存的是 id，渲染时查表） */
   evidence: Evidence[];
-  /** 意图读数（/intent 与合并流的 intent 事件共有来源）；null=还没读出来 */
-  intent: { category: string; psychology: IntentPsychology | null } | null;
+  /** 意图分类（/intent 与合并流的 intent 事件共有来源）；null=还没读出来 */
+  intentCategory: string | null;
+  /** 心理读数三格（LLM 实时）；null=没读到（仪表不画，不白屏） */
+  psychology: IntentPsychology | null;
   /** 读数在途（合并动作的第一阶段，或 mount 预取） */
   reading: boolean;
   /** 给销售看的判断半（LLM 动态）；null=本轮没拿到，降级用规则 detail */
   brief: string | null;
   briefStreaming: boolean;
-  /** 当前选中档位（销售手动改过就用销售的，否则跟随推荐） */
-  gear: Gear;
-  /** AI 推荐档位（下拉里带 ★） */
-  recommended: Gear;
-  onGearChange: (g: Gear) => void;
   generating: boolean;
   generatingLabel: string;
+  /** 产出物队列 + 递送回执：内嵌渲染于「即时应答与话术」卡底部 */
+  texts: TextPayload[];
+  status: StatusNotice | null;
   /**
    * 一个按钮：判断 + 生成。text 非空 = 用这段粘贴对话作最新上下文。
    * 转人工态下 ProfilePanel 把它接到「只重算读数」。
@@ -78,48 +78,63 @@ function RefsChips({ refs }: { refs: Evidence[] }) {
   );
 }
 
-/** 心理读数三维：淡化到一行 11px 细条，看得懂就行，不邀请销售跟阈值讨价还价 */
+/**
+ * 心理读数三格仪表：label + 数值语义词 + 进度条（灰底内嵌块，三等分）。
+ * 越线维度（阈值对齐 decide()）：条与读数转橙、词换警示（哪个亮看哪个）。
+ */
 function PsychRow({ p }: { p: IntentPsychology }) {
-  const rows: [string, number][] = [
-    ['焦虑', p.anxiety],
-    ['价敏', p.priceSensitivity],
-    ['信任', p.trust],
+  const items: [string, number, boolean, string][] = [
+    ['焦虑', p.anxiety, p.anxiety >= 0.65, '偏高'],
+    ['价敏', p.priceSensitivity, p.priceSensitivity >= 0.7, '比价'],
+    ['信任', p.trust, p.trust <= 0.4, '待建'],
   ];
   return (
-    <span className="cx-psych">
-      {rows.map(([label, v]) => (
-        <span key={label} className="cx-psych-item" title={`${label} ${v.toFixed(2)}`}>
-          <i>{label}</i>
+    <div className="cx-psych">
+      {items.map(([label, v, hot, hotWord]) => (
+        <span
+          key={label}
+          className={`cx-psych-item${hot ? ' hot' : ''}`}
+          title={`${label} ${v.toFixed(2)}`}
+        >
+          <span className="cx-psych-top">
+            <i>{label}</i>
+            <b>
+              {v.toFixed(1)}{' '}
+              {hot ? hotWord : label === '信任' ? '稳固' : label === '焦虑' ? '平稳' : '一般'}
+            </b>
+          </span>
           <b className="cx-psych-bar">
             <span style={{ width: `${Math.round(Math.min(1, Math.max(0, v)) * 100)}%` }} />
           </b>
         </span>
       ))}
-    </span>
+    </div>
   );
 }
 
 /**
- * 现在：整页唯一的主轴，自上而下四段——上下文（贴对话）→ 读数（她在问什么）→
- * 判断（该怎么做，给销售看）→ 一个动作（判断并生成）。
+ * 「现在」两卡：信息层「实时心理洞察」（读数胶囊 + 三格仪表 + 判断 + 依据）与
+ * 动作层「即时应答与话术」（贴对话输入 + 起草按钮 + 话术产出物/回执）。
  *
- * 分层规矩（本轮重排的原因）：一层只说一层的词。
- * 旧版把「读数在途」写在生成按钮上（正在整理对话要点…），销售以为话术在生成；
- * 现在一个按钮串完读数+判断+话术，阶段文案描述的就是这个按钮自己的流水线。
- * 话术产出物不在本段显示，一律进「递过去」。
+ * 分层规矩：一层只说一层的词。
+ * - 打法不预设：档位下拉已下线，策略由 LLM 按对话自定（AUTO）；
+ * - 判断主位是合并流的 brief（策略块，情绪解读开头），规则文案 detail 只做降级兜底；
+ * - 话术产出物内嵌在本卡底部（DeliverSection，无壳），不再单独占一张卡。
+ * 旧版的坑留在注释里当警示：读数在途写在生成按钮上（正在整理对话要点…）会谎报职责；
+ * 一个按钮串完读数+判断+话术，阶段文案只描述这个按钮自己的流水线。
  */
 export default function NowSection({
   insight,
   evidence,
-  intent,
+  intentCategory,
+  psychology,
   reading,
   brief,
   briefStreaming,
-  gear,
-  recommended,
-  onGearChange,
   generating,
   generatingLabel,
+  texts,
+  status,
   onApply,
   escalation,
   onOpenSession,
@@ -128,189 +143,161 @@ export default function NowSection({
   busy,
   error,
 }: Props) {
-  const [gearOpen, setGearOpen] = useState(false);
-  const gearRef = useRef<HTMLDivElement>(null);
-  const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState('');
+  const boxRef = useRef<HTMLTextAreaElement>(null);
 
-  // 点外部 / Esc 收起档位菜单（下拉不锁页面）
-  useEffect(() => {
-    if (!gearOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!gearRef.current?.contains(e.target as Node)) setGearOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setGearOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [gearOpen]);
+  /** auto-grow：有换行就撑高，封顶交给 CSS max-height + overflow-y */
+  const autoGrow = () => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  };
 
   const byId = new Map(evidence.map((e) => [e.id, e]));
   const refs = insight.refs.map((id) => byId.get(id)).filter((e): e is Evidence => Boolean(e));
 
-  /** 上下文变了就交给一次合并动作：贴的文本随按钮一起提交，提交后收起输入框 */
+  /** 上下文变了就交给一次合并动作：贴的文本随按钮一起提交，提交后清空内容（框保留） */
   const submit = (text?: string) => {
     onApply(text);
     if (text) {
-      setPasteOpen(false);
       setPasted('');
+      // 高度交还 auto：值清空后随重渲染收回一行
+      if (boxRef.current) boxRef.current.style.height = 'auto';
     }
   };
 
   return (
-    <section className="cx-now">
-      <div className="cx-label">现在</div>
+    <>
+      {/* 卡一：实时心理洞察（信息层）：她在问什么 + 心理三格 + 判断 + 依据 */}
+      <section className="cx-card cx-insight">
+        <div className="cx-card-head">
+          <span className="cx-card-title">实时心理洞察</span>
+          {intentCategory ? (
+            <span className="cx-card-head-side">
+              <span className="cx-intent-pill">
+                她在问 · {INTENT_LABELS[intentCategory] ?? intentCategory}
+              </span>
+              {/* 更新中才亮 loading，读数或判断在途都算；平时不留常显文案 */}
+              {(reading || briefStreaming) && (
+                <span className="cx-loading" role="status" aria-label="洞察更新中">
+                  <i aria-hidden />
+                  <i aria-hidden />
+                  <i aria-hidden />
+                </span>
+              )}
+            </span>
+          ) : (
+            <span className="cx-card-sub">{reading ? '正在读她的对话…' : '还没读到她的意图'}</span>
+          )}
+        </div>
 
-      {/* ① 上下文：意图必须基于最新对话，所以贴对话在主轴最上方 */}
-      <div className="cx-ctx">
-        {pasteOpen ? (
-          <div className="cx-paste">
-            <textarea
-              className="cx-paste-box"
-              rows={3}
-              placeholder="把聊天窗口里最近的对话贴进来，判断和话术都按这段重算"
-              value={pasted}
-              onChange={(e) => setPasted(e.target.value)}
-            />
+        {/* 心理三格仪表：越线维度条转橙——图形+色彩双编码，看不看都不挡下一步 */}
+        {intentCategory && psychology && <PsychRow p={psychology} />}
+
+        {/* 判断：这一轮怎么打（LLM 动态，缺则降级到规则文案） */}
+        {brief !== null || briefStreaming ? (
+          <p className="cx-brief">
+            {brief}
+            {briefStreaming && <i className="cx-caret" aria-hidden />}
+          </p>
+        ) : (
+          <p className="cx-detail">{insight.detail}</p>
+        )}
+
+        {refs.length > 0 && <RefsChips refs={refs} />}
+      </section>
+
+      {/* 卡二：即时应答与话术（动作层）：上下文 → 一个动作 → 产出物 */}
+      <section className="cx-card cx-action">
+        <div className="cx-card-head">
+          <span className="cx-card-title">即时应答与话术</span>
+          <span className="cx-card-sub">实时分析</span>
+        </div>
+
+        {/* ① 上下文：意图必须基于最新对话，常驻输入框（Enter 换行不提交，贴对话需要多行） */}
+        <div className="cx-paste">
+          <textarea
+            ref={boxRef}
+            className="cx-paste-box"
+            rows={1}
+            placeholder="把她刚说的话贴进来；不贴就按最近的会话判断"
+            value={pasted}
+            onChange={(e) => {
+              setPasted(e.target.value);
+              autoGrow();
+            }}
+          />
+          {/* 转人工不出话术：这段粘贴只用来重算读数（onApply 由 ProfilePanel 分流到 ensureIntent(force)） */}
+          {escalation && (
             <div className="cx-paste-acts">
               <button
-                className="cx-mini primary"
+                className="cx-mini"
                 disabled={!pasted.trim() || generating}
                 onClick={() => submit(pasted.trim())}
               >
-                {generating ? '重算中…' : escalation ? '用这段重新判断' : '用这段判断并生成'}
+                用这段重算读数
               </button>
-              <button className="cx-mini plain" onClick={() => setPasteOpen(false)}>
-                收起
+            </div>
+          )}
+        </div>
+
+        {/* ② 一个动作（策略由 LLM 自主定，档位下拉已下线） */}
+        {escalation ? (
+          <div className="cx-acts-stack">
+            <div className="cx-acts">
+              {onOpenSession && (
+                <button className="cx-primary" onClick={onOpenSession}>
+                  查看会话上下文
+                </button>
+              )}
+            </div>
+            <div className="cx-subacts">
+              <button
+                className="cx-mini plain"
+                disabled={busy === 'done'}
+                onClick={onCompleteEscalation}
+              >
+                {busy === 'done' ? '…' : '完成接待'}
+              </button>
+              <button
+                className="cx-mini plain"
+                disabled={busy === 'dismiss'}
+                onClick={onDismissEscalation}
+              >
+                忽略
               </button>
             </div>
           </div>
         ) : (
-          <button className="cx-ctx-entry" onClick={() => setPasteOpen(true)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-              <path d="M9 4h6a1 1 0 0 1 1 1v2H8V5a1 1 0 0 1 1-1z" />
-              <path d="M8 7H6a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-2" />
-            </svg>
-            贴她最新的对话
-          </button>
-        )}
-      </div>
-
-      {/* ② 读数：她在问什么（淡化成一行，看不看都行） */}
-      <div className="cx-reading">
-        {intent ? (
-          <>
-            <span className="cx-reading-cat">
-              她在问 · {INTENT_LABELS[intent.category] ?? intent.category}
-            </span>
-            {/* 三维读数缺失只不画条，不让整段白屏（后端旧形状/脏响应路径） */}
-            {intent.psychology && <PsychRow p={intent.psychology} />}
-          </>
-        ) : (
-          <span className="cx-reading-wait">
-            {reading ? '正在读她的对话…' : '还没读到她的意图'}
-          </span>
-        )}
-      </div>
-
-      {/* ③ 判断：这一轮怎么打（LLM 动态，缺则降级到规则文案） */}
-      <h1 className="cx-headline">{insight.headline}</h1>
-      {brief !== null || briefStreaming ? (
-        <p className="cx-brief">
-          {brief}
-          {briefStreaming && <i className="cx-caret" aria-hidden />}
-        </p>
-      ) : (
-        <p className="cx-detail">{insight.detail}</p>
-      )}
-
-      {refs.length > 0 && <RefsChips refs={refs} />}
-
-      {/* ④ 一个动作 */}
-      {escalation ? (
-        <div className="cx-acts-stack">
           <div className="cx-acts">
-            {onOpenSession && (
-              <button className="cx-primary" onClick={onOpenSession}>
-                查看会话上下文
-              </button>
-            )}
-          </div>
-          <div className="cx-subacts">
             <button
-              className="cx-mini plain"
-              disabled={busy === 'done'}
-              onClick={onCompleteEscalation}
+              className="cx-primary"
+              disabled={generating}
+              onClick={() => submit(pasted.trim() || undefined)}
             >
-              {busy === 'done' ? '…' : '完成接待'}
-            </button>
-            <button
-              className="cx-mini plain"
-              disabled={busy === 'dismiss'}
-              onClick={onDismissEscalation}
-            >
-              忽略
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="cx-acts">
-          <button className="cx-primary" disabled={generating} onClick={() => submit()}>
-            {generating ? generatingLabel : pasteOpen ? '判断并生成（按这段）' : '判断并生成这句话'}
-          </button>
-          <div className="cx-gear" ref={gearRef}>
-            <button
-              className={`cx-ghost${gearOpen ? ' open' : ''}`}
-              title="换一种打法"
-              aria-haspopup="menu"
-              aria-expanded={gearOpen}
-              onClick={() => setGearOpen(!gearOpen)}
-            >
-              {GEAR_LABEL[gear]}
               <svg
+                className="cx-primary-icon"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2.4"
+                strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 aria-hidden
               >
-                <path d="M6 9l6 6 6-6" />
+                <path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 1 1 2.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
               </svg>
+              {generating ? generatingLabel : pasted.trim() ? '按这段起草' : '洞察意图起草回复'}
             </button>
-            {gearOpen && (
-              <div className="cx-gear-menu" role="menu">
-                {GEAR_ORDER.map((g) => (
-                  <button
-                    key={g}
-                    role="menuitemradio"
-                    aria-checked={g === gear}
-                    className={`cx-gear-item${g === gear ? ' on' : ''}`}
-                    onClick={() => {
-                      onGearChange(g);
-                      setGearOpen(false);
-                    }}
-                  >
-                    <span className="cx-gear-name">
-                      {GEAR_LABEL[g]}
-                      {g === recommended && <span className="cx-star">AI 推荐</span>}
-                    </span>
-                    <span className="cx-gear-hint">{GEAR_HINT[g]}</span>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
-        </div>
-      )}
+        )}
 
-      {error && <div className="cx-error">{error}</div>}
-    </section>
+        {error && <div className="cx-error">{error}</div>}
+
+        {/* ③ 产出物（话术）与递送回执，无产出无回执时 DeliverSection 返回 null */}
+        <DeliverSection texts={texts} status={status} />
+      </section>
+    </>
   );
 }

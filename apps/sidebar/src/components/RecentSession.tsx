@@ -10,9 +10,12 @@ export default function RecentSession({ messages }: { messages: Msg[] }) {
   return (
     <ul className="messages">
       {messages.map((m, i) => (
-        <li key={i} className={`message ${m.role === 'assistant' ? 'assistant' : 'customer'}`}>
+        <li
+          key={i}
+          className={`message ${m.role === 'assistant' ? 'assistant' : m.role === 'note' ? 'note' : 'customer'}`}
+        >
           <span className="role">
-            {m.role === 'note' ? '📋 粘贴' : m.role === 'assistant' ? '客服' : '顾客'}
+            {m.role === 'note' ? '粘贴' : m.role === 'assistant' ? '客服' : '顾客'}
           </span>
           <span className="content">{m.content}</span>
         </li>

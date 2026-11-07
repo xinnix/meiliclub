@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react';
 import { reportSend } from '../../api/copilot';
 import { fetchProductCard, fetchProducts, ProductBrief } from '../../api/products';
-import { fetchCouponTemplates, issueCoupon, CouponTemplateBrief } from '../../api/coupons';
+import {
+  fetchCouponTemplates,
+  issueCoupon,
+  dismissMarketingRun,
+  CouponTemplateBrief,
+} from '../../api/coupons';
 import { fetchRecommendations } from '../../api/recommendations';
 import type { WxAgent } from '../../hooks/useWxAgent';
 
-/** 推荐货源视图：商品（带推荐理由数组）与券模板（带单条理由） */
+/** 推荐货源视图：商品（带推荐理由数组）与券模板（带单条理由；营销引擎建议带 runId） */
 interface Recs {
   products: { product: ProductBrief; reasons: string[] }[];
-  coupons: { template: CouponTemplateBrief; reason: string }[];
+  coupons: {
+    template: CouponTemplateBrief;
+    reason: string;
+    runId?: string;
+    isAiSuggestion?: boolean;
+  }[];
 }
 
 interface Props {
@@ -75,11 +85,11 @@ export default function RecommendSection({ token, wx, externalUserId, status, se
     }
   };
 
-  const sendCoupon = async (t: CouponTemplateBrief) => {
-    setBusy(`coupon-${t.id}`);
+  const sendCoupon = async (t: CouponTemplateBrief, runId?: string) => {
+    setBusy(runId ? `coupon-${runId}` : `coupon-${t.id}`);
     setStatus(null);
     try {
-      const { card, tokenPrefix } = await issueCoupon(token, t.id, externalUserId);
+      const { card, tokenPrefix } = await issueCoupon(token, t.id, externalUserId, runId);
       await wx.sendChatMessage({
         msgtype: 'miniprogram',
         miniprogram: { appid: card.appid, title: card.title, imgUrl: card.imgUrl, page: card.page },
@@ -99,6 +109,22 @@ export default function RecommendSection({ token, wx, externalUserId, status, se
     }
   };
 
+  /** 忽略 AI 建议（runId → DISMISSED；本地移除该行） */
+  const dismissSuggestion = async (runId: string) => {
+    setBusy(`dismiss-${runId}`);
+    try {
+      await dismissMarketingRun(token, runId);
+      setRecs((prev) =>
+        prev ? { ...prev, coupons: prev.coupons.filter((c) => c.runId !== runId) } : prev,
+      );
+      setStatus('已忽略该建议');
+    } catch (e: any) {
+      setStatus(`忽略失败：${e.message}`, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const kw = keyword.trim().toLowerCase();
   const searching = kw.length > 0;
   const searchResults = searching
@@ -106,7 +132,7 @@ export default function RecommendSection({ token, wx, externalUserId, status, se
     : [];
 
   const products = recs?.products ?? [];
-  const coupons =
+  const coupons: Recs['coupons'] =
     recs && recs.coupons.length > 0
       ? recs.coupons
       : (fallbackCoupons ?? []).map((template) => ({ template, reason: '' }));
@@ -164,18 +190,37 @@ export default function RecommendSection({ token, wx, externalUserId, status, se
         <>
           {products.slice(0, 3).map(({ product, reasons }) => productRow(product, reasons[0]))}
           {products.length === 0 && allProducts.slice(0, 3).map((p) => productRow(p, undefined))}
-          {coupons.slice(0, 2).map(({ template: t, reason }) =>
-            goodsRow({
-              key: t.id,
-              kind: '券',
-              name: t.name,
-              right: t.remaining === null ? '不限量' : `剩 ${t.remaining}`,
-              why: reason,
-              action: busy === `coupon-${t.id}` ? '…' : '发券',
-              disabled: busy === `coupon-${t.id}` || (t.remaining !== null && t.remaining <= 0),
-              onAct: () => void sendCoupon(t),
-            }),
-          )}
+          {coupons.slice(0, 2).map(({ template: t, reason, runId, isAiSuggestion }) => {
+            const busyKey = runId ? `coupon-${runId}` : `coupon-${t.id}`;
+            return (
+              <div key={runId ?? t.id} className="cx-row">
+                <span className="cx-row-kind">{isAiSuggestion ? 'AI 券' : '券'}</span>
+                <span className="cx-row-name">{t.name}</span>
+                <span className="cx-row-right">
+                  {t.remaining === null ? '不限量' : `剩 ${t.remaining}`}
+                </span>
+                <button
+                  className="cx-act"
+                  disabled={busy === busyKey || (t.remaining !== null && t.remaining <= 0)}
+                  onClick={() => void sendCoupon(t, runId)}
+                >
+                  {busy === busyKey ? '…' : '发券'}
+                </button>
+                <span className="cx-row-why">
+                  {reason}
+                  {isAiSuggestion && runId && (
+                    <button
+                      className="cx-act"
+                      disabled={busy === `dismiss-${runId}`}
+                      onClick={() => void dismissSuggestion(runId)}
+                    >
+                      {busy === `dismiss-${runId}` ? '…' : '忽略'}
+                    </button>
+                  )}
+                </span>
+              </div>
+            );
+          })}
         </>
       )}
 

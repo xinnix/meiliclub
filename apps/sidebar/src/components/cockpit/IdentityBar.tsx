@@ -1,4 +1,5 @@
 import { INTENT_LABEL } from '../../pages/ProfilePanel';
+import ProfileBrief from './ProfileBrief';
 import type { ProfileResponse } from '../../api/profile';
 import type { Lamp } from '../../lib/insight';
 
@@ -25,14 +26,17 @@ function tripLine(profile: ProfileResponse): string {
 }
 
 /**
- * 身份条：谁 + 多重要 + 走到哪一步。两行封顶（身份 / 行程），
- * 不做第三行——标签已下沉为「记下了」里的事实，需要时由结论引用。
+ * 身份卡（卡头「全景画像」）：谁 + 多重要 + 走到哪一步 + 她是什么样的人。
+ * 画像要点默认展示 3 条（风险置顶），其余走「展开其余 N 条」手动展开，不再整节折叠。
  * 告警灯只在有风险时出现，红=禁忌/转人工/投诉，橙=安全顾虑/复购到期。
  */
 export default function IdentityBar({ profile, lamp, lampText, onLogout }: Props) {
   const name = profile.external?.userName ?? profile.contact.nickname ?? '未命名客户';
   return (
     <header className="cx-identity">
+      <div className="cx-card-head">
+        <span className="cx-card-title">全景画像</span>
+      </div>
       <div className="cx-identity-row">
         <div className="cx-avatar">
           {profile.external?.avatarUrl ? (
@@ -41,11 +45,15 @@ export default function IdentityBar({ profile, lamp, lampText, onLogout }: Props
             (profile.contact.nickname?.[0] ?? '客')
           )}
         </div>
-        <span className="cx-name">{name}</span>
-        <span className={`intent-badge intent-${profile.contact.intentLevel}`}>
-          {INTENT_LABEL[profile.contact.intentLevel] ?? profile.contact.intentLevel}
-        </span>
-        <span className="cx-spacer" />
+        <div className="cx-id-main">
+          <div className="cx-id-namerow">
+            <span className="cx-name">{name}</span>
+            <span className={`intent-badge intent-${profile.contact.intentLevel}`}>
+              {INTENT_LABEL[profile.contact.intentLevel] ?? profile.contact.intentLevel}
+            </span>
+          </div>
+          <div className="cx-trip">{tripLine(profile)}</div>
+        </div>
         {lamp && lampText && (
           <span className={`cx-lamp ${lamp === 'RED' ? 'red' : 'amber'}`} title={lampText}>
             <i aria-hidden />
@@ -67,7 +75,7 @@ export default function IdentityBar({ profile, lamp, lampText, onLogout }: Props
           </svg>
         </button>
       </div>
-      <div className="cx-trip">{tripLine(profile)}</div>
+      <ProfileBrief profileSummary={profile.contact.profileSummary} />
     </header>
   );
 }

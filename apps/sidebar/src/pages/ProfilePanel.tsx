@@ -4,12 +4,11 @@ import { fetchProfile, ProfileResponse } from '../api/profile';
 import { completeTask, fetchTasks, CopilotTaskBrief } from '../api/tasks';
 import { useCopilotStream } from '../hooks/useCopilotStream';
 import type { WxAgent } from '../hooks/useWxAgent';
-import { GEAR_LABEL, GEAR_ORDER, GEAR_STRATEGY, type Gear } from '../lib/gear';
 import { buildEvidence, decide } from '../lib/insight';
 import IdentityBar from '../components/cockpit/IdentityBar';
 import OthersStrip from '../components/cockpit/OthersStrip';
 import NowSection from '../components/cockpit/NowSection';
-import DeliverSection, { type TextPayload } from '../components/cockpit/DeliverSection';
+import { type TextPayload } from '../components/cockpit/DeliverSection';
 import RecommendSection from '../components/cockpit/RecommendSection';
 import RecordSection from '../components/cockpit/RecordSection';
 
@@ -87,7 +86,7 @@ function pickCurrentTask(tasks: CopilotTaskBrief[], externalUserId: string) {
 }
 
 /**
- * 副驾主页面：一个主轴（现在）+ 三种关系（依据 / 递过去 / 记下了）。
+ * 副驾主页面：一个主轴（现在）+ 三种关系（依据 / 递过去 / 客户动态记忆）。
  *
  * 一体化约定：
  * - 画像/记忆/订单/会话/待办 → 同一份事实（Evidence），既可当结论的依据，也是时间线一行；
@@ -102,8 +101,8 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<CopilotTaskBrief[]>([]);
-  const [gearOverride, setGearOverride] = useState<Gear | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
   const [status, setStatusState] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [tab, setTab] = useState<'follow' | 'recommend'>('follow');
@@ -152,11 +151,11 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       .catch(() => setTasks([]));
   };
 
-  // 切换客户 ⇒ 清空生成状态与手改档位（推荐档每次都按新读数重算）
+  // 切换客户 ⇒ 清空生成状态（读数/判断/话术不跨客户携带）
   useEffect(() => {
     stream.reset();
-    setGearOverride(null);
     setRecordOpen(false);
+    setSessionsOpen(false);
     setStatus(null);
     refreshTasks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,9 +194,8 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
     ? tasks.filter((t) => t.contactExternalUserId && t.contactExternalUserId !== externalUserId)
     : [];
 
-  const gear: Gear = gearOverride ?? insight?.gear ?? 'CLARIFY';
   // 合并动作的在途：读数（预取或本次重算）+ 流式生成，同一个按钮、同一条流水线
-  const assistBusy = stream.intentLoading || stream.assistReading || stream.streamingGear !== null;
+  const assistBusy = stream.intentLoading || stream.assistReading || stream.textStreaming;
   /** 阶段文案只描述本按钮自己的流水线（旧版把读数阶段当作生成阶段报，会谎报职责） */
   const generatingLabel =
     stream.assistReading || stream.intentLoading
@@ -276,7 +274,7 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
     }
   };
 
-  // 队列：当前客户待办的预置话术 + 已生成的档位话术（同一形状）
+  // 队列：当前客户待办的预置话术 + AI 起草的话术（同一形状）
   const payloads: TextPayload[] = [];
   if (currentTask?.suggestText) {
     const content = currentTask.suggestText;
@@ -285,35 +283,39 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       meta: '跟进',
       body: content,
       busy: busy === 'text',
-      onSend: () => void sendText(content, 'B_EMOTIONAL', currentTask.id),
+      onSend: (c) => void sendText(c, 'B_EMOTIONAL', currentTask.id),
       onDrop: () => {
         setTasks((prev) =>
           prev.map((t) => (t.id === currentTask.id ? { ...t, suggestText: null } : t)),
         );
       },
-      onCopy: () => void copyText(content, 'B_EMOTIONAL'),
+      onCopy: (c) => void copyText(c, 'B_EMOTIONAL'),
+      onEditCommit: (c) =>
+        setTasks((prev) =>
+          prev.map((t) => (t.id === currentTask.id ? { ...t, suggestText: c } : t)),
+        ),
     });
   }
-  for (const g of GEAR_ORDER) {
-    const body = stream.texts[g];
-    if (body === undefined) continue;
-    const streaming = stream.streamingGear === g;
+  // 单张 AI 回复卡：stream.text 为 null 时不建卡
+  if (stream.text !== null) {
     payloads.push({
-      id: `text-${g}`,
-      meta: GEAR_LABEL[g],
-      body,
-      streaming,
+      id: 'text',
+      meta: 'AI 起草',
+      body: stream.text,
+      streaming: stream.textStreaming,
       busy: busy === 'text',
-      onSend: () => void sendText(body, GEAR_STRATEGY[g], currentTask?.id),
-      onCopy: () => void copyText(body, GEAR_STRATEGY[g]),
-      onRegenerate: () => void stream.generate(externalUserId!, g),
-      onDrop: () => stream.drop(g),
+      onSend: (c) => void sendText(c, 'AUTO', currentTask?.id),
+      onCopy: (c) => void copyText(c, 'AUTO'),
+      onRegenerate: () => void stream.generate(externalUserId!),
+      onDrop: () => stream.drop(),
+      onEditCommit: (c) => stream.commitText(c),
     });
   }
 
-  /** 查看会话上下文：展开「记下了」并滚动到位（双 rAF 等重排后再滚） */
+  /** 查看会话上下文：展开「客户动态记忆」直达会话节并滚动到位（双 rAF 等重排后再滚） */
   const openSession = () => {
-    setRecordOpen(false);
+    setRecordOpen(true);
+    setSessionsOpen(true);
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         recordRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
@@ -384,23 +386,23 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
           <NowSection
             insight={insight}
             evidence={evidence}
-            intent={stream.intent}
+            intentCategory={stream.intent?.category ?? null}
+            psychology={stream.intent?.psychology ?? null}
             reading={stream.intentLoading || stream.assistReading}
             brief={stream.brief}
             briefStreaming={stream.briefStreaming}
-            gear={gear}
-            recommended={insight.gear}
-            onGearChange={setGearOverride}
             generating={assistBusy}
             generatingLabel={generatingLabel}
+            texts={payloads}
+            status={status}
             onApply={(text) => {
               if (currentTask?.taskType === 'ESCALATION') {
                 // 转人工不出话术：这段只用来重算读数
                 stream.ensureIntent(externalUserId!, { force: true, pastedConversation: text });
               } else {
-                void stream.assist(externalUserId!, gear, text);
+                void stream.assist(externalUserId!, text);
               }
-              // 粘贴已在服务端资产化，静默刷新画像进「记下了」时间线（不闪骨架屏）
+              // 粘贴已在服务端资产化，静默刷新画像进「客户动态记忆」时间线（不闪骨架屏）
               if (text) void refreshProfile({ silent: true });
             }}
             escalation={currentTask?.taskType === 'ESCALATION' ? currentTask : null}
@@ -411,17 +413,13 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
             error={stream.error}
           />
 
-          <DeliverSection texts={payloads} status={status} />
-
           <div ref={recordRef}>
             <RecordSection
               profile={profile}
-              evidence={evidence}
-              token={token}
-              externalUserId={externalUserId!}
               open={recordOpen}
               onOpenChange={setRecordOpen}
-              onProfileUpdated={refreshProfile}
+              sessionsOpen={sessionsOpen}
+              onSessionsOpenChange={setSessionsOpen}
             />
           </div>
 

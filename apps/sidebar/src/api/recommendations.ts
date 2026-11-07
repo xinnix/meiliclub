@@ -12,6 +12,9 @@ export interface RecommendationItem {
 export interface CouponRecommendation {
   template: CouponTemplateBrief;
   reason: string;
+  /** 营销引擎建议（F13）：携带 MarketingRun id，发券回写 CONFIRMED / 忽略 DISMISSED */
+  runId?: string;
+  isAiSuggestion?: boolean;
 }
 
 export interface SidebarRecommendations {

@@ -1,16 +1,15 @@
 import type { MemoryBrief, OrderBrief, ProfileResponse } from '../api/profile';
 import type { CopilotTaskBrief } from '../api/tasks';
-import type { Gear } from './gear';
 
 /**
  * 副驾的「脑」：把画像/记忆/订单/会话/待办压成同一形状的事实（Evidence），
  * 再由规则引擎产出唯一的结论（Insight）。
  *
  * 设计约束（一体化）：
- * - 事实只有一种形状，所以它能在「现在」当依据 chip，也能在「记下了」当时间线一行，
+ * - 事实只有一种形状，所以它能在「现在」当依据 chip，也能在「客户动态记忆」当时间线一行，
  *   还可以被规则引用——同一条数据只存在一处，被引用时才浮上来。
  * - 结论只有一条，且必须能被 refs 解释（每条结论都说得出凭什么）。
- * - 灯（lamp）与结论（headline/gear）解耦：灯是风险层，结论是动作层，
+ * - 灯（lamp）与建议文案（detail）解耦：灯是风险层，建议是动作层，
  *   避免「孕期」既当灯又当结论的重复。
  */
 
@@ -43,12 +42,8 @@ export const EVIDENCE_LABEL: Record<EvidenceKind, string> = {
 };
 
 export interface Insight {
-  /** 结论一句话（全页最重的一行） */
-  headline: string;
-  /** 结论展开：为什么 + 怎么做 */
+  /** 结论展开：为什么 + 怎么做（brief 缺失时也是「现在」段的降级展示位） */
   detail: string;
-  /** 推荐档位（AI 选中，销售可改） */
-  gear: Gear;
   /** 告警灯（风险层，与结论解耦） */
   lamp: Lamp;
   lampText: string | null;
@@ -227,7 +222,7 @@ function computeLamp(
 
 /**
  * 结论引擎。优先级：风险 > 情绪 > 未解决的异议 > 时机 > 兜底。
- * 命中即停，一条规则同时给出结论、档位与引用的事实。
+ * 命中即停，一条规则同时给出建议与引用的事实。
  */
 export function decide({ profile, category, psych, currentTask, evidence }: DecideInput): Insight {
   const taboos = profile.memories.filter((m) => m.type === 'TABOO');
@@ -254,11 +249,9 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   if (currentTask?.taskType === 'ESCALATION') {
     const s = currentTask.summary;
     return {
-      headline: '她在等人工，先接管',
       detail: `${s?.aiAnswered ? `AI 已答：${clip(s.aiAnswered, 60)}。` : ''}${
         s?.suggestedAction ?? '先把她的顾虑接住，再给下一步。'
       }`,
-      gear: 'STEADY',
       lamp,
       lampText,
       refs: withTaboo([`task-${currentTask.id}`]),
@@ -268,9 +261,7 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   // ② 投诉：先给处理路径，本轮不谈成交
   if (category === 'COMPLAINT') {
     return {
-      headline: '先接住火气，别解释',
       detail: '投诉优先处理：给一个明确的处理路径和时间点，这一轮不谈成交。',
-      gear: 'STEADY',
       lamp,
       lampText,
       refs: withTaboo(sessions),
@@ -281,9 +272,7 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   if (category === 'SAFETY_CONCERN' || pregnant) {
     const what = pregnant ? `${pregnant.subject}` : '安全性';
     return {
-      headline: '先给依据，别下结论',
       detail: `她担心的是${what}。发官方成分表或检测报告，不做医学结论，再问要不要小样。${avoidTail}`,
-      gear: 'STEADY',
       lamp,
       lampText,
       refs: withTaboo(sessions),
@@ -293,9 +282,7 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   // ④ 情绪偏高：先接情绪，不加时限
   if (psych && psych.anxiety >= 0.65) {
     return {
-      headline: '先接住情绪，别催',
       detail: `她现在偏急（焦虑 ${fmtScore(psych.anxiety)}）。先复述她的担心，再给一个具体办法，别加时限。${avoidTail}`,
-      gear: 'STEADY',
       lamp,
       lampText,
       refs: withTaboo(sessions),
@@ -305,11 +292,9 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   // ⑤ 信任不足：给证据，不承诺
   if (psych && psych.trust <= 0.4) {
     return {
-      headline: '先给证据，别承诺',
       detail: `信任还没建立（${fmtScore(
         psych.trust,
       )}）。给检测报告、成分表或同类案例，不承诺效果。${avoidTail}`,
-      gear: 'CLARIFY',
       lamp,
       lampText,
       refs: withTaboo(sessions),
@@ -319,11 +304,9 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   // ⑥ 价格敏感：拆价值，不直接让价
   if (psych && psych.priceSensitivity >= 0.7) {
     return {
-      headline: '先拆价值，别让价',
       detail: `她对价格敏感（${fmtScore(
         psych.priceSensitivity,
       )}）。把价值拆开讲、给一个对比，别一上来就让价。${avoidTail}`,
-      gear: 'CLARIFY',
       lamp,
       lampText,
       refs: withTaboo(sessions),
@@ -333,11 +316,9 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   // ⑦ 复购到期：时机已到，可以推
   if (repurchase) {
     return {
-      headline: '复购窗口到了，可以推',
       detail: `${repurchase.productName ?? '上次买的那件'}已经 ${
         repurchaseDays ?? '些'
       } 天，按消耗周期该补了。给一个实在理由，别硬催。${avoidTail}`,
-      gear: 'ADVANCE',
       lamp,
       lampText,
       refs: withTaboo([`task-${repurchase.id}`]),
@@ -353,9 +334,7 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
     psych.anxiety < 0.5
   ) {
     return {
-      headline: '窗口到了，可以收口',
       detail: '她意向明确、信任也够。给一个真实可查的理由和一个明确动作，别拖。',
-      gear: 'ADVANCE',
       lamp,
       lampText,
       refs: withTaboo(sessions),
@@ -366,9 +345,7 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   // （合并流 brief 缺失时这段就是降级展示位，写错比写空更坑）
   if (category === 'USAGE_CONSULTATION') {
     return {
-      headline: '说清适用人群，别绕',
       detail: `她在问用法和适配。讲清成分、适用人群与使用方式，给一个低成本下一步。${avoidTail}`,
-      gear: 'CLARIFY',
       lamp,
       lampText,
       refs: withTaboo(sessions),
@@ -376,18 +353,14 @@ export function decide({ profile, category, psych, currentTask, evidence }: Deci
   }
   if (category === 'OBJECTION_PRICE') {
     return {
-      headline: '她在算账，把价值拆开',
       detail: `价格问出口了但不算敏感。把价值拆成可比较的部分，给一个实在理由，别直接让价。${avoidTail}`,
-      gear: 'CLARIFY',
       lamp,
       lampText,
       refs: withTaboo(sessions),
     };
   }
   return {
-    headline: '先把她的问题问出来',
     detail: `没读出她在问什么（意图未归类）。这一轮不推产品：先用一句话把她的具体问题定下来，再接。${avoidTail}`,
-    gear: 'STEADY',
     lamp,
     lampText,
     refs: withTaboo(sessions),

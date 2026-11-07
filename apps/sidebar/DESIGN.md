@@ -1,6 +1,6 @@
 ---
 name: 如故 Remo Copilot 侧边栏
-description: 干净的驾驶舱 —— 企微侧边栏白底工作台设计系统（canon 类目标准）
+description: 干净的驾驶舱 —— 企微侧边栏卡片化工作台设计系统（canon 类目标准）
 colors:
   brand-dark: '#2563eb'
   brand-light: '#4b83f0'
@@ -8,7 +8,7 @@ colors:
   primary-strong: '#1d4ed8'
   primary-weak: '#eff6ff'
   primary-line: 'rgba(37, 99, 235, 0.3)'
-  canvas: '#ffffff'
+  canvas: '#f8fafc'
   bg: '#f3f4f6'
   card: '#ffffff'
   text: '#111827'
@@ -40,10 +40,9 @@ colors:
 typography:
   headline:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
-    fontSize: '20px'
-    fontWeight: 700
-    lineHeight: 1.35
-    letterSpacing: '-0.2px'
+    fontSize: '16px'
+    fontWeight: 600
+    lineHeight: 1.5
   body:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
     fontSize: '15px'
@@ -65,9 +64,39 @@ typography:
     fontWeight: 600
     lineHeight: 1.4
     letterSpacing: '1.2px'
+  line-name:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
+    fontSize: '13px'
+    fontWeight: 600
+    lineHeight: 1.5
+  point:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
+    fontSize: '13px'
+    fontWeight: 400
+    lineHeight: 1.6
+  control:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
+    fontSize: '12px'
+    fontWeight: 400
+    lineHeight: 1.5
+  meta:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
+    fontSize: '11px'
+    fontWeight: 400
+    lineHeight: 1.5
+  micro:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
+    fontSize: '10px'
+    fontWeight: 600
+    lineHeight: 1.4
+  login-title:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif"
+    fontSize: '20px'
+    fontWeight: 600
+    lineHeight: 1.4
 rounded:
-  card: '10px'
-  control: '8px'
+  card: '16px'
+  control: '12px'
   send: '9px'
   tag: '4px'
   pill: '999px'
@@ -81,25 +110,19 @@ components:
   card:
     backgroundColor: '{colors.card}'
     rounded: '{rounded.card}'
-    padding: '12px'
+    padding: '14px'
   button-primary:
     backgroundColor: '{colors.primary}'
     textColor: '#ffffff'
     rounded: '{rounded.control}'
     height: '44px'
-    typography: '15px/600'
+    typography: '14px/600'
   button-send:
     backgroundColor: '{colors.primary}'
     textColor: '#ffffff'
     rounded: '{rounded.send}'
     height: '34px'
     padding: '0 18px'
-  button-ghost:
-    backgroundColor: '{colors.card}'
-    textColor: '{colors.ink-soft}'
-    rounded: '{rounded.control}'
-    height: '44px'
-    padding: '0 12px'
   button-mini:
     backgroundColor: '{colors.bg}'
     textColor: '{colors.ink-soft}'
@@ -108,12 +131,12 @@ components:
     typography: '12px'
   tab-active:
     textColor: '{colors.text}'
-    typography: '13px/500'
+    typography: '16px/600'
   payload:
-    backgroundColor: '{colors.primary-weak}'
+    backgroundColor: '{colors.canvas}'
     textColor: '{colors.text}'
     rounded: '{rounded.control}'
-    padding: '10px 12px 9px'
+    padding: '12px'
   chip:
     backgroundColor: '{colors.card}'
     textColor: '{colors.ink-soft}'
@@ -144,16 +167,16 @@ components:
 
 **Creative North Star: 「干净的驾驶舱」**
 
-这是企微聊天工具栏里的 480px webview 工作台：销售边聊边用，界面唯一的任务是把判断和话术最快递到手上。视觉方向为 **canon（类目标准）**——2026-11-04 经 decision page 拍板，工艺基线与**企业微信/微信**同气质（生态原生质感）：白 canvas + 白卡、1px 细边框加轻影、标准控件、系统字体栈。拒绝装饰性世界皮肤与营销化排版——节奏与字号阶梯本身就是工艺，品类惯例全保真执行，不夹带私货。
+这是企微聊天工具栏里的 480px webview 工作台：销售边聊边用，界面唯一的任务是把判断和话术最快递到手上。视觉方向为 **卡片化工作台（v5）**——2026-11-06 经用户设计稿拍板，在 canon 工艺基线上回归灰底白卡：浅灰 canvas（#F8FAFC）+ 白卡、16px 大圆角、1px 细边框加轻影、标准控件、系统字体栈。拒绝装饰性世界皮肤与营销化排版——节奏与字号阶梯本身就是工艺，品类惯例全保真执行，不夹带私货。
 
-颜色的纪律就是这套系统的骨架：**蓝只给可点与强调，红只给禁忌与风险，绿只给成功，橙只给告警**。色彩即语义，语义即色彩；蓝色永不装饰，红色永不含糊。层次不靠灰底堆叠（旧版灰底白卡已废除），靠边框、轻影与字重阶梯：结论 20px 墨字站住主轴，话术正文 15px 是全页最大的可读正文，meta 退到 11-12px 灰字，数字一律等宽排印。
+颜色的纪律就是这套系统的骨架：**蓝只给可点与强调，红只给禁忌与风险，绿只给成功，橙只给告警**。色彩即语义，语义即色彩；蓝色永不装饰，红色永不含糊。层次靠灰底白卡的物理分层 + 边框、轻影与字重阶梯：判断以 14px/400 极浅蓝策略块站住主轴（tinted 块承载，不再裸 16px 大字），话术正文 15px 是全页最大的可读正文，meta 退到 11-12px 灰字，数字一律等宽排印。
 
 **Key Characteristics:**
 
-- 白 canvas + 白卡（1px #E5E7EB 边框 + 0 1px 3px rgba(17,24,39,.06) 轻影），无灰底分层
+- 浅灰 canvas #F8FAFC + 白卡（1px #E5E7EB 边框 + 0 1px 2px rgba(15,23,42,.06) 轻影），卡 16px 圆角、内嵌块 12px
 - 蓝 #2563EB = 可点/激活/强调的专用色；实心蓝全页稀缺，转人工态收敛为一屏一个
 - ink 三级灰：#111827 / #374151 / #6B7280；数字一律 tabular-nums
-- 字号阶梯即层级：20 结论 → 15 话术 → 14 正文 → 13 行名 → 11-12 meta
+- 字号阶梯即层级：16 Tab 导航 → 15 话术 → 14 正文/策略块 → 13 行名/要点 → 12 控件/理由 → 11 meta → 10 角标（20 仅登录页标题）
 - 标签一律「低饱和浅底 + 深字」色板（--c-\* 七色族），禁止内联硬编码色
 - 小按钮热区外扩 +6px（::after inset），视觉尺寸不变
 - P1 红线铸进界面：全部发送经 ww.sendChatMessage 由销售在企微客户端逐条人工确认
@@ -178,10 +201,10 @@ components:
 
 ### Neutral
 
-- **纯白** (#ffffff，`--canvas`/`--card`)：页面底与卡片同色，卡靠边框+轻影浮起，不靠灰底衬托。
+- **浅灰** (#f8fafc，`--canvas`)：页面底色，白卡靠边框+轻影浮起其上（v5 灰底白卡回归）。
 - **分区灰** (#f3f4f6，`--bg`)：卡内分区底、流式生成中的话术底、小按钮底、类型标签底。
-- **墨** (#111827，`--text`)：主文字——结论、话术正文、行名。全页没有任何纯黑以外的第四种深色。
-- **深灰** (#374151，`--ink-soft`)：二级文字——判断详情、依据事实、ghost 按钮文字。
+- **墨** (#111827，`--text`)：主文字——判断主文案、话术正文、行名。全页没有任何纯黑以外的第四种深色。
+- **深灰** (#374151，`--ink-soft`)：二级文字——判断兜底文案、依据事实。
 - **次灰** (#6b7280，`--text-sub`)：meta/占位/分隔标签——section label、时间线日期、行理由、未选中 tab。
 - **边框灰** (#e5e7eb，`--border`)：一切描边与行分隔的唯一颜色，1px。
 
@@ -217,15 +240,15 @@ intent 徽章、记忆类型、杂项标签的专用族，同一饱和度规则�
 
 ### Hierarchy
 
-- **Headline** (700, 20px, 1.35, -0.2px)：主轴结论一句话（「她在等人工，先接管」）。全页唯一的 20px，一屏最多一个。
-- **Body** (500, 15px, 1.72)：话术正文——全页最大的可读正文，销售要逐字念给客户听的内容配最高的阅读优先级。
-- **Title** (600, 15px/13px)：客户名（15px）、货源行名（13px）、菜单项名（13.5px）、tab（13px/500）。
-- **Subhead** (400, 14px, 1.65)：判断详情、正文基准（body 元素 14px/1.5）、ghost 按钮文字。
-- **Label** (600/500, 11-12px)：section label（11px/600，letter-spacing 1.2px）、meta（11-12px/400）、依据 chip、行程读数（11.5px tabular-nums）、时间线日期。10px 仅限「商品/券」类型角标（`--bg` 底灰字），9.5px 仅限档位 ★ 角标。
+- **Strategy Brief** (400, 14px, 1.65)：判断主位一句话（LLM 动态产出，情绪解读开头，流式逐字），装在极浅蓝 tinted 圆角块（rgba(37,99,235,.05) 底、12px 圆角、10px 12px 内边距）里——策略块是页面的意见主体，不加粗、靠底色分块。
+- **Body** (500, 15px, 1.72)：话术正文——最大的可读正文，销售要逐字念给客户听的内容配最高的阅读优先级。
+- **Title** (600, 15px/13px)：客户名（15px）、货源行名（13px）、菜单项名（13px）、tab（13px/500）。
+- **Subhead** (400, 14px, 1.65)：判断兜底文案（LLM 未产出时降级显示的规则 detail）、正文基准（body 元素 14px/1.5）。
+- **Label** (600/500, 11-12px)：section label（11px/600，letter-spacing 1.2px）、meta（11-12px/400）、依据 chip、行程读数（11px tabular-nums）、时间线日期。10px 仅限「商品/券」类型角标（`--bg` 底灰字）。
 
 ### Named Rules
 
-**排印纪律 Rule.** 数字一律 `tabular-nums`（行程三数、价格、时间线日期）；层级靠字重与字号阶梯（20→15→14→13→11/12），不靠换字体、不靠颜色数量、不加装饰性排版。meta 主动退灰（#6b7280）退小（11-12px），把画面让给结论与话术。
+**排印纪律 Rule.** 数字一律 `tabular-nums`（行程三数、价格、时间线日期）；层级靠字重与字号阶梯（16→15→14→13→11/12），不靠换字体、不靠颜色数量、不加装饰性排版。meta 主动退灰（#6b7280）退小（11-12px），把画面让给判断与话术。
 
 ## Layout
 
@@ -238,33 +261,33 @@ intent 徽章、记忆类型、杂项标签的专用族，同一饱和度规则�
 - **卡壳内边距**：12px（身份条上 10px；「现在」卡 12px 12px 14px；递过去/推荐 12px 12px 6px；记录展开体 12px 14px）。
 - **控件间距**：动作行 gap 8px、chip/徽章 gap 5-6px、读数行 gap 8px。
 
-结构顺序即故事：双 Tab（跟进｜推荐）→ 别的客户一行提示 → 身份条 → 「现在」（贴对话入口 → 意图读数 → 结论 → 依据 chips → 主按钮+档位下拉）→ 「递过去」（话术内嵌面板 + 回执）→ 「记下了」（折叠一行，展开成时间线）。焦点时刻是递送：话术卡贴着结论，判断到递送一屏闭环。
+结构顺序即故事：双 Tab（跟进｜推荐，sticky 顶栏）→ 别的客户一行提示 → 身份条（卡头「全景画像」，要点默认展开 3 条、其余手动展开）→ 「实时心理洞察」（意图胶囊 + 「洞察已实时更新」小字 → 心理三格仪表 → 策略块 → 依据 chips）→ 「即时应答与话术」（常驻贴对话输入框 → 起草主按钮 → 话术产出物 + 回执内嵌）→ 「客户动态记忆」（折叠一行，展开成记忆/订单/会话三节）。焦点时刻是递送：话术块贴着动作按钮，判断到递送一卡闭环。
 
 ## Elevation & Depth
 
-**边框优先，轻影辅之。** 深度只用两种手段：1px #E5E7EB 边框勾出卡的轮廓，0 1px 3px rgba(17,24,39,.06) 的轻影提供一丝悬浮感。没有彩色阴影、没有大范围弥散影；唯一的重影留给浮层（档位下拉菜单），因为它是页面上唯一真正「离开纸面」的东西。
+**边框优先，轻影辅之。** 深度只用两种手段：1px #E5E7EB 边框勾出卡的轮廓，0 1px 3px rgba(17,24,39,.06) 的轻影提供一丝悬浮感。没有彩色阴影、没有大范围弥散影。档位下拉移除后页面上已无浮层，重影 token 暂无使用者（保留备用，新浮层出现时再启用）。
 
 ### Shadow Vocabulary
 
 - **卡影**（`0 1px 3px rgba(17, 24, 39, 0.06)`，`--shadow-card`）：一切卡壳（身份条/现在/递过去/推荐/记录头与展开体）的标配，与 1px 边框成对出现。
-- **浮层影**（`0 2px 6px rgba(0, 0, 0, 0.06), 0 14px 34px -8px rgba(0, 0, 0, 0.26)`）：档位下拉菜单专属，全页唯一的深阴影，标记浮层与纸面的分离。
+- **浮层影**（`0 2px 6px rgba(0, 0, 0, 0.06), 0 14px 34px -8px rgba(0, 0, 0, 0.26)`）：深阴影，标记浮层与纸面的分离；原档位下拉菜单专属，现无使用者，保留 token。
 - **行分隔**（`inset 0 1px 0 #E5E7EB`）：货源行之间的内阴影式分隔线，行间不画实体线、靠间距分组时省略。
 
 ### Named Rules
 
-**边框优先 Rule.** 分层永远先加 1px 边框、再考虑轻影；重影只配浮层。卡不再用灰底衬托（旧版灰底白卡已废除），白 canvas 上白卡自己站住。
+**边框优先 Rule.** 分层永远先加 1px 边框、再考虑轻影；重影只配浮层。灰底白卡（v5）：浅灰 canvas 上白卡自己站住，卡内分区仍用 --bg 灰底内嵌块。
 
 ## Shapes
 
 半径五档，卡与元素两级为主：
 
-- **10px（卡，`--radius`）**：一切卡壳的圆角——身份条、现在、递过去、推荐、记录。
-- **8px（元素，`--radius-sm`）**：按钮、输入框、内嵌面板、菜单、小按钮、行尾动作的统一圆角。
+- **16px（卡，`--radius`）**：一切卡壳的圆角——身份条、洞察卡、应答卡、推荐、记录。
+- **12px（元素，`--radius-sm`）**：按钮、输入框、内嵌面板、菜单、小按钮、行尾动作的统一圆角。
 - **9px（唯一例外）**：话术「发出去」34px 高实心钮的专属圆角，比元素档略饱满。
 - **4px（角标，tag 档）**：「商品/券」10px 类型角标的微圆角。
-- **999px（pill）**：意向徽章、状态灯、依据 chip、档位 ★ 角标。
+- **999px（pill）**：意向徽章、状态灯、依据 chip。
 
-线条语言：描边一律 1px #E5E7EB；紧急待办用 3px 红色左缘（唯一的粗线条，标记「另一件事很急」）；psych 读数刻度条 22×3px 圆角 2px。图标一律 1.8-2.4 stroke 的内联 SVG 线性图标（13-14px），chevron 是唯一的展开/收起指示，open 态旋转 90°。
+线条语言：描边一律 1px #E5E7EB；紧急待办用 3px 红色左缘（唯一的粗线条，标记「另一件事很急」）。图标一律 1.8-2.4 stroke 的内联 SVG 线性图标（13-14px），chevron 是唯一的展开/收起指示，open 态旋转 90°。
 
 **热区外扩机制**：小按钮（文字动作/复制/不用/行尾动作等）用 `::after { position: absolute; inset: -6px }` 把可点范围四向外扩 6px，视觉尺寸不变——窄栏密排下缓解误触，密排间隙轻度重叠可接受。新小控件一律继承这条。
 
@@ -272,23 +295,24 @@ intent 徽章、记忆类型、杂项标签的专用族，同一饱和度规则�
 
 ### 卡壳（Card Shell）
 
-- **Shape:** 10px 圆角、1px #E5E7EB 边框、卡影、内边距 12px。
+- **Shape:** 16px 圆角、1px #E5E7EB 边框、卡影、内边距 14px。
 - **Background:** 纯白（`--card`）。卡内分区底用 `--bg`。
 - **Shadow Strategy:** `--shadow-card` 轻影，见 Elevation。
 - 内部结构：`cx-label`（11px/600 灰字 section label）→ 内容 → 动作行。
 
 ### 主按钮（Primary Action）
 
-- **Shape:** 44px 高、8px 圆角、flex:1 通栏（主轴「应用/查看会话上下文」）。
+- **Shape:** 44px 高、12px 圆角、flex:1 通栏、淡蓝底（`--primary-weak`）+ 蓝字 + 1px 蓝描边 + 铅笔图标（16px）——中间动作降权，实心蓝留给「发出去」。
 - **Primary:** #2563EB 实底白字 15px/600；按压/桌面 hover 加深至 #1d4ed8；禁用 opacity 0.55。
 - **纪律:** 实心蓝是稀缺资源——主轴主按钮与话术「发出去」之外不再造实心蓝；转人工态主操作独占一行、次操作（完成接待/忽略）退成文字，**一屏一个实心蓝**。
 
 ### 话术面板（Payload）
 
-- **Shape:** 8px 圆角内嵌面板，浅蓝底 `--primary-weak`，padding 10px 12px 9px——产出物是页面上唯一「有实体」的东西，用色块而非左边框表达。
-- **内容:** meta 行（「话术」10px 类型角标蓝变体 + 档位名 11px 灰字）+ 正文 15px/500/1.72 墨字。
+- **Shape:** 12px 圆角内嵌面板，极浅灰底 `--canvas` 无边框，padding 12px，并入「即时应答与话术」卡底部且与卡内输入框/按钮同宽——动作行分隔线之上「发出去」实心蓝居左，复制/换一版/编辑/不用文字钮居右；正文 13px/500。
+- **内容:** meta 行（「话术」10px 类型角标蓝变体 + 来源 meta 11px 灰字（「AI 起草」/「跟进」））+ 正文 15px/500/1.72 墨字。
 - **生成态:** 底色退灰为 `--bg`，正文尾随 2×13px 蓝色光标（0.9s steps 闪烁）；生成完成后按钮组浮出。
-- **动作:** 「发出去」实心蓝（34px/9px 圆角，按压缩放 0.97）+ 复制/换一版/不用三个文字按钮（12px 灰字，热区外扩）。
+- **动作:** 「发出去」实心蓝（34px/9px 圆角，按压缩放 0.97）+ 复制/编辑/换一版/不用四个文字按钮（12px 灰字，热区外扩）。
+- **编辑态:** 点「编辑」正文位置切换为 textarea（复用贴对话输入框样式，autofocus，草稿从当前正文起步），动作行收敛为「发出去」（发编辑后文本）+「取消」；AI 只起草，发送/复制上报的都是编辑后的最终文本。
 
 ### 回执通道（Status Receipt）
 
@@ -311,16 +335,20 @@ intent 徽章、记忆类型、杂项标签的专用族，同一饱和度规则�
 
 ### 货源行（Source Row）
 
-两行栅格（名称/价格/动作 + 理由）：`auto 1fr auto auto` 列、10px 类型角标、13px/600 行名、12px tabular 价格、行尾蓝色文字动作（「发卡/发券」12.5px/500，热区外扩）、11.5px 灰字理由跨满第二行。行间用 inset 1px 分隔线，理由行靠间距分组。搜索框是通栏透明输入（「搜别的商品」placeholder），focus 时顶边线变蓝。
+两行栅格（名称/价格/动作 + 理由）：`auto 1fr auto auto` 列、10px 类型角标、13px/600 行名、12px tabular 价格、行尾蓝色文字动作（「发卡/发券」12px/500，热区外扩）、11px 灰字理由跨满第二行。行间用 inset 1px 分隔线，理由行靠间距分组。搜索框是通栏透明输入（「搜别的商品」placeholder），focus 时顶边线变蓝。
+
+### 心理读数条（Psych Row）
+
+心理读数三格仪表：灰底内嵌块三等分，每格「标签（10px 次灰）+ 数值语义词（11px/600 等宽）+ 6px 圆角条」，中性填充 `--primary` 蓝；维度越线（焦虑 ≥0.65／价敏 ≥0.7／信任 ≤0.4，阈值对齐结论引擎）时条转 `--accent` 橙、读数换警示词（偏高/比价/待建）、标签加深——**图形+色彩双编码，哪个亮看哪个**。数据来自意图分析的 LLM 实时产出，缺失时整组不渲染。数据是「信号」不是「结论」：橙色只是把需要注意的维度标出来，怎么应对由 LLM 策略块说。
+
+### 贴对话输入框（Paste Box）
+
+常驻「现在」卡顶部——接住对话的第一公民，不再是折叠入口。`rows=1` 起步，输入时 JS auto-grow 撑高，CSS `max-height: 120px + overflow-y: auto` 封顶（约 5 行）；placeholder「把她刚说的话贴进来；不贴就按最近的会话判断」明示空输入走最近会话。focus 时边框变蓝（`--primary-line`），8px 圆角、1px #E5E7EB 细边、白底。提交后清空内容、输入框保留；Enter 换行不提交（贴对话需要多行）。话术卡的编辑态复用同一套样式。
 
 ### 小按钮 / 文字按钮（Mini & Text Buttons）
 
 - **Mini:** 12px、7px 12px、8px 圆角、--bg 底深灰字（primary 变体实心蓝；plain 变体纯文字）；按压 scale 0.96 + 底色加深。
 - **Text:** 12px 次灰、热区外扩、按压浮灰 rgba(0,0,0,.05)。次级动作一律退成文字，不造第二个方块。
-
-### 档位下拉（Gear Menu）
-
-216px 白卡浮层、8px 圆角、细边 + 浮层影、右对齐弹出。项结构：13.5px/600 名称（推荐档带 9.5px 实心蓝 ★ 角标）+ 11px 灰字 hint；选中项浅蓝底。这是页面上唯一的浮层，也是重影的唯一使用者。
 
 ## Do's and Don'ts
 

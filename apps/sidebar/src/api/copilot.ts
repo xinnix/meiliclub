@@ -1,6 +1,5 @@
 import { apiPost, DEV_TOKEN } from './http';
 import { forceReauth } from '../auth';
-import { GEAR_STRATEGY, type Gear } from '../lib/gear';
 
 export interface CopilotReference {
   title: string;
@@ -81,28 +80,25 @@ async function consumeSse(res: Response, onEvent: (e: CopilotEvent) => void): Pr
 }
 
 /**
- * 单档位话术流式生成：POST /api/sidebar/strategy
+ * 换一版：同 generationId 重写当前回复（不重算意图）。POST /api/sidebar/strategy
  * 事件序列：stage{stage} 前置阶段 → strategy{strategy,delta} 增量 → done{generationId,references}
- * gear 决定 persona（稳住/说清/推进/加推）；strategy 仅作归因标签，与 gear 映射一致。
- * generationId 来自 analyzeIntent 响应（后端归因锚点）。
- */ export async function gearStream(
+ */
+export async function regenStream(
   token: string,
   externalUserId: string,
-  gear: Gear,
   generationId: string,
   onEvent: (e: CopilotEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
   if (token === DEV_TOKEN && import.meta.env.DEV) {
-    return devGearStream(gear, onEvent);
+    return devRegenStream(onEvent);
   }
   const res = await fetch('/api/sidebar/strategy', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({
       externalUserId,
-      gear,
-      strategy: GEAR_STRATEGY[gear],
+      strategy: 'AUTO',
       generationId,
     }),
     signal,
@@ -118,20 +114,16 @@ async function consumeSse(res: Response, onEvent: (e: CopilotEvent) => void): Pr
   await consumeSse(res, onEvent);
 }
 
-/** dev 预览：按档位模拟单策略 SSE 流（验收流式视觉；SSE 不走 http.ts 的 JSON mock） */
-async function devGearStream(gear: Gear, onEvent: (e: CopilotEvent) => void): Promise<void> {
+/** dev 预览：模拟换一版（同 generationId 重写话术）SSE 流 */
+async function devRegenStream(onEvent: (e: CopilotEvent) => void): Promise<void> {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const text =
-    gear === 'STEADY'
-      ? '姐，怀孕期间用护肤品确实得谨慎，这点您问得对。这款精华我们有一份官方成分表，不含孕妇慎用成分，我发您先看，您也可以拿去问产科医生。不着急决定，您先核对。'
-      : gear === 'ADVANCE'
-        ? '姐，您惦记的那瓶精华会员日今天就结束了，第二件半价。成分是 2% 神经酰胺，温和有依据，我直接给您留两瓶？'
-        : gear === 'UPSELL'
-          ? '姐，精华配同系列的洁颜蜜效果更好——弱酸配方不打乱屏障。两件一起拿我给您走会员价，比单买省 46 元～'
-          : '姐，这款精华核心成分是 2% 神经酰胺复配，28 天泛红面积降 42%（第三方检测报告可查）。成分表我现在发您，您先核对再决定。';
   await wait(300);
-  for (const chunk of text.match(/.{1,8}/g) ?? []) {
-    onEvent({ type: 'strategy', strategy: GEAR_STRATEGY[gear], delta: chunk });
+  onEvent({ type: 'stage', stage: 'thinking' });
+  const talk =
+    '姐，这款精华核心成分是 2% 神经酰胺复配，28 天泛红面积降 42%（第三方检测报告可查）。孕期慎用成分零添加，成分表我这就发您，您核对完再决定，不着急。';
+  await wait(400);
+  for (const chunk of talk.match(/.{1,8}/g) ?? []) {
+    onEvent({ type: 'strategy', strategy: 'AUTO', delta: chunk });
     await wait(45);
   }
   await wait(200);
@@ -146,25 +138,24 @@ async function devGearStream(gear: Gear, onEvent: (e: CopilotEvent) => void): Pr
  * 合并生成流：POST /api/sidebar/assist —— 一个按钮同时拿「读数 + 给销售的判断 + 给客户的话术」
  * 事件序：intent → stage×2 → brief/strategy 两路 delta → done
  * pastedConversation 非空时后端强制重算意图（意图必须基于最新对话）。
+ * strategy 固定 'AUTO'：打法由 LLM 按对话自定，字段仅作发送归因。
  */
 export async function assistStream(
   token: string,
   externalUserId: string,
-  gear: Gear,
   pastedConversation: string | undefined,
   onEvent: (e: CopilotEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
   if (token === DEV_TOKEN && import.meta.env.DEV) {
-    return devAssistStream(gear, onEvent);
+    return devAssistStream(onEvent);
   }
   const res = await fetch('/api/sidebar/assist', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({
       externalUserId,
-      gear,
-      strategy: GEAR_STRATEGY[gear],
+      strategy: 'AUTO',
       pastedConversation,
     }),
     signal,
@@ -180,8 +171,8 @@ export async function assistStream(
   await consumeSse(res, onEvent);
 }
 
-/** dev 预览：模拟合并流（读数 → 判断半 → 话术半） */
-async function devAssistStream(gear: Gear, onEvent: (e: CopilotEvent) => void): Promise<void> {
+/** dev 预览：模拟合并流（读数 → 判断半 → 话术半），AUTO 打法 */
+async function devAssistStream(onEvent: (e: CopilotEvent) => void): Promise<void> {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   onEvent({
     type: 'intent',
@@ -194,22 +185,16 @@ async function devAssistStream(gear: Gear, onEvent: (e: CopilotEvent) => void): 
   await wait(400);
   onEvent({ type: 'stage', stage: 'thinking' });
   const brief =
-    '她连着问了两遍孕妇能不能用，卡点在安全顾虑不在价格。这轮先把可验证依据递到手上，别下医学结论，也别提下单。';
+    '她连问两遍孕妇能不能用，是在急安全问题没人给她准话。这轮先把可验证的成分表递到手上，别下医学结论，也别提下单。';
   for (const chunk of brief.match(/.{1,8}/g) ?? []) {
     onEvent({ type: 'brief', delta: chunk });
     await wait(35);
   }
   const talk =
-    gear === 'STEADY'
-      ? '姐，怀孕期间用护肤品确实得谨慎，这点您问得对。这款我们有一份官方成分表，不含孕妇慎用成分，我发您先看，您也可以拿去问产科医生。不着急决定，您先核对。'
-      : gear === 'ADVANCE'
-        ? '姐，您惦记的那瓶精华会员日今天就结束了，第二件半价。成分是 2% 神经酰胺，温和有依据，我直接给您留两瓶？'
-        : gear === 'UPSELL'
-          ? '姐，精华配同系列的洁颜蜜效果更好——弱酸配方不打乱屏障。两件一起拿我给您走会员价，比单买省 46 元～'
-          : '姐，这款精华核心成分是 2% 神经酰胺复配，28 天泛红面积降 42%（第三方检测报告可查）。成分表我现在发您，您先核对再决定。';
+    '姐，怀孕期间用护肤品确实得谨慎，这点您问得对。这款我们有一份官方成分表，不含孕妇慎用成分，我发您先看，您也可以拿去问产科医生。不着急决定，您先核对。';
   await wait(150);
   for (const chunk of talk.match(/.{1,8}/g) ?? []) {
-    onEvent({ type: 'strategy', strategy: GEAR_STRATEGY[gear], delta: chunk });
+    onEvent({ type: 'strategy', strategy: 'AUTO', delta: chunk });
     await wait(45);
   }
   await wait(200);
@@ -236,16 +221,4 @@ export interface SendRecordInput {
 /** 发送事件上报（采纳率 + 合规审计） */
 export function reportSend(token: string, payload: SendRecordInput) {
   return apiPost<{ id: string; sentAt: string }>('/sidebar/send/record', token, payload);
-}
-
-/** 更新客户画像（原「生成标签」升级）：粘贴对话 → 强制重生成画像段落 + 标签副产品 */
-export function updateProfile(token: string, externalUserId: string, pastedConversation?: string) {
-  return apiPost<{
-    summary: string | null;
-    profileUpdatedAt: string | null;
-    skippedReason: string | null;
-  }>('/sidebar/profile/update', token, {
-    externalUserId,
-    pastedConversation: pastedConversation?.trim() || undefined,
-  });
 }
