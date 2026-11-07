@@ -1,0 +1,216 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { Prisma } from '@wesale/database';
+import type { Event, MarketingStrategy } from '@wesale/database';
+import { MarketingFrequencyCapSchema } from '@wesale/shared';
+import { EVENT_RECEIVED } from '../../event/services/event.service';
+import { PointsService } from '../../points/services/points.service';
+import { SettingsService } from '../../settings/settings.service';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { MarketingStrategyService } from './marketing-strategy.service';
+import { MarketingDecisionService, type DecisionOutcome } from './marketing-decision.service';
+
+/**
+ * 营销引擎（F13）：统一事件流监听 → 策略匹配 → 频控 → 决策 → 分级执行。
+ *
+ * 分级自动化红线：GRANT_POINTS 全自动静默入账（站内资产，非客户触达）；
+ * SUGGEST_COUPON 只落 SUGGESTED 建议行，实际发券永远在 sidebar REST（销售确认），
+ * 本模块不 import 任何消息发送通道（依赖图红线，对齐 agent-trigger）。
+ *
+ * 可靠性：EventEmitter2 是进程内通知，重启窗口丢事件由补扫（event-replay）兜底；
+ * 实时广播与补扫双投递靠 MarketingRun @@unique([strategyId, eventId]) 幂等（P2002 静默），
+ * run.id 是后续入账幂等键的锚点（MARKETING_GRANT:${runId}）。
+ * 监听器整体吞异常：绝不炸回 emit 调用方（注册/登录主链路）。
+ */
+@Injectable()
+export class MarketingEngineService {
+  private readonly logger = new Logger(MarketingEngineService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+    private readonly pointsService: PointsService,
+    private readonly strategyService: MarketingStrategyService,
+    private readonly decisionService: MarketingDecisionService,
+  ) {}
+
+  @OnEvent(EVENT_RECEIVED, { async: true })
+  async onEventReceived(event: Event): Promise<void> {
+    try {
+      // 门控（灰度，对齐 AGENT_TRIGGER_ENABLED）：缺省非 true 零行为
+      if (this.settings.get('MARKETING_ENGINE_ENABLED') !== 'true') return;
+      const strategies = await this.strategyService.listEnabledByEventType(event.type);
+      for (const strategy of strategies) {
+        // 策略间隔离：单策略失败不影响其余策略与其他事件消费
+        await this.processStrategy(strategy, event).catch((err: Error) =>
+          this.logger.warn(
+            `营销策略处理失败 strategy=${strategy.id} event=${event.id}: ${err.message}`,
+          ),
+        );
+      }
+    } catch (err) {
+      this.logger.warn(`MarketingEngine onEventReceived failed: ${(err as Error).message}`);
+    }
+  }
+
+  private async processStrategy(strategy: MarketingStrategy, event: Event): Promise<void> {
+    // 1. 主体解析（Event 身份列现成；USER 靠 userId / CONTACT 靠 contactId，不可交叉）
+    const subjectId = strategy.subjectType === 'USER' ? event.userId : event.contactId;
+    if (!subjectId) {
+      this.logger.debug(
+        `策略 ${strategy.id}(${strategy.name}) 事件 ${event.type} 缺${strategy.subjectType === 'USER' ? 'userId' : 'contactId'}，跳过`,
+      );
+      return;
+    }
+
+    // 2. 频控（窗口内非 SKIPPED/FAILED 的 run 计数；拦截只记日志不建行，防高频事件刷审计表）
+    if (await this.isFrequencyCapped(strategy, subjectId)) return;
+
+    // 3. 建 run（幂等锚点；双投递/多实例竞态由唯一索引兜底）
+    let runId: string;
+    try {
+      const run = await this.prisma.marketingRun.create({
+        data: {
+          strategyId: strategy.id,
+          eventId: event.id,
+          eventType: event.type,
+          subjectType: strategy.subjectType,
+          subjectId,
+          decisionMode: strategy.decisionMode,
+          status: 'PENDING',
+        },
+      });
+      runId = run.id;
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        return; // 同事件对同策略已处理（实时广播 + 补扫双投递）
+      }
+      throw err;
+    }
+
+    // 4. 决策（RULE 直判 / AI fail-closed）
+    let outcome: DecisionOutcome;
+    try {
+      outcome = await this.decisionService.decide(strategy, event, subjectId);
+    } catch (err) {
+      await this.markRunFailed(runId, (err as Error).message);
+      return;
+    }
+
+    // 5. 分级执行
+    if (!outcome.output.shouldGrant) {
+      await this.prisma.marketingRun.update({
+        where: { id: runId },
+        data: { status: 'SKIPPED', decision: outcome.output },
+      });
+      return;
+    }
+    if (strategy.action === 'GRANT_POINTS') {
+      await this.executeGrantPoints(strategy, runId, subjectId, outcome);
+    } else {
+      await this.executeSuggestCoupon(strategy, runId, subjectId, outcome);
+    }
+  }
+
+  /** GRANT_POINTS：事务内幂等入账（P2002 抛错由上层 catch 记日志，run 留 PENDING 不误标 EXECUTED） */
+  private async executeGrantPoints(
+    strategy: MarketingStrategy,
+    runId: string,
+    subjectId: string,
+    outcome: DecisionOutcome,
+  ): Promise<void> {
+    const ledger = await this.prisma.$transaction((tx) =>
+      this.pointsService.earn(tx, {
+        userId: subjectId,
+        delta: strategy.grantPointsAmount ?? 0,
+        reason: `营销策略：${strategy.name}`,
+        reasonCode: 'MARKETING_GRANT',
+        idempotencyKey: `MARKETING_GRANT:${runId}`,
+        metadata: {
+          strategyId: strategy.id,
+          runId,
+          eventType: strategy.triggerEventType,
+        },
+      }),
+    );
+    await this.prisma.marketingRun.update({
+      where: { id: runId },
+      data: { status: 'EXECUTED', grantRef: ledger.id, decision: outcome.output },
+    });
+    this.logger.log(
+      `营销发放：策略「${strategy.name}」用户=${subjectId} +${strategy.grantPointsAmount} 分（run=${runId}）`,
+    );
+  }
+
+  /** SUGGEST_COUPON：校验模板可用 → SUGGESTED 建议行（发放动作在 sidebar REST 销售确认） */
+  private async executeSuggestCoupon(
+    strategy: MarketingStrategy,
+    runId: string,
+    subjectId: string,
+    outcome: DecisionOutcome,
+  ): Promise<void> {
+    // M1/M2 固定用配置模板（aiAllowTemplateSwitch 的改选能力 M3 消费）
+    const template = await this.prisma.couponTemplate.findFirst({
+      where: { id: strategy.couponTemplateId ?? '', status: 'ACTIVE', deletedAt: null },
+      select: { id: true },
+    });
+    if (!template) {
+      await this.prisma.marketingRun.update({
+        where: { id: runId },
+        data: {
+          status: 'SKIPPED',
+          decision: {
+            ...outcome.output,
+            shouldGrant: false,
+            skipReason: '兑换卡模板不存在、已下架或未启用',
+          },
+        },
+      });
+      return;
+    }
+    await this.prisma.marketingRun.update({
+      where: { id: runId },
+      data: {
+        status: 'SUGGESTED',
+        decision: { ...outcome.output, couponTemplateId: template.id },
+      },
+    });
+    this.logger.log(
+      `营销建议：策略「${strategy.name}」客户=${subjectId} 待销售确认（run=${runId}）`,
+    );
+  }
+
+  private async isFrequencyCapped(
+    strategy: MarketingStrategy,
+    subjectId: string,
+  ): Promise<boolean> {
+    const parsed = MarketingFrequencyCapSchema.nullable().safeParse(strategy.frequencyCap ?? null);
+    if (!parsed.success || !parsed.data) return false;
+    const { perUserCount, perUserWindowDays } = parsed.data;
+    const since = new Date(Date.now() - perUserWindowDays * 24 * 60 * 60 * 1000);
+    const count = await this.prisma.marketingRun.count({
+      where: {
+        strategyId: strategy.id,
+        subjectId,
+        createdAt: { gte: since },
+        status: { notIn: ['SKIPPED', 'FAILED'] },
+      },
+    });
+    if (count >= perUserCount) {
+      this.logger.debug(
+        `频控拦截：策略 ${strategy.id}(${strategy.name}) 主体=${subjectId} 窗口内已 ${count} 次`,
+      );
+      return true;
+    }
+    return false;
+  }
+
+  private async markRunFailed(runId: string, error: string): Promise<void> {
+    await this.prisma.marketingRun
+      .update({
+        where: { id: runId },
+        data: { status: 'FAILED', error: error.slice(0, 4000) },
+      })
+      .catch((err: Error) => this.logger.warn(`run ${runId} 标记失败状态时异常: ${err.message}`));
+  }
+}
