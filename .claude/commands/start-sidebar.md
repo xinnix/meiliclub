@@ -2,22 +2,43 @@
 description: 启动企微侧边栏（React + vite）
 ---
 
-启动企微侧边栏开发服务器，使用 Monitor 工具实时监控日志。
+启动与监控**分离**：Bash 后台任务持久启动进程，Monitor 只盯日志（30 分钟一轮自动续期）。
 
-启动命令：
+> **禁止用 Monitor 的 `command` 参数启动服务**：Monitor 到期会把连它启动的进程一起杀掉。
+
+## ① 启动（Bash run_in_background，持续保持）
+
+```bash
+lsof -ti:5180 | xargs kill -9 2>/dev/null || true
+mkdir -p /tmp/wesale-dev && : > /tmp/wesale-dev/sidebar.log
+```
+
+```typescript
+// Bash 工具，run_in_background: true
+Bash({
+  command: 'cd apps/sidebar && pnpm dev > /tmp/wesale-dev/sidebar.log 2>&1',
+  run_in_background: true,
+  description: '企微侧边栏（vite，localhost:5180）',
+});
+```
+
+进程退出时后台任务自带完成通知兜底。
+
+## ② 监控（Monitor 只盯日志，30 分钟一轮自动续期）
 
 ```typescript
 Monitor({
-  command: 'cd apps/sidebar && pnpm dev',
-  description: '企微侧边栏监控（vite）',
-  persistent: true,
-  timeout_ms: 3600000,
+  command:
+    'tail -n 0 -F /tmp/wesale-dev/sidebar.log | grep -E --line-buffered "ready in|Local:|ERROR|Internal server error|EADDRINUSE|Cannot find module"',
+  description: '企微侧边栏（vite，localhost:5180）',
+  timeout_ms: 1800000,
 });
 ```
+
+**到期续期**：收到 `[Monitor expired]` 通知后评估——服务已退出/端口无监听 → 不续期并报告；仍在跑且需要 → 重新 arm 同一条；用户说不用盯 → TaskStop 即可（进程不受影响）。默认续期。
 
 服务地址：
 
 - 企微侧边栏: http://localhost:5180/sidebar/（端口被占用时 vite 会自动 +1，注意核对启动日志中的实际端口）
 
-停止服务：
-使用 `/tasks` 命令查看运行中的任务 ID，然后使用 TaskStop 工具停止服务。
+停止服务：`/tasks` 查看后台任务 ID → `TaskStop` 停止服务。
