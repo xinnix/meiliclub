@@ -5,6 +5,7 @@ import {
   protectedProcedure,
   rateLimitedPublicProcedure,
   getOneidMergeService,
+  getEventService,
 } from '../../../trpc/trpc';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
@@ -70,6 +71,15 @@ export const authRouter = router({
         passwordHash,
         nickname: input.firstName ? `${input.firstName} ${input.lastName || ''}`.trim() : undefined,
       },
+    });
+
+    // 统一事件流打点（emit best-effort 永不抛；dedupeKey 按 userId 幂等）
+    void getEventService().emit({
+      type: 'identity.user_registered',
+      userId: user.id,
+      source: 'miniapp',
+      dedupeKey: `user-registered:${user.id}`,
+      payload: { channel: 'EMAIL' },
     });
 
     // Generate tokens
@@ -215,6 +225,14 @@ export const authRouter = router({
             email: `wx_${openid.slice(0, 8)}@placeholder.com`,
             passwordHash: '',
           },
+        });
+        // 统一事件流打点（微信首次登录建号；dedupeKey 按 userId 幂等）
+        void getEventService().emit({
+          type: 'identity.user_registered',
+          userId: user.id,
+          source: 'miniapp',
+          dedupeKey: `user-registered:${user.id}`,
+          payload: { channel: 'WECHAT' },
         });
         shouldMergeByUnionid = Boolean(unionid);
       } else {

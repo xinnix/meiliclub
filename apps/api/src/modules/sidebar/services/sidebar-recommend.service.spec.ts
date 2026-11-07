@@ -59,6 +59,7 @@ function makeService(p: any, templateList = templates()) {
     p,
     { listProducts: async () => products } as any,
     { listTemplates: async () => templateList } as any,
+    { listPendingSuggestionsByExternalUserId: async () => [] } as any,
   );
 }
 

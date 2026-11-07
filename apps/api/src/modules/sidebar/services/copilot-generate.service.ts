@@ -133,8 +133,8 @@ export function createAssistSplitter() {
   };
 }
 
-/** 策略白名单（controller 校验与 SendEventService 归因同源引用） */
-export const COPILOT_STRATEGIES = ['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL'] as const;
+/** 策略白名单（controller 校验与 SendEventService 归因同源引用）；AUTO = 打法由模型自主决定 */
+export const COPILOT_STRATEGIES = ['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL', 'AUTO'] as const;
 
 /** 意图分析节流：同一客户+成员短时间内不重复跑 LLM（RedisService.set 以毫秒计） */
 const INTENT_THROTTLE_MS = 120_000;
@@ -263,10 +263,9 @@ export class CopilotGenerateService {
     member: { userId: string; corpId: string },
     strategy: string,
     signal?: AbortSignal,
-    opts?: { pastedConversation?: string; gear?: string },
+    opts?: { pastedConversation?: string },
   ): AsyncGenerator<CopilotEvent> {
     const pastedConversation = opts?.pastedConversation?.trim() || undefined;
-    const gear = opts?.gear;
 
     // ① 读数：粘贴⇒ force 重算（意图必须基于最新对话）；未粘贴命中 120s 缓存则不烧调用
     const { analysis, generationId } = await this.analyzeIntent(externalUserId, member, {
@@ -312,7 +311,6 @@ export class CopilotGenerateService {
         signal,
         knowledgeText,
         { traceId: generationId, refType: 'contact', refId: contactId ?? undefined },
-        gear,
       )) {
         for (const evt of forward(splitter.push(delta))) yield evt;
       }
@@ -326,7 +324,7 @@ export class CopilotGenerateService {
     // 话术半一字未出（模型只出了判断）：显式报错，不留空白面板
     // 上游已经报过错就不再补一条——否则真实原因（超时/鉴权）会被这句泛化文案盖掉
     if (!splitter.talkChars && !upstreamFailed) {
-      yield { type: 'error', strategy, message: '话术没出来，再点一次或换个档位' };
+      yield { type: 'error', strategy, message: '话术没出来，再点一次试试' };
     }
 
     yield { type: 'done', generationId, references: this.pickReferences(knowledgeHits) };

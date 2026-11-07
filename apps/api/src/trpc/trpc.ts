@@ -8,6 +8,7 @@ import { WechatKfApiService } from '../modules/wechat-kf/services/kf-api.service
 import { WechatService } from '../modules/wechat/wechat.service';
 import { WecomApiService } from '../modules/wecom/services/wecom-api.service';
 import { OneidMergeService } from '../modules/wecom/services/oneid-merge.service';
+import { EventService } from '../modules/event/services/event.service';
 import { SettingsService } from '../modules/settings/settings.service';
 import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
@@ -45,6 +46,7 @@ let wechatKfApiServiceInstance: WechatKfApiService | null = null;
 let wechatServiceInstance: WechatService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
 let oneidMergeServiceInstance: OneidMergeService | null = null;
+let eventServiceInstance: EventService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
 let advisorAssignServiceInstance: AdvisorAssignService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
@@ -131,6 +133,17 @@ export const getOneidMergeService = (): OneidMergeService => {
     );
   }
   return oneidMergeServiceInstance;
+};
+
+export const setEventService = (service: EventService) => {
+  eventServiceInstance = service;
+};
+
+export const getEventService = (): EventService => {
+  if (!eventServiceInstance) {
+    throw new Error('EventService 未注册（应在 main.ts 启动时通过 setEventService 注入）');
+  }
+  return eventServiceInstance;
 };
 
 export const getOrderService = (): OrderService => {

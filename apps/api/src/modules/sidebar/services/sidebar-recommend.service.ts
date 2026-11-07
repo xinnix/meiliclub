@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { SidebarProfileService } from './sidebar-profile.service';
 import { SidebarProductsService } from './sidebar-products.service';
 import { SidebarCouponService } from './sidebar-coupon.service';
+import { MarketingRunService } from '../../marketing/services/marketing-run.service';
 
 // ─── 出参形状（前端 recommendations.ts 对齐） ─────────────────
 
@@ -23,6 +24,9 @@ export interface CouponRecommendation {
     product: { id: string; name: string; priceFen: number; coverImage: string | null } | null;
   };
   reason: string;
+  /** 营销引擎建议（F13）：携带 MarketingRun id，发券时回写 CONFIRMED / 忽略时 DISMISSED */
+  runId?: string;
+  isAiSuggestion?: boolean;
 }
 
 export interface SidebarRecommendations {
@@ -46,16 +50,21 @@ export class SidebarRecommendService {
     private readonly profileService: SidebarProfileService,
     private readonly productsService: SidebarProductsService,
     private readonly couponService: SidebarCouponService,
+    private readonly marketingRunService: MarketingRunService,
   ) {}
 
   async recommendFor(
     externalUserId: string,
     member: { userId: string; corpId: string },
   ): Promise<SidebarRecommendations> {
-    const [profile, products, templates] = await Promise.all([
+    // 营销建议（F13）与规则推荐并行查询；建议查询失败不阻断推荐主链路
+    const [profile, products, templates, suggestionRuns] = await Promise.all([
       this.profileService.getProfile(externalUserId, member),
       this.productsService.listProducts(),
       this.couponService.listTemplates(),
+      this.marketingRunService
+        .listPendingSuggestionsByExternalUserId(externalUserId)
+        .catch(() => []),
     ]);
 
     const paidOrders = (profile.orders as any[]).filter(
@@ -182,6 +191,23 @@ export class SidebarRecommendService {
       .slice(0, TOP_COUPONS)
       .map(({ template, reason }) => ({ template, reason }));
 
-    return { products: topProducts, coupons };
+    // 营销引擎建议置顶（F13）：模板与库存校验后 merge 进券行头部；
+    // AI 理由（run.decision.reason）直接作为 why 文案展示，销售一键确认/忽略。
+    const aiCoupons: CouponRecommendation[] = [];
+    for (const run of suggestionRuns) {
+      const templateId = run.strategy?.couponTemplateId;
+      const t = templateId ? templates.find((x) => x.id === templateId) : undefined;
+      if (!t) continue;
+      if (t.remaining !== null && t.remaining <= 0) continue;
+      const decision = run.decision as { reason?: string } | null;
+      aiCoupons.push({
+        template: t,
+        reason: decision?.reason ?? `AI 建议：${run.strategy?.name ?? '发放兑换卡'}`,
+        runId: run.id,
+        isAiSuggestion: true,
+      });
+    }
+
+    return { products: topProducts, coupons: [...aiCoupons, ...coupons] };
   }
 }

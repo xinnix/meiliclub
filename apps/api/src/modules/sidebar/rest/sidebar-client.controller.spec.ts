@@ -32,6 +32,7 @@ function makeController(copilotGenerateService: any, sendEventService?: any) {
     null as any,
     null as any,
     null as any,
+    null as any,
   );
 }
 
@@ -71,31 +72,20 @@ describe('SidebarClientController.analyzeIntent 响应形状', () => {
 });
 
 describe('SidebarClientController.streamAssist', () => {
-  it('缺 gear / 非法 gear / gear 与 strategy 不一致 ⇒ 400 且不写 SSE 头', async () => {
+  it('非法 strategy ⇒ 400 且不写 SSE 头，不打到 service', async () => {
     const service = { streamAssist: vi.fn() };
     const controller = makeController(service);
     const res = fakeRes();
 
     await expect(
-      controller.streamAssist({ externalUserId: 'wm_x' }, member, fakeReq(), res),
-    ).rejects.toThrow(/gear/);
-    await expect(
-      controller.streamAssist({ externalUserId: 'wm_x', gear: 'NOPE' }, member, fakeReq(), res),
-    ).rejects.toThrow(/gear/);
-    await expect(
-      controller.streamAssist(
-        { externalUserId: 'wm_x', gear: 'CLARIFY', strategy: 'C_UPSELL' },
-        member,
-        fakeReq(),
-        res,
-      ),
-    ).rejects.toThrow(/不一致/);
+      controller.streamAssist({ externalUserId: 'wm_x', strategy: 'NOPE' }, member, fakeReq(), res),
+    ).rejects.toThrow(BadRequestException);
 
     expect(service.streamAssist).not.toHaveBeenCalled();
     expect(res.chunks).toHaveLength(0);
   });
 
-  it('gear 决定归因 strategy（前端不传 strategy 也自洽），事件逐条写成 SSE data 帧', async () => {
+  it('strategy 缺省 AUTO 并作归因值（旧客户端的 gear 忽略），事件逐条写成 SSE data 帧', async () => {
     const events: CopilotEvent[] = [
       {
         type: 'intent',
@@ -104,8 +94,8 @@ describe('SidebarClientController.streamAssist', () => {
         generationId: GEN,
       },
       { type: 'stage', stage: 'retrieving' },
-      { type: 'brief', delta: '她卡在安全顾虑。' },
-      { type: 'strategy', strategy: 'A_RATIONAL', delta: '姐，成分表我发您' },
+      { type: 'brief', delta: '她在比价，先给依据。' },
+      { type: 'strategy', strategy: 'AUTO', delta: '姐，成分表我发您' },
       { type: 'done', generationId: GEN, references: [] },
     ];
     const service = {
@@ -118,17 +108,17 @@ describe('SidebarClientController.streamAssist', () => {
     const res = fakeRes();
 
     await controller.streamAssist(
-      { externalUserId: 'wm_x', gear: 'CLARIFY', pastedConversation: '客户：孕妇能用吗' },
+      { externalUserId: 'wm_x', pastedConversation: '客户：孕妇能用吗' },
       member,
       fakeReq(),
       res,
     );
 
-    // CLARIFY → A_RATIONAL（档位与归因同表，前端漏传 strategy 也不会相背）
+    // 缺省 AUTO：策略由模型自主决定，白名单校验后的值即归因值
     const args = service.streamAssist.mock.calls[0] as any[];
     expect(args[0]).toBe('wm_x');
-    expect(args[2]).toBe('A_RATIONAL');
-    expect(args[4]).toEqual({ gear: 'CLARIFY', pastedConversation: '客户：孕妇能用吗' });
+    expect(args[2]).toBe('AUTO');
+    expect(args[4]).toEqual({ pastedConversation: '客户：孕妇能用吗' });
 
     const frames = res.chunks.map((c) => JSON.parse(c.replace(/^data: /, '').trim()));
     expect(frames).toEqual(events);
@@ -140,8 +130,37 @@ describe('SidebarClientController.streamAssist', () => {
     expect(genArgs[0]).toMatchObject({
       externalUserId: 'wm_x',
       source: 'COPILOT',
-      strategy: 'A_RATIONAL',
+      strategy: 'AUTO',
       generationId: GEN,
+    });
+  });
+
+  it('显式 strategy（白名单内）原样透传并作归因值', async () => {
+    const service = {
+      streamAssist: vi.fn(async function* () {
+        yield { type: 'stage', stage: 'retrieving' } as CopilotEvent;
+        yield {
+          type: 'strategy',
+          strategy: 'B_EMOTIONAL',
+          delta: '姐，这款很合适',
+        } as CopilotEvent;
+        yield { type: 'done', generationId: GEN, references: [] } as CopilotEvent;
+      }),
+    };
+    const sendEvent = { recordGeneration: vi.fn(async () => ({})) };
+    const controller = makeController(service, sendEvent);
+    const res = fakeRes();
+
+    await controller.streamAssist(
+      { externalUserId: 'wm_x', strategy: 'B_EMOTIONAL' },
+      member,
+      fakeReq(),
+      res,
+    );
+
+    expect((service.streamAssist.mock.calls[0] as any[])[2]).toBe('B_EMOTIONAL');
+    expect((sendEvent.recordGeneration.mock.calls[0] as unknown[])[0]).toMatchObject({
+      strategy: 'B_EMOTIONAL',
     });
   });
 
@@ -155,12 +174,7 @@ describe('SidebarClientController.streamAssist', () => {
     const controller = makeController(service);
     const res = fakeRes();
 
-    await controller.streamAssist(
-      { externalUserId: 'wm_x', gear: 'STEADY' },
-      member,
-      fakeReq(),
-      res,
-    );
+    await controller.streamAssist({ externalUserId: 'wm_x' }, member, fakeReq(), res);
 
     const last = JSON.parse(res.chunks[res.chunks.length - 1].replace(/^data: /, '').trim());
     expect(last).toEqual({ type: 'error', message: 'LLM 未配置' });

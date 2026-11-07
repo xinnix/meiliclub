@@ -10,6 +10,7 @@ import { WecomModule } from '../wecom/module';
 import { TaskModule } from '../task/module';
 import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
 import { ContactMemoryModule } from '../contact-memory/contact-memory.module';
+import { MarketingModule } from '../marketing/module';
 import { SidebarClientController } from './rest/sidebar-client.controller';
 import { SidebarOauthController } from './rest/sidebar-oauth.controller';
 import { CopilotGenerateService } from './services/copilot-generate.service';
@@ -42,6 +43,7 @@ import { SidebarRecommendService } from './services/sidebar-recommend.service';
     TaskModule,
     CustomerProfileModule,
     ContactMemoryModule,
+    MarketingModule, // exports MarketingRunService（建议 merge 进推荐 Tab + 采纳/忽略回写）
   ],
   controllers: [SidebarOauthController, SidebarClientController],
   providers: [

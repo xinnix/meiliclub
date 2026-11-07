@@ -282,10 +282,7 @@ describe('CopilotGenerateService.streamAssist', () => {
     }) as any;
 
   /** 合并流只需三参：signal 固定 undefined，opts 按用例传 */
-  const run = async (
-    service: CopilotGenerateService,
-    opts?: { pastedConversation?: string; gear?: string },
-  ) => {
+  const run = async (service: CopilotGenerateService, opts?: { pastedConversation?: string }) => {
     const events: CopilotEvent[] = [];
     for await (const e of service.streamAssist('wm_x', member, 'A_RATIONAL', undefined, opts)) {
       events.push(e);
@@ -317,12 +314,15 @@ describe('CopilotGenerateService.streamAssist', () => {
     expect((events[4] as any).strategy).toBe('A_RATIONAL');
   });
 
-  it('档位透传到 LLM 层，读数行人话（不含枚举名）作第 3 参', async () => {
+  it('strategy 透传到 LLM 层（缺省 AUTO 可直传），读数行人话（不含枚举名）作第 3 参', async () => {
     const spy = vi.fn();
-    await run(makeService({ llm: assistLlm(['【判断】x【话术】y'], spy) }));
+    const service = makeService({ llm: assistLlm(['【判断】x【话术】y'], spy) });
+    for await (const _ of service.streamAssist('wm_x', member, 'AUTO', undefined)) {
+      // 消费事件即可
+    }
 
     const args = spy.mock.calls[0] as any[];
-    expect(args[0]).toBe('A_RATIONAL');
+    expect(args[0]).toBe('AUTO');
     expect(args[2]).toContain('价格异议');
     expect(args[2]).toContain('0.8');
   });
@@ -338,12 +338,11 @@ describe('CopilotGenerateService.streamAssist', () => {
       llm: assistLlm(['【判断】x【话术】y'], spy),
     });
 
-    await run(service, { pastedConversation: '客户：孕妇能用吗\n我：可以的', gear: 'STEADY' });
+    await run(service, { pastedConversation: '客户：孕妇能用吗\n我：可以的' });
 
     expect(createSpy).toHaveBeenCalledTimes(1); // intent 路径落库，生成路径不重复
     const ctx = (spy.mock.calls[0] as any[])[1];
     expect(ctx.pastedConversation).toContain('孕妇能用吗');
-    expect((spy.mock.calls[0] as any[])[6]).toBe('STEADY');
   });
 
   it('话术半一字未出 ⇒ 显式 error，不留空白面板', async () => {

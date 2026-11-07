@@ -14,6 +14,7 @@ import { WechatKfApiService } from './modules/wechat-kf/services/kf-api.service'
 import { WechatService } from './modules/wechat/wechat.service';
 import { WecomApiService } from './modules/wecom/services/wecom-api.service';
 import { OneidMergeService } from './modules/wecom/services/oneid-merge.service';
+import { EventService } from './modules/event/services/event.service';
 import { SettingsService } from './modules/settings/settings.service';
 import { PointsService } from './modules/points/services/points.service';
 import { MembershipService } from './modules/points/services/membership.service';
@@ -29,6 +30,7 @@ import {
   setWechatService,
   setWecomApiService,
   setOneidMergeService,
+  setEventService,
   setSettingsService,
   setPointsService,
   setMembershipService,
@@ -181,6 +183,7 @@ async function bootstrap() {
   setWechatService(app.get(WechatService));
   setWecomApiService(app.get(WecomApiService));
   setOneidMergeService(app.get(OneidMergeService));
+  setEventService(app.get(EventService));
   setSettingsService(app.get(SettingsService));
   // 图片 URL 拼装/剥离的基地址解析（prisma 扩展等无法注入 SettingsService 的场景）
   setServerUrlResolver(() => app.get(SettingsService).get('SERVER_URL'));

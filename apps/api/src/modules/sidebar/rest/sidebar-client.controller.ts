@@ -25,6 +25,7 @@ import { SidebarProfileService } from '../services/sidebar-profile.service';
 import { SidebarTaskService } from '../services/sidebar-task.service';
 import { SidebarMaterialService } from '../services/sidebar-material.service';
 import { SidebarRecommendService } from '../services/sidebar-recommend.service';
+import { MarketingRunService } from '../../marketing/services/marketing-run.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -45,6 +46,7 @@ export class SidebarClientController {
     private readonly materialService: SidebarMaterialService,
     private readonly recommendService: SidebarRecommendService,
     private readonly contactMemory: ContactMemoryService,
+    private readonly marketingRunService: MarketingRunService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -175,14 +177,14 @@ export class SidebarClientController {
    * 事件序：intent{category,psychology,generationId} → stage×2 → brief delta ⇄ strategy delta → done。
    * 与 /strategy 的区别：generationId 在本端点内铸造（/intent 不再前置调用）；
    * pastedConversation 的资产化与意图回填仍走 analyzeIntent 内部路径。
-   * 旧 /strategy 保留给「换一版」（同一 generationId、同一档位重跑，不重算意图）。
+   * strategy 白名单校验、缺省 AUTO（打法由模型自主决定）；旧客户端传来的 gear 忽略。
+   * 旧 /strategy 保留给「换一版」（同一 generationId 重跑，不重算意图）。
    */
   @Post('assist')
   async streamAssist(
     @Body()
     body: {
       externalUserId?: string;
-      gear?: string;
       strategy?: string;
       pastedConversation?: string;
     },
@@ -191,19 +193,11 @@ export class SidebarClientController {
     @Res() res: Response,
   ) {
     if (!body?.externalUserId) throw new BadRequestException('缺少 externalUserId');
-    // 档位是主轴：没档位就不存在「按哪种打法写」，直接拒（legacy 无档位路径不并入本端点）
-    if (typeof body.gear !== 'string' || !COPILOT_GEARS.includes(body.gear as CopilotGear)) {
-      throw new BadRequestException('缺少或非法 gear');
+    // 策略白名单校验，缺省 AUTO；白名单校验后的值即归因值（SendEvent.strategy）
+    if (body.strategy !== undefined && !COPILOT_STRATEGIES.includes(body.strategy as never)) {
+      throw new BadRequestException('非法 strategy');
     }
-    const gear = body.gear as CopilotGear;
-    if (body.strategy !== undefined) {
-      if (!COPILOT_STRATEGIES.includes(body.strategy as never)) {
-        throw new BadRequestException('非法 strategy');
-      }
-      if (GEAR_TO_STRATEGY[gear] !== body.strategy) {
-        throw new BadRequestException(`gear ${gear} 与 strategy ${body.strategy} 不一致`);
-      }
-    }
+    const strategy = body.strategy ?? 'AUTO';
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -223,9 +217,9 @@ export class SidebarClientController {
       for await (const event of this.copilotGenerateService.streamAssist(
         body.externalUserId,
         member,
-        GEAR_TO_STRATEGY[gear],
+        strategy,
         controller.signal,
-        { gear, pastedConversation: body.pastedConversation },
+        { pastedConversation: body.pastedConversation },
       )) {
         res.write(`data: ${JSON.stringify(event)}\n\n`);
         if (event.type === 'intent') generationId = event.generationId;
@@ -237,7 +231,7 @@ export class SidebarClientController {
       this.recordCopilotGeneration(
         body.externalUserId,
         member,
-        GEAR_TO_STRATEGY[gear],
+        strategy,
         generationId,
         failed ? 0 : talkChars,
         snapshot,
@@ -391,16 +385,30 @@ export class SidebarClientController {
     return this.materialService.getMaterial(id, member);
   }
 
-  /** 定向发放兑换卡，返回小程序卡片发送参数 */
+  /** 定向发放兑换卡，返回小程序卡片发送参数（runId 传 = 营销引擎建议发放，采纳后回写 CONFIRMED） */
   @Post('coupons/issue')
   issueCoupon(
-    @Body() body: { templateId?: string; externalUserId?: string },
+    @Body() body: { templateId?: string; externalUserId?: string; runId?: string },
     @CurrentMember() member: { userId: string; corpId: string },
   ) {
     if (!body?.templateId || !body?.externalUserId) {
       throw new BadRequestException('缺少 templateId / externalUserId');
     }
-    return this.couponService.issue(body.templateId, body.externalUserId, member);
+    return this.couponService.issue(
+      body.templateId,
+      body.externalUserId,
+      member,
+      body.runId || undefined,
+    );
+  }
+
+  /** 忽略营销建议（F13：MarketingRun SUGGESTED → DISMISSED） */
+  @Post('marketing/runs/:id/dismiss')
+  dismissMarketingRun(
+    @Param('id') id: string,
+    @CurrentMember() member: { userId: string; corpId: string },
+  ) {
+    return this.marketingRunService.dismiss(id, member.userId);
   }
 
   /** JS-SDK 签名（侧边栏 ww.config 前置） */

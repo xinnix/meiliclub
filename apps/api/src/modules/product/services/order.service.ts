@@ -570,6 +570,16 @@ export class OrderService extends BaseService<'order'> {
     const openid = order.user?.openid;
     if (!order.paidTransactionId || !openid) return;
 
+    // 本地 dev 开关：测试单微信侧不计入可管理订单（errcode 10060001），上报必然失败，
+    // 且反复调真实微信 API 会与生产互踢 access_token。只落错误文本可追溯，不置成功。
+    if (process.env.WECHAT_SHIPPING_UPLOAD_DISABLED === 'true') {
+      await this.model.update({
+        where: { id: order.id },
+        data: { wechatShippingError: 'WECHAT_SHIPPING_UPLOAD_DISABLED=true，本地跳过上报' },
+      });
+      return;
+    }
+
     // 首次上报前设置发货消息跳转路径（幂等，进程内一次）
     await this.wechatService.setMsgJumpPath();
 
@@ -805,6 +815,7 @@ export class OrderService extends BaseService<'order'> {
   /** cron 兜底：重试上报失败的发货单（10 分钟一轮，单轮上限 20 单） */
   @Cron(CronExpression.EVERY_10_MINUTES)
   async retryWechatShippingUpload() {
+    if (process.env.WECHAT_SHIPPING_UPLOAD_DISABLED === 'true') return; // 本地 dev 静默跳过
     const orders = await this.model.findMany({
       where: {
         status: 'SHIPPED',

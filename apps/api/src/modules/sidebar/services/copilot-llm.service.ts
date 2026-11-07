@@ -33,6 +33,7 @@ export const ASSIST_BRIEF_MARK = '【判断】';
 export const ASSIST_TALK_MARK = '【话术】';
 
 const STRATEGY_PERSONA: Record<string, string> = {
+  AUTO: '策略 AUTO（自主定打法）：不预设策略，由你根据她的意图、情绪与信任状态自主决定这一轮打法。底线：紧迫感必须真实，禁止编造稀缺或倒计时；遵守记忆里的禁忌，绝不推荐冲突产品。',
   A_RATIONAL:
     '策略 A（理性/科普）：以专业、可信的口吻讲清产品成分、原理、适用人群与功效依据，用事实消除疑虑，不夸张不煽情。',
   B_EMOTIONAL:
@@ -346,7 +347,7 @@ ${productsText}${knowledgeSection}
 
   /**
    * 合并生成 prompt：一次输出【判断】+【话术】两段。
-   * 判断段是给销售看的策略概述（替代前端 9 条写死文案），话术段遵守档位 persona。
+   * 判断段是给销售看的策略概述（替代前端 9 条写死文案），话术段遵守策略 persona。
    * 读数（intentText）只当校准输入，明确要求不抄数字进正文——销售要看的是人话不是 0.6。
    */
   private buildAssistPrompt(
@@ -360,7 +361,7 @@ ${productsText}${knowledgeSection}
     const knowledgeSection = knowledgeText ? `\n${knowledgeText}` : '';
     return `你是企业微信里的销售助手。同一轮里先给出「给销售看的判断」，再给出「发给客户的话术」，严格按下面两行标记输出：
 
-${ASSIST_BRIEF_MARK}<给销售的策略概述：她现在坑在哪里、这一轮该做什么，40-80 字，直指动作>
+${ASSIST_BRIEF_MARK}<给销售的策略概述：先用半句点出她此刻的情绪或状态（在急/在犹豫/在比价/已放心等，从对话里读出来），再直指这一轮该做什么；40-80 字，说人话>
 ${ASSIST_TALK_MARK}<发给客户的话术正文：2-4 句，适合微信聊天>
 
 ## 当前读数（由上一轮分析得到，只用于校准判断，不要把数字或枚举名抄进输出）
@@ -374,6 +375,7 @@ ${productsText}${knowledgeSection}
 
 ## 要求
 - 只输出上面两段，不要第三个小标题、不要 JSON、不要引号包裹、不要解释格式
+- 判断段开头先解读她的情绪或状态，不要套模板词
 - 判断段说人话（具体处境 + 这一步做什么），不复述客户原话、不列清单
 - 只推荐上方目录中的产品，不编造产品或价格`;
   }

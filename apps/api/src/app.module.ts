@@ -43,6 +43,7 @@ import { AgentTriggerModule } from './modules/agent-trigger/module';
 import { AgentPipelineModule } from './modules/agent-pipeline/module';
 import { CustomerModule } from './modules/customer/customer.module';
 import { CampaignModule } from './modules/campaign/campaign.module';
+import { MarketingModule } from './modules/marketing/module';
 import { AibotModule } from './modules/aibot/module';
 import { ServiceDeskModule } from './modules/service-desk/module';
 // 全局拦截器
@@ -114,6 +115,7 @@ import { EventModule } from './modules/event/module';
     AgentPipelineModule,
     CustomerModule,
     CampaignModule,
+    MarketingModule,
     AibotModule,
     ServiceDeskModule,
   ],

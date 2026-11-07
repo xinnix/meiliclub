@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import { MarketingRunService } from '../../marketing/services/marketing-run.service';
 import { resolveServerUrl } from '../../../shared/utils/file-url';
 import { getDefaultCardCoverUrl } from '../../../shared/utils/wecom-card';
 
@@ -18,6 +19,7 @@ export class SidebarCouponService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
+    private readonly marketingRunService: MarketingRunService,
   ) {}
 
   /** 可发卡种列表（ACTIVE + 商品在售），含已发数量 */
@@ -44,11 +46,13 @@ export class SidebarCouponService {
   /**
    * 定向发卡：生成一次性 token 实例，返回小程序卡片发送参数。
    * contactId 必须能反查到（没有 Contact 的对象无法定向发卡）。
+   * runId 传 = 营销引擎建议发放（F13）：发卡成功后把 MarketingRun 置 CONFIRMED（AI 建议采纳归因）。
    */
   async issue(
     templateId: string,
     externalUserId: string,
     member: { userId: string; corpId: string },
+    runId?: string,
   ) {
     const template = await this.prisma.couponTemplate.findFirst({
       where: { id: templateId, status: 'ACTIVE', deletedAt: null },
@@ -79,6 +83,15 @@ export class SidebarCouponService {
     this.logger.log(
       `兑换卡发放: template=${template.name} contact=${contact.id} member=${member.userId} token=${coupon.token.slice(0, 8)}...`,
     );
+
+    // 营销建议采纳回写（fire-and-forget；条件流转幂等，失败不影响发卡结果）
+    if (runId) {
+      void this.marketingRunService
+        .confirmByCoupon(runId, coupon.id, member.userId)
+        .catch((err: Error) =>
+          this.logger.warn(`营销建议确认回写失败 run=${runId}: ${err.message}`),
+        );
+    }
 
     // 卡片参数（侧边栏 ww.sendChatMessage 格式：img_url + page，page 需 .html 后缀）
     const appid = this.settings.get('MINIAPP_APPID') ?? '';

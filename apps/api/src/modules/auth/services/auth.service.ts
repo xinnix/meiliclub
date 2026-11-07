@@ -7,6 +7,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { WechatService } from '../../wechat/wechat.service';
 import { OneidMergeService } from '../../wecom/services/oneid-merge.service';
 import { SettingsService } from '../../settings/settings.service';
+import { EventService } from '../../event/services/event.service';
 import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
 
 // 🔥 使用 @wesale/shared 的类型和 schema
@@ -21,6 +22,7 @@ export class AuthService {
     private readonly wechatService: WechatService,
     private readonly oneidMerge: OneidMergeService,
     private readonly settings: SettingsService,
+    private readonly eventService: EventService,
   ) {}
 
   /**
@@ -55,6 +57,15 @@ export class AuthService {
         passwordHash,
         nickname: data.firstName ? `${data.firstName} ${data.lastName || ''}`.trim() : undefined,
       },
+    });
+
+    // 4.5️⃣ 统一事件流打点（emit best-effort 永不抛；dedupeKey 按 userId 幂等，营销引擎靠它触发注册礼）
+    void this.eventService.emit({
+      type: 'identity.user_registered',
+      userId: user.id,
+      source: 'miniapp',
+      dedupeKey: `user-registered:${user.id}`,
+      payload: { channel: 'EMAIL' },
     });
 
     // 5️⃣ 生成令牌
@@ -149,6 +160,14 @@ export class AuthService {
           // email 字段不设置（微信用户不需要）
           passwordHash: '', // 微信用户不需要密码
         },
+      });
+      // 统一事件流打点（微信首次登录建号；dedupeKey 按 userId 幂等）
+      void this.eventService.emit({
+        type: 'identity.user_registered',
+        userId: user.id,
+        source: 'miniapp',
+        dedupeKey: `user-registered:${user.id}`,
+        payload: { channel: 'WECHAT' },
       });
       shouldMergeByUnionid = Boolean(unionid);
     } else {
