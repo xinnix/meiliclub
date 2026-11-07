@@ -663,6 +663,7 @@ export const PointsReasonCodeSchema = z.enum([
   'ORDER_REDEEM_REFUND',
   'ADMIN_ADJUST',
   'EXTERNAL_ORDER_REDEEM', // 公域订单核销领积分
+  'MARKETING_GRANT', // 营销策略引擎发放（F13；metadata 带 strategyId/runId 可追溯）
 ]);
 
 export const CreateGiftSchema = z.object({
@@ -1900,6 +1901,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'content_topics', // 记忆驱动选题（F10 P2 管理端消费：聚合 ContactMemory 产出群体级关注点，仅私域通道）
   'content_carousel', // 小红书卡片组生成（F10 P3 管理端消费：六原型结构化文案，渲染合成在 admin 前端）
   'customer_segment', // 自然语言客户分群编译（F11 管理端消费：NL→筛选 DSL，LLM 只产配置不执行）
+  'marketing_decision', // 营销策略 AI 决策（F13 事件触发：判断该主体此刻是否值得发放，fail-closed 只产建议不触达）
 ]);
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
@@ -3025,3 +3027,32 @@ export type {
   EmitEventInput,
   ListEventsInput,
 } from './event-catalog.js';
+
+// ─── 营销策略引擎（F13）─────────────────────────────────────────────────────
+export {
+  MarketingActionSchema,
+  MarketingDecisionModeSchema,
+  MarketingSubjectTypeSchema,
+  MarketingStrategyStatusSchema,
+  MarketingRunStatusSchema,
+  MARKETING_ACTION_META,
+  MARKETING_DECISION_MODE_META,
+  MARKETING_RUN_STATUS_META,
+  MarketingFrequencyCapSchema,
+  MarketingRuleParamsSchema,
+  CreateMarketingStrategySchema,
+  UpdateMarketingStrategySchema,
+  MarketingDecisionOutputSchema,
+} from './marketing.js';
+export type {
+  MarketingAction,
+  MarketingDecisionMode,
+  MarketingSubjectType,
+  MarketingStrategyStatus,
+  MarketingRunStatus,
+  MarketingFrequencyCap,
+  MarketingRuleParams,
+  CreateMarketingStrategyInput,
+  UpdateMarketingStrategyInput,
+  MarketingDecisionOutput,
+} from './marketing.js';

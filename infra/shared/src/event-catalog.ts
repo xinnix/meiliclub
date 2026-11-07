@@ -130,6 +130,11 @@ const AdvisorRotatedPayload = z.object({
   rotateIndex: z.number().int().optional(),
 });
 
+const UserRegisteredPayload = z.object({
+  /** 注册渠道：EMAIL 邮箱注册 / WECHAT 微信首次登录建号 */
+  channel: z.enum(['EMAIL', 'WECHAT']).optional(),
+});
+
 // ─── 目录本体 ───────────────────────────────────────────────────────
 
 const defs: EventTypeDef[] = [
@@ -209,6 +214,14 @@ const defs: EventTypeDef[] = [
     source: 'miniapp',
     description: '客户主动换专属顾问',
     payloadSchema: AdvisorRotatedPayload,
+  },
+  {
+    type: 'identity.user_registered',
+    category: 'identity',
+    source: 'miniapp',
+    description:
+      '小程序用户注册（邮箱注册/微信首次登录建号；dedupeKey=user-registered:<userId> 幂等）',
+    payloadSchema: UserRegisteredPayload,
   },
   {
     type: 'touch.message_sent',

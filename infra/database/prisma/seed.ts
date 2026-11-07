@@ -637,6 +637,29 @@ async function main() {
         },
       }),
     ),
+    // MarketingStrategy CRUD（F13 营销策略引擎，页面挂「内容与获客」菜单组）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'marketingStrategy', action } },
+        update: {},
+        create: {
+          resource: 'marketingStrategy',
+          action,
+          description: {
+            create: '创建营销策略',
+            read: '查看营销策略',
+            update: '更新营销策略',
+            delete: '删除营销策略',
+          }[action],
+        },
+      }),
+    ),
+    // MarketingRun 只读（F13 营销运行记录审计）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'marketingRun', action: 'read' } },
+      update: {},
+      create: { resource: 'marketingRun', action: 'read', description: '查看营销运行记录' },
+    }),
   ]);
 
   console.log(`✅ Created ${permissions.length} permissions`);
@@ -800,6 +823,18 @@ async function main() {
     create: {
       sceneKey: 'customer_segment',
       name: '客户分群编译',
+      enabled: true,
+      // 结构化 JSON 出参，显式关 thinking（同上）
+      thinkingEnabled: false,
+    },
+  });
+  // 营销策略 AI 决策（F13）：事件触发时判断是否发放，fail-closed 只产建议不触达
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'marketing_decision' },
+    update: {},
+    create: {
+      sceneKey: 'marketing_decision',
+      name: '营销发放决策',
       enabled: true,
       // 结构化 JSON 出参，显式关 thinking（同上）
       thinkingEnabled: false,
@@ -1126,6 +1161,32 @@ async function main() {
       });
 
       console.log('✅ Created 2 demo miniapp users');
+
+      // ============================================
+      // 6. Demo MarketingStrategy（F13 出厂演示策略；update: {} 不覆盖运营已改值）
+      // 说明：引擎总开关 MARKETING_ENGINE_ENABLED 缺省关闭，策略存在但零行为；
+      // SUGGEST_COUPON 型策略依赖 ACTIVE 兑换卡模板（seed 无模板数据），由运营在
+      // 管理端建好模板后配置（新好友破冰建议：频控 perUserCount=1/365d 防 friend_added 日桶重触发）。
+      // ============================================
+      console.log('Seeding demo marketing strategy...');
+      await prisma.marketingStrategy.upsert({
+        where: { id: 'seed-strategy-register-welcome' },
+        update: {},
+        create: {
+          id: 'seed-strategy-register-welcome',
+          name: '新人注册送积分',
+          description: '小程序新用户注册（邮箱/微信首登）自动送 100 积分，静默入账无触达',
+          triggerEventType: 'identity.user_registered',
+          subjectType: 'USER',
+          decisionMode: 'RULE',
+          action: 'GRANT_POINTS',
+          grantPointsAmount: 100,
+          ruleParams: { mode: 'ALWAYS' },
+          frequencyCap: { perUserCount: 1, perUserWindowDays: 365 },
+          status: 'ENABLED',
+        },
+      });
+      console.log('✅ Seeded demo marketing strategy (新人注册送积分)');
 
       console.log('');
       console.log('管理端测试账号 (password: password123):');

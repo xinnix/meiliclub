@@ -350,6 +350,14 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: 'true = dispatcher 每小时整点按「定时触发器」配置执行。GENERATE_TASK/PROFILE_REFRESH 只产出内部数据不发消息；SUMMARY_REPORT 算完会经「经营洞察机器人」把日报推到 AIBOT_DAILY_REPORT_CHATID（未配置则不推）。非 true 时跳过全部触发',
       },
       {
+        key: 'MARKETING_ENGINE_ENABLED',
+        label: '营销策略引擎开关',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: 'true = 统一事件流（埋点）命中营销策略时触发执行。送积分全自动静默入账；兑换卡只产 AI 建议、由销售在侧边栏确认发放（无授权不触达红线不变）。非 true 时引擎零行为',
+      },
+      {
         key: 'KF_COMPLIANCE_ENABLED',
         label: '合规红线开关',
         type: 'text',

@@ -51,7 +51,7 @@ export type IntentCategory = z.infer<typeof IntentCategoryEnum>;
 export const KfRouteIntentEnum = z.enum(['OFF_TOPIC', 'CONSULT', 'SALES', 'AFTERSALE', 'UNKNOWN']);
 export type KfRouteIntent = z.infer<typeof KfRouteIntentEnum>;
 
-export const CopilotStrategyEnum = z.enum(['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL']);
+export const CopilotStrategyEnum = z.enum(['A_RATIONAL', 'B_EMOTIONAL', 'C_UPSELL', 'AUTO']);
 export type CopilotStrategy = z.infer<typeof CopilotStrategyEnum>;
 
 export const SendEventSourceEnum = z.enum(['COPILOT', 'TASK', 'PRODUCT_CARD', 'COUPON_CARD']);
@@ -121,9 +121,6 @@ export const OrderSourceEnum = z.enum([
 ]);
 export type OrderSource = z.infer<typeof OrderSourceEnum>;
 
-export const StoreStatusEnum = z.enum(['ACTIVE', 'INACTIVE']);
-export type StoreStatus = z.infer<typeof StoreStatusEnum>;
-
 export const ExternalOrderPlatformEnum = z.enum(['DOUYIN', 'TMALL']);
 export type ExternalOrderPlatform = z.infer<typeof ExternalOrderPlatformEnum>;
 
@@ -178,6 +175,9 @@ export const CampaignStatusEnum = z.enum([
   'CANCELLED',
 ]);
 export type CampaignStatus = z.infer<typeof CampaignStatusEnum>;
+
+export const StoreStatusEnum = z.enum(['ACTIVE', 'INACTIVE']);
+export type StoreStatus = z.infer<typeof StoreStatusEnum>;
 
 export const LlmCallStatusEnum = z.enum(['SUCCESS', 'ERROR', 'TIMEOUT', 'ABORTED', 'DEGRADED']);
 export type LlmCallStatus = z.infer<typeof LlmCallStatusEnum>;

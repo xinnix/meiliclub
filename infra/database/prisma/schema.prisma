@@ -73,6 +73,8 @@ model Admin {
   campaignCreatedBy             Campaign[]             @relation("CampaignCreatedBy")
   campaignUpdatedBy             Campaign[]             @relation("CampaignUpdatedBy")
   storeCreatedBy                Store[]                @relation("StoreCreatedBy")
+  marketingStrategyCreatedBy    MarketingStrategy[]    @relation("MarketingStrategyCreatedBy")
+  marketingStrategyUpdatedBy    MarketingStrategy[]    @relation("MarketingStrategyUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -412,6 +414,7 @@ enum CopilotStrategy {
   A_RATIONAL // 理性/科普
   B_EMOTIONAL // 感性/逼单
   C_UPSELL // 搭售/升级
+  AUTO // 自主定打法（LLM 按对话自定，2026-11 档位下线）
 }
 
 // 上报来源（2026-10-29 两 Tab 改版后采纳率看板主维度）
@@ -1424,8 +1427,9 @@ model CouponTemplate {
   updatedAt   DateTime             @updatedAt @map("updated_at")
   deletedAt   DateTime?            @map("deleted_at")
 
-  product   Product  @relation(fields: [productId], references: [id])
-  coupons   Coupon[]
+  product             Product              @relation(fields: [productId], references: [id])
+  coupons             Coupon[]
+  marketingStrategies MarketingStrategy[]
   createdBy Admin?   @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin?   @relation("CouponTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
@@ -1491,6 +1495,75 @@ model CopilotTask {
   @@index([contactId])
   @@index([assigneeId, status])
   @@map("copilot_tasks")
+}
+
+// ============================================
+// 营销策略引擎 (MarketingStrategy / MarketingRun) —— F13
+// 时机 = 统一事件流埋点驱动（EVENT_CATALOG）；工具 = 积分 / 兑换卡；决策 = RULE | AI。
+// 分级自动化红线：GRANT_POINTS 全自动静默入账（积分是站内资产，非客户触达）；
+// SUGGEST_COUPON 只产建议（MarketingRun SUGGESTED 行），销售在侧边栏一键确认，
+// 实际发券永远走 SidebarCouponService.issue + 企微客户端人工确认（P1 红线不变）。
+// 依赖图红线：marketing 模块禁止 import 任何消息发送通道（对齐 agent-trigger 先例）。
+// action/status 用 String + shared zod 收敛（Event.type / StyleTrainingBatch.status 先例；
+// 策略形态高速迭代，避免每次调整都吃枚举 migration）——显式偏离 database CLAUDE.md 枚举规范。
+// ============================================
+model MarketingStrategy {
+  id                    String    @id @default(cuid())
+  name                  String // 展示名，如「新人注册送积分」
+  description           String?   @db.Text
+  triggerEventType      String    @map("trigger_event_type") // 须在 EVENT_CATALOG（shared SSOT）
+  subjectType           String    @map("subject_type") // USER | CONTACT；与 action 硬约束见 shared CreateMarketingStrategySchema superRefine
+  audienceSpec          Json? // 可选人群条件（shared MarketingAudienceSpecSchema；M3 消费）
+  decisionMode          String    @default("RULE") @map("decision_mode") // RULE | AI
+  action                String // GRANT_POINTS | SUGGEST_COUPON（参数随 action 判别）
+  grantPointsAmount     Int?      @map("grant_points_amount") // action=GRANT_POINTS 必填 >0
+  couponTemplateId      String?   @map("coupon_template_id") // action=SUGGEST_COUPON 必填（ACTIVE 模板）
+  aiAllowTemplateSwitch Boolean   @default(false) @map("ai_allow_template_switch") // AI 是否可在候选模板内改选（M3 消费）
+  ruleParams            Json? // RULE 模式参数（shared MarketingRuleParamsSchema；M1 仅 ALWAYS）
+  aiPrompt              String?   @db.Text // AI 模式补充判断指令（叠加 marketing_decision 场景协议）
+  frequencyCap          Json? // shared MarketingFrequencyCapSchema {perUserCount, perUserWindowDays}
+  status                String    @default("ENABLED") // ENABLED | DISABLED | ARCHIVED
+  createdById           String?   @map("created_by_id")
+  updatedById           String?   @map("updated_by_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  deletedAt             DateTime? @map("deleted_at")
+
+  couponTemplate CouponTemplate? @relation(fields: [couponTemplateId], references: [id])
+  createdBy      Admin?          @relation("MarketingStrategyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy      Admin?          @relation("MarketingStrategyUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  runs           MarketingRun[]
+
+  @@index([status, triggerEventType]) // 引擎按事件类型热匹配的主查询
+  @@index([deletedAt])
+  @@map("marketing_strategies")
+}
+
+model MarketingRun {
+  id           String   @id @default(cuid())
+  strategyId   String   @map("strategy_id")
+  eventId      String   @map("event_id")
+  eventType    String   @map("event_type") // 冗余快照（策略删除后审计可读）
+  subjectType  String   @map("subject_type") // USER | CONTACT
+  subjectId    String   @map("subject_id") // User.id / Contact.id
+  decisionMode String   @map("decision_mode") // RULE | AI 快照
+  decision     Json? // 决策快照（shared MarketingDecisionOutputSchema：reason/couponTemplateId?/skipReason?…）
+  status       String   @default("PENDING") // PENDING → EXECUTED|SUGGESTED|SKIPPED|FAILED；SUGGESTED → CONFIRMED|DISMISSED|EXPIRED
+  grantRef     String?  @map("grant_ref") // 发放凭证：PointsLedger.id / Coupon.id
+  handledBy    String?  @map("handled_by") // 确认/忽略人（企微 userid / admin:<id>，审计快照）
+  handledAt    DateTime? @map("handled_at")
+  error        String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  // 营销发放是审计记录，不设软删（对齐 Coupon/PointsLedger 语义）
+
+  strategy MarketingStrategy @relation(fields: [strategyId], references: [id])
+
+  @@unique([strategyId, eventId]) // 幂等：实时广播+补扫双投递 / 多实例竞态，同事件对同策略只跑一次（P2002 静默跳过，AgentRun 同型）
+  @@index([status, createdAt]) // 建议队列读取 + 过期清扫
+  @@index([strategyId, subjectId, createdAt]) // 频控窗口计数
+  @@index([subjectType, subjectId]) // 侧边栏按客户取待处理建议
+  @@map("marketing_runs")
 }
 
 // ============================================

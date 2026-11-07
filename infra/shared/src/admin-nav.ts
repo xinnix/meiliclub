@@ -180,6 +180,18 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       },
       { key: '/articles', label: '资讯管理', icon: 'FileTextOutlined', permission: 'article:read' },
       {
+        key: '/marketing-strategies',
+        label: '营销策略',
+        icon: 'ThunderboltOutlined',
+        permission: 'marketingStrategy:read',
+      },
+      {
+        key: '/marketing-runs',
+        label: '营销记录',
+        icon: 'FieldTimeOutlined',
+        permission: 'marketingRun:read',
+      },
+      {
         key: '/live-codes',
         label: '活码管理',
         icon: 'QrcodeOutlined',
@@ -541,6 +553,12 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       { resource: 'moment', label: '朋友圈内容', actions: CRUD() },
       { resource: 'campaign', label: '计划群发', actions: CRUD() },
+      { resource: 'marketingStrategy', label: '营销策略', actions: CRUD() },
+      {
+        resource: 'marketingRun',
+        label: '营销记录',
+        actions: [{ action: 'read', label: '查看' }],
+      },
       { resource: 'article', label: '资讯', actions: CRUD() },
       { resource: 'livecode', label: '活码', actions: CRUD() },
       {
@@ -707,6 +725,8 @@ export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
     'article:read',
     'livecode:read',
     'material:read',
+    'marketingStrategy:read',
+    'marketingRun:read',
   ],
   'menu:service': ['kf:read', 'copilottask:read', 'copilot:read', 'styleTraining:read'],
   'menu:ai': [
