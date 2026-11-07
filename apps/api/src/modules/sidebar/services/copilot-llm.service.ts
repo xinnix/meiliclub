@@ -308,6 +308,7 @@ export class CopilotLlmService {
 - anxiety: 焦虑度
 - priceSensitivity: 价格敏感度
 - trust: 信任度
+- 标尺：0=毫无、0.5=中等、1=极强；三维独立判断，有明确对话证据才偏离 0.5，禁止三维一律填 0.5
 
 只返回 JSON，不要其他内容：
 {"category":"GENERAL","psychology":{"anxiety":0.5,"priceSensitivity":0.5,"trust":0.5}}`;
