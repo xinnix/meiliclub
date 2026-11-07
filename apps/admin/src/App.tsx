@@ -36,6 +36,7 @@ import {
 import { CustomerListPage } from './modules/customer';
 import { SegmentListPage } from './modules/segment';
 import { CampaignListPage } from './modules/campaign';
+import { MarketingStrategyListPage, MarketingRunListPage } from './modules/marketing';
 import { LandingStatsPage } from './modules/landing-stats';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
@@ -104,6 +105,8 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/style-templates': <StyleTemplateListPage />,
   '/moment-drafts': <MomentDraftListPage />,
   '/campaigns': <CampaignListPage />,
+  '/marketing-strategies': <MarketingStrategyListPage />,
+  '/marketing-runs': <MarketingRunListPage />,
   '/articles': <ArticleListPage />,
   '/live-codes': <LiveCodeListPage />,
   '/qr-material': <QrMaterialPage />,
@@ -206,6 +209,8 @@ function AppContent() {
           { name: 'customer', list: '/customers' },
           { name: 'segment', list: '/segments' },
           { name: 'campaign', list: '/campaigns' },
+          { name: 'marketing.strategy', list: '/marketing-strategies' },
+          { name: 'marketing.run', list: '/marketing-runs' },
           { name: 'wechatKf.contactMemory', list: '/kf/memories' },
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },

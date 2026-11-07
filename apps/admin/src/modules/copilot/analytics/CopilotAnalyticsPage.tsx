@@ -36,6 +36,7 @@ const STRATEGY_LABELS: Record<string, string> = {
   A_RATIONAL: 'A 理性科普',
   B_EMOTIONAL: 'B 感性逼单',
   C_UPSELL: 'C 搭售升级',
+  AUTO: '自动(AI 自定)',
 };
 
 /** 来源维度标签与配色（2026-10-29 两 Tab 改版后的看板主维度） */

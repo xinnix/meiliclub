@@ -76,6 +76,7 @@ export const CopilotStrategyOptions = [
   { label: 'A_RATIONAL', value: 'A_RATIONAL' },
   { label: 'B_EMOTIONAL', value: 'B_EMOTIONAL' },
   { label: 'C_UPSELL', value: 'C_UPSELL' },
+  { label: 'AUTO', value: 'AUTO' },
 ] as const;
 
 export const SendEventSourceOptions = [
@@ -156,6 +157,7 @@ export const OrderSourceOptions = [
   { label: 'ADMIN_MANUAL', value: 'ADMIN_MANUAL' },
   { label: 'POINTS_REDEEM', value: 'POINTS_REDEEM' },
   { label: 'COUPON_REDEEM', value: 'COUPON_REDEEM' },
+  { label: 'STORE', value: 'STORE' },
 ] as const;
 
 export const ExternalOrderPlatformOptions = [
@@ -235,6 +237,11 @@ export const CampaignStatusOptions = [
   { label: '已完成', value: 'COMPLETED' },
   { label: '失败', value: 'FAILED' },
   { label: '已取消', value: 'CANCELLED' },
+] as const;
+
+export const StoreStatusOptions = [
+  { label: '启用', value: 'ACTIVE' },
+  { label: '停用', value: 'INACTIVE' },
 ] as const;
 
 export const LlmCallStatusOptions = [
