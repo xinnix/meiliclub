@@ -61,6 +61,9 @@
   --radius-sm: 12px;
   /* 平面化：卡片以 1px 边框定形，无投影（token 保留，恢复轻影只改这一行） */
   --shadow-card: none;
+  /* 浮层（记忆详情弹窗）：DESIGN.md 预留浮层影的首个使用者 */
+  --overlay-bg: rgba(17, 24, 39, 0.45);
+  --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.06), 0 14px 34px -8px rgba(0, 0, 0, 0.26);
 }
 
 * {
@@ -881,10 +884,6 @@ textarea:focus-visible {
 .memory-text b {
   font-weight: 600;
 }
-.memory.open .memory-text {
-  white-space: normal;
-  word-break: break-word;
-}
 .memory-text .lock {
   font-size: 10px;
   color: var(--text-sub);
@@ -906,8 +905,35 @@ textarea:focus-visible {
   color: var(--text-sub);
   transition: transform 0.15s;
 }
-.memory.open .memory-chevron {
-  transform: rotate(90deg);
+/* 行 meta：相对时间 + 权重指示（5/4 才显示——稀缺原则；红线红 / 重要琥珀） */
+.memory-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding-left: 19px;
+  font-size: 10px;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
+.memory-weight {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  color: var(--c-amber-text);
+}
+.memory-weight i {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--accent-text);
+}
+.memory-weight.risk {
+  color: var(--c-red-text);
+}
+.memory-weight.risk i {
+  background: var(--danger);
 }
 .memory-act {
   display: flex;
@@ -1180,6 +1206,59 @@ button.mini::after,
   border-bottom-left-radius: 2px;
   border-bottom-right-radius: 2px;
 }
+/* 跟进 Tab 刷新按钮：推到导航条右端 */
+.cx-refresh {
+  margin-left: auto;
+  margin-top: -2px;
+}
+.cx-refresh:hover {
+  color: var(--text);
+}
+
+/* ── 顶栏工作状态条：AI 在场信号——工作转蓝旋转（生成态光标同族），静息退灰累计 ── */
+.cx-statusline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 0;
+  min-height: 18px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.cx-status-text {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cx-status-spark {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--text-sub);
+  transition: color 0.18s ease;
+}
+.cx-status-spark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  fill: currentColor;
+}
+/* 工作态：火花转蓝 + 匀速旋转（四芒星 90° 自对称，循环无缝）；文字略提亮 */
+.cx-statusline.busy .cx-status-spark {
+  color: var(--primary);
+  animation: cx-spin 1.1s linear infinite;
+}
+.cx-statusline.busy .cx-status-text {
+  color: var(--ink-soft);
+  font-weight: 500;
+  font-size: 12px;
+}
+@keyframes cx-spin {
+  to {
+    transform: rotate(90deg);
+  }
+}
 
 /* ── 别的客户：一行提示（跨客户待办与「这个人的下一步」无关） ── */
 .cx-others {
@@ -1257,9 +1336,8 @@ button.mini::after,
 .cx-other-title {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* 任务标题完整可见（销售反馈单行截断「看不完全」）：换行不再省略号 */
+  overflow-wrap: anywhere;
   color: var(--ink-soft);
 }
 .cx-other-meta {
@@ -1504,6 +1582,21 @@ button.mini::after,
 }
 .cx-primary:not(:disabled):active {
   background: var(--primary-weak);
+}
+/* 洞察主按钮（2026-11-10 改版）：缩小靠右、实心蓝白字——「看懂她」用眼睛图标，
+ * 主轴唯一的实心蓝（话术「发送」之外的另一处配额） */
+.cx-acts .cx-primary.cx-insight {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 14px;
+  margin-left: auto;
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+  font-size: 13px;
+}
+.cx-acts .cx-primary.cx-insight:not(:disabled):active {
+  background: var(--primary-strong);
 }
 .cx-primary:disabled {
   opacity: 0.55;
@@ -1771,6 +1864,72 @@ button.mini::after,
   background: rgba(0, 0, 0, 0.05);
 }
 
+/* ── 当前客户待办卡：匹配当前对话 = 淡蓝底 + 蓝细边特殊展示（不匹配的在 OthersStrip 保持白底）── */
+.cx-curtask {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: var(--primary-weak);
+  border: 1px solid var(--primary-line);
+  border-radius: var(--radius-sm);
+}
+.cx-curtask-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.cx-curtask-who {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2563eb;
+}
+.cx-curtask-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cx-curtask-meta {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.cx-curtask-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+/* 接待中状态 pill（蓝变体角标语系，同话术角标）：生成中蓝点脉冲（复用 cx-pulse 节奏） */
+.cx-receiving {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--primary-weak);
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.cx-receiving i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.cx-receiving.busy i {
+  animation: cx-pulse 1.6s ease-in-out infinite;
+}
+.cx-curtask-acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* ── 记下了：一行按钮 + 时间线 ── */
 .cx-record-head {
   width: 100%;
@@ -1814,7 +1973,7 @@ button.mini::after,
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
 }
-/* 画像区：区头 + 要点行（分层展示：风险要点红色置顶，默认 3 行，其余折叠） */
+/* 画像区：概览段落（默认 3 行内）+ 展开画像条目（风险置顶，条目带形成时间/权重） */
 .cx-points {
   list-style: none;
   padding-top: 6px;
@@ -1844,6 +2003,24 @@ button.mini::after,
   background: var(--c-red-text);
   opacity: 1;
 }
+/* 画像条目：要点行 + meta（形成时间 + 权重指示；权重样式与记忆行共用 .memory-weight） */
+.cx-point-item {
+  list-style: none;
+  padding: 3px 0;
+}
+.cx-point-item .cx-point {
+  padding: 0 0 0 14px;
+}
+.cx-point-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
+}
 .cx-points-toggle {
   font-size: 12px;
   margin-top: 4px;
@@ -1860,6 +2037,44 @@ button.mini::after,
 }
 .cx-profile-para.open {
   -webkit-line-clamp: unset;
+}
+
+/* 禁忌标签行：结构化 TABOO 记忆的红 chips（点击开只读弹窗溯源）。
+ * 要点行红字是段落叙述兜底，两层互为冗余不去重——chip 是入口、红字是内容，物理分区 */
+.cx-taboo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+}
+.cx-taboo-chips .cx-chip {
+  position: relative;
+  cursor: pointer;
+  max-width: none;
+  mask-image: none;
+}
+.cx-taboo-chips .cx-chip::after {
+  content: '';
+  position: absolute;
+  inset: -6px; /* 小热区外扩纪律 */
+}
+.cx-taboo-chips .cx-chip:active {
+  opacity: 0.7;
+}
+
+/* 标签节：客观归因 chips（活码/渠道/行为/人工）平铺，与禁忌红 chips 物理分区。
+ * 复用 .cx-chip 中性态，放开 max-width/mask（带「·X前」归因时间需完整可读） */
+.cx-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cx-tag-chips .cx-chip {
+  max-width: none;
+  mask-image: none;
+}
+.cx-tag-at {
+  color: var(--text-sub);
 }
 
 /* 记下了内层手风琴节：节间分隔线 + 节头行（label + 右对齐 meta + chevron） */
@@ -2271,4 +2486,123 @@ button.mini::after,
   40% {
     opacity: 1;
   }
+}
+
+/* ── 洞察建议推送条目（pushHint 驱动，2026-11-10）：话术卡下方的独立条目 ── */
+.cx-pushhint {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--canvas);
+}
+.cx-pushhint-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.cx-pushhint-why {
+  font-size: 11px;
+  color: var(--text-sub);
+  overflow-wrap: anywhere;
+}
+
+/* ── 记忆详情弹窗（只读溯源；侧边栏首个浮层，启用 DESIGN.md 预留浮层影） ───────── */
+.cx-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--overlay-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+.cx-modal-card {
+  width: 100%;
+  max-width: 480px;
+  max-height: 80dvh;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-float);
+  padding: 16px;
+}
+.cx-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cx-modal-head .memory-type {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.cx-modal-head .memory-type.taboo {
+  color: var(--danger);
+  font-weight: 600;
+}
+.cx-modal-subject {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  flex: 1;
+  min-width: 0;
+}
+.cx-modal-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text-sub);
+  position: relative;
+}
+.cx-modal-close::after {
+  content: '';
+  position: absolute;
+  inset: -6px; /* 小热区外扩纪律 */
+}
+.cx-modal-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-sub);
+}
+.cx-modal-state {
+  color: var(--signal);
+}
+.cx-modal-content {
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text);
+}
+.cx-modal-note {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.cx-modal-excerpt {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+.cx-modal-excerpt-label {
+  display: block;
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-bottom: 2px;
+}
+.cx-modal-foot {
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--text-sub);
+  font-variant-numeric: tabular-nums;
 }

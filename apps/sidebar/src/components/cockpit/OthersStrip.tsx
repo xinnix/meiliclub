@@ -16,7 +16,7 @@ const TYPE_LABEL: Record<string, string> = {
   FOLLOW_UP: '跟进',
 };
 
-function relativeTime(iso: string): string {
+export function relativeTime(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return '刚刚';

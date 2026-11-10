@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { CopilotTaskBrief } from '../../api/tasks';
 import { INTENT_LABELS, type IntentPsychology } from '../../api/copilot';
 import { EVIDENCE_LABEL, type Evidence, type Insight } from '../../lib/insight';
@@ -22,6 +23,8 @@ interface Props {
   /** 产出物队列 + 递送回执：内嵌渲染于「即时应答与话术」卡底部 */
   texts: TextPayload[];
   status: StatusNotice | null;
+  /** 洞察建议推送条目（pushHint 驱动）：紧跟话术卡下方；undefined=不渲染 */
+  suggestions?: ReactNode;
   /**
    * 一个按钮：判断 + 生成。text 非空 = 用这段粘贴对话作最新上下文。
    * 转人工态下 ProfilePanel 把它接到「只重算读数」。
@@ -135,6 +138,7 @@ export default function NowSection({
   generatingLabel,
   texts,
   status,
+  suggestions,
   onApply,
   escalation,
   onOpenSession,
@@ -272,7 +276,7 @@ export default function NowSection({
         ) : (
           <div className="cx-acts">
             <button
-              className="cx-primary"
+              className="cx-primary cx-insight"
               disabled={generating}
               onClick={() => submit(pasted.trim() || undefined)}
             >
@@ -286,9 +290,10 @@ export default function NowSection({
                 strokeLinejoin="round"
                 aria-hidden
               >
-                <path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 1 1 2.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+                <circle cx="12" cy="12" r="3" />
               </svg>
-              {generating ? generatingLabel : pasted.trim() ? '按这段起草' : '洞察意图起草回复'}
+              {generating ? generatingLabel : pasted.trim() ? '按这段起草' : '洞察'}
             </button>
           </div>
         )}
@@ -297,6 +302,9 @@ export default function NowSection({
 
         {/* ③ 产出物（话术）与递送回执，无产出无回执时 DeliverSection 返回 null */}
         <DeliverSection texts={texts} status={status} />
+
+        {/* ④ 洞察建议推送条目（pushHint 驱动）：AI 判断适合推就出独立条目，紧跟话术卡下方 */}
+        {suggestions}
       </section>
     </>
   );

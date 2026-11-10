@@ -1,4 +1,4 @@
-import { apiPost, DEV_TOKEN } from './http';
+import { apiGet, apiPost, DEV_TOKEN } from './http';
 import { forceReauth } from '../auth';
 
 export interface CopilotReference {
@@ -21,6 +21,14 @@ export interface CopilotEvent {
   /** 合并生成回传的读数（intent 事件） */
   category?: string;
   psychology?: IntentPsychology;
+  /** 洞察推送建议（intent 事件）：此刻是否适合推商品卡/优惠券 */
+  pushHint?: PushHint | null;
+}
+
+/** 洞察推送建议：AI 判断此刻是否适合推商品卡/优惠券（null=不建议） */
+export interface PushHint {
+  type: 'PRODUCT' | 'COUPON' | null;
+  reason?: string;
 }
 
 export interface IntentResult {
@@ -28,6 +36,7 @@ export interface IntentResult {
   psychology: IntentPsychology;
   generationId: string;
   cached?: boolean;
+  pushHint?: PushHint | null;
 }
 
 export const INTENT_LABELS: Record<string, string> = {
@@ -179,6 +188,7 @@ async function devAssistStream(onEvent: (e: CopilotEvent) => void): Promise<void
     category: 'SAFETY_CONCERN',
     psychology: { anxiety: 0.55, priceSensitivity: 0.3, trust: 0.6 },
     generationId: 'dev-gen-' + Date.now(),
+    pushHint: null,
   });
   await wait(250);
   onEvent({ type: 'stage', stage: 'retrieving' });
@@ -221,4 +231,17 @@ export interface SendRecordInput {
 /** 发送事件上报（采纳率 + 合规审计） */
 export function reportSend(token: string, payload: SendRecordInput) {
   return apiPost<{ id: string; sentAt: string }>('/sidebar/send/record', token, payload);
+}
+
+/** 成员工作统计（顶栏状态条静息态展示） */
+export interface WorkStats {
+  /** AI 起草流水累计条数 */
+  generated: number;
+  /** 递出产出物累计次数（话术 + 商品/券卡片） */
+  assisted: number;
+}
+
+/** 拉取成员工作统计：起草/协助全量累计，一轮工作结束时重拉即可刷新 */
+export function fetchWorkStats(token: string): Promise<WorkStats> {
+  return apiGet<WorkStats>('/sidebar/stats', token);
 }

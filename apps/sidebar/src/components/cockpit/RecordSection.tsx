@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import MemoriesBlock from './MemoriesBlock';
+import TagsBlock from './TagsBlock';
 import SubHead from './SubHead';
 import OrderHistory from '../OrderHistory';
 import RecentSession from '../RecentSession';
@@ -15,9 +16,8 @@ interface Props {
 }
 
 /**
- * 客户动态记忆：记忆/订单/会话的渐进展开（手风琴），画像已融入顶部身份卡。
- * 三节全收起，需要细看再展开——一次只铺一层，不把整段历史一次糊在脸上。会话节受控（转人工联动直达）。
- * 不把整段历史一次糊在脸上。会话节受控（转人工联动直达）。
+ * 客户动态记忆：记忆/订单/会话/标签的渐进展开（手风琴），画像卡只承载概览+画像条目。
+ * 四节全收起，需要细看再展开——一次只铺一层，不把整段历史一次糊在脸上。会话节受控（转人工联动直达）。
  */
 export default function RecordSection({
   profile,
@@ -28,6 +28,7 @@ export default function RecordSection({
 }: Props) {
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
   // 会话计数与 buildEvidence 同口径：客户原话 + 销售粘贴（客服话术不算）
   const sessionCount = profile.recentMessages.filter(
     (m) => m.role === 'user' || m.role === 'customer' || m.role === 'note',
@@ -84,6 +85,16 @@ export default function RecordSection({
               onClick={() => onSessionsOpenChange(!sessionsOpen)}
             />
             {sessionsOpen && <RecentSession messages={profile.recentMessages} />}
+          </div>
+
+          <div className="cx-sec">
+            <SubHead
+              label="标签"
+              meta={`${profile.tags.length} 个`}
+              open={tagsOpen}
+              onClick={() => setTagsOpen(!tagsOpen)}
+            />
+            {tagsOpen && <TagsBlock tags={profile.tags ?? []} />}
           </div>
         </div>
       )}

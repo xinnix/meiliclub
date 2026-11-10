@@ -2,7 +2,7 @@ import { apiGet, apiPost } from './http';
 
 export interface TagItem {
   name: string;
-  source: 'CHANNEL' | 'LIVECODE' | 'BEHAVIOR';
+  source: 'CHANNEL' | 'LIVECODE' | 'BEHAVIOR' | 'MANUAL';
   refId?: string;
   at: string;
 }
@@ -28,6 +28,25 @@ export interface MemoryBrief {
   status: 'ACTIVE' | 'NEEDS_REVIEW' | 'SUPERSEDED' | 'RETIRED';
   locked: boolean;
   updatedAt: string;
+  // ── 画像分层优化新增（后端 payload 已带；可选兼容旧缓存/渐进更新的 mock）──
+  /** 重要性 1-5（LLM 自评，与 confidence 证据可信度正交）；排序与强调用 */
+  weight?: number;
+  /** LLM 摘录的素材原句（弹窗溯源；人工行常为 null） */
+  excerpt?: string | null;
+  /** 首次记录时间 */
+  createdAt?: string;
+  /** profile_run | manual | admin | sidebar */
+  sourceType?: string;
+  /** 人工备注 / SUPERSEDED 原因 */
+  note?: string | null;
+}
+
+/** 画像要点条目（Contact.profilePoints，customer_profile 场景产物） */
+export interface ProfilePoint {
+  text: string;
+  weight: number;
+  /** 该条形成时间（文本未变条目继承旧时间） */
+  at: string;
 }
 
 export interface ProfileResponse {
@@ -39,8 +58,10 @@ export interface ProfileResponse {
     avatarUrl: string | null;
     intentLevel: string;
     status: string;
-    /** 画像段落（customer_profile 场景产物）：null = 尚未生成 */
+    /** 画像概览（对全部要点的连续总结）：null = 尚未生成 */
     profileSummary: string | null;
+    /** 画像要点条目（展开层主数据，每条带形成时间+权重） */
+    profilePoints: ProfilePoint[];
     profileUpdatedAt: string | null;
     profileLocked: boolean;
   };

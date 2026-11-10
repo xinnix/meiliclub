@@ -22,7 +22,7 @@ interface Props {
 }
 
 /**
- * 记忆区（「客户动态记忆」第二层，单源）：ContactMemory 全量列表，只读。
+ * 记忆区（「客户动态记忆」内单源）：ContactMemory 全量列表，只读。
  * 禁忌置顶红底（红线优先读）、待确认带 badge；行点击展开全文。
  */
 export default function MemoriesBlock({ memories }: Props) {

@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { reportSend } from '../api/copilot';
+import { fetchWorkStats, reportSend } from '../api/copilot';
 import { fetchProfile, ProfileResponse } from '../api/profile';
-import { completeTask, fetchTasks, CopilotTaskBrief } from '../api/tasks';
+import { completeTask, fetchTasks, generateFollowup, CopilotTaskBrief } from '../api/tasks';
 import { useCopilotStream } from '../hooks/useCopilotStream';
 import type { WxAgent } from '../hooks/useWxAgent';
 import { buildEvidence, decide } from '../lib/insight';
 import IdentityBar from '../components/cockpit/IdentityBar';
 import OthersStrip from '../components/cockpit/OthersStrip';
+import CurrentTaskCard from '../components/cockpit/CurrentTaskCard';
+import PushSuggestions from '../components/cockpit/PushSuggestions';
+import StatusLine from '../components/cockpit/StatusLine';
 import NowSection from '../components/cockpit/NowSection';
 import { type TextPayload } from '../components/cockpit/DeliverSection';
 import RecommendSection from '../components/cockpit/RecommendSection';
@@ -92,8 +95,11 @@ function pickCurrentTask(tasks: CopilotTaskBrief[], externalUserId: string) {
  * - 画像/记忆/订单/会话/待办 → 同一份事实（Evidence），既可当结论的依据，也是时间线一行；
  * - 当前客户的待办会变成「现在」的结论，别的客户的待办退成顶部一行提示；
  * - 任何发出去的东西（话术/商品/券）都是「递过去」里同一条产出物；
- * - 发出一条文字后，当前客户的待办自动关闭（不需要再单独点一次「完成」）。
- * P1 红线不变：全部经 ww.sendChatMessage 由销售在企微客户端逐条确认。
+ * - 接待收尾全人工：任务在「接待中」期间发送草稿不自动关任务，完成/忽略由销售点击。
+ * P1 红线不变：话术发送=ww.sendChatMessage 递企微客户端弹确认窗，销售点「发送」才
+ * 真正进会话（与推荐卡商品/券同链路）；SDK 无写聊天输入框能力，改稿在企微确认窗撤回
+ * 后于输入框手打完成。
+ * 商品/券卡片同样走 ww.sendChatMessage 由销售在企微客户端逐条确认。
  */
 export default function ProfilePanel({ token, wx, onLogout }: Props) {
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
@@ -105,7 +111,10 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
   const [sessionsOpen, setSessionsOpen] = useState(false);
   const [status, setStatusState] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** 接待中（会话内前端态，DB 仍 PENDING）：接待任务 id + 草稿（null=生成中）；切客户即清 */
+  const [receiving, setReceiving] = useState<{ taskId: string; draft: string | null } | null>(null);
   const [tab, setTab] = useState<'follow' | 'recommend'>('follow');
+  const [workStats, setWorkStats] = useState<{ generated: number; assisted: number } | null>(null);
   const recordRef = useRef<HTMLDivElement>(null);
 
   const stream = useCopilotStream(token);
@@ -125,14 +134,15 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       .catch((e) => setError(e.message));
   }, [wx.ready, wx]);
 
-  // 3. 拉取客户画像；silent=粘贴入库后的静默刷新（不闪骨架屏，成功有回执）
-  const refreshProfile = (opts?: { silent?: boolean }) => {
+  // 3. 拉取客户画像；silent=静默刷新（不闪骨架屏）；note=静默成功回执文案（缺省为粘贴入库语义）
+  const refreshProfile = (opts?: { silent?: boolean; note?: string | null }) => {
     if (!externalUserId) return;
     if (!opts?.silent) setLoading(true);
     fetchProfile(token, externalUserId)
       .then((p) => {
         setProfile(p);
-        if (opts?.silent) setStatus('已记下这段对话，画像已更新');
+        if (opts?.silent)
+          setStatus(opts.note !== undefined ? opts.note : '已记下这段对话，画像已更新');
       })
       .catch((e) => setError(e.message))
       .finally(() => {
@@ -151,12 +161,19 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       .catch(() => setTasks([]));
   };
 
+  /** 跟进 Tab 数据刷新（任务 + 画像静默对齐）：切回 Tab 与刷新按钮共用 */
+  const refreshFollow = () => {
+    refreshTasks();
+    refreshProfile({ silent: true, note: null });
+  };
+
   // 切换客户 ⇒ 清空生成状态（读数/判断/话术不跨客户携带）
   useEffect(() => {
     stream.reset();
     setRecordOpen(false);
     setSessionsOpen(false);
     setStatus(null);
+    setReceiving(null);
     refreshTasks();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalUserId]);
@@ -206,6 +223,46 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
           ? '正在斟酌话术…'
           : '正在判断…';
 
+  /**
+   * 顶栏状态条相位（与按钮 generatingLabel 各说各的：状态条描述整块面板的工作信号）。
+   * 「起草回复」= 出稿半场：textStreaming 且判断半已落（brief 非空），assist 出稿与
+   * 换一版重写都命中；briefStreaming 在 assist 全程为 true，故须排在它前面截住出稿段。
+   */
+  const workPhase =
+    busy === 'text'
+      ? '正在递出话术…'
+      : busy === 'receive'
+        ? 'AI 接待中…'
+        : stream.assistReading
+          ? '正在读她的对话…'
+          : stream.intentLoading
+            ? '正在洞察意图…'
+            : stream.stage === 'retrieving'
+              ? '正在检索知识库…'
+              : stream.textStreaming && stream.text !== null
+                ? '正在起草回复…'
+                : stream.stage === 'thinking' || stream.briefStreaming
+                  ? '正在斟酌话术…'
+                  : stream.running
+                    ? '正在判断…'
+                    : null;
+
+  // 统计拉取：mount 一次；一轮工作收尾（相位 → null）数字刚变，重拉
+  const prevPhaseRef = useRef<string | null>(null);
+  useEffect(() => {
+    fetchWorkStats(token)
+      .then(setWorkStats)
+      .catch(() => {});
+  }, [token]);
+  useEffect(() => {
+    if (workPhase === null && prevPhaseRef.current !== null) {
+      fetchWorkStats(token)
+        .then(setWorkStats)
+        .catch(() => {});
+    }
+    prevPhaseRef.current = workPhase;
+  }, [workPhase, token]);
+
   if (error) {
     return (
       <div className="center feedback">
@@ -227,14 +284,19 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
     );
   }
 
-  /** 发送一条文字：上报采纳 → 若当前客户有待办则一并关闭（一条话术 = 处理完这件事） */
+  /**
+   * 发送一条话术（2026-11-10 二次拍板，对齐推荐卡同链路）：ww.sendChatMessage 递给
+   * 企微客户端弹确认窗——不主动发，销售点「发送」才进会话（想改稿在确认窗撤回后于
+   * 输入框手打，SDK 无写输入框能力）。发送成功报强采纳；taskId 只用于采纳率口径
+   * （source=TASK），任务关不关由销售在任务卡上人工点（完成接待/忽略）。
+   */
   const sendText = async (content: string, strategy: string, taskId?: string) => {
     if (!content) return;
     setBusy('text');
     setStatus(null);
     try {
       await wx.sendChatMessage({ msgtype: 'text', text: { content } });
-      setStatus('已递出，请在企微客户端内确认');
+      setStatus('已递出，请在企微客户端内确认发送');
       void reportSend(token, {
         externalUserId: externalUserId!,
         generationId: stream.generationId ?? undefined,
@@ -244,10 +306,6 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
         adopted: true,
         contentSnapshot: content,
       }).catch(() => {});
-      if (taskId) {
-        await completeTask(token, taskId, 'sent').catch(() => {});
-        refreshTasks();
-      }
     } catch (e: any) {
       setStatus(`发送失败：${e.message}`, true);
     } finally {
@@ -255,48 +313,8 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
     }
   };
 
-  /** 复制兜底（弱采纳，也算处理了这条待办） */
-  const copyText = async (content: string, strategy: string) => {
-    try {
-      await navigator.clipboard.writeText(content);
-      setStatus('已复制，去会话里粘贴发送');
-      void reportSend(token, {
-        externalUserId: externalUserId!,
-        generationId: stream.generationId ?? undefined,
-        strategy,
-        source: currentTask ? 'TASK' : 'COPILOT',
-        msgType: 'text',
-        adopted: false,
-        contentSnapshot: content,
-      }).catch(() => {});
-    } catch {
-      setStatus('复制失败，请手动选择文本', true);
-    }
-  };
-
-  // 队列：当前客户待办的预置话术 + AI 起草的话术（同一形状）
+  // AI 起草的话术卡（接待中任务的草稿也住这条队列，见下方 unshift）
   const payloads: TextPayload[] = [];
-  if (currentTask?.suggestText) {
-    const content = currentTask.suggestText;
-    payloads.push({
-      id: `task-${currentTask.id}`,
-      meta: '跟进',
-      body: content,
-      busy: busy === 'text',
-      onSend: (c) => void sendText(c, 'B_EMOTIONAL', currentTask.id),
-      onDrop: () => {
-        setTasks((prev) =>
-          prev.map((t) => (t.id === currentTask.id ? { ...t, suggestText: null } : t)),
-        );
-      },
-      onCopy: (c) => void copyText(c, 'B_EMOTIONAL'),
-      onEditCommit: (c) =>
-        setTasks((prev) =>
-          prev.map((t) => (t.id === currentTask.id ? { ...t, suggestText: c } : t)),
-        ),
-    });
-  }
-  // 单张 AI 回复卡：stream.text 为 null 时不建卡
   if (stream.text !== null) {
     payloads.push({
       id: 'text',
@@ -305,10 +323,22 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
       streaming: stream.textStreaming,
       busy: busy === 'text',
       onSend: (c) => void sendText(c, 'AUTO', currentTask?.id),
-      onCopy: (c) => void copyText(c, 'AUTO'),
       onRegenerate: () => void stream.generate(externalUserId!),
       onDrop: () => stream.drop(),
-      onEditCommit: (c) => stream.commitText(c),
+    });
+  }
+  // 接待中任务的跟进草稿（2026-11-10 三改：草稿进下方话术队列，meta「AI 接待」，置顶）
+  if (receiving) {
+    const rt = tasks.find((t) => t.id === receiving.taskId);
+    payloads.unshift({
+      id: 'task-text',
+      meta: 'AI 接待',
+      body: receiving.draft ?? '',
+      streaming: receiving.draft === null,
+      busy: busy === 'text',
+      onSend: (c) => void sendText(c, 'AUTO', receiving.taskId),
+      onRegenerate: rt ? () => void receiveTask(rt, true) : undefined,
+      onDrop: () => setReceiving(null),
     });
   }
 
@@ -323,11 +353,11 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
     );
   };
 
-  const finishEscalation = async (action: 'sent' | 'dismissed') => {
-    if (!currentTask) return;
+  const finishTask = async (id: string, action: 'sent' | 'dismissed') => {
     setBusy(action === 'sent' ? 'done' : 'dismiss');
     try {
-      await completeTask(token, currentTask.id, action);
+      await completeTask(token, id, action);
+      if (receiving?.taskId === id) setReceiving(null);
       refreshTasks();
     } catch (e: any) {
       setStatus(`操作失败：${e.message}`, true);
@@ -345,6 +375,21 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
     }
   };
 
+  /** AI 接待：任务进「接待中」，跟进草稿生成进下方话术队列（force=换一版；失败回落未接待态） */
+  const receiveTask = async (task: CopilotTaskBrief, force = false) => {
+    setBusy('receive');
+    setReceiving({ taskId: task.id, draft: null });
+    try {
+      const r = await generateFollowup(token, task.id, force);
+      setReceiving({ taskId: task.id, draft: r.suggestText });
+    } catch (e: any) {
+      setReceiving(null);
+      setStatus(`起草失败：${e.message}`, true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="panel cx">
       <nav className="cx-tabs" role="tablist" aria-label="主面板视图">
@@ -355,6 +400,7 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
           onClick={() => {
             setTab('follow');
             setStatus(null);
+            refreshFollow();
           }}
         >
           跟进
@@ -370,18 +416,53 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
         >
           推荐
         </button>
+        {tab === 'follow' && (
+          <button
+            className="icon-btn cx-refresh"
+            title="刷新任务与画像"
+            aria-label="刷新任务与画像"
+            onClick={refreshFollow}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+          </button>
+        )}
       </nav>
+
+      <StatusLine phase={workPhase} stats={workStats} />
 
       {tab === 'follow' ? (
         <>
           <OthersStrip tasks={otherTasks} token={token} onDismiss={(id) => void dismissOther(id)} />
 
-          <IdentityBar
-            profile={profile}
-            lamp={insight.lamp}
-            lampText={insight.lampText}
-            onLogout={onLogout}
-          />
+          {currentTask && currentTask.taskType !== 'ESCALATION' && (
+            <CurrentTaskCard
+              task={currentTask}
+              receiving={
+                receiving?.taskId === currentTask.id
+                  ? receiving.draft
+                    ? 'ready'
+                    : 'generating'
+                  : null
+              }
+              onReceive={() => void receiveTask(currentTask)}
+              onComplete={() => void finishTask(currentTask.id, 'sent')}
+              onCoupon={() => setTab('recommend')}
+              onDismiss={() => void finishTask(currentTask.id, 'dismissed')}
+            />
+          )}
+
+          <IdentityBar profile={profile} lamp={insight.lamp} lampText={insight.lampText} />
 
           <NowSection
             insight={insight}
@@ -395,6 +476,16 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
             generatingLabel={generatingLabel}
             texts={payloads}
             status={status}
+            suggestions={
+              <PushSuggestions
+                token={token}
+                wx={wx}
+                externalUserId={externalUserId!}
+                hint={stream.pushHint}
+                status={status}
+                setStatus={setStatus}
+              />
+            }
             onApply={(text) => {
               if (currentTask?.taskType === 'ESCALATION') {
                 // 转人工不出话术：这段只用来重算读数
@@ -407,8 +498,8 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
             }}
             escalation={currentTask?.taskType === 'ESCALATION' ? currentTask : null}
             onOpenSession={openSession}
-            onCompleteEscalation={() => void finishEscalation('sent')}
-            onDismissEscalation={() => void finishEscalation('dismissed')}
+            onCompleteEscalation={() => currentTask && void finishTask(currentTask.id, 'sent')}
+            onDismissEscalation={() => currentTask && void finishTask(currentTask.id, 'dismissed')}
             busy={busy}
             error={stream.error}
           />

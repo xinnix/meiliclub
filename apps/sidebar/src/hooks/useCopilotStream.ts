@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { analyzeIntent, assistStream, CopilotReference, regenStream } from '../api/copilot';
+import {
+  analyzeIntent,
+  assistStream,
+  CopilotReference,
+  PushHint,
+  regenStream,
+} from '../api/copilot';
 
 type Psychology = { anxiety: number; priceSensitivity: number; trust: number };
 
@@ -22,6 +28,8 @@ function normPsych(p?: Partial<Psychology> | null): Psychology | null {
 export interface CopilotState {
   /** psychology=null ⇒ 读到类别但没读到三维（规则引擎自动降级到意向等级） */
   intent: { category: string; psychology: Psychology | null } | null;
+  /** 洞察推送建议（intent 产出）：AI 判断此刻适合推的商品卡/优惠券；null=不建议 */
+  pushHint: PushHint | null;
   /** /intent 铸造的归因锚点，跨面板共享（发卡上报也用它） */
   generationId: string | null;
   /** 生成的参考来源，按 url 合并去重 */
@@ -62,8 +70,6 @@ export interface CopilotState {
   assist: (externalUserId: string, pastedConversation?: string) => Promise<boolean>;
   /** 撤掉当前草稿（「不用」） */
   drop: () => void;
-  /** 编辑采纳：销售改稿后把卡上正文同步为实际发出/复制的文本（所见即所发） */
-  commitText: (content: string) => void;
   /** 切换客户时清空全部状态并中止在途流 */
   reset: () => void;
 }
@@ -74,6 +80,7 @@ export interface CopilotState {
  */
 export function useCopilotStream(token: string): CopilotState {
   const [intent, setIntent] = useState<CopilotState['intent']>(null);
+  const [pushHint, setPushHint] = useState<PushHint | null>(null);
   const [generationId, setGenerationId] = useState<string | null>(null);
   const [references, setReferences] = useState<CopilotReference[]>([]);
   const [text, setText] = useState<string | null>(null);
@@ -109,6 +116,7 @@ export function useCopilotStream(token: string): CopilotState {
             psychology: normPsych(r.psychology),
           });
           setGenerationId(r.generationId);
+          setPushHint(r.pushHint ?? null);
         })
         .catch((e) => {
           setError(`意图分析失败：${e.message}`);
@@ -213,6 +221,7 @@ export function useCopilotStream(token: string): CopilotState {
               setAssistReading(false);
               // 读数刷新：风险灯与分类行随本次点击重算（三维脏/缺 ⇒ null，不拿它当 0.5）
               setIntent({ category: e.category, psychology: normPsych(e.psychology) });
+              setPushHint(e.pushHint ?? null); // 推送建议随本轮重算刷新
               intentForRef.current = externalUserId; // 本轮已重算，不让 mount 预取再跑一次
               if (e.generationId) setGenerationId(e.generationId);
               return;
@@ -270,15 +279,11 @@ export function useCopilotStream(token: string): CopilotState {
     setText(null);
   }, []);
 
-  /** 编辑采纳：销售改稿后把卡上正文同步为实际发出/复制的文本（所见即所发） */
-  const commitText = useCallback((content: string) => {
-    setText(content);
-  }, []);
-
   const reset = useCallback(() => {
     abortStream();
     intentForRef.current = null;
     setIntent(null);
+    setPushHint(null);
     setGenerationId(null);
     setReferences([]);
     setText(null);
@@ -293,6 +298,7 @@ export function useCopilotStream(token: string): CopilotState {
 
   return {
     intent,
+    pushHint,
     generationId,
     references,
     text,
@@ -308,7 +314,6 @@ export function useCopilotStream(token: string): CopilotState {
     generate,
     assist,
     drop,
-    commitText,
     reset,
   };
 }

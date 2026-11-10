@@ -36,8 +36,13 @@ const memories: MemoryBrief[] = [
     subject: '过敏原',
     content: '对山椒素过敏，严禁推荐含刺激成分的精华',
     confidence: 0.97,
+    weight: 5,
     status: 'ACTIVE',
     locked: true,
+    excerpt: '我对山椒素过敏，上次用了就红肿',
+    sourceType: 'profile_run',
+    createdAt: daysAgo(60),
+    note: null,
     updatedAt: daysAgo(30),
   },
   {
@@ -46,8 +51,13 @@ const memories: MemoryBrief[] = [
     subject: '肤质',
     content: '敏感肌，换新品前必须先寄小样试用',
     confidence: 0.9,
+    weight: 5,
     status: 'ACTIVE',
     locked: false,
+    excerpt: '我是敏感肌，别直接给我换新品',
+    sourceType: 'profile_run',
+    createdAt: daysAgo(55),
+    note: null,
     updatedAt: daysAgo(28),
   },
   {
@@ -56,8 +66,13 @@ const memories: MemoryBrief[] = [
     subject: '质地',
     content: '偏好清爽不粘腻的乳液质地，讨厌厚重面霜',
     confidence: 0.88,
+    weight: 4,
     status: 'ACTIVE',
     locked: false,
+    excerpt: '厚重的面霜我不喜欢，粘腻的都不用',
+    sourceType: 'profile_run',
+    createdAt: daysAgo(45),
+    note: null,
     updatedAt: daysAgo(20),
   },
   {
@@ -66,8 +81,13 @@ const memories: MemoryBrief[] = [
     subject: '价格带',
     content: '心理价位 300-500 元，客单价不敏感但要求正品',
     confidence: 0.75,
+    weight: 4,
     status: 'NEEDS_REVIEW',
     locked: false,
+    excerpt: '太便宜的怕假，正品三百到五百都能接受',
+    sourceType: 'profile_run',
+    createdAt: daysAgo(10),
+    note: null,
     updatedAt: daysAgo(5),
   },
   {
@@ -76,8 +96,13 @@ const memories: MemoryBrief[] = [
     subject: '补货周期',
     content: '精华约 45 天用完一次，适合按周期提醒复购',
     confidence: 0.85,
+    weight: 3,
     status: 'ACTIVE',
     locked: false,
+    excerpt: null,
+    sourceType: 'profile_run',
+    createdAt: daysAgo(40),
+    note: null,
     updatedAt: daysAgo(12),
   },
   {
@@ -86,8 +111,13 @@ const memories: MemoryBrief[] = [
     subject: '家庭',
     content: '有 6 岁女儿，母亲节母子套装是好切入点',
     confidence: 0.8,
+    weight: 3,
     status: 'ACTIVE',
     locked: false,
+    excerpt: '我女儿六岁了，最近老是抢我的精华用',
+    sourceType: 'profile_run',
+    createdAt: daysAgo(70),
+    note: null,
     updatedAt: daysAgo(40),
   },
   {
@@ -96,8 +126,13 @@ const memories: MemoryBrief[] = [
     subject: '售后',
     content: '3 月曾因物流慢投诉过一次，发货后要主动同步单号',
     confidence: 0.92,
+    weight: 3,
     status: 'ACTIVE',
     locked: true,
+    excerpt: null,
+    sourceType: 'manual',
+    createdAt: daysAgo(240),
+    note: '人工记录：客服团队复盘后锁定',
     updatedAt: daysAgo(180),
   },
   {
@@ -106,8 +141,13 @@ const memories: MemoryBrief[] = [
     subject: '回访',
     content: '同意每周三晚 8 点后微信回访',
     confidence: 0.9,
+    weight: 3,
     status: 'ACTIVE',
     locked: false,
+    excerpt: '周三晚上八点以后可以，其他时间在忙',
+    sourceType: 'profile_run',
+    createdAt: daysAgo(30),
+    note: null,
     updatedAt: daysAgo(15),
   },
 ];
@@ -169,10 +209,16 @@ const profile: ProfileResponse = {
     intentLevel: 'HIGH',
     status: 'ACTIVE',
     profileSummary:
-      '32 岁敏感肌宝妈，长期回购精华类（偏好清爽质地），心理价位 300-500 元。' +
-      '对山椒素过敏（红线，推荐前必查禁忌）。补货周期约 45 天，上单 21 天前。' +
-      '在意正品与物流时效，3 月有过一次物流投诉；有 6 岁女儿，节日套装是好的切入点。' +
-      '沟通风格直爽，吃专业科普不吃硬广。',
+      '32 岁敏感肌宝妈，长期回购精华类，偏好清爽质地，心理价位三百到五百；对山椒素过敏是红线，推荐前必查禁忌；近期进入补货窗口期，在意正品与物流时效。',
+    profilePoints: [
+      { text: '对山椒素过敏，严禁推荐含刺激成分的精华', weight: 5, at: daysAgo(30) },
+      { text: '敏感肌，换新品前必须先寄小样试用', weight: 5, at: daysAgo(28) },
+      { text: '心理价位 300-500 元，只认正品渠道', weight: 4, at: daysAgo(5) },
+      { text: '偏好清爽不粘腻的乳液质地，讨厌厚重面霜', weight: 4, at: daysAgo(20) },
+      { text: '精华约 45 天用完一次，近期进入补货窗口期', weight: 3, at: daysAgo(12) },
+      { text: '有 6 岁女儿，母亲节母子套装是好的切入点', weight: 3, at: daysAgo(40) },
+      { text: '吃专业科普不吃硬广，沟通风格直爽', weight: 3, at: daysAgo(2) },
+    ],
     profileUpdatedAt: daysAgo(0.2),
     profileLocked: false,
   },
@@ -390,6 +436,7 @@ export function devMock(path: string, body?: unknown): unknown {
       category: 'OBJECTION_PRICE',
       psychology: { anxiety: 0.65, priceSensitivity: 0.82, trust: 0.41 },
       generationId: 'dev-gen-' + Date.now(),
+      pushHint: { type: 'COUPON', reason: '价格敏感，适合带张会员日券' },
       cached: false,
     };
   }
@@ -448,6 +495,7 @@ export function devMock(path: string, body?: unknown): unknown {
   if (/^\/sidebar\/memories\/[^/]+\/delete$/.test(p)) return { status: 'RETIRED' };
   if (p === '/sidebar/send/record')
     return { id: 'dev-send-' + Date.now(), sentAt: new Date().toISOString() };
+  if (p === '/sidebar/stats') return { generated: 12, assisted: 8 };
   if (p === '/sidebar/jsapi-config') {
     return {
       appId: 'dev-corp',

@@ -1,13 +1,15 @@
+import { useState } from 'react';
 import { INTENT_LABEL } from '../../pages/ProfilePanel';
 import ProfileBrief from './ProfileBrief';
-import type { ProfileResponse } from '../../api/profile';
+import MemoryModal from './MemoryModal';
+import { relativeTime } from '../../lib/reltime';
+import type { ProfileResponse, MemoryBrief } from '../../api/profile';
 import type { Lamp } from '../../lib/insight';
 
 interface Props {
   profile: ProfileResponse;
   lamp: Lamp;
   lampText: string | null;
-  onLogout: () => void;
 }
 
 const DAY = 86_400_000;
@@ -27,15 +29,24 @@ function tripLine(profile: ProfileResponse): string {
 
 /**
  * 身份卡（卡头「全景画像」）：谁 + 多重要 + 走到哪一步 + 她是什么样的人。
- * 画像要点首页默认保留 1 条（风险置顶），其余走「展开其余 N 条」手动展开，不再整节折叠。
+ * 画像两层：概览总结（默认一段连续的话，3 行内）→ 展开画像条目（每条形成时间+权重）；禁忌红标签行点击只读弹窗。
+ * 结构化记忆在「客户动态记忆」手风琴（主存储 UI 归位），画像卡不重复渲染。
  * 告警灯只在有风险时出现，红=禁忌/转人工/投诉，橙=安全顾虑/复购到期。
  */
-export default function IdentityBar({ profile, lamp, lampText, onLogout }: Props) {
+export default function IdentityBar({ profile, lamp, lampText }: Props) {
   const name = profile.external?.userName ?? profile.contact.nickname ?? '未命名客户';
+  const [modalMemory, setModalMemory] = useState<MemoryBrief | null>(null);
+  const taboos = profile.memories.filter((m) => m.type === 'TABOO');
+
   return (
     <header className="cx-identity">
       <div className="cx-card-head">
         <span className="cx-card-title">全景画像</span>
+        {profile.contact.profileUpdatedAt && (
+          <span className="cx-card-sub">
+            更新于 {relativeTime(profile.contact.profileUpdatedAt)}
+          </span>
+        )}
       </div>
       <div className="cx-identity-row">
         <div className="cx-avatar">
@@ -60,22 +71,21 @@ export default function IdentityBar({ profile, lamp, lampText, onLogout }: Props
             {lampText}
           </span>
         )}
-        <button className="icon-btn" title="退出登录" onClick={onLogout}>
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
-            <line x1="12" y1="2" x2="12" y2="12" />
-          </svg>
-        </button>
       </div>
-      <ProfileBrief profileSummary={profile.contact.profileSummary} />
+      <ProfileBrief
+        profileSummary={profile.contact.profileSummary}
+        points={profile.contact.profilePoints ?? []}
+      />
+      {taboos.length > 0 && (
+        <div className="cx-taboo-chips">
+          {taboos.map((m) => (
+            <button key={m.id} className="cx-chip taboo" onClick={() => setModalMemory(m)}>
+              {m.subject}
+            </button>
+          ))}
+        </div>
+      )}
+      <MemoryModal memory={modalMemory} onClose={() => setModalMemory(null)} />
     </header>
   );
 }
