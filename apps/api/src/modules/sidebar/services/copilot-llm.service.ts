@@ -310,8 +310,13 @@ export class CopilotLlmService {
 - trust: 信任度
 - 标尺：0=毫无、0.5=中等、1=极强；三维独立判断，有明确对话证据才偏离 0.5，禁止三维一律填 0.5
 
+## 推送建议（pushHint）
+- 判断此刻是否适合顺手推一张商品卡或优惠券：复购窗口、价格犹豫（配券）、咨询后意向明确等场景适合；投诉/退货/禁忌/安全顾虑场景一律 null
+- type: "PRODUCT"=建议推商品卡，"COUPON"=建议推优惠券，null=不建议
+- reason: 一句话理由，不超过 20 字
+
 只返回 JSON，不要其他内容：
-{"category":"GENERAL","psychology":{"anxiety":0.5,"priceSensitivity":0.5,"trust":0.5}}`;
+{"category":"GENERAL","psychology":{"anxiety":0.5,"priceSensitivity":0.5,"trust":0.5},"pushHint":{"type":null,"reason":""}}`;
   }
 
   private buildStrategyPrompt(
@@ -427,9 +432,11 @@ ${productsText}${knowledgeSection}
           : `跟进背景：${task.title ?? '通用跟进'}${task.note ? `。备注：${task.note}` : ''}`,
       ].join('\n\n'),
       model,
-      thinkingParam: thinking,
+      thinkingParam: thinking ?? { type: 'disabled' },
       temperature: resolved.temperature ?? 0.8,
-      maxTokens: 300,
+      // 非流式单条且预算紧：thinking 开启时推理耗尽 maxTokens → content 空（实测 2026-11-10，
+      // 与 kf_intent 同坑同修法：profile 未显式开启则默认关；800 给话术留足余量）
+      maxTokens: 800,
       timeoutMs: 15_000,
       apiUrl,
       apiKey,

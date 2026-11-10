@@ -309,6 +309,12 @@ export class SidebarClientController {
     return this.sendEventService.record(body, member);
   }
 
+  /** 成员工作统计（顶栏状态条静息态）：AI 起草条数 + 递出协助次数 */
+  @Get('stats')
+  stats(@CurrentMember() member: { userId: string; corpId: string }) {
+    return this.sendEventService.memberStats(member);
+  }
+
   /** 在售商品列表（侧边栏选产品卡片用） */
   @Get('products')
   products() {

@@ -85,3 +85,38 @@ describe('SendEventService.record（既有发送上报，回归护栏）', () =>
     );
   });
 });
+
+describe('SendEventService.memberStats（顶栏状态条静息数据）', () => {
+  function makeStatsService(counts: number[]) {
+    let call = 0;
+    const prisma = {
+      sendEvent: {
+        count: vi.fn().mockImplementation(() => Promise.resolve(counts[call++])),
+      },
+    };
+    const service = new SendEventService(prisma as any, { emit: vi.fn() } as any);
+    return { service, prisma };
+  }
+
+  it('generated=起草流水数（msgType=generated）；assisted=递出产出物数（text/miniprogram 且 adopted）', async () => {
+    const { service, prisma } = makeStatsService([12, 8]);
+
+    const r = await service.memberStats(MEMBER);
+
+    expect(r).toEqual({ generated: 12, assisted: 8 });
+    expect(prisma.sendEvent.count).toHaveBeenCalledTimes(2);
+    const [genWhere, assistWhere] = prisma.sendEvent.count.mock.calls.map((c: any[]) => c[0].where);
+    // 两个口径都圈定在 member 自己身上，不串其他销售的数字
+    expect(genWhere).toEqual({
+      memberUserId: 'emp1',
+      corpId: 'corp1',
+      msgType: 'generated',
+    });
+    expect(assistWhere).toMatchObject({
+      memberUserId: 'emp1',
+      corpId: 'corp1',
+      adopted: true,
+    });
+    expect(assistWhere.msgType).toEqual({ in: ['text', 'miniprogram'] });
+  });
+});

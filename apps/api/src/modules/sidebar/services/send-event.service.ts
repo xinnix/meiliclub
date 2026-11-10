@@ -112,6 +112,28 @@ export class SendEventService {
     return { id: event.id };
   }
 
+  /**
+   * 成员级工作统计（侧边栏顶栏状态条静息态）：generated=AI 起草流水数（msgType=generated），
+   * assisted=递出产出物次数（text/miniprogram 且 adopted=true，含商品/券卡片）。
+   * 全量累计、只按 member 圈定——数字贵在稳，不做日环比。
+   */
+  async memberStats(member: { userId: string; corpId: string }) {
+    const [generated, assisted] = await Promise.all([
+      this.prisma.sendEvent.count({
+        where: { memberUserId: member.userId, corpId: member.corpId, msgType: 'generated' },
+      }),
+      this.prisma.sendEvent.count({
+        where: {
+          memberUserId: member.userId,
+          corpId: member.corpId,
+          msgType: { in: ['text', 'miniprogram'] },
+          adopted: true,
+        },
+      }),
+    ]);
+    return { generated, assisted };
+  }
+
   /** externalUserId 优先精确匹配，KF openId 同体系回退（与侧边栏各面口径一致） */
   private async resolveContact(externalUserId: string) {
     return (

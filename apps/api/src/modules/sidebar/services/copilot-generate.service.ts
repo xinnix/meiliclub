@@ -19,8 +19,14 @@ export type CopilotEvent =
   | { type: 'strategy'; strategy: string; delta: string }
   /** 合并生成（/sidebar/assist）给销售看的判断半 */
   | { type: 'brief'; delta: string }
-  /** 合并生成把读数回传给界面：意图行与推荐档位随本次点击刷新 */
-  | { type: 'intent'; category: string; psychology: IntentPsychology; generationId: string }
+  /** 合并生成把读数回传给界面：意图行与推荐档位随本次点击刷新；pushHint 驱动建议推送条目 */
+  | {
+      type: 'intent';
+      category: string;
+      psychology: IntentPsychology;
+      generationId: string;
+      pushHint?: IntentAnalysis['pushHint'] | null;
+    }
   | { type: 'error'; strategy?: string; message: string }
   | { type: 'stage'; stage: 'retrieving' | 'thinking' }
   | {
@@ -276,6 +282,7 @@ export class CopilotGenerateService {
       category: analysis.category,
       psychology: analysis.psychology,
       generationId,
+      pushHint: analysis.pushHint ?? null,
     };
 
     // ② 上下文（不传 pastedConversation：已由 intent 路径落库，避免重复资产化）
