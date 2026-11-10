@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import {
+  ContactProfilePoint,
+  ContactProfilePointRow,
   CustomerProfileUpdate,
   parseCustomerProfileUpdate,
   PAID_LIKE_STATUSES,
@@ -79,16 +81,21 @@ const INTENT_LEVEL_LABEL: Record<string, string> = {
 /** BEHAVIOR 标签保留上限（防 Contact.tags Json 膨胀；MANUAL/LIVECODE 条目不受限） */
 const BEHAVIOR_TAG_CAP = 12;
 
-const SYSTEM_PROMPT = `你是电商私域商家的客户画像分析师。根据下方素材，为该客户撰写一段自然语言画像，并抽取结构化记忆条目，供销售顾问与 AI 客服作为长期记忆上下文使用。
+const SYSTEM_PROMPT = `你是电商私域商家的客户画像分析师。根据下方素材，为该客户产出画像要点条目、一段概览总结，并抽取结构化记忆条目，供销售顾问与 AI 客服作为长期记忆上下文使用。
 
-## 写作要求
-- 一段话 150-300 字，段内用分号或换行区分主题（喜好/消费习惯/禁忌/关注点），不用 Markdown 标题、不用序号列表
-- 每个主题写成一个可独立展示的短句（以分号/句号收尾，单句硬上限 40 字，超了拆成两条），一句只说一个主题——销售界面按分号/句号拆成画像要点行逐条展示
-- 同一主题的多个证据只挑最关键的一个数字/商品名写进短句，不罗列全部细节——把订单号、多个商品名、多个金额堆进一句是典型错误
-- 禁忌类信息用明确词直述（过敏/不耐受/忌口/禁忌/孕期/哺乳期等），不用「可能不适合」这类含糊表述——界面靠这些词把禁忌识别置顶
-- 按优先级覆盖：喜好（品类/场景/价格带）、消费习惯（周期/渠道/决策风格）、禁忌（过敏史/成分禁忌/沟通雷区）、关注点（异议/顾虑因素）
+## 画像要点（points，主数据）
+- 3-8 条，每条一句一主题（单句硬上限 40 字，不带分号/句号结尾），按对成交的重要性从高到低排序
+- weight 为重要性 1-5 整数：5=健康安全红线（过敏/不耐受/孕产等禁忌，违反可能出事）；4=硬约束与强偏好（明确拒绝的成分、价格红线、授权边界）；3=常规偏好与消费习惯；2=单次提及的弱倾向；1=边缘信息。宁低勿高，拿不准给 3
+- 禁忌类用明确词直述（过敏/不耐受/忌口/禁忌/孕期/哺乳期等），不用「可能不适合」这类含糊表述——界面靠这些词把禁忌识别置顶
+- 只写数据看不出来的认知层结论——偏好、禁忌、复购周期、顾虑、场景、生活方式；积分、消费金额、订单笔数这类界面行程区/订单列表已直观展示的数字不写进画像（「累计消费 ¥2400」「共 7 单」「860 积分」是典型错误）
+- 按优先级覆盖：喜好（品类/场景/价格带）、消费习惯（复购节奏/渠道/决策风格，不写金额与笔数）、禁忌（过敏史/成分禁忌/沟通雷区）、关注点（异议/顾虑因素）
 - 事件越近权重越大；「现有画像」中的结论未被新事件推翻才延续，被新证据推翻则以新事件为准改写
 - 只写素材中有依据的结论，宁缺毋滥；商品名/金额/时间原样取自素材，禁止编造
+
+## 概览总结（summary）
+- 对全部画像要点的**连续总结**：一段连贯的话 60-120 字，销售三行以内读完
+- 概括要点中的关键结论（禁忌红线必须体现），不罗列细节、不用分号罗列，直接陈述
+- 同一主题的多个证据只挑最关键的一个数字/商品名，禁止编造
 - 用第三人称陈述句，可直接作为 prompt 上下文段落嵌入
 
 ## 记忆抽取要求（memories）
@@ -96,13 +103,15 @@ const SYSTEM_PROMPT = `你是电商私域商家的客户画像分析师。根据
 - type 取值：PREFERENCE(偏好)/TABOO(禁忌)/CYCLE(周期)/HISTORY(历史承诺与顾虑)/CONTEXT(场景)/AUTHORIZATION(授权偏好)
 - subject 为 2-12 字主题词（如「过敏原」「香型偏好」「复购周期」）；**「现有结构化记忆」中已有的条目优先原样沿用其 subject**（同主题更新而非另立新词）
 - confidence 自评：素材有明确原话 ≥0.8；多事件归纳/推测 0.5-0.7；纯猜测不写
+- weight 同画像要点 rubric
+- 不抽纯订单复述类条目（如「10 月下单 2 单消费 800 元」——订单列表已有）；带行为含义的照抽（如「双十一囤货」「正在比价」）
 - retractions 只列被新证据**明确推翻**的「现有结构化记忆」条目（写 reason），没有把握就不列；未列出的现有记忆一律视为继续有效
 
 ## 输出
 只返回一个 JSON 对象，不要任何其他文字：
-{"summary":"画像段落","tags":["标签1"],"memories":[{"type":"TABOO","subject":"过敏原","content":"对山椒素过敏，外用含辣产品会红肿","confidence":0.9,"excerpt":"我对辣椒过敏，上次用了就红肿"}],"retractions":[{"type":"PREFERENCE","subject":"香型","reason":"客户澄清已不用香水"}]}
+{"summary":"概览总结一段话","points":[{"text":"对山椒素过敏，外用含辣产品会红肿","weight":5},{"text":"明确偏好美式咖啡","weight":3}],"tags":["标签1"],"memories":[{"type":"TABOO","subject":"过敏原","content":"对山椒素过敏，外用含辣产品会红肿","confidence":0.9,"weight":5,"excerpt":"我对辣椒过敏，上次用了就红肿"}],"retractions":[{"type":"PREFERENCE","subject":"香型","reason":"客户澄清已不用香水"}]}
 - tags：从素材萃取的 2-6 字描述词（最多 8 个），无充分依据返回 []
-- memories/retractions 无则返回 []；summary 缺失或空串视为失败`;
+- points/memories/retractions 无则返回 []；summary 缺失或空串视为失败`;
 
 function buildProfileSystemPrompt(persona?: string): string {
   if (!persona?.trim()) return SYSTEM_PROMPT;
@@ -452,16 +461,51 @@ export class CustomerProfileService {
     }
   }
 
+  /**
+   * 画像要点合并：文本规范化命中旧条目 → 继承其形成时间 at（「何时形成」语义）、weight 跟随最新提取；
+   * 未命中（新结论）→ at=now。条目消失（被推翻/改写）即自然出列，无显式删除通道。
+   */
+  private mergeProfilePoints(
+    existing: unknown,
+    incoming: ContactProfilePoint[],
+    now: Date,
+  ): ContactProfilePointRow[] {
+    const prevAt = new Map<string, string>();
+    if (Array.isArray(existing)) {
+      for (const p of existing as { text?: unknown; at?: unknown }[]) {
+        if (p && typeof p.text === 'string' && typeof p.at === 'string') {
+          prevAt.set(p.text.replace(/\s+/g, '').toLowerCase(), p.at);
+        }
+      }
+    }
+    return incoming.map((p) => ({
+      text: p.text,
+      weight: p.weight,
+      at: prevAt.get(p.text.replace(/\s+/g, '').toLowerCase()) ?? now.toISOString(),
+    }));
+  }
+
   /** 覆盖写画像 + 标签副产品写回（BEHAVIOR 条目去重/刷新 at/截 12 条；失败仅 warn 不影响 summary）+ 记忆 diff 合并 */
   private async persist(
     contactId: string,
     result: CustomerProfileUpdate,
     trigger: ProfileTrigger,
   ): Promise<void> {
+    const now = new Date();
     let data: Record<string, unknown> = {
       profileSummary: result.summary,
-      profileUpdatedAt: new Date(),
+      profileUpdatedAt: now,
     };
+    if (result.points.length) {
+      const contact = await this.prisma.contact.findUnique({
+        where: { id: contactId },
+        select: { profilePoints: true },
+      });
+      data = {
+        ...data,
+        profilePoints: this.mergeProfilePoints(contact?.profilePoints, result.points, now),
+      };
+    }
     if (result.tags.length) {
       const contact = await this.prisma.contact.findUnique({
         where: { id: contactId },

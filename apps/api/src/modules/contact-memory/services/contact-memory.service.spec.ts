@@ -14,11 +14,14 @@ function makeRow(overrides: Record<string, unknown> = {}): Record<string, unknow
     subject: '香型',
     content: '偏好木质香',
     confidence: 0.9,
+    weight: 3,
     status: 'ACTIVE',
     note: null,
     lockedAt: null,
     sourceType: 'profile_run',
     sourceRef: 'kf_message',
+    sourceExcerpt: null,
+    createdAt: new Date('2026-09-01'),
     updatedAt: new Date('2026-10-01'),
     ...overrides,
   };
@@ -61,6 +64,7 @@ describe('ContactMemoryService.applyRunResult', () => {
           subject: '过敏原',
           content: '对山椒素过敏',
           confidence: 0.9,
+          weight: 5,
           excerpt: '我对辣椒过敏',
         },
         {
@@ -68,6 +72,7 @@ describe('ContactMemoryService.applyRunResult', () => {
           subject: '香型',
           content: '可能喜欢花香',
           confidence: 0.5,
+          weight: 2,
           excerpt: '',
         },
       ],
@@ -77,6 +82,7 @@ describe('ContactMemoryService.applyRunResult', () => {
     expect(prisma.contactMemory.upsert).toHaveBeenCalledTimes(2);
     const first = prisma.contactMemory.upsert.mock.calls[0][0];
     expect(first.create.status).toBe('ACTIVE');
+    expect(first.create.weight).toBe(5); // 新行 weight 落库
     expect(first.create.sourceType).toBe('profile_run');
     expect(first.create.sourceRef).toBe('kf_message');
     const second = prisma.contactMemory.upsert.mock.calls[1][0];
@@ -95,6 +101,7 @@ describe('ContactMemoryService.applyRunResult', () => {
           subject: '香型',
           content: '改偏好果香',
           confidence: 0.6,
+          weight: 2,
           excerpt: '闻着果香挺舒服',
         },
       ],
@@ -106,6 +113,7 @@ describe('ContactMemoryService.applyRunResult', () => {
       data: expect.objectContaining({
         content: '改偏好果香',
         status: 'NEEDS_REVIEW',
+        weight: 2, // weight 跟随最新提取（旧行 weight=3 被刷新，不保留旧值）
         sourceRef: 'cron',
       }),
     });
@@ -121,12 +129,21 @@ describe('ContactMemoryService.applyRunResult', () => {
     const stats = await service.applyRunResult(
       'contact_1',
       [
-        { type: 'PREFERENCE', subject: '香型', content: 'LLM 想覆盖', confidence: 1, excerpt: '' },
+        // weight=5：锁定/人工行即使高权重也走保护分支，weight 原值不动（update 不被调用）
+        {
+          type: 'PREFERENCE',
+          subject: '香型',
+          content: 'LLM 想覆盖',
+          confidence: 1,
+          weight: 5,
+          excerpt: '',
+        },
         {
           type: 'PREFERENCE',
           subject: '香型',
           content: 'LLM 想覆盖锁定的',
           confidence: 1,
+          weight: 5,
           excerpt: '',
         },
       ],
@@ -162,7 +179,16 @@ describe('ContactMemoryService.applyRunResult', () => {
     prisma.contactMemory.findMany.mockResolvedValue([kept]);
     const stats = await service.applyRunResult(
       'contact_1',
-      [{ type: 'TABOO', subject: '过敏原', content: '重新过敏', confidence: 0.9, excerpt: '' }],
+      [
+        {
+          type: 'TABOO',
+          subject: '过敏原',
+          content: '重新过敏',
+          confidence: 0.9,
+          weight: 5,
+          excerpt: '',
+        },
+      ],
       [],
       { trigger: 'order_paid' },
     );
@@ -179,7 +205,7 @@ describe('ContactMemoryService.applyRunResult', () => {
     prisma.contactMemory.findMany.mockRejectedValue(new Error('db down'));
     const stats = await service.applyRunResult(
       'contact_1',
-      [{ type: 'TABOO', subject: '过敏原', content: 'x', confidence: 0.9, excerpt: '' }],
+      [{ type: 'TABOO', subject: '过敏原', content: 'x', confidence: 0.9, weight: 5, excerpt: '' }],
       [],
       { trigger: 'kf_message' },
     );
@@ -191,9 +217,12 @@ describe('ContactMemoryService.formatForPrompt', () => {
   const base: Omit<ContactMemoryRow, 'type' | 'subject' | 'content' | 'status'> = {
     id: 'cm_ab12cd34',
     confidence: 0.9,
+    weight: 3,
     note: null,
     lockedAt: null,
     sourceType: 'profile_run',
+    sourceExcerpt: null,
+    createdAt: new Date('2026-09-01'),
     updatedAt: new Date('2026-10-01'),
   };
 
@@ -205,6 +234,32 @@ describe('ContactMemoryService.formatForPrompt', () => {
     const lines = out.split('\n');
     expect(lines[0]).toBe('- [12cd34][禁忌] 过敏原：山椒素（待确认）');
     expect(lines[1]).toBe('- [12cd34][偏好] 香型：木质香');
+  });
+
+  it('同组内权重高→低（低权重条目在预算截断时先被牺牲）', () => {
+    const out = new ContactMemoryService({} as never).formatForPrompt([
+      {
+        ...base,
+        id: 'cm_low',
+        type: 'PREFERENCE',
+        subject: '香型',
+        content: '低权重',
+        status: 'ACTIVE',
+        weight: 2,
+      },
+      {
+        ...base,
+        id: 'cm_high',
+        type: 'PREFERENCE',
+        subject: '质地',
+        content: '高权重',
+        status: 'ACTIVE',
+        weight: 5,
+      },
+    ]);
+    const lines = out.split('\n');
+    expect(lines[0]).toContain('高权重');
+    expect(lines[1]).toContain('低权重');
   });
 
   it('空数组返回空串；超字符预算截断', () => {

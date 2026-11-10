@@ -21,10 +21,13 @@ const memRow = (id: string, type: MemoryType, content: string) => ({
   subject: '测试',
   content,
   confidence: 0.9,
+  weight: 3,
   status: 'ACTIVE' as const,
   note: null,
   lockedAt: null,
   sourceType: 'AI_RUN',
+  sourceExcerpt: null,
+  createdAt: new Date(),
   updatedAt: new Date(),
 });
 

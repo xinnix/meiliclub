@@ -62,10 +62,13 @@ export type ContactMemoryRow = {
   subject: string;
   content: string;
   confidence: number;
+  weight: number;
   status: ContactMemoryStatus;
   note: string | null;
   lockedAt: Date | null;
   sourceType: string;
+  sourceExcerpt: string | null;
+  createdAt: Date;
   updatedAt: Date;
 };
 
@@ -113,6 +116,7 @@ export class ContactMemoryService {
         const data = {
           content: m.content,
           confidence: m.confidence,
+          weight: m.weight, // 重要性跟随最新提取（与 content/confidence 同源联合产出；锁定/人工行走上方保护分支天然不动）
           status: (m.confidence >= MEMORY_ACTIVE_CONFIDENCE
             ? 'ACTIVE'
             : 'NEEDS_REVIEW') as ContactMemoryStatus,
@@ -195,7 +199,8 @@ export class ContactMemoryService {
     const lines: string[] = [];
     let chars = 0;
     outer: for (const type of TYPE_ORDER) {
-      const group = memories.filter((m) => m.type === type);
+      // 组内按权重高→低（sort 稳定，同权重保持 updatedAt 新→旧）——超预算截断时优先牺牲低权重条目
+      const group = memories.filter((m) => m.type === type).sort((a, b) => b.weight - a.weight);
       if (!group.length) continue;
       for (const m of group) {
         if (lines.length >= MEMORY_PROMPT_MAX_ITEMS) break outer;

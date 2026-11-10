@@ -58,6 +58,14 @@ export class SidebarProfileService {
     // OneID 归并（unionid 桥接）：企微好友详情自带 unionid；未加好友的 KF 访客
     // 走 kf/customer/batchget 兜底（contact.unionId 缺失才调，拿到即落库缓存）
     const external = await this.fetchExternalDetail(externalUserId, member.corpId);
+    // 仅空写：企微备注名回填 contacts.nickname——任务列表/跨客户待办等自有数据面
+    // 显示客户名全靠这个字段（企微里销售设置的备注名只存在于企微侧，不回写就永远「客户」兜底）
+    if (external?.userName && !contact.nickname) {
+      await this.prisma.contact
+        .update({ where: { id: contact.id }, data: { nickname: external.userName } })
+        .catch(() => {});
+      contact = { ...contact, nickname: external.userName };
+    }
     let unionId = external?.unionId ?? contact.unionId ?? null;
     if (!unionId) {
       unionId = await this.oneidMerge.fetchKfUnionId(member.corpId, externalUserId);
@@ -133,8 +141,10 @@ export class SidebarProfileService {
         avatarUrl: contact.avatarUrl,
         intentLevel: contact.intentLevel,
         status: contact.status,
-        // 画像段落（customer_profile 场景产物）：空 = 尚未生成
+        // 画像段落（customer_profile 场景产物）：空 = 尚未生成；概览=对全部要点的总结
         profileSummary: contact.profileSummary ?? null,
+        // 画像要点条目 [{text,weight,at}]：展开层主数据（at=形成时间，文本未变条目继承）
+        profilePoints: Array.isArray(contact.profilePoints) ? contact.profilePoints : [],
         profileUpdatedAt: contact.profileUpdatedAt?.toISOString() ?? null,
         profileLocked: Boolean(
           (contact.metadata as Record<string, unknown> | null)?.profileLockedAt,
@@ -147,8 +157,14 @@ export class SidebarProfileService {
         subject: m.subject,
         content: m.content,
         confidence: m.confidence,
+        weight: m.weight,
         status: m.status,
         locked: Boolean(m.lockedAt),
+        // 弹窗溯源五要素：来源摘录 / 首次记录 / 最近更新 / 来源 / 备注
+        excerpt: m.sourceExcerpt,
+        createdAt: m.createdAt,
+        sourceType: m.sourceType,
+        note: m.note,
         updatedAt: m.updatedAt,
       })),
       orders: orders.map((o) => ({
