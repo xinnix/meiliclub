@@ -612,6 +612,7 @@ model Contact {
   ownerEmployeeId  String?       @map("owner_employee_id") // 归属销售（加好友事件自动首属，仅空写；admin 可改派；任务派单依据）
   tags             Json          @default("[]") // 语义标签 [{name,source,refId,at}]，双写 SSOT（轻量同步层）
   profileSummary   String?       @map("profile_summary") @db.Text // 画像段落：自然语言长期记忆（LLM 全量重生成覆盖写）
+  profilePoints    Json?         @map("profile_points") // 画像要点条目 [{text,weight,at}]：展示层结构化产物（text ≤80 字一句一主题；weight 1-5 重要性；at=该条形成时间，文本未变的条目继承旧 at）
   profileUpdatedAt DateTime?     @map("profile_updated_at") // 最近画像生成时间（兼自动更新节流水位）
   metadata         Json? // 公域订单属性 / 活码归因缓存 / 画像锁定（profileLockedAt）
   createdAt        DateTime      @default(now()) @map("created_at")
@@ -655,6 +656,7 @@ model ContactMemory {
   subject       String // 主题词 2-12 字（如「过敏原」「香型偏好」「复购周期」），合并匹配键的一半
   content       String // 一句话结论 ≤200 字（如「对山椒素过敏，外用含辣产品会红肿」）
   confidence    Float               @default(0.5) // 0-1，LLM 自评；≥0.8 ACTIVE，<0.8 NEEDS_REVIEW（阈值常量在 shared）
+  weight        Int                 @default(3) // 重要性 1-5，LLM 自评：5 健康安全红线 / 3 常规 / 1 边缘（存量行兜底中位 3；与 confidence「证据可信度」正交，用于展示排序与强调）
   status        ContactMemoryStatus @default(ACTIVE)
   note          String? // 人工备注 / SUPERSEDED 原因（「2026-10-18 客户澄清已不过敏」）
   sourceType    String              @map("source_type") // profile_run | manual | admin | sidebar

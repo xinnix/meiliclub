@@ -368,6 +368,8 @@ export const MEMORY_EXTRACT_CAP = 30; // 单次画像运行产出记忆条数上
 export const MEMORY_RETRACT_CAP = 10; // 单次废弃条数上限
 export const MEMORY_PROMPT_MAX_ITEMS = 40; // 注入 prompt 条数预算
 export const MEMORY_PROMPT_MAX_CHARS = 2000; // 注入 prompt 字符预算
+export const MEMORY_WEIGHT_DEFAULT = 3; // 重要性 1-5 中位兜底（存量行/LLM 未产出/人工行）
+export const PROFILE_POINTS_CAP = 8; // 画像要点条数上限（概览 3 条 + 展开其余）
 
 /** 记忆合并匹配键（与 ContactMemory.stableKey 同一函数，防 api/shared 漂移） */
 export function normalizeMemoryKey(type: string, subject: string): string {
@@ -2714,10 +2716,22 @@ export const ProfileRefreshRunOutputSchema = z.object({
   failed: z.number(),
 });
 
+/** 画像要点条目（LLM 出参，at 由 persist 合并时赋）：展示层结构化产物，与 summary 段落同源一次生成 */
+export interface ContactProfilePoint {
+  text: string; // ≤80 字一句一主题（分号/句号已去掉，单条即要点行）
+  weight: number; // 1-5 重要性自评（与 weight rubric 同标准：5 健康安全红线 / 3 常规 / 1 边缘）
+}
+
+/** 画像要点落库行（Contact.profilePoints Json 数组项）：at=该条形成时间，文本未变条目继承旧 at */
+export interface ContactProfilePointRow extends ContactProfilePoint {
+  at: string; // ISO 时间
+}
+
 /** 客户画像更新出参（customer_profile 场景 LLM 出参）：一段自然语言画像 + 标签副产品 + 结构化记忆 */
 // 手写恒有值类型（zod v4 .catch 会把 infer 变 optional）；summary 为空 = 生成失败 → null（调用方按 llm_failed 降级）
 export interface CustomerProfileUpdate {
   summary: string; // 画像段落（150-300 字自然语言）
+  points: ContactProfilePoint[]; // 画像要点条目（展示层结构化产物，persist 按文本匹配继承形成时间）
   tags: string[]; // 语义标签副产品（写回 Contact.tags BEHAVIOR 条目）
   memories: ContactMemoryExtract[]; // 结构化记忆产出（applyRunResult diff 合并，缺失=保留）
   retractions: ContactMemoryRetract[]; // 显式废弃（唯一 LLM 删除通道，缺失绝不等于删除）
@@ -2727,6 +2741,7 @@ export interface ContactMemoryExtract {
   subject: string; // ≤12 字主题词（沿用既有记忆的 subject 优先）
   content: string; // ≤200 字一句话结论
   confidence: number; // 0-1 自评，≥0.8 直接生效
+  weight: number; // 1-5 重要性自评（与 confidence 正交：可信度≠重要性），5 健康安全红线 / 3 常规 / 1 边缘
   excerpt: string; // 素材原句摘录 ≤120 字（人读回链依据）
 }
 export interface ContactMemoryRetract {
@@ -2750,10 +2765,30 @@ const MemoryExtractItemSchema = z.object({
     .number()
     .transform((n) => Math.min(1, Math.max(0, n)))
     .catch(0.5),
+  weight: z
+    .number()
+    .transform((n) => Math.min(5, Math.max(1, Math.round(n))))
+    .catch(MEMORY_WEIGHT_DEFAULT),
   excerpt: z
     .string()
     .transform((s) => s.trim().slice(0, 120))
     .catch(''),
+});
+// 清洗单条画像要点（概览 3 条 + 展开其余的展示层条目）
+const ProfilePointItemSchema = z.object({
+  text: z
+    .string()
+    .transform((s) =>
+      s
+        .trim()
+        .replace(/[；;\n。]+$/, '')
+        .slice(0, 80),
+    )
+    .catch(''),
+  weight: z
+    .number()
+    .transform((n) => Math.min(5, Math.max(1, Math.round(n))))
+    .catch(MEMORY_WEIGHT_DEFAULT),
 });
 const MemoryRetractItemSchema = z.object({
   type: ContactMemoryTypeSchema.catch('PREFERENCE'),
@@ -2772,6 +2807,18 @@ export const CustomerProfileUpdateSchema = z.object({
     .string()
     .transform((s) => s.trim().slice(0, 2000))
     .catch(''),
+  points: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .map((p) => {
+          const r = ProfilePointItemSchema.safeParse(p);
+          return r.success ? r.data : null;
+        })
+        .filter((p): p is ContactProfilePoint => !!p && p.text.length > 0)
+        .slice(0, PROFILE_POINTS_CAP),
+    )
+    .catch([]),
   tags: z
     .array(z.unknown())
     .transform((items) =>
@@ -2854,6 +2901,8 @@ export const UpdateContactMemorySchema = z.object({
 export interface CopilotIntentAnalysis {
   category: IntentCategory;
   psychology: { anxiety: number; priceSensitivity: number; trust: number };
+  /** 洞察推送建议：此刻是否适合推一张商品卡/优惠券（null=不建议；投诉/禁忌场景必须 null） */
+  pushHint?: { type: 'PRODUCT' | 'COUPON' | null; reason?: string } | null;
 }
 export const CopilotIntentAnalysisSchema = z.object({
   category: IntentCategorySchema.catch('GENERAL'),
@@ -2864,6 +2913,15 @@ export const CopilotIntentAnalysisSchema = z.object({
       trust: z.number().transform(clamp01).catch(0.5),
     })
     .catch({ anxiety: 0.5, priceSensitivity: 0.5, trust: 0.5 }),
+  // 推送建议：AI 输出非法时整体降级 null（前端不渲染条目）；字段缺省视同不建议
+  pushHint: z
+    .object({
+      type: z.enum(['PRODUCT', 'COUPON']).nullable().catch(null),
+      reason: z.string().max(60).catch(''),
+    })
+    .nullable()
+    .catch(null)
+    .optional(),
 });
 
 export function parseCopilotIntent(data: unknown): CopilotIntentAnalysis | null {
