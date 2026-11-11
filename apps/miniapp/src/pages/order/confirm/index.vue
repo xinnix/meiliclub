@@ -259,8 +259,8 @@ function goOrders() {
     </view>
 
     <template v-else>
-      <!-- 收货地址（仅新建订单） -->
-      <template v-if="mode === 'create'">
+      <!-- 收货地址（新建订单：立即购买与购物车结算） -->
+      <template v-if="mode !== 'pay'">
         <view v-if="selectedAddress" class="card mx-4 mt-4 rounded-xl p-4" @tap="chooseAddress">
           <view class="flex items-start justify-between">
             <view class="flex-1">
