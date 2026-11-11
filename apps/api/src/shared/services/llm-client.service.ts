@@ -26,6 +26,47 @@ function jsonChars(v: unknown): number {
   }
 }
 
+/** Ollama 本地端点嗅探（dev 本地模型接入；兼容层行为差异见下方两个适配函数） */
+function isOllamaEndpoint(apiUrl: string): boolean {
+  return /localhost:11434|127\.0\.0\.1:11434/.test(apiUrl);
+}
+
+/**
+ * thinking 参数按端点适配：Ollama 本地端点（11434）的 OpenAI 兼容层不识别
+ * DeepSeek 式 thinking 字段且 qwen 系思考模型默认开思考——思考会吃满 max_tokens
+ * 致 content 为空（2026-11-11 实测 80s 超限），映射为原生 think 布尔开关。
+ */
+function buildThinkingFields(
+  apiUrl: string,
+  thinkingParam: LlmThinkingParam,
+): Record<string, unknown> {
+  if (!thinkingParam) return {};
+  if (isOllamaEndpoint(apiUrl)) {
+    return { think: thinkingParam.type === 'enabled' };
+  }
+  return { thinking: thinkingParam };
+}
+
+/**
+ * Ollama 端点禁思考硬开关：兼容层（0.40.16 实测）不透传原生 think 参数、
+ * 不识别 reasoning_effort——唯一生效的是 qwen 官方 assistant prefill：messages
+ * 尾部预填空 <think> 块即跳过思考（实测 0 reasoning、49 tokens vs 失控 1924）。
+ * thinkingParam=null（跟随模型默认）在本地思考模型上等同思考失控，按禁思考处理；
+ * enabled 不注入（本就要思考）。尾部是 tool 回填/assistant(tool_calls) 的工具轮不注入
+ * （连续 assistant 消息非法）。直接原地修改传入数组（调用方传 body 构造专用的副本）。
+ */
+function applyOllamaThinkPrefill(
+  apiUrl: string,
+  messages: unknown[],
+  thinkingParam: LlmThinkingParam,
+): void {
+  if (thinkingParam?.type === 'enabled') return;
+  if (!isOllamaEndpoint(apiUrl)) return;
+  const last = messages[messages.length - 1] as { role?: unknown } | undefined;
+  if (last && last.role !== 'user' && last.role !== 'system') return;
+  messages.push({ role: 'assistant', content: '<think>\n\n</think>\n\n' });
+}
+
 /** 错误分类（errorClass 值域见 LlmCallLog 注释）；timedOut = 本端主动超时中断 */
 function classifyError(e: unknown, timedOut: boolean): { errorClass: string; errorMsg: string } {
   const msg = (e as Error)?.message ?? String(e);
@@ -229,10 +270,15 @@ export class LlmClientService {
   async chatWithTools(params: LlmChatWithToolsParams): Promise<LlmAssistantMessage> {
     const { apiUrl, apiKey } = this.resolveConnection(params.apiUrl, params.apiKey);
     const model = params.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+    const messages = [...params.messages];
+    applyOllamaThinkPrefill(apiUrl, messages, params.thinkingParam);
     const startedAt = Date.now();
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), params.timeoutMs ?? 15_000);
+    const timeout = setTimeout(
+      () => controller.abort(),
+      params.timeoutMs ?? this.defaultTimeoutMs(apiUrl),
+    );
 
     const metrics = {
       callType: 'CHAT_WITH_TOOLS' as const,
@@ -252,10 +298,10 @@ export class LlmClientService {
         },
         body: JSON.stringify({
           model,
-          messages: params.messages,
+          messages,
           tools: params.tools,
           tool_choice: 'auto',
-          ...(params.thinkingParam ? { thinking: params.thinkingParam } : {}),
+          ...buildThinkingFields(apiUrl, params.thinkingParam),
           temperature: params.temperature ?? 0.7,
           max_tokens: params.maxTokens ?? 1024,
         }),
@@ -316,15 +362,17 @@ export class LlmClientService {
   ): AsyncGenerator<LlmToolStreamEvent> {
     const { apiUrl, apiKey } = this.resolveConnection(params.apiUrl, params.apiKey);
     const model = params.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+    const messages = [...params.messages];
+    applyOllamaThinkPrefill(apiUrl, messages, params.thinkingParam);
     const startedAt = Date.now();
 
     const buildBody = (withUsage: boolean) =>
       JSON.stringify({
         model,
-        messages: params.messages,
+        messages,
         tools: params.tools,
         tool_choice: 'auto',
-        ...(params.thinkingParam ? { thinking: params.thinkingParam } : {}),
+        ...buildThinkingFields(apiUrl, params.thinkingParam),
         stream: true,
         ...(withUsage ? { stream_options: { include_usage: true } } : {}),
         temperature: params.temperature ?? 0.7,
@@ -488,12 +536,13 @@ export class LlmClientService {
       { role: 'system', content: params.systemPrompt },
       { role: 'user', content: params.userContent },
     ];
+    applyOllamaThinkPrefill(apiUrl, messages, params.thinkingParam);
 
     const buildBody = (withUsage: boolean) =>
       JSON.stringify({
         model,
         messages,
-        ...(params.thinkingParam ? { thinking: params.thinkingParam } : {}),
+        ...buildThinkingFields(apiUrl, params.thinkingParam),
         stream: true,
         ...(withUsage ? { stream_options: { include_usage: true } } : {}),
         temperature: params.temperature ?? 0.7,
@@ -605,6 +654,11 @@ export class LlmClientService {
     }
   }
 
+  /** 端点默认超时：本地 Ollama 模型生成慢（~20 tok/s 实测），放宽到 60s；云端保持 15s */
+  private defaultTimeoutMs(apiUrl: string): number {
+    return isOllamaEndpoint(apiUrl) ? 60_000 : 15_000;
+  }
+
   /** 连接解析：场景参数优先，缺省回落全局平台参数 */
   private resolveConnection(apiUrl?: string | null, apiKey?: string | null) {
     const url = apiUrl ?? this.settings.get('LLM_API_URL');
@@ -639,10 +693,15 @@ export class LlmClientService {
   }): Promise<string> {
     const { apiUrl, apiKey } = this.resolveConnection(opts.apiUrl, opts.apiKey);
     const model = opts.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';
+    const messages = [...opts.messages];
+    applyOllamaThinkPrefill(apiUrl, messages, opts.thinkingParam);
     const startedAt = Date.now();
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15_000);
+    const timeout = setTimeout(
+      () => controller.abort(),
+      opts.timeoutMs ?? this.defaultTimeoutMs(apiUrl),
+    );
 
     const metrics = {
       callType: opts.callType ?? ('CHAT' as const),
@@ -662,8 +721,8 @@ export class LlmClientService {
         },
         body: JSON.stringify({
           model,
-          messages: opts.messages,
-          ...(opts.thinkingParam ? { thinking: opts.thinkingParam } : {}),
+          messages,
+          ...buildThinkingFields(apiUrl, opts.thinkingParam),
           ...(opts.responseFormat ? { response_format: opts.responseFormat } : {}),
           temperature: opts.temperature ?? 0.7,
           max_tokens: opts.maxTokens ?? 1024,

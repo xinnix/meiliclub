@@ -144,6 +144,66 @@ describe('LlmClientService', () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).thinking).toBeUndefined();
   });
 
+  it('Ollama 本地端点：禁思考注入 assistant prefill 空 think 块（兼容层唯一生效硬开关）', async () => {
+    const svc = createService({
+      LLM_API_URL: 'http://localhost:11434/v1',
+      LLM_API_KEY: 'ollama',
+    });
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{}' } }] }),
+    });
+    await svc.chatJson({
+      messages: [{ role: 'system', content: 's' }],
+      thinkingParam: { type: 'disabled' },
+    });
+    const disabled = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(disabled.messages).toHaveLength(2);
+    expect(disabled.messages[1]).toEqual({
+      role: 'assistant',
+      content: '<think>\n\n</think>\n\n',
+    });
+    expect(disabled.thinking).toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{}' } }] }),
+    });
+    await svc.chatJson({
+      messages: [{ role: 'system', content: 's' }],
+      thinkingParam: { type: 'enabled' },
+    });
+    const enabled = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(enabled.messages).toHaveLength(1); // enabled 不注入
+    expect(enabled.think).toBe(true);
+
+    // thinkingParam 缺省（跟随默认）→ 本地思考模型等同失控，同样注入禁思考
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{}' } }] }),
+    });
+    await svc.chatJson({ messages: [{ role: 'system', content: 's' }] });
+    const absent = JSON.parse(fetchMock.mock.calls[2][1].body);
+    expect(absent.messages).toHaveLength(2);
+    expect(absent.messages[1].content).toBe('<think>\n\n</think>\n\n');
+  });
+
+  it('Ollama 端点判断只看 11434：云端 URL 不受影响，仍发 thinking 字段', async () => {
+    const svc = createService({ LLM_API_URL: 'https://api.deepseek.com', LLM_API_KEY: 'sk-1' });
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '{}' } }] }),
+    });
+    await svc.chatJson({
+      messages: [{ role: 'system', content: 's' }],
+      thinkingParam: { type: 'disabled' },
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.thinking).toEqual({ type: 'disabled' });
+    expect(body.think).toBeUndefined();
+  });
+
   it('chatJson：未配置连接 throw；HTTP 错误/空内容与 chat 同语义', async () => {
     await expect(
       createService({}).chatJson({ messages: [{ role: 'system', content: 's' }] }),

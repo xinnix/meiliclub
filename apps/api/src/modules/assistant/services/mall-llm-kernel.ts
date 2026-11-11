@@ -48,7 +48,6 @@ export class MallLlmKernel {
       model: resolved.model,
       temperature: resolved.temperature ?? 0.7,
       maxTokens: 1024,
-      timeoutMs: 15_000,
       apiUrl: resolved.apiUrl,
       apiKey: resolved.apiKey,
       thinkingParam: resolved.thinkingParam,
