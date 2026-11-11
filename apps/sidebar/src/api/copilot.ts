@@ -129,7 +129,7 @@ async function devRegenStream(onEvent: (e: CopilotEvent) => void): Promise<void>
   await wait(300);
   onEvent({ type: 'stage', stage: 'thinking' });
   const talk =
-    '姐，这款精华核心成分是 2% 神经酰胺复配，28 天泛红面积降 42%（第三方检测报告可查）。孕期慎用成分零添加，成分表我这就发您，您核对完再决定，不着急。';
+    '姐，润透保湿套组里这支芙润安瓶精华，主打保湿修护打底，是与台北医学大学临床合作的配方体系（以备案为准）。哺乳期以温和保湿为主正合适，成分表我这就发您，您核对完、问过医生再决定，不着急。';
   await wait(400);
   for (const chunk of talk.match(/.{1,8}/g) ?? []) {
     onEvent({ type: 'strategy', strategy: 'AUTO', delta: chunk });
@@ -139,7 +139,7 @@ async function devRegenStream(onEvent: (e: CopilotEvent) => void): Promise<void>
   onEvent({
     type: 'done',
     generationId: 'dev-gen-' + Date.now(),
-    references: [{ title: '知识库 · 神经酰胺修护机理', url: 'https://example.com/kb/ceramide' }],
+    references: [{ title: '知识库 · 哺乳期温和方案', url: 'https://example.com/kb/breastfeeding' }],
   });
 }
 
@@ -195,13 +195,13 @@ async function devAssistStream(onEvent: (e: CopilotEvent) => void): Promise<void
   await wait(400);
   onEvent({ type: 'stage', stage: 'thinking' });
   const brief =
-    '她连问两遍孕妇能不能用，是在急安全问题没人给她准话。这轮先把可验证的成分表递到手上，别下医学结论，也别提下单。';
+    '她连问两遍哺乳期能不能用，是在急安全问题没人给她准话。这轮先把可验证的成分表递到手上，别下医学结论，也别提下单。';
   for (const chunk of brief.match(/.{1,8}/g) ?? []) {
     onEvent({ type: 'brief', delta: chunk });
     await wait(35);
   }
   const talk =
-    '姐，怀孕期间用护肤品确实得谨慎，这点您问得对。这款我们有一份官方成分表，不含孕妇慎用成分，我发您先看，您也可以拿去问产科医生。不着急决定，您先核对。';
+    '姐，哺乳期用护肤品确实得谨慎，这点您问得对。芙修因芙蓉霜定位日常保湿护理，配方温和；我把官方成分表发您，您拿去问产科医生核对。不着急决定，您先核对。';
   await wait(150);
   for (const chunk of talk.match(/.{1,8}/g) ?? []) {
     onEvent({ type: 'strategy', strategy: 'AUTO', delta: chunk });
@@ -211,7 +211,9 @@ async function devAssistStream(onEvent: (e: CopilotEvent) => void): Promise<void
   onEvent({
     type: 'done',
     generationId: 'dev-gen-' + Date.now(),
-    references: [{ title: '知识库 · 神经酰胺修护机理', url: 'https://example.com/kb/ceramide' }],
+    references: [
+      { title: '知识库 · 特殊人群与特殊阶段（孕哺）', url: 'https://example.com/kb/pregnancy' },
+    ],
   });
 }
 
