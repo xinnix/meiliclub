@@ -72,6 +72,7 @@ import { AgentProfilePageWithTools } from './modules/agent-profile';
 import { AgentPipelineListPage } from './modules/agent-pipeline';
 import { LlmConfigListPage } from './modules/llm-config/pages/LlmConfigListPage';
 import { AgentChatPage } from './modules/agent-chat';
+import { ServiceScenariosPage } from './modules/service-scenarios';
 import { useMessageInitializer } from './shared/hooks/useMessageInitializer';
 
 // ============================================
@@ -114,6 +115,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/kf/queue': <EscalationQueuePage />,
   '/kf/accounts': <KfAccountListPage />,
   '/copilot-tasks': <CopilotTaskListPage />,
+  '/service-scenarios': <ServiceScenariosPage />,
   '/copilot': <CopilotReportPage />,
   '/kf/style': <StyleBatchListPage />,
   '/llm-configs': <LlmConfigListPage />,
@@ -225,6 +227,7 @@ function AppContent() {
           { name: 'moment', list: '/moment-drafts' },
           { name: 'contactTag', list: '/customer-tags' },
           { name: 'copilotTask', list: '/copilot-tasks' },
+          { name: 'serviceScenario', list: '/service-scenarios' },
           { name: 'settings', list: '/settings' },
           { name: 'system', list: '/system' },
           { name: 'agentProfile', list: '/agent-profiles' },
