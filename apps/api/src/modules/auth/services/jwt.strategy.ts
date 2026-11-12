@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -23,7 +23,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: any) {
     if (!payload || !payload.sub) {
-      throw new Error('Invalid token payload');
+      throw new UnauthorizedException('Invalid token payload');
     }
 
     const userType = payload.type || 'admin'; // 默认为 admin，兼容旧 token
@@ -35,11 +35,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
 
       if (!user) {
-        throw new Error('用户不存在');
+        // 401 而非 500：签名有效但用户已不在库（如 seed 重置），前端需清 token 重登
+        throw new UnauthorizedException('用户不存在');
       }
 
       if (!user.isActive) {
-        throw new Error('用户已被禁用');
+        throw new UnauthorizedException('用户已被禁用');
       }
 
       return {
@@ -70,11 +71,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
 
       if (!admin) {
-        throw new Error('管理员不存在');
+        throw new UnauthorizedException('管理员不存在');
       }
 
       if (!admin.isActive) {
-        throw new Error('管理员已被禁用');
+        throw new UnauthorizedException('管理员已被禁用');
       }
 
       // 扁平化权限
