@@ -3114,3 +3114,21 @@ export type {
   UpdateMarketingStrategyInput,
   MarketingDecisionOutput,
 } from './marketing.js';
+
+export {
+  SERVICE_SCENARIO_KEYS,
+  SERVICE_SCENARIO_TRIGGER_KINDS,
+  ServiceScenarioKeySchema,
+  SERVICE_SCENARIO_DEFAULTS,
+  SERVICE_SCENARIO_SAMPLES,
+  renderScenarioTemplate,
+  extractTemplateVars,
+  makeUpdateServiceScenarioSchema,
+} from './service-scenario.js';
+export type {
+  ServiceScenarioKey,
+  ServiceScenarioTriggerKind,
+  ServiceScenarioDef,
+  ServiceScenarioDTO,
+  UpdateServiceScenarioInput,
+} from './service-scenario.js';

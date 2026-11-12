@@ -91,3 +91,54 @@ VALUES
   ('u1', 'user', 'user@example.com', '$2a$10$lkkKl9vU1py90sJ/IX25U.idJvyroYi2XkdAbBaxnX4oIY3BTAipa', '测试用户', '13800138000', true, NOW(), NOW()),
   ('u2', 'user2', 'user2@example.com', '$2a$10$lkkKl9vU1py90sJ/IX25U.idJvyroYi2XkdAbBaxnX4oIY3BTAipa', '测试用户2', NULL, true, NOW(), NOW())
 ON CONFLICT (id) DO NOTHING;
+
+-- ============================================
+-- 6. 服务场景（ServiceScenario，2026-11-11 P1）
+-- 功能数据非 mock：key 白名单与 shared SERVICE_SCENARIO_DEFAULTS 同源。
+-- ON CONFLICT (key) DO NOTHING：商家改过的启停/天数/模板不回滚；
+-- 默认模板升级走显式迁移 SQL，不靠重跑 seed 覆盖。
+-- ============================================
+INSERT INTO permissions (id, resource, action, description)
+VALUES
+  ('p_scn1', 'serviceScenario', 'read', '查看服务场景配置'),
+  ('p_scn2', 'serviceScenario', 'update', '更新服务场景配置')
+ON CONFLICT (resource, action) DO NOTHING;
+
+-- 超管/管理员/访客角色绑定（r1/r2/r3 已存在，幂等追加）
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r1', 'r1', permissions.id, NOW() FROM permissions
+WHERE resource = 'serviceScenario'
+ON CONFLICT DO NOTHING;
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r2', 'r2', permissions.id, NOW() FROM permissions
+WHERE resource = 'serviceScenario' AND action != 'delete'
+ON CONFLICT DO NOTHING;
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r3', 'r3', permissions.id, NOW() FROM permissions
+WHERE resource = 'serviceScenario' AND action = 'read'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO service_scenarios (id, key, name, trigger_kind, event_type, offset_days, window_days,
+                               enabled, title_template, body_template, internal_note, created_at, updated_at)
+VALUES
+  ('scn_shipped', 'LOGISTICS_SHIPPED', '发货提醒', 'EVENT', 'order.shipped（管理员发货）', NULL, 30, true,
+   '{{productName}}已发出',
+   '{{shipCompany}}{{#shipNo}}运单号 {{shipNo}}{{/shipNo}}，留意取件。到货后我会告诉你怎么用效果最好',
+   '管理员标记发货时立即推送。productName=商品名（缺失回落「你的包裹」），shipCompany=快递公司，shipNo=运单号（无单号时条件块自动省略）。', NOW(), NOW()),
+  ('scn_delivered', 'LOGISTICS_DELIVERED', '收货使用指引', 'EVENT', 'order.completed（确认收货/微信侧完成）', NULL, 30, true,
+   '{{productName}}到啦，这样用效果最好',
+   '{{tip}}。更多细节点开看，用着有任何问题随时问我',
+   '确认收货时立即推送。tip=从商品描述提取的使用要点行（商家手写内容，无命中回落通用指引）。点击直达商品详情页。', NOW(), NOW()),
+  ('scn_repurchase', 'REPURCHASE_WINDOW', '复购窗口提醒', 'EVENT', 'order.completed + 周期偏移', 7, 30, true,
+   '{{productName}}是不是快用完了？',
+   '按你的使用节奏差不多该备下一件了，点开我帮你加购，有疑问随时问我',
+   '确认收货后按使用周期推算，提前 offsetDays 天浮现（周期=用户自填 cycleDays，未填走平台参数，默认 35 天）。点击直达商品详情页一步加购。送券能力接入前文案不提券。', NOW(), NOW()),
+  ('scn_advisor', 'ADVISOR_ACTION', '顾问跟进动态', 'EVENT', 'copilotTask.sent（销售任务标记已发送）', NULL, NULL, true,
+   '顾问为你更新了服务',
+   '{{serviceDesc}}',
+   '销售在侧边栏把跟进任务标记「已发送」时推送，长期留档。serviceDesc=真实发送的话术（截 60 字）；无话术时按任务类型给对外模板。内部任务标题不透出。', NOW(), NOW()),
+  ('scn_task_repurchase', 'TASK_REPURCHASE', '复购跟进任务排期', 'EVENT', 'order.shipped + 排期偏移', 35, NULL, true,
+   '（对内任务，无对外文案）',
+   '（对内任务，无对外文案）',
+   '发货后在销售侧边栏生成复购跟进任务，排期=发货日+offsetDays 天（offsetDays=0 或停用则不再排期）。此场景不产生客户提醒，产出是 B 端销售待办。', NOW(), NOW())
+ON CONFLICT (key) DO NOTHING;

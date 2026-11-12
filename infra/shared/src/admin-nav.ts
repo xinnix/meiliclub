@@ -225,6 +225,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'copilottask:read',
       },
       {
+        key: '/service-scenarios',
+        label: '服务场景',
+        icon: 'ScheduleOutlined',
+        permission: 'serviceScenario:read',
+      },
+      {
         key: '/copilot',
         label: 'Copilot 报表',
         icon: 'DashboardOutlined',

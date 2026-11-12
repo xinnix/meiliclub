@@ -75,6 +75,7 @@ model Admin {
   storeCreatedBy                Store[]                @relation("StoreCreatedBy")
   marketingStrategyCreatedBy    MarketingStrategy[]    @relation("MarketingStrategyCreatedBy")
   marketingStrategyUpdatedBy    MarketingStrategy[]    @relation("MarketingStrategyUpdatedBy")
+  serviceScenarioUpdatedBy      ServiceScenario[]      @relation("ServiceScenarioUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -1281,7 +1282,7 @@ model AdvisorAssignment {
   scoreSnapshot Json?                   @map("score_snapshot")
   assignedAt    DateTime                @default(now()) @map("assigned_at")
   endedAt       DateTime?               @map("ended_at")
-  endedReason   String?                 @map("ended_reason") // USER_ROTATE | ADVISOR_INACTIVE | ADMIN
+  endedReason   String?                 @map("ended_reason") // USER_ROTATE | ADVISOR_INACTIVE | ADMIN | ANON_MERGED | OWNER_ALIGN
   replacedById  String?                 @map("replaced_by_id") // 换人后指向新记录
   createdAt     DateTime                @default(now()) @map("created_at")
   updatedAt     DateTime                @updatedAt @map("updated_at")
@@ -2119,4 +2120,32 @@ enum UserServiceReminderType {
   LOGISTICS_DELIVERED
   REPURCHASE_WINDOW
   ADVISOR_ACTION
+}
+
+// ============================================
+// 服务场景（ServiceScenario）——服务动态/跟进任务的触发与文案配置化（P1，2026-11-11）。
+// 「场景注册表」不是「规则引擎」：key 白名单（shared SERVICE_SCENARIO_KEYS，执行器代码注册），
+// 管理端只可改启停/偏移/窗口/对外文案模板，不可新增场景或改触发方式。
+// 模板语法 {{var}} + {{#var}}…{{/var}} 条件块（渲染器 SSOT 在 @wesale/shared，API 派生与
+// Admin 预览同源）；渲染发生在派生时（落库快照），改模板只影响未来提醒。
+// ============================================
+model ServiceScenario {
+  id            String   @id @default(cuid())
+  key           String @unique // 场景 key（SERVICE_SCENARIO_KEYS 白名单）
+  name          String // 管理端展示名
+  triggerKind   String @map("trigger_kind") // EVENT | PERIODIC | DATE（P1 均 EVENT；展示维度）
+  eventType     String? @map("event_type") // 触发节点说明（展示用）
+  offsetDays    Int? @map("offset_days") // 偏移天数（复购提前浮现/任务排期；即时场景 null；0=关闭排期）
+  windowDays    Int? @map("window_days") // 提醒可见窗口天数（过期清理依据；长期留档 null）
+  enabled       Boolean @default(true)
+  titleTemplate String @map("title_template") @db.Text
+  bodyTemplate  String @map("body_template") @db.Text
+  internalNote  String? @map("internal_note") @db.Text // 对内说明（触发时机与变量来源，管理端展示）
+  updatedById   String? @map("updated_by_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  updatedBy Admin? @relation("ServiceScenarioUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("service_scenarios")
 }
