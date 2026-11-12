@@ -1,8 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Prisma } from '@wesale/database';
+import { SERVICE_SCENARIO_DEFAULTS, type ServiceScenarioKey } from '@wesale/shared';
+import { Prisma, type UserServiceReminder } from '@wesale/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import {
+  advisorVars,
+  deliveredVars,
+  repurchaseVars,
+  renderScenarioCopy,
+  shippedVars,
+  type ScenarioTemplates,
+} from './reminder-copy';
 import { PreferenceQuestionsService } from './preference-questions.service';
 
 export interface UpsertReminderInput {
@@ -29,6 +38,9 @@ export interface OrderReminderFacts {
   orderId: string;
   orderNo: string;
   productName?: string | null;
+  productSlug?: string | null;
+  /** 商品长描述：收货使用指引的提取源（商家手写，非编造） */
+  description?: string | null;
   shipCompany?: string | null;
   shipNo?: string | null;
 }
@@ -54,19 +66,42 @@ export class UserReminderService {
 
   // ─── 派生入口（由 product / task 模块在业务节点调用，全部 best-effort）───────
 
-  /** 发货动态：立即可见，30 天过期 */
+  /** 场景配置行（key 白名单内；查询失败/未 seed 返回 null → 走代码默认，派生永不因配置缺失中断） */
+  private async scenarioRow(
+    key: ServiceScenarioKey,
+  ): Promise<
+    | (ScenarioTemplates & {
+        enabled: boolean;
+        offsetDays: number | null;
+        windowDays: number | null;
+      })
+    | null
+  > {
+    try {
+      return await this.prisma.serviceScenario.findUnique({ where: { key } });
+    } catch {
+      return null;
+    }
+  }
+
+  /** 发货动态：场景 LOGISTICS_SHIPPED（停用不派生；文案模板/可见窗口可配） */
   async deriveShipped(facts: OrderReminderFacts) {
     try {
+      const s = await this.scenarioRow('LOGISTICS_SHIPPED');
+      if (s && !s.enabled) return;
+      const copy = renderScenarioCopy('LOGISTICS_SHIPPED', s, shippedVars(facts));
+      const windowDays =
+        s?.windowDays ?? SERVICE_SCENARIO_DEFAULTS.LOGISTICS_SHIPPED.windowDays ?? 30;
       await this.upsertDerived({
         userId: facts.userId,
         type: 'LOGISTICS_SHIPPED',
-        title: '订单已发货',
-        body: `您的订单 ${facts.orderNo} 已由 ${facts.shipCompany || '商家'} 发出${facts.shipNo ? `，运单号 ${facts.shipNo}` : ''}`,
+        title: copy.title,
+        body: copy.body,
         linkPath: `/pages/order/detail?orderNo=${facts.orderNo}`,
         sourceType: 'ORDER',
         sourceId: facts.orderId,
         occurredAt: new Date(),
-        expiresAt: new Date(Date.now() + 30 * DAY_MS),
+        expiresAt: new Date(Date.now() + windowDays * DAY_MS),
         metadata: {
           orderNo: facts.orderNo,
           productName: facts.productName ?? undefined,
@@ -85,18 +120,27 @@ export class UserReminderService {
    */
   async deriveCompleted(facts: OrderReminderFacts, confirmedAt: Date) {
     try {
-      await this.upsertDerived({
-        userId: facts.userId,
-        type: 'LOGISTICS_DELIVERED',
-        title: '已确认收货',
-        body: `订单 ${facts.orderNo} 已完成${facts.productName ? `（${facts.productName}）` : ''}，使用中有什么问题随时问 Remo`,
-        linkPath: `/pages/order/detail?orderNo=${facts.orderNo}`,
-        sourceType: 'ORDER',
-        sourceId: facts.orderId,
-        occurredAt: confirmedAt,
-        expiresAt: new Date(confirmedAt.getTime() + 30 * DAY_MS),
-        metadata: { orderNo: facts.orderNo, productName: facts.productName ?? undefined },
-      });
+      const s = await this.scenarioRow('LOGISTICS_DELIVERED');
+      // 场景独立启停：DELIVERED 停用只跳过收货提醒，复购窗口（独立场景）照常排期
+      if (!s || s.enabled) {
+        const copy = renderScenarioCopy('LOGISTICS_DELIVERED', s, deliveredVars(facts));
+        const windowDays =
+          s?.windowDays ?? SERVICE_SCENARIO_DEFAULTS.LOGISTICS_DELIVERED.windowDays ?? 30;
+        await this.upsertDerived({
+          userId: facts.userId,
+          type: 'LOGISTICS_DELIVERED',
+          title: copy.title,
+          body: copy.body,
+          linkPath: facts.productSlug
+            ? `/pages/product/detail?slug=${facts.productSlug}`
+            : `/pages/order/detail?orderNo=${facts.orderNo}`,
+          sourceType: 'ORDER',
+          sourceId: facts.orderId,
+          occurredAt: confirmedAt,
+          expiresAt: new Date(confirmedAt.getTime() + windowDays * DAY_MS),
+          metadata: { orderNo: facts.orderNo, productName: facts.productName ?? undefined },
+        });
+      }
     } catch (err) {
       this.logger.warn(
         `deriveCompleted(delivered) failed (${facts.orderNo}): ${(err as Error).message}`,
@@ -105,19 +149,28 @@ export class UserReminderService {
     await this.deriveRepurchaseWindow(facts, confirmedAt);
   }
 
-  /** 顾问服务动态：任务完成且真发送后派生，长期留档（首页「顾问动态」位数据源） */
+  /** 顾问服务动态：场景 ADVISOR_ACTION（任务完成且真发送后派生，长期留档）。
+   * 对外文案只认真实话术/类型模板，内部任务标题不透出 */
   async deriveAdvisorAction(input: {
     userId: string;
     taskId: string;
-    taskTitle: string;
+    taskType?: string | null;
+    suggestText?: string | null;
     doneAt: Date;
   }) {
     try {
+      const s = await this.scenarioRow('ADVISOR_ACTION');
+      if (s && !s.enabled) return;
+      const copy = renderScenarioCopy(
+        'ADVISOR_ACTION',
+        s,
+        advisorVars(input.suggestText, input.taskType),
+      );
       await this.upsertDerived({
         userId: input.userId,
         type: 'ADVISOR_ACTION',
-        title: '顾问为你更新了服务',
-        body: input.taskTitle,
+        title: copy.title,
+        body: copy.body,
         sourceType: 'COPILOT_TASK',
         sourceId: input.taskId,
         occurredAt: input.doneAt,
@@ -128,23 +181,34 @@ export class UserReminderService {
     }
   }
 
-  /** 复购窗口：visibleFrom = 确认收货 + max(cycleDays−7, 1) 天到点浮现，窗口 30 天 */
+  /** 复购窗口：场景 REPURCHASE_WINDOW（停用不派生；offsetDays=提前浮现天数，默认 7）。
+   * visibleFrom = 确认收货 + max(cycleDays − 提前量, 1) 天到点浮现；过期 = 浮现后 windowDays 天 */
   private async deriveRepurchaseWindow(facts: OrderReminderFacts, confirmedAt: Date) {
     try {
+      const s = await this.scenarioRow('REPURCHASE_WINDOW');
+      if (s && !s.enabled) return;
       const cycleDays = await this.resolveCycleDays(facts.userId);
       if (cycleDays == null) return; // 平台参数填 0 = 关闭该类提醒
-      const visibleFrom = new Date(confirmedAt.getTime() + Math.max(cycleDays - 7, 1) * DAY_MS);
+      const leadDays = s?.offsetDays ?? SERVICE_SCENARIO_DEFAULTS.REPURCHASE_WINDOW.offsetDays ?? 7;
+      const windowDays =
+        s?.windowDays ?? SERVICE_SCENARIO_DEFAULTS.REPURCHASE_WINDOW.windowDays ?? 30;
+      const visibleFrom = new Date(
+        confirmedAt.getTime() + Math.max(cycleDays - leadDays, 1) * DAY_MS,
+      );
+      const copy = renderScenarioCopy('REPURCHASE_WINDOW', s, repurchaseVars(facts));
       await this.upsertDerived({
         userId: facts.userId,
         type: 'REPURCHASE_WINDOW',
-        title: '差不多该补货了',
-        body: `${facts.productName || '上次的好物'} 按您的使用周期差不多用完了，需要的话现在备最合适`,
-        linkPath: `/pages/mall/index`,
+        title: copy.title,
+        body: copy.body,
+        linkPath: facts.productSlug
+          ? `/pages/product/detail?slug=${facts.productSlug}`
+          : `/pages/mall/index`,
         sourceType: 'ORDER',
         sourceId: facts.orderId,
         occurredAt: confirmedAt,
         visibleFrom,
-        expiresAt: new Date(confirmedAt.getTime() + (cycleDays + 30) * DAY_MS),
+        expiresAt: new Date(visibleFrom.getTime() + windowDays * DAY_MS),
         metadata: { orderNo: facts.orderNo, productName: facts.productName ?? undefined },
       });
     } catch (err) {
@@ -157,8 +221,9 @@ export class UserReminderService {
   /**
    * 周期解析：cycleDays 题在启用集时用户自填优先（题被禁用则跳过自填值，不采信旧答案）；
    * 否则平台参数 SERVICE_REPURCHASE_WINDOW_DAYS（0=关闭）；读写失败返回默认。
+   * public：复购窗口派生与首页问候语（greeting.ts）共用同一解析，口径必须一致。
    */
-  private async resolveCycleDays(userId: string): Promise<number | null> {
+  async resolveCycleDays(userId: string): Promise<number | null> {
     const cycleQuestionEnabled = this.prefQuestions
       .getEnabledQuestions()
       .some((q) => q.key === 'cycleDays');
@@ -234,6 +299,14 @@ export class UserReminderService {
   /** 红点数 = 时间窗内未读数 */
   async countUnread(userId: string): Promise<number> {
     return this.prisma.userServiceReminder.count({ where: this.visibleWhere(userId, true) });
+  }
+
+  /** 最近一条可见收货提醒（首页问候语的服务周期信号源；无则 null） */
+  async latestDelivered(userId: string): Promise<UserServiceReminder | null> {
+    return this.prisma.userServiceReminder.findFirst({
+      where: { ...this.visibleWhere(userId), type: 'LOGISTICS_DELIVERED' },
+      orderBy: { occurredAt: 'desc' },
+    });
   }
 
   /** 标记已读：ids 数组或 all */

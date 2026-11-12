@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Headers,
+  Logger,
   Post,
   Put,
   Query,
@@ -25,6 +26,7 @@ import { OptionalUserJwtAuthGuard } from '../../assistant/guards/optional-user-j
 import { UserServiceProfileService } from '../services/user-service-profile.service';
 import { UserReminderService } from '../services/user-reminder.service';
 import { PreferenceQuestionsService } from '../services/preference-questions.service';
+import { buildChips, buildGreeting, type DeskChip, type DeskGreeting } from '../services/greeting';
 import type { MarkRemindersReadInput } from '@wesale/shared';
 
 /** zod 校验失败 → 400（同 points.controller 范式） */
@@ -48,6 +50,8 @@ function parseOrBadRequest<T>(schema: z.ZodType<T>, data: unknown): T {
  */
 @Controller()
 export class ServiceDeskController {
+  private readonly logger = new Logger(ServiceDeskController.name);
+
   constructor(
     private readonly profileService: UserServiceProfileService,
     private readonly reminderService: UserReminderService,
@@ -57,21 +61,34 @@ export class ServiceDeskController {
 
   // ─── 服务动态（提醒只读，C 端不暴露 sourceType/sourceId 内部字段）─────────
 
-  /** 首页「今日为你」：未读数 + 最新 3 条可见提醒 + 最新顾问动态（顾问称呼由前端复用 /employees/advisor）。
-   * body 走简版文案（不带订单号/运单号），完整信息留在服务动态页/时间线（有简有繁）。 */
+  /** 首页「今日为你」：未读数 + 最新 3 条可见提醒 + 问候语 + 建议 chips（顾问称呼由前端复用 /employees/advisor）。
+   * 文案真理源=派生时的 reminder-copy（对外客户语言），读时不再改写（旧 briefBody 两层文案已废）。
+   * greeting/chips：纯模板拼真实快照（greeting.ts），组装失败静默降级不炸 summary。 */
   @Get('service-desk/summary')
   @UseGuards(JwtAuthGuard)
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async getSummary(@CurrentUser('id') userId: string) {
-    const [unreadCount, { rows }] = await Promise.all([
+    const [unreadCount, { rows }, latestDelivered, cycleDays] = await Promise.all([
       this.reminderService.countUnread(userId),
       this.reminderService.listVisible(userId, { take: 3 }),
+      this.reminderService.latestDelivered(userId),
+      this.reminderService.resolveCycleDays(userId),
     ]);
+    let greeting: DeskGreeting | null = null;
+    let chips: DeskChip[] = [];
+    try {
+      const facts = { now: new Date(), reminders: rows, latestDelivered, cycleDays };
+      greeting = buildGreeting(facts);
+      chips = buildChips(facts);
+    } catch (err) {
+      this.logger.warn(`greeting/chips build failed (user=${userId}): ${(err as Error).message}`);
+    }
     return {
       unreadCount,
+      greeting,
+      chips,
       reminders: rows.map((row) => ({
         ...ServiceDeskController.toReminderDto(row),
-        body: ServiceDeskController.briefBody(row.type, row.body, row.metadata),
         // 简版出口不下发 metadata（内含订单号/运单号快照），首页 UI 也不消费
         metadata: undefined,
       })),
@@ -216,27 +233,6 @@ export class ServiceDeskController {
       readAt: row.readAt,
       metadata: row.metadata ?? undefined,
     };
-  }
-
-  /** 首页简版文案：只用派生时落库的快照字段（productName/shipCompany），不含订单号/运单号；
-   * 快照缺失时回落完整 body（老数据 30 天过期自然淘汰）。其余类型原文本就无单号，原样返回。 */
-  private static briefBody(type: string, body: string, metadata: unknown): string {
-    const meta =
-      typeof metadata === 'object' && metadata !== null
-        ? (metadata as Record<string, unknown>)
-        : undefined;
-    const productName = typeof meta?.productName === 'string' ? meta.productName : '';
-    const shipCompany = typeof meta?.shipCompany === 'string' ? meta.shipCompany : '';
-    switch (type) {
-      case 'LOGISTICS_SHIPPED':
-        if (!meta) return body;
-        return `${productName || '您的包裹'} 已由 ${shipCompany || '商家'} 发出`;
-      case 'LOGISTICS_DELIVERED':
-        if (!meta) return body;
-        return `${productName || '订单'} 已签收，使用中有问题随时问 Remo`;
-      default:
-        return body;
-    }
   }
 
   private mergeAnonPayload(payload: unknown, userId: string | null, anonId?: string): unknown {

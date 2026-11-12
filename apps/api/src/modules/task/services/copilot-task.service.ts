@@ -99,7 +99,7 @@ export class CopilotTaskService {
   async createRepurchaseForOrder(order: RepurchaseOrderInfo): Promise<void> {
     try {
       if (!order.contactId) return; // 无企微客户档案（小程序自主单）→ 无跟进对象
-      const offsetDays = this.getOffsetDays();
+      const offsetDays = await this.getOffsetDays();
       if (offsetDays <= 0) return;
 
       await this.createTask({
@@ -180,18 +180,24 @@ export class CopilotTaskService {
     });
     if (count === 0) throw new Error('任务不存在或已处理');
 
-    // C 端顾问服务动态：真发送完成的任务派生「顾问为你更新了服务」（best-effort 不阻断）
+    // C 端顾问服务动态：真发送完成的任务派生（best-effort 不阻断）。
+    // 对外文案=真实发送的话术（suggestText）或任务类型模板；内部任务标题（销售口径）不透出 C 端
     if (action === 'sent') {
       try {
         const task = await this.prisma.copilotTask.findUnique({
           where: { id: taskId },
-          select: { title: true, contact: { select: { userId: true } } },
+          select: { taskType: true, payload: true, contact: { select: { userId: true } } },
         });
         if (task?.contact?.userId) {
+          const payload = task.payload as { suggestText?: unknown } | null;
           await this.userReminder.deriveAdvisorAction({
             userId: task.contact.userId,
             taskId,
-            taskTitle: task.title,
+            taskType: task.taskType,
+            suggestText:
+              typeof payload?.suggestText === 'string' && payload.suggestText.trim()
+                ? payload.suggestText
+                : null,
             doneAt: new Date(),
           });
         }
@@ -213,8 +219,17 @@ export class CopilotTaskService {
     if (count > 0) this.logger.log(`过期跟进任务降级 ${count} 条`);
   }
 
-  /** 偏移天数：DB/平台参数优先（SettingsService），留空用默认 35 */
-  private getOffsetDays(): number {
+  /** 偏移天数：服务场景行（TASK_REPURCHASE，管理端可配，停用/0=不排期）→ 平台参数 → 默认 35 */
+  private async getOffsetDays(): Promise<number> {
+    try {
+      const scenario = await this.prisma.serviceScenario.findUnique({
+        where: { key: 'TASK_REPURCHASE' },
+      });
+      if (scenario && !scenario.enabled) return 0;
+      if (scenario && scenario.offsetDays !== null) return scenario.offsetDays;
+    } catch {
+      // 场景表读取失败回落平台参数（排期不因配置查询中断）
+    }
     const raw = this.settings.get('TASK_REPURCHASE_OFFSET_DAYS');
     if (raw === undefined || raw === '') return REPURCHASE_OFFSET_DAYS_DEFAULT;
     const n = Number(raw);

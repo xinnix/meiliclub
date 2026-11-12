@@ -47,6 +47,7 @@ import { contentAssetRouter } from '../modules/content/trpc/content-asset.router
 import { contentTaskRouter } from '../modules/content/trpc/content-task.router';
 import { contentStyleTemplateRouter } from '../modules/content/trpc/content-style-template.router';
 import { preferenceQuestionsRouter } from '../modules/service-desk/trpc/preference-questions.router';
+import { serviceScenarioRouter } from '../modules/service-desk/trpc/service-scenario.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -94,6 +95,7 @@ export const appRouter = router({
   contentTask: contentTaskRouter,
   contentStyleTemplate: contentStyleTemplateRouter,
   preferenceQuestions: preferenceQuestionsRouter,
+  serviceScenario: serviceScenarioRouter,
   marketing: marketingRouter,
 });
 

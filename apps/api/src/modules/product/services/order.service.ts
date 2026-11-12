@@ -767,7 +767,8 @@ export class OrderService extends BaseService<'order'> {
       const product = order.productId
         ? await this.prisma.product.findUnique({
             where: { id: order.productId },
-            select: { name: true },
+            // slug：收货/复购动态直达商品详情；description：使用指引提取源（reminder-copy）
+            select: { name: true, slug: true, description: true },
           })
         : null;
       const gift =
@@ -783,6 +784,8 @@ export class OrderService extends BaseService<'order'> {
           orderId: order.id,
           orderNo: order.orderNo,
           productName: product?.name ?? gift?.name,
+          productSlug: product?.slug,
+          description: product?.description,
         },
         confirmedAt,
       );
