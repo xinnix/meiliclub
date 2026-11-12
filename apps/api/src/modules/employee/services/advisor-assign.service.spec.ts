@@ -54,6 +54,12 @@ function createService(
     replacedCount?: number;
     recentEnded?: Array<{ employeeId: string }>;
     employeeAvailability?: Record<string, boolean>;
+    /** User.unionid（缺省 undefined → user.findUnique 返回 null = 无 OneID 桥接） */
+    userUnionid?: string | null;
+    /** OneID 桥接命中的 Contact 归属：userId 路径（缺省 null = 查无归属） */
+    contactOwner?: string | null;
+    /** OneID 桥接命中的 Contact 归属：unionid 路径（userId 未反写的中间态） */
+    contactOwnerByUnionid?: string | null;
   } = {},
 ) {
   const assignments = new Map<string, any>();
@@ -147,6 +153,16 @@ function createService(
       }),
     },
     contact: {
+      // 模拟 DB where：按 OR 成员分派 userId / unionId 两条桥接路径
+      findFirst: vi.fn().mockImplementation(({ where }: any) => {
+        const or = (where?.OR ?? []) as Array<Record<string, string>>;
+        const byUserId = or.some((c) => 'userId' in c) ? (opts.contactOwner ?? null) : null;
+        const byUnionId = or.some((c) => 'unionId' in c)
+          ? (opts.contactOwnerByUnionid ?? null)
+          : null;
+        const owner = byUserId ?? byUnionId;
+        return Promise.resolve(owner ? { ownerEmployeeId: owner } : null);
+      }),
       groupBy: vi.fn().mockImplementation(() => {
         return Promise.resolve(
           Object.entries(opts.friendCounts ?? {}).map(([ownerEmployeeId, count]) => ({
@@ -157,6 +173,16 @@ function createService(
       }),
     },
     $transaction: vi.fn().mockImplementation(async (fn: any) => fn(prisma)),
+  };
+
+  (prisma as any).user = {
+    findUnique: vi
+      .fn()
+      .mockImplementation(({ where }: any) =>
+        Promise.resolve(
+          opts.userUnionid === undefined ? null : { id: where.id, unionid: opts.userUnionid },
+        ),
+      ),
   };
 
   const settings = {
@@ -393,6 +419,110 @@ describe('AdvisorAssignService.resolve', () => {
     });
 
     expect(res.view.delivery?.mode).toBe('QR');
+  });
+
+  // ─── OWNER 固定（企微归属对齐）──────────────────────────────────
+
+  it('OWNER 固定：有企微归属 + 无分配单 → 直接建 OWNER 单，不经负载打分', async () => {
+    const { service, created } = createService({
+      employees: [emp('a'), emp('b')],
+      assignmentCounts: { a: 5, b: 1 }, // 负载指向 b，但归属是 a → a 胜
+      contactOwner: 'a',
+    });
+
+    const res = await service.resolve({ type: 'USER', id: 'u1' }, 'STAFF_PAGE');
+
+    expect(created[0].employeeId).toBe('a');
+    expect(created[0].reason).toBe('OWNER');
+    expect(res.view.advisor?.id).toBe('a');
+  });
+
+  it('OWNER 固定：分配单指向他人 → 旧单 REPLACED/OWNER_ALIGN，新单 OWNER', async () => {
+    const { service, created, prisma } = createService({
+      employees: [emp('a'), emp('b')],
+      contactOwner: 'b',
+      activeAssignment: { id: 'asg_old', employeeId: 'a', assignedAt: NOW, source: 'STAFF_PAGE' },
+    });
+
+    const res = await service.resolve({ type: 'USER', id: 'u1' }, 'STAFF_PAGE');
+
+    expect(prisma.advisorAssignment.update).toHaveBeenCalledWith({
+      where: { id: 'asg_old' },
+      data: expect.objectContaining({ status: 'REPLACED', endedReason: 'OWNER_ALIGN' }),
+    });
+    expect(created[0].employeeId).toBe('b');
+    expect(created[0].reason).toBe('OWNER');
+    expect(res.view.advisor?.id).toBe('b');
+  });
+
+  it('OWNER 固定：分配单已指向归属顾问 → 粘性短路，不新建不替换', async () => {
+    const { service, prisma, eventService } = createService({
+      employees: [emp('a')],
+      contactOwner: 'a',
+      activeAssignment: { id: 'asg_old', employeeId: 'a', assignedAt: NOW, source: 'STAFF_PAGE' },
+    });
+
+    const res = await service.resolve({ type: 'USER', id: 'u1' }, 'STAFF_PAGE');
+
+    expect(res.assignmentId).toBe('asg_old');
+    expect(res.view.assignment?.sticky).toBe(true);
+    expect(prisma.advisorAssignment.create).not.toHaveBeenCalled();
+    expect(prisma.advisorAssignment.update).not.toHaveBeenCalled();
+    expect(eventService.emit).not.toHaveBeenCalled();
+  });
+
+  it('OWNER 固定：归属顾问在冷却窗内被换走 → 不拉回，走正常粘性/分配', async () => {
+    const { service, created } = createService({
+      employees: [emp('a'), emp('b')],
+      assignmentCounts: { a: 5, b: 1 },
+      contactOwner: 'a',
+      recentEnded: [{ employeeId: 'a' }], // a 刚被换人/改派下台
+    });
+
+    await service.resolve({ type: 'USER', id: 'u1' }, 'STAFF_PAGE');
+
+    expect(created[0].employeeId).toBe('b'); // 正常负载打分，a 未被拉回
+    expect(created[0].reason).toBe('LEAST_LOAD');
+  });
+
+  it('OWNER 固定：归属顾问已停用 → 跳过对齐，走正常分配', async () => {
+    const { service, created } = createService({
+      employees: [emp('a'), emp('b')],
+      assignmentCounts: { a: 5, b: 1 },
+      contactOwner: 'a',
+      employeeAvailability: { a: false },
+    });
+
+    await service.resolve({ type: 'USER', id: 'u1' }, 'STAFF_PAGE');
+
+    expect(created[0].employeeId).toBe('b');
+    expect(created[0].reason).toBe('LEAST_LOAD');
+  });
+
+  it('OWNER 固定：ANON 主体不触发对齐（临时身份无企微归属）', async () => {
+    const { service, created, prisma } = createService({
+      employees: [emp('a'), emp('b')],
+      assignmentCounts: { a: 5, b: 1 },
+      contactOwner: 'a',
+    });
+
+    await service.resolve({ type: 'ANON', id: 'anon1' }, 'STAFF_PAGE');
+
+    expect((prisma as any).user.findUnique).not.toHaveBeenCalled();
+    expect(created[0].employeeId).toBe('b'); // 正常负载打分
+  });
+
+  it('OWNER 固定：unionid 兜底桥接命中（userId 未反写的中间态）', async () => {
+    const { service, created } = createService({
+      employees: [emp('a')],
+      userUnionid: 'un_x',
+      contactOwnerByUnionid: 'a',
+    });
+
+    const res = await service.resolve({ type: 'USER', id: 'u1' }, 'STAFF_PAGE');
+
+    expect(created[0].reason).toBe('OWNER');
+    expect(res.view.advisor?.id).toBe('a');
   });
 });
 

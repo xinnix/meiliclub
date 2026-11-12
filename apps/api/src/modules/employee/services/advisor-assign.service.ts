@@ -105,6 +105,15 @@ export class AdvisorAssignService {
       );
     }
 
+    // OWNER 固定（企微归属对齐，§3.5 的对偶）：客户已有企微归属顾问（Contact.ownerEmployeeId，
+    // 经 OneID 桥接 userId/unionid）时，小程序分配固定为该顾问——与 KF 转人工知会同源
+    // （escalation-router L1 只认 ownerEmployeeId），负载打分只兜底无归属客户。
+    // 顾问在换人冷却窗内被客户换走/被 admin 改派下台 → 尊重人工意志不拉回，走正常粘性/分配。
+    if (subject.type === 'USER') {
+      const aligned = await this.alignContactOwner(subject, source, opts?.host);
+      if (aligned) return aligned;
+    }
+
     const existing = await this.findActiveAssignment(subject);
     if (existing) {
       const available = await this.isEmployeeAvailable(existing.employeeId);
@@ -335,6 +344,106 @@ export class AdvisorAssignService {
   }
 
   // ─── 分配核心 ──────────────────────────────────────────────────────
+
+  /**
+   * OWNER 固定入口（USER 主体专用）：返回非 null 表示已按企微归属顾问给出结果
+   * （新建或替换分配单）；返回 null 表示对齐不适用，调用方继续原有粘性/负载分配。
+   * 不适用情形：客户无企微归属（未加好友/未建档/无主）、归属顾问已停用、
+   * 分配单已指向归属顾问（粘性短路）、归属顾问在冷却窗内被换人/改派下台。
+   */
+  private async alignContactOwner(
+    subject: AdvisorSubject,
+    source: AdvisorPublicSource,
+    host?: string,
+  ): Promise<AdvisorResolveResult | null> {
+    const ownerEmployeeId = await this.resolveContactOwner(subject.id);
+    if (!ownerEmployeeId) return null;
+    if (!(await this.isEmployeeAvailable(ownerEmployeeId))) return null;
+
+    const existing = await this.findActiveAssignment(subject);
+    if (existing?.employeeId === ownerEmployeeId) return null; // 已固定，走粘性短路
+
+    // 冷却窗尊重：窗口内被客户换走（REPLACED）或 admin 收回/改派（REVOKED）的归属顾问不拉回
+    //（admin 改派语义 = 小程序分配单改人；若要连企微归属一起改，应在客户列表「调整归属」改 ownerEmployeeId）
+    const windowStart = new Date(Date.now() - this.rotateWindowDays * 24 * 60 * 60 * 1000);
+    const recentlyEnded = await this.prisma.advisorAssignment.findMany({
+      where: {
+        subjectType: subject.type,
+        subjectId: subject.id,
+        status: { in: ['REPLACED', 'REVOKED'] },
+        endedAt: { gte: windowStart },
+      },
+      select: { employeeId: true },
+    });
+    if (recentlyEnded.some((r) => r.employeeId === ownerEmployeeId)) return null;
+
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        if (existing) {
+          await tx.advisorAssignment.update({
+            where: { id: existing.id },
+            data: { status: 'REPLACED', endedAt: new Date(), endedReason: 'OWNER_ALIGN' },
+          });
+        }
+        return tx.advisorAssignment.create({
+          data: {
+            subjectType: subject.type,
+            subjectId: subject.id,
+            employeeId: ownerEmployeeId,
+            status: 'ACTIVE',
+            source,
+            reason: 'OWNER',
+            scoreSnapshot: { ownerAlign: true },
+          },
+        });
+      });
+
+      void this.eventService.emit({
+        type: 'lifecycle.advisor_assigned',
+        userId: subject.id,
+        payload: {
+          employeeId: ownerEmployeeId,
+          source,
+          subjectType: subject.type,
+          reason: 'OWNER',
+          replacedAssignmentId: existing?.id ?? null,
+        },
+      });
+      this.logger.log(
+        `OWNER 固定: subject=${subject.type}:${subject.id} → employee=${ownerEmployeeId}${existing ? `（替换 ${existing.id}）` : ''}`,
+      );
+      return this.buildView(created, subject, 'OWNER', host);
+    } catch (err: any) {
+      // P2002 = partial unique 冲突：并发下另一请求已分配 → 重查粘性收敛
+      if (err?.code === 'P2002') {
+        const raced = await this.findActiveAssignment(subject);
+        if (raced) return this.buildView(raced, subject, 'STICKY', host);
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * OneID 桥接解析企微归属顾问：Contact.userId 直接外键优先，unionid 字符串匹配兜底
+   * （覆盖「unionId 已写、userId 反写未跑」的中间态）。同主体多条 Contact（归并收敛前）
+   * 取最近更新的一条有归属记录。查不到/无归属返回 null。
+   */
+  private async resolveContactOwner(userId: string): Promise<string | null> {
+    const user = await this.prisma.user
+      .findUnique({ where: { id: userId }, select: { unionid: true } })
+      .catch(() => null);
+    const contact = await this.prisma.contact
+      .findFirst({
+        where: {
+          OR: [{ userId }, ...(user?.unionid ? [{ unionId: user.unionid }] : [])],
+          ownerEmployeeId: { not: null },
+        },
+        orderBy: { updatedAt: 'desc' },
+        select: { ownerEmployeeId: true },
+      })
+      .catch(() => null);
+    return contact?.ownerEmployeeId ?? null;
+  }
 
   /** 落库分配（partial unique 冲突 → 重查收敛，不用 Redis 锁） */
   private async assign(
