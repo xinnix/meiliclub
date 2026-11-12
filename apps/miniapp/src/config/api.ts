@@ -40,6 +40,7 @@ export const API_ENDPOINTS = {
 
   // 商品（公开端点，复用 products 模块）
   productsActive: '/products/active',
+  productsRecommendations: '/products/recommendations',
   productDetail: (slug: string) => `/products/${slug}`,
 
   // 资讯内容（公开端点，复用 article 模块）

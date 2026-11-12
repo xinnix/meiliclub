@@ -50,6 +50,8 @@ function pushMessage(msg: ChatMessage) {
 
 onLoad(async (options: any) => {
   contextSlug.value = options?.slug ?? ''
+  // 开屏 chips 带初始问题进入：session 建立后自动发送一次（query 由 navigateTo 自动解码）
+  const autoQ = options?.q ? String(options.q) : ''
   seq = 0
   try {
     const res = await assistantApi.config(contextSlug.value || undefined)
@@ -61,6 +63,7 @@ onLoad(async (options: any) => {
     return
   }
   await initSession()
+  if (autoQ) await send(autoQ)
 })
 
 async function initSession() {
@@ -179,7 +182,7 @@ function resetChat() {
 <template>
   <view class="page-root">
     <!-- 与全 App 统一的导航结构（状态栏高度/返回/logo/标题由 AppNavBar 处理） -->
-    <AppNavBar title="商城助手" />
+    <AppNavBar title="AI 服务台" />
     <!-- 操作行：转人工 / 重置 -->
     <view class="action-row">
       <text class="action-pill" @tap="openHumanService">转人工</text>

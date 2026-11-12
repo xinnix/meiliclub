@@ -6,7 +6,8 @@ import { aiRemoRetracted } from '../composables/useAiRemoRetract'
  * AI Remo——商城 AI 助手吉祥物悬浮球（挂载于 layouts/default.vue，全页面自动覆盖）。
  * 形态：主题玫红渐变圆（primary #8E4553 / primary-container #C4737E）+ 白描边融入暖色页面；
  * 空闲半透明、拖动/滚动中半缩进屏幕右缘（useAiRemoRetract 双驱动）、松手/停止后弹出。
- * 商品上下文：tap 时从页面栈顶取当前页 options.slug（商品详情页自动携带）；聊天页自身隐藏。
+ * 商品上下文：tap 时从页面栈顶取当前页 options.slug（商品详情页自动携带）；聊天页与首页不展示
+ * （首页的 AI 入口由 AiServiceDeskCard 服务台卡承载）。
  */
 const visible = ref(true)
 
@@ -20,8 +21,11 @@ onMounted(() => {
     const pages = getCurrentPages()
     const top = pages[pages.length - 1] as any
     const route: string = top?.route ?? top?.__route__ ?? ''
-    // 助手聊天页与登录页（未完成登录）不展示
-    visible.value = !route.includes('pages/assistant') && !route.includes('pages/login')
+    // 助手聊天页与登录页（未完成登录）不展示；首页由 AI 服务台卡承载 AI 入口，不展示悬浮球
+    visible.value =
+      !route.includes('pages/assistant') &&
+      !route.includes('pages/login') &&
+      route !== 'pages/index'
   } catch {
     visible.value = true
   }

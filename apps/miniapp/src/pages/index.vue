@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
-import type { MallProduct } from '@/api/mall'
+import type { MallProduct, MallRecommendProduct } from '@/api/mall'
 import type { ServiceSummary } from '@/api/serviceDesk'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
@@ -8,7 +8,7 @@ import { articleApi } from '@/api/article'
 import { formatPrice, productApi } from '@/api/mall'
 import { pointsApi } from '@/api/points'
 import { serviceDeskApi } from '@/api/serviceDesk'
-import TodayForYouCard from '@/components/TodayForYouCard.vue'
+import AiServiceDeskCard from '@/components/AiServiceDeskCard.vue'
 
 definePage({
   type: 'home',
@@ -27,7 +27,7 @@ const serviceSummaryLoading = ref(false)
 const articlesError = ref(false)
 const productsError = ref(false)
 const articles = ref<ArticleListItem[]>([])
-const recommendProducts = ref<MallProduct[]>([])
+const recommendProducts = ref<MallRecommendProduct[]>([])
 const userInfo = ref<{ nickname?: string; avatar?: string; username?: string }>({})
 const pointsBalance = ref<number | null>(null)
 const levelName = ref('')
@@ -135,8 +135,8 @@ async function loadArticles() {
 
 async function loadRecommendProducts() {
   try {
-    const res = await productApi.listActive()
-    recommendProducts.value = (res.data || []).slice(0, 6)
+    const res = await productApi.listRecommendations()
+    recommendProducts.value = res.data || []
     productsError.value = false
   } catch (error) {
     console.error('加载推荐商品失败:', error)
@@ -177,14 +177,6 @@ function goToPoints() {
     goToLogin()
   }
 }
-
-function goToStaff() {
-  uni.navigateTo({ url: '/pages/staff/index' })
-}
-
-function goToService() {
-  uni.navigateTo({ url: '/pages/service/index' })
-}
 </script>
 
 <template>
@@ -197,7 +189,7 @@ function goToService() {
       <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
     </view>
 
-    <!-- 会员卡：用户信息 + 等级成长 + 积分商城 + 专属服务 -->
+    <!-- 会员卡：用户信息 + 等级成长 + 积分商城（专属顾问/在线咨询双格已集成进服务台卡） -->
     <view class="px-4 pt-3">
       <view class="member-card">
         <view class="member-top">
@@ -241,46 +233,76 @@ function goToService() {
           </view>
           <text class="progress-text">{{ levelProgress.text }}</text>
         </view>
-
-        <!-- 专属服务 -->
-        <view class="member-services">
-          <view class="service-item" @tap="goToStaff">
-            <view class="service-icon">
-              <text class="service-icon-text">顾问</text>
-            </view>
-            <view class="service-text">
-              <text class="service-title">专属顾问</text>
-              <text class="service-sub">一对一 · 懂你所需</text>
-            </view>
-          </view>
-          <view class="service-divider" />
-          <view class="service-item" @tap="goToService">
-            <view class="service-icon">
-              <text class="service-icon-text">咨询</text>
-            </view>
-            <view class="service-text">
-              <text class="service-title">在线咨询</text>
-              <text class="service-sub">有问必答 · 随时待命</text>
-            </view>
-          </view>
-        </view>
       </view>
     </view>
 
-    <!-- 今日为你：服务动态第一屏（登录前为引导态） -->
-    <TodayForYouCard
+    <!-- 服务台：问候 + 建议 chips + 服务提醒 + Remo 深聊入口 + 人工服务（首页 AI 承载位，悬浮球在此页隐藏） -->
+    <AiServiceDeskCard
       :is-logged-in="isLoggedIn"
       :summary="serviceSummary"
       :loading="serviceSummaryLoading"
       @open-feed="goToServiceFeed"
     />
 
+    <!-- 今日为你选：处方化推荐（首页叙事改为 服务 → 处方 → 内容） -->
+    <view v-if="productsError" class="section-error" @tap="loadRecommendProducts">
+      <text class="section-error-text">今日推荐加载失败</text>
+      <text class="section-error-retry">点击重试 ›</text>
+    </view>
+    <view v-else-if="recommendProducts.length > 0" class="px-4 pt-5">
+      <view class="section-header flex items-center justify-between">
+        <text class="section-title">今日为你选</text>
+        <view class="flex items-center gap-1" @tap="goToMall">
+          <text class="more-text">全部好物</text>
+          <text class="more-arrow">›</text>
+        </view>
+      </view>
+      <scroll-view class="mt-3 whitespace-nowrap" scroll-x :show-scrollbar="false">
+        <view class="inline-flex gap-3">
+          <view
+            v-for="product in recommendProducts"
+            :key="product.id"
+            class="recommend-card inline-block overflow-hidden rounded-xl"
+            @tap="goToProduct(product)"
+          >
+            <view class="recommend-cover-wrap">
+              <image
+                class="recommend-cover w-full"
+                :src="product.coverImage || '/static/logo-mark.png'"
+                mode="aspectFill"
+              />
+            </view>
+            <view class="p-2.5">
+              <text class="recommend-name block">{{ product.name }}</text>
+              <!-- 理由优先:选品信号命中展示理由(◦ 前缀玫瑰色),缺失回落商品卖点 -->
+              <text
+                v-if="product.reason?.text || product.shortDescription"
+                class="recommend-reason block"
+                :class="{ 'recommend-reason--why': !!product.reason?.text }"
+              >
+                {{ product.reason?.text ? `◦ ${product.reason.text}` : product.shortDescription }}
+              </text>
+              <view class="recommend-price-row">
+                <text class="recommend-price">¥{{ formatPrice(product.priceFen) }}</text>
+                <text
+                  v-if="product.originalPriceFen && product.originalPriceFen > product.priceFen"
+                  class="recommend-price-original"
+                >
+                  ¥{{ formatPrice(product.originalPriceFen) }}
+                </text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
     <!-- 精选内容：失败显示可重试错误行，不让区块凭空消失 -->
-    <view v-if="articlesError" class="section-error" @tap="loadArticles">
+    <view v-if="articlesError" class="section-error section-error-last" @tap="loadArticles">
       <text class="section-error-text">精选内容加载失败</text>
       <text class="section-error-retry">点击重试 ›</text>
     </view>
-    <view v-else-if="articles.length > 0" class="px-4 pt-5">
+    <view v-else-if="articles.length > 0" class="px-4 pb-8 pt-5">
       <view class="section-header">
         <text class="section-title">精选内容</text>
       </view>
@@ -338,47 +360,6 @@ function goToService() {
         </view>
       </view>
     </view>
-
-    <!-- 为你推荐：失败显示可重试错误行 -->
-    <view
-      v-if="productsError"
-      class="section-error section-error-last"
-      @tap="loadRecommendProducts"
-    >
-      <text class="section-error-text">推荐商品加载失败</text>
-      <text class="section-error-retry">点击重试 ›</text>
-    </view>
-    <view v-else-if="recommendProducts.length > 0" class="px-4 pb-8 pt-5">
-      <view class="section-header flex items-center justify-between">
-        <text class="section-title">为你推荐</text>
-        <view class="flex items-center gap-1" @tap="goToMall">
-          <text class="more-text">查看更多</text>
-          <text class="more-arrow">›</text>
-        </view>
-      </view>
-      <scroll-view class="mt-3 whitespace-nowrap" scroll-x :show-scrollbar="false">
-        <view class="inline-flex gap-3">
-          <view
-            v-for="product in recommendProducts"
-            :key="product.id"
-            class="recommend-card inline-block overflow-hidden rounded-xl"
-            @tap="goToProduct(product)"
-          >
-            <image
-              class="recommend-cover w-full"
-              :src="product.coverImage || '/static/logo-mark.png'"
-              mode="aspectFill"
-            />
-            <view class="p-2.5">
-              <text class="recommend-name block">{{ product.name }}</text>
-              <text class="mt-1 block text-base text-primary font-bold">
-                ¥{{ formatPrice(product.priceFen) }}
-              </text>
-            </view>
-          </view>
-        </view>
-      </scroll-view>
-    </view>
   </view>
 </template>
 
@@ -392,7 +373,7 @@ function goToService() {
   background: rgba(251, 247, 244, 0.95);
 }
 
-/* 会员卡（与内容区白卡风格一致） */
+/* 会员卡（与内容区白卡风格一致）；专属顾问/在线咨询双格已集成进服务台卡 */
 .member-card {
   background: #ffffff;
   border-radius: 24rpx;
@@ -572,70 +553,6 @@ function goToService() {
   color: #6d5c5e;
 }
 
-/* 卡内专属服务 */
-.member-services {
-  margin-top: 26rpx;
-  padding-top: 22rpx;
-  border-top: 1rpx solid rgba(43, 34, 38, 0.06);
-  display: flex;
-  align-items: stretch;
-}
-
-.service-item {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
-  padding: 6rpx 8rpx;
-
-  transition: opacity 0.2s ease;
-
-  &:active {
-    opacity: 0.85;
-  }
-}
-
-.service-divider {
-  width: 1rpx;
-  background: rgba(43, 34, 38, 0.08);
-  margin: 4rpx 12rpx;
-}
-
-.service-icon {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 16rpx;
-  background: rgba(196, 115, 126, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.service-icon-text {
-  font-size: 22rpx;
-  font-weight: 700;
-  color: #8e4553;
-}
-
-.service-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2rpx;
-  overflow: hidden;
-}
-
-.service-title {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: #2b2226;
-}
-
-.service-sub {
-  font-size: 22rpx;
-  color: #6d5c5e;
-}
-
 .logo-image {
   width: 200rpx;
   height: 80rpx;
@@ -779,8 +696,49 @@ function goToService() {
   }
 }
 
+.recommend-cover-wrap {
+  position: relative;
+}
+
 .recommend-cover {
   height: 240rpx;
+}
+
+/* 推荐理由行:reason 缺失回落 short_description,最多两行截断 */
+.recommend-reason {
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #9a8f92;
+  line-height: 1.4;
+  display: -webkit-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* 理由命中变体:玫瑰色细字 + ◦ 前缀(理由优先替换,缺失回落灰色卖点行) */
+.recommend-reason--why {
+  color: #a44e5a;
+}
+
+.recommend-price-row {
+  margin-top: 6rpx;
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+}
+
+.recommend-price {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #8e4553;
+}
+
+.recommend-price-original {
+  font-size: 20rpx;
+  color: #c4b3ab;
+  text-decoration: line-through;
 }
 
 .recommend-name {

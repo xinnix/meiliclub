@@ -2,7 +2,7 @@
 import type { ServiceReminder } from '@/api/serviceDesk'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
-import { serviceDeskApi } from '@/api/serviceDesk'
+import { REMINDER_TYPE_TEXT, serviceDeskApi } from '@/api/serviceDesk'
 
 definePage({
   style: {
@@ -124,6 +124,7 @@ function formatTime(dateStr?: string) {
           <view class="item-top">
             <view class="item-head">
               <view v-if="!item.readAt" class="dot" />
+              <text class="item-tag">{{ REMINDER_TYPE_TEXT[item.type] }}</text>
               <text class="item-title">{{ item.title }}</text>
             </view>
             <text class="item-time">{{ formatTime(item.occurredAt) }}</text>
@@ -179,6 +180,18 @@ function formatTime(dateStr?: string) {
   font-size: 32rpx;
   font-weight: 600;
   color: #3d2b28;
+}
+/* 类型标签：与首页 Remo 卡同款（物流/回购/顾问） */
+.item-tag {
+  flex-shrink: 0;
+  margin-right: 10rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+  background: rgba(196, 115, 126, 0.12);
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #8e4553;
+  line-height: 1.6;
 }
 .item-time {
   font-size: 22rpx;

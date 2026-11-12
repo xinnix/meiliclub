@@ -18,6 +18,11 @@ export interface MallProduct {
   features?: unknown
 }
 
+/** 首页「今日为你选」条目：商品 + 选品理由（reason=null 前端回落 shortDescription） */
+export interface MallRecommendProduct extends MallProduct {
+  reason: { type: string; text: string } | null
+}
+
 export interface MallAddress {
   id: string
   receiver: string
@@ -137,6 +142,8 @@ export function formatPrice(fen: number): string {
 
 export const productApi = {
   listActive: () => http.get<MallProduct[]>(API_ENDPOINTS.productsActive),
+  listRecommendations: () =>
+    http.get<MallRecommendProduct[]>(API_ENDPOINTS.productsRecommendations),
   getBySlug: (slug: string) => http.get<MallProduct>(API_ENDPOINTS.productDetail(slug)),
 }
 

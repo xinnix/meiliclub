@@ -45,9 +45,34 @@ export interface ServiceReminder {
   metadata?: Record<string, unknown>
 }
 
+/** 开屏建议 chip（服务端拼装：chat=带初始问题进对话页自动发送，path=直达页面） */
+export interface DeskChip {
+  id: string
+  label: string
+  action: { type: 'chat'; q: string } | { type: 'path'; url: string }
+}
+
+/** 开屏问候语（服务端模板拼装真实快照；cycle* 字段备展示，前端不做计算） */
+export interface DeskGreeting {
+  text: string
+  cycleDay?: number
+  cycleTotal?: number
+  productName?: string
+}
+
 export interface ServiceSummary {
   unreadCount: number
+  greeting: DeskGreeting | null
+  chips: DeskChip[]
   reminders: ServiceReminder[]
+}
+
+/** 提醒类型 → C 端短标签（首页 Remo 卡与服务动态页共用） */
+export const REMINDER_TYPE_TEXT: Record<ServiceReminder['type'], string> = {
+  LOGISTICS_SHIPPED: '物流',
+  LOGISTICS_DELIVERED: '物流',
+  REPURCHASE_WINDOW: '回购',
+  ADVISOR_ACTION: '顾问',
 }
 
 export const CONTACT_WINDOW_TEXT: Record<ContactWindow, string> = {
