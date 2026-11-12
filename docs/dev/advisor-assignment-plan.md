@@ -236,6 +236,8 @@ GET  /employees                                      # 保留，语义收窄：�
 2. **unionid 反推**（兜底，本方案新增价值）：加好友回调本来就 fire-and-forget 触发 `oneidMerge.syncExternalContact` → `Contact.unionId` → `User` → 该 User 的 ACTIVE `AdvisorAssignment` → 反写 `Contact.ownerEmployeeId`（仅空写，不踩 admin 改派）。**分配记录让归因不再单靠 state**
 3. **插件回调**（弱信号）：`completemessage` `errcode=0` 返回 `name/headurl`，前端上报 `/employees/advisor/plugin-result` 记审计，仅作对账不作归属依据（name 非稳定键）
 
+**对偶方向：OWNER 固定（2026-11-12 落地）**——上面路 2 的反向补全：客户**已有**企微归属顾问时，小程序分配单固定为该顾问，保证「小程序展示的顾问」与「KF 转人工知会的顾问」（§3.6 L1 OWNER）是同一个人。落点 `AdvisorAssignService.alignContactOwner`（resolve 内、粘性检查前，仅 USER 主体）：`Contact.userId` 直接外键优先 + `unionid` 字符串匹配兜底（OneID 两条归并路都写 userId）→ 命中在职顾问则无单建 `reason=OWNER` 单、有单指向他人则旧单 REPLACED/`endedReason=OWNER_ALIGN` 后新建；不适用（无归属/顾问停用/已指向/冷却窗内被换人或 admin 改派下台）返回 null 走原粘性/负载分配。负载打分自此只兜底无归属客户。**路 2（unionid 反推）本身仍未实现**，Phase C 事项。
+
 ### 3.6 KF 转人工分流——知会模式（2026-10-26 三轮拍板并入）
 
 **问题**（§1.4）：现有 `escalateAndReply` 把一切升级都做成「转接待」——会话切走、AI 停服、话术依赖 msg_code、二维码必 95018。而升级目标若是**专属顾问**（销售），正确动作不是接管会话，而是「告知客户 + 派单给顾问 + AI 继续服务」。
