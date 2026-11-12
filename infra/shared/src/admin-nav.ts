@@ -595,6 +595,14 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         ],
       },
       { resource: 'copilot', label: 'Copilot 报表', actions: [{ action: 'read', label: '查看' }] },
+      {
+        resource: 'serviceScenario',
+        label: '服务场景（提醒文案配置）',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'update', label: '编辑（启停/偏移/模板）' },
+        ],
+      },
       { resource: 'styleTraining', label: '语气风格', actions: CRUD() },
     ],
   },
