@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ServiceDeskModule } from '../service-desk/module';
 import { ProductService } from './services/product.service';
 import { OrderService } from './services/order.service';
+import { RecommendationService } from './services/recommendation.service';
 import { ProductController } from './rest/product.controller';
 import { PointsModule } from '../points/module';
 import { TaskModule } from '../task/module';
@@ -17,7 +18,7 @@ import { CustomerProfileModule } from '../customer-profile/customer-profile.modu
     CustomerProfileModule, // OrderService 支付钩子触发客户画像更新
   ],
   controllers: [ProductController],
-  providers: [ProductService, OrderService],
+  providers: [ProductService, OrderService, RecommendationService],
   exports: [ProductService, OrderService],
 })
 export class ProductModule {}
