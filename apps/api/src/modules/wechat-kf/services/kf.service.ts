@@ -868,7 +868,13 @@ export class WechatKfService implements OnModuleDestroy {
         return;
       }
       if (turn.kind === 'product_card') {
-        await this.replyActions.replyWithProductCard(openKfId, externalUserId, session, route);
+        await this.replyActions.replyWithProductCard(
+          openKfId,
+          externalUserId,
+          session,
+          route,
+          recentMessages as { role: 'user' | 'assistant'; content: string }[],
+        );
         return;
       }
       if (turn.kind === 'escalate') {

@@ -116,6 +116,9 @@ function createService(
     null as any, // contactWayService（未配置人工接待成员，二维码引导内跳过）
     escalationRouter as any,
     orderService as any,
+    {} as any, // llmClient / agentResolver / compliance（产品简介降级链不触发）
+    {} as any,
+    {} as any,
   );
   (replyActions as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   (replyActions as any).resolveCardThumbMediaId = vi.fn().mockResolvedValue('thumb-media-id');
@@ -209,10 +212,14 @@ describe('executeAutoReply 前置意图路由分发', () => {
       pagePath: 'pages/product/detail?slug=cleanser',
     });
 
-    const msg = prisma.conversationMessage.create.mock.calls[0][0].data;
-    expect(msg.type).toBe('MINIPROGRAM');
-    expect(msg.routeIntent).toBe('SALES');
-    expect(msg.recommendedProductId).toBe('cleanser');
+    // 简介先行：TEXT（简介/降级引导语，harness 无 LLM 依赖 → 固定引导语）+ MINIPROGRAM（卡）两条落库
+    const creates = prisma.conversationMessage.create.mock.calls.map((c: any) => c[0].data);
+    expect(creates).toHaveLength(2);
+    expect(creates[0].type).toBe('TEXT');
+    expect(creates[0].content).toBe('看看这款');
+    expect(creates[1].type).toBe('MINIPROGRAM');
+    expect(creates[1].routeIntent).toBe('SALES');
+    expect(creates[1].recommendedProductId).toBe('cleanser');
     const update = prisma.conversationSession.update.mock.calls[0][0].data;
     expect(update.state).toBe('PRODUCT_MATCH');
   });

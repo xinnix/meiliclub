@@ -122,6 +122,9 @@ function createService(
     null as any, // contactWayService
     escalationRouter as any,
     orderService as any,
+    {} as any, // llmClient / agentResolver / compliance（产品简介降级链不触发）
+    {} as any,
+    {} as any,
   );
   (replyActions as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
 

@@ -122,6 +122,9 @@ function createService(
     null as any,
     escalationRouter as any,
     { createOrder: vi.fn() } as any,
+    {} as any, // llmClient（产品简介：resolve 缺失走 try/catch 降级固定引导语）
+    {} as any, // agentResolver
+    {} as any, // compliance
   );
   (replyActions as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   (replyActions as any).resolveCardThumbMediaId = vi.fn().mockResolvedValue('thumb-media-id');

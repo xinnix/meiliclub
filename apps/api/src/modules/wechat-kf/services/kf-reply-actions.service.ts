@@ -11,6 +11,9 @@ import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WechatKfApiService } from './kf-api.service';
 import { KfIntentResult } from './kf-intent.service';
 import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
+import { KfComplianceService } from './kf-compliance.service';
+import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
 import {
   EscalationHandoffContext,
   EscalationTarget,
@@ -36,6 +39,9 @@ export class KfReplyActionsService {
     private readonly contactWayService: ContactWayService,
     private readonly escalationRouter: KfEscalationRouterService,
     private readonly orderService: OrderService,
+    private readonly llmClient: LlmClientService,
+    private readonly agentResolver: AgentResolverService,
+    private readonly compliance: KfComplianceService,
   ) {}
 
   /**
@@ -465,19 +471,40 @@ export class KfReplyActionsService {
   }
 
   /**
-   * 购买意向：先发固定引导语、后发小程序产品卡（商品详情页）。
-   * 卡片发送失败仅记日志——引导语已送达，微信 send 故障时再调 LLM 兜底同样发不出。
+   * 购买意向：先发一条产品简介（LLM 结合产品事实与对话语境生成；失败/合规不过
+   * 降级平台参数 KF_PRODUCT_CARD_GUIDE 固定引导语）、后发小程序产品卡（商品详情页）。
+   * 简介与卡片两条消息独立落库；卡片发送失败仅记日志——简介已送达，微信 send 故障时
+   * 再调 LLM 兜底同样发不出。
    */
   async replyWithProductCard(
     openKfId: string,
     externalUserId: string,
     session: { id: string },
     route: KfIntentResult,
+    recentMessages?: { role: 'user' | 'assistant'; content: string }[],
   ): Promise<void> {
     const product = route.product!;
+    // 简介先行（draftProductIntro 任何失败返回 null，永不阻断发卡链路）
     const guide =
-      this.settings.get('KF_PRODUCT_CARD_GUIDE') ?? '为您找到了匹配的商品，点击卡片即可查看详情～';
+      (await this.draftProductIntro(product, recentMessages)) ??
+      this.settings.get('KF_PRODUCT_CARD_GUIDE') ??
+      '为您找到了匹配的商品，点击卡片即可查看详情～';
     await this.kfApiService.sendText(openKfId, externalUserId, guide);
+    // 简介文本独立落库（客户实际收到 文本+卡 两条；hasSentProductCard 哨兵只认 MINIPROGRAM，不受影响）
+    await this.prisma.conversationMessage.create({
+      data: {
+        sessionId: session.id,
+        role: 'assistant',
+        type: 'TEXT',
+        origin: 'SERVICER',
+        content: guide,
+        openKfId,
+        externalUserId,
+        sendTime: new Date(),
+        routeIntent: 'SALES',
+        aiConfidence: route.confidence,
+      },
+    });
 
     const appid = this.settings.get('MINIAPP_APPID') ?? '';
     const pagePath = `pages/product/detail?slug=${product.slug}`;
@@ -521,6 +548,65 @@ export class KfReplyActionsService {
       data: { state: 'PRODUCT_MATCH', lastActiveAt: new Date() },
     });
     this.logger.log(`产品卡已发送: slug=${product.slug}, to=${externalUserId}`);
+  }
+
+  /**
+   * 产品简介文案（LLM 生成）：复用 kf_reception 场景 LLM 配置，结合产品事实与最近对话
+   * 写 1~3 句推荐语；合规校验（绝对化用语黑名单）不过视为失败。任何一步失败/未配置
+   * 返回 null，调用方降级固定引导语——简介挂掉绝不阻断发卡。
+   */
+  private async draftProductIntro(
+    product: { name: string; slug: string },
+    recentMessages?: { role: 'user' | 'assistant'; content: string }[],
+  ): Promise<string | null> {
+    try {
+      const resolved = await this.agentResolver.resolve('kf_reception');
+      if (!resolved.apiUrl || !resolved.apiKey) return null;
+
+      const detail = await this.prisma.product.findUnique({
+        where: { slug: product.slug },
+        select: {
+          name: true,
+          category: true,
+          shortDescription: true,
+          description: true,
+          features: true,
+          priceFen: true,
+          billingCycle: true,
+          trialDays: true,
+        },
+      });
+      if (!detail) return null;
+
+      const intro = await this.llmClient.chat({
+        systemPrompt: PRODUCT_INTRO_SYSTEM_PROMPT,
+        userContent: buildIntroUserContent(detail, recentMessages),
+        temperature: resolved.temperature ?? 0.7,
+        maxTokens: 256,
+        timeoutMs: 10_000,
+        apiUrl: resolved.apiUrl,
+        apiKey: resolved.apiKey,
+        thinkingParam: resolved.thinkingParam,
+        trace: {
+          sceneKey: 'kf_reception',
+          refType: 'kf_product_intro',
+          refId: product.slug,
+          llmConfigId: resolved.llmConfigId,
+        },
+      });
+
+      const text = intro.trim();
+      if (!text) return null;
+      if (!this.compliance.check(text).ok) {
+        this.logger.warn(`产品简介命中合规拦截，降级固定引导语: slug=${product.slug}`);
+        return null;
+      }
+      // 保险截断（LLM 失控长输出；正常 1~3 句远小于此）
+      return text.length > 600 ? text.slice(0, 600) : text;
+    } catch (err: any) {
+      this.logger.warn(`产品简介生成失败，降级固定引导语: slug=${product.slug}, ${err?.message}`);
+      return null;
+    }
   }
 
   /**
@@ -735,4 +821,75 @@ export class KfReplyActionsService {
       return null;
     }
   }
+}
+
+// ─── 产品简介 prompt 与纯函数（单测锚点）──────────────────────────
+
+const PRODUCT_INTRO_SYSTEM_PROMPT = [
+  '你是商家客服，即将给顾客发送一个商品小程序卡片，请先写一条卡片前的产品推荐语（1~3 句）。',
+  '要求：',
+  '- 只使用给定产品事实，严禁编造功效、价格、优惠或承诺',
+  '- 结合最近对话贴合顾客诉求，语气自然亲切，不生硬',
+  '- 结尾自然引导顾客查看即将发送的商品卡片',
+  '- 不使用绝对化用语（如「第一」「最」「国家级」），不做医疗功效宣称',
+  '- 直接输出推荐语文本，不要任何解释、引号或前后缀',
+].join('\n');
+
+/** 简介出参形状（draftProductIntro 的 findUnique select 推断类型的结构子集，便于单测构造） */
+interface ProductIntroFact {
+  name: string;
+  category: string | null;
+  shortDescription: string | null;
+  description: string | null;
+  features: unknown;
+  priceFen: number;
+  billingCycle: string;
+  trialDays: number | null;
+}
+
+/** 产品事实 + 最近对话 → 简介生成 userContent（对话只取末 6 条、每条截 200 字，控 token） */
+function buildIntroUserContent(
+  detail: ProductIntroFact,
+  recentMessages?: { role: 'user' | 'assistant'; content: string }[],
+): string {
+  const features = readFeatures(detail.features);
+  const facts = [
+    `- 名称：${detail.name}`,
+    detail.category ? `- 类目：${detail.category}` : null,
+    detail.shortDescription ? `- 简介：${detail.shortDescription}` : null,
+    features.length ? `- 卖点：${features.join('、')}` : null,
+    detail.description ? `- 详情：${detail.description.slice(0, 300)}` : null,
+    `- 价格：${formatProductPrice(detail)}`,
+  ].filter((l): l is string => l != null);
+
+  const history =
+    recentMessages
+      ?.slice(-6)
+      .map((m) => `${m.role === 'user' ? '顾客' : '客服'}：${m.content.slice(0, 200)}`) ?? [];
+
+  return [
+    '## 产品事实（唯一信息来源，严禁编造）',
+    ...facts,
+    '',
+    '## 最近对话（用于贴合语气，不要复述）',
+    ...(history.length ? history : ['（无）']),
+  ].join('\n');
+}
+
+/** 价格行：分转元去尾零；月/年订阅带周期后缀；试用天数非零附加 */
+function formatProductPrice(
+  detail: Pick<ProductIntroFact, 'priceFen' | 'billingCycle' | 'trialDays'>,
+): string {
+  const yuan = (detail.priceFen / 100).toFixed(2).replace(/\.00$/, '');
+  const cycleSuffix =
+    detail.billingCycle === 'MONTHLY' ? '/月' : detail.billingCycle === 'YEARLY' ? '/年' : '';
+  let s = `¥${yuan}${cycleSuffix}`;
+  if (detail.trialDays && detail.trialDays > 0) s += `，支持 ${detail.trialDays} 天试用`;
+  return s;
+}
+
+/** features JsonValue 安全读 string[]（非字符串数组/脏元素静默丢弃） */
+function readFeatures(features: unknown): string[] {
+  if (!Array.isArray(features)) return [];
+  return features.filter((f): f is string => typeof f === 'string' && !!f.trim());
 }

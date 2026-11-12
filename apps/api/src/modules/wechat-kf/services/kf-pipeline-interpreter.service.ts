@@ -238,6 +238,7 @@ export class KfPipelineInterpreter {
           ctx.externalUserId,
           ctx.session,
           ctx.route,
+          ctx.recentMessages,
         );
         ctx.shortCircuit = true;
         return;

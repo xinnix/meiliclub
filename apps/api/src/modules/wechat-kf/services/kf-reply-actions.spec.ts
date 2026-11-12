@@ -12,28 +12,69 @@ import { KfReplyActionsService } from './kf-reply-actions.service';
 function makeService(overrides?: {
   settings?: Record<string, string>;
   redisGet?: (key: string) => Promise<string | null>;
+  llmReply?: string | Error;
+  agentResolved?: Record<string, unknown> | null;
+  productDetail?: Record<string, unknown> | null;
+  compliant?: boolean;
 }) {
-  const settingsGet = (key: string) => overrides?.settings?.[key] ?? '';
+  const settingsGet = (key: string) => overrides?.settings?.[key];
   const settings = { get: vi.fn(settingsGet) } as any;
   const redisService = {
     get: vi.fn(overrides?.redisGet ?? (async () => null)),
     set: vi.fn(async () => undefined),
   } as any;
   const kfApiService = {
+    sendText: vi.fn(async () => undefined),
     sendMiniProgram: vi.fn(async () => undefined),
     uploadCardCover: vi.fn(async () => 'media-default'),
     uploadCardCoverBuffer: vi.fn(async () => 'media-remote'),
   } as any;
+  const llmClient = {
+    chat: vi.fn(async () => {
+      if (overrides?.llmReply instanceof Error) throw overrides.llmReply;
+      return overrides?.llmReply ?? '好的回复文本';
+    }),
+  } as any;
+  const agentResolver = {
+    resolve: vi.fn(async () => overrides?.agentResolved ?? null),
+  } as any;
+  const compliance = {
+    check: vi.fn(() =>
+      overrides?.compliant === false
+        ? { ok: false as const, words: ['第一'] }
+        : { ok: true as const },
+    ),
+  } as any;
+  const prisma = {
+    product: { findUnique: vi.fn(async () => overrides?.productDetail ?? null) },
+    conversationMessage: {
+      findFirst: vi.fn(async () => null),
+      create: vi.fn(async () => undefined),
+    },
+    conversationSession: { update: vi.fn(async () => undefined) },
+  } as any;
   const service = new KfReplyActionsService(
     kfApiService,
     settings,
-    {} as any,
+    prisma,
     redisService,
     {} as any,
     {} as any,
     {} as any,
+    llmClient,
+    agentResolver,
+    compliance,
   );
-  return { service, settings, redisService, kfApiService };
+  return {
+    service,
+    settings,
+    redisService,
+    kfApiService,
+    llmClient,
+    agentResolver,
+    compliance,
+    prisma,
+  };
 }
 
 const HITS = [
@@ -231,6 +272,9 @@ function makeEscalationHarness(wording = '', settingsMap: Record<string, string>
     {} as any,
     {} as any,
     escalationRouter,
+    {} as any,
+    {} as any,
+    {} as any,
     {} as any,
   );
   // 二维码引导与主链路无关，隔离掉（其自身行为由 kf.route-dispatch.spec.ts 覆盖）
@@ -478,5 +522,125 @@ describe('KfReplyActionsService.escalateAndReply 升级服务', () => {
     expect(h.kfApiService.sendMsgOnEvent).toHaveBeenCalledWith('CODE', '已为您转人工');
     expect(h.prisma.conversationSession.update).toHaveBeenCalled();
     expect(h.prisma.contact.update).toHaveBeenCalled();
+  });
+});
+
+/**
+ * replyWithProductCard 简介先行：发卡前先推一条 LLM 生成的产品简介（结合产品事实与
+ * 对话语境），失败（LLM 未配置/异常/商品缺失）/合规拦截降级 KF_PRODUCT_CARD_GUIDE
+ * 固定引导语——简介挂掉绝不阻断发卡链路。简介与卡片两条消息独立落库。
+ */
+describe('KfReplyActionsService.replyWithProductCard 简介先行', () => {
+  const AGENT = {
+    apiUrl: 'https://llm.example',
+    apiKey: 'sk-x',
+    model: 'test-model',
+    temperature: 0.5,
+    thinkingParam: null,
+    llmConfigId: 'lc1',
+  };
+  const DETAIL = {
+    name: '焕颜精华套组',
+    category: '护肤',
+    shortDescription: '温和焕亮不刺激',
+    description: '含精华液与面霜两件套',
+    features: ['温和焕亮', '屏障修护', 123], // 故意混入脏元素，应被安全丢弃
+    priceFen: 29900,
+    billingCycle: 'ONE_TIME',
+    trialDays: 7,
+  };
+  const ROUTE = {
+    intent: 'SALES',
+    confidence: 0.9,
+    product: { id: 'p1', name: '焕颜精华套组', slug: 'essence-set' },
+  };
+  const SESSION = { id: 's1' };
+
+  it('LLM 简介成功 → 先发简介后发卡，TEXT+MINIPROGRAM 两条落库，状态置 PRODUCT_MATCH', async () => {
+    const intro = '这款焕颜精华套组主打温和焕亮，支持 7 天试用，¥299，点击卡片查看详情～';
+    const { service, kfApiService, llmClient, prisma } = makeService({
+      settings: { MINIAPP_APPID: 'wx-app' },
+      agentResolved: AGENT,
+      productDetail: DETAIL,
+      llmReply: intro,
+    });
+
+    await service.replyWithProductCard('kf1', 'user1', SESSION, ROUTE as any, [
+      { role: 'user', content: '想改善皮肤暗沉' },
+    ]);
+
+    // 简介先行且为 LLM 产物
+    expect(kfApiService.sendText).toHaveBeenCalledWith('kf1', 'user1', intro);
+    expect(kfApiService.sendMiniProgram).toHaveBeenCalled();
+    // LLM 入参带产品事实与对话语境（价格格式化、脏元素丢弃、对话注入）
+    const userContent = llmClient.chat.mock.calls[0][0].userContent as string;
+    expect(userContent).toContain('焕颜精华套组');
+    expect(userContent).toContain('¥299，支持 7 天试用');
+    expect(userContent).toContain('屏障修护');
+    expect(userContent).not.toContain('123');
+    expect(userContent).toContain('想改善皮肤暗沉');
+    // 落库两条：TEXT（简介）+ MINIPROGRAM（卡）
+    const creates = prisma.conversationMessage.create.mock.calls.map((c: any) => c[0].data);
+    expect(creates).toHaveLength(2);
+    expect(creates[0].type).toBe('TEXT');
+    expect(creates[0].content).toBe(intro);
+    expect(creates[1].type).toBe('MINIPROGRAM');
+    // 状态收敛照旧
+    expect(prisma.conversationSession.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ state: 'PRODUCT_MATCH' }),
+      }),
+    );
+  });
+
+  it('LLM 未配置（agentResolved null）→ 降级 KF_PRODUCT_CARD_GUIDE，发卡不阻断', async () => {
+    const { service, kfApiService, llmClient } = makeService({
+      settings: { MINIAPP_APPID: 'wx-app', KF_PRODUCT_CARD_GUIDE: '兜底引导语' },
+    });
+    await service.replyWithProductCard('kf1', 'user1', SESSION, ROUTE as any);
+    expect(llmClient.chat).not.toHaveBeenCalled();
+    expect(kfApiService.sendText).toHaveBeenCalledWith('kf1', 'user1', '兜底引导语');
+    expect(kfApiService.sendMiniProgram).toHaveBeenCalled();
+  });
+
+  it('LLM 异常 → 降级固定引导语（默认话术），发卡照常', async () => {
+    const { service, kfApiService } = makeService({
+      settings: { MINIAPP_APPID: 'wx-app' },
+      agentResolved: AGENT,
+      productDetail: DETAIL,
+      llmReply: new Error('llm down'),
+    });
+    await service.replyWithProductCard('kf1', 'user1', SESSION, ROUTE as any);
+    expect(kfApiService.sendText).toHaveBeenCalledWith(
+      'kf1',
+      'user1',
+      '为您找到了匹配的商品，点击卡片即可查看详情～',
+    );
+    expect(kfApiService.sendMiniProgram).toHaveBeenCalled();
+  });
+
+  it('简介命中合规拦截 → 降级固定引导语，不发出违规文案', async () => {
+    const { service, kfApiService } = makeService({
+      settings: { MINIAPP_APPID: 'wx-app', KF_PRODUCT_CARD_GUIDE: '兜底引导语' },
+      agentResolved: AGENT,
+      productDetail: DETAIL,
+      llmReply: '全网第一的焕颜精华',
+      compliant: false,
+    });
+    await service.replyWithProductCard('kf1', 'user1', SESSION, ROUTE as any);
+    expect(kfApiService.sendText).toHaveBeenCalledWith('kf1', 'user1', '兜底引导语');
+    expect(kfApiService.sendMiniProgram).toHaveBeenCalled();
+  });
+
+  it('商品详情查不到 → 降级固定引导语', async () => {
+    const { service, kfApiService, llmClient } = makeService({
+      settings: { MINIAPP_APPID: 'wx-app', KF_PRODUCT_CARD_GUIDE: '兜底引导语' },
+      agentResolved: AGENT,
+      productDetail: null,
+      llmReply: '不应被采纳',
+    });
+    await service.replyWithProductCard('kf1', 'user1', SESSION, ROUTE as any);
+    expect(llmClient.chat).not.toHaveBeenCalled();
+    expect(kfApiService.sendText).toHaveBeenCalledWith('kf1', 'user1', '兜底引导语');
   });
 });
