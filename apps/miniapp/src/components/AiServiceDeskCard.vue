@@ -128,9 +128,6 @@ function goAssistant() {
           <text class="reminder-body">{{ item.body }}</text>
         </view>
       </view>
-      <view v-if="!loading && (summary?.reminders?.length ?? 0) === 0" class="empty-line"
-        >今天没有待办，有问题随时问我</view
-      >
 
       <!-- 次要入口：全量服务动态（时间线页） -->
       <view v-if="(summary?.reminders?.length ?? 0) > 0" class="feed-link" @tap="emit('openFeed')">
@@ -372,13 +369,6 @@ function goAssistant() {
   text-overflow: ellipsis;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-}
-/* 空态：一行轻文案，垫在主按钮上方 */
-.empty-line {
-  margin-top: 24rpx;
-  font-size: 24rpx;
-  color: #9a8f92;
-  line-height: 1.5;
 }
 /* 次要入口：全量服务动态小字行（右对齐带箭头） */
 .feed-link {
