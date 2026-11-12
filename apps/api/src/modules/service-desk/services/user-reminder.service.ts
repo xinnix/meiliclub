@@ -67,9 +67,7 @@ export class UserReminderService {
   // ─── 派生入口（由 product / task 模块在业务节点调用，全部 best-effort）───────
 
   /** 场景配置行（key 白名单内；查询失败/未 seed 返回 null → 走代码默认，派生永不因配置缺失中断） */
-  private async scenarioRow(
-    key: ServiceScenarioKey,
-  ): Promise<
+  private async scenarioRow(key: ServiceScenarioKey): Promise<
     | (ScenarioTemplates & {
         enabled: boolean;
         offsetDays: number | null;
