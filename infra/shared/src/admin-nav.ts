@@ -129,6 +129,33 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { key: '/points', label: '会员积分', icon: 'GiftOutlined', permission: 'points:read' },
       { key: '/levels', label: '会员等级', icon: 'TeamOutlined', permission: 'level:read' },
       { key: '/gifts', label: '礼品管理', icon: 'GiftOutlined', permission: 'gift:read' },
+    ],
+  },
+  // 营销模块（2026-11-12 从「内容与获客」「会员与积分」拆出，顶层独立成组）：
+  // 策略引擎（F13）+ 群发触达（F11）+ 兑换卡工具，运营视角的一个闭环
+  {
+    key: 'marketing',
+    label: '营销',
+    icon: 'RocketOutlined',
+    pages: [
+      {
+        key: '/marketing-strategies',
+        label: '营销策略',
+        icon: 'ThunderboltOutlined',
+        permission: 'marketingStrategy:read',
+      },
+      {
+        key: '/marketing-runs',
+        label: '营销记录',
+        icon: 'FieldTimeOutlined',
+        permission: 'marketingRun:read',
+      },
+      {
+        key: '/campaigns',
+        label: '计划群发',
+        icon: 'NotificationOutlined',
+        permission: 'campaign:read',
+      },
       {
         key: '/coupon-templates',
         label: '兑换卡',
@@ -144,7 +171,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     ],
   },
   {
-    key: 'marketing',
+    key: 'content',
     label: '内容与获客',
     icon: 'FileTextOutlined',
     pages: [
@@ -172,25 +199,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         icon: 'EditOutlined',
         permission: 'moment:read',
       },
-      {
-        key: '/campaigns',
-        label: '计划群发',
-        icon: 'NotificationOutlined',
-        permission: 'campaign:read',
-      },
       { key: '/articles', label: '资讯管理', icon: 'FileTextOutlined', permission: 'article:read' },
-      {
-        key: '/marketing-strategies',
-        label: '营销策略',
-        icon: 'ThunderboltOutlined',
-        permission: 'marketingStrategy:read',
-      },
-      {
-        key: '/marketing-runs',
-        label: '营销记录',
-        icon: 'FieldTimeOutlined',
-        permission: 'marketingRun:read',
-      },
       {
         key: '/live-codes',
         label: '活码管理',
@@ -539,11 +548,24 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       { resource: 'level', label: '会员等级', actions: CRUD() },
       { resource: 'gift', label: '礼品', actions: CRUD() },
-      { resource: 'coupon', label: '兑换卡', actions: CRUD() },
     ],
   },
   {
     key: 'marketing',
+    label: '营销',
+    resources: [
+      { resource: 'marketingStrategy', label: '营销策略', actions: CRUD() },
+      {
+        resource: 'marketingRun',
+        label: '营销记录',
+        actions: [{ action: 'read', label: '查看' }],
+      },
+      { resource: 'campaign', label: '计划群发', actions: CRUD() },
+      { resource: 'coupon', label: '兑换卡 / 发卡记录', actions: CRUD() },
+    ],
+  },
+  {
+    key: 'content',
     label: '内容与获客',
     resources: [
       {
@@ -558,13 +580,6 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         ],
       },
       { resource: 'moment', label: '朋友圈内容', actions: CRUD() },
-      { resource: 'campaign', label: '计划群发', actions: CRUD() },
-      { resource: 'marketingStrategy', label: '营销策略', actions: CRUD() },
-      {
-        resource: 'marketingRun',
-        label: '营销记录',
-        actions: [{ action: 'read', label: '查看' }],
-      },
       { resource: 'article', label: '资讯', actions: CRUD() },
       { resource: 'livecode', label: '活码', actions: CRUD() },
       {

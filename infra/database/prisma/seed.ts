@@ -620,7 +620,7 @@ async function main() {
         },
       }),
     ),
-    // Campaign CRUD（F11 计划性群发，页面挂「内容与获客」菜单组）
+    // Campaign CRUD（F11 计划性群发，页面挂「营销」菜单组）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
         where: { resource_action: { resource: 'campaign', action } },
@@ -637,7 +637,7 @@ async function main() {
         },
       }),
     ),
-    // MarketingStrategy CRUD（F13 营销策略引擎，页面挂「内容与获客」菜单组）
+    // MarketingStrategy CRUD（F13 营销策略引擎，页面挂「营销」菜单组）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
         where: { resource_action: { resource: 'marketingStrategy', action } },
