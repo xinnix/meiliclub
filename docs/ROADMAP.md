@@ -1,6 +1,6 @@
 # 如故 Remo（repo: weSale）转型计划与进度
 
-> 最后更新：2026-11-10。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
+> 最后更新：2026-11-12。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
 
 ## 一、产品定位（转型后）
 
@@ -321,6 +321,18 @@ mvp.md 定义了 MVP 的五步骤闭环与北极星指标。现状对照（✅ �
 | 前端         | 理由行**最多两行**（line-clamp 2，用户拍板；服务端防御截断 TEXT_MAX=40，真实 favorites ≤30 字永不触发）；`MallRecommendProduct` 类型 + `listRecommendations`                                                                                                                                                                                                                                                                                                                                                                      | `pages/index.vue`                                                         |
 | 口径细节     | cycleDays 优先级链轻量复刻（自填→平台参数→35，参数 0=关闭复购信号与 reminder 同口径；**不复刻「题禁用不采信旧答案」守卫**——软信号自觉决策）；HOT 已知缺口：存量无明细老单（Order.productId 直挂）不计入聚合，排序用途可接受；季节理由挂账 P2（商品侧无季节字段不编造）；理由文案进 SERVICE_SCENARIO 可配模板挂账 P2                                                                                                                                                                                                               | `recommendation.service.ts`                                               |
 | 验证         | vitest **76/76**（六模板文案/无 undefined/防御截断 + matchKeyword/taboo 排除/优先级/窗口内外/FEATURED 前 3/take + 匿名降级/关闸降级/聚合失败静默/profile 失败降级/payload 安全读取/参数 0 关闭/存量回落）；api 裸 tsc 绿、vue-tsc 存量 3 错无新增；REST E2E 全信号实证（匿名=通用池；u1 铸 token 后 PREFERENCE/VIEWED/REPURCHASE 依次命中重排、关闸回落、HOT 匿名可见）；H5 截图三态（匿名/登录个性化/手机宽度两行，`screenshots/recommend-*.png`）；商城 tab `listActive` 回归不受影响                                           | `screenshots/`                                                            |
+
+### ✅ admin 顶层「营销」组拆分（2026-11-12，用户命题「把营销模块拆出来，主要包括营销策略、优惠券等，单独在顶层设置一个营销模块」）
+
+admin 信息架构调整，零 schema 变更、零 DB 迁移、页面路由与权限字符串全不变（用户无感，仅菜单分组变化）。拆分范围经用户拍板：**四页 + 计划群发**。
+
+| 任务       | 内容                                                                                                                                                                                                                                                                                                                                                | 关键产物                                                   |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 菜单 IA    | 新顶层组「营销」（RocketOutlined）收五页：营销策略 / 营销记录（原「内容与获客」）+ 计划群发（原「内容与获客」）+ 兑换卡 / 发卡记录（原「会员与积分」）；「会员与积分」缩编为积分/等级/礼品三页；「内容与获客」缩编为素材库/内容任务/风格模板/朋友圈内容/资讯/活码/增长物料七页；原组 key `marketing` 由新组接管，旧组改 key `content`（label 不变） | `infra/shared/src/admin-nav.ts`                            |
+| 权限树     | GRANT_GROUPS 同步重排：`marketingStrategy`/`marketingRun`/`campaign` 自原组迁入新组，`coupon` 自「会员与积分」迁入新组（label 改「兑换卡 / 发卡记录」对齐双页面惯例）。权限字符串零变更，Permission 表无 group 字段 → **无 DB 迁移**，角色页勾选树自动随动                                                                                          | `infra/shared/src/admin-nav.ts`                            |
+| 消费点核查 | AdminNavConsistencyService（只比对 resource:action）/ PermissionCheckboxGroup（渲染 GRANT_GROUPS）/ rbac-migrate-nav（旧 menu:\* 映射与组 key 无关）/ aibot.constants（注释引用）逐一确认零影响；seed.ts 两条「页面挂『内容与获客』」过期注释修正为「营销」                                                                                         | `infra/database/prisma/seed.ts`                            |
+| 验证       | shared build + admin-nav 双 spec 26/26 绿；admin `tsc -p tsconfig.app.json` 绿；api 裸 tsc 绿；浏览器实测：侧边栏新组渲染 + 角色页勾选树分组正确 + 营销五页进出正常（截图 `screenshots/admin-marketing-group-*.png`）                                                                                                                               | `screenshots/`                                             |
+| 文档       | PRD F13 组归属 + feature-overview §4 模块表同步；IA 设计文档（admin-menu-ia\*.md，10-25 带日期历史记录）按台账惯例不改写                                                                                                                                                                                                                            | `docs/product/prd.md` / `docs/product/feature-overview.md` |
 
 ### ✅ 首页「Remo 先开口」+ 推荐处方化（2026-11-11，AI 构想稿借鉴：服务台气质从首页长出来）
 

@@ -419,7 +419,7 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 **关键行为**：
 
-- **策略配置**：`MarketingStrategy`（name/triggerEventType 须在 EVENT_CATALOG/subjectType 按动作绑定——积分属小程序 User、券属企微 Contact 不可交叉/decisionMode/action 判别联合/frequencyCap 频控/status）；admin「内容与获客」组两页（营销策略 CRUD + 营销记录只读审计，含决策理由展开）
+- **策略配置**：`MarketingStrategy`（name/triggerEventType 须在 EVENT_CATALOG/subjectType 按动作绑定——积分属小程序 User、券属企微 Contact 不可交叉/decisionMode/action 判别联合/frequencyCap 频控/status）；admin「营销」组两页（营销策略 CRUD + 营销记录只读审计，含决策理由展开；2026-11-12 起「营销」升为顶层独立组）
 - **引擎**：`MarketingEngineService` 监听 `EVENT_RECEIVED`（补扫兜底重启丢事件），门控 `MARKETING_ENGINE_ENABLED`（缺省关，零行为）；run 行 `@@unique([strategyId, eventId])` 幂等（实时广播+补扫双投递/多实例竞态）；频控窗口计数（拦截只记日志不建行）；监听器整体吞异常绝不炸回注册主链路
 - **AI 决策**：sceneKey `marketing_decision`（chatJson + zod 校验-修复循环 ≤3 次，`customer_segment` 范式）；轻量主体上下文（Contact/User 基础档案 + 最近 8 条事件）；产出 `{shouldGrant, reason, suggestedMessage?, skipReason}`——reason 即侧边栏 why 文案；**fail-closed 三落点**（场景未启用/LLM 缺失/校验 3 次失败）→ 一律 `SKIPPED` 不发放；LLM 用量按场景归因（LlmCallLog）
 - **建议闭环**：侧边栏 `GET /recommendations` 把 SUGGESTED 建议置顶 merge 进券行（`isAiSuggestion` + AI 理由）；`POST /coupons/issue` 携 `runId` → 发卡成功回写 `CONFIRMED(grantRef=couponId, handledBy=销售)`；新增 `POST /marketing/runs/:id/dismiss`；每小时 cron 清扫超时（7 天）→ EXPIRED
