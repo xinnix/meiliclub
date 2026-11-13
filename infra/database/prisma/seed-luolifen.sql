@@ -7,7 +7,7 @@
 --   与 seed-mock.sh（老刘世界观）互斥使用：本文件先清空全部 mock_* 数据再灌入，
 --   跑回 ./scripts/seed-mock.sh 即可恢复老刘版。
 -- 人设：罗丽芬院线护肤（葛林若 / 圣迪妮尔 / 黛昂丝产品线），主理人顾问 Lily。
---   主线客户：王艳（KF/企微「王艳」= 小程序「林晓雅」，OneID 同一人）。
+--   主线客户：王艳（KF/企微「王艳」= 小程序「yanyan」，OneID 同一人）。
 --   话术口径延续：先判断后推荐、最小必要、允许不成交、红旗就医。
 -- 幂等：固定主键 + ON CONFLICT，可重复执行。
 -- 依赖：seed-base.sql（管理员）之后独立执行，无其它依赖。
@@ -255,7 +255,7 @@ ON CONFLICT (id) DO NOTHING;
 -- ─── 小程序用户 User（微信静默注册形态）──────────────────────
 INSERT INTO users (id, username, openid, nickname, avatar, phone, "passwordHash",
                    "isActive", "createdAt", "updatedAt") VALUES
-  ('mock_user_0001', 'wx_woMockWxUser001', 'woMockWxUser001', '林晓雅', NULL, '13800000001', '',
+  ('mock_user_0001', 'wx_woMockWxUser001', 'woMockWxUser001', 'yanyan', NULL, '13800000001', '',
    true, now() - interval '30 days', now() - interval '30 days'),
   ('mock_user_0002', 'wx_woMockWxUser002', 'woMockWxUser002', 'Momo', NULL, '13800000002', '',
    true, now() - interval '18 days', now() - interval '18 days'),
@@ -268,8 +268,8 @@ ON CONFLICT (id) DO NOTHING;
 -- ─── 收货地址 Address ────────────────────────────────────────
 INSERT INTO addresses (id, user_id, receiver, phone, province, city, district, detail,
                        is_default, created_at, updated_at, "deletedAt") VALUES
-  ('mock_addr_0001', 'mock_user_0001', '林晓雅', '13800000001', '广东省', '深圳市', '南山区', '科技园南路 88 号 A 座 1201', true,  now() - interval '30 days', now() - interval '30 days', NULL),
-  ('mock_addr_0002', 'mock_user_0001', '林晓雅（公司）', '13800000001', '广东省', '深圳市', '南山区', '深圳湾科技生态园 9 栋 502', false, now() - interval '29 days', now() - interval '29 days', NULL),
+  ('mock_addr_0001', 'mock_user_0001', '王艳', '13800000001', '广东省', '深圳市', '南山区', '科技园南路 88 号 A 座 1201', true,  now() - interval '30 days', now() - interval '30 days', NULL),
+  ('mock_addr_0002', 'mock_user_0001', '王艳（公司）', '13800000001', '广东省', '深圳市', '南山区', '深圳湾科技生态园 9 栋 502', false, now() - interval '29 days', now() - interval '29 days', NULL),
   ('mock_addr_0003', 'mock_user_0002', 'Momo', '13800000002', '浙江省', '杭州市', '西湖区', '文三路 199 号创业大厦 803', true,  now() - interval '18 days', now() - interval '18 days', NULL),
   ('mock_addr_0004', 'mock_user_0003', '阿真', '13800000003', '北京市', '北京市', '朝阳区', '望京 SOHO T3 2105', true,  now() - interval '10 days', now() - interval '10 days', NULL)
 ON CONFLICT (id) DO NOTHING;
@@ -322,7 +322,7 @@ INSERT INTO orders (id, order_no, source, user_id, product_id, quantity,
 -- 王艳主线：30 天前抖音回流首单（出水芙蓉霜，已发货完成）
   ('mock_order_0003', 'WS20261012MA0003', 'MINIAPP', 'mock_user_0001', 'mock_prod_0004', 1,
    49800, 49800, 'COMPLETED',
-   '{"receiver":"林晓雅","phone":"13800000001","province":"广东省","city":"深圳市","district":"南山区","detail":"科技园南路 88 号 A 座 1201"}'::jsonb,
+   '{"receiver":"王艳","phone":"13800000001","province":"广东省","city":"深圳市","district":"南山区","detail":"科技园南路 88 号 A 座 1201"}'::jsonb,
    now() - interval '30 days', 'mock_tx_minapp_0003', now() - interval '29 days' + interval '2 hours',
    now() - interval '30 days' - interval '8 minutes', now() - interval '28 days')
 ON CONFLICT (id) DO NOTHING;
@@ -415,14 +415,14 @@ INSERT INTO orders (id, order_no, source, user_id, product_id, quantity,
    now() - interval '9 days' - interval '10 minutes', now() - interval '9 days')
 ON CONFLICT (id) DO NOTHING;
 
--- POINTS_REDEEM ×1（林晓雅积分兑换洗漱包，王艳主线：1 天前）
+-- POINTS_REDEEM ×1（yanyan 积分兑换洗漱包，王艳主线：1 天前）
 INSERT INTO orders (id, order_no, source, user_id, gift_id, quantity,
                     unit_price_fen, total_amount_fen, points_cost, status,
                     "addressSnapshot", paid_at, metadata,
                     created_at, updated_at) VALUES
   ('mock_order_0013', 'WS20261110PR0001', 'POINTS_REDEEM', 'mock_user_0001', 'mock_gift_0002', 1,
    0, 0, 149, 'PAID',
-   '{"receiver":"林晓雅","phone":"13800000001","province":"广东省","city":"深圳市","district":"南山区","detail":"科技园南路 88 号 A 座 1201"}'::jsonb,
+   '{"receiver":"王艳","phone":"13800000001","province":"广东省","city":"深圳市","district":"南山区","detail":"科技园南路 88 号 A 座 1201"}'::jsonb,
    now() - interval '1 days', '{"mock":true}'::jsonb,
    now() - interval '1 days' - interval '5 minutes', now() - interval '1 days')
 ON CONFLICT (id) DO NOTHING;
@@ -448,7 +448,7 @@ UPDATE users SET points_balance = 2153, total_paid_fen = 205300, "updatedAt" = n
 UPDATE users SET points_balance = 100,  total_paid_fen = 0,      "updatedAt" = now() WHERE id = 'mock_user_0003';
 UPDATE users SET points_balance = 100,  total_paid_fen = 0,      "updatedAt" = now() WHERE id = 'mock_user_0004';
 
--- ─── OneID 打通：王艳（KF/企微 Contact）与小程序用户林晓雅归并为同一人 ───
+-- ─── OneID 打通：王艳（KF/企微 Contact）与小程序用户 yanyan 归并为同一人 ───
 UPDATE contacts SET user_id = 'mock_user_0001', updated_at = now()
 WHERE id = 'mock_contact_0001';
 
@@ -556,7 +556,7 @@ SET title = '主理人 · 资深美肤顾问',
     updated_at = now()
 WHERE wecom_userid = 'xiaoming_test';
 
--- ─── 服务台：林晓雅（王艳）服务档案与偏好 ────────────────────
+-- ─── 服务台：yanyan（王艳）服务档案与偏好 ────────────────────
 INSERT INTO user_service_profiles (id, user_id, preferences, onboarded_at,
                                    ai_personalization, contact_window,
                                    created_at, updated_at) VALUES
@@ -645,7 +645,7 @@ INSERT INTO articles (id, title, summary, cover_image, content, category,
    now() - interval '2 days', now() - interval '2 days')
 ON CONFLICT (id) DO NOTHING;
 
--- ─── 林晓雅配登录密码（复用测试账号 bcrypt hash，password123；须在 users INSERT 后执行）──
+-- ─── yanyan 配登录密码（复用测试账号 bcrypt hash，password123；须在 users INSERT 后执行）──
 UPDATE users SET "passwordHash" = (SELECT "passwordHash" FROM users WHERE username = 'user')
 WHERE id = 'mock_user_0001' AND "passwordHash" = '';
 
@@ -736,6 +736,6 @@ ON CONFLICT (id) DO NOTHING;
 
 -- ─── 口径兜底：积分汇率 1 元=1 分（与手册/流水口径一致；REDEEM 与订单同 KEY）───
 UPDATE system_settings SET value = '1' WHERE key = 'POINTS_EARN_RATE_PER_YUAN';
--- 王艳（林晓雅）的专属顾问绑定 Lily（顾问卡叙事一致）
+-- 王艳（yanyan）的专属顾问绑定 Lily（顾问卡叙事一致）
 UPDATE advisor_assignments SET employee_id = 'mock_emp_lily', updated_at = now()
 WHERE subject_id = 'mock_user_0001';
