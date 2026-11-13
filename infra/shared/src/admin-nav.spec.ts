@@ -104,9 +104,16 @@ describe('canSeeNavPage 判定链', () => {
   });
 
   it('数组权限：任一命中即可见（/settings 分域）', () => {
-    const settings = page(['setting:base:read', 'setting:kf:read']);
-    expect(canSeeNavPage(settings, { permissions: ['setting:kf:read'] })).toBe(true);
+    const settings = page(['setting:base:read', 'setting:rules:read']);
+    expect(canSeeNavPage(settings, { permissions: ['setting:rules:read'] })).toBe(true);
     expect(canSeeNavPage(settings, { permissions: ['setting:ai:read'] })).toBe(false);
+  });
+
+  it('kf 配置域独立成页（客服设置），不挂在 /settings 数组上', () => {
+    const kfSettings = ADMIN_NAV_PAGES.find((p) => p.key === '/kf/settings');
+    expect(kfSettings?.permission).toBe('setting:kf:read');
+    expect(canSeeNavPage(kfSettings!, { permissions: ['setting:kf:read'] })).toBe(true);
+    expect(canSeeNavPage(kfSettings!, { permissions: ['setting:ai:read'] })).toBe(false);
   });
 
   it('super_admin 整站放行', () => {

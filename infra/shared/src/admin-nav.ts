@@ -228,6 +228,14 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'kf:read',
       },
       {
+        key: '/kf/settings',
+        label: '客服设置',
+        icon: 'SettingOutlined',
+        // 微信客服整组（接入凭据 + 接待策略）从平台参数迁来的业务设置页；
+        // 权限串沿用 setting:kf 配置域，角色授权与 DB permissions 零迁移
+        permission: 'setting:kf:read',
+      },
+      {
         key: '/copilot-tasks',
         label: '销售任务',
         icon: 'ThunderboltOutlined',
@@ -326,12 +334,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         key: '/settings',
         label: '平台参数',
         icon: 'SettingOutlined',
-        // 五个配置域任一可读即可进入（Tab 级再按域裁剪）
+        // 四个配置域任一可读即可进入（Tab 级再按域裁剪）；
+        // kf 域已整组独立为 /kf/settings（客服与销售 → 客服设置），不在此数组
         permission: [
           'setting:base:read',
           'setting:channel:read',
           'setting:ai:read',
-          'setting:kf:read',
           'setting:rules:read',
         ],
         section: 'ops',
@@ -619,6 +627,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         ],
       },
       { resource: 'styleTraining', label: '语气风格', actions: CRUD() },
+      {
+        resource: 'setting:kf',
+        label: '客服设置（微信客服接入与接待策略）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
     ],
   },
   {
@@ -680,7 +693,6 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         label: '平台参数 · AI（LLM / 向量 / 领域包 / 机器人）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
-      { resource: 'setting:kf', label: '平台参数 · 客服策略', actions: SETTING_DOMAIN_ACTIONS },
       {
         resource: 'setting:rules',
         label: '平台参数 · 业务规则（积分 / 生命周期 / 画像 / 内容 / 群发）',
