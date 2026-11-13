@@ -18,7 +18,7 @@ import {
   OverviewSettingsPage,
   BaseSettingsPage,
   WechatSettingsPage,
-  KfSettingsPage,
+  KfSettingsStandalonePage,
   AiSettingsPage,
   BusinessSettingsPage,
 } from './modules/settings';
@@ -114,6 +114,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/kf/sessions': <SessionListPage />,
   '/kf/queue': <EscalationQueuePage />,
   '/kf/accounts': <KfAccountListPage />,
+  '/kf/settings': <KfSettingsStandalonePage />,
   '/copilot-tasks': <CopilotTaskListPage />,
   '/service-scenarios': <ServiceScenariosPage />,
   '/copilot': <CopilotReportPage />,
@@ -334,7 +335,6 @@ function AppContent() {
               <Route path="overview" element={<OverviewSettingsPage />} />
               <Route path="base" element={<BaseSettingsPage />} />
               <Route path="wechat" element={<WechatSettingsPage />} />
-              <Route path="kf" element={<KfSettingsPage />} />
               <Route path="ai" element={<AiSettingsPage />} />
               <Route path="rules" element={<BusinessSettingsPage />} />
             </Route>
