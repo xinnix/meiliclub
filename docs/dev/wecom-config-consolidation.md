@@ -14,7 +14,7 @@
 | 基建                     | 位置                                                                                   | 说明                                                                                                                                                                  |
 | ------------------------ | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 企微 API 单源封装        | `apps/api/src/modules/wecom/services/wecom-api.service.ts`                             | 30+ 端点;token/ticket Redis 缓存(secret 指纹防串用)                                                                                                                   |
-| 4 把企微 secret 全 DB 化 | `infra/shared/src/settings-catalog.ts`(channel/kf/ai 域)                               | 主应用 `WX_WORK_SECRET`、客户联系 `WX_WORK_SIDEBAR_SECRET`、微信客服 `WX_WORK_KF_SECRET`、智能机器人 `WX_WORK_AIBOT_SECRET`;页面在 `/settings/wechat`、`/settings/kf` |
+| 4 把企微 secret 全 DB 化 | `infra/shared/src/settings-catalog.ts`(channel/kf/ai 域)                               | 主应用 `WX_WORK_SECRET`、客户联系 `WX_WORK_SIDEBAR_SECRET`、微信客服 `WX_WORK_KF_SECRET`、智能机器人 `WX_WORK_AIBOT_SECRET`;页面在 `/settings/wechat`、`/kf/settings` |
 | 回调验签解密             | `wecom-crypto.service.ts` + `/api/wecom/callback/:configId`、`/api/wechat-kf/callback` | 回调 URL 平台参数页一键复制引导                                                                                                                                       |
 | admin 权限双粒度         | `infra/shared/src/admin-nav.ts`(SSOT)+ `setting:<domain>:read\|update`                 | 新增配置页只需在 ADMIN_NAV/GRANT_GROUPS 声明                                                                                                                          |
 | KF 域包装层              | `apps/api/src/modules/wechat-kf/services/kf-api.service.ts`                            | sendText/Link/BusinessCard/MiniProgram、trans、upgrade_service                                                                                                        |
@@ -33,7 +33,7 @@ KF 账号增删改、KF 接待人员增删/上下线、企微原生标签字典 
 
 | 功能                          | 承载                                                                                                             |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 全部企微凭据/回调参数         | 平台参数页 `/settings/wechat`、`/settings/kf`                                                                    |
+| 全部企微凭据/回调参数         | 平台参数页 `/settings/wechat`、客服设置页 `/kf/settings`                                                         |
 | 「联系我」活码增删改查        | `/growth/live-code`(码面不变、改配置即换接待成员)                                                                |
 | 加好友欢迎语、KF 进会话欢迎语 | API 自动下发(`welcome-message.service.ts` / `send_msg_on_event`);**与企微后台原生欢迎语互斥,那边必须关**(见 §五) |
 | 朋友圈发表、计划群发          | `/content`(ContentTask)、`/moment`、`/campaign`(成员客户端确认制)                                                |

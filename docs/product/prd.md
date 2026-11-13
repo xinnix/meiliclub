@@ -161,6 +161,7 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 
 - 消息全量入库（`ConversationMessage`），作为后续 Copilot 上下文与画像数据源
 - AI 回复基于 Persona 配置（`LLM_SYSTEM_PROMPT_OVERRIDE` 已 DB 化，平台参数热生效；**mvp.md 要求的结构化人设**——大 V 称呼/口头禅/具身化欢迎语拼装——见 ROADMAP MVP 缺口任务）
+- **回复长度口径（2026-11-13）**：默认一句话答完（简单确认/单点问题/查询结果），一次问多件事/解释原理/处理异议才展开（上限 3-4 句）；禁客套开场收尾、总结复述、编号罗列，长短随对话有变化。KF 接待骨架、侧边栏话术、商城助手三处生成 prompt 同口径（prompt 层约束，不做硬截断）；运营仍可在「Agent 配置」场景人设叠加覆盖
 - 建单动作：`sendPaymentCard`（source=KF_SESSION）；转人工动作：`escalateToHuman`（带原因）
 - 逼单卡片 = 已 spike 验证的小程序卡片（errcode=0）
 
