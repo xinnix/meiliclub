@@ -161,61 +161,61 @@ INSERT INTO products (id, name, slug, description, short_description, cover_imag
   ('mock_prod_0008', '葛林若 优能洁面乳 110g', 'glingluo-cleanser',
    E'弱酸性氨基酸表活体系，绵密泡沫温和清洁，洗后不紧绷。\n敏感肌可用，全家适用；早晚各一次，温水打泡上脸。',
    '弱酸亲肤 敏感肌可用 不紧绷',
-   'http://localhost:3000/mock/products/lf-p08.jpg', '基础护理', 16800, 19800, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p08.jpg', '基础护理', 16800, 19800, 'ONE_TIME',
    '["氨基酸表活","pH5.5 弱酸","敏感肌可用"]'::jsonb, 'ACTIVE', 1,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0009', '黛昂丝 舒润保湿霜 50g', 'daiangsi-moist-cream',
    E'神经酰胺＋角鲨烷修护体系，足量保湿不粘腻。\n换季泛红、干燥起皮的基础打底首选。',
    '神经酰胺修护 足量保湿 不粘腻',
-   'http://localhost:3000/mock/products/lf-p09.jpg', '基础护理', 19800, 22800, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p09.jpg', '基础护理', 19800, 22800, 'ONE_TIME',
    '["神经酰胺","角鲨烷","换季打底"]'::jsonb, 'ACTIVE', 2,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0010', '葛林若 清透防晒乳 SPF50+ 50g', 'glingluo-sunscreen-spf50',
    E'全波段防护，乳液质地不搓泥不假白。\nLily 反复叮嘱：毛孔和斑点问题，防晒占一半功劳。',
    'SPF50+ PA++++ 不搓泥 清透',
-   'http://localhost:3000/mock/products/lf-p10.jpg', '基础护理', 15800, 18800, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p10.jpg', '基础护理', 15800, 18800, 'ONE_TIME',
    '["SPF50+ PA++++","全波段防护","乳液质地"]'::jsonb, 'ACTIVE', 3,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0001', '圣迪妮尔 芙润安瓶精华 30ml', 'shengdiniel-hydra-ampoule',
    E'院线级安瓶体系，保湿修护打底，改善熬夜后的粗糙暗沉。\n晚上洁面后使用，白天配合防晒；混合偏油肤质适用，质地清爽不粘腻。',
    '院线安瓶 保湿修护 改善暗沉',
-   'http://localhost:3000/mock/products/lf-p01.jpg', '保湿修护', 32800, 35800, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p01.jpg', '保湿修护', 32800, 35800, 'ONE_TIME',
    '["院线安瓶","保湿修护","清爽质地"]'::jsonb, 'ACTIVE', 10,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0002', '葛林若 焕采透亮精华 30ml', 'glingluo-radiance-serum',
    E'提亮焕采线，面向肤色不均、暗黄的匀净诉求。\n晚上使用，白天必须严格配合防晒；色斑问题请先线下面诊，护肤品仅辅助改善。',
    '匀净提亮 焕采透亮 晚间使用',
-   'http://localhost:3000/mock/products/lf-p02.jpg', '提亮焕采', 29800, 32800, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p02.jpg', '提亮焕采', 29800, 32800, 'ONE_TIME',
    '["匀净提亮","晚间护理","清爽型"]'::jsonb, 'ACTIVE', 20,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0003', '圣迪妮尔 润透保湿套组', 'shengdiniel-moist-set',
    E'五代芙修因芙蓉霜 50g ＋ 芙润安瓶精华 30ml ＋ 优能洁面乳 110g。\n温和保湿打底的全套日常方案，哺乳期友好（仍建议先咨询医生）；套组 ¥798 比单买省 96。',
    '芙蓉霜+安瓶+洁面 比单买省 96',
-   'http://localhost:3000/mock/products/lf-p03.jpg', '保湿修护', 79800, 89400, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p03.jpg', '保湿修护', 79800, 89400, 'ONE_TIME',
    '["芙修因芙蓉霜","芙润安瓶精华","优能洁面乳"]'::jsonb, 'ACTIVE', 30,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0004', '葛林若 出水芙蓉霜 50g', 'glingluo-lotus-cream',
    E'罗丽芬明星单品：出水芙蓉系列，补水保湿、改善干燥细纹，适合干性及熟龄肌日常使用。\n与台北医学大学临床合作验证配方（以批次备案为准）；早晚薄涂，首次使用建议小面积试用。',
    '明星单品 补水保湿 干纹改善',
-   'http://localhost:3000/mock/products/lf-p04.jpg', '明星单品', 49800, 56800, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p04.jpg', '明星单品', 49800, 56800, 'ONE_TIME',
    '["出水芙蓉","临床合作验证","明星单品"]'::jsonb, 'ACTIVE', 40,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0005', '圣迪妮尔 院线焕采尊享套组', 'shengdiniel-premium-set',
    E'芙蓉霜打底＋芙润安瓶提拉＋眼周护理，面向熟龄肌的保湿紧致全套。\n礼盒装含手写卡与节庆包装；套组比单买省 181。',
    '院线尊享礼盒 省享 181',
-   'http://localhost:3000/mock/products/lf-p05.jpg', '院线尊享', 89900, 108000, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p05.jpg', '院线尊享', 89900, 108000, 'ONE_TIME',
    '["芙蓉霜","安瓶精华","礼盒装"]'::jsonb, 'ACTIVE', 50,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0006', '黛昂丝 焕颜安瓶面膜 5 片装', 'daiangsi-ampoule-mask',
    E'安瓶精华浸渍面膜，晒后与熬夜后的密集修护。\n两周一次即可，敷后无需洗脸，直接进行后续保湿。',
    '安瓶面膜 密集修护 两周一次',
-   'http://localhost:3000/mock/products/lf-p06.jpg', '安瓶面膜', 22800, 26800, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p06.jpg', '安瓶面膜', 22800, 26800, 'ONE_TIME',
    '["安瓶浸渍","密集修护","5 片装"]'::jsonb, 'ACTIVE', 60,
    now() - interval '40 days', now() - interval '5 days'),
   ('mock_prod_0007', '葛林若 紧致赋弹眼霜 20g（选品中）', 'glingluo-eye-cream',
    'DRAFT 状态样例：Lily 正在选品评估的紧致眼周护理，未上架、商城列表不可见。',
    '选品评估中 暂未上架',
-   'http://localhost:3000/mock/products/lf-p07.jpg', '眼周护理', 29800, NULL, 'ONE_TIME',
+   'http://localhost:3010/mock/products/lf-p07.jpg', '眼周护理', 29800, NULL, 'ONE_TIME',
    '["紧致赋弹","选品评估中"]'::jsonb, 'DRAFT', 99,
    now() - interval '40 days', now() - interval '40 days')
 ON CONFLICT (id) DO UPDATE SET
@@ -230,25 +230,25 @@ ON CONFLICT (id) DO UPDATE SET
 INSERT INTO gifts (id, name, description, cover_image, category,
                    points_price, stock, status, sort, created_at, updated_at) VALUES
   ('mock_gift_0001', '罗丽芬美妆冰锤', '护肤伴侣：敏感期冰敷舒缓、晨间消肿退红；金属冰珠材质，上脸更温和。专场下单赠品同款。',
-   'http://localhost:3000/mock/gifts/gift-1.jpg', '护肤工具', 199, 199, 'ACTIVE', 1,
+   'http://localhost:3010/mock/gifts/gift-1.jpg', '护肤工具', 199, 199, 'ACTIVE', 1,
    now() - interval '30 days', now() - interval '1 days'),
   ('mock_gift_0002', '旅行洗漱包', '护肤品收纳 / 旅行护肤包，大开口好取放，防水内衬。',
-   'http://localhost:3000/mock/gifts/gift-2.jpg', '出行好物', 149, 200, 'ACTIVE', 2,
+   'http://localhost:3010/mock/gifts/gift-2.jpg', '出行好物', 149, 200, 'ACTIVE', 2,
    now() - interval '30 days', now() - interval '30 days'),
   ('mock_gift_0003', '迷你护肤小冰箱 4L', '护肤品冷藏仓：精华、面膜冰镇保存，活性更稳定，上脸更舒服。带镜面门与半导体静音制冷。',
-   'http://localhost:3000/mock/gifts/gift-3.jpg', '护肤工具', 999, 50, 'ACTIVE', 3,
+   'http://localhost:3010/mock/gifts/gift-3.jpg', '护肤工具', 999, 50, 'ACTIVE', 3,
    now() - interval '30 days', now() - interval '30 days'),
   ('mock_gift_0004', '红蓝光注氧美容仪', '红蓝光＋注氧导入，有助精华高效吸收；居家美容仪入门首选。',
-   'http://localhost:3000/mock/gifts/gift-4.jpg', '美容仪器', 1299, 50, 'ACTIVE', 4,
+   'http://localhost:3010/mock/gifts/gift-4.jpg', '美容仪器', 1299, 50, 'ACTIVE', 4,
    now() - interval '30 days', now() - interval '30 days'),
   ('mock_gift_0005', '红光刮痧板', '面部按摩美容：红光温感＋微电流刺激，晨间消肿、提拉轮廓。',
-   'http://localhost:3000/mock/gifts/gift-5.jpg', '美容仪器', 999, 50, 'ACTIVE', 5,
+   'http://localhost:3010/mock/gifts/gift-5.jpg', '美容仪器', 999, 50, 'ACTIVE', 5,
    now() - interval '30 days', now() - interval '30 days'),
   ('mock_gift_0006', '罗丽芬联名化妆镜', 'LED 自然光化妆镜，罗丽芬联名周边；筹备中，暂不可兑换。',
-   'http://localhost:3000/mock/products/g06.jpg', '美妆工具', 699, 0, 'DRAFT', 90,
+   'http://localhost:3010/mock/products/g06.jpg', '美妆工具', 699, 0, 'DRAFT', 90,
    now() - interval '10 days', now() - interval '10 days'),
   ('mock_gift_0007', '旅行分装瓶三件套', '按压分装、登机友好；已下架（保留历史兑换记录可见）。',
-   'http://localhost:3000/mock/products/g07.jpg', '出行好物', 199, 0, 'OFFLINE', 91,
+   'http://localhost:3010/mock/products/g07.jpg', '出行好物', 199, 0, 'OFFLINE', 91,
    now() - interval '60 days', now() - interval '15 days')
 ON CONFLICT (id) DO NOTHING;
 
@@ -603,28 +603,28 @@ INSERT INTO articles (id, title, summary, cover_image, content, category,
                       created_at, updated_at) VALUES
   ('mock_article_0001', '换季敏感期自救指南：先判断，再行动',
    '换季泛红、刺痒别急着囤修复产品。Lily 的方法论只有一句：先判断肤况，再决定行动，不确定就不动手。',
-   'http://localhost:3000/mock/products/lf-p08.jpg',
+   'http://localhost:3010/mock/products/lf-p08.jpg',
    E'<h2>先判断：你的敏感是哪种？</h2><p>换季出现的泛红、紧绷、刺痒，多数是<strong>屏障暂时受损</strong>，不是「过敏体质」。判断标准很简单：</p><ul><li>温水洗脸后不涂任何东西，30 分钟内紧绷缓解 → 屏障受损，可自行修护</li><li>持续刺痛、渗液、大面积红肿 → <strong>请先就医</strong>，护肤品解决不了</li></ul><h2>再行动：做减法，不是做加法</h2><p>敏感期的核心是停掉一切刺激性步骤：</p><ul><li>停功效型精华（美白、刷酸类全部暂停）</li><li>只留三件：温和洁面、保湿霜、防晒（硬防晒优先）</li><li>新买的产品先在耳后试用 24 小时</li></ul><p>Lily 常说：<strong>允许皮肤自己恢复，比什么都快</strong>。通常 1-2 周屏障会自行修复；没好转，来找顾问聊，不确定的情况我们不推产品。</p><h2>什么时候需要警惕</h2><p>出现以下红旗信号，别在私域问，直接挂皮肤科：持续 72 小时以上的大面积红肿、水疱渗液、发热伴皮疹。<strong>安全永远排在变美前面。</strong></p>',
    '护肤方法', true, 'PUBLISHED', 0,
    now() - interval '1 day', 328,
    now() - interval '2 days', now() - interval '1 day'),
   ('mock_article_0002', '哺乳期护肤指南：哪些能继续，哪些先停',
    '哺乳期不是护肤禁区，但要有优先级：温和保湿继续，高活性功效先停，具体以产科医生意见为准。',
-   'http://localhost:3000/mock/products/lf-p03.jpg',
+   'http://localhost:3010/mock/products/lf-p03.jpg',
    E'<h2>结论先行</h2><p>哺乳期护肤的核心是<strong>温和保湿＋严格防晒</strong>。基础保湿类（洁面、保湿霜、防晒）通常可以继续；高浓度酸类、视黄醇等高活性功效类建议先停。</p><h2>产品怎么选</h2><ul><li>配方温和的保湿打底：如芙修因芙蓉霜定位的日常保湿护理</li><li>避开：高浓度焕亮、刷酸类产品</li><li>任何时候拿不准 → 先问顾问，顾问也会建议您咨询产科医生</li></ul><h2>我们的一条原则</h2><p>涉及哺乳期使用安全，<strong>我们不替医生下结论</strong>。顾问能做的是把成分表、检测报告给到您，帮您和医生沟通，而不是替您判断。</p><blockquote>先判断，再行动；安全永远排在变美前面。</blockquote>',
    '安全边界', false, 'PUBLISHED', 10,
    now() - interval '3 days', 214,
    now() - interval '4 days', now() - interval '3 days'),
   ('mock_article_0003', '熬夜脸暗沉的正确打开方式：先补水，再谈提亮',
    '加班党的暗沉多数是屏障疲惫＋缺水，不是「需要猛药」。顺序反了，钱花了两头空。',
-   'http://localhost:3000/mock/products/lf-p01.jpg',
+   'http://localhost:3010/mock/products/lf-p01.jpg',
    E'<h2>暗沉的本质</h2><p>熬夜后的「脸黄脸糙」，多数是<strong>缺水＋屏障疲惫</strong>让皮肤透光度下降，不是色素问题。这时候上猛药美白，刺激只会加倍。</p><h2>正确顺序</h2><ul><li><strong>第一步：补水修护。</strong>安瓶精华类打底，先把水润度拉回来</li><li><strong>第二步：防晒堵源头。</strong>防晒占提亮一半功劳，阴天也要</li><li><strong>第三步：稳定后再进阶。</strong>两周后粗糙改善，再谈提亮精华</li></ul><p>Lily 的原话：<strong>先让皮肤喝饱水，透亮是自己会长出来的。</strong></p>',
    '护肤方法', false, 'PUBLISHED', 20,
    now() - interval '6 days', 187,
    now() - interval '7 days', now() - interval '6 days'),
   ('mock_article_0004', '院线套组在家用：边界与节奏',
    '罗丽芬院线配方下了桌，不等于「随便用」。这篇讲清楚哪些情况必须停、节奏怎么排。',
-   'http://localhost:3000/mock/products/lf-p05.jpg',
+   'http://localhost:3010/mock/products/lf-p05.jpg',
    E'<h2>先划边界</h2><p>院线配方是<strong>专业护理的居家延伸</strong>，深度和效果无法替代正规医美。破皮类项目请到正规医疗机构，这是底线。</p><h2>这些情况请先停</h2><ul><li>皮肤处于敏感期、泛红期——先修复屏障</li><li>有破损、晒伤未恢复的部位</li><li>医美术后恢复期（遵医嘱）</li><li>使用中出现持续刺痛——立即停用，别硬扛</li></ul><h2>安全使用的节奏</h2><ul><li>首次使用：耳后或下颌小范围试用 24 小时</li><li>安瓶精华隔天一次起步，皮肤适应后每天</li><li>出现不舒适先停，拍给顾问看</li></ul><p>Lily 的处理原则：<strong>拿不准的情况宁可不用</strong>。</p>',
    '安全边界', false, 'PUBLISHED', 30,
    now() - interval '10 days', 156,
@@ -648,3 +648,94 @@ ON CONFLICT (id) DO NOTHING;
 -- ─── 林晓雅配登录密码（复用测试账号 bcrypt hash，password123；须在 users INSERT 后执行）──
 UPDATE users SET "passwordHash" = (SELECT "passwordHash" FROM users WHERE username = 'user')
 WHERE id = 'mock_user_0001' AND "passwordHash" = '';
+
+-- ═══ 追加段：公域引进门（活码/订单导入）+ AI 内容创作分发（2026-11-13）═══
+
+-- 清理本段涉及表的非 mock 历史残留（演示库纯罗丽芬口径）
+DELETE FROM content_tasks WHERE id NOT LIKE 'mock_ct_%';
+DELETE FROM external_orders WHERE id NOT LIKE 'mock_ext_%';
+DELETE FROM live_codes WHERE id NOT LIKE 'mock_lc_%';
+
+-- ─── 顾问 Lily 员工行（此前 UPDATE 目标行不存在，一直 0 行生效；upsert 兜底）───
+INSERT INTO employees (id, name, title, bio, skills, wecom_userid, sort, "isActive",
+                       accepting_new, created_at, updated_at) VALUES
+  ('mock_emp_lily', 'Lily', '主理人 · 资深美肤顾问',
+   '罗丽芬主理人 Lily，院线美肤顾问出身，擅长敏感肌修护与哺乳期温和方案，1v1 定制护肤节奏',
+   '敏感肌修护,哺乳期方案,复购跟进', 'xiaoming_test', 1, true, true,
+   now() - interval '300 days', now())
+ON CONFLICT (wecom_userid) DO UPDATE SET
+  name = EXCLUDED.name, title = EXCLUDED.title, bio = EXCLUDED.bio,
+  skills = EXCLUDED.skills, updated_at = EXCLUDED.updated_at;
+
+-- 王艳的复购任务挂到 Lily 名下（admin 任务列表显示归属）
+UPDATE copilot_tasks SET assignee_id = 'mock_emp_lily', updated_at = now()
+WHERE contact_id = 'mock_contact_0001';
+
+-- ─── 活码（F8）：包裹卡渠道码 + 客服通用码 ───────────────────
+INSERT INTO live_codes (id, name, state, contact_way_config_id, qr_url, scene, "memberUserids", "autoTags",
+                        status, created_at, updated_at) VALUES
+  ('mock_lc_0001', '包裹卡 · 抖音回流码', 'lf-package', 'mock_cwc_0001',
+   'http://localhost:3010/mock/qr/lf-qr-package.png', 2,
+   '["xiaoming_test"]'::jsonb, '[{"name":"抖音包裹卡"}]'::jsonb, 'ACTIVE',
+   now() - interval '60 days', now() - interval '60 days'),
+  ('mock_lc_0002', '客服通用码', 'kf', 'mock_cwc_0002', NULL, 2,
+   '["xiaoming_test"]'::jsonb, '[]'::jsonb, 'ACTIVE',
+   now() - interval '90 days', now() - interval '90 days')
+ON CONFLICT (state) DO NOTHING;
+
+-- 王艳归因到包裹卡活码：utm_source 对齐活码 state + 补 LIVECODE 来源标签
+UPDATE contacts SET utm_source = 'lf-package', updated_at = now()
+WHERE id = 'mock_contact_0001';
+UPDATE contacts
+SET tags = (tags::jsonb || '[{"name":"抖音包裹卡","source":"LIVECODE","refId":"lf-package"}]'::jsonb),
+    updated_at = now()
+WHERE id = 'mock_contact_0001' AND NOT tags::text LIKE '%lf-package%';
+
+-- ─── 公域订单（抖音导入，Excel 批次）────────────────────────
+DELETE FROM external_orders WHERE id LIKE 'mock_ext_%';
+-- 行1：王艳 30 天前的芙蓉霜首单（已核销 +498，旅程起点）
+-- 行2：上周直播间复购面膜（PENDING，截图时现场核销 +228）
+INSERT INTO external_orders (id, platform, external_order_no, parent_external_order_no, status,
+                             buyer_nickname, sku_name, quantity, paid_amount_fen, ordered_at,
+                             redeemed_by_user_id, redeemed_at, points_awarded, redeem_method,
+                             import_batch_no, created_at, updated_at) VALUES
+  ('mock_ext_0001', 'DOUYIN', '73123456780011', '7312345678001', 'REDEEMED',
+   '王艳（抖音）', '葛林若 出水芙蓉霜 50g', 1, 49800, now() - interval '31 days',
+   'mock_user_0001', now() - interval '30 days', 498, 'ORDER_NO', 'IMP-20261012',
+   now() - interval '31 days', now() - interval '30 days'),
+  ('mock_ext_0002', 'DOUYIN', '73124456780111', '7312445678012', 'PENDING',
+   '王艳（抖音）', '黛昂丝 焕颜安瓶面膜 5 片装', 1, 22800, now() - interval '5 days',
+   NULL, NULL, 0, NULL, 'IMP-20261108',
+   now() - interval '5 days', now() - interval '5 days')
+ON CONFLICT (platform, external_order_no) DO NOTHING;
+
+-- ─── 内容任务（F10）：AI 基于客群画像创作 ────────────────────
+-- 任务1 READY：哺乳期护肤指南文案（对应小程序文章 mock_article_0002 的选题源头）
+INSERT INTO content_tasks (id, title, channel, "contentType", status, brief,
+                           output, compliance, assignee_id,
+                           created_at, updated_at) VALUES
+  ('mock_ct_0001', '哺乳期护肤指南 · 小红书文案', 'XIAOHONGSHU', 'COPY', 'READY',
+   '面向哺乳期敏感肌宝妈人群：温和保湿为主、哪些先停、以产科医生意见为准。结合知识库《特殊人群与特殊阶段》与《哺乳期温和方案》，口吻专业不吓人，不做医疗承诺。',
+   '{"variants":["哺乳期护肤不踩坑：这三样继续用，那两类先停","宝宝六个月了，我的护肤清单只留了这几样","哺乳期也能好好护肤：一张清单讲清能用的和要停的"],"hashtags":["哺乳期护肤","敏感肌","宝妈日常","温和护肤","孕期产后"],"aiGenerated":true,"disclaimer":"内容由人工智能（AI）生成，仅供参考"}'::jsonb,
+   '{"ok":true,"words":[],"checkedAt":"2026-11-12T10:00:00.000Z"}'::jsonb,
+   'mock_emp_lily',
+   now() - interval '2 days', now() - interval '1 days')
+ON CONFLICT (id) DO NOTHING;
+
+-- 任务2 EXPORTED：敏感肌换季维稳卡片组（已派发 → 侧边栏物料页）
+INSERT INTO content_tasks (id, title, channel, "contentType", status, brief,
+                           output, compliance, assignee_id,
+                           created_at, updated_at) VALUES
+  ('mock_ct_0002', '敏感肌换季维稳攻略 · 卡片组', 'XIAOHONGSHU', 'CAROUSEL', 'EXPORTED',
+   '换季敏感肌自救三步法：精简护肤、屏障修护、防晒不停。面向敏感肌人群，封面用泛红对比钩子。',
+   '{"pages":[{"prototype":"cover","fields":{"title":"换季脸又开始闹脾气？","sub":"敏感肌自救三步法","tag":"8 年敏感肌亲测"}},{"prototype":"list","fields":{"title":"维稳三步","items":["停掉功效型，只留温和清洁","神经酰胺保湿霜睡前厚涂","物理防晒优先，帽子打伞"]},"note":"第 2 步 90% 的人做错"},{"prototype":"vs","fields":{"label":"做减法 ≠ 什么都不用","left":"❌ 面膜美白精华一起上","right":"✅ 清洁+保湿+防晒三件"}},{"prototype":"lab","fields":{"title":"两周后脸会自己告诉你","sub":"评论区蹲你们的换季难题","cta":"收好这份清单"}}],"titleOptions":["换季敏感肌自救指南｜第 2 步 90% 的人做错了","秋风一起脸就刺痛？这份维稳清单快收好","敏感肌换季烂脸？三步维稳亲测有效"],"body":"姐妹们，一到换季脸就开始闹脾气：泛红、刺痛、爆皮全来了。作为 8 年敏感肌，我的维稳三步法分享给你们：精简护肤、屏障修护、防晒不停。坚持两周，脸真的会回来。","hashtags":["敏感肌","换季护肤","屏障修护","护肤攻略","干皮救星"],"publishNotes":"发布时间建议工作日 12:00 或 21:00；封面用第 1 张（泛红对比图点击率最高）。","aiGenerated":true,"disclaimer":"内容由人工智能（AI）生成，仅供参考"}'::jsonb,
+   '{"ok":true,"words":[],"checkedAt":"2026-11-11T09:00:00.000Z"}'::jsonb,
+   'mock_emp_lily',
+   now() - interval '6 days', now() - interval '2 days')
+ON CONFLICT (id) DO NOTHING;
+
+-- ─── 口径兜底：积分汇率 1 元=1 分（与手册/流水口径一致；REDEEM 与订单同 KEY）───
+UPDATE system_settings SET value = '1' WHERE key = 'POINTS_EARN_RATE_PER_YUAN';
+-- 王艳（林晓雅）的专属顾问绑定 Lily（顾问卡叙事一致）
+UPDATE advisor_assignments SET employee_id = 'mock_emp_lily', updated_at = now()
+WHERE subject_id = 'mock_user_0001';
