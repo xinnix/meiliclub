@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { Space, Button, message, Popconfirm, Tag } from 'antd';
-import { FileTextOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Space, Button, message, Popconfirm, Tag } from 'antd';
+import { FileTextOutlined, FolderOpenOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import { useInvalidate, useUpdate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
+import type { FilterFieldConfig } from '../../../shared/components/StandardListPage';
 import { KnowledgeForm } from '../components/KnowledgeForm';
 import { KnowledgeImportModal } from '../components/KnowledgeImportModal';
+import { KnowledgeDocImportModal } from '../components/KnowledgeDocImportModal';
+import { KnowledgeDocDrawer } from '../components/KnowledgeDocDrawer';
 import { KnowledgeStatusTag, KnowledgeTypeTag } from '../components/KnowledgeStatusTag';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
@@ -17,9 +20,18 @@ interface KnowledgeRecord {
   content: string;
   status: string;
   sort: number;
+  docId?: string | null;
+  confidence?: number | null;
   embeddingModel?: string | null;
   embeddingDim?: number | null;
   updatedAt: string;
+  [key: string]: unknown;
+}
+
+interface KnowledgeDocRow {
+  id: string;
+  fileName: string;
+  status: string;
   [key: string]: unknown;
 }
 
@@ -38,6 +50,22 @@ const columns: ColumnType<KnowledgeRecord>[] = [
     key: 'content',
     ellipsis: true,
     render: (val: string) => (val || '').slice(0, 40),
+  },
+  {
+    title: '来源',
+    dataIndex: 'docId',
+    key: 'docId',
+    width: 120,
+    render: (val?: string | null, record?: KnowledgeRecord) =>
+      val ? (
+        <Tag color="geekblue" title={`来源：导入文档提炼（置信度 ${record?.confidence ?? '?'}）`}>
+          AI 提炼{typeof record?.confidence === 'number' ? ` ${record.confidence.toFixed(2)}` : ''}
+        </Tag>
+      ) : (
+        <span style={{ color: '#d9d9d9' }} title="手工创建 / Markdown 导入">
+          手工
+        </span>
+      ),
   },
   {
     title: '向量',
@@ -71,6 +99,10 @@ export function KnowledgeListPage() {
   const invalidate = useInvalidate();
   const trpcClient = getTrpcClient() as LooseValue;
   const [importOpen, setImportOpen] = useState(false);
+  const [docImportOpen, setDocImportOpen] = useState(false);
+  const [docDrawerOpen, setDocDrawerOpen] = useState(false);
+  // 「查看条目」跳转的来源文档筛选（key 重挂载使 defaultFilters 生效）
+  const [docFilter, setDocFilter] = useState<KnowledgeDocRow | null>(null);
 
   const rebuildIndex = () => {
     trpcClient.knowledge.rebuildIndex
@@ -86,9 +118,53 @@ export function KnowledgeListPage() {
       .catch((e) => message.error(`重建失败：${e?.message ?? e}`));
   };
 
+  const filterFields: FilterFieldConfig[] = [
+    {
+      field: 'nodeType',
+      type: 'select',
+      placeholder: '类型',
+      options: [
+        { value: 'ENTITY', label: '实体' },
+        { value: 'POLICY', label: '政策' },
+        { value: 'RECO', label: '推荐' },
+      ],
+    },
+    {
+      field: 'status',
+      type: 'select',
+      placeholder: '状态',
+      options: [
+        { value: 'DRAFT', label: '草稿' },
+        { value: 'ACTIVE', label: '启用' },
+        { value: 'ARCHIVED', label: '停用' },
+      ],
+    },
+    ...(docFilter
+      ? [
+          {
+            field: 'docId',
+            type: 'select' as const,
+            placeholder: '来源文档',
+            options: [{ value: docFilter.id, label: docFilter.fileName }],
+          },
+        ]
+      : []),
+  ];
+
   return (
     <>
+      {docFilter && (
+        <Alert
+          style={{ marginBottom: 12 }}
+          type="info"
+          showIcon
+          message={`正在显示文档「${docFilter.fileName}」提炼的条目`}
+          closable
+          onClose={() => setDocFilter(null)}
+        />
+      )}
       <StandardListPage<KnowledgeRecord>
+        key={docFilter?.id ?? 'all'}
         resource="knowledge"
         title="知识库"
         columns={columns}
@@ -96,28 +172,8 @@ export function KnowledgeListPage() {
         formWidth={720}
         showDefaultRowActions
         searchFields={[{ field: 'search', placeholder: '搜索标题/内容' }]}
-        filterFields={[
-          {
-            field: 'nodeType',
-            type: 'select',
-            placeholder: '类型',
-            options: [
-              { value: 'ENTITY', label: '实体' },
-              { value: 'POLICY', label: '政策' },
-              { value: 'RECO', label: '推荐' },
-            ],
-          },
-          {
-            field: 'status',
-            type: 'select',
-            placeholder: '状态',
-            options: [
-              { value: 'DRAFT', label: '草稿' },
-              { value: 'ACTIVE', label: '启用' },
-              { value: 'ARCHIVED', label: '停用' },
-            ],
-          },
-        ]}
+        filterFields={filterFields}
+        defaultFilters={docFilter ? { docId: docFilter.id } : undefined}
         permissions={{
           create: 'knowledge:create',
           update: 'knowledge:update',
@@ -167,9 +223,13 @@ export function KnowledgeListPage() {
         )}
         specialActions={
           <Space>
-            <Button icon={<FileTextOutlined />} onClick={() => setImportOpen(true)}>
-              Markdown 导入
+            <Button icon={<FileTextOutlined />} onClick={() => setDocImportOpen(true)}>
+              导入文档
             </Button>
+            <Button icon={<FolderOpenOutlined />} onClick={() => setDocDrawerOpen(true)}>
+              文档管理
+            </Button>
+            <Button onClick={() => setImportOpen(true)}>Markdown 导入</Button>
             <Popconfirm
               title="重建向量索引"
               description="对全部启用条目重新生成向量（更换 Embedding 模型后使用）"
@@ -184,6 +244,19 @@ export function KnowledgeListPage() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={() => invalidate({ resource: 'knowledge', invalidates: ['list'] })}
+      />
+      <KnowledgeDocImportModal
+        open={docImportOpen}
+        onClose={() => setDocImportOpen(false)}
+        onImported={() => invalidate({ resource: 'knowledge', invalidates: ['list'] })}
+      />
+      <KnowledgeDocDrawer
+        open={docDrawerOpen}
+        onClose={() => setDocDrawerOpen(false)}
+        onViewNodes={(doc) => {
+          setDocFilter(doc);
+          setDocDrawerOpen(false);
+        }}
       />
     </>
   );

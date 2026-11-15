@@ -21,3 +21,18 @@ export const KnowledgeStatusTag = ({ status }: { status: string }) => {
   const cfg = STATUS_CONFIG[status] ?? { color: 'default', label: status };
   return <Tag color={cfg.color}>{cfg.label}</Tag>;
 };
+
+// F5.1 知识文档状态徽标
+const DOC_STATUS_CONFIG: Record<string, { color: string; label: string }> = {
+  UPLOADED: { color: 'default', label: '待处理' },
+  PARSING: { color: 'processing', label: '解析中' },
+  EXTRACTING: { color: 'processing', label: '提炼中' },
+  PARTIAL: { color: 'warning', label: '部分失败' },
+  DONE: { color: 'success', label: '完成' },
+  FAILED: { color: 'error', label: '失败' },
+};
+
+export const KnowledgeDocStatusTag = ({ status }: { status: string }) => {
+  const cfg = DOC_STATUS_CONFIG[status] ?? { color: 'default', label: status };
+  return <Tag color={cfg.color}>{cfg.label}</Tag>;
+};

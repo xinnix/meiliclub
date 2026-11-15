@@ -166,6 +166,38 @@ export class OSSUploader {
   }
 
   /**
+   * 知识文档上传（F5.1）：始终服务端中转 POST /api/upload/knowledge-doc。
+   * MIME/体积/老格式拒收校验在服务端生效；url 存库时由 file-url 扩展剥域名。
+   */
+  static async uploadKnowledgeDoc(file: File): Promise<AssetUploadResult> {
+    const accessToken = localStorage.getItem('accessToken');
+    if (!accessToken) throw new Error('登录已失效，请重新登录');
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const res = await fetch('/api/upload/knowledge-doc', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: formData,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.message ?? `上传失败: HTTP ${res.status}`);
+    }
+    const data = json?.data ?? json;
+    if (!data?.url) throw new Error('上传响应缺少 url');
+
+    return {
+      url: data.url,
+      fileName: data.fileName ?? file.name,
+      fileSize: data.fileSize ?? file.size,
+      mimeType: data.mimeType,
+      type: 'DOC',
+    };
+  }
+
+  /**
    * 验证文件类型
    *
    * @param file 文件
