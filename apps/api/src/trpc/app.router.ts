@@ -25,6 +25,7 @@ import { momentRouter } from '../modules/moment/trpc/moment.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
 import { systemRouter } from '../modules/system/trpc/system.router';
 import { knowledgeRouter } from '../modules/knowledge/trpc/knowledge.router';
+import { knowledgeDocRouter } from '../modules/knowledge/trpc/knowledge-doc.router';
 import { agentProfileRouter } from '../modules/agent-profile/trpc/agent-profile.router';
 import { llmConfigRouter } from '../modules/llm-config/trpc/llm-config.router';
 import { agentToolsRouter } from '../modules/agent-runtime/trpc/agent-tools.router';
@@ -74,6 +75,7 @@ export const appRouter = router({
   settings: settingsRouter,
   system: systemRouter,
   knowledge: knowledgeRouter,
+  knowledgeDoc: knowledgeDocRouter,
   agentProfile: agentProfileRouter,
   llmConfig: llmConfigRouter,
   agentTools: agentToolsRouter,

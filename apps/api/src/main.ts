@@ -43,6 +43,7 @@ import {
   setContentTaskService,
   setRedisService,
   setKnowledgeService,
+  setKnowledgeDocService,
   setCopilotTaskService,
   setCustomerProfileService,
   setContactMemoryService,
@@ -63,6 +64,7 @@ import { MomentPublishService } from './modules/moment/services/moment-publish.s
 import { ContentTaskService } from './modules/content/services/content-task.service';
 import { RedisService } from './shared/services/redis.service';
 import { KnowledgeService } from './modules/knowledge/services/knowledge.service';
+import { KnowledgeDocService } from './modules/knowledge/services/knowledge-doc.service';
 import { CopilotTaskService } from './modules/task/services/copilot-task.service';
 import { CustomerProfileService } from './modules/customer-profile/services/customer-profile.service';
 import { StyleTrainingService } from './modules/style-training/services/style-training.service';
@@ -199,6 +201,7 @@ async function bootstrap() {
   setContentTaskService(app.get(ContentTaskService));
   setRedisService(app.get(RedisService));
   setKnowledgeService(app.get(KnowledgeService));
+  setKnowledgeDocService(app.get(KnowledgeDocService));
   setCopilotTaskService(app.get(CopilotTaskService));
   setCustomerProfileService(app.get(CustomerProfileService));
   setContactMemoryService(app.get(ContactMemoryService));

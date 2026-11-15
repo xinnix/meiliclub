@@ -111,4 +111,47 @@ export class UploadService {
     }
     return kind;
   }
+
+  /**
+   * 知识文档上传（F5.1）：独立 MIME 白名单，不动素材库 ASSET_RULES 语义。
+   * .doc/.xls 老格式拒收（exceljs/mammoth 均不支持，提示另存新格式）。
+   */
+  async uploadKnowledgeDocFile(file: any) {
+    if (!file?.buffer) {
+      throw new ValidationException('未接收到文件');
+    }
+
+    const maxSize = 10 * 1024 * 1024;
+    if (file.size > maxSize) {
+      throw new ValidationException(`文档大小不能超过 ${maxSize / 1024 / 1024}MB`);
+    }
+
+    const lowerName = String(file.originalname ?? '').toLowerCase();
+    if (lowerName.endsWith('.doc') || lowerName.endsWith('.xls')) {
+      throw new ValidationException(
+        '不支持老版 .doc/.xls 格式，请用 Word/Excel 另存为 .docx/.xlsx 后上传',
+      );
+    }
+
+    const allowed = [
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'text/markdown',
+      'text/plain',
+    ];
+    // 浏览器对 .md 常报 application/octet-stream：扩展名兜底
+    const extOk = ['.md', '.txt', '.pdf', '.docx', '.xlsx'].some((e) => lowerName.endsWith(e));
+    if (!allowed.includes(file.mimetype) && !extOk) {
+      throw new ValidationException('不支持的文件类型，仅支持 PDF、DOCX、XLSX、MD、TXT');
+    }
+
+    const result = await this.fileStorage.upload(file, 'knowledge-docs');
+    return {
+      url: result.url,
+      fileName: file.originalname,
+      fileSize: file.size,
+      mimeType: file.mimetype,
+    };
+  }
 }

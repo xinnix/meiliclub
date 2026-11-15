@@ -47,4 +47,18 @@ export class UploadController {
       data: result,
     };
   }
+
+  /**
+   * 知识文档上传（F5.1）：PDF/DOCX/XLSX/MD/TXT，落 knowledge-docs/ 目录。
+   * 独立 MIME 白名单（含 .doc/.xls 老格式拒收），不动素材库 ASSET_RULES。
+   */
+  @Post('knowledge-doc')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadKnowledgeDoc(@UploadedFile() file: any) {
+    const result = await this.uploadService.uploadKnowledgeDocFile(file);
+    return {
+      success: true,
+      data: result,
+    };
+  }
 }

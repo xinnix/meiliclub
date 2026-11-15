@@ -23,6 +23,7 @@ import { ContentTaskService } from '../modules/content/services/content-task.ser
 import { RedisService } from '../shared/services/redis.service';
 import { KnowledgeService } from '../modules/knowledge/services/knowledge.service';
 import { StyleTrainingService } from '../modules/style-training/services/style-training.service';
+import { KnowledgeDocService } from '../modules/knowledge/services/knowledge-doc.service';
 import { CopilotTaskService } from '../modules/task/services/copilot-task.service';
 import { CustomerProfileService } from '../modules/customer-profile/services/customer-profile.service';
 import { ContactMemoryService } from '../modules/contact-memory/services/contact-memory.service';
@@ -53,6 +54,7 @@ let liveCodeServiceInstance: LiveCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
+let knowledgeDocServiceInstance: KnowledgeDocService | null = null;
 let styleTrainingServiceInstance: StyleTrainingService | null = null;
 let copilotTaskServiceInstance: CopilotTaskService | null = null;
 let customerProfileServiceInstance: CustomerProfileService | null = null;
@@ -354,6 +356,19 @@ export const getKnowledgeService = (): KnowledgeService => {
     throw new Error('KnowledgeService 未注册（应在 main.ts 启动时通过 setKnowledgeService 注入）');
   }
   return knowledgeServiceInstance;
+};
+
+export const setKnowledgeDocService = (service: KnowledgeDocService) => {
+  knowledgeDocServiceInstance = service;
+};
+
+export const getKnowledgeDocService = (): KnowledgeDocService => {
+  if (!knowledgeDocServiceInstance) {
+    throw new Error(
+      'KnowledgeDocService 未注册（应在 main.ts 启动时通过 setKnowledgeDocService 注入）',
+    );
+  }
+  return knowledgeDocServiceInstance;
 };
 
 export const setStyleTrainingService = (service: StyleTrainingService) => {

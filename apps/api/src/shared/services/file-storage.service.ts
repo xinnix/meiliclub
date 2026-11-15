@@ -45,6 +45,8 @@ export interface IFileStorage {
   delete(filePath: string): Promise<void>;
   getSignedUrl(filePath: string, expiresIn?: number): Promise<string>;
   getUploadCredentials(dirPath: string): Promise<UploadCredentials>;
+  /** 读回已上传文件（F5.1 知识文档导入解析用；相对路径） */
+  readFile(filePath: string): Promise<Buffer>;
 }
 
 // ============================================
@@ -108,6 +110,11 @@ export class FileStorageService implements IFileStorage {
    */
   async getUploadCredentials(dirPath: string): Promise<UploadCredentials> {
     return this.strategy.getUploadCredentials(dirPath);
+  }
+
+  /** 读回已上传文件（F5.1 知识文档导入解析用；相对路径，绝对 URL 由策略层处理） */
+  async readFile(filePath: string): Promise<Buffer> {
+    return this.strategy.readFile(filePath);
   }
 
   /**
@@ -256,6 +263,11 @@ class LocalStorageStrategy implements IFileStorage {
     // 本地存储不支持客户端直传
     throw new Error('本地存储不支持客户端直传');
   }
+
+  async readFile(filePath: string): Promise<Buffer> {
+    const fullPath = pathModule.join(this.basePath, filePath);
+    return fs.readFile(fullPath);
+  }
 }
 
 // ============================================
@@ -344,6 +356,19 @@ class AliyunOssStrategy implements IFileStorage {
       // 如果获取签名失败，返回原始 URL
       return filePath;
     }
+  }
+
+  async readFile(filePath: string): Promise<Buffer> {
+    // OSS 无本地路径：签名 URL 拉回（相对路径直接用；绝对 URL 提取对象名后签名）
+    let objectName = filePath;
+    if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+      const url = new URL(filePath);
+      objectName = url.pathname.substring(1);
+    }
+    const signed = await this.client.signatureUrl(objectName, { expires: 600 });
+    const res = await fetch(signed);
+    if (!res.ok) throw new Error(`OSS 读取文件失败: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
   }
 
   async getUploadCredentials(dirPath: string): Promise<UploadCredentials> {
