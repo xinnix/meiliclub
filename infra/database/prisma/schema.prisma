@@ -46,6 +46,8 @@ model Admin {
   systemSettingUpdatedBy        SystemSetting[]        @relation("SystemSettingUpdatedBy")
   knowledgeNodeCreatedBy        KnowledgeNode[]        @relation("KnowledgeNodeCreatedBy")
   knowledgeNodeUpdatedBy        KnowledgeNode[]        @relation("KnowledgeNodeUpdatedBy")
+  knowledgeDocCreatedBy         KnowledgeDoc[]         @relation("KnowledgeDocCreatedBy")
+  knowledgeDocUpdatedBy         KnowledgeDoc[]         @relation("KnowledgeDocUpdatedBy")
   couponTemplateCreatedBy       CouponTemplate[]       @relation("CouponTemplateCreatedBy")
   couponTemplateUpdatedBy       CouponTemplate[]       @relation("CouponTemplateUpdatedBy")
   articleCreatedBy              Article[]              @relation("ArticleCreatedBy")
@@ -1394,6 +1396,8 @@ model KnowledgeNode {
   sort           Int       @default(0)
   sourceUrl      String?   @map("source_url") // 参考链接（官方文档/商品页）；KF 解答引用该条目时以链接卡片下发
   assetIds       String[]  @default([]) @map("asset_ids") // 关联素材 ContentAsset.id（F10 P1）；检索命中时由 formatForPrompt 附「关联素材」行
+  docId          String?   @map("doc_id") // 来源文档 KnowledgeDoc.id（平列弱关联，照 assetIds 先例不建 relation）；null = 手工/领域包条目（F5.1 文档导入）
+  confidence     Float? // LLM 提炼自评置信度（F5.1）；独立列不塞 metadata——metadata 会 stringify 拼进检索文本污染打分；null = 人工条目
   embedding      String?   @db.Text // JSON float[]；纯关键词模式或未生成时为 null
   embeddingModel String? // 生成时模型名（重建索引对齐当前 provider 用）
   embeddingDim   Int? // 向量维度（检索时维度不一致则跳过该条向量分）
@@ -1409,7 +1413,54 @@ model KnowledgeNode {
   @@index([nodeType])
   @@index([status])
   @@index([deletedAt])
+  @@index([docId])
   @@map("knowledge_nodes")
+}
+
+// ============================================
+// 知识文档导入 (KnowledgeDoc) —— F5.1：商家上传 PDF/Word/Excel/MD 文档
+// 解析 → 分段 → LLM 提炼 → 自动形成 KnowledgeNode（confidence≥阈值 ACTIVE / 否则 DRAFT）
+// 产线实体独立于 ContentAsset（素材库语义是媒体资产；文档导入是知识生产过程）
+// ============================================
+enum KnowledgeDocStatus {
+  UPLOADED // 已建行待处理（事务后直调 / Cron 补偿入口）
+  PARSING // 解析中
+  EXTRACTING // 提炼中（逐段推进逐段落库）
+  PARTIAL // 部分段失败（可重试，只跑 FAILED/PENDING 段）
+  DONE // 全部段完成（extractedCount=0 也是 DONE，列表徽标提示）
+  FAILED // 解析失败 / 全段失败 / 处理超时（可重试）
+}
+
+model KnowledgeDoc {
+  id             String             @id @default(cuid())
+  fileName       String // 原始文件名
+  assetUrl       String // 存储相对路径（file-url 白名单既有 key，出口自动拼 SERVER_URL）
+  mimeType       String
+  fileSize       Int // 字节
+  fileHash       String // sha256，重复导入去重锚点
+  status         KnowledgeDocStatus @default(UPLOADED)
+  parseError     String?            @db.Text // 解析阶段错误（含扫描件拒判文案）
+  extractError   String?            @db.Text // 提炼阶段文档级错误汇总
+  parsedText     String?            @db.Text // 解析产物持久化（重试免重解析 + admin 排障查看）
+  segmentCount   Int                @default(0)
+  segmentStats   Json? // [{index, status, nodeCount, deduped, error?}]，断点续跑依据
+  extractedCount Int                @default(0) // 提炼条目总数
+  publishedCount Int                @default(0) // ACTIVE 条数
+  draftCount     Int                @default(0) // DRAFT 条数
+  truncated      Boolean            @default(false) // 超 MAX_SEGMENTS 截断标记
+  createdById    String?            @map("created_by_id")
+  updatedById    String?            @map("updated_by_id")
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+  deletedAt      DateTime?          @map("deleted_at")
+
+  createdBy Admin? @relation("KnowledgeDocCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("KnowledgeDocUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([fileHash])
+  @@index([deletedAt])
+  @@map("knowledge_docs")
 }
 
 // ============================================

@@ -840,6 +840,18 @@ async function main() {
       thinkingEnabled: false,
     },
   });
+  // 知识文档提炼（F5.1）：上传文档分段后逐段提炼 ENTITY/POLICY/RECO 条目
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'knowledge_extract' },
+    update: {},
+    create: {
+      sceneKey: 'knowledge_extract',
+      name: '知识文档提炼',
+      enabled: true,
+      // 结构化 JSON 出参（每段 ≤5 条知识条目），显式关 thinking（同上）
+      thinkingEnabled: false,
+    },
+  });
   console.log(
     '✅ Seeded agent profiles (…, kf_query_fix, mall_assistant, pipeline_assistant, style_analysis)',
   );

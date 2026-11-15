@@ -792,6 +792,84 @@ export const UpdateKnowledgeNodeSchema = z.object({
 });
 
 // ============================================
+// 知识文档导入（KnowledgeDoc）—— F5.1：商家上传 PDF/Word/Excel/MD 文档
+// 解析 → 分段 → LLM 提炼 → 自动形成 KnowledgeNode（confidence≥阈值 ACTIVE / 否则 DRAFT）
+// 产线实体独立于 ContentAsset；文档删除级联软删其提炼条目
+// ============================================
+
+export const KnowledgeDocStatusSchema = z.enum([
+  'UPLOADED',
+  'PARSING',
+  'EXTRACTING',
+  'PARTIAL',
+  'DONE',
+  'FAILED',
+]);
+export type KnowledgeDocStatus = z.infer<typeof KnowledgeDocStatusSchema>;
+
+export const KnowledgeDocMimeSchema = z.enum([
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // .docx
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
+  'text/markdown',
+  'text/plain',
+]);
+
+/** 上传元信息（REST 上传成功后随 create 提交） */
+export const CreateKnowledgeDocSchema = z.object({
+  fileName: z.string().min(1).max(255),
+  assetUrl: z.string().min(1).max(1024),
+  mimeType: KnowledgeDocMimeSchema,
+  fileSize: z.number().int().positive(),
+  fileHash: z.string().length(64), // sha256 hex
+  force: z.boolean().optional().default(false), // hash 重复时前端弹窗确认后置 true
+});
+export type CreateKnowledgeDocInput = z.infer<typeof CreateKnowledgeDocSchema>;
+
+export const KnowledgeDocSegmentStatSchema = z.object({
+  index: z.number().int(),
+  status: z.enum(['PENDING', 'DONE', 'FAILED']),
+  nodeCount: z.number().int().default(0),
+  deduped: z.number().int().default(0),
+  error: z.string().max(500).optional(),
+});
+export type KnowledgeDocSegmentStat = z.infer<typeof KnowledgeDocSegmentStatSchema>;
+
+/** admin 列表/抽屉展示记录 */
+export const KnowledgeDocRecordSchema = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  assetUrl: z.string(),
+  mimeType: z.string(),
+  fileSize: z.number().int(),
+  fileHash: z.string(),
+  status: KnowledgeDocStatusSchema,
+  parseError: z.string().nullable(),
+  extractError: z.string().nullable(),
+  segmentCount: z.number().int(),
+  segmentStats: z.array(KnowledgeDocSegmentStatSchema).nullable(),
+  extractedCount: z.number().int(),
+  publishedCount: z.number().int(),
+  draftCount: z.number().int(),
+  truncated: z.boolean(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+export type KnowledgeDocRecord = z.infer<typeof KnowledgeDocRecordSchema>;
+
+/** LLM 提炼输出契约（doc-extract zod 硬校验） */
+export const KnowledgeExtractEntrySchema = z.object({
+  nodeType: KnowledgeNodeTypeSchema,
+  title: z.string().min(2).max(100),
+  content: z.string().min(2).max(2000),
+  confidence: z.number().min(0).max(1),
+});
+export const KnowledgeExtractOutputSchema = z.object({
+  entries: z.array(KnowledgeExtractEntrySchema).max(5).default([]),
+});
+export type KnowledgeExtractOutput = z.infer<typeof KnowledgeExtractOutputSchema>;
+
+// ============================================
 // 内容素材（ContentAsset）—— F10 AI 内容助手 P1：素材库
 // 图片/视频/文档的独立实体，供知识条目引用（KnowledgeNode.assetIds）；
 // 检索命中该条目时 KnowledgeService.formatForPrompt 附「关联素材」行。
@@ -1904,6 +1982,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'content_carousel', // 小红书卡片组生成（F10 P3 管理端消费：六原型结构化文案，渲染合成在 admin 前端）
   'customer_segment', // 自然语言客户分群编译（F11 管理端消费：NL→筛选 DSL，LLM 只产配置不执行）
   'marketing_decision', // 营销策略 AI 决策（F13 事件触发：判断该主体此刻是否值得发放，fail-closed 只产建议不触达）
+  'knowledge_extract', // 知识文档提炼（F5.1 管理端消费：上传文档分段后逐段提炼 ENTITY/POLICY/RECO 条目，confidence 定 ACTIVE/DRAFT）
 ]);
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
