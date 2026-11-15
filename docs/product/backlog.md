@@ -110,6 +110,17 @@
 > **关键前置**：① 等在途 advisor-assignment Phase 0（约 754 行未提交：kf.service.ts / settings-catalog kf 组 / escalation-router / sidebar 共文件）提交后 rebase；② 动工前 5 项真机 spike（media/get 60020 可信 IP 行为、amr 直传 ASR、qwen3-vl json_object、sync_msg file 是否带 file_name、send_msg msgid 回捞幂等形态）。
 > **分期**：P0 回执层（零迁移零模型，1-2 天：入队放宽 + 三态批次判定 + 分类型 ACK + 混合批占位注入 + 画像/事件流去污）→ Spike（半天级）→ P1 资产化+理解（一次迁移 3 列+2 枚举值，3-5 天：media/get+转存 + KfMediaUnderstandService CAS/计费去重/双配额 + ASR/VLM + 补发 + admin/sidebar 真渲染）→ P2 挂账（视频抽帧 / amr 转码可播 / 补扫 Cron / mall 对齐 / OSS 私有读）。
 
+## 知识库文档导入:PDF/Word/Excel 上传 → LLM 提炼 → 自动知识化(2026-11-15 立项拍板;**当日 P1 最小可用已落地**,P2 挂账)
+
+> **落地状态（2026-11-15）**：P1 最小可用当日完成——Spike（pdfjs-dist 中文 PDF 实测：有效占比 0.90/0.95，CJK 空白压缩+NFKC 归一解伪影）→ 迁移（KnowledgeDoc 表 + KnowledgeNode.docId/confidence，`20261115095048_knowledge_doc_import`）→ 后端三服务（doc-parse / doc-extract / knowledge-doc 状态机）→ tRPC 路由 + 上传端点 → admin 三件（导入弹窗 hash 去重 / 文档管理抽屉 / 列表来源列与文档筛选）。验证：doc-parse spec 17/17、api 全量 vitest 1124/1124、api/admin 裸 tsc 绿、eslint 绿、E2E 真实中文 PDF 8.7MB→13 段→48 条全 ACTIVE+全向量化（含非法 nodeType fail-closed→PARTIAL→retry 断点续跑只补失败段→DONE）、浏览器实测（截图 `screenshots/knowledge-doc-drawer.png` 等）。台账见 ROADMAP「知识库文档导入」条目。**注意：首周阈值口径=平台参数默认 0.7,首周运营侧手动调 0.8（§13 拍板点 8）**。
+> **剩余挂账（P2）**：图片 VLM 轨（含 llm-client content 放宽）/ 语义近重防御（cosine>0.92 转 DRAFT）/ replace 重导入 / 扫描件页转图+VLM / 批量 embed / admin 打磨。
+
+> **来源**：用户反馈「企业知识的承载载体都是 PDF/图片/Word/Excel，应该在知识库直接上传并识别、统一化形成企业知识，而不是逐条添加」——知识库目前只支持逐条手添 + Markdown 三件套导入，冷启动摩擦大。
+> **方案文档**：[`docs/dev/knowledge-doc-import-plan.md`](../dev/knowledge-doc-import-plan.md)（KnowledgeDoc 产线实体与状态机 + pdfjs-dist/mammoth/exceljs 解析层 + 场景键 knowledge_extract 逐段提炼 + confidence≥阈值自动 ACTIVE/低置信 DRAFT + fileHash 三层去重 + 双 Cron 兜底，2026-11-15 三角度探索+方案审查定稿）。**§13 九个决策点已于 2026-11-15 全部拍板（均按推荐项）；Spike（pdfjs-dist 中文 PDF 实测）先行**。
+> **已拍板**（2026-11-15）：知识化策略=LLM 提炼成结构化条目（不做 chunk 级 RAG，对齐 ENTITY/POLICY/RECO）；审核模式=自动入库+低置信转草稿（照图片打标范式）；条目长度口径按注入契约反推（content 目标≤200 字）。§13 九项决策点同日全过（均按推荐）：pdfjs-dist（Spike 定案）/图片轨 P2/扫描件拒收/删除级联软删/md·txt 纳入 P1/confidence 独立列/条目目标≤200 字/首周阈值 0.8/Prisma enum。
+> **红线结论**：产出全部是文本 KnowledgeNode，媒体不进知识节点（vision §4.2 不违例）；与 kf-image-rag-plan（素材轨）正交互补、落地顺序无关；importIndustryPack 三件套并存不替代（FDE 主路径保留）。
+> **分期**：Spike（0.5d）→ P1 最小可用（一次迁移：KnowledgeDoc 表 + KnowledgeNode.docId/confidence 2 列，约 5 天）→ P2 按需（图片 VLM 轨 / 语义近重 / 扫描件 OCR，2-3 天）。成本口径 ¥0.1-0.3/文档，日配额 20 熔断。
+
 ## 待决策 · 架构归一（2026-10-13 提出，当日晚 Phase 1/2 已落地）
 
 - **Agent 运行时归一**：当前 weSale 内部三套 agent 运行时并存（Boss Agent 自研 loop / KF 管线解释器 AgentPipeline / 商城 ConversationEngine），Loom 脚手架又落地了第四套（三层架构：pi 底座 + YML 编排，ADR-005）。四者概念同名不同形（AgentRun/工具注册表/配置模型各异）。需决策：weSale 是否收敛、以哪套为基座、何时收敛。影响缺口包⑥（领域可配置包）与 Phase 3 意图引擎的实现落点。

@@ -257,7 +257,17 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 - 生效：预览可编辑 → 人工确认 → 事务内写 `AgentProfile(kf_reception).styleProfile`（独立字段，不被行业包 persona_prompt 导入覆盖，清除即回滚）+ 激活本批次示例/归档旧批次示例；审计快照留批次表（红线 8）
 - 注入：接待时 ①语气画像段（层序：骨架→领域→知识→画像→**语气风格→示例话术**→协议段→人设）②示例话术 few-shot——按当前客户消息 keywordScore 检索 top3（复用知识检索打分），段首带防照抄条款（禁止照抄历史价格/承诺/优惠）
 
-**验收**：新增知识条目后，Copilot 生成结果实际引用该条目；admin 可完成知识与人设的全生命周期管理。
+**文档导入（2026-11-15 增补落地，F5.1）**：
+
+- 商家在 admin 知识库直接上传 PDF / Word(.docx) / Excel(.xlsx) / Markdown / TXT（≤10MB/个，服务端中转），系统自动解析 → 分段 → LLM 提炼成结构化知识条目，替代逐条手添的冷启动方式（逐条添加保留）
+- 状态机：UPLOADED→PARSING→EXTRACTING→DONE/PARTIAL/FAILED（CAS 抢占 + 段级心跳 + 双 Cron 兜底：UPLOADED 5min 补偿 / 卡死 30min 置 FAILED 可重试）
+- 审核模式：条目 confidence≥阈值（首周 0.8 保守）自动 ACTIVE 进检索，低置信转 DRAFT 待人工确认；解析质量启发式拒判扫描件/乱码 PDF
+- 护栏：LLM 未配置入口预检拒收、单文档 ≤40 段、日配额 20 个（Redis INCR，降级放行）、sha256 重复导入二次确认、条目目标 ≤200 字对齐检索注入口径
+- 管理：「文档管理」抽屉看进度与三计数（发布/草稿/段），支持失败重试（断点续跑）、删除（级联软删该文档全部条目）、按文档筛选条目；主列表「来源」列区分 AI 提炼（含置信度）与手工条目
+- 平台参数（domain ai）：`KNOWLEDGE_DOC_IMPORT_ENABLED` / `KNOWLEDGE_DOC_QUOTA_DAILY` / `KNOWLEDGE_DOC_MAX_SEGMENTS` / `KNOWLEDGE_DOC_ACTIVE_THRESHOLD`
+- 边界：图片轨（VLM→文本条目）、扫描件 OCR、语义近重防御挂 P2（方案 `docs/dev/knowledge-doc-import-plan.md`）；产出全为文本 KnowledgeNode，不违 vision §4.2
+
+**验收**：新增知识条目后，Copilot 生成结果实际引用该条目；admin 可完成知识与人设的全生命周期管理；上传文档后无需逐条录入即可产出可用知识条目。
 
 ### F6 小程序会员积分终端（Phase 2.5 M5）
 
