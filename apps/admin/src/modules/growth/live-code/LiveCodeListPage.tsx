@@ -15,6 +15,12 @@ interface LiveCodeRecord {
   qrUrl?: string | null;
   memberUserids: string[];
   autoTags: { name: string; tagId?: string }[];
+  welcomeStrategyId?: string | null;
+  welcomeStrategy?: {
+    name: string;
+    action: string;
+    couponTemplate?: { name: string; product?: { name: string } } | null;
+  } | null;
   status: 'ACTIVE' | 'DISABLED';
   addedCount?: number;
   updatedAt: string;
@@ -89,6 +95,31 @@ export function LiveCodeListPage() {
               </Tag>
             ))}
           </Space>
+        ) : (
+          '-'
+        ),
+    },
+    {
+      title: '欢迎福利',
+      dataIndex: 'welcomeStrategy',
+      key: 'welcomeStrategy',
+      width: 150,
+      ellipsis: true,
+      render: (
+        strategy:
+          | {
+              name: string;
+              couponTemplate?: { name: string; product?: { name: string } } | null;
+            }
+          | null
+          | undefined,
+      ) =>
+        strategy ? (
+          <Tag color="gold" title={strategy.name}>
+            {strategy.couponTemplate?.product?.name ??
+              strategy.couponTemplate?.name ??
+              strategy.name}
+          </Tag>
         ) : (
           '-'
         ),

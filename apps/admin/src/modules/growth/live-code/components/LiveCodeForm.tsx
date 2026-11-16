@@ -16,6 +16,21 @@ export function LiveCodeForm({ form, isEdit }: FormProps) {
     value: e.wecomUserid,
   }));
 
+  // 欢迎福利数据源：加好友事件的兑换卡策略（SUGGEST_COUPON；新客积分无 User 落点不可绑）
+  const { result: strategyResult } = useList({
+    resource: 'marketing.strategy',
+    pagination: { pageSize: 100 },
+    filters: [
+      { field: 'status', operator: 'eq', value: 'ENABLED' },
+      { field: 'triggerEventType', operator: 'eq', value: 'lifecycle.friend_added' },
+      { field: 'action', operator: 'eq', value: 'SUGGEST_COUPON' },
+    ],
+  });
+  const benefitOptions = (strategyResult?.data ?? []).map((s) => ({
+    label: s.name,
+    value: s.id,
+  }));
+
   // 编辑模式：record.autoTags 为 [{name}]，转换为 Select tags 需要的 string[]
   useEffect(() => {
     if (!isEdit) return;
@@ -77,6 +92,29 @@ export function LiveCodeForm({ form, isEdit }: FormProps) {
             placeholder="输入标签名后回车，如：来自包裹卡"
             tokenSeparators={[',']}
             open={false}
+          />
+        </Form.Item>
+      ),
+    },
+    {
+      key: 'welcomeStrategyId',
+      label: '欢迎福利',
+      type: 'custom',
+      tooltip:
+        '新客扫码添加好友后按所选营销策略发放兑换卡（老客跳过）；券随欢迎语发放并附小程序卡片直达领取页。被绑定的策略不再走营销引擎自动执行',
+      render: () => (
+        <Form.Item
+          name="welcomeStrategyId"
+          label="欢迎福利"
+          tooltip="新客扫码添加好友后按所选营销策略发放兑换卡（老客跳过）；券随欢迎语发放并附小程序卡片直达领取页。被绑定的策略不再走营销引擎自动执行"
+          normalize={(v) => v ?? null}
+        >
+          <Select
+            options={benefitOptions}
+            placeholder="不绑定福利"
+            allowClear
+            showSearch
+            optionFilterProp="label"
           />
         </Form.Item>
       ),
