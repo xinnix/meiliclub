@@ -9,6 +9,7 @@ import { ExternalContactService } from './services/external-contact.service';
 import { OneidMergeService } from './services/oneid-merge.service';
 import { ContactWayService } from './services/contact-way.service';
 import { WelcomeMessageService } from './services/welcome-message.service';
+import { WelcomeBenefitService } from './services/welcome-benefit.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
@@ -25,6 +26,7 @@ import { AgentResolverService } from '../../shared/services/agent-resolver.servi
     OneidMergeService,
     ContactWayService,
     WelcomeMessageService,
+    WelcomeBenefitService,
     AgentResolverService,
     RedisService,
     LlmClientService,

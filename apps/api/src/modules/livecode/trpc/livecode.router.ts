@@ -41,6 +41,15 @@ export const liveCodeRouter = router({
       const [items, total] = await Promise.all([
         ctx.prisma.liveCode.findMany({
           where,
+          include: {
+            welcomeStrategy: {
+              select: {
+                name: true,
+                action: true,
+                couponTemplate: { select: { name: true, product: { select: { name: true } } } },
+              },
+            },
+          },
           skip: (page - 1) * pageSize,
           take: pageSize,
           orderBy: input?.orderBy || [{ createdAt: 'desc' }],

@@ -71,7 +71,11 @@ function buildDeps(overrides: Record<string, any> = {}) {
     sendWelcomeMsg: overrides.sendWelcomeMsg ?? vi.fn().mockResolvedValue({ errcode: 0 }),
   };
   const agentResolver = new AgentResolverService(prisma as any, settings as any);
-  return { prisma, settings, llmClient, wecomApi, agentResolver };
+  // 福利发放 mock：默认不发放（null）；overrides.benefit 注入发放结果测卡片/文案接线
+  const benefitService = {
+    issueForContact: vi.fn().mockResolvedValue(overrides.benefit ?? null),
+  };
+  return { prisma, settings, llmClient, wecomApi, agentResolver, benefitService };
 }
 
 function createService(deps: ReturnType<typeof buildDeps>) {
@@ -81,6 +85,7 @@ function createService(deps: ReturnType<typeof buildDeps>) {
     deps.llmClient as any,
     deps.wecomApi as any,
     deps.agentResolver as any,
+    deps.benefitService as any,
   );
 }
 
@@ -320,5 +325,64 @@ describe('WelcomeMessageService', () => {
       code: 'WC1',
       content: '专属欢迎语！',
     });
+  });
+
+  it('活码绑券新客 → 福利发放 + 欢迎语带小程序卡片 + 文案注入福利行', async () => {
+    const deps = buildDeps({
+      benefit: {
+        couponId: 'cpn1',
+        couponToken: 'tok123',
+        templateName: '焕新礼遇',
+        productName: '润透保湿套组',
+        card: {
+          appid: 'wx123',
+          title: '包裹专享好礼：润透保湿套组',
+          picMediaId: 'MEDIA',
+          page: 'pages/coupon/redeem.html?token=tok123',
+        },
+      },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    // 新客标记 + 福利结果透传：文案上下文带福利商品、卡片随 sendWelcomeMsg 发出
+    expect(deps.benefitService.issueForContact).toHaveBeenCalledWith(
+      expect.objectContaining({ contactId: 'c1', isKnown: false }),
+    );
+    const chatArgs = deps.llmClient.chat.mock.calls[0][0];
+    expect(chatArgs.userContent).toContain('润透保湿套组');
+    expect(deps.wecomApi.sendWelcomeMsg).toHaveBeenCalledWith(
+      'tk',
+      expect.objectContaining({
+        code: 'WC1',
+        miniprogram: expect.objectContaining({
+          picMediaId: 'MEDIA',
+          page: expect.stringContaining('token=tok123'),
+        }),
+      }),
+    );
+  });
+
+  it('老客（userId 已归并）→ 福利发放收到 isKnown=true（仅新客发放）', async () => {
+    const deps = buildDeps({
+      contact: {
+        id: 'c1',
+        openId: 'wmX',
+        nickname: '莉莉',
+        utmSource: 'lc_abc',
+        metadata: { liveCodeId: 'lc1' },
+        userId: 'u1',
+      },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    expect(deps.benefitService.issueForContact).toHaveBeenCalledWith(
+      expect.objectContaining({ isKnown: true }),
+    );
   });
 });

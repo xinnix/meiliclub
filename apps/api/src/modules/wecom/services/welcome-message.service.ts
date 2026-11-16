@@ -5,6 +5,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { WecomApiService } from './wecom-api.service';
+import { WelcomeBenefitService, type WelcomeBenefit } from './welcome-benefit.service';
 
 /** 欢迎语上下文变量（fallbackText 模板占位符） */
 interface WelcomeVars {
@@ -13,6 +14,8 @@ interface WelcomeVars {
   channel: string;
   /** OneID 已归并小程序 User → 老客户（「欢迎回来」口吻） */
   isKnown: boolean;
+  /** 新客欢迎福利商品名（活码绑券且已发放时存在，文案自然提及引导点卡片） */
+  benefitProduct?: string;
 }
 
 const DEFAULT_FALLBACK =
@@ -41,6 +44,7 @@ export class WelcomeMessageService {
     private readonly llmClient: LlmClientService,
     private readonly wecomApi: WecomApiService,
     private readonly agentResolver: AgentResolverService,
+    private readonly benefitService: WelcomeBenefitService,
   ) {}
 
   /** fire-and-forget 调用，内部吞掉一切异常（不阻断归因回调） */
@@ -101,12 +105,23 @@ export class WelcomeMessageService {
     }
 
     const nickname = contact.user?.nickname?.trim() || contact.nickname?.trim() || '';
+    const isKnown = Boolean(contact.userId);
+
+    // 新客欢迎福利（活码绑券）：claim 之后发放 → 随欢迎语 at-most-once；老客跳过
+    const benefit = await this.benefitService.issueForContact({
+      corpId,
+      contactId: contact.id,
+      meta,
+      isKnown,
+    });
+
     const vars = await this.collectVars(
       contact.id,
       meta,
       contact.utmSource,
       nickname,
-      Boolean(contact.userId),
+      isKnown,
+      benefit,
     );
     const content = await this.generateContent(resolved, vars, contact.id);
 
@@ -118,22 +133,29 @@ export class WelcomeMessageService {
 
     try {
       const token = await this.wecomApi.getAccessToken(corpId, secret);
-      await this.wecomApi.sendWelcomeMsg(token, { code: welcomeCode, content });
+      await this.wecomApi.sendWelcomeMsg(token, {
+        code: welcomeCode,
+        content,
+        miniprogram: benefit?.card ?? undefined,
+      });
       await this.patchStatus(contact.id, meta, 'SENT');
-      this.logger.log(`欢迎语已发送: ${externalUserId} (${vars.channel})`);
+      this.logger.log(
+        `欢迎语已发送: ${externalUserId} (${vars.channel})${benefit ? ' + 福利卡片' : ''}`,
+      );
     } catch (err: any) {
       await this.patchStatus(contact.id, meta, 'FAILED', err.message);
       throw err; // 交由 sendWelcome 统一 log.warn
     }
   }
 
-  /** 上下文收集：已购 SKU（PAID/SHIPPED/COMPLETED）+ 渠道名 + 称呼 + OneID 老客户标记 */
+  /** 上下文收集：已购 SKU（PAID/SHIPPED/COMPLETED）+ 渠道名 + 称呼 + 老客标记 + 新客福利 */
   private async collectVars(
     contactId: string,
     meta: Record<string, any>,
     utmSource: string | null | undefined,
     nickname: string,
     isKnown: boolean,
+    benefit: WelcomeBenefit | null,
   ): Promise<WelcomeVars> {
     const orders = await this.prisma.order.findMany({
       where: { contactId, status: { in: ['PAID', 'SHIPPED', 'COMPLETED'] } },
@@ -160,6 +182,7 @@ export class WelcomeMessageService {
       skuNames,
       channel: channel || '直接添加',
       isKnown,
+      ...(benefit ? { benefitProduct: benefit.productName } : {}),
     };
   }
 
@@ -171,12 +194,15 @@ export class WelcomeMessageService {
   ): Promise<string> {
     const systemPrompt =
       resolved.personaPrompt ||
-      '你是商家的专属顾问，正在微信上迎接一位添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；老客户用欢迎回来的口吻，新朋友自然打招呼；如提供了客户购买过的产品可自然提及并附一句使用关照；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
+      '你是商家的专属顾问，正在微信上迎接一位添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；老客户用欢迎回来的口吻，新朋友自然打招呼；如提供了客户购买过的产品可自然提及并附一句使用关照；如已发放专属福利则自然提及并引导客户点击下方卡片领取；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
     const userContent = [
       `客户称呼：${vars.nickname}`,
       `客户关系：${vars.isKnown ? '老客户（此前在小程序互动或购买过，欢迎回来）' : '新朋友（初次添加）'}`,
       vars.skuNames ? `购买过的产品：${vars.skuNames}` : '暂无购买记录，不要提及具体产品',
       `来源渠道：${vars.channel}`,
+      vars.benefitProduct
+        ? `已发放专属福利：「${vars.benefitProduct}」，欢迎语中自然提及，引导点击卡片领取，不要编造其他福利内容`
+        : '未发放福利，不要提及任何优惠或福利',
     ].join('\n');
 
     const connection = { apiUrl: resolved.apiUrl, apiKey: resolved.apiKey };
@@ -206,7 +232,8 @@ export class WelcomeMessageService {
     } else {
       this.logger.warn('LLM 未配置，欢迎语使用兜底模板');
     }
-    return this.renderFallback(resolved.fallbackText || DEFAULT_FALLBACK, vars);
+    const base = this.renderFallback(resolved.fallbackText || DEFAULT_FALLBACK, vars);
+    return vars.benefitProduct ? `${base} 点击下方卡片即可领取您的专属好礼～` : base;
   }
 
   /** {{var}} 占位替换；未知变量替换为空串 */

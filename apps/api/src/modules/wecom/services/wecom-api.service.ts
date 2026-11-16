@@ -255,14 +255,36 @@ export class WecomApiService {
   /**
    * 发送加好友欢迎语（事件回调后 20 秒内、每个 WelcomeCode 仅一次有效）
    * POST /cgi-bin/externalcontact/send_welcome_msg
+   * miniprogram 可选：福利卡片附件（text 与 attachments 同发，pic_media_id 为临时素材）
    */
   async sendWelcomeMsg(
     accessToken: string,
-    params: { code: string; content: string },
+    params: {
+      code: string;
+      content: string;
+      miniprogram?: { appid: string; title: string; picMediaId: string; page: string };
+    },
   ): Promise<any> {
+    const body: Record<string, any> = {
+      welcome_code: params.code,
+      text: { content: params.content },
+    };
+    if (params.miniprogram) {
+      body.attachments = [
+        {
+          msgtype: 'miniprogram',
+          miniprogram: {
+            appid: params.miniprogram.appid,
+            title: params.miniprogram.title,
+            pic_media_id: params.miniprogram.picMediaId,
+            page: params.miniprogram.page,
+          },
+        },
+      ];
+    }
     return this.post(
       `${WECOM_API_BASE}/externalcontact/send_welcome_msg?access_token=${accessToken}`,
-      { welcome_code: params.code, text: { content: params.content } },
+      body,
     );
   }
 
