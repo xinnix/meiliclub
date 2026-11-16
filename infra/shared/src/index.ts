@@ -1553,6 +1553,8 @@ export const CreateLiveCodeSchema = z.object({
   qrUrl: z.string().optional(),
   memberUserids: z.array(z.string()).optional().default([]),
   autoTags: AutoTagsSchema.optional().default([]),
+  // 欢迎福利：新客扫码添加后自动发放的兑换卡模板 id；null = 无福利
+  welcomeStrategyId: z.string().nullable().optional(),
 });
 
 export const UpdateLiveCodeSchema = z.object({
@@ -1562,6 +1564,7 @@ export const UpdateLiveCodeSchema = z.object({
   qrUrl: z.string().nullable().optional(),
   memberUserids: z.array(z.string()).optional(),
   autoTags: AutoTagsSchema.optional(),
+  welcomeStrategyId: z.string().nullable().optional(),
 });
 
 // ============================================

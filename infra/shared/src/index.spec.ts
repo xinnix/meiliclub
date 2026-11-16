@@ -194,6 +194,14 @@ describe('LiveCode Schemas', () => {
       expect(result.autoTags).toEqual([{ name: '来自门店', tagId: 'etTAG1' }]);
     });
 
+    it('accepts welcomeStrategyId (nullable)', () => {
+      expect(
+        CreateLiveCodeSchema.parse({ name: '618 包裹卡', welcomeStrategyId: 'tpl1' })
+          .welcomeStrategyId,
+      ).toBe('tpl1');
+      expect(UpdateLiveCodeSchema.parse({ welcomeStrategyId: null }).welcomeStrategyId).toBeNull();
+    });
+
     it('rejects name over 50 chars', () => {
       expect(() => CreateLiveCodeSchema.parse({ name: 'x'.repeat(51) })).toThrow();
     });

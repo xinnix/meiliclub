@@ -671,15 +671,26 @@ ON CONFLICT (wecom_userid) DO UPDATE SET
 UPDATE copilot_tasks SET assignee_id = 'mock_emp_lily', updated_at = now()
 WHERE contact_id = 'mock_contact_0001';
 
+-- ─── 欢迎福利策略（F8 × F13）：包裹卡新客礼 ──────────────────
+-- 被活码绑定的策略不走引擎事件匹配（防双发），由欢迎语流程同步执行
+INSERT INTO marketing_strategies (id, name, description, trigger_event_type, subject_type,
+                                  decision_mode, action, coupon_template_id, status,
+                                  created_at, updated_at) VALUES
+  ('mock_strat_welcome_0001', '包裹卡新客礼 · 润透保湿套组体验', '包裹卡活码欢迎福利：新客扫码添加好友自动发券，随欢迎语附小程序卡片',
+   'lifecycle.friend_added', 'CONTACT', 'RULE', 'SUGGEST_COUPON', 'mock_tpl_0002', 'ENABLED',
+   now() - interval '60 days', now() - interval '60 days')
+ON CONFLICT (id) DO NOTHING;
+
 -- ─── 活码（F8）：包裹卡渠道码 + 客服通用码 ───────────────────
+-- 包裹卡码绑定欢迎福利策略：新客扫码添加 → 自动发券 + 欢迎语带卡片
 INSERT INTO live_codes (id, name, state, contact_way_config_id, qr_url, scene, "memberUserids", "autoTags",
-                        status, created_at, updated_at) VALUES
+                        welcome_strategy_id, status, created_at, updated_at) VALUES
   ('mock_lc_0001', '包裹卡 · 抖音回流码', 'lf-package', 'mock_cwc_0001',
    'http://localhost:3010/mock/qr/lf-qr-package.png', 2,
-   '["xiaoming_test"]'::jsonb, '[{"name":"抖音包裹卡"}]'::jsonb, 'ACTIVE',
+   '["xiaoming_test"]'::jsonb, '[{"name":"抖音包裹卡"}]'::jsonb, 'mock_strat_welcome_0001', 'ACTIVE',
    now() - interval '60 days', now() - interval '60 days'),
   ('mock_lc_0002', '客服通用码', 'kf', 'mock_cwc_0002', NULL, 2,
-   '["xiaoming_test"]'::jsonb, '[]'::jsonb, 'ACTIVE',
+   '["xiaoming_test"]'::jsonb, '[]'::jsonb, NULL, 'ACTIVE',
    now() - interval '90 days', now() - interval '90 days')
 ON CONFLICT (state) DO NOTHING;
 
