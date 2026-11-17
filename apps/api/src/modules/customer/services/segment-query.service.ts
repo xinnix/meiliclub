@@ -53,7 +53,7 @@ export function buildSegmentCondition(spec: CustomerSegmentSpec): Prisma.Sql {
             (name) => Prisma.sql`EXISTS (
               SELECT 1 FROM jsonb_array_elements(c.tags) tg
               WHERE tg->>'name' = ${name}
-                ${cond.sources ? Prisma.sql`AND tg->>'source' IN (${Prisma.join(cond.sources.map((s) => Prisma.sql`${s}`))})` : Prisma.empty}
+                ${cond.sources?.length ? Prisma.sql`AND tg->>'source' IN (${Prisma.join(cond.sources.map((s) => Prisma.sql`${s}`))})` : Prisma.empty}
             )`,
           ),
           ' AND ',
