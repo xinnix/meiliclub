@@ -14,8 +14,20 @@ export function formatCondition(cond: SegmentCondition): string {
     case 'tag':
       return `标签${cond.match === 'all' ? '全部含' : '含'}「${cond.names.join('、')}」`;
     case 'purchase': {
-      const what = cond.productKeyword ?? cond.category;
-      return `${cond.exclude ? '未' : ''}购买「${what}」${cond.withinDays ? `（近 ${cond.withinDays} 天）` : ''}${cond.minCount > 1 ? ` ≥${cond.minCount} 次` : ''}`;
+      // purchase 允许不限商品（沉睡/复购/新客/高客单等生命周期语义），商品段缺省时展示「任意商品」
+      const hasGoods = !!(cond.productKeyword || cond.category);
+      const what = cond.productKeyword ?? cond.category ?? '任意商品';
+      const countText =
+        cond.maxCount !== undefined && cond.minCount === cond.maxCount
+          ? ` =${cond.minCount} 次`
+          : cond.maxCount !== undefined
+            ? ` ${cond.minCount}~${cond.maxCount} 次`
+            : cond.minCount > 1
+              ? ` ≥${cond.minCount} 次`
+              : '';
+      const fenText =
+        cond.minOrderFen !== undefined ? ` 单笔≥¥${(cond.minOrderFen / 100).toFixed(0)}` : '';
+      return `${cond.exclude ? '未' : ''}购买${hasGoods ? `「${what}」` : what}${cond.withinDays ? `（近 ${cond.withinDays} 天）` : ''}${fenText}${countText}`;
     }
     case 'paidAmount': {
       const yuan = (fen?: number) => (fen === undefined ? '' : `¥${(fen / 100).toFixed(0)}`);
