@@ -14,6 +14,7 @@ import { z } from 'zod';
 // 🔥 使用 @wesale/shared 的 Zod schema
 import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@wesale/shared';
 import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
+import { getSettingsService } from '../../../trpc/trpc';
 
 // Helper functions
 function generateAccessToken(
@@ -174,9 +175,10 @@ export const authRouter = router({
   wechatLogin: rateLimitedPublicProcedure
     .input(z.object({ code: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      // Get WeChat config from environment
-      const appId = process.env.WX_APP_ID;
-      const appSecret = process.env.WX_APP_SECRET;
+      // 平台参数读取链（DB → env），与 wechat.service 一致——平台参数页改配置对微信登录即时生效
+      const settings = getSettingsService();
+      const appId = settings.get('WX_APP_ID');
+      const appSecret = settings.get('WX_APP_SECRET');
 
       if (!appId || !appSecret) {
         throw new TRPCError({

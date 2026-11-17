@@ -170,6 +170,7 @@ export class SettingsService implements OnModuleInit {
       isSet,
       source,
       options: f.options,
+      defaultValue: f.defaultValue,
       help: f.help,
       placeholder: f.placeholder,
     };

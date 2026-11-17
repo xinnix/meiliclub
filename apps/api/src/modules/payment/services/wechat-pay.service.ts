@@ -1,6 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Inject } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Inject } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import axios from 'axios';
@@ -61,10 +59,7 @@ export class WechatPayService implements OnModuleInit {
   /** 平台证书拉取进行中标记（防拉取成功触发 SDK 重建后的重复拉取） */
   private fetchingCerts = false;
 
-  constructor(
-    private configService: ConfigService,
-    @Inject(SettingsService) private settings: SettingsService,
-  ) {}
+  constructor(@Inject(SettingsService) private settings: SettingsService) {}
 
   onModuleInit() {
     // 启动时预初始化，配置缺失仅告警不阻断；
@@ -87,10 +82,10 @@ export class WechatPayService implements OnModuleInit {
     this.mchId = this.settings.get('WX_PAY_MCH_ID') || '';
     this.apiKey = this.settings.get('WX_PAY_API_KEY') || '';
     this.serialNo = this.settings.get('WX_PAY_SERIAL_NO') || '';
-    this.privateKeyPath = this.configService.get<string>('WX_PAY_PRIVATE_KEY_PATH') || '';
+    this.privateKeyPath = this.settings.get('WX_PAY_PRIVATE_KEY_PATH') || '';
     this.privateKeyPem = this.settings.get('WX_PAY_PRIVATE_KEY_PEM') || '';
     this.publicKeyId = this.settings.get('WX_PAY_PUBLIC_KEY_ID') || '';
-    this.publicKeyPath = this.configService.get<string>('WX_PAY_PUBLIC_KEY_PATH') || '';
+    this.publicKeyPath = this.settings.get('WX_PAY_PUBLIC_KEY_PATH') || '';
     this.notifyUrl = this.settings.get('WX_PAY_NOTIFY_URL') || '';
     this.refundNotifyUrl = this.settings.get('WX_PAY_REFUND_NOTIFY_URL') || this.notifyUrl;
     this.sandbox = this.settings.get('WX_PAY_SANDBOX') === 'true';
