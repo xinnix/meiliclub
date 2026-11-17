@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { ContactMemoryModule } from '../contact-memory/contact-memory.module';
+import { TagDefModule } from '../tag-def/tag-def.module';
 import { CustomerProfileService } from './services/customer-profile.service';
 
 /**
@@ -12,7 +13,7 @@ import { CustomerProfileService } from './services/customer-profile.service';
  * 避免循环依赖；服务带 @Cron，必须单次声明（多模块重复 providers 会多实例多次触发）。
  */
 @Module({
-  imports: [ContactMemoryModule],
+  imports: [ContactMemoryModule, TagDefModule],
   providers: [CustomerProfileService, AgentResolverService, LlmClientService],
   exports: [CustomerProfileService],
 })

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { router, permissionProcedure } from '../../../trpc/trpc';
+import { TagDefService } from '../../tag-def/services/tag-def.service';
 
 /**
  * Contact.tags 条目（画像 SSOT 结构，与 sidebar-tags.service TagItem 对齐）
@@ -142,7 +143,7 @@ export const contactTagRouter = router({
       };
     }),
 
-  /** 手动打标：同名去重后写入 source=MANUAL 条目 */
+  /** 手动打标：同名去重后写入 source=MANUAL 条目；新词自动注册 ACTIVE 词表（受控运营轴） */
   addTags: permissionProcedure('contacttag', 'write')
     .input(z.object({ contactId: z.string(), names: z.array(z.string().min(1)).min(1) }))
     .mutation(async ({ ctx, input }) => {
@@ -165,6 +166,14 @@ export const contactTagRouter = router({
         where: { id: contact.id },
         data: { tags: [...existing, ...added] },
       });
+      // 手动打标天然受控（运营自输即运营意图），自动注册进词表供分群枚举/打标联想
+      await ctx.app
+        .get(TagDefService)
+        .ensureActive(
+          added.map((t) => t.name),
+          ctx.user?.id,
+        )
+        .catch(() => undefined);
       return { added: added.length };
     }),
 
@@ -190,6 +199,24 @@ export const contactTagRouter = router({
       }
       return { removed };
     }),
+
+  /** 存量自由词（未进词表的 Contact.tags 聚合词）——标签页「收录存量」Drawer 数据源 */
+  orphans: permissionProcedure('contacttag', 'read').query(async ({ ctx }) => {
+    const [rows, tagDefs] = await Promise.all([
+      ctx.prisma.contact.findMany({ select: { tags: true } }),
+      ctx.prisma.tagDef.findMany({ select: { name: true } }),
+    ]);
+    const registered = new Set(tagDefs.map((t) => t.name));
+    return aggregateTags(rows).filter((r) => !registered.has(r.name));
+  }),
+
+  /** 全量标签客户数映射（词表页富化：{name: customers}，B2B 量级内存聚合与旧页同口径） */
+  stats: permissionProcedure('contacttag', 'read').query(async ({ ctx }) => {
+    const rows = await ctx.prisma.contact.findMany({ select: { tags: true } });
+    const out: Record<string, number> = {};
+    for (const r of aggregateTags(rows)) out[r.name] = r.customers;
+    return out;
+  }),
 });
 
 /** 从单个客户移除 MANUAL 同名条目（非手动来源报错拒绝） */

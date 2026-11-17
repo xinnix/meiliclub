@@ -48,6 +48,29 @@ describe('buildSegmentCondition', () => {
     expect(sql.sql).toMatch(/< /);
   });
 
+  it('purchase 不限商品（生命周期语义）→ 无 kwCond 空 SQL 片段（Prisma.join([]) 回归线）', () => {
+    const sql = buildSegmentCondition(
+      parse([{ type: 'purchase', exclude: true, withinDays: 90, minCount: 1 }]),
+    );
+    // 沉睡语义：合法 SQL 不得出现 `AND ()` 空括号
+    expect(sql.sql).not.toMatch(/AND \(\)/);
+    expect(sql.sql).toMatch(/< /);
+    expect(sql.sql).toMatch(/interval '1 day'/);
+  });
+
+  it('purchase maxCount → BETWEEN（新客/首购语义）', () => {
+    const sql = buildSegmentCondition(
+      parse([{ type: 'purchase', minCount: 1, maxCount: 1, withinDays: 30 }]),
+    );
+    expect(sql.sql).toMatch(/BETWEEN/);
+  });
+
+  it('purchase minOrderFen → 单笔金额下限（高客单语义）', () => {
+    const sql = buildSegmentCondition(parse([{ type: 'purchase', minOrderFen: 10000 }]));
+    expect(sql.sql).toMatch(/total_amount_fen >=/);
+    expect(sql.values).toContain(10000);
+  });
+
   it('gender → 企微整型映射（MALE=1/FEMALE=2/UNKNOWN=0）', () => {
     expect(buildSegmentCondition(parse([{ type: 'gender', value: 'FEMALE' }])).values).toContain(2);
     expect(buildSegmentCondition(parse([{ type: 'gender', value: 'MALE' }])).values).toContain(1);
@@ -135,8 +158,11 @@ describe('SegmentCompileService', () => {
       chatJson: vi.fn(chatJsonImpl),
     };
     const industryContext: any = { getSection: vi.fn().mockReturnValue('') };
-    const service = new SegmentCompileService(agentResolver, llmClient, industryContext);
-    return { service, agentResolver, llmClient, industryContext };
+    const tagVocab: any = {
+      listActiveForPrompt: vi.fn().mockResolvedValue(['美白', '干性肤质']),
+    };
+    const service = new SegmentCompileService(agentResolver, llmClient, industryContext, tagVocab);
+    return { service, agentResolver, llmClient, industryContext, tagVocab };
   }
 
   it('一次成功：返回 {name, spec, warnings, assumptions}', async () => {
@@ -145,6 +171,38 @@ describe('SegmentCompileService', () => {
     expect(out.name).toBe('美白女客');
     expect(out.spec.conditions).toHaveLength(2);
     expect(llmClient.chatJson).toHaveBeenCalledTimes(1);
+  });
+
+  it('词表注入 prompt；词表外 tag names 追加 warnings', async () => {
+    const output = JSON.stringify({
+      name: '词表外标签群',
+      spec: { conditions: [{ type: 'tag', names: ['美白', '幽灵词'] }] },
+      warnings: [],
+      assumptions: [],
+    });
+    const { service, llmClient } = makeService(async () => output);
+    const out = await service.compile('美白客户');
+    expect(out.warnings.some((w) => w.includes('幽灵词'))).toBe(true);
+    expect(out.warnings.some((w) => w.includes('美白'))).toBe(false);
+    // 词表进了 system prompt
+    const system = (llmClient.chatJson.mock.calls[0][0] as any).messages[0].content as string;
+    expect(system).toMatch(/可用标签词表/);
+    expect(system).toMatch(/生命周期语义映射表/);
+  });
+
+  it('词表取数失败 → 降级空表不阻塞编译', async () => {
+    const output = JSON.stringify({
+      name: 'x',
+      spec: { conditions: [{ type: 'gender', value: 'FEMALE' }] },
+      warnings: [],
+      assumptions: [],
+    });
+    const { service } = makeService(async () => output);
+    // 覆盖 listActiveForPrompt 抛错
+    const broken: any = { listActiveForPrompt: vi.fn().mockRejectedValue(new Error('db down')) };
+    (service as any).tagVocab = broken;
+    const out = await service.compile('测试');
+    expect(out.name).toBe('x');
   });
 
   it('首次非法 → zod issues 回喂重试，第二次成功', async () => {
@@ -186,6 +244,15 @@ describe('buildCompileMessages', () => {
     // 层序：领域语境在人设之前
     expect(system.indexOf('美妆行业')).toBeLessThan(system.indexOf('人设内容'));
     expect(msgs[1]).toEqual({ role: 'user', content: '测试描述' });
+    // 空词表：不注入词表段（## 段头）
+    expect(system).not.toMatch(/## 可用标签词表/);
+  });
+
+  it('词表非空 → 注入【可用标签词表】段', () => {
+    const msgs = buildCompileMessages('测试描述', '', undefined, ['美白', '干性肤质']);
+    const system = msgs[0].content;
+    expect(system).toMatch(/## 可用标签词表/);
+    expect(system).toMatch(/美白、干性肤质/);
   });
 });
 

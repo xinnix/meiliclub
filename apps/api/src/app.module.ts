@@ -42,6 +42,7 @@ import { AssistantModule } from './modules/assistant/module';
 import { AgentTriggerModule } from './modules/agent-trigger/module';
 import { AgentPipelineModule } from './modules/agent-pipeline/module';
 import { CustomerModule } from './modules/customer/customer.module';
+import { TagDefModule } from './modules/tag-def/tag-def.module';
 import { CampaignModule } from './modules/campaign/campaign.module';
 import { MarketingModule } from './modules/marketing/module';
 import { AibotModule } from './modules/aibot/module';
@@ -114,6 +115,7 @@ import { EventModule } from './modules/event/module';
     AgentTriggerModule,
     AgentPipelineModule,
     CustomerModule,
+    TagDefModule,
     CampaignModule,
     MarketingModule,
     AibotModule,

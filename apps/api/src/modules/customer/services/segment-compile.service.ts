@@ -2,12 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   CustomerSegmentCompileOutputSchema,
+  TAG_VOCAB_COMPILE_MAX_WORDS,
+  TAG_VOCAB_PROMPT_MAX_CHARS,
   type CustomerSegmentCompileOutput,
   type CustomerSegmentSpec,
 } from '@wesale/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { IndustryContextService } from '../../../shared/services/industry-context.service';
+import { TagDefService } from '../../tag-def/services/tag-def.service';
 
 /**
  * 筛选维度白名单表（shared SegmentConditionSchema 文字化；改动两处同步）。
@@ -17,9 +20,9 @@ import { IndustryContextService } from '../../../shared/services/industry-contex
 const DIMENSION_TABLE = `| type | 字段 | 说明与数据源限制 |
 |---|---|---|
 | keyword | keyword(1-50字) | 昵称/手机号模糊匹配 |
-| tag | names(1-10个), match('any'\\|'all'默认any), sources(可选 CHANNEL/LIVECODE/BEHAVIOR/MANUAL) | 客户语义标签，按标签名字面匹配（无标签字典，无法枚举已有标签） |
-| purchase | productKeyword(1-50字) 或 category(1-50字) 至少其一, withinDays(1-365,可选), minCount(默认1), exclude(默认false=买过) | 站内订单（已支付口径）；商品名/品类模糊匹配。仅覆盖站内订单——抖音等公域订单仅已核销子集，客户提到抖音购买时写入 warnings |
-| paidAmount | minFen/maxFen(分,至少其一) | 企微侧累计消费（Contact.paidAmountFen） |
+| tag | names(1-10个), match('any'\\|'all'默认any), sources(可选 CHANNEL/LIVECODE/BEHAVIOR/MANUAL) | 客户语义标签，按标签名字面匹配；可用标签以下方【可用标签词表】为准，names 优先从中选 |
+| purchase | productKeyword(1-50字,可选) / category(1-50字,可选) 至少其一或不限商品, withinDays(1-365,可选), minCount(默认1), maxCount(1-99,可选=至多N单，新客/首购语义), minOrderFen(可选=单笔金额下限分), exclude(默认false=买过) | 站内订单（已支付口径）；商品名/品类模糊匹配；不限商品时 = 任意购买行为。仅覆盖站内订单——抖音等公域订单仅已核销子集，客户提到抖音购买时写入 warnings |
+| paidAmount | minFen/maxFen(分,至少其一) | 企微侧累计消费（Contact.paidAmountFen，累计口径，勿与单笔 minOrderFen 混淆） |
 | lastActiveWithin | days(1-365), negate(默认false) | 最近活跃时间；negate=true 表示超过 N 天未活跃（沉默客户） |
 | gender | value('MALE'\\|'FEMALE'\\|'UNKNOWN') | 企微档案性别，存量数据多数为 UNKNOWN（0），筛选 FEMALE/MALE 结果可能偏少 |
 | pointsBalance | min/max(至少其一) | 归并小程序账号后的积分余额；未归并客户无此数据（不命中） |
@@ -31,8 +34,8 @@ const DIMENSION_TABLE = `| type | 字段 | 说明与数据源限制 |
 /** 结构不变式（shared superRefine 文字化） */
 const INVARIANTS = `- conditions 数组 1-8 条，全部为 AND 语义（无 OR/嵌套；「或」关系用数组字段表达，如 tag.names + match:'any'）
 - 同一 type 至多出现 1 次
-- purchase 必须给 productKeyword 或 category 至少其一
-- paidAmount/pointsBalance/totalPaidFen 必须给 min/max 至少其一`;
+- paidAmount/pointsBalance/totalPaidFen 必须给 min/max 至少其一
+- purchase 的 exclude=true 时禁止给 maxCount（未购买者无单数可言）`;
 
 /** 假设与降级规则（编译时确定性行为，防 LLM 编造维度） */
 const ASSUMPTION_RULES = `- 模糊时间词（近期/最近/这个月）：「近期购买」默认 withinDays=30，其他模糊时间同理取 30 并写入 assumptions
@@ -40,9 +43,20 @@ const ASSUMPTION_RULES = `- 模糊时间词（近期/最近/这个月）：「�
 - 客户提到年龄/生日：无任何数据源，禁止输出任何条件，写入 warnings（如「暂不支持按年龄筛选：无年龄数据」）
 - 客户提到性别：用 gender 条件（提醒自己：存量性别多为 UNKNOWN）
 - 客户提到抖音/公域平台购买：不支持，写入 warnings
-- 客户提到具体标签名但不确定是否存在：仍按字面输出 tag 条件，并在 warnings 提示核实标签是否存在
-- 一段话画像/客户偏好语义（如「对美白感兴趣」）：无语义检索维度，只能降级为 tag/purchase 匹配并写入 warnings 说明降级
+- 标签名优先从【可用标签词表】选；词表外的标签名仍可输出，但必须写入 warnings 提示核实（如「标签「X」不在词表，请核实」）
+- 一段话画像/客户偏好语义（如「对美白感兴趣」）：无语义检索维度，优先映射【生命周期语义映射表】或 purchase 行为维度，都不适用才降级 tag 并写入 warnings 说明降级
 - name：给分群起一个 30 字内的中文名`;
+
+/** 生命周期语义映射（命中这些运营说法时禁止输出 tag 条件——生命周期标签不落库，tag 字面匹配恒为 0 人且不报错） */
+const LIFECYCLE_RULES = `## 生命周期语义映射表（命中这些说法时一律编译为行为维度，禁止输出 tag 条件）
+| 运营说法 | 编译为 |
+|---|---|
+| 沉睡客户/流失（N天没买） | purchase{exclude:true, withinDays:90, minCount:1}（客户给了 N 就用 N） |
+| 复购客户/常客 | purchase{minCount:2} |
+| 新客/首购/只买过一次 | purchase{minCount:1, maxCount:1}（提「近期」加 withinDays:30） |
+| 高客单价/大单客户（单笔≥¥100） | purchase{minOrderFen:10000}（客户给了金额就换算分） |
+| 偏好X品类的人 | purchase{category:X, minCount:2} |
+| 近N天活跃/沉默（没聊天） | lastActiveWithin{days:N, negate:是否沉默} |`;
 
 /**
  * 自然语言客户分群编译（PRD F11）：NL → 筛选 DSL。
@@ -56,6 +70,7 @@ export class SegmentCompileService {
     private readonly agentResolver: AgentResolverService,
     private readonly llmClient: LlmClientService,
     private readonly industryContext: IndustryContextService,
+    private readonly tagVocab: TagDefService,
   ) {}
 
   async compile(naturalQuery: string): Promise<CustomerSegmentCompileOutput> {
@@ -69,6 +84,17 @@ export class SegmentCompileService {
       throw new Error('LLM 未配置（平台参数 LLM_API_URL/LLM_API_KEY）');
     }
 
+    // 受控词表注入 + 事后校验（词表失败降级为空表：编译退回旧行为，不阻塞分群）
+    let vocab: string[] = [];
+    try {
+      vocab = await this.tagVocab.listActiveForPrompt(
+        TAG_VOCAB_COMPILE_MAX_WORDS,
+        TAG_VOCAB_PROMPT_MAX_CHARS,
+      );
+    } catch {
+      vocab = [];
+    }
+
     // 用量埋点：一次编译 = 一个 traceId，校验-修复循环各行以 props.attempt 区分
     const trace = {
       traceId: randomUUID(),
@@ -80,6 +106,7 @@ export class SegmentCompileService {
       naturalQuery,
       this.industryContext.getSection(),
       llm.personaPrompt,
+      vocab,
     );
 
     // 校验-修复循环：1 次生成 + ≤2 轮 zod 错误回喂
@@ -99,7 +126,22 @@ export class SegmentCompileService {
       const parsed = safeParseJsonObject(stripCodeFence(raw));
       const r = CustomerSegmentCompileOutputSchema.safeParse(parsed);
       if (r.success) {
-        return r.data;
+        // 词表事后校验：tag names ∉ 词表 → 追加 warning（不拒绝结果，提示核实）
+        const vocabSet = new Set(vocab);
+        const offVocab = new Set<string>();
+        for (const c of r.data.spec.conditions) {
+          if (c.type !== 'tag') continue;
+          for (const n of c.names) {
+            if (
+              !vocabSet.has(n) &&
+              !offVocab.has(n) &&
+              r.data.warnings.length + offVocab.size < 5
+            ) {
+              offVocab.add(`标签「${n}」不在词表，请核实或先在客户标签页收录`);
+            }
+          }
+        }
+        return { ...r.data, warnings: [...r.data.warnings, ...offVocab].slice(0, 5) };
       }
       lastIssues = r.error.issues
         .slice(0, 5)
@@ -115,11 +157,12 @@ export class SegmentCompileService {
   }
 }
 
-/** system prompt 组装（纯函数导出供测试） */
+/** system prompt 组装（纯函数导出供测试；vocab=ACTIVE 标签词表，注入受控枚举防字面猜词） */
 export function buildCompileMessages(
   naturalQuery: string,
   industrySection: string,
   personaPrompt?: string,
+  vocab: string[] = [],
 ): Array<{ role: string; content: string }> {
   const system = `你是「客户分群」的配置助手。根据运营的自然语言描述，把目标客群编译为结构化筛选条件（JSON DSL）。
 
@@ -131,8 +174,10 @@ ${INVARIANTS}
 
 ## 假设与降级规则（数据查不到就明说，绝不编造条件）
 ${ASSUMPTION_RULES}
+
+${LIFECYCLE_RULES}
 ${industrySection ? `\n${industrySection}\n` : ''}
-${personaPrompt ? `## 人设（优先遵守）\n${personaPrompt}\n` : ''}
+${personaPrompt ? `## 人设（优先遵守）\n${personaPrompt}\n` : ''}${vocab.length ? `## 可用标签词表（tag 条件的 names 优先从中选；词表外标签名须写入 warnings 提示核实）\n${vocab.join('、')}\n` : ''}
 ## 输出契约
 只输出一个 JSON 对象：{"name": "分群名", "spec": {"conditions": [条件数组]}, "warnings": ["数据缺口/降级说明，最多5条"], "assumptions": ["默认假设，最多5条"]}。不要输出任何其他内容。`;
 

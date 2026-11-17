@@ -60,22 +60,27 @@ export function buildSegmentCondition(spec: CustomerSegmentSpec): Prisma.Sql {
         );
       }
       case 'purchase': {
+        const hasKw = !!(cond.productKeyword || cond.category);
         const kwCond = (() => {
           const fragments: Prisma.Sql[] = [];
           if (cond.productKeyword)
             fragments.push(Prisma.sql`p.name ILIKE ${`%${cond.productKeyword}%`}`);
           if (cond.category) fragments.push(Prisma.sql`p.category ILIKE ${`%${cond.category}%`}`);
-          return Prisma.join(fragments, ' OR ');
+          // 空守卫：不限商品（沉睡/复购等生命周期语义）时 fragments 为空，Prisma.join([]) 产出非法 `AND ()`
+          return fragments.length ? Prisma.join(fragments, ' OR ') : Prisma.empty;
         })();
         const paidCount = Prisma.sql`(
           SELECT COUNT(*) FROM orders o JOIN products p ON p.id = o.product_id
           WHERE o.contact_id = c.id
             AND o.status IN ('PAID', 'SHIPPED', 'COMPLETED') AND o.paid_at IS NOT NULL
             ${cond.withinDays ? Prisma.sql`AND o.paid_at >= now() - ${cond.withinDays} * interval '1 day'` : Prisma.empty}
-            AND (${kwCond})
+            ${cond.minOrderFen !== undefined ? Prisma.sql`AND o.total_amount_fen >= ${cond.minOrderFen}` : Prisma.empty}
+            ${hasKw ? Prisma.sql`AND (${kwCond})` : Prisma.empty}
         )`;
-        return cond.exclude
-          ? Prisma.sql`${paidCount} < ${cond.minCount}`
+        if (cond.exclude) return Prisma.sql`${paidCount} < ${cond.minCount}`;
+        // maxCount（至多 N 单，新客/首购语义）：exclude 语义下无意义（shared superRefine 已拦）
+        return cond.maxCount !== undefined
+          ? Prisma.sql`${paidCount} BETWEEN ${cond.minCount} AND ${cond.maxCount}`
           : Prisma.sql`${paidCount} >= ${cond.minCount}`;
       }
       case 'paidAmount': {

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { IndustryContextService } from '../../shared/services/industry-context.service';
+import { TagDefModule } from '../tag-def/tag-def.module';
 import { SegmentQueryService } from './services/segment-query.service';
 import { SegmentCompileService } from './services/segment-compile.service';
 
@@ -12,6 +13,7 @@ import { SegmentCompileService } from './services/segment-compile.service';
  * SettingsService 来自 @Global 的 SettingsModule（IndustryContextService 依赖自动解析）。
  */
 @Module({
+  imports: [TagDefModule],
   providers: [
     SegmentQueryService,
     SegmentCompileService,

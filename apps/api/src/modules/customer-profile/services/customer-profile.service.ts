@@ -6,12 +6,15 @@ import {
   CustomerProfileUpdate,
   parseCustomerProfileUpdate,
   PAID_LIKE_STATUSES,
+  TAG_VOCAB_PROMPT_MAX_CHARS,
+  TAG_VOCAB_PROMPT_MAX_WORDS,
 } from '@wesale/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { SettingsService } from '../../settings/settings.service';
+import { TagDefService } from '../../tag-def/services/tag-def.service';
 import { describeKfMessage } from '../../wechat-kf/services/kf-media-describe';
 
 /** 触发来源（决定节流/开关语义：manual/admin = force 绕过节流与总开关，永不绕锁定） */
@@ -109,8 +112,9 @@ const SYSTEM_PROMPT = `你是电商私域商家的客户画像分析师。根据
 
 ## 输出
 只返回一个 JSON 对象，不要任何其他文字：
-{"summary":"概览总结一段话","points":[{"text":"对山椒素过敏，外用含辣产品会红肿","weight":5},{"text":"明确偏好美式咖啡","weight":3}],"tags":["标签1"],"memories":[{"type":"TABOO","subject":"过敏原","content":"对山椒素过敏，外用含辣产品会红肿","confidence":0.9,"weight":5,"excerpt":"我对辣椒过敏，上次用了就红肿"}],"retractions":[{"type":"PREFERENCE","subject":"香型","reason":"客户澄清已不用香水"}]}
-- tags：从素材萃取的 2-6 字描述词（最多 8 个），无充分依据返回 []
+{"summary":"概览总结一段话","points":[{"text":"对山椒素过敏，外用含辣产品会红肿","weight":5},{"text":"明确偏好美式咖啡","weight":3}],"tags":["标签1"],"suggestedTags":[],"memories":[{"type":"TABOO","subject":"过敏原","content":"对山椒素过敏，外用含辣产品会红肿","confidence":0.9,"weight":5,"excerpt":"我对辣椒过敏，上次用了就红肿"}],"retractions":[{"type":"PREFERENCE","subject":"香型","reason":"客户澄清已不用香水"}]}
+- tags：只能从素材中的【可用标签词表】选择（最多 8 个，不得自创词）；词表为空或无合适词时 tags 返回 []
+- suggestedTags：素材中有明确依据、但词表里没有的候选词（最多 5 个，不得与 tags 重复）；无则返回 []
 - points/memories/retractions 无则返回 []；summary 缺失或空串视为失败`;
 
 function buildProfileSystemPrompt(persona?: string): string {
@@ -150,6 +154,7 @@ export class CustomerProfileService {
     private readonly agentResolver: AgentResolverService,
     private readonly llmClient: LlmClientService,
     private readonly contactMemory: ContactMemoryService,
+    private readonly tagVocab: TagDefService,
   ) {}
 
   /** 事件触发唯一入口（调用方一律 void ....catch()） */
@@ -216,8 +221,9 @@ export class CustomerProfileService {
     if (!req.force && this.settings.get('PROFILE_AUTO_UPDATE_ENABLED') === 'false') {
       return { updated: false, skippedReason: 'disabled' };
     }
-    const materials = await this.buildMaterials(contact);
-    if (!materials) return { updated: false, skippedReason: 'no_material' };
+    const built = await this.buildMaterials(contact);
+    if (!built) return { updated: false, skippedReason: 'no_material' };
+    const { materials, vocab } = built;
 
     const oldUpdatedAt = contact.profileUpdatedAt;
     if (!(await this.tryClaim(contact.id, req.force === true))) {
@@ -232,9 +238,9 @@ export class CustomerProfileService {
       });
       return { updated: false, skippedReason: 'llm_failed' };
     }
-    await this.persist(contact.id, result, req.trigger);
+    await this.persist(contact.id, result, req.trigger, vocab);
     this.logger.log(
-      `[customer-profile] ${req.trigger} 更新画像 contact=${contact.id} 标签:${result.tags.join('、') || '无'} 记忆:+${result.memories.length}/-${result.retractions.length}`,
+      `[customer-profile] ${req.trigger} 更新画像 contact=${contact.id} 标签:${result.tags.join('、') || '无'} 建议:+${result.suggestedTags.length} 记忆:+${result.memories.length}/-${result.retractions.length}`,
     );
     return { updated: true, summary: result.summary };
   }
@@ -285,7 +291,8 @@ export class CustomerProfileService {
     return r.count > 0;
   }
 
-  /** 组装带相对时间的事件素材（时间衰减的载体）；无任何素材返回 null（不给纯新客烧 LLM） */
+  /** 组装带相对时间的事件素材（时间衰减的载体）；无任何素材返回 null（不给纯新客烧 LLM）。
+   *  同时取 ACTIVE 标签词表快照（同一份贯穿 prompt 注入与 persist 落库过滤，避免两次查询不一致） */
   private async buildMaterials(contact: {
     id: string;
     nickname: string | null;
@@ -298,52 +305,63 @@ export class CustomerProfileService {
     profileSummary: string | null;
     profileUpdatedAt: Date | null;
     user: { totalPaidFen: number; pointsBalance: number } | null;
-  }): Promise<string | null> {
+  }): Promise<{ materials: string; vocab: string[] } | null> {
     const now = new Date();
-    const [kfMessages, pasted, orders, membershipLevels, existingMemories] = await Promise.all([
-      contact.externalUserId
-        ? this.prisma.conversationMessage.findMany({
-            where: { externalUserId: contact.externalUserId, origin: { not: 'SYSTEM' } },
-            orderBy: { createdAt: 'desc' },
-            take: 50,
-            select: { origin: true, type: true, content: true, routeIntent: true, createdAt: true },
-          })
-        : Promise.resolve([]),
-      this.prisma.pastedConversation.findMany({
-        where: {
-          OR: [
-            { contactId: contact.id },
-            ...(contact.externalUserId ? [{ externalUserId: contact.externalUserId }] : []),
-          ],
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-        select: { content: true, createdAt: true },
-      }),
-      this.prisma.order.findMany({
-        where: {
-          OR: [{ contactId: contact.id }, ...(contact.userId ? [{ userId: contact.userId }] : [])],
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-        select: {
-          source: true,
-          status: true,
-          totalAmountFen: true,
-          pointsCost: true,
-          createdAt: true,
-          product: { select: { name: true } },
-          gift: { select: { name: true } },
-        },
-      }),
-      contact.user
-        ? this.prisma.membershipLevel.findMany({
-            where: { isActive: true },
-            orderBy: { minPaidAmountFen: 'desc' },
-          })
-        : Promise.resolve([]),
-      this.contactMemory.listInjectable(contact.id),
-    ]);
+    const [kfMessages, pasted, orders, membershipLevels, existingMemories, vocab] =
+      await Promise.all([
+        contact.externalUserId
+          ? this.prisma.conversationMessage.findMany({
+              where: { externalUserId: contact.externalUserId, origin: { not: 'SYSTEM' } },
+              orderBy: { createdAt: 'desc' },
+              take: 50,
+              select: {
+                origin: true,
+                type: true,
+                content: true,
+                routeIntent: true,
+                createdAt: true,
+              },
+            })
+          : Promise.resolve([]),
+        this.prisma.pastedConversation.findMany({
+          where: {
+            OR: [
+              { contactId: contact.id },
+              ...(contact.externalUserId ? [{ externalUserId: contact.externalUserId }] : []),
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: { content: true, createdAt: true },
+        }),
+        this.prisma.order.findMany({
+          where: {
+            OR: [
+              { contactId: contact.id },
+              ...(contact.userId ? [{ userId: contact.userId }] : []),
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+          select: {
+            source: true,
+            status: true,
+            totalAmountFen: true,
+            pointsCost: true,
+            createdAt: true,
+            product: { select: { name: true } },
+            gift: { select: { name: true } },
+          },
+        }),
+        contact.user
+          ? this.prisma.membershipLevel.findMany({
+              where: { isActive: true },
+              orderBy: { minPaidAmountFen: 'desc' },
+            })
+          : Promise.resolve([]),
+        this.contactMemory.listInjectable(contact.id),
+        this.tagVocab.listActiveForPrompt(TAG_VOCAB_PROMPT_MAX_WORDS, TAG_VOCAB_PROMPT_MAX_CHARS),
+      ]);
 
     if (!kfMessages.length && !pasted.length && !orders.length && !contact.profileSummary) {
       return null;
@@ -360,6 +378,13 @@ export class CustomerProfileService {
         `昵称：${contact.nickname ?? '未知'} ｜ 意向等级：${INTENT_LEVEL_LABEL[contact.intentLevel] ?? contact.intentLevel} ｜ 渠道：${contact.utmSource ?? '未知'}`,
         memberLine,
       ].join('\n'),
+    );
+
+    // 受控词表（tags 只能从中选；空表显式指示冷启动分支，LLM 行为才可预测）
+    sections.push(
+      vocab.length
+        ? `【可用标签词表】（共 ${vocab.length} 个，tags 只能从中选）\n${vocab.join('、')}`
+        : '【可用标签词表】（当前为空：tags 返回 []，有依据的候选词写入 suggestedTags）',
     );
 
     if (contact.profileSummary) {
@@ -420,7 +445,7 @@ export class CustomerProfileService {
       sections.push(`【销售粘贴私聊】（新→旧）\n${lines.join('\n')}`);
     }
 
-    return sections.join('\n\n');
+    return { materials: sections.join('\n\n'), vocab };
   }
 
   private async callLlm(
@@ -485,11 +510,12 @@ export class CustomerProfileService {
     }));
   }
 
-  /** 覆盖写画像 + 标签副产品写回（BEHAVIOR 条目去重/刷新 at/截 12 条；失败仅 warn 不影响 summary）+ 记忆 diff 合并 */
+  /** 覆盖写画像 + 标签副产品写回（词表过滤后 BEHAVIOR 条目去重/刷新 at/截 12 条）+ 建议新词落待审 + 记忆 diff 合并 */
   private async persist(
     contactId: string,
     result: CustomerProfileUpdate,
     trigger: ProfileTrigger,
+    vocab: string[],
   ): Promise<void> {
     const now = new Date();
     let data: Record<string, unknown> = {
@@ -507,27 +533,36 @@ export class CustomerProfileService {
       };
     }
     if (result.tags.length) {
-      const contact = await this.prisma.contact.findUnique({
-        where: { id: contactId },
-        select: { tags: true },
-      });
-      const existing = (Array.isArray(contact?.tags) ? contact!.tags : []) as unknown as TagItem[];
-      const now = new Date().toISOString();
-      const behavior = new Map<string, TagItem>();
-      const others: TagItem[] = [];
-      for (const t of existing) {
-        if (t?.source === 'BEHAVIOR') behavior.set(t.name, t);
-        else others.push(t);
+      // 受控运营轴：LLM 出参先过滤到词表内（快照与 prompt 注入同一份），再进合并
+      const vocabSet = new Set(vocab);
+      const inVocab = result.tags.filter((t) => vocabSet.has(t));
+      if (inVocab.length) {
+        const contact = await this.prisma.contact.findUnique({
+          where: { id: contactId },
+          select: { tags: true },
+        });
+        const existing = (Array.isArray(contact?.tags)
+          ? contact!.tags
+          : []) as unknown as TagItem[];
+        const nowIso = new Date().toISOString();
+        const behavior = new Map<string, TagItem>();
+        const others: TagItem[] = [];
+        for (const t of existing) {
+          if (t?.source === 'BEHAVIOR') behavior.set(t.name, t);
+          else others.push(t);
+        }
+        for (const name of inVocab) {
+          behavior.set(name, { name, source: 'BEHAVIOR', at: nowIso });
+        }
+        const mergedBehavior = [...behavior.values()]
+          .sort((a, b) => (a.at < b.at ? 1 : -1))
+          .slice(0, BEHAVIOR_TAG_CAP);
+        data = { ...data, tags: [...others, ...mergedBehavior] };
       }
-      for (const name of result.tags) {
-        behavior.set(name, { name, source: 'BEHAVIOR', at: now });
-      }
-      const mergedBehavior = [...behavior.values()]
-        .sort((a, b) => (a.at < b.at ? 1 : -1))
-        .slice(0, BEHAVIOR_TAG_CAP);
-      data = { ...data, tags: [...others, ...mergedBehavior] };
     }
     await this.prisma.contact.update({ where: { id: contactId }, data });
+    // 建议新词落待审队列（副产品语义失败只 warn）；vocab 已排除词表内词，chosenTags 防与已选重复
+    await this.tagVocab.registerSuggestions(result.suggestedTags, vocab, result.tags);
     // 记忆合并是副产品语义：失败只 warn，不影响画像段落落库（对齐上方 tags 容错）
     await this.contactMemory.applyRunResult(contactId, result.memories, result.retractions, {
       trigger,

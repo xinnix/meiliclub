@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CustomerProfileService, type ProfileUpdateRequest } from './customer-profile.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
+import { TagDefService } from '../../tag-def/services/tag-def.service';
 
 /**
  * 客户画像段落化服务测试：素材组装口径（OneID 双腿/兑换单标注/相对时间）、
@@ -44,6 +45,10 @@ function makePrisma(contact = makeContact()) {
     order: { findMany: vi.fn().mockResolvedValue([]) },
     membershipLevel: { findMany: vi.fn().mockResolvedValue([]) },
     contactMemory: { findMany: vi.fn().mockResolvedValue([]) },
+    tagDef: {
+      findMany: vi.fn().mockResolvedValue([{ name: '咖啡爱好者' }, { name: '新手' }]),
+      createMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   };
 }
 
@@ -100,6 +105,7 @@ function makeService(
     resolver as any,
     llm as any,
     new ContactMemoryService(prisma as any),
+    new TagDefService(prisma as any),
   );
   return { service, settings, resolver, llm };
 }
