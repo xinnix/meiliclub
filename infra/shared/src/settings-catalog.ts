@@ -7,7 +7,13 @@ import { z } from 'zod';
 // 元数据只定义在这里（SSOT），数据库只存 key/value/group/isSecret。
 // ============================================
 
-export type SettingFieldType = 'text' | 'secret' | 'textarea';
+/**
+ * 字段输入控件类型（前端渲染依据）：
+ * text=单行文本 / secret=密码框 / textarea=多行文本 /
+ * boolean=开关（值序列化为 'true'/'false' 字符串存 DB） / number=数字输入（字符串模式）。
+ * 带 options 的字段渲染为下拉，与 type 正交。
+ */
+export type SettingFieldType = 'text' | 'secret' | 'textarea' | 'boolean' | 'number';
 
 export interface SettingFieldDef {
   /** 与环境变量同名，如 WX_APP_SECRET */
@@ -20,6 +26,12 @@ export interface SettingFieldDef {
   optional?: boolean;
   /** 仅展示，由 PUBLIC_API_URL 派生（如支付回调 URL），无需手填 */
   derivedOnly?: boolean;
+  /**
+   * 未设置时的生效默认值（boolean/number 字段展示用）。
+   * 仅驱动前端展示（Switch 默认态、InputNumber placeholder），后端 get() 逻辑不受影响——
+   * 各消费点的真实默认以代码为准，此处须与其保持一致。
+   */
+  defaultValue?: string;
   /** 枚举取值：配置后前端渲染为下拉选项而非输入框 */
   options?: { label: string; value: string }[];
   help?: string;
@@ -171,7 +183,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'WX_PAY_SANDBOX',
         label: '沙箱模式',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         help: 'true=沙箱环境，false 或留空=正式环境',
         optional: true,
@@ -296,7 +309,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_DEBOUNCE_MS',
         label: '自动回复防抖（毫秒）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '3000',
         isSecret: false,
         help: '客户连续发消息时合并处理，默认 3000',
         optional: true,
@@ -304,7 +318,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_SESSION_TTL_MINUTES',
         label: '会话过期时长（分钟）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '720',
         isSecret: false,
         help: '超过该时长未活跃的客户再发消息时重置为新一轮（状态/轮次/企微引导机会），默认 720（12 小时）',
         optional: true,
@@ -312,7 +327,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'MALL_ASSISTANT_ENABLED',
         label: '商城 AI 助手开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         optional: true,
         help: 'false = 下线小程序商城 AI 助手（/api/assistant/* 全部 404）；留空或其他值默认开启。助手仅响应本端用户主动提问（被动接待），不主动触达、不自动建单',
@@ -320,7 +336,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'ASSISTANT_SESSION_TTL_MINUTES',
         label: '商城助手会话过期时长（分钟）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '720',
         isSecret: false,
         optional: true,
         help: '商城助手会话超过该时长未活跃后，下次提问重置为新一轮（状态/轮次归零），默认 720（12 小时）',
@@ -328,7 +345,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_ESCALATE_TURN_THRESHOLD',
         label: '专属顾问兜底轮次',
-        type: 'text',
+        type: 'number',
+        defaultValue: '20',
         isSecret: false,
         help: '单次会话内客户消息达到该轮数时兜底推送专属顾问名片（引导以 AI 意图判断为主，此为防漏判兜底），默认 20',
         optional: true,
@@ -336,7 +354,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_PIPELINE_ENABLED',
         label: '接待管线编排开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         optional: true,
         help: 'true = 按「接待管线」配置（Agent 管线页）编排接待流程；关闭或配置缺失时走内置硬编码流程（等价默认管线）。查询改写等新步骤仅在管线模式下生效',
@@ -344,7 +363,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'AGENT_TRIGGER_ENABLED',
         label: 'Agent 定时任务开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         optional: true,
         help: 'true = dispatcher 每小时整点按「定时触发器」配置执行。GENERATE_TASK/PROFILE_REFRESH 只产出内部数据不发消息；SUMMARY_REPORT 算完会经「经营洞察机器人」把日报推到 AIBOT_DAILY_REPORT_CHATID（未配置则不推）。非 true 时跳过全部触发',
@@ -352,7 +372,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'MARKETING_ENGINE_ENABLED',
         label: '营销策略引擎开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         optional: true,
         help: 'true = 统一事件流（埋点）命中营销策略时触发执行。送积分全自动静默入账；兑换卡只产 AI 建议、由销售在侧边栏确认发放（无授权不触达红线不变）。非 true 时引擎零行为',
@@ -360,7 +381,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_COMPLIANCE_ENABLED',
         label: '合规红线开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         optional: true,
         help: 'AI 回复发送前的禁用词检查总开关（默认开启）。命中违规词 → 不发送该回复，改发兜底话术并转人工。这是输出红线机制，建议保持开启',
@@ -384,7 +406,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_INTENT_ROUTING_ENABLED',
         label: '意图路由开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         help: 'AI 接待先做意图识别再分发（闲聊→固定话术/购买→产品卡/售后→转人工/咨询→知识库）。填 false 关闭意图路由，回退为单次生成全流程；留空或其他值默认开启',
         optional: true,
@@ -416,7 +439,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_AFTERSALE_TRANSFER',
         label: '售后强制转接待',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         help: '售后/投诉意图是否强制真转接待（填 true 强制；默认知会归属顾问、AI 继续服务）。仅影响有归属顾问的客户，无归属客户始终走真转接待',
         optional: true,
@@ -424,7 +448,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_POOL_RETAIN_ENABLED',
         label: '排队前挽留',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         help: '转人工时无具体顾问可转（全部不在线）→ 首次不进待接入池，先挽留客户让 AI 继续服务，24h 内再次触发升级才真转排队；填 false 关闭（一律直接排队）。合规拦截与售后强制转接待不受此开关影响，永远真转',
         optional: true,
@@ -448,7 +473,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_ESCALATION_NOTIFY_ENABLED',
         label: '升级转接通知开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         help: '客服升级转接成功后，给目标顾问发企微应用消息（客户名+升级原因+诉求摘要）。填 false 关闭，留空默认开启',
         optional: true,
@@ -464,7 +490,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_ENTER_WELCOME_ENABLED',
         label: '进会话欢迎语开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         help: '客户进入微信客服会话时自动发送能力介绍欢迎语（可查订单/积分/消费、解答产品问题）。填 false 关闭，留空或其他值默认开启',
         optional: true,
@@ -474,6 +501,10 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '欢迎语重发口径',
         type: 'text',
         isSecret: false,
+        options: [
+          { label: '每次进入会话都发（默认）', value: 'every' },
+          { label: '每个会话生命周期仅发一次', value: 'session' },
+        ],
         help: 'every = 每次进入会话都发（默认）；session = 每个会话生命周期只发一次（会话过期重置后可再发），用于防频繁进出骚扰',
         optional: true,
       },
@@ -488,7 +519,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_TOOLS_ENABLED',
         label: '顾客自助查询工具开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         help: 'AI 接待开启顾客数据查询工具（查自己的订单/物流/积分/消费，仅限本人）。填 false 关闭工具循环，回退单次生成；留空或其他值默认开启',
         optional: true,
@@ -496,9 +528,10 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_HUMAN_IDLE_RECLAIM_MINUTES',
         label: '人工无响应回收（分钟）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '10',
         isSecret: false,
-        help: '转人工后顾问超过该分钟数未回复，顾客再发消息时自动切回 AI 接待并发提示语（默认 10；填 0 或 false 关闭回收）。人工接待中的会话需顾问主动结束或超时回收，顾客关闭聊天窗口不会结束会话',
+        help: '转人工后顾问超过该分钟数未回复，顾客再发消息时自动切回 AI 接待并发提示语（默认 10；填 0 关闭回收）。人工接待中的会话需顾问主动结束或超时回收，顾客关闭聊天窗口不会结束会话',
         optional: true,
       },
       {
@@ -520,7 +553,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KF_MEDIA_REPLY_ENABLED',
         label: '多媒体回执开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         help: '顾客发图片/语音/视频/文件时自动回执确认话术，消灭媒体消息静默（纯文本反馈零模型成本；纯媒体批回执、图文混合批由 AI 正常回复）。填 false 关闭（回到静默落库）；留空或其他值默认开启',
         optional: true,
@@ -626,7 +660,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'LLM_MAX_HISTORY_MESSAGES',
         label: '历史消息条数',
-        type: 'text',
+        type: 'number',
+        defaultValue: '20',
         isSecret: false,
         help: '注入上下文的最大历史条数，默认 20',
         optional: true,
@@ -642,7 +677,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'LLM_INPUT_PRICE_PER_1M',
         label: '默认输入单价（元/百万 tokens）',
-        type: 'text',
+        type: 'number',
         isSecret: false,
         help: '成本归因兜底价：LLM 接入未填单价时使用；留空 = 不计成本。接入级单价在「AI 接入」页按条配置',
         optional: true,
@@ -650,7 +685,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'LLM_OUTPUT_PRICE_PER_1M',
         label: '默认输出单价（元/百万 tokens）',
-        type: 'text',
+        type: 'number',
         isSecret: false,
         help: '同上，输出 token 兜底单价',
         optional: true,
@@ -698,7 +733,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'EMBEDDING_DIM',
         label: '向量维度',
-        type: 'text',
+        type: 'number',
         isSecret: false,
         optional: true,
         help: '留空使用模型默认；更换模型后需在知识库页「重建向量索引」',
@@ -714,7 +749,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KNOWLEDGE_DOC_IMPORT_ENABLED',
         label: '文档导入开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         optional: true,
         help: '设为 false 关闭后管理端隐藏「导入文档」入口，默认开启',
@@ -722,7 +758,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KNOWLEDGE_DOC_QUOTA_DAILY',
         label: '单日文档配额',
-        type: 'text',
+        type: 'number',
+        defaultValue: '20',
         isSecret: false,
         optional: true,
         help: '每天允许导入的文档数上限（防 LLM 成本敞口），默认 20',
@@ -730,7 +767,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KNOWLEDGE_DOC_MAX_SEGMENTS',
         label: '单文档分段上限',
-        type: 'text',
+        type: 'number',
+        defaultValue: '40',
         isSecret: false,
         optional: true,
         help: '超出则只处理前 N 段并标记「已截断」，默认 40；超长文档建议拆分后分次导入',
@@ -738,7 +776,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'KNOWLEDGE_DOC_ACTIVE_THRESHOLD',
         label: '自动发布置信阈值',
-        type: 'text',
+        type: 'number',
+        defaultValue: '0.7',
         isSecret: false,
         optional: true,
         help: 'LLM 提炼条目 confidence ≥ 阈值直接生效进检索，低于转草稿待人工处理，默认 0.7（建议首周 0.8 保守运行）',
@@ -815,7 +854,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'POINTS_EARN_RATE_PER_YUAN',
         label: '发分倍率',
-        type: 'text',
+        type: 'number',
+        defaultValue: '1',
         isSecret: false,
         help: '订单支付成功后每 1 元获得的积分，默认 1，支持小数（向下取整）',
         optional: true,
@@ -832,7 +872,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'ADVISOR_PLUGIN_ENABLED',
         label: '「联系我」插件开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         help: '填 true 启用企微「联系我」小程序插件（点击直接拉起加好友半屏，免长按识别）；默认关闭走二维码兜底。开启前须完成真机验证（state 归因、-3006 已是好友、-3008 无客服人员降级），且小程序已添加插件 wx104a1a20c3f81ec2',
         optional: true,
@@ -840,7 +881,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'ADVISOR_ROTATE_LIMIT',
         label: '换人次数上限',
-        type: 'text',
+        type: 'number',
+        defaultValue: '3',
         isSecret: false,
         help: '客户在换人窗口内可主动换顾问的次数，默认 3；填 0 关闭换人功能',
         optional: true,
@@ -848,7 +890,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'ADVISOR_ROTATE_WINDOW_DAYS',
         label: '换人窗口（天）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '30',
         isSecret: false,
         help: '换人次数统计窗口天数（同时是「被换下顾问不再分配给该客户」的排除天数），默认 30',
         optional: true,
@@ -856,7 +899,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'ADVISOR_LOAD_W1',
         label: '负载权重：在跟客户数',
-        type: 'text',
+        type: 'number',
+        defaultValue: '1',
         isSecret: false,
         help: '分配评分中「当前 ACTIVE 分配数」的权重，默认 1.0（分配即承接责任，含尚未加好友的）',
         optional: true,
@@ -864,7 +908,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'ADVISOR_LOAD_W2',
         label: '负载权重：30 天新增好友',
-        type: 'text',
+        type: 'number',
+        defaultValue: '0.5',
         isSecret: false,
         help: '分配评分中「近 30 天顾问渠道新增好友数」的权重，默认 0.5；仅统计 emp_/ap_ 前缀渠道，客服引导等其他渠道不计入',
         optional: true,
@@ -918,7 +963,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'TASK_REPURCHASE_OFFSET_DAYS',
         label: '复购跟进偏移天数',
-        type: 'text',
+        type: 'number',
+        defaultValue: '35',
         isSecret: false,
         help: '订单发货完成后隔多少天生成复购跟进任务，默认 35（空瓶期唤醒）；填 0 关闭',
         optional: true,
@@ -926,7 +972,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'SERVICE_REPURCHASE_WINDOW_DAYS',
         label: '客户复购提醒周期天数',
-        type: 'text',
+        type: 'number',
+        defaultValue: '35',
         isSecret: false,
         help: 'C 端「服务动态」复购窗口兜底天数（用户未自填使用周期时生效），默认 35；填 0 关闭该类提醒',
         optional: true,
@@ -943,7 +990,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'PROFILE_AUTO_UPDATE_ENABLED',
         label: '自动更新开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         help: '客户行为（客服消息/订单支付/粘贴对话）与每日 Cron 自动更新画像；填 false 关闭自动链路（手动「更新画像」不受影响），留空默认开启',
         optional: true,
@@ -951,7 +999,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'PROFILE_UPDATE_MIN_INTERVAL_MINUTES',
         label: '最短更新间隔（分钟）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '60',
         isSecret: false,
         help: '同一客户两次自动更新的最短间隔（每次更新是一次 LLM 调用），默认 60',
         optional: true,
@@ -959,7 +1008,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'PROFILE_CRON_BATCH_LIMIT',
         label: '每日兜底刷新上限（个）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '50',
         isSecret: false,
         help: '每日低峰 Cron 最多刷新多少个有变动的活跃客户，默认 50',
         optional: true,
@@ -976,7 +1026,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'CONTENT_MOMENT_GATE_ENABLED',
         label: '朋友圈分发闸门',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         optional: true,
         help: '内容任务转朋友圈草稿前的频率/时段闸门总开关（红线 3 广播式触达约束）。默认关闭 = 宽松模式（不影响已上线朋友圈功能）；填 true 开启后按下方两项上限拦截',
@@ -984,7 +1035,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'CONTENT_MOMENT_FREQ_DAILY',
         label: '24h 发表任务上限（条）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '3',
         isSecret: false,
         optional: true,
         help: '闸门开启时，近 24 小时已创建的企微朋友圈发表任务数达到该上限即拦截（默认 3）。对应客户记忆 AUTHORIZATION「频率上限」的商家级落地',
@@ -994,13 +1046,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '允许分发时段',
         type: 'text',
         isSecret: false,
+        placeholder: '09:00-21:00',
         optional: true,
         help: '闸门开启时，仅允许在该时段内转朋友圈草稿，格式 HH:mm-HH:mm（默认 09:00-21:00）。对应客户记忆 AUTHORIZATION「可联系时段」的群体化落地',
       },
       {
         key: 'CONTENT_COMPLIANCE_ENABLED',
         label: '内容合规校验',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'true',
         isSecret: false,
         optional: true,
         help: '内容产物进「待分发」前与转草稿时的广告法禁用词校验总开关（默认开启，与客服合规共用词表）。命中即拦截并提示修改；这是法定义务，建议保持开启',
@@ -1017,7 +1071,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'CAMPAIGN_ENABLED',
         label: '计划群发总开关',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         optional: true,
         help: '到点自动创建企微群发任务的 dispatch cron 总开关（默认关闭）。开启前请确认企微「群发助手」可用且成员知悉确认义务',
@@ -1025,7 +1080,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'CAMPAIGN_GATE_ENABLED',
         label: '频控时段闸门',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         optional: true,
         help: '派发前的频率/时段闸门总开关（默认关闭 = 宽松模式）；开启后按下方三项拦截。对应客户记忆 AUTHORIZATION 的群体化落地',
@@ -1033,7 +1089,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'CAMPAIGN_FREQ_MIN_DAYS',
         label: '同一客户最短触达间隔（天）',
-        type: 'text',
+        type: 'number',
+        defaultValue: '7',
         isSecret: false,
         optional: true,
         help: '闸门开启时，近 N 天已被群发触达（SendEvent 口径）的客户从本次任务中排除，默认 7',
@@ -1043,13 +1100,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '允许派发时段',
         type: 'text',
         isSecret: false,
+        placeholder: '09:00-21:00',
         optional: true,
         help: '闸门开启时，仅允许在该时段内创建群发任务，格式 HH:mm-HH:mm（默认 09:00-21:00）',
       },
       {
         key: 'CAMPAIGN_MAX_RECIPIENTS',
         label: '单次派发人数上限',
-        type: 'text',
+        type: 'number',
+        defaultValue: '2000',
         isSecret: false,
         optional: true,
         help: '单次群发任务的客户数上限（默认 2000；官方上限 10000，此处是从严双保险）',
@@ -1068,11 +1127,11 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       {
         key: 'AIBOT_ENABLED',
         label: '启用长连接',
-        type: 'text',
+        type: 'boolean',
+        defaultValue: 'false',
         isSecret: false,
         optional: true,
         help: '填 true 启动；留空或 false 不建立连接（机器人无响应）。改后需重启 API 生效',
-        placeholder: 'true',
       },
       {
         key: 'WX_WORK_AIBOT_ID',
@@ -1161,6 +1220,8 @@ export interface SettingFieldView {
   maskedValue?: string;
   /** 非敏感值的当前值 */
   value?: string;
+  /** 未设置时的生效默认值（boolean/number 字段，前端 Switch 默认态与 placeholder 用） */
+  defaultValue?: string;
   /** 枚举取值（前端渲染为下拉） */
   options?: { label: string; value: string }[];
   help?: string;
