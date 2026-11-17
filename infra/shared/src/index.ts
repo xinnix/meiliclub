@@ -2029,7 +2029,7 @@ export const SegmentConditionSchema = z.discriminatedUnion('type', [
     type: z.literal('tag'),
     names: z.array(z.string().min(1).max(30)).min(1).max(10),
     match: z.enum(['any', 'all']).default('any'),
-    sources: z.array(SegmentTagSourceSchema).max(4).optional(),
+    sources: z.array(SegmentTagSourceSchema).min(1).max(4).optional(), // 空数组拒绝：执行器 Prisma.join([]) 会产出非法 SQL
   }),
   z.object({
     type: z.literal('purchase'),
@@ -2037,7 +2037,7 @@ export const SegmentConditionSchema = z.discriminatedUnion('type', [
     category: z.string().min(1).max(50).optional(), // Product.category ILIKE
     withinDays: z.number().int().min(1).max(365).optional(), // 近 N 天已支付（paid_at 口径）
     minCount: z.number().int().min(1).max(99).default(1),
-    maxCount: z.number().int().min(1).max(99).optional(), // 至多 N 单（新客/首购语义）；exclude=true 时忽略
+    maxCount: z.number().int().min(1).max(99).optional(), // 至多 N 单（新客/首购语义）；exclude=true 时该组合被 superRefine 拒绝
     minOrderFen: z.number().int().min(0).optional(), // 单笔金额下限（高客单语义，与 paidAmount 累计口径区分）
     exclude: z.boolean().default(false), // true = 未购买过（NOT EXISTS）
   }),
@@ -2104,6 +2104,9 @@ export const CustomerSegmentSpecSchema = z
         issue(
           'purchase 条件 exclude=true 时 maxCount 无意义（未购买者无单数可言），请去掉 maxCount',
         );
+      }
+      if (c.type === 'purchase' && c.maxCount !== undefined && c.minCount > c.maxCount) {
+        issue('purchase 条件 minCount 不能大于 maxCount');
       }
       if (c.type === 'paidAmount' && c.minFen === undefined && c.maxFen === undefined) {
         issue('paidAmount 条件至少指定 minFen/maxFen 其一');

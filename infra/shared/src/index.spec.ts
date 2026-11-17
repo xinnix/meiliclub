@@ -776,9 +776,30 @@ describe('Customer Segment DSL (F11)', () => {
     expect(r.success).toBe(false);
   });
 
-  it('purchase 缺商品维度拒绝', () => {
+  it('purchase 不限商品通过（生命周期语义）', () => {
     const r = CustomerSegmentSpecSchema.safeParse({
       conditions: [{ type: 'purchase', withinDays: 30 }],
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it('purchase exclude=true 带 maxCount 拒绝（未购买者无单数可言）', () => {
+    const r = CustomerSegmentSpecSchema.safeParse({
+      conditions: [{ type: 'purchase', exclude: true, maxCount: 2 }],
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('purchase minCount > maxCount 拒绝', () => {
+    const r = CustomerSegmentSpecSchema.safeParse({
+      conditions: [{ type: 'purchase', minCount: 5, maxCount: 2 }],
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('tag sources 空数组拒绝（Prisma.join([]) 防御）', () => {
+    const r = CustomerSegmentSpecSchema.safeParse({
+      conditions: [{ type: 'tag', names: ['美白'], sources: [] }],
     });
     expect(r.success).toBe(false);
   });
