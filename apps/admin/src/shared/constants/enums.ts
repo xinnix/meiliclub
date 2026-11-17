@@ -239,9 +239,29 @@ export const CampaignStatusOptions = [
   { label: '已取消', value: 'CANCELLED' },
 ] as const;
 
+export const TagDefStatusOptions = [
+  { label: '可用', value: 'ACTIVE' },
+  { label: '待审', value: 'PENDING' },
+] as const;
+
+export const TagDefOriginOptions = [
+  { label: '手动', value: 'MANUAL' },
+  { label: 'AI 建议', value: 'AI' },
+  { label: '企微', value: 'CORP' },
+] as const;
+
 export const StoreStatusOptions = [
   { label: '启用', value: 'ACTIVE' },
   { label: '停用', value: 'INACTIVE' },
+] as const;
+
+export const KnowledgeDocStatusOptions = [
+  { label: 'UPLOADED', value: 'UPLOADED' },
+  { label: 'PARSING', value: 'PARSING' },
+  { label: 'EXTRACTING', value: 'EXTRACTING' },
+  { label: 'PARTIAL', value: 'PARTIAL' },
+  { label: 'DONE', value: 'DONE' },
+  { label: '失败', value: 'FAILED' },
 ] as const;
 
 export const LlmCallStatusOptions = [

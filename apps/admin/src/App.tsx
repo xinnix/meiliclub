@@ -227,6 +227,7 @@ function AppContent() {
           { name: 'liveCode', list: '/live-codes' },
           { name: 'moment', list: '/moment-drafts' },
           { name: 'contactTag', list: '/customer-tags' },
+          { name: 'tagDef', list: '/customer-tags' },
           { name: 'copilotTask', list: '/copilot-tasks' },
           { name: 'serviceScenario', list: '/service-scenarios' },
           { name: 'settings', list: '/settings' },

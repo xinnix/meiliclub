@@ -38,12 +38,6 @@ interface CustomerRow extends Record<string, unknown> {
   metadata?: { profileLockedAt?: string } | null;
 }
 
-interface TagAggItem {
-  name: string;
-  sources: string[];
-  customers: number;
-}
-
 interface EmployeeOption {
   id: string;
   name: string;
@@ -63,12 +57,12 @@ export const CustomerListPage = () => {
   // —— OneID 归并率（只读水位）——
   const oneidStatsQuery = useTrpcQuery<OneidStats>('oneid.stats', {});
 
-  // —— 手动打标 ——
+  // —— 手动打标（联想自受控词表 ACTIVE 词；新词服务端 ensureActive 自动收录）——
   const [taggingContact, setTaggingContact] = useState<CustomerRow | null>(null);
   const [tagNames, setTagNames] = useState<string[]>([]);
-  const tagOptionsQuery = useTrpcQuery<{ items: TagAggItem[] }>('contactTag.getMany', {
+  const tagOptionsQuery = useTrpcQuery<{ items: { name: string }[] }>('tagDef.getMany', {
     pageSize: 200,
-    where: { source: 'MANUAL' },
+    filter: [{ field: 'status', operator: 'eq', value: 'ACTIVE' }],
   });
   const addTags = useTrpcMutation<{ added: number }>('contactTag.addTags', {
     onSuccess: (data) => {
@@ -376,7 +370,7 @@ export const CustomerListPage = () => {
         <Select
           mode="tags"
           style={{ width: '100%' }}
-          placeholder="选择已有标签或输入新标签后回车"
+          placeholder="从词表选择或输入新词（新词将自动收录进词表）"
           value={tagNames}
           onChange={setTagNames}
           options={(tagOptionsQuery.data?.items ?? []).map((t) => ({
