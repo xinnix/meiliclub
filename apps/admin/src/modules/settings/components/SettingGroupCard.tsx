@@ -6,9 +6,11 @@ import {
   Card,
   Divider,
   Input,
+  InputNumber,
   Popconfirm,
   Select,
   Space,
+  Switch,
   Typography,
 } from 'antd';
 import { LinkOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
@@ -83,6 +85,40 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
           options={f.options}
           placeholder={f.placeholder ?? '请选择'}
           allowClear
+        />
+      );
+    }
+    if (f.type === 'boolean') {
+      // 生效值：用户本次编辑 > 已设置值 > 目录默认值
+      const effective =
+        edits[f.key] !== undefined
+          ? edits[f.key]
+          : f.isSet
+            ? (f.value ?? '')
+            : (f.defaultValue ?? '');
+      const checked = effective === 'true';
+      const untouched = edits[f.key] === undefined && !f.isSet;
+      return (
+        <Space size={8}>
+          <Switch checked={checked} onChange={(v) => setEdit(f.key, v ? 'true' : 'false')} />
+          <Typography.Text type={untouched ? 'secondary' : undefined} style={{ fontSize: 12 }}>
+            {untouched
+              ? `未设置（默认${checked ? '开启' : '关闭'}）`
+              : checked
+                ? '已开启'
+                : '已关闭'}
+          </Typography.Text>
+        </Space>
+      );
+    }
+    if (f.type === 'number') {
+      return (
+        <InputNumber
+          stringMode
+          style={{ width: '100%' }}
+          value={displayValue(f)}
+          onChange={(v) => setEdit(f.key, v ?? '')}
+          placeholder={f.placeholder ?? (f.defaultValue ? `默认 ${f.defaultValue}` : '请输入数值')}
         />
       );
     }

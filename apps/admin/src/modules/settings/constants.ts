@@ -24,12 +24,12 @@ export const SETTINGS_TAB_ITEMS = [
   { key: 'base', label: '基础与存储', icon: SettingOutlined, domain: 'base' },
 ] as const;
 
-/** 各子页包含的平台参数分组 key（与后端 settings-catalog 分组一一对应，不拆组） */
+/** 各子页包含的平台参数分组 key（kf 组独立在 /kf/settings，knowledge_import 归 AI 参数页） */
 export const TAB_GROUPS: Record<string, string[]> = {
   // rules: points/lifecycle/profile/content/campaign/advisor 同属规则域
   rules: ['points', 'lifecycle', 'profile', 'content', 'campaign', 'advisor'],
   // aibot（企微智能机器人经营洞察）与 LLM/场景人设同属 AI 域
-  ai: ['llm', 'embedding', 'industry', 'aibot'],
+  ai: ['llm', 'embedding', 'knowledge_import', 'industry', 'aibot'],
   wechat: ['miniapp', 'wepay', 'wecom', 'sidebar'],
   base: ['base', 'storage'],
 };

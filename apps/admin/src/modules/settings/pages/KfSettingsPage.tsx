@@ -4,8 +4,8 @@ import { useSettings } from '../components/useSettings';
 import type { SettingSection } from '../types';
 
 /**
- * 微信客服 28 项参数的前端展示分段（同一后端分组 kf，一次保存）。
- * fieldKeys 与 infra/shared settings-catalog 中 kf 组字段一一对应。
+ * 微信客服 39 项参数的前端展示分段（同一后端分组 kf，一次保存）。
+ * fieldKeys 与 infra/shared settings-catalog 中 kf 组字段一一对应（39/39 全覆盖），catalog 新增字段时须同步维护本清单。
  */
 const KF_SECTIONS: SettingSection[] = [
   {
@@ -42,6 +42,21 @@ const KF_SECTIONS: SettingSection[] = [
       'KF_ESCALATION_NOTIFY_TEMPLATE',
       'KF_HUMAN_IDLE_RECLAIM_MINUTES',
       'KF_RECLAIM_REPLY',
+      'KF_AFTERSALE_TRANSFER',
+      'KF_ADVISOR_NOTIFY_REPLY',
+      'KF_POOL_RETAIN_ENABLED',
+      'KF_POOL_RETAIN_REPLY',
+      'KF_UPGRADE_WORDING',
+    ],
+  },
+  {
+    title: '多媒体回执',
+    fieldKeys: [
+      'KF_MEDIA_REPLY_ENABLED',
+      'KF_MEDIA_ACK_TEXT_IMAGE',
+      'KF_MEDIA_ACK_TEXT_VOICE',
+      'KF_MEDIA_ACK_TEXT_VIDEO',
+      'KF_MEDIA_ACK_TEXT_FILE',
     ],
   },
   {
@@ -58,6 +73,7 @@ const KF_SECTIONS: SettingSection[] = [
     fieldKeys: [
       'KF_PIPELINE_ENABLED',
       'AGENT_TRIGGER_ENABLED',
+      'MARKETING_ENGINE_ENABLED',
       'KF_TOOLS_ENABLED',
       'MALL_ASSISTANT_ENABLED',
       'ASSISTANT_SESSION_TTL_MINUTES',
