@@ -371,6 +371,13 @@ export const MEMORY_PROMPT_MAX_CHARS = 2000; // 注入 prompt 字符预算
 export const MEMORY_WEIGHT_DEFAULT = 3; // 重要性 1-5 中位兜底（存量行/LLM 未产出/人工行）
 export const PROFILE_POINTS_CAP = 8; // 画像要点条数上限（概览 3 条 + 展开其余）
 
+// 标签词表常量（受控运营轴：LLM 只能从 ACTIVE 词表选词，新词走 suggestedTags 待审）
+export const TAG_NAME_MAX = 12; // 标签词长度上限（与既有 Contact.tags 清洗 slice 对齐）
+export const TAG_SUGGESTION_MAX = 5; // 单次画像运行建议新词上限
+export const TAG_VOCAB_PROMPT_MAX_WORDS = 60; // 画像 prompt 词表注入上限（词数）
+export const TAG_VOCAB_PROMPT_MAX_CHARS = 600; // 画像 prompt 词表注入上限（字符双保险）
+export const TAG_VOCAB_COMPILE_MAX_WORDS = 40; // 分群编译词表注入上限（该 prompt 紧凑）
+
 /** 记忆合并匹配键（与 ContactMemory.stableKey 同一函数，防 api/shared 漂移） */
 export function normalizeMemoryKey(type: string, subject: string): string {
   return `${type}:${subject.trim().toLowerCase()}`;
@@ -2030,6 +2037,8 @@ export const SegmentConditionSchema = z.discriminatedUnion('type', [
     category: z.string().min(1).max(50).optional(), // Product.category ILIKE
     withinDays: z.number().int().min(1).max(365).optional(), // 近 N 天已支付（paid_at 口径）
     minCount: z.number().int().min(1).max(99).default(1),
+    maxCount: z.number().int().min(1).max(99).optional(), // 至多 N 单（新客/首购语义）；exclude=true 时忽略
+    minOrderFen: z.number().int().min(0).optional(), // 单笔金额下限（高客单语义，与 paidAmount 累计口径区分）
     exclude: z.boolean().default(false), // true = 未购买过（NOT EXISTS）
   }),
   z.object({
@@ -2090,8 +2099,11 @@ export const CustomerSegmentSpecSchema = z
       seen.add(c.type);
     }
     for (const c of spec.conditions) {
-      if (c.type === 'purchase' && !c.productKeyword && !c.category) {
-        issue('purchase 条件至少指定 productKeyword 或 category 其一');
+      // purchase 允许不限商品（沉睡/复购/高客单等生命周期语义），不再强制 productKeyword/category
+      if (c.type === 'purchase' && c.exclude && c.maxCount !== undefined) {
+        issue(
+          'purchase 条件 exclude=true 时 maxCount 无意义（未购买者无单数可言），请去掉 maxCount',
+        );
       }
       if (c.type === 'paidAmount' && c.minFen === undefined && c.maxFen === undefined) {
         issue('paidAmount 条件至少指定 minFen/maxFen 其一');
@@ -2814,7 +2826,8 @@ export interface ContactProfilePointRow extends ContactProfilePoint {
 export interface CustomerProfileUpdate {
   summary: string; // 画像段落（150-300 字自然语言）
   points: ContactProfilePoint[]; // 画像要点条目（展示层结构化产物，persist 按文本匹配继承形成时间）
-  tags: string[]; // 语义标签副产品（写回 Contact.tags BEHAVIOR 条目）
+  tags: string[]; // 语义标签副产品（词表映射模式：只含 ACTIVE 词表内词，写回 Contact.tags BEHAVIOR 条目）
+  suggestedTags: string[]; // 词表外新词建议（落 TagDef PENDING 待审，运营批准后进词表）
   memories: ContactMemoryExtract[]; // 结构化记忆产出（applyRunResult diff 合并，缺失=保留）
   retractions: ContactMemoryRetract[]; // 显式废弃（唯一 LLM 删除通道，缺失绝不等于删除）
 }
@@ -2906,8 +2919,18 @@ export const CustomerProfileUpdateSchema = z.object({
     .transform((items) =>
       items
         .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
-        .map((t) => t.trim().slice(0, 12))
+        .map((t) => t.trim().slice(0, TAG_NAME_MAX))
         .slice(0, 8),
+    )
+    .catch([]),
+  // AI 建议新词（词表外候选，落 TagDef PENDING 待审；api 层再做词表成员过滤）
+  suggestedTags: z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim().slice(0, TAG_NAME_MAX))
+        .slice(0, TAG_SUGGESTION_MAX),
     )
     .catch([]),
   memories: z

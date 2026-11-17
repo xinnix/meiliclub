@@ -489,6 +489,13 @@ async function main() {
       }),
     ),
 
+    // contacttag:review（标签词表待审词批准/拒绝：受控运营轴，对齐 content:publish 单动作先例）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'contacttag', action: 'review' } },
+      update: {},
+      create: { resource: 'contacttag', action: 'review', description: '批准/拒绝 AI 建议标签' },
+    }),
+
     // CopilotTask（跟进任务：督视角查看 + 代处理）
     ...(['read', 'write'] as const).map((action) =>
       prisma.permission.upsert({
@@ -663,6 +670,20 @@ async function main() {
   ]);
 
   console.log(`✅ Created ${permissions.length} permissions`);
+
+  // 标签词表系统初始词（意图标签，受控词表冷启动；与 apps/api copilot-generate.service.ts
+  // 的 INTENT_LABELS 保持同步——跨包不 import，字面量双写）。
+  // 注意：必须在 permissions Promise.all 之外 seed——该数组的返回值会进角色分配循环，
+  // 混入 TagDef 行会把 tagDef.id 当 permissionId 用，FK 直接炸。
+  await Promise.all(
+    (['使用咨询', '价格异议', '安全顾虑', '投诉'] as const).map((name) =>
+      prisma.tagDef.upsert({
+        where: { name },
+        update: {},
+        create: { name, status: 'ACTIVE', origin: 'MANUAL', note: '意图标签系统初始词' },
+      }),
+    ),
+  );
 
   // ============================================
   // 1.5 AgentProfile 初始数据（统一 AI 配置；update: {} 不覆盖运营已改值）

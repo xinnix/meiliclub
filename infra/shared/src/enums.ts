@@ -176,8 +176,24 @@ export const CampaignStatusEnum = z.enum([
 ]);
 export type CampaignStatus = z.infer<typeof CampaignStatusEnum>;
 
+export const TagDefStatusEnum = z.enum(['ACTIVE', 'PENDING']);
+export type TagDefStatus = z.infer<typeof TagDefStatusEnum>;
+
+export const TagDefOriginEnum = z.enum(['MANUAL', 'AI', 'CORP']);
+export type TagDefOrigin = z.infer<typeof TagDefOriginEnum>;
+
 export const StoreStatusEnum = z.enum(['ACTIVE', 'INACTIVE']);
 export type StoreStatus = z.infer<typeof StoreStatusEnum>;
+
+export const KnowledgeDocStatusEnum = z.enum([
+  'UPLOADED',
+  'PARSING',
+  'EXTRACTING',
+  'PARTIAL',
+  'DONE',
+  'FAILED',
+]);
+export type KnowledgeDocStatus = z.infer<typeof KnowledgeDocStatusEnum>;
 
 export const LlmCallStatusEnum = z.enum(['SUCCESS', 'ERROR', 'TIMEOUT', 'ABORTED', 'DEGRADED']);
 export type LlmCallStatus = z.infer<typeof LlmCallStatusEnum>;

@@ -72,6 +72,7 @@ model Admin {
   contentStyleTemplateUpdatedBy ContentStyleTemplate[] @relation("ContentStyleTemplateUpdatedBy")
   segmentCreatedBy              CustomerSegment[]      @relation("SegmentCreatedBy")
   segmentUpdatedBy              CustomerSegment[]      @relation("SegmentUpdatedBy")
+  tagDefCreatedBy               TagDef[]               @relation("TagDefCreatedBy")
   campaignCreatedBy             Campaign[]             @relation("CampaignCreatedBy")
   campaignUpdatedBy             Campaign[]             @relation("CampaignUpdatedBy")
   storeCreatedBy                Store[]                @relation("StoreCreatedBy")
@@ -708,6 +709,41 @@ model CustomerSegment {
 
   @@index([deletedAt])
   @@map("customer_segments")
+}
+
+// ============================================
+// 客户标签词表 (TagDef) —— 标签定位回归「受控运营轴」后的字典层。
+// 存储不变：Contact.tags Json 仍是打标事实 SSOT；本表只管「哪些词可用/待审」。
+// - ACTIVE = 可用：注入画像 prompt 词表 / 分群编译枚举 / 打标联想
+// - PENDING = AI suggestedTags 待审（运营批准转 ACTIVE / 拒绝删除）
+// - origin：MANUAL 运营手建（含存量收录）/ AI 画像建议 / CORP 企微标签（P2 预留，本轮无写入方）
+// 词表只增不减：不做 ACTIVE 词删除/改名（改名必致 Contact.tags 历史漂移），P2 再设计停用语义。
+// ============================================
+enum TagDefStatus {
+  ACTIVE
+  PENDING
+}
+
+enum TagDefOrigin {
+  MANUAL
+  AI
+  CORP
+}
+
+model TagDef {
+  id          String       @id @default(cuid())
+  name        String       @unique // 词表唯一键（trim 后精确匹配，≤12 字）
+  status      TagDefStatus @default(ACTIVE)
+  origin      TagDefOrigin @default(MANUAL)
+  note        String? // 语义备注（可选，供运营理解，不进 LLM prompt）
+  createdById String?      @map("created_by_id")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("TagDefCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("tag_defs")
 }
 
 // ============================================
