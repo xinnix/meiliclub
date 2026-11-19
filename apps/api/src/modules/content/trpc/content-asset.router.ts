@@ -32,6 +32,8 @@ export const contentAssetRouter = router({
 
       const where: any = input?.where && typeof input.where === 'object' ? { ...input.where } : {};
       where.deletedAt = null;
+      // 轮播图合成产物（GENERATED）是任务产物不是库素材，素材库列表不展示（getOne 仍可按 id 取）
+      where.source = { not: 'GENERATED' };
       // dataProvider 把搜索值放在 where.search.contains（顶层 search 为空），两处都取
       const search = input?.search ?? where.search?.contains;
       delete where.search;
@@ -112,6 +114,8 @@ export const contentAssetRouter = router({
         where: {
           deletedAt: null,
           status: ContentAssetStatusSchema.enum.ACTIVE,
+          // 与 getMany 同口径：GENERATED 合成产物不进素材选择器
+          source: { not: 'GENERATED' },
           ...(input?.type ? { type: input.type } : {}),
         },
         select: { id: true, type: true, assetUrl: true, caption: true, mimeType: true },
