@@ -4,9 +4,11 @@ import { LlmTraceService } from '../../modules/llm-trace/llm-trace.service';
 import type { LlmCallLogDraft } from '../../modules/llm-trace/llm-trace.service';
 import { extractJsonPayload } from './llm-json';
 
-/** 埋点元数据：调用点标注场景与业务引用（docs/dev/llm-observability-plan）。
+/** 埋点元数据：调用点标注业务引用（docs/dev/llm-observability-plan）。
  *  llmConfigId 由 AgentResolver 解析产物填入（调用方透传 resolved.llmConfigId）；
- *  degradedFrom 存在即视为「降级成功」（status=DEGRADED），来源记入 props.degradedFrom。 */
+ *  degradedFrom 存在即视为「降级成功」（status=DEGRADED），来源记入 props.degradedFrom。
+ *  sceneKey 在 context 级可缺省（如 mall/kf 的 base trace），进 LlmClientService 前必须补齐
+ *  ——见 LlmCallTrace（用量看板「未归因」桶只允许历史遗留存在，不允许新增）。 */
 export interface LlmTraceMeta {
   sceneKey?: string;
   refType?: string;
@@ -16,6 +18,9 @@ export interface LlmTraceMeta {
   degradedFrom?: string;
   props?: Record<string, unknown>;
 }
+
+/** 进 LlmClientService 的 trace 必须带场景归因（编译期强制：新增调用点漏传 sceneKey 直接类型报错） */
+export type LlmCallTrace = LlmTraceMeta & { sceneKey: string };
 
 /** 入参字符数（JSON 序列化口径；content 可能为数组/对象，统一 stringify 估算） */
 function jsonChars(v: unknown): number {
@@ -96,7 +101,7 @@ export interface LlmChatParams {
   /** DeepSeek thinking 参数透传；null/省略 = 不发（跟随模型默认） */
   thinkingParam?: LlmThinkingParam;
   /** 用量埋点元数据（docs/dev/llm-observability-plan）；缺省不埋点 */
-  trace?: LlmTraceMeta;
+  trace?: LlmCallTrace;
 }
 
 /** DeepSeek thinking 参数（AgentResolver 解析的 thinkingParam 原样透传） */
@@ -113,7 +118,7 @@ export interface LlmChatJsonParams {
   apiKey?: string;
   /** null/省略 = 不发 thinking 字段（跟随模型默认） */
   thinkingParam?: LlmThinkingParam;
-  trace?: LlmTraceMeta;
+  trace?: LlmCallTrace;
 }
 
 export interface LlmChatStreamParams {
@@ -128,7 +133,7 @@ export interface LlmChatStreamParams {
   thinkingParam?: LlmThinkingParam;
   /** 外部中断（如 SSE 客户端断开）；本方法不设内部超时，跟随调用方 signal */
   signal?: AbortSignal;
-  trace?: LlmTraceMeta;
+  trace?: LlmCallTrace;
 }
 
 /** OpenAI tools 协议规格（z.toJSONSchema 派生，注册表 toToolSpecs 产物） */
@@ -164,7 +169,7 @@ export interface LlmChatWithToolsParams {
   apiKey?: string;
   /** null/省略 = 不发 thinking 字段（跟随模型默认） */
   thinkingParam?: LlmThinkingParam;
-  trace?: LlmTraceMeta;
+  trace?: LlmCallTrace;
 }
 
 /** 流式 tools 调用的结果（流结束时刻的完整拼装产物） */
@@ -194,7 +199,7 @@ export interface LlmChatWithToolsStreamParams {
   thinkingParam?: LlmThinkingParam;
   /** 外部中断（如 SSE 客户端断开）；本方法不设内部超时，轮级/总时限由调用方管理 */
   signal?: AbortSignal;
-  trace?: LlmTraceMeta;
+  trace?: LlmCallTrace;
 }
 
 /**
@@ -689,7 +694,7 @@ export class LlmClientService {
     thinkingParam?: LlmThinkingParam;
     responseFormat?: { type: 'json_object' };
     callType?: 'CHAT' | 'CHAT_JSON';
-    trace?: LlmTraceMeta;
+    trace?: LlmCallTrace;
   }): Promise<string> {
     const { apiUrl, apiKey } = this.resolveConnection(opts.apiUrl, opts.apiKey);
     const model = opts.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';

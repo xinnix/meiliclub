@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  LlmCallTrace,
   LlmClientService,
   LlmThinkingParam,
   LlmToolSpec,
-  LlmTraceMeta,
 } from '../../../shared/services/llm-client.service';
 import type { LlmCallLogDraft } from '../../llm-trace/llm-trace.service';
 
@@ -81,8 +81,8 @@ export interface ToolLoopParams<T> {
   onEvent?: (event: ToolLoopEvent) => void;
   /** 外部中断（SSE 连接关闭） */
   signal?: AbortSignal;
-  /** 门面单步埋点元数据（sceneKey/llmConfigId；自纠重试自动附 props.sub='json_retry'） */
-  trace?: LlmTraceMeta;
+  /** 门面单步埋点元数据（sceneKey 必填/llmConfigId；自纠重试自动附 props.sub='json_retry'） */
+  trace?: LlmCallTrace;
   /** 轮级埋点出口（callType=AGENT_LOOP 轮级行 + 终态收口；与门面单步行并存） */
   traceSink?: (draft: LlmCallLogDraft) => void;
 }

@@ -116,6 +116,7 @@ export class EmbeddingService {
       throw e;
     } finally {
       this.trace?.record({
+        sceneKey: 'knowledge_embedding',
         callType: 'EMBEDDING',
         model: cfg.model,
         status: errorInfo ? 'ERROR' : 'SUCCESS',
