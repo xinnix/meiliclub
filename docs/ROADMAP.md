@@ -359,6 +359,29 @@ admin 信息架构调整，零 schema 变更、零 DB 迁移、页面路由与�
 | mock 行守卫 | `isMockConfig`（`mock_` 前缀判据）：停用跳过企微调用仅落本地状态（warn 日志），成员变更/删除同步跳过；真实行语义不变（停用失败抛错防假停用）                                                              | `apps/api/src/modules/livecode/services/livecode.service.ts` + spec +2 |
 | 验证        | livecode spec 13/13（+2 复现用例：mock 停用/改成员均不触企微）；shared build + admin-nav spec 8/8；api watch 热重启后 ：3000 健康                                                                         | —                                                                      |
 
+### ✅ 平台参数恢复线上四域 Tab + 客服参数整合进微信生态（2026-11-19，用户命题「刚才改动了平台参数界面，我看线上的这个分类挺好了。继续保留，把现有的内容整合进这个分类里」）
+
+用户看过线上（旧构建）的「配置总览 + 业务规则/AI 参数/微信生态/基础与存储」分类后拍板保留，当日早间的「系统参数/业务参数」两大 Tab 试验收回。**kind 体系不回滚**：catalog 的 `kind` 字段、体检页两分区（系统参数/业务参数）、kf_access/kf_strategy 拆组与权限串全部保留——收回的只是平台参数页的 Tab 维度，domain（权限）与 kind（体检分区）正交关系不变。kf 两组整合进微信生态 Tab（与 kf 权限域一致，Tab 可见性=域可读最简）；kf_strategy 组在 catalog 中移到 kf_access 相邻位（仅顺序，无语义变更）。
+
+| 任务            | 内容                                                                                                                                                                                                                   | 关键产物                                                                                 |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Tab 层恢复      | SETTINGS_TAB_ITEMS 恢复五项（overview/rules/ai/wechat/base），Tab↔配置域映射为唯一手工维护点，Tab 内分组按 domain 从 catalog 单源推导（禁止硬编码组 key）；wechat Tab = channel + kf 双域                              | `apps/admin/src/modules/settings/constants.ts` / `SettingsLayout.tsx` / `GroupCards.tsx` |
+| 子页回归        | OverviewSettingsPage（总览完成度+跳转）/ BusinessSettingsPage（rules）/ AiSettingsPage / WechatSettingsPage（kf_access 回调 URL 盒 + kf_strategy 分段 overrides）/ BaseSettingsPage 恢复，SystemSettingsPage 删除      | `apps/admin/src/modules/settings/pages/*`                                                |
+| 路由与深链      | index→overview；`/settings/system`→overview、`/settings/business`→rules、`/kf/settings`→wechat、`/wecom`→wechat 重定向；LlmUsagePage embedding 调优深链改指 /settings/ai                                               | `apps/admin/src/App.tsx` / `LlmUsagePage.tsx`                                            |
+| GroupState 补域 | `GroupState` 增加 `domain: SettingDomain`（后端 settings.groups 本就返回，前端类型此前漏声明）                                                                                                                         | `apps/admin/src/modules/settings/types.ts` / `SettingsStateProvider.tsx`                 |
+| 验证            | admin/api 裸 tsc 绿；settings-permission spec 18/18 + admin-nav spec 19/19；浏览器全 Tab 实测（五 Tab 渲染、总览统计 19 组/111 项、wechat 六卡含客服两卡相邻、kf_strategy 分段渲染、三条重定向、体检页两分区不受影响） | `screenshots/settings-restore-*.png`                                                     |
+
+### ✅ 素材库上传裂图修复 + 轮播合成产物退出版材库（2026-11-19，用户命题「素材库似乎上传的有问题，另外，新生成的轮播图不要进入素材库」）
+
+上传裂图根因是 dev 环境配置张力而非代码缺陷：dev 库 `PUBLIC_API_URL=wesale.classmaster.cn`（供回调派生）→ `SERVER_URL` 走派生默认=同域，而本地存储文件只在本机 api 可访问（localhost:3000 200 / 生产域 404）→ 上传响应与出口拼装全发死链、素材库图片全裂。修复用设计内逃生层：SettingsService 读取链 DB → env → derived，`.env` 显式 `SERVER_URL=http://localhost:3000` 压过派生值，`PUBLIC_API_URL` 回调派生零影响；生产不配此项回落派生值行为不变。存量素材行入库时已剥成相对路径（file-url 扩展工作正常），出口拼装随 SERVER_URL 自动复活，无需洗数据。轮播图混库则是「schema 留了钩子、实现没接」：PRD 即定义 `source(UPLOAD/GENERATED/PRODUCT)`+ownerType/ownerId，合成链路建行缺省 UPLOAD 全量入库。
+
+| 任务         | 内容                                                                                                                                                                                                    | 关键产物                                               |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| 上传裂图     | `.env` 补 `SERVER_URL=http://localhost:3000`（env 层优先于派生；注释说明 dev PUBLIC_API_URL 指生产、本地文件必须指回本机的原因）；重启 api 生效                                                         | `.env`（dev 本地，不入库）                             |
+| 合成产物隔离 | 合成图片建行打 `source=GENERATED` + `ownerType=CONTENT_TASK`+`ownerId=task.id`；素材库 `getMany` 与选择器 `options` 同口径排除 GENERATED（`getOne` 不挡——预览缩略/ZIP 物料包/侧边栏物料页仍按 id 取图） | `content-asset.router.ts` / `XhsCardsPreviewModal.tsx` |
+| 存量归位     | dev 库 17 行卡片图按 caption 模式（`% · 卡片 %`）回填 `source=GENERATED`；清理当日验证行与测试文件                                                                                                      | —                                                      |
+| 验证         | 复测上传返回 localhost URL 且文件 200；getMany/options 只剩 UPLOAD（21→3）；GENERATED getOne/compose 式 create（含 owner 字段）通过且不进列表；api/admin 裸 tsc 绿                                      | —                                                      |
+
 ### ✅ 看板受众再校准：AI 效率更名 + 工作台经营速览条（2026-11-19，用户命题「工作台、经营看板、运营看板拆的不好，从使用角色角度重新分析」）
 
 三看板角色边界重写为一句话：**工作台=今天要干什么（全员）/ 经营看板=生意怎么样（老板）/ AI 效率=AI 干得好不好（管 AI 的人）**。分析结论：`/insight` 拆得最对不动；`/opsboard` 受众「运营」在系统里无对应出厂角色、混了执行与观察（TodoCard 与工作台同源重复）、且是「摘要的摘要」（三卡全是既有专页的聚合）；中小商家老板兼运营，两页来回是伪分工。
