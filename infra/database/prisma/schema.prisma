@@ -41,6 +41,7 @@ model Admin {
   membershipLevelCreatedBy      MembershipLevel[]      @relation("MembershipLevelCreatedBy")
   membershipLevelUpdatedBy      MembershipLevel[]      @relation("MembershipLevelUpdatedBy")
   liveCodesCreatedBy            LiveCode[]             @relation("LiveCodeCreatedBy")
+  liveCodesUpdatedBy            LiveCode[]             @relation("LiveCodeUpdatedBy")
   employeeCreatedBy             Employee[]             @relation("EmployeeCreatedBy")
   employeeUpdatedBy             Employee[]             @relation("EmployeeUpdatedBy")
   systemSettingUpdatedBy        SystemSetting[]        @relation("SystemSettingUpdatedBy")
@@ -1252,10 +1253,12 @@ model LiveCode {
   welcomeStrategyId  String?        @map("welcome_strategy_id")
   status             LiveCodeStatus @default(ACTIVE)
   createdById        String?        @map("created_by_id")
+  updatedById        String?        @map("updated_by_id")
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
 
   createdBy Admin? @relation("LiveCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("LiveCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   welcomeStrategy MarketingStrategy? @relation("LiveCodeWelcomeStrategy", fields: [welcomeStrategyId], references: [id], onDelete: SetNull)
 
   @@index([status])
