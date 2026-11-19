@@ -359,6 +359,17 @@ admin 信息架构调整，零 schema 变更、零 DB 迁移、页面路由与�
 | mock 行守卫 | `isMockConfig`（`mock_` 前缀判据）：停用跳过企微调用仅落本地状态（warn 日志），成员变更/删除同步跳过；真实行语义不变（停用失败抛错防假停用）                                                              | `apps/api/src/modules/livecode/services/livecode.service.ts` + spec +2 |
 | 验证        | livecode spec 13/13（+2 复现用例：mock 停用/改成员均不触企微）；shared build + admin-nav spec 8/8；api watch 热重启后 ：3000 健康                                                                         | —                                                                      |
 
+### ✅ 客户管理列表展示标签 + 打标签弹窗查看/移除（2026-11-19，用户命题「在客户管理的页面应该也能查看客户的标签，而不是只能打标签」）
+
+客户管理页此前只有「打标签」入口，标签 SSOT（`Contact.tags` Json）未进列表数据，运营打完标看不见自己打了什么。零 schema 变更：`customer.list` 聚合 SQL 单源带出，不新增端点；自动来源标签只读与后端「仅 MANUAL 可移除」约束（`removeManualTagFromContact` 抛错拒绝）保持一致。
+
+| 任务          | 内容                                                                                                                                                                                                       | 关键产物                                                           |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 列表带出标签  | CTE 两支各补一列 tags（Contact 侧 jsonb 直出 / USER_ONLY 支 `NULL::jsonb`），`CustomerAggRow` 加字段；列表数据单源带出不加端点                                                                             | `apps/api/src/modules/customer/trpc/customer.router.ts`            |
+| 列表标签列    | 昵称后新增「标签」列：同名去重（多来源同名条目只显一次）+ 前 3 个 + `+N` 折叠悬浮看全部；USER_ONLY 客户显示 `-`                                                                                            | `apps/admin/src/modules/customer/pages/CustomerListPage.tsx`       |
+| 弹窗查看/移除 | 打标签弹窗顶部「当前标签」区：完整展示 + 来源悬浮标注；MANUAL 带 × 走既有 `contactTag.removeTag`，自动来源只读；移除后行快照与列表同步刷新（不做 Select 预填——addTags 是增量语义，预填会造成全量替换错觉） | 同上                                                               |
+| 验证          | api 裸 tsc / admin tsc -p tsconfig.app.json 双绿；浏览器实测：标签列渲染（含 +9 折叠）、弹窗 MANUAL 带 × 自动来源只读、移除后 +9→+8 列表同步、数据已恢复                                                   | `screenshots/customer-tags-column.png` / `customer-tags-modal.png` |
+
 ### ✅ 平台参数恢复线上四域 Tab + 客服参数整合进微信生态（2026-11-19，用户命题「刚才改动了平台参数界面，我看线上的这个分类挺好了。继续保留，把现有的内容整合进这个分类里」）
 
 用户看过线上（旧构建）的「配置总览 + 业务规则/AI 参数/微信生态/基础与存储」分类后拍板保留，当日早间的「系统参数/业务参数」两大 Tab 试验收回。**kind 体系不回滚**：catalog 的 `kind` 字段、体检页两分区（系统参数/业务参数）、kf_access/kf_strategy 拆组与权限串全部保留——收回的只是平台参数页的 Tab 维度，domain（权限）与 kind（体检分区）正交关系不变。kf 两组整合进微信生态 Tab（与 kf 权限域一致，Tab 可见性=域可读最简）；kf_strategy 组在 catalog 中移到 kf_access 相邻位（仅顺序，无语义变更）。
