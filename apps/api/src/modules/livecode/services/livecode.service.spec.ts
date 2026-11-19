@@ -147,6 +147,20 @@ describe('LiveCodeService.updateWithWecom', () => {
     expect(wecomApi.updateContactWay).not.toHaveBeenCalled();
     expect(prisma.liveCode.update).toHaveBeenCalled();
   });
+
+  it('mock 行改成员：跳过企微调用，仅落本地', async () => {
+    const { service, prisma, wecomApi } = createService(CRED);
+    prisma.liveCode.findUnique.mockResolvedValue({
+      ...before,
+      contactWayConfigId: 'mock_cwc_0002',
+    });
+    prisma.liveCode.update.mockResolvedValue(before);
+
+    await service.updateWithWecom('lc1', { memberUserids: ['x'] }, 'admin1');
+
+    expect(wecomApi.updateContactWay).not.toHaveBeenCalled();
+    expect(prisma.liveCode.update).toHaveBeenCalled();
+  });
 });
 
 describe('LiveCodeService.setStatus', () => {
@@ -166,6 +180,21 @@ describe('LiveCodeService.setStatus', () => {
     await service.setStatus('lc1', 'DISABLED', 'admin1');
 
     expect(wecomApi.delContactWay).toHaveBeenCalledWith('TK', 'cfg_old');
+    expect(prisma.liveCode.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'DISABLED' }) }),
+    );
+  });
+
+  it('停用 mock 行：跳过企微调用，仅落本地状态', async () => {
+    const { service, prisma, wecomApi } = createService(CRED);
+    prisma.liveCode.findUnique.mockResolvedValue({
+      ...active,
+      contactWayConfigId: 'mock_cwc_0001',
+    });
+
+    await service.setStatus('lc1', 'DISABLED', 'admin1');
+
+    expect(wecomApi.delContactWay).not.toHaveBeenCalled();
     expect(prisma.liveCode.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'DISABLED' }) }),
     );

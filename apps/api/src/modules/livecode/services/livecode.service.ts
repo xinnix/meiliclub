@@ -35,6 +35,11 @@ export class LiveCodeService extends BaseService<'liveCode'> {
     );
   }
 
+  /** seed/mock 行守卫：config_id 非企微真实值（mock_ 前缀），跳过远端调用防 41044 */
+  private isMockConfig(configId: string): boolean {
+    return configId.startsWith('mock_');
+  }
+
   private async getAccessToken(): Promise<string> {
     const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
     const secret = this.settings.get('WX_WORK_SECRET') ?? '';
@@ -143,6 +148,7 @@ export class LiveCodeService extends BaseService<'liveCode'> {
     if (
       membersChanged &&
       before.contactWayConfigId &&
+      !this.isMockConfig(before.contactWayConfigId) &&
       before.status === 'ACTIVE' &&
       this.hasCredential()
     ) {
@@ -181,9 +187,13 @@ export class LiveCodeService extends BaseService<'liveCode'> {
     const accessToken = await this.getAccessToken();
 
     if (status === 'DISABLED') {
-      if (before.contactWayConfigId) {
+      if (before.contactWayConfigId && !this.isMockConfig(before.contactWayConfigId)) {
         // 失败抛错不落库：防"以为停了实际没停"
         await this.wecomApiService.delContactWay(accessToken, before.contactWayConfigId);
+      } else if (before.contactWayConfigId) {
+        this.logger.warn(
+          `mock 记录仅本地停用，跳过企微调用 config_id=${before.contactWayConfigId}`,
+        );
       }
       return this.model.update({
         where: { id },
@@ -229,7 +239,11 @@ export class LiveCodeService extends BaseService<'liveCode'> {
       throw new BusinessException({ message: '活码不存在', errorCode: 'LIVECODE_NOT_FOUND' });
     }
 
-    if (before.contactWayConfigId && this.hasCredential()) {
+    if (
+      before.contactWayConfigId &&
+      this.hasCredential() &&
+      !this.isMockConfig(before.contactWayConfigId)
+    ) {
       try {
         const accessToken = await this.getAccessToken();
         await this.wecomApiService.delContactWay(accessToken, before.contactWayConfigId);
