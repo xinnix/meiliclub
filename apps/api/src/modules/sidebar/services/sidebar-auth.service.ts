@@ -42,7 +42,7 @@ export class SidebarAuthService {
 
   /**
    * OAuth code 换取 Member JWT：
-   * getuserinfo(code) → UserId → 白名单校验 → 短期 JWT（type=member）
+   * getuserinfo(code) → UserId → 在职员工校验 → 短期 JWT（type=member）
    */
   async exchangeCodeForMember(code: string): Promise<{
     token: string;
@@ -64,47 +64,46 @@ export class SidebarAuthService {
       throw new UnauthorizedException('OAuth 未返回成员身份（可能非本企业成员）');
     }
 
-    await this.assertWhitelisted(corpId, member.userId);
+    await this.assertSidebarAccess(member.userId);
     return { token: this.signMemberToken(member.userId, corpId), userId: member.userId, corpId };
   }
 
   /**
-   * 接待成员白名单校验（开放问题 #5：扩展 WecomConfig.memberUserids，任意匹配即放行）
-   * 未命中直接抛 Unauthorized
+   * 侧边栏登录资格校验（2026-11-19 白名单退役）：在职员工即有权——
+   * Employee.isActive 是唯一开关（员工管理「下线」即失权），memberUserids 已删除。
+   * 未命中直接抛 Unauthorized。
    */
-  async assertWhitelisted(corpId: string, userId: string): Promise<void> {
-    const allow = await this.isWhitelisted(corpId, userId);
+  async assertSidebarAccess(userId: string): Promise<void> {
+    const allow = await this.isAllowedEmployee(userId);
     if (!allow) {
-      this.logger.warn(`侧边栏登录被拒：${userId} 不在接待成员白名单 (corpId=${corpId})`);
-      throw new UnauthorizedException('您不在接待成员白名单中');
+      this.logger.warn(`侧边栏登录被拒：${userId} 不是在职员工（isActive 单源校验）`);
+      throw new UnauthorizedException('您不是在职员工，无法使用侧边栏');
     }
   }
 
-  async isWhitelisted(corpId: string, userId: string): Promise<boolean> {
-    const cacheKey = `sidebar:whitelist:${corpId}`;
-    let whitelist: string[] | null = null;
+  async isAllowedEmployee(userId: string): Promise<boolean> {
+    const cacheKey = `sidebar:employee-allowed:${userId}`;
+    let cached: string | null = null;
     try {
-      const cached = await this.redis.get<string>(cacheKey);
-      if (cached) whitelist = JSON.parse(cached);
+      cached = await this.redis.get(cacheKey);
     } catch {
-      this.logger.warn('Redis 白名单缓存读取失败，直查 DB');
+      this.logger.warn('Redis 员工资格缓存读取失败，直查 DB');
     }
 
-    if (!whitelist) {
-      const configs = await this.prisma.wecomConfig.findMany({
-        where: { corpId, isActive: true },
-      });
-      whitelist = configs.flatMap((c) =>
-        Array.isArray(c.memberUserids) ? (c.memberUserids as string[]) : [],
-      );
-      try {
-        await this.redis.set(cacheKey, JSON.stringify(whitelist), 60_000);
-      } catch {
-        this.logger.warn('Redis 白名单缓存写入失败');
-      }
+    if (cached !== null && cached !== undefined) return cached === '1';
+
+    const employee = await this.prisma.employee.findFirst({
+      where: { wecomUserid: userId, isActive: true },
+      select: { id: true },
+    });
+    const allowed = !!employee;
+    try {
+      await this.redis.set(cacheKey, allowed ? '1' : '0', 60_000);
+    } catch {
+      this.logger.warn('Redis 员工资格缓存写入失败');
     }
 
-    return whitelist.includes(userId);
+    return allowed;
   }
 
   /** 短期 Member JWT（type=member，默认 2h，无 refresh——过期重走 OAuth 静默授权） */

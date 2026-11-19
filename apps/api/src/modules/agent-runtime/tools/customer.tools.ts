@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import { SidebarProfileService } from '../../sidebar/services/sidebar-profile.service';
+import { getSettingsService } from '../../../trpc/trpc';
 import type { AgentToolDef, ToolExecContext } from './types';
 
 /**
@@ -35,14 +36,8 @@ export function createCustomerTools(
           };
         }
 
-        // corpId 取首个启用配置（fetchExternalDetail 软校验失败自动降级自有画像，不阻断）
-        const corpId =
-          (
-            await prisma.wecomConfig.findFirst({
-              where: { isActive: true },
-              select: { corpId: true },
-            })
-          )?.corpId ?? '';
+        // corpId 取平台参数单源（fetchExternalDetail 软校验失败自动降级自有画像，不阻断）
+        const corpId = getSettingsService().get('WX_WORK_CORP_ID') ?? '';
 
         const profile = await sidebarProfileService.getProfile(input.externalUserId, {
           userId: ctx.adminId,

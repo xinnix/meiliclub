@@ -163,26 +163,26 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
   });
 
   // 侧边栏接待白名单：Member OAuth 登录依赖
+  // 侧边栏登录资格：在职员工即有权（2026-11-19 白名单退役，Employee.isActive 单源）
   try {
-    const wecomConfig = await prisma.wecomConfig.findFirst({ where: { isActive: true } });
-    const whitelist = Array.isArray(wecomConfig?.memberUserids)
-      ? (wecomConfig!.memberUserids as unknown[]).length
-      : 0;
+    const employees = await prisma.employee.count({
+      where: { isActive: true, wecomUserid: { not: '' } },
+    });
     checks.push({
-      key: 'sidebar_whitelist',
-      label: '侧边栏接待白名单非空',
-      ok: whitelist > 0,
+      key: 'sidebar_employees',
+      label: '在职员工可登录侧边栏',
+      ok: employees > 0,
       message:
-        whitelist > 0
-          ? `已配置 ${whitelist} 名接待成员`
-          : '需在企业微信应用配置中填写接待成员白名单，否则销售无法登录侧边栏',
+        employees > 0
+          ? `已有 ${employees} 名在职员工可登录侧边栏（员工管理「下线」即失权）`
+          : '无在职员工——请在员工管理添加或从企微同步，否则无人可登录侧边栏',
     });
   } catch {
     checks.push({
-      key: 'sidebar_whitelist',
-      label: '侧边栏接待白名单非空',
+      key: 'sidebar_employees',
+      label: '在职员工可登录侧边栏',
       ok: false,
-      message: '无法读取企业微信应用配置',
+      message: '无法读取员工数据',
     });
   }
 
