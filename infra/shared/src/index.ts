@@ -1900,6 +1900,7 @@ export const KF_TARGET_REASON_LABELS: Record<string, string> = {
   OWNER: '专属顾问',
   SKILLS: '技能专员',
   DEFAULT: '客服',
+  SERVICER: '在线客服',
   POOL: '待接入池',
 };
 
