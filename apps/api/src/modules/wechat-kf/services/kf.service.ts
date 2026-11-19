@@ -11,8 +11,8 @@ import { SalesLlmService } from './sales-llm.service';
 import { KfIntentService, KfIntentResult } from './kf-intent.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { KfAgentService } from './kf-agent.service';
+import { KfQueryFixService } from './kf-query-fix.service';
 import { KfReplyActionsService } from './kf-reply-actions.service';
-import { KfPipelineInterpreter } from './kf-pipeline-interpreter.service';
 import { KfComplianceService } from './kf-compliance.service';
 import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
@@ -130,7 +130,7 @@ export class WechatKfService implements OnModuleDestroy {
     private readonly contactMemory: ContactMemoryService,
     private readonly userServiceProfile: UserServiceProfileService,
     private readonly replyActions: KfReplyActionsService,
-    private readonly pipelineInterpreter: KfPipelineInterpreter,
+    private readonly kfQueryFixService: KfQueryFixService,
     private readonly compliance: KfComplianceService,
     private readonly eventService: EventService,
     private readonly oneidMerge: OneidMergeService,
@@ -781,22 +781,8 @@ export class WechatKfService implements OnModuleDestroy {
           sendTime: m.sendTime,
         }));
 
-      // 2.5 管线编排接管（KF_PIPELINE_ENABLED=true 且存在启用管线时）：
-      // 加载/解析失败落回下方硬编码路径（尚无对外副作用，安全）；run 启动后异常由外层
-      // catch 收敛，不做中途落回——管线已产生发送副作用，重放硬编码路径会重复回复
       // 用量埋点：一次消息处理 = 一个 traceId（intent→工具循环→降级链共享，llm-observability-plan）
       const trace = { traceId: randomUUID(), refType: 'session', refId: session.id };
-
-      if (this.settings.get('KF_PIPELINE_ENABLED') === 'true') {
-        const handled = await this.pipelineInterpreter.tryRun('kf_reception', {
-          openKfId,
-          externalUserId,
-          session,
-          recentMessages: recentMessages as { role: 'user' | 'assistant'; content: string }[],
-          trace,
-        });
-        if (handled) return;
-      }
 
       // 2.6 前置意图路由（KF_INTENT_ROUTING_ENABLED=false 时跳过分类，回退单次生成全流程）
       let route: KfIntentResult = { intent: 'CONSULT', confidence: 0 };
@@ -810,13 +796,33 @@ export class WechatKfService implements OnModuleDestroy {
         );
       }
 
-      // 2.7 SALES 短路辅助事实：仅命中商品时预查本会话已发过产品卡（与抽取前调用条件一致）
+      // 2.7 检索查询改写（原管线 queryFix 步骤的硬编码移植，2026-11-19 管线退役）：
+      // KF_QUERY_FIX_ENABLED=true 时，把客户最新消息按多轮上下文改写成独立检索 query
+      // （消解指代/去寒暄）。仅 CONSULT/SALES 生成路径生效（OFF_TOPIC/AFTERSALE/UNKNOWN
+      // 在引擎内短路/升级，改写是浪费）；任何失败降级原文（kf-query-fix 内建），不阻断接待
+      let retrievalQueryOverride: string | undefined;
+      if (
+        this.settings.get('KF_QUERY_FIX_ENABLED') === 'true' &&
+        (route.intent === 'CONSULT' || route.intent === 'SALES')
+      ) {
+        const current = [...recentMessages].reverse().find((m) => m.role === 'user');
+        if (current?.content.trim()) {
+          const fixed = await this.kfQueryFixService.fixQuery(
+            recentMessages as { role: 'user' | 'assistant'; content: string }[],
+            current.content,
+            { historyWindow: 6, timeoutMs: 8_000, trace },
+          );
+          if (fixed !== current.content) retrievalQueryOverride = fixed;
+        }
+      }
+
+      // 2.8 SALES 短路辅助事实：仅命中商品时预查本会话已发过产品卡（与抽取前调用条件一致）
       const salesCardAlreadySent =
         route.intent === 'SALES' && route.product
           ? await this.replyActions.hasSentProductCard(session)
           : undefined;
 
-      // 2.8 工具身份：仅工具开启时惰性解析（loadKfIdentity 内部自兜底，不抛错）
+      // 2.9 工具身份：仅工具开启时惰性解析（loadKfIdentity 内部自兜底，不抛错）
       const toolsEnabled = this.settings.get('KF_TOOLS_ENABLED') !== 'false';
       const identity = toolsEnabled
         ? {
@@ -853,6 +859,7 @@ export class WechatKfService implements OnModuleDestroy {
         route,
         salesCardAlreadySent,
         profileSummary: session.contact?.profileSummary ?? undefined,
+        retrievalQueryOverride,
         memorySection: memorySection || undefined,
         extraContext: reclaimNotice
           ? `## 接续说明（系统提示）\n顾客刚经历人工接待超时未响应、已自动收回由你接待：回复开头先自然致歉并告知「专属顾问暂时不在线，我先继续为您服务」，再回应顾客本次消息（参考话术：${reclaimNotice}）`

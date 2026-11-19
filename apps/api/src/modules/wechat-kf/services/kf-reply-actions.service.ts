@@ -24,7 +24,7 @@ import { OrderService } from '../../product/services/order.service';
 
 /**
  * KF 出站动作层：接待流程各分支的对外副作用（发消息/落库/状态收敛）统一收敛于此。
- * 纯等价抽取自 WechatKfService（实现逐字节保留），供其与后续 KfPipelineInterpreter 共享，
+ * 纯等价抽取自 WechatKfService（实现逐字节保留），
  * 保证「硬编码路径」与「配置管线」两种编排下的动作语义完全一致。
  */
 @Injectable()

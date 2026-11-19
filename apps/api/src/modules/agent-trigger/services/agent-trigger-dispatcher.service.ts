@@ -19,7 +19,7 @@ interface DueTrigger {
 
 /**
  * Agent 触发器 dispatcher（vision §10）：@Cron 整点扫表 → CAS 原子抢占 → AgentRun 审计壳。
- * 门控 AGENT_TRIGGER_ENABLED!=='true' 时零动作（灰度，与 KF_PIPELINE_ENABLED 同模式）。
+ * 门控 AGENT_TRIGGER_ENABLED!=='true' 时零动作（灰度门控模式）。
  * 崩溃中途留 RUNNING 孤儿行：本时段产出丢失但不重放（nextRunAt 已推进），由
  * AgentRunSweeperService 定时清扫置 FAILED（error 带 timeout-sweeper 标记），无需人工排查。
  */
@@ -45,7 +45,7 @@ export class AgentTriggerDispatcherService {
    *
    * 安全性：多扫不会重复执行——runTrigger 的 CAS
    * （`updateMany where nextRunAt=<读值>`）保证只有一个执行者能推进水位，
-   * 其余 count===0 静默跳过（与 AgentPipeline.version 乐观锁同型）。
+   * 其余 count===0 静默跳过（行版本号乐观锁同型）。
    * 触发时刻本身仍由 computeNextRunAt 精确控制（如 09:00），
    * 扫表频率只影响「最多迟到多久」——从 ≤60 分钟降到 ≤5 分钟。
    */
@@ -114,7 +114,7 @@ export class AgentTriggerDispatcherService {
 
   /** CAS 原子抢占（next_run_at 水位 compare-and-swap）→ 审计行 → 执行 */
   private async runTrigger(t: DueTrigger, now: Date): Promise<void> {
-    // count===0 = 已被抢占（并发 dispatcher / 重复实例兜底），静默跳过——与 AgentPipeline.version 乐观锁同型
+    // count===0 = 已被抢占（并发 dispatcher / 重复实例兜底），静默跳过——与通用行版本乐观锁同型
     const claimed = await this.prisma.agentTrigger.updateMany({
       where: { id: t.id, nextRunAt: t.nextRunAt },
       data: { lastRunAt: now, nextRunAt: computeNextRunAt(t.schedule, now) },

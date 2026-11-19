@@ -29,7 +29,6 @@ import { KfIntentService } from './services/kf-intent.service';
 import { KfEscalationRouterService } from './services/kf-escalation-router.service';
 import { KfAgentService } from './services/kf-agent.service';
 import { KfReplyActionsService } from './services/kf-reply-actions.service';
-import { KfPipelineInterpreter } from './services/kf-pipeline-interpreter.service';
 import { KfQueryFixService } from './services/kf-query-fix.service';
 import { KfComplianceService } from './services/kf-compliance.service';
 import { createKfCustomerTools } from './services/kf-customer.tools';
@@ -96,7 +95,6 @@ const KF_TOOLS_SETUP: Provider = {
     KfReplyActionsService,
     KfQueryFixService,
     // KfComplianceService 由 ConversationModule 提供并 export（S2 平移，避免双实例）
-    KfPipelineInterpreter,
     CONVERSATION_ENGINE_PROVIDER,
     AgentResolverService,
 

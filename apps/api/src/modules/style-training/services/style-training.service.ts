@@ -57,7 +57,7 @@ const ERROR_LINES_KEPT = 50; // stats.errorLines 落库条数上限
  * 导入历史聊天 → 宽松解析 → LLM 提炼（异步 fire-and-forget）→ 管理端预览编辑 → 确认生效。
  * 生效 = 事务内写 AgentProfile(kf_reception).styleProfile + 激活本批次示例/归档旧示例；
  * 回滚（retire）仅当当前 styleProfile 与批次快照一致才清字段，防误删新批次的生效结果。
- * 批次状态机 CAS 抢占（updateMany where status=<期望值>），与 AgentPipeline.version 同型。
+ * 批次状态机 CAS 抢占（updateMany where status=<期望值>），与通用行版本乐观锁同型。
  * 独立 Module 单次声明（带 @Cron 的服务多模块重复 providers 会多实例多次触发）。
  */
 @Injectable()

@@ -30,7 +30,6 @@ import { knowledgeDocRouter } from '../modules/knowledge/trpc/knowledge-doc.rout
 import { agentProfileRouter } from '../modules/agent-profile/trpc/agent-profile.router';
 import { llmConfigRouter } from '../modules/llm-config/trpc/llm-config.router';
 import { agentToolsRouter } from '../modules/agent-runtime/trpc/agent-tools.router';
-import { agentPipelineRouter } from '../modules/agent-pipeline/trpc/agent-pipeline.router';
 import { agentTriggerRouter } from '../modules/agent-trigger/trpc/agent-trigger.router';
 import { agentRunRouter } from '../modules/agent-trigger/trpc/agent-run.router';
 import { llmUsageRouter } from '../modules/llm-trace/trpc/llm-usage.router';
@@ -81,7 +80,6 @@ export const appRouter = router({
   agentProfile: agentProfileRouter,
   llmConfig: llmConfigRouter,
   agentTools: agentToolsRouter,
-  agentPipeline: agentPipelineRouter,
   agentTrigger: agentTriggerRouter,
   agentRun: agentRunRouter,
   llmUsage: llmUsageRouter,

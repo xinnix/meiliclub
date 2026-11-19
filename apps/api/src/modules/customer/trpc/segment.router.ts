@@ -7,7 +7,7 @@ import { SegmentCompileService } from '../services/segment-compile.service';
 
 /**
  * 自然语言客户分群（PRD F11）：
- * - compile：NL → DSL 编译（LLM 只产配置不落库，pipeline_assistant 范式）
+ * - compile：NL → DSL 编译（LLM 只产配置不落库）
  * - preview：DSL → 人数 + 采样（执行器实时查询）
  * - CRUD：filterSpec 走 shared CustomerSegmentSpecSchema 契约校验（写入口拦截脏数据）；
  *   软删（deletedAt），lastMemberCount 仅展示缓存（refreshCount 显式重算）

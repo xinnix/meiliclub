@@ -37,6 +37,7 @@ function createService(
     turnCount?: number;
     settingsMap?: Record<string, string>;
     escalationResult?: { target?: any; transOk?: boolean; transState?: number };
+    queryFixResult?: string;
   } = {},
 ) {
   const prisma = {
@@ -51,8 +52,9 @@ function createService(
       findFirst: vi.fn().mockResolvedValue(opts.existingCard ? { id: 'sent' } : null),
       create: vi.fn().mockResolvedValue({}),
       findMany: vi.fn().mockResolvedValue([
-        { role: 'user', content: '你好' },
+        // 生产 orderBy sendTime desc（最新在前）；kf.service 内部 reverse 转正序
         { role: 'user', content: '我要买洁面' },
+        { role: 'user', content: '你好' },
       ]),
     },
     contact: {
@@ -148,7 +150,9 @@ function createService(
     { formatForPrompt: vi.fn(() => '') } as any, // contactMemory（空记忆卡不注入）
     { buildMemorySection: async () => undefined } as any, // userServiceProfile
     replyActions as any,
-    null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
+    {
+      fixQuery: vi.fn().mockResolvedValue(opts.queryFixResult ?? ''), // '' = 与原文相同，视为未改写
+    } as any, // kfQueryFixService（原管线 queryFix 步骤的硬编码移植；gate 默认关不触达）
     complianceStub as any, // 主回复路径会跑 check（stub 恒 ok）
     { emit: vi.fn(async () => null) } as any, // eventService
     { applyMerge: vi.fn(async () => null), syncKfBatchUnionId: vi.fn(async () => 0) } as any, // oneidMerge
@@ -163,6 +167,7 @@ function createService(
     knowledge,
     orderService,
     escalationRouter,
+    kfQueryFixService: (service as any).kfQueryFixService,
   };
 }
 
@@ -356,6 +361,38 @@ describe('executeAutoReply 前置意图路由分发', () => {
     expect(msg.routeIntent).toBe('CONSULT');
     expect(msg.content).toBe('好的');
     expect(msg.aiIntentLevel).toBe('LOW');
+  });
+
+  it('KF_QUERY_FIX_ENABLED=true + CONSULT：检索 query 被改写（原管线 queryFix 能力的硬编码移植）', async () => {
+    const { service, knowledge, kfQueryFixService } = createService({
+      settingsMap: { KF_QUERY_FIX_ENABLED: 'true' },
+      queryFixResult: '修护面霜 价格',
+    });
+    await run(service);
+
+    // 最近用户消息「我要买洁面」被改写为独立检索 query，注入引擎检索
+    expect(kfQueryFixService.fixQuery).toHaveBeenCalledTimes(1);
+    expect(knowledge.retrieve).toHaveBeenCalledWith('修护面霜 价格');
+  });
+
+  it('KF_QUERY_FIX_ENABLED 未开：不改写（零行为，与移植前逐字节等价）', async () => {
+    const { service, knowledge, kfQueryFixService } = createService({});
+    await run(service);
+
+    expect(kfQueryFixService.fixQuery).not.toHaveBeenCalled();
+    expect(knowledge.retrieve).toHaveBeenCalledWith('我要买洁面');
+  });
+
+  it('KF_QUERY_FIX_ENABLED=true + OFF_TOPIC：短路话题不烧改写 LLM', async () => {
+    const { service, knowledge, kfQueryFixService } = createService({
+      route: { intent: 'OFF_TOPIC', confidence: 0.9 },
+      settingsMap: { KF_QUERY_FIX_ENABLED: 'true', KF_OFF_TOPIC_REPLY: '闲聊话术' },
+      queryFixResult: '不该被调用',
+    });
+    await run(service);
+
+    expect(kfQueryFixService.fixQuery).not.toHaveBeenCalled();
+    expect(knowledge.retrieve).not.toHaveBeenCalled();
   });
 
   it('CONSULT + 生成层 escalateToHuman → 智能选顾问转接 + ESCALATED（重构后行为保持）', async () => {

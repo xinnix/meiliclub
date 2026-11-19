@@ -62,7 +62,7 @@ const LIFECYCLE_RULES = `## 生命周期语义映射表（命中这些说法时�
  * 自然语言客户分群编译（PRD F11）：NL → 筛选 DSL。
  * LLM 只产配置不执行——产出过 CustomerSegmentCompileOutputSchema 硬校验
  * （校验-修复循环 ≤3 次），人数预览由调用方走 segment-query 执行器。
- * 范式与 pipeline_assistant 逐行同构（chatJson + zod 回喂）。
+ * 范式：chatJson + zod 回喂校验-修复循环。
  */
 @Injectable()
 export class SegmentCompileService {
