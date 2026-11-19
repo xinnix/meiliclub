@@ -171,6 +171,13 @@ describe('syncWelcomeOnEnterSession', () => {
     expect(kfApiService.sendText).not.toHaveBeenCalled();
   });
 
+  it('待接入池排队中（service_state=2）→ 跳过（欢迎语落库会刷新超时回收锚点，2026-11-20）', async () => {
+    const { service, kfApiService } = createService({ serviceState: 2 });
+    await runSync(service, [enterSessionMsg()]);
+    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
+    expect(kfApiService.sendText).not.toHaveBeenCalled();
+  });
+
   it('接待状态查询失败 → 按可发处理，不跳过', async () => {
     const { service, kfApiService } = createService({ stateQueryError: new Error('api down') });
     await runSync(service, [enterSessionMsg()]);

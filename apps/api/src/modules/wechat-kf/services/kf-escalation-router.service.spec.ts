@@ -7,7 +7,8 @@ import { KfEscalationRouterService } from './kf-escalation-router.service';
  *   知会模式（不调 trans、state 保持 1、AI 继续服务，不做接待状态过滤）；其余 → TRANSFER 真转
  * - 客户已删除好友（metadata.lostExternalAt 流失标记）→ 跳过 OWNER（好友关系已解除，回落
  *   SKILLS/DEFAULT/POOL）；回流（再加好友）清标记后归属路由自动恢复
- * - TRANSFER 选人流水线：owner → skills（按意图关键词）→ 默认人 → 待接入池，全程经接待状态过滤
+ * - TRANSFER 选人流水线：owner → skills（按意图关键词）→ 默认人 → 在线接待人员兜底（servicer_list
+ *   status=0，2026-11-20 补候选链与接待列表脱节）→ 待接入池，全程经接待状态过滤
  * - trans：指定人失败降级 trans(2)；全程不 throw
  * - dispatchHandoff：摘要失败降级无摘要、任务照建、NOTIFY 与 TRANSFER 指定人成功均通知，整体不抛
  */
@@ -312,6 +313,50 @@ describe('KfEscalationRouterService.transferToHuman 选人流水线', () => {
     expect(transOk).toBe(true);
     expect(transState).toBe(2);
     expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 2);
+  });
+
+  it('候选全灭但接待列表有在线者 → 兜底转在线接待人员 trans(3)（不落池/不挽留，2026-11-20）', async () => {
+    const { service, kfApiService } = createService({
+      skillEmployees: [],
+      servicerList: [
+        { userid: 'servicer_offline', status: 1 },
+        { userid: 'servicer_online', status: 0 },
+      ],
+    });
+    const { target, transOk, transState } = await run(service, 'AFTERSALE', {
+      sessionId: 'sess1',
+    });
+
+    expect(target.reason).toBe('SERVICER');
+    expect(target.servicerUserid).toBe('servicer_online');
+    expect(target.memberUserid).toBe('servicer_online');
+    expect(target.employee).toBeNull();
+    expect(target.poolFallback).toBe(false);
+    expect(target.mode).toBe('TRANSFER');
+    expect(transOk).toBe(true);
+    expect(transState).toBe(3);
+    expect(kfApiService.transKfServiceState).toHaveBeenCalledWith('wk', 'wo', 3, 'servicer_online');
+    expect(kfApiService.transKfServiceState).not.toHaveBeenCalledWith('wk', 'wo', 2);
+  });
+
+  it('兜底转在线接待人员 trans(3) 失败 → 降级 trans(2) 待接入池', async () => {
+    const { service, kfApiService } = createService({
+      skillEmployees: [],
+      servicerList: [{ userid: 'servicer_online', status: 0 }],
+    });
+    kfApiService.transKfServiceState
+      .mockRejectedValueOnce(new Error('95014 not activated'))
+      .mockResolvedValueOnce({});
+
+    const { target, transOk, transState } = await run(service, 'AFTERSALE', {
+      sessionId: 'sess1',
+    });
+
+    expect(target.reason).toBe('POOL');
+    expect(target.servicerUserid).toBeNull();
+    expect(transOk).toBe(true);
+    expect(transState).toBe(2);
+    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(2, 'wk', 'wo', 2);
   });
 
   it('POOL 回落 + 首次（Redis NX 成功）→ RETAIN 挽留：不调 trans，state 保持 1', async () => {

@@ -16,6 +16,7 @@ import { ContactMemoryService } from '../../contact-memory/services/contact-memo
  * 升级转接路由（客服升级专员服务）
  * AI 识别到升级场景时，按规则优先级选最匹配顾问并指定 servicer_userid 转接：
  *   ① 客户归属销售（Contact.ownerEmployeeId）→ ② 会话意图匹配 Employee 技能标签 → ③ 默认配置人
+ *   → ④ 兜底：该客服账号在线接待人员（servicer_list status=0，2026-11-20 补候选链与接待列表脱节）
  * 全链不可接待 → 转待接入池（state=2），活码仍指向默认人兜底。
  * 转接成功后异步接力（dispatchHandoff）：LLM 交接摘要 → ESCALATION 任务派单 → 企微应用消息通知。
  */
@@ -49,7 +50,7 @@ export interface EscalationTarget {
   servicerUserid: string | null; // trans 用；POOL 回落为 null
   memberUserid: string; // 活码指向（POOL/默认回落 = 默认人）
   employee: { id: string; name: string; wecomUserid: string } | null; // 任务派单依据
-  reason: 'OWNER' | 'SKILLS' | 'DEFAULT' | 'POOL';
+  reason: 'OWNER' | 'SKILLS' | 'DEFAULT' | 'SERVICER' | 'POOL';
   poolFallback: boolean; // true = 转待接入池（trans(2)）
   /**
    * 分流模式（advisor-assignment-plan §3.6）：NOTIFY=知会顾问不转接待（AI 继续服务）；
@@ -152,6 +153,11 @@ export class KfEscalationRouterService {
       servicers === null || servicers.some((s) => s.userid === userid && s.status === 0);
 
     const picked = candidates.find((c) => isReceiving(c.servicerUserid));
+    // 候选链全灭 → 从该客服账号在线接待人员兜底选人（servicer_list status=0 即「接待中」开关开）。
+    // 此前候选链与企微接待人员列表脱节：Employee 未绑定/DEFAULT 未配置时，企微上接待人员再空闲
+    // 也永远「无人可转」，一律落池挽留排队（2026-11-20 生产反馈「客服空闲却被排队」）。
+    // servicer_list 拉取失败（null）不兜底——该态 isReceiving 恒真、已盲转首个候选，不会走到这里。
+    const fallbackServicer = picked ? null : (servicers?.find((s) => s.status === 0) ?? null);
     let target: EscalationTarget = picked
       ? {
           servicerUserid: picked.servicerUserid,
@@ -161,14 +167,23 @@ export class KfEscalationRouterService {
           poolFallback: false,
           mode: 'TRANSFER',
         }
-      : {
-          servicerUserid: null,
-          memberUserid: this.kfApiService.humanServicerUserid,
-          employee: null,
-          reason: 'POOL',
-          poolFallback: true,
-          mode: 'TRANSFER',
-        };
+      : fallbackServicer
+        ? {
+            servicerUserid: fallbackServicer.userid,
+            memberUserid: fallbackServicer.userid,
+            employee: null, // 接待人员未必在 Employee 表，任务无主全员可见（同 POOL 口径）
+            reason: 'SERVICER',
+            poolFallback: false,
+            mode: 'TRANSFER',
+          }
+        : {
+            servicerUserid: null,
+            memberUserid: this.kfApiService.humanServicerUserid,
+            employee: null,
+            reason: 'POOL',
+            poolFallback: true,
+            mode: 'TRANSFER',
+          };
 
     // 排队前挽留（RETAIN）：无具体顾问可转（全部不在线）且非强制场景时，首次不进待接入池——
     // 话术挽留客户让 AI 继续服务，24h 内同一会话再次升级才真转排队。合规拦截/售后强制/

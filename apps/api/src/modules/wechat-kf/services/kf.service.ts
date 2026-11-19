@@ -700,9 +700,7 @@ export class WechatKfService implements OnModuleDestroy {
       if (serviceState === 2) {
         // 待接入池排队中：send_msg 在此状态会被微信拒（session status invalid）。
         // 排队超时无人接待 → 回收回 AI（否则无人接单时会话永久滞留排队，顾客后续消息全被静默忽略）
-        const reclaimed = await this.reclaimIfHumanIdle(openKfId, externalUserId, sessionKey, {
-          fromQueue: true,
-        });
+        const reclaimed = await this.reclaimIfHumanIdle(openKfId, externalUserId, sessionKey);
         if (!reclaimed) {
           this.logger.log(
             `待接入池排队中（未达回收阈值），跳过自动回复: externalUserId=${externalUserId}`,
@@ -1160,11 +1158,15 @@ export class WechatKfService implements OnModuleDestroy {
       return;
     }
 
-    // 人工接待中不发（机器人在人工服务时插话失礼）；state 查询失败按可发处理（best-effort）
+    // 人工接待中不发（机器人在人工服务时插话失礼）；排队中（待接入池）同样不发——
+    // 欢迎语以 SERVICER 身份落库会刷新超时回收锚点，反复进出会话会把排队回收窗口无限推后；
+    // state 查询失败按可发处理（best-effort）
     try {
       const stateRes = await this.kfApiService.getKfServiceState(openKfId, externalUserId);
-      if (stateRes.service_state === 3) {
-        this.logger.log(`人工接待中，跳过欢迎语: to=${externalUserId}`);
+      if (stateRes.service_state === 2 || stateRes.service_state === 3) {
+        this.logger.log(
+          `人工接待/排队中，跳过欢迎语（state=${stateRes.service_state}）: to=${externalUserId}`,
+        );
         return;
       }
     } catch (err: any) {
@@ -1246,7 +1248,10 @@ export class WechatKfService implements OnModuleDestroy {
    * 空闲锚点 = 最近一条人工侧消息（接待人消息 servicerUserId 非空，或机器人以 SERVICER 身份落库的
    * 转接/回收话术）——两类取时间最新者。此前「lastHuman 优先覆盖」的写法会让更旧的指定人名片
    * 压住更新的转接话术（后者 servicerUserId 为空），刚转接就被误判超时回收（2026-10-15 实测）；
-   * 排队场景（fromQueue）再兜底：本轮首条顾客消息（企微侧直接入池、本地无人工侧消息时衡量排队时长）。
+   * 无人工侧锚点时兜底：本轮首条顾客消息。适用于排队（企微侧直接入池），也适用于人工接待——
+   * 企微后台原生分配会直接把新会话置为 service_state=3（接待人员未发言则本地无任何 SERVICER 消息），
+   * 此前该场景保守不回收，顾客被永久静默忽略（2026-11-20 生产日志实证：enter_session 时 state 已为 3）。
+   * 顾客不发消息则本函数不会被触发（回收由顾客消息驱动，无定时扫描）。
    *
    * 切回路径：trans(1) 直转智能助手（官方流程图未承诺 3→1，被拒则）→ trans(4) 结束会话
    * （状态 4 明确允许 API 变更；结束后顾客下一条消息 service_state 回 0，现有逻辑自动 trans(1)）。
@@ -1258,7 +1263,6 @@ export class WechatKfService implements OnModuleDestroy {
     openKfId: string,
     externalUserId: string,
     sessionKey: string,
-    opts: { fromQueue?: boolean } = {},
   ): Promise<boolean> {
     const thresholdMinutes = Number(this.settings.get('KF_HUMAN_IDLE_RECLAIM_MINUTES') ?? '10');
     if (!Number.isFinite(thresholdMinutes) || thresholdMinutes <= 0) return false; // 0/false = 关闭
@@ -1279,16 +1283,16 @@ export class WechatKfService implements OnModuleDestroy {
       orderBy: { sendTime: 'desc' },
       select: { sendTime: true },
     });
-    // 排队场景（待接入池）兑底锚点：本地无任何 SERVICER 消息（如企微侧直接入池、无转接话术）时，
-    // 用本轮首条顾客消息衡量排队时长——等了超阈值还没人接 → 回收，而非保守放弃
-    if (!anchor && opts.fromQueue) {
+    // 兜底锚点：本地无任何 SERVICER 消息时，用本轮首条顾客消息衡量无响应时长——
+    // 等了超阈值还没人接/没人回 → 回收，而非保守放弃（保守 = 顾客被永久静默，2026-11-20 生产实证）
+    if (!anchor) {
       anchor = await this.prisma.conversationMessage.findFirst({
         where: { sessionId: session.id, origin: 'CUSTOMER', sendTime: { gt: since } },
         orderBy: { sendTime: 'asc' },
         select: { sendTime: true },
       });
     }
-    if (!anchor) return false; // 本地无任何可用锚点（状态与台账不同步），保守不回收
+    if (!anchor) return false; // 连本轮顾客消息都没有（resetAt 等边界），保守不回收
 
     const idleMs = Date.now() - anchor.sendTime.getTime();
     if (idleMs < thresholdMinutes * 60_000) return false; // 人工仍在服务窗口内

@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WechatKfService } from './kf.service';
 
 /**
- * 人工无响应回收（service_state=3 / 排队=2，fromQueue）语义（2026-10-16 企微状态机实测修订）：
+ * 人工无响应回收（service_state=3 人工 / 2 排队）语义（2026-10-16 企微状态机实测修订）：
  * - 实测 95016 拒绝矩阵：排队 2→1 / 2→4 拒、人工 3→1 拒——「直转智能助手」在任何人工态不可达
  * - 唯一回收路径：指定成员接单（→3，WX_WORK_CONTACT_CARD_USERID）→ 凭 msg_code 发提示语
  *   → 结束会话（→4）；顾客下条消息回 state=0，主链路 0→1 转回 AI
  * - 锚点 = 最近一条人工侧消息（指定人消息 servicerUserId 非空，或 SERVICER 话术），取时间最新者
- * - 排队场景额外兜底锚点：本轮首条顾客消息（企微侧直接入池、本地无转接话术时）
- * - 阈值内 / 开关关闭 / 无锚点 / 未配置接单成员 / 接单或结束失败 → 保持人工/排队（跳过自动回复）
+ * - 无人工侧锚点时兜底锚点 = 本轮首条顾客消息（企微侧直接入池/企微后台原生分配人工，本地均无人工侧消息；
+ *   2026-11-20 生产实证 state=3 且无 SERVICER 消息的场景此前保守不回收 = 顾客被永久静默）
+ * - 阈值内 / 开关关闭 / 连顾客消息都没有 / 未配置接单成员 / 接单或结束失败 → 保持人工/排队（跳过自动回复）
  */
 
 const TEN_MIN_AGO = new Date(Date.now() - 11 * 60_000);
@@ -230,16 +231,14 @@ describe('reclaimIfHumanIdle', () => {
   });
 });
 
-describe('reclaimIfHumanIdle: fromQueue（待接入池排队回收）', () => {
+describe('reclaimIfHumanIdle: 兜底锚点（本地无人工侧消息）', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('排队场景：本地有转接话术（SERVICER 锚点）且已超阈值 → 接单+结束回收（2→1/2→4 均被企微拒）', async () => {
     const { service, kfApiService, prisma } = createService({
       lastServicerMsg: TEN_MIN_AGO, // 转接话术 ≈ 入池时刻，无人接单
     });
-    const reclaimed = await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo', {
-      fromQueue: true,
-    });
+    const reclaimed = await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo');
     expect(reclaimed).toBe(true);
     expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(1, 'wk', 'wo', 3, 'xinnix');
     expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(2, 'wk', 'wo', 4, 'xinnix');
@@ -253,9 +252,7 @@ describe('reclaimIfHumanIdle: fromQueue（待接入池排队回收）', () => {
     const { service, kfApiService } = createService({
       firstCustomerMsg: TEN_MIN_AGO, // 顾客首轮消息后入池，无人接待至今
     });
-    const reclaimed = await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo', {
-      fromQueue: true,
-    });
+    const reclaimed = await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo');
     expect(reclaimed).toBe(true);
     expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
   });
@@ -264,16 +261,30 @@ describe('reclaimIfHumanIdle: fromQueue（待接入池排队回收）', () => {
     const { service, kfApiService } = createService({
       firstCustomerMsg: ONE_MIN_AGO,
     });
-    expect(
-      await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo', { fromQueue: true }),
-    ).toBe(false);
+    expect(await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo')).toBe(false);
     expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
   });
 
-  it('非排队场景（state=3）无任何 SERVICER 锚点 → 仍保守不回收（不启用顾客消息兜底）', async () => {
+  it('人工接待中（state=3）企微侧直接分配、无任何 SERVICER 消息 → 兜底锚点 = 首条顾客消息，超阈值回收（2026-11-20 生产实证场景）', async () => {
     const { service, kfApiService } = createService({
-      firstCustomerMsg: TEN_MIN_AGO,
+      firstCustomerMsg: TEN_MIN_AGO, // 企微后台原生分配人工后接待人员一直未响应
     });
+    const reclaimed = await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo');
+    expect(reclaimed).toBe(true);
+    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(1, 'wk', 'wo', 3, 'xinnix');
+    expect(kfApiService.transKfServiceState).toHaveBeenNthCalledWith(2, 'wk', 'wo', 4, 'xinnix');
+  });
+
+  it('人工接待中（state=3）兜底锚点在阈值内 → 保持人工不回收', async () => {
+    const { service, kfApiService } = createService({
+      firstCustomerMsg: ONE_MIN_AGO,
+    });
+    expect(await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo')).toBe(false);
+    expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
+  });
+
+  it('人工接待中（state=3）连本轮顾客消息都没有（resetAt 边界）→ 保守不回收', async () => {
+    const { service, kfApiService } = createService({ noMessages: true });
     expect(await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo')).toBe(false);
     expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
   });
