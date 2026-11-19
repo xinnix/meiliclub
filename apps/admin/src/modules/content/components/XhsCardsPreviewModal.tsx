@@ -48,7 +48,7 @@ async function dataUrlToFile(dataUrl: string, name: string): Promise<File> {
  * 小红书卡片组预览 + 合成(P3:xhs-cards 管线 admin 前端渲染,决策 6)。
  * iframe 渲染 fillCardsHtml(样式隔离),逐页溢出检测标红(替代 skill 的 render.mjs 检查),
  * 单页 AI 重写构成修复循环;「合成图片」modern-screenshot @2x 截图 → /upload/asset →
- * contentAsset.create → attachGeneratedAssets 回填 generatedAssetIds。
+ * contentAsset.create(source=GENERATED,不进素材库) → attachGeneratedAssets 回填 generatedAssetIds。
  */
 export function XhsCardsPreviewModal({
   task,
@@ -139,7 +139,7 @@ export function XhsCardsPreviewModal({
     }
   }
 
-  /** 合成图片:逐页 @2x 截图 → 上传 → 建 ContentAsset → 回填 generatedAssetIds(覆盖写) */
+  /** 合成图片:逐页 @2x 截图 → 上传 → 建 ContentAsset(source=GENERATED) → 回填 generatedAssetIds(覆盖写) */
   async function handleCompose() {
     const doc = iframeRef.current?.contentDocument;
     const pageEls = doc?.querySelectorAll<HTMLElement>('.page');
@@ -171,10 +171,13 @@ export function XhsCardsPreviewModal({
         ).contentAsset.create.mutate({
           data: {
             type: 'IMAGE',
+            source: 'GENERATED', // 任务产物不进素材库（getMany/options 按 source 过滤）
             assetUrl: up.url,
             mimeType: up.mimeType || 'image/png',
             size: up.fileSize,
             caption: `${task!.title} · 卡片 ${String(i + 1).padStart(2, '0')}`,
+            ownerType: 'CONTENT_TASK',
+            ownerId: task!.id,
           },
         });
         assetIds.push(created.id);
