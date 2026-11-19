@@ -98,17 +98,24 @@ describe('sales.tools', () => {
   });
 
   it('query_revenue_trend：金额元分双给', async () => {
+    // 固定日期区间 + 固定订单时刻（勿用 new Date()/preset：7d 的 until=now 在 UTC CI 下已跨
+    // 北京日界，桶序列多一格断言错位；自定义区间的 UTC 00:00 边界对 +8 日键稳定）
     prisma.order.findMany.mockResolvedValue([
-      { createdAt: new Date(), totalAmountFen: 12990, source: 'MINIAPP' },
+      {
+        createdAt: new Date('2026-11-20T12:00:00+08:00'),
+        totalAmountFen: 12990,
+        source: 'MINIAPP',
+      },
     ]);
     const r = await registry.execute(
       'query_revenue_trend',
-      { preset: '7d', metric: 'revenue' },
+      { startDate: '2026-11-14', endDate: '2026-11-20', metric: 'revenue' },
       CTX,
     );
     const out = JSON.parse(r.content);
     expect(out.total).toEqual({ fen: 12990, yuan: '129.90' });
-    // 订单落在今天的桶（本地时区日期键，跨月不错位）
+    // 订单落在 endDate 的桶（UTC+8 自然日分桶，锚点与运行时区无关）
+    expect(out.series[6].date).toBe('2026-11-20');
     expect(out.series[6].revenueYuan).toBe('129.90');
     expect(out.series[0].revenueYuan).toBe('0.00');
   });
