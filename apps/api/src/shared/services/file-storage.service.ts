@@ -286,18 +286,21 @@ class AliyunOssStrategy implements IFileStorage {
     const bucket = settings.get('OSS_BUCKET');
     const region = settings.get('OSS_REGION') ?? 'oss-cn-hangzhou';
 
-    if (!endpoint || !accessKeyId || !accessKeySecret || !bucket) {
+    if (!accessKeyId || !accessKeySecret || !bucket) {
       const missing = [];
-      if (!endpoint) missing.push('OSS_ENDPOINT');
       if (!accessKeyId) missing.push('OSS_ACCESS_KEY_ID');
       if (!accessKeySecret) missing.push('OSS_ACCESS_KEY_SECRET');
       if (!bucket) missing.push('OSS_BUCKET');
-      throw new Error(`OSS 配置不完整，缺少环境变量: ${missing.join(', ')}`);
+      throw new Error(
+        `OSS 配置不完整，缺少平台参数: ${missing.join(', ')}（管理后台 → 平台参数 → 文件存储）`,
+      );
     }
 
     this.client = new OSS({
       region,
-      endpoint,
+      // Endpoint 选填：缺省时 SDK 按 region 派生（https://{region}.aliyuncs.com），
+      // 与平台参数页「可选，默认按 Region 拼接」的承诺一致
+      ...(endpoint ? { endpoint } : {}),
       accessKeyId,
       accessKeySecret,
       bucket,
