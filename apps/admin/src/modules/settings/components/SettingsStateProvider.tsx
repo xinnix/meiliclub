@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { message } from 'antd';
-import type { SettingFieldView } from '@wesale/shared';
+import type { SettingDomain, SettingFieldView } from '@wesale/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { Edits, GroupState } from '../types';
 import { SettingsContext, type SettingsContextValue } from './useSettings';
@@ -26,6 +26,7 @@ export const SettingsStateProvider = ({ children }: { children: ReactNode }) => 
         key: string;
         label: string;
         description: string;
+        domain: SettingDomain;
         kind: 'system' | 'business';
       }> = await trpcClient.settings.groups.query();
       const loaded: GroupState[] = await Promise.all(

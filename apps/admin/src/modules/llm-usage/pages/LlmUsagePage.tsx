@@ -219,7 +219,7 @@ function UsageOverview() {
                 // embedding 无 AgentProfile 配置面，调优入口在平台参数 AI 组
                 if (r.sceneKey === 'knowledge_embedding') {
                   return (
-                    <Button type="link" size="small" onClick={() => navigate('/settings/system')}>
+                    <Button type="link" size="small" onClick={() => navigate('/settings/ai')}>
                       去配置
                     </Button>
                   );

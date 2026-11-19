@@ -1,11 +1,13 @@
-import type { SettingFieldView } from '@wesale/shared';
+import type { SettingDomain, SettingFieldView } from '@wesale/shared';
 
 /** 后端返回的一个配置分组（元信息 + 字段视图） */
 export interface GroupState {
   key: string;
   label: string;
   description: string;
-  /** 参数性质：system=部署配置 / business=运营配置（驱动 Tab 归属） */
+  /** 配置域（权限维度 setting:<domain>:*），驱动 Tab 内分组归属 */
+  domain: SettingDomain;
+  /** 参数性质：system=部署配置 / business=运营配置（体检页分区维度，与本页 Tab 正交） */
   kind: 'system' | 'business';
   guideLabel?: string;
   guideUrl?: string;

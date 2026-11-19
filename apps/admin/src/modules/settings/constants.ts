@@ -1,28 +1,49 @@
-import { SettingOutlined, ToolOutlined } from '@ant-design/icons';
-import { SETTING_GROUPS, type SettingKind } from '@wesale/shared';
+import {
+  AppstoreOutlined,
+  RobotOutlined,
+  SettingOutlined,
+  ToolOutlined,
+  WechatOutlined,
+} from '@ant-design/icons';
+import { type SettingDomain } from '@wesale/shared';
 
 /**
- * 平台参数子页 Tab，按参数性质（settings-catalog 的 kind）划分为两大页：
- * - 系统参数：接入凭据/地址类，一次配好不再改动（部署期配置）
- * - 业务参数：文案/开关/阈值类，随业务口径调整（运营期配置）
+ * 平台参数子页 Tab，按「生态/用途」分四域 + 配置总览（2026-11-19 拍板保留线上分类）：
+ * - 配置总览：全部分组完成度与跳转入口（默认落地页）
+ * - 业务规则：运营口径（积分/画像/群发…）
+ * - AI 参数：模型凭据与 AI 行为
+ * - 微信生态：小程序/支付/企微/微信客服的接入与策略
+ * - 基础与存储：公网地址、文件存储
  *
- * Tab 内分组清单与配置域从 SETTING_GROUPS 单源推导（按 kind 过滤），
- * catalog 加组/拆组时自动跟随，禁止在此硬编码组 key。
+ * Tab ↔ 配置域映射是唯一手工维护点；Tab 内分组清单从 SETTING_GROUPS 按 domain
+ * 单源推导（catalog 加组时按其 domain 自动落 Tab，禁止在此硬编码组 key）。
+ * 注意：domain 是权限维度（setting:<domain>:read|update），与 catalog 的 kind
+ * （系统/业务，体检页分区用）正交，本页不按 kind 分 Tab。
  */
 export const SETTINGS_TAB_ITEMS = [
-  { key: 'system', label: '系统参数', icon: SettingOutlined, kind: 'system' },
-  { key: 'business', label: '业务参数', icon: ToolOutlined, kind: 'business' },
+  { key: 'overview', label: '配置总览', icon: AppstoreOutlined, domains: null },
+  { key: 'rules', label: '业务规则', icon: ToolOutlined, domains: ['rules'] },
+  { key: 'ai', label: 'AI 参数', icon: RobotOutlined, domains: ['ai'] },
+  // 微信生态含 kf 域：微信客服接入（kf_access）与接待策略（kf_strategy）同属客服生态
+  { key: 'wechat', label: '微信生态', icon: WechatOutlined, domains: ['channel', 'kf'] },
+  { key: 'base', label: '基础与存储', icon: SettingOutlined, domains: ['base'] },
 ] as const satisfies ReadonlyArray<{
   key: string;
   label: string;
-  icon: typeof SettingOutlined;
-  kind: SettingKind;
+  icon: typeof AppstoreOutlined;
+  domains: readonly SettingDomain[] | null;
 }>;
 
-/** Tab 内配置域集合（该 kind 全部分组的 domain 去重），供 Tab 级权限裁剪 */
-export const TAB_DOMAINS: Record<string, string[]> = Object.fromEntries(
-  SETTINGS_TAB_ITEMS.map(({ key, kind }) => [
+/** Tab 内配置域集合，供 Tab 内分组推导与 Tab 级权限裁剪（总览页无域） */
+export const TAB_DOMAINS: Record<string, SettingDomain[]> = Object.fromEntries(
+  SETTINGS_TAB_ITEMS.filter(({ domains }) => domains !== null).map(({ key, domains }) => [
     key,
-    Array.from(new Set(SETTING_GROUPS.filter((g) => g.kind === kind).map((g) => g.domain))),
+    [...domains],
   ]),
 );
+
+/** 旧 Tab key → 新 key（历史书签兼容：/settings/business → /settings/rules；系统/业务两 Tab 试验期的路径归位） */
+export const LEGACY_TAB_REDIRECT: Record<string, string> = {
+  business: 'rules',
+  system: 'overview',
+};

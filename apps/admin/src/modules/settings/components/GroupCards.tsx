@@ -1,13 +1,13 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Alert } from 'antd';
-import { SETTING_KIND_LABELS, type SettingKind } from '@wesale/shared';
+import { TAB_DOMAINS } from '../constants';
 import { useSettings } from '../components/useSettings';
 import { SettingGroupCard } from '../components/SettingGroupCard';
 import type { GroupState } from '../types';
 
 interface GroupCardsProps {
-  /** 本页渲染的参数性质（系统/业务），分组清单按 kind 过滤 */
-  kind: SettingKind;
+  /** 本页 Tab key，分组清单按 TAB_DOMAINS[tabKey] 的配置域从 catalog 推导 */
+  tabKey: string;
   /** 页顶说明（消除「配置双写」的表达混乱：同一职责在不同页面各有一处配置时，页面必须自解释） */
   notices?: ReactNode;
   /**
@@ -17,15 +17,16 @@ interface GroupCardsProps {
   overrides?: Partial<Record<string, (group: GroupState) => ReactElement>>;
 }
 
-/** 按参数性质渲染分组卡片。后端 settings.groups 已按配置域过滤，无权限的组天然不出现 */
-export const GroupCards = ({ kind, notices, overrides }: GroupCardsProps) => {
+/** 按 Tab 渲染其配置域下的分组卡片。后端 settings.groups 已按配置域过滤，无权限的组天然不出现 */
+export const GroupCards = ({ tabKey, notices, overrides }: GroupCardsProps) => {
   const { groups } = useSettings();
-  const kindGroups = groups.filter((g) => g.kind === kind);
-  if (!notices && kindGroups.length === 0) return null;
+  const domains = TAB_DOMAINS[tabKey] ?? [];
+  const tabGroups = groups.filter((g) => domains.includes(g.domain));
+  if (!notices && tabGroups.length === 0) return null;
   return (
     <>
       {notices}
-      {kindGroups.map((group) => {
+      {tabGroups.map((group) => {
         const override = overrides?.[group.key];
         return override ? (
           <GroupCardOverride key={group.key} render={override} group={group} />
@@ -33,12 +34,8 @@ export const GroupCards = ({ kind, notices, overrides }: GroupCardsProps) => {
           <SettingGroupCard key={group.key} group={group} />
         );
       })}
-      {kindGroups.length === 0 && (
-        <Alert
-          type="info"
-          showIcon
-          message={`当前账号没有${SETTING_KIND_LABELS[kind]}的查看权限`}
-        />
+      {tabGroups.length === 0 && (
+        <Alert type="info" showIcon message="当前账号没有本页参数的查看权限" />
       )}
     </>
   );

@@ -1,7 +1,4 @@
 import { GroupCards } from '../components/GroupCards';
-import { KfStrategyGroupCard } from './KfSettingsPage';
 
-/** 业务参数：文案/开关/阈值类，随业务口径调整（运营期配置） */
-export const BusinessSettingsPage = () => (
-  <GroupCards kind="business" overrides={{ kf_strategy: () => <KfStrategyGroupCard /> }} />
-);
+/** 业务规则：积分发放、生命周期任务、客户画像、内容助手、计划群发、专属顾问分配 */
+export const BusinessSettingsPage = () => <GroupCards tabKey="rules" />;

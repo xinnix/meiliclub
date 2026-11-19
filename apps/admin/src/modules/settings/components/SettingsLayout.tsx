@@ -3,11 +3,11 @@ import { Alert, Spin, Tabs } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { isSuperAdminUser } from '@wesale/shared';
 import { useAuth } from '../../../shared/auth';
-import { SETTINGS_TAB_ITEMS, TAB_DOMAINS } from '../constants';
+import { LEGACY_TAB_REDIRECT, SETTINGS_TAB_ITEMS } from '../constants';
 import { SettingsStateProvider } from './SettingsStateProvider';
 import { useSettings } from './useSettings';
 
-/** 当前账号可读的配置域（super_admin 全可见） */
+/** 当前账号可读的配置域（用于裁剪 Tab；super_admin 全可见） */
 const useReadableDomains = (): Set<string> | null => {
   const { user } = useAuth();
   return useMemo(() => {
@@ -28,32 +28,39 @@ const SettingsTabs = ({ readableDomains }: { readableDomains: Set<string> | null
   const visibleTabs = useMemo(
     () =>
       SETTINGS_TAB_ITEMS.filter(
-        (tab) =>
+        ({ domains }) =>
+          domains === null ||
           readableDomains === null ||
-          (TAB_DOMAINS[tab.key] ?? []).some((d) => readableDomains.has(d)),
+          domains.some((d) => readableDomains.has(d)),
       ),
     [readableDomains],
   );
 
-  const rawSegment = location.pathname.split('/')[2] ?? 'system';
-  const knownSegment = SETTINGS_TAB_ITEMS.some((t) => t.key === rawSegment);
+  const rawSegment = location.pathname.split('/')[2] ?? 'overview';
+  const pathSegment = LEGACY_TAB_REDIRECT[rawSegment] ?? rawSegment;
 
-  // 无权访问当前 Tab、或残留未知路径时回落到首个可见 Tab
-  //（旧子页路径的重定向在路由层完成，App.tsx settings 子路由）
+  // 历史书签重定向（/settings/business → rules；系统/业务两 Tab 试验期路径归位）
+  useEffect(() => {
+    if (LEGACY_TAB_REDIRECT[rawSegment]) {
+      navigate(`/settings/${LEGACY_TAB_REDIRECT[rawSegment]}`, { replace: true });
+    }
+  }, [rawSegment, navigate]);
+
+  // 无权访问当前 Tab、或残留未知路径时回落到总览
   useEffect(() => {
     if (loading) return;
+    const current = SETTINGS_TAB_ITEMS.find((t) => t.key === pathSegment);
     if (
-      (!knownSegment || !visibleTabs.some((t) => t.key === rawSegment)) &&
-      visibleTabs.length > 0
+      !current ||
+      (current.domains !== null &&
+        readableDomains !== null &&
+        !current.domains.some((d) => readableDomains.has(d)))
     ) {
-      navigate(`/settings/${visibleTabs[0].key}`, { replace: true });
+      navigate('/settings/overview', { replace: true });
     }
-  }, [loading, rawSegment, knownSegment, visibleTabs, navigate]);
+  }, [loading, pathSegment, readableDomains, navigate]);
 
-  const activeTab =
-    knownSegment && visibleTabs.some((t) => t.key === rawSegment)
-      ? rawSegment
-      : visibleTabs[0]?.key;
+  const activeTab = visibleTabs.some((t) => t.key === pathSegment) ? pathSegment : 'overview';
 
   if (loading) {
     return (
@@ -63,8 +70,8 @@ const SettingsTabs = ({ readableDomains }: { readableDomains: Set<string> | null
     );
   }
 
-  if (visibleTabs.length === 0) {
-    // 该账号没有任何配置域权限
+  if (visibleTabs.length === 1) {
+    // 只有总览可看 = 该账号没有任何配置域权限
     return (
       <Alert
         type="warning"
