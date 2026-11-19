@@ -30,7 +30,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AgentProfileSceneKeySchema } from '@wesale/shared';
+import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@wesale/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { LlmCallStatusOptions, LlmCallTypeOptions } from '../../../shared/constants/enums';
 import type { LooseValue } from '../../../types/api';
@@ -39,20 +39,9 @@ const { Title, Text } = Typography;
 
 type RangeDay = 7 | 14 | 30;
 
-/** sceneKey 中文展示（与 shared AgentProfileSceneKeySchema 对齐；标签同 AgentProfileForm 口径） */
-const SCENE_LABELS: Record<string, string> = {
-  kf_reception: '客服接待（微信客服）',
-  kf_intent: '客服意图分类（微信客服）',
-  kf_handoff: '客服转接交接摘要（微信客服）',
-  welcome_msg: '加好友欢迎语',
-  copilot_copy: '侧边栏话术生成',
-  contact_tags: '用户画像标签（已废弃）',
-  moment_post: '朋友圈文案',
-  boss_insight: '经营洞察助手',
-  customer_profile: '客户画像',
-  kf_query_fix: '客服检索查询改写',
-  mall_assistant: '商城导购助手',
-};
+/** sceneKey 中文展示单源（shared LlmSceneKeyLabels；含 EMBEDDING 特例 knowledge_embedding） */
+const sceneLabel = (v: string): string =>
+  LlmSceneKeyLabels[v as keyof typeof LlmSceneKeyLabels] ?? v;
 
 const STATUS_COLOR: Record<string, string> = {
   SUCCESS: 'success',
@@ -183,7 +172,7 @@ function UsageOverview() {
               title: '场景',
               dataIndex: 'sceneKey',
               render: (v: string | null) =>
-                v ? (SCENE_LABELS[v] ?? v) : <Text type="secondary">(未归因 / 内部分类)</Text>,
+                v ? sceneLabel(v) : <Text type="secondary">(未归因 / 内部分类)</Text>,
             },
             { title: '调用量', dataIndex: 'calls', width: 90, align: 'right', render: fmtInt },
             { title: '成本', dataIndex: 'cost', width: 110, align: 'right', render: fmtCost },
@@ -225,8 +214,17 @@ function UsageOverview() {
             {
               title: '操作',
               width: 90,
-              render: (_: LooseValue, r: LooseValue) =>
-                r.sceneKey ? (
+              render: (_: LooseValue, r: LooseValue) => {
+                if (!r.sceneKey) return null;
+                // embedding 无 AgentProfile 配置面，调优入口在平台参数 AI 组
+                if (r.sceneKey === 'knowledge_embedding') {
+                  return (
+                    <Button type="link" size="small" onClick={() => navigate('/settings/system')}>
+                      去配置
+                    </Button>
+                  );
+                }
+                return (
                   <Button
                     type="link"
                     size="small"
@@ -234,7 +232,8 @@ function UsageOverview() {
                   >
                     去调优
                   </Button>
-                ) : null,
+                );
+              },
             },
           ]}
           locale={{ emptyText: <Empty description="暂无数据" /> }}
@@ -322,9 +321,10 @@ function UsageLogs() {
 
   const sceneOptions = useMemo(
     () =>
-      AgentProfileSceneKeySchema.options.map((value) => ({
+      // 枚举场景 + EMBEDDING 特例（不在 AgentProfileSceneKeySchema 内）
+      [...AgentProfileSceneKeySchema.options, 'knowledge_embedding' as const].map((value) => ({
         value,
-        label: SCENE_LABELS[value] ?? value,
+        label: sceneLabel(value),
       })),
     [],
   );
@@ -399,7 +399,7 @@ function UsageLogs() {
             title: '场景',
             dataIndex: 'sceneKey',
             width: 150,
-            render: (v: string | null) => (v ? (SCENE_LABELS[v] ?? v) : '-'),
+            render: (v: string | null) => (v ? sceneLabel(v) : '-'),
           },
           {
             title: '类型',
@@ -480,9 +480,7 @@ function UsageLogs() {
                 {
                   key: 'scene',
                   label: '场景',
-                  children: detail.sceneKey
-                    ? (SCENE_LABELS[detail.sceneKey] ?? detail.sceneKey)
-                    : '-',
+                  children: detail.sceneKey ? sceneLabel(detail.sceneKey) : '-',
                 },
                 {
                   key: 'type',

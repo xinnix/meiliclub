@@ -1,27 +1,16 @@
 import { Form, Input, InputNumber, Select, Space, Spin } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
 import { useQuery } from '@tanstack/react-query';
-import { AgentProfileSceneKeySchema } from '@wesale/shared';
+import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@wesale/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 
-/** sceneKey 枚举的中文展示（与 shared AgentProfileSceneKeySchema 对齐，新增场景须扩枚举） */
+/** sceneKey 枚举的中文展示（单源 shared LlmSceneKeyLabels，新增场景必须先扩枚举再补标签） */
 const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
   value,
-  label: {
-    kf_reception: '客服接待（微信客服）',
-    kf_intent: '客服意图分类（微信客服）',
-    kf_handoff: '客服转接交接摘要（微信客服）',
-    welcome_msg: '加好友欢迎语',
-    copilot_copy: '侧边栏话术生成',
-    contact_tags: '用户画像标签',
-    moment_post: '朋友圈文案',
-    boss_insight: '经营洞察助手',
-    customer_profile: '客户画像',
-    kf_query_fix: '客服检索查询改写',
-  }[value],
+  label: LlmSceneKeyLabels[value],
 }));
 
 /**
