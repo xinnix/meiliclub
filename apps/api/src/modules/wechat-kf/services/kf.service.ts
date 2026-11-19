@@ -1143,7 +1143,7 @@ export class WechatKfService implements OnModuleDestroy {
     welcomeCode?: string,
   ): Promise<void> {
     const sessionKey = `${openKfId}:${externalUserId}`;
-    const session = await this.prisma.conversationSession.findUnique({
+    let session = await this.prisma.conversationSession.findUnique({
       where: { sessionKey },
       select: {
         id: true,
@@ -1154,20 +1154,49 @@ export class WechatKfService implements OnModuleDestroy {
       },
     });
     if (!session) {
-      this.logger.warn(`进会话欢迎语跳过：未找到会话 sessionKey=${sessionKey}`);
-      return;
+      // enter_session 常单独成批且纯事件批不建档（batchPersistMessages 仅对入库消息建
+      // contact/session，见其「仅有事件消息，只更新 cursor」分支），首次进入的顾客在此兜底建档——
+      // 否则首次欢迎语永远「未找到会话」跳过（2026-11-20 生产反馈「大部分时间收不到」头号根因）
+      const contact = await this.prisma.contact.upsert({
+        where: { openId: externalUserId },
+        create: { openId: externalUserId },
+        update: { lastActiveAt: new Date() },
+      });
+      session = await this.prisma.conversationSession.create({
+        data: { contactId: contact.id, openKfId, sessionKey, lastActiveAt: new Date() },
+        select: {
+          id: true,
+          resetAt: true,
+          contact: {
+            select: { nickname: true, user: { select: { nickname: true } } },
+          },
+        },
+      });
     }
 
-    // 人工接待中不发（机器人在人工服务时插话失礼）；排队中（待接入池）同样不发——
-    // 欢迎语以 SERVICER 身份落库会刷新超时回收锚点，反复进出会话会把排队回收窗口无限推后；
+    // 排队中（待接入池）不发：欢迎语境与排队冲突，且 SERVICER 落库会刷新超时回收锚点；
+    // 人工接待中（state=3）仅真人已响应后不发（机器人在人工服务时插话失礼）——
+    // 企微原生分配待响应（本轮无任何真人侧消息）仍发，顾客进入连欢迎语都没有体验极差；
     // state 查询失败按可发处理（best-effort）
     try {
       const stateRes = await this.kfApiService.getKfServiceState(openKfId, externalUserId);
-      if (stateRes.service_state === 2 || stateRes.service_state === 3) {
-        this.logger.log(
-          `人工接待/排队中，跳过欢迎语（state=${stateRes.service_state}）: to=${externalUserId}`,
-        );
+      if (stateRes.service_state === 2) {
+        this.logger.log(`待接入池排队中，跳过欢迎语: to=${externalUserId}`);
         return;
+      }
+      if (stateRes.service_state === 3) {
+        const humanReplied = await this.prisma.conversationMessage.findFirst({
+          where: {
+            sessionId: session.id,
+            servicerUserId: { not: null }, // 仅真人侧（企微消息/admin 代发）算人工响应
+            sendTime: { gt: session.resetAt ?? new Date(0) },
+          },
+          select: { id: true },
+        });
+        if (humanReplied) {
+          this.logger.log(`人工对话进行中，跳过欢迎语: to=${externalUserId}`);
+          return;
+        }
       }
     } catch (err: any) {
       this.logger.warn(`查询接待状态失败（按可发处理）: ${err.message}`);
@@ -1278,7 +1307,16 @@ export class WechatKfService implements OnModuleDestroy {
       where: {
         sessionId: session.id,
         sendTime: { gt: since },
-        OR: [{ servicerUserId: { not: null } }, { origin: 'SERVICER' }],
+        // 欢迎语哨兵不算人工侧响应（自动话术，非真人/转接时刻）：不排除会把回收窗口推后
+        // （排队/原生分配待响应场景也发欢迎语，2026-11-20 起）。internalNote 须显式含 null
+        // 分支——Prisma not 对 NULL 行为 UNKNOWN，AI 回复（internalNote=null）会被误排除
+        OR: [
+          { servicerUserId: { not: null } },
+          {
+            origin: 'SERVICER',
+            OR: [{ internalNote: null }, { internalNote: { not: 'enter_session_welcome' } }],
+          },
+        ],
       },
       orderBy: { sendTime: 'desc' },
       select: { sendTime: true },

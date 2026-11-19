@@ -5,8 +5,11 @@ import { WechatKfService } from './kf.service';
  * 进会话欢迎语（enter_session 事件）语义：
  * - 事件带 welcome_code → 官方 send_msg_on_event 通道（20 秒有效，不受 48h 交互窗口限制）+ 哨兵落库
  * - 无 code（48h 内已收过欢迎语或已发过消息）：48h 内有客户消息 → sendText 兜底；无 → 按微信规则跳过
+ * - 会话不存在（首次进入未建档，纯事件批不建 contact/session）→ 兜底建档后继续发送（2026-11-20：
+ *   此前直接跳过 = 首次进入永远收不到欢迎语）
  * - session 口径幂等（哨兵已存在不重发）；every 口径（默认）重发
- * - 人工接待中跳过；开关关闭全跳过；发送失败不炸 sync；同批去重；其他事件不触发
+ * - 排队中（state=2）跳过；人工接待中（state=3）仅真人已响应后跳过（原生分配待响应仍发）；
+ *   开关关闭全跳过；发送失败不炸 sync；同批去重；其他事件不触发
  */
 
 const SESSION = { id: 'session1', contactId: 'contact1', resetAt: null as Date | null };
@@ -21,17 +24,31 @@ function createService(
     sendTextError?: Error;
     sendEventError?: Error;
     noSession?: boolean;
+    /** state=3 时本轮是否已有真人侧消息（默认 true = 已响应）；false = 原生分配待响应 */
+    humanReplied?: boolean;
   } = {},
 ) {
   const prisma = {
+    contact: {
+      upsert: vi.fn().mockResolvedValue({ id: 'contact_new' }),
+    },
     conversationSession: {
       findUnique: vi.fn().mockResolvedValue(opts.noSession ? null : { ...SESSION }),
+      create: vi
+        .fn()
+        .mockImplementation(({ data }: any) =>
+          Promise.resolve({ ...SESSION, id: 'session_new', contactId: data.contactId }),
+        ),
     },
     conversationMessage: {
-      // 按入参分流：哨兵查询（where.internalNote）与 48h 可达性查询（where.origin）共用 findFirst
+      // 按入参分流：哨兵查询（where.internalNote）/ 人工响应查询（where.servicerUserId）/
+      // 48h 可达性查询（where.origin）共用 findFirst
       findFirst: vi.fn(async (args: any) => {
         if (args?.where?.internalNote !== undefined) {
           return opts.existingWelcome ? { id: 'sent' } : null;
+        }
+        if (args?.where?.servicerUserId !== undefined) {
+          return opts.humanReplied === false ? null : { id: 'human1' };
         }
         return opts.noRecentCustomerMsg ? null : { id: 'm1' };
       }),
@@ -164,14 +181,20 @@ describe('syncWelcomeOnEnterSession', () => {
     expect(second.kfApiService.sendText).not.toHaveBeenCalled();
   });
 
-  it('人工接待中（service_state=3）→ 跳过', async () => {
+  it('人工接待中（service_state=3）真人已响应 → 跳过（机器人在人工服务时插话失礼）', async () => {
     const { service, kfApiService } = createService({ serviceState: 3 });
     await runSync(service, [enterSessionMsg()]);
     expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
     expect(kfApiService.sendText).not.toHaveBeenCalled();
   });
 
-  it('待接入池排队中（service_state=2）→ 跳过（欢迎语落库会刷新超时回收锚点，2026-11-20）', async () => {
+  it('人工接待中（service_state=3）企微原生分配待响应（真人未发言）→ 仍发（2026-11-20）', async () => {
+    const { service, kfApiService } = createService({ serviceState: 3, humanReplied: false });
+    await runSync(service, [enterSessionMsg()]);
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('待接入池排队中（service_state=2）→ 跳过（欢迎语境与排队冲突且刷新回收锚点，2026-11-20）', async () => {
     const { service, kfApiService } = createService({ serviceState: 2 });
     await runSync(service, [enterSessionMsg()]);
     expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
@@ -241,10 +264,17 @@ describe('syncWelcomeOnEnterSession', () => {
     );
   });
 
-  it('会话不存在 → 跳过（事件未建档的防御）', async () => {
-    const { service, kfApiService } = createService({ noSession: true });
+  it('会话不存在（首次进入未建档）→ 兜底建档后继续发送（2026-11-20 翻案：此前直接跳过 = 首进永远收不到）', async () => {
+    const { service, kfApiService, prisma } = createService({ noSession: true });
     await runSync(service, [enterSessionMsg()]);
-    expect(kfApiService.sendMsgOnEvent).not.toHaveBeenCalled();
-    expect(kfApiService.sendText).not.toHaveBeenCalled();
+    expect(prisma.contact.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { openId: 'wo_c1' } }),
+    );
+    expect(prisma.conversationSession.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ openKfId: 'wk', sessionKey: 'wk:wo_c1' }),
+      }),
+    );
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
   });
 });
