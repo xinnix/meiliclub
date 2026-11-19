@@ -202,11 +202,16 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { key: '/articles', label: '资讯管理', icon: 'FileTextOutlined', permission: 'article:read' },
       {
         key: '/live-codes',
-        label: '活码管理',
+        label: '企微活码',
         icon: 'QrcodeOutlined',
         permission: 'livecode:read',
       },
-      { key: '/qr-material', label: '增长物料', icon: 'TagOutlined', permission: 'material:read' },
+      {
+        key: '/qr-material',
+        label: '小程序物料',
+        icon: 'TagOutlined',
+        permission: 'material:read',
+      },
     ],
   },
   {
@@ -570,10 +575,10 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       { resource: 'moment', label: '朋友圈内容', actions: CRUD() },
       { resource: 'article', label: '资讯', actions: CRUD() },
-      { resource: 'livecode', label: '活码', actions: CRUD() },
+      { resource: 'livecode', label: '企微活码', actions: CRUD() },
       {
         resource: 'material',
-        label: '增长物料',
+        label: '小程序物料',
         actions: [{ action: 'read', label: '生成小程序码' }],
       },
     ],

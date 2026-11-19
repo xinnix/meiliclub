@@ -160,7 +160,7 @@ export function LiveCodeListPage() {
     <>
       <StandardListPage<LiveCodeRecord>
         resource="liveCode"
-        title="活码管理"
+        title="企微活码"
         columns={columns}
         formComponent={LiveCodeForm}
         formWidth={640}
@@ -202,7 +202,7 @@ export function LiveCodeListPage() {
       />
 
       <Modal
-        title={`活码二维码 · ${qrRecord?.name ?? ''}`}
+        title={`企微活码二维码 · ${qrRecord?.name ?? ''}`}
         open={!!qrRecord}
         onCancel={() => setQrRecord(null)}
         footer={null}
