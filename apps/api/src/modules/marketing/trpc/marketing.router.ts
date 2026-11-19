@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {
   CreateMarketingStrategySchema,
   UpdateMarketingStrategySchema,
-  CreateMarketingStrategyInput,
   MarketingRunStatusSchema,
 } from '@wesale/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
@@ -97,7 +96,12 @@ export const marketingRouter = router({
         if (!existing || existing.deletedAt)
           throw new NotFoundBusinessException('MarketingStrategy', input.id, ErrorCodes.NOT_FOUND);
         // 行内不变字段 + update 合并后按创建 schema 复核（跨字段硬约束；action 不可改）
-        const merged = { ...existing, ...input.data } as unknown as CreateMarketingStrategyInput;
+        const merged: Record<string, unknown> = { ...existing, ...input.data };
+        // 存量行可空列（ruleParams/aiPrompt/frequencyCap/description 等）可能为 null，而 create
+        // schema 的 optional 不接受 null——仅复核副本剔除 null 键；写库仍走 input.data 原样
+        for (const key of Object.keys(merged)) {
+          if (merged[key] === null) delete merged[key];
+        }
         const checked = CreateMarketingStrategySchema.safeParse(merged);
         if (!checked.success) {
           throw new ValidationException(checked.error.issues[0]?.message ?? '策略配置不合法', {
