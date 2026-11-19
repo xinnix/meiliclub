@@ -62,14 +62,3 @@ export const AiTabNotice = () => (
     description="多接入 / 多模型请在「AI 与自动化 → LLM 接入」维护；AI 场景未关联具体接入时，才会回落使用本页的模型与 Key。"
   />
 );
-
-/** 渠道凭据说明：区分「调 API 的凭据」与「收回调的配置」 */
-export const WechatTabNotice = () => (
-  <Alert
-    type="info"
-    showIcon
-    style={{ marginBottom: 16 }}
-    message="这里填的是「调用企微 API 的凭据」"
-    description="发消息、活码、JS-SDK、OAuth 都走本页的企业 ID / Secret / AgentId。而「接收企微消息回调」的 Token / EncodingAESKey 在「渠道与集成 → 企微应用」按应用单独维护——两者用途不同，不能互填。"
-  />
-);

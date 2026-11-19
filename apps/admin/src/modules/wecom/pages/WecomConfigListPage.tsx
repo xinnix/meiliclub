@@ -200,8 +200,10 @@ export const WecomConfigListPage = () => {
             <Col>
               <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>企业微信应用配置</h1>
               <div style={{ fontSize: 14, color: '#999', marginTop: 8 }}>
-                管理消息接收端点（Token / EncodingAESKey）与侧边栏接待白名单；发消息凭据在 系统设置
-                → 平台参数 → 企业微信（主应用）维护
+                自建应用的「收消息」回调端点（Token / EncodingAESKey）与侧边栏接待白名单。与平台参数
+                「企业微信（主应用）」是同一个应用——那边管发消息（Secret /
+                AgentId），这边只管收消息验签； 微信客服应用的回调在「平台参数 →
+                微信客服接入」维护，两处 Token 不能互填。
               </div>
             </Col>
             <Col>

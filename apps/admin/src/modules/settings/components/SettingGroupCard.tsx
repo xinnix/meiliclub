@@ -214,7 +214,8 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
           type="warning"
           showIcon
           style={{ marginBottom: 12 }}
-          message="此处仅维护主应用凭据（发消息、活码、JS-SDK）；消息接收回调的 Token/EncodingAESKey 在 企业微信 → 应用配置 页按应用维护。"
+          message="本组是主应用的「发消息」凭据（调 API 用）"
+          description="「收消息」的回调 Token / EncodingAESKey 在「渠道与集成 → 企微应用」维护——同一个自建应用，收发分离。注意微信客服另有独立的回调 Token/AESKey（在下方「微信客服接入」组），别混填。"
         />
       )}
 

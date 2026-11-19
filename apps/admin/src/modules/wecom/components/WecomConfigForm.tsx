@@ -27,8 +27,8 @@ export const WecomConfigForm = ({ form, isEdit }: WecomConfigFormProps) => {
 
       <Form.Item
         name="token"
-        label="回调 Token"
-        extra="企微管理后台 → 应用管理 → 自建应用 → 接收消息 页生成"
+        label="自建应用回调 Token"
+        extra="企微管理后台 → 应用管理 → 本应用 → 接收消息 页生成（与平台参数「微信客服接入」的客服回调 Token 是两个应用的，不能互填）"
         rules={[{ required: true, message: '请输入回调 Token' }]}
       >
         <Input placeholder="在企业微信后台配置的 Token" />
@@ -36,7 +36,7 @@ export const WecomConfigForm = ({ form, isEdit }: WecomConfigFormProps) => {
 
       <Form.Item
         name="encodingAESKey"
-        label="EncodingAESKey"
+        label="自建应用回调 EncodingAESKey"
         extra="同上，43 个字符"
         rules={[
           { required: !isEdit, message: '请输入 EncodingAESKey' },

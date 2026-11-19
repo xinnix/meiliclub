@@ -230,7 +230,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'system',
     label: '企业微信（主应用）',
     description:
-      '发消息、活码、JS-SDK/OAuth 的主应用凭据；消息接收回调在「企业微信 → 应用配置」按应用维护',
+      '主应用（默认自建应用）的「发消息」凭据：活码、朋友圈、群发、JS-SDK/OAuth、员工同步、KF 转接通知都走这里。「收消息」的回调 Token/AESKey 在「渠道与集成 → 企微应用」维护（同一个应用，收发分离）',
     guideLabel: '企业微信管理后台',
     guideUrl: 'https://work.weixin.qq.com',
     fields: [
@@ -243,7 +243,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
       {
         key: 'WX_WORK_SECRET',
-        label: '应用 Secret',
+        label: '主应用 Secret',
         type: 'secret',
         isSecret: true,
         help: '自建应用详情页的 Secret（发应用消息、活码、JS-SDK 用）',
@@ -260,7 +260,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '人工接待成员 UserID',
         type: 'text',
         isSecret: false,
-        help: '客服转人工时推送的企微成员名片 userid；留空则不推送名片',
+        help: '客服转人工时推送的企微成员名片 userid（组织配置，非凭据）；留空则不推送名片',
         optional: true,
       },
       {
@@ -277,7 +277,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     domain: 'kf',
     kind: 'system',
     label: '微信客服接入',
-    description: '微信客服 API 凭据与回调验签（一次配置，一般不再改动）',
+    description:
+      '微信客服独立应用的凭据与回调验签——注意与主应用是两个应用，Secret 不能互填；一次配置，一般不再改动',
     guideLabel: '微信客服官网',
     guideUrl: 'https://kf.weixin.qq.com',
     fields: [
@@ -290,17 +291,17 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
       {
         key: 'WX_WORK_KF_TOKEN',
-        label: '回调 Token',
+        label: '客服回调 Token',
         type: 'secret',
         isSecret: true,
-        help: '企微后台「微信客服 → API 接入」页生成',
+        help: '微信客服应用的回调验签 Token（企微后台「微信客服 → API 接入」页生成；与「渠道与集成 → 企微应用」里自建应用的回调 Token 是两个应用的，不能互填）',
       },
       {
         key: 'WX_WORK_KF_ENCODING_AES_KEY',
-        label: '回调 EncodingAESKey',
+        label: '客服回调 EncodingAESKey',
         type: 'secret',
         isSecret: true,
-        help: '同上',
+        help: '同上，微信客服应用的回调加密密钥',
       },
       {
         key: 'WX_WORK_KF_OPEN_KFID',
@@ -325,7 +326,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     domain: 'channel',
     kind: 'system',
     label: '企微侧边栏',
-    description: '销售 Copilot 侧边栏（OAuth 登录 + 客户联系）',
+    description:
+      '客户联系应用凭据：侧边栏 OAuth 登录 + 客户关系 API；接待成员白名单在「渠道与集成 → 企微应用」页维护',
     guideLabel: '企业微信管理后台',
     guideUrl: 'https://work.weixin.qq.com',
     fields: [
