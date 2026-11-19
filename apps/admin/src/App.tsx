@@ -12,7 +12,7 @@ import { RequirePermission } from './shared/auth';
 import { ADMIN_NAV_PAGES } from '@wesale/shared';
 import { AdminListPage, AdminDetailPage } from './modules/admin';
 import { RoleListPage, RoleDetailPage } from './modules/role';
-import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from './modules/wecom';
+import { WecomMessageListPage, WecomEventListPage } from './modules/wecom';
 import { SettingsLayout, SystemSettingsPage, BusinessSettingsPage } from './modules/settings';
 import { SystemHealthPage } from './modules/system';
 import { PreferenceQuestionsPage } from './modules/preference-questions';
@@ -115,7 +115,6 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/knowledge': <KnowledgeListPage />,
   '/llm-usage': <LlmUsagePage />,
   '/agent-runs': <AgentRunListPage />,
-  '/wecom': <WecomConfigListPage />,
   '/employees': <EmployeeListPage />,
   '/system': <SystemHealthPage />,
   '/settings': <SettingsLayout />,
@@ -195,7 +194,6 @@ function AppContent() {
         resources={[
           { name: 'admin', list: '/admins' },
           { name: 'role', list: '/roles' },
-          { name: 'wecom.config', list: '/wecom' },
           { name: 'wecom.message', list: '/wecom/messages' },
           { name: 'wecom.event', list: '/wecom/events' },
           { name: 'customer', list: '/customers' },
@@ -312,6 +310,8 @@ function AppContent() {
             <Route path="agent-tools" element={<Navigate to="/agent-profiles" replace />} />
             {/* 客服设置独立页已撤销（2026-11-19 kf 域回归平台参数），兼容历史书签 */}
             <Route path="kf/settings" element={<Navigate to="/settings" replace />} />
+            {/* 企微应用配置页已撤销（2026-11-19 凭据收进平台参数、白名单退役），兼容历史书签 */}
+            <Route path="wecom" element={<Navigate to="/settings/system" replace />} />
 
             {/* 平台参数子页：按参数性质分「系统参数/业务参数」两大 Tab（SettingsLayout 内 Tabs 驱动），
                 权限按 Tab 的配置域在页内裁剪；旧子页路径由 LEGACY_TAB_REDIRECT 重定向 */}

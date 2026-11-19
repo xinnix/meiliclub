@@ -309,7 +309,6 @@ export const CreateWecomConfigSchema = z.object({
   encodingAESKey: z.string().length(43, 'EncodingAESKey必须为43个字符'),
   description: z.string().optional(),
   isActive: z.boolean().optional().default(true),
-  memberUserids: z.array(z.string()).optional(),
 });
 
 export const UpdateWecomConfigSchema = z.object({
@@ -319,7 +318,6 @@ export const UpdateWecomConfigSchema = z.object({
   encodingAESKey: z.string().length(43).optional(),
   description: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
-  memberUserids: z.array(z.string()).nullable().optional(),
 });
 
 export type CreateWecomConfigInput = z.infer<typeof CreateWecomConfigSchema>;

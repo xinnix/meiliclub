@@ -67,7 +67,7 @@ describe('RBAC 迁移映射', () => {
         '/llm-usage',
         '/agent-runs',
       ],
-      'menu:wecom': ['/wecom', '/employees'],
+      'menu:wecom': ['/employees'],
       'menu:settings': [
         '/system',
         '/settings',

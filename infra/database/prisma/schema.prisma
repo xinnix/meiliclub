@@ -266,7 +266,6 @@ model WecomConfig {
   token          String
   encodingAESKey String
   description    String?
-  memberUserids  Json     @default("[]") // 接待成员白名单（企微 userid[]），侧边栏登录校验
   isActive       Boolean  @default(true)
   createdById    String?
   updatedById    String?

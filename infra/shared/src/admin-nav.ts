@@ -326,15 +326,6 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         section: 'ops',
       },
       {
-        key: '/wecom',
-        label: '企微应用',
-        icon: 'SettingOutlined',
-        // 2026-11-19 从「渠道与集成」挪入（该组解散）：回调验签属部署配置，归运维分区，
-        // 与企微消息/事件记录相邻；路径 /wecom 不变，零书签破坏
-        permission: 'wecom_config:read',
-        section: 'ops',
-      },
-      {
         key: '/wecom/messages',
         label: '企微消息记录',
         icon: 'MessageOutlined',
@@ -656,11 +647,6 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     resources: [
       { resource: 'system', label: '系统体检', actions: [{ action: 'read', label: '查看' }] },
       {
-        resource: 'wecom_config',
-        label: '企微应用（自建应用收消息回调）',
-        actions: CRUD(),
-      },
-      {
         resource: 'setting:base',
         label: '平台参数 · 基础设施（公网地址 / 文件存储）',
         actions: SETTING_DOMAIN_ACTIONS,
@@ -765,7 +751,6 @@ export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
     'llmusage:read',
     'agentrun:read',
   ],
-  'menu:wecom': ['wecom_config:read', 'employee:read', 'event:read'],
   'menu:settings': [
     'system:read',
     'setting:base:read',
@@ -777,6 +762,7 @@ export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
     'admin:read',
     'role:read',
   ],
+  'menu:wecom': ['employee:read', 'event:read'],
   'menu:admins': ['admin:read'],
   'menu:roles': ['role:read'],
   'menu:agentchat': ['agentchat:read'],
