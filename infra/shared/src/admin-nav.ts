@@ -228,6 +228,14 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'kf:read',
       },
       {
+        key: '/employees',
+        label: '员工管理',
+        icon: 'TeamOutlined',
+        // 2026-11-19 从「渠道与集成」挪入：员工=销售/顾问（sidebar 使用者、KF 转接顾问、
+        // 复购任务派单对象），与客服账号同属企微成员管理
+        permission: 'employee:read',
+      },
+      {
         key: '/copilot-tasks',
         label: '销售任务',
         icon: 'ThunderboltOutlined',
@@ -287,20 +295,6 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     ],
   },
   {
-    key: 'wecom',
-    label: '渠道与集成',
-    icon: 'WechatOutlined',
-    pages: [
-      {
-        key: '/wecom',
-        label: '企微应用',
-        icon: 'SettingOutlined',
-        permission: 'wecom_config:read',
-      },
-      { key: '/employees', label: '员工管理', icon: 'TeamOutlined', permission: 'employee:read' },
-    ],
-  },
-  {
     key: 'system',
     label: '系统设置',
     icon: 'SettingOutlined',
@@ -329,6 +323,15 @@ export const ADMIN_NAV: AdminNavEntry[] = [
           'setting:kf:read',
           'setting:rules:read',
         ],
+        section: 'ops',
+      },
+      {
+        key: '/wecom',
+        label: '企微应用',
+        icon: 'SettingOutlined',
+        // 2026-11-19 从「渠道与集成」挪入（该组解散）：回调验签属部署配置，归运维分区，
+        // 与企微消息/事件记录相邻；路径 /wecom 不变，零书签破坏
+        permission: 'wecom_config:read',
         section: 'ops',
       },
       {
@@ -614,6 +617,16 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         ],
       },
       { resource: 'styleTraining', label: '语气风格', actions: CRUD() },
+      {
+        resource: 'employee',
+        label: '员工（企微通讯录同步 / 顾问分配）',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'create', label: '新建 / 从企微同步' },
+          { action: 'update', label: '编辑' },
+          { action: 'delete', label: '删除' },
+        ],
+      },
     ],
   },
   {
@@ -638,27 +651,15 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     ],
   },
   {
-    key: 'wecom',
-    label: '渠道与集成',
-    resources: [
-      { resource: 'wecom_config', label: '企微应用（回调配置）', actions: CRUD() },
-      {
-        resource: 'employee',
-        label: '员工',
-        actions: [
-          { action: 'read', label: '查看' },
-          { action: 'create', label: '新建 / 从企微同步' },
-          { action: 'update', label: '编辑' },
-          { action: 'delete', label: '删除' },
-        ],
-      },
-    ],
-  },
-  {
     key: 'system',
     label: '系统设置',
     resources: [
       { resource: 'system', label: '系统体检', actions: [{ action: 'read', label: '查看' }] },
+      {
+        resource: 'wecom_config',
+        label: '企微应用（自建应用收消息回调）',
+        actions: CRUD(),
+      },
       {
         resource: 'setting:base',
         label: '平台参数 · 基础设施（公网地址 / 文件存储）',
