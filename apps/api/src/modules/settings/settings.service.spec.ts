@@ -44,6 +44,30 @@ describe('SettingsService', () => {
     expect(service.get('MINIAPP_APPID')).toBe('wx123');
   });
 
+  it('软回退：影子 Secret（客服/侧边栏）未配置时共用主应用 Secret', async () => {
+    const { service } = await makeService([
+      { key: 'WX_WORK_SECRET', value: 'main-secret', isSecret: true, group: 'wecom' },
+    ]);
+    expect(service.get('WX_WORK_KF_SECRET')).toBe('main-secret');
+    expect(service.get('WX_WORK_SIDEBAR_SECRET')).toBe('main-secret');
+    expect(service.getSource('WX_WORK_KF_SECRET')).toBe('db');
+  });
+
+  it('软回退可覆盖：影子 Secret 自身配置后不再回退', async () => {
+    const { service } = await makeService([
+      { key: 'WX_WORK_SECRET', value: 'main-secret', isSecret: true, group: 'wecom' },
+      { key: 'WX_WORK_KF_SECRET', value: 'kf-secret', isSecret: true, group: 'kf_access' },
+    ]);
+    expect(service.get('WX_WORK_KF_SECRET')).toBe('kf-secret');
+    expect(service.get('WX_WORK_SIDEBAR_SECRET')).toBe('main-secret');
+  });
+
+  it('软回退主值也缺失时返回 undefined（不产生假值）', async () => {
+    const { service } = await makeService();
+    expect(service.get('WX_WORK_KF_SECRET')).toBeUndefined();
+    expect(service.getSource('WX_WORK_KF_SECRET')).toBe('none');
+  });
+
   it('派生值：未显式配置 WX_PAY_NOTIFY_URL 时从 PUBLIC_API_URL 生成', async () => {
     const { service } = await makeService([
       { key: 'PUBLIC_API_URL', value: 'https://api.example.com/', isSecret: false, group: 'base' },

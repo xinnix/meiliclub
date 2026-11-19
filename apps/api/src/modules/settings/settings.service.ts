@@ -4,6 +4,7 @@ import {
   DERIVED_SETTINGS,
   SETTING_GROUPS,
   SETTING_KEY_ALIASES,
+  SETTING_KEY_FALLBACKS,
   SettingFieldDef,
   SettingFieldView,
 } from '@wesale/shared';
@@ -91,7 +92,7 @@ export class SettingsService implements OnModuleInit {
     return this.loaded;
   }
 
-  /** 同步读取：DB → env → 派生 → undefined */
+  /** 同步读取：DB → env → 派生 → 回退链 → undefined */
   get(key: string): string | undefined {
     this.scheduleLazyReload();
     const k = this.resolveKey(key);
@@ -108,6 +109,10 @@ export class SettingsService implements OnModuleInit {
       const base = this.get('PUBLIC_API_URL');
       if (base) return derivedFn(base.replace(/\/+$/, ''));
     }
+
+    // 单应用部署：影子 Secret（客服/侧边栏）未配置时回退主应用 Secret
+    const fallbackKey = SETTING_KEY_FALLBACKS[k];
+    if (fallbackKey) return this.get(fallbackKey);
     return undefined;
   }
 
@@ -119,6 +124,8 @@ export class SettingsService implements OnModuleInit {
     const envVal = process.env[k];
     if (envVal !== undefined && envVal !== '') return 'env';
     if (DERIVED_SETTINGS[k] && this.get('PUBLIC_API_URL')) return 'derived';
+    const fallbackKey = SETTING_KEY_FALLBACKS[k];
+    if (fallbackKey) return this.getSource(fallbackKey);
     return 'none';
   }
 

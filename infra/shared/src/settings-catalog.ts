@@ -287,7 +287,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '客服应用 Secret',
         type: 'secret',
         isSecret: true,
-        help: '企微管理后台「微信客服」应用的 Secret（需开通 API 接入）',
+        help: '微信客服应用的 Secret。单自建应用部署留空即可——自动共用主应用 Secret；仅当企微后台把微信客服配为独立应用时才单独填写',
       },
       {
         key: 'WX_WORK_KF_TOKEN',
@@ -336,7 +336,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '客户联系应用 Secret',
         type: 'secret',
         isSecret: true,
-        help: '需开通「客户联系」权限的应用 Secret（externalcontact 接口与 OAuth 用）',
+        help: '客户联系应用 Secret（externalcontact 接口与 OAuth 用）。单自建应用部署留空即可——自动共用主应用 Secret；仅当客户联系能力挂在独立应用时才单独填写',
       },
       {
         key: 'SIDEBAR_EXTERNAL_URL',
@@ -1207,6 +1207,20 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
 /** 旧变量名 → 目录 key 的别名（代码中历史命名，读取时归一） */
 export const SETTING_KEY_ALIASES: Record<string, string> = {
   MINIAPP_APPID: 'WX_APP_ID',
+};
+
+/**
+ * 配置缺省回退链（软回退，区别于 SETTING_KEY_ALIASES 的硬别名）：
+ * key 自身未配置（DB/env 均无值）时，回退读取目标 key 的生效值；
+ * 自身一旦配置即完全覆盖，不再回退。
+ *
+ * 场景：单自建应用部署——微信客服 API 与侧边栏 OAuth 共用主应用 Secret，
+ * 「客服应用 Secret」「客户联系应用 Secret」留空即单源生效；
+ * 企微后台将两能力配为独立应用时，单独填值即脱离回退。
+ */
+export const SETTING_KEY_FALLBACKS: Record<string, string> = {
+  WX_WORK_KF_SECRET: 'WX_WORK_SECRET',
+  WX_WORK_SIDEBAR_SECRET: 'WX_WORK_SECRET',
 };
 
 /** 由 PUBLIC_API_URL 派生的配置项（显式配置的值永远优先） */
