@@ -374,24 +374,6 @@ async function main() {
       }),
     ),
 
-    // AgentPipeline CRUD（接待管线；steps 结构由 shared KfPipelineDocSchema 在写入口校验）
-    ...['create', 'read', 'update', 'delete'].map((action) =>
-      prisma.permission.upsert({
-        where: { resource_action: { resource: 'agentpipeline', action } },
-        update: {},
-        create: {
-          resource: 'agentpipeline',
-          action,
-          description: {
-            create: '创建接待管线',
-            read: '查看接待管线',
-            update: '更新接待管线',
-            delete: '删除接待管线',
-          }[action],
-        },
-      }),
-    ),
-
     // AgentTrigger CRUD（Agent 定时触发器，三期）+ AgentRun 只读审计
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -783,12 +765,6 @@ async function main() {
       tools: { allow: ['query_my_orders', 'query_my_points', 'query_my_spending'] },
     },
   });
-  // 管线编辑 AI 助手（B6）：LLM 只产配置不执行，zod 硬校验 + 人工确认生效
-  await prisma.agentProfile.upsert({
-    where: { sceneKey: 'pipeline_assistant' },
-    update: {},
-    create: { sceneKey: 'pipeline_assistant', name: '管线编辑 AI 助手', enabled: true },
-  });
   // 语气风格提炼（style-training）：管理端消费，从导入的历史聊天提炼商家语气画像
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'style_analysis' },
@@ -837,7 +813,7 @@ async function main() {
       thinkingEnabled: false,
     },
   });
-  // 自然语言客户分群编译（F11）：NL→筛选 DSL，LLM 只产配置不执行（pipeline_assistant 同范式）
+  // 自然语言客户分群编译（F11）：NL→筛选 DSL，LLM 只产配置不执行
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'customer_segment' },
     update: {},
@@ -873,58 +849,16 @@ async function main() {
       thinkingEnabled: false,
     },
   });
-  console.log(
-    '✅ Seeded agent profiles (…, kf_query_fix, mall_assistant, pipeline_assistant, style_analysis)',
-  );
+  console.log('✅ Seeded agent profiles (…, kf_query_fix, mall_assistant, style_analysis)');
 
-  // ============================================
-  // 1.6 AgentPipeline 默认管线（= 内置硬编码流程逐字翻译；结构常量与 shared
-  // KF_DEFAULT_PIPELINE_STEPS 对齐——seed 不依赖 shared 包，改动时两处同步）
-  //
-  // 双源模式（与 Loom ADR-005 D1 同思想）：本 upsert = 「出厂默认」，DB 行 = 运营权威。
-  // update: {} 存在不覆盖——运营在 Admin 改过的配置永不被 seed 回写。
-  // 约定：新场景的默认管线沿用此模式（seed upsert 一次性写入），禁止运行时从
-  // 代码读默认值覆盖 DB；管线结构契约以 shared 的 KfPipelineDocSchema 为准。
-  // ============================================
-  console.log('Seeding agent pipelines...');
-  await prisma.agentPipeline.upsert({
-    where: { sceneKey: 'kf_reception' },
-    update: {},
-    create: {
-      sceneKey: 'kf_reception',
-      name: '微信客服接待管线',
-      enabled: true,
-      steps: {
-        steps: [
-          { type: 'intent' },
-          {
-            type: 'branch',
-            cases: [
-              { when: ['OFF_TOPIC'], steps: [{ type: 'offTopicReply' }] },
-              { when: ['SALES'], steps: [{ type: 'productCardReply' }] },
-              // UNKNOWN 不进转人工分支（fall-through 到 generate 由 AI 接待）：线上验证纯寒暄被
-              // LLM 误判 UNKNOWN 时直接转人工，无顾问可接即落待接入池，顾客体感「无人应答」（2026-10-15）
-              {
-                when: ['AFTERSALE'],
-                steps: [{ type: 'escalate', reasonSource: 'intent' }],
-              },
-            ],
-          },
-          { type: 'queryFix', enabled: false }, // 新能力默认关（等价性优先，验证后在管理端开）
-          { type: 'knowledgeRetrieve' },
-          { type: 'generate', mode: 'toolLoopFirst' },
-          { type: 'deliverReply' },
-          { type: 'persistTurn' },
-        ],
-      },
-    },
-  });
-  console.log('✅ Seeded agent pipelines (kf_reception)');
+  // 接待管线退役（2026-11-19 拍板）：清理历史遗留的场景配置与权限行（agent_pipelines 表由迁移 DROP）
+  await prisma.agentProfile.deleteMany({ where: { sceneKey: 'pipeline_assistant' } });
+  await prisma.permission.deleteMany({ where: { resource: 'agentpipeline' } });
 
   // ============================================
   // 1.7 内容风格模板出厂内置（F10 增强：小红书 CAROUSEL 生成前可选图文一体风格）
   //
-  // 双源模式（同 AgentPipeline）：slug 寻址 upsert + update:{} —— 出厂默认只写一次，
+  // 双源模式：slug 寻址 upsert + update:{} —— 出厂默认只写一次，
   // 运营在 Admin 改过的模板永不被 seed 回写；textConfig 契约见 shared
   // ContentStyleTextConfigInputSchema（seed 不依赖 shared 包，字段两处同步）。
   // visualTheme 对应 admin xhsCardsTemplate.ts 主题注册表的 CSS（CLASSIC_BLUE = 现状基线）。

@@ -62,7 +62,6 @@ describe('RBAC 迁移映射', () => {
       'menu:ai': [
         '/llm-configs',
         '/agent-profiles',
-        '/agent-pipelines',
         '/agent-triggers',
         '/knowledge',
         '/llm-usage',

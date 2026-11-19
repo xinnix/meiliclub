@@ -274,12 +274,6 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'agentprofile:read',
       },
       {
-        key: '/agent-pipelines',
-        label: '接待管线',
-        icon: 'ClusterOutlined',
-        permission: 'agentpipeline:read',
-      },
-      {
         key: '/agent-triggers',
         label: '定时触发器',
         icon: 'ClockCircleOutlined',
@@ -649,7 +643,6 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         label: 'Agent 配置（含工具清单 Tab）',
         actions: CRUD(),
       },
-      { resource: 'agentpipeline', label: '接待管线', actions: CRUD() },
       { resource: 'agenttrigger', label: '定时触发器', actions: CRUD() },
       { resource: 'agentrun', label: '执行审计', actions: [{ action: 'read', label: '查看' }] },
       { resource: 'knowledge', label: '知识库', actions: CRUD() },
@@ -773,7 +766,6 @@ export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
   'menu:ai': [
     'llmconfig:read',
     'agentprofile:read',
-    'agentpipeline:read',
     'agenttrigger:read',
     'knowledge:read',
     'llmusage:read',
@@ -805,7 +797,6 @@ export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
   'menu:landingstats': ['landingstats:read'],
   'menu:llmconfig': ['llmconfig:read'],
   'menu:agentprofile': ['agentprofile:read'],
-  'menu:agentpipeline': ['agentpipeline:read'],
   'menu:agenttrigger': ['agenttrigger:read'],
   'menu:employees': ['employee:read'],
   'menu:agents': [],

@@ -352,15 +352,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
       },
       {
-        key: 'KF_PIPELINE_ENABLED',
-        label: '接待管线编排开关',
-        type: 'boolean',
-        defaultValue: 'false',
-        isSecret: false,
-        optional: true,
-        help: 'true = 按「接待管线」配置（Agent 管线页）编排接待流程；关闭或配置缺失时走内置硬编码流程（等价默认管线）。查询改写等新步骤仅在管线模式下生效',
-      },
-      {
         key: 'AGENT_TRIGGER_ENABLED',
         label: 'Agent 定时任务开关',
         type: 'boolean',
@@ -410,6 +401,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         defaultValue: 'true',
         isSecret: false,
         help: 'AI 接待先做意图识别再分发（闲聊→固定话术/购买→产品卡/售后→转人工/咨询→知识库）。填 false 关闭意图路由，回退为单次生成全流程；留空或其他值默认开启',
+        optional: true,
+      },
+      {
+        key: 'KF_QUERY_FIX_ENABLED',
+        label: '检索查询改写开关',
+        type: 'boolean',
+        defaultValue: 'false',
+        isSecret: false,
+        help: 'true = 知识库检索前用 LLM 把客户最新消息改写成独立检索 query（消解指代、去寒暄，多轮对话检索增益）；失败自动降级原文。仅 CONSULT/SALES 生成路径生效，每次会额外增加一次 LLM 调用',
         optional: true,
       },
       {

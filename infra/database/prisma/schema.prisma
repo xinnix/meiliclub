@@ -54,8 +54,6 @@ model Admin {
   articleUpdatedBy              Article[]              @relation("ArticleUpdatedBy")
   agentProfileCreatedBy         AgentProfile[]         @relation("AgentProfileCreatedBy")
   agentProfileUpdatedBy         AgentProfile[]         @relation("AgentProfileUpdatedBy")
-  agentPipelineCreatedBy        AgentPipeline[]        @relation("AgentPipelineCreatedBy")
-  agentPipelineUpdatedBy        AgentPipeline[]        @relation("AgentPipelineUpdatedBy")
   styleBatchCreatedBy           StyleTrainingBatch[]   @relation("StyleBatchCreatedBy")
   styleBatchAppliedBy           StyleTrainingBatch[]   @relation("StyleBatchAppliedBy")
   agentTriggerCreatedBy         AgentTrigger[]         @relation("AgentTriggerCreatedBy")
@@ -1777,35 +1775,11 @@ model LlmCallLog {
 }
 
 // ============================================
-// AgentPipeline —— KF 接待管线（声明式步骤编排，ROADMAP 2026-09-30 否决边界的落地形态）
-// 管线=流程结构，AgentProfile=LLM 身份/人设层，二者经 sceneKey 正交关联，互不包含。
-// steps 契约 shared KfPipelineDocSchema（结构不变式 superRefine，tRPC 写入口拦截）；
-// 可配置 = 分支映射/话术来源/queryFix 开关；出参契约、VALID_TRANSITIONS、企微状态闸门留在代码（P1 红线）
-// ============================================
-model AgentPipeline {
-  id          String   @id @default(cuid())
-  sceneKey    String   @unique @map("scene_key") // 程序枚举（v1 仅 kf_reception 有默认管线），寻址同 AgentProfile 模式
-  name        String // 展示名
-  enabled     Boolean  @default(true)
-  steps       Json // KfPipelineDoc：{ steps: PipelineStep[] }，shared KfPipelineDocSchema
-  version     Int      @default(1) // 并发编辑乐观锁（update where version=N 后 N+1；非版本树）
-  createdById String?  @map("created_by_id")
-  updatedById String?  @map("updated_by_id")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-
-  createdBy Admin? @relation("AgentPipelineCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin? @relation("AgentPipelineUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-
-  @@map("agent_pipelines")
-}
-
-// ============================================
 // Agent 触发器（vision §10：触发条件→权限校验→执行→记录→可回滚，三期已批方案落地）
 // 动作白名单 = 枚举本身（硬红线：只有产出任务/内部数据的动作，无任何发送类动作值可存在，
 // 不可配置绕过）；schedule = 受限枚举（非任意 cron），dispatcher 每小时整点扫表。
 // 幂等与抢占：next_run_at 作为 CAS 水位（updateMany where next_run_at=<读值> 抢占），
-// 与 AgentPipeline.version 乐观锁同型；AgentRun 为执行审计流水（vision §10「记录」）。
+// 行版本乐观锁同型；AgentRun 为执行审计流水（vision §10「记录」）。
 // 模块依赖图隔离：agent-trigger 模块不 import 任何消息发送通道（Wecom/WechatKf 不可达）。
 // ============================================
 enum AgentTriggerAction {
@@ -1874,7 +1848,7 @@ model AgentRun {
 // 语气风格学习 (StyleTrainingBatch / StyleExample) —— 历史聊天记录导入 → AI 提炼 → 确认生效
 // 商家级 Persona 资产（PRD F5 增强；客户记忆是另一模块，见 backlog V2 #2，勿混）。
 // 状态机 DRAFT → ANALYZING → PENDING_REVIEW → APPLIED → RETIRED（FAILED 兜底），
-// CAS 抢占与 AgentPipeline.version / AgentTrigger.next_run_at 同型；
+// CAS 抢占与通用行版本 / AgentTrigger.next_run_at 同型；
 // 生效语义：批次 apply 写 AgentProfile(kf_reception).styleProfile + 本批次 examples 激活
 // （旧批次归档），retire 清字段（仅当当前值与批次快照一致，防误清新批次）。
 // 示例检索只认 status=ACTIVE 且 batch.status=APPLIED，避免第二套行状态。
@@ -2121,7 +2095,7 @@ enum ContentStyleTemplateStatus {
 // ============================================
 // 风格模板 (ContentStyleTemplate) —— F10 增强：小红书 CAROUSEL 生成前可选的图文一体风格
 // 视觉主题（CSS）+ 文案风格（语气/篇幅/emoji）打包一套；出厂内置模板由 seed 写入
-// （slug 寻址 + update:{} 幂等，运营改过不回写——AgentPipeline 双源模式）。
+// （slug 寻址 + update:{} 幂等，运营改过不回写——双源模式）。
 // visualTheme 用 String 而非 Prisma enum：主题候选集由 admin 渲染层 CSS 注册表定义
 // （程序枚举，收敛在 shared XhsVisualThemeIdSchema），加主题不触发 DB 迁移（AgentProfile.sceneKey 先例）。
 // previewAssetUrl 命名走 file-url 白名单口径（禁裸 url，ContentAsset.assetUrl 同理）。
