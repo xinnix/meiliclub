@@ -1,6 +1,6 @@
 # 如故 Remo（repo: weSale）转型计划与进度
 
-> 最后更新：2026-11-15。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
+> 最后更新：2026-11-19。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
 
 ## 一、产品定位（转型后）
 
@@ -348,6 +348,19 @@ admin 信息架构调整，零 schema 变更、零 DB 迁移、页面路由与�
 | 已知坑沉淀   | Playwright 旧 tab CDP 输入链路可整体失效（evaluate 正常、物理点击原生事件零到达）——「组件不渲染」先开新 tab 复测再查代码；file-url 扩展只挂 tRPC ctx.prisma，service 直写图片/文件字段须显式 strip；settings-catalog type 只有 text/secret/textarea，无 switch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | —                                                                                                                                                                          |
 
 文档：PRD F5 增补「文档导入（F5.1）」小节；backlog F5.1 改「P1 已落地，P2 挂账」。**遗留**：首周阈值 0.8 是运营口径（平台参数默认 0.7，上线首周手动调）；knowledge_docs 列名驼峰（随 ContentAsset 惯例）与 KnowledgeNode.doc_id snake 混存，现状可用；测试导入的文档+48 条留库（admin 可删验证级联）。
+
+### ✅ 看板受众再校准：AI 效率更名 + 工作台经营速览条（2026-11-19，用户命题「工作台、经营看板、运营看板拆的不好，从使用角色角度重新分析」）
+
+三看板角色边界重写为一句话：**工作台=今天要干什么（全员）/ 经营看板=生意怎么样（老板）/ AI 效率=AI 干得好不好（管 AI 的人）**。分析结论：`/insight` 拆得最对不动；`/opsboard` 受众「运营」在系统里无对应出厂角色、混了执行与观察（TodoCard 与工作台同源重复）、且是「摘要的摘要」（三卡全是既有专页的聚合）；中小商家老板兼运营，两页来回是伪分工。
+
+| 任务         | 内容                                                                                                                                                                                                                                                                                                                                        | 关键产物                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 工作台迷你条 | 新增「近 7 天经营速览」（`insight:read` 持有者可见）：营收/订单量/客单价三数字 + 「经营看板」直达，复用 `getInsightBoard({days:7})` 零后端改动、口径单源；老板登录第一眼有结果数字，化解「老板兼运营逛两页」；快捷入口摘除「经营看板」项（与迷你条右上链接重复）；待办卡确认本页独占                                                        | `apps/admin/src/modules/dashboard/DashboardPage.tsx`                            |
+| AI 效率更名  | 菜单/页面/权限树 label「运营看板」→「AI 效率」（resource `opsboard` 权限字符串不变零迁移）；副标题改「采纳率 · 用量 · 执行健康」；待办卡摘除（`getOpsBoard` 去掉 todos 字段，computeTodos 回工作台独占）；三卡补下钻：CopilotCard→`/copilot` 报表（copilot:read）、LlmUsageCard→`/llm-usage`（llmusage:read）、RunsCard 已有 →`/agent-runs` | `admin-nav.ts` / `OpsBoardPage.tsx` / `dashboard.router.ts` / `overview-agg.ts` |
+| 验证         | api 裸 tsc + admin `tsc -p tsconfig.app.json` 双绿；shared build + admin-nav spec 19/19 + admin routes spec 5/5；浏览器实测：工作台迷你条/快捷入口、AI 效率三卡+下钻+无待办（截图 `screenshots/dashboard-pulse-verify2.png`、`opsboard-ai-efficiency-verify.png`）；迷你条显示 ¥0 为数据事实（7 天窗口仅 CANCELLED 单，营收口径 PAID_LIKE） | `screenshots/`                                                                  |
+| 文档         | PRD v2.6（版本表/已落地清单 12/F12.2 描述/权限行四处同步）；本台账条目                                                                                                                                                                                                                                                                      | `docs/product/prd.md`                                                           |
+
+**附带发现当日顺手修**：核实 `/copilot` 死链实际形态——路由挂的 `CopilotReportPage` 早已单源 `getCopilotAnalytics`（没坏），调已删端点 `getStrategyStats` 的 `suggestions/CopilotPage.tsx` 是 10-29 改造遗留的孤儿文件（仅 index 导出、无路由消费、不会渲染），删除文件 + 清两处导出（`modules/copilot/index.ts`、`suggestions/index.ts` 整删），tsc/lint 双绿。
 
 ### ✅ 客服设置独立成页 + 对客生成「去 AI 味」长度口径（2026-11-13，用户命题「生成内容太长太像 AI，应该有长有短；客服设置应放到客服大菜单下，一个是基础设置一个是业务」）
 
