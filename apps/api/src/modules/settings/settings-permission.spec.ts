@@ -62,10 +62,11 @@ describe('平台参数分域', () => {
 });
 
 describe('分组级读写判定', () => {
-  it('客服主管：可读写 kf 组，不可读写 wepay 组', () => {
+  it('客服主管：可读写 kf_access/kf_strategy 组，不可读写 wepay 组', () => {
     const u = user(['setting:kf:read', 'setting:kf:update']);
-    expect(canAccessGroup(u, 'kf', 'read')).toBe(true);
-    expect(canAccessGroup(u, 'kf', 'update')).toBe(true);
+    expect(canAccessGroup(u, 'kf_access', 'read')).toBe(true);
+    expect(canAccessGroup(u, 'kf_access', 'update')).toBe(true);
+    expect(canAccessGroup(u, 'kf_strategy', 'update')).toBe(true);
     expect(canAccessGroup(u, 'wepay', 'read')).toBe(false);
     expect(canAccessGroup(u, 'wepay', 'update')).toBe(false);
   });
@@ -95,8 +96,9 @@ describe('配置域业务归属（防归错域）', () => {
     expect(domainOf('wepay')).toBe('channel');
   });
 
-  it('客服策略属 kf', () => {
-    expect(domainOf('kf')).toBe('kf');
+  it('客服接入与接待策略都属 kf（2026-11-19 拆组但域不变）', () => {
+    expect(domainOf('kf_access')).toBe('kf');
+    expect(domainOf('kf_strategy')).toBe('kf');
   });
 
   it('LLM 与机器人凭据属 ai', () => {

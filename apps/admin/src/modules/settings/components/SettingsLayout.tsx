@@ -3,18 +3,18 @@ import { Alert, Spin, Tabs } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { isSuperAdminUser } from '@wesale/shared';
 import { useAuth } from '../../../shared/auth';
-import { LEGACY_TAB_REDIRECT, SETTINGS_TAB_ITEMS } from '../constants';
+import { SETTINGS_TAB_ITEMS, TAB_DOMAINS } from '../constants';
 import { SettingsStateProvider } from './SettingsStateProvider';
 import { useSettings } from './useSettings';
 
-/** 当前账号可读的配置域（用于裁剪 Tab；super_admin 全可见）。kf 域已独立为 /kf/settings，不在本页 */
+/** 当前账号可读的配置域（super_admin 全可见） */
 const useReadableDomains = (): Set<string> | null => {
   const { user } = useAuth();
   return useMemo(() => {
     if (isSuperAdminUser(user)) return null; // null = 全部
     const owned = user?.permissions ?? [];
     return new Set(
-      ['base', 'channel', 'ai', 'rules'].filter((d) => owned.includes(`setting:${d}:read`)),
+      ['base', 'channel', 'ai', 'kf', 'rules'].filter((d) => owned.includes(`setting:${d}:read`)),
     );
   }, [user]);
 };
@@ -24,34 +24,36 @@ const SettingsTabs = ({ readableDomains }: { readableDomains: Set<string> | null
   const location = useLocation();
   const { loading } = useSettings();
 
+  /** Tab 可见 ⇔ 该 Tab 任一配置域可读（页内分组卡片再由后端按域裁剪） */
   const visibleTabs = useMemo(
     () =>
       SETTINGS_TAB_ITEMS.filter(
-        (tab) => tab.domain === null || readableDomains === null || readableDomains.has(tab.domain),
+        (tab) =>
+          readableDomains === null ||
+          (TAB_DOMAINS[tab.key] ?? []).some((d) => readableDomains.has(d)),
       ),
     [readableDomains],
   );
 
-  const rawSegment = location.pathname.split('/')[2] ?? 'overview';
-  const pathSegment = LEGACY_TAB_REDIRECT[rawSegment] ?? rawSegment;
+  const rawSegment = location.pathname.split('/')[2] ?? 'system';
+  const knownSegment = SETTINGS_TAB_ITEMS.some((t) => t.key === rawSegment);
 
-  // 历史书签 /settings/business 重定向到 /settings/rules
-  useEffect(() => {
-    if (LEGACY_TAB_REDIRECT[rawSegment]) {
-      navigate(`/settings/${LEGACY_TAB_REDIRECT[rawSegment]}`, { replace: true });
-    }
-  }, [rawSegment, navigate]);
-
-  // 无权访问当前 Tab、或残留旧路径（如迁移前的 /settings/kf）时回落到总览
+  // 无权访问当前 Tab、或残留未知路径时回落到首个可见 Tab
+  //（旧子页路径的重定向在路由层完成，App.tsx settings 子路由）
   useEffect(() => {
     if (loading) return;
-    const current = SETTINGS_TAB_ITEMS.find((t) => t.key === pathSegment);
-    if (!current || (current.domain && readableDomains && !readableDomains.has(current.domain))) {
-      navigate('/settings/overview', { replace: true });
+    if (
+      (!knownSegment || !visibleTabs.some((t) => t.key === rawSegment)) &&
+      visibleTabs.length > 0
+    ) {
+      navigate(`/settings/${visibleTabs[0].key}`, { replace: true });
     }
-  }, [loading, pathSegment, readableDomains, navigate]);
+  }, [loading, rawSegment, knownSegment, visibleTabs, navigate]);
 
-  const activeTab = visibleTabs.some((t) => t.key === pathSegment) ? pathSegment : 'overview';
+  const activeTab =
+    knownSegment && visibleTabs.some((t) => t.key === rawSegment)
+      ? rawSegment
+      : visibleTabs[0]?.key;
 
   if (loading) {
     return (
@@ -61,14 +63,14 @@ const SettingsTabs = ({ readableDomains }: { readableDomains: Set<string> | null
     );
   }
 
-  if (visibleTabs.length === 1) {
-    // 只有总览可看 = 该账号没有任何配置域权限
+  if (visibleTabs.length === 0) {
+    // 该账号没有任何配置域权限
     return (
       <Alert
         type="warning"
         showIcon
         message="当前账号没有平台参数的编辑权限"
-        description="如需查看或修改配置，请联系管理员在「系统设置 → 角色权限 → 系统设置」中授予对应的配置域权限（基础设施 / 渠道凭据 / AI / 业务规则）。微信客服的接入与接待策略在「客服与销售 → 客服设置」。"
+        description="如需查看或修改配置，请联系管理员在「系统设置 → 角色权限 → 系统设置」中授予对应的配置域权限（基础设施 / 渠道凭据 / AI / 微信客服 / 业务规则）。"
       />
     );
   }

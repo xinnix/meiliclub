@@ -1,40 +1,69 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Alert } from 'antd';
-import { TAB_GROUPS } from '../constants';
+import { SETTING_KIND_LABELS, type SettingKind } from '@wesale/shared';
 import { useSettings } from '../components/useSettings';
 import { SettingGroupCard } from '../components/SettingGroupCard';
+import type { GroupState } from '../types';
 
-/**
- * 按子页渲染其所属分组卡片（普通子页通用：base / wechat / ai / rules）。
- *
- * `notice` 用于消除「配置双写」的表达混乱：同一职责在不同页面各有一处配置时，
- * 页面必须自解释「这个管什么、那个管什么」，否则运营必然填错或重复填。
- */
-export const GroupCards = ({ tabKey, notice }: { tabKey: string; notice?: ReactNode }) => {
+interface GroupCardsProps {
+  /** 本页渲染的参数性质（系统/业务），分组清单按 kind 过滤 */
+  kind: SettingKind;
+  /** 页顶说明（消除「配置双写」的表达混乱：同一职责在不同页面各有一处配置时，页面必须自解释） */
+  notices?: ReactNode;
+  /**
+   * 分组渲染覆盖：标准 SettingGroupCard 满足不了的特殊展示
+   * （如 kf_access 附回调 URL、kf_strategy 按主题分段）。
+   */
+  overrides?: Partial<Record<string, (group: GroupState) => ReactElement>>;
+}
+
+/** 按参数性质渲染分组卡片。后端 settings.groups 已按配置域过滤，无权限的组天然不出现 */
+export const GroupCards = ({ kind, notices, overrides }: GroupCardsProps) => {
   const { groups } = useSettings();
+  const kindGroups = groups.filter((g) => g.kind === kind);
+  if (!notices && kindGroups.length === 0) return null;
   return (
     <>
-      {notice}
-      {(TAB_GROUPS[tabKey] ?? []).map((key) => {
-        const group = groups.find((g) => g.key === key);
-        return group ? <SettingGroupCard key={key} group={group} /> : null;
+      {notices}
+      {kindGroups.map((group) => {
+        const override = overrides?.[group.key];
+        return override ? (
+          <GroupCardOverride key={group.key} render={override} group={group} />
+        ) : (
+          <SettingGroupCard key={group.key} group={group} />
+        );
       })}
+      {kindGroups.length === 0 && (
+        <Alert
+          type="info"
+          showIcon
+          message={`当前账号没有${SETTING_KIND_LABELS[kind]}的查看权限`}
+        />
+      )}
     </>
   );
 };
 
-/** AI 参数页说明：本页是全局兜底模型，多接入在「LLM 接入」页 */
+const GroupCardOverride = ({
+  render,
+  group,
+}: {
+  render: (group: GroupState) => ReactElement;
+  group: GroupState;
+}) => render(group);
+
+/** AI 参数说明：本页是全局兜底模型，多接入在「LLM 接入」页 */
 export const AiTabNotice = () => (
   <Alert
     type="info"
     showIcon
     style={{ marginBottom: 16 }}
-    message="本页是全局兜底模型配置"
+    message="这里配置的是全局兜底 LLM"
     description="多接入 / 多模型请在「AI 与自动化 → LLM 接入」维护；AI 场景未关联具体接入时，才会回落使用本页的模型与 Key。"
   />
 );
 
-/** 微信生态页说明：区分「调 API 的凭据」与「收回调的配置」 */
+/** 渠道凭据说明：区分「调 API 的凭据」与「收回调的配置」 */
 export const WechatTabNotice = () => (
   <Alert
     type="info"

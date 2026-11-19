@@ -7,19 +7,10 @@ import { SettingsContext, type SettingsContextValue } from './useSettings';
 import type { LooseValue } from '../../../types/api';
 
 /**
- * 平台参数数据层（加载/编辑/保存），供两个布局复用：
- * - SettingsLayout（平台参数页，加载全部可读分组）
- * - KfSettingsStandalonePage（客服设置独立页，groupKeys 裁剪到 kf + base）
+ * 平台参数数据层（加载/编辑/保存），供 SettingsLayout 复用（加载全部可读分组）。
  * 前端不做权限裁剪——后端 settings.groups 只返回当前账号可读的分组。
  */
-export const SettingsStateProvider = ({
-  groupKeys,
-  children,
-}: {
-  /** 只加载这些分组（缺省 = 全部可读分组）；base 组同时提供 PUBLIC_API_URL 派生回调 URL */
-  groupKeys?: string[];
-  children: ReactNode;
-}) => {
+export const SettingsStateProvider = ({ children }: { children: ReactNode }) => {
   const trpcClient = useMemo(() => getTrpcClient() as LooseValue, []);
   const [groups, setGroups] = useState<GroupState[]>([]);
   const [edits, setEdits] = useState<Edits>({});
@@ -37,9 +28,8 @@ export const SettingsStateProvider = ({
         description: string;
         kind: 'system' | 'business';
       }> = await trpcClient.settings.groups.query();
-      const groupMetas = groupKeys ? allMetas.filter((g) => groupKeys.includes(g.key)) : allMetas;
       const loaded: GroupState[] = await Promise.all(
-        groupMetas.map(async (g) => {
+        allMetas.map(async (g) => {
           const { fields } = await trpcClient.settings.getGroup.query({ group: g.key });
           return { ...g, fields };
         }),
@@ -53,8 +43,7 @@ export const SettingsStateProvider = ({
     } finally {
       setLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trpcClient, groupKeys?.join(',')]);
+  }, [trpcClient]);
 
   useEffect(() => {
     load();

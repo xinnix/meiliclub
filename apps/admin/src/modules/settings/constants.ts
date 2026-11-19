@@ -1,40 +1,28 @@
-import {
-  AppstoreOutlined,
-  RobotOutlined,
-  SettingOutlined,
-  ToolOutlined,
-  WechatOutlined,
-} from '@ant-design/icons';
+import { SettingOutlined, ToolOutlined } from '@ant-design/icons';
+import { SETTING_GROUPS, type SettingKind } from '@wesale/shared';
 
 /**
- * 平台参数子页 Tab。
+ * 平台参数子页 Tab，按参数性质（settings-catalog 的 kind）划分为两大页：
+ * - 系统参数：接入凭据/地址类，一次配好不再改动（部署期配置）
+ * - 业务参数：文案/开关/阈值类，随业务口径调整（运营期配置）
  *
- * 顺序按「改动频率 × 危险度」排：高频/低风险在前（业务规则），
- * 低频/高风险（支付密钥、OSS）在后。
- *
- * `domain` 决定读写权限（setting:<domain>:read|update，见 shared settings-catalog）：
- * 技术只看得到「微信生态」「基础与存储」，运营看「业务规则」。
- * kf 域（微信客服接入与接待策略）已整组独立为 /kf/settings（客服与销售 → 客服设置）。
+ * Tab 内分组清单与配置域从 SETTING_GROUPS 单源推导（按 kind 过滤），
+ * catalog 加组/拆组时自动跟随，禁止在此硬编码组 key。
  */
 export const SETTINGS_TAB_ITEMS = [
-  { key: 'overview', label: '配置总览', icon: AppstoreOutlined, domain: null },
-  { key: 'rules', label: '业务规则', icon: ToolOutlined, domain: 'rules' },
-  { key: 'ai', label: 'AI 参数', icon: RobotOutlined, domain: 'ai' },
-  { key: 'wechat', label: '微信生态', icon: WechatOutlined, domain: 'channel' },
-  { key: 'base', label: '基础与存储', icon: SettingOutlined, domain: 'base' },
-] as const;
+  { key: 'system', label: '系统参数', icon: SettingOutlined, kind: 'system' },
+  { key: 'business', label: '业务参数', icon: ToolOutlined, kind: 'business' },
+] as const satisfies ReadonlyArray<{
+  key: string;
+  label: string;
+  icon: typeof SettingOutlined;
+  kind: SettingKind;
+}>;
 
-/** 各子页包含的平台参数分组 key（kf 组独立在 /kf/settings，knowledge_import 归 AI 参数页） */
-export const TAB_GROUPS: Record<string, string[]> = {
-  // rules: points/lifecycle/profile/content/campaign/advisor 同属规则域
-  rules: ['points', 'lifecycle', 'profile', 'content', 'campaign', 'advisor'],
-  // aibot（企微智能机器人经营洞察）与 LLM/场景人设同属 AI 域
-  ai: ['llm', 'embedding', 'knowledge_import', 'industry', 'aibot'],
-  wechat: ['miniapp', 'wepay', 'wecom', 'sidebar'],
-  base: ['base', 'storage'],
-};
-
-/** 旧 Tab key → 新 key（历史书签兼容：/settings/business → /settings/rules） */
-export const LEGACY_TAB_REDIRECT: Record<string, string> = {
-  business: 'rules',
-};
+/** Tab 内配置域集合（该 kind 全部分组的 domain 去重），供 Tab 级权限裁剪 */
+export const TAB_DOMAINS: Record<string, string[]> = Object.fromEntries(
+  SETTINGS_TAB_ITEMS.map(({ key, kind }) => [
+    key,
+    Array.from(new Set(SETTING_GROUPS.filter((g) => g.kind === kind).map((g) => g.domain))),
+  ]),
+);

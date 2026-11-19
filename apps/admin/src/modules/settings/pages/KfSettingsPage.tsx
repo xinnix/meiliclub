@@ -4,21 +4,11 @@ import { useSettings } from '../components/useSettings';
 import type { SettingSection } from '../types';
 
 /**
- * 微信客服 39 项参数的前端展示分段（同一后端分组 kf，一次保存）。
- * fieldKeys 与 infra/shared settings-catalog 中 kf 组字段一一对应（39/39 全覆盖），catalog 新增字段时须同步维护本清单。
+ * 微信客服 34 项接待策略的前端展示分段（同一后端分组 kf_strategy，一次保存）。
+ * fieldKeys 与 infra/shared settings-catalog 中 kf_strategy 组字段一一对应（34/34 全覆盖），
+ * catalog 新增字段时须同步维护本清单。
  */
-const KF_SECTIONS: SettingSection[] = [
-  {
-    title: '渠道接入',
-    description: '凭据与回调，配置后一般不再改动',
-    fieldKeys: [
-      'WX_WORK_KF_SECRET',
-      'WX_WORK_KF_TOKEN',
-      'WX_WORK_KF_ENCODING_AES_KEY',
-      'WX_WORK_KF_OPEN_KFID',
-      'WX_WORK_KF_ENTRY_URL',
-    ],
-  },
+const KF_STRATEGY_SECTIONS: SettingSection[] = [
   {
     title: '会话与欢迎语',
     fieldKeys: [
@@ -81,17 +71,23 @@ const KF_SECTIONS: SettingSection[] = [
   },
 ];
 
-/** 微信客服：渠道凭据 + AI 接待策略（分主题分段展示） */
-export const KfSettingsPage = () => {
+/** 微信客服接入（系统参数）：凭据 + 回调 URL 展示 */
+export const KfAccessGroupCard = () => {
   const { groups, publicOrigin } = useSettings();
-  const group = groups.find((g) => g.key === 'kf');
+  const group = groups.find((g) => g.key === 'kf_access');
   if (!group) return null;
-
   return (
     <SettingGroupCard
       group={group}
-      sections={KF_SECTIONS}
-      extraContent={<CallbackUrlBox group="kf" apiOrigin={publicOrigin} />}
+      extraContent={<CallbackUrlBox group="kf_access" apiOrigin={publicOrigin} />}
     />
   );
+};
+
+/** 微信客服接待策略（业务参数）：分主题分段展示 */
+export const KfStrategyGroupCard = () => {
+  const { groups } = useSettings();
+  const group = groups.find((g) => g.key === 'kf_strategy');
+  if (!group) return null;
+  return <SettingGroupCard group={group} sections={KF_STRATEGY_SECTIONS} />;
 };

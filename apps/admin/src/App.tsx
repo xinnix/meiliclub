@@ -13,15 +13,7 @@ import { ADMIN_NAV_PAGES } from '@wesale/shared';
 import { AdminListPage, AdminDetailPage } from './modules/admin';
 import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomConfigListPage, WecomMessageListPage, WecomEventListPage } from './modules/wecom';
-import {
-  SettingsLayout,
-  OverviewSettingsPage,
-  BaseSettingsPage,
-  WechatSettingsPage,
-  KfSettingsStandalonePage,
-  AiSettingsPage,
-  BusinessSettingsPage,
-} from './modules/settings';
+import { SettingsLayout, SystemSettingsPage, BusinessSettingsPage } from './modules/settings';
 import { SystemHealthPage } from './modules/system';
 import { PreferenceQuestionsPage } from './modules/preference-questions';
 import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
@@ -113,7 +105,6 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/kf/sessions': <SessionListPage />,
   '/kf/queue': <EscalationQueuePage />,
   '/kf/accounts': <KfAccountListPage />,
-  '/kf/settings': <KfSettingsStandalonePage />,
   '/copilot-tasks': <CopilotTaskListPage />,
   '/service-scenarios': <ServiceScenariosPage />,
   '/copilot': <CopilotReportPage />,
@@ -319,8 +310,11 @@ function AppContent() {
             />
             <Route path="copilot-analytics" element={<Navigate to="/copilot" replace />} />
             <Route path="agent-tools" element={<Navigate to="/agent-profiles" replace />} />
+            {/* 客服设置独立页已撤销（2026-11-19 kf 域回归平台参数），兼容历史书签 */}
+            <Route path="kf/settings" element={<Navigate to="/settings" replace />} />
 
-            {/* 平台参数子页：由 SettingsLayout 内 Tabs 驱动，权限按 Tab 的配置域在页内裁剪 */}
+            {/* 平台参数子页：按参数性质分「系统参数/业务参数」两大 Tab（SettingsLayout 内 Tabs 驱动），
+                权限按 Tab 的配置域在页内裁剪；旧子页路径由 LEGACY_TAB_REDIRECT 重定向 */}
             <Route
               path="settings"
               element={
@@ -329,12 +323,16 @@ function AppContent() {
                 </RequirePermission>
               }
             >
-              <Route index element={<Navigate to="overview" replace />} />
-              <Route path="overview" element={<OverviewSettingsPage />} />
-              <Route path="base" element={<BaseSettingsPage />} />
-              <Route path="wechat" element={<WechatSettingsPage />} />
-              <Route path="ai" element={<AiSettingsPage />} />
-              <Route path="rules" element={<BusinessSettingsPage />} />
+              <Route index element={<Navigate to="/settings/system" replace />} />
+              <Route path="system" element={<SystemSettingsPage />} />
+              <Route path="business" element={<BusinessSettingsPage />} />
+              {/* 旧子页路径 → 按 kind 归属重定向（历史书签兼容） */}
+              <Route path="overview" element={<Navigate to="/settings/system" replace />} />
+              <Route path="base" element={<Navigate to="/settings/system" replace />} />
+              <Route path="wechat" element={<Navigate to="/settings/system" replace />} />
+              <Route path="ai" element={<Navigate to="/settings/system" replace />} />
+              <Route path="rules" element={<Navigate to="/settings/business" replace />} />
+              <Route path="*" element={<Navigate to="/settings/system" replace />} />
             </Route>
           </Route>
           <Route path="/404" element={<NotFoundPage />} />

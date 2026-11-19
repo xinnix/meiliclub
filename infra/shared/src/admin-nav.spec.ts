@@ -109,11 +109,13 @@ describe('canSeeNavPage 判定链', () => {
     expect(canSeeNavPage(settings, { permissions: ['setting:ai:read'] })).toBe(false);
   });
 
-  it('kf 配置域独立成页（客服设置），不挂在 /settings 数组上', () => {
-    const kfSettings = ADMIN_NAV_PAGES.find((p) => p.key === '/kf/settings');
-    expect(kfSettings?.permission).toBe('setting:kf:read');
-    expect(canSeeNavPage(kfSettings!, { permissions: ['setting:kf:read'] })).toBe(true);
-    expect(canSeeNavPage(kfSettings!, { permissions: ['setting:ai:read'] })).toBe(false);
+  it('kf 配置域回归 /settings（2026-11-19 撤销独立页，权限串不变）', () => {
+    const settings = ADMIN_NAV_PAGES.find((p) => p.key === '/settings');
+    expect(Array.isArray(settings?.permission)).toBe(true);
+    expect((settings!.permission as string[]).includes('setting:kf:read')).toBe(true);
+    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/kf/settings')).toBeUndefined();
+    expect(canSeeNavPage(settings!, { permissions: ['setting:kf:read'] })).toBe(true);
+    expect(canSeeNavPage(settings!, { permissions: ['setting:ai:read'] })).toBe(true);
   });
 
   it('super_admin 整站放行', () => {

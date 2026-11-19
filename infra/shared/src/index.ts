@@ -2921,6 +2921,7 @@ export {
   SETTING_GROUPS,
   SETTING_KEY_ALIASES,
   SETTING_DOMAIN_LABELS,
+  SETTING_KIND_LABELS,
   DERIVED_SETTINGS,
   DISPLAY_CALLBACK_TEMPLATES,
   GetSettingGroupInputSchema,
@@ -2931,6 +2932,7 @@ export type {
   SettingFieldDef,
   SettingGroupDef,
   SettingDomain,
+  SettingKind,
   SaveSettingGroupInput,
   SettingFieldView,
 } from './settings-catalog.js';
