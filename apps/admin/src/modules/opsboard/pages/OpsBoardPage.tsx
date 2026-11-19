@@ -16,18 +16,20 @@ import {
 } from 'recharts';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { useAuth } from '../../../shared/auth';
-import { TodoCard, type TodosShape } from '../../dashboard/TodoCard';
 import type { LooseValue } from '../../../types/api';
 
 const { Text } = Typography;
 
 /**
- * 运营看板（运营视角：AI 接待效率与成本，看完调策略——上新优惠 / 调提示词）。
+ * AI 效率看板（原「运营看板」，2026-11-19 受众再校准）。
+ *
+ * 定位：管 AI 的人看「AI 干得好不好」，每卡直达下钻——
+ * 采纳率 → /copilot 报表、用量成本 → /llm-usage、失败 → /agent-runs；
+ * 待办摘除：执行视图（今日待办）回工作台 /dashboard 独占，本页只留观察指标。
  * 数据源 dashboard.getOpsBoard（一次返回）：
  * - copilot：北极星卡与工作台原 CopilotCard 同源（computeCopilotAnalytics，30 日固定）
  * - llm：AI 用量成本（computeLlmUsageOverview，与 /llm-usage 同源；opsboard:read 含成本可见性——设计如此）
  * - runs：近 24h AgentRun 状态分布 + 最近失败 5 条
- * - todos：待办积压（computeTodos，与工作台单源）
  */
 
 // —— 采纳来源四类（与工作台原 CopilotCard 配色一致，cyan 对比度 WARN 以直接文字标注补偿） ——
@@ -79,12 +81,15 @@ interface OpsBoard {
     last24h: { RUNNING: number; SUCCEEDED: number; FAILED: number };
     recentFailed: { id: string; action: string; startedAt: string; error: string | null }[];
   };
-  todos: TodosShape;
 }
 
 // ============ 北极星卡（自工作台迁入：大数字 = 话术采纳率，卡片不计入分母） ============
 
 function CopilotCard({ report }: { report: CopilotReport | undefined }) {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const isSuper = user?.roles?.some((r) => r?.slug === 'super_admin') ?? false;
+  const canCopilotReport = isSuper || (user?.permissions ?? []).includes('copilot:read');
   const s = report?.summary;
   const rate = s && s.textActions > 0 ? s.textStrongRate : null;
   const sources = (report?.bySource ?? [])
@@ -98,7 +103,17 @@ function CopilotCard({ report }: { report: CopilotReport | undefined }) {
   const segs = sources.filter((x) => x.count > 0);
 
   return (
-    <Card title="AI Copilot 表现" bordered={false}>
+    <Card
+      title="AI Copilot 表现"
+      bordered={false}
+      extra={
+        canCopilotReport ? (
+          <a onClick={() => navigate('/copilot')}>
+            查看报表 <RightOutlined style={{ fontSize: 11 }} />
+          </a>
+        ) : undefined
+      }
+    >
       <Text type="secondary" style={{ fontSize: 13 }}>
         话术采纳率（近 30 日）
       </Text>
@@ -201,6 +216,10 @@ function CopilotCard({ report }: { report: CopilotReport | undefined }) {
 // ============ AI 用量成本卡 ============
 
 function LlmUsageCard({ llm, days }: { llm: LlmUsage | undefined; days: number }) {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const isSuper = user?.roles?.some((r) => r?.slug === 'super_admin') ?? false;
+  const canLlmUsage = isSuper || (user?.permissions ?? []).includes('llmusage:read');
   const t = llm?.totals;
   const trendChart = useMemo(
     () => (llm?.trend ?? []).map((p) => ({ day: p.day.slice(5), calls: p.calls, cost: p.cost })),
@@ -212,9 +231,16 @@ function LlmUsageCard({ llm, days }: { llm: LlmUsage | undefined; days: number }
       title="AI 用量与成本"
       bordered={false}
       extra={
-        <Text type="secondary" style={{ fontSize: 12 }}>
-          近 {days} 天 · 成本按 token 单价核算
-        </Text>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            近 {days} 天 · 成本按 token 单价核算
+          </Text>
+          {canLlmUsage && (
+            <a onClick={() => navigate('/llm-usage')}>
+              用量明细 <RightOutlined style={{ fontSize: 11 }} />
+            </a>
+          )}
+        </div>
       }
     >
       {!llm ? (
@@ -363,11 +389,6 @@ function RunsCard({ runs }: { runs: OpsBoard['runs'] }) {
 
 function OpsBoardPage() {
   const [days, setDays] = useState<7 | 14 | 30>(7);
-  const { user } = useAuth();
-  const isSuper = user?.roles?.some((r) => r?.slug === 'super_admin') ?? false;
-  const can = (p: string) => isSuper || (user?.permissions ?? []).includes(p);
-  const canOrder = can('order:read');
-  const canKf = can('kf:read');
 
   const trpc = getTrpcClient() as LooseValue;
   const board = useQuery({
@@ -388,9 +409,9 @@ function OpsBoardPage() {
         }}
       >
         <div>
-          <div style={{ fontSize: 20, fontWeight: 600 }}>运营看板</div>
+          <div style={{ fontSize: 20, fontWeight: 600 }}>AI 效率</div>
           <Text type="secondary" style={{ fontSize: 13 }}>
-            AI 接待效率与成本——看完调策略：上新优惠、调提示词、调任务
+            AI 接待效率与成本：采纳率 · 用量 · 执行健康
           </Text>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -422,23 +443,15 @@ function OpsBoardPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+              gridTemplateColumns: 'minmax(0, 13fr) minmax(0, 11fr)',
               gap: 16,
             }}
           >
             <CopilotCard report={data.copilot} />
             <LlmUsageCard llm={data.llm} days={days} />
           </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 13fr) minmax(0, 11fr)',
-              gap: 16,
-              marginTop: 16,
-            }}
-          >
+          <div style={{ marginTop: 16 }}>
             <RunsCard runs={data.runs} />
-            <TodoCard todos={data.todos} canOrder={canOrder} canKf={canKf} />
           </div>
         </>
       )}

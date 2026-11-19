@@ -15,9 +15,15 @@ const { Text } = Typography;
  *
  * 2026-11-02 看板拆分后瘦身：
  * - 商业结果指标（营收/订单/复购/门店）迁 /insight 经营看板（老板看结果）
- * - AI 效率指标（采纳率/LLM 成本/审计）迁 /opsboard 运营看板（运营看效率）
+ * - AI 效率指标（采纳率/LLM 成本/审计）迁 /opsboard AI 效率看板（管 AI 的人看效率）
  * - 本页只留：问候头 + 今日待办 + 最近订单 + 快捷入口
  * - getOverview 端点不动（待办数字仍与 boss 工具/日报单源 computeTodos）
+ *
+ * 2026-11-19 受众再校准（路线一）：
+ * - 新增「近 7 天经营速览」迷你条（insight:read 持有者可见）：老板登录第一眼有结果数字，
+ *   化解「老板兼运营要在经营看板/AI 效率两页来回」的问题；口径复用 getInsightBoard 单源
+ * - 快捷入口摘除「经营看板」项（与迷你条右上链接重复）
+ * - 今日待办为本页独占（/opsboard 已摘除待办）
  */
 
 const SOURCE_LABELS: Record<string, { text: string; color: string }> = {
@@ -48,6 +54,45 @@ function todayRange() {
   return { since: since.toISOString(), until: until.toISOString() };
 }
 
+// ============ 近 7 天经营速览（insight:read 持有者可见，口径与经营看板单源） ============
+
+function InsightPulseCard() {
+  const navigate = useNavigate();
+  const trpc = getTrpcClient() as LooseValue;
+  const board = useQuery({
+    queryKey: ['dashboard', 'getInsightBoard', 7, 'pulse'],
+    queryFn: () => trpc.dashboard.getInsightBoard.query({ days: 7 }),
+    refetchInterval: 60_000,
+  });
+  const kpi = (board.data as LooseValue | undefined)?.kpi as
+    | { revenueFen: number; orders: number; avgOrderFen: number }
+    | undefined;
+
+  const stats = [
+    { label: '近 7 天营收', value: kpi ? fmtMoney(kpi.revenueFen) : '—' },
+    { label: '订单量', value: kpi ? String(kpi.orders) : '—' },
+    { label: '客单价', value: kpi ? fmtMoney(kpi.avgOrderFen) : '—' },
+  ];
+
+  return (
+    <Card size="small" bordered={false} style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 48, flexWrap: 'wrap' }}>
+        {stats.map((s) => (
+          <div key={s.label}>
+            <Text type="secondary" style={{ fontSize: 13 }}>
+              {s.label}
+            </Text>
+            <div style={{ fontSize: 22, fontWeight: 600, lineHeight: '32px' }}>{s.value}</div>
+          </div>
+        ))}
+        <a onClick={() => navigate('/insight')} style={{ marginLeft: 'auto' }}>
+          经营看板 <RightOutlined style={{ fontSize: 11 }} />
+        </a>
+      </div>
+    </Card>
+  );
+}
+
 // ============ 快捷入口（按权限动态） ============
 
 function QuickAccessCard() {
@@ -59,17 +104,6 @@ function QuickAccessCard() {
   const entries = [
     ...(can('pos:operate')
       ? [{ key: 'pos', icon: '🧾', label: '收银台开单', to: '/pos', desc: '线下选品 → 扫码收款' }]
-      : []),
-    ...(can('insight:read')
-      ? [
-          {
-            key: 'insight',
-            icon: '📊',
-            label: '经营看板',
-            to: '/insight',
-            desc: '营收 / 订单 / 门店',
-          },
-        ]
       : []),
     ...(can('order:read')
       ? [{ key: 'order', icon: '📦', label: '订单管理', to: '/orders', desc: '发货 / 售后' }]
@@ -210,6 +244,7 @@ function DashboardPage() {
   const can = (p: string) => isSuper || (user?.permissions ?? []).includes(p);
   const canOrder = can('order:read');
   const canKf = can('kf:read');
+  const canInsight = can('insight:read');
 
   const trpc = getTrpcClient() as LooseValue;
   const overview = useQuery({
@@ -249,6 +284,8 @@ function DashboardPage() {
           刷新
         </Button>
       </div>
+
+      {canInsight && <InsightPulseCard />}
 
       {overview.isLoading ? (
         <Spin size="large" style={{ display: 'block', margin: '120px auto' }} />
