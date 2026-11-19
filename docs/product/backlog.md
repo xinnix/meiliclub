@@ -121,6 +121,13 @@
 > **红线结论**：产出全部是文本 KnowledgeNode，媒体不进知识节点（vision §4.2 不违例）；与 kf-image-rag-plan（素材轨）正交互补、落地顺序无关；importIndustryPack 三件套并存不替代（FDE 主路径保留）。
 > **分期**：Spike（0.5d）→ P1 最小可用（一次迁移：KnowledgeDoc 表 + KnowledgeNode.docId/confidence 2 列，约 5 天）→ P2 按需（图片 VLM 轨 / 语义近重 / 扫描件 OCR，2-3 天）。成本口径 ¥0.1-0.3/文档，日配额 20 熔断。
 
+## 画像刷新 Cron 归队执行审计面（2026-11-19 挂账，未排期）
+
+> **来源**：复盘执行审计范围时发现——画像刷新兜底 `@Cron('30 4 * * *')`（`customer-profile.service.ts:204`）是**排程主动作业**（无人请求、系统按 schedule 发起，与 AgentTrigger 同类），却无 `agent_runs` 行，可见性仅 api 日志一行「Cron 兜底刷新 N 个」；系先于触发器基建（10-12）三天落地的历史地层，未归队统一机制，运营无法回答「画像最近刷得怎么样/失败多少」。请求驱动的画像事件路径不受影响（其留痕=画像本体，无需进审计）。
+> **方向（2026-11-19 拍板：迁移优先）**：退役 04:30 硬编码 Cron，改配一条 `PROFILE_REFRESH` 触发器走 dispatcher 单源（每 5 分钟扫表 + CAS 抢占 + AgentRun 审计壳），自动进执行审计。**不是「新增触发器与 Cron 并存」**——同一方法双路只靠锁防双跑，补不了审计缺口。迁移注意三点：① schedule 枚举只支持整点档（`DAILY_HH`/`HOURLY`，`compute-next-run.ts` 分钟恒 0）→ 选 `DAILY_4`/`DAILY_5` 档或届时扩枚举（PG ADD VALUE 零成本）；② `PROFILE_AUTO_UPDATE_ENABLED` / `PROFILE_CRON_BATCH_LIMIT` 门控语义随迁（启用位映射触发器 enabled，批量上限映射 params.maxCount）；③ `refreshStaleBatch` 本体（事件驱动节流 + tryClaim 节流 + profileLockedAt 锁三重兜底）不动。
+> **备选**（迁移成本超预期时）：cron 路径直写 run 行（schema 允许 `trigger_id` 空）——改动最小但保留双机制旁路，不推荐。
+> **红线结论**：纯执行机制/观测面收敛，动作仍是白名单内只产内部数据的动作，不触红线 3；附带价值：执行审计自此覆盖全部排程主动作业（当前仅经营日报一条触发器）。
+
 ## 待决策 · 架构归一（2026-10-13 提出，当日晚 Phase 1/2 已落地）
 
 - **Agent 运行时归一**：当前 weSale 内部三套 agent 运行时并存（Boss Agent 自研 loop / KF 管线解释器 AgentPipeline / 商城 ConversationEngine），Loom 脚手架又落地了第四套（三层架构：pi 底座 + YML 编排，ADR-005）。四者概念同名不同形（AgentRun/工具注册表/配置模型各异）。需决策：weSale 是否收敛、以哪套为基座、何时收敛。影响缺口包⑥（领域可配置包）与 Phase 3 意图引擎的实现落点。
