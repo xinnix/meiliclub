@@ -61,7 +61,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     icon: 'MessageOutlined',
     permission: 'agentchat:read',
   },
-  // 看板双页：老板看结果（经营）/ 运营看效率（运营），受众拆分（F12 看板拆分）
+  // 看板双页：老板看结果（经营）/ 管 AI 的人看效率（AI 效率，原「运营看板」2026-11-19 改名）
   {
     key: 'boards',
     label: '看板',
@@ -70,7 +70,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { key: '/insight', label: '经营看板', icon: 'FundOutlined', permission: 'insight:read' },
       {
         key: '/opsboard',
-        label: '运营看板',
+        label: 'AI 效率',
         icon: 'DashboardOutlined',
         permission: 'opsboard:read',
       },
@@ -490,7 +490,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       { resource: 'insight', label: '经营看板', actions: [{ action: 'read', label: '查看' }] },
       {
         resource: 'opsboard',
-        label: '运营看板（含 AI 用量成本）',
+        label: 'AI 效率（含 AI 用量成本，原「运营看板」）',
         actions: [{ action: 'read', label: '查看' }],
       },
     ],
