@@ -1992,6 +1992,33 @@ export const AgentProfileSceneKeySchema = z.enum([
   'knowledge_extract', // 知识文档提炼（F5.1 管理端消费：上传文档分段后逐段提炼 ENTITY/POLICY/RECO 条目，confidence 定 ACTIVE/DRAFT）
 ]);
 
+/**
+ * LLM 调用场景键中文标签单源（Admin 各页共用，替代各页手写 map——漂移即本 bug 根因）。
+ * 新增场景必须在此补标签（Record 类型强制齐全）；含 EMBEDDING 特例 knowledge_embedding
+ * （向量化埋点，无 AgentProfile 配置面，调优入口在平台参数 AI 组）。
+ */
+export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embedding', string> = {
+  kf_reception: '客服接待（微信客服）',
+  kf_intent: '客服意图分类（微信客服）',
+  kf_handoff: '客服转接交接摘要（微信客服）',
+  welcome_msg: '加好友欢迎语',
+  copilot_copy: '侧边栏话术生成',
+  contact_tags: '用户画像标签（已废弃）',
+  moment_post: '朋友圈文案',
+  boss_insight: '经营洞察助手',
+  customer_profile: '客户画像',
+  kf_query_fix: '客服检索查询改写',
+  mall_assistant: '商城导购助手',
+  style_analysis: '语气风格提炼',
+  content_copy: '内容物料文案生成',
+  content_topics: '记忆驱动选题',
+  content_carousel: '小红书卡片组生成',
+  customer_segment: '客户分群编译',
+  marketing_decision: '营销策略 AI 决策',
+  knowledge_extract: '知识文档提炼',
+  knowledge_embedding: '知识库向量化',
+};
+
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
 export const AgentToolsConfigSchema = z.object({
   allow: z.array(z.string().regex(/^[a-z][a-z0-9_]{2,63}$/)).max(32),

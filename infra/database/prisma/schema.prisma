@@ -1721,7 +1721,8 @@ model AgentProfile {
 // LLM 调用流水 (LlmCallLog) —— 可观测/成本归因（docs/dev/llm-observability-plan）
 // 记账本只记 token/耗时/错误摘要，不落 prompt/出参全文（隐私红线）；
 // 写入走 LlmTraceService 缓冲异步，失败不阻断业务；sceneKey 值域在 shared
-// AgentProfileSceneKeySchema（12 键），不建 FK；day 为写时统计日桶（UTC+8）。
+// LlmSceneKeyLabels 覆盖的键（AgentProfileSceneKeySchema + knowledge_embedding 向量化特例），
+// 不建 FK；day 为写时统计日桶（UTC+8）。
 // ============================================
 enum LlmCallStatus {
   SUCCESS
@@ -1743,7 +1744,7 @@ enum LlmCallType {
 model LlmCallLog {
   id              String        @id @default(cuid())
   traceId         String        @map("trace_id") // 一次业务动作内多次调用的关联键；未传由 LlmTraceService 生成 uuid
-  sceneKey        String?       @map("scene_key") // 场景归因；空 = 内部分类调用/未标注
+  sceneKey        String?       @map("scene_key") // 场景归因；EMBEDDING 行归 knowledge_embedding；空 = 历史遗留未标注（新写入必须带值，见 LlmCallTrace）
   callType        LlmCallType   @map("call_type")
   model           String
   llmConfigId     String?       @map("llm_config_id") // 价格归因链接；走全局平台参数时为空
