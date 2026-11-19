@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setSettingsService } from '../../../trpc/trpc';
 import { ToolRegistryService } from '../services/tool-registry.service';
 import { createSalesTools } from './sales.tools';
 import { createProductTools } from './product.tools';
@@ -41,7 +42,6 @@ function makePrisma() {
       count: vi.fn().mockResolvedValue(0),
       groupBy: vi.fn().mockResolvedValue([]),
     },
-    wecomConfig: { findFirst: vi.fn().mockResolvedValue({ corpId: 'ww_demo' }) },
   };
 }
 
@@ -49,6 +49,10 @@ function makeRegistry(prisma = makePrisma()) {
   const registry = new ToolRegistryService();
   const pointsService = { getSummaryForUser: vi.fn().mockResolvedValue(null) } as any;
   const sidebarProfileService = { getProfile: vi.fn().mockResolvedValue({ stats: {} }) } as any;
+  // customer.tools 的 corpId 取自平台参数单源（getSettingsService），测试环境需手动注册
+  setSettingsService({
+    get: (key: string) => (key === 'WX_WORK_CORP_ID' ? 'ww_demo' : null),
+  } as any);
   registry.register([
     ...createSalesTools(prisma as any),
     ...createProductTools(prisma as any),
@@ -260,7 +264,7 @@ describe('customer.tools', () => {
     });
   });
 
-  it('客户存在 → 调 getProfile（corpId 取自启用配置）', async () => {
+  it('客户存在 → 调 getProfile（corpId 取自平台参数 WX_WORK_CORP_ID）', async () => {
     const { registry, prisma, sidebarProfileService } = makeRegistry();
     prisma.contact.findUnique.mockResolvedValue({ id: 'c1', externalUserId: 'wo_x' });
     sidebarProfileService.getProfile.mockResolvedValue({ stats: { totalOrders: 3 } });
