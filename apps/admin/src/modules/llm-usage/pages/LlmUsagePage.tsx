@@ -52,7 +52,6 @@ const SCENE_LABELS: Record<string, string> = {
   customer_profile: '客户画像',
   kf_query_fix: '客服检索查询改写',
   mall_assistant: '商城导购助手',
-  pipeline_assistant: '接待管线编辑助手',
 };
 
 const STATUS_COLOR: Record<string, string> = {

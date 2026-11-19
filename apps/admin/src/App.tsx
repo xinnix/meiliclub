@@ -69,7 +69,6 @@ import {
   StyleBatchDetailPage,
 } from './modules/style-training';
 import { AgentProfilePageWithTools } from './modules/agent-profile';
-import { AgentPipelineListPage } from './modules/agent-pipeline';
 import { LlmConfigListPage } from './modules/llm-config/pages/LlmConfigListPage';
 import { AgentChatPage } from './modules/agent-chat';
 import { ServiceScenariosPage } from './modules/service-scenarios';
@@ -121,7 +120,6 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/kf/style': <StyleBatchListPage />,
   '/llm-configs': <LlmConfigListPage />,
   '/agent-profiles': <AgentProfilePageWithTools />,
-  '/agent-pipelines': <AgentPipelineListPage />,
   '/agent-triggers': <AgentTriggerListPage />,
   '/knowledge': <KnowledgeListPage />,
   '/llm-usage': <LlmUsagePage />,
@@ -233,7 +231,6 @@ function AppContent() {
           { name: 'settings', list: '/settings' },
           { name: 'system', list: '/system' },
           { name: 'agentProfile', list: '/agent-profiles' },
-          { name: 'agentPipeline', list: '/agent-pipelines' },
           { name: 'agentTrigger', list: '/agent-triggers' },
           { name: 'agentRun', list: '/agent-runs' },
           { name: 'llmConfig', list: '/llm-configs' },

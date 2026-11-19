@@ -68,10 +68,10 @@ const KF_SECTIONS: SettingSection[] = [
     ],
   },
   {
-    title: '管线与工具（进阶）',
-    description: '灰度门控与自助查询能力，默认走内置流程',
+    title: '工具与查询增强（进阶）',
+    description: '灰度门控与检索增强能力，默认走内置流程',
     fieldKeys: [
-      'KF_PIPELINE_ENABLED',
+      'KF_QUERY_FIX_ENABLED',
       'AGENT_TRIGGER_ENABLED',
       'MARKETING_ENGINE_ENABLED',
       'KF_TOOLS_ENABLED',
