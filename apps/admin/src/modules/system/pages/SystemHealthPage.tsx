@@ -25,6 +25,8 @@ interface GroupCheck {
   key: string;
   label: string;
   description: string;
+  /** 参数性质：system=部署配置 / business=运营配置（驱动两大分区展示） */
+  kind: 'system' | 'business';
   guideLabel?: string;
   guideUrl?: string;
   fields: FieldCheck[];
@@ -192,75 +194,101 @@ export const SystemHealthPage = () => {
         </Row>
       </Card>
 
-      {/* 配置分组 */}
-      <Row gutter={[16, 16]}>
-        {report.groups.map((g) => (
-          <Col key={g.key} xs={24} lg={12} xl={8}>
-            <Card
-              size="small"
-              title={
-                <Space>
-                  <span>{g.label}</span>
-                  {g.missingCount > 0 ? (
-                    <Badge count={`${g.missingCount} 项缺失`} color="#faad14" />
-                  ) : (
-                    <Tag color="success">完整</Tag>
-                  )}
-                </Space>
-              }
-              extra={
-                g.guideUrl && (
-                  <a href={g.guideUrl} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>
-                    <LinkOutlined /> {g.guideLabel ?? '申请入口'}
-                  </a>
-                )
-              }
-            >
-              {g.description && (
-                <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
-                  {g.description}
-                </Typography.Paragraph>
-              )}
-              {g.fields.map((f) => {
-                const ok = f.configured;
-                const optionalMissing = !ok && f.optional;
-                return (
-                  <div
-                    key={f.key}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      padding: '3px 0',
-                    }}
+      {/* 配置分组：系统参数（部署配置）与业务参数（运营配置）两大分区 */}
+      {(['system', 'business'] as const).map((kind) => {
+        const kindGroups = report.groups.filter((g) => g.kind === kind);
+        if (kindGroups.length === 0) return null;
+        return (
+          <div key={kind} style={{ marginBottom: 24 }}>
+            <Typography.Title level={5} style={{ marginTop: 8, marginBottom: 4 }}>
+              {kind === 'system' ? '系统参数（部署配置）' : '业务参数（运营配置）'}
+            </Typography.Title>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {kind === 'system'
+                ? '接入凭据与地址类，一次配好不再改动；缺失会阻断相关功能。'
+                : '文案、开关与阈值类，随业务口径调整；未配置时大多走内置默认。'}
+            </Typography.Text>
+            <Row gutter={[16, 16]} style={{ marginTop: 12 }}>
+              {kindGroups.map((g) => (
+                <Col key={g.key} xs={24} lg={12} xl={8}>
+                  <Card
+                    size="small"
+                    title={
+                      <Space>
+                        <span>{g.label}</span>
+                        {g.missingCount > 0 ? (
+                          <Badge count={`${g.missingCount} 项缺失`} color="#faad14" />
+                        ) : (
+                          <Tag color="success">完整</Tag>
+                        )}
+                      </Space>
+                    }
+                    extra={
+                      g.guideUrl && (
+                        <a
+                          href={g.guideUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ fontSize: 12 }}
+                        >
+                          <LinkOutlined /> {g.guideLabel ?? '申请入口'}
+                        </a>
+                      )
+                    }
                   >
-                    <Typography.Text
-                      type={!ok && !optionalMissing ? undefined : 'secondary'}
-                      style={{ fontSize: 13, minWidth: 0 }}
-                      ellipsis={{ tooltip: `${f.label}（${f.key}）${f.help ? `：${f.help}` : ''}` }}
-                    >
-                      {f.label}
-                    </Typography.Text>
-                    <Space size={4} style={{ flexShrink: 0 }}>
-                      {ok && SOURCE_LABEL[f.source] && (
-                        <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                          {SOURCE_LABEL[f.source]}
-                        </Typography.Text>
-                      )}
-                      <Tag
-                        color={ok ? 'success' : optionalMissing ? 'default' : 'error'}
-                        style={{ marginInlineEnd: 0 }}
+                    {g.description && (
+                      <Typography.Paragraph
+                        type="secondary"
+                        style={{ fontSize: 12, marginBottom: 8 }}
                       >
-                        {ok ? '已配置' : optionalMissing ? '可选' : '缺失'}
-                      </Tag>
-                    </Space>
-                  </div>
-                );
-              })}
-            </Card>
-          </Col>
-        ))}
-      </Row>
+                        {g.description}
+                      </Typography.Paragraph>
+                    )}
+                    {g.fields.map((f) => {
+                      const ok = f.configured;
+                      const optionalMissing = !ok && f.optional;
+                      return (
+                        <div
+                          key={f.key}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            padding: '3px 0',
+                          }}
+                        >
+                          <Typography.Text
+                            type={!ok && !optionalMissing ? undefined : 'secondary'}
+                            style={{ fontSize: 13, minWidth: 0 }}
+                            ellipsis={{
+                              tooltip: `${f.label}（${f.key}）${f.help ? `：${f.help}` : ''}`,
+                            }}
+                          >
+                            {f.label}
+                          </Typography.Text>
+                          <Space size={4} style={{ flexShrink: 0 }}>
+                            {ok && SOURCE_LABEL[f.source] && (
+                              <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                                {SOURCE_LABEL[f.source]}
+                              </Typography.Text>
+                            )}
+                            <Tag
+                              color={ok ? 'success' : optionalMissing ? 'default' : 'error'}
+                              style={{ marginInlineEnd: 0 }}
+                            >
+                              {ok ? '已配置' : optionalMissing ? '可选' : '缺失'}
+                            </Tag>
+                          </Space>
+                        </div>
+                      );
+                    })}
+                  </Card>
+                </Col>
+              ))}
+            </Row>
+          </div>
+        );
+      })}
     </div>
   );
 };

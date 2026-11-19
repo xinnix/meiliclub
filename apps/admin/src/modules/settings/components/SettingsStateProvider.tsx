@@ -31,8 +31,12 @@ export const SettingsStateProvider = ({
     setLoading(true);
     try {
       // 后端按配置域返回当前账号可读的分组（无权限的组不返回，也不报错）
-      const allMetas: Array<{ key: string; label: string; description: string }> =
-        await trpcClient.settings.groups.query();
+      const allMetas: Array<{
+        key: string;
+        label: string;
+        description: string;
+        kind: 'system' | 'business';
+      }> = await trpcClient.settings.groups.query();
       const groupMetas = groupKeys ? allMetas.filter((g) => groupKeys.includes(g.key)) : allMetas;
       const loaded: GroupState[] = await Promise.all(
         groupMetas.map(async (g) => {

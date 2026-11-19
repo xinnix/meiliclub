@@ -40,13 +40,14 @@ export const settingsRouter = router({
   groups: protectedProcedure.query(({ ctx }) => {
     const domains = new Set(readableDomains(ctx.user as SettingPermissionUser));
     return SETTING_GROUPS.filter((g) => domains.has(g.domain)).map(
-      ({ key, label, description, guideLabel, guideUrl, domain }) => ({
+      ({ key, label, description, guideLabel, guideUrl, domain, kind }) => ({
         key,
         label,
         description,
         guideLabel,
         guideUrl,
         domain,
+        kind,
         fieldKeys: SETTING_GROUPS.find((g) => g.key === key)!.fields.map((f) => f.key),
       }),
     );

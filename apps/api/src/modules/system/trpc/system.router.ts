@@ -41,6 +41,7 @@ export const systemRouter = router({
         description: g.description,
         guideLabel: g.guideLabel,
         guideUrl: g.guideUrl,
+        kind: g.kind,
         fields,
         // 仅统计必填缺失；可选项有内置默认行为，不告警
         missingCount: fields.filter((f) => !f.configured && !f.optional).length,

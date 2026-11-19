@@ -5,6 +5,8 @@ export interface GroupState {
   key: string;
   label: string;
   description: string;
+  /** 参数性质：system=部署配置 / business=运营配置（驱动 Tab 归属） */
+  kind: 'system' | 'business';
   guideLabel?: string;
   guideUrl?: string;
   fields: SettingFieldView[];
