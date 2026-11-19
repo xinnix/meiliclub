@@ -76,16 +76,36 @@ describe('ConversationEngine 意图路由语义归一', () => {
     expect(deps.kernel.singleGenerate).not.toHaveBeenCalled();
   });
 
-  it('SALES 命中商品且未发过卡 → product_card 短路', async () => {
+  it('SALES 命中商品且未发过卡且客户消息有商品词汇证据 → product_card 短路', async () => {
     const deps = makeDeps();
     const turn = await new ConversationEngine(deps).execute(
       makeInput({
         route: { intent: 'SALES', confidence: 0.9, product: { id: 'p1', name: '洁面', slug: 's' } },
         salesCardAlreadySent: false,
+        messages: [{ role: 'user', content: '我要买洁面' }],
       }),
     );
     expect(turn.kind).toBe('product_card');
     expect(deps.agent.generate).not.toHaveBeenCalled();
+  });
+
+  it('SALES 命中商品但客户消息无商品词汇证据 → 落回生成（防替客户选品）', async () => {
+    const deps = makeDeps();
+    deps.kernel.singleGenerate.mockResolvedValue(GEN_REPLY);
+    const turn = await new ConversationEngine(deps).execute(
+      makeInput({
+        route: {
+          intent: 'SALES',
+          confidence: 0.9,
+          product: { id: 'p1', name: '修护面霜', slug: 'repair-cream' },
+        },
+        salesCardAlreadySent: false,
+        messages: [{ role: 'user', content: '干皮适用的有什么推荐' }],
+      }),
+    );
+    // 消息与商品名无词汇交集 → 不短路发卡，先文字探需
+    expect(turn.kind).toBe('generate');
+    expect(deps.kernel.singleGenerate).toHaveBeenCalledTimes(1);
   });
 
   it('SALES 已发过卡 → 落回生成全流程', async () => {

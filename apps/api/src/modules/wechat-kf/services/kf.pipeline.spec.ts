@@ -50,7 +50,10 @@ function createService(
     conversationMessage: {
       findFirst: vi.fn().mockResolvedValue(opts.existingCard ? { id: 'sent' } : null),
       create: vi.fn().mockResolvedValue({}),
-      findMany: vi.fn().mockResolvedValue([{ role: 'user', content: '你好' }]),
+      findMany: vi.fn().mockResolvedValue([
+        { role: 'user', content: '你好' },
+        { role: 'user', content: '我要买保健茶' },
+      ]),
     },
     contact: {
       update: vi.fn().mockResolvedValue({}),

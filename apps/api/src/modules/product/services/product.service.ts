@@ -37,7 +37,7 @@ export class ProductService extends BaseService<'product'> {
     return products
       .map(
         (p) =>
-          `- ${p.slug}: "${p.name}" - ${p.shortDescription || ''} 价格：${(p.priceFen / 100).toFixed(2)}元。${Array.isArray(p.features) ? '特点：' + (p.features as string[]).join('、') + '。' : ''}`,
+          `- ${p.slug}: "${p.name}"（类目：${p.category || '未分类'}）- ${p.shortDescription || ''} 价格：${(p.priceFen / 100).toFixed(2)}元。${Array.isArray(p.features) ? '特点：' + (p.features as string[]).join('、') + '。' : ''}`,
       )
       .join('\n');
   }

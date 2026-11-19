@@ -16,6 +16,7 @@ import type { LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { KfReplyActionsService } from './kf-reply-actions.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { KfComplianceService } from './kf-compliance.service';
+import { hasProductCardEvidence } from '../../conversation/services/product-card-evidence';
 import { KF_PACKAGE_ORDER_TOOL } from './kf-order.tools';
 import { WechatKfApiService } from './kf-api.service';
 import { KF_TOOL_REGISTRY } from '../kf-tokens';
@@ -229,8 +230,13 @@ export class KfPipelineInterpreter {
         return;
       }
       case 'productCardReply': {
-        // 未命中商品/已发过卡 → skipped → 落回主链（与硬编码 SALES 分支落回语义一致）
-        if (!ctx.route.product || (await this.replyActions.hasSentProductCard(ctx.session))) {
+        // 未命中商品/已发过卡/客户消息无该商品词汇证据 → skipped → 落回主链
+        // （与硬编码 SALES 分支落回语义一致；证据闸门单源 product-card-evidence）
+        if (
+          !ctx.route.product ||
+          (await this.replyActions.hasSentProductCard(ctx.session)) ||
+          !hasProductCardEvidence(ctx.route.product, ctx.recentMessages)
+        ) {
           return;
         }
         await this.replyActions.replyWithProductCard(

@@ -123,7 +123,7 @@ ${productsText}
 
 ## 意图定义
 - CONSULT: 与本店业务相关的咨询或服务请求。包括：围绕商品的咨询；打招呼、寒暄、开场白；询问客服能做什么/有什么服务；要求查订单/查积分/查物流等服务请求；其他与本店相关但无法归入下列类别的问题。
-- SALES: 有明确购买意向（想买/询价求购/求推荐/要购买链接/怎么下单）。客户明确要**一次购买多款**商品（如「把 A 和 B 一起拍了」「这几款打包下单」）时 recommendedProductId 填 null（多商品合单由下单工具处理）；仅涉及单款时从目录中选出最匹配的一款，recommendedProductId 填其 slug。
+- SALES: 有明确购买/下单意向（想买、求购、要购买链接、怎么下单、询价求购、求推荐）。recommendedProductId 填法（从严）：仅当客户消息**明确指名了一款具体商品**（消息中的商品描述能与目录中某一条唯一对应，或目录中仅一款可对应）时填其 slug；客户只提品类词（如「面霜」且目录有多款面霜）、求推荐、描述需求特征、或要一次购买多款（如「把 A 和 B 一起拍了」）时一律填 null——这些场景由接待流程先文字探需/推荐，不直接发商品卡。
 - AFTERSALE: 已购订单的售后问题（退换货、物流、破损、发票、投诉）。
 - OFF_TOPIC: 与本店业务完全无关、也没有服务诉求的内容（纯闲聊灌水、明显的机器人测试消息）。注意：打招呼、能力询问、服务请求都不属于 OFF_TOPIC。
 - UNKNOWN: 乱码、语无伦次等确实无法理解的消息。注意：判断模糊时选 CONSULT，不要选 UNKNOWN。
@@ -131,13 +131,15 @@ ${productsText}
 ## 判定原则
 - 宁可误判为 CONSULT，不可误判为 OFF_TOPIC 或 UNKNOWN：CONSULT 会进入正常接待流程，误拒客户的代价远大于多处理一条普通咨询。
 - 只有确信与本店业务完全无关时，才判 OFF_TOPIC。
+- recommendedProductId 宁可 null 不可乱填：不确定客户指名的是哪一款时一律 null。发错商品卡比晚发一张卡的代价高得多。
 
 ## 判定示例
 - 「哈喽」「你好」「在吗」→ {"intent": "CONSULT", "confidence": 0.95, "recommendedProductId": null}
 - 「你能干什么」「你们有什么服务」→ {"intent": "CONSULT", "confidence": 0.9, "recommendedProductId": null}
 - 「查询我的订单」「我的积分还有多少」→ {"intent": "CONSULT", "confidence": 0.9, "recommendedProductId": null}
-- 「这款面霜敏感肌能用吗」「这两款有什么区别」→ {"intent": "CONSULT", "confidence": 0.85, "recommendedProductId": null}
-- 「面霜怎么卖」「帮我推荐一款适合干皮的」「怎么下单」→ {"intent": "SALES", "confidence": 0.9, "recommendedProductId": "<目录中最匹配的 slug>"}
+- 「这款面霜敏感肌能用吗」「这两款有什么区别」「有什么优惠」→ {"intent": "CONSULT", "confidence": 0.85, "recommendedProductId": null}
+- 「我要买修护霜」「修护霜怎么下单」「给我来一瓶洁面蜜」→ {"intent": "SALES", "confidence": 0.9, "recommendedProductId": "<该商品 slug>"}
+- 「面霜怎么卖」「多少钱」「帮我推荐一款适合干皮的」「怎么下单」→ {"intent": "SALES", "confidence": 0.85, "recommendedProductId": null}（提品类/求推荐但未指名单款，先文字回应）
 - 「把洁面蜜和修护霜一起拍了」「这两款打包下单」→ {"intent": "SALES", "confidence": 0.9, "recommendedProductId": null}
 - 「上周买的还没发货」「我要退货」→ {"intent": "AFTERSALE", "confidence": 0.9, "recommendedProductId": null}
 - 「今天天气怎么样」「给我讲个笑话」「test」→ {"intent": "OFF_TOPIC", "confidence": 0.9, "recommendedProductId": null}
@@ -149,7 +151,7 @@ ${productsText}
 字段说明：
 - intent: 可选值 CONSULT, SALES, AFTERSALE, OFF_TOPIC, UNKNOWN
 - confidence: 判断置信度（0-1）
-- recommendedProductId: 仅 intent=SALES 时填目录中的 slug，其余一律 null`;
+- recommendedProductId: 仅 intent=SALES 且客户明确指名一款具体商品时填目录中的 slug，其余一律 null（不确定就 null，禁止替客户选品）`;
 
     if (personaPrompt?.trim()) {
       prompt += `\n\n## 业务补充说明（运营配置，用于校准意图边界）\n${personaPrompt.trim()}`;

@@ -5,7 +5,7 @@ import { KfReplyActionsService } from './kf-reply-actions.service';
 /**
  * executeAutoReply 前置意图路由分发语义：
  * - OFF_TOPIC → 固定话术短路（不检索、不生成，会话状态不动）
- * - SALES → 引导语 + 产品卡（商品详情页 pagePath）；防重/未命中落回生成
+ * - SALES → 引导语 + 产品卡（商品详情页 pagePath）；防重/未命中/客户消息无商品词汇证据落回生成
  * - AFTERSALE/UNKNOWN → trans(3) + 固定话术 + ESCALATED
  * - CONSULT / 开关关闭 / 分类降级 → 现有生成全流程（行为不变）
  */
@@ -50,7 +50,10 @@ function createService(
     conversationMessage: {
       findFirst: vi.fn().mockResolvedValue(opts.existingCard ? { id: 'sent' } : null),
       create: vi.fn().mockResolvedValue({}),
-      findMany: vi.fn().mockResolvedValue([{ role: 'user', content: '你好' }]),
+      findMany: vi.fn().mockResolvedValue([
+        { role: 'user', content: '你好' },
+        { role: 'user', content: '我要买洁面' },
+      ]),
     },
     contact: {
       update: vi.fn().mockResolvedValue({}),
@@ -245,6 +248,21 @@ describe('executeAutoReply 前置意图路由分发', () => {
     });
     await run(service);
 
+    expect(kfApiService.sendMiniProgram).not.toHaveBeenCalled();
+    expect(salesLlmService.generateReply).toHaveBeenCalled();
+  });
+
+  it('SALES 命中商品但客户消息无该商品词汇证据 → 落回生成（防替客户选品）', async () => {
+    const { service, kfApiService, salesLlmService } = createService({
+      route: {
+        intent: 'SALES',
+        confidence: 0.9,
+        product: { id: 'p1', name: '修护面霜', slug: 'repair-cream' },
+      },
+    });
+    await run(service);
+
+    // 最近用户消息「我要买洁面」与「修护面霜」无词汇交集 → 不发卡
     expect(kfApiService.sendMiniProgram).not.toHaveBeenCalled();
     expect(salesLlmService.generateReply).toHaveBeenCalled();
   });

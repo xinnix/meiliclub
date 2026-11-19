@@ -215,6 +215,18 @@ describe('buildSystemPrompt 协议契约', () => {
     expect(sys).toContain('判断模糊时选 CONSULT，不要选 UNKNOWN');
   });
 
+  it('SALES 选品从严契约在位（指名才填 slug；发卡降激进口径锚点）', () => {
+    const sys = create().buildSystemPrompt(undefined, PRODUCTS);
+    // 指名才填：品类词/求推荐/多款 → null
+    expect(sys).toContain('明确指名了一款具体商品');
+    expect(sys).toContain('宁可 null 不可乱填');
+    // 示例行：询价/求推荐不再给「目录中最匹配的 slug」旧口径
+    expect(sys).not.toContain('目录中最匹配的 slug');
+    expect(sys).toContain('先文字回应');
+    // 字段说明同步收紧
+    expect(sys).toContain('禁止替客户选品');
+  });
+
   it('personaPrompt append 契约不破：输出格式在业务补充说明之前', () => {
     const sys = create().buildSystemPrompt('我们是敏感肌护肤品品牌', PRODUCTS);
     expect(sys).toContain('我们是敏感肌护肤品品牌');

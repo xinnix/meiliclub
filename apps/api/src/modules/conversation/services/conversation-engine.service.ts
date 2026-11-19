@@ -5,6 +5,10 @@ import {
   type ConversationTurnInput,
 } from '../types';
 import type { KfIntentResult } from '../services/kf-intent.types';
+import {
+  hasProductCardEvidence,
+  type ProductCardEvidenceMessage,
+} from '../services/product-card-evidence';
 
 /**
  * 会话引擎——通道无关的对话判定内核（S2 自 WechatKfService.executeAutoReply 行为等价抽取）：
@@ -22,7 +26,7 @@ export class ConversationEngine {
 
   async execute(input: ConversationTurnInput): Promise<AssistantTurn> {
     // 1. 前置意图语义归一（无 route 时直走生成——mall v1 无分类）
-    const short = this.normalizeRoute(input.route, input.salesCardAlreadySent);
+    const short = this.normalizeRoute(input.route, input.salesCardAlreadySent, input.messages);
     if (short) {
       return {
         kind: short.kind,
@@ -137,19 +141,25 @@ export class ConversationEngine {
 
   /**
    * 前置意图路由的动作语义归一（行为等价自 executeAutoReply 的 switch 段）：
-   * OFF_TOPIC → off_topic 固定话术短路；SALES 命中商品且本会话未发过卡 → product_card 短路
-   * （已发过/未命中商品落回生成全流程）；AFTERSALE/UNKNOWN → escalate。
+   * OFF_TOPIC → off_topic 固定话术短路；SALES 命中商品且本会话未发过卡且客户消息有该商品
+   * 词汇证据 → product_card 短路（已发过/未命中商品/证据不足——客户提的是品类而 LLM 替客户
+   * 指定到某一款——落回生成全流程先文字探需）；AFTERSALE/UNKNOWN → escalate。
    */
   private normalizeRoute(
     route: KfIntentResult | undefined,
     salesCardAlreadySent?: boolean,
+    messages: ProductCardEvidenceMessage[] = [],
   ): { kind: AssistantTurn['kind']; confidence: number; escalationReason?: string } | null {
     if (!route) return null;
     switch (route.intent) {
       case 'OFF_TOPIC':
         return { kind: 'off_topic', confidence: route.confidence };
       case 'SALES':
-        if (route.product && salesCardAlreadySent !== true) {
+        if (
+          route.product &&
+          salesCardAlreadySent !== true &&
+          hasProductCardEvidence(route.product, messages)
+        ) {
           return { kind: 'product_card', confidence: route.confidence };
         }
         return null;
