@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useInvalidate } from '@refinedev/core';
-import { Modal, Select, App as AntApp, Button, Tag, Alert, Input } from 'antd';
+import { Modal, Select, App as AntApp, Button, Tag, Alert, Input, Tooltip } from 'antd';
 import { TagsOutlined, UserSwitchOutlined, FileTextOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
@@ -35,8 +35,23 @@ interface CustomerRow extends Record<string, unknown> {
   createdAt?: string | null;
   profileSummary?: string | null;
   profileUpdatedAt?: string | null;
+  tags?: unknown;
   metadata?: { profileLockedAt?: string } | null;
 }
+
+/** Contact.tags Json 条目（与后端 ContactTagItem 对齐） */
+interface ContactTagItem {
+  name: string;
+  source: string;
+}
+
+const parseTags = (tags: unknown): ContactTagItem[] =>
+  Array.isArray(tags) ? (tags as ContactTagItem[]).filter((t) => t?.name) : [];
+
+/** 列表展示用：同名去重后的标签名（同客户可能存在多来源同名条目） */
+const rowTagNames = (record: CustomerRow): string[] => [
+  ...new Set(parseTags(record.tags).map((t) => t.name)),
+];
 
 interface EmployeeOption {
   id: string;
@@ -71,6 +86,24 @@ export const CustomerListPage = () => {
       );
       setTaggingContact(null);
       setTagNames([]);
+      refetchList();
+    },
+  });
+  // 仅 MANUAL 来源标签可移除（渠道/行为标签由系统维护）；同步更新 Modal 内展示的行快照
+  const removeTag = useTrpcMutation<{ removed: number }>('contactTag.removeTag', {
+    onSuccess: (_data, variables) => {
+      const v = variables as { contactId: string; name: string };
+      message.success(`已移除标签「${v.name}」`);
+      setTaggingContact((prev) =>
+        prev && prev.contactId === v.contactId
+          ? {
+              ...prev,
+              tags: parseTags(prev.tags).filter(
+                (t) => !(t.name === v.name && t.source === 'MANUAL'),
+              ),
+            }
+          : prev,
+      );
       refetchList();
     },
   });
@@ -117,6 +150,31 @@ export const CustomerListPage = () => {
       dataIndex: 'nickname',
       width: 150,
       render: (_: string, record: CustomerRow) => rowDisplayName(record),
+    },
+    {
+      title: '标签',
+      dataIndex: 'tags',
+      width: 220,
+      render: (_: unknown, record: CustomerRow) => {
+        const names = rowTagNames(record);
+        if (names.length === 0) return '-';
+        const shown = names.slice(0, 3);
+        const rest = names.slice(3);
+        return (
+          <>
+            {shown.map((name) => (
+              <Tag key={name} style={{ marginInlineEnd: 4, marginBottom: 2 }}>
+                {name}
+              </Tag>
+            ))}
+            {rest.length > 0 && (
+              <Tooltip title={rest.join('、')}>
+                <Tag style={{ marginInlineEnd: 4, marginBottom: 2 }}>+{rest.length}</Tag>
+              </Tooltip>
+            )}
+          </>
+        );
+      },
     },
     {
       title: '手机号',
@@ -367,6 +425,26 @@ export const CustomerListPage = () => {
         onCancel={() => setTaggingContact(null)}
         destroyOnClose
       >
+        <div style={{ marginBottom: 12 }}>
+          <div style={{ marginBottom: 6, color: '#8a9099', fontSize: 12 }}>当前标签：</div>
+          {parseTags(taggingContact?.tags).length === 0 ? (
+            <span style={{ color: '#8a9099' }}>暂无标签</span>
+          ) : (
+            parseTags(taggingContact?.tags).map((t) => (
+              <Tooltip key={`${t.name}-${t.source}`} title={`来源：${t.source}`}>
+                <Tag
+                  closable={t.source === 'MANUAL'}
+                  onClose={(e) => {
+                    e.preventDefault();
+                    removeTag.mutate({ contactId: taggingContact!.contactId!, name: t.name });
+                  }}
+                >
+                  {t.name}
+                </Tag>
+              </Tooltip>
+            ))
+          )}
+        </div>
         <Select
           mode="tags"
           style={{ width: '100%' }}

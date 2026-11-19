@@ -35,6 +35,7 @@ export interface CustomerAggRow {
   createdAt: Date | null;
   profileSummary: string | null;
   profileUpdatedAt: Date | null;
+  tags: unknown;
   metadata: unknown;
 }
 
@@ -62,6 +63,7 @@ function buildAggCte(
       c.created_at                                      AS "createdAt",
       c.profile_summary                                 AS "profileSummary",
       c.profile_updated_at                              AS "profileUpdatedAt",
+      c.tags                                            AS "tags",
       c.metadata                                        AS "metadata"
     FROM contacts c
     LEFT JOIN users u     ON u.id = c.user_id
@@ -78,7 +80,7 @@ function buildAggCte(
       u.nickname, u.avatar, u.phone,
       NULL::integer,
       u.points_balance, u.total_paid_fen,
-      NULL::text, NULL::text, u."lastLoginAt", u."createdAt", NULL::text, NULL::timestamptz, NULL::jsonb
+      NULL::text, NULL::text, u."lastLoginAt", u."createdAt", NULL::text, NULL::timestamptz, NULL::jsonb, NULL::jsonb
     FROM users u
     WHERE NOT EXISTS (SELECT 1 FROM contacts c WHERE c.user_id = u.id)
       AND ${mergeStatus} IS DISTINCT FROM 'MERGED'
