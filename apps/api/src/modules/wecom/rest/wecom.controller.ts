@@ -20,15 +20,28 @@ export class WecomController {
   ) {}
 
   /**
-   * 回调 URL 验证（GET）
-   * 企业微信配置回调 URL 时发送 GET 请求验证
+   * 回调 URL 验证（GET，无参路径——单应用部署推荐形态，凭据直取平台参数）
+   * 企业微信配置回调 URL 时发送 GET 请求验证：
    * 1. 验证签名: SHA1(sort([token, timestamp, nonce])) == msg_signature
    * 2. 解密 echostr: AES-256-CBC
    * 3. 返回解密后的明文 echostr
    */
   @Public()
+  @Get('callback')
+  verifyCallbackNoId(
+    @Query('msg_signature') msgSignature: string,
+    @Query('timestamp') timestamp: string,
+    @Query('nonce') nonce: string,
+    @Query('echostr') echostr: string,
+    @Res() res: Response,
+  ) {
+    return this.handleVerify(undefined, msgSignature, timestamp, nonce, echostr, res);
+  }
+
+  /** 回调 URL 验证（GET，带 configId——存量部署已填在企微后台的路径，保持兼容） */
+  @Public()
   @Get('callback/:configId')
-  async verifyCallback(
+  verifyCallback(
     @Param('configId') configId: string,
     @Query('msg_signature') msgSignature: string,
     @Query('timestamp') timestamp: string,
@@ -36,31 +49,43 @@ export class WecomController {
     @Query('echostr') echostr: string,
     @Res() res: Response,
   ) {
+    return this.handleVerify(configId, msgSignature, timestamp, nonce, echostr, res);
+  }
+
+  private async handleVerify(
+    configId: string | undefined,
+    msgSignature: string,
+    timestamp: string,
+    nonce: string,
+    echostr: string,
+    res: Response,
+  ) {
+    const tag = configId ?? '-';
     try {
-      const config = await this.wecomConfigService.getOneOrThrow(configId);
+      const cred = await this.wecomConfigService.resolveCallbackCredentials(configId);
 
       const valid = this.wecomCryptoService.verifySignature(
-        config.token,
+        cred.token,
         timestamp,
         nonce,
         msgSignature,
       );
       if (!valid) {
-        this.logger.warn(`回调验证签名失败: configId=${configId}`);
+        this.logger.warn(`回调验证签名失败: configId=${tag} source=${cred.source}`);
         return res.status(403).send('signature verification failed');
       }
 
       const decrypted = this.wecomCryptoService.decryptMessage(
-        config.encodingAESKey,
-        config.corpId,
+        cred.encodingAESKey,
+        cred.corpId,
         echostr,
       );
 
-      this.logger.log(`回调验证成功: configId=${configId}`);
+      this.logger.log(`回调验证成功: configId=${tag} source=${cred.source}`);
       res.set('Content-Type', 'text/plain');
       res.send(decrypted);
     } catch (error: any) {
-      this.logger.error(`回调验证异常: configId=${configId}`, error);
+      this.logger.error(`回调验证异常: configId=${tag}`, error);
       if (!res.headersSent) {
         res.status(500).send('verification failed');
       }
@@ -68,17 +93,26 @@ export class WecomController {
   }
 
   /**
-   * 接收消息/事件回调（POST）
-   * 企业微信推送消息或事件时发送 POST 请求
-   * 1. 验证签名（含加密内容）
-   * 2. 解密消息内容
-   * 3. 解析 XML，区分消息和事件
-   * 4. 写入数据库日志
-   * 5. 返回 "success"
+   * 接收消息/事件回调（POST，无参路径——凭据直取平台参数）
+   * 1. 验证签名（含加密内容）  2. 解密消息  3. 解析 XML 区分消息/事件
+   * 4. 写入数据库日志（挂归因锚行）  5. 返回 "success"
    */
   @Public()
+  @Post('callback')
+  receiveCallbackNoId(
+    @Query('msg_signature') msgSignature: string,
+    @Query('timestamp') timestamp: string,
+    @Query('nonce') nonce: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    return this.handleReceive(undefined, msgSignature, timestamp, nonce, req, res);
+  }
+
+  /** 接收消息/事件回调（POST，带 configId——存量兼容） */
+  @Public()
   @Post('callback/:configId')
-  async receiveCallback(
+  receiveCallback(
     @Param('configId') configId: string,
     @Query('msg_signature') msgSignature: string,
     @Query('timestamp') timestamp: string,
@@ -86,6 +120,18 @@ export class WecomController {
     @Req() req: Request,
     @Res() res: Response,
   ) {
+    return this.handleReceive(configId, msgSignature, timestamp, nonce, req, res);
+  }
+
+  private async handleReceive(
+    configId: string | undefined,
+    msgSignature: string,
+    timestamp: string,
+    nonce: string,
+    req: Request,
+    res: Response,
+  ) {
+    const tag = configId ?? '-';
     const rawBody = (req as any).rawBody;
     if (!rawBody) {
       this.logger.error('回调缺少 rawBody');
@@ -93,25 +139,26 @@ export class WecomController {
     }
 
     try {
-      const config = await this.wecomConfigService.getOneOrThrow(configId);
+      const cred = await this.wecomConfigService.resolveCallbackCredentials(configId);
+      const anchorId = cred.anchorId;
 
       const encrypt = this.wecomCryptoService.extractEncryptFromXml(rawBody);
 
       const valid = this.wecomCryptoService.verifySignatureWithEncrypt(
-        config.token,
+        cred.token,
         timestamp,
         nonce,
         encrypt,
         msgSignature,
       );
       if (!valid) {
-        this.logger.warn(`消息回调签名验证失败: configId=${configId}`);
+        this.logger.warn(`消息回调签名验证失败: configId=${tag} source=${cred.source}`);
         return res.status(403).send('signature verification failed');
       }
 
       const plainXml = this.wecomCryptoService.decryptMessage(
-        config.encodingAESKey,
-        config.corpId,
+        cred.encodingAESKey,
+        cred.corpId,
         encrypt,
       );
 
@@ -120,10 +167,10 @@ export class WecomController {
       if (parsed.MsgType === 'event') {
         // 客户联系事件：change_external_contact（好友添加/解除）走归因分发，其余维持日志
         if (parsed.Event === 'change_external_contact') {
-          await this.externalContactService.handleChangeEvent({ corpId: config.corpId }, parsed);
+          await this.externalContactService.handleChangeEvent({ corpId: cred.corpId }, parsed);
         } else {
           await this.wecomEventService.logEvent({
-            configId,
+            configId: anchorId,
             eventType: parsed.Event || 'unknown',
             eventKey: parsed.EventKey,
             fromUser: parsed.FromUserName,
@@ -132,11 +179,11 @@ export class WecomController {
           });
         }
         this.logger.log(
-          `收到事件: configId=${configId}, event=${parsed.Event}, from=${parsed.FromUserName}`,
+          `收到事件: configId=${tag}, anchor=${anchorId}, event=${parsed.Event}, from=${parsed.FromUserName}`,
         );
       } else {
         await this.wecomMessageService.logReceived({
-          configId,
+          configId: anchorId,
           msgType: parsed.MsgType || 'unknown',
           fromUser: parsed.FromUserName,
           toUser: parsed.ToUserName,
@@ -144,14 +191,14 @@ export class WecomController {
           rawXml: plainXml,
         });
         this.logger.log(
-          `收到消息: configId=${configId}, type=${parsed.MsgType}, from=${parsed.FromUserName}`,
+          `收到消息: configId=${tag}, anchor=${anchorId}, type=${parsed.MsgType}, from=${parsed.FromUserName}`,
         );
       }
 
       res.set('Content-Type', 'text/plain');
       res.send('success');
     } catch (error: any) {
-      this.logger.error(`消息回调处理异常: configId=${configId}`, error);
+      this.logger.error(`消息回调处理异常: configId=${tag}`, error);
       if (!res.headersSent) {
         res.status(500).send('processing failed');
       }

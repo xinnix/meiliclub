@@ -230,7 +230,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'system',
     label: '企业微信（主应用）',
     description:
-      '主应用（默认自建应用）的「发消息」凭据：活码、朋友圈、群发、JS-SDK/OAuth、员工同步、KF 转接通知都走这里。「收消息」的回调 Token/AESKey 在「渠道与集成 → 企微应用」维护（同一个应用，收发分离）',
+      '主应用的收发凭据都在本组：Secret 用于发消息（活码、群发、JS-SDK/OAuth、员工同步、KF 转接通知），回调 Token/AESKey 用于收消息验签——同一个应用，收发分离。微信客服/侧边栏的 Secret 留空即自动共用主应用 Secret',
     guideLabel: '企业微信管理后台',
     guideUrl: 'https://work.weixin.qq.com',
     fields: [
@@ -239,7 +239,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '企业 ID（CorpID）',
         type: 'text',
         isSecret: false,
-        help: '「我的企业 → 企业信息」页最下方；仅用于调用企微 API（发消息、活码、OAuth），与消息回调无关',
+        help: '「我的企业 → 企业信息」页最下方；用于企微 API 调用与消息回调解密校验',
       },
       {
         key: 'WX_WORK_SECRET',
@@ -254,6 +254,20 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         help: '自建应用详情页的 AgentId',
+      },
+      {
+        key: 'WX_WORK_CALLBACK_TOKEN',
+        label: '回调 Token（收消息验签）',
+        type: 'secret',
+        isSecret: true,
+        help: '企微后台「应用详情 → 接收消息 → 设置 API 接收」页生成的 Token。配置后消息回调验签以本处为准；留空则沿用原有回调配置（存量部署无需重填）',
+      },
+      {
+        key: 'WX_WORK_CALLBACK_AES_KEY',
+        label: '回调 EncodingAESKey',
+        type: 'secret',
+        isSecret: true,
+        help: '同上，回调消息的加密密钥（与 Token 同页生成）。留空则沿用原有回调配置',
       },
       {
         key: 'WX_WORK_CONTACT_CARD_USERID',
@@ -278,7 +292,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'system',
     label: '微信客服接入',
     description:
-      '微信客服独立应用的凭据与回调验签——注意与主应用是两个应用，Secret 不能互填；一次配置，一般不再改动',
+      '微信客服的回调验签与入口配置；Secret 未配置时自动共用主应用 Secret（单自建应用部署无需填写）。回调 Token/AESKey 在企微后台独立生成，与上方应用的回调是两套，不能互填；一次配置，一般不再改动',
     guideLabel: '微信客服官网',
     guideUrl: 'https://kf.weixin.qq.com',
     fields: [
@@ -294,7 +308,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '客服回调 Token',
         type: 'secret',
         isSecret: true,
-        help: '微信客服应用的回调验签 Token（企微后台「微信客服 → API 接入」页生成；与「渠道与集成 → 企微应用」里自建应用的回调 Token 是两个应用的，不能互填）',
+        help: '微信客服的回调验签 Token（企微后台「微信客服 → API 接入」页生成；与上方主应用的回调 Token 是两套，不能互填）',
       },
       {
         key: 'WX_WORK_KF_ENCODING_AES_KEY',
@@ -327,7 +341,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'system',
     label: '企微侧边栏',
     description:
-      '客户联系应用凭据：侧边栏 OAuth 登录 + 客户关系 API；接待成员白名单在「渠道与集成 → 企微应用」页维护',
+      '客户联系应用凭据：侧边栏 OAuth 登录 + 客户关系 API；在职员工即可登录侧边栏（员工管理「下线」即失权），无需另行配置白名单',
     guideLabel: '企业微信管理后台',
     guideUrl: 'https://work.weixin.qq.com',
     fields: [
