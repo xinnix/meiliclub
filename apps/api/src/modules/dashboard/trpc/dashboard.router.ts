@@ -7,7 +7,6 @@ import {
 } from '../../../trpc/trpc';
 import {
   computeOverview,
-  computeTodos,
   endOfToday,
   startOfToday,
 } from '../../agent-runtime/services/overview-agg';
@@ -81,11 +80,10 @@ export const dashboardRouter = router({
     }),
 
   /**
-   * 运营看板（运营视角：AI 接待效率与成本，用于调策略）。
+   * AI 效率看板（原「运营看板」，2026-11-19 受众再校准：管 AI 的人看效率，待办回工作台独占）。
    * - 北极星采纳率：复用 computeCopilotAnalytics（固定 30 日，与工作台/报表同源）
    * - AI 用量成本：复用 computeLlmUsageOverview（含价格核算，与 /llm-usage 同源）
    * - 执行审计：近 24h AgentRun 状态分布 + 最近失败 5 条（error 截断防泄漏超长栈）
-   * - 待办积压：复用 computeTodos（与工作台 getOverview 单源）
    * opsboard:read 持有者可见 LLM 成本（无需 llmusage:read）——设计如此，角色说明写明。
    */
   getOpsBoard: permissionProcedure('opsboard', 'read')
@@ -98,7 +96,7 @@ export const dashboardRouter = router({
       const days = (input?.days ?? 7) as 7 | 14 | 30;
       const since24h = new Date(Date.now() - 24 * 3_600_000);
 
-      const [copilot, llm, runStatusGroups, recentFailed, todos] = await Promise.all([
+      const [copilot, llm, runStatusGroups, recentFailed] = await Promise.all([
         computeCopilotAnalytics(ctx.prisma, 30),
         computeLlmUsageOverview(ctx.prisma, getSettingsService(), days),
         ctx.prisma.agentRun.groupBy({
@@ -112,7 +110,6 @@ export const dashboardRouter = router({
           take: 5,
           select: { id: true, action: true, startedAt: true, error: true },
         }),
-        computeTodos(ctx.prisma),
       ]);
 
       const runStatus = { RUNNING: 0, SUCCEEDED: 0, FAILED: 0 };
@@ -130,7 +127,6 @@ export const dashboardRouter = router({
             error: r.error ? r.error.slice(0, 200) : null,
           })),
         },
-        todos,
       };
     }),
 

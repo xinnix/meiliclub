@@ -13,7 +13,7 @@ import type { PrismaService } from '../../../prisma/prisma.service';
  * - 采纳率（北极星）：强采纳口径，滚动近 30 日
  */
 /**
- * 今日待办积压（口径单源）：工作台 getOverview 与运营看板 getOpsBoard 共用。
+ * 今日待办积压（口径单源）：工作台 getOverview 独占（2026-11-19 运营看板摘除待办，执行视图只留工作台）。
  * 转人工窗口固定近 48h；到期跟进以「任务 triggerAt ≤ 今日结束」计。
  */
 export async function computeTodos(prisma: PrismaService) {
