@@ -329,7 +329,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '小程序客服入口链接',
         type: 'text',
         isSecret: false,
-        help: '微信客服后台生成的客服链接（小程序拉起客服会话用）；留空则用上方默认客服账号 ID 自动拼接',
+        help: '微信客服后台生成的客服链接（小程序拉起客服会话用）；留空则用上方默认客服账号 ID 向企微自动换取客服链接',
         placeholder: 'https://work.weixin.qq.com/kfid/kfXXXXXX',
         optional: true,
       },
