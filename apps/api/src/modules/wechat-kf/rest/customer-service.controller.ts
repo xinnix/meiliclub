@@ -29,14 +29,23 @@ export class CustomerServiceController {
     const entryUrl = this.settings.get('WX_WORK_KF_ENTRY_URL') ?? '';
     if (entryUrl) return entryUrl;
 
+    // 手拼 kfid/{open_kfid} 是无效链接：企微后台接入链接是 kf 形态，与 open_kfid 的 wk 形态
+    // 不同源（2026-11-20 实证：手拼链接客户扫码报「客服账号不存在或系统异常」）——
+    // 须经 kf/add_contact_way 向企微换取权威客服链接
     const openKfid = this.settings.get('WX_WORK_KF_OPEN_KFID') ?? '';
-    if (openKfid) return `https://work.weixin.qq.com/kfid/${openKfid}`;
+    if (openKfid) {
+      const url = await this.kfApiService.getKfContactWayUrl(openKfid).catch(() => '');
+      if (url) return url;
+    }
 
     // 手填配置为空 → 从企微拉取首个客服账号（可信 IP 未配置时降级为空串）
     try {
       const list = await this.kfApiService.getKfAccountList();
       const first = list?.account_list?.[0]?.open_kfid;
-      if (first) return `https://work.weixin.qq.com/kfid/${first}`;
+      if (first) {
+        const url = await this.kfApiService.getKfContactWayUrl(first).catch(() => '');
+        if (url) return url;
+      }
     } catch (err: any) {
       // 记录即可：客服入口降级为前端「客服暂未配置」提示
       this.logger.warn(`客服账号自动拉取失败: ${err.message}`);

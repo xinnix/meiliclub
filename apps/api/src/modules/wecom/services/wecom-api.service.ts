@@ -91,6 +91,22 @@ export class WecomApiService {
   }
 
   /**
+   * 获取客服账号链接（权威客服链接，与企微后台「接入链接」同源）
+   * POST /cgi-bin/kf/add_contact_way
+   * 请求 { open_kfid, scene? }；响应 { url }。url 不可手拼/改参（enc_scene 校验），
+   * 二维码须由该 url 生成——open_kfid（wk 形态）直接拼 kfid URL 是无效链接
+   */
+  async addKfContactWay(accessToken: string, openKfId: string, scene?: string): Promise<string> {
+    const params: Record<string, any> = { open_kfid: openKfId };
+    if (scene) params.scene = scene;
+    const result = await this.post(
+      `${WECOM_API_BASE}/kf/add_contact_way?access_token=${accessToken}`,
+      params,
+    );
+    return result?.url ?? '';
+  }
+
+  /**
    * 获取客服账号的接待人员列表（含实时接待状态）
    * GET /cgi-bin/kf/servicer/list
    * 返回 servicer_list: [{ userid, status }]，status: 0=接待中 1=停止接待
@@ -99,6 +115,31 @@ export class WecomApiService {
   async listKfServicers(accessToken: string, openKfId: string): Promise<any> {
     const url = `${WECOM_API_BASE}/kf/servicer/list?access_token=${accessToken}&open_kfid=${encodeURIComponent(openKfId)}`;
     return this.get(url);
+  }
+
+  /**
+   * 添加接待人员
+   * POST /cgi-bin/kf/servicer/add
+   * 请求 { open_kfid, userid_list(1~100) }；响应 result_list: [{ userid, errcode, errmsg }] 逐人结果。
+   * 前置：应用须配置在「微信客服-可调用接口的应用」，接待人员须在应用可见范围内
+   */
+  async addKfServicers(accessToken: string, openKfId: string, useridList: string[]): Promise<any> {
+    return this.post(`${WECOM_API_BASE}/kf/servicer/add?access_token=${accessToken}`, {
+      open_kfid: openKfId,
+      userid_list: useridList,
+    });
+  }
+
+  /**
+   * 删除接待人员
+   * POST /cgi-bin/kf/servicer/del（契约同 add，响应 result_list 逐人结果）
+   * 托管（通过API管理）的客服账号只能经此接口调整接待人员，企微后台不可改
+   */
+  async delKfServicers(accessToken: string, openKfId: string, useridList: string[]): Promise<any> {
+    return this.post(`${WECOM_API_BASE}/kf/servicer/del?access_token=${accessToken}`, {
+      open_kfid: openKfId,
+      userid_list: useridList,
+    });
   }
 
   /**

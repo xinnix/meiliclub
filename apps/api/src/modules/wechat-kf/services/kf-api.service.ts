@@ -40,6 +40,24 @@ export class WechatKfApiService {
     return result.servicer_list ?? [];
   }
 
+  /** 客服账号的权威客服链接（kf/add_contact_way）；小程序入口与扫码二维码用它，勿手拼 kfid URL */
+  async getKfContactWayUrl(openKfId: string, scene?: string): Promise<string> {
+    const accessToken = await this.getAccessToken();
+    return this.wecomApiService.addKfContactWay(accessToken, openKfId, scene);
+  }
+
+  /** 添加接待人员（响应 result_list 逐人成败） */
+  async addKfServicerList(openKfId: string, useridList: string[]): Promise<any> {
+    const accessToken = await this.getAccessToken();
+    return this.wecomApiService.addKfServicers(accessToken, openKfId, useridList);
+  }
+
+  /** 删除接待人员（响应 result_list 逐人成败） */
+  async delKfServicerList(openKfId: string, useridList: string[]): Promise<any> {
+    const accessToken = await this.getAccessToken();
+    return this.wecomApiService.delKfServicers(accessToken, openKfId, useridList);
+  }
+
   /** 名片指向 / 人工接待的企微成员 userid（WX_WORK_CONTACT_CARD_USERID，未配置时为空，调用侧跳过名片推送） */
   get humanServicerUserid(): string {
     return this.settings.get('WX_WORK_CONTACT_CARD_USERID') ?? '';

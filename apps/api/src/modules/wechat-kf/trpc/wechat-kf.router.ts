@@ -546,6 +546,33 @@ const messageRouter = createCrudRouterWithCustom(
 // ============================================
 // Account 子路由 — 客服账号
 // ============================================
+/**
+ * 接待人员变更（add/del 共用壳）：顶层 errcode 由企微 post helper 统一抛错；
+ * result_list 逐人结果归一为 { ok, failed } 供管理端区分全量成功/部分失败展示
+ */
+const mutateServicers = (action: 'add' | 'del') =>
+  permissionProcedure('kf', 'write')
+    .input(
+      z.object({
+        openKfid: z.string().min(1),
+        userids: z.array(z.string().min(1)).min(1).max(100),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const kfApi = getWechatKfApiService();
+      const result =
+        action === 'add'
+          ? await kfApi.addKfServicerList(input.openKfid, input.userids)
+          : await kfApi.delKfServicerList(input.openKfid, input.userids);
+      const resultList: Array<{ userid?: string; errcode?: number; errmsg?: string }> =
+        result?.result_list ?? [];
+      const failed = resultList.filter((r) => (r.errcode ?? 0) !== 0);
+      return {
+        ok: failed.length === 0,
+        failed: failed.map((r) => ({ userid: r.userid ?? '', errmsg: r.errmsg ?? '未知错误' })),
+      };
+    });
+
 const accountRouter = {
   getKfAccounts: permissionProcedure('kf', 'read')
     .input(
@@ -557,6 +584,76 @@ const accountRouter = {
     .query(async ({ input }) => {
       return await getWechatKfApiService().getKfAccountList(input.offset, input.limit);
     }),
+  /**
+   * 客服账号总览：企微账号列表 + 本地在用推断 + 各账号接待人员（映射员工表显示名）。
+   * 在用口径：有同步游标（接过回调）∪ 有会话记录 ∪ 平台参数默认客服账号。
+   * 单账号接待列表拉取失败只降级该账号（servicers 置空），不影响整体。
+   */
+  getKfAccountOverview: permissionProcedure('kf', 'read').query(async ({ ctx }) => {
+    const kfApi = getWechatKfApiService();
+    const result = await kfApi.getKfAccountList(0, 100);
+    const accounts: Array<{ open_kfid: string; name: string; avatar?: string }> =
+      result?.account_list ?? [];
+
+    const [cursorKfids, sessionKfids] = await Promise.all([
+      ctx.prisma.kfSyncCursor.findMany({ select: { openKfId: true } }),
+      ctx.prisma.conversationSession.findMany({
+        where: { openKfId: { not: null } },
+        distinct: ['openKfId'],
+        select: { openKfId: true },
+      }),
+    ]);
+    const defaultKfid = getSettingsService().get('WX_WORK_KF_OPEN_KFID') ?? '';
+    const inUseKfids = new Set<string>([
+      ...cursorKfids.map((r) => r.openKfId),
+      ...sessionKfids.map((s) => s.openKfId as string),
+      ...(defaultKfid ? [defaultKfid] : []),
+    ]);
+
+    const servicerLists = await Promise.all(
+      accounts.map((a) =>
+        kfApi
+          .getKfServicerList(a.open_kfid)
+          .then((list) => [a.open_kfid, list] as const)
+          .catch(() => [a.open_kfid, [] as Array<{ userid: string; status: number }>] as const),
+      ),
+    );
+    const allUserids = [...new Set(servicerLists.flatMap(([, list]) => list.map((s) => s.userid)))];
+    const employees = allUserids.length
+      ? await ctx.prisma.employee.findMany({
+          where: { wecomUserid: { in: allUserids } },
+          select: { name: true, wecomUserid: true },
+        })
+      : [];
+    const nameByUserid = new Map(employees.map((e) => [e.wecomUserid, e.name]));
+
+    return {
+      account_list: accounts.map((a) => {
+        const servicers = servicerLists.find(([kfid]) => kfid === a.open_kfid)?.[1] ?? [];
+        return {
+          ...a,
+          inUse: inUseKfids.has(a.open_kfid),
+          servicers: servicers.map((s) => ({
+            userid: s.userid,
+            status: s.status,
+            name: nameByUserid.get(s.userid) ?? s.userid,
+          })),
+        };
+      }),
+    };
+  }),
+  addServicers: mutateServicers('add'),
+  removeServicers: mutateServicers('del'),
+  /**
+   * 客服账号链接（kf/add_contact_way 返回的权威链接）：扫码二维码/外部分享用。
+   * 不能由 open_kfid 手拼——企微后台接入链接是 kf 形态，与 open_kfid 的 wk 形态不同源
+   * （2026-11-20 实证：手拼链接客户扫码报「客服账号不存在或系统异常」）
+   */
+  getContactWay: permissionProcedure('kf', 'read')
+    .input(z.object({ openKfid: z.string().min(1), scene: z.string().max(32).optional() }))
+    .query(async ({ input }) => ({
+      url: await getWechatKfApiService().getKfContactWayUrl(input.openKfid, input.scene),
+    })),
 };
 
 // ============================================
