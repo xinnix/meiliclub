@@ -43,7 +43,7 @@
 
   ```bash
   docker exec postgres createdb -U xinnix meiliclub
-  pnpm --filter @wesale/database prisma generate
+  pnpm --filter @wesale/database exec prisma generate
   pnpm --filter @wesale/database exec prisma migrate deploy
   ```
 
