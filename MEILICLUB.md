@@ -44,6 +44,8 @@
   ```bash
   docker exec postgres createdb -U xinnix meiliclub
   pnpm --filter @wesale/database exec prisma generate
+  # prisma.config.ts 的 dotenv 从 CWD（infra/database）找 .env，找不到根 .env——先手动加载
+  set -a && source ../../.env && set +a
   pnpm --filter @wesale/database exec prisma migrate deploy
   ```
 
