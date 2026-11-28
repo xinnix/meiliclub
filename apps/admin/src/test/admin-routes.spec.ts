@@ -32,7 +32,6 @@ const EXPLICIT_ROUTES = [
   'admins/:id',
   'roles/:id',
   'settings',
-  'landing-stats',
   'copilot-analytics',
   'agent-tools',
 ];

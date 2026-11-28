@@ -1,6 +1,6 @@
 # 如故 Remo（repo: weSale）转型计划与进度
 
-> 最后更新：2026-11-19。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存 + landing 获客线），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
+> 最后更新：2026-11-28。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
 
 ## 一、产品定位（转型后）
 
@@ -28,7 +28,7 @@ Phase 1    小程序商城 + 支付闭环 + 商家化基础                     
 Phase 2    企微侧边栏 AI Copilot（壳→AI生成→知识库RAG→动态卡片）     ✅ 全部完成（09-23：M1/M2/M3/M4 落地，F2 转人工已落地）
 Phase 2.5  积分会员终端 + 生命周期任务引擎                            🔨 M5 积分商城已提前落地（09-21）；M6 任务引擎已落地（09-24）；余核销/微额支付 + 缺口包
 Phase 3    社群运营 + 会话存档评估（企微好友私聊上下文）              未开始（后移；漏斗起点 LandingPageView 已埋）
-营销获客   landing 官网（如故 Remo）+ 转化埋点                        🔨 2026-09-21 启动（计划外新增轨道，见下文）
+营销获客   landing 官网（如故 Remo）+ 转化埋点                        ⛔ 2026-11-28 全线下线（站点/埋点/统计页/CI 镜像，见下文决策记录）
 ```
 
 > **命名消歧**：本文件的 M1-M6 为 **Phase 里程碑**（均已落地/在册）；`vision.md` §20 的 M0-M3 为**愿景里程碑**（M0 对齐 / M1 MVP / M2 服务 / M3 规模化），两者不同体系。愿景里程碑的「M1 MVP」大体对应本文件 Phase 1+2（已落）+ Phase 2.5 的缺口任务（下表）。
@@ -711,6 +711,8 @@ admin 信息架构调整，零 schema 变更、零 DB 迁移、页面路由与�
 8. 小程序 `pages.json` 无死页面；`pnpm type-check`、`/build-all` 通过
 
 ---
+
+- **2026-11-28 landing 获客线全线下线（用户发起：「meiliclub 已经不需要 landing 了，直接删除，并把 CI 相关内容取消掉」）**：站点（`apps/landing/`，Next.js 官网 + 公众号短文 SSOT）+ 转化埋点（`modules/landing-track/`：track 上报 + landingStats tRPC + REST controller）+ admin `/landing-stats` 统计页（本来就非菜单、URL 直连）+ `landingstats:read` 权限（GRANT_GROUPS/seed 摘除；`NON_NAV_PAGE_PERMISSIONS` 置空；迁移表 `'menu:landingstats': []` 按 landinglead 先例映射为空）+ 构建/部署配套（`Dockerfile.landing`、两份 compose 的 landing 服务、`.env*` 的 Landing 段与 `LANDING_PORT`、package.json `dev:landing`/`build:landing`）+ **CI 取消**（`.github/workflows/` 整目录删除：ci.yml 与 deploy.yml.backup-20260414）。**保留**：`LandingPageView` 表不 drop（无破坏性迁移，DB 存量行成僵尸权限告警无害，Event 流设计注记仍引用其为先例）；历史文章 SSOT 与台账记录随 git 历史可回溯。**验证**：全仓 grep 零残留（docs 历史记录除外）+ api 1157/1157 + shared 101/101 + admin 11/11 绿 + type-check 全过。
 
 - **2026-11-03 偏好题目管理端可配置（用户发起：「小程序的偏好与授权是写死到前端的，要转移到管理端可编辑，匹配不同行业」；两连拍板：四题池可配（favorites/taboo/budgetYuan/cycleDays key 锁定,文案/选项/档位/摘要标签/启停/顺序可配,答案 schema 与 LLM 注入零 schema 变更）+ 独立配置页（非平台参数 textarea））**：**shared 契约**——`PreferenceQuestionsDocSchema`（题 def：key/enabled/title≤50/subtitle≤100/summaryLabel≤10/options≤20/maxSelect/tiers≤10档{label,value|null}，superRefine 题型字段互斥+档位值范围对齐用户答案校验 budgetYuan 0-100万/cycleDays 1-365，key 去重≤4题）+ `DEFAULT_PREFERENCE_QUESTIONS`（出厂美妆题集,代码内权威,恢复默认来源）+ `resolvePreferenceQuestions`（DB 空/坏→出厂默认全启用；合法缺题→补默认 enabled=false 追加末尾；保配置序）+ admin-nav `/preference-questions`（setting:rules:read,ops section）；**api**——`PreferenceQuestionsService`（getEnabledQuestions 同步走 SettingsService 内存缓存/getDoc 回显/saveDoc=zod parse→systemSetting.upsert(key=MINIAPP_PREFERENCE_QUESTIONS,group='rules')→settings.reload() 热生效,不走 setMany 因 catalog 白名单过滤）+ 公开端点 `GET /api/service-desk/preference-questions`（无 guard 白名单字段下发,先例 customer-service/entry）+ tRPC `preferenceQuestions.get/save`（setting:rules 权限,trpc.ts 全局 getter 惯例接线 main.ts）+ **renderPreferences 配置化**（按启用题渲染 `- ${summaryLabel}：…`,key→单位映射留代码;DEFAULT 下输出逐字一致——cycleDays.summaryLabel 因此改「使用/回购周期」,整段 toBe 断言固化）+ resolveCycleDays（cycleDays 题禁用时跳过自填值走 SERVICE_REPURCHASE_WINDOW_DAYS 兜底）；**admin**——`/preference-questions` 受控 state 编辑器（题目卡：启停/上下移/标题副标题摘要标签/多选选项 Tag 增删+上限/单选档位行编辑+「不收集数值」null 档,保存前 shared 同一 zod safeParse 错误定位到题,恢复默认=填表不落库）；**miniapp**——引导页/档案页/设置页三页动态渲染（拉公开端点,失败回落 DEFAULT；编辑态回填兼容:多选历史自定义词追加临时选项、单选旧档位值动态追加临时档默认选中；buildPreferences **合并未启用题历史值**——管理员禁题不清用户数据）+ questions.ts 重构（DEFAULT 改从 @wesale/shared 运行时 import——miniapp 首次 import shared 运行时值,vite 实证可行）。**坑×3**：① React 19 + antd v5 静态 `Modal.confirm`/`message` 静默失效（遗留 ReactDOM.render,console 只报 compatible 警告无异常）——改 `AntApp.useApp()` 的 modal/messageApi（App.tsx 已有先例）后恢复；② React 受控组件同帧多次 setState 互相覆盖（evaluate 批量删 Tag 只留最后一次）——逐帧单操作；③ api dev watch 对新建文件不敏感致 404 假象——重启进程即愈。**验证**：api 裸 tsc 零错+全量 **1028/1028 绿**（+preference-questions 7 例：兜底三态/缺题补禁用/落库 reload/脏 doc 拒写/renderPreferences DEFAULT 逐字断言）+ shared 94 + admin tsc/eslint 双绿 + miniapp vue-tsc 绿；**浏览器 E2E 全链路**：admin 改禁忌题→餐饮口径（忌口/香菜味精生冷）保存→公开端点即时下发→H5 引导页渲染新题→提交偏好→preferences 落库+onboardedAt→档案页「忌口：香菜」摘要行→禁用 cycleDays 后端点不返回/引导页不渲染/**编辑提交历史值保留**（cycleDays:30 完整保留）→恢复默认→保存回出厂题集。**遗留**：真机小程序验证（H5 已证,mp-weixin 打包同一 vite 链路风险低）；行业包导入不预置题目配置（未来 importIndustryPack 可扩展第四件 preference_questions.json）。相关：[[admin-lint-no-any-policy]] [[agent-pipeline-config]]
 

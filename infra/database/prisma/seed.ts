@@ -25,7 +25,7 @@ async function main() {
   //
   // 只清「没有角色在用」的僵尸权限；仍在用的（如 menu:kf 尚待迁移脚本处理）
   // 由 scripts/rbac-migrate-nav.ts 迁移完再删，避免这一步把线上角色权限清空。
-  const ZOMBIE_RESOURCE_LIST = ['agent', 'landinglead', 'wecom', 'user'];
+  const ZOMBIE_RESOURCE_LIST = ['agent', 'landinglead', 'landingstats', 'wecom', 'user'];
   const zombiePermissions = await prisma.permission.findMany({
     where: {
       OR: [
@@ -572,12 +572,6 @@ async function main() {
       where: { resource_action: { resource: 'copilot', action: 'read' } },
       update: {},
       create: { resource: 'copilot', action: 'read', description: '查看 Copilot 报表' },
-    }),
-    // 落地页统计（菜单已摘除，保留 URL 与权限供内部排查）
-    prisma.permission.upsert({
-      where: { resource_action: { resource: 'landingstats', action: 'read' } },
-      update: {},
-      create: { resource: 'landingstats', action: 'read', description: '查看落地页统计' },
     }),
     // 增长物料（带参小程序码生成）
     prisma.permission.upsert({

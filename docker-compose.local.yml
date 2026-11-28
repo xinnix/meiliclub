@@ -31,18 +31,3 @@ services:
     depends_on:
       - api
     restart: unless-stopped
-
-  landing:
-    build:
-      context: .
-      dockerfile: ./Dockerfile.landing
-    image: ${PROJECT_NAME:-wesale}-landing:v1-local
-    container_name: ${PROJECT_NAME:-wesale}-landing-local
-    ports:
-      - '3001:3001'
-    env_file:
-      - .env.prod
-    environment:
-      NEXT_PUBLIC_KF_URL: ${NEXT_PUBLIC_KF_URL:-}
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3000}
-    restart: unless-stopped

@@ -682,11 +682,6 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         actions: [{ action: 'read', label: '查看' }],
       },
       {
-        resource: 'landingstats',
-        label: '落地页统计（非菜单页，仅供内部排查时直连 URL）',
-        actions: [{ action: 'read', label: '查看' }],
-      },
-      {
         resource: 'admin',
         label: '管理员',
         actions: [
@@ -711,7 +706,7 @@ export const GRANT_PERMISSIONS: string[] = GRANT_GROUPS.flatMap((group) =>
  * 刻意不进入菜单的页面权限（有页面、有权限，但 ADMIN_NAV 不列）。
  * 供 spec 的「孤立 read 权限」检查豁免，避免每次都要改断言。
  */
-export const NON_NAV_PAGE_PERMISSIONS: string[] = ['landingstats:read'];
+export const NON_NAV_PAGE_PERMISSIONS: string[] = [];
 
 /** permission 字符串 → 中文说明（供旧数据/兜底展示） */
 export const GRANT_PERMISSION_LABELS: Record<string, string> = Object.fromEntries(
@@ -779,7 +774,7 @@ export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
   'menu:livecode': ['livecode:read'],
   'menu:material': ['material:read'],
   'menu:moment': ['moment:read'],
-  'menu:landingstats': ['landingstats:read'],
+  'menu:landingstats': [],
   'menu:llmconfig': ['llmconfig:read'],
   'menu:agentprofile': ['agentprofile:read'],
   'menu:agenttrigger': ['agenttrigger:read'],

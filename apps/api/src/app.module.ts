@@ -17,7 +17,6 @@ import { WechatModule } from './modules/wechat/wechat.module';
 import { PaymentModule } from './modules/payment/module';
 import { WecomModule } from './modules/wecom/module';
 import { WechatKfModule } from './modules/wechat-kf/module';
-import { LandingTrackModule } from './modules/landing-track/module';
 import { SystemModule } from './modules/system/module';
 import { KnowledgeModule } from './modules/knowledge/module';
 import { CouponModule } from './modules/coupon/module';
@@ -91,7 +90,6 @@ import { EventModule } from './modules/event/module';
     PaymentModule,
     WecomModule,
     WechatKfModule,
-    LandingTrackModule,
     SystemModule,
     KnowledgeModule,
     AgentProfileModule,

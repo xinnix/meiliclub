@@ -18,9 +18,8 @@
 #
 # ── 端口约定：一个数字在全系统只属于一个服务 ──────────────
 #   api     容器内 3000（NestJS 原生）  宿主机 ${API_PORT:-3000}
-#   landing 容器内 3001（Next standalone）宿主机 ${LANDING_PORT:-3001}
 #   admin   容器内 80（nginx 原生）      宿主机 ${ADMIN_PORT:-8081}
-#   本地开发同构：api 3000 / landing 3001（next dev -p 3001）/ admin 5173（Vite dev）/ sidebar 5180（Vite dev）
+#   本地开发同构：api 3000 / admin 5173（Vite dev）/ sidebar 5180（Vite dev）
 
 services:
   api:
@@ -65,28 +64,6 @@ services:
       - TZ=Asia/Shanghai
     ports:
       - '${ADMIN_PORT:-8081}:80'
-    depends_on:
-      - api
-    networks:
-      - app-network
-    logging:
-      driver: 'json-file'
-      options:
-        max-size: '10m'
-        max-file: '3'
-
-  landing:
-    image: ghcr.io/xinnix/wesale-landing:${TAG:-latest}
-    container_name: ${PROJECT_NAME:-wesale}-landing-prod
-    env_file:
-      - .env.prod
-    environment:
-      # env_file 中全局 PORT=3000 是给 API 用的；standalone server.js 读 PORT，
-      # 显式覆盖为 3001（Next 原生端口，与容器内映射目标一致）
-      - TZ=Asia/Shanghai
-      - PORT=3001
-    ports:
-      - '${LANDING_PORT:-3001}:3001'
     depends_on:
       - api
     networks:

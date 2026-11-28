@@ -36,7 +36,6 @@ import { CustomerListPage } from './modules/customer';
 import { SegmentListPage } from './modules/segment';
 import { CampaignListPage } from './modules/campaign';
 import { MarketingStrategyListPage, MarketingRunListPage } from './modules/marketing';
-import { LandingStatsPage } from './modules/landing-stats';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
 import { AgentRunListPage } from './modules/agent-trigger/pages/AgentRunListPage';
@@ -300,19 +299,9 @@ function AppContent() {
 
             {/*
               非菜单路由：
-              - /landing-stats 是如故 Remo 自身的获客数据（非商家经营数据），已从菜单摘除，
-                保留 URL 供内部排查；权限沿用 landingstats:read。
               - /copilot-analytics、/agent-tools 已分别并入 /copilot、/agent-profiles，
                 保留重定向兼容历史书签。
             */}
-            <Route
-              path="landing-stats"
-              element={
-                <RequirePermission page={{ permission: 'landingstats:read' }}>
-                  <LandingStatsPage />
-                </RequirePermission>
-              }
-            />
             <Route path="copilot-analytics" element={<Navigate to="/copilot" replace />} />
             <Route path="agent-tools" element={<Navigate to="/agent-profiles" replace />} />
             {/* 客服设置独立页已撤销（2026-11-19 kf 域回归平台参数·微信生态 Tab），兼容历史书签 */}

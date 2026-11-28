@@ -1,7 +1,6 @@
 /**
  * 品牌标：圆角方容器 + 蓝色对角渐变 + 白色轨道环与点。
  * 「环 = 长期记忆的循环，点 = 环上的用户」——系统始终围绕用户运转。
- * 与 landing `apps/landing/src/components/LogoMark.tsx` 同源（admin 未启用 Tailwind，故用 size prop 定尺寸）。
  */
 export function LogoMark({ size = 36 }: { size?: number }) {
   return (
