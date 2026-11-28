@@ -1,0 +1,4 @@
+# 服务器上生成的运行时数据，不入库
+data/
+
+# .env、uploads/、*.pem 由仓库根的 .gitignore 覆盖，这里不重复

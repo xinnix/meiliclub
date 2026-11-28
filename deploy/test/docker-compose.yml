@@ -1,0 +1,71 @@
+# 美丽俱乐部（meiliclub）线上测试实例
+#
+# 与 luolifen staging 同一台测试机。数据库和缓存都不单起：PostgreSQL 用 1Panel
+# 共享实例里的专用库，Redis 用 1Panel 共享实例里的独立 DB 号（2026-11-28 拍板）。
+# 镜像来自 CI（main 分支 → latest 标签），端口只绑 127.0.0.1，由 1Panel 站点反向代理进来。
+# 步骤见同目录 README.md。
+#
+# ── 测试机端口分配（全表见同目录 README.md，与 luolifen-mono/deploy/staging 各留一份）──
+#   本 compose：3030 → api:3000，3031 → admin:80
+#   共享实例：1Panel-postgresql-P7ye（专用库）、1Panel-redis-LXMb（独立 DB 号），
+#   都在 1panel-network，容器名以 docker network inspect 1panel-network 为准
+#   已占用勿动：3000 / 3001 / 3005 / 8081（如故与 loom 在跑），8011 / 8082（luolifen
+#   staging），5432 / 6379（1Panel PostgreSQL / Redis，在跑）
+
+name: meiliclub-test
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+services:
+  api:
+    # CI 推送的 API 镜像（main → latest）。entrypoint 自动执行 prisma migrate deploy。
+    image: ${API_IMAGE:-ghcr.io/xinnix/meiliclub-api}:${API_TAG:-latest}
+    container_name: meiliclub-test-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # 显式声明，优先于 env_file 中的同名变量（NestJS main.ts 读取 PORT）
+      - PORT=3000
+      - NODE_ENV=production
+      - TZ=Asia/Shanghai
+    ports:
+      - '127.0.0.1:${API_PORT:-3030}:3000'
+    volumes:
+      # 本地存储上传目录
+      - ./uploads:/app/uploads
+      # 微信支付证书（测试期可为空目录；联调 JSAPI 支付时放入并配 WX_PAY_* 路径）
+      - ./certs:/app/certs:ro
+    networks:
+      # admin 的 nginx 按 http://api:3000 找到本服务
+      - app-network
+      # 连 1Panel 的 PostgreSQL / Redis 共享实例（主机名都是它们的容器名）
+      - 1panel-network
+    mem_limit: 1g
+    logging: *logging
+
+  admin:
+    # CI 推送的后台镜像（main → latest）。镜像内的 nginx 已把 /trpc、/api/、
+    # /images/、/avatars/ 转给 api:3000——本 compose 的服务名必须叫 api。
+    image: ${ADMIN_IMAGE:-ghcr.io/xinnix/meiliclub-admin}:${ADMIN_TAG:-latest}
+    container_name: meiliclub-test-admin
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '127.0.0.1:${ADMIN_PORT:-3031}:80'
+    networks:
+      - app-network
+    mem_limit: 256m
+    logging: *logging
+
+networks:
+  app-network:
+    driver: bridge
+  1panel-network:
+    # 1Panel 的共享容器网络；以服务器 `docker network ls` 的实际名称为准
+    external: true
