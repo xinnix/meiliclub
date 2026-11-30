@@ -1,0 +1,414 @@
+<script setup lang="ts">
+import type { ClaimOutcome, VerifyResult } from '@/api/itemcode'
+/**
+ * 验真 + 领取页（A-P1，定制方案 §7.4 第 3/4 条）。
+ * 验真匿名可看（正品信息、批次、检测报告、可领积分、不可领原因）；
+ * 领取走 D14 门槛（登录 + 已授权手机号）。核销响应 PENDING 时轮询
+ * claimOutcome（「稍后到账」），FAILED 时展示中台冲突原因。
+ */
+import { onLoad, onShow } from '@dcloudio/uni-app'
+import { ref } from 'vue'
+import { CLAIM_FAIL_TEXT, itemcodeApi } from '@/api/itemcode'
+import AppNavBar from '@/components/AppNavBar.vue'
+
+definePage({
+  style: {
+    navigationStyle: 'custom',
+    backgroundColor: '#FBF7F4',
+  },
+})
+
+const PENDING_POLL_INTERVAL_MS = 3000
+const PENDING_POLL_MAX = 20
+
+const code = ref('')
+const loading = ref(true)
+const loadError = ref('')
+const result = ref<VerifyResult | null>(null)
+
+type ClaimPhase = 'idle' | 'claiming' | 'posted' | 'pending' | 'failed'
+const claimPhase = ref<ClaimPhase>('idle')
+const claimedPoints = ref(0)
+const claimFailReason = ref('')
+const claimRequestId = ref('')
+let pollTimer: ReturnType<typeof setTimeout> | null = null
+let pollCount = 0
+
+const isLoggedIn = () => !!uni.getStorageSync('token')
+function hasPhone() {
+  const stored = uni.getStorageSync('userInfo') as { phone?: string } | string
+  return !!(stored && typeof stored === 'object' && stored.phone)
+}
+
+async function loadVerify(codeSegment: string) {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const res = await itemcodeApi.verify(codeSegment)
+    result.value = res.data
+  } catch (error: any) {
+    loadError.value = error?.message || '验真失败，请稍后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+onShow(() => {
+  // 冷启动恢复：从启动直接进入本页且 onLoad 未拿到参数时，用 storage 的码段
+  const pending = uni.getStorageSync('scan_pending_code') as string | ''
+  if (!code.value && pending) {
+    code.value = pending
+    void loadVerify(pending)
+    return
+  }
+  // 登录/绑手机回来后恢复领取（onClaimTap 跳登录前置了 resume 标志）
+  const resume = uni.getStorageSync('scan_pending_resume')
+  if (resume && code.value && isLoggedIn() && hasPhone() && result.value?.canClaim) {
+    uni.removeStorageSync('scan_pending_resume')
+    void doClaim()
+  }
+})
+
+onLoad((options) => {
+  const fromQuery = (options as Record<string, string> | undefined)?.code
+  const pending = uni.getStorageSync('scan_pending_code') as string | ''
+  code.value = fromQuery ? decodeURIComponent(fromQuery) : pending || ''
+  if (!code.value) {
+    loadError.value = '缺少产品码参数'
+    loading.value = false
+    return
+  }
+  uni.setStorageSync('scan_pending_code', code.value)
+  void loadVerify(code.value)
+})
+
+/** 领取门槛：未登录 → 登录（回来 onShow 恢复）；无手机号 → 登录页绑手机 */
+function onClaimTap() {
+  if (claimPhase.value === 'claiming' || claimPhase.value === 'pending') return
+  if (!isLoggedIn() || !hasPhone()) {
+    uni.setStorageSync('scan_pending_resume', '1')
+    uni.navigateTo({ url: '/pages/login' })
+    return
+  }
+  void doClaim()
+}
+
+async function doClaim() {
+  claimPhase.value = 'claiming'
+  claimFailReason.value = ''
+  try {
+    const res = await itemcodeApi.claim(code.value)
+    applyOutcome(res.data)
+  } catch (error: any) {
+    claimPhase.value = 'failed'
+    claimFailReason.value = error?.message || '领取失败，请稍后重试'
+  }
+}
+
+function applyOutcome(outcome: ClaimOutcome) {
+  claimRequestId.value = outcome.claimRequestId || ''
+  if (outcome.status === 'POSTED') {
+    claimedPoints.value = outcome.points ?? 0
+    claimPhase.value = 'posted'
+    uni.setStorageSync('scan_pending_code', '') // 终态，清 pending 防重复恢复
+  } else if (outcome.status === 'PENDING') {
+    claimPhase.value = 'pending'
+    pollCount = 0
+    schedulePoll()
+  } else {
+    claimPhase.value = 'failed'
+    claimFailReason.value = CLAIM_FAIL_TEXT[outcome.reason || ''] || outcome.reason || '领取失败'
+    uni.setStorageSync('scan_pending_code', '')
+  }
+}
+
+function schedulePoll() {
+  if (pollTimer) clearTimeout(pollTimer)
+  pollTimer = setTimeout(async () => {
+    pollCount++
+    if (pollCount > PENDING_POLL_MAX) {
+      // 轮询超时：停留在「处理中」文案，由补发任务兜底，用户稍后可在积分明细里看到
+      return
+    }
+    if (!claimRequestId.value) return
+    try {
+      const res = await itemcodeApi.claimOutcome(claimRequestId.value)
+      if (res.data.status !== 'PENDING') {
+        applyOutcome(res.data)
+        return
+      }
+    } catch {
+      // 轮询失败不中断，继续下一轮
+    }
+    schedulePoll()
+  }, PENDING_POLL_INTERVAL_MS)
+}
+
+function previewReports() {
+  const urls = result.value?.inspectionReports ?? []
+  if (urls.length > 0) {
+    uni.previewImage({ urls })
+  }
+}
+
+function goPoints() {
+  uni.navigateTo({ url: '/pages/points/index' })
+}
+
+function failText(raw: string) {
+  return CLAIM_FAIL_TEXT[raw] || raw
+}
+</script>
+
+<template>
+  <view class="page-root">
+    <AppNavBar title="扫码验真" />
+
+    <!-- 加载中 -->
+    <view v-if="loading" class="center-wrap">
+      <text class="muted-text">正在验真…</text>
+    </view>
+
+    <!-- 验真失败 -->
+    <view v-else-if="loadError" class="hint-card">
+      <text class="hint-title">验真失败</text>
+      <text class="hint-text">{{ loadError }}</text>
+    </view>
+
+    <!-- 验真结果 -->
+    <view v-else-if="result" class="result-wrap">
+      <view class="verify-card">
+        <view class="verify-head">
+          <text class="verify-ok">✓ 正品保障</text>
+          <text class="verify-time">{{ result.verifyTime }}</text>
+        </view>
+        <text class="product-name">{{ result.productName || '罗丽芬产品' }}</text>
+        <view class="meta-list">
+          <view v-if="result.batchNo" class="meta-row">
+            <text class="meta-label">批次</text>
+            <text class="meta-value">{{ result.batchNo }}</text>
+          </view>
+          <view v-if="result.currentDealerName" class="meta-row">
+            <text class="meta-label">所在渠道</text>
+            <text class="meta-value">{{ result.currentDealerName }}</text>
+          </view>
+          <view class="meta-row">
+            <text class="meta-label">可领积分</text>
+            <text class="meta-value highlight">{{ result.buyPoint }}</text>
+          </view>
+        </view>
+        <view v-if="result.inspectionReports.length > 0" class="report-row" @tap="previewReports">
+          <text class="report-text"
+            >📎 查看批次检测报告（{{ result.inspectionReports.length }} 份）</text
+          >
+        </view>
+      </view>
+
+      <!-- 不可领取 -->
+      <view v-if="!result.canClaim" class="hint-card">
+        <text class="hint-title">暂不可领取</text>
+        <text class="hint-text">{{ result.claimBlockReason || '该码当前状态不支持领取' }}</text>
+      </view>
+
+      <!-- 领取交互 -->
+      <template v-else>
+        <!-- 成功 -->
+        <view v-if="claimPhase === 'posted'" class="hint-card posted-card">
+          <text class="posted-points">+{{ claimedPoints }}</text>
+          <text class="posted-label">积分已到账</text>
+          <view class="primary-btn" @tap="goPoints">
+            <text class="primary-btn-text">查看我的积分</text>
+          </view>
+        </view>
+
+        <!-- 处理中（PENDING / 轮询中） -->
+        <view v-else-if="claimPhase === 'pending' || claimPhase === 'claiming'" class="hint-card">
+          <text class="hint-title">{{
+            claimPhase === 'claiming' ? '正在领取…' : '积分到账处理中'
+          }}</text>
+          <text class="hint-text">{{
+            claimPhase === 'claiming' ? '请稍候' : '核销已确认，积分正在入账，稍后自动到账'
+          }}</text>
+        </view>
+
+        <!-- 失败 -->
+        <view v-else-if="claimPhase === 'failed'" class="hint-card">
+          <text class="hint-title">领取失败</text>
+          <text class="hint-text">{{ failText(claimFailReason) }}</text>
+          <view class="primary-btn" @tap="onClaimTap">
+            <text class="primary-btn-text">重新领取</text>
+          </view>
+        </view>
+
+        <!-- 待领取 -->
+        <view v-else class="claim-cta">
+          <text class="cta-hint">{{
+            isLoggedIn() ? (hasPhone() ? '' : '绑定手机号后即可领取') : '登录并绑定手机号后即可领取'
+          }}</text>
+          <view class="primary-btn" @tap="onClaimTap">
+            <text class="primary-btn-text">立即领取 {{ result.buyPoint }} 积分</text>
+          </view>
+        </view>
+      </template>
+    </view>
+  </view>
+</template>
+
+<style lang="scss" scoped>
+.page-root {
+  min-height: 100vh;
+  background: #fbf7f4;
+  padding-bottom: 60rpx;
+}
+
+.center-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 200rpx 0;
+}
+
+.muted-text {
+  color: #8a7a6e;
+  font-size: 28rpx;
+}
+
+.result-wrap {
+  padding: 24rpx 32rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.verify-card {
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 40rpx;
+}
+
+.verify-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24rpx;
+}
+
+.verify-ok {
+  color: #3d8b62;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.verify-time {
+  color: #b5a99e;
+  font-size: 24rpx;
+}
+
+.product-name {
+  font-size: 38rpx;
+  font-weight: 600;
+  color: #3d2e23;
+  margin-bottom: 28rpx;
+}
+
+.meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.meta-label {
+  color: #8a7a6e;
+  font-size: 28rpx;
+}
+
+.meta-value {
+  color: #3d2e23;
+  font-size: 28rpx;
+}
+
+.meta-value.highlight {
+  color: #b8865f;
+  font-weight: 600;
+}
+
+.report-row {
+  margin-top: 28rpx;
+  padding-top: 24rpx;
+  border-top: 1rpx solid #f0e8e0;
+}
+
+.report-text {
+  color: #4a7db5;
+  font-size: 26rpx;
+}
+
+.hint-card {
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 40rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.hint-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #3d2e23;
+}
+
+.hint-text {
+  font-size: 28rpx;
+  color: #8a7a6e;
+  line-height: 1.6;
+}
+
+.posted-card {
+  align-items: center;
+  padding: 56rpx 40rpx;
+}
+
+.posted-points {
+  font-size: 88rpx;
+  font-weight: 700;
+  color: #b8865f;
+}
+
+.posted-label {
+  font-size: 28rpx;
+  color: #8a7a6e;
+}
+
+.claim-cta {
+  padding: 16rpx 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.cta-hint {
+  font-size: 26rpx;
+  color: #b5a99e;
+  text-align: center;
+}
+
+.primary-btn {
+  height: 92rpx;
+  border-radius: 46rpx;
+  background: #b8865f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.primary-btn-text {
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+</style>

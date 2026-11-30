@@ -26,6 +26,8 @@ type _LocationUrl =
   "/pages/product/detail" |
   "/pages/profile/edit" |
   "/pages/profile/index" |
+  "/pages/scan/index" |
+  "/pages/scan/verify" |
   "/pages/service/index" |
   "/pages/service-feed/index" |
   "/pages/service-profile/index" |

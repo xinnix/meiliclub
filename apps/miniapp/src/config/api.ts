@@ -78,6 +78,12 @@ export const API_ENDPOINTS = {
   pointsRedeem: '/points/redeem',
   pointsRedeemOrders: '/points/redeem-orders',
 
+  // 一物一码扫码旅程（品牌路由/验真/领取）
+  itemcodeRoute: '/itemcode/code/route',
+  itemcodeVerify: '/itemcode/code/verify',
+  itemcodeClaim: '/itemcode/code/claim',
+  itemcodeClaimOutcome: '/itemcode/code/claim/outcome',
+
   // 公域订单（抖音订单导入/订单号核销）
   externalOrders: '/mall/external-orders',
   externalOrderRedeem: '/mall/external-orders/redeem',
