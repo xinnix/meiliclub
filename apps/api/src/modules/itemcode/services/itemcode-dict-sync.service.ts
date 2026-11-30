@@ -1,0 +1,360 @@
+import { Injectable, Logger } from '@nestjs/common';
+import {
+  DICT_TYPES,
+  type DealerDict,
+  type DictType,
+  type ExpertDict,
+  type ProductDict,
+} from '@wesale/shared';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { ItemcodeClientService } from './itemcode-client.service';
+
+export interface SyncOutcome {
+  dictType: DictType;
+  mode: 'incremental' | 'full';
+  /** 跳过原因（未启用/未配置时） */
+  skippedReason?: string;
+  upserts: number;
+  /** 全量校对时置为失效的本地行数 */
+  deactivated: number;
+  /** 因分页保险丝截断（未拉完） */
+  truncated: boolean;
+}
+
+/** 源端时间 'YYYY-MM-DD HH:mm:ss' → Date（仅展示/对账用，不参与游标比较） */
+function parseSourceTime(s: string): Date {
+  return new Date(s.replace(' ', 'T'));
+}
+
+/** 源端 status 透传值是否为「启用」（契约钉死：'1' 启用） */
+function sourceActive(status: string): boolean {
+  return status === '1';
+}
+
+/** 契约 DictType（小写，对齐 URL 路径）→ Prisma 枚举（大写） */
+const PRISMA_DICT_TYPE: Record<DictType, 'DEALERS' | 'EXPERTS' | 'PRODUCTS'> = {
+  dealers: 'DEALERS',
+  experts: 'EXPERTS',
+  products: 'PRODUCTS',
+};
+
+@Injectable()
+export class ItemcodeDictSyncService {
+  private readonly logger = new Logger(ItemcodeDictSyncService.name);
+
+  /** 单飞守卫：同一 dictType 串行（手动触发与 Cron 可能撞车） */
+  private readonly running = new Set<DictType>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly client: ItemcodeClientService,
+  ) {}
+
+  private precheck(): string | null {
+    if (!this.client.isEnabled()) return '未启用（ITEMCODE_ENABLED）';
+    const gaps = this.client.configGaps();
+    if (gaps.length > 0) return `缺少配置：${gaps.join(', ')}`;
+    return null;
+  }
+
+  /** 增量同步：从持久化游标起拉取变更行；游标逐页推进（断点续传） */
+  async syncIncremental(dictType: DictType): Promise<SyncOutcome> {
+    return this.run(dictType, 'incremental', async (cursorRow) => {
+      const outcome: SyncOutcome = {
+        dictType,
+        mode: 'incremental',
+        upserts: 0,
+        deactivated: 0,
+        truncated: false,
+      };
+      const cursor = {
+        updatedSince: cursorRow?.cursorUpdateTime ?? undefined,
+        cursorId: cursorRow?.cursorId ?? undefined,
+      };
+      for await (const page of this.client.iterateDictPages(dictType, cursor)) {
+        outcome.upserts += await this.applyPage(dictType, page.items as never[]);
+        await this.advanceCursor(dictType, page.items, page.hasMore);
+      }
+      return outcome;
+    });
+  }
+
+  /** 全量校对：全源遍历刷新 + 本地多余行置失效；游标推进到本轮见到的最大位置 */
+  async syncFullCheck(dictType: DictType): Promise<SyncOutcome> {
+    return this.run(dictType, 'full', async () => {
+      const outcome: SyncOutcome = {
+        dictType,
+        mode: 'full',
+        upserts: 0,
+        deactivated: 0,
+        truncated: false,
+      };
+      const seenExternalIds: number[] = [];
+      for await (const page of this.client.iterateDictPages(dictType)) {
+        outcome.upserts += await this.applyPage(dictType, page.items as never[]);
+        for (const item of page.items) seenExternalIds.push(item.externalId);
+        await this.advanceCursor(dictType, page.items, page.hasMore);
+      }
+      outcome.deactivated = await this.deactivateMissing(dictType, seenExternalIds);
+      return outcome;
+    });
+  }
+
+  // ============================================
+  // 内部
+  // ============================================
+
+  private async run(
+    dictType: DictType,
+    mode: 'incremental' | 'full',
+    fn: (
+      cursorRow: { cursorUpdateTime: string | null; cursorId: number | null } | null,
+    ) => Promise<SyncOutcome>,
+  ): Promise<SyncOutcome> {
+    const skip = this.precheck();
+    if (skip)
+      return { dictType, mode, skippedReason: skip, upserts: 0, deactivated: 0, truncated: false };
+    if (this.running.has(dictType)) {
+      return {
+        dictType,
+        mode,
+        skippedReason: '同类型同步已在进行',
+        upserts: 0,
+        deactivated: 0,
+        truncated: false,
+      };
+    }
+    this.running.add(dictType);
+    try {
+      const cursorRow = await this.prisma.itemcodeSyncCursor.findUnique({
+        where: { dictType: PRISMA_DICT_TYPE[dictType] },
+      });
+      const outcome = await fn(cursorRow);
+      await this.prisma.itemcodeSyncCursor.update({
+        where: { dictType: PRISMA_DICT_TYPE[dictType] },
+        data: {
+          lastStatus: 'OK',
+          lastError: null,
+          lastCount: outcome.upserts,
+          ...(mode === 'incremental'
+            ? { lastIncrSyncAt: new Date() }
+            : { lastFullCheckAt: new Date() }),
+        },
+      });
+      this.logger.log(
+        `一物一码字典同步完成 ${dictType}/${mode}：写入 ${outcome.upserts}，失效 ${outcome.deactivated}`,
+      );
+      return outcome;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      await this.prisma.itemcodeSyncCursor
+        .update({
+          where: { dictType: PRISMA_DICT_TYPE[dictType] },
+          data: { lastStatus: 'ERROR', lastError: message.slice(0, 500) },
+        })
+        .catch(() => undefined);
+      this.logger.warn(`一物一码字典同步失败 ${dictType}/${mode}: ${message}`);
+      throw e;
+    } finally {
+      this.running.delete(dictType);
+    }
+  }
+
+  /** 分发到对应字典的 upsert 实现 */
+  private async applyPage(
+    dictType: DictType,
+    items: Array<DealerDict | ExpertDict | ProductDict>,
+  ): Promise<number> {
+    switch (dictType) {
+      case 'dealers':
+        return this.applyDealers(items as DealerDict[]);
+      case 'experts':
+        return this.applyExperts(items as ExpertDict[]);
+      case 'products':
+        return this.applyProducts(items as ProductDict[]);
+    }
+  }
+
+  /**
+   * 经销商与门店同源（isStore 拆分）。两段式：先经销商行、后门店行，
+   * 保证门店的上级（parentExternalId）多数能在同页内解析；跨页缺口由次日全量校对兜底。
+   */
+  private async applyDealers(items: DealerDict[]): Promise<number> {
+    for (const d of items.filter((i) => !i.isStore)) {
+      const data = {
+        dealerCode: d.dealerCode,
+        name: d.name,
+        level: d.level,
+        parentExternalId: d.parentExternalId,
+        phone: d.phone,
+        contact: d.contact,
+        province: d.province,
+        city: d.city,
+        district: d.district,
+        isActive: sourceActive(d.status),
+        sourceUpdatedAt: parseSourceTime(d.updateTime),
+      };
+      await this.prisma.dealer.upsert({
+        where: { externalId: d.externalId },
+        create: { externalId: d.externalId, ...data },
+        update: data,
+      });
+    }
+    for (const s of items.filter((i) => i.isStore)) {
+      const parent = s.parentExternalId
+        ? await this.prisma.dealer.findUnique({ where: { externalId: s.parentExternalId } })
+        : null;
+      const data = {
+        name: s.name,
+        phone: s.phone,
+        dealerId: parent?.id ?? null,
+        latitude: s.latitude,
+        longitude: s.longitude,
+        sourceUpdatedAt: parseSourceTime(s.updateTime),
+        // 同步行不动软删/人工字段（address/remark/code/sort），仅刷新受管字段
+        deletedAt: null,
+      };
+      await this.prisma.store.upsert({
+        where: { externalId: s.externalId },
+        create: { externalId: s.externalId, ...data },
+        update: data,
+      });
+    }
+    return items.length;
+  }
+
+  private async applyExperts(items: ExpertDict[]): Promise<number> {
+    for (const e of items) {
+      const store = e.dealerExternalId
+        ? await this.prisma.store.findUnique({ where: { externalId: e.dealerExternalId } })
+        : null;
+      const data = {
+        salerCode: e.salerCode,
+        name: e.name,
+        phone: e.phone,
+        storeId: store?.id ?? null,
+        storeExternalId: e.dealerExternalId,
+        storeName: e.storeName,
+        status: e.status,
+        isActive: sourceActive(e.status),
+        sourceUpdatedAt: parseSourceTime(e.updateTime),
+      };
+      await this.prisma.storeStaff.upsert({
+        where: { externalId: e.externalId },
+        create: { externalId: e.externalId, ...data },
+        update: data,
+      });
+    }
+    return items.length;
+  }
+
+  private async applyProducts(items: ProductDict[]): Promise<number> {
+    for (const p of items) {
+      const data = {
+        catNumber: p.catNumber,
+        productno: p.productno,
+        name: p.name,
+        brandId: p.brandId,
+        brandName: p.brandName,
+        status: p.status,
+        buyPoint: p.buyPoint,
+        salePoint: p.salePoint,
+        isEcommerce: p.isEcommerce,
+        mainImage: p.mainImage,
+        isActive: sourceActive(p.status),
+        sourceUpdatedAt: parseSourceTime(p.updateTime),
+      };
+      await this.prisma.itemcodeProduct.upsert({
+        where: { externalId: p.externalId },
+        create: { externalId: p.externalId, ...data },
+        update: data,
+      });
+    }
+    return items.length;
+  }
+
+  /** 全量校对收尾：源端已不存在的本地生效行置失效（不物理删，铁律 4） */
+  private async deactivateMissing(dictType: DictType, seenExternalIds: number[]): Promise<number> {
+    // 空数组 = 源端全空 → 全部失效（不传 externalId 过滤）
+    const guard = seenExternalIds.length > 0 ? { externalId: { notIn: seenExternalIds } } : {};
+    // 门店软删只作用于同步行：externalId 非空 + 不在本轮 seen 集合内
+    const storeExtFilter = {
+      not: null,
+      ...(seenExternalIds.length > 0 ? { notIn: seenExternalIds } : {}),
+    };
+    switch (dictType) {
+      case 'dealers': {
+        const [d, s] = await Promise.all([
+          this.prisma.dealer.updateMany({
+            where: { ...guard, isActive: true },
+            data: { isActive: false },
+          }),
+          this.prisma.store.updateMany({
+            where: { externalId: storeExtFilter },
+            data: { deletedAt: new Date() },
+          }),
+        ]);
+        return d.count + s.count;
+      }
+      case 'experts':
+        return (
+          await this.prisma.storeStaff.updateMany({
+            where: { ...guard, isActive: true },
+            data: { isActive: false },
+          })
+        ).count;
+      case 'products':
+        return (
+          await this.prisma.itemcodeProduct.updateMany({
+            where: { ...guard, isActive: true },
+            data: { isActive: false },
+          })
+        ).count;
+    }
+  }
+
+  /** 游标推进：取本页最后一行的 (updateTime, externalId)；逐页持久化（断点续传） */
+  private async advanceCursor(
+    dictType: DictType,
+    items: Array<{ externalId: number; updateTime: string }>,
+    hasMore: boolean,
+  ): Promise<void> {
+    if (items.length === 0) return;
+    const last = items[items.length - 1];
+    await this.prisma.itemcodeSyncCursor.upsert({
+      where: { dictType: PRISMA_DICT_TYPE[dictType] },
+      create: {
+        dictType: PRISMA_DICT_TYPE[dictType],
+        cursorUpdateTime: last.updateTime,
+        cursorId: last.externalId,
+      },
+      update: { cursorUpdateTime: last.updateTime, cursorId: last.externalId },
+    });
+    void hasMore;
+  }
+
+  /** 管理端状态视图：三类字典的游标/最近结果 + 配置就绪情况 */
+  async statusView() {
+    const cursors = await this.prisma.itemcodeSyncCursor.findMany();
+    return {
+      enabled: this.client.isEnabled(),
+      configGaps: this.client.configGaps(),
+      cursors: DICT_TYPES.map((dictType) => {
+        const row = cursors.find((c) => c.dictType === PRISMA_DICT_TYPE[dictType]);
+        // 命中行的 dictType 是 Prisma 大写枚举，归一回契约小写（前端标签键）
+        return row
+          ? { ...row, dictType }
+          : {
+              dictType,
+              cursorUpdateTime: null,
+              cursorId: null,
+              lastIncrSyncAt: null,
+              lastFullCheckAt: null,
+              lastStatus: 'NEVER' as const,
+              lastError: null,
+              lastCount: null,
+            };
+      }),
+    };
+  }
+}

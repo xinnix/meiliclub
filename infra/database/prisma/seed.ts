@@ -89,6 +89,7 @@ async function main() {
       ['ai', 'AI 能力（LLM / 向量 / 领域包 / 机器人）'],
       ['kf', '客服策略'],
       ['rules', '业务规则（积分 / 生命周期 / 画像 / 内容 / 群发）'],
+      ['itemcode', '一物一码中台（中台地址 / 对接凭据 / 开关）'],
     ].flatMap(([domain, label]) =>
       [
         ['read', '查看'],
@@ -555,6 +556,18 @@ async function main() {
       update: {},
       create: { resource: 'system', action: 'read', description: '查看系统体检报告' },
     }),
+    // 一物一码对接（同步状态 / 手动同步；凭据在平台参数 settings:channel 域）
+    ...['read', 'update'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'itemcode', action } },
+        update: {},
+        create: {
+          resource: 'itemcode',
+          action,
+          description: { read: '查看一物一码同步状态', update: '触发一物一码同步' }[action],
+        },
+      }),
+    ),
     // 客服会话 / 客服账号（此前 16 个 procedure 无任何权限校验）
     ...['read', 'write'].map((action) =>
       prisma.permission.upsert({

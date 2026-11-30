@@ -1,0 +1,150 @@
+import { z } from 'zod';
+import type { DictType } from '@wesale/shared';
+import { router, permissionProcedure, getItemcodeDictSyncService } from '../../../trpc/trpc';
+
+/**
+ * 一物一码对接：管理端看同步状态、手动触发同步、查看同步字典条目。
+ * 凭据与开关在「平台参数 → 一物一码」（setting:itemcode 域），不在本路由。
+ *
+ * 字典四个 list 方法是只读缓存视图（数据源在中台，本地编辑会被下次同步覆盖）：
+ * 前端 StandardListPage 走 dataProvider 的 meta.method 分支，
+ * 入参 { page, limit, ...搜索字段 }，返回 { items, total }。
+ */
+
+/** 分页查询组装（搜索字段由调用方拼进 where） */
+async function paged(
+  prisma: any,
+  model: string,
+  { page, limit }: { page?: number; limit?: number },
+  where: Record<string, any>,
+  orderBy: Record<string, any>,
+  include?: Record<string, any>,
+): Promise<{ items: any[]; total: number }> {
+  const pageNo = page ?? 1;
+  const pageSize = limit ?? 10;
+  const [items, total] = await Promise.all([
+    prisma[model].findMany({
+      where,
+      include,
+      skip: (pageNo - 1) * pageSize,
+      take: pageSize,
+      orderBy,
+    }),
+    prisma[model].count({ where }),
+  ]);
+  return { items, total };
+}
+
+export const itemcodeRouter = router({
+  /** 三类字典的游标/最近同步结果 + 配置就绪情况 */
+  syncStatus: permissionProcedure('itemcode', 'read').query(async () => {
+    return getItemcodeDictSyncService().statusView();
+  }),
+
+  /** 手动触发同步（增量或全量校对） */
+  triggerSync: permissionProcedure('itemcode', 'update')
+    .input(
+      z.object({
+        dictType: z.enum(['dealers', 'experts', 'products']),
+        mode: z.enum(['incremental', 'full']),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const sync = getItemcodeDictSyncService();
+      const outcome =
+        input.mode === 'full'
+          ? await sync.syncFullCheck(input.dictType as DictType)
+          : await sync.syncIncremental(input.dictType as DictType);
+      return outcome;
+    }),
+
+  /** 经销商字典（只读缓存视图） */
+  dealers: permissionProcedure('itemcode', 'read')
+    .input(
+      z.object({
+        page: z.number().int().positive().optional(),
+        limit: z.number().int().positive().optional(),
+        name: z.string().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) =>
+      paged(
+        ctx.prisma,
+        'dealer',
+        input,
+        input.name ? { name: { contains: input.name, mode: 'insensitive' } } : {},
+        { updatedAt: 'desc' },
+      ),
+    ),
+
+  /** 同步门店（Store 中 externalId 非空的缓存行；本地人工门店走既有 storeRouter） */
+  stores: permissionProcedure('itemcode', 'read')
+    .input(
+      z.object({
+        page: z.number().int().positive().optional(),
+        limit: z.number().int().positive().optional(),
+        name: z.string().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) =>
+      paged(
+        ctx.prisma,
+        'store',
+        input,
+        {
+          externalId: { not: null },
+          deletedAt: null,
+          ...(input.name ? { name: { contains: input.name, mode: 'insensitive' } } : {}),
+        },
+        { updatedAt: 'desc' },
+        { dealer: { select: { name: true } } },
+      ),
+    ),
+
+  /** 美容师字典（只读缓存视图） */
+  experts: permissionProcedure('itemcode', 'read')
+    .input(
+      z.object({
+        page: z.number().int().positive().optional(),
+        limit: z.number().int().positive().optional(),
+        name: z.string().optional(),
+        phone: z.string().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) =>
+      paged(
+        ctx.prisma,
+        'storeStaff',
+        input,
+        {
+          ...(input.name ? { name: { contains: input.name, mode: 'insensitive' } } : {}),
+          ...(input.phone ? { phone: { contains: input.phone } } : {}),
+        },
+        { updatedAt: 'desc' },
+        { store: { select: { name: true } } },
+      ),
+    ),
+
+  /** 产品字典（只读缓存视图） */
+  products: permissionProcedure('itemcode', 'read')
+    .input(
+      z.object({
+        page: z.number().int().positive().optional(),
+        limit: z.number().int().positive().optional(),
+        name: z.string().optional(),
+        catNumber: z.string().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) =>
+      paged(
+        ctx.prisma,
+        'itemcodeProduct',
+        input,
+        {
+          ...(input.name ? { name: { contains: input.name, mode: 'insensitive' } } : {}),
+          ...(input.catNumber ? { catNumber: { contains: input.catNumber } } : {}),
+        },
+        { updatedAt: 'desc' },
+      ),
+    ),
+});

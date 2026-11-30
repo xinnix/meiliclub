@@ -10,6 +10,7 @@ import { WecomApiService } from '../modules/wecom/services/wecom-api.service';
 import { OneidMergeService } from '../modules/wecom/services/oneid-merge.service';
 import { EventService } from '../modules/event/services/event.service';
 import { SettingsService } from '../modules/settings/settings.service';
+import { ItemcodeDictSyncService } from '../modules/itemcode/services/itemcode-dict-sync.service';
 import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
 import { GiftService } from '../modules/points/services/gift.service';
@@ -327,6 +328,24 @@ export const getContentTaskService = (): ContentTaskService => {
 
 export const setSettingsService = (service: SettingsService) => {
   settingsServiceInstance = service;
+};
+
+// ============================================
+// 一物一码对接（modules/itemcode）
+// ============================================
+let itemcodeDictSyncServiceInstance: ItemcodeDictSyncService | null = null;
+
+export const setItemcodeDictSyncService = (service: ItemcodeDictSyncService) => {
+  itemcodeDictSyncServiceInstance = service;
+};
+
+export const getItemcodeDictSyncService = (): ItemcodeDictSyncService => {
+  if (!itemcodeDictSyncServiceInstance) {
+    throw new Error(
+      'ItemcodeDictSyncService 未注册（应在 main.ts 启动时通过 setItemcodeDictSyncService 注入）',
+    );
+  }
+  return itemcodeDictSyncServiceInstance;
 };
 
 export const getSettingsService = (): SettingsService => {

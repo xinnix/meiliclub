@@ -1,0 +1,445 @@
+import { z } from 'zod';
+
+/**
+ * 罗丽芬一物一码中台开放通道（/open/mall/*）接口契约 —— 单一真理源。
+ *
+ * 消费方：
+ *   - meiliclub（本仓）：签名客户端与字典同步的运行时校验、测试替身
+ *   - luolifen-mono（~/code/luolifen-mono，另一会话）：开放接口实现的服务端校验
+ *
+ * 本文件只依赖 zod，可整文件拷贝到对方仓。改动契约必须两边同步提交
+ * （开发总纲 §7.3「契约先行」）。设计出处：docs/itemcode-mall-plan.md §6.1/§6.2。
+ *
+ * 协议要点：
+ *   - 服务端对服务端，唯一通道（铁律 2）
+ *   - HMAC 签名：X-Sign = HMAC_SHA256(secret, appId + "\n" + timestamp + "\n"
+ *     + nonce + "\n" + SHA256(rawBody))，hex 小写；无 body（GET）时对空串取 SHA256
+ *   - 时间窗 ±5 分钟；nonce 10 分钟内不可重复
+ *   - HTTP 状态码表达成败；错误 body 为 { error: { code, message } }
+ *   - 凭据一品牌一套并绑定品牌：所有响应范围恒等于凭据品牌
+ *   - updateTime 为中台 varchar 时间（'YYYY-MM-DD HH:mm:ss'），字典序即时间序
+ */
+
+// ============================================
+// 签名协议常量
+// ============================================
+
+export const ITEMCODE_SIGN_HEADERS = {
+  appId: 'X-App-Id',
+  timestamp: 'X-Timestamp',
+  nonce: 'X-Nonce',
+  sign: 'X-Sign',
+  /** 仅链路追踪用，不参与签名 */
+  requestId: 'X-Request-Id',
+} as const;
+
+/** 时间戳允许偏差（秒），±5 分钟 */
+export const SIGN_TIMESTAMP_WINDOW_SECONDS = 300;
+/** nonce 防重放窗口（秒），10 分钟 */
+export const SIGN_NONCE_TTL_SECONDS = 600;
+
+/** 签名串拼接（域分隔用 \n）：appId + "\n" + timestamp + "\n" + nonce + "\n" + sha256Hex(rawBody) */
+export function buildSignaturePayload(
+  appId: string,
+  timestamp: string,
+  nonce: string,
+  bodySha256Hex: string,
+): string {
+  return `${appId}\n${timestamp}\n${nonce}\n${bodySha256Hex}`;
+}
+
+// ============================================
+// 通用错误码
+// ============================================
+
+/** 401 签名/凭据类错误码 */
+export const AUTH_ERROR_CODES = [
+  'SIGN_INVALID',
+  'SIGN_EXPIRED',
+  'NONCE_REUSED',
+  'UNKNOWN_APP_ID',
+] as const;
+/** 409 业务冲突码（code.claim） */
+export const CLAIM_CONFLICT_CODES = [
+  'CLAIMED_BY_OTHER',
+  'ALREADY_SOLD',
+  'EXPIRED',
+  'QUALITY_ISSUE',
+] as const;
+/** 403 品牌不匹配：凭据品牌 ≠ 码的品牌 */
+export const BRAND_MISMATCH_CODE = 'BRAND_MISMATCH';
+
+export const ErrorBodySchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+  }),
+});
+export type ErrorBody = z.infer<typeof ErrorBodySchema>;
+
+// ============================================
+// 字典条目（dict.dealers / dict.experts / dict.products）
+//
+// 真理源在一物一码；本仓只做缓存。字段名与中台实体对齐，坐标在契约层
+// 归一为 lat/lng（中台存储是 [lat, lng] simple-array，由实现方解析）。
+// ============================================
+
+/** 中台 updateTime 的固定格式（varchar，字典序可比） */
+export const SOURCE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+export const sourceTimeSchema = z.string().regex(SOURCE_TIME_PATTERN);
+
+export const DealerDictSchema = z.object({
+  /** 一物一码 dealer_dealer.id（自增主键，同步键） */
+  externalId: z.number().int().positive(),
+  dealerCode: z.string().nullable(),
+  name: z.string(),
+  /** 总部 / 地区 / 门店（外部字典，不枚举化） */
+  level: z.string(),
+  /** 代理品牌 id 列表 */
+  brandIds: z.array(z.number().int()),
+  /** 是否门店（true → 商城侧映射为 Store；false → Dealer） */
+  isStore: z.boolean(),
+  parentExternalId: z.number().int().nullable(),
+  phone: z.string().nullable(),
+  contact: z.string().nullable(),
+  province: z.string().nullable(),
+  city: z.string().nullable(),
+  district: z.string().nullable(),
+  latitude: z.number().nullable(),
+  longitude: z.number().nullable(),
+  /** 启用状态（中台 status：1 启用 / 0 停用，以实现方枚举为准透传） */
+  status: z.string(),
+  updateTime: sourceTimeSchema,
+});
+export type DealerDict = z.infer<typeof DealerDictSchema>;
+
+export const ExpertDictSchema = z.object({
+  /** 一物一码 user_expert.id */
+  externalId: z.number().int().positive(),
+  /** 美容师编号（中台唯一） */
+  salerCode: z.string().nullable(),
+  name: z.string(),
+  phone: z.string().nullable(),
+  /** 所属门店（中台 dealerId，指向 isStore=true 的经销商行） */
+  dealerExternalId: z.number().int().nullable(),
+  storeName: z.string().nullable(),
+  status: z.string(),
+  updateTime: sourceTimeSchema,
+});
+export type ExpertDict = z.infer<typeof ExpertDictSchema>;
+
+export const ProductDictSchema = z.object({
+  /** 一物一码 product_product.id */
+  externalId: z.number().int().positive(),
+  /** 货号（券规则按货号配的关键字，可空） */
+  catNumber: z.string().nullable(),
+  /** 正品码与产线关联号 */
+  productno: z.string().nullable(),
+  name: z.string(),
+  brandId: z.number().int(),
+  brandName: z.string().nullable(),
+  status: z.string(),
+  buyPoint: z.number().int(),
+  salePoint: z.number().int(),
+  isEcommerce: z.boolean(),
+  mainImage: z.string().nullable(),
+  updateTime: sourceTimeSchema,
+});
+export type ProductDict = z.infer<typeof ProductDictSchema>;
+
+// ============================================
+// 字典分页（增量游标协议）
+//
+// 排序恒为 (updateTime asc, id asc)；过滤条件：
+//   updateTime > updatedSince OR (updateTime = updatedSince AND id > cursorId)
+// 客户端以最后一行的 (updateTime, id) 作为下一页游标，hasMore=false 结束。
+// 不带 updatedSince 即全量遍历（每晚校对用），排序不变。
+// ============================================
+
+export const DictQuerySchema = z.object({
+  /** 增量起点（含平手-break 语义见上），全量遍历时省略 */
+  updatedSince: sourceTimeSchema.optional(),
+  cursorId: z.number().int().optional(),
+  pageSize: z.number().int().min(1).max(500).optional(),
+});
+export type DictQuery = z.infer<typeof DictQuerySchema>;
+
+export function makeDictPageSchema<T extends z.ZodTypeAny>(item: T) {
+  return z.object({
+    items: z.array(item),
+    hasMore: z.boolean(),
+  });
+}
+
+export const DealersPageSchema = makeDictPageSchema(DealerDictSchema);
+export const ExpertsPageSchema = makeDictPageSchema(ExpertDictSchema);
+export const ProductsPageSchema = makeDictPageSchema(ProductDictSchema);
+export type DealersPage = z.infer<typeof DealersPageSchema>;
+export type ExpertsPage = z.infer<typeof ExpertsPageSchema>;
+export type ProductsPage = z.infer<typeof ProductsPageSchema>;
+
+/** 字典端点路径（相对 /open/mall 前缀） */
+export const DICT_ENDPOINTS = {
+  dealers: '/open/mall/dict/dealers',
+  experts: '/open/mall/dict/experts',
+  products: '/open/mall/dict/products',
+} as const;
+export type DictType = keyof typeof DICT_ENDPOINTS;
+export const DICT_TYPES: DictType[] = ['dealers', 'experts', 'products'];
+
+// ============================================
+// 码相关（code.inspect / code.verify / code.claim / code.claim.get）
+//
+// inspect 只解密查品牌，不写验真流水（枢纽品牌路由用）；
+// verify 写验真流水并触发窜货预警；claim 核销（先核销后发分，铁律 3）。
+// ============================================
+
+export const InspectRequestSchema = z.object({ code: z.string().min(1) });
+export type InspectRequest = z.infer<typeof InspectRequestSchema>;
+
+export const InspectResultSchema = z.object({
+  brandId: z.number().int(),
+  brandName: z.string(),
+});
+export type InspectResult = z.infer<typeof InspectResultSchema>;
+
+export const VerifyRequestSchema = z.object({
+  code: z.string().min(1),
+  /** 验真坐标（可空，窜货预警用） */
+  latitude: z.number().nullable().optional(),
+  longitude: z.number().nullable().optional(),
+});
+export type VerifyRequest = z.infer<typeof VerifyRequestSchema>;
+
+/** 验真结果（核心字段钉死；实现方可附加字段，客户端忽略未知字段） */
+export const VerifyResultSchema = z.object({
+  code: z.string(),
+  productId: z.number().int().nullable(),
+  productName: z.string().nullable(),
+  brandId: z.number().int(),
+  brandName: z.string().nullable(),
+  verifyTime: sourceTimeSchema,
+  /** 是否可领取与不可领取原因（冲突码，可空） */
+  canClaim: z.boolean(),
+  claimBlockReason: z.string().nullable(),
+  buyPoint: z.number().int(),
+  salePoint: z.number().int(),
+  activeBuyPoint: z.number().int(),
+  activeSalePoint: z.number().int(),
+  isInActive: z.boolean(),
+  isSold: z.boolean(),
+  isQualityIssue: z.boolean(),
+  isEcommerce: z.boolean(),
+  currentDealerId: z.number().int().nullable(),
+  currentDealerName: z.string().nullable(),
+  batchNo: z.string().nullable(),
+  /** 批次检测报告（验真页展示） */
+  inspectionReports: z.array(z.string()),
+});
+export type VerifyResult = z.infer<typeof VerifyResultSchema>;
+
+/** 核销请求。claimRequestId 是幂等键：同码重复请求返回同一 claimId */
+export const ClaimRequestSchema = z.object({
+  code: z.string().min(1),
+  /** 商城生成的幂等键（uuid），重试时复用 */
+  claimRequestId: z.string().min(8),
+  /** 商城用户的不透明 id */
+  memberRef: z.string().min(1),
+  phone: z.string().min(1),
+  /** 顾客绑定美容师在中台的外部 id（可空） */
+  boundExpertExternalId: z.number().int().nullable().optional(),
+});
+export type ClaimRequest = z.infer<typeof ClaimRequestSchema>;
+
+/** 美容师销售积分应发明细（随核销结果带回，商城按凭证入账） */
+export const ExpertBonusSchema = z.object({
+  expertExternalId: z.number().int(),
+  phone: z.string(),
+  amount: z.number().int(),
+  voucherId: z.string(),
+});
+export type ExpertBonus = z.infer<typeof ExpertBonusSchema>;
+
+export const ClaimResultSchema = z.object({
+  claimId: z.string(),
+  brandId: z.number().int(),
+  /** 本次入账积分 */
+  points: z.number().int(),
+  soldAt: sourceTimeSchema.nullable(),
+  expertBonus: ExpertBonusSchema.nullable(),
+});
+export type ClaimResult = z.infer<typeof ClaimResultSchema>;
+
+export const ClaimQuerySchema = z
+  .object({
+    claimRequestId: z.string().optional(),
+    claimId: z.string().optional(),
+  })
+  .refine((v) => Boolean(v.claimRequestId || v.claimId), 'claimRequestId 与 claimId 至少一个');
+
+export const ClaimStatusSchema = z.object({
+  claimId: z.string(),
+  /** 已核销 / 已撤销（退货回收） */
+  status: z.enum(['CLAIMED', 'REVOKED']),
+  points: z.number().int(),
+  claimRequestId: z.string().nullable(),
+  memberRef: z.string().nullable(),
+  phone: z.string().nullable(),
+  claimedAt: sourceTimeSchema.nullable(),
+  revokedAt: sourceTimeSchema.nullable(),
+  revokeReason: z.string().nullable(),
+});
+export type ClaimStatus = z.infer<typeof ClaimStatusSchema>;
+
+/** 码端点路径 */
+export const CODE_ENDPOINTS = {
+  inspect: '/open/mall/code/inspect',
+  verify: '/open/mall/code/verify',
+  claim: '/open/mall/code/claim',
+  claimGet: '/open/mall/code/claim.get',
+} as const;
+
+// ============================================
+// 示例数据（测试替身 / 契约测试 / 对方仓实现参考）
+// 由 admin-nav.spec 同款思路守护：open-mall-contract.spec 校验示例恒过 schema。
+// ============================================
+
+export const EXAMPLE_DEALERS_PAGE: DealersPage = {
+  items: [
+    {
+      externalId: 12,
+      dealerCode: 'D0012',
+      name: '罗丽芬华东总部',
+      level: '总部',
+      brandIds: [1],
+      isStore: false,
+      parentExternalId: null,
+      phone: '0571-88888888',
+      contact: '陈经理',
+      province: '浙江省',
+      city: '杭州市',
+      district: '滨江区',
+      latitude: 30.2084,
+      longitude: 120.21079,
+      status: '1',
+      updateTime: '2026-11-28 10:00:00',
+    },
+    {
+      externalId: 88,
+      dealerCode: 'S0088',
+      name: '罗丽芬滨江银泰店',
+      level: '门店',
+      brandIds: [1],
+      isStore: true,
+      parentExternalId: 12,
+      phone: '0571-66666666',
+      contact: null,
+      province: '浙江省',
+      city: '杭州市',
+      district: '滨江区',
+      latitude: 30.195,
+      longitude: 120.211,
+      status: '1',
+      updateTime: '2026-11-28 10:00:00',
+    },
+  ],
+  hasMore: false,
+};
+
+export const EXAMPLE_EXPERTS_PAGE: ExpertsPage = {
+  items: [
+    {
+      externalId: 301,
+      salerCode: 'MD0301',
+      name: '王小丽',
+      phone: '13800000001',
+      dealerExternalId: 88,
+      storeName: '罗丽芬滨江银泰店',
+      status: '1',
+      updateTime: '2026-11-28 10:05:00',
+    },
+  ],
+  hasMore: false,
+};
+
+export const EXAMPLE_PRODUCTS_PAGE: ProductsPage = {
+  items: [
+    {
+      externalId: 501,
+      catNumber: 'LLF-2026-001',
+      productno: 'P2026001',
+      name: '罗丽芬焕颜精华液 30ml',
+      brandId: 1,
+      brandName: '罗丽芬',
+      status: '1',
+      buyPoint: 100,
+      salePoint: 20,
+      isEcommerce: true,
+      mainImage: 'https://cdn.example.com/p501.jpg',
+      updateTime: '2026-11-28 10:10:00',
+    },
+  ],
+  hasMore: false,
+};
+
+export const EXAMPLE_INSPECT_RESULT: InspectResult = { brandId: 1, brandName: '罗丽芬' };
+
+export const EXAMPLE_VERIFY_RESULT: VerifyResult = {
+  code: 'LLF2026000100123456',
+  productId: 501,
+  productName: '罗丽芬焕颜精华液 30ml',
+  brandId: 1,
+  brandName: '罗丽芬',
+  verifyTime: '2026-11-28 12:00:00',
+  canClaim: true,
+  claimBlockReason: null,
+  buyPoint: 100,
+  salePoint: 20,
+  activeBuyPoint: 100,
+  activeSalePoint: 20,
+  isInActive: false,
+  isSold: false,
+  isQualityIssue: false,
+  isEcommerce: true,
+  currentDealerId: 88,
+  currentDealerName: '罗丽芬滨江银泰店',
+  batchNo: 'B20261101',
+  inspectionReports: ['https://report.example.com/b20261101.pdf'],
+};
+
+export const EXAMPLE_CLAIM_REQUEST: ClaimRequest = {
+  code: 'LLF2026000100123456',
+  claimRequestId: '9f1c2a34-5b6d-4e7f-8a90-1b2c3d4e5f60',
+  memberRef: 'usr_01HXQ8P3ZK',
+  phone: '13800000000',
+  boundExpertExternalId: 301,
+};
+
+export const EXAMPLE_CLAIM_RESULT: ClaimResult = {
+  claimId: 'claim_0001a',
+  brandId: 1,
+  points: 100,
+  soldAt: '2026-11-28 12:00:05',
+  expertBonus: {
+    expertExternalId: 301,
+    phone: '13800000001',
+    amount: 20,
+    voucherId: 'v_9901',
+  },
+};
+
+export const EXAMPLE_CLAIM_CONFLICT: ErrorBody = {
+  error: { code: 'CLAIMED_BY_OTHER', message: '该码已被其他会员领取' },
+};
+
+export const EXAMPLE_CLAIM_STATUS: ClaimStatus = {
+  claimId: 'claim_0001a',
+  status: 'CLAIMED',
+  points: 100,
+  claimRequestId: '9f1c2a34-5b6d-4e7f-8a90-1b2c3d4e5f60',
+  memberRef: 'usr_01HXQ8P3ZK',
+  phone: '13800000000',
+  claimedAt: '2026-11-28 12:00:05',
+  revokedAt: null,
+  revokeReason: null,
+};

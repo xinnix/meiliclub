@@ -14,7 +14,9 @@ const useReadableDomains = (): Set<string> | null => {
     if (isSuperAdminUser(user)) return null; // null = 全部
     const owned = user?.permissions ?? [];
     return new Set(
-      ['base', 'channel', 'ai', 'kf', 'rules'].filter((d) => owned.includes(`setting:${d}:read`)),
+      ['base', 'channel', 'ai', 'kf', 'rules', 'itemcode'].filter((d) =>
+        owned.includes(`setting:${d}:read`),
+      ),
     );
   }, [user]);
 };

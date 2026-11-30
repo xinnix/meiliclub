@@ -1082,25 +1082,34 @@ enum StoreStatus {
 // 商品目录复用线上 Product（无门店级库存/SKU）；店员即 admin 账号（pos:operate 权限点控制）。
 // ============================================
 model Store {
-  id          String      @id @default(cuid())
-  name        String // 门店名（如「如故·滨江店」）
-  code        String?     @unique // 门店编码（可选，报表/对接用）
-  address     String? // 门店地址（小程序订单「到店自提」展示用）
-  phone       String? // 门店联系电话
-  status      StoreStatus @default(ACTIVE)
-  sort        Int         @default(0)
-  remark      String?
-  metadata    Json? // 预留：营业时间 / 门店二维码配置
-  createdById String?     @map("created_by_id")
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
-  deletedAt   DateTime?   @map("deleted_at")
+  id              String      @id @default(cuid())
+  name            String // 门店名（如「如故·滨江店」）
+  code            String?     @unique // 门店编码（可选，报表/对接用）
+  address         String? // 门店地址（小程序订单「到店自提」展示用）
+  phone           String? // 门店联系电话
+  status          StoreStatus @default(ACTIVE)
+  sort            Int         @default(0)
+  remark          String?
+  metadata        Json? // 预留：营业时间 / 门店二维码配置
+  // —— 一物一码渠道目录缓存（由 modules/itemcode 字典同步维护；externalId 非空 = 同步行）——
+  externalId      Int?        @unique @map("external_id") // 一物一码 dealer_dealer.id（isStore=true 行）
+  dealerId        String?     @map("dealer_id") // 所属经销商（channel_dealers 外键，随源端 parentId 解析）
+  latitude        Float? // 纬度（源端 coordinates [lat, lng] 数组解析）
+  longitude       Float? // 经度
+  sourceUpdatedAt DateTime?   @map("source_updated_at") // 源端 updateTime（对账展示）
+  createdById     String?     @map("created_by_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  deletedAt       DateTime?   @map("deleted_at")
 
-  createdBy Admin?  @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy Admin?       @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   orders    Order[]
+  dealer    Dealer?      @relation("StoreDealer", fields: [dealerId], references: [id], onDelete: SetNull)
+  staff     StoreStaff[]
 
   @@index([status])
   @@index([deletedAt])
+  @@index([dealerId])
   @@map("stores")
 }
 
@@ -1257,8 +1266,8 @@ model LiveCode {
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
 
-  createdBy Admin? @relation("LiveCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin? @relation("LiveCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy       Admin?             @relation("LiveCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy       Admin?             @relation("LiveCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   welcomeStrategy MarketingStrategy? @relation("LiveCodeWelcomeStrategy", fields: [welcomeStrategyId], references: [id], onDelete: SetNull)
 
   @@index([status])
@@ -1522,11 +1531,11 @@ model CouponTemplate {
   updatedAt   DateTime             @updatedAt @map("updated_at")
   deletedAt   DateTime?            @map("deleted_at")
 
-  product             Product              @relation(fields: [productId], references: [id])
+  product             Product             @relation(fields: [productId], references: [id])
   coupons             Coupon[]
   marketingStrategies MarketingStrategy[]
-  createdBy Admin?   @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin?   @relation("CouponTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy           Admin?              @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy           Admin?              @relation("CouponTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([productId])
@@ -1624,11 +1633,11 @@ model MarketingStrategy {
   updatedAt             DateTime  @updatedAt @map("updated_at")
   deletedAt             DateTime? @map("deleted_at")
 
-  couponTemplate CouponTemplate? @relation(fields: [couponTemplateId], references: [id])
-  createdBy      Admin?          @relation("MarketingStrategyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy      Admin?          @relation("MarketingStrategyUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  runs           MarketingRun[]
-  welcomeLiveCodes LiveCode[]    @relation("LiveCodeWelcomeStrategy")
+  couponTemplate   CouponTemplate? @relation(fields: [couponTemplateId], references: [id])
+  createdBy        Admin?          @relation("MarketingStrategyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy        Admin?          @relation("MarketingStrategyUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  runs             MarketingRun[]
+  welcomeLiveCodes LiveCode[]      @relation("LiveCodeWelcomeStrategy")
 
   @@index([status, triggerEventType]) // 引擎按事件类型热匹配的主查询
   @@index([deletedAt])
@@ -1636,21 +1645,21 @@ model MarketingStrategy {
 }
 
 model MarketingRun {
-  id           String   @id @default(cuid())
-  strategyId   String   @map("strategy_id")
-  eventId      String   @map("event_id")
-  eventType    String   @map("event_type") // 冗余快照（策略删除后审计可读）
-  subjectType  String   @map("subject_type") // USER | CONTACT
-  subjectId    String   @map("subject_id") // User.id / Contact.id
-  decisionMode String   @map("decision_mode") // RULE | AI 快照
+  id           String    @id @default(cuid())
+  strategyId   String    @map("strategy_id")
+  eventId      String    @map("event_id")
+  eventType    String    @map("event_type") // 冗余快照（策略删除后审计可读）
+  subjectType  String    @map("subject_type") // USER | CONTACT
+  subjectId    String    @map("subject_id") // User.id / Contact.id
+  decisionMode String    @map("decision_mode") // RULE | AI 快照
   decision     Json? // 决策快照（shared MarketingDecisionOutputSchema：reason/couponTemplateId?/skipReason?…）
-  status       String   @default("PENDING") // PENDING → EXECUTED|SUGGESTED|SKIPPED|FAILED；SUGGESTED → CONFIRMED|DISMISSED|EXPIRED
-  grantRef     String?  @map("grant_ref") // 发放凭证：PointsLedger.id / Coupon.id
-  handledBy    String?  @map("handled_by") // 确认/忽略人（企微 userid / admin:<id>，审计快照）
+  status       String    @default("PENDING") // PENDING → EXECUTED|SUGGESTED|SKIPPED|FAILED；SUGGESTED → CONFIRMED|DISMISSED|EXPIRED
+  grantRef     String?   @map("grant_ref") // 发放凭证：PointsLedger.id / Coupon.id
+  handledBy    String?   @map("handled_by") // 确认/忽略人（企微 userid / admin:<id>，审计快照）
   handledAt    DateTime? @map("handled_at")
-  error        String?  @db.Text
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  error        String?   @db.Text
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
   // 营销发放是审计记录，不设软删（对齐 Coupon/PointsLedger 语义）
 
   strategy MarketingStrategy @relation(fields: [strategyId], references: [id])
@@ -2171,12 +2180,12 @@ model UserServiceReminder {
   sourceType  String                  @map("source_type") // ORDER | COPILOT_TASK
   sourceId    String                  @map("source_id") // 订单 id / 任务 id
   occurredAt  DateTime                @map("occurred_at") // 业务发生时间（排序依据）
-  visibleFrom DateTime                @default(now())     @map("visible_from")
+  visibleFrom DateTime                @default(now()) @map("visible_from")
   expiresAt   DateTime?               @map("expires_at")
   readAt      DateTime?               @map("read_at")
   metadata    Json? // 快照 { orderNo, productName, shipCompany, shipNo }
-  createdAt   DateTime                @default(now())     @map("created_at")
-  updatedAt   DateTime                @updatedAt          @map("updated_at")
+  createdAt   DateTime                @default(now()) @map("created_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2201,21 +2210,127 @@ enum UserServiceReminderType {
 // ============================================
 model ServiceScenario {
   id            String   @id @default(cuid())
-  key           String @unique // 场景 key（SERVICE_SCENARIO_KEYS 白名单）
+  key           String   @unique // 场景 key（SERVICE_SCENARIO_KEYS 白名单）
   name          String // 管理端展示名
-  triggerKind   String @map("trigger_kind") // EVENT | PERIODIC | DATE（P1 均 EVENT；展示维度）
-  eventType     String? @map("event_type") // 触发节点说明（展示用）
-  offsetDays    Int? @map("offset_days") // 偏移天数（复购提前浮现/任务排期；即时场景 null；0=关闭排期）
-  windowDays    Int? @map("window_days") // 提醒可见窗口天数（过期清理依据；长期留档 null）
-  enabled       Boolean @default(true)
-  titleTemplate String @map("title_template") @db.Text
-  bodyTemplate  String @map("body_template") @db.Text
-  internalNote  String? @map("internal_note") @db.Text // 对内说明（触发时机与变量来源，管理端展示）
-  updatedById   String? @map("updated_by_id")
+  triggerKind   String   @map("trigger_kind") // EVENT | PERIODIC | DATE（P1 均 EVENT；展示维度）
+  eventType     String?  @map("event_type") // 触发节点说明（展示用）
+  offsetDays    Int?     @map("offset_days") // 偏移天数（复购提前浮现/任务排期；即时场景 null；0=关闭排期）
+  windowDays    Int?     @map("window_days") // 提醒可见窗口天数（过期清理依据；长期留档 null）
+  enabled       Boolean  @default(true)
+  titleTemplate String   @map("title_template") @db.Text
+  bodyTemplate  String   @map("body_template") @db.Text
+  internalNote  String?  @map("internal_note") @db.Text // 对内说明（触发时机与变量来源，管理端展示）
+  updatedById   String?  @map("updated_by_id")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   updatedBy Admin? @relation("ServiceScenarioUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("service_scenarios")
+}
+
+// ============================================
+// 一物一码中台渠道目录缓存（modules/itemcode 字典同步维护）
+//
+// 真理源在罗丽芬一物一码系统（luolifen-mono）：停用/删除只置 isActive=false
+// 失效，不物理删（铁律 4：字典只做缓存，归属随单快照）。同步键为源端自增 id。
+// ============================================
+
+/// 字典类型（对应 /open/mall/dict/* 三端点）
+enum ItemcodeDictType {
+  DEALERS
+  EXPERTS
+  PRODUCTS
+}
+
+/// 单类字典最近一次同步结果
+enum ItemcodeSyncStatus {
+  NEVER
+  OK
+  ERROR
+}
+
+/// 经销商缓存（源端 dealer_dealer 中 level=总部/地区 或 isStore=false 的行）
+model Dealer {
+  id               String    @id @default(cuid())
+  externalId       Int       @unique @map("external_id") // 一物一码 dealer_dealer.id
+  dealerCode       String?   @map("dealer_code") // 源端经销商编号（唯一）
+  name             String
+  level            String // 总部 / 地区 / 门店（外部字典，不枚举化）
+  parentExternalId Int?      @map("parent_external_id") // 源端上级 id
+  phone            String?
+  contact          String?
+  province         String?
+  city             String?
+  district         String?
+  isActive         Boolean   @default(true) // 源端停用/删除 → false，不物理删
+  sourceUpdatedAt  DateTime? @map("source_updated_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  stores Store[] @relation("StoreDealer")
+
+  @@map("channel_dealers")
+}
+
+/// 美容师缓存（源端 user_expert；与企微成员按手机号配对是 A-P3 的事）
+model StoreStaff {
+  id              String    @id @default(cuid())
+  externalId      Int       @unique @map("external_id") // 一物一码 user_expert.id
+  salerCode       String?   @map("saler_code") // 源端美容师编号（唯一）
+  name            String
+  phone           String? // 账号映射与企微配对的钥匙
+  storeId         String?   @map("store_id") // 归属门店（解析自源端 dealerId）
+  storeExternalId Int?      @map("store_external_id") // 源端 dealerId 原值（门店未同步时保留）
+  storeName       String?   @map("store_name") // 源端冗余名称，每次全量从源头刷新
+  status          String? // 源端状态透传
+  isActive        Boolean   @default(true)
+  sourceUpdatedAt DateTime? @map("source_updated_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  store Store? @relation(fields: [storeId], references: [id], onDelete: SetNull)
+
+  @@index([storeId])
+  @@index([phone])
+  @@map("channel_store_staff")
+}
+
+/// 产品字典缓存（货号 ↔ 品牌；验真页展示与券规则按货号配的数据基础）
+model ItemcodeProduct {
+  id              String    @id @default(cuid())
+  externalId      Int       @unique @map("external_id") // 一物一码 product_product.id
+  catNumber       String?   @map("cat_number") // 货号（券规则配键）
+  productno       String? // 正品码与产线关联号
+  name            String
+  brandId         Int?      @map("brand_id")
+  brandName       String?   @map("brand_name")
+  status          String? // 源端状态透传
+  buyPoint        Int?      @map("buy_point") // 购买积分
+  salePoint       Int?      @map("sale_point") // 美容师销售积分
+  isEcommerce     Boolean   @default(false) @map("is_ecommerce") // 是否电商产品
+  mainImage       String?   @map("main_image")
+  isActive        Boolean   @default(true)
+  sourceUpdatedAt DateTime? @map("source_updated_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([catNumber])
+  @@map("itemcode_products")
+}
+
+/// 字典同步游标与状态（每类字典一行；游标持久化保证重启续传）
+model ItemcodeSyncCursor {
+  id               String             @id @default(cuid())
+  dictType         ItemcodeDictType   @unique @map("dict_type")
+  cursorUpdateTime String?            @map("cursor_update_time") // 源端 updateTime 字符串（字典序可比）
+  cursorId         Int?               @map("cursor_id") // 平手-break：updateTime 相同时取 id > cursorId
+  lastIncrSyncAt   DateTime?          @map("last_incr_sync_at")
+  lastFullCheckAt  DateTime?          @map("last_full_check_at")
+  lastStatus       ItemcodeSyncStatus @default(NEVER) @map("last_status")
+  lastError        String?            @map("last_error")
+  lastCount        Int?               @map("last_count") // 最近一轮写入行数
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  @@map("itemcode_sync_cursor")
 }
