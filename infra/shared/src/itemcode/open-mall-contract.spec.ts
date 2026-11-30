@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ClaimRequestSchema,
+  ClaimResultSchema,
+  ClaimStatusSchema,
+  DealersPageSchema,
+  ErrorBodySchema,
+  ExpertsPageSchema,
+  InspectResultSchema,
+  ProductsPageSchema,
+  SOURCE_TIME_PATTERN,
+  VerifyResultSchema,
+  buildSignaturePayload,
+  EXAMPLE_CLAIM_CONFLICT,
+  EXAMPLE_CLAIM_REQUEST,
+  EXAMPLE_CLAIM_RESULT,
+  EXAMPLE_CLAIM_STATUS,
+  EXAMPLE_DEALERS_PAGE,
+  EXAMPLE_EXPERTS_PAGE,
+  EXAMPLE_INSPECT_RESULT,
+  EXAMPLE_PRODUCTS_PAGE,
+  EXAMPLE_VERIFY_RESULT,
+} from './open-mall-contract.js';
+
+/**
+ * 契约守护测试：示例数据必须永远通过 schema（admin-nav.spec 同款思路）。
+ * 契约或示例任一侧漂移都会在这里炸，避免两边仓各自实现后再对不上。
+ */
+describe('open-mall-contract 示例与 schema 一致性', () => {
+  it('dealers 示例通过 DealersPageSchema', () => {
+    expect(DealersPageSchema.parse(EXAMPLE_DEALERS_PAGE)).toEqual(EXAMPLE_DEALERS_PAGE);
+  });
+
+  it('experts 示例通过 ExpertsPageSchema', () => {
+    expect(ExpertsPageSchema.parse(EXAMPLE_EXPERTS_PAGE)).toEqual(EXAMPLE_EXPERTS_PAGE);
+  });
+
+  it('products 示例通过 ProductsPageSchema', () => {
+    expect(ProductsPageSchema.parse(EXAMPLE_PRODUCTS_PAGE)).toEqual(EXAMPLE_PRODUCTS_PAGE);
+  });
+
+  it('inspect 示例通过 InspectResultSchema', () => {
+    expect(InspectResultSchema.parse(EXAMPLE_INSPECT_RESULT)).toEqual(EXAMPLE_INSPECT_RESULT);
+  });
+
+  it('verify 示例通过 VerifyResultSchema', () => {
+    expect(VerifyResultSchema.parse(EXAMPLE_VERIFY_RESULT)).toEqual(EXAMPLE_VERIFY_RESULT);
+  });
+
+  it('claim 请求/结果/状态/冲突示例通过各自 schema', () => {
+    expect(ClaimRequestSchema.parse(EXAMPLE_CLAIM_REQUEST)).toEqual(EXAMPLE_CLAIM_REQUEST);
+    expect(ClaimResultSchema.parse(EXAMPLE_CLAIM_RESULT)).toEqual(EXAMPLE_CLAIM_RESULT);
+    expect(ClaimStatusSchema.parse(EXAMPLE_CLAIM_STATUS)).toEqual(EXAMPLE_CLAIM_STATUS);
+    expect(ErrorBodySchema.parse(EXAMPLE_CLAIM_CONFLICT)).toEqual(EXAMPLE_CLAIM_CONFLICT);
+  });
+});
+
+describe('签名协议', () => {
+  it('签名串为 appId/timestamp/nonce/bodyHash 以 \\n 域分隔', () => {
+    expect(buildSignaturePayload('app-1', '1700000000', 'nonce-1', 'abc123')).toBe(
+      'app-1\n1700000000\nnonce-1\nabc123',
+    );
+  });
+
+  it('updateTime 格式约束（varchar 字典序可比）', () => {
+    expect(SOURCE_TIME_PATTERN.test('2026-11-28 10:00:00')).toBe(true);
+    expect(SOURCE_TIME_PATTERN.test('2026-11-28T10:00:00Z')).toBe(false);
+    expect(SOURCE_TIME_PATTERN.test('2026-11-28')).toBe(false);
+  });
+});

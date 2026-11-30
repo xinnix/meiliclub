@@ -300,6 +300,45 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     ],
   },
   {
+    key: 'itemcode',
+    label: '一物一码',
+    icon: 'QrcodeOutlined',
+    pages: [
+      // A-P1 将在同组追加：核销流水、对账差异
+      {
+        key: '/itemcode/sync',
+        label: '同步状态',
+        icon: 'SyncOutlined',
+        permission: 'itemcode:read',
+      },
+      // 四类字典只读视图：数据源在中台，本地是缓存（编辑会被下次同步覆盖，故不设编辑入口）
+      {
+        key: '/itemcode/dealers',
+        label: '经销商',
+        icon: 'TeamOutlined',
+        permission: 'itemcode:read',
+      },
+      {
+        key: '/itemcode/stores',
+        label: '同步门店',
+        icon: 'ShoppingOutlined',
+        permission: 'itemcode:read',
+      },
+      {
+        key: '/itemcode/experts',
+        label: '美容师',
+        icon: 'UserOutlined',
+        permission: 'itemcode:read',
+      },
+      {
+        key: '/itemcode/products',
+        label: '产品字典',
+        icon: 'GiftOutlined',
+        permission: 'itemcode:read',
+      },
+    ],
+  },
+  {
     key: 'system',
     label: '系统设置',
     icon: 'SettingOutlined',
@@ -319,14 +358,16 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         key: '/settings',
         label: '平台参数',
         icon: 'SettingOutlined',
-        // 五个配置域任一可读即可进入（页内 Tab 与分组卡片再按域裁剪）；
-        // kf 域（微信客服接入与接待策略）2026-11-19 回归本页
+        // 六个配置域任一可读即可进入（页内 Tab 与分组卡片再按域裁剪）；
+        // kf 域（微信客服接入与接待策略）2026-11-19 回归本页；
+        // itemcode 域（一物一码中台）2026-11-30 独立成域，不属微信生态
         permission: [
           'setting:base:read',
           'setting:channel:read',
           'setting:ai:read',
           'setting:kf:read',
           'setting:rules:read',
+          'setting:itemcode:read',
         ],
         section: 'ops',
       },
@@ -647,6 +688,20 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     ],
   },
   {
+    key: 'itemcode',
+    label: '一物一码',
+    resources: [
+      {
+        resource: 'itemcode',
+        label: '一物一码对接（同步状态 / 字典数据 / 手动同步）',
+        actions: [
+          { action: 'read', label: '查看同步状态与字典数据' },
+          { action: 'update', label: '触发同步' },
+        ],
+      },
+    ],
+  },
+  {
     key: 'system',
     label: '系统设置',
     resources: [
@@ -674,6 +729,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       {
         resource: 'setting:kf',
         label: '平台参数 · 微信客服（接入凭据与接待策略）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      {
+        resource: 'setting:itemcode',
+        label: '平台参数 · 一物一码中台（中台地址 / 对接凭据 / 开关）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {

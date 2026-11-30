@@ -20,6 +20,7 @@ import {
   WechatSettingsPage,
   AiSettingsPage,
   BusinessSettingsPage,
+  ItemcodeSettingsPage,
 } from './modules/settings';
 import { SystemHealthPage } from './modules/system';
 import { PreferenceQuestionsPage } from './modules/preference-questions';
@@ -46,6 +47,13 @@ import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/produ
 import { ArticleListPage } from './modules/article';
 import { GiftListPage, MembershipLevelListPage } from './modules/gift';
 import { StoreListPage } from './modules/store';
+import {
+  ItemcodeSyncStatusPage,
+  ItemcodeDealerListPage,
+  ItemcodeStoreListPage,
+  ItemcodeExpertListPage,
+  ItemcodeProductListPage,
+} from './modules/itemcode';
 import { PosPage } from './modules/pos';
 import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
@@ -92,6 +100,11 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/products': <ProductListPage />,
   '/external-orders': <ExternalOrderListPage />,
   '/stores': <StoreListPage />,
+  '/itemcode/sync': <ItemcodeSyncStatusPage />,
+  '/itemcode/dealers': <ItemcodeDealerListPage />,
+  '/itemcode/stores': <ItemcodeStoreListPage />,
+  '/itemcode/experts': <ItemcodeExpertListPage />,
+  '/itemcode/products': <ItemcodeProductListPage />,
   '/pos': <PosPage />,
   '/points': <MemberPointsPage />,
   '/levels': <MembershipLevelListPage />,
@@ -213,6 +226,7 @@ function AppContent() {
           { name: 'order', list: '/orders' },
           { name: 'externalOrder', list: '/external-orders' },
           { name: 'store', list: '/stores' },
+          { name: 'itemcode', list: '/itemcode/sync' },
           { name: 'article', list: '/articles' },
           { name: 'points.gift', list: '/gifts' },
           { name: 'points.level', list: '/levels' },
@@ -325,6 +339,8 @@ function AppContent() {
               <Route path="wechat" element={<WechatSettingsPage />} />
               <Route path="ai" element={<AiSettingsPage />} />
               <Route path="rules" element={<BusinessSettingsPage />} />
+              {/* 一物一码中台独立 Tab（2026-11-30 拍板）：非微信生态的外部系统对接 */}
+              <Route path="itemcode" element={<ItemcodeSettingsPage />} />
               {/* 系统/业务两大 Tab 试验期路径（2026-11-19 已收回四域分类），历史书签兼容 */}
               <Route path="system" element={<Navigate to="/settings/overview" replace />} />
               <Route path="business" element={<Navigate to="/settings/rules" replace />} />

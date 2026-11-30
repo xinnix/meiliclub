@@ -1,0 +1,232 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { EXAMPLE_DEALERS_PAGE, EXAMPLE_EXPERTS_PAGE, EXAMPLE_PRODUCTS_PAGE } from '@wesale/shared';
+import { ItemcodeDictSyncService } from './itemcode-dict-sync.service';
+import { ItemcodeClientService } from './itemcode-client.service';
+
+/** PrismaService 测试替身：记录 upsert/updateMany/update 调用 */
+function makePrisma() {
+  return {
+    itemcodeSyncCursor: {
+      findUnique: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+      upsert: vi.fn(async () => ({})),
+      update: vi.fn(async () => ({})),
+    },
+    dealer: {
+      upsert: vi.fn(async () => ({})),
+      findUnique: vi.fn(async () => null),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+    },
+    store: {
+      upsert: vi.fn(async () => ({})),
+      findUnique: vi.fn(async () => null),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+    },
+    storeStaff: {
+      upsert: vi.fn(async () => ({})),
+      findUnique: vi.fn(async () => null),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+    },
+    itemcodeProduct: {
+      upsert: vi.fn(async () => ({})),
+      findUnique: vi.fn(async () => null),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+    },
+  } as unknown as any;
+}
+
+function makeClient(pages: Array<{ items: any[]; hasMore: boolean }>, enabled = true) {
+  let page = 0;
+  const dictPage = vi.fn(async () => {
+    const p = pages[Math.min(page, pages.length - 1)];
+    page++;
+    return p;
+  });
+  const client = {
+    isEnabled: () => enabled,
+    configGaps: () => [],
+    dictPage,
+  } as unknown as any;
+  // 绑定真实的分页遍历逻辑（游标协议由 client.service.spec 单测覆盖，
+  // 这里复用同一实现，保证「续传断言」测的是真实行为）
+  client.iterateDictPages = ItemcodeClientService.prototype.iterateDictPages.bind(client);
+  return client as ItemcodeClientService & { dictPage: ReturnType<typeof vi.fn> };
+}
+
+function makeService(prisma = makePrisma(), client = makeClient([EXAMPLE_DEALERS_PAGE])) {
+  return new ItemcodeDictSyncService(prisma, client);
+}
+
+describe('itemcode-dict-sync 增量同步', () => {
+  let prisma: any;
+
+  beforeEach(() => {
+    prisma = makePrisma();
+  });
+
+  it('dealers 按 isStore 拆分：经销商行 upsert 到 Dealer，门店行 upsert 到 Store', async () => {
+    const svc = makeService(prisma);
+    const outcome = await svc.syncIncremental('dealers');
+
+    expect(outcome.upserts).toBe(2);
+    expect(prisma.dealer.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.store.upsert).toHaveBeenCalledTimes(1);
+    // 门店行的上级在源端是 externalId=12（页内经销商），解析为 Dealer 本地行 id
+    const storeCall = prisma.store.upsert.mock.calls[0][0];
+    expect(storeCall.where).toEqual({ externalId: 88 });
+    expect(storeCall.update.dealerId).toBeNull(); // makePrisma 的 dealer.findUnique 返回 null → 暂置空，由全量校对兜底
+    // 经销商行 isActive 按源端 status='1' 判定
+    const dealerCall = prisma.dealer.upsert.mock.calls[0][0];
+    expect(dealerCall.update.isActive).toBe(true);
+  });
+
+  it('游标逐页推进：持久化最后一行的 (updateTime, externalId)', async () => {
+    const svc = makeService(prisma);
+    await svc.syncIncremental('dealers');
+
+    expect(prisma.itemcodeSyncCursor.upsert).toHaveBeenCalledWith({
+      where: { dictType: 'DEALERS' },
+      create: { dictType: 'DEALERS', cursorUpdateTime: '2026-11-28 10:00:00', cursorId: 88 },
+      update: { cursorUpdateTime: '2026-11-28 10:00:00', cursorId: 88 },
+    });
+    expect(prisma.itemcodeSyncCursor.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { dictType: 'DEALERS' },
+        data: expect.objectContaining({ lastStatus: 'OK' }),
+      }),
+    );
+  });
+
+  it('已有游标时从游标续传（把游标传给客户端）', async () => {
+    prisma.itemcodeSyncCursor.findUnique.mockResolvedValue({
+      dictType: 'DEALERS',
+      cursorUpdateTime: '2026-11-27 09:00:00',
+      cursorId: 50,
+    });
+    const client = makeClient([{ items: EXAMPLE_DEALERS_PAGE.items, hasMore: false }]);
+    const dictPageSpy = client.dictPage as ReturnType<typeof vi.fn>;
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await svc.syncIncremental('dealers');
+
+    expect(dictPageSpy).toHaveBeenCalledWith('dealers', {
+      updatedSince: '2026-11-27 09:00:00',
+      cursorId: 50,
+      pageSize: 500,
+    });
+  });
+
+  it('experts 解析归属门店（dealerExternalId → 本地 Store）', async () => {
+    prisma.store.findUnique.mockResolvedValue({ id: 'store-local-1', externalId: 88 });
+    const client = makeClient([{ items: EXAMPLE_EXPERTS_PAGE.items, hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    const outcome = await svc.syncIncremental('experts');
+
+    expect(outcome.upserts).toBe(1);
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.update.storeId).toBe('store-local-1');
+    expect(call.update.storeExternalId).toBe(88);
+    expect(call.update.phone).toBe('13800000001');
+  });
+
+  it('products 全字段 upsert（货号/积分/电商标记）', async () => {
+    const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await svc.syncIncremental('products');
+
+    const call = prisma.itemcodeProduct.upsert.mock.calls[0][0];
+    expect(call.where).toEqual({ externalId: 501 });
+    expect(call.update.catNumber).toBe('LLF-2026-001');
+    expect(call.update.isEcommerce).toBe(true);
+    expect(call.update.salePoint).toBe(20);
+  });
+
+  it('客户端失败 → 游标记 ERROR + lastError，异常上抛', async () => {
+    const client = makeClient([]);
+    (client.dictPage as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('中台不可达'));
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await expect(svc.syncIncremental('dealers')).rejects.toThrow('中台不可达');
+
+    expect(prisma.itemcodeSyncCursor.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          lastStatus: 'ERROR',
+          lastError: expect.stringContaining('中台不可达'),
+        }),
+      }),
+    );
+  });
+
+  it('未启用时跳过，不调用客户端', async () => {
+    const client = makeClient([], false);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    const outcome = await svc.syncIncremental('dealers');
+
+    expect(outcome.skippedReason).toContain('未启用');
+    expect(client.dictPage).not.toHaveBeenCalled();
+  });
+
+  it('同类型同步进行中时单飞跳过', async () => {
+    const client = makeClient([{ items: EXAMPLE_DEALERS_PAGE.items, hasMore: false }]);
+    (client.dictPage as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return EXAMPLE_DEALERS_PAGE;
+    });
+    const svc = new ItemcodeDictSyncService(prisma, client);
+
+    const first = svc.syncIncremental('dealers');
+    const second = await svc.syncFullCheck('dealers');
+    await first;
+
+    expect(second.skippedReason).toContain('已在进行');
+  });
+});
+
+describe('itemcode-dict-sync 全量校对', () => {
+  it('源端缺失的本地生效行置失效：dealers 失效 Dealer、软删 Store；experts/products 置 isActive=false', async () => {
+    const prisma = makePrisma();
+    const client = makeClient([{ items: EXAMPLE_DEALERS_PAGE.items, hasMore: false }]);
+    prisma.dealer.updateMany.mockResolvedValue({ count: 1 });
+    prisma.store.updateMany.mockResolvedValue({ count: 1 });
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    const outcome = await svc.syncFullCheck('dealers');
+
+    expect(outcome.deactivated).toBe(2);
+    expect(prisma.dealer.updateMany).toHaveBeenCalledWith({
+      where: { externalId: { notIn: [12, 88] }, isActive: true },
+      data: { isActive: false },
+    });
+    // 门店软删只作用于同步行（externalId 非空且不在 seen 集合），不碰人工录入门店
+    expect(prisma.store.updateMany).toHaveBeenCalledWith({
+      where: { externalId: { not: null, notIn: [12, 88] } },
+      data: { deletedAt: expect.any(Date) },
+    });
+  });
+});
+
+describe('itemcode-dict-sync 状态视图', () => {
+  it('游标行的 dictType 归一为契约小写（前端标签键），未同步的字典补 NEVER 默认行', async () => {
+    const prisma = makePrisma();
+    prisma.itemcodeSyncCursor.findMany.mockResolvedValue([
+      {
+        dictType: 'DEALERS',
+        cursorUpdateTime: '2026-11-28 10:00:00',
+        cursorId: 88,
+        lastIncrSyncAt: new Date(),
+        lastFullCheckAt: null,
+        lastStatus: 'OK',
+        lastError: null,
+        lastCount: 2,
+      },
+    ]);
+    const client = makeClient([]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    const view = await svc.statusView();
+
+    expect(view.enabled).toBe(true);
+    expect(view.cursors).toHaveLength(3);
+    expect(view.cursors.map((c) => c.dictType)).toEqual(['dealers', 'experts', 'products']);
+    expect(view.cursors[0].lastStatus).toBe('OK');
+    expect(view.cursors[0].cursorId).toBe(88);
+    expect(view.cursors[1].lastStatus).toBe('NEVER');
+  });
+});

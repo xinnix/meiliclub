@@ -42,7 +42,7 @@ export interface SettingFieldDef {
  * 配置域：平台参数按「谁负责改」的粒度分权。
  * 权限 = `setting:<domain>:read` / `setting:<domain>:update`。
  */
-export type SettingDomain = 'base' | 'channel' | 'ai' | 'kf' | 'rules';
+export type SettingDomain = 'base' | 'channel' | 'ai' | 'kf' | 'rules' | 'itemcode';
 
 export const SETTING_DOMAIN_LABELS: Record<SettingDomain, string> = {
   base: '基础设施',
@@ -50,6 +50,7 @@ export const SETTING_DOMAIN_LABELS: Record<SettingDomain, string> = {
   ai: 'AI 能力',
   kf: '微信客服',
   rules: '业务规则',
+  itemcode: '一物一码中台',
 };
 
 /**
@@ -127,6 +128,55 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'secret',
         isSecret: true,
         help: '小程序后台「开发管理 → 开发设置」生成',
+      },
+    ],
+  },
+  {
+    key: 'itemcode',
+    domain: 'itemcode',
+    kind: 'system',
+    label: '一物一码中台',
+    description:
+      '与罗丽芬一物一码系统（luolifen-mono）的服务端对接凭据：签名调 /open/mall/* 开放接口，同步经销商/门店/美容师/产品字典。凭据由一物一码后台按品牌签发',
+    fields: [
+      {
+        key: 'ITEMCODE_API_URL',
+        label: '中台 API 地址',
+        type: 'text',
+        isSecret: false,
+        help: '一物一码 server 的 origin（如 https://itemcode.example.com，不带路径）；接口前缀 /open/mall/*',
+        placeholder: 'https://itemcode.example.com',
+      },
+      {
+        key: 'ITEMCODE_APP_ID',
+        label: '对接 AppId',
+        type: 'text',
+        isSecret: false,
+        help: '一物一码后台为本品牌商城签发的开放通道 AppId（凭据一品牌一套，绑定品牌）',
+      },
+      {
+        key: 'ITEMCODE_APP_SECRET',
+        label: '对接 AppSecret',
+        type: 'secret',
+        isSecret: true,
+        help: '与 AppId 成对签发，用于 HMAC-SHA256 请求签名；只在服务端使用，永不回传',
+      },
+      {
+        key: 'ITEMCODE_BRAND_ID',
+        label: '本部署品牌 ID',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '本部署对应品牌在一物一码的数字 id（如 1）。验真/核销前用于品牌校验（凭据品牌 ≠ 码品牌即拒发分），扫码领积分（A-P1）启用',
+      },
+      {
+        key: 'ITEMCODE_ENABLED',
+        label: '对接开关',
+        type: 'boolean',
+        defaultValue: 'false',
+        isSecret: false,
+        optional: true,
+        help: 'true = 启用字典同步与开放接口调用；默认关闭时定时任务跳过、出站调用直接拒绝。改后即生效（无需重启）',
       },
     ],
   },

@@ -14,8 +14,8 @@ const user = (permissions: string[]) => ({ permissions, roles: [] });
 const superAdmin = { permissions: [], roles: [{ slug: 'super_admin' }] };
 
 describe('平台参数分域', () => {
-  it('16 个分组全部声明了 domain', () => {
-    const domains = ['base', 'channel', 'ai', 'kf', 'rules'];
+  it('全部分组都声明了 domain', () => {
+    const domains = ['base', 'channel', 'ai', 'kf', 'rules', 'itemcode'];
     for (const group of SETTING_GROUPS) {
       expect(domains).toContain(group.domain);
     }
@@ -23,11 +23,18 @@ describe('平台参数分域', () => {
 
   it('每个 domain 至少被一个分组使用（不留空域）', () => {
     const used = new Set(SETTING_GROUPS.map((g) => g.domain));
-    expect([...used].sort()).toEqual(['ai', 'base', 'channel', 'kf', 'rules']);
+    expect([...used].sort()).toEqual(['ai', 'base', 'channel', 'itemcode', 'kf', 'rules']);
   });
 
-  it('super_admin 可读全部 5 个域', () => {
-    expect(readableDomains(superAdmin).sort()).toEqual(['ai', 'base', 'channel', 'kf', 'rules']);
+  it('super_admin 可读全部 6 个域', () => {
+    expect(readableDomains(superAdmin).sort()).toEqual([
+      'ai',
+      'base',
+      'channel',
+      'itemcode',
+      'kf',
+      'rules',
+    ]);
   });
 
   it('只给 setting:kf:read 的客服主管：只能读客服策略域', () => {
@@ -114,5 +121,9 @@ describe('配置域业务归属（防归错域）', () => {
   it('公网地址与 OSS 属 base', () => {
     expect(domainOf('base')).toBe('base');
     expect(domainOf('storage')).toBe('base');
+  });
+
+  it('一物一码中台属 itemcode（独立域，不归微信生态 channel）', () => {
+    expect(domainOf('itemcode')).toBe('itemcode');
   });
 });

@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  QrcodeOutlined,
   RobotOutlined,
   SettingOutlined,
   ToolOutlined,
@@ -26,6 +27,8 @@ export const SETTINGS_TAB_ITEMS = [
   { key: 'ai', label: 'AI 参数', icon: RobotOutlined, domains: ['ai'] },
   // 微信生态含 kf 域：微信客服接入（kf_access）与接待策略（kf_strategy）同属客服生态
   { key: 'wechat', label: '微信生态', icon: WechatOutlined, domains: ['channel', 'kf'] },
+  // 一物一码中台独立成页：非微信生态的外部系统对接（2026-11-30 拍板）
+  { key: 'itemcode', label: '一物一码', icon: QrcodeOutlined, domains: ['itemcode'] },
   { key: 'base', label: '基础与存储', icon: SettingOutlined, domains: ['base'] },
 ] as const satisfies ReadonlyArray<{
   key: string;
