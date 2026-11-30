@@ -304,11 +304,23 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     label: '一物一码',
     icon: 'QrcodeOutlined',
     pages: [
-      // A-P1 将在同组追加：核销流水、对账差异
       {
         key: '/itemcode/sync',
         label: '同步状态',
         icon: 'SyncOutlined',
+        permission: 'itemcode:read',
+      },
+      // A-P1 扫码领取的本地账与中台事件收件（只读；对账差异页随 A-P1 后续追加）
+      {
+        key: '/itemcode/claims',
+        label: '核销流水',
+        icon: 'AuditOutlined',
+        permission: 'itemcode:read',
+      },
+      {
+        key: '/itemcode/inbox',
+        label: '事件收件箱',
+        icon: 'InboxOutlined',
         permission: 'itemcode:read',
       },
       // 四类字典只读视图：数据源在中台，本地是缓存（编辑会被下次同步覆盖，故不设编辑入口）

@@ -2334,3 +2334,74 @@ model ItemcodeSyncCursor {
 
   @@map("itemcode_sync_cursor")
 }
+
+// ============================================
+// 一物一码核销流水与事件收件箱（A-P1 扫码验真领积分）
+//
+// 铁律 3：先核销后发分，跨系统写一律幂等。领取编排（modules/itemcode
+// ItemcodeClaimService）：先写 PENDING 流水（claimRequestId 先落库固定），
+// 再调中台 code.claim；积分入账幂等键 = claimId；补发任务对 PENDING 行按
+// claimRequestId 调 code.claim.get 补查、补入账。退货撤销走收件箱幂等接收
+// （N6：撤销扣回允许余额为负，幂等键 = 撤销事件 id）。
+// ============================================
+
+/// 核销流水状态机
+enum ItemcodeClaimStatus {
+  /// 已写流水，中台核销未确认（请求未达/响应丢失）——补发任务按 claimRequestId 补查
+  PENDING
+  /// 核销成功且商城积分已入账
+  POSTED
+  /// 中台明确拒绝（409 冲突码 / 403 品牌不符）——终态，原因见 lastError
+  FAILED
+  /// 退货撤销已处理（终态）：已入账的扣回过积分，未入账的从未发放；看 points/postedAt 区分
+  REVOKED
+}
+
+/// 核销流水（本地真理源：谁扫了码、积分发没发、撤销没有）
+model ItemcodeClaimLedger {
+  id             String              @id @default(cuid())
+  claimRequestId String              @unique @map("claim_request_id") // 商城生成的幂等键（uuid），先落库再调中台，重试复用
+  claimId        String?             @unique @map("claim_id") // 中台核销记录 id（核销确认后回填）
+  code           String // 码链接路径末段（密文 base64url，透传中台）
+  userId         String // 商城用户 id（即契约 memberRef）
+  phone          String // 核销手机号（D14 领取门槛的钥匙）
+  status         ItemcodeClaimStatus @default(PENDING)
+  points         Int? // 本次入账积分（核销成功后回填）
+  brandId        Int?                @map("brand_id") // 中台返回品牌（入账前与部署品牌比对）
+  expertBonus    Json?               @map("expert_bonus") // 应发美容师销售积分凭证（ClaimResult.expertBonus，M2 员工积分入账用）
+  attemptCount   Int                 @default(0) @map("attempt_count") // 补发任务处理次数
+  lastError      String?             @map("last_error") // 最近一次冲突/失败原因（给用户与后台看）
+  postedAt       DateTime?           @map("posted_at")
+  revokedAt      DateTime?           @map("revoked_at")
+  revokeReason   String?             @map("revoke_reason")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@index([status])
+  @@map("itemcode_claim_ledger")
+}
+
+/// 中台事件收件箱状态
+enum ItemcodeInboxStatus {
+  /// 已落库待处理（落库与处理同事务，实际要么直达要么 FAILED）
+  RECEIVED
+  /// 处理成功（撤销扣回完成）
+  PROCESSED
+  /// 处理失败且重试无意义（如找不到对应核销流水）——终态，原因见 processError
+  FAILED
+}
+
+/// 中台事件收件箱（幂等接收；本期只有 claim.revoked，后续事件类型按 type 扩展）
+model ItemcodeInboxEvent {
+  id           String              @id @default(cuid())
+  eventId      String              @unique @map("event_id") // 中台事件 id，唯一索引 = 幂等边界
+  type         String // 事件类型（'itemcode.claim.revoked'）
+  payload      Json
+  status       ItemcodeInboxStatus @default(RECEIVED)
+  processError String?             @map("process_error") // 终态失败原因（后台可见）
+  processedAt  DateTime?           @map("processed_at")
+  createdAt    DateTime            @default(now()) @map("created_at")
+
+  @@map("itemcode_inbox_events")
+}

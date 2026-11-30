@@ -2,24 +2,27 @@ import { describe, expect, it } from 'vitest';
 import {
   ClaimRequestSchema,
   ClaimResultSchema,
+  ClaimRevokedEventSchema,
   ClaimStatusSchema,
   DealersPageSchema,
   ErrorBodySchema,
+  EXAMPLE_CLAIM_CONFLICT,
+  EXAMPLE_CLAIM_REQUEST,
+  EXAMPLE_CLAIM_RESULT,
+  EXAMPLE_CLAIM_REVOKED_EVENT,
+  EXAMPLE_CLAIM_STATUS,
+  EXAMPLE_CODE_SEGMENT,
+  EXAMPLE_DEALERS_PAGE,
+  EXAMPLE_EXPERTS_PAGE,
+  EXAMPLE_INSPECT_RESULT,
+  EXAMPLE_PRODUCTS_PAGE,
+  EXAMPLE_VERIFY_RESULT,
   ExpertsPageSchema,
   InspectResultSchema,
   ProductsPageSchema,
   SOURCE_TIME_PATTERN,
   VerifyResultSchema,
   buildSignaturePayload,
-  EXAMPLE_CLAIM_CONFLICT,
-  EXAMPLE_CLAIM_REQUEST,
-  EXAMPLE_CLAIM_RESULT,
-  EXAMPLE_CLAIM_STATUS,
-  EXAMPLE_DEALERS_PAGE,
-  EXAMPLE_EXPERTS_PAGE,
-  EXAMPLE_INSPECT_RESULT,
-  EXAMPLE_PRODUCTS_PAGE,
-  EXAMPLE_VERIFY_RESULT,
 } from './open-mall-contract.js';
 
 /**
@@ -52,6 +55,20 @@ describe('open-mall-contract 示例与 schema 一致性', () => {
     expect(ClaimResultSchema.parse(EXAMPLE_CLAIM_RESULT)).toEqual(EXAMPLE_CLAIM_RESULT);
     expect(ClaimStatusSchema.parse(EXAMPLE_CLAIM_STATUS)).toEqual(EXAMPLE_CLAIM_STATUS);
     expect(ErrorBodySchema.parse(EXAMPLE_CLAIM_CONFLICT)).toEqual(EXAMPLE_CLAIM_CONFLICT);
+  });
+
+  it('claim.revoked 通知示例通过 ClaimRevokedEventSchema', () => {
+    expect(ClaimRevokedEventSchema.parse(EXAMPLE_CLAIM_REVOKED_EVENT)).toEqual(
+      EXAMPLE_CLAIM_REVOKED_EVENT,
+    );
+  });
+
+  it('请求侧 code 是密文段、响应侧 code 是解密明码（语义钉死防实现混淆）', () => {
+    // 请求/通知里的 code 走 EXAMPLE_CODE_SEGMENT（base64url 密文段形态）
+    expect(EXAMPLE_CLAIM_REQUEST.code).toBe(EXAMPLE_CODE_SEGMENT);
+    expect(EXAMPLE_CLAIM_REVOKED_EVENT.code).toBe(EXAMPLE_CODE_SEGMENT);
+    // 响应里的 code 是解密后的码值（中台 verifyCode 解密查询的产物）
+    expect(EXAMPLE_VERIFY_RESULT.code).not.toBe(EXAMPLE_CODE_SEGMENT);
   });
 });
 

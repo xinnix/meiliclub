@@ -135,6 +135,17 @@ const UserRegisteredPayload = z.object({
   channel: z.enum(['EMAIL', 'WECHAT']).optional(),
 });
 
+const CodeVerifiedPayload = z.object({
+  /** 一物一码核销记录 id（code.claim 返回） */
+  claimId: z.string(),
+  /** 码链接路径末段（密文 base64url） */
+  code: z.string(),
+  /** 本次核销入账积分 */
+  points: z.number().int(),
+  /** 核销时的手机号（D14 领取门槛的钥匙字段） */
+  phone: z.string().optional(),
+});
+
 // ─── 目录本体 ───────────────────────────────────────────────────────
 
 const defs: EventTypeDef[] = [
@@ -222,6 +233,14 @@ const defs: EventTypeDef[] = [
     description:
       '小程序用户注册（邮箱注册/微信首次登录建号；dedupeKey=user-registered:<userId> 幂等）',
     payloadSchema: UserRegisteredPayload,
+  },
+  {
+    type: 'identity.code_verified',
+    category: 'identity',
+    source: 'miniapp',
+    description:
+      '扫码验真并领取积分（一物一码核销成功且商城积分入账后；dedupeKey=code-verified:<claimId> 幂等）',
+    payloadSchema: CodeVerifiedPayload,
   },
   {
     type: 'touch.message_sent',

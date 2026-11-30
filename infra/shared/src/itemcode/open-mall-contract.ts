@@ -18,6 +18,11 @@ import { z } from 'zod';
  *   - HTTP 状态码表达成败；错误 body 为 { error: { code, message } }
  *   - 凭据一品牌一套并绑定品牌：所有响应范围恒等于凭据品牌
  *   - updateTime 为中台 varchar 时间（'YYYY-MM-DD HH:mm:ss'），字典序即时间序
+ *
+ * 方向：主体是 商城 → 中台 的出站调用（字典 / 码）；另有一个反向通知
+ * claim.revoked（中台 → 商城，退货撤销），走同一套签名协议、同一套凭据，
+ * 由商城作为服务端验签（定制方案 §6.1「同一套签名的反向实现」）。
+ * 商城入站防重放：时间窗 + eventId 幂等（nonce 对称校验随联调补齐）。
  */
 
 // ============================================
@@ -192,9 +197,19 @@ export const DICT_TYPES: DictType[] = ['dealers', 'experts', 'products'];
 //
 // inspect 只解密查品牌，不写验真流水（枢纽品牌路由用）；
 // verify 写验真流水并触发窜货预警；claim 核销（先核销后发分，铁律 3）。
+//
+// code 字段语义（与现有 /app/ verifyCode 一致）：码链接
+// `https://yima.luolifen.cn/verify/{segment}` 路径末段 segment —— AES 加密后的
+// base64url 密文段。中台侧收到后先 decryptCode 再查码；响应里的 code 是解密明码。
 // ============================================
 
-export const InspectRequestSchema = z.object({ code: z.string().min(1) });
+/** 示例密文段（base64url 形态，仅示意；请求侧 code 一律传密文段） */
+export const EXAMPLE_CODE_SEGMENT = 'Xk9fT2dBcHBfU2VnbWVudF9GMTIzNDU2Nzg5MGFiY2RlZg';
+
+export const InspectRequestSchema = z.object({
+  /** 码链接路径末段（密文 base64url），中台解密后查品牌 */
+  code: z.string().min(1),
+});
 export type InspectRequest = z.infer<typeof InspectRequestSchema>;
 
 export const InspectResultSchema = z.object({
@@ -204,6 +219,7 @@ export const InspectResultSchema = z.object({
 export type InspectResult = z.infer<typeof InspectResultSchema>;
 
 export const VerifyRequestSchema = z.object({
+  /** 码链接路径末段（密文 base64url） */
   code: z.string().min(1),
   /** 验真坐标（可空，窜货预警用） */
   latitude: z.number().nullable().optional(),
@@ -240,6 +256,7 @@ export type VerifyResult = z.infer<typeof VerifyResultSchema>;
 
 /** 核销请求。claimRequestId 是幂等键：同码重复请求返回同一 claimId */
 export const ClaimRequestSchema = z.object({
+  /** 码链接路径末段（密文 base64url） */
   code: z.string().min(1),
   /** 商城生成的幂等键（uuid），重试时复用 */
   claimRequestId: z.string().min(8),
@@ -297,6 +314,42 @@ export const CODE_ENDPOINTS = {
   verify: '/open/mall/code/verify',
   claim: '/open/mall/code/claim',
   claimGet: '/open/mall/code/claim.get',
+} as const;
+
+// ============================================
+// 反向通知：claim.revoked（中台 → 商城，退货撤销积分）
+//
+// 中台发件箱投递（定制方案 §6.4：先落库再投递，退避重试 7 次后进死信），
+// 商城 REST 端点接收。签名协议与出站一致，由商城验签；时间窗 ±5 分钟。
+// 商城按 eventId 幂等：重复投递直接返回 200（首个非重放请求处理）。
+// 商城处理：先写收件箱再扣回积分——允许扣成负数（2026-11-30 拍板 N6），
+// 幂等键用 eventId；找不到对应核销流水时返回 200 并在收件箱记录错误终态，
+// 避免无意义重试。
+// ============================================
+
+export const ClaimRevokedEventSchema = z.object({
+  /** 事件唯一 id（中台发件箱生成，商城按此幂等） */
+  eventId: z.string().min(1),
+  /** 中台核销记录 id（对应 code.claim 返回的 claimId） */
+  claimId: z.string().min(1),
+  /** 码链接路径末段（密文 base64url，同请求侧 code） */
+  code: z.string().min(1),
+  /** 核销时的商城用户不透明 id（可空：会员端老路径领取的行无此值） */
+  memberRef: z.string().nullable(),
+  /** 核销时的手机号 */
+  phone: z.string().nullable(),
+  /** 当时核销入账的积分 */
+  points: z.number().int(),
+  /** 撤销原因（退货单号等，可空） */
+  revokeReason: z.string().nullable(),
+  /** 撤销发生时间（中台时间） */
+  occurredAt: sourceTimeSchema,
+});
+export type ClaimRevokedEvent = z.infer<typeof ClaimRevokedEventSchema>;
+
+/** 商城侧入站端点（商城 REST 全局前缀 api；一物一码按 CODE_ENDPOINTS 同款签名调用） */
+export const MALL_NOTIFY_ENDPOINTS = {
+  claimRevoked: '/api/itemcode/open/claim-revoked',
 } as const;
 
 // ============================================
@@ -408,11 +461,23 @@ export const EXAMPLE_VERIFY_RESULT: VerifyResult = {
 };
 
 export const EXAMPLE_CLAIM_REQUEST: ClaimRequest = {
-  code: 'LLF2026000100123456',
+  code: EXAMPLE_CODE_SEGMENT,
   claimRequestId: '9f1c2a34-5b6d-4e7f-8a90-1b2c3d4e5f60',
   memberRef: 'usr_01HXQ8P3ZK',
   phone: '13800000000',
   boundExpertExternalId: 301,
+};
+
+/** 退货撤销通知示例（中台 → 商城） */
+export const EXAMPLE_CLAIM_REVOKED_EVENT: ClaimRevokedEvent = {
+  eventId: 'evt_20261130120000001',
+  claimId: 'claim_0001a',
+  code: EXAMPLE_CODE_SEGMENT,
+  memberRef: 'usr_01HXQ8P3ZK',
+  phone: '13800000000',
+  points: 100,
+  revokeReason: '退货单 RT202611300012',
+  occurredAt: '2026-11-30 12:30:00',
 };
 
 export const EXAMPLE_CLAIM_RESULT: ClaimResult = {

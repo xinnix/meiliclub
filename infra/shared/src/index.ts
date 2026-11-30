@@ -3091,10 +3091,14 @@ export {
   EXAMPLE_PRODUCTS_PAGE,
   EXAMPLE_INSPECT_RESULT,
   EXAMPLE_VERIFY_RESULT,
+  EXAMPLE_CODE_SEGMENT,
   EXAMPLE_CLAIM_REQUEST,
   EXAMPLE_CLAIM_RESULT,
   EXAMPLE_CLAIM_CONFLICT,
   EXAMPLE_CLAIM_STATUS,
+  EXAMPLE_CLAIM_REVOKED_EVENT,
+  MALL_NOTIFY_ENDPOINTS,
+  ClaimRevokedEventSchema,
 } from './itemcode/open-mall-contract.js';
 export type {
   ErrorBody,
@@ -3114,4 +3118,5 @@ export type {
   ExpertBonus,
   ClaimResult,
   ClaimStatus,
+  ClaimRevokedEvent,
 } from './itemcode/open-mall-contract.js';
