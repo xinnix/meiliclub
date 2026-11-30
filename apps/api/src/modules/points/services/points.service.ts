@@ -136,6 +136,49 @@ export class PointsService {
   }
 
   /**
+   * 撤销扣回（须在事务内调用）：无条件减余额——允许扣成负数（2026-11-30 拍板 N6），
+   * 只用于跨系统事实撤销（一物一码退货回收），不做余额守卫；后续入账自然抵扣。
+   * 幂等键用撤销事件 id：唯一冲突 → 抛错令整个事务回滚（decrement 一并撤销）。
+   * 重放应由调用方的收件箱 eventId 幂等先行拦截（见 ItemcodeClaimService），
+   * 本分支只在并发竞态下触发——恰好一笔扣回生效，另一笔整体回滚。
+   */
+  async revokeDeduct(
+    tx: Prisma.TransactionClient,
+    params: {
+      userId: string;
+      amount: number; // > 0
+      reason: string;
+      idempotencyKey: string;
+      metadata?: Prisma.InputJsonValue;
+    },
+  ): Promise<void> {
+    const updated = await tx.user.update({
+      where: { id: params.userId },
+      data: { pointsBalance: { decrement: params.amount } },
+      select: { pointsBalance: true },
+    });
+    try {
+      await tx.pointsLedger.create({
+        data: {
+          userId: params.userId,
+          delta: -params.amount,
+          balanceAfter: updated.pointsBalance,
+          reason: params.reason,
+          reasonCode: 'ITEMCODE_CLAIM_REVOKED',
+          idempotencyKey: params.idempotencyKey,
+          metadata: params.metadata,
+        },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        // 重复投递的撤销事件：余额已被扣过一次，不能再扣——抛错回滚本次 decrement
+        throw new Error(`积分重复扣回: ${params.idempotencyKey}`);
+      }
+      throw error;
+    }
+  }
+
+  /**
    * 管理端手动调分（自开事务）：delta>0 入账 / delta<0 守卫扣减。
    * 未提供 idempotencyKey 时服务端生成——每次点击都是一笔有意的流水。
    */

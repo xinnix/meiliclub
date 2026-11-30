@@ -147,4 +147,44 @@ export const itemcodeRouter = router({
         { updatedAt: 'desc' },
       ),
     ),
+
+  /** 核销流水（A-P1 扫码领取的本地账：状态机 + 补发痕迹，运营/对账入口） */
+  claims: permissionProcedure('itemcode', 'read')
+    .input(
+      z.object({
+        page: z.number().int().positive().optional(),
+        limit: z.number().int().positive().optional(),
+        status: z.enum(['PENDING', 'POSTED', 'FAILED', 'REVOKED']).optional(),
+        phone: z.string().optional(),
+        code: z.string().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) =>
+      paged(
+        ctx.prisma,
+        'itemcodeClaimLedger',
+        input,
+        {
+          ...(input.status ? { status: input.status } : {}),
+          ...(input.phone ? { phone: { contains: input.phone } } : {}),
+          ...(input.code ? { code: { contains: input.code } } : {}),
+        },
+        { createdAt: 'desc' },
+      ),
+    ),
+
+  /** 中台事件收件箱（claim.revoked 幂等接收记录；FAILED 行是对账差异线索） */
+  inboxEvents: permissionProcedure('itemcode', 'read')
+    .input(
+      z.object({
+        page: z.number().int().positive().optional(),
+        limit: z.number().int().positive().optional(),
+        status: z.enum(['RECEIVED', 'PROCESSED', 'FAILED']).optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) =>
+      paged(ctx.prisma, 'itemcodeInboxEvent', input, input.status ? { status: input.status } : {}, {
+        createdAt: 'desc',
+      }),
+    ),
 });

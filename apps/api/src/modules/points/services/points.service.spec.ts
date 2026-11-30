@@ -146,3 +146,52 @@ describe('PointsService.earn 幂等', () => {
     ).rejects.toThrow('积分重复入账');
   });
 });
+
+describe('PointsService.revokeDeduct（N6：撤销扣回允许负余额）', () => {
+  it('无条件减余额并写负流水——余额可以扣成负数（不做守卫）', async () => {
+    const { service, prisma } = createService();
+    // 余额 50 扣 100 → -50
+    prisma.user.update.mockResolvedValue({ pointsBalance: -50 });
+    prisma.pointsLedger.create.mockResolvedValue({ id: 'l10' });
+
+    await service.revokeDeduct(prisma as any, {
+      userId: 'u1',
+      amount: 100,
+      reason: '一物一码退货回收',
+      idempotencyKey: 'ITEMCODE_CLAIM_REVOKED:evt_1',
+    });
+
+    expect(prisma.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'u1' },
+        data: { pointsBalance: { decrement: 100 } },
+      }),
+    );
+    expect(prisma.pointsLedger.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          userId: 'u1',
+          delta: -100,
+          balanceAfter: -50,
+          reasonCode: 'ITEMCODE_CLAIM_REVOKED',
+          idempotencyKey: 'ITEMCODE_CLAIM_REVOKED:evt_1',
+        }),
+      }),
+    );
+  });
+
+  it('幂等键冲突（P2002）抛错令事务回滚——decrement 不能留', async () => {
+    const { service, prisma } = createService();
+    prisma.user.update.mockResolvedValue({ pointsBalance: -50 });
+    prisma.pointsLedger.create.mockRejectedValue({ code: 'P2002' });
+
+    await expect(
+      service.revokeDeduct(prisma as any, {
+        userId: 'u1',
+        amount: 100,
+        reason: '一物一码退货回收',
+        idempotencyKey: 'ITEMCODE_CLAIM_REVOKED:evt_dup',
+      }),
+    ).rejects.toThrow('积分重复扣回');
+  });
+});

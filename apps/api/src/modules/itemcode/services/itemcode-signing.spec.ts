@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ITEMCODE_SIGN_HEADERS } from '@meiliclub/shared';
-import { buildSignedHeaders, sha256Hex, signRequest } from './itemcode-signing';
+import {
+  buildSignedHeaders,
+  sha256Hex,
+  signRequest,
+  verifySignedHeaders,
+  type VerifySignFailure,
+} from './itemcode-signing';
 
 /**
  * 固定向量：由 node crypto 独立算出后钉死在这里。
@@ -59,5 +65,108 @@ describe('itemcode-signing', () => {
     const b = buildSignedHeaders(V.secret, V.appId, '');
     expect(a[ITEMCODE_SIGN_HEADERS.nonce]).not.toBe(b[ITEMCODE_SIGN_HEADERS.nonce]);
     expect(a[ITEMCODE_SIGN_HEADERS.requestId]).not.toBe(b[ITEMCODE_SIGN_HEADERS.requestId]);
+  });
+
+  describe('verifySignedHeaders（入站反向通知验签）', () => {
+    const headersOf = (over: Record<string, string> = {}) => ({
+      [ITEMCODE_SIGN_HEADERS.appId]: V.appId,
+      [ITEMCODE_SIGN_HEADERS.timestamp]: V.timestamp,
+      [ITEMCODE_SIGN_HEADERS.nonce]: 'nonce-in-1',
+      [ITEMCODE_SIGN_HEADERS.sign]: signRequest(
+        V.secret,
+        V.appId,
+        V.timestamp,
+        'nonce-in-1',
+        V.rawBody,
+      ),
+      ...over,
+    });
+
+    it('合法签名通过（时间戳在 ±5 分钟窗内）', () => {
+      // V.timestamp=1764481200 对应 2026-01-30 前后，nowSeconds 取同秒
+      expect(
+        verifySignedHeaders({
+          secret: V.secret,
+          appId: V.appId,
+          headers: headersOf(),
+          rawBody: V.rawBody,
+          nowSeconds: 1764481200,
+        }),
+      ).toBeNull();
+    });
+
+    it('rawBody 与签名所用原文不一致 → SIGN_INVALID', () => {
+      const r = verifySignedHeaders({
+        secret: V.secret,
+        appId: V.appId,
+        headers: headersOf(),
+        rawBody: V.rawBody + ' ',
+        nowSeconds: 1764481200,
+      });
+      expect(r).toBe('SIGN_INVALID');
+    });
+
+    it('secret 错 → SIGN_INVALID；appId 不符或缺头 → MISSING_HEADER', () => {
+      expect(
+        verifySignedHeaders({
+          secret: 'wrong-secret',
+          appId: V.appId,
+          headers: headersOf(),
+          rawBody: V.rawBody,
+          nowSeconds: 1764481200,
+        }),
+      ).toBe('SIGN_INVALID');
+      expect(
+        verifySignedHeaders({
+          secret: V.secret,
+          appId: 'other-app',
+          headers: headersOf(),
+          rawBody: V.rawBody,
+          nowSeconds: 1764481200,
+        }),
+      ).toBe('MISSING_HEADER');
+      const headers = headersOf();
+      delete headers[ITEMCODE_SIGN_HEADERS.sign];
+      expect(
+        verifySignedHeaders({
+          secret: V.secret,
+          appId: V.appId,
+          headers,
+          rawBody: V.rawBody,
+          nowSeconds: 1764481200,
+        }),
+      ).toBe('MISSING_HEADER');
+    });
+
+    it('超 ±5 分钟窗 → SIGN_EXPIRED；时间戳非整数秒 → TIMESTAMP_INVALID', () => {
+      const expectReason = (reason: VerifySignFailure, nowSeconds: number, ts?: string) => {
+        expect(
+          verifySignedHeaders({
+            secret: V.secret,
+            appId: V.appId,
+            headers: headersOf(ts ? { [ITEMCODE_SIGN_HEADERS.timestamp]: ts } : {}),
+            rawBody: ts ? V.rawBody : V.rawBody,
+            nowSeconds,
+          }),
+        ).toBe(reason);
+      };
+      expectReason('SIGN_EXPIRED', 1764481200 + 301);
+      expectReason('SIGN_EXPIRED', 1764481200 - 301);
+      expectReason('TIMESTAMP_INVALID', 1764481200, 'not-a-number');
+    });
+
+    it('边界值恰好 ±300 秒仍在窗内', () => {
+      for (const delta of [-300, 0, 300]) {
+        expect(
+          verifySignedHeaders({
+            secret: V.secret,
+            appId: V.appId,
+            headers: headersOf(),
+            rawBody: V.rawBody,
+            nowSeconds: 1764481200 + delta,
+          }),
+        ).toBeNull();
+      }
+    });
   });
 });

@@ -1,5 +1,9 @@
-import { createHash, createHmac, randomUUID } from 'crypto';
-import { buildSignaturePayload, ITEMCODE_SIGN_HEADERS } from '@meiliclub/shared';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import {
+  buildSignaturePayload,
+  ITEMCODE_SIGN_HEADERS,
+  SIGN_TIMESTAMP_WINDOW_SECONDS,
+} from '@meiliclub/shared';
 
 /**
  * 一物一码开放通道请求签名（契约见 @meiliclub/shared open-mall-contract）。
@@ -41,4 +45,60 @@ export function buildSignedHeaders(
     [ITEMCODE_SIGN_HEADERS.sign]: signRequest(secret, appId, timestamp, nonce, rawBody),
     [ITEMCODE_SIGN_HEADERS.requestId]: randomUUID(),
   };
+}
+
+// ============================================
+// 入站验签（反向通知 claim.revoked：中台 → 商城，同一套签名协议反向使用）
+// ============================================
+
+/** 验签失败原因；返回 null = 验签通过（本包 tsconfig 关 strictNullChecks，字面量判别联合不窄化，故用 null 而非 {ok} 形状） */
+export type VerifySignFailure =
+  | 'MISSING_HEADER' // 缺签名头
+  | 'TIMESTAMP_INVALID' // 时间戳非整数秒
+  | 'SIGN_EXPIRED' // 超出 ±5 分钟窗
+  | 'SIGN_INVALID'; // 重算 HMAC 不符（常数时间比较）
+
+/**
+ * 验证入站请求签名。headers 取 Express 原始头（大小写不敏感场景由 Nest 传入小写或原样均可，
+ * 这里按标准头名取，HTTP 头本就大小写不敏感）。rawBody 必须是请求体原文——
+ * Nest 侧用 raw-body 中间件缓存原文后再交给 JSON 解析（见 OpenNotifyController）。
+ *
+ * 防重放：时间窗 + 业务层 eventId 幂等（收件箱唯一索引）。nonce 对称校验
+ * （10 分钟不可重复）随反向通道联调补齐，见契约文件说明。
+ */
+export function verifySignedHeaders(params: {
+  secret: string;
+  appId: string;
+  headers: Record<string, string | string[] | undefined>;
+  rawBody: string;
+  nowSeconds?: number;
+}): VerifySignFailure | null {
+  const h = (name: string): string | undefined => {
+    const v = params.headers[name];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const headerAppId = h(ITEMCODE_SIGN_HEADERS.appId);
+  const timestamp = h(ITEMCODE_SIGN_HEADERS.timestamp);
+  const nonce = h(ITEMCODE_SIGN_HEADERS.nonce);
+  const sign = h(ITEMCODE_SIGN_HEADERS.sign);
+
+  // appId 必须与凭据一致（一品牌一套，配置里只有一个 appId）
+  if (!headerAppId || headerAppId !== params.appId || !timestamp || !nonce || !sign) {
+    return 'MISSING_HEADER';
+  }
+  if (!/^\d+$/.test(timestamp)) {
+    return 'TIMESTAMP_INVALID';
+  }
+  const now = params.nowSeconds ?? Math.floor(Date.now() / 1000);
+  if (Math.abs(now - Number(timestamp)) > SIGN_TIMESTAMP_WINDOW_SECONDS) {
+    return 'SIGN_EXPIRED';
+  }
+
+  const expected = signRequest(params.secret, params.appId, timestamp, nonce, params.rawBody);
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(sign, 'hex');
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return 'SIGN_INVALID';
+  }
+  return null;
 }
