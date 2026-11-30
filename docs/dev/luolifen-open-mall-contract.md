@@ -38,7 +38,7 @@
   { "error": { "code": "CLAIMED_BY_OTHER", "message": "该码已被其他会员领取" } }
   ```
 
-## 2. 接口清单（7 端点）
+## 2. 接口清单（7 端点 + 1 入站通知）
 
 | 端点                                               | 方法 | 作用     | 关键点                                                                                                                                            |
 | -------------------------------------------------- | ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,6 +51,25 @@
 字典响应形状（三类同构）：`{ items: [...], hasMore: boolean }`；字段定义与示例数据全部在契约文件的
 schema 与 `EXAMPLE_*` 常量里。mall 侧字典缓存表：`channel_dealers` / `stores`(扩展列) /
 `channel_store_staff` / `itemcode_products`，同步状态表 `itemcode_sync_cursor`。
+
+**码段语义**（2026-11-30 钉死）：`code.*` 请求侧的 `code` = 码链接
+`https://yima.luolifen.cn/verify/{segment}` 路径末段（AES 加密后的 base64url 密文段），
+与现有 `/app/` `verifyCode` 入参一致，中台侧先 `decryptCode` 再查码；**响应里的 `code`
+是解密明码**。契约示例请求已改为密文形态（`EXAMPLE_CODE_SEGMENT`）。
+
+### 2.1 入站通知：claim.revoked（中台 → 商城）
+
+- 端点：`POST /api/itemcode/open/claim-revoked`（`MALL_NOTIFY_ENDPOINTS.claimRevoked`），
+  载荷 schema `ClaimRevokedEventSchema`（eventId / claimId / code 密文段 / memberRef /
+  phone / points / revokeReason / occurredAt）。
+- 签名协议与 §1 相同、同一套凭据，**由商城验签**（§6.1 反向实现）；时间窗 ±5 分钟。
+  商城入站防重放 = 时间窗 + `eventId` 幂等（收件箱表 `itemcode_inbox_events` 唯一索引）；
+  nonce 对称校验随联调补齐。
+- 响应语义：`200` = 已接收（processed / duplicate / unmatched 都算——unmatched 是本地
+  无对应流水的终态错误，重试无意义，商城落收件箱 FAILED 供后台排查）；`401` = 验签失败；
+  `5xx` = 商城处理异常（触发发件箱退避重试）。
+- 商城处理：已入账的扣回积分（**允许扣成负数**，2026-11-30 拍板 N6；幂等键 = 撤销事件 id）；
+  未入账的（PENDING）直接置撤销终态不扣分。
 
 ## 3. mono 侧实施清单（P3，另一会话执行，OpenSpec 提案 `add-open-mall-channel`）
 
@@ -90,27 +109,38 @@ schema 与 `EXAMPLE_*` 常量里。mall 侧字典缓存表：`channel_dealers` /
      会员标识、手机号、当时积分、状态、品牌）；`claimRequestId` 唯一索引实现幂等。
    - 入参品牌校验：码的品牌 ≠ 凭据品牌 → 403 `BRAND_MISMATCH`（mall 侧还会二次校验）。
 7. **code.claim.get**：按幂等键/claimId 查 `item_code_claim`。
-8. **测试底座**（mono 首次引入测试，M0/M1 挂账）：签名校验、游标翻页、并发 claim（staging 实测脚本
-   ——同码并发只成一笔、重复请求同一 `claimId`）。
-9. **staging 部署**（M0 挂账）+ 为 mall 测试实例签发沙箱凭据（罗丽芬配合清单 ②⑤）。
+8. **claim.revoked 投递**：退货把商城渠道的核销流水置撤销后，经发件箱投递到
+   `MALL_NOTIFY_ENDPOINTS.claimRevoked`，载荷照 `ClaimRevokedEventSchema`，
+   签名照 §1 反向使用（凭据同一套，`X-Sign` 由中台计算、商城验签）。
+9. **测试底座**（mono 首次引入测试，M0/M1 挂账）：签名校验、游标翻页、并发 claim（staging 实测脚本
+   ——同码并发只成一笔、重复请求同一 `claimId`）、claim.revoked 投递重试。
+10. **staging 部署**（M0 挂账）+ 为 mall 测试实例签发沙箱凭据（罗丽芬配合清单 ②⑤）。
 
 **P3 出口标准**（= 联调闸门）：真签名握手通过；篡改 body / 重放 nonce / 过期时间戳被拒；
 dict 数据按凭据品牌隔离；同码并发 claim 唯一；`/open/itemcode/*` 产线接口处于日志模式。
 
-## 4. mall 侧现状（本仓已实现，2026-11-30）
+## 4. mall 侧现状（本仓已实现）
 
-| 件                          | 位置                                                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 契约 SSOT + 示例 + 守护测试 | `infra/shared/src/itemcode/open-mall-contract.ts`（+ `.spec.ts`）                                            |
-| 平台参数组                  | `settings-catalog.ts` 组 `itemcode`（API 地址 / AppId / AppSecret / 品牌 ID / 开关，默认关）                 |
-| 签名                        | `apps/api/src/modules/itemcode/services/itemcode-signing.ts`（固定向量测试）                                 |
-| 客户端                      | `…/itemcode-client.service.ts`（类型化错误类、幂等 GET 重试一次、claim 不自动重试）                          |
-| 字典同步                    | `…/itemcode-dict-sync.service.ts` + `schedule/itemcode-dict-sync.schedule.ts`（每小时 :07 增量、02:30 全量） |
-| 管理端                      | 一物一码 → 同步状态（`apps/admin/src/modules/itemcode/`），权限 `itemcode:read/update`                       |
-| verify/claim 客户端方法     | 已按契约定义并有 fixture 测试；**旅程接线随 A-P1（M2）**，含本地待处理流水与撤销收件箱                       |
+| 件                          | 位置                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 契约 SSOT + 示例 + 守护测试 | `infra/shared/src/itemcode/open-mall-contract.ts`（+ `.spec.ts`）                                                                              |
+| 平台参数组                  | `settings-catalog.ts` 组 `itemcode`（API 地址 / AppId / AppSecret / 品牌 ID / 开关，默认关）                                                   |
+| 签名                        | `apps/api/src/modules/itemcode/services/itemcode-signing.ts`（出站签名 + 入站验签，固定向量测试）                                              |
+| 客户端                      | `…/itemcode-client.service.ts`（类型化错误类、幂等 GET 重试一次、claim 不自动重试）                                                            |
+| 字典同步                    | `…/itemcode-dict-sync.service.ts` + `schedule/itemcode-dict-sync.schedule.ts`（每小时 :07 增量、02:30 全量）                                   |
+| 领取编排（A-P1）            | `…/itemcode-claim.service.ts`（route/verify/claim/postClaim/补发/撤销收件）+ `schedule/itemcode-claim-retry.schedule.ts`（每分钟补发 PENDING） |
+| 撤销收件箱（A-P1）          | REST `rest/itemcode-open.controller.ts`（验签入站）+ 表 `itemcode_claim_ledger` / `itemcode_inbox_events`                                      |
+| 小程序旅程（A-P1）          | `apps/miniapp/src/pages/scan/`（入口品牌路由 + 验真领取）+ `api/itemcode.ts`                                                                   |
+| 管理端                      | 一物一码 → 同步状态 / 核销流水 / 事件收件箱（`apps/admin/src/modules/itemcode/`），权限 `itemcode:read/update`                                 |
+
+**A-P1 尚未落地**（M2 剩余）：每日对账与差异页（等 mono 的 `dict.claims` 落契约）、
+待认领余额导入、品牌换装（N5）、真机联调（等 mono P3 + staging）。
 
 ## 5. 拍板记录
 
 - 2026-11-30：凭据存法选**独立凭据表**（备选「brand_conf 加专用列」因字段名占用风险被否）。
 - 2026-11-30：本期范围 P1（契约+客户端）+ P2（字典同步+后台）全做；mono 侧 P3 按开发总纲 §7.1
   「一个会话只管一个仓」交另一会话；verify/claim 旅程接线留在 A-P1。
+- 2026-11-30：A-P1 扫码领取核心闭环落地（schema 流水表 + 领取/补发编排 + 撤销收件箱 +
+  小程序旅程页 + admin 流水/收件箱页）；**N6 拍板：撤销扣回允许负余额**；`code` 语义钉死为
+  码链接密文段；跨品牌路由本期只提示不跳转（目标 appid 映射随多品牌上线再补）。
