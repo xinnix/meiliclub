@@ -6,7 +6,7 @@
  * 本脚本把存量无主且仍为企微好友的 Contact 按同语义吃干净：
  * externalcontact/get 拉 follow_user[0]（首个跟进人 = 添加人）→ Employee.wecomUserid 反查 → 仅空写。
  *
- * 运行：pnpm --filter @wesale/api exec tsx scripts/owner-backfill.ts
+ * 运行：pnpm --filter @meiliclub/api exec tsx scripts/owner-backfill.ts
  * 幂等：仅空写（owner 为 null 才写），重复执行零副作用，末尾打印前后归属率对比。
  * 限流：逐个调用间隔 100ms（客户联系接口限额远高于此，纯保护）；无主量级为百级时全程 < 1 分钟。
  */
@@ -14,7 +14,7 @@ import { config } from 'dotenv';
 config({ path: '../../.env' });
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@wesale/database';
+import { PrismaClient } from '@meiliclub/database';
 
 const WECOM_API_BASE = 'https://qyapi.weixin.qq.com/cgi-bin';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

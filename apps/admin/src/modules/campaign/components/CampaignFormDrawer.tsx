@@ -14,7 +14,7 @@ import {
 } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import type { CampaignContent, CampaignMsgType } from '@wesale/shared';
+import type { CampaignContent, CampaignMsgType } from '@meiliclub/shared';
 import { OSSUploader } from '../../../shared/utils/oss-upload';
 import { useTrpcMutation, useTrpcQuery } from '../../../shared/hooks/useTrpcQuery';
 import type { LooseValue } from '../../../types/api';

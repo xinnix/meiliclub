@@ -1,5 +1,5 @@
 import { Alert, Modal, Statistic, Table, Typography } from 'antd';
-import type { ExternalOrderImportReport } from '@wesale/shared';
+import type { ExternalOrderImportReport } from '@meiliclub/shared';
 
 interface ImportResultModalProps {
   open: boolean;

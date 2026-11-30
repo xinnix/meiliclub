@@ -4,7 +4,7 @@ import {
   AdvisorPluginResultSchema,
   GetAdvisorQuerySchema,
   RotateAdvisorSchema,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { CurrentUser } from '../../auth/decorators/decorators';
 import { OptionalUserJwtAuthGuard } from '../../assistant/guards/optional-user-jwt.guard';
 import { AdvisorAssignService, type AdvisorSubject } from '../services/advisor-assign.service';

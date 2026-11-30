@@ -4,7 +4,7 @@ import {
   UpdateEmployeeSchema,
   ReassignAdvisorSchema,
   RevokeAdvisorSchema,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import { getEmployeeService, getAdvisorAssignService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';

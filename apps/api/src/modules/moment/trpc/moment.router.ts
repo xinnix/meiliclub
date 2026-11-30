@@ -3,7 +3,7 @@ import {
   CreateMomentDraftSchema,
   GenerateMomentCopyInputSchema,
   UpdateMomentDraftSchema,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import {
   getMomentDraftService,

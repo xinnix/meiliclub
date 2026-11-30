@@ -1,5 +1,5 @@
 // Define local types
-// Note: AppRouter type has been removed from @wesale/shared to avoid circular dependency
+// Note: AppRouter type has been removed from @meiliclub/shared to avoid circular dependency
 import type { LooseValue } from './api';
 export interface Todo {
   id: string;

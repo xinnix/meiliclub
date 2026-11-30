@@ -1,4 +1,4 @@
-import { Prisma } from '@wesale/database';
+import { Prisma } from '@meiliclub/database';
 
 const SOFT_DELETE_MODELS = new Set(['Admin', 'User', 'Role', 'Permission']);
 

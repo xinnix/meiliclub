@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { SessionState } from '@wesale/shared';
+import type { SessionState } from '@meiliclub/shared';
 
 /**
  * 会话销售状态机的通道无关部分（自 wechat-kf/sales-llm.service 平移）：

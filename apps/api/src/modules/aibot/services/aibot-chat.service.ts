@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import type { BossAgentChatEvent } from '@wesale/shared';
+import type { BossAgentChatEvent } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { BossAgentService } from '../../agent-runtime/services/boss-agent.service';
 import { AIBOT_STREAM_MAX_MS, AIBOT_STREAM_THROTTLE_MS } from '../aibot.constants';

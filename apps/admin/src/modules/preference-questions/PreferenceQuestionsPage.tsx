@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, App as AntApp, Button, Space, Spin } from 'antd';
 import { UndoOutlined } from '@ant-design/icons';
-import { DEFAULT_PREFERENCE_QUESTIONS, PreferenceQuestionsDocSchema } from '@wesale/shared';
-import type { PreferenceQuestionDef, PreferenceQuestionsDoc } from '@wesale/shared';
+import { DEFAULT_PREFERENCE_QUESTIONS, PreferenceQuestionsDocSchema } from '@meiliclub/shared';
+import type { PreferenceQuestionDef, PreferenceQuestionsDoc } from '@meiliclub/shared';
 import { getTrpcClient } from '../../shared/trpc/trpcClient';
 import { PreferenceQuestionCard } from './PreferenceQuestionCard';
 import { isMultiPreferenceKey, PREFERENCE_KEY_META } from './keyMeta';

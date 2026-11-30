@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { BossChatHistorySchema } from '@wesale/shared';
+import { BossChatHistorySchema } from '@meiliclub/shared';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser } from '../../auth/decorators/decorators';
 import { BossAgentService } from '../services/boss-agent.service';

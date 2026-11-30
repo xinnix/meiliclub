@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildTruncationHint, truncateByBytes, AibotChatService } from './aibot-chat.service';
-import type { BossAgentChatEvent } from '@wesale/shared';
+import type { BossAgentChatEvent } from '@meiliclub/shared';
 
 /**
  * 经营洞察机器人核心链路单测。

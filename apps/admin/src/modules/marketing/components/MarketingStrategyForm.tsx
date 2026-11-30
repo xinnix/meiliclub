@@ -1,5 +1,5 @@
 import { Form, Input, InputNumber, Select } from 'antd';
-import { EVENT_TYPES, EVENT_CATALOG } from '@wesale/shared';
+import { EVENT_TYPES, EVENT_CATALOG } from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';

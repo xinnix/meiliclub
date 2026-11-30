@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { message } from 'antd';
-import type { SettingDomain, SettingFieldView } from '@wesale/shared';
+import type { SettingDomain, SettingFieldView } from '@meiliclub/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { Edits, GroupState } from '../types';
 import { SettingsContext, type SettingsContextValue } from './useSettings';

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import type { CreateKnowledgeDocInput, KnowledgeDocSegmentStat } from '@wesale/shared';
+import type { CreateKnowledgeDocInput, KnowledgeDocSegmentStat } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';

@@ -19,7 +19,7 @@ import {
   DeleteOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
-import type { PreferenceQuestionDef, PreferenceTier } from '@wesale/shared';
+import type { PreferenceQuestionDef, PreferenceTier } from '@meiliclub/shared';
 import { isMultiPreferenceKey, PREFERENCE_KEY_META } from './keyMeta';
 
 /** 单选档位 value 的取值范围（与 shared UserServicePreferencesSchema 对齐） */

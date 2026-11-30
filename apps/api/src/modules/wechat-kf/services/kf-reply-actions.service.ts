@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import * as path from 'path';
-import type { KfRouteIntent } from '@wesale/shared';
+import type { KfRouteIntent } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
 import { resolveServerUrl } from '../../../shared/utils/file-url';

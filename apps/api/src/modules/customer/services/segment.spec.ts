@@ -5,7 +5,7 @@ import {
   buildCompileMessages,
   stripCodeFence,
 } from './segment-compile.service';
-import { CustomerSegmentSpecSchema } from '@wesale/shared';
+import { CustomerSegmentSpecSchema } from '@meiliclub/shared';
 
 /**
  * 客户分群（F11）：DSL→SQL 条件编译（每条件型形状断言）/ NL→DSL 编译

@@ -2,9 +2,9 @@
 set -e
 
 echo "Generating Prisma Client..."
-pnpm --filter @wesale/database exec prisma generate
+pnpm --filter @meiliclub/database exec prisma generate
 
 echo "Building shared package..."
-pnpm --filter @wesale/shared build
+pnpm --filter @meiliclub/shared build
 
 echo "Sync complete."

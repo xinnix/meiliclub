@@ -1,9 +1,9 @@
-# 如故 Remo — 商家工作台全栈单体
+# 美丽俱乐部（Meiliclub）— 品牌商城全栈单体
 
 > ⚠️ **本仓是「如故 × 罗丽芬定制仓」（一物一码 × 品牌商城），项目入口见 [`MEILICLUB.md`](./MEILICLUB.md)。**
 > 下文与 `docs/**` 未改写的部分均为**如故基线口径**——可复用的资产，不是本项目的定制目标。
 
-面向电商/私域商家的 B2B 工具（微信客服 AI 接待 + 企微侧边栏 Copilot + 会员积分 + 小程序商城），由脚手架演化而来。产品定义见 `docs/product/prd.md`（SSOT），路线图见 `docs/ROADMAP.md`。
+基线能力承接自如故（weSale）：微信客服 AI 接待 + 企微侧边栏 Copilot + 会员积分 + 小程序商城。定制进度以 `MEILICLUB.md` 与 `docs/dev-master-plan.md` 为准；基线产品定义见 `docs/product/prd.md`，路线图见 `docs/ROADMAP.md`。
 
 ## 核心特性
 
@@ -103,7 +103,7 @@ export class ProductService extends BaseService<Product> {
 
 - `schema.prisma` 是唯一的模型真理源
 - `infra/shared` 是唯一的验证真理源
-- 所有端共享 `@wesale/shared` 类型
+- 所有端共享 `@meiliclub/shared` 类型
 
 ## Schema 变更流程
 
@@ -112,7 +112,7 @@ export class ProductService extends BaseService<Product> {
 ```
 1. 修改 schema.prisma
 2. /db-migrate                    → 生成迁移 SQL + 应用到本地库 + 生成 Prisma Client + Seed
-3. /sync                          → 重新构建 @wesale/shared（Zod Schema 与 Prisma Client 对齐）
+3. /sync                          → 重新构建 @meiliclub/shared（Zod Schema 与 Prisma Client 对齐）
 4. git add infra/database/prisma/migrations/ && git commit && git push
 5. CI 自动 prisma migrate deploy  → 生产数据库同步
 ```
@@ -142,7 +142,7 @@ export class ProductService extends BaseService<Product> {
 ## Seed 数据
 
 ```bash
-docker exec -i postgres psql -U xinnix -d wesale < infra/database/prisma/seed-base.sql
+docker exec -i postgres psql -U xinnix -d meiliclub < infra/database/prisma/seed-base.sql
 ```
 
 测试账号：

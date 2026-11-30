@@ -10,8 +10,8 @@ import { SettingsService } from '../../settings/settings.service';
 import { EventService } from '../../event/services/event.service';
 import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
 
-// 🔥 使用 @wesale/shared 的类型和 schema
-import { LoginSchema, RegisterSchema, RefreshTokenSchema, User } from '@wesale/shared';
+// 🔥 使用 @meiliclub/shared 的类型和 schema
+import { LoginSchema, RegisterSchema, RefreshTokenSchema, User } from '@meiliclub/shared';
 
 @Injectable()
 export class AuthService {

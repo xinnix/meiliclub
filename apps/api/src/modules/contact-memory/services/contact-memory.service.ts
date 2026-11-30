@@ -7,7 +7,7 @@ import {
   MEMORY_PROMPT_MAX_CHARS,
   MEMORY_PROMPT_MAX_ITEMS,
   normalizeMemoryKey,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /** 注入/展示组序：禁忌置顶（健康安全优先），授权殿后 */

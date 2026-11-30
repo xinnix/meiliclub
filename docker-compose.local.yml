@@ -11,8 +11,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.api
-    image: ${PROJECT_NAME:-wesale}-api:v1-local
-    container_name: ${PROJECT_NAME:-wesale}-api-local
+    image: ${PROJECT_NAME:-meiliclub}-api:v1-local
+    container_name: ${PROJECT_NAME:-meiliclub}-api-local
     ports:
       - '3000:3000'
     env_file:
@@ -20,8 +20,8 @@ services:
     restart: unless-stopped
 
   admin:
-    image: ${PROJECT_NAME:-wesale}-admin:v1-local
-    container_name: ${PROJECT_NAME:-wesale}-admin-local
+    image: ${PROJECT_NAME:-meiliclub}-admin:v1-local
+    container_name: ${PROJECT_NAME:-meiliclub}-admin-local
     ports:
       - '8081:80'
     env_file:

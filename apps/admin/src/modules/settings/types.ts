@@ -1,4 +1,4 @@
-import type { SettingDomain, SettingFieldView } from '@wesale/shared';
+import type { SettingDomain, SettingFieldView } from '@meiliclub/shared';
 
 /** 后端返回的一个配置分组（元信息 + 字段视图） */
 export interface GroupState {

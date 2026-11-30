@@ -100,7 +100,7 @@ const defaultDeleteManySchema = z.object({
  * @example
  * ```typescript
  * import { createCrudRouter } from './trpc.helper';
- * import { TodoSchema } from '@wesale/shared';
+ * import { TodoSchema } from '@meiliclub/shared';
  *
  * export const todoRouter = createCrudRouter('Todo', {
  *   create: TodoSchema.createInput,

@@ -3,7 +3,7 @@ import {
   DEFAULT_PREFERENCE_QUESTIONS,
   PREFERENCE_QUESTIONS_SETTING_KEY,
   type PreferenceQuestionsDoc,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { PreferenceQuestionsService } from './preference-questions.service';
 
 /** 内存版 settings + systemSetting（upsert 落 store，模拟「落库后 reload 生效」闭环） */

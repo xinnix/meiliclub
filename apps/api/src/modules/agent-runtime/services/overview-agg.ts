@@ -1,4 +1,4 @@
-import { PAID_LIKE_STATUSES, REVENUE_ORDER_SOURCES } from '@wesale/shared';
+import { PAID_LIKE_STATUSES, REVENUE_ORDER_SOURCES } from '@meiliclub/shared';
 import type { PrismaService } from '../../../prisma/prisma.service';
 
 /**

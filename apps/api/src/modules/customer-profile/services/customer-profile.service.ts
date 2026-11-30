@@ -8,7 +8,7 @@ import {
   PAID_LIKE_STATUSES,
   TAG_VOCAB_PROMPT_MAX_CHARS,
   TAG_VOCAB_PROMPT_MAX_WORDS,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';

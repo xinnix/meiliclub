@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Modal, Space, Typography } from 'antd';
-import type { CampaignPrecheckReport } from '@wesale/shared';
+import type { CampaignPrecheckReport } from '@meiliclub/shared';
 import { useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
 import type { LooseValue } from '../../../types/api';
 

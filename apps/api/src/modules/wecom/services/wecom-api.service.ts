@@ -420,7 +420,7 @@ export class WecomApiService {
     // 上传存在请求体丢失 bug（实测 22.12.0 恒定被企微拒 44001 empty media data、22.21 正常，
     // FormData 序列化本身正常、丢在传输层）——手拼 Buffer body 对 Node 版本免疫
     const safeName = filename.replace(/["\r\n]/g, '');
-    const boundary = `----wesale${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const boundary = `----meiliclub${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const head = Buffer.from(
       `--${boundary}\r\n` +
         `Content-Disposition: form-data; name="media"; filename="${safeName}"\r\n` +

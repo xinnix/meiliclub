@@ -5,7 +5,7 @@ import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { CopilotTaskForm } from './CopilotTaskForm';
-import { COPILOT_TASK_TYPE_META, COPILOT_TASK_SOURCE_META } from '@wesale/shared';
+import { COPILOT_TASK_TYPE_META, COPILOT_TASK_SOURCE_META } from '@meiliclub/shared';
 import type { LooseValue } from '../../../types/api';
 
 interface CopilotTaskRecord {

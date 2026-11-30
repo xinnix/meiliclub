@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@wesale/database';
-import { CustomerSegmentSpecSchema, type CustomerSegmentSpec } from '@wesale/shared';
+import { Prisma } from '@meiliclub/database';
+import { CustomerSegmentSpecSchema, type CustomerSegmentSpec } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /** 购买口径写死在 SQL 字面量：status IN ('PAID','SHIPPED','COMPLETED') + paid_at 非空（与画像服务 PAID_LIKE_STATUSES 同口径） */

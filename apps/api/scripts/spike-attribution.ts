@@ -2,7 +2,7 @@
  * Spike: 验证 change_external_contact 归因落库（Contact 自动建立 + externalUserId 关联）
  * 用真实好友 ID 模拟企微事件，走 ExternalContactService 完整链路
  *
- * 运行：pnpm --filter @wesale/api exec tsx scripts/spike-attribution.ts [externalUserId]
+ * 运行：pnpm --filter @meiliclub/api exec tsx scripts/spike-attribution.ts [externalUserId]
  */
 import { config } from 'dotenv';
 config({ path: '../../.env' });

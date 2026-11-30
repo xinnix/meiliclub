@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { GenerateMomentCopyInput, MomentCopyVariants } from '@wesale/shared';
-import { parseMomentCopyVariants } from '@wesale/shared';
+import type { GenerateMomentCopyInput, MomentCopyVariants } from '@meiliclub/shared';
+import { parseMomentCopyVariants } from '@meiliclub/shared';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';

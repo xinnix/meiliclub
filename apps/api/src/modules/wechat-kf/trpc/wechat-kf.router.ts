@@ -6,7 +6,7 @@ import {
   UpdateConversationSessionSchema,
   UpdateContactMemorySchema,
   SaveContactMemorySchema,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import {
   getWechatKfApiService,
   getCustomerProfileService,

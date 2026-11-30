@@ -1,5 +1,5 @@
 {
-  "name": "admin",
+  "name": "@meiliclub/admin",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -23,7 +23,7 @@
     "@trpc/client": "^11.8.1",
     "@trpc/react-query": "^11.8.1",
     "@trpc/server": "^11.8.1",
-    "@wesale/shared": "workspace:*",
+    "@meiliclub/shared": "workspace:*",
     "antd": "^5.29.3",
     "dayjs": "^1.11.19",
     "js-yaml": "^4.1.1",

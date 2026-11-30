@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
-import type { Prisma } from '@wesale/database';
+import type { Prisma } from '@meiliclub/database';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { LlmTraceMeta } from '../../shared/services/llm-client.service';
 

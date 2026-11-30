@@ -5,7 +5,7 @@ import { Public, CurrentUser } from '../decorators/decorators';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { WechatService } from '../../wechat/wechat.service';
 
-import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@wesale/shared';
+import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@meiliclub/shared';
 
 @Controller('auth')
 export class AuthController {

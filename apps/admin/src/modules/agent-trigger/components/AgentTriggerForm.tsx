@@ -1,5 +1,5 @@
 import { Form, Input, InputNumber, Select, Switch, Typography } from 'antd';
-import { AgentTriggerScheduleSchema, EVENT_TYPES } from '@wesale/shared';
+import { AgentTriggerScheduleSchema, EVENT_TYPES } from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 

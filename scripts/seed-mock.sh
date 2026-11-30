@@ -4,7 +4,7 @@
 #
 # 用法：
 #   ./scripts/seed-mock.sh                    # 使用 .env 中的 DATABASE_URL 库名
-#   POSTGRES_CONTAINER=pg DB_NAME=wesale ./scripts/seed-mock.sh
+#   POSTGRES_CONTAINER=pg DB_NAME=meiliclub ./scripts/seed-mock.sh
 #
 # 执行顺序（外键依赖决定）：
 #   1. seed-base.sql     管理员/角色/权限（admin 登录用）
@@ -23,7 +23,7 @@ DB_USER="${DB_USER:-xinnix}"
 if [[ -z "${DB_NAME:-}" ]]; then
   DB_NAME="$(grep -m1 '^DATABASE_URL' .env 2>/dev/null | sed -E 's|.*/([^/?]+)(\?.*)?$|\1|')"
 fi
-DB_NAME="${DB_NAME:-wesale}"
+DB_NAME="${DB_NAME:-meiliclub}"
 
 SEED_DIR="infra/database/prisma"
 

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { SalesLlmResponse } from '@wesale/shared';
-import { parseSalesLlmResponse } from '@wesale/shared';
+import type { SalesLlmResponse } from '@meiliclub/shared';
+import { parseSalesLlmResponse } from '@meiliclub/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { IndustryContextService } from '../../../shared/services/industry-context.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';

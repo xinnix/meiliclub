@@ -7,7 +7,7 @@ import { MomentDraftService } from './moment-draft.service';
  * images 须在 service 层显式剥本域前缀落库。
  */
 
-const SERVER_URL = 'https://wesale.classmaster.cn';
+const SERVER_URL = 'https://meiliclub.example.com';
 
 function createService(serverUrl: string = SERVER_URL) {
   const prisma = {

@@ -1,5 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { BossChatHistorySchema, type BossAgentChatEvent } from '@wesale/shared';
+import { BossChatHistorySchema, type BossAgentChatEvent } from '@meiliclub/shared';
 import {
   AgentResolverService,
   type ResolvedAgentLlm,

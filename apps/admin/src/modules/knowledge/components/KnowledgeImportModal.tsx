@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Alert, Form, Input, Modal, Radio, Select, Upload, message } from 'antd';
 import { InboxOutlined } from '@ant-design/icons';
-import type { IndustryPackImportResult } from '@wesale/shared';
+import type { IndustryPackImportResult } from '@meiliclub/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 

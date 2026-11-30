@@ -17,7 +17,7 @@ allowed-tools:
 从项目根目录按顺序执行：
 
 ```bash
-# 1. 先构建 shared（miniapp 声明依赖 @wesale/shared，exports 指向 dist）
+# 1. 先构建 shared（miniapp 声明依赖 @meiliclub/shared，exports 指向 dist）
 pnpm -C infra/shared build
 
 # 2. 构建微信小程序

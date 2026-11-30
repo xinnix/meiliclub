@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { ImportIndustryPackInput, IndustryPackImportResult } from '@wesale/shared';
+import type { ImportIndustryPackInput, IndustryPackImportResult } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { assembleFileUrl, resolveServerUrl } from '../../../shared/utils/file-url';
 import { EmbeddingService } from './embedding.service';

@@ -1,4 +1,4 @@
-import type { SessionState, SalesLlmResponse } from '@wesale/shared';
+import type { SessionState, SalesLlmResponse } from '@meiliclub/shared';
 import type { KnowledgeService } from '../knowledge/services/knowledge.service';
 import type { StyleExampleService } from '../style-training/services/style-example.service';
 import type { KfIntentResult } from './services/kf-intent.types';

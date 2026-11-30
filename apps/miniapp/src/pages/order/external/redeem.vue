@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AdvisorView } from '@wesale/shared'
+import type { AdvisorView } from '@meiliclub/shared'
 import type {
   ExternalOrderListResult,
   ExternalOrderRedeemResult,

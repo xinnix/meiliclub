@@ -1,6 +1,6 @@
 import { Typography } from 'antd';
 import { CopyOutlined } from '@ant-design/icons';
-import { DISPLAY_CALLBACK_TEMPLATES } from '@wesale/shared';
+import { DISPLAY_CALLBACK_TEMPLATES } from '@meiliclub/shared';
 
 /** 需在第三方平台填写的回调 URL（点击复制），按分组过滤展示 */
 export const CallbackUrlBox = ({ group, apiOrigin }: { group: string; apiOrigin: string }) => {

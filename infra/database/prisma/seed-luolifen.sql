@@ -11,7 +11,7 @@
 --   话术口径延续：先判断后推荐、最小必要、允许不成交、红旗就医。
 -- 幂等：固定主键 + ON CONFLICT，可重复执行。
 -- 依赖：seed-base.sql（管理员）之后独立执行，无其它依赖。
--- 执行：docker exec -i postgres psql -U xinnix -d wesale -v ON_ERROR_STOP=1 \
+-- 执行：docker exec -i postgres psql -U xinnix -d meiliclub -v ON_ERROR_STOP=1 \
 --        < infra/database/prisma/seed-luolifen.sql
 -- ============================================================
 

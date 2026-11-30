@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { CampaignPrecheckReport } from '@wesale/shared';
+import type { CampaignPrecheckReport } from '@meiliclub/shared';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SegmentQueryService } from '../../customer/services/segment-query.service';

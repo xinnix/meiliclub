@@ -10,13 +10,13 @@ description: 启动后端 API 服务（NestJS + tRPC）
 
 ```bash
 lsof -ti:3000 | xargs kill -9 2>/dev/null || true
-mkdir -p /tmp/wesale-dev && : > /tmp/wesale-dev/api.log
+mkdir -p /tmp/meiliclub-dev && : > /tmp/meiliclub-dev/api.log
 ```
 
 ```typescript
 // Bash 工具，run_in_background: true
 Bash({
-  command: 'cd apps/api && pnpm dev > /tmp/wesale-dev/api.log 2>&1',
+  command: 'cd apps/api && pnpm dev > /tmp/meiliclub-dev/api.log 2>&1',
   run_in_background: true,
   description: '后端 API 服务（NestJS + tRPC，localhost:3000）',
 });
@@ -29,7 +29,7 @@ Bash({
 ```typescript
 Monitor({
   command:
-    'tail -n 0 -F /tmp/wesale-dev/api.log | grep -E --line-buffered "successfully started|ERROR|TS[0-9]{4}|EADDRINUSE|Cannot find module"',
+    'tail -n 0 -F /tmp/meiliclub-dev/api.log | grep -E --line-buffered "successfully started|ERROR|TS[0-9]{4}|EADDRINUSE|Cannot find module"',
   description: '后端 API 服务（NestJS + tRPC，localhost:3000）',
   timeout_ms: 1800000,
 });

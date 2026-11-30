@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { RedeemExternalByOrderNoSchema } from '@wesale/shared';
+import { RedeemExternalByOrderNoSchema } from '@meiliclub/shared';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser } from '../../auth/decorators/decorators';
 import { ExternalOrderService } from '../services/external-order.service';

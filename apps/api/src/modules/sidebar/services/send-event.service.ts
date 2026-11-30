@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { SendEventSource } from '@wesale/database';
+import { SendEventSource } from '@meiliclub/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EventService } from '../../event/services/event.service';
 import { COPILOT_STRATEGIES } from './copilot-generate.service';

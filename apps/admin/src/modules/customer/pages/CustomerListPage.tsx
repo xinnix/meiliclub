@@ -267,7 +267,7 @@ export const CustomerListPage = () => {
                     {oneidStatsQuery.data.contacts.withPhone}；可归并用户池：手机号{' '}
                     {oneidStatsQuery.data.users.withPhone}/{oneidStatsQuery.data.users.total}
                     。回填存量：
-                    <code>pnpm --filter @wesale/api exec tsx scripts/oneid-backfill.ts</code>
+                    <code>pnpm --filter @meiliclub/api exec tsx scripts/oneid-backfill.ts</code>
                   </span>
                 }
               />

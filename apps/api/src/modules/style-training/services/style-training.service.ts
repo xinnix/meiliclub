@@ -1,13 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { Prisma } from '@wesale/database';
+import { Prisma } from '@meiliclub/database';
 import {
   AgentStyleProfileSchema,
   StyleSceneTagSchema,
   parseStyleAnalysisResult,
   type AgentStyleProfile,
   type StyleAnalysisResult,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';

@@ -7,7 +7,7 @@ import {
   SETTING_KEY_FALLBACKS,
   SettingFieldDef,
   SettingFieldView,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 
 interface CachedSetting {
   value: string;

@@ -3,7 +3,7 @@ import { Form, Select } from 'antd';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
-import { COPILOT_TASK_TYPE_META } from '@wesale/shared';
+import { COPILOT_TASK_TYPE_META } from '@meiliclub/shared';
 
 interface ContactOption {
   id: string;

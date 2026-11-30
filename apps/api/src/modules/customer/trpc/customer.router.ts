@@ -1,4 +1,4 @@
-import { Prisma } from '@wesale/database';
+import { Prisma } from '@meiliclub/database';
 import { z } from 'zod';
 import { permissionProcedure, router } from '../../../trpc/trpc';
 

@@ -3,7 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { PointsService } from '../../points/services/points.service';
 import type { AgentToolDef, ToolExecContext } from '../../agent-runtime/tools/types';
 import { clampLimit, money } from '../../agent-runtime/tools/format';
-import { PAID_LIKE_STATUSES } from '@wesale/shared';
+import { PAID_LIKE_STATUSES } from '@meiliclub/shared';
 import type { SelfServiceToolContext } from '../types';
 
 /**

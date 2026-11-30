@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CreateKnowledgeDocSchema, KnowledgeDocStatusSchema } from '@wesale/shared';
+import { CreateKnowledgeDocSchema, KnowledgeDocStatusSchema } from '@meiliclub/shared';
 import { router, permissionProcedure, getKnowledgeDocService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 

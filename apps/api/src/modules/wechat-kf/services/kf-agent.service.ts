@@ -4,7 +4,7 @@ import { AgentResolverService } from '../../../shared/services/agent-resolver.se
 import { LlmClientService, LlmToolSpec } from '../../../shared/services/llm-client.service';
 import { ToolRegistryService } from '../../agent-runtime/services/tool-registry.service';
 import { runToolLoop } from '../../agent-runtime/services/agent-loop';
-import type { SalesLlmResponse } from '@wesale/shared';
+import type { SalesLlmResponse } from '@meiliclub/shared';
 import { SalesLlmService, type SalesLlmContext } from './sales-llm.service';
 import { KF_TOOL_REGISTRY } from '../kf-tokens';
 import type { KfToolExecContext } from './kf-customer.tools';

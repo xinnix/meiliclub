@@ -1,4 +1,4 @@
-import type { UserServiceReminder } from '@wesale/database';
+import type { UserServiceReminder } from '@meiliclub/database';
 
 /**
  * 首页服务台开屏文案（问候语 + 建议 chips）——纯模板拼装真实快照。

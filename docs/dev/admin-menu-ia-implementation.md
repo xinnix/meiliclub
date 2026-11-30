@@ -155,13 +155,13 @@ permissions: {
 
 ### 2.1 自动化测试
 
-| 项目                                | 结果                                        |
-| ----------------------------------- | ------------------------------------------- |
-| `pnpm --filter @wesale/shared test` | **94 passed**（+8 admin-nav + 8 migration） |
-| `pnpm --filter @wesale/api test`    | **912 passed**（+18 settings-permission）   |
-| `pnpm --filter admin test`          | **11 passed**（+5 admin-routes）            |
-| tsc（shared / api / admin）         | 零错                                        |
-| `pnpm --filter admin build`         | 通过                                        |
+| 项目                                   | 结果                                        |
+| -------------------------------------- | ------------------------------------------- |
+| `pnpm --filter @meiliclub/shared test` | **94 passed**（+8 admin-nav + 8 migration） |
+| `pnpm --filter @meiliclub/api test`    | **912 passed**（+18 settings-permission）   |
+| `pnpm --filter @meiliclub/admin test`  | **11 passed**（+5 admin-routes）            |
+| tsc（shared / api / admin）            | 零错                                        |
+| `pnpm --filter @meiliclub/admin build` | 通过                                        |
 
 守卫有效性实测：临时删掉 `App.tsx` 里 `/knowledge` 的路由元素 → `admin-routes.spec.ts` 立即失败。
 
@@ -229,13 +229,13 @@ docker exec postgres psql -U xinnix -d wesale -c "\copy (select * from permissio
 docker exec postgres psql -U xinnix -d wesale -c "\copy (select * from role_permissions) TO '/tmp/rp_before.csv' CSV HEADER"
 
 # 2. seed（只增不删，幂等）
-pnpm --filter @wesale/database prisma db seed
+pnpm --filter @meiliclub/database prisma db seed
 
 # 3. dry run，核对「失去的页面」应为空
-pnpm --filter @wesale/api exec tsx scripts/rbac-migrate-nav.ts
+pnpm --filter @meiliclub/api exec tsx scripts/rbac-migrate-nav.ts
 
 # 4. 执行
-pnpm --filter @wesale/api exec tsx scripts/rbac-migrate-nav.ts --apply
+pnpm --filter @meiliclub/api exec tsx scripts/rbac-migrate-nav.ts --apply
 
 # 5. 手工清理旧 setting:read/update（脚本不处理，因为它只映射 menu:*）
 #    确认已无角色依赖后执行：

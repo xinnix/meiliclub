@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Checkbox, Space, Spin, Alert, Collapse, Tag, Typography } from 'antd';
-import { GRANT_GROUPS, type GrantGroupDef, type GrantResourceDef } from '@wesale/shared';
+import { GRANT_GROUPS, type GrantGroupDef, type GrantResourceDef } from '@meiliclub/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 

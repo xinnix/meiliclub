@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BossAgentChatEvent } from '@wesale/shared';
+import type { BossAgentChatEvent } from '@meiliclub/shared';
 import { BossAgentService } from './boss-agent.service';
 import { ToolRegistryService } from './tool-registry.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';

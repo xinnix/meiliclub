@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { BaseService } from '../../../common/base.service';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { CreateLiveCodePayload, LiveCodeStatus, UpdateLiveCodeInput } from '@wesale/shared';
+import { CreateLiveCodePayload, LiveCodeStatus, UpdateLiveCodeInput } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 

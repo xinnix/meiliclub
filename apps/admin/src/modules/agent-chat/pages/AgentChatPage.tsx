@@ -3,7 +3,7 @@ import { Button, Card, Input, Space, Tag, Tooltip, Typography, message as antdMe
 import { SendOutlined, StopOutlined, UserOutlined, RobotOutlined } from '@ant-design/icons';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { BossAgentChatEventSchema } from '@wesale/shared';
+import { BossAgentChatEventSchema } from '@meiliclub/shared';
 import type { LooseValue } from '../../../types/api';
 
 /**

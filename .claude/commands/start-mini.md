@@ -9,13 +9,13 @@ description: 启动小程序开发服务（uni-app）
 ## ① 启动（Bash run_in_background，持续保持）
 
 ```bash
-mkdir -p /tmp/wesale-dev && : > /tmp/wesale-dev/miniapp.log
+mkdir -p /tmp/meiliclub-dev && : > /tmp/meiliclub-dev/miniapp.log
 ```
 
 ```typescript
 // Bash 工具，run_in_background: true
 Bash({
-  command: 'cd apps/miniapp && pnpm dev:mp-weixin > /tmp/wesale-dev/miniapp.log 2>&1',
+  command: 'cd apps/miniapp && pnpm dev:mp-weixin > /tmp/meiliclub-dev/miniapp.log 2>&1',
   run_in_background: true,
   description: '小程序开发服务（uni-app，dist/dev/mp-weixin）',
 });
@@ -28,7 +28,7 @@ Bash({
 ```typescript
 Monitor({
   command:
-    'tail -n 0 -F /tmp/wesale-dev/miniapp.log | grep -E --line-buffered "Build complete|DONE|ERROR|error|EADDRINUSE|Cannot find module"',
+    'tail -n 0 -F /tmp/meiliclub-dev/miniapp.log | grep -E --line-buffered "Build complete|DONE|ERROR|error|EADDRINUSE|Cannot find module"',
   description: '小程序开发服务（uni-app，dist/dev/mp-weixin）',
   timeout_ms: 1800000,
 });

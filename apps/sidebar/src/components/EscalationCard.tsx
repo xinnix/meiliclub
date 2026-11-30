@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { CopilotTaskBrief } from '../api/tasks';
-import { KF_TARGET_REASON_LABELS } from '@wesale/shared';
+import { KF_TARGET_REASON_LABELS } from '@meiliclub/shared';
 
 interface Props {
   task: CopilotTaskBrief;

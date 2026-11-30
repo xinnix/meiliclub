@@ -760,7 +760,7 @@ function generateTRPCRouter(moduleName: string): string {
   const camelName = toCamelCase(moduleName);
 
   return `import { createCrudRouter } from '../../../trpc/trpc.helper';
-import { ${pascalName}Schema } from '@wesale/shared';
+import { ${pascalName}Schema } from '@meiliclub/shared';
 
 export const ${camelName}Router = createCrudRouter(
   '${pascalName}',

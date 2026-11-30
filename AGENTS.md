@@ -1,11 +1,11 @@
-# AGENTS.md - 如故 Remo Monorepo 开发指南
+# AGENTS.md - 美丽俱乐部（Meiliclub）Monorepo 开发指南
 
 > ⚠️ **本仓是「如故 × 罗丽芬定制仓」（一物一码 × 品牌商城），项目入口见 [`MEILICLUB.md`](./MEILICLUB.md)。**
 > 下文与 `docs/**` 未改写的部分均为**如故基线口径**——可复用的资产，不是本项目的定制目标。
 
 ## 🎯 产品定位
 
-**如故 Remo（remo）**：面向电商/私域商家的 B2B 工具——微信客服 AI 全自动接待 + 企微侧边栏销售 Copilot + 会员积分留存 + 小程序商城。单实例售卖（每商家一套部署）。
+**美丽俱乐部（Meiliclub）**：罗丽芬「一物一码 × 品牌商城」定制线。基线能力承接自如故（weSale）——微信客服 AI 全自动接待 + 企微侧边栏销售 Copilot + 会员积分留存 + 小程序商城；定制目标与进度以 [`MEILICLUB.md`](./MEILICLUB.md) 为准。
 
 ### 核心能力
 
@@ -69,18 +69,18 @@ pnpm build                      # 构建全部项目
 ### 单独启动
 
 ```bash
-pnpm --filter @wesale/api dev       # 后端
-pnpm --filter @wesale/admin dev     # Admin 前端
-pnpm --filter @wesale/miniapp dev   # 小程序 H5
-pnpm --filter @wesale/miniapp dev:mp-weixin  # 微信小程序
+pnpm --filter @meiliclub/api dev       # 后端
+pnpm --filter @meiliclub/admin dev     # Admin 前端
+pnpm --filter @meiliclub/miniapp dev   # 小程序 H5
+pnpm --filter @meiliclub/miniapp dev:mp-weixin  # 微信小程序
 ```
 
 ### 数据库操作
 
 ```bash
-pnpm --filter @wesale/database prisma generate   # 生成 Client
-pnpm --filter @wesale/database prisma migrate dev # 运行迁移
-pnpm --filter @wesale/database prisma db seed     # 执行 Seed（推荐使用 /seed-data）
+pnpm --filter @meiliclub/database prisma generate   # 生成 Client
+pnpm --filter @meiliclub/database prisma migrate dev # 运行迁移
+pnpm --filter @meiliclub/database prisma db seed     # 执行 Seed（推荐使用 /seed-data）
 ```
 
 **⚠️ 重要：Prisma Seed 问题解决方案**
@@ -97,7 +97,7 @@ pnpm --filter @wesale/database prisma db seed     # 执行 Seed（推荐使用 /
 
    ```bash
    for f in seed-base seed-kf seed-mall seed-copilot; do
-     docker exec -i postgres psql -U xinnix -d wesale -v ON_ERROR_STOP=1 \
+     docker exec -i postgres psql -U xinnix -d meiliclub -v ON_ERROR_STOP=1 \
        < infra/database/prisma/$f.sql
    done
    ```
@@ -144,7 +144,7 @@ export class ProductService extends BaseService<Product> {
 
 - `schema.prisma` 是唯一的模型真理源
 - `infra/shared` 是唯一的验证真理源
-- 所有端共享 `@wesale/shared` 类型
+- 所有端共享 `@meiliclub/shared` 类型
 
 ### 2. 双用户认证体系
 

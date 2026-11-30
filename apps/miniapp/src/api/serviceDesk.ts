@@ -2,7 +2,7 @@
  * 服务台 API：服务档案（自声明偏好 + 授权设置）、服务动态、行为埋点
  * 后端：apps/api/src/modules/service-desk/rest/service-desk.controller.ts
  */
-import type { PreferenceTier } from '@wesale/shared'
+import type { PreferenceTier } from '@meiliclub/shared'
 import { API_ENDPOINTS } from '@/config/api'
 import { http } from '@/utils/http'
 
@@ -13,7 +13,7 @@ export interface UserServicePreferences {
   cycleDays?: number | null
 }
 
-/** 偏好题目（C 端视图：仅启用题，无 enabled 字段；管理端配置见 @wesale/shared PreferenceQuestionDef） */
+/** 偏好题目（C 端视图：仅启用题，无 enabled 字段；管理端配置见 @meiliclub/shared PreferenceQuestionDef） */
 export interface PreferenceQuestionView {
   key: string
   title: string

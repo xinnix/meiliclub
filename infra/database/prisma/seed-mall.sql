@@ -8,7 +8,7 @@
 --   礼品对齐积分礼品赞助表：冰锤/洗漱包/小冰箱/注氧仪/红光刮痧板。
 -- 幂等：固定主键 + ON CONFLICT，可重复执行。
 -- 依赖：contacts/sessions 由 seed-kf.sql 创建，需先执行。
--- 执行：docker exec -i postgres psql -U xinnix -d wesale -v ON_ERROR_STOP=1 \
+-- 执行：docker exec -i postgres psql -U xinnix -d meiliclub -v ON_ERROR_STOP=1 \
 --        < infra/database/prisma/seed-mall.sql
 -- ============================================================
 

@@ -6,7 +6,7 @@ import {
   CONTENT_TASK_CONTENT_TYPES,
   parseContentStyleTextConfig,
   XHS_VISUAL_THEMES,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';

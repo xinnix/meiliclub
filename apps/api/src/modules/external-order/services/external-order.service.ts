@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { Prisma } from '@wesale/database';
+import { Prisma } from '@meiliclub/database';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../core/exceptions/business.exception';
@@ -9,7 +9,7 @@ import { CustomerProfileService } from '../../customer-profile/services/customer
 import { SettingsService } from '../../settings/settings.service';
 import { EventService } from '../../event/services/event.service';
 import { parseDouyinOrders } from './douyin-order-parser';
-import type { ExternalOrderImportReport } from '@wesale/shared';
+import type { ExternalOrderImportReport } from '@meiliclub/shared';
 
 /** 退款/关闭状态行不落库（白名单语义 = 有效消费）。
  * 「退款」宽匹配覆盖抖店各报表口径：订单报表「退款成功」、联盟报表「订单退货退款」、售后「仅退款」 */

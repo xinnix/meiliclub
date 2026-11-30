@@ -3,7 +3,7 @@
  *
  * 蒸馏自 .agents/skills/xhs-cards/{SKILL.md,references/page-patterns.md,references/copywriting.md}
  * 与 dbs-xhs-title 标题公式库:generateCarousel 拼进 system prompt,LLM 按本指南
- * 产出 ContentCarouselOutput JSON(契约在 @wesale/shared),渲染由 admin fillCardsHtml 消费。
+ * 产出 ContentCarouselOutput JSON(契约在 @meiliclub/shared),渲染由 admin fillCardsHtml 消费。
  *
  * 知识资产化约定:skill 侧规则演进(密度红线/原型参数变化)时同步维护本文件;
  * fields 字段名是渲染契约,与 admin xhsCardsTemplate.ts 两处必须一致。

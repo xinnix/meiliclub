@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AdvisorDelivery, AdvisorView } from '@wesale/shared'
+import type { AdvisorDelivery, AdvisorView } from '@meiliclub/shared'
 import { onShow } from '@dcloudio/uni-app'
 import { advisorApi } from '@/api/advisor'
 

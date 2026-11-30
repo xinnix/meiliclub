@@ -9,16 +9,16 @@
  * 新旧两版 system prompt，对同一组用例各跑 EVAL_REPEATS 次真实 LLM 调用对照。
  * 旧 prompt 仅报告（反例证据）；新 prompt 是硬门禁——任一用例不符 → exitCode 1。
  *
- * 运行：pnpm --filter @wesale/api exec tsx scripts/spike-eval-kf-intent.ts
+ * 运行：pnpm --filter @meiliclub/api exec tsx scripts/spike-eval-kf-intent.ts
  * 可选：EVAL_REPEATS=3（默认 3）控制每用例重复次数
  */
 import { config } from 'dotenv';
 // .env 在仓库根，dotenv 默认不向上查找
 config({ path: '../../.env' });
-import { PrismaClient } from '@wesale/database';
+import { PrismaClient } from '@meiliclub/database';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
-import { parseKfIntentResponse } from '@wesale/shared';
+import { parseKfIntentResponse } from '@meiliclub/shared';
 import { AgentResolverService } from '../src/shared/services/agent-resolver.service';
 import { LlmClientService } from '../src/shared/services/llm-client.service';
 import { KfIntentService } from '../src/modules/wechat-kf/services/kf-intent.service';

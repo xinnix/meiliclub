@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { router, permissionProcedure, getCopilotTaskService } from '../../../trpc/trpc';
-import { CreateCopilotTaskSchema } from '@wesale/shared';
+import { CreateCopilotTaskSchema } from '@meiliclub/shared';
 
 const listQuerySchema = z
   .object({

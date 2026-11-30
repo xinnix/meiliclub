@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Descriptions, Drawer, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
-import { SummaryReportRunOutputSchema } from '@wesale/shared';
+import { SummaryReportRunOutputSchema } from '@meiliclub/shared';
 
 interface AgentRunRecord {
   id: string;

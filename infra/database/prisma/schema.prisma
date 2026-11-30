@@ -1404,7 +1404,7 @@ model LandingPageView {
 
 // ============================================
 // 平台参数 (SystemSetting) —— KV 存储，key 与环境变量同名
-// 字段元数据（label/分组/是否敏感）定义在 @wesale/shared 的 SETTING_CATALOG
+// 字段元数据（label/分组/是否敏感）定义在 @meiliclub/shared 的 SETTING_CATALOG
 // 读取优先级：本表 → 环境变量 → 派生值（见 apps/api SettingsService）
 // ============================================
 model SystemSetting {
@@ -1810,7 +1810,7 @@ model AgentTrigger {
   name        String // 展示名
   action      AgentTriggerAction // 动作白名单枚举；创建后不可改（params 形状绑定 action，同 sceneKey 不可改先例）
   schedule    AgentTriggerSchedule // 受限调度枚举；ON_EVENT=事件驱动（不排程）；改动后重算 next_run_at
-  eventType   String?              @map("event_type") // schedule=ON_EVENT 时必填：匹配的事件 type（目录见 @wesale/shared EVENT_CATALOG）
+  eventType   String?              @map("event_type") // schedule=ON_EVENT 时必填：匹配的事件 type（目录见 @meiliclub/shared EVENT_CATALOG）
   params      Json? // 动作参数（形状随 action，shared CreateAgentTriggerSchema 判别校验）
   enabled     Boolean              @default(true)
   lastRunAt   DateTime?            @map("last_run_at")
@@ -1945,7 +1945,7 @@ model MomentDraft {
 // Order 状态 / SendEvent 四源为统一事件模型 + 订阅机制（backlog V2 #1）。
 // 设计约束：
 // - 只追加事实流，无 FK（LandingPageView 先例）：身份键冗余存储，为 OneID 落地后回填留口；
-// - type/category/source 用 String 而非枚举：类型目录在 @wesale/shared EVENT_CATALOG（zod 校验），
+// - type/category/source 用 String 而非枚举：类型目录在 @meiliclub/shared EVENT_CATALOG（zod 校验），
 //   避免每加一个行业事件类型就一次 migration（vision §25 领域可配置）；
 // - payload 存引用（messageId/orderId）+ 小快照，不存全文；
 // - occurredAt（业务发生时间）与 createdAt（入库时间）分开：KF 游标同步会迟到；
@@ -1953,7 +1953,7 @@ model MomentDraft {
 // ============================================
 model Event {
   id             String   @id @default(cuid())
-  type           String // 点分式，如 trade.order_paid；目录见 @wesale/shared EVENT_CATALOG
+  type           String // 点分式，如 trade.order_paid；目录见 @meiliclub/shared EVENT_CATALOG
   category       String // identity|behavior|trade|conversation|lifecycle|risk|touch
   contactId      String?  @map("contact_id") // 企微客户 Contact.id（侧边栏/KF 链路可得）
   userId         String?  @map("user_id") // 小程序商城用户 User.id
@@ -2196,7 +2196,7 @@ enum UserServiceReminderType {
 // 服务场景（ServiceScenario）——服务动态/跟进任务的触发与文案配置化（P1，2026-11-11）。
 // 「场景注册表」不是「规则引擎」：key 白名单（shared SERVICE_SCENARIO_KEYS，执行器代码注册），
 // 管理端只可改启停/偏移/窗口/对外文案模板，不可新增场景或改触发方式。
-// 模板语法 {{var}} + {{#var}}…{{/var}} 条件块（渲染器 SSOT 在 @wesale/shared，API 派生与
+// 模板语法 {{var}} + {{#var}}…{{/var}} 条件块（渲染器 SSOT 在 @meiliclub/shared，API 派生与
 // Admin 预览同源）；渲染发生在派生时（落库快照），改模板只影响未来提醒。
 // ============================================
 model ServiceScenario {

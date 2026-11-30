@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AgentStyleProfileSchema, type AgentStyleProfile } from '@wesale/shared';
+import { AgentStyleProfileSchema, type AgentStyleProfile } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { keywordScore, KEYWORD_FLOOR } from '../../knowledge/services/knowledge-score';
 

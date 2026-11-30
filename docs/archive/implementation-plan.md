@@ -85,8 +85,8 @@ enum MessageType   { TEXT IMAGE LINK_CARD SYSTEM_NOTE }
 **V1 — 编译通过**
 
 ```bash
-pnpm --filter @wesale/shared build   # shared 包构建成功
-pnpm --filter @wesale/api type-check  # 后端类型检查通过
+pnpm --filter @meiliclub/shared build   # shared 包构建成功
+pnpm --filter @meiliclub/api type-check  # 后端类型检查通过
 ```
 
 **V2 — 数据库迁移成功**
@@ -146,7 +146,7 @@ p.contact.count().then(c => console.log('contacts:', c)).finally(() => p.\$disco
 **V1 — 后端启动无报错**
 
 ```bash
-pnpm --filter @wesale/api dev
+pnpm --filter @meiliclub/api dev
 # 日志输出: Nest application successfully started
 # 无 WechatKfModule 相关报错
 ```
@@ -175,7 +175,7 @@ curl "http://localhost:3000/api/jssdk/config?url=https://example.com"
 **V5 — 类型检查通过**
 
 ```bash
-pnpm --filter @wesale/api type-check
+pnpm --filter @meiliclub/api type-check
 ```
 
 > **Phase 1.2 通过条件**: V1 + V2 + V3 + V5 成功 → 进入 Phase 1.3
@@ -382,7 +382,7 @@ c.contact.list.query({page:1,pageSize:10}).then(r => console.log(r));
 
 **V4 — 前端页面渲染**
 
-- 启动前端 `pnpm --filter @wesale/admin dev`
+- 启动前端 `pnpm --filter @meiliclub/admin dev`
 - 登录管理后台 → 侧边栏出现"访客档案"
 - 访客列表页正常渲染（空列表）
 - 点击新建 → 表单正常

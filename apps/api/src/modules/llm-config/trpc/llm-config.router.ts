@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CreateLlmConfigSchema, UpdateLlmConfigSchema } from '@wesale/shared';
+import { CreateLlmConfigSchema, UpdateLlmConfigSchema } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException } from '../../../core/exceptions';

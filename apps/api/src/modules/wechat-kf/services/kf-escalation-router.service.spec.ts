@@ -86,7 +86,7 @@ function createService(
     WX_WORK_CORP_ID: 'ww1',
     WX_WORK_SECRET: 'secret1',
     WX_WORK_AGENT_ID: '1000002',
-    SIDEBAR_EXTERNAL_URL: 'https://wesale.example.com/sidebar/',
+    SIDEBAR_EXTERNAL_URL: 'https://meiliclub.example.com/sidebar/',
     ...opts.settingsMap,
   };
   const settings = { get: vi.fn((key: string) => settingsMap[key]) };
@@ -527,7 +527,7 @@ describe('KfEscalationRouterService.dispatchHandoff 异步接力', () => {
     expect(sent.textcard.title).toContain('专属顾问'); // OWNER 分类标签
     expect(sent.textcard.description).toContain('想退货');
     expect(sent.textcard.url).toBe(
-      'https://wesale.example.com/sidebar/#/handoff?externalUserId=wo&auto=1',
+      'https://meiliclub.example.com/sidebar/#/handoff?externalUserId=wo&auto=1',
     );
     expect(sent.textcard.btntxt).toBe('查看交接');
   });

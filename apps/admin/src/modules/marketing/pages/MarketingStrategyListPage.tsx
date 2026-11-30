@@ -1,7 +1,7 @@
 import { Space, Button, message, Tag } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { useUpdate } from '@refinedev/core';
-import { MARKETING_ACTION_META, MARKETING_DECISION_MODE_META } from '@wesale/shared';
+import { MARKETING_ACTION_META, MARKETING_DECISION_MODE_META } from '@meiliclub/shared';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { MarketingStrategyForm } from '../components/MarketingStrategyForm';
 import type { LooseValue } from '../../../types/api';

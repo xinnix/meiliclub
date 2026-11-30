@@ -22,7 +22,7 @@ const COMPILE_PHASES = [
   '正在核对可用字段…',
 ];
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
-import type { CustomerSegmentSpec } from '@wesale/shared';
+import type { CustomerSegmentSpec } from '@meiliclub/shared';
 import { formatCondition, GENDER_LABEL } from './conditionFormat';
 import type { LooseValue } from '../../../types/api';
 

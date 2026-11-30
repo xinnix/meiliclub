@@ -48,7 +48,7 @@ import {
   resolveNavOpenKeys,
   resolveNavSelectedKey,
   type AdminNavEntry,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { useAuth } from '../auth';
 import { ProfileModal } from '../components/ProfileModal';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';

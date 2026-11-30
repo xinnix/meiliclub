@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { App as AntApp, Button, Tag, Typography, Upload } from 'antd';
 import { ImportOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
-import type { ExternalOrderImportReport } from '@wesale/shared';
+import type { ExternalOrderImportReport } from '@meiliclub/shared';
 import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';

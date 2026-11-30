@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { PreferenceQuestionsDocSchema } from '@wesale/shared';
+import { PreferenceQuestionsDocSchema } from '@meiliclub/shared';
 import { router, protectedProcedure, getPreferenceQuestionsService } from '../../../trpc/trpc';
 
 /**

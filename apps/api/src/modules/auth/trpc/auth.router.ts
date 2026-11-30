@@ -11,8 +11,8 @@ import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
 
-// 🔥 使用 @wesale/shared 的 Zod schema
-import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@wesale/shared';
+// 🔥 使用 @meiliclub/shared 的 Zod schema
+import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@meiliclub/shared';
 import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 import { getSettingsService } from '../../../trpc/trpc';
 

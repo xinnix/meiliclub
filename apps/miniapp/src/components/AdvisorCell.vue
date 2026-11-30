@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AdvisorDelivery } from '@wesale/shared'
+import type { AdvisorDelivery } from '@meiliclub/shared'
 import { advisorApi } from '@/api/advisor'
 
 /**

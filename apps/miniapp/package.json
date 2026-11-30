@@ -1,5 +1,5 @@
 {
-  "name": "@wesale/miniapp",
+  "name": "@meiliclub/miniapp",
   "type": "module",
   "version": "0.0.0",
   "private": true,
@@ -35,7 +35,7 @@
     "@dcloudio/uni-quickapp-webview": "3.0.0-5000520260324001",
     "@dcloudio/uni-ui": "^1.5.12",
     "@vueuse/core": "^13.5.0",
-    "@wesale/shared": "workspace:*",
+    "@meiliclub/shared": "workspace:*",
     "uqrcodejs": "^4.0.7",
     "vue": "3.4.21",
     "vue-i18n": "^9.14.5",

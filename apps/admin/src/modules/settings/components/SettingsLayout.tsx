@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Alert, Spin, Tabs } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { isSuperAdminUser } from '@wesale/shared';
+import { isSuperAdminUser } from '@meiliclub/shared';
 import { useAuth } from '../../../shared/auth';
 import { LEGACY_TAB_REDIRECT, SETTINGS_TAB_ITEMS } from '../constants';
 import { SettingsStateProvider } from './SettingsStateProvider';

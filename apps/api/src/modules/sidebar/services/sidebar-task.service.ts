@@ -5,7 +5,7 @@ import { SidebarProfileService } from './sidebar-profile.service';
 import { CopilotLlmService } from './copilot-llm.service';
 import { KnowledgeService } from '../../knowledge/services/knowledge.service';
 import { SendEventService } from './send-event.service';
-import { COPILOT_TASK_TYPE_META } from '@wesale/shared';
+import { COPILOT_TASK_TYPE_META } from '@meiliclub/shared';
 
 interface MemberCtx {
   userId: string;

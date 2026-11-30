@@ -36,6 +36,9 @@ importers:
       '@ant-design/icons':
         specifier: ^6.1.0
         version: 6.1.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      '@meiliclub/shared':
+        specifier: workspace:*
+        version: link:../../infra/shared
       '@refinedev/antd':
         specifier: ^6.0.3
         version: 6.0.3(@refinedev/core@5.0.8(@tanstack/react-query@5.90.17(react@19.2.3))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(@types/react-dom@19.2.3(@types/react@19.2.7))(@types/react@19.2.7)(antd@5.29.3(luxon@3.7.2)(moment@2.30.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(dayjs@1.11.19)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
@@ -57,9 +60,6 @@ importers:
       '@trpc/server':
         specifier: ^11.8.1
         version: 11.8.1(typescript@5.9.3)
-      '@wesale/shared':
-        specifier: workspace:*
-        version: link:../../infra/shared
       antd:
         specifier: ^5.29.3
         version: 5.29.3(luxon@3.7.2)(moment@2.30.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
@@ -181,6 +181,12 @@ importers:
       '@bull-board/express':
         specifier: ^6.21.2
         version: 6.21.2
+      '@meiliclub/database':
+        specifier: workspace:*
+        version: link:../../infra/database
+      '@meiliclub/shared':
+        specifier: workspace:*
+        version: link:../../infra/shared
       '@nestjs/bull':
         specifier: ^11.0.4
         version: 11.0.4(@nestjs/common@11.1.11(class-transformer@0.5.1)(class-validator@0.14.3)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.1.11)(bull@4.16.5)
@@ -220,12 +226,6 @@ importers:
       '@trpc/server':
         specifier: ^11.8.1
         version: 11.8.1(typescript@5.9.3)
-      '@wesale/database':
-        specifier: workspace:*
-        version: link:../../infra/database
-      '@wesale/shared':
-        specifier: workspace:*
-        version: link:../../infra/shared
       aibot-node-sdk:
         specifier: 1.0.3
         version: 1.0.3(bufferutil@4.1.0)
@@ -410,12 +410,12 @@ importers:
       '@dcloudio/uni-ui':
         specifier: ^1.5.12
         version: 1.5.12
+      '@meiliclub/shared':
+        specifier: workspace:*
+        version: link:../../infra/shared
       '@vueuse/core':
         specifier: ^13.5.0
         version: 13.9.0(vue@3.4.21(typescript@5.8.3))
-      '@wesale/shared':
-        specifier: workspace:*
-        version: link:../../infra/shared
       uqrcodejs:
         specifier: ^4.0.7
         version: 4.0.7
@@ -537,12 +537,12 @@ importers:
 
   apps/sidebar:
     dependencies:
+      '@meiliclub/shared':
+        specifier: workspace:*
+        version: link:../../infra/shared
       '@wecom/jssdk':
         specifier: ^2.4.4
         version: 2.4.4
-      '@wesale/shared':
-        specifier: workspace:*
-        version: link:../../infra/shared
       react:
         specifier: ^19.2.0
         version: 19.2.3

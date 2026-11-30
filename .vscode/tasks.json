@@ -10,13 +10,13 @@
     {
       "label": "dev:api",
       "type": "shell",
-      "command": "pnpm --filter @wesale/api dev",
+      "command": "pnpm --filter @meiliclub/api dev",
       "problemMatcher": []
     },
     {
       "label": "dev:admin",
       "type": "shell",
-      "command": "pnpm --filter admin dev",
+      "command": "pnpm --filter @meiliclub/admin dev",
       "problemMatcher": []
     },
     {
@@ -36,7 +36,7 @@
     {
       "label": "migrate",
       "type": "shell",
-      "command": "pnpm --filter @wesale/database exec prisma migrate dev",
+      "command": "pnpm --filter @meiliclub/database exec prisma migrate dev",
       "problemMatcher": []
     },
     {

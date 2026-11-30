@@ -18,7 +18,7 @@ import {
   UpdateServiceSettingsSchema,
   UserServicePreferencesSchema,
   EVENT_CATALOG,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { EventService } from '../../event/services/event.service';
 import { CurrentUser } from '../../auth/decorators/decorators';
@@ -27,7 +27,7 @@ import { UserServiceProfileService } from '../services/user-service-profile.serv
 import { UserReminderService } from '../services/user-reminder.service';
 import { PreferenceQuestionsService } from '../services/preference-questions.service';
 import { buildChips, buildGreeting, type DeskChip, type DeskGreeting } from '../services/greeting';
-import type { MarkRemindersReadInput } from '@wesale/shared';
+import type { MarkRemindersReadInput } from '@meiliclub/shared';
 
 /** zod 校验失败 → 400（同 points.controller 范式） */
 function parseOrBadRequest<T>(schema: z.ZodType<T>, data: unknown): T {

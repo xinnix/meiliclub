@@ -1,4 +1,4 @@
-import type { SegmentCondition } from '@wesale/shared';
+import type { SegmentCondition } from '@meiliclub/shared';
 
 /** 性别码（企微 0/1/2）→ 中文 */
 export const GENDER_LABEL: Record<number, string> = { 0: '未知', 1: '男', 2: '女' };

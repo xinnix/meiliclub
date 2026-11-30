@@ -14,7 +14,7 @@ import {
   Typography,
 } from 'antd';
 import { LinkOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
-import type { SettingFieldView } from '@wesale/shared';
+import type { SettingFieldView } from '@meiliclub/shared';
 import { useSettings } from './useSettings';
 import { groupConfigStatus, type GroupState, type SettingSection } from '../types';
 

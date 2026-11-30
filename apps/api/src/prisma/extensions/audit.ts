@@ -1,4 +1,4 @@
-import { Prisma } from '@wesale/database';
+import { Prisma } from '@meiliclub/database';
 
 let currentUserId: string | undefined;
 

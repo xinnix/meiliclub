@@ -95,9 +95,9 @@
 # 容器未运行
 docker start postgres
 
-# 库不存在（默认库名取自根 .env 的 DATABASE_URL，当前为 wesale）
-docker exec -i postgres psql -U xinnix -c "CREATE DATABASE wesale;"
+# 库不存在（默认库名取自根 .env 的 DATABASE_URL，当前为 meiliclub）
+docker exec -i postgres psql -U xinnix -c "CREATE DATABASE meiliclub;"
 
 # 表不存在 → 先跑迁移（或启动 API 容器自动 migrate deploy）
-pnpm --filter @wesale/database exec prisma migrate deploy
+pnpm --filter @meiliclub/database exec prisma migrate deploy
 ```

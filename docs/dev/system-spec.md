@@ -36,7 +36,7 @@
 
 ## 二、事件字典（通用 + 行业示例）
 
-> **已实现（2026-10-14，统一事件流 backlog V2 #1）**：四源（ConversationMessage / LandingPageView / Order 状态 / SendEvent）收敛为只追加 `events` 表 + 进程内订阅（`@nestjs/event-emitter`，频道 `event.received`）。类型目录 SSOT 在 `@wesale/shared` `EVENT_CATALOG`（点分式 type → category → payload zod），避免每加一个行业事件就一次 migration（vision §25）。写入红线：`EventService.emit` best-effort 永不抛出；`occurredAt`（业务时间）与 `createdAt`（入库时间）分离；`dedupeKey` 防重放。AgentTrigger `schedule=ON_EVENT` 为首个消费者（事件到达即评估，动作白名单不变）。
+> **已实现（2026-10-14，统一事件流 backlog V2 #1）**：四源（ConversationMessage / LandingPageView / Order 状态 / SendEvent）收敛为只追加 `events` 表 + 进程内订阅（`@nestjs/event-emitter`，频道 `event.received`）。类型目录 SSOT 在 `@meiliclub/shared` `EVENT_CATALOG`（点分式 type → category → payload zod），避免每加一个行业事件就一次 migration（vision §25）。写入红线：`EventService.emit` best-effort 永不抛出；`occurredAt`（业务时间）与 `createdAt`（入库时间）分离；`dedupeKey` 防重放。AgentTrigger `schedule=ON_EVENT` 为首个消费者（事件到达即评估，动作白名单不变）。
 
 ### 2.1 通用事件类别
 

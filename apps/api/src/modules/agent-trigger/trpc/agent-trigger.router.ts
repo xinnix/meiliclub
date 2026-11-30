@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AgentTriggerAction } from '@wesale/shared';
+import type { AgentTriggerAction } from '@meiliclub/shared';
 import {
   CreateAgentTriggerSchema,
   GenerateTaskParamsSchema,
@@ -7,7 +7,7 @@ import {
   SummaryReportParamsSchema,
   UpdateAgentTriggerSchema,
   validateTriggerScheduleEventType,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
 import { ValidationException, NotFoundBusinessException } from '../../../core/exceptions';

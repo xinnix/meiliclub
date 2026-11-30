@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, Optional, Inject } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { KfRouteIntent } from '@wesale/shared';
+import type { KfRouteIntent } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
 import { SettingsService } from '../../settings/settings.service';

@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { Prisma } from '@wesale/database';
-import type { Event, MarketingStrategy } from '@wesale/database';
-import { MarketingFrequencyCapSchema } from '@wesale/shared';
+import { Prisma } from '@meiliclub/database';
+import type { Event, MarketingStrategy } from '@meiliclub/database';
+import { MarketingFrequencyCapSchema } from '@meiliclub/shared';
 import { EVENT_RECEIVED } from '../../event/services/event.service';
 import { PointsService } from '../../points/services/points.service';
 import { SettingsService } from '../../settings/settings.service';

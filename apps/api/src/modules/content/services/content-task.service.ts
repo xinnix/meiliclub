@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Prisma } from '@wesale/database';
+import { Prisma } from '@meiliclub/database';
 import type {
   ContentCarouselOutput,
   ContentCopyOutput,
@@ -11,7 +11,7 @@ import type {
   SendContentToMomentInput,
   UpdateContentTaskPayload,
   XhsCardPage,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import {
   CONTENT_TASK_CHANNELS,
   DEFAULT_VISUAL_THEME,
@@ -21,7 +21,7 @@ import {
   parseContentStyleTextConfig,
   parseContentTopicsOutput,
   parseXhsVisualTheme,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { resolveServerUrl } from '../../../shared/utils/file-url';

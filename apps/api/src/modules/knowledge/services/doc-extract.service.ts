@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { KnowledgeExtractOutputSchema } from '@wesale/shared';
-import type { KnowledgeDocSegmentStat } from '@wesale/shared';
+import { KnowledgeExtractOutputSchema } from '@meiliclub/shared';
+import type { KnowledgeDocSegmentStat } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CampaignContentSchema } from '@wesale/shared';
+import { CampaignContentSchema } from '@meiliclub/shared';
 import { permissionProcedure, router } from '../../../trpc/trpc';
 import { BusinessException, NotFoundBusinessException } from '../../../core/exceptions';
 import { CampaignService } from '../services/campaign.service';

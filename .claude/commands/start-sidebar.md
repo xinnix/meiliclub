@@ -10,13 +10,13 @@ description: 启动企微侧边栏（React + vite）
 
 ```bash
 lsof -ti:5180 | xargs kill -9 2>/dev/null || true
-mkdir -p /tmp/wesale-dev && : > /tmp/wesale-dev/sidebar.log
+mkdir -p /tmp/meiliclub-dev && : > /tmp/meiliclub-dev/sidebar.log
 ```
 
 ```typescript
 // Bash 工具，run_in_background: true
 Bash({
-  command: 'cd apps/sidebar && pnpm dev > /tmp/wesale-dev/sidebar.log 2>&1',
+  command: 'cd apps/sidebar && pnpm dev > /tmp/meiliclub-dev/sidebar.log 2>&1',
   run_in_background: true,
   description: '企微侧边栏（vite，localhost:5180）',
 });
@@ -29,7 +29,7 @@ Bash({
 ```typescript
 Monitor({
   command:
-    'tail -n 0 -F /tmp/wesale-dev/sidebar.log | grep -E --line-buffered "ready in|Local:|ERROR|Internal server error|EADDRINUSE|Cannot find module"',
+    'tail -n 0 -F /tmp/meiliclub-dev/sidebar.log | grep -E --line-buffered "ready in|Local:|ERROR|Internal server error|EADDRINUSE|Cannot find module"',
   description: '企微侧边栏（vite，localhost:5180）',
   timeout_ms: 1800000,
 });

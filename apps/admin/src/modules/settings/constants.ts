@@ -5,7 +5,7 @@ import {
   ToolOutlined,
   WechatOutlined,
 } from '@ant-design/icons';
-import { type SettingDomain } from '@wesale/shared';
+import { type SettingDomain } from '@meiliclub/shared';
 
 /**
  * 平台参数子页 Tab，按「生态/用途」分四域 + 配置总览（2026-11-19 拍板保留线上分类）：

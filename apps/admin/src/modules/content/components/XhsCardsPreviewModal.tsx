@@ -21,8 +21,8 @@ import {
 } from '@ant-design/icons';
 import { useList } from '@refinedev/core';
 import { domToPng } from 'modern-screenshot';
-import type { ContentCarouselOutput } from '@wesale/shared';
-import { parseContentStyleSnapshot } from '@wesale/shared';
+import type { ContentCarouselOutput } from '@meiliclub/shared';
+import { parseContentStyleSnapshot } from '@meiliclub/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { OSSUploader } from '../../../shared/utils/oss-upload';
 import type { ContentTaskRecord } from './ContentTaskOutputDrawer';

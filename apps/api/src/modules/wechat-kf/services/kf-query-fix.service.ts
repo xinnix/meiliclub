@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
-import { KfQueryFixResponseSchema } from '@wesale/shared';
+import { KfQueryFixResponseSchema } from '@meiliclub/shared';
 
 /** 查询改写 prompt 骨架：多轮上下文 → 面向知识库检索的独立 query（指代消解 + 口语压缩） */
 function buildQueryFixPrompt(

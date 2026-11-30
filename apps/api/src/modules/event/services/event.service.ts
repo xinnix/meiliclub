@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Prisma } from '@wesale/database';
-import type { Event } from '@wesale/database';
+import { Prisma } from '@meiliclub/database';
+import type { Event } from '@meiliclub/database';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { EmitEventSchema, getEventTypeDef, type EmitEventInput } from '@wesale/shared';
+import { EmitEventSchema, getEventTypeDef, type EmitEventInput } from '@meiliclub/shared';
 
 /** 进程内订阅频道：事件落库成功后广播，载荷为完整 Event 行（AgentTrigger 等消费者过滤 type） */
 export const EVENT_RECEIVED = 'event.received';

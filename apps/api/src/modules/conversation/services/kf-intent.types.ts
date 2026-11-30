@@ -1,4 +1,4 @@
-import type { KfRouteIntent } from '@wesale/shared';
+import type { KfRouteIntent } from '@meiliclub/shared';
 
 /**
  * 前置意图分类结果的通道无关形状（自 wechat-kf/kf-intent.service 上移）。

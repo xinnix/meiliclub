@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { Event, MarketingStrategy } from '@wesale/database';
+import type { Event, MarketingStrategy } from '@meiliclub/database';
 import {
   MarketingDecisionOutputSchema,
   MarketingFrequencyCapSchema,
   type MarketingDecisionOutput,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { PrismaService } from '../../../prisma/prisma.service';

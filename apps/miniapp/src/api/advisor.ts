@@ -8,7 +8,7 @@
  * 未登录匿名可用：带 `x-anon-id` 归属分配（登录后后端 lazy 升级为 USER 主体）。
  * 宿主通过 `x-client-host` 上报，只有 mp-weixin 才允许插件投递。
  */
-import type { AdvisorDelivery, AdvisorView } from '@wesale/shared'
+import type { AdvisorDelivery, AdvisorView } from '@meiliclub/shared'
 import { getOrCreateAnonId } from '@/api/assistant'
 import { API_ENDPOINTS } from '@/config/api'
 import { http } from '@/utils/http'

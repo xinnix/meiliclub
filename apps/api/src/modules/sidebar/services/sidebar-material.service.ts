@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { assembleFileUrl, resolveServerUrl } from '../../../shared/utils/file-url';
-import type { ContentCarouselOutput } from '@wesale/shared';
+import type { ContentCarouselOutput } from '@meiliclub/shared';
 
 interface MemberCtx {
   userId: string;

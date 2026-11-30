@@ -1,4 +1,4 @@
-import type { AgentTriggerSchedule } from '@wesale/shared';
+import type { AgentTriggerSchedule } from '@meiliclub/shared';
 
 /**
  * 受限调度的下次执行时间纯函数（导出供单测）：

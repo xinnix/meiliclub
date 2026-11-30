@@ -5,7 +5,7 @@ import {
   PreferenceQuestionsDoc,
   PreferenceQuestionsDocSchema,
   resolvePreferenceQuestions,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 

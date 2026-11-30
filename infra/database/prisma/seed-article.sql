@@ -7,7 +7,7 @@
 --   覆盖：1 置顶（首页大卡）+ 4 已发布（列表行卡，含无封面兜底样例）+ 1 草稿（小程序不可见）。
 -- 幂等：先删自身 mock 子行再插（articles 无被外键引用，无需 upsert）。
 -- 依赖：articles 表已由迁移创建（无外键依赖）。
--- 执行：docker exec -i postgres psql -U xinnix -d wesale -v ON_ERROR_STOP=1 \
+-- 执行：docker exec -i postgres psql -U xinnix -d meiliclub -v ON_ERROR_STOP=1 \
 --        < infra/database/prisma/seed-article.sql
 -- ============================================================
 

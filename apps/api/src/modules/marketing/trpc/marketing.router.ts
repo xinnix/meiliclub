@@ -3,7 +3,7 @@ import {
   CreateMarketingStrategySchema,
   UpdateMarketingStrategySchema,
   MarketingRunStatusSchema,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import {
   NotFoundBusinessException,

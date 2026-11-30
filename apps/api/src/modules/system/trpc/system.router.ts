@@ -1,4 +1,4 @@
-import { SETTING_GROUPS } from '@wesale/shared';
+import { SETTING_GROUPS } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   permissionProcedure,

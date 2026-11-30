@@ -1,41 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import { getDefaultCardCoverUrl, resolveCardCoverUrl } from './wecom-card';
 
-const PUBLIC = 'https://wesale.example.cn';
+const PUBLIC = 'https://meiliclub.example.cn';
 
 describe('getDefaultCardCoverUrl', () => {
   it('返回默认封面绝对地址', () => {
     expect(getDefaultCardCoverUrl(PUBLIC)).toBe(
-      'https://wesale.example.cn/images/default-card-cover.png',
+      'https://meiliclub.example.cn/images/default-card-cover.png',
     );
   });
 
   it('serverUrl 尾部斜杠被归一', () => {
-    expect(getDefaultCardCoverUrl('https://wesale.example.cn/')).toBe(
-      'https://wesale.example.cn/images/default-card-cover.png',
+    expect(getDefaultCardCoverUrl('https://meiliclub.example.cn/')).toBe(
+      'https://meiliclub.example.cn/images/default-card-cover.png',
     );
-    expect(getDefaultCardCoverUrl('https://wesale.example.cn//')).toBe(
-      'https://wesale.example.cn/images/default-card-cover.png',
+    expect(getDefaultCardCoverUrl('https://meiliclub.example.cn//')).toBe(
+      'https://meiliclub.example.cn/images/default-card-cover.png',
     );
   });
 });
 
 describe('resolveCardCoverUrl', () => {
   it('公网主图绝对 URL → 原样使用', () => {
-    expect(resolveCardCoverUrl('https://wesale.classmaster.cn/images/a.jpg', PUBLIC)).toBe(
-      'https://wesale.classmaster.cn/images/a.jpg',
+    expect(resolveCardCoverUrl('https://meiliclub.example.cn/images/a.jpg', PUBLIC)).toBe(
+      'https://meiliclub.example.cn/images/a.jpg',
     );
   });
 
   it('相对路径 → 按 serverUrl 拼装', () => {
     expect(resolveCardCoverUrl('images/merchant_gallery/a.jpg', PUBLIC)).toBe(
-      'https://wesale.example.cn/images/merchant_gallery/a.jpg',
+      'https://meiliclub.example.cn/images/merchant_gallery/a.jpg',
     );
   });
 
   it('localhost 存量地址 → 回落默认封面（企微客户端加载必失败）', () => {
     expect(resolveCardCoverUrl('http://localhost:3000/mock/products/p01.jpg', PUBLIC)).toBe(
-      'https://wesale.example.cn/images/default-card-cover.png',
+      'https://meiliclub.example.cn/images/default-card-cover.png',
     );
   });
 

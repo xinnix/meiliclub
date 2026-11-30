@@ -5,7 +5,7 @@
   "scripts": {
     "sync": "./scripts/sync-all.sh",
     "type-check": "./scripts/type-check.sh",
-    "dev": "pnpm -r --parallel --filter \"@wesale/api\" --filter \"admin\" run dev",
+    "dev": "pnpm -r --parallel --filter \"@meiliclub/api\" --filter \"admin\" run dev",
     "dev:api": "pnpm -C apps/api dev",
     "dev:admin": "pnpm -C apps/admin dev",
     "dev:miniapp": "pnpm -C apps/miniapp dev",

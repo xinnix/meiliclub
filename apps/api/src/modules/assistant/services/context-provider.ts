@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Product } from '@wesale/database';
+import type { Product } from '@meiliclub/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /** 会话持久化的精简上下文引用（session.contextRef / message.contextRef 存这个形状） */

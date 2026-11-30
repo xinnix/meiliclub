@@ -8,8 +8,8 @@
  * 安全边界：token 为 2h 短期 Member JWT，仅可访问 /sidebar/* 数据面；
  * 过期由 http 层 401 → forceReauth 整页续登，无需长时效凭据。
  */
-const TOKEN_KEY = 'wesale_member_token';
-const OAUTH_GUARD_KEY = 'wesale_oauth_attempt_at';
+const TOKEN_KEY = 'meiliclub_member_token';
+const OAUTH_GUARD_KEY = 'meiliclub_oauth_attempt_at';
 
 export function readToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -33,7 +33,7 @@ export function markOAuthAttempt(): void {
 }
 
 /** 401 无感续登防死循环：15s 内已续登过仍撞 401（token 签发/校验异常），不再整页跳转 */
-const REAUTH_GUARD_KEY = 'wesale_reauth_at';
+const REAUTH_GUARD_KEY = 'meiliclub_reauth_at';
 
 /** 强制重新走 OAuth（登录过期 401 时）：清 token + 清防死循环标记后整页跳授权 */
 export function forceReauth(): void {
@@ -53,7 +53,7 @@ export function forceReauth(): void {
  * 整页导航归因标记：任何主动触发整页跳转/reload 的出口先打标，
  * 新文档加载后读出（consumeNavReason），用于诊断「页面为什么被重新加载」
  */
-const NAV_REASON_KEY = 'wesale_nav_reason';
+const NAV_REASON_KEY = 'meiliclub_nav_reason';
 
 export function markNavReason(reason: string): void {
   try {

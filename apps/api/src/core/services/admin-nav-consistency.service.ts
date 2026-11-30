@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { ADMIN_NAV_PERMISSIONS, GRANT_PERMISSIONS } from '@wesale/shared';
+import { ADMIN_NAV_PERMISSIONS, GRANT_PERMISSIONS } from '@meiliclub/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /**

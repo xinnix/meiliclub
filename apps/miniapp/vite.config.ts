@@ -47,8 +47,11 @@ export default defineConfig(({ mode }) => {
       Uni(),
       UniPolyfill(),
       // https://github.com/antfu/unplugin-auto-import
+      // NOTE: 不要加 '@vueuse/core' 预设——源码未用该库，但 uni 的 H5 预构建
+      // 解析不了 pnpm symlink 链上的 @vueuse/shared（报 "Could not resolve"）；
+      // 真要用时显式 import，或把 @vueuse/shared 提为直接依赖
       AutoImport({
-        imports: ['vue', '@vueuse/core', 'uni-app'],
+        imports: ['vue', 'uni-app'],
         dts: 'src/auto-imports.d.ts',
         dirs: ['src/composables', 'src/stores', 'src/utils'],
         vueTemplate: true,

@@ -4,7 +4,7 @@ import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
 import { SettingsService } from '../../settings/settings.service';
-import type { CreateMomentDraftPayload, UpdateMomentDraftPayload } from '@wesale/shared';
+import type { CreateMomentDraftPayload, UpdateMomentDraftPayload } from '@meiliclub/shared';
 
 /** 仅这两种状态可编辑/删除/再次下发（已提交企微的内容不可变更） */
 const EDITABLE_STATUSES = ['DRAFT', 'FAILED'];

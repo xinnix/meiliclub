@@ -2,16 +2,20 @@
  * 偏好引导问答题目（引导页与档案页编辑共用）。
  * 写入 UserServiceProfile.preferences（shared UserServicePreferencesSchema）。
  *
- * 题集动态化：出厂默认题集与 @wesale/shared 的 DEFAULT_PREFERENCE_QUESTIONS 保持同步
+ * 题集动态化：出厂默认题集与 @meiliclub/shared 的 DEFAULT_PREFERENCE_QUESTIONS 保持同步
  * （运行时值 import）；管理端可在平台参数（MINIAPP_PREFERENCE_QUESTIONS）配置，
  * C 端经 GET /service-desk/preference-questions 拉取（仅启用题、保序），失败回落 DEFAULT_QUESTIONS。
  */
-import type { PreferenceQuestionDef, PreferenceQuestionKey, PreferenceTier } from '@wesale/shared'
-import { DEFAULT_PREFERENCE_QUESTIONS, MULTI_PREFERENCE_KEYS } from '@wesale/shared'
+import type {
+  PreferenceQuestionDef,
+  PreferenceQuestionKey,
+  PreferenceTier,
+} from '@meiliclub/shared'
+import { DEFAULT_PREFERENCE_QUESTIONS, MULTI_PREFERENCE_KEYS } from '@meiliclub/shared'
 
 export type { PreferenceQuestionDef, PreferenceQuestionKey, PreferenceTier }
 
-/** 出厂默认题集（派生自 @wesale/shared DEFAULT_PREFERENCE_QUESTIONS，深拷贝防外部误改） */
+/** 出厂默认题集（派生自 @meiliclub/shared DEFAULT_PREFERENCE_QUESTIONS，深拷贝防外部误改） */
 export const DEFAULT_QUESTIONS: PreferenceQuestionDef[] =
   DEFAULT_PREFERENCE_QUESTIONS.questions.map((q) => ({
     ...q,

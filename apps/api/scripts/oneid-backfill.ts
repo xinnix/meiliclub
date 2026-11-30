@@ -8,14 +8,14 @@
  *      若历史数据存在经旧自报路径写入的 phone，先人工核实再跑）
  * ③ 已关联补写：已归并 Contact 的 phone 为空 → 从 User.phone 补写（只填空不覆盖）
  *
- * 运行：pnpm --filter @wesale/api exec tsx scripts/oneid-backfill.ts
+ * 运行：pnpm --filter @meiliclub/api exec tsx scripts/oneid-backfill.ts
  * 幂等：全部条件更新（仅空写/只填空），重复执行零副作用，末尾打印前后归并率对比。
  */
 import { config } from 'dotenv';
 config({ path: '../../.env' });
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@wesale/database';
+import { PrismaClient } from '@meiliclub/database';
 
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });

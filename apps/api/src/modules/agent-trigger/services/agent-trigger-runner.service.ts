@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { AgentTriggerAction } from '@wesale/shared';
-import { GenerateTaskParamsSchema, ProfileRefreshParamsSchema } from '@wesale/shared';
+import type { AgentTriggerAction } from '@meiliclub/shared';
+import { GenerateTaskParamsSchema, ProfileRefreshParamsSchema } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';

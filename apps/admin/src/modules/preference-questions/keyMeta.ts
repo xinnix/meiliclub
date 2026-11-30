@@ -1,5 +1,5 @@
-import type { PreferenceQuestionKey } from '@wesale/shared';
-import { MULTI_PREFERENCE_KEYS } from '@wesale/shared';
+import type { PreferenceQuestionKey } from '@meiliclub/shared';
+import { MULTI_PREFERENCE_KEYS } from '@meiliclub/shared';
 
 /** 四题池 key → 管理端展示徽标（题型与小程序引导页一一对应，映射写死） */
 export const PREFERENCE_KEY_META: Record<PreferenceQuestionKey, { badge: string; color: string }> =

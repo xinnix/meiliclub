@@ -50,7 +50,7 @@ function variantUrl(signUrl: string, variant: number): string {
  * 客户端静默挂起时原地 register 不会重新发起鉴权，签名回调永远不再触发。
  * 整页 reload 重建文档与 SDK 实例，是社区验证的解法。
  */
-const SDK_ATTEMPT_KEY = 'wesale_sdk_register_attempt';
+const SDK_ATTEMPT_KEY = 'meiliclub_sdk_register_attempt';
 const SDK_ATTEMPT_WINDOW_MS = 30_000;
 
 function readSdkAttempt(): number {
@@ -87,8 +87,8 @@ function clearSdkAttempt(): void {
  * 加载时间线（sessionStorage，跨 reload 延续）：阶段日志追加不覆盖，
  * reload 前后能连成完整链——用于诊断「成功后又被谁重新加载」这类问题。
  */
-const TIMELINE_KEY = 'wesale_sdk_timeline';
-const TIMELINE_T0_KEY = 'wesale_sdk_timeline_t0';
+const TIMELINE_KEY = 'meiliclub_sdk_timeline';
+const TIMELINE_T0_KEY = 'meiliclub_sdk_timeline_t0';
 const TIMELINE_MAX = 40;
 
 function timelineAppend(line: string): void {

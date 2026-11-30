@@ -7,7 +7,7 @@
 --
 -- 幂等：固定主键 + ON CONFLICT / WHERE NOT EXISTS（不覆盖运营已改值），可重复执行。
 -- 依赖：seed-kf.sql（复用 wkMockKF001 客服账号与访客编号段）之后执行。
--- 执行：docker exec -i postgres psql -U xinnix -d wesale -v ON_ERROR_STOP=1 \
+-- 执行：docker exec -i postgres psql -U xinnix -d meiliclub -v ON_ERROR_STOP=1 \
 --        < infra/database/prisma/seed-kf-capabilities.sql
 -- ============================================================
 

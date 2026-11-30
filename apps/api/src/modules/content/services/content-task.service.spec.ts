@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ContentStyleTextConfig } from '@wesale/shared';
+import type { ContentStyleTextConfig } from '@meiliclub/shared';
 import { ContentTaskService, assertTransition, buildStyleSection } from './content-task.service';
 
 /**

@@ -1,7 +1,7 @@
 import { Form, Input, InputNumber, Select, Space, Spin } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
 import { useQuery } from '@tanstack/react-query';
-import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@wesale/shared';
+import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';

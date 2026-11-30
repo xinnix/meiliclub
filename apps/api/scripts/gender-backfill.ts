@@ -6,7 +6,7 @@
  * 通道：externalcontact/batch/get_by_user（按跟进人成员拉其全部客户，
  * userid_list=企业成员 userid 非 external_userid；100/页 cursor 分页）→ 仅空写。
  *
- * 运行：pnpm --filter @wesale/api exec tsx scripts/gender-backfill.ts
+ * 运行：pnpm --filter @meiliclub/api exec tsx scripts/gender-backfill.ts
  * 幂等：仅空写（gender=0 才写），重复执行零副作用；无增量通道（加好友回调不带
  * gender），可定期重跑吃新客。
  * 限流：成员间 200ms（客户联系接口限额远高于此，纯保护）。
@@ -15,7 +15,7 @@ import { config } from 'dotenv';
 config({ path: '../../.env' });
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@wesale/database';
+import { PrismaClient } from '@meiliclub/database';
 
 const WECOM_API_BASE = 'https://qyapi.weixin.qq.com/cgi-bin';
 const PAGE_LIMIT = 100; // 官方上限 100/页

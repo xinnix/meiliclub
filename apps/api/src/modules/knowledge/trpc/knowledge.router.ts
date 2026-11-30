@@ -3,7 +3,7 @@ import {
   CreateKnowledgeNodeSchema,
   ImportIndustryPackSchema,
   UpdateKnowledgeNodeSchema,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { router, permissionProcedure, getKnowledgeService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 

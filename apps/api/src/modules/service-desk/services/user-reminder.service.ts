@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { SERVICE_SCENARIO_DEFAULTS, type ServiceScenarioKey } from '@wesale/shared';
-import { Prisma, type UserServiceReminder } from '@wesale/database';
+import { SERVICE_SCENARIO_DEFAULTS, type ServiceScenarioKey } from '@meiliclub/shared';
+import { Prisma, type UserServiceReminder } from '@meiliclub/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import {

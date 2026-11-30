@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { KfHandoffSummary, KfRouteIntent } from '@wesale/shared';
-import { parseKfHandoffSummary, KF_TARGET_REASON_LABELS } from '@wesale/shared';
+import type { KfHandoffSummary, KfRouteIntent } from '@meiliclub/shared';
+import { parseKfHandoffSummary, KF_TARGET_REASON_LABELS } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { RedisService } from '../../../shared/services/redis.service';

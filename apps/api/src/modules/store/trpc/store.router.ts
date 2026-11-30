@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CreateStoreSchema, UpdateStoreSchema } from '@wesale/shared';
+import { CreateStoreSchema, UpdateStoreSchema } from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 

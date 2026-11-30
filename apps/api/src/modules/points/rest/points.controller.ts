@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CreateRedeemSchema } from '@wesale/shared';
+import { CreateRedeemSchema } from '@meiliclub/shared';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser } from '../../auth/decorators/decorators';
 import { GiftService } from '../services/gift.service';

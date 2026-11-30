@@ -12,18 +12,19 @@
 
 ## 测试机端口分配（全机）
 
-| 宿主机端口 | 归属                    | 绑定      | 容器内 | 说明                                                         |
-| ---------- | ----------------------- | --------- | ------ | ------------------------------------------------------------ |
-| 3000       | wesale-api-prod         | 0.0.0.0   | 3000   | 如故 API（在跑，勿动）                                       |
-| 3001       | wesale-landing-prod     | 0.0.0.0   | 3001   | 如故 landing（在跑，勿动）                                   |
-| 3005       | loom-landing            | 0.0.0.0   | 80     | loom 官网（在跑，勿动）                                      |
-| 8081       | wesale-admin-prod       | 0.0.0.0   | 80     | 如故后台（在跑，勿动）                                       |
-| 8011       | luolifen-staging-server | 127.0.0.1 | 8001   | 一物一码测试 API（luolifen-mono `deploy/staging/`）          |
-| 8082       | luolifen-staging-admin  | 127.0.0.1 | 80     | 一物一码测试后台（原 8081 撞如故后台，已改）                 |
-| 3030       | meiliclub-test-api      | 127.0.0.1 | 3000   | 美丽俱乐部测试 API（本 compose；与本地开发端口一致）         |
-| 3031       | meiliclub-test-admin    | 127.0.0.1 | 80     | 美丽俱乐部测试后台，1Panel 站点指到这里                      |
-| 5432       | 1Panel-postgresql       | 0.0.0.0   | 5432   | 1Panel 的 PostgreSQL（在跑；美丽俱乐部测试库是其中的专用库） |
-| 6379       | 1Panel-redis            | 127.0.0.1 | 6379   | 1Panel 的 Redis（在跑；美丽俱乐部用其中的独立 DB 号）        |
+| 宿主机端口 | 归属                    | 绑定      | 容器内 | 说明                                                                      |
+| ---------- | ----------------------- | --------- | ------ | ------------------------------------------------------------------------- |
+| 3000       | wesale-api-prod         | 0.0.0.0   | 3000   | 如故 API（在跑，勿动）                                                    |
+| 3001       | wesale-landing-prod     | 0.0.0.0   | 3001   | 如故 landing（在跑，勿动）                                                |
+| 3005       | loom-landing            | 0.0.0.0   | 80     | loom 官网（在跑，勿动）                                                   |
+| 8081       | wesale-admin-prod       | 0.0.0.0   | 80     | 如故后台（在跑，勿动）                                                    |
+| 8011       | luolifen-staging-server | 127.0.0.1 | 8001   | 一物一码测试 API（luolifen-mono `deploy/staging/`）                       |
+| 8082       | luolifen-staging-admin  | 127.0.0.1 | 80     | 一物一码测试后台（原 8081 撞如故后台，已改）                              |
+| 3030       | meiliclub-test-api      | 127.0.0.1 | 3000   | 美丽俱乐部测试 API（本 compose；与本地开发端口一致）                      |
+| 3031       | meiliclub-test-admin    | 127.0.0.1 | 80     | 美丽俱乐部测试后台，1Panel 站点指到这里                                   |
+| 3306       | 1Panel-mysql            | 127.0.0.1 | 3306   | 1Panel 的 MySQL（在跑；一物一码测试库是其中的专用库）                     |
+| 5432       | 1Panel-postgresql       | 0.0.0.0   | 5432   | 1Panel 的 PostgreSQL（在跑；美丽俱乐部测试库是其中的专用库）              |
+| 6379       | 1Panel-redis            | 127.0.0.1 | 6379   | 1Panel 的 Redis（在跑；美丽俱乐部和一物一码测试环境各用其中的独立 DB 号） |
 
 规则：一个端口全机只属于一个服务；在跑的服务不动；新服务一律绑 127.0.0.1、由 1Panel 反代，取号先查这张表。预留 3020（kaiyan 若上机）、3032（meiliclub landing 若需要）。
 
@@ -109,7 +110,7 @@ api 的 entrypoint 会自动执行 `prisma migrate deploy`，空库直接建满�
 ssh -L 5432:127.0.0.1:5432 user@server
 # 开发机另一个终端，在 meiliclub 仓库里：
 DATABASE_URL='postgresql://meiliclub_test:<密码>@127.0.0.1:5432/meiliclub_test' \
-  pnpm --filter @wesale/database exec prisma db seed
+  pnpm --filter @meiliclub/database exec prisma db seed
 ```
 
 种子会建第一个管理员（superadmin@example.com / password123，**登录后立刻在后台改密**）和 RBAC 权限。

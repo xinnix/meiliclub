@@ -29,7 +29,7 @@ color: cyan
 | scaffold-clean  | 移除 todo 示例模块，生成空白项目（init-project 之后用）       |
 | seed-data       | 创建数据库假数据（psql 执行 seed SQL）                        |
 | ship            | 完成功能后分批提交并推送（按 schema/后端/前端分组）           |
-| sync            | Prisma generate + 构建 @wesale/shared                         |
+| sync            | Prisma generate + 构建 @meiliclub/shared                         |
 | type-check      | 全 monorepo TypeScript 类型检查                               |
 
 用户级 skill（browser、check、think、write 等）不在上表中；确需使用时按同样方式读取 `~/.claude/skills/<name>/SKILL.md`。

@@ -10,13 +10,13 @@ description: 启动前端管理后台（React + Refine）
 
 ```bash
 lsof -ti:5173 | xargs kill -9 2>/dev/null || true
-mkdir -p /tmp/wesale-dev && : > /tmp/wesale-dev/admin.log
+mkdir -p /tmp/meiliclub-dev && : > /tmp/meiliclub-dev/admin.log
 ```
 
 ```typescript
 // Bash 工具，run_in_background: true
 Bash({
-  command: 'cd apps/admin && pnpm dev > /tmp/wesale-dev/admin.log 2>&1',
+  command: 'cd apps/admin && pnpm dev > /tmp/meiliclub-dev/admin.log 2>&1',
   run_in_background: true,
   description: '前端管理后台（React + Refine，localhost:5173）',
 });
@@ -29,7 +29,7 @@ Bash({
 ```typescript
 Monitor({
   command:
-    'tail -n 0 -F /tmp/wesale-dev/admin.log | grep -E --line-buffered "ready in|Local:|ERROR|Internal server error|EADDRINUSE|Cannot find module"',
+    'tail -n 0 -F /tmp/meiliclub-dev/admin.log | grep -E --line-buffered "ready in|Local:|ERROR|Internal server error|EADDRINUSE|Cannot find module"',
   description: '前端管理后台（React + Refine，localhost:5173）',
   timeout_ms: 1800000,
 });

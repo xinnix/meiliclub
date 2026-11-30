@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { KfIntentResponse } from '@wesale/shared';
-import { parseKfIntentResponse } from '@wesale/shared';
+import type { KfIntentResponse } from '@meiliclub/shared';
+import { parseKfIntentResponse } from '@meiliclub/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';

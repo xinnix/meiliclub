@@ -9,7 +9,7 @@ import { authProvider, AuthProvider } from './shared/auth';
 import { LoginPage, SessionExpiredPage, NotFoundPage } from './modules/auth';
 import { AdminLayout } from './shared/layouts';
 import { RequirePermission } from './shared/auth';
-import { ADMIN_NAV_PAGES } from '@wesale/shared';
+import { ADMIN_NAV_PAGES } from '@meiliclub/shared';
 import { AdminListPage, AdminDetailPage } from './modules/admin';
 import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomMessageListPage, WecomEventListPage } from './modules/wecom';

@@ -1,6 +1,6 @@
 import { Image, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
-import { XHS_VISUAL_THEMES, parseContentStyleTextConfig } from '@wesale/shared';
+import { XHS_VISUAL_THEMES, parseContentStyleTextConfig } from '@meiliclub/shared';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { StyleTemplateForm } from '../components/StyleTemplateForm';
 import { resolveThemeAccent } from '../utils/xhsCardsTemplate';

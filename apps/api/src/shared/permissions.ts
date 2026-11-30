@@ -1,5 +1,5 @@
 // apps/api/src/shared/permissions.ts
-import { User } from '@wesale/shared';
+import { User } from '@meiliclub/shared';
 
 /**
  * 基础权限检查工具

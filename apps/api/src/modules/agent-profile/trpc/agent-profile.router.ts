@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CreateAgentProfileSchema, UpdateAgentProfileSchema } from '@wesale/shared';
+import { CreateAgentProfileSchema, UpdateAgentProfileSchema } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException } from '../../../core/exceptions';

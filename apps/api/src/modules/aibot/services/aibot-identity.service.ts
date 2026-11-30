@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { User } from '@wesale/shared';
+import type { User } from '@meiliclub/shared';
 import { ADMIN_AGENT_CHAT_PERMISSION } from '../aibot.constants';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { hasPermission, hasSuperAdminRole } from '../../../shared/permissions';

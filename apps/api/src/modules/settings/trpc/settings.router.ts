@@ -1,5 +1,9 @@
 import { TRPCError } from '@trpc/server';
-import { GetSettingGroupInputSchema, SaveSettingGroupSchema, SETTING_GROUPS } from '@wesale/shared';
+import {
+  GetSettingGroupInputSchema,
+  SaveSettingGroupSchema,
+  SETTING_GROUPS,
+} from '@meiliclub/shared';
 import { router, protectedProcedure, getSettingsService } from '../../../trpc/trpc';
 import {
   canAccessGroup,

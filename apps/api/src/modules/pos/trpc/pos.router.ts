@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CreatePosOrderSchema } from '@wesale/shared';
+import { CreatePosOrderSchema } from '@meiliclub/shared';
 import { router, permissionProcedure, getOrderService, getWechatService } from '../../../trpc/trpc';
 
 /** 收银台今日单列表分页上限（门店单日单量远低于此，分页仅为防御） */

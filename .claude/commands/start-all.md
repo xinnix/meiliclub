@@ -16,17 +16,17 @@ description: 同时启动后端、前端、小程序和侧边栏服务
 
 ```bash
 for p in 3000 5173 5180; do lsof -ti:$p | xargs kill -9 2>/dev/null || true; done
-mkdir -p /tmp/wesale-dev && : > /tmp/wesale-dev/api.log /tmp/wesale-dev/admin.log /tmp/wesale-dev/miniapp.log /tmp/wesale-dev/sidebar.log
+mkdir -p /tmp/meiliclub-dev && : > /tmp/meiliclub-dev/api.log /tmp/meiliclub-dev/admin.log /tmp/meiliclub-dev/miniapp.log /tmp/meiliclub-dev/sidebar.log
 ```
 
 四个服务分别用 Bash 工具启动（每次调用都带 `run_in_background: true`，输出重定向到日志文件供 Monitor 盯梢）：
 
 | 服务     | Bash command                                                              | description                                    |
 | -------- | ------------------------------------------------------------------------- | ---------------------------------------------- |
-| 后端 API | `cd apps/api && pnpm dev > /tmp/wesale-dev/api.log 2>&1`                  | 后端 API 服务（NestJS + tRPC，localhost:3000） |
-| 管理后台 | `cd apps/admin && pnpm dev > /tmp/wesale-dev/admin.log 2>&1`              | 前端管理后台（React + Refine，localhost:5173） |
-| 小程序   | `cd apps/miniapp && pnpm dev:mp-weixin > /tmp/wesale-dev/miniapp.log 2>&1` | 小程序开发服务（uni-app，dist/dev/mp-weixin）  |
-| 侧边栏   | `cd apps/sidebar && pnpm dev > /tmp/wesale-dev/sidebar.log 2>&1`          | 企微侧边栏（vite，localhost:5180）             |
+| 后端 API | `cd apps/api && pnpm dev > /tmp/meiliclub-dev/api.log 2>&1`                  | 后端 API 服务（NestJS + tRPC，localhost:3000） |
+| 管理后台 | `cd apps/admin && pnpm dev > /tmp/meiliclub-dev/admin.log 2>&1`              | 前端管理后台（React + Refine，localhost:5173） |
+| 小程序   | `cd apps/miniapp && pnpm dev:mp-weixin > /tmp/meiliclub-dev/miniapp.log 2>&1` | 小程序开发服务（uni-app，dist/dev/mp-weixin）  |
+| 侧边栏   | `cd apps/sidebar && pnpm dev > /tmp/meiliclub-dev/sidebar.log 2>&1`          | 企微侧边栏（vite，localhost:5180）             |
 
 后台任务只在进程退出时发完成通知——**进程死亡由它兜底**，不靠 Monitor。
 
@@ -43,7 +43,7 @@ mkdir -p /tmp/wesale-dev && : > /tmp/wesale-dev/api.log /tmp/wesale-dev/admin.lo
 ```typescript
 Monitor({
   command:
-    'tail -n 0 -F /tmp/wesale-dev/api.log | grep -E --line-buffered "successfully started|ready in|Local:|Build complete|ERROR|TS[0-9]{4}|Internal server error|EADDRINUSE|Cannot find module"',
+    'tail -n 0 -F /tmp/meiliclub-dev/api.log | grep -E --line-buffered "successfully started|ready in|Local:|Build complete|ERROR|TS[0-9]{4}|Internal server error|EADDRINUSE|Cannot find module"',
   description: '后端 API 服务（NestJS + tRPC，localhost:3000）',
   timeout_ms: 1800000,
 });

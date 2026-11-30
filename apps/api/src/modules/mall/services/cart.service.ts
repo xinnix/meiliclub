@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { CartAddSchema, CartUpdateQuantitySchema } from '@wesale/shared';
+import { CartAddSchema, CartUpdateQuantitySchema } from '@meiliclub/shared';
 
 /** 用户购物车商品行数上限（不同商品种数） */
 const MAX_CART_ITEMS = 50;

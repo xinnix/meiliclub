@@ -3,14 +3,14 @@
  * 幂等造 3 条演示知识节点 → 检索 → 打印命中与 prompt 注入段。
  * 当前环境未配 EMBEDDING_* → 走纯关键词模式；配置后重复运行验证双轨。
  *
- * 运行：pnpm --filter @wesale/api exec tsx scripts/spike-knowledge-rag.ts
+ * 运行：pnpm --filter @meiliclub/api exec tsx scripts/spike-knowledge-rag.ts
  */
 import { config } from 'dotenv';
 import { Pool } from 'pg';
 
 config({ path: '../../.env' });
 
-import { PrismaClient } from '@wesale/database';
+import { PrismaClient } from '@meiliclub/database';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';

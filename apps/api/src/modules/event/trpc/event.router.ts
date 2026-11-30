@@ -1,5 +1,5 @@
 import { permissionProcedure, router } from '../../../trpc/trpc';
-import { ListEventsSchema } from '@wesale/shared';
+import { ListEventsSchema } from '@meiliclub/shared';
 
 /**
  * 统一事件流只读查询（管理端）。events 为只追加事实流，无 update/delete 语义。

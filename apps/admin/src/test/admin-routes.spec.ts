@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADMIN_NAV_PAGES } from '@wesale/shared';
+import { ADMIN_NAV_PAGES } from '@meiliclub/shared';
 
 /**
  * 菜单 ↔ 路由一致性守卫。

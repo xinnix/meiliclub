@@ -1,6 +1,6 @@
 import { Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { MARKETING_RUN_STATUS_META, MARKETING_DECISION_MODE_META } from '@wesale/shared';
+import { MARKETING_RUN_STATUS_META, MARKETING_DECISION_MODE_META } from '@meiliclub/shared';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import type { LooseValue } from '../../../types/api';
 

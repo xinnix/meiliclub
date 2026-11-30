@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TAG_NAME_MAX } from '@wesale/shared';
+import { TAG_NAME_MAX } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**

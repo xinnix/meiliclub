@@ -5,13 +5,13 @@
  *      → OneidMergeService.applyMerge（unionid 归并）
  *      → SidebarProfileService.getProfile 验证订单/积分联出（归并当次请求即生效）
  *
- * 运行：pnpm --filter @wesale/api exec tsx scripts/spike-oneid-merge.ts
+ * 运行：pnpm --filter @meiliclub/api exec tsx scripts/spike-oneid-merge.ts
  */
 import { config } from 'dotenv';
 config({ path: '../../.env' });
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@wesale/database';
+import { PrismaClient } from '@meiliclub/database';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { RedisService } from '../src/shared/services/redis.service';
 import { SettingsService } from '../src/modules/settings/settings.service';

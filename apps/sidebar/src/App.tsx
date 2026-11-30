@@ -51,7 +51,7 @@ export default function App() {
         <button
           className="primary"
           onClick={() => {
-            sessionStorage.removeItem('wesale_oauth_attempt_at');
+            sessionStorage.removeItem('meiliclub_oauth_attempt_at');
             markNavReason('手动重试登录');
             const next = encodeURIComponent(window.location.hash);
             window.location.href = `/api/sidebar/oauth/authorize${next ? `?next=${next}` : ''}`;

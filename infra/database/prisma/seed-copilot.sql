@@ -7,7 +7,7 @@
 --   条目口径来自《皮肤精老刘背景理解》报告（先判断后推荐 / 最小必要 / 允许不成交 / 红旗就医）。
 -- 幂等：固定主键 + ON CONFLICT / 按条件 UPDATE，可重复执行。
 -- 依赖：seed-mall.sql（复购任务引用 orders）之后执行。
--- 执行：docker exec -i postgres psql -U xinnix -d wesale -v ON_ERROR_STOP=1 \
+-- 执行：docker exec -i postgres psql -U xinnix -d meiliclub -v ON_ERROR_STOP=1 \
 --        < infra/database/prisma/seed-copilot.sql
 -- ============================================================
 
@@ -76,25 +76,25 @@ INSERT INTO knowledge_nodes (id, "nodeType", title, content, metadata, status, s
 ON CONFLICT (id) DO NOTHING;
 
 -- ─── 复购跟进任务 CopilotTask（空瓶期唤醒，侧边栏待跟进置顶）──
-INSERT INTO copilot_tasks (id, contact_id, task_type, status, source_order_id, payload,
+INSERT INTO copilot_tasks (id, contact_id, task_type, status, source_type, source_id, payload,
                            trigger_at, done_at, created_at, updated_at) VALUES
-  ('mock_task_0001', 'mock_contact_0001', 'REPURCHASE', 'PENDING', 'mock_order_0006',
+  ('mock_task_0001', 'mock_contact_0001', 'REPURCHASE', 'PENDING', 'ORDER', 'mock_order_0006',
    '{"orderNo":"WS20260925KF0001","productName":"伊肤泉·伊美之光 白钻水光套盒 2.0","totalAmountFen":128000,"suggestText":"王姐，您的白钻水光套盒用到现在差不多三周啦～如果皮肤状态稳定，第二次可以安排在第一次之后 10-14 天；近期有重要场合想提升光泽度，提前 3 天做效果最好。用得顺利的话我帮您留意下一套专场价？"}'::jsonb,
    now() + interval '33 days', NULL,
    now() - interval '2 days', now() - interval '2 days'),
-  ('mock_task_0002', 'mock_contact_0001', 'REPURCHASE', 'PENDING', 'mock_order_0007',
+  ('mock_task_0002', 'mock_contact_0001', 'REPURCHASE', 'PENDING', 'ORDER', 'mock_order_0007',
    '{"orderNo":"WS20260924KF0002","productName":"碧绽美 氨甲环酸精华液 清爽型 30ml","totalAmountFen":28800,"suggestText":"王姐，氨甲环酸精华用满三周了，暗沉有没有淡一些？记得白天一定要配防晒哦。用得好就继续第二瓶；有刺痛泛红先停用，拍给我看看。"}'::jsonb,
    now() - interval '1 days', NULL,
    now() - interval '3 days', now() - interval '3 days'),
-  ('mock_task_0003', 'mock_contact_0001', 'REPURCHASE', 'DONE', 'mock_order_0003',
+  ('mock_task_0003', 'mock_contact_0001', 'REPURCHASE', 'DONE', 'ORDER', 'mock_order_0003',
    '{"orderNo":"WS20260921MA0003","productName":"碧绽美 山椒素舒安精华液 30ml","totalAmountFen":30800,"suggestText":"晓雅，山椒素空瓶了吧？晒后修护反馈一直不错～第二瓶专场有返场价，要不要顺手囤一瓶？"}'::jsonb,
    now() - interval '2 days', now() - interval '2 days' + interval '2 hours',
    now() - interval '2 days', now() - interval '2 days' + interval '2 hours'),
-  ('mock_task_0004', 'mock_contact_0001', 'REPURCHASE', 'PENDING', 'mock_order_0001',
+  ('mock_task_0004', 'mock_contact_0001', 'REPURCHASE', 'PENDING', 'ORDER', 'mock_order_0001',
    '{"orderNo":"WS20260923MA0001","productName":"伊肤泉·伊美之光 白钻水光套盒 2.0","totalAmountFen":128000,"suggestText":"晓雅，小程序订的白钻水光套盒快一个月了，第一次做得还顺利吗？有刺痛泛红随时停用发我看；顺利的话第二次间隔一周以上就可以安排了。"}'::jsonb,
    now() + interval '31 days', NULL,
    now() - interval '4 days', now() - interval '4 days')
-ON CONFLICT (source_order_id, task_type) DO NOTHING;
+ON CONFLICT (source_type, source_id, task_type) DO NOTHING;
 
 -- ─── SendEvent 话术快照：咖啡时代演示数据替换为护肤话术 ─────
 UPDATE send_events SET content_snapshot =

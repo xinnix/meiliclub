@@ -30,7 +30,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@wesale/shared';
+import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@meiliclub/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { LlmCallStatusOptions, LlmCallTypeOptions } from '../../../shared/constants/enums';
 import type { LooseValue } from '../../../types/api';

@@ -10,7 +10,7 @@
 #   共享实例：1Panel-postgresql-P7ye（专用库）、1Panel-redis-LXMb（独立 DB 号），
 #   都在 1panel-network，容器名以 docker network inspect 1panel-network 为准
 #   已占用勿动：3000 / 3001 / 3005 / 8081（如故与 loom 在跑），8011 / 8082（luolifen
-#   staging），5432 / 6379（1Panel PostgreSQL / Redis，在跑）
+#   staging），3306 / 5432 / 6379（1Panel MySQL / PostgreSQL / Redis，在跑）
 
 name: meiliclub-test
 

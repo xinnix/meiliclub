@@ -6,7 +6,7 @@ import {
   TAG_VOCAB_PROMPT_MAX_CHARS,
   type CustomerSegmentCompileOutput,
   type CustomerSegmentSpec,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { IndustryContextService } from '../../../shared/services/industry-context.service';

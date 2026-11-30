@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
-import type { AgentTriggerAction, AgentTriggerSchedule } from '@wesale/shared';
-import type { Event } from '@wesale/database';
+import type { AgentTriggerAction, AgentTriggerSchedule } from '@meiliclub/shared';
+import type { Event } from '@meiliclub/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { AgentTriggerRunnerService } from './agent-trigger-runner.service';

@@ -2,11 +2,11 @@ import {
   SERVICE_SCENARIO_DEFAULTS,
   renderScenarioTemplate,
   type ServiceScenarioKey,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 
 /**
  * 服务动态对外文案（C 端客户视角）——「变量构建层」。
- * 模板与渲染器 SSOT 在 @wesale/shared/service-scenario（API 派生与 Admin 预览同源）；
+ * 模板与渲染器 SSOT 在 @meiliclub/shared/service-scenario（API 派生与 Admin 预览同源）；
  * 本文件只负责业务变量预处理（fallback、使用要点提取、话术优先级），
  * 以及场景行缺失时的默认渲染兜底（DB 未 seed 也能派生）。
  * 红线 7：纯模板拼接真实快照，不经 LLM、不虚构（没送券不提券）。

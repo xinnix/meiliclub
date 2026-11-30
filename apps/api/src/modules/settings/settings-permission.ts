@@ -1,4 +1,4 @@
-import { SETTING_GROUPS, isSuperAdminUser, type SettingDomain } from '@wesale/shared';
+import { SETTING_GROUPS, isSuperAdminUser, type SettingDomain } from '@meiliclub/shared';
 
 /**
  * 平台参数的分域授权判定（纯函数，无 Nest 依赖，便于单测）。

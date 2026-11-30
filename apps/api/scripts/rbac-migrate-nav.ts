@@ -14,14 +14,14 @@
  *   3. 删除所有 menu:* 权限行（含 role_permissions 关联）
  *
  * 用法：
- *   pnpm --filter @wesale/api exec tsx scripts/rbac-migrate-nav.ts            # dry run
- *   pnpm --filter @wesale/api exec tsx scripts/rbac-migrate-nav.ts --apply    # 真正写库
+ *   pnpm --filter @meiliclub/api exec tsx scripts/rbac-migrate-nav.ts            # dry run
+ *   pnpm --filter @meiliclub/api exec tsx scripts/rbac-migrate-nav.ts --apply    # 真正写库
  */
 
 import { config } from 'dotenv';
 config({ path: '../../.env' });
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@wesale/database';
+import { PrismaClient } from '@meiliclub/database';
 import {
   ADMIN_NAV_PAGES,
   GRANT_PERMISSIONS,
@@ -29,7 +29,7 @@ import {
   SETTING_DOMAIN_KEYS,
   canSeeNavPage,
   isSuperAdminUser,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 
 const DRY_RUN = !process.argv.includes('--apply');
 

@@ -36,8 +36,8 @@ web
 
 ## Brand Commitments
 
-- 消费者可见品牌为「如故 Remo」（2026-11-03 拍板）：manifest name、导航栏标题、界面与对外文案可直接使用品牌名
-- 包名保持 @wesale/\*，repo 保持 weSale，不改
+- 消费者可见品牌为「美丽俱乐部」（罗丽芬定制线；原基线拍板为「如故 Remo」）：manifest name、导航栏标题、界面与对外文案可直接使用品牌名
+- 包名保持 @meiliclub/\*，repo 保持 weSale，不改
 
 ## Evidence on Hand
 

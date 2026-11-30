@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CreateArticleSchema, UpdateArticleSchema } from '@wesale/shared';
+import { CreateArticleSchema, UpdateArticleSchema } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException } from '../../../core/exceptions';
