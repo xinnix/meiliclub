@@ -1,8 +1,8 @@
 import { createHash, createHmac, randomUUID } from 'crypto';
-import { buildSignaturePayload, ITEMCODE_SIGN_HEADERS } from '@wesale/shared';
+import { buildSignaturePayload, ITEMCODE_SIGN_HEADERS } from '@meiliclub/shared';
 
 /**
- * 一物一码开放通道请求签名（契约见 @wesale/shared open-mall-contract）。
+ * 一物一码开放通道请求签名（契约见 @meiliclub/shared open-mall-contract）。
  *
  * 铁律：签名即发送 —— rawBody 必须是与 fetch body 逐字节相同的字符串，
  * 禁止「先序列化签名、发送前再序列化一次」（键序/空白差异会导致对方验签失败）。

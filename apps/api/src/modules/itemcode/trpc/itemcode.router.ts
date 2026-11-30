@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { DictType } from '@wesale/shared';
+import type { DictType } from '@meiliclub/shared';
 import { router, permissionProcedure, getItemcodeDictSyncService } from '../../../trpc/trpc';
 
 /**

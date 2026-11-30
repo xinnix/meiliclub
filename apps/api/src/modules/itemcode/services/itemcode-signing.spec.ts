@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ITEMCODE_SIGN_HEADERS } from '@wesale/shared';
+import { ITEMCODE_SIGN_HEADERS } from '@meiliclub/shared';
 import { buildSignedHeaders, sha256Hex, signRequest } from './itemcode-signing';
 
 /**

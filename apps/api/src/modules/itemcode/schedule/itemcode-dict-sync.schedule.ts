@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { DICT_TYPES } from '@wesale/shared';
+import { DICT_TYPES } from '@meiliclub/shared';
 import { ItemcodeDictSyncService } from '../services/itemcode-dict-sync.service';
 
 /**

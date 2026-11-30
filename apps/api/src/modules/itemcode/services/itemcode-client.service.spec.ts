@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ITEMCODE_SIGN_HEADERS, EXAMPLE_DEALERS_PAGE, EXAMPLE_CLAIM_RESULT } from '@wesale/shared';
+import {
+  ITEMCODE_SIGN_HEADERS,
+  EXAMPLE_DEALERS_PAGE,
+  EXAMPLE_CLAIM_RESULT,
+} from '@meiliclub/shared';
 import { signRequest } from './itemcode-signing';
 import {
   ItemcodeApiError,

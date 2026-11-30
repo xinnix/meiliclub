@@ -5,7 +5,7 @@ import {
   type DictType,
   type ExpertDict,
   type ProductDict,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { ItemcodeClientService } from './itemcode-client.service';
 

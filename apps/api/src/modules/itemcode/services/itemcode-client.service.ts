@@ -29,7 +29,7 @@ import {
   VerifyResultSchema,
   ErrorBodySchema,
   type DictType,
-} from '@wesale/shared';
+} from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { buildSignedHeaders } from './itemcode-signing';
 

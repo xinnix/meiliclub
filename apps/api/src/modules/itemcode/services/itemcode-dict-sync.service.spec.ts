@@ -1,5 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { EXAMPLE_DEALERS_PAGE, EXAMPLE_EXPERTS_PAGE, EXAMPLE_PRODUCTS_PAGE } from '@wesale/shared';
+import {
+  EXAMPLE_DEALERS_PAGE,
+  EXAMPLE_EXPERTS_PAGE,
+  EXAMPLE_PRODUCTS_PAGE,
+} from '@meiliclub/shared';
 import { ItemcodeDictSyncService } from './itemcode-dict-sync.service';
 import { ItemcodeClientService } from './itemcode-client.service';
 
