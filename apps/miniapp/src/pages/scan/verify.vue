@@ -46,6 +46,15 @@ async function loadVerify(codeSegment: string) {
   try {
     const res = await itemcodeApi.verify(codeSegment)
     result.value = res.data
+    // 记录最近一次验真的所在渠道：绑定能力（A-P3）落地前，「我的」页门店展示位
+    // 以此为数据源（设备本地 storage，换设备不跟随）
+    if (res.data.currentDealerName) {
+      uni.setStorageSync('scan_last_store', {
+        dealerName: res.data.currentDealerName,
+        productName: res.data.productName || '',
+        verifyTime: res.data.verifyTime || '',
+      })
+    }
   } catch (error: any) {
     loadError.value = error?.message || '验真失败，请稍后重试'
   } finally {

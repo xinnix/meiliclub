@@ -3,6 +3,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { authApi } from '@/api/auth'
 import { pointsApi } from '@/api/points'
+import { scanProductCode } from '@/utils/itemcode'
 
 definePage({
   style: {
@@ -20,6 +21,17 @@ const userInfo = ref<{
   phone?: string
   avatar?: string
 }>({})
+
+/** 最近一次扫码验真的所在渠道（设备本地；A-P3 绑定门店落地前的门店展示位数据源） */
+const lastStore = ref<{ dealerName: string; productName?: string; verifyTime?: string } | null>(
+  null,
+)
+
+/** 「来自最近一次扫码验真」的时间戳：MM-DD HH:mm */
+const lastStoreTime = computed(() => {
+  const t = lastStore.value?.verifyTime || ''
+  return t.length >= 16 ? t.slice(5, 16) : t
+})
 
 /** 昵称优先；微信静默注册的 wx_ 前缀 username 不直接展示；超 8 字截断（与首页一致） */
 const displayName = computed(() => {
@@ -39,6 +51,12 @@ const subTitle = computed(() => {
 onShow(async () => {
   const token = uni.getStorageSync('token')
   isLoggedIn.value = !!token
+
+  // 门店展示位与登录态无关：验真匿名可看，渠道记录落设备本地
+  const stored = uni.getStorageSync('scan_last_store') as
+    | { dealerName: string; productName?: string; verifyTime?: string }
+    | ''
+  lastStore.value = stored && stored.dealerName ? stored : null
 
   if (!token) {
     userInfo.value = {}
@@ -150,6 +168,22 @@ function handleLogout() {
       </view>
       <view v-if="!isLoggedIn" class="user-action">
         <text class="user-action-text">登录</text>
+      </view>
+    </view>
+
+    <!-- 我的门店：最近扫码验真的所在渠道（A-P3 绑定门店落地前的展示位）；空态/有值都可点去扫码 -->
+    <view class="store-card" @tap="scanProductCode">
+      <view class="store-icon">
+        <view class="store-pin" />
+      </view>
+      <view class="store-info">
+        <text class="store-title">我的门店</text>
+        <text v-if="lastStore" class="store-value">{{ lastStore.dealerName }}</text>
+        <text v-else class="store-hint">扫码验真后，这里会展示产品所在门店</text>
+      </view>
+      <view class="store-meta">
+        <text v-if="lastStore" class="store-time">来自扫码 · {{ lastStoreTime }}</text>
+        <view class="store-arrow" />
       </view>
     </view>
 
@@ -277,6 +311,105 @@ function handleLogout() {
   font-size: 26rpx;
   font-weight: 700;
   color: #ffffff;
+}
+
+/* 我的门店卡：最近扫码渠道展示位，整卡可点发起扫码 */
+.store-card {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border-radius: 24rpx;
+  padding: 28rpx;
+  margin-bottom: 24rpx;
+
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.store-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 16rpx;
+  background: rgba(196, 115, 126, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 手绘门店定位 pin：泪滴形旋转 + 中心点 */
+.store-pin {
+  width: 30rpx;
+  height: 30rpx;
+  border: 4rpx solid #8e4553;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 10rpx;
+    height: 10rpx;
+    margin: -5rpx 0 0 -5rpx;
+    border-radius: 50%;
+    background: #c4737e;
+  }
+}
+
+.store-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.store-title {
+  font-size: 24rpx;
+  color: #6d5c5e;
+}
+
+.store-value {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #8e4553;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.store-hint {
+  font-size: 22rpx;
+  color: #6d5c5e;
+}
+
+.store-meta {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+
+.store-time {
+  font-size: 22rpx;
+  color: #6d5c5e;
+}
+
+.store-arrow {
+  width: 16rpx;
+  height: 16rpx;
+  border-top: 4rpx solid #e3d8d2;
+  border-right: 4rpx solid #e3d8d2;
+  transform: rotate(45deg);
+  flex-shrink: 0;
 }
 
 /* 卡片与菜单 */
