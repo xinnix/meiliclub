@@ -151,35 +151,51 @@ describe('itemcode-dict-sync 增量同步', () => {
     expect(call.update.price).toBe(299);
   });
 
-  it('products 同步联动已引入商城的商品：名称跟随源端，已有封面不覆盖', async () => {
+  it('products 同步联动已引入商城的商品：名称/售价跟随源端，已有封面不覆盖', async () => {
     prisma.product.findFirst.mockResolvedValue({
       id: 'mall-1',
       status: 'ACTIVE',
       name: '旧名称',
       coverImage: 'https://cdn.example.com/old.jpg',
+      priceFen: 10000,
     });
     const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
     const svc = new ItemcodeDictSyncService(prisma, client);
     await svc.syncIncremental('products');
 
-    // 名称跟随 + 源端启用不降状态；封面已有 → 不写
+    // 名称+售价跟随（源端 299 元 → 29900 分）+ 源端启用不降状态；封面已有 → 不写
     expect(prisma.product.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { itemcodeExternalId: 501, deletedAt: null } }),
     );
     expect(prisma.product.update).toHaveBeenCalledTimes(1);
     expect(prisma.product.update).toHaveBeenCalledWith({
       where: { id: 'mall-1' },
-      data: { name: '罗丽芬焕颜精华液 30ml' },
+      data: { name: '罗丽芬焕颜精华液 30ml', priceFen: 29900 },
     });
   });
 
+  it('products 联动：名称/售价/状态均无变化时不产生写入', async () => {
+    prisma.product.findFirst.mockResolvedValue({
+      id: 'mall-same',
+      status: 'ACTIVE',
+      name: '罗丽芬焕颜精华液 30ml',
+      coverImage: 'https://cdn.example.com/p501.jpg',
+      priceFen: 29900,
+    });
+    const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
+    await new ItemcodeDictSyncService(prisma, client).syncIncremental('products');
+
+    expect(prisma.product.update).not.toHaveBeenCalled();
+  });
+
   it('products 联动：商城尚无封面时补源图；未引入的字典行不触碰商城', async () => {
-    // 封面为空 + 名称一致 → 只补封面一次
+    // 封面为空 + 名称/售价一致 → 只补封面一次
     prisma.product.findFirst.mockResolvedValueOnce({
       id: 'mall-2',
       status: 'DRAFT',
       name: '罗丽芬焕颜精华液 30ml',
       coverImage: null,
+      priceFen: 29900,
     });
     let client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
     await new ItemcodeDictSyncService(prisma, client).syncIncremental('products');
@@ -208,18 +224,21 @@ describe('itemcode-dict-sync 增量同步', () => {
         status: 'ACTIVE',
         name: deactivated.name,
         coverImage: 'x',
+        priceFen: 29900,
       })
       .mockResolvedValueOnce({
         id: 'mall-draft',
         status: 'DRAFT',
         name: deactivated.name,
         coverImage: 'x',
+        priceFen: 29900,
       })
       .mockResolvedValueOnce({
         id: 'mall-archived',
         status: 'ARCHIVED',
         name: deactivated.name,
         coverImage: 'x',
+        priceFen: 29900,
       });
     const client = makeClient([
       {

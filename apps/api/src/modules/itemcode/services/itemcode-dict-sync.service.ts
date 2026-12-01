@@ -277,25 +277,26 @@ export class ItemcodeDictSyncService {
 
   /**
    * 已引入商城的商品随源端联动（弱关联 itemcodeExternalId）：
-   * 名称跟随源端；封面只在商城尚无图时补源图（运营上图后不被覆盖）；
-   * 价格/库存/描述等人工配置不跟随；源端停用 → 上架中的商品自动下架（恢复不自动上架，人工操作）。
+   * 名称与售价跟随源端（源端是真理源；订单建单有价格快照，改价不影响已建订单）；
+   * 封面只在商城尚无图时补源图（运营上图后不被覆盖）；库存/描述等人工配置不跟随；
+   * 源端停用 → 上架中的商品自动下架（恢复不自动上架，人工操作）。
    */
   private async linkMallProduct(p: ProductDict): Promise<void> {
     const mall = await this.prisma.product.findFirst({
       where: { itemcodeExternalId: p.externalId, deletedAt: null },
-      select: { id: true, status: true, name: true, coverImage: true },
+      select: { id: true, status: true, name: true, coverImage: true, priceFen: true },
     });
     if (!mall) return;
 
+    const nextPriceFen = p.price != null ? Math.round(p.price * 100) : null;
     const autoArchive = !sourceActive(p.status) && mall.status === 'ACTIVE';
-    if (mall.name !== p.name || autoArchive) {
-      await this.prisma.product.update({
-        where: { id: mall.id },
-        data: {
-          ...(mall.name !== p.name ? { name: p.name } : {}),
-          ...(autoArchive ? { status: 'ARCHIVED' } : {}),
-        },
-      });
+    const data = {
+      ...(mall.name !== p.name ? { name: p.name } : {}),
+      ...(nextPriceFen != null && mall.priceFen !== nextPriceFen ? { priceFen: nextPriceFen } : {}),
+      ...(autoArchive ? { status: 'ARCHIVED' as const } : {}),
+    };
+    if (Object.keys(data).length > 0) {
+      await this.prisma.product.update({ where: { id: mall.id }, data });
     }
     if (!mall.coverImage && p.mainImage) {
       await this.prisma.product.update({
