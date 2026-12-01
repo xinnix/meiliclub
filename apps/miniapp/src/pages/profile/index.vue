@@ -178,13 +178,13 @@ function handleLogout() {
       </view>
       <view class="store-info">
         <text class="store-title">我的门店</text>
-        <text v-if="lastStore" class="store-value">{{ lastStore.dealerName }}</text>
+        <block v-if="lastStore">
+          <text class="store-value">{{ lastStore.dealerName }}</text>
+          <text class="store-time">来自扫码 · {{ lastStoreTime }}</text>
+        </block>
         <text v-else class="store-hint">扫码验真后，这里会展示产品所在门店</text>
       </view>
-      <view class="store-meta">
-        <text v-if="lastStore" class="store-time">来自扫码 · {{ lastStoreTime }}</text>
-        <view class="store-arrow" />
-      </view>
+      <view class="store-arrow" />
     </view>
 
     <!-- 订单入口 -->
@@ -389,13 +389,6 @@ function handleLogout() {
 .store-hint {
   font-size: 22rpx;
   color: #6d5c5e;
-}
-
-.store-meta {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  flex-shrink: 0;
 }
 
 .store-time {

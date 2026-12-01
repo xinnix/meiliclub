@@ -4,7 +4,7 @@
  * 解出 /verify/ 密文码段 → 跳扫码入口页走品牌路由（self → 验真领取；other → 他品牌提示）。
  * 非码链接不跳页，原地 toast 提示（入口页的兜底文案留给深链场景）。
  */
-import { parseCodeFromLaunchOptions } from '@/api/itemcode'
+import { parseCodeFromUrl } from '@/api/itemcode'
 
 export function scanProductCode(): void {
   uni.scanCode({
@@ -12,7 +12,7 @@ export function scanProductCode(): void {
     scanType: ['qrCode'],
     success: (res) => {
       const raw = (res.result || '').trim()
-      const code = parseCodeFromLaunchOptions({ q: raw })
+      const code = parseCodeFromUrl(raw)
       if (!code) {
         uni.showToast({ title: '请扫描产品包装上的二维码', icon: 'none' })
         return
