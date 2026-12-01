@@ -501,6 +501,7 @@ export const CreateProductSchema = z.object({
   features: z.array(z.string()).optional().default([]),
   trialDays: z.number().int().min(0).optional(),
   status: ProductStatusSchema.optional().default('DRAFT'),
+  stock: z.number().int().min(0).nullable().optional(), // 售卖库存；null/不填 = 不限，0 = 售罄
   sort: z.number().int().optional().default(0),
 });
 
@@ -518,6 +519,7 @@ export const UpdateProductSchema = z.object({
   features: z.array(z.string()).optional(),
   trialDays: z.number().int().min(0).nullable().optional(),
   status: ProductStatusSchema.optional(),
+  stock: z.number().int().min(0).nullable().optional(),
   sort: z.number().int().optional(),
 });
 

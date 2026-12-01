@@ -28,6 +28,7 @@ export class ProductController {
         features: true,
         category: true,
         trialDays: true,
+        stock: true,
       },
     });
     return { data: products };

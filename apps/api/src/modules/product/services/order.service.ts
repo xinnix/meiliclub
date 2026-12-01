@@ -93,7 +93,10 @@ export class OrderService extends BaseService<'order'> {
     inputs: { productId: string; quantity?: number }[],
     opts: { requireActive: boolean },
   ): Promise<
-    { product: { id: string; name: string; slug: string; priceFen: number }; quantity: number }[]
+    {
+      product: { id: string; name: string; slug: string; priceFen: number; stock: number | null };
+      quantity: number;
+    }[]
   > {
     if (!inputs.length) throw new Error('请选择商品');
 
@@ -111,13 +114,21 @@ export class OrderService extends BaseService<'order'> {
     // id 优先、slug 兜底（沿用 LLM 推荐链路传 slug 的既有语义）
     const products = await this.prisma.product.findMany({
       where: { OR: [{ id: { in: keys } }, { slug: { in: keys } }] },
-      select: { id: true, name: true, slug: true, priceFen: true, status: true, deletedAt: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        priceFen: true,
+        status: true,
+        stock: true,
+        deletedAt: true,
+      },
     });
     const byId = new Map(products.map((p) => [p.id, p]));
     const bySlug = new Map(products.map((p) => [p.slug, p]));
 
     const lines: {
-      product: { id: string; name: string; slug: string; priceFen: number };
+      product: { id: string; name: string; slug: string; priceFen: number; stock: number | null };
       quantity: number;
     }[] = [];
     for (const [key, quantity] of merged) {
@@ -135,6 +146,42 @@ export class OrderService extends BaseService<'order'> {
     }
     if (lines.length > MAX_ORDER_ITEMS) throw new Error(`商品种数最多 ${MAX_ORDER_ITEMS} 种`);
     return lines;
+  }
+
+  /**
+   * 下单预扣库存（三个建单入口共用）：仅对配置了库存（stock 非 null）的商品逐行条件扣减，
+   * `stock >= quantity` 不满足即拒绝建单（防并发超卖）。stock 为 null 的商品不限库存，直接放行。
+   */
+  private async reserveStock(
+    tx: Prisma.TransactionClient,
+    lines: { product: { id: string; name: string; stock: number | null }; quantity: number }[],
+  ): Promise<void> {
+    for (const l of lines) {
+      if (l.product.stock == null) continue;
+      const hit = await tx.product.updateMany({
+        where: { id: l.product.id, stock: { gte: l.quantity } },
+        data: { stock: { decrement: l.quantity } },
+      });
+      if (hit.count === 0) throw new Error(`商品「${l.product.name}」库存不足`);
+    }
+  }
+
+  /**
+   * 关单/退款回补库存：按订单明细逐行加回（明细是数量权威）。
+   * 仅作用于配置了库存的商品（stock 非 null 守卫；基线商品 stock 为 null，加回无意义）。
+   * 老订单无库存预占，回补同样被守卫跳过，新旧数据混存期间行为正确。
+   */
+  private async restoreStockByOrder(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+    const items = await tx.orderItem.findMany({
+      where: { orderId },
+      select: { productId: true, quantity: true },
+    });
+    for (const item of items) {
+      await tx.product.updateMany({
+        where: { id: item.productId, stock: { not: null } },
+        data: { stock: { increment: item.quantity } },
+      });
+    }
   }
 
   /**
@@ -158,6 +205,7 @@ export class OrderService extends BaseService<'order'> {
     const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
 
     await this.prisma.$transaction(async (tx) => {
+      await this.reserveStock(tx, lines);
       const order = await tx.order.create({
         data: {
           orderNo,
@@ -233,6 +281,7 @@ export class OrderService extends BaseService<'order'> {
     const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
 
     await this.prisma.$transaction(async (tx) => {
+      await this.reserveStock(tx, lines);
       const order = await tx.order.create({
         data: {
           orderNo,
@@ -309,6 +358,7 @@ export class OrderService extends BaseService<'order'> {
     const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
 
     await this.prisma.$transaction(async (tx) => {
+      await this.reserveStock(tx, lines);
       const order = await tx.order.create({
         data: {
           orderNo,
@@ -891,6 +941,10 @@ export class OrderService extends BaseService<'order'> {
         });
       }
 
+      // 现金商品单：退款成功回补下单时预扣的库存（积分换购单走下方 gift 分支；
+      // 兑换单无 orderItem，回补自然为空操作，不分支处理）
+      await this.restoreStockByOrder(tx, order.id);
+
       // 积分换购单：现金退款成功后回补积分与库存（与退款发起解耦——发起时不动补偿，
       // 退款 API 失败只需回滚 REFUNDING 状态；补偿幂等键与「取消退积分」共用：
       // 同一单只会走其中一条路径）。整体事务化：补偿失败即回滚 REFUNDED，等微信重试回调。
@@ -992,8 +1046,7 @@ export class OrderService extends BaseService<'order'> {
 
   /**
    * 关闭超时未支付的普通 PENDING 单（payment 模块 OrderExpiryService 在确认微信侧未付后调用）。
-   * 与 cancelExpiredRedeemOrder 的差异：普通单（KF 建单/小程序下单/门店收银台单）无积分/库存预占，
-   * 关单只做状态 CAS + 事件打点；source 白名单防误关兑换类单。
+   * 关单做状态 CAS + 事件打点，并回补下单时预扣的库存；source 白名单防误关兑换类单。
    */
   async cancelExpiredOrder(orderId: string) {
     const result = await this.prisma.$transaction(async (tx) => {
@@ -1012,6 +1065,8 @@ export class OrderService extends BaseService<'order'> {
         },
       });
       if (closed.count === 0) return null;
+
+      await this.restoreStockByOrder(tx, orderId);
 
       this.logger.log(`订单 ${order.orderNo}（${order.source}）超时未支付，已自动关单`);
       return order;

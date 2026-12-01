@@ -270,8 +270,39 @@ export class ItemcodeDictSyncService {
         create: { externalId: p.externalId, ...data },
         update: data,
       });
+      await this.linkMallProduct(p);
     }
     return items.length;
+  }
+
+  /**
+   * 已引入商城的商品随源端联动（弱关联 itemcodeExternalId）：
+   * 名称跟随源端；封面只在商城尚无图时补源图（运营上图后不被覆盖）；
+   * 价格/库存/描述等人工配置不跟随；源端停用 → 上架中的商品自动下架（恢复不自动上架，人工操作）。
+   */
+  private async linkMallProduct(p: ProductDict): Promise<void> {
+    const mall = await this.prisma.product.findFirst({
+      where: { itemcodeExternalId: p.externalId, deletedAt: null },
+      select: { id: true, status: true, name: true, coverImage: true },
+    });
+    if (!mall) return;
+
+    const autoArchive = !sourceActive(p.status) && mall.status === 'ACTIVE';
+    if (mall.name !== p.name || autoArchive) {
+      await this.prisma.product.update({
+        where: { id: mall.id },
+        data: {
+          ...(mall.name !== p.name ? { name: p.name } : {}),
+          ...(autoArchive ? { status: 'ARCHIVED' } : {}),
+        },
+      });
+    }
+    if (!mall.coverImage && p.mainImage) {
+      await this.prisma.product.update({
+        where: { id: mall.id },
+        data: { coverImage: p.mainImage },
+      });
+    }
   }
 
   /** 全量校对收尾：源端已不存在的本地生效行置失效（不物理删，铁律 4） */

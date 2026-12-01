@@ -136,6 +136,7 @@ function goToDetail(product: MallProduct) {
               >
                 ¥{{ formatPrice(product.originalPriceFen) }}
               </text>
+              <text v-if="product.stock === 0" class="sold-out-tag"> 已售罄 </text>
             </view>
           </view>
         </view>
@@ -153,6 +154,17 @@ function goToDetail(product: MallProduct) {
 .product-card {
   background: rgba(255, 255, 255, 0.95);
   border: 1rpx solid rgba(43, 34, 38, 0.08);
+}
+
+/* 售罄标签（库存 0；null = 不限不显示） */
+.sold-out-tag {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #8e4553;
+  background: rgba(196, 115, 126, 0.12);
+  padding: 2rpx 12rpx;
+  border-radius: 8rpx;
 }
 
 .cart-bar {

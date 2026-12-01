@@ -21,6 +21,7 @@ interface ProductRecord {
   billingCycle: string;
   category?: string;
   status: string;
+  stock?: number | null;
   sort: number;
   createdAt: string;
   [key: string]: unknown;
@@ -58,6 +59,13 @@ const columns: ColumnType<ProductRecord>[] = [
     key: 'category',
     width: 100,
     render: (val: string) => val || '-',
+  },
+  {
+    title: '库存',
+    dataIndex: 'stock',
+    key: 'stock',
+    width: 80,
+    render: (val: number | null) => (val == null ? '不限' : val === 0 ? '售罄' : val),
   },
   {
     title: '状态',

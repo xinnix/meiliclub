@@ -812,6 +812,9 @@ describe('OrderService 积分换购编排', () => {
         update: vi.fn(async () => ({ ...order, status: 'REFUNDED' })),
         updateMany: vi.fn(async () => ({ count: 1 })),
       },
+      // 兑换单无商品明细 → 商品库存回补为空操作（普通单现金商品库存回补另见库存闭环用例）
+      orderItem: { findMany: vi.fn(async () => []) },
+      product: { updateMany: vi.fn(async () => ({ count: 1 })) },
       gift: { updateMany: vi.fn(async () => ({ count: 1 })) },
       pointsLedger: { findFirst: vi.fn(), findUnique: vi.fn() },
       user: { update: vi.fn() },
@@ -895,7 +898,7 @@ describe('OrderService 积分换购编排', () => {
     expect(tx.order.updateMany).not.toHaveBeenCalled();
   });
 
-  it('cancelExpiredOrder：PENDING 普通单关单 + 事件打点（无预占回补）', async () => {
+  it('cancelExpiredOrder：PENDING 普通单关单 + 事件打点（无明细即无库存回补）', async () => {
     const tx = createRedeemTx({
       id: 'o1',
       orderNo: 'WS1',
@@ -917,9 +920,10 @@ describe('OrderService 积分换购编排', () => {
         }),
       }),
     );
-    // 普通单无预占：不碰 gift/pointsLedger
+    // 无商品明细：不碰 gift/pointsLedger，也无库存回补写入
     expect(tx.gift.updateMany).not.toHaveBeenCalled();
     expect(tx.pointsLedger.findFirst).not.toHaveBeenCalled();
+    expect(tx.product.updateMany).not.toHaveBeenCalled();
     expect(eventService.emit).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'trade.order_cancelled',
@@ -1363,5 +1367,162 @@ describe('OrderService.verifyRedeemOrder 0 元兑换单核销', () => {
     const { service } = createVerifyService(prisma);
 
     await expect(service.verifyRedeemOrder('WS20261102RRRRRR')).rejects.toThrow('无法核销');
+  });
+});
+
+describe('OrderService 商品库存闭环（下单预扣 / 关单退款回补）', () => {
+  function createStockService(prisma: any) {
+    const orderNoService = { generate: vi.fn(async () => 'WS20261201SSSSSS') } as any;
+    return new OrderService(
+      prisma,
+      orderNoService,
+      { earnForOrder: vi.fn() } as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      {
+        setMsgJumpPath: vi.fn(),
+        uploadShippingInfo: vi.fn(),
+        getOrderShippingState: vi.fn(),
+      } as any,
+      { scheduleUpdate: vi.fn() } as any,
+      { emit: vi.fn(async () => null) } as any,
+      null as any, // userReminder
+    );
+  }
+
+  const STOCK_PRODUCTS = [
+    {
+      id: 'p1',
+      name: '限量礼盒',
+      slug: 'gift-box',
+      priceFen: 29900,
+      status: 'ACTIVE',
+      stock: 5,
+      deletedAt: null,
+    },
+    {
+      id: 'p2',
+      name: '不限量商品',
+      slug: 'normal',
+      priceFen: 19900,
+      status: 'ACTIVE',
+      stock: null,
+      deletedAt: null,
+    },
+  ];
+
+  it('建单预扣：配置库存的商品按明细条件扣减（stock>=quantity），null 库存跳过', async () => {
+    const tx = {
+      product: { updateMany: vi.fn(async () => ({ count: 1 })) },
+      order: { create: vi.fn(async ({ data }: any) => ({ id: 'o1', ...data })) },
+      orderItem: { createMany: vi.fn(async () => ({ count: 2 })) },
+    };
+    const prisma: any = {
+      product: { findMany: vi.fn(async () => STOCK_PRODUCTS) },
+      order: { findUnique: vi.fn(async () => ({ id: 'o1', orderNo: 'WS', items: [] })) },
+      $transaction: vi.fn(async (fn: any) => fn(tx)),
+    };
+    const service = createStockService(prisma);
+
+    await service.createOrder({
+      contactId: 'c1',
+      items: [{ productId: 'gift-box', quantity: 2 }, { productId: 'normal' }],
+    });
+
+    // 仅 stock 非 null 的商品触发条件扣减；null 库存不限量不放 updateMany
+    expect(tx.product.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.product.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p1', stock: { gte: 2 } },
+      data: { stock: { decrement: 2 } },
+    });
+    expect(tx.order.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('库存不足拒绝建单：预扣 CAS 未命中即抛错，订单不落库', async () => {
+    const tx = {
+      product: { updateMany: vi.fn(async () => ({ count: 0 })) },
+      order: { create: vi.fn(async ({ data }: any) => ({ id: 'o1', ...data })) },
+      orderItem: { createMany: vi.fn(async () => ({ count: 1 })) },
+    };
+    const prisma: any = {
+      product: { findMany: vi.fn(async () => STOCK_PRODUCTS) },
+      order: { findUnique: vi.fn(async () => null) },
+      $transaction: vi.fn(async (fn: any) => fn(tx)),
+    };
+    const service = createStockService(prisma);
+
+    await expect(
+      service.createOrder({ contactId: 'c1', items: [{ productId: 'gift-box', quantity: 99 }] }),
+    ).rejects.toThrow('库存不足');
+    expect(tx.order.create).not.toHaveBeenCalled();
+  });
+
+  it('超时关单回补库存：按订单明细逐行加回（stock 非 null 守卫）', async () => {
+    const tx = {
+      order: {
+        findUnique: vi.fn(async () => ({
+          id: 'o1',
+          orderNo: 'WS',
+          status: 'PENDING',
+          source: 'MINIAPP',
+          metadata: null,
+        })),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+      orderItem: {
+        findMany: vi.fn(async () => [
+          { productId: 'p1', quantity: 2 },
+          { productId: 'p2', quantity: 1 },
+        ]),
+      },
+      product: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    };
+    const prisma: any = { $transaction: vi.fn(async (fn: any) => fn(tx)) };
+    const service = createStockService(prisma);
+
+    await service.cancelExpiredOrder('o1');
+
+    expect(tx.product.updateMany).toHaveBeenCalledTimes(2);
+    expect(tx.product.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: 'p1', stock: { not: null } },
+      data: { stock: { increment: 2 } },
+    });
+    expect(tx.product.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: 'p2', stock: { not: null } },
+      data: { stock: { increment: 1 } },
+    });
+  });
+
+  it('退款成功回补库存：REFUNDING → REFUNDED 后按明细加回', async () => {
+    const tx = {
+      order: {
+        findUnique: vi.fn(async () => ({
+          id: 'o2',
+          orderNo: 'WS-R',
+          status: 'REFUNDING',
+          source: 'MINIAPP',
+          refundAmountFen: 29900,
+          contactId: null,
+          userId: null,
+          giftId: null,
+        })),
+        update: vi.fn(async ({ data }: any) => ({ id: 'o2', status: 'REFUNDED', ...data })),
+      },
+      orderItem: {
+        findMany: vi.fn(async () => [{ productId: 'p1', quantity: 1 }]),
+      },
+      product: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    };
+    const prisma: any = { $transaction: vi.fn(async (fn: any) => fn(tx)) };
+    const service = createStockService(prisma);
+
+    await service.handleRefundCallback('WS-R');
+
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'REFUNDED' }) }),
+    );
+    expect(tx.product.updateMany).toHaveBeenCalledWith({
+      where: { id: 'p1', stock: { not: null } },
+      data: { stock: { increment: 1 } },
+    });
   });
 });

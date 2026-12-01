@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MallProduct } from '@/api/mall'
 import { onLoad } from '@dcloudio/uni-app'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
 import { serviceDeskApi } from '@/api/serviceDesk'
@@ -19,6 +19,9 @@ const loading = ref(true)
 const errorMsg = ref('商品不存在或已下架')
 const retryable = ref(false)
 const currentSlug = ref('')
+
+/** 售罄：库存为 0（null/缺省 = 不限库存）。后端下单仍有硬校验，此处只做展示与轻拦截 */
+const soldOut = computed(() => product.value?.stock === 0)
 
 async function loadProduct(slug: string) {
   loading.value = true
@@ -73,11 +76,19 @@ function requireLogin(): boolean {
 
 function buyNow() {
   if (!product.value || !requireLogin()) return
+  if (soldOut.value) {
+    uni.showToast({ title: '商品已售罄', icon: 'none' })
+    return
+  }
   uni.navigateTo({ url: `/pages/order/confirm/index?slug=${product.value.slug}` })
 }
 
 async function addToCart() {
   if (!product.value || !requireLogin()) return
+  if (soldOut.value) {
+    uni.showToast({ title: '商品已售罄', icon: 'none' })
+    return
+  }
   try {
     await cartApi.add({ productId: product.value.id })
     uni.showToast({ title: '已加入购物车', icon: 'success' })
@@ -110,6 +121,7 @@ async function addToCart() {
           >
             ¥{{ formatPrice(product.originalPriceFen) }}
           </text>
+          <text v-if="soldOut" class="sold-out-tag"> 已售罄 </text>
         </view>
 
         <text class="mt-2 block text-lg text-on-surface font-semibold">
@@ -126,13 +138,13 @@ async function addToCart() {
         </view>
       </view>
 
-      <!-- 底部购买栏：加购 + 立即购买（问AI 由常驻悬浮球承接，自动携带本页商品上下文） -->
+      <!-- 底部购买栏：加购 + 立即购买（问AI 由常驻悬浮球承接，自动携带本页商品上下文）；售罄置灰 -->
       <view class="bottom-bar">
-        <view class="cart-btn" @tap="addToCart">
+        <view class="cart-btn" :class="{ 'btn-disabled': soldOut }" @tap="addToCart">
           <text class="cart-btn-text"> 加入购物车 </text>
         </view>
-        <view class="buy-btn" @tap="buyNow">
-          <text class="buy-btn-text"> 立即购买 </text>
+        <view class="buy-btn" :class="{ 'btn-disabled': soldOut }" @tap="buyNow">
+          <text class="buy-btn-text"> {{ soldOut ? '已售罄' : '立即购买' }} </text>
         </view>
       </view>
     </template>
@@ -211,6 +223,21 @@ async function addToCart() {
   font-size: 32rpx;
   font-weight: 700;
   color: #ffffff;
+}
+
+/* 售罄态：标签 + 按钮置灰 */
+.sold-out-tag {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #8e4553;
+  background: rgba(196, 115, 126, 0.12);
+  padding: 4rpx 16rpx;
+  border-radius: 8rpx;
+}
+
+.btn-disabled {
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 /* 失败终态：回到首页轻动作 */
