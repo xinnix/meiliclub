@@ -125,7 +125,7 @@ export const itemcodeRouter = router({
       ),
     ),
 
-  /** 产品字典（只读缓存视图） */
+  /** 产品字典（只读缓存视图；类别/售价展示同步来的 price 与本方归类） */
   products: permissionProcedure('itemcode', 'read')
     .input(
       z.object({
@@ -145,8 +145,20 @@ export const itemcodeRouter = router({
           ...(input.catNumber ? { catNumber: { contains: input.catNumber } } : {}),
         },
         { updatedAt: 'desc' },
+        { category: { select: { name: true } } },
       ),
     ),
+
+  /** 产品归类/取消归类（商城自建字段，字典同步不覆盖；积分按 售价 × 类别倍率 或默认倍率） */
+  setProductCategory: permissionProcedure('itemcode', 'update')
+    .input(z.object({ id: z.string(), categoryId: z.string().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      await ctx.prisma.itemcodeProduct.update({
+        where: { id: input.id },
+        data: { categoryId: input.categoryId },
+      });
+      return { id: input.id };
+    }),
 
   /** 核销流水（A-P1 扫码领取的本地账：状态机 + 补发痕迹，运营/对账入口） */
   claims: permissionProcedure('itemcode', 'read')

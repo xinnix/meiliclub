@@ -88,7 +88,7 @@ export default defineUniPages({
     backgroundTextStyle: '@bgTxtStyle',
     navigationBarBackgroundColor: '#000000',
     navigationBarTextStyle: '@navTxtStyle',
-    navigationBarTitleText: '如故 Remo',
+    navigationBarTitleText: '美丽俱乐部',
     navigationStyle: 'custom',
   },
 })

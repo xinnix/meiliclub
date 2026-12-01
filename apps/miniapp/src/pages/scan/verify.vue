@@ -7,7 +7,7 @@ import type { ClaimOutcome, VerifyResult } from '@/api/itemcode'
  * claimOutcome（「稍后到账」），FAILED 时展示中台冲突原因。
  */
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { CLAIM_FAIL_TEXT, itemcodeApi } from '@/api/itemcode'
 import AppNavBar from '@/components/AppNavBar.vue'
 
@@ -25,6 +25,9 @@ const code = ref('')
 const loading = ref(true)
 const loadError = ref('')
 const result = ref<VerifyResult | null>(null)
+
+/** 可领积分：商城计算（售价 × 类别/默认倍率）优先；无法计算时回退中台数额（与入账兜底口径一致） */
+const displayPoints = computed(() => result.value?.mallBuyPoints ?? result.value?.buyPoint ?? 0)
 
 type ClaimPhase = 'idle' | 'claiming' | 'posted' | 'pending' | 'failed'
 const claimPhase = ref<ClaimPhase>('idle')
@@ -194,7 +197,7 @@ function failText(raw: string) {
           </view>
           <view class="meta-row">
             <text class="meta-label">可领积分</text>
-            <text class="meta-value highlight">{{ result.buyPoint }}</text>
+            <text class="meta-value highlight">{{ displayPoints }}</text>
           </view>
         </view>
         <view v-if="result.inspectionReports.length > 0" class="report-row" @tap="previewReports">
@@ -246,7 +249,7 @@ function failText(raw: string) {
             isLoggedIn() ? (hasPhone() ? '' : '绑定手机号后即可领取') : '登录并绑定手机号后即可领取'
           }}</text>
           <view class="primary-btn" @tap="onClaimTap">
-            <text class="primary-btn-text">立即领取 {{ result.buyPoint }} 积分</text>
+            <text class="primary-btn-text">立即领取 {{ displayPoints }} 积分</text>
           </view>
         </view>
       </template>

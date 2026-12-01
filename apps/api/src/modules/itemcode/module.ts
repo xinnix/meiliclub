@@ -5,6 +5,8 @@ import { ItemcodeOpenController } from './rest/itemcode-open.controller';
 import { ItemcodeClientService } from './services/itemcode-client.service';
 import { ItemcodeClaimService } from './services/itemcode-claim.service';
 import { ItemcodeDictSyncService } from './services/itemcode-dict-sync.service';
+import { ItemcodePointsService } from './services/itemcode-points.service';
+import { ItemcodeCategoryService } from './services/itemcode-category.service';
 import { ItemcodeDictSyncSchedule } from './schedule/itemcode-dict-sync.schedule';
 import { ItemcodeClaimRetrySchedule } from './schedule/itemcode-claim-retry.schedule';
 
@@ -23,6 +25,8 @@ import { ItemcodeClaimRetrySchedule } from './schedule/itemcode-claim-retry.sche
   providers: [
     ItemcodeClientService,
     ItemcodeDictSyncService,
+    ItemcodePointsService,
+    ItemcodeCategoryService,
     ItemcodeClaimService,
     ItemcodeDictSyncSchedule,
     ItemcodeClaimRetrySchedule,

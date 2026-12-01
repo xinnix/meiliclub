@@ -10,6 +10,7 @@ import {
   ItemcodeClientService,
   ItemcodeConflictError,
 } from './itemcode-client.service';
+import { ItemcodePointsService } from './itemcode-points.service';
 
 /** 领取流水停留 PENDING 超过该时长的，才由补发任务处理（给同步响应留窗口） */
 export const PENDING_RETRY_AFTER_MS = 2 * 60 * 1000;
@@ -54,6 +55,7 @@ export class ItemcodeClaimService {
     private readonly points: PointsService,
     private readonly events: EventService,
     private readonly settings: SettingsService,
+    private readonly itemcodePoints: ItemcodePointsService,
   ) {}
 
   // ============================================
@@ -96,6 +98,24 @@ export class ItemcodeClaimService {
       latitude: coords?.latitude ?? null,
       longitude: coords?.longitude ?? null,
     });
+  }
+
+  /**
+   * 验真（小程序端包装）：附加商城计算的积分数额（售价 × 类别/默认倍率，2026-12-01
+   * 积分主权迁商城）。mallBuyPoints 为 null = 无法计算（产品未同步/售价缺失），
+   * 前端回退展示中台 buyPoint（与 claim 入账的兜底口径一致）。
+   */
+  async verifyForApp(
+    code: string,
+    coords?: { latitude?: number | null; longitude?: number | null },
+  ) {
+    const result = await this.verifyCode(code, coords);
+    const computed = await this.itemcodePoints.computeByProductId(result.productId);
+    return {
+      ...result,
+      mallBuyPoints: computed?.buyPoints ?? null,
+      mallSalePoints: computed?.salePoints ?? null,
+    };
   }
 
   // ============================================
@@ -195,10 +215,19 @@ export class ItemcodeClaimService {
       return { status: 'FAILED', reason: 'BRAND_MISMATCH_LOCAL' };
     }
 
+    // 积分以商城计算为准（售价 × 类别/默认倍率，2026-12-01 积分主权迁商城）；
+    // 无法计算（productId 缺失/产品未同步/售价缺失）时回退中台数额兜底，不丢积分
+    const computed = await this.itemcodePoints.computeByProductId(result.productId);
+    const buyPoints = computed?.buyPoints ?? result.points;
+    const salePoints = computed?.salePoints ?? null;
+    this.logger.log(
+      `扫码积分：productId=${result.productId ?? '-'} 倍率来源=${computed?.basis ?? 'fallback中台数额'} 购买=${buyPoints} 销售=${salePoints ?? '-'}（中台返回 ${result.points} 存档对账）`,
+    );
+
     await this.prisma.$transaction(async (tx) => {
       await this.points.earn(tx, {
         userId: ledger.userId,
-        delta: result.points,
+        delta: buyPoints,
         reason: '扫码验真领取',
         reasonCode: 'ITEMCODE_CLAIM',
         idempotencyKey: `ITEMCODE_CLAIM:${result.claimId}`,
@@ -209,7 +238,9 @@ export class ItemcodeClaimService {
         data: {
           status: 'POSTED',
           claimId: result.claimId,
-          points: result.points,
+          points: buyPoints,
+          sourcePoints: result.points,
+          salePoints,
           brandId: result.brandId,
           expertBonus: (result.expertBonus as Prisma.InputJsonValue) ?? Prisma.JsonNull,
           postedAt: new Date(),
@@ -224,9 +255,9 @@ export class ItemcodeClaimService {
       source: 'miniapp',
       userId: ledger.userId,
       dedupeKey: `code-verified:${result.claimId}`,
-      payload: { claimId: result.claimId, code: ledger.code, points: result.points },
+      payload: { claimId: result.claimId, code: ledger.code, points: buyPoints },
     });
-    return { status: 'POSTED', points: result.points };
+    return { status: 'POSTED', points: buyPoints };
   }
 
   /** 流水行 → 统一出参 */
@@ -289,6 +320,7 @@ export class ItemcodeClaimService {
               claimId: status.claimId,
               brandId: 0,
               points: status.points,
+              productId: status.productId,
               soldAt: status.claimedAt,
               expertBonus: null,
             },

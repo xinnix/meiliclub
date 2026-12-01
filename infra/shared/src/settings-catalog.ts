@@ -178,6 +178,22 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
         help: 'true = 启用字典同步与开放接口调用；默认关闭时定时任务跳过、出站调用直接拒绝。改后即生效（无需重启）',
       },
+      {
+        key: 'ITEMCODE_DEFAULT_BUY_MULTIPLIER',
+        label: '默认购买积分倍率',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '未归类产品的顾客领取积分 = 售价 × 此倍率（如 0.05 = 售价的 5%，四舍五入取整）。留空按 0 处理（不发积分）；已归类产品按其类别的倍率',
+      },
+      {
+        key: 'ITEMCODE_DEFAULT_SALE_MULTIPLIER',
+        label: '默认销售积分倍率',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '未归类产品的美容师销售积分 = 售价 × 此倍率。留空按 0 处理（不发积分）；已归类产品按其类别的倍率',
+      },
     ],
   },
   {

@@ -53,6 +53,7 @@ import {
   ItemcodeStoreListPage,
   ItemcodeExpertListPage,
   ItemcodeProductListPage,
+  ItemcodeCategoryListPage,
   ItemcodeClaimListPage,
   ItemcodeInboxListPage,
 } from './modules/itemcode';
@@ -107,6 +108,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/itemcode/stores': <ItemcodeStoreListPage />,
   '/itemcode/experts': <ItemcodeExpertListPage />,
   '/itemcode/products': <ItemcodeProductListPage />,
+  '/itemcode/categories': <ItemcodeCategoryListPage />,
   '/itemcode/claims': <ItemcodeClaimListPage />,
   '/itemcode/inbox': <ItemcodeInboxListPage />,
   '/pos': <PosPage />,
