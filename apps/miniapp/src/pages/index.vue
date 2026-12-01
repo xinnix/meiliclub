@@ -257,6 +257,20 @@ function goToPoints() {
       </view>
     </view>
 
+    <!-- 扫码验真领积分：产品包装二维码 → 验真 + 积分领取旅程（显性入口，顶栏小钮的强化位） -->
+    <view class="px-4 pt-3">
+      <view class="scan-verify-card" @tap="startScan">
+        <view class="scan-verify-icon">
+          <view class="scan-verify-glyph" />
+        </view>
+        <view class="scan-verify-info">
+          <text class="scan-verify-title">扫码验真 · 领积分</text>
+          <text class="scan-verify-sub">扫描产品包装上的二维码，验真后积分自动到账</text>
+        </view>
+        <text class="scan-verify-arrow">›</text>
+      </view>
+    </view>
+
     <!-- 服务台：问候 + 建议 chips + 服务提醒 + Remo 深聊入口 + 人工服务（首页 AI 承载位，悬浮球在此页隐藏） -->
     <AiServiceDeskCard
       :is-logged-in="isLoggedIn"
@@ -615,6 +629,78 @@ function goToPoints() {
     border-radius: 2rpx;
     background: #8e4553;
   }
+}
+
+/* 扫码验真领积分入口卡：金棕品牌色，显性可识别（顶栏小圆钮语义弱，用户找不到入口） */
+.scan-verify-card {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  background: linear-gradient(135deg, #fdf6ef, #f8ecdd);
+  border: 2rpx solid rgba(184, 134, 95, 0.28);
+  border-radius: 24rpx;
+  padding: 28rpx 32rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.scan-verify-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: rgba(184, 134, 95, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.scan-verify-glyph {
+  width: 32rpx;
+  height: 32rpx;
+  border: 4rpx solid #b8865f;
+  border-radius: 8rpx;
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 4rpx;
+    right: 4rpx;
+    top: 50%;
+    height: 4rpx;
+    transform: translateY(-50%);
+    border-radius: 2rpx;
+    background: #b8865f;
+  }
+}
+
+.scan-verify-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  min-width: 0;
+}
+
+.scan-verify-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #8e5a2e;
+}
+
+.scan-verify-sub {
+  font-size: 24rpx;
+  color: #b08d68;
+}
+
+.scan-verify-arrow {
+  font-size: 36rpx;
+  color: #b8865f;
+  flex-shrink: 0;
 }
 
 /* 区块标题 */
