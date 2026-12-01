@@ -2310,7 +2310,7 @@ model ItemcodeProduct {
   brandId         Int?      @map("brand_id")
   brandName       String?   @map("brand_name")
   status          String? // 源端状态透传
-  price           Decimal?  @db.Decimal(12, 2) // 源端售价（元；2026-12-01 契约补字段，积分 = 售价 × 倍率）
+  price           Decimal?  @db.Decimal(12, 2) // 源端售价（分；中台 ×100 存储，积分/上架按分消费勿再换算）
   buyPoint        Int?      @map("buy_point") // 购买积分
   salePoint       Int?      @map("sale_point") // 美容师销售积分
   isEcommerce     Boolean   @default(false) @map("is_ecommerce") // 是否电商产品

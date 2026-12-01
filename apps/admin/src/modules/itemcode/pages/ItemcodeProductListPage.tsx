@@ -127,7 +127,8 @@ export const ItemcodeProductListPage = () => {
       dataIndex: 'price',
       key: 'price',
       width: 90,
-      render: (v) => (v != null ? Number(v) : '-'),
+      // 源端 price 单位为分（中台 ×100 存储），展示换算为元
+      render: (v) => (v != null ? (Number(v) / 100).toFixed(2) : '-'),
     },
     {
       title: '产品类别',
@@ -248,7 +249,10 @@ export const ItemcodeProductListPage = () => {
               { label: '产品关联号', value: detail.productno },
               { label: '品牌', value: detail.brandName },
               { label: '品牌 ID', value: detail.brandId },
-              { label: '售价(元)', value: detail.price != null ? Number(detail.price) : '-' },
+              {
+                label: '售价(元)',
+                value: detail.price != null ? (Number(detail.price) / 100).toFixed(2) : '-',
+              },
               { label: '产品类别', value: detail.category?.name ?? '未归类(默认倍率)' },
               { label: '源端购买积分', value: detail.buyPoint },
               { label: '源端销售积分', value: detail.salePoint },

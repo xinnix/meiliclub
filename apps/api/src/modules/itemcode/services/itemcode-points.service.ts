@@ -13,7 +13,9 @@ export interface ItemcodePointsResult {
 
 /**
  * 扫码积分计算（2026-12-01 积分主权迁商城）：
- * 积分 = 售价 × 倍率（产品归入启用类别按类别倍率；未归类走平台参数默认倍率，留空按 0 = 不发积分）。
+ * 积分 = 售价（元）× 倍率。源端 product_product.price 单位为分（中台 admin 提交时 ×100 存储），
+ * 计算前先 /100 换算为元；产品归入启用类别按类别倍率；未归类走平台参数默认倍率，
+ * 留空按 0 = 不发积分（fail-closed）。
  * 一物一码核销响应带回的积分数额仅存档对账（ItemcodeClaimLedger.sourcePoints），不再作为入账依据。
  */
 @Injectable()
@@ -49,7 +51,8 @@ export class ItemcodePointsService {
     } | null,
   ): ItemcodePointsResult {
     const useCategory = category != null && category.isActive;
-    const priceNum = Number(price);
+    // 源端 price 单位为分（中台 ×100 存储），倍率按「售价（元）的倍率」语义，先换算为元
+    const priceYuan = Number(price) / 100;
     const buyMultiplier = useCategory
       ? Number(category.buyMultiplier)
       : this.defaultMultiplier('ITEMCODE_DEFAULT_BUY_MULTIPLIER');
@@ -57,8 +60,8 @@ export class ItemcodePointsService {
       ? Number(category.saleMultiplier)
       : this.defaultMultiplier('ITEMCODE_DEFAULT_SALE_MULTIPLIER');
     return {
-      buyPoints: Math.max(0, Math.round(priceNum * buyMultiplier)),
-      salePoints: Math.max(0, Math.round(priceNum * saleMultiplier)),
+      buyPoints: Math.max(0, Math.round(priceYuan * buyMultiplier)),
+      salePoints: Math.max(0, Math.round(priceYuan * saleMultiplier)),
       basis: useCategory ? 'category' : 'default',
     };
   }

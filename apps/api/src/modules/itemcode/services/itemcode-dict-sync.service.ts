@@ -288,7 +288,8 @@ export class ItemcodeDictSyncService {
     });
     if (!mall) return;
 
-    const nextPriceFen = p.price != null ? Math.round(p.price * 100) : null;
+    // 源端 price 已是分（中台 ×100 存储），直接落商城 priceFen（单位口径：分）
+    const nextPriceFen = p.price != null ? Math.round(p.price) : null;
     const autoArchive = !sourceActive(p.status) && mall.status === 'ACTIVE';
     const data = {
       ...(mall.name !== p.name ? { name: p.name } : {}),

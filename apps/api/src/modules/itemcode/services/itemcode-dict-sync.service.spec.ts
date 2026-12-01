@@ -148,7 +148,7 @@ describe('itemcode-dict-sync 增量同步', () => {
     expect(call.update.catNumber).toBe('LLF-2026-001');
     expect(call.update.isEcommerce).toBe(true);
     expect(call.update.salePoint).toBe(20);
-    expect(call.update.price).toBe(299);
+    expect(call.update.price).toBe(29900);
   });
 
   it('products 同步联动已引入商城的商品：名称/售价跟随源端，已有封面不覆盖', async () => {
@@ -163,7 +163,7 @@ describe('itemcode-dict-sync 增量同步', () => {
     const svc = new ItemcodeDictSyncService(prisma, client);
     await svc.syncIncremental('products');
 
-    // 名称+售价跟随（源端 299 元 → 29900 分）+ 源端启用不降状态；封面已有 → 不写
+    // 名称+售价跟随（源端 price 29900 分即 priceFen 29900，单位一致直取）+ 源端启用不降状态；封面已有 → 不写
     expect(prisma.product.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { itemcodeExternalId: 501, deletedAt: null } }),
     );

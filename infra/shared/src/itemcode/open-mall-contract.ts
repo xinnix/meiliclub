@@ -144,7 +144,7 @@ export const ProductDictSchema = z.object({
   brandId: z.number().int(),
   brandName: z.string().nullable(),
   status: z.string(),
-  /** 售价（元；中台 product_product.price，2026-12-01 契约补字段——商城积分按售价×倍率计算） */
+  /** 售价（分；中台 product_product.price 原样，中台 admin 提交时 ×100 存储——商城积分/上架 priceFen 均按分消费，勿再 ×100） */
   price: z.number(),
   buyPoint: z.number().int(),
   salePoint: z.number().int(),
@@ -431,7 +431,7 @@ export const EXAMPLE_PRODUCTS_PAGE: ProductsPage = {
       brandId: 1,
       brandName: '罗丽芬',
       status: '1',
-      price: 299,
+      price: 29900,
       buyPoint: 100,
       salePoint: 20,
       isEcommerce: true,

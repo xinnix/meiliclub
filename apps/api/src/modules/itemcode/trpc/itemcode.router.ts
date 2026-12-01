@@ -176,7 +176,7 @@ export const itemcodeRouter = router({
 
   /**
    * 引入商城：从产品字典生成商城商品草稿（DRAFT，不可直接售卖）。
-   * 带出源端售价（price 元 → priceFen 分）、名称、主图（外链原样放行）、品牌作分类；
+   * 带出源端售价（price 分 → priceFen 分，单位一致直取）、名称、主图（外链原样放行）、品牌作分类；
    * 库存/图片留空，由运营在「产品管理」补全后手动上架。
    * 幂等：按 itemcodeExternalId upsert——重复引入刷新名称/主图/价格，不动上架状态与库存。
    */
@@ -188,7 +188,8 @@ export const itemcodeRouter = router({
       if (!dict.isActive) throw new Error('源端产品已停用，无法引入');
       if (dict.price == null) throw new Error('源端无售价，请确认源端数据后重试');
 
-      const priceFen = Math.round(dict.price.toNumber() * 100);
+      // 源端 price 已是分（中台 ×100 存储），商城 priceFen 同为分，直接取整落库
+      const priceFen = Math.round(dict.price.toNumber());
       const data = {
         name: dict.name,
         coverImage: dict.mainImage,
