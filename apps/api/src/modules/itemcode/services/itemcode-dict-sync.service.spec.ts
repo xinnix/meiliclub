@@ -38,7 +38,9 @@ function makePrisma() {
     },
     product: {
       findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
       update: vi.fn(async () => ({})),
+      updateMany: vi.fn(async () => ({ count: 0 })),
     },
   } as unknown as any;
 }
@@ -299,6 +301,30 @@ describe('itemcode-dict-sync 全量校对', () => {
       where: { externalId: { not: null, notIn: [12, 88] } },
       data: { deletedAt: expect.any(Date) },
     });
+  });
+
+  it('products 全量校对：源端已删行除字典置失效外，关联上架中商城商品自动下架', async () => {
+    const prisma = makePrisma();
+    const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
+    prisma.itemcodeProduct.updateMany.mockResolvedValue({ count: 2 });
+    prisma.product.updateMany.mockResolvedValue({ count: 1 });
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    const outcome = await svc.syncFullCheck('products');
+
+    expect(prisma.itemcodeProduct.updateMany).toHaveBeenCalledWith({
+      where: { externalId: { notIn: [501] }, isActive: true },
+      data: { isActive: false },
+    });
+    // 弱关联同步行过滤（not: null）+ 只动上架中的未删商品
+    expect(prisma.product.updateMany).toHaveBeenCalledWith({
+      where: {
+        itemcodeExternalId: { not: null, notIn: [501] },
+        deletedAt: null,
+        status: 'ACTIVE',
+      },
+      data: { status: 'ARCHIVED' },
+    });
+    expect(outcome.deactivated).toBe(3); // 字典 2 + 商城 1
   });
 });
 

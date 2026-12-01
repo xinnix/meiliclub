@@ -335,13 +335,24 @@ export class ItemcodeDictSyncService {
             data: { isActive: false },
           })
         ).count;
-      case 'products':
-        return (
-          await this.prisma.itemcodeProduct.updateMany({
+      case 'products': {
+        // 源端已删的行：字典置失效之外，关联的上架中商城商品一并自动下架（恢复走人工）
+        const mallExtFilter = {
+          not: null,
+          ...(seenExternalIds.length > 0 ? { notIn: seenExternalIds } : {}),
+        };
+        const [d, m] = await Promise.all([
+          this.prisma.itemcodeProduct.updateMany({
             where: { ...guard, isActive: true },
             data: { isActive: false },
-          })
-        ).count;
+          }),
+          this.prisma.product.updateMany({
+            where: { itemcodeExternalId: mallExtFilter, deletedAt: null, status: 'ACTIVE' },
+            data: { status: 'ARCHIVED' },
+          }),
+        ]);
+        return d.count + m.count;
+      }
     }
   }
 
