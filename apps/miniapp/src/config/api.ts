@@ -27,6 +27,7 @@ export const API_ENDPOINTS = {
   refresh: '/auth/refresh',
   wechatLogin: '/auth/wechat/login',
   bindPhone: '/auth/getPhoneNumber',
+  bindManualPhone: '/auth/phone',
 
   // TODO 相关（示例模块）
   todos: '/todo',

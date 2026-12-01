@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onLoad, onUnload } from '@dcloudio/uni-app'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { authApi } from '@/api/auth'
 import { serviceDeskApi } from '@/api/serviceDesk'
 import { clearLoginCancelled, markLoginCancelled } from '@/utils/login-guard'
@@ -19,11 +19,19 @@ const agreed = ref(false)
 const step = ref(1)
 // 登录后要跳转的目标页面
 const redirectUrl = ref('')
+// 强门槛场景（带 redirect，如扫码领取）跳过按钮文案需说明后果
+const skipText = computed(() =>
+  redirectUrl.value ? '暂不绑定（领取积分需绑定手机号）' : '暂不绑定，先去看看',
+)
 
 onLoad((options: any) => {
   // 接收跳转参数
   if (options && options.redirect) {
     redirectUrl.value = decodeURIComponent(options.redirect)
+  }
+  // 已登录仅需绑定手机号（如扫码领取门槛）：直达第二步，不再重复微信登录
+  if (options && options.bindPhone === '1' && uni.getStorageSync('token')) {
+    step.value = 2
   }
 })
 
@@ -31,6 +39,9 @@ onMounted(() => {
   const systemInfo = uni.getSystemInfoSync()
   statusBarHeight.value = systemInfo.statusBarHeight || 0
 })
+
+// 第二步手填手机号（小程序未认证、微信授权不可用时的过渡路径）
+const manualPhone = ref('')
 
 // 第一步：微信登录（获取 openid，建立用户）
 async function onLoginTap() {
@@ -69,8 +80,8 @@ async function onLoginTap() {
 // 第二步：获取手机号
 async function handleGetPhoneNumber(event: any) {
   if (event.detail.errMsg !== 'getPhoneNumber:ok') {
-    // 用户拒绝授权，直接跳转首页
-    navigateAfterLogin()
+    // 拒绝授权或环境不支持（未认证小程序拉不起实名授权）：提示改用手填，留在第二步
+    uni.showToast({ title: '未获取到微信授权，可手动输入手机号', icon: 'none' })
     return
   }
 
@@ -94,9 +105,52 @@ async function handleGetPhoneNumber(event: any) {
   }
 }
 
+// 手填手机号绑定：格式校验 → 后端写入（不触发 OneID 归并）→ 更新本地资料进入
+async function submitManualPhone() {
+  if (loading.value) return
+  const phone = manualPhone.value.trim()
+  if (!/^1[3-9]\d{9}$/.test(phone)) {
+    uni.showToast({ title: '请输入正确的手机号', icon: 'none' })
+    return
+  }
+  loading.value = true
+  try {
+    await authApi.bindManualPhone(phone)
+    uni.setStorageSync('userInfo', {
+      ...uni.getStorageSync('userInfo'),
+      phone,
+    })
+    navigateAfterLogin()
+  } catch (error: any) {
+    uni.showToast({ title: error?.message || '绑定失败，请稍后重试', icon: 'none' })
+  } finally {
+    loading.value = false
+  }
+}
+
+/**
+ * 跳过手机号绑定：领取等强门槛场景（带 redirect）明确告知「不绑定不可领取」并返回原页，
+ * 不弹「登录成功」误导（否则用户回到领取页仍被拦，形成反复要求登录的循环）；
+ * 普通登录流程维持原行为直接进入。
+ */
+function skipBinding() {
+  if (redirectUrl.value) {
+    uni.showToast({ title: '领取积分需绑定手机号', icon: 'none' })
+    setTimeout(() => {
+      if (getCurrentPages().length > 1) {
+        uni.navigateBack({ delta: 1 })
+      } else {
+        uni.reLaunch({ url: redirectUrl.value })
+      }
+    }, 800)
+    return
+  }
+  navigateAfterLogin()
+}
+
 // 跳过手机号，直接进入
 function skipPhoneNumber() {
-  navigateAfterLogin()
+  skipBinding()
 }
 
 async function navigateAfterLogin() {
@@ -104,7 +158,12 @@ async function navigateAfterLogin() {
 
   if (redirectUrl.value) {
     setTimeout(() => {
-      uni.navigateBack({ delta: 1 })
+      // 扫码冷启动直进验真页时栈仅剩登录页，无法 back → 重定向目标页兜底
+      if (getCurrentPages().length > 1) {
+        uni.navigateBack({ delta: 1 })
+      } else {
+        uni.reLaunch({ url: redirectUrl.value })
+      }
     }, 1000)
     return
   }
@@ -133,11 +192,11 @@ async function navigateAfterLogin() {
 /**
  * 返回/取消：第一步（未完成登录）直接退出登录页，不弹「登录成功」——
  * App 启动静默登录写入的 token 不算走完登录流程；
- * 第二步（已完成微信登录）视为跳过绑定直接进入
+ * 第二步（已完成微信登录）视为跳过绑定（同「暂不绑定」语义：强门槛场景提示并返回）
  */
 function exitLogin() {
   if (step.value === 2) {
-    navigateAfterLogin()
+    skipBinding()
     return
   }
   uni.navigateBack({
@@ -235,12 +294,27 @@ function navigateToPrivacyPolicy() {
           @getphonenumber="handleGetPhoneNumber"
         >
           <view class="btn-content">
-            <text class="btn-text"> 授权手机号 </text>
+            <text class="btn-text"> 微信授权手机号 </text>
           </view>
         </button>
 
+        <!-- 手填手机号：小程序未认证时微信授权不可用的过渡路径 -->
+        <view class="manual-phone">
+          <input
+            v-model="manualPhone"
+            class="phone-input"
+            type="number"
+            :maxlength="11"
+            placeholder="或手动输入手机号"
+            placeholder-class="phone-input-placeholder"
+          />
+          <view class="manual-btn" :class="{ disabled: loading }" @tap="submitManualPhone">
+            <text class="manual-btn-text">绑定手机号</text>
+          </view>
+        </view>
+
         <view class="skip-btn" @tap="skipPhoneNumber">
-          <text class="skip-text"> 暂不绑定，先去看看 </text>
+          <text class="skip-text"> {{ skipText }} </text>
         </view>
       </template>
     </view>
@@ -433,11 +507,60 @@ function navigateToPrivacyPolicy() {
   background: #c4737e;
   color: #ffffff;
   border: none;
-  margin-bottom: 40rpx;
+  margin-bottom: 32rpx;
 
   &::after {
     border: none;
   }
+}
+
+/* 手填手机号（未认证过渡路径）：输入框 + 绑定按钮，弱化于微信授权主按钮 */
+.manual-phone {
+  width: 100%;
+  margin-bottom: 40rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.phone-input {
+  width: 100%;
+  height: 88rpx;
+  box-sizing: border-box;
+  padding: 0 32rpx;
+  border-radius: 44rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(43, 34, 38, 0.12);
+  font-size: 30rpx;
+  color: #2b2226;
+}
+
+.phone-input-placeholder {
+  color: rgba(154, 143, 146, 0.6);
+}
+
+.manual-btn {
+  width: 100%;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 44rpx;
+  background: #ffffff;
+  border: 2rpx solid rgba(196, 115, 126, 0.45);
+
+  &.disabled {
+    opacity: 0.6;
+  }
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.manual-btn-text {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #8e4553;
 }
 
 /* 跳过按钮：显著可取消的次级入口（白底描边胶囊，与主登录按钮形成主次配对） */

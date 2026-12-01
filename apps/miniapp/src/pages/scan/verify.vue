@@ -8,6 +8,7 @@ import type { ClaimOutcome, VerifyResult } from '@/api/itemcode'
  */
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
+import { authApi } from '@/api/auth'
 import { CLAIM_FAIL_TEXT, itemcodeApi } from '@/api/itemcode'
 import AppNavBar from '@/components/AppNavBar.vue'
 
@@ -31,6 +32,8 @@ const displayPoints = computed(() => result.value?.mallBuyPoints ?? result.value
 
 type ClaimPhase = 'idle' | 'claiming' | 'posted' | 'pending' | 'failed'
 const claimPhase = ref<ClaimPhase>('idle')
+/** 门槛检查进行中（refreshProfile 异步期间防双击重复进入登录/领取流程） */
+const gateBusy = ref(false)
 const claimedPoints = ref(0)
 const claimFailReason = ref('')
 const claimRequestId = ref('')
@@ -41,6 +44,22 @@ const isLoggedIn = () => !!uni.getStorageSync('token')
 function hasPhone() {
   const stored = uni.getStorageSync('userInfo') as { phone?: string } | string
   return !!(stored && typeof stored === 'object' && stored.phone)
+}
+
+/** 本页带码路径：登录页 redirect 参数用（栈空时 reLaunch 兜底重定向目标） */
+function verifyUrl() {
+  return `/pages/scan/verify?code=${encodeURIComponent(code.value)}`
+}
+
+/** 已登录时静默刷新用户资料：phone 以后端为准（storage 可能陈旧，如他端已绑手机号） */
+async function refreshProfile() {
+  if (!isLoggedIn()) return
+  try {
+    const res = await authApi.getProfile(true)
+    uni.setStorageSync('userInfo', res.data)
+  } catch {
+    // 静默失败，保留 storage 现值
+  }
 }
 
 async function loadVerify(codeSegment: string) {
@@ -62,7 +81,25 @@ async function loadVerify(codeSegment: string) {
     loadError.value = error?.message || '验真失败，请稍后重试'
   } finally {
     loading.value = false
+    // 验真结果到达晚于 onShow（reLaunch 冷启动路径）：此时补一次 resume 检查
+    void tryResumeClaim()
   }
+}
+
+/**
+ * 恢复领取（登录/绑手机回来后）：phone 以后端为准刷新，绑定成功才自动领取，
+ * 未绑则保留标志，绑定完成回到本页时再次触发。
+ * onShow 与 loadVerify 完成后都会调用——reLaunch 冷启动路径 onLoad 先于
+ * 验真结果到达，仅靠 onShow 会漏掉 resume 检查。
+ */
+async function tryResumeClaim() {
+  if (claimPhase.value !== 'idle') return
+  const resume = uni.getStorageSync('scan_pending_resume')
+  if (!resume || !code.value || !isLoggedIn() || !result.value?.canClaim) return
+  await refreshProfile()
+  if (!hasPhone()) return
+  uni.removeStorageSync('scan_pending_resume')
+  void doClaim()
 }
 
 onShow(() => {
@@ -74,11 +111,7 @@ onShow(() => {
     return
   }
   // 登录/绑手机回来后恢复领取（onClaimTap 跳登录前置了 resume 标志）
-  const resume = uni.getStorageSync('scan_pending_resume')
-  if (resume && code.value && isLoggedIn() && hasPhone() && result.value?.canClaim) {
-    uni.removeStorageSync('scan_pending_resume')
-    void doClaim()
-  }
+  void tryResumeClaim()
 })
 
 onLoad((options) => {
@@ -94,18 +127,34 @@ onLoad((options) => {
   void loadVerify(code.value)
 })
 
-/** 领取门槛：未登录 → 登录（回来 onShow 恢复）；无手机号 → 登录页绑手机 */
-function onClaimTap() {
-  if (claimPhase.value === 'claiming' || claimPhase.value === 'pending') return
-  if (!isLoggedIn() || !hasPhone()) {
-    uni.setStorageSync('scan_pending_resume', '1')
-    uni.navigateTo({ url: '/pages/login' })
-    return
+/**
+ * 领取门槛（D14）：未登录 → 登录页（带 redirect，登录后回本页恢复领取）；
+ * 已登录无手机号 → 登录页直达绑定步骤（bindPhone=1），不再重复微信登录。
+ */
+async function onClaimTap() {
+  if (gateBusy.value || claimPhase.value === 'claiming' || claimPhase.value === 'pending') return
+  gateBusy.value = true
+  try {
+    await refreshProfile()
+    const target = `/pages/login?redirect=${encodeURIComponent(verifyUrl())}`
+    if (!isLoggedIn()) {
+      uni.setStorageSync('scan_pending_resume', '1')
+      uni.navigateTo({ url: target })
+      return
+    }
+    if (!hasPhone()) {
+      uni.setStorageSync('scan_pending_resume', '1')
+      uni.navigateTo({ url: `${target}&bindPhone=1` })
+      return
+    }
+    void doClaim()
+  } finally {
+    gateBusy.value = false
   }
-  void doClaim()
 }
 
 async function doClaim() {
+  if (claimPhase.value === 'claiming' || claimPhase.value === 'pending') return
   claimPhase.value = 'claiming'
   claimFailReason.value = ''
   try {

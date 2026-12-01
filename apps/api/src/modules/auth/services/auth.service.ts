@@ -442,6 +442,16 @@ export class AuthService {
   }
 
   /**
+   * 手填手机号绑定（小程序未完成企业认证、微信 getPhoneNumber 不可用时的过渡路径）：
+   * 只写 User.phone，**不触发 OneID 手机号归并**——自报号不可信，不得进 OneID
+   * 可信匹配通道（与 updateUserProfile 剥离自报 phone 的劫持面同理）。
+   * 小程序完成认证后，getPhoneNumber 实名验证覆盖此值并触发归并。
+   */
+  async bindManualPhone(userId: string, phone: string) {
+    await this.prisma.user.update({ where: { id: userId }, data: { phone } });
+  }
+
+  /**
    * 🚪 用户登出
    */
   async logout(userId: string, refreshToken: string) {

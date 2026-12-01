@@ -1,4 +1,13 @@
-import { Controller, Post, Body, Get, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+  BadRequestException,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { AuthService } from '../services/auth.service';
 import { Public, CurrentUser } from '../decorators/decorators';
@@ -86,6 +95,26 @@ export class AuthController {
     // 微信实名验证过的手机号：唯一可信写入路径，触达 OneID 手机号归并
     await this.authService.bindVerifiedPhone(user.id, phoneNumber);
     return { phoneNumber };
+  }
+
+  /**
+   * 手填手机号绑定（小程序未完成企业认证、getPhoneNumber 不可用时的过渡路径）。
+   * 写 User.phone 但不触发 OneID 手机号归并（自报号不可信，见 bindManualPhone）；
+   * 认证后经 getPhoneNumber 实名验证覆盖。
+   */
+  @Post('phone')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async bindManualPhone(@CurrentUser() user: any, @Body('phone') phone: unknown) {
+    const parsed = z
+      .string()
+      .regex(/^1[3-9]\d{9}$/, '手机号格式不正确')
+      .safeParse(phone);
+    if (!parsed.success) {
+      throw new BadRequestException('手机号格式不正确');
+    }
+    await this.authService.bindManualPhone(user.id, parsed.data);
+    return { phoneNumber: parsed.data };
   }
 
   @Post('logout')

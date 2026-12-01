@@ -56,11 +56,14 @@ export const authApi = {
   },
 
   /**
-   * 获取用户信息
+   * 获取用户信息；silent = 不弹全局 loading（扫码领取门槛检查用）
    */
-  getProfile: () => {
-    return http.get<UserInfo>(API_ENDPOINTS.profile)
-  },
+  getProfile: (silent = false) =>
+    http.get<UserInfo>(
+      API_ENDPOINTS.profile,
+      undefined,
+      silent ? { showLoading: false } : undefined,
+    ),
 
   /**
    * 微信登录
@@ -72,4 +75,11 @@ export const authApi = {
    */
   bindPhone: (code: string) =>
     http.post<{ phoneNumber: string }>(API_ENDPOINTS.bindPhone, { code }),
+
+  /**
+   * 手填手机号绑定（小程序未认证、微信授权不可用时的过渡路径）：
+   * 写入用户资料但不触发 OneID 归并；认证后经微信实名验证覆盖
+   */
+  bindManualPhone: (phone: string) =>
+    http.post<{ phoneNumber: string }>(API_ENDPOINTS.bindManualPhone, { phone }),
 }
