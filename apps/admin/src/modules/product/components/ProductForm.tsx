@@ -107,6 +107,12 @@ const fields: FieldDefinition[] = [
     tooltip: '0 或不填表示无试用期',
   },
   {
+    key: 'stock',
+    label: '售卖库存',
+    type: 'number',
+    tooltip: '留空 = 不限库存；0 = 售罄不可下单。下单预扣，超时关单/退款自动回补',
+  },
+  {
     key: 'coverImage',
     label: '封面图',
     type: 'upload',

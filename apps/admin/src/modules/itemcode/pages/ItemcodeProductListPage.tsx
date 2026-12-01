@@ -7,6 +7,14 @@ import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { ActiveTag, DictDescriptions, fmtDateTime } from '../components/dictView';
 
+interface MallProductBrief {
+  id: string;
+  status: string;
+  stock: number | null;
+  priceFen: number;
+  deletedAt: string | null;
+}
+
 interface ProductRecord {
   id: string;
   externalId: number;
@@ -24,10 +32,19 @@ interface ProductRecord {
   isActive: boolean;
   categoryId: string | null;
   category?: { name: string } | null;
+  mallProduct?: MallProductBrief | null;
   sourceUpdatedAt: string | null;
   createdAt: string;
   updatedAt: string;
   [key: string]: unknown;
+}
+
+/** 商城引入状态标签（草稿=待补全上架，ARCHIVED=已下架，软删视同未引入） */
+function MallStatusTag({ mall }: { mall: MallProductBrief | null | undefined }) {
+  if (!mall || mall.deletedAt) return <Tag color="default">未引入</Tag>;
+  if (mall.status === 'ACTIVE') return <Tag color="success">上架中</Tag>;
+  if (mall.status === 'ARCHIVED') return <Tag color="warning">已下架</Tag>;
+  return <Tag color="processing">草稿</Tag>;
 }
 
 /** 一物一码产品字典（中台同步缓存；售价随源端同步，类别为本方归类字段）
@@ -41,6 +58,21 @@ export const ItemcodeProductListPage = () => {
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [categoryOptions, setCategoryOptions] = useState<{ id: string; name: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [importingId, setImportingId] = useState<string | null>(null);
+
+  /** 引入商城：生成商城商品草稿（DRAFT），运营在「产品管理」补图配库存后手动上架 */
+  const importToMall = async (record: ProductRecord) => {
+    setImportingId(record.id);
+    try {
+      await trpcClient.itemcode.importToMall.mutate({ id: record.id });
+      message.success('已生成商城商品草稿，请在「产品管理」补全图片/库存后上架');
+      invalidate({ resource: 'itemcode', invalidates: ['list'] });
+    } catch (e) {
+      message.error(`引入失败：${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setImportingId(null);
+    }
+  };
 
   const openCategoryModal = async (record: ProductRecord) => {
     setCategoryTarget(record);
@@ -126,6 +158,12 @@ export const ItemcodeProductListPage = () => {
       render: (v: boolean) => (v ? <Tag color="processing">电商</Tag> : '-'),
     },
     {
+      title: '商城状态',
+      key: 'mallStatus',
+      width: 90,
+      render: (_, record) => <MallStatusTag mall={record.mallProduct} />,
+    },
+    {
       title: '状态',
       dataIndex: 'isActive',
       key: 'isActive',
@@ -158,6 +196,16 @@ export const ItemcodeProductListPage = () => {
             <Button type="link" size="small" onClick={() => openCategoryModal(record)}>
               归类
             </Button>
+            {!record.mallProduct || record.mallProduct.deletedAt ? (
+              <Button
+                type="link"
+                size="small"
+                loading={importingId === record.id}
+                onClick={() => importToMall(record)}
+              >
+                引入商城
+              </Button>
+            ) : null}
             <Button type="link" size="small" onClick={() => setDetail(record)}>
               详情
             </Button>
@@ -209,6 +257,17 @@ export const ItemcodeProductListPage = () => {
               {
                 label: '状态',
                 value: <ActiveTag active={detail.isActive} />,
+              },
+              {
+                label: '商城状态',
+                value: (
+                  <span>
+                    <MallStatusTag mall={detail.mallProduct} />
+                    {detail.mallProduct && !detail.mallProduct.deletedAt
+                      ? `售价 ${(detail.mallProduct.priceFen / 100).toFixed(2)} 元`
+                      : ''}
+                  </span>
+                ),
               },
               { label: '主图', value: detail.mainImage },
               { label: '源端更新时间', value: fmtDateTime(detail.sourceUpdatedAt) },

@@ -36,6 +36,12 @@ function makePrisma() {
       findUnique: vi.fn(async () => null),
       updateMany: vi.fn(async () => ({ count: 0 })),
     },
+    product: {
+      findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+      update: vi.fn(async () => ({})),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+    },
   } as unknown as any;
 }
 
@@ -142,6 +148,116 @@ describe('itemcode-dict-sync 增量同步', () => {
     expect(call.update.catNumber).toBe('LLF-2026-001');
     expect(call.update.isEcommerce).toBe(true);
     expect(call.update.salePoint).toBe(20);
+    expect(call.update.price).toBe(299);
+  });
+
+  it('products 同步联动已引入商城的商品：名称/售价跟随源端，已有封面不覆盖', async () => {
+    prisma.product.findFirst.mockResolvedValue({
+      id: 'mall-1',
+      status: 'ACTIVE',
+      name: '旧名称',
+      coverImage: 'https://cdn.example.com/old.jpg',
+      priceFen: 10000,
+    });
+    const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await svc.syncIncremental('products');
+
+    // 名称+售价跟随（源端 299 元 → 29900 分）+ 源端启用不降状态；封面已有 → 不写
+    expect(prisma.product.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { itemcodeExternalId: 501, deletedAt: null } }),
+    );
+    expect(prisma.product.update).toHaveBeenCalledTimes(1);
+    expect(prisma.product.update).toHaveBeenCalledWith({
+      where: { id: 'mall-1' },
+      data: { name: '罗丽芬焕颜精华液 30ml', priceFen: 29900 },
+    });
+  });
+
+  it('products 联动：名称/售价/状态均无变化时不产生写入', async () => {
+    prisma.product.findFirst.mockResolvedValue({
+      id: 'mall-same',
+      status: 'ACTIVE',
+      name: '罗丽芬焕颜精华液 30ml',
+      coverImage: 'https://cdn.example.com/p501.jpg',
+      priceFen: 29900,
+    });
+    const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
+    await new ItemcodeDictSyncService(prisma, client).syncIncremental('products');
+
+    expect(prisma.product.update).not.toHaveBeenCalled();
+  });
+
+  it('products 联动：商城尚无封面时补源图；未引入的字典行不触碰商城', async () => {
+    // 封面为空 + 名称/售价一致 → 只补封面一次
+    prisma.product.findFirst.mockResolvedValueOnce({
+      id: 'mall-2',
+      status: 'DRAFT',
+      name: '罗丽芬焕颜精华液 30ml',
+      coverImage: null,
+      priceFen: 29900,
+    });
+    let client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
+    await new ItemcodeDictSyncService(prisma, client).syncIncremental('products');
+    expect(prisma.product.update).toHaveBeenCalledTimes(1);
+    expect(prisma.product.update).toHaveBeenCalledWith({
+      where: { id: 'mall-2' },
+      data: { coverImage: 'https://cdn.example.com/p501.jpg' },
+    });
+
+    // 未引入（findFirst → null）→ 不触发任何商城写入
+    prisma.product.update.mockClear();
+    client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
+    await new ItemcodeDictSyncService(prisma, client).syncIncremental('products');
+    expect(prisma.product.update).not.toHaveBeenCalled();
+  });
+
+  it('products 联动：源端停用 → 上架中的商城商品自动下架（DRAFT/已下架不动）', async () => {
+    const deactivated = {
+      ...EXAMPLE_PRODUCTS_PAGE.items[0],
+      status: '0',
+      name: '罗丽芬焕颜精华液 30ml',
+    };
+    prisma.product.findFirst
+      .mockResolvedValueOnce({
+        id: 'mall-live',
+        status: 'ACTIVE',
+        name: deactivated.name,
+        coverImage: 'x',
+        priceFen: 29900,
+      })
+      .mockResolvedValueOnce({
+        id: 'mall-draft',
+        status: 'DRAFT',
+        name: deactivated.name,
+        coverImage: 'x',
+        priceFen: 29900,
+      })
+      .mockResolvedValueOnce({
+        id: 'mall-archived',
+        status: 'ARCHIVED',
+        name: deactivated.name,
+        coverImage: 'x',
+        priceFen: 29900,
+      });
+    const client = makeClient([
+      {
+        items: [
+          deactivated,
+          { ...deactivated, externalId: 502 },
+          { ...deactivated, externalId: 503 },
+        ],
+        hasMore: false,
+      },
+    ]);
+    await new ItemcodeDictSyncService(prisma, client).syncIncremental('products');
+
+    // 仅 ACTIVE 草稿行触发自动下架；DRAFT 不在售、ARCHIVED 已下架，均不动
+    expect(prisma.product.update).toHaveBeenCalledTimes(1);
+    expect(prisma.product.update).toHaveBeenCalledWith({
+      where: { id: 'mall-live' },
+      data: { status: 'ARCHIVED' },
+    });
   });
 
   it('客户端失败 → 游标记 ERROR + lastError，异常上抛', async () => {
@@ -204,6 +320,30 @@ describe('itemcode-dict-sync 全量校对', () => {
       where: { externalId: { not: null, notIn: [12, 88] } },
       data: { deletedAt: expect.any(Date) },
     });
+  });
+
+  it('products 全量校对：源端已删行除字典置失效外，关联上架中商城商品自动下架', async () => {
+    const prisma = makePrisma();
+    const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
+    prisma.itemcodeProduct.updateMany.mockResolvedValue({ count: 2 });
+    prisma.product.updateMany.mockResolvedValue({ count: 1 });
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    const outcome = await svc.syncFullCheck('products');
+
+    expect(prisma.itemcodeProduct.updateMany).toHaveBeenCalledWith({
+      where: { externalId: { notIn: [501] }, isActive: true },
+      data: { isActive: false },
+    });
+    // 弱关联同步行过滤（not: null）+ 只动上架中的未删商品
+    expect(prisma.product.updateMany).toHaveBeenCalledWith({
+      where: {
+        itemcodeExternalId: { not: null, notIn: [501] },
+        deletedAt: null,
+        status: 'ACTIVE',
+      },
+      data: { status: 'ARCHIVED' },
+    });
+    expect(outcome.deactivated).toBe(3); // 字典 2 + 商城 1
   });
 });
 

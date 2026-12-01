@@ -270,8 +270,40 @@ export class ItemcodeDictSyncService {
         create: { externalId: p.externalId, ...data },
         update: data,
       });
+      await this.linkMallProduct(p);
     }
     return items.length;
+  }
+
+  /**
+   * 已引入商城的商品随源端联动（弱关联 itemcodeExternalId）：
+   * 名称与售价跟随源端（源端是真理源；订单建单有价格快照，改价不影响已建订单）；
+   * 封面只在商城尚无图时补源图（运营上图后不被覆盖）；库存/描述等人工配置不跟随；
+   * 源端停用 → 上架中的商品自动下架（恢复不自动上架，人工操作）。
+   */
+  private async linkMallProduct(p: ProductDict): Promise<void> {
+    const mall = await this.prisma.product.findFirst({
+      where: { itemcodeExternalId: p.externalId, deletedAt: null },
+      select: { id: true, status: true, name: true, coverImage: true, priceFen: true },
+    });
+    if (!mall) return;
+
+    const nextPriceFen = p.price != null ? Math.round(p.price * 100) : null;
+    const autoArchive = !sourceActive(p.status) && mall.status === 'ACTIVE';
+    const data = {
+      ...(mall.name !== p.name ? { name: p.name } : {}),
+      ...(nextPriceFen != null && mall.priceFen !== nextPriceFen ? { priceFen: nextPriceFen } : {}),
+      ...(autoArchive ? { status: 'ARCHIVED' as const } : {}),
+    };
+    if (Object.keys(data).length > 0) {
+      await this.prisma.product.update({ where: { id: mall.id }, data });
+    }
+    if (!mall.coverImage && p.mainImage) {
+      await this.prisma.product.update({
+        where: { id: mall.id },
+        data: { coverImage: p.mainImage },
+      });
+    }
   }
 
   /** 全量校对收尾：源端已不存在的本地生效行置失效（不物理删，铁律 4） */
@@ -304,13 +336,24 @@ export class ItemcodeDictSyncService {
             data: { isActive: false },
           })
         ).count;
-      case 'products':
-        return (
-          await this.prisma.itemcodeProduct.updateMany({
+      case 'products': {
+        // 源端已删的行：字典置失效之外，关联的上架中商城商品一并自动下架（恢复走人工）
+        const mallExtFilter = {
+          not: null,
+          ...(seenExternalIds.length > 0 ? { notIn: seenExternalIds } : {}),
+        };
+        const [d, m] = await Promise.all([
+          this.prisma.itemcodeProduct.updateMany({
             where: { ...guard, isActive: true },
             data: { isActive: false },
-          })
-        ).count;
+          }),
+          this.prisma.product.updateMany({
+            where: { itemcodeExternalId: mallExtFilter, deletedAt: null, status: 'ACTIVE' },
+            data: { status: 'ARCHIVED' },
+          }),
+        ]);
+        return d.count + m.count;
+      }
     }
   }
 

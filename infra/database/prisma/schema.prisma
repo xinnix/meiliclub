@@ -990,6 +990,8 @@ model Product {
   features         Json          @default("[]")
   trialDays        Int?          @map("trial_days")
   status           ProductStatus @default(DRAFT)
+  stock            Int? // 售卖库存；null = 不限（基线商品无库存概念），0 = 售罄。下单预扣，关单/退款回补
+  itemcodeExternalId Int?        @unique @map("itemcode_external_id") // 一物一码 product_product.id（「引入商城」来源，幂等键；随源端同步刷新名称/主图，源端停用自动下架。可空唯一：基线商品 null 不受限）
   sort             Int           @default(0)
   createdById      String?       @map("created_by_id")
   updatedById      String?       @map("updated_by_id")

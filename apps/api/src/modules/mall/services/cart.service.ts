@@ -53,9 +53,10 @@ export class CartService {
 
     const product = await this.prisma.product.findFirst({
       where: { id: data.productId, status: 'ACTIVE', deletedAt: null },
-      select: { id: true },
+      select: { id: true, stock: true },
     });
     if (!product) throw new BadRequestException('商品不存在或已下架');
+    if (product.stock === 0) throw new BadRequestException('商品已售罄');
 
     const existing = await this.prisma.cartItem.findUnique({
       where: { userId_productId: { userId, productId: data.productId } },

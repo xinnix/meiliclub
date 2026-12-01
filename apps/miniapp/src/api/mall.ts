@@ -16,6 +16,7 @@ export interface MallProduct {
   priceFen: number
   originalPriceFen?: number
   features?: unknown
+  stock?: number | null // 售卖库存；null/缺省 = 不限，0 = 售罄
 }
 
 /** 首页「今日为你选」条目：商品 + 选品理由（reason=null 前端回落 shortDescription） */

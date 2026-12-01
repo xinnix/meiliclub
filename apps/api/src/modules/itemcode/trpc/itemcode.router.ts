@@ -135,8 +135,8 @@ export const itemcodeRouter = router({
         catNumber: z.string().optional(),
       }),
     )
-    .query(async ({ ctx, input }) =>
-      paged(
+    .query(async ({ ctx, input }) => {
+      const result = await paged(
         ctx.prisma,
         'itemcodeProduct',
         input,
@@ -146,8 +146,71 @@ export const itemcodeRouter = router({
         },
         { updatedAt: 'desc' },
         { category: { select: { name: true } } },
-      ),
-    ),
+      );
+      // 弱关联（Product.itemcodeExternalId 无 Prisma relation）按页回查商城状态
+      const externalIds = result.items.map((i: { externalId: number }) => i.externalId);
+      const mallProducts = externalIds.length
+        ? await ctx.prisma.product.findMany({
+            where: { itemcodeExternalId: { in: externalIds } },
+            select: {
+              id: true,
+              itemcodeExternalId: true,
+              status: true,
+              stock: true,
+              priceFen: true,
+              deletedAt: true,
+            },
+          })
+        : [];
+      const byExternalId = new Map(
+        mallProducts.map((m: (typeof mallProducts)[number]) => [m.itemcodeExternalId, m]),
+      );
+      return {
+        ...result,
+        items: result.items.map((i: { externalId: number }) => ({
+          ...i,
+          mallProduct: byExternalId.get(i.externalId) ?? null,
+        })),
+      };
+    }),
+
+  /**
+   * 引入商城：从产品字典生成商城商品草稿（DRAFT，不可直接售卖）。
+   * 带出源端售价（price 元 → priceFen 分）、名称、主图（外链原样放行）、品牌作分类；
+   * 库存/图片留空，由运营在「产品管理」补全后手动上架。
+   * 幂等：按 itemcodeExternalId upsert——重复引入刷新名称/主图/价格，不动上架状态与库存。
+   */
+  importToMall: permissionProcedure('itemcode', 'update')
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const dict = await ctx.prisma.itemcodeProduct.findUnique({ where: { id: input.id } });
+      if (!dict) throw new Error('产品字典记录不存在');
+      if (!dict.isActive) throw new Error('源端产品已停用，无法引入');
+      if (dict.price == null) throw new Error('源端无售价，请确认源端数据后重试');
+
+      const priceFen = Math.round(dict.price.toNumber() * 100);
+      const data = {
+        name: dict.name,
+        coverImage: dict.mainImage,
+        priceFen,
+        category: dict.brandName ?? undefined,
+      };
+
+      const product = await ctx.prisma.product.upsert({
+        where: { itemcodeExternalId: dict.externalId },
+        create: {
+          ...data,
+          slug: `itemcode-${dict.externalId}`,
+          status: 'DRAFT',
+          stock: null,
+          billingCycle: 'ONE_TIME',
+        },
+        // 幂等重引入：只刷受管字段，status/stock 等人工配置保持
+        update: { ...data, deletedAt: null },
+        select: { id: true, status: true },
+      });
+      return product;
+    }),
 
   /** 产品归类/取消归类（商城自建字段，字典同步不覆盖；积分按 售价 × 类别倍率 或默认倍率） */
   setProductCategory: permissionProcedure('itemcode', 'update')
