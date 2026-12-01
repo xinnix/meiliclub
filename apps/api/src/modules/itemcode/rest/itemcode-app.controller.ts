@@ -1,9 +1,19 @@
-import { BadRequestException, Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  UseFilters,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser, Public } from '../../auth/decorators/decorators';
 import { ItemcodeClaimService } from '../services/itemcode-claim.service';
+import { ItemcodeHttpExceptionFilter } from './itemcode-error.filter';
 
 /** zod 校验失败 → 400（points.controller 同款） */
 function parseOrBadRequest<T>(schema: z.ZodType<T>, data: unknown): T {
@@ -37,6 +47,7 @@ const VerifyBodySchema = CodeBodySchema.extend({
  * 中台侧调用与配置错误以结构化错误透出（ItemcodeError 子类 message 已可读）。
  */
 @Controller('itemcode/code')
+@UseFilters(ItemcodeHttpExceptionFilter)
 export class ItemcodeAppController {
   constructor(private readonly claim: ItemcodeClaimService) {}
 
