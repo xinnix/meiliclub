@@ -26,6 +26,8 @@ export interface VerifyResult {
   canClaim: boolean
   claimBlockReason: string | null
   buyPoint: number
+  /** 商城计算的领取积分（售价 × 类别/默认倍率）；null = 无法计算，回退展示 buyPoint */
+  mallBuyPoints: number | null
   currentDealerName: string | null
   batchNo: string | null
   inspectionReports: string[]
@@ -50,9 +52,20 @@ export const CLAIM_FAIL_TEXT: Record<string, string> = {
 }
 
 /**
+ * 从码链接原文解出密文段（/verify/ 之后的末段，陷阱清单 #10）。
+ * 应用内 uni.scanCode 扫到的就是链接原文；非码链接返回 null。
+ */
+export function parseCodeFromUrl(url: string): CodeSegment | null {
+  const marker = '/verify/'
+  const idx = url.indexOf(marker)
+  if (idx < 0) return null
+  const segment = url.slice(idx + marker.length).trim()
+  return segment.length > 0 ? segment : null
+}
+
+/**
  * 从扫码启动参数解出码段。
- * 微信「扫普通链接二维码」给的是 URLEncode 后的完整链接（options.q），
- * 码段 = 链接路径 /verify/ 之后的密文段（陷阱清单 #10）。
+ * 微信「扫普通链接二维码」给的是 URLEncode 后的完整链接（options.q）。
  * 返回 null 表示参数里没有可识别的码链接。
  */
 export function parseCodeFromLaunchOptions(
@@ -60,12 +73,7 @@ export function parseCodeFromLaunchOptions(
 ): CodeSegment | null {
   if (!options?.q) return null
   try {
-    const url = decodeURIComponent(options.q)
-    const marker = '/verify/'
-    const idx = url.indexOf(marker)
-    if (idx < 0) return null
-    const segment = url.slice(idx + marker.length)
-    return segment.length > 0 ? segment : null
+    return parseCodeFromUrl(decodeURIComponent(options.q))
   } catch {
     return null
   }

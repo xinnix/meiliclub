@@ -60,13 +60,13 @@ export class ItemcodeAppController {
     return this.claim.routeCode(code);
   }
 
-  /** 验真（中台写验真流水并触发窜货预警——限频更紧） */
+  /** 验真（中台写验真流水并触发窜货预警——限频更紧；附加商城积分数额） */
   @Public()
   @Post('verify')
   @Throttle({ default: { limit: 6, ttl: 60_000 } })
   verify(@Body() body: unknown) {
     const { code, latitude, longitude } = parseOrBadRequest(VerifyBodySchema, body);
-    return this.claim.verifyCode(code, { latitude, longitude });
+    return this.claim.verifyForApp(code, { latitude, longitude });
   }
 
   /** 领取（登录 + 已授权手机号；未绑手机号由服务抛 400 引导） */

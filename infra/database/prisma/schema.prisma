@@ -45,6 +45,8 @@ model Admin {
   employeeCreatedBy             Employee[]             @relation("EmployeeCreatedBy")
   employeeUpdatedBy             Employee[]             @relation("EmployeeUpdatedBy")
   systemSettingUpdatedBy        SystemSetting[]        @relation("SystemSettingUpdatedBy")
+  itemcodeCategoryCreatedBy     ItemcodeCategory[]     @relation("ItemcodeCategoryCreatedBy")
+  itemcodeCategoryUpdatedBy     ItemcodeCategory[]     @relation("ItemcodeCategoryUpdatedBy")
   knowledgeNodeCreatedBy        KnowledgeNode[]        @relation("KnowledgeNodeCreatedBy")
   knowledgeNodeUpdatedBy        KnowledgeNode[]        @relation("KnowledgeNodeUpdatedBy")
   knowledgeDocCreatedBy         KnowledgeDoc[]         @relation("KnowledgeDocCreatedBy")
@@ -2306,17 +2308,44 @@ model ItemcodeProduct {
   brandId         Int?      @map("brand_id")
   brandName       String?   @map("brand_name")
   status          String? // 源端状态透传
+  price           Decimal?  @db.Decimal(12, 2) // 源端售价（元；2026-12-01 契约补字段，积分 = 售价 × 倍率）
   buyPoint        Int?      @map("buy_point") // 购买积分
   salePoint       Int?      @map("sale_point") // 美容师销售积分
   isEcommerce     Boolean   @default(false) @map("is_ecommerce") // 是否电商产品
   mainImage       String?   @map("main_image")
   isActive        Boolean   @default(true)
+  categoryId      String?   @map("category_id") // 商城自建产品类别（本方字段，同步不覆盖）
   sourceUpdatedAt DateTime? @map("source_updated_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
+  category ItemcodeCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
   @@index([catNumber])
+  @@index([categoryId])
   @@map("itemcode_products")
+}
+
+/// 产品类别（商城自建，非一物一码同步）：配积分倍率；同步产品归类后按 售价 × 倍率 算积分，
+/// 未归类产品走默认倍率（平台参数 ITEMCODE_DEFAULT_BUY/SALE_MULTIPLIER）
+model ItemcodeCategory {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  buyMultiplier  Decimal  @map("buy_multiplier") @db.Decimal(10, 4) // 购买积分倍率：顾客扫码领取积分 = 售价 × 此值
+  saleMultiplier Decimal  @map("sale_multiplier") @db.Decimal(10, 4) // 销售积分倍率：美容师销售积分 = 售价 × 此值
+  isActive       Boolean  @default(true)
+  remark         String?
+  createdById    String?  @map("created_by_id")
+  updatedById    String?  @map("updated_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("ItemcodeCategoryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("ItemcodeCategoryUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  products ItemcodeProduct[]
+
+  @@map("itemcode_categories")
 }
 
 /// 字典同步游标与状态（每类字典一行；游标持久化保证重启续传）
@@ -2366,7 +2395,9 @@ model ItemcodeClaimLedger {
   userId         String // 商城用户 id（即契约 memberRef）
   phone          String // 核销手机号（D14 领取门槛的钥匙）
   status         ItemcodeClaimStatus @default(PENDING)
-  points         Int? // 本次入账积分（核销成功后回填）
+  points         Int? // 本次入账积分（核销成功后回填；2026-12-01 起为商城按售价×倍率计算的数额）
+  sourcePoints   Int?                @map("source_points") // 中台返回的积分数额（对账用；入账以商城计算为准）
+  salePoints     Int?                @map("sale_points") // 商城计算的美容师销售积分（售价 × 销售倍率，M2 员工积分入账用）
   brandId        Int?                @map("brand_id") // 中台返回品牌（入账前与部署品牌比对）
   expertBonus    Json?               @map("expert_bonus") // 应发美容师销售积分凭证（ClaimResult.expertBonus，M2 员工积分入账用）
   attemptCount   Int                 @default(0) @map("attempt_count") // 补发任务处理次数

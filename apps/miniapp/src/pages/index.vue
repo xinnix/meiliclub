@@ -5,6 +5,7 @@ import type { ServiceSummary } from '@/api/serviceDesk'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import { articleApi } from '@/api/article'
+import { parseCodeFromUrl } from '@/api/itemcode'
 import { formatPrice, productApi } from '@/api/mall'
 import { pointsApi } from '@/api/points'
 import { serviceDeskApi } from '@/api/serviceDesk'
@@ -170,6 +171,23 @@ function goToMall() {
   uni.switchTab({ url: '/pages/mall/index' })
 }
 
+/** 应用内扫码入口：uni.scanCode 拿到码链接原文 → 交 /pages/scan 走品牌路由旅程（匿名可扫，登录门槛在领取一步） */
+function startScan() {
+  uni.scanCode({
+    success: (res) => {
+      const raw = res.result ?? ''
+      const code = parseCodeFromUrl(raw)
+      if (!code) {
+        uni.showToast({ title: '未识别到产品码', icon: 'none' })
+        return
+      }
+      uni.navigateTo({ url: `/pages/scan/index?q=${encodeURIComponent(raw)}` })
+    },
+    // 用户取消扫码不打扰
+    fail: () => {},
+  })
+}
+
 function goToPoints() {
   if (isLoggedIn.value) {
     uni.navigateTo({ url: '/pages/points/index' })
@@ -181,12 +199,15 @@ function goToPoints() {
 
 <template>
   <view class="page-root">
-    <!-- 顶栏 -->
+    <!-- 顶栏：logo + 扫码验真领积分入口 -->
     <view
-      class="top-bar-bg sticky top-0 z-50 flex items-center px-4 py-3"
+      class="top-bar-bg sticky top-0 z-50 flex items-center justify-between px-4 py-3"
       :style="{ paddingTop: `${statusBarHeight}px` }"
     >
       <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
+      <view class="scan-entry" @tap="startScan">
+        <view class="scan-icon" />
+      </view>
     </view>
 
     <!-- 会员卡：用户信息 + 等级成长 + 积分商城（专属顾问/在线咨询双格已集成进服务台卡） -->
@@ -556,6 +577,44 @@ function goToPoints() {
 .logo-image {
   width: 200rpx;
   height: 80rpx;
+}
+
+/* 扫码验真入口：取景框 + 扫描线（CSS 绘制，不引图标库） */
+.scan-entry {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  background: rgba(196, 115, 126, 0.08);
+  border: 2rpx solid rgba(196, 115, 126, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.scan-icon {
+  width: 28rpx;
+  height: 28rpx;
+  border: 4rpx solid #8e4553;
+  border-radius: 8rpx;
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 3rpx;
+    right: 3rpx;
+    top: 50%;
+    height: 4rpx;
+    transform: translateY(-50%);
+    border-radius: 2rpx;
+    background: #8e4553;
+  }
 }
 
 /* 区块标题 */

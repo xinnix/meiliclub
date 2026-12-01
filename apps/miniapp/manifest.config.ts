@@ -16,7 +16,7 @@ if (!wxAppId) {
 }
 
 export default defineManifestConfig({
-  'name': '如故 Remo',
+  'name': '美丽俱乐部',
   'appid': '',
   'description': '',
   'versionName': '1.0.0',

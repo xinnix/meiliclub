@@ -42,8 +42,19 @@ function createService(config: Record<string, string> = {}) {
   };
   const events: any = { emit: vi.fn() };
   const settings: any = { get: vi.fn((key: string) => config[key]) };
-  const service = new ItemcodeClaimService(prisma, client, points, events, settings);
-  return { service, prisma, client, points, events, settings };
+  // 默认无法计算（productId 缺失/未同步）→ 走中台数额回退路径，与既有断言语义一致
+  const itemcodePoints: any = {
+    computeByProductId: vi.fn(async () => null),
+  };
+  const service = new ItemcodeClaimService(
+    prisma,
+    client,
+    points,
+    events,
+    settings,
+    itemcodePoints,
+  );
+  return { service, prisma, client, points, events, settings, itemcodePoints };
 }
 
 /** 一条 PENDING 流水行的默认形状 */
@@ -68,6 +79,7 @@ const claimOk = {
   claimId: 'claim_0001',
   brandId: 1,
   points: 100,
+  productId: 501,
   soldAt: '2026-11-30 12:00:05',
   expertBonus: null,
 };

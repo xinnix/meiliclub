@@ -348,6 +348,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         icon: 'GiftOutlined',
         permission: 'itemcode:read',
       },
+      // 产品类别（商城自建）：配积分倍率，同步产品归类后按 售价 × 倍率 算扫码积分（2026-12-01 积分主权迁商城）
+      {
+        key: '/itemcode/categories',
+        label: '产品类别',
+        icon: 'TagsOutlined',
+        permission: 'itemcode:read',
+      },
     ],
   },
   {

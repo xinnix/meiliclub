@@ -257,6 +257,7 @@ export class ItemcodeDictSyncService {
         brandId: p.brandId,
         brandName: p.brandName,
         status: p.status,
+        price: p.price,
         buyPoint: p.buyPoint,
         salePoint: p.salePoint,
         isEcommerce: p.isEcommerce,
