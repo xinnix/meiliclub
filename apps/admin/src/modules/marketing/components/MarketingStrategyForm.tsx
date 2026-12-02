@@ -6,6 +6,7 @@ import type { FormProps } from '../../../shared/components/StandardListPage/type
 
 const actionOptions = [
   { value: 'GRANT_POINTS', label: '送积分（自动入账）' },
+  { value: 'GRANT_COUPON', label: '送兑换卡（自动入账）' },
   { value: 'SUGGEST_COUPON', label: '建议发兑换卡（销售确认）' },
 ];
 
@@ -61,7 +62,8 @@ function buildFields(isEdit: boolean): FieldDefinition[] {
       key: 'action',
       label: '动作',
       type: 'custom',
-      tooltip: '创建后不可改（送积分全自动化；发券只产建议由销售确认——无授权不触达红线）',
+      tooltip:
+        '创建后不可改（送积分/送兑换卡全自动入账到用户站内资产；建议发兑换卡只产建议由销售确认——触达红线）',
       render: () => (
         <Form.Item name="action" label="动作" rules={[{ required: true, message: '请选择动作' }]}>
           <Select options={actionOptions} disabled={isEdit} placeholder="选择动作" />
@@ -104,8 +106,9 @@ function buildFields(isEdit: boolean): FieldDefinition[] {
       resource: 'coupon.template',
       resourceFilter: { field: 'status', value: 'ACTIVE' },
       watchDependency: 'action',
-      showCondition: (value) => value === 'SUGGEST_COUPON',
-      tooltip: 'AI 建议销售发放的卡种（0 元核销绑定商品；模板需为启用态）',
+      showCondition: (value) => value === 'SUGGEST_COUPON' || value === 'GRANT_COUPON',
+      tooltip:
+        '送兑换卡：自动发放到用户小程序「我的兑换卡」，仅归属本人可兑换；建议发卡：AI 建议销售定向发放（0 元核销绑定商品；模板需为启用态）',
     },
     {
       key: 'isWelcomeDefault',

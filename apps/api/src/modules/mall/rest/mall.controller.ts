@@ -130,6 +130,12 @@ export class MallController {
     return this.couponService.getByToken(token);
   }
 
+  /** 我的兑换卡列表（营销发放归属 + 企微侧兑换绑定） */
+  @Get('coupons')
+  listMyCoupons(@CurrentUser('id') userId: string) {
+    return this.couponService.listForUser(userId);
+  }
+
   /** 确认兑换：建 0 元订单 */
   @Post('coupons/:token/redeem')
   redeemCoupon(

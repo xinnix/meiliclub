@@ -5,17 +5,19 @@ import { EVENT_CATALOG } from './event-catalog.js';
 // 营销策略引擎（F13）—— 时机=事件埋点、工具=积分/兑换卡、决策=RULE|AI
 //
 // 分级自动化红线（vision 红线框架内）：
-// - GRANT_POINTS 全自动静默入账（积分是站内资产，非客户触达）
+// - GRANT_POINTS / GRANT_COUPON 全自动静默入账（站内权益到账，非客户触达：
+//   积分入流水、兑换卡入「我的兑换卡」，用户进小程序即见，不外发任何消息）
 // - SUGGEST_COUPON 只产建议（MarketingRun SUGGESTED 行），销售在侧边栏一键确认，
-//   实际发券永远走 SidebarCouponService.issue + 企微客户端人工确认
+//   实际发券永远走 SidebarCouponService.issue + 企微客户端人工确认（触达红线不动）
 //
-// action/subjectType 判别联合：subjectType 绑定 action（积分属小程序 User、券属企微 Contact），
+// action/subjectType 判别联合：subjectType 绑定 action（GRANT_* 属小程序 User、
+// SUGGEST_COUPON 属企微 Contact），
 // 写入口拦截替代 DB 层校验（String 列 + zod 收敛，Event.type / StyleTrainingBatch.status 先例，
 // 策略形态高速迭代避免枚举 migration——显式偏离 database CLAUDE.md 枚举规范）。
 // ============================================
 
-/** 营销动作（白名单封闭集：无任何「自动发券/自动触达」动作值） */
-export const MarketingActionSchema = z.enum(['GRANT_POINTS', 'SUGGEST_COUPON']);
+/** 营销动作（白名单封闭集：唯一保留的人工环节是 SUGGEST_COUPON 销售确认） */
+export const MarketingActionSchema = z.enum(['GRANT_POINTS', 'GRANT_COUPON', 'SUGGEST_COUPON']);
 export type MarketingAction = z.infer<typeof MarketingActionSchema>;
 
 export const MarketingDecisionModeSchema = z.enum(['RULE', 'AI']);
@@ -47,6 +49,7 @@ export type MarketingRunStatus = z.infer<typeof MarketingRunStatusSchema>;
 /** 展示元数据（admin 列表/表单、侧边栏建议行共用；键宽松：DB JSON 可能含旧值） */
 export const MARKETING_ACTION_META: Record<string, { label: string }> = {
   GRANT_POINTS: { label: '送积分' },
+  GRANT_COUPON: { label: '送兑换卡' },
   SUGGEST_COUPON: { label: '建议发兑换卡' },
 };
 
@@ -121,6 +124,13 @@ export const CreateMarketingStrategySchema = z
       status: MarketingStrategyStatusSchema.optional(),
     }),
     z.object({
+      action: z.literal('GRANT_COUPON'),
+      ...strategyFields,
+      subjectType: z.literal('USER').optional(),
+      couponTemplateId: z.string().min(1, '必须选择兑换卡模板'),
+      status: MarketingStrategyStatusSchema.optional(),
+    }),
+    z.object({
       action: z.literal('SUGGEST_COUPON'),
       ...strategyFields,
       subjectType: z.literal('CONTACT').optional(),
@@ -134,18 +144,18 @@ export const CreateMarketingStrategySchema = z
     if (val.subjectType === undefined) {
       return {
         ...val,
-        subjectType: val.action === 'GRANT_POINTS' ? ('USER' as const) : ('CONTACT' as const),
+        subjectType: val.action === 'SUGGEST_COUPON' ? ('CONTACT' as const) : ('USER' as const),
       };
     }
     return val;
   })
   .superRefine((val, ctx) => {
-    const expected = val.action === 'GRANT_POINTS' ? 'USER' : 'CONTACT';
+    const expected = val.action === 'SUGGEST_COUPON' ? 'CONTACT' : 'USER';
     if (val.subjectType !== expected) {
       ctx.addIssue({
         code: 'custom',
         path: ['subjectType'],
-        message: `action=${val.action} 的发放对象必须是 ${expected}（积分属小程序用户、兑换卡属企微客户，不可交叉）`,
+        message: `action=${val.action} 的发放对象必须是 ${expected}（自动发放属小程序用户、建议发卡属企微客户，不可交叉）`,
       });
     }
     if (!EVENT_CATALOG[val.triggerEventType]) {

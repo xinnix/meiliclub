@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
 
@@ -39,6 +45,46 @@ export class CouponService {
     return coupon;
   }
 
+  /** 我的兑换卡：营销自动发放归属（user_id）+ 企微侧兑换绑定（claimed_user_id）并集 */
+  async listForUser(userId: string) {
+    const coupons = await this.prisma.coupon.findMany({
+      where: {
+        OR: [{ userId }, { claimedUserId: userId }],
+        // 券是审计记录不设软删；模板已删仍展示（历史资产），只挂商品名图
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: {
+        template: {
+          include: { product: { select: { name: true, coverImage: true } } },
+        },
+        order: { select: { orderNo: true, status: true } },
+      },
+    });
+    const now = Date.now();
+    return coupons.map((c) => {
+      // ISSUED 但已过期的顺手物化（对齐 getByToken）
+      const expired = c.status === 'ISSUED' && c.expireAt.getTime() < now;
+      if (expired) {
+        void this.prisma.coupon
+          .updateMany({ where: { id: c.id, status: 'ISSUED' }, data: { status: 'EXPIRED' } })
+          .catch(() => undefined);
+      }
+      return {
+        id: c.id,
+        token: c.token,
+        status: expired ? ('EXPIRED' as const) : c.status,
+        issuedVia: c.issuedVia,
+        expireAt: c.expireAt.toISOString(),
+        redeemedAt: c.redeemedAt?.toISOString() ?? null,
+        couponName: c.template.name,
+        productName: c.template.product?.name ?? null,
+        coverImage: c.template.product?.coverImage ?? null,
+        order: c.order ?? null,
+      };
+    });
+  }
+
   /** 确认兑换：建 0 元订单（PAID），同时绑定用户身份并反写 OneID */
   async redeem(token: string, userId: string, addressId: string) {
     const address = await this.prisma.address.findFirst({
@@ -51,6 +97,10 @@ export class CouponService {
       include: { template: { include: { product: true } } },
     });
     if (!coupon) throw new NotFoundException('兑换卡不存在');
+    // MARKETING 自动发放的券锁归属：仅归属本人可兑（SIDEBAR 发卡保持凭 token 兑换的宽松模型）
+    if (coupon.userId && coupon.userId !== userId) {
+      throw new ForbiddenException('该兑换卡不属于当前用户');
+    }
     if (coupon.template.deletedAt || coupon.template.product.status !== 'ACTIVE') {
       throw new BadRequestException('兑换卡对应的商品已下架，请联系客服');
     }
@@ -104,11 +154,13 @@ export class CouponService {
         },
       });
 
-      // ③ OneID 订单归并：仅空写（仿 mall.claimOrder）
-      await tx.contact.updateMany({
-        where: { id: coupon.contactId, userId: null },
-        data: { userId },
-      });
+      // ③ OneID 订单归并：仅空写（仿 mall.claimOrder；MARKETING 发放无 Contact 跳过）
+      if (coupon.contactId) {
+        await tx.contact.updateMany({
+          where: { id: coupon.contactId, userId: null },
+          data: { userId },
+        });
+      }
 
       this.logger.log(
         `兑换卡核销: token=${coupon.token.slice(0, 8)}... user=${userId} order=${orderNo}`,

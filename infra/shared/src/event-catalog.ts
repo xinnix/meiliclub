@@ -308,6 +308,14 @@ const defs: EventTypeDef[] = [
       '被推荐人首单完成（防刷校验通过后发出；事件主体=推荐人，推荐首单奖入口；dedupeKey=referral-first-order:<referralId> 幂等）',
     payloadSchema: ReferralFirstOrderCompletedPayload,
   },
+  {
+    type: 'referral.friend_first_order_completed',
+    category: 'referral',
+    source: 'miniapp',
+    description:
+      '被推荐人首单完成·被推荐人视角（与 referral.first_order_completed 同一防刷结论的双投递；事件主体=被推荐人，新人奖励按首单发放的入口；dedupeKey=referral-friend-first-order:<referralId> 幂等）',
+    payloadSchema: ReferralFirstOrderCompletedPayload,
+  },
 ];
 
 export const EVENT_CATALOG: Record<string, EventTypeDef> = Object.fromEntries(
