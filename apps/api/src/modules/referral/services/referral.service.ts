@@ -158,20 +158,44 @@ export class ReferralService {
     const referralCode = await this.getOrCreateCode(userId);
 
     // 奖励力度完全跟随策略配置（未配置 → null，前端显示通用文案）
+    // 积分与兑换卡并存：同事件的 GRANT_POINTS / GRANT_COUPON 策略都聚合展示
     const strategies = await this.prisma.marketingStrategy.findMany({
       where: {
-        triggerEventType: { in: ['referral.friend_bound', 'referral.first_order_completed'] },
-        action: 'GRANT_POINTS',
+        triggerEventType: {
+          in: [
+            'referral.friend_bound',
+            'referral.first_order_completed',
+            'referral.friend_first_order_completed',
+          ],
+        },
+        action: { in: ['GRANT_POINTS', 'GRANT_COUPON'] },
         status: 'ENABLED',
         deletedAt: null,
       },
-      select: { triggerEventType: true, grantPointsAmount: true, frequencyCap: true },
+      select: {
+        triggerEventType: true,
+        action: true,
+        grantPointsAmount: true,
+        frequencyCap: true,
+        couponTemplate: { select: { name: true } },
+      },
       orderBy: { createdAt: 'asc' },
     });
     const friendBound = strategies.find((s) => s.triggerEventType === 'referral.friend_bound');
-    const firstOrder = strategies.find(
+    // 被推荐人视角的首单奖励事件（B 新人奖励按首单发放的入口）
+    const friendFirstOrder = strategies.find(
+      (s) => s.triggerEventType === 'referral.friend_first_order_completed',
+    );
+    // 同一事件可同时挂积分与券策略，按 action 分别取（createdAt asc 的第一条不一定是券）
+    const firstOrderStrategies = strategies.filter(
       (s) => s.triggerEventType === 'referral.first_order_completed',
     );
+    const pointsOf = (s?: (typeof strategies)[number]) =>
+      s?.action === 'GRANT_POINTS' ? (s.grantPointsAmount ?? null) : null;
+    const couponNameOf = (s?: (typeof strategies)[number]) =>
+      s?.action === 'GRANT_COUPON' ? (s.couponTemplate?.name ?? null) : null;
+    const firstOrderPoints = firstOrderStrategies.find((s) => s.action === 'GRANT_POINTS');
+    const firstOrderCoupon = firstOrderStrategies.find((s) => s.action === 'GRANT_COUPON');
 
     const [total, completed, latest] = await Promise.all([
       this.prisma.referralRelation.count({
@@ -189,11 +213,17 @@ export class ReferralService {
 
     return {
       referralCode,
-      rewardForReferee: friendBound?.grantPointsAmount ?? null,
-      rewardForReferrer: firstOrder?.grantPointsAmount ?? null,
+      rewardForReferee: pointsOf(friendBound),
+      rewardForReferrer: pointsOf(firstOrderPoints),
+      // 兑换卡奖励名（null = 未配置券策略；好友的新人券按首单完成发放）
+      couponRewardForReferee: couponNameOf(friendBound) ?? couponNameOf(friendFirstOrder) ?? null,
+      couponRewardForReferrer: couponNameOf(firstOrderCoupon) ?? null,
       monthlyCap:
-        firstOrder && firstOrder.frequencyCap && typeof firstOrder.frequencyCap === 'object'
-          ? (((firstOrder.frequencyCap as Record<string, unknown>).perUserCount as number) ?? null)
+        firstOrderPoints &&
+        firstOrderPoints.frequencyCap &&
+        typeof firstOrderPoints.frequencyCap === 'object'
+          ? (((firstOrderPoints.frequencyCap as Record<string, unknown>).perUserCount as number) ??
+            null)
           : null,
       stats: { total, completed },
       latestCompleted: latest
@@ -299,12 +329,27 @@ export class ReferralService {
       return;
     }
 
-    // 奖励事件主体=推荐人 A（引擎按 event.userId 把积分发给 A）
+    // 奖励事件主体=推荐人 A（引擎按 event.userId 把奖励发给 A）
     void this.eventService.emit({
       type: 'referral.first_order_completed',
       source: 'miniapp',
       userId: relation.referrerId,
       dedupeKey: `referral-first-order:${relation.id}`,
+      payload: {
+        referralId: relation.id,
+        referrerId: relation.referrerId,
+        refereeId: order.userId,
+        orderId: order.id,
+        orderNo: order.orderNo,
+        amountFen: order.totalAmountFen,
+      },
+    });
+    // 双投递：同一防刷结论的被推荐人视角（主体=B），承载按首单发放的新人奖励（如兑换卡）
+    void this.eventService.emit({
+      type: 'referral.friend_first_order_completed',
+      source: 'miniapp',
+      userId: order.userId,
+      dedupeKey: `referral-friend-first-order:${relation.id}`,
       payload: {
         referralId: relation.id,
         referrerId: relation.referrerId,

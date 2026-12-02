@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { randomBytes } from 'crypto';
 import { Prisma } from '@meiliclub/database';
 import type { Event, MarketingStrategy } from '@meiliclub/database';
 import { MarketingFrequencyCapSchema } from '@meiliclub/shared';
@@ -10,11 +11,14 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { MarketingStrategyService } from './marketing-strategy.service';
 import { MarketingDecisionService, type DecisionOutcome } from './marketing-decision.service';
 
+const COUPON_TOKEN_RETRY_LIMIT = 3;
+
 /**
  * 营销引擎（F13）：统一事件流监听 → 策略匹配 → 频控 → 决策 → 分级执行。
  *
- * 分级自动化红线：GRANT_POINTS 全自动静默入账（站内资产，非客户触达）；
- * SUGGEST_COUPON 只落 SUGGESTED 建议行，实际发券永远在 sidebar REST（销售确认），
+ * 分级自动化红线：GRANT_POINTS / GRANT_COUPON 全自动静默入账（站内权益到账，非客户触达：
+ * 积分入流水、兑换卡入「我的兑换卡」，不外发任何消息）；
+ * SUGGEST_COUPON 只落 SUGGESTED 建议行，实际发券永远在 sidebar REST（销售确认，触达红线），
  * 本模块不 import 任何消息发送通道（依赖图红线，对齐 agent-trigger）。
  *
  * 可靠性：EventEmitter2 是进程内通知，重启窗口丢事件由补扫（event-replay）兜底；
@@ -133,6 +137,8 @@ export class MarketingEngineService {
     }
     if (strategy.action === 'GRANT_POINTS') {
       await this.executeGrantPoints(strategy, runId, subjectId, outcome);
+    } else if (strategy.action === 'GRANT_COUPON') {
+      await this.executeGrantCoupon(strategy, runId, subjectId, outcome);
     } else {
       await this.executeSuggestCoupon(strategy, runId, subjectId, outcome);
     }
@@ -165,6 +171,76 @@ export class MarketingEngineService {
     });
     this.logger.log(
       `营销发放：策略「${strategy.name}」用户=${subjectId} +${strategy.grantPointsAmount} 分（run=${runId}）`,
+    );
+  }
+
+  /** GRANT_COUPON：校验模板可用/上限 → 直接发兑换卡到小程序用户（站内权益入账，fail-closed 上限不足 SKIPPED） */
+  private async executeGrantCoupon(
+    strategy: MarketingStrategy,
+    runId: string,
+    subjectId: string,
+    outcome: DecisionOutcome,
+  ): Promise<void> {
+    const template = await this.prisma.couponTemplate.findFirst({
+      where: { id: strategy.couponTemplateId ?? '', status: 'ACTIVE', deletedAt: null },
+      select: { id: true, name: true, validDays: true, totalCount: true },
+    });
+    const skip = (reason: string) =>
+      this.prisma.marketingRun.update({
+        where: { id: runId },
+        data: {
+          status: 'SKIPPED',
+          decision: { ...outcome.output, shouldGrant: false, skipReason: reason },
+        },
+      });
+    if (!template) {
+      await skip('兑换卡模板不存在、已下架或未启用');
+      return;
+    }
+    if (template.totalCount != null) {
+      const issued = await this.prisma.coupon.count({ where: { templateId: template.id } });
+      if (issued >= template.totalCount) {
+        await skip('兑换卡模板发放上限已用尽');
+        return;
+      }
+    }
+
+    // token 唯一冲突重新生成重试（镜像 SidebarCouponService.createWithRetry 模式，不跨模块引用）
+    let coupon: { id: string } | undefined;
+    let lastErr: unknown;
+    for (let i = 0; i < COUPON_TOKEN_RETRY_LIMIT; i++) {
+      try {
+        coupon = await this.prisma.coupon.create({
+          data: {
+            templateId: template.id,
+            userId: subjectId,
+            issuedVia: 'MARKETING',
+            expireAt: new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000),
+            token: randomBytes(16).toString('hex'),
+          },
+          select: { id: true },
+        });
+        break;
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          lastErr = err; // token 撞车
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (!coupon) throw lastErr ?? new Error('兑换卡发放失败');
+
+    await this.prisma.marketingRun.update({
+      where: { id: runId },
+      data: {
+        status: 'EXECUTED',
+        grantRef: coupon.id,
+        decision: { ...outcome.output, couponTemplateId: template.id },
+      },
+    });
+    this.logger.log(
+      `营销发卡：策略「${strategy.name}」用户=${subjectId} ← 「${template.name}」（run=${runId}）`,
     );
   }
 

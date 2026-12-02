@@ -48,6 +48,21 @@ export interface MallCoupon {
   order?: { orderNo: string; status: string } | null
 }
 
+/** 我的兑换卡列表项（营销发放归属 + 企微侧兑换绑定） */
+export interface MyCoupon {
+  id: string
+  token: string
+  status: 'ISSUED' | 'REDEEMED' | 'EXPIRED'
+  /** 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放 */
+  issuedVia: 'SIDEBAR' | 'MARKETING'
+  expireAt: string
+  redeemedAt: string | null
+  couponName: string
+  productName: string | null
+  coverImage: string | null
+  order?: { orderNo: string; status: string } | null
+}
+
 export interface AddressSnapshot {
   receiver: string
   phone: string
@@ -175,6 +190,8 @@ export const mallApi = {
   couponDetail: (token: string) => http.get<MallCoupon>(API_ENDPOINTS.mallCouponDetail(token)),
   couponRedeem: (token: string, addressId: string) =>
     http.post<{ orderNo: string }>(API_ENDPOINTS.mallCouponRedeem(token), { addressId }),
+  /** 我的兑换卡列表（营销发放归属 + 企微侧兑换绑定） */
+  myCoupons: () => http.get<MyCoupon[]>(API_ENDPOINTS.mallMyCoupons),
 
   // ─── 支付 ───
   prepay: (orderNo: string) => http.post<PayParams>(API_ENDPOINTS.mallOrderPrepay(orderNo)),

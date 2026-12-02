@@ -24,15 +24,46 @@ const STATUS_TEXT: Record<string, string> = {
   REJECTED: '不计奖',
 }
 
+/** 奖励描述组合：积分与兑换卡并存时拼接（跟随策略配置，未配置回落通用文案） */
+const refereeRewardText = computed(() => {
+  const o = overview.value
+  if (!o) return ''
+  const parts: string[] = []
+  if (o.rewardForReferee) parts.push(`${o.rewardForReferee} 积分`)
+  if (o.couponRewardForReferee) parts.push('新人兑换卡')
+  return parts.join(' + ')
+})
+
+const referrerRewardText = computed(() => {
+  const o = overview.value
+  if (!o) return ''
+  const parts: string[] = []
+  if (o.rewardForReferrer) parts.push(`${o.rewardForReferrer} 积分`)
+  if (o.couponRewardForReferrer) parts.push('兑换卡')
+  return parts.join(' + ')
+})
+
+/** 我（推荐人）单次奖励的短文案：+500 / +500 积分 · 兑换卡 / 兑换卡 */
+const referrerRewardShortText = computed(() => {
+  const o = overview.value
+  if (!o) return ''
+  const parts: string[] = []
+  if (o.rewardForReferrer) parts.push(`+${o.rewardForReferrer} 积分`)
+  if (o.couponRewardForReferrer) parts.push('兑换卡')
+  return parts.join(' · ')
+})
+
 /** 规则一句话文案：金额跟随策略配置，未配置时用通用口径 */
 const ruleLine = computed(() => {
   const o = overview.value
   if (!o) return ''
   const cap = o.monthlyCap ? `每位会员每月最多 ${o.monthlyCap} 位好友计入奖励。` : ''
-  if (o.rewardForReferrer && o.rewardForReferee) {
-    return `好友通过你的分享进入并完成首单：你得 ${o.rewardForReferrer} 积分，好友得 ${o.rewardForReferee} 积分，完成后立即到账。${cap}`
+  const refereeText = refereeRewardText.value
+  const referrerText = referrerRewardText.value
+  if (refereeText && referrerText) {
+    return `好友通过你的分享进入并完成首单：你得 ${referrerText}，好友得 ${refereeText}，完成后立即到账。${cap}`
   }
-  return `好友通过你的分享进入并完成首单后，你将获得积分奖励，好友也会得到新人礼。${cap}`
+  return `好友通过你的分享进入并完成首单后，双方均可获得奖励，完成后立即到账。${cap}`
 })
 
 const latestDate = computed(() => {
@@ -77,10 +108,10 @@ function goLogin() {
 // 发给好友（button open-type="share" 触发）
 onShareAppMessage(async () => {
   const path = await buildSharePath('/pages/mall/index')
-  const refereeReward = overview.value?.rewardForReferee
+  const rewardText = refereeRewardText.value
   return {
-    title: refereeReward
-      ? `我邀你加入罗丽芬美丽俱乐部，好友专享 ${refereeReward} 积分新人礼`
+    title: rewardText
+      ? `我邀你加入罗丽芬美丽俱乐部，好友专享 ${rewardText}`
       : '我邀你加入罗丽芬美丽俱乐部',
     path,
   }
@@ -108,12 +139,12 @@ onShareAppMessage(async () => {
           >你邀请的好友
           {{ overview.latestCompleted.refereeNickname || '（微信用户）' }} 完成了首单</text
         >
-        <text v-if="overview.rewardForReferee" class="notice-sub"
-          >好友同时获得 {{ overview.rewardForReferee }} 积分新人礼</text
+        <text v-if="refereeRewardText" class="notice-sub"
+          >好友同时获得 {{ refereeRewardText }}</text
         >
-        <text v-if="overview.rewardForReferrer" class="notice-amount"
-          >+{{ overview.rewardForReferrer }} 积分</text
-        >
+        <text v-if="referrerRewardShortText" class="notice-amount">{{
+          referrerRewardShortText
+        }}</text>
         <text v-if="latestDate" class="notice-time">已到账 · {{ latestDate }}</text>
       </view>
 
@@ -125,9 +156,7 @@ onShareAppMessage(async () => {
         </view>
         <view class="share-body">
           <text class="share-title">我邀你加入美丽俱乐部</text>
-          <text v-if="overview?.rewardForReferee" class="share-sub"
-            >好友专享 · {{ overview.rewardForReferee }} 积分新人礼</text
-          >
+          <text v-if="refereeRewardText" class="share-sub">好友专享 · {{ refereeRewardText }}</text>
         </view>
       </view>
 
@@ -160,11 +189,8 @@ onShareAppMessage(async () => {
                 >
               </text>
             </view>
-            <text
-              v-if="item.status === 'COMPLETED' && overview?.rewardForReferrer"
-              class="ref-reward"
-            >
-              +{{ overview.rewardForReferrer }}
+            <text v-if="item.status === 'COMPLETED' && referrerRewardShortText" class="ref-reward">
+              {{ referrerRewardShortText }}
             </text>
             <text v-else-if="item.status !== 'COMPLETED'" class="ref-wait">{{
               STATUS_TEXT[item.status] || item.status
@@ -182,7 +208,7 @@ onShareAppMessage(async () => {
         <view v-if="rulesOpen" class="rules-body">
           <text class="rule-item"
             >1.
-            好友通过你的分享进入并完成首笔订单后，你获得积分奖励，好友获得新人礼，完成后立即到账。</text
+            好友通过你的分享进入并完成首笔订单后，双方按活动配置获得积分或兑换卡奖励，完成后立即到账（兑换卡在「我的兑换卡」查看）。</text
           >
           <text v-if="overview?.monthlyCap" class="rule-item"
             >2. 每位会员每月最多 {{ overview.monthlyCap }} 位好友计入奖励。</text

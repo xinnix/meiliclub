@@ -125,6 +125,7 @@ model User {
   ledgers                PointsLedger[]
   cartItems              CartItem[]
   claimedCoupons         Coupon[]              @relation("CouponClaimedUser")
+  issuedCoupons          Coupon[]              @relation("CouponIssuedUser")
   conversationSessions   ConversationSession[]
   redeemedExternalOrders ExternalOrder[]       @relation("ExternalOrderRedeemedBy")
   serviceProfile         UserServiceProfile?
@@ -1524,7 +1525,8 @@ model KnowledgeDoc {
 
 // ============================================
 // 专属兑换卡 (CouponTemplate / Coupon) —— M4
-// 销售在侧边栏定向发放 0 元一次性兑换权益；客户在小程序落地页兑换建单
+// 两种发放通道（issuedVia）：SIDEBAR 销售在侧边栏定向发放（发企微客户，凭卡片落地页兑换建单）；
+// MARKETING 营销策略自动发放（发小程序用户，直接归属 userId，如推荐裂变奖励）
 // ============================================
 model CouponTemplate {
   id          String               @id @default(cuid())
@@ -1556,23 +1558,27 @@ model Coupon {
   id                   String       @id @default(cuid())
   token                String       @unique // 一次性兑换码（crypto 32 位 hex），卡片落地页携带
   templateId           String       @map("template_id")
-  contactId            String       @map("contact_id") // 发放对象（企微侧客户）
+  contactId            String?      @map("contact_id") // 企微侧发放对象（SIDEBAR）；MARKETING 自动发放为空
+  userId               String?      @map("user_id") // MARKETING 自动发放直接归属的小程序用户（兑换锁归属；SIDEBAR 凭 token 兑换时绑定）
   claimedUserId        String?      @map("claimed_user_id") // 兑换时绑定的小程序用户
   status               CouponStatus @default(ISSUED)
   expireAt             DateTime     @map("expire_at") // 发放时刻 + validDays，发放时固化
-  issuedByMemberUserid String       @map("issued_by_member_userid") // 发卡销售的企微 userid
+  issuedVia            String       @default("SIDEBAR") // 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放
+  issuedByMemberUserid String?      @map("issued_by_member_userid") // 发卡销售的企微 userid（SIDEBAR）；MARKETING 自动发放为空
   redeemedAt           DateTime?    @map("redeemed_at")
   createdAt            DateTime     @default(now()) @map("created_at")
   updatedAt            DateTime     @updatedAt @map("updated_at")
   // 券是审计记录，不设软删（对齐 PointsLedger 记账语义）
 
   template    CouponTemplate @relation(fields: [templateId], references: [id])
-  contact     Contact        @relation(fields: [contactId], references: [id])
+  contact     Contact?       @relation(fields: [contactId], references: [id])
+  issuedUser  User?          @relation("CouponIssuedUser", fields: [userId], references: [id], onDelete: SetNull)
   claimedUser User?          @relation("CouponClaimedUser", fields: [claimedUserId], references: [id], onDelete: SetNull)
   order       Order?
 
   @@index([templateId])
   @@index([contactId])
+  @@index([userId, status])
   @@index([claimedUserId])
   @@index([status])
   @@map("coupons")
