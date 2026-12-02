@@ -656,6 +656,12 @@ async function main() {
       update: {},
       create: { resource: 'marketingRun', action: 'read', description: '查看营销运行记录' },
     }),
+    // Referral 只读（A-P5 推荐裂变归因审计）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'referral', action: 'read' } },
+      update: {},
+      create: { resource: 'referral', action: 'read', description: '查看推荐关系' },
+    }),
   ]);
 
   console.log(`✅ Created ${permissions.length} permissions`);
@@ -1161,6 +1167,49 @@ async function main() {
         },
       });
       console.log('✅ Seeded demo marketing strategy (新人注册送积分)');
+
+      // ============================================
+      // 推荐裂变出厂策略（A-P5）：奖励金额/频控全部策略配置驱动，运营可在管理端调整。
+      // 对齐演示口径（mall-demo 推荐有礼屏）：B 新人礼 300、A 首单奖 500、每月最多 10 位好友。
+      // 发奖仍受 MARKETING_ENGINE_ENABLED 总开关门控（缺省关闭零行为）。
+      // ============================================
+      console.log('Seeding referral strategies...');
+      await prisma.marketingStrategy.upsert({
+        where: { id: 'seed-strategy-referral-newuser' },
+        update: {},
+        create: {
+          id: 'seed-strategy-referral-newuser',
+          name: '推荐新人礼（被推荐人）',
+          description: '好友通过分享进入并完成注册归因，立即自动到账 300 积分（静默入账无触达）',
+          triggerEventType: 'referral.friend_bound',
+          subjectType: 'USER',
+          decisionMode: 'RULE',
+          action: 'GRANT_POINTS',
+          grantPointsAmount: 300,
+          ruleParams: { mode: 'ALWAYS' },
+          frequencyCap: { perUserCount: 1, perUserWindowDays: 3650 },
+          status: 'ENABLED',
+        },
+      });
+      await prisma.marketingStrategy.upsert({
+        where: { id: 'seed-strategy-referral-first-order' },
+        update: {},
+        create: {
+          id: 'seed-strategy-referral-first-order',
+          name: '推荐首单奖（推荐人）',
+          description:
+            '好友通过分享进入并完成首单后，推荐人自动到账 500 积分；每月最多 10 位好友计入奖励',
+          triggerEventType: 'referral.first_order_completed',
+          subjectType: 'USER',
+          decisionMode: 'RULE',
+          action: 'GRANT_POINTS',
+          grantPointsAmount: 500,
+          ruleParams: { mode: 'ALWAYS' },
+          frequencyCap: { perUserCount: 10, perUserWindowDays: 30 },
+          status: 'ENABLED',
+        },
+      });
+      console.log('✅ Seeded referral strategies (推荐新人礼 / 推荐首单奖)');
 
       console.log('');
       console.log('管理端测试账号 (password: password123):');

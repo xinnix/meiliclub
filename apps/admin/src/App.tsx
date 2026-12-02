@@ -37,6 +37,7 @@ import { CustomerListPage } from './modules/customer';
 import { SegmentListPage } from './modules/segment';
 import { CampaignListPage } from './modules/campaign';
 import { MarketingStrategyListPage, MarketingRunListPage } from './modules/marketing';
+import { ReferralRelationListPage } from './modules/referral';
 import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
 import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
 import { AgentRunListPage } from './modules/agent-trigger/pages/AgentRunListPage';
@@ -124,6 +125,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/campaigns': <CampaignListPage />,
   '/marketing-strategies': <MarketingStrategyListPage />,
   '/marketing-runs': <MarketingRunListPage />,
+  '/referral-relations': <ReferralRelationListPage />,
   '/articles': <ArticleListPage />,
   '/live-codes': <LiveCodeListPage />,
   '/qr-material': <QrMaterialPage />,
@@ -226,6 +228,7 @@ function AppContent() {
           { name: 'campaign', list: '/campaigns' },
           { name: 'marketing.strategy', list: '/marketing-strategies' },
           { name: 'marketing.run', list: '/marketing-runs' },
+          { name: 'referral.relation', list: '/referral-relations' },
           { name: 'wechatKf.contactMemory', list: '/kf/memories' },
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },

@@ -114,6 +114,9 @@ model User {
   pointsBalance Int @default(0) @map("points_balance")
   totalPaidFen  Int @default(0) @map("total_paid_fen") // 累计消费（会员等级匹配依据）
 
+  // 推荐裂变：短推荐码（首次使用时懒生成，分享路径 ?ref=<code> 归因入口）
+  referralCode String? @unique @map("referral_code")
+
   // 关联
   refreshTokens          UserRefreshToken[]
   addresses              Address[]
@@ -126,6 +129,8 @@ model User {
   redeemedExternalOrders ExternalOrder[]       @relation("ExternalOrderRedeemedBy")
   serviceProfile         UserServiceProfile?
   serviceReminders       UserServiceReminder[]
+  referrerReferrals      ReferralRelation[]    @relation("ReferralReferrer")
+  refereeReferral        ReferralRelation?     @relation("ReferralReferee")
 
   @@index([openid])
   @@index([email])
@@ -1674,6 +1679,34 @@ model MarketingRun {
   @@index([strategyId, subjectId, createdAt]) // 频控窗口计数
   @@index([subjectType, subjectId]) // 侧边栏按客户取待处理建议
   @@map("marketing_runs")
+}
+
+// ============================================
+// 推荐裂变 (ReferralRelation) —— A-P5：A 分享带推荐码，B 归因后完成首单，双方得奖
+// 奖励发放走营销策略引擎（referral.friend_bound / referral.first_order_completed 触发事件，
+// subject=B / subject=A 各配一条 GRANT_POINTS 策略）；本表只管归因链与防刷状态机，
+// 奖励流水在 PointsLedger（MARKETING_GRANT）/ MarketingRun 可审计。
+// ============================================
+model ReferralRelation {
+  id           String    @id @default(cuid())
+  referrerId   String    @map("referrer_id") // 推荐人 A
+  refereeId    String    @unique @map("referee_id") // 被推荐人 B（一人只能被归因一次，DB 层防双发）
+  status       String    @default("BOUND") // BOUND（已归因待首单）→ COMPLETED（首单完成、奖励事件已发）| REJECTED（防刷拒绝）
+  boundSource  String    @default("SHARE_PRODUCT") @map("bound_source") // 归因入口：SHARE_PRODUCT | SHARE_MALL
+  rejectReason String?   @map("reject_reason") // REJECTED 的防刷原因快照（同手机号/同收货人/同地址/互推环）
+  firstOrderId String?   @map("first_order_id") // 触发奖励的完成订单
+  firstOrderNo String?   @map("first_order_no")
+  rewardedAt   DateTime? @map("rewarded_at") // 推荐人奖励事件发出时间
+  refereePhone String?   @map("referee_phone") // 归因时 B 的手机号快照（防刷比对；空 = 未绑手机）
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  referrer User @relation("ReferralReferrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referee  User @relation("ReferralReferee", fields: [refereeId], references: [id], onDelete: Cascade)
+
+  @@index([referrerId, status])
+  @@index([status, createdAt])
+  @@map("referral_relations")
 }
 
 // ============================================

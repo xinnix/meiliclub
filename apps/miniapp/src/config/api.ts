@@ -79,6 +79,11 @@ export const API_ENDPOINTS = {
   pointsRedeem: '/points/redeem',
   pointsRedeemOrders: '/points/redeem-orders',
 
+  // 推荐有礼（推荐码/归因绑定）
+  referralOverview: '/referral/overview',
+  referralMyList: '/referral/my-referrals',
+  referralBind: '/referral/bind',
+
   // 一物一码扫码旅程（品牌路由/验真/领取）
   itemcodeRoute: '/itemcode/code/route',
   itemcodeVerify: '/itemcode/code/verify',

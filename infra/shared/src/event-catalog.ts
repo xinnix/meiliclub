@@ -10,7 +10,7 @@ import { z } from 'zod';
 // 约束：payload 只存引用（messageId/orderId）+ 小快照，不存全文；文本快照截断 120 字。
 // ============================================
 
-/** 通用事件类别（system-spec §2.1 六类 + touch 触达类） */
+/** 通用事件类别（system-spec §2.1 六类 + touch 触达类 + referral 裂变类） */
 export const EVENT_CATEGORIES = [
   'identity',
   'behavior',
@@ -19,6 +19,7 @@ export const EVENT_CATEGORIES = [
   'lifecycle',
   'risk',
   'touch',
+  'referral',
 ] as const;
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
@@ -146,6 +147,26 @@ const CodeVerifiedPayload = z.object({
   phone: z.string().optional(),
 });
 
+const ReferralFriendBoundPayload = z.object({
+  /** 归因关系 id（referral_relations） */
+  referralId: z.string(),
+  /** 推荐人 User.id */
+  referrerId: z.string(),
+  /** 归因入口：SHARE_PRODUCT | SHARE_MALL */
+  boundSource: z.string().max(30).optional(),
+});
+
+const ReferralFirstOrderCompletedPayload = z.object({
+  referralId: z.string(),
+  /** 事件主体 = 推荐人（营销引擎按 event.userId 把奖励发给推荐人） */
+  referrerId: z.string(),
+  /** 被推荐人 */
+  refereeId: z.string(),
+  orderId: z.string(),
+  orderNo: z.string(),
+  amountFen: z.number().int().nonnegative(),
+});
+
 // ─── 目录本体 ───────────────────────────────────────────────────────
 
 const defs: EventTypeDef[] = [
@@ -175,6 +196,14 @@ const defs: EventTypeDef[] = [
     category: 'trade',
     source: 'mall',
     description: '订单支付成功（支付回调确认）',
+    payloadSchema: OrderRefPayload,
+  },
+  {
+    type: 'trade.order_completed',
+    category: 'trade',
+    source: 'mall',
+    description:
+      '订单完成（确认收货 / 到店核销 / 兑换单核销；dedupeKey=order-completed:<orderId> 幂等）',
     payloadSchema: OrderRefPayload,
   },
   {
@@ -262,6 +291,22 @@ const defs: EventTypeDef[] = [
     source: 'miniapp',
     description: '小程序商品详情浏览（服务台行为埋点）',
     payloadSchema: ProductViewedPayload,
+  },
+  {
+    type: 'referral.friend_bound',
+    category: 'referral',
+    source: 'miniapp',
+    description:
+      '推荐归因建立（被推荐人为新客且绑定推荐码成功；事件主体=被推荐人，新人礼入口；dedupeKey=referral-bound:<refereeId> 幂等）',
+    payloadSchema: ReferralFriendBoundPayload,
+  },
+  {
+    type: 'referral.first_order_completed',
+    category: 'referral',
+    source: 'miniapp',
+    description:
+      '被推荐人首单完成（防刷校验通过后发出；事件主体=推荐人，推荐首单奖入口；dedupeKey=referral-first-order:<referralId> 幂等）',
+    payloadSchema: ReferralFirstOrderCompletedPayload,
   },
 ];
 

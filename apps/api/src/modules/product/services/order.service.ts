@@ -50,6 +50,7 @@ export class OrderService extends BaseService<'order'> {
     type:
       | 'trade.order_created'
       | 'trade.order_paid'
+      | 'trade.order_completed'
       | 'trade.order_refunded'
       | 'trade.order_cancelled',
     order: {
@@ -708,6 +709,9 @@ export class OrderService extends BaseService<'order'> {
       data: { status: 'COMPLETED', confirmedAt: new Date() },
     });
     await this.deriveCompletedReminders(updated, updated.confirmedAt ?? new Date());
+    this.emitTradeEvent('trade.order_completed', updated, {
+      dedupeKey: `order-completed:${updated.id}`,
+    });
     return updated;
   }
 
@@ -747,6 +751,10 @@ export class OrderService extends BaseService<'order'> {
     // 微信发货信息（用户自提）：微信侧永久「待发货」会引发未发货投诉/退款，须补报
     await this.tryUploadWechatShipping(updated, { pickup: true });
 
+    this.emitTradeEvent('trade.order_completed', updated, {
+      dedupeKey: `order-completed:${updated.id}`,
+    });
+
     return updated;
   }
 
@@ -779,6 +787,7 @@ export class OrderService extends BaseService<'order'> {
         source: true,
         totalAmountFen: true,
         userId: true,
+        contactId: true,
         productId: true,
         giftId: true,
       },
@@ -797,6 +806,9 @@ export class OrderService extends BaseService<'order'> {
     }
 
     this.logger.log(`0 元兑换单 ${order.orderNo}（${order.source}）已核销`);
+    this.emitTradeEvent('trade.order_completed', order, {
+      dedupeKey: `order-completed:${order.id}`,
+    });
     await this.deriveCompletedReminders(order, verifiedAt);
     return order;
   }

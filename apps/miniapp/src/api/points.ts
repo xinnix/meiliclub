@@ -23,6 +23,7 @@ export type PointsReasonCode =
   | 'ORDER_REDEEM'
   | 'ORDER_REDEEM_REFUND'
   | 'ADMIN_ADJUST'
+  | 'MARKETING_GRANT'
 
 export interface PointsLedgerRow {
   id: string
@@ -40,6 +41,7 @@ export const POINTS_REASON_TEXT: Record<PointsReasonCode, string> = {
   ORDER_REDEEM: '积分兑换',
   ORDER_REDEEM_REFUND: '兑换退回',
   ADMIN_ADJUST: '手动调整',
+  MARKETING_GRANT: '活动奖励',
 }
 
 export interface LevelInfo {

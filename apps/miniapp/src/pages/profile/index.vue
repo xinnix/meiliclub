@@ -105,6 +105,10 @@ function goToLedger() {
   uni.navigateTo({ url: '/pages/points/ledger' })
 }
 
+function goToReferral() {
+  uni.navigateTo({ url: '/pages/referral/index' })
+}
+
 function goToAddress() {
   uni.navigateTo({ url: '/pages/address/list' })
 }
@@ -204,6 +208,10 @@ function handleLogout() {
       </view>
       <view class="menu-item" @tap="goToOrders">
         <text class="menu-label">我的订单</text>
+        <view class="menu-arrow" />
+      </view>
+      <view class="menu-item" @tap="goToReferral">
+        <text class="menu-label">推荐有礼</text>
         <view class="menu-arrow" />
       </view>
     </view>

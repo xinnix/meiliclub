@@ -151,6 +151,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'marketingRun:read',
       },
       {
+        key: '/referral-relations',
+        label: '推荐关系',
+        icon: 'ShareAltOutlined',
+        permission: 'referral:read',
+      },
+      {
         key: '/campaigns',
         label: '计划群发',
         icon: 'NotificationOutlined',
@@ -612,6 +618,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       {
         resource: 'marketingRun',
         label: '营销记录',
+        actions: [{ action: 'read', label: '查看' }],
+      },
+      {
+        resource: 'referral',
+        label: '推荐关系',
         actions: [{ action: 'read', label: '查看' }],
       },
       { resource: 'campaign', label: '计划群发', actions: CRUD() },
