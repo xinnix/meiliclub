@@ -75,7 +75,7 @@ function goAssistant() {
 
 <template>
   <view class="desk-card" :class="{ collapsed }">
-    <!-- 头部（收起/展开同款单行）：Remo 轨道球 + 标题副题 + 展开开关。
+    <!-- 头部（收起/展开同款单行）：meiliclub 轨道球 + 标题副题 + 展开开关。
          点击头部统一为展开/收起切换（服务台本体交互），全量动态入口内移到展开态 -->
     <view
       class="desk-head"
@@ -87,7 +87,7 @@ function goAssistant() {
         <view class="remo-dot" />
       </view>
       <view class="head-line">
-        <text class="head-title">RemoAI服务台</text>
+        <text class="head-title">meiliclub 服务台</text>
         <text class="head-sub">{{ headSub }}</text>
       </view>
       <view class="head-spacer" />
@@ -138,7 +138,7 @@ function goAssistant() {
       <!-- 主入口：深入交流进入对话页（浅分割线与提醒区隔开） -->
       <view class="ask-sec">
         <view class="ask-btn" @tap="goAssistant">
-          <text>还有问题？问问 Remo</text>
+          <text>还有问题？问问 meiliclub AI</text>
           <text class="ask-arrow">→</text>
         </view>
       </view>
@@ -191,7 +191,7 @@ function goAssistant() {
 .desk-head.tappable:active {
   opacity: 0.85;
 }
-/* AI Remo 轨道球：与悬浮球 AssistantFab 同视觉（玫红渐变 + 白轨道环 + 白点），按 72rpx 等比缩放 */
+/* meiliclub AI 轨道球：与悬浮球 AssistantFab 同视觉（玫红渐变 + 白轨道环 + 白点），按 72rpx 等比缩放 */
 .remo-avatar {
   position: relative;
   width: 72rpx;
@@ -386,7 +386,7 @@ function goAssistant() {
   margin-left: 4rpx;
   font-size: 26rpx;
 }
-/* 主入口：还有问题问 Remo（玫红渐变与 Remo 头像/悬浮球同源），浅分割线与提醒区隔开 */
+/* 主入口：还有问题问 meiliclub AI（玫红渐变与 meiliclub 头像/悬浮球同源），浅分割线与提醒区隔开 */
 .ask-sec {
   margin-top: 24rpx;
   padding-top: 24rpx;

@@ -71,7 +71,7 @@ function goToDetail(product: MallProduct) {
   <view class="page-root">
     <AppNavBar />
     <view class="px-4 pb-8">
-      <!-- 购物车栏（列表上方，文档流内；右下角始终只属于 AI Remo） -->
+      <!-- 购物车栏（列表上方，文档流内；右下角始终只属于 meiliclub AI） -->
       <view class="cart-bar" @tap="goToCart">
         <svg
           viewBox="0 0 24 24"

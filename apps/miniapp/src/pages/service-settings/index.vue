@@ -104,7 +104,7 @@ function goEditPreferences() {
       <text class="card-title">AI 个性化</text>
       <view class="row">
         <view class="row-main">
-          <text class="row-label">让 Remo 记住并使用我的偏好</text>
+          <text class="row-label">让 meiliclub 记住并使用我的偏好</text>
           <text class="row-desc">关闭后，AI 助手与顾问辅助将不再使用你的偏好记忆</text>
         </view>
         <switch
@@ -146,7 +146,7 @@ function goEditPreferences() {
           <text class="row-label" :class="{ danger: confirmingClear }">
             {{ confirmingClear ? '再点一次确认清空' : '清空我的偏好' }}
           </text>
-          <text class="row-desc">清空后 Remo 不再基于偏好为你服务</text>
+          <text class="row-desc">清空后 meiliclub AI 不再基于偏好为你服务</text>
         </view>
       </view>
     </view>

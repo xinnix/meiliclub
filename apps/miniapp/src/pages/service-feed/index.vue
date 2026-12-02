@@ -181,7 +181,7 @@ function formatTime(dateStr?: string) {
   font-weight: 600;
   color: #3d2b28;
 }
-/* 类型标签：与首页 Remo 卡同款（物流/回购/顾问） */
+/* 类型标签：与首页服务台卡同款（物流/回购/顾问） */
 .item-tag {
   flex-shrink: 0;
   margin-right: 10rpx;
