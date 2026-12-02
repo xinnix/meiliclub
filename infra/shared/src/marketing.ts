@@ -125,6 +125,8 @@ export const CreateMarketingStrategySchema = z
       ...strategyFields,
       subjectType: z.literal('CONTACT').optional(),
       couponTemplateId: z.string().min(1, '必须选择兑换卡模板'),
+      /** 全局默认欢迎福利：无活码归因的加好友随欢迎语自动发券（同刻仅一条，写入互斥翻转） */
+      isWelcomeDefault: z.boolean().optional(),
       status: MarketingStrategyStatusSchema.optional(),
     }),
   ])
@@ -169,6 +171,7 @@ export const UpdateMarketingStrategySchema = z.object({
   decisionMode: MarketingDecisionModeSchema.optional(),
   grantPointsAmount: z.number().int().positive().max(1_000_000).optional(),
   couponTemplateId: z.string().min(1).optional(),
+  isWelcomeDefault: z.boolean().optional(),
   ruleParams: MarketingRuleParamsSchema.optional(),
   aiPrompt: z.string().max(4000).optional().nullable(),
   frequencyCap: frequencyCapInput.nullable(),

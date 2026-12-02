@@ -1626,6 +1626,7 @@ model MarketingStrategy {
   action                String // GRANT_POINTS | SUGGEST_COUPON（参数随 action 判别）
   grantPointsAmount     Int?      @map("grant_points_amount") // action=GRANT_POINTS 必填 >0
   couponTemplateId      String?   @map("coupon_template_id") // action=SUGGEST_COUPON 必填（ACTIVE 模板）
+  isWelcomeDefault      Boolean   @default(false) @map("is_welcome_default") // 全局默认欢迎福利：无活码归因的加好友（名片/搜索等）由欢迎流程按此策略自动发券；同刻仅一条（写入互斥翻转）；引擎防双发排除
   aiAllowTemplateSwitch Boolean   @default(false) @map("ai_allow_template_switch") // AI 是否可在候选模板内改选（M3 消费）
   ruleParams            Json? // RULE 模式参数（shared MarketingRuleParamsSchema；M1 仅 ALWAYS）
   aiPrompt              String?   @db.Text // AI 模式补充判断指令（叠加 marketing_decision 场景协议）
