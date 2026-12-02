@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue'
 import { authApi } from '@/api/auth'
 import { serviceDeskApi } from '@/api/serviceDesk'
 import { clearLoginCancelled, markLoginCancelled } from '@/utils/login-guard'
+import { tryBindPending } from '@/utils/referral'
 
 definePage({
   style: {
@@ -155,6 +156,8 @@ function skipPhoneNumber() {
 
 async function navigateAfterLogin() {
   uni.showToast({ title: '登录成功', icon: 'success' })
+  // 推荐归因：分享卡片带来的推荐码静默绑定（best-effort，不阻塞跳转）
+  void tryBindPending()
 
   if (redirectUrl.value) {
     setTimeout(() => {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { MallProduct } from '@/api/mall'
-import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import { onLoad, onPullDownRefresh, onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
+import { buildSharePath, savePendingRef, warmMyCode } from '@/utils/referral'
 
 definePage({
   style: {
@@ -19,8 +20,20 @@ const loading = ref(true)
 const productsError = ref(false)
 const cartCount = ref(0)
 
+onLoad((options: any) => {
+  // 推荐归因：推荐有礼页的分享卡片落在本页，捕获推荐码（登录后静默绑定）
+  if (options?.ref) savePendingRef(String(options.ref), 'SHARE_MALL')
+  warmMyCode()
+})
+
 onShow(async () => {
   await Promise.all([loadProducts(), loadCartCount()])
+})
+
+// 分享给好友：商城落地 + 我的推荐码
+onShareAppMessage(async () => {
+  const path = await buildSharePath('/pages/mall/index')
+  return { title: '罗丽芬美丽俱乐部 · 精选好物', path }
 })
 
 onPullDownRefresh(async () => {

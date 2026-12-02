@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { MallProduct } from '@/api/mall'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShareAppMessage } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
 import { serviceDeskApi } from '@/api/serviceDesk'
+import { getMyCodeSync, savePendingRef, warmMyCode } from '@/utils/referral'
 
 definePage({
   style: {
@@ -57,12 +58,29 @@ function goHome() {
 }
 
 onLoad((options: any) => {
+  // 推荐归因：分享卡片带来的推荐码先存本地，登录后静默绑定（utils/referral）
+  if (options?.ref) savePendingRef(String(options.ref), 'SHARE_PRODUCT')
+  // 登录用户预热我的推荐码缓存（分享回调是同步的，只能读缓存）
+  warmMyCode()
   if (!options?.slug) {
     uni.showToast({ title: '参数缺失', icon: 'none' })
     return
   }
   currentSlug.value = options.slug
   loadProduct(options.slug)
+})
+
+// 分享给好友：卡片带我的推荐码（好友完成首单双方得积分，见推荐有礼页）
+onShareAppMessage(() => {
+  const base = currentSlug.value
+    ? `/pages/product/detail?slug=${currentSlug.value}`
+    : '/pages/mall/index'
+  const title = product.value?.name
+    ? `${product.value.name} · 罗丽芬美丽俱乐部`
+    : '罗丽芬美丽俱乐部'
+  const myCode = getMyCodeSync()
+  const path = myCode ? `${base}${base.includes('?') ? '&' : '?'}ref=${myCode}` : base
+  return { title, path }
 })
 
 /** 登录守卫：未登录跳登录页（登录后返回本页） */
