@@ -44,6 +44,7 @@ import { CustomerModule } from './modules/customer/customer.module';
 import { TagDefModule } from './modules/tag-def/tag-def.module';
 import { CampaignModule } from './modules/campaign/campaign.module';
 import { MarketingModule } from './modules/marketing/module';
+import { ReferralModule } from './modules/referral/module';
 import { AibotModule } from './modules/aibot/module';
 import { ServiceDeskModule } from './modules/service-desk/module';
 // 全局拦截器
@@ -116,6 +117,7 @@ import { EventModule } from './modules/event/module';
     TagDefModule,
     CampaignModule,
     MarketingModule,
+    ReferralModule,
     AibotModule,
     ServiceDeskModule,
   ],

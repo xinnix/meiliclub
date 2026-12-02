@@ -44,6 +44,7 @@ import { customerRouter } from '../modules/customer/trpc/customer.router';
 import { segmentRouter } from '../modules/customer/trpc/segment.router';
 import { campaignRouter } from '../modules/campaign/trpc/campaign.router';
 import { marketingRouter } from '../modules/marketing/trpc/marketing.router';
+import { referralRouter } from '../modules/referral/trpc/referral.router';
 import { styleTrainingRouter } from '../modules/style-training/trpc/style-training.router';
 import { contentAssetRouter } from '../modules/content/trpc/content-asset.router';
 import { contentTaskRouter } from '../modules/content/trpc/content-task.router';
@@ -101,6 +102,7 @@ export const appRouter = router({
   preferenceQuestions: preferenceQuestionsRouter,
   serviceScenario: serviceScenarioRouter,
   marketing: marketingRouter,
+  referral: referralRouter,
 });
 
 export type AppRouter = typeof appRouter;
