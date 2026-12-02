@@ -45,10 +45,10 @@ const displayName = computed(() => {
   if (n) return n.length > 8 ? `${n.slice(0, 8)}…` : n
   const u = userInfo.value.username
   if (u && !u.startsWith('wx_')) return u.length > 8 ? `${u.slice(0, 8)}…` : u
-  return '如故会员'
+  return '美丽俱乐部会员'
 })
 
-/** 头像：无头像时走暖色占位块（腮红雾底+玫瑰描边+「如」字），不再用冷灰默认图 */
+/** 头像：无头像时走暖色占位块（腮红雾底+玫瑰描边+「美」字），不再用冷灰默认图 */
 const avatarUrl = computed(() => {
   if (!isLoggedIn.value) return ''
   return userInfo.value.avatar?.trim() || ''
@@ -218,17 +218,17 @@ function goToPoints() {
             <image v-if="avatarUrl" class="member-avatar" :src="avatarUrl" mode="aspectFill" />
             <!-- 无头像：腮红雾底暖色占位（冷灰默认头像违反「冷灰不进门」） -->
             <view v-else class="member-avatar member-avatar-fallback">
-              <text class="member-avatar-glyph">如</text>
+              <text class="member-avatar-glyph">美</text>
             </view>
             <view class="member-info">
               <view class="member-name-row">
-                <text class="member-name">{{ isLoggedIn ? displayName : '如故新朋友' }}</text>
+                <text class="member-name">{{ isLoggedIn ? displayName : '美丽俱乐部新朋友' }}</text>
                 <view v-if="isLoggedIn && levelName" class="level-badge">
                   <text class="level-badge-text">{{ levelName }}</text>
                 </view>
               </view>
               <text class="member-sub">{{
-                isLoggedIn ? '欢迎回来 · 一如故往' : '积分 · 订单 · 专属顾问'
+                isLoggedIn ? '欢迎回来 · 一如往常' : '积分 · 订单 · 专属顾问'
               }}</text>
             </view>
           </view>
@@ -271,7 +271,7 @@ function goToPoints() {
       </view>
     </view>
 
-    <!-- 服务台：问候 + 建议 chips + 服务提醒 + Remo 深聊入口 + 人工服务（首页 AI 承载位，悬浮球在此页隐藏） -->
+    <!-- 服务台：问候 + 建议 chips + 服务提醒 + meiliclub 深聊入口 + 人工服务（首页 AI 承载位，悬浮球在此页隐藏） -->
     <AiServiceDeskCard
       :is-logged-in="isLoggedIn"
       :summary="serviceSummary"
@@ -438,7 +438,7 @@ function goToPoints() {
   flex-shrink: 0;
 }
 
-/* 无头像暖色占位：腮红雾底 + 玫瑰「如」字 */
+/* 无头像暖色占位：腮红雾底 + 玫瑰「美」字 */
 .member-avatar-fallback {
   display: flex;
   align-items: center;

@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 
 /**
- * AI Remo 半缩状态（全局共享）：拖动中/页面滚动中 → 半缩进屏幕右缘；停止后延时弹出。
+ * meiliclub AI 悬浮球半缩状态（全局共享）：拖动中/页面滚动中 → 半缩进屏幕右缘；停止后延时弹出。
  * 双驱动：
  * - 触摸拖动：layouts/default.vue 根节点 capture 阶段 touchmove/touchend（覆盖 scroll-view 页面）
  * - 原生页面滚动：global mixin onPageScroll（main.ts 注册）

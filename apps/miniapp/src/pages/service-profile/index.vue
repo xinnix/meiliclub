@@ -158,7 +158,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
     <!-- 偏好卡：可见可编辑 -->
     <view v-if="!notLoggedIn" class="card">
       <view class="card-head">
-        <text class="card-title">Remo 记住的你</text>
+        <text class="card-title">meiliclub 记住的你</text>
         <text class="card-action" @tap="goEdit">{{
           profile?.preferences ? '编辑' : '去填写'
         }}</text>
@@ -171,7 +171,9 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
         <text class="pref-note">这些偏好已同步给你的专属顾问与 AI 助手</text>
       </template>
       <template v-else>
-        <text class="pref-empty">还没有填写偏好。填写后 Remo 会按你的喜好服务，顾问也更懂你</text>
+        <text class="pref-empty"
+          >还没有填写偏好。填写后 meiliclub AI 会按你的喜好服务，顾问也更懂你</text
+        >
         <view class="pref-cta" @tap="goEdit"><text>去填写偏好</text></view>
       </template>
     </view>

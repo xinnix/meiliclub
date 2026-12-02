@@ -67,7 +67,7 @@ export interface ServiceSummary {
   reminders: ServiceReminder[]
 }
 
-/** 提醒类型 → C 端短标签（首页 Remo 卡与服务动态页共用） */
+/** 提醒类型 → C 端短标签（首页服务台卡与服务动态页共用） */
 export const REMINDER_TYPE_TEXT: Record<ServiceReminder['type'], string> = {
   LOGISTICS_SHIPPED: '物流',
   LOGISTICS_DELIVERED: '物流',

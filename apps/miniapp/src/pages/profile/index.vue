@@ -40,7 +40,7 @@ const displayName = computed(() => {
   if (n) return n.length > 8 ? `${n.slice(0, 8)}…` : n
   const u = userInfo.value.username
   if (u && !u.startsWith('wx_')) return u.length > 8 ? `${u.slice(0, 8)}…` : u
-  return '如故会员'
+  return '美丽俱乐部会员'
 })
 
 const subTitle = computed(() => {

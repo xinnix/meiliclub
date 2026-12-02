@@ -41,7 +41,7 @@ onLoad(async (options) => {
 
 onShareAppMessage(() => {
   return {
-    title: article.value?.title || '如故 Remo',
+    title: article.value?.title || '美丽俱乐部 · meiliclub',
     path: article.value ? `/pages/article/detail?id=${article.value.id}` : '/pages/index',
   }
 })

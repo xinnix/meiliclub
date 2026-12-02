@@ -146,7 +146,7 @@ async function onSubmit() {
   loading.value = true
   try {
     await serviceDeskApi.updatePreferences(buildPreferences())
-    uni.showToast({ title: isEdit.value ? '已更新' : 'Remo 记住啦', icon: 'success' })
+    uni.showToast({ title: isEdit.value ? '已更新' : 'meiliclub 记住啦', icon: 'success' })
     setTimeout(leavePage, 800)
   } catch (e: any) {
     uni.showToast({ title: e.message || '保存失败', icon: 'none' })
@@ -178,14 +178,14 @@ function onSkip() {
 
 <template>
   <view class="onboard-page">
-    <AppNavBar :title="isEdit ? '更新你的偏好' : '让 Remo 更懂你'">
+    <AppNavBar :title="isEdit ? '更新你的偏好' : '让 meiliclub 更懂你'">
       <template #right>
         <text class="skip-btn" @tap="onSkip">跳过</text>
       </template>
     </AppNavBar>
 
     <view class="hero">
-      <text class="hero-title">{{ isEdit ? '更新你的偏好' : '让 Remo 更懂你' }}</text>
+      <text class="hero-title">{{ isEdit ? '更新你的偏好' : '让 meiliclub 更懂你' }}</text>
       <text class="hero-sub">这些偏好只用于为你服务；你可随时在「服务档案」中查看、修改或清空</text>
     </view>
 
@@ -229,7 +229,7 @@ function onSkip() {
     </view>
 
     <button class="submit-btn" :disabled="loading || !canSubmit" @tap="onSubmit">
-      {{ isEdit ? '保存修改' : '完成，让 Remo 记住' }}
+      {{ isEdit ? '保存修改' : '完成，让 meiliclub 记住' }}
     </button>
     <text class="privacy-note">偏好仅用于为你提供个性化服务，不会用于群发或打扰</text>
   </view>
