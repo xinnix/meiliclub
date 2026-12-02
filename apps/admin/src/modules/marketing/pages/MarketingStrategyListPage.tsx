@@ -14,6 +14,7 @@ interface MarketingStrategyRecord {
   decisionMode: string;
   action: string;
   status: string;
+  isWelcomeDefault?: boolean;
   couponTemplate?: { id: string; name: string } | null;
   _count?: { runs: number };
   updatedAt: string;
@@ -60,6 +61,13 @@ const columns: ColumnType<MarketingStrategyRecord>[] = [
     key: 'couponTemplate',
     width: 160,
     render: (_v, record) => (record as LooseValue).couponTemplate?.name ?? '-',
+  },
+  {
+    title: '默认福利',
+    dataIndex: 'isWelcomeDefault',
+    key: 'isWelcomeDefault',
+    width: 90,
+    render: (v: boolean) => (v ? <Tag color="purple">全局默认</Tag> : '-'),
   },
   {
     title: '运行数',
