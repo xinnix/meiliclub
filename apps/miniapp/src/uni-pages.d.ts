@@ -14,6 +14,7 @@ type _LocationUrl =
   "/pages/assistant/index" |
   "/pages/cart/index" |
   "/pages/coupon/redeem" |
+  "/pages/coupons/index" |
   "/pages/mall/index" |
   "/pages/order/detail" |
   "/pages/order/list" |

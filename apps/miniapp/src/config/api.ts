@@ -60,6 +60,7 @@ export const API_ENDPOINTS = {
   mallOrderConfirmReceipt: (orderNo: string) => `/mall/orders/${orderNo}/confirm-receipt`,
   mallCouponDetail: (token: string) => `/mall/coupons/${token}`,
   mallCouponRedeem: (token: string) => `/mall/coupons/${token}/redeem`,
+  mallMyCoupons: '/mall/coupons',
 
   // 服务台（服务档案/授权设置/服务动态/行为埋点/偏好题目配置）
   serviceDeskProfile: '/service-desk/profile',

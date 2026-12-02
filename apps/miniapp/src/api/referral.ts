@@ -12,6 +12,10 @@ export interface ReferralOverview {
   rewardForReferee: number | null
   /** 我的首单奖积分（来自启用策略；null = 未配置） */
   rewardForReferrer: number | null
+  /** 好友新人兑换卡名（首单完成发放；null = 未配置券策略） */
+  couponRewardForReferee: string | null
+  /** 我的推荐人兑换卡名（null = 未配置） */
+  couponRewardForReferrer: string | null
   /** 每月计入奖励的好友上限（策略频控；null = 未配置） */
   monthlyCap: number | null
   stats: { total: number; completed: number }

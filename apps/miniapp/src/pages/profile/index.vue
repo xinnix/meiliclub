@@ -109,6 +109,10 @@ function goToReferral() {
   uni.navigateTo({ url: '/pages/referral/index' })
 }
 
+function goToCoupons() {
+  uni.navigateTo({ url: '/pages/coupons/index' })
+}
+
 function goToAddress() {
   uni.navigateTo({ url: '/pages/address/list' })
 }
@@ -208,6 +212,10 @@ function handleLogout() {
       </view>
       <view class="menu-item" @tap="goToOrders">
         <text class="menu-label">我的订单</text>
+        <view class="menu-arrow" />
+      </view>
+      <view class="menu-item" @tap="goToCoupons">
+        <text class="menu-label">我的兑换卡</text>
         <view class="menu-arrow" />
       </view>
       <view class="menu-item" @tap="goToReferral">
