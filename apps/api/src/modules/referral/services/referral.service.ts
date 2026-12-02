@@ -219,8 +219,9 @@ export class ReferralService {
       }),
       this.prisma.referralRelation.count({ where }),
     ]);
+    // 返回形状对齐 points REST 范式（{ data, total, page, pageSize }），小程序端 res.data 即列表
     return {
-      items: items.map((r) => ({
+      data: items.map((r) => ({
         id: r.id,
         status: r.status,
         createdAt: r.createdAt.toISOString(),
