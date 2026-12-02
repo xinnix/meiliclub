@@ -313,7 +313,7 @@ vision.md 定义了终态蓝图与防走偏红线。下表将 vision 核心概�
 - 生成：`externalcontact/add_contact_way` → config_id 与二维码入库，admin 可下载投放；码面不变、改配置即换接待成员（活码本质）
 - 归因：添加成功回调 `change_external_contact`（state）→ 按 state 匹配活码 → Contact 记录渠道来源（与 F2 同一回调入口，按 state 语义分流）
 - 自动打标签：按活码标签规则调用 `externalcontact/mark_tags`（企微原生标签，销售聊天界面可见；标签缺失经 `add_corp_tag` 兜底创建）+ 写入 `Contact.tags`（自有画像 SSOT）
-- 欢迎福利（2026-11-16 落地）：活码绑定**营销策略**（F13，福利配置单源——策略决定发什么：当前支持兑换卡；积分因新客无 User 落点暂不可绑）。**新客**（未绑定小程序 User）扫码添加 → 欢迎语流程按策略**同步**发券（at-most-once，welcome_msg 场景未启用则不发），欢迎语 LLM 文案自然提及福利并附小程序卡片直达 `pages/coupon/redeem` 兑换页；老客跳过。被活码绑定的策略不再走引擎事件匹配（`listEnabledByEventType` 排除，防双发），解绑后回归引擎池。SKIPPED 原因与 token 写 `Contact.metadata`（welcomeBenefitStatus / welcomeCouponToken）；封面用商品主图（不可公网加载回落默认封面），素材上传失败降级纯文本
+- 欢迎福利（2026-11-16 落地；2026-12-02 口径修订：取消「老客跳过」+ 新增全局默认兜底）：福利配置单源为**营销策略**（F13，当前支持兑换卡；积分因加好友时点无 User 落点暂不可绑），策略解析两分支——**活码绑定优先**（扫码添加）；**无活码归因**（扫销售对外名片/搜索等直加）走**全局默认福利策略**（`MarketingStrategy.isWelcomeDefault`，同刻仅一条、写入互斥翻转，admin 表单开关）。发放资格与小程序绑定状态无关（首次加好友即发放，每位客户随欢迎语至多一次），welcome_msg 场景未启用或 welcome_code 缺失（如删好友重加）则整链路自然不发；欢迎语 LLM 文案自然提及福利并附小程序卡片直达 `pages/coupon/redeem` 兑换页（卡片标题「专属好礼：商品名」）。被活码绑定或标记全局默认的策略不再走引擎事件匹配（`listEnabledByEventType` 排除）；引擎对加好友券策略另有竞合防线——全局默认启用时 friend_added 建议落 SKIPPED（防销售确认后双份券）。SKIPPED 原因与 token 写 `Contact.metadata`（welcomeBenefitStatus / welcomeCouponToken）；发放来源审计 `Coupon.issuedByMemberUserid`（`livecode:{state}` / `welcome_default:{企微userid}`）；封面用商品主图（不可公网加载回落默认封面），素材上传失败降级纯文本
 - 数据看板：按活码统计添加人数与渠道分布
 
 **约束**：
