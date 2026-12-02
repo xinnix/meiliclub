@@ -3041,6 +3041,17 @@ export type {
 } from './marketing.js';
 
 export {
+  ReferralBoundSourceSchema,
+  ReferralRelationStatusSchema,
+  REFERRAL_RELATION_STATUS_META,
+  REFERRAL_REJECT_REASON_META,
+  ReferralBindSchema,
+  REFERRAL_CODE_ALPHABET,
+  REFERRAL_CODE_LENGTH,
+} from './referral.js';
+export type { ReferralBoundSource, ReferralRelationStatus, ReferralBindInput } from './referral.js';
+
+export {
   SERVICE_SCENARIO_KEYS,
   SERVICE_SCENARIO_TRIGGER_KINDS,
   ServiceScenarioKeySchema,
