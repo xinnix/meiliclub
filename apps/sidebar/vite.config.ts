@@ -8,6 +8,8 @@ import path from 'path';
  * 纯本机 localhost:5180 调试不要开，会连不上 443。
  */
 const TUNNEL = process.env.SIDEBAR_TUNNEL === '1';
+// 后端代理目标：默认 3000；与 admin 一致，可用 API_PROXY 覆盖（如与其它项目并存时指向 3030）
+const API_PROXY = process.env.API_PROXY || 'http://localhost:3000';
 
 export default defineConfig({
   base: '/sidebar/', // 同域托管：<domain>/sidebar/
@@ -24,9 +26,9 @@ export default defineConfig({
     // 隧道模式下 HMR 必须显式声明 wss+443，否则页面能开但永不热更新
     ...(TUNNEL ? { hmr: { protocol: 'wss' as const, clientPort: 443 } } : {}),
     proxy: {
-      '/api': { target: 'http://localhost:3000', changeOrigin: true },
-      '/images': { target: 'http://localhost:3000', changeOrigin: true },
-      '/avatars': { target: 'http://localhost:3000', changeOrigin: true },
+      '/api': { target: API_PROXY, changeOrigin: true },
+      '/images': { target: API_PROXY, changeOrigin: true },
+      '/avatars': { target: API_PROXY, changeOrigin: true },
     },
   },
 });
