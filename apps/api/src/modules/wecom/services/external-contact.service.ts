@@ -173,7 +173,12 @@ export class ExternalContactService {
     // 加好友欢迎语（仅 add_external_contact 携带 WelcomeCode；异步执行，不阻断回调响应）
     if (welcomeCode) {
       void this.welcomeMessage
-        .sendWelcome({ corpId: config.corpId, externalUserId, welcomeCode })
+        .sendWelcome({
+          corpId: config.corpId,
+          externalUserId,
+          welcomeCode,
+          ownerWecomUserid,
+        })
         .catch((err) => this.logger.warn(`欢迎语发送失败（不阻断归因）: ${err.message}`));
     }
 

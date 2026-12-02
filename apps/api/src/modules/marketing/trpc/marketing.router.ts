@@ -77,13 +77,22 @@ export const marketingRouter = router({
       .input(z.object({ data: CreateMarketingStrategySchema }))
       .mutation(async ({ ctx, input }) => {
         const data = input.data;
-        return ctx.prisma.marketingStrategy.create({
-          data: {
-            ...data,
-            ruleParams: data.ruleParams ?? { mode: 'ALWAYS' },
-            createdById: ctx.user?.id,
-            updatedById: ctx.user?.id,
-          },
+        return ctx.prisma.$transaction(async (tx) => {
+          // 全局默认欢迎福利互斥：同刻仅一条策略持有标记（旧默认即时让位）
+          if (data.action === 'SUGGEST_COUPON' && data.isWelcomeDefault) {
+            await tx.marketingStrategy.updateMany({
+              where: { isWelcomeDefault: true },
+              data: { isWelcomeDefault: false },
+            });
+          }
+          return tx.marketingStrategy.create({
+            data: {
+              ...data,
+              ruleParams: data.ruleParams ?? { mode: 'ALWAYS' },
+              createdById: ctx.user?.id,
+              updatedById: ctx.user?.id,
+            },
+          });
         });
       }),
 
@@ -108,9 +117,18 @@ export const marketingRouter = router({
             issues: checked.error.issues.slice(0, 5),
           });
         }
-        return ctx.prisma.marketingStrategy.update({
-          where: { id: input.id },
-          data: { ...input.data, updatedById: ctx.user?.id },
+        return ctx.prisma.$transaction(async (tx) => {
+          // 全局默认欢迎福利互斥：设为默认时清掉其他策略的标记（显式传 false 取消自身不翻转他人）
+          if (input.data.isWelcomeDefault) {
+            await tx.marketingStrategy.updateMany({
+              where: { isWelcomeDefault: true, id: { not: input.id } },
+              data: { isWelcomeDefault: false },
+            });
+          }
+          return tx.marketingStrategy.update({
+            where: { id: input.id },
+            data: { ...input.data, updatedById: ctx.user?.id },
+          });
         });
       }),
 

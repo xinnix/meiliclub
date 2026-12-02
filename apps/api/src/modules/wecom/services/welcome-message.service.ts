@@ -52,6 +52,8 @@ export class WelcomeMessageService {
     corpId: string;
     externalUserId: string;
     welcomeCode: string;
+    /** 回调 UserID（添加方成员），透传给福利发放做来源审计 */
+    ownerWecomUserid?: string;
   }): Promise<void> {
     try {
       await this.doSend(params);
@@ -64,10 +66,12 @@ export class WelcomeMessageService {
     corpId,
     externalUserId,
     welcomeCode,
+    ownerWecomUserid,
   }: {
     corpId: string;
     externalUserId: string;
     welcomeCode: string;
+    ownerWecomUserid?: string;
   }): Promise<void> {
     // 场景配置经统一 AgentResolver 解析（含关联 LlmConfig 的连接覆盖）；
     // 未 seed / 停用 / DB 异常 → enabled:false → 不发送
@@ -107,12 +111,13 @@ export class WelcomeMessageService {
     const nickname = contact.user?.nickname?.trim() || contact.nickname?.trim() || '';
     const isKnown = Boolean(contact.userId);
 
-    // 新客欢迎福利（活码绑券）：claim 之后发放 → 随欢迎语 at-most-once；老客跳过
+    // 加好友欢迎福利（活码绑定优先，直加走全局默认）：claim 之后发放 → 随欢迎语 at-most-once；
+    // 发放资格与小程序绑定状态无关（isKnown 只影响欢迎语文案口吻）
     const benefit = await this.benefitService.issueForContact({
       corpId,
       contactId: contact.id,
       meta,
-      isKnown,
+      ownerWecomUserid,
     });
 
     const vars = await this.collectVars(

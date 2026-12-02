@@ -347,9 +347,9 @@ describe('WelcomeMessageService', () => {
       externalUserId: 'wmX',
       welcomeCode: 'WC1',
     });
-    // 新客标记 + 福利结果透传：文案上下文带福利商品、卡片随 sendWelcomeMsg 发出
+    // 福利结果透传：文案上下文带福利商品、卡片随 sendWelcomeMsg 发出
     expect(deps.benefitService.issueForContact).toHaveBeenCalledWith(
-      expect.objectContaining({ contactId: 'c1', isKnown: false }),
+      expect.objectContaining({ contactId: 'c1' }),
     );
     const chatArgs = deps.llmClient.chat.mock.calls[0][0];
     expect(chatArgs.userContent).toContain('润透保湿套组');
@@ -365,7 +365,7 @@ describe('WelcomeMessageService', () => {
     );
   });
 
-  it('老客（userId 已归并）→ 福利发放收到 isKnown=true（仅新客发放）', async () => {
+  it('老客（userId 已归并）→ 福利发放照常调用（口径翻转：首次加好友即发放，isKnown 仅驱动文案）', async () => {
     const deps = buildDeps({
       contact: {
         id: 'c1',
@@ -381,8 +381,10 @@ describe('WelcomeMessageService', () => {
       externalUserId: 'wmX',
       welcomeCode: 'WC1',
     });
+    expect(deps.benefitService.issueForContact).toHaveBeenCalledTimes(1);
     expect(deps.benefitService.issueForContact).toHaveBeenCalledWith(
-      expect.objectContaining({ isKnown: true }),
+      expect.objectContaining({ contactId: 'c1' }),
     );
+    // 老客口径保留在欢迎语文案上（见「老客户」口吻用例），不再拦截发券
   });
 });

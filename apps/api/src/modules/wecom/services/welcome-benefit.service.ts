@@ -19,15 +19,18 @@ export interface WelcomeBenefit {
 const TOKEN_RETRY_LIMIT = 3;
 
 /**
- * 新客欢迎福利（F8 活码 × F13 营销策略钩子）：
- * 活码绑定 MarketingStrategy（SUGGEST_COUPON）后，新客（未绑定小程序 User）扫码添加好友 →
- * 按策略同步发券，token 写 Contact.metadata.welcomeCouponToken，欢迎语带小程序卡片直达兑换页。
+ * 加好友欢迎福利（F8 活码 × F13 营销策略钩子 × 全局默认兜底）：
+ * 策略解析两分支——活码绑定 MarketingStrategy（SUGGEST_COUPON）优先（扫码添加）；
+ * 无活码归因（扫销售名片/搜索等直加）走「全局默认福利策略」（isWelcomeDefault，同刻仅一条）。
+ * 发放资格与「新老客」无关：仅 welcomeSentAt 幂等闸门（每 Contact 至多一次）。
+ * 券 token 写 Contact.metadata.welcomeCouponToken，欢迎语带小程序卡片直达兑换页。
  *
  * 策略是福利配置源（券/积分统一在策略配置，渠道引用策略）；发放由欢迎流程同步执行——
- * 被活码绑定的策略不再走引擎事件匹配（防双发，见 MarketingStrategyService.listEnabledByEventType）。
+ * 被活码绑定或标记为全局默认的策略不再走引擎事件匹配（防双发，
+ * 见 MarketingStrategyService.listEnabledByEventType；引擎侧另有竞合防线防双份券）。
  * 发放挂在 welcome-message 流程内（claim 之后调用）：欢迎语是券到达客户的唯一通道，
- * welcome_msg 场景未启用则整个欢迎流程（含福利）不执行。
- * 兑换走既有 Coupon 链路（pages/coupon/redeem），与侧边栏人工发卡共用模板池。
+ * welcome_msg 场景未启用则整个欢迎流程（含福利）不执行；welcome_code 缺失（如删好友重加）
+ * 整链路自然不发。兑换走既有 Coupon 链路（pages/coupon/redeem），与侧边栏人工发卡共用模板池。
  */
 @Injectable()
 export class WelcomeBenefitService {
@@ -40,45 +43,25 @@ export class WelcomeBenefitService {
   ) {}
 
   /**
-   * 按活码配置发放新客欢迎福利；不满足条件静默返回 null（原因写 metadata）。
+   * 发放加好友欢迎福利；不满足条件静默返回 null（原因写 metadata）。
    * meta 由调用方持有引用：此处写回的 benefit 字段在后续 patchStatus 中一并保留。
+   * 发放资格与小程序绑定状态无关（老客同样发放），仅由 welcomeSentAt 幂等闸门控制。
    */
   async issueForContact(params: {
     corpId: string;
     contactId: string;
     meta: Record<string, any>;
-    /** OneID 归并等待窗口后判定：已绑定小程序 User = 老客，跳过 */
-    isKnown: boolean;
+    /** 归属销售企微 userid（直加场景发放来源审计） */
+    ownerWecomUserid?: string;
   }): Promise<WelcomeBenefit | null> {
-    const { corpId, contactId, meta, isKnown } = params;
+    const { corpId, contactId, meta, ownerWecomUserid } = params;
     try {
-      if (!meta.liveCodeId) return null;
-
-      const liveCode = await this.prisma.liveCode.findUnique({
-        where: { id: meta.liveCodeId },
-        select: { state: true, welcomeStrategyId: true },
-      });
-      if (!liveCode?.welcomeStrategyId) return null;
-
-      if (isKnown) {
-        await this.patchSkip(contactId, meta, '老客户，仅新客发放');
-        return null;
-      }
+      const resolved = await this.resolveStrategy(contactId, meta);
+      if (!resolved.strategy) return null;
+      const { strategy, liveCodeState } = resolved;
 
       // 策略为福利配置源（F13）：仅 SUGGEST_COUPON 可挂欢迎流程——
-      // GRANT_POINTS 硬约束挂 USER，新客 OneID 未归并无 User 落点（admin 表单同此约束）
-      const strategy = await this.prisma.marketingStrategy.findFirst({
-        where: { id: liveCode.welcomeStrategyId, status: 'ENABLED', deletedAt: null },
-        include: {
-          couponTemplate: {
-            include: { product: { select: { name: true, coverImage: true, status: true } } },
-          },
-        },
-      });
-      if (!strategy) {
-        await this.patchSkip(contactId, meta, '福利策略不存在或未启用');
-        return null;
-      }
+      // GRANT_POINTS 硬约束挂 USER，加好友时点 OneID 未归并无 User 落点（admin 表单同此约束）
       if (strategy.action !== 'SUGGEST_COUPON' || !strategy.couponTemplateId) {
         await this.patchSkip(contactId, meta, '欢迎福利暂仅支持兑换卡策略');
         return null;
@@ -105,8 +88,10 @@ export class WelcomeBenefitService {
         templateId: template.id,
         contactId,
         expireAt: new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000),
-        // 渠道自动发放无「发卡销售」：记 livecode:{state} 标记来源（该字段现无查询消费点，仅审计）
-        issuedByMemberUserid: `livecode:${liveCode.state}`,
+        // 渠道自动发放无「发卡销售」：标记来源（livecode:{state} / welcome_default:{企微userid}；仅审计无查询消费点）
+        issuedByMemberUserid: liveCodeState
+          ? `livecode:${liveCodeState}`
+          : `welcome_default:${ownerWecomUserid ?? 'direct'}`,
       });
 
       Object.assign(meta, {
@@ -121,7 +106,7 @@ export class WelcomeBenefitService {
           this.logger.warn(`福利状态回写失败 contact=${contactId}: ${err.message}`),
         );
       this.logger.log(
-        `欢迎福利发放: livecode=${liveCode.state} strategy=${strategy.name} template=${template.name} contact=${contactId} token=${coupon.token.slice(0, 8)}...`,
+        `欢迎福利发放: 来源=${liveCodeState ? `livecode:${liveCodeState}` : 'welcome_default'} strategy=${strategy.name} template=${template.name} contact=${contactId} token=${coupon.token.slice(0, 8)}...`,
       );
 
       return {
@@ -140,6 +125,46 @@ export class WelcomeBenefitService {
       this.logger.warn(`欢迎福利发放异常（降级，不影响欢迎语）: ${err.message}`);
       return null;
     }
+  }
+
+  /**
+   * 福利策略解析：活码绑定优先（扫码添加）；无活码归因走全局默认策略（isWelcomeDefault，
+   * 直加场景兜底）。返回 null 策略 = 不发放：活码未绑福利为常态静默；全局默认缺失时 patchSkip。
+   */
+  private async resolveStrategy(
+    contactId: string,
+    meta: Record<string, any>,
+  ): Promise<{ strategy: any; liveCodeState?: string }> {
+    const strategyInclude = {
+      couponTemplate: {
+        include: { product: { select: { name: true, coverImage: true, status: true } } },
+      },
+    } as const;
+    if (meta.liveCodeId) {
+      const liveCode = await this.prisma.liveCode.findUnique({
+        where: { id: meta.liveCodeId },
+        select: { state: true, welcomeStrategyId: true },
+      });
+      if (!liveCode?.welcomeStrategyId) return { strategy: null };
+      const strategy = await this.prisma.marketingStrategy.findFirst({
+        where: { id: liveCode.welcomeStrategyId, status: 'ENABLED', deletedAt: null },
+        include: strategyInclude,
+      });
+      if (!strategy) {
+        await this.patchSkip(contactId, meta, '福利策略不存在或未启用');
+        return { strategy: null };
+      }
+      return { strategy, liveCodeState: liveCode.state };
+    }
+    const strategy = await this.prisma.marketingStrategy.findFirst({
+      where: { isWelcomeDefault: true, status: 'ENABLED', deletedAt: null },
+      include: strategyInclude,
+    });
+    if (!strategy) {
+      await this.patchSkip(contactId, meta, '未配置全局默认欢迎福利策略');
+      return { strategy: null };
+    }
+    return { strategy };
   }
 
   /** 欢迎语小程序卡片：上传缩略图临时素材（失败降级 null → 纯文本欢迎语） */
@@ -169,7 +194,7 @@ export class WelcomeBenefitService {
       );
       return {
         appid,
-        title: `包裹专享好礼：${productName || '新人福利'}`,
+        title: `专属好礼：${productName || '新人福利'}`,
         picMediaId,
         page: `pages/coupon/redeem.html?token=${couponToken}`,
       };

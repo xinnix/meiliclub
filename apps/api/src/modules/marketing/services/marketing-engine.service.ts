@@ -66,6 +66,32 @@ export class MarketingEngineService {
     // 2. 频控（窗口内非 SKIPPED/FAILED 的 run 计数；拦截只记日志不建行，防高频事件刷审计表）
     if (await this.isFrequencyCapped(strategy, subjectId)) return;
 
+    // 2.5 竞合防线：全局默认欢迎福利启用时，加好友时机的券触达已由欢迎流程自动承担（含直加兜底），
+    // 引擎再产建议会让销售确认后双份发券——建 SKIPPED run 落审计（策略不动，全局默认停用即恢复建议）
+    if (
+      strategy.action === 'SUGGEST_COUPON' &&
+      event.type === 'lifecycle.friend_added' &&
+      (await this.hasEnabledWelcomeDefault())
+    ) {
+      await this.prisma.marketingRun.create({
+        data: {
+          strategyId: strategy.id,
+          eventId: event.id,
+          eventType: event.type,
+          subjectType: strategy.subjectType,
+          subjectId,
+          decisionMode: strategy.decisionMode,
+          status: 'SKIPPED',
+          decision: {
+            shouldGrant: false,
+            reason: '加好友发券已由欢迎福利自动执行',
+            skipReason: '全局默认欢迎福利启用中，引擎建议停发防双份券',
+          },
+        },
+      });
+      return;
+    }
+
     // 3. 建 run（幂等锚点；双投递/多实例竞态由唯一索引兜底）
     let runId: string;
     try {
@@ -178,6 +204,16 @@ export class MarketingEngineService {
     this.logger.log(
       `营销建议：策略「${strategy.name}」客户=${subjectId} 待销售确认（run=${runId}）`,
     );
+  }
+
+  /** 全局默认欢迎福利（ENABLED 且未删）是否存在——存在则加好友券触达由欢迎流程独家承担 */
+  private hasEnabledWelcomeDefault(): Promise<boolean> {
+    return this.prisma.marketingStrategy
+      .findFirst({
+        where: { isWelcomeDefault: true, status: 'ENABLED', deletedAt: null },
+        select: { id: true },
+      })
+      .then(Boolean);
   }
 
   private async isFrequencyCapped(
