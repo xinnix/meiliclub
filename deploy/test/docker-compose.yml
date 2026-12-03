@@ -49,8 +49,8 @@ services:
     logging: *logging
 
   admin:
-    # CI 推送的后台镜像（main → latest）。镜像内的 nginx 已把 /trpc、/api/、
-    # /images/、/avatars/ 转给 api:3000——本 compose 的服务名必须叫 api。
+    # CI 推送的后台镜像（main → latest）。镜像内的 nginx 已把 /trpc、/api/（含 SSE）、
+    # /sidebar/、WW_verify_*、/images/、/avatars/ 转给 api:3000——本 compose 的服务名必须叫 api。
     image: ${ADMIN_IMAGE:-ghcr.io/xinnix/meiliclub-admin}:${ADMIN_TAG:-latest}
     container_name: meiliclub-test-admin
     restart: unless-stopped

@@ -6,7 +6,7 @@
 - api 和 admin 的镜像都来自 `xinnix/meiliclub` 的 `main` 分支（GHCR 的 `latest` 标签），api 启动时自动执行 `prisma migrate deploy`。
 - 端口只绑 127.0.0.1，由 1Panel 站点反向代理进来。
 
-访问路径：浏览器或小程序 → 宿主机站点（HTTPS）→ `127.0.0.1:3031`（admin 容器里的 nginx）→ 后台页面；`/trpc`、`/api/`、`/images/`、`/avatars/` 由它转给 api 容器。
+访问路径：浏览器或小程序 → 宿主机站点（HTTPS）→ `127.0.0.1:3031`（admin 容器里的 nginx）→ 后台页面；`/trpc`、`/api/`（含 SSE）、`/sidebar/`、`WW_verify_*`、`/images/`、`/avatars/` 由它转给 api 容器。
 
 未含 landing（如故营销站，罗丽芬线用不到）；需要时再取 3032。
 
