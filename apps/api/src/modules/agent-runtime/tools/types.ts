@@ -3,6 +3,8 @@ import type { z } from 'zod';
 /** 工具执行上下文：审计归属（vision 红线 8）；v1 工具全只读，预留写操作扩展点 */
 export interface ToolExecContext {
   adminId: string;
+  /** 员工场景（staff 模块独立注册表）专有：操作人一物一码 staff_staff.id；admin 场景不设 */
+  staffExtId?: number;
 }
 
 /**

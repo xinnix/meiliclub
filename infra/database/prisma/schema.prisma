@@ -1816,7 +1816,7 @@ model LlmCallLog {
   maxTokens       Int?          @map("max_tokens")
   thinkingEnabled Boolean?      @map("thinking_enabled")
   turns           Int? // AGENT_LOOP 轮次（1-based）
-  refType         String?       @map("ref_type") // session | contact | product | adminUser | agentRun
+  refType         String?       @map("ref_type") // session | contact | product | adminUser | agentRun | staffAccount
   refId           String?       @map("ref_id") // 业务引用，明细页可跳回业务对象
   day             String // 统计日桶（UTC+8，YYYY-MM-DD）写时计算
   props           Json? // 场景自定义（意图路由结果、降级原因、sub 标注等）
@@ -2477,4 +2477,35 @@ model ItemcodeInboxEvent {
   createdAt    DateTime            @default(now()) @map("created_at")
 
   @@map("itemcode_inbox_events")
+}
+
+// ============================================
+// 员工影子账户（staff_accounts，拆分方案 §3）——罗丽芬员工端（staffapp）接入。
+// 真理源在一物一码中台（staff_staff / base_sys_user / dealer_dealer）；
+// 本表是员工票验签通过后的本地快照：StaffJwtGuard 每 60 秒查 isActive 做停用回收，
+// staff 工具从会话取 staffExtId 回查中台（范围由中台服务端解析，本表不做授权判定）。
+// 手机号只落库配对用：不进模型上下文、不回传前端（拆分方案三条底线）。
+// ============================================
+model StaffAccount {
+  id         String   @id @default(cuid())
+  staffExtId Int      @unique @map("staff_ext_id") // 一物一码 staff_staff.id（票 staff.extId；会话 sub 与工具 staffUserId 都用它）
+  adminExtId Int      @map("admin_ext_id") // 一物一码 base_sys_user.id（审计归属）
+  name       String
+  phone      String? // 只落库配对用，永不进模型上下文、不回传前端
+  brandId    Int      @map("brand_id")
+  brandName  String   @map("brand_name")
+  dealerId   Int      @map("dealer_id")
+  dealerName String   @map("dealer_name")
+  isStore    Boolean  @map("is_store")
+  dealerPath Json     @map("dealer_path") // 经销商链 number[]（票 org.path）
+  roles      Json // string[]（票 roles）
+  identities Json // [{ type: 'guide' | 'expert', extId }]（票 identities）
+  scope      String // HQ | DEALER | STORE | SELF（票 scope = 会话 tier）
+  isActive   Boolean  @default(true) @map("is_active") // 守卫 60 秒影子校验读它
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") // 最近一次换会话时间
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("staff_accounts")
 }

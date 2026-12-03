@@ -1,0 +1,235 @@
+import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
+import {
+  StaffChatHistorySchema,
+  type StaffCard,
+  type StaffChatActionKey,
+  type StaffChatEvent,
+  type StaffChatHistory,
+  type StaffChatSyncResponse,
+} from '@meiliclub/shared';
+import {
+  AgentResolverService,
+  type ResolvedAgentLlm,
+} from '../../../shared/services/agent-resolver.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { LlmTraceService } from '../../llm-trace/llm-trace.service';
+import { ToolRegistryService } from '../../agent-runtime/services/tool-registry.service';
+import { runToolLoop, ToolLoopMaxTurnsError } from '../../agent-runtime/services/agent-loop';
+import type { ToolExecContext } from '../../agent-runtime/tools/types';
+import { clampToolResult, safeCards } from '../tools/staff-mono.tools';
+import { STAFF_TOOL_REGISTRY, type StaffIdentity } from '../staff.tokens';
+
+/**
+ * 预算 CAP（拆分方案 §4.5 默认：5 轮 / 总 60 秒 / 单轮 20 秒）。
+ * AgentProfile.loopParams 只能收紧不能放大（min 收敛）。
+ */
+const CAP_MAX_TURNS = 5;
+const CAP_TOTAL_BUDGET_MS = 60_000;
+const CAP_TURN_TIMEOUT_MS = 20_000;
+
+const SYSTEM_SKELETON = (
+  today: string,
+) => `你是罗丽芬员工端 AI 助手「小芬」，通过调用只读工具查询一物一码系统的真实数据，回答库存与收发货相关的问题。
+
+## 硬性规则
+- **今日日期：${today}**。涉及时间的表述以它为准。
+- 只依据工具返回的数据回答，工具没查到的就直说，绝不编造数字。
+- 你能看的数据范围（哪些经销商/门店/品牌）由服务端按登录身份解析，工具入参里没有也不需要范围参数；用户问范围外数据时，直接说明「这超出了您的数据范围」。
+- 回答简洁直接，先给结论再给关键数字，适合手机上快速阅读；正文控制在 200 字以内。
+- 库存数量单位用「件」；流转单要说清「单号、从哪到哪、什么状态」。
+- 绝不输出手机号等个人信息。
+- 只回答库存、收发货与相关工作问题，其他话题礼貌说明你的职责范围。`;
+
+/** 工具调用 → 前端跳转动作（语义键，URL 白名单在 staffapp 端映射） */
+const ACTION_BY_TOOL: Record<string, { key: StaffChatActionKey; label: string }> = {
+  query_transfers: { key: 'go_receive_list', label: '去收货管理' },
+};
+
+/** 循环产出（流式/同步共用）：正文 + 数据卡 + 动作 */
+export interface StaffAgentRunResult {
+  reply: string;
+  attachments: StaffCard[];
+  actions: Array<{ key: StaffChatActionKey; label: string }>;
+  toolTrace: string[];
+  usage: { inputTokens: number | null; outputTokens: number | null };
+}
+
+/**
+ * 员工端助手场景壳（staff_chat，STAFFAPP 渠道）。
+ *
+ * 循环单源 runToolLoop 不改；本壳只做：场景解析 → prompt 组装 → 事件编排
+ * （stage → tool_start/end → delta → 带附件的 done）→ 工具出参裁剪与卡片提取。
+ * P0 无状态：历史由前端携带（StaffChatHistorySchema 二次校验），不落库。
+ */
+@Injectable()
+export class StaffAgentService {
+  private readonly logger = new Logger(StaffAgentService.name);
+
+  constructor(
+    private readonly agentResolver: AgentResolverService,
+    /** 员工端专用注册表实例（STAFF_TOOL_REGISTRY 提供，只注册员工工具；与 admin 注册表物理隔离） */
+    @Inject(STAFF_TOOL_REGISTRY) private readonly registry: ToolRegistryService,
+    private readonly llmClient: LlmClientService,
+    /** @Optional：spec 直构时缺省，埋点静默跳过（与 BossAgentService 同款） */
+    @Optional() private readonly trace?: LlmTraceService,
+  ) {}
+
+  /** 流式主入口：事件序 stage → tool_start/tool_end* → delta* → done(带 attachments/actions)；失败转 error 事件 */
+  async chatStream(
+    history: StaffChatHistory,
+    staff: StaffIdentity,
+    signal: AbortSignal,
+    onEvent: (event: StaffChatEvent) => void,
+  ): Promise<void> {
+    try {
+      // 四拍第一拍：阶段提示（后续 tool_start/done 由内核与 run 合成下发）
+      onEvent({ type: 'stage', text: '正在查询数据…' });
+      const result = await this.run(history, staff, signal, true, (event) => {
+        // 内核的裸 done 拦下，由下方统一合成带附件的 done（四拍编排的收尾拍）
+        if (event.type !== 'done') onEvent(event as StaffChatEvent);
+      });
+      // 收尾拍：带数据卡与跳转动作的 done（空数组按契约省略）
+      onEvent({
+        type: 'done',
+        ...(result.attachments.length > 0 ? { attachments: result.attachments } : {}),
+        ...(result.actions.length > 0 ? { actions: result.actions } : {}),
+        usage: result.usage,
+      });
+    } catch (err) {
+      if (err instanceof ToolLoopMaxTurnsError) {
+        onEvent({ type: 'error', message: '这次没能查完，请缩小问题再试' });
+        return;
+      }
+      if (err instanceof StaffNotEnabledError) {
+        onEvent({ type: 'error', message: err.message });
+        return;
+      }
+      throw err;
+    }
+  }
+
+  /** 同步端点（低版本微信兜底）：一问一答，返回结构与流式 done 同名 */
+  async chatSync(history: StaffChatHistory, staff: StaffIdentity): Promise<StaffChatSyncResponse> {
+    try {
+      const result = await this.run(history, staff, undefined, false);
+      return { reply: result.reply, attachments: result.attachments, actions: result.actions };
+    } catch (err) {
+      if (err instanceof ToolLoopMaxTurnsError) {
+        return { reply: '这次没能查完，请缩小问题再试' };
+      }
+      throw err;
+    }
+  }
+
+  /** 共用执行段：场景解析 → 校验 → 循环 → 卡片/动作合成 */
+  private async run(
+    history: StaffChatHistory,
+    staff: StaffIdentity,
+    signal: AbortSignal | undefined,
+    streaming: boolean,
+    onEvent?: Parameters<typeof runToolLoop>[0]['onEvent'],
+  ): Promise<StaffAgentRunResult> {
+    const resolved = await this.agentResolver.resolve('staff_chat');
+    if (!resolved.enabled || !resolved.apiUrl || !resolved.apiKey) {
+      throw new StaffNotEnabledError('AI 助手未启用，请在管理端「AI 配置」中启用员工端助手');
+    }
+
+    // 历史服务端二次校验（shared 契约：20 条 × 2000 字符，role 白名单）
+    const sanitized = StaffChatHistorySchema.parse(history);
+    this.logger.log(
+      `[staff-agent] staff=${staff.staffExtId}(${staff.scope}) turns=${sanitized.length} model=${resolved.model}`,
+    );
+
+    const allow = resolved.toolAllowlist ?? undefined;
+    const ctx: ToolExecContext = { adminId: staff.accountId, staffExtId: staff.staffExtId };
+    const loop = resolved.loopParams;
+
+    const result = await runToolLoop({
+      llmClient: this.llmClient,
+      apiUrl: resolved.apiUrl,
+      apiKey: resolved.apiKey,
+      model: resolved.model,
+      temperature: resolved.temperature ?? 0.5,
+      maxTokens: 2048,
+      messages: [
+        { role: 'system', content: this.buildSystemPrompt(resolved, staff) },
+        ...sanitized,
+      ],
+      toolSpecs: this.registry.toToolSpecs(allow),
+      toolLabels: Object.fromEntries(
+        this.registry
+          .list()
+          .filter((d) => !allow || allow.includes(d.name))
+          .map((d) => [d.name, d.label]),
+      ),
+      executeTool: async (name, rawArgs) => {
+        const out = await this.registry.execute(name, rawArgs, ctx, allow);
+        if (out.ok) {
+          // 出参双保险裁剪：content 与结构化 result 同步压缩（防长结果爆上下文）
+          const clamped = clampToolResult(out.result);
+          return { ok: out.ok, content: JSON.stringify(clamped), result: clamped };
+        }
+        return out;
+      },
+      clamp: {
+        maxTurns: Math.min(CAP_MAX_TURNS, loop?.maxTurns ?? CAP_MAX_TURNS),
+        totalBudgetMs: Math.min(CAP_TOTAL_BUDGET_MS, loop?.totalTimeoutMs ?? CAP_TOTAL_BUDGET_MS),
+        turnTimeoutMs: loop?.turnTimeoutMs
+          ? Math.min(CAP_TURN_TIMEOUT_MS, loop.turnTimeoutMs)
+          : CAP_TURN_TIMEOUT_MS,
+      },
+      streaming,
+      onEvent,
+      signal,
+      trace: {
+        sceneKey: resolved.sceneKey,
+        llmConfigId: resolved.llmConfigId,
+        refType: 'staffAccount',
+        refId: staff.accountId,
+      },
+      traceSink: (draft) => this.trace?.record(draft),
+    });
+
+    // 数据卡与动作：取最后一个带 cards 的工具调用（工具结果经 safeCards 契约自检）
+    let attachments: StaffCard[] = [];
+    const actions = new Map<StaffChatActionKey, { key: StaffChatActionKey; label: string }>();
+    for (const call of result.toolCalls) {
+      const cards = safeCards(call.result?.cards);
+      if (cards.length > 0) attachments = cards;
+      const action = ACTION_BY_TOOL[call.name];
+      if (action) actions.set(action.key, action);
+    }
+
+    return {
+      reply: result.content,
+      attachments: attachments.slice(0, 3),
+      actions: [...actions.values()].slice(0, 2),
+      toolTrace: result.toolTrace,
+      usage: result.usage,
+    };
+  }
+
+  /** 代码骨架 + persona 叠加段（沿用 `## 人设与语气` 运营单源模式） */
+  private buildSystemPrompt(resolved: ResolvedAgentLlm, staff: StaffIdentity): string {
+    // 角色口吻注脚：P0 只做轻提示（范围仍由服务端解析，不靠提示词管控）
+    const roleHint =
+      staff.scope === 'HQ'
+        ? '服务对象是总部管理员，回答口径为全辖区汇总。'
+        : staff.scope === 'DEALER'
+          ? '服务对象是区域经销商，回答口径为其辖区（本级及下辖门店）。'
+          : '服务对象是门店/个人，回答口径为其本店数据。';
+    const skeleton = `${SYSTEM_SKELETON(new Date().toISOString().slice(0, 10))}\n- ${roleHint}`;
+    if (resolved.personaPrompt?.trim()) {
+      return `${skeleton}\n\n## 人设与语气（运营配置，优先遵守）\n${resolved.personaPrompt.trim()}`;
+    }
+    return skeleton;
+  }
+}
+
+/** 场景未启用/未配置：controller 捕获后转 error 事件或 503（与 boss 的降级语义同向） */
+export class StaffNotEnabledError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StaffNotEnabledError';
+  }
+}

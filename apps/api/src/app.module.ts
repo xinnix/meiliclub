@@ -39,6 +39,7 @@ import { AgentRuntimeModule } from './modules/agent-runtime/module';
 import { CustomerProfileModule } from './modules/customer-profile/customer-profile.module';
 import { StyleTrainingModule } from './modules/style-training/style-training.module';
 import { AssistantModule } from './modules/assistant/module';
+import { StaffModule } from './modules/staff/module';
 import { AgentTriggerModule } from './modules/agent-trigger/module';
 import { CustomerModule } from './modules/customer/customer.module';
 import { TagDefModule } from './modules/tag-def/tag-def.module';
@@ -112,6 +113,7 @@ import { EventModule } from './modules/event/module';
     CustomerProfileModule,
     StyleTrainingModule,
     AssistantModule,
+    StaffModule, // 员工端接入：票换会话 + staff_chat 对话（staffapp STAFFAPP 渠道）
     AgentTriggerModule,
     CustomerModule,
     TagDefModule,

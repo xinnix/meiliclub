@@ -517,3 +517,115 @@ export const EXAMPLE_CLAIM_STATUS: ClaimStatus = {
   revokedAt: null,
   revokeReason: null,
 };
+
+// ============================================
+// 员工端 M1 追加契约(2026-12-01,拆分方案 §3/§5;自 mono 侧同步,两边同步提交)
+//   - 只读查询端点 /open/mall/query/*(操作人 staffUserId 必填,范围由服务端解析)
+//   - 员工票 /app/staff/ticket(员工 token,非签名通道;验签方为美丽俱乐部)
+//   - 一物一码 → 商城的事件类型(发件箱投递到 /api/open/itemcode/events)
+// ============================================
+
+/** 403 范围类错误码:操作人范围外查询或凭据作用域未授权 */
+export const QUERY_ERROR_CODES = ['SCOPE_DENIED', 'SCOPE_NOT_FOUND'] as const;
+
+/** 只读查询端点路径(相对 /open/mall 前缀) */
+export const QUERY_ENDPOINTS = {
+  inventory: '/query/inventory',
+  transfers: '/query/transfers',
+  performance: '/query/performance',
+  overview: '/query/overview',
+  products: '/query/products',
+} as const;
+export type QueryType = keyof typeof QUERY_ENDPOINTS;
+
+/** 只读查询端点对应的作用域值(open_app_credential.scopes) */
+export const QUERY_SCOPES: Record<QueryType, string> = {
+  inventory: 'query:inventory',
+  transfers: 'query:transfers',
+  performance: 'query:performance',
+  overview: 'query:overview',
+  products: 'query:products',
+};
+
+/** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */
+export const STAFF_TICKET_SCOPE = 'staff:ticket';
+export const STAFF_TICKET_KEY_SUFFIX = 'staff-ticket:v1';
+export const STAFF_TICKET_TTL_SECONDS = 120;
+
+/** 一物一码 → 商城事件类型(M1 货的事件;顾客类 M3 再补) */
+export const OUTBOX_EVENT_TYPES = {
+  TRANSFER_DISPATCHED: 'transfer.dispatched',
+  TRANSFER_CONFIRMED: 'transfer.confirmed',
+  TRANSFER_NEAR_AUTO_CONFIRM: 'transfer.near_auto_confirm',
+  TRANSFER_REVOKED: 'transfer.revoked',
+  TRANSFER_EXCEPTION_REPORTED: 'transfer.exception_reported',
+  TRANSFER_EXCEPTION_RESOLVED: 'transfer.exception_resolved',
+  RETURN_REGISTERED: 'return.registered',
+  STOCK_WARNING_CREATED: 'stock.warning_created',
+} as const;
+export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
+
+/** 员工票载荷(拆分方案 §3.2;商城侧验签后换会话) */
+export const StaffTicketPayloadSchema = z.object({
+  v: z.literal(1),
+  iss: z.string(),
+  aud: z.string(),
+  jti: z.string(),
+  iat: z.number().int(),
+  exp: z.number().int(),
+  brand: z.object({ id: z.number().int(), name: z.string() }),
+  staff: z.object({
+    extId: z.number().int(),
+    adminExtId: z.number().int().nullable(),
+    name: z.string(),
+    phone: z.string().nullable(),
+  }),
+  org: z.object({
+    dealerId: z.number().int(),
+    name: z.string(),
+    isStore: z.boolean(),
+    path: z.array(z.number().int()),
+  }),
+  roles: z.array(z.string()),
+  identities: z.array(z.object({ type: z.enum(['guide', 'expert']), extId: z.number().int() })),
+  scope: z.enum(['HQ', 'DEALER', 'STORE', 'SELF']),
+});
+export type StaffTicketPayload = z.infer<typeof StaffTicketPayloadSchema>;
+
+/** 员工范围类只读查询入参(GET query 归一后走此 schema;范围类参数一律忽略,服务端解析) */
+export const StaffQuerySchema = z.object({
+  /** 操作人小程序用户ID(staff_staff.id,必填) */
+  staffUserId: z.coerce.number().int().positive(),
+  /** 可选:指定范围内经销商(仅 HQ/DEALER 可看下级,越权报 SCOPE_DENIED) */
+  dealerId: z.coerce.number().int().positive().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  /** 分页上限 200 */
+  size: z.coerce.number().int().min(1).max(200).default(20),
+  /** 时间窗(含头含尾,ISO 字符串;performance 用) */
+  timeFrom: z.string().optional(),
+  timeTo: z.string().optional(),
+  /** 关键字(产品名/货号/单号模糊) */
+  keyword: z.string().max(64).optional(),
+});
+export type StaffQuery = z.infer<typeof StaffQuerySchema>;
+
+/** 员工票固定验签向量(与 mono 侧签票互为镜像的测试锚点) */
+export const EXAMPLE_STAFF_TICKET_PAYLOAD: StaffTicketPayload = {
+  v: 1,
+  iss: 'luolifen-itemcode',
+  aud: 'app_luolifen_club',
+  jti: '0e1f2a3b-4c5d-6e7f-8a90-1b2c3d4e5f60',
+  iat: 1767200000,
+  exp: 1767200120,
+  brand: { id: 1, name: '罗丽芬' },
+  staff: { extId: 12, adminExtId: 34, name: '张小丽', phone: '13800000001' },
+  org: {
+    dealerId: 88,
+    name: '罗丽芬滨江银泰店',
+    isStore: true,
+    path: [1, 55, 88],
+  },
+  roles: ['店长'],
+  identities: [{ type: 'expert', extId: 301 }],
+  scope: 'STORE',
+};

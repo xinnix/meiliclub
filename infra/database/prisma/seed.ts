@@ -723,6 +723,19 @@ async function main() {
     create: { sceneKey: 'boss_insight', name: '经营洞察助手', enabled: true },
   });
   await prisma.agentProfile.upsert({
+    where: { sceneKey: 'staff_chat' },
+    update: {},
+    create: {
+      sceneKey: 'staff_chat',
+      name: '员工端助手（小芬）',
+      enabled: true,
+      // 对话问数 = 短结论 + 工具数据，显式关 thinking（deepseek thinking 吃满 maxTokens 致 content 空的既有坑）
+      thinkingEnabled: false,
+      // 工具白名单：只放员工只读查询（拆分方案 §4.5；scope 类参数一律不进工具入参）
+      tools: { allow: ['query_inventory', 'query_transfers'] },
+    },
+  });
+  await prisma.agentProfile.upsert({
     where: { sceneKey: 'kf_intent' },
     update: {},
     create: {

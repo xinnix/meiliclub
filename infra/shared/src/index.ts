@@ -1993,6 +1993,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'customer_segment', // 自然语言客户分群编译（F11 管理端消费：NL→筛选 DSL，LLM 只产配置不执行）
   'marketing_decision', // 营销策略 AI 决策（F13 事件触发：判断该主体此刻是否值得发放，fail-closed 只产建议不触达）
   'knowledge_extract', // 知识文档提炼（F5.1 管理端消费：上传文档分段后逐段提炼 ENTITY/POLICY/RECO 条目，confidence 定 ACTIVE/DRAFT）
+  'staff_chat', // 员工端助手（小芬）：staffapp 对话问数，只读工具查一物一码（拆分方案 §4.5 STAFFAPP 渠道）
 ]);
 
 /**
@@ -2012,6 +2013,7 @@ export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embeddi
   customer_profile: '客户画像',
   kf_query_fix: '客服检索查询改写',
   mall_assistant: '商城导购助手',
+  staff_chat: '员工端助手（小芬）',
   style_analysis: '语气风格提炼',
   content_copy: '内容物料文案生成',
   content_topics: '记忆驱动选题',
@@ -2397,6 +2399,128 @@ export const BossChatHistorySchema = z
   )
   .max(40);
 export type BossChatHistory = z.infer<typeof BossChatHistorySchema>;
+
+// ============================================
+// 员工端助手（staff_chat / 小芬）：SSE 事件契约 + 数据卡 + 换会话响应
+// 消费方：staffapp（罗丽芬员工端小程序，luolifen-mono 仓）+ apps/api staff 模块。
+// 与 BossAgentChatEventSchema 相互独立（生命周期与附件语义不同，不共用 union）。
+// ============================================
+
+/** 数据卡三型：metrics 大数字 / list 名单 / detail 键值（staffapp 渲染，demo 范式同款） */
+export const StaffCardSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('metrics'),
+    title: z.string().max(30).optional(),
+    /** ≤4 项大数字；delta 为可选环比/同比文案（如「+18.4%」） */
+    items: z
+      .array(
+        z.object({
+          value: z.string().max(16),
+          label: z.string().max(16),
+          delta: z.string().max(16).optional(),
+        }),
+      )
+      .min(1)
+      .max(4),
+  }),
+  z.object({
+    type: z.literal('list'),
+    title: z.string().max(30).optional(),
+    /** ≤6 行名单，每行 [主文案, 辅文案] */
+    rows: z
+      .array(z.tuple([z.string().max(40), z.string().max(60)]))
+      .min(1)
+      .max(6),
+  }),
+  z.object({
+    type: z.literal('detail'),
+    title: z.string().max(30).optional(),
+    /** ≤8 行键值明细 */
+    rows: z
+      .array(z.tuple([z.string().max(20), z.string().max(60)]))
+      .min(1)
+      .max(8),
+  }),
+]);
+export type StaffCard = z.infer<typeof StaffCardSchema>;
+
+/** 跳转动作语义键：URL 白名单在客户端映射，服务端只发 key（拆分方案 §6「跳转有白名单」） */
+export const StaffChatActionKeySchema = z.enum(['go_receive_list', 'go_deliver_list']);
+export type StaffChatActionKey = z.infer<typeof StaffChatActionKeySchema>;
+
+/** SSE 事件流（POST /api/staff/chat/stream 响应帧），staffapp 流式层与 API 共享同一 schema */
+export const StaffChatEventSchema = z.discriminatedUnion('type', [
+  /** 阶段提示（「正在查询数据…」），四拍编排第一拍 */
+  z.object({ type: z.literal('stage'), text: z.string().max(30) }),
+  /** 正文增量 */
+  z.object({ type: z.literal('delta'), text: z.string() }),
+  z.object({ type: z.literal('tool_start'), name: z.string().max(64), label: z.string().max(16) }),
+  z.object({
+    type: z.literal('tool_end'),
+    name: z.string().max(64),
+    ok: z.boolean(),
+    ms: z.number().nonnegative(),
+  }),
+  /** 收尾：attachments 数据卡（≤3，取自工具出参 cards）、actions 跳转键（≤2） */
+  z.object({
+    type: z.literal('done'),
+    attachments: z.array(StaffCardSchema).max(3).optional(),
+    actions: z
+      .array(z.object({ key: StaffChatActionKeySchema, label: z.string().max(16) }))
+      .max(2)
+      .optional(),
+    usage: z
+      .object({ inputTokens: z.number().nullable(), outputTokens: z.number().nullable() })
+      .nullable()
+      .optional(),
+  }),
+  z.object({ type: z.literal('error'), message: z.string().max(200) }),
+]);
+export type StaffChatEvent = z.infer<typeof StaffChatEventSchema>;
+
+/** 员工端会话历史（P0 无状态：前端带最近纯文本，服务端二次校验：硬限 20 条 × 2000 字符） */
+export const StaffChatHistorySchema = z
+  .array(
+    z.object({
+      role: z.enum(['user', 'assistant']),
+      content: z.string().max(2000),
+    }),
+  )
+  .max(20);
+export type StaffChatHistory = z.infer<typeof StaffChatHistorySchema>;
+
+/** 对话请求体（POST /api/staff/chat/stream 与 POST /api/staff/chat 共用） */
+export const StaffChatRequestSchema = z.object({ messages: StaffChatHistorySchema });
+export type StaffChatRequest = z.infer<typeof StaffChatRequestSchema>;
+
+/** 同步端点响应体（普通返回走全局包装 {success,data}，data 为此形状；stream 端点不用它） */
+export const StaffChatSyncResponseSchema = z.object({
+  reply: z.string().min(1),
+  attachments: z.array(StaffCardSchema).max(3).optional(),
+  actions: z
+    .array(z.object({ key: StaffChatActionKeySchema, label: z.string().max(16) }))
+    .max(2)
+    .optional(),
+});
+export type StaffChatSyncResponse = z.infer<typeof StaffChatSyncResponseSchema>;
+
+/**
+ * 换会话响应体（POST /api/staff/auth/exchange，@Res() 直写的裸形状——
+ * staffapp mall.ts 已按 { token, expireAt毫秒 } 消费，契约冻结）。
+ * 手机号不回传（拆分方案三条底线：手机号不进模型上下文、不给前端多余敏感面）。
+ */
+export const StaffExchangeResponseSchema = z.object({
+  token: z.string().min(1),
+  /** 毫秒时间戳 */
+  expireAt: z.number().int().positive(),
+  staff: z.object({
+    name: z.string().min(1),
+    scope: z.enum(['HQ', 'DEALER', 'STORE', 'SELF']),
+    dealerName: z.string(),
+    brandName: z.string().nullable(),
+  }),
+});
+export type StaffExchangeResponse = z.infer<typeof StaffExchangeResponseSchema>;
 export type UpdateAgentProfileInput = z.infer<typeof UpdateAgentProfileSchema>;
 /** 输入形状（default 字段可省略），供 service/router 入参使用 */
 export type CreateAgentProfilePayload = z.input<typeof CreateAgentProfileSchema>;
@@ -3112,6 +3236,12 @@ export {
   EXAMPLE_CLAIM_REVOKED_EVENT,
   MALL_NOTIFY_ENDPOINTS,
   ClaimRevokedEventSchema,
+  QUERY_ENDPOINTS,
+  STAFF_TICKET_KEY_SUFFIX,
+  STAFF_TICKET_TTL_SECONDS,
+  EXAMPLE_STAFF_TICKET_PAYLOAD,
+  StaffQuerySchema,
+  StaffTicketPayloadSchema,
 } from './itemcode/open-mall-contract.js';
 export type {
   ErrorBody,
@@ -3132,4 +3262,7 @@ export type {
   ClaimResult,
   ClaimStatus,
   ClaimRevokedEvent,
+  QueryType,
+  StaffQuery,
+  StaffTicketPayload,
 } from './itemcode/open-mall-contract.js';

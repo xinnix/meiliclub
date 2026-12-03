@@ -16,11 +16,19 @@ import {
   EXAMPLE_EXPERTS_PAGE,
   EXAMPLE_INSPECT_RESULT,
   EXAMPLE_PRODUCTS_PAGE,
+  EXAMPLE_STAFF_TICKET_PAYLOAD,
   EXAMPLE_VERIFY_RESULT,
   ExpertsPageSchema,
   InspectResultSchema,
   ProductsPageSchema,
+  QUERY_ENDPOINTS,
+  QUERY_SCOPES,
   SOURCE_TIME_PATTERN,
+  STAFF_TICKET_KEY_SUFFIX,
+  STAFF_TICKET_SCOPE,
+  STAFF_TICKET_TTL_SECONDS,
+  StaffQuerySchema,
+  StaffTicketPayloadSchema,
   VerifyResultSchema,
   buildSignaturePayload,
 } from './open-mall-contract.js';
@@ -83,5 +91,36 @@ describe('签名协议', () => {
     expect(SOURCE_TIME_PATTERN.test('2026-11-28 10:00:00')).toBe(true);
     expect(SOURCE_TIME_PATTERN.test('2026-11-28T10:00:00Z')).toBe(false);
     expect(SOURCE_TIME_PATTERN.test('2026-11-28')).toBe(false);
+  });
+});
+
+describe('员工端 M1 追加契约', () => {
+  it('员工票固定向量通过 StaffTicketPayloadSchema（与 mono 签票互为镜像的锚点）', () => {
+    expect(StaffTicketPayloadSchema.parse(EXAMPLE_STAFF_TICKET_PAYLOAD)).toEqual(
+      EXAMPLE_STAFF_TICKET_PAYLOAD,
+    );
+  });
+
+  it('员工票常量钉死（域分离前缀/作用域/有效期，mono 侧同值）', () => {
+    expect(STAFF_TICKET_SCOPE).toBe('staff:ticket');
+    expect(STAFF_TICKET_KEY_SUFFIX).toBe('staff-ticket:v1');
+    expect(STAFF_TICKET_TTL_SECONDS).toBe(120);
+  });
+
+  it('查询端点与作用域一一对应（fail-closed 判定的依据）', () => {
+    expect(Object.keys(QUERY_SCOPES)).toEqual(Object.keys(QUERY_ENDPOINTS));
+    for (const key of Object.keys(QUERY_ENDPOINTS) as (keyof typeof QUERY_ENDPOINTS)[]) {
+      expect(QUERY_SCOPES[key]).toBe(`query:${key}`);
+    }
+  });
+
+  it('StaffQuerySchema：staffUserId 必填、page/size 默认与上限、GET query 字符串可归一', () => {
+    // 字符串入参归一（controller 直接透传 HTTP query）
+    const parsed = StaffQuerySchema.parse({ staffUserId: '12', page: '2', size: '50' });
+    expect(parsed).toEqual({ staffUserId: 12, page: 2, size: 50 });
+    // 缺 staffUserId 拒绝
+    expect(StaffQuerySchema.safeParse({ page: 1 }).success).toBe(false);
+    // size 超上限 200 拒绝
+    expect(StaffQuerySchema.safeParse({ staffUserId: 1, size: 201 }).success).toBe(false);
   });
 });

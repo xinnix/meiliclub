@@ -28,6 +28,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const userType = payload.type || 'admin'; // 默认为 admin，兼容旧 token
 
+    if (userType === 'staff') {
+      // 员工会话只走 /api/staff/*（StaffJwtGuard）——通用校验显式拒绝，防员工票误入 admin/user 面
+      throw new UnauthorizedException('员工会话请使用员工接口');
+    }
+
     if (userType === 'user') {
       // 小程序用户：从 User 表查找
       const user = await this.prisma.user.findUnique({
