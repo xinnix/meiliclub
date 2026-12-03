@@ -74,7 +74,7 @@ function pageShell(opts: {
 </section>`;
 }
 
-const LOGO_BLUE = `<svg viewBox="0 0 96 96" role="img" aria-label="如故 Remo"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45A6FF"/><stop offset="1" stop-color="#0064D2"/></linearGradient></defs><rect width="96" height="96" rx="22" fill="url(#g1)"/><circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7"/><circle cx="52.5" cy="43.5" r="6" fill="#fff"/></svg>`;
+const LOGO_BLUE = `<svg viewBox="0 0 96 96" role="img" aria-label="美丽俱乐部"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45A6FF"/><stop offset="1" stop-color="#0064D2"/></linearGradient></defs><rect width="96" height="96" rx="22" fill="url(#g1)"/><circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7"/><circle cx="52.5" cy="43.5" r="6" fill="#fff"/></svg>`;
 const LOGO_INK = `<svg viewBox="0 0 96 96"><rect width="96" height="96" rx="22" fill="#1D1D1F"/><circle cx="46" cy="50" r="19" fill="none" stroke="#fff" stroke-width="7"/><circle cx="52.5" cy="43.5" r="6" fill="#fff"/></svg>`;
 
 function dots(total: number, active: number): string {
@@ -92,7 +92,7 @@ function renderCover(
   const domain = brand.domain ?? 'remo.classmaster.cn';
   return pageShell({
     pageClass: 'cover',
-    brandline: `${brandLogo(brand, 'cover')}<span class="wordmark">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'cover')}<span class="wordmark">美丽俱乐部</span>`,
     issue: str(f, 'issue'),
     body: `<p class="eyebrow">${rich(str(f, 'eyebrow'))}</p>
   <h1>${rich(str(f, 'title'))}</h1>
@@ -118,7 +118,7 @@ function renderVs(
   const okItems = Array.isArray(f.okItems) ? f.okItems : [];
   const noItems = Array.isArray(f.noItems) ? f.noItems : [];
   return pageShell({
-    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">美丽俱乐部</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -171,7 +171,7 @@ function renderChat(
     .join('\n');
   return pageShell({
     pageClass: dense,
-    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">美丽俱乐部</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -208,7 +208,7 @@ function renderList(
     })
     .join('\n');
   return pageShell({
-    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">美丽俱乐部</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -231,7 +231,7 @@ function renderClash(
 ): string {
   const domain = brand.domain ?? 'remo.classmaster.cn';
   return pageShell({
-    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">美丽俱乐部</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -267,7 +267,7 @@ function renderLab(
   const questions = Array.isArray(f.questions) ? f.questions.slice(0, 3) : [];
   return pageShell({
     pageClass: 'tight', // P6 内容最满,默认收紧一档(skill 模板先例)
-    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">如故 Remo</span>`,
+    brandline: `${brandLogo(brand, 'page')}<span class="wordmark" style="color:var(--ink-muted)">美丽俱乐部</span>`,
     issue: str(f, 'issue'),
     body: `<div class="sec">
     <div class="no">${esc(str(f, 'no'))}</div>
@@ -283,7 +283,7 @@ function renderLab(
       ${brandLogo(brand, 'foot')}
       <div>
         <div class="slogan">${rich(str(f, 'slogan'))}</div>
-        <div class="sub">${esc(str(f, 'sloganSub', '如故 Remo · AI 原生私域运营系统'))}</div>
+        <div class="sub">${esc(str(f, 'sloganSub', '美丽俱乐部 · AI 原生私域运营系统'))}</div>
       </div>
     </div>
   </div>

@@ -14,7 +14,7 @@ const fields: FieldDefinition[] = [
     type: 'input',
     required: true,
     rules: [{ max: 50, message: '名称最多50个字符' }],
-    tooltip: '如「如故·滨江店」，小程序订单「到店自提」会展示',
+    tooltip: '如「美丽俱乐部·滨江店」，小程序订单「到店自提」会展示',
   },
   {
     key: 'code',

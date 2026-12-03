@@ -9,7 +9,7 @@ export function LogoMark({ size = 36 }: { size?: number }) {
       width={size}
       height={size}
       role="img"
-      aria-label="如故 Remo"
+      aria-label="美丽俱乐部"
       style={{ flexShrink: 0 }}
     >
       <defs>

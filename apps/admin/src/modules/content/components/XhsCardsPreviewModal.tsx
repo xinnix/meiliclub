@@ -413,7 +413,7 @@ function buildNoteMarkdown(
   const lines = [
     `# 小红书物料 ·「${titles[0] ?? task.title}」`,
     '',
-    `> 来源：如故 Remo 内容任务 ${task.id} · ${imageCount} 张卡片 · 由 AI 生成，${carousel.disclaimer ?? ''}`,
+    `> 来源：美丽俱乐部 内容任务 ${task.id} · ${imageCount} 张卡片 · 由 AI 生成，${carousel.disclaimer ?? ''}`,
     '',
     '## 标题（主推 + 备选）',
     ...titles.map((t, i) => `- ${i === 0 ? '⭐ 主推' : `备选 ${i}`}：${t}`),
