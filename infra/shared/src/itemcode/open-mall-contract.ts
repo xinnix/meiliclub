@@ -528,13 +528,13 @@ export const EXAMPLE_CLAIM_STATUS: ClaimStatus = {
 /** 403 范围类错误码:操作人范围外查询或凭据作用域未授权 */
 export const QUERY_ERROR_CODES = ['SCOPE_DENIED', 'SCOPE_NOT_FOUND'] as const;
 
-/** 只读查询端点路径(相对 /open/mall 前缀) */
+/** 只读查询端点路径（完整路径，与 DICT/CODE 端点同惯例；调用方 baseUrl + path 直接拼） */
 export const QUERY_ENDPOINTS = {
-  inventory: '/query/inventory',
-  transfers: '/query/transfers',
-  performance: '/query/performance',
-  overview: '/query/overview',
-  products: '/query/products',
+  inventory: '/open/mall/query/inventory',
+  transfers: '/open/mall/query/transfers',
+  performance: '/open/mall/query/performance',
+  overview: '/open/mall/query/overview',
+  products: '/open/mall/query/products',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 

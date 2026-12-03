@@ -114,6 +114,12 @@ describe('员工端 M1 追加契约', () => {
     }
   });
 
+  it('查询端点是完整路径（与 DICT/CODE 端点同惯例，客户端 baseUrl + path 直接拼）', () => {
+    for (const path of Object.values(QUERY_ENDPOINTS)) {
+      expect(path.startsWith('/open/mall/query/')).toBe(true);
+    }
+  });
+
   it('StaffQuerySchema：staffUserId 必填、page/size 默认与上限、GET query 字符串可归一', () => {
     // 字符串入参归一（controller 直接透传 HTTP query）
     const parsed = StaffQuerySchema.parse({ staffUserId: '12', page: '2', size: '50' });
