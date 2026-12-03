@@ -229,7 +229,8 @@ describe('RecommendationService', () => {
     const p = product({
       id: 'p1',
       slug: 'a',
-      createdAt: new Date(NOW.getTime() - 10 * 24 * 3600 * 1000),
+      // getRecommendations 内部取真实时钟，createdAt 用相对值防日期腐烂（固定 NOW 常量会随真实日期漂出 NEW 窗口）
+      createdAt: new Date(Date.now() - 10 * 24 * 3600 * 1000),
     });
     const svc = buildService({ products: [p] });
     const ranked = await svc.getRecommendations(null, 6);
