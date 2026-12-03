@@ -31,7 +31,7 @@ export const LoginPage = () => {
         <div className="login-card-wrapper">
           <Card className="login-card" bordered={false}>
             <div className="login-header">
-              <h1>如故 Remo</h1>
+              <h1>美丽俱乐部</h1>
               <p>商家工作台</p>
             </div>
             <Form form={form} name="login" onFinish={onFinish} autoComplete="off" size="large">
