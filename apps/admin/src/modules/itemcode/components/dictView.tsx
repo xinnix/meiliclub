@@ -3,6 +3,7 @@ import { Descriptions } from 'antd';
 
 /** 一物一码字典只读视图的共享渲染件：状态标签、时间格式化、详情描述列表 */
 
+// eslint-disable-next-line react-refresh/only-export-components -- 时间格式化工具与渲染件同文件共享（AuthContext 同先例；仅 HMR 退化为整文件刷新）
 export const fmtDateTime = (v: string | Date | null | undefined): string =>
   v ? new Date(v).toLocaleString('zh-CN') : '-';
 
