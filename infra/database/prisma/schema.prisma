@@ -112,7 +112,13 @@ model User {
 
   // 积分商城（余额由 PointsLedger 流水驱动，禁止直写）
   pointsBalance Int @default(0) @map("points_balance")
-  totalPaidFen  Int @default(0) @map("total_paid_fen") // 累计消费（会员等级匹配依据）
+  totalPaidFen  Int @default(0) @map("total_paid_fen") // 累计消费（数据分析/圈选口径，与等级解耦）
+
+  // 会员成长值（判定口径见 GrowthValueLedger：等级按本期成长值匹配，年内只升不降）
+  lifetimeGrowthValue Int      @default(0) @map("lifetime_growth_value") // 终身累计成长值（荣誉展示口径）
+  cycleGrowthValue    Int      @default(0) @map("cycle_growth_value") // 本期成长值（等级判定口径）
+  currentCycleEndAt   DateTime @map("current_cycle_end_at") // 本期结束时刻（注册日起 12 个月，结算扫描锚点）
+  levelId             String?  @map("level_id") // 当前等级快照（周期结算/实时升级时更新）
 
   // 推荐裂变：短推荐码（首次使用时懒生成，分享路径 ?ref=<code> 归因入口）
   referralCode String? @unique @map("referral_code")
@@ -132,8 +138,11 @@ model User {
   serviceReminders       UserServiceReminder[]
   referrerReferrals      ReferralRelation[]    @relation("ReferralReferrer")
   refereeReferral        ReferralRelation?     @relation("ReferralReferee")
+  growthLedgers          GrowthValueLedger[]
+  level                  MembershipLevel?      @relation("UserLevel", fields: [levelId], references: [id], onDelete: SetNull)
 
   @@index([openid])
+  @@index([currentCycleEndAt])
   @@index([email])
   @@index([username])
   @@index([phone])
@@ -819,27 +828,50 @@ model PointsLedger {
 }
 
 // ============================================
-// 会员等级 (MembershipLevel) —— 按累计消费门槛自动匹配
-// 匹配：isActive 按 minPaidAmountFen desc 取第一个 threshold <= Contact.paidAmountFen
+// 会员等级 (MembershipLevel) —— 按成长值门槛自动匹配
+// 匹配：isActive 按 minGrowthValue desc 取第一个 threshold <= User.cycleGrowthValue
+// 保级：周期到期（currentCycleEndAt）按本期成长值重匹配，未达门槛回落
 // ============================================
 model MembershipLevel {
-  id               String   @id @default(cuid())
-  name             String // 如：普通会员 / 白银 / 黄金
-  minPaidAmountFen Int      @map("min_paid_amount_fen") // 累计消费门槛（分），与 Contact.paidAmountFen 同单位
-  icon             String? // 图标 URL
-  benefits         Json     @default("[]") // 权益文案 string[]
-  sort             Int      @default(0) // 展示排序（匹配按门槛，非 sort）
-  isActive         Boolean  @default(true) @map("is_active") // 停用的等级不参与匹配
-  createdById      String?  @map("created_by_id")
-  updatedById      String?  @map("updated_by_id")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(cuid())
+  name           String // 如：普通会员 / 白银 / 黄金
+  minGrowthValue Int      @map("min_growth_value") // 成长值门槛（1 元 = N 成长值，N 为平台参数）
+  icon           String? // 图标 URL
+  benefits       Json     @default("[]") // 权益文案 string[]
+  sort           Int      @default(0) // 展示排序（匹配按门槛，非 sort）
+  isActive       Boolean  @default(true) @map("is_active") // 停用的等级不参与新匹配（已持有快照保留至下次结算）
+  createdById    String?  @map("created_by_id")
+  updatedById    String?  @map("updated_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   createdBy Admin? @relation("MembershipLevelCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("MembershipLevelUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  users     User[] @relation("UserLevel")
 
-  @@index([minPaidAmountFen])
+  @@index([minGrowthValue])
   @@map("membership_levels")
+}
+
+// ============================================
+// 成长值流水 (GrowthValueLedger) —— 等级判定真理源
+// 周期归属按 createdAt 落 User.currentCycleEndAt 时间窗；幂等键 source+sourceId
+// source: ORDER_PAID / ORDER_REFUND（与积分同口径：兑换单不发成长值）/ MIGRATION
+// ============================================
+model GrowthValueLedger {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  delta     Int // 正/负成长值
+  rate      Int // 发生时换算比例（成长值/元），审计口径
+  source    String // 来源类型
+  sourceId  String   @map("source_id") // 关联单号（MIGRATION 为 userId）
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([source, sourceId])
+  @@index([userId, createdAt])
+  @@map("growth_value_ledgers")
 }
 
 // ============================================
