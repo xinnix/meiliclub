@@ -97,14 +97,23 @@ UPLOAD_PATH=./uploads
 SERVER_URL=http://localhost:3000
 ```
 
+## 区域码（扫码就近匹配门店）
+
+```bash
+# 区域码落地页托管基地址（API 公网域名；admin 生成二维码时拼接 PUBLIC_SCAN_BASE_URL/scan/a/<code>）
+# 未配置时默认 http://localhost:3030（本地开发）
+PUBLIC_SCAN_BASE_URL=https://api.example.com
+```
+
 ## 生产环境检查清单
 
-| 变量                | 要求                                        |
-| ------------------- | ------------------------------------------- |
-| `JWT_SECRET`        | ≥32 字符强密钥                              |
-| `CORS_ORIGIN`       | 指定具体域名，不用 `*`                      |
-| `WX_PAY_NOTIFY_URL` | HTTPS 域名                                  |
-| `WX_PAY_SANDBOX`    | 设为 `false`                                |
-| 证书文件            | 放在 `apps/api/certs/`，已加入 `.gitignore` |
+| 变量                   | 要求                                        |
+| ---------------------- | ------------------------------------------- |
+| `JWT_SECRET`           | ≥32 字符强密钥                              |
+| `CORS_ORIGIN`          | 指定具体域名，不用 `*`                      |
+| `WX_PAY_NOTIFY_URL`    | HTTPS 域名                                  |
+| `WX_PAY_SANDBOX`       | 设为 `false`                                |
+| `PUBLIC_SCAN_BASE_URL` | API 公网 HTTPS 域名（区域码落地页同域托管） |
+| 证书文件               | 放在 `apps/api/certs/`，已加入 `.gitignore` |
 
 完整配置模板见根目录 `.env.example`。
