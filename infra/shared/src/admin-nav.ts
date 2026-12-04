@@ -600,6 +600,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       { resource: 'store', label: '门店', actions: CRUD() },
       {
+        resource: 'areacode',
+        label: '区域码（扫码就近匹配门店）',
+        actions: CRUD(),
+      },
+      {
         resource: 'merchant',
         label: '商户进件',
         actions: [
