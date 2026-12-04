@@ -32,10 +32,12 @@ const recommendProducts = ref<MallRecommendProduct[]>([])
 const userInfo = ref<{ nickname?: string; avatar?: string; username?: string }>({})
 const pointsBalance = ref<number | null>(null)
 const levelName = ref('')
-const totalPaidFen = ref(0)
-const levelMinFen = ref(0)
+const cycleGrowthValue = ref(0)
+const lifetimeGrowthValue = ref(0)
+const levelMinGrowth = ref(0)
 const nextLevelName = ref('')
-const nextLevelMinFen = ref(0)
+const nextLevelMinGrowth = ref(0)
+const cycleEndText = ref('')
 
 const pinnedArticle = computed(() => articles.value[0])
 const listArticles = computed(() => articles.value.slice(1))
@@ -53,14 +55,14 @@ const avatarUrl = computed(() => {
   if (!isLoggedIn.value) return ''
   return userInfo.value.avatar?.trim() || ''
 })
-/** 等级成长进度：距下一等级还差多少（已是最高级返回 null） */
+/** 等级成长进度：按本期成长值算距下一等级还差多少（已是最高级返回 null） */
 const levelProgress = computed(() => {
   if (!isLoggedIn.value || !nextLevelName.value) return null
-  const span = nextLevelMinFen.value - levelMinFen.value
-  const done = totalPaidFen.value - levelMinFen.value
+  const span = nextLevelMinGrowth.value - levelMinGrowth.value
+  const done = cycleGrowthValue.value - levelMinGrowth.value
   const percent = span > 0 ? Math.min(100, Math.max(2, Math.round((done / span) * 100))) : 100
-  const gapYuan = Math.max(0, Math.ceil((nextLevelMinFen.value - totalPaidFen.value) / 100))
-  return { percent, text: `距「${nextLevelName.value}」还差 ¥${gapYuan}` }
+  const gap = Math.max(0, nextLevelMinGrowth.value - cycleGrowthValue.value)
+  return { percent, text: `距「${nextLevelName.value}」还差 ${gap} 成长值` }
 })
 
 onMounted(() => {
@@ -99,10 +101,13 @@ async function loadPoints() {
     const res = await pointsApi.getSummary()
     pointsBalance.value = res.data?.pointsBalance ?? 0
     levelName.value = res.data?.level?.name || '普通会员'
-    totalPaidFen.value = res.data?.totalPaidFen ?? 0
-    levelMinFen.value = res.data?.level?.minPaidAmountFen ?? 0
+    cycleGrowthValue.value = res.data?.cycleGrowthValue ?? 0
+    lifetimeGrowthValue.value = res.data?.lifetimeGrowthValue ?? 0
+    levelMinGrowth.value = res.data?.level?.minGrowthValue ?? 0
     nextLevelName.value = res.data?.nextLevel?.name || ''
-    nextLevelMinFen.value = res.data?.nextLevel?.minPaidAmountFen ?? 0
+    nextLevelMinGrowth.value = res.data?.nextLevel?.minGrowthValue ?? 0
+    const end = res.data?.cycleEndAt
+    cycleEndText.value = end ? new Date(end).toISOString().slice(0, 10).replaceAll('-', '/') : ''
   } catch {
     pointsBalance.value = null
     levelName.value = ''
@@ -247,7 +252,12 @@ function goToPoints() {
           </view>
         </view>
 
-        <!-- 等级成长进度 -->
+        <!-- 等级成长：本期/累计成长值 + 进度（周期到期按本期值重匹配等级） -->
+        <view v-if="isLoggedIn && levelName" class="growth-row">
+          <text class="growth-num">本期成长值 {{ cycleGrowthValue }}</text>
+          <text class="growth-sub">累计 {{ lifetimeGrowthValue }}</text>
+          <text v-if="cycleEndText" class="growth-reset">{{ cycleEndText }} 重置</text>
+        </view>
         <view v-if="levelProgress" class="level-progress">
           <view class="progress-track">
             <view class="progress-fill" :style="{ width: `${levelProgress.percent}%` }" />
@@ -560,6 +570,31 @@ function goToPoints() {
 .login-entry-arrow {
   font-size: 26rpx;
   color: rgba(255, 255, 255, 0.8);
+}
+
+/* 成长值行：本期（判定口径）/累计（荣誉口径）+ 周期重置日 */
+.growth-row {
+  margin-top: 26rpx;
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.growth-num {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #8e4553;
+}
+
+.growth-sub {
+  font-size: 22rpx;
+  color: rgba(94, 62, 66, 0.55);
+}
+
+.growth-reset {
+  margin-left: auto;
+  font-size: 20rpx;
+  color: rgba(94, 62, 66, 0.4);
 }
 
 /* 等级成长进度 */

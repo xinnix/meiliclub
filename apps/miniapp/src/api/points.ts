@@ -49,15 +49,21 @@ export interface LevelInfo {
   name: string
   icon?: string
   benefits?: string[]
-  minPaidAmountFen?: number
+  minGrowthValue?: number
 }
 
 export interface PointsSummary {
   pointsBalance: number
   totalPaidFen?: number
   level: LevelInfo | null
-  nextLevel: { name: string; minPaidAmountFen: number } | null
-  nextLevelGapFen: number | null
+  nextLevel: { name: string; minGrowthValue: number } | null
+  /** 本期成长值（注册日起 12 个月窗口内，等级判定口径） */
+  cycleGrowthValue: number
+  /** 终身累计成长值（荣誉口径） */
+  lifetimeGrowthValue: number
+  /** 本期结束时刻（ISO）；到期按本期成长值重匹配等级 */
+  cycleEndAt: string | null
+  nextGapGrowth: number | null
 }
 
 export interface RedeemOrder {

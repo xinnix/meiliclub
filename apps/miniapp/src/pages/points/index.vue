@@ -106,10 +106,10 @@ function goRedeem(gift: GiftCard) {
           <text class="level-text">{{ isLoggedIn ? levelText : '未登录' }}</text>
         </view>
         <text
-          v-if="isLoggedIn && summary?.nextLevel && summary.nextLevelGapFen != null"
+          v-if="isLoggedIn && summary?.nextLevel && summary.nextGapGrowth != null"
           class="level-gap"
         >
-          再消费 ¥{{ (summary.nextLevelGapFen / 100).toFixed(0) }} 升级{{ summary.nextLevel.name }}
+          还差 {{ summary.nextGapGrowth }} 成长值升级{{ summary.nextLevel.name }}
         </text>
         <text v-if="isLoggedIn" class="ledger-link">积分明细 ›</text>
       </view>
