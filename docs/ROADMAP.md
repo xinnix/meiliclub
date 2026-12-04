@@ -1,6 +1,6 @@
 # 如故 Remo（repo: weSale）转型计划与进度
 
-> 最后更新：2026-11-28。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
+> 最后更新：2026-12-04。本文档是项目路线图与进度台账。当前方向：**B2B 商家工具 · 人机协同形态**（微信客服 AI 全自动接待 + 企微侧边栏 AI Copilot + 会员积分留存），2026-09-08 由「全自动销售」修订而来，决策依据见文末附注，产品定义见 `docs/product/prd.md`（PRD v2.1，SSOT），**方向蓝图见 `docs/product/vision.md`（AI 原生私域终态 + 防走偏红线，新需求先过红线检查）**，MVP 落地剧本见 `docs/product/mvp.md`，演示蓝本已归档（`docs/archive/demo-blueprint.md`）。
 
 ## 一、产品定位（转型后）
 
@@ -711,6 +711,8 @@ admin 信息架构调整，零 schema 变更、零 DB 迁移、页面路由与�
 8. 小程序 `pages.json` 无死页面；`pnpm type-check`、`/build-all` 通过
 
 ---
+
+- **2026-12-04 积分商城「积分+现金」语义升级（用户发起：「现在积分商城都是积分兑换，我现在要变为即可积分，也可积分+微信支付的模式」；盘点发现该机制 2026-10-14 已落地进 main，与用户拍板三口径（商品维度二选一/完整退款闭环/直接配现金价）完全一致——机制零改动，本次只做语义升级与验证补账；两连拍板：现金部分维持不发分（兑换单口径不变）+ 工作范围=文案升级+验证补账，真机支付/退款留 e2e-checklist F 组）**：全线「换购邮费」文案升级为「现金价格/现金部分」——admin GiftForm label+tooltip（「换购邮费（元）」→「现金价格（元）」，删 9.9 元邮费示例）、OrderDetailPage「现金部分」、miniapp order/confirm「积分兑换 · 现金 ¥xx」、points/orders「支付现金部分后完成兑换」、shared GiftSchema 两处 Zod 错误「现金价格不能为负」、api cancelRedeemOrder 错误消息「积分+现金兑换单…」、user-service-profile 侧边栏拼接「+ ¥xx 现金」；注释与测试名同步（schema.prisma Gift.cashPriceFen 注释/gift.service docblock×3/gift.service.spec 测试名/miniapp api+5 页面注释/OrderListPage 注释）；标识符零改动（cashPriceFen/isCashMixed/POINTS_REDEEM 保留，无迁移）；发分特判（markPaidByOrderNo 排除 POINTS_REDEEM）维持不动。**验证**：/sync rebuild shared + 全仓 type-check + api 全量测试绿 + admin/miniapp lint 过闸；浏览器验证 admin 礼品表单/列表价签/订单详情与 H5 兑换链路四处文案（真机 JSAPI 仅 mp-weixin，支付页渲染与金额验证为止）。**遗留**：真机微信支付/退款全流验证（e2e-checklist F 组，需微信商户环境）。
 
 - **2026-11-28 landing 获客线全线下线（用户发起：「meiliclub 已经不需要 landing 了，直接删除，并把 CI 相关内容取消掉」）**：站点（`apps/landing/`，Next.js 官网 + 公众号短文 SSOT）+ 转化埋点（`modules/landing-track/`：track 上报 + landingStats tRPC + REST controller）+ admin `/landing-stats` 统计页（本来就非菜单、URL 直连）+ `landingstats:read` 权限（GRANT_GROUPS/seed 摘除；`NON_NAV_PAGE_PERMISSIONS` 置空；迁移表 `'menu:landingstats': []` 按 landinglead 先例映射为空）+ 构建/部署配套（`Dockerfile.landing`、两份 compose 的 landing 服务、`.env*` 的 Landing 段与 `LANDING_PORT`、package.json `dev:landing`/`build:landing`）+ **CI 取消**（`.github/workflows/` 整目录删除：ci.yml 与 deploy.yml.backup-20260414）。**保留**：`LandingPageView` 表不 drop（无破坏性迁移，DB 存量行成僵尸权限告警无害，Event 流设计注记仍引用其为先例）；历史文章 SSOT 与台账记录随 git 历史可回溯。**验证**：全仓 grep 零残留（docs 历史记录除外）+ api 1157/1157 + shared 101/101 + admin 11/11 绿 + type-check 全过。
 
