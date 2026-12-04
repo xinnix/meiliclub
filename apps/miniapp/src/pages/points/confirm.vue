@@ -112,7 +112,7 @@ async function submitRedeem() {
       addressId: selectedAddress.value.id,
     })
     const order = res.data
-    // 换购单（积分+邮费）：积分已扣，跳订单确认页支付邮费；超时未支付系统自动退回积分与名额
+    // 积分+现金单：积分已扣，跳订单确认页支付现金部分；超时未支付系统自动退回积分与名额
     if (order && order.status === 'PENDING' && (order.totalAmountFen ?? 0) > 0) {
       uni.redirectTo({ url: `/pages/order/confirm/index?orderNo=${order.orderNo}` })
       return

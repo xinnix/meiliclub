@@ -248,7 +248,7 @@ export class UserServiceProfileService {
           kind: 'ORDER' as const,
           title: isRedeem ? '积分兑换' : `订单 ${o.orderNo}`,
           body: isRedeem
-            ? `${o.pointsCost != null ? `${o.pointsCost} 积分` : ''}${o.totalAmountFen > 0 ? ` + ¥${(o.totalAmountFen / 100).toFixed(2)} 邮费` : ''}`.trim() ||
+            ? `${o.pointsCost != null ? `${o.pointsCost} 积分` : ''}${o.totalAmountFen > 0 ? ` + ¥${(o.totalAmountFen / 100).toFixed(2)} 现金` : ''}`.trim() ||
               '积分商城兑换'
             : `¥${(o.totalAmountFen / 100).toFixed(2)} · ${ORDER_STATUS_TEXT[o.status] ?? o.status}`,
           linkPath: `/pages/order/detail?orderNo=${o.orderNo}`,

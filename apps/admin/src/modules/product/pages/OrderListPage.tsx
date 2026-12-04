@@ -80,7 +80,7 @@ const columns: ColumnType<OrderRecord>[] = [
     width: 110,
     render: (val: number, record: OrderRecord) => {
       if (record.source === 'POINTS_REDEEM') {
-        // 积分换购单附邮费现金部分
+        // 积分+现金兑换单附现金部分
         const cash = val > 0 ? ` + ¥${(val / 100).toFixed(2)}` : '';
         return (
           <span style={{ color: '#fa8c16' }}>

@@ -145,7 +145,7 @@ export function OrderDetailPage() {
             <Descriptions.Item label="礼品名称">{order.gift.name}</Descriptions.Item>
             <Descriptions.Item label="消耗积分">{order.pointsCost ?? 0} 积分</Descriptions.Item>
             {order.totalAmountFen > 0 && (
-              <Descriptions.Item label="换购邮费">
+              <Descriptions.Item label="现金部分">
                 ¥{(order.totalAmountFen / 100).toFixed(2)}
               </Descriptions.Item>
             )}

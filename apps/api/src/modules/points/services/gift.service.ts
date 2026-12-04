@@ -46,10 +46,10 @@ export class GiftService {
    * 积分兑换（邮寄实物）：选收货地址。
    * - 纯积分（cashPriceFen=0）：单事务内 余额校验 → 建兑换单（POINTS_REDEEM，直接 PAID，积分已结算）→
    *   库存防超卖扣减 → 跨 Contact 扣积分流水；任一步失败整体回滚。返回 status=PAID 等待管理端发货。
-   * - 积分+邮费换购（cashPriceFen>0）：同事务建 PENDING 单（totalAmountFen=邮费，2h 过期）并扣积分，
+   * - 积分+现金（cashPriceFen>0）：同事务建 PENDING 单（totalAmountFen=现金价格，2h 过期）并扣积分，
    *   现金部分走既有 prepay → JSAPI → 回调 markPaidByOrderNo 链路；
    *   超时未支付由 cancelExpiredRedeemOrders Cron 关单回补积分与库存。
-   *   口径：邮费计入 User.totalPaidFen（会员等级依据）；不写 Contact（与小程序自主单一致）。
+   *   口径：现金部分计入 User.totalPaidFen（会员等级依据）；不写 Contact（与小程序自主单一致）。
    */
   async redeem(userId: string, dto: { giftId: string; addressId: string }) {
     const gift = await this.prisma.gift.findFirst({
@@ -71,7 +71,7 @@ export class GiftService {
 
     const orderNo = await this.orderNoService.generate();
 
-    // 换购单：现金部分（邮费）走 PENDING → prepay → 回调入账；纯积分单直接 PAID
+    // 积分+现金单：现金部分走 PENDING → prepay → 回调入账；纯积分单直接 PAID
     const isCashMixed = gift.cashPriceFen > 0;
 
     return this.prisma.$transaction(async (tx) => {
@@ -166,9 +166,9 @@ export class GiftService {
     if (order.status !== 'PAID' && order.status !== 'SHIPPED') {
       throw new BadRequestException(`订单状态为 ${order.status}，无法取消`);
     }
-    // 换购单（PENDING 超时由关单 Cron 处理；PAID 已产生现金）不能走纯积分退回
+    // 积分+现金单（PENDING 超时由关单 Cron 处理；PAID 已产生现金）不能走纯积分退回
     if (order.totalAmountFen > 0) {
-      throw new BadRequestException('积分换购单已产生现金支付，请使用「退款」走微信原路退回');
+      throw new BadRequestException('积分+现金兑换单已产生现金支付，请使用「退款」走微信原路退回');
     }
 
     return this.prisma.$transaction(async (tx) => {
