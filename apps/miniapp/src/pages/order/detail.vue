@@ -108,7 +108,7 @@ function payOrder() {
   uni.navigateTo({ url: `/pages/order/confirm/index?orderNo=${order.value?.orderNo}` })
 }
 
-/** 积分换购单价签：积分 + 邮费现金部分 */
+/** 积分+现金兑换单价签：积分 + 现金部分 */
 function redeemPriceText(o: MallOrder): string {
   const cash = (o.totalAmountFen ?? 0) > 0 ? ` + ¥${formatPrice(o.totalAmountFen)}` : ''
   return `${o.pointsCost ?? 0} 积分${cash}`
@@ -344,7 +344,7 @@ function confirmReceipt() {
       </view>
     </view>
 
-    <!-- 底部操作：待支付继续付款（含积分换购单邮费）/ 待收货确认收货 -->
+    <!-- 底部操作：待支付继续付款（含积分+现金单现金部分）/ 待收货确认收货 -->
     <view
       v-if="
         order?.status === 'PENDING' &&

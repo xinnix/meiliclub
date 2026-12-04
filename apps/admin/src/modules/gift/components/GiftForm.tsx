@@ -32,13 +32,13 @@ const fields: FieldDefinition[] = [
   },
   {
     key: 'cashPriceFen',
-    label: '换购邮费（元）',
+    label: '现金价格（元）',
     type: 'custom',
     render: () => (
       <Form.Item
         name="cashPriceFen"
-        label="换购邮费（元）"
-        tooltip="0 = 纯积分兑换；>0 时用户需在积分外支付该金额（如 9.9 元邮费换购），走微信支付"
+        label="现金价格（元）"
+        tooltip="0 = 纯积分兑换；>0 时用户需在积分外支付该金额（现金部分），走微信支付"
         getValueProps={(v) => ({ value: typeof v === 'number' ? v / 100 : v })}
         normalize={(v) => (v === null || v === undefined ? 0 : Math.round(v * 100))}
       >

@@ -19,7 +19,7 @@ const loading = ref(false)
 // 审核合规：未登录不再自动跳转登录页，展示可浏览空态，由用户主动选择登录
 const notLoggedIn = ref(false)
 
-// PENDING = 换购单待支付邮费；PAID = 已支付等待发货；SHIPPED = 已发货待确认收货；COMPLETED = 已确认收货
+// PENDING = 积分+现金单待支付现金部分；PAID = 已支付等待发货；SHIPPED = 已发货待确认收货；COMPLETED = 已确认收货
 function statusText(order: RedeemOrder) {
   if (order.status === 'PENDING') return '待支付'
   if (order.status === 'PAID') return '待发货'
@@ -28,7 +28,7 @@ function statusText(order: RedeemOrder) {
   return '已取消'
 }
 
-/** 换购单去支付邮费（订单确认页 pay 模式） */
+/** 积分+现金单去支付现金部分（订单确认页 pay 模式） */
 function goPay(order: RedeemOrder) {
   uni.redirectTo({ url: `/pages/order/confirm/index?orderNo=${order.orderNo}` })
 }
@@ -142,7 +142,7 @@ function copyShipNo(shipNo: string) {
           <text v-if="order.shipNo" class="ship-copy" @tap="copyShipNo(order.shipNo)">复制</text>
         </view>
         <view v-if="order.status === 'PENDING'" class="order-pay">
-          <text class="order-pay-hint">积分已锁定，支付邮费后完成兑换</text>
+          <text class="order-pay-hint">积分已锁定，支付现金部分后完成兑换</text>
           <view class="pay-mini-btn" @tap="goPay(order)">
             <text class="pay-mini-btn-text">去支付</text>
           </view>

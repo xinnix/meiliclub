@@ -378,7 +378,7 @@ function goOrders() {
               </view>
             </view>
           </view>
-          <!-- 积分换购单：礼品 + 邮费（product 为 null） -->
+          <!-- 积分+现金兑换单：礼品 + 现金部分（product 为 null） -->
           <view v-else-if="order.gift" class="mt-3 flex gap-3">
             <image
               class="h-140rpx w-140rpx rounded-lg"
@@ -390,7 +390,7 @@ function goOrders() {
                 {{ order.gift.name }}
               </text>
               <text class="mt-1 block text-sm text-on-surface-variant">
-                积分换购 · 邮费 ¥{{ formatPrice(order.totalAmountFen) }}
+                积分兑换 · 现金 ¥{{ formatPrice(order.totalAmountFen) }}
               </text>
             </view>
           </view>

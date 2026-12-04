@@ -108,7 +108,7 @@ function payOrder(order: MallOrder) {
   uni.navigateTo({ url: `/pages/order/confirm/index?orderNo=${order.orderNo}` })
 }
 
-/** 积分换购单价签：积分 + 邮费现金部分 */
+/** 积分+现金兑换单价签：积分 + 现金部分 */
 function redeemPriceText(order: MallOrder): string {
   const cash = (order.totalAmountFen ?? 0) > 0 ? ` + ¥${formatPrice(order.totalAmountFen)}` : ''
   return `${order.pointsCost ?? 0} 积分${cash}`

@@ -82,7 +82,7 @@ describe('GiftService.redeem', () => {
     );
   });
 
-  it('积分+邮费换购（cashPriceFen>0）：建 PENDING 单、金额=邮费、带 expireAt、无 paidAt', async () => {
+  it('积分+现金（cashPriceFen>0）：建 PENDING 单、金额=现金价格、带 expireAt、无 paidAt', async () => {
     const { service, prisma, tx, pointsService } = createService();
     stubPrechecks(prisma, { cashPriceFen: 990 });
     tx.gift.updateMany.mockResolvedValue({ count: 1 });
