@@ -219,6 +219,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'livecode:read',
       },
       {
+        key: '/area-codes',
+        label: '区域码',
+        icon: 'EnvironmentOutlined',
+        permission: 'areacode:read',
+      },
+      {
         key: '/qr-material',
         label: '小程序物料',
         icon: 'TagOutlined',

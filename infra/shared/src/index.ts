@@ -709,6 +709,20 @@ export const CreateStoreSchema = z.object({
   status: StoreStatusSchema.optional().default('ACTIVE'),
   sort: z.number().int().optional().default(0),
   remark: z.string().max(500).optional(),
+  // 经纬度：区域码就近匹配用（手工建店需填写；一物一码同步的店自动带）
+  latitude: z
+    .number()
+    .min(-90, '纬度范围 -90 ~ 90')
+    .max(90, '纬度范围 -90 ~ 90')
+    .nullable()
+    .optional(),
+  longitude: z
+    .number()
+    .min(-180, '经度范围 -180 ~ 180')
+    .max(180, '经度范围 -180 ~ 180')
+    .nullable()
+    .optional(),
+  liveCodeId: z.string().nullable().optional(),
 });
 
 export const UpdateStoreSchema = z.object({
@@ -719,6 +733,9 @@ export const UpdateStoreSchema = z.object({
   status: StoreStatusSchema.optional(),
   sort: z.number().int().optional(),
   remark: z.string().max(500).nullable().optional(),
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
+  liveCodeId: z.string().nullable().optional(),
 });
 
 /** 收银台开单（createdById 由服务端注入；金额由服务端按商品现价权威计算） */
@@ -1595,6 +1612,26 @@ export type CreateLiveCodeInput = z.infer<typeof CreateLiveCodeSchema>;
 export type UpdateLiveCodeInput = z.infer<typeof UpdateLiveCodeSchema>;
 /** 输入形状（default 字段可省略），供 service/router 入参使用 */
 export type CreateLiveCodePayload = z.input<typeof CreateLiveCodeSchema>;
+
+// ============================================
+// AreaCode Schemas（区域码：扫码打开 H5 落地页就近匹配门店）
+// ============================================
+
+export const AreaCodeStatusSchema = z.enum(['ACTIVE', 'DISABLED']);
+
+// code 由服务端生成（ac_ + 8 位 base36），创建时不接受传入
+export const CreateAreaCodeSchema = z.object({
+  name: z.string().min(1, '名称不能为空').max(50),
+});
+
+export const UpdateAreaCodeSchema = z.object({
+  name: z.string().min(1).max(50).optional(),
+  status: AreaCodeStatusSchema.optional(),
+});
+
+export type AreaCodeStatus = z.infer<typeof AreaCodeStatusSchema>;
+export type CreateAreaCodeInput = z.infer<typeof CreateAreaCodeSchema>;
+export type UpdateAreaCodeInput = z.infer<typeof UpdateAreaCodeSchema>;
 
 // 积分商城类型导出
 export type GiftStatus = z.infer<typeof GiftStatusSchema>;

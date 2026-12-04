@@ -42,6 +42,8 @@ model Admin {
   membershipLevelUpdatedBy      MembershipLevel[]      @relation("MembershipLevelUpdatedBy")
   liveCodesCreatedBy            LiveCode[]             @relation("LiveCodeCreatedBy")
   liveCodesUpdatedBy            LiveCode[]             @relation("LiveCodeUpdatedBy")
+  areaCodesCreatedBy            AreaCode[]             @relation("AreaCodeCreatedBy")
+  areaCodesUpdatedBy            AreaCode[]             @relation("AreaCodeUpdatedBy")
   employeeCreatedBy             Employee[]             @relation("EmployeeCreatedBy")
   employeeUpdatedBy             Employee[]             @relation("EmployeeUpdatedBy")
   systemSettingUpdatedBy        SystemSetting[]        @relation("SystemSettingUpdatedBy")
@@ -1014,28 +1016,28 @@ model KfSyncCursor {
 // 产品模型 (Product)
 // ============================================
 model Product {
-  id               String        @id @default(cuid())
-  name             String
-  slug             String        @unique
-  description      String?       @db.Text
-  shortDescription String?       @map("short_description") @db.Text
-  coverImage       String?       @map("cover_image")
-  images           String[]      @default([])
-  category         String?
-  priceFen         Int           @map("price_fen")
-  originalPriceFen Int?          @map("original_price_fen")
-  billingCycle     BillingCycle  @default(ONE_TIME) @map("billing_cycle")
-  features         Json          @default("[]")
-  trialDays        Int?          @map("trial_days")
-  status           ProductStatus @default(DRAFT)
-  stock            Int? // 售卖库存；null = 不限（基线商品无库存概念），0 = 售罄。下单预扣，关单/退款回补
-  itemcodeExternalId Int?        @unique @map("itemcode_external_id") // 一物一码 product_product.id（「引入商城」来源，幂等键；随源端同步刷新名称/主图，源端停用自动下架。可空唯一：基线商品 null 不受限）
-  sort             Int           @default(0)
-  createdById      String?       @map("created_by_id")
-  updatedById      String?       @map("updated_by_id")
-  createdAt        DateTime      @default(now()) @map("created_at")
-  updatedAt        DateTime      @updatedAt @map("updated_at")
-  deletedAt        DateTime?     @map("deleted_at")
+  id                 String        @id @default(cuid())
+  name               String
+  slug               String        @unique
+  description        String?       @db.Text
+  shortDescription   String?       @map("short_description") @db.Text
+  coverImage         String?       @map("cover_image")
+  images             String[]      @default([])
+  category           String?
+  priceFen           Int           @map("price_fen")
+  originalPriceFen   Int?          @map("original_price_fen")
+  billingCycle       BillingCycle  @default(ONE_TIME) @map("billing_cycle")
+  features           Json          @default("[]")
+  trialDays          Int?          @map("trial_days")
+  status             ProductStatus @default(DRAFT)
+  stock              Int? // 售卖库存；null = 不限（基线商品无库存概念），0 = 售罄。下单预扣，关单/退款回补
+  itemcodeExternalId Int?          @unique @map("itemcode_external_id") // 一物一码 product_product.id（「引入商城」来源，幂等键；随源端同步刷新名称/主图，源端停用自动下架。可空唯一：基线商品 null 不受限）
+  sort               Int           @default(0)
+  createdById        String?       @map("created_by_id")
+  updatedById        String?       @map("updated_by_id")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+  deletedAt          DateTime?     @map("deleted_at")
 
   createdBy       Admin?           @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy       Admin?           @relation("ProductUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
@@ -1133,6 +1135,7 @@ model Store {
   sort            Int         @default(0)
   remark          String?
   metadata        Json? // 预留：营业时间 / 门店二维码配置
+  liveCodeId      String?     @map("live_code_id") // 绑定的企微活码：区域码扫码就近匹配后展示；未绑定的门店不参与匹配
   // —— 一物一码渠道目录缓存（由 modules/itemcode 字典同步维护；externalId 非空 = 同步行）——
   externalId      Int?        @unique @map("external_id") // 一物一码 dealer_dealer.id（isStore=true 行）
   dealerId        String?     @map("dealer_id") // 所属经销商（channel_dealers 外键，随源端 parentId 解析）
@@ -1149,6 +1152,7 @@ model Store {
   dealer    Dealer?      @relation("StoreDealer", fields: [dealerId], references: [id], onDelete: SetNull)
   staff     StoreStaff[]
   merchant  Merchant?    @relation("MerchantStore")
+  liveCode  LiveCode?    @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([deletedAt])
@@ -1312,11 +1316,58 @@ model LiveCode {
   createdBy       Admin?             @relation("LiveCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy       Admin?             @relation("LiveCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   welcomeStrategy MarketingStrategy? @relation("LiveCodeWelcomeStrategy", fields: [welcomeStrategyId], references: [id], onDelete: SetNull)
+  stores          Store[]            @relation("StoreLiveCode") // 绑定本活码的门店（区域码就近匹配展示）
 
   @@index([status])
   @@index([createdById])
   @@index([welcomeStrategyId])
   @@map("live_codes")
+}
+
+// ============================================
+// 区域码 (AreaCode) —— 本地生成的物料二维码（非企微码）：
+// 扫码打开 API 托管的 H5 落地页（PUBLIC_SCAN_BASE_URL + /scan/a/<code>），
+// HTML5 定位就近匹配「绑定了活码」的门店并展示该门店活码（长按识别走活码自身 state 归因）。
+// ============================================
+enum AreaCodeStatus {
+  ACTIVE
+  DISABLED
+}
+
+model AreaCode {
+  id          String         @id @default(cuid())
+  name        String
+  code        String         @unique // ac_ + 8 位 base36（本地生成，仅作落地页路由参数，无企微 state ≤30 字节约束）
+  status      AreaCodeStatus @default(ACTIVE)
+  createdById String?        @map("created_by_id")
+  updatedById String?        @map("updated_by_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  createdBy Admin?         @relation("AreaCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?         @relation("AreaCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  scans     AreaCodeScan[]
+
+  @@map("area_codes")
+}
+
+// 扫码日志：每次 resolve 落一条（source=GEO 定位匹配 / MANUAL 手动选店），供 admin 扫码量统计
+model AreaCodeScan {
+  id             String   @id @default(cuid())
+  areaCodeId     String   @map("area_code_id")
+  // 软引用 stores.id（对齐 Campaign.refLiveCodeId 的软引用惯例，不建外键）
+  matchedStoreId String?  @map("matched_store_id")
+  latitude       Float?
+  longitude      Float?
+  distanceKm     Float?   @map("distance_km")
+  source         String? // GEO | MANUAL
+  userAgent      String?  @map("user_agent")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  areaCode AreaCode @relation(fields: [areaCodeId], references: [id], onDelete: Cascade)
+
+  @@index([areaCodeId, createdAt])
+  @@map("area_code_scans")
 }
 
 // ============================================
@@ -2401,8 +2452,8 @@ model Merchant {
   createdAt           DateTime          @default(now()) @map("created_at")
   updatedAt           DateTime          @updatedAt @map("updated_at")
 
-  store      Store?               @relation("MerchantStore", fields: [storeId], references: [id], onDelete: Cascade)
-  dealer     Dealer?              @relation("MerchantDealer", fields: [dealerId], references: [id], onDelete: Cascade)
+  store      Store?              @relation("MerchantStore", fields: [storeId], references: [id], onDelete: Cascade)
+  dealer     Dealer?             @relation("MerchantDealer", fields: [dealerId], references: [id], onDelete: Cascade)
   applyments MerchantApplyment[]
 
   @@map("merchants")

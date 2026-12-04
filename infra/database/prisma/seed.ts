@@ -350,6 +350,24 @@ async function main() {
       }),
     ),
 
+    // AreaCode CRUD（区域码：扫码就近匹配门店）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'areacode', action } },
+        update: {},
+        create: {
+          resource: 'areacode',
+          action,
+          description: {
+            create: '创建区域码',
+            read: '查看区域码',
+            update: '更新区域码',
+            delete: '删除区域码',
+          }[action],
+        },
+      }),
+    ),
+
     // Material（带参小程序码物料，只读工具）
     prisma.permission.upsert({
       where: { resource_action: { resource: 'material', action: 'read' } },
