@@ -119,7 +119,7 @@ const levelRouter = router({
           where,
           skip: (page - 1) * pageSize,
           take: pageSize,
-          orderBy: input?.orderBy || { minPaidAmountFen: 'asc' },
+          orderBy: input?.orderBy || { minGrowthValue: 'asc' },
         }),
         ctx.prisma.membershipLevel.count({ where }),
       ]);
@@ -167,6 +167,11 @@ const levelRouter = router({
     .mutation(async ({ ctx, input }) => {
       return ctx.prisma.membershipLevel.deleteMany({ where: { id: { in: input.ids } } });
     }),
+
+  /** 手动触发成长值周期结算（定时任务补偿 + 测试入口；幂等，可重复执行） */
+  settleDue: permissionProcedure('level', 'update').mutation(async () => {
+    return getMembershipService().settleDueUsers();
+  }),
 });
 
 // ============================================
@@ -211,7 +216,7 @@ export const pointsRouter = router({
       return getPointsService().adjust(input.data);
     }),
 
-  /** 调分弹窗回显：用户积分/等级/累计消费 */
+  /** 调分弹窗回显：用户积分/等级快照/成长值/累计消费 */
   getUserSummary: permissionProcedure('points', 'read')
     .input(z.object({ userId: z.string() }))
     .query(async ({ ctx, input }) => {
@@ -223,10 +228,13 @@ export const pointsRouter = router({
           username: true,
           pointsBalance: true,
           totalPaidFen: true,
+          cycleGrowthValue: true,
+          lifetimeGrowthValue: true,
+          level: { select: { id: true, name: true, icon: true, benefits: true } },
         },
       });
       if (!user) throw new NotFoundBusinessException('User', input.userId, ErrorCodes.NOT_FOUND);
-      const { level } = await getMembershipService().resolveLevel(user.totalPaidFen);
-      return { ...user, level };
+      const { level, ...rest } = user;
+      return { ...rest, level };
     }),
 });

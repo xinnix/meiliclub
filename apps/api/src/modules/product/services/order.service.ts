@@ -5,6 +5,7 @@ import { BaseService } from '../../../common/base.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
 import { PointsService } from '../../points/services/points.service';
+import { MembershipService } from '../../points/services/membership.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { WechatService } from '../../wechat/wechat.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
@@ -36,6 +37,7 @@ export class OrderService extends BaseService<'order'> {
     prisma: PrismaService,
     private readonly orderNoService: OrderNoService,
     private readonly pointsService: PointsService,
+    private readonly membershipService: MembershipService,
     private readonly copilotTaskService: CopilotTaskService,
     private readonly wechatService: WechatService,
     private readonly customerProfileService: CustomerProfileService,
@@ -457,11 +459,18 @@ export class OrderService extends BaseService<'order'> {
         });
       }
 
-      // 用户侧累计消费（会员等级匹配依据，与积分同主体）
+      // 用户侧累计消费（数据分析/圈选口径，与积分同主体）
       if (order.userId) {
         await tx.user.update({
           where: { id: order.userId },
           data: { totalPaidFen: { increment: order.totalAmountFen } },
+        });
+        // 成长值入账（等级判定口径，与累计消费同范围含兑换单现金价款；事务内幂等）
+        await this.membershipService.applyGrowth(tx, {
+          userId: order.userId,
+          source: 'ORDER_PAID',
+          sourceId: order.id,
+          fen: order.totalAmountFen,
         });
       }
 
@@ -945,11 +954,19 @@ export class OrderService extends BaseService<'order'> {
           data: { paidAmountFen: { decrement: order.refundAmountFen } },
         });
       }
-      // 用户侧累计消费对称扣减（等级依据）
+      // 用户侧累计消费对称扣减（数据分析/圈选口径）
       if (order.refundAmountFen && order.userId) {
         await tx.user.update({
           where: { id: order.userId },
           data: { totalPaidFen: { decrement: order.refundAmountFen } },
+        });
+        // 成长值对称回扣（按原支付流水比例；年内不实时降级，周期结算统一体现）
+        await this.membershipService.applyGrowth(tx, {
+          userId: order.userId,
+          source: 'ORDER_REFUND',
+          sourceId: order.id,
+          fen: order.refundAmountFen,
+          originTotalFen: order.totalAmountFen,
         });
       }
 

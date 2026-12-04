@@ -27,6 +27,7 @@ function createOrderService(findUniqueImpl?: (args: any) => Promise<any>, tx?: a
     prisma,
     orderNoService,
     pointsService as any,
+    { applyGrowth: vi.fn(async () => undefined) } as any,
     copilotTaskService as any,
     wechatService as any,
     {
@@ -100,6 +101,7 @@ describe('OrderService.markPaidByOrderNo', () => {
       prisma,
       new OrderNoService(prisma),
       pointsService as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
       { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
       {
@@ -190,6 +192,7 @@ describe('OrderService.markPaidByOrderNo', () => {
       prisma,
       new OrderNoService(prisma),
       pointsService as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       { createRepurchaseForOrder: vi.fn(async () => undefined) } as any,
       { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
       {
@@ -273,6 +276,7 @@ describe('OrderService.shipOrder', () => {
       prisma,
       new OrderNoService(prisma),
       { earnForOrder: vi.fn() } as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       copilotTaskService as any,
       wechatService as any,
       {
@@ -527,6 +531,7 @@ describe('OrderService.confirmReceipt', () => {
       prisma,
       new OrderNoService(prisma),
       { earnForOrder: vi.fn() } as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       { createRepurchaseForOrder: vi.fn() } as any,
       wechatService as any,
       {
@@ -645,6 +650,7 @@ describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => 
       prisma,
       orderNoService,
       { earnForOrder: vi.fn() } as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       { createRepurchaseForOrder: vi.fn() } as any,
       {
         setMsgJumpPath: vi.fn(),
@@ -781,6 +787,7 @@ describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => 
       prisma,
       new OrderNoService(prisma),
       { earnForOrder: vi.fn() } as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       copilotTaskService as any,
       wechat as any,
       { scheduleUpdate: vi.fn() } as any,
@@ -836,6 +843,7 @@ describe('OrderService 积分换购编排', () => {
         prisma,
         new OrderNoService(prisma as any),
         pointsService as any,
+        { applyGrowth: vi.fn(async () => undefined) } as any,
         { createRepurchaseForOrder: vi.fn() } as any,
         {
           uploadShippingInfo: vi.fn(),
@@ -1061,6 +1069,7 @@ describe('OrderService.createStoreOrder / confirmDelivery 门店单', () => {
       prisma,
       orderNoService,
       { earnForOrder: vi.fn() } as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       { createRepurchaseForOrder: vi.fn() } as any,
       overrides?.wechat ??
         ({
@@ -1266,6 +1275,7 @@ describe('OrderService.verifyRedeemOrder 0 元兑换单核销', () => {
       prisma,
       new OrderNoService(prisma),
       { earnForOrder: vi.fn() } as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       { createRepurchaseForOrder: vi.fn() } as any,
       {
         uploadShippingInfo: vi.fn(),
@@ -1377,6 +1387,7 @@ describe('OrderService 商品库存闭环（下单预扣 / 关单退款回补）
       prisma,
       orderNoService,
       { earnForOrder: vi.fn() } as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
       { createRepurchaseForOrder: vi.fn() } as any,
       {
         setMsgJumpPath: vi.fn(),

@@ -26,7 +26,14 @@ function makeContact(overrides: Record<string, unknown> = {}) {
     profileUpdatedAt: null,
     lastActiveAt: new Date(),
     metadata: null,
-    user: { totalPaidFen: 128000, pointsBalance: 3200 },
+    user: {
+      totalPaidFen: 128000,
+      pointsBalance: 3200,
+      cycleGrowthValue: 1280,
+      lifetimeGrowthValue: 2560,
+      currentCycleEndAt: new Date('2027-06-01T00:00:00Z'),
+      level: { name: '黄金会员' },
+    },
     ...overrides,
   };
 }
@@ -181,9 +188,7 @@ describe('customer-profile.service', () => {
   });
 
   it('会员信息：绑定 User 时输出等级/累计消费/积分；未绑定时降级企微侧口径', async () => {
-    prisma.contact.findUnique.mockResolvedValue(
-      makeContact({ user: { totalPaidFen: 128000, pointsBalance: 3200 } }),
-    );
+    prisma.contact.findUnique.mockResolvedValue(makeContact());
     prisma.order.findMany.mockResolvedValue([
       {
         source: 'MINIAPP',
@@ -202,7 +207,9 @@ describe('customer-profile.service', () => {
     const { service, llm } = makeService(prisma);
     await service.scheduleUpdate(KF_TRIGGER);
     const materials = llm.chatJson.mock.calls[0][0].messages[1].content as string;
-    expect(materials).toContain('黄金会员（累计消费 ¥1280，积分 3200）');
+    expect(materials).toContain(
+      '会员：黄金会员（本期成长值 1280，2027-06-01 周期重置；累计消费 ¥1280，积分 3200）',
+    );
 
     const visitor = makeContact({ userId: null, user: null, paidAmountFen: 8800 });
     prisma.contact.findUnique.mockResolvedValue(visitor);

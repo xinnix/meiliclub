@@ -227,7 +227,7 @@ export class PointsService {
 
   // ─── 查询 ────────────────────────────────────────────────────
 
-  /** 用户积分摘要：余额 + 按累计消费匹配等级 + 下一等级进度 */
+  /** 用户积分摘要：余额 + 成长值/等级快照 + 下一等级进度 */
   async getSummaryForUser(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -235,14 +235,17 @@ export class PointsService {
     });
     if (!user) throw new BadRequestException('用户不存在');
 
-    const { level, nextLevel } = await this.membershipService.resolveLevel(user.totalPaidFen);
+    const membership = await this.membershipService.getMembershipForUser(userId);
 
     return {
       pointsBalance: user.pointsBalance,
       totalPaidFen: user.totalPaidFen,
-      level,
-      nextLevel,
-      nextLevelGapFen: nextLevel ? nextLevel.minPaidAmountFen - user.totalPaidFen : null,
+      level: membership?.level ?? null,
+      nextLevel: membership?.nextLevel ?? null,
+      cycleGrowthValue: membership?.cycleGrowthValue ?? 0,
+      lifetimeGrowthValue: membership?.lifetimeGrowthValue ?? 0,
+      cycleEndAt: membership?.cycleEndAt ?? null,
+      nextGapGrowth: membership?.nextGapGrowth ?? null,
     };
   }
 

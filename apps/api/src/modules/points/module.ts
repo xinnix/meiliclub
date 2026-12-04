@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PointsService } from './services/points.service';
 import { GiftService } from './services/gift.service';
 import { MembershipService } from './services/membership.service';
+import { RedisService } from '../../shared/services/redis.service';
 import { PointsController } from './rest/points.controller';
 import { GiftController } from './rest/gift.controller';
 
@@ -12,7 +13,7 @@ import { GiftController } from './rest/gift.controller';
  */
 @Module({
   controllers: [PointsController, GiftController],
-  providers: [PointsService, GiftService, MembershipService],
+  providers: [PointsService, GiftService, MembershipService, RedisService],
   exports: [PointsService, GiftService, MembershipService],
 })
 export class PointsModule {}

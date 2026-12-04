@@ -249,26 +249,70 @@ export class CustomerProfileService {
     if (req.contactId) {
       return this.prisma.contact.findUnique({
         where: { id: req.contactId },
-        include: { user: { select: { totalPaidFen: true, pointsBalance: true } } },
+        include: {
+          user: {
+            select: {
+              totalPaidFen: true,
+              pointsBalance: true,
+              cycleGrowthValue: true,
+              lifetimeGrowthValue: true,
+              currentCycleEndAt: true,
+              level: { select: { name: true } },
+            },
+          },
+        },
       });
     }
     if (req.externalUserId) {
       // externalUserId 与 openId 同体系（KF 回调 upsert 用 openId 键），先 unique 再回退
       const byExternal = await this.prisma.contact.findUnique({
         where: { externalUserId: req.externalUserId },
-        include: { user: { select: { totalPaidFen: true, pointsBalance: true } } },
+        include: {
+          user: {
+            select: {
+              totalPaidFen: true,
+              pointsBalance: true,
+              cycleGrowthValue: true,
+              lifetimeGrowthValue: true,
+              currentCycleEndAt: true,
+              level: { select: { name: true } },
+            },
+          },
+        },
       });
       if (byExternal) return byExternal;
       return this.prisma.contact.findFirst({
         where: { openId: req.externalUserId },
-        include: { user: { select: { totalPaidFen: true, pointsBalance: true } } },
+        include: {
+          user: {
+            select: {
+              totalPaidFen: true,
+              pointsBalance: true,
+              cycleGrowthValue: true,
+              lifetimeGrowthValue: true,
+              currentCycleEndAt: true,
+              level: { select: { name: true } },
+            },
+          },
+        },
       });
     }
     if (req.userId) {
       return this.prisma.contact.findFirst({
         where: { userId: req.userId },
         orderBy: { lastActiveAt: 'desc' },
-        include: { user: { select: { totalPaidFen: true, pointsBalance: true } } },
+        include: {
+          user: {
+            select: {
+              totalPaidFen: true,
+              pointsBalance: true,
+              cycleGrowthValue: true,
+              lifetimeGrowthValue: true,
+              currentCycleEndAt: true,
+              level: { select: { name: true } },
+            },
+          },
+        },
       });
     }
     return null;
@@ -304,64 +348,61 @@ export class CustomerProfileService {
     tags: unknown;
     profileSummary: string | null;
     profileUpdatedAt: Date | null;
-    user: { totalPaidFen: number; pointsBalance: number } | null;
+    user: {
+      totalPaidFen: number;
+      pointsBalance: number;
+      cycleGrowthValue: number;
+      lifetimeGrowthValue: number;
+      currentCycleEndAt: Date;
+      level: { name: string } | null;
+    } | null;
   }): Promise<{ materials: string; vocab: string[] } | null> {
     const now = new Date();
-    const [kfMessages, pasted, orders, membershipLevels, existingMemories, vocab] =
-      await Promise.all([
-        contact.externalUserId
-          ? this.prisma.conversationMessage.findMany({
-              where: { externalUserId: contact.externalUserId, origin: { not: 'SYSTEM' } },
-              orderBy: { createdAt: 'desc' },
-              take: 50,
-              select: {
-                origin: true,
-                type: true,
-                content: true,
-                routeIntent: true,
-                createdAt: true,
-              },
-            })
-          : Promise.resolve([]),
-        this.prisma.pastedConversation.findMany({
-          where: {
-            OR: [
-              { contactId: contact.id },
-              ...(contact.externalUserId ? [{ externalUserId: contact.externalUserId }] : []),
-            ],
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 10,
-          select: { content: true, createdAt: true },
-        }),
-        this.prisma.order.findMany({
-          where: {
-            OR: [
-              { contactId: contact.id },
-              ...(contact.userId ? [{ userId: contact.userId }] : []),
-            ],
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 20,
-          select: {
-            source: true,
-            status: true,
-            totalAmountFen: true,
-            pointsCost: true,
-            createdAt: true,
-            product: { select: { name: true } },
-            gift: { select: { name: true } },
-          },
-        }),
-        contact.user
-          ? this.prisma.membershipLevel.findMany({
-              where: { isActive: true },
-              orderBy: { minPaidAmountFen: 'desc' },
-            })
-          : Promise.resolve([]),
-        this.contactMemory.listInjectable(contact.id),
-        this.tagVocab.listActiveForPrompt(TAG_VOCAB_PROMPT_MAX_WORDS, TAG_VOCAB_PROMPT_MAX_CHARS),
-      ]);
+    const [kfMessages, pasted, orders, existingMemories, vocab] = await Promise.all([
+      contact.externalUserId
+        ? this.prisma.conversationMessage.findMany({
+            where: { externalUserId: contact.externalUserId, origin: { not: 'SYSTEM' } },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+            select: {
+              origin: true,
+              type: true,
+              content: true,
+              routeIntent: true,
+              createdAt: true,
+            },
+          })
+        : Promise.resolve([]),
+      this.prisma.pastedConversation.findMany({
+        where: {
+          OR: [
+            { contactId: contact.id },
+            ...(contact.externalUserId ? [{ externalUserId: contact.externalUserId }] : []),
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: { content: true, createdAt: true },
+      }),
+      this.prisma.order.findMany({
+        where: {
+          OR: [{ contactId: contact.id }, ...(contact.userId ? [{ userId: contact.userId }] : [])],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: {
+          source: true,
+          status: true,
+          totalAmountFen: true,
+          pointsCost: true,
+          createdAt: true,
+          product: { select: { name: true } },
+          gift: { select: { name: true } },
+        },
+      }),
+      this.contactMemory.listInjectable(contact.id),
+      this.tagVocab.listActiveForPrompt(TAG_VOCAB_PROMPT_MAX_WORDS, TAG_VOCAB_PROMPT_MAX_CHARS),
+    ]);
 
     if (!kfMessages.length && !pasted.length && !orders.length && !contact.profileSummary) {
       return null;
@@ -370,7 +411,7 @@ export class CustomerProfileService {
     const sections: string[] = [];
 
     const memberLine = contact.user
-      ? `会员：${membershipLevels.find((l) => l.minPaidAmountFen <= contact.user!.totalPaidFen)?.name ?? '无等级'}（累计消费 ¥${(contact.user.totalPaidFen / 100).toFixed(0)}，积分 ${contact.user.pointsBalance}）`
+      ? `会员：${contact.user.level?.name ?? '无等级'}（本期成长值 ${contact.user.cycleGrowthValue}，${new Date(contact.user.currentCycleEndAt).toISOString().slice(0, 10)} 周期重置；累计消费 ¥${(contact.user.totalPaidFen / 100).toFixed(0)}，积分 ${contact.user.pointsBalance}）`
       : `企微侧累计消费：${contact.paidAmountFen ? `¥${(contact.paidAmountFen / 100).toFixed(0)}` : '无'}（未绑定小程序账号）`;
     sections.push(
       [

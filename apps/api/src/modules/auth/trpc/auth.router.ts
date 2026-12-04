@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { LoginSchema, RegisterSchema, RefreshTokenSchema } from '@meiliclub/shared';
 import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 import { getSettingsService } from '../../../trpc/trpc';
+import { addOneYear } from '../../points/services/membership.service';
 
 // Helper functions
 function generateAccessToken(
@@ -71,6 +72,7 @@ export const authRouter = router({
         email: input.email,
         passwordHash,
         nickname: input.firstName ? `${input.firstName} ${input.lastName || ''}`.trim() : undefined,
+        currentCycleEndAt: addOneYear(new Date()), // 成长值周期锚点：注册日起 12 个月
       },
     });
 
@@ -226,6 +228,7 @@ export const authRouter = router({
             username: `wx_${openid.slice(0, 8)}`,
             email: `wx_${openid.slice(0, 8)}@placeholder.com`,
             passwordHash: '',
+            currentCycleEndAt: addOneYear(new Date()), // 成长值周期锚点：注册日起 12 个月
           },
         });
         // 统一事件流打点（微信首次登录建号；dedupeKey 按 userId 幂等）

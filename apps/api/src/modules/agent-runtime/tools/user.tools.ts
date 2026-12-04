@@ -101,8 +101,9 @@ export function createUserTools(
           membership: summary
             ? {
                 levelName: summary.level?.name ?? null,
+                cycleGrowthValue: summary.cycleGrowthValue,
                 nextLevelName: summary.nextLevel?.name ?? null,
-                nextLevelGap: summary.nextLevelGapFen ? money(summary.nextLevelGapFen) : null,
+                nextGapGrowth: summary.nextGapGrowth,
               }
             : null,
           recentOrders: orders.map((o) => ({

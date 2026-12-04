@@ -15,7 +15,11 @@ function createService(config: Record<string, string> = {}) {
     $transaction: vi.fn(),
   };
   const configService: any = { get: vi.fn((key: string) => config[key]) };
-  const membershipService = new MembershipService(prisma);
+  const settingsService: any = { get: vi.fn(() => config['GROWTH_VALUE_PER_YUAN']) };
+  const membershipService = new MembershipService(prisma, settingsService, {
+    acquireLock: vi.fn(async () => 'lock_val'),
+    releaseLock: vi.fn(async () => undefined),
+  } as any);
   const service = new PointsService(prisma, configService, membershipService);
   return { service, prisma, configService };
 }

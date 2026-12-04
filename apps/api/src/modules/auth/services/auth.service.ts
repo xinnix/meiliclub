@@ -9,6 +9,7 @@ import { OneidMergeService } from '../../wecom/services/oneid-merge.service';
 import { SettingsService } from '../../settings/settings.service';
 import { EventService } from '../../event/services/event.service';
 import { resolveServerUrl, stripFileUrl } from '../../../shared/utils/file-url';
+import { addOneYear } from '../../points/services/membership.service';
 
 // 🔥 使用 @meiliclub/shared 的类型和 schema
 import { LoginSchema, RegisterSchema, RefreshTokenSchema, User } from '@meiliclub/shared';
@@ -56,6 +57,7 @@ export class AuthService {
         email: data.email,
         passwordHash,
         nickname: data.firstName ? `${data.firstName} ${data.lastName || ''}`.trim() : undefined,
+        currentCycleEndAt: addOneYear(new Date()), // 成长值周期锚点：注册日起 12 个月
       },
     });
 
@@ -159,6 +161,7 @@ export class AuthService {
           username: `wx_${openid}`, // 使用完整 openid 确保唯一
           // email 字段不设置（微信用户不需要）
           passwordHash: '', // 微信用户不需要密码
+          currentCycleEndAt: addOneYear(new Date()), // 成长值周期锚点：注册日起 12 个月
         },
       });
       // 统一事件流打点（微信首次登录建号；dedupeKey 按 userId 幂等）
