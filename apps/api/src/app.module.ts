@@ -27,6 +27,7 @@ import { ArticleModule } from './modules/article/module';
 import { PointsModule } from './modules/points/module';
 import { EmployeeModule } from './modules/employee/module';
 import { LivecodeModule } from './modules/livecode/module';
+import { AreacodeModule } from './modules/areacode/module';
 import { MomentModule } from './modules/moment/module';
 import { ContentModule } from './modules/content/module';
 import { SidebarModule } from './modules/sidebar/module';
@@ -104,10 +105,12 @@ import { EventModule } from './modules/event/module';
     ProductModule,
     MallModule,
     ExternalOrderModule,
+    MerchantModule, // 商户进件（main.ts 启动时 app.get(MerchantService) 依赖本模块可解析）
     ArticleModule,
     PointsModule,
     EmployeeModule,
     LivecodeModule,
+    AreacodeModule,
     MomentModule,
     ContentModule,
     SidebarModule,

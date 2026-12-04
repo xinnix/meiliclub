@@ -34,6 +34,7 @@ export const storeRouter = router({
       const [items, total] = await Promise.all([
         ctx.prisma.store.findMany({
           where,
+          include: { liveCode: { select: { id: true, name: true, status: true } } },
           skip: (page - 1) * pageSize,
           take: pageSize,
           orderBy: input?.orderBy || [{ sort: 'asc' }, { createdAt: 'desc' }],

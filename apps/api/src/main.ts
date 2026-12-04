@@ -39,6 +39,7 @@ import {
   setGiftService,
   setEmployeeService,
   setLiveCodeService,
+  setAreaCodeService,
   setMomentDraftService,
   setMomentLlmService,
   setMomentPublishService,
@@ -61,6 +62,7 @@ import { AdvisorAssignService } from './modules/employee/services/advisor-assign
 import { ContactMemoryService } from './modules/contact-memory/services/contact-memory.service';
 import { PreferenceQuestionsService } from './modules/service-desk/services/preference-questions.service';
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
+import { AreaCodeService } from './modules/areacode/services/area-code.service';
 import { MomentDraftService } from './modules/moment/services/moment-draft.service';
 import { MomentLlmService } from './modules/moment/services/moment-llm.service';
 import { MomentPublishService } from './modules/moment/services/moment-publish.service';
@@ -160,6 +162,29 @@ async function bootstrap() {
     });
   });
 
+  // 区域码扫码 H5 落地页静态托管（同域：<domain>/scan/，单文件 index.html）
+  // 源文件在 apps/api/public/scan/；__dirname 在 dev=dist、容器=/app/dist，../public/scan 三处一致
+  const scanPublicDir = path.resolve(__dirname, '../public/scan');
+  app.use(
+    '/scan',
+    express.static(scanPublicDir, {
+      index: 'index.html',
+      setHeaders: (res, filePath) => {
+        // index.html 禁缓存（微信 webview 会缓存旧版）
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      },
+    }),
+  );
+  // 兜底：/scan/a/<code> 等带路径参数的 URL 一律回 index.html（页面 JS 从 pathname 解析 code）
+  app.use('/scan', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(scanPublicDir, 'index.html'), (err) => {
+      if (err) next();
+    });
+  });
+
   // Set global prefix for all REST API routes
   app.setGlobalPrefix('api');
 
@@ -200,6 +225,7 @@ async function bootstrap() {
   setEmployeeService(app.get(EmployeeService));
   setAdvisorAssignService(app.get(AdvisorAssignService));
   setLiveCodeService(app.get(LiveCodeService));
+  setAreaCodeService(app.get(AreaCodeService));
   setMomentDraftService(app.get(MomentDraftService));
   setMomentLlmService(app.get(MomentLlmService));
   setMomentPublishService(app.get(MomentPublishService));

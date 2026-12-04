@@ -17,6 +17,7 @@ import { GiftService } from '../modules/points/services/gift.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
 import { AdvisorAssignService } from '../modules/employee/services/advisor-assign.service';
 import { LiveCodeService } from '../modules/livecode/services/livecode.service';
+import { AreaCodeService } from '../modules/areacode/services/area-code.service';
 import { MomentDraftService } from '../modules/moment/services/moment-draft.service';
 import { MomentLlmService } from '../modules/moment/services/moment-llm.service';
 import { MomentPublishService } from '../modules/moment/services/moment-publish.service';
@@ -53,6 +54,7 @@ let eventServiceInstance: EventService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
 let advisorAssignServiceInstance: AdvisorAssignService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
+let areaCodeServiceInstance: AreaCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
@@ -275,6 +277,17 @@ export const getLiveCodeService = (): LiveCodeService => {
     throw new Error('LiveCodeService 未注册（应在 main.ts 启动时通过 setLiveCodeService 注入）');
   }
   return liveCodeServiceInstance;
+};
+
+export const setAreaCodeService = (service: AreaCodeService) => {
+  areaCodeServiceInstance = service;
+};
+
+export const getAreaCodeService = (): AreaCodeService => {
+  if (!areaCodeServiceInstance) {
+    throw new Error('AreaCodeService 未注册（应在 main.ts 启动时通过 setAreaCodeService 注入）');
+  }
+  return areaCodeServiceInstance;
 };
 
 export const setMomentDraftService = (service: MomentDraftService) => {
