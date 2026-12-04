@@ -40,6 +40,8 @@ interface UserSummary {
   username?: string;
   pointsBalance: number;
   totalPaidFen: number;
+  cycleGrowthValue?: number;
+  lifetimeGrowthValue?: number;
   level: { id: string; name: string } | null;
 }
 
@@ -208,11 +210,17 @@ export function MemberPointsPage() {
               <Descriptions.Item label="当前余额">
                 <strong>{summary.pointsBalance}</strong>
               </Descriptions.Item>
-              <Descriptions.Item label="累计消费">
-                {`¥${((summary.totalPaidFen ?? 0) / 100).toFixed(2)}`}
-              </Descriptions.Item>
               <Descriptions.Item label="等级">
                 {summary.level ? <Tag color="gold">{summary.level.name}</Tag> : <Tag>普通会员</Tag>}
+              </Descriptions.Item>
+              <Descriptions.Item label="本期成长值">
+                <strong>{summary.cycleGrowthValue ?? 0}</strong>
+                <span style={{ color: '#999', marginLeft: 8 }}>
+                  累计 {summary.lifetimeGrowthValue ?? 0}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="累计消费">
+                {`¥${((summary.totalPaidFen ?? 0) / 100).toFixed(2)}`}
               </Descriptions.Item>
             </Descriptions>
           )}

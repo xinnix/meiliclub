@@ -12,24 +12,22 @@ const fields: FieldDefinition[] = [
     rules: [{ max: 30, message: '名称最多30个字符' }],
   },
   {
-    key: 'minPaidAmountFen',
-    label: '累计消费门槛（元）',
+    key: 'minGrowthValue',
+    label: '成长值门槛',
     type: 'custom',
     render: () => (
       <Form.Item
-        name="minPaidAmountFen"
-        label="累计消费门槛（元）"
-        tooltip="累计支付达到该金额（元）即匹配此等级，系统内部以分存储"
-        rules={[{ required: true, message: '请输入消费门槛' }]}
-        getValueProps={(v) => ({ value: typeof v === 'number' ? v / 100 : v })}
-        normalize={(v) => Math.round(v * 100)}
+        name="minGrowthValue"
+        label="成长值门槛"
+        tooltip="本期成长值达到该数值即匹配此等级（1 元实付 = N 成长值，N 在平台参数「会员成长值」里配置）"
+        rules={[{ required: true, message: '请输入成长值门槛' }]}
       >
         <InputNumber
           min={0}
-          precision={2}
+          precision={0}
           style={{ width: '100%' }}
-          placeholder="0.00"
-          addonAfter="元"
+          placeholder="0"
+          addonAfter="成长值"
         />
       </Form.Item>
     ),

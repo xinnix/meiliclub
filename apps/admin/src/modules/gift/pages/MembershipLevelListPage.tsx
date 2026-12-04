@@ -1,12 +1,15 @@
-import { Tag } from 'antd';
+import { useMemo, useState } from 'react';
+import { Button, Tag, message } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { LevelForm } from '../components/LevelForm';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 
 interface LevelRecord {
   id: string;
   name: string;
-  minPaidAmountFen: number;
+  minGrowthValue: number;
   icon?: string;
   benefits: string[];
   sort: number;
@@ -17,11 +20,11 @@ interface LevelRecord {
 const columns: ColumnType<LevelRecord>[] = [
   { title: '等级名称', dataIndex: 'name', key: 'name', width: 140 },
   {
-    title: '消费门槛',
-    dataIndex: 'minPaidAmountFen',
-    key: 'minPaidAmountFen',
+    title: '成长值门槛',
+    dataIndex: 'minGrowthValue',
+    key: 'minGrowthValue',
     width: 120,
-    render: (val: number) => `¥${(val / 100).toFixed(2)}`,
+    render: (val: number) => `${val}`,
   },
   {
     title: '权益',
@@ -51,6 +54,36 @@ const columns: ColumnType<LevelRecord>[] = [
   { title: '排序', dataIndex: 'sort', key: 'sort', width: 60 },
 ];
 
+/** 手动触发成长值周期结算：定时任务（每日 00:10）的补偿入口 + 测试入口，幂等可重复 */
+function SettleDueButton() {
+  const [settling, setSettling] = useState(false);
+  const trpcClient = useMemo(() => getTrpcClient() as LooseValue, []);
+
+  const handleSettle = async () => {
+    setSettling(true);
+    try {
+      const res = await trpcClient.points.level.settleDue.mutate(undefined);
+      const settled = res?.settled ?? 0;
+      const failed = res?.failed ?? 0;
+      if (failed > 0) {
+        message.warning(`结算完成：成功 ${settled}，失败 ${failed}（详情见 API 日志）`);
+      } else {
+        message.success(`结算完成：本期到期 ${settled} 人`);
+      }
+    } catch (error) {
+      message.error(error?.message || '结算触发失败');
+    } finally {
+      setSettling(false);
+    }
+  };
+
+  return (
+    <Button loading={settling} onClick={handleSettle}>
+      结算到期周期
+    </Button>
+  );
+}
+
 export function MembershipLevelListPage() {
   return (
     <StandardListPage<LevelRecord>
@@ -61,6 +94,7 @@ export function MembershipLevelListPage() {
       formWidth={640}
       showDefaultRowActions
       searchFields={[{ field: 'search', placeholder: '搜索等级名称' }]}
+      specialActions={<SettleDueButton />}
       permissions={{
         create: 'level:create',
         update: 'level:update',
