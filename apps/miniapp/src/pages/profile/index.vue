@@ -125,6 +125,10 @@ function goToServiceProfile() {
   uni.navigateTo({ url: '/pages/service-profile/index' })
 }
 
+function goToSkinArchive() {
+  uni.navigateTo({ url: '/pages/skin/archive' })
+}
+
 function goToStaff() {
   uni.navigateTo({ url: '/pages/staff/index' })
 }
@@ -216,6 +220,10 @@ function handleLogout() {
       </view>
       <view class="menu-item" @tap="goToCoupons">
         <text class="menu-label">我的兑换卡</text>
+        <view class="menu-arrow" />
+      </view>
+      <view class="menu-item" @tap="goToSkinArchive">
+        <text class="menu-label">我的皮肤档案</text>
         <view class="menu-arrow" />
       </view>
       <view class="menu-item" @tap="goToReferral">

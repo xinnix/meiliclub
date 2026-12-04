@@ -29,6 +29,38 @@ export default defineUniPages({
       },
     },
     {
+      path: 'pages/skin/index',
+      type: 'page',
+      style: {
+        backgroundColor: '#FBF7F4',
+        navigationStyle: 'custom',
+      },
+    },
+    {
+      path: 'pages/skin/photo',
+      type: 'page',
+      style: {
+        backgroundColor: '#FBF7F4',
+        navigationStyle: 'custom',
+      },
+    },
+    {
+      path: 'pages/skin/report',
+      type: 'page',
+      style: {
+        backgroundColor: '#FBF7F4',
+        navigationStyle: 'custom',
+      },
+    },
+    {
+      path: 'pages/skin/archive',
+      type: 'page',
+      style: {
+        backgroundColor: '#FBF7F4',
+        navigationStyle: 'custom',
+      },
+    },
+    {
       type: 'page',
       style: {
         backgroundColor: '#FBF7F4',

@@ -1,4 +1,5 @@
 import { Form, InputNumber, Select } from 'antd';
+import { SKIN_CONCERN_OPTIONS } from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
@@ -135,6 +136,25 @@ const fields: FieldDefinition[] = [
           placeholder="输入特性后按回车添加"
           tokenSeparators={['\n']}
           open={false}
+        />
+      </Form.Item>
+    ),
+  },
+  {
+    key: 'beautyConcerns',
+    label: '测肤困扰标签',
+    type: 'custom',
+    render: () => (
+      <Form.Item
+        name={['beautyMeta', 'concerns']}
+        label="测肤困扰标签"
+        tooltip="软测肤报告「居家搭配」按此标签匹配商品（可多选，存 beautyMeta.concerns）"
+      >
+        <Select
+          mode="multiple"
+          style={{ width: '100%' }}
+          placeholder="选择商品适配的肌肤困扰"
+          options={SKIN_CONCERN_OPTIONS.map((c) => ({ value: c, label: c }))}
         />
       </Form.Item>
     ),

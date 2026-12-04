@@ -34,6 +34,10 @@ type _LocationUrl =
   "/pages/service-feed/index" |
   "/pages/service-profile/index" |
   "/pages/service-settings/index" |
+  "/pages/skin/archive" |
+  "/pages/skin/index" |
+  "/pages/skin/photo" |
+  "/pages/skin/report" |
   "/pages/staff/index" |
   "/pages/order/confirm/index" |
   "/pages/order/external/redeem" |
