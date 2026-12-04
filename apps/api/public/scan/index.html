@@ -1,252 +1,404 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>罗丽芬美丽俱乐部 · 门店服务</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
-    background: linear-gradient(180deg, #f7e8ec 0%, #f5f2f0 100%);
-    min-height: 100vh; color: #333;
-  }
-  .page { max-width: 420px; margin: 0 auto; padding: 24px 16px 40px; }
-  .brand { text-align: center; padding: 8px 0 20px; }
-  .brand .title { font-size: 20px; font-weight: 600; color: #8c2f4a; letter-spacing: 1px; }
-  .brand .subtitle { font-size: 13px; color: #b08a96; margin-top: 6px; }
-
-  .card {
-    background: #fff; border-radius: 16px; padding: 24px 20px;
-    box-shadow: 0 4px 20px rgba(140, 47, 74, 0.08); text-align: center;
-  }
-  .store-name { font-size: 20px; font-weight: 600; color: #333; }
-  .store-meta { font-size: 13px; color: #999; margin-top: 8px; line-height: 1.6; }
-  .distance-badge {
-    display: inline-block; font-size: 12px; color: #8c2f4a; background: #f7e8ec;
-    border-radius: 999px; padding: 2px 10px; margin-top: 10px;
-  }
-  .qr-wrap { margin: 20px auto 0; width: 220px; }
-  .qr-wrap img { width: 100%; display: block; border-radius: 8px; }
-  .qr-hint { font-size: 14px; color: #8c2f4a; font-weight: 500; margin-top: 14px; }
-  .qr-hint-sub { font-size: 12px; color: #bbb; margin-top: 4px; }
-  .divider { height: 1px; background: #f2e6ea; margin: 18px 0 14px; }
-  .switch-link { font-size: 13px; color: #b08a96; background: none; border: none; text-decoration: underline; cursor: pointer; }
-
-  .state-tip { text-align: center; color: #999; font-size: 14px; padding: 40px 0; line-height: 1.8; }
-  .state-tip .spinner {
-    display: inline-block; width: 22px; height: 22px; border: 2px solid #e8ccd4;
-    border-top-color: #8c2f4a; border-radius: 50%; animation: spin 0.8s linear infinite;
-    margin-bottom: 12px;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  .store-list { display: none; }
-  .store-list.show { display: block; }
-  .store-item {
-    background: #fff; border-radius: 12px; padding: 16px; margin-top: 12px;
-    box-shadow: 0 2px 10px rgba(140, 47, 74, 0.06); cursor: pointer; text-align: left;
-  }
-  .store-item:active { background: #fdf6f8; }
-  .store-item .name { font-size: 15px; font-weight: 600; color: #333; }
-  .store-item .addr { font-size: 12px; color: #999; margin-top: 4px; }
-  .store-item .dist { float: right; font-size: 12px; color: #8c2f4a; }
-  .list-title { font-size: 15px; color: #666; margin: 18px 4px 2px; }
-  .empty-tip { font-size: 12px; color: #bbb; margin-top: 12px; }
-</style>
-</head>
-<body>
-<div class="page">
-  <div class="brand">
-    <div class="title">罗丽芬美丽俱乐部</div>
-    <div class="subtitle">离您最近的门店为您提供专属服务</div>
-  </div>
-
-  <!-- 加载/提示态 -->
-  <div id="tip" class="card"><div class="state-tip"><span class="spinner"></span><br />正在为您匹配最近门店…</div></div>
-
-  <!-- 匹配结果 -->
-  <div id="result" class="card" style="display:none">
-    <div class="store-name" id="storeName"></div>
-    <div class="store-meta" id="storeMeta"></div>
-    <div class="distance-badge" id="storeDistance" style="display:none"></div>
-    <div class="qr-wrap"><img id="qrImg" alt="门店二维码" /></div>
-    <div class="qr-hint">长按识别二维码，添加专属顾问</div>
-    <div class="qr-hint-sub">进店消费、会员积分、售后咨询均可联系</div>
-    <div class="divider"></div>
-    <button class="switch-link" id="switchBtn">不是这家店？手动选择门店</button>
-  </div>
-
-  <!-- 手动选店列表 -->
-  <div id="storeList" class="store-list">
-    <div class="list-title">选择门店</div>
-    <div id="storeItems"></div>
-    <div class="empty-tip" id="listEmpty" style="display:none">附近暂未开放门店，请联系品牌客服</div>
-  </div>
-</div>
-
-<script>
-(function () {
-  'use strict';
-  var $tip = document.getElementById('tip');
-  var $result = document.getElementById('result');
-  var $storeList = document.getElementById('storeList');
-  var $storeItems = document.getElementById('storeItems');
-  var $listEmpty = document.getElementById('listEmpty');
-
-  // 路由形状：/scan/a/<code>（兜底回 index.html，code 从 pathname 解析）
-  var segments = location.pathname.split('/').filter(Boolean);
-  var code = segments[segments.length - 1] || '';
-  var API_BASE = '/api/areacodes/public';
-  var GEO_TIMEOUT_MS = 5000;
-
-  function showTip(text, withSpinner) {
-    $tip.style.display = '';
-    $result.style.display = 'none';
-    $storeList.classList.remove('show');
-    $tip.innerHTML = '<div class="state-tip">' +
-      (withSpinner ? '<span class="spinner"></span><br />' : '') + text + '</div>';
-  }
-
-  function fmtDistance(km) {
-    if (km == null) return '';
-    return km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km';
-  }
-
-  function showStore(store) {
-    $tip.style.display = 'none';
-    $result.style.display = '';
-    document.getElementById('storeName').textContent = store.name;
-    document.getElementById('storeMeta').textContent =
-      [store.address, store.phone].filter(Boolean).join(' · ') || '欢迎您的到来';
-    var dist = fmtDistance(store.distanceKm);
-    var $dist = document.getElementById('storeDistance');
-    $dist.style.display = dist ? '' : 'none';
-    if (dist) $dist.textContent = '距您约 ' + dist;
-    var qr = store.liveCode && store.liveCode.qrUrl;
-    var $img = document.getElementById('qrImg');
-    if (qr) {
-      $img.src = qr;
-      $img.style.display = '';
-    } else {
-      $img.removeAttribute('src');
-      $img.style.display = 'none';
-    }
-  }
-
-  // resolve 请求（参数拼 URL；无匹配/失败抛错由调用方处理）
-  // 注意：全局 TransformInterceptor 会把响应包成 {success, data}，业务体在 .data
-  function resolveWith(params) {
-    var qs = Object.keys(params || {})
-      .filter(function (k) { return params[k] != null && params[k] !== ''; })
-      .map(function (k) { return k + '=' + encodeURIComponent(params[k]); })
-      .join('&');
-    return fetch(API_BASE + '/' + encodeURIComponent(code) + '/resolve' + (qs ? '?' + qs : ''))
-      .then(function (r) {
-        return r.json().then(function (b) {
-          if (!r.ok) throw new Error((b && b.message) || ('请求失败 ' + r.status));
-          return (b && b.data) || {};
-        });
-      });
-  }
-
-  function fetchStores(coords) {
-    var qs = coords
-      ? '?latitude=' + coords.latitude + '&longitude=' + coords.longitude
-      : '';
-    return fetch(API_BASE + '/' + encodeURIComponent(code) + '/stores' + qs).then(function (r) {
-      return r.json().then(function (b) {
-        if (!r.ok) throw new Error((b && b.message) || ('请求失败 ' + r.status));
-        return (b && b.data && b.data.stores) || [];
-      });
-    });
-  }
-
-  function showStoreList(coords) {
-    showTip('正在获取门店列表…', true);
-    fetchStores(coords).then(function (stores) {
-      if (!stores.length) {
-        $tip.style.display = 'none';
-        $storeList.classList.add('show');
-        $listEmpty.style.display = '';
-        $storeItems.innerHTML = '';
-        return;
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>罗丽芬美丽俱乐部 · 门店服务</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
       }
-      $storeItems.innerHTML = '';
-      stores.forEach(function (s) {
-        var item = document.createElement('div');
-        item.className = 'store-item';
-        var dist = fmtDistance(s.distanceKm);
-        item.innerHTML =
-          '<div class="name">' + escapeHtml(s.name) +
-          (dist ? '<span class="dist">约 ' + dist + '</span>' : '') + '</div>' +
-          '<div class="addr">' + escapeHtml(s.address || '') + '</div>';
-        item.addEventListener('click', function () {
-          showTip('正在为您切换门店…', true);
-          // 手动选店：带 storeId 精确解析（服务端记 MANUAL 扫码）
-          resolveWith({ storeId: s.id, latitude: coords && coords.latitude, longitude: coords && coords.longitude, source: 'MANUAL' })
-            .then(function (res) {
-              if (res.store) { showStore(res.store); }
-              else { showStoreList(coords); }
-            })
-            .catch(function (e) { showTip(escapeHtml(e.message || '切换失败，请重试'), false); });
-        });
-        $storeItems.appendChild(item);
-      });
-      $tip.style.display = 'none';
-      $storeList.classList.add('show');
-    }).catch(function (e) {
-      showTip(escapeHtml(e.message || '获取门店失败，请刷新重试'), false);
-    });
-  }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+        background: linear-gradient(180deg, #f7e8ec 0%, #f5f2f0 100%);
+        min-height: 100vh;
+        color: #333;
+      }
+      .page {
+        max-width: 420px;
+        margin: 0 auto;
+        padding: 24px 16px 40px;
+      }
+      .brand {
+        text-align: center;
+        padding: 8px 0 20px;
+      }
+      .brand .title {
+        font-size: 20px;
+        font-weight: 600;
+        color: #8c2f4a;
+        letter-spacing: 1px;
+      }
+      .brand .subtitle {
+        font-size: 13px;
+        color: #b08a96;
+        margin-top: 6px;
+      }
 
-  function escapeHtml(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
+      .card {
+        background: #fff;
+        border-radius: 16px;
+        padding: 24px 20px;
+        box-shadow: 0 4px 20px rgba(140, 47, 74, 0.08);
+        text-align: center;
+      }
+      .store-name {
+        font-size: 20px;
+        font-weight: 600;
+        color: #333;
+      }
+      .store-meta {
+        font-size: 13px;
+        color: #999;
+        margin-top: 8px;
+        line-height: 1.6;
+      }
+      .distance-badge {
+        display: inline-block;
+        font-size: 12px;
+        color: #8c2f4a;
+        background: #f7e8ec;
+        border-radius: 999px;
+        padding: 2px 10px;
+        margin-top: 10px;
+      }
+      .qr-wrap {
+        margin: 20px auto 0;
+        width: 220px;
+      }
+      .qr-wrap img {
+        width: 100%;
+        display: block;
+        border-radius: 8px;
+      }
+      .qr-hint {
+        font-size: 14px;
+        color: #8c2f4a;
+        font-weight: 500;
+        margin-top: 14px;
+      }
+      .qr-hint-sub {
+        font-size: 12px;
+        color: #bbb;
+        margin-top: 4px;
+      }
+      .divider {
+        height: 1px;
+        background: #f2e6ea;
+        margin: 18px 0 14px;
+      }
+      .switch-link {
+        font-size: 13px;
+        color: #b08a96;
+        background: none;
+        border: none;
+        text-decoration: underline;
+        cursor: pointer;
+      }
 
-  function getLocation() {
-    return new Promise(function (resolvePromise) {
-      if (!navigator.geolocation) return resolvePromise(null);
-      navigator.geolocation.getCurrentPosition(
-        function (pos) {
-          resolvePromise({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-        },
-        function () { resolvePromise(null); },
-        { timeout: GEO_TIMEOUT_MS, maximumAge: 60000, enableHighAccuracy: true }
-      );
-    });
-  }
-
-  function boot() {
-    if (!code || code === 'index.html') {
-      showTip('无效的二维码，请联系门店工作人员', false);
-      return;
-    }
-    getLocation().then(function (coords) {
-      resolveWith({
-        latitude: coords && coords.latitude,
-        longitude: coords && coords.longitude,
-        source: 'GEO',
-      }).then(function (res) {
-        if (res.store) {
-          showStore(res.store);
-        } else {
-          // 无候选门店（或定位缺失且无门店）→ 手动选店兜底
-          showStoreList(coords);
+      .state-tip {
+        text-align: center;
+        color: #999;
+        font-size: 14px;
+        padding: 40px 0;
+        line-height: 1.8;
+      }
+      .state-tip .spinner {
+        display: inline-block;
+        width: 22px;
+        height: 22px;
+        border: 2px solid #e8ccd4;
+        border-top-color: #8c2f4a;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        margin-bottom: 12px;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
         }
-      }).catch(function (e) {
-        showTip(escapeHtml(e.message || '二维码已失效，请联系门店工作人员'), false);
-      });
-    });
-  }
+      }
 
-  document.getElementById('switchBtn').addEventListener('click', function () {
-    getLocation().then(function (coords) { showStoreList(coords); });
-  });
+      .store-list {
+        display: none;
+      }
+      .store-list.show {
+        display: block;
+      }
+      .store-item {
+        background: #fff;
+        border-radius: 12px;
+        padding: 16px;
+        margin-top: 12px;
+        box-shadow: 0 2px 10px rgba(140, 47, 74, 0.06);
+        cursor: pointer;
+        text-align: left;
+      }
+      .store-item:active {
+        background: #fdf6f8;
+      }
+      .store-item .name {
+        font-size: 15px;
+        font-weight: 600;
+        color: #333;
+      }
+      .store-item .addr {
+        font-size: 12px;
+        color: #999;
+        margin-top: 4px;
+      }
+      .store-item .dist {
+        float: right;
+        font-size: 12px;
+        color: #8c2f4a;
+      }
+      .list-title {
+        font-size: 15px;
+        color: #666;
+        margin: 18px 4px 2px;
+      }
+      .empty-tip {
+        font-size: 12px;
+        color: #bbb;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <div class="brand">
+        <div class="title">罗丽芬美丽俱乐部</div>
+        <div class="subtitle">离您最近的门店为您提供专属服务</div>
+      </div>
 
-  boot();
-})();
-</script>
-</body>
+      <!-- 加载/提示态 -->
+      <div id="tip" class="card">
+        <div class="state-tip"><span class="spinner"></span><br />正在为您匹配最近门店…</div>
+      </div>
+
+      <!-- 匹配结果 -->
+      <div id="result" class="card" style="display: none">
+        <div class="store-name" id="storeName"></div>
+        <div class="store-meta" id="storeMeta"></div>
+        <div class="distance-badge" id="storeDistance" style="display: none"></div>
+        <div class="qr-wrap"><img id="qrImg" alt="门店二维码" /></div>
+        <div class="qr-hint">长按识别二维码，添加专属顾问</div>
+        <div class="qr-hint-sub">进店消费、会员积分、售后咨询均可联系</div>
+        <div class="divider"></div>
+        <button class="switch-link" id="switchBtn">不是这家店？手动选择门店</button>
+      </div>
+
+      <!-- 手动选店列表 -->
+      <div id="storeList" class="store-list">
+        <div class="list-title">选择门店</div>
+        <div id="storeItems"></div>
+        <div class="empty-tip" id="listEmpty" style="display: none">
+          附近暂未开放门店，请联系品牌客服
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+        var $tip = document.getElementById('tip');
+        var $result = document.getElementById('result');
+        var $storeList = document.getElementById('storeList');
+        var $storeItems = document.getElementById('storeItems');
+        var $listEmpty = document.getElementById('listEmpty');
+
+        // 路由形状：/scan/a/<code>（兜底回 index.html，code 从 pathname 解析）
+        var segments = location.pathname.split('/').filter(Boolean);
+        var code = segments[segments.length - 1] || '';
+        var API_BASE = '/api/areacodes/public';
+        var GEO_TIMEOUT_MS = 5000;
+
+        function showTip(text, withSpinner) {
+          $tip.style.display = '';
+          $result.style.display = 'none';
+          $storeList.classList.remove('show');
+          $tip.innerHTML =
+            '<div class="state-tip">' +
+            (withSpinner ? '<span class="spinner"></span><br />' : '') +
+            text +
+            '</div>';
+        }
+
+        function fmtDistance(km) {
+          if (km == null) return '';
+          return km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km';
+        }
+
+        function showStore(store) {
+          $tip.style.display = 'none';
+          $result.style.display = '';
+          document.getElementById('storeName').textContent = store.name;
+          document.getElementById('storeMeta').textContent =
+            [store.address, store.phone].filter(Boolean).join(' · ') || '欢迎您的到来';
+          var dist = fmtDistance(store.distanceKm);
+          var $dist = document.getElementById('storeDistance');
+          $dist.style.display = dist ? '' : 'none';
+          if (dist) $dist.textContent = '距您约 ' + dist;
+          var qr = store.liveCode && store.liveCode.qrUrl;
+          var $img = document.getElementById('qrImg');
+          if (qr) {
+            $img.src = qr;
+            $img.style.display = '';
+          } else {
+            $img.removeAttribute('src');
+            $img.style.display = 'none';
+          }
+        }
+
+        // resolve 请求（参数拼 URL；无匹配/失败抛错由调用方处理）
+        // 注意：全局 TransformInterceptor 会把响应包成 {success, data}，业务体在 .data
+        function resolveWith(params) {
+          var qs = Object.keys(params || {})
+            .filter(function (k) {
+              return params[k] != null && params[k] !== '';
+            })
+            .map(function (k) {
+              return k + '=' + encodeURIComponent(params[k]);
+            })
+            .join('&');
+          return fetch(
+            API_BASE + '/' + encodeURIComponent(code) + '/resolve' + (qs ? '?' + qs : ''),
+          ).then(function (r) {
+            return r.json().then(function (b) {
+              if (!r.ok) throw new Error((b && b.message) || '请求失败 ' + r.status);
+              return (b && b.data) || {};
+            });
+          });
+        }
+
+        function fetchStores(coords) {
+          var qs = coords ? '?latitude=' + coords.latitude + '&longitude=' + coords.longitude : '';
+          return fetch(API_BASE + '/' + encodeURIComponent(code) + '/stores' + qs).then(
+            function (r) {
+              return r.json().then(function (b) {
+                if (!r.ok) throw new Error((b && b.message) || '请求失败 ' + r.status);
+                return (b && b.data && b.data.stores) || [];
+              });
+            },
+          );
+        }
+
+        function showStoreList(coords) {
+          showTip('正在获取门店列表…', true);
+          fetchStores(coords)
+            .then(function (stores) {
+              if (!stores.length) {
+                $tip.style.display = 'none';
+                $storeList.classList.add('show');
+                $listEmpty.style.display = '';
+                $storeItems.innerHTML = '';
+                return;
+              }
+              $storeItems.innerHTML = '';
+              stores.forEach(function (s) {
+                var item = document.createElement('div');
+                item.className = 'store-item';
+                var dist = fmtDistance(s.distanceKm);
+                item.innerHTML =
+                  '<div class="name">' +
+                  escapeHtml(s.name) +
+                  (dist ? '<span class="dist">约 ' + dist + '</span>' : '') +
+                  '</div>' +
+                  '<div class="addr">' +
+                  escapeHtml(s.address || '') +
+                  '</div>';
+                item.addEventListener('click', function () {
+                  showTip('正在为您切换门店…', true);
+                  // 手动选店：带 storeId 精确解析（服务端记 MANUAL 扫码）
+                  resolveWith({
+                    storeId: s.id,
+                    latitude: coords && coords.latitude,
+                    longitude: coords && coords.longitude,
+                    source: 'MANUAL',
+                  })
+                    .then(function (res) {
+                      if (res.store) {
+                        showStore(res.store);
+                      } else {
+                        showStoreList(coords);
+                      }
+                    })
+                    .catch(function (e) {
+                      showTip(escapeHtml(e.message || '切换失败，请重试'), false);
+                    });
+                });
+                $storeItems.appendChild(item);
+              });
+              $tip.style.display = 'none';
+              $storeList.classList.add('show');
+            })
+            .catch(function (e) {
+              showTip(escapeHtml(e.message || '获取门店失败，请刷新重试'), false);
+            });
+        }
+
+        function escapeHtml(s) {
+          return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        }
+
+        function getLocation() {
+          return new Promise(function (resolvePromise) {
+            if (!navigator.geolocation) return resolvePromise(null);
+            navigator.geolocation.getCurrentPosition(
+              function (pos) {
+                resolvePromise({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+              },
+              function () {
+                resolvePromise(null);
+              },
+              { timeout: GEO_TIMEOUT_MS, maximumAge: 60000, enableHighAccuracy: true },
+            );
+          });
+        }
+
+        function boot() {
+          if (!code || code === 'index.html') {
+            showTip('无效的二维码，请联系门店工作人员', false);
+            return;
+          }
+          getLocation().then(function (coords) {
+            resolveWith({
+              latitude: coords && coords.latitude,
+              longitude: coords && coords.longitude,
+              source: 'GEO',
+            })
+              .then(function (res) {
+                if (res.store) {
+                  showStore(res.store);
+                } else {
+                  // 无候选门店（或定位缺失且无门店）→ 手动选店兜底
+                  showStoreList(coords);
+                }
+              })
+              .catch(function (e) {
+                showTip(escapeHtml(e.message || '二维码已失效，请联系门店工作人员'), false);
+              });
+          });
+        }
+
+        document.getElementById('switchBtn').addEventListener('click', function () {
+          getLocation().then(function (coords) {
+            showStoreList(coords);
+          });
+        });
+
+        boot();
+      })();
+    </script>
+  </body>
 </html>
