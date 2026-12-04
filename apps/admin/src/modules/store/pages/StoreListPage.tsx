@@ -1,4 +1,4 @@
-import { Tag } from 'antd';
+import { Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { StoreForm } from '../components/StoreForm';
@@ -12,6 +12,9 @@ interface StoreRecord {
   status: string;
   sort: number;
   remark?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  liveCode?: { id: string; name: string; status: string } | null;
   [key: string]: unknown;
 }
 
@@ -41,6 +44,28 @@ const columns: ColumnType<StoreRecord>[] = [
     key: 'phone',
     width: 140,
     render: (val: string) => val || '-',
+  },
+  {
+    title: '坐标',
+    key: 'coords',
+    width: 110,
+    render: (_, record) =>
+      record.latitude != null && record.longitude != null ? (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {record.latitude.toFixed(4)}, {record.longitude.toFixed(4)}
+        </Typography.Text>
+      ) : (
+        <Tag>缺坐标</Tag>
+      ),
+  },
+  {
+    title: '绑定活码',
+    dataIndex: 'liveCode',
+    key: 'liveCode',
+    width: 130,
+    ellipsis: true,
+    render: (val: StoreRecord['liveCode']) =>
+      val ? <Tag color="purple">{val.name}</Tag> : <Tag>未绑定</Tag>,
   },
   {
     title: '状态',

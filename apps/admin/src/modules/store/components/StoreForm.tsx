@@ -1,3 +1,5 @@
+import { Form, Select } from 'antd';
+import { useList } from '@refinedev/core';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
@@ -7,57 +9,112 @@ const statusOptions = [
   { value: 'INACTIVE', label: '已停业' },
 ];
 
-const fields: FieldDefinition[] = [
-  {
-    key: 'name',
-    label: '门店名称',
-    type: 'input',
-    required: true,
-    rules: [{ max: 50, message: '名称最多50个字符' }],
-    tooltip: '如「美丽俱乐部·滨江店」，小程序订单「到店自提」会展示',
-  },
-  {
-    key: 'code',
-    label: '门店编码',
-    type: 'input',
-    tooltip: '可选，报表/对接用，需唯一',
-  },
-  {
-    key: 'address',
-    label: '门店地址',
-    type: 'input',
-    rules: [{ max: 200, message: '地址最多200个字符' }],
-    tooltip: '小程序订单详情「到店自提」展示用',
-  },
-  {
-    key: 'phone',
-    label: '联系电话',
-    type: 'input',
-    rules: [{ max: 20, message: '电话最多20个字符' }],
-  },
-  {
-    key: 'status',
-    label: '状态',
-    type: 'select',
-    initialValue: 'ACTIVE',
-    options: statusOptions,
-    tooltip: '停业后收银台不可开单，历史订单保留',
-  },
-  {
-    key: 'sort',
-    label: '排序',
-    type: 'number',
-    initialValue: 0,
-    tooltip: '越小越靠前',
-  },
-  {
-    key: 'remark',
-    label: '备注',
-    type: 'textarea',
-    rules: [{ max: 500, message: '备注最多500个字符' }],
-  },
-];
-
 export function StoreForm({ form, isEdit }: FormProps) {
+  // 绑定活码数据源：仅启用中的企微活码可绑
+  const { result } = useList({
+    resource: 'liveCode',
+    pagination: { pageSize: 100 },
+    filters: [{ field: 'status', operator: 'eq', value: 'ACTIVE' }],
+  });
+  const liveCodeOptions = (result?.data ?? []).map((lc) => ({
+    label: lc.name,
+    value: lc.id,
+  }));
+
+  const fields: FieldDefinition[] = [
+    {
+      key: 'name',
+      label: '门店名称',
+      type: 'input',
+      required: true,
+      rules: [{ max: 50, message: '名称最多50个字符' }],
+      tooltip: '如「美丽俱乐部·滨江店」，小程序订单「到店自提」会展示',
+    },
+    {
+      key: 'code',
+      label: '门店编码',
+      type: 'input',
+      tooltip: '可选，报表/对接用，需唯一',
+    },
+    {
+      key: 'address',
+      label: '门店地址',
+      type: 'input',
+      rules: [{ max: 200, message: '地址最多200个字符' }],
+      tooltip: '小程序订单详情「到店自提」展示用',
+    },
+    {
+      key: 'phone',
+      label: '联系电话',
+      type: 'input',
+      rules: [{ max: 20, message: '电话最多20个字符' }],
+    },
+    {
+      key: 'latitude',
+      label: '纬度',
+      type: 'number',
+      min: -90,
+      max: 90,
+      precision: 6,
+      placeholder: '如 30.208410',
+      tooltip:
+        '区域码扫码就近匹配用。一物一码同步的门店自动带；手工门店请填（高德「坐标拾取器」可取）',
+    },
+    {
+      key: 'longitude',
+      label: '经度',
+      type: 'number',
+      min: -180,
+      max: 180,
+      precision: 6,
+      placeholder: '如 120.212010',
+      tooltip: '区域码扫码就近匹配用，与纬度成对填写',
+    },
+    {
+      key: 'liveCodeId',
+      label: '绑定活码',
+      type: 'custom',
+      tooltip:
+        '区域码扫码匹配到本店后展示的企微活码（长按识别加好友，按活码 state 归因）；未绑定的门店不参与匹配',
+      render: () => (
+        <Form.Item
+          name="liveCodeId"
+          label="绑定活码"
+          tooltip="区域码扫码匹配到本店后展示的企微活码（长按识别加好友，按活码 state 归因）；未绑定的门店不参与匹配"
+          normalize={(v) => v ?? null}
+        >
+          <Select
+            options={liveCodeOptions}
+            placeholder="不绑定（不参与区域码匹配）"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+          />
+        </Form.Item>
+      ),
+    },
+    {
+      key: 'status',
+      label: '状态',
+      type: 'select',
+      initialValue: 'ACTIVE',
+      options: statusOptions,
+      tooltip: '停业后收银台不可开单，历史订单保留',
+    },
+    {
+      key: 'sort',
+      label: '排序',
+      type: 'number',
+      initialValue: 0,
+      tooltip: '越小越靠前',
+    },
+    {
+      key: 'remark',
+      label: '备注',
+      type: 'textarea',
+      rules: [{ max: 500, message: '备注最多500个字符' }],
+    },
+  ];
+
   return <StandardForm form={form} isEdit={isEdit} fields={fields} />;
 }

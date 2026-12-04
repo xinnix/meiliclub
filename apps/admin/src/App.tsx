@@ -64,6 +64,7 @@ import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage } from './modules/growth/live-code';
+import { AreaCodeListPage } from './modules/growth/area-code';
 import { QrMaterialPage } from './modules/growth/pages/QrMaterialPage';
 import { MomentDraftListPage } from './modules/moment';
 import { CopilotReportPage } from './modules/copilot';
@@ -130,6 +131,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/referral-relations': <ReferralRelationListPage />,
   '/articles': <ArticleListPage />,
   '/live-codes': <LiveCodeListPage />,
+  '/area-codes': <AreaCodeListPage />,
   '/qr-material': <QrMaterialPage />,
   '/kf/sessions': <SessionListPage />,
   '/kf/queue': <EscalationQueuePage />,
@@ -243,6 +245,7 @@ function AppContent() {
           { name: 'points.level', list: '/levels' },
           { name: 'employee', list: '/employees' },
           { name: 'liveCode', list: '/live-codes' },
+          { name: 'areaCode', list: '/area-codes' },
           { name: 'moment', list: '/moment-drafts' },
           { name: 'contactTag', list: '/customer-tags' },
           { name: 'tagDef', list: '/customer-tags' },
