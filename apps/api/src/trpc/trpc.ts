@@ -29,6 +29,7 @@ import { CopilotTaskService } from '../modules/task/services/copilot-task.servic
 import { CustomerProfileService } from '../modules/customer-profile/services/customer-profile.service';
 import { ContactMemoryService } from '../modules/contact-memory/services/contact-memory.service';
 import { PreferenceQuestionsService } from '../modules/service-desk/services/preference-questions.service';
+import { MerchantService } from '../modules/merchant/services/merchant.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -488,6 +489,18 @@ async function verifyJwtToken(req: any, prisma: PrismaService): Promise<User | n
     throw error;
   }
 }
+
+// —— 商户进件（MerchantService，main.ts 启动注入）——
+let merchantServiceInstance: MerchantService | null = null;
+export const setMerchantService = (service: MerchantService) => {
+  merchantServiceInstance = service;
+};
+export const getMerchantService = (): MerchantService => {
+  if (!merchantServiceInstance) {
+    throw new Error('MerchantService 未注册（应在 main.ts 启动时通过 setMerchantService 注入）');
+  }
+  return merchantServiceInstance;
+};
 
 // Create context with optional user (from JWT verification)
 export const createContext = async (opts: any) => {

@@ -3266,3 +3266,23 @@ export type {
   StaffQuery,
   StaffTicketPayload,
 } from './itemcode/open-mall-contract.js';
+
+export {
+  MERCHANT_APPLY_STATES,
+  MERCHANT_TERMINAL_STATES,
+  MERCHANT_SUBJECT_TYPES,
+  MerchantSubjectTypeSchema,
+  MerchantBankAccountTypeSchema,
+  MerchantUboSchema,
+  MerchantApplymentFormSchema,
+  MerchantAuditDetailItemSchema,
+  MerchantAccountValidationSchema,
+} from './merchant.js';
+export type {
+  MerchantApplyState,
+  MerchantSubjectType,
+  MerchantUbo,
+  MerchantApplymentForm,
+  MerchantAuditDetailItem,
+  MerchantAccountValidation,
+} from './merchant.js';

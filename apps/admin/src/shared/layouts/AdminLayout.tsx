@@ -40,6 +40,7 @@ import {
   NotificationOutlined,
   SoundOutlined,
   RocketOutlined,
+  IdcardOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import {
@@ -93,6 +94,7 @@ const iconMap: Record<string, React.ReactNode> = {
   NotificationOutlined: <NotificationOutlined />,
   SoundOutlined: <SoundOutlined />,
   RocketOutlined: <RocketOutlined />,
+  IdcardOutlined: <IdcardOutlined />,
 };
 
 const icon = (name: string) => iconMap[name] ?? <SettingOutlined />;

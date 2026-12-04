@@ -16,6 +16,7 @@ import { wechatKfRouter } from '../modules/wechat-kf/trpc/wechat-kf.router';
 import { productRouter } from '../modules/product/trpc/product.router';
 import { orderRouter } from '../modules/product/trpc/order.router';
 import { storeRouter } from '../modules/store/trpc/store.router';
+import { merchantRouter } from '../modules/merchant/trpc/merchant.router';
 import { posRouter } from '../modules/pos/trpc/pos.router';
 import { articleRouter } from '../modules/article/trpc/article.router';
 import { pointsRouter } from '../modules/points/trpc/points.router';
@@ -68,6 +69,7 @@ export const appRouter = router({
   product: productRouter,
   order: orderRouter,
   store: storeRouter,
+  merchant: merchantRouter,
   pos: posRouter,
   article: articleRouter,
   points: pointsRouter,

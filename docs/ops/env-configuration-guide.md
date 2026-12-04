@@ -50,6 +50,19 @@ WX_PAY_NOTIFY_URL=https://your-domain.com/api/payments/wechat/callback
 WX_PAY_SANDBOX=false
 ```
 
+**微信支付服务商（商户进件/分账，平台参数页为主，env 仅密钥类）：**
+
+服务商凭据（`WX_PAY_SP_*`）在管理后台「平台参数 → 微信支付（服务商）」填写、热更新生效。
+唯一走 env 的是进件表单敏感字段的应用层加密密钥（不进库）：
+
+```bash
+# 商户进件表单敏感字段 AES-256-GCM 加密密钥（≥32 字符；生产必配）
+MERCHANT_SENSITIVE_KEY=your-32-bytes-random-secret-here
+```
+
+> **注意**：未配置时回落 SHA256(JWT_SECRET)（仅开发可用）；生产显式配置后不可变更，
+> 变更会导致已存进件资料无法解密回显（驳回重提要重填）。
+
 ## LLM（AI 生成）
 
 微信客服自动接待与企微侧边栏 Copilot 的模型配置（OpenAI 兼容接口）：

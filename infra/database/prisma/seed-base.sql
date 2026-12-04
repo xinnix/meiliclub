@@ -142,3 +142,26 @@ VALUES
    '（对内任务，无对外文案）',
    '发货后在销售侧边栏生成复购跟进任务，排期=发货日+offsetDays 天（offsetDays=0 或停用则不再排期）。此场景不产生客户提醒，产出是 B 端销售待办。', NOW(), NOW())
 ON CONFLICT (key) DO NOTHING;
+
+-- ============================================
+-- 7. 商户进件权限（2026-12-04 微信支付服务商模式）
+-- 门店/经销商特约商户进件台账：read=查看，manage=查单同步/分账接收方配置
+-- ============================================
+INSERT INTO permissions (id, resource, action, description)
+VALUES
+  ('p_mch1', 'merchant', 'read', '查看商户进件'),
+  ('p_mch2', 'merchant', 'manage', '进件管理')
+ON CONFLICT (resource, action) DO NOTHING;
+
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r1', 'r1', permissions.id, NOW() FROM permissions
+WHERE resource = 'merchant'
+ON CONFLICT DO NOTHING;
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r2', 'r2', permissions.id, NOW() FROM permissions
+WHERE resource = 'merchant'
+ON CONFLICT DO NOTHING;
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r3', 'r3', permissions.id, NOW() FROM permissions
+WHERE resource = 'merchant' AND action = 'read'
+ON CONFLICT DO NOTHING;

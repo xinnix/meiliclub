@@ -52,6 +52,7 @@ import {
   setPreferenceQuestionsService,
   setStyleTrainingService,
   setAdvisorAssignService,
+  setMerchantService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
@@ -70,6 +71,7 @@ import { KnowledgeDocService } from './modules/knowledge/services/knowledge-doc.
 import { CopilotTaskService } from './modules/task/services/copilot-task.service';
 import { CustomerProfileService } from './modules/customer-profile/services/customer-profile.service';
 import { StyleTrainingService } from './modules/style-training/services/style-training.service';
+import { MerchantService } from './modules/merchant/services/merchant.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -210,6 +212,7 @@ async function bootstrap() {
   setContactMemoryService(app.get(ContactMemoryService));
   setPreferenceQuestionsService(app.get(PreferenceQuestionsService));
   setStyleTrainingService(app.get(StyleTrainingService));
+  setMerchantService(app.get(MerchantService));
 
   setAppInstance(app);
 

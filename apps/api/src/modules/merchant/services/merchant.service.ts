@@ -1,0 +1,783 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import axios from 'axios';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
+import { FileStorageService } from '../../../shared/services/file-storage.service';
+import {
+  MerchantApplymentFormSchema,
+  MERCHANT_TERMINAL_STATES,
+  type MerchantApplymentForm,
+  type MerchantAuditDetailItem,
+} from '@meiliclub/shared';
+import {
+  ForbiddenBusinessException,
+  ConflictException,
+  ValidationException,
+} from '../../../core/exceptions';
+import { WechatApplymentService } from './wechat-applyment.service';
+import {
+  encryptSensitiveField,
+  decryptSensitiveField,
+  maskSensitiveField,
+} from './sensitive-crypto.util';
+import type { StaffIdentity } from '../../staff/staff.tokens';
+
+/** 表单里可回传的媒体字段键 → mediaRefs 引用 */
+type MediaRefs = Record<string, { url: string; mediaId?: string }>;
+
+/** 进件可发起的主体（门店/经销商 1:1） */
+interface MerchantableOwner {
+  ownerType: 'STORE' | 'DEALER';
+  storeId?: string;
+  dealerId?: string;
+  name: string;
+}
+
+/**
+ * 商户进件业务服务：资格解析、草稿、提交、状态同步、台账与分账接收方。
+ *
+ * 状态口径：MerchantApplyment.state = DRAFT + 微信 8 态；
+ * 同一主体同时最多一张「进行中」申请单（微信重入限制），
+ * 终态（FINISH/FROZEN/CANCELED/REJECTED）后允许开新单重提（新 business_code）。
+ */
+@Injectable()
+export class MerchantService {
+  private readonly logger = new Logger(MerchantService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(SettingsService) private settings: SettingsService,
+    private readonly fileStorage: FileStorageService,
+    private readonly wx: WechatApplymentService,
+  ) {}
+
+  // ============================================
+  // staffapp 端
+  // ============================================
+
+  /**
+   * 资格解析：按员工 scope 折算可进件主体。
+   * STORE → 归属门店（Store.externalId = 票里 dealerId）；DEALER → 本经销商；HQ/SELF 不可。
+   */
+  async resolveEligibility(staff: StaffIdentity): Promise<MerchantableOwner | null> {
+    if (staff.scope === 'STORE') {
+      const store = await this.prisma.store.findFirst({
+        where: { externalId: staff.dealerId, deletedAt: null },
+      });
+      if (!store) return null;
+      return { ownerType: 'STORE', storeId: store.id, name: store.name };
+    }
+    if (staff.scope === 'DEALER') {
+      const dealer = await this.prisma.dealer.findUnique({
+        where: { externalId: staff.dealerId },
+      });
+      if (!dealer || !dealer.isActive) return null;
+      return { ownerType: 'DEALER', dealerId: dealer.id, name: dealer.name };
+    }
+    return null;
+  }
+
+  /** 找到（或按需创建）主体的 Merchant 行 */
+  private async ensureMerchant(owner: MerchantableOwner) {
+    const existing = await this.prisma.merchant.findFirst({
+      where:
+        owner.ownerType === 'STORE' ? { storeId: owner.storeId } : { dealerId: owner.dealerId },
+    });
+    if (existing) return existing;
+    return this.prisma.merchant.create({
+      data:
+        owner.ownerType === 'STORE'
+          ? { ownerType: 'STORE', storeId: owner.storeId }
+          : { ownerType: 'DEALER', dealerId: owner.dealerId },
+    });
+  }
+
+  /** staffapp 首页视图：可进件主体 + 商户状态 + 当前申请单（脱敏） */
+  async getMyOverview(staff: StaffIdentity) {
+    const owner = await this.resolveEligibility(staff);
+    if (!owner) {
+      return { eligible: false, merchant: null, applyment: null };
+    }
+    const merchant = await this.prisma.merchant.findFirst({
+      where:
+        owner.ownerType === 'STORE' ? { storeId: owner.storeId } : { dealerId: owner.dealerId },
+      include: { store: { select: { name: true } }, dealer: { select: { name: true } } },
+    });
+    if (!merchant) return { eligible: true, merchant: null, applyment: null };
+
+    const applyment = merchant.activeApplymentId
+      ? await this.prisma.merchantApplyment.findUnique({
+          where: { id: merchant.activeApplymentId },
+        })
+      : null;
+    return {
+      eligible: true,
+      merchant: {
+        id: merchant.id,
+        ownerType: merchant.ownerType,
+        name: owner.name,
+        subMchid: merchant.subMchid,
+        applyState: merchant.applyState,
+        signState: merchant.signState,
+        profitSharingStatus: merchant.profitSharingStatus,
+      },
+      applyment: applyment ? this.toMaskedView(applyment) : null,
+    };
+  }
+
+  /**
+   * 保存/更新草稿。进行中的申请单不可改（驳回/作废后重提会开新单）。
+   * 敏感字段合并规则：回传掩码值（含 *）或空值 → 沿用已存加密值；明文 → 重新加密。
+   */
+  async saveMyForm(staff: StaffIdentity, rawForm: unknown): Promise<{ applymentId: string }> {
+    const owner = await this.resolveEligibility(staff);
+    if (!owner) throw new ForbiddenBusinessException('当前账号没有可进件的门店/经销商');
+
+    const parsed = MerchantApplymentFormSchema.safeParse(rawForm);
+    if (!parsed.success) {
+      throw new ValidationException(parsed.error.issues.map((i) => i.message).join('；'));
+    }
+    const form = parsed.data;
+
+    const merchant = await this.ensureMerchant(owner);
+    const current = merchant.activeApplymentId
+      ? await this.prisma.merchantApplyment.findUnique({
+          where: { id: merchant.activeApplymentId },
+        })
+      : null;
+
+    if (current && !MERCHANT_TERMINAL_STATES.includes(current.state) && current.state !== 'DRAFT') {
+      throw new ConflictException('已有进行中的申请单，等待微信审核结果后再修改');
+    }
+
+    // 掩码回填基准：无论草稿还是驳回单，旧敏感密文都保留（掩码值回传时沿用）
+    const storedForm = (current?.form as Record<string, any>) ?? null;
+
+    const encryptedForm = this.encryptForm(form, storedForm);
+
+    // 商户快照字段同步（admin 列表展示用）
+    await this.prisma.merchant.update({
+      where: { id: merchant.id },
+      data: {
+        merchantShortname: form.business.merchantShortname,
+        servicePhone: form.business.servicePhone,
+      },
+    });
+
+    if (current && current.state === 'DRAFT') {
+      await this.prisma.merchantApplyment.update({
+        where: { id: current.id },
+        data: { form: encryptedForm },
+      });
+      return { applymentId: current.id };
+    }
+
+    const created = await this.prisma.merchantApplyment.create({
+      data: {
+        merchantId: merchant.id,
+        businessCode: this.nextBusinessCode(),
+        state: 'DRAFT',
+        form: encryptedForm,
+      },
+    });
+    await this.prisma.merchant.update({
+      where: { id: merchant.id },
+      data: { activeApplymentId: created.id, applyState: 'DRAFT' },
+    });
+    return { applymentId: created.id };
+  }
+
+  /** business_code：仅字母数字下划线，建议服务商号前缀（微信要求全局唯一） */
+  private nextBusinessCode(): string {
+    const sp = (this.settings.get('WX_PAY_SP_MCH_ID') || 'SP').replace(/[^\w]/g, '');
+    return `MC${sp}${Date.now()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  }
+
+  /** 明文表单 → 加密表单（结合已存草稿做掩码回填） */
+  private encryptForm(form: MerchantApplymentForm, storedForm: Record<string, any> | null) {
+    const enc = (
+      incoming: string,
+      path: string,
+      maskKind: 'phone' | 'idcard' | 'bankno' | 'email' | 'name',
+    ): string => {
+      const stored = storedForm ? this.pickPath(storedForm, path) : '';
+      return this.mergeSensitive(incoming, stored, maskKind);
+    };
+
+    return {
+      subjectType: form.subjectType,
+      contact: {
+        contactName: enc(form.contact.contactName, 'contact.contactName', 'name'),
+        mobilePhone: enc(form.contact.mobilePhone, 'contact.mobilePhone', 'phone'),
+        contactEmail: enc(form.contact.contactEmail, 'contact.contactEmail', 'email'),
+      },
+      subject: {
+        licenseCopyUrl: form.subject.licenseCopyUrl,
+        licenseNumber: form.subject.licenseNumber,
+        merchantName: form.subject.merchantName,
+        legalPerson: form.subject.legalPerson,
+        licenseAddress: form.subject.licenseAddress,
+        periodBegin: form.subject.periodBegin,
+        periodEnd: form.subject.periodEnd,
+        idCardFrontUrl: form.subject.idCardFrontUrl,
+        idCardBackUrl: form.subject.idCardBackUrl,
+        idCardName: enc(form.subject.idCardName, 'subject.idCardName', 'name'),
+        idCardNumber: enc(form.subject.idCardNumber, 'subject.idCardNumber', 'idcard'),
+        idCardValidTime: form.subject.idCardValidTime,
+        uboList: form.subject.uboList.map((ubo, i) => ({
+          idCardFrontUrl: ubo.idCardFrontUrl,
+          idCardBackUrl: ubo.idCardBackUrl,
+          name: enc(ubo.name, `subject.uboList.${i}.name`, 'name'),
+          idCardNumber: enc(ubo.idCardNumber, `subject.uboList.${i}.idCardNumber`, 'idcard'),
+          validTime: ubo.validTime,
+        })),
+      },
+      business: {
+        merchantShortname: form.business.merchantShortname,
+        servicePhone: form.business.servicePhone,
+        miniProgramPics: form.business.miniProgramPics,
+      },
+      settlement: {
+        settlementId: form.settlement.settlementId ?? '',
+        qualificationType: form.settlement.qualificationType ?? '',
+      },
+      bank: {
+        bankAccountType: form.bank.bankAccountType,
+        accountName: enc(form.bank.accountName, 'bank.accountName', 'name'),
+        accountNumber: enc(form.bank.accountNumber, 'bank.accountNumber', 'bankno'),
+        accountBank: form.bank.accountBank,
+        bankName: form.bank.bankName ?? '',
+      },
+    };
+  }
+
+  private pickPath(obj: Record<string, any>, path: string): string {
+    let cur: any = obj;
+    for (const key of path.split('.')) {
+      if (cur === undefined || cur === null) return '';
+      const idx = /^\d+$/.test(key) ? Number(key) : key;
+      cur = cur[idx];
+    }
+    return typeof cur === 'string' ? cur : '';
+  }
+
+  /** 掩码/空 → 沿用已存密文；明文 → 重新加密 */
+  private mergeSensitive(
+    incoming: string,
+    storedEncrypted: string,
+    _kind: 'phone' | 'idcard' | 'bankno' | 'email' | 'name',
+  ): string {
+    if (!incoming) return storedEncrypted || '';
+    if (incoming.includes('*')) return storedEncrypted || '';
+    return encryptSensitiveField(incoming);
+  }
+
+  /**
+   * 提交草稿到微信（直透传，拍板项 4）。
+   * 媒体先传微信换 MediaID（mediaRefs 缓存幂等），敏感字段 RSA-OAEP 加密后组装 apply4sub 请求体。
+   */
+  async submitMyForm(
+    staff: StaffIdentity,
+  ): Promise<{ applymentId: string; wxApplymentId: number }> {
+    const owner = await this.resolveEligibility(staff);
+    if (!owner) throw new ForbiddenBusinessException('当前账号没有可进件的门店/经销商');
+
+    const merchant = await this.prisma.merchant.findFirst({
+      where:
+        owner.ownerType === 'STORE' ? { storeId: owner.storeId } : { dealerId: owner.dealerId },
+    });
+    const applyment = merchant?.activeApplymentId
+      ? await this.prisma.merchantApplyment.findUnique({
+          where: { id: merchant.activeApplymentId },
+        })
+      : null;
+    if (!merchant || !applyment || applyment.state !== 'DRAFT') {
+      throw new ConflictException('没有可提交的草稿申请单');
+    }
+
+    const form = applyment.form as Record<string, any>;
+
+    // 结算规则：表单值优先，回落系统参数；两者都缺 → 拒绝提交
+    const settlementId =
+      form.settlement?.settlementId || this.settings.get('MERCHANT_SETTLEMENT_ID') || '';
+    const qualificationType =
+      form.settlement?.qualificationType || this.settings.get('MERCHANT_QUALIFICATION_TYPE') || '';
+    if (!settlementId || !qualificationType) {
+      throw new ValidationException(
+        '进件结算规则未配置，请先在管理后台「平台参数 → 微信支付（服务商）」填写结算规则 ID 与行业类目',
+      );
+    }
+
+    const miniProgramAppid = this.settings.get('WX_PAY_APP_ID') || '';
+    if (!miniProgramAppid) {
+      throw new ValidationException(
+        '未配置品牌小程序 AppID（WX_PAY_APP_ID），无法声明小程序经营场景',
+      );
+    }
+
+    // 1) 媒体 → MediaID（缓存复用，重提不重传）
+    const mediaRefs: MediaRefs = (applyment.mediaRefs as MediaRefs) || {};
+    const mediaIdOf = async (fieldKey: string, url: string): Promise<string> => {
+      if (mediaRefs[fieldKey]?.mediaId && mediaRefs[fieldKey]?.url === url) {
+        return mediaRefs[fieldKey].mediaId!;
+      }
+      const buffer = await this.readMediaBuffer(url);
+      const { mediaId } = await this.wx.uploadImage({
+        buffer,
+        filename: `apply-${fieldKey.replace(/[^\w-]/g, '')}-${url.split('/').pop() || 'img.jpg'}`,
+      });
+      mediaRefs[fieldKey] = { url, mediaId };
+      return mediaId;
+    };
+
+    const licenseMediaId = await mediaIdOf('licenseCopy', form.subject.licenseCopyUrl);
+    const idFrontMediaId = await mediaIdOf('idCardFront', form.subject.idCardFrontUrl);
+    const idBackMediaId = await mediaIdOf('idCardBack', form.subject.idCardBackUrl);
+    const miniProgramMediaIds: string[] = [];
+    for (let i = 0; i < form.business.miniProgramPics.length; i++) {
+      miniProgramMediaIds.push(
+        await mediaIdOf(`miniProgram_${i}`, form.business.miniProgramPics[i]),
+      );
+    }
+    const uboMediaIds: Array<{ front: string; back: string }> = [];
+    for (let i = 0; i < (form.subject.uboList || []).length; i++) {
+      const ubo = form.subject.uboList[i];
+      uboMediaIds.push({
+        front: await mediaIdOf(`ubo_${i}_front`, ubo.idCardFrontUrl),
+        back: await mediaIdOf(`ubo_${i}_back`, ubo.idCardBackUrl),
+      });
+    }
+
+    // 2) 敏感字段微信侧加密（同一公钥 serial 共用）
+    const serial = this.wx.getSensitiveSerial();
+    const enc = (v: string) => this.wx.encryptSensitive(v).ciphertext;
+
+    const isEnterprise = form.subjectType === 'SUBJECT_TYPE_ENTERPRISE';
+    const body: Record<string, unknown> = {
+      business_code: applyment.businessCode,
+      contact_info: {
+        contact_type: 'LEGAL', // 默认超管=法定代表人：个体户/企业均免汇款账户验证（拍板项 6 指引）
+        contact_name: enc(form.contact.contactName),
+        mobile_phone: enc(form.contact.mobilePhone),
+        contact_email: enc(form.contact.contactEmail),
+      },
+      subject_info: {
+        subject_type: form.subjectType,
+        finance_institution: false,
+        business_license_info: {
+          license_copy: licenseMediaId,
+          license_number: form.subject.licenseNumber,
+          merchant_name: form.subject.merchantName,
+          legal_person: form.subject.legalPerson,
+          license_address: form.subject.licenseAddress,
+          period_begin: form.subject.periodBegin,
+          period_end: form.subject.periodEnd,
+        },
+        identity_info: {
+          id_holder_type: 'LEGAL',
+          id_doc_type: 'ID_CARD',
+          id_card_info: {
+            id_card_copy: idFrontMediaId,
+            id_card_copy_back: idBackMediaId,
+            id_card_name: enc(form.subject.idCardName),
+            id_card_number: enc(form.subject.idCardNumber),
+            id_card_valid_time: form.subject.idCardValidTime,
+          },
+        },
+        ...(isEnterprise
+          ? {
+              ubo_info_list: form.subject.uboList.map((ubo, i) => ({
+                ubo_id_doc_type: 'ID_CARD',
+                ubo_id_doc_copy: uboMediaIds[i].front,
+                ubo_id_doc_copy_back: uboMediaIds[i].back,
+                ubo_id_doc_name: enc(ubo.name),
+                ubo_id_doc_number: enc(ubo.idCardNumber),
+                ubo_id_doc_period: ubo.validTime,
+              })),
+            }
+          : {}),
+      },
+      business_info: {
+        merchant_shortname: form.business.merchantShortname,
+        service_phone: form.business.servicePhone,
+        sales_info: {
+          sales_scenes_type: ['SALES_SCENES_MINI_PROGRAM'],
+          mini_program_info: {
+            mini_program_appid: miniProgramAppid,
+            mini_program_pics: miniProgramMediaIds,
+          },
+        },
+      },
+      settlement_info: {
+        settlement_id: settlementId,
+        qualification_type: qualificationType,
+      },
+      bank_account_info: {
+        bank_account_type: form.bank.bankAccountType,
+        account_name: enc(form.bank.accountName),
+        account_number: enc(form.bank.accountNumber),
+        account_bank: form.bank.accountBank,
+        ...(form.bank.bankName ? { bank_name: form.bank.bankName } : {}),
+      },
+    };
+
+    // 3) 提交 + 落库
+    const { applymentId: wxApplymentId } = await this.wx.submitApplyment({ body, serial });
+
+    await this.prisma.merchantApplyment.update({
+      where: { id: applyment.id },
+      data: {
+        applymentId: wxApplymentId,
+        state: 'CHECKING',
+        stateDesc: '资料校验中',
+        mediaRefs,
+        submittedAt: new Date(),
+      },
+    });
+    await this.prisma.merchant.update({
+      where: { id: merchant.id },
+      data: {
+        applyState: 'CHECKING',
+        settlementId,
+        merchantShortname: form.business.merchantShortname,
+        servicePhone: form.business.servicePhone,
+      },
+    });
+
+    this.logger.log(
+      `进件申请已提交微信: applyment=${applyment.id}, business_code=${applyment.businessCode}`,
+    );
+    return { applymentId: applyment.id, wxApplymentId };
+  }
+
+  /** 读回本方附件字节：优先存储层读文件，回落 HTTP 拉取（OSS 模式） */
+  private async readMediaBuffer(url: string): Promise<Buffer> {
+    const relKey = url.replace(/^https?:\/\/[^/]+/i, '').replace(/^\//, '');
+    try {
+      return await this.fileStorage.readFile(relKey);
+    } catch {
+      const res = await axios.get(url, { responseType: 'arraybuffer', timeout: 15000 });
+      return Buffer.from(res.data);
+    }
+  }
+
+  /** staffapp 申请单详情（脱敏）：状态时间线 + 驳回原因 + 汇款验证 + 签约链接 */
+  async getMyApplyment(staff: StaffIdentity) {
+    const owner = await this.resolveEligibility(staff);
+    if (!owner) throw new ForbiddenBusinessException('当前账号没有可进件的门店/经销商');
+    const merchant = await this.prisma.merchant.findFirst({
+      where:
+        owner.ownerType === 'STORE' ? { storeId: owner.storeId } : { dealerId: owner.dealerId },
+    });
+    const applyment = merchant?.activeApplymentId
+      ? await this.prisma.merchantApplyment.findUnique({
+          where: { id: merchant.activeApplymentId },
+        })
+      : null;
+    return applyment ? this.toMaskedView(applyment) : null;
+  }
+
+  /** staffapp 手动触发查单同步（回调丢失时前端兜底），返回脱敏视图 */
+  async staffSync(staff: StaffIdentity) {
+    const owner = await this.resolveEligibility(staff);
+    if (!owner) throw new ForbiddenBusinessException('当前账号没有可进件的门店/经销商');
+    const merchant = await this.prisma.merchant.findFirst({
+      where:
+        owner.ownerType === 'STORE' ? { storeId: owner.storeId } : { dealerId: owner.dealerId },
+    });
+    if (!merchant?.activeApplymentId) throw new ConflictException('没有申请单');
+    await this.syncApplymentById(merchant.activeApplymentId);
+    return this.getMyApplyment(staff);
+  }
+
+  /** 台账脱敏视图：表单敏感字段以掩码返回（密文不出服务端） */
+  private toMaskedView(a: {
+    id: string;
+    businessCode: string;
+    applymentId: number | null;
+    state: string;
+    stateDesc: string | null;
+    signUrl: string | null;
+    subMchid: string | null;
+    auditDetail: unknown;
+    accountValidation: unknown;
+    form: unknown;
+    mediaRefs: unknown;
+    submittedAt: Date | null;
+    finishedAt: Date | null;
+    createdAt: Date;
+  }) {
+    const form = (a.form ?? {}) as Record<string, any>;
+    const m = (kind: 'phone' | 'idcard' | 'bankno' | 'email' | 'name', v: string) =>
+      maskSensitiveField(kind, decryptSensitiveField(v));
+
+    const accountValidation = (a.accountValidation ?? null) as Record<string, any> | null;
+    const validation = accountValidation
+      ? {
+          ...accountValidation,
+          account_name: accountValidation.account_name_encrypted
+            ? this.wx.decryptResponseField(String(accountValidation.account_name_encrypted))
+            : accountValidation.account_name || '',
+          account_name_encrypted: undefined,
+        }
+      : null;
+
+    return {
+      id: a.id,
+      businessCode: a.businessCode,
+      wxApplymentId: a.applymentId,
+      state: a.state,
+      stateDesc: a.stateDesc,
+      signUrl: a.signUrl,
+      subMchid: a.subMchid,
+      auditDetail: (a.auditDetail ?? null) as MerchantAuditDetailItem[] | null,
+      accountValidation: validation,
+      form: {
+        subjectType: form.subjectType,
+        contact: {
+          contactName: m('name', form.contact?.contactName),
+          mobilePhone: m('phone', form.contact?.mobilePhone),
+          contactEmail: m('email', form.contact?.contactEmail),
+        },
+        subject: {
+          licenseCopyUrl: form.subject?.licenseCopyUrl,
+          licenseNumber: form.subject?.licenseNumber,
+          merchantName: form.subject?.merchantName,
+          legalPerson: form.subject?.legalPerson,
+          licenseAddress: form.subject?.licenseAddress,
+          periodBegin: form.subject?.periodBegin,
+          periodEnd: form.subject?.periodEnd,
+          idCardFrontUrl: form.subject?.idCardFrontUrl,
+          idCardBackUrl: form.subject?.idCardBackUrl,
+          idCardName: m('name', form.subject?.idCardName),
+          idCardNumber: m('idcard', form.subject?.idCardNumber),
+          idCardValidTime: form.subject?.idCardValidTime,
+          uboList: (form.subject?.uboList || []).map((u: any) => ({
+            idCardFrontUrl: u.idCardFrontUrl,
+            idCardBackUrl: u.idCardBackUrl,
+            name: m('name', u.name),
+            idCardNumber: m('idcard', u.idCardNumber),
+            validTime: u.validTime,
+          })),
+        },
+        business: form.business,
+        settlement: form.settlement,
+        bank: {
+          bankAccountType: form.bank?.bankAccountType,
+          accountName: m('name', form.bank?.accountName),
+          accountNumber: m('bankno', form.bank?.accountNumber),
+          accountBank: form.bank?.accountBank,
+          bankName: form.bank?.bankName,
+        },
+      },
+      submittedAt: a.submittedAt,
+      finishedAt: a.finishedAt,
+      createdAt: a.createdAt,
+    };
+  }
+
+  // ============================================
+  // 状态同步（回调 + 查单兜底）
+  // ============================================
+
+  /** 以微信查单为唯一真相源同步一张申请单，并镜像商户行 */
+  async syncApplymentById(applymentRowId: string) {
+    const row = await this.prisma.merchantApplyment.findUnique({
+      where: { id: applymentRowId },
+    });
+    if (!row?.applymentId) return row;
+
+    const resp = await this.wx.queryApplyment({ applymentId: row.applymentId });
+    const state = String(resp.applyment_state || row.state);
+    // 汇款验证 + 法人验证链接一并透出（account_name 是 RSA 密文，存原串展示层解）
+    const accountValidationRaw =
+      resp.account_validation || resp.legal_validation_url
+        ? {
+            ...(resp.account_validation || {}),
+            legal_validation_url: resp.legal_validation_url || '',
+            account_name_encrypted: resp.account_validation?.account_name || '',
+            account_name: '',
+          }
+        : null;
+
+    const updated = await this.prisma.merchantApplyment.update({
+      where: { id: row.id },
+      data: {
+        state,
+        stateDesc: resp.applyment_state_desc ? String(resp.applyment_state_desc) : row.stateDesc,
+        signUrl: resp.sign_url ? String(resp.sign_url) : row.signUrl,
+        signState: resp.sign_state ? String(resp.sign_state) : null,
+        subMchid: resp.sub_mchid ? String(resp.sub_mchid) : row.subMchid,
+        auditDetail: (resp.audit_detail as MerchantAuditDetailItem[]) ?? row.auditDetail,
+        accountValidation: accountValidationRaw ?? row.accountValidation,
+        finishedAt: state === 'FINISH' && !row.finishedAt ? new Date() : row.finishedAt,
+      },
+    });
+
+    await this.prisma.merchant.update({
+      where: { id: row.merchantId },
+      data: {
+        applyState: state,
+        signState: updated.signState,
+        subMchid: updated.subMchid ?? undefined,
+      },
+    });
+
+    if (state !== row.state) {
+      this.logger.log(`进件状态推进: ${row.businessCode} ${row.state} → ${state}`);
+    }
+    return updated;
+  }
+
+  /**
+   * 微信进件状态回调（POST /api/merchants/wechat/applyment-notify）。
+   * 解密资源 → 以查单为真相源同步（回调报文字段仅用于定位）。
+   */
+  async handleNotify(notification: {
+    resource?: { ciphertext?: string; nonce?: string; associated_data?: string };
+  }): Promise<void> {
+    const resource = notification?.resource;
+    if (!resource?.ciphertext) {
+      this.logger.warn('进件回调缺少 resource.ciphertext，忽略');
+      return;
+    }
+    const decrypted = this.wx.decryptNotifyResource(resource as any);
+    const businessCode = (decrypted as any).business_code || (decrypted as any).out_request_no;
+    const applymentId = (decrypted as any).applyment_id;
+
+    const row = await this.prisma.merchantApplyment.findFirst({
+      where: businessCode
+        ? { businessCode: String(businessCode) }
+        : { applymentId: Number(applymentId) },
+    });
+    if (!row) {
+      this.logger.warn(
+        `进件回调无法定位申请单: business_code=${businessCode}, applyment_id=${applymentId}`,
+      );
+      return;
+    }
+    await this.syncApplymentById(row.id);
+  }
+
+  /** 兜底 Cron：同步所有进行中的申请单（回调丢失时收敛状态） */
+  async syncAllInflight(): Promise<number> {
+    const rows = await this.prisma.merchantApplyment.findMany({
+      where: {
+        applymentId: { not: null },
+        state: { notIn: ['DRAFT', 'FINISH', 'CANCELED', 'FROZEN', 'REJECTED'] },
+      },
+      select: { id: true },
+    });
+    let ok = 0;
+    for (const row of rows) {
+      try {
+        await this.syncApplymentById(row.id);
+        ok += 1;
+      } catch (error: any) {
+        this.logger.warn(`进件兜底同步失败: ${row.id}`, error.message);
+      }
+    }
+    return ok;
+  }
+
+  /** 每 30 分钟兜底同步一轮；服务商未配置时静默跳过（本地环境常态） */
+  @Cron(CronExpression.EVERY_30_MINUTES)
+  async inflightSyncCron() {
+    if (!this.wx.isReady()) return;
+    const ok = await this.syncAllInflight();
+    if (ok > 0) this.logger.log(`进件兜底同步完成: ${ok} 单`);
+  }
+
+  /** 服务商配置自检（admin 台账页顶部提示用） */
+  wxSpReady(): boolean {
+    return this.wx.isReady();
+  }
+
+  // ============================================
+  // admin 端
+  // ============================================
+
+  async adminGetMany(params: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    state?: string;
+  }) {
+    const page = params.page ?? 1;
+    const pageSize = params.pageSize ?? 10;
+    const merchantWhere: any = {};
+    if (params.state) merchantWhere.applyState = params.state;
+    if (params.search) {
+      merchantWhere.OR = [
+        { store: { name: { contains: params.search, mode: 'insensitive' } } },
+        { dealer: { name: { contains: params.search, mode: 'insensitive' } } },
+        { merchantShortname: { contains: params.search, mode: 'insensitive' } },
+      ];
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.merchant.findMany({
+        where: merchantWhere,
+        include: {
+          store: { select: { id: true, name: true, code: true } },
+          dealer: { select: { id: true, name: true, level: true } },
+          applyments: { orderBy: { createdAt: 'desc' }, take: 1 },
+        },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        orderBy: { updatedAt: 'desc' },
+      }),
+      this.prisma.merchant.count({ where: merchantWhere }),
+    ]);
+    return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  async adminGetOne(id: string) {
+    const merchant = await this.prisma.merchant.findUnique({
+      where: { id },
+      include: {
+        store: { select: { id: true, name: true, code: true, address: true, phone: true } },
+        dealer: { select: { id: true, name: true, level: true, contact: true, phone: true } },
+        applyments: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+    if (!merchant) throw new ValidationException('商户不存在');
+    return {
+      ...merchant,
+      applyments: merchant.applyments.map((a) => this.toMaskedView(a as any)),
+    };
+  }
+
+  /** admin 手动触发查单同步 */
+  async adminSync(merchantId: string) {
+    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId } });
+    if (!merchant?.activeApplymentId) throw new ValidationException('该商户没有申请单');
+    return this.syncApplymentById(merchant.activeApplymentId);
+  }
+
+  /**
+   * 给特约商户添加品牌（服务商）商户号为分账接收方。
+   * 前置：服务商平台开通分账产品 + 子商户已授权；未授权报 NO_AUTH。
+   */
+  async adminAddReceiver(merchantId: string, relationType = 'SERVICE_PROVIDER') {
+    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId } });
+    if (!merchant?.subMchid) throw new ValidationException('该商户尚未完成进件（无特约商户号）');
+    const brandName = this.settings.get('WX_PAY_SP_BRAND_MCH_NAME') || '';
+    if (!brandName) {
+      throw new ValidationException(
+        '未配置品牌商户全称（WX_PAY_SP_BRAND_MCH_NAME），无法添加分账接收方',
+      );
+    }
+    await this.wx.addProfitSharingReceiver({
+      subMchid: merchant.subMchid,
+      account: this.settings.get('WX_PAY_SP_MCH_ID') || '',
+      accountName: brandName,
+      relationType,
+    });
+    return this.prisma.merchant.update({
+      where: { id: merchantId },
+      data: { profitSharingStatus: 'RECEIVER_ADDED' },
+    });
+  }
+}

@@ -1116,6 +1116,7 @@ model Store {
   orders    Order[]
   dealer    Dealer?      @relation("StoreDealer", fields: [dealerId], references: [id], onDelete: SetNull)
   staff     StoreStaff[]
+  merchant  Merchant?    @relation("MerchantStore")
 
   @@index([status])
   @@index([deletedAt])
@@ -2312,7 +2313,8 @@ model Dealer {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  stores Store[] @relation("StoreDealer")
+  stores   Store[]   @relation("StoreDealer")
+  merchant Merchant? @relation("MerchantDealer")
 
   @@map("channel_dealers")
 }
@@ -2338,6 +2340,67 @@ model StoreStaff {
   @@index([storeId])
   @@index([phone])
   @@map("channel_store_staff")
+}
+
+// ============================================
+// 支付商户 (Merchant) —— 门店/经销商的微信支付特约商户身份（服务商模式）。
+// 组织树（Store/Dealer）是一物一码同步的缓存；商户支付身份是本仓原生层，1:1 挂树。
+// 进件走微信 apply4sub 状态机（CHECKING→账户验证→AUDITING→签约→FINISH），
+// 申请单历史在 MerchantApplyment（驳回重提 = 新 business_code 新单）。
+// ============================================
+enum MerchantOwnerType {
+  STORE
+  DEALER
+}
+
+model Merchant {
+  id                  String            @id @default(cuid())
+  ownerType           MerchantOwnerType
+  storeId             String?           @unique @map("store_id") // 与 dealerId 二选一非空
+  dealerId            String?           @unique @map("dealer_id")
+  merchantShortname   String?           @map("merchant_shortname") // 商户简称（进件 business_info）
+  servicePhone        String?           @map("service_phone") // 客服电话
+  subMchid            String?           @map("sub_mchid") // 特约商户号，进件 FINISH 后落地
+  settlementId        String?           @map("settlement_id") // 结算规则 ID（最新申请单快照）
+  applyState          String?           @map("apply_state") // 当前活跃申请单的微信状态镜像（8 态）
+  signState           String?           @map("sign_state") // UNSIGNED / SIGNED / NOT_SIGNABLE
+  profitSharingStatus String            @default("NONE") @map("profit_sharing_status") // NONE / RECEIVER_ADDED / AUTHORIZED
+  activeApplymentId   String?           @map("active_applyment_id") // 当前进行中（或草稿）申请单
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+
+  store      Store?               @relation("MerchantStore", fields: [storeId], references: [id], onDelete: Cascade)
+  dealer     Dealer?              @relation("MerchantDealer", fields: [dealerId], references: [id], onDelete: Cascade)
+  applyments MerchantApplyment[]
+
+  @@map("merchants")
+}
+
+/// 特约商户进件申请单台账；form 内敏感字段（证件号/手机/卡号/户名）AES-256-GCM 应用层加密
+model MerchantApplyment {
+  id                String    @id @default(cuid())
+  merchantId        String    @map("merchant_id")
+  businessCode      String    @unique @map("business_code") // 业务申请编号（每张新单新编号）
+  applymentId       Int?      @map("applyment_id") // 微信支付申请单号
+  state             String    @default("DRAFT") // DRAFT + 微信 8 态（CHECKING/ACCOUNT_NEED_VERIFY/AUDITING/REJECTED/NEED_SIGN/FINISH/FROZEN/CANCELED）
+  stateDesc         String?   @map("state_desc")
+  signUrl           String?   @map("sign_url") // 签约链接（NEED_SIGN 时返回，超管本人微信扫码）
+  signState         String?   @map("sign_state") // UNSIGNED / SIGNED / NOT_SIGNABLE
+  subMchid          String?   @map("sub_mchid")
+  auditDetail       Json?     @map("audit_detail") // [{param_name, reject_reason}] 逐项驳回原因
+  accountValidation Json?     @map("account_validation") // 汇款账户验证信息（ACCOUNT_NEED_VERIFY 时）
+  form              Json // contact/subject/business/settlement/bank 分节；敏感字段已加密
+  mediaRefs         Json?     @map("media_refs") // {字段键: {url, path, mediaId}} 本方附件 ↔ 微信 MediaID
+  submittedAt       DateTime? @map("submitted_at")
+  finishedAt        DateTime? @map("finished_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId])
+  @@index([state])
+  @@map("merchant_applyments")
 }
 
 /// 产品字典缓存（货号 ↔ 品牌；验真页展示与券规则按货号配的数据基础）

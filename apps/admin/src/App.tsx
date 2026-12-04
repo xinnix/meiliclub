@@ -48,6 +48,7 @@ import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/produ
 import { ArticleListPage } from './modules/article';
 import { GiftListPage, MembershipLevelListPage } from './modules/gift';
 import { StoreListPage } from './modules/store';
+import { MerchantListPage } from './modules/merchant';
 import {
   ItemcodeSyncStatusPage,
   ItemcodeDealerListPage,
@@ -104,6 +105,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/products': <ProductListPage />,
   '/external-orders': <ExternalOrderListPage />,
   '/stores': <StoreListPage />,
+  '/merchants': <MerchantListPage />,
   '/itemcode/sync': <ItemcodeSyncStatusPage />,
   '/itemcode/dealers': <ItemcodeDealerListPage />,
   '/itemcode/stores': <ItemcodeStoreListPage />,

@@ -118,6 +118,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'externalOrder:read',
       },
       { key: '/stores', label: '门店管理', icon: 'ShopOutlined', permission: 'store:read' },
+      {
+        key: '/merchants',
+        label: '商户进件',
+        icon: 'IdcardOutlined',
+        permission: 'merchant:read',
+      },
       { key: '/pos', label: '收银台', icon: 'ScanOutlined', permission: 'pos:operate' },
     ],
   },
@@ -587,6 +593,14 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         ],
       },
       { resource: 'store', label: '门店', actions: CRUD() },
+      {
+        resource: 'merchant',
+        label: '商户进件',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'manage', label: '进件管理' },
+        ],
+      },
       {
         resource: 'pos',
         label: '收银台',
