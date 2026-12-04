@@ -730,7 +730,7 @@ export const CreatePosOrderSchema = z.object({
 
 export const CreateMembershipLevelSchema = z.object({
   name: z.string().min(1, '等级名称不能为空').max(30),
-  minPaidAmountFen: z.number().int().min(0, '消费门槛不能为负'),
+  minGrowthValue: z.number().int().min(0, '成长值门槛不能为负'),
   icon: z.string().optional(),
   benefits: z.array(z.string()).optional().default([]),
   sort: z.number().int().optional().default(0),
@@ -739,7 +739,7 @@ export const CreateMembershipLevelSchema = z.object({
 
 export const UpdateMembershipLevelSchema = z.object({
   name: z.string().min(1).max(30).optional(),
-  minPaidAmountFen: z.number().int().min(0).optional(),
+  minGrowthValue: z.number().int().min(0).optional(),
   icon: z.string().nullable().optional(),
   benefits: z.array(z.string()).optional(),
   sort: z.number().int().optional(),

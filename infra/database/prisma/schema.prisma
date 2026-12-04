@@ -862,7 +862,7 @@ model GrowthValueLedger {
   id        String   @id @default(cuid())
   userId    String   @map("user_id")
   delta     Int // 正/负成长值
-  rate      Int // 发生时换算比例（成长值/元），审计口径
+  rate      Float    // 发生时换算比例（成长值/元，可小数），审计口径
   source    String // 来源类型
   sourceId  String   @map("source_id") // 关联单号（MIGRATION 为 userId）
   createdAt DateTime @default(now()) @map("created_at")

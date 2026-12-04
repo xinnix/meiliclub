@@ -1,0 +1,1 @@
+ALTER TABLE "growth_value_ledgers" ALTER COLUMN "rate" TYPE DOUBLE PRECISION;

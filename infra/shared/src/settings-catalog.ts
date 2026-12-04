@@ -197,6 +197,24 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     ],
   },
   {
+    key: 'growth',
+    domain: 'rules',
+    kind: 'business',
+    label: '会员成长值',
+    description: '消费金额 → 成长值的换算策略；等级门槛在「会员等级」页配置',
+    fields: [
+      {
+        key: 'GROWTH_VALUE_PER_YUAN',
+        label: '成长值换算比例',
+        type: 'number',
+        isSecret: false,
+        defaultValue: '1',
+        help: '1 元实付 = N 成长值。调整后仅对新发生的订单生效（流水按发生时比例记账）；兑换单不发成长值',
+        placeholder: '1',
+      },
+    ],
+  },
+  {
     key: 'wepay',
     domain: 'channel',
     kind: 'system',
