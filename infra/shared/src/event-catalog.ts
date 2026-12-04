@@ -95,6 +95,13 @@ const ProductViewedPayload = z.object({
   anonId: z.string().max(64).optional(),
 });
 
+/** 测肤完成（定制方案 §7.11 六个事件类型之一；主体=userId，供任务来源与侧边栏档案） */
+const SkinTestCompletedPayload = z.object({
+  reportId: z.string().min(1),
+  source: z.enum(['SOFT', 'DEVICE']),
+  skinType: z.string().min(1).max(20),
+});
+
 const ExternalOrderRedeemedPayload = z.object({
   parentOrderNo: z.string().min(1),
   platform: z.string(),
@@ -291,6 +298,14 @@ const defs: EventTypeDef[] = [
     source: 'miniapp',
     description: '小程序商品详情浏览（服务台行为埋点）',
     payloadSchema: ProductViewedPayload,
+  },
+  {
+    type: 'behavior.skin_test_completed',
+    category: 'behavior',
+    source: 'miniapp',
+    description:
+      '测肤完成（软测肤或仪器导入落库即发；主体=userId；事件不迁移不重放，档案以 skin_reports 为准）',
+    payloadSchema: SkinTestCompletedPayload,
   },
   {
     type: 'referral.friend_bound',

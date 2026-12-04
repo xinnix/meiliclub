@@ -94,6 +94,13 @@ ON CONFLICT (id) DO UPDATE SET
   status = EXCLUDED.status, sort = EXCLUDED.sort, updated_at = EXCLUDED.updated_at,
   deleted_at = NULL;
 
+-- ─── 测肤居家搭配标签（定制方案 §7.3：Product.beautyMeta.concerns，规则式推荐按主诉匹配）───
+UPDATE products SET beauty_meta = '{"concerns":["缺水干燥","泛红敏感"]}'::jsonb WHERE slug = 'ceramide-repair-cream';
+UPDATE products SET beauty_meta = '{"concerns":["缺水干燥"]}'::jsonb WHERE slug = 'amino-gentle-cleanser';
+UPDATE products SET beauty_meta = '{"concerns":["泛红敏感","缺水干燥"]}'::jsonb WHERE slug = 'bzame-sanshool-ampoule';
+UPDATE products SET beauty_meta = '{"concerns":["肤色暗沉"]}'::jsonb WHERE slug = 'bzame-tranexamic-ampoule';
+UPDATE products SET beauty_meta = '{"concerns":["细纹"]}'::jsonb WHERE slug = 'rejuran-pdrn-home-set';
+
 -- ─── 积分礼品 Gift（赞助表 5 件实拍图 + 草稿/下架样例各 1）────
 INSERT INTO gifts (id, name, description, cover_image, category,
                    points_price, stock, status, sort, created_at, updated_at) VALUES

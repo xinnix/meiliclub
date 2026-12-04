@@ -125,6 +125,31 @@ async function main() {
       }),
     ),
 
+    // SkinServiceItem CRUD（测肤到店服务项目，A-P3）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'skinServiceItem', action } },
+        update: {},
+        create: {
+          resource: 'skinServiceItem',
+          action,
+          description: {
+            create: '创建测肤项目',
+            read: '查看测肤项目',
+            update: '更新测肤项目',
+            delete: '删除测肤项目',
+          }[action],
+        },
+      }),
+    ),
+
+    // LlmUsage read（AI 用量页；2026-12-04 修复导航声明但缺 seed 的启动告警）
+    prisma.permission.upsert({
+      where: { resource_action: { resource: 'llmusage', action: 'read' } },
+      update: {},
+      create: { resource: 'llmusage', action: 'read', description: '查看 AI 用量' },
+    }),
+
     // Order 权限
     ...['read', 'ship', 'refund', 'cancel'].map((action) =>
       prisma.permission.upsert({
@@ -899,6 +924,91 @@ async function main() {
   await prisma.agentProfile.deleteMany({ where: { sceneKey: 'pipeline_assistant' } });
   await prisma.permission.deleteMany({ where: { resource: 'agentpipeline' } });
 
+  // 测肤视觉场景（定制方案 §7.3，管线移植自开颜）：连接回落全局平台参数，
+  // 模型须支持图片输入——正式选型待 G3 拍板，dev 用本机多模态模型（如 qwen3.5）即可联调
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'skin_photo_vision' },
+    update: {},
+    create: {
+      sceneKey: 'skin_photo_vision',
+      name: '肤质照片评估（软测肤）',
+      enabled: true,
+      // 结构化 JSON 出参，显式关 thinking（推理吃满 maxTokens 致 content 空的既有坑）
+      thinkingEnabled: false,
+    },
+  });
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'device_report_vision' },
+    update: {},
+    create: {
+      sceneKey: 'device_report_vision',
+      name: '测肤仪报告识别',
+      enabled: true,
+      thinkingEnabled: false,
+    },
+  });
+  console.log('✅ Seeded agent profiles (…, skin_photo_vision, device_report_vision)');
+
+  // 测肤到店项目模板（定制方案 §7.3：推荐先挂总部定义的服务项目模板）。
+  // slug 式固定 id upsert + update:{}：运营改过的不回写；demo 数据，生产可 ARCHIVED。
+  console.log('Seeding skin service items...');
+  const skinServiceItems = [
+    {
+      id: 'skin_svc_hydrate',
+      name: '水润焕活护理',
+      category: '面部护理',
+      description: '针对干燥缺水肌肤的深层补水护理，含导入仪保湿导入。',
+      durationMin: 60,
+      priceFen: 39800,
+      concerns: ['缺水干燥'],
+    },
+    {
+      id: 'skin_svc_soothe',
+      name: '屏障修护舒缓护理',
+      category: '面部护理',
+      description: '针对泛红敏感与屏障受损的舒缓修护护理。',
+      durationMin: 60,
+      priceFen: 39800,
+      concerns: ['泛红敏感'],
+    },
+    {
+      id: 'skin_svc_pore',
+      name: '小气泡深层清洁',
+      category: '面部护理',
+      description: '针对毛孔粗大与黑头的深层清洁项目。',
+      durationMin: 45,
+      priceFen: 29800,
+      concerns: ['毛孔粗大', '痘痘'],
+    },
+    {
+      id: 'skin_svc_bright',
+      name: '焕采提亮护理',
+      category: '面部护理',
+      description: '针对肤色暗沉不均的提亮焕采护理。',
+      durationMin: 60,
+      priceFen: 42800,
+      concerns: ['肤色暗沉'],
+    },
+  ] as const;
+  for (const item of skinServiceItems) {
+    await prisma.skinServiceItem.upsert({
+      where: { id: item.id },
+      update: {},
+      create: {
+        id: item.id,
+        name: item.name,
+        category: item.category,
+        description: item.description,
+        durationMin: item.durationMin,
+        priceFen: item.priceFen,
+        concerns: item.concerns,
+        status: 'ACTIVE',
+        sort: skinServiceItems.indexOf(item),
+      },
+    });
+  }
+  console.log('✅ Seeded skin service items (4 demo 项目)');
+
   // ============================================
   // 1.7 内容风格模板出厂内置（F10 增强：小红书 CAROUSEL 生成前可选图文一体风格）
   //
@@ -1157,6 +1267,8 @@ async function main() {
           passwordHash,
           nickname: '测试用户',
           phone: '13800138000',
+          // 周期锚点：注册日起 12 个月（成长值迁移要求必填；结算扫描按此对齐）
+          currentCycleEndAt: new Date(Date.now() + 365 * 24 * 3600 * 1000),
         },
       });
 
@@ -1168,6 +1280,7 @@ async function main() {
           email: 'user2@example.com',
           passwordHash,
           nickname: '测试用户2',
+          currentCycleEndAt: new Date(Date.now() + 365 * 24 * 3600 * 1000),
         },
       });
 

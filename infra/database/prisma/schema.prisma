@@ -82,6 +82,8 @@ model Admin {
   marketingStrategyCreatedBy    MarketingStrategy[]    @relation("MarketingStrategyCreatedBy")
   marketingStrategyUpdatedBy    MarketingStrategy[]    @relation("MarketingStrategyUpdatedBy")
   serviceScenarioUpdatedBy      ServiceScenario[]      @relation("ServiceScenarioUpdatedBy")
+  skinServiceItemCreatedBy      SkinServiceItem[]      @relation("SkinServiceItemCreatedBy")
+  skinServiceItemUpdatedBy      SkinServiceItem[]      @relation("SkinServiceItemUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -142,6 +144,7 @@ model User {
   refereeReferral        ReferralRelation?     @relation("ReferralReferee")
   growthLedgers          GrowthValueLedger[]
   level                  MembershipLevel?      @relation("UserLevel", fields: [levelId], references: [id], onDelete: SetNull)
+  skinReports            SkinReport[]          @relation("SkinReportUser")
 
   @@index([openid])
   @@index([currentCycleEndAt])
@@ -1031,6 +1034,7 @@ model Product {
   trialDays          Int?          @map("trial_days")
   status             ProductStatus @default(DRAFT)
   stock              Int? // 售卖库存；null = 不限（基线商品无库存概念），0 = 售罄。下单预扣，关单/退款回补
+  beautyMeta         Json? @map("beauty_meta") // 测肤扩展：{ concerns: string[] } 主诉标签（居家搭配推荐按它匹配；无此字段的商品不参与推荐）
   itemcodeExternalId Int?          @unique @map("itemcode_external_id") // 一物一码 product_product.id（「引入商城」来源，幂等键；随源端同步刷新名称/主图，源端停用自动下架。可空唯一：基线商品 null 不受限）
   sort               Int           @default(0)
   createdById        String?       @map("created_by_id")
@@ -2654,4 +2658,58 @@ model StaffAccount {
 
   @@index([isActive])
   @@map("staff_accounts")
+}
+
+// ============================================
+// 测肤（skin_reports / skin_service_items，定制方案 §7.3）——顾客自助软测肤。
+// 管线：照片 + 问卷 → VLM（skin_photo_vision 场景）→ 合规校验 → 规则式推荐 → 落库。
+// A-P3 仪器精测报告拍照导入复用同一条管线（source=DEVICE）。
+// 人脸照片是敏感信息：photoUrl 存相对路径、绝不下发小程序；留存期到由定时任务删文件置空。
+// ============================================
+model SkinReport {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  source     String   @default("SOFT") // SOFT = 顾客自助拍照 | DEVICE = 仪器报告导入（A-P3）
+  metrics    Json // 六项指标 {hydration:{level,label},...}（1-5 档，契约见 shared skin.ts）
+  skinType   String   @map("skin_type")
+  concerns   Json // string[]，主诉（词表：缺水干燥/泛红敏感/毛孔粗大/痘痘/肤色暗沉/细纹）
+  summary    String // 一句话评估（合规措辞）
+  advice     Json // string[]，护理建议
+  answers    Json? // 问卷原答案（快照，问题文案可能调整）
+  photoUrl   String?  @map("photo_url") // 人脸照片相对路径；到期/用户删除后置空；绝不下发
+  consentAt  DateTime? @map("consent_at") // 顾客勾选「照片仅用于本次评估」的时刻
+  recommend  Json? // {items:[{productId,name,reason,price,kind}]}（落库快照，商品改价不回写）
+  reportedAt DateTime @default(now()) @map("reported_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation("SkinReportUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, reportedAt])
+  @@map("skin_reports")
+}
+
+// 总部服务项目模板（到店项目推荐源；A-P3 绑定门店后再按门店价目校正）。
+// 刻意不放进 Product：到店项目不可线上下单，独立表零侵入商城可售目录。
+model SkinServiceItem {
+  id          String   @id @default(cuid())
+  name        String
+  category    String? // 项目类目（如 面部护理/身体养护）
+  description String?  @db.Text
+  durationMin Int?     @map("duration_min") // 时长（分钟）
+  priceFen    Int      @map("price_fen") // 展示价（分）
+  coverImage  String?  @map("cover_image")
+  concerns    Json     @default("[]") // string[] 主诉标签（与报告 concerns 同词表；推荐按它匹配）
+  status      String   @default("ACTIVE") // ACTIVE | ARCHIVED
+  sort        Int      @default(0)
+  createdById String?  @map("created_by_id")
+  updatedById String?  @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  createdBy Admin? @relation("SkinServiceItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("SkinServiceItemUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("skin_service_items")
 }
