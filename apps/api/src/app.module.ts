@@ -50,6 +50,8 @@ import { ReferralModule } from './modules/referral/module';
 import { AibotModule } from './modules/aibot/module';
 import { ServiceDeskModule } from './modules/service-desk/module';
 import { MerchantModule } from './modules/merchant/merchant.module';
+import { VisionModule } from './modules/vision/module';
+import { SkinModule } from './modules/skin/skin.module';
 // 全局拦截器
 import { TransformInterceptor } from './core/interceptors/transform.interceptor';
 // 启动期 admin 导航 ↔ 权限表一致性校验
@@ -106,6 +108,8 @@ import { EventModule } from './modules/event/module';
     MallModule,
     ExternalOrderModule,
     MerchantModule, // 商户进件（main.ts 启动时 app.get(MerchantService) 依赖本模块可解析）
+    VisionModule, // 视觉提取（测肤管线消费；A-P3 仪器报告导入复用）
+    SkinModule, // 测肤（定制方案 §7.3）
     ArticleModule,
     PointsModule,
     EmployeeModule,

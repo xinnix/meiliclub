@@ -107,9 +107,16 @@ export interface LlmChatParams {
 /** DeepSeek thinking 参数（AgentResolver 解析的 thinkingParam 原样透传） */
 export type LlmThinkingParam = { type: 'enabled' | 'disabled' } | null;
 
+/** 多模态消息内容块（OpenAI 兼容格式；chatVisionJson 消费） */
+export type LlmContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
+export type LlmMessageContent = string | LlmContentPart[];
+
 export interface LlmChatJsonParams {
   /** 完整消息数组（含 system 首条），由调用方组装（如 KF 的 buildChatMessages 产物） */
-  messages: Array<{ role: string; content: string }>;
+  messages: Array<{ role: string; content: LlmMessageContent }>;
   model?: string;
   temperature?: number;
   maxTokens?: number;
@@ -118,6 +125,20 @@ export interface LlmChatJsonParams {
   apiKey?: string;
   /** null/省略 = 不发 thinking 字段（跟随模型默认） */
   thinkingParam?: LlmThinkingParam;
+  trace?: LlmCallTrace;
+}
+
+/** 多模态 JSON 调用入参（chatVisionJson）：连接/模型/预算由调用方显式给（通常来自 AgentResolver 的场景配置） */
+export interface LlmChatVisionJsonParams {
+  messages: Array<{ role: string; content: LlmMessageContent }>;
+  model: string;
+  apiUrl: string;
+  apiKey: string;
+  /** 缺省带 response_format json_object；模型不支持时置 false */
+  responseFormat?: boolean;
+  temperature?: number;
+  maxTokens: number;
+  timeoutMs: number;
   trace?: LlmCallTrace;
 }
 
@@ -263,6 +284,28 @@ export class LlmClientService {
       callType: 'CHAT_JSON',
       messages: params.messages,
       responseFormat: { type: 'json_object' },
+    });
+    return extractJsonPayload(content);
+  }
+
+  /**
+   * 多模态 JSON 单次调用（VLM 管线：测肤照片 / 仪器报告等）。
+   * 与 chatJson 的差异：消息 content 允许内容块数组（含 base64 图片）；response_format 可关
+   * （部分视觉模型/中转不支持 json_object，置 false 时靠 prompt 约定）；
+   * maxTokens / timeoutMs 必须显式传——默认的 1024 / 15s 对图片远远不够。
+   */
+  async chatVisionJson(params: LlmChatVisionJsonParams): Promise<string> {
+    const content = await this.complete({
+      model: params.model,
+      temperature: params.temperature,
+      maxTokens: params.maxTokens,
+      timeoutMs: params.timeoutMs,
+      apiUrl: params.apiUrl,
+      apiKey: params.apiKey,
+      trace: params.trace,
+      callType: 'CHAT_JSON',
+      messages: params.messages,
+      responseFormat: params.responseFormat === false ? undefined : { type: 'json_object' },
     });
     return extractJsonPayload(content);
   }
@@ -684,7 +727,7 @@ export class LlmClientService {
 
   /** 所有非流式 /chat/completions 调用的单源：鉴权 / 超时 / 错误收敛 */
   private async complete(opts: {
-    messages: Array<{ role: string; content: string }>;
+    messages: Array<{ role: string; content: LlmMessageContent }>;
     model?: string;
     temperature?: number;
     maxTokens?: number;

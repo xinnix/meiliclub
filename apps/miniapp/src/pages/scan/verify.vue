@@ -216,6 +216,11 @@ function goPoints() {
   uni.navigateTo({ url: '/pages/points/index' })
 }
 
+/** 领完积分顺势邀请测肤（定制方案 §7.3：测肤是扫码领积分后的下一步）；开关关闭由测肤页自行兜底退出 */
+function goSkin() {
+  uni.navigateTo({ url: '/pages/skin/index' })
+}
+
 function failText(raw: string) {
   return CLAIM_FAIL_TEXT[raw] || raw
 }
@@ -280,6 +285,7 @@ function failText(raw: string) {
           <view class="primary-btn" @tap="goPoints">
             <text class="primary-btn-text">查看我的积分</text>
           </view>
+          <text class="skin-cta" @tap="goSkin">花 3 分钟测个肤，看看你的肌肤报告 →</text>
         </view>
 
         <!-- 处理中（PENDING / 轮询中） -->
@@ -443,6 +449,13 @@ function failText(raw: string) {
 .posted-label {
   font-size: 28rpx;
   color: #8a7a6e;
+}
+
+.skin-cta {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  color: #b8865f;
+  font-weight: 600;
 }
 
 .claim-cta {

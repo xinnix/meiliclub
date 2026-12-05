@@ -487,6 +487,12 @@ export const BillingCycleSchema = z.enum(['MONTHLY', 'YEARLY', 'ONE_TIME', 'LIFE
 
 export const StoreStatusSchema = z.enum(['ACTIVE', 'INACTIVE']);
 
+export const ProductBeautyMetaSchema = z.object({
+  /** 测肤困扰标签（六词表）：测肤报告居家搭配按此匹配商品 */
+  concerns: z.array(z.string().min(1).max(20)).max(6).optional(),
+});
+export type ProductBeautyMeta = z.infer<typeof ProductBeautyMetaSchema>;
+
 export const CreateProductSchema = z.object({
   name: z.string().min(1, '产品名称不能为空'),
   slug: z.string().min(1, '产品标识不能为空'),
@@ -503,6 +509,7 @@ export const CreateProductSchema = z.object({
   status: ProductStatusSchema.optional().default('DRAFT'),
   stock: z.number().int().min(0).nullable().optional(), // 售卖库存；null/不填 = 不限，0 = 售罄
   sort: z.number().int().optional().default(0),
+  beautyMeta: ProductBeautyMetaSchema.optional(),
 });
 
 export const UpdateProductSchema = z.object({
@@ -521,6 +528,7 @@ export const UpdateProductSchema = z.object({
   status: ProductStatusSchema.optional(),
   stock: z.number().int().min(0).nullable().optional(),
   sort: z.number().int().optional(),
+  beautyMeta: ProductBeautyMetaSchema.nullable().optional(),
 });
 
 // ============================================
@@ -2031,6 +2039,8 @@ export const AgentProfileSceneKeySchema = z.enum([
   'marketing_decision', // 营销策略 AI 决策（F13 事件触发：判断该主体此刻是否值得发放，fail-closed 只产建议不触达）
   'knowledge_extract', // 知识文档提炼（F5.1 管理端消费：上传文档分段后逐段提炼 ENTITY/POLICY/RECO 条目，confidence 定 ACTIVE/DRAFT）
   'staff_chat', // 员工端助手（小芬）：staffapp 对话问数，只读工具查一物一码（拆分方案 §4.5 STAFFAPP 渠道）
+  'skin_photo_vision', // 肤质照片评估（软测肤，VLM + 问卷；定制方案 §7.3，管线移植自开颜）
+  'device_report_vision', // 测肤仪报告识别（A-P3 仪器报告拍照导入，VLM；场景先登记，消费方在 staffapp 侧）
 ]);
 
 /**
@@ -2059,6 +2069,8 @@ export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embeddi
   marketing_decision: '营销策略 AI 决策',
   knowledge_extract: '知识文档提炼',
   knowledge_embedding: '知识库向量化',
+  skin_photo_vision: '肤质照片评估（软测肤）',
+  device_report_vision: '测肤仪报告识别',
 };
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
@@ -3323,3 +3335,51 @@ export type {
   MerchantAuditDetailItem,
   MerchantAccountValidation,
 } from './merchant.js';
+export {
+  SKIN_METRIC_KEYS,
+  SKIN_METRIC_LABELS,
+  SKIN_METRICS_LOWER_IS_BETTER,
+  SKIN_METRICS_NEUTRAL,
+  SKIN_REPORT_FORBIDDEN_WORDS,
+  SKIN_METRIC_LEVEL_LABELS,
+  SKIN_QUESTIONNAIRE,
+  SkinMetricSchema,
+  SkinMetricsSchema,
+  SkinReportDataSchema,
+  SkinMetricLevelsSchema,
+  SkinAssessmentSchema,
+  SkinRecommendKindSchema,
+  SkinRecommendSchema,
+  SkinQuestionnaireAnswersSchema,
+  SkinServiceItemStatusSchema,
+  SKIN_CONCERN_OPTIONS,
+  SkinConcernListSchema,
+  CreateSkinServiceItemSchema,
+  UpdateSkinServiceItemSchema,
+  skinReportTextOf,
+  findSkinReportViolations,
+  skinMetricDirection,
+  skinMetricLabel,
+  buildSkinMetrics,
+  toSkinReportData,
+  skinMetricDisplayScore,
+  toSkinMetricViews,
+} from './skin.js';
+export type {
+  SkinMetricKey,
+  SkinMetric,
+  SkinMetrics,
+  SkinReportData,
+  SkinMetricDirection,
+  SkinMetricLevels,
+  SkinAssessment,
+  SkinRecommendKind,
+  SkinRecommend,
+  SkinMetricView,
+  SkinQuestionKey,
+  SkinQuestionnaireAnswers,
+  SkinServiceItemStatus,
+  SkinConcernOption,
+  CreateSkinServiceItemInput,
+  UpdateSkinServiceItemInput,
+} from './skin.js';

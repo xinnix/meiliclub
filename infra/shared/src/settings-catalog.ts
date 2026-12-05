@@ -1400,6 +1400,42 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
     ],
   },
+  {
+    key: 'skin',
+    domain: 'rules',
+    kind: 'business',
+    label: '测肤',
+    description:
+      'AI 软测肤的开关、频率与照片留存策略（视觉模型在「AI 配置」的肤质照片评估场景配置）',
+    fields: [
+      {
+        key: 'SKIN_SOFT_TEST_ENABLED',
+        label: '启用软测肤',
+        type: 'boolean',
+        isSecret: false,
+        defaultValue: 'false',
+        help: '总开关：关闭时小程序隐藏测肤入口，接口拒绝提交（新功能默认关）',
+      },
+      {
+        key: 'SKIN_DAILY_LIMIT',
+        label: '每人每日评估上限',
+        type: 'number',
+        isSecret: false,
+        defaultValue: '10',
+        help: '单用户每天可提交的软测肤次数上限，控制视觉模型调用费用',
+        placeholder: '10',
+      },
+      {
+        key: 'SKIN_PHOTO_RETENTION_DAYS',
+        label: '人脸照片留存天数',
+        type: 'number',
+        isSecret: false,
+        defaultValue: '180',
+        help: '报告的人脸照片超过 N 天自动删除文件（报告文字保留）；0 = 永久保留。人脸照片属敏感信息，建议不超过必要期限',
+        placeholder: '180',
+      },
+    ],
+  },
 ];
 
 /** 旧变量名 → 目录 key 的别名（代码中历史命名，读取时归一） */

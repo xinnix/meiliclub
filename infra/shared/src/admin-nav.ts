@@ -112,6 +112,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
       { key: '/orders', label: '订单管理', icon: 'FileTextOutlined', permission: 'order:read' },
       { key: '/products', label: '商品管理', icon: 'ShoppingOutlined', permission: 'product:read' },
       {
+        key: '/skin-service-items',
+        label: '测肤项目',
+        icon: 'HighlightOutlined',
+        // 测肤到店服务项目（A-P3）：报告推荐 service 项的运营配置
+        permission: 'skinServiceItem:read',
+      },
+      {
         key: '/external-orders',
         label: '公域订单',
         icon: 'FileTextOutlined',
@@ -590,6 +597,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         ],
       },
       { resource: 'product', label: '商品', actions: CRUD() },
+      {
+        resource: 'skinServiceItem',
+        label: '测肤项目（到店服务推荐项）',
+        actions: CRUD(),
+      },
       {
         resource: 'externalOrder',
         label: '公域订单',
