@@ -121,15 +121,30 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
     message: hasPublicKey ? '已配置' : '需配置微信支付公钥（ID 或 pem 内容/路径）',
   });
 
-  // LLM 就绪：KF 自动接待与侧边栏 Copilot 的前置
-  const llmReady = !!(val('LLM_API_KEY') && val('LLM_API_URL') && val('LLM_MODEL'));
+  // LLM 就绪：KF 自动接待与侧边栏 Copilot 的前置。
+  // 对话默认接入（平台参数 → AI 参数选定 LlmConfig）优先；未选时回退历史全局键（兼容存量部署）
+  const defaultLlmId = val('LLM_DEFAULT_CONFIG_ID');
+  let llmReady = false;
+  let llmMessage: string;
+  if (defaultLlmId) {
+    const cfg = await prisma.llmConfig
+      .findUnique({ where: { id: defaultLlmId } })
+      .catch(() => null);
+    llmReady = !!(cfg?.enabled && cfg.apiUrl && cfg.apiKey && cfg.model);
+    llmMessage = llmReady
+      ? `已就绪（对话默认接入：${cfg!.name}）`
+      : '「对话默认接入」指向的接入已停用或配置不全，请在「AI 与自动化 → LLM 接入」检查该接入，或在 平台参数 → AI 参数 重新选择';
+  } else {
+    llmReady = !!(val('LLM_API_KEY') && val('LLM_API_URL') && val('LLM_MODEL'));
+    llmMessage = llmReady
+      ? '已就绪（走历史全局配置；建议在 平台参数 → AI 参数 选择「对话默认接入」完成收敛）'
+      : 'LLM 未配置：先在「AI 与自动化 → LLM 接入」添加接入，再到 平台参数 → AI 参数 选为「对话默认接入」，否则客服自动回复与侧边栏生成不可用';
+  }
   checks.push({
     key: 'llm_ready',
     label: 'AI 能力（LLM）配置完整',
     ok: llmReady,
-    message: llmReady
-      ? '已就绪'
-      : 'LLM_API_URL / LLM_API_KEY / LLM_MODEL 需全部配置，否则客服自动回复与侧边栏生成不可用',
+    message: llmMessage,
   });
 
   // 公网 API 地址：回调、JS-SDK 签名、OAuth 的前提
@@ -145,21 +160,36 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
       : '未配置 PUBLIC_API_URL',
   });
 
-  // 向量检索（Embedding）：全 optional —— 未配 = 纯关键词模式；配了一半 = 提示补全
-  const embedUrl = val('EMBEDDING_API_URL');
-  const embedKey = val('EMBEDDING_API_KEY');
-  const embedModel = val('EMBEDDING_MODEL');
-  const embedConfigured = [embedUrl, embedKey, embedModel].filter(Boolean).length;
+  // 向量检索（Embedding）：向量接入（平台参数选定 LlmConfig）优先，历史全局键兼容；全空 = 纯关键词模式
+  const embedBoundId = val('EMBEDDING_LLM_CONFIG_ID');
+  let embedOk: boolean;
+  let embedMessage: string;
+  if (embedBoundId) {
+    const cfg = await prisma.llmConfig
+      .findUnique({ where: { id: embedBoundId } })
+      .catch(() => null);
+    embedOk = !!(cfg?.enabled && cfg.apiUrl && cfg.apiKey);
+    embedMessage = embedOk
+      ? `已配置（向量接入：${cfg!.name}，模型 ${val('EMBEDDING_MODEL') || cfg!.model}），知识库启用向量+关键词双轨检索`
+      : '「向量接入」指向的接入已停用或缺少地址/密钥，请在「AI 与自动化 → LLM 接入」检查该接入，或在 平台参数 → AI 参数 重新选择';
+  } else {
+    const embedUrl = val('EMBEDDING_API_URL');
+    const embedKey = val('EMBEDDING_API_KEY');
+    const embedModel = val('EMBEDDING_MODEL');
+    const embedConfigured = [embedUrl, embedKey, embedModel].filter(Boolean).length;
+    embedOk = embedConfigured === 0 || embedConfigured === 3;
+    embedMessage =
+      embedConfigured === 0
+        ? '未配置（当前为纯关键词检索模式，知识库仍可用；可在 平台参数 → AI 参数 选「向量接入」启用双轨）'
+        : embedConfigured === 3
+          ? '已配置（历史全局配置，建议在 平台参数 → AI 参数 选择「向量接入」完成收敛），知识库启用向量+关键词双轨检索'
+          : '历史 EMBEDDING_API_URL / API_KEY / MODEL 需同时配置；建议改为在 平台参数 → AI 参数 直接选择「向量接入」';
+  }
   checks.push({
     key: 'embedding_config',
     label: '向量检索（Embedding）配置',
-    ok: embedConfigured === 0 || embedConfigured === 3,
-    message:
-      embedConfigured === 0
-        ? '未配置（当前为纯关键词检索模式，知识库仍可用）'
-        : embedConfigured === 3
-          ? '已配置，知识库启用向量+关键词双轨检索'
-          : 'EMBEDDING_API_URL / API_KEY / MODEL 需同时配置（或全部留空用纯关键词模式）',
+    ok: embedOk,
+    message: embedMessage,
   });
 
   // 侧边栏接待白名单：Member OAuth 登录依赖

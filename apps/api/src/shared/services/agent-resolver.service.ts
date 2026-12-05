@@ -6,8 +6,16 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../../modules/settings/settings.service';
 import { toThinkingParam } from '../utils/llm-thinking';
 
-/** 连接来源：global = 全局平台参数兜底；llm_config = AgentProfile 关联的有效 LlmConfig */
+/** 连接来源：global = 全局兜底（默认接入行或历史平台参数键）；llm_config = AgentProfile 关联的有效 LlmConfig */
 export type LlmConnectionSource = 'global' | 'llm_config';
+
+/** 全局默认连接（resolveDefaultConnection 产物；llmConfigId 命中默认接入行时非空，成本归因落到行级单价） */
+export interface LlmDefaultConnection {
+  apiUrl: string;
+  apiKey: string;
+  model: string;
+  llmConfigId: string | null;
+}
 
 /** AgentResolver 单次解析结果：场景化 LLM 连接与身份配置的统一出口 */
 export interface ResolvedAgentLlm {
@@ -54,14 +62,47 @@ export class AgentResolverService {
     private readonly settings: SettingsService,
   ) {}
 
+  /**
+   * 全局默认连接单源（对话场景兜底链）：
+   * 平台参数「对话默认接入」（LLM_DEFAULT_CONFIG_ID → LlmConfig 行）优先，
+   * 无效/未选回退历史全局键 LLM_API_URL/KEY/MODEL（deprecated，仅存留兼容，配置入口已从平台参数移除）；
+   * 两者皆无 → null（调用方自行降级）。命中默认接入行时 llmConfigId 一并返回（用量成本归因到行级单价）。
+   */
+  async resolveDefaultConnection(): Promise<LlmDefaultConnection | null> {
+    const boundId = this.settings.get('LLM_DEFAULT_CONFIG_ID')?.trim();
+    if (boundId) {
+      const cfg = await this.prisma.llmConfig
+        .findUnique({ where: { id: boundId } })
+        .catch(() => null);
+      if (cfg?.enabled && cfg.apiUrl && cfg.apiKey && cfg.model) {
+        return { apiUrl: cfg.apiUrl, apiKey: cfg.apiKey, model: cfg.model, llmConfigId: cfg.id };
+      }
+      this.logger.warn(
+        `平台参数「对话默认接入」指向的 LLM 接入无效（停用或配置不全），回退历史全局配置: ${boundId}`,
+      );
+    }
+    const apiUrl = this.settings.get('LLM_API_URL');
+    const apiKey = this.settings.get('LLM_API_KEY');
+    if (apiUrl && apiKey) {
+      return {
+        apiUrl,
+        apiKey,
+        model: this.settings.get('LLM_MODEL') ?? 'deepseek-chat',
+        llmConfigId: null,
+      };
+    }
+    return null;
+  }
+
   async resolve(sceneKey: AgentProfileSceneKey): Promise<ResolvedAgentLlm> {
+    const conn = await this.resolveDefaultConnection();
     const base: ResolvedAgentLlm = {
       sceneKey,
       enabled: false,
-      apiUrl: this.settings.get('LLM_API_URL'),
-      apiKey: this.settings.get('LLM_API_KEY'),
-      model: this.settings.get('LLM_MODEL') ?? 'deepseek-chat',
-      llmConfigId: null,
+      apiUrl: conn?.apiUrl,
+      apiKey: conn?.apiKey,
+      model: conn?.model ?? 'deepseek-chat',
+      llmConfigId: conn?.llmConfigId ?? null,
       temperature: null,
       thinkingParam: null,
       personaPrompt: undefined,

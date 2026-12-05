@@ -5,7 +5,6 @@ import { AgentResolverService } from '../../../shared/services/agent-resolver.se
 import { IndustryContextService } from '../../../shared/services/industry-context.service';
 import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
 import { ProductService } from '../../product/services/product.service';
-import { SettingsService } from '../../settings/settings.service';
 
 // ─── 类型 ──────────────────────────────────────────────────
 
@@ -100,18 +99,22 @@ export class CopilotLlmService {
   private readonly logger = new Logger(CopilotLlmService.name);
 
   constructor(
-    private readonly settings: SettingsService,
     private readonly productService: ProductService,
     private readonly agentResolver: AgentResolverService,
     private readonly industryContext: IndustryContextService,
     private readonly llmClient: LlmClientService,
   ) {}
 
-  private getLlmConfig() {
+  /**
+   * 内部分析调用的连接（不走 AgentProfile 场景配置）：
+   * 全局默认 = 平台参数「对话默认接入」，经 AgentResolver 单源解析（含历史全局键兜底）。
+   */
+  private async getLlmConfig() {
+    const conn = await this.agentResolver.resolveDefaultConnection();
     return {
-      apiUrl: this.settings.get('LLM_API_URL'),
-      apiKey: this.settings.get('LLM_API_KEY'),
-      model: this.settings.get('LLM_MODEL') ?? 'deepseek-chat',
+      apiUrl: conn?.apiUrl,
+      apiKey: conn?.apiKey,
+      model: conn?.model ?? 'deepseek-chat',
     };
   }
 
@@ -129,8 +132,8 @@ export class CopilotLlmService {
   }
 
   /** 是否已配置 LLM（未配置时上层走降级话术） */
-  isConfigured(): boolean {
-    const { apiUrl, apiKey } = this.getLlmConfig();
+  async isConfigured(): Promise<boolean> {
+    const { apiUrl, apiKey } = await this.getLlmConfig();
     return Boolean(apiUrl && apiKey);
   }
 
@@ -144,7 +147,7 @@ export class CopilotLlmService {
       category: 'GENERAL',
       psychology: { anxiety: 0.5, priceSensitivity: 0.5, trust: 0.5 },
     };
-    const { apiUrl, apiKey, model } = this.getLlmConfig();
+    const { apiUrl, apiKey, model } = await this.getLlmConfig();
     if (!apiUrl || !apiKey) return fallback;
 
     try {

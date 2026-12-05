@@ -32,7 +32,6 @@ const prismaMock = {
 function createService(prisma: any = prismaMock, settings: any = config) {
   const resolver = new AgentResolverService(prisma, settings);
   return new CopilotLlmService(
-    settings,
     productService,
     resolver,
     { getSection: () => '' } as any,
@@ -116,7 +115,7 @@ describe('CopilotLlmService', () => {
   it('未配置 LLM 时 classifyIntent 返回默认、streamStrategy 抛错', async () => {
     const noCfg = { get: (_k: string, def?: string) => def } as any;
     const service = createService(prismaMock, noCfg);
-    expect(service.isConfigured()).toBe(false);
+    expect(await service.isConfigured()).toBe(false);
     const result = await service.classifyIntent(ctx);
     expect(result.category).toBe('GENERAL');
     await expect(async () => {

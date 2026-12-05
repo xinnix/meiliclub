@@ -1,10 +1,5 @@
 import { z } from 'zod';
-import {
-  router,
-  protectedProcedure,
-  permissionProcedure,
-  getSettingsService,
-} from '../../../trpc/trpc';
+import { router, protectedProcedure, permissionProcedure } from '../../../trpc/trpc';
 import {
   computeOverview,
   endOfToday,
@@ -98,7 +93,7 @@ export const dashboardRouter = router({
 
       const [copilot, llm, runStatusGroups, recentFailed] = await Promise.all([
         computeCopilotAnalytics(ctx.prisma, 30),
-        computeLlmUsageOverview(ctx.prisma, getSettingsService(), days),
+        computeLlmUsageOverview(ctx.prisma, days),
         ctx.prisma.agentRun.groupBy({
           by: ['status'],
           _count: { _all: true },

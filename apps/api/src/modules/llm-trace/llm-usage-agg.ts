@@ -1,10 +1,10 @@
 import { PrismaService } from '../../prisma/prisma.service';
-import { SettingsService } from '../settings/settings.service';
 
 /**
  * LLM 用量聚合（纯函数，照 agent-runtime/overview-agg.ts 先例）：
  * 单条 groupBy(day/sceneKey/model/status/llmConfigId) + JS 透视出总览/趋势/场景/模型四维度；
- * 成本 = Σ(token/1e6 × 单价)，单价链 llmConfigId → LlmConfig → 全局兜底键；
+ * 成本 = Σ(token/1e6 × 单价)，单价取 llmConfigId → LlmConfig 行级单价，未配单价 = 0 不计成本
+ * （历史全局兜底单价键已随配置收敛移除；默认接入命中后行归因覆盖面比裸键时代更全）；
  * 无 token 时按 chars/CHARS_PER_TOKEN_EST 估算。定位归因而非计费（±10%）。
  */
 
@@ -91,23 +91,16 @@ function percentile(sorted: number[], p: number): number | null {
   return sorted[idx];
 }
 
-/** 单价表：一次 LlmConfig 查询 + settings 兜底键（元/百万 tokens；均空 = 0 不计成本） */
-async function loadPriceMap(prisma: PrismaService, settings: SettingsService) {
-  const [configs, gIn, gOut] = await Promise.all([
-    prisma.llmConfig.findMany({
-      select: { id: true, inputPricePer1M: true, outputPricePer1M: true },
-    }),
-    Promise.resolve(Number(settings.get('LLM_INPUT_PRICE_PER_1M')) || 0),
-    Promise.resolve(Number(settings.get('LLM_OUTPUT_PRICE_PER_1M')) || 0),
-  ]);
+/** 单价表：一次 LlmConfig 查询（元/百万 tokens；行未配单价 = 0 不计成本；llmConfigId=null 组不核算） */
+async function loadPriceMap(prisma: PrismaService) {
+  const configs = await prisma.llmConfig.findMany({
+    select: { id: true, inputPricePer1M: true, outputPricePer1M: true },
+  });
   return {
     byConfig: new Map<string, LlmUsagePrice>(
-      configs.map((c) => [
-        c.id,
-        { pIn: c.inputPricePer1M ?? gIn, pOut: c.outputPricePer1M ?? gOut },
-      ]),
+      configs.map((c) => [c.id, { pIn: c.inputPricePer1M ?? 0, pOut: c.outputPricePer1M ?? 0 }]),
     ),
-    global: { pIn: gIn, pOut: gOut } satisfies LlmUsagePrice,
+    global: { pIn: 0, pOut: 0 } satisfies LlmUsagePrice,
   };
 }
 
@@ -125,7 +118,6 @@ function rowCost(row: UsageGroup, priceMap: Awaited<ReturnType<typeof loadPriceM
 
 export async function computeLlmUsageOverview(
   prisma: PrismaService,
-  settings: SettingsService,
   days: 7 | 14 | 30,
 ): Promise<LlmUsageOverview> {
   const until = new Date();
@@ -143,7 +135,7 @@ export async function computeLlmUsageOverview(
       where: { createdAt: { gte: since }, latencyMs: { not: null } },
       select: { latencyMs: true },
     }),
-    loadPriceMap(prisma, settings),
+    loadPriceMap(prisma),
   ]);
 
   // ── JS 透视 ──

@@ -158,14 +158,41 @@ export class SettingsService implements OnModuleInit {
     this.logger.log(`配置分组 ${group} 已更新（${writes.length} 项），version=${this.version}`);
   }
 
-  /** 某分组的脱敏视图（配置页展示用，敏感值永不回传明文） */
-  getGroupView(group: string): SettingFieldView[] {
+  /** 某分组的脱敏视图（配置页展示用，敏感值永不回传明文）；动态下拉字段就地填充 options */
+  async getGroupView(group: string): Promise<SettingFieldView[]> {
     const groupDef = SETTING_GROUPS.find((g) => g.key === group);
     if (!groupDef) throw new BadRequestException(`未知的配置分组: ${group}`);
-    return groupDef.fields.map((f) => this.fieldView(f));
+    const dynamicOptions = await this.loadDynamicOptions(groupDef.fields);
+    return groupDef.fields.map((f) => this.fieldView(f, dynamicOptions));
   }
 
-  private fieldView(f: SettingFieldDef): SettingFieldView {
+  /**
+   * 动态下拉来源（optionsFrom）：一次查询填充该组全部动态字段。
+   * 停用接入保留在选项中并标注后缀——否则已配置值在下拉里「消失」，页面上无从解读。
+   */
+  private async loadDynamicOptions(
+    fields: SettingFieldDef[],
+  ): Promise<Map<string, { label: string; value: string }[]>> {
+    const map = new Map<string, { label: string; value: string }[]>();
+    if (!fields.some((f) => f.optionsFrom === 'llmConfig')) return map;
+    const rows = await this.prisma.llmConfig.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, model: true, enabled: true },
+    });
+    map.set(
+      'llmConfig',
+      rows.map((r) => ({
+        value: r.id,
+        label: r.enabled ? `${r.name}（${r.model}）` : `${r.name}（已停用）`,
+      })),
+    );
+    return map;
+  }
+
+  private fieldView(
+    f: SettingFieldDef,
+    dynamicOptions: Map<string, { label: string; value: string }[]>,
+  ): SettingFieldView {
     const source = this.getSource(f.key);
     const isSet = source !== 'none';
     const view: SettingFieldView = {
@@ -176,7 +203,7 @@ export class SettingsService implements OnModuleInit {
       derivedOnly: !!f.derivedOnly,
       isSet,
       source,
-      options: f.options,
+      options: f.optionsFrom ? dynamicOptions.get(f.optionsFrom) : f.options,
       defaultValue: f.defaultValue,
       help: f.help,
       placeholder: f.placeholder,

@@ -225,8 +225,9 @@ export interface LlmChatWithToolsStreamParams {
 
 /**
  * 共享 LLM 调用客户端（OpenAI 兼容 /chat/completions；chat/chatJson 非流式，chatStream 流式）。
- * 基础设施配置读平台参数（LLM_API_URL / LLM_API_KEY / LLM_MODEL），
- * 场景差异（连接/人设/模型/温度）由 AgentResolver 解析 AgentProfile 后经参数传入。
+ * 连接参数显式传入优先（默认接入由 AgentResolver 解析「对话默认接入」后传入）；
+ * 未传参数才回退历史兜底键（LLM_API_URL / LLM_API_KEY / LLM_MODEL，deprecated）；
+ * 场景差异（人设/模型/温度）由 AgentResolver 解析 AgentProfile 后经参数传入。
  * 调用失败 throw，由调用方决定降级策略。
  * 埋点铁律（llm-observability-plan §4）：记录失败/埋点缺失绝不改变返回值与异常行为，
  * params.trace 缺省（如单测直接 new）时不埋点。
