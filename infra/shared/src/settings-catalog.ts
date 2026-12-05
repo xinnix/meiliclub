@@ -34,6 +34,11 @@ export interface SettingFieldDef {
   defaultValue?: string;
   /** 枚举取值：配置后前端渲染为下拉选项而非输入框 */
   options?: { label: string; value: string }[];
+  /**
+   * 动态下拉：后端组装读取视图时按来源填充 options（前端渲染机制与静态 options 相同）。
+   * 当前仅 'llmConfig' = LLM 接入记录（label = name（model），停用项带「已停用」后缀）。
+   */
+  optionsFrom?: 'llmConfig';
   help?: string;
   placeholder?: string;
 }
@@ -819,6 +824,31 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '顾客发文件时回复的话术；留空用内置默认文案',
         optional: true,
       },
+      {
+        key: 'WX_WORK_KF_AUTO_REPLY',
+        label: 'AI 失败兜底话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '模型调用失败时回复客户的话术；留空用内置默认文案',
+        optional: true,
+      },
+      {
+        key: 'LLM_MAX_HISTORY_MESSAGES',
+        label: '历史消息条数',
+        type: 'number',
+        defaultValue: '20',
+        isSecret: false,
+        help: '客服接待注入上下文的最大历史条数，默认 20',
+        optional: true,
+      },
+      {
+        key: 'LLM_SYSTEM_PROMPT_OVERRIDE',
+        label: '系统提示词覆盖',
+        type: 'textarea',
+        isSecret: false,
+        help: '可选。整段替换客服接待提示词；建议改用「AI 配置」页的 KF 接待人设（叠加式，不会破坏回复协议）——本项仅在 AI 配置未设人设时生效',
+        optional: true,
+      },
     ],
   },
   {
@@ -867,66 +897,19 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     key: 'llm',
     domain: 'ai',
     kind: 'system',
-    label: 'AI 能力（LLM）',
-    description: '客服自动接待与侧边栏 Copilot 的模型配置；场景人设/欢迎语请在「AI 配置」页维护',
-    guideLabel: 'DeepSeek 开放平台',
-    guideUrl: 'https://platform.deepseek.com',
+    label: 'AI 模型接入',
+    description:
+      '选择各 AI 场景使用的模型接入；API 地址/密钥/模型在「AI 与自动化 → LLM 接入」页统一维护，此处只做选择',
     fields: [
       {
-        key: 'LLM_API_URL',
-        label: 'API 地址',
+        key: 'LLM_DEFAULT_CONFIG_ID',
+        label: '对话默认接入',
         type: 'text',
         isSecret: false,
-        help: 'OpenAI 兼容接口，如 https://api.deepseek.com/v1',
-        placeholder: 'https://api.deepseek.com/v1',
-      },
-      { key: 'LLM_API_KEY', label: 'API Key', type: 'secret', isSecret: true },
-      {
-        key: 'LLM_MODEL',
-        label: '模型名',
-        type: 'text',
-        isSecret: false,
-        placeholder: 'deepseek-chat',
-      },
-      {
-        key: 'LLM_MAX_HISTORY_MESSAGES',
-        label: '历史消息条数',
-        type: 'number',
-        defaultValue: '20',
-        isSecret: false,
-        help: '注入上下文的最大历史条数，默认 20',
         optional: true,
-      },
-      {
-        key: 'LLM_SYSTEM_PROMPT_OVERRIDE',
-        label: '系统提示词覆盖',
-        type: 'textarea',
-        isSecret: false,
-        help: '可选。整段替换客服接待提示词；建议改用「AI 配置」页的 KF 接待人设（叠加式，不会破坏回复协议）——本项仅在 AI 配置未设人设时生效',
-        optional: true,
-      },
-      {
-        key: 'LLM_INPUT_PRICE_PER_1M',
-        label: '默认输入单价（元/百万 tokens）',
-        type: 'number',
-        isSecret: false,
-        help: '成本归因兜底价：LLM 接入未填单价时使用；留空 = 不计成本。接入级单价在「AI 接入」页按条配置',
-        optional: true,
-      },
-      {
-        key: 'LLM_OUTPUT_PRICE_PER_1M',
-        label: '默认输出单价（元/百万 tokens）',
-        type: 'number',
-        isSecret: false,
-        help: '同上，输出 token 兜底单价',
-        optional: true,
-      },
-      {
-        key: 'WX_WORK_KF_AUTO_REPLY',
-        label: 'AI 失败兜底话术',
-        type: 'textarea',
-        isSecret: false,
-        help: '模型调用失败时回复客户的话术',
+        optionsFrom: 'llmConfig',
+        help: '未在「Agent 配置」页单独选接入的对话场景（客服接待、侧边栏 Copilot、画像、内容生成等）使用此处选定的接入；留空回退历史全局配置（LLM_API_URL / LLM_API_KEY / LLM_MODEL）',
+        placeholder: '请选择 LLM 接入',
       },
     ],
   },
@@ -936,23 +919,17 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'system',
     label: '向量检索（Embedding）',
     description:
-      '知识库语义检索的向量化服务（OpenAI 兼容 /embeddings 接口）；全部留空 = 纯关键词检索',
+      '知识库语义检索的向量化（OpenAI 兼容 /embeddings 接口）：选定一个 LLM 接入即启用向量轨，未选 = 纯关键词检索',
     fields: [
       {
-        key: 'EMBEDDING_API_URL',
-        label: 'API 地址',
+        key: 'EMBEDDING_LLM_CONFIG_ID',
+        label: '向量接入',
         type: 'text',
         isSecret: false,
         optional: true,
-        help: 'OpenAI 兼容接口，如 https://dashscope.aliyuncs.com/compatible-mode/v1',
-        placeholder: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-      },
-      {
-        key: 'EMBEDDING_API_KEY',
-        label: 'API Key',
-        type: 'secret',
-        isSecret: true,
-        optional: true,
+        optionsFrom: 'llmConfig',
+        help: '选定后向量化的 API 地址/密钥取自该接入（须是支持 /embeddings 的接入）；留空回退历史 EMBEDDING_API_URL / EMBEDDING_API_KEY 配置，全部留空 = 纯关键词检索',
+        placeholder: '请选择 LLM 接入',
       },
       {
         key: 'EMBEDDING_MODEL',
@@ -961,6 +938,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         optional: true,
         placeholder: 'text-embedding-v3',
+        help: '留空使用所选接入的默认模型；更换模型后需在知识库页「重建向量索引」',
       },
       {
         key: 'EMBEDDING_DIM',
@@ -975,7 +953,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   {
     key: 'knowledge_import',
     domain: 'ai',
-    kind: 'system',
+    kind: 'business',
     label: '知识文档导入',
     description: '商家上传 PDF/Word/Excel/MD 文档，LLM 提炼自动形成知识条目（F5.1）',
     fields: [
@@ -1359,7 +1337,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   {
     key: 'aibot',
     domain: 'ai',
-    kind: 'business',
+    kind: 'system',
     label: '经营洞察机器人（企微智能机器人）',
     description:
       '在企微里直接向「经营洞察」机器人提问查经营数据（单聊 / 群聊 @）。走智能机器人 API 模式 + WebSocket 长连接，不受自建应用 2048 字节与不支持表格的限制',
