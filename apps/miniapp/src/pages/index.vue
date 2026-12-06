@@ -200,6 +200,15 @@ function goToPoints() {
     goToLogin()
   }
 }
+
+/** AI 测肤入口：问卷 + 拍照 VLM 评估，后端全端点 JWT 门控——未登录先引导登录（goToPoints 同款分流） */
+function goSkin() {
+  if (isLoggedIn.value) {
+    uni.navigateTo({ url: '/pages/skin/index' })
+  } else {
+    goToLogin()
+  }
+}
 </script>
 
 <template>
@@ -278,6 +287,22 @@ function goToPoints() {
           <text class="scan-verify-sub">扫描产品包装上的二维码，验真后积分自动到账</text>
         </view>
         <text class="scan-verify-arrow">›</text>
+      </view>
+    </view>
+
+    <!-- AI 测肤：问卷 + 拍照 VLM 肌肤评估（登录门槛在后端端点，入口未登录先引导登录） -->
+    <view class="px-4 pt-3">
+      <view class="skin-entry-card" @tap="goSkin">
+        <view class="skin-entry-icon">
+          <text class="skin-entry-glyph">肤</text>
+        </view>
+        <view class="skin-entry-info">
+          <text class="skin-entry-title">AI 测肤 · 肌肤测评</text>
+          <text class="skin-entry-sub">{{
+            isLoggedIn ? '拍张照，AI 帮你读懂肌肤状态' : '登录后体验 AI 肌肤测评'
+          }}</text>
+        </view>
+        <text class="skin-entry-arrow">›</text>
       </view>
     </view>
 
@@ -735,6 +760,68 @@ function goToPoints() {
 .scan-verify-arrow {
   font-size: 36rpx;
   color: #b8865f;
+  flex-shrink: 0;
+}
+
+/* AI 测肤入口卡：与扫码验真卡同构（横条 icon+文案+箭头），玫瑰色系区分 AI 能力（与服务台/悬浮球同源） */
+.skin-entry-card {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  background: linear-gradient(135deg, #fbf3f4, #f6e9eb);
+  border: 2rpx solid rgba(196, 115, 126, 0.28);
+  border-radius: 24rpx;
+  padding: 28rpx 32rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.skin-entry-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #c4737e, #8e4553);
+  box-shadow: 0 4rpx 14rpx rgba(142, 69, 83, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.skin-entry-glyph {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.skin-entry-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+}
+
+.skin-entry-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2b2226;
+}
+
+.skin-entry-sub {
+  font-size: 22rpx;
+  color: #9a8f92;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skin-entry-arrow {
+  font-size: 36rpx;
+  color: #c4737e;
   flex-shrink: 0;
 }
 
