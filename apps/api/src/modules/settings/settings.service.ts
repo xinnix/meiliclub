@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { llmEndpointHost } from '../../shared/utils/llm-endpoint';
 import {
   DERIVED_SETTINGS,
   SETTING_GROUPS,
@@ -177,13 +178,14 @@ export class SettingsService implements OnModuleInit {
     if (!fields.some((f) => f.optionsFrom === 'llmConfig')) return map;
     const rows = await this.prisma.llmConfig.findMany({
       orderBy: { createdAt: 'asc' },
-      select: { id: true, name: true, model: true, enabled: true },
+      select: { id: true, name: true, model: true, enabled: true, apiUrl: true },
     });
     map.set(
       'llmConfig',
       rows.map((r) => ({
         value: r.id,
-        label: r.enabled ? `${r.name}（${r.model}）` : `${r.name}（已停用）`,
+        // host 提示防环境错配：dev 专用的本机接入（localhost）在生产的下拉里一眼可辨
+        label: `${r.name}（${r.enabled ? r.model : '已停用'} · ${llmEndpointHost(r.apiUrl)}）`,
       })),
     );
     return map;

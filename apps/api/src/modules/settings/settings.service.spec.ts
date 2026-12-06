@@ -9,8 +9,20 @@ function makePrisma(rows: { key: string; value: string; isSecret: boolean; group
     },
     llmConfig: {
       findMany: vi.fn(async () => [
-        { id: 'cfg1', name: 'DeepSeek 官方', model: 'deepseek-flash', enabled: true },
-        { id: 'cfg2', name: '千问', model: 'qwen3.6-flash', enabled: false },
+        {
+          id: 'cfg1',
+          name: 'DeepSeek 官方',
+          model: 'deepseek-flash',
+          enabled: true,
+          apiUrl: 'https://api.deepseek.com/v1',
+        },
+        {
+          id: 'cfg2',
+          name: '千问',
+          model: 'qwen3.6-flash',
+          enabled: false,
+          apiUrl: 'http://localhost:11434/v1',
+        },
       ]),
     },
     $transaction: vi.fn(async (ops: Promise<any>[]) => Promise.all(ops)),
@@ -147,8 +159,8 @@ describe('SettingsService', () => {
     const llmView = await service.getGroupView('llm');
     const selectField = llmView.find((f) => f.key === 'LLM_DEFAULT_CONFIG_ID')!;
     expect(selectField.options).toEqual([
-      { label: 'DeepSeek 官方（deepseek-flash）', value: 'cfg1' },
-      { label: '千问（已停用）', value: 'cfg2' },
+      { label: 'DeepSeek 官方（deepseek-flash · api.deepseek.com）', value: 'cfg1' },
+      { label: '千问（已停用 · localhost:11434）', value: 'cfg2' },
     ]);
     expect(selectField.value).toBe('cfg2');
     expect(prisma.llmConfig.findMany).toHaveBeenCalledTimes(1);

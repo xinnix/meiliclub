@@ -1,5 +1,6 @@
 import { SETTING_GROUPS } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { isLocalLlmEndpoint, llmEndpointHost } from '../../../shared/utils/llm-endpoint';
 import {
   permissionProcedure,
   getSettingsService,
@@ -7,6 +8,12 @@ import {
   getWechatService,
   router,
 } from '../../../trpc/trpc';
+
+/** 接入指向本机回环地址时的运维警示（仅 API 与模型同机部署时可达，跨机必 fetch failed） */
+const localHint = (apiUrl: string) =>
+  isLocalLlmEndpoint(apiUrl)
+    ? '；⚠ 该接入指向本机地址（localhost），仅模型服务与 API 同机部署时可用'
+    : '';
 
 /**
  * 系统体检 router（只读）。
@@ -132,12 +139,12 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
       .catch(() => null);
     llmReady = !!(cfg?.enabled && cfg.apiUrl && cfg.apiKey && cfg.model);
     llmMessage = llmReady
-      ? `已就绪（对话默认接入：${cfg!.name}）`
+      ? `已就绪（对话默认接入：${cfg!.name} → ${llmEndpointHost(cfg!.apiUrl)}）${localHint(cfg!.apiUrl)}`
       : '「对话默认接入」指向的接入已停用或配置不全，请在「AI 与自动化 → LLM 接入」检查该接入，或在 平台参数 → AI 参数 重新选择';
   } else {
     llmReady = !!(val('LLM_API_KEY') && val('LLM_API_URL') && val('LLM_MODEL'));
     llmMessage = llmReady
-      ? '已就绪（走历史全局配置；建议在 平台参数 → AI 参数 选择「对话默认接入」完成收敛）'
+      ? `已就绪（走历史全局配置 → ${llmEndpointHost(val('LLM_API_URL'))}；建议在 平台参数 → AI 参数 选择「对话默认接入」完成收敛）`
       : 'LLM 未配置：先在「AI 与自动化 → LLM 接入」添加接入，再到 平台参数 → AI 参数 选为「对话默认接入」，否则客服自动回复与侧边栏生成不可用';
   }
   checks.push({
@@ -170,7 +177,7 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
       .catch(() => null);
     embedOk = !!(cfg?.enabled && cfg.apiUrl && cfg.apiKey);
     embedMessage = embedOk
-      ? `已配置（向量接入：${cfg!.name}，模型 ${val('EMBEDDING_MODEL') || cfg!.model}），知识库启用向量+关键词双轨检索`
+      ? `已配置（向量接入：${cfg!.name} → ${llmEndpointHost(cfg!.apiUrl)}，模型 ${val('EMBEDDING_MODEL') || cfg!.model}）${localHint(cfg!.apiUrl)}，知识库启用向量+关键词双轨检索`
       : '「向量接入」指向的接入已停用或缺少地址/密钥，请在「AI 与自动化 → LLM 接入」检查该接入，或在 平台参数 → AI 参数 重新选择';
   } else {
     const embedUrl = val('EMBEDDING_API_URL');
