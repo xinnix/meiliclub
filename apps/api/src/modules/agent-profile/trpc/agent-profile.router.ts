@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
 import { CreateAgentProfileSchema, UpdateAgentProfileSchema } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
@@ -118,6 +119,37 @@ export const agentProfileRouter = createCrudRouterWithCustom(
       .input(z.object({ ids: z.array(z.string()) }))
       .mutation(async ({ ctx, input }) => {
         return ctx.prisma.agentProfile.deleteMany({ where: { id: { in: input.ids } } });
+      }),
+
+    /** 全量跟随默认：清空全部场景的接入绑定（llmConfigId=null → 解析链走平台参数「对话默认接入」）。可逆：applyConfigToAll 可恢复绑定 */
+    followDefaultAll: permissionProcedure('agentprofile', 'update').mutation(async ({ ctx }) => {
+      const res = await ctx.prisma.agentProfile.updateMany({ data: { llmConfigId: null } });
+      return { updated: res.count };
+    }),
+
+    /** 全量应用指定接入：全部对话场景统一绑定为该接入（覆盖各自现有绑定）；接入须存在且启用 */
+    applyConfigToAll: permissionProcedure('agentprofile', 'update')
+      .input(z.object({ llmConfigId: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        const cfg = await ctx.prisma.llmConfig
+          .findUnique({ where: { id: input.llmConfigId } })
+          .catch(() => null);
+        if (!cfg) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: `LLM 接入不存在: ${input.llmConfigId}`,
+          });
+        }
+        if (!cfg.enabled) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: `接入「${cfg.name}」已停用，请先在「系统设置 → LLM 接入」启用或另选接入`,
+          });
+        }
+        const res = await ctx.prisma.agentProfile.updateMany({
+          data: { llmConfigId: input.llmConfigId },
+        });
+        return { updated: res.count };
       }),
   }),
   {

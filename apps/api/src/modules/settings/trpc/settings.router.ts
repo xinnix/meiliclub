@@ -67,7 +67,7 @@ export const settingsRouter = router({
 
   saveGroup: protectedProcedure.input(SaveSettingGroupSchema).mutation(async ({ ctx, input }) => {
     requireGroupPermission(ctx.user as SettingPermissionUser, input.group, 'update');
-    await getSettingsService().setMany(input.group, input.values);
+    await getSettingsService().setMany(input.group, input.values, input.clearKeys ?? []);
     return {
       success: true,
       fields: await getSettingsService().getGroupView(input.group),
