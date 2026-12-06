@@ -296,7 +296,6 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     label: 'AI 与自动化',
     icon: 'RobotOutlined',
     pages: [
-      { key: '/llm-configs', label: 'LLM 接入', icon: 'ApiOutlined', permission: 'llmconfig:read' },
       {
         key: '/agent-profiles',
         label: 'Agent 配置',
@@ -387,10 +386,20 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     label: '系统设置',
     icon: 'SettingOutlined',
     sections: [
+      { key: 'access', label: '接入管理' },
       { key: 'ops', label: '运维' },
       { key: 'accounts', label: '账号与权限' },
     ],
     pages: [
+      {
+        // 接入实体统一挂「系统设置」（2026-12-06 起）：配置心智与平台参数/体检同域，
+        // 页面本身仍是独立 CRUD（形态与 key-value 参数页不同，不内嵌平台参数 Tab）
+        key: '/llm-configs',
+        label: 'LLM 接入',
+        icon: 'ApiOutlined',
+        permission: 'llmconfig:read',
+        section: 'access',
+      },
       {
         key: '/system',
         label: '系统体检',
@@ -785,17 +794,17 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       {
         resource: 'setting:ai',
-        label: '平台参数 · AI（LLM / 向量 / 领域包 / 机器人）',
+        label: '平台参数 · AI（LLM / 向量 / 领域包 / 机器人 / 商城导购）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {
         resource: 'setting:rules',
-        label: '平台参数 · 业务规则（积分 / 生命周期 / 画像 / 内容 / 群发）',
+        label: '平台参数 · 业务规则（积分 / 生命周期 / 画像 / 内容 / 群发 / 自动化开关）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {
         resource: 'setting:kf',
-        label: '平台参数 · 微信客服（接入凭据与接待策略）',
+        label: '平台参数 · 微信客服（接入凭据 / 接待策略 / 话术 / 合规 / 媒体回执）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {
