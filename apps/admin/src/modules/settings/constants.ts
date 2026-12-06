@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  CustomerServiceOutlined,
   QrcodeOutlined,
   RobotOutlined,
   SettingOutlined,
@@ -9,11 +10,13 @@ import {
 import { type SettingDomain } from '@meiliclub/shared';
 
 /**
- * 平台参数子页 Tab，按「生态/用途」分四域 + 配置总览（2026-11-19 拍板保留线上分类）：
+ * 平台参数子页 Tab，按「生态/用途」分五域 + 一物一码 + 配置总览（默认落地页）：
  * - 配置总览：全部分组完成度与跳转入口（默认落地页）
- * - 业务规则：运营口径（积分/画像/群发…）
- * - AI 参数：模型凭据与 AI 行为
- * - 微信生态：小程序/支付/企微/微信客服的接入与策略
+ * - 业务规则：运营口径（积分/画像/群发/自动化开关…）
+ * - AI 参数：模型选择与 AI 行为
+ * - 微信生态：小程序/支付/企微主应用/侧边栏的接入与凭据
+ * - 客服接待：微信客服的接入凭据与接待策略/话术/合规/媒体回执（2026-12-06 自微信生态拆出）
+ * - 一物一码：与罗丽芬一物一码中台的对接凭据与积分倍率（本仓定制）
  * - 基础与存储：公网地址、文件存储
  *
  * Tab ↔ 配置域映射是唯一手工维护点；Tab 内分组清单从 SETTING_GROUPS 按 domain
@@ -25,8 +28,9 @@ export const SETTINGS_TAB_ITEMS = [
   { key: 'overview', label: '配置总览', icon: AppstoreOutlined, domains: null },
   { key: 'rules', label: '业务规则', icon: ToolOutlined, domains: ['rules'] },
   { key: 'ai', label: 'AI 参数', icon: RobotOutlined, domains: ['ai'] },
-  // 微信生态含 kf 域：微信客服接入（kf_access）与接待策略（kf_strategy）同属客服生态
-  { key: 'wechat', label: '微信生态', icon: WechatOutlined, domains: ['channel', 'kf'] },
+  { key: 'wechat', label: '微信生态', icon: WechatOutlined, domains: ['channel'] },
+  // 客服接待 = kf 域：kf_access（接入凭据）+ kf_strategy/kf_reply/kf_compliance/kf_media（策略与话术）
+  { key: 'kf', label: '客服接待', icon: CustomerServiceOutlined, domains: ['kf'] },
   // 一物一码中台独立成页：非微信生态的外部系统对接（2026-11-30 拍板）
   { key: 'itemcode', label: '一物一码', icon: QrcodeOutlined, domains: ['itemcode'] },
   { key: 'base', label: '基础与存储', icon: SettingOutlined, domains: ['base'] },

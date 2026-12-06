@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Alert,
+  App as AntApp,
   Badge,
   Button,
   Card,
@@ -14,7 +15,10 @@ import {
   Typography,
 } from 'antd';
 import { LinkOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
-import type { SettingFieldView } from '@meiliclub/shared';
+import { isSuperAdminUser, type SettingFieldView } from '@meiliclub/shared';
+import { useAuth } from '../../../shared/auth';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import type { LooseValue } from '../../../types/api';
 import { useSettings } from './useSettings';
 import { groupConfigStatus, type GroupState, type SettingSection } from '../types';
 
@@ -28,7 +32,32 @@ interface SettingGroupCardProps {
 
 /** 单个配置分组的卡片：字段渲染 + 分组级保存。数据与编辑状态来自 SettingsLayout 上下文 */
 export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroupCardProps) => {
-  const { edits, setEdit, saveGroup, savingGroup, reload } = useSettings();
+  const { edits, setEdit, saveGroup, savingGroup, reload, clearSetting } = useSettings();
+  const { message } = AntApp.useApp();
+  const { user } = useAuth();
+  const [followingDefault, setFollowingDefault] = useState(false);
+
+  /** 批量绑定 agent_profiles 的权限（写动作不在 setting:<domain>:* 里，单独门控） */
+  const canBatchBind =
+    isSuperAdminUser(user) || (user?.permissions ?? []).includes('agentprofile:update');
+
+  /** 「一键全量跟随默认」：清除全部对话场景的单独绑定（sceneBinding 提示的就地修复动作） */
+  const followDefaultAll = async () => {
+    setFollowingDefault(true);
+    try {
+      const res: LooseValue = await (
+        getTrpcClient() as LooseValue
+      ).agentProfile.followDefaultAll.mutate();
+      message.success(
+        `已清除 ${(res as { updated: number }).updated} 个场景的单独绑定，全站跟随「对话默认接入」`,
+      );
+      await reload();
+    } catch (e) {
+      message.error(`操作失败：${(e as Error)?.message ?? e}`);
+    } finally {
+      setFollowingDefault(false);
+    }
+  };
 
   const total = group.fields.filter((f) => !f.derivedOnly).length;
   const configured = group.fields.filter((f) => f.isSet && !f.derivedOnly).length;
@@ -41,8 +70,44 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
   };
 
   const secretPlaceholder = (f: SettingFieldView) => {
+    // 继承态：说明留空将继续继承，输入即脱离继承（与 isSet 的掩码提示区分开）
+    if (f.inherit && f.selfSet === false) {
+      return f.inherit.active
+        ? `继承「${f.inherit.fromLabel}」中；填写此处将改为独立配置`
+        : (f.placeholder ?? '请输入');
+    }
     if (f.isSet && f.maskedValue) return `已设置（${f.maskedValue}），留空则不修改`;
     return f.placeholder ?? '请输入';
+  };
+
+  /** 值来源角标：继承态（自身未配置、回退目标生效）显式标注，与独立配置的「数据库/环境变量」区分 */
+  const renderSourceBadge = (f: SettingFieldView) => {
+    if (f.inherit && f.selfSet === false) {
+      if (!f.inherit.active) return null;
+      return (
+        <Badge
+          status="warning"
+          text={
+            <Typography.Text type="warning" style={{ fontSize: 12 }}>
+              继承「{f.inherit.fromLabel}」
+            </Typography.Text>
+          }
+        />
+      );
+    }
+    if (f.isSet) {
+      return (
+        <Badge
+          status={f.source === 'db' ? 'success' : 'default'}
+          text={
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {f.source === 'db' ? '数据库' : f.source === 'env' ? '环境变量' : '派生'}
+            </Typography.Text>
+          }
+        />
+      );
+    }
+    return null;
   };
 
   const renderField = (f: SettingFieldView) => {
@@ -137,18 +202,51 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
         <div key={f.key} style={{ marginBottom: 14 }}>
           <Space size={4} align="baseline">
             <Typography.Text strong={f.isSecret}>{f.label}</Typography.Text>
-            {f.isSet && (
-              <Badge
-                status={f.source === 'db' ? 'success' : 'default'}
-                text={
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {f.source === 'db' ? '数据库' : f.source === 'env' ? '环境变量' : '派生'}
-                  </Typography.Text>
-                }
-              />
+            {renderSourceBadge(f)}
+            {f.inherit && f.selfSet === true && (
+              <Popconfirm
+                title={`恢复继承「${f.inherit.fromLabel}」？`}
+                description="删除本项已配置的值，改用继承目标的生效值（原值不可恢复）。"
+                okText="恢复继承"
+                onConfirm={() => clearSetting(group.key, f.key)}
+              >
+                <Button size="small" type="link" style={{ padding: 0 }}>
+                  恢复继承
+                </Button>
+              </Popconfirm>
             )}
           </Space>
           <div style={{ marginTop: 4 }}>{renderField(f)}</div>
+          {f.sceneBinding && (
+            <Space size={8} wrap style={{ marginTop: 2 }}>
+              <Typography.Text
+                type={f.sceneBinding.bound > 0 ? 'warning' : 'secondary'}
+                style={{ fontSize: 12 }}
+              >
+                {f.sceneBinding.total} 个对话场景中 {f.sceneBinding.bound} 个已单独绑定接入
+                {f.sceneBinding.bound > 0
+                  ? '——修改本项仅影响未绑定场景；也可一键拉平后到「AI 与自动化 → Agent 配置」页做个别覆盖'
+                  : '，修改本项对全部对话场景即时生效'}
+              </Typography.Text>
+              {canBatchBind && f.sceneBinding.bound > 0 && (
+                <Popconfirm
+                  title="全量跟随默认？"
+                  description={`将清除 ${f.sceneBinding.bound} 个场景的单独绑定，统一跟随「对话默认接入」。可逆：之后可在 Agent 配置页逐场景重新绑定。`}
+                  okText="清除绑定"
+                  onConfirm={followDefaultAll}
+                >
+                  <Button
+                    size="small"
+                    type="link"
+                    style={{ padding: 0, fontSize: 12 }}
+                    loading={followingDefault}
+                  >
+                    一键全量跟随默认
+                  </Button>
+                </Popconfirm>
+              )}
+            </Space>
+          )}
           {f.help && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
               {f.help}

@@ -76,6 +76,6 @@ export const AiTabNotice = () => (
     showIcon
     style={{ marginBottom: 16 }}
     message="模型接入统一在「LLM 接入」页维护"
-    description="API 地址 / 密钥 / 模型都在「AI 与自动化 → LLM 接入」页配置；本页只做选择——「对话默认接入」供未单独选接入的对话场景使用，「向量接入」供知识库向量化使用。"
+    description="API 地址 / 密钥 / 模型都在「系统设置 → LLM 接入」页配置；本页只做选择——「对话默认接入」供未单独选接入的对话场景使用，「向量接入」供知识库向量化使用。"
   />
 );
