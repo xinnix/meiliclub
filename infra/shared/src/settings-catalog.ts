@@ -1460,6 +1460,24 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
     ],
   },
+  {
+    key: 'store-coupon',
+    domain: 'rules',
+    kind: 'business',
+    label: '到店券',
+    description: '到店券券码签名密钥；领取生成券码与员工核销验签共用同一把密钥',
+    fields: [
+      {
+        key: 'COUPON_CODE_HMAC_SECRET',
+        label: '券码签名密钥',
+        type: 'secret',
+        isSecret: true,
+        optional: true,
+        help: '券码 = HMAC-SHA256(本密钥, 订单号) 前 16 字节 hex。留空回退 JWT_SECRET（单源部署过渡可用）；生产建议单独生成：openssl rand -hex 32。更换密钥会让已发券码全部失效，须谨慎操作',
+        placeholder: 'openssl rand -hex 32 的输出',
+      },
+    ],
+  },
 ];
 
 /** 旧变量名 → 目录 key 的别名（代码中历史命名，读取时归一） */
@@ -1479,6 +1497,8 @@ export const SETTING_KEY_ALIASES: Record<string, string> = {
 export const SETTING_KEY_FALLBACKS: Record<string, string> = {
   WX_WORK_KF_SECRET: 'WX_WORK_SECRET',
   WX_WORK_SIDEBAR_SECRET: 'WX_WORK_SECRET',
+  // 到店券码签名密钥未单独配置时回退主 JWT 密钥（单源部署过渡；生产建议单独生成）
+  COUPON_CODE_HMAC_SECRET: 'JWT_SECRET',
 };
 
 /** 由 PUBLIC_API_URL 派生的配置项（显式配置的值永远优先） */

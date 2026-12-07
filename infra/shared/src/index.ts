@@ -583,6 +583,7 @@ export const OrderSourceSchema = z.enum([
   'POINTS_REDEEM',
   'COUPON_REDEEM',
   'STORE',
+  'STORE_COUPON',
 ]);
 
 /**
@@ -1388,7 +1389,7 @@ export const CreateCouponTemplateSchema = z.object({
   name: z.string().min(1, '名称不能为空').max(50),
   productId: z.string().min(1, '必须绑定商品'),
   totalCount: z.number().int().positive('发放上限必须为正整数').nullable().optional(),
-  validDays: z.number().int().positive('有效期必须为正整数'),
+  validDays: z.number().int().positive('有效期必须为正整数').optional().default(30),
   status: CouponTemplateStatusSchema.optional().default('DRAFT'),
   sort: z.number().int().optional().default(0),
 });
@@ -3385,3 +3386,24 @@ export type {
 } from './skin.js';
 export { ChannelStoreListQuerySchema, RebindChannelBindingSchema } from './channel.js';
 export type { ChannelStoreListQuery, RebindChannelBindingInput } from './channel.js';
+export {
+  STORE_VISIT_CODE_SECRET_KEY,
+  STORE_VISIT_CODE_HEX_LENGTH,
+  CouponKindSchema,
+  CouponStoreScopeTypeSchema,
+  OrderFulfillTypeSchema,
+  ClaimStoreCouponSchema,
+  StaffFulfillOrderSchema,
+  signStoreVisitCode,
+  buildStoreVisitToken,
+  createStoreVisitToken,
+  parseStoreVisitToken,
+  verifyStoreVisitToken,
+} from './store-coupon.js';
+export type {
+  CouponKind,
+  CouponStoreScopeType,
+  OrderFulfillType,
+  ClaimStoreCouponInput,
+  StaffFulfillOrderInput,
+} from './store-coupon.js';

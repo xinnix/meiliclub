@@ -523,6 +523,13 @@ enum OrderSource {
   POINTS_REDEEM // 积分兑换（纯积分，金额为 0，建单即 PAID）
   COUPON_REDEEM // 兑换卡核销（0 元，建单即 PAID）
   STORE // 门店收银台开单（客户扫码领取后小程序 JSAPI 支付，到店交付）
+  STORE_COUPON // 到店券领取（0 元，建单即 PAID；员工扫码核销 → COMPLETED）
+}
+
+// 订单履约方式：现有订单全部为邮寄；到店券单走 STORE_VISIT（无物流）
+enum OrderFulfillType {
+  MAIL
+  STORE_VISIT
 }
 
 enum ExternalOrderPlatform {
@@ -1157,6 +1164,8 @@ model Store {
   dealer          Dealer?          @relation("StoreDealer", fields: [dealerId], references: [id], onDelete: SetNull)
   staff           StoreStaff[]
   channelBindings ChannelBinding[]
+  claimedCoupons  Coupon[]         @relation("CouponClaimedStore")
+  settlementRecords StoreSettlementRecord[]
   merchant        Merchant?        @relation("MerchantStore")
   liveCode        LiveCode?        @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
 
@@ -1177,12 +1186,16 @@ model Order {
   userId                   String?     @map("user_id") // 小程序下单用户
   productId                String?     @map("product_id") // 可空：积分兑换单无现金商品
   giftId                   String?     @map("gift_id") // 积分兑换的礼品
-  couponId                 String?     @unique @map("coupon_id") // 兑换卡核销（COUPON_REDEEM 单必填）
+  couponId                 String?     @unique @map("coupon_id") // 兑换卡核销（COUPON_REDEEM 单必填；unique，专指兑换卡单）
+  discountCouponId         String?     @map("discount_coupon_id") // 到店券单关联券实例（STORE_COUPON 单必填；不可复用 couponId）
   sessionId                String?     @map("session_id")
-  storeId                  String?     @map("store_id") // 门店单归属（source=STORE 时必填，收银台开单）
+  storeId                  String?     @map("store_id") // 门店单归属（source=STORE/STORE_COUPON 时必填）
   quantity                 Int         @default(1)
   unitPriceFen             Int         @map("unit_price_fen")
-  totalAmountFen           Int         @map("total_amount_fen")
+  originalAmountFen        Int?        @map("original_amount_fen") // 券面展示价（分）：到店券单的「价值 ¥398」与应结基数
+  discountFen              Int?        @map("discount_fen") // 本次抵扣金额（分）：到店券单 = originalAmountFen
+  totalAmountFen           Int         @map("total_amount_fen") // 实付金额（分）；到店券单恒为 0
+  fulfillType              OrderFulfillType @default(MAIL) @map("fulfill_type") // 履约方式：邮寄 / 到店
   pointsCost               Int?        @map("points_cost") // 积分兑换消耗积分（POINTS_REDEEM 单必填）
   status                   OrderStatus @default(PENDING)
   addressSnapshot          Json? // 下单时收货地址快照（防地址后续被改）
@@ -1208,14 +1221,17 @@ model Order {
   user    User?                @relation(fields: [userId], references: [id])
   product Product?             @relation(fields: [productId], references: [id])
   gift    Gift?                @relation(fields: [giftId], references: [id])
-  coupon  Coupon?              @relation(fields: [couponId], references: [id])
-  session ConversationSession? @relation(fields: [sessionId], references: [id])
-  store   Store?               @relation(fields: [storeId], references: [id], onDelete: SetNull)
-  items   OrderItem[]
+  coupon         Coupon?               @relation(fields: [couponId], references: [id])
+  discountCoupon Coupon?               @relation("OrderDiscountCoupon", fields: [discountCouponId], references: [id])
+  session        ConversationSession?  @relation(fields: [sessionId], references: [id])
+  store          Store?                @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  items          OrderItem[]
+  settlementRecord StoreSettlementRecord?
 
   @@index([contactId])
   @@index([userId])
   @@index([storeId])
+  @@index([discountCouponId])
   @@index([productId])
   @@index([giftId])
   @@index([status])
@@ -1620,13 +1636,33 @@ model KnowledgeDoc {
 // 专属兑换卡 (CouponTemplate / Coupon) —— M4
 // 两种发放通道（issuedVia）：SIDEBAR 销售在侧边栏定向发放（发企微客户，凭卡片落地页兑换建单）；
 // MARKETING 营销策略自动发放（发小程序用户，直接归属 userId，如推荐裂变奖励）
+// A-P3 扩展：kind=STORE_VISIT 到店券（领取选店 → 0 元到店单 → 员工核销）
 // ============================================
+
+// 券型：REDEEM 兑换卡（邮寄）/ STORE_VISIT 到店券（到店核销）；满减 DISCOUNT 在 M4 追加
+enum CouponKind {
+  REDEEM
+  STORE_VISIT
+}
+
+// 到店券可领取/可核销门店范围：ALL 全部门店 / LIST 仅 storeScopeIds 中门店
+enum CouponStoreScopeType {
+  ALL
+  LIST
+}
+
 model CouponTemplate {
   id          String               @id @default(cuid())
   name        String
   productId   String               @map("product_id")
+  kind        CouponKind           @default(REDEEM) // 券型；存量券模板默认兑换卡
   totalCount  Int?                 @map("total_count") // 发放上限；null = 不限
-  validDays   Int                  @map("valid_days") // 发放后 N 天内可兑换
+  validDays   Int                  @default(30) @map("valid_days") // 发放后 N 天内可兑换/可到店（方案拍板默认 30 天）
+  perUserLimit Int                 @default(1) @map("per_user_limit") // 每人限领数（到店券；0/负数视为不限）
+  storeSettlementFen Int           @default(0) @map("store_settlement_fen") // 门店应结金额（分），核销后入凭证
+  storeScopeType CouponStoreScopeType @default(ALL) @map("store_scope_type") // 可领取门店范围
+  storeScopeIds Json?              @map("store_scope_ids") // LIST 模式下的门店 id 数组
+  displayPriceFen Int              @default(0) @map("display_price_fen") // 券面展示价（分）：到店单 originalAmountFen 来源
   status      CouponTemplateStatus @default(DRAFT)
   sort        Int                  @default(0)
   createdById String?              @map("created_by_id")
@@ -1643,6 +1679,7 @@ model CouponTemplate {
 
   @@index([status])
   @@index([productId])
+  @@index([kind])
   @@index([deletedAt])
   @@map("coupon_templates")
 }
@@ -1653,26 +1690,33 @@ model Coupon {
   templateId           String       @map("template_id")
   contactId            String?      @map("contact_id") // 企微侧发放对象（SIDEBAR）；MARKETING 自动发放为空
   userId               String?      @map("user_id") // MARKETING 自动发放直接归属的小程序用户（兑换锁归属；SIDEBAR 凭 token 兑换时绑定）
-  claimedUserId        String?      @map("claimed_user_id") // 兑换时绑定的小程序用户
+  claimedUserId        String?      @map("claimed_user_id") // 兑换/领取时绑定的小程序用户
+  claimedStoreId       String?      @map("claimed_store_id") // 到店券领取时选定门店（与到店单 storeId 一致）
+  fulfillOrderId       String?      @map("fulfill_order_id") // 到店券对应的到店单 id（一券一单；不加唯一索引，幂等靠状态机）
   status               CouponStatus @default(ISSUED)
   expireAt             DateTime     @map("expire_at") // 发放时刻 + validDays，发放时固化
-  issuedVia            String       @default("SIDEBAR") // 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放
-  issuedByMemberUserid String?      @map("issued_by_member_userid") // 发卡销售的企微 userid（SIDEBAR）；MARKETING 自动发放为空
+  issuedVia            String       @default("SIDEBAR") // 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放 / STORE_CLAIM 到店券领取
+  issuedByMemberUserid String?      @map("issued_by_member_userid") // 发卡销售的企微 userid（SIDEBAR）；其余通道为空
   redeemedAt           DateTime?    @map("redeemed_at")
   createdAt            DateTime     @default(now()) @map("created_at")
   updatedAt            DateTime     @updatedAt @map("updated_at")
   // 券是审计记录，不设软删（对齐 PointsLedger 记账语义）
 
-  template    CouponTemplate @relation(fields: [templateId], references: [id])
-  contact     Contact?       @relation(fields: [contactId], references: [id])
-  issuedUser  User?          @relation("CouponIssuedUser", fields: [userId], references: [id], onDelete: SetNull)
-  claimedUser User?          @relation("CouponClaimedUser", fields: [claimedUserId], references: [id], onDelete: SetNull)
-  order       Order?
+  template       CouponTemplate @relation(fields: [templateId], references: [id])
+  contact        Contact?       @relation(fields: [contactId], references: [id])
+  claimedStore   Store?         @relation("CouponClaimedStore", fields: [claimedStoreId], references: [id], onDelete: SetNull)
+  issuedUser     User?          @relation("CouponIssuedUser", fields: [userId], references: [id], onDelete: SetNull)
+  claimedUser    User?          @relation("CouponClaimedUser", fields: [claimedUserId], references: [id], onDelete: SetNull)
+  order          Order?
+  discountOrders Order[]        @relation("OrderDiscountCoupon")
+  settlementRecords StoreSettlementRecord[]
 
   @@index([templateId])
   @@index([contactId])
   @@index([userId, status])
   @@index([claimedUserId])
+  @@index([claimedStoreId])
+  @@index([fulfillOrderId])
   @@index([status])
   @@map("coupons")
 }
@@ -2431,6 +2475,7 @@ model StoreStaff {
   store           Store?           @relation(fields: [storeId], references: [id], onDelete: SetNull)
   employee        Employee?        @relation(fields: [employeeId], references: [id], onDelete: SetNull)
   channelBindings ChannelBinding[]
+  settlementRecords StoreSettlementRecord[]
 
   @@index([storeId])
   @@index([phone])
@@ -2478,6 +2523,41 @@ model ChannelBinding {
   @@index([storeId])
   @@index([storeStaffId])
   @@map("channel_bindings")
+}
+
+// ============================================
+// 门店应结凭证 (StoreSettlementRecord) —— A-P3 到店券核销后的门店应结流水
+// orderId 唯一 = 一单一凭证（核销幂等的入账闸门）；A-P3 只记账，
+// M5 四方记账引擎接管后按凭证入账（对齐美容师积分「按凭证入账」模式）。
+// ============================================
+enum StoreSettlementSource {
+  STORE_COUPON_FULFILL // 到店券核销
+}
+
+enum StoreSettlementStatus {
+  PENDING // 待结算（M5 对账前只读）
+}
+
+model StoreSettlementRecord {
+  id           String                @id @default(cuid())
+  orderId      String                @unique @map("order_id")
+  storeId      String                @map("store_id")
+  storeStaffId String?               @map("store_staff_id") // 核销员工（能解析到 StoreStaff 时记录）
+  couponId     String                @map("coupon_id")
+  amountFen    Int                   @map("amount_fen") // = 券模板 storeSettlementFen
+  source       StoreSettlementSource @default(STORE_COUPON_FULFILL)
+  status       StoreSettlementStatus @default(PENDING)
+  createdAt    DateTime              @default(now()) @map("created_at")
+  updatedAt    DateTime              @updatedAt @map("updated_at")
+
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  store      Store       @relation(fields: [storeId], references: [id])
+  storeStaff StoreStaff? @relation(fields: [storeStaffId], references: [id], onDelete: SetNull)
+  coupon     Coupon      @relation(fields: [couponId], references: [id])
+
+  @@index([storeId, status])
+  @@index([couponId])
+  @@map("store_settlement_records")
 }
 
 // ============================================

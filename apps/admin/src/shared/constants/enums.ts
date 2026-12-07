@@ -158,6 +158,12 @@ export const OrderSourceOptions = [
   { label: 'POINTS_REDEEM', value: 'POINTS_REDEEM' },
   { label: 'COUPON_REDEEM', value: 'COUPON_REDEEM' },
   { label: 'STORE', value: 'STORE' },
+  { label: 'STORE_COUPON', value: 'STORE_COUPON' },
+] as const;
+
+export const OrderFulfillTypeOptions = [
+  { label: 'MAIL', value: 'MAIL' },
+  { label: 'STORE_VISIT', value: 'STORE_VISIT' },
 ] as const;
 
 export const ExternalOrderPlatformOptions = [
@@ -267,6 +273,16 @@ export const KnowledgeDocStatusOptions = [
   { label: 'PARTIAL', value: 'PARTIAL' },
   { label: 'DONE', value: 'DONE' },
   { label: '失败', value: 'FAILED' },
+] as const;
+
+export const CouponKindOptions = [
+  { label: 'REDEEM', value: 'REDEEM' },
+  { label: 'STORE_VISIT', value: 'STORE_VISIT' },
+] as const;
+
+export const CouponStoreScopeTypeOptions = [
+  { label: 'ALL', value: 'ALL' },
+  { label: 'LIST', value: 'LIST' },
 ] as const;
 
 export const LlmCallStatusOptions = [
@@ -389,6 +405,12 @@ export const ChannelBindingStatusOptions = [
   { label: 'REPLACED', value: 'REPLACED' },
   { label: 'ENDED', value: 'ENDED' },
 ] as const;
+
+export const StoreSettlementSourceOptions = [
+  { label: 'STORE_COUPON_FULFILL', value: 'STORE_COUPON_FULFILL' },
+] as const;
+
+export const StoreSettlementStatusOptions = [{ label: '待处理', value: 'PENDING' }] as const;
 
 export const MerchantOwnerTypeOptions = [
   { label: 'STORE', value: 'STORE' },

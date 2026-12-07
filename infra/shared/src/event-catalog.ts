@@ -159,6 +159,32 @@ const ChannelBeauticianBoundPayload = z.object({
   previousStoreStaffId: z.string().optional(),
 });
 
+/** 到店券领取（选店 + 0 元到店单建单成功；券码由订单号派生，不入事件） */
+const StoreVisitClaimedPayload = z.object({
+  couponId: z.string(),
+  templateId: z.string(),
+  storeId: z.string(),
+  orderId: z.string(),
+  orderNo: z.string(),
+  /** 券/到店单到期时刻（ISO 字符串） */
+  expireAt: z.string(),
+  storeStaffId: z.string().optional(),
+});
+
+/** 到店券核销完成（订单 PAID → COMPLETED + 门店应结凭证落账） */
+const StoreVisitFulfilledPayload = z.object({
+  orderId: z.string(),
+  orderNo: z.string(),
+  couponId: z.string(),
+  storeId: z.string(),
+  storeStaffId: z.string().optional(),
+  settlementId: z.string(),
+  amountFen: z.number().int().nonnegative(),
+  /** 核销员工的一物一码 staff id（会话身份快照） */
+  fulfilledByStaffExtId: z.number().int().optional(),
+  fulfilledAt: z.string(),
+});
+
 const UserRegisteredPayload = z.object({
   /** 注册渠道：EMAIL 邮箱注册 / WECHAT 微信首次登录建号 */
   channel: z.enum(['EMAIL', 'WECHAT']).optional(),
@@ -298,6 +324,22 @@ const defs: EventTypeDef[] = [
     description:
       '渠道绑定·美容师槽位写入（企微活码加好友「加谁绑谁」，后加覆盖前者；previousStoreStaffId 留覆盖审计）',
     payloadSchema: ChannelBeauticianBoundPayload,
+  },
+  {
+    type: 'coupon.store_visit_claimed',
+    category: 'trade',
+    source: 'mall',
+    description:
+      '到店券领取（选店 + 绑定 + 0 元到店单建单；dedupeKey=coupon-store-visit-claimed:<orderId> 幂等）',
+    payloadSchema: StoreVisitClaimedPayload,
+  },
+  {
+    type: 'order.store_visit_fulfilled',
+    category: 'trade',
+    source: 'mall',
+    description:
+      '到店券核销完成（员工扫码核销：订单 COMPLETED + 券 REDEEMED + 门店应结凭证；dedupeKey=order-store-visit-fulfilled:<orderId> 幂等）',
+    payloadSchema: StoreVisitFulfilledPayload,
   },
   {
     type: 'identity.user_registered',
