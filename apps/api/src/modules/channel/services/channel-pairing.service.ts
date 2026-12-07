@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 
-export type UnpairedReason = 'NO_PHONE' | 'NO_EMPLOYEE_MATCH' | 'AMBIGUOUS_PHONE';
+export type UnpairedReason =
+  | 'NO_PHONE'
+  | 'NO_EMPLOYEE_MATCH'
+  | 'AMBIGUOUS_PHONE'
+  | 'MATCH_AVAILABLE'; // 手机号已唯一命中，等自动配对执行
 
 export interface UnpairedStaffItem {
   id: string;
@@ -108,7 +112,9 @@ export class ChannelPairingService {
       let reason: UnpairedReason = 'NO_PHONE';
       if (item.phone) {
         const matches = byPhone.get(item.phone) ?? [];
-        reason = matches.length > 1 ? 'AMBIGUOUS_PHONE' : 'NO_EMPLOYEE_MATCH';
+        if (matches.length === 0) reason = 'NO_EMPLOYEE_MATCH';
+        else if (matches.length > 1) reason = 'AMBIGUOUS_PHONE';
+        else reason = 'MATCH_AVAILABLE';
       }
       unpaired.push({
         id: item.id,

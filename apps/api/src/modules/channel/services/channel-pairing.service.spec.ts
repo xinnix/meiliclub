@@ -72,6 +72,17 @@ describe('ChannelPairingService 自动配对', () => {
     expect(result.report.unpaired[0].reason).toBe('AMBIGUOUS_PHONE');
   });
 
+  it('有唯一命中但尚未配对：报表标 MATCH_AVAILABLE（不误报未命中）', async () => {
+    ctx.storeStaff.findMany.mockResolvedValue([
+      { id: 'st1', name: '甲', phone: '13800000001', storeId: 's1', employeeId: null },
+    ]);
+    ctx.employee.findMany.mockResolvedValue([{ id: 'e1', phone: '13800000001' }]);
+
+    const report = await ctx.service.getReport();
+
+    expect(report.unpaired[0].reason).toBe('MATCH_AVAILABLE');
+  });
+
   it('无手机号：报表标 NO_PHONE', async () => {
     ctx.storeStaff.findMany.mockResolvedValue([
       { id: 'st1', name: '甲', phone: null, storeId: 's1', employeeId: null },
