@@ -3383,3 +3383,5 @@ export type {
   CreateSkinServiceItemInput,
   UpdateSkinServiceItemInput,
 } from './skin.js';
+export { ChannelStoreListQuerySchema, RebindChannelBindingSchema } from './channel.js';
+export type { ChannelStoreListQuery, RebindChannelBindingInput } from './channel.js';

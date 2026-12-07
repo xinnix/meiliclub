@@ -53,12 +53,14 @@ import {
   setPreferenceQuestionsService,
   setStyleTrainingService,
   setAdvisorAssignService,
+  setChannelPairingService,
   setMerchantService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
 import { EmployeeService } from './modules/employee/services/employee.service';
 import { AdvisorAssignService } from './modules/employee/services/advisor-assign.service';
+import { ChannelPairingService } from './modules/channel/services/channel-pairing.service';
 import { ContactMemoryService } from './modules/contact-memory/services/contact-memory.service';
 import { PreferenceQuestionsService } from './modules/service-desk/services/preference-questions.service';
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
@@ -224,6 +226,7 @@ async function bootstrap() {
   setGiftService(app.get(GiftService));
   setEmployeeService(app.get(EmployeeService));
   setAdvisorAssignService(app.get(AdvisorAssignService));
+  setChannelPairingService(app.get(ChannelPairingService));
   setLiveCodeService(app.get(LiveCodeService));
   setAreaCodeService(app.get(AreaCodeService));
   setMomentDraftService(app.get(MomentDraftService));

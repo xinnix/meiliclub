@@ -6,6 +6,7 @@ import { EventService } from '../../event/services/event.service';
 import { WecomApiService } from './wecom-api.service';
 import { OneidMergeService } from './oneid-merge.service';
 import { WelcomeMessageService } from './welcome-message.service';
+import { ChannelBindingService } from '../../channel/services/channel-binding.service';
 
 interface LiveCodeRecord {
   id: string;
@@ -39,6 +40,7 @@ export class ExternalContactService {
     private readonly wecomApi: WecomApiService,
     private readonly welcomeMessage: WelcomeMessageService,
     private readonly oneidMerge: OneidMergeService,
+    private readonly channelBinding: ChannelBindingService,
   ) {}
 
   async handleChangeEvent(
@@ -157,10 +159,20 @@ export class ExternalContactService {
     });
 
     // OneID 归并（fire-and-forget）：拉客户详情写 unionid + 按小程序 User 归并，失败不阻断回调
+    // A-P3 渠道绑定挂接：归并后按接待成员绑定美容师（加谁绑谁）；未归并到 User 时服务内跳过并留日志
     void this.oneidMerge
       .syncExternalContact(config.corpId, externalUserId)
       .catch((err: Error) =>
         this.logger.warn(`OneID 归并失败（不阻断归因）: ${externalUserId} ${err.message}`),
+      )
+      .then(() =>
+        this.channelBinding.applyWecomAdd({
+          externalUserId,
+          ownerWecomUserid,
+        }),
+      )
+      .catch((err: Error) =>
+        this.logger.warn(`美容师绑定失败（不阻断归因）: ${externalUserId} ${err.message}`),
       );
 
     // 企微原生 mark_tags 双写（尽力而为，失败降级 log 不阻断回调）

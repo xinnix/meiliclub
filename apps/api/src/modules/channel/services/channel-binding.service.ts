@@ -1,0 +1,427 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@meiliclub/database';
+import { EventService } from '../../event/services/event.service';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { BusinessException } from '../../../core/exceptions';
+
+/** 换绑限额：12 个月内最多 2 次（方案 §3.1 / §十-8） */
+export const REBIND_LIMIT = 2;
+export const REBIND_WINDOW_MONTHS = 12;
+
+export const CHANNEL_ERRORS = {
+  BINDING_NOT_FOUND: 'CHANNEL_BINDING_NOT_FOUND',
+  STORE_UNAVAILABLE: 'CHANNEL_STORE_UNAVAILABLE',
+  REBIND_LIMIT: 'CHANNEL_REBIND_LIMIT',
+  BINDING_CONFLICT: 'CHANNEL_BINDING_CONFLICT',
+} as const;
+
+interface ActiveBindingRow {
+  id: string;
+  storeId: string | null;
+  storeStaffId: string | null;
+}
+
+/**
+ * 渠道绑定状态机（A-P3 渠道地基，方案 §3.1）：
+ * - 同一顾客仅一条 ACTIVE：数据库 partial unique index `channel_bindings_active_user_uq` 兜底，
+ *   服务层并发冲突捕获 P2002 → 重查收敛。
+ * - 门店槽位：换绑写新行、旧行 REPLACED（12 个月内最多 2 次）；门店停用 → ENDED，不占换绑次数。
+ * - 美容师槽位：只由企微活码加好友写入（加谁绑谁，后加覆盖前者；旧值由事件流留审计），
+ *   有 ACTIVE 时门店槽位一律不动。
+ */
+@Injectable()
+export class ChannelBindingService {
+  private readonly logger = new Logger(ChannelBindingService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eventService: EventService,
+  ) {}
+
+  /** 我的绑定（小程序）：门店 + 美容师 + 换绑剩余次数；门店已停用时惰性置 ENDED */
+  async getMine(userId: string) {
+    let binding: any = await this.prisma.channelBinding.findFirst({
+      where: { userId, status: 'ACTIVE' },
+      include: {
+        store: {
+          select: {
+            id: true,
+            name: true,
+            address: true,
+            phone: true,
+            latitude: true,
+            longitude: true,
+            status: true,
+            deletedAt: true,
+            liveCode: { select: { id: true, name: true, qrUrl: true, status: true } },
+          },
+        },
+        storeStaff: { select: { id: true, name: true, phone: true } },
+      },
+    });
+
+    if (binding?.store && !this.isStoreUsable(binding.store)) {
+      await this.prisma.channelBinding.updateMany({
+        where: { id: binding.id, status: 'ACTIVE' },
+        data: { status: 'ENDED' },
+      });
+      this.logger.log(`门店停用，绑定结束: user=${userId} binding=${binding.id}`);
+      binding = null;
+    }
+
+    return {
+      binding: binding ? this.toView(binding) : null,
+      remainingRebinds: await this.remainingRebinds(userId),
+    };
+  }
+
+  /**
+   * 换绑门店：旧 ACTIVE → REPLACED（replacedById 指向新行），新 ACTIVE 继承已绑美容师
+   * （换店不清除美容师）；12 个月内超过 2 次拒绝。当前门店已停用 → 旧行 ENDED，不占换绑次数。
+   */
+  async rebind(userId: string, storeId: string) {
+    const current: any = await this.prisma.channelBinding.findFirst({
+      where: { userId, status: 'ACTIVE' },
+      select: {
+        id: true,
+        storeId: true,
+        storeStaffId: true,
+        store: { select: { id: true, status: true, deletedAt: true } },
+      },
+    });
+    if (!current) {
+      throw new BusinessException({
+        message: '尚未绑定门店，无法换绑',
+        errorCode: CHANNEL_ERRORS.BINDING_NOT_FOUND,
+      });
+    }
+
+    const targetStore = await this.prisma.store.findUnique({
+      where: { id: storeId },
+      select: {
+        id: true,
+        status: true,
+        deletedAt: true,
+        dealer: { select: { externalId: true } },
+      },
+    });
+    if (!targetStore || !this.isStoreUsable(targetStore)) {
+      throw new BusinessException({
+        message: '门店不存在或已停用',
+        errorCode: CHANNEL_ERRORS.STORE_UNAVAILABLE,
+      });
+    }
+
+    // 同店 = 幂等，不消耗换绑次数
+    if (current.storeId === targetStore.id) {
+      return this.getMine(userId);
+    }
+
+    const currentStoreUsable = !!current.store && this.isStoreUsable(current.store);
+    if (currentStoreUsable && (await this.remainingRebinds(userId)) <= 0) {
+      throw new BusinessException({
+        message: `12 个月内最多换绑 ${REBIND_LIMIT} 次，如需再次更换请联系客服`,
+        errorCode: CHANNEL_ERRORS.REBIND_LIMIT,
+      });
+    }
+
+    let created: { id: string };
+    try {
+      created = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+        // 门店停用导致的重新选店不算「换绑」：旧行 ENDED，新行直接生效
+        const oldStatus = currentStoreUsable ? 'REPLACED' : 'ENDED';
+        const retired = await tx.channelBinding.updateMany({
+          where: { id: current.id, status: 'ACTIVE' },
+          data: { status: oldStatus },
+        });
+        if (retired.count === 0) {
+          throw new BusinessException({
+            message: '绑定状态已变化，请刷新后重试',
+            errorCode: CHANNEL_ERRORS.BINDING_CONFLICT,
+          });
+        }
+
+        const binding = await tx.channelBinding.create({
+          data: {
+            userId,
+            storeId: targetStore.id,
+            // 换店不清除美容师（人的关系由企微好友承载）
+            storeStaffId: current.storeStaffId,
+            dealerExternalId: targetStore.dealer?.externalId ?? null,
+            source: 'STORE_CLAIM',
+            status: 'ACTIVE',
+          },
+        });
+
+        if (oldStatus === 'REPLACED') {
+          await tx.channelBinding.update({
+            where: { id: current.id },
+            data: { replacedById: binding.id },
+          });
+        }
+        return binding;
+      });
+    } catch (err) {
+      if (err instanceof BusinessException) throw err;
+      // 并发换绑/加好友抢先写入 ACTIVE：partial unique index 冲突
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new BusinessException({
+          message: '绑定状态已变化，请刷新后重试',
+          errorCode: CHANNEL_ERRORS.BINDING_CONFLICT,
+        });
+      }
+      throw err;
+    }
+
+    await this.eventService.emit({
+      type: 'channel.store_bound',
+      userId,
+      payload: {
+        bindingId: created.id,
+        storeId: targetStore.id,
+        storeStaffId: current.storeStaffId ?? undefined,
+        source: 'STORE_CLAIM',
+        previousBindingId: current.id,
+      },
+    });
+
+    return this.getMine(userId);
+  }
+
+  /**
+   * 活码加好友挂接（wecom/external-contact.service 调用）：
+   * 接待成员 → Employee → 配对 StoreStaff → 顾客 ACTIVE 绑定写美容师槽位。
+   * 无 ACTIVE：新建（门店=该美容师所属门店）；有 ACTIVE：只补/覆盖美容师，门店不动。
+   * 顾客尚未 OneID 归并到 User 时跳过（用户可见日志，不静默写错人）。
+   */
+  async applyWecomAdd(input: {
+    externalUserId: string;
+    ownerWecomUserid?: string | null;
+  }): Promise<void> {
+    const { externalUserId, ownerWecomUserid } = input;
+    if (!ownerWecomUserid) return;
+
+    const employee = await this.prisma.employee.findUnique({
+      where: { wecomUserid: ownerWecomUserid },
+      select: { id: true, isActive: true },
+    });
+    if (!employee || !employee.isActive) {
+      this.logger.warn(
+        `美容师绑定跳过: 员工 ${ownerWecomUserid} 未建档或已停用, externalUserId=${externalUserId}`,
+      );
+      return;
+    }
+
+    const staff: any = await this.prisma.storeStaff.findFirst({
+      where: { employeeId: employee.id, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        storeId: true,
+        store: {
+          select: {
+            id: true,
+            status: true,
+            deletedAt: true,
+            dealer: { select: { externalId: true } },
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    if (!staff) {
+      this.logger.warn(
+        `美容师绑定跳过: 员工 ${ownerWecomUserid} 未配对美容师（手机号同步/后台指认前先不绑）`,
+      );
+      return;
+    }
+
+    const contact = await this.prisma.contact.findFirst({
+      where: { OR: [{ externalUserId }, { openId: externalUserId }] },
+      select: { id: true, userId: true },
+    });
+    if (!contact?.userId) {
+      this.logger.warn(
+        `美容师绑定跳过: externalUserId=${externalUserId} 尚未 OneID 归并到商城用户（等用户登录/手机号授权后归并）`,
+      );
+      return;
+    }
+
+    const storeUsable = !!staff.store && this.isStoreUsable(staff.store);
+    const staffRef = {
+      id: staff.id as string,
+      // 加好友发生在选店前时允许只有人；门店停用/未同步则不落门店
+      storeId: storeUsable ? (staff.store.id as string) : null,
+      dealerExternalId: storeUsable ? (staff.store.dealer?.externalId ?? null) : null,
+    };
+
+    const active: ActiveBindingRow | null = await this.prisma.channelBinding.findFirst({
+      where: { userId: contact.userId, status: 'ACTIVE' },
+      select: { id: true, storeId: true, storeStaffId: true },
+    });
+
+    if (!active) {
+      try {
+        const created = await this.prisma.channelBinding.create({
+          data: {
+            userId: contact.userId,
+            storeId: staffRef.storeId,
+            storeStaffId: staffRef.id,
+            dealerExternalId: staffRef.dealerExternalId,
+            source: 'WECOM_ADD',
+            status: 'ACTIVE',
+          },
+        });
+        await this.emitBeauticianBound({
+          userId: contact.userId,
+          contactId: contact.id,
+          externalUserId,
+          bindingId: created.id,
+          storeId: created.storeId,
+          storeStaffId: staffRef.id,
+          employeeId: employee.id,
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          // 并发：另一条 ACTIVE 已写入（如同时领券选店）→ 重查走补/覆盖，不重复建行
+          const raced: ActiveBindingRow | null = await this.prisma.channelBinding.findFirst({
+            where: { userId: contact.userId, status: 'ACTIVE' },
+            select: { id: true, storeId: true, storeStaffId: true },
+          });
+          if (raced) {
+            await this.overwriteBeautician(raced, {
+              userId: contact.userId,
+              contactId: contact.id,
+              externalUserId,
+              storeStaffId: staffRef.id,
+              employeeId: employee.id,
+            });
+            return;
+          }
+        }
+        throw err;
+      }
+      return;
+    }
+
+    await this.overwriteBeautician(active, {
+      userId: contact.userId,
+      contactId: contact.id,
+      externalUserId,
+      storeStaffId: staffRef.id,
+      employeeId: employee.id,
+    });
+  }
+
+  /** 门店停用 → 该门店的 ACTIVE 绑定全部结束（供 C2/C4 状态变更时调用；本批仅提供能力） */
+  async endActiveForStore(storeId: string): Promise<number> {
+    const result = await this.prisma.channelBinding.updateMany({
+      where: { storeId, status: 'ACTIVE' },
+      data: { status: 'ENDED' },
+    });
+    if (result.count > 0) {
+      this.logger.log(`门店停用，结束绑定 ${result.count} 条: store=${storeId}`);
+    }
+    return result.count;
+  }
+
+  private async overwriteBeautician(
+    active: ActiveBindingRow,
+    input: {
+      userId: string;
+      contactId: string;
+      externalUserId: string;
+      storeStaffId: string;
+      employeeId: string;
+    },
+  ): Promise<void> {
+    // 幂等：同一好友事件重复（企微 5s 重试）不重复写、不重复发事件
+    if (active.storeStaffId === input.storeStaffId) return;
+
+    const updated = await this.prisma.channelBinding.updateMany({
+      where: {
+        id: active.id,
+        status: 'ACTIVE',
+        OR: [{ storeStaffId: null }, { storeStaffId: { not: input.storeStaffId } }],
+      },
+      data: { storeStaffId: input.storeStaffId },
+    });
+    if (updated.count === 0) return;
+
+    await this.emitBeauticianBound({
+      userId: input.userId,
+      contactId: input.contactId,
+      externalUserId: input.externalUserId,
+      bindingId: active.id,
+      storeId: active.storeId,
+      storeStaffId: input.storeStaffId,
+      employeeId: input.employeeId,
+      previousStoreStaffId: active.storeStaffId,
+    });
+  }
+
+  private async emitBeauticianBound(input: {
+    userId: string;
+    contactId: string;
+    externalUserId: string;
+    bindingId: string;
+    storeId: string | null;
+    storeStaffId: string;
+    employeeId: string;
+    previousStoreStaffId?: string | null;
+  }): Promise<void> {
+    await this.eventService.emit({
+      type: 'channel.beautician_bound',
+      userId: input.userId,
+      contactId: input.contactId,
+      externalUserId: input.externalUserId,
+      payload: {
+        bindingId: input.bindingId,
+        storeStaffId: input.storeStaffId,
+        employeeId: input.employeeId,
+        storeId: input.storeId ?? undefined,
+        source: 'WECOM_ADD',
+        previousStoreStaffId: input.previousStoreStaffId ?? undefined,
+      },
+    });
+  }
+
+  private async remainingRebinds(userId: string): Promise<number> {
+    const since = new Date();
+    since.setMonth(since.getMonth() - REBIND_WINDOW_MONTHS);
+    // REPLACED 只由换绑产生（加好友覆盖美容师原地更新，不建新行）→ 直接作换绑次数。
+    // 统计 updatedAt（置为 REPLACED 的时刻）而非 createdAt：旧绑定可能是很久以前建立的。
+    const used = await this.prisma.channelBinding.count({
+      where: { userId, status: 'REPLACED', updatedAt: { gte: since } },
+    });
+    return Math.max(0, REBIND_LIMIT - used);
+  }
+
+  private isStoreUsable(store: { status: string; deletedAt: Date | null }): boolean {
+    return store.status === 'ACTIVE' && !store.deletedAt;
+  }
+
+  private toView(binding: any) {
+    return {
+      id: binding.id,
+      storeId: binding.storeId,
+      storeStaffId: binding.storeStaffId,
+      dealerExternalId: binding.dealerExternalId,
+      source: binding.source,
+      status: binding.status,
+      createdAt: binding.createdAt,
+      store: binding.store
+        ? {
+            id: binding.store.id,
+            name: binding.store.name,
+            address: binding.store.address,
+            phone: binding.store.phone,
+            latitude: binding.store.latitude,
+            longitude: binding.store.longitude,
+            liveCode: binding.store.liveCode ?? null,
+          }
+        : null,
+      storeStaff: binding.storeStaff ?? null,
+    };
+  }
+}

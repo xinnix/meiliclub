@@ -39,6 +39,7 @@ function createService() {
   };
   const welcomeMessage: any = { sendWelcome: vi.fn(async () => ({})) };
   const oneidMerge: any = { syncExternalContact: vi.fn(async () => ({})) };
+  const channelBinding: any = { applyWecomAdd: vi.fn(async () => undefined) };
   const service = new ExternalContactService(
     prisma,
     settings,
@@ -46,6 +47,7 @@ function createService() {
     wecomApi,
     welcomeMessage,
     oneidMerge,
+    channelBinding,
   );
   return {
     service,
@@ -57,6 +59,7 @@ function createService() {
     wecomApi,
     welcomeMessage,
     oneidMerge,
+    channelBinding,
   };
 }
 
@@ -207,6 +210,28 @@ describe('ExternalContactService 归属销售自动化', () => {
     const data = ctx.contact.update.mock.calls[0][0].data;
     expect(data.externalUserId).toBe('woExt1');
     expect(data.metadata.lostExternalAt).toBeNull();
+  });
+
+  it('加好友归并后挂接渠道绑定：按接待成员反查美容师（A-P3）', async () => {
+    ctx.employee.findUnique.mockResolvedValue({ id: 'emp1', isActive: true });
+
+    await ctx.service.handleChangeEvent({ corpId: 'corp_demo' }, addEvent());
+
+    await vi.waitFor(() =>
+      expect(ctx.channelBinding.applyWecomAdd).toHaveBeenCalledWith({
+        externalUserId: 'woExt1',
+        ownerWecomUserid: 'empWecom1',
+      }),
+    );
+  });
+
+  it('渠道绑定挂接失败不阻断回调（fire-and-forget 降级）', async () => {
+    ctx.channelBinding.applyWecomAdd.mockRejectedValue(new Error('db down'));
+
+    await expect(
+      ctx.service.handleChangeEvent({ corpId: 'corp_demo' }, addEvent()),
+    ).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(ctx.channelBinding.applyWecomAdd).toHaveBeenCalled());
   });
 
   it('归属与活码归因并存：state + UserID 双归因同时生效', async () => {
