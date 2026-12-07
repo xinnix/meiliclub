@@ -52,6 +52,11 @@ onLoad((query) => {
   else loadError.value = '缺少报告参数'
 })
 
+/** 到店项目 → 领到店体验券（带 SkinServiceItem id 进选店页） */
+function goClaim(item: { productId: string }) {
+  uni.navigateTo({ url: `/pages/store/claim?itemId=${encodeURIComponent(item.productId)}` })
+}
+
 function goGoods(item: { productId: string }) {
   // P2 推荐快照只有 productId（无 slug），先带用户到商城；P3 推荐快照带 slug 后直达详情
   void item
@@ -122,13 +127,16 @@ function goArchive() {
         <template v-if="serviceItems.length">
           <view class="sec">
             <text class="sec-title">到店项目</text>
-            <text class="sec-sub">凭券到店 · 敬请期待</text>
+            <text class="sec-sub">凭券到店 · 领取体验券</text>
           </view>
           <view v-for="item in serviceItems" :key="item.productId" class="card svc-card">
             <view class="svc-icon"><text class="svc-icon-text">✦</text></view>
             <view class="svc-body">
               <text class="svc-name">{{ item.name }}</text>
               <text class="svc-reason">{{ item.reason }}</text>
+              <view class="svc-cta" @tap.stop="goClaim(item)">
+                <text class="svc-cta-text">领到店体验券 ›</text>
+              </view>
             </view>
             <text class="svc-price">¥{{ item.price }}</text>
           </view>
@@ -393,6 +401,26 @@ function goArchive() {
   margin-top: 6rpx;
   font-size: 24rpx;
   color: #8a8a92;
+}
+
+/* 到店项目领券入口：lilac 胶囊（次级动作，一屏主按钮仍是底部黑 pill） */
+.svc-cta {
+  display: inline-block;
+  margin-top: 14rpx;
+  padding: 8rpx 22rpx;
+  background: #efe8f7;
+  border: 1rpx solid rgba(210, 194, 232, 0.8);
+  border-radius: 999rpx;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.svc-cta-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #57368e;
 }
 
 .svc-price {

@@ -39,6 +39,8 @@ type _LocationUrl =
   "/pages/skin/photo" |
   "/pages/skin/report" |
   "/pages/staff/index" |
+  "/pages/store/bound" |
+  "/pages/store/claim" |
   "/pages/order/confirm/index" |
   "/pages/order/external/redeem" |
   "/undefined";

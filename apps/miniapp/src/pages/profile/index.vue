@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { ChannelBinding } from '@/api/channel'
 import { onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { authApi } from '@/api/auth'
+import { channelApi } from '@/api/channel'
 import { pointsApi } from '@/api/points'
-import { scanProductCode } from '@/utils/itemcode'
 
 definePage({
   style: {
@@ -37,16 +38,10 @@ const levelProgress = computed(() => {
   return { percent, text: `距「${nextLevelName.value}」还差 ${gap} 成长值` }
 })
 
-/** 最近一次扫码验真的所在渠道（设备本地；A-P3 绑定门店落地前的门店展示位数据源） */
-const lastStore = ref<{ dealerName: string; productName?: string; verifyTime?: string } | null>(
-  null,
-)
-
-/** 「来自最近一次扫码验真」的时间戳：MM-DD HH:mm */
-const lastStoreTime = computed(() => {
-  const t = lastStore.value?.verifyTime || ''
-  return t.length >= 16 ? t.slice(5, 16) : t
-})
+/** 我的门店（A-P3 渠道绑定实数据）：有绑定展示店名 + 美容师，点击进「我的门店」 */
+const channelBinding = ref<ChannelBinding | null>(null)
+const bindingStore = computed(() => channelBinding.value?.store ?? null)
+const bindingStaffName = computed(() => channelBinding.value?.storeStaff?.name || '')
 
 /** 昵称优先；微信静默注册的 wx_ 前缀 username 不直接展示；超 8 字截断（与首页一致） */
 const displayName = computed(() => {
@@ -67,15 +62,10 @@ onShow(async () => {
   const token = uni.getStorageSync('token')
   isLoggedIn.value = !!token
 
-  // 门店展示位与登录态无关：验真匿名可看，渠道记录落设备本地
-  const stored = uni.getStorageSync('scan_last_store') as
-    | { dealerName: string; productName?: string; verifyTime?: string }
-    | ''
-  lastStore.value = stored && stored.dealerName ? stored : null
-
   if (!token) {
     userInfo.value = {}
     pointsBalance.value = null
+    channelBinding.value = null
     return
   }
 
@@ -107,6 +97,14 @@ onShow(async () => {
   } catch {
     pointsBalance.value = null
   }
+
+  // 刷新渠道绑定（失败静默，保持上次展示）
+  try {
+    const bindingRes = await channelApi.getBinding()
+    channelBinding.value = bindingRes.data?.binding ?? null
+  } catch (error) {
+    console.error('刷新门店绑定失败:', error)
+  }
 })
 
 function goToLogin() {
@@ -131,6 +129,15 @@ function goToReferral() {
 
 function goToCoupons() {
   uni.navigateTo({ url: '/pages/coupons/index' })
+}
+
+/** 我的门店：已绑定进详情；未绑定去领券选店（登录门槛由目标页处理） */
+function goMyStore() {
+  if (bindingStore.value) {
+    uni.navigateTo({ url: '/pages/store/bound' })
+    return
+  }
+  uni.navigateTo({ url: '/pages/store/claim' })
 }
 
 function goToAddress() {
@@ -220,18 +227,21 @@ function handleLogout() {
       </view>
     </view>
 
-    <!-- 我的门店：最近扫码验真的所在渠道（A-P3 绑定门店落地前的展示位）；空态/有值都可点去扫码 -->
-    <view class="store-card" @tap="scanProductCode">
+    <!-- 我的门店（渠道绑定实数据）：已绑定展示店名 + 美容师；未绑定引导领券选店 -->
+    <view class="store-card" @tap="goMyStore">
       <view class="store-icon">
         <view class="store-pin" />
       </view>
       <view class="store-info">
         <text class="store-title">我的门店</text>
-        <block v-if="lastStore">
-          <text class="store-value">{{ lastStore.dealerName }}</text>
-          <text class="store-time">来自扫码 · {{ lastStoreTime }}</text>
+        <block v-if="bindingStore">
+          <text class="store-value">{{ bindingStore.name }}</text>
+          <text class="store-time">{{
+            bindingStaffName ? `专属美容师 ${bindingStaffName}` : '扫码添加门店美容师'
+          }}</text>
         </block>
-        <text v-else class="store-hint">扫码验真后，这里会展示产品所在门店</text>
+        <text v-else-if="!isLoggedIn" class="store-hint">登录后领取到店券，绑定专属门店</text>
+        <text v-else class="store-hint">领取到店券，绑定你的专属门店</text>
       </view>
       <view class="store-arrow" />
     </view>
@@ -454,7 +464,7 @@ function handleLogout() {
   color: #ffffff;
 }
 
-/* 我的门店卡：最近扫码渠道展示位，整卡可点发起扫码 */
+/* 我的门店卡：渠道绑定门店 + 美容师；未绑定时引导领券选店 */
 .store-card {
   display: flex;
   align-items: center;

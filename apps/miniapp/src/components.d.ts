@@ -15,6 +15,8 @@ declare module 'vue' {
     AssistantFab: typeof import('./components/AssistantFab.vue')['default']
     CustomTabBar: typeof import('./components/CustomTabBar.vue')['default']
     GlobalLoading: typeof import('./components/GlobalLoading.vue')['default']
+    McQrCode: typeof import('./components/McQrCode.vue')['default']
     NewsPopup: typeof import('./components/NewsPopup.vue')['default']
+    StorePicker: typeof import('./components/StorePicker.vue')['default']
   }
 }

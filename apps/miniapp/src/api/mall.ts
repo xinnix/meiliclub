@@ -48,19 +48,37 @@ export interface MallCoupon {
   order?: { orderNo: string; status: string } | null
 }
 
-/** 我的兑换卡列表项（营销发放归属 + 企微侧兑换绑定） */
+/** 到店券附加信息（kind=STORE_VISIT；兑换卡为 null） */
+export interface MyStoreVisitCoupon {
+  /** QR 内容：订单号 + HMAC 券码；密钥缺失时为 null */
+  code: string | null
+  orderId: string | null
+  orderNo: string | null
+  orderStatus: string | null
+  storeId: string | null
+  storeName: string | null
+  /** 到店单原值（模板服务展示价） */
+  originalAmountFen: number | null
+  expireAt: string
+}
+
+/** 我的券列表项（兑换卡 + 到店券；营销发放归属 + 领取绑定） */
 export interface MyCoupon {
   id: string
   token: string
+  /** REDEEM 兑换卡 / STORE_VISIT 到店券 */
+  kind: 'REDEEM' | 'STORE_VISIT'
   status: 'ISSUED' | 'REDEEMED' | 'EXPIRED'
-  /** 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放 */
-  issuedVia: 'SIDEBAR' | 'MARKETING'
+  /** 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放 / STORE_CLAIM 领券选店 */
+  issuedVia: 'SIDEBAR' | 'MARKETING' | 'STORE_CLAIM'
   expireAt: string
   redeemedAt: string | null
   couponName: string
   productName: string | null
   coverImage: string | null
   order?: { orderNo: string; status: string } | null
+  /** 到店券专属（含券码/门店/到店单状态）；兑换卡为 null */
+  storeVisit?: MyStoreVisitCoupon | null
 }
 
 export interface AddressSnapshot {
