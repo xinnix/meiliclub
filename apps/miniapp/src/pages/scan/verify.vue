@@ -244,15 +244,18 @@ function failText(raw: string) {
     <!-- 验真结果 -->
     <view v-else-if="result" class="result-wrap">
       <view class="verify-card">
-        <!-- 正品印章：双环 + 对勾（演示验真 seal 视觉，CSS 绘制） -->
-        <view class="seal-row">
+        <!-- 正品印章（演示 seal：玻璃球 + lime 刻度环 + 紫勾，居中 hero） -->
+        <view class="seal-hero">
           <view class="seal">
-            <view class="seal-check" />
+            <view class="seal-ring" />
+            <view class="seal-lilac" />
+            <view class="seal-shine" />
+            <view class="seal-core">
+              <view class="seal-check" />
+            </view>
           </view>
-          <view class="seal-col">
-            <text class="verify-ok">正品保障</text>
-            <text class="verify-time">验于 {{ result.verifyTime }}</text>
-          </view>
+          <text class="verify-ok">验真通过</text>
+          <text class="verify-time">罗丽芬官方正品 · 验于 {{ result.verifyTime }}</text>
         </view>
         <text class="product-name">{{ result.productName || '罗丽芬产品' }}</text>
         <view class="meta-list">
@@ -284,9 +287,13 @@ function failText(raw: string) {
 
       <!-- 领取交互 -->
       <template v-else>
-        <!-- 成功 -->
+        <!-- 成功（演示 claimed-hero：渐变积分环 + 大数字） -->
         <view v-if="claimPhase === 'posted'" class="hint-card posted-card">
-          <text class="posted-points">+{{ claimedPoints }}</text>
+          <view class="posted-ring">
+            <view class="posted-ring-hole">
+              <text class="posted-points">+{{ claimedPoints }}</text>
+            </view>
+          </view>
           <text class="posted-label">积分已到账</text>
           <view class="primary-btn" @tap="goPoints">
             <text class="primary-btn-text">查看我的积分</text>
@@ -362,47 +369,84 @@ function failText(raw: string) {
 }
 
 /* 正品印章：lilac 底 + 紫双环 + 白对勾（演示 verify seal 的 CSS 简化版） */
-.seal-row {
+.seal-hero {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 24rpx;
-  margin-bottom: 28rpx;
+  gap: 8rpx;
+  padding: 16rpx 0 24rpx;
 }
 
+/* 玻璃球印章（演示 seal-glass：径向渐变珠 + 白描边 + 绿光晕） */
 .seal {
-  width: 96rpx;
-  height: 96rpx;
+  position: relative;
+  width: 240rpx;
+  height: 240rpx;
   border-radius: 50%;
-  background: #efe8f7;
-  border: 3rpx solid #6e47b0;
-  box-shadow: 0 0 0 6rpx rgba(110, 71, 176, 0.12);
+  background: radial-gradient(circle at 44% 36%, #f6f4f0 0%, #e6e3df 55%, #d0cec0 100%);
+  box-shadow:
+    0 0 0 2rpx rgba(255, 255, 255, 0.7),
+    0 0 90rpx 10rpx rgba(232, 237, 200, 0.5),
+    0 0 50rpx rgba(239, 232, 247, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  margin-bottom: 12rpx;
+}
+
+/* lime 刻度环（虚线圆环） */
+.seal-ring {
+  position: absolute;
+  inset: 16rpx;
+  border-radius: 50%;
+  border: 3rpx dashed #b7c85a;
+}
+
+/* lilac 细环 */
+.seal-lilac {
+  position: absolute;
+  inset: 34rpx;
+  border-radius: 50%;
+  border: 1rpx solid rgba(210, 194, 232, 0.9);
+}
+
+/* 高光 */
+.seal-shine {
+  position: absolute;
+  left: 30%;
+  top: 22%;
+  width: 56rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.38);
+}
+
+/* 中心 lime 核 */
+.seal-core {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 32%, #fbfbef 0%, #f0f3db 48%, #e8edc8 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* CSS 对勾：旋转 45° 的 L 形边框 */
 .seal-check {
-  width: 40rpx;
-  height: 22rpx;
-  border-left: 6rpx solid #6e47b0;
-  border-bottom: 6rpx solid #6e47b0;
+  width: 30rpx;
+  height: 16rpx;
+  border-left: 5rpx solid #6e47b0;
+  border-bottom: 5rpx solid #6e47b0;
   transform: rotate(-45deg) translateY(-3rpx);
 }
 
-.seal-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-}
-
 .verify-ok {
-  color: #6e47b0;
+  color: #2a2a2e;
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 32rpx;
+  font-size: 46rpx;
   font-weight: 700;
-  letter-spacing: 2rpx;
+  letter-spacing: 4rpx;
 }
 
 .verify-time {
@@ -411,6 +455,7 @@ function failText(raw: string) {
 }
 
 .product-name {
+  display: block;
   font-size: 38rpx;
   font-weight: 600;
   color: #2a2a2e;
@@ -485,11 +530,33 @@ function failText(raw: string) {
   border-color: rgba(163, 178, 82, 0.5);
 }
 
+/* 积分环（演示 claimed ring：lime→紫 渐变弧，留浅紫余量） */
+.posted-ring {
+  width: 260rpx;
+  height: 260rpx;
+  border-radius: 50%;
+  background: conic-gradient(#b7c85a 0deg, #6e47b0 250deg, #efe8f7 250deg 360deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20rpx;
+}
+
+.posted-ring-hole {
+  width: 208rpx;
+  height: 208rpx;
+  border-radius: 50%;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .posted-points {
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 96rpx;
+  font-size: 76rpx;
   font-weight: 700;
-  color: #4d5817;
+  color: #2a2a2e;
   line-height: 1.1;
 }
 

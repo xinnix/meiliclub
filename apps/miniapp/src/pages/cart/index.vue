@@ -219,8 +219,8 @@ function goMall() {
   box-sizing: border-box;
 
   &.checked {
-    border-color: #8b64c4;
-    background: #8b64c4;
+    border-color: #6e47b0;
+    background: #6e47b0;
     position: relative;
 
     &::after {
@@ -269,7 +269,7 @@ function goMall() {
 .checkout-btn {
   padding: 18rpx 44rpx;
   border-radius: 999rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   color: #fff;
   font-size: 28rpx;
   font-weight: bold;
@@ -290,7 +290,7 @@ function goMall() {
   justify-content: center;
   margin-top: 32rpx;
   padding: 20rpx 80rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 44rpx;
 
   &:active {

@@ -437,7 +437,7 @@ function confirmReceipt() {
   justify-content: center;
 
   &.primary {
-    background: #8b64c4;
+    background: #1c1c22;
     box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
   }
 }

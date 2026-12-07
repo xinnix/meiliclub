@@ -287,7 +287,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   display: inline-flex;
   padding: 12rpx 32rpx;
   border-radius: 999rpx;
-  background: #6e47b0;
+  background: #1c1c22;
 }
 .pref-cta text {
   font-size: 24rpx;
@@ -311,7 +311,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   justify-content: center;
   margin-top: 32rpx;
   padding: 20rpx 80rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 44rpx;
 }
 .login-cta:active {

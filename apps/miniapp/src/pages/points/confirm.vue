@@ -253,7 +253,7 @@ async function submitRedeem() {
 
 .gift-hint {
   font-size: 22rpx;
-  color: #8b64c4;
+  color: #6e47b0;
   line-height: 1.4;
 }
 
@@ -352,7 +352,7 @@ async function submitRedeem() {
   width: 100%;
   height: 92rpx;
   line-height: 92rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   color: #ffffff;
   font-size: 32rpx;
   font-weight: 600;

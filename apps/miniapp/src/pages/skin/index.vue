@@ -59,10 +59,21 @@ load()
   <view class="page-root">
     <AppNavBar title="肌肤测评" />
     <view class="content">
-      <view class="steps">
-        <text class="step on">1 问卷</text>
-        <text class="step">2 拍照</text>
-        <text class="step">3 报告</text>
+      <view class="stepper-ui">
+        <view class="st-item on">
+          <view class="st-num"><text>1</text></view>
+          <text class="st-label">问卷</text>
+        </view>
+        <view class="st-line" />
+        <view class="st-item">
+          <view class="st-num"><text>2</text></view>
+          <text class="st-label">拍照</text>
+        </view>
+        <view class="st-line" />
+        <view class="st-item">
+          <view class="st-num"><text>3</text></view>
+          <text class="st-label">报告</text>
+        </view>
       </view>
 
       <text class="headline">先认识你的肌肤</text>
@@ -71,14 +82,16 @@ load()
       <view v-for="q in questions" :key="q.key" class="q">
         <text class="q-label">{{ q.question }}</text>
         <view class="chips">
-          <text
+          <view
             v-for="opt in q.options"
             :key="opt"
             class="chip"
             :class="{ on: answers[q.key] === opt }"
             @tap="pick(q.key, opt)"
-            >{{ opt }}</text
           >
+            <view class="tick"><text class="tick-mark">✓</text></view>
+            <text class="chip-text">{{ opt }}</text>
+          </view>
         </view>
       </view>
 
@@ -109,26 +122,68 @@ load()
   padding: 8rpx 40rpx 0;
 }
 
-/* 三步 stepper（问卷/拍照/报告）：数字 pill，当前步黑底（--cta），已过步 lilac 底紫字 */
-.steps {
+/* 三步 stepper（演示 stepper-ui：圆节点 + 连线，当前步 lime 软底、已完成 lime 实底白勾） */
+.stepper-ui {
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 12rpx;
-  margin: 12rpx 0 24rpx;
+  padding: 16rpx 0 8rpx;
 }
 
-.step {
-  font-size: 24rpx;
-  color: #8a8a92;
-  padding: 6rpx 22rpx;
-  border-radius: 999rpx;
-  background: #eceaf0;
+.st-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10rpx;
+  width: 128rpx;
 }
 
-.step.on {
-  background: #1c1c22;
+.st-num {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 28rpx;
+  border: 3rpx solid #d2c2e8;
+  background: #f6f5f8;
+  color: #5c5c64;
+  font-size: 26rpx;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.st-item.on .st-num {
+  border-color: #b7c85a;
+  background: #e8edc8;
+  color: #2a2a2e;
+}
+
+.st-item.done .st-num {
+  border-color: #b7c85a;
+  background: #b7c85a;
   color: #ffffff;
-  font-weight: 600;
+}
+
+.st-label {
+  font-size: 22rpx;
+  color: #8a8a92;
+}
+
+.st-item.on .st-label {
+  color: #2a2a2e;
+  font-weight: 500;
+}
+
+.st-line {
+  width: 88rpx;
+  height: 4rpx;
+  border-radius: 4rpx;
+  background: #d2c2e8;
+  margin-bottom: 36rpx;
+}
+
+.st-line.done {
+  background: linear-gradient(90deg, #b7c85a, #d2c2e8);
 }
 
 .headline {
@@ -165,21 +220,44 @@ load()
   gap: 16rpx;
 }
 
-/* 选项 chip：白底描边，选中 lilac 底 + 紫字（演示 Choice Chip 语言） */
+/* 选项 chip（演示 Choice Chip）：白底 lilac 描边；选中 lilac 底 + 紫勾 + 加粗 */
 .chip {
-  border: 1rpx solid #e6e6ec;
-  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  height: 64rpx;
+  padding: 0 24rpx 0 20rpx;
+  border: 1.4rpx solid rgba(210, 194, 232, 0.5);
+  background: #ffffff;
   color: #2a2a2e;
-  font-size: 28rpx;
-  padding: 14rpx 28rpx;
+  font-size: 26rpx;
   border-radius: 999rpx;
 }
 
 .chip.on {
   background: #efe8f7;
-  color: #6e47b0;
   border-color: #d2c2e8;
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.tick {
+  display: none;
+  width: 28rpx;
+  height: 28rpx;
+  border-radius: 14rpx;
+  background: #6e47b0;
+  align-items: center;
+  justify-content: center;
+}
+
+.chip.on .tick {
+  display: flex;
+}
+
+.tick-mark {
+  color: #ffffff;
+  font-size: 18rpx;
+  line-height: 1;
 }
 
 .consent {
@@ -202,8 +280,8 @@ load()
 }
 
 .checkbox.on {
-  background: #1c1c22;
-  border-color: #1c1c22;
+  background: #6e47b0;
+  border-color: #6e47b0;
 }
 
 .check-mark {

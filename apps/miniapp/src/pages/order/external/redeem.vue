@@ -347,7 +347,7 @@ function goPoints() {
   font-size: 28rpx;
   font-weight: 700;
   color: #ffffff;
-  background: #6e47b0;
+  background: #1c1c22;
   border-radius: 44rpx;
 
   &:active {

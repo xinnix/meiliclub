@@ -417,12 +417,12 @@ function navigateToPrivacyPolicy() {
 .wechat-login-btn {
   width: 100%;
   height: 96rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 48rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(28, 28, 34, 0.16);
   border: none;
   margin-bottom: 24rpx;
   transition: all 0.3s ease;
@@ -470,8 +470,8 @@ function navigateToPrivacyPolicy() {
   transition: all 0.2s ease;
 
   &.checked {
-    background: #8b64c4;
-    border-color: #8b64c4;
+    background: #6e47b0;
+    border-color: #6e47b0;
   }
 }
 
@@ -507,7 +507,7 @@ function navigateToPrivacyPolicy() {
 }
 
 .phone-btn {
-  background: #8b64c4;
+  background: #1c1c22;
   color: #ffffff;
   border: none;
   margin-bottom: 32rpx;
@@ -597,7 +597,7 @@ function navigateToPrivacyPolicy() {
 
 .link {
   font-size: 24rpx;
-  color: #8b64c4;
+  color: #6e47b0;
   font-weight: 600;
 }
 </style>

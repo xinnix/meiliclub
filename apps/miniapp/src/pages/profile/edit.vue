@@ -452,7 +452,7 @@ async function handleSave() {
 .phone-btn-text {
   font-size: 24rpx;
   font-weight: 700;
-  color: #8b64c4;
+  color: #6e47b0;
 }
 
 /* 提示信息卡片 */
@@ -471,7 +471,7 @@ async function handleSave() {
 
 .info-icon {
   font-size: 64rpx;
-  color: #8b64c4;
+  color: #6e47b0;
   flex-shrink: 0;
 }
 
@@ -509,7 +509,7 @@ async function handleSave() {
 .save-btn {
   width: 100%;
   height: 96rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 16rpx;
   display: flex;
   align-items: center;

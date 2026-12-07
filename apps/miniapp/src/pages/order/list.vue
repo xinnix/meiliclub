@@ -308,7 +308,7 @@ function goMall() {
   &.active .tab-text {
     color: #6e47b0;
     font-weight: 700;
-    border-bottom: 4rpx solid #8b64c4;
+    border-bottom: 4rpx solid #6e47b0;
     padding-bottom: 8rpx;
   }
 }
@@ -325,7 +325,7 @@ function goMall() {
 
 .pay-mini-btn {
   padding: 10rpx 36rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 32rpx;
 }
 

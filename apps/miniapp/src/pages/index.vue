@@ -65,16 +65,7 @@ const levelProgress = computed(() => {
   return { percent, text: `距「${nextLevelName.value}」还差 ${gap} 成长值` }
 })
 
-/** 积分环：环比例取等级成长进度（无进度数据时回落装饰比例 75%），紫环 + 浅紫余量 */
-const pointsRingStyle = computed(() => {
-  const pct = Math.min(100, Math.max(2, levelProgress.value?.percent ?? 75))
-  const deg = Math.round(pct * 3.6)
-  return {
-    background: `conic-gradient(#6e47b0 0deg ${deg}deg, #e2d9f0 ${deg}deg 360deg)`,
-  }
-})
-
-/** 积分数字：5 位以上缩字号，避免环芯截断 */
+/** 积分数字：5 位以上缩字号（大数字展示位） */
 const pointsValueClass = computed(() =>
   pointsBalance.value !== null && String(pointsBalance.value).length >= 5
     ? 'points-value points-value--long'
@@ -240,9 +231,10 @@ function goSkin() {
       </view>
     </view>
 
-    <!-- 品牌带：衬线 slogan + 扫码领积分 CTA（演示 brand-band 结构：wordmark 由顶栏 logo 承担） -->
+    <!-- 品牌带：wordmark + slogan + 黑 pill CTA（演示 brand-band：LUOLIH-FEN 衬线字标领起） -->
     <view class="brand-band">
       <view class="brand-band-main">
+        <text class="brand-wordmark">LUOLIH-FEN</text>
         <text class="brand-slogan">记得你，才帮得上你</text>
         <text class="brand-sub">美丽俱乐部 · 你的会员服务中心</text>
       </view>
@@ -273,19 +265,11 @@ function goSkin() {
               }}</text>
             </view>
           </view>
-          <view v-if="isLoggedIn" class="points-ring-wrap" @tap="goToPoints">
-            <view class="points-ring" :style="pointsRingStyle">
-              <view class="points-ring-hole">
-                <text :class="pointsValueClass">
-                  {{ pointsBalance !== null ? pointsBalance : '···' }}
-                </text>
-                <text class="points-unit">积分</text>
-              </view>
-            </view>
-            <view class="points-label-row">
-              <text class="points-label">积分商城</text>
-              <text class="points-arrow">›</text>
-            </view>
+          <view v-if="isLoggedIn" class="mem-points" @tap="goToPoints">
+            <text :class="pointsValueClass">{{
+              pointsBalance !== null ? pointsBalance : '···'
+            }}</text>
+            <text class="mem-points-label">积分 ›</text>
           </view>
           <view v-else class="login-entry" @tap="goToLogin">
             <text class="login-entry-text">立即登录</text>
@@ -487,13 +471,21 @@ function goSkin() {
 .brand-band-main {
   display: flex;
   flex-direction: column;
-  gap: 8rpx;
+  gap: 6rpx;
   min-width: 0;
+}
+
+/* 字标（演示 LUOLIH-FEN：衬线 + 大字距，品牌带的第一行） */
+.brand-wordmark {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 24rpx;
+  letter-spacing: 8rpx;
+  color: #8a8a92;
 }
 
 .brand-slogan {
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 40rpx;
+  font-size: 36rpx;
   font-weight: 700;
   color: #2a2a2e;
   letter-spacing: 2rpx;
@@ -611,12 +603,12 @@ function goSkin() {
   color: #8a8a92;
 }
 
-/* 积分环：conic-gradient 紫环 + 白芯数字 + 积分商城入口行 */
-.points-ring-wrap {
+/* 积分大数字（演示 mcard：右侧「1,824 积分」竖排 + 进入积分商城） */
+.mem-points {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6rpx;
+  align-items: flex-end;
+  gap: 2rpx;
   flex-shrink: 0;
   transition: opacity 0.2s ease;
 
@@ -625,62 +617,22 @@ function goSkin() {
   }
 }
 
-.points-ring {
-  width: 132rpx;
-  height: 132rpx;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.points-ring-hole {
-  width: 104rpx;
-  height: 104rpx;
-  border-radius: 50%;
-  background: #ffffff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-}
-
 .points-value {
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 34rpx;
+  font-size: 44rpx;
   font-weight: 700;
   color: #2a2a2e;
   line-height: 1.1;
-  max-width: 96rpx;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 5 位以上长数字：缩字号保完整显示 */
 .points-value--long {
-  font-size: 24rpx;
+  font-size: 32rpx;
 }
 
-.points-unit {
-  font-size: 18rpx;
-  color: #8a8a92;
-}
-
-.points-label-row {
-  display: flex;
-  align-items: center;
-  gap: 2rpx;
-}
-
-.points-label {
+.mem-points-label {
   font-size: 20rpx;
-  color: #6e47b0;
-}
-
-.points-arrow {
-  font-size: 22rpx;
   color: #6e47b0;
 }
 

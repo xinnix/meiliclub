@@ -204,7 +204,7 @@ async function addToCart() {
   height: 88rpx;
   flex: 1;
   background: transparent;
-  border: 2rpx solid #8b64c4;
+  border: 2rpx solid #6e47b0;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
@@ -219,13 +219,13 @@ async function addToCart() {
 .cart-btn-text {
   font-size: 32rpx;
   font-weight: 700;
-  color: #8b64c4;
+  color: #6e47b0;
 }
 
 .buy-btn {
   height: 88rpx;
   flex: 1;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 44rpx;
   display: flex;
   align-items: center;

@@ -4,7 +4,7 @@ import { aiRemoRetracted } from '../composables/useAiRemoRetract'
 
 /**
  * meiliclub AI——商城 AI 助手吉祥物悬浮球（挂载于 layouts/default.vue，全页面自动覆盖）。
- * 形态：主题玫红渐变圆（primary #8E4553 / primary-container #C4737E）+ 白描边融入暖色页面；
+ * 形态：品牌紫渐变圆（浅紫 #8b64c4 → 紫 #6e47b0）+ 紫晕（DESIGN.md fab-assistant）；
  * 空闲半透明、拖动/滚动中半缩进屏幕右缘（useAiRemoRetract 双驱动）、松手/停止后弹出。
  * 商品上下文：tap 时从页面栈顶取当前页 options.slug（商品详情页自动携带）；聊天页与首页不展示
  * （首页的 AI 入口由 AiServiceDeskCard 服务台卡承载）。

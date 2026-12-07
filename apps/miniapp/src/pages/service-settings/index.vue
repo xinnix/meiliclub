@@ -109,7 +109,7 @@ function goEditPreferences() {
         </view>
         <switch
           :checked="profile?.aiPersonalization ?? true"
-          color="#8E4553"
+          color="#6e47b0"
           :disabled="saving"
           @change="togglePersonalization"
         />
@@ -227,7 +227,7 @@ function goEditPreferences() {
   border: 1rpx solid #e8d9d0;
   background: #faf5f1;
   font-size: 26rpx;
-  color: #6b554e;
+  color: #5c5c64;
 }
 .option-chip.active {
   background: #6e47b0;

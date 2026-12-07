@@ -334,6 +334,7 @@ declare global {
   const watchTriggerable: typeof import('@vueuse/core')['watchTriggerable']
   const watchWithFilter: typeof import('@vueuse/core')['watchWithFilter']
   const whenever: typeof import('@vueuse/core')['whenever']
+  const withCanvas2d: typeof import('./utils/canvas-draw')['withCanvas2d']
 }
 // for type re-export
 declare global {
@@ -448,5 +449,6 @@ declare module 'vue' {
     readonly watchEffect: UnwrapRef<typeof import('vue')['watchEffect']>
     readonly watchPostEffect: UnwrapRef<typeof import('vue')['watchPostEffect']>
     readonly watchSyncEffect: UnwrapRef<typeof import('vue')['watchSyncEffect']>
+    readonly withCanvas2d: UnwrapRef<typeof import('./utils/canvas-draw')['withCanvas2d']>
   }
 }

@@ -197,7 +197,7 @@ function goToDetail(product: MallProduct) {
 .cart-bar-icon {
   width: 40rpx;
   height: 40rpx;
-  color: #8b64c4;
+  color: #6e47b0;
   flex-shrink: 0;
 }
 .cart-bar-title {

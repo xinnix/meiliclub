@@ -172,7 +172,7 @@ const contentSummary = computed(() => {
   align-items: center;
   justify-content: center;
   border: none;
-  background: #8b64c4;
+  background: #1c1c22;
   color: #ffffff;
 }
 

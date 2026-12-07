@@ -411,7 +411,7 @@ function goToLogin() {
   width: 100%;
   height: 92rpx;
   line-height: 92rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   color: #ffffff;
   font-size: 32rpx;
   font-weight: 600;
