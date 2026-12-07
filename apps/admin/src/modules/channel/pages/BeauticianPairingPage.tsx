@@ -1,0 +1,583 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Alert,
+  App as AntApp,
+  Button,
+  Card,
+  Col,
+  Empty,
+  Form,
+  Input,
+  Modal,
+  Row,
+  Select,
+  Space,
+  Statistic,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnType } from 'antd/es/table';
+import {
+  PhoneOutlined,
+  ReloadOutlined,
+  SyncOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
+import { PermissionGuard } from '../../../shared/components/PermissionGuard';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+
+/**
+ * 美容师配对指认（A-P3 / C1 能力 + C4 页面）：
+ * StoreStaff ↔ Employee 按手机号自动配对；配不上的在这里手工指认/改配。
+ * 手机号来源：企微通讯录同步（需手机号读取权限）或本页手工维护。
+ * 报表口径与 channel.pairingReport 一致（已配对/未配对/原因分布）。
+ */
+
+type MatchType = 'AUTO_PHONE' | 'MANUAL';
+type UnpairedReason = 'NO_PHONE' | 'NO_EMPLOYEE_MATCH' | 'AMBIGUOUS_PHONE' | 'MATCH_AVAILABLE';
+
+interface PairingEmployee {
+  id: string;
+  name: string;
+  wecomUserid: string;
+  phone: string | null;
+  title?: string | null;
+}
+
+interface PairedStaffItem {
+  id: string;
+  name: string;
+  phone: string | null;
+  storeId: string | null;
+  storeName: string | null;
+  employee: PairingEmployee;
+  matchType: MatchType;
+}
+
+interface UnpairedStaffItem {
+  id: string;
+  name: string;
+  phone: string | null;
+  storeId: string | null;
+  storeName: string | null;
+  reason: UnpairedReason;
+}
+
+interface PairingList {
+  staffTotal: number;
+  pairedTotal: number;
+  unpairedTotal: number;
+  paired: PairedStaffItem[];
+  unpaired: UnpairedStaffItem[];
+}
+
+interface PhoneSyncResult {
+  total: number;
+  updated: number;
+  unchanged: number;
+  missingPhone: number;
+  failed: Array<{ employeeId: string; wecomUserid: string; reason: string }>;
+}
+
+const REASON_LABELS: Record<UnpairedReason, { label: string; color: string }> = {
+  NO_PHONE: { label: '缺手机号', color: 'default' },
+  NO_EMPLOYEE_MATCH: { label: '未命中企微成员', color: 'warning' },
+  AMBIGUOUS_PHONE: { label: '同号多成员（歧义）', color: 'error' },
+  MATCH_AVAILABLE: { label: '可自动配对（待执行）', color: 'processing' },
+};
+
+const MATCH_TYPE_LABELS: Record<MatchType, { label: string; color: string }> = {
+  AUTO_PHONE: { label: '自动（手机号）', color: 'green' },
+  MANUAL: { label: '手动指认', color: 'blue' },
+};
+
+export function BeauticianPairingPage() {
+  const { message } = AntApp.useApp();
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<PairingList | null>(null);
+  const [employees, setEmployees] = useState<PairingEmployee[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [autoPairing, setAutoPairing] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<{
+    id: string;
+    name: string;
+    employeeId?: string;
+  } | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  const [phoneTarget, setPhoneTarget] = useState<{
+    employeeId?: string;
+    label?: string;
+    phone?: string | null;
+  } | null>(null);
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [assignForm] = Form.useForm();
+  const [phoneForm] = Form.useForm();
+
+  const employeeOptions = useMemo(
+    () =>
+      employees.map((e) => ({
+        value: e.id,
+        label: `${e.name}（${e.wecomUserid}）${e.phone ? ` · ${e.phone}` : ' · 无手机号'}`,
+      })),
+    [employees],
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const trpcClient = getTrpcClient();
+      const [list, emps] = await Promise.all([
+        trpcClient.channel.pairingList.query(),
+        trpcClient.channel.pairingEmployees.query(),
+      ]);
+      setData(list as PairingList);
+      setEmployees(emps as PairingEmployee[]);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '配对数据加载失败');
+    } finally {
+      setLoading(false);
+    }
+  }, [message]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const reasonCounts = useMemo(() => {
+    const counts: Record<UnpairedReason, number> = {
+      NO_PHONE: 0,
+      NO_EMPLOYEE_MATCH: 0,
+      AMBIGUOUS_PHONE: 0,
+      MATCH_AVAILABLE: 0,
+    };
+    for (const item of data?.unpaired ?? []) counts[item.reason]++;
+    return counts;
+  }, [data]);
+
+  async function handleSyncPhones() {
+    setSyncing(true);
+    try {
+      const result = (await getTrpcClient().channel.syncEmployeePhones.mutate(
+        {},
+      )) as PhoneSyncResult;
+      await load();
+      if (result.failed.length > 0 || result.missingPhone > 0) {
+        Modal.warning({
+          title: '手机号同步完成（有缺失/失败）',
+          width: 560,
+          content: (
+            <Space direction="vertical" size={4}>
+              <span>
+                共 {result.total} 名在册员工：更新 {result.updated}，无变化 {result.unchanged}，
+                企微未返回手机号 {result.missingPhone}，失败 {result.failed.length}。
+              </span>
+              {result.missingPhone > 0 && (
+                <Typography.Text type="warning">
+                  未返回手机号多为企微通讯录「手机号读取权限」未开或成员未填；可先在本页手工维护。
+                </Typography.Text>
+              )}
+              {result.failed.slice(0, 5).map((f) => (
+                <Typography.Text key={f.employeeId} type="danger">
+                  {f.wecomUserid}：{f.reason}
+                </Typography.Text>
+              ))}
+              {result.failed.length > 5 && (
+                <Typography.Text type="secondary">
+                  其余 {result.failed.length - 5} 条失败未列出。
+                </Typography.Text>
+              )}
+            </Space>
+          ),
+        });
+      } else {
+        message.success(
+          `手机号同步完成：共 ${result.total} 名，更新 ${result.updated}，无变化 ${result.unchanged}`,
+        );
+      }
+    } catch (err) {
+      Modal.error({
+        title: '手机号同步失败',
+        content: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function handleAutoPair() {
+    setAutoPairing(true);
+    try {
+      const result = (await getTrpcClient().channel.autoPair.mutate({})) as {
+        paired: number;
+      };
+      message.success(
+        result.paired > 0
+          ? `自动配对完成：本次新配对 ${result.paired} 人`
+          : '自动配对完成：没有新的可配对美容师',
+      );
+      await load();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '自动配对失败');
+    } finally {
+      setAutoPairing(false);
+    }
+  }
+
+  // Modal 首次打开时 Form 才挂载：值回填放到挂载后的 effect，避免 setFieldsValue 早于 Form 连接
+  useEffect(() => {
+    if (!assignTarget) return;
+    assignForm.resetFields();
+    if (assignTarget.employeeId) assignForm.setFieldsValue({ employeeId: assignTarget.employeeId });
+  }, [assignTarget, assignForm]);
+
+  useEffect(() => {
+    if (!phoneTarget) return;
+    phoneForm.resetFields();
+    if (phoneTarget.employeeId) {
+      phoneForm.setFieldsValue({
+        employeeId: phoneTarget.employeeId,
+        phone: phoneTarget.phone ?? '',
+      });
+    }
+  }, [phoneTarget, phoneForm]);
+
+  function openAssign(target: { id: string; name: string }, employeeId?: string) {
+    setAssignTarget({ ...target, employeeId });
+  }
+
+  async function submitAssign() {
+    if (!assignTarget) return;
+    const values = await assignForm.validateFields();
+    setAssigning(true);
+    try {
+      await getTrpcClient().channel.assignPairing.mutate({
+        staffId: assignTarget.id,
+        employeeId: values.employeeId,
+      });
+      message.success(`已配对：${assignTarget.name}`);
+      setAssignTarget(null);
+      await load();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '指认失败');
+    } finally {
+      setAssigning(false);
+    }
+  }
+
+  function openPhone(target: { employeeId?: string; label?: string }) {
+    const employee = target.employeeId
+      ? employees.find((e) => e.id === target.employeeId)
+      : undefined;
+    setPhoneTarget({ ...target, phone: employee?.phone ?? null });
+  }
+
+  async function submitPhone() {
+    const values = await phoneForm.validateFields();
+    setSavingPhone(true);
+    try {
+      const trimmed = (values.phone ?? '').trim();
+      await getTrpcClient().channel.updateEmployeePhone.mutate({
+        employeeId: values.employeeId,
+        phone: trimmed ? trimmed : null,
+      });
+      message.success('员工手机号已更新');
+      setPhoneTarget(null);
+      await load();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setSavingPhone(false);
+    }
+  }
+
+  const pairedColumns: ColumnType<PairedStaffItem>[] = [
+    { title: '美容师', dataIndex: 'name', key: 'name', width: 140 },
+    {
+      title: '美容师手机号',
+      dataIndex: 'phone',
+      key: 'phone',
+      width: 130,
+      render: (v) => v ?? '-',
+    },
+    {
+      title: '归属门店',
+      key: 'store',
+      width: 160,
+      render: (_v, record) => record.storeName ?? '-',
+    },
+    {
+      title: '企微成员',
+      key: 'employee',
+      width: 180,
+      render: (_v, record) => (
+        <Space direction="vertical" size={0}>
+          <span>{record.employee.name}</span>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {record.employee.wecomUserid}
+          </Typography.Text>
+        </Space>
+      ),
+    },
+    {
+      title: '成员手机号',
+      key: 'employeePhone',
+      width: 130,
+      render: (_v, record) => record.employee.phone ?? '-',
+    },
+    {
+      title: '命中方式',
+      dataIndex: 'matchType',
+      key: 'matchType',
+      width: 120,
+      render: (v: MatchType) => (
+        <Tag color={MATCH_TYPE_LABELS[v].color}>{MATCH_TYPE_LABELS[v].label}</Tag>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 170,
+      render: (_v, record) => (
+        <PermissionGuard permission="channel:update">
+          <Space size={4}>
+            <Button
+              type="link"
+              size="small"
+              onClick={() => openAssign({ id: record.id, name: record.name }, record.employee.id)}
+            >
+              改配
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              onClick={() =>
+                openPhone({
+                  employeeId: record.employee.id,
+                  label: `${record.employee.name}（${record.employee.wecomUserid}）`,
+                })
+              }
+            >
+              设手机号
+            </Button>
+          </Space>
+        </PermissionGuard>
+      ),
+    },
+  ];
+
+  const unpairedColumns: ColumnType<UnpairedStaffItem>[] = [
+    { title: '美容师', dataIndex: 'name', key: 'name', width: 140 },
+    { title: '手机号', dataIndex: 'phone', key: 'phone', width: 140, render: (v) => v ?? '—' },
+    {
+      title: '归属门店',
+      key: 'store',
+      width: 160,
+      render: (_v, record) => record.storeName ?? '-',
+    },
+    {
+      title: '未配对原因',
+      dataIndex: 'reason',
+      key: 'reason',
+      width: 170,
+      render: (v: UnpairedReason) => (
+        <Tag color={REASON_LABELS[v].color}>{REASON_LABELS[v].label}</Tag>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 110,
+      render: (_v, record) => (
+        <PermissionGuard permission="channel:update">
+          <Button
+            type="link"
+            size="small"
+            onClick={() => openAssign({ id: record.id, name: record.name })}
+          >
+            指认成员
+          </Button>
+        </PermissionGuard>
+      ),
+    },
+  ];
+
+  return (
+    <Space direction="vertical" size="middle" style={{ width: '100%', padding: 24 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          美容师配对
+        </Typography.Title>
+        <Space>
+          <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+            刷新
+          </Button>
+          <PermissionGuard permission="channel:update">
+            <Button
+              icon={<PhoneOutlined />}
+              loading={syncing}
+              onClick={() => void handleSyncPhones()}
+            >
+              同步企微手机号
+            </Button>
+            <Button
+              icon={<SyncOutlined />}
+              loading={autoPairing}
+              onClick={() => void handleAutoPair()}
+            >
+              跑自动配对
+            </Button>
+            <Button icon={<ThunderboltOutlined />} onClick={() => openPhone({})}>
+              维护员工手机号
+            </Button>
+          </PermissionGuard>
+        </Space>
+      </div>
+
+      <Row gutter={16}>
+        <Col span={6}>
+          <Card>
+            <Statistic title="在册美容师" value={data?.staffTotal ?? 0} />
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Statistic
+              title="已配对"
+              value={data?.pairedTotal ?? 0}
+              valueStyle={{ color: '#3f8600' }}
+            />
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Statistic
+              title="未配对"
+              value={data?.unpairedTotal ?? 0}
+              valueStyle={{ color: '#cf1322' }}
+            />
+          </Card>
+        </Col>
+        <Col span={6}>
+          <Card>
+            <Statistic title="缺手机号" value={reasonCounts.NO_PHONE} />
+          </Card>
+        </Col>
+      </Row>
+
+      <Alert
+        type="info"
+        showIcon
+        message="配对钥匙是手机号：StoreStaff.phone ↔ Employee.phone。自动配对只处理唯一命中；同号多成员不猜，请手工指认。"
+        description={
+          <span>
+            未配对原因分布：缺手机号 {reasonCounts.NO_PHONE} · 未命中企微成员{' '}
+            {reasonCounts.NO_EMPLOYEE_MATCH} · 同号多成员 {reasonCounts.AMBIGUOUS_PHONE} ·
+            可自动配对 {reasonCounts.MATCH_AVAILABLE}
+          </span>
+        }
+      />
+
+      <Card>
+        <Tabs
+          items={[
+            {
+              key: 'paired',
+              label: `已配对（${data?.pairedTotal ?? 0}）`,
+              children: (
+                <Table<PairedStaffItem>
+                  rowKey="id"
+                  size="small"
+                  loading={loading}
+                  dataSource={data?.paired ?? []}
+                  columns={pairedColumns}
+                  pagination={{ pageSize: 20, hideOnSinglePage: true }}
+                  locale={{ emptyText: <Empty description="暂无已配对美容师" /> }}
+                />
+              ),
+            },
+            {
+              key: 'unpaired',
+              label: `未配对（${data?.unpairedTotal ?? 0}）`,
+              children: (
+                <Table<UnpairedStaffItem>
+                  rowKey="id"
+                  size="small"
+                  loading={loading}
+                  dataSource={data?.unpaired ?? []}
+                  columns={unpairedColumns}
+                  pagination={{ pageSize: 20, hideOnSinglePage: true }}
+                  locale={{ emptyText: <Empty description="全部美容师均已配对" /> }}
+                />
+              ),
+            },
+          ]}
+        />
+      </Card>
+
+      <Modal
+        title={`手工指认企微成员${assignTarget ? `：${assignTarget.name}` : ''}`}
+        open={!!assignTarget}
+        onCancel={() => setAssignTarget(null)}
+        onOk={() => void submitAssign()}
+        confirmLoading={assigning}
+        destroyOnClose
+        okText="保存配对"
+      >
+        <Form form={assignForm} layout="vertical">
+          <Form.Item
+            name="employeeId"
+            label="企微成员"
+            rules={[{ required: true, message: '请选择企微成员' }]}
+            tooltip="选择该美容师对应的企微通讯录成员；改配会覆盖原配对"
+          >
+            <Select
+              showSearch
+              placeholder="搜索姓名 / userid / 手机号"
+              options={employeeOptions}
+              filterOption={(input, option) =>
+                (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+              }
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="维护员工手机号"
+        open={!!phoneTarget}
+        onCancel={() => setPhoneTarget(null)}
+        onOk={() => void submitPhone()}
+        confirmLoading={savingPhone}
+        destroyOnClose
+        okText="保存"
+      >
+        <Typography.Paragraph type="secondary">
+          手机号是美容师自动配对的钥匙；留空保存 =
+          清空。企微同步失败或未开手机号读取权限时，可在此手工维护。
+        </Typography.Paragraph>
+        <Form form={phoneForm} layout="vertical">
+          <Form.Item
+            name="employeeId"
+            label="企微成员"
+            rules={[{ required: true, message: '请选择企微成员' }]}
+          >
+            <Select
+              showSearch
+              disabled={!!phoneTarget?.employeeId}
+              placeholder="搜索姓名 / userid"
+              options={employeeOptions}
+              filterOption={(input, option) =>
+                (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+              }
+            />
+          </Form.Item>
+          <Form.Item name="phone" label="手机号">
+            <Input placeholder="如 13800138000；留空清空" allowClear />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </Space>
+  );
+}

@@ -50,6 +50,11 @@ import { SkinServiceItemListPage } from './modules/skin';
 import { ArticleListPage } from './modules/article';
 import { GiftListPage, MembershipLevelListPage } from './modules/gift';
 import { StoreListPage } from './modules/store';
+import {
+  ChannelBindingListPage,
+  BeauticianPairingPage,
+  StoreVisitListPage,
+} from './modules/channel';
 import { MerchantListPage } from './modules/merchant';
 import {
   ItemcodeSyncStatusPage,
@@ -109,6 +114,9 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/skin-service-items': <SkinServiceItemListPage />,
   '/external-orders': <ExternalOrderListPage />,
   '/stores': <StoreListPage />,
+  '/channel-bindings': <ChannelBindingListPage />,
+  '/beautician-pairing': <BeauticianPairingPage />,
+  '/store-visits': <StoreVisitListPage />,
   '/merchants': <MerchantListPage />,
   '/itemcode/sync': <ItemcodeSyncStatusPage />,
   '/itemcode/dealers': <ItemcodeDealerListPage />,
