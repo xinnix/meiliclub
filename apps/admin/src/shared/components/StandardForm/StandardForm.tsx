@@ -63,6 +63,7 @@ function FormFieldItem({
       valuePropName={field.valuePropName || (field.type === 'switch' ? 'checked' : 'value')}
       rules={buildRules(field)}
       initialValue={field.initialValue}
+      normalize={field.normalize}
     >
       {renderField(field, form)}
     </Form.Item>

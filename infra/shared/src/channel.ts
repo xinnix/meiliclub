@@ -35,6 +35,17 @@ export const ChannelStoreListQuerySchema = z
   });
 export type ChannelStoreListQuery = z.infer<typeof ChannelStoreListQuerySchema>;
 
+/**
+ * 可领到店券列表查询：serviceItemId = 测肤到店项目（SkinServiceItem）id。
+ * 带参时只返回映射到该项目的 ACTIVE 到店券；无匹配由前端回落默认列表。
+ */
+export const ChannelCouponTemplateListQuerySchema = z
+  .object({
+    serviceItemId: z.string().trim().min(1, '服务项目不能为空').optional(),
+  })
+  .strict();
+export type ChannelCouponTemplateListQuery = z.infer<typeof ChannelCouponTemplateListQuerySchema>;
+
 /** 换绑门店（12 个月内最多 2 次） */
 export const RebindChannelBindingSchema = z
   .object({

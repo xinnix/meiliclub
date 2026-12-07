@@ -145,7 +145,7 @@ function drawRadar() {
   })
 }
 
-/** 到店项目 → 领到店体验券（带 SkinServiceItem id 进选店页；底部 CTA 无 item 直接进选店） */
+/** 到店项目 → 领对应服务券（推荐快照的 productId 即 SkinServiceItem id，作为 itemId 传入；底部 CTA 无 item 直接进选店） */
 function goClaim(item?: { productId: string }) {
   const query = item ? `?itemId=${encodeURIComponent(item.productId)}` : ''
   uni.navigateTo({ url: `/pages/store/claim${query}` })

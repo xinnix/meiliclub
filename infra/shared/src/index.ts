@@ -1402,6 +1402,8 @@ export const CreateCouponTemplateSchema = z
     /** 可领取/核销门店范围：ALL 全部门店 / LIST 指定门店 */
     storeScopeType: CouponStoreScopeTypeSchema.optional().default('ALL'),
     storeScopeIds: z.array(z.string().min(1)).max(500).nullable().optional(),
+    /** 关联测肤到店项目（SkinServiceItem）；null = 不关联，报告页按它预选券模板 */
+    serviceItemId: z.string().min(1).nullable().optional(),
     status: CouponTemplateStatusSchema.optional().default('DRAFT'),
     sort: z.number().int().optional().default(0),
   })
@@ -1429,6 +1431,7 @@ export const UpdateCouponTemplateSchema = z.object({
   perUserLimit: z.number().int().min(0).max(1000).optional(),
   storeScopeType: CouponStoreScopeTypeSchema.optional(),
   storeScopeIds: z.array(z.string().min(1)).max(500).nullable().optional(),
+  serviceItemId: z.string().min(1).nullable().optional(),
   status: CouponTemplateStatusSchema.optional(),
   sort: z.number().int().optional(),
 });
@@ -3416,6 +3419,7 @@ export type {
 } from './skin.js';
 export {
   ChannelStoreListQuerySchema,
+  ChannelCouponTemplateListQuerySchema,
   RebindChannelBindingSchema,
   ChannelBindingStatusSchema,
   AdminRebindChannelBindingSchema,
@@ -3424,6 +3428,7 @@ export {
 } from './channel.js';
 export type {
   ChannelStoreListQuery,
+  ChannelCouponTemplateListQuery,
   RebindChannelBindingInput,
   ChannelBindingStatus,
   AdminRebindChannelBindingInput,
