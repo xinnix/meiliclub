@@ -91,11 +91,4 @@ describe('ItemcodeEventInboxService（收件箱幂等 / 死信不崩溃）', () 
     expect(rows[0].status).toBe('FAILED');
     expect(rows[0].processError).toBe('db down');
   });
-
-  it('itemcode.* 任务书别名 → 登记目录已登记 → 正常处理', async () => {
-    const { service, rules } = setup();
-    const out = await service.receive(event({ type: 'itemcode.transfer.dispatched' }));
-    expect(out.status).toBe('processed');
-    expect(rules.process).toHaveBeenCalledTimes(1);
-  });
 });

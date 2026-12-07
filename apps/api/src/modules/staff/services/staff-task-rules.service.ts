@@ -4,7 +4,6 @@ import { Prisma } from '@meiliclub/database';
 import {
   STAFF_LOCAL_RULE_EVENTS,
   STAFF_TASK_RULE_DEFS,
-  normalizeItemcodeEventType,
   renderScenarioTemplate,
   type ItemcodeEventPayload,
   type StaffTaskRuleDef,
@@ -192,8 +191,7 @@ export class StaffTaskRulesService {
         : input.payload;
     const event: RuleEventInput = { ...input, payload };
 
-    const normalized = normalizeItemcodeEventType(event.type);
-    const def = STAFF_TASK_RULE_DEFS.find((d) => d.eventType === (normalized ?? event.type));
+    const def = STAFF_TASK_RULE_DEFS.find((d) => d.eventType === event.type);
     if (!def) return { matched: false, action: 'UNKNOWN', reason: '事件类型不在白名单' };
 
     const row = await this.prisma.staffTaskRule

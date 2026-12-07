@@ -1,9 +1,5 @@
 import { z } from 'zod';
-import {
-  ITEMCODE_EVENT_ALIASES,
-  ITEMCODE_EVENT_TYPES,
-  ItemcodeEventPayloadSchema,
-} from './staff-tasks.js';
+import { ITEMCODE_EVENT_TYPES, ItemcodeEventPayloadSchema } from './staff-tasks.js';
 
 // ============================================
 // 统一事件流目录（Event Catalog）—— 前后端共享的事件类型 SSOT
@@ -418,9 +414,8 @@ const defs: EventTypeDef[] = [
   },
   // ─── 一物一码入站货事件（B-P1 D1）───────────────────────────────────
   // 必须先登记再发布：EventService.emit 对未登记类型静默丢弃（总纲 E2 / 推进计划 §六.2）。
-  // 规范键 = OUTBOX_EVENT_TYPES（推进计划 §六.9，mono D3 对齐）；itemcode.* 约定名
-  // 一并登记为兼容别名，避免跨仓命名错配时静默丢弃。载荷宽松校验（looseObject）。
-  ...[...ITEMCODE_EVENT_TYPES, ...Object.keys(ITEMCODE_EVENT_ALIASES)].map(
+  // 事件名 = OUTBOX_EVENT_TYPES 本名（mono D3 只发本名）。载荷宽松校验（looseObject）。
+  ...ITEMCODE_EVENT_TYPES.map(
     (type): EventTypeDef => ({
       type,
       category: type.includes('stock.warning') ? 'risk' : 'trade',

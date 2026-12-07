@@ -3263,8 +3263,6 @@ export {
   StaffTaskRuleActionSchema,
   ITEMCODE_EVENT_TYPES,
   ItemcodeEventTypeSchema,
-  ITEMCODE_EVENT_ALIASES,
-  normalizeItemcodeEventType,
   STAFF_LOCAL_RULE_EVENTS,
   STAFF_TASK_EVENT_TYPES,
   StaffTaskEventTypeSchema,

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OUTBOX_EVENT_TYPES, type OutboxEventType } from './itemcode/open-mall-contract.js';
+import { OUTBOX_EVENT_TYPES } from './itemcode/open-mall-contract.js';
 
 // ============================================
 // 员工端任务面（B-P1 / D1）——前后端共享契约 SSOT
@@ -78,10 +78,8 @@ export type StaffTaskRuleAction = (typeof STAFF_TASK_RULE_ACTIONS)[number];
 
 // ─── 一物一码入站货事件类型（推进计划 §六.9）───────────────────────────────
 //
-// 规范键以 open-mall-contract.ts 的 OUTBOX_EVENT_TYPES 为准（无 itemcode. 前缀，
-// 共八条）；mono D3 埋点与商城规则键都用它，不新造命名。
-// D1 任务书另给了六条 `itemcode.*` 约定名，作为兼容别名一并登记：入站端点先
-// normalizeItemcodeEventType() 归一化再跑规则，两种命名都能命中，避免跨仓错配。
+// 以 open-mall-contract.ts 的 OUTBOX_EVENT_TYPES 为唯一名字（无 itemcode. 前缀，共八条）；
+// mono D3 只发这八个本名，商城规则键与收件箱都直接用它，不设别名。
 // 新类型必须先在 infra/shared/src/event-catalog.ts 登记，否则 emit 静默丢弃。
 // ============================================
 export const ITEMCODE_EVENT_TYPES = [
@@ -97,28 +95,6 @@ export const ITEMCODE_EVENT_TYPES = [
 export const ItemcodeEventTypeSchema = z.enum(ITEMCODE_EVENT_TYPES);
 export type ItemcodeEventType = (typeof ITEMCODE_EVENT_TYPES)[number];
 
-/** D1 任务书约定名 → OUTBOX_EVENT_TYPES 规范键（跨仓兼容别名，不新造规范键） */
-export const ITEMCODE_EVENT_ALIASES: Record<string, OutboxEventType> = {
-  'itemcode.transfer.dispatched': OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
-  'itemcode.transfer.received': OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED,
-  'itemcode.transfer.cancelled': OUTBOX_EVENT_TYPES.TRANSFER_REVOKED,
-  'itemcode.receipt.abnormal': OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED,
-  'itemcode.return.registered': OUTBOX_EVENT_TYPES.RETURN_REGISTERED,
-  'itemcode.stock.warning': OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
-};
-
-/** 入站事件类型归一化：规范键直通 / 别名映射 / 容忍多余 itemcode. 前缀；未知返回 null */
-export function normalizeItemcodeEventType(type: string): OutboxEventType | null {
-  if ((ITEMCODE_EVENT_TYPES as readonly string[]).includes(type)) return type as OutboxEventType;
-  const alias = ITEMCODE_EVENT_ALIASES[type];
-  if (alias) return alias;
-  const stripped = type.startsWith('itemcode.') ? type.slice('itemcode.'.length) : null;
-  if (stripped && (ITEMCODE_EVENT_TYPES as readonly string[]).includes(stripped)) {
-    return stripped as OutboxEventType;
-  }
-  return null;
-}
-
 /** 商城本地事件（已存在，D1 立即生效的两条规则） */
 export const STAFF_LOCAL_RULE_EVENTS = [
   'coupon.store_visit_claimed',
@@ -126,16 +102,15 @@ export const STAFF_LOCAL_RULE_EVENTS = [
 ] as const;
 export type StaffLocalRuleEvent = (typeof STAFF_LOCAL_RULE_EVENTS)[number];
 
-/** 事件白名单键：本地 + 规范货事件 + 任务书别名（都登记进 EVENT_CATALOG） */
+/** 事件白名单键：本地 + 货事件本名（都登记进 EVENT_CATALOG） */
 export const STAFF_TASK_EVENT_TYPES = [
   ...STAFF_LOCAL_RULE_EVENTS,
   ...ITEMCODE_EVENT_TYPES,
-  ...Object.keys(ITEMCODE_EVENT_ALIASES),
 ] as const;
 export const StaffTaskEventTypeSchema = z.enum(STAFF_TASK_EVENT_TYPES);
 export type StaffTaskEventType = (typeof STAFF_TASK_EVENT_TYPES)[number];
 
-/** 规则登记表 eventType 的规范键（本地 + 货事件；别名在入口归一化后不单独建行） */
+/** 规则登记表 eventType（本地 + 货事件本名） */
 export const STAFF_TASK_RULE_EVENT_TYPES = [
   ...STAFF_LOCAL_RULE_EVENTS,
   ...ITEMCODE_EVENT_TYPES,

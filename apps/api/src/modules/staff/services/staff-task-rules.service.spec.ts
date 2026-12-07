@@ -242,13 +242,6 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
     expect(copilotTask.create).not.toHaveBeenCalled();
   });
 
-  it('itemcode.* 任务书别名 → 归一化后命中规范键规则', async () => {
-    const { service, created } = setup();
-    const out = await service.process(input({ type: 'itemcode.transfer.dispatched' }));
-    expect(out.action).toBe('CREATE');
-    expect(created[0].taskType).toBe('RECEIVE_PENDING');
-  });
-
   it('质量问题退货 → 另加一条退回上级（不同 taskType 各自幂等）', async () => {
     const { service, created } = setup();
     await service.process(
@@ -264,7 +257,7 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
     const { service, created } = setup();
     await service.process(
       input({
-        type: 'itemcode.stock.warning',
+        type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
         payload: { productName: '精华', warningKind: 'MIXED_SELL', dealerExternalId: 305 },
       }),
     );

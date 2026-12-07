@@ -1,10 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
-import {
-  getEventTypeDef,
-  normalizeItemcodeEventType,
-  type ItemcodeInboundEvent,
-} from '@meiliclub/shared';
+import { getEventTypeDef, type ItemcodeInboundEvent } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StaffTaskRulesService } from './staff-task-rules.service';
 
@@ -65,18 +61,15 @@ export class ItemcodeEventInboxService {
     }
 
     // 事件目录登记 + 白名单校验（陷阱 2：未登记类型 emit 会被静默丢弃，这里显式进死信）
-    const normalized = normalizeItemcodeEventType(event.type);
     const registered = getEventTypeDef(event.type);
     if (!registered) {
       return this.deadLetter(event, `未知事件类型 ${event.type}（未登记进 EVENT_CATALOG）`, row.id);
     }
     const parsedPayload = registered.payloadSchema.safeParse(event.payload);
-    if (!parsedPayload.success || !normalized) {
+    if (!parsedPayload.success) {
       return this.deadLetter(
         event,
-        !parsedPayload.success
-          ? `载荷不符合契约：${parsedPayload.error.issues[0]?.message ?? 'unknown'}`
-          : `事件类型 ${event.type} 已登记但不在规则白名单`,
+        `载荷不符合契约：${parsedPayload.error.issues[0]?.message ?? 'unknown'}`,
         row.id,
       );
     }
