@@ -58,10 +58,18 @@ export class StoreCouponClaimService {
     private readonly settings: SettingsService,
   ) {}
 
-  /** 可领到店券列表（过滤已领满 perUserLimit） */
-  async listClaimableTemplates(userId: string) {
+  /**
+   * 可领到店券列表（过滤已领满 perUserLimit）。
+   * serviceItemId 有值时只查映射到该测肤到店项目的模板；无匹配返回空列表，由前端回落默认列表。
+   */
+  async listClaimableTemplates(userId: string, serviceItemId?: string) {
     const templates = await this.prisma.couponTemplate.findMany({
-      where: { kind: 'STORE_VISIT', status: 'ACTIVE', deletedAt: null },
+      where: {
+        kind: 'STORE_VISIT',
+        status: 'ACTIVE',
+        deletedAt: null,
+        ...(serviceItemId ? { serviceItemId } : {}),
+      },
       orderBy: [{ sort: 'asc' }, { updatedAt: 'desc' }],
       include: {
         product: { select: { id: true, name: true, coverImage: true } },
@@ -94,6 +102,7 @@ export class StoreCouponClaimService {
           displayPriceFen: template.displayPriceFen,
           validDays: template.validDays,
           perUserLimit: template.perUserLimit,
+          serviceItemId: template.serviceItemId,
           claimedCount,
           remaining: Number.isFinite(limit) ? Math.max(0, limit - claimedCount) : null,
           product: template.product,

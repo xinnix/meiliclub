@@ -86,10 +86,29 @@ describe('ChannelController 入参校验', () => {
     expect(ctx.bindingService.getMine).toHaveBeenCalledWith('u1');
   });
 
-  it('到店券可领列表：按当前用户过滤', async () => {
-    await ctx.controller.listClaimableCouponTemplates('u1');
+  it('到店券可领列表：不带参按当前用户过滤，透传 undefined', async () => {
+    await ctx.controller.listClaimableCouponTemplates('u1', {});
 
-    expect(ctx.storeCouponClaimService.listClaimableTemplates).toHaveBeenCalledWith('u1');
+    expect(ctx.storeCouponClaimService.listClaimableTemplates).toHaveBeenCalledWith(
+      'u1',
+      undefined,
+    );
+  });
+
+  it('到店券可领列表：带 serviceItemId 按到店项目预选', async () => {
+    await ctx.controller.listClaimableCouponTemplates('u1', { serviceItemId: ' si1 ' });
+
+    expect(ctx.storeCouponClaimService.listClaimableTemplates).toHaveBeenCalledWith('u1', 'si1');
+  });
+
+  it('到店券可领列表：空 serviceItemId / 未声明字段 → 400', () => {
+    expect(() => ctx.controller.listClaimableCouponTemplates('u1', { serviceItemId: '' })).toThrow(
+      BadRequestException,
+    );
+    expect(() =>
+      ctx.controller.listClaimableCouponTemplates('u1', { serviceItemId: 'si1', kind: 'REDEEM' }),
+    ).toThrow(BadRequestException);
+    expect(ctx.storeCouponClaimService.listClaimableTemplates).not.toHaveBeenCalled();
   });
 
   it('领取到店券：合法 body 透传 userId/templateId/storeId', async () => {
