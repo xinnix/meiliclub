@@ -1,0 +1,141 @@
+/**
+ * 渠道 API（A-P3 到店券与门店线，C3）
+ * 门店列表 / 我的绑定与换绑 / 可领到店券 / 领取（选店 + 0 元到店单）。
+ * 类型对齐后端 zod 契约（infra/shared/src/channel.ts / store-coupon.ts 与 channel 服务出参）。
+ */
+import { API_ENDPOINTS } from '@/config/api'
+import { http } from '@/utils/http'
+
+/** 门店列表项（GET /channel/stores） */
+export interface ChannelStore {
+  id: string
+  name: string
+  address: string | null
+  phone: string | null
+  latitude: number | null
+  longitude: number | null
+  /** 距查询坐标的球面距离（米）；未授权定位或门店无坐标时为 null */
+  distanceMeters: number | null
+  /** 在册美容师数 */
+  staffCount: number
+}
+
+export interface ChannelStoreListResult {
+  items: ChannelStore[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
+/** 可领到店券（GET /channel/coupon-templates） */
+export interface ChannelCouponTemplate {
+  id: string
+  name: string
+  kind: 'REDEEM' | 'STORE_VISIT'
+  /** 券面展示价（分）：票据上的「价值」 */
+  displayPriceFen: number
+  validDays: number
+  perUserLimit: number
+  claimedCount: number
+  /** 剩余可领数；null = 不限 */
+  remaining: number | null
+  product: { id: string; name: string; coverImage: string | null } | null
+}
+
+/** 门店绑定的企微活码（美容师引导态展示） */
+export interface ChannelLiveCode {
+  id: string
+  name: string
+  qrUrl: string | null
+  status: string
+}
+
+export interface ChannelStoreStaff {
+  id: string
+  name: string
+  phone: string | null
+}
+
+export interface ChannelBinding {
+  id: string
+  storeId: string | null
+  storeStaffId: string | null
+  dealerExternalId: number | null
+  source: string
+  status: string
+  createdAt: string
+  store: {
+    id: string
+    name: string
+    address: string | null
+    phone: string | null
+    latitude: number | null
+    longitude: number | null
+    liveCode: ChannelLiveCode | null
+  } | null
+  storeStaff: ChannelStoreStaff | null
+}
+
+export interface ChannelBindingResult {
+  binding: ChannelBinding | null
+  /** 12 个月内剩余换绑次数 */
+  remainingRebinds: number
+}
+
+/** 领取到店券结果（POST /channel/coupons/claim） */
+export interface ClaimStoreCouponResult {
+  coupon: {
+    id: string
+    status: string
+    expireAt: string
+    claimedStoreId: string | null
+    fulfillOrderId: string | null
+    template: { id: string; name: string; displayPriceFen: number; validDays: number }
+  }
+  order: {
+    id: string
+    orderNo: string
+    status: string
+    totalAmountFen: number
+    originalAmountFen: number
+    discountFen: number
+    fulfillType: string
+    expireAt: string | null
+  }
+  store: { id: string; name: string; address: string | null } | null
+  /** QR 内容：订单号 + 券码（HMAC 短签） */
+  code: string
+  binding: { id: string; storeId: string | null; storeStaffId: string | null } | null
+}
+
+export const channelApi = {
+  /** 门店列表：有坐标按距离升序（服务端算）；q 搜名称/地址 */
+  listStores: (
+    params?: { lat?: number; lng?: number; q?: string; page?: number; pageSize?: number },
+    options?: { showLoading?: boolean },
+  ) =>
+    http.get<ChannelStoreListResult>(API_ENDPOINTS.channelStores, params, {
+      showLoading: options?.showLoading ?? false,
+    }),
+
+  /** 我的绑定：门店 + 美容师 + 换绑剩余次数 */
+  getBinding: () =>
+    http.get<ChannelBindingResult>(API_ENDPOINTS.channelBinding, undefined, {
+      showLoading: false,
+    }),
+
+  /** 换绑门店（12 个月内最多 2 次；同店幂等不消耗次数） */
+  rebind: (storeId: string) =>
+    http.post<ChannelBindingResult>(API_ENDPOINTS.channelRebind, { storeId }),
+
+  /** 可领到店券列表（已领满的过滤掉） */
+  listClaimableCouponTemplates: () =>
+    http.get<ChannelCouponTemplate[]>(API_ENDPOINTS.channelCouponTemplates, undefined, {
+      showLoading: false,
+    }),
+
+  /** 领取到店券：选店 + 绑定门店 + 0 元到店单（后端单事务幂等） */
+  claimCoupon: (data: { templateId: string; storeId: string }) =>
+    http.post<ClaimStoreCouponResult>(API_ENDPOINTS.channelCouponClaim, data),
+}

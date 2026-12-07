@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MyCoupon } from '@/api/mall'
 import { onShow } from '@dcloudio/uni-app'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { mallApi } from '@/api/mall'
 
 definePage({
@@ -15,9 +15,27 @@ const list = ref<MyCoupon[]>([])
 const loading = ref(true)
 const isLoggedIn = ref(false)
 
+/** 到店券（待使用优先）与兑换卡两分区；兑换卡渲染行为保持不变 */
+const storeCoupons = computed(() => {
+  const rank = (c: MyCoupon) => (c.status === 'ISSUED' ? 0 : c.status === 'REDEEMED' ? 1 : 2)
+  return list.value
+    .filter((c) => c.kind === 'STORE_VISIT')
+    .sort(
+      (a, b) =>
+        rank(a) - rank(b) || new Date(a.expireAt).getTime() - new Date(b.expireAt).getTime(),
+    )
+})
+const redeemCoupons = computed(() => list.value.filter((c) => c.kind !== 'STORE_VISIT'))
+
 const STATUS_TEXT: Record<string, string> = {
   ISSUED: '待兑换',
   REDEEMED: '已兑换',
+  EXPIRED: '已过期',
+}
+
+const STORE_STATUS_TEXT: Record<string, string> = {
+  ISSUED: '待使用',
+  REDEEMED: '已核销',
   EXPIRED: '已过期',
 }
 
@@ -52,15 +70,27 @@ function goLogin() {
 function goRedeem(item: MyCoupon) {
   uni.navigateTo({ url: `/pages/coupon/redeem?token=${item.token}` })
 }
+
+/** 到店券出示：未核销跳「我的门店」并自动打开券码（无效态只提示） */
+function openStoreCoupon(item: MyCoupon) {
+  if (item.status !== 'ISSUED') {
+    uni.showToast({
+      title: item.status === 'REDEEMED' ? '该到店券已核销' : '该到店券已过期',
+      icon: 'none',
+    })
+    return
+  }
+  uni.navigateTo({ url: `/pages/store/bound?couponId=${item.id}` })
+}
 </script>
 
 <template>
   <view class="page-root">
-    <AppNavBar title="我的兑换卡" />
+    <AppNavBar title="我的券包" />
 
     <template v-if="!isLoggedIn">
       <view class="empty-block">
-        <text class="empty-title">登录后查看我的兑换卡</text>
+        <text class="empty-title">登录后查看我的券包</text>
         <view class="primary-btn" @tap="goLogin">
           <text class="primary-btn-text">去登录</text>
         </view>
@@ -70,42 +100,85 @@ function goRedeem(item: MyCoupon) {
     <template v-else>
       <view v-if="loading" class="hint-text">加载中...</view>
       <view v-else-if="list.length === 0" class="empty-block">
-        <text class="empty-title">还没有兑换卡</text>
-        <text class="empty-sub">参与「推荐有礼」等活动即可获得</text>
+        <text class="empty-title">还没有券</text>
+        <text class="empty-sub">参与「推荐有礼」等活动即可获得兑换卡</text>
       </view>
-      <view v-else class="coupon-list">
-        <view
-          v-for="item in list"
-          :key="item.id"
-          class="coupon-card"
-          :class="{ dimmed: item.status !== 'ISSUED' }"
-        >
-          <image
-            class="coupon-cover"
-            :src="item.coverImage || '/static/default-avatar.png'"
-            mode="aspectFill"
-          />
-          <view class="coupon-info">
-            <text class="coupon-name">{{ item.couponName }}</text>
-            <text v-if="item.productName" class="coupon-product">{{ item.productName }}</text>
-            <text class="coupon-meta">
-              {{
-                item.status === 'REDEEMED' && item.redeemedAt
-                  ? `${fmtDate(item.redeemedAt)} 已兑换`
-                  : `${fmtDate(item.expireAt)} 前有效`
-              }}
-            </text>
+
+      <template v-else>
+        <!-- 到店券：门店 / 有效期 / 状态；未核销点开出示券码 -->
+        <template v-if="storeCoupons.length > 0">
+          <view class="sec-head">
+            <text class="sec-title">到店券</text>
+            <text class="sec-sub">到店出示券码即可使用</text>
           </view>
-          <view class="coupon-right">
-            <text class="coupon-status" :class="item.status.toLowerCase()">{{
-              STATUS_TEXT[item.status] || item.status
-            }}</text>
-            <view v-if="item.status === 'ISSUED'" class="redeem-btn" @tap="goRedeem(item)">
-              <text class="redeem-btn-text">去兑换</text>
+          <view class="coupon-list">
+            <view
+              v-for="item in storeCoupons"
+              :key="item.id"
+              class="coupon-card store-coupon"
+              :class="{ dimmed: item.status !== 'ISSUED' }"
+              @tap="openStoreCoupon(item)"
+            >
+              <view class="store-coupon-badge">
+                <text class="store-coupon-badge-text">到店</text>
+              </view>
+              <view class="coupon-info">
+                <text class="coupon-name">{{ item.couponName }}</text>
+                <text class="coupon-product">{{ item.storeVisit?.storeName || '门店' }}</text>
+                <text class="coupon-meta">{{ fmtDate(item.expireAt) }} 前有效</text>
+              </view>
+              <view class="coupon-right">
+                <text class="coupon-status" :class="item.status.toLowerCase()">{{
+                  STORE_STATUS_TEXT[item.status] || item.status
+                }}</text>
+                <view v-if="item.status === 'ISSUED'" class="store-present-btn">
+                  <text class="store-present-text">出示券码</text>
+                </view>
+              </view>
             </view>
           </view>
-        </view>
-      </view>
+        </template>
+
+        <!-- 兑换卡：行为不变 -->
+        <template v-if="redeemCoupons.length > 0">
+          <view class="sec-head">
+            <text class="sec-title">兑换卡</text>
+          </view>
+          <view class="coupon-list">
+            <view
+              v-for="item in redeemCoupons"
+              :key="item.id"
+              class="coupon-card"
+              :class="{ dimmed: item.status !== 'ISSUED' }"
+            >
+              <image
+                class="coupon-cover"
+                :src="item.coverImage || '/static/default-avatar.png'"
+                mode="aspectFill"
+              />
+              <view class="coupon-info">
+                <text class="coupon-name">{{ item.couponName }}</text>
+                <text v-if="item.productName" class="coupon-product">{{ item.productName }}</text>
+                <text class="coupon-meta">
+                  {{
+                    item.status === 'REDEEMED' && item.redeemedAt
+                      ? `${fmtDate(item.redeemedAt)} 已兑换`
+                      : `${fmtDate(item.expireAt)} 前有效`
+                  }}
+                </text>
+              </view>
+              <view class="coupon-right">
+                <text class="coupon-status" :class="item.status.toLowerCase()">{{
+                  STATUS_TEXT[item.status] || item.status
+                }}</text>
+                <view v-if="item.status === 'ISSUED'" class="redeem-btn" @tap="goRedeem(item)">
+                  <text class="redeem-btn-text">去兑换</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </template>
+      </template>
     </template>
   </view>
 </template>
@@ -144,6 +217,23 @@ function goRedeem(item: MyCoupon) {
   color: #999999;
 }
 
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 28rpx 4rpx 16rpx;
+}
+.sec-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+}
+.sec-sub {
+  font-size: 22rpx;
+  color: #8a8a92;
+}
+
 .coupon-list {
   display: flex;
   flex-direction: column;
@@ -159,6 +249,40 @@ function goRedeem(item: MyCoupon) {
 }
 .coupon-card.dimmed {
   opacity: 0.72;
+}
+
+/* 到店券：lilac 徽标 + 出示入口（品牌紫链接态） */
+.store-coupon:active {
+  opacity: 0.85;
+}
+.store-coupon-badge {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 16rpx;
+  background: #efe8f7;
+  border: 1rpx solid rgba(210, 194, 232, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.store-coupon-badge-text {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #6e47b0;
+  letter-spacing: 2rpx;
+}
+.store-present-btn {
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
+  border: 1rpx solid rgba(210, 194, 232, 0.8);
+}
+.store-present-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #57368e;
 }
 .coupon-cover {
   width: 120rpx;
