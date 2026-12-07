@@ -11,8 +11,16 @@ function createCtx() {
     getMine: vi.fn(async () => ({ binding: null, remainingRebinds: 2 })),
     rebind: vi.fn(async () => ({ binding: null, remainingRebinds: 1 })),
   };
-  const controller = new ChannelController(channelService as any, bindingService as any);
-  return { controller, channelService, bindingService };
+  const storeCouponClaimService = {
+    listClaimableTemplates: vi.fn(async () => []),
+    claim: vi.fn(async () => ({ coupon: null, order: null })),
+  };
+  const controller = new ChannelController(
+    channelService as any,
+    bindingService as any,
+    storeCouponClaimService as any,
+  );
+  return { controller, channelService, bindingService, storeCouponClaimService };
 }
 
 describe('ChannelController 入参校验', () => {
@@ -76,5 +84,30 @@ describe('ChannelController 入参校验', () => {
     await ctx.controller.getBinding('u1');
 
     expect(ctx.bindingService.getMine).toHaveBeenCalledWith('u1');
+  });
+
+  it('到店券可领列表：按当前用户过滤', async () => {
+    await ctx.controller.listClaimableCouponTemplates('u1');
+
+    expect(ctx.storeCouponClaimService.listClaimableTemplates).toHaveBeenCalledWith('u1');
+  });
+
+  it('领取到店券：合法 body 透传 userId/templateId/storeId', async () => {
+    await ctx.controller.claimCoupon('u1', { templateId: 't1', storeId: 's1' });
+
+    expect(ctx.storeCouponClaimService.claim).toHaveBeenCalledWith('u1', {
+      templateId: 't1',
+      storeId: 's1',
+    });
+  });
+
+  it('领取到店券：未声明字段/空值 → 400', () => {
+    expect(() =>
+      ctx.controller.claimCoupon('u1', { templateId: 't1', storeId: 's1', extra: 1 }),
+    ).toThrow(BadRequestException);
+    expect(() => ctx.controller.claimCoupon('u1', { templateId: '', storeId: 's1' })).toThrow(
+      BadRequestException,
+    );
+    expect(ctx.storeCouponClaimService.claim).not.toHaveBeenCalled();
   });
 });

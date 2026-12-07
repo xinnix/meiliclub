@@ -325,6 +325,52 @@ export class ChannelBindingService {
     return result.count;
   }
 
+  /**
+   * 领券选店的门店槽位（C2 领取事务内调用）：
+   * - 无 ACTIVE 绑定：建行（门店 + 来源 STORE_CLAIM）；
+   * - 有 ACTIVE 但只有美容师（storeId 为空）：补门店槽位；
+   * - 已有 ACTIVE 门店：不覆盖（尊重顾客主动选择，方案 §3.1）。
+   * 并发写入的 partial unique 冲突由调用方事务回滚后重试收敛。
+   */
+  async ensureStoreSlot(
+    tx: Prisma.TransactionClient,
+    input: { userId: string; storeId: string; dealerExternalId?: number | null },
+  ): Promise<{ bindingId: string; storeId: string; created: boolean; filled: boolean }> {
+    const active = await tx.channelBinding.findFirst({
+      where: { userId: input.userId, status: 'ACTIVE' },
+      select: { id: true, storeId: true },
+    });
+
+    if (!active) {
+      const created = await tx.channelBinding.create({
+        data: {
+          userId: input.userId,
+          storeId: input.storeId,
+          dealerExternalId: input.dealerExternalId ?? null,
+          source: 'STORE_CLAIM',
+          status: 'ACTIVE',
+        },
+        select: { id: true, storeId: true },
+      });
+      return {
+        bindingId: created.id,
+        storeId: created.storeId ?? input.storeId,
+        created: true,
+        filled: true,
+      };
+    }
+
+    if (active.storeId) {
+      return { bindingId: active.id, storeId: active.storeId, created: false, filled: false };
+    }
+
+    await tx.channelBinding.updateMany({
+      where: { id: active.id, status: 'ACTIVE', storeId: null },
+      data: { storeId: input.storeId, dealerExternalId: input.dealerExternalId ?? null },
+    });
+    return { bindingId: active.id, storeId: input.storeId, created: false, filled: true };
+  }
+
   private async overwriteBeautician(
     active: ActiveBindingRow,
     input: {
