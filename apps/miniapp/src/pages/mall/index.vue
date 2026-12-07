@@ -1,24 +1,66 @@
 <script setup lang="ts">
 import type { MallProduct } from '@/api/mall'
-import { onLoad, onPullDownRefresh, onShareAppMessage, onShow } from '@dcloudio/uni-app'
-import { ref } from 'vue'
+import { onLoad, onShareAppMessage, onShow } from '@dcloudio/uni-app'
+import { computed, nextTick, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
 import { buildSharePath, savePendingRef, warmMyCode } from '@/utils/referral'
 
 definePage({
   style: {
-    enablePullDownRefresh: true,
+    // 分类页整页不滚动（左右两栏各自滚动），下拉刷新由右栏 scroll-view 的 refresher 接管
     backgroundColor: '#F6F5F8',
     navigationStyle: 'custom',
   },
 })
+
+/** 「全部」哨兵：与分类展示文案解耦，避免后台把分类写成「全部」时误判 */
+const ALL_CATEGORY = '__ALL__'
 
 const products = ref<MallProduct[]>([])
 const loading = ref(true)
 /** 商品加载失败标记：失败显示可重试错误行，而不是让失败伪装成「暂无商品」 */
 const productsError = ref(false)
 const cartCount = ref(0)
+/** 右栏下拉刷新中（scroll-view refresher 的受控状态） */
+const refreshing = ref(false)
+/** 当前选中分类 */
+const activeCategory = ref(ALL_CATEGORY)
+/** 右栏 scroll-view 的受控滚动位置：切分类时归零 */
+const paneScrollTop = ref(0)
+let paneScrollTopNow = 0
+
+interface CategoryGroup {
+  name: string
+  items: MallProduct[]
+}
+
+/** 分类栏数据：按商品 sort 顺序聚合 category 自由文本（空值归「其他」） */
+const categories = computed<CategoryGroup[]>(() => {
+  const groups: CategoryGroup[] = []
+  const index = new Map<string, CategoryGroup>()
+  for (const product of products.value) {
+    const name = product.category?.trim() || '其他'
+    let group = index.get(name)
+    if (!group) {
+      group = { name, items: [] }
+      index.set(name, group)
+      groups.push(group)
+    }
+    group.items.push(product)
+  }
+  return groups
+})
+
+const filteredProducts = computed(() => {
+  if (activeCategory.value === ALL_CATEGORY) return products.value
+  return categories.value.find((group) => group.name === activeCategory.value)?.items ?? []
+})
+
+/** 右栏标题文案（哨兵值「全部」的展示名） */
+const activeCategoryLabel = computed(() =>
+  activeCategory.value === ALL_CATEGORY ? '全部' : activeCategory.value,
+)
 
 onLoad((options: any) => {
   // 推荐归因：推荐有礼页的分享卡片落在本页，捕获推荐码（登录后静默绑定）
@@ -36,23 +78,50 @@ onShareAppMessage(async () => {
   return { title: '罗丽芬美丽俱乐部 · 精选好物', path }
 })
 
-onPullDownRefresh(async () => {
-  await loadProducts()
-  uni.stopPullDownRefresh()
-})
-
 async function loadProducts() {
   loading.value = true
   try {
     const res = await productApi.listActive()
     products.value = res.data || []
     productsError.value = false
+    // 数据刷新后当前分类可能已不存在，回落到「全部」
+    if (
+      activeCategory.value !== ALL_CATEGORY &&
+      !categories.value.some((group) => group.name === activeCategory.value)
+    ) {
+      activeCategory.value = ALL_CATEGORY
+    }
   } catch (error) {
     console.error('加载商品失败:', error)
     productsError.value = true
     uni.showToast({ title: '商品加载失败', icon: 'none' })
   } finally {
     loading.value = false
+  }
+}
+
+/** 右栏下拉刷新（替代整页 onPullDownRefresh：页面本身不滚动） */
+async function onRefresh() {
+  refreshing.value = true
+  try {
+    await loadProducts()
+  } finally {
+    refreshing.value = false
+  }
+}
+
+function onPaneScroll(e: any) {
+  paneScrollTopNow = e.detail.scrollTop
+}
+
+/** 切分类：右栏回到顶部（两个 tick 写入不同值，确保 scroll-top 属性变化能驱动滚动） */
+async function selectCategory(name: string) {
+  if (name === activeCategory.value) return
+  activeCategory.value = name
+  if (paneScrollTopNow > 0) {
+    paneScrollTop.value = paneScrollTopNow
+    await nextTick()
+    paneScrollTop.value = 0
   }
 }
 
@@ -83,8 +152,8 @@ function goToDetail(product: MallProduct) {
 <template>
   <view class="page-root">
     <AppNavBar />
-    <view class="px-4 pb-8">
-      <!-- 购物车栏（列表上方，文档流内；右下角始终只属于 meiliclub AI） -->
+    <!-- 购物车栏（列表上方，文档流内；右下角始终只属于 meiliclub AI） -->
+    <view class="cart-wrap">
       <view class="cart-bar" @tap="goToCart">
         <svg
           viewBox="0 0 24 24"
@@ -103,81 +172,107 @@ function goToDetail(product: MallProduct) {
         <text v-if="cartCount > 0" class="cart-bar-count">{{ cartCount }} 件</text>
         <text class="cart-bar-action">{{ cartCount > 0 ? '去结算 ›' : '去看看 ›' }}</text>
       </view>
+    </view>
 
-      <view v-if="loading && products.length === 0" class="py-20 text-center">
-        <text class="text-sm text-on-surface-variant"> 加载中... </text>
-      </view>
+    <!-- 左分类、右商品，两栏各自滚动 -->
+    <view class="mall-body">
+      <scroll-view class="cat-rail" scroll-y :show-scrollbar="false">
+        <view class="cat-list">
+          <view
+            class="cat-item"
+            :class="{ 'cat-item--active': activeCategory === ALL_CATEGORY }"
+            @tap="selectCategory(ALL_CATEGORY)"
+          >
+            <text class="cat-name">全部</text>
+          </view>
+          <view
+            v-for="group in categories"
+            :key="group.name"
+            class="cat-item"
+            :class="{ 'cat-item--active': activeCategory === group.name }"
+            @tap="selectCategory(group.name)"
+          >
+            <text class="cat-name">{{ group.name }}</text>
+          </view>
+        </view>
+      </scroll-view>
 
-      <view v-else-if="productsError" class="section-error" @tap="loadProducts">
-        <text class="section-error-text">商品加载失败</text>
-        <text class="section-error-retry">点击重试 ›</text>
-      </view>
+      <scroll-view
+        class="goods-pane"
+        scroll-y
+        :show-scrollbar="false"
+        :scroll-top="paneScrollTop"
+        :refresher-enabled="true"
+        :refresher-triggered="refreshing"
+        refresher-background="#F6F5F8"
+        @refresherrefresh="onRefresh"
+        @scroll="onPaneScroll"
+      >
+        <view class="goods-inner">
+          <view v-if="loading && products.length === 0" class="pane-state">
+            <text class="pane-state-text">加载中...</text>
+          </view>
 
-      <view v-else-if="products.length === 0" class="py-20 text-center">
-        <text class="text-sm text-on-surface-variant"> 暂无商品 </text>
-      </view>
+          <view v-else-if="productsError" class="pane-state pane-state--tap" @tap="loadProducts()">
+            <text class="pane-state-text">商品加载失败</text>
+            <text class="pane-state-retry">点击重试 ›</text>
+          </view>
 
-      <view v-else class="grid grid-cols-2 gap-3 pt-3">
-        <view
-          v-for="product in products"
-          :key="product.id"
-          class="product-card overflow-hidden rounded-xl shadow-sm"
-          @tap="goToDetail(product)"
-        >
-          <image
-            class="h-320rpx w-full"
-            :src="product.coverImage || '/static/logo-mark.png'"
-            mode="aspectFill"
-          />
-          <view class="p-3">
-            <text class="block text-base text-on-surface font-bold leading-5 line-clamp-2">
-              {{ product.name }}
-            </text>
-            <text
-              v-if="product.shortDescription"
-              class="line-clamp-1 mt-1 block text-xs text-on-surface-variant"
+          <view v-else-if="filteredProducts.length === 0" class="pane-state">
+            <text class="pane-state-text">暂无商品</text>
+          </view>
+
+          <view v-else class="goods-list">
+            <view class="pane-head">
+              <text class="pane-title">{{ activeCategoryLabel }}</text>
+              <text class="pane-count">{{ filteredProducts.length }} 件</text>
+            </view>
+            <view
+              v-for="product in filteredProducts"
+              :key="product.id"
+              class="goods-card"
+              @tap="goToDetail(product)"
             >
-              {{ product.shortDescription }}
-            </text>
-            <view class="mt-2 flex items-baseline gap-2">
-              <text class="text-lg text-primary font-bold">
-                ¥{{ formatPrice(product.priceFen) }}
-              </text>
-              <text
-                v-if="product.originalPriceFen"
-                class="text-xs text-on-surface-variant line-through"
-              >
-                ¥{{ formatPrice(product.originalPriceFen) }}
-              </text>
-              <text v-if="product.stock === 0" class="sold-out-tag"> 已售罄 </text>
+              <image
+                class="goods-cover"
+                :src="product.coverImage || '/static/logo-mark.png'"
+                mode="aspectFill"
+              />
+              <view class="goods-info">
+                <text class="goods-name">{{ product.name }}</text>
+                <text v-if="product.shortDescription" class="goods-desc">
+                  {{ product.shortDescription }}
+                </text>
+                <view class="goods-foot">
+                  <text class="goods-price">¥{{ formatPrice(product.priceFen) }}</text>
+                  <text v-if="product.originalPriceFen" class="goods-price-original">
+                    ¥{{ formatPrice(product.originalPriceFen) }}
+                  </text>
+                  <text v-if="product.stock === 0" class="sold-out-tag">已售罄</text>
+                </view>
+              </view>
             </view>
           </view>
         </view>
-      </view>
+      </scroll-view>
     </view>
   </view>
 </template>
 
 <style lang="scss" scoped>
 .page-root {
-  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  /* H5 端减去底部 tabBar；小程序端 --window-bottom 为 0 */
+  height: calc(100vh - var(--window-bottom, 0px));
+  overflow: hidden;
   background-color: #f6f5f8;
 }
 
-.product-card {
-  background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(42, 42, 46, 0.08);
-}
-
-/* 售罄标签（库存 0；null = 不限不显示） */
-.sold-out-tag {
+/* 购物车栏（列表上方，文档流内；右下角始终只属于 meiliclub AI） */
+.cart-wrap {
   flex-shrink: 0;
-  font-size: 20rpx;
-  font-weight: 600;
-  color: #6e47b0;
-  background: rgba(110, 71, 176, 0.12);
-  padding: 2rpx 12rpx;
-  border-radius: 8rpx;
+  padding: 0 32rpx;
 }
 
 .cart-bar {
@@ -219,29 +314,208 @@ function goToDetail(product: MallProduct) {
   font-weight: 600;
 }
 
-/* 错误恢复行：与首页 section-error 同款（白卡 + 发丝线 + 樱粉重试 CTA） */
-.section-error {
+/* 左右分栏：左分类、右商品，各自滚动 */
+.mall-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 0 32rpx 0 24rpx;
+  margin-top: 8rpx;
+}
+
+.cat-rail {
+  width: 168rpx;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  padding: 8rpx 8rpx 40rpx 0;
+}
+
+.cat-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 96rpx;
+  padding: 16rpx 10rpx;
+  border-radius: 16rpx;
+  box-sizing: border-box;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.cat-name {
+  font-size: 25rpx;
+  line-height: 1.35;
+  color: #5c5c64;
+  text-align: center;
+  word-break: break-all;
+}
+
+.cat-item--active {
+  background: #ffffff;
+  box-shadow: 0 4rpx 16rpx rgba(42, 42, 46, 0.05);
+
+  .cat-name {
+    color: #6e47b0;
+    font-weight: 700;
+  }
+
+  /* 选中：左侧品牌紫指示条 */
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 6rpx;
+    height: 36rpx;
+    border-radius: 999rpx;
+    background: #6e47b0;
+  }
+}
+
+.goods-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.goods-inner {
+  padding: 8rpx 0 60rpx 16rpx;
+}
+
+.pane-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  padding: 8rpx 4rpx 16rpx;
+}
+.pane-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+}
+.pane-count {
+  font-size: 22rpx;
+  color: #8a8a92;
+}
+
+.goods-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.goods-card {
+  display: flex;
+  gap: 18rpx;
+  padding: 18rpx;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
+  border-radius: 20rpx;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.goods-cover {
+  width: 160rpx;
+  height: 160rpx;
+  flex-shrink: 0;
+  border-radius: 14rpx;
+  background: #f3f1f6;
+}
+
+.goods-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 2rpx 0;
+}
+
+.goods-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #2a2a2e;
+}
+
+.goods-desc {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  line-height: 1.4;
+  color: #8a8a92;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.goods-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.goods-price {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #6e47b0;
+}
+
+.goods-price-original {
+  font-size: 22rpx;
+  color: #b6b2bc;
+  text-decoration: line-through;
+}
+
+/* 售罄标签（库存 0；null = 不限不显示） */
+.sold-out-tag {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #6e47b0;
+  background: rgba(110, 71, 176, 0.12);
+  padding: 2rpx 12rpx;
+  border-radius: 8rpx;
+}
+
+/* 右栏状态位：加载中 / 失败重试 / 暂无商品 */
+.pane-state {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8rpx;
-  margin: 40rpx 32rpx 0;
-  padding: 24rpx;
-  background: #ffffff;
-  border: 2rpx solid rgba(42, 42, 46, 0.08);
-  border-radius: 24rpx;
+  padding: 160rpx 0;
+}
 
+.pane-state--tap {
   &:active {
     opacity: 0.6;
   }
 }
 
-.section-error-text {
+.pane-state-text {
   font-size: 24rpx;
-  color: #5c5c64;
+  color: #8a8a92;
 }
 
-.section-error-retry {
+.pane-state-retry {
   font-size: 24rpx;
   font-weight: 600;
   color: #6e47b0;

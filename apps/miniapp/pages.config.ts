@@ -13,7 +13,6 @@ export default defineUniPages({
       style: {
         backgroundColor: '#F6F5F8',
         navigationStyle: 'custom',
-        enablePullDownRefresh: true,
       },
     },
     {
