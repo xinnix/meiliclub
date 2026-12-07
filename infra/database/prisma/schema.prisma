@@ -1663,6 +1663,7 @@ model CouponTemplate {
   storeScopeType CouponStoreScopeType @default(ALL) @map("store_scope_type") // 可领取门店范围
   storeScopeIds Json?              @map("store_scope_ids") // LIST 模式下的门店 id 数组
   displayPriceFen Int              @default(0) @map("display_price_fen") // 券面展示价（分）：到店单 originalAmountFen 来源
+  serviceItemId   String?          @map("service_item_id") // 关联测肤到店项目（报告页按它预选券模板；null = 不关联）
   status      CouponTemplateStatus @default(DRAFT)
   sort        Int                  @default(0)
   createdById String?              @map("created_by_id")
@@ -1672,6 +1673,7 @@ model CouponTemplate {
   deletedAt   DateTime?            @map("deleted_at")
 
   product             Product             @relation(fields: [productId], references: [id])
+  serviceItem         SkinServiceItem?    @relation(fields: [serviceItemId], references: [id], onDelete: SetNull)
   coupons             Coupon[]
   marketingStrategies MarketingStrategy[]
   createdBy           Admin?              @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -1680,6 +1682,7 @@ model CouponTemplate {
   @@index([status])
   @@index([productId])
   @@index([kind])
+  @@index([serviceItemId])
   @@index([deletedAt])
   @@map("coupon_templates")
 }
@@ -2841,6 +2844,7 @@ model SkinServiceItem {
 
   createdBy Admin? @relation("SkinServiceItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("SkinServiceItemUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  couponTemplates CouponTemplate[]
 
   @@map("skin_service_items")
 }
