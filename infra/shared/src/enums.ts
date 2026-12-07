@@ -185,6 +185,9 @@ export type TagDefOrigin = z.infer<typeof TagDefOriginEnum>;
 export const StoreStatusEnum = z.enum(['ACTIVE', 'INACTIVE']);
 export type StoreStatus = z.infer<typeof StoreStatusEnum>;
 
+export const AreaCodeStatusEnum = z.enum(['ACTIVE', 'DISABLED']);
+export type AreaCodeStatus = z.infer<typeof AreaCodeStatusEnum>;
+
 export const KnowledgeDocStatusEnum = z.enum([
   'UPLOADED',
   'PARSING',
@@ -266,3 +269,24 @@ export const UserServiceReminderTypeEnum = z.enum([
   'ADVISOR_ACTION',
 ]);
 export type UserServiceReminderType = z.infer<typeof UserServiceReminderTypeEnum>;
+
+export const ItemcodeDictTypeEnum = z.enum(['DEALERS', 'EXPERTS', 'PRODUCTS']);
+export type ItemcodeDictType = z.infer<typeof ItemcodeDictTypeEnum>;
+
+export const ItemcodeSyncStatusEnum = z.enum(['NEVER', 'OK', 'ERROR']);
+export type ItemcodeSyncStatus = z.infer<typeof ItemcodeSyncStatusEnum>;
+
+export const ChannelBindingSourceEnum = z.enum(['STORE_CLAIM', 'WECOM_ADD', 'MIGRATION', 'ADMIN']);
+export type ChannelBindingSource = z.infer<typeof ChannelBindingSourceEnum>;
+
+export const ChannelBindingStatusEnum = z.enum(['ACTIVE', 'REPLACED', 'ENDED']);
+export type ChannelBindingStatus = z.infer<typeof ChannelBindingStatusEnum>;
+
+export const MerchantOwnerTypeEnum = z.enum(['STORE', 'DEALER']);
+export type MerchantOwnerType = z.infer<typeof MerchantOwnerTypeEnum>;
+
+export const ItemcodeClaimStatusEnum = z.enum(['PENDING', 'POSTED', 'FAILED', 'REVOKED']);
+export type ItemcodeClaimStatus = z.infer<typeof ItemcodeClaimStatusEnum>;
+
+export const ItemcodeInboxStatusEnum = z.enum(['RECEIVED', 'PROCESSED', 'FAILED']);
+export type ItemcodeInboxStatus = z.infer<typeof ItemcodeInboxStatusEnum>;

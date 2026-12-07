@@ -138,6 +138,27 @@ const AdvisorRotatedPayload = z.object({
   rotateIndex: z.number().int().optional(),
 });
 
+/** 渠道绑定·门店槽位写入（领券选店 / 换绑 / 后台指定；C1 先由换绑产生） */
+const ChannelStoreBoundPayload = z.object({
+  bindingId: z.string(),
+  storeId: z.string(),
+  storeStaffId: z.string().optional(),
+  source: z.string().max(20),
+  /** 换绑审计：被替换的旧 ACTIVE 绑定 id */
+  previousBindingId: z.string().optional(),
+});
+
+/** 渠道绑定·美容师槽位写入（企微活码加好友「加谁绑谁」，后加覆盖前者） */
+const ChannelBeauticianBoundPayload = z.object({
+  bindingId: z.string(),
+  storeStaffId: z.string(),
+  employeeId: z.string(),
+  storeId: z.string().optional(),
+  source: z.string().max(20),
+  /** 覆盖审计：被覆盖的旧美容师（事件流即审计链） */
+  previousStoreStaffId: z.string().optional(),
+});
+
 const UserRegisteredPayload = z.object({
   /** 注册渠道：EMAIL 邮箱注册 / WECHAT 微信首次登录建号 */
   channel: z.enum(['EMAIL', 'WECHAT']).optional(),
@@ -261,6 +282,22 @@ const defs: EventTypeDef[] = [
     source: 'miniapp',
     description: '客户主动换专属顾问',
     payloadSchema: AdvisorRotatedPayload,
+  },
+  {
+    type: 'channel.store_bound',
+    category: 'lifecycle',
+    source: 'miniapp',
+    description:
+      '渠道绑定·门店槽位写入（换绑/后台指定；顾客主动换店时旧绑定 REPLACED，审计链见 previousBindingId）',
+    payloadSchema: ChannelStoreBoundPayload,
+  },
+  {
+    type: 'channel.beautician_bound',
+    category: 'lifecycle',
+    source: 'wecom',
+    description:
+      '渠道绑定·美容师槽位写入（企微活码加好友「加谁绑谁」，后加覆盖前者；previousStoreStaffId 留覆盖审计）',
+    payloadSchema: ChannelBeauticianBoundPayload,
   },
   {
     type: 'identity.user_registered',

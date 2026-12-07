@@ -145,6 +145,7 @@ model User {
   growthLedgers          GrowthValueLedger[]
   level                  MembershipLevel?      @relation("UserLevel", fields: [levelId], references: [id], onDelete: SetNull)
   skinReports            SkinReport[]          @relation("SkinReportUser")
+  channelBindings        ChannelBinding[]
 
   @@index([openid])
   @@index([currentCycleEndAt])
@@ -1151,12 +1152,13 @@ model Store {
   updatedAt       DateTime    @updatedAt @map("updated_at")
   deletedAt       DateTime?   @map("deleted_at")
 
-  createdBy Admin?       @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  orders    Order[]
-  dealer    Dealer?      @relation("StoreDealer", fields: [dealerId], references: [id], onDelete: SetNull)
-  staff     StoreStaff[]
-  merchant  Merchant?    @relation("MerchantStore")
-  liveCode  LiveCode?    @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
+  createdBy       Admin?           @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  orders          Order[]
+  dealer          Dealer?          @relation("StoreDealer", fields: [dealerId], references: [id], onDelete: SetNull)
+  staff           StoreStaff[]
+  channelBindings ChannelBinding[]
+  merchant        Merchant?        @relation("MerchantStore")
+  liveCode        LiveCode?        @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([deletedAt])
@@ -1386,6 +1388,7 @@ model Employee {
   avatar             String? // 头像 URL（管理端上传）
   skills             String? // 技能标签（逗号分隔，如「售后,退换货」），客服升级按意图匹配顾问
   wecomUserid        String   @unique @map("wecom_userid") // 企微成员 userid，生成「联系我」二维码的依据
+  phone              String? // 手机号（企微通讯录同步；与 StoreStaff.phone 配对的钥匙）
   qrUrl              String?  @map("qr_url") // 活码二维码 URL（lazy 生成后缓存）
   contactWayConfigId String?  @map("contact_way_config_id") // 企微 contact_way config_id（scene=2 二维码）
   // scene=1「在小程序中联系」型 config_id，即小程序「联系我」插件的 plugid（lazy 生成后缓存）
@@ -1408,8 +1411,10 @@ model Employee {
   assignedTasks        CopilotTask[]       @relation("CopilotTaskAssignee") // 派单的销售任务
   assignedContentTasks ContentTask[]       @relation("ContentTaskAssignee") // 派单的内容任务（F10 P2）
   advisorAssignments   AdvisorAssignment[] // 专属顾问分配单（客户-顾问关系）
+  storeStaffs          StoreStaff[]        // 配对的美容师缓存行（A-P3 渠道线）
 
   @@index([isActive, sort])
+  @@index([phone])
   @@map("employees")
 }
 
@@ -2418,15 +2423,61 @@ model StoreStaff {
   storeName       String?   @map("store_name") // 源端冗余名称，每次全量从源头刷新
   status          String? // 源端状态透传
   isActive        Boolean   @default(true)
+  employeeId      String?   @map("employee_id") // 配对的企微成员（手机号自动配对 / admin 指认；A-P3）
   sourceUpdatedAt DateTime? @map("source_updated_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  store Store? @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  store           Store?           @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  employee        Employee?        @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  channelBindings ChannelBinding[]
 
   @@index([storeId])
   @@index([phone])
+  @@index([employeeId])
   @@map("channel_store_staff")
+}
+
+// ============================================
+// 渠道绑定 (ChannelBinding) —— 顾客 → 门店/美容师/经销商的唯一生效记录（A-P3 渠道地基）
+// 同一顾客同时最多一条 ACTIVE：partial unique index 由迁移手写
+// （channel_bindings_active_user_uq，Prisma schema 表达不了 WHERE 条件）。
+// 门店槽位只由领券选店/迁移/后台指定写入；美容师槽位只由企微活码加好友写入（加谁绑谁）。
+// ============================================
+enum ChannelBindingSource {
+  STORE_CLAIM // 领到店券时选店
+  WECOM_ADD // 活码加好友（写美容师槽位）
+  MIGRATION // 存量迁移
+  ADMIN // 后台指定
+}
+
+enum ChannelBindingStatus {
+  ACTIVE // 当前生效
+  REPLACED // 换绑后留审计
+  ENDED // 门店停用等原因结束
+}
+
+model ChannelBinding {
+  id               String                @id @default(cuid())
+  userId           String                @map("user_id")
+  storeId          String?               @map("store_id") // 可空：加好友发生在选店前时先只有人
+  storeStaffId     String?               @map("store_staff_id")
+  dealerExternalId Int?                  @map("dealer_external_id") // 所属经销商快照（随门店解析，防缓存变动）
+  source           ChannelBindingSource
+  status           ChannelBindingStatus @default(ACTIVE)
+  replacedById     String?               @map("replaced_by_id") // 换绑后指向新记录（审计链）
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store      Store?      @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  storeStaff StoreStaff? @relation(fields: [storeStaffId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@index([storeId])
+  @@index([storeStaffId])
+  @@map("channel_bindings")
 }
 
 // ============================================

@@ -255,6 +255,11 @@ export const StoreStatusOptions = [
   { label: '停用', value: 'INACTIVE' },
 ] as const;
 
+export const AreaCodeStatusOptions = [
+  { label: '启用', value: 'ACTIVE' },
+  { label: '禁用', value: 'DISABLED' },
+] as const;
+
 export const KnowledgeDocStatusOptions = [
   { label: 'UPLOADED', value: 'UPLOADED' },
   { label: 'PARSING', value: 'PARSING' },
@@ -358,4 +363,47 @@ export const UserServiceReminderTypeOptions = [
   { label: 'LOGISTICS_DELIVERED', value: 'LOGISTICS_DELIVERED' },
   { label: 'REPURCHASE_WINDOW', value: 'REPURCHASE_WINDOW' },
   { label: 'ADVISOR_ACTION', value: 'ADVISOR_ACTION' },
+] as const;
+
+export const ItemcodeDictTypeOptions = [
+  { label: 'DEALERS', value: 'DEALERS' },
+  { label: 'EXPERTS', value: 'EXPERTS' },
+  { label: 'PRODUCTS', value: 'PRODUCTS' },
+] as const;
+
+export const ItemcodeSyncStatusOptions = [
+  { label: 'NEVER', value: 'NEVER' },
+  { label: 'OK', value: 'OK' },
+  { label: 'ERROR', value: 'ERROR' },
+] as const;
+
+export const ChannelBindingSourceOptions = [
+  { label: 'STORE_CLAIM', value: 'STORE_CLAIM' },
+  { label: 'WECOM_ADD', value: 'WECOM_ADD' },
+  { label: 'MIGRATION', value: 'MIGRATION' },
+  { label: 'ADMIN', value: 'ADMIN' },
+] as const;
+
+export const ChannelBindingStatusOptions = [
+  { label: '启用', value: 'ACTIVE' },
+  { label: 'REPLACED', value: 'REPLACED' },
+  { label: 'ENDED', value: 'ENDED' },
+] as const;
+
+export const MerchantOwnerTypeOptions = [
+  { label: 'STORE', value: 'STORE' },
+  { label: 'DEALER', value: 'DEALER' },
+] as const;
+
+export const ItemcodeClaimStatusOptions = [
+  { label: '待处理', value: 'PENDING' },
+  { label: 'POSTED', value: 'POSTED' },
+  { label: '失败', value: 'FAILED' },
+  { label: 'REVOKED', value: 'REVOKED' },
+] as const;
+
+export const ItemcodeInboxStatusOptions = [
+  { label: 'RECEIVED', value: 'RECEIVED' },
+  { label: 'PROCESSED', value: 'PROCESSED' },
+  { label: '失败', value: 'FAILED' },
 ] as const;
