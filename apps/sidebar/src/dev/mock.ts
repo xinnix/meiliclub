@@ -27,7 +27,7 @@ const isLegacy = (() => {
 
 /** SVG 占位图（品牌渐变 + 序号），离线可渲染 */
 function ph(i: number, label: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45A6FF"/><stop offset="1" stop-color="#0064D2"/></linearGradient></defs><rect width="600" height="800" fill="url(#g)"/><text x="50%" y="46%" font-size="220" fill="rgba(255,255,255,0.92)" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif">${i}</text><text x="50%" y="72%" font-size="40" fill="rgba(255,255,255,0.85)" text-anchor="middle" font-family="sans-serif">${label}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b64c4"/><stop offset="1" stop-color="#6e47b0"/></linearGradient></defs><rect width="600" height="800" fill="url(#g)"/><text x="50%" y="46%" font-size="220" fill="rgba(255,255,255,0.92)" text-anchor="middle" dominant-baseline="middle" font-family="serif">${i}</text><text x="50%" y="72%" font-size="40" fill="rgba(255,255,255,0.85)" text-anchor="middle" font-family="serif">${label}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
