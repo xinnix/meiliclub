@@ -52,7 +52,7 @@ onLoad((query) => {
   else loadError.value = '缺少报告参数'
 })
 
-/** 到店项目 → 领到店体验券（带 SkinServiceItem id 进选店页） */
+/** 到店项目 → 领对应服务券（推荐快照的 productId 即 SkinServiceItem id，作为 itemId 传入） */
 function goClaim(item: { productId: string }) {
   uni.navigateTo({ url: `/pages/store/claim?itemId=${encodeURIComponent(item.productId)}` })
 }

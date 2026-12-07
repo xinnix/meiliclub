@@ -17,10 +17,12 @@ definePage({
  * 领到店券 + 选店（演示 s-store / 方案 §六）。
  * 流程：可领券票卡（服务券 lilac / 小样券 lime-soft）→ 定位 + 门店列表（距离/美容师数/搜索）
  * → 单选门店 →「领取并绑定门店」→ 后端单事务（绑定门店 + 券 + 0 元到店单）→ 我的门店页。
- * itemId：测肤报告到店项目入口携带（当前仅作推荐态标记，券模板与服务项目的映射待后端补字段）。
+ * itemId：测肤报告到店项目入口携带（SkinServiceItem id）→ 按 serviceItemId 预选映射券模板。
  */
 const itemId = ref('')
 const isLoggedIn = ref(false)
+/** 是否命中了映射到到店项目的预选券（用于报告入口提示文案） */
+const matchedItem = ref(false)
 
 const templates = ref<ChannelCouponTemplate[]>([])
 const templatesLoading = ref(false)
@@ -80,9 +82,19 @@ function autoSelectTemplate() {
 async function loadTemplates() {
   if (templates.value.length === 0) templatesLoading.value = true
   templatesError.value = ''
+  matchedItem.value = false
   try {
-    const res = await channelApi.listClaimableCouponTemplates()
-    templates.value = res.data || []
+    // 报告入口：先按 serviceItemId 拉预选模板；无匹配（空列表）回落默认可领列表
+    const params = itemId.value ? { serviceItemId: itemId.value } : undefined
+    const res = await channelApi.listClaimableCouponTemplates(params)
+    let list = res.data || []
+    if (params && list.length === 0) {
+      const fallback = await channelApi.listClaimableCouponTemplates()
+      list = fallback.data || []
+    } else {
+      matchedItem.value = !!params
+    }
+    templates.value = list
     autoSelectTemplate()
   } catch (error: any) {
     templatesError.value = error?.message || '到店券加载失败，请稍后重试'
@@ -195,7 +207,9 @@ onShow(() => {
         </view>
 
         <view v-if="itemId" class="reco-note">
-          <text class="reco-text">来自你的肌肤报告 · 到店推荐</text>
+          <text class="reco-text">{{
+            matchedItem ? '来自你的肌肤报告 · 已为你匹配服务券' : '来自你的肌肤报告 · 到店推荐'
+          }}</text>
         </view>
 
         <!-- 可领券票卡：点选一张领取 -->
