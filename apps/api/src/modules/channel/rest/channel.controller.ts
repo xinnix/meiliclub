@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  ChannelCouponTemplateListQuerySchema,
   ChannelStoreListQuerySchema,
   ClaimStoreCouponSchema,
   RebindChannelBindingSchema,
@@ -56,10 +57,14 @@ export class ChannelController {
     return this.bindingService.rebind(userId, data.storeId);
   }
 
-  /** 可领到店券列表（已领满 perUserLimit 的过滤掉） */
+  /** 可领到店券列表（已领满 perUserLimit 的过滤掉）；serviceItemId 可选：按到店项目预选 */
   @Get('coupon-templates')
-  listClaimableCouponTemplates(@CurrentUser('id') userId: string) {
-    return this.storeCouponClaimService.listClaimableTemplates(userId);
+  listClaimableCouponTemplates(
+    @CurrentUser('id') userId: string,
+    @Query() query: Record<string, string>,
+  ) {
+    const data = parseOrBadRequest(ChannelCouponTemplateListQuerySchema, query);
+    return this.storeCouponClaimService.listClaimableTemplates(userId, data.serviceItemId);
   }
 
   /** 领取到店券：选店 + 绑定 + 0 元到店单（单事务幂等） */

@@ -55,6 +55,7 @@ export const couponRouter = router({
             orderBy: input?.orderBy || [{ sort: 'asc' }, { updatedAt: 'desc' }],
             include: {
               product: { select: { id: true, name: true, priceFen: true, coverImage: true } },
+              serviceItem: { select: { id: true, name: true } },
               _count: { select: { coupons: true } },
             },
           }),
@@ -68,7 +69,10 @@ export const couponRouter = router({
       .query(async ({ ctx, input }) => {
         const template = await ctx.prisma.couponTemplate.findUnique({
           where: { id: input.id },
-          include: { product: { select: { id: true, name: true, priceFen: true } } },
+          include: {
+            product: { select: { id: true, name: true, priceFen: true } },
+            serviceItem: { select: { id: true, name: true } },
+          },
         });
         if (!template || template.deletedAt)
           throw new NotFoundBusinessException('CouponTemplate', input.id, ErrorCodes.NOT_FOUND);

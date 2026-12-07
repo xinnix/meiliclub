@@ -37,6 +37,8 @@ export interface ChannelCouponTemplate {
   displayPriceFen: number
   validDays: number
   perUserLimit: number
+  /** 关联的测肤到店项目（SkinServiceItem）；null = 不关联 */
+  serviceItemId: string | null
   claimedCount: number
   /** 剩余可领数；null = 不限 */
   remaining: number | null
@@ -129,9 +131,9 @@ export const channelApi = {
   rebind: (storeId: string) =>
     http.post<ChannelBindingResult>(API_ENDPOINTS.channelRebind, { storeId }),
 
-  /** 可领到店券列表（已领满的过滤掉） */
-  listClaimableCouponTemplates: () =>
-    http.get<ChannelCouponTemplate[]>(API_ENDPOINTS.channelCouponTemplates, undefined, {
+  /** 可领到店券列表（已领满的过滤掉）；serviceItemId 按测肤到店项目预选 */
+  listClaimableCouponTemplates: (params?: { serviceItemId?: string }) =>
+    http.get<ChannelCouponTemplate[]>(API_ENDPOINTS.channelCouponTemplates, params, {
       showLoading: false,
     }),
 

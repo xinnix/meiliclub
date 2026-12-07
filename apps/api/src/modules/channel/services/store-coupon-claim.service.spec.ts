@@ -267,7 +267,60 @@ describe('StoreCouponClaimService.listClaimableTemplates', () => {
 
     const views = await ctx.service.listClaimableTemplates('u1');
 
+    expect(ctx.prisma.couponTemplate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { kind: 'STORE_VISIT', status: 'ACTIVE', deletedAt: null },
+      }),
+    );
     expect(views).toHaveLength(1);
     expect(views[0]).toMatchObject({ id: 't2', remaining: 1 });
+  });
+
+  it('带 serviceItemId：只查映射到该项目的 ACTIVE 到店券，已领满过滤不变', async () => {
+    const ctx = createCtx();
+    ctx.prisma.couponTemplate.findMany = vi.fn(async () => [
+      {
+        ...template,
+        serviceItemId: 'si1',
+        product: { id: 'p1', name: '服务', coverImage: null },
+      },
+      {
+        ...template,
+        id: 't2',
+        serviceItemId: 'si1',
+        name: '小样券',
+        product: null,
+      },
+    ]);
+    ctx.prisma.coupon.findMany = vi.fn(async () => [{ templateId: 't1' }]);
+
+    const views = await ctx.service.listClaimableTemplates('u1', 'si1');
+
+    expect(ctx.prisma.couponTemplate.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          kind: 'STORE_VISIT',
+          status: 'ACTIVE',
+          deletedAt: null,
+          serviceItemId: 'si1',
+        },
+      }),
+    );
+    expect(ctx.prisma.coupon.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ claimedUserId: 'u1' }) }),
+    );
+    expect(views).toHaveLength(1);
+    expect(views[0]).toMatchObject({ id: 't2', serviceItemId: 'si1', remaining: 1 });
+  });
+
+  it('带 serviceItemId 无匹配：返回空列表，不查已领额度', async () => {
+    const ctx = createCtx();
+    ctx.prisma.couponTemplate.findMany = vi.fn(async () => []);
+    ctx.prisma.coupon.findMany = vi.fn(async () => []);
+
+    const views = await ctx.service.listClaimableTemplates('u1', 'si-none');
+
+    expect(views).toEqual([]);
+    expect(ctx.prisma.coupon.findMany).not.toHaveBeenCalled();
   });
 });
