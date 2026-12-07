@@ -5,11 +5,25 @@ import { z } from 'zod';
 // 拒绝未声明字段（strict）：分页/坐标之外的 query 一律 400，防止静默忽略。
 // ============================================
 
+// query 值来自 HTTP 字符串：显式拒绝空串（z.coerce.number('') 会静默变 0）
+const latitude = z
+  .string()
+  .trim()
+  .min(1, '纬度不能为空')
+  .transform(Number)
+  .pipe(z.number().min(-90).max(90));
+const longitude = z
+  .string()
+  .trim()
+  .min(1, '经度不能为空')
+  .transform(Number)
+  .pipe(z.number().min(-180).max(180));
+
 /** 门店列表查询：lat/lng 必须成对出现；q 搜名称/地址 */
 export const ChannelStoreListQuerySchema = z
   .object({
-    lat: z.coerce.number().min(-90).max(90).optional(),
-    lng: z.coerce.number().min(-180).max(180).optional(),
+    lat: latitude.optional(),
+    lng: longitude.optional(),
     q: z.string().trim().max(100).optional(),
     page: z.coerce.number().int().min(1).optional(),
     pageSize: z.coerce.number().int().min(1).max(50).optional(),

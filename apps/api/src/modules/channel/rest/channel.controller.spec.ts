@@ -54,6 +54,10 @@ describe('ChannelController 入参校验', () => {
     expect(() => ctx.controller.listStores({ lat: '91', lng: '120' })).toThrow(BadRequestException);
   });
 
+  it('门店查询：空坐标串 → 400（不被 coerce 成 0）', () => {
+    expect(() => ctx.controller.listStores({ lat: '', lng: '' })).toThrow(BadRequestException);
+  });
+
   it('换绑：合法 body 透传 userId/storeId', async () => {
     await ctx.controller.rebind('u1', { storeId: 's1' });
 
