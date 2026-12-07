@@ -39,3 +39,15 @@
 - 精改页：首页（品牌带/积分环/服务台卡）、验真页（印章/到账卡）、我的页（mem-card）、测肤问卷页（stepper/chips）；其余 30+ 页机械映射换色。
 - SSOT：`apps/miniapp/DESIGN.md` 已重写（含双色语义 Rule、玻璃分层 Rule）。
 - 待真机走查：微信真机 conic-gradient 兼容性（iOS≥11 / Android 主流 OK）、tabBar 新图标观感、衬线栈在低端 Android 的回退。
+
+## 四、细节还原第二轮（2026-12-07，逐屏对照 1204 演示）
+
+- 首页：品牌带补 LUOLIH-FEN 字标（衬线大字距）；会员卡积分环改为 serif 大数字 +「积分 ›」；服务台「还有问题？」改紫字行 + 右箭头（黑 pill 只留给扫码 CTA）。
+- 测肤问卷/拍照：stepper 改演示圆节点（当前 lime 软底、完成 lime 实底白勾、连线）；chips 选中态 lilac 底 + 紫圆白勾；取景框改冷色底 + 紫色虚线头肩轮廓 + 黑底提示 pill + 紫角标；提示条 lime-soft；CTA 黑 pill。
+- 肌肤报告：雷达图改演示圆形雷达（白圆底 + 3 同心圆 + 6 轴 + 紫→柠渐变填充 + 顶点色标 + 名称/分数/偏低标注）；ctag 加圆点；底部改固定黑 CTA「领取到店体验券」（A-P3 前跳 mock 选店页）。
+- AI 服务台：消息行补 AI lime 头像；气泡改 16px 圆角 + lilac 细边；转人工/重置、建议动作、快捷问 chips 统一 lilac 软底；输入 dock 收编快捷问 chips（演示 chat-dock 形态）；quickQuestions 服务端为空时兜底演示三问。
+- 我的：会员卡补 LUOLIH-FEN 字标行；积分改 serif 大数字。
+- 验真：印章改居中玻璃球 hero（lime 虚线刻度环 + lilac 细环 + lime 核心紫勾）；到账卡改 lime 渐变 + conic 积分环。
+- 推荐有礼 / 订单确认：主 CTA 统一黑 pill；支付按钮文案「微信支付 ¥X」。
+- 选店/绑定（mock 数据）：s-store（券票 + 搜索 + 门店 radio + 黑 CTA）、s-bound（玻璃卡 + 美容师 + 已同步报告 pill + QR 券码 + 加微信 CTA）已按演示落地，位于 `pages/store/`。
+- 已知未做：s-order 满减券行默认关闭（`DEMO_COUPON.enabled=false`，G4 券语义未拍板）；s-skin-analyze 六维分数浮层 pill（真实分析前无结果数据，不伪造）；支付成功页「已记到美容师名下」（分账口径 M5 未立）。

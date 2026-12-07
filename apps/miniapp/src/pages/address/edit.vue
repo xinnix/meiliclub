@@ -139,7 +139,7 @@ async function save() {
         <text class="label"> 设为默认 </text>
         <switch
           :checked="form.isDefault"
-          color="#8b64c4"
+          color="#6e47b0"
           class="ml-auto"
           @change="form.isDefault = !form.isDefault"
         />
@@ -196,7 +196,7 @@ async function save() {
 
 .save-btn {
   height: 88rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 44rpx;
   display: flex;
   align-items: center;

@@ -391,27 +391,23 @@ function goAssistant() {
   margin-left: 4rpx;
   font-size: 26rpx;
 }
-/* 主入口：还有问题问 meiliclub AI（黑 pill --cta，演示主按钮语言），浅分割线与提醒区隔开 */
+/* 主入口：还有问题问 meiliclub AI（演示 ask-remo：紫字行 + 右箭头，非黑 pill —— 黑 pill 留给首页扫码 CTA） */
 .ask-sec {
-  margin-top: 24rpx;
-  padding-top: 24rpx;
-  border-top: 2rpx solid rgba(42, 42, 46, 0.06);
+  margin-top: 8rpx;
+  padding-top: 8rpx;
 }
 .ask-btn {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 10rpx;
-  height: 80rpx;
-  border-radius: 40rpx;
-  background: #1c1c22;
-  color: #ffffff;
-  font-size: 28rpx;
-  font-weight: 600;
-  letter-spacing: 2rpx;
+  padding: 20rpx 4rpx 8rpx;
+  color: #6e47b0;
+  font-size: 26rpx;
+  font-weight: 500;
 }
 .ask-btn:active {
-  opacity: 0.88;
+  opacity: 0.8;
 }
 .ask-arrow {
   font-size: 28rpx;

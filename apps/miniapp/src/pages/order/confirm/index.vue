@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { MallAddress, MallOrder, MallProduct } from '@/api/mall'
+import type { DemoStore } from '@/mock/demo'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, mallApi, ORDER_STATUS_TEXT, productApi } from '@/api/mall'
+// 演示数据：门店绑定态与满减券（A-P3/A-P4 前的 UI 先行），见 src/mock/demo.ts
+import { DEMO_COUPON, readDemoStore } from '@/mock/demo'
 import { clearLoginCancelled, isLoginRecentlyCancelled } from '@/utils/login-guard'
 
 definePage({
@@ -41,6 +44,25 @@ const totalFen = computed(() => {
   if (mode.value === 'create') return (product.value?.priceFen ?? 0) * quantity.value
   return order.value?.totalAmountFen ?? 0
 })
+
+/* ---- 演示：门店绑定态与满减券（仅视觉，不进下单 payload） ---- */
+// 演示绑定态（A-P3 前的顾问条数据源）；真实绑定落地后由渠道接口给出
+const boundStore = ref<DemoStore | null>(null)
+// 券行仅当演示开关打开且金额满足门槛时出现；开关只改「实付」展示，
+// 提交与支付金额始终走后端原价（G4 券语义拍板前不假装改价）
+const couponApplied = ref(true)
+const couponVisible = computed(
+  () => DEMO_COUPON.enabled && totalFen.value >= DEMO_COUPON.thresholdFen,
+)
+const payFen = computed(() =>
+  couponVisible.value && couponApplied.value
+    ? totalFen.value - DEMO_COUPON.discountFen
+    : totalFen.value,
+)
+
+function toggleCoupon(e: any) {
+  couponApplied.value = !!e?.detail?.value
+}
 
 onLoad((options: any) => {
   // 收银台小程序码扫码进入：scene 为 URL 编码的 query string（微信文档要求先 decode）
@@ -102,6 +124,7 @@ async function refreshAddresses() {
 async function init() {
   loading.value = true
   errorMsg.value = ''
+  boundStore.value = readDemoStore()
   try {
     if (mode.value === 'create') {
       const [productRes, addressRes] = await Promise.all([
@@ -259,6 +282,15 @@ function goOrders() {
     </view>
 
     <template v-else>
+      <!-- 专属美容师条（演示 advisor-bar：绑定门店后出现） -->
+      <view v-if="boundStore" class="advisor-bar">
+        <view class="ava">{{ '陈' }}</view>
+        <view class="advisor-info">
+          <text class="advisor-name">专属美容师 陈静</text>
+          <text class="advisor-store">{{ boundStore.name }} · 售后由她协助</text>
+        </view>
+      </view>
+
       <!-- 收货地址（新建订单：立即购买与购物车结算） -->
       <template v-if="mode !== 'pay'">
         <view v-if="selectedAddress" class="card mx-4 mt-4 rounded-xl p-4" @tap="chooseAddress">
@@ -422,11 +454,31 @@ function goOrders() {
         </template>
       </view>
 
-      <!-- 合计 -->
+      <!-- 优惠券行（演示 coupon orow：G4 拍板前仅展示，不进支付金额） -->
+      <view v-if="couponVisible" class="orow-card">
+        <view class="orow-main">
+          <text class="orow-lab">优惠券</text>
+          <text class="orow-sub">{{ DEMO_COUPON.name }} {{ DEMO_COUPON.label }}</text>
+        </view>
+        <text class="orow-val">−¥{{ formatPrice(DEMO_COUPON.discountFen) }}</text>
+        <switch
+          class="coupon-switch"
+          :checked="couponApplied"
+          color="#6e47b0"
+          @change="toggleCoupon"
+        />
+      </view>
+
+      <!-- 实付（演示 pay-row：serif 大数字，券启用时带划线原价） -->
       <view class="card mx-4 mt-4 rounded-xl p-4">
-        <view class="flex items-center justify-between">
-          <text class="text-sm text-on-surface-variant"> 合计 </text>
-          <text class="text-lg text-primary font-bold"> ¥{{ formatPrice(totalFen) }} </text>
+        <view class="pay-row">
+          <text class="pay-lab">实付</text>
+          <view class="pay-nums">
+            <text v-if="couponVisible && couponApplied" class="pay-orig">
+              ¥{{ formatPrice(totalFen) }}
+            </text>
+            <text class="pay-now serif-display">¥{{ formatPrice(payFen) }}</text>
+          </view>
         </view>
       </view>
 
@@ -434,7 +486,13 @@ function goOrders() {
       <view class="bottom-bar">
         <view class="pay-btn" :class="{ disabled: submitting }" @tap="submitOrder">
           <text class="pay-btn-text">
-            {{ submitting ? '处理中...' : mode === 'pay' ? '立即支付' : '提交订单并支付' }}
+            {{
+              submitting
+                ? '处理中...'
+                : mode === 'pay'
+                  ? `微信支付 ¥${formatPrice(payFen)}`
+                  : `提交订单并支付 ¥${formatPrice(payFen)}`
+            }}
           </text>
         </view>
       </view>
@@ -467,8 +525,9 @@ function goOrders() {
 .step-btn {
   width: 52rpx;
   height: 52rpx;
-  border-radius: 12rpx;
-  background: #f7efeb;
+  border-radius: 16rpx;
+  background: rgba(239, 232, 247, 0.7);
+  border: 1rpx solid rgba(210, 194, 232, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -496,12 +555,12 @@ function goOrders() {
 
 .pay-btn {
   height: 88rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(28, 28, 34, 0.16);
 
   &:active {
     transform: scale(0.98);
@@ -516,5 +575,120 @@ function goOrders() {
   font-size: 32rpx;
   font-weight: 700;
   color: #ffffff;
+}
+
+/* 专属美容师条（演示 advisor-bar：lilac 底） */
+.advisor-bar {
+  margin: 24rpx 32rpx 0;
+  padding: 24rpx 28rpx;
+  border-radius: 32rpx;
+  background: #efe8f7;
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.advisor-bar .ava {
+  flex: none;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: #e8edc8;
+  color: #4d5817;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.advisor-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.advisor-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #2a2a2e;
+}
+
+.advisor-store {
+  font-size: 22rpx;
+  color: #5c5c64;
+}
+
+/* 优惠券行（演示 orow） */
+.orow-card {
+  margin: 24rpx 32rpx 0;
+  padding: 24rpx 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 32rpx;
+}
+
+.orow-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.orow-lab {
+  font-size: 26rpx;
+  color: #2a2a2e;
+  font-weight: 500;
+}
+
+.orow-sub {
+  font-size: 22rpx;
+  color: #8a8a92;
+}
+
+.orow-val {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #6e47b0;
+}
+
+.coupon-switch {
+  transform: scale(0.8);
+  flex: none;
+}
+
+/* 实付行（演示 pay-row） */
+.pay-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.pay-lab {
+  font-size: 26rpx;
+  color: #8a8a92;
+}
+
+.pay-nums {
+  display: flex;
+  align-items: baseline;
+  gap: 16rpx;
+}
+
+.pay-orig {
+  font-size: 26rpx;
+  color: #8a8a92;
+  text-decoration: line-through;
+}
+
+.pay-now {
+  font-size: 52rpx;
+  color: #2a2a2e;
+  font-variant-numeric: tabular-nums;
 }
 </style>

@@ -6,13 +6,15 @@ import { onLoad } from '@dcloudio/uni-app'
 import { toSkinMetricViews } from '@meiliclub/shared'
 /**
  * 测肤 · 第 3 步 报告（A-P2）。
- * 结论标签 + 一句话评估 + 六项指标条（0-100 展示分，由 1-5 档位确定性派生，非仪器测量）
- * + 规则式推荐（到店项目 / 居家搭配）。P3 接到店券后，到店项目卡片挂领券入口。
+ * 结论标签 + 一句话评估 + 六维雷达（canvas）+ 指标列表
+ * + 规则式推荐（到店项目 / 居家搭配）。
+ * 主 CTA「领取到店体验券」走演示门店旅程（pages/store/select，A-P3 前为 mock）。
  */
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { skinApi } from '@/api/skin'
-
 import AppNavBar from '@/components/AppNavBar.vue'
+
+import { withCanvas2d } from '@/utils/canvas-draw'
 
 definePage({
   style: {
@@ -24,9 +26,7 @@ definePage({
 const report = ref<SkinReportView | null>(null)
 const loadError = ref('')
 
-const metricViews = computed<SkinMetricView[]>(() =>
-  report.value ? toSkinMetricViews(report.value.metrics as SkinMetrics) : [],
-)
+const metricViews = ref<SkinMetricView[]>([])
 const serviceItems = computed(
   () => report.value?.recommend?.items.filter((i) => i.kind === 'service') ?? [],
 )
@@ -43,6 +43,9 @@ async function load(id: string) {
   try {
     const res = await skinApi.getReport(id)
     report.value = res.data
+    metricViews.value = toSkinMetricViews(res.data.metrics as SkinMetrics)
+    await nextTick()
+    setTimeout(drawRadar, 100) // 等 canvas 节点挂载
   } catch {
     loadError.value = '报告不存在或已删除'
   }
@@ -51,6 +54,100 @@ onLoad((query) => {
   if (query?.id) load(String(query.id))
   else loadError.value = '缺少报告参数'
 })
+
+/* 六维雷达（演示 radar-card；canvas 2d 节点绘制，坐标系为 CSS 像素，两端通用） */
+function drawRadar() {
+  const views = metricViews.value
+  if (!views.length) return
+  withCanvas2d('#radarCanvas', (ctx, w, h) => {
+    const cx = w / 2
+    const cy = h / 2
+    const R = w * 0.31
+    const n = views.length
+    const angle = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / n
+    const pt = (i: number, ratio: number) => ({
+      x: cx + Math.cos(angle(i)) * R * ratio,
+      y: cy + Math.sin(angle(i)) * R * ratio,
+    })
+
+    // 白色圆底 + 同心圆网格（演示 radar-card：圆形雷达，非多边形环）
+    ctx.beginPath()
+    ctx.arc(cx, cy, R * 1.09, 0, Math.PI * 2)
+    ctx.fillStyle = '#ffffff'
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(210,194,232,.9)'
+    ctx.lineWidth = 0.8
+    ctx.stroke()
+    ctx.strokeStyle = 'rgba(210,194,232,.55)'
+    ctx.lineWidth = 0.7
+    for (const level of [1 / 3, 2 / 3, 1]) {
+      ctx.beginPath()
+      ctx.arc(cx, cy, R * level, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    // 轴线
+    ctx.strokeStyle = 'rgba(210,194,232,.55)'
+    ctx.lineWidth = 0.6
+    for (let i = 0; i < n; i++) {
+      ctx.beginPath()
+      ctx.moveTo(cx, cy)
+      ctx.lineTo(pt(i, 1).x, pt(i, 1).y)
+      ctx.stroke()
+    }
+    // 数据多边形（演示渐变芯：紫 → 柠纵向渐变）
+    ctx.beginPath()
+    for (let i = 0; i <= n; i++) {
+      const v = views[i % n]
+      const p = pt(i % n, Math.max(0.08, v.score / 100))
+      if (i === 0) ctx.moveTo(p.x, p.y)
+      else ctx.lineTo(p.x, p.y)
+    }
+    const grad = ctx.createLinearGradient(cx, cy - R, cx, cy + R)
+    grad.addColorStop(0, 'rgba(110,71,176,.35)')
+    grad.addColorStop(1, 'rgba(183,200,90,.28)')
+    ctx.fillStyle = grad
+    ctx.fill()
+    ctx.strokeStyle = '#6e47b0'
+    ctx.lineWidth = 1.2
+    ctx.stroke()
+    // 顶点（演示：偏低紫、达标柠）
+    for (let i = 0; i < n; i++) {
+      const v = views[i]
+      const p = pt(i, Math.max(0.08, v.score / 100))
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2)
+      ctx.fillStyle = v.score < 50 ? '#6e47b0' : '#b7c85a'
+      ctx.fill()
+      ctx.strokeStyle = '#ffffff'
+      ctx.lineWidth = 1
+      ctx.stroke()
+    }
+    // 顶点标注：名称 + 分数（+ 偏低）
+    ctx.textAlign = 'center'
+    for (let i = 0; i < n; i++) {
+      const v = views[i]
+      const dirX = Math.cos(angle(i))
+      const dirY = Math.sin(angle(i))
+      const lx = cx + dirX * (R + 17)
+      const ly = cy + dirY * (R + 17)
+      ctx.font = '11px sans-serif'
+      ctx.fillStyle = '#8a8a92'
+      ctx.fillText(v.name, lx, ly - 8)
+      ctx.font = '600 15px sans-serif'
+      ctx.fillStyle = '#2a2a2e'
+      ctx.fillText(String(v.score), lx, ly + 8)
+      if (v.score < 50) {
+        ctx.font = '10px sans-serif'
+        ctx.fillStyle = '#6e47b0'
+        ctx.fillText('偏低', lx, ly + 22)
+      }
+    }
+  })
+}
+
+function goStore() {
+  uni.navigateTo({ url: '/pages/store/select' })
+}
 
 function goGoods(item: { productId: string }) {
   // P2 推荐快照只有 productId（无 slug），先带用户到商城；P3 推荐快照带 slug 后直达详情
@@ -72,39 +169,34 @@ function goArchive() {
       </view>
 
       <template v-else-if="report">
+        <!-- 报告 hero（演示 report-hero：衬线标题 + ctag + 一句话评估） -->
         <view class="rhead">
-          <text class="rtitle">肌肤报告</text>
+          <text class="rtitle serif-display">你的肌肤报告</text>
           <text class="rmeta">{{ formatTime(report.reportedAt) }} · 软测肤</text>
-        </view>
-
-        <!-- 结论 -->
-        <view class="card verdict-card">
-          <view class="verdict">
-            <text class="v-tag">{{ report.skinType }}</text>
-            <text v-for="c in report.concerns" :key="c" class="v-tag">{{ c }}</text>
+          <view class="ctags">
+            <view v-for="t in [report.skinType, ...report.concerns]" :key="t" class="ctag">
+              <view class="ctag-dot" />
+              <text class="ctag-text">{{ t }}</text>
+            </view>
           </view>
           <text class="summary">{{ report.summary }}</text>
         </view>
 
-        <!-- 六项指标 -->
-        <view class="card">
-          <view class="metrics">
+        <!-- 六维雷达 + 指标列表（演示 radar-card） -->
+        <view class="radar-card">
+          <canvas
+            id="radarCanvas"
+            class="radar-canvas"
+            type="2d"
+            :style="{ width: '600rpx', height: '700rpx' }"
+          />
+          <view class="mets">
             <view v-for="m in metricViews" :key="m.key" class="met">
+              <view class="met-dot" :class="{ low: m.score < 50 }" />
               <text class="met-name">{{ m.name }}</text>
-              <view class="met-bar">
-                <view
-                  class="met-fill"
-                  :class="{ low: m.score < 50 }"
-                  :style="{ width: `${m.score}%` }"
-                />
-              </view>
-              <text class="met-score" :class="{ low: m.score < 50 }">{{ m.score }}</text>
+              <text class="met-score">{{ m.score }}</text>
+              <text v-if="m.score < 50" class="met-low">偏低</text>
             </view>
-          </view>
-          <view class="level-legend">
-            <text v-for="m in metricViews" :key="m.key" class="legend-item">{{
-              `${m.name} ${m.levelLabel}`
-            }}</text>
           </view>
           <text class="metrics-note">软测肤展示分，非仪器测量；结合照片与问卷评估。</text>
         </view>
@@ -113,32 +205,32 @@ function goArchive() {
         <view class="sec"><text class="sec-title">护理建议</text></view>
         <view class="card">
           <view v-for="(a, i) in report.advice" :key="i" class="advice-row">
-            <text class="advice-dot">{{ i + 1 }}</text>
+            <view class="advice-dot">
+              <text class="advice-dot-text">{{ i + 1 }}</text>
+            </view>
             <text class="advice-text">{{ a }}</text>
           </view>
         </view>
 
-        <!-- 到店项目 -->
+        <!-- 到店项目（演示 svc-card：凭券到店，点击去领券） -->
         <template v-if="serviceItems.length">
           <view class="sec">
-            <text class="sec-title">到店项目</text>
-            <text class="sec-sub">凭券到店 · 敬请期待</text>
+            <text class="sec-kicker">凭券到店</text>
           </view>
-          <view v-for="item in serviceItems" :key="item.productId" class="card svc-card">
-            <view class="svc-icon"><text class="svc-icon-text">✦</text></view>
+          <view v-for="item in serviceItems" :key="item.productId" class="svc-card" @tap="goStore">
             <view class="svc-body">
               <text class="svc-name">{{ item.name }}</text>
               <text class="svc-reason">{{ item.reason }}</text>
+              <text class="svc-cta">领券到店体验 ›</text>
             </view>
-            <text class="svc-price">¥{{ item.price }}</text>
+            <text class="svc-price serif-display">¥{{ item.price }}</text>
           </view>
         </template>
 
         <!-- 居家搭配 -->
         <template v-if="goodsItems.length">
           <view class="sec">
-            <text class="sec-title">居家搭配</text>
-            <text class="sec-sub">按报告推荐</text>
+            <text class="sec-kicker">按报告推荐</text>
           </view>
           <view class="goods">
             <view
@@ -149,14 +241,19 @@ function goArchive() {
             >
               <text class="good-name">{{ item.name }}</text>
               <text class="good-reason">{{ item.reason }}</text>
-              <text class="good-price">¥{{ item.price }}</text>
+              <text class="good-price serif-display">¥{{ item.price }}</text>
             </view>
           </view>
         </template>
 
+        <view class="lnk" @tap="goArchive">
+          <text class="lnk-text">我的皮肤档案</text>
+        </view>
+
+        <!-- 底部固定 CTA（演示报告屏：一屏一个黑 pill 主按钮） -->
         <view class="btn-area">
-          <view class="primary-btn" @tap="goArchive">
-            <text class="primary-btn-text">我的皮肤档案</text>
+          <view class="pay-btn" @tap="goStore">
+            <text class="pay-btn-text">领取到店体验券</text>
           </view>
         </view>
       </template>
@@ -168,7 +265,8 @@ function goArchive() {
 .page-root {
   min-height: 100vh;
   background: #f6f5f8;
-  padding-bottom: 80rpx;
+  /* 底部固定 CTA 让出空间 */
+  padding-bottom: 240rpx;
 }
 
 .content {
@@ -177,8 +275,9 @@ function goArchive() {
 
 .state-card {
   margin-top: 200rpx;
-  background: #fff;
-  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 40rpx;
   padding: 60rpx;
   text-align: center;
 }
@@ -188,13 +287,14 @@ function goArchive() {
   font-size: 28rpx;
 }
 
+/* hero（演示 report-hero） */
 .rhead {
   margin: 12rpx 4rpx 20rpx;
 }
 
 .rtitle {
   display: block;
-  font-size: 44rpx;
+  font-size: 48rpx;
   font-weight: 700;
   color: #2a2a2e;
 }
@@ -206,119 +306,127 @@ function goArchive() {
   color: #8a8a92;
 }
 
-.card {
-  background: #fff;
-  border-radius: 24rpx;
-  padding: 36rpx;
-  margin-bottom: 24rpx;
-}
-
-.verdict {
+.ctags {
   display: flex;
   flex-wrap: wrap;
   gap: 12rpx;
+  margin-top: 20rpx;
 }
 
-.v-tag {
-  font-size: 26rpx;
+/* ctag：lilac 底 + 紫点 + 紫字（演示双色语义：测肤属「AI/服务」） */
+.ctag {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  font-size: 24rpx;
   font-weight: 600;
-  color: #1c1c22;
-  background: #f6e7dd;
+  color: #6e47b0;
+  background: #efe8f7;
   padding: 8rpx 22rpx;
   border-radius: 999rpx;
+}
+
+.ctag-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #6e47b0;
 }
 
 .summary {
   display: block;
   margin-top: 20rpx;
   font-size: 28rpx;
-  color: #6b5c50;
+  color: #5c5c64;
   line-height: 1.7;
 }
 
-.metrics {
+/* 雷达卡（演示 radar-card：淡紫渐变芯） */
+.radar-card {
+  background: linear-gradient(180deg, #f4eef9, #ffffff);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 48rpx;
+  padding: 24rpx 24rpx 20rpx;
+  margin-bottom: 24rpx;
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  align-items: center;
+}
+
+.radar-canvas {
+  width: 600rpx;
+  height: 700rpx;
+}
+
+.mets {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  margin-top: 8rpx;
 }
 
 .met {
-  display: grid;
-  grid-template-columns: 120rpx 1fr 60rpx;
+  display: flex;
   align-items: center;
   gap: 16rpx;
+  padding: 12rpx 8rpx;
+}
+
+.met-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #b7c85a;
+
+  &.low {
+    background: #6e47b0;
+  }
 }
 
 .met-name {
+  flex: 1;
   font-size: 26rpx;
-  color: #8a8a92;
-}
-
-.met-bar {
-  height: 10rpx;
-  border-radius: 6rpx;
-  background: #efe9df;
-  overflow: hidden;
-}
-
-.met-fill {
-  height: 100%;
-  border-radius: 6rpx;
-  background: #2a2a2e;
-}
-
-.met-fill.low {
-  background: #d2764d;
+  color: #2a2a2e;
 }
 
 .met-score {
   font-size: 26rpx;
   font-weight: 600;
   color: #2a2a2e;
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.met-score.low {
-  color: #8a8a92;
-}
-
-.level-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10rpx 20rpx;
-  margin-top: 24rpx;
-  padding-top: 20rpx;
-  border-top: 1rpx solid #e6e6ec;
-}
-
-.legend-item {
+.met-low {
   font-size: 22rpx;
-  color: #8a8a92;
+  color: #6e47b0;
+  min-width: 56rpx;
+  text-align: right;
 }
 
 .metrics-note {
   display: block;
-  margin-top: 14rpx;
+  margin-top: 12rpx;
   font-size: 22rpx;
   color: #8a8a92;
 }
 
+/* 卡片与分区 */
+.card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 40rpx;
+  padding: 36rpx;
+  margin-bottom: 24rpx;
+}
+
 .sec {
-  display: flex;
-  align-items: baseline;
-  gap: 16rpx;
   margin: 8rpx 4rpx 16rpx;
 }
 
-.sec-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #2a2a2e;
-}
-
-.sec-sub {
+.sec-kicker {
   font-size: 22rpx;
+  font-weight: 600;
+  letter-spacing: 3rpx;
   color: #8a8a92;
 }
 
@@ -338,42 +446,40 @@ function goArchive() {
   width: 36rpx;
   height: 36rpx;
   border-radius: 50%;
-  background: #eceaf0;
-  color: #1c1c22;
-  font-size: 22rpx;
-  font-weight: 600;
+  background: #efe8f7;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-top: 2rpx;
 }
 
+.advice-dot-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #6e47b0;
+}
+
 .advice-text {
   font-size: 26rpx;
-  color: #6b5c50;
+  color: #5c5c64;
   line-height: 1.6;
 }
 
+/* 到店项目卡（演示 svc-card：lime 边 + 衬线紫价） */
 .svc-card {
   display: flex;
   align-items: center;
   gap: 24rpx;
-}
+  background: #ffffff;
+  border: 1rpx solid #b7c85a;
+  border-radius: 36rpx;
+  box-shadow: 0 16rpx 40rpx rgba(183, 200, 90, 0.12);
+  padding: 32rpx 34rpx;
+  margin-bottom: 24rpx;
 
-.svc-icon {
-  flex: none;
-  width: 88rpx;
-  height: 88rpx;
-  border-radius: 24rpx;
-  background: #f6e7dd;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.svc-icon-text {
-  color: #8a8a92;
-  font-size: 40rpx;
+  &:active {
+    opacity: 0.85;
+  }
 }
 
 .svc-body {
@@ -395,13 +501,22 @@ function goArchive() {
   color: #8a8a92;
 }
 
-.svc-price {
-  font-size: 30rpx;
+.svc-cta {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 24rpx;
   font-weight: 600;
-  color: #2a2a2e;
+  color: #6e47b0;
+}
+
+.svc-price {
+  flex: none;
+  font-size: 34rpx;
+  color: #6e47b0;
   font-variant-numeric: tabular-nums;
 }
 
+/* 居家搭配 */
 .goods {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -409,9 +524,15 @@ function goArchive() {
 }
 
 .good {
-  background: #fff;
-  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 36rpx;
   padding: 28rpx;
+  box-shadow: 0 16rpx 40rpx rgba(79, 61, 120, 0.07);
+
+  &:active {
+    opacity: 0.85;
+  }
 }
 
 .good-name {
@@ -432,28 +553,52 @@ function goArchive() {
 .good-price {
   display: block;
   margin-top: 14rpx;
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #2a2a2e;
+  font-size: 32rpx;
+  color: #6e47b0;
   font-variant-numeric: tabular-nums;
 }
 
+/* 底部固定 CTA（黑 pill 一屏一个；演示报告屏固定底部） */
 .btn-area {
-  margin-top: 40rpx;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16rpx 40rpx calc(env(safe-area-inset-bottom) + 16rpx);
+  background: linear-gradient(180deg, rgba(246, 245, 248, 0), #f6f5f8 40%);
+  box-sizing: border-box;
+  z-index: 10;
 }
 
-.primary-btn {
+.pay-btn {
   height: 92rpx;
   border-radius: 46rpx;
   background: #1c1c22;
   display: flex;
   align-items: center;
   justify-content: center;
+
+  &:active {
+    transform: scale(0.98);
+  }
 }
 
-.primary-btn-text {
+.pay-btn-text {
   color: #fff;
   font-size: 32rpx;
   font-weight: 600;
+  letter-spacing: 2rpx;
+}
+
+.lnk {
+  display: flex;
+  justify-content: center;
+  padding: 24rpx;
+}
+
+.lnk-text {
+  font-size: 26rpx;
+  font-weight: 500;
+  color: #6e47b0;
 }
 </style>

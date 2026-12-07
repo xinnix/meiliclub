@@ -174,8 +174,9 @@ onLoad(load)
 }
 
 .report-card {
-  background: #fff;
-  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 36rpx;
   padding: 32rpx 36rpx;
   margin-bottom: 24rpx;
 }
@@ -195,7 +196,7 @@ onLoad(load)
 .rc-source {
   font-size: 22rpx;
   color: #8a8a92;
-  background: #eceaf0;
+  background: #f1eff4;
   padding: 4rpx 16rpx;
   border-radius: 999rpx;
 }
@@ -209,29 +210,30 @@ onLoad(load)
 
 .rc-tag {
   font-size: 24rpx;
-  color: #6b5c50;
+  color: #5c5c64;
   border: 1rpx solid #e6e6ec;
   padding: 6rpx 18rpx;
   border-radius: 999rpx;
 }
 
+/* 主 tag：lilac 底紫字（测肤属「AI/服务」语义） */
 .rc-tag.main {
-  color: #1c1c22;
-  border-color: #e7cfae;
-  background: #f6e7dd;
+  color: #6e47b0;
+  border-color: rgba(210, 194, 232, 0.8);
+  background: #efe8f7;
   font-weight: 600;
 }
 
 .rc-tag.weak {
   color: #8a8a92;
-  border-color: #eec9b8;
+  border-color: #e6e6ec;
 }
 
 .rc-summary {
   display: block;
   margin-top: 16rpx;
   font-size: 26rpx;
-  color: #6b5c50;
+  color: #5c5c64;
   line-height: 1.6;
 }
 

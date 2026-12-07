@@ -169,7 +169,7 @@ function goService() {
 .state-action {
   padding: 18rpx 44rpx;
   border-radius: 999rpx;
-  background: #8b64c4;
+  background: #1c1c22;
 }
 
 .state-action-text {

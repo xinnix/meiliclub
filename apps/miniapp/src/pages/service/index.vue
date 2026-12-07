@@ -193,7 +193,7 @@ async function startChat() {
 
 .chat-btn {
   height: 96rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 48rpx;
   display: flex;
   align-items: center;

@@ -454,7 +454,7 @@ onShareAppMessage(async () => {
   height: 88rpx;
   line-height: 88rpx;
   text-align: center;
-  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
+  background: #1c1c22;
   border-radius: 44rpx;
   border: none;
   font-size: 30rpx;
@@ -468,7 +468,7 @@ onShareAppMessage(async () => {
 .primary-btn {
   margin-top: 16rpx;
   padding: 20rpx 80rpx;
-  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
+  background: #1c1c22;
   border-radius: 44rpx;
 }
 .primary-btn-text {

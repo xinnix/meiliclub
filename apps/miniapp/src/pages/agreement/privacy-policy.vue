@@ -164,7 +164,7 @@ definePage({
 .intro-text {
   font-size: 26rpx;
   line-height: 1.5;
-  color: #8b64c4;
+  color: #6e47b0;
   display: block;
   margin-bottom: 8rpx;
 

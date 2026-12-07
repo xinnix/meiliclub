@@ -166,7 +166,7 @@ function remove(address: MallAddress) {
 
 .add-btn {
   height: 88rpx;
-  background: #8b64c4;
+  background: #1c1c22;
   border-radius: 44rpx;
   display: flex;
   align-items: center;

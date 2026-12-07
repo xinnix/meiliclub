@@ -107,7 +107,7 @@ async function reportSilently(errcode: number, notifytype?: number) {
   justify-content: center;
   height: 88rpx;
   border-radius: 999rpx;
-  background: #8b64c4;
+  background: #1c1c22;
 
   &:active {
     opacity: 0.8;
@@ -127,7 +127,7 @@ async function reportSilently(errcode: number, notifytype?: number) {
 }
 
 .qr-btn--inline .qr-btn-text {
-  color: #8b64c4;
+  color: #6e47b0;
   font-weight: 600;
 }
 </style>

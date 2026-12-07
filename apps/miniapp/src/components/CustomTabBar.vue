@@ -124,11 +124,11 @@ function toLink(path: string) {
 
       &.is-active {
         .tab-icon .iconfont {
-          color: #8b64c4;
+          color: #6e47b0;
         }
 
         .tab-label {
-          color: #8b64c4;
+          color: #6e47b0;
         }
       }
     }
