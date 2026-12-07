@@ -22,6 +22,7 @@ import { posRouter } from '../modules/pos/trpc/pos.router';
 import { articleRouter } from '../modules/article/trpc/article.router';
 import { pointsRouter } from '../modules/points/trpc/points.router';
 import { employeeRouter } from '../modules/employee/trpc/employee.router';
+import { channelRouter } from '../modules/channel/trpc/channel.router';
 import { liveCodeRouter } from '../modules/livecode/trpc/livecode.router';
 import { areaCodeRouter } from '../modules/areacode/trpc/area-code.router';
 import { momentRouter } from '../modules/moment/trpc/moment.router';
@@ -77,6 +78,7 @@ export const appRouter = router({
   article: articleRouter,
   points: pointsRouter,
   employee: employeeRouter,
+  channel: channelRouter,
   liveCode: liveCodeRouter,
   areaCode: areaCodeRouter,
   moment: momentRouter,

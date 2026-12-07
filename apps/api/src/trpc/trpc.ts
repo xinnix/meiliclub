@@ -16,6 +16,7 @@ import { MembershipService } from '../modules/points/services/membership.service
 import { GiftService } from '../modules/points/services/gift.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
 import { AdvisorAssignService } from '../modules/employee/services/advisor-assign.service';
+import { ChannelPairingService } from '../modules/channel/services/channel-pairing.service';
 import { LiveCodeService } from '../modules/livecode/services/livecode.service';
 import { AreaCodeService } from '../modules/areacode/services/area-code.service';
 import { MomentDraftService } from '../modules/moment/services/moment-draft.service';
@@ -53,6 +54,7 @@ let oneidMergeServiceInstance: OneidMergeService | null = null;
 let eventServiceInstance: EventService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
 let advisorAssignServiceInstance: AdvisorAssignService | null = null;
+let channelPairingServiceInstance: ChannelPairingService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
 let areaCodeServiceInstance: AreaCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
@@ -266,6 +268,19 @@ export const getAdvisorAssignService = (): AdvisorAssignService => {
     );
   }
   return advisorAssignServiceInstance;
+};
+
+export const setChannelPairingService = (service: ChannelPairingService) => {
+  channelPairingServiceInstance = service;
+};
+
+export const getChannelPairingService = (): ChannelPairingService => {
+  if (!channelPairingServiceInstance) {
+    throw new Error(
+      'ChannelPairingService 未注册（应在 main.ts 启动时通过 setChannelPairingService 注入）',
+    );
+  }
+  return channelPairingServiceInstance;
 };
 
 export const setLiveCodeService = (service: LiveCodeService) => {
