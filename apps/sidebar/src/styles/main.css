@@ -1,69 +1,83 @@
 /* ============================================================
-如故 Remo Copilot · 企微侧边栏全局样式（v5「卡片化工作台」）
-      方向更新（2026-11-06，用户设计稿拍板）：灰底白卡回归，页面底浅灰 #F8FAFC，
-   卡片白底 + 16px 大圆角 + 细边框 + 轻影；内嵌块 12px 圆角。工艺基线不变：   - 页面底浅灰（--canvas #F8FAFC），卡片白底 + 1px 细边框 + 轻影
-   - 蓝 #2563EB 只给「可点/激活/意向」，红只给禁忌与转人工，绿只给成功
-   - ink 三级灰：#111827 / #374151 / #6B7280；数字一律 tabular-nums
-   - 层次靠字重与留白：判断 16px 主位、话术正文 15px，meta 退到 11-12px
+美丽俱乐部 · 企微侧边栏全局样式
+   主题（2026-12-07 换装）：对齐小程序设计系统（SSOT：apps/miniapp/DESIGN.md）——
+   品牌紫 #6E47B0 × 青柠 #B7C85A × 冷灰紫画布 #F6F5F8，玻璃拟态卡
+   （白 92% + lilac 细描边 + 紫灰环境光）、衬线标题、黑 pill CTA。
+   工艺纪律不变：
+   - 紫只给「可点/激活/AI」；柠只给「机会/收益」；红=禁忌/风险；绿=成功
+   - ink 三级：#2A2A2E / #5C5C64 / #6F6F78；数字一律 tabular-nums
+   - 层次靠字重与留白：话术正文 14px，meta 退到 11-12px；衬线只给标题与名字
    - 标签一律「低饱和浅底 + 深字」色板（--c-*），禁止内联硬编码色
    ============================================================ */
 
 :root {
-  /* 品牌色（canon accent #2563EB；渐变两端同系，视觉≈纯蓝） */
-  --brand-light: #4b83f0;
-  --brand-dark: #2563eb;
+  /* 品牌色：与小程序同源（紫 = AI/服务/品牌，柠 = 机会/收益） */
+  --brand-light: #8b64c4;
+  --brand-dark: #6e47b0;
+  --lime: #b7c85a;
+  --lime-soft: #e8edc8;
+  --lime-deep: #6b7a2a;
+  --lime-ink: #4d5817;
 
   /* 主交互色：链接 / 主按钮 / Tab 激活 / 强调 */
   --primary: var(--brand-dark);
-  --primary-strong: #1d4ed8;
-  --primary-weak: #eff6ff; /* accent-tint */
-  --primary-line: rgba(37, 99, 235, 0.3);
+  --primary-strong: #57368e; /* purple-deep */
+  --primary-weak: #efe8f7; /* lilac：AI/服务语义底 */
+  --primary-line: rgba(110, 71, 176, 0.3);
 
-  /* 中性灰阶（唯一一套）：canvas=页面底 / bg=卡内分区底 / ink 三级 */
-  --canvas: #f8fafc;
-  --bg: #f3f4f6;
+  /* 中性色：冷灰紫画布 / 紫灰墨色 / 发丝线 */
+  --canvas: #f6f5f8;
+  --canvas-glass: rgba(246, 245, 248, 0.95); /* 顶栏半透明底 */
+  --bg: #f2f0f6;
   --card: #ffffff;
-  --text: #111827;
-  --ink-soft: #374151;
-  --text-sub: #6b7280;
-  --border: #e5e7eb;
+  --glass: rgba(255, 255, 255, 0.92); /* 玻璃卡芯 */
+  --text: #2a2a2e;
+  --ink-soft: #5c5c64;
+  /* 弱文字：11–12px meta 的可读性下限（比小程序 mute #8A8A92 深一档，供小字号使用） */
+  --text-sub: #6f6f78;
+  --border: #e6e6ec;
+  --lilac-line: #d2c2e8;
+  --card-line: rgba(210, 194, 232, 0.45);
 
-  /* 语义色（各只保留一个）：红=警示，橙仅存物料页警告条 */
+  /* 语义色：红=警示，橙=告警（小程序世界之外唯一保留的暖色信号） */
   --danger: #e5484d;
   --danger-weak: #fdeeee;
   --accent: #e8935c;
   --accent-weak: rgba(232, 147, 92, 0.1);
   --accent-line: rgba(232, 147, 92, 0.45);
   --accent-text: #9a6a1d;
-  --signal: #047857; /* 仅成功/已完成（白底对比度 ≥4.5:1） */
-  --signal-tint: #e7f6ef;
+  --signal: #0f7b52; /* 仅成功/已完成（白底对比度 ≥4.5:1） */
+  --signal-tint: #e8f5ef;
 
-  /* 低饱和标签色板：浅底 + 深字，同一饱和度规则 */
-  --c-blue-bg: #eaf3ff;
-  --c-blue-text: #0071e3;
+  /* 低饱和标签色板：浅底 + 深字，同一饱和度规则（blue/violet 槽位即品牌紫系） */
+  --c-blue-bg: #efe8f7;
+  --c-blue-text: #6e47b0;
   --c-teal-bg: #e7f5f2;
   --c-teal-text: #0e7c6b;
   --c-violet-bg: #f0edfb;
-  --c-violet-text: #6350b8;
+  --c-violet-text: #57368e;
   --c-amber-bg: #fcf3e3;
   --c-amber-text: #9a6a1d;
-  --c-green-bg: #e7f6ef;
-  --c-green-text: #059669;
-  --c-gray-bg: #f5f5f7;
-  --c-gray-text: #6b7280;
+  --c-green-bg: #e8f5ef;
+  --c-green-text: #0f7b52;
+  --c-gray-bg: #f2f0f6;
+  --c-gray-text: #6f6f78;
   --c-red-bg: #fdeeee;
   --c-red-text: #c93a3e;
 
-  /* 布局 token：屏幕左右唯一边距 / 卡片间距 / 圆角（卡 16 / 内嵌块 12） */
+  /* 排版 / 形状 / 材质 */
+  --serif: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  --cta: #1c1c22; /* 黑 pill：全站唯一「贵重实底」 */
+  --cta-strong: #2e2e36;
   --pad-x: 12px;
   --gap: 10px;
-  --radius: 16px;
-  --radius-sm: 12px;
-  /* 平面化：卡片以 1px 边框定形，无投影（token 保留，恢复轻影只改这一行） */
-  --shadow-card: none;
-  /* 浮层（记忆详情弹窗）：DESIGN.md 预留浮层影的首个使用者 */
-  --overlay-bg: rgba(17, 24, 39, 0.45);
-  --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.06), 0 14px 34px -8px rgba(0, 0, 0, 0.26);
+  --radius: 20px; /* 主卡（小程序 40rpx） */
+  --radius-md: 16px; /* 次级卡 */
+  --radius-sm: 12px; /* 卡内嵌套块 / 控件 */
+  --shadow-card: 0 8px 22px rgba(79, 61, 120, 0.06); /* 紫灰环境光 */
+  /* 浮层（记忆详情弹窗）：深一档紫灰影，标记浮层与纸面的分离 */
+  --overlay-bg: rgba(28, 28, 34, 0.45);
+  --shadow-float: 0 2px 6px rgba(28, 28, 34, 0.06), 0 16px 36px -10px rgba(79, 61, 120, 0.32);
 }
 
 * {
@@ -78,6 +92,7 @@ body {
   color: var(--text);
   font-size: 14px;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 #root {
@@ -96,24 +111,25 @@ button {
   font-family: inherit;
   cursor: pointer;
 }
-/* 兼容按钮（登录页/交接页/旧组件）：主实心与弱边框次级 */
+/* 兼容按钮（登录页/交接页/旧组件）：黑 pill 主按钮（小程序唯一主按钮语言）+ 弱边框次级 */
 button.primary {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--cta);
+  border-color: var(--cta);
   color: #fff;
-  border-radius: var(--radius-sm);
-  padding: 9px 16px;
+  border-radius: 999px;
+  padding: 10px 20px;
   font-weight: 600;
+  letter-spacing: 0.5px;
 }
 button.primary:not(:disabled):active {
-  background: var(--primary-strong);
+  background: var(--cta-strong);
 }
 button.ghost {
   color: var(--ink-soft);
   background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
+  border: 1px solid var(--lilac-line);
+  border-radius: 999px;
+  padding: 8px 14px;
   font-size: 13px;
 }
 button.link {
@@ -137,40 +153,79 @@ textarea:focus-visible {
   outline-offset: 1px;
 }
 
-/* v2 三级按钮：主实心 / 次级描边 / 迷你（卡内动作行） */
+/* 三级按钮：黑 pill 主按钮 / 白 pill 次级 / 迷你（卡内动作行） */
 .btn-primary {
-  background: var(--primary);
+  background: var(--cta);
   color: #fff;
   font-size: 14px;
   font-weight: 600;
-  border-radius: var(--radius-sm);
-  padding: 10px 16px;
+  border-radius: 999px;
+  padding: 11px 20px;
+  letter-spacing: 0.5px;
   text-align: center;
 }
 .btn-primary:not(:disabled):active {
-  background: var(--primary-strong);
+  background: var(--cta-strong);
 }
 .btn-ghost {
   font-size: 12px;
   color: var(--ink-soft);
   background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
+  border: 1px solid var(--lilac-line);
+  border-radius: 999px;
+  padding: 8px 14px;
 }
 .btn-mini {
   font-size: 12px;
   color: var(--ink-soft);
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
 }
 .btn-mini.primary {
-  background: var(--primary);
+  background: var(--cta);
   color: #fff;
-  font-weight: 500;
+  font-weight: 600;
 }
 .btn-mini.plain {
   background: var(--bg);
+}
+/* 旧页面小按钮（物料页/交接页）：白 pill + lilac 描边（小程序建议 chip 同款） */
+button.mini,
+.mini {
+  font-size: 12px;
+  color: var(--ink-soft);
+  background: var(--card);
+  border: 1px solid var(--lilac-line);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+button.mini.primary {
+  background: var(--cta);
+  border-color: var(--cta);
+  color: #fff;
+  font-weight: 600;
+}
+/* 标签 pill：lilac 底 + 紫字（交接页意向/路由标签） */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-weak);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.tag-locked {
+  color: var(--text-sub);
+  background: var(--bg);
+}
+/* 弱提示文案（空态/诊断）：只做背景音 */
+.ghost {
+  color: var(--text-sub);
+  font-size: 12px;
+  line-height: 1.6;
 }
 .actions {
   display: flex;
@@ -212,8 +267,16 @@ textarea:focus-visible {
   padding: 24px;
   text-align: center;
 }
+/* 登录页：页顶一抹 lilac 紫雾，承接小程序品牌带 */
+.login-wrap {
+  background:
+    radial-gradient(120% 55% at 50% 0%, rgba(210, 194, 232, 0.38), transparent 62%), var(--canvas);
+}
 .login-wrap h1 {
-  font-size: 20px;
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 1px;
 }
 .sub {
   color: var(--text-sub);
@@ -240,7 +303,7 @@ textarea:focus-visible {
   gap: 12px;
 }
 .skel {
-  background: linear-gradient(90deg, var(--border) 25%, #f8f9fa 50%, var(--border) 75%);
+  background: linear-gradient(90deg, var(--border) 25%, #faf8fc 50%, var(--border) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.3s linear infinite;
   border-radius: 6px;
@@ -260,9 +323,9 @@ textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background: var(--glass);
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius-md);
   padding: 12px;
 }
 .sk-rows {
@@ -296,9 +359,9 @@ textarea:focus-visible {
   border-radius: 6px;
 }
 .sk-card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  background: var(--glass);
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius-md);
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -365,20 +428,23 @@ textarea:focus-visible {
   color: var(--danger);
 }
 
-/* ── 白卡基座（v2）：页面灰底 + 纯白卡 + 低影 ────────── */
+/* ── 卡壳（v6 玻璃卡）：冷灰紫底 + 白 92% 卡芯 + lilac 细描边 + 紫灰环境光 ── */
 
 .card,
 .section {
-  background: var(--card);
+  background: var(--glass);
+  border: 1px solid var(--card-line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
   padding: 16px;
 }
 .card h3,
 .section h3 {
-  font-size: 13px;
-  font-weight: 600;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 700;
   color: var(--text);
+  letter-spacing: 0.2px;
 }
 /* 卡头：标题 + spacer + 右侧 meta/徽章/动作 */
 .sec-head {
@@ -496,23 +562,53 @@ textarea:focus-visible {
   margin: 12px 0 0;
 }
 
-/* 交接深链页任务卡（#/handoff，只读展示 EscalationCard）：v2 同款灰底分区 */
+/* 交接深链页任务卡（#/handoff，只读展示 EscalationCard）：玻璃卡 */
 .task-card {
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--glass);
+  border: 1px solid var(--card-line);
+  box-shadow: var(--shadow-card);
+  padding: 14px;
 }
 .task-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-weight: 600;
-  font-size: 14px;
-  margin-bottom: 6px;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 15px;
+  margin-bottom: 8px;
 }
 .task-head .task-meta {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif;
   font-weight: 400;
   font-size: 11px;
+  color: var(--text-sub);
+}
+/* 转人工摘要键值行：label 灰小字 + 值墨字，可扫读 */
+.esc-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kv {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.kv b {
+  flex-shrink: 0;
+  width: 46px;
+  padding-top: 1px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-sub);
+}
+.kv span {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-soft);
 }
 
 /* ── 客户记忆卡（组级折叠：禁忌默认展开） ───────────── */
@@ -951,10 +1047,10 @@ textarea:focus-visible {
   padding: 12px 0 32px;
 }
 .mat-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius-md);
   background: var(--card);
-  padding: 10px;
+  padding: 12px 14px;
   margin-bottom: 8px;
   cursor: pointer;
 }
@@ -971,9 +1067,10 @@ textarea:focus-visible {
   color: var(--accent-text);
 }
 .mat-block {
-  border: 1px solid var(--border);
+  background: var(--bg);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 10px;
+  padding: 12px;
   margin-bottom: 8px;
 }
 .mat-block-head {
@@ -997,8 +1094,8 @@ textarea:focus-visible {
 .mat-thumb img {
   width: 100%;
   display: block;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  border-radius: 10px;
+  border: 1px solid var(--card-line);
 }
 .mat-thumb.first img {
   border: 2px solid var(--primary);
@@ -1076,20 +1173,22 @@ button.mini::after,
 
 /* 桌面端（有鼠标）hover 反馈；@media (hover) 避免触屏粘滞高亮 */
 @media (hover: hover) {
-  /* 主按钮加深；白底次级按钮浮灰 */
+  /* 主按钮加深；白底次级按钮浮紫 */
   button.primary:not(:disabled):hover,
   .btn-primary:not(:disabled):hover,
-  .btn-mini.primary:not(:disabled):hover {
-    background: var(--primary-strong);
+  .btn-mini.primary:not(:disabled):hover,
+  button.mini.primary:not(:disabled):hover {
+    background: var(--cta-strong);
   }
   button.ghost:not(:disabled):hover,
   .btn-ghost:not(:disabled):hover,
+  button.mini:not(:disabled):hover,
   .icon-btn:hover {
-    background: var(--bg);
+    background: var(--primary-weak);
   }
   /* 灰底/纯文字可点件：整体淡化 */
   .btn-mini.plain:not(:disabled):hover,
-  button.mini:not(:disabled):hover,
+  button.mini:not(.primary):not(:disabled):hover,
   button.tag:hover,
   .link:hover,
   .clamp-toggle:hover {
@@ -1107,14 +1206,14 @@ button.mini::after,
   .cx-record-head:hover,
   .cx-others-bar:hover,
   .cx-refs:hover {
-    background-color: rgba(0, 0, 0, 0.03);
+    background-color: rgba(110, 71, 176, 0.05);
   }
   .cx-text-btn:hover,
   .cx-act:hover {
     color: var(--primary);
   }
   .cx-send:not(:disabled):hover {
-    background: var(--primary-strong);
+    background: var(--cta-strong);
   }
 }
 
@@ -1140,16 +1239,22 @@ button.mini::after,
 .handoff-page {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .handoff-head {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .handoff-nickname {
-  font-size: 16px;
-  font-weight: 600;
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+.handoff-head .primary {
+  margin-left: auto;
 }
 .escalation-tags {
   display: flex;
@@ -1174,24 +1279,37 @@ button.mini::after,
   padding-right: 8px;
 }
 
-/* ── 主面板双 Tab：跟进｜推荐（canon：选中=墨字+蓝下划线，无填充） ── */
+/* ── 主面板双 Tab：跟进｜推荐（小程序 tabBar：选中=品牌紫 + 紫下划线，无填充） ── */
 .cx-tabs {
   position: sticky;
   top: 0;
   z-index: 20;
   display: flex;
+  align-items: center;
   gap: 18px;
   /* 负 margin 抵消 .cx 的 8px 页边，sticky 时导航条全宽贴顶 */
   margin: -14px -8px 0;
   padding: 8px 12px 0;
-  background: var(--canvas);
+  background: var(--canvas-glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+/* 品牌字标：衬线紫字（小程序 wordmark 同族），不参与交互 */
+.cx-brand {
+  margin-right: -6px;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--primary);
+  user-select: none;
 }
 .cx-tab {
   appearance: none;
   background: none;
   border: none;
   padding: 4px 2px 6px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--text-sub);
   cursor: pointer;
@@ -1200,9 +1318,9 @@ button.mini::after,
   transition: color 0.14s ease;
 }
 .cx-tab.on {
-  color: var(--text);
-  font-weight: 600;
-  border-bottom-color: var(--brand-dark);
+  color: var(--primary);
+  font-weight: 700;
+  border-bottom-color: var(--primary);
   border-bottom-left-radius: 2px;
   border-bottom-right-radius: 2px;
 }
@@ -1235,8 +1353,11 @@ button.mini::after,
   width: 12px;
   height: 12px;
   flex: none;
-  color: var(--text-sub);
-  transition: color 0.18s ease;
+  color: var(--primary);
+  opacity: 0.55;
+  transition:
+    color 0.18s ease,
+    opacity 0.18s ease;
 }
 .cx-status-spark svg {
   width: 100%;
@@ -1244,9 +1365,10 @@ button.mini::after,
   display: block;
   fill: currentColor;
 }
-/* 工作态：火花转蓝 + 匀速旋转（四芒星 90° 自对称，循环无缝）；文字略提亮 */
+/* 工作态：火花点亮 + 匀速旋转（四芒星 90° 自对称，循环无缝）；文字略提亮 */
 .cx-statusline.busy .cx-status-spark {
   color: var(--primary);
+  opacity: 1;
   animation: cx-spin 1.1s linear infinite;
 }
 .cx-statusline.busy .cx-status-text {
@@ -1278,7 +1400,7 @@ button.mini::after,
   text-align: left;
 }
 .cx-others-bar:active {
-  background-color: rgba(0, 0, 0, 0.04);
+  background-color: rgba(110, 71, 176, 0.08);
 }
 .cx-others-bar.urgent {
   color: var(--c-red-text);
@@ -1323,10 +1445,10 @@ button.mini::after,
 }
 .cx-other-type {
   font-size: 10px;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 999px;
-  background: var(--bg);
-  color: var(--text-sub);
+  background: var(--primary-weak);
+  color: var(--primary);
   flex-shrink: 0;
 }
 .cx-other.urgent .cx-other-type {
@@ -1350,20 +1472,20 @@ button.mini::after,
   gap: 8px;
 }
 
-/* ── 身份条：谁 + 多重要，两行封顶（与主轴/递过去/记下了同卡壳） ── */
+/* ── 身份条：谁 + 多重要，两行封顶（玻璃卡壳） ── */
 .cx-identity {
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: var(--glass);
+  border: 1px solid var(--card-line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
-  padding: 10px 12px;
+  padding: 14px 16px;
 }
 .cx-identity-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-/* 意向徽章：低饱和浅底深字，热度阶梯 CLOSING > HIGH > MEDIUM > LOW */
+/* 意向徽章：低饱和浅底深字，热度阶梯 CLOSING(柠=机会) > HIGH(紫=服务) > MEDIUM > LOW */
 .intent-badge {
   font-size: 11px;
   font-weight: 600;
@@ -1372,12 +1494,12 @@ button.mini::after,
   flex-shrink: 0;
 }
 .intent-CLOSING {
-  background: var(--c-amber-bg);
-  color: var(--c-amber-text);
+  background: var(--lime-soft);
+  color: var(--lime-ink);
 }
 .intent-HIGH {
-  background: var(--c-blue-bg);
-  color: var(--c-blue-text);
+  background: var(--primary-weak);
+  color: var(--primary);
 }
 .intent-MEDIUM {
   background: var(--bg);
@@ -1392,7 +1514,8 @@ button.mini::after,
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: var(--primary-weak);
+  background: rgba(110, 71, 176, 0.1);
+  border: 2px solid rgba(210, 194, 232, 0.8);
   color: var(--primary);
   font-size: 16px;
   font-weight: 600;
@@ -1408,8 +1531,10 @@ button.mini::after,
   object-fit: cover;
 }
 .cx-name {
-  font-size: 14px;
-  font-weight: 600;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1503,10 +1628,10 @@ button.mini::after,
 }
 .cx-chip {
   font-size: 11px;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(210, 194, 232, 0.75);
   color: var(--ink-soft);
   white-space: nowrap;
   /* 页层留白 12→8 后回收的宽度给依据 chip（多读两个字的原话片段） */
@@ -1564,7 +1689,7 @@ button.mini::after,
   font-size: 11px;
 }
 
-/* 动作：通栏描边主操作（实心蓝降权：起草是中间动作，发出去才是终态，不抢视觉） */
+/* 动作：通栏白 pill 次操作（黑 pill 只留给「洞察/发送」两个终态动作） */
 .cx-acts {
   display: flex;
   gap: 8px;
@@ -1573,30 +1698,33 @@ button.mini::after,
 .cx-primary {
   flex: 1;
   height: 44px;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--card);
   color: var(--primary);
-  border: 1px solid var(--primary-line);
+  border: 1px solid var(--lilac-line);
   font-size: 14px;
   font-weight: 600;
 }
 .cx-primary:not(:disabled):active {
   background: var(--primary-weak);
 }
-/* 洞察主按钮（2026-11-10 改版）：缩小靠右、实心蓝白字——「看懂她」用眼睛图标，
- * 主轴唯一的实心蓝（话术「发送」之外的另一处配额） */
+/* 洞察主按钮：黑 pill 白字——「看懂她」用眼睛图标，主轴唯一的黑实底（发送之外的另一处配额） */
 .cx-acts .cx-primary.cx-insight {
   flex: 0 0 auto;
-  height: 34px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 18px;
   margin-left: auto;
-  background: var(--primary);
+  background: var(--cta);
   color: #fff;
-  border-color: var(--primary);
+  border-color: var(--cta);
+  border-radius: 999px;
   font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1px;
 }
 .cx-acts .cx-primary.cx-insight:not(:disabled):active {
-  background: var(--primary-strong);
+  background: var(--cta-strong);
+  transform: scale(0.97);
 }
 .cx-primary:disabled {
   opacity: 0.55;
@@ -1642,13 +1770,13 @@ button.mini::after,
   color: var(--c-red-text);
 }
 
-/* ── 推荐 Tab：货源层（商品/券/搜索）——「挑」的那一半，与递过去同卡壳 ── */
+/* ── 推荐 Tab：货源层（商品/券/搜索）——「挑」的那一半，与递过去同玻璃卡壳 ── */
 .cx-recommend {
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: var(--glass);
+  border: 1px solid var(--card-line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
-  padding: 12px 12px 6px;
+  padding: 14px 14px 6px;
 }
 
 /* ── 递过去：两层，产出物在上、货源在下 ── */
@@ -1662,10 +1790,10 @@ button.mini::after,
 .cx-kind {
   font-size: 10px;
   font-weight: 600;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--text-sub);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--primary-weak);
+  color: var(--primary);
   flex-shrink: 0;
 }
 .cx-kind.accent {
@@ -1673,15 +1801,16 @@ button.mini::after,
   color: var(--primary);
 }
 
-/* 产出物：淡蓝内嵌面板（唯一有实体的东西），而非再加一条左边框 */
+/* 产出物：lilac 内嵌面板（AI 生成物 = 浅紫语义底），而非再加一条左边框 */
 .cx-payload {
   margin-top: 8px;
   padding: 10px 12px 9px;
   border-radius: var(--radius-sm);
-  background: var(--canvas);
+  background: var(--primary-weak);
+  border: 1px solid rgba(210, 194, 232, 0.5);
 }
 .cx-payload.streaming {
-  background: var(--bg);
+  background: #f5f0fa;
 }
 .cx-payload-head {
   display: flex;
@@ -1705,22 +1834,23 @@ button.mini::after,
   gap: 6px;
   margin-top: 10px;
 }
-/* 整页唯一的实心按钮 */
+/* 整页唯一的黑 pill 终态按钮（递出话术） */
 .cx-send {
   height: 34px;
-  padding: 0 18px;
+  padding: 0 20px;
   margin-right: 6px;
-  border-radius: 9px;
-  background: var(--primary);
+  border-radius: 999px;
+  background: var(--cta);
   color: #fff;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: 1px;
   transition:
     background-color 0.14s ease,
     transform 0.1s ease;
 }
 .cx-send:not(:disabled):active {
-  background: var(--primary-strong);
+  background: var(--cta-strong);
   transform: scale(0.97);
 }
 .cx-send:disabled {
@@ -1736,7 +1866,7 @@ button.mini::after,
     background-color 0.14s ease;
 }
 .cx-text-btn:active {
-  background: rgba(0, 0, 0, 0.05);
+  background: rgba(110, 71, 176, 0.08);
 }
 
 .cx-sub-label {
@@ -1759,10 +1889,10 @@ button.mini::after,
 }
 .cx-row-kind {
   font-size: 10px;
-  color: var(--text-sub);
-  background: var(--bg);
-  border-radius: 4px;
-  padding: 1px 5px;
+  color: var(--primary);
+  background: var(--primary-weak);
+  border-radius: 6px;
+  padding: 1px 6px;
 }
 .cx-row-name {
   font-size: 13px;
@@ -1834,43 +1964,46 @@ button.mini::after,
   color: var(--c-red-text);
 }
 
-/* 小按钮：只用于结论区/别的客户/记录区，队列里不用它 */
+/* 小按钮：白 pill + lilac 描边（小程序建议 chip 同款），只用于结论区/别的客户/记录区 */
 .cx-mini {
   font-size: 12px;
-  padding: 7px 12px;
-  border-radius: 8px;
-  background: var(--bg);
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--lilac-line);
   color: var(--ink-soft);
   transition:
     background-color 0.14s ease,
     transform 0.1s ease;
 }
 .cx-mini.primary {
-  background: var(--primary);
+  background: var(--cta);
+  border-color: var(--cta);
   color: #fff;
-  font-weight: 500;
+  font-weight: 600;
 }
 .cx-mini.plain {
   background: transparent;
+  border-color: transparent;
   color: var(--text-sub);
-  padding-left: 6px;
-  padding-right: 6px;
+  padding-left: 8px;
+  padding-right: 8px;
 }
 .cx-mini:not(:disabled):active {
   transform: scale(0.96);
-  background: rgba(0, 0, 0, 0.07);
+  background: var(--primary-weak);
 }
 .cx-mini.plain:not(:disabled):active {
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--primary-weak);
 }
 
-/* ── 当前客户待办卡：匹配当前对话 = 淡蓝底 + 蓝细边特殊展示（不匹配的在 OthersStrip 保持白底）── */
+/* ── 当前客户待办卡：匹配当前对话 = lilac 底 + 紫细边特殊展示（不匹配的在 OthersStrip 保持白底）── */
 .cx-curtask {
   margin: 0 0 10px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   background: var(--primary-weak);
-  border: 1px solid var(--primary-line);
-  border-radius: var(--radius-sm);
+  border: 1px solid rgba(210, 194, 232, 0.7);
+  border-radius: var(--radius-md);
 }
 .cx-curtask-head {
   display: flex;
@@ -1882,7 +2015,7 @@ button.mini::after,
   flex-shrink: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #2563eb;
+  color: var(--primary);
 }
 .cx-curtask-title {
   flex: 1;
@@ -1902,14 +2035,15 @@ button.mini::after,
   line-height: 1.55;
   color: var(--ink-soft);
 }
-/* 接待中状态 pill（蓝变体角标语系，同话术角标）：生成中蓝点脉冲（复用 cx-pulse 节奏） */
+/* 接待中状态 pill（lilac 卡上的白 pill）：生成中紫点脉冲（复用 cx-pulse 节奏） */
 .cx-receiving {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--primary-weak);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--lilac-line);
   color: var(--primary);
   font-size: 10px;
   font-weight: 600;
@@ -1963,7 +2097,7 @@ button.mini::after,
 }
 .cx-record-head:active {
   transform: scale(0.995);
-  background: rgba(0, 0, 0, 0.02);
+  background: rgba(110, 71, 176, 0.04);
 }
 .cx-record-body {
   margin-top: 8px;
@@ -2189,7 +2323,7 @@ button.mini::after,
   min-width: 0;
 }
 .cx-identity {
-  padding: 12px 14px;
+  padding: 14px 16px;
 }
 
 /* 红灯呼吸：告警灯红点脉冲（仅红，amber 不闪） */
@@ -2212,13 +2346,19 @@ button.mini::after,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* ── 「现在」双卡壳：信息层洞察卡 + 动作层应答卡 ── */
+/* ── 「现在」双卡壳：信息层洞察卡（lilac = AI/服务）+ 动作层应答卡（玻璃白）── */
 .cx-card {
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: var(--glass);
+  border: 1px solid var(--card-line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
-  padding: 14px;
+  padding: 16px;
+}
+/* 洞察卡：小程序服务台同款 lilac 渐变底（AI 语义），卡内信息块浮白 */
+.cx-card.cx-insight {
+  background: linear-gradient(180deg, #f8f5fb, #efe8f7);
+  border-color: rgba(210, 194, 232, 0.6);
+  box-shadow: 0 10px 26px rgba(79, 61, 120, 0.07);
 }
 .cx-card-head {
   display: flex;
@@ -2228,9 +2368,19 @@ button.mini::after,
   margin-bottom: 10px;
 }
 .cx-card-title {
-  font-size: 12px;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--text);
+}
+.cx-label {
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
+}
+.cx-recommend-title {
+  margin-bottom: 4px;
 }
 .cx-card-sub {
   font-size: 11px;
@@ -2242,20 +2392,22 @@ button.mini::after,
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--c-amber-bg);
-  color: var(--c-amber-text);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid var(--card-line);
+  color: var(--primary);
   flex-shrink: 0;
   white-space: nowrap;
 }
 
-/* 心理三格仪表：灰底内嵌块，越线维度条与读数转橙 */
+/* 心理三格仪表：白玻璃内嵌块，越线维度条与读数转橙 */
 .cx-psych {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin-top: 2px;
   padding: 9px 10px 8px;
-  background: var(--bg);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(210, 194, 232, 0.45);
   border-radius: var(--radius-sm);
 }
 .cx-psych-item {
@@ -2289,7 +2441,7 @@ button.mini::after,
   width: auto;
   height: 6px;
   border-radius: 3px;
-  background: rgba(17, 24, 39, 0.07);
+  background: rgba(110, 71, 176, 0.14);
   overflow: hidden;
 }
 .cx-psych-bar span {
@@ -2309,9 +2461,10 @@ button.mini::after,
 .cx-psych-item.hot .cx-psych-bar span {
   background: var(--accent);
 }
-/* 判断改策略块：淡蓝底圆角块（tinted 块承载判断主位） */
+/* 判断改策略块：白玻璃底圆角块（lilac 卡上叠白，同小程序问候块） */
 .cx-brief {
-  background: rgba(37, 99, 235, 0.05);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(210, 194, 232, 0.45);
   border-radius: var(--radius-sm);
   padding: 10px 12px;
   margin-top: 10px;
@@ -2371,15 +2524,15 @@ button.mini::after,
   padding: 12px;
 }
 .cx-payload-body {
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: 14px;
+  line-height: 1.75;
   margin-top: 8px;
 }
 .cx-payload-acts {
   justify-content: space-between;
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid rgba(210, 194, 232, 0.55);
 }
 .cx-payload-side {
   display: inline-flex;
@@ -2389,10 +2542,10 @@ button.mini::after,
 .cx-send {
   margin-right: 0;
 }
-/* 客户动态记忆：单卡结构（节头 + 体内嵌，去双卡） */
+/* 客户动态记忆：单卡玻璃结构（节头 + 体内嵌，去双卡） */
 .cx-record {
-  background: var(--card);
-  border: 1px solid var(--border);
+  background: var(--glass);
+  border: 1px solid var(--card-line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
 }
@@ -2424,9 +2577,9 @@ button.mini::after,
   font-weight: 600;
 }
 
-/* 会话气泡：客服描边、粘贴行 amber 虚线 */
+/* 会话气泡：客服 lilac 描边、粘贴行 amber 虚线 */
 .message.assistant .content {
-  border: 1px solid rgba(37, 99, 235, 0.18);
+  border: 1px solid rgba(210, 194, 232, 0.7);
 }
 .message.note .content {
   background: var(--c-amber-bg);
@@ -2491,9 +2644,9 @@ button.mini::after,
 /* ── 洞察建议推送条目（pushHint 驱动，2026-11-10）：话术卡下方的独立条目 ── */
 .cx-pushhint {
   margin-top: 8px;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
-  background: var(--canvas);
+  background: var(--bg);
 }
 .cx-pushhint-head {
   display: flex;
@@ -2524,10 +2677,10 @@ button.mini::after,
   max-height: 80dvh;
   overflow-y: auto;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-float);
-  padding: 16px;
+  padding: 18px;
 }
 .cx-modal-head {
   display: flex;
@@ -2543,8 +2696,9 @@ button.mini::after,
   font-weight: 600;
 }
 .cx-modal-subject {
-  font-size: 15px;
-  font-weight: 600;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 700;
   color: var(--text);
   flex: 1;
   min-width: 0;
