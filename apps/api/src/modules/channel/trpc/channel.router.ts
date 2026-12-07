@@ -1,18 +1,259 @@
 import { z } from 'zod';
-import { router, permissionProcedure, getChannelPairingService } from '../../../trpc/trpc';
+import {
+  OrderStatusSchema,
+  ChannelBindingStatusSchema,
+  AdminRebindChannelBindingSchema,
+  AssignStoreStaffPairingSchema,
+  UpdateEmployeePhoneSchema,
+} from '@meiliclub/shared';
+import {
+  router,
+  permissionProcedure,
+  getChannelPairingService,
+  getChannelBindingService,
+  getEmployeeService,
+} from '../../../trpc/trpc';
+import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 /**
- * 渠道绑定管理端接口（C1 只提供美容师配对能力，页面在 C4）：
- * - pairingReport：在册美容师已配对/未配对明细
- * - autoPair：按手机号自动配对一轮，返回本次结果与最新报表
- * 手机号同步入口在 employee.syncPhonesFromWecom（走企微通讯录）。
+ * 渠道门店线管理端接口（A-P3 / C4）：
+ * - pairingReport / pairingList / autoPair / assignPairing / syncEmployeePhones /
+ *   updateEmployeePhone：美容师 ↔ 企微成员配对与员工手机号维护
+ * - binding.*：渠道绑定查询（按顾客搜索）、绑定历史链、代客换绑（12 个月 2 次）
+ * - storeVisit.* / settlement.*：到店单（source=STORE_COUPON）与门店应结凭证只读流水
+ * 权限统一走 channel:read / channel:update（导航三页同权）。
  */
+
+const listQuerySchema = z
+  .object({
+    page: z.number().int().positive().optional(),
+    limit: z.number().int().positive().optional(),
+    pageSize: z.number().int().positive().optional(),
+    search: z.string().trim().max(100).optional(),
+    where: z.any().optional(),
+    orderBy: z.any().optional(),
+  })
+  .optional();
+
+const emptyInput = z.object({}).optional();
+
+/**
+ * dataProvider 会把 SearchBar 的 contains 过滤拼成 where.search.contains，
+ * 也兼容直接传 search（与 coupon router 同口径）。
+ */
+function takeSearch(input?: {
+  search?: string;
+  where?: Record<string, unknown>;
+}): string | undefined {
+  const raw =
+    input?.search ?? (input?.where as any)?.search?.contains ?? (input?.where as any)?.search;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+}
+
 export const channelRouter = router({
-  pairingReport: permissionProcedure('employee', 'read')
-    .input(z.object({}).optional())
+  // ─── 美容师配对 ─────────────────────────────────────────────
+
+  /** 配对报表（C1 原有口径：在册美容师已配对/未配对明细与原因） */
+  pairingReport: permissionProcedure('channel', 'read')
+    .input(emptyInput)
     .query(() => getChannelPairingService().getReport()),
 
-  autoPair: permissionProcedure('employee', 'update')
-    .input(z.object({}).optional())
+  /** 管理端配对列表：已配对明细（含命中方式）+ 未配对明细（含原因） */
+  pairingList: permissionProcedure('channel', 'read')
+    .input(emptyInput)
+    .query(() => getChannelPairingService().getPairingList()),
+
+  /** 手工指认候选：在册企微成员 */
+  pairingEmployees: permissionProcedure('channel', 'read')
+    .input(emptyInput)
+    .query(({ ctx }) =>
+      ctx.prisma.employee.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, wecomUserid: true, phone: true, title: true },
+        orderBy: [{ sort: 'asc' }, { createdAt: 'desc' }],
+      }),
+    ),
+
+  /** 按手机号自动配对一轮（返回本次结果与最新报表） */
+  autoPair: permissionProcedure('channel', 'update')
+    .input(emptyInput)
     .mutation(() => getChannelPairingService().autoPair()),
+
+  /** 手工指认 / 改配 */
+  assignPairing: permissionProcedure('channel', 'update')
+    .input(AssignStoreStaffPairingSchema)
+    .mutation(({ input }) => getChannelPairingService().assign(input.staffId, input.employeeId)),
+
+  /** 从企微通讯录同步员工手机号（缺失/失败在报表里可见） */
+  syncEmployeePhones: permissionProcedure('channel', 'update')
+    .input(emptyInput)
+    .mutation(() => getEmployeeService().syncPhonesFromWecom()),
+
+  /** 员工手机号手工维护（配对钥匙；null = 清空） */
+  updateEmployeePhone: permissionProcedure('channel', 'update')
+    .input(UpdateEmployeePhoneSchema)
+    .mutation(({ input }) =>
+      getChannelPairingService().setEmployeePhone(input.employeeId, input.phone),
+    ),
+
+  // ─── 渠道绑定 ───────────────────────────────────────────────
+
+  binding: router({
+    /** 按顾客搜索绑定（默认 ACTIVE；status 可查 REPLACED/ENDED） */
+    getMany: permissionProcedure('channel', 'read')
+      .input(listQuerySchema)
+      .query(({ input }) => {
+        const parsedStatus = ChannelBindingStatusSchema.safeParse(input?.where?.status);
+        return getChannelBindingService().listForAdmin({
+          page: input?.page ?? 1,
+          pageSize: input?.limit ?? input?.pageSize ?? 10,
+          search: takeSearch(input),
+          status: parsedStatus.success ? parsedStatus.data : undefined,
+        });
+      }),
+
+    /** 某顾客的绑定历史链（REPLACED/ENDED，replacedById 串联下一条） */
+    history: permissionProcedure('channel', 'read')
+      .input(z.object({ userId: z.string().min(1) }))
+      .query(({ input }) => getChannelBindingService().historyForAdmin(input.userId)),
+
+    /** 代客换绑：与顾客自助同一套限次校验，来源记 ADMIN */
+    rebind: permissionProcedure('channel', 'update')
+      .input(AdminRebindChannelBindingSchema)
+      .mutation(({ input }) =>
+        getChannelBindingService().rebind(input.userId, input.storeId, 'ADMIN'),
+      ),
+  }),
+
+  // ─── 到店单（source=STORE_COUPON）───────────────────────────
+
+  storeVisit: router({
+    getMany: permissionProcedure('channel', 'read')
+      .input(listQuerySchema)
+      .query(async ({ ctx, input }) => {
+        const page = input?.page ?? 1;
+        const pageSize = input?.limit ?? input?.pageSize ?? 10;
+
+        const where: any = { source: 'STORE_COUPON' };
+        const parsedStatus = OrderStatusSchema.safeParse(input?.where?.status);
+        if (parsedStatus.success) where.status = parsedStatus.data;
+        const search = takeSearch(input);
+        if (search) where.orderNo = { contains: search, mode: 'insensitive' };
+
+        const [items, total] = await Promise.all([
+          ctx.prisma.order.findMany({
+            where,
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+            orderBy: { createdAt: 'desc' },
+            include: {
+              store: { select: { id: true, name: true, address: true } },
+              user: { select: { id: true, username: true, nickname: true, phone: true } },
+              product: { select: { id: true, name: true } },
+              discountCoupon: {
+                select: {
+                  id: true,
+                  status: true,
+                  template: {
+                    select: {
+                      id: true,
+                      name: true,
+                      storeSettlementFen: true,
+                      displayPriceFen: true,
+                    },
+                  },
+                },
+              },
+              settlementRecord: {
+                select: {
+                  id: true,
+                  amountFen: true,
+                  status: true,
+                  createdAt: true,
+                  storeStaff: { select: { id: true, name: true } },
+                },
+              },
+            },
+          }),
+          ctx.prisma.order.count({ where }),
+        ]);
+
+        return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+      }),
+
+    getOne: permissionProcedure('channel', 'read')
+      .input(z.object({ id: z.string() }))
+      .query(async ({ ctx, input }) => {
+        const order = await ctx.prisma.order.findFirst({
+          where: { id: input.id, source: 'STORE_COUPON' },
+          include: {
+            store: { select: { id: true, name: true, address: true } },
+            user: { select: { id: true, username: true, nickname: true, phone: true } },
+            discountCoupon: {
+              select: {
+                id: true,
+                status: true,
+                template: { select: { id: true, name: true } },
+              },
+            },
+            settlementRecord: {
+              select: {
+                id: true,
+                amountFen: true,
+                status: true,
+                createdAt: true,
+                storeStaff: { select: { id: true, name: true } },
+              },
+            },
+          },
+        });
+        if (!order)
+          throw new NotFoundBusinessException('StoreVisitOrder', input.id, ErrorCodes.NOT_FOUND);
+        return order;
+      }),
+  }),
+
+  // ─── 门店应结凭证（只读流水，M5 对账前不入账）──────────────
+
+  settlement: router({
+    getMany: permissionProcedure('channel', 'read')
+      .input(listQuerySchema)
+      .query(async ({ ctx, input }) => {
+        const page = input?.page ?? 1;
+        const pageSize = input?.limit ?? input?.pageSize ?? 10;
+
+        const where: any = {};
+        const rawStatus = input?.where?.status;
+        if (rawStatus === 'PENDING') where.status = 'PENDING';
+        if (typeof input?.where?.storeId === 'string' && input.where.storeId) {
+          where.storeId = input.where.storeId;
+        }
+        const search = takeSearch(input);
+        if (search) where.order = { orderNo: { contains: search, mode: 'insensitive' } };
+
+        const [items, total] = await Promise.all([
+          ctx.prisma.storeSettlementRecord.findMany({
+            where,
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+            orderBy: { createdAt: 'desc' },
+            include: {
+              store: { select: { id: true, name: true } },
+              order: { select: { id: true, orderNo: true, status: true } },
+              coupon: {
+                select: {
+                  id: true,
+                  token: true,
+                  template: { select: { id: true, name: true } },
+                },
+              },
+              storeStaff: { select: { id: true, name: true } },
+            },
+          }),
+          ctx.prisma.storeSettlementRecord.count({ where }),
+        ]);
+
+        return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+      }),
+  }),
 });

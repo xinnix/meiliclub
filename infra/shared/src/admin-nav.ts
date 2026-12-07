@@ -125,6 +125,25 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'externalOrder:read',
       },
       { key: '/stores', label: '门店管理', icon: 'ShopOutlined', permission: 'store:read' },
+      // 渠道门店线（A-P3 / C4）：顾客↔门店绑定、美容师↔企微成员配对、到店券核销记账
+      {
+        key: '/channel-bindings',
+        label: '渠道绑定',
+        icon: 'ClusterOutlined',
+        permission: 'channel:read',
+      },
+      {
+        key: '/beautician-pairing',
+        label: '美容师配对',
+        icon: 'TeamOutlined',
+        permission: 'channel:read',
+      },
+      {
+        key: '/store-visits',
+        label: '到店单与应结',
+        icon: 'AuditOutlined',
+        permission: 'channel:read',
+      },
       {
         key: '/merchants',
         label: '商户进件',
@@ -620,6 +639,14 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         ],
       },
       { resource: 'store', label: '门店', actions: CRUD() },
+      {
+        resource: 'channel',
+        label: '渠道（绑定 / 美容师配对 / 到店单与应结凭证）',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'update', label: '代客换绑 / 手工指认 / 员工手机号维护' },
+        ],
+      },
       {
         resource: 'areacode',
         label: '区域码（扫码就近匹配门店）',

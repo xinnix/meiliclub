@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Prisma } from '@meiliclub/database';
 import {
   CreateCouponTemplateSchema,
   UpdateCouponTemplateSchema,
@@ -6,6 +7,18 @@ import {
 } from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
+
+/** Json? 列不接受字面量 null，需显式 JsonNull（门店范围为 LIST 时的 storeId 数组） */
+function normalizeScopeIds<T extends { storeScopeIds?: string[] | null }>(
+  data: T,
+): Omit<T, 'storeScopeIds'> & { storeScopeIds?: string[] | typeof Prisma.JsonNull } {
+  const { storeScopeIds, ...rest } = data;
+  if (storeScopeIds === undefined) return rest as Omit<T, 'storeScopeIds'>;
+  return {
+    ...rest,
+    storeScopeIds: storeScopeIds === null ? Prisma.JsonNull : storeScopeIds,
+  } as Omit<T, 'storeScopeIds'> & { storeScopeIds?: string[] | typeof Prisma.JsonNull };
+}
 
 const listQuerySchema = z
   .object({
@@ -66,7 +79,11 @@ export const couponRouter = router({
       .input(z.object({ data: CreateCouponTemplateSchema }))
       .mutation(async ({ ctx, input }) => {
         return ctx.prisma.couponTemplate.create({
-          data: { ...input.data, createdById: ctx.user?.id, updatedById: ctx.user?.id },
+          data: {
+            ...normalizeScopeIds(input.data),
+            createdById: ctx.user?.id,
+            updatedById: ctx.user?.id,
+          } as Prisma.CouponTemplateUncheckedCreateInput,
         });
       }),
 
@@ -75,7 +92,10 @@ export const couponRouter = router({
       .mutation(async ({ ctx, input }) => {
         return ctx.prisma.couponTemplate.update({
           where: { id: input.id },
-          data: { ...input.data, updatedById: ctx.user?.id },
+          data: {
+            ...normalizeScopeIds(input.data),
+            updatedById: ctx.user?.id,
+          } as Prisma.CouponTemplateUncheckedUpdateInput,
         });
       }),
 

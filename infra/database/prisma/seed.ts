@@ -553,6 +553,23 @@ async function main() {
       }),
     ),
 
+    // Channel（渠道绑定 / 美容师配对 / 到店单与应结凭证；A-P3 C4）
+    // read=查看三页；update=代客换绑 / 手工指认 / 员工手机号维护 / 自动配对
+    ...['read', 'update'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'channel', action } },
+        update: {},
+        create: {
+          resource: 'channel',
+          action,
+          description: {
+            read: '查看渠道绑定 / 美容师配对 / 到店单与应结凭证',
+            update: '代客换绑 / 手工指认 / 员工手机号维护',
+          }[action],
+        },
+      }),
+    ),
+
     // WecomConfig CRUD（后端 wecom.config router 使用 resource 'wecom_config'）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
