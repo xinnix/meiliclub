@@ -8,12 +8,17 @@ import { scanProductCode } from '@/utils/itemcode'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
 const isLoggedIn = ref(false)
 const pointsBalance = ref<number | null>(null)
+const levelName = ref('')
+const nextLevelName = ref('')
+const levelMinGrowth = ref(0)
+const nextLevelMinGrowth = ref(0)
+const cycleGrowthValue = ref(0)
 const userInfo = ref<{
   username?: string
   email?: string
@@ -21,6 +26,16 @@ const userInfo = ref<{
   phone?: string
   avatar?: string
 }>({})
+
+/** 等级成长进度（演示 mem-card 的 lv-bar：距下一等级百分比） */
+const levelProgress = computed(() => {
+  if (!isLoggedIn.value || !nextLevelName.value) return null
+  const span = nextLevelMinGrowth.value - levelMinGrowth.value
+  const done = cycleGrowthValue.value - levelMinGrowth.value
+  const percent = span > 0 ? Math.min(100, Math.max(2, Math.round((done / span) * 100))) : 100
+  const gap = Math.max(0, nextLevelMinGrowth.value - cycleGrowthValue.value)
+  return { percent, text: `距「${nextLevelName.value}」还差 ${gap} 成长值` }
+})
 
 /** 最近一次扫码验真的所在渠道（设备本地；A-P3 绑定门店落地前的门店展示位数据源） */
 const lastStore = ref<{ dealerName: string; productName?: string; verifyTime?: string } | null>(
@@ -80,10 +95,15 @@ onShow(async () => {
     console.error('刷新用户信息失败:', error)
   }
 
-  // 刷新积分余额（失败静默，不阻塞页面）
+  // 刷新积分余额与等级（失败静默，不阻塞页面）
   try {
     const summaryRes = await pointsApi.getSummary()
     pointsBalance.value = summaryRes.data?.pointsBalance ?? 0
+    levelName.value = summaryRes.data?.level?.name || ''
+    cycleGrowthValue.value = summaryRes.data?.cycleGrowthValue ?? 0
+    levelMinGrowth.value = summaryRes.data?.level?.minGrowthValue ?? 0
+    nextLevelName.value = summaryRes.data?.nextLevel?.name || ''
+    nextLevelMinGrowth.value = summaryRes.data?.nextLevel?.minGrowthValue ?? 0
   } catch {
     pointsBalance.value = null
   }
@@ -167,19 +187,36 @@ function handleLogout() {
 <template>
   <view class="page-root">
     <AppNavBar />
-    <!-- 用户信息卡：已登录点击进入编辑资料 -->
-    <view class="user-card" @tap="isLoggedIn ? goToEditProfile() : goToLogin()">
-      <image
-        class="user-avatar"
-        :src="userInfo.avatar || '/static/default-avatar.png'"
-        mode="aspectFill"
-      />
-      <view class="user-info">
-        <text class="user-name">{{ displayName }}</text>
-        <text v-if="subTitle" class="user-sub">{{ subTitle }}</text>
+    <!-- 会员卡（演示 mem-card：渐变卡 + 等级 pill + 积分 stat + 成长进度条），点击进入编辑资料 -->
+    <view class="mem-card" @tap="isLoggedIn ? goToEditProfile() : goToLogin()">
+      <view class="mem-top">
+        <image
+          class="user-avatar"
+          :src="userInfo.avatar || '/static/default-avatar.png'"
+          mode="aspectFill"
+        />
+        <view class="user-info">
+          <view class="mem-name-row">
+            <text class="user-name">{{ displayName }}</text>
+            <view v-if="isLoggedIn && levelName" class="level-badge">
+              <text class="level-badge-text">{{ levelName }}</text>
+            </view>
+          </view>
+          <text v-if="subTitle" class="user-sub">{{ subTitle }}</text>
+        </view>
+        <view v-if="!isLoggedIn" class="user-action">
+          <text class="user-action-text">登录</text>
+        </view>
+        <view v-else class="mem-points" @tap.stop="goToPoints">
+          <text class="mem-points-num">{{ pointsBalance !== null ? pointsBalance : '···' }}</text>
+          <text class="mem-points-label">积分 ›</text>
+        </view>
       </view>
-      <view v-if="!isLoggedIn" class="user-action">
-        <text class="user-action-text">登录</text>
+      <view v-if="levelProgress" class="mem-progress">
+        <view class="mem-progress-track">
+          <view class="mem-progress-fill" :style="{ width: `${levelProgress.percent}%` }" />
+        </view>
+        <text class="mem-progress-text">{{ levelProgress.text }}</text>
       </view>
     </view>
 
@@ -278,21 +315,25 @@ function handleLogout() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
   padding: 20rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
 
-/* 用户信息卡 */
-.user-card {
+/* 会员卡（演示 mem-card）：银卡渐变 + lilac 描边 */
+.mem-card {
+  background: linear-gradient(160deg, #f8f6fa, #e6e2ea 55%, #d2cdd6);
+  border-radius: 44rpx;
+  padding: 40rpx 32rpx 32rpx;
+  margin-bottom: 24rpx;
+  border: 1rpx solid rgba(210, 194, 232, 0.55);
+  box-shadow: 0 16rpx 40rpx rgba(79, 61, 120, 0.08);
+}
+
+.mem-top {
   display: flex;
   align-items: center;
   gap: 28rpx;
-  background: #ffffff;
-  border-radius: 24rpx;
-  padding: 40rpx 32rpx;
-  margin-bottom: 24rpx;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
 }
 
 .user-avatar {
@@ -300,7 +341,8 @@ function handleLogout() {
   height: 120rpx;
   border-radius: 50%;
   flex-shrink: 0;
-  background: rgba(233, 208, 203, 0.4);
+  background: rgba(110, 71, 176, 0.1);
+  border: 2rpx solid rgba(210, 194, 232, 0.8);
 }
 
 .user-info {
@@ -311,24 +353,99 @@ function handleLogout() {
   overflow: hidden;
 }
 
+.mem-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  overflow: hidden;
+}
+
 .user-name {
-  font-size: 32rpx;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 36rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
+}
+
+/* 等级 pill：白底紫字（银卡上的徽章） */
+.level-badge {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1rpx solid rgba(210, 194, 232, 0.9);
+  border-radius: 999rpx;
+  padding: 4rpx 16rpx;
+  flex-shrink: 0;
+}
+
+.level-badge-text {
+  font-size: 20rpx;
+  color: #6e47b0;
+  font-weight: 600;
+  letter-spacing: 1rpx;
 }
 
 .user-sub {
   font-size: 24rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 积分 stat（点击进积分商城） */
+.mem-points {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2rpx;
+  flex-shrink: 0;
+  padding: 8rpx 0 8rpx 20rpx;
+}
+
+.mem-points-num {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+  line-height: 1.1;
+}
+
+.mem-points-label {
+  font-size: 20rpx;
+  color: #6e47b0;
+}
+
+/* 成长进度（演示 lv-bar） */
+.mem-progress {
+  margin-top: 28rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.mem-progress-track {
+  height: 10rpx;
+  background: rgba(110, 71, 176, 0.14);
+  border-radius: 999rpx;
+  overflow: hidden;
+}
+
+.mem-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #b7a3e0, #6e47b0);
+  border-radius: 999rpx;
+}
+
+.mem-progress-text {
+  font-size: 22rpx;
+  color: #5c5c64;
+}
+
+/* 登录入口 pill：黑底 */
 .user-action {
   padding: 10rpx 36rpx;
-  background: #c4737e;
-  border-radius: 32rpx;
+  background: #1c1c22;
+  border-radius: 999rpx;
+  flex-shrink: 0;
 }
 
 .user-action-text {
@@ -342,9 +459,9 @@ function handleLogout() {
   display: flex;
   align-items: center;
   gap: 22rpx;
-  background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
-  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
+  border-radius: 40rpx;
   padding: 28rpx;
   margin-bottom: 24rpx;
 
@@ -359,7 +476,7 @@ function handleLogout() {
   width: 72rpx;
   height: 72rpx;
   border-radius: 16rpx;
-  background: rgba(196, 115, 126, 0.08);
+  background: rgba(110, 71, 176, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -370,7 +487,7 @@ function handleLogout() {
 .store-pin {
   width: 30rpx;
   height: 30rpx;
-  border: 4rpx solid #8e4553;
+  border: 4rpx solid #6e47b0;
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
   position: relative;
@@ -384,7 +501,7 @@ function handleLogout() {
     height: 10rpx;
     margin: -5rpx 0 0 -5rpx;
     border-radius: 50%;
-    background: #c4737e;
+    background: #8b64c4;
   }
 }
 
@@ -398,13 +515,13 @@ function handleLogout() {
 
 .store-title {
   font-size: 24rpx;
-  color: #6d5c5e;
+  color: #8a8a92;
 }
 
 .store-value {
   font-size: 30rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -412,30 +529,30 @@ function handleLogout() {
 
 .store-hint {
   font-size: 22rpx;
-  color: #6d5c5e;
+  color: #8a8a92;
 }
 
 .store-time {
   font-size: 22rpx;
-  color: #6d5c5e;
+  color: #8a8a92;
 }
 
 .store-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 4rpx solid #e3d8d2;
-  border-right: 4rpx solid #e3d8d2;
+  border-top: 4rpx solid #d8d5de;
+  border-right: 4rpx solid #d8d5de;
   transform: rotate(45deg);
   flex-shrink: 0;
 }
 
 /* 卡片与菜单 */
 .section-card {
-  background: #ffffff;
-  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 40rpx;
   margin-bottom: 24rpx;
   padding: 0 32rpx;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
 }
 
 .menu-item {
@@ -443,7 +560,7 @@ function handleLogout() {
   align-items: center;
   justify-content: space-between;
   padding: 32rpx 0;
-  border-bottom: 2rpx solid rgba(43, 34, 38, 0.06);
+  border-bottom: 2rpx solid rgba(42, 42, 46, 0.05);
 
   &:last-child {
     border-bottom: none;
@@ -456,7 +573,7 @@ function handleLogout() {
 
 .menu-label {
   font-size: 32rpx;
-  color: #2b2226;
+  color: #2a2a2e;
   font-weight: 600;
 }
 
@@ -467,16 +584,17 @@ function handleLogout() {
 }
 
 .menu-value {
-  font-size: 26rpx;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 28rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 4rpx solid #e3d8d2;
-  border-right: 4rpx solid #e3d8d2;
+  border-top: 4rpx solid #d8d5de;
+  border-right: 4rpx solid #d8d5de;
   transform: rotate(45deg);
 }
 
@@ -484,12 +602,12 @@ function handleLogout() {
 .logout-btn {
   margin-top: 48rpx;
   height: 96rpx;
-  background: #ffffff;
-  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 40rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
 
   &:active {
     opacity: 0.7;

@@ -10,7 +10,7 @@ import { getMyCodeSync, savePendingRef, warmMyCode } from '@/utils/referral'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -180,12 +180,12 @@ async function addToCart() {
 .page-root {
   min-height: 100vh;
   padding-bottom: 140rpx;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .desc-card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .bottom-bar {
@@ -197,14 +197,14 @@ async function addToCart() {
   gap: 20rpx;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .cart-btn {
   height: 88rpx;
   flex: 1;
   background: transparent;
-  border: 2rpx solid #c4737e;
+  border: 2rpx solid #8b64c4;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
@@ -219,18 +219,18 @@ async function addToCart() {
 .cart-btn-text {
   font-size: 32rpx;
   font-weight: 700;
-  color: #c4737e;
+  color: #8b64c4;
 }
 
 .buy-btn {
   height: 88rpx;
   flex: 1;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
 
   &:active {
     transform: scale(0.98);
@@ -247,8 +247,8 @@ async function addToCart() {
 .sold-out-tag {
   font-size: 24rpx;
   font-weight: 600;
-  color: #8e4553;
-  background: rgba(196, 115, 126, 0.12);
+  color: #6e47b0;
+  background: rgba(110, 71, 176, 0.12);
   padding: 4rpx 16rpx;
   border-radius: 8rpx;
 }
@@ -264,7 +264,7 @@ async function addToCart() {
   align-items: center;
   margin-top: 32rpx;
   padding: 20rpx 56rpx;
-  background: rgba(196, 115, 126, 0.1);
+  background: rgba(110, 71, 176, 0.1);
   border-radius: 999rpx;
 
   &:active {
@@ -275,6 +275,6 @@ async function addToCart() {
 .home-cta-text {
   font-size: 28rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 }
 </style>

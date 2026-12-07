@@ -9,7 +9,7 @@ import { buildSharePath, savePendingRef, warmMyCode } from '@/utils/referral'
 definePage({
   style: {
     enablePullDownRefresh: true,
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
     navigationStyle: 'custom',
   },
 })
@@ -161,12 +161,12 @@ function goToDetail(product: MallProduct) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .product-card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 /* 售罄标签（库存 0；null = 不限不显示） */
@@ -174,8 +174,8 @@ function goToDetail(product: MallProduct) {
   flex-shrink: 0;
   font-size: 20rpx;
   font-weight: 600;
-  color: #8e4553;
-  background: rgba(196, 115, 126, 0.12);
+  color: #6e47b0;
+  background: rgba(110, 71, 176, 0.12);
   padding: 2rpx 12rpx;
   border-radius: 8rpx;
 }
@@ -188,7 +188,7 @@ function goToDetail(product: MallProduct) {
   padding: 20rpx 24rpx;
   background: #fff;
   border-radius: 20rpx;
-  box-shadow: 0 4rpx 16rpx rgba(43, 34, 38, 0.06);
+  box-shadow: 0 4rpx 16rpx rgba(42, 42, 46, 0.06);
 
   &:active {
     opacity: 0.85;
@@ -197,7 +197,7 @@ function goToDetail(product: MallProduct) {
 .cart-bar-icon {
   width: 40rpx;
   height: 40rpx;
-  color: #c4737e;
+  color: #8b64c4;
   flex-shrink: 0;
 }
 .cart-bar-title {
@@ -207,7 +207,7 @@ function goToDetail(product: MallProduct) {
 }
 .cart-bar-count {
   font-size: 22rpx;
-  color: #8e4553;
+  color: #6e47b0;
   background: #f2d5d8;
   border-radius: 999rpx;
   padding: 2rpx 14rpx;
@@ -215,7 +215,7 @@ function goToDetail(product: MallProduct) {
 .cart-bar-action {
   margin-left: auto;
   font-size: 24rpx;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
 }
 
@@ -228,7 +228,7 @@ function goToDetail(product: MallProduct) {
   margin: 40rpx 32rpx 0;
   padding: 24rpx;
   background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
   border-radius: 24rpx;
 
   &:active {
@@ -238,12 +238,12 @@ function goToDetail(product: MallProduct) {
 
 .section-error-text {
   font-size: 24rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 
 .section-error-retry {
   font-size: 24rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 }
 </style>

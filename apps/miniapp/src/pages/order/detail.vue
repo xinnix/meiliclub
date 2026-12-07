@@ -7,7 +7,7 @@ import { formatPrice, mallApi, ORDER_STATUS_TEXT } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -367,12 +367,12 @@ function confirmReceipt() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .addr-icon {
@@ -389,14 +389,14 @@ function confirmReceipt() {
 
 .info-label {
   font-size: 26rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   flex-shrink: 0;
 }
 
 .info-value {
   font-size: 26rpx;
   line-height: 1.5;
-  color: #2b2226;
+  color: #2a2a2e;
   word-break: break-all;
   text-align: right;
 }
@@ -405,8 +405,8 @@ function confirmReceipt() {
   flex-shrink: 0;
   padding: 2rpx 16rpx;
   font-size: 22rpx;
-  color: #8e4553;
-  border: 1rpx solid rgba(196, 115, 126, 0.4);
+  color: #6e47b0;
+  border: 1rpx solid rgba(110, 71, 176, 0.4);
   border-radius: 20rpx;
 }
 
@@ -414,8 +414,8 @@ function confirmReceipt() {
   display: inline-block;
   padding: 2rpx 12rpx;
   font-size: 20rpx;
-  color: #8e4553;
-  background: rgba(196, 115, 126, 0.1);
+  color: #6e47b0;
+  background: rgba(110, 71, 176, 0.1);
   border-radius: 8rpx;
 }
 
@@ -426,7 +426,7 @@ function confirmReceipt() {
   right: 0;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .btn {
@@ -437,8 +437,8 @@ function confirmReceipt() {
   justify-content: center;
 
   &.primary {
-    background: #c4737e;
-    box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
+    background: #8b64c4;
+    box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
   }
 }
 
@@ -453,11 +453,11 @@ function confirmReceipt() {
   display: inline-block;
   margin-top: 32rpx;
   padding: 20rpx 56rpx;
-  background: rgba(196, 115, 126, 0.1);
+  background: rgba(110, 71, 176, 0.1);
   border-radius: 999rpx;
   font-size: 28rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 
   &:active {
     opacity: 0.6;

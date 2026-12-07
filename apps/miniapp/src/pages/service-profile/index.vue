@@ -11,7 +11,7 @@ import {
 definePage({
   style: {
     navigationBarTitleText: '我的服务档案',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -220,13 +220,13 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 <style scoped>
 .profile-page {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding: 24rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
 .card {
   background: #fff;
-  border: 1rpx solid #f0e4dc;
+  border: 1rpx solid #efe8f7;
   border-radius: 24rpx;
   padding: 32rpx;
   margin-bottom: 24rpx;
@@ -239,18 +239,18 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .card-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #3d2b28;
+  color: #2a2a2e;
 }
 .card-action {
   font-size: 26rpx;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
 }
 .card-desc {
   display: block;
   margin-top: 8rpx;
   font-size: 24rpx;
-  color: #a08a80;
+  color: #8a8a92;
   line-height: 1.5;
 }
 .pref-row {
@@ -261,25 +261,25 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   width: 140rpx;
   flex-shrink: 0;
   font-size: 26rpx;
-  color: #a08a80;
+  color: #8a8a92;
 }
 .pref-value {
   flex: 1;
   font-size: 26rpx;
-  color: #3d2b28;
+  color: #2a2a2e;
   line-height: 1.5;
 }
 .pref-note {
   display: block;
   margin-top: 20rpx;
   font-size: 22rpx;
-  color: #b7a49c;
+  color: #a5a1ad;
 }
 .pref-empty {
   display: block;
   margin-top: 16rpx;
   font-size: 24rpx;
-  color: #a08a80;
+  color: #8a8a92;
   line-height: 1.6;
 }
 .pref-cta {
@@ -287,7 +287,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   display: inline-flex;
   padding: 12rpx 32rpx;
   border-radius: 999rpx;
-  background: #8e4553;
+  background: #6e47b0;
 }
 .pref-cta text {
   font-size: 24rpx;
@@ -311,7 +311,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   justify-content: center;
   margin-top: 32rpx;
   padding: 20rpx 80rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 44rpx;
 }
 .login-cta:active {
@@ -325,8 +325,8 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 3rpx solid #c4b3ab;
-  border-right: 3rpx solid #c4b3ab;
+  border-top: 3rpx solid #b6b2bc;
+  border-right: 3rpx solid #b6b2bc;
   transform: rotate(45deg);
 }
 .tl-row {
@@ -343,7 +343,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 }
 .tl-badge text {
   font-size: 20rpx;
-  color: #8e4553;
+  color: #6e47b0;
 }
 .tl-main {
   flex: 1;
@@ -352,7 +352,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .tl-title {
   display: block;
   font-size: 26rpx;
-  color: #3d2b28;
+  color: #2a2a2e;
   font-weight: 600;
 }
 .tl-body {
@@ -366,13 +366,13 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   flex-shrink: 0;
   margin-left: 16rpx;
   font-size: 22rpx;
-  color: #b7a49c;
+  color: #a5a1ad;
 }
 .list-end {
   display: block;
   text-align: center;
   margin-top: 20rpx;
   font-size: 22rpx;
-  color: #c4b3ab;
+  color: #b6b2bc;
 }
 </style>

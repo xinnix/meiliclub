@@ -107,7 +107,7 @@ async function reportSilently(errcode: number, notifytype?: number) {
   justify-content: center;
   height: 88rpx;
   border-radius: 999rpx;
-  background: #c4737e;
+  background: #8b64c4;
 
   &:active {
     opacity: 0.8;
@@ -117,7 +117,7 @@ async function reportSilently(errcode: number, notifytype?: number) {
 /* 插件渲染时二维码退为次要入口（描边款），避免与插件按钮抢层级 */
 .qr-btn--inline {
   background: transparent;
-  border: 2rpx solid rgba(196, 115, 126, 0.5);
+  border: 2rpx solid rgba(110, 71, 176, 0.5);
 }
 
 .qr-btn-text {
@@ -127,7 +127,7 @@ async function reportSilently(errcode: number, notifytype?: number) {
 }
 
 .qr-btn--inline .qr-btn-text {
-  color: #c4737e;
+  color: #8b64c4;
   font-weight: 600;
 }
 </style>

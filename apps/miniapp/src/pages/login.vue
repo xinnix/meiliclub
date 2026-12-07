@@ -9,7 +9,7 @@ import { tryBindPending } from '@/utils/referral'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -328,7 +328,7 @@ function navigateToPrivacyPolicy() {
 /* 登录容器 */
 .login-container {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -343,8 +343,8 @@ function navigateToPrivacyPolicy() {
   height: 72rpx;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.92);
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
-  box-shadow: 0 4rpx 16rpx rgba(23, 28, 32, 0.06);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
+  box-shadow: 0 4rpx 16rpx rgba(42, 42, 46, 0.06);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -357,8 +357,8 @@ function navigateToPrivacyPolicy() {
 .nav-back-arrow {
   width: 20rpx;
   height: 20rpx;
-  border-left: 5rpx solid #2b2226;
-  border-bottom: 5rpx solid #2b2226;
+  border-left: 5rpx solid #2a2a2e;
+  border-bottom: 5rpx solid #2a2a2e;
   transform: rotate(45deg);
   margin-left: 8rpx;
 }
@@ -417,12 +417,12 @@ function navigateToPrivacyPolicy() {
 .wechat-login-btn {
   width: 100%;
   height: 96rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 48rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
   border: none;
   margin-bottom: 24rpx;
   transition: all 0.3s ease;
@@ -462,7 +462,7 @@ function navigateToPrivacyPolicy() {
   height: 36rpx;
   min-width: 36rpx;
   border-radius: 8rpx;
-  border: 2rpx solid rgba(43, 34, 38, 0.14);
+  border: 2rpx solid rgba(42, 42, 46, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -470,8 +470,8 @@ function navigateToPrivacyPolicy() {
   transition: all 0.2s ease;
 
   &.checked {
-    background: #c4737e;
-    border-color: #c4737e;
+    background: #8b64c4;
+    border-color: #8b64c4;
   }
 }
 
@@ -498,8 +498,8 @@ function navigateToPrivacyPolicy() {
   align-items: center;
   justify-content: center;
   margin: 0 auto 40rpx;
-  box-shadow: 0 8rpx 32rpx rgba(23, 28, 32, 0.04);
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  box-shadow: 0 8rpx 32rpx rgba(42, 42, 46, 0.04);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .phone-icon {
@@ -507,7 +507,7 @@ function navigateToPrivacyPolicy() {
 }
 
 .phone-btn {
-  background: #c4737e;
+  background: #8b64c4;
   color: #ffffff;
   border: none;
   margin-bottom: 32rpx;
@@ -533,13 +533,13 @@ function navigateToPrivacyPolicy() {
   padding: 0 32rpx;
   border-radius: 44rpx;
   background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.12);
+  border: 2rpx solid rgba(42, 42, 46, 0.12);
   font-size: 30rpx;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .phone-input-placeholder {
-  color: rgba(154, 143, 146, 0.6);
+  color: rgba(138, 138, 146, 0.6);
 }
 
 .manual-btn {
@@ -550,7 +550,7 @@ function navigateToPrivacyPolicy() {
   justify-content: center;
   border-radius: 44rpx;
   background: #ffffff;
-  border: 2rpx solid rgba(196, 115, 126, 0.45);
+  border: 2rpx solid rgba(110, 71, 176, 0.45);
 
   &.disabled {
     opacity: 0.6;
@@ -563,7 +563,7 @@ function navigateToPrivacyPolicy() {
 .manual-btn-text {
   font-size: 30rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 /* 跳过按钮：显著可取消的次级入口（白底描边胶囊，与主登录按钮形成主次配对） */
@@ -575,8 +575,8 @@ function navigateToPrivacyPolicy() {
   justify-content: center;
   border-radius: 44rpx;
   background: #ffffff;
-  border: 2rpx solid rgba(196, 115, 126, 0.45);
-  box-shadow: 0 4rpx 16rpx rgba(23, 28, 32, 0.04);
+  border: 2rpx solid rgba(110, 71, 176, 0.45);
+  box-shadow: 0 4rpx 16rpx rgba(42, 42, 46, 0.04);
 
   &:active {
     opacity: 0.7;
@@ -585,19 +585,19 @@ function navigateToPrivacyPolicy() {
 
 .skip-text {
   font-size: 28rpx;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
 }
 
 .tip {
   font-size: 24rpx;
-  color: rgba(154, 143, 146, 0.6);
+  color: rgba(138, 138, 146, 0.6);
   font-weight: 400;
 }
 
 .link {
   font-size: 24rpx;
-  color: #c4737e;
+  color: #8b64c4;
   font-weight: 600;
 }
 </style>

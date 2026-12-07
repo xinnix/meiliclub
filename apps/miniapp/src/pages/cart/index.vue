@@ -8,7 +8,7 @@ import { formatPrice } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -203,24 +203,24 @@ function goMall() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .check-circle {
   width: 36rpx;
   height: 36rpx;
   border-radius: 50%;
-  border: 3rpx solid rgba(43, 34, 38, 0.25);
+  border: 3rpx solid rgba(42, 42, 46, 0.25);
   box-sizing: border-box;
 
   &.checked {
-    border-color: #c4737e;
-    background: #c4737e;
+    border-color: #8b64c4;
+    background: #8b64c4;
     position: relative;
 
     &::after {
@@ -241,12 +241,12 @@ function goMall() {
   width: 48rpx;
   height: 48rpx;
   border-radius: 8rpx;
-  border: 1rpx solid rgba(43, 34, 38, 0.12);
+  border: 1rpx solid rgba(42, 42, 46, 0.12);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 28rpx;
-  color: #2b2226;
+  color: #2a2a2e;
 
   &:active {
     opacity: 0.6;
@@ -263,13 +263,13 @@ function goMall() {
   justify-content: space-between;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .checkout-btn {
   padding: 18rpx 44rpx;
   border-radius: 999rpx;
-  background: #c4737e;
+  background: #8b64c4;
   color: #fff;
   font-size: 28rpx;
   font-weight: bold;
@@ -290,7 +290,7 @@ function goMall() {
   justify-content: center;
   margin-top: 32rpx;
   padding: 20rpx 80rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 44rpx;
 
   &:active {

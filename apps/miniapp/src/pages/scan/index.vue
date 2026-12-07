@@ -12,7 +12,7 @@ import { itemcodeApi, parseCodeFromLaunchOptions } from '@/api/itemcode'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -90,7 +90,7 @@ function retry() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding: 120rpx 40rpx;
 }
 
@@ -124,12 +124,12 @@ function retry() {
 .hint-title {
   font-size: 34rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
 }
 
 .hint-text {
   font-size: 28rpx;
-  color: #8a7a6e;
+  color: #8a8a92;
   line-height: 1.6;
 }
 
@@ -137,7 +137,7 @@ function retry() {
   margin-top: 24rpx;
   height: 88rpx;
   border-radius: 44rpx;
-  background: #b8865f;
+  background: #1c1c22;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -2,7 +2,7 @@
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 </script>
@@ -121,7 +121,7 @@ definePage({
 <style lang="scss" scoped>
 .agreement-container {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding: 32rpx;
 }
 
@@ -135,7 +135,7 @@ definePage({
 .title {
   font-size: 36rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
   display: block;
   text-align: center;
   margin-bottom: 48rpx;
@@ -148,7 +148,7 @@ definePage({
 .section-title {
   font-size: 28rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
   display: block;
   margin-bottom: 24rpx;
 }

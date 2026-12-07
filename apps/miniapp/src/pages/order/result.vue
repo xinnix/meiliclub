@@ -7,7 +7,7 @@ import { formatPrice, mallApi } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -101,7 +101,7 @@ function goHome() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .result-wrap {
@@ -120,43 +120,43 @@ function goHome() {
   justify-content: center;
 
   &.success {
-    background: rgba(196, 115, 126, 0.12);
+    background: rgba(110, 71, 176, 0.12);
   }
 
   &.pending {
-    background: rgba(154, 143, 146, 0.12);
+    background: rgba(138, 138, 146, 0.12);
   }
 }
 
 .icon-text {
   font-size: 72rpx;
   font-weight: 700;
-  color: #c4737e;
+  color: #8b64c4;
 }
 
 .title {
   margin-top: 40rpx;
   font-size: 36rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .subtitle {
   margin-top: 16rpx;
   font-size: 26rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   text-align: center;
 }
 
 .amount-card {
   width: 100%;
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .detail-link-text {
   font-size: 26rpx;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
 }
 
@@ -169,7 +169,7 @@ function goHome() {
   gap: 24rpx;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .btn {
@@ -181,12 +181,12 @@ function goHome() {
   justify-content: center;
 
   &.primary {
-    background: #c4737e;
-    box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
+    background: #8b64c4;
+    box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
   }
 
   &.plain {
-    border: 2rpx solid rgba(43, 34, 38, 0.14);
+    border: 2rpx solid rgba(42, 42, 46, 0.14);
   }
 }
 
@@ -199,6 +199,6 @@ function goHome() {
 .btn-plain-text {
   font-size: 28rpx;
   font-weight: 600;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 </style>

@@ -7,7 +7,7 @@ import { giftApi, pointsApi } from '@/api/points'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -162,7 +162,7 @@ function goRedeem(gift: GiftCard) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
   padding: 20rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -172,7 +172,7 @@ function goRedeem(gift: GiftCard) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
+  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
   border-radius: 24rpx;
   padding: 40rpx 36rpx;
   margin-bottom: 24rpx;
@@ -243,7 +243,7 @@ function goRedeem(gift: GiftCard) {
   border-radius: 24rpx;
   padding: 28rpx 32rpx;
   margin-bottom: 24rpx;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
 
   &:active {
     opacity: 0.7;
@@ -253,14 +253,14 @@ function goRedeem(gift: GiftCard) {
 .orders-entry-text {
   font-size: 32rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 4rpx solid #e3d8d2;
-  border-right: 4rpx solid #e3d8d2;
+  border-top: 4rpx solid #e6e6ec;
+  border-right: 4rpx solid #e6e6ec;
   transform: rotate(45deg);
 }
 
@@ -275,7 +275,7 @@ function goRedeem(gift: GiftCard) {
   background: #ffffff;
   border-radius: 24rpx;
   overflow: hidden;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
 
   &:active {
     opacity: 0.8;
@@ -289,7 +289,7 @@ function goRedeem(gift: GiftCard) {
 .gift-cover {
   width: 100%;
   height: 320rpx;
-  background: rgba(233, 208, 203, 0.4);
+  background: rgba(210, 194, 232, 0.4);
 }
 
 .gift-info {
@@ -302,7 +302,7 @@ function goRedeem(gift: GiftCard) {
 .gift-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -318,7 +318,7 @@ function goRedeem(gift: GiftCard) {
 .gift-price {
   font-size: 26rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
   white-space: nowrap;
 }
 
@@ -328,7 +328,7 @@ function goRedeem(gift: GiftCard) {
 
 .gift-soldout {
   font-size: 22rpx;
-  color: #e3d8d2;
+  color: #e6e6ec;
 }
 
 .gift-stock-low {
@@ -341,7 +341,7 @@ function goRedeem(gift: GiftCard) {
   text-align: center;
   padding: 120rpx 0;
   font-size: 26rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .section-error {
@@ -352,7 +352,7 @@ function goRedeem(gift: GiftCard) {
   margin: 40rpx 32rpx 0;
   padding: 24rpx;
   background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
   border-radius: 24rpx;
 
   &:active {
@@ -362,12 +362,12 @@ function goRedeem(gift: GiftCard) {
 
 .section-error-text {
   font-size: 24rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 
 .section-error-retry {
   font-size: 24rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 }
 </style>

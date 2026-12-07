@@ -9,7 +9,7 @@ import { clearLoginCancelled, isLoginRecentlyCancelled } from '@/utils/login-gua
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -446,16 +446,16 @@ function goOrders() {
 .page-root {
   min-height: 100vh;
   padding-bottom: 160rpx;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .address-line {
-  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .stepper {
@@ -473,7 +473,7 @@ function goOrders() {
   align-items: center;
   justify-content: center;
   font-size: 32rpx;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .step-num {
@@ -481,7 +481,7 @@ function goOrders() {
   text-align: center;
   font-size: 28rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .bottom-bar {
@@ -491,17 +491,17 @@ function goOrders() {
   right: 0;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .pay-btn {
   height: 88rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
 
   &:active {
     transform: scale(0.98);

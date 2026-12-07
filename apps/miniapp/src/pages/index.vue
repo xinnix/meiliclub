@@ -16,7 +16,7 @@ definePage({
   layout: 'default',
   style: {
     enablePullDownRefresh: true,
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -64,6 +64,22 @@ const levelProgress = computed(() => {
   const gap = Math.max(0, nextLevelMinGrowth.value - cycleGrowthValue.value)
   return { percent, text: `距「${nextLevelName.value}」还差 ${gap} 成长值` }
 })
+
+/** 积分环：环比例取等级成长进度（无进度数据时回落装饰比例 75%），紫环 + 浅紫余量 */
+const pointsRingStyle = computed(() => {
+  const pct = Math.min(100, Math.max(2, levelProgress.value?.percent ?? 75))
+  const deg = Math.round(pct * 3.6)
+  return {
+    background: `conic-gradient(#6e47b0 0deg ${deg}deg, #e2d9f0 ${deg}deg 360deg)`,
+  }
+})
+
+/** 积分数字：5 位以上缩字号，避免环芯截断 */
+const pointsValueClass = computed(() =>
+  pointsBalance.value !== null && String(pointsBalance.value).length >= 5
+    ? 'points-value points-value--long'
+    : 'points-value',
+)
 
 onMounted(() => {
   const systemInfo = uni.getSystemInfoSync()
@@ -224,13 +240,24 @@ function goSkin() {
       </view>
     </view>
 
-    <!-- 会员卡：用户信息 + 等级成长 + 积分商城（专属顾问/在线咨询双格已集成进服务台卡） -->
+    <!-- 品牌带：衬线 slogan + 扫码领积分 CTA（演示 brand-band 结构：wordmark 由顶栏 logo 承担） -->
+    <view class="brand-band">
+      <view class="brand-band-main">
+        <text class="brand-slogan">记得你，才帮得上你</text>
+        <text class="brand-sub">美丽俱乐部 · 你的会员服务中心</text>
+      </view>
+      <view class="brand-cta" @tap="startScan">
+        <text class="brand-cta-text">扫码领积分</text>
+      </view>
+    </view>
+
+    <!-- 会员卡：渐变 mcard + 积分环（等级进度即环比例） -->
     <view class="px-4 pt-3">
       <view class="member-card">
         <view class="member-top">
           <view class="member-left" @tap="!isLoggedIn && goToLogin()">
             <image v-if="avatarUrl" class="member-avatar" :src="avatarUrl" mode="aspectFill" />
-            <!-- 无头像：腮红雾底暖色占位（冷灰默认头像违反「冷灰不进门」） -->
+            <!-- 无头像：浅紫底暖占位（品牌紫系，不再用冷灰默认图） -->
             <view v-else class="member-avatar member-avatar-fallback">
               <text class="member-avatar-glyph">美</text>
             </view>
@@ -246,10 +273,15 @@ function goSkin() {
               }}</text>
             </view>
           </view>
-          <view v-if="isLoggedIn" class="points-entry" @tap="goToPoints">
-            <text class="points-value">
-              {{ pointsBalance !== null ? pointsBalance : '···' }}
-            </text>
+          <view v-if="isLoggedIn" class="points-ring-wrap" @tap="goToPoints">
+            <view class="points-ring" :style="pointsRingStyle">
+              <view class="points-ring-hole">
+                <text :class="pointsValueClass">
+                  {{ pointsBalance !== null ? pointsBalance : '···' }}
+                </text>
+                <text class="points-unit">积分</text>
+              </view>
+            </view>
             <view class="points-label-row">
               <text class="points-label">积分商城</text>
               <text class="points-arrow">›</text>
@@ -436,19 +468,69 @@ function goSkin() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .top-bar-bg {
-  background: rgba(251, 247, 244, 0.95);
+  background: rgba(246, 245, 248, 0.95);
 }
 
-/* 会员卡（与内容区白卡风格一致）；专属顾问/在线咨询双格已集成进服务台卡 */
+/* 品牌带：衬线 slogan + 黑 pill CTA（演示 brand-band：文字为主角，图下不压图） */
+.brand-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24rpx;
+  margin: 20rpx 32rpx 0;
+}
+
+.brand-band-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  min-width: 0;
+}
+
+.brand-slogan {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+  letter-spacing: 2rpx;
+}
+
+.brand-sub {
+  font-size: 22rpx;
+  color: #8a8a92;
+  letter-spacing: 1rpx;
+}
+
+.brand-cta {
+  flex-shrink: 0;
+  background: #1c1c22;
+  border-radius: 999rpx;
+  padding: 20rpx 32rpx;
+  transition: transform 0.2s ease;
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+.brand-cta-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: 2rpx;
+}
+
+/* 会员卡：mcard 渐变（冷灰紫）+ lilac 细描边（演示玻璃卡质感） */
 .member-card {
-  background: #ffffff;
-  border-radius: 24rpx;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
-  padding: 28rpx 28rpx 20rpx;
+  background: linear-gradient(180deg, #f7f4f8, #efebf3);
+  border-radius: 40rpx;
+  border: 1rpx solid rgba(210, 194, 232, 0.55);
+  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
+  padding: 28rpx 28rpx 24rpx;
 }
 
 .member-top {
@@ -468,12 +550,12 @@ function goSkin() {
   width: 96rpx;
   height: 96rpx;
   border-radius: 50%;
-  background: rgba(196, 115, 126, 0.12);
-  border: 2rpx solid rgba(196, 115, 126, 0.25);
+  background: rgba(110, 71, 176, 0.1);
+  border: 2rpx solid rgba(210, 194, 232, 0.8);
   flex-shrink: 0;
 }
 
-/* 无头像暖色占位：腮红雾底 + 玫瑰「美」字 */
+/* 无头像浅紫占位：品牌紫系「美」字 */
 .member-avatar-fallback {
   display: flex;
   align-items: center;
@@ -483,7 +565,7 @@ function goSkin() {
 .member-avatar-glyph {
   font-size: 40rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .member-info {
@@ -503,14 +585,15 @@ function goSkin() {
 .member-name {
   font-size: 32rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .level-badge {
-  background: rgba(196, 115, 126, 0.1);
+  background: #efe8f7;
+  border: 1rpx solid rgba(210, 194, 232, 0.8);
   border-radius: 999rpx;
   padding: 4rpx 16rpx;
   flex-shrink: 0;
@@ -518,27 +601,23 @@ function goSkin() {
 
 .level-badge-text {
   font-size: 20rpx;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
   letter-spacing: 1rpx;
 }
 
 .member-sub {
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
-.points-entry {
+/* 积分环：conic-gradient 紫环 + 白芯数字 + 积分商城入口行 */
+.points-ring-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4rpx;
-  background: rgba(196, 115, 126, 0.08);
-  border: 1rpx solid rgba(196, 115, 126, 0.2);
-  border-radius: 24rpx;
-  padding: 14rpx 26rpx;
+  gap: 6rpx;
   flex-shrink: 0;
-
   transition: opacity 0.2s ease;
 
   &:active {
@@ -546,11 +625,47 @@ function goSkin() {
   }
 }
 
+.points-ring {
+  width: 132rpx;
+  height: 132rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.points-ring-hole {
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 50%;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+
 .points-value {
-  font-size: 36rpx;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 34rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #2a2a2e;
   line-height: 1.1;
+  max-width: 96rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 5 位以上长数字：缩字号保完整显示 */
+.points-value--long {
+  font-size: 24rpx;
+}
+
+.points-unit {
+  font-size: 18rpx;
+  color: #8a8a92;
 }
 
 .points-label-row {
@@ -560,21 +675,21 @@ function goSkin() {
 }
 
 .points-label {
-  font-size: 22rpx;
-  color: #8e4553;
+  font-size: 20rpx;
+  color: #6e47b0;
 }
 
 .points-arrow {
   font-size: 22rpx;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
-/* 未登录时的卡内登录入口 */
+/* 未登录时的卡内登录入口：黑 pill（--cta） */
 .login-entry {
   display: flex;
   align-items: center;
   gap: 4rpx;
-  background: #8e4553;
+  background: #1c1c22;
   border-radius: 999rpx;
   padding: 14rpx 26rpx;
   flex-shrink: 0;
@@ -608,18 +723,18 @@ function goSkin() {
 .growth-num {
   font-size: 24rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .growth-sub {
   font-size: 22rpx;
-  color: rgba(94, 62, 66, 0.55);
+  color: rgba(92, 92, 100, 0.7);
 }
 
 .growth-reset {
   margin-left: auto;
   font-size: 20rpx;
-  color: rgba(94, 62, 66, 0.4);
+  color: rgba(92, 92, 100, 0.5);
 }
 
 /* 等级成长进度 */
@@ -632,20 +747,20 @@ function goSkin() {
 
 .progress-track {
   height: 10rpx;
-  background: rgba(196, 115, 126, 0.12);
+  background: rgba(110, 71, 176, 0.12);
   border-radius: 999rpx;
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #d4848e, #8e4553);
+  background: linear-gradient(90deg, #b7a3e0, #6e47b0);
   border-radius: 999rpx;
 }
 
 .progress-text {
   font-size: 22rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 
 .logo-image {
@@ -658,8 +773,8 @@ function goSkin() {
   width: 68rpx;
   height: 68rpx;
   border-radius: 50%;
-  background: rgba(196, 115, 126, 0.08);
-  border: 2rpx solid rgba(196, 115, 126, 0.25);
+  background: rgba(110, 71, 176, 0.08);
+  border: 2rpx solid rgba(210, 194, 232, 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -674,7 +789,7 @@ function goSkin() {
 .scan-icon {
   width: 28rpx;
   height: 28rpx;
-  border: 4rpx solid #8e4553;
+  border: 4rpx solid #6e47b0;
   border-radius: 8rpx;
   position: relative;
 
@@ -687,18 +802,18 @@ function goSkin() {
     height: 4rpx;
     transform: translateY(-50%);
     border-radius: 2rpx;
-    background: #8e4553;
+    background: #6e47b0;
   }
 }
 
-/* 扫码验真领积分入口卡：金棕品牌色，显性可识别（顶栏小圆钮语义弱，用户找不到入口） */
+/* 扫码验真领积分入口卡：青柠「收益」语义（演示 lime-soft：积分/权益到账色） */
 .scan-verify-card {
   display: flex;
   align-items: center;
   gap: 24rpx;
-  background: linear-gradient(135deg, #fdf6ef, #f8ecdd);
-  border: 2rpx solid rgba(184, 134, 95, 0.28);
-  border-radius: 24rpx;
+  background: linear-gradient(135deg, #f2f4e0, #e8edc8);
+  border: 1rpx solid rgba(163, 178, 82, 0.45);
+  border-radius: 40rpx;
   padding: 28rpx 32rpx;
   transition: opacity 0.2s ease;
 
@@ -711,7 +826,7 @@ function goSkin() {
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: rgba(184, 134, 95, 0.14);
+  background: rgba(122, 138, 40, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -721,7 +836,7 @@ function goSkin() {
 .scan-verify-glyph {
   width: 32rpx;
   height: 32rpx;
-  border: 4rpx solid #b8865f;
+  border: 4rpx solid #6b7a2a;
   border-radius: 8rpx;
   position: relative;
 
@@ -734,7 +849,7 @@ function goSkin() {
     height: 4rpx;
     transform: translateY(-50%);
     border-radius: 2rpx;
-    background: #b8865f;
+    background: #6b7a2a;
   }
 }
 
@@ -749,28 +864,28 @@ function goSkin() {
 .scan-verify-title {
   font-size: 30rpx;
   font-weight: 600;
-  color: #8e5a2e;
+  color: #4d5817;
 }
 
 .scan-verify-sub {
   font-size: 24rpx;
-  color: #b08d68;
+  color: #7a8328;
 }
 
 .scan-verify-arrow {
   font-size: 36rpx;
-  color: #b8865f;
+  color: #6b7a2a;
   flex-shrink: 0;
 }
 
-/* AI 测肤入口卡：与扫码验真卡同构（横条 icon+文案+箭头），玫瑰色系区分 AI 能力（与服务台/悬浮球同源） */
+/* AI 测肤入口卡：浅紫「AI/服务」语义（与 lilac 服务台卡同源） */
 .skin-entry-card {
   display: flex;
   align-items: center;
   gap: 24rpx;
-  background: linear-gradient(135deg, #fbf3f4, #f6e9eb);
-  border: 2rpx solid rgba(196, 115, 126, 0.28);
-  border-radius: 24rpx;
+  background: linear-gradient(135deg, #f6f2fa, #efe8f7);
+  border: 1rpx solid rgba(210, 194, 232, 0.65);
+  border-radius: 40rpx;
   padding: 28rpx 32rpx;
   transition: opacity 0.2s ease;
 
@@ -783,8 +898,8 @@ function goSkin() {
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #c4737e, #8e4553);
-  box-shadow: 0 4rpx 14rpx rgba(142, 69, 83, 0.22);
+  background: linear-gradient(135deg, #8b64c4, #6e47b0);
+  box-shadow: 0 4rpx 14rpx rgba(110, 71, 176, 0.25);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -808,12 +923,12 @@ function goSkin() {
 .skin-entry-title {
   font-size: 28rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .skin-entry-sub {
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -821,11 +936,11 @@ function goSkin() {
 
 .skin-entry-arrow {
   font-size: 36rpx;
-  color: #c4737e;
+  color: #6e47b0;
   flex-shrink: 0;
 }
 
-/* 区块标题 */
+/* 区块标题：衬线（演示 serif 标题语言） */
 .section-header {
   display: flex;
   align-items: center;
@@ -833,25 +948,28 @@ function goSkin() {
 }
 
 .section-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 32rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
+  letter-spacing: 1rpx;
 }
 
 .more-text {
   font-size: 24rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .more-arrow {
   font-size: 28rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 /* 精选内容 */
 .article-hero {
   background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
+  box-shadow: 0 10rpx 28rpx rgba(79, 61, 120, 0.05);
 
   transition: opacity 0.2s ease;
 
@@ -867,7 +985,7 @@ function goSkin() {
 .hero-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
   line-height: 1.4;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -877,7 +995,7 @@ function goSkin() {
 
 .hero-summary {
   font-size: 24rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   line-height: 1.5;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -887,31 +1005,31 @@ function goSkin() {
 
 .hero-meta {
   font-size: 22rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 
 .category-tag {
-  background: rgba(196, 115, 126, 0.1);
+  background: #efe8f7;
   border-radius: 8rpx;
   padding: 4rpx 12rpx;
 }
 
 .category-tag-text {
   font-size: 20rpx;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
 }
 
 .pin-badge {
   font-size: 20rpx;
-  color: #c4737e;
+  color: #6e47b0;
   font-weight: 700;
 }
 
 /* 文章行卡 */
 .article-row {
   background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
 
   transition: opacity 0.2s ease;
 
@@ -921,13 +1039,13 @@ function goSkin() {
 }
 
 .row-cover {
-  background: rgba(196, 115, 126, 0.12);
+  background: rgba(110, 71, 176, 0.08);
 }
 
 .row-title {
   font-size: 28rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
   line-height: 1.4;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -937,7 +1055,7 @@ function goSkin() {
 
 .row-summary {
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
@@ -946,14 +1064,14 @@ function goSkin() {
 
 .row-meta {
   font-size: 22rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 
 /* 为你推荐 */
 .recommend-card {
   width: 240rpx;
   background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
   white-space: normal;
 
   transition: opacity 0.2s ease;
@@ -975,7 +1093,7 @@ function goSkin() {
 .recommend-reason {
   margin-top: 4rpx;
   font-size: 20rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   line-height: 1.4;
   display: -webkit-box;
   overflow: hidden;
@@ -984,9 +1102,9 @@ function goSkin() {
   -webkit-box-orient: vertical;
 }
 
-/* 理由命中变体:玫瑰色细字 + ◦ 前缀(理由优先替换,缺失回落灰色卖点行) */
+/* 理由命中变体:品牌紫细字 + ◦ 前缀(理由优先替换,缺失回落灰色卖点行) */
 .recommend-reason--why {
-  color: #a44e5a;
+  color: #6e47b0;
 }
 
 .recommend-price-row {
@@ -997,21 +1115,22 @@ function goSkin() {
 }
 
 .recommend-price {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 30rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #2a2a2e;
 }
 
 .recommend-price-original {
   font-size: 20rpx;
-  color: #c4b3ab;
+  color: #b6b2bc;
   text-decoration: line-through;
 }
 
 .recommend-name {
   font-size: 24rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
   line-height: 1.4;
   height: 68rpx;
   display: -webkit-box;
@@ -1029,7 +1148,7 @@ function goSkin() {
   margin: 40rpx 32rpx 0;
   padding: 24rpx;
   background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
   border-radius: 24rpx;
 
   transition: opacity 0.2s ease;
@@ -1045,12 +1164,12 @@ function goSkin() {
 
 .section-error-text {
   font-size: 24rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 
 .section-error-retry {
   font-size: 24rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 }
 </style>

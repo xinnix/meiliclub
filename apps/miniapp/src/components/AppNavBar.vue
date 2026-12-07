@@ -57,8 +57,8 @@ function goBack() {
 .back-arrow {
   width: 18rpx;
   height: 18rpx;
-  border-left: 4rpx solid #2b2226;
-  border-bottom: 4rpx solid #2b2226;
+  border-left: 4rpx solid #2a2a2e;
+  border-bottom: 4rpx solid #2a2a2e;
   transform: rotate(45deg);
 }
 
@@ -71,12 +71,12 @@ function goBack() {
   width: 2rpx;
   height: 36rpx;
   margin: 0 16rpx;
-  background: rgba(43, 34, 38, 0.15);
+  background: rgba(42, 42, 46, 0.15);
 }
 
 .nav-title {
   font-size: 26rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   font-weight: 500;
 }
 </style>

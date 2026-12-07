@@ -8,7 +8,7 @@ import { buildSharePath } from '@/utils/referral'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -230,7 +230,7 @@ onShareAppMessage(async () => {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
   padding: 20rpx 32rpx 200rpx;
   box-sizing: border-box;
 }
@@ -315,7 +315,7 @@ onShareAppMessage(async () => {
   flex-direction: column;
   gap: 8rpx;
   padding: 28rpx 24rpx 32rpx;
-  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
+  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
 }
 .share-title {
   font-size: 32rpx;
@@ -332,7 +332,7 @@ onShareAppMessage(async () => {
   display: block;
   font-size: 24rpx;
   line-height: 1.65;
-  color: #7a7268;
+  color: #5c5c64;
   padding: 0 8rpx;
   margin-bottom: 28rpx;
 }
@@ -396,16 +396,16 @@ onShareAppMessage(async () => {
 }
 .ref-meta {
   font-size: 22rpx;
-  color: #7a7268;
+  color: #5c5c64;
 }
 .ref-reward {
   font-size: 26rpx;
   font-weight: 700;
-  color: #b99a6b;
+  color: #57368e;
 }
 .ref-wait {
   font-size: 22rpx;
-  color: #b95b33;
+  color: #8a8a92;
 }
 
 /* 活动规则 */
@@ -421,7 +421,7 @@ onShareAppMessage(async () => {
 }
 .rules-title {
   font-size: 26rpx;
-  color: #7a7268;
+  color: #5c5c64;
   font-weight: 600;
 }
 .rules-arrow {
@@ -437,7 +437,7 @@ onShareAppMessage(async () => {
 .rule-item {
   font-size: 22rpx;
   line-height: 1.7;
-  color: #7a7268;
+  color: #5c5c64;
 }
 
 /* 底部分享按钮 */
@@ -454,7 +454,7 @@ onShareAppMessage(async () => {
   height: 88rpx;
   line-height: 88rpx;
   text-align: center;
-  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
+  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
   border-radius: 44rpx;
   border: none;
   font-size: 30rpx;
@@ -468,7 +468,7 @@ onShareAppMessage(async () => {
 .primary-btn {
   margin-top: 16rpx;
   padding: 20rpx 80rpx;
-  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
+  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
   border-radius: 44rpx;
 }
 .primary-btn-text {

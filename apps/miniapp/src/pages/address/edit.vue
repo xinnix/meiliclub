@@ -7,7 +7,7 @@ import { mallApi } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -139,7 +139,7 @@ async function save() {
         <text class="label"> 设为默认 </text>
         <switch
           :checked="form.isDefault"
-          color="#c4737e"
+          color="#8b64c4"
           class="ml-auto"
           @change="form.isDefault = !form.isDefault"
         />
@@ -158,12 +158,12 @@ async function save() {
 .page-root {
   min-height: 100vh;
   padding-bottom: 60rpx;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .form-row {
@@ -172,7 +172,7 @@ async function save() {
   padding: 28rpx 32rpx;
 
   & + .form-row {
-    border-top: 1rpx solid rgba(43, 34, 38, 0.07);
+    border-top: 1rpx solid rgba(42, 42, 46, 0.07);
   }
 }
 
@@ -180,28 +180,28 @@ async function save() {
   width: 160rpx;
   font-size: 28rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
   flex-shrink: 0;
 }
 
 .input {
   flex: 1;
   font-size: 28rpx;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .ph {
-  color: rgba(154, 143, 146, 0.5);
+  color: rgba(138, 138, 146, 0.5);
 }
 
 .save-btn {
   height: 88rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
 
   &:active {
     transform: scale(0.98);

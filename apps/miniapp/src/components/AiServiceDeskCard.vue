@@ -170,13 +170,14 @@ function goAssistant() {
 </template>
 
 <style scoped>
+/* 服务台卡：浅紫 lilac 底（演示 remo-card：AI/服务语义底色） */
 .desk-card {
   margin: 24rpx 32rpx 0;
-  background: #ffffff;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
-  border-radius: 24rpx;
+  background: linear-gradient(180deg, #f4f0f9, #efe8f7);
+  border: 1rpx solid rgba(210, 194, 232, 0.6);
+  border-radius: 40rpx;
   padding: 32rpx;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 .desk-card.collapsed {
   padding: 24rpx 32rpx;
@@ -191,14 +192,14 @@ function goAssistant() {
 .desk-head.tappable:active {
   opacity: 0.85;
 }
-/* meiliclub AI 轨道球：与悬浮球 AssistantFab 同视觉（玫红渐变 + 白轨道环 + 白点），按 72rpx 等比缩放 */
+/* meiliclub AI 轨道球：与悬浮球 AssistantFab 同视觉（紫渐变 + 白轨道环 + 白点），按 72rpx 等比缩放 */
 .remo-avatar {
   position: relative;
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #c4737e, #8e4553);
-  box-shadow: 0 4rpx 14rpx rgba(142, 69, 83, 0.25);
+  background: linear-gradient(135deg, #8b64c4, #6e47b0);
+  box-shadow: 0 4rpx 14rpx rgba(110, 71, 176, 0.28);
   flex-shrink: 0;
   margin-right: 20rpx;
 }
@@ -221,7 +222,7 @@ function goAssistant() {
   background: #fff;
   border-radius: 50%;
 }
-/* 标题与副题分两行（长标题不与副题抢宽）：标题加粗、副题灰色小字 */
+/* 标题与副题分两行（长标题不与副题抢宽）：标题加粗衬线、副题灰字 */
 .head-line {
   display: flex;
   flex-direction: column;
@@ -229,13 +230,15 @@ function goAssistant() {
   min-width: 0;
 }
 .head-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 30rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
+  letter-spacing: 1rpx;
 }
 .head-sub {
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -255,21 +258,21 @@ function goAssistant() {
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  background: rgba(43, 34, 38, 0.06);
+  background: rgba(42, 42, 46, 0.06);
   display: flex;
   align-items: center;
   transition: background 0.2s ease;
   justify-content: center;
 }
 .collapse-hit:active .collapse-toggle {
-  background: rgba(43, 34, 38, 0.12);
+  background: rgba(42, 42, 46, 0.12);
 }
 /* 展开态箭头朝上（点击收起），收起态翻转朝下（点击展开） */
 .toggle-arrow {
   width: 14rpx;
   height: 14rpx;
-  border-left: 3rpx solid rgba(43, 34, 38, 0.6);
-  border-top: 3rpx solid rgba(43, 34, 38, 0.6);
+  border-left: 3rpx solid rgba(42, 42, 46, 0.6);
+  border-top: 3rpx solid rgba(42, 42, 46, 0.6);
   transform: rotate(45deg);
   margin-top: 4rpx;
   transition: transform 0.2s ease;
@@ -279,20 +282,22 @@ function goAssistant() {
   margin-top: 0;
   margin-bottom: 4rpx;
 }
-/* 开屏问候：浅玫瑰底圆角块（一成豆沙 Rule：低饱和浅底不越线），第一人称开场为主角 */
+/* 开屏问候：白底圆角块衬线文案（演示 remo-card：serif 问候为主角，玻璃卡上叠白卡） */
 .greeting-block {
   margin-top: 24rpx;
   padding: 20rpx 24rpx;
-  border-radius: 16rpx;
-  background: rgba(196, 115, 126, 0.08);
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
 }
 .greeting-text {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 28rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
   line-height: 1.7;
 }
-/* 建议 chips：横向滚动胶囊（白底发丝线 + 玫瑰描边），tap 反馈 */
+/* 建议 chips：横向滚动胶囊（白底 + 紫描边），tap 反馈 */
 .chip-row {
   margin-top: 20rpx;
   white-space: nowrap;
@@ -302,16 +307,16 @@ function goAssistant() {
   align-items: center;
   padding: 12rpx 24rpx;
   border-radius: 999rpx;
-  border: 2rpx solid rgba(196, 115, 126, 0.35);
+  border: 2rpx solid rgba(210, 194, 232, 0.9);
   background: #ffffff;
   margin-right: 14rpx;
 }
 .chip:active {
-  background: rgba(196, 115, 126, 0.1);
+  background: #efe8f7;
 }
 .chip-text {
   font-size: 24rpx;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 .reminder-row {
   display: flex;
@@ -322,7 +327,7 @@ function goAssistant() {
   width: 12rpx;
   height: 12rpx;
   border-radius: 50%;
-  background: rgba(196, 115, 126, 0.6);
+  background: #b7c85a;
   margin-top: 12rpx;
   margin-right: 14rpx;
   flex-shrink: 0;
@@ -340,10 +345,10 @@ function goAssistant() {
   margin-right: 10rpx;
   padding: 2rpx 10rpx;
   border-radius: 6rpx;
-  background: rgba(196, 115, 126, 0.12);
+  background: rgba(110, 71, 176, 0.1);
   font-size: 18rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
   line-height: 1.6;
 }
 .reminder-title {
@@ -351,7 +356,7 @@ function goAssistant() {
   min-width: 0;
   font-size: 28rpx;
   font-weight: 500;
-  color: #2b2226;
+  color: #2a2a2e;
   line-height: 1.5;
   display: -webkit-box;
   overflow: hidden;
@@ -363,7 +368,7 @@ function goAssistant() {
   display: -webkit-box;
   margin-top: 4rpx;
   font-size: 24rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
   line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -377,7 +382,7 @@ function goAssistant() {
   align-items: center;
   justify-content: flex-end;
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 .feed-link:active {
   opacity: 0.7;
@@ -386,11 +391,11 @@ function goAssistant() {
   margin-left: 4rpx;
   font-size: 26rpx;
 }
-/* 主入口：还有问题问 meiliclub AI（玫红渐变与 meiliclub 头像/悬浮球同源），浅分割线与提醒区隔开 */
+/* 主入口：还有问题问 meiliclub AI（黑 pill --cta，演示主按钮语言），浅分割线与提醒区隔开 */
 .ask-sec {
   margin-top: 24rpx;
   padding-top: 24rpx;
-  border-top: 2rpx solid rgba(43, 34, 38, 0.06);
+  border-top: 2rpx solid rgba(42, 42, 46, 0.06);
 }
 .ask-btn {
   display: flex;
@@ -399,11 +404,11 @@ function goAssistant() {
   gap: 10rpx;
   height: 80rpx;
   border-radius: 40rpx;
-  background: linear-gradient(135deg, #c4737e, #8e4553);
+  background: #1c1c22;
   color: #ffffff;
   font-size: 28rpx;
   font-weight: 600;
-  box-shadow: 0 6rpx 16rpx rgba(142, 69, 83, 0.22);
+  letter-spacing: 2rpx;
 }
 .ask-btn:active {
   opacity: 0.88;
@@ -415,7 +420,7 @@ function goAssistant() {
 .human-sec {
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 2rpx solid rgba(43, 34, 38, 0.06);
+  border-top: 2rpx solid rgba(42, 42, 46, 0.06);
   display: flex;
   align-items: stretch;
 }
@@ -432,14 +437,14 @@ function goAssistant() {
 }
 .human-divider {
   width: 2rpx;
-  background: rgba(43, 34, 38, 0.08);
+  background: rgba(42, 42, 46, 0.08);
   margin: 4rpx 12rpx;
 }
 .human-icon {
   width: 60rpx;
   height: 60rpx;
   border-radius: 16rpx;
-  background: rgba(196, 115, 126, 0.1);
+  background: rgba(110, 71, 176, 0.1);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -448,7 +453,7 @@ function goAssistant() {
 .human-icon-text {
   font-size: 20rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 .human-text {
   display: flex;
@@ -459,10 +464,10 @@ function goAssistant() {
 .human-title {
   font-size: 26rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 .human-sub {
   font-size: 20rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 </style>

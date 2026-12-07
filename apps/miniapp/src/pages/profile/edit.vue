@@ -8,7 +8,7 @@ import { API_CONFIG } from '@/config/api'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -292,7 +292,7 @@ async function handleSave() {
 <style lang="scss" scoped>
 .edit-page {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -331,16 +331,16 @@ async function handleSave() {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: rgba(233, 208, 203, 0.4);
-  border: 4rpx solid rgba(43, 34, 38, 0.08);
+  background: rgba(210, 194, 232, 0.4);
+  border: 4rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .avatar-placeholder {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: rgba(233, 208, 203, 0.4);
-  border: 4rpx solid rgba(43, 34, 38, 0.08);
+  background: rgba(210, 194, 232, 0.4);
+  border: 4rpx solid rgba(42, 42, 46, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -348,13 +348,13 @@ async function handleSave() {
 
 .avatar-placeholder-icon {
   font-size: 128rpx;
-  color: #e3d8d2;
+  color: #e6e6ec;
 }
 
 .avatar-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(23, 28, 32, 0.2);
+  background: rgba(42, 42, 46, 0.2);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -375,7 +375,7 @@ async function handleSave() {
 .avatar-tip {
   font-size: 22rpx;
   font-weight: 600;
-  color: #9a8f92;
+  color: #8a8a92;
   letter-spacing: 1rpx;
   text-transform: uppercase;
 }
@@ -386,12 +386,12 @@ async function handleSave() {
   border-radius: 24rpx;
   padding: 0 32rpx;
   margin-bottom: 32rpx;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .form-item {
   padding: 32rpx 0;
-  border-bottom: 2rpx solid rgba(43, 34, 38, 0.06);
+  border-bottom: 2rpx solid rgba(42, 42, 46, 0.06);
 }
 
 .form-item:last-child {
@@ -402,7 +402,7 @@ async function handleSave() {
   display: block;
   font-size: 22rpx;
   font-weight: 700;
-  color: #9a8f92;
+  color: #8a8a92;
   letter-spacing: 1rpx;
   text-transform: uppercase;
   margin-bottom: 16rpx;
@@ -412,12 +412,12 @@ async function handleSave() {
   width: 100%;
   height: 80rpx;
   font-size: 28rpx;
-  color: #2b2226;
+  color: #2a2a2e;
   font-weight: 400;
 }
 
 .form-input-placeholder {
-  color: rgba(154, 143, 146, 0.5);
+  color: rgba(138, 138, 146, 0.5);
 }
 
 .phone-field {
@@ -430,19 +430,19 @@ async function handleSave() {
 .phone-number {
   flex: 1;
   font-size: 28rpx;
-  color: #2b2226;
+  color: #2a2a2e;
   font-weight: 400;
 }
 
 .phone-placeholder {
   flex: 1;
   font-size: 28rpx;
-  color: rgba(154, 143, 146, 0.5);
+  color: rgba(138, 138, 146, 0.5);
 }
 
 .phone-btn {
   padding: 6rpx 32rpx;
-  background: rgba(233, 208, 203, 0.4);
+  background: rgba(210, 194, 232, 0.4);
 
   &::after {
     border: none;
@@ -452,15 +452,15 @@ async function handleSave() {
 .phone-btn-text {
   font-size: 24rpx;
   font-weight: 700;
-  color: #c4737e;
+  color: #8b64c4;
 }
 
 /* 提示信息卡片 */
 .info-card {
-  background: rgba(233, 208, 203, 0.3);
+  background: rgba(210, 194, 232, 0.3);
   border-radius: 24rpx;
   padding: 32rpx;
-  border: 2rpx solid rgba(196, 115, 126, 0.1);
+  border: 2rpx solid rgba(110, 71, 176, 0.1);
 }
 
 .info-content {
@@ -471,7 +471,7 @@ async function handleSave() {
 
 .info-icon {
   font-size: 64rpx;
-  color: #c4737e;
+  color: #8b64c4;
   flex-shrink: 0;
 }
 
@@ -509,13 +509,13 @@ async function handleSave() {
 .save-btn {
   width: 100%;
   height: 96rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 16rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 12rpx;
-  // box-shadow: 0 16rpx 32rpx -8rpx rgba(196, 115, 126, 0.3);
+  // box-shadow: 0 16rpx 32rpx -8rpx rgba(110, 71, 176, 0.3);
 
   &:active {
     transform: scale(0.98);

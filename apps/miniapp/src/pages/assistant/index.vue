@@ -13,7 +13,7 @@ import { useCustomerService } from '@/composables/useCustomerService'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -285,7 +285,7 @@ function resetChat() {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #fbf7f4;
+  background: #f6f5f8;
 }
 
 .action-row {
@@ -296,7 +296,7 @@ function resetChat() {
 }
 .action-pill {
   font-size: 24rpx;
-  color: #8a6d4f;
+  color: #5c5c64;
   padding: 6rpx 18rpx;
   border: 1rpx solid #d9c6ad;
   border-radius: 24rpx;
@@ -342,12 +342,12 @@ function resetChat() {
 }
 .ctx-price {
   font-size: 26rpx;
-  color: #c2410c;
+  color: #1c1c22;
   font-weight: 600;
 }
 .ctx-tag {
   font-size: 20rpx;
-  color: #8a6d4f;
+  color: #5c5c64;
   background: #f3ece2;
   border-radius: 16rpx;
   padding: 6rpx 14rpx;
@@ -384,7 +384,7 @@ function resetChat() {
   word-break: break-all;
 }
 .bubble.user {
-  background: #c2410c;
+  background: #1c1c22;
   color: #fff;
   border-top-right-radius: 6rpx;
 }
@@ -403,7 +403,7 @@ function resetChat() {
 }
 .ai-notice-text {
   font-size: 20rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 .refs {
   margin-top: 10rpx;
@@ -431,8 +431,8 @@ function resetChat() {
 }
 .action-btn {
   background: #fff;
-  color: #c2410c;
-  border: 1rpx solid #c2410c;
+  color: #1c1c22;
+  border: 1rpx solid #1c1c22;
   border-radius: 28rpx;
   font-size: 24rpx;
   line-height: 2.2;
@@ -479,7 +479,7 @@ function resetChat() {
   margin-right: 14rpx;
   padding: 10rpx 22rpx;
   font-size: 24rpx;
-  color: #8a6d4f;
+  color: #5c5c64;
   background: #fff;
   border: 1rpx solid #e6d9c6;
   border-radius: 28rpx;
@@ -495,7 +495,7 @@ function resetChat() {
   align-items: center;
   gap: 14rpx;
   padding: 16rpx 24rpx calc(env(safe-area-inset-bottom) + 16rpx);
-  background: #fbf7f4;
+  background: #f6f5f8;
   border-top: 1rpx solid #eee2d2;
   box-sizing: border-box;
 }
@@ -508,7 +508,7 @@ function resetChat() {
   font-size: 28rpx;
 }
 .send-btn {
-  background: #c2410c;
+  background: #1c1c22;
   color: #fff;
   font-size: 26rpx;
   border-radius: 36rpx;

@@ -14,7 +14,7 @@ import AppNavBar from '@/components/AppNavBar.vue'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -129,7 +129,7 @@ onLoad(load)
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding-bottom: 80rpx;
 }
 
@@ -147,12 +147,12 @@ onLoad(load)
 .headline-title {
   font-size: 38rpx;
   font-weight: 700;
-  color: #3d2e23;
+  color: #2a2a2e;
 }
 
 .headline-action {
   font-size: 26rpx;
-  color: #b8865f;
+  color: #1c1c22;
   font-weight: 600;
 }
 
@@ -168,7 +168,7 @@ onLoad(load)
 }
 
 .state-text {
-  color: #8a7a6e;
+  color: #8a8a92;
   font-size: 28rpx;
   line-height: 1.6;
 }
@@ -188,14 +188,14 @@ onLoad(load)
 
 .rc-date {
   font-size: 24rpx;
-  color: #b5a99e;
+  color: #8a8a92;
   font-variant-numeric: tabular-nums;
 }
 
 .rc-source {
   font-size: 22rpx;
-  color: #b5a99e;
-  background: #f1ece4;
+  color: #8a8a92;
+  background: #eceaf0;
   padding: 4rpx 16rpx;
   border-radius: 999rpx;
 }
@@ -210,20 +210,20 @@ onLoad(load)
 .rc-tag {
   font-size: 24rpx;
   color: #6b5c50;
-  border: 1rpx solid #e0d8cc;
+  border: 1rpx solid #e6e6ec;
   padding: 6rpx 18rpx;
   border-radius: 999rpx;
 }
 
 .rc-tag.main {
-  color: #b8865f;
+  color: #1c1c22;
   border-color: #e7cfae;
   background: #f6e7dd;
   font-weight: 600;
 }
 
 .rc-tag.weak {
-  color: #b95b33;
+  color: #8a8a92;
   border-color: #eec9b8;
 }
 
@@ -241,25 +241,25 @@ onLoad(load)
   align-items: center;
   margin-top: 20rpx;
   padding-top: 18rpx;
-  border-top: 1rpx solid #f0e8e0;
+  border-top: 1rpx solid #e6e6ec;
 }
 
 .rc-link {
   font-size: 26rpx;
-  color: #b8865f;
+  color: #1c1c22;
   font-weight: 600;
 }
 
 .rc-photo-action {
   font-size: 24rpx;
-  color: #b5a99e;
+  color: #8a8a92;
 }
 
 .primary-btn {
   height: 80rpx;
   padding: 0 60rpx;
   border-radius: 40rpx;
-  background: #b8865f;
+  background: #1c1c22;
   display: flex;
   align-items: center;
   justify-content: center;

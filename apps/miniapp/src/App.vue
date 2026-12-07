@@ -44,11 +44,41 @@ async function silentWechatLogin() {
 /* 全局页面样式 - 禁止页面横向滚动 */
 /* width 用 % 而非 100vw：100vw 在 H5 下含滚动条宽度，会导致页面多出 ~15px 横向拖动 */
 page {
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
   width: 100%;
   max-width: 100%;
   /* 全站单一系统栈（DESIGN.md 系统栈 Rule）：mp-weixin 以 page 为继承根，H5 端编译为 uni-page-body */
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* ---- 品牌 tokens（演示设计语言 SSOT：src/uni.scss；CSS 变量供页面按需引用） ---- */
+page {
+  --mc-bg: #f6f5f8;
+  --mc-paper: #ffffff;
+  --mc-ink: #2a2a2e;
+  --mc-ink-2: #5c5c64;
+  --mc-mute: #8a8a92;
+  --mc-purple: #6e47b0;
+  --mc-purple-deep: #57368e;
+  --mc-lime: #b7c85a;
+  --mc-rule: #e6e6ec;
+  --mc-lilac: #efe8f7;
+  --mc-lilac-line: #d2c2e8;
+  --mc-lime-soft: #e8edc8;
+  --mc-cta: #1c1c22;
+}
+
+/* 衬线标题工具类：品牌 wordmark / 区块标题 / 大数字（演示 Noto Serif SC 的系统回退栈） */
+.serif-display {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+}
+
+/* 玻璃卡（演示 glass 规格）：白 92% + 紫描边 + 紫灰投影 + 模糊 */
+.glass-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 40rpx;
+  box-shadow: 0 16rpx 40rpx rgba(79, 61, 120, 0.07);
 }
 
 /* H5：横向溢出防护必须放在文档层（html/body）。

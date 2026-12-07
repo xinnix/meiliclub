@@ -84,7 +84,7 @@ function open() {
   width: 96rpx;
   height: 96rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #c4737e, #8e4553);
+  background: linear-gradient(135deg, #8b64c4, #6e47b0);
   box-shadow: 0 6rpx 20rpx rgba(142, 69, 83, 0.3);
   position: relative;
 }
@@ -111,11 +111,11 @@ function open() {
 .remo-name {
   font-size: 22rpx;
   line-height: 1.5;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
   padding: 4rpx 16rpx;
   background: rgba(255, 255, 255, 0.95);
   border-radius: 999rpx;
-  box-shadow: 0 2rpx 8rpx rgba(43, 34, 38, 0.1);
+  box-shadow: 0 2rpx 8rpx rgba(42, 42, 46, 0.1);
 }
 </style>

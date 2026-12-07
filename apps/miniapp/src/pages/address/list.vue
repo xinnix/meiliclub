@@ -7,7 +7,7 @@ import { mallApi } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -120,34 +120,34 @@ function remove(address: MallAddress) {
 .page-root {
   min-height: 100vh;
   padding-bottom: 160rpx;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
 }
 
 .card {
   background: rgba(255, 255, 255, 0.95);
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .default-tag {
   padding: 2rpx 12rpx;
-  background: rgba(196, 115, 126, 0.12);
+  background: rgba(110, 71, 176, 0.12);
   border-radius: 8rpx;
 }
 
 .default-tag-text {
   font-size: 20rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .actions {
-  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .action-text {
   font-size: 26rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 
   &.danger {
     color: #d94848;
@@ -161,17 +161,17 @@ function remove(address: MallAddress) {
   right: 0;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(43, 34, 38, 0.08);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .add-btn {
   height: 88rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(196, 115, 126, 0.25);
+  box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
 
   &:active {
     transform: scale(0.98);

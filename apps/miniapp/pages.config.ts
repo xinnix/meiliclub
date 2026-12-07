@@ -11,7 +11,7 @@ export default defineUniPages({
       path: 'pages/mall/index',
       type: 'page',
       style: {
-        backgroundColor: '#FBF7F4',
+        backgroundColor: '#F6F5F8',
         navigationStyle: 'custom',
         enablePullDownRefresh: true,
       },
@@ -24,7 +24,7 @@ export default defineUniPages({
       path: 'pages/profile/index',
       type: 'page',
       style: {
-        backgroundColor: '#FBF7F4',
+        backgroundColor: '#F6F5F8',
         navigationStyle: 'custom',
       },
     },
@@ -32,7 +32,7 @@ export default defineUniPages({
       path: 'pages/skin/index',
       type: 'page',
       style: {
-        backgroundColor: '#FBF7F4',
+        backgroundColor: '#F6F5F8',
         navigationStyle: 'custom',
       },
     },
@@ -40,7 +40,7 @@ export default defineUniPages({
       path: 'pages/skin/photo',
       type: 'page',
       style: {
-        backgroundColor: '#FBF7F4',
+        backgroundColor: '#F6F5F8',
         navigationStyle: 'custom',
       },
     },
@@ -48,7 +48,7 @@ export default defineUniPages({
       path: 'pages/skin/report',
       type: 'page',
       style: {
-        backgroundColor: '#FBF7F4',
+        backgroundColor: '#F6F5F8',
         navigationStyle: 'custom',
       },
     },
@@ -56,16 +56,16 @@ export default defineUniPages({
       path: 'pages/skin/archive',
       type: 'page',
       style: {
-        backgroundColor: '#FBF7F4',
+        backgroundColor: '#F6F5F8',
         navigationStyle: 'custom',
       },
     },
     {
       type: 'page',
       style: {
-        backgroundColor: '#FBF7F4',
+        backgroundColor: '#F6F5F8',
         navigationStyle: 'default',
-        navigationBarBackgroundColor: '#FBF7F4',
+        navigationBarBackgroundColor: '#F6F5F8',
         navigationBarTextStyle: 'black',
         navigationBarTitleText: 'AI 助手',
       },
@@ -73,17 +73,17 @@ export default defineUniPages({
     {
       type: 'page',
       style: {
-        backgroundColor: '#FBF7F4',
+        backgroundColor: '#F6F5F8',
         navigationStyle: 'default',
-        navigationBarBackgroundColor: '#FBF7F4',
+        navigationBarBackgroundColor: '#F6F5F8',
         navigationBarTextStyle: 'black',
         navigationBarTitleText: 'AI 对话',
       },
     },
   ],
   tabBar: {
-    color: '#9a8f92',
-    selectedColor: '#c4737e',
+    color: '#8a8a92',
+    selectedColor: '#6e47b0',
     backgroundColor: '#ffffff',
     borderStyle: 'white',
     list: [

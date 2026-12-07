@@ -8,7 +8,7 @@ definePage({
   style: {
     navigationStyle: 'custom',
     enablePullDownRefresh: true,
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -156,7 +156,7 @@ function copyShipNo(shipNo: string) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
   padding: 20rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -171,7 +171,7 @@ function copyShipNo(shipNo: string) {
   background: #ffffff;
   border-radius: 24rpx;
   padding: 28rpx 32rpx;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .order-top {
@@ -183,7 +183,7 @@ function copyShipNo(shipNo: string) {
 
 .order-no {
   font-size: 24rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .order-status {
@@ -196,7 +196,7 @@ function copyShipNo(shipNo: string) {
   }
 
   &.cancelled {
-    color: #e3d8d2;
+    color: #e6e6ec;
   }
 }
 
@@ -210,7 +210,7 @@ function copyShipNo(shipNo: string) {
   height: 140rpx;
   border-radius: 16rpx;
   flex-shrink: 0;
-  background: rgba(233, 208, 203, 0.4);
+  background: rgba(210, 194, 232, 0.4);
 }
 
 .order-info {
@@ -223,18 +223,18 @@ function copyShipNo(shipNo: string) {
 .order-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .order-cost {
   font-size: 26rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .order-time {
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .order-ship {
@@ -243,17 +243,17 @@ function copyShipNo(shipNo: string) {
   justify-content: space-between;
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 2rpx solid rgba(43, 34, 38, 0.06);
+  border-top: 2rpx solid rgba(42, 42, 46, 0.06);
 }
 
 .ship-text {
   font-size: 24rpx;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .ship-copy {
   font-size: 24rpx;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
 }
 
@@ -264,18 +264,18 @@ function copyShipNo(shipNo: string) {
   gap: 16rpx;
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 2rpx solid rgba(43, 34, 38, 0.06);
+  border-top: 2rpx solid rgba(42, 42, 46, 0.06);
 }
 
 .order-pay-hint {
   flex: 1;
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .pay-mini-btn {
   padding: 10rpx 32rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 28rpx;
 
   &:active {
@@ -293,14 +293,14 @@ function copyShipNo(shipNo: string) {
   text-align: center;
   padding: 24rpx 0;
   font-size: 22rpx;
-  color: #e3d8d2;
+  color: #e6e6ec;
 }
 
 .empty-text {
   text-align: center;
   padding: 120rpx 0;
   font-size: 26rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 /* 未登录空态与登录引导 */
@@ -320,7 +320,7 @@ function copyShipNo(shipNo: string) {
   justify-content: center;
   margin-top: 32rpx;
   padding: 20rpx 80rpx;
-  background: #c4737e;
+  background: #8b64c4;
   border-radius: 44rpx;
 
   &:active {

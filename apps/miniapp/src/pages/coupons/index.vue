@@ -7,7 +7,7 @@ import { mallApi } from '@/api/mall'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -113,7 +113,7 @@ function goRedeem(item: MyCoupon) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
   padding: 20rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -181,7 +181,7 @@ function goRedeem(item: MyCoupon) {
 }
 .coupon-product {
   font-size: 22rpx;
-  color: #7a7268;
+  color: #5c5c64;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -201,7 +201,7 @@ function goRedeem(item: MyCoupon) {
   font-size: 22rpx;
 }
 .coupon-status.issued {
-  color: #b95b33;
+  color: #8a8a92;
 }
 .coupon-status.redeemed {
   color: #4e8a5a;
@@ -211,7 +211,7 @@ function goRedeem(item: MyCoupon) {
 }
 .redeem-btn {
   padding: 10rpx 28rpx;
-  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
+  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
   border-radius: 32rpx;
 }
 .redeem-btn-text {
@@ -223,7 +223,7 @@ function goRedeem(item: MyCoupon) {
 .primary-btn {
   margin-top: 16rpx;
   padding: 20rpx 80rpx;
-  background: linear-gradient(135deg, #8e4553 0%, #c4737e 100%);
+  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
   border-radius: 44rpx;
 }
 .primary-btn-text {

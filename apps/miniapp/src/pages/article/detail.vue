@@ -6,7 +6,7 @@ import { articleApi } from '@/api/article'
 
 definePage({
   style: {
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
     navigationStyle: 'custom',
   },
 })
@@ -101,25 +101,25 @@ function formatDate(dateStr?: string) {
 .article-title {
   font-size: 36rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
   line-height: 1.4;
 }
 
 .category-tag {
-  background: rgba(196, 115, 126, 0.1);
+  background: rgba(110, 71, 176, 0.1);
   border-radius: 8rpx;
   padding: 4rpx 12rpx;
 }
 
 .category-tag-text {
   font-size: 22rpx;
-  color: #8e4553;
+  color: #6e47b0;
   font-weight: 600;
 }
 
 .article-meta {
   font-size: 22rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 
 .article-cover {
@@ -130,7 +130,7 @@ function formatDate(dateStr?: string) {
 .article-content {
   font-size: 28rpx;
   line-height: 1.6;
-  color: #2b2226;
+  color: #2a2a2e;
   word-break: break-all;
 }
 </style>

@@ -16,7 +16,7 @@ import AppNavBar from '@/components/AppNavBar.vue'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
     // 「联系我」插件组件注册（核销成功卡双模投递；uni-app 中属 style 层级）
     usingComponents: {
       'contact-plugin-cell': 'plugin://contactPlugin/cell',
@@ -290,7 +290,7 @@ function goPoints() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
   padding-bottom: 60rpx;
 }
 
@@ -298,7 +298,7 @@ function goPoints() {
   margin: 20rpx 24rpx 0;
   padding: 28rpx 28rpx;
   background: #ffffff;
-  border: 1rpx solid rgba(43, 34, 38, 0.08);
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
   border-radius: 20rpx;
 }
 
@@ -306,7 +306,7 @@ function goPoints() {
   display: block;
   font-size: 32rpx;
   font-weight: 600;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .card-sub {
@@ -314,7 +314,7 @@ function goPoints() {
   margin-top: 8rpx;
   font-size: 22rpx;
   line-height: 1.6;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .input-row {
@@ -328,13 +328,13 @@ function goPoints() {
   box-sizing: border-box;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #2b2226;
-  background: rgba(43, 34, 38, 0.04);
+  color: #2a2a2e;
+  background: rgba(42, 42, 46, 0.04);
   border-radius: 14rpx;
 }
 
 .order-input-placeholder {
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 
 .submit-btn {
@@ -347,7 +347,7 @@ function goPoints() {
   font-size: 28rpx;
   font-weight: 700;
   color: #ffffff;
-  background: #8e4553;
+  background: #6e47b0;
   border-radius: 44rpx;
 
   &:active {
@@ -366,7 +366,7 @@ function goPoints() {
 
 .phone-btn {
   background: rgba(142, 69, 83, 0.12);
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 /* 专属顾问加粉引导 */
@@ -377,7 +377,7 @@ function goPoints() {
   margin-top: 20rpx;
   margin-bottom: 24rpx;
   padding: 20rpx;
-  background: rgba(233, 208, 203, 0.25);
+  background: rgba(210, 194, 232, 0.25);
   border-radius: 16rpx;
 }
 
@@ -386,7 +386,7 @@ function goPoints() {
   height: 88rpx;
   border-radius: 50%;
   flex-shrink: 0;
-  background: rgba(233, 208, 203, 0.4);
+  background: rgba(210, 194, 232, 0.4);
 }
 
 .advisor-info {
@@ -400,12 +400,12 @@ function goPoints() {
 .advisor-name {
   font-size: 28rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .advisor-title {
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .result-card {
@@ -421,20 +421,20 @@ function goPoints() {
 .result-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .result-points {
   font-size: 36rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .result-sub {
   display: block;
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .result-channel {
@@ -442,8 +442,8 @@ function goPoints() {
   margin-top: 10rpx;
   padding: 4rpx 16rpx;
   font-size: 20rpx;
-  color: #8e4553;
-  background: rgba(233, 208, 203, 0.35);
+  color: #6e47b0;
+  background: rgba(210, 194, 232, 0.35);
   border-radius: 16rpx;
 }
 
@@ -452,7 +452,7 @@ function goPoints() {
   justify-content: space-between;
   margin-top: 18rpx;
   padding-top: 18rpx;
-  border-top: 1rpx solid rgba(43, 34, 38, 0.06);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.06);
 }
 
 .result-item-name {
@@ -461,14 +461,14 @@ function goPoints() {
   word-break: break-all;
   font-size: 26rpx;
   line-height: 1.5;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .result-item-points {
   flex-shrink: 0;
   font-size: 26rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .result-actions {
@@ -485,7 +485,7 @@ function goPoints() {
 
 .ghost-btn-text {
   font-size: 24rpx;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .records-section {
@@ -495,7 +495,7 @@ function goPoints() {
 .section-title {
   font-size: 28rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .records-empty {
@@ -516,20 +516,20 @@ function goPoints() {
 
 .record-no {
   font-size: 22rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .record-points {
   font-size: 28rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .record-sku {
   display: block;
   margin-top: 10rpx;
   font-size: 26rpx;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .record-foot {
@@ -540,12 +540,12 @@ function goPoints() {
 
 .record-amount {
   font-size: 24rpx;
-  color: #2b2226;
+  color: #2a2a2e;
   font-weight: 600;
 }
 
 .record-time {
   font-size: 22rpx;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 </style>

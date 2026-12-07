@@ -11,7 +11,7 @@ import AppNavBar from '@/components/AppNavBar.vue'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -101,7 +101,7 @@ load()
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding-bottom: 80rpx;
 }
 
@@ -109,6 +109,7 @@ load()
   padding: 8rpx 40rpx 0;
 }
 
+/* 三步 stepper（问卷/拍照/报告）：数字 pill，当前步黑底（--cta），已过步 lilac 底紫字 */
 .steps {
   display: flex;
   justify-content: center;
@@ -118,30 +119,32 @@ load()
 
 .step {
   font-size: 24rpx;
-  color: #8a8278;
+  color: #8a8a92;
   padding: 6rpx 22rpx;
   border-radius: 999rpx;
-  background: #f1ece4;
+  background: #eceaf0;
 }
 
 .step.on {
-  background: #3d2e23;
-  color: #f5efe6;
+  background: #1c1c22;
+  color: #ffffff;
   font-weight: 600;
 }
 
 .headline {
   display: block;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 44rpx;
   font-weight: 700;
-  color: #3d2e23;
+  color: #2a2a2e;
+  letter-spacing: 2rpx;
 }
 
 .sub {
   display: block;
   margin-top: 12rpx;
   font-size: 26rpx;
-  color: #8a7a6e;
+  color: #8a8a92;
 }
 
 .q {
@@ -152,7 +155,7 @@ load()
   display: block;
   font-size: 30rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
   margin-bottom: 16rpx;
 }
 
@@ -162,19 +165,20 @@ load()
   gap: 16rpx;
 }
 
+/* 选项 chip：白底描边，选中 lilac 底 + 紫字（演示 Choice Chip 语言） */
 .chip {
-  border: 1rpx solid #e0d8cc;
+  border: 1rpx solid #e6e6ec;
   background: #fff;
-  color: #3d2e23;
+  color: #2a2a2e;
   font-size: 28rpx;
   padding: 14rpx 28rpx;
   border-radius: 999rpx;
 }
 
 .chip.on {
-  background: #3d2e23;
-  color: #f5efe6;
-  border-color: #3d2e23;
+  background: #efe8f7;
+  color: #6e47b0;
+  border-color: #d2c2e8;
   font-weight: 600;
 }
 
@@ -190,7 +194,7 @@ load()
   width: 34rpx;
   height: 34rpx;
   margin-top: 2rpx;
-  border: 2rpx solid #cfc6b8;
+  border: 2rpx solid #c9c5d1;
   border-radius: 10rpx;
   display: flex;
   align-items: center;
@@ -198,18 +202,18 @@ load()
 }
 
 .checkbox.on {
-  background: #3d2e23;
-  border-color: #3d2e23;
+  background: #1c1c22;
+  border-color: #1c1c22;
 }
 
 .check-mark {
-  color: #f5efe6;
+  color: #ffffff;
   font-size: 22rpx;
 }
 
 .consent-text {
   font-size: 24rpx;
-  color: #8a7a6e;
+  color: #8a8a92;
   line-height: 1.6;
 }
 
@@ -217,10 +221,11 @@ load()
   margin-top: 56rpx;
 }
 
+/* 主按钮：黑 pill（--cta，演示 Primary 按钮规格） */
 .primary-btn {
   height: 92rpx;
-  border-radius: 46rpx;
-  background: #b8865f;
+  border-radius: 999rpx;
+  background: #1c1c22;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -234,5 +239,6 @@ load()
   color: #fff;
   font-size: 32rpx;
   font-weight: 600;
+  letter-spacing: 2rpx;
 }
 </style>

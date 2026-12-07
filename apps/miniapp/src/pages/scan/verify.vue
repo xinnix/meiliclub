@@ -15,7 +15,7 @@ import AppNavBar from '@/components/AppNavBar.vue'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -244,9 +244,15 @@ function failText(raw: string) {
     <!-- 验真结果 -->
     <view v-else-if="result" class="result-wrap">
       <view class="verify-card">
-        <view class="verify-head">
-          <text class="verify-ok">✓ 正品保障</text>
-          <text class="verify-time">{{ result.verifyTime }}</text>
+        <!-- 正品印章：双环 + 对勾（演示验真 seal 视觉，CSS 绘制） -->
+        <view class="seal-row">
+          <view class="seal">
+            <view class="seal-check" />
+          </view>
+          <view class="seal-col">
+            <text class="verify-ok">正品保障</text>
+            <text class="verify-time">验于 {{ result.verifyTime }}</text>
+          </view>
         </view>
         <text class="product-name">{{ result.productName || '罗丽芬产品' }}</text>
         <view class="meta-list">
@@ -324,7 +330,7 @@ function failText(raw: string) {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding-bottom: 60rpx;
 }
 
@@ -335,7 +341,7 @@ function failText(raw: string) {
 }
 
 .muted-text {
-  color: #8a7a6e;
+  color: #8a8a92;
   font-size: 28rpx;
 }
 
@@ -346,34 +352,68 @@ function failText(raw: string) {
   gap: 24rpx;
 }
 
+/* 验真卡：玻璃卡（白 92% + lilac 细边 + 紫灰投影） */
 .verify-card {
-  background: #fff;
-  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 40rpx;
+  box-shadow: 0 16rpx 40rpx rgba(79, 61, 120, 0.07);
   padding: 40rpx;
 }
 
-.verify-head {
+/* 正品印章：lilac 底 + 紫双环 + 白对勾（演示 verify seal 的 CSS 简化版） */
+.seal-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 24rpx;
+  gap: 24rpx;
+  margin-bottom: 28rpx;
+}
+
+.seal {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: #efe8f7;
+  border: 3rpx solid #6e47b0;
+  box-shadow: 0 0 0 6rpx rgba(110, 71, 176, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* CSS 对勾：旋转 45° 的 L 形边框 */
+.seal-check {
+  width: 40rpx;
+  height: 22rpx;
+  border-left: 6rpx solid #6e47b0;
+  border-bottom: 6rpx solid #6e47b0;
+  transform: rotate(-45deg) translateY(-3rpx);
+}
+
+.seal-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
 }
 
 .verify-ok {
-  color: #3d8b62;
-  font-size: 30rpx;
-  font-weight: 600;
+  color: #6e47b0;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
 }
 
 .verify-time {
-  color: #b5a99e;
+  color: #8a8a92;
   font-size: 24rpx;
 }
 
 .product-name {
   font-size: 38rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
   margin-bottom: 28rpx;
 }
 
@@ -389,34 +429,36 @@ function failText(raw: string) {
 }
 
 .meta-label {
-  color: #8a7a6e;
+  color: #8a8a92;
   font-size: 28rpx;
 }
 
 .meta-value {
-  color: #3d2e23;
+  color: #2a2a2e;
   font-size: 28rpx;
 }
 
+/* 可领积分：青柠「收益」语义强调 */
 .meta-value.highlight {
-  color: #b8865f;
-  font-weight: 600;
+  color: #6b7a2a;
+  font-weight: 700;
 }
 
 .report-row {
   margin-top: 28rpx;
   padding-top: 24rpx;
-  border-top: 1rpx solid #f0e8e0;
+  border-top: 1rpx solid #e6e6ec;
 }
 
 .report-text {
-  color: #4a7db5;
+  color: #6e47b0;
   font-size: 26rpx;
 }
 
 .hint-card {
-  background: #fff;
-  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 40rpx;
   padding: 40rpx;
   display: flex;
   flex-direction: column;
@@ -426,35 +468,40 @@ function failText(raw: string) {
 .hint-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
 }
 
 .hint-text {
   font-size: 28rpx;
-  color: #8a7a6e;
+  color: #8a8a92;
   line-height: 1.6;
 }
 
+/* 积分到账卡：浅柠底（收益语义）+ serif 大数字 */
 .posted-card {
   align-items: center;
   padding: 56rpx 40rpx;
+  background: linear-gradient(180deg, #f2f4e0, #e8edc8);
+  border-color: rgba(163, 178, 82, 0.5);
 }
 
 .posted-points {
-  font-size: 88rpx;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 96rpx;
   font-weight: 700;
-  color: #b8865f;
+  color: #4d5817;
+  line-height: 1.1;
 }
 
 .posted-label {
   font-size: 28rpx;
-  color: #8a7a6e;
+  color: #7a8328;
 }
 
 .skin-cta {
   margin-top: 8rpx;
   font-size: 26rpx;
-  color: #b8865f;
+  color: #6e47b0;
   font-weight: 600;
 }
 
@@ -467,14 +514,15 @@ function failText(raw: string) {
 
 .cta-hint {
   font-size: 26rpx;
-  color: #b5a99e;
+  color: #8a8a92;
   text-align: center;
 }
 
+/* 主按钮：黑 pill（--cta） */
 .primary-btn {
   height: 92rpx;
-  border-radius: 46rpx;
-  background: #b8865f;
+  border-radius: 999rpx;
+  background: #1c1c22;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -484,5 +532,6 @@ function failText(raw: string) {
   color: #fff;
   font-size: 32rpx;
   font-weight: 600;
+  letter-spacing: 2rpx;
 }
 </style>

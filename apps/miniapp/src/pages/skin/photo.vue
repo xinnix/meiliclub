@@ -10,7 +10,7 @@ import AppNavBar from '@/components/AppNavBar.vue'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -144,7 +144,7 @@ onUnmounted(stopStepTimer)
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding-bottom: 80rpx;
 }
 
@@ -161,15 +161,15 @@ onUnmounted(stopStepTimer)
 
 .step {
   font-size: 24rpx;
-  color: #8a8278;
+  color: #8a8a92;
   padding: 6rpx 22rpx;
   border-radius: 999rpx;
-  background: #f1ece4;
+  background: #eceaf0;
 }
 
 .step.on {
-  background: #3d2e23;
-  color: #f5efe6;
+  background: #2a2a2e;
+  color: #ffffff;
   font-weight: 600;
 }
 
@@ -292,7 +292,7 @@ onUnmounted(stopStepTimer)
   transform: translateX(-50%);
   white-space: nowrap;
   font-size: 24rpx;
-  color: #f5efe6;
+  color: #ffffff;
   background: rgba(20, 17, 16, 0.7);
   border: 1rpx solid rgba(245, 239, 230, 0.2);
   padding: 8rpx 22rpx;
@@ -308,8 +308,8 @@ onUnmounted(stopStepTimer)
 
 .tip {
   font-size: 24rpx;
-  color: #8a7a6e;
-  background: #f1ece4;
+  color: #8a8a92;
+  background: #eceaf0;
   padding: 8rpx 24rpx;
   border-radius: 999rpx;
 }
@@ -319,7 +319,7 @@ onUnmounted(stopStepTimer)
   text-align: center;
   margin-top: 20rpx;
   font-size: 24rpx;
-  color: #b5a99e;
+  color: #8a8a92;
 }
 
 .fail-card {
@@ -330,7 +330,7 @@ onUnmounted(stopStepTimer)
 }
 
 .fail-text {
-  color: #b95b33;
+  color: #8a8a92;
   font-size: 26rpx;
   line-height: 1.6;
 }
@@ -345,14 +345,14 @@ onUnmounted(stopStepTimer)
 .primary-btn {
   height: 92rpx;
   border-radius: 46rpx;
-  background: #b8865f;
+  background: #1c1c22;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .primary-btn.submit-btn {
-  background: #3d2e23;
+  background: #2a2a2e;
 }
 
 .primary-btn.disabled {

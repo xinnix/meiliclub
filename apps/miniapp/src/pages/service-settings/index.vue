@@ -7,7 +7,7 @@ import { CONTACT_WINDOW_TEXT, serviceDeskApi } from '@/api/serviceDesk'
 definePage({
   style: {
     navigationBarTitleText: '偏好与授权',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -158,13 +158,13 @@ function goEditPreferences() {
 <style scoped>
 .settings-page {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding: 24rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
 .card {
   background: #fff;
-  border: 1rpx solid #f0e4dc;
+  border: 1rpx solid #efe8f7;
   border-radius: 24rpx;
   padding: 32rpx;
   margin-bottom: 24rpx;
@@ -173,13 +173,13 @@ function goEditPreferences() {
   display: block;
   font-size: 32rpx;
   font-weight: 600;
-  color: #3d2b28;
+  color: #2a2a2e;
 }
 .card-desc {
   display: block;
   margin-top: 8rpx;
   font-size: 24rpx;
-  color: #a08a80;
+  color: #8a8a92;
   line-height: 1.5;
 }
 .row {
@@ -195,7 +195,7 @@ function goEditPreferences() {
 .row-label {
   display: block;
   font-size: 28rpx;
-  color: #3d2b28;
+  color: #2a2a2e;
 }
 .row-label.danger {
   color: #c0392b;
@@ -205,14 +205,14 @@ function goEditPreferences() {
   display: block;
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #a08a80;
+  color: #8a8a92;
   line-height: 1.5;
 }
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 3rpx solid #c4b3ab;
-  border-right: 3rpx solid #c4b3ab;
+  border-top: 3rpx solid #b6b2bc;
+  border-right: 3rpx solid #b6b2bc;
   transform: rotate(45deg);
 }
 .option-wrap {
@@ -230,8 +230,8 @@ function goEditPreferences() {
   color: #6b554e;
 }
 .option-chip.active {
-  background: #8e4553;
-  border-color: #8e4553;
+  background: #6e47b0;
+  border-color: #6e47b0;
   color: #fff;
 }
 .foot-note {
@@ -239,6 +239,6 @@ function goEditPreferences() {
   text-align: center;
   margin-top: 16rpx;
   font-size: 22rpx;
-  color: #b7a49c;
+  color: #a5a1ad;
 }
 </style>

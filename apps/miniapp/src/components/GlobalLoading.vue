@@ -116,7 +116,7 @@ watch(
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(135deg, #d4848e 0%, #8e4553 100%);
+  background: linear-gradient(135deg, #a78ad0 0%, #6e47b0 100%);
   border-radius: 24px;
   opacity: 0.95;
 

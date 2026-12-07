@@ -17,7 +17,7 @@ import AppNavBar from '@/components/AppNavBar.vue'
 definePage({
   style: {
     navigationStyle: 'custom',
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
   },
 })
 
@@ -167,7 +167,7 @@ function goArchive() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background: #fbf7f4;
+  background: #f6f5f8;
   padding-bottom: 80rpx;
 }
 
@@ -184,7 +184,7 @@ function goArchive() {
 }
 
 .state-text {
-  color: #8a7a6e;
+  color: #8a8a92;
   font-size: 28rpx;
 }
 
@@ -196,14 +196,14 @@ function goArchive() {
   display: block;
   font-size: 44rpx;
   font-weight: 700;
-  color: #3d2e23;
+  color: #2a2a2e;
 }
 
 .rmeta {
   display: block;
   margin-top: 8rpx;
   font-size: 24rpx;
-  color: #b5a99e;
+  color: #8a8a92;
 }
 
 .card {
@@ -222,7 +222,7 @@ function goArchive() {
 .v-tag {
   font-size: 26rpx;
   font-weight: 600;
-  color: #b8865f;
+  color: #1c1c22;
   background: #f6e7dd;
   padding: 8rpx 22rpx;
   border-radius: 999rpx;
@@ -251,7 +251,7 @@ function goArchive() {
 
 .met-name {
   font-size: 26rpx;
-  color: #8a7a6e;
+  color: #8a8a92;
 }
 
 .met-bar {
@@ -264,7 +264,7 @@ function goArchive() {
 .met-fill {
   height: 100%;
   border-radius: 6rpx;
-  background: #3d2e23;
+  background: #2a2a2e;
 }
 
 .met-fill.low {
@@ -274,13 +274,13 @@ function goArchive() {
 .met-score {
   font-size: 26rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 .met-score.low {
-  color: #b95b33;
+  color: #8a8a92;
 }
 
 .level-legend {
@@ -289,19 +289,19 @@ function goArchive() {
   gap: 10rpx 20rpx;
   margin-top: 24rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid #f0e8e0;
+  border-top: 1rpx solid #e6e6ec;
 }
 
 .legend-item {
   font-size: 22rpx;
-  color: #b5a99e;
+  color: #8a8a92;
 }
 
 .metrics-note {
   display: block;
   margin-top: 14rpx;
   font-size: 22rpx;
-  color: #b5a99e;
+  color: #8a8a92;
 }
 
 .sec {
@@ -314,12 +314,12 @@ function goArchive() {
 .sec-title {
   font-size: 30rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
 }
 
 .sec-sub {
   font-size: 22rpx;
-  color: #b5a99e;
+  color: #8a8a92;
 }
 
 .advice-row {
@@ -338,8 +338,8 @@ function goArchive() {
   width: 36rpx;
   height: 36rpx;
   border-radius: 50%;
-  background: #f1ece4;
-  color: #b8865f;
+  background: #eceaf0;
+  color: #1c1c22;
   font-size: 22rpx;
   font-weight: 600;
   display: flex;
@@ -372,7 +372,7 @@ function goArchive() {
 }
 
 .svc-icon-text {
-  color: #b95b33;
+  color: #8a8a92;
   font-size: 40rpx;
 }
 
@@ -385,20 +385,20 @@ function goArchive() {
   display: block;
   font-size: 30rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
 }
 
 .svc-reason {
   display: block;
   margin-top: 6rpx;
   font-size: 24rpx;
-  color: #8a7a6e;
+  color: #8a8a92;
 }
 
 .svc-price {
   font-size: 30rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
   font-variant-numeric: tabular-nums;
 }
 
@@ -418,7 +418,7 @@ function goArchive() {
   display: block;
   font-size: 26rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
   line-height: 1.4;
 }
 
@@ -426,7 +426,7 @@ function goArchive() {
   display: block;
   margin-top: 10rpx;
   font-size: 22rpx;
-  color: #8a7a6e;
+  color: #8a8a92;
 }
 
 .good-price {
@@ -434,7 +434,7 @@ function goArchive() {
   margin-top: 14rpx;
   font-size: 30rpx;
   font-weight: 600;
-  color: #3d2e23;
+  color: #2a2a2e;
   font-variant-numeric: tabular-nums;
 }
 
@@ -445,7 +445,7 @@ function goArchive() {
 .primary-btn {
   height: 92rpx;
   border-radius: 46rpx;
-  background: #b8865f;
+  background: #1c1c22;
   display: flex;
   align-items: center;
   justify-content: center;

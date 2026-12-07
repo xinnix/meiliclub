@@ -5,7 +5,7 @@ import { advisorApi } from '@/api/advisor'
 
 definePage({
   style: {
-    backgroundColor: '#FBF7F4',
+    backgroundColor: '#F6F5F8',
     // 「联系我」插件组件注册（仅 mp-weixin 生效；其他宿主环境由 AdvisorCell 内部
     // #ifdef 兜底二维码）。uni-app 中 usingComponents 属于 style 层级。
     usingComponents: {
@@ -148,7 +148,7 @@ function goService() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #fbf7f4;
+  background-color: #f6f5f8;
   padding: 32rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
@@ -163,13 +163,13 @@ function goService() {
 
 .state-text {
   font-size: 28rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .state-action {
   padding: 18rpx 44rpx;
   border-radius: 999rpx;
-  background: #c4737e;
+  background: #8b64c4;
 }
 
 .state-action-text {
@@ -182,7 +182,7 @@ function goService() {
   background: #ffffff;
   border-radius: 28rpx;
   padding: 40rpx 32rpx 32rpx;
-  border: 2rpx solid rgba(43, 34, 38, 0.08);
+  border: 2rpx solid rgba(42, 42, 46, 0.08);
   display: flex;
   flex-direction: column;
   gap: 24rpx;
@@ -199,7 +199,7 @@ function goService() {
   height: 120rpx;
   border-radius: 50%;
   flex-shrink: 0;
-  background: rgba(233, 208, 203, 0.4);
+  background: rgba(210, 194, 232, 0.4);
 }
 
 .advisor-meta {
@@ -219,41 +219,41 @@ function goService() {
 .advisor-name {
   font-size: 36rpx;
   font-weight: 700;
-  color: #2b2226;
+  color: #2a2a2e;
 }
 
 .advisor-title {
   font-size: 24rpx;
-  color: #9a8f92;
+  color: #8a8a92;
 }
 
 .advisor-sub {
   font-size: 26rpx;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .sticky-badge {
   padding: 8rpx 20rpx;
   border-radius: 999rpx;
-  background: rgba(196, 115, 126, 0.12);
+  background: rgba(110, 71, 176, 0.12);
   flex-shrink: 0;
 }
 
 .sticky-text {
   font-size: 22rpx;
   font-weight: 700;
-  color: #8e4553;
+  color: #6e47b0;
 }
 
 .advisor-bio {
   font-size: 26rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   line-height: 1.6;
 }
 
 .divider {
   height: 2rpx;
-  background: rgba(43, 34, 38, 0.06);
+  background: rgba(42, 42, 46, 0.06);
 }
 
 .rotate-row {
@@ -264,7 +264,7 @@ function goService() {
 
 .rotate-btn {
   font-size: 24rpx;
-  color: #9a8f92;
+  color: #8a8a92;
   padding: 12rpx 24rpx;
 
   &.disabled {
@@ -280,6 +280,6 @@ function goService() {
 .hint-text {
   font-size: 24rpx;
   line-height: 1.7;
-  color: #6d5c5e;
+  color: #5c5c64;
 }
 </style>

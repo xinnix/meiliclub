@@ -89,7 +89,7 @@ function toLink(path: string) {
     left: 0;
     bottom: 0;
     z-index: 399;
-    box-shadow: 0 -8px 32px rgba(23, 28, 32, 0.04);
+    box-shadow: 0 -8px 32px rgba(42, 42, 46, 0.04);
 
     .tab-item {
       display: flex;
@@ -109,14 +109,14 @@ function toLink(path: string) {
 
         .iconfont {
           font-size: 28px;
-          color: #9a8f92;
+          color: #8a8a92;
         }
       }
 
       .tab-label {
         font-size: 20rpx;
         line-height: 24rpx;
-        color: #9a8f92;
+        color: #8a8a92;
         margin-top: 6rpx;
         font-weight: 700;
         letter-spacing: 1px;
@@ -124,11 +124,11 @@ function toLink(path: string) {
 
       &.is-active {
         .tab-icon .iconfont {
-          color: #c4737e;
+          color: #8b64c4;
         }
 
         .tab-label {
-          color: #c4737e;
+          color: #8b64c4;
         }
       }
     }
