@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EVENT_CATALOG } from './event-catalog.js';
+import { CouponKindSchema, CouponStoreScopeTypeSchema } from './store-coupon.js';
 
 // ============================================
 // Auth Schemas
@@ -1385,20 +1386,49 @@ export interface IndustryPackImportResult {
 export const CouponTemplateStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
 export const CouponStatusSchema = z.enum(['ISSUED', 'REDEEMED', 'EXPIRED']);
 
-export const CreateCouponTemplateSchema = z.object({
-  name: z.string().min(1, '名称不能为空').max(50),
-  productId: z.string().min(1, '必须绑定商品'),
-  totalCount: z.number().int().positive('发放上限必须为正整数').nullable().optional(),
-  validDays: z.number().int().positive('有效期必须为正整数').optional().default(30),
-  status: CouponTemplateStatusSchema.optional().default('DRAFT'),
-  sort: z.number().int().optional().default(0),
-});
+export const CreateCouponTemplateSchema = z
+  .object({
+    name: z.string().min(1, '名称不能为空').max(50),
+    productId: z.string().min(1, '必须绑定商品'),
+    /** 券型：REDEEM 兑换卡（存量默认）/ STORE_VISIT 到店券 */
+    kind: CouponKindSchema.optional().default('REDEEM'),
+    totalCount: z.number().int().positive('发放上限必须为正整数').nullable().optional(),
+    validDays: z.number().int().positive('有效期必须为正整数').optional().default(30),
+    /** 到店券：券面展示价（分）与门店应结金额（分） */
+    displayPriceFen: z.number().int().min(0).optional().default(0),
+    storeSettlementFen: z.number().int().min(0).optional().default(0),
+    /** 每人限领数（0 = 不限；到店券默认 1） */
+    perUserLimit: z.number().int().min(0).max(1000).optional().default(1),
+    /** 可领取/核销门店范围：ALL 全部门店 / LIST 指定门店 */
+    storeScopeType: CouponStoreScopeTypeSchema.optional().default('ALL'),
+    storeScopeIds: z.array(z.string().min(1)).max(500).nullable().optional(),
+    status: CouponTemplateStatusSchema.optional().default('DRAFT'),
+    sort: z.number().int().optional().default(0),
+  })
+  .superRefine((value, ctx) => {
+    if (
+      value.storeScopeType === 'LIST' &&
+      (!value.storeScopeIds || value.storeScopeIds.length === 0)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['storeScopeIds'],
+        message: '门店范围为指定门店时至少选择一家门店',
+      });
+    }
+  });
 
 export const UpdateCouponTemplateSchema = z.object({
   name: z.string().min(1).max(50).optional(),
   productId: z.string().min(1).optional(),
+  kind: CouponKindSchema.optional(),
   totalCount: z.number().int().positive().nullable().optional(),
   validDays: z.number().int().positive().optional(),
+  displayPriceFen: z.number().int().min(0).optional(),
+  storeSettlementFen: z.number().int().min(0).optional(),
+  perUserLimit: z.number().int().min(0).max(1000).optional(),
+  storeScopeType: CouponStoreScopeTypeSchema.optional(),
+  storeScopeIds: z.array(z.string().min(1)).max(500).nullable().optional(),
   status: CouponTemplateStatusSchema.optional(),
   sort: z.number().int().optional(),
 });
@@ -3384,8 +3414,22 @@ export type {
   CreateSkinServiceItemInput,
   UpdateSkinServiceItemInput,
 } from './skin.js';
-export { ChannelStoreListQuerySchema, RebindChannelBindingSchema } from './channel.js';
-export type { ChannelStoreListQuery, RebindChannelBindingInput } from './channel.js';
+export {
+  ChannelStoreListQuerySchema,
+  RebindChannelBindingSchema,
+  ChannelBindingStatusSchema,
+  AdminRebindChannelBindingSchema,
+  AssignStoreStaffPairingSchema,
+  UpdateEmployeePhoneSchema,
+} from './channel.js';
+export type {
+  ChannelStoreListQuery,
+  RebindChannelBindingInput,
+  ChannelBindingStatus,
+  AdminRebindChannelBindingInput,
+  AssignStoreStaffPairingInput,
+  UpdateEmployeePhoneInput,
+} from './channel.js';
 export {
   STORE_VISIT_CODE_SECRET_KEY,
   STORE_VISIT_CODE_HEX_LENGTH,
