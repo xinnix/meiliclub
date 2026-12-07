@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import type { ChannelBinding } from '@/api/channel'
 import type { MallAddress, MallOrder, MallProduct } from '@/api/mall'
-import type { DemoStore } from '@/mock/demo'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { cartApi } from '@/api/cart'
+import { channelApi } from '@/api/channel'
 import { formatPrice, mallApi, ORDER_STATUS_TEXT, productApi } from '@/api/mall'
-// 演示数据：门店绑定态与满减券（A-P3/A-P4 前的 UI 先行），见 src/mock/demo.ts
-import { DEMO_COUPON, readDemoStore } from '@/mock/demo'
+// 演示数据：满减券行（A-P4 前 UI 先行），见 src/mock/demo.ts
+import { DEMO_COUPON } from '@/mock/demo'
 import { clearLoginCancelled, isLoginRecentlyCancelled } from '@/utils/login-guard'
 
 definePage({
@@ -45,9 +46,10 @@ const totalFen = computed(() => {
   return order.value?.totalAmountFen ?? 0
 })
 
-/* ---- 演示：门店绑定态与满减券（仅视觉，不进下单 payload） ---- */
-// 演示绑定态（A-P3 前的顾问条数据源）；真实绑定落地后由渠道接口给出
-const boundStore = ref<DemoStore | null>(null)
+/* ---- 渠道绑定顾问条（A-P3 真实绑定）与演示满减券（仅视觉，不进下单 payload） ---- */
+const channelBinding = ref<ChannelBinding | null>(null)
+const advisorStore = computed(() => channelBinding.value?.store ?? null)
+const advisorStaffName = computed(() => channelBinding.value?.storeStaff?.name || '')
 // 券行仅当演示开关打开且金额满足门槛时出现；开关只改「实付」展示，
 // 提交与支付金额始终走后端原价（G4 券语义拍板前不假装改价）
 const couponApplied = ref(true)
@@ -124,7 +126,13 @@ async function refreshAddresses() {
 async function init() {
   loading.value = true
   errorMsg.value = ''
-  boundStore.value = readDemoStore()
+  // 渠道绑定顾问条（失败静默，不阻塞下单）
+  channelApi
+    .getBinding()
+    .then((r) => {
+      channelBinding.value = r.data?.binding ?? null
+    })
+    .catch(() => {})
   try {
     if (mode.value === 'create') {
       const [productRes, addressRes] = await Promise.all([
@@ -282,12 +290,12 @@ function goOrders() {
     </view>
 
     <template v-else>
-      <!-- 专属美容师条（演示 advisor-bar：绑定门店后出现） -->
-      <view v-if="boundStore" class="advisor-bar">
-        <view class="ava">{{ '陈' }}</view>
+      <!-- 专属美容师条（advisor-bar：绑定门店后出现） -->
+      <view v-if="advisorStore" class="advisor-bar">
+        <view class="ava">{{ advisorStaffName.slice(0, 1) || '顾' }}</view>
         <view class="advisor-info">
-          <text class="advisor-name">专属美容师 陈静</text>
-          <text class="advisor-store">{{ boundStore.name }} · 售后由她协助</text>
+          <text class="advisor-name">专属美容师 {{ advisorStaffName || '顾问' }}</text>
+          <text class="advisor-store">{{ advisorStore.name }} · 售后由她协助</text>
         </view>
       </view>
 

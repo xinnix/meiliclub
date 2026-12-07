@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
+import { SettingsService } from '../../settings/settings.service';
+import { STORE_VISIT_CODE_SECRET_KEY, createStoreVisitToken } from '@meiliclub/shared';
 
 /**
  * 兑换卡核销（M4）：客户在落地页查看详情 + 确认兑换。
@@ -19,6 +21,7 @@ export class CouponService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly orderNoService: OrderNoService,
+    private readonly settings: SettingsService,
   ) {}
 
   /** 券详情（落地页渲染用）；ISSUED 但已过期的顺手物化为 EXPIRED */
@@ -45,7 +48,10 @@ export class CouponService {
     return coupon;
   }
 
-  /** 我的兑换卡：营销自动发放归属（user_id）+ 企微侧兑换绑定（claimed_user_id）并集 */
+  /**
+   * 我的券列表：营销自动发放归属（user_id）+ 领取/兑换绑定（claimed_user_id）并集。
+   * 兑换卡行为不变；到店券（kind=STORE_VISIT）额外带到店单信息与券码 token。
+   */
   async listForUser(userId: string) {
     const coupons = await this.prisma.coupon.findMany({
       where: {
@@ -61,28 +67,72 @@ export class CouponService {
         order: { select: { orderNo: true, status: true } },
       },
     });
+
+    // 到店券的到店单走 discountCouponId（couponId 专指兑换卡单，不复用）
+    const storeVisitCouponIds = coupons
+      .filter((c) => c.template.kind === 'STORE_VISIT')
+      .map((c) => c.id);
+    const storeOrders = storeVisitCouponIds.length
+      ? await this.prisma.order.findMany({
+          where: { discountCouponId: { in: storeVisitCouponIds } },
+          select: {
+            id: true,
+            orderNo: true,
+            status: true,
+            discountCouponId: true,
+            storeId: true,
+            originalAmountFen: true,
+            expireAt: true,
+            store: { select: { name: true } },
+          },
+        })
+      : [];
+    const orderByCoupon = new Map(storeOrders.map((o) => [o.discountCouponId as string, o]));
+    const secret = this.settings.get(STORE_VISIT_CODE_SECRET_KEY);
+
     const now = Date.now();
-    return coupons.map((c) => {
-      // ISSUED 但已过期的顺手物化（对齐 getByToken）
-      const expired = c.status === 'ISSUED' && c.expireAt.getTime() < now;
-      if (expired) {
-        void this.prisma.coupon
-          .updateMany({ where: { id: c.id, status: 'ISSUED' }, data: { status: 'EXPIRED' } })
-          .catch(() => undefined);
-      }
-      return {
-        id: c.id,
-        token: c.token,
-        status: expired ? ('EXPIRED' as const) : c.status,
-        issuedVia: c.issuedVia,
-        expireAt: c.expireAt.toISOString(),
-        redeemedAt: c.redeemedAt?.toISOString() ?? null,
-        couponName: c.template.name,
-        productName: c.template.product?.name ?? null,
-        coverImage: c.template.product?.coverImage ?? null,
-        order: c.order ?? null,
-      };
-    });
+    return Promise.all(
+      coupons.map(async (c) => {
+        // ISSUED 但已过期的顺手物化（对齐 getByToken）
+        const expired = c.status === 'ISSUED' && c.expireAt.getTime() < now;
+        if (expired) {
+          void this.prisma.coupon
+            .updateMany({ where: { id: c.id, status: 'ISSUED' }, data: { status: 'EXPIRED' } })
+            .catch(() => undefined);
+        }
+        const status = expired ? ('EXPIRED' as const) : c.status;
+
+        const order = orderByCoupon.get(c.id) ?? null;
+        const storeVisit =
+          c.template.kind === 'STORE_VISIT'
+            ? {
+                code: order && secret ? await createStoreVisitToken(secret, order.orderNo) : null,
+                orderId: order?.id ?? null,
+                orderNo: order?.orderNo ?? null,
+                orderStatus: order?.status ?? null,
+                storeId: order?.storeId ?? null,
+                storeName: order?.store?.name ?? null,
+                originalAmountFen: order?.originalAmountFen ?? null,
+                expireAt: c.expireAt.toISOString(),
+              }
+            : null;
+
+        return {
+          id: c.id,
+          token: c.token,
+          kind: c.template.kind,
+          status,
+          issuedVia: c.issuedVia,
+          expireAt: c.expireAt.toISOString(),
+          redeemedAt: c.redeemedAt?.toISOString() ?? null,
+          couponName: c.template.name,
+          productName: c.template.product?.name ?? null,
+          coverImage: c.template.product?.coverImage ?? null,
+          order: c.order ?? null,
+          storeVisit,
+        };
+      }),
+    );
   }
 
   /** 确认兑换：建 0 元订单（PAID），同时绑定用户身份并反写 OneID */

@@ -393,6 +393,9 @@ export default function ProfilePanel({ token, wx, onLogout }: Props) {
   return (
     <div className="panel cx">
       <nav className="cx-tabs" role="tablist" aria-label="主面板视图">
+        <span className="cx-brand" aria-hidden>
+          meiliclub
+        </span>
         <button
           role="tab"
           aria-selected={tab === 'follow'}

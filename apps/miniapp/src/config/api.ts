@@ -95,6 +95,13 @@ export const API_ENDPOINTS = {
   externalOrders: '/mall/external-orders',
   externalOrderRedeem: '/mall/external-orders/redeem',
 
+  // 渠道绑定与到店券（A-P3 门店线）
+  channelStores: '/channel/stores',
+  channelBinding: '/channel/binding',
+  channelRebind: '/channel/binding/rebind',
+  channelCouponTemplates: '/channel/coupon-templates',
+  channelCouponClaim: '/channel/coupons/claim',
+
   // 销售顾问 / 智能客服
   employees: '/employees',
   /** 客户专属顾问（分配式，advisor-assignment-plan Phase A） */

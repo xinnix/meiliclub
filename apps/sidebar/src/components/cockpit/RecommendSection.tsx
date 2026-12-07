@@ -176,7 +176,7 @@ export default function RecommendSection({ token, wx, externalUserId, status, se
 
   return (
     <section className="cx-recommend">
-      <div className="cx-label">推荐</div>
+      <div className="cx-card-title cx-recommend-title">推荐</div>
 
       {searching ? (
         searchResults.length > 0 ? (

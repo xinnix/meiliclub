@@ -72,6 +72,13 @@ export default defineManifestConfig({
       urlCheck: false,
     },
     usingComponents: true,
+    // 选店页定位（uni.getLocation）：微信要求声明隐私接口与用途文案
+    requiredPrivateInfos: ['getLocation'],
+    permission: {
+      'scope.userLocation': {
+        desc: '用于按距离展示附近门店，方便你选择领取到店券的门店',
+      },
+    },
     darkmode: true,
     themeLocation: 'theme.json',
     // 企微「联系我」插件（advisor-assignment-plan §1.3 / Phase B）：点击直接拉起加好友半屏。

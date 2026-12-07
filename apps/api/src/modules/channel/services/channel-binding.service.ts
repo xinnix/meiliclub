@@ -78,8 +78,9 @@ export class ChannelBindingService {
   /**
    * 换绑门店：旧 ACTIVE → REPLACED（replacedById 指向新行），新 ACTIVE 继承已绑美容师
    * （换店不清除美容师）；12 个月内超过 2 次拒绝。当前门店已停用 → 旧行 ENDED，不占换绑次数。
+   * source 默认 STORE_CLAIM（顾客自助）；admin 代客换绑传 ADMIN（来源审计可区分）。
    */
-  async rebind(userId: string, storeId: string) {
+  async rebind(userId: string, storeId: string, source: 'STORE_CLAIM' | 'ADMIN' = 'STORE_CLAIM') {
     const current: any = await this.prisma.channelBinding.findFirst({
       where: { userId, status: 'ACTIVE' },
       select: {
@@ -148,7 +149,7 @@ export class ChannelBindingService {
             // 换店不清除美容师（人的关系由企微好友承载）
             storeStaffId: current.storeStaffId,
             dealerExternalId: targetStore.dealer?.externalId ?? null,
-            source: 'STORE_CLAIM',
+            source,
             status: 'ACTIVE',
           },
         });
@@ -180,12 +181,89 @@ export class ChannelBindingService {
         bindingId: created.id,
         storeId: targetStore.id,
         storeStaffId: current.storeStaffId ?? undefined,
-        source: 'STORE_CLAIM',
+        source,
         previousBindingId: current.id,
       },
     });
 
     return this.getMine(userId);
+  }
+
+  /** 管理端：按顾客搜索绑定（默认 ACTIVE；可按状态查历史） */
+  async listForAdmin(query: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    status?: 'ACTIVE' | 'REPLACED' | 'ENDED';
+  }) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 10;
+    const where: Prisma.ChannelBindingWhereInput = { status: query.status ?? 'ACTIVE' };
+    if (query.search) {
+      where.user = {
+        OR: [
+          { username: { contains: query.search, mode: 'insensitive' } },
+          { nickname: { contains: query.search, mode: 'insensitive' } },
+          { phone: { contains: query.search } },
+        ],
+      };
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.channelBinding.findMany({
+        where,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: {
+            select: { id: true, username: true, nickname: true, phone: true, avatar: true },
+          },
+          store: { select: { id: true, name: true, status: true } },
+          storeStaff: { select: { id: true, name: true, storeId: true } },
+        },
+      }),
+      this.prisma.channelBinding.count({ where }),
+    ]);
+
+    return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  /**
+   * 管理端：某顾客的绑定历史链。replacedById 无 Prisma 自关联（迁移手写的审计指针），
+   * 这里批量补查下一条记录，避免 N+1。
+   */
+  async historyForAdmin(userId: string) {
+    const items = await this.prisma.channelBinding.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        store: { select: { id: true, name: true, status: true } },
+        storeStaff: { select: { id: true, name: true } },
+      },
+    });
+
+    const nextIds = [
+      ...new Set(items.map((item) => item.replacedById).filter(Boolean) as string[]),
+    ];
+    const nextRows = nextIds.length
+      ? await this.prisma.channelBinding.findMany({
+          where: { id: { in: nextIds } },
+          select: {
+            id: true,
+            status: true,
+            storeId: true,
+            createdAt: true,
+            store: { select: { name: true } },
+          },
+        })
+      : [];
+    const nextById = new Map(nextRows.map((row) => [row.id, row]));
+
+    return items.map((item) => ({
+      ...item,
+      replacedBy: item.replacedById ? (nextById.get(item.replacedById) ?? null) : null,
+    }));
   }
 
   /**
@@ -323,6 +401,52 @@ export class ChannelBindingService {
       this.logger.log(`门店停用，结束绑定 ${result.count} 条: store=${storeId}`);
     }
     return result.count;
+  }
+
+  /**
+   * 领券选店的门店槽位（C2 领取事务内调用）：
+   * - 无 ACTIVE 绑定：建行（门店 + 来源 STORE_CLAIM）；
+   * - 有 ACTIVE 但只有美容师（storeId 为空）：补门店槽位；
+   * - 已有 ACTIVE 门店：不覆盖（尊重顾客主动选择，方案 §3.1）。
+   * 并发写入的 partial unique 冲突由调用方事务回滚后重试收敛。
+   */
+  async ensureStoreSlot(
+    tx: Prisma.TransactionClient,
+    input: { userId: string; storeId: string; dealerExternalId?: number | null },
+  ): Promise<{ bindingId: string; storeId: string; created: boolean; filled: boolean }> {
+    const active = await tx.channelBinding.findFirst({
+      where: { userId: input.userId, status: 'ACTIVE' },
+      select: { id: true, storeId: true },
+    });
+
+    if (!active) {
+      const created = await tx.channelBinding.create({
+        data: {
+          userId: input.userId,
+          storeId: input.storeId,
+          dealerExternalId: input.dealerExternalId ?? null,
+          source: 'STORE_CLAIM',
+          status: 'ACTIVE',
+        },
+        select: { id: true, storeId: true },
+      });
+      return {
+        bindingId: created.id,
+        storeId: created.storeId ?? input.storeId,
+        created: true,
+        filled: true,
+      };
+    }
+
+    if (active.storeId) {
+      return { bindingId: active.id, storeId: active.storeId, created: false, filled: false };
+    }
+
+    await tx.channelBinding.updateMany({
+      where: { id: active.id, status: 'ACTIVE', storeId: null },
+      data: { storeId: input.storeId, dealerExternalId: input.dealerExternalId ?? null },
+    });
+    return { bindingId: active.id, storeId: input.storeId, created: false, filled: true };
   }
 
   private async overwriteBeautician(

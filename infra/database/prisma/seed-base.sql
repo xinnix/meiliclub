@@ -165,3 +165,26 @@ INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
 SELECT 'rp_' || permissions.id || '_r3', 'r3', permissions.id, NOW() FROM permissions
 WHERE resource = 'merchant' AND action = 'read'
 ON CONFLICT DO NOTHING;
+
+-- ============================================
+-- 8. 渠道（绑定 / 美容师配对 / 到店单与应结凭证）权限（2026-12-07 C4）
+-- read=查看三页；update=代客换绑 / 手工指认 / 员工手机号维护 / 自动配对
+-- ============================================
+INSERT INTO permissions (id, resource, action, description)
+VALUES
+  ('p_ch1', 'channel', 'read', '查看渠道绑定 / 美容师配对 / 到店单与应结凭证'),
+  ('p_ch2', 'channel', 'update', '代客换绑 / 手工指认 / 员工手机号维护')
+ON CONFLICT (resource, action) DO NOTHING;
+
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r1', 'r1', permissions.id, NOW() FROM permissions
+WHERE resource = 'channel'
+ON CONFLICT DO NOTHING;
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r2', 'r2', permissions.id, NOW() FROM permissions
+WHERE resource = 'channel' AND action != 'delete'
+ON CONFLICT DO NOTHING;
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r3', 'r3', permissions.id, NOW() FROM permissions
+WHERE resource = 'channel' AND action = 'read'
+ON CONFLICT DO NOTHING;

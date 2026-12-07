@@ -22,7 +22,8 @@ export async function computeTodos(prisma: PrismaService) {
   const untilToday = endOfToday(now);
 
   const [toShip, pendingPayment, escalatedRecent, tasksDueToday, tasksExpired] = await Promise.all([
-    prisma.order.count({ where: { status: 'PAID' } }),
+    // 待发货只算邮寄单：到店券单（STORE_COUPON）建单即 PAID、等员工核销，无物流语义
+    prisma.order.count({ where: { status: 'PAID', fulfillType: 'MAIL' } }),
     prisma.order.count({ where: { status: 'PENDING' } }),
     prisma.conversationSession.count({
       where: { state: 'ESCALATED', lastActiveAt: { gte: since48h } },

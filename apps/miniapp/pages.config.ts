@@ -61,6 +61,24 @@ export default defineUniPages({
       },
     },
     {
+      path: 'pages/store/claim',
+      type: 'page',
+      style: {
+        backgroundColor: '#F6F5F8',
+        navigationStyle: 'custom',
+        navigationBarTitleText: '领取到店券',
+      },
+    },
+    {
+      path: 'pages/store/bound',
+      type: 'page',
+      style: {
+        backgroundColor: '#F6F5F8',
+        navigationStyle: 'custom',
+        navigationBarTitleText: '我的门店',
+      },
+    },
+    {
       type: 'page',
       style: {
         backgroundColor: '#F6F5F8',

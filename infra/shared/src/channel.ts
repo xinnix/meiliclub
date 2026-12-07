@@ -42,3 +42,38 @@ export const RebindChannelBindingSchema = z
   })
   .strict();
 export type RebindChannelBindingInput = z.infer<typeof RebindChannelBindingSchema>;
+
+// ============================================
+// 渠道管理端（C4 admin）—— 代客换绑 / 美容师配对 / 员工手机号维护
+// ============================================
+
+/** 绑定状态（对齐 schema.prisma enum ChannelBindingStatus） */
+export const ChannelBindingStatusSchema = z.enum(['ACTIVE', 'REPLACED', 'ENDED']);
+export type ChannelBindingStatus = z.infer<typeof ChannelBindingStatusSchema>;
+
+/** 代客换绑：admin 代顾客换店，语义与限次校验和顾客自助换绑一致（来源记 ADMIN） */
+export const AdminRebindChannelBindingSchema = z
+  .object({
+    userId: z.string().min(1),
+    storeId: z.string().min(1),
+  })
+  .strict();
+export type AdminRebindChannelBindingInput = z.infer<typeof AdminRebindChannelBindingSchema>;
+
+/** 美容师 ↔ 企微成员手工指认/改配 */
+export const AssignStoreStaffPairingSchema = z
+  .object({
+    staffId: z.string().min(1),
+    employeeId: z.string().min(1),
+  })
+  .strict();
+export type AssignStoreStaffPairingInput = z.infer<typeof AssignStoreStaffPairingSchema>;
+
+/** 员工手机号手工维护（配对钥匙；null = 清空） */
+export const UpdateEmployeePhoneSchema = z
+  .object({
+    employeeId: z.string().min(1),
+    phone: z.string().trim().min(5).max(32).nullable(),
+  })
+  .strict();
+export type UpdateEmployeePhoneInput = z.infer<typeof UpdateEmployeePhoneSchema>;

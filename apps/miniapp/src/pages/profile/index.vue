@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import type { DemoStore } from '@/mock/demo'
+import type { ChannelBinding } from '@/api/channel'
 import { onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { authApi } from '@/api/auth'
+import { channelApi } from '@/api/channel'
 import { mallApi } from '@/api/mall'
 import { pointsApi } from '@/api/points'
 import { referralApi } from '@/api/referral'
 import { skinApi } from '@/api/skin'
-// 演示绑定门店（A-P3 前的「我的门店」数据源），见 src/mock/demo.ts
-import { readDemoStore } from '@/mock/demo'
 
 definePage({
   style: {
@@ -25,8 +24,9 @@ const levelMinGrowth = ref(0)
 const nextLevelMinGrowth = ref(0)
 const cycleGrowthValue = ref(0)
 
-/** 我的门店：演示绑定态（无绑定则去选店页）；A-P3 后由渠道接口给出 */
-const boundStore = ref<DemoStore | null>(null)
+/** 我的门店（A-P3 渠道绑定实数据）：有绑定展示店名，点击进「我的门店」 */
+const channelBinding = ref<ChannelBinding | null>(null)
+const bindingStore = computed(() => channelBinding.value?.store ?? null)
 /** stats 行（演示 s-me stats）：券与推荐数为真实数据，加载失败显示 — */
 const couponCount = ref<number | null>(null)
 const referralCount = ref<number | null>(null)
@@ -69,14 +69,12 @@ onShow(async () => {
   const token = uni.getStorageSync('token')
   isLoggedIn.value = !!token
 
-  // 我的门店：演示绑定态（与登录态无关）；无绑定时空态去选店页
-  boundStore.value = readDemoStore()
-
   if (!token) {
     userInfo.value = {}
     pointsBalance.value = null
     couponCount.value = null
     referralCount.value = null
+    channelBinding.value = null
     return
   }
 
@@ -133,6 +131,14 @@ onShow(async () => {
       }
     })
     .catch(() => {})
+
+  // 刷新渠道绑定（失败静默，保持上次展示）
+  try {
+    const bindingRes = await channelApi.getBinding()
+    channelBinding.value = bindingRes.data?.binding ?? null
+  } catch (error) {
+    console.error('刷新门店绑定失败:', error)
+  }
 })
 
 function goToLogin() {
@@ -143,9 +149,13 @@ function goToOrders() {
   uni.switchTab({ url: '/pages/order/list' })
 }
 
-/** 我的门店：有演示绑定 → 绑定详情；无 → 选店领取（A-P3 后换真实旅程） */
-function goStore() {
-  uni.navigateTo({ url: boundStore.value ? '/pages/store/bound' : '/pages/store/select' })
+/** 我的门店：已绑定进详情；未绑定去领券选店（登录门槛由目标页处理） */
+function goMyStore() {
+  if (bindingStore.value) {
+    uni.navigateTo({ url: '/pages/store/bound' })
+    return
+  }
+  uni.navigateTo({ url: '/pages/store/claim' })
 }
 
 function goToPoints() {
@@ -283,11 +293,11 @@ function handleLogout() {
         <text class="mini-sub">{{ skinSummary || '完成测肤生成报告' }}</text>
         <text class="mini-link">查看报告 ›</text>
       </view>
-      <view class="mini" @tap="goStore">
+      <view class="mini" @tap="goMyStore">
         <view class="mini-dot lime" />
         <text class="mini-title">我的门店</text>
-        <text class="mini-sub">{{ boundStore ? boundStore.name : '还没绑定门店' }}</text>
-        <text class="mini-link">{{ boundStore ? '查看券码 ›' : '领取并绑定 ›' }}</text>
+        <text class="mini-sub">{{ bindingStore ? bindingStore.name : '领取到店券绑定门店' }}</text>
+        <text class="mini-link">{{ bindingStore ? '查看券码 ›' : '领取并绑定 ›' }}</text>
       </view>
     </view>
 

@@ -118,8 +118,12 @@ export const OrderSourceEnum = z.enum([
   'POINTS_REDEEM',
   'COUPON_REDEEM',
   'STORE',
+  'STORE_COUPON',
 ]);
 export type OrderSource = z.infer<typeof OrderSourceEnum>;
+
+export const OrderFulfillTypeEnum = z.enum(['MAIL', 'STORE_VISIT']);
+export type OrderFulfillType = z.infer<typeof OrderFulfillTypeEnum>;
 
 export const ExternalOrderPlatformEnum = z.enum(['DOUYIN', 'TMALL']);
 export type ExternalOrderPlatform = z.infer<typeof ExternalOrderPlatformEnum>;
@@ -197,6 +201,12 @@ export const KnowledgeDocStatusEnum = z.enum([
   'FAILED',
 ]);
 export type KnowledgeDocStatus = z.infer<typeof KnowledgeDocStatusEnum>;
+
+export const CouponKindEnum = z.enum(['REDEEM', 'STORE_VISIT']);
+export type CouponKind = z.infer<typeof CouponKindEnum>;
+
+export const CouponStoreScopeTypeEnum = z.enum(['ALL', 'LIST']);
+export type CouponStoreScopeType = z.infer<typeof CouponStoreScopeTypeEnum>;
 
 export const LlmCallStatusEnum = z.enum(['SUCCESS', 'ERROR', 'TIMEOUT', 'ABORTED', 'DEGRADED']);
 export type LlmCallStatus = z.infer<typeof LlmCallStatusEnum>;
@@ -281,6 +291,12 @@ export type ChannelBindingSource = z.infer<typeof ChannelBindingSourceEnum>;
 
 export const ChannelBindingStatusEnum = z.enum(['ACTIVE', 'REPLACED', 'ENDED']);
 export type ChannelBindingStatus = z.infer<typeof ChannelBindingStatusEnum>;
+
+export const StoreSettlementSourceEnum = z.enum(['STORE_COUPON_FULFILL']);
+export type StoreSettlementSource = z.infer<typeof StoreSettlementSourceEnum>;
+
+export const StoreSettlementStatusEnum = z.enum(['PENDING']);
+export type StoreSettlementStatus = z.infer<typeof StoreSettlementStatusEnum>;
 
 export const MerchantOwnerTypeEnum = z.enum(['STORE', 'DEALER']);
 export type MerchantOwnerType = z.infer<typeof MerchantOwnerTypeEnum>;

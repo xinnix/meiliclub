@@ -8,7 +8,7 @@ import { toSkinMetricViews } from '@meiliclub/shared'
  * 测肤 · 第 3 步 报告（A-P2）。
  * 结论标签 + 一句话评估 + 六维雷达（canvas）+ 指标列表
  * + 规则式推荐（到店项目 / 居家搭配）。
- * 主 CTA「领取到店体验券」走演示门店旅程（pages/store/select，A-P3 前为 mock）。
+ * 主 CTA「领取到店体验券」进领券选店（pages/store/claim，A-P3 渠道绑定）。
  */
 import { computed, nextTick, ref } from 'vue'
 import { skinApi } from '@/api/skin'
@@ -145,8 +145,10 @@ function drawRadar() {
   })
 }
 
-function goStore() {
-  uni.navigateTo({ url: '/pages/store/select' })
+/** 到店项目 → 领到店体验券（带 SkinServiceItem id 进选店页；底部 CTA 无 item 直接进选店） */
+function goClaim(item?: { productId: string }) {
+  const query = item ? `?itemId=${encodeURIComponent(item.productId)}` : ''
+  uni.navigateTo({ url: `/pages/store/claim${query}` })
 }
 
 function goGoods(item: { productId: string }) {
@@ -217,7 +219,12 @@ function goArchive() {
           <view class="sec">
             <text class="sec-kicker">凭券到店</text>
           </view>
-          <view v-for="item in serviceItems" :key="item.productId" class="svc-card" @tap="goStore">
+          <view
+            v-for="item in serviceItems"
+            :key="item.productId"
+            class="svc-card"
+            @tap="goClaim(item)"
+          >
             <view class="svc-body">
               <text class="svc-name">{{ item.name }}</text>
               <text class="svc-reason">{{ item.reason }}</text>
@@ -252,7 +259,7 @@ function goArchive() {
 
         <!-- 底部固定 CTA（演示报告屏：一屏一个黑 pill 主按钮） -->
         <view class="btn-area">
-          <view class="pay-btn" @tap="goStore">
+          <view class="pay-btn" @tap="goClaim()">
             <text class="pay-btn-text">领取到店体验券</text>
           </view>
         </view>

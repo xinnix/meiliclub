@@ -12,8 +12,8 @@
 | s-verify 正品验真       | `pages/scan/verify.vue`                     | ✅ 核心闭环（匿名验真+领取+轮询+撤销扣回）                     | UI 已对齐（正品印章、lime 到账卡）；待真机联调                                    | M2 A-P1 ✅            |
 | s-claimed 积分到账      | verify 页 posted 态                         | ✅（并入验真页，无独立屏）                                     | 无                                                                                | —                     |
 | s-skin 测肤四步         | `pages/skin/`（index/photo/report/archive） | ✅ 已落地（问卷+拍照 VLM+报告+档案）；**台账 §9 标 ⬜ 已滞后** | UI 已对齐（stepper、chips）；报告雷达图演示未实现的部分为指标列表形态差异         | M3 A-P2（代码已先行） |
-| s-store 领券选门店      | **无**                                      | ❌                                                             | **功能缺失**：到店券（服务券/小样券）、门店列表、定位搜索                         | M3 A-P3 ⬜            |
-| s-bound 绑定门店        | profile 仅「我的门店」占位（最近扫码渠道）  | ❌                                                             | **功能缺失**：门店绑定、专属美容师、报告同步到店、券码到店出示                    | M3 A-P3 ⬜            |
+| s-store 领券选门店      | `pages/store/claim.vue`                     | ✅ 到店券（服务券/小样券）、门店列表、定位搜索                 | C2/C3 已落地真实渠道绑定；UI 已对齐演示                                           | M3 A-P3 ✅            |
+| s-bound 绑定门店        | `pages/store/bound.vue`                     | ✅ 门店绑定、专属美容师、报告同步、券码到店出示                | C2/C3 已落地；UI 已对齐演示（McQrCode 券码）                                      | M3 A-P3 ✅            |
 | s-wecom 企微欢迎语      | `AdvisorCell` 顾问分配已实现                | 🔶 部分                                                        | 缺「欢迎语引用测肤结论 + 新人券卡片」的企微场景（依赖 B-P2 顾客视图）             | M3/B-P2               |
 | s-order 满减券下单      | `order/confirm` 已接微信支付                | 🔶 部分                                                        | 缺优惠券行（满 399 减 80 的券开关）——**等 G4 券语义拍板**                         | M4 A-P4 ⬜            |
 | s-order-paid 支付成功   | `order/result.vue`                          | ✅ 有                                                          | 缺「这单已记到美容师名下」分账口径                                                | M5 A-P6 ⬜            |
@@ -49,5 +49,5 @@
 - 我的：会员卡补 LUOLIH-FEN 字标行；积分改 serif 大数字。
 - 验真：印章改居中玻璃球 hero（lime 虚线刻度环 + lilac 细环 + lime 核心紫勾）；到账卡改 lime 渐变 + conic 积分环。
 - 推荐有礼 / 订单确认：主 CTA 统一黑 pill；支付按钮文案「微信支付 ¥X」。
-- 选店/绑定（mock 数据）：s-store（券票 + 搜索 + 门店 radio + 黑 CTA）、s-bound（玻璃卡 + 美容师 + 已同步报告 pill + QR 券码 + 加微信 CTA）已按演示落地，位于 `pages/store/`。
+- 选店/绑定：C3 已落地真实门店线（`pages/store/claim` 领券选店、`pages/store/bound` 我的门店，渠道绑定实数据）；本分支早期的 mock 选店页已随合并 main 移除，报告页/我的页/下单页入口统一接真实 claim/bound。
 - 已知未做：s-order 满减券行默认关闭（`DEMO_COUPON.enabled=false`，G4 券语义未拍板）；s-skin-analyze 六维分数浮层 pill（真实分析前无结果数据，不伪造）；支付成功页「已记到美容师名下」（分账口径 M5 未立）。

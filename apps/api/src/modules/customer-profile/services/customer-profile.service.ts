@@ -63,6 +63,7 @@ const ORDER_SOURCE_LABEL: Record<string, string> = {
   ADMIN_MANUAL: '后台手工',
   POINTS_REDEEM: '积分兑换',
   COUPON_REDEEM: '兑换卡',
+  STORE_COUPON: '到店券',
 };
 
 const ROUTE_INTENT_LABEL: Record<string, string> = {
@@ -454,7 +455,11 @@ export class CustomerProfileService {
       const lines = orders.map((o) => {
         const name = o.product?.name ?? o.gift?.name ?? '未知商品';
         const at = formatRelativeTime(o.createdAt, now);
-        if (o.source === 'POINTS_REDEEM' || o.source === 'COUPON_REDEEM') {
+        if (
+          o.source === 'POINTS_REDEEM' ||
+          o.source === 'COUPON_REDEEM' ||
+          o.source === 'STORE_COUPON'
+        ) {
           const cost = o.pointsCost ? `${o.pointsCost} 积分` : '0 元';
           return `- ${at}：${cost}兑换「${name}」（${ORDER_SOURCE_LABEL[o.source]}）`;
         }
