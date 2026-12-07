@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Prisma } from '@meiliclub/database';
+import { OUTBOX_EVENT_TYPES, ItemcodeInboundEventSchema } from '@meiliclub/shared';
+import { ItemcodeEventInboxService } from './itemcode-event-inbox.service';
+
+function event(over: Record<string, unknown> = {}) {
+  return ItemcodeInboundEventSchema.parse({
+    eventId: 'evt_d3_001',
+    type: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
+    payload: { transferNo: 'TR001' },
+    ...over,
+  });
+}
+
+function setup() {
+  const rows: any[] = [];
+  const itemcodeEvent = {
+    findUnique: vi.fn(
+      async ({ where }: any) => rows.find((r) => r.eventId === where.eventId) ?? null,
+    ),
+    create: vi.fn(async ({ data }: any) => {
+      const row = { id: `row_${rows.length + 1}`, ...data };
+      rows.push(row);
+      return row;
+    }),
+    update: vi.fn(async ({ where, data }: any) => {
+      const row = rows.find((r) => r.id === where.id);
+      if (row) Object.assign(row, data);
+      return row;
+    }),
+  };
+  const rules: any = { process: vi.fn(async () => ({ action: 'CREATE', matched: true })) };
+  const prisma: any = { itemcodeEvent };
+  return { service: new ItemcodeEventInboxService(prisma, rules), itemcodeEvent, rules, rows };
+}
+
+describe('ItemcodeEventInboxService（收件箱幂等 / 死信不崩溃）', () => {
+  it('首次事件 → 落 RECEIVED → 跑规则 → PROCESSED', async () => {
+    const { service, rules, rows } = setup();
+    const out = await service.receive(event());
+    expect(out.status).toBe('processed');
+    expect(rules.process).toHaveBeenCalledTimes(1);
+    expect(rows[0]).toMatchObject({ eventId: 'evt_d3_001', status: 'PROCESSED' });
+    expect(rows[0].processedAt).toBeInstanceOf(Date);
+  });
+
+  it('重复事件（同一 eventId）→ duplicate，不重复跑规则（幂等边界）', async () => {
+    const { service, rules, itemcodeEvent } = setup();
+    await service.receive(event());
+    const out = await service.receive(event());
+    expect(out.status).toBe('duplicate');
+    expect(rules.process).toHaveBeenCalledTimes(1);
+    expect(itemcodeEvent.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('并发重复投递（create P2002）→ duplicate，不抛异常', async () => {
+    const { service, itemcodeEvent, rules } = setup();
+    itemcodeEvent.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: '7.2.0' }),
+    );
+    const out = await service.receive(event());
+    expect(out.status).toBe('duplicate');
+    expect(rules.process).not.toHaveBeenCalled();
+  });
+
+  it('未知事件类型 → DEAD_LETTER 终态 + 不跑规则（不崩溃）', async () => {
+    const { service, rules, rows } = setup();
+    const out = await service.receive(event({ type: 'not.registered.event' }));
+    expect(out.status).toBe('dead_letter');
+    expect(rules.process).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('DEAD_LETTER');
+    expect(rows[0].processError).toContain('未登记');
+  });
+
+  it('载荷不合法（缺 eventId）→ zod 在入口拒绝，不进收件箱', () => {
+    const parsed = ItemcodeInboundEventSchema.safeParse({ type: 'transfer.dispatched' });
+    expect(parsed.success).toBe(false);
+  });
+
+  it('occurredAt 非法 → DEAD_LETTER，不抛', async () => {
+    const { service, rules } = setup();
+    const out = await service.receive(event({ occurredAt: 'not-a-date' }));
+    expect(out.status).toBe('dead_letter');
+    expect(rules.process).not.toHaveBeenCalled();
+  });
+
+  it('规则处理抛错 → FAILED + 抛出（触发中台退避重发），不吞错', async () => {
+    const { service, rules, rows } = setup();
+    rules.process.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.receive(event())).rejects.toThrow('db down');
+    expect(rows[0].status).toBe('FAILED');
+    expect(rows[0].processError).toBe('db down');
+  });
+
+  it('itemcode.* 任务书别名 → 登记目录已登记 → 正常处理', async () => {
+    const { service, rules } = setup();
+    const out = await service.receive(event({ type: 'itemcode.transfer.dispatched' }));
+    expect(out.status).toBe('processed');
+    expect(rules.process).toHaveBeenCalledTimes(1);
+  });
+});

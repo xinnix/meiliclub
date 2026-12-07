@@ -146,6 +146,7 @@ model User {
   level                  MembershipLevel?      @relation("UserLevel", fields: [levelId], references: [id], onDelete: SetNull)
   skinReports            SkinReport[]          @relation("SkinReportUser")
   channelBindings        ChannelBinding[]
+  copilotTasks           CopilotTask[]         @relation("CopilotTaskUser")
 
   @@index([openid])
   @@index([currentCycleEndAt])
@@ -568,18 +569,33 @@ enum ArticleStatus {
 }
 
 // 销售任务类型（通用任务引擎：系统事件生成 + admin 手建，派单归属销售）
+// B-P1 D1：追加员工端任务类型（拆分方案 §4.3 货/顾客任务表）
 enum CopilotTaskType {
   REPURCHASE // 复购跟进（空瓶期唤醒）
   FOLLOW_UP // 通用跟进（admin 手建/销售待办）
   ESCALATION // AI 转人工交接（升级专员接力）
+  RECEPTION_PREP // 到店券领取 → 接待准备
+  AFTERSALE_VISIT // 到店券核销 → 售后回访
+  RECEIVE_PENDING // 流转单发出 → 待收货
+  RECEIVE_AUTO_SOON // 即将自动收货
+  RECEIPT_ABNORMAL // 收货异常 → 异常单待处理
+  RETURN_VISIT // 退货登记 → 退货回访
+  RETURN_ESCALATION // 质量问题 → 退回上级
+  STOCK_WARNING // 库存预警
+  STOCK_MIXED_CHECK // 窜货核查
+  STAFF_FOLLOW_UP // 员工端手建/通用跟进
 }
 
 // 销售任务触发源（sourceId 存触发对象 id；与 taskType 联合唯一防重）
+// B-P1 D1：ITEMCODE_EVENT/MALL_EVENT 为事件驱动幂等键，STAFF_MANUAL 为员工端手建
 enum CopilotTaskSourceType {
   ORDER // 订单履约触发
   ADMIN_MANUAL // admin 手动创建
   KF_ESCALATION // 微信客服 AI 升级转接触发
   AGENT_TRIGGER // Agent 定时触发器批量生成（sourceId = runId:contactId）
+  ITEMCODE_EVENT // 一物一码入站事件（sourceId = 事件 id）
+  MALL_EVENT // 商城本地事件（sourceId = events.id）
+  STAFF_MANUAL // 员工端 POST /tasks 手建
 }
 
 enum CopilotTaskStatus {
@@ -587,6 +603,72 @@ enum CopilotTaskStatus {
   DONE // 已完成（话术已发送或手动标记）
   DISMISSED // 销售忽略
   EXPIRED // 超时降级（触发后 30 天未处理自动过期，不再提醒）
+  CLOSED // 由一物一码事实（签收/撤销/处理完成）自动关闭
+}
+
+// 主体类型（任务可挂任意主体：顾客/流转单/收货异常/退货/预警/内容…）
+enum CopilotTaskSubjectType {
+  CONTACT
+  USER
+  TRANSFER
+  RECEIPT
+  RETURN
+  WARNING
+  CONTENT
+  ORDER
+  OTHER
+}
+
+// 结果登记（未接通/已联系/有意向/已复购）
+enum CopilotTaskOutcome {
+  NOT_REACHED
+  CONTACTED
+  INTERESTED
+  REPURCHASED
+}
+
+// 任务展示面：企微侧栏（存量）与员工端（新增）物理隔离，保证侧栏查询零破坏
+enum CopilotTaskSurface {
+  WECOM_SIDEBAR
+  STAFFAPP
+}
+
+// 员工端任务规则派给谁
+enum StaffTaskAssignTo {
+  STORE
+  EXPERT
+  DEALER
+  HQ
+}
+
+// 登记式规则动作：逻辑在代码，登记表只标 CREATE/CLOSE
+enum StaffTaskRuleAction {
+  CREATE
+  CLOSE
+}
+
+// 一物一码入站事件收件箱状态
+enum ItemcodeEventStatus {
+  RECEIVED
+  PROCESSED
+  DEAD_LETTER
+  FAILED
+}
+
+// agent 运行审计状态
+enum StaffAgentRunStatus {
+  SUCCESS
+  ERROR
+  DEGRADED
+}
+
+// agent 待确认动作状态（D1：只读工具执行落 EXECUTED，确认类动作留 PENDING 给 M2）
+enum StaffAgentActionStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  EXECUTED
 }
 
 // 朋友圈草稿状态（backlog Phase 3 #4：AI 生成辅助 + 人工下发，不自动发）
@@ -1730,29 +1812,55 @@ model Coupon {
 // 侧边栏「待跟进」置顶 + AI 跟进话术（发送走人工确认，P1 红线内）
 // ============================================
 model CopilotTask {
-  id         String                 @id @default(cuid())
-  contactId  String                 @map("contact_id")
-  assigneeId String?                @map("assignee_id") // 派单归属销售（创建时解析 Contact.owner，Employee.id）
-  handledBy  String?                @map("handled_by") // 实际处理人（完成时回填：企微 userid 或 admin:<id>，审计快照）
-  taskType   CopilotTaskType        @default(REPURCHASE) @map("task_type")
-  status     CopilotTaskStatus      @default(PENDING)
-  sourceType CopilotTaskSourceType? @map("source_type") // 触发源类型；与 sourceId/taskType 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
-  sourceId   String?                @map("source_id") // 触发对象 id（如订单 id）
+  id         String                  @id @default(cuid())
+  // B-P1 D1：放宽到任意主体。存量企微侧栏任务恒有 contactId + WECOM_SIDEBAR，
+  // 员工端任务可无企微联系人（userId / 外部引用 subjectRef），surface=STAFFAPP。
+  contactId  String?                 @map("contact_id")
+  userId     String?                 @map("user_id") // 小程序顾客（无企微联系人也能挂任务）
+  assigneeId String?                 @map("assignee_id") // 派单归属销售（创建时解析 Contact.owner，Employee.id）
+  handledBy  String?                 @map("handled_by") // 实际处理人（完成时回填：企微 userid 或 admin:<id>，审计快照）
+  surface    CopilotTaskSurface      @default(WECOM_SIDEBAR) // 展示面隔离：侧栏查询恒带 WECOM_SIDEBAR 过滤
+  taskType   CopilotTaskType         @default(REPURCHASE) @map("task_type")
+  status     CopilotTaskStatus       @default(PENDING)
+  sourceType CopilotTaskSourceType?  @map("source_type") // 触发源类型；与 sourceId/taskType 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
+  sourceId   String?                 @map("source_id") // 触发对象 id（订单 id / 一物一码事件 id / 商城事件 id）
   title      String? // 任务标题（FOLLOW_UP 必填；空则前端按类型 label 渲染）
-  payload    Json? // 任务上下文 + 话术缓存 {orderNo, productName, totalAmountFen, fulfilledAt, note?, suggestText?}
-  triggerAt  DateTime               @map("trigger_at") // 触发时间 = 履约时间 + 偏移天数
+  payload    Json? // 任务上下文 + 话术缓存 {orderNo, productName, ..., suggestText?}
+  // ─── 主体与外部引用（一物一码货的任务记源端单号）─────────────────────
+  subjectType          CopilotTaskSubjectType @default(CONTACT) @map("subject_type")
+  subjectRef           String?                @map("subject_ref") // 流转单号/退货单号/异常单号/预警键
+  // ─── 员工指派（staffAccountId + 美容师外部 id）────────────────────────
+  staffAccountId       String?                @map("staff_account_id")
+  beauticianExternalId Int?                   @map("beautician_external_id") // 一物一码 user_expert.id
+  // ─── 范围标记（经销商/经销商链/门店）─────────────────────────────────
+  dealerExternalId     Int?                   @map("dealer_external_id")
+  dealerPath           Json?                  @map("dealer_path") // number[]，DEALER/HQ 辖区判定
+  storeId              String?                @map("store_id")
+  // ─── 结果/跳转动作/优先级 ─────────────────────────────────────────────
+  outcome              CopilotTaskOutcome?
+  actionKey            String?                @map("action_key") // staffapp 白名单映射 URL（语义键，不存 URL）
+  actionParams         Json?                  @map("action_params")
+  priority             Int                    @default(0)
+  triggerAt  DateTime               @map("trigger_at") // 触发时间 = 业务发生时间 + 规则延迟分钟
   doneAt     DateTime?              @map("done_at")
   createdAt  DateTime               @default(now()) @map("created_at")
   updatedAt  DateTime               @updatedAt @map("updated_at")
   // 跟进任务是销售动作记录，不设软删（对齐 SendEvent 流水语义）
 
-  contact  Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  assignee Employee? @relation("CopilotTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  contact       Contact?      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  user          User?         @relation("CopilotTaskUser", fields: [userId], references: [id], onDelete: SetNull)
+  staffAccount  StaffAccount? @relation("CopilotTaskStaffAccount", fields: [staffAccountId], references: [id], onDelete: SetNull)
+  assignee      Employee?     @relation("CopilotTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
 
   @@unique([sourceType, sourceId, taskType])
   @@index([status, triggerAt])
   @@index([contactId])
   @@index([assigneeId, status])
+  @@index([surface, status, triggerAt])
+  @@index([staffAccountId, status])
+  @@index([dealerExternalId, status])
+  @@index([storeId, status])
+  @@index([subjectType, subjectRef])
   @@map("copilot_tasks")
 }
 
@@ -2790,6 +2898,9 @@ model StaffAccount {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
+  copilotTasks    CopilotTask[]     @relation("CopilotTaskStaffAccount")
+  staffAgentRuns  StaffAgentRun[]
+
   @@index([isActive])
   @@map("staff_accounts")
 }
@@ -2847,4 +2958,98 @@ model SkinServiceItem {
   couponTemplates CouponTemplate[]
 
   @@map("skin_service_items")
+}
+
+// ============================================
+// B-P1 D1 员工端后端（拆分方案 §4.1 / §4.4 / §4.5）
+// ============================================
+
+/// 任务规则登记表：一条 = 一个事件白名单键 + 启停/延迟/标题模板/派给谁。
+/// 逻辑写在代码（STAFF_TASK_RULE_DEFS），本表只做运营可配的登记项，
+/// 不是通用规则引擎（没有表达式/条件 DAG）。eventType 唯一 = 事件白名单。
+model StaffTaskRule {
+  id             String              @id @default(cuid())
+  eventType      String              @unique @map("event_type") // STAFF_TASK_EVENT_TYPES 白名单键
+  name           String
+  enabled        Boolean             @default(true)
+  delayMinutes   Int                 @default(0) @map("delay_minutes")
+  titleTemplate  String              @map("title_template") @db.Text // {{var}} 模板
+  assignTo       StaffTaskAssignTo   @default(STORE) @map("assign_to")
+  action         StaffTaskRuleAction @default(CREATE)
+  taskType       CopilotTaskType?    @map("task_type") // CREATE 用
+  subjectType    CopilotTaskSubjectType? @map("subject_type")
+  closeTaskTypes Json?               @map("close_task_types") // CLOSE 用：string[] 任务类型
+  closeMatchKey  String?             @map("close_match_key") // CLOSE 用：payload 里匹配 subjectRef 的键
+  actionKey      String?             @map("action_key")
+  priority       Int                 @default(0)
+  description    String?             @db.Text
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  @@map("staff_task_rules")
+}
+
+/// 一物一码入站事件收件箱（拆分方案 §4.4）：验签后先落库，eventId 唯一 = 幂等边界。
+/// 与旧的 ItemcodeInboxEvent（仅 claim.revoked）分开，避免语义混淆。
+/// 未知类型/非法载荷进 DEAD_LETTER，返回 4xx 让 mono 放进死信，不无限重试。
+model ItemcodeEvent {
+  id           String              @id @default(cuid())
+  eventId      String              @unique @map("event_id")
+  type         String
+  payload      Json
+  status       ItemcodeEventStatus @default(RECEIVED)
+  processError String?             @map("process_error") @db.Text
+  occurredAt   DateTime?           @map("occurred_at")
+  processedAt  DateTime?           @map("processed_at")
+  createdAt    DateTime            @default(now()) @map("created_at")
+
+  @@index([type, createdAt])
+  @@index([status, createdAt])
+  @@map("itemcode_events")
+}
+
+/// agent 运行审计（拆分方案 §4.5 三条底线之一）：StaffAgentService 每次运行落一条。
+/// 只记谁/场景/工具/耗时/用量/结果摘要，不落 prompt 全文（隐私红线）。
+model StaffAgentRun {
+  id             String              @id @default(cuid())
+  staffAccountId String?             @map("staff_account_id")
+  staffExtId     Int?                @map("staff_ext_id")
+  sceneKey       String              @map("scene_key")
+  status         StaffAgentRunStatus @default(SUCCESS)
+  toolNames      Json?               @map("tool_names") // string[] 本次调过的工具
+  inputTokens    Int?                @map("input_tokens")
+  outputTokens   Int?                @map("output_tokens")
+  latencyMs      Int?                @map("latency_ms")
+  resultSummary  String?             @map("result_summary") @db.Text
+  error          String?             @db.Text
+  refType        String?             @map("ref_type")
+  refId          String?             @map("ref_id")
+  createdAt      DateTime            @default(now()) @map("created_at")
+
+  staffAccount StaffAccount?      @relation(fields: [staffAccountId], references: [id], onDelete: SetNull)
+  actions      StaffAgentAction[]
+
+  @@index([staffAccountId, createdAt])
+  @@index([sceneKey, createdAt])
+  @@map("staff_agent_runs")
+}
+
+/// agent 待确认动作（拆分方案 §4.5）：确认后执行类工具先落待确认，员工点确认才执行。
+/// D1 只建表 + 审计写入口；confirm/cancel 端点在 M2，状态机预留。
+model StaffAgentAction {
+  id           String                  @id @default(cuid())
+  runId        String                  @map("run_id")
+  toolName     String                  @map("tool_name")
+  args         Json?
+  status       StaffAgentActionStatus  @default(PENDING)
+  result       String?                 @db.Text
+  error        String?                 @db.Text
+  confirmedAt  DateTime?               @map("confirmed_at")
+  createdAt    DateTime                @default(now()) @map("created_at")
+
+  run StaffAgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([status, createdAt])
+  @@map("staff_agent_actions")
 }

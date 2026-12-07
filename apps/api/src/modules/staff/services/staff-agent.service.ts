@@ -17,6 +17,7 @@ import { ToolRegistryService } from '../../agent-runtime/services/tool-registry.
 import { runToolLoop, ToolLoopMaxTurnsError } from '../../agent-runtime/services/agent-loop';
 import type { ToolExecContext } from '../../agent-runtime/tools/types';
 import { clampToolResult, safeCards } from '../tools/staff-mono.tools';
+import { StaffAgentAuditService } from './staff-agent-audit.service';
 import { STAFF_TOOL_REGISTRY, type StaffIdentity } from '../staff.tokens';
 
 /**
@@ -51,6 +52,8 @@ export interface StaffAgentRunResult {
   attachments: StaffCard[];
   actions: Array<{ key: StaffChatActionKey; label: string }>;
   toolTrace: string[];
+  /** 工具调用明细（运行审计 actions 行；args 不入审计，避免敏感信息） */
+  toolCalls: Array<{ name: string; result: Record<string, unknown> }>;
   usage: { inputTokens: number | null; outputTokens: number | null };
 }
 
@@ -72,6 +75,8 @@ export class StaffAgentService {
     private readonly llmClient: LlmClientService,
     /** @Optional：spec 直构时缺省，埋点静默跳过（与 BossAgentService 同款） */
     @Optional() private readonly trace?: LlmTraceService,
+    /** @Optional：spec 直构时缺省，审计静默跳过；app 内由 StaffModule 提供 */
+    @Optional() private readonly audit?: StaffAgentAuditService,
   ) {}
 
   /** 流式主入口：事件序 stage → tool_start/tool_end* → delta* → done(带 attachments/actions)；失败转 error 事件 */
@@ -121,8 +126,54 @@ export class StaffAgentService {
     }
   }
 
-  /** 共用执行段：场景解析 → 校验 → 循环 → 卡片/动作合成 */
+  /**
+   * 共用执行段：每次运行落一条审计（staff_agent_runs + 工具调用 actions）。
+   * 审计 best-effort：失败不改变返回值与异常行为（拆分方案 §4.5）。
+   */
   private async run(
+    history: StaffChatHistory,
+    staff: StaffIdentity,
+    signal: AbortSignal | undefined,
+    streaming: boolean,
+    onEvent?: Parameters<typeof runToolLoop>[0]['onEvent'],
+  ): Promise<StaffAgentRunResult> {
+    const startedAt = Date.now();
+    let status: 'SUCCESS' | 'ERROR' | 'DEGRADED' = 'SUCCESS';
+    let result: StaffAgentRunResult | undefined;
+    let error: string | undefined;
+    try {
+      result = await this.execute(history, staff, signal, streaming, onEvent);
+      return result;
+    } catch (err) {
+      status = err instanceof StaffNotEnabledError ? 'DEGRADED' : 'ERROR';
+      error = (err as Error).message;
+      throw err;
+    } finally {
+      void this.audit
+        ?.recordRun({
+          staff,
+          sceneKey: 'staff_chat',
+          status,
+          latencyMs: Date.now() - startedAt,
+          toolNames: result?.toolTrace ?? [],
+          inputTokens: result?.usage.inputTokens ?? null,
+          outputTokens: result?.usage.outputTokens ?? null,
+          resultSummary: result?.reply ?? null,
+          error: error ?? null,
+          refType: 'staffAccount',
+          refId: staff.accountId,
+          actions: (result?.toolCalls ?? []).map((call) => ({
+            toolName: call.name,
+            status: 'EXECUTED' as const,
+            result: JSON.stringify(call.result ?? {}).slice(0, 1000),
+          })),
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  /** 场景解析 → 校验 → 循环 → 卡片/动作合成 */
+  private async execute(
     history: StaffChatHistory,
     staff: StaffIdentity,
     signal: AbortSignal | undefined,
@@ -205,6 +256,7 @@ export class StaffAgentService {
       attachments: attachments.slice(0, 3),
       actions: [...actions.values()].slice(0, 2),
       toolTrace: result.toolTrace,
+      toolCalls: result.toolCalls,
       usage: result.usage,
     };
   }

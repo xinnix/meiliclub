@@ -177,6 +177,10 @@ export class SidebarTaskService {
   private async resolveVisibleTask(taskId: string, member: MemberCtx) {
     const task = await this.prisma.copilotTask.findUnique({ where: { id: taskId } });
     if (!task) throw new NotFoundException('任务不存在');
+    // D1：员工端 STAFFAPP 任务不进企微侧栏（陷阱 1 零破坏；按 id 直查也要挡住）
+    if (task.surface && task.surface !== 'WECOM_SIDEBAR') {
+      throw new NotFoundException('任务不存在');
+    }
     const employeeId = await this.resolveMemberEmployeeId(member);
     if (task.assigneeId && task.assigneeId !== employeeId) {
       throw new NotFoundException('任务不存在');

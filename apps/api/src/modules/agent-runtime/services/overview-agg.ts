@@ -28,8 +28,10 @@ export async function computeTodos(prisma: PrismaService) {
     prisma.conversationSession.count({
       where: { state: 'ESCALATED', lastActiveAt: { gte: since48h } },
     }),
-    prisma.copilotTask.count({ where: { status: 'PENDING', triggerAt: { lte: untilToday } } }),
-    prisma.copilotTask.count({ where: { status: 'EXPIRED' } }),
+    prisma.copilotTask.count({
+      where: { surface: 'WECOM_SIDEBAR', status: 'PENDING', triggerAt: { lte: untilToday } },
+    }),
+    prisma.copilotTask.count({ where: { surface: 'WECOM_SIDEBAR', status: 'EXPIRED' } }),
   ]);
   return { toShip, pendingPayment, escalatedRecent, tasksDueToday, tasksExpired };
 }
