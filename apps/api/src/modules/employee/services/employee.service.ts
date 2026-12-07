@@ -6,6 +6,19 @@ import { SettingsService } from '../../settings/settings.service';
 import { ContactWayService } from '../../wecom/services/contact-way.service';
 import { WecomApiService } from '../../wecom/services/wecom-api.service';
 
+export interface PhoneSyncResult {
+  /** 参与同步的在册员工数 */
+  total: number;
+  /** 手机号新写入/变更数 */
+  updated: number;
+  /** 手机号未变化数 */
+  unchanged: number;
+  /** 企微未返回手机号数（多为通讯录手机号读取权限未开） */
+  missingPhone: number;
+  /** 单个成员拉取失败（不中断整轮；报表可见，不静默堆积） */
+  failed: Array<{ employeeId: string; wecomUserid: string; reason: string }>;
+}
+
 /**
  * 企业员工（销售顾问）
  * 小程序列表：启用员工 + 活码二维码 lazy 生成（生成一次落库缓存）
@@ -120,6 +133,71 @@ export class EmployeeService extends BaseService<'employee'> {
 
     this.logger.log(`企微成员同步完成: 部门=${departmentId}, 新建=${created}, 更新=${updated}`);
     return { created, updated };
+  }
+
+  /**
+   * 从企微通讯录同步员工手机号（A-P3 美容师配对钥匙）。
+   * 逐个 user/get 读 mobile（需通讯录手机号读取权限）；单个失败只记入报表不中断整轮。
+   * 手机号缺失 = 权限未开或成员未填，交由 admin 手工指认（C4），不在此猜测。
+   */
+  async syncPhonesFromWecom(): Promise<PhoneSyncResult> {
+    const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings.get('WX_WORK_SECRET') ?? '';
+    if (!corpId || !secret) {
+      throw new BusinessException({
+        message: '未配置企微通讯录凭据，请先在「系统设置 → 平台参数 → 企业微信」填写',
+        errorCode: 'EMPLOYEE_SYNC_WECOM_UNCONFIGURED',
+      });
+    }
+
+    const accessToken = await this.wecomApiService.getAccessToken(corpId, secret);
+    const employees = await this.model.findMany({
+      where: { isActive: true },
+      select: { id: true, wecomUserid: true, phone: true },
+    });
+
+    const result: PhoneSyncResult = {
+      total: employees.length,
+      updated: 0,
+      unchanged: 0,
+      missingPhone: 0,
+      failed: [],
+    };
+
+    for (const employee of employees) {
+      try {
+        const detail = await this.wecomApiService.getMember(accessToken, employee.wecomUserid);
+        const mobile =
+          typeof detail?.mobile === 'string' && detail.mobile.trim() ? detail.mobile.trim() : null;
+        if (!mobile) {
+          result.missingPhone++;
+          this.logger.warn(
+            `手机号缺失（通讯录读取权限未开或成员未填）: employee=${employee.id} userid=${employee.wecomUserid}`,
+          );
+          continue;
+        }
+        if (mobile === employee.phone) {
+          result.unchanged++;
+          continue;
+        }
+        await this.model.update({ where: { id: employee.id }, data: { phone: mobile } });
+        result.updated++;
+      } catch (err: any) {
+        result.failed.push({
+          employeeId: employee.id,
+          wecomUserid: employee.wecomUserid,
+          reason: err?.message ?? String(err),
+        });
+        this.logger.warn(
+          `手机号同步失败: employee=${employee.id} userid=${employee.wecomUserid} ${err?.message}`,
+        );
+      }
+    }
+
+    this.logger.log(
+      `企微手机号同步完成: 共 ${result.total}, 更新 ${result.updated}, 无变化 ${result.unchanged}, 缺失 ${result.missingPhone}, 失败 ${result.failed.length}`,
+    );
+    return result;
   }
 
   /** 首次查询时生成活码并落库；失败返回 null（不阻塞列表），按退避间隔自动重试 */

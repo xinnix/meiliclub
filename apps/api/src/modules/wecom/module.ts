@@ -13,8 +13,10 @@ import { WelcomeBenefitService } from './services/welcome-benefit.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
+import { ChannelModule } from '../channel/module';
 
 @Module({
+  imports: [ChannelModule],
   controllers: [WecomController],
   providers: [
     WecomApiService,

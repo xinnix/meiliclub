@@ -102,6 +102,13 @@ export const employeeRouter = router({
       return getEmployeeService().syncFromWecom(ctx.user?.id);
     }),
 
+  /** 从企微通讯录同步员工手机号（美容师配对钥匙；失败/缺失在返回值报表里可见） */
+  syncPhonesFromWecom: permissionProcedure('employee', 'update')
+    .input(z.object({}).optional())
+    .mutation(async () => {
+      return getEmployeeService().syncPhonesFromWecom();
+    }),
+
   // ─── 专属顾问分配（advisor-assignment-plan Phase A admin 侧）──────
 
   /** 员工列表附加指标：在跟客户数 / 30 天顾问渠道新增好友（批量一次查，避免 N+1） */
