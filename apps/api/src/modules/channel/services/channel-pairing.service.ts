@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { BusinessException } from '../../../core/exceptions';
+
+export const CHANNEL_PAIRING_ERRORS = {
+  STAFF_NOT_FOUND: 'CHANNEL_PAIRING_STAFF_NOT_FOUND',
+  EMPLOYEE_NOT_FOUND: 'CHANNEL_PAIRING_EMPLOYEE_NOT_FOUND',
+} as const;
 
 export type UnpairedReason =
   | 'NO_PHONE'
@@ -27,6 +33,29 @@ export interface AutoPairResult {
   /** 本次新配对成功的美容师数 */
   paired: number;
   report: PairingReport;
+}
+
+/** 命中方式：自动=手机号唯一命中；手动=后台指认（无法从数据区分时按手机号是否一致推断） */
+export type PairingMatchType = 'AUTO_PHONE' | 'MANUAL';
+
+export interface PairedStaffItem {
+  id: string;
+  name: string;
+  phone: string | null;
+  storeId: string | null;
+  storeName: string | null;
+  employee: { id: string; name: string; wecomUserid: string; phone: string | null };
+  matchType: PairingMatchType;
+}
+
+export interface PairingList {
+  staffTotal: number;
+  pairedTotal: number;
+  unpairedTotal: number;
+  /** 已配对明细（含命中方式） */
+  paired: PairedStaffItem[];
+  /** 未配对明细（含原因与门店名） */
+  unpaired: Array<UnpairedStaffItem & { storeName: string | null }>;
 }
 
 /**
@@ -109,19 +138,12 @@ export class ChannelPairingService {
         pairedTotal++;
         continue;
       }
-      let reason: UnpairedReason = 'NO_PHONE';
-      if (item.phone) {
-        const matches = byPhone.get(item.phone) ?? [];
-        if (matches.length === 0) reason = 'NO_EMPLOYEE_MATCH';
-        else if (matches.length > 1) reason = 'AMBIGUOUS_PHONE';
-        else reason = 'MATCH_AVAILABLE';
-      }
       unpaired.push({
         id: item.id,
         name: item.name,
         phone: item.phone,
         storeId: item.storeId,
-        reason,
+        reason: this.unpairedReason(item.phone, byPhone),
       });
     }
 
@@ -131,5 +153,133 @@ export class ChannelPairingService {
       unpairedTotal: unpaired.length,
       unpaired,
     };
+  }
+
+  /** 管理端配对列表：已配对明细（含命中方式）+ 未配对明细（含原因） */
+  async getPairingList(): Promise<PairingList> {
+    const staff = await this.prisma.storeStaff.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        storeId: true,
+        employeeId: true,
+        store: { select: { name: true } },
+        employee: { select: { id: true, name: true, wecomUserid: true, phone: true } },
+      },
+      orderBy: [{ storeId: 'asc' }, { name: 'asc' }],
+    });
+
+    // 未配对原因需要手机号 → 员工映射（与报表口径一致）
+    const unpairedPhones = [
+      ...new Set(staff.filter((s) => !s.employeeId && s.phone).map((s) => s.phone as string)),
+    ];
+    const employees = unpairedPhones.length
+      ? await this.prisma.employee.findMany({
+          where: { phone: { in: unpairedPhones } },
+          select: { id: true, phone: true },
+        })
+      : [];
+    const byPhone = new Map<string, string[]>();
+    for (const employee of employees) {
+      if (!employee.phone) continue;
+      const ids = byPhone.get(employee.phone) ?? [];
+      ids.push(employee.id);
+      byPhone.set(employee.phone, ids);
+    }
+
+    const paired: PairedStaffItem[] = [];
+    const unpaired: Array<UnpairedStaffItem & { storeName: string | null }> = [];
+    for (const item of staff) {
+      if (item.employee) {
+        paired.push({
+          id: item.id,
+          name: item.name,
+          phone: item.phone,
+          storeId: item.storeId,
+          storeName: item.store?.name ?? null,
+          employee: item.employee,
+          // 配对表不记录指认方式：手机号一致推断为自动命中，否则视为人工指认
+          matchType:
+            item.phone && item.employee.phone && item.phone === item.employee.phone
+              ? 'AUTO_PHONE'
+              : 'MANUAL',
+        });
+        continue;
+      }
+      unpaired.push({
+        id: item.id,
+        name: item.name,
+        phone: item.phone,
+        storeId: item.storeId,
+        storeName: item.store?.name ?? null,
+        reason: this.unpairedReason(item.phone, byPhone),
+      });
+    }
+
+    return {
+      staffTotal: staff.length,
+      pairedTotal: paired.length,
+      unpairedTotal: unpaired.length,
+      paired,
+      unpaired,
+    };
+  }
+
+  /** 手工指认/改配：美容师 ↔ 企微成员 */
+  async assign(staffId: string, employeeId: string) {
+    const staff = await this.prisma.storeStaff.findUnique({
+      where: { id: staffId },
+      select: { id: true, isActive: true },
+    });
+    if (!staff || !staff.isActive) {
+      throw new BusinessException({
+        message: '美容师不存在或已停用',
+        errorCode: CHANNEL_PAIRING_ERRORS.STAFF_NOT_FOUND,
+      });
+    }
+    const employee = await this.prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { id: true, isActive: true },
+    });
+    if (!employee || !employee.isActive) {
+      throw new BusinessException({
+        message: '员工不存在或已停用',
+        errorCode: CHANNEL_PAIRING_ERRORS.EMPLOYEE_NOT_FOUND,
+      });
+    }
+    return this.prisma.storeStaff.update({
+      where: { id: staffId },
+      data: { employeeId },
+      select: { id: true, name: true, employeeId: true },
+    });
+  }
+
+  /** 手工维护员工手机号（配对钥匙；null = 清空） */
+  async setEmployeePhone(employeeId: string, phone: string | null) {
+    const employee = await this.prisma.employee.findUnique({
+      where: { id: employeeId },
+      select: { id: true },
+    });
+    if (!employee) {
+      throw new BusinessException({
+        message: '员工不存在',
+        errorCode: CHANNEL_PAIRING_ERRORS.EMPLOYEE_NOT_FOUND,
+      });
+    }
+    return this.prisma.employee.update({
+      where: { id: employeeId },
+      data: { phone: phone || null },
+      select: { id: true, name: true, wecomUserid: true, phone: true },
+    });
+  }
+
+  private unpairedReason(phone: string | null, byPhone: Map<string, string[]>): UnpairedReason {
+    if (!phone) return 'NO_PHONE';
+    const matches = byPhone.get(phone) ?? [];
+    if (matches.length === 0) return 'NO_EMPLOYEE_MATCH';
+    if (matches.length > 1) return 'AMBIGUOUS_PHONE';
+    return 'MATCH_AVAILABLE';
   }
 }

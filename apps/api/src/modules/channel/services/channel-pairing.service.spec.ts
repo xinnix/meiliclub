@@ -5,9 +5,15 @@ import { ChannelPairingService } from './channel-pairing.service';
 function createCtx() {
   const storeStaff = {
     findMany: vi.fn(async () => [] as any[]),
+    findUnique: vi.fn(async () => null as any),
     updateMany: vi.fn(async () => ({ count: 1 })),
+    update: vi.fn(async (args: any) => ({ id: args.where.id, ...args.data })),
   };
-  const employee = { findMany: vi.fn(async () => [] as any[]) };
+  const employee = {
+    findMany: vi.fn(async () => [] as any[]),
+    findUnique: vi.fn(async () => null as any),
+    update: vi.fn(async (args: any) => ({ id: args.where.id, ...args.data })),
+  };
   const prisma: any = { storeStaff, employee };
   return { service: new ChannelPairingService(prisma), storeStaff, employee };
 }
@@ -94,5 +100,107 @@ describe('ChannelPairingService 自动配对', () => {
     expect(result.report.unpaired[0].reason).toBe('NO_PHONE');
     // 没有候选手机号时不查员工表
     expect(ctx.employee.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChannelPairingService 管理端配对列表', () => {
+  let ctx: ReturnType<typeof createCtx>;
+  beforeEach(() => {
+    ctx = createCtx();
+  });
+
+  it('已配对按手机号是否一致推断命中方式，未配对带门店名与原因', async () => {
+    ctx.storeStaff.findMany.mockResolvedValue([
+      {
+        id: 'st1',
+        name: '甲',
+        phone: '13800000001',
+        storeId: 's1',
+        employeeId: 'e1',
+        store: { name: '门店一' },
+        employee: { id: 'e1', name: '员工甲', wecomUserid: 'wx1', phone: '13800000001' },
+      },
+      {
+        id: 'st2',
+        name: '乙',
+        phone: '13800000002',
+        storeId: 's1',
+        employeeId: 'e2',
+        store: { name: '门店一' },
+        employee: { id: 'e2', name: '员工乙', wecomUserid: 'wx2', phone: '13900000000' },
+      },
+      {
+        id: 'st3',
+        name: '丙',
+        phone: null,
+        storeId: 's1',
+        employeeId: null,
+        store: { name: '门店一' },
+        employee: null,
+      },
+    ]);
+
+    const result = await ctx.service.getPairingList();
+
+    expect(result.staffTotal).toBe(3);
+    expect(result.pairedTotal).toBe(2);
+    expect(result.unpairedTotal).toBe(1);
+    expect(result.paired[0].matchType).toBe('AUTO_PHONE');
+    expect(result.paired[1].matchType).toBe('MANUAL');
+    expect(result.unpaired[0]).toMatchObject({
+      id: 'st3',
+      storeName: '门店一',
+      reason: 'NO_PHONE',
+    });
+  });
+});
+
+describe('ChannelPairingService 手工指认 / 手机号维护', () => {
+  let ctx: ReturnType<typeof createCtx>;
+  beforeEach(() => {
+    ctx = createCtx();
+  });
+
+  it('指认成功：写 employeeId', async () => {
+    ctx.storeStaff.findUnique.mockResolvedValue({ id: 'st1', isActive: true });
+    ctx.employee.findUnique.mockResolvedValue({ id: 'e1', isActive: true });
+
+    await ctx.service.assign('st1', 'e1');
+
+    expect(ctx.storeStaff.update).toHaveBeenCalledWith({
+      where: { id: 'st1' },
+      data: { employeeId: 'e1' },
+      select: { id: true, name: true, employeeId: true },
+    });
+  });
+
+  it('美容师停用：拒绝指认', async () => {
+    ctx.storeStaff.findUnique.mockResolvedValue({ id: 'st1', isActive: false });
+
+    await expect(ctx.service.assign('st1', 'e1')).rejects.toMatchObject({
+      errorCode: 'CHANNEL_PAIRING_STAFF_NOT_FOUND',
+    });
+    expect(ctx.storeStaff.update).not.toHaveBeenCalled();
+  });
+
+  it('员工不存在：拒绝指认', async () => {
+    ctx.storeStaff.findUnique.mockResolvedValue({ id: 'st1', isActive: true });
+    ctx.employee.findUnique.mockResolvedValue(null);
+
+    await expect(ctx.service.assign('st1', 'e1')).rejects.toMatchObject({
+      errorCode: 'CHANNEL_PAIRING_EMPLOYEE_NOT_FOUND',
+    });
+  });
+
+  it('手机号维护：空串归一为 null', async () => {
+    ctx.employee.findUnique.mockResolvedValue({ id: 'e1' });
+
+    await ctx.service.setEmployeePhone('e1', '');
+
+    expect(ctx.employee.update).toHaveBeenCalledWith({
+      where: { id: 'e1' },
+      data: { phone: null },
+      select: { id: true, name: true, wecomUserid: true, phone: true },
+    });
   });
 });

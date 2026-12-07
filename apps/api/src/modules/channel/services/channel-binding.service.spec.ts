@@ -37,6 +37,7 @@ function bindingView(overrides: Record<string, any> = {}) {
 function createCtx() {
   const channelBinding = {
     findFirst: vi.fn(async () => null as any),
+    findMany: vi.fn(async (_args?: any) => [] as any[]),
     create: vi.fn(async (args: any) => ({ id: 'b-new', ...args.data })),
     updateMany: vi.fn(async () => ({ count: 1 })),
     update: vi.fn(async (args: any) => ({ id: args.where.id, ...args.data })),
@@ -248,6 +249,75 @@ describe('ChannelBindingService.rebind', () => {
     await expect(ctx.service.rebind('u1', 's2')).rejects.toMatchObject({
       errorCode: CHANNEL_ERRORS.BINDING_NOT_FOUND,
     });
+  });
+
+  it('admin 代客换绑：来源记 ADMIN（审计可区分）', async () => {
+    ctx.channelBinding.findFirst
+      .mockResolvedValueOnce(activeCurrent)
+      .mockResolvedValueOnce(bindingView({ id: 'b-new', storeId: 's2' }));
+    ctx.store.findUnique.mockResolvedValue({
+      id: 's2',
+      status: 'ACTIVE',
+      deletedAt: null,
+      dealer: { externalId: 7 },
+    });
+
+    await ctx.service.rebind('u1', 's2', 'ADMIN');
+
+    expect(ctx.channelBinding.create.mock.calls[0][0].data).toMatchObject({
+      source: 'ADMIN',
+    });
+    expect(ctx.events.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({ source: 'ADMIN' }),
+      }),
+    );
+  });
+});
+
+describe('ChannelBindingService.listForAdmin / historyForAdmin', () => {
+  let ctx: ReturnType<typeof createCtx>;
+  beforeEach(() => {
+    ctx = createCtx();
+  });
+
+  it('默认只查 ACTIVE；搜索顾客命中 username/nickname/phone', async () => {
+    ctx.channelBinding.findMany.mockResolvedValue([
+      { id: 'b1', status: 'ACTIVE', user: { id: 'u1' } },
+    ]);
+    ctx.channelBinding.count.mockResolvedValue(1);
+
+    const result = await ctx.service.listForAdmin({ search: '138', page: 2, pageSize: 20 });
+
+    const findArgs = ctx.channelBinding.findMany.mock.calls[0][0];
+    expect(findArgs.where.status).toBe('ACTIVE');
+    expect(findArgs.where.user.OR).toHaveLength(3);
+    expect(findArgs.skip).toBe(20);
+    expect(findArgs.take).toBe(20);
+    expect(result).toMatchObject({ total: 1, page: 2, pageSize: 20, totalPages: 1 });
+  });
+
+  it('历史链：replacedById 批量补查下一条', async () => {
+    ctx.channelBinding.findMany
+      .mockResolvedValueOnce([
+        { id: 'b2', status: 'ACTIVE', replacedById: null },
+        { id: 'b1', status: 'REPLACED', replacedById: 'b2' },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'b2',
+          status: 'ACTIVE',
+          storeId: 's2',
+          createdAt: new Date(),
+          store: { name: '二店' },
+        },
+      ]);
+
+    const items = await ctx.service.historyForAdmin('u1');
+
+    expect(ctx.channelBinding.findMany.mock.calls[1][0].where).toEqual({ id: { in: ['b2'] } });
+    expect(items[0].replacedBy).toBeNull();
+    expect(items[1].replacedBy).toMatchObject({ id: 'b2', status: 'ACTIVE' });
   });
 });
 
