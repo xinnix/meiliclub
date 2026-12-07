@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { Alert } from 'antd';
+import { Alert, Divider, Typography } from 'antd';
 import { TAB_DOMAINS } from '../constants';
 import { useSettings } from '../components/useSettings';
 import { SettingGroupCard } from '../components/SettingGroupCard';
@@ -17,7 +17,13 @@ interface GroupCardsProps {
   overrides?: Partial<Record<string, (group: GroupState) => ReactElement>>;
 }
 
-/** 按 Tab 渲染其配置域下的分组卡片。后端 settings.groups 已按配置域过滤，无权限的组天然不出现 */
+/** Tab 内分区：接入与凭据（system）在前，业务参数（business）在后；空区不渲染标题 */
+const SECTIONS = [
+  { kind: 'system', label: '接入与凭据', hint: '一次配好不再动：凭据、地址与默认选择' },
+  { kind: 'business', label: '业务参数', hint: '随业务口径调整：文案、开关与阈值，大多有内置默认' },
+] as const;
+
+/** 按 Tab 渲染其配置域下的分组卡片，按 kind 分两段。后端 settings.groups 已按配置域过滤，无权限的组天然不出现 */
 export const GroupCards = ({ tabKey, notices, overrides }: GroupCardsProps) => {
   const { groups } = useSettings();
   const domains = TAB_DOMAINS[tabKey] ?? [];
@@ -26,12 +32,26 @@ export const GroupCards = ({ tabKey, notices, overrides }: GroupCardsProps) => {
   return (
     <>
       {notices}
-      {tabGroups.map((group) => {
-        const override = overrides?.[group.key];
-        return override ? (
-          <GroupCardOverride key={group.key} render={override} group={group} />
-        ) : (
-          <SettingGroupCard key={group.key} group={group} />
+      {SECTIONS.map(({ kind, label, hint }) => {
+        const sectionGroups = tabGroups.filter((g) => g.kind === kind);
+        if (sectionGroups.length === 0) return null;
+        return (
+          <div key={kind}>
+            <Divider orientation="left" orientationMargin={0} style={{ marginTop: 8 }}>
+              <Typography.Text strong>{label}</Typography.Text>
+              <Typography.Text type="secondary" style={{ marginLeft: 12, fontWeight: 400 }}>
+                {hint}
+              </Typography.Text>
+            </Divider>
+            {sectionGroups.map((group) => {
+              const override = overrides?.[group.key];
+              return override ? (
+                <GroupCardOverride key={group.key} render={override} group={group} />
+              ) : (
+                <SettingGroupCard key={group.key} group={group} />
+              );
+            })}
+          </div>
         );
       })}
       {tabGroups.length === 0 && (
@@ -55,7 +75,7 @@ export const AiTabNotice = () => (
     type="info"
     showIcon
     style={{ marginBottom: 16 }}
-    message="这里配置的是全局兜底 LLM"
-    description="多接入 / 多模型请在「AI 与自动化 → LLM 接入」维护；AI 场景未关联具体接入时，才会回落使用本页的模型与 Key。"
+    message="模型接入统一在「LLM 接入」页维护"
+    description="API 地址 / 密钥 / 模型都在「系统设置 → LLM 接入」页配置；本页只做选择——「对话默认接入」供未单独选接入的对话场景使用，「向量接入」供知识库向量化使用。"
   />
 );

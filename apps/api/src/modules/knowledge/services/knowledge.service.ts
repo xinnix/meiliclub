@@ -150,8 +150,8 @@ export class KnowledgeService {
 
       // 查询向量化：未配置或失败 → null（纯关键词）
       let queryVector: number[] | null = null;
-      const model = this.embedding.getModel();
-      if (this.embedding.isConfigured() && model) {
+      const model = await this.embedding.getModel();
+      if (model) {
         try {
           queryVector = (await this.embedding.embed([q]))[0] ?? null;
         } catch (e: any) {
@@ -190,8 +190,7 @@ export class KnowledgeService {
 
   /** 单条生成向量落库；未配置 embedding 时静默跳过。调用方 catch，不阻塞 CRUD */
   async embedNode(id: string): Promise<void> {
-    if (!this.embedding.isConfigured()) return;
-    const model = this.embedding.getModel();
+    const model = await this.embedding.getModel();
     if (!model) return;
     const node = await this.prisma.knowledgeNode.findUnique({ where: { id } });
     if (!node) return;
@@ -211,10 +210,10 @@ export class KnowledgeService {
 
   /** 全量重算 ACTIVE 节点向量（provider/model 变更后调用）；返回统计 */
   async rebuildIndex(): Promise<{ total: number; embedded: number; failed: number }> {
-    if (!this.embedding.isConfigured()) {
+    const model = await this.embedding.getModel();
+    if (!model) {
       throw new Error('Embedding 未配置（平台参数 → 向量检索）');
     }
-    const model = this.embedding.getModel()!;
     const nodes = await this.prisma.knowledgeNode.findMany({
       where: { deletedAt: null, status: 'ACTIVE' },
       select: { id: true, title: true, content: true, metadata: true },
@@ -344,7 +343,7 @@ export class KnowledgeService {
 
     // 配置了向量检索时导入即建索引；未配置静默跳过（关键词检索仍可用）
     let embedding: IndustryPackImportResult['embedding'];
-    if (this.embedding.isConfigured()) {
+    if (await this.embedding.isConfigured()) {
       const r = await this.rebuildIndex();
       embedding = { embedded: r.embedded, failed: r.failed };
     }

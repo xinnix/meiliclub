@@ -224,3 +224,74 @@ describe('AgentResolverService.resolve', () => {
     }
   });
 });
+
+describe('AgentResolverService.resolveDefaultConnection', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('对话默认接入指向有效行 → 行连接 + llmConfigId（成本归因到行）', async () => {
+    const { service, prisma } = createService({
+      llmConfig: VALID_CFG,
+      settings: { LLM_DEFAULT_CONFIG_ID: 'cfg1' },
+    });
+    const conn = await service.resolveDefaultConnection();
+
+    expect(prisma.llmConfig.findUnique).toHaveBeenCalledWith({ where: { id: 'cfg1' } });
+    expect(conn).toEqual({
+      apiUrl: VALID_CFG.apiUrl,
+      apiKey: VALID_CFG.apiKey,
+      model: VALID_CFG.model,
+      llmConfigId: 'cfg1',
+    });
+  });
+
+  it('默认接入停用 → 回退历史全局键（deprecated），llmConfigId 为 null', async () => {
+    const { service } = createService({
+      llmConfig: { ...VALID_CFG, enabled: false },
+      settings: { LLM_DEFAULT_CONFIG_ID: 'cfg1', ...GLOBAL },
+    });
+    expect(await service.resolveDefaultConnection()).toEqual({
+      apiUrl: GLOBAL.LLM_API_URL,
+      apiKey: GLOBAL.LLM_API_KEY,
+      model: GLOBAL.LLM_MODEL,
+      llmConfigId: null,
+    });
+  });
+
+  it('默认接入指向不存在的行 → 静默回退历史全局键，不炸', async () => {
+    const { service } = createService({
+      llmConfigError: new Error('db down'),
+      settings: { LLM_DEFAULT_CONFIG_ID: 'gone', ...GLOBAL },
+    });
+    const conn = await service.resolveDefaultConnection();
+    expect(conn?.apiUrl).toBe(GLOBAL.LLM_API_URL);
+    expect(conn?.llmConfigId).toBeNull();
+  });
+
+  it('未选默认接入 → 历史全局键兜底（存量部署行为不变）', async () => {
+    const { service } = createService({ settings: GLOBAL });
+    const conn = await service.resolveDefaultConnection();
+    expect(conn).toEqual({
+      apiUrl: GLOBAL.LLM_API_URL,
+      apiKey: GLOBAL.LLM_API_KEY,
+      model: GLOBAL.LLM_MODEL,
+      llmConfigId: null,
+    });
+  });
+
+  it('全部未配置 → null（调用方自行降级）', async () => {
+    const { service } = createService({ settings: {} });
+    expect(await service.resolveDefaultConnection()).toBeNull();
+  });
+
+  it('resolve()：场景未关联接入时也预填默认接入（llmConfigId 归因到默认行）', async () => {
+    const { service } = createService({
+      llmConfig: VALID_CFG,
+      settings: { LLM_DEFAULT_CONFIG_ID: 'cfg1' },
+    });
+    const r = await service.resolve('kf_reception');
+    expect(r.enabled).toBe(false);
+    expect(r.apiUrl).toBe(VALID_CFG.apiUrl);
+    expect(r.llmConfigId).toBe('cfg1');
+    expect(r.source).toBe('global');
+  });
+});

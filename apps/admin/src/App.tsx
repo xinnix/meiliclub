@@ -18,6 +18,7 @@ import {
   OverviewSettingsPage,
   BaseSettingsPage,
   WechatSettingsPage,
+  KfSettingsPage,
   AiSettingsPage,
   BusinessSettingsPage,
   ItemcodeSettingsPage,
@@ -336,7 +337,7 @@ function AppContent() {
             <Route path="copilot-analytics" element={<Navigate to="/copilot" replace />} />
             <Route path="agent-tools" element={<Navigate to="/agent-profiles" replace />} />
             {/* 客服设置独立页已撤销（2026-11-19 kf 域回归平台参数·微信生态 Tab），兼容历史书签 */}
-            <Route path="kf/settings" element={<Navigate to="/settings/wechat" replace />} />
+            <Route path="kf/settings" element={<Navigate to="/settings/kf" replace />} />
             {/* 企微应用配置页已撤销（2026-11-19 凭据收进平台参数、白名单退役），兼容历史书签 */}
             <Route path="wecom" element={<Navigate to="/settings/wechat" replace />} />
 
@@ -354,6 +355,7 @@ function AppContent() {
               <Route path="overview" element={<OverviewSettingsPage />} />
               <Route path="base" element={<BaseSettingsPage />} />
               <Route path="wechat" element={<WechatSettingsPage />} />
+              <Route path="kf" element={<KfSettingsPage />} />
               <Route path="ai" element={<AiSettingsPage />} />
               <Route path="rules" element={<BusinessSettingsPage />} />
               {/* 一物一码中台独立 Tab（2026-11-30 拍板）：非微信生态的外部系统对接 */}

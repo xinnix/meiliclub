@@ -34,6 +34,11 @@ export interface SettingFieldDef {
   defaultValue?: string;
   /** 枚举取值：配置后前端渲染为下拉选项而非输入框 */
   options?: { label: string; value: string }[];
+  /**
+   * 动态下拉：后端组装读取视图时按来源填充 options（前端渲染机制与静态 options 相同）。
+   * 当前仅 'llmConfig' = LLM 接入记录（label = name（model），停用项带「已停用」后缀）。
+   */
+  optionsFrom?: 'llmConfig';
   help?: string;
   placeholder?: string;
 }
@@ -523,17 +528,10 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     key: 'kf_strategy',
     domain: 'kf',
     kind: 'business',
-    label: '微信客服接待策略',
-    description: '接待流程文案、开关与阈值，随业务口径调整；未配置时走内置默认',
+    label: '接待策略与流转',
+    description:
+      '接待流程开关与阈值（防抖、会话轮转、意图路由、转人工、回收），随业务口径调整；话术文案见「欢迎语与话术」组',
     fields: [
-      {
-        key: 'WX_WORK_KF_WELCOME',
-        label: '智能客服欢迎语',
-        type: 'textarea',
-        isSecret: false,
-        help: '小程序「在线咨询」引导页顶部欢迎语；留空用小程序内置默认文案',
-        optional: true,
-      },
       {
         key: 'KF_DEBOUNCE_MS',
         label: '自动回复防抖（毫秒）',
@@ -553,24 +551,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
       },
       {
-        key: 'MALL_ASSISTANT_ENABLED',
-        label: '商城 AI 助手开关',
-        type: 'boolean',
-        defaultValue: 'true',
-        isSecret: false,
-        optional: true,
-        help: 'false = 下线小程序商城 AI 助手（/api/assistant/* 全部 404）；留空或其他值默认开启。助手仅响应本端用户主动提问（被动接待），不主动触达、不自动建单',
-      },
-      {
-        key: 'ASSISTANT_SESSION_TTL_MINUTES',
-        label: '商城助手会话过期时长（分钟）',
-        type: 'number',
-        defaultValue: '720',
-        isSecret: false,
-        optional: true,
-        help: '商城助手会话超过该时长未活跃后，下次提问重置为新一轮（状态/轮次归零），默认 720（12 小时）',
-      },
-      {
         key: 'KF_ESCALATE_TURN_THRESHOLD',
         label: '专属顾问兜底轮次',
         type: 'number',
@@ -578,49 +558,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         help: '单次会话内客户消息达到该轮数时兜底推送专属顾问名片（引导以 AI 意图判断为主，此为防漏判兜底），默认 20',
         optional: true,
-      },
-      {
-        key: 'AGENT_TRIGGER_ENABLED',
-        label: 'Agent 定时任务开关',
-        type: 'boolean',
-        defaultValue: 'false',
-        isSecret: false,
-        optional: true,
-        help: 'true = dispatcher 每小时整点按「定时触发器」配置执行。GENERATE_TASK/PROFILE_REFRESH 只产出内部数据不发消息；SUMMARY_REPORT 算完会经「经营洞察机器人」把日报推到 AIBOT_DAILY_REPORT_CHATID（未配置则不推）。非 true 时跳过全部触发',
-      },
-      {
-        key: 'MARKETING_ENGINE_ENABLED',
-        label: '营销策略引擎开关',
-        type: 'boolean',
-        defaultValue: 'false',
-        isSecret: false,
-        optional: true,
-        help: 'true = 统一事件流（埋点）命中营销策略时触发执行。送积分全自动静默入账；兑换卡只产 AI 建议、由销售在侧边栏确认发放（无授权不触达红线不变）。非 true 时引擎零行为',
-      },
-      {
-        key: 'KF_COMPLIANCE_ENABLED',
-        label: '合规红线开关',
-        type: 'boolean',
-        defaultValue: 'true',
-        isSecret: false,
-        optional: true,
-        help: 'AI 回复发送前的禁用词检查总开关（默认开启）。命中违规词 → 不发送该回复，改发兜底话术并转人工。这是输出红线机制，建议保持开启',
-      },
-      {
-        key: 'KF_COMPLIANCE_BLOCKED_WORDS',
-        label: '合规禁用词表',
-        type: 'textarea',
-        isSecret: false,
-        optional: true,
-        help: '一行一词。命中即拦截（子串匹配，大小写不敏感）。内置默认覆盖广告法禁用词/医疗功效声明/绝对化用语三类；此处配置与内置默认合并生效。内置白名单会先剥除时序义复合词（如「第一次」）再匹配，避免误拦；排名义宣称（如「行业第一」）仍会拦截',
-      },
-      {
-        key: 'KF_COMPLIANCE_FALLBACK_REPLY',
-        label: '合规拦截兜底话术',
-        type: 'textarea',
-        isSecret: false,
-        optional: true,
-        help: '回复命中禁用词被拦截时，向顾客发送的替代话术（随后转人工）。留空用内置默认',
       },
       {
         key: 'KF_INTENT_ROUTING_ENABLED',
@@ -638,30 +575,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         defaultValue: 'false',
         isSecret: false,
         help: 'true = 知识库检索前用 LLM 把客户最新消息改写成独立检索 query（消解指代、去寒暄，多轮对话检索增益）；失败自动降级原文。仅 CONSULT/SALES 生成路径生效，每次会额外增加一次 LLM 调用',
-        optional: true,
-      },
-      {
-        key: 'KF_OFF_TOPIC_REPLY',
-        label: '无关话题固定回复',
-        type: 'textarea',
-        isSecret: false,
-        help: '意图识别为「与业务无关」时回复的固定话术；留空用内置默认文案',
-        optional: true,
-      },
-      {
-        key: 'KF_ESCALATE_REPLY',
-        label: '转人工固定话术',
-        type: 'textarea',
-        isSecret: false,
-        help: '意图识别为「售后/未知」转人工时回复的固定话术；留空用内置默认文案',
-        optional: true,
-      },
-      {
-        key: 'KF_ADVISOR_NOTIFY_REPLY',
-        label: '顾问知会话术',
-        type: 'textarea',
-        isSecret: false,
-        help: '升级目标为客户的归属顾问时（不转接待、AI 继续服务，仅派单通知顾问跟进）回复的话术；支持占位符 {name}（顾问姓名）；留空用内置默认文案',
         optional: true,
       },
       {
@@ -683,22 +596,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
       },
       {
-        key: 'KF_POOL_RETAIN_REPLY',
-        label: '排队挽留话术',
-        type: 'textarea',
-        isSecret: false,
-        help: '排队前挽留场景回复的固定话术；留空用内置默认文案',
-        optional: true,
-      },
-      {
-        key: 'KF_PRODUCT_CARD_GUIDE',
-        label: '产品卡引导语',
-        type: 'textarea',
-        isSecret: false,
-        help: '意图识别为「购买意向」时随产品卡片发送的引导话术；留空用内置默认文案',
-        optional: true,
-      },
-      {
         key: 'KF_ESCALATION_NOTIFY_ENABLED',
         label: '升级转接通知开关',
         type: 'boolean',
@@ -713,6 +610,58 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'textarea',
         isSecret: false,
         help: '升级通知卡片描述模板（点击卡片展开的正文；卡片标题由系统生成，含转接分类）。支持占位符 {{nickname}}（客户昵称）/ {{reason}}（升级原因）/ {{summary}}（诉求摘要）/ {{category}}（转接分类）；留空用内置默认文案。未配置「侧边栏 H5 地址」时降级为纯文本通知',
+        optional: true,
+      },
+      {
+        key: 'KF_TOOLS_ENABLED',
+        label: '顾客自助查询工具开关',
+        type: 'boolean',
+        defaultValue: 'true',
+        isSecret: false,
+        help: 'AI 接待开启顾客数据查询工具（查自己的订单/物流/积分/消费，仅限本人）。填 false 关闭工具循环，回退单次生成；留空或其他值默认开启',
+        optional: true,
+      },
+      {
+        key: 'KF_HUMAN_IDLE_RECLAIM_MINUTES',
+        label: '人工无响应回收（分钟）',
+        type: 'number',
+        defaultValue: '10',
+        isSecret: false,
+        help: '转人工后顾问超过该分钟数未回复，顾客再发消息时自动切回 AI 接待并发提示语（默认 10；填 0 关闭回收）。人工接待中的会话需顾问主动结束或超时回收，顾客关闭聊天窗口不会结束会话',
+        optional: true,
+      },
+      {
+        key: 'LLM_MAX_HISTORY_MESSAGES',
+        label: '历史消息条数',
+        type: 'number',
+        defaultValue: '20',
+        isSecret: false,
+        help: '客服接待注入上下文的最大历史条数，默认 20',
+        optional: true,
+      },
+      {
+        key: 'LLM_SYSTEM_PROMPT_OVERRIDE',
+        label: '系统提示词覆盖',
+        type: 'textarea',
+        isSecret: false,
+        help: '可选。整段替换客服接待提示词；建议改用「AI 配置」页的 KF 接待人设（叠加式，不会破坏回复协议）——本项仅在 AI 配置未设人设时生效',
+        optional: true,
+      },
+    ],
+  },
+  {
+    key: 'kf_reply',
+    domain: 'kf',
+    kind: 'business',
+    label: '欢迎语与话术',
+    description: '各触点欢迎语与场景固定回复文案；留空用内置默认文案',
+    fields: [
+      {
+        key: 'WX_WORK_KF_WELCOME',
+        label: '智能客服欢迎语',
+        type: 'textarea',
+        isSecret: false,
+        help: '小程序「在线咨询」引导页顶部欢迎语；留空用小程序内置默认文案',
         optional: true,
       },
       {
@@ -745,21 +694,43 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
       },
       {
-        key: 'KF_TOOLS_ENABLED',
-        label: '顾客自助查询工具开关',
-        type: 'boolean',
-        defaultValue: 'true',
+        key: 'KF_PRODUCT_CARD_GUIDE',
+        label: '产品卡引导语',
+        type: 'textarea',
         isSecret: false,
-        help: 'AI 接待开启顾客数据查询工具（查自己的订单/物流/积分/消费，仅限本人）。填 false 关闭工具循环，回退单次生成；留空或其他值默认开启',
+        help: '意图识别为「购买意向」时随产品卡片发送的引导话术；留空用内置默认文案',
         optional: true,
       },
       {
-        key: 'KF_HUMAN_IDLE_RECLAIM_MINUTES',
-        label: '人工无响应回收（分钟）',
-        type: 'number',
-        defaultValue: '10',
+        key: 'KF_OFF_TOPIC_REPLY',
+        label: '无关话题固定回复',
+        type: 'textarea',
         isSecret: false,
-        help: '转人工后顾问超过该分钟数未回复，顾客再发消息时自动切回 AI 接待并发提示语（默认 10；填 0 关闭回收）。人工接待中的会话需顾问主动结束或超时回收，顾客关闭聊天窗口不会结束会话',
+        help: '意图识别为「与业务无关」时回复的固定话术；留空用内置默认文案',
+        optional: true,
+      },
+      {
+        key: 'KF_ESCALATE_REPLY',
+        label: '转人工固定话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '意图识别为「售后/未知」转人工时回复的固定话术；留空用内置默认文案',
+        optional: true,
+      },
+      {
+        key: 'KF_ADVISOR_NOTIFY_REPLY',
+        label: '顾问知会话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '升级目标为客户的归属顾问时（不转接待、AI 继续服务，仅派单通知顾问跟进）回复的话术；支持占位符 {name}（顾问姓名）；留空用内置默认文案',
+        optional: true,
+      },
+      {
+        key: 'KF_POOL_RETAIN_REPLY',
+        label: '排队挽留话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '排队前挽留场景回复的固定话术；留空用内置默认文案',
         optional: true,
       },
       {
@@ -778,6 +749,57 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '转人工时调「升级服务」为客户指定专属专员，随附的推荐语（如「你好，我是你的专属服务专员」）；留空则不传推荐语。注意：该专员须先在企微「微信客服 → 升级服务」中配置，否则接口返回 95021',
         optional: true,
       },
+      {
+        key: 'WX_WORK_KF_AUTO_REPLY',
+        label: 'AI 失败兜底话术',
+        type: 'textarea',
+        isSecret: false,
+        help: '模型调用失败时回复客户的话术；留空用内置默认文案',
+        optional: true,
+      },
+    ],
+  },
+  {
+    key: 'kf_compliance',
+    domain: 'kf',
+    kind: 'business',
+    label: '合规红线',
+    description: 'AI 回复发送前的禁用词检查（输出红线机制，建议保持开启）',
+    fields: [
+      {
+        key: 'KF_COMPLIANCE_ENABLED',
+        label: '合规红线开关',
+        type: 'boolean',
+        defaultValue: 'true',
+        isSecret: false,
+        optional: true,
+        help: 'AI 回复发送前的禁用词检查总开关（默认开启）。命中违规词 → 不发送该回复，改发兜底话术并转人工。这是输出红线机制，建议保持开启',
+      },
+      {
+        key: 'KF_COMPLIANCE_BLOCKED_WORDS',
+        label: '合规禁用词表',
+        type: 'textarea',
+        isSecret: false,
+        optional: true,
+        help: '一行一词。命中即拦截（子串匹配，大小写不敏感）。内置默认覆盖广告法禁用词/医疗功效声明/绝对化用语三类；此处配置与内置默认合并生效。内置白名单会先剥除时序义复合词（如「第一次」）再匹配，避免误拦；排名义宣称（如「行业第一」）仍会拦截',
+      },
+      {
+        key: 'KF_COMPLIANCE_FALLBACK_REPLY',
+        label: '合规拦截兜底话术',
+        type: 'textarea',
+        isSecret: false,
+        optional: true,
+        help: '回复命中禁用词被拦截时，向顾客发送的替代话术（随后转人工）。留空用内置默认',
+      },
+    ],
+  },
+  {
+    key: 'kf_media',
+    domain: 'kf',
+    kind: 'business',
+    label: '媒体回执',
+    description: '顾客发图片/语音/视频/文件时的自动回执确认，消灭媒体消息静默',
+    fields: [
       {
         key: 'KF_MEDIA_REPLY_ENABLED',
         label: '多媒体回执开关',
@@ -867,66 +889,19 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     key: 'llm',
     domain: 'ai',
     kind: 'system',
-    label: 'AI 能力（LLM）',
-    description: '客服自动接待与侧边栏 Copilot 的模型配置；场景人设/欢迎语请在「AI 配置」页维护',
-    guideLabel: 'DeepSeek 开放平台',
-    guideUrl: 'https://platform.deepseek.com',
+    label: 'AI 模型接入',
+    description:
+      '选择各 AI 场景使用的模型接入；API 地址/密钥/模型在「系统设置 → LLM 接入」页统一维护，此处只做选择',
     fields: [
       {
-        key: 'LLM_API_URL',
-        label: 'API 地址',
+        key: 'LLM_DEFAULT_CONFIG_ID',
+        label: '对话默认接入',
         type: 'text',
         isSecret: false,
-        help: 'OpenAI 兼容接口，如 https://api.deepseek.com/v1',
-        placeholder: 'https://api.deepseek.com/v1',
-      },
-      { key: 'LLM_API_KEY', label: 'API Key', type: 'secret', isSecret: true },
-      {
-        key: 'LLM_MODEL',
-        label: '模型名',
-        type: 'text',
-        isSecret: false,
-        placeholder: 'deepseek-chat',
-      },
-      {
-        key: 'LLM_MAX_HISTORY_MESSAGES',
-        label: '历史消息条数',
-        type: 'number',
-        defaultValue: '20',
-        isSecret: false,
-        help: '注入上下文的最大历史条数，默认 20',
         optional: true,
-      },
-      {
-        key: 'LLM_SYSTEM_PROMPT_OVERRIDE',
-        label: '系统提示词覆盖',
-        type: 'textarea',
-        isSecret: false,
-        help: '可选。整段替换客服接待提示词；建议改用「AI 配置」页的 KF 接待人设（叠加式，不会破坏回复协议）——本项仅在 AI 配置未设人设时生效',
-        optional: true,
-      },
-      {
-        key: 'LLM_INPUT_PRICE_PER_1M',
-        label: '默认输入单价（元/百万 tokens）',
-        type: 'number',
-        isSecret: false,
-        help: '成本归因兜底价：LLM 接入未填单价时使用；留空 = 不计成本。接入级单价在「AI 接入」页按条配置',
-        optional: true,
-      },
-      {
-        key: 'LLM_OUTPUT_PRICE_PER_1M',
-        label: '默认输出单价（元/百万 tokens）',
-        type: 'number',
-        isSecret: false,
-        help: '同上，输出 token 兜底单价',
-        optional: true,
-      },
-      {
-        key: 'WX_WORK_KF_AUTO_REPLY',
-        label: 'AI 失败兜底话术',
-        type: 'textarea',
-        isSecret: false,
-        help: '模型调用失败时回复客户的话术',
+        optionsFrom: 'llmConfig',
+        help: '未在「Agent 配置」页单独选接入的对话场景（客服接待、侧边栏 Copilot、画像、内容生成等）使用此处选定的接入；留空回退历史全局配置（LLM_API_URL / LLM_API_KEY / LLM_MODEL）',
+        placeholder: '请选择 LLM 接入',
       },
     ],
   },
@@ -936,23 +911,17 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'system',
     label: '向量检索（Embedding）',
     description:
-      '知识库语义检索的向量化服务（OpenAI 兼容 /embeddings 接口）；全部留空 = 纯关键词检索',
+      '知识库语义检索的向量化（OpenAI 兼容 /embeddings 接口）：选定一个 LLM 接入即启用向量轨，未选 = 纯关键词检索',
     fields: [
       {
-        key: 'EMBEDDING_API_URL',
-        label: 'API 地址',
+        key: 'EMBEDDING_LLM_CONFIG_ID',
+        label: '向量接入',
         type: 'text',
         isSecret: false,
         optional: true,
-        help: 'OpenAI 兼容接口，如 https://dashscope.aliyuncs.com/compatible-mode/v1',
-        placeholder: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-      },
-      {
-        key: 'EMBEDDING_API_KEY',
-        label: 'API Key',
-        type: 'secret',
-        isSecret: true,
-        optional: true,
+        optionsFrom: 'llmConfig',
+        help: '选定后向量化的 API 地址/密钥取自该接入（须是支持 /embeddings 的接入）；留空回退历史 EMBEDDING_API_URL / EMBEDDING_API_KEY 配置，全部留空 = 纯关键词检索',
+        placeholder: '请选择 LLM 接入',
       },
       {
         key: 'EMBEDDING_MODEL',
@@ -961,6 +930,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         optional: true,
         placeholder: 'text-embedding-v3',
+        help: '留空使用所选接入的默认模型；更换模型后需在知识库页「重建向量索引」',
       },
       {
         key: 'EMBEDDING_DIM',
@@ -973,9 +943,36 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     ],
   },
   {
+    key: 'mall_assistant',
+    domain: 'ai',
+    kind: 'business',
+    label: '商城导购助手',
+    description: '小程序商城 AI 导购（被动接待，仅响应本端用户主动提问）：开关与会话轮转',
+    fields: [
+      {
+        key: 'MALL_ASSISTANT_ENABLED',
+        label: '商城 AI 助手开关',
+        type: 'boolean',
+        defaultValue: 'true',
+        isSecret: false,
+        optional: true,
+        help: 'false = 下线小程序商城 AI 助手（/api/assistant/* 全部 404）；留空或其他值默认开启。助手仅响应本端用户主动提问（被动接待），不主动触达、不自动建单',
+      },
+      {
+        key: 'ASSISTANT_SESSION_TTL_MINUTES',
+        label: '商城助手会话过期时长（分钟）',
+        type: 'number',
+        defaultValue: '720',
+        isSecret: false,
+        optional: true,
+        help: '商城助手会话超过该时长未活跃后，下次提问重置为新一轮（状态/轮次归零），默认 720（12 小时）',
+      },
+    ],
+  },
+  {
     key: 'knowledge_import',
     domain: 'ai',
-    kind: 'system',
+    kind: 'business',
     label: '知识文档导入',
     description: '商家上传 PDF/Word/Excel/MD 文档，LLM 提炼自动形成知识条目（F5.1）',
     fields: [
@@ -1076,6 +1073,33 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '可选，默认按 Region 拼接',
         placeholder: 'https://oss-cn-hangzhou.aliyuncs.com',
         optional: true,
+      },
+    ],
+  },
+  {
+    key: 'automation',
+    domain: 'rules',
+    kind: 'business',
+    label: '自动化开关',
+    description: '平台级自动化总开关：Agent 定时任务与营销策略引擎；关闭时对应链路零行为',
+    fields: [
+      {
+        key: 'AGENT_TRIGGER_ENABLED',
+        label: 'Agent 定时任务开关',
+        type: 'boolean',
+        defaultValue: 'false',
+        isSecret: false,
+        optional: true,
+        help: 'true = dispatcher 每小时整点按「定时触发器」配置执行。GENERATE_TASK/PROFILE_REFRESH 只产出内部数据不发消息；SUMMARY_REPORT 算完会经「经营洞察机器人」把日报推到 AIBOT_DAILY_REPORT_CHATID（未配置则不推）。非 true 时跳过全部触发',
+      },
+      {
+        key: 'MARKETING_ENGINE_ENABLED',
+        label: '营销策略引擎开关',
+        type: 'boolean',
+        defaultValue: 'false',
+        isSecret: false,
+        optional: true,
+        help: 'true = 统一事件流（埋点）命中营销策略时触发执行。送积分全自动静默入账；兑换卡只产 AI 建议、由销售在侧边栏确认发放（无授权不触达红线不变）。非 true 时引擎零行为',
       },
     ],
   },
@@ -1359,7 +1383,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   {
     key: 'aibot',
     domain: 'ai',
-    kind: 'business',
+    kind: 'system',
     label: '经营洞察机器人（企微智能机器人）',
     description:
       '在企微里直接向「经营洞察」机器人提问查经营数据（单聊 / 群聊 @）。走智能机器人 API 模式 + WebSocket 长连接，不受自建应用 2048 字节与不支持表格的限制',
@@ -1491,10 +1515,12 @@ export const GetSettingGroupInputSchema = z.object({
   group: z.string().min(1),
 });
 
-/** isSecret 字段传空串或 null 表示「留空不修改」 */
+/** isSecret 字段传空串或 null 表示「留空不修改」；clearKeys 中的 key 会被删除（恢复软回退继承） */
 export const SaveSettingGroupSchema = z.object({
   group: z.string().min(1),
   values: z.record(z.string(), z.string().nullable()),
+  /** 本次要清除的配置 key（值删除后按 SETTING_KEY_FALLBACKS 回退继承）；必须是目录内已登记 key */
+  clearKeys: z.array(z.string().min(1)).optional(),
 });
 
 export type SaveSettingGroupInput = z.infer<typeof SaveSettingGroupSchema>;
@@ -1519,4 +1545,22 @@ export interface SettingFieldView {
   options?: { label: string; value: string }[];
   help?: string;
   placeholder?: string;
+  /**
+   * 自身是否已配置（db/env；不含软回退继承与派生）。
+   * isSet = 自身或继承已生效（功能可用性口径）；selfSet + inherit 供 UI 区分「继承中」与「独立配置」。
+   */
+  selfSet?: boolean;
+  /** 软回退继承信息（key 在 SETTING_KEY_FALLBACKS 时返回） */
+  inherit?: {
+    /** 回退目标 key（如 WX_WORK_SECRET） */
+    fromKey: string;
+    /** 回退目标字段的展示名（如「主应用 Secret」） */
+    fromLabel: string;
+    /** 继承是否正在生效（自身未配置且回退目标已配置）；此时 value/maskedValue 展示的是继承目标的生效值 */
+    active: boolean;
+    /** 继承生效时目标值的掩码 */
+    maskedValue?: string;
+  };
+  /** 场景绑定统计（仅「对话默认接入」返回）：对话场景单独绑定接入的情况，供「修改默认仅影响未绑定场景」的提示 */
+  sceneBinding?: { total: number; bound: number };
 }

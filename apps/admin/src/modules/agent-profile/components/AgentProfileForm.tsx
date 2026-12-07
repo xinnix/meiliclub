@@ -160,8 +160,9 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
       label: '关联 LLM',
       type: 'select',
       resource: 'llmConfig',
-      tooltip: '选择「LLM 接入」后本场景使用该接入的 API 地址/密钥/模型；留空用平台参数的全局 LLM',
-      placeholder: '留空使用平台参数的全局 LLM',
+      tooltip:
+        '选择「LLM 接入」后本场景使用该接入的 API 地址/密钥/模型；留空跟随平台参数的「对话默认接入」',
+      placeholder: '留空跟随「对话默认接入」',
     },
     {
       key: 'llmModel',
@@ -198,7 +199,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
           <Form.Item
             name="llmModel"
             label="模型覆盖"
-            tooltip="未关联 LLM 时手填模型名；留空使用平台参数里的全局模型（LLM_MODEL）"
+            tooltip="未关联 LLM 时手填模型名；留空用「对话默认接入」的默认模型（未选接入时回退历史全局模型）"
           >
             <Input placeholder="如：deepseek-chat" maxLength={100} />
           </Form.Item>

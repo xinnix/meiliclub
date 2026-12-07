@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { llmEndpointHost } from '../../shared/utils/llm-endpoint';
 import {
   DERIVED_SETTINGS,
   SETTING_GROUPS,
@@ -132,15 +133,35 @@ export class SettingsService implements OnModuleInit {
   /**
    * 保存一组配置（按分组目录白名单过滤）。
    * isSecret 字段传空串/undefined/null = 留空不修改；derivedOnly 字段不落库。
+   * clearKeys 中的 key 直接删除已存值（恢复 SETTING_KEY_FALLBACKS 软回退继承）；
+   * 只允许清除**本组**内已登记的非 derivedOnly 字段——越组删除是越权（如持 kf:update 删主应用 Secret），抛错。
+   * 清除优先于 values 写入。
    */
-  async setMany(group: string, values: Record<string, string | null | undefined>): Promise<void> {
+  async setMany(
+    group: string,
+    values: Record<string, string | null | undefined>,
+    clearKeys: string[] = [],
+  ): Promise<void> {
     const groupDef = SETTING_GROUPS.find((g) => g.key === group);
     if (!groupDef) throw new BadRequestException(`未知的配置分组: ${group}`);
 
-    const keys = new Set(groupDef.fields.filter((f) => !f.derivedOnly).map((f) => f.key));
+    const groupKeys = new Set(groupDef.fields.filter((f) => !f.derivedOnly).map((f) => f.key));
+    const clearSet = new Set<string>();
+    for (const key of clearKeys) {
+      if (!groupKeys.has(key)) {
+        throw new BadRequestException(`配置项 ${key} 不属于分组 ${group}，禁止跨组清除`);
+      }
+      clearSet.add(this.resolveKey(key));
+    }
+
     const writes = Object.entries(values)
       .filter(
-        ([key, value]) => keys.has(key) && value !== null && value !== undefined && value !== '',
+        ([key, value]) =>
+          groupKeys.has(key) &&
+          !clearSet.has(this.resolveKey(key)) &&
+          value !== null &&
+          value !== undefined &&
+          value !== '',
       )
       .map(([key, value]) => {
         const field = groupDef.fields.find((f) => f.key === key)!;
@@ -151,21 +172,70 @@ export class SettingsService implements OnModuleInit {
         });
       });
 
-    if (writes.length > 0) {
-      await this.prisma.$transaction(writes);
+    // deleteMany（而非 delete）：目标行可能本就不存在（env-only / 未配置过），静默通过
+    const deletes =
+      clearSet.size > 0
+        ? [this.prisma.systemSetting.deleteMany({ where: { key: { in: [...clearSet] } } })]
+        : [];
+
+    if (writes.length > 0 || deletes.length > 0) {
+      await this.prisma.$transaction([...writes, ...deletes]);
     }
     await this.reload();
-    this.logger.log(`配置分组 ${group} 已更新（${writes.length} 项），version=${this.version}`);
+    this.logger.log(
+      `配置分组 ${group} 已更新（写入 ${writes.length} 项 / 清除 ${clearSet.size} 项），version=${this.version}`,
+    );
   }
 
-  /** 某分组的脱敏视图（配置页展示用，敏感值永不回传明文） */
-  getGroupView(group: string): SettingFieldView[] {
+  /** 某分组的脱敏视图（配置页展示用，敏感值永不回传明文）；动态下拉字段就地填充 options */
+  async getGroupView(group: string): Promise<SettingFieldView[]> {
     const groupDef = SETTING_GROUPS.find((g) => g.key === group);
     if (!groupDef) throw new BadRequestException(`未知的配置分组: ${group}`);
-    return groupDef.fields.map((f) => this.fieldView(f));
+    const dynamicOptions = await this.loadDynamicOptions(groupDef.fields);
+    const views = groupDef.fields.map((f) => this.fieldView(f, dynamicOptions));
+    // 「对话默认接入」附场景绑定统计：Agent 配置页单独绑定接入会压住默认（specific beats general），
+    // 前端据此提示「修改本项仅影响未绑定场景」，避免改了默认却「看不到效果」的困惑
+    if (groupDef.key === 'llm') {
+      const target = views.find((v) => v.key === 'LLM_DEFAULT_CONFIG_ID');
+      if (target) {
+        const [total, bound] = await Promise.all([
+          this.prisma.agentProfile.count(),
+          this.prisma.agentProfile.count({ where: { llmConfigId: { not: null } } }),
+        ]);
+        target.sceneBinding = { total, bound };
+      }
+    }
+    return views;
   }
 
-  private fieldView(f: SettingFieldDef): SettingFieldView {
+  /**
+   * 动态下拉来源（optionsFrom）：一次查询填充该组全部动态字段。
+   * 停用接入保留在选项中并标注后缀——否则已配置值在下拉里「消失」，页面上无从解读。
+   */
+  private async loadDynamicOptions(
+    fields: SettingFieldDef[],
+  ): Promise<Map<string, { label: string; value: string }[]>> {
+    const map = new Map<string, { label: string; value: string }[]>();
+    if (!fields.some((f) => f.optionsFrom === 'llmConfig')) return map;
+    const rows = await this.prisma.llmConfig.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, name: true, model: true, enabled: true, apiUrl: true },
+    });
+    map.set(
+      'llmConfig',
+      rows.map((r) => ({
+        value: r.id,
+        // host 提示防环境错配：dev 专用的本机接入（localhost）在生产的下拉里一眼可辨
+        label: `${r.name}（${r.enabled ? r.model : '已停用'} · ${llmEndpointHost(r.apiUrl)}）`,
+      })),
+    );
+    return map;
+  }
+
+  private fieldView(
+    f: SettingFieldDef,
+    dynamicOptions: Map<string, { label: string; value: string }[]>,
+  ): SettingFieldView {
     const source = this.getSource(f.key);
     const isSet = source !== 'none';
     const view: SettingFieldView = {
@@ -176,11 +246,25 @@ export class SettingsService implements OnModuleInit {
       derivedOnly: !!f.derivedOnly,
       isSet,
       source,
-      options: f.options,
+      options: f.optionsFrom ? dynamicOptions.get(f.optionsFrom) : f.options,
       defaultValue: f.defaultValue,
       help: f.help,
       placeholder: f.placeholder,
     };
+    // 软回退继承信息：key 在 FALLBACKS 时返回，UI 据此区分「继承中」与「独立配置」
+    // （isSet/source/maskedValue 走回退链展示的是继承目标的生效值——功能可用性口径保持不变）
+    const fallbackKey = SETTING_KEY_FALLBACKS[f.key];
+    if (fallbackKey) {
+      const selfSet = this.getSelfSource(f.key) !== 'none';
+      const active = !selfSet && this.get(fallbackKey) !== undefined;
+      view.selfSet = selfSet;
+      view.inherit = {
+        fromKey: fallbackKey,
+        fromLabel: this.findFieldDef(fallbackKey)?.label ?? fallbackKey,
+        active,
+        ...(active && f.isSecret ? { maskedValue: this.maskValue(this.get(f.key)!) } : {}),
+      };
+    }
     if (!isSet) return view;
 
     const raw = this.get(f.key)!;
@@ -190,6 +274,25 @@ export class SettingsService implements OnModuleInit {
       view.value = raw;
     }
     return view;
+  }
+
+  /** 自身来源（不含软回退继承与派生）：供 UI 区分「继承中」与「独立配置」 */
+  private getSelfSource(key: string): 'db' | 'env' | 'none' {
+    this.scheduleLazyReload();
+    const k = this.resolveKey(key);
+    if (this.cache.has(k)) return 'db';
+    const envVal = process.env[k];
+    if (envVal !== undefined && envVal !== '') return 'env';
+    return 'none';
+  }
+
+  /** 全目录按 key 找字段定义（跨组；继承目标、清除校验用） */
+  private findFieldDef(key: string): SettingFieldDef | undefined {
+    for (const g of SETTING_GROUPS) {
+      const field = g.fields.find((x) => x.key === key);
+      if (field) return field;
+    }
+    return undefined;
   }
 
   /** 掩码：前 4 位 + ****（与 WecomConfigService 脱敏规则一致） */

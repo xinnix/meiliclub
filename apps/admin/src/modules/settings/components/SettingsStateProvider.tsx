@@ -89,9 +89,45 @@ export const SettingsStateProvider = ({ children }: { children: ReactNode }) => 
     [groups, edits, trpcClient],
   );
 
+  /** 清除已存配置值：saveGroup 空 values + clearKeys；成功后用返回视图就地刷新该组 */
+  const clearSetting = useCallback(
+    async (groupKey: string, key: string) => {
+      setSavingGroup(groupKey);
+      try {
+        const { fields } = await trpcClient.settings.saveGroup.mutate({
+          group: groupKey,
+          values: {},
+          clearKeys: [key],
+        });
+        setGroups((prev) => prev.map((g) => (g.key === groupKey ? { ...g, fields } : g)));
+        setEdits((prev) => {
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+        message.success('已清除，恢复继承生效值');
+      } catch (e) {
+        message.error(`清除失败：${e?.message ?? e}`);
+      } finally {
+        setSavingGroup(null);
+      }
+    },
+    [trpcClient],
+  );
+
   const ctxValue = useMemo<SettingsContextValue>(
-    () => ({ groups, edits, loading, savingGroup, setEdit, saveGroup, reload: load, publicOrigin }),
-    [groups, edits, loading, savingGroup, setEdit, saveGroup, load, publicOrigin],
+    () => ({
+      groups,
+      edits,
+      loading,
+      savingGroup,
+      setEdit,
+      saveGroup,
+      clearSetting,
+      reload: load,
+      publicOrigin,
+    }),
+    [groups, edits, loading, savingGroup, setEdit, saveGroup, clearSetting, load, publicOrigin],
   );
 
   return <SettingsContext.Provider value={ctxValue}>{children}</SettingsContext.Provider>;

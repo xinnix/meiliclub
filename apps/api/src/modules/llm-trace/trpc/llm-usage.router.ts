@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSettingsService, permissionProcedure, router } from '../../../trpc/trpc';
+import { permissionProcedure, router } from '../../../trpc/trpc';
 import { computeLlmUsageOverview } from '../llm-usage-agg';
 
 const overviewInput = z.object({
@@ -26,7 +26,7 @@ export const llmUsageRouter = router({
   getOverview: permissionProcedure('llmusage', 'read')
     .input(overviewInput)
     .query(({ ctx, input }) =>
-      computeLlmUsageOverview(ctx.prisma, getSettingsService(), (input?.days ?? 7) as 7 | 14 | 30),
+      computeLlmUsageOverview(ctx.prisma, (input?.days ?? 7) as 7 | 14 | 30),
     ),
 
   getLogs: permissionProcedure('llmusage', 'read')

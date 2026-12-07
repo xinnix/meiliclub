@@ -1,4 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { LlmTraceService } from '../../llm-trace/llm-trace.service';
 
@@ -16,53 +17,68 @@ const TIMEOUT_MS = 15000;
 /**
  * Embedding 客户端 —— OpenAI 兼容 /embeddings 接口的多 provider 抽象。
  *
- * 配置全 optional（EMBEDDING_API_URL/KEY/MODEL/DIM）：三者齐备即启用向量轨，
- * 否则 isConfigured()=false，知识库退化为纯关键词检索。
- * 仿 FileStorageService：按 settings.getVersion() 懒重建，平台参数页改完即生效。
+ * 配置链（resolveConfig）：平台参数「向量接入」（EMBEDDING_LLM_CONFIG_ID → LlmConfig 行，
+ * 模型 = EMBEDDING_MODEL 留空用接入默认）优先；无效/未选回退历史全局键
+ * EMBEDDING_API_URL/KEY/MODEL（deprecated，配置入口已从平台参数移除）；全空 = 纯关键词检索。
+ * 仿 FileStorageService：配置改完即生效（绑定行每次解析直查，无缓存生命周期问题）。
  */
 @Injectable()
 export class EmbeddingService {
   private readonly logger = new Logger(EmbeddingService.name);
-  private configVersion = -1;
-  private config: EmbeddingConfig | null = null;
 
   constructor(
     private readonly settings: SettingsService,
+    private readonly prisma: PrismaService,
     /** @Optional：用量埋点（EMBEDDING 行）；缺省时静默跳过 */
     @Optional() private readonly trace?: LlmTraceService,
   ) {}
 
-  private loadConfig(): EmbeddingConfig | null {
-    const version = this.settings.getVersion();
-    if (this.configVersion === version) return this.config;
-    this.configVersion = version;
+  private parseDim(): number | undefined {
+    const dimRaw = this.settings.get('EMBEDDING_DIM')?.trim();
+    return dimRaw ? Number.parseInt(dimRaw, 10) : undefined;
+  }
 
+  /** 解析有效配置；null = 未配置（知识库退化纯关键词检索） */
+  private async resolveConfig(): Promise<EmbeddingConfig | null> {
+    const boundId = this.settings.get('EMBEDDING_LLM_CONFIG_ID')?.trim();
+    if (boundId) {
+      const cfg = await this.prisma.llmConfig
+        .findUnique({ where: { id: boundId } })
+        .catch(() => null);
+      if (cfg?.enabled && cfg.apiUrl && cfg.apiKey) {
+        const model = this.settings.get('EMBEDDING_MODEL')?.trim() || cfg.model;
+        return {
+          baseUrl: cfg.apiUrl.replace(/\/+$/, ''),
+          apiKey: cfg.apiKey,
+          model,
+          dim: this.parseDim(),
+        };
+      }
+      this.logger.warn(
+        `平台参数「向量接入」指向的 LLM 接入无效（停用或缺少地址/密钥），回退历史 EMBEDDING_* 配置: ${boundId}`,
+      );
+    }
     const baseUrl = this.settings.get('EMBEDDING_API_URL')?.trim();
     const apiKey = this.settings.get('EMBEDDING_API_KEY')?.trim();
     const model = this.settings.get('EMBEDDING_MODEL')?.trim();
-    const dimRaw = this.settings.get('EMBEDDING_DIM')?.trim();
-    const dim = dimRaw ? Number.parseInt(dimRaw, 10) : undefined;
-
-    this.config =
-      baseUrl && apiKey && model
-        ? { baseUrl: baseUrl.replace(/\/+$/, ''), apiKey, model, dim }
-        : null;
-    return this.config;
+    return baseUrl && apiKey && model
+      ? { baseUrl: baseUrl.replace(/\/+$/, ''), apiKey, model, dim: this.parseDim() }
+      : null;
   }
 
-  /** 三项配置齐备即视为启用向量轨 */
-  isConfigured(): boolean {
-    return this.loadConfig() !== null;
+  /** 已解析到有效配置（向量轨启用） */
+  async isConfigured(): Promise<boolean> {
+    return (await this.resolveConfig()) !== null;
   }
 
   /** 当前模型名（未配置返回 null）；知识节点用它对齐 embeddingModel */
-  getModel(): string | null {
-    return this.loadConfig()?.model ?? null;
+  async getModel(): Promise<string | null> {
+    return (await this.resolveConfig())?.model ?? null;
   }
 
   /** 批量向量化；失败抛错由调用方决定降级。整次 embed() 记一条用量（usage 顺手解析，缺省靠 chars 估算） */
   async embed(texts: string[]): Promise<number[][]> {
-    const cfg = this.loadConfig();
+    const cfg = await this.resolveConfig();
     if (!cfg) throw new Error('Embedding 未配置');
     const input = texts.map((t) => (t || '').slice(0, MAX_TEXT_LENGTH));
 

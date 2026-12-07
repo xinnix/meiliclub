@@ -57,20 +57,20 @@ export const settingsRouter = router({
     );
   }),
 
-  getGroup: protectedProcedure.input(GetSettingGroupInputSchema).query(({ ctx, input }) => {
+  getGroup: protectedProcedure.input(GetSettingGroupInputSchema).query(async ({ ctx, input }) => {
     requireGroupPermission(ctx.user as SettingPermissionUser, input.group, 'read');
     return {
       group: input.group,
-      fields: getSettingsService().getGroupView(input.group),
+      fields: await getSettingsService().getGroupView(input.group),
     };
   }),
 
   saveGroup: protectedProcedure.input(SaveSettingGroupSchema).mutation(async ({ ctx, input }) => {
     requireGroupPermission(ctx.user as SettingPermissionUser, input.group, 'update');
-    await getSettingsService().setMany(input.group, input.values);
+    await getSettingsService().setMany(input.group, input.values, input.clearKeys ?? []);
     return {
       success: true,
-      fields: getSettingsService().getGroupView(input.group),
+      fields: await getSettingsService().getGroupView(input.group),
     };
   }),
 });

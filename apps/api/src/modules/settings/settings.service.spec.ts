@@ -6,6 +6,28 @@ function makePrisma(rows: { key: string; value: string; isSecret: boolean; group
     systemSetting: {
       findMany: vi.fn(async () => rows),
       upsert: vi.fn(async ({ where, update }: any) => ({ key: where.key, ...update })),
+      deleteMany: vi.fn(async () => ({ count: 1 })),
+    },
+    llmConfig: {
+      findMany: vi.fn(async () => [
+        {
+          id: 'cfg1',
+          name: 'DeepSeek 官方',
+          model: 'deepseek-flash',
+          enabled: true,
+          apiUrl: 'https://api.deepseek.com/v1',
+        },
+        {
+          id: 'cfg2',
+          name: '千问',
+          model: 'qwen3.6-flash',
+          enabled: false,
+          apiUrl: 'http://localhost:11434/v1',
+        },
+      ]),
+    },
+    agentProfile: {
+      count: vi.fn(async (_where?: any) => 18),
     },
     $transaction: vi.fn(async (ops: Promise<any>[]) => Promise.all(ops)),
   } as any;
@@ -94,24 +116,24 @@ describe('SettingsService', () => {
     expect(service.get('WX_PAY_NOTIFY_URL')).toBe('https://custom.example.com/callback');
   });
 
-  it('setMany：空值/null 表示留空不修改，derivedOnly 不落库', async () => {
+  it('setMany：空值/null 表示留空不修改，组外 key 不落库', async () => {
     const { service, prisma } = await makeService([
-      { key: 'LLM_API_KEY', value: 'old-key', isSecret: true, group: 'llm' },
+      { key: 'EMBEDDING_MODEL', value: 'old-model', isSecret: false, group: 'embedding' },
     ]);
-    await service.setMany('llm', {
-      LLM_API_URL: 'https://api.new.com/v1',
-      LLM_API_KEY: '',
-      LLM_MODEL: null,
-      WX_PAY_NOTIFY_URL: 'should-be-ignored',
+    await service.setMany('embedding', {
+      EMBEDDING_LLM_CONFIG_ID: 'cfg-9',
+      EMBEDDING_MODEL: '',
+      EMBEDDING_DIM: null,
+      LLM_API_URL: 'should-be-ignored',
       NOT_IN_CATALOG: 'x',
     } as any);
 
     const upsertKeys = prisma.systemSetting.upsert.mock.calls.map((c: any[]) => c[0].where.key);
-    expect(upsertKeys).toEqual(['LLM_API_URL']);
+    expect(upsertKeys).toEqual(['EMBEDDING_LLM_CONFIG_ID']);
     // 写后 reload 且 version 递增
     expect(prisma.$transaction).toHaveBeenCalled();
     expect(service.getVersion()).toBeGreaterThan(0);
-    expect(service.get('LLM_API_KEY')).toBe('old-key');
+    expect(service.get('EMBEDDING_MODEL')).toBe('old-model');
   });
 
   it('setMany 未知分组抛错', async () => {
@@ -119,18 +141,119 @@ describe('SettingsService', () => {
     await expect(service.setMany('nope', {})).rejects.toThrow(/未知的配置分组/);
   });
 
+  it('setMany clearKeys：删除已存值恢复软回退继承，且清除优先于同 key 写入', async () => {
+    const rows = [
+      { key: 'WX_WORK_SECRET', value: 'main-secret', isSecret: true, group: 'wecom' },
+      { key: 'WX_WORK_KF_SECRET', value: 'kf-secret', isSecret: true, group: 'kf_access' },
+    ];
+    const prisma = makePrisma(rows);
+    (prisma.systemSetting.findMany as any).mockImplementation(async () => rows);
+    // mock 删行动态生效：reload 后不再返回被清除的 key
+    (prisma.systemSetting.deleteMany as any).mockImplementation(async ({ where }: any) => {
+      const keys: string[] = where.key.in;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (keys.includes(rows[i].key)) rows.splice(i, 1);
+      }
+      return { count: keys.length };
+    });
+    const service = new SettingsService(prisma);
+    await service.onModuleInit();
+    await service.setMany('kf_access', { WX_WORK_KF_SECRET: '' }, ['WX_WORK_KF_SECRET']);
+
+    expect(prisma.systemSetting.deleteMany).toHaveBeenCalledWith({
+      where: { key: { in: ['WX_WORK_KF_SECRET'] } },
+    });
+    // 清除后按回退链读到主应用 Secret
+    expect(service.get('WX_WORK_KF_SECRET')).toBe('main-secret');
+  });
+
+  it('setMany clearKeys：目录外/跨组 key 抛错（防越权删除他组凭据）', async () => {
+    const { service, prisma } = await makeService([
+      { key: 'WX_WORK_SECRET', value: 'main-secret', isSecret: true, group: 'wecom' },
+    ]);
+    // 目录外 key
+    await expect(service.setMany('base', {}, ['NOT_IN_CATALOG'])).rejects.toThrow(/禁止跨组清除/);
+    // 持 kf_access 组写权限删 channel 域主应用 Secret 的越权路径
+    await expect(service.setMany('kf_access', {}, ['WX_WORK_SECRET'])).rejects.toThrow(
+      /禁止跨组清除/,
+    );
+    expect(prisma.systemSetting.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('getGroupView 继承态：影子 Secret 未配置时 selfSet=false、inherit.active=true（掩码为继承目标值）', async () => {
+    const { service } = await makeService([
+      { key: 'WX_WORK_SECRET', value: 'main-secret', isSecret: true, group: 'wecom' },
+    ]);
+    const view = await service.getGroupView('kf_access');
+    const kfSecret = view.find((f) => f.key === 'WX_WORK_KF_SECRET')!;
+    expect(kfSecret.isSet).toBe(true); // 功能可用性口径：继承生效即视为已设置
+    expect(kfSecret.selfSet).toBe(false);
+    expect(kfSecret.inherit?.active).toBe(true);
+    expect(kfSecret.inherit?.fromKey).toBe('WX_WORK_SECRET');
+    expect(kfSecret.inherit?.maskedValue).toBe('main****');
+    // 主应用也未配置：继承不生效
+    const viewNone = await makeService().then(({ service: s }) => s.getGroupView('kf_access'));
+    expect(viewNone.find((f) => f.key === 'WX_WORK_KF_SECRET')!.inherit?.active).toBe(false);
+  });
+
+  it('getGroupView 独立配置态：影子 Secret 自身已配置时 selfSet=true、inherit.active=false', async () => {
+    const { service } = await makeService([
+      { key: 'WX_WORK_SECRET', value: 'main-secret', isSecret: true, group: 'wecom' },
+      { key: 'WX_WORK_KF_SECRET', value: 'kf-secret', isSecret: true, group: 'kf_access' },
+    ]);
+    const view = await service.getGroupView('kf_access');
+    const kfSecret = view.find((f) => f.key === 'WX_WORK_KF_SECRET')!;
+    expect(kfSecret.selfSet).toBe(true);
+    expect(kfSecret.inherit?.active).toBe(false);
+    expect(kfSecret.maskedValue).toBe('kf-s****');
+  });
+
+  it('getGroupView llm 组：「对话默认接入」附场景绑定统计，其他字段/组不带', async () => {
+    const { service, prisma } = await makeService([
+      { key: 'LLM_DEFAULT_CONFIG_ID', value: 'cfg1', isSecret: false, group: 'llm' },
+    ]);
+    prisma.agentProfile.count.mockImplementation(async (where?: any) =>
+      where?.where?.llmConfigId ? 17 : 18,
+    );
+    const view = await service.getGroupView('llm');
+    const selectField = view.find((f) => f.key === 'LLM_DEFAULT_CONFIG_ID')!;
+    expect(selectField.sceneBinding).toEqual({ total: 18, bound: 17 });
+    expect(view.find((f) => f.key !== 'LLM_DEFAULT_CONFIG_ID')?.sceneBinding).toBeUndefined();
+
+    const miniappView = await service.getGroupView('miniapp');
+    expect(miniappView.every((f) => f.sceneBinding === undefined)).toBe(true);
+  });
+
   it('getGroupView：敏感值脱敏、非敏感值回传明文', async () => {
     const { service } = await makeService([
-      { key: 'LLM_API_KEY', value: 'sk-secret-key-123', isSecret: true, group: 'llm' },
-      { key: 'LLM_MODEL', value: 'deepseek-chat', isSecret: false, group: 'llm' },
+      { key: 'WX_APP_SECRET', value: 'sk-secret-key-123', isSecret: true, group: 'miniapp' },
+      { key: 'WX_APP_ID', value: 'wx123456', isSecret: false, group: 'miniapp' },
     ]);
-    const view = service.getGroupView('llm');
-    const keyField = view.find((f) => f.key === 'LLM_API_KEY')!;
-    const modelField = view.find((f) => f.key === 'LLM_MODEL')!;
+    const view = await service.getGroupView('miniapp');
+    const keyField = view.find((f) => f.key === 'WX_APP_SECRET')!;
+    const idField = view.find((f) => f.key === 'WX_APP_ID')!;
     expect(keyField.isSet).toBe(true);
     expect(keyField.maskedValue).toBe('sk-s****');
     expect(keyField.value).toBeUndefined();
-    expect(modelField.value).toBe('deepseek-chat');
+    expect(idField.value).toBe('wx123456');
+  });
+
+  it('getGroupView：optionsFrom 字段动态填充 LLM 接入下拉（停用项带后缀），无动态字段的组不查询', async () => {
+    const { service, prisma } = await makeService([
+      { key: 'LLM_DEFAULT_CONFIG_ID', value: 'cfg2', isSecret: false, group: 'llm' },
+    ]);
+
+    const llmView = await service.getGroupView('llm');
+    const selectField = llmView.find((f) => f.key === 'LLM_DEFAULT_CONFIG_ID')!;
+    expect(selectField.options).toEqual([
+      { label: 'DeepSeek 官方（deepseek-flash · api.deepseek.com）', value: 'cfg1' },
+      { label: '千问（已停用 · localhost:11434）', value: 'cfg2' },
+    ]);
+    expect(selectField.value).toBe('cfg2');
+    expect(prisma.llmConfig.findMany).toHaveBeenCalledTimes(1);
+
+    await service.getGroupView('miniapp');
+    expect(prisma.llmConfig.findMany).toHaveBeenCalledTimes(1); // 无 optionsFrom 字段 → 不查询
   });
 
   it('onModuleInit 失败不抛错（env 兜底）', async () => {

@@ -83,7 +83,7 @@ export class SidebarTaskService {
   async generateFollowup(taskId: string, member: MemberCtx, force = false) {
     const task = await this.resolveVisibleTask(taskId, member);
     if (task.status !== 'PENDING') throw new BadRequestException('任务已处理');
-    if (!this.llm.isConfigured()) throw new Error('LLM 未配置，无法生成跟进话术');
+    if (!(await this.llm.isConfigured())) throw new Error('LLM 未配置，无法生成跟进话术');
 
     const payload = (task.payload ?? {}) as Record<string, any>;
     if (payload.suggestText && !force) return { suggestText: payload.suggestText };
