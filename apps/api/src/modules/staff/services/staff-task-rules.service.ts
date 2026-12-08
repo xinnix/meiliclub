@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Prisma } from '@meiliclub/database';
 import {
+  OUTBOX_EVENT_TYPES,
   STAFF_LOCAL_RULE_EVENTS,
   STAFF_TASK_RULE_DEFS,
   renderScenarioTemplate,
@@ -46,26 +47,26 @@ function templateVars(p: ItemcodeEventPayload): Record<string, string | null | u
     customerName: p.customerName ?? '顾客',
     productName: p.productName ?? '商品',
     storeName: p.storeName ?? '门店',
-    transferNo: p.transferNo ?? p.transferId,
-    exceptionNo: p.exceptionNo ?? p.exceptionId,
-    returnNo: p.returnNo ?? p.returnId,
-    warningNo: p.warningNo ?? p.warningId,
+    transferNo: p.transferNo ?? strOrNull(p.transferId),
+    exceptionNo: p.exceptionNo ?? strOrNull(p.exceptionId),
+    returnNo: p.returnNo ?? strOrNull(p.returnId),
+    warningNo: p.warningNo ?? strOrNull(p.warningId),
     warningKind: p.warningKind,
   };
 }
 
-/** 关单键：CLOSE 规则按单号匹配 subjectRef（同一单的多个事实收敛到同一键） */
+/** id 展示兜底：id 键归一化后恒为 string，兼容 union 放宽的容错路径 */
+function strOrNull(v: unknown): string | undefined {
+  return v == null ? undefined : String(v);
+}
+
+/** 关单键：CLOSE 规则按稳定 id 匹配任务的 subjectRef（同一单的多个事实收敛到同一键）。
+ * M3-P0 契约修复：只取 id 键（收件箱已归一化成 string），单号仅进标题展示——
+ * id 与单号双键并存时按族取其一，避免 create 用单号、close 用 id 各说各话。
+ * mono 异常无独立单号，异常族与流转单族共用 transferId。 */
 function subjectRefOf(p: ItemcodeEventPayload): string | null {
-  const raw =
-    p.transferNo ??
-    p.transferId ??
-    p.exceptionNo ??
-    p.exceptionId ??
-    p.returnNo ??
-    p.returnId ??
-    p.warningNo ??
-    p.warningId;
-  return raw ? String(raw) : null;
+  const raw = p.transferId ?? p.exceptionId ?? p.returnId ?? p.warningId;
+  return raw != null ? String(raw) : null;
 }
 
 interface Assignment {
@@ -279,10 +280,11 @@ export class StaffTaskRulesService {
       Object.assign(scope, this.resolveAssignment('HQ', p));
     }
 
-    // 库存预警：同一经销商同一产品只留一条（拆分方案 §4.3）
+    // 库存预警：同一经销商同一产品只留一条（拆分方案 §4.3）；
+    // 缺 productName（如窜货预警不带产品）时按 warningId 去重 = 每条预警一个任务
     let subjectRef = ref;
     if (taskType === 'STOCK_WARNING' || taskType === 'STOCK_MIXED_CHECK') {
-      subjectRef = `${p.dealerExternalId ?? 'hq'}:${p.productName ?? p.warningNo ?? ''}`;
+      subjectRef = `${p.dealerExternalId ?? 'hq'}:${p.productName ?? p.warningId ?? ''}`;
       const existing = await this.prisma.copilotTask.findFirst({
         where: { surface: 'STAFFAPP', subjectRef, taskType, status: 'PENDING' },
       });
@@ -382,6 +384,14 @@ export class StaffTaskRulesService {
 
   /** CLOSE：按关单键关闭该单未完成任务（货的事实关闭，拆分方案 §4.3） */
   private async closeTasks(def: StaffTaskRuleDef, input: RuleEventInput): Promise<RuleOutcome> {
+    // 异常处理完成门控：mono 多轮补差会多次发 exception_resolved（resolvedAll=false），
+    // 只在全部补齐（resolvedAll=true）时关任务，部分解决保持待处理
+    if (
+      def.eventType === OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED &&
+      input.payload.resolvedAll !== true
+    ) {
+      return { matched: true, action: 'SKIPPED', reason: '异常未全部解决（resolvedAll=false）' };
+    }
     const ref = subjectRefOf(input.payload);
     if (!ref) return { matched: true, action: 'SKIPPED', reason: '缺关单键，跳过关闭' };
     const { count } = await this.prisma.copilotTask.updateMany({

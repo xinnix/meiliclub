@@ -73,8 +73,14 @@ export function verifySignedHeaders(params: {
   rawBody: string;
   nowSeconds?: number;
 }): VerifySignFailure | null {
+  // HTTP 头大小写不敏感，Node http 会把 req.headers 键名统一小写（Nest @Headers() 透传原样），
+  // 这里按小写视图查找，兼容调用方传原始大小写（单测/mock）或 Express 小写键（真实流量）
+  const lowerHeaders: Record<string, string | string[] | undefined> = {};
+  for (const [k, v] of Object.entries(params.headers)) {
+    lowerHeaders[k.toLowerCase()] = v;
+  }
   const h = (name: string): string | undefined => {
-    const v = params.headers[name];
+    const v = lowerHeaders[name.toLowerCase()];
     return Array.isArray(v) ? v[0] : v;
   };
   const headerAppId = h(ITEMCODE_SIGN_HEADERS.appId);

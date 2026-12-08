@@ -95,6 +95,24 @@ describe('itemcode-signing', () => {
       ).toBeNull();
     });
 
+    it('Express 真实流量：req.headers 键名全小写 → 仍应通过（大小写不敏感查找）', () => {
+      // 回归：真实 HTTP 头被 Node 统一小写成 x-app-id 等，精确取键会误判 MISSING_HEADER
+      const signed = headersOf();
+      const lowercased = Object.fromEntries(
+        Object.entries(signed).map(([k, v]) => [k.toLowerCase(), v]),
+      );
+      expect(lowercased['x-app-id']).toBeDefined();
+      expect(
+        verifySignedHeaders({
+          secret: V.secret,
+          appId: V.appId,
+          headers: lowercased,
+          rawBody: V.rawBody,
+          nowSeconds: 1764481200,
+        }),
+      ).toBeNull();
+    });
+
     it('rawBody 与签名所用原文不一致 → SIGN_INVALID', () => {
       const r = verifySignedHeaders({
         secret: V.secret,

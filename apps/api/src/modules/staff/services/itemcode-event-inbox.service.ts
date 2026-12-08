@@ -1,6 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
-import { getEventTypeDef, type ItemcodeInboundEvent } from '@meiliclub/shared';
+import {
+  getEventTypeDef,
+  normalizeItemcodePayload,
+  type ItemcodeEventPayload,
+  type ItemcodeInboundEvent,
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StaffTaskRulesService } from './staff-task-rules.service';
 
@@ -42,13 +47,20 @@ export class ItemcodeEventInboxService {
       return this.deadLetter(event, 'occurredAt 不是合法时间');
     }
 
+    // id 键归一化（数值 → string）先行：落库与消费同用一份，防 mono 数值 id 撞声明键类型
+    const payload = normalizeItemcodePayload(event.payload);
+    const normalizedEvent: ItemcodeInboundEvent = {
+      ...event,
+      payload: payload as typeof event.payload,
+    };
+
     let row: { id: string };
     try {
       row = await this.prisma.itemcodeEvent.create({
         data: {
           eventId: event.eventId,
           type: event.type,
-          payload: event.payload as Prisma.InputJsonValue,
+          payload: payload as Prisma.InputJsonValue,
           occurredAt,
         },
         select: { id: true },
@@ -63,15 +75,24 @@ export class ItemcodeEventInboxService {
     // 事件目录登记 + 白名单校验（陷阱 2：未登记类型 emit 会被静默丢弃，这里显式进死信）
     const registered = getEventTypeDef(event.type);
     if (!registered) {
-      return this.deadLetter(event, `未知事件类型 ${event.type}（未登记进 EVENT_CATALOG）`, row.id);
-    }
-    const parsedPayload = registered.payloadSchema.safeParse(event.payload);
-    if (!parsedPayload.success) {
       return this.deadLetter(
-        event,
-        `载荷不符合契约：${parsedPayload.error.issues[0]?.message ?? 'unknown'}`,
+        normalizedEvent,
+        `未知事件类型 ${event.type}（未登记进 EVENT_CATALOG）`,
         row.id,
       );
+    }
+    const parsedPayload = registered.payloadSchema.safeParse(payload);
+    if (!parsedPayload.success) {
+      const issue = parsedPayload.error.issues[0];
+      // 死因写明实收值（如 warningKind 未映射类型），值域漂移一眼可判
+      const rawValue = issue?.path?.length
+        ? (payload as Record<string, unknown>)[String(issue.path[0])]
+        : undefined;
+      const detail =
+        rawValue !== undefined
+          ? `${issue?.message ?? 'unknown'}（实收 ${JSON.stringify(rawValue)}）`
+          : (issue?.message ?? 'unknown');
+      return this.deadLetter(normalizedEvent, `载荷不符合契约：${detail}`, row.id);
     }
 
     try {
@@ -79,7 +100,7 @@ export class ItemcodeEventInboxService {
         type: event.type,
         sourceType: 'ITEMCODE_EVENT',
         sourceId: event.eventId,
-        payload: parsedPayload.data as typeof event.payload,
+        payload: parsedPayload.data as ItemcodeEventPayload,
         occurredAt,
       });
       await this.prisma.itemcodeEvent.update({
