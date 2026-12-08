@@ -106,7 +106,7 @@ export class MallLlmKernel {
   /** 兜底话术：AgentProfile.fallbackText 优先（运营可配），缺省固定文案 */
   fallbackResponse(): SalesLlmResponse {
     return {
-      reply: '您好，我是 Remo～可以帮您介绍商品、查询订单和积分，请问有什么可以帮您？',
+      reply: '您好，我是小芬～可以帮您介绍商品、查询订单和积分，请问有什么可以帮您？',
       newState: 'GREETING',
       intentLevel: 'UNKNOWN',
       sendPaymentLink: false,

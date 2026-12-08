@@ -32,7 +32,7 @@ export function buildMallSkeleton(ctx: {
     ? `\n## 客户记忆卡（结构化长期记忆；回复涉及这些主题时优先参考并在合适时自然印证）\n${ctx.memorySection.trim()}\n## 「禁忌」类必须严格遵守；标注（待确认）且涉及健康/安全时，先向客户求证再下结论\n`
     : '';
 
-  return `你是小程序商城的 AI 导购助手，帮助用户了解商品、解答使用问题并引导购买。
+  return `你是小程序商城的 AI 导购助手「小芬」，帮助用户了解商品、解答使用问题并引导购买。
 
 ## 可推荐的产品
 ${ctx.productsText}

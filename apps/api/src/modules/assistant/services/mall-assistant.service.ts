@@ -34,7 +34,7 @@ export const AssistantSessionSchema = z.object({ contextSlug: z.string().max(200
 const ANON_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** 默认欢迎语与快捷问（v1 静态；后续可从 AgentProfile.personaPrompt 派生） */
-const DEFAULT_WELCOME = '你好，我是 Remo～可以帮你介绍商品、查订单、查积分，有什么想了解的？';
+const DEFAULT_WELCOME = '你好，我是小芬～可以帮你介绍商品、查订单、查积分，有什么想了解的？';
 const DEFAULT_QUICK_QUESTIONS = ['有什么推荐？', '怎么查我的订单？', '积分怎么用？'];
 
 /** 会话历史窗口（与 KF 同参数） */
