@@ -17,6 +17,7 @@ import { OneidMergeService } from './modules/wecom/services/oneid-merge.service'
 import { EventService } from './modules/event/services/event.service';
 import { SettingsService } from './modules/settings/settings.service';
 import { ItemcodeDictSyncService } from './modules/itemcode/services/itemcode-dict-sync.service';
+import { ItemcodeEventInboxService } from './modules/staff/services/itemcode-event-inbox.service';
 import { PointsService } from './modules/points/services/points.service';
 import { MembershipService } from './modules/points/services/membership.service';
 import { GiftService } from './modules/points/services/gift.service';
@@ -34,6 +35,7 @@ import {
   setEventService,
   setSettingsService,
   setItemcodeDictSyncService,
+  setItemcodeEventInboxService,
   setPointsService,
   setMembershipService,
   setGiftService,
@@ -221,6 +223,7 @@ async function bootstrap() {
   setEventService(app.get(EventService));
   setSettingsService(app.get(SettingsService));
   setItemcodeDictSyncService(app.get(ItemcodeDictSyncService));
+  setItemcodeEventInboxService(app.get(ItemcodeEventInboxService));
   // 图片 URL 拼装/剥离的基地址解析（prisma 扩展等无法注入 SettingsService 的场景）
   setServerUrlResolver(() => app.get(SettingsService).get('SERVER_URL'));
   setPointsService(app.get(PointsService));

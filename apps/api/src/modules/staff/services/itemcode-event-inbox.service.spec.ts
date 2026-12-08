@@ -36,8 +36,15 @@ function setup() {
     }),
   };
   const rules: any = { process: vi.fn(async () => ({ action: 'CREATE', matched: true })) };
+  const session: any = { deactivateByStaffExtId: vi.fn(async () => true) };
   const prisma: any = { itemcodeEvent };
-  return { service: new ItemcodeEventInboxService(prisma, rules), itemcodeEvent, rules, rows };
+  return {
+    service: new ItemcodeEventInboxService(prisma, rules, session),
+    itemcodeEvent,
+    rules,
+    session,
+    rows,
+  };
 }
 
 describe('ItemcodeEventInboxService（收件箱幂等 / 死信不崩溃）', () => {

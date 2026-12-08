@@ -1,13 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
+import { z } from 'zod';
 import {
   getEventTypeDef,
   normalizeItemcodePayload,
+  OUTBOX_EVENT_TYPES,
   type ItemcodeEventPayload,
   type ItemcodeInboundEvent,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StaffTaskRulesService } from './staff-task-rules.service';
+import { StaffSessionService } from './staff-session.service';
 
 export type InboxResult =
   | { status: 'processed'; outcome: string; closedCount?: number }
@@ -29,9 +32,15 @@ export type InboxResult =
 export class ItemcodeEventInboxService {
   private readonly logger = new Logger(ItemcodeEventInboxService.name);
 
+  /** staff.deactivated 直处理载荷（契约键表 CUSTOMER_EVENT_PAYLOAD_CONTRACT；staffExtId 必填） */
+  private readonly staffDeactivatedSchema = z.object({
+    staffExtId: z.number().int().positive(),
+  });
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly rules: StaffTaskRulesService,
+    private readonly session: StaffSessionService,
   ) {}
 
   async receive(event: ItemcodeInboundEvent): Promise<InboxResult> {
@@ -72,27 +81,95 @@ export class ItemcodeEventInboxService {
       throw err;
     }
 
+    return this.handleEvent(normalizedEvent, row.id, occurredAt);
+  }
+
+  /**
+   * M3-R 死信重放：admin 入口（itemcode:update）。只允许 DEAD_LETTER / FAILED 行，
+   * 复用 handleEvent 重走目录校验 + 规则处理（处理幂等由 eventId 唯一 + 三元唯一键保证）。
+   */
+  async replay(eventId: string): Promise<InboxResult> {
+    const row = await this.prisma.itemcodeEvent.findUnique({ where: { eventId } });
+    if (!row) {
+      throw new Error(`事件 ${eventId} 不存在`);
+    }
+    if (row.status !== 'DEAD_LETTER' && row.status !== 'FAILED') {
+      return { status: 'duplicate', outcome: row.status };
+    }
+    await this.prisma.itemcodeEvent.update({
+      where: { eventId },
+      data: { status: 'RECEIVED', processError: null },
+    });
+    const normalizedPayload = normalizeItemcodePayload(
+      typeof row.payload === 'string' ? (JSON.parse(row.payload) as unknown) : row.payload,
+    );
+    return this.handleEvent(
+      {
+        eventId: row.eventId,
+        type: row.type,
+        occurredAt: row.occurredAt?.toISOString(),
+        payload: normalizedPayload as typeof row.payload,
+      },
+      row.id,
+      row.occurredAt ?? new Date(),
+    );
+  }
+
+  /** 目录校验 → 直处理分支（staff.deactivated）→ 规则引擎 → 状态落账（receive/replay 共用） */
+  private async handleEvent(
+    event: ItemcodeInboundEvent,
+    rowId: string,
+    occurredAt: Date,
+  ): Promise<InboxResult> {
     // 事件目录登记 + 白名单校验（陷阱 2：未登记类型 emit 会被静默丢弃，这里显式进死信）
     const registered = getEventTypeDef(event.type);
     if (!registered) {
-      return this.deadLetter(
-        normalizedEvent,
-        `未知事件类型 ${event.type}（未登记进 EVENT_CATALOG）`,
-        row.id,
-      );
+      return this.deadLetter(event, `未知事件类型 ${event.type}（未登记进 EVENT_CATALOG）`, rowId);
     }
-    const parsedPayload = registered.payloadSchema.safeParse(payload);
+    const parsedPayload = registered.payloadSchema.safeParse(event.payload);
     if (!parsedPayload.success) {
       const issue = parsedPayload.error.issues[0];
       // 死因写明实收值（如 warningKind 未映射类型），值域漂移一眼可判
       const rawValue = issue?.path?.length
-        ? (payload as Record<string, unknown>)[String(issue.path[0])]
+        ? (event.payload as Record<string, unknown>)[String(issue.path[0])]
         : undefined;
       const detail =
         rawValue !== undefined
           ? `${issue?.message ?? 'unknown'}（实收 ${JSON.stringify(rawValue)}）`
           : (issue?.message ?? 'unknown');
-      return this.deadLetter(normalizedEvent, `载荷不符合契约：${detail}`, row.id);
+      return this.deadLetter(event, `载荷不符合契约：${detail}`, rowId);
+    }
+
+    // M3-R staff.deactivated 直处理（不走规则表）：按 staffExtId 标停用 +
+    // 清 60 秒影子缓存（即时失效）+ exchange 侧停用拒绝（StaffSessionService）。
+    // 载荷解析失败进死信并写明原因（终态 4xx，中台不重试）。
+    if (event.type === OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED) {
+      const parsedDeactivation = this.staffDeactivatedSchema.safeParse(parsedPayload.data);
+      if (!parsedDeactivation.success) {
+        return this.deadLetter(
+          event,
+          `停用事件缺 staffExtId：${parsedDeactivation.error.issues[0]?.message ?? 'unknown'}`,
+          rowId,
+        );
+      }
+      try {
+        await this.session.deactivateByStaffExtId(parsedDeactivation.data.staffExtId);
+      } catch (err) {
+        const message = (err as Error).message;
+        await this.prisma.itemcodeEvent.update({
+          where: { id: rowId },
+          data: { status: 'FAILED', processError: message.slice(0, 1000) },
+        });
+        throw err; // 500 → 中台退避重发（停用幂等，updateMany 天然可重入）
+      }
+      await this.prisma.itemcodeEvent.update({
+        where: { id: rowId },
+        data: { status: 'PROCESSED', processedAt: new Date() },
+      });
+      this.logger.log(
+        `itemcode 事件处理完成: eventId=${event.eventId} type=${event.type} → DEACTIVATED`,
+      );
+      return { status: 'processed', outcome: 'DEACTIVATED' };
     }
 
     try {
@@ -104,7 +181,7 @@ export class ItemcodeEventInboxService {
         occurredAt,
       });
       await this.prisma.itemcodeEvent.update({
-        where: { id: row.id },
+        where: { id: rowId },
         data: { status: 'PROCESSED', processedAt: new Date() },
       });
       this.logger.log(
@@ -118,7 +195,7 @@ export class ItemcodeEventInboxService {
     } catch (err) {
       const message = (err as Error).message;
       await this.prisma.itemcodeEvent.update({
-        where: { id: row.id },
+        where: { id: rowId },
         data: { status: 'FAILED', processError: message.slice(0, 1000) },
       });
       this.logger.error(`itemcode 事件处理失败 eventId=${event.eventId}: ${message}`);

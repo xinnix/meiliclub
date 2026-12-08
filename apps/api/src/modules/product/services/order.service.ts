@@ -54,7 +54,8 @@ export class OrderService extends BaseService<'order'> {
       | 'trade.order_paid'
       | 'trade.order_completed'
       | 'trade.order_refunded'
-      | 'trade.order_cancelled',
+      | 'trade.order_cancelled'
+      | 'order.shipped',
     order: {
       id: string;
       orderNo: string;
@@ -552,6 +553,13 @@ export class OrderService extends BaseService<'order'> {
       source: updated.source,
       totalAmountFen: updated.totalAmountFen,
       productName,
+    });
+
+    // M3-R 发货后跟进规则入口（order.shipped 本地事件；规则引擎按 userId 查绑定，
+    // 顾客未绑定门店则 SKIPPED；dedupeKey 幂等防重发）
+    this.emitTradeEvent('order.shipped', updated, {
+      dedupeKey: `order-shipped:${updated.id}`,
+      occurredAt: updated.shippedAt ?? undefined,
     });
 
     // C 端服务动态：发货提醒（站内展示，best-effort 不阻断）
