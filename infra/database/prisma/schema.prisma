@@ -1199,6 +1199,7 @@ model Article {
   isPinned    Boolean       @default(false) @map("is_pinned") // 置顶：首页精选内容首位大卡
   status      ArticleStatus @default(DRAFT)
   audience    ArticleAudience @default(CUSTOMER) // 受众（M5-N1）：公开端 CUSTOMER/BOTH，员工端 STAFF/BOTH
+  aiSummary   Json?         @map("ai_summary") // AI 总结缓存（M5-N2）：{points: string[3], takeaway, generatedAt, model?}；员工首开详情懒生成，单份不按角色分版
   sort        Int           @default(0) // 数值小在前
   publishedAt DateTime?     @map("published_at") // 首次发布时间，编辑不刷新
   viewCount   Int           @default(0) @map("view_count")
@@ -1212,6 +1213,7 @@ model Article {
   updatedBy Admin? @relation("ArticleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   reads StaffArticleRead[] @relation("StaffArticleReadArticle")
+  comments ArticleComment[] @relation("ArticleCommentArticle")
 
   @@index([status])
   @@index([isPinned])
@@ -3081,4 +3083,65 @@ model StaffArticleRead {
   @@unique([articleId, staffAccountId])
   @@index([articleId])
   @@map("staff_article_reads")
+}
+
+// ============================================
+// M5-N2 资讯互动（方案 §五 5.1，2026-12-08 拍板顾客也开放评论点赞）：
+// 评论作者三类（顾客/员工/总部官方回复）；先发后审——VISIBLE 即显，admin 可随时下架。
+// authorId 无外键（userId 或 staffAccountId 二选一，官方回复存操作 admin id）；
+// 违禁词命中在服务层拒绝不落库。likesCount 为冗余计数，与点赞表在事务内同步增减。
+// ============================================
+model ArticleComment {
+  id         String                   @id @default(cuid())
+  articleId  String                   @map("article_id")
+  authorType ArticleCommentAuthorType
+  authorId   String                   @map("author_id") // USER=顾客 userId | STAFF=员工 staffAccountId | ADMIN_OFFICIAL=操作 admin id
+  authorName String                   @map("author_name") // 顾客昵称 | 员工名 | 「罗丽芬总部」
+  authorRole String?                  @map("author_role") // 员工角色快照（顾客/官方为空）
+  storeName  String?                  @map("store_name") // 员工所属组织名快照（顾客/官方为空）
+  content    String                   @db.Text
+  status     ArticleCommentStatus     @default(VISIBLE)
+  likesCount Int                      @default(0) @map("likes_count")
+  createdAt  DateTime                 @default(now()) @map("created_at")
+  updatedAt  DateTime                 @updatedAt @map("updated_at")
+  deletedAt  DateTime?                @map("deleted_at")
+
+  article Article              @relation("ArticleCommentArticle", fields: [articleId], references: [id], onDelete: Cascade)
+  likes   ArticleCommentLike[]
+
+  @@index([articleId, status])
+  @@index([authorType, authorId])
+  @@map("article_comments")
+}
+
+/// 「有帮助」点赞（M5-N2）：员工与顾客身份分开计数互不串；(commentId, identityType, identityId)
+/// 唯一 = 同人防重，已赞再调 = 取消（删行 + 计数回减）。
+model ArticleCommentLike {
+  id           String                     @id @default(cuid())
+  commentId    String                     @map("comment_id")
+  identityType ArticleCommentIdentityType
+  identityId   String                     @map("identity_id")
+  createdAt    DateTime                   @default(now()) @map("created_at")
+
+  comment ArticleComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, identityType, identityId])
+  @@index([identityType, identityId])
+  @@map("article_comment_likes")
+}
+
+enum ArticleCommentAuthorType {
+  USER // 顾客（小程序会话）
+  STAFF // 员工（staffapp 会话）
+  ADMIN_OFFICIAL // 总部官方回复（admin 后台以官方身份发）
+}
+
+enum ArticleCommentStatus {
+  VISIBLE // 先发后审：发布即可见
+  HIDDEN // admin 下架（所有端不可见）
+}
+
+enum ArticleCommentIdentityType {
+  USER
+  STAFF
 }

@@ -148,6 +148,94 @@ export const articleRouter = createCrudRouterWithCustom(
           data: { deletedAt: new Date() },
         });
       }),
+
+    // ============================================
+    // 评论管理（M5-N2，方案 §五 5.3）：筛选/隐藏恢复/官方回复
+    // ============================================
+
+    comments: permissionProcedure('article', 'read')
+      .input(
+        z
+          .object({
+            page: z.number().int().positive().optional(),
+            pageSize: z.number().int().positive().optional(),
+            articleId: z.string().optional(),
+            authorType: z.enum(['USER', 'STAFF', 'ADMIN_OFFICIAL']).optional(),
+            status: z.enum(['VISIBLE', 'HIDDEN']).optional(),
+            search: z.string().optional(),
+          })
+          .optional(),
+      )
+      .query(async ({ ctx, input }) => {
+        const page = input?.page ?? 1;
+        const pageSize = input?.pageSize ?? 20;
+        const where: any = { deletedAt: null };
+        if (input?.articleId) where.articleId = input.articleId;
+        if (input?.authorType) where.authorType = input.authorType;
+        if (input?.status) where.status = input.status;
+        if (input?.search) {
+          where.OR = [
+            { content: { contains: input.search, mode: 'insensitive' } },
+            { authorName: { contains: input.search, mode: 'insensitive' } },
+          ];
+        }
+
+        const [items, total] = await Promise.all([
+          ctx.prisma.articleComment.findMany({
+            where,
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+            orderBy: { createdAt: 'desc' },
+            include: { article: { select: { id: true, title: true } } },
+          }),
+          ctx.prisma.articleComment.count({ where }),
+        ]);
+        return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+      }),
+
+    setCommentStatus: permissionProcedure('article', 'update')
+      .input(
+        z.object({
+          id: z.string(),
+          status: z.enum(['VISIBLE', 'HIDDEN']),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const comment = await ctx.prisma.articleComment.findFirst({
+          where: { id: input.id, deletedAt: null },
+          select: { id: true },
+        });
+        if (!comment) throw new NotFoundBusinessException('ArticleComment', input.id);
+        return ctx.prisma.articleComment.update({
+          where: { id: input.id },
+          data: { status: input.status },
+        });
+      }),
+
+    officialReply: permissionProcedure('article', 'update')
+      .input(
+        z.object({
+          articleId: z.string(),
+          content: z.string().trim().min(1, '回复内容不能为空').max(500, '回复最多500个字符'),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const article = await ctx.prisma.article.findFirst({
+          where: { id: input.articleId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!article) throw new NotFoundBusinessException('Article', input.articleId);
+        return ctx.prisma.articleComment.create({
+          data: {
+            articleId: input.articleId,
+            authorType: 'ADMIN_OFFICIAL',
+            authorId: ctx.user?.id ?? '',
+            authorName: '罗丽芬总部',
+            content: input.content,
+            status: 'VISIBLE',
+          },
+        });
+      }),
   }),
   {
     includeGetMany: false,

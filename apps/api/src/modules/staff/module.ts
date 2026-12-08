@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConversationModule } from '../conversation/conversation.module';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { RedisService } from '../../shared/services/redis.service';
@@ -20,6 +21,7 @@ import { StaffTaskRulesService } from './services/staff-task-rules.service';
 import { StaffTaskScopeService } from './services/staff-task-scope.service';
 import { StaffTasksService } from './services/staff-tasks.service';
 import { StaffInfoService } from './services/staff-info.service';
+import { StaffInfoSummaryService } from './services/staff-info-summary.service';
 import { StaffTodayService } from './services/staff-today.service';
 import { ItemcodeEventInboxService } from './services/itemcode-event-inbox.service';
 import { buildStaffMonoTools } from './tools/staff-mono.tools';
@@ -32,14 +34,16 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
  * - 对话：POST /api/staff/chat/stream（SSE 主路径）+ POST /api/staff/chat（同步兜底）
  * - 到店券核销：GET /api/staff/orders/by-code/:token + POST /api/staff/orders/:id/fulfill（C2）
  * - 今天/任务/统计：GET /api/staff/today、/tasks*、/stats（D1）
- * - 资讯：GET /api/staff/info*、POST /info/:id/read、/info/read-all（M5-N1）
+ * - 资讯：GET /api/staff/info*、POST /info/:id/read、/info/read-all（M5-N1）；评论/点赞/AI 总结（M5-N2）
  * - 一物一码入站：POST /api/open/itemcode/events（D1，验签照 claim-revoked 先例）
  * - 工具：staff 独立注册表（STAFF_TOOL_REGISTRY）只注册员工只读查询，
  *   与 agent-runtime 的 admin 注册表物理隔离；出站签名查一物一码 /open/mall/query/*。
  * AgentResolverService/LlmClientService/RedisService 上游不导出，
  * 按 wechat-kf/sidebar/moment 先例自行 re-provide；LlmTraceModule 是全局模块直接注入。
+ * ConversationModule 只为 KfComplianceService（留言违禁词复用同词表，content 模块先例）。
  */
 @Module({
+  imports: [ConversationModule],
   controllers: [
     StaffAuthController,
     StaffChatController,
@@ -71,6 +75,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     ItemcodeEventInboxService,
     StaffTasksService,
     StaffInfoService,
+    StaffInfoSummaryService,
     StaffTodayService,
     // re-provide（上游不导出，wechat-kf/sidebar 先例）
     AgentResolverService,

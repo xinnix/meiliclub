@@ -200,6 +200,12 @@ export const ArticleStatusOptions = [
   { label: 'OFFLINE', value: 'OFFLINE' },
 ] as const;
 
+export const ArticleAudienceOptions = [
+  { label: 'CUSTOMER', value: 'CUSTOMER' },
+  { label: 'STAFF', value: 'STAFF' },
+  { label: 'BOTH', value: 'BOTH' },
+] as const;
+
 export const CopilotTaskTypeOptions = [
   { label: 'REPURCHASE', value: 'REPURCHASE' },
   { label: 'FOLLOW_UP', value: 'FOLLOW_UP' },
@@ -288,6 +294,7 @@ export const StaffAgentActionStatusOptions = [
   { label: '已确认', value: 'CONFIRMED' },
   { label: '已取消', value: 'CANCELLED' },
   { label: 'EXPIRED', value: 'EXPIRED' },
+  { label: 'EXECUTED', value: 'EXECUTED' },
 ] as const;
 
 export const MomentDraftStatusOptions = [
@@ -498,4 +505,20 @@ export const ItemcodeInboxStatusOptions = [
   { label: 'RECEIVED', value: 'RECEIVED' },
   { label: 'PROCESSED', value: 'PROCESSED' },
   { label: '失败', value: 'FAILED' },
+] as const;
+
+export const ArticleCommentAuthorTypeOptions = [
+  { label: 'USER', value: 'USER' },
+  { label: 'STAFF', value: 'STAFF' },
+  { label: 'ADMIN_OFFICIAL', value: 'ADMIN_OFFICIAL' },
+] as const;
+
+export const ArticleCommentStatusOptions = [
+  { label: 'VISIBLE', value: 'VISIBLE' },
+  { label: 'HIDDEN', value: 'HIDDEN' },
+] as const;
+
+export const ArticleCommentIdentityTypeOptions = [
+  { label: 'USER', value: 'USER' },
+  { label: 'STAFF', value: 'STAFF' },
 ] as const;

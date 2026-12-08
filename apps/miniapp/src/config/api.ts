@@ -47,6 +47,8 @@ export const API_ENDPOINTS = {
   // 资讯内容（公开端点，复用 article 模块）
   articles: '/articles',
   articleDetail: (id: string) => `/articles/${id}`,
+  articleComments: (id: string) => `/articles/${id}/comments`,
+  articleCommentLike: (commentId: string) => `/articles/comments/${commentId}/like`,
 
   // 商城（地址/购物车/订单/支付）
   mallAddresses: '/mall/addresses',
