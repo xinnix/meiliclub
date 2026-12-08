@@ -537,6 +537,8 @@ export const QUERY_ENDPOINTS = {
   performance: '/open/mall/query/performance',
   overview: '/open/mall/query/overview',
   products: '/open/mall/query/products',
+  /** M3-C 顾客活动（按手机号查扫码/售出/业绩摘要；两仓 open_mall_contract 同步维护） */
+  customer_activity: '/open/mall/query/customer_activity',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
@@ -547,6 +549,7 @@ export const QUERY_SCOPES: Record<QueryType, string> = {
   performance: 'query:performance',
   overview: 'query:overview',
   products: 'query:products',
+  customer_activity: 'query:customer_activity',
 };
 
 /** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */
@@ -675,6 +678,36 @@ export const StaffQuerySchema = z.object({
   keyword: z.string().max(64).optional(),
 });
 export type StaffQuery = z.infer<typeof StaffQuerySchema>;
+
+/**
+ * M3-C 顾客活动查询入参（GET /open/mall/query/customer_activity）：
+ * 操作人 staffUserId + 顾客手机号（真实号码，签名通道传输，不进 LLM 上下文——
+ * 商城侧由服务端按 customerId 解析后调用，工具入参只有 customerId）。
+ */
+export const CustomerActivityQuerySchema = StaffQuerySchema.extend({
+  /** 顾客手机号（必填；商城服务端解析注入，模型侧永不可见） */
+  phone: z.string().min(7).max(20),
+});
+export type CustomerActivityQuery = z.infer<typeof CustomerActivityQuerySchema>;
+
+/** 顾客活动行（扫码/售出/业绩三源并轨，时间倒序分页） */
+export const CustomerActivityRowSchema = z.object({
+  /** scan=扫码领分（会员端）/ sold=售出核销 / performance=美导业绩登记 */
+  kind: z.enum(['scan', 'sold', 'performance']),
+  /** 码值明文（签名通道可带；商城出口打码为尾 4 位） */
+  codeValue: z.string().nullable(),
+  productName: z.string().nullable(),
+  dealerName: z.string().nullable(),
+  /** 扫码入账积分（scan 行有值，其余 null） */
+  points: z.number().int().nullable(),
+  /** 事件时间 ISO（scan=领取时刻 / sold=售出时刻 / performance=登记时刻） */
+  soldAt: z.string().nullable(),
+  /** 核销渠道 mall=商城 member=会员端（scan 行有值，其余 null） */
+  channel: z.string().nullable(),
+  /** 退货标记（sold 行有值：1=已退） */
+  returnStatus: z.number().int().nullable(),
+});
+export type CustomerActivityRow = z.infer<typeof CustomerActivityRowSchema>;
 
 /** 员工票固定验签向量(与 mono 侧签票互为镜像的测试锚点) */
 export const EXAMPLE_STAFF_TICKET_PAYLOAD: StaffTicketPayload = {
