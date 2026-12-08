@@ -964,7 +964,7 @@ model GrowthValueLedger {
   id        String   @id @default(cuid())
   userId    String   @map("user_id")
   delta     Int // 正/负成长值
-  rate      Float    // 发生时换算比例（成长值/元，可小数），审计口径
+  rate      Float // 发生时换算比例（成长值/元，可小数），审计口径
   source    String // 来源类型
   sourceId  String   @map("source_id") // 关联单号（MIGRATION 为 userId）
   createdAt DateTime @default(now()) @map("created_at")
@@ -1131,7 +1131,7 @@ model Product {
   trialDays          Int?          @map("trial_days")
   status             ProductStatus @default(DRAFT)
   stock              Int? // 售卖库存；null = 不限（基线商品无库存概念），0 = 售罄。下单预扣，关单/退款回补
-  beautyMeta         Json? @map("beauty_meta") // 测肤扩展：{ concerns: string[] } 主诉标签（居家搭配推荐按它匹配；无此字段的商品不参与推荐）
+  beautyMeta         Json?         @map("beauty_meta") // 测肤扩展：{ concerns: string[] } 主诉标签（居家搭配推荐按它匹配；无此字段的商品不参与推荐）
   itemcodeExternalId Int?          @unique @map("itemcode_external_id") // 一物一码 product_product.id（「引入商城」来源，幂等键；随源端同步刷新名称/主图，源端停用自动下架。可空唯一：基线商品 null 不受限）
   sort               Int           @default(0)
   createdById        String?       @map("created_by_id")
@@ -1190,28 +1190,30 @@ model Gift {
 // 结构对齐 Gift（status 三态/软删/sort）；内容为 Quill 富文本 HTML
 // ============================================
 model Article {
-  id          String        @id @default(cuid())
+  id          String          @id @default(cuid())
   title       String
-  summary     String?       @db.Text // 摘要（列表卡与置顶卡展示）
-  coverImage  String?       @map("cover_image")
-  content     String        @db.Text // Quill 富文本 HTML（admin RichTextEditor 输出）
+  summary     String?         @db.Text // 摘要（列表卡与置顶卡展示）
+  coverImage  String?         @map("cover_image")
+  content     String          @db.Text // Quill 富文本 HTML（admin RichTextEditor 输出）
   category    String? // 展示分类（自由文本，领域中性）
-  isPinned    Boolean       @default(false) @map("is_pinned") // 置顶：首页精选内容首位大卡
-  status      ArticleStatus @default(DRAFT)
+  isPinned    Boolean         @default(false) @map("is_pinned") // 置顶：首页精选内容首位大卡
+  status      ArticleStatus   @default(DRAFT)
   audience    ArticleAudience @default(CUSTOMER) // 受众（M5-N1）：公开端 CUSTOMER/BOTH，员工端 STAFF/BOTH
-  sort        Int           @default(0) // 数值小在前
-  publishedAt DateTime?     @map("published_at") // 首次发布时间，编辑不刷新
-  viewCount   Int           @default(0) @map("view_count")
-  createdById String?       @map("created_by_id")
-  updatedById String?       @map("updated_by_id")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
-  deletedAt   DateTime?     @map("deleted_at")
+  aiSummary   Json?           @map("ai_summary") // AI 总结缓存（M5-N2）：{points: string[3], takeaway, generatedAt, model?}；员工首开详情懒生成，单份不按角色分版
+  sort        Int             @default(0) // 数值小在前
+  publishedAt DateTime?       @map("published_at") // 首次发布时间，编辑不刷新
+  viewCount   Int             @default(0) @map("view_count")
+  createdById String?         @map("created_by_id")
+  updatedById String?         @map("updated_by_id")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  deletedAt   DateTime?       @map("deleted_at")
 
   createdBy Admin? @relation("ArticleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("ArticleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
-  reads StaffArticleRead[] @relation("StaffArticleReadArticle")
+  reads    StaffArticleRead[] @relation("StaffArticleReadArticle")
+  comments ArticleComment[]   @relation("ArticleCommentArticle")
 
   @@index([status])
   @@index([isPinned])
@@ -1251,15 +1253,15 @@ model Store {
   updatedAt       DateTime    @updatedAt @map("updated_at")
   deletedAt       DateTime?   @map("deleted_at")
 
-  createdBy       Admin?           @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  orders          Order[]
-  dealer          Dealer?          @relation("StoreDealer", fields: [dealerId], references: [id], onDelete: SetNull)
-  staff           StoreStaff[]
-  channelBindings ChannelBinding[]
-  claimedCoupons  Coupon[]         @relation("CouponClaimedStore")
+  createdBy         Admin?                  @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  orders            Order[]
+  dealer            Dealer?                 @relation("StoreDealer", fields: [dealerId], references: [id], onDelete: SetNull)
+  staff             StoreStaff[]
+  channelBindings   ChannelBinding[]
+  claimedCoupons    Coupon[]                @relation("CouponClaimedStore")
   settlementRecords StoreSettlementRecord[]
-  merchant        Merchant?        @relation("MerchantStore")
-  liveCode        LiveCode?        @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
+  merchant          Merchant?               @relation("MerchantStore")
+  liveCode          LiveCode?               @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([deletedAt])
@@ -1271,53 +1273,53 @@ model Store {
 // 订单模型 (Order)
 // ============================================
 model Order {
-  id                       String      @id @default(cuid())
-  orderNo                  String      @unique @map("order_no")
-  source                   OrderSource @default(KF_SESSION)
-  contactId                String?     @map("contact_id") // 可空：小程序自主下单无客服 Contact
-  userId                   String?     @map("user_id") // 小程序下单用户
-  productId                String?     @map("product_id") // 可空：积分兑换单无现金商品
-  giftId                   String?     @map("gift_id") // 积分兑换的礼品
-  couponId                 String?     @unique @map("coupon_id") // 兑换卡核销（COUPON_REDEEM 单必填；unique，专指兑换卡单）
-  discountCouponId         String?     @map("discount_coupon_id") // 到店券单关联券实例（STORE_COUPON 单必填；不可复用 couponId）
-  sessionId                String?     @map("session_id")
-  storeId                  String?     @map("store_id") // 门店单归属（source=STORE/STORE_COUPON 时必填）
-  quantity                 Int         @default(1)
-  unitPriceFen             Int         @map("unit_price_fen")
-  originalAmountFen        Int?        @map("original_amount_fen") // 券面展示价（分）：到店券单的「价值 ¥398」与应结基数
-  discountFen              Int?        @map("discount_fen") // 本次抵扣金额（分）：到店券单 = originalAmountFen
-  totalAmountFen           Int         @map("total_amount_fen") // 实付金额（分）；到店券单恒为 0
+  id                       String           @id @default(cuid())
+  orderNo                  String           @unique @map("order_no")
+  source                   OrderSource      @default(KF_SESSION)
+  contactId                String?          @map("contact_id") // 可空：小程序自主下单无客服 Contact
+  userId                   String?          @map("user_id") // 小程序下单用户
+  productId                String?          @map("product_id") // 可空：积分兑换单无现金商品
+  giftId                   String?          @map("gift_id") // 积分兑换的礼品
+  couponId                 String?          @unique @map("coupon_id") // 兑换卡核销（COUPON_REDEEM 单必填；unique，专指兑换卡单）
+  discountCouponId         String?          @map("discount_coupon_id") // 到店券单关联券实例（STORE_COUPON 单必填；不可复用 couponId）
+  sessionId                String?          @map("session_id")
+  storeId                  String?          @map("store_id") // 门店单归属（source=STORE/STORE_COUPON 时必填）
+  quantity                 Int              @default(1)
+  unitPriceFen             Int              @map("unit_price_fen")
+  originalAmountFen        Int?             @map("original_amount_fen") // 券面展示价（分）：到店券单的「价值 ¥398」与应结基数
+  discountFen              Int?             @map("discount_fen") // 本次抵扣金额（分）：到店券单 = originalAmountFen
+  totalAmountFen           Int              @map("total_amount_fen") // 实付金额（分）；到店券单恒为 0
   fulfillType              OrderFulfillType @default(MAIL) @map("fulfill_type") // 履约方式：邮寄 / 到店
-  pointsCost               Int?        @map("points_cost") // 积分兑换消耗积分（POINTS_REDEEM 单必填）
-  status                   OrderStatus @default(PENDING)
+  pointsCost               Int?             @map("points_cost") // 积分兑换消耗积分（POINTS_REDEEM 单必填）
+  status                   OrderStatus      @default(PENDING)
   addressSnapshot          Json? // 下单时收货地址快照（防地址后续被改）
-  shipCompany              String?     @map("ship_company") // 物流公司名称（展示用，SHIPPED 后填写）
-  shipCompanyCode          String?     @map("ship_company_code") // 微信运力编码 delivery_id（如 ZTO，上报微信用）
-  shipNo                   String?     @map("ship_no") // 物流单号
-  shippedAt                DateTime?   @map("shipped_at") // 发货时间
-  wechatShippingUploadedAt DateTime?   @map("wechat_shipping_uploaded_at") // 发货信息上报微信成功时间
-  wechatShippingError      String?     @map("wechat_shipping_error") // 上报失败原因（可重试）
-  confirmedAt              DateTime?   @map("confirmed_at") // 确认收货时间
-  expireAt                 DateTime?   @map("expire_at") // 支付截止时间（超时关单用）
-  paidAt                   DateTime?   @map("paid_at")
-  paidTransactionId        String?     @map("paid_transaction_id")
-  refundedAt               DateTime?   @map("refunded_at")
-  refundAmountFen          Int?        @map("refund_amount_fen")
-  refundReason             String?     @map("refund_reason")
+  shipCompany              String?          @map("ship_company") // 物流公司名称（展示用，SHIPPED 后填写）
+  shipCompanyCode          String?          @map("ship_company_code") // 微信运力编码 delivery_id（如 ZTO，上报微信用）
+  shipNo                   String?          @map("ship_no") // 物流单号
+  shippedAt                DateTime?        @map("shipped_at") // 发货时间
+  wechatShippingUploadedAt DateTime?        @map("wechat_shipping_uploaded_at") // 发货信息上报微信成功时间
+  wechatShippingError      String?          @map("wechat_shipping_error") // 上报失败原因（可重试）
+  confirmedAt              DateTime?        @map("confirmed_at") // 确认收货时间
+  expireAt                 DateTime?        @map("expire_at") // 支付截止时间（超时关单用）
+  paidAt                   DateTime?        @map("paid_at")
+  paidTransactionId        String?          @map("paid_transaction_id")
+  refundedAt               DateTime?        @map("refunded_at")
+  refundAmountFen          Int?             @map("refund_amount_fen")
+  refundReason             String?          @map("refund_reason")
   metadata                 Json?
-  createdById              String?     @map("created_by_id")
-  createdAt                DateTime    @default(now()) @map("created_at")
-  updatedAt                DateTime    @updatedAt @map("updated_at")
+  createdById              String?          @map("created_by_id")
+  createdAt                DateTime         @default(now()) @map("created_at")
+  updatedAt                DateTime         @updatedAt @map("updated_at")
 
-  contact Contact?             @relation(fields: [contactId], references: [id])
-  user    User?                @relation(fields: [userId], references: [id])
-  product Product?             @relation(fields: [productId], references: [id])
-  gift    Gift?                @relation(fields: [giftId], references: [id])
-  coupon         Coupon?               @relation(fields: [couponId], references: [id])
-  discountCoupon Coupon?               @relation("OrderDiscountCoupon", fields: [discountCouponId], references: [id])
-  session        ConversationSession?  @relation(fields: [sessionId], references: [id])
-  store          Store?                @relation(fields: [storeId], references: [id], onDelete: SetNull)
-  items          OrderItem[]
+  contact          Contact?               @relation(fields: [contactId], references: [id])
+  user             User?                  @relation(fields: [userId], references: [id])
+  product          Product?               @relation(fields: [productId], references: [id])
+  gift             Gift?                  @relation(fields: [giftId], references: [id])
+  coupon           Coupon?                @relation(fields: [couponId], references: [id])
+  discountCoupon   Coupon?                @relation("OrderDiscountCoupon", fields: [discountCouponId], references: [id])
+  session          ConversationSession?   @relation(fields: [sessionId], references: [id])
+  store            Store?                 @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  items            OrderItem[]
   settlementRecord StoreSettlementRecord?
 
   @@index([contactId])
@@ -1519,7 +1521,7 @@ model Employee {
   assignedTasks        CopilotTask[]       @relation("CopilotTaskAssignee") // 派单的销售任务
   assignedContentTasks ContentTask[]       @relation("ContentTaskAssignee") // 派单的内容任务（F10 P2）
   advisorAssignments   AdvisorAssignment[] // 专属顾问分配单（客户-顾问关系）
-  storeStaffs          StoreStaff[]        // 配对的美容师缓存行（A-P3 渠道线）
+  storeStaffs          StoreStaff[] // 配对的美容师缓存行（A-P3 渠道线）
 
   @@index([isActive, sort])
   @@index([phone])
@@ -1744,25 +1746,25 @@ enum CouponStoreScopeType {
 }
 
 model CouponTemplate {
-  id          String               @id @default(cuid())
-  name        String
-  productId   String               @map("product_id")
-  kind        CouponKind           @default(REDEEM) // 券型；存量券模板默认兑换卡
-  totalCount  Int?                 @map("total_count") // 发放上限；null = 不限
-  validDays   Int                  @default(30) @map("valid_days") // 发放后 N 天内可兑换/可到店（方案拍板默认 30 天）
-  perUserLimit Int                 @default(1) @map("per_user_limit") // 每人限领数（到店券；0/负数视为不限）
-  storeSettlementFen Int           @default(0) @map("store_settlement_fen") // 门店应结金额（分），核销后入凭证
-  storeScopeType CouponStoreScopeType @default(ALL) @map("store_scope_type") // 可领取门店范围
-  storeScopeIds Json?              @map("store_scope_ids") // LIST 模式下的门店 id 数组
-  displayPriceFen Int              @default(0) @map("display_price_fen") // 券面展示价（分）：到店单 originalAmountFen 来源
-  serviceItemId   String?          @map("service_item_id") // 关联测肤到店项目（报告页按它预选券模板；null = 不关联）
-  status      CouponTemplateStatus @default(DRAFT)
-  sort        Int                  @default(0)
-  createdById String?              @map("created_by_id")
-  updatedById String?              @map("updated_by_id")
-  createdAt   DateTime             @default(now()) @map("created_at")
-  updatedAt   DateTime             @updatedAt @map("updated_at")
-  deletedAt   DateTime?            @map("deleted_at")
+  id                 String               @id @default(cuid())
+  name               String
+  productId          String               @map("product_id")
+  kind               CouponKind           @default(REDEEM) // 券型；存量券模板默认兑换卡
+  totalCount         Int?                 @map("total_count") // 发放上限；null = 不限
+  validDays          Int                  @default(30) @map("valid_days") // 发放后 N 天内可兑换/可到店（方案拍板默认 30 天）
+  perUserLimit       Int                  @default(1) @map("per_user_limit") // 每人限领数（到店券；0/负数视为不限）
+  storeSettlementFen Int                  @default(0) @map("store_settlement_fen") // 门店应结金额（分），核销后入凭证
+  storeScopeType     CouponStoreScopeType @default(ALL) @map("store_scope_type") // 可领取门店范围
+  storeScopeIds      Json?                @map("store_scope_ids") // LIST 模式下的门店 id 数组
+  displayPriceFen    Int                  @default(0) @map("display_price_fen") // 券面展示价（分）：到店单 originalAmountFen 来源
+  serviceItemId      String?              @map("service_item_id") // 关联测肤到店项目（报告页按它预选券模板；null = 不关联）
+  status             CouponTemplateStatus @default(DRAFT)
+  sort               Int                  @default(0)
+  createdById        String?              @map("created_by_id")
+  updatedById        String?              @map("updated_by_id")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+  deletedAt          DateTime?            @map("deleted_at")
 
   product             Product             @relation(fields: [productId], references: [id])
   serviceItem         SkinServiceItem?    @relation(fields: [serviceItemId], references: [id], onDelete: SetNull)
@@ -1797,13 +1799,13 @@ model Coupon {
   updatedAt            DateTime     @updatedAt @map("updated_at")
   // 券是审计记录，不设软删（对齐 PointsLedger 记账语义）
 
-  template       CouponTemplate @relation(fields: [templateId], references: [id])
-  contact        Contact?       @relation(fields: [contactId], references: [id])
-  claimedStore   Store?         @relation("CouponClaimedStore", fields: [claimedStoreId], references: [id], onDelete: SetNull)
-  issuedUser     User?          @relation("CouponIssuedUser", fields: [userId], references: [id], onDelete: SetNull)
-  claimedUser    User?          @relation("CouponClaimedUser", fields: [claimedUserId], references: [id], onDelete: SetNull)
-  order          Order?
-  discountOrders Order[]        @relation("OrderDiscountCoupon")
+  template          CouponTemplate          @relation(fields: [templateId], references: [id])
+  contact           Contact?                @relation(fields: [contactId], references: [id])
+  claimedStore      Store?                  @relation("CouponClaimedStore", fields: [claimedStoreId], references: [id], onDelete: SetNull)
+  issuedUser        User?                   @relation("CouponIssuedUser", fields: [userId], references: [id], onDelete: SetNull)
+  claimedUser       User?                   @relation("CouponClaimedUser", fields: [claimedUserId], references: [id], onDelete: SetNull)
+  order             Order?
+  discountOrders    Order[]                 @relation("OrderDiscountCoupon")
   settlementRecords StoreSettlementRecord[]
 
   @@index([templateId])
@@ -1822,20 +1824,20 @@ model Coupon {
 // 侧边栏「待跟进」置顶 + AI 跟进话术（发送走人工确认，P1 红线内）
 // ============================================
 model CopilotTask {
-  id         String                  @id @default(cuid())
+  id                   String                 @id @default(cuid())
   // B-P1 D1：放宽到任意主体。存量企微侧栏任务恒有 contactId + WECOM_SIDEBAR，
   // 员工端任务可无企微联系人（userId / 外部引用 subjectRef），surface=STAFFAPP。
-  contactId  String?                 @map("contact_id")
-  userId     String?                 @map("user_id") // 小程序顾客（无企微联系人也能挂任务）
-  assigneeId String?                 @map("assignee_id") // 派单归属销售（创建时解析 Contact.owner，Employee.id）
-  handledBy  String?                 @map("handled_by") // 实际处理人（完成时回填：企微 userid 或 admin:<id>，审计快照）
-  surface    CopilotTaskSurface      @default(WECOM_SIDEBAR) // 展示面隔离：侧栏查询恒带 WECOM_SIDEBAR 过滤
-  taskType   CopilotTaskType         @default(REPURCHASE) @map("task_type")
-  status     CopilotTaskStatus       @default(PENDING)
-  sourceType CopilotTaskSourceType?  @map("source_type") // 触发源类型；与 sourceId/taskType 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
-  sourceId   String?                 @map("source_id") // 触发对象 id（订单 id / 一物一码事件 id / 商城事件 id）
-  title      String? // 任务标题（FOLLOW_UP 必填；空则前端按类型 label 渲染）
-  payload    Json? // 任务上下文 + 话术缓存 {orderNo, productName, ..., suggestText?}
+  contactId            String?                @map("contact_id")
+  userId               String?                @map("user_id") // 小程序顾客（无企微联系人也能挂任务）
+  assigneeId           String?                @map("assignee_id") // 派单归属销售（创建时解析 Contact.owner，Employee.id）
+  handledBy            String?                @map("handled_by") // 实际处理人（完成时回填：企微 userid 或 admin:<id>，审计快照）
+  surface              CopilotTaskSurface     @default(WECOM_SIDEBAR) // 展示面隔离：侧栏查询恒带 WECOM_SIDEBAR 过滤
+  taskType             CopilotTaskType        @default(REPURCHASE) @map("task_type")
+  status               CopilotTaskStatus      @default(PENDING)
+  sourceType           CopilotTaskSourceType? @map("source_type") // 触发源类型；与 sourceId/taskType 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
+  sourceId             String?                @map("source_id") // 触发对象 id（订单 id / 一物一码事件 id / 商城事件 id）
+  title                String? // 任务标题（FOLLOW_UP 必填；空则前端按类型 label 渲染）
+  payload              Json? // 任务上下文 + 话术缓存 {orderNo, productName, ..., suggestText?}
   // ─── 主体与外部引用（一物一码货的任务记源端单号）─────────────────────
   subjectType          CopilotTaskSubjectType @default(CONTACT) @map("subject_type")
   subjectRef           String?                @map("subject_ref") // 流转单号/退货单号/异常单号/预警键
@@ -1851,16 +1853,16 @@ model CopilotTask {
   actionKey            String?                @map("action_key") // staffapp 白名单映射 URL（语义键，不存 URL）
   actionParams         Json?                  @map("action_params")
   priority             Int                    @default(0)
-  triggerAt  DateTime               @map("trigger_at") // 触发时间 = 业务发生时间 + 规则延迟分钟
-  doneAt     DateTime?              @map("done_at")
-  createdAt  DateTime               @default(now()) @map("created_at")
-  updatedAt  DateTime               @updatedAt @map("updated_at")
+  triggerAt            DateTime               @map("trigger_at") // 触发时间 = 业务发生时间 + 规则延迟分钟
+  doneAt               DateTime?              @map("done_at")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
   // 跟进任务是销售动作记录，不设软删（对齐 SendEvent 流水语义）
 
-  contact       Contact?      @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  user          User?         @relation("CopilotTaskUser", fields: [userId], references: [id], onDelete: SetNull)
-  staffAccount  StaffAccount? @relation("CopilotTaskStaffAccount", fields: [staffAccountId], references: [id], onDelete: SetNull)
-  assignee      Employee?     @relation("CopilotTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  contact      Contact?      @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  user         User?         @relation("CopilotTaskUser", fields: [userId], references: [id], onDelete: SetNull)
+  staffAccount StaffAccount? @relation("CopilotTaskStaffAccount", fields: [staffAccountId], references: [id], onDelete: SetNull)
+  assignee     Employee?     @relation("CopilotTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
 
   @@unique([sourceType, sourceId, taskType])
   @@index([status, triggerAt])
@@ -2367,43 +2369,43 @@ enum ContentTaskStatus {
 // 硬隔离在 ContentTaskService.generateTopics（仅私域可调）与 prompt 组装层强制。
 // ============================================
 model ContentTask {
-  id                String                 @id @default(cuid())
-  title             String // 内部管理标题
-  channel           ContentTaskChannel
-  contentType       ContentTaskContentType @default(COPY)
-  status            ContentTaskStatus      @default(DRAFT)
-  brief             String                 @db.Text // 生成输入：主题/目的（写越具体生成越准）
-  productId         String?                @map("product_id") // 关联商品（仅生成输入，不建外键；MomentDraft.productId 先例）
-  output            Json? // 产物契约 shared ContentCopyOutputSchema（variants/hashtags/imageHint + aiGenerated 标识）
-  compliance        Json? // 最近一次合规校验 { ok, words, checkedAt }（进 READY 的依据/FAILED 的拦截记录）
-  assetIds          String[]               @default([]) // 选用素材（ContentAsset，生成参考与转草稿配图）
-  generatedAssetIds String[]               @default([]) // 合成产物素材（P3 图片合成回填，本期空）
-  assigneeId        String?                @map("assignee_id") // 派给员工（转草稿时映射其 wecomUserid 为发表成员）
-  styleTemplateId   String?                @map("style_template_id") // 风格模板（仅 CAROUSEL 生成输入，不建外键；productId 先例）
-  styleSnapshot     Json? // 生成时风格快照 { templateId, templateName, visualTheme, textConfig, snapshottedAt }（shared parseContentStyleSnapshot）——模板后续编辑/停用不影响历史任务重渲染与单页重写
-  sourceType        String?                @map("source_type") // 触发源类型；与 sourceId 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
-  sourceId          String?                @map("source_id")
-  publishRef        Json? // 分发回执 { momentDraftId, momentId }（syncDistribution 回填 momentId）
-  failReason        String?                @db.Text // 生成失败/合规拦截原因（FAILED 时可读展示）
+  id                    String                 @id @default(cuid())
+  title                 String // 内部管理标题
+  channel               ContentTaskChannel
+  contentType           ContentTaskContentType @default(COPY)
+  status                ContentTaskStatus      @default(DRAFT)
+  brief                 String                 @db.Text // 生成输入：主题/目的（写越具体生成越准）
+  productId             String?                @map("product_id") // 关联商品（仅生成输入，不建外键；MomentDraft.productId 先例）
+  output                Json? // 产物契约 shared ContentCopyOutputSchema（variants/hashtags/imageHint + aiGenerated 标识）
+  compliance            Json? // 最近一次合规校验 { ok, words, checkedAt }（进 READY 的依据/FAILED 的拦截记录）
+  assetIds              String[]               @default([]) // 选用素材（ContentAsset，生成参考与转草稿配图）
+  generatedAssetIds     String[]               @default([]) // 合成产物素材（P3 图片合成回填，本期空）
+  assigneeId            String?                @map("assignee_id") // 派给员工（转草稿时映射其 wecomUserid 为发表成员）
+  styleTemplateId       String?                @map("style_template_id") // 风格模板（仅 CAROUSEL 生成输入，不建外键；productId 先例）
+  styleSnapshot         Json? // 生成时风格快照 { templateId, templateName, visualTheme, textConfig, snapshottedAt }（shared parseContentStyleSnapshot）——模板后续编辑/停用不影响历史任务重渲染与单页重写
+  sourceType            String?                @map("source_type") // 触发源类型；与 sourceId 联合唯一防重（NULL 不参与唯一 → 手建任务可多条）
+  sourceId              String?                @map("source_id")
+  publishRef            Json? // 分发回执 { momentDraftId, momentId }（syncDistribution 回填 momentId）
+  failReason            String?                @db.Text // 生成失败/合规拦截原因（FAILED 时可读展示）
   // ─── 员工端派发范围标记（M5-M1；拍平列，同 copilot_tasks 放宽先例）─────────────
   // 与企微侧栏的 assigneeId（Employee.wecomUserid）并存互不干扰：企微链路零改动，
   // 员工端可见性 = 有范围标记 + 会话范围匹配（staff-content.service 范围矩阵）。
   // 每类范围一个值：经销商（含下级辖区）/ 门店 / 指定员工可组合落库。
-  staffDealerExternalId Int?      @map("staff_dealer_external_id") // 目标经销商节点（一物一码 dealer id）
-  staffDealerPath       Json?     @map("staff_dealer_path") // number[]：目标经销商上级链（不含本级），DEALER 下级命中判据
-  staffStoreId          Int?      @map("staff_store_id") // 目标门店节点（Store.externalId = 一物一码 isStore dealer 节点）
-  staffAccountId        String?   @map("staff_account_id") // 指定员工（staff_accounts.id）
-  staffDispatchedAt     DateTime? @map("staff_dispatched_at") // 员工端派发时间（员工列表排序 + admin 效果视图判据）
-  createdById       String?                @map("created_by_id")
-  updatedById       String?                @map("updated_by_id")
-  createdAt         DateTime               @default(now()) @map("created_at")
-  updatedAt         DateTime               @updatedAt @map("updated_at")
-  deletedAt         DateTime?              @map("deleted_at")
+  staffDealerExternalId Int?                   @map("staff_dealer_external_id") // 目标经销商节点（一物一码 dealer id）
+  staffDealerPath       Json?                  @map("staff_dealer_path") // number[]：目标经销商上级链（不含本级），DEALER 下级命中判据
+  staffStoreId          Int?                   @map("staff_store_id") // 目标门店节点（Store.externalId = 一物一码 isStore dealer 节点）
+  staffAccountId        String?                @map("staff_account_id") // 指定员工（staff_accounts.id）
+  staffDispatchedAt     DateTime?              @map("staff_dispatched_at") // 员工端派发时间（员工列表排序 + admin 效果视图判据）
+  createdById           String?                @map("created_by_id")
+  updatedById           String?                @map("updated_by_id")
+  createdAt             DateTime               @default(now()) @map("created_at")
+  updatedAt             DateTime               @updatedAt @map("updated_at")
+  deletedAt             DateTime?              @map("deleted_at")
 
-  assignee  Employee? @relation("ContentTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  createdBy Admin?    @relation("ContentTaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin?    @relation("ContentTaskUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  staffAccount StaffAccount? @relation("ContentTaskStaffAccount", fields: [staffAccountId], references: [id], onDelete: SetNull)
+  assignee             Employee?             @relation("ContentTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy            Admin?                @relation("ContentTaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy            Admin?                @relation("ContentTaskUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  staffAccount         StaffAccount?         @relation("ContentTaskStaffAccount", fields: [staffAccountId], references: [id], onDelete: SetNull)
   staffContentReceipts StaffContentReceipt[] @relation("StaffContentReceiptTask")
 
   @@unique([sourceType, sourceId])
@@ -2607,9 +2609,9 @@ model StoreStaff {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  store           Store?           @relation(fields: [storeId], references: [id], onDelete: SetNull)
-  employee        Employee?        @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  channelBindings ChannelBinding[]
+  store             Store?                  @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  employee          Employee?               @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  channelBindings   ChannelBinding[]
   settlementRecords StoreSettlementRecord[]
 
   @@index([storeId])
@@ -2638,16 +2640,16 @@ enum ChannelBindingStatus {
 }
 
 model ChannelBinding {
-  id               String                @id @default(cuid())
-  userId           String                @map("user_id")
-  storeId          String?               @map("store_id") // 可空：加好友发生在选店前时先只有人
-  storeStaffId     String?               @map("store_staff_id")
-  dealerExternalId Int?                  @map("dealer_external_id") // 所属经销商快照（随门店解析，防缓存变动）
+  id               String               @id @default(cuid())
+  userId           String               @map("user_id")
+  storeId          String?              @map("store_id") // 可空：加好友发生在选店前时先只有人
+  storeStaffId     String?              @map("store_staff_id")
+  dealerExternalId Int?                 @map("dealer_external_id") // 所属经销商快照（随门店解析，防缓存变动）
   source           ChannelBindingSource
   status           ChannelBindingStatus @default(ACTIVE)
-  replacedById     String?               @map("replaced_by_id") // 换绑后指向新记录（审计链）
-  createdAt        DateTime              @default(now()) @map("created_at")
-  updatedAt        DateTime              @updatedAt @map("updated_at")
+  replacedById     String?              @map("replaced_by_id") // 换绑后指向新记录（审计链）
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   store      Store?      @relation(fields: [storeId], references: [id], onDelete: SetNull)
@@ -2922,11 +2924,11 @@ model StaffAccount {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  copilotTasks    CopilotTask[]     @relation("CopilotTaskStaffAccount")
-  staffAgentRuns  StaffAgentRun[]
-  articleReads    StaffArticleRead[] @relation("StaffArticleReadAccount")
-  contentTasks    StaffContentReceipt[] @relation("StaffContentReceiptAccount")
-  dispatchedContentTasks ContentTask[] @relation("ContentTaskStaffAccount")
+  copilotTasks           CopilotTask[]         @relation("CopilotTaskStaffAccount")
+  staffAgentRuns         StaffAgentRun[]
+  articleReads           StaffArticleRead[]    @relation("StaffArticleReadAccount")
+  contentTasks           StaffContentReceipt[] @relation("StaffContentReceiptAccount")
+  dispatchedContentTasks ContentTask[]         @relation("ContentTaskStaffAccount")
 
   @@index([isActive])
   @@map("staff_accounts")
@@ -2939,21 +2941,21 @@ model StaffAccount {
 // 人脸照片是敏感信息：photoUrl 存相对路径、绝不下发小程序；留存期到由定时任务删文件置空。
 // ============================================
 model SkinReport {
-  id         String   @id @default(cuid())
-  userId     String   @map("user_id")
-  source     String   @default("SOFT") // SOFT = 顾客自助拍照 | DEVICE = 仪器报告导入（A-P3）
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  source     String    @default("SOFT") // SOFT = 顾客自助拍照 | DEVICE = 仪器报告导入（A-P3）
   metrics    Json // 六项指标 {hydration:{level,label},...}（1-5 档，契约见 shared skin.ts）
-  skinType   String   @map("skin_type")
+  skinType   String    @map("skin_type")
   concerns   Json // string[]，主诉（词表：缺水干燥/泛红敏感/毛孔粗大/痘痘/肤色暗沉/细纹）
   summary    String // 一句话评估（合规措辞）
   advice     Json // string[]，护理建议
   answers    Json? // 问卷原答案（快照，问题文案可能调整）
-  photoUrl   String?  @map("photo_url") // 人脸照片相对路径；到期/用户删除后置空；绝不下发
+  photoUrl   String?   @map("photo_url") // 人脸照片相对路径；到期/用户删除后置空；绝不下发
   consentAt  DateTime? @map("consent_at") // 顾客勾选「照片仅用于本次评估」的时刻
   recommend  Json? // {items:[{productId,name,reason,price,kind}]}（落库快照，商品改价不回写）
-  reportedAt DateTime @default(now()) @map("reported_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @updatedAt @map("updated_at")
+  reportedAt DateTime  @default(now()) @map("reported_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
 
   user User @relation("SkinReportUser", fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2964,24 +2966,24 @@ model SkinReport {
 // 总部服务项目模板（到店项目推荐源；A-P3 绑定门店后再按门店价目校正）。
 // 刻意不放进 Product：到店项目不可线上下单，独立表零侵入商城可售目录。
 model SkinServiceItem {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   name        String
   category    String? // 项目类目（如 面部护理/身体养护）
-  description String?  @db.Text
-  durationMin Int?     @map("duration_min") // 时长（分钟）
-  priceFen    Int      @map("price_fen") // 展示价（分）
-  coverImage  String?  @map("cover_image")
-  concerns    Json     @default("[]") // string[] 主诉标签（与报告 concerns 同词表；推荐按它匹配）
-  status      String   @default("ACTIVE") // ACTIVE | ARCHIVED
-  sort        Int      @default(0)
-  createdById String?  @map("created_by_id")
-  updatedById String?  @map("updated_by_id")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  description String?   @db.Text
+  durationMin Int?      @map("duration_min") // 时长（分钟）
+  priceFen    Int       @map("price_fen") // 展示价（分）
+  coverImage  String?   @map("cover_image")
+  concerns    Json      @default("[]") // string[] 主诉标签（与报告 concerns 同词表；推荐按它匹配）
+  status      String    @default("ACTIVE") // ACTIVE | ARCHIVED
+  sort        Int       @default(0)
+  createdById String?   @map("created_by_id")
+  updatedById String?   @map("updated_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
   deletedAt   DateTime? @map("deleted_at")
 
-  createdBy Admin? @relation("SkinServiceItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy Admin? @relation("SkinServiceItemUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy       Admin?           @relation("SkinServiceItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy       Admin?           @relation("SkinServiceItemUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   couponTemplates CouponTemplate[]
 
   @@map("skin_service_items")
@@ -2995,23 +2997,23 @@ model SkinServiceItem {
 /// 逻辑写在代码（STAFF_TASK_RULE_DEFS），本表只做运营可配的登记项，
 /// 不是通用规则引擎（没有表达式/条件 DAG）。eventType 唯一 = 事件白名单。
 model StaffTaskRule {
-  id             String              @id @default(cuid())
-  eventType      String              @unique @map("event_type") // STAFF_TASK_EVENT_TYPES 白名单键
+  id             String                  @id @default(cuid())
+  eventType      String                  @unique @map("event_type") // STAFF_TASK_EVENT_TYPES 白名单键
   name           String
-  enabled        Boolean             @default(true)
-  delayMinutes   Int                 @default(0) @map("delay_minutes")
-  titleTemplate  String              @map("title_template") @db.Text // {{var}} 模板
-  assignTo       StaffTaskAssignTo   @default(STORE) @map("assign_to")
-  action         StaffTaskRuleAction @default(CREATE)
-  taskType       CopilotTaskType?    @map("task_type") // CREATE 用
+  enabled        Boolean                 @default(true)
+  delayMinutes   Int                     @default(0) @map("delay_minutes")
+  titleTemplate  String                  @map("title_template") @db.Text // {{var}} 模板
+  assignTo       StaffTaskAssignTo       @default(STORE) @map("assign_to")
+  action         StaffTaskRuleAction     @default(CREATE)
+  taskType       CopilotTaskType?        @map("task_type") // CREATE 用
   subjectType    CopilotTaskSubjectType? @map("subject_type")
-  closeTaskTypes Json?               @map("close_task_types") // CLOSE 用：string[] 任务类型
-  closeMatchKey  String?             @map("close_match_key") // CLOSE 用：payload 里匹配 subjectRef 的键
-  actionKey      String?             @map("action_key")
-  priority       Int                 @default(0)
-  description    String?             @db.Text
-  createdAt      DateTime            @default(now()) @map("created_at")
-  updatedAt      DateTime            @updatedAt @map("updated_at")
+  closeTaskTypes Json?                   @map("close_task_types") // CLOSE 用：string[] 任务类型
+  closeMatchKey  String?                 @map("close_match_key") // CLOSE 用：payload 里匹配 subjectRef 的键
+  actionKey      String?                 @map("action_key")
+  priority       Int                     @default(0)
+  description    String?                 @db.Text
+  createdAt      DateTime                @default(now()) @map("created_at")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
 
   @@map("staff_task_rules")
 }
@@ -3064,15 +3066,15 @@ model StaffAgentRun {
 /// agent 待确认动作（拆分方案 §4.5）：确认后执行类工具先落待确认，员工点确认才执行。
 /// D1 只建表 + 审计写入口；confirm/cancel 端点在 M2，状态机预留。
 model StaffAgentAction {
-  id           String                  @id @default(cuid())
-  runId        String                  @map("run_id")
-  toolName     String                  @map("tool_name")
-  args         Json?
-  status       StaffAgentActionStatus  @default(PENDING)
-  result       String?                 @db.Text
-  error        String?                 @db.Text
-  confirmedAt  DateTime?               @map("confirmed_at")
-  createdAt    DateTime                @default(now()) @map("created_at")
+  id          String                 @id @default(cuid())
+  runId       String                 @map("run_id")
+  toolName    String                 @map("tool_name")
+  args        Json?
+  status      StaffAgentActionStatus @default(PENDING)
+  result      String?                @db.Text
+  error       String?                @db.Text
+  confirmedAt DateTime?              @map("confirmed_at")
+  createdAt   DateTime               @default(now()) @map("created_at")
 
   run StaffAgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 
@@ -3097,6 +3099,67 @@ model StaffArticleRead {
   @@unique([articleId, staffAccountId])
   @@index([articleId])
   @@map("staff_article_reads")
+}
+
+// ============================================
+// M5-N2 资讯互动（方案 §五 5.1，2026-12-08 拍板顾客也开放评论点赞）：
+// 评论作者三类（顾客/员工/总部官方回复）；先发后审——VISIBLE 即显，admin 可随时下架。
+// authorId 无外键（userId 或 staffAccountId 二选一，官方回复存操作 admin id）；
+// 违禁词命中在服务层拒绝不落库。likesCount 为冗余计数，与点赞表在事务内同步增减。
+// ============================================
+model ArticleComment {
+  id         String                   @id @default(cuid())
+  articleId  String                   @map("article_id")
+  authorType ArticleCommentAuthorType
+  authorId   String                   @map("author_id") // USER=顾客 userId | STAFF=员工 staffAccountId | ADMIN_OFFICIAL=操作 admin id
+  authorName String                   @map("author_name") // 顾客昵称 | 员工名 | 「罗丽芬总部」
+  authorRole String?                  @map("author_role") // 员工角色快照（顾客/官方为空）
+  storeName  String?                  @map("store_name") // 员工所属组织名快照（顾客/官方为空）
+  content    String                   @db.Text
+  status     ArticleCommentStatus     @default(VISIBLE)
+  likesCount Int                      @default(0) @map("likes_count")
+  createdAt  DateTime                 @default(now()) @map("created_at")
+  updatedAt  DateTime                 @updatedAt @map("updated_at")
+  deletedAt  DateTime?                @map("deleted_at")
+
+  article Article              @relation("ArticleCommentArticle", fields: [articleId], references: [id], onDelete: Cascade)
+  likes   ArticleCommentLike[]
+
+  @@index([articleId, status])
+  @@index([authorType, authorId])
+  @@map("article_comments")
+}
+
+/// 「有帮助」点赞（M5-N2）：员工与顾客身份分开计数互不串；(commentId, identityType, identityId)
+/// 唯一 = 同人防重，已赞再调 = 取消（删行 + 计数回减）。
+model ArticleCommentLike {
+  id           String                     @id @default(cuid())
+  commentId    String                     @map("comment_id")
+  identityType ArticleCommentIdentityType
+  identityId   String                     @map("identity_id")
+  createdAt    DateTime                   @default(now()) @map("created_at")
+
+  comment ArticleComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, identityType, identityId])
+  @@index([identityType, identityId])
+  @@map("article_comment_likes")
+}
+
+enum ArticleCommentAuthorType {
+  USER // 顾客（小程序会话）
+  STAFF // 员工（staffapp 会话）
+  ADMIN_OFFICIAL // 总部官方回复（admin 后台以官方身份发）
+}
+
+enum ArticleCommentStatus {
+  VISIBLE // 先发后审：发布即可见
+  HIDDEN // admin 下架（所有端不可见）
+}
+
+enum ArticleCommentIdentityType {
+  USER
+  STAFF
 }
 
 /// 员工内容回执（M5-M1 营销派发）：派发即出现在员工列表，不设主动领取；

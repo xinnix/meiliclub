@@ -591,6 +591,47 @@ export const StaffInfoListQuerySchema = z
 export type StaffInfoListQuery = z.infer<typeof StaffInfoListQuerySchema>;
 
 // ============================================
+// 资讯评论与 AI 总结（M5-N2）：评论/点赞/总结契约
+// ============================================
+
+/** 评论作者类型（schema.prisma ArticleCommentAuthorType 同名）：顾客/员工/总部官方回复 */
+export const ArticleCommentAuthorTypeSchema = z.enum(['USER', 'STAFF', 'ADMIN_OFFICIAL']);
+export type ArticleCommentAuthorType = z.infer<typeof ArticleCommentAuthorTypeSchema>;
+
+/** 评论状态：先发后审——VISIBLE 即显，HIDDEN = admin 下架（全端不可见） */
+export const ArticleCommentStatusSchema = z.enum(['VISIBLE', 'HIDDEN']);
+export type ArticleCommentStatus = z.infer<typeof ArticleCommentStatusSchema>;
+
+/** 点赞身份（schema.prisma ArticleCommentIdentityType 同名）：员工与顾客身份分开计数互不串 */
+export const ArticleCommentIdentityTypeSchema = z.enum(['USER', 'STAFF']);
+export type ArticleCommentIdentityType = z.infer<typeof ArticleCommentIdentityTypeSchema>;
+
+/** AI 总结缓存结构（articles.aiSummary）：三要点 + 「和你有关」takeaway；免责条由前端渲染 */
+export const ArticleAiSummarySchema = z.object({
+  points: z.array(z.string().min(1)).length(3),
+  takeaway: z.string().min(1),
+  generatedAt: z.string(), // ISO DateTime
+  model: z.string().optional(),
+});
+export type ArticleAiSummary = z.infer<typeof ArticleAiSummarySchema>;
+
+/** 员工/顾客留言入参（两端共用同一条校验） */
+export const CreateArticleCommentSchema = z
+  .object({
+    content: z.string().trim().min(1, '评论内容不能为空').max(500, '评论最多500个字符'),
+  })
+  .strict();
+
+/** 公开评论列表查询（GET /api/articles/:id/comments）：zod strict，入参拒绝未声明字段 */
+export const ArticleCommentListQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+export type ArticleCommentListQuery = z.infer<typeof ArticleCommentListQuerySchema>;
+
+// ============================================
 // 员工端营销内容派发（M5-M1）：列表查询 / 发布回填 / 回执状态 / admin 派发范围
 // ============================================
 
@@ -2246,6 +2287,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'staff_chat', // 员工端助手（小芬）：staffapp 对话问数，只读工具查一物一码（拆分方案 §4.5 STAFFAPP 渠道）
   'staff_today', // 员工端早报：今天先做哪三件、为什么（拆分方案 §4.5 / D1 /today）
   'staff_script', // 员工端回访话术（拆分方案 §4.5 / D1 /tasks/:id/script）
+  'staff_info_digest', // 资讯 AI 总结（M5-N2：三要点 + takeaway 懒生成，articles.aiSummary 缓存）
   'skin_photo_vision', // 肤质照片评估（软测肤，VLM + 问卷；定制方案 §7.3，管线移植自开颜）
   'device_report_vision', // 测肤仪报告识别（A-P3 仪器报告拍照导入，VLM；场景先登记，消费方在 staffapp 侧）
 ]);
@@ -2270,6 +2312,7 @@ export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embeddi
   staff_chat: '员工端助手（小芬）',
   staff_today: '员工端早报',
   staff_script: '员工端回访话术',
+  staff_info_digest: '资讯AI总结',
   style_analysis: '语气风格提炼',
   content_copy: '内容物料文案生成',
   content_topics: '记忆驱动选题',

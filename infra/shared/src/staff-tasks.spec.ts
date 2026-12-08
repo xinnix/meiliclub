@@ -45,6 +45,7 @@ describe('D1 场景 key 三处登记（陷阱 3）', () => {
   it('staff_today / staff_script 在场景枚举内', () => {
     expect(AgentProfileSceneKeySchema.safeParse('staff_today').success).toBe(true);
     expect(AgentProfileSceneKeySchema.safeParse('staff_script').success).toBe(true);
+    expect(AgentProfileSceneKeySchema.safeParse('staff_info_digest').success).toBe(true);
   });
 
   it('对照表 LlmSceneKeyLabels 覆盖每个场景键', () => {

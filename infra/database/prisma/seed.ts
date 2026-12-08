@@ -819,6 +819,17 @@ async function main() {
       thinkingEnabled: false,
     },
   });
+  // M5-N2：资讯 AI 总结（枚举/对照表/种子三处已同步；失败不缓存可重试）
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'staff_info_digest' },
+    update: {},
+    create: {
+      sceneKey: 'staff_info_digest',
+      name: '资讯AI总结',
+      enabled: true,
+      thinkingEnabled: false,
+    },
+  });
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'kf_intent' },
     update: {},

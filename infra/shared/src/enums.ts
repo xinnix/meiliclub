@@ -143,6 +143,9 @@ export type GiftStatus = z.infer<typeof GiftStatusEnum>;
 export const ArticleStatusEnum = z.enum(['DRAFT', 'PUBLISHED', 'OFFLINE']);
 export type ArticleStatus = z.infer<typeof ArticleStatusEnum>;
 
+export const ArticleAudienceEnum = z.enum(['CUSTOMER', 'STAFF', 'BOTH']);
+export type ArticleAudience = z.infer<typeof ArticleAudienceEnum>;
+
 export const CopilotTaskTypeEnum = z.enum([
   'REPURCHASE',
   'FOLLOW_UP',
@@ -210,7 +213,13 @@ export type ItemcodeEventStatus = z.infer<typeof ItemcodeEventStatusEnum>;
 export const StaffAgentRunStatusEnum = z.enum(['SUCCESS', 'ERROR', 'DEGRADED']);
 export type StaffAgentRunStatus = z.infer<typeof StaffAgentRunStatusEnum>;
 
-export const StaffAgentActionStatusEnum = z.enum(['PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED']);
+export const StaffAgentActionStatusEnum = z.enum([
+  'PENDING',
+  'CONFIRMED',
+  'CANCELLED',
+  'EXPIRED',
+  'EXECUTED',
+]);
 export type StaffAgentActionStatus = z.infer<typeof StaffAgentActionStatusEnum>;
 
 export const MomentDraftStatusEnum = z.enum([
@@ -362,3 +371,12 @@ export type ItemcodeClaimStatus = z.infer<typeof ItemcodeClaimStatusEnum>;
 
 export const ItemcodeInboxStatusEnum = z.enum(['RECEIVED', 'PROCESSED', 'FAILED']);
 export type ItemcodeInboxStatus = z.infer<typeof ItemcodeInboxStatusEnum>;
+
+export const ArticleCommentAuthorTypeEnum = z.enum(['USER', 'STAFF', 'ADMIN_OFFICIAL']);
+export type ArticleCommentAuthorType = z.infer<typeof ArticleCommentAuthorTypeEnum>;
+
+export const ArticleCommentStatusEnum = z.enum(['VISIBLE', 'HIDDEN']);
+export type ArticleCommentStatus = z.infer<typeof ArticleCommentStatusEnum>;
+
+export const ArticleCommentIdentityTypeEnum = z.enum(['USER', 'STAFF']);
+export type ArticleCommentIdentityType = z.infer<typeof ArticleCommentIdentityTypeEnum>;

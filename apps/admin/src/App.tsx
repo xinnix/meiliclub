@@ -47,7 +47,7 @@ import { InsightBoardPage } from './modules/insight';
 import { OpsBoardPage } from './modules/opsboard';
 import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/product';
 import { SkinServiceItemListPage } from './modules/skin';
-import { ArticleListPage } from './modules/article';
+import { ArticleListPage, ArticleCommentListPage } from './modules/article';
 import { GiftListPage, MembershipLevelListPage } from './modules/gift';
 import { StoreListPage } from './modules/store';
 import {
@@ -141,6 +141,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/marketing-runs': <MarketingRunListPage />,
   '/referral-relations': <ReferralRelationListPage />,
   '/articles': <ArticleListPage />,
+  '/article-comments': <ArticleCommentListPage />,
   '/live-codes': <LiveCodeListPage />,
   '/area-codes': <AreaCodeListPage />,
   '/qr-material': <QrMaterialPage />,
