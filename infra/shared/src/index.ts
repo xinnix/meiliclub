@@ -3613,6 +3613,7 @@ export {
   STAFF_TASK_RULE_DEFS,
   ItemcodeEventPayloadSchema,
   ItemcodeInboundEventSchema,
+  normalizeItemcodePayload,
   STAFF_TASK_STATUSES,
   StaffTaskStatusSchema,
   StaffTaskListQuerySchema,
@@ -3660,6 +3661,9 @@ export type {
   StaffMonthlyStats,
   StaffStatsResponse,
 } from './staff-tasks.js';
+
+// ─── 一物一码入站事件真实载荷样本（M3-P0：夹具换真，与 mono open_mall_contract 同步维护）───
+export { ITEMCODE_EVENT_PAYLOAD_EXAMPLES } from './itemcode-payload-examples.js';
 
 // ─── 统一事件流目录（vision §4.3 / backlog V2 #1）───────────────────────────
 export {

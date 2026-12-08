@@ -208,7 +208,8 @@ export const STAFF_TASK_RULE_DEFS: readonly StaffTaskRuleDef[] = [
     assignTo: 'STORE',
     delayMinutes: 0,
     titleTemplate: '流转单 {{transferNo}} 已签收',
-    closeMatchKey: 'transferNo',
+    // mono 无独立异常单号，异常族 CLOSE 键与流转单族统一收敛到 transferId
+    closeMatchKey: 'transferId',
     priority: 0,
   },
   {
@@ -220,7 +221,7 @@ export const STAFF_TASK_RULE_DEFS: readonly StaffTaskRuleDef[] = [
     assignTo: 'STORE',
     delayMinutes: 0,
     titleTemplate: '流转单 {{transferNo}} 已撤销',
-    closeMatchKey: 'transferNo',
+    closeMatchKey: 'transferId',
     priority: 0,
   },
   {
@@ -231,7 +232,8 @@ export const STAFF_TASK_RULE_DEFS: readonly StaffTaskRuleDef[] = [
     subjectType: 'RECEIPT',
     assignTo: 'DEALER',
     delayMinutes: 0,
-    titleTemplate: '收货异常 {{exceptionNo}} 待处理（{{transferNo}}）',
+    // mono 异常挂在 transfer.exceptionMeta，无独立异常单号 → 标题挂流转单号
+    titleTemplate: '流转单 {{transferNo}} 收货异常待处理',
     actionKey: 'go_exception',
     priority: 30,
   },
@@ -243,8 +245,10 @@ export const STAFF_TASK_RULE_DEFS: readonly StaffTaskRuleDef[] = [
     subjectType: 'RECEIPT',
     assignTo: 'DEALER',
     delayMinutes: 0,
-    titleTemplate: '收货异常 {{exceptionNo}} 已处理',
-    closeMatchKey: 'exceptionNo',
+    titleTemplate: '流转单 {{transferNo}} 收货异常已处理',
+    // CLOSE 键改用 transferId（异常无独立单号）；引擎另按 payload.resolvedAll 门控，
+    // 部分解决（resolvedAll=false）不关任务，等全部补齐再关
+    closeMatchKey: 'transferId',
     priority: 0,
   },
   {
@@ -271,21 +275,35 @@ export const STAFF_TASK_RULE_DEFS: readonly StaffTaskRuleDef[] = [
     titleTemplate: '{{productName}} 库存预警（{{warningKind}}），请核查',
     actionKey: 'go_stock',
     priority: 20,
-    description: '同一经销商同一产品只留一条；窜货（MIXED_SELL）改派总部',
+    description:
+      '同一经销商同一产品只留一条（缺 productName 时按 warningId 去重，窜货每码一任务）；窜货（MIXED_SELL）改派总部',
   },
 ];
 
 // ─── 入站事件契约（POST /api/open/itemcode/events）─────────────────────────
-/** 载荷宽松解析：mono 侧字段以本字典声明的公共键为准，其余原样保留 */
+/**
+ * 载荷宽松解析：mono 侧字段以本字典声明的公共键为准，其余原样保留。
+ *
+ * M3-P0 契约修复（2026-12-08）：本字典按 mono 8 个 emit 点实发字段逐一对齐——
+ * - id 类键放宽 z.union([string, number])：mono 历史载荷带数值 id（BaseEntity 自增），
+ *   收件箱解析后经 normalizeItemcodePayload 统一转 string 再落库/消费，
+ *   防止类型漂移把整包打成死信（looseObject 只放未声明键，声明键类型不符即拒）；
+ * - mono 键名已对齐：transferNo/returnNo/qualityIssue/warningKind/dealerExternalId
+ *   （mono 侧 warningType→warningKind 映射：STOCK_LOW→LOW、STOCK_HIGH→HIGH、CROSS_AREA→MIXED_SELL，
+ *   对不上的值原样透传 → 本 enum 拒收 → 死信并在 processError 留值）；
+ * - 其余 mono 观察字段（单据名称/计数/操作人等）一并声明，规则引擎不消费、仅供展示。
+ */
 export const ItemcodeEventPayloadSchema = z.looseObject({
+  // 单据 id（mono 自增主键；收件箱归一化成 string）
+  transferId: z.union([z.string(), z.number()]).optional(),
+  exceptionId: z.union([z.string(), z.number()]).optional(),
+  returnId: z.union([z.string(), z.number()]).optional(),
+  warningId: z.union([z.string(), z.number()]).optional(),
+  // 单号/业务键
   transferNo: z.string().optional(),
-  transferId: z.string().optional(),
   exceptionNo: z.string().optional(),
-  exceptionId: z.string().optional(),
   returnNo: z.string().optional(),
-  returnId: z.string().optional(),
   warningNo: z.string().optional(),
-  warningId: z.string().optional(),
   warningKind: z.enum(['LOW', 'HIGH', 'MIXED_SELL']).optional(),
   qualityIssue: z.boolean().optional(),
   customerName: z.string().optional(),
@@ -297,15 +315,72 @@ export const ItemcodeEventPayloadSchema = z.looseObject({
   beauticianExternalId: z.number().int().optional(),
   staffAccountId: z.string().optional(),
   userId: z.string().optional(),
+  // mono 实发观察字段（流转单族）
+  brandId: z.number().nullable().optional(),
+  fromDealerId: z.number().int().optional(),
+  fromDealerName: z.string().optional(),
+  toDealerId: z.number().int().optional(),
+  toDealerName: z.string().optional(),
+  productCount: z.number().int().optional(),
+  boxCount: z.number().int().optional(),
+  senderName: z.string().optional(),
+  receiverName: z.string().optional(),
+  receiptMode: z.string().optional(),
+  revokeName: z.string().optional(),
+  expectedConfirmDays: z.number().int().optional(),
+  startTime: z.string().optional(),
+  reporterName: z.string().optional(),
+  description: z.string().optional(),
+  underScannedCount: z.number().int().optional(),
+  extraCodesCount: z.number().int().optional(),
+  resolverName: z.string().optional(),
+  resolvedAll: z.boolean().optional(),
+  resolvedCount: z.number().int().optional(),
+  // mono 实发观察字段（退货族；productId/soldDealerId/soldDealerName 实体可空）
+  codeValue: z.string().optional(),
+  productId: z.number().int().nullable().optional(),
+  soldDealerId: z.number().int().nullable().optional(),
+  soldDealerName: z.string().nullable().optional(),
+  operatorName: z.string().optional(),
+  // mono 实发观察字段（库存预警族）
+  warningType: z.string().optional(),
+  dealerName: z.string().optional(),
+  detail: z.string().optional(),
+  level: z.number().int().optional(),
 });
 export type ItemcodeEventPayload = z.infer<typeof ItemcodeEventPayloadSchema>;
 
-/** 验签后的请求体（looseObject：容忍 mono 后续补字段，不因未声明字段拒绝） */
+/** id 类声明键（mono 数值 id 容忍 → 归一化 string） */
+const ITEMCODE_PAYLOAD_ID_KEYS = ['transferId', 'exceptionId', 'returnId', 'warningId'] as const;
+
+/**
+ * 入站载荷 id 归一化：数值 id 键统一转 string，再落库/消费。
+ * 不依赖校验结果（对任意对象安全）：仅当声明 id 键的值是 number 时转 string。
+ */
+export function normalizeItemcodePayload(payload: unknown): Record<string, unknown> {
+  if (typeof payload !== 'object' || payload === null) {
+    return {};
+  }
+  const out: Record<string, unknown> = { ...(payload as Record<string, unknown>) };
+  for (const key of ITEMCODE_PAYLOAD_ID_KEYS) {
+    if (typeof out[key] === 'number') {
+      out[key] = String(out[key]);
+    }
+  }
+  return out;
+}
+
+/**
+ * 验签后的请求体（looseObject：容忍 mono 后续补字段，不因未声明字段拒绝）。
+ * M3-P0：信封只管 eventId/type/occurredAt；载荷内容校验全部交给收件箱的目录
+ * payloadSchema——坏载荷要先进商城死信落库（带 processError 写明实收值）再回 400，
+ * 若在信封层就 400，商城侧不留痕（mono 只见裸 400）。
+ */
 export const ItemcodeInboundEventSchema = z.looseObject({
   eventId: z.string().min(1).max(191),
   type: z.string().min(1).max(120),
   occurredAt: z.string().optional(),
-  payload: ItemcodeEventPayloadSchema.optional().default({}),
+  payload: z.unknown().optional().default({}),
 });
 export type ItemcodeInboundEvent = z.infer<typeof ItemcodeInboundEventSchema>;
 

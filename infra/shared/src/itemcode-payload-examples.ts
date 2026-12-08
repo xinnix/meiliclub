@@ -1,0 +1,110 @@
+import { OUTBOX_EVENT_TYPES } from './itemcode/open-mall-contract.js';
+
+/**
+ * 8 个货事件的 mono 真实载荷样本（M3-P0 契约修复）：
+ * 按 luolifen-mono emit 代码逐字段构造（transfer.ts×5 / return.ts / warning.ts / near_confirm.ts），
+ * 形状与 mono server/src/modules/mall/open_mall_contract.ts OUTBOX_PAYLOAD_CONTRACT 同步维护。
+ *
+ * P0 教训固化：商城 spec 曾用 `{transferNo:'TR001'}` 假载荷、mono 只测自己埋点，
+ * 两端各自 mock 导致 id 数值撞 z.string() 声明键、8/8 全死信——夹具必须用真实形状。
+ * id 键按契约主形态写 string（mono String() 化）；数值形态由收件箱 normalize 兜底。
+ */
+export const ITEMCODE_EVENT_PAYLOAD_EXAMPLES: Record<string, Record<string, unknown>> = {
+  [OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED]: {
+    brandId: 1,
+    transferId: '101',
+    transferNo: 'TR20261208001',
+    fromDealerId: 1,
+    fromDealerName: '罗丽芬华东总部',
+    toDealerId: 88,
+    toDealerName: '罗丽芬滨江银泰店',
+    dealerExternalId: 88,
+    dealerPath: [88],
+    productCount: 3,
+    boxCount: 1,
+    senderName: '仓管小张',
+  },
+  [OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED]: {
+    brandId: 1,
+    transferId: '101',
+    transferNo: 'TR20261208001',
+    toDealerId: 88,
+    toDealerName: '罗丽芬滨江银泰店',
+    dealerExternalId: 88,
+    dealerPath: [88],
+    receiptMode: 'scan',
+    receiverName: '店长小李',
+  },
+  [OUTBOX_EVENT_TYPES.TRANSFER_NEAR_AUTO_CONFIRM]: {
+    brandId: 1,
+    transferId: '102',
+    transferNo: 'TR20261208002',
+    toDealerId: 88,
+    toDealerName: '罗丽芬滨江银泰店',
+    dealerExternalId: 88,
+    dealerPath: [88],
+    expectedConfirmDays: 7,
+    startTime: '2026-12-01T10:00:00.000Z',
+  },
+  [OUTBOX_EVENT_TYPES.TRANSFER_REVOKED]: {
+    brandId: 1,
+    transferId: '103',
+    transferNo: 'TR20261208003',
+    fromDealerId: 1,
+    toDealerId: 88,
+    dealerExternalId: 88,
+    dealerPath: [88],
+    revokeName: '仓管小张',
+  },
+  [OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED]: {
+    brandId: 1,
+    transferId: '104',
+    transferNo: 'TR20261208004',
+    toDealerId: 88,
+    toDealerName: '罗丽芬滨江银泰店',
+    dealerExternalId: 88,
+    dealerPath: [88],
+    reporterName: '店长小李',
+    description: '少收 2 件，多收 1 件',
+    underScannedCount: 2,
+    extraCodesCount: 1,
+  },
+  [OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED]: {
+    brandId: 1,
+    transferId: '104',
+    transferNo: 'TR20261208004',
+    toDealerId: 88,
+    toDealerName: '罗丽芬滨江银泰店',
+    dealerExternalId: 88,
+    dealerPath: [88],
+    resolverName: '店长小李',
+    resolvedAll: true,
+    resolvedCount: 3,
+  },
+  [OUTBOX_EVENT_TYPES.RETURN_REGISTERED]: {
+    brandId: 1,
+    returnId: '55',
+    returnNo: 'RT20261208001',
+    codeValue: 'LLF2026000100123456',
+    productId: 501,
+    productName: '罗丽芬焕颜精华液 30ml',
+    soldDealerId: 88,
+    soldDealerName: '罗丽芬滨江银泰店',
+    dealerExternalId: 88,
+    dealerPath: [88],
+    qualityIssue: true,
+    operatorName: '店长小李',
+  },
+  [OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED]: {
+    brandId: 1,
+    warningId: '1813',
+    dealerExternalId: 25,
+    dealerPath: [25],
+    dealerName: '罗丽芬华东总部',
+    warningType: 'STOCK_LOW',
+    warningKind: 'LOW',
+    productName: '罗丽芬焕颜精华液 30ml',
+    detail: '产品罗丽芬焕颜精华液 30ml当前库存2，低于门店预警值5',
+    level: 3,
+  },
+};
