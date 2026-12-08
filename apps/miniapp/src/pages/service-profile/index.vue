@@ -171,9 +171,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
         <text class="pref-note">这些偏好已同步给你的专属顾问与 AI 助手</text>
       </template>
       <template v-else>
-        <text class="pref-empty"
-          >还没有填写偏好。填写后 meiliclub AI 会按你的喜好服务，顾问也更懂你</text
-        >
+        <text class="pref-empty">还没有填写偏好。填写后小芬会按你的喜好服务，顾问也更懂你</text>
         <view class="pref-cta" @tap="goEdit"><text>去填写偏好</text></view>
       </template>
     </view>

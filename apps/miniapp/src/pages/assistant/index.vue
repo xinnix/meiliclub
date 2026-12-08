@@ -186,7 +186,7 @@ function resetChat() {
 <template>
   <view class="page-root">
     <!-- 与全 App 统一的导航结构（状态栏高度/返回/logo/标题由 AppNavBar 处理） -->
-    <AppNavBar title="AI 服务台" />
+    <AppNavBar title="问小芬" />
     <!-- 操作行：转人工 / 重置 -->
     <view class="action-row">
       <text class="action-pill" @tap="openHumanService">转人工</text>

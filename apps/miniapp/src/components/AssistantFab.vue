@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { aiRemoRetracted } from '../composables/useAiRemoRetract'
 
 /**
- * meiliclub AI——商城 AI 助手吉祥物悬浮球（挂载于 layouts/default.vue，全页面自动覆盖）。
+ * 小芬——商城 AI 助手悬浮球（挂载于 layouts/default.vue，全页面自动覆盖）。
  * 形态：品牌紫渐变圆（浅紫 #8b64c4 → 紫 #6e47b0）+ 紫晕（DESIGN.md fab-assistant）；
  * 空闲半透明、拖动/滚动中半缩进屏幕右缘（useAiRemoRetract 双驱动）、松手/停止后弹出。
  * 商品上下文：tap 时从页面栈顶取当前页 options.slug（商品详情页自动携带）；聊天页与首页不展示
@@ -53,7 +53,7 @@ function open() {
       <view class="remo-orbit" />
       <view class="remo-dot" />
     </view>
-    <text class="remo-name">meiliclub AI</text>
+    <text class="remo-name">小芬</text>
   </view>
 </template>
 

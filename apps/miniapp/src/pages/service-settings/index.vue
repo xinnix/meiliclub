@@ -146,7 +146,7 @@ function goEditPreferences() {
           <text class="row-label" :class="{ danger: confirmingClear }">
             {{ confirmingClear ? '再点一次确认清空' : '清空我的偏好' }}
           </text>
-          <text class="row-desc">清空后 meiliclub AI 不再基于偏好为你服务</text>
+          <text class="row-desc">清空后小芬不再基于偏好为你服务</text>
         </view>
       </view>
     </view>

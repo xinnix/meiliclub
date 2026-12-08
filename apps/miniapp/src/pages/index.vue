@@ -322,7 +322,7 @@ function goSkin() {
       </view>
     </view>
 
-    <!-- 服务台：问候 + 建议 chips + 服务提醒 + meiliclub 深聊入口 + 人工服务（首页 AI 承载位，悬浮球在此页隐藏） -->
+    <!-- 小芬服务台：收起为「问小芬」问一问条，展开为问候 + 建议 chips + 服务提醒 + 深聊入口 + 人工服务（首页 AI 承载位，悬浮球在此页隐藏） -->
     <AiServiceDeskCard
       :is-logged-in="isLoggedIn"
       :summary="serviceSummary"

@@ -14,20 +14,28 @@ const emit = defineEmits<{
 }>()
 
 /**
- * 收起状态持久化：用户明确关掉的卡片，下次进首页不再展开（getStorageSync 同步，setup 直读避免小程序端首帧闪展开态）。
- *  沿用旧卡 today_card_collapsed key，升级服务台卡不丢用户已有收起偏好
+ * 问一问条（收起态）+ 小芬提示区（展开态）：
+ * 首页静默形态是「问小芬：今天该做什么？」问一问条（员工端今天页 dock 同模式），
+ * 点开后展开小芬的提示——问候 + 建议 chips + 服务提醒 + 人工服务融合在此。
+ * 展开是当次会话行为，不持久化：下次进首页回到问一问条。
  */
-const COLLAPSE_KEY = 'today_card_collapsed'
-const collapsed = ref(uni.getStorageSync(COLLAPSE_KEY) === '1')
+const expanded = ref(false)
 
-function toggleCollapsed() {
-  collapsed.value = !collapsed.value
-  uni.setStorageSync(COLLAPSE_KEY, collapsed.value ? '1' : '0')
+function toggleExpanded() {
+  expanded.value = !expanded.value
 }
 
-/** 头部副题：数量/空态/未登录三种口径（与标题「服务台」同行展示） */
+/** 问一问条 tap：登录用户展开提示区；未登录先引导登录（其余首页入口同口径） */
+function onAskTap() {
+  if (!props.isLoggedIn) {
+    uni.navigateTo({ url: '/pages/login' })
+    return
+  }
+  expanded.value = true
+}
+
+/** 头部副题：数量/空态/加载中三种口径（与「小芬」同行展示） */
 const headSub = computed(() => {
-  if (!props.isLoggedIn) return '登录后为你服务'
   const n = props.summary?.reminders?.length ?? 0
   if (n > 0) return `今天有 ${n} 个服务提醒`
   if (props.loading && !props.summary) return '正在查看…'
@@ -74,33 +82,38 @@ function goAssistant() {
 </script>
 
 <template>
-  <view class="desk-card" :class="{ collapsed }">
-    <!-- 头部（收起/展开同款单行）：meiliclub 轨道球 + 标题副题 + 展开开关。
-         点击头部统一为展开/收起切换（服务台本体交互），全量动态入口内移到展开态 -->
-    <view
-      class="desk-head"
-      :class="{ tappable: isLoggedIn }"
-      @tap="isLoggedIn && toggleCollapsed()"
-    >
-      <view class="remo-avatar">
-        <view class="remo-orbit" />
-        <view class="remo-dot" />
+  <view>
+    <!-- 收起态：问一问条（lime 四芒星 + 「问小芬」占位 + 黑 pill 问一问），tap 展开 -->
+    <view v-if="!expanded" class="ask-bar" @tap="onAskTap">
+      <view class="ask-spark">
+        <text class="ask-spark-glyph">✦</text>
       </view>
-      <view class="head-line">
-        <text class="head-title">meiliclub 服务台</text>
-        <text class="head-sub">{{ headSub }}</text>
-      </view>
-      <view class="head-spacer" />
-      <!-- 88rpx 透明热区包 44rpx 视觉圆，命中区达平台最小触控标准 -->
-      <view class="collapse-hit" @tap.stop="toggleCollapsed">
-        <view class="collapse-toggle" :class="{ down: collapsed }">
-          <view class="toggle-arrow" />
-        </view>
+      <text class="ask-hint">问小芬：今天该做什么？</text>
+      <view class="ask-cta">
+        <text class="ask-cta-text">问一问</text>
       </view>
     </view>
 
-    <!-- 登录态展开：问候 → 建议 chips → 提醒列表 → AI 深聊入口 → 人工服务 -->
-    <template v-if="!collapsed && isLoggedIn">
+    <!-- 展开态：小芬提示区（问候 → 建议 chips → 服务提醒 → AI 深聊入口 → 人工服务） -->
+    <view v-else class="desk-card">
+      <!-- 头部：小芬 lime 四芒星 + 副题 + 收起开关（点击头部收回问一问条） -->
+      <view class="desk-head" @tap="toggleExpanded">
+        <view class="xf-avatar">
+          <text class="xf-spark-glyph">✦</text>
+        </view>
+        <view class="head-line">
+          <text class="head-title">小芬</text>
+          <text class="head-sub">{{ headSub }}</text>
+        </view>
+        <view class="head-spacer" />
+        <!-- 88rpx 透明热区包 44rpx 视觉圆，命中区达平台最小触控标准 -->
+        <view class="collapse-hit" @tap.stop="toggleExpanded">
+          <view class="collapse-toggle">
+            <view class="toggle-arrow" />
+          </view>
+        </view>
+      </view>
+
       <view v-if="greetingText" class="greeting-block">
         <text class="greeting-text">{{ greetingText }}</text>
       </view>
@@ -138,7 +151,7 @@ function goAssistant() {
       <!-- 主入口：深入交流进入对话页（浅分割线与提醒区隔开） -->
       <view class="ask-sec">
         <view class="ask-btn" @tap="goAssistant">
-          <text>还有问题？问问 meiliclub AI</text>
+          <text>还有问题？问问小芬</text>
           <text class="ask-arrow">→</text>
         </view>
       </view>
@@ -165,12 +178,71 @@ function goAssistant() {
           </view>
         </view>
       </view>
-    </template>
+    </view>
   </view>
 </template>
 
 <style scoped>
-/* 服务台卡：浅紫 lilac 底（演示 remo-card：AI/服务语义底色） */
+/* 问一问条：白底胶囊直接落在页面底色上（员工端今天页 dock 同模式） */
+.ask-bar {
+  display: flex;
+  align-items: center;
+  margin: 24rpx 32rpx 0;
+  padding: 16rpx 16rpx 16rpx 20rpx;
+  background: #ffffff;
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
+  border-radius: 999rpx;
+  box-shadow: 0 6rpx 20rpx rgba(79, 61, 120, 0.06);
+  transition: opacity 0.2s ease;
+}
+.ask-bar:active {
+  opacity: 0.85;
+}
+/* 四芒星：lime 圆底 + 橄榄色星（小芬视觉锤，与对话页 AI 头像同族） */
+.ask-spark {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 50%;
+  background: #eef2d3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.ask-spark-glyph {
+  font-size: 30rpx;
+  color: #55611c;
+  line-height: 1;
+}
+.ask-hint {
+  flex: 1;
+  min-width: 0;
+  margin-left: 20rpx;
+  font-size: 26rpx;
+  color: #9b9ba3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 问一问：黑 pill CTA（员工端 dock 同款） */
+.ask-cta {
+  flex-shrink: 0;
+  margin-left: 16rpx;
+  padding: 16rpx 30rpx;
+  background: #1c1c22;
+  border-radius: 999rpx;
+  transition: transform 0.2s ease;
+}
+.ask-bar:active .ask-cta {
+  transform: scale(0.97);
+}
+.ask-cta-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: 1rpx;
+}
+/* 展开态：小芬提示区卡：浅紫 lilac 底（AI/服务语义底色） */
 .desk-card {
   margin: 24rpx 32rpx 0;
   background: linear-gradient(180deg, #f4f0f9, #efe8f7);
@@ -179,48 +251,31 @@ function goAssistant() {
   padding: 32rpx;
   color: #2a2a2e;
 }
-.desk-card.collapsed {
-  padding: 24rpx 32rpx;
-}
 .desk-head {
   display: flex;
   align-items: center;
-}
-.desk-head.tappable {
   transition: opacity 0.2s ease;
 }
-.desk-head.tappable:active {
+.desk-head:active {
   opacity: 0.85;
 }
-/* meiliclub AI 轨道球：与悬浮球 AssistantFab 同视觉（紫渐变 + 白轨道环 + 白点），按 72rpx 等比缩放 */
-.remo-avatar {
-  position: relative;
+/* 小芬头像：lime 圆底 + 四芒星（替换原紫轨道球，对齐问一问条视觉） */
+.xf-avatar {
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #8b64c4, #6e47b0);
-  box-shadow: 0 4rpx 14rpx rgba(110, 71, 176, 0.28);
+  background: #eef2d3;
+  box-shadow: 0 4rpx 14rpx rgba(122, 138, 40, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
   margin-right: 20rpx;
 }
-.remo-orbit {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 30rpx;
-  height: 30rpx;
-  margin: -15rpx 0 0 -15rpx;
-  border: 5rpx solid #fff;
-  border-radius: 50%;
-}
-.remo-dot {
-  position: absolute;
-  left: 46rpx;
-  top: 30rpx;
-  width: 10rpx;
-  height: 10rpx;
-  background: #fff;
-  border-radius: 50%;
+.xf-spark-glyph {
+  font-size: 34rpx;
+  color: #55611c;
+  line-height: 1;
 }
 /* 标题与副题分两行（长标题不与副题抢宽）：标题加粗衬线、副题灰字 */
 .head-line {
@@ -267,7 +322,7 @@ function goAssistant() {
 .collapse-hit:active .collapse-toggle {
   background: rgba(42, 42, 46, 0.12);
 }
-/* 展开态箭头朝上（点击收起），收起态翻转朝下（点击展开） */
+/* 展开态箭头朝上（点击收回问一问条） */
 .toggle-arrow {
   width: 14rpx;
   height: 14rpx;
@@ -275,14 +330,8 @@ function goAssistant() {
   border-top: 3rpx solid rgba(42, 42, 46, 0.6);
   transform: rotate(45deg);
   margin-top: 4rpx;
-  transition: transform 0.2s ease;
 }
-.collapse-toggle.down .toggle-arrow {
-  transform: rotate(225deg);
-  margin-top: 0;
-  margin-bottom: 4rpx;
-}
-/* 开屏问候：白底圆角块衬线文案（演示 remo-card：serif 问候为主角，玻璃卡上叠白卡） */
+/* 开屏问候：白底圆角块衬线文案（serif 问候为主角，玻璃卡上叠白卡） */
 .greeting-block {
   margin-top: 24rpx;
   padding: 20rpx 24rpx;
@@ -391,7 +440,7 @@ function goAssistant() {
   margin-left: 4rpx;
   font-size: 26rpx;
 }
-/* 主入口：还有问题问 meiliclub AI（演示 ask-remo：紫字行 + 右箭头，非黑 pill —— 黑 pill 留给首页扫码 CTA） */
+/* 主入口：还有问题问小芬（紫字行 + 右箭头，进对话独立页深聊） */
 .ask-sec {
   margin-top: 8rpx;
   padding-top: 8rpx;
