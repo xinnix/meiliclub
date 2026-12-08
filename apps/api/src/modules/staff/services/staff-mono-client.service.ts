@@ -4,6 +4,8 @@ import {
   type QueryType,
   StaffQuerySchema,
   type StaffQuery,
+  CustomerActivityQuerySchema,
+  type CustomerActivityQuery,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { buildSignedHeaders } from '../../itemcode/services/itemcode-signing';
@@ -63,17 +65,50 @@ export class StaffMonoClientService {
     if (gaps.length > 0) {
       throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
     }
-    const baseUrl = (this.settings.get('ITEMCODE_API_URL') as string).replace(/\/+$/, '');
-    const appId = this.settings.get('ITEMCODE_APP_ID') as string;
-    const secret = this.settings.get('ITEMCODE_APP_SECRET') as string;
-
     const query: StaffQuery = StaffQuerySchema.parse({
       staffUserId,
       keyword: extra?.keyword,
       page: extra?.page,
       size: extra?.size,
     });
-    const path = QUERY_ENDPOINTS[type];
+    return this.fetchPage(QUERY_ENDPOINTS[type], query);
+  }
+
+  /**
+   * M3-C 顾客活动查询（GET /open/mall/query/customer_activity）：
+   * 手机号由调用方服务端解析注入（本方法的调用点都在服务层，模型侧只见 customerId），
+   * 签名通道传输；mono 侧按操作人解析范围，越界报 SCOPE_DENIED。
+   */
+  async queryCustomerActivity(
+    staffUserId: number,
+    phone: string,
+    extra?: { page?: number; size?: number },
+  ): Promise<MonoQueryPage> {
+    if (!this.settings.get('ITEMCODE_ENABLED')) {
+      throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
+    }
+    const query: CustomerActivityQuery = CustomerActivityQuerySchema.parse({
+      staffUserId,
+      phone,
+      page: extra?.page,
+      size: extra?.size,
+    });
+    return this.fetchPage(QUERY_ENDPOINTS.customer_activity, query);
+  }
+
+  /** 签名 GET + 传输重试 + 响应解析（inventory/transfers/customer_activity 共用出站段） */
+  private async fetchPage(
+    path: string,
+    query: Record<string, string | number | undefined>,
+  ): Promise<MonoQueryPage> {
+    const baseUrl = (this.settings.get('ITEMCODE_API_URL') as string).replace(/\/+$/, '');
+    const appId = this.settings.get('ITEMCODE_APP_ID') as string;
+    const secret = this.settings.get('ITEMCODE_APP_SECRET') as string;
+
     const url = new URL(baseUrl + path);
     for (const [k, v] of Object.entries(query)) {
       if (v !== undefined && v !== '') url.searchParams.set(k, String(v));

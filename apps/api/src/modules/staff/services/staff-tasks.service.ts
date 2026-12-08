@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
 import type {
@@ -17,6 +18,9 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { StaffAiTextService } from './staff-ai-text.service';
 import { StaffTaskScopeService } from './staff-task-scope.service';
 import { StaffAgentAuditService } from './staff-agent-audit.service';
+import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
+import { UserServiceProfileService } from '../../service-desk/services/user-service-profile.service';
+import { KfComplianceService } from '../../conversation/services/kf-compliance.service';
 import type { StaffIdentity } from '../staff.tokens';
 
 /** 任务视图（返回给 staffapp，不泄手机号等敏感字段） */
@@ -144,6 +148,9 @@ export class StaffTasksService {
     private readonly scope: StaffTaskScopeService,
     private readonly ai: StaffAiTextService,
     private readonly audit: StaffAgentAuditService,
+    private readonly memories: ContactMemoryService,
+    private readonly userProfile: UserServiceProfileService,
+    private readonly compliance: KfComplianceService,
   ) {}
 
   async list(staff: StaffIdentity, query: StaffTaskListQuery) {
@@ -209,6 +216,10 @@ export class StaffTasksService {
 
   /**
    * 生成回访话术（staff_script 场景）：点开任务卡才生成，生成后缓存在任务 payload.suggestText。
+   * M3-C 上下文升级：任务挂了顾客（userId）时注入顾客要点 + 可注入记忆行（抄侧栏 prepare 模式，
+   * 双预算截断）；手机号永不进模型上下文（红线 1）。
+   * 违禁词（照 remix 先例）：LLM 产物过 KfComplianceService.checkWords——命中自动重写一次
+   * （提示词注入命中词），仍命中 422 且不写缓存；降级模板文案为静态安全文案，不过词表。
    * 模型故障退模板文案；命中缓存不再调模型（拆分方案 §4.3 通用约定）。
    */
   async script(staff: StaffIdentity, id: string) {
@@ -218,25 +229,121 @@ export class StaffTasksService {
       return { script: payload.suggestText, cached: true, degraded: false };
     }
     const fallback = `${task.title ?? '顾客跟进'}：您好，想跟您确认一下最近的使用感受，有需要随时找我。`;
-    const built = await this.ai.generate({
+    const baseSystemPrompt =
+      '你是门店美容师的回访助手。写一段 80 字以内的中文回访话术，礼貌、具体、不承诺疗效、不索要隐私信息。只依据给定的任务标题。';
+    const customerContext = task.userId
+      ? await this.buildCustomerScriptContext(task.userId).catch(() => null)
+      : null;
+    const systemPrompt = customerContext
+      ? `${baseSystemPrompt}\n\n## 顾客要点（内部参考，写进话术时不得出现手机号等隐私信息，也绝不逐字罗列要点）\n${customerContext}`
+      : baseSystemPrompt;
+    const userContent = JSON.stringify({
+      title: task.title,
+      taskType: task.taskType,
+      subjectType: task.subjectType,
+    });
+    let built = await this.ai.generate({
       sceneKey: 'staff_script',
       staff,
-      systemPrompt:
-        '你是门店美容师的回访助手。写一段 80 字以内的中文回访话术，礼貌、具体、不承诺疗效、不索要隐私信息。只依据给定的任务标题。',
-      userContent: JSON.stringify({
-        title: task.title,
-        taskType: task.taskType,
-        subjectType: task.subjectType,
-      }),
+      systemPrompt,
+      userContent,
       fallbackText: fallback,
       refType: 'copilotTask',
       refId: id,
     });
+
+    // 违禁词：只校验 LLM 产物；命中重写一次，仍命中 422（照 remix 先例，失败不缓存）
+    if (!built.degraded) {
+      const firstCheck = this.compliance.checkWords(built.text);
+      if (firstCheck.ok === false) {
+        const rewritten = await this.ai.generate({
+          sceneKey: 'staff_script',
+          staff,
+          systemPrompt,
+          userContent: JSON.stringify({
+            title: task.title,
+            taskType: task.taskType,
+            subjectType: task.subjectType,
+            bannedWords: firstCheck.words,
+            rewriteRequirement: '改写或删除上述不合规表述，改后不得再出现',
+          }),
+          fallbackText: fallback,
+          refType: 'copilotTask',
+          refId: id,
+        });
+        if (rewritten.degraded) {
+          // 改写轮模型不可用 → 退静态模板（安全文案），不判违规
+          built = rewritten;
+        } else {
+          const recheck = this.compliance.checkWords(rewritten.text);
+          if (recheck.ok === false) {
+            throw new UnprocessableEntityException('话术含不合规表述，请人工修改');
+          }
+          built = rewritten;
+        }
+      }
+    }
+
     await this.prisma.copilotTask.update({
       where: { id },
       data: { payload: { ...payload, suggestText: built.text } as Prisma.InputJsonValue },
     });
     return { script: built.text, cached: false, degraded: built.degraded };
+  }
+
+  /**
+   * 顾客要点上下文（话术注入，控制长度）：资料一行 + 绑定一行 + 近 3 单一行 + 记忆段
+   * （buildMemorySection：自述偏好 + 记忆卡，双预算截断；aiPersonalization 关闸时记忆段为空）。
+   * 手机号绝不进上下文——select 不取 phone。
+   */
+  private async buildCustomerScriptContext(userId: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        nickname: true,
+        pointsBalance: true,
+        level: { select: { name: true } },
+      },
+    });
+    if (!user) return null;
+    const [binding, orders, memoryRows] = await Promise.all([
+      this.prisma.channelBinding.findFirst({
+        where: { userId, status: 'ACTIVE' },
+        orderBy: { createdAt: 'desc' },
+        select: { store: { select: { name: true } }, storeStaff: { select: { name: true } } },
+      }),
+      this.prisma.order.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 3,
+        select: {
+          status: true,
+          createdAt: true,
+          product: { select: { name: true } },
+          items: { select: { quantity: true, product: { select: { name: true } } } },
+        },
+      }),
+      this.memories.listInjectableForUser(userId).catch(() => []),
+    ]);
+    const memorySection = await this.userProfile
+      .buildMemorySection(userId, { contactMemories: memoryRows })
+      .catch(() => undefined);
+
+    const lines = [
+      `顾客：${user.nickname ?? '微信顾客'}（${user.level?.name ?? '无等级'}，积分 ${user.pointsBalance}）`,
+      binding
+        ? `绑定：${binding.store?.name ?? '未绑门店'}${binding.storeStaff?.name ? ` · 美容师 ${binding.storeStaff.name}` : ''}`
+        : '绑定：未绑定门店',
+      orders.length
+        ? `近期订单：${orders
+            .map(
+              (o) =>
+                `${o.items.map((i) => i.product.name).join('、') || o.product?.name || '商品'}（${o.status === 'COMPLETED' ? '已完成' : o.status === 'PAID' ? '已支付' : o.status === 'SHIPPED' ? '已发货' : '进行中'}）`,
+            )
+            .join('；')}`
+        : '近期订单：暂无',
+    ];
+    return [lines.join('\n'), memorySection].filter(Boolean).join('\n').slice(0, 1200);
   }
 
   /**
