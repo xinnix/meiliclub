@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  ContentTaskDispatchStaffScopeSchema,
   CreateContentTaskSchema,
   GenerateContentTopicsInputSchema,
   SendContentToMomentInputSchema,
@@ -131,6 +132,48 @@ export const contentTaskRouter = router({
     .mutation(async ({ ctx, input }) => {
       return getContentTaskService().dispatch(input.id, input.assigneeId, ctx.user?.id);
     }),
+
+  /**
+   * 员工端派发（M5-M1）：READY 态写范围标记 + staffDispatchedAt，不改状态机
+   * （与企微侧栏 assigneeId 链路并存互不干扰）。
+   */
+  dispatchToStaff: permissionProcedure('content', 'publish')
+    .input(z.object({ id: z.string(), scope: ContentTaskDispatchStaffScopeSchema }))
+    .mutation(async ({ ctx, input }) => {
+      return getContentTaskService().dispatchToStaff(input.id, input.scope, ctx.user?.id);
+    }),
+
+  /** 派发效果视图（M5-M1）：按任务聚合回执（派发数/已成稿/已发布 + 每人明细） */
+  staffDispatch: permissionProcedure('content', 'read')
+    .input(z.object({ id: z.string() }))
+    .query(async ({ input }) => {
+      return getContentTaskService().getStaffDispatch(input.id);
+    }),
+
+  /** 派发范围选择器数据（M5-M1）：经销商/门店（一物一码字典缓存）/员工账号，只读 */
+  dispatchTargets: permissionProcedure('content', 'read').query(async ({ ctx }) => {
+    const [dealers, stores, staff] = await Promise.all([
+      ctx.prisma.dealer.findMany({
+        where: { isActive: true },
+        select: { externalId: true, name: true, level: true, parentExternalId: true },
+        orderBy: { name: 'asc' },
+        take: 500,
+      }),
+      ctx.prisma.store.findMany({
+        where: { externalId: { not: null }, deletedAt: null, status: 'ACTIVE' },
+        select: { externalId: true, name: true },
+        orderBy: { name: 'asc' },
+        take: 500,
+      }),
+      ctx.prisma.staffAccount.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, scope: true, dealerName: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 500,
+      }),
+    ]);
+    return { dealers, stores, staff };
+  }),
 
   /**
    * 记忆驱动选题（仅私域通道；公域 channel 硬拒在服务层）。
