@@ -9,7 +9,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { StaffContentListQuerySchema, StaffContentPublishInputSchema } from '@meiliclub/shared';
+import {
+  StaffContentListQuerySchema,
+  StaffContentPublishInputSchema,
+  StaffContentRemixInputSchema,
+} from '@meiliclub/shared';
 import { StaffJwtGuard } from '../guards/staff-jwt.guard';
 import { Staff } from '../staff.tokens';
 import type { StaffIdentity } from '../staff.tokens';
@@ -33,7 +37,7 @@ function parseOrBadRequest<T>(schema: z.ZodType<T>, data: unknown): T {
  * - GET  /content?filter=all|pending|published&page=&pageSize=  列表（范围匹配 + 我的回执 + 统计三指标）
  * - GET  /content/:id                 详情（首次访问建回执 ALLOCATED）
  * - POST /content/:id/publish         发布回填（→ 自动生成已完成内容任务进看板，幂等）
- * - POST /content/:id/remix           一键成稿（M5-M2，本批 501 占位）
+ * - POST /content/:id/remix           一键成稿（M5-M2：staff_content_remix 场景 + 违禁词 + 缓存幂等）
  */
 @Controller('staff')
 @UseGuards(StaffJwtGuard)
@@ -55,9 +59,9 @@ export class StaffContentController {
     return this.content.publish(staff, id, parseOrBadRequest(StaffContentPublishInputSchema, body));
   }
 
-  /** M5-M2 一键成稿占位：本批不做，端点 501 注明批次 */
+  /** 一键成稿（M5-M2）：{platform: fx|xhs|dy, refresh?}，响应契约见 shared StaffContentRemixResult */
   @Post('content/:id/remix')
-  remix(): never {
-    this.content.remix();
+  remix(@Staff() staff: StaffIdentity, @Param('id') id: string, @Body() body: unknown) {
+    return this.content.remix(staff, id, parseOrBadRequest(StaffContentRemixInputSchema, body));
   }
 }

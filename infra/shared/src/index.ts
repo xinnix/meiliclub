@@ -683,6 +683,174 @@ export const StaffContentPublishInputSchema = z
   .strict();
 export type StaffContentPublishInput = z.infer<typeof StaffContentPublishInputSchema>;
 
+// —— 一键成稿（M5-M2）：POST /api/staff/content/:id/remix ——
+// staffapp 成稿页契约（勿改字段名）：三平台结构化产物 + 合规提示条（fixed）。
+// 平台键用 fx|xhs|dy（前端短键），与发布回填的 WECOM_MOMENT 等枚举并存互不混用；
+// receipt.remix 缓存即按 fx|xhs|dy 键。
+
+/** 一键成稿平台（请求入参与缓存键；fx=企微朋友圈 xhs=小红书 dy=抖音） */
+export const STAFF_CONTENT_REMIX_PLATFORMS = ['fx', 'xhs', 'dy'] as const;
+export const StaffContentRemixPlatformSchema = z.enum(STAFF_CONTENT_REMIX_PLATFORMS);
+export type StaffContentRemixPlatform = (typeof STAFF_CONTENT_REMIX_PLATFORMS)[number];
+export const STAFF_CONTENT_REMIX_PLATFORM_LABELS: Record<StaffContentRemixPlatform, string> = {
+  fx: '企微朋友圈',
+  xhs: '小红书',
+  dy: '抖音',
+};
+
+/** 一键成稿入参（zod strict）：refresh=true 忽略缓存重写覆盖 */
+export const StaffContentRemixInputSchema = z
+  .object({
+    platform: StaffContentRemixPlatformSchema,
+    refresh: z.boolean().optional(),
+  })
+  .strict();
+export type StaffContentRemixInput = z.infer<typeof StaffContentRemixInputSchema>;
+
+/** 朋友圈成稿：文案 + 配图建议 */
+export type StaffRemixFxContent = { text: string; images: string[]; hint: string };
+/** 小红书成稿：3 候选标题（主推在前）+ 正文 + 标签 + 配图建议 */
+export type StaffRemixXhsContent = {
+  titles: string[];
+  body: string;
+  tags: string[];
+  images: string[];
+  hint: string;
+};
+/** 抖音成稿：前 3 秒钩子 + 分镜表 [时间段, 画面, 台词] + 拍摄提示 */
+export type StaffRemixDyContent = { hook: string; shots: string[][]; tags: string[]; tip: string };
+
+/** 单平台成稿产物（content 只含所请求平台键） */
+export type StaffRemixPlatformContent =
+  | StaffRemixFxContent
+  | StaffRemixXhsContent
+  | StaffRemixDyContent;
+
+/** remix 响应（staffapp 照此渲染）：cached=走缓存未调模型；fixed=合规自动改写提示（无命中 null）；content 按平台键取值且只含所请求平台键 */
+export type StaffContentRemixResult = {
+  platform: StaffContentRemixPlatform;
+  cached: boolean;
+  fixed: string | null;
+  content: Partial<Record<StaffContentRemixPlatform, StaffRemixPlatformContent>>;
+};
+
+/** receipt.remix[platform] 缓存行（含生成时间；refresh 覆盖重写） */
+export type StaffContentRemixCacheEntry = {
+  content: StaffRemixPlatformContent;
+  fixed: string | null;
+  generatedAt: string;
+};
+export type StaffContentRemixCache = Partial<
+  Record<StaffContentRemixPlatform, StaffContentRemixCacheEntry>
+>;
+
+// LLM 出参宽容收敛（ContentCopyRawSchema 模式）：文本类字段 trim+去空，数组截断；
+// 必填主字段缺失/为空 → null（调用方按解析失败重试一次后 503）。
+const remixTextList = (max: number) =>
+  z
+    .array(z.unknown())
+    .transform((items) =>
+      items
+        .map((t) => String(t).trim())
+        .filter(Boolean)
+        .slice(0, max),
+    )
+    .catch([]);
+
+const StaffRemixFxRawSchema = z.object({
+  text: z
+    .string()
+    .transform((t) => t.trim())
+    .catch(''),
+  images: remixTextList(9),
+  hint: z
+    .string()
+    .nullish()
+    .transform((v) => (v ?? '').trim())
+    .catch(''),
+});
+
+const StaffRemixXhsRawSchema = z.object({
+  titles: remixTextList(3),
+  body: z
+    .string()
+    .transform((t) => t.trim())
+    .catch(''),
+  tags: remixTextList(10),
+  images: remixTextList(9),
+  hint: z
+    .string()
+    .nullish()
+    .transform((v) => (v ?? '').trim())
+    .catch(''),
+});
+
+/** 分镜行宽容化为 [时间段, 画面, 台词] 三元字符串（非数组行丢弃，短行补空串） */
+const remixShotRows = z
+  .array(z.unknown())
+  .transform((rows) =>
+    rows
+      .map((row) => {
+        const cells = Array.isArray(row) ? row : [];
+        const [time, visual, line] = cells.map((c) => String(c ?? '').trim());
+        return [time ?? '', visual ?? '', line ?? ''];
+      })
+      .filter((cells) => cells.some((c) => c.length > 0))
+      .slice(0, 8),
+  )
+  .catch([]);
+
+const StaffRemixDyRawSchema = z.object({
+  hook: z
+    .string()
+    .transform((t) => t.trim())
+    .catch(''),
+  shots: remixShotRows,
+  tags: remixTextList(10),
+  tip: z
+    .string()
+    .nullish()
+    .transform((v) => (v ?? '').trim())
+    .catch(''),
+});
+
+/**
+ * 解析 LLM 单平台成稿产物为契约结构；必填主字段缺失/为空（fx.text /
+ * xhs.titles+xhs.body / dy.hook+dy.shots）返回 null，调用方按解析失败重试一次后 503。
+ */
+export function parseStaffRemixContent(
+  platform: StaffContentRemixPlatform,
+  data: unknown,
+): StaffRemixPlatformContent | null {
+  if (platform === 'fx') {
+    const r = StaffRemixFxRawSchema.safeParse(data);
+    return r.success && r.data.text ? { ...r.data } : null;
+  }
+  if (platform === 'xhs') {
+    const r = StaffRemixXhsRawSchema.safeParse(data);
+    return r.success && r.data.titles.length > 0 && r.data.body ? { ...r.data } : null;
+  }
+  const r = StaffRemixDyRawSchema.safeParse(data);
+  return r.success && r.data.hook && r.data.shots.length > 0 ? { ...r.data } : null;
+}
+
+/** 单平台成稿的全部文本字段（违禁词校验用，拼接后过 checkWords） */
+export function collectStaffRemixTexts(
+  platform: StaffContentRemixPlatform,
+  content: StaffRemixPlatformContent,
+): string[] {
+  if (platform === 'fx') {
+    const c = content as StaffRemixFxContent;
+    return [c.text, ...c.images, c.hint];
+  }
+  if (platform === 'xhs') {
+    const c = content as StaffRemixXhsContent;
+    return [...c.titles, c.body, ...c.tags, ...c.images, c.hint];
+  }
+  const c = content as StaffRemixDyContent;
+  return [c.hook, ...c.shots.flat(), ...c.tags, c.tip];
+}
+
 /**
  * admin「派发到员工端」范围（contentTask.dispatchToStaff，M5-M1）。
  * 三类范围各取一值可组合落库（拍平列：staffDealerExternalId+staffDealerPath /
@@ -2288,6 +2456,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'staff_today', // 员工端早报：今天先做哪三件、为什么（拆分方案 §4.5 / D1 /today）
   'staff_script', // 员工端回访话术（拆分方案 §4.5 / D1 /tasks/:id/script）
   'staff_info_digest', // 资讯 AI 总结（M5-N2：三要点 + takeaway 懒生成，articles.aiSummary 缓存）
+  'staff_content_remix', // 员工端一键成稿（M5-M2：营销内容改写成三平台成稿，过违禁词+缓存）
   'skin_photo_vision', // 肤质照片评估（软测肤，VLM + 问卷；定制方案 §7.3，管线移植自开颜）
   'device_report_vision', // 测肤仪报告识别（A-P3 仪器报告拍照导入，VLM；场景先登记，消费方在 staffapp 侧）
 ]);
@@ -2313,6 +2482,7 @@ export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embeddi
   staff_today: '员工端早报',
   staff_script: '员工端回访话术',
   staff_info_digest: '资讯AI总结',
+  staff_content_remix: '员工端一键成稿',
   style_analysis: '语气风格提炼',
   content_copy: '内容物料文案生成',
   content_topics: '记忆驱动选题',

@@ -830,6 +830,17 @@ async function main() {
       thinkingEnabled: false,
     },
   });
+  // M5-M2：员工端一键成稿（营销内容改写成三平台成稿，出参结构化 JSON）
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'staff_content_remix' },
+    update: {},
+    create: {
+      sceneKey: 'staff_content_remix',
+      name: '员工端一键成稿',
+      enabled: true,
+      thinkingEnabled: false,
+    },
+  });
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'kf_intent' },
     update: {},

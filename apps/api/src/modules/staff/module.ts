@@ -37,13 +37,14 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
  * - 到店券核销：GET /api/staff/orders/by-code/:token + POST /api/staff/orders/:id/fulfill（C2）
  * - 今天/任务/统计：GET /api/staff/today、/tasks*、/stats（D1）
  * - 资讯：GET /api/staff/info*、POST /info/:id/read、/info/read-all（M5-N1）；评论/点赞/AI 总结（M5-N2）
- * - 营销内容：GET /api/staff/content*、POST /content/:id/publish（M5-M1；remix 501 占位 M5-M2）
+ * - 营销内容：GET /api/staff/content*、POST /content/:id/publish（M5-M1）、
+ *   POST /content/:id/remix 一键成稿（M5-M2：staff_content_remix 场景 + 违禁词 + 缓存幂等）
  * - 一物一码入站：POST /api/open/itemcode/events（D1，验签照 claim-revoked 先例）
  * - 工具：staff 独立注册表（STAFF_TOOL_REGISTRY）只注册员工只读查询，
  *   与 agent-runtime 的 admin 注册表物理隔离；出站签名查一物一码 /open/mall/query/*。
  * AgentResolverService/LlmClientService/RedisService 上游不导出，
  * 按 wechat-kf/sidebar/moment 先例自行 re-provide；LlmTraceModule 是全局模块直接注入。
- * ConversationModule 只为 KfComplianceService（留言违禁词复用同词表，content 模块先例）。
+ * ConversationModule 提供 KfComplianceService（留言/成稿违禁词复用同词表，content 模块先例）。
  */
 @Module({
   imports: [ConversationModule],
