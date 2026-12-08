@@ -34,6 +34,7 @@ export function createKfOrderTools(
     {
       name: KF_PACKAGE_ORDER_TOOL,
       label: '打包建单',
+      platform: 'meiliclub',
       description:
         '把顾客确定要一起购买的多个商品（1-5 种，可带数量）打包成一张待支付订单，系统会自动向顾客发送小程序订单卡片，顾客点卡片可一次支付全部商品。' +
         '顾客明确表示多个商品一起买/一起下单时调用；同一商品不要重复传，无法确定商品时先确认。' +

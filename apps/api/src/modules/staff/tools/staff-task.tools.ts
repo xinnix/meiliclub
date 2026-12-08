@@ -41,6 +41,7 @@ function createTasksTool(tasks: StaffTasksService): AgentToolDef {
   return {
     name: 'create_tasks',
     label: '建任务',
+    platform: 'meiliclub',
     description:
       '创建跟进任务并可派给本店/辖区员工。仅店长及以上角色可用：当前用户是美容师（本人身份）时不能建任务，请礼貌说明暂不支持自己给自己建任务，不要调用本工具。任务标题要具体可执行（如「回访王女士，确认护理效果」）。',
     inputSchema: z.object({

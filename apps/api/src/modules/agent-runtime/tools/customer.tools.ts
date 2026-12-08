@@ -17,6 +17,7 @@ export function createCustomerTools(
     {
       name: 'query_customer_profile',
       label: '客户画像',
+      platform: 'meiliclub',
       description:
         '查询企微客户的 360° 画像：客户来源/渠道、意向等级、标签、关联小程序用户的完整订单历史、积分、最近会话摘要。入参用企微 externalUserId（也可传 KF openId）。回答「XX 客户什么情况」「这个客户买过什么」用这个。',
       inputSchema: z.object({

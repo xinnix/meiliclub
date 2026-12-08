@@ -8,6 +8,7 @@ export function createProductTools(prisma: PrismaService): AgentToolDef[] {
     {
       name: 'search_products',
       label: '搜索商品',
+      platform: 'meiliclub',
       description:
         '按关键词搜索商品（匹配名称/类目），返回在售与草稿商品的价格、状态、库存信息。回答「我们有哪些产品」「XX 产品的价格」用这个。',
       inputSchema: z.object({

@@ -77,6 +77,7 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
     {
       name: 'query_sales_overview',
       label: '销售概览',
+      platform: 'meiliclub',
       description:
         '查询店铺经营概览：成交单数、营收、累计总量、复购率、待办（待发货/待付款/近期转人工）、AI 话术采纳率。' +
         '时间用 preset（today/7d/30d/90d）或 startDate+endDate 自定义（跨月、指定月份用它）。' +
@@ -106,6 +107,7 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
     {
       name: 'query_revenue_trend',
       label: '营收趋势',
+      platform: 'meiliclub',
       description:
         '查询按自然日汇总的营收/订单数趋势序列（本地时区按日分桶）。' +
         '时间用 preset（today/7d/30d/90d）或 startDate+endDate 自定义。' +
@@ -147,6 +149,7 @@ export function createSalesTools(prisma: PrismaService): AgentToolDef[] {
     {
       name: 'query_product_sales_rank',
       label: '商品销量排行',
+      platform: 'meiliclub',
       description:
         '查询指定时间段内销量/营收 Top N 商品排行（按成交件数降序，多商品合单按明细行归属各商品）。' +
         '时间用 preset（today/7d/30d/90d）或 startDate+endDate 自定义。' +

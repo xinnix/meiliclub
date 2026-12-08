@@ -49,6 +49,7 @@ export function createSelfServiceReadTools(
     {
       name: 'query_my_orders',
       label: '我的订单',
+      platform: 'meiliclub',
       description:
         '查询当前咨询顾客本人的订单列表（含待付款/待发货/已发货状态、物流公司与物流单号）。' +
         '顾客问「我的订单」「发货了吗」「物流到哪了」「多久到货」时调用。' +
@@ -109,6 +110,7 @@ export function createSelfServiceReadTools(
     {
       name: 'query_my_points',
       label: '我的积分',
+      platform: 'meiliclub',
       description:
         '查询当前咨询顾客本人的积分余额、累计消费与会员等级。顾客问「我的积分」「积分有多少」「会员等级」时调用。' +
         '入参无需也不能传顾客标识，系统自动定位当前咨询顾客本人。',
@@ -142,6 +144,7 @@ export function createSelfServiceReadTools(
     {
       name: 'query_my_spending',
       label: '我的消费',
+      platform: 'meiliclub',
       description:
         '查询当前咨询顾客本人在本店的消费汇总（累计消费金额、订单数、各状态单数、最近付款时间）。' +
         '顾客问「我消费了多少」「买过几次」「累计花了多少钱」时调用。' +

@@ -45,6 +45,7 @@ function queryInventoryTool(monoClient: StaffMonoClientService): AgentToolDef {
   return {
     name: 'query_inventory',
     label: '查库存',
+    platform: 'itemcode',
     description:
       '查询您辖区/门店范围内的产品库存（数据范围由服务端按您的身份解析，无需也不能指定）。「哪些货快没了」「某产品还有多少货」「库存情况」都用这个。keyword 传产品名或货号片段；「快没了/低于安全库存」类问题传 lowOnly=true。',
     inputSchema: z.object({
@@ -133,6 +134,7 @@ function queryTransfersTool(monoClient: StaffMonoClientService): AgentToolDef {
   return {
     name: 'query_transfers',
     label: '查流转单',
+    platform: 'itemcode',
     description:
       '查询与您辖区/门店相关的流转单（发货、收货、在途）。数据范围由服务端按您的身份解析（来源或目标在您的范围内）。「最近的在途单」「今天有哪些待收货」「单号 XX 到哪了」都用这个。keyword 传流转单号片段。',
     inputSchema: z.object({

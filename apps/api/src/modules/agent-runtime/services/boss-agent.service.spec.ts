@@ -83,6 +83,7 @@ describe('BossAgentService.chat', () => {
       {
         name: 'query_sales_overview',
         label: '销售概览',
+        platform: 'meiliclub',
         description: '概览',
         inputSchema: z.object({ preset: z.string() }),
         execute: async () =>

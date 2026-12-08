@@ -27,6 +27,9 @@ export interface AgentToolDef {
   name: string;
   /** 中文短名（前端工具徽章展示） */
   label: string;
+  /** 数据平台归属（展示元数据，仅管理端工具清单/白名单分组用，不进 LLM 规格）：
+   *  meiliclub = 品牌商城本地；itemcode = 一物一码（签名通道跨平台查） */
+  platform: 'meiliclub' | 'itemcode';
   /** 给 LLM 的用途说明（何时该调用、返回什么） */
   description: string;
   /** 纯声明式 zod object（无 transform/catch） */

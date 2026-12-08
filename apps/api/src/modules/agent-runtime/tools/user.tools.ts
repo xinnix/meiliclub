@@ -41,6 +41,7 @@ export function createUserTools(
     {
       name: 'search_users',
       label: '搜索用户',
+      platform: 'meiliclub',
       description:
         '按关键词搜索小程序注册用户（匹配昵称/手机号），返回昵称、手机号（脱敏）、积分余额、累计消费。回答「找一下叫 XX 的客户」「这个手机号的顾客」用这个。',
       inputSchema: z.object({
@@ -66,6 +67,7 @@ export function createUserTools(
     {
       name: 'query_user_profile',
       label: '用户详情',
+      platform: 'meiliclub',
       description:
         '查询单个小程序用户的完整画像：基础信息、会员等级与进度、积分余额、最近 10 笔订单（含商品与金额）。先 search_users 拿到用户 id 再用这个。',
       inputSchema: z.object({
@@ -119,6 +121,7 @@ export function createUserTools(
     {
       name: 'query_top_customers',
       label: '消费排行',
+      platform: 'meiliclub',
       description:
         '查询累计消费 Top N 的小程序用户排行（按累计付费金额降序）。回答「消费最高的客户是谁」「大客户排行」用这个。',
       inputSchema: z.object({

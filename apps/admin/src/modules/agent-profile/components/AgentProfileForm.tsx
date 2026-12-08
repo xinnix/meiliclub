@@ -1,4 +1,5 @@
-import { Form, Input, InputNumber, Select, Space, Spin } from 'antd';
+import { useMemo } from 'react';
+import { Form, Input, InputNumber, Segmented, Select, Space, Spin, Typography } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
 import { useQuery } from '@tanstack/react-query';
 import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@meiliclub/shared';
@@ -66,7 +67,89 @@ function LoopParamsControl({
 }
 
 /** 消费工具循环的场景（其余场景不展示工具配置字段） */
-const TOOL_LOOP_SCENES = ['kf_reception', 'boss_insight'];
+const TOOL_LOOP_SCENES = ['kf_reception', 'boss_insight', 'staff_chat', 'mall_assistant'];
+
+/** 场景 → 工具注册表 scope（与后端 agentTools.getMany scope 对齐） */
+type ToolsScope = 'boss' | 'kf' | 'staff' | 'mall';
+const SCENE_TOOLS_SCOPE: Record<string, ToolsScope> = {
+  kf_reception: 'kf',
+  boss_insight: 'boss',
+  staff_chat: 'staff',
+  mall_assistant: 'mall',
+};
+
+/** 注册表展示名（tooltip 用） */
+const REGISTRY_LABELS: Record<ToolsScope, string> = {
+  boss: '经营洞察',
+  kf: 'KF 顾客自助查询',
+  staff: '员工端助手（小芬）',
+  mall: '商城导购',
+};
+
+/** 平台分组展示（与后端 AgentToolDef.platform 对齐） */
+const PLATFORM_LABELS: Record<string, string> = { meiliclub: '品牌商城', itemcode: '一物一码' };
+
+/** 工具白名单三态值（即 AgentProfile.tools 契约，无适配层）：null=不限 / {allow:[]}=关闭 / {allow:[...]}=自选 */
+type ToolsValue = { allow?: string[] } | null | undefined;
+
+/**
+ * 工具白名单三态控件：不限（注册表全量）/ 自选白名单 / 关闭（单次直答）。
+ * 「关闭」= 全禁工具，场景壳据此走单次生成降级链（不查实时数据）；
+ * 「自选」切换时默认预选全部工具供剔除，剔除到空即等同关闭。
+ */
+function ToolsModeControl({
+  value,
+  onChange,
+  groups,
+  allNames,
+  loading,
+}: {
+  value?: ToolsValue;
+  onChange?: (v: Exclude<ToolsValue, undefined>) => void;
+  groups: Array<{ label: string; options: Array<{ value: string; label: string }> }>;
+  allNames: string[];
+  loading?: boolean;
+}) {
+  const mode: 'unlimited' | 'custom' | 'off' =
+    value == null ? 'unlimited' : (value.allow?.length ?? 0) > 0 ? 'custom' : 'off';
+  return (
+    <Space direction="vertical" style={{ width: '100%' }} size={8}>
+      <Segmented
+        disabled={loading}
+        value={mode}
+        onChange={(m) => {
+          if (m === 'unlimited') onChange?.(null);
+          else if (m === 'off') onChange?.({ allow: [] });
+          else onChange?.({ allow: allNames });
+        }}
+        options={[
+          { value: 'unlimited', label: '不限（全部工具）' },
+          { value: 'custom', label: '自选白名单' },
+          { value: 'off', label: '关闭（单次直答）' },
+        ]}
+      />
+      {mode === 'custom' && (
+        <Select
+          mode="multiple"
+          allowClear
+          loading={loading}
+          placeholder="选择允许调用的工具"
+          value={value?.allow ?? []}
+          onChange={(allow) => onChange?.({ allow })}
+          options={groups}
+          filterOption={(input, option) =>
+            (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+          }
+        />
+      )}
+      {mode === 'off' && (
+        <Typography.Text type="warning">
+          不调用任何业务工具，AI 仅凭对话上下文单次生成（不再查实时数据）。
+        </Typography.Text>
+      )}
+    </Space>
+  );
+}
 
 export function AgentProfileForm({ form, isEdit }: FormProps) {
   const llmConfigId = useWatch('llmConfigId', form);
@@ -74,21 +157,31 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
   const sceneKey = useWatch('sceneKey', form) ?? form.getFieldValue('sceneKey');
   const showToolFields = TOOL_LOOP_SCENES.includes(sceneKey);
 
-  // 工具清单数据源：kf_reception 用 KF 注册表，boss_insight 用 boss 注册表（agentTools.getMany scope）
-  const toolsScope = sceneKey === 'kf_reception' ? 'kf' : 'boss';
+  // 工具清单数据源：按场景选对应注册表（agentTools.getMany scope，映射见 SCENE_TOOLS_SCOPE）
+  const toolsScope = SCENE_TOOLS_SCOPE[sceneKey] ?? 'boss';
   const toolsQuery = useQuery({
     queryKey: ['agentTools', 'getMany', toolsScope],
     queryFn: async () => {
       const res: LooseValue = await (getTrpcClient() as LooseValue).agentTools.getMany.query({
         scope: toolsScope,
       });
-      return ((res?.items ?? []) as Array<{ name: string; label: string }>).map((t) => ({
-        value: t.name,
-        label: `${t.label}（${t.name}）`,
-      }));
+      return (res?.items ?? []) as Array<{ name: string; label: string; platform: string }>;
     },
     enabled: showToolFields,
   });
+  const allToolNames = useMemo(() => (toolsQuery.data ?? []).map((t) => t.name), [toolsQuery.data]);
+  const toolGroups = useMemo(
+    () =>
+      ['meiliclub', 'itemcode']
+        .map((platform) => ({
+          label: PLATFORM_LABELS[platform] ?? platform,
+          options: (toolsQuery.data ?? [])
+            .filter((t) => (t.platform ?? 'meiliclub') === platform)
+            .map((t) => ({ value: t.name, label: `${t.label}（${t.name}）` })),
+        }))
+        .filter((g) => g.options.length > 0),
+    [toolsQuery.data],
+  );
 
   // 关联 LLM 变化 → 拉取该接入的模型列表（llmConfig.listModels，Bearer 该记录 apiKey）。
   // 数据完全由 llmConfigId 派生（queryKey 缓存隔离 + enabled 门控），无 effect/setState。
@@ -118,8 +211,9 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
       required: true,
       showOnlyInCreate: true,
       options: SCENE_KEY_OPTIONS,
-      tooltip:
-        '程序寻址键（新增场景需后端先扩枚举）：kf_reception 客服接待 / kf_intent 客服意图分类 / kf_handoff 客服转接交接摘要 / welcome_msg 加好友欢迎语 / copilot_copy 侧边栏话术生成 / contact_tags 用户画像标签 / moment_post 朋友圈文案 / boss_insight 经营洞察助手 / customer_profile 客户画像 / kf_query_fix 客服检索查询改写',
+      tooltip: `程序寻址键（新增场景需后端先扩枚举）：${AgentProfileSceneKeySchema.options
+        .map((k) => `${k} ${LlmSceneKeyLabels[k]}`)
+        .join(' / ')}`,
     },
     {
       key: 'name',
@@ -249,21 +343,12 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
               <Form.Item
                 name="tools"
                 label="工具白名单"
-                tooltip={`限制本场景 AI 可调用的业务查询工具；未修改时保持「不限」。注意：显式清空全部后保存 = 全禁工具（客服将走单次生成，不再查实时数据）。当前注册表：${toolsScope === 'kf' ? 'KF 顾客自助查询' : '经营洞察'}`}
-                getValueFromEvent={(v: string[] | undefined) => ({ allow: v ?? [] })}
-                getValueProps={(v: { allow?: string[] } | null | undefined) => ({
-                  value: v?.allow ?? [],
-                })}
+                tooltip={`限制本场景 AI 可调用的业务查询工具。「关闭」= 全禁工具走单次生成（不查实时数据）；「自选」默认预选全部、可剔除，剔除到空即等同关闭。当前注册表：${REGISTRY_LABELS[toolsScope]}`}
               >
-                <Select
-                  mode="multiple"
-                  allowClear
+                <ToolsModeControl
+                  groups={toolGroups}
+                  allNames={allToolNames}
                   loading={toolsQuery.isPending}
-                  placeholder="不选 = 不限制（全部工具）"
-                  options={toolsQuery.data ?? []}
-                  filterOption={(input, option) =>
-                    (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
-                  }
                 />
               </Form.Item>
             ),
@@ -276,7 +361,7 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
               <Form.Item
                 name="loopParams"
                 label="循环预算"
-                tooltip="工具循环轮数与总时限覆盖；留空用场景默认（接待 3 轮/30s，洞察 6 轮/90s）。客服场景有硬上限（5 轮/60s），配置超出会被收紧"
+                tooltip="工具循环轮数与总时限覆盖；留空用场景默认（接待 3 轮/30s，洞察 6 轮/90s，小芬 5 轮/60s）。客服/商城/员工端场景有硬上限（5 轮/60s），配置超出会被收紧"
               >
                 <LoopParamsControl />
               </Form.Item>
