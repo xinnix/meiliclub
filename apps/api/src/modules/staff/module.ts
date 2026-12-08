@@ -8,6 +8,7 @@ import { StaffAuthController } from './rest/staff-auth.controller';
 import { StaffChatController } from './rest/staff-chat.controller';
 import { StaffOrdersController } from './rest/staff-orders.controller';
 import { StaffInfoController } from './rest/staff-info.controller';
+import { StaffContentController } from './rest/staff-content.controller';
 import { StaffTasksController } from './rest/staff-tasks.controller';
 import { ItemcodeEventsController } from './rest/itemcode-events.controller';
 import { StaffAgentService } from './services/staff-agent.service';
@@ -20,6 +21,7 @@ import { StaffTaskRulesService } from './services/staff-task-rules.service';
 import { StaffTaskScopeService } from './services/staff-task-scope.service';
 import { StaffTasksService } from './services/staff-tasks.service';
 import { StaffInfoService } from './services/staff-info.service';
+import { StaffContentService } from './services/staff-content.service';
 import { StaffTodayService } from './services/staff-today.service';
 import { ItemcodeEventInboxService } from './services/itemcode-event-inbox.service';
 import { buildStaffMonoTools } from './tools/staff-mono.tools';
@@ -33,6 +35,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
  * - 到店券核销：GET /api/staff/orders/by-code/:token + POST /api/staff/orders/:id/fulfill（C2）
  * - 今天/任务/统计：GET /api/staff/today、/tasks*、/stats（D1）
  * - 资讯：GET /api/staff/info*、POST /info/:id/read、/info/read-all（M5-N1）
+ * - 营销内容：GET /api/staff/content*、POST /content/:id/publish（M5-M1；remix 501 占位 M5-M2）
  * - 一物一码入站：POST /api/open/itemcode/events（D1，验签照 claim-revoked 先例）
  * - 工具：staff 独立注册表（STAFF_TOOL_REGISTRY）只注册员工只读查询，
  *   与 agent-runtime 的 admin 注册表物理隔离；出站签名查一物一码 /open/mall/query/*。
@@ -46,6 +49,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffOrdersController,
     StaffTasksController,
     StaffInfoController,
+    StaffContentController,
     ItemcodeEventsController,
   ],
   providers: [
@@ -71,6 +75,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     ItemcodeEventInboxService,
     StaffTasksService,
     StaffInfoService,
+    StaffContentService,
     StaffTodayService,
     // re-provide（上游不导出，wechat-kf/sidebar 先例）
     AgentResolverService,

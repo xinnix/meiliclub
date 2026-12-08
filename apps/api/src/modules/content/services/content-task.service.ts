@@ -6,6 +6,7 @@ import type {
   ContentStyleSnapshot,
   ContentStyleTextConfig,
   ContentTaskChannel,
+  ContentTaskDispatchStaffScope,
   ContentTopicSuggestion,
   CreateContentTaskPayload,
   SendContentToMomentInput,
@@ -704,6 +705,192 @@ ${instruction ? `\n## 修复要求（运营指定）\n${instruction}` : '\n## �
       agentid: Number(this.settings.get('WX_WORK_AGENT_ID') ?? '0'),
       text: { content: text },
     });
+  }
+
+  /**
+   * 员工端派发（M5-M1）：READY 态写范围标记 + staffDispatchedAt，不改状态机
+   * （与企微链路并存互不干扰；员工端可见性 = 有标记 + 会话范围匹配）。
+   * 范围三类各一值可组合（经销商含下级辖区 / 门店 / 指定员工），至少一项（shared refine）；
+   * dealerPath 服务端按 dealer 字典 parentExternalId 链解析，不由客户端传。
+   * 重复派发覆盖上次范围（拍平列语义；未选的类型清空）。
+   */
+  async dispatchToStaff(id: string, scope: ContentTaskDispatchStaffScope, adminId?: string) {
+    await this.findTask(id);
+    if (!(await this.isReady(id))) {
+      throw new BusinessException({
+        message: '仅「待分发」状态可派发到员工端，请刷新后重试',
+        errorCode: 'CONTENT_TASK_LOCKED',
+      });
+    }
+
+    const data: Prisma.ContentTaskUncheckedUpdateManyInput = {
+      staffDispatchedAt: new Date(),
+      updatedById: adminId,
+      // 覆盖语义：先清全部范围列，再写本次选中项
+      staffDealerExternalId: null,
+      staffDealerPath: Prisma.DbNull,
+      staffStoreId: null,
+      staffAccountId: null,
+    };
+    if (scope.dealerExternalId !== undefined) {
+      const dealer = await this.prisma.dealer.findUnique({
+        where: { externalId: scope.dealerExternalId },
+        select: { externalId: true, parentExternalId: true, isActive: true },
+      });
+      if (!dealer || !dealer.isActive) {
+        throw new BusinessException({
+          message: '经销商不存在或已停用，请重新选择',
+          errorCode: 'CONTENT_DISPATCH_TARGET_NOT_FOUND',
+        });
+      }
+      data.staffDealerExternalId = dealer.externalId;
+      data.staffDealerPath = await this.buildDealerPath(dealer.parentExternalId);
+    }
+    if (scope.storeExternalId !== undefined) {
+      const store = await this.prisma.store.findFirst({
+        where: { externalId: scope.storeExternalId, deletedAt: null },
+        select: { externalId: true },
+      });
+      if (!store?.externalId) {
+        throw new BusinessException({
+          message: '门店不存在或未同步一物一码目录，请重新选择',
+          errorCode: 'CONTENT_DISPATCH_TARGET_NOT_FOUND',
+        });
+      }
+      data.staffStoreId = store.externalId;
+    }
+    if (scope.staffAccountId !== undefined) {
+      const staff = await this.prisma.staffAccount.findUnique({
+        where: { id: scope.staffAccountId },
+        select: { id: true, isActive: true },
+      });
+      if (!staff || !staff.isActive) {
+        throw new BusinessException({
+          message: '员工不存在或已停用，请重新选择',
+          errorCode: 'CONTENT_DISPATCH_TARGET_NOT_FOUND',
+        });
+      }
+      data.staffAccountId = staff.id;
+    }
+
+    const claimed = await this.prisma.contentTask.updateMany({
+      where: { id, status: 'READY', deletedAt: null },
+      data,
+    });
+    if (claimed.count === 0) {
+      throw new BusinessException({
+        message: '任务状态已变化（仅「待分发」可派发），请刷新后重试',
+        errorCode: 'CONTENT_TASK_LOCKED',
+      });
+    }
+    this.logger.log(`员工端已派发: ${id} → ${JSON.stringify(scope)}`);
+    return this.findTask(id);
+  }
+
+  /** dealer 上级链（不含本级；parentExternalId 逐级上溯，10 层上限防御数据环） */
+  private async buildDealerPath(parentExternalId: number | null): Promise<number[]> {
+    const path: number[] = [];
+    let cur = parentExternalId;
+    while (cur !== null && path.length < 10) {
+      path.push(cur);
+      const parent = await this.prisma.dealer.findUnique({
+        where: { externalId: cur },
+        select: { parentExternalId: true },
+      });
+      cur = parent?.parentExternalId ?? null;
+    }
+    return path;
+  }
+
+  /**
+   * 派发效果视图（M5-M1）：按任务聚合回执（派发数/已成稿/已发布 + 每人明细）。
+   * 派发数 = 按员工端范围矩阵反向命中的在册员工数（receipt 只在首次访问后才存在，
+   * 用在册员工计数才反映真实触达；HQ 员工恒全量可见一并计入）。
+   */
+  async getStaffDispatch(id: string) {
+    const task = await this.findTask(id);
+    const dispatched =
+      task.staffDispatchedAt != null &&
+      (task.staffDealerExternalId != null ||
+        task.staffStoreId != null ||
+        task.staffAccountId != null);
+    if (!dispatched) {
+      return {
+        dispatched: false,
+        scope: null,
+        dispatchedAt: null,
+        stats: { dispatched: 0, remixed: 0, published: 0 },
+        receipts: [],
+      };
+    }
+
+    const receiverWhere: Prisma.StaffAccountWhereInput = {
+      isActive: true,
+      OR: [
+        { scope: 'HQ' }, // HQ 员工全量可见（员工端范围矩阵）
+        ...(task.staffAccountId ? [{ id: task.staffAccountId }] : []),
+        ...(task.staffStoreId
+          ? [{ scope: { in: ['STORE', 'SELF'] }, dealerId: task.staffStoreId }]
+          : []),
+        ...(task.staffDealerExternalId
+          ? [
+              {
+                scope: 'DEALER',
+                OR: [
+                  { dealerId: task.staffDealerExternalId },
+                  { dealerPath: { array_contains: task.staffDealerExternalId } },
+                ],
+              },
+            ]
+          : []),
+      ],
+    };
+
+    const [receiverCount, receipts] = await Promise.all([
+      this.prisma.staffAccount.count({ where: receiverWhere }),
+      this.prisma.staffContentReceipt.findMany({
+        where: { contentTaskId: id },
+        include: { staffAccount: { select: { name: true, scope: true, dealerName: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    return {
+      dispatched: true,
+      scope: {
+        dealerExternalId: task.staffDealerExternalId,
+        storeId: task.staffStoreId,
+        staffAccountId: task.staffAccountId,
+      },
+      dispatchedAt: task.staffDispatchedAt,
+      stats: {
+        dispatched: receiverCount,
+        remixed: receipts.filter((r) => r.status === 'REMIXED').length,
+        published: receipts.filter((r) => r.status === 'PUBLISHED').length,
+      },
+      receipts: receipts.map((r) => ({
+        id: r.id,
+        staffAccountId: r.staffAccountId,
+        staffName: r.staffAccount?.name ?? null,
+        staffScope: r.staffAccount?.scope ?? null,
+        dealerName: r.staffAccount?.dealerName ?? null,
+        status: r.status,
+        publishedPlatforms: Array.isArray(r.publishedPlatforms)
+          ? (r.publishedPlatforms as string[])
+          : [],
+        publishedAt: r.publishedAt,
+        createdAt: r.createdAt,
+      })),
+    };
+  }
+
+  /** READY 预检（与 CAS 同口径：仅 READY + 未删可派发） */
+  private async isReady(id: string): Promise<boolean> {
+    const row = await this.prisma.contentTask.findFirst({
+      where: { id, status: 'READY', deletedAt: null },
+      select: { id: true },
+    });
+    return !!row;
   }
 
   /** 卡片组合规：标题/正文/标签/全部页面文本拼接查禁用词，返回命中词 */
