@@ -6,11 +6,24 @@ import {
   STAFF_LOCAL_RULE_EVENTS,
   STAFF_TASK_RULE_DEFS,
   renderScenarioTemplate,
+  stripCustomerPhone,
   type ItemcodeEventPayload,
   type StaffTaskRuleDef,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EventService, EVENT_RECEIVED } from '../../event/services/event.service';
+
+/** M3-R 走规则表的顾客类入站事件（staff.deactivated 由收件箱直处理，不经此） */
+const CUSTOMER_RULE_EVENTS = [
+  OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
+  OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST,
+  OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED,
+  OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING,
+] as const;
+
+function isCustomerRuleEvent(type: string): boolean {
+  return (CUSTOMER_RULE_EVENTS as readonly string[]).includes(type);
+}
 
 /** 登记表行（DB 运营可改启停/延迟/标题/派给谁）；逻辑与白名单恒在代码 */
 interface RuleRow {
@@ -27,7 +40,7 @@ export interface RuleEventInput {
   sourceType: 'ITEMCODE_EVENT' | 'MALL_EVENT';
   sourceId: string;
   payload: ItemcodeEventPayload;
-  /** 商城本地事件的顾客身份（货事件无） */
+  /** 商城本地事件的顾客身份（货事件无；顾客事件由 phone 解析富化） */
   userId?: string | null;
   contactId?: string | null;
   occurredAt: Date;
@@ -52,6 +65,8 @@ function templateVars(p: ItemcodeEventPayload): Record<string, string | null | u
     returnNo: p.returnNo ?? strOrNull(p.returnId),
     warningNo: p.warningNo ?? strOrNull(p.warningId),
     warningKind: p.warningKind,
+    orderNo: p.orderNo ?? strOrNull(p.orderId),
+    expiryDate: p.expiryDate,
   };
 }
 
@@ -63,9 +78,10 @@ function strOrNull(v: unknown): string | undefined {
 /** 关单键：CLOSE 规则按稳定 id 匹配任务的 subjectRef（同一单的多个事实收敛到同一键）。
  * M3-P0 契约修复：只取 id 键（收件箱已归一化成 string），单号仅进标题展示——
  * id 与单号双键并存时按族取其一，避免 create 用单号、close 用 id 各说各话。
- * mono 异常无独立单号，异常族与流转单族共用 transferId。 */
+ * mono 异常无独立单号，异常族与流转单族共用 transferId。
+ * M3-R：本地规则事件族收敛 orderId（发货跟进）/ reportId（测肤回访）。 */
 function subjectRefOf(p: ItemcodeEventPayload): string | null {
-  const raw = p.transferId ?? p.exceptionId ?? p.returnId ?? p.warningId;
+  const raw = p.transferId ?? p.exceptionId ?? p.returnId ?? p.warningId ?? p.orderId ?? p.reportId;
   return raw != null ? String(raw) : null;
 }
 
@@ -174,6 +190,11 @@ export class StaffTaskRulesService {
         .catch(() => null);
       if (staff) payload.beauticianExternalId = staff.externalId;
     }
+    // M3-R：本地事件不带门店/美容师（测肤回访/发货跟进）时按 userId 查渠道绑定补齐
+    // （绑定美容师优先，无则绑定门店；都没有保持空——SHIPMENT_FOLLOWUP 按未绑定门控跳过）
+    if (userId && payload.beauticianExternalId == null && !payload.storeId) {
+      await this.applyUserBinding(payload, userId);
+    }
     if (userId && !payload.customerName) {
       const user = await this.prisma.user
         .findUnique({ where: { id: userId }, select: { nickname: true, username: true } })
@@ -183,52 +204,151 @@ export class StaffTaskRulesService {
     return payload;
   }
 
-  /** 收件箱调用：入站事件规范化 → 跑规则 → 顾客事件流另写一份 */
+  /** 收件箱调用：入站事件规范化 → 跑规则（同事件多规则逐一执行）→ 顾客事件流另写一份 */
   async process(input: RuleEventInput): Promise<RuleOutcome> {
     // 商城本地事件在入口统一解析门店/美容师范围（直接调用 process 也一致）
     const payload =
       input.sourceType === 'MALL_EVENT'
         ? await this.enrichLocalPayload({ ...input.payload }, input.userId)
         : input.payload;
-    const event: RuleEventInput = { ...input, payload };
+    let event: RuleEventInput = { ...input, payload };
 
-    const def = STAFF_TASK_RULE_DEFS.find((d) => d.eventType === event.type);
-    if (!def) return { matched: false, action: 'UNKNOWN', reason: '事件类型不在白名单' };
-
-    const row = await this.prisma.staffTaskRule
-      .findUnique({ where: { eventType: def.eventType } })
-      .catch(() => null);
-    if (row && !row.enabled) {
-      return { matched: true, action: 'SKIPPED', reason: '规则已停用' };
+    // M3-R 顾客类入站事件：phone→User 唯一解析 + 渠道绑定富化（美容师/门店）
+    if (input.sourceType === 'ITEMCODE_EVENT' && isCustomerRuleEvent(event.type)) {
+      event = await this.enrichCustomerEvent(event);
     }
-    const rule: RuleRow = {
-      eventType: def.eventType,
-      enabled: true,
-      delayMinutes: row?.delayMinutes ?? def.delayMinutes,
-      titleTemplate: row?.titleTemplate ?? def.titleTemplate,
-      assignTo: row?.assignTo ?? def.assignTo,
-    };
 
-    const outcome =
-      def.action === 'CLOSE'
-        ? await this.closeTasks(def, event)
-        : await this.createTask(def, rule, event);
+    // M3-R：同事件多规则（核销领分 → 售后回访 + 复购提醒），逐条执行
+    const defs = STAFF_TASK_RULE_DEFS.filter((d) => d.eventType === event.type);
+    if (defs.length === 0)
+      return { matched: false, action: 'UNKNOWN', reason: '事件类型不在白名单' };
+
+    const outcomes: RuleOutcome[] = [];
+    for (const def of defs) {
+      // 复合键查行。CLOSE 规则 taskType 为 NULL：Prisma 复合唯一输入不接受 null
+      // （PrismaClientValidationError），NULL 行走 findFirst，唯一性由
+      // staff_task_rules_event_type_close_key partial 索引（task_type IS NULL）兜底。
+      const row = await (
+        def.taskType == null
+          ? this.prisma.staffTaskRule.findFirst({
+              where: { eventType: def.eventType, taskType: null },
+            })
+          : this.prisma.staffTaskRule.findUnique({
+              where: {
+                eventType_taskType: {
+                  eventType: def.eventType,
+                  taskType: def.taskType as never,
+                },
+              },
+            })
+      ).catch(() => null);
+      if (row && !row.enabled) {
+        outcomes.push({ matched: true, action: 'SKIPPED', reason: '规则已停用' });
+        continue;
+      }
+      const rule: RuleRow = {
+        eventType: def.eventType,
+        enabled: true,
+        delayMinutes: row?.delayMinutes ?? def.delayMinutes,
+        titleTemplate: row?.titleTemplate ?? def.titleTemplate,
+        assignTo: row?.assignTo ?? def.assignTo,
+      };
+      outcomes.push(
+        def.action === 'CLOSE'
+          ? await this.closeTasks(def, event)
+          : await this.createTask(def, rule, event),
+      );
+    }
 
     // 拆分方案 §4.4：顾客相关的入站事件另写一份进商城顾客事件流（货事件不进）。
-    // 商城本地事件本来就在 events 表里，不重复写。登记事件目录保证 emit 不被静默丢弃。
-    if (input.sourceType === 'ITEMCODE_EVENT' && (input.payload.userId || input.userId)) {
+    // 商城本地事件本来就在 events 表里，不重复写。解析到 userId 才镜像（phone 解析不到照建任务但镜像跳过）。
+    if (input.sourceType === 'ITEMCODE_EVENT' && (event.userId || input.payload.userId)) {
       void this.eventService
         .emit({
           type: input.type,
           source: 'itemcode',
-          userId: input.userId ?? input.payload.userId ?? undefined,
+          userId: event.userId ?? input.payload.userId ?? undefined,
           payload: input.payload as unknown as Record<string, unknown>,
           dedupeKey: `staff-rule:${input.sourceType}:${input.sourceId}`,
           occurredAt: input.occurredAt,
         })
         .catch(() => undefined);
     }
-    return outcome;
+
+    return (
+      outcomes.find((o) => o.action === 'CREATE') ??
+      outcomes.find((o) => o.action === 'CLOSE') ??
+      outcomes.find((o) => o.action === 'SKIPPED') ?? {
+        matched: true,
+        action: 'SKIPPED',
+        reason: '规则已停用',
+      }
+    );
+  }
+
+  /**
+   * M3-R 顾客类入站事件富化：
+   * 1. phone → 商城 User 唯一解析（0 条或多条不猜：任务照建但无 userId、镜像跳过）；
+   * 2. 解析到 userId 时查 ACTIVE 渠道绑定，补美容师外部 id 与门店（绑定优先于码归属范围）；
+   * 3. 顾客名快照进 customerName（标题模板用，不进手机号）。
+   */
+  private async enrichCustomerEvent(event: RuleEventInput): Promise<RuleEventInput> {
+    const payload = event.payload;
+    const raw = payload as unknown as Record<string, unknown>;
+    const phone = typeof raw.phone === 'string' && raw.phone ? raw.phone : undefined;
+    let userId = event.userId ?? null;
+    let customerName: string | undefined;
+
+    if (!userId && phone) {
+      const users = await this.prisma.user
+        .findMany({
+          where: { phone, deletedAt: null },
+          select: { id: true, nickname: true, username: true },
+          take: 2,
+        })
+        .catch(() => []);
+      if (users.length === 1) {
+        userId = users[0].id;
+        customerName = users[0].nickname ?? users[0].username ?? undefined;
+      }
+      // 0 条或多条：不猜。任务走事件自带范围标记（dealerExternalId），镜像跳过。
+    }
+
+    if (userId && payload.beauticianExternalId == null) {
+      await this.applyUserBinding(payload, userId);
+    }
+    if (customerName && !payload.customerName) {
+      payload.customerName = customerName;
+    }
+    return { ...event, userId };
+  }
+
+  /** userId → ACTIVE 渠道绑定：美容师槽位 → beauticianExternalId；门店槽位 → storeId/dealerExternalId */
+  private async applyUserBinding(payload: ItemcodeEventPayload, userId: string): Promise<void> {
+    const binding = await this.prisma.channelBinding
+      .findFirst({
+        where: { userId, status: 'ACTIVE' },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          storeStaff: { select: { externalId: true } },
+          store: {
+            select: { id: true, externalId: true, dealer: { select: { externalId: true } } },
+          },
+        },
+      })
+      .catch(() => null);
+    if (!binding) return;
+    if (binding.storeStaffId && binding.storeStaff) {
+      payload.beauticianExternalId = binding.storeStaff.externalId;
+    }
+    if (binding.storeId && binding.store) {
+      payload.storeId = binding.store.id;
+      const ext = binding.store.externalId ?? binding.store.dealer?.externalId;
+      if (ext != null) {
+        payload.dealerExternalId = ext;
+        payload.dealerPath = [ext];
+      }
+    }
   }
 
   /** CREATE：建任务（幂等键 sourceType+sourceId+taskType） */
@@ -240,8 +360,13 @@ export class StaffTaskRulesService {
     const p = input.payload;
     const title = renderScenarioTemplate(rule.titleTemplate, templateVars(p)) || def.name;
     const triggerAt = new Date(input.occurredAt.getTime() + rule.delayMinutes * 60_000);
-    const scope = this.resolveAssignment(rule.assignTo, p);
+    const scope = await this.resolveAssignment(rule.assignTo, p);
     const ref = subjectRefOf(p);
+
+    // 发货后跟进前置：顾客已绑定门店（无绑定 SKIPPED，拆分方案 §4.3 顾客规则表）
+    if (def.taskType === 'SHIPMENT_FOLLOWUP' && !scope.storeId) {
+      return { matched: true, action: 'SKIPPED', reason: '顾客未绑定门店，跳过发货跟进' };
+    }
 
     // 即将自动收货：同一单已有待收货任务时升级它，不新建（拆分方案 §4.3）
     if (def.taskType === 'RECEIVE_AUTO_SOON' && ref) {
@@ -277,7 +402,7 @@ export class StaffTaskRulesService {
     if (def.taskType === 'STOCK_WARNING' && p.warningKind === 'MIXED_SELL') {
       taskType = 'STOCK_MIXED_CHECK';
       // 窜货核查改派总部：HQ 不落经销商范围标记（总部全辖区可见）
-      Object.assign(scope, this.resolveAssignment('HQ', p));
+      Object.assign(scope, await this.resolveAssignment('HQ', p));
     }
 
     // 库存预警：同一经销商同一产品只留一条（拆分方案 §4.3）；
@@ -345,8 +470,9 @@ export class StaffTaskRulesService {
       subjectRef: opts.subjectRef,
       priority: def.priority,
       actionKey: def.actionKey ?? null,
+      // 手机号红线：任务 payload 剥明文 phone/guidePhone（收件箱落库与 events 镜像存原载荷）
       payload: {
-        ...p,
+        ...stripCustomerPhone(p),
         ruleEventType: def.eventType,
         assignTo: opts.assignTo,
       } as Prisma.InputJsonValue,
@@ -407,10 +533,12 @@ export class StaffTaskRulesService {
   }
 
   /**
-   * 派给谁（STORE/EXPERT/DEALER/HQ），解析优先级「美容师 → 门店」：
+   * 派给谁（STORE/EXPERT/DEALER/HQ/GUIDE），解析优先级「美容师 → 门店」：
    * 美容师外部 id 命中则优先指派；否则回落门店/经销商范围标记。HQ 不落范围标记。
+   * M3-R GUIDE：按 payload.guideExtId（mono user_guide.id）匹配 staff_accounts
+   * 的 guide 身份 → staffAccountId；匹配不到回落事件范围标记（业绩事实的门店）。
    */
-  private resolveAssignment(assignTo: string, p: ItemcodeEventPayload): Assignment {
+  private async resolveAssignment(assignTo: string, p: ItemcodeEventPayload): Promise<Assignment> {
     const beautician = p.beauticianExternalId ?? null;
     const staffAccountId = p.staffAccountId ?? null;
     if (assignTo === 'HQ') {
@@ -421,6 +549,40 @@ export class StaffTaskRulesService {
         dealerExternalId: null,
         dealerPath: Prisma.JsonNull,
         storeId: null,
+      };
+    }
+    if (assignTo === 'GUIDE') {
+      if (p.guideExtId != null) {
+        const account = await this.prisma.staffAccount
+          .findFirst({
+            where: {
+              identities: { array_contains: [{ type: 'guide', extId: p.guideExtId }] },
+              isActive: true,
+            },
+            select: { id: true },
+          })
+          .catch(() => null);
+        if (account) {
+          return {
+            assignTo,
+            staffAccountId: account.id,
+            beauticianExternalId: null,
+            dealerExternalId: p.dealerExternalId ?? null,
+            dealerPath: (p.dealerPath as Prisma.InputJsonValue | undefined) ?? Prisma.JsonNull,
+            storeId: p.storeId ?? null,
+          };
+        }
+        this.logger.warn(
+          `[staff-rules] guideExtId=${p.guideExtId} 未匹配到员工会话（guide 身份），任务回落门店范围`,
+        );
+      }
+      return {
+        assignTo,
+        staffAccountId: null,
+        beauticianExternalId: null,
+        dealerExternalId: p.dealerExternalId ?? null,
+        dealerPath: (p.dealerPath as Prisma.InputJsonValue | undefined) ?? Prisma.JsonNull,
+        storeId: p.storeId ?? null,
       };
     }
     return {

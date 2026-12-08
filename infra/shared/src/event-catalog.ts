@@ -412,18 +412,30 @@ const defs: EventTypeDef[] = [
       '被推荐人首单完成·被推荐人视角（与 referral.first_order_completed 同一防刷结论的双投递；事件主体=被推荐人，新人奖励按首单发放的入口；dedupeKey=referral-friend-first-order:<referralId> 幂等）',
     payloadSchema: ReferralFirstOrderCompletedPayload,
   },
-  // ─── 一物一码入站货事件（B-P1 D1）───────────────────────────────────
+  // ─── 一物一码入站事件（B-P1 货事件 D1 + M3-R 顾客类 2026-12-08）─────────────────
   // 必须先登记再发布：EventService.emit 对未登记类型静默丢弃（总纲 E2 / 推进计划 §六.2）。
-  // 事件名 = OUTBOX_EVENT_TYPES 本名（mono D3 只发本名）。载荷宽松校验（looseObject）。
+  // 事件名 = OUTBOX_EVENT_TYPES 本名。载荷宽松校验（looseObject）。
   ...ITEMCODE_EVENT_TYPES.map(
     (type): EventTypeDef => ({
       type,
-      category: type.includes('stock.warning') ? 'risk' : 'trade',
+      category: type.includes('stock.warning')
+        ? 'risk'
+        : type.startsWith('staff.')
+          ? 'lifecycle'
+          : 'trade',
       source: 'itemcode',
       description: `一物一码入站事件 ${type}（收件箱幂等 → 登记式规则建/关任务）`,
       payloadSchema: ItemcodeEventPayloadSchema,
     }),
   ),
+  // ─── 商城本地任务规则事件（M3-R）───
+  {
+    type: 'order.shipped',
+    category: 'trade',
+    source: 'mall',
+    description: '订单发货（admin shipOrder；前置顾客绑定门店的发货后跟进任务入口）',
+    payloadSchema: OrderRefPayload,
+  },
 ];
 
 export const EVENT_CATALOG: Record<string, EventTypeDef> = Object.fromEntries(

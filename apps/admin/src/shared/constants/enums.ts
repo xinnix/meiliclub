@@ -220,6 +220,12 @@ export const CopilotTaskTypeOptions = [
   { label: 'STOCK_WARNING', value: 'STOCK_WARNING' },
   { label: 'STOCK_MIXED_CHECK', value: 'STOCK_MIXED_CHECK' },
   { label: 'STAFF_FOLLOW_UP', value: 'STAFF_FOLLOW_UP' },
+  { label: 'NEW_CUSTOMER_VISIT', value: 'NEW_CUSTOMER_VISIT' },
+  { label: 'REPURCHASE_REMIND', value: 'REPURCHASE_REMIND' },
+  { label: 'PERFORMANCE_VISIT', value: 'PERFORMANCE_VISIT' },
+  { label: 'PERFORMANCE_DEADLINE', value: 'PERFORMANCE_DEADLINE' },
+  { label: 'SKIN_TEST_VISIT', value: 'SKIN_TEST_VISIT' },
+  { label: 'SHIPMENT_FOLLOWUP', value: 'SHIPMENT_FOLLOWUP' },
 ] as const;
 
 export const CopilotTaskSourceTypeOptions = [
@@ -269,6 +275,7 @@ export const StaffTaskAssignToOptions = [
   { label: 'EXPERT', value: 'EXPERT' },
   { label: 'DEALER', value: 'DEALER' },
   { label: 'HQ', value: 'HQ' },
+  { label: 'GUIDE', value: 'GUIDE' },
 ] as const;
 
 export const StaffTaskRuleActionOptions = [

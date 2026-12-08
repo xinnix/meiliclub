@@ -591,6 +591,12 @@ enum CopilotTaskType {
   STOCK_WARNING // 库存预警
   STOCK_MIXED_CHECK // 窜货核查
   STAFF_FOLLOW_UP // 员工端手建/通用跟进
+  NEW_CUSTOMER_VISIT // 新客回访（首次领分 1 天后）
+  REPURCHASE_REMIND // 复购提醒（领分 45 天后）
+  PERFORMANCE_VISIT // 业绩回访（登记 3 天后）
+  PERFORMANCE_DEADLINE // 业绩登记到期（窗口将到期扫描）
+  SKIN_TEST_VISIT // 测肤回访
+  SHIPMENT_FOLLOWUP // 发货后跟进
 }
 
 // 销售任务触发源（sourceId 存触发对象 id；与 taskType 联合唯一防重）
@@ -646,6 +652,7 @@ enum StaffTaskAssignTo {
   EXPERT
   DEALER
   HQ
+  GUIDE // 登记美导（按 payload.guideExtId 匹配 staff_accounts guide 身份）
 }
 
 // 登记式规则动作：逻辑在代码，登记表只标 CREATE/CLOSE
@@ -2998,7 +3005,9 @@ model SkinServiceItem {
 /// 不是通用规则引擎（没有表达式/条件 DAG）。eventType 唯一 = 事件白名单。
 model StaffTaskRule {
   id             String                  @id @default(cuid())
-  eventType      String                  @unique @map("event_type") // STAFF_TASK_EVENT_TYPES 白名单键
+  eventType      String                  @map("event_type") // STAFF_TASK_RULE_EVENT_TYPES 白名单键
+  // M3-R：唯一键放宽为 (eventType, taskType)——同事件多规则
+  // （领分同时派售后回访 + 复购提醒；CLOSE 规则 taskType 为 NULL）
   name           String
   enabled        Boolean                 @default(true)
   delayMinutes   Int                     @default(0) @map("delay_minutes")
@@ -3015,6 +3024,7 @@ model StaffTaskRule {
   createdAt      DateTime                @default(now()) @map("created_at")
   updatedAt      DateTime                @updatedAt @map("updated_at")
 
+  @@unique([eventType, taskType])
   @@map("staff_task_rules")
 }
 

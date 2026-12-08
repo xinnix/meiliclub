@@ -20,7 +20,11 @@ function setup() {
     update: vi.fn(async () => ({})),
     updateMany: vi.fn(async () => ({ count: 1 })),
   };
-  const staffTaskRule = { findUnique: vi.fn(async () => null) };
+  // M3-R：CLOSE 规则（taskType NULL）走 findFirst，非 CLOSE 走复合 findUnique
+  const staffTaskRule = {
+    findUnique: vi.fn(async (_args?: unknown) => null),
+    findFirst: vi.fn(async (_args?: unknown) => null),
+  };
   const store = {
     findUnique: vi.fn(async () => ({
       id: 'store_1',
@@ -56,12 +60,18 @@ function input(over: Partial<RuleEventInput> = {}): RuleEventInput {
 describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复建任务）', () => {
   beforeEach(() => vi.restoreAllMocks());
 
-  it('白名单 = 代码定义：覆盖本地两条 + 八条货事件，且每条事件类型唯一', () => {
-    const keys = STAFF_TASK_RULE_DEFS.map((d) => d.eventType);
-    expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toContain('coupon.store_visit_claimed');
-    expect(keys).toContain('order.store_visit_fulfilled');
-    for (const k of Object.values(OUTBOX_EVENT_TYPES)) expect(keys).toContain(k);
+  it('白名单 = 代码定义：本地四条 + 入站事件（除 staff.deactivated），(eventType,taskType) 复合唯一', () => {
+    const pairs = STAFF_TASK_RULE_DEFS.map((d) => `${d.eventType}/${d.taskType ?? ''}`);
+    // M3-R：同事件多规则靠 taskType 区分（领分 → 售后回访 + 复购提醒）
+    expect(new Set(pairs).size).toBe(pairs.length);
+    const eventTypes = STAFF_TASK_RULE_DEFS.map((d) => d.eventType as string);
+    expect(eventTypes).toContain('coupon.store_visit_claimed');
+    expect(eventTypes).toContain('order.store_visit_fulfilled');
+    for (const k of Object.values(OUTBOX_EVENT_TYPES)) {
+      // staff.deactivated 收件箱直处理，不建规则
+      if (k === 'staff.deactivated') continue;
+      expect(eventTypes).toContain(k);
+    }
   });
 
   it('货事件 → 建任务：幂等键 sourceType+sourceId+taskType 正确落在 create.data', async () => {

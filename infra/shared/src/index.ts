@@ -2310,6 +2310,12 @@ export const COPILOT_TASK_TYPE_META: Record<string, { label: string }> = {
   STOCK_WARNING: { label: '库存预警' },
   STOCK_MIXED_CHECK: { label: '窜货核查' },
   STAFF_FOLLOW_UP: { label: '员工端跟进' },
+  NEW_CUSTOMER_VISIT: { label: '新客回访' },
+  REPURCHASE_REMIND: { label: '复购提醒' },
+  PERFORMANCE_VISIT: { label: '业绩回访' },
+  PERFORMANCE_DEADLINE: { label: '业绩登记到期' },
+  SKIN_TEST_VISIT: { label: '测肤回访' },
+  SHIPMENT_FOLLOWUP: { label: '发货后跟进' },
 };
 
 /** 触发源展示元数据（admin 列表「来源」列） */
@@ -3606,6 +3612,7 @@ export {
   StaffTaskRuleActionSchema,
   ITEMCODE_EVENT_TYPES,
   ItemcodeEventTypeSchema,
+  ITEMCODE_CUSTOMER_RULE_EVENTS,
   STAFF_LOCAL_RULE_EVENTS,
   STAFF_TASK_EVENT_TYPES,
   StaffTaskEventTypeSchema,
@@ -3614,6 +3621,7 @@ export {
   ItemcodeEventPayloadSchema,
   ItemcodeInboundEventSchema,
   normalizeItemcodePayload,
+  stripCustomerPhone,
   STAFF_TASK_STATUSES,
   StaffTaskStatusSchema,
   StaffTaskListQuerySchema,
@@ -3786,6 +3794,7 @@ export {
   ClaimRevokedEventSchema,
   QUERY_ENDPOINTS,
   OUTBOX_EVENT_TYPES,
+  CUSTOMER_EVENT_PAYLOAD_CONTRACT,
   STAFF_TICKET_KEY_SUFFIX,
   STAFF_TICKET_TTL_SECONDS,
   EXAMPLE_STAFF_TICKET_PAYLOAD,

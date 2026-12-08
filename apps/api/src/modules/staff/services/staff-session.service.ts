@@ -72,8 +72,18 @@ export class StaffSessionService {
     // 2. jti 防重放（票 120 秒内只能换一次会话）
     await this.checkAndMarkJti(payload.jti);
 
-    // 3. 影子 upsert（换会话即刷新；isActive=true——停用判定只在中台，票签出来即中台侧有效）
+    // 3. 影子 upsert（换会话即刷新；isActive=true——停用判定只在中台，票签出来即中台侧有效）。
+    //    M3-R 停用拒绝：mono staff.deactivated 已把该 staffExtId 标停用（isActive=false）时
+    //    直接 401，不再复活影子行——恢复启用属运维操作（admin 置 isActive）或中台侧解锁。
     const now = new Date();
+    const existing = await this.prisma.staffAccount.findUnique({
+      where: { staffExtId: payload.staff.extId },
+      select: { isActive: true },
+    });
+    if (existing && !existing.isActive) {
+      this.logger.warn(`[staff-session] 员工已停用仍尝试换会话: staffExtId=${payload.staff.extId}`);
+      throw new UnauthorizedException('账号已停用，请联系管理员');
+    }
     const account = await this.prisma.staffAccount.upsert({
       where: { staffExtId: payload.staff.extId },
       create: {
@@ -177,6 +187,28 @@ export class StaffSessionService {
     }
     this.shadowCache.set(accountId, { row, expireAt: now + SHADOW_CACHE_TTL_MS });
     return row.isActive ? row : null;
+  }
+
+  /**
+   * M3-R 员工停用即时失效：mono staff.deactivated 收件箱直处理入口。
+   * 按 staffExtId 标停用（isActive=false）并清该账户的 60 秒影子缓存——
+   * 不清缓存的话守卫最长还会放行 60 秒，「即时失效」不成立。
+   * 返回是否命中影子行（未换过会话的员工无行，返回 false）。
+   */
+  async deactivateByStaffExtId(staffExtId: number): Promise<boolean> {
+    const row = await this.prisma.staffAccount.findUnique({
+      where: { staffExtId },
+      select: { id: true },
+    });
+    await this.prisma.staffAccount.updateMany({
+      where: { staffExtId },
+      data: { isActive: false },
+    });
+    if (row) {
+      this.shadowCache.delete(row.id);
+    }
+    this.logger.warn(`[staff-session] 员工停用即时失效: staffExtId=${staffExtId}`);
+    return Boolean(row);
   }
 }
 

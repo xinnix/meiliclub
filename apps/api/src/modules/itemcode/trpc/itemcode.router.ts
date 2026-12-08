@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import type { DictType } from '@meiliclub/shared';
-import { router, permissionProcedure, getItemcodeDictSyncService } from '../../../trpc/trpc';
+import {
+  router,
+  permissionProcedure,
+  getItemcodeDictSyncService,
+  getItemcodeEventInboxService,
+} from '../../../trpc/trpc';
 
 /**
  * 一物一码对接：管理端看同步状态、手动触发同步、查看同步字典条目。
@@ -263,4 +268,39 @@ export const itemcodeRouter = router({
         createdAt: 'desc',
       }),
     ),
+
+  /** M3-R 入站事件死信视图（itemcode_events 只读；DEAD_LETTER/FAILED + 死因 + 实收载荷） */
+  inboundEvents: permissionProcedure('itemcode', 'read')
+    .input(
+      z.object({
+        page: z.number().int().positive().optional(),
+        limit: z.number().int().positive().optional(),
+        status: z.enum(['RECEIVED', 'PROCESSED', 'DEAD_LETTER', 'FAILED']).optional(),
+        type: z.string().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) =>
+      paged(
+        ctx.prisma,
+        'itemcodeEvent',
+        input,
+        {
+          ...(input.status ? { status: input.status } : {}),
+          ...(input.type ? { type: { contains: input.type } } : {}),
+        },
+        { createdAt: 'desc' },
+      ),
+    ),
+
+  /** M3-R 死信/失败重放：重置 RECEIVED 后重走目录校验+规则（幂等，重放不能造重复任务） */
+  replayInboundEvent: permissionProcedure('itemcode', 'update')
+    .input(z.object({ eventId: z.string().min(1) }))
+    .mutation(async ({ input }) => {
+      const result = await getItemcodeEventInboxService().replay(input.eventId);
+      return {
+        eventId: input.eventId,
+        status: result.status,
+        outcome: 'outcome' in result ? result.outcome : undefined,
+      };
+    }),
 });

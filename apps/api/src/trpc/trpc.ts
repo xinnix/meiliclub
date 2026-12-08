@@ -392,6 +392,28 @@ export const getItemcodeDictSyncService = (): ItemcodeDictSyncService => {
   return itemcodeDictSyncServiceInstance;
 };
 
+// M3-R 死信视图：收件箱重放入口（staff 模块服务，main.ts 启动时注册）
+let itemcodeEventInboxServiceInstance:
+  | import('../modules/staff/services/itemcode-event-inbox.service').ItemcodeEventInboxService
+  | null = null;
+
+export const setItemcodeEventInboxService = (
+  service: NonNullable<typeof itemcodeEventInboxServiceInstance>,
+) => {
+  itemcodeEventInboxServiceInstance = service;
+};
+
+export const getItemcodeEventInboxService = (): NonNullable<
+  typeof itemcodeEventInboxServiceInstance
+> => {
+  if (!itemcodeEventInboxServiceInstance) {
+    throw new Error(
+      'ItemcodeEventInboxService 未注册（应在 main.ts 启动时通过 setItemcodeEventInboxService 注入）',
+    );
+  }
+  return itemcodeEventInboxServiceInstance;
+};
+
 export const getSettingsService = (): SettingsService => {
   if (!settingsServiceInstance) {
     throw new Error('SettingsService 未注册（应在 main.ts 启动时通过 setSettingsService 注入）');

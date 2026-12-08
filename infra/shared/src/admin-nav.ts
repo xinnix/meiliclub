@@ -372,6 +372,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         icon: 'InboxOutlined',
         permission: 'itemcode:read',
       },
+      // M3-R 入站事件死信视图（itemcode_events；DEAD_LETTER/FAILED 死因 + 重放）
+      {
+        key: '/itemcode/events',
+        label: '入站事件死信',
+        icon: 'StopOutlined',
+        permission: 'itemcode:read',
+      },
       // 四类字典只读视图：数据源在中台，本地是缓存（编辑会被下次同步覆盖，故不设编辑入口）
       {
         key: '/itemcode/dealers',

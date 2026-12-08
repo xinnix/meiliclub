@@ -65,6 +65,7 @@ import {
   ItemcodeCategoryListPage,
   ItemcodeClaimListPage,
   ItemcodeInboxListPage,
+  ItemcodeEventListPage,
 } from './modules/itemcode';
 import { PosPage } from './modules/pos';
 import { EmployeeListPage } from './modules/employee';
@@ -126,6 +127,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/itemcode/categories': <ItemcodeCategoryListPage />,
   '/itemcode/claims': <ItemcodeClaimListPage />,
   '/itemcode/inbox': <ItemcodeInboxListPage />,
+  '/itemcode/events': <ItemcodeEventListPage />,
   '/pos': <PosPage />,
   '/points': <MemberPointsPage />,
   '/levels': <MembershipLevelListPage />,
