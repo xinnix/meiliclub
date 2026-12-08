@@ -568,6 +568,13 @@ enum ArticleStatus {
   OFFLINE // 已下线
 }
 
+// 资讯受众（M5-N1）：顾客小程序公开端只出 CUSTOMER/BOTH；员工端 /api/staff/info 只出 STAFF/BOTH
+enum ArticleAudience {
+  CUSTOMER // 顾客端（存量默认，公开行为零感知）
+  STAFF // 员工端
+  BOTH // 双端
+}
+
 // 销售任务类型（通用任务引擎：系统事件生成 + admin 手建，派单归属销售）
 // B-P1 D1：追加员工端任务类型（拆分方案 §4.3 货/顾客任务表）
 enum CopilotTaskType {
@@ -1191,6 +1198,7 @@ model Article {
   category    String? // 展示分类（自由文本，领域中性）
   isPinned    Boolean       @default(false) @map("is_pinned") // 置顶：首页精选内容首位大卡
   status      ArticleStatus @default(DRAFT)
+  audience    ArticleAudience @default(CUSTOMER) // 受众（M5-N1）：公开端 CUSTOMER/BOTH，员工端 STAFF/BOTH
   sort        Int           @default(0) // 数值小在前
   publishedAt DateTime?     @map("published_at") // 首次发布时间，编辑不刷新
   viewCount   Int           @default(0) @map("view_count")
@@ -1202,6 +1210,8 @@ model Article {
 
   createdBy Admin? @relation("ArticleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin? @relation("ArticleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  reads StaffArticleRead[] @relation("StaffArticleReadArticle")
 
   @@index([status])
   @@index([isPinned])
@@ -2900,6 +2910,7 @@ model StaffAccount {
 
   copilotTasks    CopilotTask[]     @relation("CopilotTaskStaffAccount")
   staffAgentRuns  StaffAgentRun[]
+  articleReads    StaffArticleRead[] @relation("StaffArticleReadAccount")
 
   @@index([isActive])
   @@map("staff_accounts")
@@ -3052,4 +3063,22 @@ model StaffAgentAction {
   @@index([runId])
   @@index([status, createdAt])
   @@map("staff_agent_actions")
+}
+
+// ============================================
+// M5-N1 资讯可见（方案 §五 5.1）：员工已读表——未读角标/「全部已读」依据。
+// 顾客侧不记已读；(articleId, staffAccountId) 唯一 = 幂等边界（重复标读不重复建行）。
+// ============================================
+model StaffArticleRead {
+  id             String   @id @default(cuid())
+  articleId      String   @map("article_id")
+  staffAccountId String   @map("staff_account_id")
+  readAt         DateTime @default(now()) @map("read_at")
+
+  article      Article      @relation("StaffArticleReadArticle", fields: [articleId], references: [id], onDelete: Cascade)
+  staffAccount StaffAccount @relation("StaffArticleReadAccount", fields: [staffAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, staffAccountId])
+  @@index([articleId])
+  @@map("staff_article_reads")
 }

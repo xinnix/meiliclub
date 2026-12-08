@@ -538,12 +538,25 @@ export const UpdateProductSchema = z.object({
 
 export const ArticleStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'OFFLINE']);
 
+// 受众（M5-N1，schema.prisma ArticleAudience 同名）：公开端出 CUSTOMER/BOTH，员工端出 STAFF/BOTH
+export const ArticleAudienceSchema = z.enum(['CUSTOMER', 'STAFF', 'BOTH']);
+
+/** 员工端资讯分类建议（category 仍是自由文本，这里只做 admin 输入建议与 staffapp chips 聚合词表） */
+export const ARTICLE_STAFF_CATEGORY_SUGGESTIONS = [
+  '销售技巧',
+  '产品知识',
+  '行业动态',
+  '平台规则',
+  '公司动态',
+] as const;
+
 export const CreateArticleSchema = z.object({
   title: z.string().min(1, '标题不能为空').max(100, '标题最多100个字符'),
   summary: z.string().optional(),
   coverImage: z.string().optional(),
   content: z.string().min(1, '内容不能为空'),
   category: z.string().optional(),
+  audience: ArticleAudienceSchema.optional().default('CUSTOMER'), // 缺省 CUSTOMER：存量调用零感知
   isPinned: z.boolean().optional().default(false),
   status: ArticleStatusSchema.optional().default('DRAFT'),
   sort: z.number().int().optional().default(0),
@@ -555,10 +568,21 @@ export const UpdateArticleSchema = z.object({
   coverImage: z.string().nullable().optional(),
   content: z.string().min(1).optional(),
   category: z.string().nullable().optional(),
+  audience: ArticleAudienceSchema.optional(),
   isPinned: z.boolean().optional(),
   status: ArticleStatusSchema.optional(),
   sort: z.number().int().optional(),
 });
+
+/** 员工端资讯列表查询（GET /api/staff/info，M5-N1）：zod strict，入参拒绝未声明字段 */
+export const StaffInfoListQuerySchema = z
+  .object({
+    category: z.string().min(1).max(50).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+export type StaffInfoListQuery = z.infer<typeof StaffInfoListQuerySchema>;
 
 // ============================================
 // Order Schemas
@@ -1687,6 +1711,7 @@ export type CreatePosOrderInput = z.infer<typeof CreatePosOrderSchema>;
 
 // 资讯内容类型导出
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
+export type ArticleAudience = z.infer<typeof ArticleAudienceSchema>;
 export type CreateArticleInput = z.infer<typeof CreateArticleSchema>;
 export type UpdateArticleInput = z.infer<typeof UpdateArticleSchema>;
 export type KnowledgeNodeType = z.infer<typeof KnowledgeNodeTypeSchema>;
