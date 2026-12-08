@@ -1,4 +1,5 @@
-import { Form, Switch } from 'antd';
+import { AutoComplete, Form, Radio, Switch } from 'antd';
+import { ARTICLE_STAFF_CATEGORY_SUGGESTIONS } from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition } from '../../../shared/components/StandardForm/types';
 import type { FormProps } from '../../../shared/components/StandardListPage/types';
@@ -8,6 +9,12 @@ const statusOptions = [
   { value: 'DRAFT', label: '草稿' },
   { value: 'PUBLISHED', label: '已发布' },
   { value: 'OFFLINE', label: '已下线' },
+];
+
+const audienceOptions = [
+  { value: 'CUSTOMER', label: '顾客端' },
+  { value: 'STAFF', label: '员工端' },
+  { value: 'BOTH', label: '双端' },
 ];
 
 const fields: FieldDefinition[] = [
@@ -21,8 +28,20 @@ const fields: FieldDefinition[] = [
   {
     key: 'category',
     label: '分类',
-    type: 'input',
-    tooltip: '自由文本分类，用于小程序内容归类展示',
+    type: 'custom',
+    tooltip: '自由文本分类；员工端资讯建议：销售技巧/产品知识/行业动态/平台规则/公司动态',
+    render: () => (
+      <Form.Item
+        name="category"
+        label="分类"
+        tooltip="自由文本分类；员工端资讯建议：销售技巧/产品知识/行业动态/平台规则/公司动态"
+      >
+        <AutoComplete
+          options={ARTICLE_STAFF_CATEGORY_SUGGESTIONS.map((s) => ({ value: s }))}
+          placeholder="如：销售技巧"
+        />
+      </Form.Item>
+    ),
   },
   {
     key: 'coverImage',
@@ -40,6 +59,28 @@ const fields: FieldDefinition[] = [
     label: '摘要',
     type: 'textarea',
     tooltip: '列表卡片摘要，建议 50 字内',
+  },
+  {
+    key: 'audience',
+    label: '受众',
+    type: 'custom',
+    tooltip: '顾客端=小程序公开可见；员工端=仅员工 App 可见；双端=两边都可见',
+    render: () => (
+      <Form.Item
+        name="audience"
+        label="受众"
+        initialValue="CUSTOMER"
+        tooltip="顾客端=小程序公开可见；员工端=仅员工 App 可见；双端=两边都可见"
+      >
+        <Radio.Group optionType="button">
+          {audienceOptions.map((o) => (
+            <Radio.Button key={o.value} value={o.value}>
+              {o.label}
+            </Radio.Button>
+          ))}
+        </Radio.Group>
+      </Form.Item>
+    ),
   },
   {
     key: 'content',

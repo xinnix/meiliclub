@@ -10,6 +10,7 @@ interface ArticleRecord {
   id: string;
   title: string;
   category?: string;
+  audience?: string;
   status: string;
   isPinned: boolean;
   viewCount: number;
@@ -17,6 +18,18 @@ interface ArticleRecord {
   sort: number;
   [key: string]: unknown;
 }
+
+const audienceLabels: Record<string, string> = {
+  CUSTOMER: '顾客端',
+  STAFF: '员工端',
+  BOTH: '双端',
+};
+
+const audienceFilterOptions = [
+  { value: 'CUSTOMER', label: '顾客端' },
+  { value: 'STAFF', label: '员工端' },
+  { value: 'BOTH', label: '双端' },
+];
 
 const columns: ColumnType<ArticleRecord>[] = [
   { title: '标题', dataIndex: 'title', key: 'title', width: 260 },
@@ -26,6 +39,13 @@ const columns: ColumnType<ArticleRecord>[] = [
     key: 'category',
     width: 110,
     render: (val: string) => val || '-',
+  },
+  {
+    title: '受众',
+    dataIndex: 'audience',
+    key: 'audience',
+    width: 80,
+    render: (val: string) => audienceLabels[val] || '-',
   },
   {
     title: '状态',
@@ -74,6 +94,12 @@ export function ArticleListPage() {
             { value: 'PUBLISHED', label: '已发布' },
             { value: 'OFFLINE', label: '已下线' },
           ],
+        },
+        {
+          field: 'audience',
+          type: 'select',
+          placeholder: '受众',
+          options: audienceFilterOptions,
         },
       ]}
       permissions={{
