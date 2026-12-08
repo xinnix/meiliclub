@@ -1,6 +1,10 @@
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { MALL_NOTIFY_ENDPOINTS, OUTBOX_EVENT_TYPES } from '@meiliclub/shared';
+import {
+  MALL_NOTIFY_ENDPOINTS,
+  OUTBOX_EVENT_TYPES,
+  ITEMCODE_EVENT_PAYLOAD_EXAMPLES,
+} from '@meiliclub/shared';
 import { buildSignedHeaders } from '../../itemcode/services/itemcode-signing';
 import { ItemcodeEventsController } from './itemcode-events.controller';
 
@@ -38,7 +42,8 @@ describe('ItemcodeEventsController.events', () => {
   const validBody = {
     eventId: 'evt_d3_001',
     type: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
-    payload: { transferNo: 'TR001' },
+    // M3-P0：夹具换真——mono 真实载荷形状
+    payload: ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED],
   };
 
   it('合法签名 + 合法载荷 → 转交收件箱并返回 200 {received:true}', async () => {

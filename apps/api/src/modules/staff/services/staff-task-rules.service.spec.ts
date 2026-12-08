@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { STAFF_TASK_RULE_DEFS, OUTBOX_EVENT_TYPES } from '@meiliclub/shared';
+import {
+  STAFF_TASK_RULE_DEFS,
+  OUTBOX_EVENT_TYPES,
+  ITEMCODE_EVENT_PAYLOAD_EXAMPLES,
+} from '@meiliclub/shared';
 import { StaffTaskRulesService } from './staff-task-rules.service';
 import type { RuleEventInput } from './staff-task-rules.service';
 
@@ -33,12 +37,17 @@ function setup() {
   return { service, copilotTask, staffTaskRule, eventService, created };
 }
 
+function example(type: keyof typeof ITEMCODE_EVENT_PAYLOAD_EXAMPLES) {
+  return ITEMCODE_EVENT_PAYLOAD_EXAMPLES[type] as Record<string, unknown>;
+}
+
 function input(over: Partial<RuleEventInput> = {}): RuleEventInput {
   return {
     type: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
     sourceType: 'ITEMCODE_EVENT',
     sourceId: 'evt_inbox_1',
-    payload: { transferNo: 'TR20261207001', dealerExternalId: 305 },
+    // M3-P0：夹具换真——mono 真实载荷形状（transfer.dispatched）
+    payload: example(OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED),
     occurredAt: new Date('2026-12-07T02:00:00.000Z'),
     ...over,
   };
@@ -66,9 +75,11 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
       sourceId: 'evt_inbox_1',
       taskType: 'RECEIVE_PENDING',
       subjectType: 'TRANSFER',
-      subjectRef: 'TR20261207001',
-      dealerExternalId: 305,
+      subjectRef: '101', // M3-P0：关单键收敛到 transferId
+      dealerExternalId: 88,
     });
+    expect(created[0].dealerPath).toEqual([88]);
+    expect(created[0].title).toContain('TR20261208001'); // 单号进标题展示
   });
 
   it('同一事件重复处理：P2002 → 幂等跳过，不重复建任务', async () => {
@@ -116,48 +127,212 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
     expect(new Date(created[0].triggerAt).getTime() - input().occurredAt.getTime()).toBe(
       180 * 60_000,
     );
-    expect(created[0].title).toContain('TR20261207001');
+    expect(created[0].title).toContain('TR20261208001');
   });
 
-  it('顾客本地事件：领到店券 → 接待准备（无延迟，美容师优先 → 门店范围）', async () => {
+  it('即将自动收货 → 升级同单已有待收货任务（taskType 换 RECEIVE_AUTO_SOON）', async () => {
+    const { service, copilotTask, created } = setup();
+    copilotTask.findFirst.mockResolvedValueOnce({ id: 'task_pending_1', priority: 20 });
+    const out = await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.TRANSFER_NEAR_AUTO_CONFIRM,
+        sourceId: 'evt_near_1',
+        payload: example(OUTBOX_EVENT_TYPES.TRANSFER_NEAR_AUTO_CONFIRM),
+      }),
+    );
+    expect(out.action).toBe('CREATE');
+    expect(out.reason).toContain('升级');
+    expect(copilotTask.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'task_pending_1' },
+        data: expect.objectContaining({ taskType: 'RECEIVE_AUTO_SOON', priority: 30 }),
+      }),
+    );
+    expect(created).toHaveLength(0);
+  });
+
+  it('收货异常上报 → 异常单待处理（无异常单号，标题/关单键挂流转单）', async () => {
     const { service, created } = setup();
     const out = await service.process(
       input({
-        type: 'coupon.store_visit_claimed',
-        sourceType: 'MALL_EVENT',
-        sourceId: 'evt_mall_1',
-        userId: 'user_1',
-        payload: { storeId: 'store_1', storeStaffId: 'ss_1' },
+        type: OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED,
+        sourceId: 'evt_exc_1',
+        payload: example(OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_REPORTED),
       }),
     );
     expect(out.action).toBe('CREATE');
     expect(created[0]).toMatchObject({
-      taskType: 'RECEPTION_PREP',
-      sourceType: 'MALL_EVENT',
-      sourceId: 'evt_mall_1',
-      beauticianExternalId: 77,
-      dealerExternalId: 305,
-      storeId: 'store_1',
-      userId: 'user_1',
+      taskType: 'RECEIPT_ABNORMAL',
+      subjectType: 'RECEIPT',
+      subjectRef: '104', // 异常族与流转单族共用 transferId
+      dealerExternalId: 88,
     });
-    expect(new Date(created[0].triggerAt).getTime()).toBe(input().occurredAt.getTime());
+    expect(created[0].title).toBe('流转单 TR20261208004 收货异常待处理');
   });
 
-  it('顾客本地事件：核销 → 售后回访（延迟 2 天）', async () => {
+  it('签收/撤销事实 → 关闭该单未完成任务（CLOSE 按 transferId 匹配）', async () => {
+    const { service, copilotTask, created } = setup();
+    const out = await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED,
+        payload: example(OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED),
+      }),
+    );
+    expect(out.action).toBe('CLOSE');
+    expect(copilotTask.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          subjectRef: '101',
+          taskType: { in: ['RECEIVE_PENDING', 'RECEIVE_AUTO_SOON'] },
+          status: 'PENDING',
+        }),
+        data: expect.objectContaining({ status: 'CLOSED' }),
+      }),
+    );
+    expect(created).toHaveLength(0);
+  });
+
+  it('缺关单键 → SKIPPED，不误关全表', async () => {
+    const { service, copilotTask } = setup();
+    const out = await service.process(
+      input({ type: OUTBOX_EVENT_TYPES.TRANSFER_REVOKED, payload: {} }),
+    );
+    expect(out.action).toBe('SKIPPED');
+    expect(copilotTask.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('异常处理完成（resolvedAll=true）→ 关闭该单异常单任务', async () => {
+    const { service, copilotTask } = setup();
+    const out = await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED,
+        sourceId: 'evt_exc_2',
+        payload: example(OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED),
+      }),
+    );
+    expect(out.action).toBe('CLOSE');
+    expect(copilotTask.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          subjectRef: '104',
+          taskType: { in: ['RECEIPT_ABNORMAL'] },
+          status: 'PENDING',
+        }),
+        data: expect.objectContaining({ status: 'CLOSED' }),
+      }),
+    );
+  });
+
+  it('异常部分解决（resolvedAll=false）→ SKIPPED，保持异常单任务', async () => {
+    const { service, copilotTask } = setup();
+    const out = await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED,
+        sourceId: 'evt_exc_3',
+        payload: { ...example(OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED), resolvedAll: false },
+      }),
+    );
+    expect(out.action).toBe('SKIPPED');
+    expect(out.reason).toContain('resolvedAll');
+    expect(copilotTask.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('未知事件类型 → UNKNOWN（收件箱负责进死信，不崩溃）', async () => {
+    const { service, copilotTask } = setup();
+    const out = await service.process(input({ type: 'not.registered.event' }));
+    expect(out.action).toBe('UNKNOWN');
+    expect(copilotTask.create).not.toHaveBeenCalled();
+  });
+
+  it('质量问题退货 → 退货回访 + 退回上级（真实载荷形状，qualityIssue boolean）', async () => {
     const { service, created } = setup();
     await service.process(
       input({
-        type: 'order.store_visit_fulfilled',
-        sourceType: 'MALL_EVENT',
-        sourceId: 'evt_mall_2',
-        userId: 'user_1',
-        payload: { storeId: 'store_1' },
+        type: OUTBOX_EVENT_TYPES.RETURN_REGISTERED,
+        sourceId: 'evt_ret_1',
+        payload: example(OUTBOX_EVENT_TYPES.RETURN_REGISTERED),
       }),
     );
-    expect(created[0].taskType).toBe('AFTERSALE_VISIT');
-    expect(new Date(created[0].triggerAt).getTime() - input().occurredAt.getTime()).toBe(
-      2 * 24 * 60 * 60_000,
+    expect(created.map((c) => c.taskType)).toEqual(['RETURN_VISIT', 'RETURN_ESCALATION']);
+    expect(created[0].subjectRef).toBe('55');
+    expect(created[1].subjectRef).toBe('55:ESCALATION');
+    expect(created[1].payload.assignTo).toBe('HQ');
+  });
+
+  it('非质量问题退货 → 只建退货回访', async () => {
+    const { service, created } = setup();
+    await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.RETURN_REGISTERED,
+        sourceId: 'evt_ret_2',
+        payload: { ...example(OUTBOX_EVENT_TYPES.RETURN_REGISTERED), qualityIssue: false },
+      }),
     );
+    expect(created.map((c) => c.taskType)).toEqual(['RETURN_VISIT']);
+  });
+
+  it('窜货预警 → 改 STOCK_MIXED_CHECK 且派总部（HQ 不落范围标记）', async () => {
+    const { service, created } = setup();
+    await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
+        sourceId: 'evt_warn_1',
+        payload: {
+          ...example(OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED),
+          warningKind: 'MIXED_SELL',
+          warningType: 'CROSS_AREA',
+          dealerExternalId: 1,
+          dealerPath: [1],
+        },
+      }),
+    );
+    expect(created[0].taskType).toBe('STOCK_MIXED_CHECK');
+    expect(created[0].dealerExternalId).toBeNull();
+    expect(created[0].subjectRef).toBe('1:罗丽芬焕颜精华液 30ml');
+  });
+
+  it('普通库存预警 → STOCK_WARNING 派经销商（低库存映射 LOW）', async () => {
+    const { service, created } = setup();
+    await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
+        sourceId: 'evt_warn_2',
+        payload: example(OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED),
+      }),
+    );
+    expect(created[0].taskType).toBe('STOCK_WARNING');
+    expect(created[0].dealerExternalId).toBe(25);
+    expect(created[0].title).toContain('库存预警（LOW）');
+  });
+
+  it('库存预警去重：同一经销商同一产品已有 PENDING 任务 → SKIPPED', async () => {
+    const { service, copilotTask } = setup();
+    copilotTask.findFirst.mockResolvedValueOnce({ id: 'task_warn_existing' });
+    const out = await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
+        sourceId: 'evt_warn_3',
+        payload: example(OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED),
+      }),
+    );
+    expect(out.action).toBe('SKIPPED');
+    expect(out.reason).toContain('同一经销商');
+  });
+
+  it('缺 productName 的预警按 warningId 去重（窜货每码一任务，不跨产品互相吞）', async () => {
+    const { service, created } = setup();
+    await service.process(
+      input({
+        type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
+        sourceId: 'evt_warn_4',
+        payload: {
+          ...example(OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED),
+          warningId: '2001',
+          productName: undefined,
+        },
+      }),
+    );
+    expect(created[0].subjectRef).toBe('25:2001');
   });
 
   it('onLocalEvent 只订阅本地两条，货事件镜像广播不重复建任务', async () => {
@@ -165,7 +340,7 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
     const mirrorEvent = {
       id: 'evt_mirror_1',
       type: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
-      payload: { transferNo: 'TR001' },
+      payload: example(OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED),
       occurredAt: new Date('2026-12-07T02:00:00.000Z'),
     };
     await service.onLocalEvent(mirrorEvent);
@@ -200,68 +375,12 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
     await service.process(
       input({
         type: OUTBOX_EVENT_TYPES.RETURN_REGISTERED,
-        payload: { returnNo: 'RT1', userId: 'user_2' },
+        sourceId: 'evt_ret_3',
+        payload: { ...example(OUTBOX_EVENT_TYPES.RETURN_REGISTERED), userId: 'user_2' },
       }),
     );
     expect(eventService.emit).toHaveBeenCalledWith(
       expect.objectContaining({ source: 'itemcode', userId: 'user_2' }),
     );
-  });
-
-  it('签收/撤销事实 → 关闭该单未完成任务（CLOSE）', async () => {
-    const { service, copilotTask, created } = setup();
-    const out = await service.process(
-      input({
-        type: OUTBOX_EVENT_TYPES.TRANSFER_CONFIRMED,
-        payload: { transferNo: 'TR20261207001' },
-      }),
-    );
-    expect(out.action).toBe('CLOSE');
-    expect(copilotTask.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ subjectRef: 'TR20261207001', status: 'PENDING' }),
-        data: expect.objectContaining({ status: 'CLOSED' }),
-      }),
-    );
-    expect(created).toHaveLength(0);
-  });
-
-  it('缺关单键 → SKIPPED，不误关全表', async () => {
-    const { service, copilotTask } = setup();
-    const out = await service.process(
-      input({ type: OUTBOX_EVENT_TYPES.TRANSFER_REVOKED, payload: {} }),
-    );
-    expect(out.action).toBe('SKIPPED');
-    expect(copilotTask.updateMany).not.toHaveBeenCalled();
-  });
-
-  it('未知事件类型 → UNKNOWN（收件箱负责进死信，不崩溃）', async () => {
-    const { service, copilotTask } = setup();
-    const out = await service.process(input({ type: 'not.registered.event' }));
-    expect(out.action).toBe('UNKNOWN');
-    expect(copilotTask.create).not.toHaveBeenCalled();
-  });
-
-  it('质量问题退货 → 另加一条退回上级（不同 taskType 各自幂等）', async () => {
-    const { service, created } = setup();
-    await service.process(
-      input({
-        type: OUTBOX_EVENT_TYPES.RETURN_REGISTERED,
-        payload: { returnNo: 'RT2', qualityIssue: true },
-      }),
-    );
-    expect(created.map((c) => c.taskType)).toEqual(['RETURN_VISIT', 'RETURN_ESCALATION']);
-  });
-
-  it('窜货预警 → 改 STOCK_MIXED_CHECK 且派总部（HQ 不落范围标记）', async () => {
-    const { service, created } = setup();
-    await service.process(
-      input({
-        type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
-        payload: { productName: '精华', warningKind: 'MIXED_SELL', dealerExternalId: 305 },
-      }),
-    );
-    expect(created[0].taskType).toBe('STOCK_MIXED_CHECK');
-    expect(created[0].dealerExternalId).toBeNull();
   });
 });

@@ -1,13 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@meiliclub/database';
-import { OUTBOX_EVENT_TYPES, ItemcodeInboundEventSchema } from '@meiliclub/shared';
+import {
+  OUTBOX_EVENT_TYPES,
+  ItemcodeInboundEventSchema,
+  ITEMCODE_EVENT_PAYLOAD_EXAMPLES,
+  normalizeItemcodePayload,
+} from '@meiliclub/shared';
 import { ItemcodeEventInboxService } from './itemcode-event-inbox.service';
 
 function event(over: Record<string, unknown> = {}) {
   return ItemcodeInboundEventSchema.parse({
     eventId: 'evt_d3_001',
     type: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
-    payload: { transferNo: 'TR001' },
+    // M3-P0：夹具换真——mono 真实载荷形状（假载荷测不出契约漂移）
+    payload: ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED],
     ...over,
   });
 }
@@ -90,5 +96,34 @@ describe('ItemcodeEventInboxService（收件箱幂等 / 死信不崩溃）', () 
     await expect(service.receive(event())).rejects.toThrow('db down');
     expect(rows[0].status).toBe('FAILED');
     expect(rows[0].processError).toBe('db down');
+  });
+
+  it('M3-P0：mono 数值 id 载荷可解析，落库与消费前归一化成 string（防类型漂移死信）', async () => {
+    const { service, rules, rows } = setup();
+    const legacy = {
+      ...ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED],
+      transferId: 101, // mono BaseEntity 数值 id 历史形状
+    };
+    const out = await service.receive(event({ payload: legacy }) as never);
+    expect(out.status).toBe('processed');
+    const stored = rows[0].payload as Record<string, unknown>;
+    expect(stored.transferId).toBe('101');
+    expect(rules.process.mock.calls[0][0].payload.transferId).toBe('101');
+    expect(normalizeItemcodePayload({ transferId: 7 })).toEqual({ transferId: '7' });
+  });
+
+  it('M3-P0：warningKind 未映射值 → 死信且 processError 写明实收值', async () => {
+    const { service, rules, rows } = setup();
+    const bad = {
+      ...ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED],
+      warningKind: 'SLOW_MOVING',
+    };
+    const out = await service.receive(
+      event({ type: OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED, payload: bad }) as never,
+    );
+    expect(out.status).toBe('dead_letter');
+    expect(rules.process).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('DEAD_LETTER');
+    expect(rows[0].processError).toContain('SLOW_MOVING');
   });
 });
