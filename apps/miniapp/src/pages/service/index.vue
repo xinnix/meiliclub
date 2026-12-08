@@ -2,6 +2,7 @@
 import { onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { customerServiceApi } from '@/api/customerService'
+import { openAssistantSheet } from '@/composables/useAssistantSheet'
 import { useCustomerService } from '@/composables/useCustomerService'
 
 definePage({
@@ -48,7 +49,7 @@ onShow(async () => {
 })
 
 function goAssistant() {
-  uni.navigateTo({ url: '/pages/assistant/index' })
+  openAssistantSheet()
 }
 
 async function startChat() {

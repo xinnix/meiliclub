@@ -13,14 +13,17 @@ declare global {
   const buildSharePath: typeof import('./utils/referral')['buildSharePath']
   const clearLoginCancelled: typeof import('./utils/login-guard')['clearLoginCancelled']
   const clearReferralLocal: typeof import('./utils/referral')['clearReferralLocal']
+  const closeAssistantSheet: typeof import('./composables/useAssistantSheet')['closeAssistantSheet']
   const computed: typeof import('vue')['computed']
   const computedAsync: typeof import('@vueuse/core')['computedAsync']
   const computedEager: typeof import('@vueuse/core')['computedEager']
   const computedInject: typeof import('@vueuse/core')['computedInject']
   const computedWithControl: typeof import('@vueuse/core')['computedWithControl']
+  const contextSlug: typeof import('./composables/useAssistantSheet')['contextSlug']
   const controlledComputed: typeof import('@vueuse/core')['controlledComputed']
   const controlledRef: typeof import('@vueuse/core')['controlledRef']
   const createApp: typeof import('vue')['createApp']
+  const createAssistantChat: typeof import('./composables/useAssistantChat')['createAssistantChat']
   const createEventHook: typeof import('@vueuse/core')['createEventHook']
   const createGlobalState: typeof import('@vueuse/core')['createGlobalState']
   const createInjectionState: typeof import('@vueuse/core')['createInjectionState']
@@ -46,6 +49,7 @@ declare global {
   const hideLoading: typeof import('./stores/loading')['hideLoading']
   const http: typeof import('./utils/http')['default']
   const ignorableWatch: typeof import('@vueuse/core')['ignorableWatch']
+  const initialQuestion: typeof import('./composables/useAssistantSheet')['initialQuestion']
   const inject: typeof import('vue')['inject']
   const injectLocal: typeof import('@vueuse/core')['injectLocal']
   const isDefined: typeof import('@vueuse/core')['isDefined']
@@ -103,6 +107,7 @@ declare global {
   const onUnmounted: typeof import('vue')['onUnmounted']
   const onUpdated: typeof import('vue')['onUpdated']
   const onWatcherCleanup: typeof import('vue')['onWatcherCleanup']
+  const openAssistantSheet: typeof import('./composables/useAssistantSheet')['openAssistantSheet']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
@@ -127,6 +132,7 @@ declare global {
   const shallowReactive: typeof import('vue')['shallowReactive']
   const shallowReadonly: typeof import('vue')['shallowReadonly']
   const shallowRef: typeof import('vue')['shallowRef']
+  const sheetOpen: typeof import('./composables/useAssistantSheet')['sheetOpen']
   const showLoading: typeof import('./stores/loading')['showLoading']
   const syncRef: typeof import('@vueuse/core')['syncRef']
   const syncRefs: typeof import('@vueuse/core')['syncRefs']
@@ -341,6 +347,9 @@ declare global {
   // @ts-ignore
   export type { Component, Slot, Slots, ComponentPublicInstance, ComputedRef, DirectiveBinding, ExtractDefaultPropTypes, ExtractPropTypes, ExtractPublicPropTypes, InjectionKey, PropType, Ref, MaybeRef, MaybeRefOrGetter, VNode, WritableComputedRef } from 'vue'
   import('vue')
+  // @ts-ignore
+  export type { AssistantChatMessage, ReferenceItem } from './composables/useAssistantChat'
+  import('./composables/useAssistantChat')
 }
 
 // for vue template auto import
@@ -353,8 +362,11 @@ declare module 'vue' {
     readonly buildSharePath: UnwrapRef<typeof import('./utils/referral')['buildSharePath']>
     readonly clearLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['clearLoginCancelled']>
     readonly clearReferralLocal: UnwrapRef<typeof import('./utils/referral')['clearReferralLocal']>
+    readonly closeAssistantSheet: UnwrapRef<typeof import('./composables/useAssistantSheet')['closeAssistantSheet']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
+    readonly contextSlug: UnwrapRef<typeof import('./composables/useAssistantSheet')['contextSlug']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
+    readonly createAssistantChat: UnwrapRef<typeof import('./composables/useAssistantChat')['createAssistantChat']>
     readonly customRef: UnwrapRef<typeof import('vue')['customRef']>
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
@@ -366,6 +378,7 @@ declare module 'vue' {
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly hideLoading: UnwrapRef<typeof import('./stores/loading')['hideLoading']>
     readonly http: UnwrapRef<typeof import('./utils/http')['default']>
+    readonly initialQuestion: UnwrapRef<typeof import('./composables/useAssistantSheet')['initialQuestion']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly isLoginRecentlyCancelled: UnwrapRef<typeof import('./utils/login-guard')['isLoginRecentlyCancelled']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
@@ -415,6 +428,7 @@ declare module 'vue' {
     readonly onUnmounted: UnwrapRef<typeof import('vue')['onUnmounted']>
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
     readonly onWatcherCleanup: UnwrapRef<typeof import('vue')['onWatcherCleanup']>
+    readonly openAssistantSheet: UnwrapRef<typeof import('./composables/useAssistantSheet')['openAssistantSheet']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
@@ -425,6 +439,7 @@ declare module 'vue' {
     readonly shallowReactive: UnwrapRef<typeof import('vue')['shallowReactive']>
     readonly shallowReadonly: UnwrapRef<typeof import('vue')['shallowReadonly']>
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
+    readonly sheetOpen: UnwrapRef<typeof import('./composables/useAssistantSheet')['sheetOpen']>
     readonly showLoading: UnwrapRef<typeof import('./stores/loading')['showLoading']>
     readonly toRaw: UnwrapRef<typeof import('vue')['toRaw']>
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>

@@ -2,6 +2,7 @@
 import type { DeskChip, ServiceSummary } from '@/api/serviceDesk'
 import { computed, ref } from 'vue'
 import { REMINDER_TYPE_TEXT } from '@/api/serviceDesk'
+import { openAssistantSheet } from '@/composables/useAssistantSheet'
 
 const props = defineProps<{
   isLoggedIn: boolean
@@ -58,7 +59,8 @@ const TAB_PATHS = new Set([
 
 function runChipAction(action: DeskChip['action']) {
   if (action.type === 'chat') {
-    uni.navigateTo({ url: `/pages/assistant/index?q=${encodeURIComponent(action.q)}` })
+    // 带初始问题拉起底部对话抽屉（不再跳独立对话页）
+    openAssistantSheet({ q: action.q })
   } else if (TAB_PATHS.has(action.url)) {
     uni.switchTab({ url: action.url })
   } else {
@@ -75,9 +77,9 @@ function goToCustomerService() {
   uni.navigateTo({ url: '/pages/service/index' })
 }
 
-/** 深入交流：进入对话独立页（会话带历史回放，可继续深聊） */
+/** 主入口：深入交流拉起底部对话抽屉（会话带历史回放，可继续深聊） */
 function goAssistant() {
-  uni.navigateTo({ url: '/pages/assistant/index' })
+  openAssistantSheet()
 }
 </script>
 
