@@ -2385,6 +2385,15 @@ model ContentTask {
   sourceId          String?                @map("source_id")
   publishRef        Json? // 分发回执 { momentDraftId, momentId }（syncDistribution 回填 momentId）
   failReason        String?                @db.Text // 生成失败/合规拦截原因（FAILED 时可读展示）
+  // ─── 员工端派发范围标记（M5-M1；拍平列，同 copilot_tasks 放宽先例）─────────────
+  // 与企微侧栏的 assigneeId（Employee.wecomUserid）并存互不干扰：企微链路零改动，
+  // 员工端可见性 = 有范围标记 + 会话范围匹配（staff-content.service 范围矩阵）。
+  // 每类范围一个值：经销商（含下级辖区）/ 门店 / 指定员工可组合落库。
+  staffDealerExternalId Int?      @map("staff_dealer_external_id") // 目标经销商节点（一物一码 dealer id）
+  staffDealerPath       Json?     @map("staff_dealer_path") // number[]：目标经销商上级链（不含本级），DEALER 下级命中判据
+  staffStoreId          Int?      @map("staff_store_id") // 目标门店节点（Store.externalId = 一物一码 isStore dealer 节点）
+  staffAccountId        String?   @map("staff_account_id") // 指定员工（staff_accounts.id）
+  staffDispatchedAt     DateTime? @map("staff_dispatched_at") // 员工端派发时间（员工列表排序 + admin 效果视图判据）
   createdById       String?                @map("created_by_id")
   updatedById       String?                @map("updated_by_id")
   createdAt         DateTime               @default(now()) @map("created_at")
@@ -2394,10 +2403,15 @@ model ContentTask {
   assignee  Employee? @relation("ContentTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdBy Admin?    @relation("ContentTaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin?    @relation("ContentTaskUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  staffAccount StaffAccount? @relation("ContentTaskStaffAccount", fields: [staffAccountId], references: [id], onDelete: SetNull)
+  staffContentReceipts StaffContentReceipt[] @relation("StaffContentReceiptTask")
 
   @@unique([sourceType, sourceId])
   @@index([channel, status])
   @@index([deletedAt])
+  @@index([staffDealerExternalId])
+  @@index([staffStoreId])
+  @@index([staffAccountId])
   @@map("content_tasks")
 }
 
@@ -2911,6 +2925,8 @@ model StaffAccount {
   copilotTasks    CopilotTask[]     @relation("CopilotTaskStaffAccount")
   staffAgentRuns  StaffAgentRun[]
   articleReads    StaffArticleRead[] @relation("StaffArticleReadAccount")
+  contentTasks    StaffContentReceipt[] @relation("StaffContentReceiptAccount")
+  dispatchedContentTasks ContentTask[] @relation("ContentTaskStaffAccount")
 
   @@index([isActive])
   @@map("staff_accounts")
@@ -3081,4 +3097,33 @@ model StaffArticleRead {
   @@unique([articleId, staffAccountId])
   @@index([articleId])
   @@map("staff_article_reads")
+}
+
+/// 员工内容回执（M5-M1 营销派发）：派发即出现在员工列表，不设主动领取；
+/// 首次访问（详情/发布）upsert 创建（ALLOCATED），发布回填推进 PUBLISHED。
+/// remix 是 M5-M2 一键成稿缓存（{fx:{...},xhs:{...},dy:{...},fixed?}），本批只建字段不填。
+/// 唯一键 (contentTaskId, staffAccountId) = 幂等边界（重复查看/回填不产生第二行）。
+enum StaffContentReceiptStatus {
+  ALLOCATED // 已派达（首次访问即建）
+  REMIXED // 已成稿（M5-M2 remix 后推进）
+  PUBLISHED // 已回填发布
+}
+
+model StaffContentReceipt {
+  id                 String                    @id @default(cuid())
+  contentTaskId      String                    @map("content_task_id")
+  staffAccountId     String                    @map("staff_account_id")
+  status             StaffContentReceiptStatus @default(ALLOCATED)
+  remix              Json? // 三平台成稿缓存（M5-M2 结构，本批不填）
+  publishedPlatforms Json?                     @map("published_platforms") // string[]，回填已发平台（追加去重）
+  publishedAt        DateTime?                 @map("published_at") // 最近一次回填发布时间
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+
+  contentTask  ContentTask  @relation("StaffContentReceiptTask", fields: [contentTaskId], references: [id], onDelete: Cascade)
+  staffAccount StaffAccount @relation("StaffContentReceiptAccount", fields: [staffAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([contentTaskId, staffAccountId])
+  @@index([staffAccountId, status])
+  @@map("staff_content_receipts")
 }

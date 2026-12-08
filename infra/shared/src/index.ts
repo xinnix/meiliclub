@@ -591,6 +591,76 @@ export const StaffInfoListQuerySchema = z
 export type StaffInfoListQuery = z.infer<typeof StaffInfoListQuerySchema>;
 
 // ============================================
+// 员工端营销内容派发（M5-M1）：列表查询 / 发布回填 / 回执状态 / admin 派发范围
+// ============================================
+
+/** 员工可见的内容任务状态（有范围标记的 READY/EXPORTED/DISTRIBUTING/DISTRIBUTED 才可见；纯企微派发不出现） */
+export const STAFF_CONTENT_VISIBLE_STATUSES = [
+  'READY',
+  'EXPORTED',
+  'DISTRIBUTING',
+  'DISTRIBUTED',
+] as const;
+
+/** 回执状态：已派达（首次访问即建）→ 已成稿（M5-M2）→ 已回填发布 */
+export const STAFF_CONTENT_RECEIPT_STATUSES = ['ALLOCATED', 'REMIXED', 'PUBLISHED'] as const;
+export const StaffContentReceiptStatusSchema = z.enum(STAFF_CONTENT_RECEIPT_STATUSES);
+export type StaffContentReceiptStatus = (typeof STAFF_CONTENT_RECEIPT_STATUSES)[number];
+export const STAFF_CONTENT_RECEIPT_STATUS_LABELS: Record<StaffContentReceiptStatus, string> = {
+  ALLOCATED: '已派达',
+  REMIXED: '已成稿',
+  PUBLISHED: '已发布',
+};
+
+/** 员工端列表筛选：all=全部派发 / pending=未回填发布 / published=已回填 */
+export const STAFF_CONTENT_FILTERS = ['all', 'pending', 'published'] as const;
+export const StaffContentFilterSchema = z.enum(STAFF_CONTENT_FILTERS);
+
+/** 员工端内容列表查询（GET /api/staff/content，M5-M1）：zod strict，入参拒绝未声明字段 */
+export const StaffContentListQuerySchema = z
+  .object({
+    filter: StaffContentFilterSchema.default('all'),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  })
+  .strict();
+export type StaffContentListQuery = z.infer<typeof StaffContentListQuerySchema>;
+
+/** 发布回填平台（红线：AI 只出草稿，发布是员工在平台手动完成后回填） */
+export const STAFF_CONTENT_PUBLISH_PLATFORMS = ['WECOM_MOMENT', 'XIAOHONGSHU', 'DOUYIN'] as const;
+export const StaffContentPublishPlatformSchema = z.enum(STAFF_CONTENT_PUBLISH_PLATFORMS);
+export type StaffContentPublishPlatform = (typeof STAFF_CONTENT_PUBLISH_PLATFORMS)[number];
+export const STAFF_CONTENT_PUBLISH_PLATFORM_LABELS: Record<StaffContentPublishPlatform, string> = {
+  WECOM_MOMENT: '企微朋友圈',
+  XIAOHONGSHU: '小红书',
+  DOUYIN: '抖音',
+};
+
+/** 发布回填入参（POST /api/staff/content/:id/publish） */
+export const StaffContentPublishInputSchema = z
+  .object({ platform: StaffContentPublishPlatformSchema })
+  .strict();
+export type StaffContentPublishInput = z.infer<typeof StaffContentPublishInputSchema>;
+
+/**
+ * admin「派发到员工端」范围（contentTask.dispatchToStaff，M5-M1）。
+ * 三类范围各取一值可组合落库（拍平列：staffDealerExternalId+staffDealerPath /
+ * staffStoreId / staffAccountId）；不做全品牌模式——第一版必选具体范围。
+ * dealerPath 服务端按 dealer 字典 parentExternalId 链解析，不由客户端传。
+ */
+export const ContentTaskDispatchStaffScopeSchema = z
+  .object({
+    dealerExternalId: z.number().int().positive().optional(),
+    storeExternalId: z.number().int().positive().optional(),
+    staffAccountId: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+    message: '请至少选择一个派发范围（经销商/门店/指定员工）',
+  });
+export type ContentTaskDispatchStaffScope = z.infer<typeof ContentTaskDispatchStaffScopeSchema>;
+
+// ============================================
 // Order Schemas
 // ============================================
 
