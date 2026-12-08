@@ -1,10 +1,14 @@
 import type { z } from 'zod';
 
-/** 工具执行上下文：审计归属（vision 红线 8）；v1 工具全只读，预留写操作扩展点 */
+/** 工具执行上下文：审计归属（vision 红线 8）；写操作工具经 staff* 字段取员工会话身份 */
 export interface ToolExecContext {
   adminId: string;
   /** 员工场景（staff 模块独立注册表）专有：操作人一物一码 staff_staff.id；admin 场景不设 */
   staffExtId?: number;
+  /** 员工写操作扩展（M5-T create_tasks）：会话 tier / 辖区节点 / 姓名，构造 StaffIdentity 用 */
+  staffScope?: 'HQ' | 'DEALER' | 'STORE' | 'SELF';
+  staffDealerId?: number;
+  staffName?: string;
 }
 
 /**

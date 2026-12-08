@@ -192,7 +192,14 @@ export class StaffAgentService {
     );
 
     const allow = resolved.toolAllowlist ?? undefined;
-    const ctx: ToolExecContext = { adminId: staff.accountId, staffExtId: staff.staffExtId };
+    const ctx: ToolExecContext = {
+      adminId: staff.accountId,
+      staffExtId: staff.staffExtId,
+      // M5-T 写操作工具（create_tasks）：会话身份进 ctx，工具侧构造 StaffIdentity 走同一收窄逻辑
+      staffScope: staff.scope,
+      staffDealerId: staff.dealerId,
+      staffName: staff.name,
+    };
     const loop = resolved.loopParams;
 
     const result = await runToolLoop({
