@@ -356,6 +356,8 @@ export type ClaimRevokedEvent = z.infer<typeof ClaimRevokedEventSchema>;
 /** 商城侧入站端点（商城 REST 全局前缀 api；一物一码按 CODE_ENDPOINTS 同款签名调用） */
 export const MALL_NOTIFY_ENDPOINTS = {
   claimRevoked: '/api/itemcode/open/claim-revoked',
+  /** B-P1 D1：货事件收件箱（与 luolifen-mono D3 发件箱对齐） */
+  itemcodeEvents: '/api/open/itemcode/events',
 } as const;
 
 // ============================================

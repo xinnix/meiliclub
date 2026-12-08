@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ITEMCODE_EVENT_TYPES, ItemcodeEventPayloadSchema } from './staff-tasks.js';
 
 // ============================================
 // 统一事件流目录（Event Catalog）—— 前后端共享的事件类型 SSOT
@@ -32,6 +33,7 @@ export const EVENT_SOURCES = [
   'copilot',
   'landing',
   'system',
+  'itemcode', // 一物一码入站事件（D1 收件箱发布到统一事件流；见 staff-tasks.ts）
 ] as const;
 export type EventSource = (typeof EVENT_SOURCES)[number];
 
@@ -410,6 +412,18 @@ const defs: EventTypeDef[] = [
       '被推荐人首单完成·被推荐人视角（与 referral.first_order_completed 同一防刷结论的双投递；事件主体=被推荐人，新人奖励按首单发放的入口；dedupeKey=referral-friend-first-order:<referralId> 幂等）',
     payloadSchema: ReferralFirstOrderCompletedPayload,
   },
+  // ─── 一物一码入站货事件（B-P1 D1）───────────────────────────────────
+  // 必须先登记再发布：EventService.emit 对未登记类型静默丢弃（总纲 E2 / 推进计划 §六.2）。
+  // 事件名 = OUTBOX_EVENT_TYPES 本名（mono D3 只发本名）。载荷宽松校验（looseObject）。
+  ...ITEMCODE_EVENT_TYPES.map(
+    (type): EventTypeDef => ({
+      type,
+      category: type.includes('stock.warning') ? 'risk' : 'trade',
+      source: 'itemcode',
+      description: `一物一码入站事件 ${type}（收件箱幂等 → 登记式规则建/关任务）`,
+      payloadSchema: ItemcodeEventPayloadSchema,
+    }),
+  ),
 ];
 
 export const EVENT_CATALOG: Record<string, EventTypeDef> = Object.fromEntries(

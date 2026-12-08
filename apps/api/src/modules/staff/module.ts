@@ -7,25 +7,42 @@ import { StaffJwtGuard } from './guards/staff-jwt.guard';
 import { StaffAuthController } from './rest/staff-auth.controller';
 import { StaffChatController } from './rest/staff-chat.controller';
 import { StaffOrdersController } from './rest/staff-orders.controller';
+import { StaffTasksController } from './rest/staff-tasks.controller';
+import { ItemcodeEventsController } from './rest/itemcode-events.controller';
 import { StaffAgentService } from './services/staff-agent.service';
+import { StaffAgentAuditService } from './services/staff-agent-audit.service';
+import { StaffAiTextService } from './services/staff-ai-text.service';
 import { StaffMonoClientService } from './services/staff-mono-client.service';
 import { StaffSessionService } from './services/staff-session.service';
 import { StaffStoreVisitService } from './services/staff-store-visit.service';
+import { StaffTaskRulesService } from './services/staff-task-rules.service';
+import { StaffTaskScopeService } from './services/staff-task-scope.service';
+import { StaffTasksService } from './services/staff-tasks.service';
+import { StaffTodayService } from './services/staff-today.service';
+import { ItemcodeEventInboxService } from './services/itemcode-event-inbox.service';
 import { buildStaffMonoTools } from './tools/staff-mono.tools';
 import { STAFF_TOOL_REGISTRY } from './staff.tokens';
 
 /**
- * 员工端接入（staffapp / STAFFAPP 渠道，拆分方案 §3/§4.5/§5.3）：
- * - 员工票换会话：POST /api/staff/auth/exchange（staffapp mall.ts 消费，裸响应形状）
+ * 员工端接入（staffapp / STAFFAPP 渠道，拆分方案 §3/§4.5/§5.3；B-P1 D1 扩充）：
+ * - 员工票换会话：POST /api/staff/auth/exchange
  * - 对话：POST /api/staff/chat/stream（SSE 主路径）+ POST /api/staff/chat（同步兜底）
  * - 到店券核销：GET /api/staff/orders/by-code/:token + POST /api/staff/orders/:id/fulfill（C2）
+ * - 今天/任务/统计：GET /api/staff/today、/tasks*、/stats（D1）
+ * - 一物一码入站：POST /api/open/itemcode/events（D1，验签照 claim-revoked 先例）
  * - 工具：staff 独立注册表（STAFF_TOOL_REGISTRY）只注册员工只读查询，
  *   与 agent-runtime 的 admin 注册表物理隔离；出站签名查一物一码 /open/mall/query/*。
  * AgentResolverService/LlmClientService/RedisService 上游不导出，
  * 按 wechat-kf/sidebar/moment 先例自行 re-provide；LlmTraceModule 是全局模块直接注入。
  */
 @Module({
-  controllers: [StaffAuthController, StaffChatController, StaffOrdersController],
+  controllers: [
+    StaffAuthController,
+    StaffChatController,
+    StaffOrdersController,
+    StaffTasksController,
+    ItemcodeEventsController,
+  ],
   providers: [
     StaffSessionService,
     StaffMonoClientService,
@@ -41,6 +58,14 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
       inject: [StaffMonoClientService],
     },
     StaffAgentService,
+    // D1：审计 / 规则 / 收件箱 / 任务面
+    StaffAgentAuditService,
+    StaffAiTextService,
+    StaffTaskScopeService,
+    StaffTaskRulesService,
+    ItemcodeEventInboxService,
+    StaffTasksService,
+    StaffTodayService,
     // re-provide（上游不导出，wechat-kf/sidebar 先例）
     AgentResolverService,
     LlmClientService,

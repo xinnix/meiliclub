@@ -1,5 +1,6 @@
 import * as bcrypt from 'bcryptjs';
 import { PrismaClient, Prisma } from '@meiliclub/database';
+import { STAFF_TASK_RULE_DEFS } from '@meiliclub/shared';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 
@@ -795,6 +796,29 @@ async function main() {
       tools: { allow: ['query_inventory', 'query_transfers'] },
     },
   });
+  // B-P1 D1：早报与回访话术两个场景（枚举/对照表/种子三处已同步）
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'staff_today' },
+    update: {},
+    create: {
+      sceneKey: 'staff_today',
+      name: '员工端早报',
+      enabled: true,
+      // 早报 = 短文本三件事，显式关 thinking（同上）
+      thinkingEnabled: false,
+      fallbackText: '今天有 {{count}} 件待办，最紧要的是 {{top}}，先把这件做完。',
+    },
+  });
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'staff_script' },
+    update: {},
+    create: {
+      sceneKey: 'staff_script',
+      name: '员工端回访话术',
+      enabled: true,
+      thinkingEnabled: false,
+    },
+  });
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'kf_intent' },
     update: {},
@@ -965,6 +989,36 @@ async function main() {
     },
   });
   console.log('✅ Seeded agent profiles (…, skin_photo_vision, device_report_vision)');
+
+  // ============================================
+  // B-P1 D1：员工端任务规则登记表（代码侧 SSOT = shared STAFF_TASK_RULE_DEFS）
+  // update:{} —— DB 行是运营权威（启停/延迟/标题/派给谁可后台改），seed 只在缺行时补默认值。
+  // 事件白名单与处理逻辑恒在代码，本表不是通用规则引擎。
+  // ============================================
+  console.log('Seeding staff task rules...');
+  for (const def of STAFF_TASK_RULE_DEFS) {
+    await prisma.staffTaskRule.upsert({
+      where: { eventType: def.eventType },
+      update: {},
+      create: {
+        eventType: def.eventType,
+        name: def.name,
+        enabled: true,
+        delayMinutes: def.delayMinutes,
+        titleTemplate: def.titleTemplate,
+        assignTo: def.assignTo,
+        action: def.action,
+        taskType: def.taskType ?? null,
+        subjectType: def.subjectType,
+        closeTaskTypes: def.closeTaskTypes ?? Prisma.JsonNull,
+        closeMatchKey: def.closeMatchKey ?? null,
+        actionKey: def.actionKey ?? null,
+        priority: def.priority,
+        description: def.description ?? null,
+      },
+    });
+  }
+  console.log(`✅ Seeded staff task rules (${STAFF_TASK_RULE_DEFS.length})`);
 
   // 测肤到店项目模板（定制方案 §7.3：推荐先挂总部定义的服务项目模板）。
   // slug 式固定 id upsert + update:{}：运营改过的不回写；demo 数据，生产可 ARCHIVED。

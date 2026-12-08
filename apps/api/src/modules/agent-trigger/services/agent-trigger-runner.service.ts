@@ -67,7 +67,7 @@ export class AgentTriggerRunnerService {
     const busy = new Set(
       (
         await this.prisma.copilotTask.findMany({
-          where: { taskType: 'FOLLOW_UP', status: 'PENDING' },
+          where: { surface: 'WECOM_SIDEBAR', taskType: 'FOLLOW_UP', status: 'PENDING' },
           select: { contactId: true },
         })
       ).map((r) => r.contactId),

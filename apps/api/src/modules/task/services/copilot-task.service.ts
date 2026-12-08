@@ -126,9 +126,11 @@ export class CopilotTaskService {
    * 到期待跟进列表（侧边栏「待跟进」置顶数据源）。
    * 可见性：派单任务仅归属销售可见，无主任务任何销售可见（谁接待谁跟进）。
    * include 客户名/externalUserId：跨客户待办需要显示客户并支持跳转会话。
+   * D1：恒过滤 surface=WECOM_SIDEBAR，员工端 STAFFAPP 任务不进企微侧栏（陷阱 1 零破坏）。
    */
   listDueForContact(contactId: string, opts?: { assigneeId?: string | null }) {
     const where: Record<string, unknown> = {
+      surface: 'WECOM_SIDEBAR',
       contactId,
       status: 'PENDING',
       triggerAt: { lte: new Date() },
@@ -152,6 +154,7 @@ export class CopilotTaskService {
    */
   listDueForAssignee(opts?: { assigneeId?: string | null }) {
     const where: Record<string, unknown> = {
+      surface: 'WECOM_SIDEBAR',
       status: 'PENDING',
       triggerAt: { lte: new Date() },
     };

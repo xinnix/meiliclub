@@ -143,7 +143,21 @@ export type GiftStatus = z.infer<typeof GiftStatusEnum>;
 export const ArticleStatusEnum = z.enum(['DRAFT', 'PUBLISHED', 'OFFLINE']);
 export type ArticleStatus = z.infer<typeof ArticleStatusEnum>;
 
-export const CopilotTaskTypeEnum = z.enum(['REPURCHASE', 'FOLLOW_UP', 'ESCALATION']);
+export const CopilotTaskTypeEnum = z.enum([
+  'REPURCHASE',
+  'FOLLOW_UP',
+  'ESCALATION',
+  'RECEPTION_PREP',
+  'AFTERSALE_VISIT',
+  'RECEIVE_PENDING',
+  'RECEIVE_AUTO_SOON',
+  'RECEIPT_ABNORMAL',
+  'RETURN_VISIT',
+  'RETURN_ESCALATION',
+  'STOCK_WARNING',
+  'STOCK_MIXED_CHECK',
+  'STAFF_FOLLOW_UP',
+]);
 export type CopilotTaskType = z.infer<typeof CopilotTaskTypeEnum>;
 
 export const CopilotTaskSourceTypeEnum = z.enum([
@@ -151,11 +165,53 @@ export const CopilotTaskSourceTypeEnum = z.enum([
   'ADMIN_MANUAL',
   'KF_ESCALATION',
   'AGENT_TRIGGER',
+  'ITEMCODE_EVENT',
+  'MALL_EVENT',
+  'STAFF_MANUAL',
 ]);
 export type CopilotTaskSourceType = z.infer<typeof CopilotTaskSourceTypeEnum>;
 
-export const CopilotTaskStatusEnum = z.enum(['PENDING', 'DONE', 'DISMISSED', 'EXPIRED']);
+export const CopilotTaskStatusEnum = z.enum(['PENDING', 'DONE', 'DISMISSED', 'EXPIRED', 'CLOSED']);
 export type CopilotTaskStatus = z.infer<typeof CopilotTaskStatusEnum>;
+
+export const CopilotTaskSubjectTypeEnum = z.enum([
+  'CONTACT',
+  'USER',
+  'TRANSFER',
+  'RECEIPT',
+  'RETURN',
+  'WARNING',
+  'CONTENT',
+  'ORDER',
+  'OTHER',
+]);
+export type CopilotTaskSubjectType = z.infer<typeof CopilotTaskSubjectTypeEnum>;
+
+export const CopilotTaskOutcomeEnum = z.enum([
+  'NOT_REACHED',
+  'CONTACTED',
+  'INTERESTED',
+  'REPURCHASED',
+]);
+export type CopilotTaskOutcome = z.infer<typeof CopilotTaskOutcomeEnum>;
+
+export const CopilotTaskSurfaceEnum = z.enum(['WECOM_SIDEBAR', 'STAFFAPP']);
+export type CopilotTaskSurface = z.infer<typeof CopilotTaskSurfaceEnum>;
+
+export const StaffTaskAssignToEnum = z.enum(['STORE', 'EXPERT', 'DEALER', 'HQ']);
+export type StaffTaskAssignTo = z.infer<typeof StaffTaskAssignToEnum>;
+
+export const StaffTaskRuleActionEnum = z.enum(['CREATE', 'CLOSE']);
+export type StaffTaskRuleAction = z.infer<typeof StaffTaskRuleActionEnum>;
+
+export const ItemcodeEventStatusEnum = z.enum(['RECEIVED', 'PROCESSED', 'DEAD_LETTER', 'FAILED']);
+export type ItemcodeEventStatus = z.infer<typeof ItemcodeEventStatusEnum>;
+
+export const StaffAgentRunStatusEnum = z.enum(['SUCCESS', 'ERROR', 'DEGRADED']);
+export type StaffAgentRunStatus = z.infer<typeof StaffAgentRunStatusEnum>;
+
+export const StaffAgentActionStatusEnum = z.enum(['PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED']);
+export type StaffAgentActionStatus = z.infer<typeof StaffAgentActionStatusEnum>;
 
 export const MomentDraftStatusEnum = z.enum([
   'DRAFT',

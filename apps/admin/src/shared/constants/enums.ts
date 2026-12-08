@@ -204,6 +204,16 @@ export const CopilotTaskTypeOptions = [
   { label: 'REPURCHASE', value: 'REPURCHASE' },
   { label: 'FOLLOW_UP', value: 'FOLLOW_UP' },
   { label: 'ESCALATION', value: 'ESCALATION' },
+  { label: 'RECEPTION_PREP', value: 'RECEPTION_PREP' },
+  { label: 'AFTERSALE_VISIT', value: 'AFTERSALE_VISIT' },
+  { label: 'RECEIVE_PENDING', value: 'RECEIVE_PENDING' },
+  { label: 'RECEIVE_AUTO_SOON', value: 'RECEIVE_AUTO_SOON' },
+  { label: 'RECEIPT_ABNORMAL', value: 'RECEIPT_ABNORMAL' },
+  { label: 'RETURN_VISIT', value: 'RETURN_VISIT' },
+  { label: 'RETURN_ESCALATION', value: 'RETURN_ESCALATION' },
+  { label: 'STOCK_WARNING', value: 'STOCK_WARNING' },
+  { label: 'STOCK_MIXED_CHECK', value: 'STOCK_MIXED_CHECK' },
+  { label: 'STAFF_FOLLOW_UP', value: 'STAFF_FOLLOW_UP' },
 ] as const;
 
 export const CopilotTaskSourceTypeOptions = [
@@ -211,12 +221,72 @@ export const CopilotTaskSourceTypeOptions = [
   { label: 'ADMIN_MANUAL', value: 'ADMIN_MANUAL' },
   { label: 'KF_ESCALATION', value: 'KF_ESCALATION' },
   { label: 'AGENT_TRIGGER', value: 'AGENT_TRIGGER' },
+  { label: 'ITEMCODE_EVENT', value: 'ITEMCODE_EVENT' },
+  { label: 'MALL_EVENT', value: 'MALL_EVENT' },
+  { label: 'STAFF_MANUAL', value: 'STAFF_MANUAL' },
 ] as const;
 
 export const CopilotTaskStatusOptions = [
   { label: '待处理', value: 'PENDING' },
   { label: 'DONE', value: 'DONE' },
   { label: 'DISMISSED', value: 'DISMISSED' },
+  { label: 'EXPIRED', value: 'EXPIRED' },
+  { label: 'CLOSED', value: 'CLOSED' },
+] as const;
+
+export const CopilotTaskSubjectTypeOptions = [
+  { label: 'CONTACT', value: 'CONTACT' },
+  { label: 'USER', value: 'USER' },
+  { label: 'TRANSFER', value: 'TRANSFER' },
+  { label: 'RECEIPT', value: 'RECEIPT' },
+  { label: 'RETURN', value: 'RETURN' },
+  { label: 'WARNING', value: 'WARNING' },
+  { label: 'CONTENT', value: 'CONTENT' },
+  { label: 'ORDER', value: 'ORDER' },
+  { label: 'OTHER', value: 'OTHER' },
+] as const;
+
+export const CopilotTaskOutcomeOptions = [
+  { label: 'NOT_REACHED', value: 'NOT_REACHED' },
+  { label: 'CONTACTED', value: 'CONTACTED' },
+  { label: 'INTERESTED', value: 'INTERESTED' },
+  { label: 'REPURCHASED', value: 'REPURCHASED' },
+] as const;
+
+export const CopilotTaskSurfaceOptions = [
+  { label: 'WECOM_SIDEBAR', value: 'WECOM_SIDEBAR' },
+  { label: 'STAFFAPP', value: 'STAFFAPP' },
+] as const;
+
+export const StaffTaskAssignToOptions = [
+  { label: 'STORE', value: 'STORE' },
+  { label: 'EXPERT', value: 'EXPERT' },
+  { label: 'DEALER', value: 'DEALER' },
+  { label: 'HQ', value: 'HQ' },
+] as const;
+
+export const StaffTaskRuleActionOptions = [
+  { label: 'CREATE', value: 'CREATE' },
+  { label: 'CLOSE', value: 'CLOSE' },
+] as const;
+
+export const ItemcodeEventStatusOptions = [
+  { label: 'RECEIVED', value: 'RECEIVED' },
+  { label: 'PROCESSED', value: 'PROCESSED' },
+  { label: 'DEAD_LETTER', value: 'DEAD_LETTER' },
+  { label: '失败', value: 'FAILED' },
+] as const;
+
+export const StaffAgentRunStatusOptions = [
+  { label: '成功', value: 'SUCCESS' },
+  { label: 'ERROR', value: 'ERROR' },
+  { label: 'DEGRADED', value: 'DEGRADED' },
+] as const;
+
+export const StaffAgentActionStatusOptions = [
+  { label: '待处理', value: 'PENDING' },
+  { label: '已确认', value: 'CONFIRMED' },
+  { label: '已取消', value: 'CANCELLED' },
   { label: 'EXPIRED', value: 'EXPIRED' },
 ] as const;
 

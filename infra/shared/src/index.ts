@@ -1951,22 +1951,55 @@ export type CreateSendEventInput = z.infer<typeof CreateSendEventSchema>;
 // 枚举值与 schema.prisma 的 CopilotTaskType/CopilotTaskSourceType/CopilotTaskStatus 对齐
 // ============================================
 
-export const CopilotTaskTypeSchema = z.enum(['REPURCHASE', 'FOLLOW_UP', 'ESCALATION']);
+export const CopilotTaskTypeSchema = z.enum([
+  'REPURCHASE',
+  'FOLLOW_UP',
+  'ESCALATION',
+  'RECEPTION_PREP',
+  'AFTERSALE_VISIT',
+  'RECEIVE_PENDING',
+  'RECEIVE_AUTO_SOON',
+  'RECEIPT_ABNORMAL',
+  'RETURN_VISIT',
+  'RETURN_ESCALATION',
+  'STOCK_WARNING',
+  'STOCK_MIXED_CHECK',
+  'STAFF_FOLLOW_UP',
+]);
 
 export const CopilotTaskSourceTypeSchema = z.enum([
   'ORDER',
   'ADMIN_MANUAL',
   'KF_ESCALATION',
   'AGENT_TRIGGER',
+  'ITEMCODE_EVENT',
+  'MALL_EVENT',
+  'STAFF_MANUAL',
 ]);
 
-export const CopilotTaskStatusSchema = z.enum(['PENDING', 'DONE', 'DISMISSED', 'EXPIRED']);
+export const CopilotTaskStatusSchema = z.enum([
+  'PENDING',
+  'DONE',
+  'DISMISSED',
+  'EXPIRED',
+  'CLOSED',
+]);
 
-/** 任务类型展示元数据（三端共用：sidebar 卡片标题 / admin 列与表单） */
+/** 任务类型展示元数据（三端共用：sidebar 卡片标题 / admin 列与表单 / 员工端） */
 export const COPILOT_TASK_TYPE_META: Record<string, { label: string }> = {
   REPURCHASE: { label: '复购跟进' },
   FOLLOW_UP: { label: '跟进提醒' },
   ESCALATION: { label: '转接交接' },
+  RECEPTION_PREP: { label: '接待准备' },
+  AFTERSALE_VISIT: { label: '售后回访' },
+  RECEIVE_PENDING: { label: '待收货' },
+  RECEIVE_AUTO_SOON: { label: '即将自动收货' },
+  RECEIPT_ABNORMAL: { label: '异常单待处理' },
+  RETURN_VISIT: { label: '退货回访' },
+  RETURN_ESCALATION: { label: '退回上级' },
+  STOCK_WARNING: { label: '库存预警' },
+  STOCK_MIXED_CHECK: { label: '窜货核查' },
+  STAFF_FOLLOW_UP: { label: '员工端跟进' },
 };
 
 /** 触发源展示元数据（admin 列表「来源」列） */
@@ -1974,6 +2007,10 @@ export const COPILOT_TASK_SOURCE_META: Record<string, { label: string }> = {
   ORDER: { label: '订单发货' },
   ADMIN_MANUAL: { label: '手动创建' },
   KF_ESCALATION: { label: 'AI 客服升级' },
+  AGENT_TRIGGER: { label: '定时触发器' },
+  ITEMCODE_EVENT: { label: '一物一码事件' },
+  MALL_EVENT: { label: '商城事件' },
+  STAFF_MANUAL: { label: '员工端手建' },
 };
 
 /** AI 转人工路由分类 → 展示标签（升级通知 title 与侧边栏交接卡共用；键宽松：payload 来自 DB JSON 可能含旧值） */
@@ -1985,10 +2022,14 @@ export const KF_TARGET_REASON_LABELS: Record<string, string> = {
   POOL: '待接入池',
 };
 
-/** admin 手建任务入参（派单一律从 Contact.owner 解析，不直传 assignee） */
+/**
+ * admin 手建任务入参（派单一律从 Contact.owner 解析，不直传 assignee）。
+ * 任务类型刻意收窄到三个存量类型：员工端任务由规则引擎/员工端点生成，
+ * admin 侧栏手建入口语义保持不变（D1 放宽 copilot_tasks 不改存量写入面）。
+ */
 export const CreateCopilotTaskSchema = z.object({
   contactId: z.string().min(1, 'contactId 不能为空'),
-  taskType: CopilotTaskTypeSchema,
+  taskType: z.enum(['REPURCHASE', 'FOLLOW_UP', 'ESCALATION']),
   title: z.string().min(1, '任务标题不能为空').max(100),
   triggerAt: z.coerce.date().optional(), // 留空 = 立即到期
   note: z.string().max(2000).nullable().optional(),
@@ -2073,6 +2114,8 @@ export const AgentProfileSceneKeySchema = z.enum([
   'marketing_decision', // 营销策略 AI 决策（F13 事件触发：判断该主体此刻是否值得发放，fail-closed 只产建议不触达）
   'knowledge_extract', // 知识文档提炼（F5.1 管理端消费：上传文档分段后逐段提炼 ENTITY/POLICY/RECO 条目，confidence 定 ACTIVE/DRAFT）
   'staff_chat', // 员工端助手（小芬）：staffapp 对话问数，只读工具查一物一码（拆分方案 §4.5 STAFFAPP 渠道）
+  'staff_today', // 员工端早报：今天先做哪三件、为什么（拆分方案 §4.5 / D1 /today）
+  'staff_script', // 员工端回访话术（拆分方案 §4.5 / D1 /tasks/:id/script）
   'skin_photo_vision', // 肤质照片评估（软测肤，VLM + 问卷；定制方案 §7.3，管线移植自开颜）
   'device_report_vision', // 测肤仪报告识别（A-P3 仪器报告拍照导入，VLM；场景先登记，消费方在 staffapp 侧）
 ]);
@@ -2095,6 +2138,8 @@ export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embeddi
   kf_query_fix: '客服检索查询改写',
   mall_assistant: '商城导购助手',
   staff_chat: '员工端助手（小芬）',
+  staff_today: '员工端早报',
+  staff_script: '员工端回访话术',
   style_analysis: '语气风格提炼',
   content_copy: '内容物料文案生成',
   content_topics: '记忆驱动选题',
@@ -3200,6 +3245,62 @@ export type {
   GrantGroupDef,
 } from './admin-nav.js';
 
+export {
+  STAFF_TASK_SURFACES,
+  StaffTaskSurfaceSchema,
+  STAFF_TASK_SUBJECT_TYPES,
+  StaffTaskSubjectTypeSchema,
+  STAFF_TASK_TYPES,
+  StaffTaskTypeSchema,
+  STAFF_TASK_SOURCE_TYPES,
+  StaffTaskSourceTypeSchema,
+  STAFF_TASK_OUTCOMES,
+  StaffTaskOutcomeSchema,
+  STAFF_TASK_OUTCOME_LABELS,
+  STAFF_TASK_ASSIGN_TOS,
+  StaffTaskAssignToSchema,
+  STAFF_TASK_RULE_ACTIONS,
+  StaffTaskRuleActionSchema,
+  ITEMCODE_EVENT_TYPES,
+  ItemcodeEventTypeSchema,
+  STAFF_LOCAL_RULE_EVENTS,
+  STAFF_TASK_EVENT_TYPES,
+  StaffTaskEventTypeSchema,
+  STAFF_TASK_RULE_EVENT_TYPES,
+  STAFF_TASK_RULE_DEFS,
+  ItemcodeEventPayloadSchema,
+  ItemcodeInboundEventSchema,
+  STAFF_TASK_STATUSES,
+  StaffTaskStatusSchema,
+  StaffTaskListQuerySchema,
+  StaffCompleteTaskSchema,
+  StaffRescheduleTaskSchema,
+  StaffUrgeTaskSchema,
+  StaffCreateTaskSchema,
+} from './staff-tasks.js';
+export type {
+  StaffTaskSurface,
+  StaffTaskSubjectType,
+  StaffTaskType,
+  StaffTaskSourceType,
+  StaffTaskOutcome,
+  StaffTaskAssignTo,
+  StaffTaskRuleAction,
+  ItemcodeEventType,
+  StaffLocalRuleEvent,
+  StaffTaskEventType,
+  StaffTaskRuleEventType,
+  StaffTaskRuleDef,
+  ItemcodeEventPayload,
+  ItemcodeInboundEvent,
+  StaffTaskStatus,
+  StaffTaskListQuery,
+  StaffCompleteTaskInput,
+  StaffRescheduleTaskInput,
+  StaffUrgeTaskInput,
+  StaffCreateTaskInput,
+} from './staff-tasks.js';
+
 // ─── 统一事件流目录（vision §4.3 / backlog V2 #1）───────────────────────────
 export {
   EVENT_CATEGORIES,
@@ -3320,6 +3421,7 @@ export {
   MALL_NOTIFY_ENDPOINTS,
   ClaimRevokedEventSchema,
   QUERY_ENDPOINTS,
+  OUTBOX_EVENT_TYPES,
   STAFF_TICKET_KEY_SUFFIX,
   STAFF_TICKET_TTL_SECONDS,
   EXAMPLE_STAFF_TICKET_PAYLOAD,
@@ -3346,6 +3448,7 @@ export type {
   ClaimStatus,
   ClaimRevokedEvent,
   QueryType,
+  OutboxEventType,
   StaffQuery,
   StaffTicketPayload,
 } from './itemcode/open-mall-contract.js';
