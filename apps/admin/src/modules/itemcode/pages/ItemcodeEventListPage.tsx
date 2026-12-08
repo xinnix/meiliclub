@@ -134,7 +134,6 @@ export const ItemcodeEventListPage = () => {
               { value: 'FAILED', label: '失败' },
             ],
           },
-          { field: 'type', type: 'input', placeholder: '事件类型（模糊）', width: 180 },
         ]}
         renderRowActions={(record) => (
           <>
