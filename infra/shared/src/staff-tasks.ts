@@ -32,7 +32,7 @@ export type StaffTaskSubjectType = (typeof STAFF_TASK_SUBJECT_TYPES)[number];
 /** 员工端任务类型（schema.prisma CopilotTaskType 的员工端子集，值一一对应） */
 export const STAFF_TASK_TYPES = [
   'RECEPTION_PREP', // 接待准备（领到店券）
-  'AFTERSALE_VISIT', // 售后回访（到店核销）
+  'AFTERSALE_VISIT', // 售后回访（到店核销 + 顾客领分顾客域复用）
   'RECEIVE_PENDING', // 待收货（流转单发出）
   'RECEIVE_AUTO_SOON', // 即将自动收货
   'RECEIPT_ABNORMAL', // 异常单待处理
@@ -41,6 +41,13 @@ export const STAFF_TASK_TYPES = [
   'STOCK_WARNING', // 库存预警
   'STOCK_MIXED_CHECK', // 窜货核查
   'STAFF_FOLLOW_UP', // 员工端手建/通用跟进
+  // ─── M3-R 顾客回访类（2026-12-08，拆分方案 §4.3 顾客的任务规则表）───
+  'NEW_CUSTOMER_VISIT', // 新客回访（首次领分）
+  'REPURCHASE_REMIND', // 复购提醒（领分后 45 天）
+  'PERFORMANCE_VISIT', // 业绩回访（美导登记业绩后）
+  'PERFORMANCE_DEADLINE', // 业绩登记到期（窗口将到期扫描）
+  'SKIN_TEST_VISIT', // 测肤回访
+  'SHIPMENT_FOLLOWUP', // 发货后跟进
 ] as const;
 export const StaffTaskTypeSchema = z.enum(STAFF_TASK_TYPES);
 export type StaffTaskType = (typeof STAFF_TASK_TYPES)[number];
@@ -66,8 +73,10 @@ export const STAFF_TASK_OUTCOME_LABELS: Record<StaffTaskOutcome, string> = {
   REPURCHASED: '已复购',
 };
 
-/** 派给谁（登记表的 assignTo） */
-export const STAFF_TASK_ASSIGN_TOS = ['STORE', 'EXPERT', 'DEALER', 'HQ'] as const;
+/** 派给谁（登记表的 assignTo）。
+ * M3-R 加 GUIDE：按 payload.guideExtId（mono user_guide.id）匹配 staff_accounts.identities
+ * 的 guide 身份 → staffAccountId；匹配不到回落事件范围标记（dealerExternalId）。 */
+export const STAFF_TASK_ASSIGN_TOS = ['STORE', 'EXPERT', 'DEALER', 'HQ', 'GUIDE'] as const;
 export const StaffTaskAssignToSchema = z.enum(STAFF_TASK_ASSIGN_TOS);
 export type StaffTaskAssignTo = (typeof STAFF_TASK_ASSIGN_TOS)[number];
 
@@ -76,10 +85,10 @@ export const STAFF_TASK_RULE_ACTIONS = ['CREATE', 'CLOSE'] as const;
 export const StaffTaskRuleActionSchema = z.enum(STAFF_TASK_RULE_ACTIONS);
 export type StaffTaskRuleAction = (typeof STAFF_TASK_RULE_ACTIONS)[number];
 
-// ─── 一物一码入站货事件类型（推进计划 §六.9）───────────────────────────────
+// ─── 一物一码入站事件类型（推进计划 §六.9 + M3-R 顾客类）───────────────────
 //
-// 以 open-mall-contract.ts 的 OUTBOX_EVENT_TYPES 为唯一名字（无 itemcode. 前缀，共八条）；
-// mono D3 只发这八个本名，商城规则键与收件箱都直接用它，不设别名。
+// 以 open-mall-contract.ts 的 OUTBOX_EVENT_TYPES 为唯一名字（无 itemcode. 前缀）；
+// mono 只发这 13 个本名，商城规则键与收件箱都直接用它，不设别名。
 // 新类型必须先在 infra/shared/src/event-catalog.ts 登记，否则 emit 静默丢弃。
 // ============================================
 export const ITEMCODE_EVENT_TYPES = [
@@ -91,18 +100,34 @@ export const ITEMCODE_EVENT_TYPES = [
   OUTBOX_EVENT_TYPES.TRANSFER_EXCEPTION_RESOLVED,
   OUTBOX_EVENT_TYPES.RETURN_REGISTERED,
   OUTBOX_EVENT_TYPES.STOCK_WARNING_CREATED,
+  // M3-R 顾客类（收件箱白名单；staff.deactivated 直处理，不进规则登记表）
+  OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
+  OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST,
+  OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED,
+  OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING,
+  OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
 ] as const;
 export const ItemcodeEventTypeSchema = z.enum(ITEMCODE_EVENT_TYPES);
 export type ItemcodeEventType = (typeof ITEMCODE_EVENT_TYPES)[number];
 
-/** 商城本地事件（已存在，D1 立即生效的两条规则） */
+/** 走规则登记表的顾客类入站事件（staff.deactivated 由收件箱直处理，不在此列） */
+export const ITEMCODE_CUSTOMER_RULE_EVENTS = [
+  OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
+  OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST,
+  OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED,
+  OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING,
+] as const;
+
+/** 商城本地事件（D1 两条 + M3-R 测肤回访/发货后跟进） */
 export const STAFF_LOCAL_RULE_EVENTS = [
   'coupon.store_visit_claimed',
   'order.store_visit_fulfilled',
+  'behavior.skin_test_completed',
+  'order.shipped',
 ] as const;
 export type StaffLocalRuleEvent = (typeof STAFF_LOCAL_RULE_EVENTS)[number];
 
-/** 事件白名单键：本地 + 货事件本名（都登记进 EVENT_CATALOG） */
+/** 事件白名单键：本地 + 全部入站（都登记进 EVENT_CATALOG） */
 export const STAFF_TASK_EVENT_TYPES = [
   ...STAFF_LOCAL_RULE_EVENTS,
   ...ITEMCODE_EVENT_TYPES,
@@ -110,10 +135,10 @@ export const STAFF_TASK_EVENT_TYPES = [
 export const StaffTaskEventTypeSchema = z.enum(STAFF_TASK_EVENT_TYPES);
 export type StaffTaskEventType = (typeof STAFF_TASK_EVENT_TYPES)[number];
 
-/** 规则登记表 eventType（本地 + 货事件本名） */
+/** 规则登记表 eventType（本地 + 入站事件；staff.deactivated 由收件箱直处理，不进规则表） */
 export const STAFF_TASK_RULE_EVENT_TYPES = [
   ...STAFF_LOCAL_RULE_EVENTS,
-  ...ITEMCODE_EVENT_TYPES,
+  ...ITEMCODE_EVENT_TYPES.filter((t) => t !== OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED),
 ] as const;
 export type StaffTaskRuleEventType = (typeof STAFF_TASK_RULE_EVENT_TYPES)[number];
 
@@ -278,6 +303,101 @@ export const STAFF_TASK_RULE_DEFS: readonly StaffTaskRuleDef[] = [
     description:
       '同一经销商同一产品只留一条（缺 productName 时按 warningId 去重，窜货每码一任务）；窜货（MIXED_SELL）改派总部',
   },
+  // ─── M3-R 顾客回访类（拆分方案 §4.3 顾客的任务规则表；2026-12-08）───
+  // 顾客事件不带 userId：引擎按 phone 唯一解析商城 User 挂 copilot_tasks.userId，
+  // 解析不到照建（无 userId，走 dealerExternalId 范围标记）且镜像跳过；
+  // 任务 payload 剥明文 phone（手机号红线）。同事件多规则靠 (eventType, taskType) 区分。
+  {
+    eventType: OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST,
+    name: '新客回访 → 首次领分 1 天后',
+    action: 'CREATE',
+    taskType: 'NEW_CUSTOMER_VISIT',
+    subjectType: 'USER',
+    assignTo: 'STORE',
+    delayMinutes: 1 * DAY_MINUTES,
+    titleTemplate: '{{customerName}} 首次领取积分，请做新客回访',
+    actionKey: 'go_customer',
+    priority: 20,
+    description: '延迟 1 天；派扫码所在门店',
+  },
+  {
+    eventType: OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
+    name: '售后回访 → 领分 2 天后',
+    action: 'CREATE',
+    taskType: 'AFTERSALE_VISIT',
+    subjectType: 'USER',
+    assignTo: 'EXPERT',
+    delayMinutes: 2 * DAY_MINUTES,
+    titleTemplate: '{{customerName}} 领取了积分（{{productName}}），2 天后做售后回访',
+    actionKey: 'go_customer',
+    priority: 10,
+    description: '延迟 2 天；绑定美容师优先，无则门店（语义照到店券核销后访）',
+  },
+  {
+    eventType: OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
+    name: '复购提醒 → 领分 45 天后',
+    action: 'CREATE',
+    taskType: 'REPURCHASE_REMIND',
+    subjectType: 'USER',
+    assignTo: 'EXPERT',
+    delayMinutes: 45 * DAY_MINUTES,
+    titleTemplate: '{{customerName}} 距上次领分已 45 天，做复购跟进',
+    actionKey: 'go_customer',
+    priority: 10,
+    description: '延迟 45 天；绑定美容师优先，无则门店',
+  },
+  {
+    eventType: OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED,
+    name: '业绩回访 → 登记 3 天后',
+    action: 'CREATE',
+    taskType: 'PERFORMANCE_VISIT',
+    subjectType: 'USER',
+    assignTo: 'GUIDE',
+    delayMinutes: 3 * DAY_MINUTES,
+    titleTemplate: '{{customerName}} 的业绩已登记（{{productName}}），3 天后做回访',
+    actionKey: 'go_customer',
+    priority: 15,
+    description: '派登记美导（guideExtId → staff_accounts guide 身份）；匹配不到回落门店范围',
+  },
+  {
+    eventType: OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING,
+    name: '业绩登记到期提醒',
+    action: 'CREATE',
+    taskType: 'PERFORMANCE_DEADLINE',
+    subjectType: 'USER',
+    assignTo: 'GUIDE',
+    delayMinutes: 0,
+    titleTemplate: '{{productName}} 的业绩登记窗口即将到期（{{expiryDate}}），请尽快登记',
+    actionKey: 'go_customer',
+    priority: 30,
+    description: '无延迟；派对应美导',
+  },
+  {
+    eventType: 'behavior.skin_test_completed',
+    name: '测肤回访 → 完成即派',
+    action: 'CREATE',
+    taskType: 'SKIN_TEST_VISIT',
+    subjectType: 'USER',
+    assignTo: 'EXPERT',
+    delayMinutes: 0,
+    titleTemplate: '{{customerName}} 完成了测肤，建议跟进解读报告',
+    actionKey: 'go_customer',
+    priority: 20,
+    description: '无延迟；绑定美容师优先，无则门店（商城本地事件，主体 userId）',
+  },
+  {
+    eventType: 'order.shipped',
+    name: '发货后跟进 → 发货 1 天后',
+    action: 'CREATE',
+    taskType: 'SHIPMENT_FOLLOWUP',
+    subjectType: 'ORDER',
+    assignTo: 'EXPERT',
+    delayMinutes: 1 * DAY_MINUTES,
+    titleTemplate: '{{customerName}} 的订单已发货（{{productName}}），1 天后跟进物流与使用',
+    actionKey: 'go_customer',
+    priority: 10,
+    description: '延迟 1 天；前置顾客已绑定门店（无绑定 SKIPPED）；绑定美容师优先',
+  },
 ];
 
 // ─── 入站事件契约（POST /api/open/itemcode/events）─────────────────────────
@@ -347,8 +467,40 @@ export const ItemcodeEventPayloadSchema = z.looseObject({
   dealerName: z.string().optional(),
   detail: z.string().optional(),
   level: z.number().int().optional(),
+  // ─── M3-R 顾客类事件族（契约键表 CUSTOMER_EVENT_PAYLOAD_CONTRACT，两仓 SSOT）───
+  // 顾客明文手机号：只进收件箱落库与 events 镜像（DB 可存），
+  // 任务 payload（copilot_tasks）由规则引擎经 stripCustomerPhone 剥除（LLM 上下文红线）。
+  phone: z.string().optional(),
+  isFirst: z.boolean().optional(),
+  guidePhone: z.string().optional(),
+  guideExtId: z.number().int().optional(),
+  amountFen: z.number().int().optional(),
+  periodLabel: z.string().optional(),
+  /** yyyy-MM-dd（performance.window_expiring） */
+  expiryDate: z.string().optional(),
+  /** mono staff_staff.id（staff.deactivated 直处理键） */
+  staffExtId: z.number().int().optional(),
+  // ─── 商城本地规则事件族（order.shipped / behavior.skin_test_completed）───
+  orderId: z.string().optional(),
+  orderNo: z.string().optional(),
+  reportId: z.string().optional(),
 });
 export type ItemcodeEventPayload = z.infer<typeof ItemcodeEventPayloadSchema>;
+
+/** 需要从任务 payload 剥除的明文手机号键（手机号红线：LLM 上下文与端点输出打码） */
+const CUSTOMER_PAYLOAD_PHONE_KEYS = ['phone', 'guidePhone'] as const;
+
+/**
+ * 任务侧载荷净化：剥明文手机号键（copilot_tasks.payload 不带明文 phone；
+ * 收件箱落库与 events 镜像仍存原载荷）。顾客名快照先例照旧（customerName）。
+ */
+export function stripCustomerPhone(payload: ItemcodeEventPayload): ItemcodeEventPayload {
+  const out = { ...(payload as Record<string, unknown>) };
+  for (const key of CUSTOMER_PAYLOAD_PHONE_KEYS) {
+    delete out[key];
+  }
+  return out as ItemcodeEventPayload;
+}
 
 /** id 类声明键（mono 数值 id 容忍 → 归一化 string） */
 const ITEMCODE_PAYLOAD_ID_KEYS = ['transferId', 'exceptionId', 'returnId', 'warningId'] as const;

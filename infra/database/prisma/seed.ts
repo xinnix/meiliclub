@@ -1013,32 +1013,46 @@ async function main() {
   console.log('✅ Seeded agent profiles (…, skin_photo_vision, device_report_vision)');
 
   // ============================================
-  // B-P1 D1：员工端任务规则登记表（代码侧 SSOT = shared STAFF_TASK_RULE_DEFS）
+  // B-P1 D1 + M3-R：员工端任务规则登记表（代码侧 SSOT = shared STAFF_TASK_RULE_DEFS）
   // update:{} —— DB 行是运营权威（启停/延迟/标题/派给谁可后台改），seed 只在缺行时补默认值。
   // 事件白名单与处理逻辑恒在代码，本表不是通用规则引擎。
+  // M3-R：唯一键放宽为 (eventType, taskType)——同事件多规则（领分同时派售后回访 + 复购提醒）。
+  // CLOSE 规则 taskType 为 NULL：Prisma 复合唯一输入不接受 null，走 findFirst 探测，
+  // 唯一性由 partial 索引 staff_task_rules_event_type_close_key（task_type IS NULL）兜底。
   // ============================================
   console.log('Seeding staff task rules...');
   for (const def of STAFF_TASK_RULE_DEFS) {
-    await prisma.staffTaskRule.upsert({
-      where: { eventType: def.eventType },
-      update: {},
-      create: {
-        eventType: def.eventType,
-        name: def.name,
-        enabled: true,
-        delayMinutes: def.delayMinutes,
-        titleTemplate: def.titleTemplate,
-        assignTo: def.assignTo,
-        action: def.action,
-        taskType: def.taskType ?? null,
-        subjectType: def.subjectType,
-        closeTaskTypes: def.closeTaskTypes ?? Prisma.JsonNull,
-        closeMatchKey: def.closeMatchKey ?? null,
-        actionKey: def.actionKey ?? null,
-        priority: def.priority,
-        description: def.description ?? null,
-      },
-    });
+    const createData = {
+      eventType: def.eventType,
+      name: def.name,
+      enabled: true,
+      delayMinutes: def.delayMinutes,
+      titleTemplate: def.titleTemplate,
+      assignTo: def.assignTo,
+      action: def.action,
+      taskType: def.taskType ?? null,
+      subjectType: def.subjectType,
+      closeTaskTypes: def.closeTaskTypes ?? Prisma.JsonNull,
+      closeMatchKey: def.closeMatchKey ?? null,
+      actionKey: def.actionKey ?? null,
+      priority: def.priority,
+      description: def.description ?? null,
+    };
+    // CLOSE 规则 taskType 为 NULL：Prisma 复合唯一输入不接受 null/DbNull，
+    // NULL 行走 findFirst 探测，唯一性由 partial 索引（task_type IS NULL）兜底
+    const existing =
+      def.taskType == null
+        ? await prisma.staffTaskRule.findFirst({
+            where: { eventType: def.eventType, taskType: null },
+          })
+        : await prisma.staffTaskRule.findUnique({
+            where: {
+              eventType_taskType: { eventType: def.eventType, taskType: def.taskType },
+            },
+          });
+    if (!existing) {
+      await prisma.staffTaskRule.create({ data: createData });
+    }
   }
   console.log(`✅ Seeded staff task rules (${STAFF_TASK_RULE_DEFS.length})`);
 

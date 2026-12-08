@@ -160,6 +160,12 @@ export const CopilotTaskTypeEnum = z.enum([
   'STOCK_WARNING',
   'STOCK_MIXED_CHECK',
   'STAFF_FOLLOW_UP',
+  'NEW_CUSTOMER_VISIT',
+  'REPURCHASE_REMIND',
+  'PERFORMANCE_VISIT',
+  'PERFORMANCE_DEADLINE',
+  'SKIN_TEST_VISIT',
+  'SHIPMENT_FOLLOWUP',
 ]);
 export type CopilotTaskType = z.infer<typeof CopilotTaskTypeEnum>;
 
@@ -201,7 +207,7 @@ export type CopilotTaskOutcome = z.infer<typeof CopilotTaskOutcomeEnum>;
 export const CopilotTaskSurfaceEnum = z.enum(['WECOM_SIDEBAR', 'STAFFAPP']);
 export type CopilotTaskSurface = z.infer<typeof CopilotTaskSurfaceEnum>;
 
-export const StaffTaskAssignToEnum = z.enum(['STORE', 'EXPERT', 'DEALER', 'HQ']);
+export const StaffTaskAssignToEnum = z.enum(['STORE', 'EXPERT', 'DEALER', 'HQ', 'GUIDE']);
 export type StaffTaskAssignTo = z.infer<typeof StaffTaskAssignToEnum>;
 
 export const StaffTaskRuleActionEnum = z.enum(['CREATE', 'CLOSE']);

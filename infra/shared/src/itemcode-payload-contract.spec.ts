@@ -1,25 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { OUTBOX_EVENT_TYPES } from './itemcode/open-mall-contract.js';
+import {
+  OUTBOX_EVENT_TYPES,
+  CUSTOMER_EVENT_PAYLOAD_CONTRACT,
+} from './itemcode/open-mall-contract.js';
 import {
   ItemcodeEventPayloadSchema,
   normalizeItemcodePayload,
+  stripCustomerPhone,
   STAFF_TASK_RULE_DEFS,
+  STAFF_TASK_RULE_EVENT_TYPES,
 } from './staff-tasks.js';
 import { ITEMCODE_EVENT_PAYLOAD_EXAMPLES } from './itemcode-payload-examples.js';
 
 /**
- * M3-P0 货事件载荷契约守护：
+ * 入站事件载荷契约守护（M3-P0 货事件 + M3-R 顾客类）：
  * - 夹具 = mono 真实载荷形状（两端各自 mock 测不出契约漂移的教训固化）；
- * - 8 份样本必须全部过 ItemcodeEventPayloadSchema（收件箱守门 schema）；
+ * - 13 份样本必须全部过 ItemcodeEventPayloadSchema（收件箱守门 schema）；
  * - mono emit 键集合 ⊆ schema 声明键（键名漂移在这里拦下）；
  * - id 键数值形态（mono 历史形状）解析后经 normalizeItemcodePayload 归一化成 string；
- * - CLOSE 规则关单键与 subjectRefOf 收敛口径一致（transferId 族）。
+ * - CLOSE 规则关单键与 subjectRefOf 收敛口径一致（transferId 族）；
+ * - M3-R 顾客类：契约键表一字不差、isFirst boolean、任务侧剥明文手机号、
+ *   staff.deactivated 不进规则登记表（收件箱直处理）。
  */
 
 const DECLARED_KEYS = Object.keys(ItemcodeEventPayloadSchema.shape);
 
-describe('M3-P0 真实载荷夹具（8/8）', () => {
-  it('覆盖全部 8 个入站事件类型', () => {
+describe('M3-P0 真实载荷夹具（13/13）', () => {
+  it('覆盖全部 13 个入站事件类型', () => {
     expect(Object.keys(ITEMCODE_EVENT_PAYLOAD_EXAMPLES).sort()).toEqual(
       Object.values(OUTBOX_EVENT_TYPES).sort(),
     );
@@ -158,5 +165,69 @@ describe('CLOSE 规则关单键与 subjectRef 口径一致', () => {
     for (const key of ['dealerExternalId', 'dealerPath', 'beauticianExternalId', 'storeId']) {
       expect(DECLARED_KEYS).toContain(key);
     }
+  });
+});
+
+describe('M3-R 顾客类事件契约（键表 SSOT + 手机号红线）', () => {
+  const CUSTOMER_TYPES = [
+    OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
+    OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST,
+    OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED,
+    OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING,
+    OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+  ];
+
+  it('契约键表与夹具逐键对齐（两仓 SSOT 一字不差的商城侧守护）', () => {
+    for (const type of CUSTOMER_TYPES) {
+      const declared = CUSTOMER_EVENT_PAYLOAD_CONTRACT[type] ?? [];
+      const example = ITEMCODE_EVENT_PAYLOAD_EXAMPLES[type];
+      expect(declared.length, type).toBeGreaterThan(0);
+      // 夹具键集 ⊆ 契约声明键（optional 键不发合法；声明键必能在 schema 消费）
+      const unknown = Object.keys(example).filter((k) => !declared.includes(k));
+      expect(unknown, type).toEqual([]);
+      // 声明键全部已进 ItemcodeEventPayloadSchema
+      for (const key of declared) {
+        expect(DECLARED_KEYS, `${type}.${key}`).toContain(key);
+      }
+    }
+  });
+
+  it('customer 族夹具 isFirst 恒为 boolean；主/首事件形状一致仅 isFirst 相异', () => {
+    const main = ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED];
+    const first = ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST];
+    expect(typeof main.isFirst).toBe('boolean');
+    expect(first.isFirst).toBe(true);
+    expect(main.isFirst).toBe(false);
+  });
+
+  it('stripCustomerPhone 剥明文手机号键，其余字段原样保留（任务 payload 红线）', () => {
+    const payload = ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED];
+    const stripped = stripCustomerPhone(payload as never) as Record<string, unknown>;
+    expect(stripped.phone).toBeUndefined();
+    expect(stripped.customerName ?? stripped.productName).toBeDefined();
+    expect(stripped.productId).toBe(payload.productId);
+    const perf = stripCustomerPhone(
+      ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED] as never,
+    ) as Record<string, unknown>;
+    expect(perf.guidePhone).toBeUndefined();
+    expect(perf.guideExtId).toBeDefined();
+  });
+
+  it('staff.deactivated 不进规则登记表白名单（收件箱直处理）', () => {
+    const defEventTypes: readonly string[] = STAFF_TASK_RULE_DEFS.map((d) => d.eventType);
+    expect(defEventTypes.includes(OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED)).toBe(false);
+    const ruleEventTypes: readonly string[] = STAFF_TASK_RULE_EVENT_TYPES;
+    expect(ruleEventTypes.includes(OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED)).toBe(false);
+  });
+
+  it('顾客规则 4 条已登记：同事件多规则共存（points_claimed × 2）', () => {
+    const defs = STAFF_TASK_RULE_DEFS.filter((d) => CUSTOMER_TYPES.includes(d.eventType as never));
+    expect(defs.map((d) => `${d.eventType}/${d.taskType}`)).toEqual([
+      `${OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST}/NEW_CUSTOMER_VISIT`,
+      `${OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED}/AFTERSALE_VISIT`,
+      `${OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED}/REPURCHASE_REMIND`,
+      `${OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED}/PERFORMANCE_VISIT`,
+      `${OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING}/PERFORMANCE_DEADLINE`,
+    ]);
   });
 });

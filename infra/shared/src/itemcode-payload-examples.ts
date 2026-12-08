@@ -1,9 +1,11 @@
 import { OUTBOX_EVENT_TYPES } from './itemcode/open-mall-contract.js';
 
 /**
- * 8 个货事件的 mono 真实载荷样本（M3-P0 契约修复）：
- * 按 luolifen-mono emit 代码逐字段构造（transfer.ts×5 / return.ts / warning.ts / near_confirm.ts），
- * 形状与 mono server/src/modules/mall/open_mall_contract.ts OUTBOX_PAYLOAD_CONTRACT 同步维护。
+ * 入站事件 mono 真实载荷样本（M3-P0 契约修复 + M3-R 顾客类）：
+ * 按 luolifen-mono emit 代码逐字段构造（transfer.ts×5 / return.ts / warning.ts /
+ * near_confirm.ts / account.claimBuyPointsInTx / performance.recordForGuideLocked /
+ * schedule/performance_window / base_sys_user 停用），形状与 mono
+ * server/src/modules/mall/open_mall_contract.ts OUTBOX_PAYLOAD_CONTRACT 同步维护。
  *
  * P0 教训固化：商城 spec 曾用 `{transferNo:'TR001'}` 假载荷、mono 只测自己埋点，
  * 两端各自 mock 导致 id 数值撞 z.string() 声明键、8/8 全死信——夹具必须用真实形状。
@@ -106,5 +108,48 @@ export const ITEMCODE_EVENT_PAYLOAD_EXAMPLES: Record<string, Record<string, unkn
     productName: '罗丽芬焕颜精华液 30ml',
     detail: '产品罗丽芬焕颜精华液 30ml当前库存2，低于门店预警值5',
     level: 3,
+  },
+  // ─── M3-R 顾客类事件（按 mono 埋点代码逐字段构造；契约键表 CUSTOMER_EVENT_PAYLOAD_CONTRACT）───
+  [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED]: {
+    brandId: 1,
+    phone: '13800000000',
+    isFirst: false,
+    productId: 501,
+    productName: '罗丽芬焕颜精华液 30ml',
+    dealerExternalId: 88,
+    dealerPath: [88],
+  },
+  [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST]: {
+    brandId: 1,
+    phone: '13800000000',
+    isFirst: true,
+    productId: 501,
+    productName: '罗丽芬焕颜精华液 30ml',
+    dealerExternalId: 88,
+    dealerPath: [88],
+  },
+  [OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED]: {
+    brandId: 1,
+    guidePhone: '13900000001',
+    guideExtId: 21,
+    productId: 501,
+    productName: '罗丽芬焕颜精华液 30ml',
+    dealerExternalId: 88,
+    dealerPath: [88],
+  },
+  [OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING]: {
+    brandId: 1,
+    guidePhone: '13900000001',
+    guideExtId: 21,
+    productId: 501,
+    productName: '罗丽芬焕颜精华液 30ml',
+    dealerExternalId: 88,
+    dealerPath: [88],
+    expiryDate: '2026-12-10',
+  },
+  [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: {
+    brandId: 1,
+    staffExtId: 301,
+    phone: '13700000001',
   },
 };

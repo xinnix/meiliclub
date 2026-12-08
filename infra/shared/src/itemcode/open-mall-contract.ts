@@ -554,7 +554,7 @@ export const STAFF_TICKET_SCOPE = 'staff:ticket';
 export const STAFF_TICKET_KEY_SUFFIX = 'staff-ticket:v1';
 export const STAFF_TICKET_TTL_SECONDS = 120;
 
-/** 一物一码 → 商城事件类型(M1 货的事件;顾客类 M3 再补) */
+/** 一物一码 → 商城事件类型(M1 货事件 8 条 + M3-R 顾客类事件 5 条;与 mono open_mall_contract 拷贝同步) */
 export const OUTBOX_EVENT_TYPES = {
   TRANSFER_DISPATCHED: 'transfer.dispatched',
   TRANSFER_CONFIRMED: 'transfer.confirmed',
@@ -564,8 +564,73 @@ export const OUTBOX_EVENT_TYPES = {
   TRANSFER_EXCEPTION_RESOLVED: 'transfer.exception_resolved',
   RETURN_REGISTERED: 'return.registered',
   STOCK_WARNING_CREATED: 'stock.warning_created',
+  // ─── M3-R 顾客类事件(2026-12-08;mono 侧 OUTBOX_PAYLOAD_CONTRACT 契约键表 SSOT)───
+  CUSTOMER_POINTS_CLAIMED: 'customer.points_claimed',
+  CUSTOMER_POINTS_CLAIMED_FIRST: 'customer.points_claimed_first',
+  PERFORMANCE_REGISTERED: 'performance.registered',
+  PERFORMANCE_WINDOW_EXPIRING: 'performance.window_expiring',
+  STAFF_DEACTIVATED: 'staff.deactivated',
 } as const;
 export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
+
+/**
+ * M3-R 顾客类事件载荷契约键表（两仓 SSOT，一字不差——mono open_mall_contract
+ * OUTBOX_PAYLOAD_CONTRACT 同表维护；商城收件箱校验与 mono emit 守卫都引用它）。
+ *
+ * | 事件键 | payload 声明键 |
+ * |---|---|
+ * | customer.points_claimed | brandId, phone, isFirst(boolean), productId, productName, dealerExternalId(number), dealerPath(number[]) |
+ * | customer.points_claimed_first | 同上（仅首次额外发一条，同事务） |
+ * | performance.registered | brandId, guidePhone, guideExtId?(number), productId, productName, amountFen?(number), periodLabel?, dealerExternalId(number), dealerPath(number[]) |
+ * | performance.window_expiring | 同 registered + expiryDate(yyyy-MM-dd) |
+ * | staff.deactivated | brandId, staffExtId(number), phone |
+ *
+ * 手机号红线：payload/DB 可存；任务 payload（copilot_tasks）与 LLM 上下文剥明文 phone。
+ */
+export const CUSTOMER_EVENT_PAYLOAD_CONTRACT: Record<string, readonly string[]> = {
+  [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED]: [
+    'brandId',
+    'phone',
+    'isFirst',
+    'productId',
+    'productName',
+    'dealerExternalId',
+    'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST]: [
+    'brandId',
+    'phone',
+    'isFirst',
+    'productId',
+    'productName',
+    'dealerExternalId',
+    'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED]: [
+    'brandId',
+    'guidePhone',
+    'guideExtId',
+    'productId',
+    'productName',
+    'amountFen',
+    'periodLabel',
+    'dealerExternalId',
+    'dealerPath',
+  ],
+  [OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING]: [
+    'brandId',
+    'guidePhone',
+    'guideExtId',
+    'productId',
+    'productName',
+    'amountFen',
+    'periodLabel',
+    'dealerExternalId',
+    'dealerPath',
+    'expiryDate',
+  ],
+  [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: ['brandId', 'staffExtId', 'phone'],
+};
 
 /** 员工票载荷(拆分方案 §3.2;商城侧验签后换会话) */
 export const StaffTicketPayloadSchema = z.object({
