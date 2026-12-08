@@ -1,13 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NotImplementedException, NotFoundException } from '@nestjs/common';
-import { StaffContentListQuerySchema, StaffContentPublishInputSchema } from '@meiliclub/shared';
+import {
+  NotFoundException,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import {
+  StaffContentListQuerySchema,
+  StaffContentPublishInputSchema,
+  StaffContentRemixInputSchema,
+  collectStaffRemixTexts,
+  parseStaffRemixContent,
+} from '@meiliclub/shared';
 import { StaffContentService, buildStaffContentScopeWhere } from './staff-content.service';
+import type { ComplianceCheckResult } from '../../conversation/services/kf-compliance.service';
 import type { StaffIdentity } from '../staff.tokens';
 
 /**
  * M5-M1 员工端营销内容面单测：范围可见性矩阵（HQ/DEALER 辖区命中与越界/
  * STORE 本人或本店/无范围标记不可见）、发布回填幂等（同平台一次、异平台两条）、
  * 统计三指标聚合、receipt upsert。Prisma 按 staff 模块既有 spec 范式 mock。
+ * M5-M2 一键成稿：缓存幂等与 refresh、违禁词命中重写一次/二次命中 422、
+ * 场景关闭 503、结构解析失败重试（LLM 无本地 key，chatJson mock，实测挂账同 #11）。
  */
 
 const HQ: StaffIdentity = {
@@ -105,6 +118,25 @@ describe('StaffContentService 员工端营销内容面（M5-M1）', () => {
     };
   }
 
+  /** 默认 LLM 返回的合法小红书成稿（各用例可覆盖 mock 返回值） */
+  const XHS_OK = {
+    titles: ['主推标题', '备选1', '备选2'],
+    body: '秋日护理套餐正文',
+    tags: ['#秋促', '#美业'],
+    images: ['产品主图特写'],
+    hint: '自然光棚拍',
+  };
+  const RESOLVED_OK = {
+    sceneKey: 'staff_content_remix',
+    enabled: true,
+    apiUrl: 'http://llm.test',
+    apiKey: 'key-test',
+    model: 'test-model',
+    llmConfigId: 'lc1',
+    temperature: null,
+    thinkingParam: { type: 'disabled' as const },
+  };
+
   /** receipt 模拟 DB 行状态（upsert/update 同步推进，读回最新） */
   function setup(prismaTaskOverrides: Record<string, unknown> = {}) {
     const receiptState: Record<string, unknown> = {
@@ -137,7 +169,24 @@ describe('StaffContentService 员工端营销内容面（M5-M1）', () => {
         create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => data),
       },
     };
-    return { service: new StaffContentService(prisma as any), prisma, receiptState };
+    const agentResolver = { resolve: vi.fn(async () => ({ ...RESOLVED_OK })) };
+    const llmClient = {
+      chatJson: vi.fn(async (_params: { messages: Array<{ role: string; content: string }> }) =>
+        JSON.stringify(XHS_OK),
+      ),
+    };
+    const audit = { recordRun: vi.fn(async () => 'run-1') };
+    const compliance = {
+      checkWords: vi.fn((): ComplianceCheckResult => ({ ok: true })),
+    };
+    const service = new StaffContentService(
+      prisma as any,
+      agentResolver as any,
+      llmClient as any,
+      audit as any,
+      compliance as any,
+    );
+    return { service, prisma, receiptState, agentResolver, llmClient, audit, compliance };
   }
 
   describe('列表筛选与统计', () => {
@@ -329,9 +378,179 @@ describe('StaffContentService 员工端营销内容面（M5-M1）', () => {
     });
   });
 
-  it('remix 端点 501 占位（M5-M2）', () => {
-    const { service } = setup();
-    expect(() => service.remix()).toThrow(NotImplementedException);
+  describe('一键成稿 remix（M5-M2）', () => {
+    const CACHED_ENTRY = {
+      content: { ...XHS_OK },
+      fixed: '已自动改掉 1 处不合规表述',
+      generatedAt: '2026-12-08T00:00:00.000Z',
+    };
+    const call = (
+      svc: {
+        remix: (
+          s: StaffIdentity,
+          id: string,
+          i: { platform: string; refresh?: boolean },
+        ) => Promise<unknown>;
+      },
+      platform: 'fx' | 'xhs' | 'dy' = 'xhs',
+      refresh?: boolean,
+    ) =>
+      svc.remix(
+        STORE,
+        'ct1',
+        StaffContentRemixInputSchema.parse(
+          refresh === undefined ? { platform } : { platform, refresh },
+        ),
+      ) as ReturnType<StaffContentService['remix']>;
+
+    it('缓存幂等：remix 已有该平台且非 refresh → 直接返回缓存，不重调模型不重写库', async () => {
+      const { service, receiptState, llmClient, prisma } = setup();
+      receiptState.remix = { xhs: { ...CACHED_ENTRY } };
+      const res = await call(service);
+      expect(res).toMatchObject({
+        platform: 'xhs',
+        cached: true,
+        fixed: '已自动改掉 1 处不合规表述',
+        content: { xhs: XHS_OK }, // 契约：content 按平台键，只含所请求平台键
+      });
+      expect(llmClient.chatJson).not.toHaveBeenCalled();
+      expect(prisma.staffContentReceipt.update).not.toHaveBeenCalled();
+    });
+
+    it('refresh=true 忽略缓存重写：重调模型并覆盖缓存；ALLOCATED→REMIXED', async () => {
+      const { service, receiptState, llmClient } = setup();
+      receiptState.remix = { xhs: { ...CACHED_ENTRY } };
+      const res = await call(service, 'xhs', true);
+      expect(res.cached).toBe(false);
+      expect(llmClient.chatJson).toHaveBeenCalledTimes(1);
+      expect(receiptState.status).toBe('REMIXED');
+      const entry = (receiptState.remix as Record<string, any>).xhs;
+      expect(entry.content).toEqual(XHS_OK);
+      expect(entry.fixed).toBeNull();
+      expect(entry.generatedAt).toBeTruthy();
+    });
+
+    it('首次成稿：生成→违禁词未命中→落缓存 fixed=null（审计 SUCCESS）', async () => {
+      const { service, receiptState, llmClient, compliance, audit } = setup();
+      const res = await call(service);
+      expect(llmClient.chatJson).toHaveBeenCalledTimes(1);
+      expect(compliance.checkWords).toHaveBeenCalledTimes(1);
+      expect(res).toMatchObject({
+        platform: 'xhs',
+        cached: false,
+        fixed: null,
+        content: { xhs: XHS_OK },
+      });
+      expect(receiptState.status).toBe('REMIXED');
+      expect(audit.recordRun).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'SUCCESS', sceneKey: 'staff_content_remix' }),
+      );
+    });
+
+    it('违禁词命中：自动重写一次（提示词注入命中词），改写通过 → fixed 提示 + 落缓存', async () => {
+      const { service, receiptState, llmClient, compliance } = setup();
+      compliance.checkWords
+        .mockReturnValueOnce({ ok: false, words: ['最好'] } as ComplianceCheckResult)
+        .mockReturnValueOnce({ ok: true } as ComplianceCheckResult);
+      const res = await call(service);
+      expect(llmClient.chatJson).toHaveBeenCalledTimes(2);
+      // 改写轮 system prompt 注入命中词
+      const secondCall = llmClient.chatJson.mock.calls[1][0] as {
+        messages: Array<{ content: string }>;
+      };
+      expect(secondCall.messages[0].content).toContain('最好');
+      expect(res.fixed).toBe('已自动改掉 1 处不合规表述');
+      expect(res.cached).toBe(false);
+      expect((receiptState.remix as Record<string, any>).xhs.fixed).toBe(
+        '已自动改掉 1 处不合规表述',
+      );
+    });
+
+    it('违禁词二次命中：422 人工修改提示，不落缓存状态不推进', async () => {
+      const { service, receiptState, llmClient, compliance, audit } = setup();
+      compliance.checkWords.mockReturnValue({
+        ok: false,
+        words: ['最好'],
+      } as ComplianceCheckResult);
+      await expect(call(service)).rejects.toThrow(UnprocessableEntityException);
+      expect(llmClient.chatJson).toHaveBeenCalledTimes(2);
+      expect(receiptState.remix).toBeNull(); // 不落缓存
+      expect(receiptState.status).toBe('ALLOCATED'); // 状态不推进
+      expect(audit.recordRun).toHaveBeenCalledWith(expect.objectContaining({ status: 'ERROR' }));
+    });
+
+    it('场景关闭 → 503 不调模型不落缓存（审计 DEGRADED）', async () => {
+      const { service, receiptState, llmClient, agentResolver, audit } = setup();
+      (agentResolver.resolve as any).mockResolvedValue({ ...RESOLVED_OK, enabled: false });
+      await expect(call(service)).rejects.toThrow(ServiceUnavailableException);
+      expect(llmClient.chatJson).not.toHaveBeenCalled();
+      expect(receiptState.remix).toBeNull();
+      expect(receiptState.status).toBe('ALLOCATED');
+      expect(audit.recordRun).toHaveBeenCalledWith(expect.objectContaining({ status: 'DEGRADED' }));
+    });
+
+    it('LLM 连接缺失（enabled 但无 apiUrl）→ 503', async () => {
+      const { service, llmClient, agentResolver } = setup();
+      (agentResolver.resolve as any).mockResolvedValue({ ...RESOLVED_OK, apiUrl: undefined });
+      await expect(call(service)).rejects.toThrow(ServiceUnavailableException);
+      expect(llmClient.chatJson).not.toHaveBeenCalled();
+    });
+
+    it('结构解析失败：重试一次后仍畸形 → 503 不落缓存', async () => {
+      const { service, receiptState, llmClient } = setup();
+      llmClient.chatJson.mockResolvedValue('不是 JSON');
+      await expect(call(service)).rejects.toThrow(ServiceUnavailableException);
+      expect(llmClient.chatJson).toHaveBeenCalledTimes(2);
+      expect(receiptState.remix).toBeNull();
+    });
+
+    it('结构解析失败重试一次成功 → 正常落缓存（两次调用）', async () => {
+      const { service, receiptState, llmClient } = setup();
+      llmClient.chatJson
+        .mockResolvedValueOnce('garbage{{{')
+        .mockResolvedValueOnce(JSON.stringify(XHS_OK));
+      const res = await call(service);
+      expect(llmClient.chatJson).toHaveBeenCalledTimes(2);
+      expect(res.content).toEqual({ xhs: XHS_OK });
+      expect(receiptState.status).toBe('REMIXED');
+    });
+
+    it('LLM 调用抛错 → 503 不落缓存', async () => {
+      const { service, receiptState, llmClient } = setup();
+      llmClient.chatJson.mockRejectedValue(new Error('llm down'));
+      await expect(call(service)).rejects.toThrow(ServiceUnavailableException);
+      expect(llmClient.chatJson).toHaveBeenCalledTimes(1);
+      expect(receiptState.remix).toBeNull();
+    });
+
+    it('PUBLISHED 保持：已发布回执成稿后状态仍 PUBLISHED', async () => {
+      const { service, receiptState } = setup();
+      receiptState.status = 'PUBLISHED';
+      await call(service);
+      expect(receiptState.status).toBe('PUBLISHED');
+    });
+
+    it('范围外内容 404：不建回执不调模型', async () => {
+      const { service, prisma, llmClient } = setup();
+      prisma.contentTask.findFirst.mockResolvedValueOnce(null);
+      await expect(call(service)).rejects.toThrow(NotFoundException);
+      expect(prisma.staffContentReceipt.upsert).not.toHaveBeenCalled();
+      expect(llmClient.chatJson).not.toHaveBeenCalled();
+    });
+
+    it('LLM 入参：system 带平台 JSON schema，userContent 携带任务 title 与素材 caption', async () => {
+      const { service, llmClient } = setup();
+      await call(service);
+      const first = llmClient.chatJson.mock.calls[0][0] as unknown as {
+        messages: Array<{ content: string }>;
+        maxTokens: number;
+        timeoutMs: number;
+      };
+      expect(first.maxTokens).toBe(2000);
+      expect(first.messages[0].content).toContain('"titles"'); // 小红书 JSON schema
+      expect(first.messages[1].content).toContain('秋促朋友圈文案'); // task.title
+      expect(first.messages[1].content).toContain('主图'); // asset caption
+    });
   });
 });
 
@@ -356,5 +575,82 @@ describe('契约 schema（zod strict，M5-M1）', () => {
     });
     expect(() => StaffContentPublishInputSchema.parse({ platform: 'GENERIC' })).toThrow();
     expect(() => StaffContentPublishInputSchema.parse({ platform: 'DOUYIN', extra: 1 })).toThrow();
+  });
+
+  it('一键成稿入参：platform 只收 fx|xhs|dy；refresh 可选布尔；未知字段拒绝', () => {
+    expect(StaffContentRemixInputSchema.parse({ platform: 'fx' })).toEqual({ platform: 'fx' });
+    expect(StaffContentRemixInputSchema.parse({ platform: 'xhs', refresh: true })).toEqual({
+      platform: 'xhs',
+      refresh: true,
+    });
+    expect(() => StaffContentRemixInputSchema.parse({ platform: 'WECOM_MOMENT' })).toThrow();
+    expect(() => StaffContentRemixInputSchema.parse({ platform: 'xhs', extra: 1 })).toThrow();
+    expect(() => StaffContentRemixInputSchema.parse({ platform: 'xhs', refresh: 'yes' })).toThrow();
+  });
+});
+
+describe('parseStaffRemixContent 三平台结构收敛（M5-M2）', () => {
+  it('fx：text 必填（空/缺失/null → null）；images 去空截断；hint 缺省空串', () => {
+    expect(
+      parseStaffRemixContent('fx', { text: '文案', images: ['图1', '', '图2', 3], hint: null }),
+    ).toEqual({
+      text: '文案',
+      images: ['图1', '图2', '3'],
+      hint: '',
+    });
+    expect(parseStaffRemixContent('fx', { text: '  ' })).toBeNull();
+    expect(parseStaffRemixContent('fx', {})).toBeNull();
+    expect(parseStaffRemixContent('fx', null)).toBeNull();
+    expect(parseStaffRemixContent('fx', '纯文本也拒绝')).toBeNull();
+  });
+
+  it('xhs：titles+body 必填；titles 截断 3；tags 保留 # 前缀', () => {
+    expect(
+      parseStaffRemixContent('xhs', {
+        titles: ['a', 'b', 'c', 'd'],
+        body: '正文',
+        tags: ['#x'],
+        images: [],
+        hint: 'h',
+      }),
+    ).toEqual({ titles: ['a', 'b', 'c'], body: '正文', tags: ['#x'], images: [], hint: 'h' });
+    expect(parseStaffRemixContent('xhs', { titles: [], body: '正文' })).toBeNull();
+    expect(parseStaffRemixContent('xhs', { titles: ['a'] })).toBeNull(); // body 缺失
+  });
+
+  it('dy：hook+shots 必填；shots 行宽容化为 [时间段,画面,台词]（短行补空、全空行与非数组行丢弃）', () => {
+    expect(
+      parseStaffRemixContent('dy', {
+        hook: '钩子',
+        shots: [['0-3s', '产品', '台词'], ['3-10s'], '不是数组的行', []],
+        tags: ['#x'],
+      }),
+    ).toEqual({
+      hook: '钩子',
+      shots: [
+        ['0-3s', '产品', '台词'],
+        ['3-10s', '', ''],
+      ],
+      tags: ['#x'],
+      tip: '',
+    });
+    expect(parseStaffRemixContent('dy', { hook: '钩子', shots: [] })).toBeNull();
+    expect(parseStaffRemixContent('dy', { shots: [['0-3s']] })).toBeNull(); // hook 缺失
+  });
+
+  it('collectStaffRemixTexts：拼接该平台全部文本字段（违禁词校验输入）', () => {
+    expect(collectStaffRemixTexts('fx', { text: '文案', images: ['图'], hint: '提示' })).toEqual([
+      '文案',
+      '图',
+      '提示',
+    ]);
+    expect(
+      collectStaffRemixTexts('dy', {
+        hook: '钩子',
+        shots: [['0-3s', '画面', '台词']],
+        tags: ['#x'],
+        tip: '提示',
+      }),
+    ).toEqual(['钩子', '0-3s', '画面', '台词', '#x', '提示']);
   });
 });
