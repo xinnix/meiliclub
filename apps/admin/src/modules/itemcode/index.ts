@@ -6,3 +6,4 @@ export { ItemcodeProductListPage } from './pages/ItemcodeProductListPage';
 export { ItemcodeCategoryListPage } from './pages/ItemcodeCategoryListPage';
 export { ItemcodeClaimListPage } from './pages/ItemcodeClaimListPage';
 export { ItemcodeInboxListPage } from './pages/ItemcodeInboxListPage';
+export { ItemcodeEventListPage } from './pages/ItemcodeEventListPage';
