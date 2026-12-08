@@ -865,3 +865,159 @@ describe('ContentTaskService.attachGeneratedAssets / dispatch', () => {
     expect(msg.text.content).toContain('/sidebar/#/materials/t1');
   });
 });
+
+describe('ContentTaskService.dispatchToStaff / getStaffDispatch（M5-M1 员工端派发）', () => {
+  function createDispatchService(taskOverrides: Record<string, unknown> = {}) {
+    const ctx = createService({ task: { status: 'READY', ...taskOverrides } });
+    // 派发目标字典 mock（dealer/store/staffAccount + 回执）；宽类型挂新键（createService 精确推断不含）
+    const prisma = ctx.prisma as unknown as {
+      dealer: { findUnique: ReturnType<typeof vi.fn> };
+      store: { findFirst: ReturnType<typeof vi.fn> };
+      staffAccount: { findUnique: ReturnType<typeof vi.fn>; count: ReturnType<typeof vi.fn> };
+      staffContentReceipt: { findMany: ReturnType<typeof vi.fn> };
+    };
+    prisma.dealer = {
+      findUnique: vi.fn(async ({ where }: { where: { externalId: number } }) =>
+        where.externalId === 88
+          ? { externalId: 88, parentExternalId: 1, isActive: true }
+          : where.externalId === 1
+            ? { externalId: 1, parentExternalId: null, isActive: true }
+            : null,
+      ),
+    };
+    prisma.store = {
+      findFirst: vi.fn(async ({ where }: { where: { externalId?: number } }) =>
+        where.externalId === 501 ? { externalId: 501 } : null,
+      ),
+    };
+    prisma.staffAccount = {
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+        where.id === 'acc-s1' ? { id: 'acc-s1', isActive: true } : null,
+      ),
+      count: vi.fn(async () => 6),
+    };
+    prisma.staffContentReceipt = {
+      findMany: vi.fn(async () => [
+        {
+          id: 'r1',
+          staffAccountId: 'acc-s1',
+          status: 'PUBLISHED',
+          publishedPlatforms: ['WECOM_MOMENT'],
+          publishedAt: new Date('2026-12-08T12:00:00Z'),
+          createdAt: new Date('2026-12-08T11:00:00Z'),
+          staffAccount: { name: '店长小美', scope: 'STORE', dealerName: '门店501' },
+        },
+      ]),
+    };
+    return ctx;
+  }
+
+  it('仅 READY 可派发；非 READY 拒绝且不写范围', async () => {
+    const ctx = createDispatchService({ status: 'DISTRIBUTING' });
+    // findFirst 感知 where：READY 预检（isReady）按 where 过滤，非 READY 行查不到
+    const task = { id: 't1', title: '新品上新', status: 'DISTRIBUTING' };
+    ctx.prisma.contentTask.findFirst.mockImplementation(
+      async ({ where }: { where?: { status?: string } }) =>
+        where?.status === 'READY' ? null : task,
+    );
+    await expect(
+      ctx.service.dispatchToStaff('t1', { dealerExternalId: 88 }, 'admin1'),
+    ).rejects.toMatchObject({ errorCode: 'CONTENT_TASK_LOCKED' });
+    expect(ctx.prisma.contentTask.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('经销商派发：写 staffDealerExternalId + 上级链 staffDealerPath（本级不入链）', async () => {
+    const ctx = createDispatchService();
+    await ctx.service.dispatchToStaff('t1', { dealerExternalId: 88 }, 'admin1');
+    const claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.where).toEqual({ id: 't1', status: 'READY', deletedAt: null });
+    expect(claim.data.staffDealerExternalId).toBe(88);
+    expect(claim.data.staffDealerPath).toEqual([1]); // 88 的上级链 = [1]，不含本级
+    expect(claim.data.staffDispatchedAt).toBeInstanceOf(Date);
+  });
+
+  it('覆盖语义：本次未选的范围列被清空（staffStoreId/staffAccountId 置 null）', async () => {
+    const ctx = createDispatchService();
+    await ctx.service.dispatchToStaff('t1', { dealerExternalId: 88 }, 'admin1');
+    const claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.data.staffStoreId).toBeNull();
+    expect(claim.data.staffAccountId).toBeNull();
+  });
+
+  it('门店/员工派发：写 staffStoreId（Store.externalId）/ staffAccountId', async () => {
+    const ctx = createDispatchService();
+    await ctx.service.dispatchToStaff('t1', { storeExternalId: 501 }, 'admin1');
+    let claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.data.staffStoreId).toBe(501);
+    expect(claim.data.staffDealerExternalId).toBeNull();
+
+    await ctx.service.dispatchToStaff('t1', { staffAccountId: 'acc-s1' }, 'admin1');
+    claim = ctx.prisma.contentTask.updateMany.mock.calls[1][0];
+    expect(claim.data.staffAccountId).toBe('acc-s1');
+  });
+
+  it('组合范围：经销商 + 门店 + 员工三类可同时落库', async () => {
+    const ctx = createDispatchService();
+    await ctx.service.dispatchToStaff(
+      't1',
+      { dealerExternalId: 88, storeExternalId: 501, staffAccountId: 'acc-s1' },
+      'admin1',
+    );
+    const claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.data).toMatchObject({
+      staffDealerExternalId: 88,
+      staffStoreId: 501,
+      staffAccountId: 'acc-s1',
+    });
+  });
+
+  it('目标不存在/停用拒绝且不写范围（经销商/门店/员工三类）', async () => {
+    const ctx = createDispatchService();
+    await expect(
+      ctx.service.dispatchToStaff('t1', { dealerExternalId: 999 }, 'admin1'),
+    ).rejects.toMatchObject({ errorCode: 'CONTENT_DISPATCH_TARGET_NOT_FOUND' });
+    await expect(
+      ctx.service.dispatchToStaff('t1', { storeExternalId: 999 }, 'admin1'),
+    ).rejects.toMatchObject({ errorCode: 'CONTENT_DISPATCH_TARGET_NOT_FOUND' });
+    await expect(
+      ctx.service.dispatchToStaff('t1', { staffAccountId: 'acc-none' }, 'admin1'),
+    ).rejects.toMatchObject({ errorCode: 'CONTENT_DISPATCH_TARGET_NOT_FOUND' });
+    expect(ctx.prisma.contentTask.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('派发不改状态机（status 不出现在 updateMany data，企微链路零改动）', async () => {
+    const ctx = createDispatchService();
+    await ctx.service.dispatchToStaff('t1', { dealerExternalId: 88 }, 'admin1');
+    const claim = ctx.prisma.contentTask.updateMany.mock.calls[0][0];
+    expect(claim.data.status).toBeUndefined();
+  });
+
+  it('效果视图：未派发任务返回空壳', async () => {
+    const ctx = createDispatchService({ status: 'READY', staffDispatchedAt: null });
+    const view = await ctx.service.getStaffDispatch('t1');
+    expect(view).toMatchObject({ dispatched: false, receipts: [] });
+  });
+
+  it('效果视图：派发数=范围矩阵反向命中的在册员工 + 回执明细映射', async () => {
+    const ctx = createDispatchService({
+      staffDispatchedAt: new Date('2026-12-08T10:00:00Z'),
+      staffDealerExternalId: 88,
+      staffDealerPath: [1],
+    });
+    const view = await ctx.service.getStaffDispatch('t1');
+    expect(view.dispatched).toBe(true);
+    // 派发数 where：HQ 全量可见 + DEALER 本级/下级两分支（dealer 派发不写 store/staff 分支）
+    const where = (
+      (ctx.prisma as Record<string, any>).staffAccount.count as ReturnType<typeof vi.fn>
+    ).mock.calls[0][0].where as { OR: unknown[] };
+    expect(JSON.stringify(where)).toContain('"HQ"');
+    expect(JSON.stringify(where)).toContain('88');
+    expect(view.stats).toEqual({ dispatched: 6, remixed: 0, published: 1 });
+    expect(view.receipts[0]).toMatchObject({
+      staffName: '店长小美',
+      staffScope: 'STORE',
+      status: 'PUBLISHED',
+      publishedPlatforms: ['WECOM_MOMENT'],
+    });
+  });
+});
