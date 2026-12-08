@@ -10,17 +10,23 @@ import {
   Radio,
   Select,
   Space,
+  Table,
   Tag,
   Typography,
 } from 'antd';
-import { RobotOutlined, SendOutlined, SyncOutlined } from '@ant-design/icons';
+import { RobotOutlined, SendOutlined, SyncOutlined, TeamOutlined } from '@ant-design/icons';
 import { useInvalidate, useList } from '@refinedev/core';
+import {
+  STAFF_CONTENT_RECEIPT_STATUS_LABELS,
+  STAFF_CONTENT_PUBLISH_PLATFORM_LABELS,
+} from '@meiliclub/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 
 /**
- * 内容任务产物查看 + 转朋友圈草稿面板。
+ * 内容任务产物查看 + 转朋友圈草稿 + 派发到员工端面板。
  * 红线：此处只创建 MomentDraft 草稿（不发企微）；下发与成员确认在「朋友圈内容」页完成。
+ * 员工端派发（M5-M1）只写范围标记，不改状态机，与企微链路并存互不干扰。
  */
 export interface ContentTaskRecord {
   id: string;
@@ -41,7 +47,38 @@ export interface ContentTaskRecord {
   publishRef?: { momentDraftId?: string; momentId?: string } | null;
   failReason?: string | null;
   updatedAt?: string;
+  staffDispatchedAt?: string | null;
   [key: string]: unknown;
+}
+
+/** contentTask.dispatchTargets 返回结构（派发范围选择器数据） */
+interface DispatchTargets {
+  dealers: { externalId: number; name: string; level: string; parentExternalId: number | null }[];
+  stores: { externalId: number; name: string }[];
+  staff: { id: string; name: string; scope: string; dealerName: string | null }[];
+}
+
+/** contentTask.staffDispatch 返回结构（派发效果视图） */
+interface StaffDispatchView {
+  dispatched: boolean;
+  scope: {
+    dealerExternalId: number | null;
+    storeId: number | null;
+    staffAccountId: string | null;
+  } | null;
+  dispatchedAt: string | null;
+  stats: { dispatched: number; remixed: number; published: number };
+  receipts: {
+    id: string;
+    staffAccountId: string;
+    staffName: string | null;
+    staffScope: string | null;
+    dealerName: string | null;
+    status: string;
+    publishedPlatforms: string[];
+    publishedAt: string | null;
+    createdAt: string;
+  }[];
 }
 
 export function ContentTaskOutputDrawer({
@@ -62,6 +99,7 @@ export function ContentTaskOutputDrawer({
   const [syncing, setSyncing] = useState(false);
   const [distribution, setDistribution] = useState<DistributionReceipt | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
+  const [staffDispatchTick, setStaffDispatchTick] = useState(0);
 
   const imageOptions = useImageAssetOptions(open);
 
@@ -71,6 +109,7 @@ export function ContentTaskOutputDrawer({
       setImageIds(task.assetIds ?? []);
       setReceivers(undefined);
       setDistribution(null);
+      setStaffDispatchTick(0);
     }
   }, [open, task]);
 
@@ -114,6 +153,8 @@ export function ContentTaskOutputDrawer({
 
   const variants = task.output?.variants ?? [];
   const canDistribute = task.channel === 'WECOM_MOMENT' && task.status === 'READY';
+  const canDispatchStaff = task.status === 'READY';
+  const wasDispatchedToStaff = !!task.staffDispatchedAt;
 
   async function handleSend() {
     setSending(true);
@@ -290,6 +331,22 @@ export function ContentTaskOutputDrawer({
           </Card>
         )}
 
+        {/* 员工端派发（M5-M1）：写范围标记不改状态机；派发后员工在员工端营销页看到 */}
+        {canDispatchStaff && (
+          <DispatchToStaffCard
+            task={task}
+            onDispatched={() => {
+              invalidate({ resource: 'contentTask', invalidates: ['list'] });
+              setStaffDispatchTick((t) => t + 1);
+            }}
+          />
+        )}
+
+        {/* 派发效果视图（M5-M1）：按任务聚合回执（派发数/已成稿/已发布 + 每人明细） */}
+        {wasDispatchedToStaff && (
+          <StaffDispatchCard taskId={task.id} reloadTick={staffDispatchTick} />
+        )}
+
         {task.status === 'DISTRIBUTING' && (
           <Card size="small" title="分发状态">
             <Space direction="vertical" style={{ width: '100%' }}>
@@ -453,4 +510,257 @@ function useImageAssetOptions(enabled: boolean) {
     };
   }, [enabled]);
   return options;
+}
+
+/** 派发范围选择器数据（contentTask.dispatchTargets：经销商/门店/员工，只读缓存） */
+function useDispatchTargets(enabled: boolean) {
+  const [targets, setTargets] = useState<DispatchTargets | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    (getTrpcClient() as LooseValue).contentTask.dispatchTargets
+      .query()
+      .then((rows: DispatchTargets) => {
+        if (!cancelled) setTargets(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
+  return targets;
+}
+
+const STAFF_SCOPE_LABELS: Record<string, string> = {
+  HQ: '总部',
+  DEALER: '经销商',
+  STORE: '店长',
+  SELF: '美容师',
+};
+
+/**
+ * 派发到员工端卡片（M5-M1）：三类范围各选一值可组合（经销商含下级/门店/指定员工），
+ * 至少一项；仅 READY 可派发；重复派发覆盖上次范围。只写范围标记，不改状态机。
+ */
+function DispatchToStaffCard({
+  task,
+  onDispatched,
+}: {
+  task: ContentTaskRecord;
+  onDispatched: () => void;
+}) {
+  const { message } = AntApp.useApp();
+  const targets = useDispatchTargets(true);
+  const [dealerId, setDealerId] = useState<number | undefined>(undefined);
+  const [storeId, setStoreId] = useState<number | undefined>(undefined);
+  const [staffId, setStaffId] = useState<string | undefined>(undefined);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleDispatch() {
+    if (dealerId === undefined && storeId === undefined && staffId === undefined) {
+      message.warning('请至少选择一个派发范围（经销商/门店/指定员工）');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await (getTrpcClient() as LooseValue).contentTask.dispatchToStaff.mutate({
+        id: task.id,
+        scope: {
+          ...(dealerId !== undefined ? { dealerExternalId: dealerId } : {}),
+          ...(storeId !== undefined ? { storeExternalId: storeId } : {}),
+          ...(staffId !== undefined ? { staffAccountId: staffId } : {}),
+        },
+      });
+      message.success('已派发到员工端：对应范围的店长/美容师在营销页可见（含下级辖区）');
+      setDealerId(undefined);
+      setStoreId(undefined);
+      setStaffId(undefined);
+      onDispatched();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '派发失败');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Card size="small" title="派发到员工端">
+      <Form layout="vertical">
+        <Form.Item label="经销商（含下级辖区）" style={{ marginBottom: 12 }}>
+          <Select
+            value={dealerId}
+            onChange={(v) => setDealerId(v ?? undefined)}
+            options={(targets?.dealers ?? []).map((d) => ({ value: d.externalId, label: d.name }))}
+            placeholder="选择经销商"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            loading={!targets}
+            style={{ width: '100%' }}
+          />
+        </Form.Item>
+        <Form.Item label="门店" style={{ marginBottom: 12 }}>
+          <Select
+            value={storeId}
+            onChange={(v) => setStoreId(v ?? undefined)}
+            options={(targets?.stores ?? []).map((s) => ({ value: s.externalId, label: s.name }))}
+            placeholder="选择门店"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            loading={!targets}
+            style={{ width: '100%' }}
+          />
+        </Form.Item>
+        <Form.Item label="指定员工" style={{ marginBottom: 12 }}>
+          <Select
+            value={staffId}
+            onChange={(v) => setStaffId(v ?? undefined)}
+            options={(targets?.staff ?? []).map((s) => ({
+              value: s.id,
+              label: `${s.name}（${STAFF_SCOPE_LABELS[s.scope] ?? s.scope}${s.dealerName ? ` · ${s.dealerName}` : ''}）`,
+            }))}
+            placeholder="选择员工"
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            loading={!targets}
+            style={{ width: '100%' }}
+          />
+        </Form.Item>
+        <Button
+          type="primary"
+          icon={<TeamOutlined />}
+          loading={submitting}
+          onClick={handleDispatch}
+        >
+          派发到员工端
+        </Button>
+        <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+          不做全品牌模式：必选具体范围（三类可组合）。重复派发覆盖上次范围；
+          员工发布回填后自动计入任务看板。
+        </Typography.Paragraph>
+      </Form>
+    </Card>
+  );
+}
+
+/** 派发效果视图卡片（M5-M1）：统计三指标 + 每人回执明细 */
+function StaffDispatchCard({ taskId, reloadTick }: { taskId: string; reloadTick: number }) {
+  const [view, setView] = useState<StaffDispatchView | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function fetchView() {
+    setLoading(true);
+    try {
+      const resp: StaffDispatchView = await (
+        getTrpcClient() as LooseValue
+      ).contentTask.staffDispatch.query({ id: taskId });
+      setView(resp);
+    } catch {
+      /* 拉取失败不打断抽屉 */
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskId, reloadTick]);
+
+  const stats = view?.stats;
+  const scope = view?.scope;
+  const dealerLabel = scope?.dealerExternalId != null ? String(scope.dealerExternalId) : null;
+  return (
+    <Card
+      size="small"
+      title="派发效果（员工端）"
+      extra={
+        <Button size="small" icon={<SyncOutlined />} loading={loading} onClick={fetchView}>
+          刷新
+        </Button>
+      }
+    >
+      <Space wrap size={16} style={{ marginBottom: 8 }}>
+        <span>
+          派发 <Typography.Text strong>{stats?.dispatched ?? '-'}</Typography.Text>
+        </span>
+        <span>
+          已成稿 <Typography.Text strong>{stats?.remixed ?? '-'}</Typography.Text>
+        </span>
+        <span>
+          已发布 <Typography.Text strong>{stats?.published ?? '-'}</Typography.Text>
+        </span>
+        {view?.dispatchedAt && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            派发于 {new Date(view.dispatchedAt).toLocaleString('zh-CN')}
+          </Typography.Text>
+        )}
+      </Space>
+      {scope && (
+        <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginBottom: 8 }}>
+          范围：
+          {dealerLabel ? `经销商#${dealerLabel} ` : ''}
+          {scope.storeId ? `门店#${scope.storeId} ` : ''}
+          {scope.staffAccountId ? `员工 ${scope.staffAccountId}` : ''}
+        </Typography.Paragraph>
+      )}
+      <Table
+        size="small"
+        rowKey="id"
+        dataSource={view?.receipts ?? []}
+        pagination={false}
+        locale={{ emptyText: '暂无回执（员工查看内容后生成）' }}
+        columns={[
+          { title: '员工', dataIndex: 'staffName', key: 'staffName', width: 90 },
+          {
+            title: '身份',
+            dataIndex: 'staffScope',
+            key: 'staffScope',
+            width: 70,
+            render: (v: string | null) => (v ? (STAFF_SCOPE_LABELS[v] ?? v) : '-'),
+          },
+          {
+            title: '回执状态',
+            dataIndex: 'status',
+            key: 'status',
+            width: 90,
+            render: (v: string) => (
+              <Tag
+                color={v === 'PUBLISHED' ? 'success' : v === 'REMIXED' ? 'processing' : 'default'}
+              >
+                {STAFF_CONTENT_RECEIPT_STATUS_LABELS[
+                  v as keyof typeof STAFF_CONTENT_RECEIPT_STATUS_LABELS
+                ] ?? v}
+              </Tag>
+            ),
+          },
+          {
+            title: '已发平台',
+            dataIndex: 'publishedPlatforms',
+            key: 'publishedPlatforms',
+            render: (v: string[]) =>
+              v.length
+                ? v
+                    .map(
+                      (p) =>
+                        STAFF_CONTENT_PUBLISH_PLATFORM_LABELS[
+                          p as keyof typeof STAFF_CONTENT_PUBLISH_PLATFORM_LABELS
+                        ] ?? p,
+                    )
+                    .join('、')
+                : '-',
+          },
+          {
+            title: '发布时间',
+            dataIndex: 'publishedAt',
+            key: 'publishedAt',
+            width: 150,
+            render: (v: string | null) => (v ? new Date(v).toLocaleString('zh-CN') : '-'),
+          },
+        ]}
+      />
+    </Card>
+  );
 }
