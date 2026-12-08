@@ -1,14 +1,7 @@
 <script setup lang="ts">
-import type {
-  AssistantContext,
-  AssistantReference,
-  AssistantSuggestedAction,
-} from '@/api/assistant'
 import { onLoad } from '@dcloudio/uni-app'
-import { nextTick, ref } from 'vue'
-import { assistantApi } from '@/api/assistant'
 import { formatPrice } from '@/api/mall'
-import { useCustomerService } from '@/composables/useCustomerService'
+import { createAssistantChat } from '@/composables/useAssistantChat'
 
 definePage({
   style: {
@@ -17,170 +10,34 @@ definePage({
   },
 })
 
-interface ChatMessage {
-  role: 'user' | 'assistant'
-  content: string
-  actions?: AssistantSuggestedAction[]
-  references?: AssistantReference[]
-}
-
-const contextSlug = ref<string>('')
-const context = ref<AssistantContext | null>(null)
-const sessionId = ref('')
-const messages = ref<ChatMessage[]>([])
-const input = ref('')
-const typing = ref(false)
-const scrollInto = ref('')
-const quickQuestions = ref<string[]>([])
-/** 演示建议问题兜底（会话接口未下发 quickQuestions 时，对齐 1204 演示 s-assistant 的 qrow） */
-const FALLBACK_QUICK = ['换季脸紧绷，先补哪个？', '安瓶面膜多久敷一次？', '我的订单到哪了？']
-const { open: openHumanService } = useCustomerService()
-
-let seq = 0
-function scrollToBottom() {
-  scrollInto.value = ''
-  nextTick(() => {
-    scrollInto.value = `msg-${seq}`
-  })
-}
-
-function pushMessage(msg: ChatMessage) {
-  seq += 1
-  messages.value.push({ ...msg, content: msg.content })
-  scrollToBottom()
-}
+// 会话编排（config/session/chat/reset）与底部抽屉（AssistantSheet）共用 createAssistantChat；
+// 本页保留为深聊兜底：带 转人工/重置对话 操作行与商品上下文头。
+const chat = createAssistantChat()
+const {
+  context,
+  messages,
+  typing,
+  scrollInto,
+  input,
+  quickQuestions,
+  init,
+  send,
+  refTitle,
+  copyReference,
+  runAction,
+  resetChat,
+  openHumanService,
+} = chat
 
 onLoad(async (options: any) => {
-  contextSlug.value = options?.slug ?? ''
   // 开屏 chips 带初始问题进入：session 建立后自动发送一次（query 由 navigateTo 自动解码）
-  const autoQ = options?.q ? String(options.q) : ''
-  seq = 0
-  try {
-    const res = await assistantApi.config(contextSlug.value || undefined)
-    if (!res.data?.enabled) throw new Error('disabled')
-    pushMessage({ role: 'assistant', content: res.data.welcome })
-  } catch {
-    uni.showToast({ title: '助手未开放', icon: 'none' })
-    setTimeout(() => uni.navigateBack(), 800)
-    return
-  }
-  await initSession()
-  if (autoQ) await send(autoQ)
+  const ok = await init({
+    slug: options?.slug ? String(options.slug) : undefined,
+    q: options?.q ? String(options.q) : undefined,
+  })
+  // 助手未开放：toast 已提示，返回上一页（抽屉场景由抽屉自行收起）
+  if (!ok) setTimeout(() => uni.navigateBack(), 800)
 })
-
-async function initSession() {
-  try {
-    const res = await assistantApi.session({
-      contextSlug: contextSlug.value || undefined,
-    })
-    sessionId.value = res.data.sessionId
-    context.value = res.data.context
-    quickQuestions.value = res.data.quickQuestions?.length
-      ? res.data.quickQuestions
-      : FALLBACK_QUICK
-    // 历史回放（TTL 内的重进会话）
-    for (const h of res.data.history) {
-      seq += 1
-      messages.value.push({ role: h.role, content: h.content })
-    }
-    scrollToBottom()
-  } catch {
-    // 会话初始化失败不阻断：首轮 chat 会顺路重建
-  }
-}
-
-async function send(text?: string) {
-  const content = (text ?? input.value).trim()
-  if (!content || typing.value) return
-  if (!sessionId.value) {
-    await initSession()
-    if (!sessionId.value) {
-      uni.showToast({ title: '会话创建失败，请重试', icon: 'none' })
-      return
-    }
-  }
-  input.value = ''
-  pushMessage({ role: 'user', content })
-  typing.value = true
-  try {
-    const res = await assistantApi.chat({
-      sessionId: sessionId.value,
-      message: content,
-      contextSlug: contextSlug.value || undefined,
-    })
-    sessionId.value = res.data.sessionId
-    pushMessage({
-      role: 'assistant',
-      content: res.data.reply,
-      actions: res.data.suggestedActions?.length ? res.data.suggestedActions : undefined,
-      references: res.data.references?.length ? res.data.references : undefined,
-    })
-  } catch (error: any) {
-    console.error('助手请求失败:', error)
-    uni.showToast({ title: '回复失败，请稍后再试', icon: 'none' })
-  } finally {
-    typing.value = false
-    scrollToBottom()
-  }
-}
-
-/** 参考标注渲染兜底：后端先发/小程序未发的部署间隙可能出现旧 string 形态 */
-type ReferenceItem = AssistantReference | string
-
-function refTitle(r: ReferenceItem): string {
-  return typeof r === 'string' ? r : r.title
-}
-
-function refUrl(r: ReferenceItem): string {
-  return typeof r === 'string' ? r : r.url
-}
-
-/** 小程序无 web-view 容器且来源域名不可控，点击复制链接是 v1 的查看方式 */
-function copyReference(r: ReferenceItem) {
-  uni.setClipboardData({
-    data: refUrl(r),
-    success: () => uni.showToast({ title: '链接已复制', icon: 'none' }),
-  })
-}
-
-function runAction(action: AssistantSuggestedAction) {
-  switch (action.type) {
-    case 'go_product':
-      if (action.slug) uni.navigateTo({ url: `/pages/product/detail?slug=${action.slug}` })
-      break
-    case 'go_order_confirm':
-      // 确认页 v1 仅收 slug（单商品直下）；多商品合单由打包单 orderNo 承接（mall 不自动建单）
-      if (action.items?.length) {
-        if (!uni.getStorageSync('token')) {
-          uni.navigateTo({ url: '/pages/login' })
-          return
-        }
-        uni.navigateTo({ url: `/pages/order/confirm/index?slug=${action.items[0].slug}` })
-      }
-      break
-    case 'open_customer_service':
-      openHumanService()
-      break
-  }
-}
-
-function resetChat() {
-  uni.showModal({
-    title: '重置对话',
-    content: '将清空当前对话轮次，开始新一轮？',
-    success: async (res) => {
-      if (!res.confirm || !sessionId.value) return
-      try {
-        await assistantApi.reset({ sessionId: sessionId.value })
-      } catch {
-        // 重置失败不阻断本地清屏
-      }
-      messages.value = []
-      seq = 0
-      pushMessage({ role: 'assistant', content: '好的，我们重新开始～有什么可以帮您？' })
-    },
-  })
-}
 </script>
 
 <template>
@@ -267,7 +124,7 @@ function resetChat() {
             </view>
           </view>
         </view>
-        <view :id="`msg-${seq + 1}`" class="list-end" />
+        <view :id="`msg-${messages.length + 1}`" class="list-end" />
       </view>
     </scroll-view>
 

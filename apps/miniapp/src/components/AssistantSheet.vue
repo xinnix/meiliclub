@@ -1,0 +1,527 @@
+<script setup lang="ts">
+import type { AssistantSuggestedAction } from '@/api/assistant'
+import { watch } from 'vue'
+import { formatPrice } from '@/api/mall'
+import { createAssistantChat } from '@/composables/useAssistantChat'
+import {
+  closeAssistantSheet,
+  sheetOpen,
+  initialQuestion as sheetQuestion,
+  contextSlug as sheetSlug,
+} from '@/composables/useAssistantSheet'
+
+/**
+ * 问小芬底部抽屉（挂载于 layouts/default.vue，全页面自动覆盖）。
+ * 交互模式对齐 1204 演示稿：暗遮罩 + 底部上滑面板——头部（lime 四芒星头像/小芬/副题/×）、
+ * 问候气泡、建议 chips、输入行（圆形发送键）、AI 生成声明；遮罩点击关闭。
+ * 会话编排与独立对话页共用 createAssistantChat（session TTL + 历史回放保证连续）。
+ */
+const chat = createAssistantChat()
+const {
+  context,
+  messages,
+  typing,
+  scrollInto,
+  input,
+  quickQuestions,
+  init,
+  send,
+  refTitle,
+  copyReference,
+  runAction: runChatAction,
+} = chat
+
+// immediate：兜底组件 mount 时 sheetOpen 已为 true 的场景（正常路径由 useAssistantSheet
+// 里的跳转拦截器在跳转前收起抽屉）
+watch(sheetOpen, (open) => {
+  if (open) {
+    // tabBar 页沉浸式：遮罩下不再露出 tabBar；非 tabBar 页 fail 静默
+    uni.hideTabBar({ fail: () => {} })
+    init({ slug: sheetSlug.value || undefined, q: sheetQuestion.value || undefined }).then((ok) => {
+      if (!ok) closeAssistantSheet()
+    })
+  } else {
+    uni.showTabBar({ fail: () => {} })
+  }
+})
+
+function close() {
+  closeAssistantSheet()
+}
+
+/** 建议动作：先收起抽屉再执行（跳转/拉起客服），返回时落在原页面 */
+function runAction(action: AssistantSuggestedAction) {
+  closeAssistantSheet()
+  runChatAction(action)
+}
+</script>
+
+<template>
+  <view v-if="sheetOpen" class="as-root">
+    <view class="as-mask" @tap="close" @touchmove.stop.prevent />
+    <view class="as-panel">
+      <view class="as-grip" />
+      <!-- 头部：小芬 lime 四芒星 + 副题 + 关闭（88rpx 热区包视觉体） -->
+      <view class="as-head">
+        <view class="as-ava">
+          <text class="as-ava-glyph">✦</text>
+        </view>
+        <view class="as-head-line">
+          <text class="as-title">小芬</text>
+          <text class="as-sub">商品、订单、积分的事，问我就行</text>
+        </view>
+        <view class="as-close-hit" @tap="close">
+          <text class="as-close">✕</text>
+        </view>
+      </view>
+
+      <!-- 商品上下文（商品详情页拉起时）：紧凑一行 -->
+      <view v-if="context" class="as-ctx">
+        <image
+          v-if="context.coverImage"
+          class="as-ctx-img"
+          :src="context.coverImage"
+          mode="aspectFill"
+        />
+        <view v-else class="as-ctx-img as-ctx-img-placeholder">🛍️</view>
+        <text class="as-ctx-name">{{ context.name }}</text>
+        <text class="as-ctx-price">{{ formatPrice(context.priceFen) }}</text>
+      </view>
+
+      <!-- 消息列表 -->
+      <scroll-view class="as-msgs" scroll-y :scroll-into-view="scrollInto" scroll-with-animation>
+        <view class="as-msgs-pad">
+          <view
+            v-for="(m, i) in messages"
+            :id="`msg-${i + 1}`"
+            :key="i"
+            class="msg-row"
+            :class="m.role"
+          >
+            <view class="msg-col">
+              <view class="bubble" :class="m.role">
+                <text class="bubble-text" user-select>{{ m.content }}</text>
+                <view v-if="m.references?.length" class="refs">
+                  <view
+                    v-for="(r, ri) in m.references"
+                    :key="ri"
+                    class="ref-item"
+                    @tap="copyReference(r)"
+                  >
+                    <text user-select>参考：{{ refTitle(r) }}</text>
+                    <text class="ref-copy">复制链接</text>
+                  </view>
+                </view>
+              </view>
+              <view v-if="m.actions?.length" class="actions">
+                <button
+                  v-for="(a, ai) in m.actions"
+                  :key="ai"
+                  class="action-btn"
+                  size="mini"
+                  @tap="runAction(a)"
+                >
+                  {{ a.label }}
+                </button>
+              </view>
+            </view>
+          </view>
+          <view v-if="typing" class="msg-row assistant">
+            <view class="msg-col">
+              <view class="bubble assistant typing">
+                <text class="dot" />
+                <text class="dot d2" />
+                <text class="dot d3" />
+              </view>
+            </view>
+          </view>
+          <view :id="`msg-${messages.length + 1}`" class="list-end" />
+        </view>
+      </scroll-view>
+
+      <!-- 输入区：建议 chips 一行 + 输入行 + AI 声明 -->
+      <view class="as-foot">
+        <scroll-view
+          v-if="quickQuestions.length && !typing"
+          class="chips"
+          scroll-x
+          :show-scrollbar="false"
+        >
+          <view v-for="(q, i) in quickQuestions" :key="i" class="chip" @tap="send(q)">
+            {{ q }}
+          </view>
+        </scroll-view>
+        <view class="input-row">
+          <input
+            v-model="input"
+            class="input"
+            type="text"
+            placeholder="问问商品、订单、积分…"
+            confirm-type="send"
+            :disabled="typing"
+            @confirm="() => send()"
+          />
+          <view class="send-btn" :class="{ off: typing || !input.trim() }" @tap="() => send()">
+            <text class="send-glyph">➤</text>
+          </view>
+        </view>
+        <text class="ai-notice">内容由 AI 生成，仅供参考，请注意甄别</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<style scoped>
+.as-root {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1000;
+}
+.as-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  animation: asFade 0.2s ease-out;
+}
+/* 面板：白底上滑卡（顶部圆角 + lilac 描边），高度固定保证消息区可滚 */
+.as-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 72vh;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 32rpx 32rpx 0 0;
+  border-top: 1rpx solid rgba(210, 194, 232, 0.5);
+  box-shadow: 0 -8rpx 30rpx rgba(79, 61, 120, 0.12);
+  box-sizing: border-box;
+  animation: asUp 0.25s ease-out;
+}
+@keyframes asFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes asUp {
+  from {
+    transform: translateY(24%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+/* 拖拽条（视觉指示，关闭走 ×/遮罩） */
+.as-grip {
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: rgba(42, 42, 46, 0.12);
+  margin: 14rpx auto 0;
+  flex-shrink: 0;
+}
+.as-head {
+  display: flex;
+  align-items: center;
+  padding: 16rpx 24rpx 8rpx;
+  flex-shrink: 0;
+}
+/* 小芬头像：lime 圆底 + 四芒星（与首页服务台卡同族视觉锤） */
+.as-ava {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  background: #eef2d3;
+  box-shadow: 0 4rpx 14rpx rgba(122, 138, 40, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.as-ava-glyph {
+  font-size: 36rpx;
+  color: #55611c;
+  line-height: 1;
+}
+.as-head-line {
+  flex: 1;
+  min-width: 0;
+  margin-left: 20rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+.as-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+  letter-spacing: 1rpx;
+}
+.as-sub {
+  font-size: 22rpx;
+  color: #8a8a92;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.as-close-hit {
+  width: 88rpx;
+  height: 88rpx;
+  margin: -22rpx -20rpx -22rpx 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.as-close-hit:active {
+  opacity: 0.6;
+}
+.as-close {
+  font-size: 30rpx;
+  color: #5c5c64;
+  line-height: 1;
+}
+/* 商品上下文：紧凑一行（缩略图 + 名称 + 价格） */
+.as-ctx {
+  display: flex;
+  align-items: center;
+  margin: 0 24rpx 8rpx;
+  padding: 12rpx 16rpx;
+  background: #f6f5f8;
+  border-radius: 16rpx;
+  flex-shrink: 0;
+}
+.as-ctx-img {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 10rpx;
+  flex-shrink: 0;
+}
+.as-ctx-img-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #efe8f7;
+  font-size: 30rpx;
+}
+.as-ctx-name {
+  flex: 1;
+  min-width: 0;
+  margin-left: 16rpx;
+  font-size: 24rpx;
+  color: #2a2a2e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.as-ctx-price {
+  margin-left: 16rpx;
+  flex-shrink: 0;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #1c1c22;
+}
+.as-msgs {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.as-msgs-pad {
+  padding: 8rpx 24rpx 16rpx;
+  box-sizing: border-box;
+}
+.msg-row {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 20rpx;
+}
+.msg-row.user {
+  justify-content: flex-end;
+}
+.msg-row.assistant {
+  justify-content: flex-start;
+}
+.msg-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 86%;
+  min-width: 0;
+}
+.msg-row.user .msg-col {
+  align-items: flex-end;
+}
+.bubble {
+  max-width: 100%;
+  padding: 18rpx 24rpx;
+  border-radius: 32rpx;
+  font-size: 28rpx;
+  line-height: 1.6;
+  box-sizing: border-box;
+  word-break: break-all;
+}
+.bubble.user {
+  background: #1c1c22;
+  color: #fff;
+  border-top-right-radius: 8rpx;
+}
+/* 白面板上用页面底色气泡 + lilac 边（纯白气泡会没进面板） */
+.bubble.assistant {
+  background: #f6f5f8;
+  color: #2a2a2e;
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-top-left-radius: 8rpx;
+}
+.bubble-text {
+  white-space: pre-wrap;
+}
+.refs {
+  margin-top: 10rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.ref-item {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 20rpx;
+  color: #999;
+  word-break: break-all;
+  line-height: 1.4;
+}
+.ref-copy {
+  flex-shrink: 0;
+  color: #1d6fe3;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+.action-btn {
+  background: rgba(239, 232, 247, 0.7);
+  color: #2a2a2e;
+  border: 1rpx solid rgba(210, 194, 232, 0.5);
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  line-height: 2.2;
+}
+.bubble.typing {
+  display: flex;
+  gap: 8rpx;
+  align-items: center;
+  padding: 22rpx 28rpx;
+}
+.dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #8a8a92;
+  animation: blink 1.2s infinite;
+}
+.dot.d2 {
+  animation-delay: 0.2s;
+}
+.dot.d3 {
+  animation-delay: 0.4s;
+}
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+.as-foot {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  padding: 12rpx 24rpx calc(env(safe-area-inset-bottom) + 12rpx);
+  border-top: 1rpx solid rgba(210, 194, 232, 0.3);
+  box-sizing: border-box;
+}
+.chips {
+  width: 100%;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.chip {
+  display: inline-block;
+  margin-right: 14rpx;
+  padding: 10rpx 22rpx;
+  font-size: 24rpx;
+  color: #2a2a2e;
+  background: rgba(239, 232, 247, 0.7);
+  border: 1rpx solid rgba(210, 194, 232, 0.5);
+  border-radius: 999rpx;
+  box-sizing: border-box;
+}
+.chip:active {
+  background: #efe8f7;
+}
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  width: 100%;
+}
+.input {
+  flex: 1;
+  height: 76rpx;
+  padding: 0 28rpx;
+  background: #f6f5f8;
+  border-radius: 999rpx;
+  font-size: 28rpx;
+}
+/* 发送：黑 pill 圆键（DESIGN.md 主按钮语言），禁用态灰 */
+.send-btn {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  background: #1c1c22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
+}
+.send-btn:active {
+  transform: scale(0.96);
+}
+.send-btn.off {
+  background: #e6e3ec;
+}
+.send-glyph {
+  font-size: 30rpx;
+  color: #ffffff;
+  line-height: 1;
+  padding-left: 4rpx;
+}
+.ai-notice {
+  font-size: 20rpx;
+  color: #8a8a92;
+  text-align: center;
+}
+</style>

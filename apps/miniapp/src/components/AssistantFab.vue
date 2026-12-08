@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { openAssistantSheet } from '@/composables/useAssistantSheet'
 import { aiRemoRetracted } from '../composables/useAiRemoRetract'
 
 /**
@@ -31,6 +32,7 @@ onMounted(() => {
   }
 })
 
+/** tap 拉起底部对话抽屉（不再跳独立页）；商品上下文：从页面栈顶取当前页 options.slug */
 function open() {
   let slug: string | undefined
   try {
@@ -43,7 +45,7 @@ function open() {
   } catch {
     // 取不到页面栈则无上下文进入
   }
-  uni.navigateTo({ url: slug ? `/pages/assistant/index?slug=${slug}` : '/pages/assistant/index' })
+  openAssistantSheet({ slug })
 }
 </script>
 

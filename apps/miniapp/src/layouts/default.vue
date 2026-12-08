@@ -14,6 +14,8 @@ import { markAiRemoTouch } from '../composables/useAiRemoRetract'
     <slot />
     <!-- meiliclub AI：商城 AI 助手常驻吉祥物（每页自动覆盖；助手聊天页自身隐藏） -->
     <AssistantFab />
+    <!-- 问小芬底部抽屉：悬浮球/服务台卡/客服页共用的对话入口（模块级单例开关） -->
+    <AssistantSheet />
     <!-- <app-footer /> -->
     <!-- <view class="mx-auto mt-5 text-center text-sm opacity-25">
       © 2024 All rights reserved.
