@@ -23,6 +23,7 @@ import { StaffInfoService } from './services/staff-info.service';
 import { StaffTodayService } from './services/staff-today.service';
 import { ItemcodeEventInboxService } from './services/itemcode-event-inbox.service';
 import { buildStaffMonoTools } from './tools/staff-mono.tools';
+import { buildStaffTaskTools } from './tools/staff-task.tools';
 import { STAFF_TOOL_REGISTRY } from './staff.tokens';
 
 /**
@@ -54,12 +55,12 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffJwtGuard,
     {
       provide: STAFF_TOOL_REGISTRY,
-      useFactory: (monoClient: StaffMonoClientService) => {
+      useFactory: (monoClient: StaffMonoClientService, tasks: StaffTasksService) => {
         const registry = new ToolRegistryService();
-        registry.register(buildStaffMonoTools(monoClient));
+        registry.register([...buildStaffMonoTools(monoClient), ...buildStaffTaskTools(tasks)]);
         return registry;
       },
-      inject: [StaffMonoClientService],
+      inject: [StaffMonoClientService, StaffTasksService],
     },
     StaffAgentService,
     // D1：审计 / 规则 / 收件箱 / 任务面

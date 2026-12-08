@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { EVENT_CATALOG } from './event-catalog.js';
 import { CouponKindSchema, CouponStoreScopeTypeSchema } from './store-coupon.js';
+import {
+  STAFF_ROLE_TASK_MATRIX,
+  STAFF_TASK_TYPES,
+  StaffTaskSurfaceSchema,
+  type StaffTaskType,
+} from './staff-tasks.js';
 
 // ============================================
 // Auth Schemas
@@ -2049,16 +2055,45 @@ export const KF_TARGET_REASON_LABELS: Record<string, string> = {
 
 /**
  * admin 手建任务入参（派单一律从 Contact.owner 解析，不直传 assignee）。
- * 任务类型刻意收窄到三个存量类型：员工端任务由规则引擎/员工端点生成，
- * admin 侧栏手建入口语义保持不变（D1 放宽 copilot_tasks 不改存量写入面）。
+ * 任务类型刻意收窄到三个存量类型 + 员工端子集：员工端任务由规则引擎/员工端点/admin 下发生成。
+ * M5-T：放开 surface=STAFFAPP（总部后台给门店/区域/个人下发员工端任务），
+ * WECOM_SIDEBAR 语义保持不变（contactId 必填、走 Contact.owner 派单）。
  */
-export const CreateCopilotTaskSchema = z.object({
-  contactId: z.string().min(1, 'contactId 不能为空'),
-  taskType: z.enum(['REPURCHASE', 'FOLLOW_UP', 'ESCALATION']),
-  title: z.string().min(1, '任务标题不能为空').max(100),
-  triggerAt: z.coerce.date().optional(), // 留空 = 立即到期
-  note: z.string().max(2000).nullable().optional(),
-});
+export const CreateCopilotTaskSchema = z
+  .object({
+    /** 展示面：缺省 WECOM_SIDEBAR（存量语义）；STAFFAPP = 下发员工端任务 */
+    surface: StaffTaskSurfaceSchema.default('WECOM_SIDEBAR'),
+    // WECOM_SIDEBAR 必填（refine 强制）；STAFFAPP 任务挂员工/范围，不需要企微联系人
+    contactId: z.string().min(1, 'contactId 不能为空').optional(),
+    taskType: z.enum(['REPURCHASE', 'FOLLOW_UP', 'ESCALATION', ...STAFF_TASK_TYPES]),
+    title: z.string().min(1, '任务标题不能为空').max(100),
+    triggerAt: z.coerce.date().optional(), // 留空 = 立即到期
+    note: z.string().max(2000).nullable().optional(),
+    // STAFFAPP 派发范围（全部可选；目标与范围合法性在服务端校验/解析）
+    staffAccountId: z.string().max(191).optional(),
+    beauticianExternalId: z.number().int().optional(),
+    storeId: z.string().max(191).optional(),
+    dealerExternalId: z.number().int().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.surface !== 'STAFFAPP' && !val.contactId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contactId'],
+        message: '企微侧栏任务必须指定 contactId',
+      });
+    }
+    if (val.surface === 'STAFFAPP') {
+      const allowed = STAFF_ROLE_TASK_MATRIX.HQ.creatableTaskTypes;
+      if (!allowed.includes(val.taskType as StaffTaskType)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['taskType'],
+          message: `员工端任务仅支持手动创建：${allowed.join(' / ')}`,
+        });
+      }
+    }
+  });
 
 export type CopilotTaskType = z.infer<typeof CopilotTaskTypeSchema>;
 export type CopilotTaskSourceType = z.infer<typeof CopilotTaskSourceTypeSchema>;
@@ -3302,6 +3337,16 @@ export {
   StaffRescheduleTaskSchema,
   StaffUrgeTaskSchema,
   StaffCreateTaskSchema,
+  STAFF_SCOPES,
+  StaffScopeSchema,
+  STAFF_ASSIGNABLE_SCOPES,
+  StaffAssignableScopeSchema,
+  StaffRoleTaskRuleSchema,
+  STAFF_ROLE_TASK_MATRIX,
+  StaffStatsRowSchema,
+  StaffStatsSummarySchema,
+  StaffMonthlyStatsSchema,
+  StaffStatsResponseSchema,
 } from './staff-tasks.js';
 export type {
   StaffTaskSurface,
@@ -3324,6 +3369,13 @@ export type {
   StaffRescheduleTaskInput,
   StaffUrgeTaskInput,
   StaffCreateTaskInput,
+  StaffScope,
+  StaffAssignableScope,
+  StaffRoleTaskRule,
+  StaffStatsRow,
+  StaffStatsSummary,
+  StaffMonthlyStats,
+  StaffStatsResponse,
 } from './staff-tasks.js';
 
 // ─── 统一事件流目录（vision §4.3 / backlog V2 #1）───────────────────────────

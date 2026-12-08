@@ -1,4 +1,9 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
 import type {
   StaffCompleteTaskInput,
@@ -6,6 +11,8 @@ import type {
   StaffRescheduleTaskInput,
   StaffTaskListQuery,
 } from '@meiliclub/shared';
+import { STAFF_ROLE_TASK_MATRIX } from '@meiliclub/shared';
+import type { StaffStatsResponse, StaffStatsSummary } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StaffAiTextService } from './staff-ai-text.service';
 import { StaffTaskScopeService } from './staff-task-scope.service';
@@ -85,10 +92,48 @@ const TASK_SELECT = {
   contactId: true,
 } satisfies Prisma.CopilotTaskSelect;
 
+/** dealerPath Json 列 → number[]（票 org.path 形状；脏数据容错） */
+export function toNumberArray(v: unknown): number[] | null {
+  if (!Array.isArray(v)) return null;
+  const nums = v.filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+  return nums.length > 0 ? nums : null;
+}
+
+/** 当天自然日范围（服务器时区；stats 今日到期用） */
+export function dayRange(d: Date): { start: Date; end: Date } {
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  return { start, end };
+}
+
+/** 当月自然月范围（服务器时区；stats 本月维度用） */
+export function monthRange(d: Date): { start: Date; end: Date } {
+  const start = new Date(d.getFullYear(), d.getMonth(), 1);
+  const end = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  return { start, end };
+}
+
+/** 完成率：done/(todo+done)*100 保留 1 位小数；分母 0 → 0 */
+export function pctOf(todo: number, done: number): number {
+  const denom = todo + done;
+  if (denom === 0) return 0;
+  return Math.round((done / denom) * 1000) / 10;
+}
+
+/** 目标解析结果：落库的范围标记（一律服务端解析，客户端传参只作目标线索） */
+interface ResolvedAssignment {
+  staffAccountId: string | null;
+  beauticianExternalId: number | null;
+  dealerExternalId: number | null;
+  dealerPath: Prisma.InputJsonValue | typeof Prisma.JsonNull;
+  storeId: string | null;
+  userId: string | null;
+}
+
 /**
- * 员工端任务面（拆分方案 §4.2 / D1 item 4）：
+ * 员工端任务面（拆分方案 §4.2 / D1 item 4；M5-T 角色化收窄）：
  * GET /tasks、GET /tasks/:id、POST /tasks/:id/complete|reschedule|script、
- * POST /tasks、POST /tasks/:id/urge、GET /stats。
+ * POST /tasks（角色×任务矩阵 + 指派范围收窄）、POST /tasks/:id/urge、GET /stats。
  * 所有查询/写入都过 StaffTaskScopeService 范围（STORE/SELF 本店本人；DEALER/HQ 辖区），
  * 越权任务按 404 处理（不泄露存在性，总纲 M2「越权拒答」）。
  */
@@ -194,11 +239,22 @@ export class StaffTasksService {
     return { script: built.text, cached: false, degraded: built.degraded };
   }
 
-  /** 手建任务（店长/经销商派活）：范围标记不取客户端，恒按会话范围落库（§7 安全） */
+  /**
+   * 手建任务（M5-T 角色×任务矩阵收窄）：
+   * 1. SELF 一刀切 403（拍板维持，含 agent create_tasks 链路）；
+   * 2. taskType 必须在矩阵[会话 tier] 白名单内，否则 422；
+   * 3. 指派目标范围校验：STORE 本店 / DEALER 本级+下级辖区 / HQ 任意；
+   * 4. 范围标记与 storeId 一律服务端解析（修客户端传参缺口），dealerPath 落完整上级链。
+   */
   async create(staff: StaffIdentity, input: StaffCreateTaskInput) {
     if (staff.scope === 'SELF') throw new ForbiddenException('本人身份不可派单');
-    const dealerExternalId =
-      staff.scope === 'HQ' ? (input.dealerExternalId ?? null) : staff.dealerId;
+    const matrix = STAFF_ROLE_TASK_MATRIX[staff.scope];
+    if (!matrix.creatableTaskTypes.includes(input.taskType)) {
+      throw new BadRequestException(
+        `当前身份仅可创建「${matrix.creatableTaskTypes.join(' / ')}」类型任务`,
+      );
+    }
+    const a = await this.resolveAssignment(staff, input);
     const data: Prisma.CopilotTaskUncheckedCreateInput = {
       surface: 'STAFFAPP',
       taskType: input.taskType,
@@ -214,15 +270,14 @@ export class StaffTasksService {
       payload: {
         note: input.note ?? null,
         createdByStaff: staff.accountId,
+        createdByScope: staff.scope,
       } as Prisma.InputJsonValue,
-      dealerExternalId,
-      dealerPath: dealerExternalId
-        ? ([dealerExternalId] as Prisma.InputJsonValue)
-        : Prisma.JsonNull,
-      storeId: input.storeId ?? null,
-      staffAccountId: input.staffAccountId ?? null,
-      beauticianExternalId: input.beauticianExternalId ?? null,
-      userId: input.userId ?? null,
+      dealerExternalId: a.dealerExternalId,
+      dealerPath: a.dealerPath,
+      storeId: a.storeId,
+      staffAccountId: a.staffAccountId,
+      beauticianExternalId: a.beauticianExternalId,
+      userId: a.userId,
     };
     const task = await this.prisma.copilotTask.create({ data, select: TASK_SELECT });
     void this.audit
@@ -237,6 +292,218 @@ export class StaffTasksService {
       })
       .catch(() => undefined);
     return toView(task);
+  }
+
+  /** 目标经销商节点上溯链（root→leaf，含自身）；节点不存在返回 null，断链按已知部分返回 */
+  private async dealerChainPath(externalId: number): Promise<number[] | null> {
+    const chain: number[] = [];
+    let cursor: number | null = externalId;
+    for (let depth = 0; cursor != null && depth < 10; depth++) {
+      const node = await this.prisma.dealer
+        .findUnique({
+          where: { externalId: cursor },
+          select: { externalId: true, parentExternalId: true },
+        })
+        .catch(() => null);
+      if (!node) break;
+      chain.push(node.externalId);
+      cursor = node.parentExternalId ?? null;
+    }
+    if (chain.length === 0) return null;
+    return chain.reverse();
+  }
+
+  /** 一物一码节点 externalId → 商城 Store.id（未同步返回 null） */
+  private async resolveStoreId(externalId: number): Promise<string | null> {
+    const store = await this.prisma.store
+      .findUnique({ where: { externalId }, select: { id: true } })
+      .catch(() => null);
+    return store?.id ?? null;
+  }
+
+  /** 目标节点辖区校验（OWN_STORE=本店；DEALER_SUBTREE=本级或 dealerPath 命中；ANY=放行） */
+  private assertTargetInScope(
+    staff: StaffIdentity,
+    assignableScope: string,
+    dealerId: number,
+    dealerPath: number[] | null,
+    label: string,
+  ): void {
+    if (assignableScope === 'ANY') return;
+    if (assignableScope === 'OWN_STORE') {
+      if (dealerId !== staff.dealerId) {
+        throw new BadRequestException(`${label} 不在本店，无法指派`);
+      }
+      return;
+    }
+    if (assignableScope === 'DEALER_SUBTREE') {
+      const inSubtree = dealerId === staff.dealerId || (dealerPath ?? []).includes(staff.dealerId);
+      if (!inSubtree) {
+        throw new BadRequestException(`${label} 不在您的辖区内，无法指派`);
+      }
+    }
+  }
+
+  /**
+   * 指派目标解析（范围标记一律服务端落，客户端传参只作目标线索）：
+   * ① staffAccountId 影子行 → ② beauticianExternalId 双域（影子行 staffExtId 优先，
+   * channel_store_staff.externalId 回落）→ ③ dealerExternalId 上溯链校验 →
+   * ④ 无目标：按会话范围落本店/本级。dealerPath 取目标的完整上级链（上级 DEALER 可见）。
+   */
+  private async resolveAssignment(
+    staff: StaffIdentity,
+    input: StaffCreateTaskInput,
+  ): Promise<ResolvedAssignment> {
+    const matrix = STAFF_ROLE_TASK_MATRIX[staff.scope];
+
+    // HQ 显式 storeId 保留但须合法（存在）；STORE/DEALER 的 storeId 一律服务端解析
+    let explicitStoreId: string | null = null;
+    if (staff.scope === 'HQ' && input.storeId) {
+      const store = await this.prisma.store
+        .findUnique({ where: { id: input.storeId }, select: { id: true } })
+        .catch(() => null);
+      if (!store) throw new BadRequestException('storeId 不存在');
+      explicitStoreId = store.id;
+    }
+
+    // ① staffAccountId 目标（影子行）
+    if (input.staffAccountId) {
+      const account = await this.prisma.staffAccount
+        .findUnique({ where: { id: input.staffAccountId } })
+        .catch(() => null);
+      if (!account || !account.isActive) {
+        throw new BadRequestException('指派目标员工不存在或已停用');
+      }
+      this.assertTargetInScope(
+        staff,
+        matrix.assignableScope,
+        account.dealerId,
+        toNumberArray(account.dealerPath),
+        `员工 ${account.name}`,
+      );
+      return {
+        staffAccountId: account.id,
+        beauticianExternalId: null,
+        dealerExternalId: account.dealerId,
+        dealerPath: (toNumberArray(account.dealerPath) ?? [
+          account.dealerId,
+        ]) as Prisma.InputJsonValue,
+        storeId: account.isStore ? await this.resolveStoreId(account.dealerId) : explicitStoreId,
+        userId: input.userId ?? null,
+      };
+    }
+
+    // ② beauticianExternalId 目标：双域解析（任务列的存量写入方两域并存）
+    if (input.beauticianExternalId != null) {
+      const byAccount = await this.prisma.staffAccount
+        .findUnique({ where: { staffExtId: input.beauticianExternalId } })
+        .catch(() => null);
+      if (byAccount?.isActive) {
+        this.assertTargetInScope(
+          staff,
+          matrix.assignableScope,
+          byAccount.dealerId,
+          toNumberArray(byAccount.dealerPath),
+          `美容师 ${byAccount.name}`,
+        );
+        return {
+          staffAccountId: null,
+          beauticianExternalId: input.beauticianExternalId,
+          dealerExternalId: byAccount.dealerId,
+          dealerPath: (toNumberArray(byAccount.dealerPath) ?? [
+            byAccount.dealerId,
+          ]) as Prisma.InputJsonValue,
+          storeId: byAccount.isStore
+            ? await this.resolveStoreId(byAccount.dealerId)
+            : explicitStoreId,
+          userId: input.userId ?? null,
+        };
+      }
+      const expert = await this.prisma.storeStaff
+        .findUnique({ where: { externalId: input.beauticianExternalId } })
+        .catch(() => null);
+      if (expert?.isActive) {
+        const node = expert.storeExternalId ?? null;
+        if (node == null) {
+          throw new BadRequestException('指派目标缺少门店归属，无法指派');
+        }
+        const path = await this.dealerChainPath(node);
+        this.assertTargetInScope(
+          staff,
+          matrix.assignableScope,
+          node,
+          path ?? [node],
+          `美容师 ${expert.name}`,
+        );
+        return {
+          staffAccountId: null,
+          beauticianExternalId: input.beauticianExternalId,
+          dealerExternalId: node,
+          dealerPath: (path ?? [node]) as Prisma.InputJsonValue,
+          storeId: expert.storeId ?? explicitStoreId,
+          userId: input.userId ?? null,
+        };
+      }
+      throw new BadRequestException('指派的美容师不存在或已停用');
+    }
+
+    // ③ dealerExternalId 目标（DEALER 指定下级 / HQ 指定范围；传本级视为无目标落到 ④）
+    if (input.dealerExternalId != null && input.dealerExternalId !== staff.dealerId) {
+      if (matrix.assignableScope === 'OWN_STORE') {
+        throw new BadRequestException('店长只能指派本店员工');
+      }
+      const path = await this.dealerChainPath(input.dealerExternalId);
+      if (!path) throw new BadRequestException('目标经销商不存在');
+      if (matrix.assignableScope === 'DEALER_SUBTREE' && !path.includes(staff.dealerId)) {
+        throw new BadRequestException('目标经销商不在您的辖区内');
+      }
+      return {
+        staffAccountId: null,
+        beauticianExternalId: null,
+        dealerExternalId: input.dealerExternalId,
+        dealerPath: path as Prisma.InputJsonValue,
+        storeId: explicitStoreId,
+        userId: input.userId ?? null,
+      };
+    }
+
+    // ④ 无具体目标：按会话范围落本店/本级（无主任务；dealerPath 落创建人完整上级链）
+    const creator = await this.prisma.staffAccount
+      .findUnique({
+        where: { id: staff.accountId },
+        select: { dealerId: true, dealerPath: true },
+      })
+      .catch(() => null);
+    const creatorPath = toNumberArray(creator?.dealerPath) ?? [staff.dealerId];
+    if (staff.scope === 'STORE') {
+      return {
+        staffAccountId: null,
+        beauticianExternalId: null,
+        dealerExternalId: staff.dealerId,
+        dealerPath: creatorPath as Prisma.InputJsonValue,
+        storeId: await this.resolveStoreId(staff.dealerId),
+        userId: input.userId ?? null,
+      };
+    }
+    if (staff.scope === 'DEALER') {
+      return {
+        staffAccountId: null,
+        beauticianExternalId: null,
+        dealerExternalId: staff.dealerId,
+        dealerPath: creatorPath as Prisma.InputJsonValue,
+        storeId: null,
+        userId: input.userId ?? null,
+      };
+    }
+    // HQ 无目标：不落范围标记（全辖区可见）
+    return {
+      staffAccountId: null,
+      beauticianExternalId: null,
+      dealerExternalId: null,
+      dealerPath: Prisma.JsonNull,
+      storeId: explicitStoreId,
+      userId: input.userId ?? null,
+    };
   }
 
   /** 催办（店长/经销商）：提优先级 + 记录催办次数，不改任务结果 */
@@ -261,25 +528,203 @@ export class StaffTasksService {
     return this.get(staff, id);
   }
 
-  /** 汇总：按员工、门店、辖区（dealerExternalId）三维度 + 状态（拆分方案 §4.2） */
+  /**
+   * 汇总（M5-T 契约，对齐 staffapp mock SUMMARY）：
+   * - summary：SELF=个人型 {type:'self',done,total,foot}；STORE=个人型+按员工 rows（本店）；
+   *   DEALER/HQ={type:'people'} 按门店/辖区聚合 rows；
+   * - monthly：今日到期 / 本月完成 / 当前待处理 / 本月累计（my.vue 统计卡）。
+   * 个人与 monthly 口径 = 任务列表范围（scope.with）；STORE people rows = 本店全量
+   * （店长要看每个人手上多少活，列表口径「派给我或无主」看不到别人任务，汇总须放宽到本店标记）。
+   */
   async stats(staff: StaffIdentity) {
-    const where = this.scope.with(staff);
-    const [byStatus, byStaff, byStore, byDealer, total] = await Promise.all([
-      this.prisma.copilotTask.groupBy({ by: ['status'], where, _count: { _all: true } }),
-      this.prisma.copilotTask.groupBy({ by: ['staffAccountId'], where, _count: { _all: true } }),
-      this.prisma.copilotTask.groupBy({ by: ['storeId'], where, _count: { _all: true } }),
-      this.prisma.copilotTask.groupBy({ by: ['dealerExternalId'], where, _count: { _all: true } }),
-      this.prisma.copilotTask.count({ where }),
-    ]);
-    return {
-      total,
-      byStatus: byStatus.map((r) => ({ status: r.status, count: r._count._all })),
-      byStaff: byStaff.map((r) => ({ staffAccountId: r.staffAccountId, count: r._count._all })),
-      byStore: byStore.map((r) => ({ storeId: r.storeId, count: r._count._all })),
-      byDealer: byDealer.map((r) => ({
-        dealerExternalId: r.dealerExternalId,
-        count: r._count._all,
-      })),
+    const listWhere = this.scope.with(staff);
+    const now = new Date();
+    const day = dayRange(now);
+    const month = monthRange(now);
+
+    const personalWhere = (extra: Prisma.CopilotTaskWhereInput): Prisma.CopilotTaskWhereInput => ({
+      AND: [listWhere, extra],
+    });
+
+    // ── monthly 四计数（my.vue 统计卡；口径见 StaffMonthlyStatsSchema 注释）──
+    const monthly = {
+      todayTasks: await this.prisma.copilotTask.count({
+        where: personalWhere({ status: 'PENDING', triggerAt: { gte: day.start, lt: day.end } }),
+      }),
+      completedTasks: await this.prisma.copilotTask.count({
+        where: personalWhere({ status: 'DONE', doneAt: { gte: month.start, lt: month.end } }),
+      }),
+      pendingTasks: await this.prisma.copilotTask.count({
+        where: personalWhere({ status: 'PENDING' }),
+      }),
+      monthlyTasks: await this.prisma.copilotTask.count({
+        where: personalWhere({ createdAt: { gte: month.start, lt: month.end } }),
+      }),
     };
+
+    const summary = await this.buildSummary(staff, listWhere, now);
+    const response: StaffStatsResponse = { summary, monthly };
+    return response;
+  }
+
+  /** summary 组装：个人型（SELF/STORE）+ STORE people rows + DEALER/HQ 门店聚合 */
+  private async buildSummary(
+    staff: StaffIdentity,
+    listWhere: Prisma.CopilotTaskWhereInput,
+    now: Date,
+  ): Promise<StaffStatsSummary> {
+    // 个人型公共段（工作池 = PENDING+DONE；foot = 复购单数，echo mock「回访带来复购 3 单」）
+    const poolWhere: Prisma.CopilotTaskWhereInput = {
+      AND: [listWhere, { status: { in: ['PENDING', 'DONE'] } }],
+    };
+    const [done, total, repurchased] = await Promise.all([
+      this.prisma.copilotTask.count({ where: { AND: [poolWhere, { status: 'DONE' }] } }),
+      this.prisma.copilotTask.count({ where: poolWhere }),
+      this.prisma.copilotTask.count({
+        where: { AND: [listWhere, { outcome: 'REPURCHASED' }] },
+      }),
+    ]);
+    const selfPart = {
+      type: 'self' as const,
+      title: '我的任务',
+      done,
+      total,
+      foot: `复购 ${repurchased} 单`,
+    };
+
+    if (staff.scope === 'SELF') return selfPart;
+
+    if (staff.scope === 'STORE') {
+      return { ...selfPart, title: '按员工汇总', rows: await this.storePeopleRows(staff) };
+    }
+    return {
+      type: 'people' as const,
+      title: '按门店汇总',
+      rows: await this.dealerStoreRows(staff, now),
+    };
+  }
+
+  /** STORE 按员工汇总：本店全量任务（店标记命中）按指派人聚合 todo/done */
+  private async storePeopleRows(staff: StaffIdentity) {
+    const storeId = await this.resolveStoreId(staff.dealerId);
+    const storeWhere: Prisma.CopilotTaskWhereInput = {
+      surface: 'STAFFAPP',
+      OR: [
+        { dealerExternalId: staff.dealerId },
+        { dealerPath: { array_contains: [staff.dealerId] } },
+        ...(storeId ? [{ storeId }] : []),
+      ],
+    };
+    const grouped = await this.prisma.copilotTask.groupBy({
+      by: ['staffAccountId', 'beauticianExternalId', 'status'],
+      where: { AND: [storeWhere, { status: { in: ['PENDING', 'DONE'] } }] },
+      _count: { _all: true },
+    });
+
+    // 聚合键：staffAccountId 优先，其次 beauticianExternalId；无指派任务不进 people rows
+    const counters = new Map<string, { todo: number; done: number }>();
+    const staffAccountIds = new Set<string>();
+    const beauticianIds = new Set<number>();
+    for (const row of grouped) {
+      const key =
+        row.staffAccountId ??
+        (row.beauticianExternalId != null ? `b:${row.beauticianExternalId}` : null);
+      if (!key) continue;
+      const bucket = counters.get(key) ?? { todo: 0, done: 0 };
+      if (row.status === 'DONE') bucket.done += row._count._all;
+      else bucket.todo += row._count._all;
+      counters.set(key, bucket);
+      if (row.staffAccountId) staffAccountIds.add(row.staffAccountId);
+      if (row.beauticianExternalId != null) beauticianIds.add(row.beauticianExternalId);
+    }
+
+    // 名字解析：影子行（staffAccountId / staffExtId 双域）+ 门店美容师缓存
+    const accounts = await this.prisma.staffAccount.findMany({
+      where: {
+        OR: [{ id: { in: [...staffAccountIds] } }, { staffExtId: { in: [...beauticianIds] } }],
+      },
+      select: { id: true, staffExtId: true, name: true, roles: true },
+    });
+    const byAccountId = new Map(accounts.map((a) => [a.id, a]));
+    const byStaffExtId = new Map(accounts.map((a) => [a.staffExtId, a]));
+    const missingBeauticians = [...beauticianIds].filter((id) => !byStaffExtId.has(id));
+    const experts = missingBeauticians.length
+      ? await this.prisma.storeStaff.findMany({
+          where: { externalId: { in: missingBeauticians } },
+          select: { externalId: true, name: true },
+        })
+      : [];
+    const byExpertId = new Map(experts.map((e) => [e.externalId, e]));
+
+    return [...counters.entries()].map(([key, bucket]) => {
+      if (key.startsWith('b:')) {
+        const extId = Number(key.slice(2));
+        const expert = byExpertId.get(extId);
+        const account = byStaffExtId.get(extId);
+        return {
+          name: expert?.name ?? account?.name ?? `美容师 #${extId}`,
+          sub: '美容师',
+          todo: bucket.todo,
+          done: bucket.done,
+          pct: pctOf(bucket.todo, bucket.done),
+        };
+      }
+      const account = byAccountId.get(key);
+      const roles = Array.isArray(account?.roles) ? (account?.roles as string[]) : [];
+      return {
+        name: account?.name ?? '未知员工',
+        sub: roles[0] ?? '员工',
+        todo: bucket.todo,
+        done: bucket.done,
+        pct: pctOf(bucket.todo, bucket.done),
+      };
+    });
+  }
+
+  /** DEALER/HQ 按门店/辖区聚合：叶子节点 dealerExternalId 分组，channel_dealers 解析门店名与店长 */
+  private async dealerStoreRows(staff: StaffIdentity, _now: Date) {
+    const grouped = await this.prisma.copilotTask.groupBy({
+      by: ['dealerExternalId', 'status'],
+      where: {
+        AND: [this.scope.with(staff), { status: { in: ['PENDING', 'DONE'] } }],
+      },
+      _count: { _all: true },
+    });
+
+    const counters = new Map<number, { todo: number; done: number }>();
+    for (const row of grouped) {
+      if (row.dealerExternalId == null) continue; // 无范围标记（HQ 手建等）不进门店 rows
+      const bucket = counters.get(row.dealerExternalId) ?? { todo: 0, done: 0 };
+      if (row.status === 'DONE') bucket.done += row._count._all;
+      else bucket.todo += row._count._all;
+      counters.set(row.dealerExternalId, bucket);
+    }
+
+    const nodeIds = [...counters.keys()];
+    if (nodeIds.length === 0) return [];
+    const dealers = await this.prisma.dealer.findMany({
+      where: { externalId: { in: nodeIds } },
+      select: { externalId: true, name: true, level: true },
+    });
+    const byExternalId = new Map(dealers.map((d) => [d.externalId, d]));
+    // 店长快照（有登录过才有影子行；没有回落节点 level 标签）
+    const managers = await this.prisma.staffAccount.findMany({
+      where: { dealerId: { in: nodeIds }, isStore: true },
+      select: { dealerId: true, name: true },
+    });
+    const managerByNode = new Map(managers.map((m) => [m.dealerId, m.name]));
+
+    return nodeIds.map((externalId) => {
+      const bucket = counters.get(externalId)!;
+      const dealer = byExternalId.get(externalId);
+      const manager = managerByNode.get(externalId);
+      return {
+        name: dealer?.name ?? `节点 #${externalId}`,
+        sub: manager ? `店长 ${manager}` : (dealer?.level ?? '经销商'),
+        todo: bucket.todo,
+        done: bucket.done,
+        pct: pctOf(bucket.todo, bucket.done),
+      };
+    });
   }
 }

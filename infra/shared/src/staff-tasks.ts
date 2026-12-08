@@ -364,3 +364,88 @@ export const StaffCreateTaskSchema = z
   })
   .strict();
 export type StaffCreateTaskInput = z.infer<typeof StaffCreateTaskSchema>;
+
+// ─── 角色 × 任务矩阵（M5-T：手动建任务的角色白名单与可指派范围）──────────────
+//
+// 照 STAFF_TASK_RULE_DEFS 先例：矩阵是代码常量（本文件），服务端在 POST /tasks
+// 与 agent create_tasks 工具强制执行。现有 10 类强类型任务均由事件规则生成，
+// 不开放手动建；后续放开按角色逐类审批时只改这里的常量。
+
+/** 员工会话 tier（票 scope / StaffIdentity.scope 的枚举收敛） */
+export const STAFF_SCOPES = ['HQ', 'DEALER', 'STORE', 'SELF'] as const;
+export const StaffScopeSchema = z.enum(STAFF_SCOPES);
+export type StaffScope = (typeof STAFF_SCOPES)[number];
+
+/** 可指派范围语义：NONE=不可指派；OWN_STORE=本店；DEALER_SUBTREE=本级+dealerPath 下级；ANY=任意 */
+export const STAFF_ASSIGNABLE_SCOPES = ['NONE', 'OWN_STORE', 'DEALER_SUBTREE', 'ANY'] as const;
+export const StaffAssignableScopeSchema = z.enum(STAFF_ASSIGNABLE_SCOPES);
+export type StaffAssignableScope = (typeof STAFF_ASSIGNABLE_SCOPES)[number];
+
+export const StaffRoleTaskRuleSchema = z.object({
+  /** 可手动创建的任务类型白名单（空 = 不可建，POST /tasks 一律 403） */
+  creatableTaskTypes: z.array(StaffTaskTypeSchema),
+  /** 可指派目标范围语义（服务端按会话解析，客户端传参只做合法性与辖区校验） */
+  assignableScope: StaffAssignableScopeSchema,
+});
+export type StaffRoleTaskRule = z.infer<typeof StaffRoleTaskRuleSchema>;
+
+/**
+ * 角色 × 任务矩阵（2026-12-08 拍板：SELF 维持一刀切禁止建任务，含 agent 链路）：
+ * - SELF（美容师）：不可建（空白名单 → 403）；agent create_tasks 工具服务端拒绝；
+ * - STORE / DEALER / HQ：可建 STAFF_FOLLOW_UP（内容任务由发布回填自动生成，不开放手建）；
+ * - 可指派范围：STORE=本店员工；DEALER=本级+下级辖区；HQ=任意。
+ */
+export const STAFF_ROLE_TASK_MATRIX: Record<StaffScope, StaffRoleTaskRule> = {
+  SELF: { creatableTaskTypes: [], assignableScope: 'NONE' },
+  STORE: { creatableTaskTypes: ['STAFF_FOLLOW_UP'], assignableScope: 'OWN_STORE' },
+  DEALER: { creatableTaskTypes: ['STAFF_FOLLOW_UP'], assignableScope: 'DEALER_SUBTREE' },
+  HQ: { creatableTaskTypes: ['STAFF_FOLLOW_UP'], assignableScope: 'ANY' },
+};
+
+// ─── GET /api/staff/stats 响应契约（M5-T：staffapp 任务页汇总卡 + 我的页统计卡）──
+// 形态对齐 staffapp mock SUMMARY 契约（rows 字段名以本契约为准：mock 里的 od → done）。
+
+export const StaffStatsRowSchema = z.object({
+  name: z.string(),
+  sub: z.string(),
+  /** 待处理（PENDING）数 */
+  todo: z.number().int().nonnegative(),
+  /** 已完成（DONE）数 */
+  done: z.number().int().nonnegative(),
+  /** 完成率（done/(todo+done)*100，保留 1 位小数；分母 0 → 0） */
+  pct: z.number(),
+});
+export type StaffStatsRow = z.infer<typeof StaffStatsRowSchema>;
+
+export const StaffStatsSummarySchema = z.object({
+  /** self = 个人型（done/total/foot）；people = 名单型（rows）。STORE 两段都有 */
+  type: z.enum(['self', 'people']),
+  title: z.string(),
+  /** 个人型：已完成数（status=DONE） */
+  done: z.number().int().nonnegative().optional(),
+  /** 个人型：工作量池（PENDING+DONE） */
+  total: z.number().int().nonnegative().optional(),
+  /** 个人型：脚注文案（如「复购 3 单」） */
+  foot: z.string().optional(),
+  /** 名单型：STORE=按员工汇总（本店）；DEALER/HQ=按门店/辖区聚合 */
+  rows: z.array(StaffStatsRowSchema).optional(),
+});
+export type StaffStatsSummary = z.infer<typeof StaffStatsSummarySchema>;
+
+export const StaffMonthlyStatsSchema = z.object({
+  /** 今日到期（triggerAt 在今天自然日）且未完成（PENDING） */
+  todayTasks: z.number().int().nonnegative(),
+  /** 本月完成（doneAt 在本月自然月） */
+  completedTasks: z.number().int().nonnegative(),
+  /** 当前待处理（status=PENDING，全部时间） */
+  pendingTasks: z.number().int().nonnegative(),
+  /** 本月累计（createdAt 在本月自然月） */
+  monthlyTasks: z.number().int().nonnegative(),
+});
+export type StaffMonthlyStats = z.infer<typeof StaffMonthlyStatsSchema>;
+
+export const StaffStatsResponseSchema = z.object({
+  summary: StaffStatsSummarySchema,
+  monthly: StaffMonthlyStatsSchema,
+});
+export type StaffStatsResponse = z.infer<typeof StaffStatsResponseSchema>;
