@@ -633,6 +633,8 @@ export const CUSTOMER_EVENT_PAYLOAD_CONTRACT: Record<string, readonly string[]> 
     'dealerExternalId',
     'dealerPath',
     'expiryDate',
+    // M4-C：码值随事件进任务 payload（copilot_tasks），staffapp 任务详情跳业绩登记页预填
+    'codeValue',
   ],
   [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: ['brandId', 'staffExtId', 'phone'],
 };

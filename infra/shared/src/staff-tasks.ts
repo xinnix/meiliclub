@@ -389,7 +389,8 @@ export const STAFF_TASK_RULE_DEFS: readonly StaffTaskRuleDef[] = [
     assignTo: 'GUIDE',
     delayMinutes: 0,
     titleTemplate: '{{productName}} 的业绩登记窗口即将到期（{{expiryDate}}），请尽快登记',
-    actionKey: 'go_customer',
+    // M4-C：详情页「去处理」跳业绩登记页（payload.codeValue 预填码）；原 go_customer 无处办
+    actionKey: 'go_performance',
     priority: 30,
     description: '无延迟；派对应美导',
   },

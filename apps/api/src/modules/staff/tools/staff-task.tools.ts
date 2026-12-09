@@ -21,8 +21,9 @@ export function buildStaffTaskTools(tasks: StaffTasksService): AgentToolDef[] {
   return [createTasksTool(tasks), urgeTaskTool(tasks), rescheduleTaskTool(tasks)];
 }
 
-/** 从执行上下文构造会话身份（守卫经 staff-agent 注入）；缺失即编程错误，直接抛 */
-function staffIdentityFromCtx(ctx: ToolExecContext): StaffIdentity {
+/** 从执行上下文构造会话身份（守卫经 staff-agent 注入）；缺失即编程错误，直接抛。
+ *  M4-C 起供同目录其他写/草稿工具复用（staff-performance.tools）。 */
+export function staffIdentityFromCtx(ctx: ToolExecContext): StaffIdentity {
   if (
     !ctx.adminId ||
     typeof ctx.staffExtId !== 'number' ||

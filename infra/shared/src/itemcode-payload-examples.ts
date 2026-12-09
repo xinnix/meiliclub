@@ -147,6 +147,8 @@ export const ITEMCODE_EVENT_PAYLOAD_EXAMPLES: Record<string, Record<string, unkn
     dealerExternalId: 88,
     dealerPath: [88],
     expiryDate: '2026-12-10',
+    // M4-C：码值进任务 payload，staffapp 任务详情跳业绩登记页预填（mono emit 同步加键）
+    codeValue: '8863081512345678',
   },
   [OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED]: {
     brandId: 1,
