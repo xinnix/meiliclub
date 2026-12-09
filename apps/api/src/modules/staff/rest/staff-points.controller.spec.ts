@@ -37,6 +37,7 @@ const staff: StaffIdentity = {
   scope: 'STORE',
   dealerId: 88,
   name: '张小丽',
+  identities: [],
 };
 
 describe('StaffPointsController', () => {
