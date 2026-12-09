@@ -53,6 +53,7 @@ import { StoreListPage } from './modules/store';
 import {
   ChannelBindingListPage,
   BeauticianPairingPage,
+  WecomDeptMappingPage,
   StoreVisitListPage,
 } from './modules/channel';
 import { MerchantListPage } from './modules/merchant';
@@ -71,7 +72,7 @@ import { PosPage } from './modules/pos';
 import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
-import { LiveCodeListPage } from './modules/growth/live-code';
+import { LiveCodeListPage, StoreLiveCodeBatchPage } from './modules/growth/live-code';
 import { AreaCodeListPage } from './modules/growth/area-code';
 import { QrMaterialPage } from './modules/growth/pages/QrMaterialPage';
 import { MomentDraftListPage } from './modules/moment';
@@ -117,6 +118,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/stores': <StoreListPage />,
   '/channel-bindings': <ChannelBindingListPage />,
   '/beautician-pairing': <BeauticianPairingPage />,
+  '/wecom-dept-mapping': <WecomDeptMappingPage />,
   '/store-visits': <StoreVisitListPage />,
   '/merchants': <MerchantListPage />,
   '/itemcode/sync': <ItemcodeSyncStatusPage />,
@@ -145,6 +147,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/articles': <ArticleListPage />,
   '/article-comments': <ArticleCommentListPage />,
   '/live-codes': <LiveCodeListPage />,
+  '/live-code-batch': <StoreLiveCodeBatchPage />,
   '/area-codes': <AreaCodeListPage />,
   '/qr-material': <QrMaterialPage />,
   '/kf/sessions': <SessionListPage />,
