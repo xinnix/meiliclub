@@ -86,6 +86,18 @@ function classifyError(e: unknown, timedOut: boolean): { errorClass: string; err
   return { errorClass: 'unknown', errorMsg: msg };
 }
 
+/**
+ * input_audio.data 的 Data URI 前缀 mime（按容器格式）。qwen 系 ASR 的 data 字段只收
+ * 音频 URL 或 Base64 Data URI（官方文档「URL or Base64 Data URI」；裸 base64 会被当
+ * URL 解析报 400「The provided URL does not appear to be valid」，2026-12-09 实测）。
+ */
+const AUDIO_MIME_BY_FORMAT: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  aac: 'audio/aac',
+  m4a: 'audio/mp4',
+};
+
 export interface LlmChatParams {
   systemPrompt: string;
   userContent: string;
@@ -144,7 +156,7 @@ export interface LlmChatVisionJsonParams {
 
 /** 语音转写入参（OpenAI 兼容 input_audio；连接/模型由调用方给，未配置时调用方降级） */
 export interface LlmTranscribeParams {
-  /** 音频 base64（裸编码，不带 data: 前缀） */
+  /** 音频 base64（裸编码，不带前缀；发送时包成 Data URI——qwen 系 ASR 的 data 字段只收 URL 或 Base64 Data URI，裸 base64 会被当 URL 解析报 400） */
   audioBase64: string;
   /** 音频容器格式：mp3/aac/wav/m4a 等（input_audio 支持集） */
   format: string;
@@ -328,8 +340,8 @@ export class LlmClientService {
   /**
    * 语音转写单次调用（OpenAI 兼容 input_audio；小芬「按住说话」的语音转文字）。
    * 独立于 chat* 系列：ASR 无 temperature/max_tokens 语义，连接/模型由调用方显式给
-   * （平台参数 ASR_API_URL / ASR_API_KEY / ASR_MODEL，未配置时调用方降级），出参取
-   * choices[0].message.content 文本。埋点铁律同上：trace 缺省不埋点；失败 throw 由调用方降级。
+   * （平台参数「语音识别接入」绑定 LLM 接入，历史 ASR_API_URL/ASR_API_KEY 回退，未配置时调用方降级），
+   * 出参取 choices[0].message.content 文本。埋点铁律同上：trace 缺省不埋点；失败 throw 由调用方降级。
    */
   async transcribeAudio(params: LlmTranscribeParams): Promise<string> {
     const model = params.model || 'qwen3-asr-flash';
@@ -357,7 +369,10 @@ export class LlmClientService {
               content: [
                 {
                   type: 'input_audio',
-                  input_audio: { data: params.audioBase64, format: params.format },
+                  input_audio: {
+                    data: `data:${AUDIO_MIME_BY_FORMAT[params.format] ?? 'audio/octet-stream'};base64,${params.audioBase64}`,
+                    format: params.format,
+                  },
                 },
               ],
             },
