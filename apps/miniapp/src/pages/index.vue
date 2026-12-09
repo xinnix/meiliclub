@@ -291,6 +291,9 @@ function goToPoints() {
       </view>
     </view>
 
+    <!-- 视频号直播卡：直播中/预告两态；未配置 sph id、接口不可用（100008 等）时整体不渲染 -->
+    <ChannelsLiveCard />
+
     <!-- 今日为你选：处方化推荐（首页叙事改为 服务 → 处方 → 内容） -->
     <view v-if="productsError" class="section-error" @tap="loadRecommendProducts">
       <text class="section-error-text">今日推荐加载失败</text>

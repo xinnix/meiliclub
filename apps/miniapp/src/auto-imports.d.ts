@@ -42,6 +42,8 @@ declare global {
   const eagerComputed: typeof import('@vueuse/core')['eagerComputed']
   const effectScope: typeof import('vue')['effectScope']
   const extendRef: typeof import('@vueuse/core')['extendRef']
+  const formatNoticeStartTime: typeof import('./composables/useChannelsLive')['formatNoticeStartTime']
+  const getChannelsLiveSnapshot: typeof import('./composables/useChannelsLive')['getChannelsLiveSnapshot']
   const getCurrentInstance: typeof import('vue')['getCurrentInstance']
   const getCurrentScope: typeof import('vue')['getCurrentScope']
   const getMyCode: typeof import('./utils/referral')['getMyCode']
@@ -109,7 +111,9 @@ declare global {
   const onUpdated: typeof import('vue')['onUpdated']
   const onWatcherCleanup: typeof import('vue')['onWatcherCleanup']
   const openAssistantSheet: typeof import('./composables/useAssistantSheet')['openAssistantSheet']
+  const openChannelsLive: typeof import('./composables/useChannelsLive')['openChannelsLive']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
+  const pickChannelsLiveCardView: typeof import('./composables/useChannelsLive')['pickChannelsLiveCardView']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
   const reactify: typeof import('@vueuse/core')['reactify']
@@ -125,6 +129,7 @@ declare global {
   const refDefault: typeof import('@vueuse/core')['refDefault']
   const refThrottled: typeof import('@vueuse/core')['refThrottled']
   const refWithControl: typeof import('@vueuse/core')['refWithControl']
+  const reserveChannelsLive: typeof import('./composables/useChannelsLive')['reserveChannelsLive']
   const resolveComponent: typeof import('vue')['resolveComponent']
   const resolveRef: typeof import('@vueuse/core')['resolveRef']
   const resolveUnref: typeof import('@vueuse/core')['resolveUnref']
@@ -351,6 +356,9 @@ declare global {
   // @ts-ignore
   export type { AssistantChatMessage, ReferenceItem } from './composables/useAssistantChat'
   import('./composables/useAssistantChat')
+  // @ts-ignore
+  export type { ChannelsLiveCardView, ChannelsLiveSnapshot } from './composables/useChannelsLive'
+  import('./composables/useChannelsLive')
 }
 
 // for vue template auto import
@@ -372,6 +380,8 @@ declare module 'vue' {
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
+    readonly formatNoticeStartTime: UnwrapRef<typeof import('./composables/useChannelsLive')['formatNoticeStartTime']>
+    readonly getChannelsLiveSnapshot: UnwrapRef<typeof import('./composables/useChannelsLive')['getChannelsLiveSnapshot']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getMyCode: UnwrapRef<typeof import('./utils/referral')['getMyCode']>
@@ -428,10 +438,13 @@ declare module 'vue' {
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
     readonly onWatcherCleanup: UnwrapRef<typeof import('vue')['onWatcherCleanup']>
     readonly openAssistantSheet: UnwrapRef<typeof import('./composables/useAssistantSheet')['openAssistantSheet']>
+    readonly openChannelsLive: UnwrapRef<typeof import('./composables/useChannelsLive')['openChannelsLive']>
+    readonly pickChannelsLiveCardView: UnwrapRef<typeof import('./composables/useChannelsLive')['pickChannelsLiveCardView']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
     readonly ref: UnwrapRef<typeof import('vue')['ref']>
+    readonly reserveChannelsLive: UnwrapRef<typeof import('./composables/useChannelsLive')['reserveChannelsLive']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly savePendingRef: UnwrapRef<typeof import('./utils/referral')['savePendingRef']>
     readonly scanProductCode: UnwrapRef<typeof import('./utils/itemcode')['scanProductCode']>
