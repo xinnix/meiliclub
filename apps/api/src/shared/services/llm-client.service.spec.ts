@@ -807,4 +807,45 @@ describe('chatWithToolsStream（流式 tools 门面）', () => {
     expect(row.outputTokens).toBe(6);
     expect(row.sceneKey).toBe('boss_insight');
   });
+
+  it('transcribeAudio：audio data 包 Data URI 前缀（裸 base64 会被服务端当 URL 解析报 400），mime 按容器格式映射', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: ' 你好 ' } }], usage: {} }),
+    });
+    const content = await createService().transcribeAudio({
+      audioBase64: 'UklGRg==',
+      format: 'mp3',
+      apiUrl: 'https://api.x.com/v1',
+      apiKey: 'sk-1',
+    });
+    expect(content).toBe('你好');
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.x.com/v1/chat/completions');
+    const body = JSON.parse(init.body);
+    expect(body.model).toBe('qwen3-asr-flash');
+    expect(body.messages[0].content[0].type).toBe('input_audio');
+    expect(body.messages[0].content[0].input_audio).toEqual({
+      data: 'data:audio/mpeg;base64,UklGRg==',
+      format: 'mp3',
+    });
+  });
+
+  it('transcribeAudio：m4a 映射 audio/mp4；未配置模型缺省 qwen3-asr-flash', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'x' } }], usage: {} }),
+    });
+    await createService().transcribeAudio({
+      audioBase64: 'AAAA',
+      format: 'm4a',
+      apiUrl: 'https://api.x.com/v1',
+      apiKey: 'sk-1',
+      model: 'qwen-audio-3.1-asr-flash',
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.messages[0].content[0].input_audio.data).toBe('data:audio/mp4;base64,AAAA');
+    expect(body.model).toBe('qwen-audio-3.1-asr-flash');
+  });
 });
