@@ -20,12 +20,14 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
   GENERATE_TASK: { label: '生成跟进任务', color: 'blue' },
   PROFILE_REFRESH: { label: '刷新客户画像', color: 'purple' },
   SUMMARY_REPORT: { label: '经营日报', color: 'geekblue' },
+  STAFF_DAILY_REPORT: { label: '员工日报', color: 'cyan' },
 };
 
 const SCHEDULE_LABELS: Record<string, string> = {
   HOURLY: '每小时',
   DAILY_04: '每天 04:00',
   DAILY_09: '每天 09:00',
+  DAILY_20: '每天 20:00',
   DAILY_21: '每天 21:00',
   ON_EVENT: '事件驱动',
 };

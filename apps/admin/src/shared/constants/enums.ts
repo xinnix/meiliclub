@@ -390,12 +390,14 @@ export const AgentTriggerActionOptions = [
   { label: 'GENERATE_TASK', value: 'GENERATE_TASK' },
   { label: 'PROFILE_REFRESH', value: 'PROFILE_REFRESH' },
   { label: 'SUMMARY_REPORT', value: 'SUMMARY_REPORT' },
+  { label: 'STAFF_DAILY_REPORT', value: 'STAFF_DAILY_REPORT' },
 ] as const;
 
 export const AgentTriggerScheduleOptions = [
   { label: 'HOURLY', value: 'HOURLY' },
   { label: 'DAILY_04', value: 'DAILY_04' },
   { label: 'DAILY_09', value: 'DAILY_09' },
+  { label: 'DAILY_20', value: 'DAILY_20' },
   { label: 'DAILY_21', value: 'DAILY_21' },
   { label: 'ON_EVENT', value: 'ON_EVENT' },
 ] as const;
