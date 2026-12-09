@@ -193,15 +193,6 @@ function goToPoints() {
     goToLogin()
   }
 }
-
-/** AI 测肤入口：测肤 tab 页（问卷 + 拍照 VLM 评估 + 测肤记录），后端全端点 JWT 门控——未登录先引导登录 */
-function goSkin() {
-  if (isLoggedIn.value) {
-    uni.switchTab({ url: '/pages/skin/index' })
-  } else {
-    goToLogin()
-  }
-}
 </script>
 
 <template>
@@ -297,22 +288,6 @@ function goSkin() {
             <text class="advisor-sub">有问必答 · 随时待命</text>
           </view>
         </view>
-      </view>
-    </view>
-
-    <!-- AI 测肤：测肤 tab 页（问卷 + 拍照 VLM 肌肤评估 + 测肤记录），入口未登录先引导登录 -->
-    <view class="px-4 pt-3">
-      <view class="skin-entry-card" @tap="goSkin">
-        <view class="skin-entry-icon">
-          <text class="skin-entry-glyph">肤</text>
-        </view>
-        <view class="skin-entry-info">
-          <text class="skin-entry-title">AI 测肤 · 肌肤测评</text>
-          <text class="skin-entry-sub">{{
-            isLoggedIn ? '拍张照，AI 帮你读懂肌肤状态' : '登录后体验 AI 肌肤测评'
-          }}</text>
-        </view>
-        <text class="skin-entry-arrow">›</text>
       </view>
     </view>
 
@@ -773,68 +748,6 @@ function goSkin() {
 .advisor-sub {
   font-size: 20rpx;
   color: #5c5c64;
-}
-
-/* AI 测肤入口卡：浅紫「AI/服务」语义（与 lilac 服务台卡同源） */
-.skin-entry-card {
-  display: flex;
-  align-items: center;
-  gap: 24rpx;
-  background: linear-gradient(135deg, #f6f2fa, #efe8f7);
-  border: 1rpx solid rgba(210, 194, 232, 0.65);
-  border-radius: 40rpx;
-  padding: 28rpx 32rpx;
-  transition: opacity 0.2s ease;
-
-  &:active {
-    opacity: 0.85;
-  }
-}
-
-.skin-entry-icon {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #8b64c4, #6e47b0);
-  box-shadow: 0 4rpx 14rpx rgba(110, 71, 176, 0.25);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.skin-entry-glyph {
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.skin-entry-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4rpx;
-  min-width: 0;
-}
-
-.skin-entry-title {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: #2a2a2e;
-}
-
-.skin-entry-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.skin-entry-arrow {
-  font-size: 36rpx;
-  color: #6e47b0;
-  flex-shrink: 0;
 }
 
 /* 区块标题：衬线（演示 serif 标题语言） */

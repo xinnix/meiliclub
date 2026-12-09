@@ -9,6 +9,15 @@ import { openAssistantSheet } from '@/composables/useAssistantSheet'
  * 未登录 tap 先引导登录；商品详情页 tap 携带 slug 上下文；助手聊天页自身隐藏。
  */
 const visible = ref(true)
+/** 是否 tabBar 页：tabBar 页 webview 止于 tabBar 上沿（清单与 pages.config.ts tabBar.list 对齐） */
+const TABBAR_ROUTES = [
+  'pages/index',
+  'pages/mall/index',
+  'pages/skin/index',
+  'pages/order/list',
+  'pages/profile/index',
+]
+const onTabBar = ref(true)
 
 onMounted(() => {
   try {
@@ -17,6 +26,7 @@ onMounted(() => {
     const route: string = top?.route ?? top?.__route__ ?? ''
     // AI 助手聊天页与登录页不展示（聊天页已有完整对话界面）
     visible.value = !route.includes('pages/assistant') && !route.includes('pages/login')
+    onTabBar.value = TABBAR_ROUTES.includes(route)
   } catch {
     visible.value = true
   }
@@ -43,7 +53,7 @@ function open() {
 </script>
 
 <template>
-  <view v-if="visible" class="ai-dock" @tap="open">
+  <view v-if="visible" class="ai-dock" :class="{ 'ai-dock--page': !onTabBar }" @tap="open">
     <view class="ai-dock__spark">
       <text class="ai-dock__spark-glyph">✦</text>
     </view>
@@ -55,12 +65,12 @@ function open() {
 </template>
 
 <style scoped>
-/* 固定底部：tabBar 页落在 tabBar 上方，普通页贴近底部（mono ai-dock 同口径） */
+/* 固定底部：tabBar 页贴 tabBar 上沿悬停，普通页让过底部安全区（mono ai-dock 同口径） */
 .ai-dock {
   position: fixed;
   left: 32rpx;
   right: 32rpx;
-  bottom: calc(env(safe-area-inset-bottom) + 130rpx);
+  bottom: 20rpx;
   z-index: 390;
   display: flex;
   align-items: center;
@@ -72,8 +82,19 @@ function open() {
   box-sizing: border-box;
   transition: opacity 0.2s ease;
 }
+
+/* #ifdef H5 */
+/* H5 的 tabBar 是页内 50px 固定条（fixed 相对整视口），让过 uni 注入的 --window-bottom（tabBar 高 + 安全区） */
+.ai-dock {
+  bottom: calc(var(--window-bottom, 50px) + 20rpx);
+}
+/* #endif */
 .ai-dock:active {
   opacity: 0.85;
+}
+/* 普通（非 tabBar）页：页面延伸至屏幕底，需让过安全区 */
+.ai-dock--page {
+  bottom: calc(env(safe-area-inset-bottom) + 20rpx);
 }
 /* 四芒星：lime 圆底 + 橄榄色星（小芬视觉锤，与抽屉头部头像同族） */
 .ai-dock__spark {
