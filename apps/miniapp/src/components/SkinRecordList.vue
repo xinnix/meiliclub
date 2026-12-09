@@ -1,31 +1,22 @@
 <script setup lang="ts">
 import type { SkinMetrics } from '@meiliclub/shared'
 import type { SkinReportView } from '@/api/skin'
-import { onLoad } from '@dcloudio/uni-app'
 import { toSkinMetricViews } from '@meiliclub/shared'
 /**
- * 我的皮肤档案（A-P2）：历次报告时间线，支持进入单份报告复查；
- * 每份报告可删除关联照片（报告文字保留）。
+ * 测肤记录列表（原 pages/skin/archive 的记录区，抽为组件嵌入测肤 tab 页）。
+ * 组件仅在「测肤记录」分段挂载（v-if 分支），挂载即加载；父级可在 onShow 调 load() 刷新。
+ * 每份报告可进入报告复查、删除关联照片（报告文字保留）。
  */
-import { computed, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { skinApi } from '@/api/skin'
-import AppNavBar from '@/components/AppNavBar.vue'
 
-definePage({
-  style: {
-    navigationStyle: 'custom',
-    backgroundColor: '#F6F5F8',
-  },
-})
+const emit = defineEmits<{
+  /** 空态「去测肤」：父级切回测肤分段 */
+  (e: 'start'): void
+}>()
 
 const reports = ref<SkinReportView[]>([])
 const loading = ref(true)
-
-const headline = computed(() =>
-  reports.value.length
-    ? `${reports.value[0].skinType} · ${reports.value.length} 份报告`
-    : '还没有报告',
-)
 
 function topConcerns(r: SkinReportView) {
   return (r.concerns ?? []).slice(0, 2).join(' · ')
@@ -76,65 +67,54 @@ function openReport(r: SkinReportView) {
   uni.navigateTo({ url: `/pages/skin/report?id=${r.id}` })
 }
 
-function goTest() {
-  uni.navigateTo({ url: '/pages/skin/index' })
-}
+onMounted(load)
 
-onLoad(load)
+defineExpose({ load })
 </script>
 
 <template>
-  <view class="page-root">
-    <AppNavBar title="我的皮肤档案" />
-    <view class="content">
-      <view class="headline">
-        <text class="headline-title">{{ headline }}</text>
-        <text class="headline-action" @tap="goTest">再测一次</text>
-      </view>
-
-      <view v-if="loading" class="state-card">
-        <text class="state-text">加载中…</text>
-      </view>
-      <view v-else-if="!reports.length" class="state-card">
-        <text class="state-text">还没有测肤报告，花 3 分钟认识一下你的肌肤。</text>
-        <view class="primary-btn" @tap="goTest">
-          <text class="primary-btn-text">去测肤</text>
-        </view>
-      </view>
-
-      <template v-else>
-        <view v-for="r in reports" :key="r.id" class="report-card" @tap="openReport(r)">
-          <view class="rc-head">
-            <text class="rc-date">{{ formatTime(r.reportedAt) }}</text>
-            <text class="rc-source">{{ r.source === 'SOFT' ? '软测肤' : '仪器导入' }}</text>
-          </view>
-          <view class="rc-tags">
-            <text class="rc-tag main">{{ r.skinType }}</text>
-            <text v-if="topConcerns(r)" class="rc-tag">{{ topConcerns(r) }}</text>
-            <text v-if="topScore(r)" class="rc-tag weak">{{ topScore(r) }}</text>
-          </view>
-          <text class="rc-summary">{{ r.summary }}</text>
-          <view class="rc-foot">
-            <text class="rc-link">查看报告</text>
-            <text v-if="r.hasPhoto" class="rc-photo-action" @tap.stop="removePhoto(r)"
-              >删除照片</text
-            >
-          </view>
-        </view>
-      </template>
+  <view class="records">
+    <view class="headline">
+      <text class="headline-title">{{
+        reports.length ? `${reports[0].skinType} · ${reports.length} 份报告` : '还没有报告'
+      }}</text>
+      <text class="headline-action" @tap="emit('start')">再测一次</text>
     </view>
+
+    <view v-if="loading" class="state-card">
+      <text class="state-text">加载中…</text>
+    </view>
+    <view v-else-if="!reports.length" class="state-card">
+      <text class="state-text">还没有测肤报告，花 3 分钟认识一下你的肌肤。</text>
+      <view class="primary-btn" @tap="emit('start')">
+        <text class="primary-btn-text">去测肤</text>
+      </view>
+    </view>
+
+    <template v-else>
+      <view v-for="r in reports" :key="r.id" class="report-card" @tap="openReport(r)">
+        <view class="rc-head">
+          <text class="rc-date">{{ formatTime(r.reportedAt) }}</text>
+          <text class="rc-source">{{ r.source === 'SOFT' ? '软测肤' : '仪器导入' }}</text>
+        </view>
+        <view class="rc-tags">
+          <text class="rc-tag main">{{ r.skinType }}</text>
+          <text v-if="topConcerns(r)" class="rc-tag">{{ topConcerns(r) }}</text>
+          <text v-if="topScore(r)" class="rc-tag weak">{{ topScore(r) }}</text>
+        </view>
+        <text class="rc-summary">{{ r.summary }}</text>
+        <view class="rc-foot">
+          <text class="rc-link">查看报告</text>
+          <text v-if="r.hasPhoto" class="rc-photo-action" @tap.stop="removePhoto(r)">删除照片</text>
+        </view>
+      </view>
+    </template>
   </view>
 </template>
 
 <style lang="scss" scoped>
-.page-root {
-  min-height: 100vh;
-  background: #f6f5f8;
-  padding-bottom: 80rpx;
-}
-
-.content {
-  padding: 8rpx 40rpx 0;
+.records {
+  padding-top: 8rpx;
 }
 
 .headline {

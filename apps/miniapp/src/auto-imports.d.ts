@@ -358,7 +358,6 @@ declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
-    readonly aiRemoRetracted: UnwrapRef<typeof import('./composables/useAiRemoRetract')['aiRemoRetracted']>
     readonly buildSharePath: UnwrapRef<typeof import('./utils/referral')['buildSharePath']>
     readonly clearLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['clearLoginCancelled']>
     readonly clearReferralLocal: UnwrapRef<typeof import('./utils/referral')['clearReferralLocal']>
@@ -385,8 +384,6 @@ declare module 'vue' {
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
-    readonly markAiRemoScroll: UnwrapRef<typeof import('./composables/useAiRemoRetract')['markAiRemoScroll']>
-    readonly markAiRemoTouch: UnwrapRef<typeof import('./composables/useAiRemoRetract')['markAiRemoTouch']>
     readonly markLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['markLoginCancelled']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>

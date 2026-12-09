@@ -34,7 +34,6 @@ type _LocationUrl =
   "/pages/service-feed/index" |
   "/pages/service-profile/index" |
   "/pages/service-settings/index" |
-  "/pages/skin/archive" |
   "/pages/skin/index" |
   "/pages/skin/photo" |
   "/pages/skin/report" |
@@ -51,7 +50,7 @@ interface NavigateToOptions {
 interface RedirectToOptions extends NavigateToOptions {}
 
 interface SwitchTabOptions {
-  url: "/pages/index" | "/pages/mall/index" | "/pages/order/list" | "/pages/profile/index"
+  url: "/pages/index" | "/pages/mall/index" | "/pages/skin/index" | "/pages/order/list" | "/pages/profile/index"
 }
 
 type ReLaunchOptions = NavigateToOptions | SwitchTabOptions;

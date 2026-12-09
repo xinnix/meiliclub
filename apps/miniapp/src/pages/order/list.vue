@@ -235,6 +235,8 @@ function goMall() {
 .page-root {
   min-height: 100vh;
   background-color: #f6f5f8;
+  /* 底部留白避开常驻问小芬 dock（130rpx 悬浮 + ~92rpx 高） */
+  padding-bottom: calc(env(safe-area-inset-bottom) + 240rpx);
 }
 
 .tabs {

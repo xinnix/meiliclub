@@ -8,16 +8,16 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AdvisorCell: typeof import('./components/AdvisorCell.vue')['default']
-    AiServiceDeskCard: typeof import('./components/AiServiceDeskCard.vue')['default']
     AppFooter: typeof import('./components/AppFooter.vue')['default']
     AppLogos: typeof import('./components/AppLogos.vue')['default']
     AppNavBar: typeof import('./components/AppNavBar.vue')['default']
-    AssistantFab: typeof import('./components/AssistantFab.vue')['default']
+    AssistantDock: typeof import('./components/AssistantDock.vue')['default']
     AssistantSheet: typeof import('./components/AssistantSheet.vue')['default']
     CustomTabBar: typeof import('./components/CustomTabBar.vue')['default']
     GlobalLoading: typeof import('./components/GlobalLoading.vue')['default']
     McQrCode: typeof import('./components/McQrCode.vue')['default']
     NewsPopup: typeof import('./components/NewsPopup.vue')['default']
+    SkinRecordList: typeof import('./components/SkinRecordList.vue')['default']
     StorePicker: typeof import('./components/StorePicker.vue')['default']
   }
 }

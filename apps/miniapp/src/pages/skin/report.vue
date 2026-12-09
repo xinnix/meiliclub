@@ -158,7 +158,9 @@ function goGoods(item: { productId: string }) {
 }
 
 function goArchive() {
-  uni.redirectTo({ url: '/pages/skin/archive' })
+  // 测肤记录并入测肤 tab 页：switchTab 不能带 query，用 storage 标记落记录段
+  uni.setStorageSync('skinTab', 'record')
+  uni.switchTab({ url: '/pages/skin/index' })
 }
 </script>
 

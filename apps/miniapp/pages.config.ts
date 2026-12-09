@@ -52,14 +52,6 @@ export default defineUniPages({
       },
     },
     {
-      path: 'pages/skin/archive',
-      type: 'page',
-      style: {
-        backgroundColor: '#F6F5F8',
-        navigationStyle: 'custom',
-      },
-    },
-    {
       path: 'pages/store/claim',
       type: 'page',
       style: {
@@ -115,6 +107,12 @@ export default defineUniPages({
         text: '商城',
         iconPath: 'static/tabbar/shop.png',
         selectedIconPath: 'static/tabbar/shop-active.png',
+      },
+      {
+        pagePath: 'pages/skin/index',
+        text: '测肤',
+        iconPath: 'static/tabbar/skin.png',
+        selectedIconPath: 'static/tabbar/skin-active.png',
       },
       {
         pagePath: 'pages/order/list',

@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import type { SkinMeta } from '@/api/skin'
 /**
- * 测肤 · 第 1 步 问卷（A-P2，定制方案 §7.3）。
- * 四道单选 + 照片用途单独勾选授权；全部答完且勾了授权才能进拍照。
+ * 测肤 tab 页（A-P2，定制方案 §7.3）：分段「测肤 / 测肤记录」。
+ * 测肤 = 四道单选问卷 + 照片用途授权（拍照/报告仍独立页）；测肤记录 = SkinRecordList。
+ * tabBar 页 keep-alive：meta/记录按需加载（首次可见才请求），跨段切换保持状态；
+ * 其他页跳转经 storage 标记 skinTab=record 落在记录段（switchTab 不能带 query）。
  */
+import { onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { skinApi } from '@/api/skin'
 import AppNavBar from '@/components/AppNavBar.vue'
+import SkinRecordList from '@/components/SkinRecordList.vue'
 
 definePage({
   style: {
@@ -15,9 +19,19 @@ definePage({
   },
 })
 
+const SKIN_TAB_FLAG = 'skinTab'
+
+const isLoggedIn = ref(false)
+const segment = ref<'test' | 'record'>('test')
+
 const meta = ref<SkinMeta | null>(null)
+const metaLoading = ref(false)
+/** 拉取失败/功能未开放：内联状态卡（tab 页启动即创建，失败不再 toast 打扰） */
+const metaState = ref<'ok' | 'error' | 'disabled'>('ok')
 const answers = ref<Record<string, string>>({})
 const consented = ref(false)
+
+const recordsRef = ref<InstanceType<typeof SkinRecordList> | null>(null)
 
 const questions = computed(() => meta.value?.questions ?? [])
 /** 每题都有答案且已勾授权才放行 */
@@ -28,17 +42,21 @@ const canNext = computed(
     consented.value,
 )
 
-async function load() {
+async function loadMeta() {
+  if (metaLoading.value || meta.value) return
+  metaLoading.value = true
   try {
     const res = await skinApi.getMeta()
     if (!res.data.enabled) {
-      uni.showToast({ title: '测肤功能暂未开放', icon: 'none' })
-      setTimeout(() => uni.navigateBack(), 800)
+      metaState.value = 'disabled'
       return
     }
     meta.value = res.data
+    metaState.value = 'ok'
   } catch {
-    uni.showToast({ title: '加载失败，请稍后再试', icon: 'none' })
+    metaState.value = 'error'
+  } finally {
+    metaLoading.value = false
   }
 }
 
@@ -52,61 +70,125 @@ function goPhoto() {
   uni.navigateTo({ url: '/pages/skin/photo' })
 }
 
-load()
+function goLogin() {
+  uni.navigateTo({ url: '/pages/login' })
+}
+
+function switchSegment(to: 'test' | 'record') {
+  if (segment.value === to) return
+  segment.value = to
+  if (to === 'test') loadMeta()
+}
+
+onShow(() => {
+  isLoggedIn.value = !!uni.getStorageSync('token')
+
+  // 其他页（报告页/我的页）带标记跳入：落在记录段；已在记录段时刷新列表
+  const wasOnRecord = segment.value === 'record'
+  if (uni.getStorageSync(SKIN_TAB_FLAG) === 'record') {
+    uni.removeStorageSync(SKIN_TAB_FLAG)
+    segment.value = 'record'
+    if (isLoggedIn.value && wasOnRecord) recordsRef.value?.load()
+  }
+
+  // 按需加载：首次可见才请求（tab 页启动即创建，不能在 setup 里打接口）
+  if (isLoggedIn.value) {
+    if (segment.value === 'test') loadMeta()
+  } else {
+    meta.value = null
+  }
+})
 </script>
 
 <template>
   <view class="page-root">
-    <AppNavBar title="肌肤测评" />
+    <AppNavBar title="AI 测肤" />
     <view class="content">
-      <view class="stepper-ui">
-        <view class="st-item on">
-          <view class="st-num"><text>1</text></view>
-          <text class="st-label">问卷</text>
+      <!-- 分段：测肤 | 测肤记录 -->
+      <view class="seg">
+        <view class="seg-item" :class="{ on: segment === 'test' }" @tap="switchSegment('test')">
+          <text class="seg-text">测肤</text>
         </view>
-        <view class="st-line" />
-        <view class="st-item">
-          <view class="st-num"><text>2</text></view>
-          <text class="st-label">拍照</text>
-        </view>
-        <view class="st-line" />
-        <view class="st-item">
-          <view class="st-num"><text>3</text></view>
-          <text class="st-label">报告</text>
+        <view class="seg-item" :class="{ on: segment === 'record' }" @tap="switchSegment('record')">
+          <text class="seg-text">测肤记录</text>
         </view>
       </view>
 
-      <text class="headline">先认识你的肌肤</text>
-      <text class="sub">4 道题，约 1 分钟。答案会和照片一起交给 AI 评估。</text>
+      <!-- 未登录：登录引导（问卷与记录均为 JWT 门控端点） -->
+      <view v-if="!isLoggedIn" class="gate-card">
+        <text class="gate-title">登录后体验 AI 肌肤测评</text>
+        <text class="gate-sub">问卷 + 拍一张素颜照，AI 帮你读懂肌肤状态</text>
+        <view class="primary-btn" @tap="goLogin">
+          <text class="primary-btn-text">去登录</text>
+        </view>
+      </view>
 
-      <view v-for="q in questions" :key="q.key" class="q">
-        <text class="q-label">{{ q.question }}</text>
-        <view class="chips">
-          <view
-            v-for="opt in q.options"
-            :key="opt"
-            class="chip"
-            :class="{ on: answers[q.key] === opt }"
-            @tap="pick(q.key, opt)"
-          >
-            <view class="tick"><text class="tick-mark">✓</text></view>
-            <text class="chip-text">{{ opt }}</text>
+      <!-- 测肤：问卷 -->
+      <template v-else-if="segment === 'test'">
+        <view v-if="metaState === 'disabled'" class="state-card">
+          <text class="state-text">测肤功能暂未开放，敬请期待</text>
+        </view>
+        <view v-else-if="metaState === 'error'" class="state-card" @tap="loadMeta">
+          <text class="state-text">加载失败，请稍后再试</text>
+          <view class="primary-btn">
+            <text class="primary-btn-text">点击重试</text>
           </view>
         </view>
-      </view>
 
-      <view class="consent" @tap="consented = !consented">
-        <view class="checkbox" :class="{ on: consented }">
-          <text v-if="consented" class="check-mark">✓</text>
-        </view>
-        <text class="consent-text">我已阅读并同意：照片仅用于本次肌肤评估，不做其他用途。</text>
-      </view>
+        <template v-else-if="meta">
+          <view class="stepper-ui">
+            <view class="st-item on">
+              <view class="st-num"><text>1</text></view>
+              <text class="st-label">问卷</text>
+            </view>
+            <view class="st-line" />
+            <view class="st-item">
+              <view class="st-num"><text>2</text></view>
+              <text class="st-label">拍照</text>
+            </view>
+            <view class="st-line" />
+            <view class="st-item">
+              <view class="st-num"><text>3</text></view>
+              <text class="st-label">报告</text>
+            </view>
+          </view>
 
-      <view class="btn-area">
-        <view class="primary-btn" :class="{ disabled: !canNext }" @tap="goPhoto">
-          <text class="primary-btn-text">下一步：拍照</text>
-        </view>
-      </view>
+          <text class="headline">先认识你的肌肤</text>
+          <text class="sub">4 道题，约 1 分钟。答案会和照片一起交给 AI 评估。</text>
+
+          <view v-for="q in questions" :key="q.key" class="q">
+            <text class="q-label">{{ q.question }}</text>
+            <view class="chips">
+              <view
+                v-for="opt in q.options"
+                :key="opt"
+                class="chip"
+                :class="{ on: answers[q.key] === opt }"
+                @tap="pick(q.key, opt)"
+              >
+                <view class="tick"><text class="tick-mark">✓</text></view>
+                <text class="chip-text">{{ opt }}</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="consent" @tap="consented = !consented">
+            <view class="checkbox" :class="{ on: consented }">
+              <text v-if="consented" class="check-mark">✓</text>
+            </view>
+            <text class="consent-text">我已阅读并同意：照片仅用于本次肌肤评估，不做其他用途。</text>
+          </view>
+
+          <view class="btn-area">
+            <view class="primary-btn" :class="{ disabled: !canNext }" @tap="goPhoto">
+              <text class="primary-btn-text">下一步：拍照</text>
+            </view>
+          </view>
+        </template>
+      </template>
+
+      <!-- 测肤记录 -->
+      <SkinRecordList v-else ref="recordsRef" @start="switchSegment('test')" />
     </view>
   </view>
 </template>
@@ -115,11 +197,77 @@ load()
 .page-root {
   min-height: 100vh;
   background: #f6f5f8;
-  padding-bottom: 80rpx;
+  /* 底部留白避开常驻问小芬 dock（130rpx 悬浮 + ~92rpx 高） */
+  padding-bottom: calc(env(safe-area-inset-bottom) + 240rpx);
 }
 
 .content {
   padding: 8rpx 40rpx 0;
+}
+
+/* 分段控件：白底胶囊组（lilac 描边；选中 lilac 底紫字） */
+.seg {
+  display: flex;
+  gap: 8rpx;
+  margin: 12rpx 0 8rpx;
+  padding: 8rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 999rpx;
+}
+
+.seg-item {
+  flex: 1;
+  height: 68rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease;
+}
+
+.seg-item.on {
+  background: #efe8f7;
+}
+
+.seg-text {
+  font-size: 26rpx;
+  color: #8a8a92;
+  font-weight: 500;
+}
+
+.seg-item.on .seg-text {
+  color: #6e47b0;
+  font-weight: 600;
+}
+
+/* 登录引导/状态卡：白底圆角卡 */
+.gate-card,
+.state-card {
+  margin-top: 24rpx;
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 60rpx 40rpx;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 32rpx;
+  align-items: center;
+}
+
+.gate-title,
+.state-text {
+  color: #2a2a2e;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.gate-sub {
+  margin-top: -16rpx;
+  color: #8a8a92;
+  font-size: 26rpx;
+  line-height: 1.6;
 }
 
 /* 三步 stepper（演示 stepper-ui：圆节点 + 连线，当前步 lime 软底、已完成 lime 实底白勾） */
@@ -318,5 +466,17 @@ load()
   font-size: 32rpx;
   font-weight: 600;
   letter-spacing: 2rpx;
+}
+
+/* 状态卡里的按钮窄一点 */
+.gate-card .primary-btn,
+.state-card .primary-btn {
+  height: 80rpx;
+  padding: 0 60rpx;
+}
+
+.gate-card .primary-btn-text,
+.state-card .primary-btn-text {
+  font-size: 28rpx;
 }
 </style>

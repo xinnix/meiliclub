@@ -187,7 +187,13 @@ function goToServiceProfile() {
 }
 
 function goToSkinArchive() {
-  uni.navigateTo({ url: '/pages/skin/archive' })
+  // 皮肤档案并入测肤 tab 页的「测肤记录」段：switchTab 不能带 query，用 storage 标记
+  uni.setStorageSync('skinTab', 'record')
+  uni.switchTab({ url: '/pages/skin/index' })
+}
+
+function goToServiceFeed() {
+  uni.navigateTo({ url: '/pages/service-feed/index' })
 }
 
 function goToStaff() {
@@ -336,6 +342,10 @@ function handleLogout() {
         <text class="menu-label">服务档案</text>
         <view class="menu-arrow" />
       </view>
+      <view class="menu-item" @tap="goToServiceFeed">
+        <text class="menu-label">服务动态</text>
+        <view class="menu-arrow" />
+      </view>
       <view class="menu-item" @tap="goToSettings">
         <text class="menu-label">偏好与授权</text>
         <view class="menu-arrow" />
@@ -377,7 +387,8 @@ function handleLogout() {
 .page-root {
   min-height: 100vh;
   background-color: #f6f5f8;
-  padding: 20rpx 32rpx 60rpx;
+  /* 底部留白避开常驻问小芬 dock（130rpx 悬浮 + ~92rpx 高） */
+  padding: 20rpx 32rpx calc(env(safe-area-inset-bottom) + 240rpx);
   box-sizing: border-box;
 }
 

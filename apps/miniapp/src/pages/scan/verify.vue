@@ -216,9 +216,10 @@ function goPoints() {
   uni.navigateTo({ url: '/pages/points/index' })
 }
 
-/** 领完积分顺势邀请测肤（定制方案 §7.3：测肤是扫码领积分后的下一步）；开关关闭由测肤页自行兜底退出 */
+/** 领完积分顺势邀请测肤（定制方案 §7.3：测肤是扫码领积分后的下一步）；开关关闭由测肤页自行兜底 */
 function goSkin() {
-  uni.navigateTo({ url: '/pages/skin/index' })
+  // 测肤页已是 tabBar 页，navigateTo 会报错，走 switchTab
+  uni.switchTab({ url: '/pages/skin/index' })
 }
 
 function failText(raw: string) {
