@@ -322,8 +322,8 @@ describe('GiftService.redeemForStaff（D5-B 员工钱包）', () => {
   });
 
   it('积分+现金礼品拒绝：员工钱包无支付环节', async () => {
-    const { service, tx } = createStaffHarness();
-    service['prisma'].gift.findFirst.mockResolvedValue({
+    const { service, prisma, tx } = createStaffHarness();
+    prisma.gift.findFirst.mockResolvedValue({
       id: 'g1',
       name: '换购品',
       pointsPrice: 100,
