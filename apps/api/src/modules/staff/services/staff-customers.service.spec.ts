@@ -34,6 +34,7 @@ const STAFF: StaffIdentity = {
   scope: 'STORE',
   dealerId: 3,
   name: '张小丽',
+  identities: [],
 };
 
 describe('buildSearchWhere（搜索条件纯函数）', () => {

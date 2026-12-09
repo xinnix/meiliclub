@@ -30,6 +30,22 @@ export interface MonoQueryPage {
 }
 
 /**
+ * mono overview 聚合响应（GET /open/mall/query/overview，单对象）。
+ * 数值字段缺失/非法一律 null——P1 metrics 按 null 跳过该格，不造 0；
+ * myPerformanceMonth/mySalePoints 为 mono 侧 P1 扩展（仅 SELF_GUID/SELF_EXPERT 非 null），
+ * 老 mono 未上线时自然为 null。
+ */
+export interface MonoOverview {
+  stockTotal: number | null;
+  warningCount: number | null;
+  transfersInFlight: number | null;
+  soldTotal: number | null;
+  soldToday: number | null;
+  myPerformanceMonth: number | null;
+  mySalePoints: number | null;
+}
+
+/**
  * 一物一码员工范围只读查询客户端（staff 工具专用，GET-only）。
  *
  * 复用 itemcode 模块的出站签名（buildSignedHeaders）与配置（平台参数 itemcode 组，
@@ -100,11 +116,61 @@ export class StaffMonoClientService {
     return this.fetchPage(QUERY_ENDPOINTS.customer_activity, query);
   }
 
-  /** 签名 GET + 传输重试 + 响应解析（inventory/transfers/customer_activity 共用出站段） */
+  /**
+   * P1 今天页速览：工作台概览聚合（GET /open/mall/query/overview，单对象非分页）。
+   * 范围仍由操作人服务端解析（staffUserId 仅作操作人标识透传）。
+   * 响应缺字段（含 myPerformanceMonth/mySalePoints 扩展未上线）→ null，调用方跳过该格。
+   */
+  async queryOverview(staffUserId: number): Promise<MonoOverview> {
+    if (!this.settings.get('ITEMCODE_ENABLED')) {
+      throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
+    }
+    const query: StaffQuery = StaffQuerySchema.parse({ staffUserId, page: 1, size: 1 });
+    const { status, json } = await this.fetchWithRetry(QUERY_ENDPOINTS.overview, query);
+    if (status === 200) {
+      const body = (json ?? {}) as Record<string, unknown>;
+      const num = (v: unknown): number | null => {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
+      return {
+        stockTotal: num(body.stockTotal),
+        warningCount: num(body.warningCount),
+        transfersInFlight: num(body.transfersInFlight),
+        soldTotal: num(body.soldTotal),
+        soldToday: num(body.soldToday),
+        myPerformanceMonth: num(body.myPerformanceMonth),
+        mySalePoints: num(body.mySalePoints),
+      };
+    }
+    this.throwForErrorBody(status, json, QUERY_ENDPOINTS.overview);
+  }
+
+  /** 分页查询出站（inventory/transfers/customer_activity 共用）：传输重试 + 分页形状校验 */
   private async fetchPage(
     path: string,
     query: Record<string, string | number | undefined>,
   ): Promise<MonoQueryPage> {
+    const { status, json } = await this.fetchWithRetry(path, query);
+    if (status === 200) {
+      const page = (json ?? null) as MonoQueryPage | null;
+      if (!page || !Array.isArray(page.rows)) {
+        throw new ItemcodeApiError('一物一码查询响应不符合契约', 'RESPONSE_INVALID', 200, json);
+      }
+      return page;
+    }
+    this.throwForErrorBody(status, json, path);
+  }
+
+  /** 签名 GET + 传输重试（inventory/transfers/customer_activity/overview 共用出站段） */
+  private async fetchWithRetry(
+    path: string,
+    query: Record<string, string | number | undefined>,
+  ): Promise<{ status: number; json: unknown }> {
     const baseUrl = (this.settings.get('ITEMCODE_API_URL') as string).replace(/\/+$/, '');
     const appId = this.settings.get('ITEMCODE_APP_ID') as string;
     const secret = this.settings.get('ITEMCODE_APP_SECRET') as string;
@@ -118,6 +184,7 @@ export class StaffMonoClientService {
     const maxAttempts = 1 + RETRY_LIMIT;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       let res: Response;
+      let json: unknown = null;
       try {
         // GET：rawBody = 空串（契约：无 body 对空串取 SHA256）
         res = await fetch(url, {
@@ -132,42 +199,33 @@ export class StaffMonoClientService {
         );
         continue;
       }
-      return await this.parseResponse(res, path);
+      try {
+        json = await res.json();
+      } catch {
+        json = null;
+      }
+      return { status: res.status, json };
     }
     throw new ItemcodeNetworkError(
       `一物一码查询失败（传输层，已重试）：${path} — ${lastNetworkError instanceof Error ? lastNetworkError.message : String(lastNetworkError)}`,
     );
   }
 
-  /** 成功 200 解析 {page,size,total,rows}；错误按契约 {error:{code,message}} 分级抛出 */
-  private async parseResponse(res: Response, path: string): Promise<MonoQueryPage> {
-    if (res.status === 200) {
-      const json = (await res.json()) as MonoQueryPage;
-      if (!Array.isArray(json?.rows)) {
-        throw new ItemcodeApiError('一物一码查询响应不符合契约', 'RESPONSE_INVALID', 200, json);
-      }
-      return json;
-    }
-    // 错误体解析（契约：HTTP 状态码 + { error: { code, message } }）
-    let body: unknown = null;
-    try {
-      body = await res.json();
-    } catch {
-      body = null;
-    }
+  /** 错误体按契约 {error:{code,message}} 分级抛出（fetchPage/queryOverview 共用） */
+  private throwForErrorBody(status: number, body: unknown, path: string): never {
     const errBody = body as { error?: { code?: string; message?: string } } | null;
     const code = errBody?.error?.code ?? null;
-    const message = errBody?.error?.message ?? `一物一码查询返回 HTTP ${res.status}`;
+    const message = errBody?.error?.message ?? `一物一码查询返回 HTTP ${status}`;
 
-    if (res.status === 401) {
+    if (status === 401) {
       throw new ItemcodeAuthError(code ?? 'AUTH', message);
     }
     // 403 范围类：SCOPE_DENIED / SCOPE_NOT_FOUND（QUERY_ERROR_CODES）
-    if (res.status === 403) {
+    if (status === 403) {
       const e = new ItemcodeApiError(message, code, 403, body);
       e.name = 'ItemcodeScopeError';
       throw e;
     }
-    throw new ItemcodeApiError(message, code, res.status, body);
+    throw new ItemcodeApiError(message, code, status, body ?? path);
   }
 }

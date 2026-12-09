@@ -13,6 +13,7 @@ const storeStaffCtx: StaffIdentity = {
   scope: 'STORE',
   dealerId: 9,
   name: '美容师甲',
+  identities: [],
 };
 
 function orderRow(overrides: Record<string, any> = {}) {

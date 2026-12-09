@@ -14,6 +14,7 @@ const STAFF: StaffIdentity = {
   scope: 'STORE',
   dealerId: 3,
   name: '张小丽',
+  identities: [],
 };
 
 const ARTICLE = { id: 'a1', title: '标题', content: '正文', category: '产品知识' };

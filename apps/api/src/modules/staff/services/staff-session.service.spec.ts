@@ -32,7 +32,9 @@ function signTicket(overrides: Partial<Record<string, unknown>> = {}): string {
   return jwt.sign({ ...base, ...overrides }, FULL_KEY, { algorithm: 'HS256' });
 }
 
-function buildService(opts: { shadow?: Record<string, unknown> } = {}) {
+function buildService(
+  opts: { shadow?: Record<string, unknown>; upsertRow?: Record<string, unknown> } = {},
+) {
   const upsert = vi.fn().mockResolvedValue({
     id: 'acct_1',
     staffExtId: 12,
@@ -42,6 +44,8 @@ function buildService(opts: { shadow?: Record<string, unknown> } = {}) {
     dealerName: '罗丽芬滨江银泰店',
     brandName: '罗丽芬',
     isActive: true,
+    identities: [{ type: 'expert', extId: 301 }],
+    ...opts.upsertRow,
   });
   const findUnique = vi.fn().mockResolvedValue(opts.shadow ?? { isActive: true, name: '张小丽' });
   const settings = {
@@ -152,6 +156,35 @@ describe('StaffSessionService.exchange', () => {
     await service.exchange(ticket);
     expect(setIfAbsent).toHaveBeenCalledWith('staff:jti:jti-redis-1', '1', expect.any(Number));
     await expect(service.exchange(ticket)).rejects.toThrow(UnauthorizedException);
+  });
+});
+
+describe('StaffSessionService.exchange identities（P1 角色化）', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  it('美导票 → staff.identities ["guide"]（取自影子行，票同源）', async () => {
+    const { service } = buildService({
+      upsertRow: { identities: [{ type: 'guide', extId: 401 }] },
+    });
+    const result = await service.exchange(
+      signTicket({ identities: [{ type: 'guide', extId: 401 }], scope: 'SELF' }),
+    );
+    expect(result.staff.identities).toEqual(['guide']);
+  });
+
+  it('契约固定向量（expert 票）→ staff.identities ["expert"]', async () => {
+    const { service } = buildService();
+    const result = await service.exchange(signTicket());
+    expect(result.staff.identities).toEqual(['expert']);
+  });
+
+  it('店长无业务身份 → 空数组', async () => {
+    const { service } = buildService({ upsertRow: { identities: [] } });
+    const result = await service.exchange(signTicket({ identities: [] }));
+    expect(result.staff.identities).toEqual([]);
   });
 });
 

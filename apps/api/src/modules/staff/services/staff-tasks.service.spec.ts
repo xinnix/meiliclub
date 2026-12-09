@@ -22,6 +22,7 @@ function staff(scope: StaffIdentity['scope'], over: Partial<StaffIdentity> = {})
     scope,
     dealerId: 88,
     name: '张小丽',
+    identities: [],
     ...over,
   };
 }
@@ -538,7 +539,14 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
   it('挂靠顾客的任务：注入顾客要点（含昵称/等级），上下文不含手机号', async () => {
     const { service, ai, userProfile } = scriptSetup({ aiTexts: ['王女士您好'] });
     const res = await service.script(
-      { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+      {
+        accountId: 'acc1',
+        staffExtId: 11,
+        scope: 'STORE',
+        dealerId: 3,
+        name: '张小丽',
+        identities: [],
+      },
       'task_1',
     );
     expect(res).toMatchObject({ script: '王女士您好', cached: false, degraded: false });
@@ -557,7 +565,14 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
       payload: { suggestText: '缓存话术' },
     });
     const res = await s.service.script(
-      { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+      {
+        accountId: 'acc1',
+        staffExtId: 11,
+        scope: 'STORE',
+        dealerId: 3,
+        name: '张小丽',
+        identities: [],
+      },
       'task_1',
     );
     expect(res).toEqual({ script: '缓存话术', cached: true, degraded: false });
@@ -570,7 +585,14 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
       banned: [['特效药'], []],
     });
     const res = await service.script(
-      { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+      {
+        accountId: 'acc1',
+        staffExtId: 11,
+        scope: 'STORE',
+        dealerId: 3,
+        name: '张小丽',
+        identities: [],
+      },
       'task_1',
     );
     expect(res.script).toBe('温和修护的话术');
@@ -589,7 +611,14 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
     });
     await expect(
       service.script(
-        { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+        {
+          accountId: 'acc1',
+          staffExtId: 11,
+          scope: 'STORE',
+          dealerId: 3,
+          name: '张小丽',
+          identities: [],
+        },
         'task_1',
       ),
     ).rejects.toThrow(UnprocessableEntityException);
@@ -602,7 +631,14 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
       .mockImplementationOnce(async () => ({ text: '特效药般神奇', degraded: false }))
       .mockImplementationOnce(async () => ({ text: '兜底模板', degraded: true }));
     const res = await service.script(
-      { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+      {
+        accountId: 'acc1',
+        staffExtId: 11,
+        scope: 'STORE',
+        dealerId: 3,
+        name: '张小丽',
+        identities: [],
+      },
       'task_1',
     );
     expect(res).toMatchObject({ script: '兜底模板', degraded: true });

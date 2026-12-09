@@ -2988,6 +2988,9 @@ export type StaffChatSyncResponse = z.infer<typeof StaffChatSyncResponseSchema>;
  * 换会话响应体（POST /api/staff/auth/exchange，@Res() 直写的裸形状——
  * staffapp mall.ts 已按 { token, expireAt毫秒 } 消费，契约冻结）。
  * 手机号不回传（拆分方案三条底线：手机号不进模型上下文、不给前端多余敏感面）。
+ * P1 角色化：staff.identities 透出业务身份（'guide'|'expert'，取自影子记录
+ * staff_accounts.identities，与票 identities 同源）——staffapp 按 scope+identities
+ * 做工具页形态过滤；店长/负责人通常为空数组。
  */
 export const StaffExchangeResponseSchema = z.object({
   token: z.string().min(1),
@@ -2998,6 +3001,7 @@ export const StaffExchangeResponseSchema = z.object({
     scope: z.enum(['HQ', 'DEALER', 'STORE', 'SELF']),
     dealerName: z.string(),
     brandName: z.string().nullable(),
+    identities: z.array(z.enum(['guide', 'expert'])),
   }),
 });
 export type StaffExchangeResponse = z.infer<typeof StaffExchangeResponseSchema>;

@@ -8,6 +8,7 @@ const STAFF: StaffIdentity = {
   scope: 'STORE',
   dealerId: 88,
   name: '张小丽',
+  identities: [],
 };
 
 describe('StaffAgentAuditService（每次运行落一条）', () => {

@@ -9,6 +9,8 @@ export interface ToolExecContext {
   staffScope?: 'HQ' | 'DEALER' | 'STORE' | 'SELF';
   staffDealerId?: number;
   staffName?: string;
+  /** P1 角色化：业务身份（guide/expert，影子记录带出）随 ctx 进构造的 StaffIdentity */
+  staffIdentities?: Array<'guide' | 'expert'>;
 }
 
 /**

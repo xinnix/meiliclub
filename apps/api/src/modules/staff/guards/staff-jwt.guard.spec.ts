@@ -28,7 +28,7 @@ describe('StaffJwtGuard', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
-  it('员工会话 → 放行并挂载 request.staff（staffExtId 来自会话）', async () => {
+  it('员工会话 → 放行并挂载 request.staff（staffExtId 来自会话，identities 来自影子）', async () => {
     const token = signSession({
       sub: 'acct_1',
       type: 'staff',
@@ -36,7 +36,12 @@ describe('StaffJwtGuard', () => {
       dealerId: 88,
       staffExtId: 12,
     });
-    const { guard, request, ctx } = buildGuard({ id: 'acct_1', isActive: true, name: '张小丽' });
+    const { guard, request, ctx } = buildGuard({
+      id: 'acct_1',
+      isActive: true,
+      name: '张小丽',
+      identities: ['expert'],
+    });
     request.headers.authorization = `Bearer ${token}`;
     await expect(guard.canActivate(ctx as any)).resolves.toBe(true);
     expect(request.staff).toMatchObject({
@@ -45,6 +50,7 @@ describe('StaffJwtGuard', () => {
       scope: 'STORE',
       dealerId: 88,
       name: '张小丽',
+      identities: ['expert'],
     });
   });
 
