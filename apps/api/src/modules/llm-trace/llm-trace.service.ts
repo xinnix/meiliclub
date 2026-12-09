@@ -31,7 +31,8 @@ export type LlmCallTypeValue =
   | 'CHAT_WITH_TOOLS'
   | 'CHAT_STREAM'
   | 'AGENT_LOOP'
-  | 'EMBEDDING';
+  | 'EMBEDDING'
+  | 'ASR';
 
 /** createMany 行形状（normalize 产物；显式声明避免私有方法自引用的解析歧义） */
 interface LlmCallLogRow {

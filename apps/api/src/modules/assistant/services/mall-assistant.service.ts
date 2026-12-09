@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpStatus,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -21,6 +23,7 @@ import { ProductContextProvider, MallContextRef } from './context-provider';
 import { MallLlmKernel } from './mall-llm-kernel';
 import { UserServiceProfileService } from '../../service-desk/services/user-service-profile.service';
 import { MallAgentService } from './mall-agent.service';
+import { LlmClientService } from '../../../shared/services/llm-client.service';
 
 // ─── 入参契约（REST 手动校验；小程序端不入 tRPC 强类型体系） ─────────────
 
@@ -80,6 +83,7 @@ export class MallAssistantService {
     kernel: MallLlmKernel,
     agent: MallAgentService,
     private readonly userServiceProfile: UserServiceProfileService,
+    private readonly llm: LlmClientService,
   ) {
     // mall 通道引擎装配（KF 侧同构：createKfConversationEngine 工厂在 wechat-kf）
     this.engine = new ConversationEngine({
@@ -92,6 +96,54 @@ export class MallAssistantService {
       knowledge,
       compliance,
     });
+  }
+
+  // ─── 语音输入（按住说话 → 后端 ASR 转写） ────────────────────
+
+  /** 转写音频限制：与 qwen3-asr 服务端上限一致（10MB）；格式白名单对应 input_audio 支持集 */
+  static readonly VOICE_MAX_BYTES = 10 * 1024 * 1024;
+  static readonly VOICE_FORMATS = new Set(['mp3', 'aac', 'wav', 'm4a']);
+
+  /**
+   * 语音转文字：multipart 音频 → OpenAI 兼容 ASR（input_audio）→ 文本。
+   * 只做输入手段，不落库不进会话；未配置 ASR 接入时 400 可读提示（文字输入不受影响）。
+   */
+  async transcribeVoice(file: {
+    buffer: Buffer;
+    size?: number;
+    originalname?: string;
+  }): Promise<{ text: string }> {
+    this.assertEnabled();
+    if (!file?.buffer?.length) throw new BadRequestException('缺少音频文件');
+    if (file.size > MallAssistantService.VOICE_MAX_BYTES) {
+      throw new BadRequestException('录音过长（上限 10MB）');
+    }
+    const ext = (file.originalname?.split('.').pop() ?? '').toLowerCase();
+    if (!MallAssistantService.VOICE_FORMATS.has(ext)) {
+      throw new BadRequestException('不支持的录音格式');
+    }
+
+    const apiUrl = this.settings.get('ASR_API_URL');
+    const apiKey = this.settings.get('ASR_API_KEY');
+    if (!apiUrl || !apiKey) {
+      throw new BadRequestException('语音识别未配置，请联系商家管理员');
+    }
+    try {
+      const text = await this.llm.transcribeAudio({
+        audioBase64: file.buffer.toString('base64'),
+        format: ext,
+        apiUrl,
+        apiKey,
+        model: this.settings.get('ASR_MODEL') || undefined,
+        timeoutMs: 15_000,
+        trace: { sceneKey: 'mall_assistant', refType: 'assistant_voice' },
+      });
+      return { text };
+    } catch (e) {
+      this.logger.warn(`语音转写失败: ${(e as Error).message}`);
+      // 502 = 上游 ASR 失败（与 400 参数错区分）；HttpException 保住可读文案（裸 Error 会被过滤器吞成 Internal server error）
+      throw new HttpException('语音识别失败，请重试或改用文字输入', HttpStatus.BAD_GATEWAY);
+    }
   }
 
   // ─── 配置与会话 ────────────────────────────────────────────
