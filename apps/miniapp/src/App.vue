@@ -2,11 +2,21 @@
 import { authApi } from '@/api/auth'
 import GlobalLoading from '@/components/GlobalLoading.vue'
 import { useLoading } from '@/stores/loading'
+import { captureStaffSessionFromLaunch } from '@/utils/staff-session'
 
 const { state: loadingState } = useLoading()
 
 onLaunch(() => {
   silentWechatLogin()
+})
+
+/**
+ * 员工会话承接（D5-B）：staffapp「去兑换」navigateToMiniProgram 跳入时，
+ * extraData 带商城员工会话（staffToken/expireAt/name）——冷/热启动都在
+ * onShow 落 storage（幂等覆盖），员工页从 storage 读，页面自身不感知 referrer。
+ */
+onShow((options?: { referrerInfo?: { extraData?: Record<string, unknown> } }) => {
+  captureStaffSessionFromLaunch(options ?? {})
 })
 
 /**
