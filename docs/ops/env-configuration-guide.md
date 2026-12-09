@@ -99,21 +99,22 @@ SERVER_URL=http://localhost:3000
 
 ## 区域码（扫码就近匹配门店）
 
-```bash
-# 区域码落地页托管基地址（API 公网域名；admin 生成二维码时拼接 PUBLIC_SCAN_BASE_URL/scan/a/<code>）
-# 未配置时默认 http://localhost:3030（本地开发）
-PUBLIC_SCAN_BASE_URL=https://api.example.com
-```
+落地页地址走**平台参数**（管理后台 → 平台参数 → 基础 → `PUBLIC_SCAN_BASE_URL`），热生效：
+
+- 二维码内容 = `PUBLIC_SCAN_BASE_URL/scan/a/<code>`；URL 直接烧进二维码物料，投放前务必真机扫码验证
+- 未配置时派生自 `PUBLIC_API_URL`（同域托管）；本地开发均未配置时兜底 `http://localhost:3030`
+- 该域名必须能同时访问 `/scan/`（落地页）与 `/api/`（页面 fetch 数据）：admin 容器 nginx 已内置 `/scan/` 反代；生产外层 OpenResty 站点需手动加 `/scan/` → api 容器端口的 location（见 `docs/ops/deployment.md` 路由表）
+- env 兜底通道仍可用（`PUBLIC_SCAN_BASE_URL` 环境变量，DB > env > 派生），改 env 后需重启 API
 
 ## 生产环境检查清单
 
-| 变量                   | 要求                                        |
-| ---------------------- | ------------------------------------------- |
-| `JWT_SECRET`           | ≥32 字符强密钥                              |
-| `CORS_ORIGIN`          | 指定具体域名，不用 `*`                      |
-| `WX_PAY_NOTIFY_URL`    | HTTPS 域名                                  |
-| `WX_PAY_SANDBOX`       | 设为 `false`                                |
-| `PUBLIC_SCAN_BASE_URL` | API 公网 HTTPS 域名（区域码落地页同域托管） |
-| 证书文件               | 放在 `apps/api/certs/`，已加入 `.gitignore` |
+| 变量                               | 要求                                                                |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `JWT_SECRET`                       | ≥32 字符强密钥                                                      |
+| `CORS_ORIGIN`                      | 指定具体域名，不用 `*`                                              |
+| `WX_PAY_NOTIFY_URL`                | HTTPS 域名                                                          |
+| `WX_PAY_SANDBOX`                   | 设为 `false`                                                        |
+| `PUBLIC_SCAN_BASE_URL`（平台参数） | 扫码落地页 HTTPS 域名，站点含 `/scan/` 转发；投放物料前真机扫码验证 |
+| 证书文件                           | 放在 `apps/api/certs/`，已加入 `.gitignore`                         |
 
 完整配置模板见根目录 `.env.example`。

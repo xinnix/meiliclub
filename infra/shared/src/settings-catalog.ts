@@ -109,6 +109,14 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '本地存储时生成的文件访问 URL 前缀，默认与公网 API 地址相同',
         derivedOnly: true,
       },
+      {
+        key: 'PUBLIC_SCAN_BASE_URL',
+        label: '区域码落地页地址',
+        type: 'text',
+        isSecret: false,
+        help: '区域码二维码指向的扫码 H5 落地页域名（https://scan.example.com，完整 origin 不带路径）。URL 直接烧进二维码物料，投放前务必确认；未配置时回退公网 API 地址',
+        placeholder: 'https://meiliclub.classmaster.cn',
+      },
     ],
   },
   {
@@ -1508,6 +1516,8 @@ export const DERIVED_SETTINGS: Record<string, (apiOrigin: string) => string> = {
   WX_PAY_SP_NOTIFY_URL: (b) => `${b}/api/merchants/wechat/applyment-notify`,
   SIDEBAR_CALLBACK_URL: (b) => `${b}/api/sidebar/oauth/callback`,
   SERVER_URL: (b) => b,
+  // 区域码落地页默认与公网 API 同域；扫码域独立时手动覆盖（显式配置永远优先）
+  PUBLIC_SCAN_BASE_URL: (b) => b,
 };
 
 /** 仅展示用的回调 URL 模板（供复制粘贴到第三方平台后台）；group 标注归属的平台参数分组 */

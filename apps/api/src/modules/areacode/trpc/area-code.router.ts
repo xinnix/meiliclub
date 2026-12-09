@@ -44,7 +44,10 @@ export const areaCodeRouter = router({
       const [items, total] = await Promise.all([
         ctx.prisma.areaCode.findMany({
           where,
-          include: { _count: { select: { scans: true } } },
+          include: {
+            _count: { select: { scans: true } },
+            store: { select: { id: true, name: true } },
+          },
           skip: (page - 1) * pageSize,
           take: pageSize,
           orderBy: input?.orderBy || [{ createdAt: 'desc' }],
@@ -52,7 +55,11 @@ export const areaCodeRouter = router({
         ctx.prisma.areaCode.count({ where }),
       ]);
       return {
-        items: items.map(({ _count, ...item }) => ({ ...item, scanCount: _count.scans })),
+        items: items.map(({ _count, store, ...item }) => ({
+          ...item,
+          scanCount: _count.scans,
+          storeName: store?.name ?? null,
+        })),
         total,
         page,
         pageSize,
@@ -63,7 +70,10 @@ export const areaCodeRouter = router({
   getOne: permissionProcedure('areacode', 'read')
     .input(z.object({ id: z.string() }))
     .query(async ({ ctx, input }) => {
-      return ctx.prisma.areaCode.findUnique({ where: { id: input.id } });
+      return ctx.prisma.areaCode.findUnique({
+        where: { id: input.id },
+        include: { store: { select: { id: true, name: true } } },
+      });
     }),
 
   create: permissionProcedure('areacode', 'create')
@@ -102,4 +112,9 @@ export const areaCodeRouter = router({
     .mutation(async ({ input }) => {
       return getAreaCodeService().getQr(input.code);
     }),
+
+  /** 批量生成固定门店码（一店一张幂等；候选=营业中且绑定启用中活码） */
+  batchCreateForStores: permissionProcedure('areacode', 'create')
+    .input(z.object({}).optional())
+    .mutation(({ ctx }) => getAreaCodeService().batchCreateForStores(ctx.user?.id)),
 });

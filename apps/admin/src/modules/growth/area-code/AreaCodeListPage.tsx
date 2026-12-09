@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { App as AntApp, Modal, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
-import { DownloadOutlined, QrcodeOutlined } from '@ant-design/icons';
+import { App as AntApp, Button, Modal, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
+import { DownloadOutlined, QrcodeOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
@@ -12,6 +12,7 @@ interface AreaCodeRecord {
   name: string;
   code: string;
   status: 'ACTIVE' | 'DISABLED';
+  storeName?: string | null;
   scanCount?: number;
   createdAt: string;
   updatedAt: string;
@@ -62,6 +63,21 @@ export function AreaCodeListPage() {
     }
   }
 
+  const [batching, setBatching] = useState(false);
+
+  async function handleBatchCreate() {
+    setBatching(true);
+    try {
+      const res = await getTrpcClient().areaCode.batchCreateForStores.mutate({});
+      message.success(`批量完成：新生成 ${res.created} 张，已有跳过 ${res.skippedExisting} 张`);
+      invalidate({ resource: 'areaCode', invalidates: ['list'] });
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '批量生成失败');
+    } finally {
+      setBatching(false);
+    }
+  }
+
   const columns: ColumnType<AreaCodeRecord>[] = [
     { title: '名称', dataIndex: 'name', key: 'name', width: 180, ellipsis: true },
     {
@@ -74,6 +90,15 @@ export function AreaCodeListPage() {
           {v}
         </Typography.Text>
       ),
+    },
+    {
+      title: '绑定门店',
+      dataIndex: 'storeName',
+      key: 'storeName',
+      width: 160,
+      ellipsis: true,
+      render: (v: string | null | undefined) =>
+        v ? <Tag color="blue">{v}</Tag> : <Tag color="default">就近匹配</Tag>,
     },
     {
       title: '扫码量',
@@ -117,6 +142,18 @@ export function AreaCodeListPage() {
           update: 'areacode:update',
           delete: 'areacode:delete',
         }}
+        renderHeader={() => (
+          <Popconfirm
+            title="为所有绑定活码的营业门店批量生成固定门店码？"
+            description="一店一张（扫码直达本店），已生成的自动跳过；重复执行安全。"
+            okButtonProps={{ loading: batching }}
+            onConfirm={() => void handleBatchCreate()}
+          >
+            <Button type="primary" ghost icon={<ThunderboltOutlined />} loading={batching}>
+              批量生成门店码
+            </Button>
+          </Popconfirm>
+        )}
         renderRowActions={(record) => (
           <Space size={8}>
             <a onClick={() => handleShowQr(record)}>

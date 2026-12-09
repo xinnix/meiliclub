@@ -5,7 +5,7 @@ import {
   UpdateLiveCodeSchema,
 } from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
-import { getLiveCodeService } from '../../../trpc/trpc';
+import { getLiveCodeService, getStoreLiveCodeBatchService } from '../../../trpc/trpc';
 
 const listQuerySchema = z
   .object({
@@ -104,4 +104,16 @@ export const liveCodeRouter = router({
     .mutation(async ({ ctx, input }) => {
       return getLiveCodeService().setStatus(input.id, input.status, ctx.user?.id);
     }),
+
+  // ─── 门店活码批量生成绑定（区域码强化；一店一码多人接待）───
+
+  /** 预检报表：待生成（含员工明细）/已绑定跳过/缺员工分桶 + 凭证状态 */
+  batchPreflightForStores: permissionProcedure('livecode', 'read')
+    .input(z.object({}).optional())
+    .query(() => getStoreLiveCodeBatchService().preflight()),
+
+  /** 执行批量生成绑定（幂等可重跑；分批限速，失败明细返回不中断整轮） */
+  batchExecuteForStores: permissionProcedure('livecode', 'create')
+    .input(z.object({}).optional())
+    .mutation(({ ctx }) => getStoreLiveCodeBatchService().execute(ctx.user?.id)),
 });

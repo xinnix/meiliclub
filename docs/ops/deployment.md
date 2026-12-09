@@ -18,6 +18,7 @@
 | `/`              | `127.0.0.1:3001` | landing 官网                                                          |
 | `/api/`          | `127.0.0.1:3000` | REST 全量（含支付/KF/OAuth 回调）；**SSE 必须 `proxy_buffering off`** |
 | `/sidebar/`      | `127.0.0.1:3000` | 企微侧边栏 H5（API 容器托管）                                         |
+| `/scan/`         | `127.0.0.1:3000` | 区域码扫码 H5 落地页（API 容器托管；二维码烧进物料，漏配则物料作废）  |
 | `^~ /images/`    | `127.0.0.1:3000` | 上传文件（express.static 挂根）                                       |
 | `~ ^/WW_verify_` | `127.0.0.1:3000` | 企微域名归属验证文件（可信域名校验）                                  |
 
@@ -36,6 +37,7 @@ location /api/ {
     proxy_cache off;
 }
 location /sidebar/       { proxy_pass http://127.0.0.1:3000; }
+location /scan/          { proxy_pass http://127.0.0.1:3000; }
 location ^~ /images/     { proxy_pass http://127.0.0.1:3000; }
 location ~ ^/WW_verify_  { proxy_pass http://127.0.0.1:3000; }
 location /               { proxy_pass http://127.0.0.1:3001; }  # landing 兜底
@@ -60,6 +62,7 @@ openresty 现有站点保持「整域 → frps vhost → frpc → 本机 3000」
 ### 生产环境配置要点
 
 - `PUBLIC_API_URL=https://remo.classmaster.cn`（平台参数页/DB，热生效）：支付/侧边栏回调自动派生为 `/api/...`，落在本生产主域
+- `PUBLIC_SCAN_BASE_URL`（平台参数「基础」组，热生效）：区域码落地页域名，默认派生自 PUBLIC_API_URL；扫码域与 API 域不同时手动覆盖，且该域的 server 块必须含 `/scan/` 与 `/api/` 两条 location（URL 直接烧进二维码物料，投放前务必扫码验证）
 - `SIDEBAR_EXTERNAL_URL=https://remo.classmaster.cn/sidebar/`
 - 企微参数（CORP*ID/AGENT_ID/SECRET/TOKEN/AES_KEY/KF*\*）填**生产应用**；可信域名 `remo.classmaster.cn` 的 `WW_verify_*.txt` 需放进生产 api 容器 uploads 根（`docker cp`）
 - 小程序后台 `request 合法域名` 需加 `remo.classmaster.cn`（若开发/生产共用同一小程序）

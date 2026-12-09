@@ -17,6 +17,8 @@ import { GiftService } from '../modules/points/services/gift.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
 import { AdvisorAssignService } from '../modules/employee/services/advisor-assign.service';
 import { ChannelPairingService } from '../modules/channel/services/channel-pairing.service';
+import { WecomDeptMappingService } from '../modules/channel/services/wecom-dept-mapping.service';
+import { StoreLiveCodeBatchService } from '../modules/livecode/services/store-livecode-batch.service';
 import { ChannelBindingService } from '../modules/channel/services/channel-binding.service';
 import { LiveCodeService } from '../modules/livecode/services/livecode.service';
 import { AreaCodeService } from '../modules/areacode/services/area-code.service';
@@ -56,6 +58,8 @@ let eventServiceInstance: EventService | null = null;
 let employeeServiceInstance: EmployeeService | null = null;
 let advisorAssignServiceInstance: AdvisorAssignService | null = null;
 let channelPairingServiceInstance: ChannelPairingService | null = null;
+let wecomDeptMappingServiceInstance: WecomDeptMappingService | null = null;
+let storeLiveCodeBatchServiceInstance: StoreLiveCodeBatchService | null = null;
 let channelBindingServiceInstance: ChannelBindingService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
 let areaCodeServiceInstance: AreaCodeService | null = null;
@@ -283,6 +287,32 @@ export const getChannelPairingService = (): ChannelPairingService => {
     );
   }
   return channelPairingServiceInstance;
+};
+
+export const setWecomDeptMappingService = (service: WecomDeptMappingService) => {
+  wecomDeptMappingServiceInstance = service;
+};
+
+export const getWecomDeptMappingService = (): WecomDeptMappingService => {
+  if (!wecomDeptMappingServiceInstance) {
+    throw new Error(
+      'WecomDeptMappingService 未注册（应在 main.ts 启动时通过 setWecomDeptMappingService 注入）',
+    );
+  }
+  return wecomDeptMappingServiceInstance;
+};
+
+export const setStoreLiveCodeBatchService = (service: StoreLiveCodeBatchService) => {
+  storeLiveCodeBatchServiceInstance = service;
+};
+
+export const getStoreLiveCodeBatchService = (): StoreLiveCodeBatchService => {
+  if (!storeLiveCodeBatchServiceInstance) {
+    throw new Error(
+      'StoreLiveCodeBatchService 未注册（应在 main.ts 启动时通过 setStoreLiveCodeBatchService 注入）',
+    );
+  }
+  return storeLiveCodeBatchServiceInstance;
 };
 
 export const setChannelBindingService = (service: ChannelBindingService) => {

@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { BaseService } from '../../../common/base.service';
 import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
 import { CreateAreaCodeInput, UpdateAreaCodeInput } from '@meiliclub/shared';
 
 /** code 前缀 + 随机段长度（ac_ + 8 位 base36；本地码无企微 ≤30 字节约束，取长些降碰撞） */
@@ -11,17 +12,17 @@ const CODE_RANDOM_LEN = 8;
 const BASE36 = '0123456789abcdefghijklmnopqrstuvwxyz';
 const EARTH_RADIUS_KM = 6371;
 
-/** 区域码落地页托管基地址（API 公网域名；容器/测试环境在 env 配置，默认本地 3030） */
-const SCAN_BASE_URL = process.env.PUBLIC_SCAN_BASE_URL || 'http://localhost:3030';
+/** 落地页基地址最终兜底（平台参数/env 均未配置时；仅本地开发应见到它） */
+const SCAN_BASE_URL_FALLBACK = 'http://localhost:3030';
 
-/** 公开响应的门店形状（含绑定的活码） */
+/** 公开响应的门店形状（含绑定的活码；固定码门店可无坐标） */
 export interface AreaCodeStoreCandidate {
   id: string;
   name: string;
   address: string | null;
   phone: string | null;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   distanceKm: number | null;
   liveCode: { id: string; name: string; qrUrl: string | null } | null;
 }
@@ -50,7 +51,10 @@ export function haversineDistanceKm(
 export class AreaCodeService extends BaseService<'areaCode'> {
   private readonly logger = new Logger(AreaCodeService.name);
 
-  constructor(prisma: PrismaService) {
+  constructor(
+    prisma: PrismaService,
+    private readonly settings: SettingsService,
+  ) {
     super(prisma, 'areaCode');
   }
 
@@ -72,6 +76,18 @@ export class AreaCodeService extends BaseService<'areaCode'> {
   }
 
   async createAreaCode(data: CreateAreaCodeInput, adminId?: string) {
+    if (data.storeId) {
+      const store = await this.prisma.store.findFirst({
+        where: { id: data.storeId, deletedAt: null, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!store) {
+        throw new BusinessException({
+          message: '门店不存在或已停用',
+          errorCode: 'AREACODE_STORE_NOT_FOUND',
+        });
+      }
+    }
     return this.model.create({
       data: {
         ...data,
@@ -84,6 +100,18 @@ export class AreaCodeService extends BaseService<'areaCode'> {
 
   async updateAreaCode(id: string, data: UpdateAreaCodeInput, adminId?: string) {
     await this.getOneOrThrowLocal(id);
+    if (data.storeId) {
+      const store = await this.prisma.store.findFirst({
+        where: { id: data.storeId, deletedAt: null, status: 'ACTIVE' },
+        select: { id: true },
+      });
+      if (!store) {
+        throw new BusinessException({
+          message: '门店不存在或已停用',
+          errorCode: 'AREACODE_STORE_NOT_FOUND',
+        });
+      }
+    }
     return this.model.update({ where: { id }, data: { ...data, updatedById: adminId } });
   }
 
@@ -98,9 +126,15 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     return this.model.delete({ where: { id } });
   }
 
-  /** 落地页 URL：PUBLIC_SCAN_BASE_URL + /scan/a/<code> */
+  /** 落地页 URL：PUBLIC_SCAN_BASE_URL（平台参数 → env → 派生自 PUBLIC_API_URL）+ /scan/a/<code>，热生效 */
   landingUrlFor(code: string): string {
-    return `${SCAN_BASE_URL.replace(/\/+$/, '')}/scan/a/${code}`;
+    const base = this.settings.get('PUBLIC_SCAN_BASE_URL') || SCAN_BASE_URL_FALLBACK;
+    if (/localhost|127\.0\.0\.1/.test(base)) {
+      this.logger.warn(
+        'PUBLIC_SCAN_BASE_URL 未配置，落地页二维码将指向 localhost——生产环境请在平台参数「基础」组配置',
+      );
+    }
+    return `${base.replace(/\/+$/, '')}/scan/a/${code}`;
   }
 
   /** 二维码 PNG dataURL（即生成即下载不落库，对齐 material.generateQr 先例） */
@@ -135,8 +169,8 @@ export class AreaCodeService extends BaseService<'areaCode'> {
       name: s.name,
       address: s.address,
       phone: s.phone,
-      latitude: s.latitude!,
-      longitude: s.longitude!,
+      latitude: s.latitude, // where 已过滤非空；类型上放宽以兼容固定码无坐标形状
+      longitude: s.longitude,
       distanceKm: null,
       liveCode: s.liveCode
         ? { id: s.liveCode.id, name: s.liveCode.name, qrUrl: s.liveCode.qrUrl }
@@ -154,14 +188,16 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     return candidates
       .map((c) => ({
         ...c,
-        distanceKm: haversineDistanceKm(latitude, longitude, c.latitude, c.longitude),
+        // listCandidates 的 where 已保证坐标非空
+        distanceKm: haversineDistanceKm(latitude, longitude, c.latitude!, c.longitude!),
       }))
       .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
   }
 
   /**
-   * 就近匹配：storeId 指定（手动选店）优先，否则按坐标取最近；无坐标/无候选返回 null
-   * @returns store 展示形状（门店卡片 + 活码 qrUrl）
+   * 解析扫码门店：固定门店码（storeId 非空）直达本店（不依赖坐标）；
+   * 否则 storeId 指定（手动选店）优先，再按坐标取最近；无坐标/无候选返回 null
+   * @returns store 展示形状（门店卡片 + 活码 qrUrl）+ 匹配来源（FIXED/GEO，MANUAL 由 REST 层标注）
    */
   async resolveNearest(
     code: string,
@@ -169,6 +205,7 @@ export class AreaCodeService extends BaseService<'areaCode'> {
   ): Promise<{
     areaCode: { id: string; name: string; code: string };
     store: AreaCodeStoreCandidate | null;
+    matchSource: 'FIXED' | 'GEO' | null;
   }> {
     const areaCode = await this.prisma.areaCode.findUnique({ where: { code } });
     if (!areaCode || areaCode.status !== 'ACTIVE') {
@@ -176,6 +213,40 @@ export class AreaCodeService extends BaseService<'areaCode'> {
         message: '区域码不存在或已停用',
         errorCode: 'AREACODE_NOT_FOUND',
       });
+    }
+
+    // 固定门店码：直达本店（须营业中 + 绑定启用中活码；无坐标也直达）；
+    // 不满足 → store=null 走手动选店兜底
+    if (areaCode.storeId) {
+      const s = await this.prisma.store.findFirst({
+        where: {
+          id: areaCode.storeId,
+          deletedAt: null,
+          status: 'ACTIVE',
+          liveCodeId: { not: null },
+          liveCode: { status: 'ACTIVE' },
+        },
+        include: { liveCode: { select: { id: true, name: true, qrUrl: true } } },
+      });
+      const store: AreaCodeStoreCandidate | null = s
+        ? {
+            id: s.id,
+            name: s.name,
+            address: s.address,
+            phone: s.phone,
+            latitude: s.latitude,
+            longitude: s.longitude,
+            distanceKm: null,
+            liveCode: s.liveCode
+              ? { id: s.liveCode.id, name: s.liveCode.name, qrUrl: s.liveCode.qrUrl }
+              : null,
+          }
+        : null;
+      return {
+        areaCode: { id: areaCode.id, name: areaCode.name, code: areaCode.code },
+        store,
+        matchSource: 'FIXED',
+      };
     }
 
     const candidates = await this.sortedCandidates(opts.latitude, opts.longitude);
@@ -190,7 +261,11 @@ export class AreaCodeService extends BaseService<'areaCode'> {
       // 无坐标时「最近」无从谈起 → 返回 null，由 H5 引导手动选店
       store = candidates[0];
     }
-    return { areaCode: { id: areaCode.id, name: areaCode.name, code: areaCode.code }, store };
+    return {
+      areaCode: { id: areaCode.id, name: areaCode.name, code: areaCode.code },
+      store,
+      matchSource: store ? 'GEO' : null,
+    };
   }
 
   /** 手动选店列表（有坐标带距离排序；无坐标按 sort/createdAt 惯例序） */
@@ -214,14 +289,60 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     };
   }
 
-  /** 扫码日志：每次 resolve 落一条（GEO 定位匹配 / MANUAL 手动选店） */
+  /**
+   * 批量生成固定门店码（一店一张，幂等）：候选 = 营业中 + 未软删 + 绑定启用中活码的门店。
+   * 已有固定码的店跳过；未绑活码的店不在候选（区域码直达才有效）。
+   * 纯 DB 操作无企微调用，不限速。
+   */
+  async batchCreateForStores(
+    adminId?: string,
+  ): Promise<{ created: number; skippedExisting: number }> {
+    const stores = await this.prisma.store.findMany({
+      where: {
+        deletedAt: null,
+        status: 'ACTIVE',
+        liveCodeId: { not: null },
+        liveCode: { status: 'ACTIVE' },
+      },
+      select: { id: true, name: true },
+      orderBy: [{ sort: 'asc' }, { createdAt: 'desc' }],
+    });
+
+    let created = 0;
+    let skippedExisting = 0;
+    for (const store of stores) {
+      const existing = await this.prisma.areaCode.findUnique({
+        where: { storeId: store.id },
+        select: { id: true },
+      });
+      if (existing) {
+        skippedExisting++;
+        continue;
+      }
+      await this.model.create({
+        data: {
+          name: `${store.name}·门店码`,
+          code: await this.generateCode(),
+          storeId: store.id,
+          createdById: adminId,
+          updatedById: adminId,
+        },
+      });
+      created++;
+    }
+
+    this.logger.log(`门店固定码批量完成: 生成=${created}, 已有跳过=${skippedExisting}`);
+    return { created, skippedExisting };
+  }
+
+  /** 扫码日志：每次 resolve 落一条（GEO 定位匹配 / MANUAL 手动选店 / FIXED 固定门店码直达） */
   async recordScan(entry: {
     areaCodeId: string;
     matchedStoreId?: string | null;
     latitude?: number | null;
     longitude?: number | null;
     distanceKm?: number | null;
-    source: 'GEO' | 'MANUAL';
+    source: 'GEO' | 'MANUAL' | 'FIXED';
     userAgent?: string | null;
   }) {
     try {

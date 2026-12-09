@@ -65,7 +65,9 @@ export function EmployeeListPage() {
     try {
       const trpcClient = await getTrpcClient();
       const result = await trpcClient.employee.syncFromWecom.mutate({});
-      message.success(`同步完成：新建 ${result.created} 名，更新 ${result.updated} 名`);
+      message.success(
+        `同步完成：部门 ${result.deptCount} 个，新建 ${result.created} 名，更新 ${result.updated} 名`,
+      );
       invalidate({ resource: 'employee', invalidates: ['list'] });
       void loadStats();
     } catch (err) {

@@ -1970,13 +1970,16 @@ export type CreateLiveCodePayload = z.input<typeof CreateLiveCodeSchema>;
 
 export const AreaCodeStatusSchema = z.enum(['ACTIVE', 'DISABLED']);
 
-// code 由服务端生成（ac_ + 8 位 base36），创建时不接受传入
+// code 由服务端生成（ac_ + 8 位 base36），创建时不接受传入；
+// storeId 非空 = 固定门店码（扫码直达本店），空 = 全局就近匹配（V1 行为）
 export const CreateAreaCodeSchema = z.object({
   name: z.string().min(1, '名称不能为空').max(50),
+  storeId: z.string().min(1).nullable().optional(),
 });
 
 export const UpdateAreaCodeSchema = z.object({
   name: z.string().min(1).max(50).optional(),
+  storeId: z.string().min(1).nullable().optional(), // null = 解除固定门店
   status: AreaCodeStatusSchema.optional(),
 });
 

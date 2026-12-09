@@ -125,6 +125,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'externalOrder:read',
       },
       { key: '/stores', label: '门店管理', icon: 'ShopOutlined', permission: 'store:read' },
+      // 企微部门↔门店映射（区域码强化）：部门绑定门店后才能批量生成门店活码
+      {
+        key: '/wecom-dept-mapping',
+        label: '企微部门映射',
+        icon: 'PartitionOutlined',
+        permission: 'channel:read',
+      },
       // 渠道门店线（A-P3 / C4）：顾客↔门店绑定、美容师↔企微成员配对、到店券核销记账
       {
         key: '/channel-bindings',
@@ -248,6 +255,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         key: '/live-codes',
         label: '企微活码',
         icon: 'QrcodeOutlined',
+        permission: 'livecode:read',
+      },
+      // 门店活码批量生成（区域码强化）：一店一码多人接待，依赖企微部门映射
+      {
+        key: '/live-code-batch',
+        label: '门店活码批量',
+        icon: 'TeamOutlined',
         permission: 'livecode:read',
       },
       {
