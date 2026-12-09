@@ -534,6 +534,13 @@ enum OrderFulfillType {
   STORE_VISIT
 }
 
+/// 兑换钱包维度（D5-B，拆分方案 §4.10）：顾客积分钱包 / 员工积分钱包。
+/// 现有调用不传即 CUSTOMER（零改动面）；STAFF 单挂 staffExtId、扣 staff_points_ledger。
+enum OrderWalletType {
+  CUSTOMER
+  STAFF
+}
+
 enum ExternalOrderPlatform {
   DOUYIN // 抖店后台导出 Excel
   TMALL // 天猫（预留，解析器未实现）
@@ -1307,6 +1314,8 @@ model Order {
   discountFen              Int?             @map("discount_fen") // 本次抵扣金额（分）：到店券单 = originalAmountFen
   totalAmountFen           Int              @map("total_amount_fen") // 实付金额（分）；到店券单恒为 0
   fulfillType              OrderFulfillType @default(MAIL) @map("fulfill_type") // 履约方式：邮寄 / 到店
+  walletType               OrderWalletType  @default(CUSTOMER) @map("wallet_type") // 兑换钱包（D5-B）：顾客积分 / 员工销售积分；STAFF 单 userId 为空、staffExtId 必填
+  staffExtId               Int?             @map("staff_ext_id") // 一物一码员工编号 staff_staff.id（walletType=STAFF 时挂，兑换记录按它归属本人）
   pointsCost               Int?             @map("points_cost") // 积分兑换消耗积分（POINTS_REDEEM 单必填）
   status                   OrderStatus      @default(PENDING)
   addressSnapshot          Json? // 下单时收货地址快照（防地址后续被改）
@@ -1345,6 +1354,7 @@ model Order {
   @@index([discountCouponId])
   @@index([productId])
   @@index([giftId])
+  @@index([staffExtId])
   @@index([status])
   @@index([orderNo])
   @@index([createdAt])

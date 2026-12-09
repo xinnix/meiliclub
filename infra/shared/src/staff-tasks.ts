@@ -637,6 +637,31 @@ export const StaffPointsLedgerQuerySchema = z
   .strict();
 export type StaffPointsLedgerQuery = z.infer<typeof StaffPointsLedgerQuerySchema>;
 
+/**
+ * 员工钱包兑换入参（D5-B POST /api/staff/points/redeem）。
+ * 员工无收货地址簿（Address 挂 userId），每次下单随单提交收货信息，
+ * 落 orders.addressSnapshot 快照（与顾客单同列）。
+ */
+export const StaffRedeemAddressSchema = z
+  .object({
+    receiver: z.string().min(1, '收货人不能为空').max(64),
+    phone: z.string().regex(/^1\d{10}$/, '手机号格式不正确'),
+    province: z.string().min(1, '省份不能为空').max(64),
+    city: z.string().min(1, '城市不能为空').max(64),
+    district: z.string().max(64).default(''),
+    detail: z.string().min(1, '详细地址不能为空').max(255),
+  })
+  .strict();
+export type StaffRedeemAddress = z.infer<typeof StaffRedeemAddressSchema>;
+
+export const StaffRedeemSchema = z
+  .object({
+    giftId: z.string().min(1, '礼品ID不能为空'),
+    address: StaffRedeemAddressSchema,
+  })
+  .strict();
+export type StaffRedeemInput = z.infer<typeof StaffRedeemSchema>;
+
 // ─── 角色 × 任务矩阵（M5-T：手动建任务的角色白名单与可指派范围）──────────────
 //
 // 照 STAFF_TASK_RULE_DEFS 先例：矩阵是代码常量（本文件），服务端在 POST /tasks
