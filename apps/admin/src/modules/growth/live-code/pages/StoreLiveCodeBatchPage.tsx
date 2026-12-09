@@ -1,16 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Card,
-  Modal,
-  Space,
-  Statistic,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, App as AntApp, Button, Card, Space, Statistic, Table, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { CaretRightOutlined, ReloadOutlined } from '@ant-design/icons';
 import { PermissionGuard } from '../../../../shared/components/PermissionGuard';

@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   Form,
-  Input,
   Modal,
   Select,
   Space,
@@ -65,12 +64,12 @@ export function WecomDeptMappingPage() {
 
   const loadStores = useCallback(async (search: string) => {
     try {
-      const res: any = await getTrpcClient().store.getMany.query({
+      const res = (await getTrpcClient().store.getMany.query({
         page: 1,
         limit: 50,
         ...(search ? { search } : {}),
-      });
-      setStores((res.items ?? []) as StoreOption[]);
+      })) as { items?: StoreOption[] };
+      setStores(res.items ?? []);
     } catch {
       setStores([]);
     }
