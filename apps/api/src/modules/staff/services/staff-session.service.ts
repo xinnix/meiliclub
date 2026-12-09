@@ -12,6 +12,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 import { RedisService } from '../../../shared/services/redis.service';
 import { SettingsService } from '../../settings/settings.service';
+import { normalizeStaffIdentities } from '../staff.tokens';
 
 /** 会话有效期（拆分方案 §3：2 小时，不建刷新表，过期重换票） */
 const SESSION_TTL_SECONDS = 2 * 60 * 60;
@@ -143,6 +144,8 @@ export class StaffSessionService {
         scope: payload.scope,
         dealerName: payload.org.name,
         brandName: payload.brand.name,
+        // P1：业务身份透出（与票 identities 同源——upsert 刚按票写入影子行）
+        identities: normalizeStaffIdentities(account.identities),
       },
     });
   }
@@ -185,8 +188,20 @@ export class StaffSessionService {
     if (!row) {
       return null;
     }
-    this.shadowCache.set(accountId, { row, expireAt: now + SHADOW_CACHE_TTL_MS });
-    return row.isActive ? row : null;
+    // 归一为窄形状（identities Json → 类型数组），守卫挂载 StaffIdentity 直接透传
+    const shadow: StaffShadowRow = {
+      id: row.id,
+      staffExtId: row.staffExtId,
+      name: row.name,
+      scope: row.scope,
+      dealerId: row.dealerId,
+      dealerName: row.dealerName,
+      brandName: row.brandName,
+      isActive: row.isActive,
+      identities: normalizeStaffIdentities(row.identities),
+    };
+    this.shadowCache.set(accountId, { row: shadow, expireAt: now + SHADOW_CACHE_TTL_MS });
+    return shadow.isActive ? shadow : null;
   }
 
   /**
@@ -212,7 +227,7 @@ export class StaffSessionService {
   }
 }
 
-/** 影子行形状（Prisma StaffAccount 的运行时子集，测试可直构） */
+/** 影子行形状（Prisma StaffAccount 的运行时子集，测试可直构；identities 已归一为类型数组） */
 export interface StaffShadowRow {
   id: string;
   staffExtId: number;
@@ -222,6 +237,7 @@ export interface StaffShadowRow {
   dealerName: string;
   brandName: string;
   isActive: boolean;
+  identities: ('guide' | 'expert')[];
 }
 
 /** 票 TTL 透出（守卫/测试提示用） */

@@ -10,6 +10,7 @@ function staff(scope: StaffIdentity['scope'], over: Partial<StaffIdentity> = {})
     scope,
     dealerId: 88,
     name: '张小丽',
+    identities: [],
     ...over,
   };
 }

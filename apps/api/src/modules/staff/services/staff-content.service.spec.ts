@@ -29,6 +29,7 @@ const HQ: StaffIdentity = {
   scope: 'HQ',
   dealerId: 1,
   name: '总部',
+  identities: [],
 };
 const DEALER: StaffIdentity = {
   accountId: 'acc-d1',
@@ -36,6 +37,7 @@ const DEALER: StaffIdentity = {
   scope: 'DEALER',
   dealerId: 88,
   name: '经销商88',
+  identities: [],
 };
 const STORE: StaffIdentity = {
   accountId: 'acc-s1',
@@ -43,6 +45,7 @@ const STORE: StaffIdentity = {
   scope: 'STORE',
   dealerId: 501, // 一物一码门店节点 id（Store.externalId 同源）
   name: '店长小美',
+  identities: [],
 };
 const SELF: StaffIdentity = { ...STORE, accountId: 'acc-self', staffExtId: 4, scope: 'SELF' };
 

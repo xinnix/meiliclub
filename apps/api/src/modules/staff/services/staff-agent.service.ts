@@ -199,6 +199,7 @@ export class StaffAgentService {
       staffScope: staff.scope,
       staffDealerId: staff.dealerId,
       staffName: staff.name,
+      staffIdentities: staff.identities,
     };
     const loop = resolved.loopParams;
 

@@ -39,6 +39,7 @@ function staffIdentityFromCtx(ctx: ToolExecContext): StaffIdentity {
     scope: ctx.staffScope,
     dealerId: ctx.staffDealerId,
     name: ctx.staffName ?? '',
+    identities: ctx.staffIdentities ?? [],
   };
 }
 

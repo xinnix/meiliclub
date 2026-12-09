@@ -61,6 +61,8 @@ export class StaffJwtGuard implements CanActivate {
       scope: payload.tier,
       dealerId: payload.dealerId,
       name: row.name,
+      // P1：业务身份从影子记录带出（会话 JWT 不带 identities，影子是活源）
+      identities: row.identities,
     } satisfies StaffIdentity;
     return true;
   }

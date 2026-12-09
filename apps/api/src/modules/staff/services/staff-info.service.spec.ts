@@ -30,6 +30,7 @@ const STAFF: StaffIdentity = {
   scope: 'STORE',
   dealerId: 3,
   name: '张小丽',
+  identities: [],
 };
 
 describe('StaffInfoService 员工端资讯面（M5-N1/N2）', () => {

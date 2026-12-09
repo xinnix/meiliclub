@@ -116,3 +116,82 @@ describe('StaffMonoClientService（M3-C mono 只读查询出站）', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('StaffMonoClientService.queryOverview（P1 今天页速览）', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  it('未启用/缺配置 → ItemcodeConfigError（不出网）', async () => {
+    const s1 = makeService({ ...FULL_ENV, ITEMCODE_ENABLED: undefined });
+    await expect(s1.queryOverview(12)).rejects.toThrow(ItemcodeConfigError);
+    const s2 = makeService({ ...FULL_ENV, ITEMCODE_APP_SECRET: undefined });
+    await expect(s2.queryOverview(12)).rejects.toThrow(ItemcodeConfigError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('URL 走 /open/mall/query/overview，staffUserId 作操作人透传，聚合对象全字段解析', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({
+        stockTotal: 120,
+        warningCount: 3,
+        transfersInFlight: 2,
+        soldTotal: 50,
+        soldToday: 12,
+        myPerformanceMonth: 7,
+        mySalePoints: 1250,
+      }),
+    );
+    const s = makeService(FULL_ENV);
+    const res = await s.queryOverview(12);
+    expect(res).toEqual({
+      stockTotal: 120,
+      warningCount: 3,
+      transfersInFlight: 2,
+      soldTotal: 50,
+      soldToday: 12,
+      myPerformanceMonth: 7,
+      mySalePoints: 1250,
+    });
+    const [url] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.origin + url.pathname).toBe('https://mono.example.com/api/open/mall/query/overview');
+    expect(Object.fromEntries(url.searchParams).staffUserId).toBe('12');
+  });
+
+  it('扩展字段缺失（老 mono）/ 数值列字符串 → null 与数字宽容解析', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({ stockTotal: '10', warningCount: 0, soldToday: 4 }),
+    );
+    const s = makeService(FULL_ENV);
+    const res = await s.queryOverview(12);
+    expect(res).toEqual({
+      stockTotal: 10,
+      warningCount: 0,
+      transfersInFlight: null,
+      soldTotal: null,
+      soldToday: 4,
+      myPerformanceMonth: null,
+      mySalePoints: null,
+    });
+  });
+
+  it('错误分级沿用：403 → Scope；401 → Auth', async () => {
+    const s = makeService(FULL_ENV);
+    fetchMock.mockResolvedValueOnce(
+      errResponse(403, { error: { code: 'SCOPE_DENIED', message: '不在范围内' } }),
+    );
+    const scopeErr = await s.queryOverview(12).catch((e) => e);
+    expect(scopeErr.name).toBe('ItemcodeScopeError');
+    fetchMock.mockResolvedValueOnce(
+      errResponse(401, { error: { code: 'AUTH', message: '签名不匹配' } }),
+    );
+    const authErr = await s.queryOverview(12).catch((e) => e);
+    expect(authErr.name).toBe('ItemcodeAuthError');
+  });
+});

@@ -18,6 +18,7 @@ const STAFF = {
   scope: 'STORE' as const,
   dealerId: 88,
   name: '张小丽',
+  identities: [],
 };
 
 function frame(obj: unknown): string {
