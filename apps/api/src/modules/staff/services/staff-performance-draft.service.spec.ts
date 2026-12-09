@@ -142,6 +142,26 @@ describe('staff-performance-draft.service', () => {
     expect(res.issues.some((i) => i.includes('以页面为准'))).toBe(true);
   });
 
+  it('页面已扫码但模型没抄到码 → 草稿回填页面码，missing 不再提示补码', async () => {
+    const { service, raw } = build();
+    raw.llmClient.chatJson.mockResolvedValueOnce(
+      JSON.stringify({
+        codeValue: null,
+        productName: '罗丽芬水光面膜 25ml',
+        quantity: null,
+        customerName: '李女士',
+        note: null,
+      }),
+    );
+    const res = await service.draft(STAFF, {
+      text: '给李女士做了水光面膜',
+      code: '8863081512345678',
+    });
+    expect(res.draft.codeValue).toBe('8863081512345678');
+    expect(res.missing.some((m) => m.includes('产品码'))).toBe(false);
+    expect(res.issues).toEqual([]);
+  });
+
   it('第一次输出解析失败 → 第二次 prompt 带首错反馈；第二次成功出草稿', async () => {
     const { service, raw } = build();
     raw.llmClient.chatJson.mockResolvedValueOnce('不是 JSON').mockResolvedValueOnce(

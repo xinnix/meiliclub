@@ -249,9 +249,6 @@ export class StaffPerformanceDraftService {
     parsed: StaffPerformanceDraftInput,
     productNames: string[],
   ): StaffPerformanceDraftResponse {
-    const missing: string[] = [];
-    if (!draft.codeValue) missing.push('产品码：请扫码或手动输入');
-    if (!draft.productName) missing.push('产品：口述未提到，扫码后由系统核对');
     const issues: string[] = [];
     if ((draft.quantity ?? 1) > 1) {
       issues.push(`口述提到 ${draft.quantity} 笔，一码一笔，请逐码登记`);
@@ -261,6 +258,13 @@ export class StaffPerformanceDraftService {
       issues.push(`口述码（${draft.codeValue}）与页面已扫的码（${parsed.code}）不一致，以页面为准`);
       draft.codeValue = parsed.code;
     }
+    // 页面已扫码但模型没抄到（口述不会念 16 位码）：回填页面码（只填空位）
+    if (!draft.codeValue && parsed.code) {
+      draft.codeValue = parsed.code;
+    }
+    const missing: string[] = [];
+    if (!draft.codeValue) missing.push('产品码：请扫码或手动输入');
+    if (!draft.productName) missing.push('产品：口述未提到，扫码后由系统核对');
     if (draft.productName && productNames.length > 0 && !productNames.includes(draft.productName)) {
       issues.push(`口述产品名「${draft.productName}」未在产品库精确命中，请核对`);
     }
