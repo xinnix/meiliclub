@@ -10,6 +10,7 @@ import { OneidMergeService } from './services/oneid-merge.service';
 import { ContactWayService } from './services/contact-way.service';
 import { WelcomeMessageService } from './services/welcome-message.service';
 import { WelcomeBenefitService } from './services/welcome-benefit.service';
+import { WecomStaffReportPushListener } from './services/wecom-staff-report-push.listener';
 import { RedisService } from '../../shared/services/redis.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
@@ -29,6 +30,7 @@ import { ChannelModule } from '../channel/module';
     ContactWayService,
     WelcomeMessageService,
     WelcomeBenefitService,
+    WecomStaffReportPushListener, // M4-B 员工日报推送（订阅 STAFF_DAILY_REPORT_READY，通道侧单向依赖事件常量）
     AgentResolverService,
     RedisService,
     LlmClientService,

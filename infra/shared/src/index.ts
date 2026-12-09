@@ -2468,6 +2468,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'staff_content_remix', // 员工端一键成稿（M5-M2：营销内容改写成三平台成稿，过违禁词+缓存）
   'skin_photo_vision', // 肤质照片评估（软测肤，VLM + 问卷；定制方案 §7.3，管线移植自开颜）
   'device_report_vision', // 测肤仪报告识别（A-P3 仪器报告拍照导入，VLM；场景先登记，消费方在 staffapp 侧）
+  'staff_daily_report', // 员工端晚间日报（M4-B：触发器按店长/经销商逐人生成，建议动作段模型生成，故障退模板）
 ]);
 
 /**
@@ -2502,6 +2503,7 @@ export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embeddi
   knowledge_embedding: '知识库向量化',
   skin_photo_vision: '肤质照片评估（软测肤）',
   device_report_vision: '测肤仪报告识别',
+  staff_daily_report: '员工端晚间日报',
 };
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */
@@ -3139,11 +3141,13 @@ export const AgentTriggerActionSchema = z.enum([
   'GENERATE_TASK',
   'PROFILE_REFRESH',
   'SUMMARY_REPORT',
+  'STAFF_DAILY_REPORT',
 ]);
 export const AgentTriggerScheduleSchema = z.enum([
   'HOURLY',
   'DAILY_04',
   'DAILY_09',
+  'DAILY_20',
   'DAILY_21',
   'ON_EVENT',
 ]);
@@ -3165,6 +3169,8 @@ export const ProfileRefreshParamsSchema = z.object({
 });
 /** SUMMARY_REPORT 参数：v1 固定昨日口径（空对象占位，判别联合要求 params 键存在） */
 export const SummaryReportParamsSchema = z.object({}).default({});
+/** STAFF_DAILY_REPORT 参数：v1 固定当日口径、扇出范围固定 isActive 且 scope∈{DEALER,STORE}（空对象占位） */
+export const StaffDailyReportParamsSchema = z.object({}).default({});
 
 /** 判别联合：params 形状绑定 action，写入口拦截 */
 const triggerFields = {
@@ -3189,6 +3195,11 @@ export const CreateAgentTriggerSchema = z.discriminatedUnion('action', [
     action: z.literal('SUMMARY_REPORT'),
     ...triggerFields,
     params: SummaryReportParamsSchema.optional(),
+  }),
+  z.object({
+    action: z.literal('STAFF_DAILY_REPORT'),
+    ...triggerFields,
+    params: StaffDailyReportParamsSchema.optional(),
   }),
 ]);
 export type CreateAgentTriggerInput = z.infer<typeof CreateAgentTriggerSchema>;
@@ -3233,6 +3244,59 @@ export const ProfileRefreshRunOutputSchema = z.object({
   scanned: z.number(),
   refreshed: z.number(),
   failed: z.number(),
+});
+
+// ─── M4-B 员工日报（STAFF_DAILY_REPORT output 渲染契约）──────────────────
+// 推送原因码（listener 写回子 run output.push；不落手机号明文，映射只在服务端做）
+
+/** 逐人日报推送结果（wecom listener 写回；SKIPPED_*=未推送原因审计） */
+export const StaffDailyReportPushResultSchema = z.object({
+  status: z.enum(['SENT', 'SKIPPED_WECOM_NOT_CONFIGURED', 'SKIPPED_NO_WECOM_MAPPING', 'FAILED']),
+  detail: z.string().max(300).optional(),
+});
+
+/** 单人日报子 run output（AgentRun 审计页「员工日报」详情渲染用） */
+export const StaffDailyReportRunOutputSchema = z.object({
+  date: z.string(),
+  person: z.object({
+    name: z.string(),
+    scope: z.string(),
+    dealerName: z.string(),
+  }),
+  counts: z.object({
+    todo: z.number(),
+    done: z.number(),
+    overdue: z.number(),
+    urgent: z.number(),
+  }),
+  summary: z.object({ title: z.string(), rows: z.array(z.record(z.string(), z.unknown())) }),
+  anomalies: z.object({
+    overdueTotal: z.number(),
+    urgedTotal: z.number(),
+    overdueTasks: z.array(z.record(z.string(), z.unknown())),
+    urgedTasks: z.array(z.record(z.string(), z.unknown())),
+  }),
+  /** 日报正文（模型生成或模板兜底），推送即发此段 */
+  narrative: z.string().nullable(),
+  /** true = 模型故障/未启用，退模板文案（早报先例） */
+  degraded: z.boolean(),
+  push: StaffDailyReportPushResultSchema.optional(),
+});
+
+/** 扇出父 run output（dispatcher 审计壳行渲染用；persons 供推送 listener 定位子 run） */
+export const StaffDailyReportFanoutRunOutputSchema = z.object({
+  date: z.string(),
+  generated: z.number(),
+  degraded: z.number(),
+  failed: z.number(),
+  persons: z.array(
+    z.object({
+      runId: z.string(),
+      staffAccountId: z.string(),
+      name: z.string(),
+      scope: z.string(),
+    }),
+  ),
 });
 
 /** 画像要点条目（LLM 出参，at 由 persist 合并时赋）：展示层结构化产物，与 summary 段落同源一次生成 */

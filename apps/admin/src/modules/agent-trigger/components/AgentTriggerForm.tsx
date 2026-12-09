@@ -7,12 +7,14 @@ const ACTION_OPTIONS = [
   { value: 'GENERATE_TASK', label: '生成跟进任务' },
   { value: 'PROFILE_REFRESH', label: '刷新客户画像' },
   { value: 'SUMMARY_REPORT', label: '经营日报' },
+  { value: 'STAFF_DAILY_REPORT', label: '员工日报' },
 ];
 
 const ACTION_HELP: Record<string, string> = {
   GENERATE_TASK: '给「有归属销售且近 N 天无互动」的客户批量创建跟进任务（产出任务，不发任何消息）',
   PROFILE_REFRESH: '批量刷新滞后客户画像（与每日 04:30 兜底同一链路，不双跑）',
   SUMMARY_REPORT: '生成昨日经营日报（存执行审计，管理端查看；LLM 叙事失败不影响指标产出）',
+  STAFF_DAILY_REPORT: '按店长/经销商逐人生成晚间日报（每员工一条执行审计；配置企微凭据后逐人推送）',
 };
 
 const SCHEDULE_OPTIONS = AgentTriggerScheduleSchema.options.map((v) => ({
@@ -21,6 +23,7 @@ const SCHEDULE_OPTIONS = AgentTriggerScheduleSchema.options.map((v) => ({
     HOURLY: '每小时',
     DAILY_04: '每天 04:00',
     DAILY_09: '每天 09:00',
+    DAILY_20: '每天 20:00',
     DAILY_21: '每天 21:00',
     ON_EVENT: '事件驱动',
   }[v],
@@ -55,6 +58,13 @@ function TriggerParamsField() {
   }
   if (action === 'SUMMARY_REPORT') {
     return <Typography.Text type="secondary">固定昨日口径，无需参数</Typography.Text>;
+  }
+  if (action === 'STAFF_DAILY_REPORT') {
+    return (
+      <Typography.Text type="secondary">
+        固定当日口径，按店长/经销商逐人扇出，无需参数
+      </Typography.Text>
+    );
   }
 
   return (

@@ -296,6 +296,7 @@ export const AgentTriggerActionEnum = z.enum([
   'GENERATE_TASK',
   'PROFILE_REFRESH',
   'SUMMARY_REPORT',
+  'STAFF_DAILY_REPORT',
 ]);
 export type AgentTriggerAction = z.infer<typeof AgentTriggerActionEnum>;
 
@@ -303,6 +304,7 @@ export const AgentTriggerScheduleEnum = z.enum([
   'HOURLY',
   'DAILY_04',
   'DAILY_09',
+  'DAILY_20',
   'DAILY_21',
   'ON_EVENT',
 ]);

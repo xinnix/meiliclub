@@ -2146,12 +2146,14 @@ enum AgentTriggerAction {
   GENERATE_TASK // 批量生成跟进任务（CopilotTask，产出任务不发消息）
   PROFILE_REFRESH // 批量刷新客户画像（内部数据 Contact.profile_summary）
   SUMMARY_REPORT // 经营日报（内部数据，存 AgentRun.output，管理端审计页查看）
+  STAFF_DAILY_REPORT // 员工日报（M4-B：按店长/经销商逐人生成子 AgentRun，推送经事件由 wecom 侧订阅）
 }
 
 enum AgentTriggerSchedule {
   HOURLY // 每小时整点
   DAILY_04 // 每天 04:00（低峰批处理窗口）
   DAILY_09 // 每天 09:00（早班开始）
+  DAILY_20 // 每天 20:00（员工日报默认时刻，M4-B）
   DAILY_21 // 每天 21:00（晚间）
   ON_EVENT // 事件驱动：统一事件流（Event）到达即评估；next_run_at 置空，定时扫表天然跳过
 }

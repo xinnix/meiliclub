@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { Button, Descriptions, Drawer, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
-import { SummaryReportRunOutputSchema } from '@meiliclub/shared';
+import {
+  StaffDailyReportFanoutRunOutputSchema,
+  StaffDailyReportRunOutputSchema,
+  SummaryReportRunOutputSchema,
+} from '@meiliclub/shared';
 
 interface AgentRunRecord {
   id: string;
@@ -27,7 +31,113 @@ const ACTION_LABELS: Record<string, string> = {
   GENERATE_TASK: '生成跟进任务',
   PROFILE_REFRESH: '刷新客户画像',
   SUMMARY_REPORT: '经营日报',
+  STAFF_DAILY_REPORT: '员工日报',
 };
+
+const PUSH_STATUS_META: Record<string, { color: string; label: string }> = {
+  SENT: { color: 'success', label: '已推送企微' },
+  SKIPPED_WECOM_NOT_CONFIGURED: { color: 'default', label: '未推送：企微凭据未配置' },
+  SKIPPED_NO_WECOM_MAPPING: { color: 'warning', label: '未推送：员工↔企微无映射' },
+  FAILED: { color: 'error', label: '推送失败' },
+};
+
+/** STAFF_DAILY_REPORT output 渲染：父 run（扇出聚合）与子 run（单人日报）两种形状 */
+function StaffDailyReportOutput({ output }: { output: unknown }) {
+  const fan = StaffDailyReportFanoutRunOutputSchema.safeParse(output);
+  if (fan.success) {
+    const d = fan.data;
+    return (
+      <div>
+        <Descriptions
+          size="small"
+          column={2}
+          bordered
+          items={[
+            { key: 'date', label: '日期', children: d.date },
+            {
+              key: 'generated',
+              label: '生成人数',
+              children: `${d.generated}（降级 ${d.degraded} / 失败 ${d.failed}）`,
+            },
+          ]}
+        />
+        <div style={{ marginTop: 12 }}>
+          {d.persons.map((p) => (
+            <Tag key={p.runId} color="cyan">
+              {p.name}（{p.scope}）
+            </Tag>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const r = StaffDailyReportRunOutputSchema.safeParse(output);
+  if (!r.success) {
+    return <Typography.Text code>{JSON.stringify(output)}</Typography.Text>;
+  }
+  const d = r.data;
+  const push = d.push ? PUSH_STATUS_META[d.push.status] : null;
+  return (
+    <div>
+      <Descriptions
+        size="small"
+        column={2}
+        bordered
+        items={[
+          { key: 'date', label: '日期', children: d.date },
+          {
+            key: 'person',
+            label: '员工',
+            children: `${d.person.name}（${d.person.scope} · ${d.person.dealerName}）`,
+          },
+          {
+            key: 'counts',
+            label: '完成情况',
+            children: `待办 ${d.counts.todo} / 完成 ${d.counts.done} / 逾期 ${d.counts.overdue} / 紧急 ${d.counts.urgent}`,
+          },
+          {
+            key: 'anomalies',
+            label: '异常',
+            children: `逾期 ${d.anomalies.overdueTotal} 条 / 被催办 ${d.anomalies.urgedTotal} 条`,
+          },
+          ...(push
+            ? [{ key: 'push', label: '推送', children: <Tag color={push.color}>{push.label}</Tag> }]
+            : []),
+        ]}
+      />
+      {d.summary.rows.length > 0 && (
+        <Descriptions
+          size="small"
+          column={1}
+          bordered
+          style={{ marginTop: 12 }}
+          title={d.summary.title}
+          items={d.summary.rows.map((row, i) => ({
+            key: i,
+            label: String(row.name ?? '-'),
+            children: `待办 ${row.todo ?? '-'} / 完成 ${row.done ?? '-'}${
+              row.pct != null ? `（${row.pct}%）` : ''
+            }`,
+          }))}
+        />
+      )}
+      {d.narrative ? (
+        <>
+          <Tag color={d.degraded ? 'orange' : 'geekblue'} style={{ marginTop: 12 }}>
+            {d.degraded ? '模板兜底' : 'AI 生成'}
+          </Tag>
+          <Typography.Paragraph style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>
+            {d.narrative}
+          </Typography.Paragraph>
+        </>
+      ) : (
+        <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
+          日报正文未生成
+        </Typography.Text>
+      )}
+    </div>
+  );
+}
 
 /** fen→元 展示（metrics 内金额字段按 key 启发式识别） */
 function fmtMetricValue(key: string, value: unknown): string {
@@ -206,6 +316,8 @@ export function AgentRunListPage() {
             <div style={{ marginTop: 16 }}>
               {detail.action === 'SUMMARY_REPORT' ? (
                 <SummaryReportOutput output={detail.output} />
+              ) : detail.action === 'STAFF_DAILY_REPORT' ? (
+                <StaffDailyReportOutput output={detail.output} />
               ) : (
                 <Descriptions
                   size="small"

@@ -851,6 +851,17 @@ async function main() {
       thinkingEnabled: false,
     },
   });
+  // M4-B：员工端晚间日报（触发器逐人生成；模型故障退模板，AgentRun 审计；枚举/对照表/种子三处已同步）
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'staff_daily_report' },
+    update: {},
+    create: {
+      sceneKey: 'staff_daily_report',
+      name: '员工端晚间日报',
+      enabled: true,
+      thinkingEnabled: false,
+    },
+  });
   // M5-N2：资讯 AI 总结（枚举/对照表/种子三处已同步；失败不缓存可重试）
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'staff_info_digest' },
@@ -1043,6 +1054,41 @@ async function main() {
     },
   });
   console.log('✅ Seeded agent profiles (…, skin_photo_vision, device_report_vision)');
+
+  // ============================================
+  // 1.6 AgentTrigger 初始行（M4-B 员工日报：单条每日触发器，固定 id 幂等 upsert）
+  // 扇出范围/取数在 runner（isActive 且 scope=DEALER/STORE），此处只定调度与启停。
+  // ============================================
+  console.log('Seeding agent triggers...');
+  {
+    // 时刻取平台参数 STAFF_DAILY_REPORT_HOUR（默认 20），收敛到受限调度枚举已有的整点；
+    // 已建行不覆盖（update:{}）——运行中改时刻/启停直接编辑「定时触发器」行
+    const hourSetting = await prisma.systemSetting.findUnique({
+      where: { key: 'STAFF_DAILY_REPORT_HOUR' },
+      select: { value: true },
+    });
+    const requested = Number(hourSetting?.value ?? 20);
+    const hour = [4, 9, 20, 21].includes(requested) ? requested : 20;
+    // next_run_at = 今天该时刻否则明天（与 apps/api compute-next-run 同口径；seed 不依赖 api 代码）
+    const nextRunAt = new Date();
+    nextRunAt.setMinutes(0, 0, 0);
+    nextRunAt.setHours(hour);
+    if (nextRunAt.getTime() <= Date.now()) nextRunAt.setDate(nextRunAt.getDate() + 1);
+    await prisma.agentTrigger.upsert({
+      where: { id: 'staff-daily-report' },
+      update: {},
+      create: {
+        id: 'staff-daily-report',
+        name: '员工日报',
+        action: 'STAFF_DAILY_REPORT',
+        schedule: `DAILY_${String(hour).padStart(2, '0')}` as Prisma.AgentTriggerSchedule,
+        params: {},
+        enabled: true,
+        nextRunAt,
+      },
+    });
+  }
+  console.log('✅ Seeded agent triggers (员工日报)');
 
   // ============================================
   // B-P1 D1 + M3-R：员工端任务规则登记表（代码侧 SSOT = shared STAFF_TASK_RULE_DEFS）
