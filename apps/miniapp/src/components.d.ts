@@ -13,6 +13,7 @@ declare module 'vue' {
     AppNavBar: typeof import('./components/AppNavBar.vue')['default']
     AssistantDock: typeof import('./components/AssistantDock.vue')['default']
     AssistantSheet: typeof import('./components/AssistantSheet.vue')['default']
+    ChannelsLiveCard: typeof import('./components/ChannelsLiveCard.vue')['default']
     CustomTabBar: typeof import('./components/CustomTabBar.vue')['default']
     GlobalLoading: typeof import('./components/GlobalLoading.vue')['default']
     McQrCode: typeof import('./components/McQrCode.vue')['default']
