@@ -2979,6 +2979,70 @@ model StaffAccount {
 }
 
 // ============================================
+// 员工积分账户/流水（D5-A，拆分方案 §4.10）——美容师销售积分的唯一事实源在美丽俱乐部。
+// 账户以一物一码身份外部编号为准建账（不要求登录过员工端）；事件入账幂等键=凭证 id
+// （credentialId 唯一索引）；退货扣回允许余额为负（N6 同款）。
+// 与顾客 PointsLedger 完全隔离：不同表、不同主体、不共用任何行为。
+// ============================================
+
+/// 员工积分流水类型（D5-A：事件入账/退货扣回/存量导入/钱包兑换）
+enum StaffPointsLedgerType {
+  /// 一物一码判定入账（挂起激活/核销事件，amount 为正）
+  EARN
+  /// 退货扣回（amount 为负，余额允许为负）
+  REVOKE
+  /// 存量余额导入（切换窗口一次性，D5-B）
+  IMPORT
+  /// 积分商城员工钱包兑换（D5-B）
+  REDEEM
+}
+
+/// 一物一码来源类型（staff.points_changed.sourceType；IMPORT/REDEEM 流水此列为空）
+enum StaffPointsSourceType {
+  /// 存量券核销（当前无生产者：核销不触发销售积分，2026-12-09 核实）
+  VERIFY
+  /// 挂起销售积分激活
+  ACTIVATE
+  /// 退货回收
+  RETURN
+}
+
+model StaffPointsAccount {
+  id            String   @id @default(cuid())
+  identityType  String   @map("identity_type") // 一物一码身份类型 'guide' | 'expert'（销售积分当前恒为 expert；存原值与事件契约 1:1）
+  identityExtId Int      @map("identity_ext_id") // 一物一码身份外部编号（user_guide.id / user_expert.id）
+  brandId       Int      @map("brand_id")
+  name          String   @default("") // 姓名冗余快照（expert 建账时从 channel_store_staff 补；guide 无本地缓存置空）
+  balance       Int      @default(0) // 当前余额（允许为负：退货扣回 N6 口径）
+  totalEarned   Int      @default(0) @map("total_earned") // 累计入账（只累加正数额；扣回不冲减）
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  ledgers StaffPointsLedger[]
+
+  @@unique([identityType, identityExtId])
+  @@index([brandId])
+  @@map("staff_points_accounts")
+}
+
+model StaffPointsLedger {
+  id           String                 @id @default(cuid())
+  accountId    String                 @map("account_id")
+  type         StaffPointsLedgerType
+  amount       Int // 正/负（扣回为负）
+  balanceAfter Int                    @map("balance_after") // 该笔后的余额快照（连续性：上一笔 balanceAfter + 本笔 amount）
+  credentialId String?                @unique @map("credential_id") // 一物一码凭证 id = 幂等键（事件重投跳过）；IMPORT/REDEEM 用批次号/兑换单号
+  sourceType   StaffPointsSourceType? @map("source_type") // 一物一码来源类型（EARN/REVOKE 有值；IMPORT/REDEEM 空）
+  sourceId     String?                @map("source_id") // 来源单据 id（挂起记录/退货单/导入批次/兑换单）
+  createdAt    DateTime               @default(now()) @map("created_at")
+
+  account StaffPointsAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@map("staff_points_ledgers")
+}
+
+// ============================================
 // 测肤（skin_reports / skin_service_items，定制方案 §7.3）——顾客自助软测肤。
 // 管线：照片 + 问卷 → VLM（skin_photo_vision 场景）→ 合规校验 → 规则式推荐 → 落库。
 // A-P3 仪器精测报告拍照导入复用同一条管线（source=DEVICE）。

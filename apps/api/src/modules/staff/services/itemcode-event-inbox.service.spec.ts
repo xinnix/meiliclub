@@ -37,12 +37,14 @@ function setup() {
   };
   const rules: any = { process: vi.fn(async () => ({ action: 'CREATE', matched: true })) };
   const session: any = { deactivateByStaffExtId: vi.fn(async () => true) };
+  const points: any = { creditFromEvent: vi.fn(async () => ({ status: 'credited' })) };
   const prisma: any = { itemcodeEvent };
   return {
-    service: new ItemcodeEventInboxService(prisma, rules, session),
+    service: new ItemcodeEventInboxService(prisma, rules, session, points),
     itemcodeEvent,
     rules,
     session,
+    points,
     rows,
   };
 }
@@ -132,5 +134,85 @@ describe('ItemcodeEventInboxService（收件箱幂等 / 死信不崩溃）', () 
     expect(rules.process).not.toHaveBeenCalled();
     expect(rows[0].status).toBe('DEAD_LETTER');
     expect(rows[0].processError).toContain('SLOW_MOVING');
+  });
+});
+
+describe('ItemcodeEventInboxService（D5-A staff.points_changed 直处理）', () => {
+  it('入账事件 → creditFromEvent → PROCESSED + POINTS_CREDITED，不进规则引擎', async () => {
+    const { service, rules, points, rows } = setup();
+    const payload = ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED];
+    const out = await service.receive(
+      event({ type: OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED, payload }) as never,
+    );
+    expect(out.status).toBe('processed');
+    expect(out).toMatchObject({ outcome: 'POINTS_CREDITED' });
+    expect(points.creditFromEvent).toHaveBeenCalledTimes(1);
+    expect(points.creditFromEvent.mock.calls[0][0]).toMatchObject({
+      identityType: 'expert',
+      identityExtId: 301,
+      credentialId: '555',
+    });
+    expect(rules.process).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({ status: 'PROCESSED' });
+  });
+
+  it('凭证已见（重投）→ PROCESSED + POINTS_SKIPPED（幂等跳过审计可见）', async () => {
+    const { service, points } = setup();
+    points.creditFromEvent.mockResolvedValue({ status: 'skipped', reason: 'CREDENTIAL_SEEN' });
+    const out = await service.receive(
+      event({
+        type: OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED,
+        payload: ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED],
+      }) as never,
+    );
+    expect(out.status).toBe('processed');
+    expect(out).toMatchObject({ outcome: 'POINTS_SKIPPED:CREDENTIAL_SEEN' });
+  });
+
+  it('负数扣回（RETURN 形状）照常进 creditFromEvent（不拒负）', async () => {
+    const { service, points } = setup();
+    const payload = {
+      ...ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED],
+      credentialId: '8823',
+      amount: -20,
+      sourceType: 'RETURN',
+      sourceId: '55',
+    };
+    const out = await service.receive(
+      event({ type: OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED, payload }) as never,
+    );
+    expect(out.status).toBe('processed');
+    expect(points.creditFromEvent.mock.calls[0][0].amount).toBe(-20);
+    expect(points.creditFromEvent.mock.calls[0][0].sourceType).toBe('RETURN');
+  });
+
+  it('载荷不合规（缺 credentialId）→ 死信终态，不入账', async () => {
+    const { service, points, rows } = setup();
+    const bad = {
+      ...ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED],
+    };
+    delete (bad as Record<string, unknown>).credentialId;
+    const out = await service.receive(
+      event({ type: OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED, payload: bad }) as never,
+    );
+    expect(out.status).toBe('dead_letter');
+    expect(points.creditFromEvent).not.toHaveBeenCalled();
+    expect(rows[0].status).toBe('DEAD_LETTER');
+    expect(rows[0].processError).toContain('credentialId');
+  });
+
+  it('入账抛错 → FAILED + 抛出（中台退避重发；入账幂等可重入）', async () => {
+    const { service, points, rows } = setup();
+    points.creditFromEvent.mockRejectedValue(new Error('db down'));
+    await expect(
+      service.receive(
+        event({
+          type: OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED,
+          payload: ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED],
+        }) as never,
+      ),
+    ).rejects.toThrow('db down');
+    expect(rows[0]).toMatchObject({ status: 'FAILED' });
+    expect(rows[0].processError).toContain('db down');
   });
 });

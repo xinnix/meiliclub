@@ -106,6 +106,8 @@ export const ITEMCODE_EVENT_TYPES = [
   OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED,
   OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING,
   OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED,
+  // D5-A 员工积分（收件箱直处理入账，不进规则登记表）
+  OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED,
 ] as const;
 export const ItemcodeEventTypeSchema = z.enum(ITEMCODE_EVENT_TYPES);
 export type ItemcodeEventType = (typeof ITEMCODE_EVENT_TYPES)[number];
@@ -135,10 +137,13 @@ export const STAFF_TASK_EVENT_TYPES = [
 export const StaffTaskEventTypeSchema = z.enum(STAFF_TASK_EVENT_TYPES);
 export type StaffTaskEventType = (typeof STAFF_TASK_EVENT_TYPES)[number];
 
-/** 规则登记表 eventType（本地 + 入站事件；staff.deactivated 由收件箱直处理，不进规则表） */
+/** 规则登记表 eventType（本地 + 入站事件；staff.deactivated/staff.points_changed 由收件箱直处理，不进规则表） */
 export const STAFF_TASK_RULE_EVENT_TYPES = [
   ...STAFF_LOCAL_RULE_EVENTS,
-  ...ITEMCODE_EVENT_TYPES.filter((t) => t !== OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED),
+  ...ITEMCODE_EVENT_TYPES.filter(
+    (t) =>
+      t !== OUTBOX_EVENT_TYPES.STAFF_DEACTIVATED && t !== OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED,
+  ),
 ] as const;
 export type StaffTaskRuleEventType = (typeof STAFF_TASK_RULE_EVENT_TYPES)[number];
 
@@ -480,6 +485,20 @@ export const ItemcodeEventPayloadSchema = z.looseObject({
   expiryDate: z.string().optional(),
   /** mono staff_staff.id（staff.deactivated 直处理键） */
   staffExtId: z.number().int().optional(),
+  // ─── D5-A 员工积分事件族（staff.points_changed；契约键表两仓 SSOT，
+  //      mono open_mall_contract OUTBOX_PAYLOAD_CONTRACT 逐键对齐）───
+  /** 一物一码身份类型 'guide' | 'expert'（销售积分当前恒为 expert） */
+  identityType: z.enum(['guide', 'expert']).optional(),
+  /** 身份外部编号（user_guide.id / user_expert.id，非 user_info.id） */
+  identityExtId: z.number().int().optional(),
+  /** 幂等凭证 id（挂起记录 id / RETURN 负流水 id / 核销凭证） */
+  credentialId: z.string().optional(),
+  /** 入账数额（扣回为负；商城允许扣成负余额，N6 口径） */
+  amount: z.number().int().optional(),
+  /** 一物一码来源类型（VERIFY 当前无生产者：核销不触发销售积分，2026-12-09 核实） */
+  sourceType: z.enum(['VERIFY', 'ACTIVATE', 'RETURN']).optional(),
+  /** 来源单据 id（挂起记录 / 退货单） */
+  sourceId: z.string().optional(),
   // ─── 商城本地规则事件族（order.shipped / behavior.skin_test_completed）───
   orderId: z.string().optional(),
   orderNo: z.string().optional(),
@@ -591,6 +610,15 @@ export const StaffCreateTaskSchema = z
   })
   .strict();
 export type StaffCreateTaskInput = z.infer<typeof StaffCreateTaskSchema>;
+
+/** 员工积分明细分页（D5-A GET /api/staff/points/ledger；本人并集，服务端收口） */
+export const StaffPointsLedgerQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .strict();
+export type StaffPointsLedgerQuery = z.infer<typeof StaffPointsLedgerQuerySchema>;
 
 // ─── 角色 × 任务矩阵（M5-T：手动建任务的角色白名单与可指派范围）──────────────
 //
