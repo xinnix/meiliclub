@@ -13,8 +13,8 @@ import {
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { CaretRightOutlined, ReloadOutlined } from '@ant-design/icons';
-import { PermissionGuard } from '../../../shared/components/PermissionGuard';
-import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { PermissionGuard } from '../../../../shared/components/PermissionGuard';
+import { getTrpcClient } from '../../../../shared/trpc/trpcClient';
 
 /**
  * 门店活码批量生成绑定（区域码强化）：一店一码，店内员工多人随机接待。
