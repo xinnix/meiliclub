@@ -76,7 +76,7 @@ function applyOllamaThinkPrefill(
 function classifyError(e: unknown, timedOut: boolean): { errorClass: string; errorMsg: string } {
   const msg = (e as Error)?.message ?? String(e);
   if (timedOut) return { errorClass: 'timeout', errorMsg: msg };
-  const m = /LLM API error: (\d{3})/.exec(msg);
+  const m = /(LLM|ASR) API error: (\d{3})/.exec(msg);
   if (m) return { errorClass: Number(m[1]) < 500 ? 'http_4xx' : 'http_5xx', errorMsg: msg };
   if (msg.includes('空内容')) return { errorClass: 'empty_content', errorMsg: msg };
   if ((e as Error)?.name === 'AbortError') return { errorClass: 'abort', errorMsg: msg };
@@ -139,6 +139,20 @@ export interface LlmChatVisionJsonParams {
   temperature?: number;
   maxTokens: number;
   timeoutMs: number;
+  trace?: LlmCallTrace;
+}
+
+/** 语音转写入参（OpenAI 兼容 input_audio；连接/模型由调用方给，未配置时调用方降级） */
+export interface LlmTranscribeParams {
+  /** 音频 base64（裸编码，不带 data: 前缀） */
+  audioBase64: string;
+  /** 音频容器格式：mp3/aac/wav/m4a 等（input_audio 支持集） */
+  format: string;
+  apiUrl: string;
+  apiKey: string;
+  /** 缺省 qwen3-asr-flash */
+  model?: string;
+  timeoutMs?: number;
   trace?: LlmCallTrace;
 }
 
@@ -312,10 +326,77 @@ export class LlmClientService {
   }
 
   /**
-   * 非流式 tools 调用（OpenAI tools 协议）：tool_choice auto，不用 response_format
-   * （json_object 与 tools 并用在兼容端点不稳；JSON 契约由 prompt 协议 + 调用方解析降级兜底）。
-   * content 为空 + toolCalls 非空是合法响应（工具轮次），不视为错误。
+   * 语音转写单次调用（OpenAI 兼容 input_audio；小芬「按住说话」的语音转文字）。
+   * 独立于 chat* 系列：ASR 无 temperature/max_tokens 语义，连接/模型由调用方显式给
+   * （平台参数 ASR_API_URL / ASR_API_KEY / ASR_MODEL，未配置时调用方降级），出参取
+   * choices[0].message.content 文本。埋点铁律同上：trace 缺省不埋点；失败 throw 由调用方降级。
    */
+  async transcribeAudio(params: LlmTranscribeParams): Promise<string> {
+    const model = params.model || 'qwen3-asr-flash';
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), params.timeoutMs ?? 15_000);
+    const metrics = {
+      callType: 'ASR' as const,
+      model,
+      promptChars: params.audioBase64.length,
+    };
+
+    try {
+      const response = await fetch(`${params.apiUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${params.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'input_audio',
+                  input_audio: { data: params.audioBase64, format: params.format },
+                },
+              ],
+            },
+          ],
+        }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`ASR API error: ${response.status} ${errorText}`);
+      }
+
+      const data = await response.json();
+      const content = data.choices?.[0]?.message?.content;
+      if (typeof content !== 'string' || !content.trim()) {
+        throw new Error('ASR 返回空内容');
+      }
+      this.recordTrace(params.trace, {
+        ...metrics,
+        status: 'SUCCESS',
+        inputTokens: data.usage?.prompt_tokens ?? null,
+        outputTokens: data.usage?.completion_tokens ?? null,
+        completionChars: content.length,
+        latencyMs: Date.now() - startedAt,
+      });
+      return content.trim();
+    } catch (e) {
+      this.recordTrace(params.trace, {
+        ...metrics,
+        status: controller.signal.aborted ? 'TIMEOUT' : 'ERROR',
+        latencyMs: Date.now() - startedAt,
+        ...classifyError(e, controller.signal.aborted),
+      });
+      throw e;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
   async chatWithTools(params: LlmChatWithToolsParams): Promise<LlmAssistantMessage> {
     const { apiUrl, apiKey } = this.resolveConnection(params.apiUrl, params.apiKey);
     const model = params.model || this.settings.get('LLM_MODEL') || 'deepseek-chat';

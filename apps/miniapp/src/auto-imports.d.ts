@@ -24,6 +24,7 @@ declare global {
   const controlledRef: typeof import('@vueuse/core')['controlledRef']
   const createApp: typeof import('vue')['createApp']
   const createAssistantChat: typeof import('./composables/useAssistantChat')['createAssistantChat']
+  const createAssistantVoice: typeof import('./composables/useAssistantVoice')['createAssistantVoice']
   const createEventHook: typeof import('@vueuse/core')['createEventHook']
   const createGlobalState: typeof import('@vueuse/core')['createGlobalState']
   const createInjectionState: typeof import('@vueuse/core')['createInjectionState']
@@ -366,6 +367,7 @@ declare module 'vue' {
     readonly contextSlug: UnwrapRef<typeof import('./composables/useAssistantSheet')['contextSlug']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createAssistantChat: UnwrapRef<typeof import('./composables/useAssistantChat')['createAssistantChat']>
+    readonly createAssistantVoice: UnwrapRef<typeof import('./composables/useAssistantVoice')['createAssistantVoice']>
     readonly customRef: UnwrapRef<typeof import('vue')['customRef']>
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>

@@ -955,7 +955,8 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     domain: 'ai',
     kind: 'business',
     label: '商城导购助手',
-    description: '小程序商城 AI 导购（被动接待，仅响应本端用户主动提问）：开关与会话轮转',
+    description:
+      '小程序商城 AI 导购（被动接待，仅响应本端用户主动提问）：开关、会话轮转与语音输入转写',
     fields: [
       {
         key: 'MALL_ASSISTANT_ENABLED',
@@ -974,6 +975,32 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         optional: true,
         help: '商城助手会话超过该时长未活跃后，下次提问重置为新一轮（状态/轮次归零），默认 720（12 小时）',
+      },
+      {
+        key: 'ASR_API_URL',
+        label: '语音识别 API 地址',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        placeholder: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        help: 'OpenAI 兼容 chat/completions 基址（小芬「按住说话」语音转文字）；留空回退历史全局配置',
+      },
+      {
+        key: 'ASR_API_KEY',
+        label: '语音识别 API 密钥',
+        type: 'secret',
+        isSecret: true,
+        optional: true,
+        help: '与 API 地址配套；两者任一缺失时语音输入不可用（返回可读提示），文字输入不受影响',
+      },
+      {
+        key: 'ASR_MODEL',
+        label: '语音识别模型',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        placeholder: 'qwen3-asr-flash',
+        help: '留空使用默认 qwen3-asr-flash；换供应商时与 API 地址/密钥一起改',
       },
     ],
   },

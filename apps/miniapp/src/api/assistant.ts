@@ -1,8 +1,9 @@
 /**
- * 商城 AI 助手 API（S5）：config / session / chat / reset。
+ * 商城 AI 助手 API（S5）：config / session / chat / reset / asr。
  * chat 为同步 LLM 调用（5-25s），per-request timeout 覆盖全局 10s；
  * 未登录匿名可用（x-anon-id 由页面生成并持久化，登录态自动带 Bearer 由 http.ts 承担）。
  */
+import { API_CONFIG } from '@/config/api'
 import { http } from '@/utils/http'
 
 export interface AssistantSuggestedAction {
@@ -84,4 +85,45 @@ export const assistantApi = {
 
   reset: (data: { sessionId: string }) =>
     http.post<{ ok: boolean }>('/assistant/reset', data, { header: anonHeader() }),
+
+  /**
+   * 语音转文字（按住说话，assistant-voice-input-plan §4）：录音临时文件 → /assistant/asr → 文字。
+   * 走 uni.uploadFile（multipart）而非 http 封装；认证与匿名头规则同 http.ts。
+   * 失败（未配置/上游错/超时）reject Error(message)——文案后端已给可读值，调用方直接 toast。
+   */
+  asrTranscript: (filePath: string): Promise<string> => {
+    const token = uni.getStorageSync('token')
+    return new Promise((resolve, reject) => {
+      uni.uploadFile({
+        url: `${API_CONFIG.baseURL}/assistant/asr`,
+        filePath,
+        name: 'file',
+        timeout: 20000,
+        header: {
+          ...anonHeader(),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        success: (res) => {
+          try {
+            const body = JSON.parse(res.data) as {
+              success?: boolean
+              message?: string
+              data?: { text?: string }
+            }
+            if (res.statusCode >= 200 && res.statusCode < 300 && body.data?.text) {
+              resolve(body.data.text)
+            } else {
+              reject(new Error(body.message || '语音识别失败，请重试'))
+            }
+          } catch {
+            reject(new Error('语音识别失败，请重试'))
+          }
+        },
+        fail: (err) =>
+          reject(
+            new Error(err.errMsg?.includes('timeout') ? '识别超时，请重试' : '网络异常，请重试'),
+          ),
+      })
+    })
+  },
 }

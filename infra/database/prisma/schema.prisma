@@ -2109,6 +2109,7 @@ enum LlmCallType {
   CHAT_STREAM
   AGENT_LOOP // agent-loop 一次执行（turns = 轮次）
   EMBEDDING // 知识库向量化（usage 多为估算）
+  ASR // 语音转写（小芬按住说话，input_audio）
 }
 
 model LlmCallLog {
