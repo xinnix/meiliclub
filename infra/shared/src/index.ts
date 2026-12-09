@@ -2466,6 +2466,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'staff_script', // 员工端回访话术（拆分方案 §4.5 / D1 /tasks/:id/script）
   'staff_info_digest', // 资讯 AI 总结（M5-N2：三要点 + takeaway 懒生成，articles.aiSummary 缓存）
   'staff_content_remix', // 员工端一键成稿（M5-M2：营销内容改写成三平台成稿，过违禁词+缓存）
+  'staff_performance_draft', // 员工端口述业绩草稿（M4-C：口述文本→业绩登记草稿，只出草稿不落库）
   'skin_photo_vision', // 肤质照片评估（软测肤，VLM + 问卷；定制方案 §7.3，管线移植自开颜）
   'device_report_vision', // 测肤仪报告识别（A-P3 仪器报告拍照导入，VLM；场景先登记，消费方在 staffapp 侧）
   'staff_daily_report', // 员工端晚间日报（M4-B：触发器按店长/经销商逐人生成，建议动作段模型生成，故障退模板）
@@ -2493,6 +2494,7 @@ export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embeddi
   staff_script: '员工端回访话术',
   staff_info_digest: '资讯AI总结',
   staff_content_remix: '员工端一键成稿',
+  staff_performance_draft: '业绩口述草稿',
   style_analysis: '语气风格提炼',
   content_copy: '内容物料文案生成',
   content_topics: '记忆驱动选题',
@@ -3777,6 +3779,16 @@ export type {
   StaffMonthlyStats,
   StaffStatsResponse,
 } from './staff-tasks.js';
+export {
+  StaffPerformanceDraftSchema,
+  StaffPerformanceDraftInputSchema,
+  StaffPerformanceDraftResponseSchema,
+} from './staff-performance.js';
+export type {
+  StaffPerformanceDraft,
+  StaffPerformanceDraftInput,
+  StaffPerformanceDraftResponse,
+} from './staff-performance.js';
 
 // ─── 一物一码入站事件真实载荷样本（M3-P0：夹具换真，与 mono open_mall_contract 同步维护）───
 export { ITEMCODE_EVENT_PAYLOAD_EXAMPLES } from './itemcode-payload-examples.js';

@@ -15,6 +15,7 @@ import { StaffInfoController } from './rest/staff-info.controller';
 import { StaffContentController } from './rest/staff-content.controller';
 import { StaffTasksController } from './rest/staff-tasks.controller';
 import { StaffPointsController } from './rest/staff-points.controller';
+import { StaffPerformanceController } from './rest/staff-performance.controller';
 import { StaffCustomersController } from './rest/staff-customers.controller';
 import { ItemcodeEventsController } from './rest/itemcode-events.controller';
 import { StaffAgentService } from './services/staff-agent.service';
@@ -29,6 +30,7 @@ import { StaffCustomerScopeService } from './services/staff-customer-scope.servi
 import { StaffCustomersService } from './services/staff-customers.service';
 import { StaffTasksService } from './services/staff-tasks.service';
 import { StaffPointsService } from './services/staff-points.service';
+import { StaffPerformanceDraftService } from './services/staff-performance-draft.service';
 import { StaffInfoService } from './services/staff-info.service';
 import { StaffInfoSummaryService } from './services/staff-info-summary.service';
 import { StaffContentService } from './services/staff-content.service';
@@ -37,6 +39,7 @@ import { ItemcodeEventInboxService } from './services/itemcode-event-inbox.servi
 import { buildStaffMonoTools } from './tools/staff-mono.tools';
 import { buildStaffTaskTools } from './tools/staff-task.tools';
 import { buildStaffCustomerTools } from './tools/staff-customer.tools';
+import { buildStaffPerformanceTools } from './tools/staff-performance.tools';
 import { STAFF_TOOL_REGISTRY } from './staff.tokens';
 
 /**
@@ -49,6 +52,8 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
  * - 营销内容：GET /api/staff/content*、POST /content/:id/publish（M5-M1）、
  *   POST /content/:id/remix 一键成稿（M5-M2：staff_content_remix 场景 + 违禁词 + 缓存幂等）
  * - 顾客面：GET /api/staff/customers*、拨号/记忆端点（M3-C；绑定 ∪ 企微归属范围服务）
+ * - 口述业绩草稿：POST /api/staff/performance/draft（M4-C，只出草稿不落库，页面麦克风与
+ *   draft_performance 对话工具同源 StaffPerformanceDraftService；审计落 staff_agent_runs）
  * - 一物一码入站：POST /api/open/itemcode/events（D1，验签照 claim-revoked 先例）
  * - 工具：staff 独立注册表（STAFF_TOOL_REGISTRY）只注册员工只读查询与 save_memory（待确认），
  *   与 agent-runtime 的 admin 注册表物理隔离；出站签名查一物一码 /open/mall/query/*。
@@ -74,6 +79,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffInfoController,
     StaffContentController,
     StaffPointsController,
+    StaffPerformanceController,
     ItemcodeEventsController,
   ],
   providers: [
@@ -87,16 +93,23 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
         monoClient: StaffMonoClientService,
         tasks: StaffTasksService,
         customers: StaffCustomersService,
+        performanceDrafts: StaffPerformanceDraftService,
       ) => {
         const registry = new ToolRegistryService();
         registry.register([
           ...buildStaffMonoTools(monoClient),
           ...buildStaffTaskTools(tasks),
           ...buildStaffCustomerTools(customers),
+          ...buildStaffPerformanceTools(performanceDrafts),
         ]);
         return registry;
       },
-      inject: [StaffMonoClientService, StaffTasksService, StaffCustomersService],
+      inject: [
+        StaffMonoClientService,
+        StaffTasksService,
+        StaffCustomersService,
+        StaffPerformanceDraftService,
+      ],
     },
     StaffAgentService,
     // D1：审计 / 规则 / 收件箱 / 任务面
@@ -108,6 +121,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     ItemcodeEventInboxService,
     StaffTasksService,
     StaffPointsService,
+    StaffPerformanceDraftService,
     StaffCustomersService,
     StaffInfoService,
     StaffInfoSummaryService,

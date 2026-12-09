@@ -824,6 +824,8 @@ async function main() {
           'create_tasks',
           'urge_task',
           'reschedule_task',
+          // M4-C：对话里也能口述出业绩草稿（页面麦克风走 REST /performance/draft 同源服务）
+          'draft_performance',
         ],
       },
     },
@@ -881,6 +883,18 @@ async function main() {
       sceneKey: 'staff_content_remix',
       name: '员工端一键成稿',
       enabled: true,
+      thinkingEnabled: false,
+    },
+  });
+  // M4-C：业绩口述草稿（口述文本→业绩登记草稿 JSON，只出草稿不落库，提交人手走 mono）
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'staff_performance_draft' },
+    update: {},
+    create: {
+      sceneKey: 'staff_performance_draft',
+      name: '业绩口述草稿',
+      enabled: true,
+      // 结构化短 JSON 出参，无需推理（同 staff_chat 关 thinking 的既有坑）
       thinkingEnabled: false,
     },
   });
