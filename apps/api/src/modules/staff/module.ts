@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConversationModule } from '../conversation/conversation.module';
 import { ContactMemoryModule } from '../contact-memory/contact-memory.module';
 import { ServiceDeskModule } from '../service-desk/module';
+import { PointsModule } from '../points/module';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { RedisService } from '../../shared/services/redis.service';
@@ -58,7 +59,12 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
  * UserServiceProfileService（话术记忆段注入，sidebar prepare 同款）。
  */
 @Module({
-  imports: [ConversationModule, ContactMemoryModule, ServiceDeskModule],
+  imports: [
+    ConversationModule,
+    ContactMemoryModule,
+    ServiceDeskModule,
+    PointsModule, // D5-B 员工钱包兑换：StaffPointsService 注入 GiftService（PointsModule 无环、export GiftService）
+  ],
   controllers: [
     StaffAuthController,
     StaffChatController,
