@@ -310,6 +310,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         icon: 'ThunderboltOutlined',
         permission: 'copilottask:read',
       },
+      // M4-A 拍板④：员工任务规则登记表（顾客回访类规则开关+参数级，货规则族不接入）
+      {
+        key: '/staff-task-rules',
+        label: '员工任务规则',
+        icon: 'BulbOutlined',
+        permission: 'stafftaskrule:read',
+      },
       {
         key: '/service-scenarios',
         label: '服务场景',
@@ -772,6 +779,14 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         actions: [
           { action: 'read', label: '查看' },
           { action: 'write', label: '新建 / 改状态' },
+        ],
+      },
+      {
+        resource: 'stafftaskrule',
+        label: '员工任务规则（顾客回访类，登记表只开/停与调参）',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'update', label: '启停 / 延迟分钟 / 派给谁 / 标题模板' },
         ],
       },
       { resource: 'copilot', label: 'Copilot 报表', actions: [{ action: 'read', label: '查看' }] },

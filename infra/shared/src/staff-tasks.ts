@@ -127,6 +127,22 @@ export const STAFF_LOCAL_RULE_EVENTS = [
 ] as const;
 export type StaffLocalRuleEvent = (typeof STAFF_LOCAL_RULE_EVENTS)[number];
 
+/**
+ * 后台「员工任务规则」配置页的事件范围（M4-A 拍板④ 开关+参数级）：
+ * 只放顾客回访类规则的 6 个事件键（M3-R 入站四条 + 本地测肤/发货两条）。
+ * 货规则族（流转单/退货/库存/到店券）本批不接入配置页——其阈值/收货天数在 mono 侧
+ * 已有配置项，配置页顺延；getMany/update 都按本白名单收窄，越界规则行不可见也不可改。
+ */
+export const STAFF_CUSTOMER_RULE_EVENT_TYPES = [
+  OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
+  OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED_FIRST,
+  OUTBOX_EVENT_TYPES.PERFORMANCE_REGISTERED,
+  OUTBOX_EVENT_TYPES.PERFORMANCE_WINDOW_EXPIRING,
+  'behavior.skin_test_completed',
+  'order.shipped',
+] as const;
+export type StaffCustomerRuleEventType = (typeof STAFF_CUSTOMER_RULE_EVENT_TYPES)[number];
+
 /** 事件白名单键：本地 + 全部入站（都登记进 EVENT_CATALOG） */
 export const STAFF_TASK_EVENT_TYPES = [
   ...STAFF_LOCAL_RULE_EVENTS,
