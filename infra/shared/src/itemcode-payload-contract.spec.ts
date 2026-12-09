@@ -193,7 +193,7 @@ describe('D5-A 员工积分契约（staff.points_changed 直处理 + 键表 SSOT
     expect(example.sourceId).toBe('555');
   });
 
-  it('RETURN 变体（amount 为负）过 schema；来源值域三值收口', () => {
+  it('RETURN 变体（amount 为负）过 schema；来源值域四值收口（含 CLAIM 直领）', () => {
     const ret = {
       ...ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED],
       credentialId: '8823',
@@ -202,7 +202,7 @@ describe('D5-A 员工积分契约（staff.points_changed 直处理 + 键表 SSOT
       sourceId: '55',
     };
     expect(ItemcodeEventPayloadSchema.safeParse(ret).success).toBe(true);
-    for (const st of ['VERIFY', 'ACTIVATE', 'RETURN']) {
+    for (const st of ['CLAIM', 'VERIFY', 'ACTIVATE', 'RETURN']) {
       expect(ItemcodeEventPayloadSchema.safeParse({ ...ret, sourceType: st }).success).toBe(true);
     }
     expect(ItemcodeEventPayloadSchema.safeParse({ ...ret, sourceType: 'DIRECT' }).success).toBe(
@@ -211,6 +211,19 @@ describe('D5-A 员工积分契约（staff.points_changed 直处理 + 键表 SSOT
     expect(ItemcodeEventPayloadSchema.safeParse({ ...ret, identityType: 'manager' }).success).toBe(
       false,
     );
+  });
+
+  it('CLAIM 直领变体（镜像 mono fixtures 2026-12-09 补埋）：凭证=来源=流水行 id、amount 为正', () => {
+    const claim = {
+      ...ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED],
+      credentialId: '7710',
+      amount: 5,
+      sourceType: 'CLAIM',
+      sourceId: '7710',
+    };
+    expect(ItemcodeEventPayloadSchema.safeParse(claim).success).toBe(true);
+    expect(claim.credentialId).toBe(claim.sourceId);
+    expect(claim.amount).toBeGreaterThan(0);
   });
 
   it('staff.points_changed 不进规则登记表（收件箱直处理入账）', () => {

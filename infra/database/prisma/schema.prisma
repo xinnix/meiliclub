@@ -2999,6 +2999,8 @@ enum StaffPointsLedgerType {
 
 /// 一物一码来源类型（staff.points_changed.sourceType；IMPORT/REDEEM 流水此列为空）
 enum StaffPointsSourceType {
+  /// 销售积分直领到账（2026-12-09 补埋：awardUserPointsInTx 单点覆盖三支路+电商派发）
+  CLAIM
   /// 存量券核销（当前无生产者：核销不触发销售积分，2026-12-09 核实）
   VERIFY
   /// 挂起销售积分激活

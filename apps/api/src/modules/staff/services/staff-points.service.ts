@@ -16,7 +16,7 @@ export const StaffPointsChangedPayloadSchema = z.object({
   identityExtId: z.number().int().positive(),
   credentialId: z.string().min(1),
   amount: z.number().int(),
-  sourceType: z.enum(['VERIFY', 'ACTIVATE', 'RETURN']),
+  sourceType: z.enum(['CLAIM', 'VERIFY', 'ACTIVATE', 'RETURN']),
   sourceId: z.string(),
   dealerExternalId: z.number().int().nullable().optional(),
   dealerPath: z.array(z.number().int()).optional(),

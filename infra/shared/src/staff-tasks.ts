@@ -491,13 +491,14 @@ export const ItemcodeEventPayloadSchema = z.looseObject({
   identityType: z.enum(['guide', 'expert']).optional(),
   /** 身份外部编号（user_guide.id / user_expert.id，非 user_info.id） */
   identityExtId: z.number().int().optional(),
-  /** 幂等凭证 id（挂起记录 id / RETURN 负流水 id / 核销凭证） */
+  /** 幂等凭证 id（挂起记录 id / RETURN 负流水 id / CLAIM 流水行 id / 核销凭证） */
   credentialId: z.string().optional(),
   /** 入账数额（扣回为负；商城允许扣成负余额，N6 口径） */
   amount: z.number().int().optional(),
-  /** 一物一码来源类型（VERIFY 当前无生产者：核销不触发销售积分，2026-12-09 核实） */
-  sourceType: z.enum(['VERIFY', 'ACTIVATE', 'RETURN']).optional(),
-  /** 来源单据 id（挂起记录 / 退货单） */
+  /** 一物一码来源类型（VERIFY 当前无生产者：核销不触发销售积分，2026-12-09 核实；
+   *  CLAIM=直领到账，mono awardUserPointsInTx 单点覆盖三支路+电商派发，2026-12-09 补埋） */
+  sourceType: z.enum(['CLAIM', 'VERIFY', 'ACTIVATE', 'RETURN']).optional(),
+  /** 来源单据 id（挂起记录 / 退货单 / CLAIM 即流水行 id） */
   sourceId: z.string().optional(),
   // ─── 商城本地规则事件族（order.shipped / behavior.skin_test_completed）───
   orderId: z.string().optional(),

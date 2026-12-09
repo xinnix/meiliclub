@@ -177,6 +177,25 @@ describe('StaffPointsService.creditFromEvent', () => {
     expect(env.accounts[0]).toMatchObject({ identityType: 'guide', name: '' });
   });
 
+  it('CLAIM 直领（2026-12-09 补埋）：EARN 入账与 ACTIVATE 同路径，凭证幂等通用', async () => {
+    const env3 = buildPrisma();
+    const svc3 = buildService(env3.prisma);
+    const out = await svc3.creditFromEvent(
+      payload({ credentialId: '7710', amount: 5, sourceType: 'CLAIM', sourceId: '7710' }),
+    );
+    expect(out).toEqual({ status: 'credited' });
+    expect(env3.accounts[0]).toMatchObject({ balance: 5, totalEarned: 5 });
+    expect(env3.ledgers).toHaveLength(1);
+    expect(env3.ledgers[0]).toMatchObject({
+      type: 'EARN',
+      amount: 5,
+      balanceAfter: 5,
+      credentialId: '7710',
+      sourceType: 'CLAIM',
+      sourceId: '7710',
+    });
+  });
+
   it('凭证已见（预检）→ skipped:CREDENTIAL_SEEN，不重复入账', async () => {
     const env2 = buildPrisma({ existingLedger: { id: 'led_seen' } });
     const out = await buildService(env2.prisma).creditFromEvent(payload());
