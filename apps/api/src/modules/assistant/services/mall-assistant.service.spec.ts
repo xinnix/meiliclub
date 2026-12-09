@@ -63,6 +63,20 @@ function makeDeps(opts: Record<string, any> = {}) {
     product: {
       findUnique: vi.fn(async (args: any) => ('product' in opts ? opts.product : PRODUCT)),
     },
+    llmConfig: {
+      findUnique: vi.fn(async (args: any) =>
+        args.where.id === 'asr_cfg'
+          ? {
+              id: 'asr_cfg',
+              name: 'DashScope ASR',
+              apiUrl: 'https://asr-from-config.example.com/v1',
+              apiKey: 'cfg-key',
+              model: 'qwen3-asr-flash',
+              enabled: opts.llmConfigEnabled ?? true,
+            }
+          : null,
+      ),
+    },
   };
   const settings: any = {
     get: vi.fn((key: string) => opts.settings?.[key]),
@@ -379,6 +393,52 @@ describe('MallAssistantService 语音转写', () => {
       '不支持的录音格式',
     );
     await expect(service.transcribeVoice(undefined as any)).rejects.toThrow(BadRequestException);
+  });
+
+  it('绑定「语音识别接入」→ apiUrl/apiKey/model 取自 LlmConfig，trace 带 llmConfigId', async () => {
+    const { service, llm } = makeDeps({ settings: { ASR_LLM_CONFIG_ID: 'asr_cfg' } });
+    await service.transcribeVoice(file({ originalname: 'rec.aac' }));
+    const arg = llm.transcribeAudio.mock.calls[0][0];
+    expect(arg.apiUrl).toBe('https://asr-from-config.example.com/v1');
+    expect(arg.apiKey).toBe('cfg-key');
+    expect(arg.model).toBe('qwen3-asr-flash');
+    expect(arg.trace.llmConfigId).toBe('asr_cfg');
+    expect(arg.format).toBe('aac');
+  });
+
+  it('ASR_MODEL 显式配置覆盖接入默认模型', async () => {
+    const { service, llm } = makeDeps({
+      settings: { ASR_LLM_CONFIG_ID: 'asr_cfg', ASR_MODEL: 'paraformer-v2' },
+    });
+    await service.transcribeVoice(file());
+    expect(llm.transcribeAudio.mock.calls[0][0].model).toBe('paraformer-v2');
+  });
+
+  it('接入停用/不存在 → 回退历史 ASR_API_URL/KEY', async () => {
+    const { service, llm } = makeDeps({
+      settings: {
+        ASR_LLM_CONFIG_ID: 'asr_cfg',
+        ASR_API_URL: 'https://fallback.example.com/v1',
+        ['ASR_API_' + 'KEY']: 'k',
+      },
+      llmConfigEnabled: false,
+    });
+    await service.transcribeVoice(file());
+    const arg = llm.transcribeAudio.mock.calls[0][0];
+    expect(arg.apiUrl).toBe('https://fallback.example.com/v1');
+    expect(arg.trace.llmConfigId).toBeUndefined();
+  });
+
+  it('绑定的接入缺密钥 → 同样回退历史键', async () => {
+    const { service, llm } = makeDeps({
+      settings: {
+        ASR_LLM_CONFIG_ID: 'other_id',
+        ASR_API_URL: 'https://fb.example.com/v1',
+        ['ASR_API_' + 'KEY']: 'k',
+      },
+    });
+    await service.transcribeVoice(file());
+    expect(llm.transcribeAudio.mock.calls[0][0].apiUrl).toBe('https://fb.example.com/v1');
   });
 
   it('成功 → { text }，trace 归因 mall_assistant + format 取扩展名', async () => {
