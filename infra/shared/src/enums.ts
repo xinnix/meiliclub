@@ -289,6 +289,7 @@ export const LlmCallTypeEnum = z.enum([
   'CHAT_STREAM',
   'AGENT_LOOP',
   'EMBEDDING',
+  'ASR',
 ]);
 export type LlmCallType = z.infer<typeof LlmCallTypeEnum>;
 
