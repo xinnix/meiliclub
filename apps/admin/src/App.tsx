@@ -78,6 +78,7 @@ import { QrMaterialPage } from './modules/growth/pages/QrMaterialPage';
 import { MomentDraftListPage } from './modules/moment';
 import { CopilotReportPage } from './modules/copilot';
 import { CopilotTaskListPage } from './modules/copilot/tasks';
+import { StaffTaskRuleListPage } from './modules/staff-task-rules';
 import { KnowledgeListPage } from './modules/knowledge';
 import {
   ContentAssetListPage,
@@ -154,6 +155,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/kf/queue': <EscalationQueuePage />,
   '/kf/accounts': <KfAccountListPage />,
   '/copilot-tasks': <CopilotTaskListPage />,
+  '/staff-task-rules': <StaffTaskRuleListPage />,
   '/service-scenarios': <ServiceScenariosPage />,
   '/copilot': <CopilotReportPage />,
   '/kf/style': <StyleBatchListPage />,
@@ -268,6 +270,7 @@ function AppContent() {
           { name: 'contactTag', list: '/customer-tags' },
           { name: 'tagDef', list: '/customer-tags' },
           { name: 'copilotTask', list: '/copilot-tasks' },
+          { name: 'staffTaskRule', list: '/staff-task-rules' },
           { name: 'serviceScenario', list: '/service-scenarios' },
           { name: 'settings', list: '/settings' },
           { name: 'system', list: '/system' },

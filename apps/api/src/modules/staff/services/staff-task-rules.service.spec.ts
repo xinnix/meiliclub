@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Prisma } from '@meiliclub/database';
 import {
   STAFF_TASK_RULE_DEFS,
   OUTBOX_EVENT_TYPES,
@@ -138,6 +139,44 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
       180 * 60_000,
     );
     expect(created[0].title).toContain('TR20261208001');
+  });
+
+  it('停用→重新启用（M4-A 配置页主链路）→ 事件重新生成任务', async () => {
+    const { service, staffTaskRule, copilotTask } = setup();
+    staffTaskRule.findUnique.mockResolvedValue({
+      eventType: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
+      enabled: false,
+      delayMinutes: 0,
+      titleTemplate: 'x',
+      assignTo: 'STORE',
+    });
+    expect((await service.process(input())).action).toBe('SKIPPED');
+    // 运营在后台重新打开开关（行值 enabled=true）→ 不改代码即时恢复
+    staffTaskRule.findUnique.mockResolvedValue({
+      eventType: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
+      enabled: true,
+      delayMinutes: 0,
+      titleTemplate: 'x',
+      assignTo: 'STORE',
+    });
+    expect((await service.process(input())).action).toBe('CREATE');
+    expect(copilotTask.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('登记表覆盖派给谁（assignTo=HQ）→ 范围标记按行值落库（总部不落经销商标记）', async () => {
+    const { service, staffTaskRule, created } = setup();
+    staffTaskRule.findUnique.mockResolvedValue({
+      eventType: OUTBOX_EVENT_TYPES.TRANSFER_DISPATCHED,
+      enabled: true,
+      delayMinutes: 0,
+      titleTemplate: 'x',
+      assignTo: 'HQ',
+    });
+    await service.process(input());
+    expect(created[0].dealerExternalId).toBeNull();
+    // HQ 不落经销商链：写库侧是 Prisma JsonNull 哨兵（库里即 NULL）
+    expect([null, Prisma.JsonNull]).toContain(created[0].dealerPath);
+    expect(created[0].storeId).toBeNull();
   });
 
   it('即将自动收货 → 升级同单已有待收货任务（taskType 换 RECEIVE_AUTO_SOON）', async () => {

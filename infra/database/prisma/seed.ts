@@ -536,6 +536,22 @@ async function main() {
       }),
     ),
 
+    // StaffTaskRule（员工任务规则登记表：顾客回访类规则启停/参数，M4-A 开关+参数级）
+    ...(['read', 'update'] as const).map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'stafftaskrule', action } },
+        update: {},
+        create: {
+          resource: 'stafftaskrule',
+          action,
+          description: {
+            read: '查看员工任务规则',
+            update: '启停/调参员工任务规则（延迟/派给谁/标题模板）',
+          }[action],
+        },
+      }),
+    ),
+
     // Employee CRUD（销售顾问）
     ...['create', 'read', 'update', 'delete'].map((action) =>
       prisma.permission.upsert({
@@ -792,7 +808,9 @@ async function main() {
       enabled: true,
       // 对话问数 = 短结论 + 工具数据，显式关 thinking（deepseek thinking 吃满 maxTokens 致 content 空的既有坑）
       thinkingEnabled: false,
-      // 工具白名单：只放员工只读查询 + save_memory（AI 写记忆走待确认，确认后才生效；
+      // 工具白名单：员工只读查询 + save_memory（AI 写记忆走待确认，确认后才生效）+
+      // 任务写操作三件套（create_tasks M5-T / urge_task + reschedule_task M4-A：
+      // 权限判定全部在服务端 StaffTasksService——SELF 403、范围外 404，工具层不重复判定；
       // 拆分方案 §4.5；scope 类参数一律不进工具入参）。存量库 AgentProfile 行是运营权威，
       // upsert 不覆盖——升级环境需在管理端「Agent 配置」里补勾新工具。
       tools: {
@@ -803,6 +821,9 @@ async function main() {
           'get_customer',
           'query_customer_activity',
           'save_memory',
+          'create_tasks',
+          'urge_task',
+          'reschedule_task',
         ],
       },
     },
