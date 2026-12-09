@@ -557,7 +557,7 @@ export const STAFF_TICKET_SCOPE = 'staff:ticket';
 export const STAFF_TICKET_KEY_SUFFIX = 'staff-ticket:v1';
 export const STAFF_TICKET_TTL_SECONDS = 120;
 
-/** 一物一码 → 商城事件类型(M1 货事件 8 条 + M3-R 顾客类事件 5 条;与 mono open_mall_contract 拷贝同步) */
+/** 一物一码 → 商城事件类型(M1 货事件 8 条 + M3-R 顾客类事件 5 条 + D5-A 员工积分;与 mono open_mall_contract 拷贝同步) */
 export const OUTBOX_EVENT_TYPES = {
   TRANSFER_DISPATCHED: 'transfer.dispatched',
   TRANSFER_CONFIRMED: 'transfer.confirmed',
@@ -573,6 +573,8 @@ export const OUTBOX_EVENT_TYPES = {
   PERFORMANCE_REGISTERED: 'performance.registered',
   PERFORMANCE_WINDOW_EXPIRING: 'performance.window_expiring',
   STAFF_DEACTIVATED: 'staff.deactivated',
+  // ─── D5-A 员工积分事件(2026-12-09;契约键表见 mono OUTBOX_PAYLOAD_CONTRACT)───
+  STAFF_POINTS_CHANGED: 'staff.points_changed',
 } as const;
 export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
 

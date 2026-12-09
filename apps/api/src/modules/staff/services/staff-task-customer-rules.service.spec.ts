@@ -342,7 +342,12 @@ describe('staff.deactivated 即时失效（收件箱直处理 + exchange 拒绝�
     );
     // 换真实 prisma 引用进 session（deactivate 用 staffAccount）
     (session as any).prisma = prisma;
-    const inbox = new ItemcodeEventInboxService(prisma, rules, session);
+    const inbox = new ItemcodeEventInboxService(
+      prisma,
+      rules,
+      session,
+      { creditFromEvent: vi.fn() } as never, // D5-A 员工积分服务（本 spec 不触达）
+    );
     return { inbox, session, prisma, rows, staffAccount, rules };
   };
 

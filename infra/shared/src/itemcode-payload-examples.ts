@@ -1,11 +1,12 @@
 import { OUTBOX_EVENT_TYPES } from './itemcode/open-mall-contract.js';
 
 /**
- * 入站事件 mono 真实载荷样本（M3-P0 契约修复 + M3-R 顾客类）：
+ * 入站事件 mono 真实载荷样本（M3-P0 契约修复 + M3-R 顾客类 + D5-A 员工积分）：
  * 按 luolifen-mono emit 代码逐字段构造（transfer.ts×5 / return.ts / warning.ts /
  * near_confirm.ts / account.claimBuyPointsInTx / performance.recordForGuideLocked /
- * schedule/performance_window / base_sys_user 停用），形状与 mono
- * server/src/modules/mall/open_mall_contract.ts OUTBOX_PAYLOAD_CONTRACT 同步维护。
+ * schedule/performance_window / base_sys_user 停用 / account.emitStaffPointsChanged），
+ * 形状与 mono server/src/modules/mall/open_mall_contract.ts OUTBOX_PAYLOAD_CONTRACT
+ * 同步维护（D5-A 镜像源：mono server/test/fixtures/staff-points-payloads.json）。
  *
  * P0 教训固化：商城 spec 曾用 `{transferNo:'TR001'}` 假载荷、mono 只测自己埋点，
  * 两端各自 mock 导致 id 数值撞 z.string() 声明键、8/8 全死信——夹具必须用真实形状。
@@ -151,5 +152,18 @@ export const ITEMCODE_EVENT_PAYLOAD_EXAMPLES: Record<string, Record<string, unkn
     brandId: 1,
     staffExtId: 301,
     phone: '13700000001',
+  },
+  // ─── D5-A 员工积分（逐字段镜像 mono server/test/fixtures/staff-points-payloads.json
+  //      ACTIVATE 形状；RETURN 变体 amount 为负、sourceType/sourceId 相应取值）───
+  [OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED]: {
+    brandId: 1,
+    identityType: 'expert',
+    identityExtId: 301,
+    credentialId: '555',
+    amount: 20,
+    sourceType: 'ACTIVATE',
+    sourceId: '555',
+    dealerExternalId: 88,
+    dealerPath: [88],
   },
 };

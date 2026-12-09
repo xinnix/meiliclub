@@ -32,14 +32,15 @@ describe('D1 事件目录登记（陷阱 2：未登记静默丢弃）', () => {
     }
   });
 
-  it('规则白名单 = 本地四条 + 入站事件（除 staff.deactivated），(eventType, taskType) 复合唯一', () => {
+  it('规则白名单 = 本地四条 + 入站事件（除收件箱直处理两条），(eventType, taskType) 复合唯一', () => {
     const pairs = STAFF_TASK_RULE_DEFS.map((d) => `${d.eventType}/${d.taskType ?? ''}`);
     // M3-R：同事件多规则靠 taskType 区分，(eventType, taskType) 复合键唯一
     expect(new Set(pairs).size).toBe(pairs.length);
     const eventTypes: readonly string[] = STAFF_TASK_RULE_DEFS.map((d) => d.eventType);
+    // 收件箱直处理、不建规则：staff.deactivated（停用）/ staff.points_changed（D5-A 员工积分入账）
+    const DIRECT_PROCESSED = ['staff.deactivated', 'staff.points_changed'];
     for (const t of [...STAFF_LOCAL_RULE_EVENTS, ...ITEMCODE_EVENT_TYPES]) {
-      // staff.deactivated 收件箱直处理，不建规则；其余入站事件都有规则（同事件可多条）
-      if (t === 'staff.deactivated') continue;
+      if (DIRECT_PROCESSED.includes(t)) continue;
       expect(eventTypes).toContain(t);
     }
     // 同事件多规则共存实例：核销领分 → 售后回访 + 复购提醒

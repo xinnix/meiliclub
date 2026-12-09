@@ -13,20 +13,22 @@ import {
 import { ITEMCODE_EVENT_PAYLOAD_EXAMPLES } from './itemcode-payload-examples.js';
 
 /**
- * 入站事件载荷契约守护（M3-P0 货事件 + M3-R 顾客类）：
+ * 入站事件载荷契约守护（M3-P0 货事件 + M3-R 顾客类 + D5-A 员工积分）：
  * - 夹具 = mono 真实载荷形状（两端各自 mock 测不出契约漂移的教训固化）；
- * - 13 份样本必须全部过 ItemcodeEventPayloadSchema（收件箱守门 schema）；
+ * - 14 份样本必须全部过 ItemcodeEventPayloadSchema（收件箱守门 schema）；
  * - mono emit 键集合 ⊆ schema 声明键（键名漂移在这里拦下）；
  * - id 键数值形态（mono 历史形状）解析后经 normalizeItemcodePayload 归一化成 string；
  * - CLOSE 规则关单键与 subjectRefOf 收敛口径一致（transferId 族）；
  * - M3-R 顾客类：契约键表一字不差、isFirst boolean、任务侧剥明文手机号、
- *   staff.deactivated 不进规则登记表（收件箱直处理）。
+ *   staff.deactivated 不进规则登记表（收件箱直处理）；
+ * - D5-A 员工积分：staff.points_changed 直处理（不进规则表）、凭证 id string、
+ *   amount 允许负数（扣回）、源码键表与夹具逐键对齐。
  */
 
 const DECLARED_KEYS = Object.keys(ItemcodeEventPayloadSchema.shape);
 
-describe('M3-P0 真实载荷夹具（13/13）', () => {
-  it('覆盖全部 13 个入站事件类型', () => {
+describe('M3-P0 真实载荷夹具（14/14）', () => {
+  it('覆盖全部 14 个入站事件类型', () => {
     expect(Object.keys(ITEMCODE_EVENT_PAYLOAD_EXAMPLES).sort()).toEqual(
       Object.values(OUTBOX_EVENT_TYPES).sort(),
     );
@@ -164,6 +166,76 @@ describe('CLOSE 规则关单键与 subjectRef 口径一致', () => {
   it('货事件规则 CREATE 的任务范围标记来源键（dealerExternalId/dealerPath）已声明', () => {
     for (const key of ['dealerExternalId', 'dealerPath', 'beauticianExternalId', 'storeId']) {
       expect(DECLARED_KEYS).toContain(key);
+    }
+  });
+});
+
+describe('D5-A 员工积分契约（staff.points_changed 直处理 + 键表 SSOT）', () => {
+  const POINTS_CONTRACT_KEYS = [
+    'brandId',
+    'identityType',
+    'identityExtId',
+    'credentialId',
+    'amount',
+    'sourceType',
+    'sourceId',
+    'dealerExternalId',
+    'dealerPath',
+  ];
+
+  it('夹具键集与键表逐键对齐（镜像 mono fixtures/staff-points-payloads.json ACTIVATE）', () => {
+    const example = ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED];
+    expect(Object.keys(example).sort()).toEqual([...POINTS_CONTRACT_KEYS].sort());
+    expect(example.identityType).toBe('expert');
+    expect(example.credentialId).toBe('555'); // 凭证 id 主形态 string（mono String() 化）
+    expect(example.amount).toBe(20);
+    expect(example.sourceType).toBe('ACTIVATE');
+    expect(example.sourceId).toBe('555');
+  });
+
+  it('RETURN 变体（amount 为负）过 schema；来源值域四值收口（含 CLAIM 直领）', () => {
+    const ret = {
+      ...ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED],
+      credentialId: '8823',
+      amount: -20,
+      sourceType: 'RETURN',
+      sourceId: '55',
+    };
+    expect(ItemcodeEventPayloadSchema.safeParse(ret).success).toBe(true);
+    for (const st of ['CLAIM', 'VERIFY', 'ACTIVATE', 'RETURN']) {
+      expect(ItemcodeEventPayloadSchema.safeParse({ ...ret, sourceType: st }).success).toBe(true);
+    }
+    expect(ItemcodeEventPayloadSchema.safeParse({ ...ret, sourceType: 'DIRECT' }).success).toBe(
+      false,
+    );
+    expect(ItemcodeEventPayloadSchema.safeParse({ ...ret, identityType: 'manager' }).success).toBe(
+      false,
+    );
+  });
+
+  it('CLAIM 直领变体（镜像 mono fixtures 2026-12-09 补埋）：凭证=来源=流水行 id、amount 为正', () => {
+    const claim = {
+      ...ITEMCODE_EVENT_PAYLOAD_EXAMPLES[OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED],
+      credentialId: '7710',
+      amount: 5,
+      sourceType: 'CLAIM',
+      sourceId: '7710',
+    };
+    expect(ItemcodeEventPayloadSchema.safeParse(claim).success).toBe(true);
+    expect(claim.credentialId).toBe(claim.sourceId);
+    expect(claim.amount).toBeGreaterThan(0);
+  });
+
+  it('staff.points_changed 不进规则登记表（收件箱直处理入账）', () => {
+    const defEventTypes: readonly string[] = STAFF_TASK_RULE_DEFS.map((d) => d.eventType);
+    expect(defEventTypes.includes(OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED)).toBe(false);
+    const ruleEventTypes: readonly string[] = STAFF_TASK_RULE_EVENT_TYPES;
+    expect(ruleEventTypes.includes(OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED)).toBe(false);
+  });
+
+  it('键已进 ItemcodeEventPayloadSchema（收件箱守门）', () => {
+    for (const key of POINTS_CONTRACT_KEYS) {
+      expect(DECLARED_KEYS, key).toContain(key);
     }
   });
 });

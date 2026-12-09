@@ -9,6 +9,7 @@ import {
   type ItemcodeInboundEvent,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { StaffPointsChangedPayloadSchema, StaffPointsService } from './staff-points.service';
 import { StaffTaskRulesService } from './staff-task-rules.service';
 import { StaffSessionService } from './staff-session.service';
 
@@ -41,6 +42,7 @@ export class ItemcodeEventInboxService {
     private readonly prisma: PrismaService,
     private readonly rules: StaffTaskRulesService,
     private readonly session: StaffSessionService,
+    private readonly points: StaffPointsService,
   ) {}
 
   async receive(event: ItemcodeInboundEvent): Promise<InboxResult> {
@@ -170,6 +172,42 @@ export class ItemcodeEventInboxService {
         `itemcode 事件处理完成: eventId=${event.eventId} type=${event.type} → DEACTIVATED`,
       );
       return { status: 'processed', outcome: 'DEACTIVATED' };
+    }
+
+    // D5-A 员工积分直处理（不走规则表）：按 credentialId 幂等入账/扣回。
+    // 幂等冲突（同凭证重投）跳过并记 skip outcome（PROCESSED，审计可见）；
+    // 负 amount 落 REVOKE 负流水允许（不拒负）；载荷不合规进死信（终态 4xx）。
+    if (event.type === OUTBOX_EVENT_TYPES.STAFF_POINTS_CHANGED) {
+      const parsedPoints = StaffPointsChangedPayloadSchema.safeParse(parsedPayload.data);
+      if (!parsedPoints.success) {
+        const issue = parsedPoints.error.issues[0];
+        return this.deadLetter(
+          event,
+          `员工积分事件载荷不符合契约：${issue?.path.join('.') ?? 'payload'} ${issue?.message ?? 'unknown'}`,
+          rowId,
+        );
+      }
+      try {
+        const credit = await this.points.creditFromEvent(parsedPoints.data);
+        await this.prisma.itemcodeEvent.update({
+          where: { id: rowId },
+          data: { status: 'PROCESSED', processedAt: new Date() },
+        });
+        const outcome =
+          credit.status === 'credited' ? 'POINTS_CREDITED' : `POINTS_SKIPPED:${credit.reason}`;
+        this.logger.log(
+          `itemcode 事件处理完成: eventId=${event.eventId} type=${event.type} → ${outcome}`,
+        );
+        return { status: 'processed', outcome };
+      } catch (err) {
+        const message = (err as Error).message;
+        await this.prisma.itemcodeEvent.update({
+          where: { id: rowId },
+          data: { status: 'FAILED', processError: message.slice(0, 1000) },
+        });
+        this.logger.error(`员工积分事件入账失败 eventId=${event.eventId}: ${message}`);
+        throw err; // 500 → 中台退避重发（入账按 credentialId 幂等，可重入）
+      }
     }
 
     try {

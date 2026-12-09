@@ -61,16 +61,17 @@ function input(over: Partial<RuleEventInput> = {}): RuleEventInput {
 describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复建任务）', () => {
   beforeEach(() => vi.restoreAllMocks());
 
-  it('白名单 = 代码定义：本地四条 + 入站事件（除 staff.deactivated），(eventType,taskType) 复合唯一', () => {
+  it('白名单 = 代码定义：本地四条 + 入站事件（除收件箱直处理两条），(eventType,taskType) 复合唯一', () => {
     const pairs = STAFF_TASK_RULE_DEFS.map((d) => `${d.eventType}/${d.taskType ?? ''}`);
     // M3-R：同事件多规则靠 taskType 区分（领分 → 售后回访 + 复购提醒）
     expect(new Set(pairs).size).toBe(pairs.length);
     const eventTypes = STAFF_TASK_RULE_DEFS.map((d) => d.eventType as string);
     expect(eventTypes).toContain('coupon.store_visit_claimed');
     expect(eventTypes).toContain('order.store_visit_fulfilled');
+    // 收件箱直处理、不建规则：staff.deactivated（停用）/ staff.points_changed（D5-A 员工积分入账）
+    const DIRECT_PROCESSED = ['staff.deactivated', 'staff.points_changed'];
     for (const k of Object.values(OUTBOX_EVENT_TYPES)) {
-      // staff.deactivated 收件箱直处理，不建规则
-      if (k === 'staff.deactivated') continue;
+      if (DIRECT_PROCESSED.includes(k)) continue;
       expect(eventTypes).toContain(k);
     }
   });

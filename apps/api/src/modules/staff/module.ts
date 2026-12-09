@@ -13,6 +13,7 @@ import { StaffOrdersController } from './rest/staff-orders.controller';
 import { StaffInfoController } from './rest/staff-info.controller';
 import { StaffContentController } from './rest/staff-content.controller';
 import { StaffTasksController } from './rest/staff-tasks.controller';
+import { StaffPointsController } from './rest/staff-points.controller';
 import { StaffCustomersController } from './rest/staff-customers.controller';
 import { ItemcodeEventsController } from './rest/itemcode-events.controller';
 import { StaffAgentService } from './services/staff-agent.service';
@@ -26,6 +27,7 @@ import { StaffTaskScopeService } from './services/staff-task-scope.service';
 import { StaffCustomerScopeService } from './services/staff-customer-scope.service';
 import { StaffCustomersService } from './services/staff-customers.service';
 import { StaffTasksService } from './services/staff-tasks.service';
+import { StaffPointsService } from './services/staff-points.service';
 import { StaffInfoService } from './services/staff-info.service';
 import { StaffInfoSummaryService } from './services/staff-info-summary.service';
 import { StaffContentService } from './services/staff-content.service';
@@ -65,6 +67,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffCustomersController,
     StaffInfoController,
     StaffContentController,
+    StaffPointsController,
     ItemcodeEventsController,
   ],
   providers: [
@@ -98,6 +101,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffTaskRulesService,
     ItemcodeEventInboxService,
     StaffTasksService,
+    StaffPointsService,
     StaffCustomersService,
     StaffInfoService,
     StaffInfoSummaryService,
