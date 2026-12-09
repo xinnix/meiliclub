@@ -1109,6 +1109,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
         help: 'true = 统一事件流（埋点）命中营销策略时触发执行。送积分全自动静默入账；兑换卡只产 AI 建议、由销售在侧边栏确认发放（无授权不触达红线不变）。非 true 时引擎零行为',
       },
+      {
+        key: 'STAFF_DAILY_REPORT_HOUR',
+        label: '员工日报触发时刻',
+        type: 'number',
+        defaultValue: '20',
+        isSecret: false,
+        optional: true,
+        help: '员工日报触发器（STAFF_DAILY_REPORT）的 seed 初始时刻（0-23 整点，调度走受限枚举 DAILY_04/09/20/21）。只影响 seed 建行；已建行改时刻直接编辑「定时触发器」行',
+      },
     ],
   },
   {
