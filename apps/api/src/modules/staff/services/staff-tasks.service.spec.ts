@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
 import { StaffTasksService, dayRange, monthRange, pctOf } from './staff-tasks.service';
 import { StaffStatsResponseSchema } from '@meiliclub/shared';
@@ -82,8 +86,30 @@ function setup(
   const scope: any = { with: vi.fn((_s, extra = {}) => ({ surface: 'STAFFAPP', ...extra })) };
   const ai: any = {};
   const audit: any = { recordRun: vi.fn(async () => undefined) };
-  const service = new StaffTasksService(prisma, scope, ai, audit);
-  return { service, prisma, copilotTask, staffAccount, store, storeStaff, dealer, scope, audit };
+  const memories: any = { listInjectableForUser: vi.fn(async () => []) };
+  const userProfile: any = { buildMemorySection: vi.fn(async () => undefined) };
+  const compliance: any = { checkWords: vi.fn(() => ({ ok: true })) };
+  const service = new StaffTasksService(
+    prisma,
+    scope,
+    ai,
+    audit,
+    memories,
+    userProfile,
+    compliance,
+  );
+  return {
+    service,
+    prisma,
+    copilotTask,
+    staffAccount,
+    store,
+    storeStaff,
+    dealer,
+    scope,
+    audit,
+    compliance,
+  };
 }
 
 describe('StaffTasksService.create（M5-T 角色矩阵收窄）', () => {
@@ -267,6 +293,9 @@ describe('StaffTasksService.stats（M5-T 契约形态）', () => {
       {
         recordRun: vi.fn(),
       } as any,
+      { listInjectableForUser: vi.fn(async () => []) } as any,
+      { buildMemorySection: vi.fn(async () => undefined) } as any,
+      { checkWords: vi.fn(() => ({ ok: true })) } as any,
     );
     return { service, copilotTask, scope };
   }
@@ -417,5 +446,165 @@ describe('stats 时间/比率纯函数', () => {
     expect(pctOf(4, 2)).toBe(33.3);
     expect(pctOf(0, 3)).toBe(100);
     expect(pctOf(0, 0)).toBe(0);
+  });
+});
+
+describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () => {
+  const taskRow = {
+    id: 'task_1',
+    title: '回访王女士',
+    taskType: 'NEW_CUSTOMER_VISIT',
+    status: 'PENDING',
+    sourceType: null,
+    sourceId: null,
+    subjectType: 'OTHER',
+    subjectRef: null,
+    priority: 0,
+    triggerAt: new Date('2026-12-09T00:00:00Z'),
+    doneAt: null,
+    outcome: null,
+    actionKey: null,
+    actionParams: null,
+    payload: null,
+    staffAccountId: 'acc1',
+    beauticianExternalId: null,
+    dealerExternalId: 3,
+    storeId: null,
+    userId: 'u_1',
+    contactId: null,
+  };
+
+  function scriptSetup(
+    over: {
+      aiTexts?: string[];
+      aiDegraded?: boolean;
+      banned?: string[][];
+    } = {},
+  ) {
+    const copilotTask = {
+      findFirst: vi.fn(async () => taskRow),
+      findMany: vi.fn(async () => []),
+      update: vi.fn().mockResolvedValue(taskRow),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      count: vi.fn(async () => 0),
+      groupBy: vi.fn(async () => []),
+    };
+    const prisma: any = {
+      copilotTask,
+      staffAccount: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+      store: { findUnique: vi.fn(async () => null) },
+      storeStaff: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+      dealer: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+      user: {
+        findUnique: vi.fn(async () => ({
+          nickname: '王女士',
+          pointsBalance: 320,
+          level: { name: '黄金' },
+        })),
+      },
+      channelBinding: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+      order: { findMany: vi.fn(async () => []), groupBy: vi.fn(async () => []) },
+    };
+    const scope: any = { with: vi.fn((_, extra = {}) => ({ surface: 'STAFFAPP', ...extra })) };
+    const texts = [...(over.aiTexts ?? ['您好呀'])];
+    const degraded = over.aiDegraded ?? false;
+    const ai: any = {
+      generate: vi.fn(async () => ({ text: texts.shift() ?? '兜底', degraded })),
+    };
+    const audit: any = { recordRun: vi.fn(async () => undefined) };
+    const memories: any = { listInjectableForUser: vi.fn(async () => []) };
+    const userProfile: any = { buildMemorySection: vi.fn(async () => undefined) };
+    const banned = over.banned ?? [];
+    let checkIdx = 0;
+    const compliance: any = {
+      checkWords: vi.fn((text: string) =>
+        banned[checkIdx++]?.some((w) => text.includes(w))
+          ? { ok: false, words: banned[checkIdx - 1] }
+          : { ok: true },
+      ),
+    };
+    const service = new StaffTasksService(
+      prisma,
+      scope,
+      ai,
+      audit,
+      memories,
+      userProfile,
+      compliance,
+    );
+    return { service, copilotTask, ai, compliance, memories, userProfile };
+  }
+
+  it('挂靠顾客的任务：注入顾客要点（含昵称/等级），上下文不含手机号', async () => {
+    const { service, ai, userProfile } = scriptSetup({ aiTexts: ['王女士您好'] });
+    const res = await service.script(
+      { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+      'task_1',
+    );
+    expect(res).toMatchObject({ script: '王女士您好', cached: false, degraded: false });
+    const systemPrompt = ai.generate.mock.calls[0][0].systemPrompt as string;
+    expect(systemPrompt).toContain('顾客要点');
+    expect(systemPrompt).toContain('王女士');
+    expect(systemPrompt).toContain('黄金');
+    expect(systemPrompt).not.toContain('phone');
+    expect(userProfile.buildMemorySection).toHaveBeenCalledWith('u_1', expect.anything());
+  });
+
+  it('缓存命中不再调模型', async () => {
+    const s = scriptSetup({});
+    s.copilotTask.findFirst.mockResolvedValueOnce({
+      ...taskRow,
+      payload: { suggestText: '缓存话术' },
+    });
+    const res = await s.service.script(
+      { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+      'task_1',
+    );
+    expect(res).toEqual({ script: '缓存话术', cached: true, degraded: false });
+    expect(s.ai.generate).not.toHaveBeenCalled();
+  });
+
+  it('违禁词命中 → 重写一次通过（缓存改写后文案）', async () => {
+    const { service, ai, compliance, copilotTask } = scriptSetup({
+      aiTexts: ['特效药般神奇的话术', '温和修护的话术'],
+      banned: [['特效药'], []],
+    });
+    const res = await service.script(
+      { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+      'task_1',
+    );
+    expect(res.script).toBe('温和修护的话术');
+    expect(ai.generate).toHaveBeenCalledTimes(2);
+    expect(ai.generate.mock.calls[1][0].userContent as string).toContain('bannedWords');
+    expect(compliance.checkWords).toHaveBeenCalledTimes(2);
+    expect(copilotTask.update.mock.calls[0][0].data.payload).toMatchObject({
+      suggestText: '温和修护的话术',
+    });
+  });
+
+  it('重写后仍命中 → 422 且不写缓存', async () => {
+    const { service, copilotTask } = scriptSetup({
+      aiTexts: ['特效药般神奇', '依旧特效药'],
+      banned: [['特效药'], ['特效药']],
+    });
+    await expect(
+      service.script(
+        { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+        'task_1',
+      ),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(copilotTask.update).not.toHaveBeenCalled();
+  });
+
+  it('改写轮模型降级 → 退静态模板且写缓存（不判违规）', async () => {
+    const { service, ai } = scriptSetup({ aiTexts: ['特效药般神奇'], banned: [['特效药']] });
+    ai.generate
+      .mockImplementationOnce(async () => ({ text: '特效药般神奇', degraded: false }))
+      .mockImplementationOnce(async () => ({ text: '兜底模板', degraded: true }));
+    const res = await service.script(
+      { accountId: 'acc1', staffExtId: 11, scope: 'STORE', dealerId: 3, name: '张小丽' },
+      'task_1',
+    );
+    expect(res).toMatchObject({ script: '兜底模板', degraded: true });
   });
 });

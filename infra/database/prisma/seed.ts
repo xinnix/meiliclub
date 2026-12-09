@@ -792,8 +792,19 @@ async function main() {
       enabled: true,
       // 对话问数 = 短结论 + 工具数据，显式关 thinking（deepseek thinking 吃满 maxTokens 致 content 空的既有坑）
       thinkingEnabled: false,
-      // 工具白名单：只放员工只读查询（拆分方案 §4.5；scope 类参数一律不进工具入参）
-      tools: { allow: ['query_inventory', 'query_transfers'] },
+      // 工具白名单：只放员工只读查询 + save_memory（AI 写记忆走待确认，确认后才生效；
+      // 拆分方案 §4.5；scope 类参数一律不进工具入参）。存量库 AgentProfile 行是运营权威，
+      // upsert 不覆盖——升级环境需在管理端「Agent 配置」里补勾新工具。
+      tools: {
+        allow: [
+          'query_inventory',
+          'query_transfers',
+          'search_customers',
+          'get_customer',
+          'query_customer_activity',
+          'save_memory',
+        ],
+      },
     },
   });
   // B-P1 D1：早报与回访话术两个场景（枚举/对照表/种子三处已同步）

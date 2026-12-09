@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConversationModule } from '../conversation/conversation.module';
+import { ContactMemoryModule } from '../contact-memory/contact-memory.module';
+import { ServiceDeskModule } from '../service-desk/module';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { RedisService } from '../../shared/services/redis.service';
@@ -11,6 +13,7 @@ import { StaffOrdersController } from './rest/staff-orders.controller';
 import { StaffInfoController } from './rest/staff-info.controller';
 import { StaffContentController } from './rest/staff-content.controller';
 import { StaffTasksController } from './rest/staff-tasks.controller';
+import { StaffCustomersController } from './rest/staff-customers.controller';
 import { ItemcodeEventsController } from './rest/itemcode-events.controller';
 import { StaffAgentService } from './services/staff-agent.service';
 import { StaffAgentAuditService } from './services/staff-agent-audit.service';
@@ -20,6 +23,8 @@ import { StaffSessionService } from './services/staff-session.service';
 import { StaffStoreVisitService } from './services/staff-store-visit.service';
 import { StaffTaskRulesService } from './services/staff-task-rules.service';
 import { StaffTaskScopeService } from './services/staff-task-scope.service';
+import { StaffCustomerScopeService } from './services/staff-customer-scope.service';
+import { StaffCustomersService } from './services/staff-customers.service';
 import { StaffTasksService } from './services/staff-tasks.service';
 import { StaffInfoService } from './services/staff-info.service';
 import { StaffInfoSummaryService } from './services/staff-info-summary.service';
@@ -28,6 +33,7 @@ import { StaffTodayService } from './services/staff-today.service';
 import { ItemcodeEventInboxService } from './services/itemcode-event-inbox.service';
 import { buildStaffMonoTools } from './tools/staff-mono.tools';
 import { buildStaffTaskTools } from './tools/staff-task.tools';
+import { buildStaffCustomerTools } from './tools/staff-customer.tools';
 import { STAFF_TOOL_REGISTRY } from './staff.tokens';
 
 /**
@@ -39,20 +45,24 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
  * - 资讯：GET /api/staff/info*、POST /info/:id/read、/info/read-all（M5-N1）；评论/点赞/AI 总结（M5-N2）
  * - 营销内容：GET /api/staff/content*、POST /content/:id/publish（M5-M1）、
  *   POST /content/:id/remix 一键成稿（M5-M2：staff_content_remix 场景 + 违禁词 + 缓存幂等）
+ * - 顾客面：GET /api/staff/customers*、拨号/记忆端点（M3-C；绑定 ∪ 企微归属范围服务）
  * - 一物一码入站：POST /api/open/itemcode/events（D1，验签照 claim-revoked 先例）
- * - 工具：staff 独立注册表（STAFF_TOOL_REGISTRY）只注册员工只读查询，
+ * - 工具：staff 独立注册表（STAFF_TOOL_REGISTRY）只注册员工只读查询与 save_memory（待确认），
  *   与 agent-runtime 的 admin 注册表物理隔离；出站签名查一物一码 /open/mall/query/*。
  * AgentResolverService/LlmClientService/RedisService 上游不导出，
  * 按 wechat-kf/sidebar/moment 先例自行 re-provide；LlmTraceModule 是全局模块直接注入。
- * ConversationModule 提供 KfComplianceService（留言/成稿违禁词复用同词表，content 模块先例）。
+ * ConversationModule 提供 KfComplianceService（留言/成稿/话术违禁词复用同词表，content 模块先例）；
+ * ContactMemoryModule 提供 ContactMemoryService（顾客记忆读写）；ServiceDeskModule 提供
+ * UserServiceProfileService（话术记忆段注入，sidebar prepare 同款）。
  */
 @Module({
-  imports: [ConversationModule],
+  imports: [ConversationModule, ContactMemoryModule, ServiceDeskModule],
   controllers: [
     StaffAuthController,
     StaffChatController,
     StaffOrdersController,
     StaffTasksController,
+    StaffCustomersController,
     StaffInfoController,
     StaffContentController,
     ItemcodeEventsController,
@@ -64,21 +74,31 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffJwtGuard,
     {
       provide: STAFF_TOOL_REGISTRY,
-      useFactory: (monoClient: StaffMonoClientService, tasks: StaffTasksService) => {
+      useFactory: (
+        monoClient: StaffMonoClientService,
+        tasks: StaffTasksService,
+        customers: StaffCustomersService,
+      ) => {
         const registry = new ToolRegistryService();
-        registry.register([...buildStaffMonoTools(monoClient), ...buildStaffTaskTools(tasks)]);
+        registry.register([
+          ...buildStaffMonoTools(monoClient),
+          ...buildStaffTaskTools(tasks),
+          ...buildStaffCustomerTools(customers),
+        ]);
         return registry;
       },
-      inject: [StaffMonoClientService, StaffTasksService],
+      inject: [StaffMonoClientService, StaffTasksService, StaffCustomersService],
     },
     StaffAgentService,
     // D1：审计 / 规则 / 收件箱 / 任务面
     StaffAgentAuditService,
     StaffAiTextService,
     StaffTaskScopeService,
+    StaffCustomerScopeService,
     StaffTaskRulesService,
     ItemcodeEventInboxService,
     StaffTasksService,
+    StaffCustomersService,
     StaffInfoService,
     StaffInfoSummaryService,
     StaffContentService,

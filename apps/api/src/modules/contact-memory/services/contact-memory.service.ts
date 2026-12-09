@@ -191,6 +191,66 @@ export class ContactMemoryService {
   }
 
   /**
+   * 注入用记忆（User 维度，M3-C）：直挂 userId 的行 ∪ 该 userId 名下 Contact 的行。
+   * 侧栏注入（listInjectable）行为零变化；本方法只服务员工端话术/工具等 User 主体链路。
+   */
+  async listInjectableForUser(userId: string): Promise<ContactMemoryRow[]> {
+    const contactIds = await this.prisma.contact
+      .findMany({ where: { userId }, select: { id: true } })
+      .then((rows) => rows.map((r) => r.id));
+    return this.prisma.contactMemory.findMany({
+      where: {
+        OR: [{ userId }, ...(contactIds.length ? [{ contactId: { in: contactIds } }] : [])],
+        status: { in: ['ACTIVE', 'NEEDS_REVIEW'] },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  /**
+   * User 维度写入（staffapp 单源；contactId 恒空，双唯一索引只落 userId 键）。
+   * Prisma 复合唯一输入不收 null，走 findFirst+create/update（可空列复合键约定）。
+   * - status=ACTIVE：员工手写直落（拍板 4），行级锁免疫 LLM；
+   * - status=NEEDS_REVIEW：AI save_memory 待确认（确认后才可注入），不上锁。
+   * 同键已存在（含 RETIRED 墓碑）→ 改写即复活并接管。
+   */
+  async upsertForUser(input: {
+    userId: string;
+    type: ContactMemoryType;
+    subject: string;
+    content: string;
+    status: ContactMemoryStatus;
+    sourceRef: string;
+  }): Promise<ContactMemoryRow> {
+    const stableKey = normalizeMemoryKey(input.type, input.subject);
+    const existing = await this.prisma.contactMemory.findFirst({
+      where: { userId: input.userId, stableKey },
+    });
+    const data = {
+      content: input.content,
+      status: input.status,
+      sourceType: 'staffapp',
+      sourceRef: input.sourceRef,
+      confidence: 1,
+      // 手写直落（ACTIVE）上锁免疫 LLM；AI 待确认（NEEDS_REVIEW）不上锁
+      lockedAt: input.status === 'ACTIVE' ? new Date() : null,
+      ...(input.status === 'NEEDS_REVIEW' ? { confirmedAt: null } : {}),
+    };
+    if (existing) {
+      return this.prisma.contactMemory.update({ where: { id: existing.id }, data });
+    }
+    return this.prisma.contactMemory.create({
+      data: {
+        userId: input.userId,
+        type: input.type,
+        subject: input.subject,
+        stableKey,
+        ...data,
+      },
+    });
+  }
+
+  /**
    * 渲染「客户记忆卡」prompt 段（注入单源）：组序固定、带短 ID、双预算截断。
    * 空数组返回空串——调用方以空串判断跳过，prompt 其余部分逐字节不变。
    */

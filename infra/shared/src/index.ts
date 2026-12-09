@@ -3640,6 +3640,35 @@ export {
   StaffMonthlyStatsSchema,
   StaffStatsResponseSchema,
 } from './staff-tasks.js';
+
+// ─── 员工端顾客面（M3-C：列表/详情/拨号/记忆契约）───
+export {
+  StaffCustomerListQuerySchema,
+  StaffCustomerRowSchema,
+  StaffCustomerMemoryCreateSchema,
+  StaffCustomerMemoryRowSchema,
+  STAFF_ORDER_STATUS_LABELS,
+  STAFF_COUPON_STATUS_LABELS,
+  STAFF_MEMORY_STATUS_LABELS,
+  STAFF_TASK_STATUS_LABELS,
+  STAFF_MEMORY_TABOO_HINT,
+  maskPhone,
+} from './staff-customers.js';
+export type {
+  StaffCustomerListQuery,
+  StaffCustomerRow,
+  StaffCustomerListResponse,
+  StaffCustomerMemoryCreateInput,
+  StaffCustomerMemoryCreateResponse,
+  StaffCustomerMemoryRow,
+  StaffMemoryActionResponse,
+  StaffCustomerOrderRow,
+  StaffCustomerCouponRow,
+  StaffCustomerSkinSummary,
+  StaffCustomerItemcodeRow,
+  StaffCustomerTaskRow,
+  StaffCustomerDetailResponse,
+} from './staff-customers.js';
 export type {
   StaffTaskSurface,
   StaffTaskSubjectType,
@@ -3800,6 +3829,8 @@ export {
   EXAMPLE_STAFF_TICKET_PAYLOAD,
   StaffQuerySchema,
   StaffTicketPayloadSchema,
+  CustomerActivityQuerySchema,
+  CustomerActivityRowSchema,
 } from './itemcode/open-mall-contract.js';
 export type {
   ErrorBody,
@@ -3824,6 +3855,8 @@ export type {
   OutboxEventType,
   StaffQuery,
   StaffTicketPayload,
+  CustomerActivityQuery,
+  CustomerActivityRow,
 } from './itemcode/open-mall-contract.js';
 
 export {
