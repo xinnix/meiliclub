@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
 import { z } from 'zod';
-import type { StaffPointsLedgerQuery } from '@meiliclub/shared';
+import type { StaffPointsLedgerQuery, StaffRedeemInput } from '@meiliclub/shared';
 import type { StaffIdentity } from '../staff.tokens';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { GiftService } from '../../points/services/gift.service';
 
 /**
  * staff.points_changed 直处理载荷收口（收件箱目录校验后的二次类型收口；
@@ -57,7 +58,10 @@ function isP2002(err: unknown): err is Prisma.PrismaClientKnownRequestError {
 export class StaffPointsService {
   private readonly logger = new Logger(StaffPointsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly giftService: GiftService,
+  ) {}
 
   /** 事件入账/扣回。credentialId 已见 → 幂等跳过（审计 reason 交收件箱落 outcome）。 */
   async creditFromEvent(
@@ -201,6 +205,28 @@ export class StaffPointsService {
       this.prisma.staffPointsLedger.count({ where }),
     ]);
     return { items: rows, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  /**
+   * 员工钱包兑换（D5-B）：解析本人积分账户为支付候选（expert 优先——销售积分当前
+   * 恒为 expert，guide 账户兜底），委托 GiftService.redeemForStaff 走员工兑换单
+   * （事务内按候选逐个条件扣减，余额校验即扣减、并发安全；回补由兑换单取消/关单
+   * 按钱包分流处理）。入参不带身份键——候选只出本人会话（越权面收口同查询端点）。
+   */
+  async redeemGift(staff: StaffIdentity, dto: StaffRedeemInput) {
+    const accounts = await this.ownAccounts(staff.accountId);
+    if (accounts.length === 0) {
+      throw new BadRequestException('暂无员工积分账户');
+    }
+    const candidates = [...accounts]
+      .sort((a, b) => (a.identityType === 'expert' ? 0 : 1) - (b.identityType === 'expert' ? 0 : 1))
+      .map((a) => ({ id: a.id, identityType: a.identityType }));
+    return this.giftService.redeemForStaff({
+      staffExtId: staff.staffExtId,
+      candidates,
+      giftId: dto.giftId,
+      address: dto.address,
+    });
   }
 
   /** 会话 identities[].type/extId 匹配本人账户（只出本人，无层级汇总） */

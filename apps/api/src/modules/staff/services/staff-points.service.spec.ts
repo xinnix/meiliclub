@@ -130,8 +130,8 @@ function buildPrisma(opts: { existingLedger?: { id: string } } = {}) {
   return { prisma, accounts, ledgers, state };
 }
 
-function buildService(prisma: any) {
-  return new StaffPointsService(prisma);
+function buildService(prisma: any, giftService: any = { redeemForStaff: vi.fn() }) {
+  return new StaffPointsService(prisma, giftService);
 }
 
 function payload(over: Partial<typeof EXAMPLE> = {}) {
@@ -330,5 +330,79 @@ describe('StaffPointsService.getSummary / listLedger（本人并集，无层级�
     expect(env.prisma.staffPointsLedger.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ skip: 5, take: 5 }),
     );
+  });
+});
+
+// ─── D5-B 员工钱包兑换（身份解析 → 支付候选 → GiftService 委托）──────────────
+
+describe('StaffPointsService.redeemGift', () => {
+  const ADDRESS = {
+    receiver: '张小丽',
+    phone: '13800001234',
+    province: '广东省',
+    city: '深圳市',
+    district: '南山区',
+    detail: '科技园 1 栋',
+  };
+
+  function seedAccounts(env: ReturnType<typeof buildPrisma>) {
+    env.accounts.push(
+      {
+        id: 'acc_guide',
+        identityType: 'guide',
+        identityExtId: 21,
+        name: '',
+        brandId: 1,
+        balance: 500,
+        totalEarned: 500,
+      },
+      {
+        id: 'acc_expert',
+        identityType: 'expert',
+        identityExtId: 301,
+        name: '王小丽',
+        brandId: 1,
+        balance: 200,
+        totalEarned: 200,
+      },
+    );
+  }
+
+  it('支付候选 expert 优先（销售积分恒为 expert），staffExtId/地址透传 GiftService', async () => {
+    const env = buildPrisma();
+    seedAccounts(env);
+    const giftService = { redeemForStaff: vi.fn(async () => ({ id: 'o_staff' })) };
+    const service = buildService(env.prisma, giftService);
+
+    const out = await service.redeemGift({ accountId: 'acct_shadow', staffExtId: 12 } as any, {
+      giftId: 'g1',
+      address: ADDRESS,
+    });
+
+    expect(out).toEqual({ id: 'o_staff' });
+    expect(giftService.redeemForStaff).toHaveBeenCalledWith({
+      staffExtId: 12,
+      // expert 在前、guide 兜底；候选只含本人会话账户（越权面收口）
+      candidates: [
+        { id: 'acc_expert', identityType: 'expert' },
+        { id: 'acc_guide', identityType: 'guide' },
+      ],
+      giftId: 'g1',
+      address: ADDRESS,
+    });
+  });
+
+  it('无积分账户 → 400 拒绝，不触达 GiftService', async () => {
+    const env = buildPrisma();
+    const giftService = { redeemForStaff: vi.fn() };
+    const service = buildService(env.prisma, giftService);
+
+    await expect(
+      service.redeemGift({ accountId: 'acct_none', staffExtId: 12 } as any, {
+        giftId: 'g1',
+        address: ADDRESS,
+      }),
+    ).rejects.toThrow('暂无员工积分账户');
+    expect(giftService.redeemForStaff).not.toHaveBeenCalled();
   });
 });

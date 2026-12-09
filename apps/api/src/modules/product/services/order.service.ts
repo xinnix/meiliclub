@@ -5,6 +5,7 @@ import { BaseService } from '../../../common/base.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
 import { PointsService } from '../../points/services/points.service';
+import { GiftService } from '../../points/services/gift.service';
 import { MembershipService } from '../../points/services/membership.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { WechatService } from '../../wechat/wechat.service';
@@ -37,6 +38,7 @@ export class OrderService extends BaseService<'order'> {
     prisma: PrismaService,
     private readonly orderNoService: OrderNoService,
     private readonly pointsService: PointsService,
+    private readonly giftService: GiftService,
     private readonly membershipService: MembershipService,
     private readonly copilotTaskService: CopilotTaskService,
     private readonly wechatService: WechatService,
@@ -990,23 +992,28 @@ export class OrderService extends BaseService<'order'> {
           where: { id: order.giftId },
           data: { stock: { increment: order.quantity } },
         });
-        const spendLedger = await tx.pointsLedger.findFirst({
-          where: { refOrderId: order.id, reasonCode: 'ORDER_REDEEM' },
-        });
-        if (spendLedger && spendLedger.userId) {
-          const refundKey = `ORDER_REDEEM_REFUND:${order.id}`;
-          const exists = await tx.pointsLedger.findUnique({
-            where: { idempotencyKey: refundKey },
+        // 钱包分流（D5-B）：STAFF 单回员工钱包；STAFF 纯积分单本无现金退款路径，防御性兜底
+        if (order.walletType === 'STAFF') {
+          await this.giftService.refundStaffRedeemPoints(tx, order.id);
+        } else {
+          const spendLedger = await tx.pointsLedger.findFirst({
+            where: { refOrderId: order.id, reasonCode: 'ORDER_REDEEM' },
           });
-          if (!exists) {
-            await this.pointsService.earn(tx, {
-              userId: spendLedger.userId,
-              delta: -spendLedger.delta,
-              reason: '换购退款退回积分',
-              reasonCode: 'ORDER_REDEEM_REFUND',
-              idempotencyKey: refundKey,
-              refOrderId: order.id,
+          if (spendLedger && spendLedger.userId) {
+            const refundKey = `ORDER_REDEEM_REFUND:${order.id}`;
+            const exists = await tx.pointsLedger.findUnique({
+              where: { idempotencyKey: refundKey },
             });
+            if (!exists) {
+              await this.pointsService.earn(tx, {
+                userId: spendLedger.userId,
+                delta: -spendLedger.delta,
+                reason: '换购退款退回积分',
+                reasonCode: 'ORDER_REDEEM_REFUND',
+                idempotencyKey: refundKey,
+                refOrderId: order.id,
+              });
+            }
           }
         }
       }
@@ -1051,21 +1058,27 @@ export class OrderService extends BaseService<'order'> {
         });
       }
 
-      const spendLedger = await tx.pointsLedger.findFirst({
-        where: { refOrderId: order.id, reasonCode: 'ORDER_REDEEM' },
-      });
-      if (spendLedger && spendLedger.userId) {
-        const refundKey = `ORDER_REDEEM_REFUND:${order.id}`;
-        const exists = await tx.pointsLedger.findUnique({ where: { idempotencyKey: refundKey } });
-        if (!exists) {
-          await this.pointsService.earn(tx, {
-            userId: spendLedger.userId,
-            delta: -spendLedger.delta,
-            reason: '换购超时退回积分',
-            reasonCode: 'ORDER_REDEEM_REFUND',
-            idempotencyKey: refundKey,
-            refOrderId: order.id,
-          });
+      // 钱包分流（D5-B）：STAFF 纯积分单建单即 PAID、不会进 PENDING 扫描，
+      // 分支为双钱包不变量的显式兜底；顾客回补路径原样不动。
+      if (order.walletType === 'STAFF') {
+        await this.giftService.refundStaffRedeemPoints(tx, order.id);
+      } else {
+        const spendLedger = await tx.pointsLedger.findFirst({
+          where: { refOrderId: order.id, reasonCode: 'ORDER_REDEEM' },
+        });
+        if (spendLedger && spendLedger.userId) {
+          const refundKey = `ORDER_REDEEM_REFUND:${order.id}`;
+          const exists = await tx.pointsLedger.findUnique({ where: { idempotencyKey: refundKey } });
+          if (!exists) {
+            await this.pointsService.earn(tx, {
+              userId: spendLedger.userId,
+              delta: -spendLedger.delta,
+              reason: '换购超时退回积分',
+              reasonCode: 'ORDER_REDEEM_REFUND',
+              idempotencyKey: refundKey,
+              refOrderId: order.id,
+            });
+          }
         }
       }
 
