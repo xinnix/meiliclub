@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
 import type { MallProduct, MallRecommendProduct } from '@/api/mall'
-import type { ServiceSummary } from '@/api/serviceDesk'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import { articleApi } from '@/api/article'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { formatPrice, productApi } from '@/api/mall'
 import { pointsApi } from '@/api/points'
-import { serviceDeskApi } from '@/api/serviceDesk'
-import AiServiceDeskCard from '@/components/AiServiceDeskCard.vue'
 
 definePage({
   type: 'home',
@@ -22,8 +19,6 @@ definePage({
 
 const statusBarHeight = ref(0)
 const isLoggedIn = ref(false)
-const serviceSummary = ref<ServiceSummary | null>(null)
-const serviceSummaryLoading = ref(false)
 /** 区块加载失败标记：失败显示可重试错误行，而不是让区块凭空消失 */
 const articlesError = ref(false)
 const productsError = ref(false)
@@ -85,11 +80,9 @@ onShow(() => {
     const stored = uni.getStorageSync('userInfo')
     if (stored) userInfo.value = stored
     loadPoints()
-    loadServiceSummary()
   } else {
     userInfo.value = {}
     pointsBalance.value = null
-    serviceSummary.value = null
   }
 
   loadArticles()
@@ -98,7 +91,7 @@ onShow(() => {
 
 onPullDownRefresh(async () => {
   const tasks: Promise<void>[] = [loadArticles(), loadRecommendProducts()]
-  if (isLoggedIn.value) tasks.push(loadPoints(), loadServiceSummary())
+  if (isLoggedIn.value) tasks.push(loadPoints())
   await Promise.all(tasks)
   uni.stopPullDownRefresh()
 })
@@ -118,19 +111,6 @@ async function loadPoints() {
   } catch {
     pointsBalance.value = null
     levelName.value = ''
-  }
-}
-
-/** 首页「今日为你」摘要（失败静默，卡片显示占位态） */
-async function loadServiceSummary() {
-  serviceSummaryLoading.value = true
-  try {
-    const res = await serviceDeskApi.getSummary()
-    serviceSummary.value = res.data
-  } catch {
-    serviceSummary.value = null
-  } finally {
-    serviceSummaryLoading.value = false
   }
 }
 
@@ -167,8 +147,14 @@ function goToLogin() {
   uni.navigateTo({ url: '/pages/login' })
 }
 
-function goToServiceFeed() {
-  uni.navigateTo({ url: '/pages/service-feed/index' })
+/** 专属顾问：一对一顾问页 */
+function goToStaff() {
+  uni.navigateTo({ url: '/pages/staff/index' })
+}
+
+/** 在线咨询：客服会话 */
+function goToCustomerService() {
+  uni.navigateTo({ url: '/pages/service/index' })
 }
 
 function goToArticle(article: ArticleListItem) {
@@ -208,10 +194,10 @@ function goToPoints() {
   }
 }
 
-/** AI 测肤入口：问卷 + 拍照 VLM 评估，后端全端点 JWT 门控——未登录先引导登录（goToPoints 同款分流） */
+/** AI 测肤入口：测肤 tab 页（问卷 + 拍照 VLM 评估 + 测肤记录），后端全端点 JWT 门控——未登录先引导登录 */
 function goSkin() {
   if (isLoggedIn.value) {
-    uni.navigateTo({ url: '/pages/skin/index' })
+    uni.switchTab({ url: '/pages/skin/index' })
   } else {
     goToLogin()
   }
@@ -220,15 +206,12 @@ function goSkin() {
 
 <template>
   <view class="page-root">
-    <!-- 顶栏：logo + 扫码验真领积分入口 -->
+    <!-- 顶栏：logo -->
     <view
-      class="top-bar-bg sticky top-0 z-50 flex items-center justify-between px-4 py-3"
+      class="top-bar-bg sticky top-0 z-50 flex items-center px-4 py-3"
       :style="{ paddingTop: `${statusBarHeight}px` }"
     >
       <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
-      <view class="scan-entry" @tap="startScan">
-        <view class="scan-icon" />
-      </view>
     </view>
 
     <!-- 品牌带：wordmark + slogan + 黑 pill CTA（演示 brand-band：LUOLIH-FEN 衬线字标领起） -->
@@ -292,21 +275,32 @@ function goSkin() {
       </view>
     </view>
 
-    <!-- 扫码验真领积分：产品包装二维码 → 验真 + 积分领取旅程（显性入口，顶栏小钮的强化位） -->
+    <!-- 专属顾问 · 在线咨询：人工服务双入口（会员卡正下方） -->
     <view class="px-4 pt-3">
-      <view class="scan-verify-card" @tap="startScan">
-        <view class="scan-verify-icon">
-          <view class="scan-verify-glyph" />
+      <view class="advisor-card">
+        <view class="advisor-item" @tap="goToStaff">
+          <view class="advisor-icon">
+            <text class="advisor-icon-text">顾问</text>
+          </view>
+          <view class="advisor-text">
+            <text class="advisor-title">专属顾问</text>
+            <text class="advisor-sub">一对一 · 懂你所需</text>
+          </view>
         </view>
-        <view class="scan-verify-info">
-          <text class="scan-verify-title">扫码验真 · 领积分</text>
-          <text class="scan-verify-sub">扫描产品包装上的二维码，验真后积分自动到账</text>
+        <view class="advisor-divider" />
+        <view class="advisor-item" @tap="goToCustomerService">
+          <view class="advisor-icon">
+            <text class="advisor-icon-text">咨询</text>
+          </view>
+          <view class="advisor-text">
+            <text class="advisor-title">在线咨询</text>
+            <text class="advisor-sub">有问必答 · 随时待命</text>
+          </view>
         </view>
-        <text class="scan-verify-arrow">›</text>
       </view>
     </view>
 
-    <!-- AI 测肤：问卷 + 拍照 VLM 肌肤评估（登录门槛在后端端点，入口未登录先引导登录） -->
+    <!-- AI 测肤：测肤 tab 页（问卷 + 拍照 VLM 肌肤评估 + 测肤记录），入口未登录先引导登录 -->
     <view class="px-4 pt-3">
       <view class="skin-entry-card" @tap="goSkin">
         <view class="skin-entry-icon">
@@ -321,14 +315,6 @@ function goSkin() {
         <text class="skin-entry-arrow">›</text>
       </view>
     </view>
-
-    <!-- 小芬服务台：收起为「问小芬」问一问条，展开为问候 + 建议 chips + 服务提醒 + 深聊入口 + 人工服务（首页 AI 承载位，悬浮球在此页隐藏） -->
-    <AiServiceDeskCard
-      :is-logged-in="isLoggedIn"
-      :summary="serviceSummary"
-      :loading="serviceSummaryLoading"
-      @open-feed="goToServiceFeed"
-    />
 
     <!-- 今日为你选：处方化推荐（首页叙事改为 服务 → 处方 → 内容） -->
     <view v-if="productsError" class="section-error" @tap="loadRecommendProducts">
@@ -388,7 +374,7 @@ function goSkin() {
       <text class="section-error-text">精选内容加载失败</text>
       <text class="section-error-retry">点击重试 ›</text>
     </view>
-    <view v-else-if="articles.length > 0" class="px-4 pb-8 pt-5">
+    <view v-else-if="articles.length > 0" class="home-bottom-pad px-4 pt-5">
       <view class="section-header">
         <text class="section-title">精选内容</text>
       </view>
@@ -453,6 +439,11 @@ function goSkin() {
 .page-root {
   min-height: 100vh;
   background-color: #f6f5f8;
+}
+
+/* 底部留白避开常驻问小芬 dock（130rpx 悬浮 + ~92rpx 高） */
+.home-bottom-pad {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 240rpx);
 }
 
 .top-bar-bg {
@@ -720,114 +711,68 @@ function goSkin() {
   height: 80rpx;
 }
 
-/* 扫码验真入口：取景框 + 扫描线（CSS 绘制，不引图标库） */
-.scan-entry {
-  width: 68rpx;
-  height: 68rpx;
-  border-radius: 50%;
-  background: rgba(110, 71, 176, 0.08);
-  border: 2rpx solid rgba(210, 194, 232, 0.7);
+/* 专属顾问 · 在线咨询双入口卡：白卡 + 发丝线中分（原服务台卡 human-sec 独立成卡） */
+.advisor-card {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  transition: opacity 0.2s ease;
-
-  &:active {
-    opacity: 0.85;
-  }
-}
-
-.scan-icon {
-  width: 28rpx;
-  height: 28rpx;
-  border: 4rpx solid #6e47b0;
-  border-radius: 8rpx;
-  position: relative;
-
-  &::after {
-    content: '';
-    position: absolute;
-    left: 3rpx;
-    right: 3rpx;
-    top: 50%;
-    height: 4rpx;
-    transform: translateY(-50%);
-    border-radius: 2rpx;
-    background: #6e47b0;
-  }
-}
-
-/* 扫码验真领积分入口卡：青柠「收益」语义（演示 lime-soft：积分/权益到账色） */
-.scan-verify-card {
-  display: flex;
-  align-items: center;
-  gap: 24rpx;
-  background: linear-gradient(135deg, #f2f4e0, #e8edc8);
-  border: 1rpx solid rgba(163, 178, 82, 0.45);
+  align-items: stretch;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
   border-radius: 40rpx;
-  padding: 28rpx 32rpx;
-  transition: opacity 0.2s ease;
-
-  &:active {
-    opacity: 0.85;
-  }
+  padding: 28rpx 16rpx;
 }
 
-.scan-verify-icon {
-  width: 72rpx;
-  height: 72rpx;
-  border-radius: 50%;
-  background: rgba(122, 138, 40, 0.14);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.scan-verify-glyph {
-  width: 32rpx;
-  height: 32rpx;
-  border: 4rpx solid #6b7a2a;
-  border-radius: 8rpx;
-  position: relative;
-
-  &::after {
-    content: '';
-    position: absolute;
-    left: 4rpx;
-    right: 4rpx;
-    top: 50%;
-    height: 4rpx;
-    transform: translateY(-50%);
-    border-radius: 2rpx;
-    background: #6b7a2a;
-  }
-}
-
-.scan-verify-info {
+.advisor-item {
   flex: 1;
   display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-  min-width: 0;
+  align-items: center;
+  gap: 16rpx;
+  padding: 4rpx 12rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.85;
+  }
 }
 
-.scan-verify-title {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #4d5817;
+.advisor-divider {
+  width: 2rpx;
+  background: rgba(42, 42, 46, 0.08);
+  margin: 4rpx 12rpx;
 }
 
-.scan-verify-sub {
-  font-size: 24rpx;
-  color: #7a8328;
-}
-
-.scan-verify-arrow {
-  font-size: 36rpx;
-  color: #6b7a2a;
+.advisor-icon {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 16rpx;
+  background: rgba(110, 71, 176, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+}
+
+.advisor-icon-text {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #6e47b0;
+}
+
+.advisor-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  overflow: hidden;
+}
+
+.advisor-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+}
+
+.advisor-sub {
+  font-size: 20rpx;
+  color: #5c5c64;
 }
 
 /* AI 测肤入口卡：浅紫「AI/服务」语义（与 lilac 服务台卡同源） */

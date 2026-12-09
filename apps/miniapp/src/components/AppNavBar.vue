@@ -37,7 +37,8 @@ function goBack() {
 
 <style lang="scss" scoped>
 .nav-bar {
-  background: rgba(251, 247, 244, 0.95);
+  /* 与页面底色同族（#F6F5F8 的半透明）：暖米色会在冷灰页面顶部形成色块 */
+  background: rgba(246, 245, 248, 0.95);
 }
 
 .back-btn {

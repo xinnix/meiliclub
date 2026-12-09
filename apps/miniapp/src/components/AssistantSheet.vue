@@ -14,7 +14,8 @@ import {
  * 问小芬底部抽屉（挂载于 layouts/default.vue，全页面自动覆盖）。
  * 交互模式对齐 1204 演示稿：暗遮罩 + 底部上滑面板——头部（lime 四芒星头像/小芬/副题/×）、
  * 问候气泡、建议 chips、输入行（圆形发送键）、AI 生成声明；遮罩点击关闭。
- * 会话编排与独立对话页共用 createAssistantChat（session TTL + 历史回放保证连续）。
+ * 入口：AssistantDock 问一问条（每页常驻）/客服页；会话编排与独立对话页共用
+ * createAssistantChat（session TTL + 历史回放保证连续）。
  */
 const chat = createAssistantChat()
 const {
