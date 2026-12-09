@@ -68,10 +68,14 @@ export class EmployeeService extends BaseService<'employee'> {
   }
 
   /**
-   * 从企微通讯录按部门一键同步成员（upsert by wecomUserid）
-   * 同步字段：姓名/头像/职务；bio/sort/isActive 保留本地值
+   * 从企微通讯录按部门一键同步组织与成员（upsert by wecomUserid）。
+   * 先拉部门树缓存到 WecomDepartment（只 upsert 不删除，storeId 映射保留），
+   * 再拉成员：同步字段姓名/头像/职务/部门归属（候选∩同步范围取树深最深者）；
+   * bio/sort/isActive 保留本地值。部门缺失靠 syncedAt 滞后暴露，不做物理删除。
    */
-  async syncFromWecom(adminId?: string): Promise<{ created: number; updated: number }> {
+  async syncFromWecom(
+    adminId?: string,
+  ): Promise<{ created: number; updated: number; deptCount: number }> {
     const departmentId = Number(this.settings.get('WX_WORK_STAFF_DEPARTMENT_ID') ?? '');
     if (!departmentId) {
       throw new BusinessException({
@@ -83,22 +87,76 @@ export class EmployeeService extends BaseService<'employee'> {
     const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
     const secret = this.settings.get('WX_WORK_SECRET') ?? '';
     const accessToken = await this.wecomApiService.getAccessToken(corpId, secret);
+
+    // 1. 同步部门树缓存（department/list 返回该部门及全部子部门的平铺数组）
+    const deptList = await this.wecomApiService.listDepartments(accessToken, departmentId);
+    const departments: { id: number; name?: string; parentid?: number; order?: number }[] =
+      deptList.department ?? [];
+    const syncedAt = new Date();
+    for (const dept of departments) {
+      await this.prisma.wecomDepartment.upsert({
+        where: { deptId: dept.id },
+        create: {
+          deptId: dept.id,
+          name: dept.name ?? String(dept.id),
+          parentId: dept.parentid ?? null,
+          order: dept.order ?? 0,
+          syncedAt,
+        },
+        // storeId 是人工映射，同步不触碰；缺失部门不删除（syncedAt 滞后暴露）
+        update: {
+          name: dept.name ?? String(dept.id),
+          parentId: dept.parentid ?? null,
+          order: dept.order ?? 0,
+          syncedAt,
+        },
+      });
+    }
+    if (departments.length === 0) {
+      this.logger.warn(`企微部门列表为空（部门=${departmentId}），检查应用可见范围`);
+    }
+
+    // 树深表：parentId 可能指向同步范围外的上级，按深度 0 处理
+    const byId = new Map(departments.map((d) => [d.id, d]));
+    const depthById = new Map<number, number>();
+    const depthOf = (id: number): number => {
+      const cached = depthById.get(id);
+      if (cached !== undefined) return cached;
+      const dept = byId.get(id);
+      const depth = dept?.parentid && byId.has(dept.parentid) ? depthOf(dept.parentid) + 1 : 0;
+      depthById.set(id, depth);
+      return depth;
+    };
+
+    // 2. 拉成员（fetch_child 全量子树）
     const list = await this.wecomApiService.listDepartmentSimpleUsers(accessToken, departmentId);
     const users: { userid: string; name?: string }[] = list.userlist ?? [];
     if (users.length === 0) {
-      return { created: 0, updated: 0 };
+      return { created: 0, updated: 0, deptCount: departments.length };
     }
 
     let created = 0;
     let updated = 0;
-    // 逐个取详情（avatar/position）：同步是低频管理操作，可接受串行调用
+    // 逐个取详情（avatar/position/department）：同步是低频管理操作，可接受串行调用
     for (const user of users) {
       let avatar: string | undefined;
       let title: string | undefined;
+      let wecomDeptId: number | null = null;
       try {
         const detail = await this.wecomApiService.getMember(accessToken, user.userid);
         avatar = detail.avatar || undefined;
         title = detail.position || undefined;
+        // 部门归属：成员所属部门 ∩ 本次同步到的部门，取树深最深者（并列取企微排序值小者）
+        const candidates: number[] = Array.isArray(detail.department) ? detail.department : [];
+        const inSync = candidates.filter((id: number) => byId.has(id));
+        if (inSync.length > 0) {
+          inSync.sort((a: number, b: number) => {
+            const depthDiff = depthOf(b) - depthOf(a);
+            if (depthDiff !== 0) return depthDiff;
+            return (byId.get(a)?.order ?? 0) - (byId.get(b)?.order ?? 0);
+          });
+          wecomDeptId = inSync[0];
+        }
       } catch (err: any) {
         this.logger.warn(`拉取成员详情失败 userid=${user.userid}: ${err.message}`);
       }
@@ -111,6 +169,8 @@ export class EmployeeService extends BaseService<'employee'> {
             name: user.name || existing.name,
             avatar: avatar ?? existing.avatar,
             title: title ?? existing.title,
+            // 详情拉取失败（undefined）时保留旧值；部门调动会在下轮同步覆盖
+            wecomDeptId: wecomDeptId ?? existing.wecomDeptId,
             updatedById: adminId,
           },
         });
@@ -122,6 +182,7 @@ export class EmployeeService extends BaseService<'employee'> {
             wecomUserid: user.userid,
             avatar,
             title,
+            wecomDeptId,
             isActive: true,
             createdById: adminId,
             updatedById: adminId,
@@ -131,8 +192,10 @@ export class EmployeeService extends BaseService<'employee'> {
       }
     }
 
-    this.logger.log(`企微成员同步完成: 部门=${departmentId}, 新建=${created}, 更新=${updated}`);
-    return { created, updated };
+    this.logger.log(
+      `企微组织同步完成: 部门=${departmentId}, 部门数=${departments.length}, 新建=${created}, 更新=${updated}`,
+    );
+    return { created, updated, deptCount: departments.length };
   }
 
   /**

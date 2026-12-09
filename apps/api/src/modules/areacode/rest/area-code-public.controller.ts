@@ -47,13 +47,19 @@ export class AreaCodePublicController {
       longitude: lng,
       storeId: storeId || undefined,
     });
+    // 扫码来源：手动选店 MANUAL > 固定码 FIXED > 定位 GEO
+    const scanSource = storeId
+      ? 'MANUAL'
+      : result.matchSource === 'FIXED'
+        ? 'FIXED'
+        : parseSource(source);
     await this.areaCodeService.recordScan({
       areaCodeId: result.areaCode.id,
       matchedStoreId: result.store?.id ?? null,
       latitude: lat ?? null,
       longitude: lng ?? null,
       distanceKm: result.store?.distanceKm ?? null,
-      source: parseSource(source),
+      source: scanSource,
       userAgent: req?.headers?.['user-agent'] ?? null,
     });
     return result;

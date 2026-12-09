@@ -56,6 +56,8 @@ import {
   setStyleTrainingService,
   setAdvisorAssignService,
   setChannelPairingService,
+  setWecomDeptMappingService,
+  setStoreLiveCodeBatchService,
   setChannelBindingService,
   setMerchantService,
   setAppInstance,
@@ -64,10 +66,12 @@ import { setServerUrlResolver } from './shared/utils/file-url';
 import { EmployeeService } from './modules/employee/services/employee.service';
 import { AdvisorAssignService } from './modules/employee/services/advisor-assign.service';
 import { ChannelPairingService } from './modules/channel/services/channel-pairing.service';
+import { WecomDeptMappingService } from './modules/channel/services/wecom-dept-mapping.service';
 import { ChannelBindingService } from './modules/channel/services/channel-binding.service';
 import { ContactMemoryService } from './modules/contact-memory/services/contact-memory.service';
 import { PreferenceQuestionsService } from './modules/service-desk/services/preference-questions.service';
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
+import { StoreLiveCodeBatchService } from './modules/livecode/services/store-livecode-batch.service';
 import { AreaCodeService } from './modules/areacode/services/area-code.service';
 import { MomentDraftService } from './modules/moment/services/moment-draft.service';
 import { MomentLlmService } from './modules/moment/services/moment-llm.service';
@@ -232,8 +236,10 @@ async function bootstrap() {
   setEmployeeService(app.get(EmployeeService));
   setAdvisorAssignService(app.get(AdvisorAssignService));
   setChannelPairingService(app.get(ChannelPairingService));
+  setWecomDeptMappingService(app.get(WecomDeptMappingService));
   setChannelBindingService(app.get(ChannelBindingService));
   setLiveCodeService(app.get(LiveCodeService));
+  setStoreLiveCodeBatchService(app.get(StoreLiveCodeBatchService));
   setAreaCodeService(app.get(AreaCodeService));
   setMomentDraftService(app.get(MomentDraftService));
   setMomentLlmService(app.get(MomentLlmService));

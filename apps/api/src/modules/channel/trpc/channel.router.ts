@@ -11,6 +11,7 @@ import {
   permissionProcedure,
   getChannelPairingService,
   getChannelBindingService,
+  getWecomDeptMappingService,
   getEmployeeService,
 } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
@@ -95,6 +96,23 @@ export const channelRouter = router({
     .mutation(({ input }) =>
       getChannelPairingService().setEmployeePhone(input.employeeId, input.phone),
     ),
+
+  // ─── 企微部门 ↔ 门店映射（区域码强化；批量活码的归属依据）───
+
+  /** 全量部门映射列表（含名称建议与在职成员数） */
+  wecomDeptMappings: permissionProcedure('channel', 'read')
+    .input(emptyInput)
+    .query(() => getWecomDeptMappingService().list()),
+
+  /** 绑定部门 → 门店（仅未绑定的部门；改绑先解绑） */
+  wecomDeptBind: permissionProcedure('channel', 'update')
+    .input(z.object({ deptId: z.number().int(), storeId: z.string().min(1) }))
+    .mutation(({ input }) => getWecomDeptMappingService().bind(input.deptId, input.storeId)),
+
+  /** 解绑（幂等） */
+  wecomDeptUnbind: permissionProcedure('channel', 'update')
+    .input(z.object({ deptId: z.number().int() }))
+    .mutation(({ input }) => getWecomDeptMappingService().unbind(input.deptId)),
 
   // ─── 渠道绑定 ───────────────────────────────────────────────
 

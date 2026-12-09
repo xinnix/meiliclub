@@ -253,6 +253,16 @@ export class WecomApiService {
   }
 
   /**
+   * 获取部门列表（通讯录）：返回该部门及其全部子部门的平铺数组
+   * GET /cgi-bin/department/list?id=ID（缺省 id=根部门）
+   */
+  async listDepartments(accessToken: string, departmentId?: number): Promise<any> {
+    const q = departmentId ? `&id=${departmentId}` : '';
+    const url = `${WECOM_API_BASE}/department/list?access_token=${accessToken}${q}`;
+    return this.get(url);
+  }
+
+  /**
    * 读取成员详情（通讯录，含 avatar/position 基础字段）
    * GET /cgi-bin/user/get?userid=USERID
    */
