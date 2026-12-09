@@ -80,15 +80,16 @@ H5 端 v1 不启用（uni H5 的 getRecorderManager/MediaRecorder 兼容性参�
 | `ASR_API_KEY` | secret | 阿里云百炼 API Key                                       |
 | `ASR_MODEL`   | text   | 缺省 `qwen3-asr-flash`                                   |
 
-## 5. mono 落地（luolifen-mono/staffapp，方案确认后另行开工）
+## 5. mono 落地（luolifen-mono/staffapp，✅ 2026-12-09 已落地，next 分支未提交——树上另有他人 WIP，提交需另议）
 
 | 文件                                    | 改动                                                                                                                                            |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `staffapp/components/ai-chat-sheet.vue` | `tipVoice()` 的 toast 换为语音模式切换（UI 已有麦克风占位）                                                                                     |
 | `staffapp/pages/ai/chat.vue`            | 整页输入区同模式                                                                                                                                |
 | `staffapp/cool/service/mall.ts`         | `rawRequest` 是 JSON 形态——加 `mallUpload()`（`uni.uploadFile` 直连 `mallBaseUrl` + Bearer mallToken，401 重签重试一次，对齐 mallRequest 语义） |
+| `staffapp/components/ui-icon.vue`       | 补 keyboard 图标（模式切换用）                                                                                                                  |
 | `staffapp/manifest.json`                | 无需新增（录音运行时授权）                                                                                                                      |
-| 新 composable                           | 与 meiliclub 版同构（录音状态机可复制，上传/会话层换 mall.ts）                                                                                  |
+| 新 composable                           | `staffapp/hooks/useVoiceInput.ts`：与 meiliclub 版同构（录音状态机复制，上传/会话层换 mallUpload）                                              |
 
 认证：mallToken（staff JWT）对 meiliclub 的 `/assistant/asr` 是匿名请求——带 `x-anon-id`（staffapp 设备级生成持久化）走限流兜底；音频转写无数据查询，匿名风险可控。
 
