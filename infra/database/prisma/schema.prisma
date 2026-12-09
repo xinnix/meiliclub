@@ -1269,6 +1269,7 @@ model Store {
   settlementRecords StoreSettlementRecord[]
   merchant          Merchant?               @relation("MerchantStore")
   liveCode          LiveCode?               @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
+  areaCodes         AreaCode[]              @relation("AreaCodeStore") // 固定门店码（一店最多一张，unique 于 area_codes.store_id）
 
   @@index([status])
   @@index([deletedAt])
@@ -1461,6 +1462,8 @@ model AreaCode {
   id          String         @id @default(cuid())
   name        String
   code        String         @unique // ac_ + 8 位 base36（本地生成，仅作落地页路由参数，无企微 state ≤30 字节约束）
+  // 固定门店码：非空 = 扫码直达本店（门店物料场景，一店最多一张）；空 = 全局就近匹配（V1 行为）
+  storeId     String?        @unique @map("store_id")
   status      AreaCodeStatus @default(ACTIVE)
   createdById String?        @map("created_by_id")
   updatedById String?        @map("updated_by_id")
@@ -1469,6 +1472,7 @@ model AreaCode {
 
   createdBy Admin?         @relation("AreaCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin?         @relation("AreaCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  store     Store?         @relation("AreaCodeStore", fields: [storeId], references: [id], onDelete: SetNull)
   scans     AreaCodeScan[]
 
   @@map("area_codes")
@@ -1506,6 +1510,7 @@ model Employee {
   skills             String? // 技能标签（逗号分隔，如「售后,退换货」），客服升级按意图匹配顾问
   wecomUserid        String   @unique @map("wecom_userid") // 企微成员 userid，生成「联系我」二维码的依据
   phone              String? // 手机号（企微通讯录同步；与 StoreStaff.phone 配对的钥匙）
+  wecomDeptId        Int?     @map("wecom_dept_id") // 企微部门 id（同步时取候选中树深最深者；无外键，对齐 externalId 外部 id 缓存惯例）
   qrUrl              String?  @map("qr_url") // 活码二维码 URL（lazy 生成后缓存）
   contactWayConfigId String?  @map("contact_way_config_id") // 企微 contact_way config_id（scene=2 二维码）
   // scene=1「在小程序中联系」型 config_id，即小程序「联系我」插件的 plugid（lazy 生成后缓存）
@@ -1532,7 +1537,30 @@ model Employee {
 
   @@index([isActive, sort])
   @@index([phone])
+  @@index([wecomDeptId])
   @@map("employees")
+}
+
+// ============================================
+// 企微部门树缓存 —— department/list 同步（每日 Cron + 手动按钮）
+// 仅作「部门↔门店映射」与展示，非权威（企微通讯录才是事实源）；
+// 同步只 upsert 不删除（企微侧消失的部门靠 syncedAt 滞后暴露）。
+// storeId：映射门店（软引用 stores.id，应用层校验；一部门最多绑一店，
+// 一店可收多部门——门店活码批量生成按「映射到本店的部门 ∪ StoreStaff 配对」取员工）
+// ============================================
+model WecomDepartment {
+  id        String   @id @default(cuid())
+  deptId    Int      @unique @map("dept_id") // 企微部门 id
+  name      String // 部门名（同步快照）
+  parentId  Int?     @map("parent_id") // 企微 parentid（根部门为 null/1 视企微返回）
+  order     Int      @default(0) // 企微部门排序值
+  storeId   String?  @map("store_id") // 映射的门店 id（软引用，无外键）
+  syncedAt  DateTime @map("synced_at") // 最近同步时间（滞后 = 企微侧可能已消失）
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([storeId])
+  @@map("wecom_departments")
 }
 
 // ============================================
