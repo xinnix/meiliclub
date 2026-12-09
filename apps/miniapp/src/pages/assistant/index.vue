@@ -30,7 +30,8 @@ const {
   openHumanService,
 } = chat
 
-// 按住说话（仅微信小程序渲染入口，H5 隐藏）：转写文字回填输入框，可编辑再发送
+// 按住说话（仅微信小程序渲染入口，H5 隐藏）：转写文字回填输入框，可编辑再发送。
+// 按住中提示走 VoiceHoldOverlay 中央浮层（微信原生范式），按钮本身不显示秒数。
 const voice = createAssistantVoice(
   (text) => {
     input.value = text
@@ -42,7 +43,6 @@ const {
   recording,
   transcribing,
   cancelPending,
-  heldSeconds,
   toggleMode,
   startHold,
   moveHold,
@@ -50,13 +50,7 @@ const {
 } = voice
 
 function holdLabel() {
-  return transcribing.value
-    ? '识别中…'
-    : cancelPending.value
-      ? '松手取消'
-      : recording.value
-        ? `松手结束（${heldSeconds.value}s）`
-        : '按住 说话'
+  return transcribing.value ? '识别中…' : cancelPending.value ? '松开手指 取消发送' : '按住 说话'
 }
 
 onLoad(async (options: any) => {
@@ -159,6 +153,7 @@ onLoad(async (options: any) => {
     </scroll-view>
 
     <!-- 输入 dock（演示 chat-dock：快捷问 chips 一行 + 输入行；fixed：left/right 定位而非 w-full，规避 content-box 撑宽） -->
+    <VoiceHoldOverlay :recording="recording" :cancel="cancelPending" />
     <view class="input-bar">
       <scroll-view v-if="quickQuestions.length && !typing" class="chips" scroll-x>
         <view v-for="(q, i) in quickQuestions" :key="i" class="chip" @tap="send(q)">
@@ -167,7 +162,9 @@ onLoad(async (options: any) => {
       </scroll-view>
       <view class="input-row">
         <!-- #ifdef MP-WEIXIN -->
-        <view class="mode-btn" @tap="toggleMode">{{ voiceMode ? '⌨️' : '🎤' }}</view>
+        <view class="mode-btn" @tap="toggleMode">
+          <UiIcon :name="voiceMode ? 'keyboard' : 'mic'" :size="36" color="#5C5C64" />
+        </view>
         <view
           v-if="voiceMode"
           class="hold-btn"
@@ -514,9 +511,11 @@ onLoad(async (options: any) => {
   background: #1c1c22;
   color: #fff;
 }
+/* 上滑取消（微信原生范式）：按钮恢复浅底红字，与中央浮层的红色取消态呼应 */
 .hold-btn.cancel {
-  background: #b3261e;
-  color: #fff;
+  background: #fff;
+  color: #b3261e;
+  border: 1rpx solid #b3261e;
 }
 .hold-btn.off {
   opacity: 0.5;

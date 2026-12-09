@@ -33,7 +33,8 @@ const {
   runAction: runChatAction,
 } = chat
 
-// 按住说话（仅微信小程序渲染入口，H5 隐藏）：转写文字回填输入框，可编辑再发送
+// 按住说话（仅微信小程序渲染入口，H5 隐藏）：转写文字回填输入框，可编辑再发送。
+// 按住中提示走 VoiceHoldOverlay 中央浮层（微信原生范式），按钮本身不显示秒数。
 const voice = createAssistantVoice(
   (text) => {
     input.value = text
@@ -45,7 +46,6 @@ const {
   recording,
   transcribing,
   cancelPending,
-  heldSeconds,
   toggleMode,
   startHold,
   moveHold,
@@ -53,13 +53,7 @@ const {
 } = voice
 
 function holdLabel() {
-  return transcribing.value
-    ? '识别中…'
-    : cancelPending.value
-      ? '松手取消'
-      : recording.value
-        ? `松手结束（${heldSeconds.value}s）`
-        : '按住 说话'
+  return transcribing.value ? '识别中…' : cancelPending.value ? '松开手指 取消发送' : '按住 说话'
 }
 
 // immediate：兜底组件 mount 时 sheetOpen 已为 true 的场景（正常路径由 useAssistantSheet
@@ -90,6 +84,8 @@ function runAction(action: AssistantSuggestedAction) {
 <template>
   <view v-if="sheetOpen" class="as-root">
     <view class="as-mask" @tap="close" @touchmove.stop.prevent />
+    <!-- 按住说话浮层挂 as-root（as-panel 的 translateY 动画会劫持子级 fixed 定位） -->
+    <VoiceHoldOverlay :recording="recording" :cancel="cancelPending" />
     <view class="as-panel">
       <view class="as-grip" />
       <!-- 头部：小芬 lime 四芒星 + 副题 + 关闭（88rpx 热区包视觉体） -->
@@ -184,7 +180,9 @@ function runAction(action: AssistantSuggestedAction) {
         </scroll-view>
         <view class="input-row">
           <!-- #ifdef MP-WEIXIN -->
-          <view class="mode-btn" @tap="toggleMode">{{ voiceMode ? '⌨️' : '🎤' }}</view>
+          <view class="mode-btn" @tap="toggleMode">
+            <UiIcon :name="voiceMode ? 'keyboard' : 'mic'" :size="36" color="#5C5C64" />
+          </view>
           <view
             v-if="voiceMode"
             class="hold-btn"
@@ -577,9 +575,11 @@ function runAction(action: AssistantSuggestedAction) {
   background: #1c1c22;
   color: #fff;
 }
+/* 上滑取消（微信原生范式）：按钮恢复浅底红字，与中央浮层的红色取消态呼应 */
 .hold-btn.cancel {
-  background: #b3261e;
-  color: #fff;
+  background: #fff;
+  color: #b3261e;
+  border: 1rpx solid #b3261e;
 }
 .hold-btn.off {
   opacity: 0.5;

@@ -6,6 +6,7 @@ import { assistantApi } from '@/api/assistant'
  * 按住录音（mp3，≤60s）→ 松手上传 /assistant/asr 转写 → 文字回填输入框待发送。
  * 仅微信小程序启用（H5 录音兼容性参差且生产仅小程序，调用方 #ifdef MP-WEIXIN 渲染入口）。
  * 手势：touchstart 起录 / touchmove 上滑（dy < -40px）标记取消 / touchend 收尾；
+ * 按住中的提示交给 VoiceHoldOverlay 中央浮层（微信原生范式：松手结束 / 上滑取消，无秒数）。
  * 授权拒绝引导 openSetting；转写结果不自动发送（识别错误可改，防污染对话历史）。
  * 独立页与底部抽屉共用（同 createAssistantChat 每实例一份状态的模式）。
  */
@@ -27,20 +28,10 @@ export function createAssistantVoice(
   const transcribing = ref(false)
   /** 上滑取消标记（touchmove 置位，touchend 消费） */
   const cancelPending = ref(false)
-  /** 按住时长（秒，展示用） */
-  const heldSeconds = ref(0)
 
   let recorder: UniApp.RecorderManager | null = null
-  let holdTimer: ReturnType<typeof setInterval> | null = null
   let holdStartAt = 0
   let touchStartY = 0
-
-  function clearHoldTimer() {
-    if (holdTimer) {
-      clearInterval(holdTimer)
-      holdTimer = null
-    }
-  }
 
   function stopRecorder() {
     try {
@@ -52,7 +43,6 @@ export function createAssistantVoice(
 
   /** 录音结束（松手/取消/60s 到点）→ 上传转写；取消与过短丢弃 */
   function finishRecording(tempFilePath: string | undefined) {
-    clearHoldTimer()
     recording.value = false
     const cancelled = cancelPending.value
     cancelPending.value = false
@@ -82,7 +72,6 @@ export function createAssistantVoice(
     recorder = uni.getRecorderManager()
     recorder.onStop((res) => finishRecording(res.tempFilePath))
     recorder.onError((res) => {
-      clearHoldTimer()
       recording.value = false
       cancelPending.value = false
       // 授权拒绝（start 时自动弹授权窗，用户拒绝后走这里）：引导去设置页开权限
@@ -118,14 +107,10 @@ export function createAssistantVoice(
     touchStartY = e.touches[0]?.clientY ?? 0
     holdStartAt = Date.now()
     cancelPending.value = false
-    heldSeconds.value = 0
     // 未授权时 start() 自动弹授权窗；拒绝走 onError（auth deny）→ 引导 openSetting
     const rec = ensureRecorder()
     rec.start({ format: 'mp3', duration: MAX_HOLD_MS })
     recording.value = true
-    holdTimer = setInterval(() => {
-      heldSeconds.value = Math.floor((Date.now() - holdStartAt) / 1000)
-    }, 500)
   }
 
   function moveHold(e: { touches: { clientY: number }[] }) {
@@ -149,7 +134,6 @@ export function createAssistantVoice(
     recording,
     transcribing,
     cancelPending,
-    heldSeconds,
     toggleMode,
     startHold,
     moveHold,
