@@ -2,6 +2,7 @@
 import { onLoad } from '@dcloudio/uni-app'
 import { formatPrice } from '@/api/mall'
 import { createAssistantChat } from '@/composables/useAssistantChat'
+import { createAssistantVoice } from '@/composables/useAssistantVoice'
 
 definePage({
   style: {
@@ -28,6 +29,35 @@ const {
   resetChat,
   openHumanService,
 } = chat
+
+// 按住说话（仅微信小程序渲染入口，H5 隐藏）：转写文字回填输入框，可编辑再发送
+const voice = createAssistantVoice(
+  (text) => {
+    input.value = text
+  },
+  { canHold: () => !typing.value },
+)
+const {
+  voiceMode,
+  recording,
+  transcribing,
+  cancelPending,
+  heldSeconds,
+  toggleMode,
+  startHold,
+  moveHold,
+  endHold,
+} = voice
+
+function holdLabel() {
+  return transcribing.value
+    ? '识别中…'
+    : cancelPending.value
+      ? '松手取消'
+      : recording.value
+        ? `松手结束（${heldSeconds.value}s）`
+        : '按住 说话'
+}
 
 onLoad(async (options: any) => {
   // 开屏 chips 带初始问题进入：session 建立后自动发送一次（query 由 navigateTo 自动解码）
@@ -136,6 +166,31 @@ onLoad(async (options: any) => {
         </view>
       </scroll-view>
       <view class="input-row">
+        <!-- #ifdef MP-WEIXIN -->
+        <view class="mode-btn" @tap="toggleMode">{{ voiceMode ? '⌨️' : '🎤' }}</view>
+        <view
+          v-if="voiceMode"
+          class="hold-btn"
+          :class="{ recording, cancel: cancelPending, off: typing && !recording }"
+          @touchstart="startHold"
+          @touchmove="moveHold"
+          @touchend="endHold"
+          @touchcancel="endHold"
+        >
+          {{ holdLabel() }}
+        </view>
+        <input
+          v-else
+          v-model="input"
+          class="input"
+          type="text"
+          placeholder="问问商品、订单、积分…"
+          confirm-type="send"
+          :disabled="typing"
+          @confirm="() => send()"
+        />
+        <!-- #endif -->
+        <!-- #ifndef MP-WEIXIN -->
         <input
           v-model="input"
           class="input"
@@ -145,6 +200,7 @@ onLoad(async (options: any) => {
           :disabled="typing"
           @confirm="() => send()"
         />
+        <!-- #endif -->
         <button class="send-btn" :disabled="typing || !input.trim()" @tap="() => send()">
           发送
         </button>
@@ -430,5 +486,39 @@ onLoad(async (options: any) => {
 .send-btn[disabled] {
   background: #e6e3ec;
   color: #ffffff;
+}
+/* 按住说话（assistant-voice-input-plan §2）：模式切换 + 长按按钮 */
+.mode-btn {
+  width: 72rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border-radius: 36rpx;
+  font-size: 36rpx;
+  flex-shrink: 0;
+}
+.hold-btn {
+  flex: 1;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border-radius: 36rpx;
+  font-size: 28rpx;
+  color: #2a2a2e;
+}
+.hold-btn.recording {
+  background: #1c1c22;
+  color: #fff;
+}
+.hold-btn.cancel {
+  background: #b3261e;
+  color: #fff;
+}
+.hold-btn.off {
+  opacity: 0.5;
 }
 </style>

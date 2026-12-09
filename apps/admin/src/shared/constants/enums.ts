@@ -384,6 +384,7 @@ export const LlmCallTypeOptions = [
   { label: 'CHAT_STREAM', value: 'CHAT_STREAM' },
   { label: 'AGENT_LOOP', value: 'AGENT_LOOP' },
   { label: 'EMBEDDING', value: 'EMBEDDING' },
+  { label: 'ASR', value: 'ASR' },
 ] as const;
 
 export const AgentTriggerActionOptions = [
