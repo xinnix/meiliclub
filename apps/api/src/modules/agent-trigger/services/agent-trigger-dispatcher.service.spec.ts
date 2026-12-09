@@ -112,6 +112,31 @@ describe('AgentTriggerDispatcherService', () => {
     expect(call).toBeTruthy();
     expect(call[0].data.error).toContain('LLM 爆了');
   });
+
+  it('R2 消费证明：STAFF_DAILY_REPORT 触发行到期 → 进扫表结果并被执行（扫表 where 无 action 过滤，新 action 行天然被消费）', async () => {
+    const { dispatcher, prisma, runner } = makeDispatcher({
+      settings: { AGENT_TRIGGER_ENABLED: 'true' },
+      due: [{ id: 'staff-daily-report', nextRunAt: new Date(), schedule: 'DAILY_20' }],
+      trigger: { id: 'staff-daily-report', action: 'STAFF_DAILY_REPORT', schedule: 'DAILY_20' },
+    });
+    await dispatcher.dispatch();
+    // 扫表查询只按 enabled + nextRunAt 过滤（无 action 白名单），seed 的员工日报行到期即被消费
+    expect(prisma.agentTrigger.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { enabled: true, nextRunAt: { lte: expect.any(Date) } },
+      }),
+    );
+    expect(runner.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'staff-daily-report', action: 'STAFF_DAILY_REPORT' }),
+      'run_1',
+      expect.anything(),
+    );
+    expect(prisma.agentRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'SUCCEEDED' }),
+      }),
+    );
+  });
 });
 
 describe('computeNextRunAt', () => {
@@ -124,6 +149,11 @@ describe('computeNextRunAt', () => {
     const next = computeNextRunAt('DAILY_09', base);
     expect(next.getDate()).toBe(13);
     expect(next.getHours()).toBe(9);
+  });
+  it('DAILY_20：当日未到 → 今天 20:00（员工日报默认时刻，M4-B）', () => {
+    const next = computeNextRunAt('DAILY_20', base);
+    expect(next.getDate()).toBe(12);
+    expect(next.getHours()).toBe(20);
   });
   it('DAILY_21：当日未到 → 今天 21:00', () => {
     const next = computeNextRunAt('DAILY_21', base);
@@ -218,15 +248,28 @@ function makeRunner(overrides: Record<string, any> = {}) {
     isConfigured: vi.fn().mockReturnValue(true),
     chat: vi.fn().mockResolvedValue('昨日销售平稳，订单 12 单。'),
   };
+  const staffDailyReport: any = {
+    generateForRun: vi
+      .fn()
+      .mockResolvedValue({ date: '', generated: 0, degraded: 0, failed: 0, persons: [] }),
+  };
   const runner = new AgentTriggerRunnerService(
     prisma,
     copilotTaskService,
     customerProfileService,
     agentResolver,
     llmClient,
+    staffDailyReport,
   );
   (runner as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  return { runner, prisma, copilotTaskService, customerProfileService, llmClient };
+  return {
+    runner,
+    prisma,
+    copilotTaskService,
+    customerProfileService,
+    llmClient,
+    staffDailyReport,
+  };
 }
 
 describe('AgentTriggerRunnerService', () => {
@@ -271,6 +314,24 @@ describe('AgentTriggerRunnerService', () => {
     })) as any;
     expect(customerProfileService.refreshStaleBatch).toHaveBeenCalledWith(50);
     expect(out.refreshed).toBe(4);
+  });
+
+  it('STAFF_DAILY_REPORT：委托 staffDailyReport.generateForRun（扇出按 trigger 行，父 run 只是审计壳）', async () => {
+    const { runner, staffDailyReport } = makeRunner();
+    (staffDailyReport.generateForRun as any).mockResolvedValue({
+      date: '2026-12-09',
+      generated: 2,
+      degraded: 0,
+      failed: 0,
+      persons: [],
+    });
+    const out = (await runner.execute(
+      { id: 'staff-daily-report', name: '员工日报', action: 'STAFF_DAILY_REPORT' },
+      'run_parent',
+      {},
+    )) as any;
+    expect(staffDailyReport.generateForRun).toHaveBeenCalledWith('staff-daily-report');
+    expect(out.generated).toBe(2);
   });
 
   it('SUMMARY_REPORT：metrics + narrative；LLM throw → narrative=null 仍产出', async () => {

@@ -112,6 +112,11 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     LlmClientService,
     RedisService,
   ],
-  exports: [StaffSessionService],
+  exports: [
+    StaffSessionService,
+    // M4-B 员工日报扇出消费（agent-trigger 模块委托生成，不走会话链路）
+    StaffTasksService,
+    StaffAiTextService,
+  ],
 })
 export class StaffModule {}

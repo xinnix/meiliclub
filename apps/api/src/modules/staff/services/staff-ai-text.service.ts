@@ -12,7 +12,7 @@ export interface StaffAiTextResult {
 }
 
 /**
- * 员工端文本生成（早报 staff_today / 回访话术 staff_script）：
+ * 员工端文本生成（早报 staff_today / 回访话术 staff_script / 晚间日报 staff_daily_report）：
  * 场景解析 → LLM 单次 chat → 失败/未启用/空输出退模板文案（拆分方案 §4.8）。
  * 每次调用落一条 staff_agent_runs 审计（§4.5）；不手写 agent loop。
  */
@@ -27,7 +27,7 @@ export class StaffAiTextService {
   ) {}
 
   async generate(opts: {
-    sceneKey: Extract<AgentProfileSceneKey, 'staff_today' | 'staff_script'>;
+    sceneKey: Extract<AgentProfileSceneKey, 'staff_today' | 'staff_script' | 'staff_daily_report'>;
     staff: StaffIdentity;
     systemPrompt: string;
     userContent: string;
