@@ -7,10 +7,12 @@
 export {}
 declare global {
   const EffectScope: typeof import('vue')['EffectScope']
+  const ackPointsNotice: typeof import('./utils/coupon-claim')['ackPointsNotice']
   const aiRemoRetracted: typeof import('./composables/useAiRemoRetract')['aiRemoRetracted']
   const asyncComputed: typeof import('@vueuse/core')['asyncComputed']
   const autoResetRef: typeof import('@vueuse/core')['autoResetRef']
   const buildSharePath: typeof import('./utils/referral')['buildSharePath']
+  const captureSkinShareRef: typeof import('./utils/referral')['captureSkinShareRef']
   const captureStaffSessionFromLaunch: typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']
   const claimDismissedStorageKey: typeof import('./utils/coupon-claim')['claimDismissedStorageKey']
   const clearLoginCancelled: typeof import('./utils/login-guard')['clearLoginCancelled']
@@ -44,6 +46,7 @@ declare global {
   const defineComponent: typeof import('vue')['defineComponent']
   const eagerComputed: typeof import('@vueuse/core')['eagerComputed']
   const effectScope: typeof import('vue')['effectScope']
+  const ensureSilentLogin: typeof import('./utils/silent-login')['ensureSilentLogin']
   const extendRef: typeof import('@vueuse/core')['extendRef']
   const formatNoticeStartTime: typeof import('./composables/useChannelsLive')['formatNoticeStartTime']
   const getChannelsLiveSnapshot: typeof import('./composables/useChannelsLive')['getChannelsLiveSnapshot']
@@ -66,12 +69,14 @@ declare global {
   const isReactive: typeof import('vue')['isReactive']
   const isReadonly: typeof import('vue')['isReadonly']
   const isRef: typeof import('vue')['isRef']
+  const isSilentLoginInflight: typeof import('./utils/silent-login')['isSilentLoginInflight']
   const makeDestructurable: typeof import('@vueuse/core')['makeDestructurable']
   const markAiRemoScroll: typeof import('./composables/useAiRemoRetract')['markAiRemoScroll']
   const markAiRemoTouch: typeof import('./composables/useAiRemoRetract')['markAiRemoTouch']
   const markClaimPopupDismissedToday: typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']
   const markLoginCancelled: typeof import('./utils/login-guard')['markLoginCancelled']
   const markRaw: typeof import('vue')['markRaw']
+  const mergeClaimQueue: typeof import('./utils/coupon-claim')['mergeClaimQueue']
   const nextTick: typeof import('vue')['nextTick']
   const onActivated: typeof import('vue')['onActivated']
   const onAddToFavorites: typeof import('@dcloudio/uni-app')['onAddToFavorites']
@@ -135,6 +140,7 @@ declare global {
   const refDefault: typeof import('@vueuse/core')['refDefault']
   const refThrottled: typeof import('@vueuse/core')['refThrottled']
   const refWithControl: typeof import('@vueuse/core')['refWithControl']
+  const requestSubscribeOnce: typeof import('./utils/coupon-claim')['requestSubscribeOnce']
   const reserveChannelsLive: typeof import('./composables/useChannelsLive')['reserveChannelsLive']
   const resolveComponent: typeof import('vue')['resolveComponent']
   const resolveRef: typeof import('@vueuse/core')['resolveRef']
@@ -370,6 +376,9 @@ declare global {
   export type { ChannelsLiveCardView, ChannelsLiveSnapshot } from './composables/useChannelsLive'
   import('./composables/useChannelsLive')
   // @ts-ignore
+  export type { ClaimQueueItem } from './utils/coupon-claim'
+  import('./utils/coupon-claim')
+  // @ts-ignore
   export type { StaffSession } from './utils/staff-session'
   import('./utils/staff-session')
 }
@@ -380,7 +389,9 @@ declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly ackPointsNotice: UnwrapRef<typeof import('./utils/coupon-claim')['ackPointsNotice']>
     readonly buildSharePath: UnwrapRef<typeof import('./utils/referral')['buildSharePath']>
+    readonly captureSkinShareRef: UnwrapRef<typeof import('./utils/referral')['captureSkinShareRef']>
     readonly captureStaffSessionFromLaunch: UnwrapRef<typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']>
     readonly claimDismissedStorageKey: UnwrapRef<typeof import('./utils/coupon-claim')['claimDismissedStorageKey']>
     readonly clearLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['clearLoginCancelled']>
@@ -396,6 +407,7 @@ declare module 'vue' {
     readonly defineAsyncComponent: UnwrapRef<typeof import('vue')['defineAsyncComponent']>
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
+    readonly ensureSilentLogin: UnwrapRef<typeof import('./utils/silent-login')['ensureSilentLogin']>
     readonly formatNoticeStartTime: UnwrapRef<typeof import('./composables/useChannelsLive')['formatNoticeStartTime']>
     readonly getChannelsLiveSnapshot: UnwrapRef<typeof import('./composables/useChannelsLive')['getChannelsLiveSnapshot']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
@@ -414,9 +426,11 @@ declare module 'vue' {
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
+    readonly isSilentLoginInflight: UnwrapRef<typeof import('./utils/silent-login')['isSilentLoginInflight']>
     readonly markClaimPopupDismissedToday: UnwrapRef<typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']>
     readonly markLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['markLoginCancelled']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
+    readonly mergeClaimQueue: UnwrapRef<typeof import('./utils/coupon-claim')['mergeClaimQueue']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
     readonly onActivated: UnwrapRef<typeof import('vue')['onActivated']>
     readonly onAddToFavorites: UnwrapRef<typeof import('@dcloudio/uni-app')['onAddToFavorites']>
@@ -463,6 +477,7 @@ declare module 'vue' {
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
     readonly ref: UnwrapRef<typeof import('vue')['ref']>
+    readonly requestSubscribeOnce: UnwrapRef<typeof import('./utils/coupon-claim')['requestSubscribeOnce']>
     readonly reserveChannelsLive: UnwrapRef<typeof import('./composables/useChannelsLive')['reserveChannelsLive']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly savePendingRef: UnwrapRef<typeof import('./utils/referral')['savePendingRef']>

@@ -69,6 +69,10 @@ export const API_ENDPOINTS = {
   couponGrantClaim: (grantId: string) => `/mall/coupon-grants/${grantId}/claim`,
   couponGrantDisplayed: (grantId: string) => `/mall/coupon-grants/${grantId}/displayed`,
 
+  // 积分到账通知（券发放反馈二期 D2：营销发积分的到账确认弹窗，REST 壳同 coupon-grants）
+  pointsNoticePending: '/mall/points-notices/pending',
+  pointsNoticeDisplayed: (noticeId: string) => `/mall/points-notices/${noticeId}/displayed`,
+
   // 服务台（服务档案/授权设置/服务动态/行为埋点/偏好题目配置）
   serviceDeskProfile: '/service-desk/profile',
   serviceDeskPreferenceQuestions: '/service-desk/preference-questions',
