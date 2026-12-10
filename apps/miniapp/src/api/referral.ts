@@ -1,6 +1,7 @@
 /**
  * 推荐有礼 API：总览（推荐码/奖励配置/统计）、我的推荐列表、绑定推荐码
  */
+import type { ReferralBoundSource } from '@meiliclub/shared'
 import { API_ENDPOINTS } from '@/config/api'
 import { http } from '@/utils/http'
 
@@ -47,7 +48,7 @@ export const referralApi = {
   },
 
   /** 绑定推荐码（登录后提交；分享路径 ?ref= 解析值） */
-  bind(data: { code: string; source?: 'SHARE_PRODUCT' | 'SHARE_MALL' }) {
+  bind(data: { code: string; source?: ReferralBoundSource }) {
     return http.post<{ bound: boolean }>(API_ENDPOINTS.referralBind, data)
   },
 }

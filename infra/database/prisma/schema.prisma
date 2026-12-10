@@ -2043,7 +2043,7 @@ model ReferralRelation {
   referrerId   String    @map("referrer_id") // 推荐人 A
   refereeId    String    @unique @map("referee_id") // 被推荐人 B（一人只能被归因一次，DB 层防双发）
   status       String    @default("BOUND") // BOUND（已归因待首单）→ COMPLETED（首单完成、奖励事件已发）| REJECTED（防刷拒绝）
-  boundSource  String    @default("SHARE_PRODUCT") @map("bound_source") // 归因入口：SHARE_PRODUCT | SHARE_MALL
+  boundSource  String    @default("SHARE_PRODUCT") @map("bound_source") // 归因入口：SHARE_PRODUCT | SHARE_MALL | SHARE_SKIN
   rejectReason String?   @map("reject_reason") // REJECTED 的防刷原因快照（同手机号/同收货人/同地址/互推环）
   firstOrderId String?   @map("first_order_id") // 触发奖励的完成订单
   firstOrderNo String?   @map("first_order_no")

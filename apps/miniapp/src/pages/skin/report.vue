@@ -2,7 +2,7 @@
 import type { AdvisorDelivery, AdvisorView, SkinMetrics, SkinMetricView } from '@meiliclub/shared'
 import type { SkinReportView } from '@/api/skin'
 // onLoad 拿参数（definePage 场景下用 uni-app 的 onLoad 钩子）
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShareAppMessage } from '@dcloudio/uni-app'
 import { toSkinMetricViews } from '@meiliclub/shared'
 /**
  * 测肤 · 第 3 步 报告（A-P2）。
@@ -11,6 +11,7 @@ import { toSkinMetricViews } from '@meiliclub/shared'
  * 主 CTA「领取到店体验券」进领券选店（pages/store/claim，A-P3 渠道绑定）。
  * 尾部「专属美容师 1 对 1 解读报告」CTA 复用 AdvisorCell（触点归一 B2）：
  * 顾问未分配 / 投递为空 / 接口失败时整块隐藏（无则隐藏）。
+ * 分享卡（S1）带肤质钩子——只带肤质名，严禁携带指标数值/明细（报告详情仅本人可见）。
  */
 import { computed, nextTick, ref } from 'vue'
 import { advisorApi } from '@/api/advisor'
@@ -19,6 +20,7 @@ import AdvisorCell from '@/components/AdvisorCell.vue'
 import AppNavBar from '@/components/AppNavBar.vue'
 
 import { withCanvas2d } from '@/utils/canvas-draw'
+import { buildSharePath } from '@/utils/referral'
 
 definePage({
   style: {
@@ -33,6 +35,8 @@ definePage({
 
 const report = ref<SkinReportView | null>(null)
 const loadError = ref('')
+/** 当前报告 id（分享卡 path 回跳用；未加载完成时分享落入口页） */
+const currentId = ref('')
 
 /* 专属美容师解读 CTA（触点归一 B2）：source=REDEEM 与扫码漏斗同归因 */
 const advisorView = ref<AdvisorView | null>(null)
@@ -78,10 +82,29 @@ async function load(id: string) {
   }
 }
 onLoad((query) => {
-  if (query?.id) load(String(query.id))
-  else loadError.value = '缺少报告参数'
+  if (query?.id) {
+    currentId.value = String(query.id)
+    load(currentId.value)
+  } else {
+    loadError.value = '缺少报告参数'
+  }
   // 顾问 CTA 与报告并行加载（不阻塞报告渲染；失败/未分配时整块隐藏）
   loadAdvisor()
+  // #ifdef MP-WEIXIN
+  uni.showShareMenu({
+    withShareTicket: false,
+    menus: ['shareAppMessage', 'shareTimeline'],
+  })
+  // #endif
+})
+
+// 分享给好友：肤质钩子卡（?ref 经 App.onShow 全局捕获；落地报告页非 tab，onLoad 冷启动可进）
+onShareAppMessage(async () => {
+  const skinType = report.value?.skinType
+  const title = skinType ? `我测出了${skinType}，你也来测测` : '测测你的肌肤状态'
+  const base = currentId.value ? `/pages/skin/report?id=${currentId.value}` : '/pages/skin/index'
+  const path = await buildSharePath(base)
+  return { title, path }
 })
 
 /* 六维雷达（演示 radar-card；canvas 2d 节点绘制，坐标系为 CSS 像素，两端通用） */

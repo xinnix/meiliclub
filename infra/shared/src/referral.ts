@@ -13,8 +13,8 @@ import { z } from 'zod';
 // - B 侧新人礼在归因绑定时立即入账（GRANT_POINTS 自动静默）
 // ============================================
 
-/** 归因入口（分享卡片落点页面） */
-export const ReferralBoundSourceSchema = z.enum(['SHARE_PRODUCT', 'SHARE_MALL']);
+/** 归因入口（分享卡片落点页面；SHARE_SKIN = 测肤分享卡，落地 tab 页经 App.onShow 全局捕获） */
+export const ReferralBoundSourceSchema = z.enum(['SHARE_PRODUCT', 'SHARE_MALL', 'SHARE_SKIN']);
 export type ReferralBoundSource = z.infer<typeof ReferralBoundSourceSchema>;
 
 /**
