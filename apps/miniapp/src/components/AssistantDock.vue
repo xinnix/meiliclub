@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { takeDockIntro } from '@/composables/useAssistantDock'
 import { openAssistantSheet } from '@/composables/useAssistantSheet'
 
 /**
  * 问小芬——全站固定底部问一问条（独立模块，挂载于 layouts/default.vue，每页常驻）。
- * 形态对齐 mono staffapp ai-dock：lime 四芒星 + 占位文案 + 黑 pill「问一问」，
- * 点整条拉起 AssistantSheet 底部对话抽屉（取代原悬浮球与首页中部服务台卡）。
+ * 形态对齐 mono staffapp ai-dock：lime 四芒星 + 占位文案 + 黑 pill「问一问」。
+ * 节奏（防挡底部内容）：会话首个展示页初始展开，无操作 4s 后自动收缩为右下小 pill
+ * （✦ + 问小芬），之后进入各页直接小 pill；点小 pill 展开（重新计时，几秒无操作再收），
+ * 展开态点整条拉起 AssistantSheet 底部对话抽屉并收回 dock（取代原悬浮球与服务台卡）。
+ * 展开态「问小芬：」后滚动轮播护肤小问题（见 DOCK_QUESTIONS）。
  * 未登录 tap 先引导登录；商品详情页 tap 携带 slug 上下文；助手聊天页自身隐藏。
  */
 const visible = ref(true)
+/** 展开态：初始 true 占位，onMounted 按会话首见裁定（非首见页保持收缩态） */
+const expanded = ref(true)
+/** 展开态无操作自动收回延时 */
+const COLLAPSE_DELAY_MS = 4000
 /** 是否 tabBar 页：tabBar 页 webview 止于 tabBar 上沿（清单与 pages.config.ts tabBar.list 对齐） */
 const TABBAR_ROUTES = [
   'pages/index',
@@ -18,6 +26,69 @@ const TABBAR_ROUTES = [
   'pages/profile/index',
 ]
 const onTabBar = ref(true)
+
+let collapseTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleCollapse() {
+  clearCollapseTimer()
+  collapseTimer = setTimeout(() => {
+    collapseTimer = null
+    expanded.value = false
+  }, COLLAPSE_DELAY_MS)
+}
+function clearCollapseTimer() {
+  if (collapseTimer !== null) {
+    clearTimeout(collapseTimer)
+    collapseTimer = null
+  }
+}
+onUnmounted(clearCollapseTimer)
+
+/** 展开态滚动轮播的护肤小问题 */
+const DOCK_QUESTIONS = [
+  '今天该防晒了吗？',
+  '换季敏感泛红怎么救？',
+  '熬夜后怎么快速急救？',
+  '面膜一周敷几次合适？',
+  '刷酸后可以叠加A醇吗？',
+  '晒后修复该怎么做？',
+]
+/** 轮播节奏与行高（行高经 upx2px 换算一次，track 位移用 px，规避 rpx 内联样式兼容问题） */
+const ROLL_INTERVAL_MS = 3500
+const ROLL_LINE_PX = uni.upx2px(36)
+/** 尾部克隆首项：滑入克隆项后瞬时归零，实现无缝循环 */
+const rollItems = [...DOCK_QUESTIONS, DOCK_QUESTIONS[0]]
+const rollIndex = ref(0)
+const rollSnap = ref(false)
+let rollTimer: ReturnType<typeof setInterval> | null = null
+
+const rollStyle = computed(() => ({
+  transform: `translateY(-${rollIndex.value * ROLL_LINE_PX}px)`,
+  transition: rollSnap.value ? 'none' : 'transform 0.4s ease',
+}))
+
+function startRoll() {
+  stopRoll()
+  rollTimer = setInterval(() => {
+    rollIndex.value += 1
+    if (rollIndex.value === rollItems.length - 1) {
+      // 滑入克隆首项后（过渡 0.4s 收尾）瞬时归零再恢复过渡
+      setTimeout(() => {
+        rollSnap.value = true
+        rollIndex.value = 0
+        setTimeout(() => {
+          rollSnap.value = false
+        }, 60)
+      }, 450)
+    }
+  }, ROLL_INTERVAL_MS)
+}
+function stopRoll() {
+  if (rollTimer !== null) {
+    clearInterval(rollTimer)
+    rollTimer = null
+  }
+}
+onUnmounted(stopRoll)
 
 onMounted(() => {
   try {
@@ -30,10 +101,29 @@ onMounted(() => {
   } catch {
     visible.value = true
   }
+  // 仅会话首个真实展示 dock 的页面消费「初始展开」并启动自动收回；隐藏页不消费不计时
+  if (visible.value) {
+    expanded.value = takeDockIntro()
+    if (expanded.value) scheduleCollapse()
+  }
+  // 轮播无条件启动：H5 上 layout 是常驻实例，落在隐藏页时也要保证后续页面有滚动
+  startRoll()
 })
 
-/** tap 拉起底部对话抽屉；未登录先引导登录；商品上下文：从页面栈顶取当前页 options.slug */
-function open() {
+/** tap：收缩态先展开（并重新计时自动收回）；展开态拉起对话抽屉并收回 dock */
+function onTap() {
+  if (!expanded.value) {
+    expanded.value = true
+    scheduleCollapse()
+    return
+  }
+  openSheet()
+  clearCollapseTimer()
+  expanded.value = false
+}
+
+/** 拉起底部对话抽屉；未登录先引导登录；商品上下文：从页面栈顶取当前页 options.slug */
+function openSheet() {
   if (!uni.getStorageSync('token')) {
     uni.navigateTo({ url: '/pages/login' })
     return
@@ -53,12 +143,27 @@ function open() {
 </script>
 
 <template>
-  <view v-if="visible" class="ai-dock" :class="{ 'ai-dock--page': !onTabBar }" @tap="open">
+  <!-- :key 随展开态切换强制重建节点，让挂载动画在每次展开/收缩时都重放 -->
+  <view
+    v-if="visible"
+    :key="expanded ? 'expanded' : 'mini'"
+    class="ai-dock"
+    :class="{ 'ai-dock--page': !onTabBar, 'ai-dock--mini': !expanded }"
+    @tap="onTap"
+  >
     <view class="ai-dock__spark">
       <text class="ai-dock__spark-glyph">✦</text>
     </view>
-    <text class="ai-dock__prompt">问小芬：今天该做什么？</text>
-    <view class="ai-dock__btn">
+    <view v-if="expanded" class="ai-dock__prompt">
+      <text class="ai-dock__prompt-prefix">问小芬：</text>
+      <view class="ai-dock__roll">
+        <view class="ai-dock__roll-track" :style="rollStyle">
+          <text v-for="(q, i) in rollItems" :key="i" class="ai-dock__roll-item">{{ q }}</text>
+        </view>
+      </view>
+    </view>
+    <text v-else class="ai-dock__mini-label">问小芬</text>
+    <view v-if="expanded" class="ai-dock__btn">
       <text class="ai-dock__btn-text">问一问</text>
     </view>
   </view>
@@ -81,6 +186,36 @@ function open() {
   box-shadow: 0 6rpx 20rpx rgba(79, 61, 120, 0.06);
   box-sizing: border-box;
   transition: opacity 0.2s ease;
+  /* 首次挂载与每次展开/收缩（:key 重建节点）都重放：展开=原位淡入 */
+  animation: ai-dock-in 0.24s ease;
+}
+
+@keyframes ai-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 收缩态：右侧小 pill（✦ + 问小芬），不再横贯底部挡内容；从右缘滑入呼应「收到右侧」 */
+.ai-dock--mini {
+  left: auto;
+  animation-name: ai-dock-mini-in;
+}
+
+@keyframes ai-dock-mini-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 /* #ifdef H5 */
@@ -112,15 +247,42 @@ function open() {
   color: #55611c;
   line-height: 1;
 }
+/* 提问行：固定前缀 + 垂直滚动的问题轮播 */
 .ai-dock__prompt {
   flex: 1;
   min-width: 0;
   margin-left: 20rpx;
+  display: flex;
+  align-items: center;
+}
+.ai-dock__prompt-prefix {
+  flex-shrink: 0;
   font-size: 26rpx;
   color: #9b9ba3;
+}
+.ai-dock__roll {
+  flex: 1;
+  min-width: 0;
+  height: 36rpx;
+  overflow: hidden;
+}
+.ai-dock__roll-item {
+  display: block;
+  height: 36rpx;
+  line-height: 36rpx;
+  font-size: 26rpx;
+  color: #9b9ba3;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+/* 收缩态短标：✦ 右侧的「问小芬」，保持 pill 可辨识 */
+.ai-dock__mini-label {
+  margin-left: 14rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #1c1c22;
+  letter-spacing: 1rpx;
 }
 /* 问一问：黑 pill CTA */
 .ai-dock__btn {

@@ -38,6 +38,9 @@ type _LocationUrl =
   "/pages/skin/photo" |
   "/pages/skin/report" |
   "/pages/staff/index" |
+  "/pages/staff-points/confirm" |
+  "/pages/staff-points/index" |
+  "/pages/staff-points/orders" |
   "/pages/store/bound" |
   "/pages/store/claim" |
   "/pages/order/confirm/index" |

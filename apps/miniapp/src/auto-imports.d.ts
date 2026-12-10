@@ -11,8 +11,10 @@ declare global {
   const asyncComputed: typeof import('@vueuse/core')['asyncComputed']
   const autoResetRef: typeof import('@vueuse/core')['autoResetRef']
   const buildSharePath: typeof import('./utils/referral')['buildSharePath']
+  const captureStaffSessionFromLaunch: typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']
   const clearLoginCancelled: typeof import('./utils/login-guard')['clearLoginCancelled']
   const clearReferralLocal: typeof import('./utils/referral')['clearReferralLocal']
+  const clearStaffSession: typeof import('./utils/staff-session')['clearStaffSession']
   const closeAssistantSheet: typeof import('./composables/useAssistantSheet')['closeAssistantSheet']
   const computed: typeof import('vue')['computed']
   const computedAsync: typeof import('@vueuse/core')['computedAsync']
@@ -48,6 +50,7 @@ declare global {
   const getCurrentScope: typeof import('vue')['getCurrentScope']
   const getMyCode: typeof import('./utils/referral')['getMyCode']
   const getMyCodeSync: typeof import('./utils/referral')['getMyCodeSync']
+  const getStaffSession: typeof import('./utils/staff-session')['getStaffSession']
   const h: typeof import('vue')['h']
   const hideLoading: typeof import('./stores/loading')['hideLoading']
   const http: typeof import('./utils/http')['default']
@@ -135,13 +138,16 @@ declare global {
   const resolveUnref: typeof import('@vueuse/core')['resolveUnref']
   const savePendingRef: typeof import('./utils/referral')['savePendingRef']
   const scanProductCode: typeof import('./utils/itemcode')['scanProductCode']
+  const setStaffSession: typeof import('./utils/staff-session')['setStaffSession']
   const shallowReactive: typeof import('vue')['shallowReactive']
   const shallowReadonly: typeof import('vue')['shallowReadonly']
   const shallowRef: typeof import('vue')['shallowRef']
   const sheetOpen: typeof import('./composables/useAssistantSheet')['sheetOpen']
   const showLoading: typeof import('./stores/loading')['showLoading']
+  const staffRequest: typeof import('./utils/staff-session')['staffRequest']
   const syncRef: typeof import('@vueuse/core')['syncRef']
   const syncRefs: typeof import('@vueuse/core')['syncRefs']
+  const takeDockIntro: typeof import('./composables/useAssistantDock')['takeDockIntro']
   const templateRef: typeof import('@vueuse/core')['templateRef']
   const throttledRef: typeof import('@vueuse/core')['throttledRef']
   const throttledWatch: typeof import('@vueuse/core')['throttledWatch']
@@ -359,6 +365,9 @@ declare global {
   // @ts-ignore
   export type { ChannelsLiveCardView, ChannelsLiveSnapshot } from './composables/useChannelsLive'
   import('./composables/useChannelsLive')
+  // @ts-ignore
+  export type { StaffSession } from './utils/staff-session'
+  import('./utils/staff-session')
 }
 
 // for vue template auto import
@@ -368,8 +377,10 @@ declare module 'vue' {
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly buildSharePath: UnwrapRef<typeof import('./utils/referral')['buildSharePath']>
+    readonly captureStaffSessionFromLaunch: UnwrapRef<typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']>
     readonly clearLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['clearLoginCancelled']>
     readonly clearReferralLocal: UnwrapRef<typeof import('./utils/referral')['clearReferralLocal']>
+    readonly clearStaffSession: UnwrapRef<typeof import('./utils/staff-session')['clearStaffSession']>
     readonly closeAssistantSheet: UnwrapRef<typeof import('./composables/useAssistantSheet')['closeAssistantSheet']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly contextSlug: UnwrapRef<typeof import('./composables/useAssistantSheet')['contextSlug']>
@@ -386,6 +397,7 @@ declare module 'vue' {
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getMyCode: UnwrapRef<typeof import('./utils/referral')['getMyCode']>
     readonly getMyCodeSync: UnwrapRef<typeof import('./utils/referral')['getMyCodeSync']>
+    readonly getStaffSession: UnwrapRef<typeof import('./utils/staff-session')['getStaffSession']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly hideLoading: UnwrapRef<typeof import('./stores/loading')['hideLoading']>
     readonly http: UnwrapRef<typeof import('./utils/http')['default']>
@@ -448,11 +460,14 @@ declare module 'vue' {
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly savePendingRef: UnwrapRef<typeof import('./utils/referral')['savePendingRef']>
     readonly scanProductCode: UnwrapRef<typeof import('./utils/itemcode')['scanProductCode']>
+    readonly setStaffSession: UnwrapRef<typeof import('./utils/staff-session')['setStaffSession']>
     readonly shallowReactive: UnwrapRef<typeof import('vue')['shallowReactive']>
     readonly shallowReadonly: UnwrapRef<typeof import('vue')['shallowReadonly']>
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
     readonly sheetOpen: UnwrapRef<typeof import('./composables/useAssistantSheet')['sheetOpen']>
     readonly showLoading: UnwrapRef<typeof import('./stores/loading')['showLoading']>
+    readonly staffRequest: UnwrapRef<typeof import('./utils/staff-session')['staffRequest']>
+    readonly takeDockIntro: UnwrapRef<typeof import('./composables/useAssistantDock')['takeDockIntro']>
     readonly toRaw: UnwrapRef<typeof import('vue')['toRaw']>
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>
     readonly toRefs: UnwrapRef<typeof import('vue')['toRefs']>
