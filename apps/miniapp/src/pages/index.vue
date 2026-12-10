@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
+import type { PendingGrant } from '@/api/coupon'
 import type { MallProduct, MallRecommendProduct, MyCoupon } from '@/api/mall'
 import type { SkinReportView } from '@/api/skin'
 import type { HomeTipsItem } from '@/api/tips'
@@ -7,10 +8,12 @@ import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import { articleApi } from '@/api/article'
 import { channelApi } from '@/api/channel'
+import { couponApi } from '@/api/coupon'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { formatPrice, mallApi, productApi } from '@/api/mall'
 import { skinApi } from '@/api/skin'
 import { tipsApi } from '@/api/tips'
+import { isClaimPopupDismissedToday } from '@/utils/coupon-claim'
 
 definePage({
   type: 'home',
@@ -46,6 +49,8 @@ const latestReport = ref<SkinReportView | null>(null)
 /** 护肤 tips 池（今日一句 ③）：接口失败/空池为空 → 回落品牌句，永不空屏 */
 const tipsItems = ref<HomeTipsItem[]>([])
 const tipsIndex = ref(0)
+/** 待领取券弹窗队列（券发放反馈 C2）：onShow 拉取，非空挂载弹窗逐张展示 */
+const pendingGrantQueue = ref<PendingGrant[]>([])
 
 const pinnedArticle = computed(() => articles.value[0])
 const listArticles = computed(() => articles.value.slice(1))
@@ -218,8 +223,10 @@ onShow(() => {
     const stored = uni.getStorageSync('userInfo')
     if (stored) userInfo.value = stored
     loadMemberSnapshot()
+    void loadPendingGrants()
   } else {
     resetMemberSnapshot()
+    pendingGrantQueue.value = []
   }
 
   loadArticles()
@@ -289,6 +296,23 @@ async function loadCoupons() {
     issuedStoreCouponCount.value = 0
     redeemCouponCount.value = 0
   }
+}
+
+/** 待领取券：频控（当天被「先不领」过不再自动弹）→ 拉队列；失败静默（弹窗是增值体验） */
+async function loadPendingGrants() {
+  if (pendingGrantQueue.value.length > 0) return // 本轮弹窗进行中，onShow 重入不重复拉
+  if (isClaimPopupDismissedToday()) return
+  try {
+    const res = await couponApi.pendingGrants()
+    pendingGrantQueue.value = res.data?.grants ?? []
+  } catch {
+    pendingGrantQueue.value = []
+  }
+}
+
+/** 弹窗领取成功：券计数 chips 与服务提醒立即刷新 */
+function onGrantClaimed() {
+  void loadCoupons()
 }
 
 /** 测肤快照：最新一条（列表按报告时间倒序；复测提醒数据源） */
@@ -591,6 +615,14 @@ function startScan() {
         </view>
       </view>
     </view>
+
+    <!-- 领券弹窗（券发放反馈 C2）：待领队列非空挂载，逐张展示；先不领/✕ 记当天频控 -->
+    <CouponClaimModal
+      v-if="pendingGrantQueue.length > 0"
+      :grants="pendingGrantQueue"
+      @claimed="onGrantClaimed"
+      @close="pendingGrantQueue = []"
+    />
   </view>
 </template>
 
