@@ -144,6 +144,24 @@ async function main() {
       }),
     ),
 
+    // SkinTip CRUD（护肤 tips 库，今日一句兜底位，2026-12-10）
+    ...['create', 'read', 'update', 'delete'].map((action) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'skinTip', action } },
+        update: {},
+        create: {
+          resource: 'skinTip',
+          action,
+          description: {
+            create: '创建护肤 tips',
+            read: '查看护肤 tips',
+            update: '更新护肤 tips',
+            delete: '删除护肤 tips',
+          }[action],
+        },
+      }),
+    ),
+
     // LlmUsage read（AI 用量页；2026-12-04 修复导航声明但缺 seed 的启动告警）
     prisma.permission.upsert({
       where: { resource_action: { resource: 'llmusage', action: 'read' } },
@@ -1207,6 +1225,189 @@ async function main() {
     });
   }
   console.log('✅ Seeded skin service items (4 demo 项目)');
+
+  // 护肤 tips 首批 ACTIVE（今日一句兜底位，2026-12-10）：4 肤质 × 4 季节各 1 条 + 场景 6 条。
+  // 全部 ≤36 字，已自检 KF 违禁词表与 SKIN_TIP_MEDICAL_CLAIM_WORDS（医疗功效宣称）；
+  // tags 优先用偏好题默认词表（补水保湿/抗初老/美白淡斑/舒缓修护/控油祛痘/香氛），
+  // favorites 命中才会在打分时 +2。固定 id upsert + update:{}：运营改过的不回写。
+  console.log('Seeding skin tips...');
+  const skinTips = [
+    // ── 干性 ──
+    {
+      id: 'skin_tip_dry_spring',
+      content: '干皮春天风大，乳液后加一层面霜锁水，两颊不紧绷',
+      skinTypes: ['干性'],
+      seasons: ['SPRING'],
+      tags: ['补水保湿'],
+    },
+    {
+      id: 'skin_tip_dry_summer',
+      content: '夏天空调房久待，干皮随身备保湿喷雾，轻按助吸收',
+      skinTypes: ['干性'],
+      seasons: ['SUMMER'],
+      tags: ['补水保湿'],
+    },
+    {
+      id: 'skin_tip_dry_autumn',
+      content: '秋风起，干皮洗澡水别太热，润体乳趁身体微湿擦',
+      skinTypes: ['干性'],
+      seasons: ['AUTUMN'],
+      tags: ['补水保湿'],
+    },
+    {
+      id: 'skin_tip_dry_winter',
+      content: '冬天暖气房易起皮，睡前厚涂一层膏霜，早起水润',
+      skinTypes: ['干性'],
+      seasons: ['WINTER'],
+      tags: ['补水保湿'],
+    },
+    // ── 油性 ──
+    {
+      id: 'skin_tip_oily_spring',
+      content: '油皮春天转暖，早晚各一次温和洁面就够，别过度去油',
+      skinTypes: ['油性'],
+      seasons: ['SPRING'],
+      tags: ['控油祛痘'],
+    },
+    {
+      id: 'skin_tip_oily_summer',
+      content: '油皮夏天午后用清水轻洗T区，清爽又不过度清洁',
+      skinTypes: ['油性'],
+      seasons: ['SUMMER'],
+      tags: ['控油祛痘'],
+    },
+    {
+      id: 'skin_tip_oily_autumn',
+      content: '油皮秋天出油变少，清爽水换成保湿型，水油更平衡',
+      skinTypes: ['油性'],
+      seasons: ['AUTUMN'],
+      tags: ['控油祛痘'],
+    },
+    {
+      id: 'skin_tip_oily_winter',
+      content: '油皮冬天也要保湿，清爽乳液打底，外油内干会改善',
+      skinTypes: ['油性'],
+      seasons: ['WINTER'],
+      tags: ['控油祛痘'],
+    },
+    // ── 混合性 ──
+    {
+      id: 'skin_tip_combo_spring',
+      content: '混合肌春天两颊先干，T区少涂面霜，两颊多补一层',
+      skinTypes: ['混合性'],
+      seasons: ['SPRING'],
+      tags: ['补水保湿'],
+    },
+    {
+      id: 'skin_tip_combo_summer',
+      content: '混合肌夏天分区内养：T区控油，两颊保湿',
+      skinTypes: ['混合性'],
+      seasons: ['SUMMER'],
+      tags: ['控油祛痘'],
+    },
+    {
+      id: 'skin_tip_combo_autumn',
+      content: '混合肌换季先护两颊，脸颊干痒时局部敷个水膜',
+      skinTypes: ['混合性'],
+      seasons: ['AUTUMN'],
+      tags: ['补水保湿'],
+    },
+    {
+      id: 'skin_tip_combo_winter',
+      content: '混合肌冬天U区易卡粉，妆前两颊乳液多按几下',
+      skinTypes: ['混合性'],
+      seasons: ['WINTER'],
+      tags: ['补水保湿'],
+    },
+    // ── 敏感性 ──
+    {
+      id: 'skin_tip_sens_spring',
+      content: '敏感肌春天花粉多，出门戴口罩，回家先温水洁面',
+      skinTypes: ['敏感性'],
+      seasons: ['SPRING'],
+      tags: ['舒缓修护'],
+    },
+    {
+      id: 'skin_tip_sens_summer',
+      content: '敏感肌夏天防晒靠硬装备，帽子伞先行，新物先耳后试',
+      skinTypes: ['敏感性'],
+      seasons: ['SUMMER'],
+      tags: ['舒缓修护'],
+    },
+    {
+      id: 'skin_tip_sens_autumn',
+      content: '敏感肌换季做减法，停掉功效单品，只留保湿三件',
+      skinTypes: ['敏感性'],
+      seasons: ['AUTUMN'],
+      tags: ['舒缓修护'],
+    },
+    {
+      id: 'skin_tip_sens_winter',
+      content: '敏感肌进暖气房前给两颊补层霜，减少温差刺激',
+      skinTypes: ['敏感性'],
+      seasons: ['WINTER'],
+      tags: ['舒缓修护'],
+    },
+    // ── 场景（全肤质、全年通用，favorites 命中才加分）──
+    {
+      id: 'skin_tip_scene_change_season',
+      content: '换季别急着全套换新，一次只换一件，皮肤适应更从容',
+      skinTypes: [],
+      seasons: [],
+      tags: ['舒缓修护'],
+    },
+    {
+      id: 'skin_tip_scene_after_sun',
+      content: '晒后先降温再保湿，冷毛巾湿敷十分钟，别急着上功效面膜',
+      skinTypes: [],
+      seasons: [],
+      tags: ['舒缓修护'],
+    },
+    {
+      id: 'skin_tip_scene_late_night',
+      content: '熬夜后气色暗，早起温水洗脸，白天记得多喝水',
+      skinTypes: [],
+      seasons: [],
+      tags: ['抗初老'],
+    },
+    {
+      id: 'skin_tip_scene_redness',
+      content: '泛红刺痛别乱试新品，精简护肤多观察，持续不适找顾问',
+      skinTypes: [],
+      seasons: [],
+      tags: ['舒缓修护'],
+    },
+    {
+      id: 'skin_tip_scene_makeup',
+      content: '妆前五分钟补个水膜，上妆更服帖不浮粉',
+      skinTypes: [],
+      seasons: [],
+      tags: ['补水保湿'],
+    },
+    {
+      id: 'skin_tip_scene_sleep',
+      content: '睡饱觉就是很好的护肤，今晚试试早半小时放下手机',
+      skinTypes: [],
+      seasons: [],
+      tags: ['抗初老'],
+    },
+  ] as const;
+  for (const tip of skinTips) {
+    await prisma.skinTip.upsert({
+      where: { id: tip.id },
+      update: {},
+      create: {
+        id: tip.id,
+        content: tip.content,
+        skinTypes: [...tip.skinTypes],
+        seasons: [...tip.seasons],
+        tags: [...tip.tags],
+        status: 'ACTIVE',
+        sort: skinTips.indexOf(tip),
+      },
+    });
+  }
+  console.log(`✅ Seeded skin tips (${skinTips.length} 条 ACTIVE)`);
 
   // ============================================
   // 1.7 内容风格模板出厂内置（F10 增强：小红书 CAROUSEL 生成前可选图文一体风格）

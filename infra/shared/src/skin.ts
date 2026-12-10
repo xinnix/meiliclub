@@ -293,3 +293,91 @@ export const UpdateSkinServiceItemSchema = z.object({
   sort: z.number().int().optional(),
 });
 export type UpdateSkinServiceItemInput = z.infer<typeof UpdateSkinServiceItemSchema>;
+
+// ============================================
+// 护肤 tips（skin_tips，2026-12-10）：小程序首页「今日一句」兜底位运营库。
+// admin CRUD 供给，GET /home/tips 按肤质/季节/偏好打分发池；出参仅 {id, content}。
+// ============================================
+
+export const SkinTipStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
+export type SkinTipStatus = z.infer<typeof SkinTipStatusSchema>;
+
+/** tips 肤质词表（同 SkinReport.skinType 的 VLM 输出词表，skin-prompts.ts）；空数组=全肤质通用 */
+export const SKIN_TIP_SKIN_TYPE_OPTIONS = ['干性', '油性', '混合性', '敏感性'] as const;
+export type SkinTipSkinTypeOption = (typeof SKIN_TIP_SKIN_TYPE_OPTIONS)[number];
+
+export const SkinTipSeasonSchema = z.enum(['SPRING', 'SUMMER', 'AUTUMN', 'WINTER']);
+export type SkinTipSeason = z.infer<typeof SkinTipSeasonSchema>;
+export const SKIN_TIP_SEASON_OPTIONS: ReadonlyArray<SkinTipSeason> = [
+  'SPRING',
+  'SUMMER',
+  'AUTUMN',
+  'WINTER',
+];
+
+/** tips 标签（自由词）；favorites/taboo 命中按标签词匹配，词表开放 */
+export const SkinTipTagListSchema = z.array(z.string().trim().min(1).max(12)).max(10).default([]);
+
+/**
+ * 「医疗功效宣称」词表（worker 起草，2026-12-10；常量而非平台参数——
+ * 护肤 tips 是品牌自营文案，风险面固定，配置化收益低。位置：shared skin.ts，
+ * API admin 保存校验与运营自检同源）。与 KF 违禁词（KfComplianceService，可配置）
+ * 及测肤报告词表（SKIN_REPORT_FORBIDDEN_WORDS）互不替代、叠加生效。
+ */
+export const SKIN_TIP_MEDICAL_CLAIM_WORDS = [
+  '治疗',
+  '治愈',
+  '根治',
+  '消炎',
+  '抗炎',
+  '抗菌',
+  '杀菌',
+  '祛斑',
+  '祛痘',
+  '祛疤',
+  '医学',
+  '医疗',
+  '处方',
+  '药用',
+  '疗效',
+  '特效',
+  '诊断',
+  '抗敏',
+] as const;
+
+/** tips 内容医疗词自检（子串匹配，同 findSkinReportViolations 口径） */
+export function findSkinTipMedicalViolations(content: string): string[] {
+  return SKIN_TIP_MEDICAL_CLAIM_WORDS.filter((w) => content.includes(w));
+}
+
+export const CreateSkinTipSchema = z.object({
+  content: z.string().trim().min(1, '内容不能为空').max(36, '今日一句最长 36 字'),
+  skinTypes: z.array(z.enum(SKIN_TIP_SKIN_TYPE_OPTIONS)).max(4).default([]),
+  seasons: z.array(SkinTipSeasonSchema).max(4).default([]),
+  tags: SkinTipTagListSchema.optional(),
+  status: SkinTipStatusSchema.optional().default('ACTIVE'),
+  sort: z.number().int().optional().default(0),
+});
+export type CreateSkinTipInput = z.infer<typeof CreateSkinTipSchema>;
+
+export const UpdateSkinTipSchema = z.object({
+  content: z.string().trim().min(1).max(36).optional(),
+  skinTypes: z.array(z.enum(SKIN_TIP_SKIN_TYPE_OPTIONS)).max(4).optional(),
+  seasons: z.array(SkinTipSeasonSchema).max(4).optional(),
+  tags: SkinTipTagListSchema.optional(),
+  status: SkinTipStatusSchema.optional(),
+  sort: z.number().int().optional(),
+});
+export type UpdateSkinTipInput = z.infer<typeof UpdateSkinTipSchema>;
+
+/** C 端池条目：只透出 id + content（打分/标签明细不出顾客端） */
+export const HomeTipsItemSchema = z.object({
+  id: z.string().min(1),
+  content: z.string().min(1),
+});
+export type HomeTipsItem = z.infer<typeof HomeTipsItemSchema>;
+
+export const HomeTipsResponseSchema = z.object({
+  items: z.array(HomeTipsItemSchema).max(8),
+});
+export type HomeTipsResponse = z.infer<typeof HomeTipsResponseSchema>;
