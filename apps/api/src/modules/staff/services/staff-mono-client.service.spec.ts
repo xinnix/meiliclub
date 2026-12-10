@@ -195,3 +195,91 @@ describe('StaffMonoClientService.queryOverview（P1 今天页速览）', () => {
     expect(authErr.name).toBe('ItemcodeAuthError');
   });
 });
+
+describe('StaffMonoClientService.queryStoreMetrics（H1+H2 门店健康度，失败不 block）', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  /** mono 真实形状载荷（数值 id 序列化字符串 + 业务键名，M3-P0 教训） */
+  const MONO_PAYLOAD = {
+    items: [
+      {
+        dealerExternalId: '88',
+        metrics: {
+          performanceAmountFen: null, // mono 无金额数据源恒 null（mono worker 实况 2026-12-10）
+          stockCouponRedeemedCount: 3,
+          soldCount: 12,
+          soldAmountFen: null,
+          pointsBalanceTotal: 4000,
+          scanCount: null,
+        },
+      },
+      { dealerExternalId: '89', metrics: {} },
+    ],
+    meta: { missingMetrics: ['performanceAmountFen', 'soldAmountFen'] },
+  };
+
+  it('未启用/缺配置 → null（不 throw 不出网），快照照常出分', async () => {
+    const s1 = makeService({ ...FULL_ENV, ITEMCODE_ENABLED: undefined });
+    await expect(
+      s1.queryStoreMetrics({ dateStart: '2026-12-09', dateEnd: '2026-12-09' }),
+    ).resolves.toBeNull();
+    const s2 = makeService({ ...FULL_ENV, ITEMCODE_APP_SECRET: undefined });
+    await expect(
+      s2.queryStoreMetrics({ dateStart: '2026-12-09', dateEnd: '2026-12-09' }),
+    ).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('200 + 真实载荷 → 逐指标 nullish 保留；dealerExternalIds 逗号连接单键传输', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse(MONO_PAYLOAD));
+    const s = makeService(FULL_ENV);
+    const r = await s.queryStoreMetrics({
+      dateStart: '2026-12-09',
+      dateEnd: '2026-12-09',
+      dealerExternalIds: ['88', '89'],
+    });
+    expect(r?.items).toHaveLength(2);
+    expect(r?.items[0]?.metrics?.scanCount).toBeNull();
+    expect(r?.items[1]?.metrics).toEqual({});
+    expect(r?.meta?.missingMetrics).toEqual(['performanceAmountFen', 'soldAmountFen']);
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain('/open/mall/query/store_metrics');
+    expect(url).toContain('dateStart=2026-12-09');
+    expect(url).toContain('dealerExternalIds=88%2C89');
+    // 签名协议照六类先例
+    expect(fetchMock.mock.calls[0][1].method).toBe('GET');
+  });
+
+  it('非 200 → null（log warn 不 throw）', async () => {
+    fetchMock.mockResolvedValueOnce(errResponse(500, { error: { code: 'X', message: 'boom' } }));
+    const s = makeService(FULL_ENV);
+    await expect(
+      s.queryStoreMetrics({ dateStart: '2026-12-09', dateEnd: '2026-12-09' }),
+    ).resolves.toBeNull();
+  });
+
+  it('传输层失败（含重试）→ null', async () => {
+    fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
+    const s = makeService(FULL_ENV);
+    await expect(
+      s.queryStoreMetrics({ dateStart: '2026-12-09', dateEnd: '2026-12-09' }),
+    ).resolves.toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2); // RETRY_LIMIT=1
+  });
+
+  it('响应整体非对象契约 → null（顶层无 catch，异常兜回 null）', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse('not-an-object'));
+    const s = makeService(FULL_ENV);
+    await expect(
+      s.queryStoreMetrics({ dateStart: '2026-12-09', dateEnd: '2026-12-09' }),
+    ).resolves.toBeNull();
+  });
+});

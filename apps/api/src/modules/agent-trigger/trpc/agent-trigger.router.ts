@@ -5,6 +5,7 @@ import {
   GenerateTaskParamsSchema,
   ProfileRefreshParamsSchema,
   StaffDailyReportParamsSchema,
+  StoreHealthSnapshotParamsSchema,
   SummaryReportParamsSchema,
   UpdateAgentTriggerSchema,
   validateTriggerScheduleEventType,
@@ -32,6 +33,7 @@ const PARAMS_SCHEMAS: Record<AgentTriggerAction, z.ZodTypeAny> = {
   PROFILE_REFRESH: ProfileRefreshParamsSchema,
   SUMMARY_REPORT: SummaryReportParamsSchema,
   STAFF_DAILY_REPORT: StaffDailyReportParamsSchema,
+  STORE_HEALTH_SNAPSHOT: StoreHealthSnapshotParamsSchema,
 };
 
 /**

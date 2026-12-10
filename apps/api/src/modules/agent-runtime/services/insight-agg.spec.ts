@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeRevenueTrend, computeProductSalesRank, computeInsightBoard } from './insight-agg';
+import {
+  computeRevenueTrend,
+  computeProductSalesRank,
+  computeInsightBoard,
+  computeAttributedStoreRevenue,
+} from './insight-agg';
 
 // 固定 now = 2026-10-24T06:00:00Z（UTC+8 10-24 14:00）
 const NOW = new Date('2026-10-24T06:00:00Z');
@@ -142,5 +147,87 @@ describe('computeInsightBoard', () => {
     // 7 天排他窗口（10-18 ~ 10-24 含今天）= 7 个自然日桶
     expect(r.revenueTrend.series).toHaveLength(7);
     expect(r.customerGrowth.series).toHaveLength(7);
+  });
+});
+
+describe('computeAttributedStoreRevenue（门店健康度归因口径，拍板 3）', () => {
+  // 与既有 makePrisma 不同：归因还要 channelBinding.findMany
+  function makeAggPrisma() {
+    const prisma: any = makePrisma();
+    prisma.channelBinding = { findMany: vi.fn().mockResolvedValue([]) };
+    return prisma;
+  }
+  const SINCE = new Date('2026-12-08T16:00:00Z'); // UTC+8 12-09 00:00
+  const UNTIL = new Date('2026-12-09T16:00:00Z'); // UTC+8 12-10 00:00（排他）
+
+  it('直归店单归店；兑换源（0 元单）不进归因口径', async () => {
+    const prisma = makeAggPrisma();
+    prisma.order.findMany.mockResolvedValue([
+      { storeId: 's1', userId: null, totalAmountFen: 10000 },
+      { storeId: 's1', userId: 'u1', totalAmountFen: 5000 },
+      { storeId: 's2', userId: null, totalAmountFen: 3000 },
+      // 兑换单在 REVENUE_ORDER_SOURCES 之外，函数 where 已过滤——此处造脏数据验证其不被消费不可行，
+      // 只验 where 收口：
+    ]);
+    const r = await computeAttributedStoreRevenue(prisma as any, SINCE, UNTIL);
+    expect(r.byStore.get('s1')).toEqual({ revenueFen: 15000, orders: 2 });
+    expect(r.byStore.get('s2')).toEqual({ revenueFen: 3000, orders: 1 });
+    expect(r.unattributed).toEqual({ revenueFen: 0, orders: 0 });
+    expect(r.total).toEqual({ revenueFen: 18000, orders: 3 });
+    // 营收口径白名单收在 where（PAID_LIKE × REVENUE_ORDER_SOURCES）
+    expect(prisma.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: { in: ['PAID', 'SHIPPED', 'COMPLETED'] },
+          source: { in: ['KF_SESSION', 'MINIAPP', 'ADMIN_MANUAL', 'STORE'] },
+          createdAt: { gte: SINCE, lt: UNTIL },
+        }),
+      }),
+    );
+  });
+
+  it('无 storeId 的线上单按下单人当前 ACTIVE ChannelBinding.storeId 归因', async () => {
+    const prisma = makeAggPrisma();
+    prisma.order.findMany.mockResolvedValue([
+      { storeId: null, userId: 'u1', totalAmountFen: 7000 },
+      { storeId: null, userId: 'u2', totalAmountFen: 2000 },
+    ]);
+    prisma.channelBinding.findMany.mockResolvedValue([
+      { userId: 'u1', storeId: 's1' }, // u1 有 ACTIVE 绑定
+      // u2 无绑定 → unattributed
+    ]);
+    const r = await computeAttributedStoreRevenue(prisma as any, SINCE, UNTIL);
+    expect(r.byStore.get('s1')).toEqual({ revenueFen: 7000, orders: 1 });
+    expect(r.unattributed).toEqual({ revenueFen: 2000, orders: 1 });
+    expect(prisma.channelBinding.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: 'ACTIVE', storeId: { not: null } }),
+      }),
+    );
+  });
+
+  it('无双计：即便脏数据出现同人两条 ACTIVE 绑定也只归一店；userId 缺失的单不归店', async () => {
+    const prisma = makeAggPrisma();
+    prisma.order.findMany.mockResolvedValue([
+      { storeId: null, userId: 'u1', totalAmountFen: 1000 },
+      { storeId: null, userId: null, totalAmountFen: 1000 }, // 兑换/客服代下无 userId
+    ]);
+    prisma.channelBinding.findMany.mockResolvedValue([
+      { userId: 'u1', storeId: 's1' },
+      { userId: 'u1', storeId: 's2' }, // partial unique 不允许；脏数据下 Map 语义取末条，仍只归一店
+    ]);
+    const r = await computeAttributedStoreRevenue(prisma as any, SINCE, UNTIL);
+    expect(r.total.orders).toBe(2);
+    expect(r.byStore.get('s2')?.orders).toBe(1);
+    expect(r.byStore.get('s1')).toBeUndefined();
+    expect(r.unattributed).toEqual({ revenueFen: 1000, orders: 1 });
+  });
+
+  it('绑定查询只对需要归因的下单人批量发起（无直归待归因用户时不查询）', async () => {
+    const prisma = makeAggPrisma();
+    prisma.order.findMany.mockResolvedValue([{ storeId: 's1', userId: 'u1', totalAmountFen: 100 }]);
+    const r = await computeAttributedStoreRevenue(prisma as any, SINCE, UNTIL);
+    expect(r.byStore.get('s1')).toEqual({ revenueFen: 100, orders: 1 });
+    expect(prisma.channelBinding.findMany).not.toHaveBeenCalled();
   });
 });
