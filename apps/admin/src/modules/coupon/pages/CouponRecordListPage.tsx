@@ -2,7 +2,11 @@ import { Tooltip } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { Link } from 'react-router-dom';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
-import { CouponStatusTag } from '../components/CouponStatusTag';
+import {
+  CouponClaimStatusTag,
+  CouponStatusTag,
+  CouponTouchStatusTag,
+} from '../components/CouponStatusTag';
 
 interface CouponRecord {
   id: string;
@@ -10,6 +14,12 @@ interface CouponRecord {
   status: string;
   expireAt: string;
   redeemedAt?: string | null;
+  /** C1 契约：领取状态（存量无 grant 的旧券可能为 null，显示 -） */
+  claimStatus?: 'PENDING' | 'CLAIMED' | 'EXPIRED' | null;
+  /** C1 契约：领取人用户名 */
+  claimedUserName?: string | null;
+  /** C1 契约：触达状态（存量旧券 null，显示 -） */
+  touchStatus?: 'PENDING' | 'POPPED' | 'NOTIFIED' | 'SKIPPED' | 'CLAIMED' | null;
   issuedByMemberUserid: string;
   template: { id: string; name: string } | null;
   contact: { id: string; nickname?: string | null; externalUserId?: string | null } | null;
@@ -46,6 +56,27 @@ const columns: ColumnType<CouponRecord>[] = [
     key: 'status',
     width: 90,
     render: (val: string) => <CouponStatusTag status={val} />,
+  },
+  {
+    title: '领取状态',
+    dataIndex: 'claimStatus',
+    key: 'claimStatus',
+    width: 90,
+    render: (val?: string | null) => (val ? <CouponClaimStatusTag status={val} /> : '-'),
+  },
+  {
+    title: '领取人',
+    dataIndex: 'claimedUserName',
+    key: 'claimedUserName',
+    width: 100,
+    render: (val?: string | null) => val || '-',
+  },
+  {
+    title: '触达状态',
+    dataIndex: 'touchStatus',
+    key: 'touchStatus',
+    width: 90,
+    render: (val?: string | null) => (val ? <CouponTouchStatusTag status={val} /> : '-'),
   },
   {
     title: '订单',
