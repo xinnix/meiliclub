@@ -26,6 +26,7 @@ const {
   scrollInto,
   input,
   quickQuestions,
+  asrAvailable,
   init,
   send,
   refTitle,
@@ -182,7 +183,7 @@ function runAction(action: AssistantSuggestedAction) {
         </scroll-view>
         <view class="input-row">
           <!-- #ifdef MP-WEIXIN -->
-          <view class="mic-btn" @tap="onMicHintTap">
+          <view v-if="asrAvailable" class="mic-btn" @tap="onMicHintTap">
             <UiIcon name="mic" :size="36" color="#8A8A92" />
           </view>
           <view
@@ -196,7 +197,7 @@ function runAction(action: AssistantSuggestedAction) {
               v-model="input"
               class="input"
               type="text"
-              placeholder="问问商品、订单、积分…"
+              :placeholder="asrAvailable ? '可按住转文字' : '问问商品、订单、积分…'"
               confirm-type="send"
               :disabled="typing || transcribing"
               :focus="inputFocus"

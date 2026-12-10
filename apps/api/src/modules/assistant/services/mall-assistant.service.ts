@@ -263,6 +263,8 @@ export class MallAssistantService {
     }
 
     const history = await this.loadHistory(session.id);
+    // 语音入口可用性：前端据此切换 placeholder/提示图标（未配置时文案不误导）
+    const asrAvailable = (await this.resolveAsrConfig()) !== null;
     return {
       sessionId: session.id,
       context: contextRef ? this.contextProvider.display(contextRef) : null,
@@ -271,6 +273,7 @@ export class MallAssistantService {
           ? this.contextProvider.quickQuestions(contextRef)
           : DEFAULT_QUICK_QUESTIONS,
       history,
+      asrAvailable,
     };
   }
 
