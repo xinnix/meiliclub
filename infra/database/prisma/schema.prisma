@@ -137,6 +137,7 @@ model User {
   cartItems              CartItem[]
   claimedCoupons         Coupon[]              @relation("CouponClaimedUser")
   issuedCoupons          Coupon[]              @relation("CouponIssuedUser")
+  ownedCouponGrants      CouponGrant[]         @relation("CouponGrantOwner")
   conversationSessions   ConversationSession[]
   redeemedExternalOrders ExternalOrder[]       @relation("ExternalOrderRedeemedBy")
   serviceProfile         UserServiceProfile?
@@ -1862,6 +1863,7 @@ model Coupon {
   order             Order?
   discountOrders    Order[]                 @relation("OrderDiscountCoupon")
   settlementRecords StoreSettlementRecord[]
+  grant             CouponGrant?
 
   @@index([templateId])
   @@index([contactId])
@@ -1871,6 +1873,34 @@ model Coupon {
   @@index([fulfillOrderId])
   @@index([status])
   @@map("coupons")
+}
+
+// ============================================
+// 券发放触达单 (CouponGrant) —— 发放四段式模板（方案 2026-12-10 item 35）：
+// 发放 Issue → 触达 Touch → 领取 Claim → 到账/使用。
+// 营销策略 GRANT_COUPON 改「不领不入账」：券实例 userId=null，归属意图记在本单
+// （ownerUserId），用户 claim 时才绑 Coupon.claimedUserId。
+// SIDEBAR / WELCOME / STORE_CLAIM 三通道零改动，不产 Grant 单（v1 保持最小面）。
+// ============================================
+model CouponGrant {
+  id            String    @id @default(cuid())
+  couponId      String    @unique @map("coupon_id") // 一券一发放单
+  ownerUserId   String?   @map("owner_user_id") // 定向归属意图；null=公开券（凭 token 谁点谁领）
+  sourceChannel String    @map("source_channel") // MARKETING | ADMIN_BATCH（v1 收这两个）
+  touchStatus   String    @default("PENDING") @map("touch_status")
+  // PENDING 待触达 → POPPED 已弹窗 / NOTIFIED 已站外通知 → SKIPPED 用户关闭过 / CLAIMED / EXPIRED
+  displayedAt   DateTime? @map("displayed_at") // 首次弹窗回执
+  displayCount  Int       @default(0) @map("display_count")
+  notifiedAt    DateTime? @map("notified_at")
+  claimedAt     DateTime? @map("claimed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  coupon Coupon @relation(fields: [couponId], references: [id])
+  owner  User?  @relation("CouponGrantOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+
+  @@index([ownerUserId, touchStatus])
+  @@map("coupon_grants")
 }
 
 // ============================================
