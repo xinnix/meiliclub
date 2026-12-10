@@ -19,8 +19,9 @@ definePage({
 
 /**
  * 我的门店（演示 s-bound / 方案 §四、§六）。
- * 门店卡（导航/电话）→ 美容师卡（已绑：姓名 + 「已同步报告」pill；未绑：门店活码引导态）
- * → 换一家门店（12 个月 2 次）→ 我的到店券（票样式，点开出示券码 QR）。
+ * 门店卡（导航/电话）→ 美容师卡三态（触点归一 B4）：有美容师显卡（avatar/职务 + 企微保持联系，
+ * 加好友关系已由活码线建立，不再引导）/ 无美容师有启用中活码显「加门店美容师」按钮（长按识别）/
+ * 都无不渲染 → 换一家门店（12 个月 2 次）→ 我的到店券（票样式，点开出示券码 QR）。
  */
 const bindingView = ref<ChannelBindingResult | null>(null)
 const coupons = ref<MyCoupon[]>([])
@@ -33,6 +34,9 @@ const binding = computed(() => bindingView.value?.binding ?? null)
 const store = computed(() => binding.value?.store ?? null)
 const staff = computed(() => binding.value?.storeStaff ?? null)
 const remainingRebinds = computed(() => bindingView.value?.remainingRebinds ?? 0)
+
+/** 门店活码启用态（后端 getMine 不过滤活码状态；对齐区域码匹配口径：仅 ACTIVE 可引导加好友） */
+const liveCodeActive = computed(() => store.value?.liveCode?.status === 'ACTIVE')
 
 /** 换绑选店（复用选店列表） */
 const mode = ref<'view' | 'rebind'>('view')
@@ -195,6 +199,17 @@ function callStore() {
   uni.makePhoneCall({ phoneNumber: phone })
 }
 
+// ─── 美容师引导：活码长按识别（AdvisorCell QR 兜底同款交互）──────
+
+function previewLiveQr() {
+  const url = store.value?.liveCode?.qrUrl
+  if (!url) {
+    toast('二维码生成中')
+    return
+  }
+  uni.previewImage({ urls: [url] })
+}
+
 // ─── 换绑 ────────────────────────────────────────────────────
 
 function startRebind() {
@@ -355,29 +370,32 @@ function closePresent() {
             </view>
           </view>
 
-          <!-- 美容师卡：已绑 / 活码引导态 -->
+          <!-- 美容师卡三态：有美容师显卡（avatar/职务，企微好友关系已由活码线建立，不再引导加好友）
+               / 无美容师有启用中活码显「加门店美容师」按钮（previewImage 长按识别）/ 都无不渲染 -->
           <view v-if="staff" class="advisor glass-card">
-            <view class="avatar">{{ avatarLetter(staff.name) }}</view>
+            <image v-if="staff.avatar" class="avatar" :src="staff.avatar" mode="aspectFill" />
+            <view v-else class="avatar">{{ avatarLetter(staff.name) }}</view>
             <view class="advisor-meta">
-              <text class="advisor-name">专属美容师 {{ staff.name }}</text>
-              <text class="advisor-sub">{{ store.name }}</text>
+              <view class="advisor-name-row">
+                <text class="advisor-name">{{ staff.name }}</text>
+                <text v-if="staff.title" class="advisor-title">{{ staff.title }}</text>
+              </view>
+              <text class="advisor-sub">你的专属美容师，企微保持联系</text>
             </view>
             <text v-if="hasReport" class="sync-pill">已同步报告</text>
           </view>
 
-          <view v-else class="advisor guide glass-card">
+          <view v-else-if="liveCodeActive" class="advisor guide glass-card">
             <view class="guide-head">
               <view class="avatar add"><text class="avatar-plus">+</text></view>
               <view class="advisor-meta">
                 <text class="advisor-name">添加门店美容师</text>
-                <text class="advisor-sub">扫码加上谁，谁就是你的专属美容师</text>
+                <text class="advisor-sub">长按识别加上谁，谁就是你的专属美容师</text>
               </view>
             </view>
-            <block v-if="store.liveCode?.qrUrl">
-              <image class="live-qr" :src="store.liveCode.qrUrl" mode="aspectFit" />
-              <text class="guide-caption">扫码添加门店美容师</text>
-            </block>
-            <text v-else class="guide-caption">门店活码暂未配置，请到店联系美容师</text>
+            <view class="qr-btn" @tap="previewLiveQr">
+              <text class="qr-btn-text">加门店美容师</text>
+            </view>
           </view>
 
           <!-- 换绑入口 -->
@@ -592,10 +610,32 @@ function closePresent() {
   gap: 6rpx;
 }
 
+.advisor-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
 .advisor-name {
   font-size: 30rpx;
   font-weight: 600;
   color: #2a2a2e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 职务 pill：lilac 底紫字（同首页 staff-title 材质） */
+.advisor-title {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #6e47b0;
+  background: #efe8f7;
+  border-radius: 999rpx;
+  padding: 2rpx 12rpx;
+  white-space: nowrap;
 }
 
 .advisor-sub {
@@ -615,19 +655,25 @@ function closePresent() {
   white-space: nowrap;
 }
 
-.live-qr {
-  width: 360rpx;
-  height: 360rpx;
-  margin: 8rpx auto 0;
-  background: #ffffff;
-  border-radius: 24rpx;
+/* 加门店美容师按钮：黑 pill（形态对齐 AdvisorCell QR 兜底），点击 previewImage 长按识别 */
+.qr-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 88rpx;
+  border-radius: 999rpx;
+  background: #1c1c22;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.8;
+  }
 }
 
-.guide-caption {
-  text-align: center;
-  font-size: 24rpx;
-  color: #5c5c64;
-  padding-bottom: 4rpx;
+.qr-btn-text {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 /* 换绑入口 */
