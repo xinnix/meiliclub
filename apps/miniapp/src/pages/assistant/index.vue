@@ -65,17 +65,38 @@ function onMicHintTap() {
 
 // 语音可用态输入框被透明拦截层覆盖（input 不直接接收触摸，根治长按触发原生 focus 弹键盘）：
 // 快速抬起（<300ms）视为点按 → 编程式聚焦真 input（键盘弹出，光标落尾部可接受）；
-// 按住不松走 longpress 起录复用既有录音流；语音不可用态不渲染拦截层，input 行为完全原生。
+// 按住 ≥350ms → 自控计时起录（替代 longpress 事件：catch 形态在部分环境吞 longpress，
+// 自控计时跨模拟器/真机行为一致）；语音不可用态不渲染拦截层，input 行为完全原生。
 const INTERCEPT_TAP_MS = 300
+const INTERCEPT_HOLD_MS = 350
 let interceptTouchStartAt = 0
-function onInterceptTouchStart() {
+let interceptHoldY = 0
+let interceptHoldTimer: ReturnType<typeof setTimeout> | null = null
+function clearInterceptTimer() {
+  if (interceptHoldTimer) {
+    clearTimeout(interceptHoldTimer)
+    interceptHoldTimer = null
+  }
+}
+function onInterceptTouchStart(e: { touches: { clientY: number }[] }) {
   interceptTouchStartAt = Date.now()
+  interceptHoldY = e.touches[0]?.clientY ?? 0
+  clearInterceptTimer()
+  interceptHoldTimer = setTimeout(() => {
+    interceptHoldTimer = null
+    beginVoice({ touches: [{ clientY: interceptHoldY }] })
+  }, INTERCEPT_HOLD_MS)
 }
 function onInterceptTouchEnd() {
+  clearInterceptTimer()
   endHold() // 未起录时幂等 no-op；按住起录过则走既有收尾
   if (!recording.value && Date.now() - interceptTouchStartAt < INTERCEPT_TAP_MS) {
     inputFocus.value = true
   }
+}
+function onInterceptTouchCancel() {
+  clearInterceptTimer()
+  endHold()
 }
 
 onLoad(async (options: any) => {
@@ -213,15 +234,14 @@ onLoad(async (options: any) => {
             @touchend="endHold"
             @touchcancel="endHold"
           />
-          <!-- 语音可用态：透明拦截层盖住 input 承接手势（长按起录/快速抬起点按聚焦），input 不再是触摸目标 -->
+          <!-- 语音可用态：透明拦截层盖住 input 承接手势（按住计时起录/快速抬起点按聚焦），input 不再是触摸目标 -->
           <view
             v-if="asrAvailable"
             class="input-intercept"
-            @touchstart.stop="onInterceptTouchStart"
-            @longpress.stop="beginVoice"
-            @touchmove.stop="moveHold"
-            @touchend.stop="onInterceptTouchEnd"
-            @touchcancel.stop="endHold"
+            @touchstart="onInterceptTouchStart"
+            @touchmove="moveHold"
+            @touchend="onInterceptTouchEnd"
+            @touchcancel="onInterceptTouchCancel"
           />
         </view>
         <!-- #endif -->
