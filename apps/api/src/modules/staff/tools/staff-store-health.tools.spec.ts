@@ -157,6 +157,78 @@ describe('staff-store-health.tools', () => {
     });
   });
 
+  it('店名问法：唯一匹配 → 单店明细；多家匹配 → 候选澄清列表；查无 → 拒答说明可问范围', async () => {
+    const { tool, listForStaff } = buildTools([
+      snap('88', '罗丽芬银泰店', { totalScore: 82, grade: 'GREEN' }),
+      snap('89', '罗丽芬滨江店'),
+    ]);
+    const one = (await tool.execute({ storeName: '银泰' }, HQ_CTX)) as Record<string, unknown>;
+    const oneStores = one.stores as Array<{ storeName: string; metrics: unknown }>;
+    expect(oneStores).toHaveLength(1);
+    expect(oneStores[0].storeName).toBe('罗丽芬银泰店');
+    expect(oneStores[0].metrics).toBeDefined(); // 唯一匹配给全量明细
+    expect(String(one.summary)).toContain('「罗丽芬银泰店」');
+    expect(listForStaff).toHaveBeenCalledTimes(1);
+
+    const multi = buildTools([
+      snap('88', '罗丽芬银泰店'),
+      snap('89', '罗丽芬银泰二店'),
+      snap('90', '滨江店'),
+    ]);
+    const many = (await multi.tool.execute({ storeName: '银泰' }, HQ_CTX)) as Record<
+      string,
+      unknown
+    >;
+    expect(String(many.summary)).toContain('2 家门店名称含「银泰」');
+    expect(many.hint).toContain('澄清');
+    expect((many.stores as Array<Record<string, unknown>>)[0].metrics).toBeUndefined();
+
+    const none = buildTools([snap('88', '银泰店')]);
+    const miss = (await none.tool.execute({ storeName: '不存在店' }, HQ_CTX)) as Record<
+      string,
+      unknown
+    >;
+    expect(miss.refused).toBe(true);
+    expect(String(miss.summary)).toContain('没有找到名称含「不存在店」');
+    expect(String(miss.summary)).toContain('可查范围');
+  });
+
+  it('店名问法 days>1：同名店多日行先按数据日去重到店，唯一匹配直接出单店趋势（不误判多家）', async () => {
+    const { tool } = buildTools(
+      [
+        snap('55', '百合春天', { date: '2026-12-07', totalScore: 10, grade: 'RED' }),
+        snap('55', '百合春天', { date: '2026-12-08', totalScore: 20, grade: 'RED' }),
+        snap('55', '百合春天', { date: '2026-12-09', totalScore: 30, grade: 'RED' }),
+        snap('56', '还童岛', { date: '2026-12-09' }),
+      ],
+      '2026-12-09',
+    );
+    const result = (await tool.execute({ storeName: '百合春天', days: 7 }, HQ_CTX)) as Record<
+      string,
+      unknown
+    >;
+    expect(result.refused).toBe(false);
+    const stores = result.stores as Array<{ storeName: string }>;
+    expect(stores).toHaveLength(1); // 单店明细，不是候选澄清列表
+    const window = result.window as Array<{ date: string; totalScore: number; grade: string }>;
+    expect(window).toEqual([
+      { date: '2026-12-07', totalScore: 10, grade: 'RED' },
+      { date: '2026-12-08', totalScore: 20, grade: 'RED' },
+      { date: '2026-12-09', totalScore: 30, grade: 'RED' },
+    ]);
+    expect(String(result.summary)).toContain('近 7 天');
+  });
+
+  it('STORE/SELF 店名问法查他店名 → 拒答（只能看本店）', async () => {
+    const { tool } = buildTools([snap('88', '银泰店')]);
+    const result = (await tool.execute({ storeName: '别家店' }, SELF_CTX)) as Record<
+      string,
+      unknown
+    >;
+    expect(result.refused).toBe(true);
+    expect(String(result.summary)).toContain('只能查看本店');
+  });
+
   it('STORE/SELF 未关联门店档案（service 403）→ 可读文案拒答，不断流', async () => {
     const { tool } = buildTools(
       new ForbiddenBusinessException('当前账号未关联门店档案，无法查看门店健康度', 'NO_BINDING'),

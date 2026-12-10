@@ -45,8 +45,8 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
       '查询门店健康度问数（只读）：五维色标（引流/到店/业绩/团队/顾客）+ 综合健康分 + 分档' +
       '（绿/黄/红）+ 指标环比。数据来自每日快照，T+1 口径——当日数据次日凌晨 4 点生成，' +
       '问「昨天」才有数。适用：员工问「昨天门店健康度怎么样」「XX 店健康分多少」「最近 7 天趋势」' +
-      '这类经营问数。门店/个人身份只能看本店；总部/经销商可看全部/辖区，指定门店需门店外部 id ' +
-      'storeExternalId。不要调用本工具回答实时订单、库存或当天数据。',
+      '这类经营问数。查某家店优先传 storeName（店名关键词，在可查范围内匹配）；门店/个人身份' +
+      '只能看本店；总部/经销商可看全部/辖区。不要调用本工具回答实时订单、库存或当天数据。',
     inputSchema: z.object({
       date: z
         .string()
@@ -66,12 +66,19 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
         .positive()
         .optional()
         .describe('门店外部 id（仅总部/经销商身份可指定；门店/个人身份传了会被拒答，只能看本店）'),
+      storeName: z
+        .string()
+        .min(1)
+        .max(64)
+        .optional()
+        .describe('门店名称关键词（按店名问某家店时传，在可查范围内做包含匹配）'),
     }),
     execute: async (args, ctx) => {
-      const { date, days, storeExternalId } = (args ?? {}) as {
+      const { date, days, storeExternalId, storeName } = (args ?? {}) as {
         date?: string;
         days?: number;
         storeExternalId?: number;
+        storeName?: string;
       };
       const staff = staffIdentityFromCtx(ctx);
 
@@ -117,13 +124,62 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
         };
       }
 
-      const singleStore =
-        storeExternalId != null || staff.scope === 'STORE' || staff.scope === 'SELF';
-
-      // 指定门店（HQ/DEALER）：先在范围内找；找不到 = 越权或快照缺 → 拒答说明能问什么
+      // 店名线索：在服务端已收窄的范围内、按数据日行做包含匹配（范围判定仍全在 service；
+      // days>1 时同店有多日行，匹配必须先按 dataDate 去重到店，防同名误判多家）
+      const nameKeyword = typeof storeName === 'string' ? storeName.trim() : '';
       let scoped = items;
+      if (nameKeyword.length > 0) {
+        const kw = nameKeyword.toLowerCase();
+        const matchedToday = items
+          .filter((i) => i.date === resolvedDate && i.storeName.toLowerCase().includes(kw))
+          .sort(byScoreAsc);
+        if (matchedToday.length === 0) {
+          const scopeNote =
+            staff.scope === 'STORE' || staff.scope === 'SELF'
+              ? '门店/个人身份只能查看本店的健康度；'
+              : staff.scope === 'DEALER'
+                ? '可查范围为辖区内门店；'
+                : '可查范围为全部门店；';
+          return {
+            refused: true,
+            scope: staff.scope,
+            dataDate: resolvedDate,
+            summary:
+              `在可查范围内没有找到名称含「${nameKeyword}」的门店（${scopeNote}数据日 ` +
+              `${resolvedDate}，快照每日 04:00 出昨日数据）。请确认店名后再问。`,
+          };
+        }
+        if (matchedToday.length > 1) {
+          // 匹配多家：给紧凑候选列表（健康分低→高）让模型反问澄清，不附明细
+          const matches = matchedToday.slice(0, MAX_STORE_ROWS).map((i) => ({
+            storeExternalId: i.storeExternalId,
+            storeName: i.storeName,
+            totalScore: i.totalScore,
+            grade: i.grade,
+          }));
+          return {
+            refused: false,
+            scope: staff.scope,
+            dataDate: resolvedDate,
+            stores: matches,
+            summary:
+              `范围内有 ${matchedToday.length} 家门店名称含「${nameKeyword}」，已附前 ${matches.length} 家` +
+              `（健康分从低到高）；请先确认是哪一家（报 storeExternalId 或完整店名）再问详情。`,
+            hint: '店名匹配到多家门店，需澄清',
+          };
+        }
+        scoped = items.filter((i) => i.storeExternalId === matchedToday[0].storeExternalId);
+      }
+
+      const singleStore =
+        storeExternalId != null ||
+        nameKeyword.length > 0 ||
+        staff.scope === 'STORE' ||
+        staff.scope === 'SELF';
+
+      // 指定门店 id（HQ/DEALER）：在范围内找；找不到 = 越权或快照缺 → 拒答说明能问什么
       if (storeExternalId != null) {
-        scoped = items.filter((i) => i.storeExternalId === String(storeExternalId));
+        scoped = scoped.filter((i) => i.storeExternalId === String(storeExternalId));
         if (scoped.length === 0) {
           return {
             refused: true,
