@@ -86,3 +86,6 @@ screenshots/
 # 本地大素材 skill（41M assets/demos，不入库；.agents 侧为指向它的 symlink 一并出库）
 .claude/skills/huashu-design/
 .agents/skills/huashu-design
+
+# 演示造数运行态（manifest 行 id 清单与运行记录，本地产物不入库；复位依据已复制进 DRILL-LOG.md）
+scripts/demo-seed/.state/
