@@ -1119,8 +1119,27 @@ async function main() {
         nextRunAt,
       },
     });
+
+    // H1+H2 门店健康度：每日 04:00 算昨日快照（幂等落 store_health_snapshots；mono 域缺数不 block）
+    const next04 = new Date();
+    next04.setMinutes(0, 0, 0);
+    next04.setHours(4);
+    if (next04.getTime() <= Date.now()) next04.setDate(next04.getDate() + 1);
+    await prisma.agentTrigger.upsert({
+      where: { id: 'store-health-snapshot' },
+      update: {},
+      create: {
+        id: 'store-health-snapshot',
+        name: '门店健康快照',
+        action: 'STORE_HEALTH_SNAPSHOT',
+        schedule: 'DAILY_04' as Prisma.AgentTriggerSchedule,
+        params: {},
+        enabled: true,
+        nextRunAt: next04,
+      },
+    });
   }
-  console.log('✅ Seeded agent triggers (员工日报)');
+  console.log('✅ Seeded agent triggers (员工日报 + 门店健康快照)');
 
   // ============================================
   // B-P1 D1 + M3-R：员工端任务规则登记表（代码侧 SSOT = shared STAFF_TASK_RULE_DEFS）
