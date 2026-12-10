@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
 import type { MallProduct, MallRecommendProduct } from '@/api/mall'
+import type { SkinReportView } from '@/api/skin'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import { articleApi } from '@/api/article'
+import { channelApi } from '@/api/channel'
 import { parseCodeFromUrl } from '@/api/itemcode'
-import { formatPrice, productApi } from '@/api/mall'
+import { formatPrice, mallApi, productApi } from '@/api/mall'
 import { pointsApi } from '@/api/points'
+import { skinApi } from '@/api/skin'
 
 definePage({
   type: 'home',
@@ -26,13 +29,18 @@ const articles = ref<ArticleListItem[]>([])
 const recommendProducts = ref<MallRecommendProduct[]>([])
 const userInfo = ref<{ nickname?: string; avatar?: string; username?: string }>({})
 const pointsBalance = ref<number | null>(null)
-const levelName = ref('')
-const cycleGrowthValue = ref(0)
-const lifetimeGrowthValue = ref(0)
-const levelMinGrowth = ref(0)
-const nextLevelName = ref('')
-const nextLevelMinGrowth = ref(0)
-const cycleEndText = ref('')
+
+// ─── 今日为你卡 ───────────────────────────────────────────────
+const greeting = ref('')
+/** 已绑美容师（state a）；binding 失败/未绑为 null → 降级引导态 */
+const boundStaff = ref<{ name: string; title: string | null; avatar: string | null } | null>(null)
+/** 绑定门店名（state a 副行 / state b 带店名） */
+const boundStoreName = ref('')
+/** 可用券计数（同一次 myCoupons 派生；口径同 store/bound.vue） */
+const issuedStoreCouponCount = ref(0)
+const redeemCouponCount = ref(0)
+/** 最新测肤报告（今日一句 ② 与报告 chip） */
+const latestReport = ref<SkinReportView | null>(null)
 
 const pinnedArticle = computed(() => articles.value[0])
 const listArticles = computed(() => articles.value.slice(1))
@@ -45,26 +53,23 @@ const displayName = computed(() => {
   return '美丽俱乐部会员'
 })
 
-/** 头像：无头像时走暖色占位块（腮红雾底+玫瑰描边+「美」字），不再用冷灰默认图 */
-const avatarUrl = computed(() => {
-  if (!isLoggedIn.value) return ''
-  return userInfo.value.avatar?.trim() || ''
-})
-/** 等级成长进度：按本期成长值算距下一等级还差多少（已是最高级返回 null） */
-const levelProgress = computed(() => {
-  if (!isLoggedIn.value || !nextLevelName.value) return null
-  const span = nextLevelMinGrowth.value - levelMinGrowth.value
-  const done = cycleGrowthValue.value - levelMinGrowth.value
-  const percent = span > 0 ? Math.min(100, Math.max(2, Math.round((done / span) * 100))) : 100
-  const gap = Math.max(0, nextLevelMinGrowth.value - cycleGrowthValue.value)
-  return { percent, text: `距「${nextLevelName.value}」还差 ${gap} 成长值` }
+/** 兜底品牌句变体：优雅不营销，按日期轮换保持稳定 */
+const BRAND_LINES = ['今天，从善待自己开始', '好状态，是一天一天养出来的', '记得自己，才帮得上自己']
+
+/** 今日一句：券 > 测肤报告 > 品牌句兜底（数据驱动优先级） */
+const todayLine = computed(() => {
+  if (issuedStoreCouponCount.value > 0) {
+    return `你有 ${issuedStoreCouponCount.value} 张到店券待使用`
+  }
+  if (latestReport.value) {
+    return `最新报告：${latestReport.value.skinType}肤质 · ${formatDate(latestReport.value.reportedAt)}`
+  }
+  return BRAND_LINES[new Date().getDate() % BRAND_LINES.length]
 })
 
-/** 积分数字：5 位以上缩字号（大数字展示位） */
-const pointsValueClass = computed(() =>
-  pointsBalance.value !== null && String(pointsBalance.value).length >= 5
-    ? 'points-value points-value--long'
-    : 'points-value',
+/** 快捷 chips：全部为空（或对应数据加载失败）整组隐藏 */
+const hasChips = computed(
+  () => issuedStoreCouponCount.value > 0 || redeemCouponCount.value > 0 || !!latestReport.value,
 )
 
 onMounted(() => {
@@ -72,17 +77,30 @@ onMounted(() => {
   statusBarHeight.value = systemInfo.statusBarHeight || 0
 })
 
+/** 按时段问候；onShow 重算（computed 不追踪时间，跨时段不刷新） */
+function computeGreeting(): string {
+  const h = new Date().getHours()
+  if (h < 12) return '早上好'
+  if (h < 18) return '下午好'
+  return '晚上好'
+}
+
+/** 姓名首字圆块兜底（同 store/bound.vue avatarLetter 惯例） */
+function avatarLetter(name: string): string {
+  return name.trim().slice(0, 1) || '美'
+}
+
 onShow(() => {
   const token = uni.getStorageSync('token')
   isLoggedIn.value = !!token
+  greeting.value = computeGreeting()
 
   if (token) {
     const stored = uni.getStorageSync('userInfo')
     if (stored) userInfo.value = stored
-    loadPoints()
+    loadMemberSnapshot()
   } else {
-    userInfo.value = {}
-    pointsBalance.value = null
+    resetMemberSnapshot()
   }
 
   loadArticles()
@@ -91,26 +109,82 @@ onShow(() => {
 
 onPullDownRefresh(async () => {
   const tasks: Promise<void>[] = [loadArticles(), loadRecommendProducts()]
-  if (isLoggedIn.value) tasks.push(loadPoints())
+  if (isLoggedIn.value) {
+    tasks.push(loadPoints(), loadBinding(), loadCoupons(), loadReports())
+  }
   await Promise.all(tasks)
   uni.stopPullDownRefresh()
 })
 
+/** 未登录：清空会员态（今日卡只剩问候 + 品牌句 + 顾问引导行） */
+function resetMemberSnapshot() {
+  userInfo.value = {}
+  pointsBalance.value = null
+  boundStaff.value = null
+  boundStoreName.value = ''
+  issuedStoreCouponCount.value = 0
+  redeemCouponCount.value = 0
+  latestReport.value = null
+}
+
+/** 登录态并行拉会员快照；每块独立 try/catch，单块失败只降级自己 */
+function loadMemberSnapshot() {
+  void loadPoints()
+  void loadBinding()
+  void loadCoupons()
+  void loadReports()
+}
+
+/** 积分快照：首页只取余额（成长值/等级明细归「我的」页） */
 async function loadPoints() {
   try {
     const res = await pointsApi.getSummary()
     pointsBalance.value = res.data?.pointsBalance ?? 0
-    levelName.value = res.data?.level?.name || '普通会员'
-    cycleGrowthValue.value = res.data?.cycleGrowthValue ?? 0
-    lifetimeGrowthValue.value = res.data?.lifetimeGrowthValue ?? 0
-    levelMinGrowth.value = res.data?.level?.minGrowthValue ?? 0
-    nextLevelName.value = res.data?.nextLevel?.name || ''
-    nextLevelMinGrowth.value = res.data?.nextLevel?.minGrowthValue ?? 0
-    const end = res.data?.cycleEndAt
-    cycleEndText.value = end ? new Date(end).toISOString().slice(0, 10).replaceAll('-', '/') : ''
   } catch {
     pointsBalance.value = null
-    levelName.value = ''
+  }
+}
+
+/** 渠道绑定：已绑→美容师行（a 态）；失败/未绑静默降级引导态（b/c 态，401 属预期） */
+async function loadBinding() {
+  try {
+    const res = await channelApi.getBinding()
+    const binding = res.data?.binding
+    const staff = binding?.storeStaff
+    boundStaff.value = staff
+      ? { name: staff.name, title: staff.title ?? null, avatar: staff.avatar?.trim() || null }
+      : null
+    boundStoreName.value = binding?.store?.name || ''
+  } catch {
+    boundStaff.value = null
+    boundStoreName.value = ''
+  }
+}
+
+/** 券快照：STORE_VISIT+ISSUED 待用数（今日一句①）与可用兑换卡数 */
+async function loadCoupons() {
+  try {
+    const res = await mallApi.myCoupons()
+    const list = res.data || []
+    issuedStoreCouponCount.value = list.filter(
+      (c) => c.kind === 'STORE_VISIT' && c.status === 'ISSUED',
+    ).length
+    redeemCouponCount.value = list.filter(
+      (c) => c.kind === 'REDEEM' && c.status === 'ISSUED',
+    ).length
+  } catch {
+    issuedStoreCouponCount.value = 0
+    redeemCouponCount.value = 0
+  }
+}
+
+/** 测肤快照：最新一条（列表按报告时间倒序） */
+async function loadReports() {
+  try {
+    const res = await skinApi.listReports()
+    latestReport.value = (res.data || [])[0] ?? null
+  } catch {
+    latestReport.value = null
   }
 }
 
@@ -147,14 +221,30 @@ function goToLogin() {
   uni.navigateTo({ url: '/pages/login' })
 }
 
-/** 专属顾问：一对一顾问页 */
+/** 专属顾问：一对一顾问页（未登录引导行） */
 function goToStaff() {
   uni.navigateTo({ url: '/pages/staff/index' })
 }
 
-/** 在线咨询：客服会话 */
-function goToCustomerService() {
-  uni.navigateTo({ url: '/pages/service/index' })
+/** 她的门店：已绑美容师行 */
+function goToMyStore() {
+  uni.navigateTo({ url: '/pages/store/bound' })
+}
+
+/** 引导绑店：领券选店 */
+function goToStoreClaim() {
+  uni.navigateTo({ url: '/pages/store/claim' })
+}
+
+/** 券包：到店券 + 兑换卡两分区 */
+function goToCoupons() {
+  uni.navigateTo({ url: '/pages/coupons/index' })
+}
+
+/** 测肤记录：switchTab 不能带 query，用 storage 标记（同 profile 页惯例） */
+function goToSkinRecords() {
+  uni.setStorageSync('skinTab', 'record')
+  uni.switchTab({ url: '/pages/skin/index' })
 }
 
 function goToArticle(article: ArticleListItem) {
@@ -217,91 +307,90 @@ function goToPoints() {
       </view>
     </view>
 
-    <!-- 会员卡：渐变 mcard + 积分环（等级进度即环比例） -->
+    <!-- 今日为你主卡：问候 + 今日一句 + 专属美容师三态 + 快捷 chips（会员资产明细归「我的」） -->
     <view class="px-4 pt-3">
-      <view class="member-card">
-        <view class="member-top">
-          <view class="member-left" @tap="!isLoggedIn && goToLogin()">
-            <image v-if="avatarUrl" class="member-avatar" :src="avatarUrl" mode="aspectFill" />
-            <!-- 无头像：浅紫底暖占位（品牌紫系，不再用冷灰默认图） -->
-            <view v-else class="member-avatar member-avatar-fallback">
-              <text class="member-avatar-glyph">美</text>
-            </view>
-            <view class="member-info">
-              <view class="member-name-row">
-                <text class="member-name">{{ isLoggedIn ? displayName : '美丽俱乐部新朋友' }}</text>
-                <view v-if="isLoggedIn && levelName" class="level-badge">
-                  <text class="level-badge-text">{{ levelName }}</text>
-                </view>
-              </view>
-              <text class="member-sub">{{
-                isLoggedIn ? '欢迎回来 · 一如往常' : '积分 · 订单 · 专属顾问'
-              }}</text>
-            </view>
-          </view>
-          <view v-if="isLoggedIn" class="mem-points" @tap="goToPoints">
-            <text :class="pointsValueClass">{{
+      <view class="today-card">
+        <view class="greet-row">
+          <text class="greet-text">{{
+            isLoggedIn ? `${greeting}，${displayName}` : '你好，新朋友'
+          }}</text>
+          <view class="points-chip" @tap="goToPoints">
+            <text v-if="isLoggedIn" class="points-chip-num">{{
               pointsBalance !== null ? pointsBalance : '···'
             }}</text>
-            <text class="mem-points-label">积分 ›</text>
-          </view>
-          <view v-else class="login-entry" @tap="goToLogin">
-            <text class="login-entry-text">立即登录</text>
-            <text class="login-entry-arrow">›</text>
+            <text v-else class="points-chip-num">登录</text>
+            <text class="points-chip-label">积分</text>
           </view>
         </view>
 
-        <!-- 等级成长：本期/累计成长值 + 进度（周期到期按本期值重匹配等级） -->
-        <view v-if="isLoggedIn && levelName" class="growth-row">
-          <text class="growth-num">本期成长值 {{ cycleGrowthValue }}</text>
-          <text class="growth-sub">累计 {{ lifetimeGrowthValue }}</text>
-          <text v-if="cycleEndText" class="growth-reset">{{ cycleEndText }} 重置</text>
-        </view>
-        <view v-if="levelProgress" class="level-progress">
-          <view class="progress-track">
-            <view class="progress-fill" :style="{ width: `${levelProgress.percent}%` }" />
-          </view>
-          <text class="progress-text">{{ levelProgress.text }}</text>
-        </view>
-      </view>
-    </view>
+        <text class="today-line">{{ todayLine }}</text>
 
-    <!-- 专属顾问 · 在线咨询：人工服务双入口（会员卡正下方） -->
-    <view class="px-4 pt-3">
-      <view class="advisor-card">
-        <view class="advisor-item" @tap="goToStaff">
-          <view class="advisor-icon">
-            <text class="advisor-icon-text">顾问</text>
+        <!-- 专属美容师行三态（同屏只出现一个）：a 已绑 / b 已登录未绑引导 / c 未登录顾问 -->
+        <view v-if="isLoggedIn && boundStaff" class="advisor-row" @tap="goToMyStore">
+          <image
+            v-if="boundStaff.avatar"
+            class="advisor-avatar"
+            :src="boundStaff.avatar"
+            mode="aspectFill"
+          />
+          <view v-else class="advisor-avatar advisor-avatar-fallback">
+            <text class="advisor-avatar-letter">{{ avatarLetter(boundStaff.name) }}</text>
           </view>
-          <view class="advisor-text">
-            <text class="advisor-title">专属顾问</text>
+          <view class="advisor-meta">
+            <view class="advisor-name-row">
+              <text class="advisor-name">{{ boundStaff.name }}</text>
+              <text v-if="boundStaff.title" class="advisor-title">{{ boundStaff.title }}</text>
+            </view>
+            <text v-if="boundStoreName" class="advisor-sub">{{ boundStoreName }}</text>
+          </view>
+          <text class="advisor-link">她的门店 ›</text>
+        </view>
+
+        <view v-else-if="isLoggedIn" class="advisor-row" @tap="goToStoreClaim">
+          <view class="advisor-avatar advisor-avatar-fallback">
+            <text class="advisor-avatar-plus">+</text>
+          </view>
+          <view class="advisor-meta">
+            <text class="advisor-name">到店扫码，加你的专属美容师</text>
+            <text v-if="boundStoreName" class="advisor-sub">{{ boundStoreName }}</text>
+          </view>
+          <text class="advisor-link">去绑定 ›</text>
+        </view>
+
+        <view v-else class="advisor-row" @tap="goToStaff">
+          <view class="advisor-avatar advisor-avatar-fallback">
+            <text class="advisor-avatar-letter">顾</text>
+          </view>
+          <view class="advisor-meta">
+            <text class="advisor-name">专属顾问</text>
             <text class="advisor-sub">一对一 · 懂你所需</text>
           </view>
+          <text class="advisor-link">了解更多 ›</text>
         </view>
-        <view class="advisor-divider" />
-        <view class="advisor-item" @tap="goToCustomerService">
-          <view class="advisor-icon">
-            <text class="advisor-icon-text">咨询</text>
+
+        <!-- 快捷 chips：空/加载失败整组隐藏 -->
+        <view v-if="hasChips" class="chips-row">
+          <view v-if="issuedStoreCouponCount > 0" class="chip" @tap="goToCoupons">
+            <text class="chip-text">待用券 {{ issuedStoreCouponCount }}</text>
           </view>
-          <view class="advisor-text">
-            <text class="advisor-title">在线咨询</text>
-            <text class="advisor-sub">有问必答 · 随时待命</text>
+          <view v-if="latestReport" class="chip" @tap="goToSkinRecords">
+            <text class="chip-text">测肤报告</text>
+          </view>
+          <view v-if="redeemCouponCount > 0" class="chip" @tap="goToCoupons">
+            <text class="chip-text">兑换卡</text>
           </view>
         </view>
       </view>
     </view>
 
-    <!-- 视频号直播卡：直播中/预告两态；未配置 sph id、接口不可用（100008 等）时整体不渲染 -->
-    <ChannelsLiveCard />
-
-    <!-- 今日为你选：处方化推荐（首页叙事改为 服务 → 处方 → 内容） -->
+    <!-- 今日好物：处方化推荐 -->
     <view v-if="productsError" class="section-error" @tap="loadRecommendProducts">
       <text class="section-error-text">今日推荐加载失败</text>
       <text class="section-error-retry">点击重试 ›</text>
     </view>
     <view v-else-if="recommendProducts.length > 0" class="px-4 pt-5">
       <view class="section-header flex items-center justify-between">
-        <text class="section-title">今日为你选</text>
+        <text class="section-title">今日好物</text>
         <view class="flex items-center gap-1" @tap="goToMall">
           <text class="more-text">全部好物</text>
           <text class="more-arrow">›</text>
@@ -346,6 +435,9 @@ function goToPoints() {
         </view>
       </scroll-view>
     </view>
+
+    <!-- 视频号直播卡：今日好物之后、精选内容之前；直播中/预告两态，未配置 sph id、接口不可用（100008 等）时整体不渲染 -->
+    <ChannelsLiveCard />
 
     <!-- 精选内容：失败显示可重试错误行，不让区块凭空消失 -->
     <view v-if="articlesError" class="section-error section-error-last" @tap="loadArticles">
@@ -485,66 +577,24 @@ function goToPoints() {
   letter-spacing: 2rpx;
 }
 
-/* 会员卡：mcard 渐变（冷灰紫）+ lilac 细描边（演示玻璃卡质感） */
-.member-card {
+/* 今日为你主卡：lilac 渐变（对齐原 member-card 品牌紫系材质：圆角 40rpx + 发丝线 + 轻投影） */
+.today-card {
   background: linear-gradient(180deg, #f7f4f8, #efebf3);
   border-radius: 40rpx;
   border: 1rpx solid rgba(210, 194, 232, 0.55);
   box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
-  padding: 28rpx 28rpx 24rpx;
+  padding: 30rpx 28rpx;
 }
 
-.member-top {
+.greet-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
 }
 
-.member-left {
-  display: flex;
-  align-items: center;
-  gap: 22rpx;
-  min-width: 0;
-}
-
-.member-avatar {
-  width: 96rpx;
-  height: 96rpx;
-  border-radius: 50%;
-  background: rgba(110, 71, 176, 0.1);
-  border: 2rpx solid rgba(210, 194, 232, 0.8);
-  flex-shrink: 0;
-}
-
-/* 无头像浅紫占位：品牌紫系「美」字 */
-.member-avatar-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.member-avatar-glyph {
-  font-size: 40rpx;
-  font-weight: 700;
-  color: #6e47b0;
-}
-
-.member-info {
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  overflow: hidden;
-}
-
-.member-name-row {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  overflow: hidden;
-}
-
-.member-name {
-  font-size: 32rpx;
+.greet-text {
+  font-size: 30rpx;
   font-weight: 700;
   color: #2a2a2e;
   overflow: hidden;
@@ -552,32 +602,26 @@ function goToPoints() {
   white-space: nowrap;
 }
 
-.level-badge {
-  background: #efe8f7;
-  border: 1rpx solid rgba(210, 194, 232, 0.8);
-  border-radius: 999rpx;
-  padding: 4rpx 16rpx;
-  flex-shrink: 0;
-}
-
-.level-badge-text {
-  font-size: 20rpx;
-  color: #6e47b0;
-  font-weight: 600;
+/* 今日一句：衬线 display */
+.today-line {
+  display: block;
+  margin-top: 22rpx;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #2a2a2e;
   letter-spacing: 1rpx;
 }
 
-.member-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
-}
-
-/* 积分大数字（演示 mcard：右侧「1,824 积分」竖排 + 进入积分商城） */
-.mem-points {
+/* 积分快照 chip：小号衬线数字 + 积分小字（不再大数字铺张；未登录显示「登录」） */
+.points-chip {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2rpx;
+  align-items: baseline;
+  gap: 6rpx;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1rpx solid rgba(210, 194, 232, 0.8);
+  border-radius: 999rpx;
+  padding: 10rpx 22rpx;
   flex-shrink: 0;
   transition: opacity 0.2s ease;
 
@@ -586,125 +630,30 @@ function goToPoints() {
   }
 }
 
-.points-value {
+.points-chip-num {
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 44rpx;
+  font-size: 30rpx;
   font-weight: 700;
   color: #2a2a2e;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 
-/* 5 位以上长数字：缩字号保完整显示 */
-.points-value--long {
-  font-size: 32rpx;
-}
-
-.mem-points-label {
+.points-chip-label {
   font-size: 20rpx;
   color: #6e47b0;
 }
 
-/* 未登录时的卡内登录入口：黑 pill（--cta） */
-.login-entry {
-  display: flex;
-  align-items: center;
-  gap: 4rpx;
-  background: #1c1c22;
-  border-radius: 999rpx;
-  padding: 14rpx 26rpx;
-  flex-shrink: 0;
-  transition: transform 0.2s ease;
-
-  &:active {
-    transform: scale(0.98);
-  }
-}
-
-.login-entry-text {
-  font-size: 24rpx;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: 1rpx;
-}
-
-.login-entry-arrow {
-  font-size: 26rpx;
-  color: rgba(255, 255, 255, 0.8);
-}
-
-/* 成长值行：本期（判定口径）/累计（荣誉口径）+ 周期重置日 */
-.growth-row {
+/* 专属美容师行三态：a 已绑（头像/首字兜底）/ b 引导绑店 / c 未登录顾问 */
+.advisor-row {
   margin-top: 26rpx;
   display: flex;
-  align-items: baseline;
-  gap: 12rpx;
-}
-
-.growth-num {
-  font-size: 24rpx;
-  font-weight: 600;
-  color: #6e47b0;
-}
-
-.growth-sub {
-  font-size: 22rpx;
-  color: rgba(92, 92, 100, 0.7);
-}
-
-.growth-reset {
-  margin-left: auto;
-  font-size: 20rpx;
-  color: rgba(92, 92, 100, 0.5);
-}
-
-/* 等级成长进度 */
-.level-progress {
-  margin-top: 26rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 10rpx;
-}
-
-.progress-track {
-  height: 10rpx;
-  background: rgba(110, 71, 176, 0.12);
-  border-radius: 999rpx;
-  overflow: hidden;
-}
-
-.progress-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #b7a3e0, #6e47b0);
-  border-radius: 999rpx;
-}
-
-.progress-text {
-  font-size: 22rpx;
-  color: #5c5c64;
-}
-
-.logo-image {
-  width: 200rpx;
-  height: 80rpx;
-}
-
-/* 专属顾问 · 在线咨询双入口卡：白卡 + 发丝线中分（原服务台卡 human-sec 独立成卡） */
-.advisor-card {
-  display: flex;
-  align-items: stretch;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1rpx solid rgba(210, 194, 232, 0.4);
-  border-radius: 40rpx;
-  padding: 28rpx 16rpx;
-}
-
-.advisor-item {
-  flex: 1;
-  display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 4rpx 12rpx;
+  gap: 18rpx;
+  padding: 20rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1rpx solid rgba(210, 194, 232, 0.5);
+  border-radius: 28rpx;
   transition: opacity 0.2s ease;
 
   &:active {
@@ -712,45 +661,113 @@ function goToPoints() {
   }
 }
 
-.advisor-divider {
-  width: 2rpx;
-  background: rgba(42, 42, 46, 0.08);
-  margin: 4rpx 12rpx;
-}
-
-.advisor-icon {
-  width: 60rpx;
-  height: 60rpx;
-  border-radius: 16rpx;
-  background: rgba(110, 71, 176, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.advisor-avatar {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  background: #efe8f7;
+  border: 2rpx solid rgba(210, 194, 232, 0.8);
   flex-shrink: 0;
 }
 
-.advisor-icon-text {
-  font-size: 20rpx;
+.advisor-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.advisor-avatar-letter {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
   font-weight: 700;
   color: #6e47b0;
 }
 
-.advisor-text {
+.advisor-avatar-plus {
+  font-size: 36rpx;
+  font-weight: 400;
+  color: #6e47b0;
+  line-height: 1;
+}
+
+.advisor-meta {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2rpx;
+  gap: 4rpx;
   overflow: hidden;
 }
 
-.advisor-title {
+.advisor-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  overflow: hidden;
+}
+
+.advisor-name {
   font-size: 26rpx;
   font-weight: 700;
   color: #2a2a2e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.advisor-title {
+  font-size: 20rpx;
+  color: #6e47b0;
+  background: #efe8f7;
+  border-radius: 999rpx;
+  padding: 2rpx 12rpx;
+  flex-shrink: 0;
 }
 
 .advisor-sub {
-  font-size: 20rpx;
-  color: #5c5c64;
+  font-size: 22rpx;
+  color: #8a8a92;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.advisor-link {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #6e47b0;
+  flex-shrink: 0;
+}
+
+/* 快捷 chips：可选项，空/加载失败整组隐藏 */
+.chips-row {
+  margin-top: 20rpx;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.chip {
+  background: rgba(110, 71, 176, 0.08);
+  border: 1rpx solid rgba(210, 194, 232, 0.6);
+  border-radius: 999rpx;
+  padding: 10rpx 24rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.chip-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #6e47b0;
+}
+
+.logo-image {
+  width: 200rpx;
+  height: 80rpx;
 }
 
 /* 区块标题：衬线（演示 serif 标题语言） */

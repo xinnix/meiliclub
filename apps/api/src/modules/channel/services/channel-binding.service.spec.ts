@@ -29,7 +29,12 @@ function bindingView(overrides: Record<string, any> = {}) {
       deletedAt: null,
       liveCode: null,
     },
-    storeStaff: { id: 'st1', name: '美容师甲', phone: '13800000001' },
+    storeStaff: {
+      id: 'st1',
+      name: '美容师甲',
+      phone: '13800000001',
+      employee: { avatar: 'images/employee/e1.jpg', title: '资深美容师' },
+    },
     ...overrides,
   };
 }
@@ -95,6 +100,60 @@ describe('ChannelBindingService.getMine', () => {
     // 不把内部校验字段（status/deletedAt）透出给小程序
     expect((result.binding as any).store.status).toBeUndefined();
     expect(result.remainingRebinds).toBe(1);
+  });
+
+  it('已配对美容师：avatar/title 透传配对 Employee；查询 include 员工展示字段', async () => {
+    ctx.channelBinding.findFirst.mockResolvedValue(bindingView());
+    ctx.channelBinding.count.mockResolvedValue(2);
+
+    const result = await ctx.service.getMine('u1');
+
+    expect(result.binding?.storeStaff).toMatchObject({
+      id: 'st1',
+      name: '美容师甲',
+      phone: '13800000001',
+      avatar: 'images/employee/e1.jpg',
+      title: '资深美容师',
+    });
+    // employee 整体不透出，只透 avatar/title 两个展示字段
+    expect((result.binding?.storeStaff as any).employee).toBeUndefined();
+    // 查询必须带上 Employee 配对字段，否则头像/职务永远为空
+    expect(ctx.channelBinding.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          storeStaff: expect.objectContaining({
+            select: expect.objectContaining({
+              employee: { select: { avatar: true, title: true } },
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('美容师未配对 Employee：avatar/title 为 null', async () => {
+    ctx.channelBinding.findFirst.mockResolvedValue(
+      bindingView({
+        storeStaff: { id: 'st1', name: '美容师甲', phone: '13800000001', employee: null },
+      }),
+    );
+
+    const result = await ctx.service.getMine('u1');
+
+    expect(result.binding?.storeStaff).toMatchObject({
+      id: 'st1',
+      avatar: null,
+      title: null,
+    });
+  });
+
+  it('绑定无美容师（只绑了门店）：storeStaff 为 null', async () => {
+    ctx.channelBinding.findFirst.mockResolvedValue(bindingView({ storeStaff: null }));
+    ctx.channelBinding.count.mockResolvedValue(2);
+
+    const result = await ctx.service.getMine('u1');
+
+    expect(result.binding?.storeStaff).toBeNull();
   });
 
   it('门店已停用：惰性置 ENDED 并返回无绑定', async () => {

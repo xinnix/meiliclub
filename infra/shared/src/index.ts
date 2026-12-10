@@ -4026,6 +4026,11 @@ export {
   AdminRebindChannelBindingSchema,
   AssignStoreStaffPairingSchema,
   UpdateEmployeePhoneSchema,
+  ChannelStoreStaffViewSchema,
+  ChannelLiveCodeViewSchema,
+  ChannelStoreViewSchema,
+  ChannelBindingViewSchema,
+  ChannelBindingResultSchema,
 } from './channel.js';
 export type {
   ChannelStoreListQuery,
@@ -4035,6 +4040,11 @@ export type {
   AdminRebindChannelBindingInput,
   AssignStoreStaffPairingInput,
   UpdateEmployeePhoneInput,
+  ChannelStoreStaffView,
+  ChannelLiveCodeView,
+  ChannelStoreView,
+  ChannelBindingView,
+  ChannelBindingResult,
 } from './channel.js';
 export {
   STORE_VISIT_CODE_SECRET_KEY,

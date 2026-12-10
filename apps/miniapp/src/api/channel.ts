@@ -57,6 +57,10 @@ export interface ChannelStoreStaff {
   id: string
   name: string
   phone: string | null
+  /** 配对 Employee 的头像（REST 出口已拼完整 URL）；未配对为 null */
+  avatar?: string | null
+  /** 配对 Employee 的职务（如「资深美容师」）；未配对为 null */
+  title?: string | null
 }
 
 export interface ChannelBinding {
