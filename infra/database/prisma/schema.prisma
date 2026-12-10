@@ -138,6 +138,7 @@ model User {
   claimedCoupons         Coupon[]              @relation("CouponClaimedUser")
   issuedCoupons          Coupon[]              @relation("CouponIssuedUser")
   ownedCouponGrants      CouponGrant[]         @relation("CouponGrantOwner")
+  pointsNotices          PointsNotice[]        @relation("PointsNoticeOwner")
   conversationSessions   ConversationSession[]
   redeemedExternalOrders ExternalOrder[]       @relation("ExternalOrderRedeemedBy")
   serviceProfile         UserServiceProfile?
@@ -946,6 +947,7 @@ model PointsLedger {
   createdAt      DateTime @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notice PointsNotice?
 
   @@index([userId])
   @@index([reasonCode])
@@ -1893,6 +1895,7 @@ model CouponGrant {
   displayCount  Int       @default(0) @map("display_count")
   notifiedAt    DateTime? @map("notified_at")
   claimedAt     DateTime? @map("claimed_at")
+  sourceRef     String?   @map("source_ref") // 发放来源审计串：ADMIN_BATCH 记 admin:<adminId>；MARKETING 为空
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
@@ -1901,6 +1904,27 @@ model CouponGrant {
 
   @@index([ownerUserId, touchStatus])
   @@map("coupon_grants")
+}
+
+// ============================================
+// 积分到账通知单 (PointsNotice) —— 二期（2026-12-10 item 43）：
+// GRANT_POINTS 静默入账的「到账弹窗」承接层。营销引擎 earn 事务内建单，
+// 用户端 pending/displayed 承认回执。ledgerId unique 天然幂等（同 run 重放不重建）。
+// 扫码/核销等用户主动操作的入账不建单（预期内不打扰）。
+// ============================================
+model PointsNotice {
+  id          String    @id @default(cuid())
+  ledgerId    String    @unique @map("ledger_id")
+  ownerUserId String    @map("owner_user_id")
+  touchStatus String    @default("PENDING") @map("touch_status") // PENDING 待展示 → DISPLAYED 已展示
+  displayedAt DateTime? @map("displayed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  ledger PointsLedger @relation(fields: [ledgerId], references: [id])
+  owner  User         @relation("PointsNoticeOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@map("points_notices")
 }
 
 // ============================================

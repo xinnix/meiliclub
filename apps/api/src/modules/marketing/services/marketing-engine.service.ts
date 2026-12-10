@@ -17,11 +17,11 @@ const COUPON_TOKEN_RETRY_LIMIT = 3;
 /**
  * 营销引擎（F13）：统一事件流监听 → 策略匹配 → 频控 → 决策 → 分级执行。
  *
- * 分级自动化（2026-12-10 item 35 修订）：
- * GRANT_POINTS 全自动静默入账（积分入流水，站内权益无触达）；
- * GRANT_COUPON「不领不入账」（券 userId=null + 发放单归属意图），发放后 best-effort
- * 站外通知——KF 48h 窗口内发小程序卡片（owner 拍板，MarketingGrantNotifyService 局部
- * 声明消息能力），不在窗口静默留 PENDING 待进站弹窗承接；
+ * 分级自动化（2026-12-10 item 35 修订，item 43 二期扩展）：
+ * GRANT_POINTS 全自动静默入账（积分入流水）+ 同事务建到账通知单（PointsNotice，
+ * 用户端弹窗承接）；GRANT_COUPON「不领不入账」（券 userId=null + 发放单归属意图），
+ * 发放后 best-effort 站外通知——KF 48h 窗口内发小程序卡片（owner 拍板，MarketingGrantNotifyService 局部
+ * 声明消息能力），不在窗口/订阅模板未配置则静默留 PENDING 待进站弹窗承接；
  * SUGGEST_COUPON 只落 SUGGESTED 建议行，实际发券永远在 sidebar REST（销售确认，
  * 触达红线保留于该动作）。
  *
@@ -172,15 +172,16 @@ export class MarketingEngineService {
     return contact?.id ?? null;
   }
 
-  /** GRANT_POINTS：事务内幂等入账（P2002 抛错由上层 catch 记日志，run 留 PENDING 不误标 EXECUTED） */
+  /** GRANT_POINTS：事务内幂等入账（P2002 抛错由上层 catch 记日志，run 留 PENDING 不误标 EXECUTED）；
+   *  earn 成功后同事务建积分到账通知单（PointsNotice，二期 item 43），用户端弹窗承接 */
   private async executeGrantPoints(
     strategy: MarketingStrategy,
     runId: string,
     subjectId: string,
     outcome: DecisionOutcome,
   ): Promise<void> {
-    const ledger = await this.prisma.$transaction((tx) =>
-      this.pointsService.earn(tx, {
+    const ledger = await this.prisma.$transaction(async (tx) => {
+      const ledger = await this.pointsService.earn(tx, {
         userId: subjectId,
         delta: strategy.grantPointsAmount ?? 0,
         reason: `营销策略：${strategy.name}`,
@@ -191,8 +192,19 @@ export class MarketingEngineService {
           runId,
           eventType: strategy.triggerEventType,
         },
-      }),
-    );
+      });
+      // 积分到账通知单（二期 item 43）：ledgerId unique 幂等——upsert 同 run 重放不重建、
+      // 不覆盖已 DISPLAYED 回执；delta<=0 的误配置不入通知（避免「+0 分」弹窗）。
+      // 扫码/核销等用户主动操作的入账不建单（PointsNotice 只由本钩子写入）。
+      if (ledger.delta > 0) {
+        await tx.pointsNotice.upsert({
+          where: { ledgerId: ledger.id },
+          create: { ledgerId: ledger.id, ownerUserId: subjectId },
+          update: {},
+        });
+      }
+      return ledger;
+    });
     await this.prisma.marketingRun.update({
       where: { id: runId },
       data: { status: 'EXECUTED', grantRef: ledger.id, decision: outcome.output },
@@ -246,6 +258,7 @@ export class MarketingEngineService {
     }
 
     // token 唯一冲突重新生成重试（镜像 SidebarCouponService.createWithRetry 模式，不跨模块引用）
+    const expireAt = new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000);
     let created: { couponId: string; grantId: string; couponToken: string } | undefined;
     let lastErr: unknown;
     for (let i = 0; i < COUPON_TOKEN_RETRY_LIMIT; i++) {
@@ -256,7 +269,7 @@ export class MarketingEngineService {
               templateId: template.id,
               userId: null, // 不领不入账：归属意图在发放单，领取时才绑 claimedUserId
               issuedVia: 'MARKETING',
-              expireAt: new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000),
+              expireAt,
               token: randomBytes(16).toString('hex'),
             },
             select: { id: true, token: true },
@@ -290,13 +303,14 @@ export class MarketingEngineService {
       `营销发卡（待领取）：策略「${strategy.name}」用户=${subjectId} ← 「${template.name}」（run=${runId} grant=${created.grantId}）`,
     );
 
-    // 站外通知（best-effort，内部已降级不抛错）：窗口内 KF 卡片 / 不在窗口留 PENDING
+    // 站外通知（best-effort，内部已降级不抛错）：KF 窗口内卡片 → 订阅消息兜底 → 留 PENDING
     await this.grantNotify.notifyGrant({
       grantId: created.grantId,
       userId: subjectId,
       couponToken: created.couponToken,
       templateName: template.name,
       coverImage: template.product?.coverImage ?? null,
+      expireAt,
     });
   }
 

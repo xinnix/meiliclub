@@ -142,6 +142,14 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: true,
         help: '小程序后台「开发管理 → 开发设置」生成',
       },
+      {
+        key: 'SUBSCRIBE_TMPL_COUPON',
+        label: '订阅消息模板 ID：券到账提醒',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '小程序订阅消息一次性模板（thing1=券名、time2=到期日期）的模板 ID；留空=整链路静默跳过（通知只走 KF 卡片 + 进站弹窗）。小程序后台「功能 → 订阅消息」申请后填入即生效，零发版',
+      },
     ],
   },
   {

@@ -4,9 +4,10 @@ import {
   CreateCouponTemplateSchema,
   UpdateCouponTemplateSchema,
   CouponStatusSchema,
+  CouponGrantBatchInputSchema,
   type CouponGrantClaimStatus,
 } from '@meiliclub/shared';
-import { router, permissionProcedure } from '../../../trpc/trpc';
+import { router, permissionProcedure, getCouponGrantService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 /** Json? 列不接受字面量 null，需显式 JsonNull（门店范围为 LIST 时的 storeId 数组） */
@@ -176,4 +177,15 @@ export const couponRouter = router({
         return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
       }),
   }),
+
+  /** admin 定向批量发券（ADMIN_BATCH 通道，二期 item 43）：模板不可用整批拒绝，单用户失败逐人跳过 */
+  grantBatch: permissionProcedure('coupon', 'create')
+    .input(CouponGrantBatchInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      return getCouponGrantService().grantToUsers(
+        input.templateId,
+        input.userIds,
+        ctx.user?.id ?? '',
+      );
+    }),
 });

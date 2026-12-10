@@ -31,7 +31,7 @@ function buildDeps(overrides: Record<string, any> = {}) {
     contact: { findFirst: vi.fn().mockResolvedValue(null) },
   };
   const settings = { get: vi.fn(() => 'true') };
-  const pointsService = {};
+  const pointsService = { earn: vi.fn() };
   const strategyService = {
     listEnabledByEventType: vi.fn().mockResolvedValue(overrides.strategies ?? [COUPON_STRATEGY]),
   };
@@ -141,7 +141,7 @@ describe('MarketingEngineService GRANT_COUPON 不领不入账（item 35）', () 
     );
   });
 
-  it('发放后触发站外通知（带发放单/券 token/券名/封面）', async () => {
+  it('发放后触发站外通知（带发放单/券 token/券名/封面/有效期）', async () => {
     const deps = buildGrantDeps();
     const svc = buildEngine(deps);
     await svc.onEventReceived(EVENT);
@@ -151,6 +151,7 @@ describe('MarketingEngineService GRANT_COUPON 不领不入账（item 35）', () 
       couponToken: 'tok123',
       templateName: '新人礼券',
       coverImage: 'images/x.png',
+      expireAt: expect.any(Date),
     });
   });
 
@@ -162,6 +163,66 @@ describe('MarketingEngineService GRANT_COUPON 不领不入账（item 35）', () 
     expect(deps.prisma.marketingRun.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'EXECUTED' }),
+      }),
+    );
+  });
+});
+
+describe('MarketingEngineService GRANT_POINTS 积分到账通知单（二期 item 43）', () => {
+  const POINTS_STRATEGY = {
+    ...COUPON_STRATEGY,
+    action: 'GRANT_POINTS',
+    grantPointsAmount: 100,
+    subjectType: 'USER',
+  } as any;
+  const USER_EVENT = {
+    id: 'evt1',
+    type: 'lifecycle.friend_added',
+    contactId: null,
+    userId: 'u1',
+  } as any;
+
+  function buildPointsDeps() {
+    const deps = buildDeps({ strategies: [POINTS_STRATEGY] });
+    deps.pointsService.earn = vi.fn().mockResolvedValue({ id: 'led1', delta: 100 });
+    const tx = { pointsNotice: { upsert: vi.fn().mockResolvedValue({}) } };
+    (deps.prisma as any).$transaction = vi.fn(async (fn: any) => fn(tx));
+    return { ...deps, tx };
+  }
+
+  it('earn 成功后同事务建通知单：ledgerId 幂等 upsert（同 run 重放不重建）+ run EXECUTED grantRef=ledger.id', async () => {
+    const deps = buildPointsDeps();
+    const svc = buildEngine(deps);
+    await svc.onEventReceived(USER_EVENT);
+    expect(deps.pointsService.earn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        userId: 'u1',
+        reasonCode: 'MARKETING_GRANT',
+        idempotencyKey: 'MARKETING_GRANT:r1',
+      }),
+    );
+    expect(deps.tx.pointsNotice.upsert).toHaveBeenCalledWith({
+      where: { ledgerId: 'led1' },
+      create: { ledgerId: 'led1', ownerUserId: 'u1' },
+      update: {},
+    });
+    expect(deps.prisma.marketingRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'EXECUTED', grantRef: 'led1' }),
+      }),
+    );
+  });
+
+  it('delta=0 误配置 → 入账照常但不建通知单（避免「+0 分」弹窗）', async () => {
+    const deps = buildPointsDeps();
+    deps.pointsService.earn = vi.fn().mockResolvedValue({ id: 'led2', delta: 0 });
+    const svc = buildEngine(deps);
+    await svc.onEventReceived(USER_EVENT);
+    expect(deps.tx.pointsNotice.upsert).not.toHaveBeenCalled();
+    expect(deps.prisma.marketingRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'EXECUTED', grantRef: 'led2' }),
       }),
     );
   });

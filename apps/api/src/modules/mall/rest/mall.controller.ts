@@ -16,6 +16,7 @@ import { MallService } from '../services/mall.service';
 import { CouponService } from '../services/coupon.service';
 import { CartService } from '../services/cart.service';
 import { CouponGrantService } from '../../coupon/services/coupon-grant.service';
+import { PointsNoticeService } from '../../points/services/points-notice.service';
 
 /**
  * 用户端商城 REST（小程序专用，user JWT）。
@@ -30,6 +31,7 @@ export class MallController {
     private readonly couponService: CouponService,
     private readonly cartService: CartService,
     private readonly couponGrantService: CouponGrantService,
+    private readonly pointsNoticeService: PointsNoticeService,
   ) {}
 
   // ─── 收货地址 ────────────────────────────────────────────────
@@ -167,5 +169,19 @@ export class MallController {
   @Post('coupon-grants/:id/displayed')
   displayedGrant(@CurrentUser('id') userId: string, @Param('id') grantId: string) {
     return this.couponGrantService.displayed(grantId, userId);
+  }
+
+  // ─── 积分到账通知（PointsNotice，二期 item 43）─────────────────
+
+  /** 我的待展示列表（touchStatus=PENDING，创建时间倒序；delta/reason 取积分流水） */
+  @Get('points-notices/pending')
+  listPendingPointsNotices(@CurrentUser('id') userId: string) {
+    return this.pointsNoticeService.pending(userId);
+  }
+
+  /** 展示回执：PENDING→DISPLAYED（幂等） */
+  @Post('points-notices/:id/displayed')
+  displayedPointsNotice(@CurrentUser('id') userId: string, @Param('id') noticeId: string) {
+    return this.pointsNoticeService.displayed(noticeId, userId);
   }
 }
