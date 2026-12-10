@@ -402,40 +402,30 @@ function startScan() {
 
 <template>
   <view class="page-root">
-    <!-- 顶栏：logo -->
-    <view
-      class="top-bar-bg sticky top-0 z-50 flex items-center px-4 py-3"
-      :style="{ paddingTop: `${statusBarHeight}px` }"
-    >
-      <image class="logo-image" src="/static/logo.png" mode="aspectFit" />
-    </view>
-
-    <!-- 品牌带：wordmark + slogan + 黑 pill CTA（演示 brand-band：LUOLIH-FEN 衬线字标领起） -->
-    <view class="brand-band">
+    <!-- 品牌带（页面首行，随页滚动不 sticky）：wordmark + sub + 问候 + 黑 pill CTA，statusBarHeight 让出状态栏 -->
+    <view class="brand-band" :style="{ paddingTop: `${statusBarHeight}px` }">
       <view class="brand-band-main">
         <text class="brand-wordmark">LUOLIH-FEN</text>
-        <text class="brand-slogan">记得你，才帮得上你</text>
         <text class="brand-sub">美丽俱乐部 · 你的会员服务中心</text>
+        <text class="brand-greet">{{
+          isLoggedIn ? `${greeting}，${displayName}` : '你好，新朋友'
+        }}</text>
       </view>
       <view class="brand-cta" @tap="startScan">
         <text class="brand-cta-text">扫码领积分</text>
       </view>
     </view>
 
-    <!-- 今日为你主卡：小芬标识 + 问候 + 今日一句 + 快捷 chips（会员资产明细归「我的」） -->
+    <!-- 今日为你主卡：小芬标识 + 今日一句 + 快捷 chips（会员资产明细归「我的」） -->
     <view class="px-4 pt-3">
       <view class="today-card">
         <!-- 小芬标识行：spark 视觉锤（同问小芬 dock），今日一句是数据模板不加 AI 徽章 -->
         <view class="today-head">
           <view class="today-head-spark">
-            <UiIcon name="spark" :size="26" color="#55611C" />
+            <UiIcon name="spark" :size="28" color="#2A2A2E" />
           </view>
           <text class="today-head-title">小芬 · 今日为你</text>
         </view>
-
-        <text class="greet-text">{{
-          isLoggedIn ? `${greeting}，${displayName}` : '你好，新朋友'
-        }}</text>
 
         <!-- 今日一句行：仅 tips 态在句尾渲染「换一换」（品牌句态无按钮）；
              key 绑句子内容，切句轻淡入（重挂载播放 animation） -->
@@ -637,11 +627,7 @@ function startScan() {
   padding-bottom: calc(env(safe-area-inset-bottom) + 240rpx);
 }
 
-.top-bar-bg {
-  background: rgba(246, 245, 248, 0.95);
-}
-
-/* 品牌带：衬线 slogan + 黑 pill CTA（演示 brand-band：文字为主角，图下不压图） */
+/* 品牌带：衬线问候 + 黑 pill CTA（文字为主角，首行随页滚动） */
 .brand-band {
   display: flex;
   align-items: center;
@@ -653,28 +639,33 @@ function startScan() {
 .brand-band-main {
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
   min-width: 0;
 }
 
-/* 字标（演示 LUOLIH-FEN：衬线 + 大字距，品牌带的第一行） */
+/* 字标（LUOLIH-FEN：Songti 衬线 + 大字距，对齐员工端 lf-wordmark） */
 .brand-wordmark {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 24rpx;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  font-size: 35rpx;
   letter-spacing: 8rpx;
-  color: #8a8a92;
-}
-
-.brand-slogan {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 36rpx;
-  font-weight: 700;
+  line-height: 1.1;
   color: #2a2a2e;
-  letter-spacing: 2rpx;
 }
 
+/* 问候（原 slogan 位，完全对齐员工端 lf-greet：Songti 衬线大字不加粗） */
+.brand-greet {
+  margin: 34rpx 0 22rpx;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  font-size: 54rpx;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: 1rpx;
+  color: #2a2a2e;
+}
+
+/* 副标（紧跟字标下，对齐员工端 lf-submark） */
 .brand-sub {
-  font-size: 22rpx;
+  margin-top: 8rpx;
+  font-size: 23rpx;
   color: #8a8a92;
   letter-spacing: 1rpx;
 }
@@ -698,16 +689,16 @@ function startScan() {
   letter-spacing: 2rpx;
 }
 
-/* 今日为你主卡：lilac 渐变（对齐原 member-card 品牌紫系材质：圆角 40rpx + 发丝线 + 轻投影） */
+/* 今日为你主卡：对齐员工端 lf-card--lilac（淡紫→白渐变 + 圆角 44rpx + 发丝线 + 轻投影） */
 .today-card {
-  background: linear-gradient(180deg, #f7f4f8, #efebf3);
-  border-radius: 40rpx;
-  border: 1rpx solid rgba(210, 194, 232, 0.55);
-  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
+  background: linear-gradient(180deg, #f7f2fb 0%, #ffffff 100%);
+  border-radius: 44rpx;
+  border: 1rpx solid #d2c2e8;
+  box-shadow: 0 20rpx 56rpx rgba(42, 42, 46, 0.05);
   padding: 30rpx 28rpx;
 }
 
-/* 小芬标识行：lime 圆底 + 橄榄色 spark（问小芬视觉锤，同 AssistantDock；结构仿 mono today.vue brief__head） */
+/* 小芬标识行：lime 圆底 + 深色 spark（问小芬视觉锤，对齐员工端；结构仿 mono today.vue brief__head） */
 .today-head {
   display: flex;
   align-items: center;
@@ -718,7 +709,7 @@ function startScan() {
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  background: #eef2d3;
+  background: #e8edc8;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -726,22 +717,10 @@ function startScan() {
 }
 
 .today-head-title {
-  font-size: 24rpx;
-  font-weight: 600;
+  font-size: 26rpx;
+  font-weight: 500;
   color: #2a2a2e;
   letter-spacing: 1rpx;
-}
-
-/* 问候行降轻：常规字重 + 灰阶 + 无衬线，把舞台让给今日一句 */
-.greet-text {
-  display: block;
-  margin-top: 18rpx;
-  font-size: 26rpx;
-  font-weight: 400;
-  color: #5c5c64;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* 今日一句行：tips 态句尾挂「换一换」，其余态单列占满 */
@@ -951,11 +930,6 @@ function startScan() {
   font-size: 22rpx;
   font-weight: 500;
   color: #6e47b0;
-}
-
-.logo-image {
-  width: 200rpx;
-  height: 80rpx;
 }
 
 /* 区块标题：衬线（演示 serif 标题语言） */
