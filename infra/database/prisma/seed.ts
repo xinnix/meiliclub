@@ -844,6 +844,9 @@ async function main() {
           'reschedule_task',
           // M4-C：对话里也能口述出业绩草稿（页面麦克风走 REST /performance/draft 同源服务）
           'draft_performance',
+          // H4：门店健康度问数（只读，数字来自 store_health_snapshots，T+1 每日 04:00 出昨日；
+          // 范围服务端按会话身份解析，越权礼貌拒答）
+          'query_store_health',
         ],
       },
     },

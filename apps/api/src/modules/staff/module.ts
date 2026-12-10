@@ -42,6 +42,7 @@ import { buildStaffMonoTools } from './tools/staff-mono.tools';
 import { buildStaffTaskTools } from './tools/staff-task.tools';
 import { buildStaffCustomerTools } from './tools/staff-customer.tools';
 import { buildStaffPerformanceTools } from './tools/staff-performance.tools';
+import { buildStaffStoreHealthTools } from './tools/staff-store-health.tools';
 import { STAFF_TOOL_REGISTRY } from './staff.tokens';
 
 /**
@@ -98,6 +99,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
         tasks: StaffTasksService,
         customers: StaffCustomersService,
         performanceDrafts: StaffPerformanceDraftService,
+        storeHealth: StaffStoreHealthService,
       ) => {
         const registry = new ToolRegistryService();
         registry.register([
@@ -105,6 +107,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
           ...buildStaffTaskTools(tasks),
           ...buildStaffCustomerTools(customers),
           ...buildStaffPerformanceTools(performanceDrafts),
+          ...buildStaffStoreHealthTools(storeHealth),
         ]);
         return registry;
       },
@@ -113,6 +116,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
         StaffTasksService,
         StaffCustomersService,
         StaffPerformanceDraftService,
+        StaffStoreHealthService,
       ],
     },
     StaffAgentService,
