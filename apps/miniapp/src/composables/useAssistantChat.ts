@@ -32,6 +32,8 @@ export function createAssistantChat() {
   const messages = ref<AssistantChatMessage[]>([])
   const input = ref('')
   const typing = ref(false)
+  /** 语音转写可用性（session 建立时后端按平台参数判定）：控制「可按住转文字」文案与 mic 提示图标 */
+  const asrAvailable = ref(false)
   const scrollInto = ref('')
   const quickQuestions = ref<string[]>([])
   const { open: openHumanService } = useCustomerService()
@@ -61,6 +63,7 @@ export function createAssistantChat() {
       if (expectedGen !== gen) return
       sessionId.value = res.data.sessionId
       context.value = res.data.context
+      asrAvailable.value = res.data.asrAvailable === true
       quickQuestions.value = res.data.quickQuestions?.length
         ? res.data.quickQuestions
         : FALLBACK_QUICK
@@ -88,6 +91,7 @@ export function createAssistantChat() {
     sessionId.value = ''
     input.value = ''
     typing.value = false
+    asrAvailable.value = false
     try {
       const res = await assistantApi.config(contextSlug.value || undefined)
       if (currentGen !== gen) return false
@@ -205,6 +209,7 @@ export function createAssistantChat() {
     messages,
     input,
     typing,
+    asrAvailable,
     scrollInto,
     quickQuestions,
     init,

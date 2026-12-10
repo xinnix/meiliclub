@@ -32,6 +32,8 @@ export interface AssistantSession {
   context: AssistantContext | null
   quickQuestions: string[]
   history: { role: 'user' | 'assistant'; content: string }[]
+  /** 语音转写可用性（后端按平台参数实时判定）：控制「可按住转文字」文案与提示图标 */
+  asrAvailable: boolean
 }
 
 /** 知识库参考标注（与后端 AssistantChatResponse.references 对齐） */

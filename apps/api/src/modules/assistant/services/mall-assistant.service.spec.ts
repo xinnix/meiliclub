@@ -187,6 +187,18 @@ describe('MallAssistantService 门控与会话', () => {
     );
   });
 
+  it('session 响应带 asrAvailable：绑定接入生效 true，未配置 false（前端据此切换语音提示文案）', async () => {
+    const ok = makeDeps({ settings: { ASR_LLM_CONFIG_ID: 'asr_cfg' } });
+    await expect(ok.service.ensureSession({ userId: 'user_1' })).resolves.toMatchObject({
+      asrAvailable: true,
+    });
+
+    const none = makeDeps({});
+    await expect(none.service.ensureSession({ userId: 'user_1' })).resolves.toMatchObject({
+      asrAvailable: false,
+    });
+  });
+
   it('登录态访问他人会话 → 403', async () => {
     const { service } = makeDeps();
     await expect(service.chat(chatInput({ userId: 'intruder' }))).rejects.toThrow(
