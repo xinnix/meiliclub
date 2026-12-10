@@ -8,7 +8,6 @@ import { articleApi } from '@/api/article'
 import { channelApi } from '@/api/channel'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { formatPrice, mallApi, productApi } from '@/api/mall'
-import { pointsApi } from '@/api/points'
 import { skinApi } from '@/api/skin'
 
 definePage({
@@ -28,13 +27,12 @@ const productsError = ref(false)
 const articles = ref<ArticleListItem[]>([])
 const recommendProducts = ref<MallRecommendProduct[]>([])
 const userInfo = ref<{ nickname?: string; avatar?: string; username?: string }>({})
-const pointsBalance = ref<number | null>(null)
 
 // ─── 今日为你卡 ───────────────────────────────────────────────
 const greeting = ref('')
-/** 已绑美容师（state a）；binding 失败/未绑为 null → 降级引导态 */
+/** 已绑美容师（独立卡渲染条件）；binding 失败/未绑为 null → 整块隐藏 */
 const boundStaff = ref<{ name: string; title: string | null; avatar: string | null } | null>(null)
-/** 绑定门店名（state a 副行 / state b 带店名） */
+/** 绑定门店名（美容师卡副行） */
 const boundStoreName = ref('')
 /** 可用券计数（同一次 myCoupons 派生；口径同 store/bound.vue） */
 const issuedStoreCouponCount = ref(0)
@@ -110,16 +108,15 @@ onShow(() => {
 onPullDownRefresh(async () => {
   const tasks: Promise<void>[] = [loadArticles(), loadRecommendProducts()]
   if (isLoggedIn.value) {
-    tasks.push(loadPoints(), loadBinding(), loadCoupons(), loadReports())
+    tasks.push(loadBinding(), loadCoupons(), loadReports())
   }
   await Promise.all(tasks)
   uni.stopPullDownRefresh()
 })
 
-/** 未登录：清空会员态（今日卡只剩问候 + 品牌句 + 顾问引导行） */
+/** 未登录：清空会员态（今日卡只剩问候 + 品牌句，美容师卡不渲染） */
 function resetMemberSnapshot() {
   userInfo.value = {}
-  pointsBalance.value = null
   boundStaff.value = null
   boundStoreName.value = ''
   issuedStoreCouponCount.value = 0
@@ -129,23 +126,12 @@ function resetMemberSnapshot() {
 
 /** 登录态并行拉会员快照；每块独立 try/catch，单块失败只降级自己 */
 function loadMemberSnapshot() {
-  void loadPoints()
   void loadBinding()
   void loadCoupons()
   void loadReports()
 }
 
-/** 积分快照：首页只取余额（成长值/等级明细归「我的」页） */
-async function loadPoints() {
-  try {
-    const res = await pointsApi.getSummary()
-    pointsBalance.value = res.data?.pointsBalance ?? 0
-  } catch {
-    pointsBalance.value = null
-  }
-}
-
-/** 渠道绑定：已绑→美容师行（a 态）；失败/未绑静默降级引导态（b/c 态，401 属预期） */
+/** 渠道绑定：仅用于已绑美容师卡；失败/未绑静默整块隐藏（401 属预期） */
 async function loadBinding() {
   try {
     const res = await channelApi.getBinding()
@@ -217,23 +203,9 @@ function formatDate(dateStr?: string) {
   return dateStr.slice(0, 10).replace(/-/g, '.')
 }
 
-function goToLogin() {
-  uni.navigateTo({ url: '/pages/login' })
-}
-
-/** 专属顾问：一对一顾问页（未登录引导行） */
-function goToStaff() {
-  uni.navigateTo({ url: '/pages/staff/index' })
-}
-
-/** 她的门店：已绑美容师行 */
+/** 她的门店：已绑美容师卡 */
 function goToMyStore() {
   uni.navigateTo({ url: '/pages/store/bound' })
-}
-
-/** 引导绑店：领券选店 */
-function goToStoreClaim() {
-  uni.navigateTo({ url: '/pages/store/claim' })
 }
 
 /** 券包：到店券 + 兑换卡两分区 */
@@ -275,14 +247,6 @@ function startScan() {
     fail: () => {},
   })
 }
-
-function goToPoints() {
-  if (isLoggedIn.value) {
-    uni.navigateTo({ url: '/pages/points/index' })
-  } else {
-    goToLogin()
-  }
-}
 </script>
 
 <template>
@@ -307,66 +271,22 @@ function goToPoints() {
       </view>
     </view>
 
-    <!-- 今日为你主卡：问候 + 今日一句 + 专属美容师三态 + 快捷 chips（会员资产明细归「我的」） -->
+    <!-- 今日为你主卡：小芬标识 + 问候 + 今日一句 + 快捷 chips（会员资产明细归「我的」） -->
     <view class="px-4 pt-3">
       <view class="today-card">
-        <view class="greet-row">
-          <text class="greet-text">{{
-            isLoggedIn ? `${greeting}，${displayName}` : '你好，新朋友'
-          }}</text>
-          <view class="points-chip" @tap="goToPoints">
-            <text v-if="isLoggedIn" class="points-chip-num">{{
-              pointsBalance !== null ? pointsBalance : '···'
-            }}</text>
-            <text v-else class="points-chip-num">登录</text>
-            <text class="points-chip-label">积分</text>
+        <!-- 小芬标识行：spark 视觉锤（同问小芬 dock），今日一句是数据模板不加 AI 徽章 -->
+        <view class="today-head">
+          <view class="today-head-spark">
+            <UiIcon name="spark" :size="26" color="#55611C" />
           </view>
+          <text class="today-head-title">小芬 · 今日为你</text>
         </view>
+
+        <text class="greet-text">{{
+          isLoggedIn ? `${greeting}，${displayName}` : '你好，新朋友'
+        }}</text>
 
         <text class="today-line">{{ todayLine }}</text>
-
-        <!-- 专属美容师行三态（同屏只出现一个）：a 已绑 / b 已登录未绑引导 / c 未登录顾问 -->
-        <view v-if="isLoggedIn && boundStaff" class="advisor-row" @tap="goToMyStore">
-          <image
-            v-if="boundStaff.avatar"
-            class="advisor-avatar"
-            :src="boundStaff.avatar"
-            mode="aspectFill"
-          />
-          <view v-else class="advisor-avatar advisor-avatar-fallback">
-            <text class="advisor-avatar-letter">{{ avatarLetter(boundStaff.name) }}</text>
-          </view>
-          <view class="advisor-meta">
-            <view class="advisor-name-row">
-              <text class="advisor-name">{{ boundStaff.name }}</text>
-              <text v-if="boundStaff.title" class="advisor-title">{{ boundStaff.title }}</text>
-            </view>
-            <text v-if="boundStoreName" class="advisor-sub">{{ boundStoreName }}</text>
-          </view>
-          <text class="advisor-link">她的门店 ›</text>
-        </view>
-
-        <view v-else-if="isLoggedIn" class="advisor-row" @tap="goToStoreClaim">
-          <view class="advisor-avatar advisor-avatar-fallback">
-            <text class="advisor-avatar-plus">+</text>
-          </view>
-          <view class="advisor-meta">
-            <text class="advisor-name">到店扫码，加你的专属美容师</text>
-            <text v-if="boundStoreName" class="advisor-sub">{{ boundStoreName }}</text>
-          </view>
-          <text class="advisor-link">去绑定 ›</text>
-        </view>
-
-        <view v-else class="advisor-row" @tap="goToStaff">
-          <view class="advisor-avatar advisor-avatar-fallback">
-            <text class="advisor-avatar-letter">顾</text>
-          </view>
-          <view class="advisor-meta">
-            <text class="advisor-name">专属顾问</text>
-            <text class="advisor-sub">一对一 · 懂你所需</text>
-          </view>
-          <text class="advisor-link">了解更多 ›</text>
-        </view>
 
         <!-- 快捷 chips：空/加载失败整组隐藏 -->
         <view v-if="hasChips" class="chips-row">
@@ -380,6 +300,29 @@ function goToPoints() {
             <text class="chip-text">兑换卡</text>
           </view>
         </view>
+      </view>
+    </view>
+
+    <!-- 专属美容师卡：仅已绑门店美容师时展示，否则整块隐藏（白卡，同原 advisor 材质） -->
+    <view v-if="isLoggedIn && boundStaff" class="px-4 pt-3">
+      <view class="staff-card" @tap="goToMyStore">
+        <image
+          v-if="boundStaff.avatar"
+          class="staff-avatar"
+          :src="boundStaff.avatar"
+          mode="aspectFill"
+        />
+        <view v-else class="staff-avatar staff-avatar-fallback">
+          <text class="staff-avatar-letter">{{ avatarLetter(boundStaff.name) }}</text>
+        </view>
+        <view class="staff-meta">
+          <view class="staff-name-row">
+            <text class="staff-name">{{ boundStaff.name }}</text>
+            <text v-if="boundStaff.title" class="staff-title">{{ boundStaff.title }}</text>
+          </view>
+          <text v-if="boundStoreName" class="staff-sub">{{ boundStoreName }}</text>
+        </view>
+        <text class="staff-link">她的门店 ›</text>
       </view>
     </view>
 
@@ -586,14 +529,34 @@ function goToPoints() {
   padding: 30rpx 28rpx;
 }
 
-.greet-row {
+/* 小芬标识行：lime 圆底 + 橄榄色 spark（问小芬视觉锤，同 AssistantDock；结构仿 mono today.vue brief__head） */
+.today-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
+  gap: 14rpx;
+}
+
+.today-head-spark {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  background: #eef2d3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.today-head-title {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2a2a2e;
+  letter-spacing: 1rpx;
 }
 
 .greet-text {
+  display: block;
+  margin-top: 20rpx;
   font-size: 30rpx;
   font-weight: 700;
   color: #2a2a2e;
@@ -613,47 +576,15 @@ function goToPoints() {
   letter-spacing: 1rpx;
 }
 
-/* 积分快照 chip：小号衬线数字 + 积分小字（不再大数字铺张；未登录显示「登录」） */
-.points-chip {
-  display: flex;
-  align-items: baseline;
-  gap: 6rpx;
-  background: rgba(255, 255, 255, 0.7);
-  border: 1rpx solid rgba(210, 194, 232, 0.8);
-  border-radius: 999rpx;
-  padding: 10rpx 22rpx;
-  flex-shrink: 0;
-  transition: opacity 0.2s ease;
-
-  &:active {
-    opacity: 0.85;
-  }
-}
-
-.points-chip-num {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #2a2a2e;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.points-chip-label {
-  font-size: 20rpx;
-  color: #6e47b0;
-}
-
-/* 专属美容师行三态：a 已绑（头像/首字兜底）/ b 引导绑店 / c 未登录顾问 */
-.advisor-row {
-  margin-top: 26rpx;
+/* 专属美容师卡：白卡 + 发丝线（沿用原 advisor 材质），仅已绑美容师时展示 */
+.staff-card {
   display: flex;
   align-items: center;
-  gap: 18rpx;
-  padding: 20rpx;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1rpx solid rgba(210, 194, 232, 0.5);
-  border-radius: 28rpx;
+  gap: 22rpx;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.4);
+  border-radius: 40rpx;
+  padding: 28rpx;
   transition: opacity 0.2s ease;
 
   &:active {
@@ -661,61 +592,54 @@ function goToPoints() {
   }
 }
 
-.advisor-avatar {
-  width: 76rpx;
-  height: 76rpx;
+.staff-avatar {
+  width: 84rpx;
+  height: 84rpx;
   border-radius: 50%;
   background: #efe8f7;
   border: 2rpx solid rgba(210, 194, 232, 0.8);
   flex-shrink: 0;
 }
 
-.advisor-avatar-fallback {
+.staff-avatar-fallback {
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.advisor-avatar-letter {
+.staff-avatar-letter {
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 32rpx;
+  font-size: 34rpx;
   font-weight: 700;
   color: #6e47b0;
 }
 
-.advisor-avatar-plus {
-  font-size: 36rpx;
-  font-weight: 400;
-  color: #6e47b0;
-  line-height: 1;
-}
-
-.advisor-meta {
+.staff-meta {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4rpx;
+  gap: 6rpx;
   overflow: hidden;
 }
 
-.advisor-name-row {
+.staff-name-row {
   display: flex;
   align-items: center;
   gap: 12rpx;
   overflow: hidden;
 }
 
-.advisor-name {
-  font-size: 26rpx;
-  font-weight: 700;
+.staff-name {
+  font-size: 30rpx;
+  font-weight: 600;
   color: #2a2a2e;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.advisor-title {
+.staff-title {
   font-size: 20rpx;
   color: #6e47b0;
   background: #efe8f7;
@@ -724,7 +648,7 @@ function goToPoints() {
   flex-shrink: 0;
 }
 
-.advisor-sub {
+.staff-sub {
   font-size: 22rpx;
   color: #8a8a92;
   overflow: hidden;
@@ -732,7 +656,7 @@ function goToPoints() {
   white-space: nowrap;
 }
 
-.advisor-link {
+.staff-link {
   font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
