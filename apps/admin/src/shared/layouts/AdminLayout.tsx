@@ -42,6 +42,16 @@ import {
   SoundOutlined,
   RocketOutlined,
   IdcardOutlined,
+  FundOutlined,
+  ShopOutlined,
+  HighlightOutlined,
+  ScanOutlined,
+  ShareAltOutlined,
+  FieldTimeOutlined,
+  FormOutlined,
+  ScheduleOutlined,
+  InboxOutlined,
+  StopOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import {
@@ -97,6 +107,16 @@ const iconMap: Record<string, React.ReactNode> = {
   SoundOutlined: <SoundOutlined />,
   RocketOutlined: <RocketOutlined />,
   IdcardOutlined: <IdcardOutlined />,
+  FundOutlined: <FundOutlined />,
+  ShopOutlined: <ShopOutlined />,
+  HighlightOutlined: <HighlightOutlined />,
+  ScanOutlined: <ScanOutlined />,
+  ShareAltOutlined: <ShareAltOutlined />,
+  FieldTimeOutlined: <FieldTimeOutlined />,
+  FormOutlined: <FormOutlined />,
+  ScheduleOutlined: <ScheduleOutlined />,
+  InboxOutlined: <InboxOutlined />,
+  StopOutlined: <StopOutlined />,
 };
 
 const icon = (name: string) => iconMap[name] ?? <SettingOutlined />;
