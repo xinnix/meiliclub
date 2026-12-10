@@ -43,18 +43,39 @@ const voice = createAssistantVoice(
 )
 const { recording, transcribing, cancelPending, startHold, moveHold, endHold } = voice
 
-// focus 受控：点击打字时同步 true，长按起录前置 false 收键盘（focus true→false 驱动 blur）
+// focus 受控：点按拦截层/编辑时同步 true，blur（含系统收起键盘）归位 false；
+// 长按起录前置 false 收键盘（focus true→false 驱动 blur）。不归位的话键盘被系统
+// 收起后值僵在 true，快速点按拦截层再设 true 是同值不会触发重新聚焦。
 const inputFocus = ref(false)
 function onInputFocus() {
   inputFocus.value = true
 }
-/** 长按输入框起录：先收键盘再起录 */
+function onInputBlur() {
+  inputFocus.value = false
+}
+/** 长按输入框起录：先收键盘再起录；语音不可用时不介入（input 行为完全原生） */
 function beginVoice(e: { touches: { clientY: number }[] }) {
+  if (!asrAvailable.value) return
   inputFocus.value = false
   startHold(e)
 }
 function onMicHintTap() {
   uni.showToast({ title: '长按输入框即可语音输入', icon: 'none' })
+}
+
+// 语音可用态输入框被透明拦截层覆盖（input 不直接接收触摸，根治长按触发原生 focus 弹键盘）：
+// 快速抬起（<300ms）视为点按 → 编程式聚焦真 input（键盘弹出，光标落尾部可接受）；
+// 按住不松走 longpress 起录复用既有录音流；语音不可用态不渲染拦截层，input 行为完全原生。
+const INTERCEPT_TAP_MS = 300
+let interceptTouchStartAt = 0
+function onInterceptTouchStart() {
+  interceptTouchStartAt = Date.now()
+}
+function onInterceptTouchEnd() {
+  endHold() // 未起录时幂等 no-op；按住起录过则走既有收尾
+  if (!recording.value && Date.now() - interceptTouchStartAt < INTERCEPT_TAP_MS) {
+    inputFocus.value = true
+  }
 }
 
 onLoad(async (options: any) => {
@@ -185,11 +206,22 @@ onLoad(async (options: any) => {
             :disabled="typing || transcribing"
             :focus="inputFocus"
             @focus="onInputFocus"
+            @blur="onInputBlur"
             @confirm="() => send()"
             @longpress="beginVoice"
             @touchmove="moveHold"
             @touchend="endHold"
             @touchcancel="endHold"
+          />
+          <!-- 语音可用态：透明拦截层盖住 input 承接手势（长按起录/快速抬起点按聚焦），input 不再是触摸目标 -->
+          <view
+            v-if="asrAvailable"
+            class="input-intercept"
+            @touchstart.stop="onInterceptTouchStart"
+            @longpress.stop="beginVoice"
+            @touchmove.stop="moveHold"
+            @touchend.stop="onInterceptTouchEnd"
+            @touchcancel.stop="endHold"
           />
         </view>
         <!-- #endif -->
@@ -505,5 +537,15 @@ onLoad(async (options: any) => {
 .input-wrap {
   flex: 1;
   min-width: 0;
+  position: relative;
+}
+/* 语音可用态拦截层：盖住 input 承接手势（longpress 起录/快速抬起点按聚焦），input 不接收触摸 */
+.input-intercept {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
 }
 </style>
