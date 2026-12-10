@@ -4,7 +4,16 @@ on:
   push:
     branches:
       - main
+    paths-ignore: ['**.md', 'plans/**', 'docs/**']
+  pull_request:
+    branches:
+      - main
+    paths-ignore: ['**.md', 'plans/**', 'docs/**']
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   REGISTRY: ghcr.io
@@ -13,53 +22,8 @@ env:
   VITE_API_URL: /trpc
 
 jobs:
-  type-check:
+  checks:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.12.4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Type Check
-        # generate 必须走 exec：database 包没有 generate script，
-        # `pnpm --filter @meiliclub/database generate` 会空转导致 Prisma client 缺失
-        run: pnpm --filter @meiliclub/shared build && pnpm --filter @meiliclub/database exec prisma generate && pnpm type-check
-
-  lint:
-    runs-on: ubuntu-latest
-    needs: type-check
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.12.4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Format check
-        run: pnpm format:check
-
-  test:
-    runs-on: ubuntu-latest
-    needs: [type-check, lint]
     steps:
       - uses: actions/checkout@v4
 
@@ -78,13 +42,25 @@ jobs:
         run: pnpm --filter @meiliclub/shared build
 
       - name: Generate Prisma Client
+        # generate 必须走 exec：database 包没有 generate script，
+        # `pnpm --filter @meiliclub/database generate` 会空转导致 Prisma client 缺失
         run: pnpm --filter @meiliclub/database exec prisma generate
+
+      - name: Type Check
+        run: pnpm type-check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
 
       - name: Run tests
         run: pnpm test
 
   build-and-push:
-    needs: [type-check, lint, test]
+    needs: [checks]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
