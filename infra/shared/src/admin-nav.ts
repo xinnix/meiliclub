@@ -94,17 +94,18 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     icon: 'TeamOutlined',
     pages: [
       { key: '/customers', label: '客户管理', icon: 'UserOutlined', permission: 'contact:read' },
-      {
-        key: '/segments',
-        label: '客户分群',
-        icon: 'PartitionOutlined',
-        permission: 'segment:read',
-      },
+      // 标签在前：SegmentConditionSchema 有 type:'tag' 条件，标签是分群的输入
       {
         key: '/customer-tags',
         label: '客户标签',
         icon: 'TagsOutlined',
         permission: 'contacttag:read',
+      },
+      {
+        key: '/segments',
+        label: '客户分群',
+        icon: 'PartitionOutlined',
+        permission: 'segment:read',
       },
       { key: '/kf/memories', label: '客户记忆', icon: 'BulbOutlined', permission: 'contact:read' },
     ],
@@ -488,6 +489,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     icon: 'RobotOutlined',
     pages: [
       {
+        key: '/llm-configs',
+        label: 'LLM 接入',
+        icon: 'ApiOutlined',
+        // 2026-12-10 从「系统设置」挪入；排首位——LLM 凭据是 Agent/知识库/触发器的接入前提
+        permission: 'llmconfig:read',
+      },
+      {
         key: '/agent-profiles',
         label: 'Agent 配置',
         icon: 'RobotOutlined',
@@ -500,13 +508,6 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'agenttrigger:read',
       },
       { key: '/knowledge', label: '知识库', icon: 'BookOutlined', permission: 'knowledge:read' },
-      {
-        key: '/llm-configs',
-        label: 'LLM 接入',
-        icon: 'ApiOutlined',
-        // 2026-12-10 从「系统设置」挪入：AI 接入实体与 Agent/知识库同域
-        permission: 'llmconfig:read',
-      },
       {
         key: '/llm-usage',
         label: 'AI 用量',
@@ -724,7 +725,6 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     label: '客户',
     resources: [
       { resource: 'contact', label: '客户', actions: [{ action: 'read', label: '查看' }] },
-      { resource: 'segment', label: '客户分群', actions: CRUD() },
       {
         resource: 'contacttag',
         label: '客户标签',
@@ -733,6 +733,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
           { action: 'write', label: '打标 / 代处理（含调整客户归属）' },
         ],
       },
+      { resource: 'segment', label: '客户分群', actions: CRUD() },
     ],
   },
   {

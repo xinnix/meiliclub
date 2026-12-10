@@ -117,13 +117,14 @@ describe('迁移后的判定链修复', () => {
     expect(beforeVisibleWithoutGroup).not.toContain('/segments');
 
     // 迁移后：MAPPING 会补齐 segment:read，三个页面都真正可进
+    // （顺序随 2026-12-10 IA 重组：标签是分群条件的输入，标签页排分群前）
     const migrated = [...new Set([...before, ...MAPPING['menu:customer']])];
     const afterVisible = pagesVisibleTo(migrated);
     expect(afterVisible).toEqual([
       '/dashboard',
       '/customers',
-      '/segments',
       '/customer-tags',
+      '/segments',
       '/kf/memories',
     ]);
   });
