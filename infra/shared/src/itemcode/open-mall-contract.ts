@@ -539,6 +539,8 @@ export const QUERY_ENDPOINTS = {
   products: '/open/mall/query/products',
   /** M3-C 顾客活动（按手机号查扫码/售出/业绩摘要；两仓 open_mall_contract 同步维护） */
   customer_activity: '/open/mall/query/customer_activity',
+  /** 门店健康度 mono 域指标（meiliclub 每日快照拉取；两仓同步维护，形状冻结于 shared/store-health.ts） */
+  store_metrics: '/open/mall/query/store_metrics',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
@@ -550,6 +552,7 @@ export const QUERY_SCOPES: Record<QueryType, string> = {
   overview: 'query:overview',
   products: 'query:products',
   customer_activity: 'query:customer_activity',
+  store_metrics: 'query:store_metrics',
 };
 
 /** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */

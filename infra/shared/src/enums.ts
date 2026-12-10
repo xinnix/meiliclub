@@ -298,6 +298,7 @@ export const AgentTriggerActionEnum = z.enum([
   'PROFILE_REFRESH',
   'SUMMARY_REPORT',
   'STAFF_DAILY_REPORT',
+  'STORE_HEALTH_SNAPSHOT',
 ]);
 export type AgentTriggerAction = z.infer<typeof AgentTriggerActionEnum>;
 
