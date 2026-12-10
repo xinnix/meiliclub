@@ -56,7 +56,15 @@ export class ChannelBindingService {
             liveCode: { select: { id: true, name: true, qrUrl: true, status: true } },
           },
         },
-        storeStaff: { select: { id: true, name: true, phone: true } },
+        storeStaff: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            // 配对 Employee 的展示字段（首页/门店页头像与职务）；未配对为 null
+            employee: { select: { avatar: true, title: true } },
+          },
+        },
       },
     });
 
@@ -545,7 +553,15 @@ export class ChannelBindingService {
             liveCode: binding.store.liveCode ?? null,
           }
         : null,
-      storeStaff: binding.storeStaff ?? null,
+      storeStaff: binding.storeStaff
+        ? {
+            id: binding.storeStaff.id,
+            name: binding.storeStaff.name,
+            phone: binding.storeStaff.phone,
+            avatar: binding.storeStaff.employee?.avatar ?? null,
+            title: binding.storeStaff.employee?.title ?? null,
+          }
+        : null,
     };
   }
 }

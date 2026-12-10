@@ -55,6 +55,61 @@ export const RebindChannelBindingSchema = z
 export type RebindChannelBindingInput = z.infer<typeof RebindChannelBindingSchema>;
 
 // ============================================
+// 小程序「我的绑定」出参契约（GET /channel/binding，channel-binding.service getMine 视图）
+// ============================================
+
+/** 绑定内的美容师：avatar/title 透传配对 Employee（未配对两字段为 null） */
+export const ChannelStoreStaffViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  phone: z.string().nullable(),
+  avatar: z.string().nullable(),
+  title: z.string().nullable(),
+});
+export type ChannelStoreStaffView = z.infer<typeof ChannelStoreStaffViewSchema>;
+
+/** 门店绑定的企微活码 */
+export const ChannelLiveCodeViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  qrUrl: z.string().nullable(),
+  status: z.string(),
+});
+export type ChannelLiveCodeView = z.infer<typeof ChannelLiveCodeViewSchema>;
+
+export const ChannelStoreViewSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  address: z.string().nullable(),
+  phone: z.string().nullable(),
+  latitude: z.number().nullable(),
+  longitude: z.number().nullable(),
+  liveCode: ChannelLiveCodeViewSchema.nullable(),
+});
+export type ChannelStoreView = z.infer<typeof ChannelStoreViewSchema>;
+
+export const ChannelBindingViewSchema = z.object({
+  id: z.string(),
+  storeId: z.string().nullable(),
+  storeStaffId: z.string().nullable(),
+  dealerExternalId: z.number().nullable(),
+  source: z.string(),
+  status: z.string(),
+  /** REST JSON 序列化后的 ISO 时刻 */
+  createdAt: z.string(),
+  store: ChannelStoreViewSchema.nullable(),
+  storeStaff: ChannelStoreStaffViewSchema.nullable(),
+});
+export type ChannelBindingView = z.infer<typeof ChannelBindingViewSchema>;
+
+export const ChannelBindingResultSchema = z.object({
+  binding: ChannelBindingViewSchema.nullable(),
+  /** 12 个月内剩余换绑次数 */
+  remainingRebinds: z.number().int(),
+});
+export type ChannelBindingResult = z.infer<typeof ChannelBindingResultSchema>;
+
+// ============================================
 // 渠道管理端（C4 admin）—— 代客换绑 / 美容师配对 / 员工手机号维护
 // ============================================
 
