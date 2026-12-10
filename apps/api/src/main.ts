@@ -21,6 +21,7 @@ import { ItemcodeEventInboxService } from './modules/staff/services/itemcode-eve
 import { PointsService } from './modules/points/services/points.service';
 import { MembershipService } from './modules/points/services/membership.service';
 import { GiftService } from './modules/points/services/gift.service';
+import { CouponGrantService } from './modules/coupon/services/coupon-grant.service';
 import { appRouter } from './trpc/app.router';
 import {
   createContext,
@@ -38,6 +39,7 @@ import {
   setItemcodeEventInboxService,
   setPointsService,
   setMembershipService,
+  setCouponGrantService,
   setGiftService,
   setEmployeeService,
   setLiveCodeService,
@@ -233,6 +235,7 @@ async function bootstrap() {
   setPointsService(app.get(PointsService));
   setMembershipService(app.get(MembershipService));
   setGiftService(app.get(GiftService));
+  setCouponGrantService(app.get(CouponGrantService));
   setEmployeeService(app.get(EmployeeService));
   setAdvisorAssignService(app.get(AdvisorAssignService));
   setChannelPairingService(app.get(ChannelPairingService));

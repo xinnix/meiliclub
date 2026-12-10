@@ -14,6 +14,7 @@ import { ItemcodeDictSyncService } from '../modules/itemcode/services/itemcode-d
 import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
 import { GiftService } from '../modules/points/services/gift.service';
+import { CouponGrantService } from '../modules/coupon/services/coupon-grant.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
 import { AdvisorAssignService } from '../modules/employee/services/advisor-assign.service';
 import { ChannelPairingService } from '../modules/channel/services/channel-pairing.service';
@@ -50,6 +51,7 @@ let wechatPayServiceInstance: WechatPayService | null = null;
 let pointsServiceInstance: PointsService | null = null;
 let membershipServiceInstance: MembershipService | null = null;
 let giftServiceInstance: GiftService | null = null;
+let couponGrantServiceInstance: CouponGrantService | null = null;
 let wechatKfApiServiceInstance: WechatKfApiService | null = null;
 let wechatServiceInstance: WechatService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
@@ -111,6 +113,10 @@ export const setMembershipService = (service: MembershipService) => {
 
 export const setGiftService = (service: GiftService) => {
   giftServiceInstance = service;
+};
+
+export const setCouponGrantService = (service: CouponGrantService) => {
+  couponGrantServiceInstance = service;
 };
 
 export const setWechatPayService = (wechatPayService: WechatPayService) => {
@@ -218,6 +224,15 @@ export const getPointsService = (): PointsService => {
     throw new Error('PointsService 未注册（应在 main.ts 启动时通过 setPointsService 注入）');
   }
   return pointsServiceInstance;
+};
+
+export const getCouponGrantService = (): CouponGrantService => {
+  if (!couponGrantServiceInstance) {
+    throw new Error(
+      'CouponGrantService 未注册（应在 main.ts 启动时通过 setCouponGrantService 注入）',
+    );
+  }
+  return couponGrantServiceInstance;
 };
 
 export const getMembershipService = (): MembershipService => {

@@ -12,6 +12,13 @@ interface WechatSessionResponse {
 /** upload_shipping_info 结果：ok=上报成功；already_shipped=微信侧已发货（幂等哨兵，不算失败） */
 export type UploadShippingResult = 'ok' | 'already_shipped';
 
+/** 订阅消息发送结果：errcode≠0 一律 ok=false 不抛错（调用方降级），仅网络异常向上抛 */
+export interface SubscribeSendResult {
+  ok: boolean;
+  errcode?: number;
+  errmsg?: string;
+}
+
 interface DeliveryOption {
   id: string;
   name: string;
@@ -419,5 +426,34 @@ export class WechatService {
       this.logger.error('is_trade_managed 调用失败', error);
       return null;
     }
+  }
+
+  // ============================================================
+  // 小程序订阅消息（subscribe/send）—— 一次性订阅触达（券到账提醒，二期 item 43）
+  // ============================================================
+
+  /**
+   * 发送订阅消息（一次性模板，须用户已授权才可送达）。
+   * errcode≠0 一律返回 ok=false 不抛错：43101（用户未授权/授权耗尽）、47003（模板参数
+   * 不匹配）等都是调用方可降级的预期场景；仅网络异常向上抛。
+   * 文档: https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/mp-message-management/subscribe-message/sendMessage.html
+   */
+  async sendSubscribeMessage(
+    touser: string,
+    templateId: string,
+    data: Record<string, { value: string }>,
+    page?: string,
+  ): Promise<SubscribeSendResult> {
+    const accessToken = await this.getAccessToken();
+    const body: Record<string, unknown> = { touser, template_id: templateId, data };
+    if (page) body.page = page;
+    const result = await this.postApi('/cgi-bin/message/subscribe/send', accessToken, body);
+    if (result.errcode !== 0) {
+      this.logger.warn(
+        `订阅消息发送失败（调用方降级）touser=${touser}: ${result.errmsg} (errcode: ${result.errcode})`,
+      );
+      return { ok: false, errcode: result.errcode, errmsg: result.errmsg };
+    }
+    return { ok: true };
   }
 }
