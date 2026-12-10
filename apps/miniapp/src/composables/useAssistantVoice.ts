@@ -2,11 +2,12 @@ import { ref } from 'vue'
 import { assistantApi } from '@/api/assistant'
 
 /**
- * 小芬「按住说话」语音转文字（assistant-voice-input-plan §2/§3）：
- * 按住录音（mp3，≤60s）→ 松手上传 /assistant/asr 转写 → 文字回填输入框待发送。
+ * 小芬「长按输入框说话」语音转文字（assistant-voice-input-plan §2/§3）：
+ * 长按输入框起录（mp3，≤60s）→ 松手上传 /assistant/asr 转写 → 文字回填输入框待发送（可编辑再发）。
  * 仅微信小程序启用（H5 录音兼容性参差且生产仅小程序，调用方 #ifdef MP-WEIXIN 渲染入口）。
- * 手势：touchstart 起录 / touchmove 上滑（dy < -40px）标记取消 / touchend 收尾；
- * 按住中的提示交给 VoiceHoldOverlay 中央浮层（微信原生范式：松手结束 / 上滑取消，无秒数）。
+ * 手势：longpress 起录 / touchmove 上滑（dy < -40px）标记取消 / touchend 收尾；
+ * 入口手势由调用方在 input 与其外层 wrapper 双绑（部分平台原生组件不冒泡），
+ * startHold 幂等去重；按住中的提示交给 VoiceHoldOverlay 中央浮层（松手结束 / 上滑取消，无秒数）。
  * 授权拒绝引导 openSetting；转写结果不自动发送（识别错误可改，防污染对话历史）。
  * 独立页与底部抽屉共用（同 createAssistantChat 每实例一份状态的模式）。
  */
@@ -22,8 +23,6 @@ export function createAssistantVoice(
   onTranscribed: (text: string) => void,
   options?: { /** 返回 false 时不允许起录（如小芬回复中 typing 互斥） */ canHold?: () => boolean },
 ) {
-  /** 输入行处于「按住说话」模式（false = 文字输入） */
-  const voiceMode = ref(false)
   const recording = ref(false)
   const transcribing = ref(false)
   /** 上滑取消标记（touchmove 置位，touchend 消费） */
@@ -97,13 +96,9 @@ export function createAssistantVoice(
     })
   }
 
-  function toggleMode() {
-    if (transcribing.value || recording.value) return
-    voiceMode.value = !voiceMode.value
-  }
-
   function startHold(e: { touches: { clientY: number }[] }) {
-    if (transcribing.value || options?.canHold?.() === false) return
+    // 幂等防重入：手势在 input 与外层 wrapper 双绑（防部分平台不冒泡），可能触发两次
+    if (recording.value || transcribing.value || options?.canHold?.() === false) return
     touchStartY = e.touches[0]?.clientY ?? 0
     holdStartAt = Date.now()
     cancelPending.value = false
@@ -130,11 +125,9 @@ export function createAssistantVoice(
   }
 
   return {
-    voiceMode,
     recording,
     transcribing,
     cancelPending,
-    toggleMode,
     startHold,
     moveHold,
     endHold,

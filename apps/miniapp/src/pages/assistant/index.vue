@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onLoad } from '@dcloudio/uni-app'
+import { ref } from 'vue'
 import { formatPrice } from '@/api/mall'
 import { createAssistantChat } from '@/composables/useAssistantChat'
 import { createAssistantVoice } from '@/composables/useAssistantVoice'
@@ -30,27 +31,29 @@ const {
   openHumanService,
 } = chat
 
-// 按住说话（仅微信小程序渲染入口，H5 隐藏）：转写文字回填输入框，可编辑再发送。
-// 按住中提示走 VoiceHoldOverlay 中央浮层（微信原生范式），按钮本身不显示秒数。
+// 长按输入框说话（仅微信小程序渲染入口，H5 隐藏）：转写文字回填输入框，可编辑再发送。
+// 按住中提示走 VoiceHoldOverlay 中央浮层（微信原生范式）；手势在 input 与外层 wrapper 双绑，
+// 部分平台原生组件触摸事件不冒泡，handler 幂等去重。
 const voice = createAssistantVoice(
   (text) => {
     input.value = text
   },
   { canHold: () => !typing.value },
 )
-const {
-  voiceMode,
-  recording,
-  transcribing,
-  cancelPending,
-  toggleMode,
-  startHold,
-  moveHold,
-  endHold,
-} = voice
+const { recording, transcribing, cancelPending, startHold, moveHold, endHold } = voice
 
-function holdLabel() {
-  return transcribing.value ? '识别中…' : cancelPending.value ? '松开手指 取消发送' : '按住 说话'
+// focus 受控：点击打字时同步 true，长按起录前置 false 收键盘（focus true→false 驱动 blur）
+const inputFocus = ref(false)
+function onInputFocus() {
+  inputFocus.value = true
+}
+/** 长按输入框起录：先收键盘再起录 */
+function beginVoice(e: { touches: { clientY: number }[] }) {
+  inputFocus.value = false
+  startHold(e)
+}
+function onMicHintTap() {
+  uni.showToast({ title: '长按输入框即可语音输入', icon: 'none' })
 }
 
 onLoad(async (options: any) => {
@@ -162,30 +165,32 @@ onLoad(async (options: any) => {
       </scroll-view>
       <view class="input-row">
         <!-- #ifdef MP-WEIXIN -->
-        <view class="mode-btn" @tap="toggleMode">
-          <UiIcon :name="voiceMode ? 'keyboard' : 'mic'" :size="36" color="#5C5C64" />
+        <view class="mic-btn" @tap="onMicHintTap">
+          <UiIcon name="mic" :size="36" color="#8A8A92" />
         </view>
         <view
-          v-if="voiceMode"
-          class="hold-btn"
-          :class="{ recording, cancel: cancelPending, off: typing && !recording }"
-          @touchstart="startHold"
+          class="input-wrap"
+          @longpress="beginVoice"
           @touchmove="moveHold"
           @touchend="endHold"
           @touchcancel="endHold"
         >
-          {{ holdLabel() }}
+          <input
+            v-model="input"
+            class="input"
+            type="text"
+            placeholder="问问商品、订单、积分…"
+            confirm-type="send"
+            :disabled="typing || transcribing"
+            :focus="inputFocus"
+            @focus="onInputFocus"
+            @confirm="() => send()"
+            @longpress="beginVoice"
+            @touchmove="moveHold"
+            @touchend="endHold"
+            @touchcancel="endHold"
+          />
         </view>
-        <input
-          v-else
-          v-model="input"
-          class="input"
-          type="text"
-          placeholder="问问商品、订单、积分…"
-          confirm-type="send"
-          :disabled="typing"
-          @confirm="() => send()"
-        />
         <!-- #endif -->
         <!-- #ifndef MP-WEIXIN -->
         <input
@@ -465,12 +470,13 @@ onLoad(async (options: any) => {
   width: 100%;
 }
 .input {
-  flex: 1;
+  width: 100%;
   height: 72rpx;
   padding: 0 24rpx;
   background: #fff;
   border-radius: 36rpx;
   font-size: 28rpx;
+  box-sizing: border-box;
 }
 .send-btn {
   background: #1c1c22;
@@ -484,8 +490,8 @@ onLoad(async (options: any) => {
   background: #e6e3ec;
   color: #ffffff;
 }
-/* 按住说话（assistant-voice-input-plan §2）：模式切换 + 长按按钮 */
-.mode-btn {
+/* 长按输入框说话：mic 提示图标（点击出提示）+ input 包裹层（longpress 起录） */
+.mic-btn {
   width: 72rpx;
   height: 72rpx;
   display: flex;
@@ -493,31 +499,10 @@ onLoad(async (options: any) => {
   justify-content: center;
   background: #fff;
   border-radius: 36rpx;
-  font-size: 36rpx;
   flex-shrink: 0;
 }
-.hold-btn {
+.input-wrap {
   flex: 1;
-  height: 72rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #fff;
-  border-radius: 36rpx;
-  font-size: 28rpx;
-  color: #2a2a2e;
-}
-.hold-btn.recording {
-  background: #1c1c22;
-  color: #fff;
-}
-/* 上滑取消（微信原生范式）：按钮恢复浅底红字，与中央浮层的红色取消态呼应 */
-.hold-btn.cancel {
-  background: #fff;
-  color: #b3261e;
-  border: 1rpx solid #b3261e;
-}
-.hold-btn.off {
-  opacity: 0.5;
+  min-width: 0;
 }
 </style>
