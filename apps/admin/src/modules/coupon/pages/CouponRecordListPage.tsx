@@ -1,7 +1,12 @@
+import { useState } from 'react';
 import { Tooltip } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { Link } from 'react-router-dom';
+import { useList } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
+import { PermissionGuard } from '../../../shared/components/PermissionGuard';
+import { CouponGrantModal, GrantEntryButton } from '../components/CouponGrantModal';
+import type { ActiveTemplateOption } from '../components/couponGrantLogic';
 import {
   CouponClaimStatusTag,
   CouponStatusTag,
@@ -98,25 +103,51 @@ const columns: ColumnType<CouponRecord>[] = [
 ];
 
 export function CouponRecordListPage() {
+  // 定向发券入口（二期 D3）：ACTIVE 模板一次拉取，入口空态判断与 Modal 下拉共用
+  const [grantOpen, setGrantOpen] = useState(false);
+  const { query: templatesQuery, result: templatesResult } = useList({
+    resource: 'coupon.template',
+    pagination: { pageSize: 500 },
+    filters: [{ field: 'status', operator: 'eq', value: 'ACTIVE' }],
+  });
+  const activeTemplates = (templatesResult?.data ?? []) as ActiveTemplateOption[];
+
   return (
-    <StandardListPage<CouponRecord>
-      resource="coupon.issued"
-      title="发卡记录"
-      hideCreateButton
-      columns={columns}
-      filterFields={[
-        {
-          field: 'status',
-          type: 'select',
-          placeholder: '状态',
-          options: [
-            { value: 'ISSUED', label: '待使用' },
-            { value: 'REDEEMED', label: '已兑换' },
-            { value: 'EXPIRED', label: '已过期' },
-          ],
-        },
-      ]}
-      permissions={{ create: 'coupon:create', update: 'coupon:update', delete: 'coupon:delete' }}
-    />
+    <>
+      <StandardListPage<CouponRecord>
+        resource="coupon.issued"
+        title="发卡记录"
+        hideCreateButton
+        columns={columns}
+        specialActions={
+          <PermissionGuard permission="coupon:create">
+            <GrantEntryButton
+              activeCount={activeTemplates.length}
+              loading={templatesQuery.isLoading}
+              onClick={() => setGrantOpen(true)}
+            />
+          </PermissionGuard>
+        }
+        filterFields={[
+          {
+            field: 'status',
+            type: 'select',
+            placeholder: '状态',
+            options: [
+              { value: 'ISSUED', label: '待使用' },
+              { value: 'REDEEMED', label: '已兑换' },
+              { value: 'EXPIRED', label: '已过期' },
+            ],
+          },
+        ]}
+        permissions={{ create: 'coupon:create', update: 'coupon:update', delete: 'coupon:delete' }}
+      />
+      <CouponGrantModal
+        open={grantOpen}
+        templates={activeTemplates}
+        templatesLoading={templatesQuery.isLoading}
+        onClose={() => setGrantOpen(false)}
+      />
+    </>
   );
 }
