@@ -129,3 +129,82 @@ export async function verifyStoreVisitToken(secret: string, token: string): Prom
   }
   return diff === 0 ? parsed.orderNo : null;
 }
+
+// ============================================
+// 券发放反馈（CouponGrant，item 35）—— 发放四段式模板：
+// 发放 Issue → 触达 Touch → 领取 Claim → 到账/使用。
+// 营销策略 GRANT_COUPON 改「不领不入账」：券实例 userId=null，归属意图记在发放单，
+// 用户领取（claim）时才绑 Coupon.claimedUserId。契约供 mall REST 用户端
+// （/mall/coupon-grants/*）与 admin 发放记录列表共用；字段对齐 schema.prisma CouponGrant。
+// ============================================
+
+/** 发放单来源通道（v1 收 MARKETING / ADMIN_BATCH） */
+export const CouponGrantSourceChannelSchema = z.enum(['MARKETING', 'ADMIN_BATCH']);
+export type CouponGrantSourceChannel = z.infer<typeof CouponGrantSourceChannelSchema>;
+
+/** 触达状态：PENDING 待触达 → POPPED 已弹窗 / NOTIFIED 已站外通知 → SKIPPED 用户关闭过 / CLAIMED / EXPIRED */
+export const CouponGrantTouchStatusSchema = z.enum([
+  'PENDING',
+  'POPPED',
+  'NOTIFIED',
+  'SKIPPED',
+  'CLAIMED',
+  'EXPIRED',
+]);
+export type CouponGrantTouchStatus = z.infer<typeof CouponGrantTouchStatusSchema>;
+
+/** 领取状态（admin 发放记录派生列；存量无发放单的在账券无领取语义，为 null） */
+export const CouponGrantClaimStatusSchema = z.enum(['PENDING', 'CLAIMED', 'EXPIRED']);
+export type CouponGrantClaimStatus = z.infer<typeof CouponGrantClaimStatusSchema>;
+
+/** 待领取券摘要（grants.pending 列表项；后端已过滤未过期未领取） */
+export const CouponGrantSummarySchema = z.object({
+  grantId: z.string().min(1),
+  kind: CouponKindSchema,
+  templateName: z.string().min(1),
+  productName: z.string().min(1),
+  displayPriceFen: z.number().int(),
+  coverImage: z.string().nullable(),
+  /** ISO 时间串 */
+  expireAt: z.string().min(1),
+});
+export type CouponGrantSummary = z.infer<typeof CouponGrantSummarySchema>;
+
+/** GET /mall/coupon-grants/pending 输出 */
+export const CouponGrantPendingOutputSchema = z.object({
+  grants: z.array(CouponGrantSummarySchema),
+});
+export type CouponGrantPendingOutput = z.infer<typeof CouponGrantPendingOutputSchema>;
+
+/** claim 入参：strict 拒绝未声明字段（REST 侧 grantId 在路径，schema 为契约事实） */
+export const CouponGrantClaimInputSchema = z
+  .object({
+    grantId: z.string().min(1),
+  })
+  .strict();
+export type CouponGrantClaimInput = z.infer<typeof CouponGrantClaimInputSchema>;
+
+/** claim 输出：券摘要 + couponToken（REDEEM 卡「去使用」跳 redeem 页要带） */
+export const CouponGrantClaimOutputSchema = CouponGrantSummarySchema.extend({
+  couponId: z.string().min(1),
+  couponToken: z.string().min(1),
+  /** ISO 时间串 */
+  claimedAt: z.string().min(1),
+});
+export type CouponGrantClaimOutput = z.infer<typeof CouponGrantClaimOutputSchema>;
+
+/** 弹窗展示回执入参：strict（REST 侧 grantId 在路径，schema 为契约事实） */
+export const CouponGrantDisplayedInputSchema = z
+  .object({
+    grantId: z.string().min(1),
+  })
+  .strict();
+export type CouponGrantDisplayedInput = z.infer<typeof CouponGrantDisplayedInputSchema>;
+
+/** admin 发放记录行新增字段（C3 列数据契约；存量旧券三字段均可为 null） */
+export const CouponGrantAdminRowSchema = z.object({
+  claimStatus: CouponGrantClaimStatusSchema.nullable(),
+  claimedUserName: z.string().nullable(),
+  touchStatus: CouponGrantTouchStatusSchema.nullable(),
+});
+export type CouponGrantAdminRow = z.infer<typeof CouponGrantAdminRowSchema>;
