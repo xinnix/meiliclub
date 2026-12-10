@@ -64,6 +64,11 @@ export const API_ENDPOINTS = {
   mallCouponRedeem: (token: string) => `/mall/coupons/${token}/redeem`,
   mallMyCoupons: '/mall/coupons',
 
+  // 券发放反馈（CouponGrant 待领取；C2 契约见 coupongrant-c2-worker-spec.md，C1 落 mall REST）
+  couponGrantPending: '/mall/coupon-grants/pending',
+  couponGrantClaim: (grantId: string) => `/mall/coupon-grants/${grantId}/claim`,
+  couponGrantDisplayed: (grantId: string) => `/mall/coupon-grants/${grantId}/displayed`,
+
   // 服务台（服务档案/授权设置/服务动态/行为埋点/偏好题目配置）
   serviceDeskProfile: '/service-desk/profile',
   serviceDeskPreferenceQuestions: '/service-desk/preference-questions',
