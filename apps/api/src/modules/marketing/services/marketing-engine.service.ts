@@ -64,7 +64,12 @@ export class MarketingEngineService {
 
   private async processStrategy(strategy: MarketingStrategy, event: Event): Promise<void> {
     // 1. 主体解析（Event 身份列现成；USER 靠 userId / CONTACT 靠 contactId，不可交叉）
-    const subjectId = strategy.subjectType === 'USER' ? event.userId : event.contactId;
+    //    CONTACT 兜底桥（item 34 测肤送券）：小程序侧事件（如 behavior.skin_test_completed）
+    //    只带 userId，按 OneID 归并反查 Contact 补解析——仅空写不覆盖既有 contactId（OneID 1:1）
+    let subjectId = strategy.subjectType === 'USER' ? event.userId : event.contactId;
+    if (!subjectId && strategy.subjectType === 'CONTACT') {
+      subjectId = await this.resolveContactByUserId(event.userId);
+    }
     if (!subjectId) {
       this.logger.debug(
         `策略 ${strategy.id}(${strategy.name}) 事件 ${event.type} 缺${strategy.subjectType === 'USER' ? 'userId' : 'contactId'}，跳过`,
@@ -147,6 +152,24 @@ export class MarketingEngineService {
     } else {
       await this.executeSuggestCoupon(strategy, runId, subjectId, outcome);
     }
+  }
+
+  /**
+   * CONTACT 主体兜底：payload 只带 userId 无 contactId 时按 Contact.userId 反查（item 34）。
+   * 状态口径照 ContactStatus 现有用法（ARCHIVED 不参与，对齐 customer-profile/agent-trigger）；
+   * 多行取 lastActiveAt 最新；查不到返回 null（调用方保持跳过不报错）。
+   */
+  private async resolveContactByUserId(userId: string | null): Promise<string | null> {
+    if (!userId) return null;
+    const contact = await this.prisma.contact.findFirst({
+      where: { userId, status: { not: 'ARCHIVED' } },
+      orderBy: { lastActiveAt: 'desc' },
+      select: { id: true },
+    });
+    if (!contact) {
+      this.logger.debug(`CONTACT 兜底反查未命中 userId=${userId}（无归并 Contact），跳过`);
+    }
+    return contact?.id ?? null;
   }
 
   /** GRANT_POINTS：事务内幂等入账（P2002 抛错由上层 catch 记日志，run 留 PENDING 不误标 EXECUTED） */
