@@ -402,17 +402,19 @@ function startScan() {
 
 <template>
   <view class="page-root">
-    <!-- 品牌带（页面首行，随页滚动不 sticky）：wordmark + sub + 问候 + 黑 pill CTA，statusBarHeight 让出状态栏 -->
+    <!-- 品牌带（页面首行，随页滚动不 sticky）：字标区 + 问候与黑 pill CTA 同行，statusBarHeight 让出状态栏 -->
     <view class="brand-band" :style="{ paddingTop: `${statusBarHeight}px` }">
       <view class="brand-band-main">
         <text class="brand-wordmark">LUOLIH-FEN</text>
         <text class="brand-sub">美丽俱乐部 · 你的会员服务中心</text>
+      </view>
+      <view class="brand-greet-row">
         <text class="brand-greet">{{
           isLoggedIn ? `${greeting}，${displayName}` : '你好，新朋友'
         }}</text>
-      </view>
-      <view class="brand-cta" @tap="startScan">
-        <text class="brand-cta-text">扫码领积分</text>
+        <view class="brand-cta" @tap="startScan">
+          <text class="brand-cta-text">扫码领积分</text>
+        </view>
       </view>
     </view>
 
@@ -627,12 +629,10 @@ function startScan() {
   padding-bottom: calc(env(safe-area-inset-bottom) + 240rpx);
 }
 
-/* 品牌带：衬线问候 + 黑 pill CTA（文字为主角，首行随页滚动） */
+/* 品牌带：字标区 + 问候/黑 pill CTA 同行（首行随页滚动） */
 .brand-band {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24rpx;
+  flex-direction: column;
   margin: 20rpx 32rpx 0;
 }
 
@@ -651,15 +651,27 @@ function startScan() {
   color: #2a2a2e;
 }
 
-/* 问候（原 slogan 位，完全对齐员工端 lf-greet：Songti 衬线大字不加粗） */
+/* 问候与 CTA 同行：问候占满按钮左侧剩余宽（ellipsis 仅超长兜底），按钮固定不缩 */
+.brand-greet-row {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  margin: 26rpx 0 16rpx;
+}
+
+/* 问候（Songti 衬线 400 不加粗；34rpx 保证最坏态「晚上好，」+8 字名+… 在按钮左侧单行放下） */
 .brand-greet {
-  margin: 34rpx 0 22rpx;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', serif;
-  font-size: 54rpx;
+  font-size: 34rpx;
   font-weight: 400;
-  line-height: 1.25;
+  line-height: 1.3;
   letter-spacing: 1rpx;
   color: #2a2a2e;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* 副标（紧跟字标下，对齐员工端 lf-submark） */
@@ -731,7 +743,7 @@ function startScan() {
   margin-top: 20rpx;
 }
 
-/* 今日一句：全卡唯一衬线主角（加大行高、长句两行截断；切句轻淡入） */
+/* 今日一句：全卡唯一衬线主角（对齐员工端早报档 27rpx/400 不加粗，长句两行截断；切句轻淡入） */
 .today-line {
   flex: 1;
   min-width: 0;
@@ -740,9 +752,9 @@ function startScan() {
   -webkit-line-clamp: 2;
   overflow: hidden;
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 34rpx;
-  font-weight: 700;
-  line-height: 1.55;
+  font-size: 27rpx;
+  font-weight: 400;
+  line-height: 1.6;
   color: #2a2a2e;
   letter-spacing: 1rpx;
   animation: tip-fade-in 0.25s ease;
