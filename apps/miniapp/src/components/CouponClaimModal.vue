@@ -1,19 +1,30 @@
 <script setup lang="ts">
-import type { ClaimGrantResult, GrantKind, PendingGrant } from '@/api/coupon'
+import type { ClaimGrantResult, GrantKind } from '@/api/coupon'
+import type { ClaimQueueItem } from '@/utils/coupon-claim'
 import { computed, onMounted, ref } from 'vue'
 import { couponApi } from '@/api/coupon'
 import { formatPrice } from '@/api/mall'
-import { markClaimPopupDismissedToday } from '@/utils/coupon-claim'
+import {
+  ackPointsNotice,
+  markClaimPopupDismissedToday,
+  requestSubscribeOnce,
+} from '@/utils/coupon-claim'
 
 /**
- * 领券弹窗（券发放反馈 C2）：首页 onShow 拉到待领队列后挂载，逐张展示。
- * - 领取：claimGrant → toast「已放入券包」→ 成功态停留（REDEEM 出「去使用」），
+ * 领券弹窗（券发放反馈 C2；二期 D2 扩积分到账态）：首页 onShow 拉到待领队列后挂载，逐张展示。
+ * - COUPON 领取：claimGrant → toast「已放入券包」→ 成功态停留（REDEEM 出「去使用」），
  *   队列还有下一张时主按钮变「领取下一张」（不自动跳：给 REDEEM 卡「去使用」留驻留时间，
- *   toast 期间自动切卡会废掉这个入口）
- * - 先不领 / ✕ / 点遮罩：displayedGrant 回执 + 记当天频控 + 中止本轮队列
+ *   toast 期间自动切卡会废掉这个入口）；tap 时先调订阅消息授权（subscribeTmplId 非空），
+ *   授权结果不阻塞不改变领取流程（拒绝/失败静默继续）
+ * - POINTS 确认：展示「+N 积分已到账」，「知道了」= displayed 回执 + 出队进下一张
+ *   （确认不是拒绝，不落频控；积分项不触发订阅授权，无「先不领」）
+ * - 先不领 / ✕ / 点遮罩：当前项回执（券 displayedGrant / 积分 displayedPointsNotice）
+ *   + 记当天频控 + 中止本轮队列
  */
 interface Props {
-  grants: PendingGrant[]
+  queue: ClaimQueueItem[]
+  /** 券到账订阅消息模板 id（null=未配置，不调起订阅授权） */
+  subscribeTmplId: string | null
 }
 
 const props = defineProps<Props>()
@@ -28,36 +39,52 @@ const KIND_TEXT: Record<GrantKind, string> = {
 }
 
 /** 工作队列：挂载时从 props 复制，推进由组件内部管理（父级 close 时整队清空） */
-const queue = ref<PendingGrant[]>([...props.grants])
+const queue = ref<ClaimQueueItem[]>([...props.queue])
 const current = computed(() => queue.value[0] ?? null)
-/** display 展示中 / claimed 已领取成功态 */
+/** display 展示中 / claimed 已领取成功态（仅 COUPON 有 claimed 态；POINTS 单态直出） */
 const stage = ref<'display' | 'claimed'>('display')
 const claiming = ref(false)
 const claimedInfo = ref<ClaimGrantResult | null>(null)
 
 const hasMore = computed(() => queue.value.length > 1)
 
+/** 卡片左下 kind 标签文案 */
+const kindTagText = computed(() => {
+  const item = current.value
+  if (!item) return ''
+  return item.type === 'POINTS' ? '积分通知' : KIND_TEXT[item.grant.kind]
+})
+
 function fmtDate(iso: string): string {
   const d = new Date(iso)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** 展示回执（PENDING→POPPED）：每次展示一张卡时发，失败静默（下次进站还会弹） */
-function reportDisplayed(grantId: string) {
-  couponApi.displayedGrant(grantId).catch(() => {})
+/** 展示回执：券 PENDING→POPPED / 积分 PENDING→DISPLAYED；失败静默（下次进站还会弹） */
+function reportDisplayed(item: ClaimQueueItem) {
+  if (item.type === 'COUPON') {
+    couponApi.displayedGrant(item.grant.grantId).catch(() => {})
+  } else {
+    couponApi.displayedPointsNotice(item.notice.noticeId).catch(() => {})
+  }
 }
 
 onMounted(() => {
-  if (current.value) reportDisplayed(current.value.grantId)
+  if (current.value) reportDisplayed(current.value)
 })
 
-/** 立即领取：成功进成功态停留；失败保持展示态可重试 */
+/** 立即领取（仅 COUPON）：tap 上下文内同步调起订阅授权 → 成功进成功态停留；失败保持展示态可重试 */
 async function handleClaim() {
-  const grant = current.value
-  if (!grant || claiming.value) return
+  const item = current.value
+  if (!item || item.type !== 'COUPON' || claiming.value) return
   claiming.value = true
   try {
-    const res = await couponApi.claimGrant(grant.grantId)
+    // 订阅授权必须在 tap 手势上下文内同步调用（uni.requestSubscribeMessage 在
+    // requestSubscribeOnce 内同步执行，此 await 之前无其他异步点）；结果不改变领取流程
+    if (props.subscribeTmplId) {
+      await requestSubscribeOnce(props.subscribeTmplId)
+    }
+    const res = await couponApi.claimGrant(item.grant.grantId)
     claimedInfo.value = res.data
     stage.value = 'claimed'
     uni.showToast({ title: '已放入券包', icon: 'success' })
@@ -78,7 +105,23 @@ function handleNext() {
   }
   stage.value = 'display'
   claimedInfo.value = null
-  reportDisplayed(current.value.grantId)
+  reportDisplayed(current.value)
+}
+
+/** 积分「知道了」：知悉回执 + 出队进下一张（确认不落频控；回执失败照常出队） */
+function handleAck() {
+  const item = current.value
+  if (!item || item.type !== 'POINTS') return
+  const noticeId = item.notice.noticeId
+  couponApi.displayedPointsNotice(noticeId).catch(() => {})
+  queue.value = ackPointsNotice(queue.value, noticeId)
+  if (!current.value) {
+    emit('close')
+    return
+  }
+  stage.value = 'display'
+  claimedInfo.value = null
+  reportDisplayed(current.value)
 }
 
 /** 完成/去使用后收尾：清队列 + 通知父级关闭 */
@@ -95,10 +138,13 @@ function goRedeem() {
   uni.navigateTo({ url: `/pages/coupon/redeem?token=${token}` })
 }
 
-/** 先不领 / 展示态关闭：回执兜底 + 记当天频控 + 中止本轮队列 */
+/**
+ * 先不领 / ✕ / 遮罩：当前项回执兜底 + 记当天频控 + 中止本轮队列（对 POINTS 同样成立：
+ * ✕ 关闭积分卡 = 知悉 + 今天不再自动弹）
+ */
 function handleDismiss() {
-  const grant = current.value
-  if (grant) reportDisplayed(grant.grantId)
+  const item = current.value
+  if (item) reportDisplayed(item)
   markClaimPopupDismissedToday()
   finish()
 }
@@ -109,64 +155,88 @@ function handleDismiss() {
     <view class="claim-wrapper" @tap.stop>
       <view class="claim-container">
         <template v-if="current">
-          <!-- 券面主视觉：封面图或品牌渐变兜底 -->
+          <!-- 卡面主视觉：券封面图或品牌渐变兜底（积分卡走渐变兜底） -->
           <view class="claim-visual">
             <image
-              v-if="current.coverImage"
+              v-if="current.type === 'COUPON' && current.grant.coverImage"
               class="claim-cover"
-              :src="current.coverImage"
+              :src="current.grant.coverImage"
               mode="aspectFill"
             />
             <view v-else class="claim-visual-fallback">
-              <text class="claim-visual-wordmark">专属好礼</text>
+              <text class="claim-visual-wordmark">
+                {{ current.type === 'POINTS' ? '积分到账' : '专属好礼' }}
+              </text>
             </view>
             <view class="claim-kind-tag">
-              <text class="claim-kind-tag-text">{{ KIND_TEXT[current.kind] }}</text>
+              <text class="claim-kind-tag-text">{{ kindTagText }}</text>
             </view>
             <view class="claim-close" @tap="handleDismiss">
               <text class="claim-close-icon">✕</text>
             </view>
           </view>
 
-          <!-- 券信息：大字券名 + 商品名 + 面值 + 有效期 -->
+          <!-- 信息体：券（展示/已领取两态）与积分到账确认（单态） -->
           <view class="claim-body">
-            <template v-if="stage === 'display'">
-              <text class="claim-name">{{ current.templateName }}</text>
-              <text v-if="current.productName" class="claim-product">{{
-                current.productName
-              }}</text>
-              <view class="claim-price-row">
-                <text class="claim-price">¥{{ formatPrice(current.displayPriceFen) }}</text>
-                <text class="claim-price-label">券面价值</text>
-              </view>
-              <text class="claim-expire">{{ fmtDate(current.expireAt) }} 前有效</text>
+            <template v-if="current.type === 'COUPON'">
+              <template v-if="stage === 'display'">
+                <text class="claim-name">{{ current.grant.templateName }}</text>
+                <text v-if="current.grant.productName" class="claim-product">{{
+                  current.grant.productName
+                }}</text>
+                <view class="claim-price-row">
+                  <text class="claim-price">¥{{ formatPrice(current.grant.displayPriceFen) }}</text>
+                  <text class="claim-price-label">券面价值</text>
+                </view>
+                <text class="claim-expire">{{ fmtDate(current.grant.expireAt) }} 前有效</text>
 
-              <view class="claim-actions">
-                <view class="claim-btn-primary" :class="{ disabled: claiming }" @tap="handleClaim">
-                  <text class="claim-btn-primary-text">{{
-                    claiming ? '领取中…' : '立即领取'
-                  }}</text>
+                <view class="claim-actions">
+                  <view
+                    class="claim-btn-primary"
+                    :class="{ disabled: claiming }"
+                    @tap="handleClaim"
+                  >
+                    <text class="claim-btn-primary-text">{{
+                      claiming ? '领取中…' : '立即领取'
+                    }}</text>
+                  </view>
+                  <view class="claim-btn-secondary" @tap="handleDismiss">
+                    <text class="claim-btn-secondary-text">先不领</text>
+                  </view>
                 </view>
-                <view class="claim-btn-secondary" @tap="handleDismiss">
-                  <text class="claim-btn-secondary-text">先不领</text>
+              </template>
+
+              <template v-else>
+                <text class="claim-name">已放入券包</text>
+                <text class="claim-product">{{ current.grant.templateName }}</text>
+
+                <view class="claim-actions">
+                  <view
+                    v-if="current.grant.kind === 'REDEEM' && claimedInfo?.couponToken"
+                    class="claim-btn-use"
+                    @tap="goRedeem"
+                  >
+                    <text class="claim-btn-use-text">去使用</text>
+                  </view>
+                  <view class="claim-btn-primary" @tap="hasMore ? handleNext() : finish()">
+                    <text class="claim-btn-primary-text">{{
+                      hasMore ? '领取下一张' : '完成'
+                    }}</text>
+                  </view>
                 </view>
-              </view>
+              </template>
             </template>
 
             <template v-else>
-              <text class="claim-name">已放入券包</text>
-              <text class="claim-product">{{ current.templateName }}</text>
+              <!-- 积分到账确认：「知道了」= displayed 回执 + 出队（无去使用/无先不领） -->
+              <text class="claim-name">+{{ current.notice.delta }} 积分已到账</text>
+              <text v-if="current.notice.reason" class="claim-product">{{
+                current.notice.reason
+              }}</text>
 
               <view class="claim-actions">
-                <view
-                  v-if="current.kind === 'REDEEM' && claimedInfo?.couponToken"
-                  class="claim-btn-use"
-                  @tap="goRedeem"
-                >
-                  <text class="claim-btn-use-text">去使用</text>
-                </view>
-                <view class="claim-btn-primary" @tap="hasMore ? handleNext() : finish()">
-                  <text class="claim-btn-primary-text">{{ hasMore ? '领取下一张' : '完成' }}</text>
+                <view class="claim-btn-primary" @tap="handleAck">
+                  <text class="claim-btn-primary-text">知道了</text>
                 </view>
               </view>
             </template>
