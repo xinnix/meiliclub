@@ -84,6 +84,7 @@ model Admin {
   serviceScenarioUpdatedBy      ServiceScenario[]      @relation("ServiceScenarioUpdatedBy")
   skinServiceItemCreatedBy      SkinServiceItem[]      @relation("SkinServiceItemCreatedBy")
   skinServiceItemUpdatedBy      SkinServiceItem[]      @relation("SkinServiceItemUpdatedBy")
+  skinTipCreatedBy              SkinTip[]              @relation("SkinTipCreatedBy")
 
   @@index([email])
   @@index([username])
@@ -3110,6 +3111,31 @@ model SkinServiceItem {
   couponTemplates CouponTemplate[]
 
   @@map("skin_service_items")
+}
+
+// ============================================
+// 护肤 tips（skin_tips，2026-12-10）：小程序首页「今日一句」兜底位的运营内容库。
+// 兜底优先级：待用到店券 > 测肤报告 > 护肤 tips > 品牌句；tips 仅登录态经
+// GET /home/tips 按信号打分下发池（skinType 命中+2、季节命中+1、tags∩favorites +2、
+// tags∩taboo 整条排除），打分与标签明细不出顾客端，出参仅 {id, content}。
+// status 用 String + zod enum（同 SkinServiceItem 先例）；DRAFT 不下发。
+// ============================================
+model SkinTip {
+  id          String   @id @default(cuid())
+  content     String   @unique // 一句话术（≤36 字，zod 侧约束；unique 池内去重兜底）
+  skinTypes   String[] @default([]) // 命中肤质（干性/油性/混合性/敏感性，同 SkinReport.skinType 词表；空=全肤质通用）
+  seasons     String[] @default([]) // SPRING/SUMMER/AUTUMN/WINTER；空=全年通用
+  tags        String[] @default([]) // 自由词标签（favorites 命中 +2；taboo 命中整条排除）
+  status      String   @default("DRAFT") // DRAFT | ACTIVE | ARCHIVED
+  sort        Int      @default(0) // 越小越靠前（同分稳定序）
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("SkinTipCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([status, sort])
+  @@map("skin_tips")
 }
 
 // ============================================

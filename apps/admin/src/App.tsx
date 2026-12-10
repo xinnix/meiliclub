@@ -46,7 +46,7 @@ import { DashboardPage } from './modules/dashboard';
 import { InsightBoardPage } from './modules/insight';
 import { OpsBoardPage } from './modules/opsboard';
 import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/product';
-import { SkinServiceItemListPage } from './modules/skin';
+import { SkinServiceItemListPage, SkinTipListPage } from './modules/skin';
 import { ArticleListPage, ArticleCommentListPage } from './modules/article';
 import { GiftListPage, MembershipLevelListPage } from './modules/gift';
 import { StoreListPage } from './modules/store';
@@ -115,6 +115,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/orders': <OrderListPage />,
   '/products': <ProductListPage />,
   '/skin-service-items': <SkinServiceItemListPage />,
+  '/skin-tips': <SkinTipListPage />,
   '/external-orders': <ExternalOrderListPage />,
   '/stores': <StoreListPage />,
   '/channel-bindings': <ChannelBindingListPage />,
@@ -256,6 +257,7 @@ function AppContent() {
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
           { name: 'skinServiceItem', list: '/skin-service-items' },
+          { name: 'skinTip', list: '/skin-tips' },
           { name: 'order', list: '/orders' },
           { name: 'externalOrder', list: '/external-orders' },
           { name: 'store', list: '/stores' },

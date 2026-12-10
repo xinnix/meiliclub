@@ -56,6 +56,7 @@ import { contentStyleTemplateRouter } from '../modules/content/trpc/content-styl
 import { preferenceQuestionsRouter } from '../modules/service-desk/trpc/preference-questions.router';
 import { serviceScenarioRouter } from '../modules/service-desk/trpc/service-scenario.router';
 import { staffTaskRuleRouter } from '../modules/staff/trpc/staff-task-rule.router';
+import { skinTipRouter } from '../modules/skin/trpc/skin-tip.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -73,6 +74,7 @@ export const appRouter = router({
   product: productRouter,
   order: orderRouter,
   skinServiceItem: skinServiceItemRouter,
+  skinTip: skinTipRouter,
   store: storeRouter,
   merchant: merchantRouter,
   pos: posRouter,

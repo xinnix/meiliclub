@@ -49,6 +49,7 @@ import { MarketingModule } from './modules/marketing/module';
 import { ReferralModule } from './modules/referral/module';
 import { AibotModule } from './modules/aibot/module';
 import { ServiceDeskModule } from './modules/service-desk/module';
+import { HomeModule } from './modules/home/module';
 import { MerchantModule } from './modules/merchant/merchant.module';
 import { VisionModule } from './modules/vision/module';
 import { SkinModule } from './modules/skin/skin.module';
@@ -132,6 +133,7 @@ import { EventModule } from './modules/event/module';
     ReferralModule,
     AibotModule,
     ServiceDeskModule,
+    HomeModule, // 小程序首页（今日一句护肤 tips 兜底位，2026-12-10）
   ],
   providers: [
     Reflector,

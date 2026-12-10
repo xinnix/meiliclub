@@ -75,6 +75,9 @@ export const API_ENDPOINTS = {
   serviceDeskTimeline: '/service-desk/timeline',
   eventsTrack: '/events/track',
 
+  // 首页今日一句（护肤 tips 兜底池，登录态）
+  homeTips: '/home/tips',
+
   // 积分商城（礼品/积分/兑换）
   gifts: '/gifts',
   pointsSummary: '/points/summary',

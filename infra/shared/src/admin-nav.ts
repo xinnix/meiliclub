@@ -335,6 +335,14 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'article:read',
         section: 'content',
       },
+      {
+        key: '/skin-tips',
+        label: '护肤 Tips',
+        icon: 'StarOutlined',
+        // 小程序首页「今日一句」兜底位运营库（2026-12-10）：tips 池供给
+        permission: 'skinTip:read',
+        section: 'content',
+      },
     ],
   },
   {
@@ -862,6 +870,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       { resource: 'moment', label: '朋友圈内容', actions: CRUD() },
       { resource: 'article', label: '资讯', actions: CRUD() },
+      { resource: 'skinTip', label: '护肤 Tips（今日一句兜底位）', actions: CRUD() },
     ],
   },
   {
