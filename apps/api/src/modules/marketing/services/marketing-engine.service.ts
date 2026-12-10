@@ -10,16 +10,20 @@ import { SettingsService } from '../../settings/settings.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { MarketingStrategyService } from './marketing-strategy.service';
 import { MarketingDecisionService, type DecisionOutcome } from './marketing-decision.service';
+import { MarketingGrantNotifyService } from './marketing-grant-notify.service';
 
 const COUPON_TOKEN_RETRY_LIMIT = 3;
 
 /**
  * 营销引擎（F13）：统一事件流监听 → 策略匹配 → 频控 → 决策 → 分级执行。
  *
- * 分级自动化红线：GRANT_POINTS / GRANT_COUPON 全自动静默入账（站内权益到账，非客户触达：
- * 积分入流水、兑换卡入「我的兑换卡」，不外发任何消息）；
- * SUGGEST_COUPON 只落 SUGGESTED 建议行，实际发券永远在 sidebar REST（销售确认，触达红线），
- * 本模块不 import 任何消息发送通道（依赖图红线，对齐 agent-trigger）。
+ * 分级自动化（2026-12-10 item 35 修订）：
+ * GRANT_POINTS 全自动静默入账（积分入流水，站内权益无触达）；
+ * GRANT_COUPON「不领不入账」（券 userId=null + 发放单归属意图），发放后 best-effort
+ * 站外通知——KF 48h 窗口内发小程序卡片（owner 拍板，MarketingGrantNotifyService 局部
+ * 声明消息能力），不在窗口静默留 PENDING 待进站弹窗承接；
+ * SUGGEST_COUPON 只落 SUGGESTED 建议行，实际发券永远在 sidebar REST（销售确认，
+ * 触达红线保留于该动作）。
  *
  * 可靠性：EventEmitter2 是进程内通知，重启窗口丢事件由补扫（event-replay）兜底；
  * 实时广播与补扫双投递靠 MarketingRun @@unique([strategyId, eventId]) 幂等（P2002 静默），
@@ -36,6 +40,7 @@ export class MarketingEngineService {
     private readonly pointsService: PointsService,
     private readonly strategyService: MarketingStrategyService,
     private readonly decisionService: MarketingDecisionService,
+    private readonly grantNotify: MarketingGrantNotifyService,
   ) {}
 
   @OnEvent(EVENT_RECEIVED, { async: true })
@@ -197,7 +202,13 @@ export class MarketingEngineService {
     );
   }
 
-  /** GRANT_COUPON：校验模板可用/上限 → 直接发兑换卡到小程序用户（站内权益入账，fail-closed 上限不足 SKIPPED） */
+  /**
+   * GRANT_COUPON：「不领不入账」（item 35）——事务内两步，券实例不直归属（userId=null，
+   * ISSUED 语义=已发放待领取），归属意图记在发放单 CouponGrant（ownerUserId=主体），
+   * 用户领取（coupon-grants claim）时才绑 claimedUserId。
+   * 发放后 best-effort 站外通知：KF 48h 窗口内发小程序卡片，否则留 PENDING 待弹窗承接。
+   * fail-closed：模板不可用/上限不足 SKIPPED 不建券。
+   */
   private async executeGrantCoupon(
     strategy: MarketingStrategy,
     runId: string,
@@ -206,7 +217,13 @@ export class MarketingEngineService {
   ): Promise<void> {
     const template = await this.prisma.couponTemplate.findFirst({
       where: { id: strategy.couponTemplateId ?? '', status: 'ACTIVE', deletedAt: null },
-      select: { id: true, name: true, validDays: true, totalCount: true },
+      select: {
+        id: true,
+        name: true,
+        validDays: true,
+        totalCount: true,
+        product: { select: { coverImage: true } },
+      },
     });
     const skip = (reason: string) =>
       this.prisma.marketingRun.update({
@@ -229,19 +246,26 @@ export class MarketingEngineService {
     }
 
     // token 唯一冲突重新生成重试（镜像 SidebarCouponService.createWithRetry 模式，不跨模块引用）
-    let coupon: { id: string } | undefined;
+    let created: { couponId: string; grantId: string; couponToken: string } | undefined;
     let lastErr: unknown;
     for (let i = 0; i < COUPON_TOKEN_RETRY_LIMIT; i++) {
       try {
-        coupon = await this.prisma.coupon.create({
-          data: {
-            templateId: template.id,
-            userId: subjectId,
-            issuedVia: 'MARKETING',
-            expireAt: new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000),
-            token: randomBytes(16).toString('hex'),
-          },
-          select: { id: true },
+        created = await this.prisma.$transaction(async (tx) => {
+          const coupon = await tx.coupon.create({
+            data: {
+              templateId: template.id,
+              userId: null, // 不领不入账：归属意图在发放单，领取时才绑 claimedUserId
+              issuedVia: 'MARKETING',
+              expireAt: new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000),
+              token: randomBytes(16).toString('hex'),
+            },
+            select: { id: true, token: true },
+          });
+          const grant = await tx.couponGrant.create({
+            data: { couponId: coupon.id, ownerUserId: subjectId, sourceChannel: 'MARKETING' },
+            select: { id: true },
+          });
+          return { couponId: coupon.id, grantId: grant.id, couponToken: coupon.token };
         });
         break;
       } catch (err) {
@@ -252,19 +276,28 @@ export class MarketingEngineService {
         throw err;
       }
     }
-    if (!coupon) throw lastErr ?? new Error('兑换卡发放失败');
+    if (!created) throw lastErr ?? new Error('兑换卡发放失败');
 
     await this.prisma.marketingRun.update({
       where: { id: runId },
       data: {
         status: 'EXECUTED',
-        grantRef: coupon.id,
+        grantRef: created.couponId,
         decision: { ...outcome.output, couponTemplateId: template.id },
       },
     });
     this.logger.log(
-      `营销发卡：策略「${strategy.name}」用户=${subjectId} ← 「${template.name}」（run=${runId}）`,
+      `营销发卡（待领取）：策略「${strategy.name}」用户=${subjectId} ← 「${template.name}」（run=${runId} grant=${created.grantId}）`,
     );
+
+    // 站外通知（best-effort，内部已降级不抛错）：窗口内 KF 卡片 / 不在窗口留 PENDING
+    await this.grantNotify.notifyGrant({
+      grantId: created.grantId,
+      userId: subjectId,
+      couponToken: created.couponToken,
+      templateName: template.name,
+      coverImage: template.product?.coverImage ?? null,
+    });
   }
 
   /** SUGGEST_COUPON：校验模板可用 → SUGGESTED 建议行（发放动作在 sidebar REST 销售确认） */

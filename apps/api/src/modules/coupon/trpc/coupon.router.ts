@@ -4,6 +4,7 @@ import {
   CreateCouponTemplateSchema,
   UpdateCouponTemplateSchema,
   CouponStatusSchema,
+  type CouponGrantClaimStatus,
 } from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
@@ -122,7 +123,7 @@ export const couponRouter = router({
       }),
   }),
 
-  /** 发放记录（只读审计） */
+  /** 发放记录（只读审计；item 35 起带发放单领取/触达列） */
   issued: router({
     getMany: permissionProcedure('coupon', 'read')
       .input(listQuerySchema)
@@ -135,7 +136,7 @@ export const couponRouter = router({
           const parsed = CouponStatusSchema.safeParse(where.status);
           if (parsed.success) where.status = parsed.data;
         }
-        const [items, total] = await Promise.all([
+        const [rows, total] = await Promise.all([
           ctx.prisma.coupon.findMany({
             where,
             skip: (page - 1) * pageSize,
@@ -148,10 +149,30 @@ export const couponRouter = router({
               },
               claimedUser: { select: { id: true, username: true } },
               order: { select: { id: true, orderNo: true, status: true } },
+              grant: { select: { touchStatus: true } },
             },
           }),
           ctx.prisma.coupon.count({ where }),
         ]);
+        const now = Date.now();
+        const items = rows.map((row) => {
+          // 领取状态派生（C3 列契约）：发放单 CLAIMED 或已兑换=已领取；未领且过期为已过期；
+          // 存量无发放单的在账券无领取语义 → null（前端显示 -）
+          let claimStatus: CouponGrantClaimStatus | null = null;
+          if (row.grant?.touchStatus === 'CLAIMED' || row.status === 'REDEEMED') {
+            claimStatus = 'CLAIMED';
+          } else if (row.status === 'EXPIRED' || row.expireAt.getTime() <= now) {
+            claimStatus = 'EXPIRED';
+          } else if (row.grant) {
+            claimStatus = 'PENDING';
+          }
+          return {
+            ...row,
+            claimStatus,
+            claimedUserName: row.claimedUser?.username ?? null,
+            touchStatus: row.grant?.touchStatus ?? null,
+          };
+        });
         return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
       }),
   }),

@@ -1,10 +1,16 @@
 import { Module } from '@nestjs/common';
+import { CouponGrantService } from './services/coupon-grant.service';
 
 /**
  * 兑换卡模块（M4）。
  *
- * 无 Nest provider：admin tRPC 路由（trpc/coupon.router.ts）基于 ctx.prisma；
+ * admin tRPC 路由（trpc/coupon.router.ts）基于 ctx.prisma；
  * 发卡/兑换服务分别挂在 sidebar（SidebarCouponService）与 mall（CouponService）。
+ * 券发放触达单服务（CouponGrantService，item 35「不领不入账」）在本模块声明，
+ * 用户侧 REST 端点在 mall 控制器（复用 MallController 鉴权模式）。
  */
-@Module({})
+@Module({
+  providers: [CouponGrantService],
+  exports: [CouponGrantService],
+})
 export class CouponModule {}
