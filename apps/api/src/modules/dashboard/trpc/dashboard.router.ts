@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
+import { STORE_HEALTH_DATE_RE } from '@meiliclub/shared';
 import { router, protectedProcedure, permissionProcedure } from '../../../trpc/trpc';
 import {
   computeOverview,
@@ -8,6 +10,11 @@ import {
 import { computeInsightBoard } from '../../agent-runtime/services/insight-agg';
 import { computeCopilotAnalytics } from '../copilot-analytics-agg';
 import { computeLlmUsageOverview } from '../../llm-trace/llm-usage-agg';
+import {
+  StaffStoreHealthService,
+  shiftDateStr,
+  todayStrUtc8,
+} from '../../staff/services/staff-store-health.service';
 
 /**
  * 工作台聚合端点（admin 首页）。
@@ -29,6 +36,18 @@ const overviewInputSchema = z
     until: z.string().datetime().optional(),
   })
   .optional();
+
+/** 补跑日期窗：今日与过去 7 天（UTC+8，[today-7, today] 闭区间）；越窗/非法 → BAD_REQUEST */
+export function assertRerunDateAllowed(date: string, now: Date): void {
+  const today = todayStrUtc8(now);
+  const earliest = shiftDateStr(today, -7);
+  if (date < earliest || date > today) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `补跑日期须在近 7 天内（${earliest} ~ ${today}）`,
+    });
+  }
+}
 
 export const dashboardRouter = router({
   getOverview: protectedProcedure.input(overviewInputSchema).query(async ({ ctx, input }) => {
@@ -123,6 +142,52 @@ export const dashboardRouter = router({
           })),
         },
       };
+    }),
+
+  /**
+   * 门店健康度（H3「门店健康」tab，总部全量，方案 2026-12-10 §四）。
+   * 口径单源：读写全部走 StaffStoreHealthService（快照行契约 shared StoreHealthSnapshotSchema），
+   * 不复制合成/分档逻辑。date 缺省昨日（UTC+8，T+1）；items 排序 totalScore desc、null 尾。
+   */
+  getStoreHealth: permissionProcedure('insight', 'read')
+    .input(z.object({ date: z.string().regex(STORE_HEALTH_DATE_RE).optional() }).optional())
+    .query(({ ctx, input }) => ctx.app.get(StaffStoreHealthService).listForAdminDate(input?.date)),
+
+  /**
+   * 单店近 N 日序列（行展开趋势图）。days 默认 30、上限 90（zod 显式拒绝越界）；
+   * 窗口止于昨日（最新数据日），date 升序、缺日不补。
+   */
+  getStoreHealthTrend: permissionProcedure('insight', 'read')
+    .input(
+      z.object({
+        storeExternalId: z.string().regex(/^\d+$/, 'storeExternalId 须为数字串'),
+        days: z.number().int().min(1).max(90).default(30),
+      }),
+    )
+    .query(({ ctx, input }) =>
+      ctx.app
+        .get(StaffStoreHealthService)
+        .listTrendForAdminStore(Number(input.storeExternalId), input.days),
+    ),
+
+  /**
+   * 幂等补跑：同键 (storeExternalId, date) upsert 覆盖，服务入口 snapshotForDate 单源
+   * （部分门店失败时不回滚已成功行，抛错见 service）。限今日与过去 7 天（UTC+8）；
+   * missingCount = 重跑后该日缺指标（missingMetrics 非空）门店数。
+   */
+  rerunStoreHealth: permissionProcedure('insight', 'read')
+    .input(z.object({ date: z.string().regex(STORE_HEALTH_DATE_RE) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRerunDateAllowed(input.date, new Date());
+      const summary = await ctx.app.get(StaffStoreHealthService).snapshotForDate(input.date);
+      const rows = await ctx.prisma.storeHealthSnapshot.findMany({
+        where: { date: input.date },
+        select: { missingMetrics: true },
+      });
+      const missingCount = rows.filter(
+        (r) => Array.isArray(r.missingMetrics) && r.missingMetrics.length > 0,
+      ).length;
+      return { storeCount: summary.stores, missingCount };
     }),
 
   /** 推荐话术最近发送流水（话术快照 + 采纳标记，供 admin 复盘） */

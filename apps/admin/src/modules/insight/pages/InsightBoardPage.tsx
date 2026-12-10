@@ -19,6 +19,7 @@ import {
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { useAuth } from '../../../shared/auth';
 import type { LooseValue } from '../../../types/api';
+import StoreHealthPanel, { HEALTH_SCOPE_NOTE } from '../components/StoreHealthPanel';
 
 const { Text } = Typography;
 
@@ -129,6 +130,7 @@ function ChartCard({
 }
 
 function InsightBoardPage() {
+  const [view, setView] = useState<'overview' | 'storeHealth'>('overview');
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [storeId, setStoreId] = useState<string | undefined>(undefined);
   const [trendView, setTrendView] = useState<'revenue' | 'bySource'>('revenue');
@@ -203,7 +205,7 @@ function InsightBoardPage() {
 
   return (
     <div>
-      {/* —— 头部：标题 + 时间/门店筛选 + 问一问 —— */}
+      {/* —— 头部：标题 + 视图切换（Segmented）+ 时间/门店筛选 + 问一问 —— */}
       <div
         style={{
           marginBottom: 20,
@@ -215,50 +217,74 @@ function InsightBoardPage() {
         }}
       >
         <div>
-          <div style={{ fontSize: 20, fontWeight: 600 }}>经营看板</div>
-          <Text type="secondary" style={{ fontSize: 13 }}>
-            营收 = 已支付订单（KF 会话 / 小程序 / 后台手工 / 门店）；公域 GMV 单列防双计
-          </Text>
-          <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
-            复购 = 窗口期内任一主体 ≥2 单（含线下会员归并口径，与工作台口径不同）
-          </Text>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ fontSize: 20, fontWeight: 600 }}>经营看板</div>
+            <Segmented
+              value={view}
+              onChange={(v) => setView(v as 'overview' | 'storeHealth')}
+              options={[
+                { label: '经营概览', value: 'overview' },
+                { label: '门店健康', value: 'storeHealth' },
+              ]}
+            />
+          </div>
+          {view === 'storeHealth' ? (
+            <Text type="secondary" style={{ fontSize: 13 }}>
+              五维经营信号日快照（引流 / 到店 / 业绩 / 团队 / 顾客）；口径：{HEALTH_SCOPE_NOTE}
+            </Text>
+          ) : (
+            <>
+              <Text type="secondary" style={{ fontSize: 13 }}>
+                营收 = 已支付订单（KF 会话 / 小程序 / 后台手工 / 门店）；公域 GMV 单列防双计
+              </Text>
+              <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+                复购 = 窗口期内任一主体 ≥2 单（含线下会员归并口径，与工作台口径不同）
+              </Text>
+            </>
+          )}
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <Segmented
-            value={days}
-            onChange={(v) => setDays(v as 7 | 30 | 90)}
-            options={[
-              { label: '近 7 天', value: 7 },
-              { label: '近 30 天', value: 30 },
-              { label: '近 90 天', value: 90 },
-            ]}
-          />
-          {canStore && (
-            <Select
-              showSearch
-              allowClear
-              style={{ minWidth: 160 }}
-              placeholder="按门店筛选"
-              value={storeId ?? null}
-              onChange={(v: string | null) => setStoreId(v ?? undefined)}
-              options={(stores.data?.items ?? []).map((s: LooseValue) => ({
-                value: s.id as string,
-                label: s.name as string,
-              }))}
-            />
+          {view === 'overview' && (
+            <>
+              <Segmented
+                value={days}
+                onChange={(v) => setDays(v as 7 | 30 | 90)}
+                options={[
+                  { label: '近 7 天', value: 7 },
+                  { label: '近 30 天', value: 30 },
+                  { label: '近 90 天', value: 90 },
+                ]}
+              />
+              {canStore && (
+                <Select
+                  showSearch
+                  allowClear
+                  style={{ minWidth: 160 }}
+                  placeholder="按门店筛选"
+                  value={storeId ?? null}
+                  onChange={(v: string | null) => setStoreId(v ?? undefined)}
+                  options={(stores.data?.items ?? []).map((s: LooseValue) => ({
+                    value: s.id as string,
+                    label: s.name as string,
+                  }))}
+                />
+              )}
+              {can('agentchat:read') && (
+                <Button icon={<QuestionCircleOutlined />} onClick={() => navigate('/agent-chat')}>
+                  问一问
+                </Button>
+              )}
+              <Button onClick={() => board.refetch()} loading={board.isFetching}>
+                刷新
+              </Button>
+            </>
           )}
-          {can('agentchat:read') && (
-            <Button icon={<QuestionCircleOutlined />} onClick={() => navigate('/agent-chat')}>
-              问一问
-            </Button>
-          )}
-          <Button onClick={() => board.refetch()} loading={board.isFetching}>
-            刷新
-          </Button>
         </div>
       </div>
 
-      {board.isLoading ? (
+      {view === 'storeHealth' ? (
+        <StoreHealthPanel />
+      ) : board.isLoading ? (
         <Spin size="large" style={{ display: 'block', margin: '120px auto' }} />
       ) : board.isError || !boardData ? (
         <Empty description="经营数据加载失败，请点击刷新重试" style={{ marginTop: 80 }} />

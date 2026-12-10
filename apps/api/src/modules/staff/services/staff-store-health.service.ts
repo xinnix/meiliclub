@@ -86,13 +86,18 @@ function dayStartUtc8(date: string): Date {
   return new Date(`${date}T00:00:00+08:00`);
 }
 
+/** 今日（UTC+8 口径）日期串——admin 补跑日期窗上界 */
+export function todayStrUtc8(now: Date): string {
+  return new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+}
+
 /** 昨日（UTC+8 口径）日期串——快照默认窗口 */
 export function yesterdayStrUtc8(now: Date): string {
   return new Date(now.getTime() + 8 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
 }
 
 /** 日期串 + N 天偏移（负数回退）；纯日历算术（Date.UTC），无时区错位。格式由调用方把关 */
-function shiftDateStr(date: string, days: number): string {
+export function shiftDateStr(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
@@ -324,6 +329,76 @@ export class StaffStoreHealthService {
       dataDate,
       items: rows.map((r) => this.toSnapshotView(r)),
     };
+  }
+
+  // ─── admin /insight「门店健康」tab 数据源（H3；总部全量，无范围过滤）────────
+
+  /**
+   * 单日全量列表 + 汇总。date 缺省昨日（UTC+8，T+1 口径）。
+   * 排序 totalScore desc、null 尾（Postgres orderBy desc 会把 NULL 排最前，JS 排序兜住），
+   * 同分按门店名升序；avgScore = 有评分门店均值（保留 1 位小数，全缺 → null）。
+   */
+  async listForAdminDate(date?: string): Promise<{
+    dataDate: string;
+    summary: {
+      storeCount: number;
+      green: number;
+      yellow: number;
+      red: number;
+      unknown: number;
+      avgScore: number | null;
+    };
+    items: StoreHealthSnapshot[];
+  }> {
+    const dataDate = date ?? yesterdayStrUtc8(new Date());
+    const rows = await this.prisma.storeHealthSnapshot.findMany({ where: { date: dataDate } });
+    const items = rows.map((r) => this.toSnapshotView(r));
+    items.sort((a, b) => {
+      if (a.totalScore == null && b.totalScore == null)
+        return a.storeName.localeCompare(b.storeName);
+      if (a.totalScore == null) return 1;
+      if (b.totalScore == null) return -1;
+      return b.totalScore - a.totalScore || a.storeName.localeCompare(b.storeName);
+    });
+    const grades: Record<StoreHealthGrade, number> = { GREEN: 0, YELLOW: 0, RED: 0, UNKNOWN: 0 };
+    let scoreSum = 0;
+    let scoreCount = 0;
+    for (const item of items) {
+      grades[item.grade in grades ? item.grade : 'UNKNOWN'] += 1;
+      if (item.totalScore != null) {
+        scoreSum += item.totalScore;
+        scoreCount += 1;
+      }
+    }
+    return {
+      dataDate,
+      summary: {
+        storeCount: items.length,
+        green: grades.GREEN,
+        yellow: grades.YELLOW,
+        red: grades.RED,
+        unknown: grades.UNKNOWN,
+        avgScore: scoreCount > 0 ? Math.round((scoreSum / scoreCount) * 10) / 10 : null,
+      },
+      items,
+    };
+  }
+
+  /**
+   * 单店近 N 日序列（admin 行展开 30 日趋势）。窗口止于昨日（最新数据日），
+   * date 升序、缺日不补；days 双重收窄 [1,90]（tRPC 入参已校验，防御直调）。
+   */
+  async listTrendForAdminStore(
+    storeExternalId: number,
+    days: number,
+  ): Promise<StoreHealthSnapshot[]> {
+    const n = Math.min(Math.max(days, 1), 90);
+    const dates = dateRangeStrs(yesterdayStrUtc8(new Date()), n);
+    const rows = await this.prisma.storeHealthSnapshot.findMany({
+      where: { storeExternalId, date: { in: dates } },
+      orderBy: { date: 'asc' },
+    });
+    return rows.map((r) => this.toSnapshotView(r));
   }
 
   // ─── 商城域批量聚合（当日 + 前日各跑一遍；全部复用既有口径，不复制逻辑）──────
