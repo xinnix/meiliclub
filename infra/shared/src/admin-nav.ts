@@ -57,7 +57,9 @@ export const isNavGroup = (entry: AdminNavEntry): entry is AdminNavGroup =>
  *   - 老板入口三合一（工作台外的「经营洞察助手」顶级叶子并回「经营」组）；
  *   - 原「交易」杂物间拆为「商城」（交易+POS+资金）与「门店与渠道」（门店/人员/渠道/获客码）；
  *   - 原「内容与获客」拆解：内容六页并入「营销与内容」sections，码工具四页归「门店与渠道·获客码」；
- *   - 「客服与销售」瘦身（员工管理挪门店与渠道），sections 分「客服接待 / 销售任务」；
+ *   - 「客服与销售」瘦身（员工管理挪门店与渠道）；任务域单列成组（2026-12-10 二次拍板：
+ *     销售任务只是任务的一种——规则→任务→场景→效果四页闭环成「任务」组，Copilot 报表随入，
+ *     余下 KF 四页成「客服」组）；「会员与积分」更名「会员体系」；
  *   - LLM 接入从系统设置挪回「AI 与自动化」，偏好题目配置（rules 域配置）归系统设置·运维；
  *   - 一物一码按「流水与同步 / 中台字典 / 本地规则」分区。
  * ⚠️ 页面 key 与 permission 字符串一律未动：路由表、角色已授权限、DB permissions 表零迁移。
@@ -92,17 +94,18 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     icon: 'TeamOutlined',
     pages: [
       { key: '/customers', label: '客户管理', icon: 'UserOutlined', permission: 'contact:read' },
-      {
-        key: '/segments',
-        label: '客户分群',
-        icon: 'PartitionOutlined',
-        permission: 'segment:read',
-      },
+      // 标签在前：SegmentConditionSchema 有 type:'tag' 条件，标签是分群的输入
       {
         key: '/customer-tags',
         label: '客户标签',
         icon: 'TagsOutlined',
         permission: 'contacttag:read',
+      },
+      {
+        key: '/segments',
+        label: '客户分群',
+        icon: 'PartitionOutlined',
+        permission: 'segment:read',
       },
       { key: '/kf/memories', label: '客户记忆', icon: 'BulbOutlined', permission: 'contact:read' },
     ],
@@ -227,7 +230,8 @@ export const ADMIN_NAV: AdminNavEntry[] = [
   },
   {
     key: 'membership',
-    label: '会员与积分',
+    // 2026-12-10 更名「会员体系」：等级/成长值/积分/礼品是一套体系，不只积分两件事
+    label: '会员体系',
     icon: 'GiftOutlined',
     pages: [
       { key: '/points', label: '会员积分', icon: 'GiftOutlined', permission: 'points:read' },
@@ -334,48 +338,18 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     ],
   },
   {
-    key: 'service',
-    label: '客服与销售',
-    icon: 'CustomerServiceOutlined',
-    sections: [
-      { key: 'kf', label: '客服接待' },
-      { key: 'sales', label: '销售任务' },
-    ],
+    // 任务域单列（2026-12-10 二次拍板）：销售任务只是任务的一种（顾客回访/复购），
+    // 按「规则→任务→场景→效果」闭环成组；营销任务/办事任务（B-P3）等新类型落地后进本组
+    key: 'tasks',
+    label: '任务',
+    icon: 'FieldTimeOutlined',
     pages: [
       {
-        key: '/kf/sessions',
-        label: '客服会话',
-        icon: 'MessageOutlined',
-        permission: 'kf:read',
-        section: 'kf',
-      },
-      {
-        key: '/kf/queue',
-        label: '待接入队列',
-        icon: 'ClockCircleOutlined',
-        permission: 'kf:read',
-        section: 'kf',
-      },
-      {
-        key: '/kf/accounts',
-        label: '客服账号',
-        icon: 'CustomerServiceOutlined',
-        permission: 'kf:read',
-        section: 'kf',
-      },
-      {
-        key: '/kf/style',
-        label: '语气风格',
-        icon: 'SoundOutlined',
-        permission: 'styleTraining:read',
-        section: 'kf',
-      },
-      {
         key: '/copilot-tasks',
-        label: '销售任务',
+        // 原「销售任务」：任务实例列表（任务类型会随任务域扩容增多，先按中立名挂）
+        label: '任务列表',
         icon: 'ThunderboltOutlined',
         permission: 'copilottask:read',
-        section: 'sales',
       },
       // M4-A 拍板④：员工任务规则登记表（顾客回访类规则开关+参数级，货规则族不接入）
       {
@@ -383,21 +357,50 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         label: '员工任务规则',
         icon: 'BulbOutlined',
         permission: 'stafftaskrule:read',
-        section: 'sales',
       },
       {
         key: '/service-scenarios',
         label: '服务场景',
         icon: 'ScheduleOutlined',
         permission: 'serviceScenario:read',
-        section: 'sales',
       },
       {
         key: '/copilot',
         label: 'Copilot 报表',
         icon: 'DashboardOutlined',
         permission: 'copilot:read',
-        section: 'sales',
+      },
+    ],
+  },
+  {
+    // 2026-12-10 更名「客服」：任务域单列后本组只剩 KF 接待四页
+    key: 'service',
+    label: '客服',
+    icon: 'CustomerServiceOutlined',
+    pages: [
+      {
+        key: '/kf/sessions',
+        label: '客服会话',
+        icon: 'MessageOutlined',
+        permission: 'kf:read',
+      },
+      {
+        key: '/kf/queue',
+        label: '待接入队列',
+        icon: 'ClockCircleOutlined',
+        permission: 'kf:read',
+      },
+      {
+        key: '/kf/accounts',
+        label: '客服账号',
+        icon: 'CustomerServiceOutlined',
+        permission: 'kf:read',
+      },
+      {
+        key: '/kf/style',
+        label: '语气风格',
+        icon: 'SoundOutlined',
+        permission: 'styleTraining:read',
       },
     ],
   },
@@ -486,6 +489,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     icon: 'RobotOutlined',
     pages: [
       {
+        key: '/llm-configs',
+        label: 'LLM 接入',
+        icon: 'ApiOutlined',
+        // 2026-12-10 从「系统设置」挪入；排首位——LLM 凭据是 Agent/知识库/触发器的接入前提
+        permission: 'llmconfig:read',
+      },
+      {
         key: '/agent-profiles',
         label: 'Agent 配置',
         icon: 'RobotOutlined',
@@ -498,13 +508,6 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'agenttrigger:read',
       },
       { key: '/knowledge', label: '知识库', icon: 'BookOutlined', permission: 'knowledge:read' },
-      {
-        key: '/llm-configs',
-        label: 'LLM 接入',
-        icon: 'ApiOutlined',
-        // 2026-12-10 从「系统设置」挪入：AI 接入实体与 Agent/知识库同域
-        permission: 'llmconfig:read',
-      },
       {
         key: '/llm-usage',
         label: 'AI 用量',
@@ -722,7 +725,6 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     label: '客户',
     resources: [
       { resource: 'contact', label: '客户', actions: [{ action: 'read', label: '查看' }] },
-      { resource: 'segment', label: '客户分群', actions: CRUD() },
       {
         resource: 'contacttag',
         label: '客户标签',
@@ -731,6 +733,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
           { action: 'write', label: '打标 / 代处理（含调整客户归属）' },
         ],
       },
+      { resource: 'segment', label: '客户分群', actions: CRUD() },
     ],
   },
   {
@@ -815,7 +818,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
   },
   {
     key: 'membership',
-    label: '会员与积分',
+    label: '会员体系',
     resources: [
       {
         resource: 'points',
@@ -862,20 +865,12 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     ],
   },
   {
-    key: 'service',
-    label: '客服与销售',
+    key: 'tasks',
+    label: '任务',
     resources: [
       {
-        resource: 'kf',
-        label: '客服会话 / 客服账号',
-        actions: [
-          { action: 'read', label: '查看会话与账号' },
-          { action: 'write', label: '接管 / 发消息 / 关闭会话' },
-        ],
-      },
-      {
         resource: 'copilottask',
-        label: '销售任务',
+        label: '任务列表（顾客回访/复购，原销售任务）',
         actions: [
           { action: 'read', label: '查看' },
           { action: 'write', label: '新建 / 改状态' },
@@ -889,13 +884,27 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
           { action: 'update', label: '启停 / 延迟分钟 / 派给谁 / 标题模板' },
         ],
       },
-      { resource: 'copilot', label: 'Copilot 报表', actions: [{ action: 'read', label: '查看' }] },
       {
         resource: 'serviceScenario',
         label: '服务场景（提醒文案配置）',
         actions: [
           { action: 'read', label: '查看' },
           { action: 'update', label: '编辑（启停/偏移/模板）' },
+        ],
+      },
+      { resource: 'copilot', label: 'Copilot 报表', actions: [{ action: 'read', label: '查看' }] },
+    ],
+  },
+  {
+    key: 'service',
+    label: '客服',
+    resources: [
+      {
+        resource: 'kf',
+        label: '客服会话 / 客服账号',
+        actions: [
+          { action: 'read', label: '查看会话与账号' },
+          { action: 'write', label: '接管 / 发消息 / 关闭会话' },
         ],
       },
       { resource: 'styleTraining', label: '语气风格', actions: CRUD() },
