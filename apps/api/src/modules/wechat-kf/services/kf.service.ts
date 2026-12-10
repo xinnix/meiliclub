@@ -1353,7 +1353,12 @@ export class WechatKfService implements OnModuleDestroy {
           { servicerUserId: { not: null } },
           {
             origin: 'SERVICER',
-            OR: [{ internalNote: null }, { internalNote: { not: 'enter_session_welcome' } }],
+            OR: [
+              { internalNote: null },
+              // 欢迎语两哨兵（TEXT 能力介绍 / B3 活码图行 _livecode）都不算人工侧响应，
+              // 前缀匹配防图行漏排（否则原生分配待响应场景提前被机器人回收）
+              { internalNote: { not: { startsWith: 'enter_session_welcome' } } },
+            ],
           },
         ],
       },
