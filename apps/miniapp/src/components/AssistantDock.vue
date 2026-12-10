@@ -11,6 +11,7 @@ import { openAssistantSheet } from '@/composables/useAssistantSheet'
  * 展开态点整条拉起 AssistantSheet 底部对话抽屉并收回 dock（取代原悬浮球与服务台卡）。
  * 展开态「问小芬：」后滚动轮播护肤小问题（见 DOCK_QUESTIONS）。
  * 未登录 tap 先引导登录；商品详情页 tap 携带 slug 上下文；助手聊天页自身隐藏。
+ * 有底部固定操作栏的页面按 BOTTOM_BAR_INSETS 表整体上移避让，不遮挡操作按钮。
  */
 const visible = ref(true)
 /** 展开态：初始 true 占位，onMounted 按会话首见裁定（非首见页保持收缩态） */
@@ -26,6 +27,36 @@ const TABBAR_ROUTES = [
   'pages/profile/index',
 ]
 const onTabBar = ref(true)
+
+/**
+ * 底部固定操作栏页的避让表（route → 底栏内容净高 rpx，不含 safe-area）。
+ * 数值 = 对应页面底栏 padding-top + 按钮高 + padding-bottom，页面改底栏高度时同步维护：
+ *   product/detail .bottom-bar / cart .checkout-bar(结算按钮~76) / order/confirm .bottom-bar /
+ *   order/detail .btn-bar / order/result .btn-group / address/list .bottom-bar / referral .bottom-bar
+ *   （均 20+88+20）；points/confirm·staff-points/confirm·coupon/redeem .footer-bar（20+92+20）；
+ *   store/claim·store/bound .action-bar（20+92+20）；skin/report .btn-area（16+92+16）；
+ *   profile/edit .footer（24+96+24）。
+ * 消费公式见 dockStyle：bottom = env(safe-area-inset-bottom) + 净高 + 20rpx 间距，
+ * 即 dock 两态（收缩 pill / 展开条）整体抬到操作栏上沿之上；无底栏页不在表内，保持原位。
+ */
+const BOTTOM_BAR_INSETS: Record<string, number> = {
+  'pages/product/detail': 128,
+  'pages/cart/index': 116,
+  'pages/order/confirm/index': 128,
+  'pages/order/detail': 128,
+  'pages/order/result': 128,
+  'pages/points/confirm': 132,
+  'pages/staff-points/confirm': 132,
+  'pages/coupon/redeem': 132,
+  'pages/skin/report': 124,
+  'pages/referral/index': 128,
+  'pages/profile/edit': 144,
+  'pages/address/list': 128,
+  'pages/store/claim': 132,
+  'pages/store/bound': 132,
+}
+/** 上移量（px）：底栏净高 + 20rpx 间距，经 upx2px 换算；0 = 无底栏不干预 */
+const barLiftPx = ref(0)
 
 let collapseTimer: ReturnType<typeof setTimeout> | null = null
 function scheduleCollapse() {
@@ -98,6 +129,11 @@ onMounted(() => {
     // AI 助手聊天页与登录页不展示（聊天页已有完整对话界面）
     visible.value = !route.includes('pages/assistant') && !route.includes('pages/login')
     onTabBar.value = TABBAR_ROUTES.includes(route)
+    // 有底部固定操作栏的普通页：整体抬到操作栏之上，避免压住「立即购买」等按钮
+    if (!onTabBar.value) {
+      const insetRpx = BOTTOM_BAR_INSETS[route]
+      if (insetRpx) barLiftPx.value = uni.upx2px(insetRpx + 20)
+    }
   } catch {
     visible.value = true
   }
@@ -109,6 +145,13 @@ onMounted(() => {
   // 轮播无条件启动：H5 上 layout 是常驻实例，落在隐藏页时也要保证后续页面有滚动
   startRoll()
 })
+
+/** 底栏页内联抬高（覆盖样式表 bottom）：px 数值经 upx2px 换算，规避 rpx 内联样式兼容问题 */
+const dockStyle = computed(() =>
+  barLiftPx.value
+    ? { bottom: `calc(env(safe-area-inset-bottom) + ${barLiftPx.value}px)` }
+    : undefined,
+)
 
 /** tap：收缩态先展开（并重新计时自动收回）；展开态拉起对话抽屉并收回 dock */
 function onTap() {
@@ -149,6 +192,7 @@ function openSheet() {
     :key="expanded ? 'expanded' : 'mini'"
     class="ai-dock"
     :class="{ 'ai-dock--page': !onTabBar, 'ai-dock--mini': !expanded }"
+    :style="dockStyle"
     @tap="onTap"
   >
     <view class="ai-dock__spark">
