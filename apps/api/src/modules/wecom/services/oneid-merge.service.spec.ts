@@ -140,6 +140,89 @@ describe('OneidMergeService KF 兜底通道', () => {
   });
 });
 
+describe('OneidMergeService.syncExternalContact（B1 phone 补桥）', () => {
+  let ctx: ReturnType<typeof createService>;
+
+  beforeEach(() => {
+    ctx = createService();
+  });
+
+  it('phone 为空 → 仅空写落 Contact.phone（无 unionid 也独立落库）', async () => {
+    ctx.wecomApi.getExternalContact.mockResolvedValue({
+      external_contact: { phone: '13800138000' },
+    });
+    ctx.contact.findFirst.mockResolvedValue({ id: 'c1' });
+
+    await ctx.service.syncExternalContact('corp_demo', 'wo1');
+
+    // 仅空写：where 带 phone: null
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', phone: null },
+      data: { phone: '13800138000' },
+    });
+    // 无 unionid 不做归并
+    expect(ctx.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('已有 phone → 不覆盖（只填空）', async () => {
+    ctx.wecomApi.getExternalContact.mockResolvedValue({
+      external_contact: { phone: '13800138000', unionid: 'union-1' },
+    });
+    ctx.contact.findFirst.mockResolvedValue({ id: 'c1' });
+    ctx.contact.findUnique.mockResolvedValue({ id: 'c1', unionId: null, userId: 'u0' });
+
+    await ctx.service.syncExternalContact('corp_demo', 'wo1');
+
+    // 唯一的 updateMany 是 phone 仅空写（where 带 phone:null）；userId 已有 → 归并层不触发
+    expect(ctx.contact.updateMany).toHaveBeenCalledTimes(1);
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', phone: null },
+      data: { phone: '13800138000' },
+    });
+    expect(ctx.contact.update).toHaveBeenCalledWith({
+      where: { id: 'c1' },
+      data: { unionId: 'union-1' },
+    });
+  });
+
+  it('phone 缺失取 remark_phone；两者都有时 phone 优先', async () => {
+    ctx.contact.findFirst.mockResolvedValue({ id: 'c1' });
+
+    ctx.wecomApi.getExternalContact.mockResolvedValue({
+      external_contact: { remark_phone: '13900139000' },
+    });
+    await ctx.service.syncExternalContact('corp_demo', 'wo1');
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', phone: null },
+      data: { phone: '13900139000' },
+    });
+
+    ctx.wecomApi.getExternalContact.mockResolvedValue({
+      external_contact: { phone: '13800138000', remark_phone: '13900139000' },
+    });
+    await ctx.service.syncExternalContact('corp_demo', 'wo2');
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', phone: null },
+      data: { phone: '13800138000' },
+    });
+  });
+
+  it('接口失败不影响建档主流程（降级无写入不抛错）', async () => {
+    ctx.wecomApi.getExternalContact.mockRejectedValue(new Error('api down'));
+
+    await expect(ctx.service.syncExternalContact('corp_demo', 'wo1')).resolves.toBeUndefined();
+    expect(ctx.contact.findFirst).not.toHaveBeenCalled();
+    expect(ctx.contact.updateMany).not.toHaveBeenCalled();
+    expect(ctx.contact.update).not.toHaveBeenCalled();
+  });
+
+  it('backfillContactPhone：phone 空则零操作', async () => {
+    await ctx.service.backfillContactPhone('c1', null);
+    await ctx.service.backfillContactPhone('c1', undefined);
+    expect(ctx.contact.updateMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('OneidMergeService.mergeByPhone（手机号归并通道）', () => {
   let ctx: ReturnType<typeof createService>;
 

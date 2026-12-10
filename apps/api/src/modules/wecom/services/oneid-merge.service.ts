@@ -9,7 +9,9 @@ import { WecomApiService } from './wecom-api.service';
  * 数据通道：
  * - 企微好友：externalcontact/get 返回 external_contact.unionid
  * - KF 访客（未加好友）：kf/customer/batchget 返回 unionid（侧边栏按需单查 + KF sync 批量兜底）
- * - 手机号：getPhoneNumber 实名授权后按 User.phone 匹配 Contact.phone
+ * - 手机号：getPhoneNumber 实名授权后按 User.phone 匹配 Contact.phone；
+ *   Contact.phone 喂入来源 = externalcontact/get 的 phone（缺省 remark_phone）仅空写落库
+ *   （加好友建档 + 侧边栏画像同步两路径，B1 补桥——否则未归并的企微好友永远无手机号可匹配）
  *
  * 归并规则（与 mall.claimOrder / 兑换卡核销一致）：
  * - 仅空写：contact.userId 为 null 才写，OneID 1:1 不覆盖既有关联
@@ -176,12 +178,14 @@ export class OneidMergeService {
   }
 
   /**
-   * 企微好友通道：externalcontact/get 拉 unionid → 找 Contact → applyMerge。
+   * 企微好友通道：externalcontact/get 拉 unionid + phone → 找 Contact → 补 phone + applyMerge。
    * 供加好友事件（fire-and-forget）使用，失败由调用方降级。
+   * B1 补桥：phone（缺省 remark_phone）仅空写落 Contact.phone——手机号副通道的数据来源，
+   * unionid 取不到（开放平台未绑定）时 phone 仍独立落库。
    */
   async syncExternalContact(corpId: string, externalUserId: string): Promise<void> {
-    const unionId = await this.fetchExternalUnionId(corpId, externalUserId);
-    if (!unionId) return;
+    const detail = await this.fetchExternalDetail(corpId, externalUserId);
+    if (!detail.unionId && !detail.phone) return;
 
     const contact = await this.prisma.contact.findFirst({
       where: { OR: [{ externalUserId }, { openId: externalUserId }] },
@@ -189,7 +193,21 @@ export class OneidMergeService {
     });
     if (!contact) return;
 
-    await this.applyMerge(contact.id, unionId);
+    await this.backfillContactPhone(contact.id, detail.phone);
+    await this.applyMerge(contact.id, detail.unionId);
+  }
+
+  /**
+   * Contact.phone 仅空写（B1 补桥共用落库点）：phone 为空不动作；
+   * where 带 phone:null 保证已有值不覆盖（与 mergeByPhone ② 同款只填空语义）。
+   * 供 syncExternalContact（加好友建档/回流 add）与侧边栏画像同步两条 externalcontact/get 路径复用。
+   */
+  async backfillContactPhone(contactId: string, phone: string | null | undefined): Promise<void> {
+    if (!phone) return;
+    await this.prisma.contact.updateMany({
+      where: { id: contactId, phone: null },
+      data: { phone },
+    });
   }
 
   /**
@@ -211,21 +229,26 @@ export class OneidMergeService {
     }
   }
 
-  /** 企微好友 unionid（externalcontact/get），失败/未配置降级 null */
-  private async fetchExternalUnionId(
+  /** 企微好友详情（externalcontact/get）：unionid + phone（缺省 remark_phone），失败/未配置降级双 null */
+  private async fetchExternalDetail(
     corpId: string,
     externalUserId: string,
-  ): Promise<string | null> {
+  ): Promise<{ unionId: string | null; phone: string | null }> {
+    const empty = { unionId: null, phone: null };
     const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
-    if (!secret || !corpId) return null;
+    if (!secret || !corpId) return empty;
 
     try {
       const token = await this.wecomApi.getAccessToken(corpId, secret);
       const data = await this.wecomApi.getExternalContact(token, externalUserId);
-      return data?.external_contact?.unionid ?? null;
+      const info = data?.external_contact;
+      return {
+        unionId: info?.unionid ?? null,
+        phone: info?.phone ?? info?.remark_phone ?? null,
+      };
     } catch (err: any) {
-      this.logger.warn(`企微好友 unionid 获取失败（降级跳过）: ${externalUserId} ${err.message}`);
-      return null;
+      this.logger.warn(`企微好友详情获取失败（降级跳过）: ${externalUserId} ${err.message}`);
+      return empty;
     }
   }
 }
