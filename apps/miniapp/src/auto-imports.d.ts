@@ -12,6 +12,7 @@ declare global {
   const autoResetRef: typeof import('@vueuse/core')['autoResetRef']
   const buildSharePath: typeof import('./utils/referral')['buildSharePath']
   const captureStaffSessionFromLaunch: typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']
+  const claimDismissedStorageKey: typeof import('./utils/coupon-claim')['claimDismissedStorageKey']
   const clearLoginCancelled: typeof import('./utils/login-guard')['clearLoginCancelled']
   const clearReferralLocal: typeof import('./utils/referral')['clearReferralLocal']
   const clearStaffSession: typeof import('./utils/staff-session')['clearStaffSession']
@@ -58,6 +59,7 @@ declare global {
   const initialQuestion: typeof import('./composables/useAssistantSheet')['initialQuestion']
   const inject: typeof import('vue')['inject']
   const injectLocal: typeof import('@vueuse/core')['injectLocal']
+  const isClaimPopupDismissedToday: typeof import('./utils/coupon-claim')['isClaimPopupDismissedToday']
   const isDefined: typeof import('@vueuse/core')['isDefined']
   const isLoginRecentlyCancelled: typeof import('./utils/login-guard')['isLoginRecentlyCancelled']
   const isProxy: typeof import('vue')['isProxy']
@@ -67,6 +69,7 @@ declare global {
   const makeDestructurable: typeof import('@vueuse/core')['makeDestructurable']
   const markAiRemoScroll: typeof import('./composables/useAiRemoRetract')['markAiRemoScroll']
   const markAiRemoTouch: typeof import('./composables/useAiRemoRetract')['markAiRemoTouch']
+  const markClaimPopupDismissedToday: typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']
   const markLoginCancelled: typeof import('./utils/login-guard')['markLoginCancelled']
   const markRaw: typeof import('vue')['markRaw']
   const nextTick: typeof import('vue')['nextTick']
@@ -156,6 +159,7 @@ declare global {
   const toRef: typeof import('vue')['toRef']
   const toRefs: typeof import('vue')['toRefs']
   const toValue: typeof import('vue')['toValue']
+  const todayCompact: typeof import('./utils/coupon-claim')['todayCompact']
   const triggerRef: typeof import('vue')['triggerRef']
   const tryBindPending: typeof import('./utils/referral')['tryBindPending']
   const tryOnBeforeMount: typeof import('@vueuse/core')['tryOnBeforeMount']
@@ -378,6 +382,7 @@ declare module 'vue' {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly buildSharePath: UnwrapRef<typeof import('./utils/referral')['buildSharePath']>
     readonly captureStaffSessionFromLaunch: UnwrapRef<typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']>
+    readonly claimDismissedStorageKey: UnwrapRef<typeof import('./utils/coupon-claim')['claimDismissedStorageKey']>
     readonly clearLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['clearLoginCancelled']>
     readonly clearReferralLocal: UnwrapRef<typeof import('./utils/referral')['clearReferralLocal']>
     readonly clearStaffSession: UnwrapRef<typeof import('./utils/staff-session')['clearStaffSession']>
@@ -403,11 +408,13 @@ declare module 'vue' {
     readonly http: UnwrapRef<typeof import('./utils/http')['default']>
     readonly initialQuestion: UnwrapRef<typeof import('./composables/useAssistantSheet')['initialQuestion']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
+    readonly isClaimPopupDismissedToday: UnwrapRef<typeof import('./utils/coupon-claim')['isClaimPopupDismissedToday']>
     readonly isLoginRecentlyCancelled: UnwrapRef<typeof import('./utils/login-guard')['isLoginRecentlyCancelled']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
+    readonly markClaimPopupDismissedToday: UnwrapRef<typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']>
     readonly markLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['markLoginCancelled']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
@@ -472,6 +479,7 @@ declare module 'vue' {
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>
     readonly toRefs: UnwrapRef<typeof import('vue')['toRefs']>
     readonly toValue: UnwrapRef<typeof import('vue')['toValue']>
+    readonly todayCompact: UnwrapRef<typeof import('./utils/coupon-claim')['todayCompact']>
     readonly triggerRef: UnwrapRef<typeof import('vue')['triggerRef']>
     readonly tryBindPending: UnwrapRef<typeof import('./utils/referral')['tryBindPending']>
     readonly unref: UnwrapRef<typeof import('vue')['unref']>
