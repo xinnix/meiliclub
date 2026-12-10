@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SkinMetrics, SkinMetricView } from '@meiliclub/shared'
+import type { AdvisorDelivery, AdvisorView, SkinMetrics, SkinMetricView } from '@meiliclub/shared'
 import type { SkinReportView } from '@/api/skin'
 // onLoad 拿参数（definePage 场景下用 uni-app 的 onLoad 钩子）
 import { onLoad } from '@dcloudio/uni-app'
@@ -9,9 +9,13 @@ import { toSkinMetricViews } from '@meiliclub/shared'
  * 结论标签 + 一句话评估 + 六维雷达（canvas）+ 指标列表
  * + 规则式推荐（到店项目 / 居家搭配）。
  * 主 CTA「领取到店体验券」进领券选店（pages/store/claim，A-P3 渠道绑定）。
+ * 尾部「专属美容师 1 对 1 解读报告」CTA 复用 AdvisorCell（触点归一 B2）：
+ * 顾问未分配 / 投递为空 / 接口失败时整块隐藏（无则隐藏）。
  */
 import { computed, nextTick, ref } from 'vue'
+import { advisorApi } from '@/api/advisor'
 import { skinApi } from '@/api/skin'
+import AdvisorCell from '@/components/AdvisorCell.vue'
 import AppNavBar from '@/components/AppNavBar.vue'
 
 import { withCanvas2d } from '@/utils/canvas-draw'
@@ -20,11 +24,34 @@ definePage({
   style: {
     navigationStyle: 'custom',
     backgroundColor: '#F6F5F8',
+    // 「联系我」插件组件注册（顾问解读 CTA 双模投递；uni-app 中属 style 层级）
+    usingComponents: {
+      'contact-plugin-cell': 'plugin://contactPlugin/cell',
+    },
   },
 })
 
 const report = ref<SkinReportView | null>(null)
 const loadError = ref('')
+
+/* 专属美容师解读 CTA（触点归一 B2）：source=REDEEM 与扫码漏斗同归因 */
+const advisorView = ref<AdvisorView | null>(null)
+const advisor = computed(() => advisorView.value?.advisor ?? null)
+/** 无则隐藏：无分配 / delivery 为空 / 两种投递形态皆缺 → null，整块不渲染 */
+const advisorDelivery = computed<AdvisorDelivery | null>(() => {
+  const d = advisorView.value?.delivery ?? null
+  return d && (d.configId || d.qrUrl) ? d : null
+})
+
+async function loadAdvisor() {
+  try {
+    const res = await advisorApi.get('REDEEM')
+    advisorView.value = res.data ?? null
+  } catch {
+    // 接口失败静默：CTA 整块不渲染，不打扰报告阅读
+    advisorView.value = null
+  }
+}
 
 const metricViews = ref<SkinMetricView[]>([])
 const serviceItems = computed(
@@ -53,6 +80,8 @@ async function load(id: string) {
 onLoad((query) => {
   if (query?.id) load(String(query.id))
   else loadError.value = '缺少报告参数'
+  // 顾问 CTA 与报告并行加载（不阻塞报告渲染；失败/未分配时整块隐藏）
+  loadAdvisor()
 })
 
 /* 六维雷达（演示 radar-card；canvas 2d 节点绘制，坐标系为 CSS 像素，两端通用） */
@@ -254,6 +283,28 @@ function goArchive() {
             </view>
           </view>
         </template>
+
+        <!-- 专属美容师解读 CTA（触点归一 B2）：未分配/投递为空/失败整块隐藏 -->
+        <view v-if="advisorDelivery" class="card adv-card">
+          <text class="adv-title">专属美容师 1 对 1 解读报告</text>
+          <text class="adv-sub">添加您的专属美容师，一对一解读肌肤报告与护理方案</text>
+          <view v-if="advisor" class="adv-row">
+            <image
+              class="adv-avatar"
+              :src="advisor.avatar || '/static/default-avatar.png'"
+              mode="aspectFill"
+            />
+            <view class="adv-info">
+              <text class="adv-name">{{ advisor.name }}</text>
+              <text v-if="advisor.title" class="adv-tag">{{ advisor.title }}</text>
+            </view>
+          </view>
+          <AdvisorCell
+            :delivery="advisorDelivery"
+            :employee-id="advisor?.id"
+            @fallback="() => {}"
+          />
+        </view>
 
         <view class="lnk" @tap="goArchive">
           <text class="lnk-text">我的皮肤档案</text>
@@ -565,6 +616,64 @@ function goArchive() {
   font-size: 32rpx;
   color: #6e47b0;
   font-variant-numeric: tabular-nums;
+}
+
+/* 专属美容师解读 CTA（复用 AdvisorCell 双模投递；低调不抢报告主体） */
+.adv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.adv-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #2a2a2e;
+}
+
+.adv-sub {
+  font-size: 24rpx;
+  color: #8a8a92;
+  line-height: 1.6;
+}
+
+.adv-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 24rpx;
+  background: rgba(239, 232, 247, 0.55);
+}
+
+.adv-avatar {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(210, 194, 232, 0.4);
+}
+
+.adv-info {
+  display: flex;
+  align-items: baseline;
+  gap: 16rpx;
+  min-width: 0;
+}
+
+.adv-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #2a2a2e;
+}
+
+.adv-tag {
+  font-size: 22rpx;
+  color: #8a8a92;
+}
+
+.adv-card :deep(.qr-btn) {
+  margin-top: 4rpx;
 }
 
 /* 底部固定 CTA（黑 pill 一屏一个；演示报告屏固定底部） */
