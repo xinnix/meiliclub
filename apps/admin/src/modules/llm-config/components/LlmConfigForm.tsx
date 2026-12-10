@@ -1,6 +1,7 @@
-import { Form, Input } from 'antd';
+import { AutoComplete, Form, Input } from 'antd';
 import { StandardForm } from '../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../shared/components/StandardForm';
+import { LLM_MODEL_PRESETS } from '../../../shared/constants/llm-model-presets';
 
 /**
  * LLM 接入配置创建/编辑表单（StandardForm 声明式）
@@ -47,11 +48,27 @@ export function LlmConfigForm({ form, isEdit }: FormProps) {
     {
       key: 'model',
       label: '模型',
-      type: 'input',
-      required: true,
-      placeholder: '如：deepseek-chat',
-      maxLength: 100,
-      tooltip: '该接入默认使用的模型名；AI 场景的「模型覆盖」可再覆盖',
+      type: 'custom',
+      // 预设模型下拉选择（按厂商分组、可搜索）；网关/新模型名仍可手输（仅建议清单，非枚举）
+      render: () => (
+        <Form.Item
+          name="model"
+          label="模型"
+          rules={[{ required: true, message: '请选择或输入模型名' }]}
+          tooltip="该接入默认使用的模型名，常用模型可下拉选择；AI 场景的「模型覆盖」可再覆盖"
+        >
+          <AutoComplete
+            options={LLM_MODEL_PRESETS}
+            showSearch
+            filterOption={(input, option) =>
+              String(option?.value ?? '')
+                .toLowerCase()
+                .includes(input.toLowerCase())
+            }
+            placeholder="下拉选择常用模型，或直接输入（如 deepseek-chat）"
+          />
+        </Form.Item>
+      ),
     },
     {
       key: 'enabled',
