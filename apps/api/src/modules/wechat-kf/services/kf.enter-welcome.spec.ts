@@ -10,6 +10,9 @@ import { WechatKfService } from './kf.service';
  * - session 口径幂等（哨兵已存在不重发）；every 口径（默认）重发
  * - 排队中（state=2）跳过；人工接待中（state=3）仅真人已响应后跳过（原生分配待响应仍发）；
  *   开关关闭全跳过；发送失败不炸 sync；同批去重；其他事件不触发
+ * - 活码引导（触点归一 B3）：开关开 + 解析到活码 + 引导句合规 → 文案后附引导句；
+ *   image 卡仅 sendText 兜底分支追加（send_msg 通道 48h 窗口已开；welcome_code 通道
+ *   仅文本/菜单，带 code 的客户 48h 窗口未开 image 必拒故跳过）；图失败不炸哨兵照落
  */
 
 const SESSION = { id: 'session1', contactId: 'contact1', resetAt: null as Date | null };
@@ -26,6 +29,13 @@ function createService(
     noSession?: boolean;
     /** state=3 时本轮是否已有真人侧消息（默认 true = 已响应）；false = 原生分配待响应 */
     humanReplied?: boolean;
+    /** 活码引导 mock（默认关 = 现行为；enabled 开启后按 qrUrl/guideText/imageSent 演绎） */
+    guide?: {
+      enabled?: boolean;
+      qrUrl?: string | null;
+      guideText?: string | null;
+      imageSent?: boolean;
+    };
   } = {},
 ) {
   const prisma = {
@@ -84,7 +94,17 @@ function createService(
     null as any, // customerProfileService
     { formatForPrompt: vi.fn(() => '') } as any, // contactMemory（空记忆卡不注入）
     { buildMemorySection: async () => undefined } as any, // userServiceProfile
-    null as any, // replyActions（welcome 路径不触达出站动作层）
+    // replyActions：欢迎语活码引导 mock（enabled 默认关 = 现行为；开关/解析/文案/发图可按 opts 演绎）
+    {
+      guideLivecodeEnabled: opts.guide?.enabled === true,
+      resolveGuideLiveCodeUrl: vi.fn(async () => opts.guide?.qrUrl ?? null),
+      resolveGuideText: vi.fn(() =>
+        opts.guide && 'guideText' in opts.guide
+          ? opts.guide.guideText
+          : '添加您的专属美容师企业微信',
+      ),
+      sendGuideLivecodeImage: vi.fn(async () => opts.guide?.imageSent ?? true),
+    } as any,
     null as any, // compliance（正常回复无违规词，不触达拦截）
     null as any, // pipelineInterpreter（KF_PIPELINE_ENABLED 未开，不触达）
     { emit: vi.fn(async () => null) } as any, // eventService
@@ -276,5 +296,106 @@ describe('syncWelcomeOnEnterSession', () => {
       }),
     );
     expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledTimes(1);
+  });
+
+  // ─── 活码引导（触点归一 B3）──────────────────────────────────
+
+  it('活码引导开 + 有活码 + sendText 兜底路径 → 文本附引导句 + image 卡发送 + IMAGE 行落库', async () => {
+    const { service, kfApiService, prisma } = createService({
+      guide: { enabled: true, qrUrl: 'https://qr.example/lc.png' },
+    });
+    await runSync(service, [enterSessionMsg('wo_c1', null)]);
+
+    expect(kfApiService.sendText).toHaveBeenCalledWith(
+      'wk',
+      'wo_c1',
+      expect.stringContaining('添加您的专属美容师企业微信'),
+    );
+    expect((service as any).replyActions.sendGuideLivecodeImage).toHaveBeenCalledWith(
+      'wk',
+      'wo_c1',
+      'https://qr.example/lc.png',
+    );
+    // 落库两行：首行 IMAGE 活码卡，次行 TEXT 欢迎语哨兵（content 与实发一致，含引导句）
+    const calls = prisma.conversationMessage.create.mock.calls;
+    expect(calls[0][0].data).toMatchObject({
+      type: 'IMAGE',
+      internalNote: 'enter_session_welcome_livecode',
+    });
+    expect(calls[1][0].data).toMatchObject({
+      type: 'TEXT',
+      internalNote: 'enter_session_welcome',
+    });
+    expect(calls[1][0].data.content).toContain('添加您的专属美容师企业微信');
+  });
+
+  it('活码引导开 + 有活码 + welcome_code 路径 → 文本附引导句，image 不发（send_msg_on_event 仅文本/菜单）', async () => {
+    const { service, kfApiService } = createService({
+      guide: { enabled: true, qrUrl: 'https://qr.example/lc.png' },
+    });
+    await runSync(service, [enterSessionMsg()]);
+
+    expect(kfApiService.sendMsgOnEvent).toHaveBeenCalledWith(
+      'WC1',
+      expect.stringContaining('添加您的专属美容师企业微信'),
+    );
+    expect((service as any).replyActions.sendGuideLivecodeImage).not.toHaveBeenCalled();
+  });
+
+  it('活码解析到但引导句合规拦截（null）→ 文本不带引导句、不发 image', async () => {
+    const { service, kfApiService } = createService({
+      guide: { enabled: true, qrUrl: 'https://qr.example/lc.png', guideText: null },
+    });
+    await runSync(service, [enterSessionMsg('wo_c1', null)]);
+
+    expect(kfApiService.sendText).toHaveBeenCalledWith(
+      'wk',
+      'wo_c1',
+      expect.not.stringContaining('添加您的专属美容师'),
+    );
+    expect((service as any).replyActions.sendGuideLivecodeImage).not.toHaveBeenCalled();
+  });
+
+  it('无活码 → 纯文本现行为（不带引导句、不发 image）', async () => {
+    const { service, kfApiService } = createService({
+      guide: { enabled: true, qrUrl: null },
+    });
+    await runSync(service, [enterSessionMsg('wo_c1', null)]);
+
+    expect(kfApiService.sendText).toHaveBeenCalledWith(
+      'wk',
+      'wo_c1',
+      expect.not.stringContaining('添加您的专属美容师'),
+    );
+    expect((service as any).replyActions.sendGuideLivecodeImage).not.toHaveBeenCalled();
+  });
+
+  it('开关关 → 不做活码解析，纯文本现行为', async () => {
+    const { service, kfApiService } = createService({
+      guide: { enabled: false, qrUrl: 'https://qr.example/lc.png' },
+    });
+    await runSync(service, [enterSessionMsg('wo_c1', null)]);
+
+    expect((service as any).replyActions.resolveGuideLiveCodeUrl).not.toHaveBeenCalled();
+    expect(kfApiService.sendText).toHaveBeenCalledWith(
+      'wk',
+      'wo_c1',
+      expect.not.stringContaining('添加您的专属美容师'),
+    );
+    expect((service as any).replyActions.sendGuideLivecodeImage).not.toHaveBeenCalled();
+  });
+
+  it('image 卡发送失败 → 不炸 sync，欢迎语哨兵照落库', async () => {
+    const { service, kfApiService, prisma } = createService({
+      guide: { enabled: true, qrUrl: 'https://qr.example/lc.png', imageSent: false },
+    });
+    await expect(runSync(service, [enterSessionMsg('wo_c1', null)])).resolves.toBeUndefined();
+
+    expect((service as any).replyActions.sendGuideLivecodeImage).toHaveBeenCalled();
+    expect(prisma.conversationMessage.create).toHaveBeenCalledTimes(1);
+    expect(prisma.conversationMessage.create.mock.calls[0][0].data).toMatchObject({
+      type: 'TEXT',
+      internalNote: 'enter_session_welcome',
+    });
   });
 });

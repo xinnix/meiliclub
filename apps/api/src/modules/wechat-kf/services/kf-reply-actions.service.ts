@@ -216,13 +216,45 @@ export class KfReplyActionsService {
     // 排队前挽留：无具体顾问可转且首次触发 → 不进待接入池，话术挽留让 AI 继续服务
     //（24h 内同一会话再次升级 → router 直接真转，不走本分支）；状态不动、不派任务、不发码
     if (target.mode === 'RETAIN') {
-      const reply =
+      let reply =
         this.settings.get('KF_POOL_RETAIN_REPLY') ??
         '当前人工客服都在忙碌中，您可以先把问题告诉我，我会尽力帮您处理；如仍需人工客服，请再回复一次「转人工」，我马上为您排队。';
+      // 活码引导（触点归一 B3）：解析到活码且引导句合规 → 挽留话术后附引导句，文本送达后
+      // 追加 image 卡（RETAIN 由升级触发，此前必有客户消息，48h 窗口已开且 AI 接待态可达）
+      let guideQrUrl: string | null = null;
+      if (this.guideLivecodeEnabled) {
+        guideQrUrl = await this.resolveGuideLiveCodeUrl(session.contactId).catch(() => null);
+      }
+      const guideText = guideQrUrl ? this.resolveGuideText() : null;
+      if (guideQrUrl && guideText) reply = `${reply}\n${guideText}`;
+      let textSent = false;
       try {
         await this.kfApiService.sendText(openKfId, externalUserId, reply);
+        textSent = true;
       } catch (err: any) {
         this.logger.warn(`排队挽留话术发送失败（不阻断）: ${err.message}`);
+      }
+      if (textSent && guideQrUrl && guideText) {
+        const sent = await this.sendGuideLivecodeImage(openKfId, externalUserId, guideQrUrl);
+        if (sent) {
+          await this.prisma.conversationMessage
+            .create({
+              data: {
+                sessionId: session.id,
+                role: 'assistant',
+                type: 'IMAGE',
+                origin: 'SERVICER',
+                content: '已推送活码引导二维码',
+                openKfId,
+                externalUserId,
+                sendTime: new Date(),
+                routeIntent: opts.routeIntent,
+                escalationReason: opts.reason,
+                internalNote: 'retain_livecode_guide',
+              },
+            })
+            .catch(() => undefined);
+        }
       }
       this.logger.log(
         `排队挽留已回复: externalUserId=${externalUserId}, reason=${opts.reason}（24h 内再次升级将真转排队）`,
@@ -820,6 +852,122 @@ export class KfReplyActionsService {
     } catch {
       return null;
     }
+  }
+
+  // ─── 活码引导（触点归一 B3：欢迎语/升级挽留话术带门店活码）────────────
+
+  /** 内置默认引导句（平台参数 KF_GUIDE_LIVECODE_TEXT 可覆盖） */
+  private static readonly DEFAULT_GUIDE_TEXT =
+    '添加您的专属美容师企业微信，测肤报告解读、专属福利不遗漏哦～';
+
+  /** 活码引导总开关（KF_GUIDE_LIVECODE_ENABLED，填 false 关闭；留空或其他值默认开启） */
+  get guideLivecodeEnabled(): boolean {
+    return this.settings.get('KF_GUIDE_LIVECODE_ENABLED') !== 'false';
+  }
+
+  /**
+   * 引导句文案（内置默认 / 平台参数覆盖），发送前过合规红线（KF_COMPLIANCE 同一通道）：
+   * 命中禁用词 → 返回 null，调用方降级为不带引导句的纯话术。
+   */
+  resolveGuideText(): string | null {
+    const text =
+      this.settings.get('KF_GUIDE_LIVECODE_TEXT') || KfReplyActionsService.DEFAULT_GUIDE_TEXT;
+    return this.compliance.check(text).ok ? text : null;
+  }
+
+  /**
+   * 活码来源解析（优先级递降，任何一步异常降级下一级，自身不 throw）：
+   * ① Contact 归属销售（ownerEmployeeId）→ 其 Employee 配对门店（StoreStaff）→ 门店绑定
+   *   的 ACTIVE LiveCode qrUrl（scene=2 二维码码图）
+   * ② 全局默认活码（settings KF_GUIDE_LIVECODE_URL）
+   * ③ null = 无活码，调用方只发文本（现行为），不发空卡
+   */
+  async resolveGuideLiveCodeUrl(contactId: string): Promise<string | null> {
+    try {
+      const contact = await this.prisma.contact.findUnique({
+        where: { id: contactId },
+        select: { ownerEmployeeId: true },
+      });
+      if (contact?.ownerEmployeeId) {
+        const staff = await this.prisma.storeStaff.findFirst({
+          where: {
+            employeeId: contact.ownerEmployeeId,
+            isActive: true,
+            store: { deletedAt: null, liveCodeId: { not: null } },
+          },
+          orderBy: { updatedAt: 'desc' },
+          select: { store: { select: { liveCodeId: true } } },
+        });
+        const liveCodeId = staff?.store?.liveCodeId;
+        if (liveCodeId) {
+          const liveCode = await this.prisma.liveCode.findFirst({
+            where: { id: liveCodeId, status: 'ACTIVE', qrUrl: { not: null } },
+            select: { qrUrl: true },
+          });
+          if (liveCode?.qrUrl) return liveCode.qrUrl;
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`归属门店活码解析失败（降级全局默认）: ${err?.message}`);
+    }
+    const fallback = this.settings.get('KF_GUIDE_LIVECODE_URL')?.trim();
+    return fallback || null;
+  }
+
+  /**
+   * 发送活码图片消息（客户长按识别添加企微）。image 仅普通 send_msg 通道可达
+   * （48h 内有客户交互；官方 path/95122：send_msg_on_event 仅支持文本/菜单），
+   * 调用方须自行确认可达性。下载/上传/发送任何失败 → warn 收敛返回 false，不炸调用链。
+   */
+  async sendGuideLivecodeImage(
+    openKfId: string,
+    externalUserId: string,
+    qrUrl: string,
+  ): Promise<boolean> {
+    try {
+      const mediaId = await this.resolveGuideMediaId(qrUrl);
+      await this.kfApiService.sendKfMessage({
+        touser: externalUserId,
+        open_kfid: openKfId,
+        msgtype: 'image',
+        image: { media_id: mediaId },
+      });
+      return true;
+    } catch (err: any) {
+      this.logger.warn(`活码引导图发送失败: ${err?.message}`);
+      return false;
+    }
+  }
+
+  /** 活码图下载 → 临时素材 media_id（按 URL 哈希缓存 2.5 天，media_id 本身 3 天有效） */
+  private async resolveGuideMediaId(qrUrl: string): Promise<string> {
+    const cacheKey = `kf:guide:livecode_media_id:${createHash('sha1').update(qrUrl).digest('hex')}`;
+    const CACHE_TTL_MS = 2.5 * 24 * 60 * 60 * 1000;
+    try {
+      const cached = await this.redisService.get<string>(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // Redis 不可用则每次重新上传（成本可接受）
+    }
+
+    // 企微图床偶发 200 空响应体，空体重试一次（同 maybeSendContactCard 经验）
+    let res = await fetch(qrUrl);
+    if (!res.ok) throw new Error(`活码下载失败: HTTP ${res.status}`);
+    let buffer = Buffer.from(await res.arrayBuffer());
+    if (!buffer.length) {
+      res = await fetch(qrUrl);
+      if (!res.ok) throw new Error(`活码重试下载失败: HTTP ${res.status}`);
+      buffer = Buffer.from(await res.arrayBuffer());
+    }
+    if (!buffer.length) throw new Error('活码下载重试后仍为空');
+
+    const mediaId = await this.kfApiService.uploadKfTempImage(buffer, 'guide-livecode.png');
+    try {
+      await this.redisService.set(cacheKey, mediaId, CACHE_TTL_MS);
+    } catch {
+      // 忽略缓存写入失败
+    }
+    return mediaId;
   }
 }
 
