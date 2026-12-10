@@ -37,19 +37,25 @@ function buildDeps(overrides: Record<string, any> = {}) {
   const decisionService = {
     decide: vi.fn().mockResolvedValue({ output: { shouldGrant: true, reason: '命中' } }),
   };
-  return { prisma, settings, pointsService, strategyService, decisionService };
+  const grantNotify = { notifyGrant: vi.fn().mockResolvedValue(undefined) };
+  return { prisma, settings, pointsService, strategyService, decisionService, grantNotify };
+}
+
+function buildEngine(deps: ReturnType<typeof buildDeps>) {
+  return new MarketingEngineService(
+    deps.prisma as any,
+    deps.settings as any,
+    deps.pointsService as any,
+    deps.strategyService as any,
+    deps.decisionService as any,
+    deps.grantNotify as any,
+  );
 }
 
 describe('MarketingEngineService 加好友 × 券策略竞合防线', () => {
   it('全局默认欢迎福利启用 → friend_added 券建议落 SKIPPED（防双份券），不进决策', async () => {
     const deps = buildDeps();
-    const svc = new MarketingEngineService(
-      deps.prisma as any,
-      deps.settings as any,
-      deps.pointsService as any,
-      deps.strategyService as any,
-      deps.decisionService as any,
-    );
+    const svc = buildEngine(deps);
     await svc.onEventReceived(EVENT);
     expect(deps.decisionService.decide).not.toHaveBeenCalled();
     expect(deps.prisma.marketingRun.create).toHaveBeenCalledWith(
@@ -67,13 +73,7 @@ describe('MarketingEngineService 加好友 × 券策略竞合防线', () => {
 
   it('全局默认不存在 → 正常建 run 进决策（建议行照常产出）', async () => {
     const deps = buildDeps({ welcomeDefault: null });
-    const svc = new MarketingEngineService(
-      deps.prisma as any,
-      deps.settings as any,
-      deps.pointsService as any,
-      deps.strategyService as any,
-      deps.decisionService as any,
-    );
+    const svc = buildEngine(deps);
     await svc.onEventReceived(EVENT);
     expect(deps.decisionService.decide).toHaveBeenCalledTimes(1);
     expect(deps.prisma.marketingRun.update).toHaveBeenCalledWith(
@@ -85,15 +85,83 @@ describe('MarketingEngineService 加好友 × 券策略竞合防线', () => {
 
   it('非加好友事件不受竞合防线影响（同一券策略在其他事件照常决策）', async () => {
     const deps = buildDeps();
-    const svc = new MarketingEngineService(
-      deps.prisma as any,
-      deps.settings as any,
-      deps.pointsService as any,
-      deps.strategyService as any,
-      deps.decisionService as any,
-    );
+    const svc = buildEngine(deps);
     await svc.onEventReceived({ ...EVENT, type: 'trade.order_paid' } as any);
     expect(deps.prisma.marketingStrategy.findFirst).not.toHaveBeenCalled();
     expect(deps.decisionService.decide).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MarketingEngineService GRANT_COUPON 不领不入账（item 35）', () => {
+  const GRANT_STRATEGY = {
+    ...COUPON_STRATEGY,
+    action: 'GRANT_COUPON',
+    couponTemplateId: 'tpl1',
+  } as any;
+
+  function buildGrantDeps(overrides: Record<string, any> = {}) {
+    const deps = buildDeps({ strategies: [GRANT_STRATEGY], ...overrides });
+    deps.prisma.couponTemplate.findFirst.mockResolvedValue({
+      id: 'tpl1',
+      name: '新人礼券',
+      validDays: 30,
+      totalCount: null,
+      product: { coverImage: 'images/x.png' },
+    });
+    const tx = {
+      coupon: { create: vi.fn().mockResolvedValue({ id: 'cpn1', token: 'tok123' }) },
+      couponGrant: { create: vi.fn().mockResolvedValue({ id: 'g1' }) },
+    };
+    (deps.prisma as any).$transaction = vi.fn(async (fn: any) => fn(tx));
+    return { ...deps, tx };
+  }
+
+  it('券实例 userId=null（不直归属）+ 发放单创建 + run EXECUTED grantRef=coupon.id', async () => {
+    const deps = buildGrantDeps();
+    const svc = buildEngine(deps);
+    await svc.onEventReceived(EVENT);
+    expect(deps.tx.coupon.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        templateId: 'tpl1',
+        userId: null,
+        issuedVia: 'MARKETING',
+      }),
+      select: { id: true, token: true },
+    });
+    expect(deps.tx.couponGrant.create).toHaveBeenCalledTimes(1);
+    expect(deps.tx.couponGrant.create).toHaveBeenCalledWith({
+      data: { couponId: 'cpn1', ownerUserId: 'c1', sourceChannel: 'MARKETING' },
+      select: { id: true },
+    });
+    expect(deps.prisma.marketingRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'EXECUTED', grantRef: 'cpn1' }),
+      }),
+    );
+  });
+
+  it('发放后触发站外通知（带发放单/券 token/券名/封面）', async () => {
+    const deps = buildGrantDeps();
+    const svc = buildEngine(deps);
+    await svc.onEventReceived(EVENT);
+    expect(deps.grantNotify.notifyGrant).toHaveBeenCalledWith({
+      grantId: 'g1',
+      userId: 'c1',
+      couponToken: 'tok123',
+      templateName: '新人礼券',
+      coverImage: 'images/x.png',
+    });
+  });
+
+  it('通知失败降级不影响发放：run 仍 EXECUTED、不炸监听器', async () => {
+    const deps = buildGrantDeps();
+    deps.grantNotify.notifyGrant.mockRejectedValue(new Error('kf down'));
+    const svc = buildEngine(deps);
+    await expect(svc.onEventReceived(EVENT)).resolves.toBeUndefined();
+    expect(deps.prisma.marketingRun.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'EXECUTED' }),
+      }),
+    );
   });
 });
