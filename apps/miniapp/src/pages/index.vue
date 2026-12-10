@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
-import type { MallProduct, MallRecommendProduct } from '@/api/mall'
+import type { MallProduct, MallRecommendProduct, MyCoupon } from '@/api/mall'
 import type { SkinReportView } from '@/api/skin'
 import type { HomeTipsItem } from '@/api/tips'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
@@ -36,10 +36,12 @@ const greeting = ref('')
 const boundStaff = ref<{ name: string; title: string | null; avatar: string | null } | null>(null)
 /** 绑定门店名（美容师卡副行） */
 const boundStoreName = ref('')
-/** 可用券计数（同一次 myCoupons 派生；口径同 store/bound.vue） */
+/** 可用券计数（chips 用；同一次 myCoupons 派生，口径同 store/bound.vue） */
 const issuedStoreCouponCount = ref(0)
 const redeemCouponCount = ref(0)
-/** 最新测肤报告（今日一句 ② 与报告 chip） */
+/** 券完整列表（服务提醒·临期派生，同一次 myCoupons 复用） */
+const myCoupons = ref<MyCoupon[]>([])
+/** 最新测肤报告（服务提醒·复测数据源） */
 const latestReport = ref<SkinReportView | null>(null)
 /** 护肤 tips 池（今日一句 ③）：接口失败/空池为空 → 回落品牌句，永不空屏 */
 const tipsItems = ref<HomeTipsItem[]>([])
@@ -59,15 +61,13 @@ const displayName = computed(() => {
 /** 兜底品牌句变体：优雅不营销，按日期轮换保持稳定 */
 const BRAND_LINES = ['今天，从善待自己开始', '好状态，是一天一天养出来的', '记得自己，才帮得上自己']
 
-/** 今日一句当前态裁决：券 > 测肤报告 > tips > 品牌句（按钮渲染必须与态一致，券/报告态无换一换） */
-const todayLineKind = computed<'coupon' | 'report' | 'tips' | 'brand'>(() => {
-  if (issuedStoreCouponCount.value > 0) return 'coupon'
-  if (latestReport.value) return 'report'
+/** 今日一句当前态裁决：tips（池非空）> 品牌句兜底（换一换仅 tips 态渲染） */
+const todayLineKind = computed<'tips' | 'brand'>(() => {
   if (tipsItems.value.length > 0) return 'tips'
   return 'brand'
 })
 
-/** tips 态 = 裁决为 tips（池非空且券/报告都未命中） */
+/** tips 态 = 裁决为 tips（池非空） */
 const showTipsLine = computed(() => todayLineKind.value === 'tips')
 
 /** 本地日期串（本地时区，跨天即换 storage key） */
@@ -93,18 +93,12 @@ function todayTipStorageKey(): string {
   return `todayTip:${uid}:${todayStr()}`
 }
 
-/** 今日一句文案：按 todayLineKind 取句（tips 态取本地游标句） */
+/** 今日一句文案：tips 态取本地游标句，否则品牌兜底句 */
 const todayLine = computed(() => {
-  switch (todayLineKind.value) {
-    case 'coupon':
-      return `你有 ${issuedStoreCouponCount.value} 张到店券待使用`
-    case 'report':
-      return `最新报告：${latestReport.value?.skinType}肤质 · ${formatDate(latestReport.value?.reportedAt)}`
-    case 'tips':
-      return tipsItems.value[tipsIndex.value]?.content ?? ''
-    default:
-      return BRAND_LINES[new Date().getDate() % BRAND_LINES.length]
+  if (todayLineKind.value === 'tips') {
+    return tipsItems.value[tipsIndex.value]?.content ?? ''
   }
+  return BRAND_LINES[new Date().getDate() % BRAND_LINES.length]
 })
 
 /** 起始句索引：storage 有当日游标用之（换一换推进过），否则 userId+日期 hash 稳定选句 */
@@ -143,10 +137,59 @@ function shuffleTip() {
   uni.setStorageSync(todayTipStorageKey(), tipsIndex.value)
 }
 
-/** 快捷 chips：全部为空（或对应数据加载失败）整组隐藏 */
-const hasChips = computed(
-  () => issuedStoreCouponCount.value > 0 || redeemCouponCount.value > 0 || !!latestReport.value,
-)
+/** 快捷 chips（资产快捷入口）：全部为空（或对应数据加载失败）整组隐藏 */
+const hasChips = computed(() => issuedStoreCouponCount.value > 0 || redeemCouponCount.value > 0)
+
+// ─── 服务提醒（时效警示，弱于衬线主句）─────────────────────────
+/** 券临期窗口（天）：expireAt 距今 ≤7 天提醒 */
+const COUPON_EXPIRE_SOON_DAYS = 7
+/** 皮肤代谢周期（天）：距上次测肤 ≥28 天建议复测 */
+const SKIN_RENEWAL_DAYS = 28
+
+/** 月.日（不带年份）：服务提醒日期格式 */
+function formatDateMd(dateStr: string): string {
+  const d = new Date(dateStr)
+  return `${d.getMonth() + 1}.${d.getDate()}`
+}
+
+/** 券临期提醒：ISSUED 且 7 天内过期（到店券+兑换卡），1 张分口径、多张合并取最近过期日 */
+const couponExpireReminder = computed(() => {
+  const deadline = Date.now() + COUPON_EXPIRE_SOON_DAYS * 24 * 60 * 60 * 1000
+  const soon = myCoupons.value
+    .filter(
+      (c) => c.status === 'ISSUED' && !!c.expireAt && new Date(c.expireAt).getTime() <= deadline,
+    )
+    .sort((a, b) => new Date(a.expireAt).getTime() - new Date(b.expireAt).getTime())
+  if (soon.length === 0) return ''
+  const nearest = formatDateMd(soon[0].expireAt)
+  if (soon.length === 1) {
+    return soon[0].kind === 'STORE_VISIT'
+      ? `1 张到店券 ${nearest} 前过期`
+      : `1 张兑换卡 ${nearest} 前过期`
+  }
+  return `${soon.length} 张券 ${nearest} 前过期`
+})
+
+/** 复测提醒：距最新报告 ≥28 天（皮肤代谢周期） */
+const reskinReminder = computed(() => {
+  const reportedAt = latestReport.value?.reportedAt
+  if (!reportedAt) return ''
+  const days = Math.floor((Date.now() - new Date(reportedAt).getTime()) / (24 * 60 * 60 * 1000))
+  if (days < SKIN_RENEWAL_DAYS) return ''
+  return `距上次测肤 ${days} 天，建议复测`
+})
+
+/** 服务提醒行（最多 2 行，券临期 > 复测）；空数组整区不渲染 */
+const serviceReminders = computed(() => {
+  const items: { key: string; text: string; go: () => void }[] = []
+  if (couponExpireReminder.value) {
+    items.push({ key: 'coupon-expire', text: couponExpireReminder.value, go: goToCoupons })
+  }
+  if (reskinReminder.value) {
+    items.push({ key: 'reskin', text: reskinReminder.value, go: goToSkinRecords })
+  }
+  return items
+})
 
 onMounted(() => {
   const systemInfo = uni.getSystemInfoSync()
@@ -199,6 +242,7 @@ function resetMemberSnapshot() {
   boundStoreName.value = ''
   issuedStoreCouponCount.value = 0
   redeemCouponCount.value = 0
+  myCoupons.value = []
   latestReport.value = null
   tipsItems.value = []
   tipsIndex.value = 0
@@ -228,11 +272,12 @@ async function loadBinding() {
   }
 }
 
-/** 券快照：STORE_VISIT+ISSUED 待用数（今日一句①）与可用兑换卡数 */
+/** 券快照：STORE_VISIT+ISSUED 待用数与可用兑换卡数（chips）+ 完整列表（服务提醒·临期派生） */
 async function loadCoupons() {
   try {
     const res = await mallApi.myCoupons()
     const list = res.data || []
+    myCoupons.value = list
     issuedStoreCouponCount.value = list.filter(
       (c) => c.kind === 'STORE_VISIT' && c.status === 'ISSUED',
     ).length
@@ -240,12 +285,13 @@ async function loadCoupons() {
       (c) => c.kind === 'REDEEM' && c.status === 'ISSUED',
     ).length
   } catch {
+    myCoupons.value = []
     issuedStoreCouponCount.value = 0
     redeemCouponCount.value = 0
   }
 }
 
-/** 测肤快照：最新一条（列表按报告时间倒序） */
+/** 测肤快照：最新一条（列表按报告时间倒序；复测提醒数据源） */
 async function loadReports() {
   try {
     const res = await skinApi.listReports()
@@ -367,7 +413,7 @@ function startScan() {
           isLoggedIn ? `${greeting}，${displayName}` : '你好，新朋友'
         }}</text>
 
-        <!-- 今日一句行：仅 tips 态在句尾渲染「换一换」（券/报告/品牌句态无按钮）；
+        <!-- 今日一句行：仅 tips 态在句尾渲染「换一换」（品牌句态无按钮）；
              key 绑句子内容，切句轻淡入（重挂载播放 animation） -->
         <view class="today-line-row">
           <text :key="todayLine" class="today-line">{{ todayLine }}</text>
@@ -377,13 +423,24 @@ function startScan() {
           </view>
         </view>
 
-        <!-- 快捷 chips：空/加载失败整组隐藏 -->
+        <!-- 服务提醒：券临期/测肤复测，小字弱化不抢衬线主句；都未命中整区不渲染 -->
+        <view v-if="serviceReminders.length > 0" class="service-reminders">
+          <view
+            v-for="reminder in serviceReminders"
+            :key="reminder.key"
+            class="service-reminder"
+            @tap="reminder.go"
+          >
+            <view class="service-reminder-dot" />
+            <text class="service-reminder-text">{{ reminder.text }}</text>
+            <text class="service-reminder-arrow">›</text>
+          </view>
+        </view>
+
+        <!-- 快捷 chips（资产快捷入口）：空/加载失败整组隐藏 -->
         <view v-if="hasChips" class="chips-row">
           <view v-if="issuedStoreCouponCount > 0" class="chip" @tap="goToCoupons">
             <text class="chip-text">待用券 {{ issuedStoreCouponCount }}</text>
-          </view>
-          <view v-if="latestReport" class="chip" @tap="goToSkinRecords">
-            <text class="chip-text">测肤报告</text>
           </view>
           <view v-if="redeemCouponCount > 0" class="chip" @tap="goToCoupons">
             <text class="chip-text">兑换卡</text>
@@ -706,6 +763,49 @@ function startScan() {
 .tip-refresh-text {
   font-size: 20rpx;
   color: #8a8494;
+}
+
+/* 服务提醒：券临期/复测小字行，灰阶弱化明显低于衬线主句（禁大字/高亮/加粗） */
+.service-reminders {
+  margin-top: 14rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.service-reminder {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.service-reminder-dot {
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background: #8a8a92;
+  flex: none;
+}
+
+.service-reminder-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  color: #8a8a92;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.service-reminder-arrow {
+  font-size: 22rpx;
+  color: #8a8a92;
+  flex: none;
 }
 
 /* 专属美容师卡：白卡 + 发丝线（沿用原 advisor 材质），仅已绑美容师时展示 */
