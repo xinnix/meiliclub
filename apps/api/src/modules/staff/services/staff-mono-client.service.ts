@@ -6,6 +6,9 @@ import {
   type StaffQuery,
   CustomerActivityQuerySchema,
   type CustomerActivityQuery,
+  type StoreMetricsQuery,
+  StoreMetricsResponseSchema,
+  type StoreMetricsResponse,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { buildSignedHeaders } from '../../itemcode/services/itemcode-signing';
@@ -148,6 +151,48 @@ export class StaffMonoClientService {
       };
     }
     this.throwForErrorBody(status, json, QUERY_ENDPOINTS.overview);
+  }
+
+  /**
+   * 门店健康度 mono 域指标（H1+H2，GET /open/mall/query/store_metrics）。
+   * 快照任务专用「失败不 block」语义：未启用/缺配置/传输失败/超时/非 200/响应坏
+   * 一律 log warn 后返回 null，由调用方（staff-store-health）把相关门店的 mono 域指标
+   * 记 missing 照常出分——绝不 throw 拖垮整批快照。
+   * dealerExternalIds 按 GET 单键逗号连接传输（shared StoreMetricsQuerySchema 注释约定）。
+   */
+  async queryStoreMetrics(query: StoreMetricsQuery): Promise<StoreMetricsResponse | null> {
+    if (!this.settings.get('ITEMCODE_ENABLED')) {
+      this.logger.warn('[staff-mono] store_metrics 拉取跳过：一物一码对接未启用');
+      return null;
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      this.logger.warn(`[staff-mono] store_metrics 拉取跳过：缺少配置 ${gaps.join(', ')}`);
+      return null;
+    }
+    const q: Record<string, string | number | undefined> = {
+      dateStart: query.dateStart,
+      dateEnd: query.dateEnd,
+      ...(query.dealerExternalIds?.length
+        ? { dealerExternalIds: query.dealerExternalIds.join(',') }
+        : {}),
+    };
+    try {
+      const { status, json } = await this.fetchWithRetry(QUERY_ENDPOINTS.store_metrics, q);
+      if (status !== 200) {
+        this.logger.warn(
+          `[staff-mono] store_metrics 拉取失败：HTTP ${status}（mono 域指标记 missing）`,
+        );
+        return null;
+      }
+      // 契约层 .nullish()/.catch 全兜底：解析基本不会抛；仍兜一层防未知形态
+      return StoreMetricsResponseSchema.parse(json ?? {});
+    } catch (e) {
+      this.logger.warn(
+        `[staff-mono] store_metrics 拉取异常（mono 域指标记 missing）: ${e instanceof Error ? e.message : e}`,
+      );
+      return null;
+    }
   }
 
   /** 分页查询出站（inventory/transfers/customer_activity 共用）：传输重试 + 分页形状校验 */

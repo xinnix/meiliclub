@@ -425,3 +425,78 @@ export async function computeInsightBoard(
     storeBreakdown,
   };
 }
+
+// ─── 门店健康度：归因营收（方案 2026-12-10 拍板 3）─────────────────────────
+
+export interface AttributedRevenueBucket {
+  revenueFen: number;
+  orders: number;
+}
+
+export interface AttributedStoreRevenue {
+  /** storeId → 归因营收/单数（直归单 + 绑定归因单合并；键 = Order.storeId，非 Store.externalId） */
+  byStore: Map<string, AttributedRevenueBucket>;
+  /** 无任何门店归属（只进大盘） */
+  unattributed: AttributedRevenueBucket;
+  /** 窗口内营收大盘（= byStore 合计 + unattributed） */
+  total: AttributedRevenueBucket;
+}
+
+/**
+ * 门店归因营收（门店健康度专用口径，/insight 既有 computeStoreBreakdown 不动防历史漂移）：
+ * - 有效营收 = PAID_LIKE_STATUSES × REVENUE_ORDER_SOURCES（shared 单源，排除 0 元兑换单）
+ * - 单据 storeId 非空（STORE/STORE_COUPON 源）→ 归该店
+ * - 否则按下单人「当前 ACTIVE ChannelBinding.storeId」归因（拍板 3：顾客归属门店的线上单也归因；
+ *   按当前绑定、无时点回溯——绑定低频漂移可接受，页面标注口径）
+ * - 两者皆无 → 不归店只进大盘（unattributed）
+ * - 一人一条 ACTIVE 绑定（partial unique channel_bindings_active_user_uq 已保证），无双计
+ * - 窗口语义与 computeRevenueTrend 一致：UTC+8 日桶、[since, until) 排他
+ */
+export async function computeAttributedStoreRevenue(
+  prisma: PrismaService,
+  since: Date,
+  until: Date,
+): Promise<AttributedStoreRevenue> {
+  const rows = await prisma.order.findMany({
+    where: {
+      createdAt: { gte: since, lt: until },
+      status: { in: [...PAID_LIKE_STATUSES] },
+      source: { in: [...REVENUE_ORDER_SOURCES] },
+    },
+    select: { storeId: true, userId: true, totalAmountFen: true },
+  });
+
+  // 需要绑定归因的下单人（storeId 空、userId 非空的单）
+  const bindUserIds = [
+    ...new Set(rows.filter((r) => !r.storeId && r.userId).map((r) => r.userId!)),
+  ];
+  const bindings = bindUserIds.length
+    ? await prisma.channelBinding.findMany({
+        where: { userId: { in: bindUserIds }, status: 'ACTIVE', storeId: { not: null } },
+        select: { userId: true, storeId: true },
+      })
+    : [];
+  // Map 语义：即便脏数据出现多条 ACTIVE 也只计一店（无双计）
+  const storeOfUser = new Map(bindings.map((b) => [b.userId, b.storeId!]));
+
+  const byStore = new Map<string, AttributedRevenueBucket>();
+  const unattributed: AttributedRevenueBucket = { revenueFen: 0, orders: 0 };
+  const total: AttributedRevenueBucket = { revenueFen: 0, orders: 0 };
+  const add = (b: AttributedRevenueBucket, fen: number) => {
+    b.revenueFen += fen;
+    b.orders += 1;
+    total.revenueFen += fen;
+    total.orders += 1;
+  };
+  for (const r of rows) {
+    const storeId = r.storeId ?? (r.userId ? (storeOfUser.get(r.userId) ?? null) : null);
+    if (storeId) {
+      const bucket = byStore.get(storeId) ?? { revenueFen: 0, orders: 0 };
+      add(bucket, r.totalAmountFen);
+      byStore.set(storeId, bucket);
+    } else {
+      add(unattributed, r.totalAmountFen);
+    }
+  }
+  return { byStore, unattributed, total };
+}

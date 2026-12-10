@@ -1,12 +1,17 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AgentTriggerAction } from '@meiliclub/shared';
-import { GenerateTaskParamsSchema, ProfileRefreshParamsSchema } from '@meiliclub/shared';
+import {
+  GenerateTaskParamsSchema,
+  ProfileRefreshParamsSchema,
+  StoreHealthSnapshotParamsSchema,
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { CopilotTaskService } from '../../task/services/copilot-task.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 import { StaffDailyReportService } from './staff-daily-report.service';
+import { StaffStoreHealthService } from '../../staff/services/staff-store-health.service';
 import { computeOverview, startOfToday } from '../../agent-runtime/services/overview-agg';
 
 /** 执行器消费的触发器形状（params 已由 router/共享 schema 判别校验） */
@@ -32,6 +37,7 @@ export class AgentTriggerRunnerService {
     private readonly agentResolver: AgentResolverService,
     private readonly llmClient: LlmClientService,
     private readonly staffDailyReport: StaffDailyReportService,
+    private readonly storeHealth: StaffStoreHealthService,
   ) {}
 
   async execute(trigger: RunnerTrigger, runId: string, rawParams: unknown): Promise<unknown> {
@@ -45,6 +51,11 @@ export class AgentTriggerRunnerService {
       case 'STAFF_DAILY_REPORT':
         // 扇出按 staff_accounts 逐人生成子 run（本 runId 为父审计壳；推送走逐人事件由 wecom 侧订阅）
         return this.staffDailyReport.generateForRun(trigger.id);
+      case 'STORE_HEALTH_SNAPSHOT':
+        // 全量 ACTIVE 门店逐店算昨日快照（幂等落表；mono 域缺数不 block；输出摘要进 AgentRun.output）
+        return this.storeHealth.snapshotForDate(
+          StoreHealthSnapshotParamsSchema.parse(rawParams ?? {}).date,
+        );
       default:
         throw new Error(`未知动作: ${trigger.action as string}`);
     }

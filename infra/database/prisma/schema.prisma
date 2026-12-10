@@ -2159,6 +2159,7 @@ enum AgentTriggerAction {
   PROFILE_REFRESH // 批量刷新客户画像（内部数据 Contact.profile_summary）
   SUMMARY_REPORT // 经营日报（内部数据，存 AgentRun.output，管理端审计页查看）
   STAFF_DAILY_REPORT // 员工日报（M4-B：按店长/经销商逐人生成子 AgentRun，推送经事件由 wecom 侧订阅）
+  STORE_HEALTH_SNAPSHOT // 门店健康度快照（H1+H2：全量 ACTIVE 门店逐店聚合+幂等落 store_health_snapshots；mono 域缺数不 block）
 }
 
 enum AgentTriggerSchedule {
@@ -2216,6 +2217,33 @@ model AgentRun {
   @@index([triggerId, startedAt])
   @@index([status, startedAt])
   @@map("agent_runs")
+}
+
+// ============================================
+// 门店健康度快照 (StoreHealthSnapshot) —— H1+H2（方案 2026-12-10 拍板版 §二/§三）：
+// T+1 晨间 AgentTrigger(STORE_HEALTH_SNAPSHOT, DAILY_04) 按门店预聚合的经营信号行，
+// 商城域（meiliclub 本地聚合）+ mono 域（签名拉 store_metrics，失败该维缺失不 block）。
+// 幂等键 (storeExternalId, date)：重跑同日按精确键覆盖该店该日，禁日期范围宽删；
+// 行是审计快照不设软删（对齐 Coupon/PointsLedger 记账语义）。
+// 五维合成与分档口径单源在 @meiliclub/shared store-health.ts（settings STORE_HEALTH 组可配）。
+// ============================================
+model StoreHealthSnapshot {
+  id               String   @id @default(cuid())
+  storeExternalId  Int      @map("store_external_id") // 一物一码 dealer_dealer.id（isStore=1 门店，对齐 Store.externalId；跨仓对齐键）
+  dealerExternalId Int?     @map("dealer_external_id") // 所属经销商（源端父 dealer；顶级门店可空）
+  storeName        String   @map("store_name") // 门店名快照（随行固化，防门店改名/删除后详情页失名）
+  date             String // 快照自然日 YYYY-MM-DD（UTC+8 口径，与 mono 含头含尾窗口对齐）
+  fiveScores       Json // {acquisition,visit,performance,team,customer} 各 0-100 或 null=该维全缺
+  totalScore       Float?   @map("total_score") // 五维加权综合分 0-100（保留 1 位小数；全维缺 → null）
+  grade            String // GREEN | YELLOW | RED | UNKNOWN（shared StoreHealthGradeSchema 分档）
+  metrics          Json // Record<指标键, {value, prevValue} | null>（全量记录，含未参与打分的指标）
+  missingMetrics   Json     @map("missing_metrics") // string[]（不可算指标 ∪ mono meta.missingMetrics，去重保序）
+  computedAt       DateTime @map("computed_at") // 本次合成时刻（重跑刷新）
+
+  @@unique([storeExternalId, date])
+  @@index([date])
+  @@index([dealerExternalId, date])
+  @@map("store_health_snapshots")
 }
 
 // ============================================

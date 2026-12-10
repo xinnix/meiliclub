@@ -253,6 +253,16 @@ function makeRunner(overrides: Record<string, any> = {}) {
       .fn()
       .mockResolvedValue({ date: '', generated: 0, degraded: 0, failed: 0, persons: [] }),
   };
+  const storeHealth: any = {
+    snapshotForDate: vi.fn().mockResolvedValue({
+      date: '2026-12-09',
+      stores: 0,
+      succeeded: 0,
+      failed: 0,
+      grades: {},
+      missingTop: [],
+    }),
+  };
   const runner = new AgentTriggerRunnerService(
     prisma,
     copilotTaskService,
@@ -260,6 +270,7 @@ function makeRunner(overrides: Record<string, any> = {}) {
     agentResolver,
     llmClient,
     staffDailyReport,
+    storeHealth,
   );
   (runner as any).logger = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   return {

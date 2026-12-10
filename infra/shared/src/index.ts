@@ -3145,6 +3145,7 @@ export const AgentTriggerActionSchema = z.enum([
   'PROFILE_REFRESH',
   'SUMMARY_REPORT',
   'STAFF_DAILY_REPORT',
+  'STORE_HEALTH_SNAPSHOT',
 ]);
 export const AgentTriggerScheduleSchema = z.enum([
   'HOURLY',
@@ -3172,6 +3173,15 @@ export const ProfileRefreshParamsSchema = z.object({
 });
 /** SUMMARY_REPORT 参数：v1 固定昨日口径（空对象占位，判别联合要求 params 键存在） */
 export const SummaryReportParamsSchema = z.object({}).default({});
+/** STORE_HEALTH_SNAPSHOT 参数：默认昨日；可选 date 覆盖（幂等重算指定自然日） */
+export const StoreHealthSnapshotParamsSchema = z
+  .object({
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+  })
+  .default({});
 /** STAFF_DAILY_REPORT 参数：v1 固定当日口径、扇出范围固定 isActive 且 scope∈{DEALER,STORE}（空对象占位） */
 export const StaffDailyReportParamsSchema = z.object({}).default({});
 
@@ -3203,6 +3213,11 @@ export const CreateAgentTriggerSchema = z.discriminatedUnion('action', [
     action: z.literal('STAFF_DAILY_REPORT'),
     ...triggerFields,
     params: StaffDailyReportParamsSchema.optional(),
+  }),
+  z.object({
+    action: z.literal('STORE_HEALTH_SNAPSHOT'),
+    ...triggerFields,
+    params: StoreHealthSnapshotParamsSchema.optional(),
   }),
 ]);
 export type CreateAgentTriggerInput = z.infer<typeof CreateAgentTriggerSchema>;
@@ -3924,6 +3939,35 @@ export {
   CustomerActivityQuerySchema,
   CustomerActivityRowSchema,
 } from './itemcode/open-mall-contract.js';
+
+// ─── 门店健康度（H1+H2：store_metrics 拉取契约 + 快照行 + /api/staff/health 出参 + 合成口径单源）───
+export {
+  STORE_HEALTH_DATE_RE,
+  STORE_HEALTH_DIMENSIONS,
+  STORE_HEALTH_DEFAULTS,
+  STORE_HEALTH_SCORED_METRICS,
+  StoreMetricsQuerySchema,
+  StoreMetricsItemSchema,
+  StoreMetricsResponseSchema,
+  StoreHealthGradeSchema,
+  StoreHealthSnapshotSchema,
+  StaffHealthResponseSchema,
+  StoreHealthSnapshotRunOutputSchema,
+  resolveStoreHealthConfig,
+  computeHealthScores,
+} from './store-health.js';
+export type {
+  StoreHealthDimension,
+  StoreMetricsQuery,
+  StoreMetricsResponse,
+  StoreHealthGrade,
+  StoreHealthSnapshot,
+  StaffHealthResponse,
+  StoreHealthConfig,
+  StoreHealthScoresInput,
+  StoreHealthScores,
+} from './store-health.js';
+
 export type {
   ErrorBody,
   DealerDict,

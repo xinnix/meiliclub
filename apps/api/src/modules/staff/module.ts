@@ -11,6 +11,7 @@ import { StaffJwtGuard } from './guards/staff-jwt.guard';
 import { StaffAuthController } from './rest/staff-auth.controller';
 import { StaffChatController } from './rest/staff-chat.controller';
 import { StaffOrdersController } from './rest/staff-orders.controller';
+import { StaffHealthController } from './rest/staff-health.controller';
 import { StaffInfoController } from './rest/staff-info.controller';
 import { StaffContentController } from './rest/staff-content.controller';
 import { StaffTasksController } from './rest/staff-tasks.controller';
@@ -24,6 +25,7 @@ import { StaffAiTextService } from './services/staff-ai-text.service';
 import { StaffMonoClientService } from './services/staff-mono-client.service';
 import { StaffSessionService } from './services/staff-session.service';
 import { StaffStoreVisitService } from './services/staff-store-visit.service';
+import { StaffStoreHealthService } from './services/staff-store-health.service';
 import { StaffTaskRulesService } from './services/staff-task-rules.service';
 import { StaffTaskScopeService } from './services/staff-task-scope.service';
 import { StaffCustomerScopeService } from './services/staff-customer-scope.service';
@@ -74,6 +76,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffAuthController,
     StaffChatController,
     StaffOrdersController,
+    StaffHealthController,
     StaffTasksController,
     StaffCustomersController,
     StaffInfoController,
@@ -86,6 +89,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffSessionService,
     StaffMonoClientService,
     StaffStoreVisitService,
+    StaffStoreHealthService,
     StaffJwtGuard,
     {
       provide: STAFF_TOOL_REGISTRY,
@@ -134,6 +138,8 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
   ],
   exports: [
     StaffSessionService,
+    // H1+H2 门店健康度：REST /api/staff/health 消费 + agent-trigger runner 快照任务委托
+    StaffStoreHealthService,
     // M4-B 员工日报扇出消费（agent-trigger 模块委托生成，不走会话链路）
     StaffTasksService,
     StaffAiTextService,
