@@ -3933,6 +3933,7 @@ export {
   CUSTOMER_EVENT_PAYLOAD_CONTRACT,
   STAFF_TICKET_KEY_SUFFIX,
   STAFF_TICKET_TTL_SECONDS,
+  STAFF_TICKET_ERROR_CODES,
   EXAMPLE_STAFF_TICKET_PAYLOAD,
   StaffQuerySchema,
   StaffTicketPayloadSchema,
@@ -3991,6 +3992,7 @@ export type {
   OutboxEventType,
   StaffQuery,
   StaffTicketPayload,
+  StaffTicketErrorCode,
   CustomerActivityQuery,
   CustomerActivityRow,
 } from './itemcode/open-mall-contract.js';

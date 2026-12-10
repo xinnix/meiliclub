@@ -28,6 +28,7 @@ import {
   VerifyRequestSchema,
   VerifyResultSchema,
   ErrorBodySchema,
+  STAFF_TICKET_TTL_SECONDS,
   type DictType,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
@@ -106,6 +107,45 @@ export class ItemcodeApiError extends ItemcodeError {
     super(message, code, status);
     this.name = 'ItemcodeApiError';
   }
+}
+
+// ============================================
+// 凭据连通性自检探针（admin 一键诊断员工票生产链路，2026-12-11）
+// ============================================
+
+/** 探针出参（ok=false 时 error 必有值；appIds 只打码，secret 永不回传） */
+export interface ItemcodeProbeResult {
+  ok: boolean;
+  /** 打码 appId（保留前缀与末 4 位，如 mall_****a1b2） */
+  appId: string;
+  latencyMs: number;
+  /** 本地时钟 − 中台 Date 头时钟（整秒，正=本地快）；拿不到 Date 头为 null */
+  clockSkewSeconds: number | null;
+  /** 时钟偏移 > 60 秒的告警文案（120 秒票会在跨机验证时过期） */
+  warning: string | null;
+  /** 结构化错误（NOT_CONFIGURED / mono 401 码 / NETWORK / HTTP_xxx / UNKNOWN） */
+  error: { code: string; message: string } | null;
+}
+
+/** appId 打码：保留首个下划线前缀（如 mall_）与末 4 位，其余掩盖 */
+function maskAppId(appId: string): string {
+  const i = appId.indexOf('_');
+  const prefix = i > 0 && i <= 7 ? appId.slice(0, i + 1) : '';
+  return `${prefix}****${appId.slice(-4)}`;
+}
+
+/** 从响应 Date 头估时钟偏移：本地 − 中台（整秒，正=本地快）；无 Date 头/不可解析为 null（含请求往返时延的次秒级近似） */
+function clockSkewFromResponse(res: Response): number | null {
+  const dateHeader = res.headers?.get?.('date');
+  if (!dateHeader) return null;
+  const monoMs = Date.parse(dateHeader);
+  if (Number.isNaN(monoMs)) return null;
+  return Math.round((Date.now() - monoMs) / 1000);
+}
+
+function clockSkewWarning(skew: number | null): string | null {
+  if (skew === null || Math.abs(skew) <= 60) return null;
+  return `本机与中台时钟偏移约 ${Math.abs(skew)} 秒（本机${skew > 0 ? '快' : '慢'}）；超过 60 秒时 ${STAFF_TICKET_TTL_SECONDS} 秒员工票会在跨机验证时过期，请对两端校时（NTP）`;
 }
 
 interface ClientConfig {
@@ -351,5 +391,65 @@ export class ItemcodeClientService {
       query,
       idempotent: true,
     });
+  }
+
+  // ============================================
+  // 凭据连通性自检探针
+  // ============================================
+
+  /**
+   * 对 mono 发一次最小幂等签名 GET（dict.dealers pageSize=1，只读不写库），
+   * 一键验证 ITEMCODE_ENABLED/设置齐全/URL 可达/appId+secret 与 mono 凭据一致/scope 授予。
+   * 任何失败都归一为结构化 error，不抛异常。时钟偏移 >60 秒附 warning
+   * （员工票 120 秒，跨机验证会过期——2026-12-11 生产加固的诊断入口）。
+   */
+  async probe(): Promise<ItemcodeProbeResult> {
+    const started = Date.now();
+    let appId = '';
+    let clockSkewSeconds: number | null = null;
+    const finish = (error: { code: string; message: string } | null): ItemcodeProbeResult => ({
+      ok: error === null,
+      appId: appId ? maskAppId(appId) : '',
+      latencyMs: Date.now() - started,
+      clockSkewSeconds,
+      warning: error === null ? clockSkewWarning(clockSkewSeconds) : null,
+      error,
+    });
+    try {
+      const { baseUrl, appId: cfgAppId, secret } = this.config();
+      appId = cfgAppId;
+      let res: Response;
+      try {
+        res = await fetch(`${baseUrl}${DICT_ENDPOINTS.dealers}?pageSize=1`, {
+          method: 'GET',
+          headers: buildSignedHeaders(secret, cfgAppId, ''),
+          signal: AbortSignal.timeout(ITEMCODE_TIMEOUT_MS),
+        });
+      } catch (e) {
+        // 传输层失败（网络/超时/DNS）归一为 NetworkError，与 request() 分类一致
+        throw new ItemcodeNetworkError(
+          `探针请求失败：${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+      clockSkewSeconds = clockSkewFromResponse(res);
+      if (res.status !== 200) {
+        await this.raiseForStatus(res); // 归一为 typed 错误，统一落入下方映射
+      }
+      await res.json().catch(() => null); // 排干 body；契约健康由 syncStatus 页呈现，探针只测连通
+      return finish(null);
+    } catch (e) {
+      return finish(this.probeErrorOf(e));
+    }
+  }
+
+  /** 探针错误归一：typed 错误 → {code, message}，其余 UNKNOWN */
+  private probeErrorOf(e: unknown): { code: string; message: string } {
+    if (e instanceof ItemcodeConfigError) return { code: 'NOT_CONFIGURED', message: e.message };
+    if (e instanceof ItemcodeAuthError) return { code: e.code ?? 'AUTH', message: e.message };
+    if (e instanceof ItemcodeNetworkError) return { code: 'NETWORK', message: e.message };
+    if (e instanceof ItemcodeApiError) {
+      return { code: e.code ?? `HTTP_${e.status ?? 'UNKNOWN'}`, message: e.message };
+    }
+    return { code: 'UNKNOWN', message: e instanceof Error ? e.message : String(e) };
   }
 }

@@ -39,6 +39,18 @@ function jsonResponse(status: number, body: unknown) {
   } as Response;
 }
 
+/** probe 用响应替身：带 Date 头（缺省 = 无该头），headers.get 按 HTTP 头语义提供 */
+function probeResponse(status: number, body: unknown, dateHeader?: string) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: {
+      get: (name: string) => (name.toLowerCase() === 'date' ? (dateHeader ?? null) : null),
+    },
+    json: async () => body,
+  } as unknown as Response;
+}
+
 describe('itemcode-client 配置门禁', () => {
   it('开关关闭时直接拒绝，不出站', async () => {
     const fetchSpy = vi.fn();
@@ -261,5 +273,102 @@ describe('itemcode-client 字典游标遍历', () => {
     const url2 = String(fetchSpy.mock.calls[1][0]);
     expect(url2).toContain('updatedSince=2026-11-28+10%3A00%3A00');
     expect(url2).toContain('cursorId=88');
+  });
+});
+
+describe('itemcode-client probe（凭据连通性自检，2026-12-11 生产加固）', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('成功：ok=true、appId 打码、签名头齐全、clockSkew 按 Date 头估算、请求最小幂等 GET', async () => {
+    const dateHeader = new Date(Date.now() - 5000).toUTCString();
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValue(probeResponse(200, EXAMPLE_DEALERS_PAGE, dateHeader));
+    vi.stubGlobal('fetch', fetchSpy);
+    const client = makeClient({ ...FULL_CONFIG, ITEMCODE_APP_ID: 'mall_club_9f3a2b1c' });
+
+    const result = await client.probe();
+
+    expect(result.ok).toBe(true);
+    expect(result.appId).toBe('mall_****2b1c'); // 前缀 + 末 4 位，其余掩盖
+    expect(result.error).toBeNull();
+    expect(result.warning).toBeNull();
+    expect(result.latencyMs).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(result.clockSkewSeconds ?? NaN) - 5).toBeLessThanOrEqual(2);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(String(url)).toBe('https://itemcode.test/open/mall/dict/dealers?pageSize=1');
+    const headers = init.headers as Record<string, string>;
+    expect(headers[ITEMCODE_SIGN_HEADERS.appId]).toBe('mall_club_9f3a2b1c');
+    expect(headers[ITEMCODE_SIGN_HEADERS.sign]).toMatch(/^[0-9a-f]{64}$/);
+    expect(init.body).toBeUndefined();
+  });
+
+  it('401 UNKNOWN_APP_ID → ok=false，error.code=UNKNOWN_APP_ID，Date 头仍解析出 clockSkew', async () => {
+    const dateHeader = new Date().toUTCString();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          probeResponse(
+            401,
+            { error: { code: 'UNKNOWN_APP_ID', message: '未知 appId' } },
+            dateHeader,
+          ),
+        ),
+    );
+    const result = await makeClient().probe();
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe('UNKNOWN_APP_ID');
+    expect(result.error?.message).toBe('未知 appId');
+    expect(result.clockSkewSeconds).not.toBeNull();
+  });
+
+  it('网络失败 → ok=false，error.code=NETWORK', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+    const result = await makeClient().probe();
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe('NETWORK');
+    expect(result.clockSkewSeconds).toBeNull();
+    expect(result.appId).toBe('****test');
+  });
+
+  it('响应无 Date 头 → clockSkewSeconds=null 且无 warning', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(probeResponse(200, EXAMPLE_DEALERS_PAGE)));
+    const result = await makeClient().probe();
+
+    expect(result.ok).toBe(true);
+    expect(result.clockSkewSeconds).toBeNull();
+    expect(result.warning).toBeNull();
+  });
+
+  it('时钟偏移 >60 秒 → 附 warning 文案（票会在跨机验证时过期）', async () => {
+    const dateHeader = new Date(Date.now() - 90_000).toUTCString();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(probeResponse(200, EXAMPLE_DEALERS_PAGE, dateHeader)),
+    );
+    const result = await makeClient().probe();
+
+    expect(result.ok).toBe(true);
+    expect(result.clockSkewSeconds).not.toBeNull();
+    expect(result.warning).toContain('时钟偏移');
+    expect(result.warning).toContain('员工票');
+  });
+
+  it('开关关闭 → ok=false error.code=NOT_CONFIGURED，不出站', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const result = await makeClient({ ...FULL_CONFIG, ITEMCODE_ENABLED: 'false' }).probe();
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe('NOT_CONFIGURED');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result.appId).toBe('');
   });
 });
