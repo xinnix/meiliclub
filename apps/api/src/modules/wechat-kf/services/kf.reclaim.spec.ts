@@ -289,7 +289,7 @@ describe('reclaimIfHumanIdle: 兜底锚点（本地无人工侧消息）', () =>
     expect(kfApiService.transKfServiceState).not.toHaveBeenCalled();
   });
 
-  it('回收锚点排除欢迎语哨兵（自动话术非人工响应）；管理端队列页锚点须与此处同源', async () => {
+  it('回收锚点排除欢迎语两哨兵（TEXT 能力介绍 + B3 活码图行，前缀匹配，自动话术非人工响应）；管理端队列页锚点须与此处同源', async () => {
     const { service, prisma } = createService({ lastServicerMsg: TEN_MIN_AGO });
     await (service as any).reclaimIfHumanIdle('wk', 'wo', 'wk:wo');
     const where = prisma.conversationMessage.findFirst.mock.calls[0][0].where;
@@ -297,7 +297,10 @@ describe('reclaimIfHumanIdle: 兜底锚点（本地无人工侧消息）', () =>
       { servicerUserId: { not: null } },
       {
         origin: 'SERVICER',
-        OR: [{ internalNote: null }, { internalNote: { not: 'enter_session_welcome' } }],
+        OR: [
+          { internalNote: null },
+          { internalNote: { not: { startsWith: 'enter_session_welcome' } } },
+        ],
       },
     ]);
   });

@@ -768,6 +768,41 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     ],
   },
   {
+    key: 'kf_guide',
+    domain: 'kf',
+    kind: 'business',
+    label: '企微活码引导',
+    description:
+      '客服欢迎语与升级挽留话术后追加门店活码图片卡，引导顾客添加企微美容师（触点归一 B3）',
+    fields: [
+      {
+        key: 'KF_GUIDE_LIVECODE_ENABLED',
+        label: '活码引导开关',
+        type: 'boolean',
+        defaultValue: 'true',
+        isSecret: false,
+        optional: true,
+        help: '客服欢迎语/升级挽留话术后追加活码引导（引导句 + 门店活码图片，客户长按识别添加企微）。填 false 关闭（回到纯话术现行为）；留空或其他值默认开启',
+      },
+      {
+        key: 'KF_GUIDE_LIVECODE_URL',
+        label: '全局默认活码图片',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '全局兜底活码二维码图片 URL：顾客无归属门店活码（无归属销售/门店未绑活码/活码停用）时使用；留空且无归属活码时只发文本引导。优先级：归属销售门店活码 > 此处全局默认',
+      },
+      {
+        key: 'KF_GUIDE_LIVECODE_TEXT',
+        label: '活码引导话术',
+        type: 'textarea',
+        isSecret: false,
+        optional: true,
+        help: '随活码图片一起发送的引导句（拼在欢迎语/挽留话术之后）；留空用内置默认文案。发送前过合规红线检查',
+      },
+    ],
+  },
+  {
     key: 'kf_compliance',
     domain: 'kf',
     kind: 'business',

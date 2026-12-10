@@ -1147,6 +1147,7 @@ export class WechatKfService implements OnModuleDestroy {
       where: { sessionKey },
       select: {
         id: true,
+        contactId: true,
         resetAt: true,
         contact: {
           select: { nickname: true, user: { select: { nickname: true } } },
@@ -1166,6 +1167,7 @@ export class WechatKfService implements OnModuleDestroy {
         data: { contactId: contact.id, openKfId, sessionKey, lastActiveAt: new Date() },
         select: {
           id: true,
+          contactId: true,
           resetAt: true,
           contact: {
             select: { nickname: true, user: { select: { nickname: true } } },
@@ -1222,11 +1224,23 @@ export class WechatKfService implements OnModuleDestroy {
     // 个性化称呼：已注册用户优先小程序昵称，其次企微侧昵称（2026-10-15：无性别字段，不拼先生/女士）。
     // 文案以「您好」开头则原地替换为「{昵称}您好」，否则昵称前置，兼容管理员自定义任意文案
     const displayName = session.contact?.user?.nickname || session.contact?.nickname || '';
-    const text = displayName
+    let text = displayName
       ? /^您好/.test(baseText)
         ? baseText.replace(/^您好/, `${displayName}您好`)
         : `${displayName}您好！${baseText}`
       : baseText;
+    // 活码引导（触点归一 B3）：开关开 + 解析到活码 + 引导句合规 → 文案后附引导句。
+    // image 卡仅普通 send_msg 通道可达（48h 内有客户交互；官方 path/95122：
+    // send_msg_on_event 仅支持文本/菜单），且带 welcome_code 的客户 48h 窗口未开、
+    // image 必被拒——故仅下方 sendText 兜底分支追加图卡，welcome_code 分支只附文本引导句
+    let guideQrUrl: string | null = null;
+    if (this.replyActions.guideLivecodeEnabled) {
+      guideQrUrl = await this.replyActions
+        .resolveGuideLiveCodeUrl(session.contactId)
+        .catch(() => null);
+    }
+    const guideText = guideQrUrl ? this.replyActions.resolveGuideText() : null;
+    if (guideQrUrl && guideText) text = `${text}\n${guideText}`;
     if (welcomeCode) {
       // 官方通道：send_msg_on_event（code 20 秒有效），新客户无 48h 交互也能送达
       await this.kfApiService.sendMsgOnEvent(welcomeCode, text);
@@ -1248,6 +1262,31 @@ export class WechatKfService implements OnModuleDestroy {
         return;
       }
       await this.kfApiService.sendText(openKfId, externalUserId, text);
+      // 活码 image 卡追加（send_msg 通道，48h 窗口已开才走到这里）；失败仅 warn 不阻断哨兵落库
+      if (guideQrUrl && guideText) {
+        const sent = await this.replyActions.sendGuideLivecodeImage(
+          openKfId,
+          externalUserId,
+          guideQrUrl,
+        );
+        if (sent) {
+          await this.prisma.conversationMessage
+            .create({
+              data: {
+                sessionId: session.id,
+                role: 'assistant',
+                type: 'IMAGE',
+                origin: 'SERVICER',
+                content: '已推送活码引导二维码',
+                openKfId,
+                externalUserId,
+                sendTime: new Date(),
+                internalNote: 'enter_session_welcome_livecode',
+              },
+            })
+            .catch(() => undefined);
+        }
+      }
     }
     // 哨兵落库：幂等依据 + 自然进入后续 LLM 历史（能力介绍有益后续对话）；不改会话状态
     await this.prisma.conversationMessage.create({
@@ -1314,7 +1353,12 @@ export class WechatKfService implements OnModuleDestroy {
           { servicerUserId: { not: null } },
           {
             origin: 'SERVICER',
-            OR: [{ internalNote: null }, { internalNote: { not: 'enter_session_welcome' } }],
+            OR: [
+              { internalNote: null },
+              // 欢迎语两哨兵（TEXT 能力介绍 / B3 活码图行 _livecode）都不算人工侧响应，
+              // 前缀匹配防图行漏排（否则原生分配待响应场景提前被机器人回收）
+              { internalNote: { not: { startsWith: 'enter_session_welcome' } } },
+            ],
           },
         ],
       },

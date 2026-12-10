@@ -325,7 +325,8 @@ export const sessionRouter = createCrudRouterWithCustom(
               where: {
                 sessionId: s.id,
                 sendTime: { gt: since },
-                // 与回收主锚点同源（reclaimIfHumanIdle）：欢迎语哨兵不算人工侧响应，
+                // 与回收主锚点同源（reclaimIfHumanIdle）：欢迎语哨兵（TEXT 能力介绍 /
+                // B3 活码图行 _livecode，前缀匹配）不算人工侧响应，
                 // internalNote 须显式含 null（Prisma not 对 NULL 行为 UNKNOWN）
                 OR: [
                   { servicerUserId: { not: null } },
@@ -333,7 +334,7 @@ export const sessionRouter = createCrudRouterWithCustom(
                     origin: 'SERVICER',
                     OR: [
                       { internalNote: null },
-                      { internalNote: { not: 'enter_session_welcome' } },
+                      { internalNote: { not: { startsWith: 'enter_session_welcome' } } },
                     ],
                   },
                 ],
