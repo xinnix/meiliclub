@@ -2,6 +2,7 @@
 import type { ArticleListItem } from '@/api/article'
 import type { MallProduct, MallRecommendProduct } from '@/api/mall'
 import type { SkinReportView } from '@/api/skin'
+import type { HomeTipsItem } from '@/api/tips'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import { articleApi } from '@/api/article'
@@ -9,6 +10,7 @@ import { channelApi } from '@/api/channel'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { formatPrice, mallApi, productApi } from '@/api/mall'
 import { skinApi } from '@/api/skin'
+import { tipsApi } from '@/api/tips'
 
 definePage({
   type: 'home',
@@ -26,7 +28,7 @@ const articlesError = ref(false)
 const productsError = ref(false)
 const articles = ref<ArticleListItem[]>([])
 const recommendProducts = ref<MallRecommendProduct[]>([])
-const userInfo = ref<{ nickname?: string; avatar?: string; username?: string }>({})
+const userInfo = ref<{ id?: string; nickname?: string; avatar?: string; username?: string }>({})
 
 // ─── 今日为你卡 ───────────────────────────────────────────────
 const greeting = ref('')
@@ -39,6 +41,9 @@ const issuedStoreCouponCount = ref(0)
 const redeemCouponCount = ref(0)
 /** 最新测肤报告（今日一句 ② 与报告 chip） */
 const latestReport = ref<SkinReportView | null>(null)
+/** 护肤 tips 池（今日一句 ③）：接口失败/空池为空 → 回落品牌句，永不空屏 */
+const tipsItems = ref<HomeTipsItem[]>([])
+const tipsIndex = ref(0)
 
 const pinnedArticle = computed(() => articles.value[0])
 const listArticles = computed(() => articles.value.slice(1))
@@ -54,16 +59,89 @@ const displayName = computed(() => {
 /** 兜底品牌句变体：优雅不营销，按日期轮换保持稳定 */
 const BRAND_LINES = ['今天，从善待自己开始', '好状态，是一天一天养出来的', '记得自己，才帮得上自己']
 
-/** 今日一句：券 > 测肤报告 > 品牌句兜底（数据驱动优先级） */
-const todayLine = computed(() => {
-  if (issuedStoreCouponCount.value > 0) {
-    return `你有 ${issuedStoreCouponCount.value} 张到店券待使用`
-  }
-  if (latestReport.value) {
-    return `最新报告：${latestReport.value.skinType}肤质 · ${formatDate(latestReport.value.reportedAt)}`
-  }
-  return BRAND_LINES[new Date().getDate() % BRAND_LINES.length]
+/** 今日一句当前态裁决：券 > 测肤报告 > tips > 品牌句（按钮渲染必须与态一致，券/报告态无换一换） */
+const todayLineKind = computed<'coupon' | 'report' | 'tips' | 'brand'>(() => {
+  if (issuedStoreCouponCount.value > 0) return 'coupon'
+  if (latestReport.value) return 'report'
+  if (tipsItems.value.length > 0) return 'tips'
+  return 'brand'
 })
+
+/** tips 态 = 裁决为 tips（池非空且券/报告都未命中） */
+const showTipsLine = computed(() => todayLineKind.value === 'tips')
+
+/** 本地日期串（本地时区，跨天即换 storage key） */
+function todayStr(): string {
+  const d = new Date()
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
+}
+
+/** djb2 字符串 hash（今日 tips 起始句：userId+日期 决定，同一天稳定） */
+function hashString(input: string): number {
+  let h = 5381
+  for (let i = 0; i < input.length; i++) {
+    h = (Math.imul(h, 33) + input.charCodeAt(i)) >>> 0
+  }
+  return h >>> 0
+}
+
+/** 「换一换」游标 storage key：含 userId 与日期，跨天自然失效（旧 key 不清理也无妨） */
+function todayTipStorageKey(): string {
+  const uid = userInfo.value.id || 'anon'
+  return `todayTip:${uid}:${todayStr()}`
+}
+
+/** 今日一句文案：按 todayLineKind 取句（tips 态取本地游标句） */
+const todayLine = computed(() => {
+  switch (todayLineKind.value) {
+    case 'coupon':
+      return `你有 ${issuedStoreCouponCount.value} 张到店券待使用`
+    case 'report':
+      return `最新报告：${latestReport.value?.skinType}肤质 · ${formatDate(latestReport.value?.reportedAt)}`
+    case 'tips':
+      return tipsItems.value[tipsIndex.value]?.content ?? ''
+    default:
+      return BRAND_LINES[new Date().getDate() % BRAND_LINES.length]
+  }
+})
+
+/** 起始句索引：storage 有当日游标用之（换一换推进过），否则 userId+日期 hash 稳定选句 */
+function resolveInitialTipIndex(items: HomeTipsItem[]): number {
+  if (items.length === 0) return 0
+  const stored = uni.getStorageSync(todayTipStorageKey())
+  if (
+    typeof stored === 'number' &&
+    Number.isInteger(stored) &&
+    stored >= 0 &&
+    stored < items.length
+  ) {
+    return stored
+  }
+  return hashString(`${userInfo.value.id || 'anon'}:${todayStr()}`) % items.length
+}
+
+/** 拉 tips 池：失败/空池置空数组（todayLine 回落品牌句且无按钮） */
+async function loadTips() {
+  try {
+    const res = await tipsApi.get()
+    const items = res.data?.items ?? []
+    tipsItems.value = items
+    tipsIndex.value = resolveInitialTipIndex(items)
+  } catch {
+    tipsItems.value = []
+    tipsIndex.value = 0
+  }
+}
+
+/** 换一换：只推进本地索引（不打接口），池尽循环；游标落 storage 当日有效 */
+function shuffleTip() {
+  const len = tipsItems.value.length
+  if (len < 2) return
+  tipsIndex.value = (tipsIndex.value + 1) % len
+  uni.setStorageSync(todayTipStorageKey(), tipsIndex.value)
+}
 
 /** 快捷 chips：全部为空（或对应数据加载失败）整组隐藏 */
 const hasChips = computed(
@@ -108,13 +186,13 @@ onShow(() => {
 onPullDownRefresh(async () => {
   const tasks: Promise<void>[] = [loadArticles(), loadRecommendProducts()]
   if (isLoggedIn.value) {
-    tasks.push(loadBinding(), loadCoupons(), loadReports())
+    tasks.push(loadBinding(), loadCoupons(), loadReports(), loadTips())
   }
   await Promise.all(tasks)
   uni.stopPullDownRefresh()
 })
 
-/** 未登录：清空会员态（今日卡只剩问候 + 品牌句，美容师卡不渲染） */
+/** 未登录：清空会员态（今日卡只剩问候 + 品牌句，美容师卡不渲染，无换一换按钮） */
 function resetMemberSnapshot() {
   userInfo.value = {}
   boundStaff.value = null
@@ -122,6 +200,8 @@ function resetMemberSnapshot() {
   issuedStoreCouponCount.value = 0
   redeemCouponCount.value = 0
   latestReport.value = null
+  tipsItems.value = []
+  tipsIndex.value = 0
 }
 
 /** 登录态并行拉会员快照；每块独立 try/catch，单块失败只降级自己 */
@@ -129,6 +209,7 @@ function loadMemberSnapshot() {
   void loadBinding()
   void loadCoupons()
   void loadReports()
+  void loadTips()
 }
 
 /** 渠道绑定：仅用于已绑美容师卡；失败/未绑静默整块隐藏（401 属预期） */
@@ -286,7 +367,15 @@ function startScan() {
           isLoggedIn ? `${greeting}，${displayName}` : '你好，新朋友'
         }}</text>
 
-        <text class="today-line">{{ todayLine }}</text>
+        <!-- 今日一句行：仅 tips 态在句尾渲染「换一换」（券/报告/品牌句态无按钮）；
+             key 绑句子内容，切句轻淡入（重挂载播放 animation） -->
+        <view class="today-line-row">
+          <text :key="todayLine" class="today-line">{{ todayLine }}</text>
+          <view v-if="showTipsLine" class="tip-refresh" @tap="shuffleTip">
+            <UiIcon name="refresh" :size="22" color="#8A8494" />
+            <text class="tip-refresh-text">换一换</text>
+          </view>
+        </view>
 
         <!-- 快捷 chips：空/加载失败整组隐藏 -->
         <view v-if="hasChips" class="chips-row">
@@ -548,32 +637,75 @@ function startScan() {
 }
 
 .today-head-title {
-  font-size: 26rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #2a2a2e;
   letter-spacing: 1rpx;
 }
 
+/* 问候行降轻：常规字重 + 灰阶 + 无衬线，把舞台让给今日一句 */
 .greet-text {
   display: block;
-  margin-top: 20rpx;
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #2a2a2e;
+  margin-top: 18rpx;
+  font-size: 26rpx;
+  font-weight: 400;
+  color: #5c5c64;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 今日一句：衬线 display */
+/* 今日一句行：tips 态句尾挂「换一换」，其余态单列占满 */
+.today-line-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 16rpx;
+  margin-top: 20rpx;
+}
+
+/* 今日一句：全卡唯一衬线主角（加大行高、长句两行截断；切句轻淡入） */
 .today-line {
-  display: block;
-  margin-top: 22rpx;
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 34rpx;
   font-weight: 700;
+  line-height: 1.55;
   color: #2a2a2e;
   letter-spacing: 1rpx;
+  animation: tip-fade-in 0.25s ease;
+}
+
+@keyframes tip-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 换一换：仅 tips 态渲染；灰紫弱化，不与主句抢注意力 */
+.tip-refresh {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  flex: none;
+  padding: 6rpx 4rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.tip-refresh-text {
+  font-size: 20rpx;
+  color: #8a8494;
 }
 
 /* 专属美容师卡：白卡 + 发丝线（沿用原 advisor 材质），仅已绑美容师时展示 */
@@ -663,19 +795,19 @@ function startScan() {
   flex-shrink: 0;
 }
 
-/* 快捷 chips：可选项，空/加载失败整组隐藏 */
+/* 快捷 chips：可选项，空/加载失败整组隐藏；字号/间距与主卡节奏统一微调 */
 .chips-row {
-  margin-top: 20rpx;
+  margin-top: 18rpx;
   display: flex;
   flex-wrap: wrap;
-  gap: 14rpx;
+  gap: 12rpx;
 }
 
 .chip {
   background: rgba(110, 71, 176, 0.08);
   border: 1rpx solid rgba(210, 194, 232, 0.6);
   border-radius: 999rpx;
-  padding: 10rpx 24rpx;
+  padding: 8rpx 22rpx;
   transition: opacity 0.2s ease;
 
   &:active {
@@ -685,7 +817,7 @@ function startScan() {
 
 .chip-text {
   font-size: 22rpx;
-  font-weight: 600;
+  font-weight: 500;
   color: #6e47b0;
 }
 
