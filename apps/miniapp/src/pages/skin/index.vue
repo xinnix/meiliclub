@@ -6,11 +6,13 @@ import type { SkinMeta } from '@/api/skin'
  * tabBar 页 keep-alive：meta/记录按需加载（首次可见才请求），跨段切换保持状态；
  * 其他页跳转经 storage 标记 skinTab=record 落在记录段（switchTab 不能带 query）。
  */
-import { onShow } from '@dcloudio/uni-app'
+import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { skinApi } from '@/api/skin'
 import AppNavBar from '@/components/AppNavBar.vue'
 import SkinRecordList from '@/components/SkinRecordList.vue'
+import { buildSharePath } from '@/utils/referral'
+import { ensureSilentLogin, isSilentLoginInflight } from '@/utils/silent-login'
 
 definePage({
   style: {
@@ -23,6 +25,10 @@ const SKIN_TAB_FLAG = 'skinTab'
 
 const isLoggedIn = ref(false)
 const segment = ref<'test' | 'record'>('test')
+/** 朋友圈单页模式（scene 1154）：无登录态、页面跳转受限——只显示回小程序轻引导，不跑问卷（v1 不做单页内轻测） */
+const isSinglePage = ref(false)
+/** 静默登录进行中：等待完成再定 gate，避免分享直达时「去登录」卡闪烁误导 */
+const awaitingLogin = ref(false)
 
 const meta = ref<SkinMeta | null>(null)
 const metaLoading = ref(false)
@@ -80,7 +86,38 @@ function switchSegment(to: 'test' | 'record') {
   if (to === 'test') loadMeta()
 }
 
-onShow(() => {
+onLoad(() => {
+  try {
+    isSinglePage.value = uni.getLaunchOptionsSync().scene === 1154
+  } catch {
+    isSinglePage.value = false
+  }
+  // #ifdef MP-WEIXIN
+  // 显式开启右上角「转发给朋友 / 分享到朋友圈」（部分基础库需 showShareMenu 显式开启）
+  uni.showShareMenu({
+    withShareTicket: false,
+    menus: ['shareAppMessage', 'shareTimeline'],
+  })
+  // #endif
+})
+
+// 分享给好友：入口页通用钩子卡（落地 pages/skin/index，?ref 经 App.onShow 全局捕获）
+onShareAppMessage(async () => {
+  const path = await buildSharePath('/pages/skin/index')
+  return { title: '测测你的肌肤状态', path }
+})
+
+// 朋友圈分享（S2）：单页模式打开本页；query 不带推荐码（单页无登录态，v1 不做激励）
+onShareTimeline(() => ({ title: '测测你的肌肤状态' }))
+
+onShow(async () => {
+  // 分享卡直达时 onLaunch 的静默登录可能尚未完成：等待同一次请求再定 gate，
+  // 避免先闪「去登录」又自动变已登录的竞态误导
+  if (!uni.getStorageSync('token') && isSilentLoginInflight()) {
+    awaitingLogin.value = true
+    await ensureSilentLogin()
+    awaitingLogin.value = false
+  }
   isLoggedIn.value = !!uni.getStorageSync('token')
 
   // 其他页（报告页/我的页）带标记跳入：落在记录段；已在记录段时刷新列表
@@ -114,8 +151,20 @@ onShow(() => {
         </view>
       </view>
 
+      <!-- 朋友圈单页模式（scene 1154）：轻引导回小程序完整体验，不阻塞主流程 -->
+      <view v-if="isSinglePage" class="gate-card">
+        <text class="gate-title">你正在朋友圈预览页</text>
+        <text class="gate-sub">完整 AI 肌肤测评请在小程序内体验：点击顶部「前往小程序」进入</text>
+      </view>
+
+      <!-- 静默登录进行中：等待完成，不闪「去登录」 -->
+      <view v-else-if="awaitingLogin" class="gate-card">
+        <text class="gate-title">正在进入…</text>
+        <text class="gate-sub">正在为你登录，请稍候</text>
+      </view>
+
       <!-- 未登录：登录引导（问卷与记录均为 JWT 门控端点） -->
-      <view v-if="!isLoggedIn" class="gate-card">
+      <view v-else-if="!isLoggedIn" class="gate-card">
         <text class="gate-title">登录后体验 AI 肌肤测评</text>
         <text class="gate-sub">问卷 + 拍一张素颜照，AI 帮你读懂肌肤状态</text>
         <view class="primary-btn" @tap="goLogin">

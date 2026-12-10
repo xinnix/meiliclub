@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { authApi } from '@/api/auth'
 import GlobalLoading from '@/components/GlobalLoading.vue'
 import { useLoading } from '@/stores/loading'
+import { captureSkinShareRef } from '@/utils/referral'
+import { ensureSilentLogin } from '@/utils/silent-login'
 import { captureStaffSessionFromLaunch } from '@/utils/staff-session'
 
 const { state: loadingState } = useLoading()
 
 onLaunch(() => {
-  silentWechatLogin()
+  void ensureSilentLogin()
 })
 
 /**
@@ -15,28 +16,18 @@ onLaunch(() => {
  * extraData 带商城员工会话（staffToken/expireAt/name）——冷/热启动都在
  * onShow 落 storage（幂等覆盖），员工页从 storage 读，页面自身不感知 referrer。
  */
-onShow((options?: { referrerInfo?: { extraData?: Record<string, unknown> } }) => {
-  captureStaffSessionFromLaunch(options ?? {})
-})
-
-/**
- * 静默微信登录：KF 订单卡片/商城直购链路的前置（微信 openid 静默注册）。
- * 非微信平台或失败时静默跳过，由页面各自的登录引导兜底。
- */
-async function silentWechatLogin() {
-  if (uni.getStorageSync('token')) return
-  try {
-    const codeRes = await uni.login({ provider: 'weixin' })
-    if (!codeRes.code) return
-
-    const res = await authApi.wechatLogin(codeRes.code)
-    uni.setStorageSync('token', res.data.accessToken)
-    uni.setStorageSync('refreshToken', res.data.refreshToken)
-    uni.setStorageSync('userInfo', res.data.user)
-  } catch {
-    // 静默失败不提示，保持未登录态
-  }
-}
+onShow(
+  (options?: {
+    path?: string
+    query?: Record<string, unknown>
+    scene?: number
+    referrerInfo?: { extraData?: Record<string, unknown> }
+  }) => {
+    captureStaffSessionFromLaunch(options ?? {})
+    // 测肤分享卡推荐码全局捕获（skin/index 是 tab 页，onLoad 热启动不触发）
+    captureSkinShareRef(options)
+  },
+)
 </script>
 
 <template>

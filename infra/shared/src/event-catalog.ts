@@ -208,7 +208,7 @@ const ReferralFriendBoundPayload = z.object({
   referralId: z.string(),
   /** 推荐人 User.id */
   referrerId: z.string(),
-  /** 归因入口：SHARE_PRODUCT | SHARE_MALL */
+  /** 归因入口：SHARE_PRODUCT | SHARE_MALL | SHARE_SKIN */
   boundSource: z.string().max(30).optional(),
 });
 
