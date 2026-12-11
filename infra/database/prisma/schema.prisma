@@ -1454,6 +1454,9 @@ model LiveCode {
   // 欢迎福利：绑定的营销策略（SUGGEST_COUPON；新客扫码添加 → 欢迎语流程同步发券+卡片）。
   // 被活码绑定的策略不再走引擎事件匹配（防双发）；GRANT_POINTS 不可绑（新客无 User 落点）
   welcomeStrategyId  String?        @map("welcome_strategy_id")
+  // 欢迎语卡型（shared WelcomeCardConfigSchema：kind NONE/COUPON/PRODUCT/SKIN + productId?/title?）。
+  // null = 未配置沿用现状（绑了券策略发券卡，否则纯文本）；显式配置（含 NONE）覆盖
+  welcomeCard        Json?          @map("welcome_card")
   status             LiveCodeStatus @default(ACTIVE)
   createdById        String?        @map("created_by_id")
   updatedById        String?        @map("updated_by_id")

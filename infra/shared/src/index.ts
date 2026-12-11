@@ -1912,6 +1912,59 @@ export type ExternalOrderImportReport = z.infer<typeof ExternalOrderImportReport
 
 export const LiveCodeStatusSchema = z.enum(['ACTIVE', 'DISABLED']);
 
+// ============================================
+// 欢迎语卡型（活码 welcomeCard / SystemSetting WELCOME_DEFAULT_CARD 共用契约）
+// ============================================
+
+/** 加好友欢迎语小程序卡型（单卡 v1） */
+export const WelcomeCardKindSchema = z.enum(['NONE', 'COUPON', 'PRODUCT', 'SKIN']);
+export type WelcomeCardKind = z.infer<typeof WelcomeCardKindSchema>;
+
+/** 卡型展示元数据（admin 列表/表单共用；键宽松：DB JSON 可能含旧值） */
+export const WELCOME_CARD_KIND_META: Record<string, { label: string }> = {
+  NONE: { label: '纯文本' },
+  COUPON: { label: '券卡' },
+  PRODUCT: { label: '商品卡' },
+  SKIN: { label: '测肤卡' },
+};
+
+/**
+ * 欢迎语卡配置：
+ * - kind=PRODUCT 必带 productId（保存时校验存在，发放时校验 ACTIVE，下架降级纯文本）
+ * - title 可选自定义卡片标题；缺省：COUPON=「专属好礼：商品名」/ PRODUCT=商品名 / SKIN=「免费测测你的肤质」
+ * - 未配置（活码 welcomeCard=null、全局 setting 缺失）= 沿用现状：有券策略 → 券卡，无 → 无卡；显式配置（含 NONE）才覆盖
+ */
+export const WelcomeCardConfigSchema = z
+  .object({
+    kind: WelcomeCardKindSchema,
+    productId: z.string().optional(),
+    title: z.string().max(64, '卡片标题 ≤64 字符').optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === 'PRODUCT' && !v.productId) {
+      ctx.addIssue({ code: 'custom', path: ['productId'], message: '商品卡必须选择商品' });
+    }
+  });
+export type WelcomeCardConfig = z.infer<typeof WelcomeCardConfigSchema>;
+
+/**
+ * 宽松解析欢迎语卡配置：活码 welcomeCard（JSON 列值）或 SystemSetting 串（JSON 字符串）→ 配置。
+ * 未设置 / 坏 JSON / 校验不过一律返回 null（未配置口径：沿用券策略现状），不抛错。
+ */
+export function parseWelcomeCardConfig(raw: unknown): WelcomeCardConfig | null {
+  if (raw == null || raw === '') return null;
+  let value = raw;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  const result = WelcomeCardConfigSchema.safeParse(value);
+  return result.success ? result.data : null;
+}
+
 /** 自动标签归一：兼容 string[]（Select mode="tags" 原始值）与 [{name, tagId?}] 两种入参 */
 const AutoTagsSchema = z.preprocess(
   (v) =>
@@ -1930,6 +1983,8 @@ export const CreateLiveCodeSchema = z.object({
   autoTags: AutoTagsSchema.optional().default([]),
   // 欢迎福利：新客扫码添加后自动发放的兑换卡模板 id；null = 无福利
   welcomeStrategyId: z.string().nullable().optional(),
+  // 欢迎语卡型：null = 未配置（沿用现状：绑了券策略发券卡，否则纯文本）；显式配置（含 NONE）覆盖
+  welcomeCard: WelcomeCardConfigSchema.nullable().optional(),
 });
 
 export const UpdateLiveCodeSchema = z.object({
@@ -1940,6 +1995,7 @@ export const UpdateLiveCodeSchema = z.object({
   memberUserids: z.array(z.string()).optional(),
   autoTags: AutoTagsSchema.optional(),
   welcomeStrategyId: z.string().nullable().optional(),
+  welcomeCard: WelcomeCardConfigSchema.nullable().optional(),
 });
 
 // ============================================
