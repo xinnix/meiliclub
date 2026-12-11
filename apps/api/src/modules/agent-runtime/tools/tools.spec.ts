@@ -221,6 +221,8 @@ describe('product.tools', () => {
     const r = await registry.execute('search_products', { keyword: '净水' }, CTX);
     const out = JSON.parse(r.content);
     expect(out.items[0].price).toEqual({ fen: 129900, yuan: '1299.00' });
+    // 营销辅助品不进顾客侧搜索（KF/问小芬）
+    expect(prisma.product.findMany.mock.calls[0][0].where.marketingOnly).toBe(false);
     expect(prisma.product.findMany.mock.calls[0][0].where.OR).toEqual([
       { name: { contains: '净水' } },
       { category: { contains: '净水' } },

@@ -172,7 +172,7 @@ export class RecommendationService {
 
   async getRecommendations(userId: string | null, take = 6): Promise<ProductRecommendation[]> {
     const products = await this.prisma.product.findMany({
-      where: { status: 'ACTIVE', deletedAt: null },
+      where: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
       orderBy: { sort: 'asc' },
       select: PRODUCT_SELECT,
     });

@@ -14,7 +14,7 @@ export class ProductController {
   @Get('active')
   async getActive() {
     const products = await this.prisma.product.findMany({
-      where: { status: 'ACTIVE', deletedAt: null },
+      where: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
       orderBy: { sort: 'asc' },
       select: {
         id: true,

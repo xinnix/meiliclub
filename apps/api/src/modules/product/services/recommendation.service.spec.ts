@@ -225,6 +225,17 @@ describe('RecommendationService', () => {
     return service(prisma, profileService, settings);
   }
 
+  it('营销辅助品不进候选池：DB 层 where 带 marketingOnly:false', async () => {
+    const svc = buildService({ products: [] });
+    await svc.getRecommendations(null, 6);
+    const findMany = (svc as any).prisma.product.findMany;
+    expect(findMany.mock.calls[0][0].where).toMatchObject({
+      status: 'ACTIVE',
+      deletedAt: null,
+      marketingOnly: false,
+    });
+  });
+
   it('匿名:不出个人化理由,只走通用池', async () => {
     const p = product({
       id: 'p1',

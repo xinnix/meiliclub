@@ -23,6 +23,7 @@ export function createProductTools(prisma: PrismaService): AgentToolDef[] {
         const products = await prisma.product.findMany({
           where: {
             OR: [{ name: { contains: input.keyword } }, { category: { contains: input.keyword } }],
+            marketingOnly: false, // 营销辅助品不进顾客侧搜索（KF/问小芬）；详情页 slug 直达不受影响
           },
           select: {
             id: true,
