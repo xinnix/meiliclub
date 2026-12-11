@@ -27,7 +27,8 @@ interface ActiveBindingRow {
  *   服务层并发冲突捕获 P2002 → 重查收敛。
  * - 门店槽位：换绑写新行、旧行 REPLACED（12 个月内最多 2 次）；门店停用 → ENDED，不占换绑次数。
  * - 美容师槽位：只由企微活码加好友写入（加谁绑谁，后加覆盖前者；旧值由事件流留审计），
- *   有 ACTIVE 时门店槽位一律不动。
+ *   有 ACTIVE 时门店槽位由领券选店/扫码绑店写入；加好友遇美容师-only 行（storeId 空）
+ *   且该美容师有所属门店时回填门店槽位（G1，不覆盖已有门店）。
  */
 @Injectable()
 export class ChannelBindingService {
@@ -277,7 +278,8 @@ export class ChannelBindingService {
   /**
    * 活码加好友挂接（wecom/external-contact.service 调用）：
    * 接待成员 → Employee → 配对 StoreStaff → 顾客 ACTIVE 绑定写美容师槽位。
-   * 无 ACTIVE：新建（门店=该美容师所属门店）；有 ACTIVE：只补/覆盖美容师，门店不动。
+   * 无 ACTIVE：新建（门店=该美容师所属门店）；有 ACTIVE：只补/覆盖美容师，
+   * 门店槽位仅在美容师-only 行且该美容师有所属可用门店时回填（G1）。
    * 顾客尚未 OneID 归并到 User 时跳过（用户可见日志，不静默写错人）。
    */
   async applyWecomAdd(input: {
@@ -366,6 +368,7 @@ export class ChannelBindingService {
           storeId: created.storeId,
           storeStaffId: staffRef.id,
           employeeId: employee.id,
+          backfilledStore: false,
         });
       } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -375,12 +378,15 @@ export class ChannelBindingService {
             select: { id: true, storeId: true, storeStaffId: true },
           });
           if (raced) {
+            // G1：重查到的行同样可能缺门店槽位（并发对手方是美容师-only 绑定）
+            const backfilledStore = await this.backfillStoreIfEmpty(raced, staffRef);
             await this.overwriteBeautician(raced, {
               userId: contact.userId,
               contactId: contact.id,
               externalUserId,
               storeStaffId: staffRef.id,
               employeeId: employee.id,
+              backfilledStore,
             });
             return;
           }
@@ -390,12 +396,18 @@ export class ChannelBindingService {
       return;
     }
 
+    // G1：已有 ACTIVE 但门店槽位为空（美容师-only 行）→ 回填美容师所属门店。
+    // 独立于美容师槽位是否变化：同美容师幂等早退（overwriteBeautician 内）不得挡住门店回填，
+    // 所以先回填、再覆盖美容师；事件里的 storeId 用回填后的最终值。
+    const backfilledStore = await this.backfillStoreIfEmpty(active, staffRef);
+
     await this.overwriteBeautician(active, {
       userId: contact.userId,
       contactId: contact.id,
       externalUserId,
       storeStaffId: staffRef.id,
       employeeId: employee.id,
+      backfilledStore,
     });
   }
 
@@ -416,12 +428,21 @@ export class ChannelBindingService {
    * - 无 ACTIVE 绑定：建行（门店 + 来源 STORE_CLAIM）；
    * - 有 ACTIVE 但只有美容师（storeId 为空）：补门店槽位；
    * - 已有 ACTIVE 门店：不覆盖（尊重顾客主动选择，方案 §3.1）。
-   * 并发写入的 partial unique 冲突由调用方事务回滚后重试收敛。
+   * source 默认 STORE_CLAIM（顾客自助选店）；扫码绑店传 ITEMCODE_SCAN（G4）。
+   * created||filled 时补发 channel.store_bound（两来源都发，dedupeKey=bindingId 幂等；
+   * 换绑 rebind 路径自带事件，不经此方法）。并发写入的 partial unique 冲突由调用方
+   * 事务回滚后重试收敛。
    */
   async ensureStoreSlot(
     tx: Prisma.TransactionClient,
-    input: { userId: string; storeId: string; dealerExternalId?: number | null },
+    input: {
+      userId: string;
+      storeId: string;
+      dealerExternalId?: number | null;
+      source?: 'STORE_CLAIM' | 'ITEMCODE_SCAN';
+    },
   ): Promise<{ bindingId: string; storeId: string; created: boolean; filled: boolean }> {
+    const source = input.source ?? 'STORE_CLAIM';
     const active = await tx.channelBinding.findFirst({
       where: { userId: input.userId, status: 'ACTIVE' },
       select: { id: true, storeId: true },
@@ -433,11 +454,12 @@ export class ChannelBindingService {
           userId: input.userId,
           storeId: input.storeId,
           dealerExternalId: input.dealerExternalId ?? null,
-          source: 'STORE_CLAIM',
+          source,
           status: 'ACTIVE',
         },
         select: { id: true, storeId: true },
       });
+      await this.emitStoreBound(input.userId, created.id, created.storeId ?? input.storeId, source);
       return {
         bindingId: created.id,
         storeId: created.storeId ?? input.storeId,
@@ -454,7 +476,45 @@ export class ChannelBindingService {
       where: { id: active.id, status: 'ACTIVE', storeId: null },
       data: { storeId: input.storeId, dealerExternalId: input.dealerExternalId ?? null },
     });
+    await this.emitStoreBound(input.userId, active.id, input.storeId, source);
     return { bindingId: active.id, storeId: input.storeId, created: false, filled: true };
+  }
+
+  /** 门店槽位写入事件（G5：领券选店/扫码绑店路径补发；dedupeKey=bindingId 幂等） */
+  private async emitStoreBound(
+    userId: string,
+    bindingId: string,
+    storeId: string,
+    source: string,
+  ): Promise<void> {
+    await this.eventService.emit({
+      type: 'channel.store_bound',
+      userId,
+      dedupeKey: `store-bound:${bindingId}`,
+      payload: { bindingId, storeId, source },
+    });
+  }
+
+  /**
+   * G1：ACTIVE 行门店槽位为空时回填美容师所属门店（含经销商快照）。
+   * guard id+ACTIVE+storeId:null 并发安全；回填成功就地改写入参 active（调用方
+   * 后续事件取最终 storeId）。门店不可用（staffRef.storeId=null）或已有门店时不动。
+   */
+  private async backfillStoreIfEmpty(
+    active: ActiveBindingRow,
+    storeRef: { storeId: string | null; dealerExternalId: number | null },
+  ): Promise<boolean> {
+    if (!storeRef.storeId || active.storeId) return false;
+    const filled = await this.prisma.channelBinding.updateMany({
+      where: { id: active.id, status: 'ACTIVE', storeId: null },
+      data: { storeId: storeRef.storeId, dealerExternalId: storeRef.dealerExternalId },
+    });
+    if (filled.count > 0) {
+      active.storeId = storeRef.storeId;
+      this.logger.log(`加好友回填门店槽位: binding=${active.id} store=${storeRef.storeId}`);
+      return true;
+    }
+    return false;
   }
 
   private async overwriteBeautician(
@@ -465,6 +525,7 @@ export class ChannelBindingService {
       externalUserId: string;
       storeStaffId: string;
       employeeId: string;
+      backfilledStore: boolean;
     },
   ): Promise<void> {
     // 幂等：同一好友事件重复（企微 5s 重试）不重复写、不重复发事件
@@ -489,6 +550,7 @@ export class ChannelBindingService {
       storeStaffId: input.storeStaffId,
       employeeId: input.employeeId,
       previousStoreStaffId: active.storeStaffId,
+      backfilledStore: input.backfilledStore,
     });
   }
 
@@ -501,6 +563,7 @@ export class ChannelBindingService {
     storeStaffId: string;
     employeeId: string;
     previousStoreStaffId?: string | null;
+    backfilledStore?: boolean;
   }): Promise<void> {
     await this.eventService.emit({
       type: 'channel.beautician_bound',
@@ -514,6 +577,7 @@ export class ChannelBindingService {
         storeId: input.storeId ?? undefined,
         source: 'WECOM_ADD',
         previousStoreStaffId: input.previousStoreStaffId ?? undefined,
+        backfilledStore: input.backfilledStore || undefined,
       },
     });
   }

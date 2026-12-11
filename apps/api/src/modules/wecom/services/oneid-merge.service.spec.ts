@@ -25,8 +25,10 @@ function createService() {
     getExternalContact: vi.fn(async () => ({ external_contact: null })),
     getKfCustomers: vi.fn(async () => ({ customer_list: [] })),
   };
-  const service = new OneidMergeService(prisma, settings, wecomApi);
-  return { service, prisma, contact, user, settings, wecomApi };
+  // G2 登录补绑：mock 渠道绑定挂接（断言重放入参）
+  const channelBinding: any = { applyWecomAdd: vi.fn(async () => undefined) };
+  const service = new OneidMergeService(prisma, settings, wecomApi, channelBinding);
+  return { service, prisma, contact, user, settings, wecomApi, channelBinding };
 }
 
 describe('OneidMergeService.applyMerge', () => {
@@ -249,6 +251,81 @@ describe('OneidMergeService.mergeByPhone（手机号归并通道）', () => {
     expect(await ctx.service.mergeByPhone('u1', null)).toBe(0);
     expect(await ctx.service.mergeByPhone('u1', '')).toBe(0);
     expect(ctx.contact.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('G2 登录补绑：本次新归并的企微好友逐个重放 applyWecomAdd（入参=externalUserId+owner 企微 id）', async () => {
+    ctx.contact.findMany.mockResolvedValue([
+      {
+        id: 'c1',
+        externalUserId: 'woExt1',
+        ownerEmployeeId: 'e1',
+        owner: { wecomUserid: 'empWecom1' },
+      },
+      {
+        id: 'c2',
+        externalUserId: 'woExt2',
+        ownerEmployeeId: 'e2',
+        owner: { wecomUserid: 'empWecom2' },
+      },
+    ]);
+
+    const merged = await ctx.service.mergeByPhone('u1', '13800138000');
+
+    expect(merged).toBe(1); // ③ 不改变返回值语义
+    expect(ctx.channelBinding.applyWecomAdd).toHaveBeenCalledTimes(2);
+    expect(ctx.channelBinding.applyWecomAdd).toHaveBeenNthCalledWith(1, {
+      externalUserId: 'woExt1',
+      ownerWecomUserid: 'empWecom1',
+    });
+    expect(ctx.channelBinding.applyWecomAdd).toHaveBeenNthCalledWith(2, {
+      externalUserId: 'woExt2',
+      ownerWecomUserid: 'empWecom2',
+    });
+  });
+
+  it('G2：externalUserId 或 owner 企微 id 缺失的归并联系人不重放', async () => {
+    ctx.contact.findMany.mockResolvedValue([
+      { id: 'c1', externalUserId: null, ownerEmployeeId: 'e1', owner: { wecomUserid: 'w1' } },
+      { id: 'c2', externalUserId: 'woExt2', ownerEmployeeId: null, owner: null },
+    ]);
+
+    await ctx.service.mergeByPhone('u1', '13800138000');
+
+    expect(ctx.channelBinding.applyWecomAdd).not.toHaveBeenCalled();
+  });
+
+  it('G2：单个重放失败不阻断其余联系人，返回值不受影响', async () => {
+    ctx.contact.findMany.mockResolvedValue([
+      {
+        id: 'c1',
+        externalUserId: 'woExt1',
+        ownerEmployeeId: 'e1',
+        owner: { wecomUserid: 'w1' },
+      },
+      {
+        id: 'c2',
+        externalUserId: 'woExt2',
+        ownerEmployeeId: 'e2',
+        owner: { wecomUserid: 'w2' },
+      },
+    ]);
+    ctx.channelBinding.applyWecomAdd.mockImplementation(async (input: any) => {
+      if (input.externalUserId === 'woExt1') throw new Error('boom');
+    });
+
+    const merged = await ctx.service.mergeByPhone('u1', '13800138000');
+
+    expect(merged).toBe(1);
+    expect(ctx.channelBinding.applyWecomAdd).toHaveBeenCalledTimes(2); // c2 照常重放
+  });
+
+  it('G2：本次无新归并（count=0）不重放', async () => {
+    ctx.contact.updateMany.mockResolvedValue({ count: 0 });
+    ctx.contact.findMany.mockResolvedValue([{ id: 'c1', externalUserId: 'woExt1' }]);
+
+    await ctx.service.mergeByPhone('u1', '13800138000');
+
+    expect(ctx.channelBinding.applyWecomAdd).not.toHaveBeenCalled();
   });
 });
 
