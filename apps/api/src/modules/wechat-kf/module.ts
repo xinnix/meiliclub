@@ -37,6 +37,7 @@ import { KF_TOOL_REGISTRY } from './kf-tokens';
 import { KfController } from './rest/kf.controller';
 import { CustomerServiceController } from './rest/customer-service.controller';
 import { AsrConfigService } from '../../shared/services/asr-config.service';
+import { FileStorageService } from '../../shared/services/file-storage.service';
 import { KfMediaAssetService } from './services/kf-media-asset.service';
 import { KfMediaUnderstandService } from './services/kf-media-understand.service';
 import { VisionModule } from '../vision/module';
@@ -103,6 +104,8 @@ const KF_TOOLS_SETUP: Provider = {
     CONVERSATION_ENGINE_PROVIDER,
     AgentResolverService,
     AsrConfigService,
+    // FileStorageService 上游不导出，按 skin/campaign 先例自行 re-provide（KfMediaAssetService 依赖）
+    FileStorageService,
     KfMediaAssetService,
     KfMediaUnderstandService,
 
