@@ -288,6 +288,64 @@ describe('resolveByGrowth · 等级匹配', () => {
   });
 });
 
+describe('getMembershipForUser · 存储等级为空的读时兜底', () => {
+  function summaryCase(user: any) {
+    const { service, prisma } = createService();
+    prisma.user.findUnique.mockResolvedValue(user);
+    return { service, prisma };
+  }
+
+  const baseUser = {
+    cycleGrowthValue: 0,
+    lifetimeGrowthValue: 0,
+    currentCycleEndAt: new Date('2027-12-04T00:00:00Z'),
+    level: null,
+  };
+
+  it('无存储等级 + 成长值 0 → 兜底命中 0 门槛启用等级（银卡类），nextLevel 为最低未达标档', async () => {
+    const { service } = summaryCase({ ...baseUser });
+    const res = await service.getMembershipForUser('u1');
+    expect(res?.level?.id).toBe('lv1');
+    expect(res?.nextLevel).toEqual({ name: '润活会员', minGrowthValue: 500 });
+    expect(res?.nextGapGrowth).toBe(500);
+  });
+
+  it('无存储等级 + 无任何启用等级 → level null 不抛错', async () => {
+    const { service, prisma } = summaryCase({ ...baseUser });
+    prisma.membershipLevel.findMany.mockResolvedValue([]);
+    const res = await service.getMembershipForUser('u1');
+    expect(res?.level).toBeNull();
+    expect(res?.nextLevel).toBeNull();
+    expect(res?.nextGapGrowth).toBeNull();
+  });
+
+  it('有存储等级 → 原样返回存储快照，与既有口径完全一致', async () => {
+    const { service } = summaryCase({
+      ...baseUser,
+      lifetimeGrowthValue: 3000,
+      level: {
+        id: 'lv3',
+        name: '钻致会员',
+        icon: 'i.png',
+        benefits: ['a', 'b'],
+        minGrowthValue: 2000,
+      },
+    });
+    const res = await service.getMembershipForUser('u1');
+    expect(res?.level).toEqual({
+      id: 'lv3',
+      name: '钻致会员',
+      icon: 'i.png',
+      benefits: ['a', 'b'],
+      minGrowthValue: 2000,
+    });
+    expect(res?.nextLevel).toEqual({ name: '润活会员', minGrowthValue: 500 });
+    expect(res?.cycleGrowthValue).toBe(0);
+    expect(res?.lifetimeGrowthValue).toBe(3000);
+    expect(res?.cycleEndAt).toEqual(new Date('2027-12-04T00:00:00Z'));
+  });
+});
+
 describe('addOneYear · 周期锚点', () => {
   it('普通日期 +1 年', () => {
     expect(addOneYear(new Date('2026-12-04T00:00:00Z')).toISOString()).toBe(
