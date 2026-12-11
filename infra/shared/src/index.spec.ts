@@ -14,6 +14,8 @@ import {
   ResetPasswordSchema,
   CreateLiveCodeSchema,
   UpdateLiveCodeSchema,
+  WelcomeCardConfigSchema,
+  parseWelcomeCardConfig,
   SalesLlmResponseSchema,
   CopilotIntentAnalysisSchema,
   CopilotUserTagsSchema,
@@ -200,6 +202,33 @@ describe('LiveCode Schemas', () => {
       expect(UpdateLiveCodeSchema.parse({ welcomeStrategyId: null }).welcomeStrategyId).toBeNull();
     });
 
+    it('accepts welcomeCard (nullable，显式含 NONE)', () => {
+      expect(
+        CreateLiveCodeSchema.parse({ name: '618 包裹卡', welcomeCard: { kind: 'COUPON' } })
+          .welcomeCard,
+      ).toEqual({ kind: 'COUPON' });
+      expect(
+        UpdateLiveCodeSchema.parse({ welcomeCard: { kind: 'PRODUCT', productId: 'p1' } })
+          .welcomeCard,
+      ).toEqual({ kind: 'PRODUCT', productId: 'p1' });
+      expect(UpdateLiveCodeSchema.parse({ welcomeCard: null }).welcomeCard).toBeNull();
+    });
+
+    it('rejects bad welcomeCard (未知 kind / PRODUCT 缺 productId / title 超长)', () => {
+      expect(() =>
+        CreateLiveCodeSchema.parse({ name: 'x', welcomeCard: { kind: 'OTHER' } }),
+      ).toThrow();
+      expect(() =>
+        CreateLiveCodeSchema.parse({ name: 'x', welcomeCard: { kind: 'PRODUCT' } }),
+      ).toThrow();
+      expect(() =>
+        CreateLiveCodeSchema.parse({
+          name: 'x',
+          welcomeCard: { kind: 'SKIN', title: '长'.repeat(65) },
+        }),
+      ).toThrow();
+    });
+
     it('rejects name over 50 chars', () => {
       expect(() => CreateLiveCodeSchema.parse({ name: 'x'.repeat(51) })).toThrow();
     });
@@ -210,6 +239,22 @@ describe('LiveCode Schemas', () => {
       const result = UpdateLiveCodeSchema.parse({ name: '新名称', autoTags: ['VIP'] });
       expect(result).toEqual({ name: '新名称', autoTags: [{ name: 'VIP' }] });
     });
+  });
+});
+
+describe('WelcomeCardConfig', () => {
+  it('parseWelcomeCardConfig：JSON 列值 / settings 串两种形态都能解析', () => {
+    expect(parseWelcomeCardConfig({ kind: 'SKIN' })).toEqual({ kind: 'SKIN' });
+    expect(parseWelcomeCardConfig('{"kind":"PRODUCT","productId":"p1"}')).toEqual({
+      kind: 'PRODUCT',
+      productId: 'p1',
+    });
+    expect(parseWelcomeCardConfig(null)).toBeNull();
+    expect(parseWelcomeCardConfig(undefined)).toBeNull();
+    expect(parseWelcomeCardConfig('')).toBeNull();
+    expect(parseWelcomeCardConfig('not-json')).toBeNull();
+    expect(parseWelcomeCardConfig('{"kind":"BAD"}')).toBeNull();
+    expect(parseWelcomeCardConfig({ kind: 'PRODUCT' })).toBeNull(); // 缺 productId
   });
 });
 

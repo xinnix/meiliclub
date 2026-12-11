@@ -3,9 +3,11 @@ import { App as AntApp, Image, Modal, Popconfirm, Space, Tag, Typography } from 
 import { QrcodeOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import { useInvalidate, useList } from '@refinedev/core';
+import { WELCOME_CARD_KIND_META } from '@meiliclub/shared';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { LiveCodeForm } from './components/LiveCodeForm';
+import { WelcomeDefaultCardSetting } from './components/WelcomeDefaultCardSetting';
 
 interface LiveCodeRecord {
   id: string;
@@ -16,6 +18,7 @@ interface LiveCodeRecord {
   memberUserids: string[];
   autoTags: { name: string; tagId?: string }[];
   welcomeStrategyId?: string | null;
+  welcomeCard?: { kind: string; productId?: string; title?: string } | null;
   welcomeStrategy?: {
     name: string;
     action: string;
@@ -26,6 +29,13 @@ interface LiveCodeRecord {
   updatedAt: string;
   [key: string]: unknown;
 }
+
+/** 欢迎卡型标签色（NONE/沿用 → default） */
+const WELCOME_KIND_COLORS: Record<string, string> = {
+  COUPON: 'gold',
+  PRODUCT: 'blue',
+  SKIN: 'purple',
+};
 
 const STATUS_OPTIONS = [
   { label: '启用', value: 'ACTIVE' },
@@ -100,29 +110,27 @@ export function LiveCodeListPage() {
         ),
     },
     {
-      title: '欢迎福利',
-      dataIndex: 'welcomeStrategy',
-      key: 'welcomeStrategy',
-      width: 150,
+      title: '欢迎卡型',
+      dataIndex: 'welcomeCard',
+      key: 'welcomeCard',
+      width: 140,
       ellipsis: true,
-      render: (
-        strategy:
-          | {
-              name: string;
-              couponTemplate?: { name: string; product?: { name: string } } | null;
-            }
-          | null
-          | undefined,
-      ) =>
-        strategy ? (
-          <Tag color="gold" title={strategy.name}>
-            {strategy.couponTemplate?.product?.name ??
-              strategy.couponTemplate?.name ??
-              strategy.name}
+      render: (_, record: LiveCodeRecord) => {
+        const kind = record.welcomeCard?.kind;
+        // 未配置沿用现状口径：有绑定策略 → 券卡，无 → 纯文本
+        const label = kind
+          ? (WELCOME_CARD_KIND_META[kind]?.label ?? kind)
+          : record.welcomeStrategyId
+            ? '券卡·沿用'
+            : '纯文本·沿用';
+        const tip =
+          record.welcomeStrategy?.name ?? (record.welcomeStrategyId ? '策略已解绑' : undefined);
+        return (
+          <Tag color={kind ? (WELCOME_KIND_COLORS[kind] ?? 'default') : 'default'} title={tip}>
+            {label}
           </Tag>
-        ) : (
-          '-'
-        ),
+        );
+      },
     },
     {
       title: '添加人数',
@@ -158,6 +166,7 @@ export function LiveCodeListPage() {
 
   return (
     <>
+      <WelcomeDefaultCardSetting />
       <StandardListPage<LiveCodeRecord>
         resource="liveCode"
         title="企微活码"
