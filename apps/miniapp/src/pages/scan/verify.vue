@@ -229,7 +229,8 @@ function failText(raw: string) {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="扫码验真" />
+    <AppNavBar />
+    <text class="mc-page-title">扫码验真</text>
 
     <!-- 加载中 -->
     <view v-if="loading" class="center-wrap">

@@ -178,7 +178,7 @@ function onSkip() {
 
 <template>
   <view class="onboard-page">
-    <AppNavBar :title="isEdit ? '更新你的偏好' : '让 meiliclub 更懂你'">
+    <AppNavBar>
       <template #right>
         <text class="skip-btn" @tap="onSkip">跳过</text>
       </template>

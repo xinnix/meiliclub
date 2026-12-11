@@ -88,7 +88,8 @@ async function save() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="编辑收货地址" />
+    <AppNavBar />
+    <text class="mc-page-title">编辑收货地址</text>
     <view class="card mx-4 mt-4 rounded-xl">
       <view class="form-row">
         <text class="label"> 收货人 </text>

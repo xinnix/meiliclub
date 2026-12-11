@@ -139,7 +139,8 @@ onShow(async () => {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="AI 测肤" />
+    <AppNavBar />
+    <text class="mc-page-title">AI 测肤</text>
     <view class="content">
       <!-- 分段：测肤 | 测肤记录 -->
       <view class="seg">

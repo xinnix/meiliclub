@@ -65,7 +65,8 @@ async function startChat() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="在线咨询" />
+    <AppNavBar />
+    <text class="mc-page-title">在线咨询</text>
 
     <!-- 欢迎区 -->
     <view class="hero-card">

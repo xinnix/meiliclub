@@ -86,7 +86,8 @@ function goService() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="我的专属顾问" />
+    <AppNavBar />
+    <text class="mc-page-title">我的专属顾问</text>
 
     <view v-if="loading && !advisor" class="state-tip">
       <text class="state-text">正在为您匹配专属顾问...</text>

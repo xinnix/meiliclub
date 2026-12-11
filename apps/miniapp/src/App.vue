@@ -74,6 +74,18 @@ page {
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
 }
 
+/* 品牌头撤 title 后的内容首行落位标题：全站统一衬线标题语言（同区块标题档），页面直接引用 */
+.mc-page-title {
+  display: block;
+  padding: 8rpx 32rpx 0;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 1rpx;
+  color: #2a2a2e;
+}
+
 /* 玻璃卡（演示 glass 规格）：白 92% + 紫描边 + 紫灰投影 + 模糊 */
 .glass-card {
   background: rgba(255, 255, 255, 0.92);

@@ -9,7 +9,7 @@ definePage({
 
 <template>
   <view class="agreement-container">
-    <AppNavBar title="用户协议" />
+    <AppNavBar />
     <view class="content">
       <text class="title"> 用户服务协议 </text>
 

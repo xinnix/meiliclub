@@ -188,7 +188,7 @@ onShow(() => {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="领取到店券" />
+    <AppNavBar />
 
     <!-- 登录门槛：不自动跳转（审核合规），展示可浏览空态 + 主动登录 -->
     <view v-if="!isLoggedIn" class="login-card glass-card">

@@ -105,7 +105,8 @@ async function submitRedeem() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="兑换确认" />
+    <AppNavBar />
+    <text class="mc-page-title">兑换确认</text>
     <view v-if="loading" class="loading-text">加载中...</view>
     <view v-else-if="errorMsg" class="empty-text">{{ errorMsg }}</view>
     <template v-else-if="gift">

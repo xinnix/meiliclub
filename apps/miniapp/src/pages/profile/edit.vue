@@ -205,7 +205,8 @@ async function handleSave() {
 
 <template>
   <view class="edit-page">
-    <AppNavBar title="编辑资料" />
+    <AppNavBar />
+    <text class="mc-page-title">编辑资料</text>
     <!-- 内容区域 -->
     <view class="content">
       <!-- 头像区域 -->

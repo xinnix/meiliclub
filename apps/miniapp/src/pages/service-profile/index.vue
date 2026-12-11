@@ -147,7 +147,8 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 
 <template>
   <view class="profile-page">
-    <AppNavBar title="我的服务档案" />
+    <AppNavBar />
+    <text class="mc-page-title">我的服务档案</text>
     <!-- 未登录空态与登录引导 -->
     <view v-if="notLoggedIn" class="nologin-wrap">
       <text class="nologin-title">登录后查看服务档案</text>

@@ -145,7 +145,8 @@ function goToLogin() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="专属兑换卡" />
+    <AppNavBar />
+    <text class="mc-page-title">专属兑换卡</text>
     <view v-if="loading" class="loading-text">加载中...</view>
     <template v-else-if="errorMsg">
       <view class="empty-text">{{ errorMsg }}</view>

@@ -71,7 +71,8 @@ function remove(address: MallAddress) {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="收货地址" />
+    <AppNavBar />
+    <text class="mc-page-title">收货地址</text>
     <view v-if="loading && addresses.length === 0" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>

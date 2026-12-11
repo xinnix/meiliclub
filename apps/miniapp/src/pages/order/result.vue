@@ -53,7 +53,7 @@ function goHome() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="支付结果" />
+    <AppNavBar />
     <view class="result-wrap">
       <!-- 到账徽章（演示 paid-hero yen-seal：lime-soft 底 + 衬线 ¥ / 环光） -->
       <view class="seal" :class="payStatus === 'success' ? 'success' : 'pending'">

@@ -218,7 +218,7 @@ function goArchive() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="肌肤报告" />
+    <AppNavBar />
     <view class="content">
       <view v-if="loadError" class="state-card">
         <text class="state-text">{{ loadError }}</text>
