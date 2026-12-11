@@ -1190,7 +1190,10 @@ export class WechatKfService implements OnModuleDestroy {
       const res = await this.kfApiService.sendText(openKfId, externalUserId, text);
       msgId = res?.msgid ?? res?.data?.msgid;
     } catch (err: any) {
-      // 同 ACK 失败语义：不落库（无标记行 → 下条消息重新判定），已 SETNX 本 kfMsgId 不再重发
+      // 同 ACK 失败语义：不落库、释放防重票（下条顾客消息重新判定可重试）；不落回 AI 防陈旧语境幻觉
+      if (anchorKfMsgId) {
+        await this.redisService.del(`kf:media:fallback:${anchorKfMsgId}`).catch(() => undefined);
+      }
       this.logger.warn(`媒体失败引导话术发送失败: to=${externalUserId}, ${err?.message}`);
       return true;
     }
