@@ -222,6 +222,7 @@ onLoad(async (options: any) => {
           <input
             v-model="input"
             class="input"
+            placeholder-class="input-placeholder"
             type="text"
             :placeholder="asrAvailable ? '可按住转文字' : '问问商品、订单、积分…'"
             confirm-type="send"
@@ -250,6 +251,7 @@ onLoad(async (options: any) => {
         <input
           v-model="input"
           class="input"
+          placeholder-class="input-placeholder"
           type="text"
           placeholder="问问商品、订单、积分…"
           confirm-type="send"
@@ -530,7 +532,12 @@ onLoad(async (options: any) => {
   background: #fff;
   border-radius: 36rpx;
   font-size: 28rpx;
+  /* 显式声明文字色：darkmode 下微信原生 input 默认文字随系统变白，浅色底上不可见 */
+  color: #2a2a2e;
   box-sizing: border-box;
+}
+.input-placeholder {
+  color: #8a8a92;
 }
 .send-btn {
   background: #1c1c22;
