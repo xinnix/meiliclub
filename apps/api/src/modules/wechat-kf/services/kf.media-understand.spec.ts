@@ -81,13 +81,11 @@ function createUnderstand(
     extract:
       opts.visionDescription instanceof Error
         ? vi.fn().mockRejectedValue(opts.visionDescription)
-        : vi
-            .fn()
-            .mockResolvedValue({
-              data: { description: opts.visionDescription ?? '一瓶面霜' },
-              attempts: 1,
-              ms: 5,
-            }),
+        : vi.fn().mockResolvedValue({
+            data: { description: opts.visionDescription ?? '一瓶面霜' },
+            attempts: 1,
+            ms: 5,
+          }),
   };
   const asrConfig = {
     resolve: vi.fn().mockResolvedValue({
@@ -101,15 +99,13 @@ function createUnderstand(
     downloadAndStore:
       opts.assetError instanceof Error
         ? vi.fn().mockRejectedValue(opts.assetError)
-        : vi
-            .fn()
-            .mockResolvedValue(
-              opts.assetResult ?? {
-                buffer: Buffer.from('amr-bytes'),
-                mimeType: 'audio/amr',
-                mediaAssetUrl: 'assets/kf/202612/kf-voice-1.amr',
-              },
-            ),
+        : vi.fn().mockResolvedValue(
+            opts.assetResult ?? {
+              buffer: Buffer.from('amr-bytes'),
+              mimeType: 'audio/amr',
+              mediaAssetUrl: 'assets/kf/202612/kf-voice-1.amr',
+            },
+          ),
     persistAssetUrl: vi.fn().mockResolvedValue(undefined),
   };
   const service = new KfMediaUnderstandService(
