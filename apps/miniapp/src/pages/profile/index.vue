@@ -24,6 +24,10 @@ const levelMinGrowth = ref(0)
 const nextLevelMinGrowth = ref(0)
 const cycleGrowthValue = ref(0)
 const totalPaidFen = ref<number | null>(null)
+/** B2 会员卡三态：loading=首次加载中 / loaded=已拿到数据 / error=首次加载失败可点击重试 */
+const summaryState = ref<'loading' | 'loaded' | 'error'>('loading')
+/** 是否已成功加载过一次（决定再次 onShow 静默刷新、失败时保留旧展示） */
+const hasSummary = ref(false)
 
 /** 金额格式化：分 → 元，千分位，整数省小数（¥1,260） */
 function formatYuan(fen: number): string {
@@ -81,13 +85,40 @@ const userInfo = ref<{
 
 /** 昵称优先；微信静默注册的 wx_ 前缀 username 不直接展示；超 8 字截断（与首页一致） */
 const displayName = computed(() => {
-  if (!isLoggedIn.value) return '未登录'
+  if (!isLoggedIn.value) return '欢迎来到美丽俱乐部'
   const n = userInfo.value.nickname?.trim()
   if (n) return n.length > 8 ? `${n.slice(0, 8)}…` : n
   const u = userInfo.value.username
   if (u && !u.startsWith('wx_')) return u.length > 8 ? `${u.slice(0, 8)}…` : u
   return '美丽俱乐部会员'
 })
+
+/**
+ * 加载积分余额与等级（B2 三态）。
+ * silent=已有数据时的静默刷新：不进 loading、失败保留旧展示；
+ * 首次加载失败进 error 态（会员卡状态行可点击重试）。
+ */
+async function loadSummary(silent = false) {
+  if (!silent) summaryState.value = 'loading'
+  try {
+    const summaryRes = await pointsApi.getSummary()
+    pointsBalance.value = summaryRes.data?.pointsBalance ?? 0
+    levelName.value = summaryRes.data?.level?.name || ''
+    cycleGrowthValue.value = summaryRes.data?.cycleGrowthValue ?? 0
+    levelMinGrowth.value = summaryRes.data?.level?.minGrowthValue ?? 0
+    nextLevelName.value = summaryRes.data?.nextLevel?.name || ''
+    nextLevelMinGrowth.value = summaryRes.data?.nextLevel?.minGrowthValue ?? 0
+    totalPaidFen.value = summaryRes.data?.totalPaidFen ?? 0
+    hasSummary.value = true
+    summaryState.value = 'loaded'
+  } catch {
+    // 已有数据时静默失败保留旧展示；首次失败才进 error 态
+    if (!hasSummary.value) {
+      pointsBalance.value = null
+      summaryState.value = 'error'
+    }
+  }
+}
 
 onShow(async () => {
   const token = uni.getStorageSync('token')
@@ -118,19 +149,8 @@ onShow(async () => {
     console.error('刷新用户信息失败:', error)
   }
 
-  // 刷新积分余额与等级（失败静默，不阻塞页面）
-  try {
-    const summaryRes = await pointsApi.getSummary()
-    pointsBalance.value = summaryRes.data?.pointsBalance ?? 0
-    levelName.value = summaryRes.data?.level?.name || ''
-    cycleGrowthValue.value = summaryRes.data?.cycleGrowthValue ?? 0
-    levelMinGrowth.value = summaryRes.data?.level?.minGrowthValue ?? 0
-    nextLevelName.value = summaryRes.data?.nextLevel?.name || ''
-    nextLevelMinGrowth.value = summaryRes.data?.nextLevel?.minGrowthValue ?? 0
-    totalPaidFen.value = summaryRes.data?.totalPaidFen ?? 0
-  } catch {
-    pointsBalance.value = null
-  }
+  // 刷新积分余额与等级（已有数据则静默刷新，不闪「加载中」）
+  await loadSummary(hasSummary.value)
 
   // stats 行：券数与推荐数（失败静默，显示 —）
   mallApi
@@ -249,6 +269,10 @@ function handleLogout() {
         uni.removeStorageSync('userInfo')
         isLoggedIn.value = false
         userInfo.value = {}
+        // 重置 summary 状态：退出即呈现登录引导卡，并避免下次登录闪现上一账号数据
+        summaryState.value = 'loading'
+        hasSummary.value = false
+        levelName.value = ''
         uni.showToast({ title: '已退出登录', icon: 'none' })
       }
     },
@@ -279,9 +303,25 @@ function handleLogout() {
         </view>
         <text class="mem-meta">{{ memberCard.metaText }}</text>
       </template>
-      <text v-else class="mem-status">{{
-        isLoggedIn ? '会员权益加载中…' : '点击登录，开启会员礼遇'
-      }}</text>
+      <!-- B2 状态行兜底（有等级时走 memberCard 原渲染）：加载中 / 失败可重试 / 无等级中性 -->
+      <text v-else-if="isLoggedIn && summaryState === 'loading'" class="mem-status">
+        会员权益加载中…
+      </text>
+      <text
+        v-else-if="isLoggedIn && summaryState === 'error'"
+        class="mem-status mem-status-error"
+        @tap.stop="loadSummary()"
+      >
+        会员权益加载失败，点击重试
+      </text>
+      <text v-else-if="isLoggedIn" class="mem-status">会员礼遇持续累积</text>
+      <!-- B3 未登录登录引导：权益预览行 + 品牌紫一键登录 CTA（整卡 tap 进登录页不变） -->
+      <template v-else>
+        <text class="mem-status">赚积分 · 领券 · 等级礼遇</text>
+        <view class="mem-login-cta" @tap.stop="goToLogin">
+          <text class="mem-login-cta-text">微信一键登录</text>
+        </view>
+      </template>
     </view>
 
     <!-- stats 行（演示 s-me stats：积分/券/推荐，三等分 + 发丝线分隔） -->
@@ -482,6 +522,34 @@ function handleLogout() {
   font-size: 28rpx;
   font-weight: 600;
   color: var(--status-text);
+}
+
+/* 加载失败重试行（B2）：热区整行可点 */
+.mem-status-error {
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+/* 未登录登录引导 CTA（B3）：品牌紫全宽 pill（呼应登录页大按钮形态） */
+.mem-login-cta {
+  margin-top: 24rpx;
+  height: 88rpx;
+  background: #6e47b0;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.mem-login-cta-text {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #ffffff;
 }
 
 /* 进度条（参考稿粗条） */
