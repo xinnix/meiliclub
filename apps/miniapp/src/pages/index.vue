@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
 import type { MallProduct, MallRecommendProduct, MyCoupon } from '@/api/mall'
+import type { ServiceReminder } from '@/api/serviceDesk'
 import type { SkinReportView } from '@/api/skin'
 import type { HomeTipsItem } from '@/api/tips'
 import type { ClaimQueueItem } from '@/utils/coupon-claim'
@@ -11,6 +12,7 @@ import { channelApi } from '@/api/channel'
 import { couponApi } from '@/api/coupon'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { formatPrice, mallApi, productApi } from '@/api/mall'
+import { serviceDeskApi } from '@/api/serviceDesk'
 import { skinApi } from '@/api/skin'
 import { tipsApi } from '@/api/tips'
 import { isClaimPopupDismissedToday, mergeClaimQueue } from '@/utils/coupon-claim'
@@ -46,6 +48,8 @@ const redeemCouponCount = ref(0)
 const myCoupons = ref<MyCoupon[]>([])
 /** 最新测肤报告（服务提醒·复测数据源） */
 const latestReport = ref<SkinReportView | null>(null)
+/** 服务动态提醒（场景派生：物流/复购/顾问，最新 3 条，occurredAt 倒序） */
+const serviceFeedReminders = ref<ServiceReminder[]>([])
 /** 护肤 tips 池（今日一句 ③）：接口失败/空池为空 → 回落品牌句，永不空屏 */
 const tipsItems = ref<HomeTipsItem[]>([])
 const tipsIndex = ref(0)
@@ -186,7 +190,7 @@ const reskinReminder = computed(() => {
   return `距上次测肤 ${days} 天，建议复测`
 })
 
-/** 服务提醒行（最多 2 行，券临期 > 复测）；空数组整区不渲染 */
+/** 服务提醒行（最多 5 行：券临期/复测在前，服务动态场景条目在后，后端已倒序）；空数组整区不渲染 */
 const serviceReminders = computed(() => {
   const items: { key: string; text: string; go: () => void }[] = []
   if (couponExpireReminder.value) {
@@ -194,6 +198,9 @@ const serviceReminders = computed(() => {
   }
   if (reskinReminder.value) {
     items.push({ key: 'reskin', text: reskinReminder.value, go: goToSkinRecords })
+  }
+  for (const r of serviceFeedReminders.value) {
+    items.push({ key: `feed-${r.id}`, text: r.title, go: () => openReminder(r) })
   }
   return items
 })
@@ -238,7 +245,7 @@ onShow(() => {
 onPullDownRefresh(async () => {
   const tasks: Promise<void>[] = [loadArticles(), loadRecommendProducts()]
   if (isLoggedIn.value) {
-    tasks.push(loadBinding(), loadCoupons(), loadReports(), loadTips())
+    tasks.push(loadBinding(), loadCoupons(), loadReports(), loadTips(), loadServiceReminders())
   }
   await Promise.all(tasks)
   uni.stopPullDownRefresh()
@@ -253,6 +260,7 @@ function resetMemberSnapshot() {
   redeemCouponCount.value = 0
   myCoupons.value = []
   latestReport.value = null
+  serviceFeedReminders.value = []
   tipsItems.value = []
   tipsIndex.value = 0
 }
@@ -263,6 +271,7 @@ function loadMemberSnapshot() {
   void loadCoupons()
   void loadReports()
   void loadTips()
+  void loadServiceReminders()
 }
 
 /** 渠道绑定：仅用于已绑美容师卡；失败/未绑静默整块隐藏（401 属预期） */
@@ -330,6 +339,34 @@ async function loadReports() {
     latestReport.value = (res.data || [])[0] ?? null
   } catch {
     latestReport.value = null
+  }
+}
+
+/** 服务动态提醒：最新 3 条（occurredAt 倒序由后端保证）；失败静默置空（同会员快照降级惯例） */
+async function loadServiceReminders() {
+  try {
+    const res = await serviceDeskApi.listReminders(1, 3)
+    serviceFeedReminders.value = res.data?.rows ?? []
+  } catch {
+    serviceFeedReminders.value = []
+  }
+}
+
+/**
+ * 点服务动态条目：未读先标（fire-and-forget，service-feed 页同款惯例）；卡内无已读态，本地 readAt 不改。
+ * 有 linkPath 跳对应页；无 linkPath 落服务动态页看全文
+ */
+function openReminder(r: ServiceReminder) {
+  if (!r.readAt) {
+    serviceDeskApi.markRemindersRead({ ids: [r.id] }).catch(() => undefined)
+  }
+  if (r.linkPath) {
+    uni.navigateTo({
+      url: r.linkPath,
+      fail: () => uni.showToast({ title: '链接暂不可用', icon: 'none' }),
+    })
+  } else {
+    uni.navigateTo({ url: '/pages/service-feed/index' })
   }
 }
 
