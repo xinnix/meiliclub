@@ -429,22 +429,22 @@ function startScan() {
     <!-- 今日为你主卡：小芬标识 + 今日一句 + 快捷 chips（会员资产明细归「我的」） -->
     <view class="px-4 pt-3">
       <view class="today-card">
-        <!-- 小芬标识行：spark 视觉锤（同问小芬 dock），今日一句是数据模板不加 AI 徽章 -->
+        <!-- 小芬标识行：spark 视觉锤（同问小芬 dock），今日一句是数据模板不加 AI 徽章；
+             右端仅 tips 态挂「换一换」（品牌句态无按钮） -->
         <view class="today-head">
           <view class="today-head-spark">
             <UiIcon name="spark" :size="28" color="#2A2A2E" />
           </view>
           <text class="today-head-title">小芬 · 今日为你</text>
-        </view>
-
-        <!-- 今日一句行：仅 tips 态在句尾渲染「换一换」（品牌句态无按钮）；
-             key 绑句子内容，切句轻淡入（重挂载播放 animation） -->
-        <view class="today-line-row">
-          <text :key="todayLine" class="today-line">{{ todayLine }}</text>
           <view v-if="showTipsLine" class="tip-refresh" @tap="shuffleTip">
             <UiIcon name="refresh" :size="22" color="#8A8494" />
             <text class="tip-refresh-text">换一换</text>
           </view>
+        </view>
+
+        <!-- 今日一句：key 绑句子内容，切句轻淡入（重挂载播放 animation） -->
+        <view class="today-line-row">
+          <text :key="todayLine" class="today-line">{{ todayLine }}</text>
         </view>
 
         <!-- 服务提醒：券临期/测肤复测，小字弱化不抢衬线主句；都未命中整区不渲染 -->
@@ -744,18 +744,13 @@ function startScan() {
   letter-spacing: 1rpx;
 }
 
-/* 今日一句行：tips 态句尾挂「换一换」，其余态单列占满 */
+/* 今日一句行：单列全宽容器（「换一换」已上移标识行右端，正文独占卡内全宽） */
 .today-line-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 16rpx;
   margin-top: 20rpx;
 }
 
 /* 今日一句：全卡唯一衬线主角（对齐员工端早报档 27rpx/400 不加粗，长句两行截断；切句轻淡入） */
 .today-line {
-  flex: 1;
-  min-width: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -778,13 +773,16 @@ function startScan() {
   }
 }
 
-/* 换一换：仅 tips 态渲染；灰紫弱化，不与主句抢注意力 */
+/* 换一换：仅 tips 态渲染，吸标识行右端；灰紫弱化不抢主句注意力。
+   负右 margin 抵消按钮 padding，让外缘与卡 padding(28rpx) 对齐（点击区仍舒适） */
 .tip-refresh {
   display: flex;
   align-items: center;
   gap: 6rpx;
   flex: none;
-  padding: 6rpx 4rpx;
+  margin-left: auto;
+  margin-right: -12rpx;
+  padding: 8rpx 12rpx;
   transition: opacity 0.2s ease;
 
   &:active {
