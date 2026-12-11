@@ -27,6 +27,8 @@ function createService(config: Record<string, string> = {}) {
       create: vi.fn(),
       update: vi.fn(),
     },
+    store: { findUnique: vi.fn(async () => null) },
+    channelBinding: { findFirst: vi.fn(async () => null) },
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(prisma)),
   };
   const client: any = {
@@ -46,6 +48,9 @@ function createService(config: Record<string, string> = {}) {
   const itemcodePoints: any = {
     computeByProductId: vi.fn(async () => null),
   };
+  const channelBinding: any = {
+    ensureStoreSlot: vi.fn(),
+  };
   const service = new ItemcodeClaimService(
     prisma,
     client,
@@ -53,8 +58,9 @@ function createService(config: Record<string, string> = {}) {
     events,
     settings,
     itemcodePoints,
+    channelBinding,
   );
-  return { service, prisma, client, points, events, settings, itemcodePoints };
+  return { service, prisma, client, points, events, settings, itemcodePoints, channelBinding };
 }
 
 /** 一条 PENDING 流水行的默认形状 */
@@ -68,6 +74,8 @@ const pendingRow = (over: Record<string, unknown> = {}) => ({
   status: 'PENDING',
   points: null,
   brandId: null,
+  storeExternalId: null,
+  storeId: null,
   attemptCount: 0,
   lastError: null,
   createdAt: new Date('2026-11-30T10:00:00Z'),
@@ -82,6 +90,23 @@ const claimOk = {
   productId: 501,
   soldAt: '2026-11-30 12:00:05',
   expertBonus: null,
+  currentDealerId: null,
+  isInStore: false,
+};
+
+/** 货已进店的核销结果（G4 扫码绑店锚点齐全） */
+const claimInStore = {
+  ...claimOk,
+  currentDealerId: 88,
+  isInStore: true,
+};
+
+const usableStore = {
+  id: 's1',
+  name: '罗丽芬滨江银泰店',
+  status: 'ACTIVE',
+  deletedAt: null,
+  dealer: { externalId: 88 },
 };
 
 describe('ItemcodeClaimService.claimForUser', () => {
@@ -145,14 +170,20 @@ describe('ItemcodeClaimService.claimForUser', () => {
     );
   });
 
-  it('已存在活跃流水（双击/重进）→ 直接返回既有状态，不再发核销请求', async () => {
+  it('已存在活跃流水（双击/重进）→ 直接返回既有状态 + 绑定视图，不再发核销请求', async () => {
     ctx.prisma.itemcodeClaimLedger.findFirst.mockResolvedValue(
       pendingRow({ status: 'POSTED', points: 100, lastError: null }),
     );
 
     const outcome = await ctx.service.claimForUser('u1', 'seg-abc');
 
-    expect(outcome).toEqual({ status: 'POSTED', claimRequestId: 'req-uuid-0001', points: 100 });
+    // 幂等路径的 binding：changed 取流水审计列（本行无 → false），门店信息取当前 ACTIVE
+    expect(outcome).toEqual({
+      status: 'POSTED',
+      claimRequestId: 'req-uuid-0001',
+      points: 100,
+      binding: { changed: false, storeId: null, storeName: null, storeStaffId: null },
+    });
     expect(ctx.client.codeClaim).not.toHaveBeenCalled();
     expect(ctx.prisma.itemcodeClaimLedger.create).not.toHaveBeenCalled();
   });
@@ -203,6 +234,192 @@ describe('ItemcodeClaimService.claimForUser', () => {
     expect(outcome.status).toBe('FAILED');
     expect(outcome.reason).toBe('BRAND_MISMATCH_LOCAL');
     expect(ctx.points.earn).not.toHaveBeenCalled();
+  });
+});
+
+describe('ItemcodeClaimService.getClaimOutcome（幂等路径 binding）', () => {
+  it('POSTED + 流水有门店审计列 → binding.changed=true + 当前 ACTIVE 门店信息', async () => {
+    const ctx = createService();
+    ctx.prisma.itemcodeClaimLedger.findFirst.mockResolvedValue(
+      pendingRow({ status: 'POSTED', points: 100, storeExternalId: 88, storeId: 's1' }),
+    );
+    ctx.prisma.channelBinding.findFirst.mockResolvedValue({
+      storeId: 's1',
+      storeStaffId: 'st1',
+      store: { name: '罗丽芬滨江银泰店' },
+    });
+
+    const outcome = await ctx.service.getClaimOutcome('u1', 'req-uuid-0001');
+
+    expect(outcome.status).toBe('POSTED');
+    expect(outcome.binding).toEqual({
+      changed: true, // 流水审计列有值 = 该次领取曾新建/补填绑店
+      storeId: 's1',
+      storeName: '罗丽芬滨江银泰店',
+      storeStaffId: 'st1',
+    });
+  });
+
+  it('PENDING：不带 binding（引导只在成功态）', async () => {
+    const ctx = createService();
+    ctx.prisma.itemcodeClaimLedger.findFirst.mockResolvedValue(pendingRow());
+
+    const outcome = await ctx.service.getClaimOutcome('u1', 'req-uuid-0001');
+
+    expect(outcome.status).toBe('PENDING');
+    expect(outcome.binding).toBeUndefined();
+  });
+});
+
+describe('ItemcodeClaimService.postClaim 绑店钩子（G4 扫码绑店）', () => {
+  let ctx: ReturnType<typeof createService>;
+
+  beforeEach(() => {
+    ctx = createService({ ITEMCODE_BRAND_ID: '1' });
+    ctx.prisma.user.findUnique.mockResolvedValue({ id: 'u1', phone: '13800000000' });
+    ctx.prisma.itemcodeClaimLedger.findFirst.mockResolvedValue(null);
+    ctx.prisma.itemcodeClaimLedger.create.mockImplementation(({ data }: any) =>
+      Promise.resolve(pendingRow({ claimRequestId: data.claimRequestId })),
+    );
+    ctx.prisma.itemcodeClaimLedger.findUnique.mockResolvedValue(
+      pendingRow({ status: 'POSTED', points: 100 }),
+    );
+  });
+
+  it('货已进店且门店可用：ensureStoreSlot(ITEMCODE_SCAN) 绑店 + 流水回填审计列 + changed=true', async () => {
+    ctx.client.codeClaim.mockResolvedValue(claimInStore);
+    ctx.prisma.store.findUnique.mockResolvedValue(usableStore);
+    ctx.channelBinding.ensureStoreSlot.mockResolvedValue({
+      bindingId: 'b1',
+      storeId: 's1',
+      created: false,
+      filled: true, // 美容师-only 行补门店槽位
+    });
+    ctx.prisma.channelBinding.findFirst.mockResolvedValue({
+      storeId: 's1',
+      storeStaffId: null,
+      store: { name: '罗丽芬滨江银泰店' },
+    });
+
+    const outcome = await ctx.service.claimForUser('u1', 'seg-abc');
+
+    expect(ctx.prisma.store.findUnique).toHaveBeenCalledWith({
+      where: { externalId: 88 },
+      select: expect.objectContaining({ status: true, deletedAt: true }),
+    });
+    expect(ctx.channelBinding.ensureStoreSlot).toHaveBeenCalledWith(
+      ctx.prisma,
+      expect.objectContaining({
+        userId: 'u1',
+        storeId: 's1',
+        dealerExternalId: 88,
+        source: 'ITEMCODE_SCAN',
+      }),
+    );
+    // 流水审计列随核销回填（对账与幂等路径 changed 判据）
+    expect(ctx.prisma.itemcodeClaimLedger.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'led_1' },
+        data: expect.objectContaining({ storeExternalId: 88, storeId: 's1' }),
+      }),
+    );
+    expect(outcome.status).toBe('POSTED');
+    expect(outcome.binding).toEqual({
+      changed: true,
+      storeId: 's1',
+      storeName: '罗丽芬滨江银泰店',
+      storeStaffId: null,
+    });
+  });
+
+  it('已有 ACTIVE 门店：不覆盖（created/filled 均 false），不改审计列，changed=false', async () => {
+    ctx.client.codeClaim.mockResolvedValue(claimInStore);
+    ctx.prisma.store.findUnique.mockResolvedValue(usableStore);
+    ctx.channelBinding.ensureStoreSlot.mockResolvedValue({
+      bindingId: 'b1',
+      storeId: 's-other',
+      created: false,
+      filled: false,
+    });
+    ctx.prisma.channelBinding.findFirst.mockResolvedValue({
+      storeId: 's-other',
+      storeStaffId: 'st1',
+      store: { name: '另一家店' },
+    });
+
+    const outcome = await ctx.service.claimForUser('u1', 'seg-abc');
+
+    expect(outcome.binding).toEqual({
+      changed: false,
+      storeId: 's-other',
+      storeName: '另一家店',
+      storeStaffId: 'st1', // 已绑美容师：前端不引导
+    });
+    // 审计列只记录「本次领取造成绑定变化」的行
+    expect(ctx.prisma.itemcodeClaimLedger.update).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ storeId: expect.anything() }),
+      }),
+    );
+  });
+
+  it('isInStore=false（货在经销商/转运中）：静默跳过绑店', async () => {
+    ctx.client.codeClaim.mockResolvedValue({ ...claimInStore, isInStore: false });
+
+    const outcome = await ctx.service.claimForUser('u1', 'seg-abc');
+
+    expect(ctx.prisma.store.findUnique).not.toHaveBeenCalled();
+    expect(ctx.channelBinding.ensureStoreSlot).not.toHaveBeenCalled();
+    expect(outcome.status).toBe('POSTED');
+    expect(outcome.binding?.changed).toBe(false);
+  });
+
+  it('currentDealerId 查无对应门店：静默跳过（新店未同步的常态）', async () => {
+    ctx.client.codeClaim.mockResolvedValue(claimInStore);
+    ctx.prisma.store.findUnique.mockResolvedValue(null);
+
+    const outcome = await ctx.service.claimForUser('u1', 'seg-abc');
+
+    expect(ctx.channelBinding.ensureStoreSlot).not.toHaveBeenCalled();
+    expect(outcome.status).toBe('POSTED');
+    expect(outcome.binding?.changed).toBe(false);
+  });
+
+  it('门店已停用/已删：静默跳过', async () => {
+    ctx.client.codeClaim.mockResolvedValue(claimInStore);
+    ctx.prisma.store.findUnique.mockResolvedValue({ ...usableStore, status: 'INACTIVE' });
+
+    const outcome = await ctx.service.claimForUser('u1', 'seg-abc');
+
+    expect(ctx.channelBinding.ensureStoreSlot).not.toHaveBeenCalled();
+    expect(outcome.binding?.changed).toBe(false);
+  });
+
+  it('绑店钩子抛错：只降级 changed=false，不影响入账与响应', async () => {
+    ctx.client.codeClaim.mockResolvedValue(claimInStore);
+    ctx.prisma.store.findUnique.mockRejectedValue(new Error('db down'));
+
+    const outcome = await ctx.service.claimForUser('u1', 'seg-abc');
+
+    expect(outcome.status).toBe('POSTED');
+    expect(outcome.points).toBe(100);
+    expect(ctx.points.earn).toHaveBeenCalled();
+    expect(outcome.binding).toEqual({
+      changed: false,
+      storeId: null,
+      storeName: null,
+      storeStaffId: null,
+    });
+  });
+
+  it('绑定视图读取失败：binding 整体降级省略（POSTED 正常返回）', async () => {
+    ctx.client.codeClaim.mockResolvedValue(claimOk); // 无锚点 → 钩子跳过
+    ctx.prisma.channelBinding.findFirst.mockRejectedValue(new Error('db down'));
+
+    const outcome = await ctx.service.claimForUser('u1', 'seg-abc');
+
+    expect(outcome.status).toBe('POSTED');
+    expect(outcome.binding).toBeUndefined();
   });
 });
 

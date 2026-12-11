@@ -361,7 +361,13 @@ export type ItemcodeDictType = z.infer<typeof ItemcodeDictTypeEnum>;
 export const ItemcodeSyncStatusEnum = z.enum(['NEVER', 'OK', 'ERROR']);
 export type ItemcodeSyncStatus = z.infer<typeof ItemcodeSyncStatusEnum>;
 
-export const ChannelBindingSourceEnum = z.enum(['STORE_CLAIM', 'WECOM_ADD', 'MIGRATION', 'ADMIN']);
+export const ChannelBindingSourceEnum = z.enum([
+  'STORE_CLAIM',
+  'WECOM_ADD',
+  'MIGRATION',
+  'ADMIN',
+  'ITEMCODE_SCAN',
+]);
 export type ChannelBindingSource = z.infer<typeof ChannelBindingSourceEnum>;
 
 export const ChannelBindingStatusEnum = z.enum(['ACTIVE', 'REPLACED', 'ENDED']);

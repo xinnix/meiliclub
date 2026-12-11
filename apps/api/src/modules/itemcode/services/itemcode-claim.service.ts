@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { Prisma } from '@meiliclub/database';
 import { type ClaimResult, type ClaimRevokedEvent } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { ChannelBindingService } from '../../channel/services/channel-binding.service';
 import { EventService } from '../../event/services/event.service';
 import { PointsService } from '../../points/services/points.service';
 import { SettingsService } from '../../settings/settings.service';
@@ -19,6 +20,16 @@ const RECONCILE_BATCH = 50;
 /** 补发尝试上限：超过后停止自动处理（人工介入，后台可见 attemptCount/lastError） */
 export const MAX_RECONCILE_ATTEMPTS = 100;
 
+/** 领取响应的门店绑定视图（W3 小程序引导判断用） */
+export interface ClaimOutcomeBinding {
+  /** 本次领取是否新建/补填了门店绑定（ITEMCODE_SCAN 路径；幂等路径=流水审计列有无） */
+  changed: boolean;
+  storeId: string | null;
+  storeName: string | null;
+  /** 已绑美容师时前端不引导 */
+  storeStaffId: string | null;
+}
+
 /** 领取编排对调用方的统一出参：状态对齐 ItemcodeClaimStatus */
 export interface ClaimOutcome {
   status: 'POSTED' | 'PENDING' | 'FAILED';
@@ -28,6 +39,8 @@ export interface ClaimOutcome {
   points?: number;
   /** 失败原因（FAILED 时有值：中台冲突码或本地校验标记） */
   reason?: string;
+  /** 门店绑定视图（POSTED 时带；构建失败时降级省略） */
+  binding?: ClaimOutcomeBinding;
 }
 
 /** 撤销通知处理结果：processed=扣回完成 / duplicate=重复投递 / unmatched=本地无对应流水 */
@@ -56,6 +69,7 @@ export class ItemcodeClaimService {
     private readonly events: EventService,
     private readonly settings: SettingsService,
     private readonly itemcodePoints: ItemcodePointsService,
+    private readonly channelBinding: ChannelBindingService,
   ) {}
 
   // ============================================
@@ -257,18 +271,124 @@ export class ItemcodeClaimService {
       dedupeKey: `code-verified:${result.claimId}`,
       payload: { claimId: result.claimId, code: ledger.code, points: buyPoints },
     });
-    return { status: 'POSTED', points: buyPoints };
+
+    // G4 扫码绑店钩子 + 响应绑定视图（best-effort：任何失败只 warn，绝不阻断领取主流程）
+    let binding: ClaimOutcomeBinding | undefined;
+    try {
+      binding = await this.resolveClaimBinding(ledger, result);
+    } catch (e) {
+      this.logger.warn(
+        `领取响应绑定视图构建失败（降级省略 binding）: 流水 ${ledger.id} ${
+          e instanceof Error ? e.message : e
+        }`,
+      );
+    }
+    return { status: 'POSTED', points: buyPoints, binding };
   }
 
-  /** 流水行 → 统一出参 */
-  private outcomeOf(row: {
+  /**
+   * G4 扫码绑店（best-effort）+ 领取响应的绑定视图：
+   * - 契约锚点：currentDealerId（货所在 mono dealer_dealer.id）→ Store.externalId 唯一映射；
+   *   仅 isInStore=true（货已进店）才绑；查无门店/停用/已删静默跳过；
+   * - ensureStoreSlot 同语义（source=ITEMCODE_SCAN，不覆盖已有门店）；
+   * - 绑定发生（created||filled）时回填流水审计列 storeExternalId+storeId（G6）；
+   * - store_bound 事件由 ensureStoreSlot 补发（dedupeKey=bindingId）。
+   * 最后读一次当前 ACTIVE 绑定，作为响应 binding 视图（W3 判断「有店无美容师 → 引导」）。
+   */
+  private async resolveClaimBinding(
+    ledger: { id: string; userId: string; code: string },
+    result: ClaimResult,
+  ): Promise<ClaimOutcomeBinding> {
+    let changed = false;
+    if (result.currentDealerId != null && result.isInStore) {
+      try {
+        const store = await this.prisma.store.findUnique({
+          where: { externalId: result.currentDealerId },
+          select: {
+            id: true,
+            name: true,
+            status: true,
+            deletedAt: true,
+            dealer: { select: { externalId: true } },
+          },
+        });
+        if (store && store.status === 'ACTIVE' && !store.deletedAt) {
+          const slot = await this.channelBinding.ensureStoreSlot(this.prisma, {
+            userId: ledger.userId,
+            storeId: store.id,
+            dealerExternalId: store.dealer?.externalId ?? null,
+            source: 'ITEMCODE_SCAN',
+          });
+          changed = slot.created || slot.filled;
+          if (changed) {
+            await this.prisma.itemcodeClaimLedger.update({
+              where: { id: ledger.id },
+              data: { storeExternalId: result.currentDealerId, storeId: slot.storeId },
+            });
+            this.logger.log(
+              `扫码绑店: user=${ledger.userId} store=${store.id}（流水 ${ledger.id}）`,
+            );
+          }
+        } else {
+          this.logger.log(
+            `扫码绑店跳过: currentDealerId=${result.currentDealerId} 无对应可用门店（流水 ${ledger.id}）`,
+          );
+        }
+      } catch (e) {
+        // 绑店失败不影响领取（积分已入账）；warn 留痕
+        this.logger.warn(
+          `扫码绑店失败（跳过）: 流水 ${ledger.id} ${e instanceof Error ? e.message : e}`,
+        );
+      }
+    }
+
+    const active = await this.prisma.channelBinding.findFirst({
+      where: { userId: ledger.userId, status: 'ACTIVE' },
+      select: { storeId: true, storeStaffId: true, store: { select: { name: true } } },
+    });
+    return {
+      changed,
+      storeId: active?.storeId ?? null,
+      storeName: active?.store?.name ?? null,
+      storeStaffId: active?.storeStaffId ?? null,
+    };
+  }
+
+  /** 流水行 → 统一出参（POSTED 附带绑定视图：changed 取流水审计列，门店信息取当前 ACTIVE） */
+  private async outcomeOf(row: {
+    userId: string;
     status: string;
     claimRequestId: string;
     points: number | null;
     lastError: string | null;
-  }): ClaimOutcome {
+    storeId: string | null;
+  }): Promise<ClaimOutcome> {
     if (row.status === 'POSTED') {
-      return { status: 'POSTED', claimRequestId: row.claimRequestId, points: row.points ?? 0 };
+      let binding: ClaimOutcomeBinding | undefined;
+      try {
+        const active = await this.prisma.channelBinding.findFirst({
+          where: { userId: row.userId, status: 'ACTIVE' },
+          select: { storeId: true, storeStaffId: true, store: { select: { name: true } } },
+        });
+        binding = {
+          changed: row.storeId != null,
+          storeId: active?.storeId ?? null,
+          storeName: active?.store?.name ?? null,
+          storeStaffId: active?.storeStaffId ?? null,
+        };
+      } catch (e) {
+        this.logger.warn(
+          `领取结果绑定视图构建失败（降级省略）: 流水查询 claimRequestId=${row.claimRequestId} ${
+            e instanceof Error ? e.message : e
+          }`,
+        );
+      }
+      return {
+        status: 'POSTED',
+        claimRequestId: row.claimRequestId,
+        points: row.points ?? 0,
+        binding,
+      };
     }
     if (row.status === 'FAILED') {
       const reason = (row.lastError ?? '').split(':')[0].trim() || 'UNKNOWN';
@@ -323,6 +443,9 @@ export class ItemcodeClaimService {
               productId: status.productId,
               soldAt: status.claimedAt,
               expertBonus: null,
+              // claim.get 契约无门店锚点（绑店只发生在同步领取时点）
+              currentDealerId: null,
+              isInStore: false,
             },
             { checkBrand: false },
           );

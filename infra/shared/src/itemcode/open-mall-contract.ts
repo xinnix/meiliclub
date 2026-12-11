@@ -288,6 +288,10 @@ export const ClaimResultSchema = z.object({
   productId: z.number().int().nullable(),
   soldAt: sourceTimeSchema.nullable(),
   expertBonus: ExpertBonusSchema.nullable(),
+  /** 码当前所在经销商/门店（mono dealer_dealer.id；商城作扫码绑店解析，不入账口径） */
+  currentDealerId: z.number().int().nullable(),
+  /** 货是否已进店（false=在经销商/转运中，商城不绑店） */
+  isInStore: z.boolean(),
 });
 export type ClaimResult = z.infer<typeof ClaimResultSchema>;
 
@@ -501,6 +505,8 @@ export const EXAMPLE_CLAIM_RESULT: ClaimResult = {
     amount: 20,
     voucherId: 'v_9901',
   },
+  currentDealerId: 88,
+  isInStore: true,
 };
 
 export const EXAMPLE_CLAIM_CONFLICT: ErrorBody = {

@@ -65,6 +65,31 @@ describe('open-mall-contract 示例与 schema 一致性', () => {
     expect(ErrorBodySchema.parse(EXAMPLE_CLAIM_CONFLICT)).toEqual(EXAMPLE_CLAIM_CONFLICT);
   });
 
+  it('ClaimResult 带扫码绑店锚点（currentDealerId/isInStore，2026-12-11 契约补字段）', () => {
+    // 商城用 currentDealerId → Store.externalId 查门店做扫码绑店；isInStore=false 不绑
+    expect(EXAMPLE_CLAIM_RESULT.currentDealerId).toBe(88);
+    expect(EXAMPLE_CLAIM_RESULT.isInStore).toBe(true);
+    expect(
+      ClaimResultSchema.safeParse({ ...EXAMPLE_CLAIM_RESULT, currentDealerId: null }).success,
+    ).toBe(true);
+    expect(ClaimResultSchema.safeParse({ ...EXAMPLE_CLAIM_RESULT, isInStore: false }).success).toBe(
+      true,
+    );
+    // 缺字段拒绝（mono 侧恒回两字段，nullable 只豁免 currentDealerId 的值）
+    expect(
+      ClaimResultSchema.safeParse({
+        ...EXAMPLE_CLAIM_RESULT,
+        currentDealerId: undefined,
+      } as Record<string, unknown>).success,
+    ).toBe(false);
+    expect(
+      ClaimResultSchema.safeParse({
+        ...EXAMPLE_CLAIM_RESULT,
+        isInStore: undefined,
+      } as Record<string, unknown>).success,
+    ).toBe(false);
+  });
+
   it('claim.revoked 通知示例通过 ClaimRevokedEventSchema', () => {
     expect(ClaimRevokedEventSchema.parse(EXAMPLE_CLAIM_REVOKED_EVENT)).toEqual(
       EXAMPLE_CLAIM_REVOKED_EVENT,

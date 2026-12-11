@@ -551,6 +551,172 @@ describe('ChannelBindingService.applyWecomAdd（活码加好友）', () => {
       dealerExternalId: null,
     });
   });
+
+  it('G1 门店槽位回填：ACTIVE 无门店 + 美容师有所属门店 → guard 回填，事件带 backfilledStore + 回填后 storeId', async () => {
+    mockPairedStaff(); // 美容师 st1 属门店 s1（usable，dealer externalId 7）
+    ctx.channelBinding.findFirst.mockResolvedValue({
+      id: 'b1',
+      storeId: null, // 美容师-only 行
+      storeStaffId: 'st-old',
+    });
+
+    await ctx.service.applyWecomAdd({ externalUserId: 'woExt1', ownerWecomUserid: 'empWecom1' });
+
+    // 回填：guard id+ACTIVE+storeId:null，写门店 + 经销商快照
+    expect(ctx.channelBinding.updateMany).toHaveBeenCalledWith({
+      where: { id: 'b1', status: 'ACTIVE', storeId: null },
+      data: { storeId: 's1', dealerExternalId: 7 },
+    });
+    // 事件 storeId 用回填后的最终值（不是旧 active.storeId null）
+    expect(ctx.events.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'channel.beautician_bound',
+        payload: expect.objectContaining({
+          bindingId: 'b1',
+          storeStaffId: 'st1',
+          storeId: 's1',
+          previousStoreStaffId: 'st-old',
+          backfilledStore: true,
+        }),
+      }),
+    );
+  });
+
+  it('G1 同美容师幂等早退不挡门店回填：只回填门店、不发事件', async () => {
+    mockPairedStaff(); // st1
+    ctx.channelBinding.findFirst.mockResolvedValue({
+      id: 'b1',
+      storeId: null,
+      storeStaffId: 'st1', // 与本次加好友同一美容师 → overwriteBeautician 早退
+    });
+
+    await ctx.service.applyWecomAdd({ externalUserId: 'woExt1', ownerWecomUserid: 'empWecom1' });
+
+    // 回填独立于美容师槽位变化：早退分支照样补门店
+    expect(ctx.channelBinding.updateMany).toHaveBeenCalledTimes(1);
+    expect(ctx.channelBinding.updateMany).toHaveBeenCalledWith({
+      where: { id: 'b1', status: 'ACTIVE', storeId: null },
+      data: { storeId: 's1', dealerExternalId: 7 },
+    });
+    expect(ctx.events.emit).not.toHaveBeenCalled();
+  });
+
+  it('G1 美容师无所属可用门店：不回填，事件不带 backfilledStore', async () => {
+    ctx.employee.findUnique.mockResolvedValue({ id: 'e1', isActive: true });
+    ctx.storeStaff.findFirst.mockResolvedValue({
+      id: 'st1',
+      storeId: 's1',
+      store: { id: 's1', status: 'INACTIVE', deletedAt: null, dealer: { externalId: 7 } },
+    });
+    ctx.contact.findFirst.mockResolvedValue({ id: 'c1', userId: 'u1' });
+    ctx.channelBinding.findFirst.mockResolvedValue({
+      id: 'b1',
+      storeId: null,
+      storeStaffId: 'st-old',
+    });
+
+    await ctx.service.applyWecomAdd({ externalUserId: 'woExt1', ownerWecomUserid: 'empWecom1' });
+
+    // 无门店可回填（staffRef.storeId=null），只覆盖美容师
+    expect(ctx.channelBinding.updateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ storeId: expect.anything() }) }),
+    );
+    expect(ctx.events.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'channel.beautician_bound',
+        payload: expect.objectContaining({ storeStaffId: 'st1', backfilledStore: undefined }),
+      }),
+    );
+  });
+
+  it('G1 已有门店（含并发 guard 落空）：不覆盖', async () => {
+    mockPairedStaff();
+    ctx.channelBinding.findFirst.mockResolvedValue({
+      id: 'b1',
+      storeId: 's-original',
+      storeStaffId: 'st-old',
+    });
+    // 并发场景：guard（storeId:null 条件）落空 → count 0
+    ctx.channelBinding.updateMany.mockResolvedValue({ count: 0 });
+
+    await ctx.service.applyWecomAdd({ externalUserId: 'woExt1', ownerWecomUserid: 'empWecom1' });
+
+    // 门店槽位零写入（只有美容师覆盖的 updateMany）
+    expect(ctx.channelBinding.updateMany).not.toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ storeId: expect.anything() }) }),
+    );
+  });
+});
+
+describe('ChannelBindingService.ensureStoreSlot（门店槽位 + G5 store_bound 事件）', () => {
+  let ctx: ReturnType<typeof createCtx>;
+  beforeEach(() => {
+    ctx = createCtx();
+  });
+
+  it('无 ACTIVE：建行（source 透传）+ 发 store_bound（dedupeKey=bindingId）', async () => {
+    ctx.channelBinding.findFirst.mockResolvedValue(null);
+
+    const result = await ctx.service.ensureStoreSlot(ctx.prisma, {
+      userId: 'u1',
+      storeId: 's9',
+      dealerExternalId: 88,
+      source: 'ITEMCODE_SCAN',
+    });
+
+    expect(ctx.channelBinding.create.mock.calls[0][0].data).toMatchObject({
+      userId: 'u1',
+      storeId: 's9',
+      dealerExternalId: 88,
+      source: 'ITEMCODE_SCAN',
+      status: 'ACTIVE',
+    });
+    expect(result).toEqual({ bindingId: 'b-new', storeId: 's9', created: true, filled: true });
+    expect(ctx.events.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'channel.store_bound',
+        userId: 'u1',
+        dedupeKey: 'store-bound:b-new',
+        payload: { bindingId: 'b-new', storeId: 's9', source: 'ITEMCODE_SCAN' },
+      }),
+    );
+  });
+
+  it('已有 ACTIVE 门店：不覆盖、不发事件', async () => {
+    ctx.channelBinding.findFirst.mockResolvedValue({ id: 'b1', storeId: 's1' });
+
+    const result = await ctx.service.ensureStoreSlot(ctx.prisma, {
+      userId: 'u1',
+      storeId: 's9',
+    });
+
+    expect(result).toEqual({ bindingId: 'b1', storeId: 's1', created: false, filled: false });
+    expect(ctx.channelBinding.create).not.toHaveBeenCalled();
+    expect(ctx.channelBinding.updateMany).not.toHaveBeenCalled();
+    expect(ctx.events.emit).not.toHaveBeenCalled();
+  });
+
+  it('有 ACTIVE 无门店：补槽 + 发事件（source 默认 STORE_CLAIM，存量调用方不动）', async () => {
+    ctx.channelBinding.findFirst.mockResolvedValue({ id: 'b1', storeId: null });
+
+    const result = await ctx.service.ensureStoreSlot(ctx.prisma, {
+      userId: 'u1',
+      storeId: 's2',
+    });
+
+    expect(ctx.channelBinding.updateMany).toHaveBeenCalledWith({
+      where: { id: 'b1', status: 'ACTIVE', storeId: null },
+      data: { storeId: 's2', dealerExternalId: null },
+    });
+    expect(result).toEqual({ bindingId: 'b1', storeId: 's2', created: false, filled: true });
+    expect(ctx.events.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'channel.store_bound',
+        dedupeKey: 'store-bound:b1',
+        payload: { bindingId: 'b1', storeId: 's2', source: 'STORE_CLAIM' },
+      }),
+    );
+  });
 });
 
 describe('ChannelBindingService.endActiveForStore', () => {

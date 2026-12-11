@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import { ChannelBindingService } from '../../channel/services/channel-binding.service';
 import { WecomApiService } from './wecom-api.service';
 
 /**
@@ -26,6 +27,7 @@ export class OneidMergeService {
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly wecomApi: WecomApiService,
+    private readonly channelBinding: ChannelBindingService,
   ) {}
 
   /**
@@ -67,10 +69,25 @@ export class OneidMergeService {
    * 手机号归并通道（getPhoneNumber 实名授权后触发，fire-and-forget）：
    * ① phone 匹配：Contact.phone 相同且未归并 → 仅空写反写 userId
    * ② 已关联回填：该 User 已关联的 Contact，phone 为空则补写（只填空不覆盖）
-   * @returns 新归并的 Contact 数
+   * ③ 登录补绑重放（G2）：本次新归并的 Contact 若是企微好友（externalUserId +
+   *    owner 企微 id 齐全），逐个重放 applyWecomAdd 补绑门店/美容师——先加好友、
+   *    后登录商城的顾客由此绑上；幂等由 applyWecomAdd 既有语义保证
+   *    （同美容师早退 / 门店回填 guard），逐个 try/catch 绝不阻断归并与登录。
+   * @returns 新归并的 Contact 数（③ 不改变返回值语义）
    */
   async mergeByPhone(userId: string, phone: string | null | undefined): Promise<number> {
     if (!userId || !phone) return 0;
+
+    // G2：归并前快照本次将归并的 contacts（updateMany 仅空写，快照即结果集）
+    const toMerge = await this.prisma.contact.findMany({
+      where: { phone, userId: null },
+      select: {
+        id: true,
+        externalUserId: true,
+        ownerEmployeeId: true,
+        owner: { select: { wecomUserid: true } },
+      },
+    });
 
     // ① phone 匹配（仅空写；手机号经微信实名验证，仍只信绑定时点）
     const matched = await this.prisma.contact.updateMany({
@@ -86,6 +103,22 @@ export class OneidMergeService {
 
     if (matched.count > 0) {
       this.logger.log(`OneID 手机号归并: user=${userId} 新归并 ${matched.count} 个 Contact`);
+
+      // ③ 登录补绑重放（G2）：externalUserId + owner.wecomUserid 齐全者才可挂接
+      for (const contact of toMerge) {
+        const wecomUserid = contact.owner?.wecomUserid;
+        if (!contact.externalUserId || !wecomUserid) continue;
+        try {
+          await this.channelBinding.applyWecomAdd({
+            externalUserId: contact.externalUserId,
+            ownerWecomUserid: wecomUserid,
+          });
+        } catch (err: any) {
+          this.logger.warn(
+            `登录补绑重放失败（跳过，不影响归并）: contact=${contact.id} ${err?.message}`,
+          );
+        }
+      }
     }
     return matched.count;
   }
