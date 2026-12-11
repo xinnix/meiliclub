@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import type { ClaimOutcome, VerifyResult } from '@/api/itemcode'
+import type { ClaimOutcome, ClaimOutcomeBinding, VerifyResult } from '@/api/itemcode'
 /**
  * 验真 + 领取页（A-P1，定制方案 §7.4 第 3/4 条）。
  * 验真匿名可看（正品信息、批次、检测报告、可领积分、不可领原因）；
  * 领取走 D14 门槛（登录 + 已授权手机号）。核销响应 PENDING 时轮询
  * claimOutcome（「稍后到账」），FAILED 时展示中台冲突原因。
+ * B2 挂点②：领取成功态消费 outcome.binding（W2 并行落地，无字段=不渲染）——
+ * 新绑店未绑美容师 → 下方引导卡（本次会话可跳过）；绑店 → inline 小字提示。
  */
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { authApi } from '@/api/auth'
 import { CLAIM_FAIL_TEXT, itemcodeApi } from '@/api/itemcode'
 import AppNavBar from '@/components/AppNavBar.vue'
+import { BEAUTICIAN_GUIDE_HEADLINE } from '@/components/beautician-guide'
 
 definePage({
   style: {
@@ -37,6 +40,21 @@ const gateBusy = ref(false)
 const claimedPoints = ref(0)
 const claimFailReason = ref('')
 const claimRequestId = ref('')
+
+/** 扫码绑店结果（ClaimOutcome.binding；后端未落地时 undefined → 不渲染） */
+const claimBinding = ref<ClaimOutcomeBinding | null>(null)
+/** 引导卡关闭只影响本次会话（不落频控） */
+const verifyGuideDismissed = ref(false)
+
+/** 本次领取新绑了门店（changed && storeId）→ 成功态下 inline 提示 + 未绑美容师时引导卡 */
+const claimBoundStore = computed(() => {
+  const b = claimBinding.value
+  return !!(b?.changed && b.storeId)
+})
+const boundStoreName = computed(() => claimBinding.value?.storeName || '')
+const showVerifyGuide = computed(
+  () => claimBoundStore.value && !claimBinding.value?.storeStaffId && !verifyGuideDismissed.value,
+)
 let pollTimer: ReturnType<typeof setTimeout> | null = null
 let pollCount = 0
 
@@ -168,6 +186,7 @@ async function doClaim() {
 
 function applyOutcome(outcome: ClaimOutcome) {
   claimRequestId.value = outcome.claimRequestId || ''
+  claimBinding.value = outcome.binding ?? null
   if (outcome.status === 'POSTED') {
     claimedPoints.value = outcome.points ?? 0
     claimPhase.value = 'posted'
@@ -220,6 +239,11 @@ function goPoints() {
 function goSkin() {
   // 测肤页已是 tabBar 页，navigateTo 会报错，走 switchTab
   uni.switchTab({ url: '/pages/skin/index' })
+}
+
+/** 引导去「我的门店」选美容师（活码长按识别在 bound 页，本页无活码数据源） */
+function goBound() {
+  uni.navigateTo({ url: '/pages/store/bound' })
 }
 
 function failText(raw: string) {
@@ -288,19 +312,37 @@ function failText(raw: string) {
 
       <!-- 领取交互 -->
       <template v-else>
-        <!-- 成功（演示 claimed-hero：渐变积分环 + 大数字） -->
-        <view v-if="claimPhase === 'posted'" class="hint-card posted-card">
-          <view class="posted-ring">
-            <view class="posted-ring-hole">
-              <text class="posted-points">+{{ claimedPoints }}</text>
+        <!-- 成功（演示 claimed-hero：渐变积分环 + 大数字）+ B2 挂点②绑店提示与引导 -->
+        <template v-if="claimPhase === 'posted'">
+          <view class="hint-card posted-card">
+            <view class="posted-ring">
+              <view class="posted-ring-hole">
+                <text class="posted-points">+{{ claimedPoints }}</text>
+              </view>
+            </view>
+            <text class="posted-label">积分已到账</text>
+            <view class="primary-btn" @tap="goPoints">
+              <text class="primary-btn-text">查看我的积分</text>
+            </view>
+            <text class="skin-cta" @tap="goSkin">花 3 分钟测个肤，看看你的肌肤报告 →</text>
+          </view>
+
+          <!-- 绑店 inline 小字提示（不 toast 打扰） -->
+          <text v-if="claimBoundStore && boundStoreName" class="binding-line"
+            >已为你绑定门店 {{ boundStoreName }}</text
+          >
+
+          <!-- 扫码绑店引导卡（未绑美容师才渲染；关闭只影响本次会话） -->
+          <view v-if="showVerifyGuide" class="verify-guide">
+            <view class="vg-close" @tap="verifyGuideDismissed = true">
+              <text class="vg-close-text">✕</text>
+            </view>
+            <text class="vg-title">{{ BEAUTICIAN_GUIDE_HEADLINE }}</text>
+            <view class="primary-btn" @tap="goBound">
+              <text class="primary-btn-text">去我的门店选美容师</text>
             </view>
           </view>
-          <text class="posted-label">积分已到账</text>
-          <view class="primary-btn" @tap="goPoints">
-            <text class="primary-btn-text">查看我的积分</text>
-          </view>
-          <text class="skin-cta" @tap="goSkin">花 3 分钟测个肤，看看你的肌肤报告 →</text>
-        </view>
+        </template>
 
         <!-- 处理中（PENDING / 轮询中） -->
         <view v-else-if="claimPhase === 'pending' || claimPhase === 'claiming'" class="hint-card">
@@ -571,6 +613,59 @@ function failText(raw: string) {
   font-size: 26rpx;
   color: #6e47b0;
   font-weight: 600;
+}
+
+/* 绑店 inline 小字提示（B2 挂点②） */
+.binding-line {
+  font-size: 24rpx;
+  color: #8a8a92;
+  text-align: center;
+}
+
+/* 扫码绑店引导卡（B2 挂点②）：lilac 渐变，与 bound 页高亮卡同材质 */
+.verify-guide {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24rpx;
+  padding: 36rpx 40rpx;
+  background: linear-gradient(160deg, #f3ecfa 0%, #efe8f7 45%, #e9ddf6 100%);
+  border: 1rpx solid rgba(110, 71, 176, 0.35);
+  border-radius: 40rpx;
+  box-shadow: 0 16rpx 40rpx rgba(110, 71, 176, 0.12);
+}
+
+.vg-close {
+  position: absolute;
+  top: 16rpx;
+  right: 20rpx;
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.5;
+  }
+}
+
+.vg-close-text {
+  font-size: 28rpx;
+  line-height: 1;
+  color: #8a8a92;
+}
+
+.vg-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #57368e;
+  padding: 0 48rpx;
+  text-align: center;
+  line-height: 1.5;
 }
 
 .claim-cta {

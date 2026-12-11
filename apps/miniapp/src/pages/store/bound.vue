@@ -7,6 +7,8 @@ import { channelApi } from '@/api/channel'
 import { mallApi } from '@/api/mall'
 import { skinApi } from '@/api/skin'
 import AppNavBar from '@/components/AppNavBar.vue'
+import { dismissBeauticianGuide, isBeauticianGuideSuppressed } from '@/components/beautician-guide'
+import BeauticianGuideCard from '@/components/BeauticianGuideCard.vue'
 import McQrCode from '@/components/McQrCode.vue'
 import StorePicker from '@/components/StorePicker.vue'
 
@@ -19,9 +21,11 @@ definePage({
 
 /**
  * 我的门店（演示 s-bound / 方案 §四、§六）。
- * 门店卡（导航/电话）→ 美容师卡三态（触点归一 B4）：有美容师显卡（avatar/职务 + 企微保持联系，
- * 加好友关系已由活码线建立，不再引导）/ 无美容师有启用中活码显「加门店美容师」按钮（长按识别）/
- * 都无不渲染 → 换一家门店（12 个月 2 次）→ 我的到店券（票样式，点开出示券码 QR）。
+ * 门店卡（导航/电话）→ 美容师卡三态（触点归一 B4，已抽 BeauticianGuideCard 组件）：
+ * 有美容师显卡（avatar/职务 + 企微保持联系，加好友关系已由活码线建立，不再引导）/
+ * 无美容师有启用中活码显「加门店美容师」按钮（长按识别）/ 都无不渲染
+ * → B2 挂点①：绑店无美容师且活码启用时顶部高亮引导（可关闭，7 天频控）
+ * → 换一家门店（12 个月 2 次）→ 我的到店券（票样式，点开出示券码 QR）。
  */
 const bindingView = ref<ChannelBindingResult | null>(null)
 const coupons = ref<MyCoupon[]>([])
@@ -37,6 +41,21 @@ const remainingRebinds = computed(() => bindingView.value?.remainingRebinds ?? 0
 
 /** 门店活码启用态（后端 getMine 不过滤活码状态；对齐区域码匹配口径：仅 ACTIVE 可引导加好友） */
 const liveCodeActive = computed(() => store.value?.liveCode?.status === 'ACTIVE')
+
+/**
+ * B2 挂点①：绑店无美容师且活码启用 → 顶部高亮引导卡（组件 highlight 形态）。
+ * 频控：关闭记 beautician_guide_dismissed=yyyymmdd，7 天内不再高亮（降级普通卡），
+ * 跨第 7 天自动恢复；每次进页（loadAll）重读 storage。
+ */
+const guideSuppressed = ref(false)
+const highlightGuideActive = computed(
+  () => !!store.value && !staff.value && liveCodeActive.value && !guideSuppressed.value,
+)
+
+function onGuideDismiss() {
+  guideSuppressed.value = true
+  dismissBeauticianGuide()
+}
 
 /** 换绑选店（复用选店列表） */
 const mode = ref<'view' | 'rebind'>('view')
@@ -77,10 +96,6 @@ function fmtDate(iso: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
     d.getDate(),
   ).padStart(2, '0')}`
-}
-
-function avatarLetter(name: string): string {
-  return name.trim().slice(0, 1) || '美'
 }
 
 function couponStoreName(coupon: MyCoupon): string {
@@ -129,6 +144,7 @@ async function loadAll() {
   }
   loading.value = true
   loadError.value = ''
+  guideSuppressed.value = isBeauticianGuideSuppressed()
   const [bindResult, couponResult, reportResult] = await Promise.allSettled([
     loadBinding(),
     loadCoupons(),
@@ -197,17 +213,6 @@ function callStore() {
     return
   }
   uni.makePhoneCall({ phoneNumber: phone })
-}
-
-// ─── 美容师引导：活码长按识别（AdvisorCell QR 兜底同款交互）──────
-
-function previewLiveQr() {
-  const url = store.value?.liveCode?.qrUrl
-  if (!url) {
-    toast('二维码生成中')
-    return
-  }
-  uni.previewImage({ urls: [url] })
 }
 
 // ─── 换绑 ────────────────────────────────────────────────────
@@ -356,6 +361,14 @@ function closePresent() {
             <text class="hero-title">已为你绑定</text>
           </view>
 
+          <!-- B2 挂点①：绑店无美容师且活码启用 → 顶部高亮引导（关闭 7 天内降级普通卡） -->
+          <BeauticianGuideCard
+            v-if="highlightGuideActive"
+            :live-code="store.liveCode"
+            highlight
+            @close="onGuideDismiss"
+          />
+
           <!-- 门店卡 -->
           <view class="store-card glass-card">
             <text class="store-name">{{ store.name }}</text>
@@ -370,33 +383,13 @@ function closePresent() {
             </view>
           </view>
 
-          <!-- 美容师卡三态：有美容师显卡（avatar/职务，企微好友关系已由活码线建立，不再引导加好友）
-               / 无美容师有启用中活码显「加门店美容师」按钮（previewImage 长按识别）/ 都无不渲染 -->
-          <view v-if="staff" class="advisor glass-card">
-            <image v-if="staff.avatar" class="avatar" :src="staff.avatar" mode="aspectFill" />
-            <view v-else class="avatar">{{ avatarLetter(staff.name) }}</view>
-            <view class="advisor-meta">
-              <view class="advisor-name-row">
-                <text class="advisor-name">{{ staff.name }}</text>
-                <text v-if="staff.title" class="advisor-title">{{ staff.title }}</text>
-              </view>
-              <text class="advisor-sub">你的专属美容师，企微保持联系</text>
-            </view>
-            <text v-if="hasReport" class="sync-pill">已同步报告</text>
-          </view>
-
-          <view v-else-if="liveCodeActive" class="advisor guide glass-card">
-            <view class="guide-head">
-              <view class="avatar add"><text class="avatar-plus">+</text></view>
-              <view class="advisor-meta">
-                <text class="advisor-name">添加门店美容师</text>
-                <text class="advisor-sub">长按识别加上谁，谁就是你的专属美容师</text>
-              </view>
-            </view>
-            <view class="qr-btn" @tap="previewLiveQr">
-              <text class="qr-btn-text">加门店美容师</text>
-            </view>
-          </view>
+          <!-- 美容师卡三态（组件抽取，视觉同原三态；高亮引导展示中由其占位不重复渲染） -->
+          <BeauticianGuideCard
+            v-if="!highlightGuideActive"
+            :staff="staff"
+            :live-code="store.liveCode"
+            :has-report="hasReport"
+          />
 
           <!-- 换绑入口 -->
           <view class="rebind-row" :class="{ disabled: remainingRebinds <= 0 }" @tap="startRebind">
@@ -551,129 +544,6 @@ function closePresent() {
   font-size: 26rpx;
   font-weight: 600;
   color: #57368e;
-}
-
-/* 美容师卡 */
-.advisor {
-  display: flex;
-  align-items: center;
-  gap: 22rpx;
-  padding: 28rpx;
-  margin-bottom: 24rpx;
-
-  &.guide {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 20rpx;
-  }
-}
-
-.guide-head {
-  display: flex;
-  align-items: center;
-  gap: 22rpx;
-}
-
-.avatar {
-  width: 84rpx;
-  height: 84rpx;
-  border-radius: 50%;
-  background: #e8edc8;
-  border: 1rpx solid rgba(163, 178, 82, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 34rpx;
-  font-weight: 700;
-  color: #4d5817;
-
-  &.add {
-    background: #efe8f7;
-    border-color: rgba(210, 194, 232, 0.8);
-  }
-}
-
-.avatar-plus {
-  font-size: 40rpx;
-  font-weight: 400;
-  color: #6e47b0;
-  line-height: 1;
-}
-
-.advisor-meta {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-}
-
-.advisor-name-row {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  min-width: 0;
-}
-
-.advisor-name {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #2a2a2e;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 职务 pill：lilac 底紫字（同首页 staff-title 材质） */
-.advisor-title {
-  flex-shrink: 0;
-  font-size: 20rpx;
-  font-weight: 600;
-  color: #6e47b0;
-  background: #efe8f7;
-  border-radius: 999rpx;
-  padding: 2rpx 12rpx;
-  white-space: nowrap;
-}
-
-.advisor-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
-}
-
-/* 「已同步报告」pill：lilac 底紫字（演示 .sync） */
-.sync-pill {
-  flex-shrink: 0;
-  font-size: 20rpx;
-  font-weight: 600;
-  color: #6e47b0;
-  background: #efe8f7;
-  border-radius: 999rpx;
-  padding: 6rpx 16rpx;
-  white-space: nowrap;
-}
-
-/* 加门店美容师按钮：黑 pill（形态对齐 AdvisorCell QR 兜底），点击 previewImage 长按识别 */
-.qr-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 88rpx;
-  border-radius: 999rpx;
-  background: #1c1c22;
-  transition: opacity 0.2s ease;
-
-  &:active {
-    opacity: 0.8;
-  }
-}
-
-.qr-btn-text {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: #ffffff;
 }
 
 /* 换绑入口 */

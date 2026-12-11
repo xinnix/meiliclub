@@ -29,8 +29,20 @@ export interface VerifyResult {
   /** 商城计算的领取积分（售价 × 类别/默认倍率）；null = 无法计算，回退展示 buyPoint */
   mallBuyPoints: number | null
   currentDealerName: string | null
+  /** 码货当前所在经销商（mono dealer.id，verify 响应已透传；本批仅补类型声明，暂不消费） */
+  currentDealerId: number | null
   batchNo: string | null
   inspectionReports: string[]
+}
+
+/** 领取时的扫码绑店结果（B2/W2 后端并行落地，同名同义；类型先行 + 运行时容错） */
+export interface ClaimOutcomeBinding {
+  /** 本次领取是否发生了绑店变化（新绑/补全） */
+  changed: boolean
+  storeId: string | null
+  storeName: string | null
+  /** 已绑美容师则引导卡不渲染 */
+  storeStaffId: string | null
 }
 
 export interface ClaimOutcome {
@@ -39,6 +51,8 @@ export interface ClaimOutcome {
   points?: number
   /** FAILED 时的原因码：CLAIMED_BY_OTHER / ALREADY_SOLD / EXPIRED / QUALITY_ISSUE / BRAND_MISMATCH_LOCAL 等 */
   reason?: string
+  /** 扫码绑店结果；W2 落地前后端无此字段 → 运行时 undefined，引导卡不渲染 */
+  binding?: ClaimOutcomeBinding
 }
 
 /** 中台冲突码 → 用户可读文案 */
