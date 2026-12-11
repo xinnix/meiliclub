@@ -651,13 +651,9 @@ function startScan() {
   min-width: 0;
 }
 
-/* 字标（LUOLIH-FEN：Songti 衬线 + 大字距，对齐员工端 lf-wordmark） */
+/* 字标（LUOLIH-FEN）：样式单源 uni.scss mixin（与全站公共品牌头同源） */
 .brand-wordmark {
-  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', serif;
-  font-size: 35rpx;
-  letter-spacing: 8rpx;
-  line-height: 1.1;
-  color: #2a2a2e;
+  @include mc-brand-wordmark;
 }
 
 /* 问候与 CTA 同行：问候占满按钮左侧剩余宽（ellipsis 仅超长兜底），按钮固定不缩 */
@@ -683,12 +679,9 @@ function startScan() {
   text-overflow: ellipsis;
 }
 
-/* 副标（紧跟字标下，对齐员工端 lf-submark） */
+/* 副标（紧跟字标下）：样式单源 uni.scss mixin（与全站公共品牌头同源） */
 .brand-sub {
-  margin-top: 8rpx;
-  font-size: 23rpx;
-  color: #8a8a92;
-  letter-spacing: 1rpx;
+  @include mc-brand-sub;
 }
 
 .brand-cta {

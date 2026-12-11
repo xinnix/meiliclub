@@ -94,7 +94,8 @@ function goRedeem(gift: GiftCard) {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="积分商城" />
+    <AppNavBar />
+    <text class="mc-page-title">积分商城</text>
     <!-- 余额 + 等级卡 -->
     <view class="balance-card" @tap="goLedger">
       <view class="balance-left">

@@ -120,7 +120,8 @@ onShareAppMessage(async () => {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="推荐有礼" />
+    <AppNavBar />
+    <text class="mc-page-title">推荐有礼</text>
 
     <template v-if="!isLoggedIn">
       <view class="empty-block">

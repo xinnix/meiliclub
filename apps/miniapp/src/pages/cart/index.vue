@@ -109,7 +109,8 @@ function goMall() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="购物车" />
+    <AppNavBar />
+    <text class="mc-page-title">购物车</text>
 
     <view v-if="notLoggedIn" class="py-24 text-center">
       <text class="block text-sm text-on-surface-variant"> 登录后查看购物车 </text>

@@ -121,7 +121,8 @@ function openStoreCoupon(item: MyCoupon) {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="我的券包" />
+    <AppNavBar />
+    <text class="mc-page-title">我的券包</text>
 
     <template v-if="!isLoggedIn">
       <view class="empty-block">

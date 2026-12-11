@@ -181,7 +181,7 @@ function goPoints() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="导入抖音订单" />
+    <AppNavBar />
 
     <!-- 核销入口 -->
     <view class="card redeem-card">

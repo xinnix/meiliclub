@@ -9,7 +9,7 @@ definePage({
 
 <template>
   <view class="privacy-container">
-    <AppNavBar title="隐私政策" />
+    <AppNavBar />
     <view class="content">
       <text class="title"> 隐私政策 </text>
 

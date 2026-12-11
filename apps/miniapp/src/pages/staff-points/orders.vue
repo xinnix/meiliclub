@@ -61,7 +61,8 @@ function timeText(iso: string) {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="我的兑换" />
+    <AppNavBar />
+    <text class="mc-page-title">我的兑换</text>
     <view v-if="loading" class="loading-text">加载中...</view>
     <view v-else-if="errorMsg" class="empty-text">{{ errorMsg }}</view>
     <view v-else-if="orders.length === 0" class="empty-text">还没有兑换记录</view>

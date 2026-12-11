@@ -118,7 +118,7 @@ async function addToCart() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="商品详情" />
+    <AppNavBar />
     <view v-if="loading" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>

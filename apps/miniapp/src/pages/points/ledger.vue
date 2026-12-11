@@ -94,7 +94,8 @@ function reasonText(row: PointsLedgerRow) {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="我的积分" />
+    <AppNavBar />
+    <text class="mc-page-title">我的积分</text>
     <!-- 余额头部 -->
     <view class="balance-card">
       <text class="balance-label">当前积分</text>

@@ -99,7 +99,8 @@ function goEditPreferences() {
 
 <template>
   <view class="settings-page">
-    <AppNavBar title="偏好与授权" />
+    <AppNavBar />
+    <text class="mc-page-title">偏好与授权</text>
     <view class="card">
       <text class="card-title">AI 个性化</text>
       <view class="row">

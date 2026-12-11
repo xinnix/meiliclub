@@ -82,3 +82,22 @@ $uni-color-subtitle: $mc-ink-2;
 $uni-font-size-subtitle: 18px;
 $uni-color-paragraph: $mc-ink-2;
 $uni-font-size-paragraph: 15px;
+
+/* ---- 品牌字标/副标（LUOLIH-FEN）----
+ * 全站公共品牌头（AppNavBar）与首页品牌带的同一样式来源：uni.scss 由 uni-app
+ * 注入每个 scss 块，改这里即全局生效。默认值为首页品牌带尺寸；公共头用紧凑参数调用。
+ */
+@mixin mc-brand-wordmark($size: 35rpx, $spacing: 8rpx) {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  font-size: $size;
+  letter-spacing: $spacing;
+  line-height: 1.1;
+  color: #2a2a2e;
+}
+
+@mixin mc-brand-sub($size: 23rpx, $spacing: 1rpx, $margin-top: 8rpx) {
+  margin-top: $margin-top;
+  font-size: $size;
+  letter-spacing: $spacing;
+  color: #8a8a92;
+}

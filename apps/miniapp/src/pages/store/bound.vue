@@ -289,7 +289,8 @@ function closePresent() {
 
 <template>
   <view class="page-root">
-    <AppNavBar :title="mode === 'rebind' ? '换一家门店' : '我的门店'" />
+    <AppNavBar />
+    <text class="mc-page-title">{{ mode === 'rebind' ? '换一家门店' : '我的门店' }}</text>
 
     <!-- 登录门槛 -->
     <view v-if="notLoggedIn && !loading" class="state-card glass-card">

@@ -104,7 +104,8 @@ function formatTime(dateStr?: string) {
 
 <template>
   <view class="feed-page">
-    <AppNavBar title="服务动态" />
+    <AppNavBar />
+    <text class="mc-page-title">服务动态</text>
     <view class="feed-content">
       <view v-if="notLoggedIn" class="empty">
         <text class="empty-title">登录后查看服务动态</text>

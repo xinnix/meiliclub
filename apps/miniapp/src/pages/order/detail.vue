@@ -180,7 +180,8 @@ function confirmReceipt() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="订单详情" />
+    <AppNavBar />
+    <text class="mc-page-title">订单详情</text>
 
     <view v-if="loading && !order" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>

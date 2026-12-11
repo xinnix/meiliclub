@@ -106,7 +106,8 @@ function copyShipNo(shipNo: string) {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="兑换记录" />
+    <AppNavBar />
+    <text class="mc-page-title">兑换记录</text>
     <view v-if="notLoggedIn" class="empty-wrap">
       <text class="empty-text">登录后查看兑换记录</text>
       <view class="login-cta" @tap="goToLogin">

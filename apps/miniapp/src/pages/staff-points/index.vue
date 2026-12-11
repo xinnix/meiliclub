@@ -84,7 +84,8 @@ function goConfirm(gift: StaffGift) {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="员工积分商城" />
+    <AppNavBar />
+    <text class="mc-page-title">员工积分商城</text>
 
     <!-- 无会话：引导态（正常入口是员工端跳转，直接打开时展示引导） -->
     <view v-if="!hasSession" class="guide-card">

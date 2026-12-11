@@ -277,7 +277,8 @@ function goOrders() {
 
 <template>
   <view class="page-root">
-    <AppNavBar title="订单确认" />
+    <AppNavBar />
+    <text class="mc-page-title">订单确认</text>
     <view v-if="loading" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 加载中... </text>
     </view>

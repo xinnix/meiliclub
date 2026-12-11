@@ -86,7 +86,8 @@ onUnmounted(stopStepTimer)
 
 <template>
   <view class="page-root">
-    <AppNavBar title="肌肤测评" />
+    <AppNavBar />
+    <text class="mc-page-title">肌肤测评</text>
     <view class="content">
       <view class="stepper-ui">
         <view class="st-item done">
