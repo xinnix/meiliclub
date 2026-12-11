@@ -3,11 +3,21 @@ import { Form, Select } from 'antd';
 import { useList } from '@refinedev/core';
 import { StandardForm } from '../../../../shared/components/StandardForm';
 import type { FieldDefinition, FormProps } from '../../../../shared/components/StandardForm';
+import { WelcomeCardValueInput } from './WelcomeCardValueInput';
+
+/** PRODUCT 必带 productId 的表单校验规则（shared superRefine 的表单侧镜像） */
+const welcomeCardRequiredRule = {
+  validator: (_: unknown, v: { kind?: string; productId?: string } | null | undefined) =>
+    v && v.kind === 'PRODUCT' && !v.productId
+      ? Promise.reject(new Error('商品卡必须选择商品'))
+      : Promise.resolve(),
+};
 
 /**
  * 活码创建/编辑表单（StandardForm custom 插槽）
  * - 接待成员：employee 数据源选择，value 用 wecomUserid（企微 add_contact_way 的 user 参数）
  * - 自动标签：Select mode="tags" 收 string[]，shared 的 AutoTagsSchema 归一为 [{name}]
+ * - 欢迎语卡型：welcomeCard JSON（null=未配置沿用现状）；券态显示福利策略下拉
  */
 export function LiveCodeForm({ form, isEdit }: FormProps) {
   const { result } = useList({ resource: 'employee', pagination: { pageSize: 100 } });
@@ -97,21 +107,36 @@ export function LiveCodeForm({ form, isEdit }: FormProps) {
       ),
     },
     {
-      key: 'welcomeStrategyId',
-      label: '欢迎福利',
+      key: 'welcomeCard',
+      label: '欢迎语卡型',
       type: 'custom',
-      tooltip:
-        '客户扫码添加好友后按所选营销策略发放兑换卡（每位客户随欢迎语至多一次，与小程序绑定状态无关）；券随欢迎语发放并附小程序卡片直达领取页。被绑定的策略不再走营销引擎自动执行',
+      render: () => (
+        <Form.Item
+          name="welcomeCard"
+          label="欢迎语卡型"
+          tooltip="客户扫码添加好友后随欢迎语发送的小程序卡片（单卡）。未配置 = 沿用：绑了券策略发券卡，否则纯文本；显式选择（含「纯文本」）即覆盖。商品卡发放时校验在售，下架自动降级纯文本"
+          rules={[welcomeCardRequiredRule]}
+        >
+          <WelcomeCardValueInput unsetPlaceholder="未配置（沿用：绑了券策略发券卡，否则纯文本）" />
+        </Form.Item>
+      ),
+    },
+    {
+      key: 'welcomeStrategyId',
+      label: '欢迎福利策略',
+      type: 'custom',
+      watchDependency: 'welcomeCard',
+      showCondition: (v) => (v as { kind?: string } | null | undefined)?.kind === 'COUPON',
       render: () => (
         <Form.Item
           name="welcomeStrategyId"
-          label="欢迎福利"
-          tooltip="客户扫码添加好友后按所选营销策略发放兑换卡（每位客户随欢迎语至多一次，与小程序绑定状态无关）；券随欢迎语发放并附小程序卡片直达领取页。被绑定的策略不再走营销引擎自动执行"
+          label="欢迎福利策略"
+          tooltip="券卡发放引用的营销策略（SUGGEST_COUPON）：券模板、上限、审计、防双发全在策略侧；每位客户随欢迎语至多一次。被绑定的策略不再走营销引擎自动执行"
           normalize={(v) => v ?? null}
         >
           <Select
             options={benefitOptions}
-            placeholder="不绑定福利"
+            placeholder="不绑定福利（券卡将降级纯文本）"
             allowClear
             showSearch
             optionFilterProp="label"
