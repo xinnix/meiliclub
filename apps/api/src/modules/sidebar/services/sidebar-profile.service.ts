@@ -107,11 +107,16 @@ export class SidebarProfileService {
     const recentMessages = [
       ...pastedRows.map((p) => ({
         role: 'note' as const,
+        type: 'TEXT',
         content: p.content,
         createdAt: p.createdAt,
       })),
-      // 媒体行投影为占位/转写：裸 {"media_id"} JSON 不再直出侧边栏（RecentSession 纯文本渲染零改动）
-      ...kfMessages.map((m) => ({ ...m, content: describeKfMessage(m) })),
+      // 媒体行投影为占位/转写（P1 落 mediaText 后自动变实）：裸 JSON 不再直出侧边栏；
+      // type 随行投影供前端渲染媒体标识，媒体行文本截 60 字（RecentSession 摘要口径）
+      ...kfMessages.map((m) => ({
+        ...m,
+        content: m.type === 'TEXT' ? m.content : describeKfMessage(m).slice(0, 60),
+      })),
     ]
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(0, 10);
@@ -184,6 +189,7 @@ export class SidebarProfileService {
       stats,
       recentMessages: recentMessages.map((m) => ({
         role: m.role,
+        type: m.type,
         content: m.content,
         createdAt: m.createdAt,
       })),

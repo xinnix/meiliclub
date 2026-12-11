@@ -492,6 +492,17 @@ enum MessageOrigin {
   SERVICER
 }
 
+// 入站媒体理解状态（docs/dev/kf-media-handling-plan.md §5.1；仅媒体消息行有值）
+enum MessageMediaStatus {
+  PENDING      // 落库时理解总闸开启，待处理
+  DOWNLOADING  // CAS 抢占后下载中（崩溃残留由超时复位，一期补扫挂账）
+  DOWNLOADED   // 落盘完成（video/file 一期终态；类型白名单外/配额熔断停在此）
+  UNDERSTOOD   // mediaText 已写入
+  FAILED       // 下载或理解失败（可重试；一期靠日志手工，补扫挂账）
+  EXPIRED      // media/get 返 40007 素材过期，终态
+  SKIPPED      // 理解总闸关闭期落库 / 类型白名单外（恒落盘无推理）
+}
+
 // 会话通道（S1 泛化：同一张会话表承载 KF 客服与小程序商城助手）
 enum ConversationChannel {
   WECHAT_KF
@@ -1113,6 +1124,9 @@ model ConversationMessage {
   escalationReason     String?        @map("escalation_reason")
   internalNote         String?        @map("internal_note") @db.Text
   contextRef           Json? // 本条提问时的页面上下文（审计：此回复由商品 X 页面提问触发）
+  mediaAssetUrl        String?        @map("media_asset_url") // 入站媒体转存自有存储后的相对路径（file-url 白名单自动拼 SERVER_URL）
+  mediaText            String?        @map("media_text") @db.Text // ASR 转写 / VLM 描述，仅空写回填（content 原始 JSON 永不覆写）
+  mediaStatus          MessageMediaStatus? @map("media_status")
   createdAt            DateTime       @default(now()) @map("created_at")
 
   session ConversationSession @relation(fields: [sessionId], references: [id])

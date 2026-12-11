@@ -458,6 +458,32 @@ export class WecomApiService {
   }
 
   /**
+   * 下载临时素材（GET /cgi-bin/media/get → Buffer；KF 入站媒体转存用，media_id 仅 3 天有效）。
+   * 成功时响应体即素材二进制流（voice=amr / image=jpg / video=mp4 / file=原始字节）；
+   * 失败时返回 JSON {errcode, errmsg}——按首字节判别。40007 = 素材过期（调用方按 EXPIRED 终态处理），
+   * 60020 = 可信 IP 校验拒绝（调用方 kf-api 侧做自建应用 token 降级，与 uploadCardCoverBuffer 同范式）。
+   */
+  async getMedia(accessToken: string, mediaId: string): Promise<Buffer> {
+    const response = await fetch(
+      `${WECOM_API_BASE}/media/get?access_token=${accessToken}&media_id=${encodeURIComponent(mediaId)}`,
+    );
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf[0] === 0x7b /* '{' */) {
+      try {
+        const data = JSON.parse(buf.toString('utf8'));
+        if (data.errcode !== undefined && data.errcode !== 0) {
+          this.logger.error(`下载临时素材失败: ${data.errmsg} (errcode: ${data.errcode})`);
+          throw new Error(`企业微信 API 错误: ${data.errmsg} (errcode: ${data.errcode})`);
+        }
+      } catch (err) {
+        // JSON 解析失败但首字节是 '{'：非企微错误结构，按二进制素材放行（理论不可达，防御性）
+        if ((err as Error).message.includes('errcode')) throw err;
+      }
+    }
+    return buf;
+  }
+
+  /**
    * 获取 agent_config 的 ticket（wx.agentConfig 签名专用，与企业 jsapi_ticket 是两种 ticket，不可混用）
    * GET /cgi-bin/ticket/get?access_token=TOKEN&type=agent_config
    */

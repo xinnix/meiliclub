@@ -91,6 +91,17 @@ export type MessageType = z.infer<typeof MessageTypeEnum>;
 export const MessageOriginEnum = z.enum(['CUSTOMER', 'SYSTEM', 'SERVICER']);
 export type MessageOrigin = z.infer<typeof MessageOriginEnum>;
 
+export const MessageMediaStatusEnum = z.enum([
+  'PENDING',
+  'DOWNLOADING',
+  'DOWNLOADED',
+  'UNDERSTOOD',
+  'FAILED',
+  'EXPIRED',
+  'SKIPPED',
+]);
+export type MessageMediaStatus = z.infer<typeof MessageMediaStatusEnum>;
+
 export const ConversationChannelEnum = z.enum(['WECHAT_KF', 'MINIAPP']);
 export type ConversationChannel = z.infer<typeof ConversationChannelEnum>;
 
@@ -124,6 +135,9 @@ export type OrderSource = z.infer<typeof OrderSourceEnum>;
 
 export const OrderFulfillTypeEnum = z.enum(['MAIL', 'STORE_VISIT']);
 export type OrderFulfillType = z.infer<typeof OrderFulfillTypeEnum>;
+
+export const OrderWalletTypeEnum = z.enum(['CUSTOMER', 'STAFF']);
+export type OrderWalletType = z.infer<typeof OrderWalletTypeEnum>;
 
 export const ExternalOrderPlatformEnum = z.enum(['DOUYIN', 'TMALL']);
 export type ExternalOrderPlatform = z.infer<typeof ExternalOrderPlatformEnum>;
@@ -388,6 +402,12 @@ export type ItemcodeClaimStatus = z.infer<typeof ItemcodeClaimStatusEnum>;
 export const ItemcodeInboxStatusEnum = z.enum(['RECEIVED', 'PROCESSED', 'FAILED']);
 export type ItemcodeInboxStatus = z.infer<typeof ItemcodeInboxStatusEnum>;
 
+export const StaffPointsLedgerTypeEnum = z.enum(['EARN', 'REVOKE', 'IMPORT', 'REDEEM']);
+export type StaffPointsLedgerType = z.infer<typeof StaffPointsLedgerTypeEnum>;
+
+export const StaffPointsSourceTypeEnum = z.enum(['CLAIM', 'VERIFY', 'ACTIVATE', 'RETURN']);
+export type StaffPointsSourceType = z.infer<typeof StaffPointsSourceTypeEnum>;
+
 export const ArticleCommentAuthorTypeEnum = z.enum(['USER', 'STAFF', 'ADMIN_OFFICIAL']);
 export type ArticleCommentAuthorType = z.infer<typeof ArticleCommentAuthorTypeEnum>;
 
@@ -396,3 +416,6 @@ export type ArticleCommentStatus = z.infer<typeof ArticleCommentStatusEnum>;
 
 export const ArticleCommentIdentityTypeEnum = z.enum(['USER', 'STAFF']);
 export type ArticleCommentIdentityType = z.infer<typeof ArticleCommentIdentityTypeEnum>;
+
+export const StaffContentReceiptStatusEnum = z.enum(['ALLOCATED', 'REMIXED', 'PUBLISHED']);
+export type StaffContentReceiptStatus = z.infer<typeof StaffContentReceiptStatusEnum>;

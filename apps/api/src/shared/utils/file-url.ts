@@ -28,6 +28,7 @@ export const FILE_URL_FIELDS = new Set([
   'previewAssetUrl', // ContentStyleTemplate 风格模板预览图（F10 增强）；同 assetUrl 命名口径
   'imageAssetUrl', // Campaign content IMAGE 素材（F11 计划群发；Json 字段内部，深遍历覆盖）
   'picAssetUrl', // Campaign content LINK/MINIPROGRAM 封面（F11）；同 assetUrl 命名口径
+  'mediaAssetUrl', // KF 入站媒体转存地址（媒体管线 L2；admin 会话页回放/侧边栏展示）
 ]);
 
 // 明确不处理：content（富文本内嵌图，暂缓）、qrUrl（企微活码外部 URL）、

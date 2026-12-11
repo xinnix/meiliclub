@@ -13,6 +13,7 @@ import {
   Descriptions,
   Divider,
   Popconfirm,
+  Tag,
 } from 'antd';
 import {
   SendOutlined,
@@ -38,6 +39,9 @@ interface Message {
   servicerUserId?: string;
   internalNote?: string;
   routeIntent?: string;
+  mediaAssetUrl?: string | null;
+  mediaText?: string | null;
+  mediaStatus?: string | null;
 }
 
 interface Session {
@@ -262,18 +266,98 @@ export const SessionChatPage = () => {
     }
 
     if (msg.type === 'IMAGE') {
-      try {
-        const img = JSON.parse(msg.content);
-        contentEl = (
-          <img
-            src={img.url || img.content || msg.content}
-            alt=""
-            style={{ maxWidth: 200, borderRadius: 4 }}
-          />
-        );
-      } catch {
-        contentEl = <img src={msg.content} alt="" style={{ maxWidth: 200, borderRadius: 4 }} />;
-      }
+      contentEl = (
+        <div>
+          {msg.mediaAssetUrl ? (
+            <a href={msg.mediaAssetUrl} target="_blank" rel="noreferrer">
+              <img
+                src={msg.mediaAssetUrl}
+                alt="顾客发来的图片"
+                style={{ maxWidth: 200, borderRadius: 4, display: 'block' }}
+              />
+            </a>
+          ) : (
+            <div style={{ fontSize: 13 }}>
+              [图片{msg.mediaStatus === 'FAILED' ? '（读取失败）' : ''}]
+            </div>
+          )}
+          {msg.mediaText && (
+            <div
+              style={{
+                marginTop: 8,
+                paddingTop: 8,
+                borderTop: '1px solid rgba(255,255,255,0.25)',
+                fontSize: 13,
+                whiteSpace: 'pre-wrap',
+              }}
+            >
+              图片描述：{msg.mediaText}
+            </div>
+          )}
+        </div>
+      );
+    } else if (msg.type === 'VOICE') {
+      contentEl = (
+        <div>
+          <div style={{ fontSize: 13 }}>🎤 语音消息（amr 格式，浏览器暂不支持播放）</div>
+          {msg.mediaText && (
+            <div
+              style={{
+                marginTop: 8,
+                paddingTop: 8,
+                borderTop: '1px solid rgba(255,255,255,0.25)',
+                fontSize: 13,
+                whiteSpace: 'pre-wrap',
+              }}
+            >
+              语音转写：{msg.mediaText}
+            </div>
+          )}
+        </div>
+      );
+    } else if (msg.type === 'VIDEO') {
+      contentEl = msg.mediaAssetUrl ? (
+        <video src={msg.mediaAssetUrl} controls style={{ maxWidth: 240, borderRadius: 4 }} />
+      ) : (
+        <div style={{ fontSize: 13 }}>
+          [视频{msg.mediaStatus === 'FAILED' ? '（读取失败）' : ''}]
+        </div>
+      );
+    } else if (msg.type === 'FILE') {
+      contentEl = msg.mediaAssetUrl ? (
+        <a href={msg.mediaAssetUrl} target="_blank" rel="noreferrer" style={{ color: 'inherit' }}>
+          📎 查看文件
+        </a>
+      ) : (
+        <div style={{ fontSize: 13 }}>[文件]</div>
+      );
+    }
+
+    // 理解状态灰标（FAILED/EXPIRED/理解中）：转写占位之外的状态可观测
+    const mediaStatusTag =
+      msg.mediaStatus === 'FAILED'
+        ? '读取失败'
+        : msg.mediaStatus === 'EXPIRED'
+          ? '素材已过期'
+          : msg.mediaStatus === 'PENDING' || msg.mediaStatus === 'DOWNLOADING'
+            ? '理解中…'
+            : null;
+    if (mediaStatusTag && ['IMAGE', 'VOICE', 'VIDEO', 'FILE'].includes(msg.type)) {
+      contentEl = (
+        <div>
+          {contentEl}
+          <Tag
+            style={{ marginTop: 6 }}
+            color={
+              msg.mediaStatus === 'PENDING' || msg.mediaStatus === 'DOWNLOADING'
+                ? 'blue'
+                : undefined
+            }
+          >
+            {mediaStatusTag}
+          </Tag>
+        </div>
+      );
     }
 
     return (

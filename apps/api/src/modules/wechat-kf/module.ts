@@ -36,6 +36,10 @@ import { createKfOrderTools } from './services/kf-order.tools';
 import { KF_TOOL_REGISTRY } from './kf-tokens';
 import { KfController } from './rest/kf.controller';
 import { CustomerServiceController } from './rest/customer-service.controller';
+import { AsrConfigService } from '../../shared/services/asr-config.service';
+import { KfMediaAssetService } from './services/kf-media-asset.service';
+import { KfMediaUnderstandService } from './services/kf-media-understand.service';
+import { VisionModule } from '../vision/module';
 
 /**
  * 会话引擎（S2 通道内核）KF 侧装配：与 WechatKfService spec 直构的默认路径
@@ -82,6 +86,7 @@ const KF_TOOLS_SETUP: Provider = {
     ContactMemoryModule,
     ServiceDeskModule,
     ConversationModule,
+    VisionModule,
   ],
   controllers: [KfController, CustomerServiceController],
   providers: [
@@ -97,6 +102,9 @@ const KF_TOOLS_SETUP: Provider = {
     // KfComplianceService 由 ConversationModule 提供并 export（S2 平移，避免双实例）
     CONVERSATION_ENGINE_PROVIDER,
     AgentResolverService,
+    AsrConfigService,
+    KfMediaAssetService,
+    KfMediaUnderstandService,
 
     IndustryContextService,
     LlmClientService,

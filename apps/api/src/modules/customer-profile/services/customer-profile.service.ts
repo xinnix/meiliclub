@@ -369,6 +369,7 @@ export class CustomerProfileService {
               origin: true,
               type: true,
               content: true,
+              mediaText: true, // P1 理解层：媒体行以转写/描述形态进画像提取 LLM（describeKfMessage 消费）
               routeIntent: true,
               createdAt: true,
             },

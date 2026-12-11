@@ -123,6 +123,16 @@ export const MessageOriginOptions = [
   { label: 'SERVICER', value: 'SERVICER' },
 ] as const;
 
+export const MessageMediaStatusOptions = [
+  { label: '待处理', value: 'PENDING' },
+  { label: 'DOWNLOADING', value: 'DOWNLOADING' },
+  { label: 'DOWNLOADED', value: 'DOWNLOADED' },
+  { label: 'UNDERSTOOD', value: 'UNDERSTOOD' },
+  { label: '失败', value: 'FAILED' },
+  { label: 'EXPIRED', value: 'EXPIRED' },
+  { label: 'SKIPPED', value: 'SKIPPED' },
+] as const;
+
 export const ConversationChannelOptions = [
   { label: 'WECHAT_KF', value: 'WECHAT_KF' },
   { label: 'MINIAPP', value: 'MINIAPP' },
@@ -164,6 +174,11 @@ export const OrderSourceOptions = [
 export const OrderFulfillTypeOptions = [
   { label: 'MAIL', value: 'MAIL' },
   { label: 'STORE_VISIT', value: 'STORE_VISIT' },
+] as const;
+
+export const OrderWalletTypeOptions = [
+  { label: 'CUSTOMER', value: 'CUSTOMER' },
+  { label: 'STAFF', value: 'STAFF' },
 ] as const;
 
 export const ExternalOrderPlatformOptions = [
@@ -392,6 +407,7 @@ export const AgentTriggerActionOptions = [
   { label: 'PROFILE_REFRESH', value: 'PROFILE_REFRESH' },
   { label: 'SUMMARY_REPORT', value: 'SUMMARY_REPORT' },
   { label: 'STAFF_DAILY_REPORT', value: 'STAFF_DAILY_REPORT' },
+  { label: 'STORE_HEALTH_SNAPSHOT', value: 'STORE_HEALTH_SNAPSHOT' },
 ] as const;
 
 export const AgentTriggerScheduleOptions = [
@@ -518,6 +534,20 @@ export const ItemcodeInboxStatusOptions = [
   { label: '失败', value: 'FAILED' },
 ] as const;
 
+export const StaffPointsLedgerTypeOptions = [
+  { label: 'EARN', value: 'EARN' },
+  { label: 'REVOKE', value: 'REVOKE' },
+  { label: 'IMPORT', value: 'IMPORT' },
+  { label: 'REDEEM', value: 'REDEEM' },
+] as const;
+
+export const StaffPointsSourceTypeOptions = [
+  { label: 'CLAIM', value: 'CLAIM' },
+  { label: 'VERIFY', value: 'VERIFY' },
+  { label: 'ACTIVATE', value: 'ACTIVATE' },
+  { label: 'RETURN', value: 'RETURN' },
+] as const;
+
 export const ArticleCommentAuthorTypeOptions = [
   { label: 'USER', value: 'USER' },
   { label: 'STAFF', value: 'STAFF' },
@@ -532,4 +562,10 @@ export const ArticleCommentStatusOptions = [
 export const ArticleCommentIdentityTypeOptions = [
   { label: 'USER', value: 'USER' },
   { label: 'STAFF', value: 'STAFF' },
+] as const;
+
+export const StaffContentReceiptStatusOptions = [
+  { label: 'ALLOCATED', value: 'ALLOCATED' },
+  { label: 'REMIXED', value: 'REMIXED' },
+  { label: '已发布', value: 'PUBLISHED' },
 ] as const;

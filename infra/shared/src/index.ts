@@ -2529,6 +2529,7 @@ export const AgentProfileSceneKeySchema = z.enum([
   'skin_photo_vision', // 肤质照片评估（软测肤，VLM + 问卷；定制方案 §7.3，管线移植自开颜）
   'device_report_vision', // 测肤仪报告识别（A-P3 仪器报告拍照导入，VLM；场景先登记，消费方在 staffapp 侧）
   'staff_daily_report', // 员工端晚间日报（M4-B：触发器按店长/经销商逐人生成，建议动作段模型生成，故障退模板）
+  'kf_media_vision', // KF 入站图片理解（媒体管线 L3：qwen3-vl-plus 定向描述，docs/dev/kf-media-handling-plan.md §5.5）
 ]);
 
 /**
@@ -2565,6 +2566,7 @@ export const LlmSceneKeyLabels: Record<AgentProfileSceneKey | 'knowledge_embeddi
   skin_photo_vision: '肤质照片评估（软测肤）',
   device_report_vision: '测肤仪报告识别',
   staff_daily_report: '员工端晚间日报',
+  kf_media_vision: '客服图片理解（微信客服）',
 };
 
 /** 工具白名单（工具循环场景消费：boss_insight / kf_reception）；null = 不限（注册表全量，存量行为） */

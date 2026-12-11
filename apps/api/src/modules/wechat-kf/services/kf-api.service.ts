@@ -192,6 +192,25 @@ export class WechatKfApiService {
     }
   }
 
+  /**
+   * 下载客服会话入站媒体（media/get → Buffer；40007 素材过期由调用方按 EXPIRED 终态处理）。
+   * media/get 是否受 60020 可信 IP 校验官方文档未明确（真机 spike 挂账）——按受限设计先行：
+   * kf token 被拒时自动降级用自建应用 token，无论 spike 结论都正确（uploadCardCoverBuffer 同范式）。
+   */
+  async getKfMedia(mediaId: string): Promise<Buffer> {
+    const accessToken = await this.getAccessToken();
+    try {
+      return await this.wecomApiService.getMedia(accessToken, mediaId);
+    } catch (err: any) {
+      if (!err.message.includes('60020')) throw err;
+      this.logger.warn('kf token 下载媒体被 60020 拒绝，降级用自建应用 token');
+      const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+      const appSecret = this.settings.get('WX_WORK_SECRET') ?? '';
+      const appToken = await this.wecomApiService.getAccessToken(corpId, appSecret);
+      return this.wecomApiService.getMedia(appToken, mediaId);
+    }
+  }
+
   /** `pages/a/index?x=1` → `pages/a/index.html?x=1`（企微客服消息的 pagepath 要求） */
   private ensureHtmlSuffix(path: string): string {
     const [pathname, query] = path.split('?');

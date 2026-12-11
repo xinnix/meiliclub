@@ -1,5 +1,6 @@
 interface Msg {
   role: string;
+  type?: string;
   content: string;
   createdAt: string;
 }
@@ -17,7 +18,13 @@ export default function RecentSession({ messages }: { messages: Msg[] }) {
           <span className="role">
             {m.role === 'note' ? '粘贴' : m.role === 'assistant' ? '客服' : '顾客'}
           </span>
-          <span className="content">{m.content}</span>
+          <span className="content">
+            {m.type === 'IMAGE' && '🖼 '}
+            {m.type === 'VOICE' && '🎤 '}
+            {m.type === 'VIDEO' && '🎬 '}
+            {m.type === 'FILE' && '📎 '}
+            {m.content}
+          </span>
         </li>
       ))}
     </ul>
