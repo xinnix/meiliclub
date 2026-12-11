@@ -275,7 +275,7 @@ export class SkinService {
         orderBy: { sort: 'asc' },
       }),
       this.prisma.product.findMany({
-        where: { status: 'ACTIVE', deletedAt: null },
+        where: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
         select: { id: true, name: true, priceFen: true, beautyMeta: true },
       }),
     ]);

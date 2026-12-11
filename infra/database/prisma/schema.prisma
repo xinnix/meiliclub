@@ -1158,6 +1158,7 @@ model Product {
   trialDays          Int?          @map("trial_days")
   status             ProductStatus @default(DRAFT)
   stock              Int? // 售卖库存；null = 不限（基线商品无库存概念），0 = 售罄。下单预扣，关单/退款回补
+  marketingOnly      Boolean       @default(false) @map("marketing_only") // 营销辅助品：true=顾客侧浏览入口不展示（列表/推荐/测肤搭配/问小芬搜索与目录），仅营销动作直达（详情/下单/券卡指向）与员工侧可见
   beautyMeta         Json?         @map("beauty_meta") // 测肤扩展：{ concerns: string[] } 主诉标签（居家搭配推荐按它匹配；无此字段的商品不参与推荐）
   itemcodeExternalId Int?          @unique @map("itemcode_external_id") // 一物一码 product_product.id（「引入商城」来源，幂等键；随源端同步刷新名称/主图，源端停用自动下架。可空唯一：基线商品 null 不受限）
   sort               Int           @default(0)

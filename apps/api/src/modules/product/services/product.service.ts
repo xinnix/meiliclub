@@ -12,9 +12,17 @@ export class ProductService extends BaseService<'product'> {
     return this.model.findUnique({ where: { slug } });
   }
 
-  async findActive() {
+  /**
+   * 在售商品目录（默认排除营销辅助品 marketingOnly——顾客侧浏览入口不展示）。
+   * 员工侧（企微 sidebar copilot 话术）需要营销辅助品时传 { includeMarketingOnly: true }。
+   */
+  async findActive(opts: { includeMarketingOnly?: boolean } = {}) {
     return this.model.findMany({
-      where: { status: 'ACTIVE', deletedAt: null },
+      where: {
+        status: 'ACTIVE',
+        deletedAt: null,
+        ...(opts.includeMarketingOnly ? {} : { marketingOnly: false }),
+      },
       orderBy: { sort: 'asc' },
       select: {
         id: true,

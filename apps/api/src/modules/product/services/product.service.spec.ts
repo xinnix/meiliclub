@@ -1,15 +1,45 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ProductService } from './product.service';
 
 /**
  * formatForPrompt 目录呈现契约（KF 意图/KF 生成/商城导购/侧边栏四处 prompt 共享）：
  * 行格式 `- {slug}: "{name}"（类目：X）- 简介 价格：Y元。特点：…`。
  * 类目是 2026-11-19 发卡降激进改造的一部分：给意图层 LLM 跨品类区分线索。
+ *
+ * findActive 契约：默认排除营销辅助品（marketingOnly，顾客侧浏览入口不展示）；
+ * 员工侧 copilot 话术传 { includeMarketingOnly: true } 照旧可见。
  */
 
-function makeService() {
-  return new ProductService({} as any);
+function makeService(prisma: any = {}) {
+  return new ProductService(prisma);
 }
+
+function makePrismaForFindActive() {
+  return {
+    product: { findMany: vi.fn().mockResolvedValue([]) },
+  };
+}
+
+describe('ProductService.findActive（marketingOnly 过滤）', () => {
+  it('默认排除营销辅助品：where 带 marketingOnly:false', async () => {
+    const prisma = makePrismaForFindActive();
+    await makeService(prisma).findActive();
+    expect(prisma.product.findMany.mock.calls[0][0].where).toMatchObject({
+      status: 'ACTIVE',
+      deletedAt: null,
+      marketingOnly: false,
+    });
+  });
+
+  it('includeMarketingOnly:true（员工侧 copilot）不带 marketingOnly 过滤', async () => {
+    const prisma = makePrismaForFindActive();
+    await makeService(prisma).findActive({ includeMarketingOnly: true });
+    expect(prisma.product.findMany.mock.calls[0][0].where).toEqual({
+      status: 'ACTIVE',
+      deletedAt: null,
+    });
+  });
+});
 
 describe('ProductService.formatForPrompt', () => {
   it('含 slug/名称/类目/简介/价格', () => {

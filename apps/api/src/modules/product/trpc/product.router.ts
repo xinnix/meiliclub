@@ -156,8 +156,9 @@ export const productRouter = createCrudRouterWithCustom(
       }),
 
     getActive: publicProcedure.query(async ({ ctx }) => {
+      // publicProcedure：与 REST /products/active 同语义——顾客侧浏览入口，排除营销辅助品
       return ctx.prisma.product.findMany({
-        where: { status: 'ACTIVE', deletedAt: null },
+        where: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
         orderBy: { sort: 'asc' },
         select: {
           id: true,

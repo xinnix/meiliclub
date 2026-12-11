@@ -160,6 +160,12 @@ const fields: FieldDefinition[] = [
     ),
   },
   {
+    key: 'marketingOnly',
+    label: '营销辅助品',
+    type: 'switch',
+    tooltip: '营销辅助品（不在商城列表/推荐展示，仅可通过营销活动直达）',
+  },
+  {
     key: 'status',
     label: '状态',
     type: 'select',

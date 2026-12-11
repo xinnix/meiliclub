@@ -260,7 +260,8 @@ export class CopilotLlmService {
 
   private async loadProductsText(): Promise<string> {
     try {
-      const products = await this.productService.findActive();
+      // 员工侧话术目录：营销辅助品（marketingOnly）照旧可见，员工要拿它做营销
+      const products = await this.productService.findActive({ includeMarketingOnly: true });
       return this.productService.formatForPrompt(products);
     } catch {
       return FALLBACK_PRODUCTS;

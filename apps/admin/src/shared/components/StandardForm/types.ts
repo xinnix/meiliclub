@@ -27,7 +27,7 @@ export type FieldType =
  * Select 选项
  */
 export interface SelectOption {
-  value: string;
+  value: string | boolean; // 布尔值用于布尔列筛选（如 marketingOnly）
   label: string;
 }
 

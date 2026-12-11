@@ -515,6 +515,7 @@ export const CreateProductSchema = z.object({
   trialDays: z.number().int().min(0).optional(),
   status: ProductStatusSchema.optional().default('DRAFT'),
   stock: z.number().int().min(0).nullable().optional(), // 售卖库存；null/不填 = 不限，0 = 售罄
+  marketingOnly: z.boolean().optional(), // 营销辅助品：true=顾客侧浏览入口不展示，仅营销动作直达与员工侧可见
   sort: z.number().int().optional().default(0),
   beautyMeta: ProductBeautyMetaSchema.optional(),
 });
@@ -534,6 +535,7 @@ export const UpdateProductSchema = z.object({
   trialDays: z.number().int().min(0).nullable().optional(),
   status: ProductStatusSchema.optional(),
   stock: z.number().int().min(0).nullable().optional(),
+  marketingOnly: z.boolean().optional(),
   sort: z.number().int().optional(),
   beautyMeta: ProductBeautyMetaSchema.nullable().optional(),
 });
