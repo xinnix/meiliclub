@@ -23,6 +23,45 @@ const nextLevelName = ref('')
 const levelMinGrowth = ref(0)
 const nextLevelMinGrowth = ref(0)
 const cycleGrowthValue = ref(0)
+const totalPaidFen = ref<number | null>(null)
+
+/** 金额格式化：分 → 元，千分位，整数省小数（¥1,260） */
+function formatYuan(fen: number): string {
+  const [int, dec] = (fen / 100).toFixed(2).split('.')
+  const withComma = int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return dec === '00' ? withComma : `${withComma}.${dec}`
+}
+
+/** 千分位整数（成长值按 1 元 = 1 成长值默认比例展示为金额） */
+function formatNumber(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
+/** 会员卡主体（参考稿 mem-card：状态行 + 进度 + 元信息） */
+const memberCard = computed(() => {
+  if (!isLoggedIn.value || !levelName.value) return null
+  const paid = formatYuan(totalPaidFen.value ?? 0)
+  // 已是最高等级：满进度 + 已达成文案
+  if (!nextLevelName.value) {
+    return {
+      percent: 100,
+      statusText: `已达${levelName.value}，礼遇持续累积`,
+      metaText: `累计实付 ¥${paid} · ${levelName.value}已达成`,
+    }
+  }
+  const span = nextLevelMinGrowth.value - levelMinGrowth.value
+  const done = cycleGrowthValue.value - levelMinGrowth.value
+  const percent = span > 0 ? Math.min(100, Math.max(3, Math.round((done / span) * 100))) : 100
+  const gap = Math.max(0, nextLevelMinGrowth.value - cycleGrowthValue.value)
+  return {
+    percent,
+    statusText: `距${nextLevelName.value}还差 ¥${formatNumber(gap)}`,
+    metaText: `累计实付 ¥${paid} · ${nextLevelName.value}门槛 ¥${formatNumber(nextLevelMinGrowth.value)}`,
+  }
+})
+
+/** 卡面主题：等级名启发式（金 → 金调，默认银紫调）；黑/钻等级运营配置后再扩展 */
+const cardTheme = computed(() => (levelName.value.includes('金') ? 'gold' : 'silver'))
 
 /** 我的门店（A-P3 渠道绑定实数据）：有绑定展示店名，点击进「我的门店」 */
 const channelBinding = ref<ChannelBinding | null>(null)
@@ -40,16 +79,6 @@ const userInfo = ref<{
   avatar?: string
 }>({})
 
-/** 等级成长进度（演示 mem-card 的 lv-bar：距下一等级百分比） */
-const levelProgress = computed(() => {
-  if (!isLoggedIn.value || !nextLevelName.value) return null
-  const span = nextLevelMinGrowth.value - levelMinGrowth.value
-  const done = cycleGrowthValue.value - levelMinGrowth.value
-  const percent = span > 0 ? Math.min(100, Math.max(2, Math.round((done / span) * 100))) : 100
-  const gap = Math.max(0, nextLevelMinGrowth.value - cycleGrowthValue.value)
-  return { percent, text: `距「${nextLevelName.value}」还差 ${gap} 成长值` }
-})
-
 /** 昵称优先；微信静默注册的 wx_ 前缀 username 不直接展示；超 8 字截断（与首页一致） */
 const displayName = computed(() => {
   if (!isLoggedIn.value) return '未登录'
@@ -58,11 +87,6 @@ const displayName = computed(() => {
   const u = userInfo.value.username
   if (u && !u.startsWith('wx_')) return u.length > 8 ? `${u.slice(0, 8)}…` : u
   return '美丽俱乐部会员'
-})
-
-const subTitle = computed(() => {
-  if (!isLoggedIn.value) return '点击登录'
-  return userInfo.value.email || userInfo.value.phone || ''
 })
 
 onShow(async () => {
@@ -103,6 +127,7 @@ onShow(async () => {
     levelMinGrowth.value = summaryRes.data?.level?.minGrowthValue ?? 0
     nextLevelName.value = summaryRes.data?.nextLevel?.name || ''
     nextLevelMinGrowth.value = summaryRes.data?.nextLevel?.minGrowthValue ?? 0
+    totalPaidFen.value = summaryRes.data?.totalPaidFen ?? 0
   } catch {
     pointsBalance.value = null
   }
@@ -234,41 +259,29 @@ function handleLogout() {
 <template>
   <view class="page-root">
     <AppNavBar />
-    <!-- 会员卡（演示 mem-card：渐变卡 + 等级 pill + 积分 stat + 成长进度条），点击进入编辑资料 -->
-    <view class="mem-card" @tap="isLoggedIn ? goToEditProfile() : goToLogin()">
-      <!-- 字标行（演示 mem-card：LUOLIH-FEN wordmark 领起会员卡） -->
+    <!-- 会员卡（参考稿 mem-card：wordmark + 等级徽章 + 名字 + 状态行 + 进度条 + 元信息），点击进入编辑资料 -->
+    <view
+      class="mem-card"
+      :class="`theme-${cardTheme}`"
+      @tap="isLoggedIn ? goToEditProfile() : goToLogin()"
+    >
       <view class="mem-brand-row">
         <text class="mem-wordmark">LUOLIH-FEN</text>
-      </view>
-      <view class="mem-top">
-        <image
-          class="user-avatar"
-          :src="userInfo.avatar || '/static/default-avatar.png'"
-          mode="aspectFill"
-        />
-        <view class="user-info">
-          <view class="mem-name-row">
-            <text class="user-name">{{ displayName }}</text>
-            <view v-if="isLoggedIn && levelName" class="level-badge">
-              <text class="level-badge-text">{{ levelName }}</text>
-            </view>
-          </view>
-          <text v-if="subTitle" class="user-sub">{{ subTitle }}</text>
-        </view>
-        <view v-if="!isLoggedIn" class="user-action">
-          <text class="user-action-text">登录</text>
-        </view>
-        <view v-else class="mem-points" @tap.stop="goToPoints">
-          <text class="mem-points-num">{{ pointsBalance !== null ? pointsBalance : '···' }}</text>
-          <text class="mem-points-label">积分 ›</text>
+        <view v-if="isLoggedIn && levelName" class="level-badge">
+          <text class="level-badge-text">{{ levelName }}</text>
         </view>
       </view>
-      <view v-if="levelProgress" class="mem-progress">
+      <text class="mem-name">{{ displayName }}</text>
+      <template v-if="memberCard">
+        <text class="mem-status">{{ memberCard.statusText }}</text>
         <view class="mem-progress-track">
-          <view class="mem-progress-fill" :style="{ width: `${levelProgress.percent}%` }" />
+          <view class="mem-progress-fill" :style="{ width: `${memberCard.percent}%` }" />
         </view>
-        <text class="mem-progress-text">{{ levelProgress.text }}</text>
-      </view>
+        <text class="mem-meta">{{ memberCard.metaText }}</text>
+      </template>
+      <text v-else class="mem-status">{{
+        isLoggedIn ? '会员权益加载中…' : '点击登录，开启会员礼遇'
+      }}</text>
     </view>
 
     <!-- stats 行（演示 s-me stats：积分/券/推荐，三等分 + 发丝线分隔） -->
@@ -392,28 +405,42 @@ function handleLogout() {
   box-sizing: border-box;
 }
 
-/* 会员卡（演示 mem-card）：银卡渐变 + lilac 描边 */
+/* 会员卡（参考稿 mem-card）：主题 CSS 变量 + 纵向布局，银紫 / 金两套卡面 */
 .mem-card {
-  background: linear-gradient(160deg, #f8f6fa, #e6e2ea 55%, #d2cdd6);
+  --card-bg: linear-gradient(160deg, #f8f6fa, #e6e2ea 55%, #d2cdd6);
+  --card-border: rgba(210, 194, 232, 0.55);
+  --badge-border: rgba(210, 194, 232, 0.9);
+  --badge-text: #6e47b0;
+  --status-text: #6e47b0;
+  --track-bg: rgba(110, 71, 176, 0.14);
+  --fill-bg: linear-gradient(90deg, #b7a3e0, #6e47b0);
+  --shadow: rgba(79, 61, 120, 0.08);
+
+  background: var(--card-bg);
   border-radius: 44rpx;
-  padding: 40rpx 32rpx 32rpx;
+  padding: 40rpx 36rpx 36rpx;
   margin-bottom: 24rpx;
-  border: 1rpx solid rgba(210, 194, 232, 0.55);
-  box-shadow: 0 16rpx 40rpx rgba(79, 61, 120, 0.08);
+  border: 1rpx solid var(--card-border);
+  box-shadow: 0 16rpx 40rpx var(--shadow);
+
+  &.theme-gold {
+    --card-bg: linear-gradient(165deg, #f8f3e6, #eddfc0 55%, #dcc496);
+    --card-border: rgba(214, 186, 134, 0.6);
+    --badge-border: rgba(190, 156, 94, 0.5);
+    --badge-text: #9a7a3c;
+    --status-text: #8a6a2e;
+    --track-bg: rgba(154, 122, 60, 0.18);
+    --fill-bg: linear-gradient(90deg, #d9bd8a, #b08d4f);
+    --shadow: rgba(146, 116, 60, 0.12);
+  }
 }
 
-.mem-top {
-  display: flex;
-  align-items: center;
-  gap: 28rpx;
-}
-
-/* 字标行（演示 mem-card：衬线 + 大字距） */
+/* 字标行（wordmark 左 + 等级徽章右） */
 .mem-brand-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 22rpx;
+  margin-bottom: 20rpx;
 }
 
 .mem-wordmark {
@@ -423,122 +450,62 @@ function handleLogout() {
   color: rgba(42, 42, 46, 0.45);
 }
 
-.user-avatar {
-  width: 120rpx;
-  height: 120rpx;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: rgba(110, 71, 176, 0.1);
-  border: 2rpx solid rgba(210, 194, 232, 0.8);
-}
-
-.user-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-  overflow: hidden;
-}
-
-.mem-name-row {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  overflow: hidden;
-}
-
-.user-name {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 36rpx;
-  font-weight: 700;
-  color: #2a2a2e;
-}
-
-/* 等级 pill：白底紫字（银卡上的徽章） */
+/* 等级徽章：白底 pill（参考稿右上角） */
 .level-badge {
   background: rgba(255, 255, 255, 0.9);
-  border: 1rpx solid rgba(210, 194, 232, 0.9);
+  border: 1rpx solid var(--badge-border);
   border-radius: 999rpx;
-  padding: 4rpx 16rpx;
-  flex-shrink: 0;
+  padding: 6rpx 20rpx;
 }
 
 .level-badge-text {
   font-size: 20rpx;
-  color: #6e47b0;
+  color: var(--badge-text);
   font-weight: 600;
   letter-spacing: 1rpx;
 }
 
-.user-sub {
-  font-size: 24rpx;
-  color: #8a8a92;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 积分 stat（点击进积分商城） */
-.mem-points {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2rpx;
-  flex-shrink: 0;
-  padding: 8rpx 0 8rpx 20rpx;
-}
-
-.mem-points-num {
+/* 会员名：衬线大字 */
+.mem-name {
+  display: block;
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 40rpx;
-  font-weight: 700;
+  font-size: 44rpx;
+  font-weight: 600;
   color: #2a2a2e;
-  line-height: 1.1;
+  line-height: 1.3;
 }
 
-.mem-points-label {
-  font-size: 20rpx;
-  color: #6e47b0;
+/* 状态行：距下一等级差值 / 已达成（品牌色） */
+.mem-status {
+  display: block;
+  margin-top: 14rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--status-text);
 }
 
-/* 成长进度（演示 lv-bar） */
-.mem-progress {
-  margin-top: 28rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 10rpx;
-}
-
+/* 进度条（参考稿粗条） */
 .mem-progress-track {
-  height: 10rpx;
-  background: rgba(110, 71, 176, 0.14);
+  margin-top: 18rpx;
+  height: 12rpx;
+  background: var(--track-bg);
   border-radius: 999rpx;
   overflow: hidden;
 }
 
 .mem-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #b7a3e0, #6e47b0);
+  background: var(--fill-bg);
   border-radius: 999rpx;
+  transition: width 0.3s ease;
 }
 
-.mem-progress-text {
+/* 元信息行：累计实付 · 门槛 */
+.mem-meta {
+  display: block;
+  margin-top: 16rpx;
   font-size: 22rpx;
-  color: #5c5c64;
-}
-
-/* 登录入口 pill：黑底 */
-.user-action {
-  padding: 10rpx 36rpx;
-  background: #1c1c22;
-  border-radius: 999rpx;
-  flex-shrink: 0;
-}
-
-.user-action-text {
-  font-size: 26rpx;
-  font-weight: 700;
-  color: #ffffff;
+  color: rgba(42, 42, 46, 0.45);
 }
 
 /* stats 行（演示 stats：三等分 + 发丝线分隔） */
