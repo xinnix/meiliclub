@@ -176,7 +176,12 @@ export class MembershipService {
     }
   }
 
-  /** 用户成长值摘要（小程序积分摘要 / 侧边栏共用口径） */
+  /**
+   * 用户成长值摘要（小程序积分摘要 / 侧边栏共用口径）。
+   * 存储等级（user.levelId）为空时，按本期成长值读时兜底匹配入门级——
+   * 静默注册未支付用户 levelId 恒 NULL，只影响展示口径，不回写库
+   * （等级写入仍只发生在 applyGrowth 实时升级与 settleUser 周期结算）。
+   */
   async getMembershipForUser(userId: string): Promise<{
     level: MembershipLevelView | null;
     nextLevel: NextLevelView | null;
@@ -198,7 +203,7 @@ export class MembershipService {
     });
     if (!user) return null;
 
-    const { nextLevel } = await this.resolveByGrowth(user.cycleGrowthValue);
+    const { level: resolvedLevel, nextLevel } = await this.resolveByGrowth(user.cycleGrowthValue);
     const level = user.level
       ? {
           id: user.level.id,
@@ -207,7 +212,7 @@ export class MembershipService {
           benefits: Array.isArray(user.level.benefits) ? (user.level.benefits as string[]) : [],
           minGrowthValue: user.level.minGrowthValue,
         }
-      : null;
+      : resolvedLevel; // 读时兜底：无存储等级按成长值匹配，仅展示口径
 
     return {
       level,
