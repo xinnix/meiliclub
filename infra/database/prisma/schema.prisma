@@ -2774,6 +2774,7 @@ enum ChannelBindingSource {
   WECOM_ADD // 活码加好友（写美容师槽位）
   MIGRATION // 存量迁移
   ADMIN // 后台指定
+  ITEMCODE_SCAN // 扫码验真领积分绑店（货已进店时随核销回填）
 }
 
 enum ChannelBindingStatus {
@@ -3003,6 +3004,8 @@ model ItemcodeClaimLedger {
   salePoints     Int?                @map("sale_points") // 商城计算的美容师销售积分（售价 × 销售倍率，M2 员工积分入账用）
   brandId        Int?                @map("brand_id") // 中台返回品牌（入账前与部署品牌比对）
   expertBonus    Json?               @map("expert_bonus") // 应发美容师销售积分凭证（ClaimResult.expertBonus，M2 员工积分入账用）
+  storeExternalId Int?               @map("store_external_id") // 扫码绑店审计：货所在 mono dealer_dealer.id（随核销回填）
+  storeId        String?             @map("store_id") // 扫码绑店审计：本次核销新建/补填的绑定门店 id（随核销回填）
   attemptCount   Int                 @default(0) @map("attempt_count") // 补发任务处理次数
   lastError      String?             @map("last_error") // 最近一次冲突/失败原因（给用户与后台看）
   postedAt       DateTime?           @map("posted_at")

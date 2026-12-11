@@ -159,6 +159,8 @@ const ChannelBeauticianBoundPayload = z.object({
   source: z.string().max(20),
   /** 覆盖审计：被覆盖的旧美容师（事件流即审计链） */
   previousStoreStaffId: z.string().optional(),
+  /** G1：本次事件同时回填了门店槽位（美容师-only 行补店；true 时 storeId 即回填值） */
+  backfilledStore: z.boolean().optional(),
 });
 
 /** 到店券领取（选店 + 0 元到店单建单成功；券码由订单号派生，不入事件） */

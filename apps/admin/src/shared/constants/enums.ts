@@ -485,6 +485,7 @@ export const ChannelBindingSourceOptions = [
   { label: 'WECOM_ADD', value: 'WECOM_ADD' },
   { label: 'MIGRATION', value: 'MIGRATION' },
   { label: 'ADMIN', value: 'ADMIN' },
+  { label: 'ITEMCODE_SCAN', value: 'ITEMCODE_SCAN' },
 ] as const;
 
 export const ChannelBindingStatusOptions = [
