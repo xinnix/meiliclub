@@ -19,7 +19,8 @@ export function WelcomeCardValueInput({
   disabled,
 }: {
   value?: WelcomeCardConfig | null;
-  onChange: (v: WelcomeCardConfig | null) => void;
+  /** Form.Item 放置时由 antd 注入；独立受控使用时显式传入 */
+  onChange?: (v: WelcomeCardConfig | null) => void;
   unsetPlaceholder: string;
   disabled?: boolean;
 }) {
@@ -34,8 +35,9 @@ export function WelcomeCardValueInput({
   }));
 
   const kind = value?.kind;
+  const emit = (v: WelcomeCardConfig | null) => onChange?.(v);
   const patch = (next: Partial<WelcomeCardConfig>) =>
-    onChange({ ...(value ?? {}), ...next } as WelcomeCardConfig);
+    emit({ ...(value ?? {}), ...next } as WelcomeCardConfig);
 
   return (
     <Space direction="vertical" style={{ width: '100%' }} size={8}>
@@ -46,7 +48,7 @@ export function WelcomeCardValueInput({
         allowClear
         placeholder={unsetPlaceholder}
         options={KIND_OPTIONS}
-        onChange={(v) => (v ? patch({ kind: v as WelcomeCardConfig['kind'] }) : onChange(null))}
+        onChange={(v) => (v ? patch({ kind: v as WelcomeCardConfig['kind'] }) : emit(null))}
       />
       {kind === 'PRODUCT' && (
         <Select
