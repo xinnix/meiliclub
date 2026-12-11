@@ -11,7 +11,7 @@ import {
   Typography,
   message,
 } from 'antd';
-import { ReloadOutlined, SyncOutlined } from '@ant-design/icons';
+import { ReloadOutlined, SafetyCertificateOutlined, SyncOutlined } from '@ant-design/icons';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 
@@ -19,6 +19,7 @@ import type { LooseValue } from '../../../types/api';
  * 一物一码字典同步状态（运维面板型页面，非 CRUD 列表；参照系统体检页先例）。
  * 数据面：trpc.itemcode.syncStatus；操作面：trpc.itemcode.triggerSync。
  * 凭据与开关在「平台参数 → 一物一码中台」维护，本页只读展示配置就绪情况。
+ * 凭据连通性自检（trpc.itemcode.probe）：一键验证与 mono 的凭据链路 + 时钟偏移。
  */
 
 interface SyncCursorView {
@@ -45,6 +46,16 @@ interface TriggerOutcome {
   upserts: number;
   deactivated: number;
   truncated: boolean;
+}
+
+/** 凭据连通性自检出参（形状见 api ItemcodeProbeResult；admin 侧 AppRouter 为 any，本地声明） */
+interface ProbeResult {
+  ok: boolean;
+  appId: string;
+  latencyMs: number;
+  clockSkewSeconds: number | null;
+  warning: string | null;
+  error: { code: string; message: string } | null;
 }
 
 const DICT_LABELS: Record<string, string> = {
@@ -75,6 +86,8 @@ export function ItemcodeSyncStatusPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<SyncStatusView | null>(null);
   const [syncing, setSyncing] = useState<string | null>(null);
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +102,21 @@ export function ItemcodeSyncStatusPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const runProbe = useCallback(async () => {
+    setProbing(true);
+    try {
+      const res: ProbeResult = await trpcClient.itemcode.probe.mutate();
+      setProbeResult(res);
+    } catch (e) {
+      Modal.error({
+        title: '自检请求失败',
+        content: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setProbing(false);
+    }
+  }, [trpcClient]);
 
   const trigger = useCallback(
     async (dictType: string, mode: 'incremental' | 'full') => {
@@ -134,9 +162,18 @@ export function ItemcodeSyncStatusPage() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           一物一码 · 同步状态
         </Typography.Title>
-        <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
-          刷新
-        </Button>
+        <Space>
+          <Button
+            icon={<SafetyCertificateOutlined />}
+            loading={probing}
+            onClick={() => void runProbe()}
+          >
+            凭据连通性自检
+          </Button>
+          <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+            刷新
+          </Button>
+        </Space>
       </div>
 
       {data && !data.enabled && (
@@ -154,6 +191,54 @@ export function ItemcodeSyncStatusPage() {
           message="凭据未配齐"
           description={`缺少配置项：${data.configGaps.join('、')}。请到「系统设置 → 平台参数 → 一物一码中台」补齐。`}
         />
+      )}
+
+      {probeResult && (
+        <Card
+          title={
+            <Space>
+              <span>凭据连通性自检</span>
+              {probeResult.ok ? (
+                <Tag color="success">连通正常</Tag>
+              ) : (
+                <Tag color="error">连通异常</Tag>
+              )}
+            </Space>
+          }
+        >
+          <Descriptions size="small" column={{ xs: 1, md: 2, lg: 3 }}>
+            <Descriptions.Item label="AppId（打码）">{probeResult.appId || '—'}</Descriptions.Item>
+            <Descriptions.Item label="请求延迟">
+              {probeResult.ok ? `${probeResult.latencyMs} ms` : '—'}
+            </Descriptions.Item>
+            <Descriptions.Item label="时钟偏移（正=本机快）">
+              {probeResult.clockSkewSeconds === null ? '—' : `${probeResult.clockSkewSeconds} 秒`}
+            </Descriptions.Item>
+          </Descriptions>
+          {probeResult.warning && (
+            <Alert
+              type="warning"
+              showIcon
+              message="时钟偏移告警"
+              description={probeResult.warning}
+              style={{ marginTop: 12 }}
+            />
+          )}
+          {probeResult.error && (
+            <Alert
+              type="error"
+              showIcon
+              message={`自检失败：${probeResult.error.code}`}
+              description={probeResult.error.message}
+              style={{ marginTop: 12 }}
+            />
+          )}
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 0, marginTop: 12 }}>
+            检测项：ITEMCODE_ENABLED 开关、平台参数凭据齐全、中台 URL 可达、appId+secret 与 mono
+            凭据一致、scope 授予；另比对两端时钟（员工票 120 秒有效期，偏移 &gt;60
+            秒会在跨机验证时过期）。
+          </Typography.Paragraph>
+        </Card>
       )}
 
       {(data?.cursors ?? []).map((c) => (

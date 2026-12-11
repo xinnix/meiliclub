@@ -459,6 +459,26 @@ export const getItemcodeEventInboxService = (): NonNullable<
   return itemcodeEventInboxServiceInstance;
 };
 
+// 凭据连通性自检探针（itemcode.probe；main.ts 启动时注册）
+let itemcodeClientServiceInstance:
+  | import('../modules/itemcode/services/itemcode-client.service').ItemcodeClientService
+  | null = null;
+
+export const setItemcodeClientService = (
+  service: NonNullable<typeof itemcodeClientServiceInstance>,
+) => {
+  itemcodeClientServiceInstance = service;
+};
+
+export const getItemcodeClientService = (): NonNullable<typeof itemcodeClientServiceInstance> => {
+  if (!itemcodeClientServiceInstance) {
+    throw new Error(
+      'ItemcodeClientService 未注册（应在 main.ts 启动时通过 setItemcodeClientService 注入）',
+    );
+  }
+  return itemcodeClientServiceInstance;
+};
+
 export const getSettingsService = (): SettingsService => {
   if (!settingsServiceInstance) {
     throw new Error('SettingsService 未注册（应在 main.ts 启动时通过 setSettingsService 注入）');

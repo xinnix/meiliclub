@@ -6,7 +6,7 @@ import {
   STAFF_TICKET_KEY_SUFFIX,
   StaffTicketPayloadSchema,
 } from '@meiliclub/shared';
-import { StaffSessionService } from './staff-session.service';
+import { StaffSessionService, StaffTicketExchangeException } from './staff-session.service';
 import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
 
 /**
@@ -199,5 +199,121 @@ describe('StaffSessionService.getSessionAccount', () => {
     await service.getSessionAccount('acct_1');
     await service.getSessionAccount('acct_1');
     expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ============================================
+// 2026-12-11 生产加固：401 结构化错误码映射 + 验签时钟容忍
+// 错误码表 = shared STAFF_TICKET_ERROR_CODES（两仓契约）
+// ============================================
+
+/** 取 exchange 抛出的异常（期望 401；成功则测试自身报错） */
+async function exchangeError(
+  service: StaffSessionService,
+  ticket: string,
+): Promise<StaffTicketExchangeException> {
+  try {
+    await service.exchange(ticket);
+  } catch (e) {
+    return e as StaffTicketExchangeException;
+  }
+  throw new Error('期望 exchange 抛 401，实际成功');
+}
+
+describe('StaffSessionService.exchange 错误码映射', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  it('凭据未配置 → EXCHANGE_NOT_CONFIGURED', async () => {
+    const service = new StaffSessionService(
+      { staffAccount: { upsert: vi.fn(), findUnique: vi.fn() } } as any,
+      { get: () => undefined } as any,
+      { isAvailable: () => false } as any,
+    );
+    const err = await exchangeError(service, signTicket());
+    expect(err).toBeInstanceOf(UnauthorizedException);
+    expect(err.errorCode).toBe('EXCHANGE_NOT_CONFIGURED');
+  });
+
+  it('过期票（超容忍窗）→ TICKET_EXPIRED', async () => {
+    const { service } = buildService();
+    const now = Math.floor(Date.now() / 1000);
+    const err = await exchangeError(service, signTicket({ iat: now - 300, exp: now - 180 }));
+    expect(err.errorCode).toBe('TICKET_EXPIRED');
+  });
+
+  it('aud 与凭据 appId 不符 → TICKET_INVALID', async () => {
+    const { service } = buildService();
+    const err = await exchangeError(service, signTicket({ aud: 'other-app' }));
+    expect(err.errorCode).toBe('TICKET_INVALID');
+  });
+
+  it('密钥拼接错误（无域分离后缀）→ TICKET_INVALID', async () => {
+    const { service } = buildService();
+    const now = Math.floor(Date.now() / 1000);
+    const wrongKeyTicket = jwt.sign(
+      { ...EXAMPLE_STAFF_TICKET_PAYLOAD, iat: now, exp: now + 120, aud: APP_ID },
+      APP_SECRET, // 少拼 '|staff-ticket:v1'
+      { algorithm: 'HS256' },
+    );
+    const err = await exchangeError(service, wrongKeyTicket);
+    expect(err.errorCode).toBe('TICKET_INVALID');
+  });
+
+  it('签名合法但载荷缺字段（zod 校验失败）→ TICKET_INVALID', async () => {
+    const { service } = buildService();
+    const now = Math.floor(Date.now() / 1000);
+    const badPayloadTicket = jwt.sign(
+      // 只留最小 claims，缺 staff/org/roles 等 schema 必填字段
+      {
+        v: 1,
+        iss: 'luolifen-itemcode',
+        aud: APP_ID,
+        jti: 'jti-bad-payload',
+        iat: now,
+        exp: now + 120,
+      },
+      FULL_KEY,
+      { algorithm: 'HS256' },
+    );
+    const err = await exchangeError(service, badPayloadTicket);
+    expect(err.errorCode).toBe('TICKET_INVALID');
+  });
+
+  it('jti 重复兑换 → TICKET_REUSED', async () => {
+    const { service } = buildService();
+    const ticket = signTicket({ jti: 'jti-reuse-map' });
+    await service.exchange(ticket);
+    const err = await exchangeError(service, ticket);
+    expect(err.errorCode).toBe('TICKET_REUSED');
+  });
+
+  it('影子行已停用 → ACCOUNT_DISABLED', async () => {
+    const { service } = buildService({ shadow: { isActive: false, name: '张小丽' } });
+    const err = await exchangeError(service, signTicket({ jti: 'jti-disabled' }));
+    expect(err.errorCode).toBe('ACCOUNT_DISABLED');
+  });
+});
+
+describe('StaffSessionService.exchange clockTolerance（跨机时钟容忍 30 秒）', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  it('exp 在容忍窗内（20 秒前过期）→ 正常换出会话', async () => {
+    const { service } = buildService();
+    const now = Math.floor(Date.now() / 1000);
+    const result = await service.exchange(signTicket({ iat: now - 140, exp: now - 20 }));
+    expect(result.token).toBeTruthy();
+  });
+
+  it('exp 超出容忍窗（45 秒前过期）→ TICKET_EXPIRED', async () => {
+    const { service } = buildService();
+    const now = Math.floor(Date.now() / 1000);
+    const err = await exchangeError(service, signTicket({ iat: now - 165, exp: now - 45 }));
+    expect(err.errorCode).toBe('TICKET_EXPIRED');
   });
 });

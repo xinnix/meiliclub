@@ -566,6 +566,26 @@ export const STAFF_TICKET_SCOPE = 'staff:ticket';
 export const STAFF_TICKET_KEY_SUFFIX = 'staff-ticket:v1';
 export const STAFF_TICKET_TTL_SECONDS = 120;
 
+// ============================================
+// 员工票换会话 401 错误码(2026-12-11 生产加固)
+// 401 body = { message, errorCode };errorCode 供员工端区分重试/降级与运维诊断
+// ============================================
+
+/** 员工票换会话 401 错误码 */
+export const STAFF_TICKET_ERROR_CODES = [
+  /** 商城侧未配置 ITEMCODE 凭据设置 */
+  'EXCHANGE_NOT_CONFIGURED',
+  /** 票已过期(含跨机时钟偏移超窗) */
+  'TICKET_EXPIRED',
+  /** 签名/载荷不合法或 aud 不符 */
+  'TICKET_INVALID',
+  /** jti 已使用(单次票重复兑换) */
+  'TICKET_REUSED',
+  /** 员工已停用(中台侧标停) */
+  'ACCOUNT_DISABLED',
+] as const;
+export type StaffTicketErrorCode = (typeof STAFF_TICKET_ERROR_CODES)[number];
+
 /** 一物一码 → 商城事件类型(M1 货事件 8 条 + M3-R 顾客类事件 5 条 + D5-A 员工积分;与 mono open_mall_contract 拷贝同步) */
 export const OUTBOX_EVENT_TYPES = {
   TRANSFER_DISPATCHED: 'transfer.dispatched',

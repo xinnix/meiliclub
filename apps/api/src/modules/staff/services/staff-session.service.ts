@@ -7,6 +7,7 @@ import {
   type StaffExchangeResponse,
   StaffTicketPayloadSchema,
   type StaffTicketPayload,
+  type StaffTicketErrorCode,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { JWT_DEV_FALLBACK_SECRET } from '../../../shared/jwt-fallback';
@@ -20,6 +21,23 @@ const SESSION_TTL_SECONDS = 2 * 60 * 60;
 const JTI_TTL_MS = 600_000;
 /** 影子校验缓存 TTL（单实例假设：停用延迟最多 60s + 会话余量；多实例部署前须改造，见方案 §六） */
 const SHADOW_CACHE_TTL_MS = 60_000;
+/** 验签时钟容忍（秒）：跨机部署时钟偏移在 30 秒内不判过期（票 120 秒 + 30 秒容忍） */
+const STAFF_TICKET_CLOCK_TOLERANCE_SECONDS = 30;
+
+/**
+ * 401 + 结构化 errorCode（错误码表见 shared STAFF_TICKET_ERROR_CODES，两仓契约）。
+ * message 保持可读文案供员工端展示；errorCode 供员工端区分重试/降级、
+ * 供运维在生产日志/响应里定位故障（未配凭据/过期/验签失败/重放/停用）。
+ */
+export class StaffTicketExchangeException extends UnauthorizedException {
+  constructor(
+    readonly errorCode: StaffTicketErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'StaffTicketExchangeException';
+  }
+}
 
 /**
  * 员工票换会话（拆分方案 §3）。
@@ -46,28 +64,32 @@ export class StaffSessionService {
 
   /**
    * 验票 → jti 防重放 → 影子 upsert → 签会话。
-   * 任何失败抛 401（message 面向员工端展示，不泄内部细节）。
+   * 任何失败抛 401（message 面向员工端展示，不泄内部细节；errorCode 见契约 STAFF_TICKET_ERROR_CODES）。
    */
   async exchange(ticket: string): Promise<StaffExchangeResponse> {
     const appId = this.settings.get('ITEMCODE_APP_ID');
     const secret = this.settings.get('ITEMCODE_APP_SECRET');
     if (!appId || !secret) {
-      throw new UnauthorizedException('服务未就绪，请稍后再试');
+      throw new StaffTicketExchangeException('EXCHANGE_NOT_CONFIGURED', '服务未就绪，请稍后再试');
     }
 
-    // 1. 验票：HS256 + aud 必须等于本仓 appId；iss 不校验（mono 实装 'luolifen-itemcode'，契约文档回头补）
+    // 1. 验票：HS256 + aud 必须等于本仓 appId；iss 不校验（mono 实装 'luolifen-itemcode'，契约文档回头补）。
+    //    clockTolerance：跨机部署时钟偏移 ≤30 秒不判过期，避免票在双机验证时被误杀（2026-12-11 生产加固）
     let payload: StaffTicketPayload;
     try {
       const decoded = jwt.verify(ticket, `${secret}|${STAFF_TICKET_KEY_SUFFIX}`, {
         algorithms: ['HS256'],
         audience: appId,
+        clockTolerance: STAFF_TICKET_CLOCK_TOLERANCE_SECONDS,
       });
       payload = StaffTicketPayloadSchema.parse(decoded);
     } catch (e) {
+      const errorCode: StaffTicketErrorCode =
+        e instanceof jwt.TokenExpiredError ? 'TICKET_EXPIRED' : 'TICKET_INVALID';
       this.logger.warn(
-        `[staff-session] 员工票验签失败: ${e instanceof jwt.TokenExpiredError ? '票据已过期' : e instanceof Error ? e.message : String(e)}`,
+        `[staff-session] 员工票验签失败 errorCode=${errorCode}: ${e instanceof jwt.TokenExpiredError ? '票据已过期' : e instanceof Error ? e.message : String(e)}`,
       );
-      throw new UnauthorizedException('登录凭据无效或已过期，请重新进入');
+      throw new StaffTicketExchangeException(errorCode, '登录凭据无效或已过期，请重新进入');
     }
 
     // 2. jti 防重放（票 120 秒内只能换一次会话）
@@ -83,7 +105,7 @@ export class StaffSessionService {
     });
     if (existing && !existing.isActive) {
       this.logger.warn(`[staff-session] 员工已停用仍尝试换会话: staffExtId=${payload.staff.extId}`);
-      throw new UnauthorizedException('账号已停用，请联系管理员');
+      throw new StaffTicketExchangeException('ACCOUNT_DISABLED', '账号已停用，请联系管理员');
     }
     const account = await this.prisma.staffAccount.upsert({
       where: { staffExtId: payload.staff.extId },
@@ -159,7 +181,7 @@ export class StaffSessionService {
     if (this.redis.isAvailable()) {
       const ok = await this.redis.setIfAbsent(key, '1', JTI_TTL_MS);
       if (!ok) {
-        throw new UnauthorizedException('登录凭据已被使用，请重新进入');
+        throw new StaffTicketExchangeException('TICKET_REUSED', '登录凭据已被使用，请重新进入');
       }
       return;
     }
@@ -169,7 +191,7 @@ export class StaffSessionService {
       if (expireAt <= now) this.jtiMemory.delete(k);
     }
     if (this.jtiMemory.has(jti)) {
-      throw new UnauthorizedException('登录凭据已被使用，请重新进入');
+      throw new StaffTicketExchangeException('TICKET_REUSED', '登录凭据已被使用，请重新进入');
     }
     this.jtiMemory.set(jti, now + JTI_TTL_MS);
   }

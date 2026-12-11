@@ -3,6 +3,7 @@ import type { DictType } from '@meiliclub/shared';
 import {
   router,
   permissionProcedure,
+  getItemcodeClientService,
   getItemcodeDictSyncService,
   getItemcodeEventInboxService,
 } from '../../../trpc/trpc';
@@ -303,4 +304,14 @@ export const itemcodeRouter = router({
         outcome: 'outcome' in result ? result.outcome : undefined,
       };
     }),
+
+  /**
+   * 凭据连通性自检（2026-12-11 生产加固）：对 mono 发一次最小幂等签名 GET
+   * （dict.dealers pageSize=1，只读不写库），验证开关/凭据/URL/appId 一致性/scope，
+   * 顺带报时钟偏移（>60s 附 warning——员工票 120 秒会在跨机验证时过期）。
+   * 失败归一为结构化 error，不抛异常。
+   */
+  probe: permissionProcedure('itemcode', 'read').mutation(async () => {
+    return getItemcodeClientService().probe();
+  }),
 });
