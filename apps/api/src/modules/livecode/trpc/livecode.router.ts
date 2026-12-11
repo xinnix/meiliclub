@@ -3,6 +3,7 @@ import {
   CreateLiveCodeSchema,
   LiveCodeStatusSchema,
   UpdateLiveCodeSchema,
+  WelcomeCardConfigSchema,
 } from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
 import { getLiveCodeService, getStoreLiveCodeBatchService } from '../../../trpc/trpc';
@@ -103,6 +104,27 @@ export const liveCodeRouter = router({
     .input(z.object({ id: z.string(), status: LiveCodeStatusSchema }))
     .mutation(async ({ ctx, input }) => {
       return getLiveCodeService().setStatus(input.id, input.status, ctx.user?.id);
+    }),
+
+  // ─── 全局默认欢迎语（直加无活码归因时的卡型兜底；设置卡与活码列表同页）───
+
+  getWelcomeDefault: permissionProcedure('livecode', 'read').query(() =>
+    getLiveCodeService().getWelcomeDefault(),
+  ),
+
+  saveWelcomeDefault: permissionProcedure('livecode', 'update')
+    .input(
+      z.object({
+        card: WelcomeCardConfigSchema.nullable(),
+        skinCoverUrl: z.string().max(2048).nullable(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      await getLiveCodeService().saveWelcomeDefault({
+        card: input.card ?? null,
+        skinCoverUrl: input.skinCoverUrl ?? null,
+      });
+      return { success: true as const };
     }),
 
   // ─── 门店活码批量生成绑定（区域码强化；一店一码多人接待）───

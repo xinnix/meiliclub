@@ -330,9 +330,7 @@ describe('WelcomeMessageService', () => {
   it('活码绑券新客 → 福利发放 + 欢迎语带小程序卡片 + 文案注入福利行', async () => {
     const deps = buildDeps({
       benefit: {
-        couponId: 'cpn1',
-        couponToken: 'tok123',
-        templateName: '焕新礼遇',
+        kind: 'COUPON',
         productName: '润透保湿套组',
         card: {
           appid: 'wx123',
@@ -353,6 +351,7 @@ describe('WelcomeMessageService', () => {
     );
     const chatArgs = deps.llmClient.chat.mock.calls[0][0];
     expect(chatArgs.userContent).toContain('润透保湿套组');
+    expect(chatArgs.userContent).toContain('引导点击卡片领取');
     expect(deps.wecomApi.sendWelcomeMsg).toHaveBeenCalledWith(
       'tk',
       expect.objectContaining({
@@ -362,6 +361,125 @@ describe('WelcomeMessageService', () => {
           page: expect.stringContaining('token=tok123'),
         }),
       }),
+    );
+  });
+
+  it('COUPON 兜底文案 → 追加「领取专属好礼」句（现状口径）', async () => {
+    const deps = buildDeps({
+      chat: vi.fn().mockRejectedValue(new Error('timeout')),
+      benefit: { kind: 'COUPON', productName: '润透保湿套组', card: null },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    const content = deps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content;
+    expect(content).toContain('点击下方卡片即可领取您的专属好礼～');
+  });
+
+  it('PRODUCT 卡 → LLM 引导「看看这件{商品名}」+ 兜底追加句 + 卡片随发', async () => {
+    const deps = buildDeps({
+      benefit: {
+        kind: 'PRODUCT',
+        productName: '焕能精华',
+        card: {
+          appid: 'wx123',
+          title: '焕能精华',
+          picMediaId: 'MEDIA',
+          page: 'pages/product/detail.html?id=p1',
+        },
+      },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    const chatArgs = deps.llmClient.chat.mock.calls[0][0];
+    expect(chatArgs.userContent).toContain('点击下方卡片看看这件焕能精华');
+    expect(deps.wecomApi.sendWelcomeMsg).toHaveBeenCalledWith(
+      'tk',
+      expect.objectContaining({
+        code: 'WC1',
+        miniprogram: expect.objectContaining({
+          page: 'pages/product/detail.html?id=p1',
+          title: '焕能精华',
+        }),
+      }),
+    );
+    // 兜底分档：LLM 失败时同样带商品卡追加句
+    const fallbackDeps = buildDeps({
+      chat: vi.fn().mockRejectedValue(new Error('timeout')),
+      benefit: { kind: 'PRODUCT', productName: '焕能精华', card: null },
+    });
+    await createService(fallbackDeps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    expect(fallbackDeps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content).toContain(
+      '点击下方卡片看看这件焕能精华～',
+    );
+  });
+
+  it('SKIN 卡 → LLM 引导测肤 + 兜底追加句，文案不提商品福利', async () => {
+    const deps = buildDeps({
+      benefit: {
+        kind: 'SKIN',
+        card: {
+          appid: 'wx123',
+          title: '免费测测你的肤质',
+          picMediaId: 'MEDIA',
+          page: 'pages/skin/index.html',
+        },
+      },
+    });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    const chatArgs = deps.llmClient.chat.mock.calls[0][0];
+    expect(chatArgs.userContent).toContain('免费测测你的肤质');
+    const fallbackDeps = buildDeps({
+      chat: vi.fn().mockRejectedValue(new Error('timeout')),
+      benefit: { kind: 'SKIN', card: null },
+    });
+    await createService(fallbackDeps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    const content = fallbackDeps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content;
+    expect(content).toContain('点击下方卡片免费测测你的肤质～');
+    expect(content).not.toContain('专属好礼');
+  });
+
+  it('NONE 卡 → 无卡片（纯文本），文案不引导卡片', async () => {
+    const deps = buildDeps({ benefit: { kind: 'NONE', card: null } });
+    await createService(deps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    expect(deps.wecomApi.sendWelcomeMsg).toHaveBeenCalledWith('tk', {
+      code: 'WC1',
+      content: '专属欢迎语！',
+    });
+    const chatArgs = deps.llmClient.chat.mock.calls[0][0];
+    expect(chatArgs.userContent).toContain('不要引导点击卡片');
+    const fallbackDeps = buildDeps({
+      chat: vi.fn().mockRejectedValue(new Error('timeout')),
+      benefit: { kind: 'NONE', card: null },
+    });
+    await createService(fallbackDeps).sendWelcome({
+      corpId: 'corp',
+      externalUserId: 'wmX',
+      welcomeCode: 'WC1',
+    });
+    expect(fallbackDeps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content).not.toContain(
+      '点击下方卡片',
     );
   });
 

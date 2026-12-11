@@ -4,6 +4,7 @@ import { AgentResolverService } from '../../../shared/services/agent-resolver.se
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { LlmClientService, type LlmTraceMeta } from '../../../shared/services/llm-client.service';
+import type { WelcomeCardKind } from '@meiliclub/shared';
 import { WecomApiService } from './wecom-api.service';
 import { WelcomeBenefitService, type WelcomeBenefit } from './welcome-benefit.service';
 
@@ -128,7 +129,7 @@ export class WelcomeMessageService {
       isKnown,
       benefit,
     );
-    const content = await this.generateContent(resolved, vars, contact.id);
+    const content = await this.generateContent(resolved, vars, contact.id, benefit?.kind ?? 'NONE');
 
     const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
     if (!secret) {
@@ -191,23 +192,22 @@ export class WelcomeMessageService {
     };
   }
 
-  /** LLM 生成（8s 限时）→ fallbackText 变量替换 → 硬编码默认 */
+  /** LLM 生成（8s 限时）→ fallbackText 变量替换 → 硬编码默认；引导话术按卡型分档 */
   private async generateContent(
     resolved: ResolvedAgentLlm,
     vars: WelcomeVars,
     contactId: string,
+    cardKind: WelcomeCardKind,
   ): Promise<string> {
     const systemPrompt =
       resolved.personaPrompt ||
-      '你是商家的专属顾问，正在微信上迎接一位添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；老客户用欢迎回来的口吻，新朋友自然打招呼；如提供了客户购买过的产品可自然提及并附一句使用关照；如已发放专属福利则自然提及并引导客户点击下方卡片领取；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
+      '你是商家的专属顾问，正在微信上迎接一位添加你的客户。写一条口语化的欢迎语：亲切自然、不超过 60 字、不夸大承诺；老客户用欢迎回来的口吻，新朋友自然打招呼；如提供了客户购买过的产品可自然提及并附一句使用关照；如上下文提示已附卡片或福利，则自然提及并按提示引导客户点击下方卡片；结尾引导客户去小程序看看。只输出欢迎语本身，不要任何解释。';
     const userContent = [
       `客户称呼：${vars.nickname}`,
       `客户关系：${vars.isKnown ? '老客户（此前在小程序互动或购买过，欢迎回来）' : '新朋友（初次添加）'}`,
       vars.skuNames ? `购买过的产品：${vars.skuNames}` : '暂无购买记录，不要提及具体产品',
       `来源渠道：${vars.channel}`,
-      vars.benefitProduct
-        ? `已发放专属福利：「${vars.benefitProduct}」，欢迎语中自然提及，引导点击卡片领取，不要编造其他福利内容`
-        : '未发放福利，不要提及任何优惠或福利',
+      this.benefitInstruction(cardKind, vars.benefitProduct),
     ].join('\n');
 
     const connection = { apiUrl: resolved.apiUrl, apiKey: resolved.apiKey };
@@ -238,7 +238,38 @@ export class WelcomeMessageService {
       this.logger.warn('LLM 未配置，欢迎语使用兜底模板');
     }
     const base = this.renderFallback(resolved.fallbackText || DEFAULT_FALLBACK, vars);
-    return vars.benefitProduct ? `${base} 点击下方卡片即可领取您的专属好礼～` : base;
+    const appendix = this.cardAppendix(cardKind, vars.benefitProduct);
+    return appendix ? `${base} ${appendix}` : base;
+  }
+
+  /** LLM 上下文的卡型引导指令（fallback 模板保持场景级一份，卡型分档只在这里与追加句） */
+  private benefitInstruction(kind: WelcomeCardKind, productName?: string): string {
+    switch (kind) {
+      case 'COUPON':
+        return productName
+          ? `已发放专属福利：「${productName}」，欢迎语中自然提及，引导点击卡片领取，不要编造其他福利内容`
+          : '未发放福利，不要提及任何优惠或福利';
+      case 'PRODUCT':
+        return `已附商品卡片：「${productName}」，欢迎语中自然提及，结尾引导客户点击下方卡片看看这件${productName}，不要编造优惠或福利`;
+      case 'SKIN':
+        return '已附测肤卡片，结尾自然引导客户点击下方卡片免费测测你的肤质，不要编造优惠或福利';
+      default:
+        return '未附带卡片或福利，不要提及任何优惠或福利，也不要引导点击卡片';
+    }
+  }
+
+  /** 兜底模板的卡型追加句（NONE 不追加） */
+  private cardAppendix(kind: WelcomeCardKind, productName?: string): string {
+    switch (kind) {
+      case 'COUPON':
+        return productName ? '点击下方卡片即可领取您的专属好礼～' : '';
+      case 'PRODUCT':
+        return `点击下方卡片看看这件${productName ?? '好物'}～`;
+      case 'SKIN':
+        return '点击下方卡片免费测测你的肤质～';
+      default:
+        return '';
+    }
   }
 
   /** {{var}} 占位替换；未知变量替换为空串 */
