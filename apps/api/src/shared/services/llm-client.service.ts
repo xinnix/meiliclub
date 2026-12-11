@@ -90,12 +90,15 @@ function classifyError(e: unknown, timedOut: boolean): { errorClass: string; err
  * input_audio.data 的 Data URI 前缀 mime（按容器格式）。qwen 系 ASR 的 data 字段只收
  * 音频 URL 或 Base64 Data URI（官方文档「URL or Base64 Data URI」；裸 base64 会被当
  * URL 解析报 400「The provided URL does not appear to be valid」，2026-12-09 实测）。
+ * amr：企微客服语音原生容器（8k AMR-NB）；mime 不敏感（audio/amr 与 octet-stream
+ * fallback 均实测 200，2026-12-11，qwen3-asr-flash 经 compatible-mode），靠 format 字段识别。
  */
 const AUDIO_MIME_BY_FORMAT: Record<string, string> = {
   mp3: 'audio/mpeg',
   wav: 'audio/wav',
   aac: 'audio/aac',
   m4a: 'audio/mp4',
+  amr: 'audio/amr',
 };
 
 export interface LlmChatParams {

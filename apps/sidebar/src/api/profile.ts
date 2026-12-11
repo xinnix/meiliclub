@@ -77,7 +77,7 @@ export interface ProfileResponse {
     firstOrderAt: string | null;
     lastOrderAt: string | null;
   };
-  recentMessages: { role: string; content: string; createdAt: string }[];
+  recentMessages: { role: string; type?: string; content: string; createdAt: string }[];
 }
 
 export interface JsapiConfig {

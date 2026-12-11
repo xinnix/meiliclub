@@ -140,6 +140,35 @@ function makeDeps(opts: Record<string, any> = {}) {
     agent,
     { buildMemorySection: async () => undefined } as any,
     llm,
+    // AsrConfigService mock：复刻共享解析链最小形状（绑定接入 → 历史 ASR_* → null；
+    // 含 ASR_MODEL 显式覆盖与 llmConfigId 透传），供 asrAvailable/语音转写用例区分配置形态
+    {
+      resolve: vi.fn(async () => {
+        const boundId = (settings.get('ASR_LLM_CONFIG_ID') as string | undefined)?.trim();
+        if (boundId) {
+          const cfg = await prisma.llmConfig.findUnique({ where: { id: boundId } });
+          if (cfg?.enabled && cfg.apiUrl && cfg.apiKey) {
+            return {
+              apiUrl: cfg.apiUrl,
+              apiKey: cfg.apiKey,
+              model:
+                (settings.get('ASR_MODEL') as string | undefined)?.trim() ||
+                cfg.model ||
+                'qwen3-asr-flash',
+              llmConfigId: cfg.id,
+            };
+          }
+        }
+        const apiUrl = (settings.get('ASR_API_URL') as string | undefined)?.trim();
+        const apiKey = (settings.get('ASR_API_KEY') as string | undefined)?.trim();
+        if (!apiUrl || !apiKey) return null;
+        return {
+          apiUrl,
+          apiKey,
+          model: (settings.get('ASR_MODEL') as string | undefined)?.trim() || 'qwen3-asr-flash',
+        };
+      }),
+    } as any,
   );
   return { service, prisma, settings, knowledge, compliance, kernel, agent, contextProvider, llm };
 }

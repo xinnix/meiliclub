@@ -963,6 +963,18 @@ async function main() {
       thinkingEnabled: false,
     },
   });
+  // KF 入站图片理解（媒体管线 L3，docs/dev/kf-media-handling-plan.md §5.5）：
+  // VLM 定向客服语境描述；出参纯文本描述，显式关 thinking（deepseek thinking 吃满 maxTokens 既有坑）
+  await prisma.agentProfile.upsert({
+    where: { sceneKey: 'kf_media_vision' },
+    update: {},
+    create: {
+      sceneKey: 'kf_media_vision',
+      name: '客服图片理解',
+      enabled: true,
+      thinkingEnabled: false,
+    },
+  });
   // 商城导购助手（S4）：预算收紧（同步 HTTP 等待，2 轮/20s），仅 3 只读工具白名单
   await prisma.agentProfile.upsert({
     where: { sceneKey: 'mall_assistant' },

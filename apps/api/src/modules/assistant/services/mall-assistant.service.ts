@@ -24,6 +24,7 @@ import { MallLlmKernel } from './mall-llm-kernel';
 import { UserServiceProfileService } from '../../service-desk/services/user-service-profile.service';
 import { MallAgentService } from './mall-agent.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
+import { AsrConfigService } from '../../../shared/services/asr-config.service';
 
 // ─── 入参契约（REST 手动校验；小程序端不入 tRPC 强类型体系） ─────────────
 
@@ -84,6 +85,7 @@ export class MallAssistantService {
     agent: MallAgentService,
     private readonly userServiceProfile: UserServiceProfileService,
     private readonly llm: LlmClientService,
+    private readonly asrConfig: AsrConfigService,
   ) {
     // mall 通道引擎装配（KF 侧同构：createKfConversationEngine 工厂在 wechat-kf）
     this.engine = new ConversationEngine({
@@ -123,7 +125,7 @@ export class MallAssistantService {
       throw new BadRequestException('不支持的录音格式');
     }
 
-    const cfg = await this.resolveAsrConfig();
+    const cfg = await this.asrConfig.resolve();
     if (!cfg) {
       throw new BadRequestException('语音识别未配置，请联系商家管理员');
     }
@@ -150,44 +152,9 @@ export class MallAssistantService {
   }
 
   /**
-   * 语音识别配置解析链（对齐 EmbeddingService.resolveConfig）：
-   * 平台参数「语音识别接入」（ASR_LLM_CONFIG_ID → LlmConfig 行）优先；
-   * 无效/未选回退历史键 ASR_API_URL/KEY（deprecated，配置入口已从平台参数移除）；
-   * 全空 = null（语音输入不可用）。模型：ASR_MODEL 显式 > 接入默认模型 > qwen3-asr-flash。
-   * 绑定行每次解析直查，配置改完即生效（Embedding 同款，无缓存生命周期问题）。
+   * 语音识别配置解析链已提取为共享 AsrConfigService（KF 入站语音理解同源复用，
+   * docs/dev/kf-media-handling-plan.md §5.4 差异节：不建 KF_ASR_* 独立配置段）。
    */
-  private async resolveAsrConfig(): Promise<{
-    apiUrl: string;
-    apiKey: string;
-    model: string;
-    llmConfigId?: string;
-  } | null> {
-    const boundId = this.settings.get('ASR_LLM_CONFIG_ID')?.trim();
-    if (boundId) {
-      const cfg = await this.prisma.llmConfig
-        .findUnique({ where: { id: boundId } })
-        .catch(() => null);
-      if (cfg?.enabled && cfg.apiUrl && cfg.apiKey) {
-        return {
-          apiUrl: cfg.apiUrl.replace(/\/+$/, ''),
-          apiKey: cfg.apiKey,
-          model: this.settings.get('ASR_MODEL')?.trim() || cfg.model || 'qwen3-asr-flash',
-          llmConfigId: cfg.id,
-        };
-      }
-      this.logger.warn(
-        `平台参数「语音识别接入」指向的 LLM 接入无效（停用或缺少地址/密钥），回退历史 ASR_* 配置: ${boundId}`,
-      );
-    }
-    const apiUrl = this.settings.get('ASR_API_URL')?.trim();
-    const apiKey = this.settings.get('ASR_API_KEY')?.trim();
-    if (!apiUrl || !apiKey) return null;
-    return {
-      apiUrl,
-      apiKey,
-      model: this.settings.get('ASR_MODEL')?.trim() || 'qwen3-asr-flash',
-    };
-  }
 
   // ─── 配置与会话 ────────────────────────────────────────────
 
@@ -264,7 +231,7 @@ export class MallAssistantService {
 
     const history = await this.loadHistory(session.id);
     // 语音入口可用性：前端据此切换 placeholder/提示图标（未配置时文案不误导）
-    const asrAvailable = (await this.resolveAsrConfig()) !== null;
+    const asrAvailable = (await this.asrConfig.resolve()) !== null;
     return {
       sessionId: session.id,
       context: contextRef ? this.contextProvider.display(contextRef) : null,
