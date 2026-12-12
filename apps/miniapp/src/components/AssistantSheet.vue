@@ -238,6 +238,7 @@ function runAction(action: AssistantSuggestedAction) {
             <input
               v-model="input"
               class="input"
+              placeholder-class="input-placeholder"
               type="text"
               :placeholder="asrAvailable ? '可按住转文字' : '问问商品、订单、积分…'"
               confirm-type="send"
@@ -266,6 +267,7 @@ function runAction(action: AssistantSuggestedAction) {
           <input
             v-model="input"
             class="input"
+            placeholder-class="input-placeholder"
             type="text"
             placeholder="问问商品、订单、积分…"
             confirm-type="send"
@@ -604,7 +606,12 @@ function runAction(action: AssistantSuggestedAction) {
   background: #f6f5f8;
   border-radius: 999rpx;
   font-size: 28rpx;
+  /* 显式声明文字色：darkmode 下微信原生 input 默认文字随系统变白，浅色底上不可见 */
+  color: #2a2a2e;
   box-sizing: border-box;
+}
+.input-placeholder {
+  color: #8a8a92;
 }
 /* 长按输入框说话：mic 提示图标（点击出提示）+ input 包裹层（longpress 起录） */
 .mic-btn {

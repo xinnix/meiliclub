@@ -234,6 +234,7 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
             <input
               v-model="commentInput"
               class="comment-input"
+              placeholder-class="comment-input-placeholder"
               placeholder="说说你的想法…"
               :maxlength="500"
               confirm-type="send"
@@ -463,6 +464,12 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
   border-radius: 36rpx;
   padding: 0 28rpx;
   font-size: 26rpx;
+  /* 显式声明文字色：darkmode 下微信原生 input 默认文字随系统变白，浅色底上不可见 */
+  color: #2a2a2e;
+}
+
+.comment-input-placeholder {
+  color: #9a9aa2;
 }
 
 .comment-send {
