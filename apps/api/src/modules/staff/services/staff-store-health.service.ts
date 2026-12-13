@@ -287,6 +287,7 @@ export class StaffStoreHealthService {
   /**
    * 范围过滤（resolveScope 照 staff-store-visit 先例）：HQ=ANY / DEALER=dealerExternalId 辖区 /
    * STORE·SELF=StoreStaff.externalId=staffExtId → 门店。未关联/停用门店档案 → 403（范围校验先于返回）。
+   * 例外：SELF+guide（美导挂经销商的区域岗位，无门店档案）→ 辖区视角（同 DEALER 过滤，响应 scope 标 DEALER）。
    */
   async listForStaff(
     staff: StaffIdentity,
@@ -298,7 +299,12 @@ export class StaffStoreHealthService {
     const dates = dateRangeStrs(dataDate, days);
 
     const scopeWhere: Prisma.StoreHealthSnapshotWhereInput = {};
-    if (staff.scope === 'DEALER') {
+    // 美导（guide）票面 scope=SELF 但无门店档案：健康域按区域岗位视角走经销商辖区过滤
+    // （方案 A，item 68），与 DEALER 分支同款（直属一层门店，不做 dealerPath 递归）。
+    // 响应 scope 标 DEALER 是健康域视角、仅供前端形态分流；美导会话身份仍是 SELF，
+    // 不影响 staff-jwt.guard 及其他 scope 消费点（staff-today/store-visit 等）。
+    const guideRegionView = staff.scope === 'SELF' && staff.identities.includes('guide');
+    if (staff.scope === 'DEALER' || guideRegionView) {
       scopeWhere.dealerExternalId = staff.dealerId;
     } else if (staff.scope === 'STORE' || staff.scope === 'SELF') {
       const storeStaff = await this.lookupStoreStaff(staff.staffExtId);
@@ -325,7 +331,7 @@ export class StaffStoreHealthService {
     });
 
     return {
-      scope: staff.scope,
+      scope: guideRegionView ? 'DEALER' : staff.scope,
       dataDate,
       items: rows.map((r) => this.toSnapshotView(r)),
     };
