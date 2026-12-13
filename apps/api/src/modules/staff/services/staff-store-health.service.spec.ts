@@ -370,6 +370,44 @@ describe('listForStaff（REST /api/staff/health 范围）', () => {
     );
   });
 
+  it('SELF+guide（美导）→ 辖区视角：dealerExternalId 过滤、不查门店档案、响应 scope=DEALER', async () => {
+    const { service, prisma } = makeService();
+    prisma.storeHealthSnapshot.findMany = vi.fn().mockResolvedValue(SNAPSHOT_ROWS);
+
+    const guideStaff: StaffIdentity = { ...HQ_STAFF, scope: 'SELF', identities: ['guide'] };
+    const res = await service.listForStaff(guideStaff, { date: DATE, days: 1 });
+
+    // 响应 scope=DEALER 是健康域视角（前端形态分流）；不落门店档案 lookup（无 403）
+    expect(res.scope).toBe('DEALER');
+    expect(prisma.storeStaff.findUnique).not.toHaveBeenCalled();
+    expect(prisma.storeHealthSnapshot.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { date: { in: [DATE] }, dealerExternalId: 8 },
+      }),
+    );
+    const whereArg = prisma.storeHealthSnapshot.findMany.mock.calls[0][0] as {
+      where: Record<string, unknown>;
+    };
+    expect(whereArg.where.storeExternalId).toBeUndefined();
+    expect(res.items).toHaveLength(1);
+  });
+
+  it('SELF+guide 辖区无快照 → items 空数组，不 403', async () => {
+    const { service } = makeService(); // storeHealthSnapshot.findMany 默认 []
+    const guideStaff: StaffIdentity = { ...HQ_STAFF, scope: 'SELF', identities: ['guide'] };
+    const res = await service.listForStaff(guideStaff, { date: DATE });
+    expect(res.items).toEqual([]);
+    expect(res.scope).toBe('DEALER');
+  });
+
+  it('SELF+expert（美容师）→ 本店行为不变：无门店档案仍 403 STAFF_HEALTH_NO_STORE_BINDING', async () => {
+    const { service } = makeService(); // storeStaff.findUnique → null
+    const expertStaff: StaffIdentity = { ...HQ_STAFF, scope: 'SELF', identities: ['expert'] };
+    await expect(service.listForStaff(expertStaff, { date: DATE })).rejects.toMatchObject({
+      errorCode: 'STAFF_HEALTH_NO_STORE_BINDING',
+    });
+  });
+
   it('date 缺省 = 昨日（UTC+8）；days 越界收敛 [1,90]', async () => {
     const { service, prisma } = makeService();
     prisma.storeHealthSnapshot.findMany = vi.fn().mockResolvedValue([]);
