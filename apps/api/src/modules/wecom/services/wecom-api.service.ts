@@ -354,11 +354,13 @@ export class WecomApiService {
       remark?: string;
       autoAddCustomerTag?: number;
       customerType?: number;
+      skipVerify?: boolean; // 外部客户添加是否免验证（企微文档 96348），默认 true=免验证
     },
   ): Promise<any> {
+    const { skipVerify, ...rest } = params;
     return this.post(
       `${WECOM_API_BASE}/externalcontact/add_contact_way?access_token=${accessToken}`,
-      params,
+      { ...rest, skip_verify: skipVerify ?? true },
     );
   }
 
@@ -376,6 +378,7 @@ export class WecomApiService {
       party?: string[];
       state?: string;
       remark?: string;
+      skipVerify?: boolean; // 外部客户添加是否免验证；仅传了才透传（局部更新语义，undefined 不进 body）
     },
   ): Promise<any> {
     return this.post(
@@ -388,6 +391,7 @@ export class WecomApiService {
         party: params.party,
         state: params.state,
         remark: params.remark,
+        skip_verify: params.skipVerify,
       },
     );
   }

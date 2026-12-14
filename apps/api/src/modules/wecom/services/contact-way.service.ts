@@ -83,6 +83,7 @@ export class ContactWayService {
       user: [memberUserid],
       state,
       remark: remark ?? '「联系我」活码（自动创建）',
+      skipVerify: true, // 免验证添加：显式传参防复发，不依赖企微历史默认语义
     });
 
     try {
