@@ -54,6 +54,25 @@ describe('WecomApiService 客户联系域', () => {
     expect(JSON.parse(init.body)).toMatchObject({ type: 2, scene: 2, state: 'lc_x' });
   });
 
+  it('addContactWay：默认 skip_verify=true（免验证），显式 skipVerify:false 可覆盖', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0, config_id: 'cfg1' }) });
+    await createService().addContactWay('tk', { type: 2, scene: 2, state: 'lc_x' });
+    const [, init1] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init1.body).skip_verify).toBe(true);
+
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0, config_id: 'cfg2' }) });
+    await createService().addContactWay('tk', {
+      type: 2,
+      scene: 2,
+      state: 'lc_x',
+      skipVerify: false,
+    });
+    const [, init2] = fetchMock.mock.calls[1];
+    expect(JSON.parse(init2.body).skip_verify).toBe(false);
+    // camelCase 参数不得泄漏进请求体
+    expect(JSON.parse(init2.body)).not.toHaveProperty('skipVerify');
+  });
+
   it('delContactWay：POST del_contact_way', async () => {
     fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0 }) });
     await createService().delContactWay('tk', 'cfg1');
@@ -82,6 +101,30 @@ describe('WecomApiService 客户联系域', () => {
       remark: undefined,
       party: undefined,
     });
+    // 不传 skipVerify 时不带该字段（局部更新语义）
+    expect(JSON.parse(init.body)).not.toHaveProperty('skip_verify');
+  });
+
+  it('updateContactWay：skipVerify 有值才透传 skip_verify（true/false 均透传）', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0 }) });
+    await createService().updateContactWay('tk', {
+      configId: 'cfg1',
+      type: 2,
+      scene: 2,
+      skipVerify: false,
+    });
+    const [, init1] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init1.body).skip_verify).toBe(false);
+
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0 }) });
+    await createService().updateContactWay('tk', {
+      configId: 'cfg1',
+      type: 2,
+      scene: 2,
+      skipVerify: true,
+    });
+    const [, init2] = fetchMock.mock.calls[1];
+    expect(JSON.parse(init2.body).skip_verify).toBe(true);
   });
 
   it('getJsapiTicket：返回 ticket', async () => {

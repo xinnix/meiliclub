@@ -50,7 +50,7 @@ describe('ContactWayService.resolveForMember', () => {
     expect(res.state).toBe('emp_zhangsan');
     expect(wecomApiService.addContactWay).toHaveBeenCalledWith(
       'token',
-      expect.objectContaining({ scene: 2, type: 1, state: 'emp_zhangsan' }),
+      expect.objectContaining({ scene: 2, type: 1, state: 'emp_zhangsan', skipVerify: true }),
     );
     expect(created[0]).toMatchObject({ qrUrl: 'https://qr/code.png', scene: 2 });
   });
