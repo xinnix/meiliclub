@@ -321,6 +321,24 @@ export class MallService {
         description,
         openid: user.openid,
       });
+
+      // 收款特约商户号快照（partner 模式）：退款/查单按订单快照定位历史收款方
+      const paySubMchid = this.wechatPayService.getActiveSubMchid?.() ?? null;
+      if (paySubMchid) {
+        try {
+          await this.prisma.order.update({
+            where: { id: order.id },
+            data: { paySubMchid },
+          });
+        } catch (error) {
+          // 快照失败不阻塞支付：回调入账时仍会按实际 sub_mchid 补写
+          this.logger.warn(
+            `预支付写入收款特约商户号失败（不阻塞支付）: orderNo=${order.orderNo}`,
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+      }
+
       return {
         orderNo: order.orderNo,
         totalAmountFen: order.totalAmountFen,

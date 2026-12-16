@@ -416,6 +416,64 @@ describe('MallService 支付', () => {
     });
   });
 
+  it('prepay 后写入订单收款特约商户号快照（partner 模式）', async () => {
+    ctx.order.findFirst.mockResolvedValue({
+      id: 'o1',
+      orderNo: 'WS20260909AAAAAA',
+      status: 'PENDING',
+      totalAmountFen: 9900,
+      expireAt: new Date(Date.now() + 60_000),
+      product: { name: '测试商品' },
+      items: [],
+    });
+    ctx.user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
+    (ctx.wechatPayService as any).getActiveSubMchid = vi.fn(() => '1900000100');
+
+    const result: any = await ctx.service.prepay('u1', 'WS20260909AAAAAA');
+
+    expect(ctx.order.update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: { paySubMchid: '1900000100' },
+    });
+    expect(result.package).toBe('prepay_id=prepay_id_demo');
+  });
+
+  it('direct 模式（getActiveSubMchid 为空或无该方法）不写 paySubMchid 快照', async () => {
+    ctx.order.findFirst.mockResolvedValue({
+      id: 'o1',
+      orderNo: 'WS20260909AAAAAA',
+      status: 'PENDING',
+      totalAmountFen: 9900,
+      expireAt: new Date(Date.now() + 60_000),
+      product: { name: '测试商品' },
+      items: [],
+    });
+    ctx.user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
+
+    await ctx.service.prepay('u1', 'WS20260909AAAAAA');
+
+    expect(ctx.order.update).not.toHaveBeenCalled();
+  });
+
+  it('快照写入失败不阻塞预支付', async () => {
+    ctx.order.findFirst.mockResolvedValue({
+      id: 'o1',
+      orderNo: 'WS20260909AAAAAA',
+      status: 'PENDING',
+      totalAmountFen: 9900,
+      expireAt: new Date(Date.now() + 60_000),
+      product: { name: '测试商品' },
+      items: [],
+    });
+    ctx.user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
+    ctx.order.update.mockRejectedValueOnce(new Error('db error'));
+    (ctx.wechatPayService as any).getActiveSubMchid = vi.fn(() => '1900000100');
+
+    const result: any = await ctx.service.prepay('u1', 'WS20260909AAAAAA');
+
+    expect(result.package).toBe('prepay_id=prepay_id_demo');
+  });
+
   it('非 PENDING 订单拒绝支付', async () => {
     ctx.order.findFirst.mockResolvedValue({
       id: 'o1',

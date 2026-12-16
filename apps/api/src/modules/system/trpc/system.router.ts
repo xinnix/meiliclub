@@ -30,6 +30,17 @@ export const systemRouter = router({
 
     const [database, redis] = await Promise.all([checkDatabase(ctx.prisma), checkRedis()]);
 
+    const payMode = val('WX_PAY_MODE').toLowerCase() === 'partner' ? 'partner' : 'direct';
+    /** 直连专属凭据：partner 模式复用 WX_PAY_SP_*，这些键不参与体检缺失统计（否则误报） */
+    const directPayKeys = new Set([
+      'WX_PAY_MCH_ID',
+      'WX_PAY_API_KEY',
+      'WX_PAY_SERIAL_NO',
+      'WX_PAY_PRIVATE_KEY_PEM',
+      'WX_PAY_PUBLIC_KEY_ID',
+      'WX_PAY_PUBLIC_KEY_PEM',
+    ]);
+
     const groups = SETTING_GROUPS.map((g) => {
       const fields = g.fields
         .filter((f) => !f.derivedOnly) // 派生字段由 PUBLIC_API_URL 自动生成，无需手配
@@ -39,7 +50,14 @@ export const systemRouter = router({
           configured: !!val(f.key),
           source: settings.getSource(f.key),
           isSecret: !!f.isSecret,
-          optional: !!f.optional,
+          optional:
+            g.key === 'wepay'
+              ? f.key === 'WX_PAY_SUB_MCH_ID'
+                ? payMode !== 'partner'
+                : payMode === 'partner' && directPayKeys.has(f.key)
+                  ? true
+                  : !!f.optional
+              : !!f.optional,
           help: f.help,
         }));
       return {
@@ -91,42 +109,84 @@ async function checkRedis() {
 async function buildConstraintChecks(prisma: PrismaService, val: (key: string) => string) {
   const checks: Array<{ key: string; label: string; ok: boolean; message: string }> = [];
 
-  // 支付 AppID 必须等于小程序 AppID（JSAPI 下单绑定约束，商家部署最常踩的坑）
+  // 支付 AppID 必须与小程序 AppID 一致（JSAPI 下单绑定约束，商家部署最常踩的坑）。
+  // partner 模式方式 B 以 sub_appid 调起支付，故比对 sub_appid；方式 A 仍比对 sp_appid
+  const partnerPay = val('WX_PAY_MODE').toLowerCase() === 'partner';
   const wepayAppId = val('WX_PAY_APP_ID');
+  const payAppIdForMini = partnerPay ? val('WX_PAY_SUB_APP_ID') || wepayAppId : wepayAppId;
   const miniAppId = val('WX_APP_ID');
-  const bothConfigured = !!wepayAppId && !!miniAppId;
+  const bothConfigured = !!payAppIdForMini && !!miniAppId;
   checks.push({
     key: 'wepay_appid_match',
-    label: '支付 AppID 与小程序 AppID 一致',
-    ok: bothConfigured && wepayAppId === miniAppId,
+    label: partnerPay
+      ? '支付 AppID（sp/sub）与小程序 AppID 一致'
+      : '支付 AppID 与小程序 AppID 一致',
+    ok: bothConfigured && payAppIdForMini === miniAppId,
     message: !bothConfigured
       ? '需先配置 WX_PAY_APP_ID 与 WX_APP_ID 后才能校验'
-      : wepayAppId === miniAppId
+      : payAppIdForMini === miniAppId
         ? '一致'
         : 'JSAPI 支付要求两者一致；不一致时小程序下单会失败',
   });
 
-  // 支付商户私钥：PEM 内容或文件路径二选一
-  const hasPrivateKey = !!(val('WX_PAY_PRIVATE_KEY_PEM') || val('WX_PAY_PRIVATE_KEY_PATH'));
+  // 支付商户私钥：PEM 内容或文件路径二选一。partner 模式复用服务商凭据
+  const hasPrivateKey = partnerPay
+    ? !!(val('WX_PAY_SP_PRIVATE_KEY_PEM') || val('WX_PAY_SP_PRIVATE_KEY_PATH'))
+    : !!(val('WX_PAY_PRIVATE_KEY_PEM') || val('WX_PAY_PRIVATE_KEY_PATH'));
   checks.push({
     key: 'wepay_private_key',
-    label: '支付商户私钥已配置',
+    label: partnerPay ? '服务商私钥已配置' : '支付商户私钥已配置',
     ok: hasPrivateKey,
-    message: hasPrivateKey ? '已配置' : '需配置商户私钥（apiclient_key.pem 内容或路径）',
+    message: hasPrivateKey
+      ? '已配置'
+      : partnerPay
+        ? '需配置服务商私钥（WX_PAY_SP_PRIVATE_KEY_PEM 或路径）'
+        : '需配置商户私钥（apiclient_key.pem 内容或路径）',
   });
 
-  // 支付公钥/平台证书：新版微信支付必需
-  const hasPublicKey = !!(
-    val('WX_PAY_PUBLIC_KEY_PEM') ||
-    val('WX_PAY_PUBLIC_KEY_PATH') ||
-    val('WX_PAY_PUBLIC_KEY_ID')
-  );
+  // 支付公钥/平台证书：新版微信支付必需。partner 模式复用服务商凭据
+  const hasPublicKey = partnerPay
+    ? !!(
+        val('WX_PAY_SP_PUBLIC_KEY_PEM') ||
+        val('WX_PAY_SP_PUBLIC_KEY_PATH') ||
+        val('WX_PAY_SP_PUBLIC_KEY_ID')
+      )
+    : !!(
+        val('WX_PAY_PUBLIC_KEY_PEM') ||
+        val('WX_PAY_PUBLIC_KEY_PATH') ||
+        val('WX_PAY_PUBLIC_KEY_ID')
+      );
   checks.push({
     key: 'wepay_public_key',
-    label: '支付公钥/平台证书已配置',
+    label: partnerPay ? '服务商支付公钥/平台证书已配置' : '支付公钥/平台证书已配置',
     ok: hasPublicKey,
-    message: hasPublicKey ? '已配置' : '需配置微信支付公钥（ID 或 pem 内容/路径）',
+    message: hasPublicKey
+      ? '已配置'
+      : partnerPay
+        ? '需配置服务商微信支付公钥（WX_PAY_SP_PUBLIC_KEY_ID / PEM 内容 / 路径）'
+        : '需配置微信支付公钥（ID 或 pem 内容/路径）',
   });
+
+  // partner 模式：服务商收款链路凭据完整性（sp_mchid + 特约商户号 + APIv3 密钥 + 证书序列号）
+  if (partnerPay) {
+    const spMchId = val('WX_PAY_SP_MCH_ID');
+    const subMchId = val('WX_PAY_SUB_MCH_ID');
+    const partnerReady = !!(
+      wepayAppId &&
+      spMchId &&
+      subMchId &&
+      val('WX_PAY_SP_API_KEY') &&
+      val('WX_PAY_SP_SERIAL_NO')
+    );
+    checks.push({
+      key: 'wepay_partner_credentials',
+      label: '服务商模式支付凭据完整',
+      ok: partnerReady,
+      message: partnerReady
+        ? `服务商号 ${spMchId} → 特约商户 ${subMchId}`
+        : 'partner 模式需配置 WX_PAY_APP_ID、WX_PAY_SUB_MCH_ID 以及服务商 WX_PAY_SP_MCH_ID / WX_PAY_SP_API_KEY / WX_PAY_SP_SERIAL_NO（平台参数 → 微信支付（服务商））',
+    });
+  }
 
   // LLM 就绪：KF 自动接待与侧边栏 Copilot 的前置。
   // 对话默认接入（平台参数 → AI 参数选定 LlmConfig）优先；未选时回退历史全局键（兼容存量部署）

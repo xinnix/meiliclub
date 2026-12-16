@@ -48,11 +48,13 @@ export class PaymentController {
         'wechatpay-serial': headers['wechatpay-serial'],
       });
 
-      // 幂等入账编排：金额不符/状态非法时抛错 → 返回 FAIL 让微信重试（重放幂等）
+      // 幂等入账编排：金额不符/状态非法时抛错 → 返回 FAIL 让微信重试（重放幂等）；
+      // partner 模式透传回调实际收款 sub_mchid，用于订单快照空写补全
       const order = await this.orderService.markPaidByOrderNo(
         payment.orderNo,
         payment.transactionId,
         payment.amount,
+        payment.subMchid,
       );
 
       res.status(200).send();
