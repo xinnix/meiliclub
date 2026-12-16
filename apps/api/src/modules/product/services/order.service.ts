@@ -437,8 +437,16 @@ export class OrderService extends BaseService<'order'> {
    * 支付成功编排（支付回调调用）：
    * 事务内 Order→PAID、Contact→CONVERTED、Session→CONVERTED 全链路同步。
    * 已 PAID 的重复回调幂等返回；金额与订单不符时拒绝入账（抛错 → 回调返回 FAIL）。
+   *
+   * @param paySubMchid partner 模式回调返回的实际收款特约商户号：
+   *   推进 PAID 时空写补全订单快照；与已存快照不一致时拒绝入账（防串户）
    */
-  async markPaidByOrderNo(orderNo: string, transactionId: string, expectedAmountFen?: number) {
+  async markPaidByOrderNo(
+    orderNo: string,
+    transactionId: string,
+    expectedAmountFen?: number,
+    paySubMchid?: string,
+  ) {
     let transitioned = false; // 幂等跳过的重复回调不打事件
     const updated = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { orderNo } });
@@ -453,8 +461,22 @@ export class OrderService extends BaseService<'order'> {
         );
       }
 
+      // 收款方校验：订单已冻结的快照必须与回调实际收款商户号一致（config 变更导致的串户拒收）
+      if (paySubMchid && order.paySubMchid && order.paySubMchid !== paySubMchid) {
+        this.logger.error(
+          `回调收款商户号不符，拒绝入账: 订单 ${orderNo} 快照 ${order.paySubMchid}，回调 ${paySubMchid}`,
+        );
+        throw new Error(
+          `Pay sub_mchid mismatch for order ${orderNo}: expected ${order.paySubMchid}, got ${paySubMchid}`,
+        );
+      }
+
       if (order.status === 'PAID') {
         this.logger.log(`订单 ${orderNo} 已是 PAID，幂等跳过`);
+        // 支付回调晚于状态推进时仍补齐收款商户号快照（仅空写）
+        if (paySubMchid && !order.paySubMchid) {
+          return tx.order.update({ where: { id: order.id }, data: { paySubMchid } });
+        }
         return order;
       }
       if (order.status !== 'PENDING') {
@@ -467,6 +489,7 @@ export class OrderService extends BaseService<'order'> {
           status: 'PAID',
           paidAt: new Date(),
           paidTransactionId: transactionId,
+          ...(paySubMchid && !order.paySubMchid ? { paySubMchid } : {}),
         },
       });
 

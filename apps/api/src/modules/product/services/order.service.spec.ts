@@ -121,6 +121,99 @@ describe('OrderService.markPaidByOrderNo', () => {
     expect(pointsService.earnForOrder).not.toHaveBeenCalled();
   });
 
+  it('PENDING 订单入账时透传 paySubMchid 空写补全快照', async () => {
+    const pendingOrder = {
+      id: 'o5',
+      orderNo: 'WS20260910FFFFF1',
+      status: 'PENDING',
+      source: 'MINIAPP',
+      contactId: null,
+      sessionId: null,
+      totalAmountFen: 100,
+      paySubMchid: null,
+    };
+    const tx = {
+      order: {
+        findUnique: vi.fn(async () => pendingOrder),
+        update: vi.fn(async (args: any) => ({ ...pendingOrder, ...args.data })),
+      },
+      contact: { update: vi.fn() },
+      conversationSession: { update: vi.fn() },
+    };
+    const { service } = createOrderService(undefined, tx);
+
+    await service.markPaidByOrderNo('WS20260910FFFFF1', 'tx_sub', 100, '1900000100');
+
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'o5' },
+        data: expect.objectContaining({
+          status: 'PAID',
+          paySubMchid: '1900000100',
+        }),
+      }),
+    );
+  });
+
+  it('回调 paySubMchid 与订单已存快照不一致时拒绝入账（防串户）', async () => {
+    const pendingOrder = {
+      id: 'o6',
+      orderNo: 'WS20260910FFFFF2',
+      status: 'PENDING',
+      source: 'MINIAPP',
+      contactId: null,
+      sessionId: null,
+      totalAmountFen: 100,
+      paySubMchid: '1900000100',
+    };
+    const tx = {
+      order: {
+        findUnique: vi.fn(async () => pendingOrder),
+        update: vi.fn(),
+      },
+      contact: { update: vi.fn() },
+      conversationSession: { update: vi.fn() },
+    };
+    const { service } = createOrderService(undefined, tx);
+
+    await expect(
+      service.markPaidByOrderNo('WS20260910FFFFF2', 'tx_sub', 100, '1900000999'),
+    ).rejects.toThrow('Pay sub_mchid mismatch');
+    expect(tx.order.update).not.toHaveBeenCalled();
+  });
+
+  it('订单已 PAID 且缺 paySubMchid 时幂等补写快照', async () => {
+    const paidOrder = {
+      id: 'o7',
+      orderNo: 'WS20260910FFFFF3',
+      status: 'PAID',
+      source: 'MINIAPP',
+      paySubMchid: null,
+    };
+    const tx = {
+      order: {
+        findUnique: vi.fn(async () => paidOrder),
+        update: vi.fn(async (args: any) => ({ ...paidOrder, ...args.data })),
+      },
+      contact: { update: vi.fn() },
+      conversationSession: { update: vi.fn() },
+    };
+    const { service } = createOrderService(undefined, tx);
+
+    const result = await service.markPaidByOrderNo(
+      'WS20260910FFFFF3',
+      'tx_sub',
+      undefined,
+      '1900000100',
+    );
+
+    expect(tx.order.update).toHaveBeenCalledWith({
+      where: { id: 'o7' },
+      data: { paySubMchid: '1900000100' },
+    });
+    expect(result.paySubMchid).toBe('1900000100');
+  });
+
   it('PENDING 订单支付成功后同步 Contact/Session 状态并发积分', async () => {
     const pendingOrder = {
       id: 'o1',

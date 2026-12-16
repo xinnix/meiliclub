@@ -163,6 +163,8 @@ export const orderRouter = createCrudRouterWithCustom(
             totalAmount: order.totalAmountFen, // 分
             refundAmount: order.totalAmountFen, // 全额退款，单位：分
             reason: data.refundReason,
+            // partner 模式按订单快照定位历史收款商户号，防切换配置后退不了老单
+            subMchid: order.paySubMchid ?? undefined,
           });
         } catch (err: any) {
           // 微信退款失败，回滚 REFUNDING 状态

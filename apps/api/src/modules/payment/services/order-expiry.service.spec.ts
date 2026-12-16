@@ -5,8 +5,8 @@ import { OrderService } from '../../product/services/order.service';
 /** 构造带 mock 依赖的 OrderExpiryService；两段查询按 source 分流返回 */
 function createService(
   opts: {
-    redeemOrders?: { id: string; orderNo: string }[];
-    plainOrders?: { id: string; orderNo: string }[];
+    redeemOrders?: { id: string; orderNo: string; paySubMchid?: string | null }[];
+    plainOrders?: { id: string; orderNo: string; paySubMchid?: string | null }[];
     queryError?: Error;
     queryResult?: { status: string; transactionId?: string };
   } = {},
@@ -145,6 +145,28 @@ describe('OrderExpiryService.cancelExpiredOrders', () => {
     await service.cancelExpiredOrders();
 
     expect(orderService.cancelExpiredOrder).not.toHaveBeenCalled();
+  });
+
+  it('查单优先透传订单 paySubMchid 快照（partner 模式历史收款方）', async () => {
+    const { service, wechatPayService } = createService({
+      redeemOrders: [{ id: 'o1', orderNo: 'WS1', paySubMchid: '1900000777' }],
+      queryResult: { status: 'NOTPAY' },
+    });
+
+    await service.cancelExpiredOrders();
+
+    expect(wechatPayService.queryOrder).toHaveBeenCalledWith('WS1', { subMchid: '1900000777' });
+  });
+
+  it('订单无 paySubMchid 快照时查单不传 subMchid（回落当前配置）', async () => {
+    const { service, wechatPayService } = createService({
+      plainOrders: [{ id: 'p1', orderNo: 'WS2', paySubMchid: null }],
+      queryResult: { status: 'NOTPAY' },
+    });
+
+    await service.cancelExpiredOrders();
+
+    expect(wechatPayService.queryOrder).toHaveBeenCalledWith('WS2', undefined);
   });
 
   it('普通单 查询返回「订单不存在」→ 安全关单', async () => {

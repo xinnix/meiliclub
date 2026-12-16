@@ -38,13 +38,13 @@ export class OrderExpiryService {
         status: 'PENDING',
         expireAt: { lt: new Date(Date.now() - 5 * 60 * 1000) }, // 避开支付进行中
       },
-      select: { id: true, orderNo: true },
+      select: { id: true, orderNo: true, paySubMchid: true },
       take: 20,
     });
 
     for (const order of orders) {
       try {
-        if (!(await this.ensureWechatClosed(order.orderNo, '换购单'))) continue;
+        if (!(await this.ensureWechatClosed(order.orderNo, '换购单', order.paySubMchid))) continue;
         await this.orderService.cancelExpiredRedeemOrder(order.id);
       } catch (error) {
         this.logger.warn(
@@ -62,13 +62,13 @@ export class OrderExpiryService {
         status: 'PENDING',
         expireAt: { lt: new Date(Date.now() - 5 * 60 * 1000) },
       },
-      select: { id: true, orderNo: true },
+      select: { id: true, orderNo: true, paySubMchid: true },
       take: 20,
     });
 
     for (const order of orders) {
       try {
-        if (!(await this.ensureWechatClosed(order.orderNo, '订单'))) continue;
+        if (!(await this.ensureWechatClosed(order.orderNo, '订单', order.paySubMchid))) continue;
         await this.orderService.cancelExpiredOrder(order.id);
       } catch (error) {
         this.logger.warn(
@@ -82,9 +82,17 @@ export class OrderExpiryService {
    * 关单前微信侧支付状态预检：返回 true = 确认可关（NOTPAY/CLOSED，或不可能有在途支付）。
    * SUCCESS（已付未入账）记警告返回 false，留给回调；其余查询失败保守返回 false 跳过本轮。
    */
-  private async ensureWechatClosed(orderNo: string, label: string): Promise<boolean> {
+  private async ensureWechatClosed(
+    orderNo: string,
+    label: string,
+    paySubMchid?: string | null,
+  ): Promise<boolean> {
     try {
-      const pay = await this.wechatPayService.queryOrder(orderNo);
+      // partner 模式按订单快照定位历史收款特约商户号，防止切换配置后查不到老单
+      const pay = await this.wechatPayService.queryOrder(
+        orderNo,
+        paySubMchid ? { subMchid: paySubMchid } : undefined,
+      );
       if (pay.status === 'SUCCESS') {
         // 已支付但回调未达：不关单，记警告留人工/回调排查
         this.logger.warn(

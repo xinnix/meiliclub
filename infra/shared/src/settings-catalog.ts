@@ -240,18 +240,55 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     domain: 'channel',
     kind: 'system',
     label: '微信支付',
-    description: 'JSAPI 支付与退款（商户平台 APIv3）',
+    description:
+      'JSAPI 支付与退款（商户平台 APIv3）。WX_PAY_MODE=direct 走直连普通商户（默认）；WX_PAY_MODE=partner 切微信支付普通服务商模式，直接复用「微信支付（服务商）」组的 WX_PAY_SP_* 凭据，无需重复填写直连商户号 / APIv3 密钥 / 证书',
     guideLabel: '微信支付商户平台',
     guideUrl: 'https://pay.weixin.qq.com',
     fields: [
+      {
+        key: 'WX_PAY_MODE',
+        label: '支付接入模式',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'direct',
+        options: [
+          { label: '直连普通商户（direct）', value: 'direct' },
+          { label: '微信支付服务商模式（partner）', value: 'partner' },
+        ],
+        help: '默认 direct（存量部署零改动）。partner=服务商模式，复用「微信支付（服务商）」组的 WX_PAY_SP_* 凭据；下单/退款/回调验签均以服务商身份进行',
+        placeholder: 'direct',
+      },
       {
         key: 'WX_PAY_APP_ID',
         label: '支付 AppID',
         type: 'text',
         isSecret: false,
-        help: '必须与小程序 AppID 一致（商户平台已绑定）',
+        help: '必须与小程序 AppID 一致（商户平台已绑定）；partner 模式作为 sp_appid',
       },
-      { key: 'WX_PAY_MCH_ID', label: '商户号', type: 'text', isSecret: false },
+      {
+        key: 'WX_PAY_SUB_MCH_ID',
+        label: '特约商户号（partner 必填）',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: 'partner 模式必填：本品牌子公司在服务商下的收款特约商户号（sub_mchid，同时是连锁品牌分账的 brand_mchid）。direct 模式留空',
+      },
+      {
+        key: 'WX_PAY_SUB_APP_ID',
+        label: '特约子商户 AppID（选填）',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '仅 partner 模式方式 B（>5 品牌、子商户绑定独立 AppID）填写。留空 = 方式 A：直接用 WX_PAY_APP_ID 作为 sp_appid，下单传 payer.sp_openid',
+      },
+      {
+        key: 'WX_PAY_MCH_ID',
+        label: '商户号',
+        type: 'text',
+        isSecret: false,
+        help: '仅 WX_PAY_MODE=direct 时生效；partner 模式复用「微信支付（服务商）」组的 WX_PAY_SP_MCH_ID',
+      },
       {
         key: 'WX_PAY_API_KEY',
         label: 'APIv3 密钥',
@@ -335,7 +372,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'system',
     label: '微信支付（服务商）',
     description:
-      '门店/经销商特约商户进件与分账用的服务商凭据，与上方直连商户号相互独立。配套的敏感信息加密密钥 MERCHANT_SENSITIVE_KEY 走环境变量（不进库）',
+      '门店/经销商特约商户进件与分账用的服务商凭据，与上方直连商户号相互独立；WX_PAY_MODE=partner 时支付/退款/回调验签也复用本组凭据（无需重复填写直连 WX_PAY_MCH_ID / WX_PAY_API_KEY / 证书）。配套的敏感信息加密密钥 MERCHANT_SENSITIVE_KEY 走环境变量（不进库）',
     guideLabel: '微信支付商户平台（服务商）',
     guideUrl: 'https://pay.weixin.qq.com',
     fields: [
@@ -401,7 +438,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '品牌（服务商）商户全称',
         type: 'text',
         isSecret: false,
-        help: '分账接收方名称：给特约商户添加品牌商户号为分账接收方时须与微信登记全称一致',
+        help: '品牌子公司商户全称（与 WX_PAY_SUB_MCH_ID 一致）：连锁品牌分账添加接收方 / 请求分账时须与微信登记全称一致',
         optional: true,
       },
       {
