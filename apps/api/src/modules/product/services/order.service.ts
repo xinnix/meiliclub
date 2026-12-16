@@ -4,6 +4,10 @@ import { Prisma } from '@meiliclub/database';
 import { BaseService } from '../../../common/base.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
+import {
+  buildStoreOrderAttributionSnapshot,
+  resolveOrderAttributionSnapshot,
+} from '../../../common/order-attribution.helper';
 import { PointsService } from '../../points/services/points.service';
 import { GiftService } from '../../points/services/gift.service';
 import { MembershipService } from '../../points/services/membership.service';
@@ -212,6 +216,10 @@ export class OrderService extends BaseService<'order'> {
 
     await this.prisma.$transaction(async (tx) => {
       await this.reserveStock(tx, lines);
+      const attribution = await resolveOrderAttributionSnapshot(tx, {
+        userId: data.userId,
+        contactId: data.contactId,
+      });
       const order = await tx.order.create({
         data: {
           orderNo,
@@ -227,6 +235,7 @@ export class OrderService extends BaseService<'order'> {
           expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
           metadata: data.metadata,
           createdById: data.userId,
+          ...attribution,
         },
       });
       await tx.orderItem.createMany({
@@ -288,6 +297,7 @@ export class OrderService extends BaseService<'order'> {
 
     await this.prisma.$transaction(async (tx) => {
       await this.reserveStock(tx, lines);
+      const attribution = await resolveOrderAttributionSnapshot(tx, { userId: data.userId });
       const order = await tx.order.create({
         data: {
           orderNo,
@@ -307,6 +317,7 @@ export class OrderService extends BaseService<'order'> {
             detail: address.detail,
           },
           expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
+          ...attribution,
         },
       });
       await tx.orderItem.createMany({
@@ -354,7 +365,13 @@ export class OrderService extends BaseService<'order'> {
   }) {
     const store = await this.prisma.store.findFirst({
       where: { id: data.storeId, deletedAt: null },
-      select: { id: true, name: true, status: true },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        externalId: true,
+        dealer: { select: { externalId: true } },
+      },
     });
     if (!store) throw new Error('门店不存在');
     if (store.status !== 'ACTIVE') throw new Error('门店已停业，无法开单');
@@ -362,6 +379,7 @@ export class OrderService extends BaseService<'order'> {
     const lines = await this.resolveOrderLines(data.items, { requireActive: true });
     const orderNo = await this.orderNoService.generate();
     const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
+    const attribution = buildStoreOrderAttributionSnapshot(store);
 
     await this.prisma.$transaction(async (tx) => {
       await this.reserveStock(tx, lines);
@@ -379,6 +397,7 @@ export class OrderService extends BaseService<'order'> {
           expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
           metadata: data.remark ? { posRemark: data.remark } : undefined,
           createdById: data.createdById,
+          ...attribution,
         },
       });
       await tx.orderItem.createMany({

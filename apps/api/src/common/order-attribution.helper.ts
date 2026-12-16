@@ -1,0 +1,158 @@
+import type { Prisma } from '@meiliclub/database';
+
+/** 订单成交归属快照四字段（不含分账预留标记） */
+export interface OrderAttributionFields {
+  attributionStoreId: string | null;
+  storeExternalId: number | null;
+  dealerExternalId: number | null;
+  beauticianExternalId: number | null;
+}
+
+/** 建单写入载荷：四项归属快照 + 分账预留标记（本批恒写 false） */
+export interface OrderAttributionSnapshot extends OrderAttributionFields {
+  profitSharable: false;
+}
+
+/** 门店实体最小切片（createStoreOrder / StoreCouponClaimService 传入） */
+export interface AttributionStoreInput {
+  id: string;
+  externalId?: number | null;
+  dealer?: { externalId?: number | null } | null;
+}
+
+/** 兼容 PrismaService 与 Prisma.TransactionClient 的查询客户端 */
+export type OrderAttributionClient = Pick<Prisma.TransactionClient, 'channelBinding' | 'contact'>;
+
+interface ActiveChannelBindingRow {
+  storeId: string | null;
+  dealerExternalId: number | null;
+  store: {
+    id: string;
+    externalId: number | null;
+    dealer: { externalId: number | null } | null;
+  } | null;
+  storeStaff: {
+    externalId: number | null;
+  } | null;
+}
+
+interface NullableLookupClient {
+  channelBinding?: {
+    findFirst?: (
+      args: Prisma.ChannelBindingFindFirstArgs,
+    ) => Promise<ActiveChannelBindingRow | null>;
+  };
+  contact?: {
+    findUnique?: (args: Prisma.ContactFindUniqueArgs) => Promise<{ userId: string | null } | null>;
+  };
+}
+
+/**
+ * 门店收银台开单直接冻结的归属快照（开单时无用户，美容师置 null 等 claimOrder 补写）。
+ */
+export function buildStoreOrderAttributionSnapshot(
+  store: AttributionStoreInput,
+): OrderAttributionSnapshot {
+  return {
+    attributionStoreId: store.id,
+    storeExternalId: store.externalId ?? null,
+    dealerExternalId: store.dealer?.externalId ?? null,
+    beauticianExternalId: null,
+    profitSharable: false,
+  };
+}
+
+/**
+ * 解析订单成交归属快照（下单 / 到店券 / 认领共用）：
+ * - 有 store 时以该 store 作为门店/经销商主口径，用户 ACTIVE ChannelBinding 补美容师与兜底 dealerExternalId；
+ * - 无 store 时按 userId（未传且有 contactId 时反查 Contact.userId）读取用户 ACTIVE ChannelBinding 冻结四字段；
+ * - 手写单测 mock 缺 channelBinding / contact 或查询无绑定时安全降级为 null。
+ */
+export async function resolveOrderAttributionSnapshot(
+  client: OrderAttributionClient,
+  opts: {
+    userId?: string | null;
+    contactId?: string | null;
+    store?: AttributionStoreInput | null;
+  },
+): Promise<OrderAttributionSnapshot> {
+  const lookup = client as unknown as NullableLookupClient;
+
+  let effectiveUserId = opts.userId ?? null;
+  if (!effectiveUserId && opts.contactId) {
+    const contact =
+      (await lookup.contact?.findUnique?.({
+        where: { id: opts.contactId },
+        select: { userId: true },
+      })) ?? null;
+    effectiveUserId = contact?.userId ?? null;
+  }
+
+  const binding = effectiveUserId
+    ? ((await lookup.channelBinding?.findFirst?.({
+        where: { userId: effectiveUserId, status: 'ACTIVE' },
+        select: {
+          storeId: true,
+          dealerExternalId: true,
+          store: {
+            select: {
+              id: true,
+              externalId: true,
+              dealer: { select: { externalId: true } },
+            },
+          },
+          storeStaff: {
+            select: { externalId: true },
+          },
+        },
+      })) ?? null)
+    : null;
+
+  if (opts.store) {
+    return {
+      attributionStoreId: opts.store.id,
+      storeExternalId: opts.store.externalId ?? null,
+      dealerExternalId: opts.store.dealer?.externalId ?? binding?.dealerExternalId ?? null,
+      beauticianExternalId: binding?.storeStaff?.externalId ?? null,
+      profitSharable: false,
+    };
+  }
+
+  return {
+    attributionStoreId: binding?.storeId ?? null,
+    storeExternalId: binding?.store?.externalId ?? null,
+    dealerExternalId: binding?.dealerExternalId ?? binding?.store?.dealer?.externalId ?? null,
+    beauticianExternalId: binding?.storeStaff?.externalId ?? null,
+    profitSharable: false,
+  };
+}
+
+/**
+ * 计算 claimOrder 的空写补全补丁：
+ * - 绝不覆盖下单时已冻结的任何非空字段；
+ * - 若订单已冻结归属门店（如 STORE 单），不把用户绑定的其他门店的 storeExternalId / dealerExternalId 混写进来，
+ *   但仍空写补全 beauticianExternalId。
+ */
+export function buildAttributionBackfillPatch(
+  existing: Partial<OrderAttributionFields>,
+  snapshot: OrderAttributionFields,
+): Partial<OrderAttributionFields> {
+  const patch: Partial<OrderAttributionFields> = {};
+  const hasFrozenStore = existing.attributionStoreId != null;
+  const sameStore = !hasFrozenStore || snapshot.attributionStoreId === existing.attributionStoreId;
+
+  if (!hasFrozenStore && snapshot.attributionStoreId != null) {
+    patch.attributionStoreId = snapshot.attributionStoreId;
+  }
+  if (existing.storeExternalId == null && sameStore && snapshot.storeExternalId != null) {
+    patch.storeExternalId = snapshot.storeExternalId;
+  }
+  if (existing.dealerExternalId == null && sameStore && snapshot.dealerExternalId != null) {
+    patch.dealerExternalId = snapshot.dealerExternalId;
+  }
+  if (existing.beauticianExternalId == null && snapshot.beauticianExternalId != null) {
+    patch.beauticianExternalId = snapshot.beauticianExternalId;
+  }
+
+  return patch;
+}

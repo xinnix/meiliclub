@@ -1327,6 +1327,13 @@ model Order {
   discountCouponId         String?          @map("discount_coupon_id") // 到店券单关联券实例（STORE_COUPON 单必填；不可复用 couponId）
   sessionId                String?          @map("session_id")
   storeId                  String?          @map("store_id") // 门店单归属（source=STORE/STORE_COUPON 时必填）
+  // 成交归属快照与分账预留字段（下单/认领时冻结，防换绑或调归属导致历史订单无法对账与分账；纯标量软引用）
+  attributionStoreId       String?          @map("attribution_store_id") // 成交时归属门店 ID（stores.id 快照）
+  storeExternalId          Int?             @map("store_external_id") // 成交时归属门店的一物一码 dealer_dealer.id 快照
+  dealerExternalId         Int?             @map("dealer_external_id") // 成交时所属经销商的一物一码 dealer_dealer.id 快照
+  beauticianExternalId     Int?             @map("beautician_external_id") // 成交时专属美容师的一物一码 user_expert.id 快照
+  profitSharable           Boolean          @default(false) @map("profit_sharable") // 分账预留标记（本批恒写 false）
+  paySubMchid              String?          @map("pay_sub_mchid") // 实际收款特约商户号快照（服务商支付写入，本批留 null）
   quantity                 Int              @default(1)
   unitPriceFen             Int              @map("unit_price_fen")
   originalAmountFen        Int?             @map("original_amount_fen") // 券面展示价（分）：到店券单的「价值 ¥398」与应结基数
@@ -1370,6 +1377,8 @@ model Order {
   @@index([contactId])
   @@index([userId])
   @@index([storeId])
+  @@index([attributionStoreId])
+  @@index([dealerExternalId])
   @@index([discountCouponId])
   @@index([productId])
   @@index([giftId])
