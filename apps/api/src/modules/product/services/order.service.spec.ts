@@ -1548,3 +1548,279 @@ describe('OrderService 商品库存闭环（下单预扣 / 关单退款回补）
     });
   });
 });
+
+describe('OrderService 订单成交归属快照与分账预留字段', () => {
+  const PRODUCTS = [
+    {
+      id: 'p1',
+      name: '水光精华',
+      slug: 'shuiguang',
+      priceFen: 29900,
+      status: 'ACTIVE',
+      stock: null,
+      deletedAt: null,
+    },
+  ];
+
+  function createAttributionCtx(opts?: {
+    binding?: any;
+    contact?: { userId: string | null } | null;
+    store?: any;
+  }) {
+    const createdOrders: any[] = [];
+    const tx: any = {
+      order: {
+        create: vi.fn(async ({ data }: any) => {
+          const row = { id: `o-${createdOrders.length + 1}`, ...data };
+          createdOrders.push(row);
+          return row;
+        }),
+      },
+      orderItem: { createMany: vi.fn(async () => ({ count: 1 })) },
+      channelBinding: {
+        findFirst: vi.fn(async () => opts?.binding ?? null),
+      },
+      contact: {
+        findUnique: vi.fn(async () => opts?.contact ?? null),
+      },
+    };
+    const prisma: any = {
+      product: { findMany: vi.fn(async () => PRODUCTS) },
+      address: {
+        findFirst: vi.fn(async () => ({
+          id: 'addr1',
+          receiver: '张三',
+          phone: '13812345678',
+          province: '广东省',
+          city: '深圳市',
+          district: '南山区',
+          detail: '科技园 1 号',
+        })),
+      },
+      store: {
+        findFirst: vi.fn(async () => opts?.store ?? null),
+      },
+      order: {
+        findUnique: vi.fn(async ({ where }: any) => {
+          const hit = createdOrders.find((o) => o.orderNo === where.orderNo);
+          return hit ? { ...hit, items: [{ id: 'i1', productId: 'p1', quantity: 1 }] } : null;
+        }),
+      },
+      $transaction: vi.fn(async (fn: any) => fn(tx)),
+    };
+    let seq = 0;
+    const orderNoService = {
+      generate: vi.fn(async () => `WS2026121600000${++seq}`),
+    } as any;
+    const service = new OrderService(
+      prisma,
+      orderNoService,
+      { earnForOrder: vi.fn() } as any,
+      { refundStaffRedeemPoints: vi.fn(async () => undefined) } as any,
+      { applyGrowth: vi.fn(async () => undefined) } as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      {
+        setMsgJumpPath: vi.fn(),
+        uploadShippingInfo: vi.fn(),
+        getOrderShippingState: vi.fn(),
+      } as any,
+      { scheduleUpdate: vi.fn() } as any,
+      { emit: vi.fn(async () => null) } as any,
+      { deriveCompleted: vi.fn(async () => null) } as any,
+    );
+    return { service, prisma, tx, createdOrders };
+  }
+
+  it('createMiniappOrder：有 ACTIVE 绑定时冻结全部四字段且 profitSharable=false，不改 storeId，后续换绑不影响已落库订单', async () => {
+    const bindingState = {
+      current: {
+        storeId: 'st_1',
+        dealerExternalId: 2001,
+        store: { id: 'st_1', externalId: 1001, dealer: { externalId: 2001 } },
+        storeStaff: { externalId: 3001 },
+      },
+    };
+    const { service, tx, createdOrders } = createAttributionCtx();
+    tx.channelBinding.findFirst.mockImplementation(async () => bindingState.current);
+
+    await service.createMiniappOrder({
+      userId: 'u1',
+      items: [{ productId: 'p1', quantity: 1 }],
+      addressId: 'addr1',
+    });
+
+    const firstOrderData = tx.order.create.mock.calls[0][0].data;
+    expect(firstOrderData).toMatchObject({
+      source: 'MINIAPP',
+      userId: 'u1',
+      attributionStoreId: 'st_1',
+      storeExternalId: 1001,
+      dealerExternalId: 2001,
+      beauticianExternalId: 3001,
+      profitSharable: false,
+    });
+    // 绝不改写现有 Order.storeId 语义（MINIAPP 邮寄单 storeId 仍为 undefined）
+    expect(firstOrderData.storeId).toBeUndefined();
+
+    // 顾客后续换绑至新门店/经销商/美容师 → 新单冻结新归属，已落库首单快照保持冻结不变
+    bindingState.current = {
+      storeId: 'st_2',
+      dealerExternalId: 2002,
+      store: { id: 'st_2', externalId: 1002, dealer: { externalId: 2002 } },
+      storeStaff: { externalId: 3002 },
+    };
+    await service.createMiniappOrder({
+      userId: 'u1',
+      items: [{ productId: 'p1', quantity: 1 }],
+      addressId: 'addr1',
+    });
+
+    expect(createdOrders[0]).toMatchObject({
+      attributionStoreId: 'st_1',
+      storeExternalId: 1001,
+      dealerExternalId: 2001,
+      beauticianExternalId: 3001,
+      profitSharable: false,
+    });
+    expect(createdOrders[1]).toMatchObject({
+      attributionStoreId: 'st_2',
+      storeExternalId: 1002,
+      dealerExternalId: 2002,
+      beauticianExternalId: 3002,
+      profitSharable: false,
+    });
+  });
+
+  it('createMiniappOrder：无 ACTIVE 绑定时四字段为 null 且 profitSharable=false', async () => {
+    const { service, tx } = createAttributionCtx({ binding: null });
+
+    await service.createMiniappOrder({
+      userId: 'u_unbound',
+      items: [{ productId: 'p1', quantity: 1 }],
+      addressId: 'addr1',
+    });
+
+    const data = tx.order.create.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      source: 'MINIAPP',
+      attributionStoreId: null,
+      storeExternalId: null,
+      dealerExternalId: null,
+      beauticianExternalId: null,
+      profitSharable: false,
+    });
+    expect(data.storeId).toBeUndefined();
+  });
+
+  it('createOrder（KF_SESSION）：未传 userId 但 Contact 已关联 User 时反查并冻结快照', async () => {
+    const { service, tx } = createAttributionCtx({
+      contact: { userId: 'u_from_contact' },
+      binding: {
+        storeId: 'st_kf',
+        dealerExternalId: null,
+        store: { id: 'st_kf', externalId: 1101, dealer: { externalId: 2101 } },
+        storeStaff: { externalId: 3101 },
+      },
+    });
+
+    await service.createOrder({
+      contactId: 'c_linked',
+      items: [{ productId: 'p1', quantity: 1 }],
+      sessionId: 'sess_1',
+    });
+
+    expect(tx.contact.findUnique).toHaveBeenCalledWith({
+      where: { id: 'c_linked' },
+      select: { userId: true },
+    });
+    expect(tx.channelBinding.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u_from_contact', status: 'ACTIVE' },
+      }),
+    );
+    expect(tx.order.create.mock.calls[0][0].data).toMatchObject({
+      source: 'KF_SESSION',
+      contactId: 'c_linked',
+      attributionStoreId: 'st_kf',
+      storeExternalId: 1101,
+      dealerExternalId: 2101,
+      beauticianExternalId: 3101,
+      profitSharable: false,
+    });
+  });
+
+  it('createOrder（KF_SESSION）：优先使用显式传入的 data.userId，无需反查 Contact', async () => {
+    const { service, tx } = createAttributionCtx({
+      binding: {
+        storeId: 'st_direct',
+        dealerExternalId: 2201,
+        store: { id: 'st_direct', externalId: 1201, dealer: { externalId: 2201 } },
+        storeStaff: { externalId: 3201 },
+      },
+    });
+
+    await service.createOrder({
+      contactId: 'c_1',
+      userId: 'u_explicit',
+      items: [{ productId: 'p1', quantity: 1 }],
+    });
+
+    expect(tx.contact.findUnique).not.toHaveBeenCalled();
+    expect(tx.order.create.mock.calls[0][0].data).toMatchObject({
+      attributionStoreId: 'st_direct',
+      storeExternalId: 1201,
+      dealerExternalId: 2201,
+      beauticianExternalId: 3201,
+      profitSharable: false,
+    });
+  });
+
+  it('createOrder（KF_SESSION）：Contact 未关联 User 时四字段落 null 等 claimOrder 补写', async () => {
+    const { service, tx } = createAttributionCtx({
+      contact: { userId: null },
+    });
+
+    await service.createOrder({
+      contactId: 'c_unlinked',
+      items: [{ productId: 'p1', quantity: 1 }],
+    });
+
+    expect(tx.channelBinding.findFirst).not.toHaveBeenCalled();
+    expect(tx.order.create.mock.calls[0][0].data).toMatchObject({
+      source: 'KF_SESSION',
+      attributionStoreId: null,
+      storeExternalId: null,
+      dealerExternalId: null,
+      beauticianExternalId: null,
+      profitSharable: false,
+    });
+  });
+
+  it('createStoreOrder（STORE）：从 Store + Dealer 冻结门店与经销商快照，美容师留 null，保留 storeId', async () => {
+    const { service, tx } = createAttributionCtx({
+      store: {
+        id: 'st_pos_1',
+        name: '旗舰店',
+        status: 'ACTIVE',
+        externalId: 1301,
+        dealer: { externalId: 2301 },
+      },
+    });
+
+    await service.createStoreOrder({
+      storeId: 'st_pos_1',
+      items: [{ productId: 'p1', quantity: 2 }],
+      createdById: 'admin_1',
+    });
+
+    expect(tx.order.create.mock.calls[0][0].data).toMatchObject({
+      source: 'STORE',
+      storeId: 'st_pos_1',
+      attributionStoreId: 'st_pos_1',
+      storeExternalId: 1301,
+      dealerExternalId: 2301,
+      beauticianExternalId: null,
+      profitSharable: false,
+    });
+  });
+});

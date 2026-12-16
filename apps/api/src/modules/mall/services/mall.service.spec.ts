@@ -270,6 +270,114 @@ describe('MallService 订单', () => {
     await ctx.service.claimOrder('u1', 'WS1');
     expect(ctx.contact.updateMany).not.toHaveBeenCalled();
   });
+
+  it('claim：无主 KF_SESSION 单认领后按用户 ACTIVE 绑定补全四项归属快照', async () => {
+    ctx.prisma.channelBinding = {
+      findFirst: vi.fn(async () => ({
+        storeId: 'st_kf',
+        dealerExternalId: 2501,
+        store: { id: 'st_kf', externalId: 1501, dealer: { externalId: 2501 } },
+        storeStaff: { externalId: 3501 },
+      })),
+    };
+    ctx.order.findUnique = vi.fn(async () => ({
+      id: 'o1',
+      orderNo: 'WS_KF',
+      source: 'KF_SESSION',
+      contactId: 'c1',
+      userId: null,
+      status: 'PENDING',
+      attributionStoreId: null,
+      storeExternalId: null,
+      dealerExternalId: null,
+      beauticianExternalId: null,
+      product: {},
+    }));
+
+    const res: any = await ctx.service.claimOrder('u1', 'WS_KF');
+
+    expect(ctx.order.update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: {
+        attributionStoreId: 'st_kf',
+        storeExternalId: 1501,
+        dealerExternalId: 2501,
+        beauticianExternalId: 3501,
+      },
+    });
+    expect(res).toMatchObject({
+      userId: 'u1',
+      attributionStoreId: 'st_kf',
+      storeExternalId: 1501,
+      dealerExternalId: 2501,
+      beauticianExternalId: 3501,
+    });
+  });
+
+  it('claim：STORE 单认领后绝不覆盖已冻结门店/经销商，仅空写补全美容师', async () => {
+    ctx.prisma.channelBinding = {
+      findFirst: vi.fn(async () => ({
+        storeId: 'st_other',
+        dealerExternalId: 9999,
+        store: { id: 'st_other', externalId: 8888, dealer: { externalId: 9999 } },
+        storeStaff: { externalId: 3601 },
+      })),
+    };
+    ctx.order.findUnique = vi.fn(async () => ({
+      id: 'o2',
+      orderNo: 'WS_STORE',
+      source: 'STORE',
+      contactId: null,
+      userId: null,
+      status: 'PENDING',
+      storeId: 'st_pos',
+      attributionStoreId: 'st_pos',
+      storeExternalId: 1601,
+      dealerExternalId: 2601,
+      beauticianExternalId: null,
+      product: {},
+    }));
+
+    const res: any = await ctx.service.claimOrder('u1', 'WS_STORE');
+
+    expect(ctx.order.update).toHaveBeenCalledWith({
+      where: { id: 'o2' },
+      data: { beauticianExternalId: 3601 },
+    });
+    expect(res).toMatchObject({
+      userId: 'u1',
+      attributionStoreId: 'st_pos',
+      storeExternalId: 1601,
+      dealerExternalId: 2601,
+      beauticianExternalId: 3601,
+    });
+  });
+
+  it('claim：补写归属快照查询异常时容错降级，不阻塞正常认领返回', async () => {
+    ctx.prisma.channelBinding = {
+      findFirst: vi.fn(async () => {
+        throw new Error('transient db timeout');
+      }),
+    };
+    ctx.order.findUnique = vi.fn(async () => ({
+      id: 'o3',
+      orderNo: 'WS_ERR',
+      source: 'KF_SESSION',
+      contactId: null,
+      userId: null,
+      status: 'PENDING',
+      attributionStoreId: null,
+      storeExternalId: null,
+      dealerExternalId: null,
+      beauticianExternalId: null,
+      product: {},
+    }));
+
+    const res: any = await ctx.service.claimOrder('u1', 'WS_ERR');
+
+    expect(res.userId).toBe('u1');
+    expect(ctx.order.update).not.toHaveBeenCalled();
+  });
 });
 
 describe('MallService 支付', () => {

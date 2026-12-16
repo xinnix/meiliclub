@@ -7,6 +7,11 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { PrismaService } from '../../../prisma/prisma.service';
+import {
+  buildAttributionBackfillPatch,
+  resolveOrderAttributionSnapshot,
+  type OrderAttributionFields,
+} from '../../../common/order-attribution.helper';
 import { OrderService } from '../../product/services/order.service';
 import { WechatPayService } from '../../payment/services/wechat-pay.service';
 import {
@@ -245,7 +250,34 @@ export class MallService {
       });
     }
 
-    return { ...order, userId };
+    // 归属快照空写补全：无主 KF_SESSION 单补全四项；STORE 单保留下单时冻结的门店/经销商，仅空写补全美容师等缺失项
+    let backfilled: Partial<OrderAttributionFields> = {};
+    const hasMissingAttribution =
+      order.attributionStoreId == null ||
+      order.storeExternalId == null ||
+      order.dealerExternalId == null ||
+      order.beauticianExternalId == null;
+
+    if (hasMissingAttribution) {
+      try {
+        const snapshot = await resolveOrderAttributionSnapshot(this.prisma, { userId });
+        const patch = buildAttributionBackfillPatch(order, snapshot);
+        if (Object.keys(patch).length > 0) {
+          await this.prisma.order.update({
+            where: { id: order.id },
+            data: patch,
+          });
+          backfilled = patch;
+        }
+      } catch (error) {
+        this.logger.warn(
+          `claimOrder 补写归属快照失败（不阻塞认领）: orderNo=${orderNo}, userId=${userId}`,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+
+    return { ...order, userId, ...backfilled };
   }
 
   // ─── 支付 ────────────────────────────────────────────────────

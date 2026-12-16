@@ -254,6 +254,67 @@ describe('StoreCouponClaimService.claim', () => {
       ctx.service.claim('u1', { templateId: 't1', storeId: 's1' }),
     ).rejects.toMatchObject({ errorCode: STORE_COUPON_ERRORS.SECRET_MISSING });
   });
+
+  it('到店券建单冻结门店、经销商与美容师归属快照，且 profitSharable=false', async () => {
+    ctx.prisma.store.findFirst.mockResolvedValue({
+      id: 's1',
+      name: '滨江店',
+      address: '滨江路 1 号',
+      externalId: 1401,
+      dealer: { externalId: 2401 },
+    });
+    ctx.prisma.channelBinding.findFirst.mockResolvedValue({
+      id: 'b1',
+      storeId: 's1',
+      dealerExternalId: 9999,
+      storeStaffId: 'staff_1',
+      store: { id: 's1', externalId: 1401, dealer: { externalId: 2401 } },
+      storeStaff: { externalId: 3401 },
+    });
+
+    await ctx.service.claim('u1', { templateId: 't1', storeId: 's1' });
+
+    const orderData = ctx.prisma.order.create.mock.calls[0][0].data;
+    expect(orderData).toMatchObject({
+      source: 'STORE_COUPON',
+      storeId: 's1',
+      attributionStoreId: 's1',
+      storeExternalId: 1401,
+      dealerExternalId: 2401, // store.dealer 优先于 binding.dealerExternalId
+      beauticianExternalId: 3401,
+      profitSharable: false,
+    });
+  });
+
+  it('到店券门店无 dealer 时 dealerExternalId 回落用户 ACTIVE 绑定的 dealerExternalId', async () => {
+    ctx.prisma.store.findFirst.mockResolvedValue({
+      id: 's1',
+      name: '滨江店',
+      address: '滨江路 1 号',
+      externalId: 1402,
+      dealer: null,
+    });
+    ctx.prisma.channelBinding.findFirst.mockResolvedValue({
+      id: 'b1',
+      storeId: 's1',
+      dealerExternalId: 2402,
+      storeStaffId: 'staff_2',
+      store: { id: 's1', externalId: 1402, dealer: null },
+      storeStaff: { externalId: 3402 },
+    });
+
+    await ctx.service.claim('u1', { templateId: 't1', storeId: 's1' });
+
+    const orderData = ctx.prisma.order.create.mock.calls[0][0].data;
+    expect(orderData).toMatchObject({
+      storeId: 's1',
+      attributionStoreId: 's1',
+      storeExternalId: 1402,
+      dealerExternalId: 2402,
+      beauticianExternalId: 3402,
+      profitSharable: false,
+    });
+  });
 });
 
 describe('StoreCouponClaimService.listClaimableTemplates', () => {

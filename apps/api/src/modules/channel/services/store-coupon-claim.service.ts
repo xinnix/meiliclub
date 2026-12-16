@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../core/exceptions';
 import { OrderNoService } from '../../../common/order-no.service';
+import { resolveOrderAttributionSnapshot } from '../../../common/order-attribution.helper';
 import { SettingsService } from '../../settings/settings.service';
 import { EventService } from '../../event/services/event.service';
 import { ChannelBindingService } from './channel-binding.service';
@@ -139,6 +140,7 @@ export class StoreCouponClaimService {
         id: true,
         name: true,
         address: true,
+        externalId: true,
         dealer: { select: { externalId: true } },
       },
     });
@@ -247,6 +249,7 @@ export class StoreCouponClaimService {
         }
 
         // ④ 0 元到店单（照 COUPON_REDEEM 先例：建单即 PAID，不进支付/积分/成长值链路）
+        const attribution = await resolveOrderAttributionSnapshot(tx, { userId, store });
         const orderNo = await this.orderNoService.generate();
         const order = await tx.order.create({
           data: {
@@ -256,6 +259,7 @@ export class StoreCouponClaimService {
             productId: template.productId,
             discountCouponId: couponId,
             storeId: store.id,
+            ...attribution,
             quantity: 1,
             unitPriceFen: 0,
             originalAmountFen: template.displayPriceFen,
