@@ -11,13 +11,13 @@
 
 ### 2.1 基建(全部现成,新增集成零地基工作)
 
-| 基建                     | 位置                                                                                   | 说明                                                                                                                                                                  |
-| ------------------------ | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 企微 API 单源封装        | `apps/api/src/modules/wecom/services/wecom-api.service.ts`                             | 30+ 端点;token/ticket Redis 缓存(secret 指纹防串用)                                                                                                                   |
-| 4 把企微 secret 全 DB 化 | `infra/shared/src/settings-catalog.ts`(channel/kf/ai 域)                               | 主应用 `WX_WORK_SECRET`、客户联系 `WX_WORK_SIDEBAR_SECRET`、微信客服 `WX_WORK_KF_SECRET`、智能机器人 `WX_WORK_AIBOT_SECRET`;页面在 `/settings/wechat`、`/kf/settings` |
-| 回调验签解密             | `wecom-crypto.service.ts` + `/api/wecom/callback/:configId`、`/api/wechat-kf/callback` | 回调 URL 平台参数页一键复制引导                                                                                                                                       |
-| admin 权限双粒度         | `infra/shared/src/admin-nav.ts`(SSOT)+ `setting:<domain>:read\|update`                 | 新增配置页只需在 ADMIN_NAV/GRANT_GROUPS 声明                                                                                                                          |
-| KF 域包装层              | `apps/api/src/modules/wechat-kf/services/kf-api.service.ts`                            | sendText/Link/BusinessCard/MiniProgram、trans、upgrade_service                                                                                                        |
+| 基建                     | 位置                                                                                                                                                                           | 说明                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 企微 API 单源封装        | `apps/api/src/modules/wecom/services/wecom-api.service.ts`                                                                                                                     | 30+ 端点;token/ticket Redis 缓存(secret 指纹防串用)                                                                                                                   |
+| 4 把企微 secret 全 DB 化 | `infra/shared/src/settings-catalog.ts`(channel/kf/ai 域)                                                                                                                       | 主应用 `WX_WORK_SECRET`、客户联系 `WX_WORK_SIDEBAR_SECRET`、微信客服 `WX_WORK_KF_SECRET`、智能机器人 `WX_WORK_AIBOT_SECRET`;页面在 `/settings/wechat`、`/kf/settings` |
+| 回调验签解密             | `wecom-crypto.service.ts` + `/api/wecom/callback`（统一端点，同时处理自建应用事件与 `kf_msg_or_event`；`/api/wecom/callback/:configId` 与 `/api/wechat-kf/callback` 兼容保留） | 回调 URL 平台参数页一键复制引导                                                                                                                                       |
+| admin 权限双粒度         | `infra/shared/src/admin-nav.ts`(SSOT)+ `setting:<domain>:read\|update`                                                                                                         | 新增配置页只需在 ADMIN_NAV/GRANT_GROUPS 声明                                                                                                                          |
+| KF 域包装层              | `apps/api/src/modules/wechat-kf/services/kf-api.service.ts`                                                                                                                    | sendText/Link/BusinessCard/MiniProgram、trans、upgrade_service                                                                                                        |
 
 ### 2.2 已有写能力(11 类,对应企微后台的这些配置已无需去那边做)
 
@@ -55,7 +55,7 @@ KF 账号增删改、KF 接待人员增删/上下线、企微原生标签字典 
 
 1. **一次性初始化**(每个新部署):企业认证;创建自建应用×3(主应用/客户联系/微信客服)+ 智能机器人,拿 4 把 secret 填进平台参数页;应用可信 IP(errcode 60020 坑)。
 2. **API 权限与可见范围**:各应用「客户联系/微信客服」功能开关、通讯录可见范围。
-3. **回调地址首次登记**:企微无「设置回调」API;平台参数页已有 URL 一键复制引导,粘贴动作必须手工(主应用回调、KF 回调、侧边栏 OAuth 回调三处)。
+3. **回调地址首次登记**:企微无「设置回调」API;平台参数页已有 URL 一键复制引导,粘贴动作必须手工(主自建应用统一回调 `/api/wecom/callback` 同时接收自建应用与微信客服事件、侧边栏 OAuth 回调两处)。
 4. **微信客服渠道入口与接待规则**:入口 URL 挂载到视频号/公众号/小程序/广告只能企微后台配;多渠道**接待规则**(分流)亦无管理 API。
 5. **风控/合规配置**:敏感词、会话存档开通(付费,Phase 3 头号调研项)无 API。
 6. **离职继承的单笔确认**:`transfer_customer` 调用后,客户确认环节在企微侧。

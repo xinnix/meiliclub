@@ -88,6 +88,57 @@ describe('SettingsService', () => {
     const { service } = await makeService();
     expect(service.get('WX_WORK_KF_SECRET')).toBeUndefined();
     expect(service.getSource('WX_WORK_KF_SECRET')).toBe('none');
+    expect(service.get('WX_WORK_KF_TOKEN')).toBeUndefined();
+    expect(service.getSource('WX_WORK_KF_TOKEN')).toBe('none');
+    expect(service.get('WX_WORK_KF_ENCODING_AES_KEY')).toBeUndefined();
+    expect(service.getSource('WX_WORK_KF_ENCODING_AES_KEY')).toBe('none');
+  });
+
+  it('软回退：WX_WORK_KF_TOKEN / AES_KEY 未配置或空串时回退主应用回调凭据，显式配置时优先显式值', async () => {
+    const { service } = await makeService([
+      { key: 'WX_WORK_CALLBACK_TOKEN', value: 'main-cb-token', isSecret: true, group: 'wecom' },
+      { key: 'WX_WORK_CALLBACK_AES_KEY', value: 'main-cb-aes', isSecret: true, group: 'wecom' },
+      // 空串行也应视作未配置并回退
+      { key: 'WX_WORK_KF_TOKEN', value: '', isSecret: true, group: 'kf_access' },
+    ]);
+    expect(service.get('WX_WORK_KF_TOKEN')).toBe('main-cb-token');
+    expect(service.get('WX_WORK_KF_ENCODING_AES_KEY')).toBe('main-cb-aes');
+    expect(service.getSource('WX_WORK_KF_TOKEN')).toBe('db');
+    expect(service.getSource('WX_WORK_KF_ENCODING_AES_KEY')).toBe('db');
+
+    const inheritedView = await service.getGroupView('kf_access');
+    const kfToken = inheritedView.find((f) => f.key === 'WX_WORK_KF_TOKEN')!;
+    const kfAes = inheritedView.find((f) => f.key === 'WX_WORK_KF_ENCODING_AES_KEY')!;
+    expect(kfToken.isSet).toBe(true);
+    expect(kfToken.selfSet).toBe(false);
+    expect(kfToken.inherit?.active).toBe(true);
+    expect(kfToken.inherit?.fromKey).toBe('WX_WORK_CALLBACK_TOKEN');
+    expect(kfAes.isSet).toBe(true);
+    expect(kfAes.selfSet).toBe(false);
+    expect(kfAes.inherit?.active).toBe(true);
+    expect(kfAes.inherit?.fromKey).toBe('WX_WORK_CALLBACK_AES_KEY');
+
+    // 显式填写旧独立版 KF 凭据后优先显式值
+    const { service: overrideService } = await makeService([
+      { key: 'WX_WORK_CALLBACK_TOKEN', value: 'main-cb-token', isSecret: true, group: 'wecom' },
+      { key: 'WX_WORK_CALLBACK_AES_KEY', value: 'main-cb-aes', isSecret: true, group: 'wecom' },
+      { key: 'WX_WORK_KF_TOKEN', value: 'kf-explicit-token', isSecret: true, group: 'kf_access' },
+      {
+        key: 'WX_WORK_KF_ENCODING_AES_KEY',
+        value: 'kf-explicit-aes',
+        isSecret: true,
+        group: 'kf_access',
+      },
+    ]);
+    expect(overrideService.get('WX_WORK_KF_TOKEN')).toBe('kf-explicit-token');
+    expect(overrideService.get('WX_WORK_KF_ENCODING_AES_KEY')).toBe('kf-explicit-aes');
+    const explicitView = await overrideService.getGroupView('kf_access');
+    expect(explicitView.find((f) => f.key === 'WX_WORK_KF_TOKEN')!.selfSet).toBe(true);
+    expect(explicitView.find((f) => f.key === 'WX_WORK_KF_TOKEN')!.inherit?.active).toBe(false);
+    expect(explicitView.find((f) => f.key === 'WX_WORK_KF_ENCODING_AES_KEY')!.selfSet).toBe(true);
+    expect(explicitView.find((f) => f.key === 'WX_WORK_KF_ENCODING_AES_KEY')!.inherit?.active).toBe(
+      false,
+    );
   });
 
   it('派生值：未显式配置 WX_PAY_NOTIFY_URL 时从 PUBLIC_API_URL 生成', async () => {

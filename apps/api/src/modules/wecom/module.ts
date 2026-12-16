@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { WecomController } from './rest/wecom.controller';
 import { WecomApiService } from './services/wecom-api.service';
 import { WecomCryptoService } from './services/wecom-crypto.service';
@@ -15,9 +15,10 @@ import { RedisService } from '../../shared/services/redis.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { ChannelModule } from '../channel/module';
+import { WechatKfModule } from '../wechat-kf/module';
 
 @Module({
-  imports: [ChannelModule],
+  imports: [ChannelModule, forwardRef(() => WechatKfModule)],
   controllers: [WecomController],
   providers: [
     WecomApiService,

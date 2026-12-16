@@ -20,6 +20,7 @@ import { useAuth } from '../../../shared/auth';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 import { useSettings } from './useSettings';
+import { CallbackUrlBox } from './CallbackUrlBox';
 import { groupConfigStatus, type GroupState, type SettingSection } from '../types';
 
 interface SettingGroupCardProps {
@@ -32,7 +33,8 @@ interface SettingGroupCardProps {
 
 /** 单个配置分组的卡片：字段渲染 + 分组级保存。数据与编辑状态来自 SettingsLayout 上下文 */
 export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroupCardProps) => {
-  const { edits, setEdit, saveGroup, savingGroup, reload, clearSetting } = useSettings();
+  const { edits, setEdit, saveGroup, savingGroup, reload, clearSetting, publicOrigin } =
+    useSettings();
   const { message } = AntApp.useApp();
   const { user } = useAuth();
   const [followingDefault, setFollowingDefault] = useState(false);
@@ -309,11 +311,11 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
 
       {group.key === 'wecom' && (
         <Alert
-          type="warning"
+          type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="同一个自建应用，收发分离"
-          description="Secret 管「发消息」，下方回调 Token / EncodingAESKey 管「收消息」验签。注意微信客服另有独立的回调 Token/AESKey（在「微信客服接入」组），是企微后台另一个页面生成的，别混填。"
+          message="一个自建应用 = 一套回调凭据 = 一个回调 URL（/api/wecom/callback）"
+          description="Secret 管「发消息」，下方回调 Token / EncodingAESKey 管「收消息」验签，同时接收自建应用事件与微信客服 kf_msg_or_event。请在企微后台「应用管理 → 自建应用 → 接收消息 → 设置API接收」填写统一回调 URL（/api/wecom/callback）并勾选「微信客服消息和事件」；再到「应用管理 → 微信客服 → API」勾选授权该自建应用并绑定客服账号。「微信客服接入」组的 Secret 与回调 Token/EncodingAESKey 常规留空即可自动复用本组配置。"
         />
       )}
 
@@ -337,7 +339,7 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
           ))
         : renderFieldList(group.fields)}
 
-      {extraContent}
+      {extraContent ?? <CallbackUrlBox group={group.key} apiOrigin={publicOrigin} />}
 
       <div style={{ marginTop: 16, textAlign: 'right' }}>
         <Popconfirm
