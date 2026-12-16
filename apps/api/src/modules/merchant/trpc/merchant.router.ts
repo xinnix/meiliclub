@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BrandProfitSharingRelationTypeSchema, MerchantManualBindSchema } from '@meiliclub/shared';
 import { router, permissionProcedure, getMerchantService } from '../../../trpc/trpc';
 
 // 与 store.router 同款 listQuery：dataProvider 标准路径传 {page, limit, where, orderBy}
@@ -46,19 +47,36 @@ export const merchantRouter = router({
       return getMerchantService().adminSync(input.id);
     }),
 
-  /** 添加品牌（服务商）商户号为该特约商户的分账接收方 */
+  /** 添加连锁品牌分账接收方（品牌主商户号维度，经销商默认 DISTRIBUTOR / 门店默认 OTHERS） */
   addReceiver: permissionProcedure('merchant', 'manage')
     .input(
       z.object({
         id: z.string(),
-        relationType: z
-          .enum(['SERVICE_PROVIDER', 'HEADQUARTER', 'BRAND', 'DISTRIBUTOR', 'PARTNER'])
-          .default('SERVICE_PROVIDER'),
+        relationType: BrandProfitSharingRelationTypeSchema.optional(),
       }),
     )
     .mutation(async ({ input }) => {
       return getMerchantService().adminAddReceiver(input.id, input.relationType);
     }),
+
+  /** 手工绑定已有特约商户（跨品牌复用）或标记直营店 */
+  bindExisting: permissionProcedure('merchant', 'manage')
+    .input(MerchantManualBindSchema)
+    .mutation(async ({ input }) => {
+      return getMerchantService().adminBindExisting(input);
+    }),
+
+  /** 标记/取消门店已通过连锁品牌工具箱加入本品牌 */
+  setBrandStoreJoined: permissionProcedure('merchant', 'manage')
+    .input(z.object({ id: z.string(), joined: z.boolean() }))
+    .mutation(async ({ input }) => {
+      return getMerchantService().adminSetBrandStoreJoined(input.id, input.joined);
+    }),
+
+  /** 手工绑定弹窗候选（门店/经销商下拉） */
+  bindCandidates: permissionProcedure('merchant', 'read').query(() => {
+    return getMerchantService().adminListBindCandidates();
+  }),
 
   /** 服务商配置自检（台账页顶部提示用） */
   status: permissionProcedure('merchant', 'read').query(() => {

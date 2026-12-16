@@ -10,6 +10,8 @@ import {
   MERCHANT_TERMINAL_STATES,
   type MerchantApplymentDraft,
   type MerchantAuditDetailItem,
+  type BrandProfitSharingRelationType,
+  type MerchantManualBindInput,
 } from '@meiliclub/shared';
 import {
   ForbiddenBusinessException,
@@ -646,6 +648,32 @@ export class MerchantService {
   // 状态同步（回调 + 查单兜底）
   // ============================================
 
+  /**
+   * 从 applyment.form 提炼连锁品牌分账 MERCHANT_ID 所需的商户全称。
+   * 与 submitMyForm 组装的 apply4sub 表单口径一致：
+   * - 企业：subject.merchantName = 营业执照上的商户全称（明文存储）；
+   * - 个体户/小微：subject.merchantName 一般为营业执照名称或经营者姓名；若为空或填的是泛称「小微」
+   *   （小微商户无字号），回退取 subject.idCardName（经营者证件姓名，AES 密文需解密），
+   *   再回退 bank.accountName（结算开户名，AES 密文需解密）。
+   */
+  private resolveMerchantFullName(form: Record<string, any>): string | null {
+    const subjectType = typeof form.subjectType === 'string' ? form.subjectType : '';
+    const merchantName =
+      typeof form.subject?.merchantName === 'string' ? form.subject.merchantName.trim() : '';
+    const isEnterprise = subjectType === 'SUBJECT_TYPE_ENTERPRISE';
+    if (merchantName && (isEnterprise || merchantName !== '小微')) return merchantName;
+
+    const readName = (v: unknown): string => {
+      if (typeof v !== 'string' || !v) return '';
+      return (v.startsWith('v1.') ? decryptSensitiveField(v) : v).trim();
+    };
+    const idCardName = readName(form.subject?.idCardName);
+    if (idCardName) return idCardName;
+    const accountName = readName(form.bank?.accountName);
+    if (accountName) return accountName;
+    return merchantName || null;
+  }
+
   /** 以微信查单为唯一真相源同步一张申请单，并镜像商户行 */
   async syncApplymentById(applymentRowId: string) {
     const row = await this.prisma.merchantApplyment.findUnique({
@@ -680,12 +708,19 @@ export class MerchantService {
       },
     });
 
+    // 进件 FINISH 时自动回填商户全称（连锁品牌分账 MERCHANT_ID 必传）
+    const merchantFullName =
+      state === 'FINISH'
+        ? this.resolveMerchantFullName((row.form ?? {}) as Record<string, any>)
+        : null;
+
     await this.prisma.merchant.update({
       where: { id: row.merchantId },
       data: {
         applyState: state,
         signState: updated.signState,
         subMchid: updated.subMchid ?? undefined,
+        ...(merchantFullName ? { merchantFullName } : {}),
       },
     });
 
@@ -821,24 +856,188 @@ export class MerchantService {
     return this.syncApplymentById(merchant.activeApplymentId);
   }
 
-  /**
-   * 给特约商户添加品牌（服务商）商户号为分账接收方。
-   * 前置：服务商平台开通分账产品 + 子商户已授权；未授权报 NO_AUTH。
-   */
-  async adminAddReceiver(merchantId: string, relationType = 'SERVICE_PROVIDER') {
-    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId } });
-    if (!merchant?.subMchid) throw new ValidationException('该商户尚未完成进件（无特约商户号）');
-    const brandName = this.settings.get('WX_PAY_SP_BRAND_MCH_NAME') || '';
-    if (!brandName) {
+  /** 绑定弹窗候选：未删除门店 + 启用经销商（仅 id/name 等最小字段） */
+  async adminListBindCandidates() {
+    const [stores, dealers] = await Promise.all([
+      this.prisma.store.findMany({
+        where: { deletedAt: null },
+        select: { id: true, name: true, code: true },
+        orderBy: { name: 'asc' },
+        take: 500,
+      }),
+      this.prisma.dealer.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, level: true },
+        orderBy: { name: 'asc' },
+        take: 500,
+      }),
+    ]);
+    return { stores, dealers };
+  }
+
+  /** 已有进行中的进件申请单（非终态）时拦截手工绑定，避免同主体重复进件 */
+  private async assertNoInflightApplyment(
+    merchant: { activeApplymentId: string | null } | null,
+    ownerLabel: string,
+  ) {
+    if (!merchant?.activeApplymentId) return;
+    const applyment = await this.prisma.merchantApplyment.findUnique({
+      where: { id: merchant.activeApplymentId },
+    });
+    if (!applyment) return;
+    const closedStates = [...MERCHANT_TERMINAL_STATES, 'REJECTED'];
+    if (!closedStates.includes(applyment.state)) {
       throw new ValidationException(
-        '未配置品牌商户全称（WX_PAY_SP_BRAND_MCH_NAME），无法添加分账接收方',
+        `该${ownerLabel}已有进行中的进件申请单（状态：${applyment.state}），请先等待微信审核结果或作废后，再手工绑定已有商户号`,
       );
     }
-    await this.wx.addProfitSharingReceiver({
-      subMchid: merchant.subMchid,
-      account: this.settings.get('WX_PAY_SP_MCH_ID') || '',
-      accountName: brandName,
-      relationType,
+  }
+
+  /**
+   * 管理端手工绑定已有特约商户（跨品牌复用 / 已有商户号）或标记直营店。
+   * - 跨品牌复用：同一营业执照只进件一次，这里直接绑定已有 sub_mchid，不走 apply4sub；
+   * - 直营店（仅 STORE）：共用品牌商户号，清空 sub_mchid 与分账状态。
+   */
+  async adminBindExisting(input: MerchantManualBindInput) {
+    const ownerType = input.ownerType;
+    const isDirect = Boolean(input.isDirectOperated);
+    if (isDirect && ownerType !== 'STORE') {
+      throw new ValidationException('直营店仅支持门店主体');
+    }
+
+    let storeId: string | undefined;
+    let dealerId: string | undefined;
+    let existing: Awaited<ReturnType<typeof this.prisma.merchant.findFirst>> = null;
+    if (ownerType === 'STORE') {
+      storeId = (input.storeId || '').trim();
+      if (!storeId) throw new ValidationException('请选择要绑定的门店');
+      const store = await this.prisma.store.findFirst({
+        where: { id: storeId, deletedAt: null },
+      });
+      if (!store) throw new ValidationException('门店不存在或已删除');
+      existing = await this.prisma.merchant.findFirst({ where: { storeId } });
+      await this.assertNoInflightApplyment(existing, '门店');
+    } else {
+      dealerId = (input.dealerId || '').trim();
+      if (!dealerId) throw new ValidationException('请选择要绑定的经销商');
+      const dealer = await this.prisma.dealer.findUnique({ where: { id: dealerId } });
+      if (!dealer) throw new ValidationException('经销商不存在');
+      existing = await this.prisma.merchant.findFirst({ where: { dealerId } });
+      await this.assertNoInflightApplyment(existing, '经销商');
+    }
+
+    const where = ownerType === 'STORE' ? { storeId: storeId! } : { dealerId: dealerId! };
+    const ownerCreate =
+      ownerType === 'STORE'
+        ? { ownerType: 'STORE' as const, storeId: storeId! }
+        : { ownerType: 'DEALER' as const, dealerId: dealerId! };
+    const merchantShortname = input.merchantShortname?.trim();
+
+    if (isDirect) {
+      const data = {
+        isDirectOperated: true,
+        bindSource: 'MANUAL_BIND',
+        subMchid: null,
+        brandStoreJoined: false,
+        profitSharingStatus: 'NONE',
+        merchantFullName: input.merchantFullName?.trim() || null,
+        ...(merchantShortname !== undefined
+          ? { merchantShortname: merchantShortname || null }
+          : {}),
+      };
+      return this.prisma.merchant.upsert({
+        where,
+        create: { ...ownerCreate, ...data },
+        update: data,
+      });
+    }
+
+    const subMchid = (input.subMchid || '').trim();
+    if (!subMchid || !/^\d+$/.test(subMchid)) {
+      throw new ValidationException('请填写纯数字的特约商户号（sub_mchid）');
+    }
+    const merchantFullName = (input.merchantFullName || '').trim();
+    if (!merchantFullName) {
+      throw new ValidationException('请填写商户全称（连锁品牌分账 MERCHANT_ID 必传）');
+    }
+    const subMchidChanged = !existing?.subMchid || existing.subMchid !== subMchid;
+    const data = {
+      subMchid,
+      merchantFullName,
+      bindSource: 'MANUAL_BIND',
+      applyState: 'FINISH',
+      signState: 'SIGNED',
+      isDirectOperated: false,
+      brandStoreJoined: ownerType === 'STORE' ? Boolean(input.brandStoreJoined) : false,
+      ...(merchantShortname !== undefined ? { merchantShortname: merchantShortname || null } : {}),
+      ...(subMchidChanged ? { profitSharingStatus: 'NONE' } : {}),
+    };
+    return this.prisma.merchant.upsert({
+      where,
+      create: { ...ownerCreate, ...data },
+      update: data,
+    });
+  }
+
+  /** 标记/取消门店已通过微信支付「连锁品牌工具箱」加入本品牌（仅 STORE 且非直营、已有 subMchid） */
+  async adminSetBrandStoreJoined(merchantId: string, joined: boolean) {
+    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId } });
+    if (!merchant) throw new ValidationException('商户不存在');
+    if (merchant.ownerType !== 'STORE') {
+      throw new ValidationException('仅门店商户支持标记连锁品牌工具箱入品牌');
+    }
+    if (merchant.isDirectOperated) {
+      throw new ValidationException('品牌直营店共用品牌商户号，无需标记入品牌');
+    }
+    if (!merchant.subMchid) {
+      throw new ValidationException('该商户尚未绑定特约商户号，无法标记入品牌');
+    }
+    return this.prisma.merchant.update({
+      where: { id: merchantId },
+      data: { brandStoreJoined: joined },
+    });
+  }
+
+  /**
+   * 添加连锁品牌分账接收方（POST /v3/brand/profitsharing/receivers/add）。
+   * 品牌主商户号维度管理接收方；前置：品牌主商户号已开通连锁品牌分账权限（否则 NO_AUTH）。
+   */
+  async adminAddReceiver(merchantId: string, relationType?: BrandProfitSharingRelationType) {
+    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId } });
+    if (!merchant) throw new ValidationException('商户不存在');
+    if (merchant.isDirectOperated) {
+      throw new ValidationException('品牌直营店共用品牌商户号，无需添加分账接收方');
+    }
+    if (merchant.ownerType === 'STORE' && merchant.brandStoreJoined) {
+      throw new ValidationException(
+        '该门店已通过连锁品牌工具箱加入品牌，品牌可直接向其分账，无需重复添加接收方',
+      );
+    }
+    if (!merchant.subMchid) {
+      throw new ValidationException('该商户尚未绑定特约商户号，无法添加分账接收方');
+    }
+    const merchantFullName = (merchant.merchantFullName || '').trim();
+    if (!merchantFullName) {
+      throw new ValidationException('该商户缺少商户全称（merchantFullName），请先在台账补全');
+    }
+    const brandMchid = (this.settings.get('WX_PAY_SUB_MCH_ID') || '').trim();
+    if (!brandMchid) {
+      throw new ValidationException(
+        '未配置品牌主商户号（WX_PAY_SUB_MCH_ID），请先在管理后台「平台参数 → 微信支付」配置',
+      );
+    }
+    const appid = (this.settings.get('WX_PAY_APP_ID') || '').trim();
+    if (!appid) {
+      throw new ValidationException('未配置品牌小程序 AppID（WX_PAY_APP_ID），无法添加分账接收方');
+    }
+    const resolvedRelation: BrandProfitSharingRelationType =
+      relationType ?? (merchant.ownerType === 'DEALER' ? 'DISTRIBUTOR' : 'OTHERS');
+    await this.wx.addBrandProfitSharingReceiver({
+      brandMchid,
+      appid,
+      account: merchant.subMchid,
+      name: merchantFullName,
+      relationType: resolvedRelation,
     });
     return this.prisma.merchant.update({
       where: { id: merchantId },

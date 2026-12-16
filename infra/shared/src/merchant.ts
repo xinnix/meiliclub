@@ -235,3 +235,81 @@ export const MerchantAccountValidationSchema = z.object({
   account_name: z.string().optional(),
 });
 export type MerchantAccountValidation = z.infer<typeof MerchantAccountValidationSchema>;
+
+/** 连锁品牌分账接收方与品牌主的关系类型（官方 4012467100 六枚举） */
+export const BRAND_PROFIT_SHARING_RELATION_TYPES = [
+  'SUPPLIER', // 供应商
+  'DISTRIBUTOR', // 分销商（经销商默认）
+  'SERVICE_PROVIDER', // 服务商
+  'PLATFORM', // 平台
+  'STAFF', // 员工
+  'OTHERS', // 其他
+] as const;
+export const BrandProfitSharingRelationTypeSchema = z.enum(BRAND_PROFIT_SHARING_RELATION_TYPES);
+export type BrandProfitSharingRelationType = z.infer<typeof BrandProfitSharingRelationTypeSchema>;
+
+/** 商户号来源：本品牌申请进件 vs 管理端手工绑定（跨品牌复用 / 已有特约商户） */
+export const MerchantBindSourceSchema = z.enum(['APPLY4SUB', 'MANUAL_BIND']);
+export type MerchantBindSource = z.infer<typeof MerchantBindSourceSchema>;
+
+/**
+ * 管理端手工绑定已有特约商户（跨品牌复用 / 已有商户号）入参。
+ * - 同一营业执照只需在服务商下进件一次，跨品牌直接绑定已有 sub_mchid，严禁重复进件；
+ * - 直营店（品牌子公司同主体门店）共用品牌商户号，仅支持 ownerType=STORE，允许 sub_mchid 为空；
+ * - 非直营时必须传纯数字 subMchid 与商户全称 merchantFullName（连锁品牌分账 MERCHANT_ID 强制要求）。
+ */
+export const MerchantManualBindSchema = z
+  .object({
+    ownerType: z.enum(['STORE', 'DEALER']),
+    storeId: z.string().optional(),
+    dealerId: z.string().optional(),
+    subMchid: z.string().optional(),
+    merchantFullName: z.string().optional(),
+    merchantShortname: z.string().optional(),
+    brandStoreJoined: z.boolean().optional(),
+    isDirectOperated: z.boolean().default(false),
+  })
+  .superRefine((input, ctx) => {
+    if (input.ownerType === 'STORE') {
+      if (!input.storeId?.trim()) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['storeId'],
+          message: '请选择要绑定的门店',
+        });
+      }
+    } else if (!input.dealerId?.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dealerId'],
+        message: '请选择要绑定的经销商',
+      });
+    }
+
+    if (input.isDirectOperated) {
+      if (input.ownerType !== 'STORE') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['isDirectOperated'],
+          message: '直营店仅支持门店主体',
+        });
+      }
+      return;
+    }
+
+    if (!input.subMchid?.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['subMchid'],
+        message: '请填写已有的特约商户号（sub_mchid）',
+      });
+    }
+    if (!input.merchantFullName?.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['merchantFullName'],
+        message: '请填写商户全称（连锁品牌分账必填）',
+      });
+    }
+  });
+export type MerchantManualBindInput = z.infer<typeof MerchantManualBindSchema>;

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BrandProfitSharingRelationTypeSchema,
   MerchantApplymentDraftSchema,
   MerchantApplymentFormSchema,
+  MerchantBindSourceSchema,
+  MerchantManualBindSchema,
   MerchantUboSchema,
 } from './merchant.js';
 
@@ -156,5 +159,116 @@ describe('MerchantApplymentDraftSchema', () => {
     expect(Object.keys(draftUboItemShape).sort()).toEqual(
       Object.keys(MerchantUboSchema.shape).sort(),
     );
+  });
+});
+
+describe('BrandProfitSharingRelationTypeSchema', () => {
+  it('接受连锁品牌分账官方 6 枚举', () => {
+    for (const value of [
+      'SUPPLIER',
+      'DISTRIBUTOR',
+      'SERVICE_PROVIDER',
+      'PLATFORM',
+      'STAFF',
+      'OTHERS',
+    ]) {
+      expect(BrandProfitSharingRelationTypeSchema.parse(value)).toBe(value);
+    }
+  });
+
+  it('拒绝旧普通分账枚举与其他非法值', () => {
+    for (const value of ['HEADQUARTER', 'BRAND', 'PARTNER', 'DEALER', '']) {
+      expect(BrandProfitSharingRelationTypeSchema.safeParse(value).success).toBe(false);
+    }
+  });
+});
+
+describe('MerchantBindSourceSchema', () => {
+  it('仅接受 APPLY4SUB 与 MANUAL_BIND', () => {
+    expect(MerchantBindSourceSchema.parse('APPLY4SUB')).toBe('APPLY4SUB');
+    expect(MerchantBindSourceSchema.parse('MANUAL_BIND')).toBe('MANUAL_BIND');
+    expect(MerchantBindSourceSchema.safeParse('MANUAL').success).toBe(false);
+  });
+});
+
+describe('MerchantManualBindSchema', () => {
+  it('接受非直营门店手工绑定：subMchid 与商户全称必填，isDirectOperated 默认 false', () => {
+    const parsed = MerchantManualBindSchema.parse({
+      ownerType: 'STORE',
+      storeId: 'store-1',
+      subMchid: '1900000900',
+      merchantFullName: '厦门罗丽芬美容店',
+      brandStoreJoined: true,
+    });
+    expect(parsed).toEqual({
+      ownerType: 'STORE',
+      storeId: 'store-1',
+      subMchid: '1900000900',
+      merchantFullName: '厦门罗丽芬美容店',
+      brandStoreJoined: true,
+      isDirectOperated: false,
+    });
+  });
+
+  it('接受经销商手工绑定（dealerId）', () => {
+    const parsed = MerchantManualBindSchema.parse({
+      ownerType: 'DEALER',
+      dealerId: 'dealer-1',
+      subMchid: '1900000901',
+      merchantFullName: '厦门经销商有限公司',
+    });
+    expect(parsed.ownerType).toBe('DEALER');
+    expect(parsed.dealerId).toBe('dealer-1');
+  });
+
+  it('直营店仅允许 STORE，且允许省略 subMchid / merchantFullName', () => {
+    const parsed = MerchantManualBindSchema.parse({
+      ownerType: 'STORE',
+      storeId: 'store-1',
+      isDirectOperated: true,
+    });
+    expect(parsed.isDirectOperated).toBe(true);
+
+    const dealerDirect = MerchantManualBindSchema.safeParse({
+      ownerType: 'DEALER',
+      dealerId: 'dealer-1',
+      isDirectOperated: true,
+    });
+    expect(dealerDirect.success).toBe(false);
+  });
+
+  it('拦截缺失主体 ID、非直营缺商户号/全称', () => {
+    expect(
+      MerchantManualBindSchema.safeParse({
+        ownerType: 'STORE',
+        subMchid: '1900000900',
+        merchantFullName: '某门店',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      MerchantManualBindSchema.safeParse({
+        ownerType: 'DEALER',
+        subMchid: '1900000900',
+        merchantFullName: '某经销商',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      MerchantManualBindSchema.safeParse({
+        ownerType: 'STORE',
+        storeId: 'store-1',
+        merchantFullName: '厦门罗丽芬美容店',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      MerchantManualBindSchema.safeParse({
+        ownerType: 'STORE',
+        storeId: 'store-1',
+        subMchid: '1900000900',
+        merchantFullName: '   ',
+      }).success,
+    ).toBe(false);
   });
 });

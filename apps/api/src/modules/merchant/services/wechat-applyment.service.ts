@@ -23,7 +23,7 @@ const OAEP_PADDING = Rsa.RSA_PKCS1_OAEP_PADDING as unknown as number;
  * - 提交申请单 POST /v3/applyment4sub/applyment（敏感字段 RSA-OAEP 加密 + Wechatpay-Serial 头）
  * - 查询申请状态 GET /v3/apply4sub/sub-merchants/{applyment_id}
  * - 图片上传 POST /v3/merchant/media/upload（multipart，签名主体为 meta JSON——SDK decorator 约定）
- * - 添加分账接收方 POST /v3/profitsharing/receivers/add
+ * - 添加连锁品牌分账接收方 POST /v3/brand/profitsharing/receivers/add
  * - 回调通知解密（AES-256-GCM，服务商 APIv3 密钥）
  * - 服务商平台证书自动下载（与直连同款鸡生蛋处理：不验签，TLS 保证传输安全）
  */
@@ -350,35 +350,36 @@ export class WechatApplymentService implements OnModuleInit {
   }
 
   /**
-   * 添加分账接收方（POST /v3/profitsharing/receivers/add）。
-   * 前置：服务商平台已开通「服务商分账」且特约商户已授权（否则 NO_AUTH）。
+   * 添加连锁品牌分账接收方（POST /v3/brand/profitsharing/receivers/add，官方文档 4012467100）。
+   * 前置：服务商平台与品牌主商户号已开通连锁品牌分账权限；未开通报 NO_AUTH。
+   * 注意：按官方契约，`name`（type=MERCHANT_ID 时为商户全称）在此接口为明文传输，
+   * 不进行 RSAES-OAEP 加密、也不携带 Wechatpay-Serial 头（与发起分账 orders 接口不同）。
    */
-  async addProfitSharingReceiver(params: {
-    subMchid: string;
+  async addBrandProfitSharingReceiver(params: {
+    brandMchid: string;
+    appid: string;
     account: string;
-    accountName: string;
+    name: string;
     relationType: string;
   }): Promise<void> {
     const wxpay = this.ensureConfigured();
-    const { ciphertext, serial } = this.encryptSensitive(params.accountName);
     try {
-      await wxpay.v3.profitsharing.receivers.add.post(
-        {
-          sub_mchid: params.subMchid,
-          appid: this.settings.get('WX_PAY_APP_ID') || undefined,
-          type: 'MERCHANT_ID',
-          account: params.account,
-          name: ciphertext,
-          relation_type: params.relationType,
-        } as any,
-        { headers: { 'Wechatpay-Serial': serial } },
+      await wxpay.v3.brand.profitsharing.receivers.add.post({
+        brand_mchid: params.brandMchid,
+        appid: params.appid,
+        type: 'MERCHANT_ID',
+        account: params.account,
+        name: params.name,
+        relation_type: params.relationType,
+      } as any);
+      this.logger.log(
+        `连锁品牌分账接收方添加成功: brand_mchid=${params.brandMchid} → account=${params.account} (${params.relationType})`,
       );
-      this.logger.log(`分账接收方添加成功: sub_mchid=${params.subMchid} → ${params.account}`);
     } catch (error: any) {
       const resp = error.response?.data;
-      this.logger.error('添加分账接收方失败', resp || error.message);
+      this.logger.error('添加连锁品牌分账接收方失败', resp || error.message);
       throw new Error(
-        `添加分账接收方失败: ${resp?.message || error.message}${resp?.code ? ` (${resp.code})` : ''}`,
+        `添加连锁品牌分账接收方失败: ${resp?.message || error.message}${resp?.code ? ` (${resp.code})` : ''}`,
       );
     }
   }

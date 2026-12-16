@@ -4068,6 +4068,10 @@ export {
   MerchantApplymentDraftSchema,
   MerchantAuditDetailItemSchema,
   MerchantAccountValidationSchema,
+  BRAND_PROFIT_SHARING_RELATION_TYPES,
+  BrandProfitSharingRelationTypeSchema,
+  MerchantBindSourceSchema,
+  MerchantManualBindSchema,
 } from './merchant.js';
 export type {
   MerchantApplyState,
@@ -4077,6 +4081,9 @@ export type {
   MerchantApplymentDraft,
   MerchantAuditDetailItem,
   MerchantAccountValidation,
+  BrandProfitSharingRelationType,
+  MerchantBindSource,
+  MerchantManualBindInput,
 } from './merchant.js';
 export {
   SKIN_METRIC_KEYS,
