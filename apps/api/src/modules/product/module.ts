@@ -8,6 +8,7 @@ import { PointsModule } from '../points/module';
 import { TaskModule } from '../task/module';
 import { WechatModule } from '../wechat/wechat.module';
 import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
+import { SettlementModule } from '../settlement/settlement.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { CustomerProfileModule } from '../customer-profile/customer-profile.modu
     TaskModule, // OrderService 发货履约钩子依赖 CopilotTaskService
     WechatModule, // OrderService 发货上报微信依赖 WechatService
     CustomerProfileModule, // OrderService 支付钩子触发客户画像更新
+    SettlementModule, // OrderService COMPLETED 旁路幂等落分账流水
   ],
   controllers: [ProductController],
   providers: [ProductService, OrderService, RecommendationService],

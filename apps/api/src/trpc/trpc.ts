@@ -36,6 +36,7 @@ import { CustomerProfileService } from '../modules/customer-profile/services/cus
 import { ContactMemoryService } from '../modules/contact-memory/services/contact-memory.service';
 import { PreferenceQuestionsService } from '../modules/service-desk/services/preference-questions.service';
 import { MerchantService } from '../modules/merchant/services/merchant.service';
+import { SettlementService } from '../modules/settlement/services/settlement.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -630,6 +631,20 @@ export const getMerchantService = (): MerchantService => {
     throw new Error('MerchantService 未注册（应在 main.ts 启动时通过 setMerchantService 注入）');
   }
   return merchantServiceInstance;
+};
+
+// —— 三方分账（SettlementService，main.ts 启动注入）——
+let settlementServiceInstance: SettlementService | null = null;
+export const setSettlementService = (service: SettlementService) => {
+  settlementServiceInstance = service;
+};
+export const getSettlementService = (): SettlementService => {
+  if (!settlementServiceInstance) {
+    throw new Error(
+      'SettlementService 未注册（应在 main.ts 启动时通过 setSettlementService 注入）',
+    );
+  }
+  return settlementServiceInstance;
 };
 
 // Create context with optional user (from JWT verification)

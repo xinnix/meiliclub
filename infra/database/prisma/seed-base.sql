@@ -188,3 +188,26 @@ INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
 SELECT 'rp_' || permissions.id || '_r3', 'r3', permissions.id, NOW() FROM permissions
 WHERE resource = 'channel' AND action = 'read'
 ON CONFLICT DO NOTHING;
+
+-- ============================================
+-- 9. 三方分账管理权限（2026-12-16 第 2 步批 2A）
+-- read=查看规则/流水/对账单；manage=规则维护/线下结算登记/补记（2B 接入 admin 菜单前暂列非导航权限）
+-- ============================================
+INSERT INTO permissions (id, resource, action, description)
+VALUES
+  ('p_stl1', 'settlement', 'read', '查看分账规则 / 流水 / 对账单'),
+  ('p_stl2', 'settlement', 'manage', '分账规则维护 / 线下结算登记 / 补记')
+ON CONFLICT (resource, action) DO NOTHING;
+
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r1', 'r1', permissions.id, NOW() FROM permissions
+WHERE resource = 'settlement'
+ON CONFLICT DO NOTHING;
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r2', 'r2', permissions.id, NOW() FROM permissions
+WHERE resource = 'settlement'
+ON CONFLICT DO NOTHING;
+INSERT INTO role_permissions (id, "roleId", "permissionId", "createdAt")
+SELECT 'rp_' || permissions.id || '_r3', 'r3', permissions.id, NOW() FROM permissions
+WHERE resource = 'settlement' AND action = 'read'
+ON CONFLICT DO NOTHING;

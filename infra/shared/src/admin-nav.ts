@@ -785,6 +785,14 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         label: '收银台',
         actions: [{ action: 'operate', label: '开单 / 交付确认' }],
       },
+      {
+        resource: 'settlement',
+        label: '分账管理（三方记账 / 对账单）',
+        actions: [
+          { action: 'read', label: '查看分账规则 / 流水 / 对账单' },
+          { action: 'manage', label: '规则维护 / 线下结算 / 补记' },
+        ],
+      },
     ],
   },
   {
@@ -1013,8 +1021,9 @@ export const GRANT_PERMISSIONS: string[] = GRANT_GROUPS.flatMap((group) =>
 /**
  * 刻意不进入菜单的页面权限（有页面、有权限，但 ADMIN_NAV 不列）。
  * 供 spec 的「孤立 read 权限」检查豁免，避免每次都要改断言。
+ * settlement：2A 仅后端契约/端点先行，管理端「分账管理」页面待 2B 接入后移入 ADMIN_NAV。
  */
-export const NON_NAV_PAGE_PERMISSIONS: string[] = [];
+export const NON_NAV_PAGE_PERMISSIONS: string[] = ['settlement:read'];
 
 /** permission 字符串 → 中文说明（供旧数据/兜底展示） */
 export const GRANT_PERMISSION_LABELS: Record<string, string> = Object.fromEntries(

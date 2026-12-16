@@ -64,6 +64,7 @@ import {
   setStoreLiveCodeBatchService,
   setChannelBindingService,
   setMerchantService,
+  setSettlementService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
@@ -88,6 +89,7 @@ import { CopilotTaskService } from './modules/task/services/copilot-task.service
 import { CustomerProfileService } from './modules/customer-profile/services/customer-profile.service';
 import { StyleTrainingService } from './modules/style-training/services/style-training.service';
 import { MerchantService } from './modules/merchant/services/merchant.service';
+import { SettlementService } from './modules/settlement/services/settlement.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -260,6 +262,7 @@ async function bootstrap() {
   setPreferenceQuestionsService(app.get(PreferenceQuestionsService));
   setStyleTrainingService(app.get(StyleTrainingService));
   setMerchantService(app.get(MerchantService));
+  setSettlementService(app.get(SettlementService));
 
   setAppInstance(app);
 

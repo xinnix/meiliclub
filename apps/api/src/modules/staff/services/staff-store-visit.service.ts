@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
 import { STORE_VISIT_CODE_SECRET_KEY, verifyStoreVisitToken } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -6,6 +6,7 @@ import { BusinessException, ForbiddenBusinessException } from '../../../core/exc
 import { SettingsService } from '../../settings/settings.service';
 import { EventService } from '../../event/services/event.service';
 import type { StaffIdentity } from '../staff.tokens';
+import { SettlementService } from '../../settlement/services/settlement.service';
 
 export const STAFF_STORE_VISIT_ERRORS = {
   CODE_INVALID: 'STAFF_STORE_VISIT_CODE_INVALID',
@@ -89,6 +90,7 @@ export class StaffStoreVisitService {
     private readonly prisma: PrismaService,
     private readonly eventService: EventService,
     private readonly settings: SettingsService,
+    @Optional() private readonly settlement?: SettlementService,
   ) {}
 
   /** 扫码解析订单摘要 */
@@ -216,7 +218,7 @@ export class StaffStoreVisitService {
         }
 
         // orderId 唯一：并发/重放只会落一条凭证（应结入账闸门）
-        return tx.storeSettlementRecord.upsert({
+        const record = await tx.storeSettlementRecord.upsert({
           where: { orderId: order.id },
           create: {
             orderId: order.id,
@@ -230,6 +232,24 @@ export class StaffStoreVisitService {
           update: {},
           select: { id: true, amountFen: true, status: true },
         });
+        // 到店券只结门店：核销同事务幂等落分账流水；失败降级由补记兜底，不回滚核销
+        if (this.settlement) {
+          try {
+            const ledgerResult = await this.settlement.recordForOrderInTx(tx, order.id);
+            if (ledgerResult && !ledgerResult.recorded && ledgerResult.reason === 'CAP_EXCEEDED') {
+              this.logger.warn(
+                `到店券核销分账记账拒绝（超上限）order=${order.orderNo}: ${ledgerResult.error?.message ?? ''}`,
+              );
+            }
+          } catch (err) {
+            this.logger.warn(
+              `到店券核销分账记账失败（不阻塞核销，留待补记）order=${order.orderNo}: ${
+                err instanceof Error ? err.message : String(err)
+              }`,
+            );
+          }
+        }
+        return record;
       });
     } catch (err) {
       if (err instanceof BusinessException) throw err;
