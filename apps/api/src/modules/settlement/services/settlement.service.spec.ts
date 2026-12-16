@@ -1,0 +1,727 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConflictException, ValidationException } from '../../../core/exceptions';
+import { SettlementService } from './settlement.service';
+
+function orderRow(overrides: Record<string, any> = {}) {
+  return {
+    id: 'o1',
+    orderNo: 'WS20261216AAAAAA',
+    source: 'MINIAPP',
+    status: 'COMPLETED',
+    totalAmountFen: 10000,
+    attributionStoreId: 'store1',
+    storeExternalId: 101,
+    dealerExternalId: 201,
+    productId: 'p1',
+    product: { id: 'p1', category: '精华' },
+    items: [],
+    settlementRecord: null,
+    ...overrides,
+  };
+}
+
+function createHarness(settingsMap: Record<string, string> = {}) {
+  const prisma: any = {
+    profitSharingRule: {
+      findMany: vi.fn(async () => []),
+      findFirst: vi.fn(async () => null),
+      findUnique: vi.fn(async () => null),
+      create: vi.fn(async ({ data }: any) => ({ id: 'rule-new', ...data })),
+      update: vi.fn(async ({ where, data }: any) => ({ id: where.id, ...data })),
+    },
+    profitSharingLedger: {
+      findUnique: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+      count: vi.fn(async () => 0),
+      aggregate: vi.fn(async () => ({ _sum: {} })),
+      create: vi.fn(async ({ data }: any) => ({ id: 'ledger1', ...data })),
+      update: vi.fn(async ({ where, data }: any) => ({
+        id: 'l1',
+        orderId: where.orderId,
+        ...data,
+      })),
+      updateMany: vi.fn(async () => ({ count: 0 })),
+    },
+    settlementStatement: {
+      findUnique: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+      count: vi.fn(async () => 0),
+      upsert: vi.fn(async ({ create }: any) => ({ id: 'stmt1', ...create })),
+      update: vi.fn(async ({ where, data }: any) => ({ id: where.id, ...data })),
+    },
+    order: {
+      findUnique: vi.fn(async () => orderRow()),
+      findMany: vi.fn(async () => []),
+    },
+    dealer: {
+      findUnique: vi.fn(async () => ({ id: 'dl1' })),
+      findMany: vi.fn(async () => []),
+    },
+    store: {
+      findUnique: vi.fn(async () => ({ id: 'store1' })),
+      findMany: vi.fn(async () => []),
+    },
+    merchant: {
+      findUnique: vi.fn(async () => ({ id: 'm1' })),
+    },
+    $transaction: vi.fn(async (fn: any) => fn(prisma)),
+  };
+  const settings = { get: vi.fn((key: string) => settingsMap[key]) };
+  const service = new SettlementService(prisma, settings as any);
+  return { service, prisma, settings };
+}
+
+describe('SettlementService.getCapBps', () => {
+  it('缺省 5000；配置值优先；非法回退默认', () => {
+    expect(createHarness().service.getCapBps()).toBe(5000);
+    expect(createHarness({ PROFIT_SHARING_CAP_BPS: '3000' }).service.getCapBps()).toBe(3000);
+    expect(createHarness({ PROFIT_SHARING_CAP_BPS: 'abc' }).service.getCapBps()).toBe(5000);
+    expect(createHarness({ PROFIT_SHARING_CAP_BPS: '-1' }).service.getCapBps()).toBe(5000);
+  });
+});
+
+describe('SettlementService 规则 CRUD 与校验', () => {
+  let ctx: ReturnType<typeof createHarness>;
+  beforeEach(() => {
+    ctx = createHarness();
+  });
+
+  it('创建规则：归一化维度、默认 enabled=true、记录操作人', async () => {
+    const result = await ctx.service.createRule(
+      { beneficiary: 'DEALER', scope: 'DEFAULT', rateBps: 1000, category: null, productId: null },
+      'admin1',
+    );
+    expect(ctx.prisma.profitSharingRule.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        beneficiary: 'DEALER',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        rateBps: 1000,
+        enabled: true,
+        createdById: 'admin1',
+        updatedById: 'admin1',
+      }),
+    });
+    expect(result).toMatchObject({ id: 'rule-new', rateBps: 1000 });
+  });
+
+  it('同维度重复规则 → ConflictException', async () => {
+    ctx.prisma.profitSharingRule.findFirst.mockResolvedValue({ id: 'existing' });
+    await expect(
+      ctx.service.createRule({
+        beneficiary: 'DEALER',
+        scope: 'PRODUCT',
+        productId: 'p1',
+        rateBps: 1000,
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(ctx.prisma.profitSharingRule.create).not.toHaveBeenCalled();
+  });
+
+  it('同维度两受益方合计超 cap → ValidationException', async () => {
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 4000 }]);
+    await expect(
+      ctx.service.createRule({
+        beneficiary: 'STORE',
+        scope: 'DEFAULT',
+        rateBps: 1500,
+      }),
+    ).rejects.toThrow(/超过上限 5000/);
+    expect(ctx.prisma.profitSharingRule.create).not.toHaveBeenCalled();
+  });
+
+  it('比例越界（>5000）→ ValidationException', async () => {
+    await expect(
+      ctx.service.createRule({
+        beneficiary: 'DEALER',
+        scope: 'DEFAULT',
+        rateBps: 6000,
+      }),
+    ).rejects.toBeInstanceOf(ValidationException);
+  });
+
+  it('CATEGORY 缺类目 / PRODUCT 缺商品 → ValidationException', async () => {
+    await expect(
+      ctx.service.createRule({ beneficiary: 'DEALER', scope: 'CATEGORY', rateBps: 100 }),
+    ).rejects.toThrow(/必须填写类目/);
+    await expect(
+      ctx.service.createRule({ beneficiary: 'DEALER', scope: 'PRODUCT', rateBps: 100 }),
+    ).rejects.toThrow(/必须填写商品/);
+  });
+
+  it('生效截止早于起始 → ValidationException', async () => {
+    await expect(
+      ctx.service.createRule({
+        beneficiary: 'DEALER',
+        scope: 'DEFAULT',
+        rateBps: 100,
+        effectiveFrom: new Date('2026-12-20T00:00:00Z'),
+        effectiveTo: new Date('2026-12-10T00:00:00Z'),
+      }),
+    ).rejects.toThrow(/不能早于/);
+  });
+
+  it('编辑规则：不存在 → NotFound；存在则排除自身做唯一/合计校验', async () => {
+    await expect(
+      ctx.service.updateRule({
+        id: 'missing',
+        beneficiary: 'DEALER',
+        scope: 'DEFAULT',
+        rateBps: 100,
+      }),
+    ).rejects.toThrow(/not found/i);
+
+    ctx.prisma.profitSharingRule.findUnique.mockResolvedValue({
+      id: 'r1',
+      beneficiary: 'DEALER',
+      scope: 'DEFAULT',
+      category: null,
+      productId: null,
+      rateBps: 1000,
+      enabled: true,
+    });
+    await ctx.service.updateRule(
+      { id: 'r1', beneficiary: 'DEALER', scope: 'DEFAULT', rateBps: 1200, enabled: true },
+      'admin2',
+    );
+    expect(ctx.prisma.profitSharingRule.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: { not: 'r1' } }) }),
+    );
+    expect(ctx.prisma.profitSharingRule.update).toHaveBeenCalledWith({
+      where: { id: 'r1' },
+      data: expect.objectContaining({ rateBps: 1200, updatedById: 'admin2' }),
+    });
+  });
+
+  it('启用规则时同维度合计超上限拒绝；停用放行', async () => {
+    ctx.prisma.profitSharingRule.findUnique.mockResolvedValue({
+      id: 'r1',
+      beneficiary: 'DEALER',
+      scope: 'DEFAULT',
+      category: null,
+      productId: null,
+      rateBps: 3000,
+      enabled: false,
+    });
+    ctx.prisma.profitSharingRule.findFirst.mockResolvedValue(null);
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 3000 }]);
+
+    await expect(ctx.service.toggleRule({ id: 'r1', enabled: true })).rejects.toThrow(
+      /超过上限 5000/,
+    );
+    expect(ctx.prisma.profitSharingRule.update).not.toHaveBeenCalled();
+
+    await ctx.service.toggleRule({ id: 'r1', enabled: false });
+    expect(ctx.prisma.profitSharingRule.update).toHaveBeenCalledWith({
+      where: { id: 'r1' },
+      data: { enabled: false },
+    });
+  });
+
+  it('listRules 返回规则与当前上限', async () => {
+    ctx = createHarness({ PROFIT_SHARING_CAP_BPS: '4000' });
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ id: 'r1' }]);
+    const res = await ctx.service.listRules({ beneficiary: 'STORE' });
+    expect(res).toEqual({ items: [{ id: 'r1' }], capBps: 4000 });
+  });
+});
+
+describe('SettlementService.recordForOrderInTx 记账生成', () => {
+  it('普通订单：按规则落账 + 解析本地外键 + 快照', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
+      {
+        id: 'd',
+        beneficiary: 'DEALER',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        rateBps: 1000,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+      },
+      {
+        id: 's',
+        beneficiary: 'STORE',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        rateBps: 500,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+      },
+    ]);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        orderId: 'o1',
+        orderNo: 'WS20261216AAAAAA',
+        source: 'MINIAPP',
+        calcBaseFen: 10000,
+        dealerRateBps: 1000,
+        dealerAmountFen: 1000,
+        storeRateBps: 500,
+        storeAmountFen: 500,
+        brandAmountFen: 8500,
+        dealerExternalId: 201,
+        storeExternalId: 101,
+        storeId: 'store1',
+        dealerId: 'dl1',
+        storeMerchantId: 'm1',
+        status: 'PENDING',
+        ruleSnapshot: expect.objectContaining({
+          dealer: expect.objectContaining({ id: 'd' }),
+          store: expect.objectContaining({ id: 's' }),
+        }),
+      }),
+    });
+  });
+
+  it('幂等：已有流水直接返回 EXISTS，不重复创建', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findUnique.mockResolvedValue({ id: 'l1', orderId: 'o1' });
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res).toMatchObject({ recorded: false, reason: 'EXISTS', ledger: { id: 'l1' } });
+    expect(ctx.prisma.profitSharingLedger.create).not.toHaveBeenCalled();
+    expect(ctx.prisma.order.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('超上限：拒绝记账返回 CAP_EXCEEDED，不写流水', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
+      {
+        id: 'd',
+        beneficiary: 'DEALER',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        rateBps: 3000,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+      },
+      {
+        id: 's',
+        beneficiary: 'STORE',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        rateBps: 3000,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+      },
+    ]);
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(false);
+    expect(res.reason).toBe('CAP_EXCEEDED');
+    expect(res.error?.code).toBe('CAP_EXCEEDED');
+    expect(ctx.prisma.profitSharingLedger.create).not.toHaveBeenCalled();
+  });
+
+  it('到店券单：calcBaseFen = StoreSettlementRecord.amountFen，只结门店', async () => {
+    const ctx = createHarness();
+    ctx.prisma.order.findUnique.mockResolvedValue(
+      orderRow({
+        source: 'STORE_COUPON',
+        totalAmountFen: 0,
+        settlementRecord: { amountFen: 5000 },
+      }),
+    );
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
+      {
+        id: 'd',
+        beneficiary: 'DEALER',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        rateBps: 1000,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+      },
+    ]);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        calcBaseFen: 5000,
+        dealerAmountFen: 0,
+        dealerRateBps: 0,
+        storeAmountFen: 5000,
+        storeRateBps: 0,
+        brandAmountFen: 0,
+        ruleSnapshot: expect.objectContaining({ storeCoupon: true }),
+      }),
+    });
+  });
+
+  it('无归属订单：仍记品牌全款', async () => {
+    const ctx = createHarness();
+    ctx.prisma.order.findUnique.mockResolvedValue(
+      orderRow({ attributionStoreId: null, storeExternalId: null, dealerExternalId: null }),
+    );
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        calcBaseFen: 10000,
+        dealerAmountFen: 0,
+        storeAmountFen: 0,
+        brandAmountFen: 10000,
+        ruleSnapshot: expect.objectContaining({ unattributed: true }),
+      }),
+    });
+  });
+
+  it('本地外键解析失败：留 null 不阻塞记账', async () => {
+    const ctx = createHarness();
+    ctx.prisma.dealer.findUnique.mockRejectedValue(new Error('dealer lookup failed'));
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ dealerId: null, dealerMerchantId: null }),
+    });
+  });
+});
+
+describe('SettlementService 退款作废', () => {
+  it('PENDING → VOID', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findUnique.mockResolvedValue({
+      id: 'l1',
+      orderId: 'o1',
+      orderNo: 'WS20261216AAAAAA',
+      status: 'PENDING',
+    });
+    const res = await ctx.service.voidForOrderFullRefundInTx(ctx.prisma, 'o1');
+    expect(res).toBe('VOID');
+    expect(ctx.prisma.profitSharingLedger.update).toHaveBeenCalledWith({
+      where: { orderId: 'o1' },
+      data: expect.objectContaining({ status: 'VOID' }),
+    });
+  });
+
+  it('SETTLED_OFFLINE 不自动冲销', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findUnique.mockResolvedValue({
+      id: 'l1',
+      orderId: 'o1',
+      orderNo: 'WS20261216AAAAAA',
+      status: 'SETTLED_OFFLINE',
+    });
+    const res = await ctx.service.voidForOrderFullRefundInTx(ctx.prisma, 'o1');
+    expect(res).toBe('SETTLED_OFFLINE');
+    expect(ctx.prisma.profitSharingLedger.update).not.toHaveBeenCalled();
+  });
+
+  it('无流水 → NONE', async () => {
+    const ctx = createHarness();
+    const res = await ctx.service.voidForOrderFullRefundInTx(ctx.prisma, 'o1');
+    expect(res).toBe('NONE');
+  });
+});
+
+describe('SettlementService 对账单', () => {
+  function ledgerRow(overrides: Record<string, any> = {}) {
+    return {
+      id: 'l1',
+      orderId: 'o1',
+      orderNo: 'WS1',
+      source: 'MINIAPP',
+      calcBaseFen: 10000,
+      dealerRateBps: 1000,
+      dealerAmountFen: 1000,
+      storeRateBps: 500,
+      storeAmountFen: 500,
+      brandAmountFen: 8500,
+      dealerExternalId: 201,
+      storeExternalId: 101,
+      storeId: 'store1',
+      status: 'PENDING',
+      recordedAt: new Date('2026-12-10T00:00:00Z'),
+      ...overrides,
+    };
+  }
+
+  it('generateStatements：按受益方聚合非 VOID 流水并 upsert（到店券经销商 0 不入经销商对账单）', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findMany.mockResolvedValue([
+      ledgerRow(),
+      ledgerRow({
+        id: 'l2',
+        orderId: 'o2',
+        calcBaseFen: 5000,
+        dealerAmountFen: 500,
+        storeAmountFen: 250,
+      }),
+      ledgerRow({
+        id: 'l3',
+        orderId: 'o3',
+        source: 'STORE_COUPON',
+        calcBaseFen: 5000,
+        dealerRateBps: 0,
+        dealerAmountFen: 0,
+        storeRateBps: 0,
+        storeAmountFen: 5000,
+        brandAmountFen: 0,
+      }),
+    ]);
+    ctx.prisma.dealer.findMany.mockResolvedValue([{ externalId: 201, name: '华东经销商' }]);
+    ctx.prisma.store.findMany.mockResolvedValue([
+      { id: 'store1', externalId: 101, name: '滨江店' },
+    ]);
+
+    const periodStart = new Date('2026-12-01T00:00:00Z');
+    const periodEnd = new Date('2027-01-01T00:00:00Z');
+    const res = await ctx.service.generateStatements({ periodStart, periodEnd });
+
+    expect(res.generated).toBe(2);
+    const upsertCalls = ctx.prisma.settlementStatement.upsert.mock.calls.map((c: any) => c[0]);
+    const dealerCall = upsertCalls.find(
+      (c: any) =>
+        c.where.beneficiaryType_beneficiaryKey_periodStart_periodEnd.beneficiaryType === 'DEALER',
+    );
+    expect(dealerCall).toMatchObject({
+      where: {
+        beneficiaryType_beneficiaryKey_periodStart_periodEnd: {
+          beneficiaryType: 'DEALER',
+          beneficiaryKey: '201',
+          periodStart,
+          periodEnd,
+        },
+      },
+      create: {
+        beneficiaryKey: '201',
+        beneficiaryName: '华东经销商',
+        orderCount: 2,
+        totalBaseFen: 15000,
+        totalAmountFen: 1500,
+        status: 'PENDING',
+      },
+    });
+    const storeCall = upsertCalls.find(
+      (c: any) =>
+        c.where.beneficiaryType_beneficiaryKey_periodStart_periodEnd.beneficiaryType === 'STORE',
+    );
+    expect(storeCall).toMatchObject({
+      create: {
+        beneficiaryKey: 'store1',
+        beneficiaryName: '滨江店',
+        orderCount: 3,
+        totalBaseFen: 20000,
+        totalAmountFen: 5750,
+      },
+    });
+  });
+
+  it('generateStatements：只查周期内非 VOID 流水', async () => {
+    const ctx = createHarness();
+    const periodStart = new Date('2026-12-01T00:00:00Z');
+    const periodEnd = new Date('2027-01-01T00:00:00Z');
+    await ctx.service.generateStatements({ periodStart, periodEnd });
+    expect(ctx.prisma.profitSharingLedger.findMany).toHaveBeenCalledWith({
+      where: { recordedAt: { gte: periodStart, lt: periodEnd }, status: { not: 'VOID' } },
+    });
+  });
+
+  it('getStatementDetail：展开周期内该受益方非 VOID 流水', async () => {
+    const ctx = createHarness();
+    ctx.prisma.settlementStatement.findUnique.mockResolvedValue({
+      id: 'stmt1',
+      beneficiaryType: 'STORE',
+      beneficiaryKey: 'store1',
+      periodStart: new Date('2026-12-01T00:00:00Z'),
+      periodEnd: new Date('2027-01-01T00:00:00Z'),
+    });
+    ctx.prisma.profitSharingLedger.findMany.mockResolvedValue([ledgerRow()]);
+
+    const res = await ctx.service.getStatementDetail('stmt1');
+    expect(res.items).toHaveLength(1);
+    const where = ctx.prisma.profitSharingLedger.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
+      storeAmountFen: { gt: 0 },
+      status: { not: 'VOID' },
+      recordedAt: {
+        gte: new Date('2026-12-01T00:00:00Z'),
+        lt: new Date('2027-01-01T00:00:00Z'),
+      },
+    });
+    expect(where.OR).toContainEqual({ storeId: 'store1' });
+  });
+
+  it('settleStatementOffline：周期内该受益方 PENDING 流水批量置 SETTLED_OFFLINE + 对账单同步', async () => {
+    const ctx = createHarness();
+    ctx.prisma.settlementStatement.findUnique.mockResolvedValue({
+      id: 'stmt1',
+      beneficiaryType: 'DEALER',
+      beneficiaryKey: '201',
+      periodStart: new Date('2026-12-01T00:00:00Z'),
+      periodEnd: new Date('2027-01-01T00:00:00Z'),
+      status: 'PENDING',
+    });
+    ctx.prisma.profitSharingLedger.updateMany.mockResolvedValue({ count: 2 });
+    ctx.prisma.settlementStatement.update.mockResolvedValue({
+      id: 'stmt1',
+      status: 'SETTLED_OFFLINE',
+    });
+
+    const res = await ctx.service.settleStatementOffline(
+      { statementId: 'stmt1', settleNote: '12 月线下打款' },
+      'admin1',
+    );
+
+    expect(res.settledCount).toBe(2);
+    expect(ctx.prisma.profitSharingLedger.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        dealerExternalId: 201,
+        dealerAmountFen: { gt: 0 },
+        status: 'PENDING',
+        recordedAt: {
+          gte: new Date('2026-12-01T00:00:00Z'),
+          lt: new Date('2027-01-01T00:00:00Z'),
+        },
+      }),
+      data: expect.objectContaining({
+        status: 'SETTLED_OFFLINE',
+        settledAt: expect.any(Date),
+        settledBy: 'admin1',
+        settleNote: '12 月线下打款',
+      }),
+    });
+    expect(ctx.prisma.settlementStatement.update).toHaveBeenCalledWith({
+      where: { id: 'stmt1' },
+      data: expect.objectContaining({
+        status: 'SETTLED_OFFLINE',
+        settledBy: 'admin1',
+        settleNote: '12 月线下打款',
+      }),
+    });
+  });
+});
+
+describe('SettlementService 流水查询/汇总/补记', () => {
+  it('listLedgers：筛选条件 + 汇总（排除 VOID，pendingCount）', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findMany.mockResolvedValue([{ id: 'l1' }]);
+    ctx.prisma.profitSharingLedger.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    ctx.prisma.profitSharingLedger.aggregate.mockResolvedValue({
+      _sum: {
+        calcBaseFen: 10000,
+        dealerAmountFen: 1000,
+        storeAmountFen: 500,
+        brandAmountFen: 8500,
+      },
+    });
+
+    const res = await ctx.service.listLedgers({
+      status: 'PENDING',
+      dealerExternalId: 201,
+      source: 'MINIAPP',
+      recordedFrom: new Date('2026-12-01T00:00:00Z'),
+      recordedTo: new Date('2026-12-31T23:59:59Z'),
+    });
+
+    expect(res.items).toEqual([{ id: 'l1' }]);
+    expect(res.sums).toEqual({
+      totalCalcBaseFen: 10000,
+      totalDealerAmountFen: 1000,
+      totalStoreAmountFen: 500,
+      totalBrandAmountFen: 8500,
+      pendingCount: 1,
+    });
+    expect(ctx.prisma.profitSharingLedger.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: 'PENDING',
+          dealerExternalId: 201,
+          source: 'MINIAPP',
+        }),
+      }),
+    );
+  });
+
+  it('exportLedgers / exportStatements 返回导出行数据', async () => {
+    const ctx = createHarness();
+    const recordedAt = new Date('2026-12-10T00:00:00Z');
+    ctx.prisma.profitSharingLedger.findMany.mockResolvedValue([
+      {
+        orderNo: 'WS1',
+        recordedAt,
+        source: 'MINIAPP',
+        calcBaseFen: 100,
+        dealerRateBps: 0,
+        dealerAmountFen: 0,
+        storeRateBps: 0,
+        storeAmountFen: 0,
+        brandAmountFen: 100,
+        dealerExternalId: null,
+        storeExternalId: null,
+        storeId: null,
+        status: 'PENDING',
+        settledAt: null,
+        settledBy: null,
+        settleNote: null,
+      },
+    ]);
+    const ledgerExport = await ctx.service.exportLedgers({});
+    expect(ledgerExport.rows).toEqual([
+      expect.objectContaining({ orderNo: 'WS1', calcBaseFen: 100, brandAmountFen: 100 }),
+    ]);
+
+    ctx.prisma.settlementStatement.findMany.mockResolvedValue([
+      {
+        beneficiaryType: 'DEALER',
+        beneficiaryKey: '201',
+        beneficiaryName: '华东经销商',
+        periodStart: new Date('2026-12-01T00:00:00Z'),
+        periodEnd: new Date('2027-01-01T00:00:00Z'),
+        orderCount: 1,
+        totalBaseFen: 100,
+        totalAmountFen: 10,
+        status: 'PENDING',
+        settledAt: null,
+        settledBy: null,
+        settleNote: null,
+      },
+    ]);
+    const statementExport = await ctx.service.exportStatements({});
+    expect(statementExport.rows).toEqual([
+      expect.objectContaining({ beneficiaryKey: '201', totalAmountFen: 10 }),
+    ]);
+  });
+
+  it('backfillCompletedOrders：只扫带归属快照 COMPLETED 单，幂等跳过已有流水', async () => {
+    const ctx = createHarness();
+    ctx.prisma.order.findMany.mockResolvedValue([{ id: 'o1' }, { id: 'o2' }, { id: 'o3' }]);
+    ctx.prisma.profitSharingLedger.findMany.mockResolvedValue([{ orderId: 'o1' }]);
+    const spy = vi
+      .spyOn(ctx.service, 'recordForOrderSafe')
+      .mockResolvedValueOnce({ recorded: true, ledger: { id: 'l2' } })
+      .mockResolvedValueOnce({ recorded: false, reason: 'CAP_EXCEEDED' });
+
+    const res = await ctx.service.backfillCompletedOrders();
+
+    expect(ctx.prisma.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: 'COMPLETED',
+          OR: [
+            { attributionStoreId: { not: null } },
+            { storeExternalId: { not: null } },
+            { dealerExternalId: { not: null } },
+          ],
+        },
+      }),
+    );
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(res).toEqual({ scanned: 3, recorded: 1, skipped: 1, failed: 1, capBlocked: 1 });
+  });
+});

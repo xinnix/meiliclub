@@ -1,0 +1,1011 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Prisma } from '@meiliclub/database';
+import {
+  ConflictException,
+  NotFoundBusinessException,
+  ValidationException,
+} from '../../../core/exceptions';
+import {
+  PROFIT_SHARING_CAP_BPS_DEFAULT,
+  PROFIT_SHARING_CAP_BPS_KEY,
+  PROFIT_SHARING_RATE_MAX_BPS,
+  type CreateProfitSharingRuleInput,
+  type GenerateSettlementStatementsInput,
+  type ProfitSharingLedgerListQuery,
+  type ProfitSharingLedgerSums,
+  type ProfitSharingRuleListQuery,
+  type ProfitSharingRuleView,
+  type SettleStatementOfflineInput,
+  type SettlementStatementListQuery,
+  type SettlementStatementView,
+  type ToggleProfitSharingRuleInput,
+  type UpdateProfitSharingRuleInput,
+} from '@meiliclub/shared';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { SettingsService } from '../../settings/settings.service';
+import {
+  calculateProfitSharing,
+  type ProfitSharingCalcErrorCode,
+  type ProfitSharingRuleLike,
+} from './profit-sharing.engine';
+
+export const PROFIT_SHARING_ERRORS = {
+  RULE_NOT_FOUND: 'PROFIT_SHARING_RULE_NOT_FOUND',
+  RULE_DUPLICATE: 'PROFIT_SHARING_RULE_DUPLICATE',
+  RULE_CAP_EXCEEDED: 'PROFIT_SHARING_RULE_CAP_EXCEEDED',
+  LEDGER_NOT_FOUND: 'PROFIT_SHARING_LEDGER_NOT_FOUND',
+  STATEMENT_NOT_FOUND: 'SETTLEMENT_STATEMENT_NOT_FOUND',
+  CAP_EXCEEDED: 'PROFIT_SHARING_CAP_EXCEEDED',
+} as const;
+
+export interface RecordOrderLedgerResult {
+  recorded: boolean;
+  reason?: 'EXISTS' | 'CAP_EXCEEDED' | 'INVALID_BASE';
+  ledger?: Record<string, any>;
+  error?: { code: ProfitSharingCalcErrorCode; message: string; details?: Record<string, any> };
+}
+
+export type VoidOrderLedgerResult = 'NONE' | 'VOID' | 'SETTLED_OFFLINE';
+
+type RuleRecord = ProfitSharingRuleLike & {
+  createdAt?: Date;
+  updatedAt?: Date;
+  createdById?: string | null;
+  updatedById?: string | null;
+};
+
+function isUniqueConstraintError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'P2002'
+  );
+}
+
+@Injectable()
+export class SettlementService {
+  private readonly logger = new Logger(SettlementService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(SettingsService) private readonly settings: SettingsService,
+  ) {}
+
+  // ============================================
+  // 配置 / 规则
+  // ============================================
+
+  /** 当前分账上限（bps）：读 SystemSetting PROFIT_SHARING_CAP_BPS，缺省 5000，非法回退默认 */
+  getCapBps(): number {
+    try {
+      const raw = this.settings?.get?.(PROFIT_SHARING_CAP_BPS_KEY);
+      if (raw == null || raw === '') return PROFIT_SHARING_CAP_BPS_DEFAULT;
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed < 0) return PROFIT_SHARING_CAP_BPS_DEFAULT;
+      return Math.min(Math.floor(parsed), 10000);
+    } catch {
+      return PROFIT_SHARING_CAP_BPS_DEFAULT;
+    }
+  }
+
+  async listRules(query?: ProfitSharingRuleListQuery): Promise<{
+    items: RuleRecord[];
+    capBps: number;
+  }> {
+    const where: Record<string, any> = {};
+    if (query?.beneficiary) where.beneficiary = query.beneficiary;
+    if (query?.scope) where.scope = query.scope;
+    if (query?.enabled !== undefined) where.enabled = query.enabled;
+    const items = await this.prisma.profitSharingRule.findMany({
+      where,
+      orderBy: [{ scope: 'asc' }, { beneficiary: 'asc' }, { createdAt: 'desc' }],
+    });
+    return { items: items as RuleRecord[], capBps: this.getCapBps() };
+  }
+
+  private normalizeRuleFields(input: {
+    beneficiary: 'DEALER' | 'STORE';
+    scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
+    category?: string | null;
+    productId?: string | null;
+    rateBps: number;
+    enabled?: boolean;
+    effectiveFrom?: Date | null;
+    effectiveTo?: Date | null;
+  }) {
+    const scope = input.scope;
+    const category = scope === 'CATEGORY' ? (input.category?.trim() ?? null) : null;
+    const productId = scope === 'PRODUCT' ? (input.productId?.trim() ?? null) : null;
+    if (scope === 'CATEGORY' && !category) {
+      throw new ValidationException('CATEGORY 规则必须填写类目');
+    }
+    if (scope === 'PRODUCT' && !productId) {
+      throw new ValidationException('PRODUCT 规则必须填写商品');
+    }
+    if (
+      !Number.isInteger(input.rateBps) ||
+      input.rateBps < 0 ||
+      input.rateBps > PROFIT_SHARING_RATE_MAX_BPS
+    ) {
+      throw new ValidationException(
+        `分账比例须为 0–${PROFIT_SHARING_RATE_MAX_BPS} 之间的整数基点`,
+        { rateBps: input.rateBps },
+      );
+    }
+    const effectiveFrom = input.effectiveFrom ?? null;
+    const effectiveTo = input.effectiveTo ?? null;
+    if (effectiveFrom && effectiveTo && effectiveFrom > effectiveTo) {
+      throw new ValidationException('生效截止时间不能早于起始时间');
+    }
+    return {
+      scope,
+      category,
+      productId,
+      rateBps: input.rateBps,
+      enabled: input.enabled ?? true,
+      effectiveFrom,
+      effectiveTo,
+    };
+  }
+
+  private dimensionWhere(scope: string, category: string | null, productId: string | null) {
+    if (scope === 'DEFAULT') return { scope: 'DEFAULT' as const, category: null, productId: null };
+    if (scope === 'CATEGORY') return { scope: 'CATEGORY' as const, category, productId: null };
+    return { scope: 'PRODUCT' as const, category: null, productId };
+  }
+
+  /** 保存规则前校验：维度唯一 + 同维度两受益方 enabled 比例合计 ≤ cap */
+  private async validateRuleBeforeSave(
+    input: {
+      beneficiary: 'DEALER' | 'STORE';
+      scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
+      category: string | null;
+      productId: string | null;
+      rateBps: number;
+      enabled: boolean;
+    },
+    excludeId?: string,
+  ): Promise<void> {
+    if (input.rateBps > this.getCapBps()) {
+      throw new ValidationException(
+        `分账比例 ${input.rateBps} bps 超过上限 ${this.getCapBps()} bps`,
+        { rateBps: input.rateBps, capBps: this.getCapBps() },
+      );
+    }
+
+    const dimension = this.dimensionWhere(input.scope, input.category, input.productId);
+    const duplicate = await this.prisma.profitSharingRule.findFirst({
+      where: {
+        beneficiary: input.beneficiary,
+        ...dimension,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new ConflictException(
+        '同一受益方在该维度已存在规则，请直接编辑',
+        PROFIT_SHARING_ERRORS.RULE_DUPLICATE,
+      );
+    }
+
+    if (!input.enabled) return;
+    const others = await this.prisma.profitSharingRule.findMany({
+      where: {
+        beneficiary: { not: input.beneficiary },
+        ...dimension,
+        enabled: true,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { rateBps: true },
+    });
+    const otherSum = others.reduce((sum, row) => sum + (row.rateBps ?? 0), 0);
+    const capBps = this.getCapBps();
+    if (otherSum + input.rateBps > capBps) {
+      throw new ValidationException(
+        `同维度受益方比例合计 ${otherSum + input.rateBps} bps 超过上限 ${capBps} bps`,
+        { sumBps: otherSum + input.rateBps, capBps },
+      );
+    }
+  }
+
+  async createRule(input: CreateProfitSharingRuleInput, operatorId?: string | null) {
+    const normalized = this.normalizeRuleFields(input);
+    await this.validateRuleBeforeSave({ beneficiary: input.beneficiary, ...normalized });
+    try {
+      return await this.prisma.profitSharingRule.create({
+        data: {
+          beneficiary: input.beneficiary,
+          ...normalized,
+          createdById: operatorId ?? null,
+          updatedById: operatorId ?? null,
+        },
+      });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        throw new ConflictException(
+          '同一受益方在该维度已存在规则，请直接编辑',
+          PROFIT_SHARING_ERRORS.RULE_DUPLICATE,
+        );
+      }
+      throw err;
+    }
+  }
+
+  async updateRule(input: UpdateProfitSharingRuleInput, operatorId?: string | null) {
+    const existing = await this.prisma.profitSharingRule.findUnique({ where: { id: input.id } });
+    if (!existing) {
+      throw new NotFoundBusinessException(
+        'ProfitSharingRule',
+        input.id,
+        PROFIT_SHARING_ERRORS.RULE_NOT_FOUND,
+      );
+    }
+    const normalized = this.normalizeRuleFields({
+      ...input,
+      enabled: input.enabled ?? (existing as { enabled?: boolean }).enabled ?? true,
+    });
+    await this.validateRuleBeforeSave({ beneficiary: input.beneficiary, ...normalized }, input.id);
+    try {
+      return await this.prisma.profitSharingRule.update({
+        where: { id: input.id },
+        data: {
+          beneficiary: input.beneficiary,
+          ...normalized,
+          updatedById: operatorId ?? null,
+        },
+      });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        throw new ConflictException(
+          '同一受益方在该维度已存在规则，请直接编辑',
+          PROFIT_SHARING_ERRORS.RULE_DUPLICATE,
+        );
+      }
+      throw err;
+    }
+  }
+
+  async toggleRule(input: ToggleProfitSharingRuleInput) {
+    const existing = await this.prisma.profitSharingRule.findUnique({ where: { id: input.id } });
+    if (!existing) {
+      throw new NotFoundBusinessException(
+        'ProfitSharingRule',
+        input.id,
+        PROFIT_SHARING_ERRORS.RULE_NOT_FOUND,
+      );
+    }
+    if (input.enabled) {
+      const row = existing as unknown as {
+        beneficiary: 'DEALER' | 'STORE';
+        scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
+        category: string | null;
+        productId: string | null;
+        rateBps: number;
+      };
+      await this.validateRuleBeforeSave(
+        {
+          beneficiary: row.beneficiary,
+          scope: row.scope,
+          category: row.scope === 'CATEGORY' ? row.category : null,
+          productId: row.scope === 'PRODUCT' ? row.productId : null,
+          rateBps: row.rateBps,
+          enabled: true,
+        },
+        input.id,
+      );
+    }
+    return this.prisma.profitSharingRule.update({
+      where: { id: input.id },
+      data: { enabled: input.enabled },
+    });
+  }
+
+  // ============================================
+  // 记账生成（幂等单入口）
+  // ============================================
+
+  /**
+   * 幂等落账：orderId 已有流水直接返回；否则解析订单归属快照/商品/到店券凭证，
+   * 调纯函数算账并写入 ProfitSharingLedger。超上限不抛错，返回 CAP_EXCEEDED 供调用方告警；
+   * 调用方负责 try/catch（recordForOrderSafe 已兜底），不得回滚订单完成事务。
+   */
+  async recordForOrderInTx(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ): Promise<RecordOrderLedgerResult> {
+    const existing = await tx.profitSharingLedger.findUnique({ where: { orderId } });
+    if (existing) {
+      return { recorded: false, reason: 'EXISTS', ledger: existing as Record<string, any> };
+    }
+
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: {
+        product: { select: { id: true, category: true } },
+        items: {
+          take: 1,
+          select: {
+            productId: true,
+            product: { select: { id: true, category: true } },
+          },
+        },
+        settlementRecord: { select: { amountFen: true } },
+      },
+    });
+    if (!order) {
+      throw new NotFoundBusinessException('Order', orderId);
+    }
+
+    const rules = (await tx.profitSharingRule.findMany({
+      where: { enabled: true },
+    })) as unknown as ProfitSharingRuleLike[];
+
+    const productId = order.productId ?? order.items?.[0]?.productId ?? null;
+    const productCategory = order.product?.category ?? order.items?.[0]?.product?.category ?? null;
+
+    const calc = calculateProfitSharing(
+      {
+        source: order.source,
+        totalAmountFen: order.totalAmountFen,
+        attribution: {
+          attributionStoreId: order.attributionStoreId ?? null,
+          storeExternalId: order.storeExternalId ?? null,
+          dealerExternalId: order.dealerExternalId ?? null,
+        },
+        productId,
+        productCategory,
+        storeSettlementAmountFen: order.settlementRecord?.amountFen ?? null,
+      },
+      rules,
+      this.getCapBps(),
+    );
+
+    if (!calc.ok) {
+      const error = calc.error!;
+      const reason = error.code === 'CAP_EXCEEDED' ? 'CAP_EXCEEDED' : 'INVALID_BASE';
+      return { recorded: false, reason, error };
+    }
+
+    // 本地外键解析（失败不阻塞记账：字段留 null）
+    let dealerId: string | null = null;
+    let dealerMerchantId: string | null = null;
+    let storeId: string | null = order.attributionStoreId ?? null;
+    let storeMerchantId: string | null = null;
+    try {
+      const dealerExternalId = order.dealerExternalId ?? null;
+      const storeExternalId = order.storeExternalId ?? null;
+
+      if (dealerExternalId != null) {
+        const dealer = await tx.dealer.findUnique({
+          where: { externalId: dealerExternalId },
+          select: { id: true },
+        });
+        if (dealer) {
+          dealerId = dealer.id;
+          const merchant = await tx.merchant.findUnique({
+            where: { dealerId: dealer.id },
+            select: { id: true },
+          });
+          dealerMerchantId = merchant?.id ?? null;
+        }
+      }
+
+      const store =
+        order.attributionStoreId != null
+          ? await tx.store.findUnique({
+              where: { id: order.attributionStoreId },
+              select: { id: true },
+            })
+          : storeExternalId != null
+            ? await tx.store.findUnique({
+                where: { externalId: storeExternalId },
+                select: { id: true },
+              })
+            : null;
+      if (store) {
+        storeId = storeId ?? store.id;
+        const merchant = await tx.merchant.findUnique({
+          where: { storeId: store.id },
+          select: { id: true },
+        });
+        storeMerchantId = merchant?.id ?? null;
+      }
+    } catch (err) {
+      this.logger.warn(
+        `分账流水本地外键解析失败（留 null 不阻塞）order=${order.orderNo}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    const result = calc.result!;
+    const data: Prisma.ProfitSharingLedgerUncheckedCreateInput = {
+      orderId: order.id,
+      orderNo: order.orderNo,
+      source: order.source,
+      calcBaseFen: result.calcBaseFen,
+      dealerRateBps: result.dealerRateBps,
+      dealerAmountFen: result.dealerAmountFen,
+      storeRateBps: result.storeRateBps,
+      storeAmountFen: result.storeAmountFen,
+      brandAmountFen: result.brandAmountFen,
+      dealerExternalId: order.dealerExternalId ?? null,
+      storeExternalId: order.storeExternalId ?? null,
+      storeId,
+      dealerId,
+      dealerMerchantId,
+      storeMerchantId,
+      status: 'PENDING',
+      ruleSnapshot: result.ruleSnapshot as unknown as Prisma.InputJsonValue,
+    };
+
+    try {
+      const ledger = await tx.profitSharingLedger.create({ data });
+      return { recorded: true, ledger: ledger as Record<string, any> };
+    } catch (err) {
+      // 并发双写：唯一键兜底 → 返回已有流水（幂等）
+      if (isUniqueConstraintError(err)) {
+        const raced = await tx.profitSharingLedger.findUnique({ where: { orderId } });
+        if (raced)
+          return { recorded: false, reason: 'EXISTS', ledger: raced as Record<string, any> };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * 订单完成旁路记账入口：独立事务 + 全量兜底（失败仅告警，绝不阻塞订单完成）。
+   * 超上限返回 CAP_EXCEEDED 并记录告警日志。
+   */
+  async recordForOrderSafe(
+    orderId: string,
+    context = 'order-completed',
+  ): Promise<RecordOrderLedgerResult | null> {
+    try {
+      const res = await this.prisma.$transaction((tx) => this.recordForOrderInTx(tx, orderId));
+      if (!res.recorded && res.reason === 'CAP_EXCEEDED') {
+        this.logger.warn(
+          `[${context}] 分账记账拒绝（超上限）order=${orderId}: ${res.error?.message ?? ''}`,
+        );
+      }
+      return res;
+    } catch (err) {
+      this.logger.warn(
+        `[${context}] 分账记账失败（不阻塞订单完成，留待补记）order=${orderId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * 全额退款作废：PENDING → VOID；SETTLED_OFFLINE 不自动冲销（记告警日志）。
+   * 在退款事务内调用，内部吞错，不影响主流程。
+   */
+  async voidForOrderFullRefundInTx(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ): Promise<VoidOrderLedgerResult> {
+    try {
+      const ledger = await tx.profitSharingLedger.findUnique({ where: { orderId } });
+      if (!ledger) return 'NONE';
+      if (ledger.status === 'VOID') return 'VOID';
+      if (ledger.status === 'SETTLED_OFFLINE') {
+        this.logger.warn(
+          `订单 ${ledger.orderNo} 分账流水已线下结算（SETTLED_OFFLINE），全额退款不自动冲销，请管理员线下处理`,
+        );
+        return 'SETTLED_OFFLINE';
+      }
+      await tx.profitSharingLedger.update({
+        where: { orderId },
+        data: { status: 'VOID', settleNote: '全额退款自动作废' },
+      });
+      this.logger.log(`订单 ${ledger.orderNo} 全额退款，分账流水已置 VOID`);
+      return 'VOID';
+    } catch (err) {
+      this.logger.warn(
+        `订单 ${orderId} 退款作废分账流水失败（不阻塞退款）: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      return 'NONE';
+    }
+  }
+
+  // ============================================
+  // 管理查询：流水
+  // ============================================
+
+  private buildLedgerWhere(query?: ProfitSharingLedgerListQuery) {
+    const where: Record<string, any> = {};
+    if (!query) return where;
+    if (query.recordedFrom || query.recordedTo) {
+      where.recordedAt = {
+        ...(query.recordedFrom ? { gte: query.recordedFrom } : {}),
+        ...(query.recordedTo ? { lte: query.recordedTo } : {}),
+      };
+    }
+    if (query.status) where.status = query.status;
+    if (query.source) where.source = query.source;
+    if (query.dealerExternalId != null) where.dealerExternalId = query.dealerExternalId;
+    if (query.storeExternalId != null) where.storeExternalId = query.storeExternalId;
+    if (query.storeId) where.storeId = query.storeId;
+    if (query.orderNo) where.orderNo = { contains: query.orderNo, mode: 'insensitive' };
+    return where;
+  }
+
+  async listLedgers(query?: ProfitSharingLedgerListQuery) {
+    const page = query?.page ?? 1;
+    const pageSize = query?.pageSize ?? query?.limit ?? 20;
+    const skip = (page - 1) * pageSize;
+    const where = this.buildLedgerWhere(query);
+
+    const [items, total] = await Promise.all([
+      this.prisma.profitSharingLedger.findMany({
+        where,
+        skip,
+        take: pageSize,
+        orderBy: { recordedAt: 'desc' },
+      }),
+      this.prisma.profitSharingLedger.count({ where }),
+    ]);
+
+    const sums: ProfitSharingLedgerSums = await this.aggregateLedgerSums(where);
+    return {
+      items,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+      sums,
+    };
+  }
+
+  private async aggregateLedgerSums(where: Record<string, any>): Promise<ProfitSharingLedgerSums> {
+    const empty: ProfitSharingLedgerSums = {
+      totalCalcBaseFen: 0,
+      totalDealerAmountFen: 0,
+      totalStoreAmountFen: 0,
+      totalBrandAmountFen: 0,
+      pendingCount: 0,
+    };
+    if (where.status === 'VOID') return empty;
+
+    const sumWhere = {
+      ...where,
+      status: where.status ?? { not: 'VOID' },
+    };
+    const [agg, pendingCount] = await Promise.all([
+      this.prisma.profitSharingLedger.aggregate({
+        where: sumWhere,
+        _sum: {
+          calcBaseFen: true,
+          dealerAmountFen: true,
+          storeAmountFen: true,
+          brandAmountFen: true,
+        },
+      }),
+      this.prisma.profitSharingLedger.count({ where: { ...where, status: 'PENDING' } }),
+    ]);
+    return {
+      totalCalcBaseFen: agg._sum.calcBaseFen ?? 0,
+      totalDealerAmountFen: agg._sum.dealerAmountFen ?? 0,
+      totalStoreAmountFen: agg._sum.storeAmountFen ?? 0,
+      totalBrandAmountFen: agg._sum.brandAmountFen ?? 0,
+      pendingCount,
+    };
+  }
+
+  async getLedger(id: string) {
+    const ledger = await this.prisma.profitSharingLedger.findUnique({ where: { id } });
+    if (!ledger) {
+      throw new NotFoundBusinessException(
+        'ProfitSharingLedger',
+        id,
+        PROFIT_SHARING_ERRORS.LEDGER_NOT_FOUND,
+      );
+    }
+    return ledger;
+  }
+
+  async exportLedgers(query?: ProfitSharingLedgerListQuery) {
+    const where = this.buildLedgerWhere(query);
+    const rows = await this.prisma.profitSharingLedger.findMany({
+      where,
+      orderBy: { recordedAt: 'desc' },
+      take: 10000,
+    });
+    return {
+      rows: rows.map((row) => ({
+        orderNo: row.orderNo,
+        recordedAt: row.recordedAt,
+        source: row.source,
+        calcBaseFen: row.calcBaseFen,
+        dealerRateBps: row.dealerRateBps,
+        dealerAmountFen: row.dealerAmountFen,
+        storeRateBps: row.storeRateBps,
+        storeAmountFen: row.storeAmountFen,
+        brandAmountFen: row.brandAmountFen,
+        dealerExternalId: row.dealerExternalId,
+        storeExternalId: row.storeExternalId,
+        storeId: row.storeId,
+        status: row.status,
+        settledAt: row.settledAt,
+        settledBy: row.settledBy,
+        settleNote: row.settleNote,
+      })),
+    };
+  }
+
+  // ============================================
+  // 对账单
+  // ============================================
+
+  async generateStatements(input: GenerateSettlementStatementsInput) {
+    const { periodStart, periodEnd, beneficiaryType } = input;
+    if (periodStart >= periodEnd) {
+      throw new ValidationException('对账周期结束时间必须晚于开始时间');
+    }
+
+    const ledgers = await this.prisma.profitSharingLedger.findMany({
+      where: {
+        recordedAt: { gte: periodStart, lt: periodEnd },
+        status: { not: 'VOID' },
+      },
+    });
+
+    interface AggregateRow {
+      beneficiaryType: 'DEALER' | 'STORE';
+      beneficiaryKey: string;
+      beneficiaryName: string;
+      orderCount: number;
+      totalBaseFen: number;
+      totalAmountFen: number;
+    }
+    const aggregates = new Map<string, AggregateRow>();
+    const keyOf = (type: string, key: string) => `${type}:${key}`;
+
+    for (const ledger of ledgers) {
+      if (!beneficiaryType || beneficiaryType === 'DEALER') {
+        if (ledger.dealerExternalId != null && ledger.dealerAmountFen > 0) {
+          const key = String(ledger.dealerExternalId);
+          const mapKey = keyOf('DEALER', key);
+          const agg =
+            aggregates.get(mapKey) ??
+            ({
+              beneficiaryType: 'DEALER' as const,
+              beneficiaryKey: key,
+              beneficiaryName: key,
+              orderCount: 0,
+              totalBaseFen: 0,
+              totalAmountFen: 0,
+            } satisfies AggregateRow);
+          agg.orderCount += 1;
+          agg.totalBaseFen += ledger.calcBaseFen;
+          agg.totalAmountFen += ledger.dealerAmountFen;
+          aggregates.set(mapKey, agg);
+        }
+      }
+      if (!beneficiaryType || beneficiaryType === 'STORE') {
+        const storeKey =
+          ledger.storeId ??
+          (ledger.storeExternalId != null ? String(ledger.storeExternalId) : null);
+        if (storeKey && ledger.storeAmountFen > 0) {
+          const mapKey = keyOf('STORE', storeKey);
+          const agg =
+            aggregates.get(mapKey) ??
+            ({
+              beneficiaryType: 'STORE' as const,
+              beneficiaryKey: storeKey,
+              beneficiaryName: storeKey,
+              orderCount: 0,
+              totalBaseFen: 0,
+              totalAmountFen: 0,
+            } satisfies AggregateRow);
+          agg.orderCount += 1;
+          agg.totalBaseFen += ledger.calcBaseFen;
+          agg.totalAmountFen += ledger.storeAmountFen;
+          aggregates.set(mapKey, agg);
+        }
+      }
+    }
+
+    // 受益方名称快照（解析不到回落 key）
+    const dealerKeys = [...aggregates.values()]
+      .filter((a) => a.beneficiaryType === 'DEALER')
+      .map((a) => Number(a.beneficiaryKey))
+      .filter((n) => Number.isInteger(n));
+    const storeKeyStrings = [...aggregates.values()]
+      .filter((a) => a.beneficiaryType === 'STORE')
+      .map((a) => a.beneficiaryKey);
+
+    if (dealerKeys.length > 0) {
+      const dealers = await this.prisma.dealer.findMany({
+        where: { externalId: { in: dealerKeys } },
+        select: { externalId: true, name: true },
+      });
+      const nameMap = new Map(dealers.map((d) => [String(d.externalId), d.name]));
+      for (const agg of aggregates.values()) {
+        if (agg.beneficiaryType === 'DEALER' && nameMap.has(agg.beneficiaryKey)) {
+          agg.beneficiaryName = nameMap.get(agg.beneficiaryKey)!;
+        }
+      }
+    }
+    if (storeKeyStrings.length > 0) {
+      const numericKeys = storeKeyStrings.filter((k) => /^\d+$/.test(k)).map((k) => Number(k));
+      const stores = await this.prisma.store.findMany({
+        where: {
+          OR: [
+            { id: { in: storeKeyStrings } },
+            ...(numericKeys.length > 0 ? [{ externalId: { in: numericKeys } }] : []),
+          ],
+        },
+        select: { id: true, externalId: true, name: true },
+      });
+      const byId = new Map(stores.map((s) => [s.id, s.name]));
+      const byExt = new Map(
+        stores.filter((s) => s.externalId != null).map((s) => [String(s.externalId), s.name]),
+      );
+      for (const agg of aggregates.values()) {
+        if (agg.beneficiaryType === 'STORE') {
+          const name = byId.get(agg.beneficiaryKey) ?? byExt.get(agg.beneficiaryKey);
+          if (name) agg.beneficiaryName = name;
+        }
+      }
+    }
+
+    const rows: SettlementStatementView[] = [];
+    for (const agg of aggregates.values()) {
+      const row = await this.prisma.settlementStatement.upsert({
+        where: {
+          beneficiaryType_beneficiaryKey_periodStart_periodEnd: {
+            beneficiaryType: agg.beneficiaryType,
+            beneficiaryKey: agg.beneficiaryKey,
+            periodStart,
+            periodEnd,
+          },
+        },
+        create: {
+          beneficiaryType: agg.beneficiaryType,
+          beneficiaryKey: agg.beneficiaryKey,
+          beneficiaryName: agg.beneficiaryName,
+          periodStart,
+          periodEnd,
+          orderCount: agg.orderCount,
+          totalBaseFen: agg.totalBaseFen,
+          totalAmountFen: agg.totalAmountFen,
+          status: 'PENDING',
+        },
+        update: {
+          beneficiaryName: agg.beneficiaryName,
+          orderCount: agg.orderCount,
+          totalBaseFen: agg.totalBaseFen,
+          totalAmountFen: agg.totalAmountFen,
+        },
+      });
+      rows.push(row as unknown as SettlementStatementView);
+    }
+
+    return {
+      periodStart,
+      periodEnd,
+      generated: rows.length,
+      items: rows,
+    };
+  }
+
+  private buildStatementWhere(query?: SettlementStatementListQuery) {
+    const where: Record<string, any> = {};
+    if (!query) return where;
+    if (query.beneficiaryType) where.beneficiaryType = query.beneficiaryType;
+    if (query.beneficiaryKey) where.beneficiaryKey = query.beneficiaryKey;
+    if (query.status) where.status = query.status;
+    if (query.periodStartFrom) where.periodStart = { gte: query.periodStartFrom };
+    if (query.periodEndTo) where.periodEnd = { lte: query.periodEndTo };
+    return where;
+  }
+
+  async listStatements(query?: SettlementStatementListQuery) {
+    const page = query?.page ?? 1;
+    const pageSize = query?.pageSize ?? query?.limit ?? 20;
+    const skip = (page - 1) * pageSize;
+    const where = this.buildStatementWhere(query);
+    const [items, total] = await Promise.all([
+      this.prisma.settlementStatement.findMany({
+        where,
+        skip,
+        take: pageSize,
+        orderBy: [{ periodStart: 'desc' }, { beneficiaryType: 'asc' }, { beneficiaryKey: 'asc' }],
+      }),
+      this.prisma.settlementStatement.count({ where }),
+    ]);
+    return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  private buildStatementLedgerWhere(statement: {
+    beneficiaryType: 'DEALER' | 'STORE';
+    beneficiaryKey: string;
+    periodStart: Date;
+    periodEnd: Date;
+  }) {
+    if (statement.beneficiaryType === 'DEALER') {
+      if (!/^-?\d+$/.test(statement.beneficiaryKey)) {
+        return { impossible: true } as Record<string, any>;
+      }
+      return {
+        dealerExternalId: Number(statement.beneficiaryKey),
+        dealerAmountFen: { gt: 0 },
+        recordedAt: { gte: statement.periodStart, lt: statement.periodEnd },
+        status: { not: 'VOID' },
+      };
+    }
+    const storeConditions: Record<string, any>[] = [{ storeId: statement.beneficiaryKey }];
+    if (/^\d+$/.test(statement.beneficiaryKey)) {
+      storeConditions.push({
+        storeId: null,
+        storeExternalId: Number(statement.beneficiaryKey),
+      });
+    }
+    return {
+      OR: storeConditions,
+      storeAmountFen: { gt: 0 },
+      recordedAt: { gte: statement.periodStart, lt: statement.periodEnd },
+      status: { not: 'VOID' },
+    };
+  }
+
+  async getStatementDetail(statementId: string) {
+    const statement = await this.prisma.settlementStatement.findUnique({
+      where: { id: statementId },
+    });
+    if (!statement) {
+      throw new NotFoundBusinessException(
+        'SettlementStatement',
+        statementId,
+        PROFIT_SHARING_ERRORS.STATEMENT_NOT_FOUND,
+      );
+    }
+    const ledgerWhere = this.buildStatementLedgerWhere(
+      statement as unknown as {
+        beneficiaryType: 'DEALER' | 'STORE';
+        beneficiaryKey: string;
+        periodStart: Date;
+        periodEnd: Date;
+      },
+    );
+    const items = ledgerWhere.impossible
+      ? []
+      : await this.prisma.profitSharingLedger.findMany({
+          where: ledgerWhere,
+          orderBy: { recordedAt: 'asc' },
+        });
+    return { statement, items };
+  }
+
+  /** 线下结算登记：周期内该受益方 PENDING 流水批量置 SETTLED_OFFLINE，对账单同步 */
+  async settleStatementOffline(input: SettleStatementOfflineInput, operatorId?: string | null) {
+    const statement = await this.prisma.settlementStatement.findUnique({
+      where: { id: input.statementId },
+    });
+    if (!statement) {
+      throw new NotFoundBusinessException(
+        'SettlementStatement',
+        input.statementId,
+        PROFIT_SHARING_ERRORS.STATEMENT_NOT_FOUND,
+      );
+    }
+    const now = new Date();
+    const settledBy = operatorId ?? null;
+    const settleNote = input.settleNote?.trim() ? input.settleNote.trim() : null;
+    const ledgerWhere = this.buildStatementLedgerWhere(
+      statement as unknown as {
+        beneficiaryType: 'DEALER' | 'STORE';
+        beneficiaryKey: string;
+        periodStart: Date;
+        periodEnd: Date;
+      },
+    );
+
+    return this.prisma.$transaction(async (tx) => {
+      const settledCount = ledgerWhere.impossible
+        ? 0
+        : (
+            await tx.profitSharingLedger.updateMany({
+              where: { ...ledgerWhere, status: 'PENDING' },
+              data: {
+                status: 'SETTLED_OFFLINE',
+                settledAt: now,
+                settledBy,
+                settleNote,
+              },
+            })
+          ).count;
+
+      const updatedStatement = await tx.settlementStatement.update({
+        where: { id: statement.id },
+        data: {
+          status: 'SETTLED_OFFLINE',
+          settledAt: now,
+          settledBy,
+          settleNote,
+        },
+      });
+      return { statement: updatedStatement, settledCount };
+    });
+  }
+
+  async exportStatements(query?: SettlementStatementListQuery) {
+    const where = this.buildStatementWhere(query);
+    const rows = await this.prisma.settlementStatement.findMany({
+      where,
+      orderBy: [{ periodStart: 'desc' }, { beneficiaryType: 'asc' }, { beneficiaryKey: 'asc' }],
+      take: 10000,
+    });
+    return {
+      rows: rows.map((row) => ({
+        beneficiaryType: row.beneficiaryType,
+        beneficiaryKey: row.beneficiaryKey,
+        beneficiaryName: row.beneficiaryName,
+        periodStart: row.periodStart,
+        periodEnd: row.periodEnd,
+        orderCount: row.orderCount,
+        totalBaseFen: row.totalBaseFen,
+        totalAmountFen: row.totalAmountFen,
+        status: row.status,
+        settledAt: row.settledAt,
+        settledBy: row.settledBy,
+        settleNote: row.settleNote,
+      })),
+    };
+  }
+
+  // ============================================
+  // 补记：历史已 COMPLETED 且带归属快照、尚无流水的订单幂等补账
+  // ============================================
+
+  async backfillCompletedOrders() {
+    const orders = await this.prisma.order.findMany({
+      where: {
+        status: 'COMPLETED',
+        OR: [
+          { attributionStoreId: { not: null } },
+          { storeExternalId: { not: null } },
+          { dealerExternalId: { not: null } },
+        ],
+      },
+      select: { id: true },
+      orderBy: { updatedAt: 'asc' },
+      take: 2000,
+    });
+    if (orders.length === 0) {
+      return { scanned: 0, recorded: 0, skipped: 0, failed: 0, capBlocked: 0 };
+    }
+    const existing = await this.prisma.profitSharingLedger.findMany({
+      where: { orderId: { in: orders.map((o) => o.id) } },
+      select: { orderId: true },
+    });
+    const recordedOrderIds = new Set(existing.map((row) => row.orderId));
+
+    let recorded = 0;
+    let skipped = 0;
+    let failed = 0;
+    let capBlocked = 0;
+    for (const order of orders) {
+      if (recordedOrderIds.has(order.id)) {
+        skipped += 1;
+        continue;
+      }
+      const result = await this.recordForOrderSafe(order.id, 'backfill');
+      if (result?.recorded) recorded += 1;
+      else if (result?.reason === 'EXISTS') skipped += 1;
+      else if (result?.reason === 'CAP_EXCEEDED') {
+        capBlocked += 1;
+        failed += 1;
+      } else failed += 1;
+    }
+    return { scanned: orders.length, recorded, skipped, failed, capBlocked };
+  }
+}

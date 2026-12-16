@@ -3458,3 +3458,115 @@ model StaffContentReceipt {
   @@index([staffAccountId, status])
   @@map("staff_content_receipts")
 }
+
+// ============================================
+// 第 2 步三方记账与对账单（只记账不真动账，2026-12-16 批 2A）
+// 口径见 plans/2026-12-16-第2步三方记账与对账单方案.md：
+//   - 品牌（余款）/ 经销商 / 门店三方参与，美容师暂不分账
+//   - 规则优先级 PRODUCT > CATEGORY > DEFAULT；两受益方比例合计 ≤ PROFIT_SHARING_CAP_BPS
+//   - 一单一账：ProfitSharingLedger.orderId 唯一，幂等生成
+// ============================================
+enum ProfitSharingBeneficiary {
+  DEALER
+  STORE
+}
+
+enum ProfitSharingRuleScope {
+  DEFAULT
+  CATEGORY
+  PRODUCT
+}
+
+enum ProfitSharingLedgerStatus {
+  PENDING // 已记账待结算
+  SETTLED_OFFLINE // 线下已结算
+  VOID // 已作废（全额退款）
+}
+
+enum SettlementStatementStatus {
+  PENDING
+  SETTLED_OFFLINE
+}
+
+/// 分账比例规则：按受益方分别配置；DEFAULT 每受益方最多 1 条、CATEGORY/PRODUCT 按维度唯一，
+/// 唯一性由迁移手写 partial unique index 保证（Prisma schema 表达不了 WHERE 条件）。
+model ProfitSharingRule {
+  id            String                   @id @default(cuid())
+  beneficiary   ProfitSharingBeneficiary
+  scope         ProfitSharingRuleScope
+  category      String? // scope=CATEGORY 时必填（匹配 Product.category 文本）
+  productId     String?                  @map("product_id") // scope=PRODUCT 时必填（Product.id）
+  rateBps       Int                      @map("rate_bps") // 0..5000 基点（5000 = 50%）
+  enabled       Boolean                  @default(true)
+  effectiveFrom DateTime?                @map("effective_from")
+  effectiveTo   DateTime?                @map("effective_to")
+  createdById   String?                  @map("created_by_id")
+  updatedById   String?                  @map("updated_by_id")
+  createdAt     DateTime                 @default(now()) @map("created_at")
+  updatedAt     DateTime                 @updatedAt @map("updated_at")
+
+  @@index([beneficiary, scope])
+  @@index([category])
+  @@index([productId])
+  @@index([enabled])
+  @@map("profit_sharing_rules")
+}
+
+/// 三方记账流水：orderId 唯一 = 一单一账幂等边界；标量软引用 Order（不建外键，沿用第 0 步快照风格）。
+model ProfitSharingLedger {
+  id               String                    @id @default(cuid())
+  orderId          String                    @unique @map("order_id")
+  orderNo          String                    @map("order_no")
+  source           OrderSource
+  calcBaseFen      Int                       @map("calc_base_fen")
+  dealerRateBps    Int                       @default(0) @map("dealer_rate_bps")
+  dealerAmountFen  Int                       @default(0) @map("dealer_amount_fen")
+  storeRateBps     Int                       @default(0) @map("store_rate_bps")
+  storeAmountFen   Int                       @default(0) @map("store_amount_fen")
+  brandAmountFen   Int                       @default(0) @map("brand_amount_fen")
+  dealerExternalId Int?                      @map("dealer_external_id")
+  storeExternalId  Int?                      @map("store_external_id")
+  storeId          String?                   @map("store_id")
+  dealerId         String?                   @map("dealer_id")
+  dealerMerchantId String?                   @map("dealer_merchant_id")
+  storeMerchantId  String?                   @map("store_merchant_id")
+  status           ProfitSharingLedgerStatus @default(PENDING)
+  settledAt        DateTime?                 @map("settled_at")
+  settledBy        String?                   @map("settled_by")
+  settleNote       String?                   @map("settle_note")
+  ruleSnapshot     Json?                     @map("rule_snapshot")
+  recordedAt       DateTime                  @default(now()) @map("recorded_at")
+  updatedAt        DateTime                  @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([dealerExternalId])
+  @@index([storeExternalId])
+  @@index([storeId])
+  @@index([recordedAt])
+  @@index([status, recordedAt])
+  @@map("profit_sharing_ledgers")
+}
+
+/// 周期对账单：明细不落冗余表，按受益方 + 周期实时聚合非 VOID 流水；唯一键幂等 upsert。
+model SettlementStatement {
+  id              String                    @id @default(cuid())
+  beneficiaryType ProfitSharingBeneficiary  @map("beneficiary_type")
+  beneficiaryKey  String                    @map("beneficiary_key") // 经销商 String(dealerExternalId) / 门店 storeId ?? storeExternalId
+  beneficiaryName String                    @map("beneficiary_name")
+  periodStart     DateTime                  @map("period_start")
+  periodEnd       DateTime                  @map("period_end")
+  orderCount      Int                       @default(0) @map("order_count")
+  totalBaseFen    Int                       @default(0) @map("total_base_fen")
+  totalAmountFen  Int                       @default(0) @map("total_amount_fen")
+  status          SettlementStatementStatus @default(PENDING)
+  settledAt       DateTime?                 @map("settled_at")
+  settledBy       String?                   @map("settled_by")
+  settleNote      String?                   @map("settle_note")
+  createdAt       DateTime                  @default(now()) @map("created_at")
+  updatedAt       DateTime                  @updatedAt @map("updated_at")
+
+  @@unique([beneficiaryType, beneficiaryKey, periodStart, periodEnd])
+  @@index([periodStart, periodEnd])
+  @@index([status])
+  @@map("settlement_statements")
+}

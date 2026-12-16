@@ -1901,6 +1901,26 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
     ],
   },
+  {
+    key: 'profit_sharing',
+    domain: 'rules',
+    kind: 'business',
+    label: '三方分账',
+    description:
+      '品牌 / 经销商 / 门店三方记账（只记账不真动账）：规则按受益方配置，优先级 PRODUCT > CATEGORY > DEFAULT；品牌得余款',
+    fields: [
+      {
+        key: 'PROFIT_SHARING_CAP_BPS',
+        label: '同订单分账比例上限（bps）',
+        type: 'number',
+        isSecret: false,
+        defaultValue: '5000',
+        help: '同一订单经销商 + 门店比例合计上限（基点，5000 = 50%），默认 5000；超过上限的记账会被拒绝并告警，规则保存时也会按此校验',
+        placeholder: '5000',
+        optional: true,
+      },
+    ],
+  },
 ];
 
 /** 旧变量名 → 目录 key 的别名（代码中历史命名，读取时归一） */

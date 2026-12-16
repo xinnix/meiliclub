@@ -18,6 +18,7 @@ import { skinServiceItemRouter } from '../modules/skin/trpc/skin-service-item.ro
 import { orderRouter } from '../modules/product/trpc/order.router';
 import { storeRouter } from '../modules/store/trpc/store.router';
 import { merchantRouter } from '../modules/merchant/trpc/merchant.router';
+import { settlementRouter } from '../modules/settlement/trpc/settlement.router';
 import { posRouter } from '../modules/pos/trpc/pos.router';
 import { articleRouter } from '../modules/article/trpc/article.router';
 import { pointsRouter } from '../modules/points/trpc/points.router';
@@ -77,6 +78,7 @@ export const appRouter = router({
   skinTip: skinTipRouter,
   store: storeRouter,
   merchant: merchantRouter,
+  settlement: settlementRouter,
   pos: posRouter,
   article: articleRouter,
   points: pointsRouter,

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '@meiliclub/database';
 import { BaseService } from '../../../common/base.service';
@@ -16,6 +16,7 @@ import { WechatService } from '../../wechat/wechat.service';
 import { CustomerProfileService } from '../../customer-profile/services/customer-profile.service';
 import { EventService } from '../../event/services/event.service';
 import { UserReminderService } from '../../service-desk/services/user-reminder.service';
+import { SettlementService } from '../../settlement/services/settlement.service';
 
 /** 待支付订单有效期（毫秒）；积分换购单建单时固化到 expireAt（gift.service 引用） */
 export const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -49,8 +50,23 @@ export class OrderService extends BaseService<'order'> {
     private readonly customerProfileService: CustomerProfileService,
     private readonly eventService: EventService,
     private readonly userReminder: UserReminderService,
+    @Optional() private readonly settlement?: SettlementService,
   ) {
     super(prisma, 'order');
+  }
+
+  /** 订单进入 COMPLETED 后旁路幂等落分账流水；失败只告警，绝不阻塞订单完成 */
+  private async recordProfitSharingSafe(orderId: string, context: string): Promise<void> {
+    if (!this.settlement) return;
+    try {
+      await this.settlement.recordForOrderSafe(orderId, context);
+    } catch (err) {
+      this.logger.warn(
+        `[${context}] 分账记账异常（不阻塞订单完成）order=${orderId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
   }
 
   /** 统一事件流打点（vision §4.3）：best-effort、EventService.emit 内部永不抛出，fire-and-forget */
@@ -769,6 +785,7 @@ export class OrderService extends BaseService<'order'> {
       where: { id: order.id },
       data: { status: 'COMPLETED', confirmedAt: new Date() },
     });
+    await this.recordProfitSharingSafe(updated.id, 'confirmReceipt');
     await this.deriveCompletedReminders(updated, updated.confirmedAt ?? new Date());
     this.emitTradeEvent('trade.order_completed', updated, {
       dedupeKey: `order-completed:${updated.id}`,
@@ -805,6 +822,8 @@ export class OrderService extends BaseService<'order'> {
       },
     });
     if (!updated) throw new Error('Order not found');
+
+    await this.recordProfitSharingSafe(updated.id, 'confirmDelivery');
 
     // C 端服务动态「已完成」（STORE 单领取后必有 userId）
     await this.deriveCompletedReminders(updated, confirmedAt);
@@ -867,6 +886,7 @@ export class OrderService extends BaseService<'order'> {
     }
 
     this.logger.log(`0 元兑换单 ${order.orderNo}（${order.source}）已核销`);
+    await this.recordProfitSharingSafe(order.id, 'verifyRedeemOrder');
     this.emitTradeEvent('trade.order_completed', order, {
       dedupeKey: `order-completed:${order.id}`,
     });
@@ -932,6 +952,7 @@ export class OrderService extends BaseService<'order'> {
         where: { id: orderId },
         data: { status: 'COMPLETED', confirmedAt: new Date() },
       });
+      await this.recordProfitSharingSafe(updated.id, 'syncFromWechat');
       await this.deriveCompletedReminders(updated, updated.confirmedAt ?? new Date());
       return updated;
     }
@@ -1057,6 +1078,21 @@ export class OrderService extends BaseService<'order'> {
               });
             }
           }
+        }
+      }
+
+      // 全额退款作废未结算分账流水（SETTLED_OFFLINE 不自动冲销，由服务内记日志）；不阻塞退款
+      const isFullRefund =
+        order.totalAmountFen === 0 || (order.refundAmountFen ?? 0) >= order.totalAmountFen;
+      if (isFullRefund && this.settlement) {
+        try {
+          await this.settlement.voidForOrderFullRefundInTx(tx, order.id);
+        } catch (err) {
+          this.logger.warn(
+            `订单 ${orderNo} 退款作废分账流水异常（不阻塞退款）: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
         }
       }
 
