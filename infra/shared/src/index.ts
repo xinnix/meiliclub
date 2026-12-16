@@ -4065,6 +4065,7 @@ export {
   MerchantBankAccountTypeSchema,
   MerchantUboSchema,
   MerchantApplymentFormSchema,
+  MerchantApplymentDraftSchema,
   MerchantAuditDetailItemSchema,
   MerchantAccountValidationSchema,
 } from './merchant.js';
@@ -4073,6 +4074,7 @@ export type {
   MerchantSubjectType,
   MerchantUbo,
   MerchantApplymentForm,
+  MerchantApplymentDraft,
   MerchantAuditDetailItem,
   MerchantAccountValidation,
 } from './merchant.js';

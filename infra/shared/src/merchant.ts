@@ -117,6 +117,105 @@ export const MerchantApplymentFormSchema = z
 
 export type MerchantApplymentForm = z.infer<typeof MerchantApplymentFormSchema>;
 
+/**
+ * 草稿宽松校验（saveMyForm 用）：与 FormSchema 同构但必填约束全部放宽（缺省补空值）。
+ * 分步进件的「下一步」会频繁保存不完整表单，完整性（全量必填）在 submitMyForm 解密后兜底。
+ * 各分节对象本身也带默认值，兼容前端仅提交已完成步骤、未触达分节为 undefined 的草稿保存。
+ * ⚠️ 修改 FormSchema 字段结构时必须同步本 schema（平行定义）。
+ */
+export const MerchantApplymentDraftSchema = z.object({
+  subjectType: MerchantSubjectTypeSchema,
+  contact: z
+    .object({
+      contactName: z.string().default(''),
+      mobilePhone: z.string().default(''),
+      contactEmail: z.string().default(''),
+    })
+    .default({
+      contactName: '',
+      mobilePhone: '',
+      contactEmail: '',
+    }),
+  subject: z
+    .object({
+      licenseCopyUrl: z.string().default(''),
+      licenseNumber: z.string().default(''),
+      merchantName: z.string().default(''),
+      legalPerson: z.string().default(''),
+      licenseAddress: z.string().default(''),
+      periodBegin: z.string().default(''),
+      periodEnd: z.string().default(''),
+      idCardFrontUrl: z.string().default(''),
+      idCardBackUrl: z.string().default(''),
+      idCardName: z.string().default(''),
+      idCardNumber: z.string().default(''),
+      idCardValidTime: z.string().default(''),
+      uboList: z
+        .array(
+          z.object({
+            idCardFrontUrl: z.string().default(''),
+            idCardBackUrl: z.string().default(''),
+            name: z.string().default(''),
+            idCardNumber: z.string().default(''),
+            validTime: z.string().default(''),
+          }),
+        )
+        .max(4)
+        .default([]),
+    })
+    .default({
+      licenseCopyUrl: '',
+      licenseNumber: '',
+      merchantName: '',
+      legalPerson: '',
+      licenseAddress: '',
+      periodBegin: '',
+      periodEnd: '',
+      idCardFrontUrl: '',
+      idCardBackUrl: '',
+      idCardName: '',
+      idCardNumber: '',
+      idCardValidTime: '',
+      uboList: [],
+    }),
+  business: z
+    .object({
+      merchantShortname: z.string().default(''),
+      servicePhone: z.string().default(''),
+      miniProgramPics: z.array(z.string()).max(5).default([]),
+    })
+    .default({
+      merchantShortname: '',
+      servicePhone: '',
+      miniProgramPics: [],
+    }),
+  settlement: z
+    .object({
+      settlementId: z.string().default(''),
+      qualificationType: z.string().default(''),
+    })
+    .default({
+      settlementId: '',
+      qualificationType: '',
+    }),
+  bank: z
+    .object({
+      bankAccountType: MerchantBankAccountTypeSchema.default('BANK_ACCOUNT_TYPE_PERSONAL'),
+      accountName: z.string().default(''),
+      accountNumber: z.string().default(''),
+      accountBank: z.string().default(''),
+      bankName: z.string().default(''),
+    })
+    .default({
+      bankAccountType: 'BANK_ACCOUNT_TYPE_PERSONAL',
+      accountName: '',
+      accountNumber: '',
+      accountBank: '',
+      bankName: '',
+    }),
+});
+export type MerchantApplymentDraft = z.infer<typeof MerchantApplymentDraftSchema>;
+
 /** 逐项驳回原因（微信 audit_detail 结构） */
 export const MerchantAuditDetailItemSchema = z.object({
   param_name: z.string(),
