@@ -64,7 +64,7 @@ openresty 现有站点保持「整域 → frps vhost → frpc → 本机 3000」
 - `PUBLIC_API_URL=https://remo.classmaster.cn`（平台参数页/DB，热生效）：支付/侧边栏回调自动派生为 `/api/...`，落在本生产主域
 - `PUBLIC_SCAN_BASE_URL`（平台参数「基础」组，热生效）：区域码落地页域名，默认派生自 PUBLIC_API_URL；扫码域与 API 域不同时手动覆盖，且该域的 server 块必须含 `/scan/` 与 `/api/` 两条 location（URL 直接烧进二维码物料，投放前务必扫码验证）
 - `SIDEBAR_EXTERNAL_URL=https://remo.classmaster.cn/sidebar/`
-- 企微参数（CORP*ID/AGENT_ID/SECRET/TOKEN/AES_KEY/KF*\*）填**生产应用**；可信域名 `remo.classmaster.cn` 的 `WW_verify_*.txt` 需放进生产 api 容器 uploads 根（`docker cp`）
+- 企微参数（CORP*ID/AGENT_ID/SECRET/CALLBACK_TOKEN/CALLBACK_AES_KEY）填**生产自建应用**（微信客服的 Secret / 回调 Token / EncodingAESKey 常规留空即可自动复用主应用配置，仅旧独立版微信客服后台需单独填写）；可信域名 `remo.classmaster.cn` 的 `WW_verify*\*.txt` 需放进生产 api 容器 uploads 根（`docker cp`）
 - 小程序后台 `request 合法域名` 需加 `remo.classmaster.cn`（若开发/生产共用同一小程序）
 - admin 平台参数页配置优先于 env，改完即热生效；「系统体检」页核验配置完整性
 
@@ -83,12 +83,12 @@ openresty 现有站点保持「整域 → frps vhost → frpc → 本机 3000」
    首次启动 entrypoint 自动执行 `prisma migrate deploy`
 5. **生产参数配置**：登录 `admin-remo.classmaster.cn`（初始管理员见 seed），「系统设置 → 平台参数」逐组填入生产值（基础/小程序/支付/企微/客服/侧边栏/LLM），「系统体检」页核验无红色项
 6. **企微后台（生产应用）**：
-   - 新建生产自建应用 → 回调 URL `https://remo.classmaster.cn/api/wecom/callback/:configId`（`:configId` 为 admin「企微配置」页记录 ID）→ 可信域名 `remo.classmaster.cn` → 下载 `WW_verify_*.txt` 放进生产 api 容器 uploads 根：
+   - **自建应用（统一回调）**：新建生产自建应用 → 在「应用管理 → 自建应用 → 接收消息 → 设置API接收」填写统一回调 URL `https://remo.classmaster.cn/api/wecom/callback`（与平台参数「企业微信」组回调 Token / EncodingAESKey 一致），事件类型勾选「微信客服消息和事件」及所需客户联系事件（历史路径 `/api/wecom/callback/:configId` 与 `/api/wechat-kf/callback` 作为兼容端点保留）→ 可信域名 `remo.classmaster.cn` → 下载 `WW_verify_*.txt` 放进生产 api 容器 uploads 根：
      ```bash
      docker cp ~/Downloads/WW_verify_xxxx.txt <api容器名>:/app/uploads/
      ```
-   - 微信客服：生产应用下开通客服 → 回调配置 `https://remo.classmaster.cn/api/wechat-kf/callback`
-   - 侧边栏：生产应用「聊天工具栏」主页 URL 配 `https://remo.classmaster.cn/sidebar/`，并配置接待成员白名单
+   - **微信客服授权与账号绑定**：进入「应用管理 → 微信客服 → API」：① 在「可调用接口的应用」勾选该生产自建应用；② 在「通过API管理微信客服账号 · 企业内部开发」将对应品牌的客服账号绑定给该自建应用（企微微信客服页无独立回调 URL/Token/AESKey 输入框，`kf_msg_or_event` 走上方自建应用统一回调 `/api/wecom/callback`；平台参数「微信客服接入」组的 Secret 与回调 Token/EncodingAESKey 常规留空即可自动复用主应用配置，仅旧独立版 `kf.weixin.qq.com` 需单独填写）
+   - **侧边栏**：生产应用「聊天工具栏」主页 URL 配 `https://remo.classmaster.cn/sidebar/`（登录资格由员工管理在职员工决定）
 7. **小程序后台**（如共用小程序）：`request 合法域名` 追加 `remo.classmaster.cn`
 
 ### 生产验证清单（curl + 真机）

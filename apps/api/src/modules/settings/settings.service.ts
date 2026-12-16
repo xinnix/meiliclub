@@ -111,7 +111,7 @@ export class SettingsService implements OnModuleInit {
       if (base) return derivedFn(base.replace(/\/+$/, ''));
     }
 
-    // 单应用部署：影子 Secret（客服/侧边栏）未配置时回退主应用 Secret
+    // 单应用部署：影子 Secret / 客服回调凭据未配置时回退主应用配置
     const fallbackKey = SETTING_KEY_FALLBACKS[k];
     if (fallbackKey) return this.get(fallbackKey);
     return undefined;
@@ -121,7 +121,8 @@ export class SettingsService implements OnModuleInit {
   getSource(key: string): 'db' | 'env' | 'derived' | 'none' {
     this.scheduleLazyReload();
     const k = this.resolveKey(key);
-    if (this.cache.has(k)) return 'db';
+    const row = this.cache.get(k);
+    if (row && row.value !== '') return 'db';
     const envVal = process.env[k];
     if (envVal !== undefined && envVal !== '') return 'env';
     if (DERIVED_SETTINGS[k] && this.get('PUBLIC_API_URL')) return 'derived';
@@ -280,7 +281,8 @@ export class SettingsService implements OnModuleInit {
   private getSelfSource(key: string): 'db' | 'env' | 'none' {
     this.scheduleLazyReload();
     const k = this.resolveKey(key);
-    if (this.cache.has(k)) return 'db';
+    const row = this.cache.get(k);
+    if (row && row.value !== '') return 'db';
     const envVal = process.env[k];
     if (envVal !== undefined && envVal !== '') return 'env';
     return 'none';

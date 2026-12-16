@@ -1,4 +1,4 @@
-import { Module, Provider } from '@nestjs/common';
+import { Module, Provider, forwardRef } from '@nestjs/common';
 import { WecomModule } from '../wecom/module';
 import { ProductModule } from '../product/module';
 import { KnowledgeModule } from '../knowledge/module';
@@ -77,7 +77,7 @@ const KF_TOOLS_SETUP: Provider = {
 
 @Module({
   imports: [
-    WecomModule,
+    forwardRef(() => WecomModule),
     ProductModule,
     KnowledgeModule,
     StyleTrainingModule,

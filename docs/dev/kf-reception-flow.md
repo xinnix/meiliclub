@@ -244,12 +244,12 @@ TTL 过期（默认 720 分钟未活跃）触发：state→GREETING、intentLeve
 
 ### 企微客服基础
 
-| 键                                                                       | 说明                                          |
-| ------------------------------------------------------------------------ | --------------------------------------------- |
-| `WX_WORK_KF_SECRET` / `WX_WORK_KF_TOKEN` / `WX_WORK_KF_ENCODING_AES_KEY` | 企微客服应用凭证与回调加解密                  |
-| `WX_WORK_KF_OPEN_KFID`                                                   | 默认客服账号                                  |
-| `WX_WORK_KF_ENTRY_URL`                                                   | 客服入口链接                                  |
-| `WX_WORK_CONTACT_CARD_USERID`                                            | 默认接待人（选人链 L4 / POOL 兜底派单可见性） |
+| 键                                                                       | 说明                                                                                                                        |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `WX_WORK_KF_SECRET` / `WX_WORK_KF_TOKEN` / `WX_WORK_KF_ENCODING_AES_KEY` | 企微客服应用凭证与回调加解密（常规留空自动复用主应用 Secret 与回调 Token/EncodingAESKey；仅旧独立版微信客服后台需单独填写） |
+| `WX_WORK_KF_OPEN_KFID`                                                   | 默认客服账号                                                                                                                |
+| `WX_WORK_KF_ENTRY_URL`                                                   | 客服入口链接                                                                                                                |
+| `WX_WORK_CONTACT_CARD_USERID`                                            | 默认接待人（选人链 L4 / POOL 兜底派单可见性）                                                                               |
 
 ### 接待行为
 
