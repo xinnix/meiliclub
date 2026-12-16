@@ -2882,12 +2882,16 @@ model Merchant {
   storeId             String?           @unique @map("store_id") // 与 dealerId 二选一非空
   dealerId            String?           @unique @map("dealer_id")
   merchantShortname   String?           @map("merchant_shortname") // 商户简称（进件 business_info）
+  merchantFullName    String?           @map("merchant_full_name") // 商户全称（企业=营业执照全称，个体户/小微=开户人姓名；连锁品牌分账 MERCHANT_ID 必传）
   servicePhone        String?           @map("service_phone") // 客服电话
-  subMchid            String?           @map("sub_mchid") // 特约商户号，进件 FINISH 后落地
+  subMchid            String?           @map("sub_mchid") // 特约商户号，进件 FINISH 后落地或跨品牌手工绑定
   settlementId        String?           @map("settlement_id") // 结算规则 ID（最新申请单快照）
   applyState          String?           @map("apply_state") // 当前活跃申请单的微信状态镜像（8 态）
   signState           String?           @map("sign_state") // UNSIGNED / SIGNED / NOT_SIGNABLE
   profitSharingStatus String            @default("NONE") @map("profit_sharing_status") // NONE / RECEIVER_ADDED / AUTHORIZED
+  brandStoreJoined    Boolean           @default(false) @map("brand_store_joined") // 仅 STORE：是否已通过微信支付「连锁品牌工具箱」加入本品牌（true 时同服务商门店免加接收方）
+  isDirectOperated    Boolean           @default(false) @map("is_direct_operated") // 仅 STORE：是否品牌子公司同主体直营店（共用品牌商户号，无需独立进件、无需分账）
+  bindSource          String            @default("APPLY4SUB") @map("bind_source") // 商户号来源：APPLY4SUB（本品牌进件）| MANUAL_BIND（跨品牌复用/已有特约商户手工绑定）
   activeApplymentId   String?           @map("active_applyment_id") // 当前进行中（或草稿）申请单
   createdAt           DateTime          @default(now()) @map("created_at")
   updatedAt           DateTime          @updatedAt @map("updated_at")
