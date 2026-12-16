@@ -1,0 +1,621 @@
+import { useMemo, useState } from 'react';
+import {
+  App,
+  Button,
+  Card,
+  Col,
+  DatePicker,
+  Drawer,
+  Descriptions,
+  Input,
+  InputNumber,
+  Row,
+  Select,
+  Space,
+  Statistic,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
+import type { ColumnType } from 'antd/es/table';
+import type { Dayjs } from 'dayjs';
+import { useQuery } from '@tanstack/react-query';
+import type { ProfitSharingLedgerView, ProfitSharingLedgerSums } from '@meiliclub/shared';
+import { PermissionGuard } from '../../../shared/components/PermissionGuard';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import { queryClient } from '../../../shared/dataProvider/dataProvider';
+import type { LooseValue } from '../../../types/api';
+import {
+  LEDGER_STATUS_META,
+  LEDGER_STATUS_OPTIONS,
+  ORDER_SOURCE_META,
+  ORDER_SOURCE_OPTIONS,
+} from '../constants';
+import {
+  bpsToPercent,
+  downloadCsv,
+  exportStamp,
+  extractErrorMessage,
+  fmtTime,
+  fmtYuan,
+  fmtYuanPlain,
+} from '../utils';
+
+interface LedgerFilterState {
+  range: [Dayjs, Dayjs] | null;
+  status?: string;
+  source?: string;
+  dealerExternalId?: number | null;
+  storeExternalId?: number | null;
+  orderNo?: string;
+}
+
+const EMPTY_FILTERS: LedgerFilterState = {
+  range: null,
+  status: undefined,
+  source: undefined,
+  dealerExternalId: null,
+  storeExternalId: null,
+  orderNo: '',
+};
+
+interface LedgerExportRow {
+  orderNo: string;
+  recordedAt: string;
+  source: string;
+  calcBaseFen: number;
+  dealerRateBps: number;
+  dealerAmountFen: number;
+  storeRateBps: number;
+  storeAmountFen: number;
+  brandAmountFen: number;
+  dealerExternalId: number | null;
+  storeExternalId: number | null;
+  storeId: string | null;
+  status: string;
+  settledAt: string | null;
+  settledBy: string | null;
+  settleNote: string | null;
+}
+
+const EMPTY_SUMS: ProfitSharingLedgerSums = {
+  totalCalcBaseFen: 0,
+  totalDealerAmountFen: 0,
+  totalStoreAmountFen: 0,
+  totalBrandAmountFen: 0,
+  pendingCount: 0,
+};
+
+/** 筛选状态 → tRPC 入参（日期左闭右闭：开始日 00:00:00，结束日 23:59:59.999） */
+function buildLedgerParams(filters: LedgerFilterState) {
+  return {
+    ...(filters.range
+      ? {
+          recordedFrom: filters.range[0].startOf('day').toDate().toISOString(),
+          recordedTo: filters.range[1].endOf('day').toDate().toISOString(),
+        }
+      : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.source ? { source: filters.source } : {}),
+    ...(filters.dealerExternalId != null ? { dealerExternalId: filters.dealerExternalId } : {}),
+    ...(filters.storeExternalId != null ? { storeExternalId: filters.storeExternalId } : {}),
+    ...(filters.orderNo?.trim() ? { orderNo: filters.orderNo.trim() } : {}),
+  };
+}
+
+interface RuleHit {
+  id?: string;
+  scope?: string;
+  rateBps?: number;
+  category?: string | null;
+  productId?: string | null;
+}
+
+/** 规则快照可读化展示 */
+function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
+  if (snapshot == null) return <Typography.Text type="secondary">无快照</Typography.Text>;
+  const snap = snapshot as {
+    unattributed?: boolean;
+    storeCoupon?: boolean;
+    capBps?: number;
+    dealer?: RuleHit | null;
+    store?: RuleHit | null;
+    computedAt?: string;
+    [key: string]: unknown;
+  };
+  const renderHit = (hit: RuleHit | null | undefined) => {
+    if (!hit) return '未命中规则（金额 0）';
+    return (
+      <span>
+        <Typography.Text code>{hit.id}</Typography.Text> · 范围 {hit.scope ?? '—'} ·{' '}
+        {bpsToPercent(hit.rateBps)}（{hit.rateBps ?? 0} bps）
+        {hit.category ? ` · 类目 ${hit.category}` : ''}
+        {hit.productId ? ` · 商品 ${hit.productId}` : ''}
+      </span>
+    );
+  };
+  const knownKeys = new Set([
+    'unattributed',
+    'storeCoupon',
+    'capBps',
+    'dealer',
+    'store',
+    'computedAt',
+  ]);
+  const extra = Object.fromEntries(Object.entries(snap).filter(([k]) => !knownKeys.has(k)));
+  return (
+    <div style={{ fontSize: 13 }}>
+      <Descriptions size="small" bordered column={1}>
+        <Descriptions.Item label="无归属订单">
+          {snap.unattributed ? <Tag color="warning">是（品牌得全部）</Tag> : '否'}
+        </Descriptions.Item>
+        <Descriptions.Item label="到店券单">
+          {snap.storeCoupon ? <Tag color="gold">是（只结门店，不套比例）</Tag> : '否'}
+        </Descriptions.Item>
+        <Descriptions.Item label="当时上限">
+          {snap.capBps != null ? `${bpsToPercent(snap.capBps)}（${snap.capBps} bps）` : '—'}
+        </Descriptions.Item>
+        <Descriptions.Item label="经销商命中规则">{renderHit(snap.dealer)}</Descriptions.Item>
+        <Descriptions.Item label="门店命中规则">{renderHit(snap.store)}</Descriptions.Item>
+        <Descriptions.Item label="计算时间">
+          {snap.computedAt ? fmtTime(snap.computedAt) : '—'}
+        </Descriptions.Item>
+      </Descriptions>
+      {Object.keys(extra).length > 0 && (
+        <pre
+          style={{
+            marginTop: 8,
+            background: '#fafafa',
+            border: '1px solid #f0f0f0',
+            borderRadius: 6,
+            padding: 8,
+            fontSize: 12,
+            maxHeight: 180,
+            overflow: 'auto',
+          }}
+        >
+          {JSON.stringify(extra, null, 2)}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+/** 记账流水页：筛选 + 汇总卡片 + 分页表格 + 详情 + CSV 导出 + 历史已完单补记 */
+export function LedgerListPage() {
+  const { message, modal } = App.useApp();
+  const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
+  const [draft, setDraft] = useState<LedgerFilterState>(EMPTY_FILTERS);
+  const [applied, setApplied] = useState<LedgerFilterState>(EMPTY_FILTERS);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [exporting, setExporting] = useState(false);
+  const [backfilling, setBackfilling] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+
+  const params = useMemo(
+    () => ({ page, pageSize, ...buildLedgerParams(applied) }),
+    [page, pageSize, applied],
+  );
+
+  const query = useQuery({
+    queryKey: ['settlement', 'ledgers', params],
+    queryFn: () => trpc.settlement.listLedgers.query(params),
+  });
+
+  const detailQuery = useQuery({
+    queryKey: ['settlement', 'ledger', detailId],
+    queryFn: () => trpc.settlement.getLedger.query({ id: detailId }),
+    enabled: !!detailId,
+  });
+
+  const items = (query.data?.items ?? []) as ProfitSharingLedgerView[];
+  const total: number = query.data?.total ?? 0;
+  const sums: ProfitSharingLedgerSums = query.data?.sums ?? EMPTY_SUMS;
+
+  const applyFilters = (next: LedgerFilterState = draft) => {
+    setApplied(next);
+    setPage(1);
+  };
+
+  const resetFilters = () => {
+    setDraft(EMPTY_FILTERS);
+    setApplied(EMPTY_FILTERS);
+    setPage(1);
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const res = await trpc.settlement.exportLedgers.query(buildLedgerParams(applied));
+      const rows = (res?.rows ?? []) as LedgerExportRow[];
+      if (rows.length === 0) {
+        message.warning('当前筛选条件下没有可导出的流水');
+        return;
+      }
+      const headers = [
+        '订单号',
+        '订单来源',
+        '记账时间',
+        '算账基数(元)',
+        '经销商比例(%)',
+        '经销商应结(元)',
+        '门店比例(%)',
+        '门店应结(元)',
+        '品牌应得(元)',
+        '经销商外部ID',
+        '门店外部ID',
+        '门店ID',
+        '状态',
+        '结算时间',
+        '结算人',
+        '结算备注',
+      ];
+      const csvRows = rows.map((r) => [
+        r.orderNo,
+        ORDER_SOURCE_META[r.source]?.label ?? r.source,
+        fmtTime(r.recordedAt),
+        fmtYuanPlain(r.calcBaseFen),
+        bpsToPercent(r.dealerRateBps),
+        fmtYuanPlain(r.dealerAmountFen),
+        bpsToPercent(r.storeRateBps),
+        fmtYuanPlain(r.storeAmountFen),
+        fmtYuanPlain(r.brandAmountFen),
+        r.dealerExternalId ?? '',
+        r.storeExternalId ?? '',
+        r.storeId ?? '',
+        LEDGER_STATUS_META[r.status]?.label ?? r.status,
+        r.settledAt ? fmtTime(r.settledAt) : '',
+        r.settledBy ?? '',
+        r.settleNote ?? '',
+      ]);
+      downloadCsv(`profit-sharing-ledgers-${exportStamp()}.csv`, headers, csvRows);
+      message.success(`已导出 ${rows.length} 条流水`);
+    } catch (e) {
+      message.error(extractErrorMessage(e, '导出失败'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleBackfill = () => {
+    modal.confirm({
+      title: '历史已完单补记',
+      content:
+        '将扫描已 COMPLETED 且带成交归属快照、尚无分账流水的历史订单并幂等补记（已有流水自动跳过；超上限订单不入账并计为拦截）。是否继续？',
+      okText: '开始补记',
+      cancelText: '取消',
+      onOk: async () => {
+        setBackfilling(true);
+        try {
+          const res = await trpc.settlement.backfillCompletedOrders.mutate();
+          message.success(
+            `补记完成：扫描 ${res?.scanned ?? 0} 单，补记 ${res?.recorded ?? 0} 笔，跳过 ${
+              res?.skipped ?? 0
+            } 笔，失败 ${res?.failed ?? 0} 笔${
+              res?.capBlocked ? `，超上限拦截 ${res.capBlocked} 笔` : ''
+            }`,
+          );
+          await queryClient.invalidateQueries({ queryKey: ['settlement'] });
+        } catch (e) {
+          message.error(extractErrorMessage(e, '补记失败'));
+        } finally {
+          setBackfilling(false);
+        }
+      },
+    });
+  };
+
+  const columns = useMemo<ColumnType<ProfitSharingLedgerView>[]>(
+    () => [
+      {
+        title: '订单号',
+        dataIndex: 'orderNo',
+        key: 'orderNo',
+        width: 150,
+        render: (v: string) => <Typography.Text copyable={{ text: v }}>{v}</Typography.Text>,
+      },
+      {
+        title: '订单来源',
+        dataIndex: 'source',
+        key: 'source',
+        width: 90,
+        render: (v: string) => {
+          const meta = ORDER_SOURCE_META[v] ?? { label: v, color: 'default' };
+          return <Tag color={meta.color}>{meta.label}</Tag>;
+        },
+      },
+      {
+        title: '记账时间',
+        dataIndex: 'recordedAt',
+        key: 'recordedAt',
+        width: 150,
+        render: fmtTime,
+      },
+      {
+        title: '算账基数',
+        dataIndex: 'calcBaseFen',
+        key: 'calcBaseFen',
+        width: 100,
+        align: 'right',
+        render: (v: number) => fmtYuan(v),
+      },
+      {
+        title: '经销商 比例 / 应结',
+        key: 'dealer',
+        width: 140,
+        align: 'right',
+        render: (_: unknown, row) => (
+          <div>
+            <div>{fmtYuan(row.dealerAmountFen)}</div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {bpsToPercent(row.dealerRateBps)}（{row.dealerRateBps} bps）
+            </Typography.Text>
+          </div>
+        ),
+      },
+      {
+        title: '门店 比例 / 应结',
+        key: 'store',
+        width: 140,
+        align: 'right',
+        render: (_: unknown, row) => (
+          <div>
+            <div>{fmtYuan(row.storeAmountFen)}</div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {bpsToPercent(row.storeRateBps)}（{row.storeRateBps} bps）
+            </Typography.Text>
+          </div>
+        ),
+      },
+      {
+        title: '品牌应得',
+        dataIndex: 'brandAmountFen',
+        key: 'brandAmountFen',
+        width: 100,
+        align: 'right',
+        render: (v: number) => fmtYuan(v),
+      },
+      {
+        title: '状态',
+        dataIndex: 'status',
+        key: 'status',
+        width: 90,
+        render: (v: string) => {
+          const meta = LEDGER_STATUS_META[v] ?? { label: v, color: 'default' };
+          return <Tag color={meta.color}>{meta.label}</Tag>;
+        },
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        fixed: 'right',
+        width: 70,
+        render: (_: unknown, row) => (
+          <Button type="link" size="small" onClick={() => setDetailId(row.id)}>
+            详情
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const detail = detailQuery.data as ProfitSharingLedgerView | null | undefined;
+
+  return (
+    <div style={{ padding: 24 }}>
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col flex="1 1 180px">
+          <Card size="small">
+            <Statistic title="合计算账基数" value={fmtYuan(sums.totalCalcBaseFen)} />
+          </Card>
+        </Col>
+        <Col flex="1 1 180px">
+          <Card size="small">
+            <Statistic title="经销商应结合计" value={fmtYuan(sums.totalDealerAmountFen)} />
+          </Card>
+        </Col>
+        <Col flex="1 1 180px">
+          <Card size="small">
+            <Statistic title="门店应结合计" value={fmtYuan(sums.totalStoreAmountFen)} />
+          </Card>
+        </Col>
+        <Col flex="1 1 180px">
+          <Card size="small">
+            <Statistic title="品牌应得合计" value={fmtYuan(sums.totalBrandAmountFen)} />
+          </Card>
+        </Col>
+        <Col flex="1 1 180px">
+          <Card size="small">
+            <Statistic
+              title="待结算笔数"
+              value={sums.pendingCount}
+              suffix="笔"
+              valueStyle={sums.pendingCount > 0 ? { color: '#d48806' } : undefined}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Card>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 16,
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>记账流水</h1>
+          <Space wrap>
+            <Button onClick={() => void handleExport()} loading={exporting}>
+              导出 CSV
+            </Button>
+            <PermissionGuard permission="settlement:manage">
+              <Button onClick={handleBackfill} loading={backfilling}>
+                历史已完单补记
+              </Button>
+            </PermissionGuard>
+          </Space>
+        </div>
+
+        <Space wrap style={{ marginBottom: 16 }}>
+          <DatePicker.RangePicker
+            value={draft.range}
+            onChange={(range) =>
+              setDraft((prev) => ({
+                ...prev,
+                range: range && range[0] && range[1] ? [range[0], range[1]] : null,
+              }))
+            }
+            placeholder={['记账开始日期', '记账结束日期']}
+          />
+          <Select
+            allowClear
+            placeholder="状态"
+            style={{ width: 130 }}
+            value={draft.status}
+            options={LEDGER_STATUS_OPTIONS}
+            onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
+          />
+          <Select
+            allowClear
+            placeholder="订单来源"
+            style={{ width: 130 }}
+            value={draft.source}
+            options={ORDER_SOURCE_OPTIONS}
+            onChange={(v) => setDraft((prev) => ({ ...prev, source: v }))}
+          />
+          <InputNumber
+            placeholder="经销商外部ID"
+            style={{ width: 130 }}
+            value={draft.dealerExternalId ?? null}
+            onChange={(v) =>
+              setDraft((prev) => ({ ...prev, dealerExternalId: v == null ? null : Number(v) }))
+            }
+          />
+          <InputNumber
+            placeholder="门店外部ID"
+            style={{ width: 130 }}
+            value={draft.storeExternalId ?? null}
+            onChange={(v) =>
+              setDraft((prev) => ({ ...prev, storeExternalId: v == null ? null : Number(v) }))
+            }
+          />
+          <Input
+            placeholder="订单号"
+            style={{ width: 170 }}
+            value={draft.orderNo}
+            allowClear
+            onChange={(e) => setDraft((prev) => ({ ...prev, orderNo: e.target.value }))}
+            onPressEnter={() => applyFilters()}
+          />
+          <Button type="primary" onClick={() => applyFilters()}>
+            查询
+          </Button>
+          <Button onClick={resetFilters}>重置</Button>
+        </Space>
+
+        <Table<ProfitSharingLedgerView>
+          rowKey="id"
+          size="middle"
+          loading={query.isLoading}
+          dataSource={items}
+          columns={columns}
+          scroll={{ x: 1030 }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            showTotal: (t) => `共 ${t} 条`,
+            onChange: (p, ps) => {
+              setPage(p);
+              if (ps !== pageSize) {
+                setPageSize(ps);
+                setPage(1);
+              }
+            },
+          }}
+        />
+      </Card>
+
+      <Drawer
+        title={detail ? `记账流水详情 · ${detail.orderNo}` : '记账流水详情'}
+        width={680}
+        open={!!detailId}
+        onClose={() => setDetailId(null)}
+        destroyOnClose
+      >
+        {detailQuery.isLoading && <Typography.Text type="secondary">加载中…</Typography.Text>}
+        {detail && (
+          <>
+            <Descriptions size="small" bordered column={2} style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="订单号">{detail.orderNo}</Descriptions.Item>
+              <Descriptions.Item label="订单 ID">
+                <Typography.Text copyable style={{ fontSize: 12 }}>
+                  {detail.orderId}
+                </Typography.Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="订单来源">
+                {ORDER_SOURCE_META[detail.source]?.label ?? detail.source}
+              </Descriptions.Item>
+              <Descriptions.Item label="记账时间">{fmtTime(detail.recordedAt)}</Descriptions.Item>
+              <Descriptions.Item label="状态">
+                <Tag color={LEDGER_STATUS_META[detail.status]?.color ?? 'default'}>
+                  {LEDGER_STATUS_META[detail.status]?.label ?? detail.status}
+                </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="算账基数">{fmtYuan(detail.calcBaseFen)}</Descriptions.Item>
+              <Descriptions.Item label="经销商比例 / 应结">
+                {bpsToPercent(detail.dealerRateBps)}（{detail.dealerRateBps} bps） /{' '}
+                <b>{fmtYuan(detail.dealerAmountFen)}</b>
+              </Descriptions.Item>
+              <Descriptions.Item label="门店比例 / 应结">
+                {bpsToPercent(detail.storeRateBps)}（{detail.storeRateBps} bps） /{' '}
+                <b>{fmtYuan(detail.storeAmountFen)}</b>
+              </Descriptions.Item>
+              <Descriptions.Item label="品牌应得">
+                {fmtYuan(detail.brandAmountFen)}
+              </Descriptions.Item>
+              <Descriptions.Item label="更新时间">{fmtTime(detail.updatedAt)}</Descriptions.Item>
+              <Descriptions.Item label="经销商外部 ID">
+                {detail.dealerExternalId ?? '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label="门店外部 ID">
+                {detail.storeExternalId ?? '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label="门店 ID">{detail.storeId ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label="经销商 ID">{detail.dealerId ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label="经销商商户 ID">
+                {detail.dealerMerchantId ?? '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label="门店商户 ID">
+                {detail.storeMerchantId ?? '—'}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Typography.Title level={5} style={{ marginTop: 8 }}>
+              结算信息
+            </Typography.Title>
+            <Descriptions size="small" bordered column={1} style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="结算时间">
+                {detail.settledAt ? fmtTime(detail.settledAt) : '未结算'}
+              </Descriptions.Item>
+              <Descriptions.Item label="结算人">{detail.settledBy ?? '—'}</Descriptions.Item>
+              <Descriptions.Item label="结算备注">{detail.settleNote || '—'}</Descriptions.Item>
+            </Descriptions>
+
+            <Typography.Title level={5} style={{ marginTop: 8 }}>
+              规则快照（ruleSnapshot）
+            </Typography.Title>
+            <RuleSnapshotView snapshot={detail.ruleSnapshot} />
+          </>
+        )}
+      </Drawer>
+    </div>
+  );
+}

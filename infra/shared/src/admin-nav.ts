@@ -140,6 +140,28 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'merchant:read',
         section: 'fund',
       },
+      // 第 2 步三方记账与对账单（只记账不真动账，管理端页面 2B 接入）
+      {
+        key: '/settlement/rules',
+        label: '分账规则',
+        icon: 'FundOutlined',
+        permission: 'settlement:read',
+        section: 'fund',
+      },
+      {
+        key: '/settlement/ledgers',
+        label: '记账流水',
+        icon: 'CreditCardOutlined',
+        permission: 'settlement:read',
+        section: 'fund',
+      },
+      {
+        key: '/settlement/statements',
+        label: '对账单',
+        icon: 'AuditOutlined',
+        permission: 'settlement:read',
+        section: 'fund',
+      },
     ],
   },
   {
@@ -1021,9 +1043,9 @@ export const GRANT_PERMISSIONS: string[] = GRANT_GROUPS.flatMap((group) =>
 /**
  * 刻意不进入菜单的页面权限（有页面、有权限，但 ADMIN_NAV 不列）。
  * 供 spec 的「孤立 read 权限」检查豁免，避免每次都要改断言。
- * settlement：2A 仅后端契约/端点先行，管理端「分账管理」页面待 2B 接入后移入 ADMIN_NAV。
+ * 当前无豁免项（settlement:read 已于第 2 步批 2B 接入 ADMIN_NAV「商城 → 资金」）。
  */
-export const NON_NAV_PAGE_PERMISSIONS: string[] = ['settlement:read'];
+export const NON_NAV_PAGE_PERMISSIONS: string[] = [];
 
 /** permission 字符串 → 中文说明（供旧数据/兜底展示） */
 export const GRANT_PERMISSION_LABELS: Record<string, string> = Object.fromEntries(

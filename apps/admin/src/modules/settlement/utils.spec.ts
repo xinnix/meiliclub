@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import {
+  bpsToPercent,
+  bpsToPercentNumber,
+  buildCsv,
+  csvEscape,
+  extractErrorMessage,
+  fmtTime,
+  fmtYuan,
+  fmtYuanPlain,
+  percentToBps,
+  validateRuleRatePercent,
+} from './utils';
+
+describe('分账金额与比例换算', () => {
+  it('分 → 元展示（两位小数 + 千分位）', () => {
+    expect(fmtYuan(0)).toBe('¥0.00');
+    expect(fmtYuan(123456)).toBe('¥1,234.56');
+    expect(fmtYuan(-50)).toBe('-¥0.50');
+    expect(fmtYuan(null)).toBe('—');
+  });
+
+  it('CSV 金额为纯数字元', () => {
+    expect(fmtYuanPlain(123456)).toBe('1234.56');
+    expect(fmtYuanPlain(0)).toBe('0.00');
+    expect(fmtYuanPlain(null)).toBe('');
+  });
+
+  it('bps ↔ 百分比互转', () => {
+    expect(bpsToPercent(5000)).toBe('50%');
+    expect(bpsToPercent(1250)).toBe('12.5%');
+    expect(bpsToPercent(333)).toBe('3.33%');
+    expect(bpsToPercent(0)).toBe('0%');
+    expect(bpsToPercent(null)).toBe('—');
+    expect(bpsToPercentNumber(1250)).toBe(12.5);
+    expect(percentToBps(12.5)).toBe(1250);
+    expect(percentToBps(0.1)).toBe(10);
+    expect(percentToBps(33.333)).toBe(3333);
+  });
+
+  it('比例校验：超上限/负数/空值', () => {
+    expect(validateRuleRatePercent(10, 5000)).toBeNull();
+    expect(validateRuleRatePercent(50, 5000)).toBeNull();
+    expect(validateRuleRatePercent(50.01, 5000)).toBe('分账比例 5001 bps 超过上限 5000 bps');
+    expect(validateRuleRatePercent(40, 4000)).toBeNull();
+    expect(validateRuleRatePercent(40.01, 4000)).toBe('分账比例 4001 bps 超过上限 4000 bps');
+    // 即使 cap 调高，单条硬上限仍是 50%
+    expect(validateRuleRatePercent(60, 10000)).toBe('分账比例 6000 bps 超过上限 5000 bps');
+    expect(validateRuleRatePercent(-1, 5000)).toBe('比例不能小于 0');
+    expect(validateRuleRatePercent(null, 5000)).toBe('请输入分账比例');
+  });
+});
+
+describe('CSV 生成', () => {
+  it('带 UTF-8 BOM、中文表头、CRLF 换行', () => {
+    const csv = buildCsv(['订单号', '应结(元)'], [['ORD001', '12.50']]);
+    expect(csv.startsWith('﻿')).toBe(true);
+    expect(csv).toBe('﻿订单号,应结(元)\r\nORD001,12.50');
+  });
+
+  it('转义逗号、引号、换行与空值', () => {
+    expect(csvEscape('普通')).toBe('普通');
+    expect(csvEscape('a,b')).toBe('"a,b"');
+    expect(csvEscape('say "hi"')).toBe('"say ""hi"""');
+    expect(csvEscape('line1\nline2')).toBe('"line1\nline2"');
+    expect(csvEscape(null)).toBe('');
+    expect(csvEscape(undefined)).toBe('');
+    expect(csvEscape(0)).toBe('0');
+  });
+});
+
+describe('时间与错误提取', () => {
+  it('空时间展示为 —，非法时间不抛错', () => {
+    expect(fmtTime(null)).toBe('—');
+    expect(fmtTime('')).toBe('—');
+    expect(fmtTime('not-a-date')).toBe('—');
+    expect(fmtTime(new Date('2026-12-16T10:00:00+08:00'))).toMatch(/2026/);
+  });
+
+  it('后端错误文案原样提取', () => {
+    expect(
+      extractErrorMessage(new Error('同维度受益方比例合计 6000 bps 超过上限 5000 bps'), '失败'),
+    ).toBe('同维度受益方比例合计 6000 bps 超过上限 5000 bps');
+    expect(extractErrorMessage({ message: 'ERR' }, '失败')).toBe('ERR');
+    expect(extractErrorMessage({}, '失败')).toBe('失败');
+    expect(extractErrorMessage(null, '失败')).toBe('失败');
+  });
+});

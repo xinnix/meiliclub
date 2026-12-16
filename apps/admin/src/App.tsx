@@ -57,6 +57,7 @@ import {
   StoreVisitListPage,
 } from './modules/channel';
 import { MerchantListPage } from './modules/merchant';
+import { RuleListPage, LedgerListPage, StatementListPage } from './modules/settlement';
 import {
   ItemcodeSyncStatusPage,
   ItemcodeDealerListPage,
@@ -123,6 +124,9 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/wecom-dept-mapping': <WecomDeptMappingPage />,
   '/store-visits': <StoreVisitListPage />,
   '/merchants': <MerchantListPage />,
+  '/settlement/rules': <RuleListPage />,
+  '/settlement/ledgers': <LedgerListPage />,
+  '/settlement/statements': <StatementListPage />,
   '/itemcode/sync': <ItemcodeSyncStatusPage />,
   '/itemcode/dealers': <ItemcodeDealerListPage />,
   '/itemcode/stores': <ItemcodeStoreListPage />,

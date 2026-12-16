@@ -109,6 +109,23 @@ describe('canSeeNavPage 判定链', () => {
     expect(canSeeNavPage(settings, { permissions: ['setting:ai:read'] })).toBe(false);
   });
 
+  it('settlement 三个分账页面挂在 commerce → fund，按 settlement:read 显隐', () => {
+    const commerce = ADMIN_NAV.find((e) => isNavGroup(e) && e.key === 'commerce');
+    expect(commerce && isNavGroup(commerce) && commerce.sections?.map((s) => s.key)).toContain(
+      'fund',
+    );
+    const pages = isNavGroup(commerce!) ? commerce.pages : [];
+    for (const key of ['/settlement/rules', '/settlement/ledgers', '/settlement/statements']) {
+      const page = pages.find((p) => p.key === key);
+      expect(page, `${key} 未挂载到 commerce`).toBeDefined();
+      expect(page?.section).toBe('fund');
+      expect(page?.permission).toBe('settlement:read');
+      expect(canSeeNavPage(page!, { permissions: ['settlement:read'] })).toBe(true);
+      expect(canSeeNavPage(page!, { permissions: ['order:read'] })).toBe(false);
+    }
+    expect(NON_NAV_PAGE_PERMISSIONS).not.toContain('settlement:read');
+  });
+
   it('kf 配置域回归 /settings（2026-11-19 撤销独立页，权限串不变）', () => {
     const settings = ADMIN_NAV_PAGES.find((p) => p.key === '/settings');
     expect(Array.isArray(settings?.permission)).toBe(true);
