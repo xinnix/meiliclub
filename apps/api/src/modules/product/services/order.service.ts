@@ -17,6 +17,7 @@ import { CustomerProfileService } from '../../customer-profile/services/customer
 import { EventService } from '../../event/services/event.service';
 import { UserReminderService } from '../../service-desk/services/user-reminder.service';
 import { SettlementService } from '../../settlement/services/settlement.service';
+import { ProfitSharingExecutionService } from '../../settlement/services/profit-sharing-execution.service';
 
 /** 待支付订单有效期（毫秒）；积分换购单建单时固化到 expireAt（gift.service 引用） */
 export const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -51,6 +52,7 @@ export class OrderService extends BaseService<'order'> {
     private readonly eventService: EventService,
     private readonly userReminder: UserReminderService,
     @Optional() private readonly settlement?: SettlementService,
+    @Optional() private readonly profitSharingExecution?: ProfitSharingExecutionService,
   ) {
     super(prisma, 'order');
   }
@@ -1105,6 +1107,18 @@ export class OrderService extends BaseService<'order'> {
         occurredAt: result.refundedAt ?? undefined,
         reason: result.refundReason ?? undefined,
       });
+      // 第 3 步 3A 退款联动：未分账取消 / 已分账生成分账回退（旁路，失败绝不阻塞退款主流程）
+      if (this.profitSharingExecution) {
+        try {
+          await this.profitSharingExecution.handleRefundForOrder(result.id);
+        } catch (err) {
+          this.logger.warn(
+            `订单 ${orderNo} 退款联动分账引擎异常（不阻塞退款）: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
+      }
     }
     return result;
   }

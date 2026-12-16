@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleInit, Inject } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { createHash } from 'crypto';
+import { gunzipSync } from 'zlib';
 import axios from 'axios';
 import { Wechatpay, Formatter, Aes, Rsa } from 'wechatpay-axios-plugin';
 import { SettingsService } from '../../settings/settings.service';
@@ -8,12 +10,64 @@ import {
   verifyWechatpayWebhookSignature,
   WechatpayCallbackHeaders,
 } from './wechat-webhook-signature';
+import {
+  buildBrandProfitSharingRequestBody,
+  buildBrandProfitSharingReturnBody,
+  buildBrandProfitSharingUnfreezeBody,
+  type BrandProfitSharingBillApplyResponse,
+  type BrandProfitSharingMaxRatioResponse,
+  type BrandProfitSharingRemainAmountResponse,
+  type BrandProfitSharingRequestInput,
+  type BrandProfitSharingResponse,
+  type BrandProfitSharingReturnInput,
+  type BrandProfitSharingReturnResponse,
+  type BrandProfitSharingUnfreezeInput,
+  type BrandProfitSharingUnfreezeResponse,
+} from './brand-profit-sharing.payload';
 
 /** 微信支付 APIv3 网关（与 SDK 默认 baseURL 一致） */
 const API_MCH_BASE_URL = 'https://api.mch.weixin.qq.com';
 
 /** 敏感字段加密（RSAES-OAEP-SHA1，微信支付敏感信息加密规范） */
 const OAEP_PADDING = Rsa.RSA_PKCS1_OAEP_PADDING as unknown as number;
+
+/** 微信支付 APIv3 业务错误（响应非 2xx；保留 HTTP 状态码与微信错误码供引擎落 lastErrorCode） */
+export class WechatPayApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly rawResponse?: unknown,
+  ) {
+    super(message);
+    this.name = 'WechatPayApiError';
+  }
+}
+
+export interface BrandProfitSharingQueryInput {
+  subMchid: string;
+  transactionId: string;
+  outOrderNo: string;
+}
+
+export interface BrandProfitSharingReturnQueryInput {
+  subMchid: string;
+  outReturnNo: string;
+  outOrderNo?: string;
+  orderId?: string;
+}
+
+export interface BrandProfitSharingBillApplyInput {
+  billDate: string;
+  subMchid?: string;
+  tarType?: 'GZIP';
+}
+
+export interface BrandProfitSharingBillDownloadResult {
+  text: string;
+  sha1: string;
+  sha256: string;
+}
 
 /**
  * 微信支付服务商公共客户端（`WX_PAY_SP_*` 唯一消费点）。
@@ -318,5 +372,254 @@ export class WechatPayPartnerClient implements OnModuleInit {
     const publicKey = Rsa.from(key.pem, Rsa.KEY_TYPE_PUBLIC);
     const ciphertext = Rsa.encrypt(String(plaintext), publicKey, OAEP_PADDING);
     return { ciphertext, serial: key.serial };
+  }
+
+  // ============================================
+  // 连锁品牌分账 API 封装（服务商凭据 + 平台证书/公钥签名与敏感字段加密）
+  // 仅调用官方「连锁品牌分账」API 族；每条请求统一 APIv3 签名 / 响应验签 / 错误码解析。
+  // ============================================
+
+  private async signedRequest<T>(
+    method: 'GET' | 'POST',
+    uriWithQuery: string,
+    options?: {
+      body?: unknown;
+      headers?: Record<string, string>;
+      /** 响应验签（默认 true；下载账单接口官方说明响应头不含签名，显式跳过） */
+      verifyResponse?: boolean;
+    },
+  ): Promise<T> {
+    this.ensureConfigured();
+    const { spMchId, serialNo, privateKey } = this.getClient();
+    const timestamp = `${Formatter.timestamp()}`;
+    const nonce = Formatter.nonce();
+    const bodyString = options?.body !== undefined ? JSON.stringify(options.body) : '';
+    const message = `${method}\n${uriWithQuery}\n${timestamp}\n${nonce}\n${bodyString}\n`;
+    const signature = Rsa.sign(message, privateKey);
+    const authorization = Formatter.authorization(spMchId, nonce, signature, timestamp, serialNo);
+
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      Authorization: authorization,
+      ...(bodyString ? { 'Content-Type': 'application/json' } : {}),
+      ...(options?.headers ?? {}),
+    };
+
+    const res = await axios.request({
+      method,
+      url: `${API_MCH_BASE_URL}${uriWithQuery}`,
+      headers,
+      data: bodyString || undefined,
+      timeout: 15000,
+      responseType: 'text',
+      transformResponse: [(raw) => raw],
+      validateStatus: () => true,
+    });
+
+    const rawBody =
+      typeof res.data === 'string' ? res.data : res.data ? JSON.stringify(res.data) : '';
+    if (res.status < 200 || res.status >= 300) {
+      let parsed: any = null;
+      try {
+        parsed = rawBody ? JSON.parse(rawBody) : null;
+      } catch {
+        parsed = null;
+      }
+      const code = parsed?.code || `HTTP_${res.status}`;
+      const message = parsed?.message || `微信支付请求失败（HTTP ${res.status}）`;
+      throw new WechatPayApiError(res.status, code, message, parsed ?? rawBody);
+    }
+
+    const responseHeaders = (res.headers ?? {}) as Record<string, string | undefined>;
+    if (options?.verifyResponse !== false) {
+      const serial = responseHeaders['wechatpay-serial'];
+      await verifyWechatpayWebhookSignature({
+        rawBody,
+        headers: {
+          'wechatpay-timestamp': responseHeaders['wechatpay-timestamp'],
+          'wechatpay-nonce': responseHeaders['wechatpay-nonce'],
+          'wechatpay-signature': responseHeaders['wechatpay-signature'],
+          'wechatpay-serial': serial,
+        },
+        resolveKey: (s) => this.verificationKey(s),
+        refetchKeys: async () => {
+          const key = this.resolvePrivateKey();
+          if (key) await this.fetchPlatformCertificates(key);
+        },
+      });
+    }
+    if (!rawBody) return {} as T;
+    return JSON.parse(rawBody) as T;
+  }
+
+  /** 请求分账：POST /v3/brand/profitsharing/orders（receivers[].name 先 RSAES-OAEP 加密并带 Wechatpay-Serial） */
+  async brandProfitSharingRequest(
+    input: BrandProfitSharingRequestInput,
+  ): Promise<BrandProfitSharingResponse> {
+    let serial = '';
+    const body = buildBrandProfitSharingRequestBody(input, (plaintext) => {
+      const encrypted = this.encryptSensitive(plaintext);
+      serial = encrypted.serial;
+      return encrypted.ciphertext;
+    });
+    return this.signedRequest<BrandProfitSharingResponse>(
+      'POST',
+      '/v3/brand/profitsharing/orders',
+      {
+        body,
+        headers: serial ? { 'Wechatpay-Serial': serial } : {},
+      },
+    );
+  }
+
+  /** 查询分账结果：GET /v3/brand/profitsharing/orders?sub_mchid=&transaction_id=&out_order_no= */
+  async brandProfitSharingQuery(
+    input: BrandProfitSharingQueryInput,
+  ): Promise<BrandProfitSharingResponse> {
+    const query = new URLSearchParams({
+      sub_mchid: input.subMchid,
+      transaction_id: input.transactionId,
+      out_order_no: input.outOrderNo,
+    }).toString();
+    return this.signedRequest<BrandProfitSharingResponse>(
+      'GET',
+      `/v3/brand/profitsharing/orders?${query}`,
+    );
+  }
+
+  /** 解冻剩余资金：POST /v3/brand/profitsharing/finish-order（文档口径，与请求分账使用不同 out_order_no） */
+  async brandProfitSharingUnfreeze(
+    input: BrandProfitSharingUnfreezeInput,
+  ): Promise<BrandProfitSharingUnfreezeResponse> {
+    return this.signedRequest<BrandProfitSharingUnfreezeResponse>(
+      'POST',
+      '/v3/brand/profitsharing/finish-order',
+      { body: buildBrandProfitSharingUnfreezeBody(input) },
+    );
+  }
+
+  /** 请求分账回退：POST /v3/brand/profitsharing/returnorders（同步返回 result） */
+  async brandProfitSharingReturn(
+    input: BrandProfitSharingReturnInput,
+  ): Promise<BrandProfitSharingReturnResponse> {
+    return this.signedRequest<BrandProfitSharingReturnResponse>(
+      'POST',
+      '/v3/brand/profitsharing/returnorders',
+      { body: buildBrandProfitSharingReturnBody(input) },
+    );
+  }
+
+  /** 查询分账回退结果：GET /v3/brand/profitsharing/returnorders */
+  async brandProfitSharingReturnQuery(
+    input: BrandProfitSharingReturnQueryInput,
+  ): Promise<BrandProfitSharingReturnResponse> {
+    const params: Record<string, string> = {
+      sub_mchid: input.subMchid,
+      out_return_no: input.outReturnNo,
+    };
+    if (input.orderId) params.order_id = input.orderId;
+    if (input.outOrderNo) params.out_order_no = input.outOrderNo;
+    const query = new URLSearchParams(params).toString();
+    return this.signedRequest<BrandProfitSharingReturnResponse>(
+      'GET',
+      `/v3/brand/profitsharing/returnorders?${query}`,
+    );
+  }
+
+  /** 查询订单剩余待分金额：GET /v3/brand/profitsharing/orders/{transaction_id}/amounts */
+  async brandProfitSharingRemainAmount(
+    transactionId: string,
+  ): Promise<BrandProfitSharingRemainAmountResponse> {
+    return this.signedRequest<BrandProfitSharingRemainAmountResponse>(
+      'GET',
+      `/v3/brand/profitsharing/orders/${encodeURIComponent(transactionId)}/amounts`,
+    );
+  }
+
+  /** 查询最大分账比例：GET /v3/brand/profitsharing/brand-configs/{brand_mchid} */
+  async brandProfitSharingMaxRatio(
+    brandMchid: string,
+  ): Promise<BrandProfitSharingMaxRatioResponse> {
+    return this.signedRequest<BrandProfitSharingMaxRatioResponse>(
+      'GET',
+      `/v3/brand/profitsharing/brand-configs/${encodeURIComponent(brandMchid)}`,
+    );
+  }
+
+  /**
+   * 申请分账账单：GET /v3/profitsharing/bills
+   * 注：该接口在官方文档「连锁品牌分账/API列表」下，路径为 /v3/profitsharing/bills（非 /v3/brand/ 前缀），按文档逐字实现。
+   */
+  async brandProfitSharingBillApply(
+    input: BrandProfitSharingBillApplyInput,
+  ): Promise<BrandProfitSharingBillApplyResponse> {
+    const params: Record<string, string> = { bill_date: input.billDate };
+    if (input.subMchid) params.sub_mchid = input.subMchid;
+    if (input.tarType) params.tar_type = input.tarType;
+    const query = new URLSearchParams(params).toString();
+    return this.signedRequest<BrandProfitSharingBillApplyResponse>(
+      'GET',
+      `/v3/profitsharing/bills?${query}`,
+    );
+  }
+
+  /**
+   * 下载账单：对申请接口返回的 download_url 签名后 GET 下载。
+   * 官方说明：下载响应头不含签名，跳过响应验签；按 hash_value 校验原始文件（gzip 先解压）完整性。
+   */
+  async brandProfitSharingBillDownload(
+    downloadUrl: string,
+    expected?: { hashType?: string; hashValue?: string },
+  ): Promise<BrandProfitSharingBillDownloadResult> {
+    this.ensureConfigured();
+    const { spMchId, serialNo, privateKey } = this.getClient();
+    const parsedUrl = new URL(downloadUrl);
+    if (
+      parsedUrl.hostname !== 'api.mch.weixin.qq.com' &&
+      parsedUrl.hostname !== 'api2.mch.weixin.qq.com'
+    ) {
+      throw new Error(`拒绝下载非微信支付域名的账单地址: ${parsedUrl.hostname}`);
+    }
+    const uriWithQuery = `${parsedUrl.pathname}${parsedUrl.search}`;
+    const timestamp = `${Formatter.timestamp()}`;
+    const nonce = Formatter.nonce();
+    const message = `GET\n${uriWithQuery}\n${timestamp}\n${nonce}\n\n`;
+    const signature = Rsa.sign(message, privateKey);
+    const authorization = Formatter.authorization(spMchId, nonce, signature, timestamp, serialNo);
+
+    const res = await axios.request({
+      method: 'GET',
+      url: downloadUrl,
+      headers: { Accept: '*/*', Authorization: authorization },
+      timeout: 30000,
+      responseType: 'arraybuffer',
+      validateStatus: () => true,
+    });
+    if (res.status < 200 || res.status >= 300) {
+      const text = Buffer.from(res.data ?? '').toString('utf8');
+      throw new WechatPayApiError(
+        res.status,
+        `HTTP_${res.status}`,
+        `下载账单失败（HTTP ${res.status}）`,
+        text,
+      );
+    }
+    let raw = Buffer.from(res.data ?? []);
+    // 申请时要求 tar_type=GZIP：按 gzip 魔数判断并解压（原始账单以解压后内容计算摘要）
+    if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b) {
+      raw = gunzipSync(raw);
+    }
+    const sha1 = createHash('sha1').update(raw).digest('hex');
+    const sha256 = createHash('sha256').update(raw).digest('hex');
+    if (expected?.hashValue) {
+      const algo = (expected.hashType || 'SHA1').toUpperCase();
+      const actual = algo === 'SHA1' ? sha1 : sha256;
+      if (actual.toLowerCase() !== expected.hashValue.toLowerCase()) {
+        throw new Error(
+          `账单文件摘要校验失败（${algo}）: 期望 ${expected.hashValue} 实际 ${actual}`,
+        );
+      }
+    }
+    return { text: raw.toString('utf8'), sha1, sha256 };
   }
 }

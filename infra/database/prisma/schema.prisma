@@ -3570,3 +3570,111 @@ model SettlementStatement {
   @@index([status])
   @@map("settlement_statements")
 }
+
+// ============================================
+// 第 3 步批 3A：连锁品牌真实分账执行引擎
+// 口径见 plans/2026-12-16-第3步连锁品牌真实分账引擎方案.md：
+//   - ProfitSharingLedger 仍是金额唯一口径；执行记录独立存表与 ledger 1:1 关联
+//   - 幂等：orderId 唯一、outOrderNo 唯一、outReturnNo 唯一；先落状态再调用微信
+//   - 开关 PROFIT_SHARING_ENABLED 默认 false，关闭时零行为变化
+// ============================================
+enum ProfitSharingOrderStatus {
+  PENDING // 已建记录未发起（预留；正常流程直接落 REQUESTED/UNFREEZE_REQUESTED）
+  REQUESTED // 已请求分账，待查询终态
+  FINISHED // 分账完成（全部接收方 SUCCESS）
+  FAILED // 分账失败（请求失败/接收方 CLOSED），可重试
+  UNFREEZE_REQUESTED // 已请求解冻剩余资金
+  UNFROZEN // 解冻完成
+  UNFREEZE_FAILED // 解冻失败，可重试
+  CANCELLED // 已取消（全额退款且尚未成功分账）
+}
+
+enum ProfitSharingReturnStatus {
+  PENDING // 本地已建回退记录，未发起
+  PROCESSING // 微信处理中（待查询终态）
+  SUCCESS // 回退成功
+  FAILED // 回退失败
+  CANCELLED // 已取消
+}
+
+enum ProfitSharingBillStatus {
+  APPLIED // 已申请到下载地址
+  DOWNLOADED // 已下载（解析失败时停留此状态并记录 error）
+  CHECKED // 已下载并完成对账汇总
+  FAILED // 申请/下载失败
+}
+
+/// 真实分账执行记录：一订单一条（orderId unique），与 ProfitSharingLedger 1:1 关联。
+model ProfitSharingOrder {
+  id             String                   @id @default(cuid())
+  orderId        String                   @unique @map("order_id")
+  orderNo        String                   @map("order_no")
+  outOrderNo     String                   @unique @map("out_order_no") // 本地稳定分账单号（≤32，重试复用）
+  transactionId  String?                  @map("transaction_id") // 微信支付订单号
+  brandMchid     String                   @map("brand_mchid") // 品牌主商户号（= 订单收款特约商户号 paySubMchid）
+  spMchid        String                   @map("sp_mchid") // 服务商商户号
+  amountFen      Int                      @map("amount_fen") // 订单实付金额（分）
+  receivers      Json // 接收方快照 [{type, account, name, amountFen, description, beneficiary}]
+  status         ProfitSharingOrderStatus @default(PENDING)
+  completedAt    DateTime?                @map("completed_at")
+  lastQueriedAt  DateTime?                @map("last_queried_at")
+  retryCount     Int                      @default(0) @map("retry_count")
+  lastErrorCode  String?                  @map("last_error_code")
+  lastErrorMsg   String?                  @map("last_error_msg")
+  rawResponse    Json?                    @map("raw_response")
+  recordedAt     DateTime                 @default(now()) @map("recorded_at")
+
+  @@index([status])
+  @@index([orderNo])
+  @@index([recordedAt])
+  @@index([status, recordedAt])
+  @@map("profit_sharing_orders")
+}
+
+/// 真实分账回退记录：退款后按比例从接收方回退给品牌（outReturnNo 稳定唯一，重试复用）。
+model ProfitSharingReturn {
+  id                   String                      @id @default(cuid())
+  outReturnNo          String                      @unique @map("out_return_no")
+  profitSharingOrderId String                      @map("profit_sharing_order_id")
+  outOrderNo           String                      @map("out_order_no")
+  orderId              String                      @map("order_id")
+  receiverAccount      String                      @map("receiver_account")
+  receiverName         String?                     @map("receiver_name")
+  beneficiary          ProfitSharingBeneficiary?   @map("beneficiary")
+  amountFen            Int                         @map("amount_fen")
+  description          String
+  status               ProfitSharingReturnStatus   @default(PENDING)
+  returnOrderNo        String?                     @map("return_order_no") // 微信回退单号 return_no
+  failReason           String?                     @map("fail_reason")
+  rawResponse          Json?                       @map("raw_response")
+  createdAt            DateTime                    @default(now()) @map("created_at")
+  updatedAt            DateTime                    @updatedAt @map("updated_at")
+
+  @@index([profitSharingOrderId])
+  @@index([orderId])
+  @@index([status])
+  @@index([outOrderNo])
+  @@map("profit_sharing_returns")
+}
+
+/// 每日分账账单：billDate(YYYY-MM-DD) + billType 唯一，幂等申请/下载/对账。
+model ProfitSharingBill {
+  id           String                  @id @default(cuid())
+  billDate     String                  @map("bill_date") // YYYY-MM-DD
+  billType     String                  @default("PROFIT_SHARING") @map("bill_type")
+  status       ProfitSharingBillStatus @default(APPLIED)
+  downloadUrl  String?                 @map("download_url")
+  sha256       String?
+  summary      Json?
+  appliedAt    DateTime?               @map("applied_at")
+  downloadedAt DateTime?               @map("downloaded_at")
+  checkedAt    DateTime?               @map("checked_at")
+  error        String?
+  createdAt    DateTime                @default(now()) @map("created_at")
+  updatedAt    DateTime                @updatedAt @map("updated_at")
+
+  @@unique([billDate, billType])
+  @@index([status])
+  @@index([billDate])
+  @@map("profit_sharing_bills")
+}
