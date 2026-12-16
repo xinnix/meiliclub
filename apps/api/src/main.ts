@@ -65,6 +65,7 @@ import {
   setChannelBindingService,
   setMerchantService,
   setSettlementService,
+  setProfitSharingExecutionService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
@@ -90,6 +91,7 @@ import { CustomerProfileService } from './modules/customer-profile/services/cust
 import { StyleTrainingService } from './modules/style-training/services/style-training.service';
 import { MerchantService } from './modules/merchant/services/merchant.service';
 import { SettlementService } from './modules/settlement/services/settlement.service';
+import { ProfitSharingExecutionService } from './modules/settlement/services/profit-sharing-execution.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -263,6 +265,7 @@ async function bootstrap() {
   setStyleTrainingService(app.get(StyleTrainingService));
   setMerchantService(app.get(MerchantService));
   setSettlementService(app.get(SettlementService));
+  setProfitSharingExecutionService(app.get(ProfitSharingExecutionService));
 
   setAppInstance(app);
 

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -14,6 +15,7 @@ import {
 } from '../../../common/order-attribution.helper';
 import { OrderService } from '../../product/services/order.service';
 import { WechatPayService } from '../../payment/services/wechat-pay.service';
+import { ProfitSharingExecutionService } from '../../settlement/services/profit-sharing-execution.service';
 import {
   CreateAddressSchema,
   CreateMiniappOrderSchema,
@@ -58,6 +60,8 @@ export class MallService {
     private readonly prisma: PrismaService,
     private readonly orderService: OrderService,
     private readonly wechatPayService: WechatPayService,
+    @Optional()
+    private readonly profitSharingExecution?: ProfitSharingExecutionService,
   ) {}
 
   // ─── 收货地址 ────────────────────────────────────────────────
@@ -313,6 +317,11 @@ export class MallService {
         ? `${itemNames[0]} 等${itemNames.length}件商品`
         : (itemNames[0] ?? order.product?.name ?? order.gift?.name ?? '商品');
 
+    // 分账冻结门禁：与引擎同一开关 PROFIT_SHARING_ENABLED（且必须 WX_PAY_MODE=partner）；
+    // 仅需收款（非 0 元）订单传 settle_info.profit_sharing=true 并落 profitSharable=true
+    const profitSharing =
+      (this.profitSharingExecution?.isActive?.() ?? false) && order.totalAmountFen > 0;
+
     try {
       const prepayId = await this.wechatPayService.createOrder({
         orderId: order.id,
@@ -320,15 +329,19 @@ export class MallService {
         amount: order.totalAmountFen,
         description,
         openid: user.openid,
+        ...(profitSharing ? { profitSharing: true } : {}),
       });
 
       // 收款特约商户号快照（partner 模式）：退款/查单按订单快照定位历史收款方
       const paySubMchid = this.wechatPayService.getActiveSubMchid?.() ?? null;
-      if (paySubMchid) {
+      if (paySubMchid || profitSharing) {
         try {
           await this.prisma.order.update({
             where: { id: order.id },
-            data: { paySubMchid },
+            data: {
+              ...(paySubMchid ? { paySubMchid } : {}),
+              ...(profitSharing ? { profitSharable: true } : {}),
+            },
           });
         } catch (error) {
           // 快照失败不阻塞支付：回调入账时仍会按实际 sub_mchid 补写

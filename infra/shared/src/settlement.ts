@@ -236,3 +236,216 @@ export const SettleStatementOfflineSchema = z.object({
   settleNote: z.string().trim().max(500).optional().nullable(),
 });
 export type SettleStatementOfflineInput = z.infer<typeof SettleStatementOfflineSchema>;
+
+// ============================================
+// 第 3 步批 3A：连锁品牌真实分账引擎契约
+//
+// 口径（plans/2026-12-16-第3步连锁品牌真实分账引擎方案.md）：
+//   - 单一开关 PROFIT_SHARING_ENABLED（默认 false）同时控制下单冻结标识与引擎执行；
+//   - 开启时必须同时满足 WX_PAY_MODE=partner，否则按未开启处理；
+//   - 引擎只调用连锁品牌分账 /v3/brand/profitsharing/*（申请分账账单按官方文档为 /v3/profitsharing/bills）；
+//   - ProfitSharingLedger 仍是金额唯一口径，执行记录独立存表与 ledger 1:1 关联。
+// ============================================
+
+/** 平台参数键：真实分账总开关（默认 false，关闭时下单与引擎零行为变化） */
+export const PROFIT_SHARING_ENABLED_KEY = 'PROFIT_SHARING_ENABLED';
+/** 平台参数键：订单确认后过售后期天数（默认 7） */
+export const PROFIT_SHARING_AFTERSALE_DAYS_KEY = 'PROFIT_SHARING_AFTERSALE_DAYS';
+export const PROFIT_SHARING_AFTERSALE_DAYS_DEFAULT = 7;
+/** 平台参数键：失败最大重试次数（默认 3） */
+export const PROFIT_SHARING_MAX_RETRY_KEY = 'PROFIT_SHARING_MAX_RETRY';
+export const PROFIT_SHARING_MAX_RETRY_DEFAULT = 3;
+/** 平台参数键：每日分账账单任务开关（默认 false） */
+export const PROFIT_SHARING_BILL_ENABLED_KEY = 'PROFIT_SHARING_BILL_ENABLED';
+
+/** 分账执行记录状态（对齐 schema.prisma enum ProfitSharingOrderStatus） */
+export const ProfitSharingOrderStatusSchema = z.enum([
+  'PENDING',
+  'REQUESTED',
+  'FINISHED',
+  'FAILED',
+  'UNFREEZE_REQUESTED',
+  'UNFROZEN',
+  'UNFREEZE_FAILED',
+  'CANCELLED',
+]);
+export type ProfitSharingOrderStatus = z.infer<typeof ProfitSharingOrderStatusSchema>;
+
+/** 分账回退记录状态（对齐 schema.prisma enum ProfitSharingReturnStatus） */
+export const ProfitSharingReturnStatusSchema = z.enum([
+  'PENDING',
+  'PROCESSING',
+  'SUCCESS',
+  'FAILED',
+  'CANCELLED',
+]);
+export type ProfitSharingReturnStatus = z.infer<typeof ProfitSharingReturnStatusSchema>;
+
+/** 分账账单状态（对齐 schema.prisma enum ProfitSharingBillStatus） */
+export const ProfitSharingBillStatusSchema = z.enum(['APPLIED', 'DOWNLOADED', 'CHECKED', 'FAILED']);
+export type ProfitSharingBillStatus = z.infer<typeof ProfitSharingBillStatusSchema>;
+
+/** 分账执行记录中的接收方快照（落库存业务明文 name，发请求时由 client 加密） */
+export const ProfitSharingReceiverSnapshotSchema = z.object({
+  type: z.string(),
+  account: z.string(),
+  name: z.string().nullable().optional(),
+  amountFen: z.number().int(),
+  description: z.string(),
+  beneficiary: ProfitSharingBeneficiarySchema.optional(),
+});
+export type ProfitSharingReceiverSnapshot = z.infer<typeof ProfitSharingReceiverSnapshotSchema>;
+
+/** 分账执行记录输出 DTO */
+export const ProfitSharingOrderSchema = z.object({
+  id: z.string(),
+  orderId: z.string(),
+  orderNo: z.string(),
+  outOrderNo: z.string(),
+  transactionId: z.string().nullable(),
+  brandMchid: z.string(),
+  spMchid: z.string(),
+  amountFen: z.number().int(),
+  receivers: z.array(ProfitSharingReceiverSnapshotSchema),
+  status: ProfitSharingOrderStatusSchema,
+  completedAt: z.string().nullable(),
+  lastQueriedAt: z.string().nullable(),
+  retryCount: z.number().int(),
+  lastErrorCode: z.string().nullable(),
+  lastErrorMsg: z.string().nullable(),
+  rawResponse: z.unknown().nullable(),
+  recordedAt: z.string(),
+});
+export type ProfitSharingOrderView = z.infer<typeof ProfitSharingOrderSchema>;
+
+/** 分账回退记录输出 DTO */
+export const ProfitSharingReturnSchema = z.object({
+  id: z.string(),
+  outReturnNo: z.string(),
+  profitSharingOrderId: z.string(),
+  outOrderNo: z.string(),
+  orderId: z.string(),
+  receiverAccount: z.string(),
+  receiverName: z.string().nullable(),
+  beneficiary: ProfitSharingBeneficiarySchema.nullable(),
+  amountFen: z.number().int(),
+  description: z.string(),
+  status: ProfitSharingReturnStatusSchema,
+  returnOrderNo: z.string().nullable(),
+  failReason: z.string().nullable(),
+  rawResponse: z.unknown().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ProfitSharingReturnView = z.infer<typeof ProfitSharingReturnSchema>;
+
+/** 分账账单记录输出 DTO */
+export const ProfitSharingBillSchema = z.object({
+  id: z.string(),
+  billDate: z.string(),
+  billType: z.string(),
+  status: ProfitSharingBillStatusSchema,
+  downloadUrl: z.string().nullable(),
+  sha256: z.string().nullable(),
+  summary: z.unknown().nullable(),
+  appliedAt: z.string().nullable(),
+  downloadedAt: z.string().nullable(),
+  checkedAt: z.string().nullable(),
+  error: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ProfitSharingBillView = z.infer<typeof ProfitSharingBillSchema>;
+
+/** 分账执行记录列表查询入参 */
+export const ProfitSharingOrderListQuerySchema = z
+  .object({
+    page: z.number().int().positive().optional(),
+    pageSize: z.number().int().positive().max(500).optional(),
+    limit: z.number().int().positive().max(500).optional(),
+    status: ProfitSharingOrderStatusSchema.optional(),
+    orderNo: z.string().optional(),
+    outOrderNo: z.string().optional(),
+    recordedFrom: z.coerce.date().optional(),
+    recordedTo: z.coerce.date().optional(),
+  })
+  .optional();
+export type ProfitSharingOrderListQuery = z.infer<typeof ProfitSharingOrderListQuerySchema>;
+
+/** 分账回退记录列表查询入参 */
+export const ProfitSharingReturnListQuerySchema = z
+  .object({
+    page: z.number().int().positive().optional(),
+    pageSize: z.number().int().positive().max(500).optional(),
+    limit: z.number().int().positive().max(500).optional(),
+    status: ProfitSharingReturnStatusSchema.optional(),
+    beneficiary: ProfitSharingBeneficiarySchema.optional(),
+    profitSharingOrderId: z.string().optional(),
+    orderId: z.string().optional(),
+    outOrderNo: z.string().optional(),
+    outReturnNo: z.string().optional(),
+    createdFrom: z.coerce.date().optional(),
+    createdTo: z.coerce.date().optional(),
+  })
+  .optional();
+export type ProfitSharingReturnListQuery = z.infer<typeof ProfitSharingReturnListQuerySchema>;
+
+/** 分账账单列表查询入参 */
+export const ProfitSharingBillListQuerySchema = z
+  .object({
+    page: z.number().int().positive().optional(),
+    pageSize: z.number().int().positive().max(500).optional(),
+    limit: z.number().int().positive().max(500).optional(),
+    status: ProfitSharingBillStatusSchema.optional(),
+    billType: z.string().optional(),
+    billDateFrom: z.string().optional(),
+    billDateTo: z.string().optional(),
+  })
+  .optional();
+export type ProfitSharingBillListQuery = z.infer<typeof ProfitSharingBillListQuerySchema>;
+
+/** 手动查询分账单入参 */
+export const QueryProfitSharingOrderSchema = z.object({ id: z.string().min(1) });
+export type QueryProfitSharingOrderInput = z.infer<typeof QueryProfitSharingOrderSchema>;
+
+/** 手动重试分账单入参 */
+export const RetryProfitSharingOrderSchema = z.object({ id: z.string().min(1) });
+export type RetryProfitSharingOrderInput = z.infer<typeof RetryProfitSharingOrderSchema>;
+
+/** 手动查分账回退入参 */
+export const QueryProfitSharingReturnSchema = z.object({ id: z.string().min(1) });
+export type QueryProfitSharingReturnInput = z.infer<typeof QueryProfitSharingReturnSchema>;
+
+/** 手动发起分账回退入参 */
+export const CreateProfitSharingReturnSchema = z.object({
+  profitSharingOrderId: z.string().min(1),
+  receiverAccount: z.string().min(1),
+  amountFen: z.number().int().positive(),
+  description: z.string().trim().min(1).max(80).optional(),
+  beneficiary: ProfitSharingBeneficiarySchema.optional().nullable(),
+});
+export type CreateProfitSharingReturnInput = z.infer<typeof CreateProfitSharingReturnSchema>;
+
+/** 手动申请/核对分账账单入参（不传 billDate 默认前一日） */
+export const RunProfitSharingBillCheckSchema = z
+  .object({
+    billDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'billDate 格式须为 YYYY-MM-DD')
+      .optional(),
+  })
+  .optional();
+export type RunProfitSharingBillCheckInput = z.infer<typeof RunProfitSharingBillCheckSchema>;
+
+/** 引擎状态输出 DTO */
+export const ProfitSharingEngineStatusSchema = z.object({
+  enabled: z.boolean(),
+  wxPayMode: z.string(),
+  partnerMode: z.boolean(),
+  effectiveEnabled: z.boolean(),
+  afterSaleDays: z.number().int(),
+  maxRetry: z.number().int(),
+  billEnabled: z.boolean(),
+  partnerClientReady: z.boolean(),
+});
+export type ProfitSharingEngineStatus = z.infer<typeof ProfitSharingEngineStatusSchema>;

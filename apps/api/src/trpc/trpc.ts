@@ -37,6 +37,7 @@ import { ContactMemoryService } from '../modules/contact-memory/services/contact
 import { PreferenceQuestionsService } from '../modules/service-desk/services/preference-questions.service';
 import { MerchantService } from '../modules/merchant/services/merchant.service';
 import { SettlementService } from '../modules/settlement/services/settlement.service';
+import { ProfitSharingExecutionService } from '../modules/settlement/services/profit-sharing-execution.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -645,6 +646,20 @@ export const getSettlementService = (): SettlementService => {
     );
   }
   return settlementServiceInstance;
+};
+
+// —— 连锁品牌真实分账引擎（ProfitSharingExecutionService，main.ts 启动注入）——
+let profitSharingExecutionServiceInstance: ProfitSharingExecutionService | null = null;
+export const setProfitSharingExecutionService = (service: ProfitSharingExecutionService) => {
+  profitSharingExecutionServiceInstance = service;
+};
+export const getProfitSharingExecutionService = (): ProfitSharingExecutionService => {
+  if (!profitSharingExecutionServiceInstance) {
+    throw new Error(
+      'ProfitSharingExecutionService 未注册（应在 main.ts 启动时通过 setProfitSharingExecutionService 注入）',
+    );
+  }
+  return profitSharingExecutionServiceInstance;
 };
 
 // Create context with optional user (from JWT verification)
