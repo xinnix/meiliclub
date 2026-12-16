@@ -6,8 +6,9 @@ import { SettingsService } from '../../settings/settings.service';
 import { FileStorageService } from '../../../shared/services/file-storage.service';
 import {
   MerchantApplymentFormSchema,
+  MerchantApplymentDraftSchema,
   MERCHANT_TERMINAL_STATES,
-  type MerchantApplymentForm,
+  type MerchantApplymentDraft,
   type MerchantAuditDetailItem,
 } from '@meiliclub/shared';
 import {
@@ -134,9 +135,10 @@ export class MerchantService {
     const owner = await this.resolveEligibility(staff);
     if (!owner) throw new ForbiddenBusinessException('当前账号没有可进件的门店/经销商');
 
-    const parsed = MerchantApplymentFormSchema.safeParse(rawForm);
+    // 草稿宽松校验：分步进件的「下一步」会保存不完整表单，完整性在 submitMyForm 兜底
+    const parsed = MerchantApplymentDraftSchema.safeParse(rawForm);
     if (!parsed.success) {
-      throw new ValidationException(parsed.error.issues.map((i) => i.message).join('；'));
+      throw new ValidationException('表单结构不合法，请刷新后重试');
     }
     const form = parsed.data;
 
@@ -195,7 +197,7 @@ export class MerchantService {
   }
 
   /** 明文表单 → 加密表单（结合已存草稿做掩码回填） */
-  private encryptForm(form: MerchantApplymentForm, storedForm: Record<string, any> | null) {
+  private encryptForm(form: MerchantApplymentDraft, storedForm: Record<string, any> | null) {
     const enc = (
       incoming: string,
       path: string,
@@ -252,6 +254,61 @@ export class MerchantService {
     };
   }
 
+  /** 密文表单 → 明文表单（仅提交校验与微信侧加密用，不落库不外发明文；解密失败/未填 → 空串触发对应必填校验） */
+  private decryptFormForValidation(form: Record<string, any>) {
+    const dec = (v: unknown): string => (typeof v === 'string' ? decryptSensitiveField(v) : '');
+    const raw = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
+    return {
+      subjectType: raw(form.subjectType, 'SUBJECT_TYPE_INDIVIDUAL'),
+      contact: {
+        contactName: dec(form.contact?.contactName),
+        mobilePhone: dec(form.contact?.mobilePhone),
+        contactEmail: dec(form.contact?.contactEmail),
+      },
+      subject: {
+        licenseCopyUrl: raw(form.subject?.licenseCopyUrl),
+        licenseNumber: raw(form.subject?.licenseNumber),
+        merchantName: raw(form.subject?.merchantName),
+        legalPerson: raw(form.subject?.legalPerson),
+        licenseAddress: raw(form.subject?.licenseAddress),
+        periodBegin: raw(form.subject?.periodBegin),
+        periodEnd: raw(form.subject?.periodEnd),
+        idCardFrontUrl: raw(form.subject?.idCardFrontUrl),
+        idCardBackUrl: raw(form.subject?.idCardBackUrl),
+        idCardName: dec(form.subject?.idCardName),
+        idCardNumber: dec(form.subject?.idCardNumber),
+        idCardValidTime: raw(form.subject?.idCardValidTime),
+        uboList: (Array.isArray(form.subject?.uboList) ? form.subject.uboList : []).map(
+          (u: any) => ({
+            idCardFrontUrl: raw(u?.idCardFrontUrl),
+            idCardBackUrl: raw(u?.idCardBackUrl),
+            name: dec(u?.name),
+            idCardNumber: dec(u?.idCardNumber),
+            validTime: raw(u?.validTime),
+          }),
+        ),
+      },
+      business: {
+        merchantShortname: raw(form.business?.merchantShortname),
+        servicePhone: raw(form.business?.servicePhone),
+        miniProgramPics: Array.isArray(form.business?.miniProgramPics)
+          ? form.business.miniProgramPics
+          : [],
+      },
+      settlement: {
+        settlementId: raw(form.settlement?.settlementId),
+        qualificationType: raw(form.settlement?.qualificationType),
+      },
+      bank: {
+        bankAccountType: raw(form.bank?.bankAccountType, 'BANK_ACCOUNT_TYPE_PERSONAL'),
+        accountName: dec(form.bank?.accountName),
+        accountNumber: dec(form.bank?.accountNumber),
+        accountBank: raw(form.bank?.accountBank),
+        bankName: raw(form.bank?.bankName),
+      },
+    };
+  }
+
   private pickPath(obj: Record<string, any>, path: string): string {
     let cur: any = obj;
     for (const key of path.split('.')) {
@@ -296,7 +353,15 @@ export class MerchantService {
       throw new ConflictException('没有可提交的草稿申请单');
     }
 
-    const form = applyment.form as Record<string, any>;
+    const storedForm = (applyment.form ?? {}) as Record<string, any>;
+
+    // 提交前全量校验：解密敏感字段回明文后跑完整 schema（saveMyForm 是草稿宽松校验，完整性在此兜底）
+    const parsed = MerchantApplymentFormSchema.safeParse(this.decryptFormForValidation(storedForm));
+    if (!parsed.success) {
+      throw new ValidationException(parsed.error.issues.map((i) => i.message).join('；'));
+    }
+    // 明文仅在提交瞬间存在于内存，用于微信侧 RSA-OAEP 加密，不回写 DB
+    const form = parsed.data;
 
     // 结算规则：表单值优先，回落系统参数；两者都缺 → 拒绝提交
     const settlementId =
