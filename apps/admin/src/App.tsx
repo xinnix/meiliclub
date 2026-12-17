@@ -57,7 +57,14 @@ import {
   StoreVisitListPage,
 } from './modules/channel';
 import { MerchantListPage } from './modules/merchant';
-import { RuleListPage, LedgerListPage, StatementListPage } from './modules/settlement';
+import {
+  RuleListPage,
+  LedgerListPage,
+  StatementListPage,
+  ProfitSharingOrderListPage,
+  ProfitSharingReturnListPage,
+  ProfitSharingBillListPage,
+} from './modules/settlement';
 import {
   ItemcodeSyncStatusPage,
   ItemcodeDealerListPage,
@@ -127,6 +134,9 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/settlement/rules': <RuleListPage />,
   '/settlement/ledgers': <LedgerListPage />,
   '/settlement/statements': <StatementListPage />,
+  '/settlement/profit-sharing': <ProfitSharingOrderListPage />,
+  '/settlement/profit-sharing/returns': <ProfitSharingReturnListPage />,
+  '/settlement/profit-sharing/bills': <ProfitSharingBillListPage />,
   '/itemcode/sync': <ItemcodeSyncStatusPage />,
   '/itemcode/dealers': <ItemcodeDealerListPage />,
   '/itemcode/stores': <ItemcodeStoreListPage />,

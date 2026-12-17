@@ -55,3 +55,56 @@ export const ORDER_SOURCE_OPTIONS = Object.entries(ORDER_SOURCE_META).map(([valu
   value,
   label: meta.label,
 }));
+
+/** 真实分账执行记录状态（第 3 步 3B；对齐 ProfitSharingOrderStatus） */
+export const PROFIT_SHARING_ORDER_STATUS_META: Record<string, { label: string; color: string }> = {
+  PENDING: { label: '待发起', color: 'orange' },
+  REQUESTED: { label: '已请求', color: 'blue' },
+  FINISHED: { label: '分账完成', color: 'green' },
+  FAILED: { label: '分账失败', color: 'red' },
+  UNFREEZE_REQUESTED: { label: '解冻请求中', color: 'blue' },
+  UNFROZEN: { label: '已解冻', color: 'green' },
+  UNFREEZE_FAILED: { label: '解冻失败', color: 'red' },
+  CANCELLED: { label: '已取消', color: 'default' },
+};
+
+export const PROFIT_SHARING_ORDER_STATUS_OPTIONS = Object.entries(
+  PROFIT_SHARING_ORDER_STATUS_META,
+).map(([value, meta]) => ({ value, label: meta.label }));
+
+/** 分账回退状态（对齐 ProfitSharingReturnStatus） */
+export const PROFIT_SHARING_RETURN_STATUS_META: Record<string, { label: string; color: string }> = {
+  PENDING: { label: '待处理', color: 'orange' },
+  PROCESSING: { label: '处理中', color: 'blue' },
+  SUCCESS: { label: '回退成功', color: 'green' },
+  FAILED: { label: '回退失败', color: 'red' },
+  CANCELLED: { label: '已取消', color: 'default' },
+};
+
+export const PROFIT_SHARING_RETURN_STATUS_OPTIONS = Object.entries(
+  PROFIT_SHARING_RETURN_STATUS_META,
+).map(([value, meta]) => ({ value, label: meta.label }));
+
+/** 分账账单状态（对齐 ProfitSharingBillStatus） */
+export const PROFIT_SHARING_BILL_STATUS_META: Record<string, { label: string; color: string }> = {
+  APPLIED: { label: '已申请', color: 'blue' },
+  DOWNLOADED: { label: '已下载', color: 'geekblue' },
+  CHECKED: { label: '已核对', color: 'green' },
+  FAILED: { label: '失败', color: 'red' },
+};
+
+export const PROFIT_SHARING_BILL_STATUS_OPTIONS = Object.entries(
+  PROFIT_SHARING_BILL_STATUS_META,
+).map(([value, meta]) => ({ value, label: meta.label }));
+
+/** 分账账单类型（后端当前仅落 PROFIT_SHARING） */
+export const PROFIT_SHARING_BILL_TYPE_META: Record<string, string> = {
+  PROFIT_SHARING: '分账账单',
+};
+
+export const PROFIT_SHARING_BILL_TYPE_OPTIONS = Object.entries(PROFIT_SHARING_BILL_TYPE_META).map(
+  ([value, label]) => ({ value, label }),
+);
+
+/** 引擎启用态提示（关闭时统一文案） */
+export const PROFIT_SHARING_DISABLED_HINT = '未开启真实分账，开启前需配置服务商参数与接收方商户号';

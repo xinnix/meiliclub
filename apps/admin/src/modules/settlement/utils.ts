@@ -83,6 +83,12 @@ export const downloadCsv = (filename: string, headers: string[], rows: unknown[]
 /** 导出文件名时间戳：YYYYMMDD-HHmm */
 export const exportStamp = (now: Date = new Date()): string => dayjs(now).format('YYYYMMDD-HHmm');
 
+/** sha256 简短展示（前 8 + 后 6，超长才截断）；完整值由 copyable 复制 */
+export const shortSha256 = (hash?: string | null): string => {
+  if (!hash) return '—';
+  return hash.length <= 18 ? hash : `${hash.slice(0, 8)}…${hash.slice(-6)}`;
+};
+
 /** 从 tRPC / 普通 Error 提取可读错误信息（后端校验文案原样展示） */
 export const extractErrorMessage = (e: unknown, fallback: string): string => {
   const err = e as { message?: string; data?: { message?: string } } | null | undefined;
