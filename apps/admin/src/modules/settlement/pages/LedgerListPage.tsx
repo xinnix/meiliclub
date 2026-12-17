@@ -30,6 +30,8 @@ import {
   LEDGER_STATUS_OPTIONS,
   ORDER_SOURCE_META,
   ORDER_SOURCE_OPTIONS,
+  PAYEE_TYPE_META,
+  PAYEE_TYPE_OPTIONS,
 } from '../constants';
 import {
   bpsToPercent,
@@ -45,6 +47,7 @@ interface LedgerFilterState {
   range: [Dayjs, Dayjs] | null;
   status?: string;
   source?: string;
+  payeeType?: string;
   dealerExternalId?: number | null;
   storeExternalId?: number | null;
   orderNo?: string;
@@ -54,6 +57,7 @@ const EMPTY_FILTERS: LedgerFilterState = {
   range: null,
   status: undefined,
   source: undefined,
+  payeeType: undefined,
   dealerExternalId: null,
   storeExternalId: null,
   orderNo: '',
@@ -97,6 +101,7 @@ function buildLedgerParams(filters: LedgerFilterState) {
       : {}),
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.source ? { source: filters.source } : {}),
+    ...(filters.payeeType ? { payeeType: filters.payeeType } : {}),
     ...(filters.dealerExternalId != null ? { dealerExternalId: filters.dealerExternalId } : {}),
     ...(filters.storeExternalId != null ? { storeExternalId: filters.storeExternalId } : {}),
     ...(filters.orderNo?.trim() ? { orderNo: filters.orderNo.trim() } : {}),
@@ -326,6 +331,17 @@ export function LedgerListPage() {
         },
       },
       {
+        title: '收款方式',
+        dataIndex: 'payeeType',
+        key: 'payeeType',
+        width: 100,
+        render: (v: string | undefined) => {
+          if (!v) return <Typography.Text type="secondary">—</Typography.Text>;
+          const meta = PAYEE_TYPE_META[v] ?? { label: v, color: 'default' };
+          return <Tag color={meta.color}>{meta.label}</Tag>;
+        },
+      },
+      {
         title: '记账时间',
         dataIndex: 'recordedAt',
         key: 'recordedAt',
@@ -489,6 +505,14 @@ export function LedgerListPage() {
             options={ORDER_SOURCE_OPTIONS}
             onChange={(v) => setDraft((prev) => ({ ...prev, source: v }))}
           />
+          <Select
+            allowClear
+            placeholder="收款方式"
+            style={{ width: 130 }}
+            value={draft.payeeType}
+            options={PAYEE_TYPE_OPTIONS}
+            onChange={(v) => setDraft((prev) => ({ ...prev, payeeType: v }))}
+          />
           <InputNumber
             placeholder="经销商外部ID"
             style={{ width: 130 }}
@@ -525,7 +549,7 @@ export function LedgerListPage() {
           loading={query.isLoading}
           dataSource={items}
           columns={columns}
-          scroll={{ x: 1030 }}
+          scroll={{ x: 1130 }}
           pagination={{
             current: page,
             pageSize,
@@ -562,6 +586,15 @@ export function LedgerListPage() {
               </Descriptions.Item>
               <Descriptions.Item label="订单来源">
                 {ORDER_SOURCE_META[detail.source]?.label ?? detail.source}
+              </Descriptions.Item>
+              <Descriptions.Item label="收款方式">
+                {detail.payeeType ? (
+                  <Tag color={PAYEE_TYPE_META[detail.payeeType]?.color ?? 'default'}>
+                    {PAYEE_TYPE_META[detail.payeeType]?.label ?? detail.payeeType}
+                  </Tag>
+                ) : (
+                  '—'
+                )}
               </Descriptions.Item>
               <Descriptions.Item label="记账时间">{fmtTime(detail.recordedAt)}</Descriptions.Item>
               <Descriptions.Item label="状态">

@@ -3,9 +3,21 @@
 export const BENEFICIARY_META: Record<string, { label: string; color: string }> = {
   DEALER: { label: '经销商', color: 'purple' },
   STORE: { label: '门店', color: 'blue' },
+  BRAND: { label: '品牌', color: 'gold' },
 };
 
 export const BENEFICIARY_OPTIONS = Object.entries(BENEFICIARY_META).map(([value, meta]) => ({
+  value,
+  label: meta.label,
+}));
+
+/** 订单收款方语义（对齐 ProfitSharingPayeeType） */
+export const PAYEE_TYPE_META: Record<string, { label: string; color: string }> = {
+  BRAND: { label: '品牌收款', color: 'default' },
+  STORE: { label: '门店收款', color: 'cyan' },
+};
+
+export const PAYEE_TYPE_OPTIONS = Object.entries(PAYEE_TYPE_META).map(([value, meta]) => ({
   value,
   label: meta.label,
 }));
@@ -106,5 +118,14 @@ export const PROFIT_SHARING_BILL_TYPE_OPTIONS = Object.entries(PROFIT_SHARING_BI
   ([value, label]) => ({ value, label }),
 );
 
-/** 引擎启用态提示（关闭时统一文案） */
-export const PROFIT_SHARING_DISABLED_HINT = '未开启真实分账，开启前需配置服务商参数与接收方商户号';
+/** 引擎启用态提示（关闭时统一文案；不绑定具体收款方口径） */
+export const PROFIT_SHARING_DISABLED_HINT =
+  '未开启真实分账，开启前需配置服务商参数与分账接收方商户号';
+
+/** 订单收款方说明（品牌收款 / 门店独立收款） */
+export const PROFIT_SHARING_PAYEE_HINT =
+  '收款方口径：WX_PAY_COLLECT_MODE=BRAND（默认）由品牌主商户号收款；STORE 时独立主体门店订单由门店特约商户号收款，分账 sub_mchid 为门店商户号';
+
+/** 同维度规则比例合计口径提示 */
+export const RULE_RATE_TOTAL_HINT =
+  '同维度各方（品牌+经销商+门店）比例合计不能超过 100%；实际分账上限按收款方组合校验（默认 50%）';

@@ -163,7 +163,7 @@ export function CreateProfitSharingReturnModal({
         showIcon
         style={{ marginBottom: 16 }}
         message="仅 FINISHED 记录可回退；同一分账单 + 接收方的累计回退金额不能超过已分账金额。"
-        description="旧分账单请先在执行记录页用「手动查单」确认真实终态后再操作。"
+        description="回退语义：从订单收款方商户回退到分账接收方。旧分账单请先在执行记录页用「手动查单」确认真实终态后再操作。"
       />
       <Form form={form} layout="vertical">
         <Form.Item

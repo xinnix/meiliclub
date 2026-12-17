@@ -54,6 +54,21 @@ export const validateRuleRatePercent = (
   return null;
 };
 
+/** 由收款子商户号推导收款方式：为空或等于品牌主商户号 → 品牌收款，否则门店收款 */
+export const resolvePayeeType = (
+  payeeSubMchid?: string | null,
+  brandMchid?: string | null,
+): 'BRAND' | 'STORE' => (payeeSubMchid && payeeSubMchid !== brandMchid ? 'STORE' : 'BRAND');
+
+/** 展示用收款方商户号：payeeSubMchid 为空时回落品牌主商户号 */
+export const resolvePayeeSubMchid = (
+  payeeSubMchid?: string | null,
+  brandMchid?: string | null,
+): { mchid: string; isBrandFallback: boolean } => {
+  if (payeeSubMchid) return { mchid: payeeSubMchid, isBrandFallback: false };
+  return { mchid: brandMchid || '—', isBrandFallback: true };
+};
+
 /** CSV 字段转义：含逗号/引号/换行时用双引号包裹并转义引号 */
 export const csvEscape = (value: unknown): string => {
   if (value == null) return '';

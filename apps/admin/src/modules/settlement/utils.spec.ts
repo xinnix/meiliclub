@@ -9,6 +9,8 @@ import {
   fmtYuan,
   fmtYuanPlain,
   percentToBps,
+  resolvePayeeSubMchid,
+  resolvePayeeType,
   shortSha256,
   validateRuleRatePercent,
 } from './utils';
@@ -49,6 +51,30 @@ describe('分账金额与比例换算', () => {
     expect(validateRuleRatePercent(60, 10000)).toBe('分账比例 6000 bps 超过上限 5000 bps');
     expect(validateRuleRatePercent(-1, 5000)).toBe('比例不能小于 0');
     expect(validateRuleRatePercent(null, 5000)).toBe('请输入分账比例');
+  });
+});
+
+describe('收款方推导与回落', () => {
+  it('payeeSubMchid 为空或等于品牌主商户号 → 品牌收款，否则门店收款', () => {
+    expect(resolvePayeeType(null, '1900000109')).toBe('BRAND');
+    expect(resolvePayeeType(undefined, '1900000109')).toBe('BRAND');
+    expect(resolvePayeeType('1900000109', '1900000109')).toBe('BRAND');
+    expect(resolvePayeeType('1900000888', '1900000109')).toBe('STORE');
+  });
+
+  it('payeeSubMchid 为空时回落 brandMchid 并标注品牌主商户号', () => {
+    expect(resolvePayeeSubMchid('1900000888', '1900000109')).toEqual({
+      mchid: '1900000888',
+      isBrandFallback: false,
+    });
+    expect(resolvePayeeSubMchid(null, '1900000109')).toEqual({
+      mchid: '1900000109',
+      isBrandFallback: true,
+    });
+    expect(resolvePayeeSubMchid(undefined, null)).toEqual({
+      mchid: '—',
+      isBrandFallback: true,
+    });
   });
 });
 

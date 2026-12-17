@@ -60,6 +60,7 @@ const ORDER = {
   outOrderNo: 'PS20261216002',
   transactionId: '4200000000001',
   brandMchid: '1900000109',
+  payeeSubMchid: '1900000109',
   spMchid: '1900000100',
   amountFen: 100000,
   receivers: [
@@ -88,6 +89,44 @@ const ORDER = {
   lastErrorMsg: null,
   rawResponse: { order_id: '5000000001', out_order_no: 'PS20261216002' },
   recordedAt: '2026-12-16T03:00:00.000Z',
+};
+
+/** 门店独立收款单：payeeSubMchid 为门店特约商户号，接收方含品牌退款 */
+const STORE_PAYEE_ORDER = {
+  ...ORDER,
+  id: 'po3',
+  orderId: 'o3',
+  orderNo: 'ORD20261216009',
+  outOrderNo: 'PS20261216009',
+  payeeSubMchid: '1900000888',
+  receivers: [
+    {
+      type: 'MERCHANT_ID',
+      account: '1900000109',
+      name: '品牌子公司',
+      amountFen: 55000,
+      description: '品牌应得',
+      beneficiary: 'BRAND' as const,
+    },
+    {
+      type: 'MERCHANT_ID',
+      account: '1900000201',
+      name: '华东经销商',
+      amountFen: 45000,
+      description: '经销商分账',
+      beneficiary: 'DEALER' as const,
+    },
+  ],
+};
+
+/** 存量单：payeeSubMchid 为空，展示回落品牌主商户号 */
+const LEGACY_BRAND_ORDER = {
+  ...ORDER,
+  id: 'po4',
+  orderId: 'o4',
+  orderNo: 'ORD20261216010',
+  outOrderNo: 'PS20261216010',
+  payeeSubMchid: null,
 };
 
 const FAILED_ORDER = {
@@ -119,6 +158,16 @@ const RETURN = {
   rawResponse: { return_order_id: '5000000009' },
   createdAt: '2026-12-16T05:00:00.000Z',
   updatedAt: '2026-12-16T05:10:00.000Z',
+};
+
+const BRAND_RETURN = {
+  ...RETURN,
+  id: 'pr-brand',
+  outReturnNo: 'PR20261216003',
+  receiverAccount: '1900000109',
+  receiverName: '品牌子公司',
+  beneficiary: 'BRAND' as const,
+  amountFen: 1200,
 };
 
 const BILL = {
@@ -240,6 +289,38 @@ describe('分账执行记录页', () => {
     expect(await screen.findByText('真实分账未启用')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '立即扫描' })).toBeDisabled();
   });
+
+  it('收款方展示：品牌收款单显示「品牌收款」；存量空 payeeSubMchid 回落品牌主商户号', async () => {
+    mockTrpc.settlement.listProfitSharingOrders.query.mockResolvedValue(
+      paged([LEGACY_BRAND_ORDER]),
+    );
+    renderWithAntd(<ProfitSharingOrderListPage />);
+    expect(await screen.findByText('ORD20261216010')).toBeInTheDocument();
+    expect(screen.getAllByText('品牌收款').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('1900000109').length).toBeGreaterThan(0);
+    expect(screen.getByText('品牌主商户号')).toBeInTheDocument();
+  });
+
+  it('门店独立收款单显示「门店收款」与收款方商户号，接收方含品牌显示「品牌」', async () => {
+    mockTrpc.settlement.listProfitSharingOrders.query.mockResolvedValue(paged([STORE_PAYEE_ORDER]));
+    renderWithAntd(<ProfitSharingOrderListPage />);
+    expect(await screen.findByText('ORD20261216009')).toBeInTheDocument();
+    expect(screen.getByText('门店收款')).toBeInTheDocument();
+    expect(screen.getByText('1900000888')).toBeInTheDocument();
+    expect(screen.getByText('品牌 ¥550.00')).toBeInTheDocument();
+    expect(screen.getByText('经销商 ¥450.00')).toBeInTheDocument();
+  });
+
+  it('详情抽屉展示收款方式/收款方与 BRAND 受益方标签', async () => {
+    mockTrpc.settlement.getProfitSharingOrder.query.mockResolvedValue(STORE_PAYEE_ORDER);
+    mockTrpc.settlement.listProfitSharingOrders.query.mockResolvedValue(paged([STORE_PAYEE_ORDER]));
+    renderWithAntd(<ProfitSharingOrderListPage />);
+    await screen.findByText('ORD20261216009');
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+    expect(await screen.findByText('接收方明细')).toBeInTheDocument();
+    expect(await screen.findByText('收款方（分账 sub_mchid）')).toBeInTheDocument();
+    expect(screen.getAllByText('品牌').length).toBeGreaterThan(0);
+  });
 });
 
 describe('分账回退页', () => {
@@ -256,6 +337,14 @@ describe('分账回退页', () => {
         id: 'pr1',
       }),
     );
+  });
+
+  it('BRAND 受益方回退记录展示「品牌」标签', async () => {
+    mockTrpc.settlement.listProfitSharingReturns.query.mockResolvedValue(paged([BRAND_RETURN]));
+    renderWithAntd(<ProfitSharingReturnListPage />);
+    expect(await screen.findByText('PR20261216003')).toBeInTheDocument();
+    expect(screen.getByText('品牌')).toBeInTheDocument();
+    expect(screen.getByText('品牌子公司')).toBeInTheDocument();
   });
 
   it('详情抽屉展示回退字段与原始响应', async () => {

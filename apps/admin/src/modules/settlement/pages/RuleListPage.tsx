@@ -432,7 +432,8 @@ export function RuleListPage() {
               当前分账上限：{bpsToPercent(capBps)}（{capBps} bps）
             </Tag>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              优先级 按商品 &gt; 按类目 &gt; 默认；同订单经销商 + 门店比例合计不超上限
+              优先级 按商品 &gt; 按类目 &gt; 默认；同维度各方（品牌+经销商+门店）比例合计不能超过
+              100%；实际分账上限按收款方组合校验（默认 50%）
             </Typography.Text>
           </Space>
           <PermissionGuard permission="settlement:manage">
@@ -582,10 +583,14 @@ export function RuleListPage() {
                   换算：{bpsToPercent(currentRateBps)} = {currentRateBps} bps；上限{' '}
                   {bpsToPercent(capBps)}（{capBps} bps）
                 </div>
-                <div style={{ color: combinedBps > capBps ? '#cf1322' : undefined }}>
-                  同维度另一受益方启用合计 {otherDimensionSumBps} bps + 本条 {currentRateBps} bps ={' '}
-                  {combinedBps} bps
-                  {combinedBps > capBps ? `，超过上限 ${capBps} bps` : '（未超上限）'}
+                <div style={{ color: combinedBps > 10000 ? '#cf1322' : undefined }}>
+                  同维度其他受益方启用合计 {otherDimensionSumBps} bps + 本条 {currentRateBps} bps ={' '}
+                  {combinedBps} bps（{bpsToPercent(combinedBps)}）
+                  {combinedBps > 10000 ? '，超过 100%' : '，未超过 100%'}
+                </div>
+                <div>
+                  同维度各方（品牌+经销商+门店）比例合计不能超过
+                  100%；实际分账上限按收款方组合校验（默认 50%）
                 </div>
               </div>
             }
