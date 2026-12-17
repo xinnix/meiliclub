@@ -11,9 +11,12 @@ import {
   PROFIT_SHARING_ENABLED_KEY,
   PROFIT_SHARING_MAX_RETRY_DEFAULT,
   PROFIT_SHARING_MAX_RETRY_KEY,
+  ProfitSharingBeneficiarySchema,
   ProfitSharingBillListQuerySchema,
   ProfitSharingBillStatusSchema,
   ProfitSharingEngineStatusSchema,
+  ProfitSharingLedgerSchema,
+  ProfitSharingPayeeTypeSchema,
   ProfitSharingOrderListQuerySchema,
   ProfitSharingOrderSchema,
   ProfitSharingOrderStatusSchema,
@@ -89,6 +92,19 @@ describe('分账规则契约', () => {
         rateBps: 12.5,
       }).success,
     ).toBe(false);
+  });
+
+  it('受益方枚举含 BRAND；BRAND 规则可创建', () => {
+    expect(ProfitSharingBeneficiarySchema.safeParse('BRAND').success).toBe(true);
+    expect(ProfitSharingBeneficiarySchema.safeParse('DEALER').success).toBe(true);
+    expect(ProfitSharingBeneficiarySchema.safeParse('OTHER').success).toBe(false);
+    expect(
+      CreateProfitSharingRuleSchema.safeParse({
+        beneficiary: 'BRAND',
+        scope: 'DEFAULT',
+        rateBps: 3000,
+      }).success,
+    ).toBe(true);
   });
 
   it('生效截止早于起始被拒绝', () => {
@@ -196,6 +212,7 @@ describe('真实分账执行引擎契约（第 3 步批 3A）', () => {
       outOrderNo: 'PS1',
       transactionId: 'tx1',
       brandMchid: '1900000100',
+      payeeSubMchid: '1900000100',
       spMchid: '1900000001',
       amountFen: 10000,
       receivers: [
@@ -217,6 +234,9 @@ describe('真实分账执行引擎契约（第 3 步批 3A）', () => {
       recordedAt: '2026-12-19T09:00:00.000Z',
     };
     expect(ProfitSharingOrderSchema.safeParse(order).success).toBe(true);
+    expect(ProfitSharingOrderSchema.safeParse({ ...order, payeeSubMchid: null }).success).toBe(
+      true,
+    );
     expect(ProfitSharingOrderSchema.safeParse({ ...order, status: 'BAD' }).success).toBe(false);
     expect(ProfitSharingOrderListQuerySchema.safeParse({ status: 'FAILED' }).success).toBe(true);
     expect(ProfitSharingOrderListQuerySchema.safeParse({ status: 'BAD' }).success).toBe(false);
@@ -227,5 +247,46 @@ describe('真实分账执行引擎契约（第 3 步批 3A）', () => {
       true,
     );
     expect(ProfitSharingEngineStatusSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('收款方语义契约（第 4 步批 4B）', () => {
+  it('payeeType 枚举仅 BRAND/STORE', () => {
+    expect(ProfitSharingPayeeTypeSchema.safeParse('BRAND').success).toBe(true);
+    expect(ProfitSharingPayeeTypeSchema.safeParse('STORE').success).toBe(true);
+    expect(ProfitSharingPayeeTypeSchema.safeParse('DEALER').success).toBe(false);
+  });
+
+  it('记账流水 DTO 带 payeeType（存量默认 BRAND）', () => {
+    const ledger = {
+      id: 'l1',
+      orderId: 'o1',
+      orderNo: 'WS1',
+      source: 'MINIAPP',
+      calcBaseFen: 10000,
+      payeeType: 'STORE',
+      dealerRateBps: 2000,
+      dealerAmountFen: 2000,
+      storeRateBps: 0,
+      storeAmountFen: 5000,
+      brandAmountFen: 3000,
+      dealerExternalId: 201,
+      storeExternalId: 101,
+      storeId: 'store1',
+      dealerId: 'dl1',
+      dealerMerchantId: 'dm1',
+      storeMerchantId: 'sm1',
+      status: 'PENDING',
+      settledAt: null,
+      settledBy: null,
+      settleNote: null,
+      ruleSnapshot: null,
+      recordedAt: '2026-12-19T09:00:00.000Z',
+      updatedAt: '2026-12-19T09:00:00.000Z',
+    };
+    expect(ProfitSharingLedgerSchema.safeParse(ledger).success).toBe(true);
+    expect(ProfitSharingLedgerSchema.safeParse({ ...ledger, payeeType: 'BAD' }).success).toBe(
+      false,
+    );
   });
 });

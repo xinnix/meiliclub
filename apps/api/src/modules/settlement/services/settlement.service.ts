@@ -11,6 +11,8 @@ import {
   PROFIT_SHARING_RATE_MAX_BPS,
   type CreateProfitSharingRuleInput,
   type GenerateSettlementStatementsInput,
+  type ProfitSharingBeneficiary,
+  type ProfitSharingPayeeType,
   type ProfitSharingLedgerListQuery,
   type ProfitSharingLedgerSums,
   type ProfitSharingRuleListQuery,
@@ -89,6 +91,15 @@ export class SettlementService {
     }
   }
 
+  /** 品牌主特约商户号（WX_PAY_SUB_MCH_ID）：用于判定订单收款方是否为品牌户回落 */
+  private getBrandSubMchid(): string {
+    try {
+      return (this.settings?.get?.('WX_PAY_SUB_MCH_ID') || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
   async listRules(query?: ProfitSharingRuleListQuery): Promise<{
     items: RuleRecord[];
     capBps: number;
@@ -105,7 +116,7 @@ export class SettlementService {
   }
 
   private normalizeRuleFields(input: {
-    beneficiary: 'DEALER' | 'STORE';
+    beneficiary: ProfitSharingBeneficiary;
     scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
     category?: string | null;
     productId?: string | null;
@@ -155,10 +166,10 @@ export class SettlementService {
     return { scope: 'PRODUCT' as const, category: null, productId };
   }
 
-  /** 保存规则前校验：维度唯一 + 同维度两受益方 enabled 比例合计 ≤ cap */
+  /** 保存规则前校验：维度唯一 + 单条 ≤ cap + 同维度三方（BRAND/DEALER/STORE）enabled 比例合计 ≤ 10000 */
   private async validateRuleBeforeSave(
     input: {
-      beneficiary: 'DEALER' | 'STORE';
+      beneficiary: ProfitSharingBeneficiary;
       scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
       category: string | null;
       productId: string | null;
@@ -201,12 +212,11 @@ export class SettlementService {
       select: { rateBps: true },
     });
     const otherSum = others.reduce((sum, row) => sum + (row.rateBps ?? 0), 0);
-    const capBps = this.getCapBps();
-    if (otherSum + input.rateBps > capBps) {
-      throw new ValidationException(
-        `同维度受益方比例合计 ${otherSum + input.rateBps} bps 超过上限 ${capBps} bps`,
-        { sumBps: otherSum + input.rateBps, capBps },
-      );
+    if (otherSum + input.rateBps > 10000) {
+      throw new ValidationException('同维度各方比例合计不能超过 100%', {
+        sumBps: otherSum + input.rateBps,
+        maxBps: 10000,
+      });
     }
   }
 
@@ -278,7 +288,7 @@ export class SettlementService {
     }
     if (input.enabled) {
       const row = existing as unknown as {
-        beneficiary: 'DEALER' | 'STORE';
+        beneficiary: ProfitSharingBeneficiary;
         scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
         category: string | null;
         productId: string | null;
@@ -345,53 +355,13 @@ export class SettlementService {
     const productId = order.productId ?? order.items?.[0]?.productId ?? null;
     const productCategory = order.product?.category ?? order.items?.[0]?.product?.category ?? null;
 
-    const calc = calculateProfitSharing(
-      {
-        source: order.source,
-        totalAmountFen: order.totalAmountFen,
-        attribution: {
-          attributionStoreId: order.attributionStoreId ?? null,
-          storeExternalId: order.storeExternalId ?? null,
-          dealerExternalId: order.dealerExternalId ?? null,
-        },
-        productId,
-        productCategory,
-        storeSettlementAmountFen: order.settlementRecord?.amountFen ?? null,
-      },
-      rules,
-      this.getCapBps(),
-    );
-
-    if (!calc.ok) {
-      const error = calc.error!;
-      const reason = error.code === 'CAP_EXCEEDED' ? 'CAP_EXCEEDED' : 'INVALID_BASE';
-      return { recorded: false, reason, error };
-    }
-
-    // 本地外键解析（失败不阻塞记账：字段留 null）
-    let dealerId: string | null = null;
-    let dealerMerchantId: string | null = null;
+    // 门店 + 门店商户解析（判定 payeeType 与直营标记；失败按品牌收款回落、不阻塞记账）
     let storeId: string | null = order.attributionStoreId ?? null;
     let storeMerchantId: string | null = null;
+    let storeMerchantSubMchid: string | null = null;
+    let storeIsDirectOperated = false;
     try {
-      const dealerExternalId = order.dealerExternalId ?? null;
       const storeExternalId = order.storeExternalId ?? null;
-
-      if (dealerExternalId != null) {
-        const dealer = await tx.dealer.findUnique({
-          where: { externalId: dealerExternalId },
-          select: { id: true },
-        });
-        if (dealer) {
-          dealerId = dealer.id;
-          const merchant = await tx.merchant.findUnique({
-            where: { dealerId: dealer.id },
-            select: { id: true },
-          });
-          dealerMerchantId = merchant?.id ?? null;
-        }
-      }
-
       const store =
         order.attributionStoreId != null
           ? await tx.store.findUnique({
@@ -408,9 +378,76 @@ export class SettlementService {
         storeId = storeId ?? store.id;
         const merchant = await tx.merchant.findUnique({
           where: { storeId: store.id },
-          select: { id: true },
+          select: { id: true, subMchid: true, isDirectOperated: true },
         });
         storeMerchantId = merchant?.id ?? null;
+        storeMerchantSubMchid = merchant?.subMchid ?? null;
+        storeIsDirectOperated = merchant?.isDirectOperated === true;
+      }
+    } catch (err) {
+      this.logger.warn(
+        `分账流水门店/商户解析失败（按品牌收款回落、外键留 null）order=${order.orderNo}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    // 收款方语义：订单快照 = 归属门店独立主体商户号（非直营、非品牌户）→ STORE，否则 BRAND
+    const orderPaySubMchid = (order.paySubMchid ?? '').trim();
+    const storeSubMchid = (storeMerchantSubMchid ?? '').trim();
+    const brandSubMchid = this.getBrandSubMchid();
+    const payeeType: ProfitSharingPayeeType =
+      orderPaySubMchid.length > 0 &&
+      storeSubMchid.length > 0 &&
+      orderPaySubMchid === storeSubMchid &&
+      !storeIsDirectOperated &&
+      orderPaySubMchid !== brandSubMchid
+        ? 'STORE'
+        : 'BRAND';
+
+    const calc = calculateProfitSharing(
+      {
+        source: order.source,
+        totalAmountFen: order.totalAmountFen,
+        attribution: {
+          attributionStoreId: order.attributionStoreId ?? null,
+          storeExternalId: order.storeExternalId ?? null,
+          dealerExternalId: order.dealerExternalId ?? null,
+          storeIsDirectOperated,
+        },
+        productId,
+        productCategory,
+        storeSettlementAmountFen: order.settlementRecord?.amountFen ?? null,
+        payeeType,
+      },
+      rules,
+      this.getCapBps(),
+    );
+
+    if (!calc.ok) {
+      const error = calc.error!;
+      const reason = error.code === 'CAP_EXCEEDED' ? 'CAP_EXCEEDED' : 'INVALID_BASE';
+      return { recorded: false, reason, error };
+    }
+
+    // 本地外键解析（失败不阻塞记账：字段留 null）
+    let dealerId: string | null = null;
+    let dealerMerchantId: string | null = null;
+    try {
+      const dealerExternalId = order.dealerExternalId ?? null;
+      if (dealerExternalId != null) {
+        const dealer = await tx.dealer.findUnique({
+          where: { externalId: dealerExternalId },
+          select: { id: true },
+        });
+        if (dealer) {
+          dealerId = dealer.id;
+          const merchant = await tx.merchant.findUnique({
+            where: { dealerId: dealer.id },
+            select: { id: true },
+          });
+          dealerMerchantId = merchant?.id ?? null;
+        }
       }
     } catch (err) {
       this.logger.warn(
@@ -425,6 +462,7 @@ export class SettlementService {
       orderId: order.id,
       orderNo: order.orderNo,
       source: order.source,
+      payeeType: result.payeeType,
       calcBaseFen: result.calcBaseFen,
       dealerRateBps: result.dealerRateBps,
       dealerAmountFen: result.dealerAmountFen,
@@ -534,6 +572,7 @@ export class SettlementService {
     if (query.storeExternalId != null) where.storeExternalId = query.storeExternalId;
     if (query.storeId) where.storeId = query.storeId;
     if (query.orderNo) where.orderNo = { contains: query.orderNo, mode: 'insensitive' };
+    if (query.payeeType) where.payeeType = query.payeeType;
     return where;
   }
 

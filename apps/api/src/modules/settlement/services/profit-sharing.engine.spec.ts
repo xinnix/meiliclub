@@ -344,7 +344,7 @@ describe('calculateProfitSharing 算账纯函数', () => {
     });
   });
 
-  it('金额四舍五入：品牌 = 基数 - 经销商 - 门店', () => {
+  it('金额向下取整：品牌 = 基数 - 经销商 - 门店', () => {
     const res = calculateProfitSharing(
       { source: 'MINIAPP', totalAmountFen: 999, attribution, now: NOW },
       [
@@ -367,5 +367,284 @@ describe('calculateProfitSharing 算账纯函数', () => {
     );
     expect(res.ok).toBe(false);
     expect(res.error?.code).toBe('INVALID_BASE');
+  });
+
+  it('floor 取整边界：4999.5 分向下取 4999，不四舍五入进位', () => {
+    // 10001 * 0.5 = 5000.5 → floor 5000；不得 round 成 5001
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10001,
+        attribution,
+        payeeType: 'BRAND',
+        now: NOW,
+      },
+      [rule({ id: 'd', beneficiary: 'DEALER', rateBps: 5000 })],
+      5000,
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'BRAND',
+      dealerAmountFen: 5000,
+      storeAmountFen: 0,
+      brandAmountFen: 5001,
+    });
+  });
+
+  it('30/20/50（payeeType=STORE）：100.00 元 → 品牌 3000 / 经销商 2000 / 门店 5000', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({ id: 'b', beneficiary: 'BRAND', rateBps: 3000 }),
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+        rule({ id: 's', beneficiary: 'STORE', rateBps: 5000 }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      calcBaseFen: 10000,
+      payeeType: 'STORE',
+      brandAmountFen: 3000,
+      dealerAmountFen: 2000,
+      storeAmountFen: 5000,
+      dealerRateBps: 2000,
+      storeRateBps: 0,
+    });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      payeeType: 'STORE',
+      brand: { id: 'b', rateBps: 3000 },
+      dealer: { id: 'd', rateBps: 2000 },
+      store: { id: 's', rateBps: 5000 },
+    });
+  });
+
+  it('30/20/50（payeeType=STORE）：99.99 元 9999 分 floor 边界 → 2999 / 1999 / 5001', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 9999,
+        attribution,
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({ id: 'b', beneficiary: 'BRAND', rateBps: 3000 }),
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+        rule({ id: 's', beneficiary: 'STORE', rateBps: 5000 }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'STORE',
+      brandAmountFen: 2999,
+      dealerAmountFen: 1999,
+      storeAmountFen: 5001,
+    });
+  });
+
+  it('30/20/50（payeeType=STORE）：1 分钱 → 品牌 0 / 经销商 0 / 门店 1', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 1,
+        attribution,
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({ id: 'b', beneficiary: 'BRAND', rateBps: 3000 }),
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+        rule({ id: 's', beneficiary: 'STORE', rateBps: 5000 }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'STORE',
+      brandAmountFen: 0,
+      dealerAmountFen: 0,
+      storeAmountFen: 1,
+    });
+  });
+
+  it('payeeType=STORE 超限：品牌 3000 + 经销商 2500 > 5000 → CAP_EXCEEDED', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({ id: 'b', beneficiary: 'BRAND', rateBps: 3000 }),
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2500 }),
+      ],
+      5000,
+    );
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatchObject({
+      code: 'CAP_EXCEEDED',
+      details: { payeeType: 'STORE', brandRateBps: 3000, dealerRateBps: 2500, capBps: 5000 },
+    });
+  });
+
+  it('payeeType=STORE 无 BRAND 规则：品牌 0，经销商按规则，门店得余款', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+        rule({ id: 's', beneficiary: 'STORE', rateBps: 5000 }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'STORE',
+      brandAmountFen: 0,
+      dealerAmountFen: 2000,
+      storeAmountFen: 8000,
+    });
+    expect(res.result!.ruleSnapshot.brand).toBeNull();
+  });
+
+  it('payeeType=STORE 无经销商归属：dealer=0，品牌按规则，门店得余款', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: {
+          attributionStoreId: 'store1',
+          storeExternalId: null,
+          dealerExternalId: null,
+        },
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({ id: 'b', beneficiary: 'BRAND', rateBps: 3000 }),
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'STORE',
+      brandAmountFen: 3000,
+      dealerAmountFen: 0,
+      storeAmountFen: 7000,
+    });
+  });
+
+  it('30/20/50 规则下 payeeType=BRAND（回落品牌收款）：dealer+store=7000 > 5000 → CAP_EXCEEDED', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        payeeType: 'BRAND',
+        now: NOW,
+      },
+      [
+        rule({ id: 'b', beneficiary: 'BRAND', rateBps: 3000 }),
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+        rule({ id: 's', beneficiary: 'STORE', rateBps: 5000 }),
+      ],
+      5000,
+    );
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatchObject({
+      code: 'CAP_EXCEEDED',
+      details: { dealerRateBps: 2000, storeRateBps: 5000, capBps: 5000 },
+    });
+  });
+
+  it('payeeType=BRAND 时 BRAND 规则不参与且不报错（品牌=余款）', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        payeeType: 'BRAND',
+        now: NOW,
+      },
+      [
+        rule({ id: 'b', beneficiary: 'BRAND', rateBps: 3000 }),
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'BRAND',
+      dealerAmountFen: 2000,
+      storeAmountFen: 0,
+      brandAmountFen: 8000,
+    });
+    expect(res.result!.ruleSnapshot.brand).toBeNull();
+  });
+
+  it('直营同主体店（payeeType=BRAND, storeIsDirectOperated=true）：不给 STORE 份额，经销商照分，品牌得余款', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: { ...attribution, storeIsDirectOperated: true },
+        payeeType: 'BRAND',
+        now: NOW,
+      },
+      [
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+        rule({ id: 's', beneficiary: 'STORE', rateBps: 5000 }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'BRAND',
+      dealerAmountFen: 2000,
+      storeAmountFen: 0,
+      storeRateBps: 0,
+      brandAmountFen: 8000,
+    });
+    expect(res.result!.ruleSnapshot.store).toBeNull();
+  });
+
+  it('到店券单 payeeType=STORE：原样只结门店，brand=dealer=0，不套比例规则', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'STORE_COUPON',
+        totalAmountFen: 0,
+        attribution,
+        storeSettlementAmountFen: 5000,
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({ id: 'b', beneficiary: 'BRAND', rateBps: 3000 }),
+        rule({ id: 'd', beneficiary: 'DEALER', rateBps: 2000 }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      calcBaseFen: 5000,
+      payeeType: 'STORE',
+      dealerAmountFen: 0,
+      storeAmountFen: 5000,
+      brandAmountFen: 0,
+    });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      storeCoupon: true,
+      brand: null,
+      dealer: null,
+      store: null,
+    });
   });
 });

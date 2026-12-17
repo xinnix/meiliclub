@@ -3469,6 +3469,13 @@ model StaffContentReceipt {
 enum ProfitSharingBeneficiary {
   DEALER
   STORE
+  BRAND
+}
+
+/// 订单收款方语义：BRAND = 品牌户收款（现状回落），STORE = 门店独立收款
+enum ProfitSharingPayeeType {
+  BRAND
+  STORE
 }
 
 enum ProfitSharingRuleScope {
@@ -3518,6 +3525,7 @@ model ProfitSharingLedger {
   orderId          String                    @unique @map("order_id")
   orderNo          String                    @map("order_no")
   source           OrderSource
+  payeeType        ProfitSharingPayeeType    @default(BRAND) @map("payee_type")
   calcBaseFen      Int                       @map("calc_base_fen")
   dealerRateBps    Int                       @default(0) @map("dealer_rate_bps")
   dealerAmountFen  Int                       @default(0) @map("dealer_amount_fen")
@@ -3611,7 +3619,8 @@ model ProfitSharingOrder {
   orderNo        String                   @map("order_no")
   outOrderNo     String                   @unique @map("out_order_no") // 本地稳定分账单号（≤32，重试复用）
   transactionId  String?                  @map("transaction_id") // 微信支付订单号
-  brandMchid     String                   @map("brand_mchid") // 品牌主商户号（= 订单收款特约商户号 paySubMchid）
+  brandMchid     String                   @map("brand_mchid") // 品牌主商户号（= WX_PAY_SUB_MCH_ID）
+  payeeSubMchid  String?                  @map("payee_sub_mchid") // 订单收款方特约商户号（= Order.paySubMchid）；存量回填 brand_mchid；执行时以 payeeSubMchid ?? brandMchid 兜底
   spMchid        String                   @map("sp_mchid") // 服务商商户号
   amountFen      Int                      @map("amount_fen") // 订单实付金额（分）
   receivers      Json // 接收方快照 [{type, account, name, amountFen, description, beneficiary}]

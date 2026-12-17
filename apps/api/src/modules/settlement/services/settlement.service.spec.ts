@@ -14,6 +14,7 @@ function orderRow(overrides: Record<string, any> = {}) {
     dealerExternalId: 201,
     productId: 'p1',
     product: { id: 'p1', category: '精华' },
+    paySubMchid: null,
     items: [],
     settlementRecord: null,
     ...overrides,
@@ -119,16 +120,40 @@ describe('SettlementService 规则 CRUD 与校验', () => {
     expect(ctx.prisma.profitSharingRule.create).not.toHaveBeenCalled();
   });
 
-  it('同维度两受益方合计超 cap → ValidationException', async () => {
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 4000 }]);
+  it('30/20/50 三方规则可保存：同维度三方合计 = 10000 放行（不再受 cap=5000 限制）', async () => {
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 2000 }, { rateBps: 5000 }]);
+    await ctx.service.createRule({
+      beneficiary: 'BRAND',
+      scope: 'DEFAULT',
+      rateBps: 3000,
+    });
+    expect(ctx.prisma.profitSharingRule.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ beneficiary: 'BRAND', rateBps: 3000, scope: 'DEFAULT' }),
+    });
+  });
+
+  it('同维度三方合计 10001 > 10000 → ValidationException（文案：同维度各方比例合计不能超过 100%）', async () => {
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 2000 }, { rateBps: 5000 }]);
     await expect(
       ctx.service.createRule({
-        beneficiary: 'STORE',
+        beneficiary: 'BRAND',
         scope: 'DEFAULT',
-        rateBps: 1500,
+        rateBps: 3001,
       }),
-    ).rejects.toThrow(/超过上限 5000/);
+    ).rejects.toThrow(/同维度各方比例合计不能超过 100%/);
     expect(ctx.prisma.profitSharingRule.create).not.toHaveBeenCalled();
+  });
+
+  it('两受益方合计 > cap（如 20% + 50% = 70%）仍可保存', async () => {
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 2000 }]);
+    await ctx.service.createRule({
+      beneficiary: 'STORE',
+      scope: 'DEFAULT',
+      rateBps: 5000,
+    });
+    expect(ctx.prisma.profitSharingRule.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ beneficiary: 'STORE', rateBps: 5000 }),
+    });
   });
 
   it('比例越界（>5000）→ ValidationException', async () => {
@@ -194,7 +219,7 @@ describe('SettlementService 规则 CRUD 与校验', () => {
     });
   });
 
-  it('启用规则时同维度合计超上限拒绝；停用放行', async () => {
+  it('启用规则时同维度三方合计超 10000 拒绝；停用放行', async () => {
     ctx.prisma.profitSharingRule.findUnique.mockResolvedValue({
       id: 'r1',
       beneficiary: 'DEALER',
@@ -205,10 +230,10 @@ describe('SettlementService 规则 CRUD 与校验', () => {
       enabled: false,
     });
     ctx.prisma.profitSharingRule.findFirst.mockResolvedValue(null);
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 3000 }]);
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 8000 }]);
 
     await expect(ctx.service.toggleRule({ id: 'r1', enabled: true })).rejects.toThrow(
-      /超过上限 5000/,
+      /同维度各方比例合计不能超过 100%/,
     );
     expect(ctx.prisma.profitSharingRule.update).not.toHaveBeenCalled();
 
@@ -263,6 +288,7 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         orderId: 'o1',
         orderNo: 'WS20261216AAAAAA',
         source: 'MINIAPP',
+        payeeType: 'BRAND',
         calcBaseFen: 10000,
         dealerRateBps: 1000,
         dealerAmountFen: 1000,
@@ -388,6 +414,145 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
     expect(res.recorded).toBe(true);
     expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ dealerId: null, dealerMerchantId: null }),
+    });
+  });
+
+  const rules302050 = [
+    {
+      id: 'b',
+      beneficiary: 'BRAND',
+      scope: 'DEFAULT',
+      category: null,
+      productId: null,
+      rateBps: 3000,
+      enabled: true,
+      effectiveFrom: null,
+      effectiveTo: null,
+    },
+    {
+      id: 'd',
+      beneficiary: 'DEALER',
+      scope: 'DEFAULT',
+      category: null,
+      productId: null,
+      rateBps: 2000,
+      enabled: true,
+      effectiveFrom: null,
+      effectiveTo: null,
+    },
+    {
+      id: 's',
+      beneficiary: 'STORE',
+      scope: 'DEFAULT',
+      category: null,
+      productId: null,
+      rateBps: 5000,
+      enabled: true,
+      effectiveFrom: null,
+      effectiveTo: null,
+    },
+  ];
+
+  it('收款方=门店独立主体（快照=门店 Merchant.subMchid 且非直营）：payeeType=STORE，30/20/50 落账', async () => {
+    const ctx = createHarness({ WX_PAY_SUB_MCH_ID: 'BRAND_MCH' });
+    ctx.prisma.order.findUnique.mockResolvedValue(orderRow({ paySubMchid: 'STORE_MCH' }));
+    ctx.prisma.merchant.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where.storeId) return { id: 'm1', subMchid: 'STORE_MCH', isDirectOperated: false };
+      if (where.dealerId) return { id: 'md1' };
+      return null;
+    });
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules302050);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        payeeType: 'STORE',
+        calcBaseFen: 10000,
+        brandAmountFen: 3000,
+        dealerRateBps: 2000,
+        dealerAmountFen: 2000,
+        storeRateBps: 0,
+        storeAmountFen: 5000,
+        storeId: 'store1',
+        storeMerchantId: 'm1',
+        dealerId: 'dl1',
+        dealerMerchantId: 'md1',
+        ruleSnapshot: expect.objectContaining({
+          payeeType: 'STORE',
+          brand: expect.objectContaining({ id: 'b' }),
+          dealer: expect.objectContaining({ id: 'd' }),
+          store: expect.objectContaining({ id: 's' }),
+        }),
+      }),
+    });
+  });
+
+  it('快照=品牌商户号（与 WX_PAY_SUB_MCH_ID 相同）：payeeType=BRAND，30/20/50 回落 dealer+store 超 cap 拒绝落账', async () => {
+    const ctx = createHarness({ WX_PAY_SUB_MCH_ID: 'BRAND_MCH' });
+    ctx.prisma.order.findUnique.mockResolvedValue(orderRow({ paySubMchid: 'BRAND_MCH' }));
+    ctx.prisma.merchant.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where.storeId) return { id: 'm1', subMchid: 'BRAND_MCH', isDirectOperated: false };
+      if (where.dealerId) return { id: 'md1' };
+      return null;
+    });
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules302050);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(false);
+    expect(res.reason).toBe('CAP_EXCEEDED');
+    expect(ctx.prisma.profitSharingLedger.create).not.toHaveBeenCalled();
+  });
+
+  it('直营同主体店：payeeType=BRAND，不给 STORE 份额，经销商 20% 照分，品牌得余款', async () => {
+    const ctx = createHarness({ WX_PAY_SUB_MCH_ID: 'BRAND_MCH' });
+    ctx.prisma.order.findUnique.mockResolvedValue(orderRow({ paySubMchid: 'BRAND_MCH' }));
+    ctx.prisma.merchant.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where.storeId) return { id: 'm1', subMchid: 'BRAND_MCH', isDirectOperated: true };
+      if (where.dealerId) return { id: 'md1' };
+      return null;
+    });
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules302050);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        payeeType: 'BRAND',
+        brandAmountFen: 8000,
+        dealerAmountFen: 2000,
+        storeAmountFen: 0,
+        storeRateBps: 0,
+        ruleSnapshot: expect.objectContaining({
+          payeeType: 'BRAND',
+          brand: null,
+          store: null,
+        }),
+      }),
+    });
+  });
+
+  it('无归属订单（即使快照有值）：payeeType=BRAND，品牌全款', async () => {
+    const ctx = createHarness({ WX_PAY_SUB_MCH_ID: 'BRAND_MCH' });
+    ctx.prisma.order.findUnique.mockResolvedValue(
+      orderRow({
+        paySubMchid: 'STORE_MCH',
+        attributionStoreId: null,
+        storeExternalId: null,
+        dealerExternalId: null,
+      }),
+    );
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules302050);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        payeeType: 'BRAND',
+        brandAmountFen: 10000,
+        dealerAmountFen: 0,
+        storeAmountFen: 0,
+      }),
     });
   });
 });
