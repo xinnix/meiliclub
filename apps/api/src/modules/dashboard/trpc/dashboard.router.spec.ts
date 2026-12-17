@@ -207,8 +207,10 @@ describe('rerunStoreHealth（幂等补跑）', () => {
   });
 
   it('委托 service.snapshotForDate（口径单源），missingCount = 该日缺指标门店数', async () => {
+    // 日期窗校验基于真实时钟：取今日（UTC+8）避免硬编码日期随时间过期
+    const date = todayStrUtc8(new Date());
     const snapshotForDate = vi.fn(async () => ({
-      date: '2026-12-09',
+      date,
       stores: 5,
       succeeded: 5,
       failed: 0,
@@ -226,14 +228,15 @@ describe('rerunStoreHealth（幂等补跑）', () => {
       { missingMetrics: null }, // 脏形状不计入
       { missingMetrics: ['a', 'b'] },
     ]);
-    const res = await caller.rerunStoreHealth({ date: '2026-12-09' });
-    expect(snapshotForDate).toHaveBeenCalledWith('2026-12-09');
+    const res = await caller.rerunStoreHealth({ date });
+    expect(snapshotForDate).toHaveBeenCalledWith(date);
     expect(res).toEqual({ storeCount: 5, missingCount: 2 });
   });
 
   it('同日重复补跑两次均成功（幂等覆盖由 service upsert 保证）', async () => {
+    const date = todayStrUtc8(new Date());
     const snapshotForDate = vi.fn(async () => ({
-      date: '2026-12-09',
+      date,
       stores: 3,
       succeeded: 3,
       failed: 0,
@@ -246,10 +249,10 @@ describe('rerunStoreHealth（幂等补跑）', () => {
       app: { get: vi.fn(() => ({ snapshotForDate })) },
     });
     prisma.storeHealthSnapshot.findMany.mockResolvedValue([{ missingMetrics: [] }]);
-    await expect(caller.rerunStoreHealth({ date: '2026-12-09' })).resolves.toMatchObject({
+    await expect(caller.rerunStoreHealth({ date })).resolves.toMatchObject({
       storeCount: 3,
     });
-    await expect(caller.rerunStoreHealth({ date: '2026-12-09' })).resolves.toMatchObject({
+    await expect(caller.rerunStoreHealth({ date })).resolves.toMatchObject({
       storeCount: 3,
     });
     expect(snapshotForDate).toHaveBeenCalledTimes(2);

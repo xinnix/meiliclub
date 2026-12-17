@@ -109,13 +109,20 @@ describe('canSeeNavPage 判定链', () => {
     expect(canSeeNavPage(settings, { permissions: ['setting:ai:read'] })).toBe(false);
   });
 
-  it('settlement 三个分账页面挂在 commerce → fund，按 settlement:read 显隐', () => {
+  it('settlement 六个分账页面挂在 commerce → fund，按 settlement:read 显隐', () => {
     const commerce = ADMIN_NAV.find((e) => isNavGroup(e) && e.key === 'commerce');
     expect(commerce && isNavGroup(commerce) && commerce.sections?.map((s) => s.key)).toContain(
       'fund',
     );
     const pages = isNavGroup(commerce!) ? commerce.pages : [];
-    for (const key of ['/settlement/rules', '/settlement/ledgers', '/settlement/statements']) {
+    for (const key of [
+      '/settlement/rules',
+      '/settlement/ledgers',
+      '/settlement/statements',
+      '/settlement/profit-sharing',
+      '/settlement/profit-sharing/returns',
+      '/settlement/profit-sharing/bills',
+    ]) {
       const page = pages.find((p) => p.key === key);
       expect(page, `${key} 未挂载到 commerce`).toBeDefined();
       expect(page?.section).toBe('fund');
@@ -123,6 +130,10 @@ describe('canSeeNavPage 判定链', () => {
       expect(canSeeNavPage(page!, { permissions: ['settlement:read'] })).toBe(true);
       expect(canSeeNavPage(page!, { permissions: ['order:read'] })).toBe(false);
     }
+    // 执行侧二级路径各自独立成项，最长前缀命中自身
+    expect(resolveNavSelectedKey('/settlement/profit-sharing/returns')).toBe(
+      '/settlement/profit-sharing/returns',
+    );
     expect(NON_NAV_PAGE_PERMISSIONS).not.toContain('settlement:read');
   });
 

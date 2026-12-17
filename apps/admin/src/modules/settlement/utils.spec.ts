@@ -9,6 +9,7 @@ import {
   fmtYuan,
   fmtYuanPlain,
   percentToBps,
+  shortSha256,
   validateRuleRatePercent,
 } from './utils';
 
@@ -66,6 +67,15 @@ describe('CSV 生成', () => {
     expect(csvEscape(null)).toBe('');
     expect(csvEscape(undefined)).toBe('');
     expect(csvEscape(0)).toBe('0');
+  });
+});
+
+describe('账单 sha256 摘要', () => {
+  it('长哈希取前 8 + 后 6，短值/空值原样', () => {
+    expect(shortSha256('abcdef1234567890abcdef1234567890abcdef12')).toBe('abcdef12…cdef12');
+    expect(shortSha256('abc123')).toBe('abc123');
+    expect(shortSha256(null)).toBe('—');
+    expect(shortSha256('')).toBe('—');
   });
 });
 

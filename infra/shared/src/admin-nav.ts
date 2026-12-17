@@ -162,6 +162,28 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'settlement:read',
         section: 'fund',
       },
+      // 第 3 步批 3B：真实分账执行侧（开关默认关闭，页面只读展示与手动触发）
+      {
+        key: '/settlement/profit-sharing',
+        label: '分账执行',
+        icon: 'ThunderboltOutlined',
+        permission: 'settlement:read',
+        section: 'fund',
+      },
+      {
+        key: '/settlement/profit-sharing/returns',
+        label: '分账回退',
+        icon: 'ShareAltOutlined',
+        permission: 'settlement:read',
+        section: 'fund',
+      },
+      {
+        key: '/settlement/profit-sharing/bills',
+        label: '分账账单',
+        icon: 'FileSearchOutlined',
+        permission: 'settlement:read',
+        section: 'fund',
+      },
     ],
   },
   {
