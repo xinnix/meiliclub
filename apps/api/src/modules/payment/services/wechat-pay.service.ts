@@ -5,6 +5,7 @@ import axios from 'axios';
 import { Wechatpay, Formatter, Aes, Rsa } from 'wechatpay-axios-plugin';
 import { SettingsService } from '../../settings/settings.service';
 import { WechatPayPartnerClient } from './wechat-pay-partner-client.service';
+import { normalizeCollectMode, type PayCollectMode } from './payee-routing';
 import {
   verifyWechatpayWebhookSignature,
   WechatpayCallbackHeaders,
@@ -106,6 +107,14 @@ export class WechatPayService implements OnModuleInit {
   getActiveSubMchid(): string | null {
     this.ensureSdk();
     return this.mode === 'partner' ? this.subMchId || null : null;
+  }
+
+  /**
+   * 订单收款方模式（平台参数 WX_PAY_COLLECT_MODE）：
+   * BRAND（默认，品牌子公司统一收款）｜STORE（独立主体门店收款，非 partner 时由调用方回落 BRAND）。
+   */
+  getCollectMode(): PayCollectMode {
+    return normalizeCollectMode(this.settings.get('WX_PAY_COLLECT_MODE'));
   }
 
   /**
@@ -401,6 +410,8 @@ export class WechatPayService implements OnModuleInit {
    * @param params.amount 金额，单位：分（与 Order.totalAmountFen 对齐）
    * @param params.profitSharing 分账标识：本阶段仅显式传 true 才下发
    *   settle_info.profit_sharing（M6 真实分账引擎上线前调用方均不传）
+   * @param params.subMchid 订单级收款特约商户号（partner 模式，门店独立收款时传门店商户号；
+   *   缺省回落 WX_PAY_SUB_MCH_ID 品牌主商户号）
    * @returns prepay_id
    */
   async createOrder(params: {
@@ -410,6 +421,7 @@ export class WechatPayService implements OnModuleInit {
     description: string;
     openid: string;
     profitSharing?: boolean;
+    subMchid?: string;
   }): Promise<string> {
     this.ensureConfigured();
 
@@ -422,10 +434,11 @@ export class WechatPayService implements OnModuleInit {
     try {
       if (this.mode === 'partner') {
         const { wxpay, spMchId } = this.partnerClient.getClient();
+        const subMchid = params.subMchid || this.subMchId;
         const body: Record<string, unknown> = {
           sp_appid: this.appId,
           sp_mchid: spMchId,
-          sub_mchid: this.subMchId,
+          sub_mchid: subMchid,
           description,
           out_trade_no: orderNo,
           notify_url: this.notifyUrl,
@@ -445,7 +458,7 @@ export class WechatPayService implements OnModuleInit {
 
         const { data } = await wxpay.v3.pay.partner.transactions.jsapi.post(body as any);
         const prepayId = (data as any).prepay_id;
-        this.logger.log(`服务商预支付订单创建成功: ${prepayId} | sub_mchid: ${this.subMchId}`);
+        this.logger.log(`服务商预支付订单创建成功: ${prepayId} | sub_mchid: ${subMchid}`);
         return prepayId;
       }
 
@@ -560,17 +573,13 @@ export class WechatPayService implements OnModuleInit {
       `支付回调: 订单 ${payment.out_trade_no}, 交易号 ${payment.transaction_id}, 状态 ${payment.trade_state}`,
     );
 
-    // 服务商模式：核验收款商户号，不匹配拒绝入账
+    // 服务商模式：仅核验服务商商户号；收款特约商户号（可能为门店商户号）由业务层按订单快照
+    // （Order.paySubMchid）权威核验后入账
     if (this.mode === 'partner') {
       const spMchId = this.partnerClient.getSpMchId();
       if (payment.sp_mchid !== spMchId) {
         throw new Error(
           `支付回调服务商商户号不匹配（回调 ${payment.sp_mchid} ≠ 配置 ${spMchId}），拒绝入账`,
-        );
-      }
-      if (payment.sub_mchid !== this.subMchId) {
-        throw new Error(
-          `支付回调特约商户号不匹配（回调 ${payment.sub_mchid} ≠ 配置 ${this.subMchId}），拒绝入账`,
         );
       }
     }
@@ -592,11 +601,14 @@ export class WechatPayService implements OnModuleInit {
   }
 
   /**
-   * 处理退款回调通知（验签 + 解密 + 服务商 sub_mchid 校验）
+   * 处理退款回调通知（验签 + 解密）
+   *
+   * partner 模式不再做固定 sub_mchid 全局比对（门店独立收款回调为门店商户号），
+   * 返回值携带回调 sub_mchid，由业务层（orderService.handleRefundCallback）按订单快照核验。
    *
    * @param body 回调请求体（原始 JSON 字符串）
    * @param headers 请求头（包含微信签名信息）
-   * @returns 解密后的退款结果
+   * @returns 解密后的退款结果（partner 模式额外返回 subMchid）
    */
   async handleRefundCallback(
     body: string,
@@ -608,6 +620,7 @@ export class WechatPayService implements OnModuleInit {
     refundNo: string;
     refundStatus: string;
     refundedAt?: Date;
+    subMchid?: string;
     amount: {
       total: number;
       refund: number;
@@ -635,13 +648,6 @@ export class WechatPayService implements OnModuleInit {
       `退款回调: 订单 ${refund.out_trade_no}, 退款单号 ${refund.out_refund_no}, 微信退款ID ${refund.refund_id}, 状态 ${refund.refund_status}`,
     );
 
-    // 服务商模式：回调带 sub_mchid 时核验，不匹配拒绝处理
-    if (this.mode === 'partner' && refund.sub_mchid && refund.sub_mchid !== this.subMchId) {
-      throw new Error(
-        `退款回调特约商户号不匹配（回调 ${refund.sub_mchid} ≠ 配置 ${this.subMchId}），拒绝处理`,
-      );
-    }
-
     // 检查退款状态
     if (refund.refund_status !== 'SUCCESS') {
       this.logger.warn(`退款未成功: ${refund.refund_status}`);
@@ -655,6 +661,7 @@ export class WechatPayService implements OnModuleInit {
       refundNo: refund.out_refund_no, // 商户退款单号
       refundStatus: refund.refund_status, // SUCCESS, CLOSED, PROCESSING, ABNORMAL
       refundedAt: refund.success_time ? new Date(refund.success_time) : undefined,
+      ...(this.mode === 'partner' ? { subMchid: refund.sub_mchid as string | undefined } : {}),
       amount: {
         total: refund.amount.total, // 原订单金额（分）
         refund: refund.amount.refund, // 退款金额（分）

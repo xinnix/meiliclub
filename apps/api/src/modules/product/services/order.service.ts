@@ -18,6 +18,11 @@ import { EventService } from '../../event/services/event.service';
 import { UserReminderService } from '../../service-desk/services/user-reminder.service';
 import { SettlementService } from '../../settlement/services/settlement.service';
 import { ProfitSharingExecutionService } from '../../settlement/services/profit-sharing-execution.service';
+import { SettingsService } from '../../settings/settings.service';
+import {
+  findAttributionStore,
+  isCallbackSubMchidAllowed,
+} from '../../payment/services/payee-routing';
 
 /** 待支付订单有效期（毫秒）；积分换购单建单时固化到 expireAt（gift.service 引用） */
 export const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -53,8 +58,41 @@ export class OrderService extends BaseService<'order'> {
     private readonly userReminder: UserReminderService,
     @Optional() private readonly settlement?: SettlementService,
     @Optional() private readonly profitSharingExecution?: ProfitSharingExecutionService,
+    @Optional() private readonly settings?: SettingsService,
   ) {
     super(prisma, 'order');
+  }
+
+  /**
+   * 回调收款商户号权威核验（支付回调 / 退款回调共用）：
+   * - 订单已有 Order.paySubMchid 快照：必须与回调 sub_mchid 完全一致（防串户）；
+   * - 快照为空（存量单 / 直连）：仅允许等于品牌主商户号（WX_PAY_SUB_MCH_ID）
+   *   或该单归属门店 Merchant 的 subMchid，否则拒绝。
+   */
+  private async verifyCallbackSubMchid(
+    tx: {
+      store?: {
+        findUnique?: (args: any) => Promise<any>;
+      } | null;
+    },
+    order: {
+      paySubMchid?: string | null;
+      attributionStoreId?: string | null;
+      storeExternalId?: number | null;
+    },
+    callbackSubMchid: string,
+  ): Promise<boolean> {
+    let storeMerchantSubMchid: string | null = null;
+    if (!order.paySubMchid) {
+      const store = await findAttributionStore(tx, order);
+      storeMerchantSubMchid = store?.merchant?.subMchid ?? null;
+    }
+    return isCallbackSubMchidAllowed({
+      callbackSubMchid,
+      orderSnapshotSubMchid: order.paySubMchid,
+      brandSubMchid: this.settings?.get?.('WX_PAY_SUB_MCH_ID'),
+      storeMerchantSubMchid,
+    });
   }
 
   /** 订单进入 COMPLETED 后旁路幂等落分账流水；失败只告警，绝不阻塞订单完成 */
@@ -479,21 +517,29 @@ export class OrderService extends BaseService<'order'> {
         );
       }
 
-      // 收款方校验：订单已冻结的快照必须与回调实际收款商户号一致（config 变更导致的串户拒收）
-      if (paySubMchid && order.paySubMchid && order.paySubMchid !== paySubMchid) {
-        this.logger.error(
-          `回调收款商户号不符，拒绝入账: 订单 ${orderNo} 快照 ${order.paySubMchid}，回调 ${paySubMchid}`,
-        );
-        throw new Error(
-          `Pay sub_mchid mismatch for order ${orderNo}: expected ${order.paySubMchid}, got ${paySubMchid}`,
-        );
+      // 收款方权威核验：订单已冻结的快照必须与回调实际收款商户号一致（config 变更导致的串户拒收）；
+      // 快照为空（存量单/直连）仅允许品牌主商户号或该单归属门店 Merchant 的 sub_mchid
+      const callbackSubMchid = paySubMchid?.trim() || undefined;
+      if (callbackSubMchid) {
+        const allowed = await this.verifyCallbackSubMchid(tx, order, callbackSubMchid);
+        if (!allowed) {
+          this.logger.error(
+            `回调收款商户号不符，拒绝入账: 订单 ${orderNo} 快照 ${order.paySubMchid ?? '空'}，回调 ${callbackSubMchid}`,
+          );
+          throw new Error(
+            `Pay sub_mchid mismatch for order ${orderNo}: expected ${order.paySubMchid ?? '(empty)'}, got ${callbackSubMchid}`,
+          );
+        }
       }
 
       if (order.status === 'PAID') {
         this.logger.log(`订单 ${orderNo} 已是 PAID，幂等跳过`);
         // 支付回调晚于状态推进时仍补齐收款商户号快照（仅空写）
-        if (paySubMchid && !order.paySubMchid) {
-          return tx.order.update({ where: { id: order.id }, data: { paySubMchid } });
+        if (callbackSubMchid && !order.paySubMchid) {
+          return tx.order.update({
+            where: { id: order.id },
+            data: { paySubMchid: callbackSubMchid },
+          });
         }
         return order;
       }
@@ -507,7 +553,7 @@ export class OrderService extends BaseService<'order'> {
           status: 'PAID',
           paidAt: new Date(),
           paidTransactionId: transactionId,
-          ...(paySubMchid && !order.paySubMchid ? { paySubMchid } : {}),
+          ...(callbackSubMchid && !order.paySubMchid ? { paySubMchid: callbackSubMchid } : {}),
         },
       });
 
@@ -1000,11 +1046,26 @@ export class OrderService extends BaseService<'order'> {
     });
   }
 
-  async handleRefundCallback(orderNo: string) {
+  async handleRefundCallback(orderNo: string, subMchid?: string) {
     let transitioned = false; // 幂等跳过/非 REFUNDING 忽略均不打事件
     const result = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { orderNo } });
       if (!order) throw new Error('Order not found');
+
+      // 退款回调收款商户号权威核验：快照一致才推进；快照为空仅允许品牌主商户号或归属门店商户号
+      const callbackSubMchid = subMchid?.trim() || undefined;
+      if (callbackSubMchid) {
+        const allowed = await this.verifyCallbackSubMchid(tx, order, callbackSubMchid);
+        if (!allowed) {
+          this.logger.error(
+            `退款回调收款商户号不符，拒绝处理: 订单 ${orderNo} 快照 ${order.paySubMchid ?? '空'}，回调 ${callbackSubMchid}`,
+          );
+          throw new Error(
+            `Refund sub_mchid mismatch for order ${orderNo}: expected ${order.paySubMchid ?? '(empty)'}, got ${callbackSubMchid}`,
+          );
+        }
+      }
+
       if (order.status === 'REFUNDED') {
         this.logger.log(`订单 ${orderNo} 已是 REFUNDED，幂等跳过`);
         return order;

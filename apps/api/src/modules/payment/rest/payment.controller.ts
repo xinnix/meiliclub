@@ -92,8 +92,9 @@ export class PaymentController {
       });
 
       // 仅退款成功推进 REFUNDED；CLOSED/ABNORMAL 保留 REFUNDING 供人工处理
+      // partner 模式透传退款回调实际收款 sub_mchid，由 OrderService 按订单快照核验
       if (refund.refundStatus === 'SUCCESS') {
-        await this.orderService.handleRefundCallback(refund.orderNo);
+        await this.orderService.handleRefundCallback(refund.orderNo, refund.subMchid);
       }
 
       res.status(200).send();

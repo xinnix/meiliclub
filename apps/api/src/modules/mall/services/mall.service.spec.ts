@@ -28,11 +28,15 @@ function createMallService() {
   const contact = {
     updateMany: vi.fn(async () => ({ count: 1 })),
   };
+  const store = {
+    findUnique: vi.fn(async () => null),
+  };
   const prisma: any = {
     address,
     order,
     user,
     contact,
+    store,
     $transaction: vi.fn(async (ops: any) => (Array.isArray(ops) ? Promise.all(ops) : ops)),
   };
   const orderService = {
@@ -50,7 +54,17 @@ function createMallService() {
   };
 
   const service = new MallService(prisma, orderService as any, wechatPayService as any);
-  return { service, prisma, address, order, user, contact, orderService, wechatPayService };
+  return {
+    service,
+    prisma,
+    address,
+    order,
+    user,
+    contact,
+    store,
+    orderService,
+    wechatPayService,
+  };
 }
 
 describe('MallService 收货地址', () => {
@@ -513,6 +527,162 @@ describe('MallService 支付', () => {
     ctx.user.findUnique.mockResolvedValue({ id: 'u1', openid: '' });
 
     await expect(ctx.service.prepay('u1', 'WS1')).rejects.toThrow('openid');
+  });
+
+  describe('订单级收款方路由（WX_PAY_COLLECT_MODE）', () => {
+    const BRAND_MCH = '1900000100';
+    const STORE_MCH = '1900000888';
+
+    function mockPartner(collectMode: 'BRAND' | 'STORE') {
+      (ctx.wechatPayService as any).getMode = vi.fn(() => 'partner');
+      (ctx.wechatPayService as any).getActiveSubMchid = vi.fn(() => BRAND_MCH);
+      (ctx.wechatPayService as any).getCollectMode = vi.fn(() => collectMode);
+    }
+
+    function mockDirect(collectMode: 'BRAND' | 'STORE') {
+      (ctx.wechatPayService as any).getMode = vi.fn(() => 'direct');
+      (ctx.wechatPayService as any).getActiveSubMchid = vi.fn(() => null);
+      (ctx.wechatPayService as any).getCollectMode = vi.fn(() => collectMode);
+    }
+
+    function mockOrder(extra: Record<string, unknown> = {}) {
+      ctx.order.findFirst.mockResolvedValue({
+        id: 'o1',
+        orderNo: 'WS1',
+        status: 'PENDING',
+        totalAmountFen: 9900,
+        expireAt: new Date(Date.now() + 60_000),
+        product: { name: '测试商品' },
+        items: [],
+        attributionStoreId: null,
+        storeExternalId: null,
+        ...extra,
+      });
+      ctx.user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
+    }
+
+    it('BRAND：全部订单走品牌户，不查归属门店', async () => {
+      mockPartner('BRAND');
+      mockOrder({ attributionStoreId: 'store_1' });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: BRAND_MCH }),
+      );
+      expect(ctx.order.update).toHaveBeenCalledWith({
+        where: { id: 'o1' },
+        data: { paySubMchid: BRAND_MCH },
+      });
+      expect(ctx.store.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('STORE + 独立门店有商户号：门店商户号收款并写入快照', async () => {
+      mockPartner('STORE');
+      mockOrder({ attributionStoreId: 'store_1' });
+      ctx.store.findUnique.mockResolvedValue({
+        id: 'store_1',
+        merchant: { subMchid: STORE_MCH, isDirectOperated: false },
+      });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.store.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'store_1' } }),
+      );
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: STORE_MCH }),
+      );
+      expect(ctx.order.update).toHaveBeenCalledWith({
+        where: { id: 'o1' },
+        data: { paySubMchid: STORE_MCH },
+      });
+    });
+
+    it('STORE + storeExternalId 命中门店：同样走门店商户号', async () => {
+      mockPartner('STORE');
+      mockOrder({ attributionStoreId: null, storeExternalId: 42 });
+      ctx.store.findUnique.mockResolvedValue({
+        id: 'store_42',
+        merchant: { subMchid: STORE_MCH, isDirectOperated: false },
+      });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.store.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { externalId: 42 } }),
+      );
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: STORE_MCH }),
+      );
+    });
+
+    it('STORE + 直营同主体店：回落品牌户', async () => {
+      mockPartner('STORE');
+      mockOrder({ attributionStoreId: 'store_2' });
+      ctx.store.findUnique.mockResolvedValue({
+        id: 'store_2',
+        merchant: { subMchid: STORE_MCH, isDirectOperated: true },
+      });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: BRAND_MCH }),
+      );
+      expect(ctx.order.update).toHaveBeenCalledWith({
+        where: { id: 'o1' },
+        data: { paySubMchid: BRAND_MCH },
+      });
+    });
+
+    it('STORE + 无门店归属：回落品牌户、不查门店', async () => {
+      mockPartner('STORE');
+      mockOrder();
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.store.findUnique).not.toHaveBeenCalled();
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: BRAND_MCH }),
+      );
+      expect(ctx.order.update).toHaveBeenCalledWith({
+        where: { id: 'o1' },
+        data: { paySubMchid: BRAND_MCH },
+      });
+    });
+
+    it('STORE + 归属门店缺商户号：回落品牌户并告警', async () => {
+      mockPartner('STORE');
+      mockOrder({ attributionStoreId: 'store_3' });
+      ctx.store.findUnique.mockResolvedValue({
+        id: 'store_3',
+        merchant: { subMchid: null, isDirectOperated: false },
+      });
+      const warnSpy = vi.spyOn((ctx.service as any).logger, 'warn').mockImplementation(() => {});
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: BRAND_MCH }),
+      );
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('STORE_MERCHANT_MISSING'));
+    });
+
+    it('STORE 但非 partner：按 BRAND 处理（不传 subMchid、不写快照）并告警', async () => {
+      mockDirect('STORE');
+      mockOrder({ attributionStoreId: 'store_1' });
+      const warnSpy = vi.spyOn((ctx.service as any).logger, 'warn').mockImplementation(() => {});
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.not.objectContaining({ subMchid: expect.anything() }),
+      );
+      expect(ctx.order.update).not.toHaveBeenCalled();
+      expect(ctx.store.findUnique).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('COLLECT_MODE_NOT_PARTNER'));
+    });
   });
 });
 
