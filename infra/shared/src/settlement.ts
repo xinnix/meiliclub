@@ -19,8 +19,12 @@ export const PROFIT_SHARING_CAP_BPS_DEFAULT = 5000;
 export const PROFIT_SHARING_RATE_MAX_BPS = 5000;
 
 /** 分账受益方（对齐 schema.prisma enum ProfitSharingBeneficiary） */
-export const ProfitSharingBeneficiarySchema = z.enum(['DEALER', 'STORE']);
+export const ProfitSharingBeneficiarySchema = z.enum(['DEALER', 'STORE', 'BRAND']);
 export type ProfitSharingBeneficiary = z.infer<typeof ProfitSharingBeneficiarySchema>;
+
+/** 订单收款方语义（对齐 schema.prisma enum ProfitSharingPayeeType） */
+export const ProfitSharingPayeeTypeSchema = z.enum(['BRAND', 'STORE']);
+export type ProfitSharingPayeeType = z.infer<typeof ProfitSharingPayeeTypeSchema>;
 
 /** 规则作用范围（对齐 schema.prisma enum ProfitSharingRuleScope） */
 export const ProfitSharingRuleScopeSchema = z.enum(['DEFAULT', 'CATEGORY', 'PRODUCT']);
@@ -140,6 +144,7 @@ export const ProfitSharingLedgerListQuerySchema = z
     storeExternalId: z.coerce.number().int().optional(),
     storeId: z.string().optional(),
     orderNo: z.string().optional(),
+    payeeType: ProfitSharingPayeeTypeSchema.optional(),
   })
   .optional();
 export type ProfitSharingLedgerListQuery = z.infer<typeof ProfitSharingLedgerListQuerySchema>;
@@ -151,6 +156,7 @@ export const ProfitSharingLedgerSchema = z.object({
   orderNo: z.string(),
   source: OrderSourceEnum,
   calcBaseFen: z.number().int(),
+  payeeType: ProfitSharingPayeeTypeSchema,
   dealerRateBps: z.number().int(),
   dealerAmountFen: z.number().int(),
   storeRateBps: z.number().int(),
@@ -304,6 +310,7 @@ export const ProfitSharingOrderSchema = z.object({
   outOrderNo: z.string(),
   transactionId: z.string().nullable(),
   brandMchid: z.string(),
+  payeeSubMchid: z.string().nullable(),
   spMchid: z.string(),
   amountFen: z.number().int(),
   receivers: z.array(ProfitSharingReceiverSnapshotSchema),

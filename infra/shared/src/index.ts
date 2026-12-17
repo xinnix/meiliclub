@@ -4241,6 +4241,7 @@ export {
   PROFIT_SHARING_MAX_RETRY_DEFAULT,
   PROFIT_SHARING_BILL_ENABLED_KEY,
   ProfitSharingBeneficiarySchema,
+  ProfitSharingPayeeTypeSchema,
   ProfitSharingRuleScopeSchema,
   ProfitSharingLedgerStatusSchema,
   SettlementStatementStatusSchema,
@@ -4275,6 +4276,7 @@ export {
 } from './settlement.js';
 export type {
   ProfitSharingBeneficiary,
+  ProfitSharingPayeeType,
   ProfitSharingRuleScope,
   ProfitSharingLedgerStatus,
   SettlementStatementStatus,
