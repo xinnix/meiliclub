@@ -69,6 +69,7 @@ const LEDGER = {
   orderId: 'o1',
   orderNo: 'ORD20261216001',
   source: 'MINIAPP' as const,
+  payeeType: 'BRAND' as const,
   calcBaseFen: 100000,
   dealerRateBps: 1250,
   dealerAmountFen: 12500,
@@ -175,6 +176,55 @@ describe('分账规则页', () => {
       }),
     );
   });
+
+  it('展示同维度各方合计 ≤100% 新口径文案', async () => {
+    renderWithAntd(<RuleListPage />);
+    expect(
+      await screen.findAllByText(/同维度各方（品牌\+经销商\+门店）比例合计不能超过\s*100%/),
+    ).toBeTruthy();
+  });
+
+  it('新增规则可选「品牌」并提交 beneficiary=BRAND', async () => {
+    mockTrpc.settlement.createRule.mutate.mockResolvedValue({ ...RULE, id: 'r-brand' });
+    renderWithAntd(<RuleListPage />);
+    await screen.findByText('12.5%');
+    fireEvent.click(screen.getByRole('button', { name: '新增规则' }));
+    const combobox = await screen.findByLabelText('受益方');
+    fireEvent.mouseDown(combobox);
+    const brandOption = await screen.findByTitle('品牌');
+    fireEvent.click(brandOption);
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() =>
+      expect(mockTrpc.settlement.createRule.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ beneficiary: 'BRAND' }),
+      ),
+    );
+  });
+
+  it('30/20/50 三条启用规则不被前端拦截，第三条仍可保存', async () => {
+    const rules = [
+      { ...RULE, id: 'r30', beneficiary: 'DEALER' as const, rateBps: 3000 },
+      { ...RULE, id: 'r20', beneficiary: 'STORE' as const, rateBps: 2000 },
+      { ...RULE, id: 'r50', beneficiary: 'BRAND' as const, rateBps: 5000 },
+    ];
+    mockTrpc.settlement.listRules.query.mockResolvedValue({ items: rules, capBps: 5000 });
+    mockTrpc.settlement.createRule.mutate.mockResolvedValue({ ...RULE, id: 'r-new' });
+    renderWithAntd(<RuleListPage />);
+    expect(await screen.findByText('30%')).toBeInTheDocument();
+    expect(screen.getByText('20%')).toBeInTheDocument();
+    expect(screen.getByText('50%')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '新增规则' }));
+    await screen.findByLabelText('受益方');
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() =>
+      expect(mockTrpc.settlement.createRule.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ beneficiary: 'DEALER', rateBps: 1000 }),
+      ),
+    );
+    // 新口径提示不阻断保存
+    expect(screen.queryByText(/超过上限/)).not.toBeInTheDocument();
+  });
 });
 
 describe('记账流水页', () => {
@@ -202,6 +252,36 @@ describe('记账流水页', () => {
     expect(await screen.findByText(/规则快照/)).toBeInTheDocument();
     await waitFor(() =>
       expect(mockTrpc.settlement.getLedger.query).toHaveBeenCalledWith({ id: 'l1' }),
+    );
+  });
+
+  it('流水展示收款方式标签，筛选 payeeType=STORE 传参查询', async () => {
+    const storeLedger = { ...LEDGER, id: 'l2', payeeType: 'STORE' as const };
+    mockTrpc.settlement.listLedgers.query.mockResolvedValue({
+      items: [storeLedger],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+      sums: {
+        totalCalcBaseFen: 100000,
+        totalDealerAmountFen: 12500,
+        totalStoreAmountFen: 5000,
+        totalBrandAmountFen: 82500,
+        pendingCount: 1,
+      },
+    });
+    renderWithAntd(<LedgerListPage />);
+    expect(await screen.findByText('门店收款')).toBeInTheDocument();
+
+    const filterSelect = screen.getAllByText('收款方式').find((el) => el.closest('.ant-select'))!;
+    fireEvent.mouseDown(filterSelect);
+    fireEvent.click(await screen.findByTitle('门店收款'));
+    fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
+    await waitFor(() =>
+      expect(mockTrpc.settlement.listLedgers.query).toHaveBeenCalledWith(
+        expect.objectContaining({ payeeType: 'STORE' }),
+      ),
     );
   });
 });

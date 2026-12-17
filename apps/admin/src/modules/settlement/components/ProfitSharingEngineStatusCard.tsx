@@ -1,6 +1,6 @@
 import { Alert, Card, Divider, Space, Tag, Typography } from 'antd';
 import type { ProfitSharingEngineStatus } from '@meiliclub/shared';
-import { PROFIT_SHARING_DISABLED_HINT } from '../constants';
+import { PROFIT_SHARING_DISABLED_HINT, PROFIT_SHARING_PAYEE_HINT } from '../constants';
 import { useProfitSharingEngineStatus } from '../useProfitSharingEngineStatus';
 
 function disabledReason(status: ProfitSharingEngineStatus): string {
@@ -67,6 +67,11 @@ export function ProfitSharingEngineStatusCard() {
               <Typography.Text strong>{status.billEnabled ? '开启' : '关闭'}</Typography.Text>
             </span>
           </Space>
+          <div style={{ marginTop: 8 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {PROFIT_SHARING_PAYEE_HINT}
+            </Typography.Text>
+          </div>
           {!ready && (
             <Alert
               type="warning"

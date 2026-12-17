@@ -26,10 +26,18 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
 import type { LooseValue } from '../../../types/api';
 import {
+  BENEFICIARY_META,
+  PAYEE_TYPE_META,
   PROFIT_SHARING_ORDER_STATUS_META,
   PROFIT_SHARING_ORDER_STATUS_OPTIONS,
 } from '../constants';
-import { extractErrorMessage, fmtTime, fmtYuan } from '../utils';
+import {
+  extractErrorMessage,
+  fmtTime,
+  fmtYuan,
+  resolvePayeeSubMchid,
+  resolvePayeeType,
+} from '../utils';
 import { ProfitSharingEngineStatusCard } from '../components/ProfitSharingEngineStatusCard';
 import { useProfitSharingEngineStatus } from '../useProfitSharingEngineStatus';
 import { CreateProfitSharingReturnModal } from '../components/CreateProfitSharingReturnModal';
@@ -69,12 +77,13 @@ function ReceiversSummary({ receivers }: { receivers: ProfitSharingReceiverSnaps
     (acc, r) => {
       if (r.beneficiary === 'DEALER') acc.dealer += r.amountFen ?? 0;
       else if (r.beneficiary === 'STORE') acc.store += r.amountFen ?? 0;
+      else if (r.beneficiary === 'BRAND') acc.brand += r.amountFen ?? 0;
       else acc.other += r.amountFen ?? 0;
       return acc;
     },
-    { dealer: 0, store: 0, other: 0 },
+    { dealer: 0, store: 0, brand: 0, other: 0 },
   );
-  const hasKnown = totals.dealer > 0 || totals.store > 0 || totals.other > 0;
+  const hasKnown = totals.dealer > 0 || totals.store > 0 || totals.brand > 0 || totals.other > 0;
   return (
     <Popover
       title="接收方明细"
@@ -85,7 +94,7 @@ function ReceiversSummary({ receivers }: { receivers: ProfitSharingReceiverSnaps
           rowKey={(r) => `${r.account}-${r.amountFen}-${r.beneficiary ?? ''}`}
           pagination={false}
           dataSource={receivers}
-          style={{ minWidth: 460 }}
+          style={{ minWidth: 540 }}
           columns={[
             { title: '类型', dataIndex: 'type', width: 90 },
             { title: '账号', dataIndex: 'account', width: 130 },
@@ -93,6 +102,16 @@ function ReceiversSummary({ receivers }: { receivers: ProfitSharingReceiverSnaps
               title: '名称',
               dataIndex: 'name',
               render: (v: string | null | undefined) => v || '—',
+            },
+            {
+              title: '受益方',
+              dataIndex: 'beneficiary',
+              width: 80,
+              render: (v: string | undefined) => {
+                if (!v) return '—';
+                const meta = BENEFICIARY_META[v] ?? { label: v, color: 'default' };
+                return <Tag color={meta.color}>{meta.label}</Tag>;
+              },
             },
             {
               title: '金额',
@@ -115,6 +134,7 @@ function ReceiversSummary({ receivers }: { receivers: ProfitSharingReceiverSnaps
       >
         {totals.dealer > 0 && <div>经销商 {fmtYuan(totals.dealer)}</div>}
         {totals.store > 0 && <div>门店 {fmtYuan(totals.store)}</div>}
+        {totals.brand > 0 && <div>品牌 {fmtYuan(totals.brand)}</div>}
         {totals.other > 0 && <div>其他 {fmtYuan(totals.other)}</div>}
         {!hasKnown && <div>{fmtYuan(receivers.reduce((s, r) => s + (r.amountFen ?? 0), 0))}</div>}
         {receivers.length > 1 && (
@@ -130,6 +150,37 @@ function ReceiversSummary({ receivers }: { receivers: ProfitSharingReceiverSnaps
 function statusTag(status: string) {
   const meta = PROFIT_SHARING_ORDER_STATUS_META[status] ?? { label: status, color: 'default' };
   return <Tag color={meta.color}>{meta.label}</Tag>;
+}
+
+function payeeTypeTag(
+  payeeSubMchid: string | null | undefined,
+  brandMchid: string | null | undefined,
+) {
+  const payeeType = resolvePayeeType(payeeSubMchid, brandMchid);
+  const meta = PAYEE_TYPE_META[payeeType] ?? { label: payeeType, color: 'default' };
+  return <Tag color={meta.color}>{meta.label}</Tag>;
+}
+
+function PayeeCell({
+  payeeSubMchid,
+  brandMchid,
+}: {
+  payeeSubMchid: string | null | undefined;
+  brandMchid: string | null | undefined;
+}) {
+  const { mchid, isBrandFallback } = resolvePayeeSubMchid(payeeSubMchid, brandMchid);
+  return (
+    <div>
+      <Typography.Text copyable={mchid !== '—'} style={{ fontSize: 12 }}>
+        {mchid}
+      </Typography.Text>
+      {isBrandFallback && (
+        <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+          品牌主商户号
+        </Typography.Text>
+      )}
+    </div>
+  );
 }
 
 /** 分账执行记录页：引擎状态 + 筛选列表 + 详情/查单/重试 + 立即扫描 + 发起回退 */
@@ -278,6 +329,20 @@ export function ProfitSharingOrderListPage() {
         <Typography.Text copyable={{ text: v }} style={{ fontSize: 12 }}>
           {v}
         </Typography.Text>
+      ),
+    },
+    {
+      title: '收款方式',
+      key: 'payeeType',
+      width: 100,
+      render: (_: unknown, row) => payeeTypeTag(row.payeeSubMchid, row.brandMchid),
+    },
+    {
+      title: '收款方',
+      key: 'payee',
+      width: 160,
+      render: (_: unknown, row) => (
+        <PayeeCell payeeSubMchid={row.payeeSubMchid} brandMchid={row.brandMchid} />
       ),
     },
     {
@@ -497,7 +562,7 @@ export function ProfitSharingOrderListPage() {
           loading={query.isLoading}
           dataSource={orders}
           columns={columns}
-          scroll={{ x: 1580 }}
+          scroll={{ x: 1840 }}
           pagination={{
             current: page,
             pageSize,
@@ -612,7 +677,13 @@ export function ProfitSharingOrderListPage() {
                   '—'
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label="收款特约商户（brandMchid）">
+              <Descriptions.Item label="收款方式">
+                {payeeTypeTag(detail.payeeSubMchid, detail.brandMchid)}
+              </Descriptions.Item>
+              <Descriptions.Item label="收款方（分账 sub_mchid）">
+                <PayeeCell payeeSubMchid={detail.payeeSubMchid} brandMchid={detail.brandMchid} />
+              </Descriptions.Item>
+              <Descriptions.Item label="品牌主商户（brandMchid）">
                 {detail.brandMchid}
               </Descriptions.Item>
               <Descriptions.Item label="服务商商户（spMchid）">{detail.spMchid}</Descriptions.Item>
@@ -648,9 +719,12 @@ export function ProfitSharingOrderListPage() {
                 {
                   title: '受益方',
                   dataIndex: 'beneficiary',
-                  width: 80,
-                  render: (v: string | undefined) =>
-                    v === 'DEALER' ? '经销商' : v === 'STORE' ? '门店' : '—',
+                  width: 90,
+                  render: (v: string | undefined) => {
+                    if (!v) return '—';
+                    const meta = BENEFICIARY_META[v] ?? { label: v, color: 'default' };
+                    return <Tag color={meta.color}>{meta.label}</Tag>;
+                  },
                 },
                 {
                   title: '金额',
