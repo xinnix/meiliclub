@@ -36,6 +36,11 @@ function createOrderService(findUniqueImpl?: (args: any) => Promise<any>, tx?: a
     } as any,
     { emit: vi.fn(async () => null) } as any,
     null as any, // userReminder
+    undefined as any, // settlement
+    undefined as any, // profitSharingExecution
+    {
+      get: vi.fn((key: string) => (key === 'WX_PAY_SUB_MCH_ID' ? '1900000100' : undefined)),
+    } as any,
   );
   return {
     service,
@@ -178,6 +183,82 @@ describe('OrderService.markPaidByOrderNo', () => {
 
     await expect(
       service.markPaidByOrderNo('WS20260910FFFFF2', 'tx_sub', 100, '1900000999'),
+    ).rejects.toThrow('Pay sub_mchid mismatch');
+    expect(tx.order.update).not.toHaveBeenCalled();
+  });
+
+  it('快照为空且回调为归属门店 Merchant 的 subMchid：放行并补写快照', async () => {
+    const pendingOrder = {
+      id: 'o8',
+      orderNo: 'WS20260910FFFFF4',
+      status: 'PENDING',
+      source: 'MINIAPP',
+      contactId: null,
+      sessionId: null,
+      totalAmountFen: 100,
+      paySubMchid: null,
+      attributionStoreId: 'store_1',
+      storeExternalId: null,
+    };
+    const tx = {
+      order: {
+        findUnique: vi.fn(async () => pendingOrder),
+        update: vi.fn(async (args: any) => ({ ...pendingOrder, ...args.data })),
+      },
+      store: {
+        findUnique: vi.fn(async () => ({
+          id: 'store_1',
+          merchant: { subMchid: '1900000888', isDirectOperated: false },
+        })),
+      },
+      contact: { update: vi.fn() },
+      conversationSession: { update: vi.fn() },
+    };
+    const { service } = createOrderService(undefined, tx);
+
+    await service.markPaidByOrderNo('WS20260910FFFFF4', 'tx_sub', 100, '1900000888');
+
+    expect(tx.store.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'store_1' } }),
+    );
+    expect(tx.order.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ paySubMchid: '1900000888' }),
+      }),
+    );
+  });
+
+  it('快照为空且回调既非品牌户也非归属门店商户号：拒绝入账', async () => {
+    const pendingOrder = {
+      id: 'o9',
+      orderNo: 'WS20260910FFFFF5',
+      status: 'PENDING',
+      source: 'MINIAPP',
+      contactId: null,
+      sessionId: null,
+      totalAmountFen: 100,
+      paySubMchid: null,
+      attributionStoreId: 'store_1',
+      storeExternalId: null,
+    };
+    const tx = {
+      order: {
+        findUnique: vi.fn(async () => pendingOrder),
+        update: vi.fn(),
+      },
+      store: {
+        findUnique: vi.fn(async () => ({
+          id: 'store_1',
+          merchant: { subMchid: '1900000888', isDirectOperated: false },
+        })),
+      },
+      contact: { update: vi.fn() },
+      conversationSession: { update: vi.fn() },
+    };
+    const { service } = createOrderService(undefined, tx);
+
+    await expect(
+      service.markPaidByOrderNo('WS20260910FFFFF5', 'tx_sub', 100, '1900000777'),
     ).rejects.toThrow('Pay sub_mchid mismatch');
     expect(tx.order.update).not.toHaveBeenCalled();
   });
@@ -1114,6 +1195,133 @@ describe('OrderService 积分换购编排', () => {
 
     expect(tx.gift.updateMany).not.toHaveBeenCalled();
     expect(tx.pointsLedger.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('OrderService.handleRefundCallback 收款商户号核验', () => {
+  function txWithOrder(order: any, store?: any) {
+    return {
+      order: {
+        findUnique: vi.fn(async () => order),
+        update: vi.fn(async (args: any) => ({ ...order, ...args.data })),
+      },
+      store: { findUnique: vi.fn(async () => store ?? null) },
+      contact: { update: vi.fn() },
+      user: { update: vi.fn() },
+      orderItem: { findMany: vi.fn(async () => []) },
+      product: { updateMany: vi.fn() },
+    };
+  }
+
+  it('快照一致：放行', async () => {
+    const order = {
+      id: 'o1',
+      orderNo: 'WS-R1',
+      status: 'REFUNDED',
+      source: 'MINIAPP',
+      paySubMchid: '1900000888',
+    };
+    const tx = txWithOrder(order);
+    const { service } = createOrderService(undefined, tx);
+
+    const result = await service.handleRefundCallback('WS-R1', '1900000888');
+
+    expect(result.status).toBe('REFUNDED');
+  });
+
+  it('快照不一致：拒绝并记错误日志', async () => {
+    const order = {
+      id: 'o1',
+      orderNo: 'WS-R2',
+      status: 'REFUNDING',
+      source: 'MINIAPP',
+      refundAmountFen: 100,
+      paySubMchid: '1900000888',
+    };
+    const tx = txWithOrder(order);
+    const { service } = createOrderService(undefined, tx);
+    const errorSpy = vi.spyOn((service as any).logger, 'error').mockImplementation(() => {});
+
+    await expect(service.handleRefundCallback('WS-R2', '1900000100')).rejects.toThrow(
+      'Refund sub_mchid mismatch',
+    );
+    expect(tx.order.update).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('退款回调收款商户号不符'));
+  });
+
+  it('快照为空：回调为品牌主商户号放行', async () => {
+    const order = {
+      id: 'o1',
+      orderNo: 'WS-R3',
+      status: 'REFUNDED',
+      source: 'MINIAPP',
+      paySubMchid: null,
+      attributionStoreId: null,
+    };
+    const tx = txWithOrder(order);
+    const { service } = createOrderService(undefined, tx);
+
+    const result = await service.handleRefundCallback('WS-R3', '1900000100');
+
+    expect(result.status).toBe('REFUNDED');
+  });
+
+  it('快照为空：回调为归属门店 Merchant 的 subMchid 放行', async () => {
+    const order = {
+      id: 'o1',
+      orderNo: 'WS-R4',
+      status: 'REFUNDED',
+      source: 'MINIAPP',
+      paySubMchid: null,
+      attributionStoreId: 'store_1',
+    };
+    const tx = txWithOrder(order, {
+      id: 'store_1',
+      merchant: { subMchid: '1900000888', isDirectOperated: false },
+    });
+    const { service } = createOrderService(undefined, tx);
+
+    const result = await service.handleRefundCallback('WS-R4', '1900000888');
+
+    expect(result.status).toBe('REFUNDED');
+  });
+
+  it('快照为空：回调既非品牌户也非归属门店商户号拒绝', async () => {
+    const order = {
+      id: 'o1',
+      orderNo: 'WS-R5',
+      status: 'REFUNDING',
+      source: 'MINIAPP',
+      refundAmountFen: 100,
+      paySubMchid: null,
+      attributionStoreId: 'store_1',
+    };
+    const tx = txWithOrder(order, {
+      id: 'store_1',
+      merchant: { subMchid: '1900000888', isDirectOperated: false },
+    });
+    const { service } = createOrderService(undefined, tx);
+
+    await expect(service.handleRefundCallback('WS-R5', '1900000777')).rejects.toThrow(
+      'Refund sub_mchid mismatch',
+    );
+    expect(tx.order.update).not.toHaveBeenCalled();
+  });
+
+  it('未传 subMchid（直连模式）：行为不变', async () => {
+    const order = {
+      id: 'o1',
+      orderNo: 'WS-R6',
+      status: 'REFUNDED',
+      source: 'MINIAPP',
+      paySubMchid: '1900000888',
+    };
+    const tx = txWithOrder(order);
+    const { service } = createOrderService(undefined, tx);
+
+    const result = await service.handleRefundCallback('WS-R6');
+
+    expect(result.status).toBe('REFUNDED');
   });
 });
 

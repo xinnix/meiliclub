@@ -15,6 +15,11 @@ import {
 } from '../../../common/order-attribution.helper';
 import { OrderService } from '../../product/services/order.service';
 import { WechatPayService } from '../../payment/services/wechat-pay.service';
+import {
+  decidePayeeSubMchid,
+  findAttributionStore,
+  normalizeCollectMode,
+} from '../../payment/services/payee-routing';
 import { ProfitSharingExecutionService } from '../../settlement/services/profit-sharing-execution.service';
 import {
   CreateAddressSchema,
@@ -322,6 +327,35 @@ export class MallService {
     const profitSharing =
       (this.profitSharingExecution?.isActive?.() ?? false) && order.totalAmountFen > 0;
 
+    // 订单级收款方路由（WX_PAY_COLLECT_MODE）：沿用订单归属快照（不看后续 claim 覆盖）；
+    // BRAND（或非 partner / direct）保持品牌户现状，STORE 且归属独立主体门店走门店商户号
+    const activeSubMchid = this.wechatPayService.getActiveSubMchid?.() ?? null;
+    const payMode = this.wechatPayService.getMode?.() ?? (activeSubMchid ? 'partner' : 'direct');
+    const collectMode = this.wechatPayService.getCollectMode?.() ?? 'BRAND';
+    const attributionStoreKey = order.attributionStoreId ?? order.storeExternalId ?? null;
+    const store =
+      payMode === 'partner' &&
+      normalizeCollectMode(collectMode) === 'STORE' &&
+      attributionStoreKey != null
+        ? await findAttributionStore(this.prisma, order)
+        : null;
+    const payee = decidePayeeSubMchid({
+      payMode,
+      collectMode,
+      brandSubMchid: activeSubMchid,
+      attributionStoreKey,
+      store,
+    });
+    if (payee.logLevel === 'warn') {
+      this.logger.warn(
+        `订单收款方回落品牌商户号（告警）: orderNo=${order.orderNo} reason=${payee.reason} store=${order.attributionStoreId ?? order.storeExternalId ?? '无'}`,
+      );
+    } else if (payee.logLevel === 'info') {
+      this.logger.log(
+        `订单收款方回落品牌商户号: orderNo=${order.orderNo} reason=${payee.reason} store=${order.attributionStoreId ?? order.storeExternalId ?? '无'}`,
+      );
+    }
+
     try {
       const prepayId = await this.wechatPayService.createOrder({
         orderId: order.id,
@@ -329,11 +363,12 @@ export class MallService {
         amount: order.totalAmountFen,
         description,
         openid: user.openid,
+        ...(payee.subMchid ? { subMchid: payee.subMchid } : {}),
         ...(profitSharing ? { profitSharing: true } : {}),
       });
 
-      // 收款特约商户号快照（partner 模式）：退款/查单按订单快照定位历史收款方
-      const paySubMchid = this.wechatPayService.getActiveSubMchid?.() ?? null;
+      // 收款特约商户号快照（partner 模式）：退款/查单/回调按订单快照定位收款方
+      const paySubMchid = payee.subMchid;
       if (paySubMchid || profitSharing) {
         try {
           await this.prisma.order.update({

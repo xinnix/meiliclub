@@ -453,6 +453,45 @@ describe('WechatPayService partner 模式', () => {
     expect(requests[0].data).not.toHaveProperty('settle_info');
   });
 
+  it('门店收款：createOrder 传入门店 subMchid 时请求体使用门店商户号', async () => {
+    const { service } = createService(partnerSettings());
+
+    await service.createOrder({
+      orderId: 'order_partner_3',
+      orderNo: 'WS20261216DDDDDD',
+      amount: 100,
+      description: '罗丽芬商品',
+      openid: 'o_sp_user',
+      subMchid: '1900000888',
+    });
+
+    expect(requests[0].path).toBe('v3/pay/partner/transactions/jsapi');
+    expect(requests[0].data.sub_mchid).toBe('1900000888');
+  });
+
+  it('门店收款：createOrder 未传 subMchid 时回落 WX_PAY_SUB_MCH_ID', async () => {
+    const { service } = createService(partnerSettings());
+
+    await service.createOrder({
+      orderId: 'order_partner_4',
+      orderNo: 'WS20261216EEEEEE',
+      amount: 100,
+      description: '罗丽芬商品',
+      openid: 'o_sp_user',
+    });
+
+    expect(requests[0].data.sub_mchid).toBe(SUB_MCH_ID);
+  });
+
+  it('getCollectMode：默认 BRAND，配置 STORE 生效', () => {
+    const { service, set } = createService(partnerSettings());
+    expect(service.getCollectMode()).toBe('BRAND');
+    set('WX_PAY_COLLECT_MODE', 'STORE');
+    expect(service.getCollectMode()).toBe('STORE');
+    set('WX_PAY_COLLECT_MODE', '  store ');
+    expect(service.getCollectMode()).toBe('STORE');
+  });
+
   it('分账红线：仅显式 profitSharing=true 才下发 settle_info.profit_sharing', async () => {
     const { service } = createService(partnerSettings());
 
@@ -560,7 +599,7 @@ describe('WechatPayService partner 模式', () => {
     await expect(service.handleCallback(body, headers)).rejects.toThrow('服务商商户号不匹配');
   });
 
-  it('支付回调：sub_mchid 不匹配拒收', async () => {
+  it('支付回调：门店收款 sub_mchid（非品牌户）放行，由业务层按订单快照核验', async () => {
     const { service } = createService(partnerSettings());
     const { body, headers } = buildSignedCallback(
       'TRANSACTION.SUCCESS',
@@ -572,10 +611,12 @@ describe('WechatPayService partner 模式', () => {
       },
     );
 
-    await expect(service.handleCallback(body, headers)).rejects.toThrow('特约商户号不匹配');
+    const result = await service.handleCallback(body, headers);
+
+    expect(result).toMatchObject({ success: true, subMchid: '1888888888' });
   });
 
-  it('退款回调：验签 + 解密成功', async () => {
+  it('退款回调：验签 + 解密成功，返回回调 sub_mchid', async () => {
     const { service } = createService(partnerSettings());
     const { body, headers } = buildSignedCallback('REFUND.SUCCESS', partnerRefundPayload(), {
       apiKey: SP_API_KEY,
@@ -590,6 +631,7 @@ describe('WechatPayService partner 模式', () => {
       refundId: 'wx_refund_001',
       refundNo: 'WSR20261216BBBBBB',
       refundStatus: 'SUCCESS',
+      subMchid: SUB_MCH_ID,
       amount: { total: 100, refund: 100, payerTotal: 100, payerRefund: 100 },
     });
     expect(result.refundedAt).toEqual(new Date('2026-12-16T11:00:00+08:00'));
@@ -606,7 +648,7 @@ describe('WechatPayService partner 模式', () => {
     await expect(service.handleRefundCallback(body, headers)).rejects.toThrow('签名不匹配');
   });
 
-  it('退款回调：sub_mchid 不匹配拒收', async () => {
+  it('退款回调：门店收款 sub_mchid（非品牌户）放行并返回，由业务层按订单快照核验', async () => {
     const { service } = createService(partnerSettings());
     const { body, headers } = buildSignedCallback(
       'REFUND.SUCCESS',
@@ -618,9 +660,10 @@ describe('WechatPayService partner 模式', () => {
       },
     );
 
-    await expect(service.handleRefundCallback(body, headers)).rejects.toThrow(
-      '退款回调特约商户号不匹配',
-    );
+    const result = await service.handleRefundCallback(body, headers);
+
+    expect(result.subMchid).toBe('1888888888');
+    expect(result.refundStatus).toBe('SUCCESS');
   });
 
   it('退款：优先用订单快照 subMchid，缺省回落 WX_PAY_SUB_MCH_ID', async () => {

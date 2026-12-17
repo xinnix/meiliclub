@@ -188,6 +188,18 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
     });
   }
 
+  // 门店独立收款（WX_PAY_COLLECT_MODE=STORE）：仅 partner 模式生效，提示运营前置条件
+  if (val('WX_PAY_COLLECT_MODE').toUpperCase() === 'STORE') {
+    checks.push({
+      key: 'wepay_collect_mode_store',
+      label: '门店独立收款（STORE）前置条件',
+      ok: partnerPay,
+      message: partnerPay
+        ? 'STORE 模式：归属独立主体门店的订单由门店特约商户号收款；门店须已 apply4sub 进件并加入连锁品牌工具箱 + 品牌/经销商已开「同意分账回退」'
+        : 'WX_PAY_COLLECT_MODE=STORE 但 WX_PAY_MODE≠partner，将按 BRAND 处理并记告警；请先切换服务商模式',
+    });
+  }
+
   // LLM 就绪：KF 自动接待与侧边栏 Copilot 的前置。
   // 对话默认接入（平台参数 → AI 参数选定 LlmConfig）优先；未选时回退历史全局键（兼容存量部署）
   const defaultLlmId = val('LLM_DEFAULT_CONFIG_ID');

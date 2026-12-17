@@ -272,7 +272,21 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         optional: true,
-        help: 'partner 模式必填：本品牌子公司在服务商下的收款特约商户号（sub_mchid，同时是连锁品牌分账的 brand_mchid）。direct 模式留空',
+        help: 'partner 模式必填：本品牌子公司在服务商下的收款特约商户号（sub_mchid，同时是连锁品牌分账的 brand_mchid，也是 BRAND 模式/回落时的收款方）。WX_PAY_COLLECT_MODE=STORE 时独立主体门店改由门店特约商户号收款。direct 模式留空',
+      },
+      {
+        key: 'WX_PAY_COLLECT_MODE',
+        label: '订单收款方模式',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'BRAND',
+        options: [
+          { label: '品牌子公司统一收款（BRAND，默认）', value: 'BRAND' },
+          { label: '门店独立收款（STORE）', value: 'STORE' },
+        ],
+        help: 'BRAND（默认）= 全部订单由品牌子公司特约商户号（WX_PAY_SUB_MCH_ID）收款（现状）；STORE = 订单归属门店且为独立主体（已进件、非直营同主体、有特约商户号）时由门店特约商户号收款（连锁品牌分账「门店独立收款」），无归属 / 直营同主体 / 门店缺商户号回落品牌户。仅 WX_PAY_MODE=partner 时生效，否则按 BRAND 处理并告警',
+        placeholder: 'BRAND',
       },
       {
         key: 'WX_PAY_SUB_APP_ID',
