@@ -6,10 +6,13 @@ import {
   buildOutReturnNo,
   parseProfitSharingBillText,
   ProfitSharingExecutionService,
+  resolvePayeeSubMchid,
 } from './profit-sharing-execution.service';
 
 const NOW = new Date('2026-12-20T12:00:00+08:00');
 const BRAND = '1900000100';
+const STORE_MCH = '1900000200';
+const BRAND_NAME = '品牌主子公司有限公司';
 
 function matchCondition(value: any, cond: any): boolean {
   if (cond === null) return value === null || value === undefined;
@@ -159,6 +162,8 @@ function createClient() {
 function createHarness(settingsMap: Record<string, string> = {}) {
   const settingsValues: Record<string, string> = {
     WX_PAY_MODE: 'partner',
+    WX_PAY_SUB_MCH_ID: BRAND,
+    WX_PAY_SP_BRAND_MCH_NAME: BRAND_NAME,
     PROFIT_SHARING_ENABLED: 'true',
     PROFIT_SHARING_AFTERSALE_DAYS: '7',
     PROFIT_SHARING_MAX_RETRY: '3',
@@ -239,6 +244,7 @@ function seedOrderAndLedger(
     orderId: 'o1',
     orderNo: order.orderNo,
     status: 'PENDING',
+    payeeType: 'BRAND',
     calcBaseFen: 10000,
     dealerAmountFen: 1000,
     storeAmountFen: 500,
@@ -894,7 +900,7 @@ describe('ProfitSharingExecutionService 每日分账账单', () => {
     });
     expect(ctx.client.brandProfitSharingBillApply).toHaveBeenCalledWith({
       billDate,
-      subMchid: undefined,
+      subMchid: BRAND,
       tarType: 'GZIP',
     });
   });
@@ -962,5 +968,476 @@ describe('ProfitSharingExecutionService 每日分账账单', () => {
     const res = await ctx.service.runBillCheck('2026-12-19', NOW);
     expect(res.skipped).toBe(true);
     expect(ctx.client.brandProfitSharingBillApply).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfitSharingExecutionService 门店收款（批 4C）', () => {
+  let ctx: ReturnType<typeof createHarness>;
+  beforeEach(() => {
+    ctx = createHarness();
+  });
+
+  function seedStoreOrder(
+    ctx2: ReturnType<typeof createHarness>,
+    amounts: { brand: number; dealer: number; store: number; base?: number; payeeType?: string } = {
+      brand: 3000,
+      dealer: 2000,
+      store: 5000,
+    },
+  ) {
+    const base = amounts.base ?? 10000;
+    return seedOrderAndLedger(ctx2, {
+      order: { paySubMchid: STORE_MCH },
+      ledger: {
+        payeeType: amounts.payeeType ?? 'STORE',
+        calcBaseFen: base,
+        brandAmountFen: amounts.brand,
+        dealerAmountFen: amounts.dealer,
+        storeAmountFen: amounts.store,
+      },
+    });
+  }
+
+  it('resolvePayeeSubMchid：优先 payeeSubMchid，老记录空时回落 brandMchid', () => {
+    expect(resolvePayeeSubMchid({ payeeSubMchid: STORE_MCH, brandMchid: BRAND })).toBe(STORE_MCH);
+    expect(resolvePayeeSubMchid({ payeeSubMchid: null, brandMchid: BRAND })).toBe(BRAND);
+    expect(resolvePayeeSubMchid({ brandMchid: BRAND })).toBe(BRAND);
+  });
+
+  it('STORE 30/20/50：brand_mchid=品牌主、sub_mchid=门店，receivers=BRAND+DEALER，finish=true', async () => {
+    const { order } = seedStoreOrder(ctx);
+    ctx.client.brandProfitSharingRequest.mockResolvedValue({
+      brand_mchid: BRAND,
+      sub_mchid: STORE_MCH,
+      status: 'FINISHED',
+      receivers: [
+        { account: BRAND, result: 'SUCCESS' },
+        { account: '1900000111', result: 'SUCCESS' },
+      ],
+    } as any);
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ scanned: 1, requested: 1, unfrozen: 0, failed: 0 });
+
+    const record = ctx.prisma.profitSharingOrder.rows[0];
+    expect(record.brandMchid).toBe(BRAND);
+    expect(record.payeeSubMchid).toBe(STORE_MCH);
+    expect(record.status).toBe('FINISHED');
+
+    expect(ctx.client.brandProfitSharingRequest).toHaveBeenCalledWith({
+      brandMchid: BRAND,
+      subMchid: STORE_MCH,
+      transactionId: 'tx1',
+      outOrderNo: record.outOrderNo,
+      receivers: [
+        {
+          type: 'MERCHANT_ID',
+          account: BRAND,
+          name: BRAND_NAME,
+          amount: 3000,
+          description: `品牌抽成分账-${order.orderNo}`,
+        },
+        {
+          type: 'MERCHANT_ID',
+          account: '1900000111',
+          name: '经销商甲有限公司',
+          amount: 2000,
+          description: `经销分账-${order.orderNo}`,
+        },
+      ],
+      finish: true,
+    });
+    // 门店 = 余款方，不进 receivers
+    const sent = (ctx.client.brandProfitSharingRequest as any).mock.calls[0][0];
+    expect(sent.receivers.some((r: any) => r.account === STORE_MCH)).toBe(false);
+    expect(sent.receivers.reduce((s: number, r: any) => s + r.amount, 0)).toBe(5000);
+  });
+
+  it('STORE 无 BRAND 规则（brand=0）：仅 DEALER 接收方，sub_mchid=门店', async () => {
+    const { order } = seedStoreOrder(ctx, { brand: 0, dealer: 2000, store: 8000 });
+    ctx.client.brandProfitSharingRequest.mockResolvedValue({
+      status: 'FINISHED',
+      receivers: [{ account: '1900000111', result: 'SUCCESS' }],
+    } as any);
+    await ctx.service.runScan(NOW);
+    const call = (ctx.client.brandProfitSharingRequest as any).mock.calls[0][0];
+    expect(call.brandMchid).toBe(BRAND);
+    expect(call.subMchid).toBe(STORE_MCH);
+    expect(call.receivers).toEqual([
+      {
+        type: 'MERCHANT_ID',
+        account: '1900000111',
+        name: '经销商甲有限公司',
+        amount: 2000,
+        description: `经销分账-${order.orderNo}`,
+      },
+    ]);
+  });
+
+  it('STORE 无经销商且无 BRAND 规则：无 receivers → 解冻回门店', async () => {
+    seedStoreOrder(ctx, { brand: 0, dealer: 0, store: 10000 });
+    const res = await ctx.service.runScan(NOW);
+    expect(res.unfrozen).toBe(1);
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    expect(ctx.client.brandProfitSharingUnfreeze).toHaveBeenCalledWith({
+      subMchid: STORE_MCH,
+      transactionId: 'tx1',
+      outOrderNo: ctx.prisma.profitSharingOrder.rows[0].outOrderNo,
+      description: '分账完结-WS20261216AAAAAA',
+    });
+    expect(ctx.prisma.profitSharingOrder.rows[0]).toMatchObject({
+      brandMchid: BRAND,
+      payeeSubMchid: STORE_MCH,
+      status: 'UNFROZEN',
+    });
+  });
+
+  it('STORE 品牌全称 WX_PAY_SP_BRAND_MCH_NAME 缺失 → FAILED 记录，不发起请求', async () => {
+    ctx = createHarness({ WX_PAY_SP_BRAND_MCH_NAME: '' });
+    seedStoreOrder(ctx);
+    const res = await ctx.service.runScan(NOW);
+    expect(res.failed).toBe(1);
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    const record = ctx.prisma.profitSharingOrder.rows[0];
+    expect(record).toMatchObject({
+      status: 'FAILED',
+      lastErrorCode: 'RECEIVER_NAME_MISSING',
+      brandMchid: BRAND,
+      payeeSubMchid: STORE_MCH,
+    });
+    expect(record.lastErrorMsg).toContain('WX_PAY_SP_BRAND_MCH_NAME');
+  });
+
+  it('STORE 顶格超限自检：brand+dealer 超过 cap → FAILED CAP_EXCEEDED，不发起请求', async () => {
+    seedStoreOrder(ctx, { brand: 3000, dealer: 3000, store: 4000 });
+    const res = await ctx.service.runScan(NOW);
+    expect(res.failed).toBe(1);
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    const record = ctx.prisma.profitSharingOrder.rows[0];
+    expect(record.status).toBe('FAILED');
+    expect(record.lastErrorCode).toBe('CAP_EXCEEDED');
+    expect(record.payeeSubMchid).toBe(STORE_MCH);
+  });
+
+  it('STORE 顶格 50%（5000/10000）通过自检', async () => {
+    seedStoreOrder(ctx, { brand: 3000, dealer: 2000, store: 5000 });
+    ctx.client.brandProfitSharingRequest.mockResolvedValue({
+      status: 'FINISHED',
+      receivers: [
+        { account: BRAND, result: 'SUCCESS' },
+        { account: '1900000111', result: 'SUCCESS' },
+      ],
+    } as any);
+    await ctx.service.runScan(NOW);
+    expect(ctx.client.brandProfitSharingRequest).toHaveBeenCalledTimes(1);
+    expect(ctx.prisma.profitSharingOrder.rows[0].status).toBe('FINISHED');
+  });
+
+  it('STORE 经销商商户号 = 出资方门店商户号 → RECEIVER_IS_BRAND 拒绝', async () => {
+    seedStoreOrder(ctx);
+    ctx.prisma.merchant.rows.find((m: any) => m.id === 'm-d').subMchid = STORE_MCH;
+    await ctx.service.runScan(NOW);
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    const record = ctx.prisma.profitSharingOrder.rows[0];
+    expect(record.lastErrorCode).toBe('RECEIVER_IS_BRAND');
+    expect(record.lastErrorMsg).toContain('出资方收款商户号');
+  });
+
+  it('WX_PAY_SUB_MCH_ID 缺失 → FAILED CONFIG_ERROR，不发起请求', async () => {
+    ctx = createHarness({ WX_PAY_SUB_MCH_ID: '' });
+    seedStoreOrder(ctx);
+    const res = await ctx.service.runScan(NOW);
+    expect(res.failed).toBe(1);
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    expect(ctx.client.brandProfitSharingUnfreeze).not.toHaveBeenCalled();
+    const record = ctx.prisma.profitSharingOrder.rows[0];
+    expect(record.status).toBe('FAILED');
+    expect(record.lastErrorCode).toBe('CONFIG_ERROR');
+    expect(record.lastErrorMsg).toContain('WX_PAY_SUB_MCH_ID');
+    expect(record.payeeSubMchid).toBe(STORE_MCH);
+  });
+
+  it('配置失败重试：补齐品牌全称后按 STORE 重解析接收方并复用原 outOrderNo', async () => {
+    ctx = createHarness({ WX_PAY_SP_BRAND_MCH_NAME: '' });
+    seedStoreOrder(ctx);
+    await ctx.service.runScan(NOW);
+    const record = ctx.prisma.profitSharingOrder.rows[0];
+    expect(record.status).toBe('FAILED');
+    const outOrderNo = record.outOrderNo;
+
+    // 管理员补全品牌全称（平台参数）
+    ctx.settings.get.mockImplementation((key: string) => {
+      const map: Record<string, string> = {
+        WX_PAY_MODE: 'partner',
+        WX_PAY_SUB_MCH_ID: BRAND,
+        WX_PAY_SP_BRAND_MCH_NAME: BRAND_NAME,
+        PROFIT_SHARING_ENABLED: 'true',
+        PROFIT_SHARING_AFTERSALE_DAYS: '7',
+        PROFIT_SHARING_MAX_RETRY: '3',
+        PROFIT_SHARING_BILL_ENABLED: 'false',
+      };
+      return map[key];
+    });
+    ctx.client.brandProfitSharingRequest.mockResolvedValue({
+      status: 'FINISHED',
+      receivers: [
+        { account: BRAND, result: 'SUCCESS' },
+        { account: '1900000111', result: 'SUCCESS' },
+      ],
+    } as any);
+    await ctx.service.runScan(NOW);
+    expect(ctx.client.brandProfitSharingRequest).toHaveBeenCalledTimes(1);
+    const call = (ctx.client.brandProfitSharingRequest as any).mock.calls[0][0];
+    expect(call.outOrderNo).toBe(outOrderNo);
+    expect(call.brandMchid).toBe(BRAND);
+    expect(call.subMchid).toBe(STORE_MCH);
+    expect(call.receivers.map((r: any) => r.account)).toEqual([BRAND, '1900000111']);
+    expect(ctx.prisma.profitSharingOrder.rows[0].status).toBe('FINISHED');
+  });
+
+  it('轮询查单：STORE 记录用 payeeSubMchid=门店；老记录 payeeSubMchid 为空回落 brandMchid', async () => {
+    ctx.prisma.profitSharingOrder.rows.push(
+      {
+        id: 'r-store',
+        orderId: 'o1',
+        orderNo: 'WS1',
+        outOrderNo: 'PS-STORE',
+        transactionId: 'tx1',
+        brandMchid: BRAND,
+        payeeSubMchid: STORE_MCH,
+        spMchid: '1900000001',
+        amountFen: 10000,
+        receivers: [],
+        status: 'REQUESTED',
+        retryCount: 0,
+        recordedAt: new Date(),
+      },
+      {
+        id: 'r-legacy',
+        orderId: 'o2',
+        orderNo: 'WS2',
+        outOrderNo: 'PS-LEGACY',
+        transactionId: 'tx2',
+        brandMchid: BRAND,
+        payeeSubMchid: null,
+        spMchid: '1900000001',
+        amountFen: 10000,
+        receivers: [],
+        status: 'REQUESTED',
+        retryCount: 0,
+        recordedAt: new Date(),
+      },
+    );
+    ctx.client.brandProfitSharingQuery.mockResolvedValue({ status: 'FINISHED', receivers: [] });
+    await ctx.service.pollPendingOrders(NOW);
+    const calls = (ctx.client.brandProfitSharingQuery as any).mock.calls.map((c: any) => c[0]);
+    expect(calls).toEqual(
+      expect.arrayContaining([
+        { subMchid: STORE_MCH, transactionId: 'tx1', outOrderNo: 'PS-STORE' },
+        { subMchid: BRAND, transactionId: 'tx2', outOrderNo: 'PS-LEGACY' },
+      ]),
+    );
+  });
+
+  it('BRAND 收款回归：WX_PAY_SUB_MCH_ID=品牌=order.paySubMchid，请求 sub_mchid=品牌、receivers=DEALER+STORE', async () => {
+    seedOrderAndLedger(ctx, {
+      order: { paySubMchid: BRAND },
+      ledger: {
+        payeeType: 'BRAND',
+        calcBaseFen: 10000,
+        brandAmountFen: 8500,
+        dealerAmountFen: 1000,
+        storeAmountFen: 500,
+      },
+    });
+    ctx.client.brandProfitSharingRequest.mockResolvedValue({
+      status: 'FINISHED',
+      receivers: [
+        { account: '1900000111', result: 'SUCCESS' },
+        { account: '1900000112', result: 'SUCCESS' },
+      ],
+    } as any);
+    await ctx.service.runScan(NOW);
+    const call = (ctx.client.brandProfitSharingRequest as any).mock.calls[0][0];
+    expect(call.brandMchid).toBe(BRAND);
+    expect(call.subMchid).toBe(BRAND);
+    expect(call.finish).toBe(true);
+    expect(call.receivers.map((r: any) => r.account)).toEqual(['1900000111', '1900000112']);
+    expect(call.receivers.some((r: any) => r.account === BRAND)).toBe(false);
+    expect(ctx.prisma.profitSharingOrder.rows[0]).toMatchObject({
+      brandMchid: BRAND,
+      payeeSubMchid: BRAND,
+    });
+  });
+
+  it('BRAND 无 receivers → 解冻 sub_mchid=品牌', async () => {
+    seedOrderAndLedger(ctx, {
+      order: { paySubMchid: BRAND },
+      ledger: { payeeType: 'BRAND', dealerAmountFen: 0, storeAmountFen: 0, brandAmountFen: 10000 },
+    });
+    await ctx.service.runScan(NOW);
+    expect(ctx.client.brandProfitSharingUnfreeze).toHaveBeenCalledWith(
+      expect.objectContaining({ subMchid: BRAND }),
+    );
+  });
+
+  describe('门店收款回退', () => {
+    function seedFinishedStore(ctx2: ReturnType<typeof createHarness>) {
+      ctx2.prisma.order.rows.push({
+        id: 'o1',
+        orderNo: 'WS1',
+        status: 'REFUNDED',
+        totalAmountFen: 10000,
+        refundAmountFen: 10000,
+        confirmedAt: new Date(NOW.getTime() - 30 * 24 * 3600 * 1000),
+      });
+      ctx2.prisma.profitSharingOrder.rows.push({
+        id: 'ps-store',
+        orderId: 'o1',
+        orderNo: 'WS1',
+        outOrderNo: 'PS1',
+        transactionId: 'tx1',
+        brandMchid: BRAND,
+        payeeSubMchid: STORE_MCH,
+        spMchid: '1900000001',
+        amountFen: 10000,
+        receivers: [
+          {
+            type: 'MERCHANT_ID',
+            account: BRAND,
+            name: BRAND_NAME,
+            amountFen: 3000,
+            description: 'b',
+            beneficiary: 'BRAND',
+          },
+          {
+            type: 'MERCHANT_ID',
+            account: '1900000111',
+            name: '经销商甲',
+            amountFen: 2000,
+            description: 'd',
+            beneficiary: 'DEALER',
+          },
+        ],
+        status: 'FINISHED',
+        retryCount: 0,
+        recordedAt: new Date(),
+      });
+    }
+
+    it('STORE 全额退款回退：sub_mchid=门店，return_mchid=品牌/经销商，beneficiary=BRAND 落库', async () => {
+      seedFinishedStore(ctx);
+      const res = await ctx.service.handleRefundForOrder('o1');
+      expect(res.created).toBe(2);
+      const returns = ctx.prisma.profitSharingReturn.rows;
+      expect(returns).toHaveLength(2);
+      expect(
+        returns
+          .map((r: any) => ({
+            account: r.receiverAccount,
+            beneficiary: r.beneficiary,
+            amount: r.amountFen,
+          }))
+          .sort((a: any, b: any) => b.amount - a.amount),
+      ).toEqual([
+        { account: BRAND, beneficiary: 'BRAND', amount: 3000 },
+        { account: '1900000111', beneficiary: 'DEALER', amount: 2000 },
+      ]);
+      const calls = (ctx.client.brandProfitSharingReturn as any).mock.calls.map((c: any) => c[0]);
+      expect(calls).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            subMchid: STORE_MCH,
+            returnMchid: BRAND,
+            amount: 3000,
+            outOrderNo: 'PS1',
+          }),
+          expect.objectContaining({
+            subMchid: STORE_MCH,
+            returnMchid: '1900000111',
+            amount: 2000,
+            outOrderNo: 'PS1',
+          }),
+        ]),
+      );
+      expect(returns.every((r: any) => r.status === 'SUCCESS')).toBe(true);
+    });
+
+    it('STORE 手动回退：beneficiary 支持 BRAND，sub_mchid=门店', async () => {
+      seedFinishedStore(ctx);
+      const created = await ctx.service.createManualReturn({
+        profitSharingOrderId: 'ps-store',
+        receiverAccount: BRAND,
+        amountFen: 100,
+        beneficiary: 'BRAND',
+      });
+      expect(created.status).toBe('SUCCESS');
+      expect(created.beneficiary).toBe('BRAND');
+      expect(ctx.client.brandProfitSharingReturn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subMchid: STORE_MCH,
+          returnMchid: BRAND,
+          amount: 100,
+        }),
+      );
+    });
+
+    it('STORE 回退查单：sub_mchid=门店；BRAND 记录回归用品牌', async () => {
+      seedFinishedStore(ctx);
+      ctx.prisma.profitSharingReturn.rows.push(
+        {
+          id: 'ret-store',
+          outReturnNo: 'PR-STORE',
+          profitSharingOrderId: 'ps-store',
+          outOrderNo: 'PS1',
+          orderId: 'o1',
+          receiverAccount: BRAND,
+          amountFen: 100,
+          description: 'x',
+          status: 'PROCESSING',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          id: 'ret-brand',
+          outReturnNo: 'PR-BRAND',
+          profitSharingOrderId: 'ps-brand',
+          outOrderNo: 'PS2',
+          orderId: 'o2',
+          receiverAccount: '1900000111',
+          amountFen: 100,
+          description: 'x',
+          status: 'PROCESSING',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      );
+      ctx.prisma.profitSharingOrder.rows.push({
+        id: 'ps-brand',
+        orderId: 'o2',
+        orderNo: 'WS2',
+        outOrderNo: 'PS2',
+        transactionId: 'tx2',
+        brandMchid: BRAND,
+        payeeSubMchid: null,
+        spMchid: '1900000001',
+        amountFen: 10000,
+        receivers: [],
+        status: 'FINISHED',
+        retryCount: 0,
+        recordedAt: new Date(),
+      });
+      await ctx.service.queryReturnById('ret-store');
+      await ctx.service.queryReturnById('ret-brand');
+      expect(ctx.client.brandProfitSharingReturnQuery).toHaveBeenCalledWith({
+        subMchid: STORE_MCH,
+        outReturnNo: 'PR-STORE',
+        outOrderNo: 'PS1',
+      });
+      expect(ctx.client.brandProfitSharingReturnQuery).toHaveBeenCalledWith({
+        subMchid: BRAND,
+        outReturnNo: 'PR-BRAND',
+        outOrderNo: 'PS2',
+      });
+    });
   });
 });

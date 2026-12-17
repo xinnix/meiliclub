@@ -5,6 +5,8 @@ import {
   PROFIT_SHARING_AFTERSALE_DAYS_DEFAULT,
   PROFIT_SHARING_AFTERSALE_DAYS_KEY,
   PROFIT_SHARING_BILL_ENABLED_KEY,
+  PROFIT_SHARING_CAP_BPS_DEFAULT,
+  PROFIT_SHARING_CAP_BPS_KEY,
   PROFIT_SHARING_ENABLED_KEY,
   PROFIT_SHARING_MAX_RETRY_DEFAULT,
   PROFIT_SHARING_MAX_RETRY_KEY,
@@ -36,6 +38,8 @@ export const PROFIT_SHARING_EXEC_ERRORS = {
   RECEIVER_MCHID_MISSING: 'RECEIVER_MCHID_MISSING',
   RECEIVER_NAME_MISSING: 'RECEIVER_NAME_MISSING',
   RECEIVER_IS_BRAND: 'RECEIVER_IS_BRAND',
+  CONFIG_ERROR: 'CONFIG_ERROR',
+  CAP_EXCEEDED: 'CAP_EXCEEDED',
   REQUEST_ERROR: 'REQUEST_ERROR',
   UNFREEZE_ERROR: 'UNFREEZE_ERROR',
   RETURN_ERROR: 'RETURN_ERROR',
@@ -89,6 +93,19 @@ export function buildOutReturnNo(
 }
 
 interface ReceiverSnapshot extends ProfitSharingReceiverSnapshot {}
+
+/**
+ * 订单收款方（分账出资方）特约商户号：优先 record.payeeSubMchid，
+ * 存量记录/旧数据为空时回落 record.brandMchid（品牌收款现状语义）。
+ */
+export function resolvePayeeSubMchid(record: {
+  payeeSubMchid?: string | null;
+  brandMchid?: string | null;
+}): string {
+  const payee = record?.payeeSubMchid ? String(record.payeeSubMchid).trim() : '';
+  if (payee) return payee;
+  return record?.brandMchid ? String(record.brandMchid).trim() : '';
+}
 
 interface BillParseResult {
   parsed: boolean;
@@ -170,12 +187,14 @@ function errorMsgOf(err: unknown): string {
 }
 
 /**
- * 连锁品牌真实分账执行引擎（第 3 步批 3A）。
+ * 连锁品牌真实分账执行引擎（第 3 步批 3A；第 4 步批 4C 支持门店收款）。
  *
  * 红线：
  *   - 单一开关 PROFIT_SHARING_ENABLED（默认 false）同时门禁下单冻结与引擎执行；
  *     开启时必须 WX_PAY_MODE=partner，否则按未开启处理并告警；
- *   - 只调用连锁品牌分账 API（经 WechatPayPartnerClient），finish=true 时接收方不含出资品牌；
+ *   - 只调用连锁品牌分账 API（经 WechatPayPartnerClient）：brand_mchid = 品牌主商户号
+ *     （WX_PAY_SUB_MCH_ID），sub_mchid = 订单收款方（Order.paySubMchid，回落 brandMchid）；
+ *     finish=true 时 receivers 不得含出资方（门店收款出资方=门店，品牌收款出资方=品牌）；
  *   - ProfitSharingLedger 是金额唯一口径，本服务只按其金额请求分账/解冻/回退；
  *   - 先落本地状态再调微信，同一 outOrderNo/outReturnNo 幂等重试，单条失败不中断整轮扫描。
  */
@@ -252,6 +271,36 @@ export class ProfitSharingExecutionService {
       );
     } catch {
       return PROFIT_SHARING_MAX_RETRY_DEFAULT;
+    }
+  }
+
+  getCapBps(): number {
+    try {
+      const raw = this.settings?.get?.(PROFIT_SHARING_CAP_BPS_KEY);
+      if (raw == null || raw === '') return PROFIT_SHARING_CAP_BPS_DEFAULT;
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed < 0) return PROFIT_SHARING_CAP_BPS_DEFAULT;
+      return Math.min(Math.floor(parsed), 10000);
+    } catch {
+      return PROFIT_SHARING_CAP_BPS_DEFAULT;
+    }
+  }
+
+  /** 品牌主商户号（= 连锁品牌分账 brand_mchid，平台参数 WX_PAY_SUB_MCH_ID） */
+  getBrandMchid(): string {
+    try {
+      return (this.settings?.get?.('WX_PAY_SUB_MCH_ID') || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  /** 品牌主商户全称（门店收款时品牌作为分账接收方必传，平台参数 WX_PAY_SP_BRAND_MCH_NAME） */
+  getBrandMchName(): string {
+    try {
+      return (this.settings?.get?.('WX_PAY_SP_BRAND_MCH_NAME') || '').trim();
+    } catch {
+      return '';
     }
   }
 
@@ -433,36 +482,70 @@ export class ProfitSharingExecutionService {
         if (!ledger) continue;
         if (ledger.status !== 'PENDING') continue;
 
-        const brandMchid = order.paySubMchid as string;
-        if (!brandMchid) continue;
+        const brandMchid = this.getBrandMchid();
+        const payeeSubMchid = String(order.paySubMchid ?? '').trim();
+        if (!payeeSubMchid) continue;
+        if (!brandMchid) {
+          const failedRecord = await this.createConfigFailedRecord(
+            order,
+            ledger,
+            '',
+            payeeSubMchid,
+            {
+              code: PROFIT_SHARING_EXEC_ERRORS.CONFIG_ERROR,
+              msg: '未配置品牌主商户号（WX_PAY_SUB_MCH_ID），无法发起分账，请在管理后台「平台参数 → 微信支付」配置',
+            },
+          );
+          if (failedRecord?.id) result.createdIds.add(failedRecord.id);
+          result.failed += 1;
+          continue;
+        }
         const transactionId = order.paidTransactionId ?? null;
         if (!transactionId) {
-          const failedRecord = await this.createConfigFailedRecord(order, ledger, brandMchid, {
-            code: PROFIT_SHARING_EXEC_ERRORS.REQUEST_ERROR,
-            msg: '订单缺少微信支付交易号（paidTransactionId），无法发起分账',
-          });
+          const failedRecord = await this.createConfigFailedRecord(
+            order,
+            ledger,
+            brandMchid,
+            payeeSubMchid,
+            {
+              code: PROFIT_SHARING_EXEC_ERRORS.REQUEST_ERROR,
+              msg: '订单缺少微信支付交易号（paidTransactionId），无法发起分账',
+            },
+          );
           if (failedRecord?.id) result.createdIds.add(failedRecord.id);
           result.failed += 1;
           continue;
         }
 
-        const resolved = await this.resolveReceivers(ledger, order.orderNo, brandMchid);
+        const payeeType = this.resolvePayeeType(ledger);
+        const resolved = await this.resolveReceivers(ledger, order.orderNo, {
+          brandMchid,
+          payeeSubMchid,
+          payeeType,
+        });
         if (!resolved.ok) {
-          const failedRecord = await this.createConfigFailedRecord(order, ledger, brandMchid, {
-            code: resolved.errorCode ?? PROFIT_SHARING_EXEC_ERRORS.REQUEST_ERROR,
-            msg: resolved.errorMsg ?? '接收方解析失败',
-          });
+          const failedRecord = await this.createConfigFailedRecord(
+            order,
+            ledger,
+            brandMchid,
+            payeeSubMchid,
+            {
+              code: resolved.errorCode ?? PROFIT_SHARING_EXEC_ERRORS.REQUEST_ERROR,
+              msg: resolved.errorMsg ?? '接收方解析失败',
+            },
+          );
           if (failedRecord?.id) result.createdIds.add(failedRecord.id);
           result.failed += 1;
           continue;
         }
 
         if (resolved.receivers.length === 0) {
-          // 无渠道归属或三方应结均为 0 → 解冻剩余资金回品牌
+          // 无渠道归属或三方应结均为 0 → 解冻剩余资金回订单收款方（门店/品牌）
           const created = await this.createOrderRecord({
             order,
             ledger,
             brandMchid,
+            payeeSubMchid,
             transactionId,
             outOrderNo: buildOutOrderNo('PU', order),
             receivers: [],
@@ -478,6 +561,7 @@ export class ProfitSharingExecutionService {
             order,
             ledger,
             brandMchid,
+            payeeSubMchid,
             transactionId,
             outOrderNo: buildOutOrderNo('PS', order),
             receivers: resolved.receivers,
@@ -502,6 +586,7 @@ export class ProfitSharingExecutionService {
     order: { id: string; orderNo: string; totalAmountFen: number };
     ledger: any;
     brandMchid: string;
+    payeeSubMchid?: string | null;
     transactionId: string | null;
     outOrderNo: string;
     receivers: ReceiverSnapshot[];
@@ -524,6 +609,7 @@ export class ProfitSharingExecutionService {
           outOrderNo: params.outOrderNo,
           transactionId: params.transactionId,
           brandMchid: params.brandMchid,
+          payeeSubMchid: params.payeeSubMchid ?? null,
           spMchid,
           amountFen: params.order.totalAmountFen,
           receivers: params.receivers as any,
@@ -546,6 +632,7 @@ export class ProfitSharingExecutionService {
     order: { id: string; orderNo: string; totalAmountFen: number },
     ledger: any,
     brandMchid: string,
+    payeeSubMchid: string,
     error: { code: string; msg: string },
   ): Promise<any | null> {
     this.logger.warn(`[分账异常] order=${order.orderNo} ${error.code}: ${error.msg}`);
@@ -553,6 +640,7 @@ export class ProfitSharingExecutionService {
       order,
       ledger,
       brandMchid,
+      payeeSubMchid,
       transactionId: null,
       outOrderNo: buildOutOrderNo('PS', order),
       receivers: [],
@@ -566,24 +654,102 @@ export class ProfitSharingExecutionService {
   // 接收方解析（ledger 金额唯一口径 + Merchant 台账商户号/全称）
   // ============================================
 
+  private resolvePayeeType(ledger: any): 'BRAND' | 'STORE' {
+    return ledger?.payeeType === 'STORE' ? 'STORE' : 'BRAND';
+  }
+
+  /**
+   * 按 ledger 金额与收款方语义解析分账接收方：
+   *   - payeeType=STORE（门店收款）：BRAND（品牌抽成）+ DEALER，门店 = 余款方不进 receivers；
+   *   - payeeType=BRAND（品牌收款）：DEALER + STORE，品牌 = 余款方不进 receivers。
+   */
   private async resolveReceivers(
     ledger: any,
     orderNo: string,
-    brandMchid: string,
+    options: { brandMchid: string; payeeSubMchid: string; payeeType: 'BRAND' | 'STORE' },
   ): Promise<{
     ok: boolean;
     receivers?: ReceiverSnapshot[];
     errorCode?: string;
     errorMsg?: string;
   }> {
+    const { brandMchid, payeeSubMchid, payeeType } = options;
     const receivers: ReceiverSnapshot[] = [];
+
+    if (payeeType === 'STORE') {
+      const brandAmountFen = ledger.brandAmountFen ?? 0;
+      const dealerAmountFen = ledger.dealerAmountFen ?? 0;
+      // 防呆上限自检（与 4B 记账口径一致）：品牌 + 经销商 ≤ floor(base × capBps / 10000)
+      const capBps = this.getCapBps();
+      const maxFen = Math.floor(((ledger.calcBaseFen ?? 0) * capBps) / 10000);
+      if (brandAmountFen + dealerAmountFen > maxFen) {
+        return {
+          ok: false,
+          errorCode: PROFIT_SHARING_EXEC_ERRORS.CAP_EXCEEDED,
+          errorMsg: `分账金额超上限：品牌 ${brandAmountFen} + 经销商 ${dealerAmountFen} > 上限 ${maxFen} 分（base=${ledger.calcBaseFen ?? 0}, capBps=${capBps}）`,
+        };
+      }
+
+      if (brandAmountFen > 0) {
+        if (!brandMchid) {
+          return {
+            ok: false,
+            errorCode: PROFIT_SHARING_EXEC_ERRORS.RECEIVER_MCHID_MISSING,
+            errorMsg: '接收方商户号缺失：品牌主商户号未配置（WX_PAY_SUB_MCH_ID）',
+          };
+        }
+        const brandName = this.getBrandMchName();
+        if (!brandName) {
+          return {
+            ok: false,
+            errorCode: PROFIT_SHARING_EXEC_ERRORS.RECEIVER_NAME_MISSING,
+            errorMsg:
+              '接收方商户全称缺失：品牌主商户全称未配置（平台参数 WX_PAY_SP_BRAND_MCH_NAME，分账必传）',
+          };
+        }
+        receivers.push({
+          type: 'MERCHANT_ID',
+          account: brandMchid,
+          name: brandName,
+          amountFen: brandAmountFen,
+          description: `品牌抽成分账-${orderNo}`,
+          beneficiary: 'BRAND',
+        });
+      }
+
+      if (dealerAmountFen > 0) {
+        const resolved = await this.resolveMerchantForBeneficiary('DEALER', ledger);
+        if (!resolved.ok)
+          return { ok: false, errorCode: resolved.errorCode, errorMsg: resolved.errorMsg };
+        const check = this.validateReceiver(resolved.merchant, payeeSubMchid, '经销商');
+        if (!check.ok) return { ok: false, errorCode: check.errorCode, errorMsg: check.errorMsg };
+        receivers.push({
+          type: 'MERCHANT_ID',
+          account: check.subMchid,
+          name: check.fullName,
+          amountFen: dealerAmountFen,
+          description: `经销分账-${orderNo}`,
+          beneficiary: 'DEALER',
+        });
+      }
+
+      // storeAmountFen 不进 receivers：门店为余款方，finish=true 解冻回门店
+      return { ok: true, receivers };
+    }
 
     if ((ledger.dealerAmountFen ?? 0) > 0) {
       const resolved = await this.resolveMerchantForBeneficiary('DEALER', ledger);
       if (!resolved.ok)
         return { ok: false, errorCode: resolved.errorCode, errorMsg: resolved.errorMsg };
-      const check = this.validateReceiver(resolved.merchant, brandMchid, '经销商');
+      const check = this.validateReceiver(resolved.merchant, payeeSubMchid, '经销商');
       if (!check.ok) return { ok: false, errorCode: check.errorCode, errorMsg: check.errorMsg };
+      if (brandMchid && payeeSubMchid !== brandMchid && check.subMchid === brandMchid) {
+        return {
+          ok: false,
+          errorCode: PROFIT_SHARING_EXEC_ERRORS.RECEIVER_IS_BRAND,
+          errorMsg: `接收方商户号不得为品牌主商户号（${brandMchid}），请检查商户台账绑定`,
+        };
+      }
       receivers.push({
         type: 'MERCHANT_ID',
         account: check.subMchid,
@@ -598,8 +764,15 @@ export class ProfitSharingExecutionService {
       const resolved = await this.resolveMerchantForBeneficiary('STORE', ledger);
       if (!resolved.ok)
         return { ok: false, errorCode: resolved.errorCode, errorMsg: resolved.errorMsg };
-      const check = this.validateReceiver(resolved.merchant, brandMchid, '门店');
+      const check = this.validateReceiver(resolved.merchant, payeeSubMchid, '门店');
       if (!check.ok) return { ok: false, errorCode: check.errorCode, errorMsg: check.errorMsg };
+      if (brandMchid && payeeSubMchid !== brandMchid && check.subMchid === brandMchid) {
+        return {
+          ok: false,
+          errorCode: PROFIT_SHARING_EXEC_ERRORS.RECEIVER_IS_BRAND,
+          errorMsg: `接收方商户号不得为品牌主商户号（${brandMchid}），请检查商户台账绑定`,
+        };
+      }
       receivers.push({
         type: 'MERCHANT_ID',
         account: check.subMchid,
@@ -615,7 +788,7 @@ export class ProfitSharingExecutionService {
 
   private validateReceiver(
     merchant: any,
-    brandMchid: string,
+    forbiddenMchid: string,
     label: string,
   ): { ok: boolean; subMchid?: string; fullName?: string; errorCode?: string; errorMsg?: string } {
     const subMchid = merchant?.subMchid ? String(merchant.subMchid).trim() : '';
@@ -627,11 +800,11 @@ export class ProfitSharingExecutionService {
         errorMsg: `接收方商户号缺失：${label}未完成进件或未绑定 subMchid，请先在商户台账补全`,
       };
     }
-    if (subMchid === brandMchid) {
+    if (forbiddenMchid && subMchid === forbiddenMchid) {
       return {
         ok: false,
         errorCode: PROFIT_SHARING_EXEC_ERRORS.RECEIVER_IS_BRAND,
-        errorMsg: `接收方商户号不得为出资品牌商户号（${brandMchid}），请检查商户台账绑定`,
+        errorMsg: `接收方商户号不得为出资方收款商户号（${forbiddenMchid}），请检查商户台账绑定`,
       };
     }
     if (!fullName) {
@@ -715,7 +888,7 @@ export class ProfitSharingExecutionService {
     try {
       const res = await this.partnerClient!.brandProfitSharingRequest({
         brandMchid: record.brandMchid,
-        subMchid: record.brandMchid,
+        subMchid: resolvePayeeSubMchid(record),
         transactionId: record.transactionId,
         outOrderNo: record.outOrderNo,
         receivers: receivers.slice(0, 50).map((r) => ({
@@ -748,7 +921,7 @@ export class ProfitSharingExecutionService {
   private async executeUnfreeze(record: any): Promise<any> {
     try {
       const res = await this.partnerClient!.brandProfitSharingUnfreeze({
-        subMchid: record.brandMchid,
+        subMchid: resolvePayeeSubMchid(record),
         transactionId: record.transactionId,
         outOrderNo: record.outOrderNo,
         description: `分账完结-${record.orderNo}`,
@@ -859,7 +1032,7 @@ export class ProfitSharingExecutionService {
   private async pollOrderRecord(record: any, now: Date): Promise<any> {
     try {
       const res = await this.partnerClient!.brandProfitSharingQuery({
-        subMchid: record.brandMchid,
+        subMchid: resolvePayeeSubMchid(record),
         transactionId: record.transactionId,
         outOrderNo: record.outOrderNo,
       });
@@ -917,13 +1090,34 @@ export class ProfitSharingExecutionService {
       let receivers = (Array.isArray(record.receivers)
         ? record.receivers
         : []) as unknown as ReceiverSnapshot[];
+      const brandMchid = String(record.brandMchid || '').trim() || this.getBrandMchid();
+      const payeeSubMchid =
+        resolvePayeeSubMchid({ payeeSubMchid: record.payeeSubMchid, brandMchid }) || brandMchid;
+      if (!brandMchid) {
+        return this.prisma.profitSharingOrder.update({
+          where: { id: record.id },
+          data: {
+            status: 'FAILED',
+            lastErrorCode: PROFIT_SHARING_EXEC_ERRORS.CONFIG_ERROR,
+            lastErrorMsg:
+              '未配置品牌主商户号（WX_PAY_SUB_MCH_ID），无法发起分账，请在管理后台「平台参数 → 微信支付」配置',
+            retryCount: { increment: 1 },
+          },
+        });
+      }
+      const next: any = { ...record, brandMchid, payeeSubMchid: payeeSubMchid || null, receivers };
       if (receivers.length === 0) {
-        // 配置缺失型失败：重解析商户台账/接收方，补齐后复用同一 outOrderNo 重试
+        // 配置缺失型失败：重解析商户台账/接收方（按 ledger.payeeType），补齐后复用同一 outOrderNo 重试
         const ledger = await this.prisma.profitSharingLedger.findUnique({
           where: { orderId: record.orderId },
         });
-        if (ledger && (ledger.dealerAmountFen ?? 0) + (ledger.storeAmountFen ?? 0) > 0) {
-          const resolved = await this.resolveReceivers(ledger, record.orderNo, record.brandMchid);
+        if (ledger) {
+          const payeeType = this.resolvePayeeType(ledger);
+          const resolved = await this.resolveReceivers(ledger, record.orderNo, {
+            brandMchid,
+            payeeSubMchid,
+            payeeType,
+          });
           if (!resolved.ok) {
             return this.prisma.profitSharingOrder.update({
               where: { id: record.id },
@@ -936,13 +1130,18 @@ export class ProfitSharingExecutionService {
             });
           }
           receivers = resolved.receivers;
+          next.receivers = receivers;
         }
       }
-      const next = { ...record, receivers };
       if (receivers.length > 0 && record.status !== 'REQUESTED') {
         await this.prisma.profitSharingOrder.update({
           where: { id: record.id },
-          data: { status: 'REQUESTED', receivers: receivers as any },
+          data: {
+            status: 'REQUESTED',
+            receivers: receivers as any,
+            brandMchid,
+            payeeSubMchid: next.payeeSubMchid,
+          },
         });
         next.status = 'REQUESTED';
       }
@@ -950,9 +1149,13 @@ export class ProfitSharingExecutionService {
         // 原解冻记录不在此分支（UNFREEZE_FAILED 已分流）；兜底按解冻重试
         await this.prisma.profitSharingOrder.update({
           where: { id: record.id },
-          data: { status: 'UNFREEZE_REQUESTED' },
+          data: {
+            status: 'UNFREEZE_REQUESTED',
+            brandMchid,
+            payeeSubMchid: next.payeeSubMchid,
+          },
         });
-        return this.executeUnfreeze({ ...record, status: 'UNFREEZE_REQUESTED' });
+        return this.executeUnfreeze({ ...next, status: 'UNFREEZE_REQUESTED' });
       }
       return this.executeRequest(next);
     }
@@ -1073,7 +1276,7 @@ export class ProfitSharingExecutionService {
   private async executeReturn(returnRecord: any, record: any): Promise<any> {
     try {
       const res = await this.partnerClient!.brandProfitSharingReturn({
-        subMchid: record.brandMchid,
+        subMchid: resolvePayeeSubMchid(record),
         outOrderNo: record.outOrderNo,
         outReturnNo: returnRecord.outReturnNo,
         returnMchid: returnRecord.receiverAccount,
@@ -1164,7 +1367,7 @@ export class ProfitSharingExecutionService {
     if (!record) return returnRecord;
     try {
       const res = await this.partnerClient!.brandProfitSharingReturnQuery({
-        subMchid: record.brandMchid,
+        subMchid: resolvePayeeSubMchid(record),
         outReturnNo: returnRecord.outReturnNo,
         outOrderNo: returnRecord.outOrderNo,
       });
@@ -1411,6 +1614,7 @@ export class ProfitSharingExecutionService {
     const finished = await this.prisma.profitSharingOrder.findMany({
       where: { status: 'FINISHED', completedAt: { gte: dayStart, lt: dayEnd } },
     });
+    // 本地 receivers 合计（门店收款单含 BRAND 接收方 + 经销商）与账单分账合计核对
     const localReceiverAmountFen = finished.reduce((sum: number, r: any) => {
       const receivers: ReceiverSnapshot[] = Array.isArray(r.receivers) ? r.receivers : [];
       return sum + receivers.reduce((s, x) => s + (x.amountFen ?? 0), 0);
