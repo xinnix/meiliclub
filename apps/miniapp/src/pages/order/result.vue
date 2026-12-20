@@ -38,8 +38,11 @@ async function fetchOrder() {
 }
 
 function goOrders() {
-  // order/list 是 tabBar 页：redirectTo/redirectTo 类 API 跳 tabBar 页会静默失败（真机 F.1 实测），必须 switchTab
-  uni.switchTab({ url: '/pages/order/list' })
+  // order/list 已去 tabBar（非 tab 页）：redirectTo 替换结果页，避免返回落回「支付成功」页
+  uni.redirectTo({
+    url: '/pages/order/list',
+    fail: () => uni.reLaunch({ url: '/pages/order/list' }),
+  })
 }
 
 function goDetail() {

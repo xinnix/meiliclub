@@ -77,9 +77,8 @@ export async function buildSharePath(basePath: string): Promise<string> {
 
 /**
  * App.onShow 全局捕获测肤分享卡推荐码（SHARE_SKIN）。
- * 选点：skin/index 是 tabBar 页，tab 页 onLoad 仅在页面实例首次创建时触发——
- * 分享卡冷启动直达有效，但小程序已在后台时热启动直达，onLoad 不会重新触发，ref 会丢；
- * App.onShow 冷/热启动均触发且参数为本次启动值（staff-session 已有同点先例）。
+ * 选点：分享卡冷/热启动均需捕获，App.onShow 触发且参数为本次启动值（staff-session 已有同点先例），
+ * 不依赖页面 onLoad 时机（skin/index 已非 tab 页，但全局捕获仍统一兜底冷/热启动）。
  * path 前缀 pages/skin/ 同时覆盖入口页卡与报告页卡两个分享点；
  * 朋友圈单页模式（scene 1154）无登录态，不捕获。
  */

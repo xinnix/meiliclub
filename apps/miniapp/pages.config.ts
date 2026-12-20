@@ -103,22 +103,22 @@ export default defineUniPages({
         selectedIconPath: 'static/tabbar/home-active.png',
       },
       {
+        pagePath: 'pages/service/hub',
+        text: '服务',
+        iconPath: 'static/tabbar/service.png',
+        selectedIconPath: 'static/tabbar/service-active.png',
+      },
+      {
         pagePath: 'pages/mall/index',
         text: '商城',
         iconPath: 'static/tabbar/shop.png',
         selectedIconPath: 'static/tabbar/shop-active.png',
       },
       {
-        pagePath: 'pages/skin/index',
-        text: '测肤',
-        iconPath: 'static/tabbar/skin.png',
-        selectedIconPath: 'static/tabbar/skin-active.png',
-      },
-      {
-        pagePath: 'pages/order/list',
-        text: '订单',
-        iconPath: 'static/tabbar/orders.png',
-        selectedIconPath: 'static/tabbar/orders-active.png',
+        pagePath: 'pages/article/index',
+        text: '资讯',
+        iconPath: 'static/tabbar/news.png',
+        selectedIconPath: 'static/tabbar/news-active.png',
       },
       {
         pagePath: 'pages/profile/index',

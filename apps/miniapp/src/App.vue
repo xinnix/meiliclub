@@ -24,7 +24,7 @@ onShow(
     referrerInfo?: { extraData?: Record<string, unknown> }
   }) => {
     captureStaffSessionFromLaunch(options ?? {})
-    // 测肤分享卡推荐码全局捕获（skin/index 是 tab 页，onLoad 热启动不触发）
+    // 测肤分享卡推荐码全局捕获（冷/热启动都可能直达，统一在 App.onShow 兜底）
     captureSkinShareRef(options)
   },
 )

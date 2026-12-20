@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { SkinMeta } from '@/api/skin'
 /**
- * 测肤 tab 页（A-P2，定制方案 §7.3）：分段「测肤 / 测肤记录」。
+ * 测肤页（A-P2，定制方案 §7.3，已从 tabBar 改为普通页）：分段「测肤 / 测肤记录」。
  * 测肤 = 四道单选问卷 + 照片用途授权（拍照/报告仍独立页）；测肤记录 = SkinRecordList。
- * tabBar 页 keep-alive：meta/记录按需加载（首次可见才请求），跨段切换保持状态；
- * 其他页跳转经 storage 标记 skinTab=record 落在记录段（switchTab 不能带 query）。
+ * meta/记录按需加载（首次可见才请求），跨段切换保持状态；
+ * 其他页跳转经 storage 标记 skinTab=record 落在记录段（navigateTo 不带 query，沿用 storage 标记）。
  */
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
@@ -32,7 +32,7 @@ const awaitingLogin = ref(false)
 
 const meta = ref<SkinMeta | null>(null)
 const metaLoading = ref(false)
-/** 拉取失败/功能未开放：内联状态卡（tab 页启动即创建，失败不再 toast 打扰） */
+/** 拉取失败/功能未开放：内联状态卡（失败不 toast 打扰） */
 const metaState = ref<'ok' | 'error' | 'disabled'>('ok')
 const answers = ref<Record<string, string>>({})
 const consented = ref(false)
@@ -128,7 +128,7 @@ onShow(async () => {
     if (isLoggedIn.value && wasOnRecord) recordsRef.value?.load()
   }
 
-  // 按需加载：首次可见才请求（tab 页启动即创建，不能在 setup 里打接口）
+  // 按需加载：首次进入才请求（不在 setup 里打接口）
   if (isLoggedIn.value) {
     if (segment.value === 'test') loadMeta()
   } else {

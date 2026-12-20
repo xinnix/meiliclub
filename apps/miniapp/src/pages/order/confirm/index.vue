@@ -270,8 +270,11 @@ async function submitOrder() {
 }
 
 function goOrders() {
-  // order/list 是 tabBar 页：redirectTo 跳 tabBar 页会抛 redirectTo:fail（真机 F.1 同款坑），必须 switchTab
-  uni.switchTab({ url: '/pages/order/list' })
+  // order/list 已去 tabBar（非 tab 页）：redirectTo 替换确认页，返回落回购物车/商品页而非确认页
+  uni.redirectTo({
+    url: '/pages/order/list',
+    fail: () => uni.navigateTo({ url: '/pages/order/list' }),
+  })
 }
 </script>
 

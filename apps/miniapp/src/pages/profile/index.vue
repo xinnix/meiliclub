@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChannelBinding } from '@/api/channel'
-import { onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { authApi } from '@/api/auth'
 import { channelApi } from '@/api/channel'
@@ -8,11 +8,13 @@ import { mallApi } from '@/api/mall'
 import { pointsApi } from '@/api/points'
 import { referralApi } from '@/api/referral'
 import { skinApi } from '@/api/skin'
+import TodayForYouCard from '@/components/TodayForYouCard.vue'
 
 definePage({
   style: {
     navigationStyle: 'custom',
     backgroundColor: '#F6F5F8',
+    enablePullDownRefresh: true,
   },
 })
 
@@ -120,7 +122,19 @@ async function loadSummary(silent = false) {
   }
 }
 
-onShow(async () => {
+const todayCardRef = ref<InstanceType<typeof TodayForYouCard> | null>(null)
+
+onShow(() => {
+  void todayCardRef.value?.refresh()
+  void refreshProfile()
+})
+
+onPullDownRefresh(async () => {
+  await Promise.all([todayCardRef.value?.refresh(), refreshProfile()])
+  uni.stopPullDownRefresh()
+})
+
+async function refreshProfile() {
   const token = uni.getStorageSync('token')
   isLoggedIn.value = !!token
 
@@ -184,14 +198,20 @@ onShow(async () => {
   } catch (error) {
     console.error('刷新门店绑定失败:', error)
   }
-})
+}
 
 function goToLogin() {
   uni.navigateTo({ url: '/pages/login' })
 }
 
+/** 我的订单：已去 tabBar（非 tab 页），走 navigateTo */
 function goToOrders() {
-  uni.switchTab({ url: '/pages/order/list' })
+  uni.navigateTo({ url: '/pages/order/list' })
+}
+
+/** 测肤主入口：已去 tabBar（非 tab 页），走 navigateTo */
+function goToSkin() {
+  uni.navigateTo({ url: '/pages/skin/index' })
 }
 
 /** 我的门店：已绑定进详情；未绑定去领券选店（登录门槛由目标页处理） */
@@ -232,9 +252,9 @@ function goToServiceProfile() {
 }
 
 function goToSkinArchive() {
-  // 皮肤档案并入测肤 tab 页的「测肤记录」段：switchTab 不能带 query，用 storage 标记
+  // 皮肤档案并入测肤页的「测肤记录」段：页面 onShow 消费 skinTab=record（沿用 storage 标记）
   uni.setStorageSync('skinTab', 'record')
-  uni.switchTab({ url: '/pages/skin/index' })
+  uni.navigateTo({ url: '/pages/skin/index' })
 }
 
 function goToServiceFeed() {
@@ -322,6 +342,27 @@ function handleLogout() {
           <text class="mem-login-cta-text">微信一键登录</text>
         </view>
       </template>
+    </view>
+
+    <!-- 顶部快捷入口：我的订单 / AI 测肤（已去 tabBar，显眼入口直达） -->
+    <view class="quick-grid">
+      <view class="quick-card" @tap="goToOrders">
+        <view class="quick-dot purple" />
+        <text class="quick-title">我的订单</text>
+        <text class="quick-sub">查看全部订单与物流</text>
+        <text class="quick-link">全部订单 ›</text>
+      </view>
+      <view class="quick-card" @tap="goToSkin">
+        <view class="quick-dot lime" />
+        <text class="quick-title">AI 测肤</text>
+        <text class="quick-sub">{{ skinSummary || '测肤生成专属报告' }}</text>
+        <text class="quick-link">去测肤 ›</text>
+      </view>
+    </view>
+
+    <!-- 小芬 · 今日为你卡（自首页迁入，含 tips/服务提醒/券 chips 数据与交互） -->
+    <view class="today-section">
+      <TodayForYouCard ref="todayCardRef" />
     </view>
 
     <!-- stats 行（演示 s-me stats：积分/券/推荐，三等分 + 发丝线分隔） -->
@@ -615,6 +656,74 @@ function handleLogout() {
   font-size: 22rpx;
   color: #8a8a92;
   letter-spacing: 1rpx;
+}
+
+/* 顶部快捷入口（我的订单 / AI 测肤）：比 twocol mini 更显眼 */
+.quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20rpx;
+  margin-bottom: 24rpx;
+}
+
+.quick-card {
+  background: linear-gradient(180deg, #f7f2fb 0%, #ffffff 100%);
+  border: 1rpx solid #d2c2e8;
+  border-radius: 40rpx;
+  padding: 30rpx 28rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.quick-dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  margin-bottom: 12rpx;
+
+  &.purple {
+    background: #6e47b0;
+  }
+
+  &.lime {
+    background: #b7c85a;
+  }
+}
+
+.quick-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+}
+
+.quick-sub {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #8a8a92;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+
+.quick-link {
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #6e47b0;
+}
+
+/* 今日为你卡：与下方卡片同节奏 */
+.today-section {
+  margin-bottom: 24rpx;
 }
 
 /* 双格快捷卡（演示 twocol mini） */
