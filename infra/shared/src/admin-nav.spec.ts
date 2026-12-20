@@ -146,6 +146,18 @@ describe('canSeeNavPage 判定链', () => {
     expect(canSeeNavPage(settings!, { permissions: ['setting:ai:read'] })).toBe(true);
   });
 
+  it('payment 配置域（2026-12-20 自 channel 拆出）可进 /settings 且是可授予资源', () => {
+    const settings = ADMIN_NAV_PAGES.find((p) => p.key === '/settings');
+    expect((settings!.permission as string[]).includes('setting:payment:read')).toBe(true);
+    expect(canSeeNavPage(settings!, { permissions: ['setting:payment:read'] })).toBe(true);
+    expect(GRANT_PERMISSIONS).toContain('setting:payment:read');
+    expect(GRANT_PERMISSIONS).toContain('setting:payment:update');
+    const channelGrant = GRANT_GROUPS.flatMap((g) => g.resources).find(
+      (r) => r.resource === 'setting:channel',
+    );
+    expect(channelGrant?.label).not.toContain('支付');
+  });
+
   it('super_admin 整站放行', () => {
     expect(
       canSeeNavPage(page('role:read'), { permissions: [], roles: [{ slug: 'super_admin' }] }),

@@ -85,13 +85,16 @@ describe('RBAC 迁移映射', () => {
     }
   });
 
-  it('menu:settings 迁移后能进 /settings（5 个配置域任一即可）', () => {
+  it('menu:settings 迁移后能进 /settings（7 个配置域任一即可，且含 payment）', () => {
     const visible = pagesVisibleTo(MAPPING['menu:settings']);
     expect(visible).toContain('/settings');
+    expect(MAPPING['menu:settings']).toContain('setting:payment:read');
   });
 
-  it('setting:read → 5 个配置域 read（旧全局配置读者迁移后仍可看全部域）', () => {
+  it('setting:read → 6 个配置域 read（旧全局配置读者迁移后仍可看全部域，含 payment）', () => {
     const migrated = SETTING_DOMAINS.map((d) => `setting:${d}:read`);
+    expect(SETTING_DOMAINS).toContain('payment');
+    expect(migrated).toContain('setting:payment:read');
     expect(pagesVisibleTo(migrated)).toContain('/settings');
   });
 

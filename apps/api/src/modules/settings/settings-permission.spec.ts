@@ -15,7 +15,7 @@ const superAdmin = { permissions: [], roles: [{ slug: 'super_admin' }] };
 
 describe('平台参数分域', () => {
   it('全部分组都声明了 domain', () => {
-    const domains = ['base', 'channel', 'ai', 'kf', 'rules', 'itemcode'];
+    const domains = ['base', 'channel', 'payment', 'ai', 'kf', 'rules', 'itemcode'];
     for (const group of SETTING_GROUPS) {
       expect(domains).toContain(group.domain);
     }
@@ -23,16 +23,25 @@ describe('平台参数分域', () => {
 
   it('每个 domain 至少被一个分组使用（不留空域）', () => {
     const used = new Set(SETTING_GROUPS.map((g) => g.domain));
-    expect([...used].sort()).toEqual(['ai', 'base', 'channel', 'itemcode', 'kf', 'rules']);
+    expect([...used].sort()).toEqual([
+      'ai',
+      'base',
+      'channel',
+      'itemcode',
+      'kf',
+      'payment',
+      'rules',
+    ]);
   });
 
-  it('super_admin 可读全部 6 个域', () => {
+  it('super_admin 可读全部 7 个域', () => {
     expect(readableDomains(superAdmin).sort()).toEqual([
       'ai',
       'base',
       'channel',
       'itemcode',
       'kf',
+      'payment',
       'rules',
     ]);
   });
@@ -54,6 +63,16 @@ describe('平台参数分域', () => {
 
   it('持有 update 但没有 read 时也不可读（读写分离，不隐含）', () => {
     expect(readableDomains(user(['setting:base:update']))).toEqual([]);
+  });
+
+  it('旧全局 setting:read 不再授予任何域（迁移由 rbac-migrate-nav.ts 负责展开）', () => {
+    expect(readableDomains(user(['setting:read']))).toEqual([]);
+  });
+
+  it('只有 channel 权限时读不到 payment（支付设置已自 channel 拆出）', () => {
+    const domains = readableDomains(user(['setting:channel:read']));
+    expect(domains).toEqual(['channel']);
+    expect(domains).not.toContain('payment');
   });
 
   it('多域权限取并集', () => {
@@ -91,7 +110,7 @@ describe('分组级读写判定', () => {
 
   it('权限字符串按分组实际 domain 生成（跨组同域共享权限）', () => {
     expect(permissionOfGroup('points', 'update')).toBe('setting:rules:update');
-    expect(permissionOfGroup('wepay', 'read')).toBe('setting:channel:read');
+    expect(permissionOfGroup('wepay', 'read')).toBe('setting:payment:read');
     expect(permissionOfGroup('aibot', 'update')).toBe('setting:ai:update');
   });
 });
@@ -99,8 +118,12 @@ describe('分组级读写判定', () => {
 describe('配置域业务归属（防归错域）', () => {
   const domainOf = (key: string) => SETTING_GROUPS.find((g) => g.key === key)!.domain;
 
-  it('支付凭据属 channel（不该被客服主管看到）', () => {
-    expect(domainOf('wepay')).toBe('channel');
+  it('支付凭据属 payment（独立域，channel 权限不可见）', () => {
+    expect(domainOf('wepay')).toBe('payment');
+    expect(domainOf('wepay_sp')).toBe('payment');
+    expect(domainOf('miniapp')).toBe('channel');
+    expect(domainOf('wecom')).toBe('channel');
+    expect(domainOf('sidebar')).toBe('channel');
   });
 
   it('客服接入与接待策略都属 kf（2026-11-19 拆组但域不变）', () => {

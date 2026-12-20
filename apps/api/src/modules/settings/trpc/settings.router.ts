@@ -17,7 +17,7 @@ import {
  * 平台参数配置 router —— **按配置域分权**。
  *
  * 权限粒度：`setting:<domain>:read` / `setting:<domain>:update`，
- * domain ∈ base | channel | ai | kf | rules（见 shared settings-catalog）。
+ * domain ∈ base | channel | payment | ai | kf | rules | itemcode（见 shared settings-catalog）。
  *
  * 判定逻辑在 ../settings-permission.ts（纯函数，有单测）；
  * 本文件只负责把它接到 tRPC 上。
