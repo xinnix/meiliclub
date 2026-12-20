@@ -194,7 +194,72 @@ export const DEMO = {
   wangContact: { openId: 'demo-contact-wang', nickname: '王女士（演示）' },
   /** 平台参数：到店券码 HMAC 密钥（存在即跳过，绝不覆盖） */
   hmacSettingKey: 'COUPON_CODE_HMAC_SECRET',
+  /** 12-25 演示分账增量（v2）：固定 id / 前缀；只连 seed-settlement / verify-settlement / reset-settlement */
+  settlement: {
+    capBps: 3000,
+    capSettingKey: 'PROFIT_SHARING_CAP_BPS',
+    capSettingGroup: 'profit_sharing',
+    enabledSettingKey: 'PROFIT_SHARING_ENABLED',
+    collectModeSettingKey: 'WX_PAY_COLLECT_MODE',
+    /** 规则固定 id（DEFAULT 维度；DEALER 20% + STORE 10% = 30% ≤ cap 3000，品牌得余 70%） */
+    rules: [
+      { id: 'demo-ps-rule-dealer', beneficiary: 'DEALER', rateBps: 2000 },
+      { id: 'demo-ps-rule-store', beneficiary: 'STORE', rateBps: 1000 },
+    ],
+    /** 演示商品「分账演示商品」¥100（10000 分），ACTIVE、有库存、商城列表可见 */
+    product: {
+      id: 'demo-ps-product-100',
+      slug: 'demo-settlement-product',
+      name: '分账演示商品',
+      priceFen: 10000,
+      category: '演示专区',
+      stock: 99,
+    },
+    /** 预造已完成订单 2–3 笔（固定 id / 订单号）；金额分 */
+    orders: [
+      { key: '100', id: 'demo-ps-order-100', orderNo: 'demoqs-100', totalAmountFen: 10000 },
+      { key: '298', id: 'demo-ps-order-298', orderNo: 'demoqs-298', totalAmountFen: 29800 },
+      { key: '398', id: 'demo-ps-order-398', orderNo: 'demoqs-398', totalAmountFen: 39800 },
+    ],
+  },
 } as const;
+
+/** 读取平台参数有效值（DB SystemSetting 优先，缺省取 env；只读，不写） */
+export async function getEffectiveSetting(
+  prisma: ReturnType<typeof newPrisma>,
+  key: string,
+): Promise<{ value: string | undefined; source: 'db' | 'env' | 'none' }> {
+  const row = await prisma.systemSetting.findUnique({ where: { key } });
+  if (row && row.value !== null && row.value !== '') return { value: row.value, source: 'db' };
+  const envVal = process.env[key];
+  if (envVal !== undefined && envVal !== '') return { value: envVal, source: 'env' };
+  return { value: undefined, source: 'none' };
+}
+
+/**
+ * 12-25 演示红线（只读校验，绝不写这两个开关）：
+ *   PROFIT_SHARING_ENABLED 必须为 false（不得开启真实资金分账）
+ *   WX_PAY_COLLECT_MODE 必须为 BRAND（或未配置，默认 BRAND）
+ */
+export async function assertSettlementSwitchesSafe(
+  prisma: ReturnType<typeof newPrisma>,
+): Promise<{ enabled: string; collectMode: string }> {
+  const enabled = await getEffectiveSetting(prisma, DEMO.settlement.enabledSettingKey);
+  const collectMode = await getEffectiveSetting(prisma, DEMO.settlement.collectModeSettingKey);
+  const enabledVal = (enabled.value ?? 'false').trim().toLowerCase();
+  const modeVal = (collectMode.value ?? 'BRAND').trim().toUpperCase();
+  if (enabledVal === 'true') {
+    throw new Error(
+      `PROFIT_SHARING_ENABLED=${enabled.value}（来源 ${enabled.source}）：12-25 演示红线要求保持 false，本脚本不写该开关，请人工改回`,
+    );
+  }
+  if (modeVal !== 'BRAND') {
+    throw new Error(
+      `WX_PAY_COLLECT_MODE=${collectMode.value}（来源 ${collectMode.source}）：12-25 演示红线要求保持 BRAND，本脚本不写该开关，请人工改回`,
+    );
+  }
+  return { enabled: enabledVal, collectMode: modeVal };
+}
 
 // ─── manifest（行 id 清单）：复位/清数的唯一依据 ─────────────────────────
 
