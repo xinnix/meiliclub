@@ -196,6 +196,129 @@ describe('StaffMonoClientService.queryOverview（P1 今天页速览）', () => {
   });
 });
 
+describe('StaffMonoClientService.queryGuideOverview（item 103 美导巡店看板）', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  const MONO_PAYLOAD = {
+    days: 30,
+    generatedAt: '2026-12-20T02:00:00.000Z',
+    summary: {
+      guideCount: 1,
+      activeGuideCount: 1,
+      storeCount: 1,
+      visitedStoreCount: 1,
+      visitRate: 1,
+    },
+    guides: [
+      {
+        guideExtId: 301,
+        name: '王小丽',
+        guideCode: 'MD0301',
+        phoneTail: '0001',
+        status: 1,
+        ownerType: 'DEALER',
+        dealerId: 55,
+        dealerName: '华东经销商',
+        storeCount: 1,
+        visitedStoreCount: 1,
+        visitRate: 1,
+        lastVisitAt: '2026-12-19T09:30:00.000Z',
+      },
+    ],
+    stores: [
+      {
+        storeExtId: 88,
+        name: '滨江银泰店',
+        dealerId: 55,
+        dealerName: '华东经销商',
+        managingGuides: [
+          {
+            guideExtId: 301,
+            name: '王小丽',
+            ownerType: 'DEALER',
+            visited: true,
+            lastVisitAt: '2026-12-19T09:30:00.000Z',
+          },
+        ],
+        visitCount: 1,
+        visited: true,
+        lastVisitAt: '2026-12-19T09:30:00.000Z',
+      },
+    ],
+  };
+
+  it('未启用/缺配置 → ItemcodeConfigError（不出网）', async () => {
+    const s1 = makeService({ ...FULL_ENV, ITEMCODE_ENABLED: undefined });
+    await expect(s1.queryGuideOverview(12)).rejects.toThrow(ItemcodeConfigError);
+    const s2 = makeService({ ...FULL_ENV, ITEMCODE_API_URL: undefined });
+    await expect(s2.queryGuideOverview(12)).rejects.toThrow(/缺少配置：ITEMCODE_API_URL/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('URL/入参拼装：days 缺省 30，dealerId 不传不拼；200 按契约解析', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse(MONO_PAYLOAD));
+    const s = makeService(FULL_ENV);
+    const res = await s.queryGuideOverview(12);
+    expect(res).toEqual(MONO_PAYLOAD);
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.origin + url.pathname).toBe(
+      'https://mono.example.com/api/open/mall/query/guide_overview',
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({ staffUserId: '12', days: '30' });
+    expect(init.method).toBe('GET');
+  });
+
+  it('dealerId 显式传入才拼；days 透传', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse(MONO_PAYLOAD));
+    const s = makeService(FULL_ENV);
+    await s.queryGuideOverview(12, { days: 7, dealerId: 55 });
+    const [url] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      staffUserId: '12',
+      days: '7',
+      dealerId: '55',
+    });
+  });
+
+  it('200 但响应不符合契约 → ItemcodeApiError(RESPONSE_INVALID)', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ days: 30 }));
+    const s = makeService(FULL_ENV);
+    const err = await s.queryGuideOverview(12).catch((e) => e);
+    expect(err).toBeInstanceOf(ItemcodeApiError);
+    expect(err.code).toBe('RESPONSE_INVALID');
+  });
+
+  it('错误分级：403 SCOPE_DENIED → ItemcodeScopeError；401 → Auth；500 → Api', async () => {
+    const s = makeService(FULL_ENV);
+    fetchMock.mockResolvedValueOnce(
+      errResponse(403, { error: { code: 'SCOPE_DENIED', message: '范围外' } }),
+    );
+    const scopeErr = await s.queryGuideOverview(12, { dealerId: 99 }).catch((e) => e);
+    expect(scopeErr.name).toBe('ItemcodeScopeError');
+    expect(scopeErr.status).toBe(403);
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(401, { error: { code: 'SIGN_INVALID', message: '签名不匹配' } }),
+    );
+    const authErr = await s.queryGuideOverview(12).catch((e) => e);
+    expect(authErr.name).toBe('ItemcodeAuthError');
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(500, { error: { code: 'INTERNAL', message: 'boom' } }),
+    );
+    const apiErr = await s.queryGuideOverview(12).catch((e) => e);
+    expect(apiErr.name).toBe('ItemcodeApiError');
+  });
+});
+
 describe('StaffMonoClientService.queryStoreMetrics（H1+H2 门店健康度，失败不 block）', () => {
   const fetchMock = vi.fn();
 

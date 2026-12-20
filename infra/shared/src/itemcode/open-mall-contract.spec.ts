@@ -14,11 +14,13 @@ import {
   EXAMPLE_CODE_SEGMENT,
   EXAMPLE_DEALERS_PAGE,
   EXAMPLE_EXPERTS_PAGE,
+  EXAMPLE_GUIDE_OVERVIEW_RESPONSE,
   EXAMPLE_INSPECT_RESULT,
   EXAMPLE_PRODUCTS_PAGE,
   EXAMPLE_STAFF_TICKET_PAYLOAD,
   EXAMPLE_VERIFY_RESULT,
   ExpertsPageSchema,
+  GuideOverviewResponseSchema,
   InspectResultSchema,
   ProductsPageSchema,
   QUERY_ENDPOINTS,
@@ -48,6 +50,14 @@ describe('open-mall-contract 示例与 schema 一致性', () => {
 
   it('products 示例通过 ProductsPageSchema', () => {
     expect(ProductsPageSchema.parse(EXAMPLE_PRODUCTS_PAGE)).toEqual(EXAMPLE_PRODUCTS_PAGE);
+  });
+
+  it('guide_overview 示例通过 GuideOverviewResponseSchema（item 103）', () => {
+    expect(GuideOverviewResponseSchema.parse(EXAMPLE_GUIDE_OVERVIEW_RESPONSE)).toEqual(
+      EXAMPLE_GUIDE_OVERVIEW_RESPONSE,
+    );
+    expect(QUERY_ENDPOINTS.guide_overview).toBe('/open/mall/query/guide_overview');
+    expect(QUERY_SCOPES.guide_overview).toBe('query:guide_overview');
   });
 
   it('inspect 示例通过 InspectResultSchema', () => {

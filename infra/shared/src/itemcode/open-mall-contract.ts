@@ -547,6 +547,8 @@ export const QUERY_ENDPOINTS = {
   customer_activity: '/open/mall/query/customer_activity',
   /** 门店健康度 mono 域指标（meiliclub 每日快照拉取；两仓同步维护，形状冻结于 shared/store-health.ts） */
   store_metrics: '/open/mall/query/store_metrics',
+  /** 经销商美导巡店看板（item 103；两仓同步维护） */
+  guide_overview: '/open/mall/query/guide_overview',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
@@ -559,6 +561,7 @@ export const QUERY_SCOPES: Record<QueryType, string> = {
   products: 'query:products',
   customer_activity: 'query:customer_activity',
   store_metrics: 'query:store_metrics',
+  guide_overview: 'query:guide_overview',
 };
 
 /** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */
@@ -741,6 +744,116 @@ export const CustomerActivityRowSchema = z.object({
   returnStatus: z.number().int().nullable(),
 });
 export type CustomerActivityRow = z.infer<typeof CustomerActivityRowSchema>;
+
+// ============================================
+// 经销商美导巡店看板（item 103，GET /open/mall/query/guide_overview）
+// 数据源 mono：user_guide（归属 dealerId）、user_guide_store（美导下辖门店）、
+// guide_store_visit（巡店签到）。meiliclub 侧合并本地门店健康快照出员工端响应。
+// ============================================
+
+export const GuideOverviewQuerySchema = z.object({
+  staffUserId: z.coerce.number().int().positive(),
+  days: z.coerce.number().int().min(1).max(90).default(30),
+  /** 仅 HQ 可用：下钻到某个经销商子树；DEALER 传范围外 dealerId 报 SCOPE_DENIED */
+  dealerId: z.coerce.number().int().positive().optional(),
+});
+
+export const GuideOverviewGuideSchema = z.object({
+  guideExtId: z.number().int(),
+  name: z.string(),
+  guideCode: z.string().nullable(),
+  phoneTail: z.string().nullable(),
+  status: z.number().int().nullable(),
+  ownerType: z.enum(['DEALER', 'HQ']),
+  dealerId: z.number().int().nullable(),
+  dealerName: z.string().nullable(),
+  storeCount: z.number().int(),
+  visitedStoreCount: z.number().int(),
+  visitRate: z.number().nullable(), // 0..1，4 位小数；分母 0 → null
+  lastVisitAt: z.string().nullable(), // ISO
+});
+
+export const GuideOverviewManagingGuideSchema = z.object({
+  guideExtId: z.number().int(),
+  name: z.string(),
+  ownerType: z.enum(['DEALER', 'HQ']),
+  visited: z.boolean(),
+  lastVisitAt: z.string().nullable(),
+});
+
+export const GuideOverviewStoreSchema = z.object({
+  storeExtId: z.number().int(),
+  name: z.string(),
+  dealerId: z.number().int().nullable(),
+  dealerName: z.string().nullable(),
+  managingGuides: z.array(GuideOverviewManagingGuideSchema),
+  visitCount: z.number().int(),
+  visited: z.boolean(),
+  lastVisitAt: z.string().nullable(),
+});
+
+export const GuideOverviewResponseSchema = z.object({
+  days: z.number().int(),
+  generatedAt: z.string(),
+  summary: z.object({
+    guideCount: z.number().int(),
+    activeGuideCount: z.number().int(),
+    storeCount: z.number().int(),
+    visitedStoreCount: z.number().int(),
+    visitRate: z.number().nullable(),
+  }),
+  guides: z.array(GuideOverviewGuideSchema),
+  stores: z.array(GuideOverviewStoreSchema),
+});
+export type GuideOverviewResponse = z.infer<typeof GuideOverviewResponseSchema>;
+
+export const EXAMPLE_GUIDE_OVERVIEW_RESPONSE: GuideOverviewResponse = {
+  days: 30,
+  generatedAt: '2026-12-20T02:00:00.000Z',
+  summary: {
+    guideCount: 1,
+    activeGuideCount: 1,
+    storeCount: 1,
+    visitedStoreCount: 1,
+    visitRate: 1,
+  },
+  guides: [
+    {
+      guideExtId: 301,
+      name: '王小丽',
+      guideCode: 'MD0301',
+      phoneTail: '0001',
+      status: 1,
+      ownerType: 'DEALER',
+      dealerId: 55,
+      dealerName: '罗丽芬华东经销商',
+      storeCount: 1,
+      visitedStoreCount: 1,
+      visitRate: 1,
+      lastVisitAt: '2026-12-19T09:30:00.000Z',
+    },
+  ],
+  stores: [
+    {
+      storeExtId: 88,
+      name: '罗丽芬滨江银泰店',
+      dealerId: 55,
+      dealerName: '罗丽芬华东经销商',
+      managingGuides: [
+        {
+          guideExtId: 301,
+          name: '王小丽',
+          ownerType: 'DEALER',
+          visited: true,
+          lastVisitAt: '2026-12-19T09:30:00.000Z',
+        },
+      ],
+      visitCount: 1,
+      visited: true,
+      lastVisitAt: '2026-12-19T09:30:00.000Z',
+    },
+  ],
+};
 
 /** 员工票固定验签向量(与 mono 侧签票互为镜像的测试锚点) */
 export const EXAMPLE_STAFF_TICKET_PAYLOAD: StaffTicketPayload = {

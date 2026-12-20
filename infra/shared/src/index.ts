@@ -3999,7 +3999,27 @@ export {
   StaffTicketPayloadSchema,
   CustomerActivityQuerySchema,
   CustomerActivityRowSchema,
+  GuideOverviewQuerySchema,
+  GuideOverviewGuideSchema,
+  GuideOverviewManagingGuideSchema,
+  GuideOverviewStoreSchema,
+  GuideOverviewResponseSchema,
+  EXAMPLE_GUIDE_OVERVIEW_RESPONSE,
 } from './itemcode/open-mall-contract.js';
+
+// ─── 员工端经销商美导看板（item 103）───
+export {
+  StaffGuideHealthSchema,
+  StaffGuideOverviewStoreSchema,
+  StaffGuideOverviewResponseSchema,
+  StaffGuideDetailResponseSchema,
+} from './staff-guide-overview.js';
+export type {
+  StaffGuideHealth,
+  StaffGuideOverviewStore,
+  StaffGuideOverviewResponse,
+  StaffGuideDetailResponse,
+} from './staff-guide-overview.js';
 
 // ─── 门店健康度（H1+H2：store_metrics 拉取契约 + 快照行 + /api/staff/health 出参 + 合成口径单源）───
 export {
@@ -4055,6 +4075,7 @@ export type {
   StaffTicketErrorCode,
   CustomerActivityQuery,
   CustomerActivityRow,
+  GuideOverviewResponse,
 } from './itemcode/open-mall-contract.js';
 
 export {

@@ -13,6 +13,7 @@ import { StaffAuthController } from './rest/staff-auth.controller';
 import { StaffChatController } from './rest/staff-chat.controller';
 import { StaffOrdersController } from './rest/staff-orders.controller';
 import { StaffHealthController } from './rest/staff-health.controller';
+import { StaffGuideOverviewController } from './rest/staff-guide-overview.controller';
 import { StaffInfoController } from './rest/staff-info.controller';
 import { StaffContentController } from './rest/staff-content.controller';
 import { StaffTasksController } from './rest/staff-tasks.controller';
@@ -26,6 +27,7 @@ import { StaffAiTextService } from './services/staff-ai-text.service';
 import { StaffMonoClientService } from './services/staff-mono-client.service';
 import { StaffSessionService } from './services/staff-session.service';
 import { StaffStoreVisitService } from './services/staff-store-visit.service';
+import { StaffGuideOverviewService } from './services/staff-guide-overview.service';
 import { StaffStoreHealthService } from './services/staff-store-health.service';
 import { StaffTaskRulesService } from './services/staff-task-rules.service';
 import { StaffTaskScopeService } from './services/staff-task-scope.service';
@@ -80,6 +82,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffChatController,
     StaffOrdersController,
     StaffHealthController,
+    StaffGuideOverviewController,
     StaffTasksController,
     StaffCustomersController,
     StaffInfoController,
@@ -92,6 +95,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffSessionService,
     StaffMonoClientService,
     StaffStoreVisitService,
+    StaffGuideOverviewService,
     StaffStoreHealthService,
     StaffJwtGuard,
     {
