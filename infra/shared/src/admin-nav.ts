@@ -594,12 +594,14 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         key: '/settings',
         label: '平台参数',
         icon: 'SettingOutlined',
-        // 六个配置域任一可读即可进入（页内 Tab 与分组卡片再按域裁剪）；
+        // 七个配置域任一可读即可进入（页内 Tab 与分组卡片再按域裁剪）；
         // kf 域（微信客服接入与接待策略）2026-11-19 回归本页；
-        // itemcode 域（一物一码中台）2026-11-30 独立成域，不属微信生态
+        // itemcode 域（一物一码中台）2026-11-30 独立成域，不属微信生态；
+        // payment 域（微信支付直连 / 服务商）2026-12-20 自 channel 拆出独立成域
         permission: [
           'setting:base:read',
           'setting:channel:read',
+          'setting:payment:read',
           'setting:ai:read',
           'setting:kf:read',
           'setting:rules:read',
@@ -1013,7 +1015,12 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       {
         resource: 'setting:channel',
-        label: '平台参数 · 渠道凭据（小程序 / 支付 / 企微 / 侧边栏）',
+        label: '平台参数 · 渠道凭据（小程序 / 企微 / 侧边栏）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      {
+        resource: 'setting:payment',
+        label: '平台参数 · 支付设置（微信支付直连 / 服务商 / 进件 / 分账凭据）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {
@@ -1116,6 +1123,7 @@ export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
     'system:read',
     'setting:base:read',
     'setting:channel:read',
+    'setting:payment:read',
     'setting:ai:read',
     'setting:kf:read',
     'setting:rules:read',
@@ -1144,5 +1152,5 @@ export const MENU_PERMISSION_MIGRATION_MAP: Record<string, string[]> = {
   'menu:landinglead': [],
 };
 
-/** 旧全局 setting:read/update → 5 个配置域（保持原可见范围不变） */
-export const SETTING_DOMAIN_KEYS = ['base', 'channel', 'ai', 'kf', 'rules'] as const;
+/** 旧全局 setting:read/update → 6 个配置域（保持原可见范围不变；payment 2026-12-20 自 channel 拆出） */
+export const SETTING_DOMAIN_KEYS = ['base', 'channel', 'payment', 'ai', 'kf', 'rules'] as const;

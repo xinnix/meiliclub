@@ -14,7 +14,7 @@ const useReadableDomains = (): Set<string> | null => {
     if (isSuperAdminUser(user)) return null; // null = 全部
     const owned = user?.permissions ?? [];
     return new Set(
-      ['base', 'channel', 'ai', 'kf', 'rules', 'itemcode'].filter((d) =>
+      ['base', 'channel', 'payment', 'ai', 'kf', 'rules', 'itemcode'].filter((d) =>
         owned.includes(`setting:${d}:read`),
       ),
     );
@@ -79,7 +79,7 @@ const SettingsTabs = ({ readableDomains }: { readableDomains: Set<string> | null
         type="warning"
         showIcon
         message="当前账号没有平台参数的编辑权限"
-        description="如需查看或修改配置，请联系管理员在「系统设置 → 角色权限 → 系统设置」中授予对应的配置域权限（基础设施 / 渠道凭据 / AI / 微信客服 / 业务规则）。"
+        description="如需查看或修改配置，请联系管理员在「系统设置 → 角色权限 → 系统设置」中授予对应的配置域权限（基础设施 / 渠道凭据 / 支付设置 / AI / 微信客服 / 业务规则 / 一物一码中台）。"
       />
     );
   }

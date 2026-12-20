@@ -47,11 +47,12 @@ export interface SettingFieldDef {
  * 配置域：平台参数按「谁负责改」的粒度分权。
  * 权限 = `setting:<domain>:read` / `setting:<domain>:update`。
  */
-export type SettingDomain = 'base' | 'channel' | 'ai' | 'kf' | 'rules' | 'itemcode';
+export type SettingDomain = 'base' | 'channel' | 'payment' | 'ai' | 'kf' | 'rules' | 'itemcode';
 
 export const SETTING_DOMAIN_LABELS: Record<SettingDomain, string> = {
   base: '基础设施',
   channel: '渠道凭据',
+  payment: '支付设置',
   ai: 'AI 能力',
   kf: '微信客服',
   rules: '业务规则',
@@ -237,11 +238,11 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'wepay',
-    domain: 'channel',
+    domain: 'payment',
     kind: 'system',
     label: '微信支付',
     description:
-      'JSAPI 支付与退款（商户平台 APIv3）。WX_PAY_MODE=direct 走直连普通商户（默认）；WX_PAY_MODE=partner 切微信支付普通服务商模式，直接复用「微信支付（服务商）」组的 WX_PAY_SP_* 凭据，无需重复填写直连商户号 / APIv3 密钥 / 证书',
+      'JSAPI 支付与退款（商户平台 APIv3）。接入模式 direct（直连普通商户，默认）与 partner（微信支付普通服务商）二选一：direct 填本组直连商户凭据；partner 直接复用下方「微信支付（服务商）」组的 WX_PAY_SP_* 凭据，无需重复填写直连商户号 / APIv3 密钥 / 证书。订单收款方模式 WX_PAY_COLLECT_MODE 仅 partner 模式生效',
     guideLabel: '微信支付商户平台',
     guideUrl: 'https://pay.weixin.qq.com',
     fields: [
@@ -260,6 +261,20 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         placeholder: 'direct',
       },
       {
+        key: 'WX_PAY_COLLECT_MODE',
+        label: '订单收款方模式',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'BRAND',
+        options: [
+          { label: '品牌子公司统一收款（BRAND，默认）', value: 'BRAND' },
+          { label: '门店独立收款（STORE）', value: 'STORE' },
+        ],
+        help: 'BRAND（默认）= 全部订单由品牌子公司特约商户号（WX_PAY_SUB_MCH_ID）收款（现状）；STORE = 订单归属门店且为独立主体（已进件、非直营同主体、有特约商户号）时由门店特约商户号收款（连锁品牌分账「门店独立收款」），无归属 / 直营同主体 / 门店缺商户号回落品牌户。仅 WX_PAY_MODE=partner 时生效，否则按 BRAND 处理并告警',
+        placeholder: 'BRAND',
+      },
+      {
         key: 'WX_PAY_APP_ID',
         label: '支付 AppID',
         type: 'text',
@@ -275,20 +290,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: 'partner 模式必填：本品牌子公司在服务商下的收款特约商户号（sub_mchid，同时是连锁品牌分账的 brand_mchid，也是 BRAND 模式/回落时的收款方）。WX_PAY_COLLECT_MODE=STORE 时独立主体门店改由门店特约商户号收款。direct 模式留空',
       },
       {
-        key: 'WX_PAY_COLLECT_MODE',
-        label: '订单收款方模式',
-        type: 'text',
-        isSecret: false,
-        optional: true,
-        defaultValue: 'BRAND',
-        options: [
-          { label: '品牌子公司统一收款（BRAND，默认）', value: 'BRAND' },
-          { label: '门店独立收款（STORE）', value: 'STORE' },
-        ],
-        help: 'BRAND（默认）= 全部订单由品牌子公司特约商户号（WX_PAY_SUB_MCH_ID）收款（现状）；STORE = 订单归属门店且为独立主体（已进件、非直营同主体、有特约商户号）时由门店特约商户号收款（连锁品牌分账「门店独立收款」），无归属 / 直营同主体 / 门店缺商户号回落品牌户。仅 WX_PAY_MODE=partner 时生效，否则按 BRAND 处理并告警',
-        placeholder: 'BRAND',
-      },
-      {
         key: 'WX_PAY_SUB_APP_ID',
         label: '特约子商户 AppID（选填）',
         type: 'text',
@@ -301,21 +302,21 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '商户号',
         type: 'text',
         isSecret: false,
-        help: '仅 WX_PAY_MODE=direct 时生效；partner 模式复用「微信支付（服务商）」组的 WX_PAY_SP_MCH_ID',
+        help: '直连商户凭据（direct 模式必填）：仅 WX_PAY_MODE=direct 时生效；partner 模式复用「微信支付（服务商）」组的 WX_PAY_SP_MCH_ID',
       },
       {
         key: 'WX_PAY_API_KEY',
         label: 'APIv3 密钥',
         type: 'secret',
         isSecret: true,
-        help: '商户平台「账户中心 → API 安全」设置，用于回调报文解密',
+        help: '直连商户凭据：商户平台「账户中心 → API 安全」设置，用于回调报文解密',
       },
       {
         key: 'WX_PAY_SERIAL_NO',
         label: '商户证书序列号',
         type: 'text',
         isSecret: false,
-        help: '商户平台「API 安全」查看',
+        help: '直连商户凭据：商户平台「API 安全」查看',
       },
       {
         key: 'WX_PAY_PRIVATE_KEY_PEM',
@@ -341,29 +342,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         placeholder: '-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----',
       },
       {
-        key: 'WX_PAY_PRIVATE_KEY_PATH',
-        label: '商户私钥文件路径（兼容）',
-        type: 'text',
-        isSecret: false,
-        help: '容器内路径（如 /app/certs/apiclient_key.pem）。已粘贴 PEM 内容时忽略此项',
-      },
-      {
-        key: 'WX_PAY_PUBLIC_KEY_PATH',
-        label: '微信支付公钥文件路径（兼容）',
-        type: 'text',
-        isSecret: false,
-        help: '已粘贴 PEM 内容时忽略此项',
-      },
-      {
-        key: 'WX_PAY_SANDBOX',
-        label: '沙箱模式',
-        type: 'boolean',
-        defaultValue: 'false',
-        isSecret: false,
-        help: 'true=沙箱环境，false 或留空=正式环境',
-        optional: true,
-      },
-      {
         key: 'WX_PAY_NOTIFY_URL',
         label: '支付回调 URL（自动生成）',
         type: 'text',
@@ -378,15 +356,38 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         derivedOnly: true,
       },
+      {
+        key: 'WX_PAY_PRIVATE_KEY_PATH',
+        label: '商户私钥文件路径（兼容）',
+        type: 'text',
+        isSecret: false,
+        help: '仅兼容旧部署或调试用：容器内路径（如 /app/certs/apiclient_key.pem）。已粘贴 PEM 内容时忽略此项',
+      },
+      {
+        key: 'WX_PAY_PUBLIC_KEY_PATH',
+        label: '微信支付公钥文件路径（兼容）',
+        type: 'text',
+        isSecret: false,
+        help: '仅兼容旧部署或调试用：已粘贴 PEM 内容时忽略此项',
+      },
+      {
+        key: 'WX_PAY_SANDBOX',
+        label: '沙箱模式',
+        type: 'boolean',
+        defaultValue: 'false',
+        isSecret: false,
+        help: '仅兼容旧部署或调试用：true=沙箱环境，false 或留空=正式环境',
+        optional: true,
+      },
     ],
   },
   {
     key: 'wepay_sp',
-    domain: 'channel',
+    domain: 'payment',
     kind: 'system',
     label: '微信支付（服务商）',
     description:
-      '门店/经销商特约商户进件与分账用的服务商凭据，与上方直连商户号相互独立；WX_PAY_MODE=partner 时支付/退款/回调验签也复用本组凭据（无需重复填写直连 WX_PAY_MCH_ID / WX_PAY_API_KEY / 证书）。配套的敏感信息加密密钥 MERCHANT_SENSITIVE_KEY 走环境变量（不进库）',
+      '服务商凭据与特约商户进件参数：门店/经销商进件与分账，以及 WX_PAY_MODE=partner 时的支付/退款/回调验签（直接复用本组 WX_PAY_SP_* 凭据，无需重复填写直连 WX_PAY_MCH_ID / WX_PAY_API_KEY / 证书），与上方直连商户号相互独立。配套的敏感信息加密密钥 MERCHANT_SENSITIVE_KEY 走环境变量（不进库）',
     guideLabel: '微信支付商户平台（服务商）',
     guideUrl: 'https://pay.weixin.qq.com',
     fields: [
@@ -418,14 +419,6 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '粘贴服务商 apiclient_key.pem 原文（推荐）；须粘贴完整多行 PEM，单行 \\n 转义或外层引号会被自动修正，但推荐直接贴原文；与路径二选一，内容优先',
       },
       {
-        key: 'WX_PAY_SP_PRIVATE_KEY_PATH',
-        label: '商户私钥文件路径（兼容）',
-        type: 'text',
-        isSecret: false,
-        optional: true,
-        help: '已粘贴 PEM 内容时忽略此项',
-      },
-      {
         key: 'WX_PAY_SP_PUBLIC_KEY_ID',
         label: '微信支付公钥 ID',
         type: 'text',
@@ -440,12 +433,20 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '粘贴微信支付公钥完整多行内容（原文）；单行 \\n 转义或外层引号会被自动修正，但推荐直接贴原文；与路径二选一，内容优先',
       },
       {
+        key: 'WX_PAY_SP_PRIVATE_KEY_PATH',
+        label: '商户私钥文件路径（兼容）',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        help: '仅兼容旧部署或调试用：已粘贴 PEM 内容时忽略此项',
+      },
+      {
         key: 'WX_PAY_SP_PUBLIC_KEY_PATH',
         label: '微信支付公钥文件路径（兼容）',
         type: 'text',
         isSecret: false,
         optional: true,
-        help: '已粘贴 PEM 内容时忽略此项',
+        help: '仅兼容旧部署或调试用：已粘贴 PEM 内容时忽略此项',
       },
       {
         key: 'WX_PAY_SP_BRAND_MCH_NAME',

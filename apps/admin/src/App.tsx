@@ -18,6 +18,7 @@ import {
   OverviewSettingsPage,
   BaseSettingsPage,
   WechatSettingsPage,
+  PaymentSettingsPage,
   KfSettingsPage,
   AiSettingsPage,
   BusinessSettingsPage,
@@ -374,7 +375,7 @@ function AppContent() {
             {/* 企微应用配置页已撤销（2026-11-19 凭据收进平台参数、白名单退役），兼容历史书签 */}
             <Route path="wecom" element={<Navigate to="/settings/wechat" replace />} />
 
-            {/* 平台参数子页：配置总览 + 四域 Tab（SettingsLayout 内 Tabs 驱动），
+            {/* 平台参数子页：配置总览 + 各配置域 Tab（SettingsLayout 内 Tabs 驱动），
                 权限按 Tab 的配置域在页内裁剪；旧子页路径由 LEGACY_TAB_REDIRECT 重定向 */}
             <Route
               path="settings"
@@ -388,6 +389,8 @@ function AppContent() {
               <Route path="overview" element={<OverviewSettingsPage />} />
               <Route path="base" element={<BaseSettingsPage />} />
               <Route path="wechat" element={<WechatSettingsPage />} />
+              {/* 支付设置独立 Tab（2026-12-20）：微信支付直连 / 服务商 / 进件 / 分账凭据 */}
+              <Route path="payment" element={<PaymentSettingsPage />} />
               <Route path="kf" element={<KfSettingsPage />} />
               <Route path="ai" element={<AiSettingsPage />} />
               <Route path="rules" element={<BusinessSettingsPage />} />
