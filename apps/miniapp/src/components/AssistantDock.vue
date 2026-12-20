@@ -21,9 +21,9 @@ const COLLAPSE_DELAY_MS = 4000
 /** 是否 tabBar 页：tabBar 页 webview 止于 tabBar 上沿（清单与 pages.config.ts tabBar.list 对齐） */
 const TABBAR_ROUTES = [
   'pages/index',
+  'pages/service/hub',
   'pages/mall/index',
-  'pages/skin/index',
-  'pages/order/list',
+  'pages/article/index',
   'pages/profile/index',
 ]
 const onTabBar = ref(true)

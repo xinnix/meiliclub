@@ -13,6 +13,7 @@ declare module 'vue' {
     AppNavBar: typeof import('./components/AppNavBar.vue')['default']
     AssistantDock: typeof import('./components/AssistantDock.vue')['default']
     AssistantSheet: typeof import('./components/AssistantSheet.vue')['default']
+    BeauticianGuideCard: typeof import('./components/BeauticianGuideCard.vue')['default']
     ChannelsLiveCard: typeof import('./components/ChannelsLiveCard.vue')['default']
     CouponClaimModal: typeof import('./components/CouponClaimModal.vue')['default']
     CustomTabBar: typeof import('./components/CustomTabBar.vue')['default']
@@ -21,6 +22,7 @@ declare module 'vue' {
     NewsPopup: typeof import('./components/NewsPopup.vue')['default']
     SkinRecordList: typeof import('./components/SkinRecordList.vue')['default']
     StorePicker: typeof import('./components/StorePicker.vue')['default']
+    TodayForYouCard: typeof import('./components/TodayForYouCard.vue')['default']
     UiIcon: typeof import('./components/UiIcon.vue')['default']
     VoiceHoldOverlay: typeof import('./components/VoiceHoldOverlay.vue')['default']
   }

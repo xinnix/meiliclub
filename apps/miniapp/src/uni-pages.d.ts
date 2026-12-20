@@ -11,6 +11,7 @@ type _LocationUrl =
   "/pages/agreement/privacy-policy" |
   "/pages/agreement/user-agreement" |
   "/pages/article/detail" |
+  "/pages/article/index" |
   "/pages/assistant/index" |
   "/pages/cart/index" |
   "/pages/coupon/redeem" |
@@ -30,6 +31,7 @@ type _LocationUrl =
   "/pages/referral/index" |
   "/pages/scan/index" |
   "/pages/scan/verify" |
+  "/pages/service/hub" |
   "/pages/service/index" |
   "/pages/service-feed/index" |
   "/pages/service-profile/index" |
@@ -53,7 +55,7 @@ interface NavigateToOptions {
 interface RedirectToOptions extends NavigateToOptions {}
 
 interface SwitchTabOptions {
-  url: "/pages/index" | "/pages/mall/index" | "/pages/skin/index" | "/pages/order/list" | "/pages/profile/index"
+  url: "/pages/index" | "/pages/service/hub" | "/pages/mall/index" | "/pages/article/index" | "/pages/profile/index"
 }
 
 type ReLaunchOptions = NavigateToOptions | SwitchTabOptions;

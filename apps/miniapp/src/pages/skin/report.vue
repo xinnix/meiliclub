@@ -210,9 +210,9 @@ function goGoods(item: { productId: string }) {
 }
 
 function goArchive() {
-  // 测肤记录并入测肤 tab 页：switchTab 不能带 query，用 storage 标记落记录段
+  // 测肤记录并入测肤页：沿用 storage 标记落记录段（测肤已去 tabBar，走 navigateTo）
   uni.setStorageSync('skinTab', 'record')
-  uni.switchTab({ url: '/pages/skin/index' })
+  uni.navigateTo({ url: '/pages/skin/index' })
 }
 </script>
 
