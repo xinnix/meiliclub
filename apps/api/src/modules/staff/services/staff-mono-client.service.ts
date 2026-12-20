@@ -9,6 +9,9 @@ import {
   type StoreMetricsQuery,
   StoreMetricsResponseSchema,
   type StoreMetricsResponse,
+  GuideOverviewQuerySchema,
+  GuideOverviewResponseSchema,
+  type GuideOverviewResponse,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { buildSignedHeaders } from '../../itemcode/services/itemcode-signing';
@@ -151,6 +154,43 @@ export class StaffMonoClientService {
       };
     }
     this.throwForErrorBody(status, json, QUERY_ENDPOINTS.overview);
+  }
+
+  /**
+   * 经销商美导巡店看板（item 103，GET /open/mall/query/guide_overview）。
+   * 单对象非分页；days 缺省 30，dealerId 不传不拼；范围由 mono 按操作人解析
+   * （DEALER 越权传 dealerId → 403 SCOPE_DENIED）。200 响应严格按契约 parse，
+   * 解析失败抛 ItemcodeApiError('RESPONSE_INVALID')；非 200 走错误分级。
+   */
+  async queryGuideOverview(
+    staffUserId: number,
+    opts?: { days?: number; dealerId?: number },
+  ): Promise<GuideOverviewResponse> {
+    if (!this.settings.get('ITEMCODE_ENABLED')) {
+      throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
+    }
+    const query = GuideOverviewQuerySchema.parse({
+      staffUserId,
+      days: opts?.days,
+      dealerId: opts?.dealerId,
+    });
+    const { status, json } = await this.fetchWithRetry(QUERY_ENDPOINTS.guide_overview, {
+      staffUserId: query.staffUserId,
+      days: query.days,
+      dealerId: query.dealerId,
+    });
+    if (status === 200) {
+      const parsed = GuideOverviewResponseSchema.safeParse(json ?? {});
+      if (!parsed.success) {
+        throw new ItemcodeApiError('一物一码查询响应不符合契约', 'RESPONSE_INVALID', 200, json);
+      }
+      return parsed.data;
+    }
+    this.throwForErrorBody(status, json, QUERY_ENDPOINTS.guide_overview);
   }
 
   /**
