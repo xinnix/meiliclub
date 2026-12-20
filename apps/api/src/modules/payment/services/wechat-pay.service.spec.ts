@@ -747,3 +747,78 @@ describe('WechatPayPartnerClient 公共能力', () => {
     expect(service.getActiveSubMchid()).toBe('1900000999');
   });
 });
+
+/** 能通过 includes('PRIVATE KEY') 识别但 crypto.createPrivateKey 无法解析的畸形 PEM */
+const MALFORMED_PRIVATE_PEM = [
+  ['-----BEGIN', 'PRIVATE KEY-----'].join(' '),
+  'AAAA',
+  ['-----END', 'PRIVATE KEY-----'].join(' '),
+].join('\n');
+
+/** 把正常多行 PEM 压成单行字面量 \n 转义（模拟管理后台单行输入/环境变量误存） */
+function toSingleLineEscapedPem(pem: string): string {
+  return pem.trim().replace(/\r?\n/g, '\\n');
+}
+
+describe('私钥 PEM 加固：畸形配置不阻断启动', () => {
+  it('direct 模式：畸形私钥 PEM 下 onModuleInit 不抛异常，保持未配置状态', () => {
+    const { service } = createService(
+      directSettings({ WX_PAY_PRIVATE_KEY_PEM: MALFORMED_PRIVATE_PEM }),
+    );
+
+    expect(() => service.onModuleInit()).not.toThrow();
+    expect((service as any).isConfigured).toBe(false);
+    expect((service as any).wxpay).toBeNull();
+    expect(() => service.getPayParams('wx_prepay_001')).toThrow('微信支付未配置');
+  });
+
+  it('direct 模式：单行 \\n 转义的合法私钥可初始化并完成调起支付签名', () => {
+    const { service } = createService(
+      directSettings({
+        WX_PAY_PRIVATE_KEY_PEM: toSingleLineEscapedPem(directMerchant.privateKey),
+      }),
+    );
+
+    expect(() => service.onModuleInit()).not.toThrow();
+    expect((service as any).isConfigured).toBe(true);
+
+    const params = service.getPayParams('wx_prepay_001');
+    const signMessage = Formatter.joinedByLineFeed(
+      DIRECT_APP_ID,
+      params.timeStamp,
+      params.nonceStr,
+      params.package,
+    );
+    expect(Rsa.verify(signMessage, params.paySign, directMerchant.publicKey)).toBe(true);
+  });
+
+  it('partner 模式：畸形服务商私钥 PEM 下 onModuleInit 不抛异常，isReady 为 false', () => {
+    const { partnerClient } = createService(
+      partnerSettings({ WX_PAY_SP_PRIVATE_KEY_PEM: MALFORMED_PRIVATE_PEM }),
+    );
+
+    expect(() => partnerClient.onModuleInit()).not.toThrow();
+    expect(partnerClient.isReady()).toBe(false);
+    expect((partnerClient as any).wxpay).toBeNull();
+  });
+
+  it('partner 模式：单行 \\n 转义的合法服务商私钥可初始化并完成调起支付签名', () => {
+    const { service, partnerClient } = createService(
+      partnerSettings({
+        WX_PAY_SP_PRIVATE_KEY_PEM: toSingleLineEscapedPem(partnerMerchant.privateKey),
+      }),
+    );
+
+    expect(() => partnerClient.onModuleInit()).not.toThrow();
+    expect(partnerClient.isReady()).toBe(true);
+
+    const params = service.getPayParams('wx_prepay_001');
+    const signMessage = Formatter.joinedByLineFeed(
+      SP_APP_ID,
+      params.timeStamp,
+      params.nonceStr,
+      params.package,
+    );
+    expect(Rsa.verify(signMessage, params.paySign, partnerMerchant.publicKey)).toBe(true);
+  });
+});
