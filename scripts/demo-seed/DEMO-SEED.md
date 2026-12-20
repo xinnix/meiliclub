@@ -79,3 +79,93 @@ export DEMO_API_BASE='https://<staging-api>/api'   # verify --e2e 用（缺省 1
 - **storeScopeIds 存 meiliclub Store.id（cuid）**：跨仓对齐经 `Store.externalId` ↔ mono `dealer_dealer.id`；改 scope 手工配数据时勿填 externalId。
 - 到店券核销应结 = `storeSettlementFen`（39800 分），核销产生 `StoreSettlementRecord(status=PENDING)`，orderId 唯一幂等。
 - 策略触发断言依赖事件补扫 Cron（每 2 分钟回放 events 表）；CONTACT 桥按 `Contact.userId` 反查，故演示顾客须有 Contact 行（seed-meiliclub 已造）。
+
+---
+
+## 八、结算/分账演示增量（v2，12-25 演示用）
+
+> 适用：**2026-12-25（周五）现场演示**「第三幕 · 后台钱怎么分」（30% 口径：DEALER 20% + STORE 10% / 品牌余 70%）。
+> 蓝图：`plans/2026-12-19-12-25-演示方案与落地排期.md` §3.2 / §4.2。
+> 本增量只动 `scripts/demo-seed/`，沿用 v1 红线：固定 id/前缀幂等、只增不删他人行、禁 truncate、禁 SSH；连接串走 `DEMO_DATABASE_URL` / `DEMO_MONO_MYSQL_URL`。
+
+### 8.1 脚本清单
+
+| #   | 脚本                                              | 作用                                                                                                                   | 幂等键                                                                                                                           |
+| --- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | `pnpm tsx scripts/demo-seed/seed-settlement.ts`   | 写 `PROFIT_SHARING_CAP_BPS=3000`、分账规则×2、演示商品「分账演示商品」¥100、预造已完成订单×3；可选自动调 tRPC「补记」  | 固定 id：`demo-ps-rule-dealer` / `demo-ps-rule-store` / `demo-ps-product-100` / `demo-ps-order-{100,298,398}`（单号 `demoqs-*`） |
+| 2   | `pnpm tsx scripts/demo-seed/verify-settlement.ts` | 静态断言（上限 / 规则 / 商品 / 订单与归属快照）+ 流水断言（真实引擎 floor 口径金额、payeeType=BRAND、无 CAP_EXCEEDED） | —                                                                                                                                |
+| 3   | `pnpm tsx scripts/demo-seed/reset-settlement.ts`  | 彩排/演示前清理出演练残留：**默认 dry-run 预览**，`--apply` 才删预造订单+流水；**保留**上限、规则、演示商品            | 固定 id / 固定单号 + `manifest-settlement.json` 白名单                                                                           |
+
+说明：分账流水**不直接手写**——脚本只插订单，流水统一走真实引擎（后台「补记」`settlement.backfillCompletedOrders` 或订单完成旁路记账）。清理用独立 `reset-settlement.ts`（与 v1 `reset-demo.ts` 分工：前者清分账预造订单/流水，后者复位裂变/弹窗/积分等；两者可分别执行，互不覆盖）。
+
+### 8.2 执行顺序（测试库 / staging，仓库根执行）
+
+```bash
+# 0) 连接串 / API（staging 必 export；本地 dev 可只 export DEMO_DATABASE_URL 指向演练库）
+export DEMO_DATABASE_URL='postgresql://...'                 # meiliclub PG（staging 或专用演练库）
+export DEMO_MONO_MYSQL_URL='mysql://user:pass@host:3306/dbname'
+export DEMO_API_BASE='https://<staging-api>/api'            # 补记自动调用用；缺省 http://127.0.0.1:3030/api
+export DEMO_ADMIN_USERNAME='superadmin@example.com'         # 可选，缺省 superadmin@example.com
+export DEMO_ADMIN_PASSWORD='<管理员口令>'                    # 与 DEMO_API_BASE 同时提供才会自动补记
+# export DEMO_TRPC_URL='https://<staging-api>/trpc'         # 可选；缺省由 DEMO_API_BASE 去掉 /api 后拼 /trpc
+
+# 1) v1 基线（首次/换库）：mono/seed.ts → seed-meiliclub.ts → seed-issue-history.ts → seed-health.ts
+#    —— 提供 manifest-mono.json 的 storeExternalId / expertExternalId 与 PG 演示门店缓存
+pnpm tsx scripts/demo-seed/mono/seed.ts
+pnpm tsx scripts/demo-seed/seed-meiliclub.ts            # staging 勿带 --with-mock-employees
+pnpm tsx scripts/demo-seed/seed-issue-history.ts
+pnpm tsx scripts/demo-seed/seed-health.ts
+
+# 2) 分账增量造数（幂等；连跑两遍第二遍「新增 0 / 跳过 7」）
+pnpm tsx scripts/demo-seed/seed-settlement.ts
+
+# 3) 补记（二选一）：
+#    a. 上一步已提供 DEMO_API_BASE + DEMO_ADMIN_PASSWORD → 脚本自动调 tRPC 补记并打印「扫描/新记/跳过/失败/超上限」
+#    b. 否则手动：admin → 商城 → 资金 → 记账流水页 → 点「补记」
+#       （等价调用：POST <trpc>/settlement.backfillCompletedOrders，Bearer 管理员 accessToken）
+
+# 4) 验收
+pnpm tsx scripts/demo-seed/verify-settlement.ts
+
+# 5) 彩排/演示前复位（默认 dry-run 预览，确认后加 --apply）
+pnpm tsx scripts/demo-seed/reset-settlement.ts
+pnpm tsx scripts/demo-seed/reset-settlement.ts --apply
+#    清理后重跑第 2 步 + 补记，即回到演示初态
+```
+
+### 8.3 口径与安全开关（写死，不改）
+
+- `PROFIT_SHARING_CAP_BPS` = `'3000'`（SystemSetting 存**字符串**，`group='profit_sharing'`）。
+- 分账规则 2 条（`scope=DEFAULT`、`enabled=true`）：`DEALER 2000 bps` + `STORE 1000 bps`，合计 3000 ≤ cap 3000；品牌收款模式（`payeeType=BRAND`）品牌得余 70%。
+- 演示商品：「分账演示商品」¥100（`priceFen=10000`），`ACTIVE`、`stock=99`、`marketingOnly=false`（商城列表可见）、`slug=demo-settlement-product`。
+- 预造订单 3 笔（`source=MINIAPP`、`status=COMPLETED`、`confirmedAt` 非空、有 `OrderItem`）：¥100 / ¥298 / ¥398；归属快照 `attributionStoreId`（演示门店 `Store.id`）、`storeExternalId`（manifest-mono 门店 id）、`dealerExternalId`（演示经销商 externalId）、`beauticianExternalId`（manifest-mono 美容师 id）、`paySubMchid=null`。
+- **只读校验、绝不写**：`WX_PAY_COLLECT_MODE` 必须保持 `BRAND`、`PROFIT_SHARING_ENABLED` 必须保持 `false`（脚本发现被改成 `STORE`/`true` 直接报错，不代为修改）。
+
+### 8.4 验收断言（`verify-settlement.ts`）
+
+退出码：`0` 全过；`1` 有断言失败；`2` 静态全过但尚无流水（提示先补记）。
+
+| 分组    | 断言                                            | 期望                                                                                                                                                           |
+| ------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| §分账-1 | `PROFIT_SHARING_CAP_BPS` + 红线开关             | DB value=`3000`；`ENABLED` 非 true、`COLLECT_MODE`=BRAND                                                                                                       |
+| §分账-2 | 规则×2 启用 + 合计                              | `DEALER/DEFAULT/2000`、`STORE/DEFAULT/1000`；启用 DEFAULT 规则数=2、合计 3000 ≤ cap                                                                            |
+| §分账-3 | 演示商品                                        | `demo-ps-product-100` ACTIVE / ¥100 / stock>0 / marketingOnly=false                                                                                            |
+| §分账-4 | 预造订单×3（MINIAPP/COMPLETED/items）+ 归属快照 | `demo-ps-order-{100,298,398}`，归属关联 Store/Dealer/StoreStaff 齐全，与 manifest-mono 对齐                                                                    |
+| §分账-5 | 流水金额（按库内规则率 floor 实算并双向核对）   | ¥100 → dealer **2000** / store **1000** / brand **7000**；¥298 → **5960 / 2980 / 20860**；¥398 → **7960 / 3980 / 27860**；`payeeType=BRAND`、无 `CAP_EXCEEDED` |
+
+### 8.5 人工项（脚本不做/现场注意）
+
+1. **补记入口**：admin → 商城 → 资金 → 记账流水页点「补记」；或提供 `DEMO_API_BASE` + `DEMO_ADMIN_PASSWORD` 重跑 `seed-settlement.ts`。注意 tRPC 挂在 `/trpc`（不在 `/api/trpc`），脚本会自动由 `DEMO_API_BASE` 推导。
+2. **分账规则页**：打开确认顶栏显示「当前分账上限 30%」，列表 2 条（经销商 20% / 门店 10%）启用；**现场不新建、只展示/改已配好的**。
+3. **引擎状态卡**：分账执行/回退/账单三页可打开即可，状态卡应显示真实分账开关未开（待资质）；**现场不点「执行分账」**。
+4. **对账单**：现场在「对账单」生成当期 → 登记线下结算 → 导出 CSV 验收；彩排后可跑 `reset-settlement.ts` 重置预造订单/流水，再重跑 seed + 补记恢复。
+5. **演示商品价格**：默认 ¥100 便于现场讲 20/10/70；如 owner 决定改价，需同步改 `common.ts` 的 `DEMO.settlement.product.priceFen` 与预造订单口径（连跑 verify 会校验）。
+6. **v1 复位仍按 §六**：`reset-demo.ts` 与人工项（券弹窗频控、KF 48h 预热、健康快照）照旧执行。
+
+### 8.6 口径坑（实测记录）
+
+- **SystemSetting 是 string KV**：`PROFIT_SHARING_CAP_BPS` 写 `'3000'`（不是数字），`group='profit_sharing'`；`SettingsService` 按 DB → env 读取，直接写库后需等实例热重载或重启（admin 平台参数页保存会触发 reload）。
+- **规则 partial unique index**：`scope='DEFAULT'` 下按 beneficiary 唯一。若固定 id 不存在但已有非演示 DEALER/STORE DEFAULT 规则占位，脚本会明确报错（绝不改他人行）——先在后台停用/删除或人工确认。
+- **流水只能由引擎生成**：`ProfitSharingLedger.orderId` 唯一，补记幂等（已存在跳过）；`CAP_EXCEEDED` 时引擎不落流水直接返回失败，verify 会因缺流水/断言失败暴露。
+- **删除顺序**：`OrderItem.orderId → Order.id` 外键默认 Restrict，reset 必须先删明细再删订单；`ProfitSharingLedger` 无外键按 `orderId`/固定单号白名单删。
+- **`paySubMchid` 留空**：预造单按现网 BRAND 收款口径留 `null`，引擎解析收款方回落 `BRAND`；`WX_PAY_COLLECT_MODE` 保持 `BRAND` 时流水 `payeeType=BRAND`。
