@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as crypto from 'crypto';
+import axios from 'axios';
 import { Wechatpay } from 'wechatpay-axios-plugin';
 import { WechatApplymentService } from './wechat-applyment.service';
 
@@ -85,5 +86,63 @@ describe('连锁品牌分账接收方接口（POST /v3/brand/profitsharing/recei
     });
     // 仅 1 个入参（请求体），不传 headers，因此不会携带 Wechatpay-Serial
     expect(post.mock.calls[0]).toHaveLength(1);
+  });
+});
+
+describe('WechatApplymentService 私钥 PEM 加固', () => {
+  const MALFORMED_PRIVATE_PEM = [
+    ['-----BEGIN', 'PRIVATE KEY-----'].join(' '),
+    'AAAA',
+    ['-----END', 'PRIVATE KEY-----'].join(' '),
+  ].join('\n');
+
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+
+  function createService(overrides: Record<string, string> = {}) {
+    const values: Record<string, string> = {
+      WX_PAY_SP_MCH_ID: '1900000200',
+      WX_PAY_SP_API_KEY: 'test-api-v3-key-0123456789ab',
+      WX_PAY_SP_SERIAL_NO: 'SP_SERIAL_NO',
+      WX_PAY_SP_PRIVATE_KEY_PEM: privateKey,
+      WX_PAY_SP_PUBLIC_KEY_ID: 'PUB_KEY_ID_TEST',
+      WX_PAY_SP_PUBLIC_KEY_PEM: publicKey,
+      ...overrides,
+    };
+    const settings: any = {
+      getVersion: vi.fn(() => 1),
+      get: vi.fn((key: string) => values[key] ?? ''),
+    };
+    return new WechatApplymentService(settings);
+  }
+
+  beforeEach(() => {
+    // 合法初始化会异步补拉平台证书，阻断外网请求
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { data: [] } } as any);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('畸形私钥 PEM 下 onModuleInit 不抛异常，保持未配置状态', () => {
+    const service = createService({ WX_PAY_SP_PRIVATE_KEY_PEM: MALFORMED_PRIVATE_PEM });
+
+    expect(() => service.onModuleInit()).not.toThrow();
+    expect(service.isReady()).toBe(false);
+    expect((service as any).wxpay).toBeNull();
+  });
+
+  it('单行 \\n 转义的合法私钥可成功初始化', () => {
+    const service = createService({
+      WX_PAY_SP_PRIVATE_KEY_PEM: privateKey.trim().replace(/\r?\n/g, '\\n'),
+    });
+
+    expect(() => service.onModuleInit()).not.toThrow();
+    expect(service.isReady()).toBe(true);
+    expect(service.getSensitiveSerial()).toBe('PUB_KEY_ID_TEST');
   });
 });

@@ -10,6 +10,7 @@ import {
   verifyWechatpayWebhookSignature,
   WechatpayCallbackHeaders,
 } from './wechat-webhook-signature';
+import { canParsePrivateKey, normalizePemMaterial } from './wechat-pay-pem.util';
 import {
   buildBrandProfitSharingRequestBody,
   buildBrandProfitSharingReturnBody,
@@ -138,6 +139,16 @@ export class WechatPayPartnerClient implements OnModuleInit {
       return;
     }
 
+    const keyCheck = canParsePrivateKey(privateKey);
+    if (!keyCheck.ok) {
+      this.logger.error(
+        `微信支付服务商私钥 PEM 无法解析（${keyCheck.reason}）：请确认值是多行 apiclient_key.pem 原文、不是单行 \\n 转义/带引号，且未使用加密私钥；已跳过服务商支付初始化`,
+      );
+      this.wxpay = null;
+      this.isConfigured = false;
+      return;
+    }
+
     const publicKey = this.resolvePublicKey();
     if (!publicKey || !this.publicKeyId) {
       this.logger.warn(
@@ -146,15 +157,27 @@ export class WechatPayPartnerClient implements OnModuleInit {
       return;
     }
 
-    this.wxpay = new Wechatpay({
-      mchid: this.spMchId,
-      serial: this.serialNo,
-      privateKey,
-      certs: {
-        [this.publicKeyId]: publicKey.toString(),
-        ...this.platformCerts,
-      },
-    });
+    try {
+      this.wxpay = new Wechatpay({
+        mchid: this.spMchId,
+        serial: this.serialNo,
+        privateKey,
+        certs: {
+          [this.publicKeyId]: publicKey.toString(),
+          ...this.platformCerts,
+        },
+      });
+    } catch (error: any) {
+      const reason = String(error?.message ?? error)
+        .split('\n')[0]
+        .slice(0, 200);
+      this.logger.error(
+        `微信支付服务商客户端初始化失败（${reason}）：请检查私钥 PEM 与公钥/证书配置；已跳过服务商支付初始化`,
+      );
+      this.wxpay = null;
+      this.isConfigured = false;
+      return;
+    }
     this.isConfigured = true;
     this.logger.log(
       `微信支付服务商客户端初始化成功 | 服务商号: ${this.spMchId} | 验签模式: 微信支付公钥 + 平台证书(${Object.keys(this.platformCerts).length}张)`,
@@ -166,16 +189,18 @@ export class WechatPayPartnerClient implements OnModuleInit {
 
   private resolvePrivateKey(): string | Buffer | null {
     if (this.privateKeyPem && this.privateKeyPem.includes('PRIVATE KEY')) {
-      return this.privateKeyPem;
+      return normalizePemMaterial(this.privateKeyPem, 'PRIVATE KEY') as string;
     }
-    return this.readKeyFile(this.privateKeyPath, '服务商私钥');
+    const content = this.readKeyFile(this.privateKeyPath, '服务商私钥');
+    return content ? normalizePemMaterial(content, 'PRIVATE KEY') : null;
   }
 
   private resolvePublicKey(): string | Buffer | null {
     if (this.publicKeyPem && this.publicKeyPem.includes('PUBLIC KEY')) {
-      return this.publicKeyPem;
+      return normalizePemMaterial(this.publicKeyPem, 'PUBLIC KEY') as string;
     }
-    return this.readKeyFile(this.publicKeyPath, '微信支付公钥');
+    const content = this.readKeyFile(this.publicKeyPath, '微信支付公钥');
+    return content ? normalizePemMaterial(content, 'PUBLIC KEY') : null;
   }
 
   private readKeyFile(p: string, label: string): Buffer | null {

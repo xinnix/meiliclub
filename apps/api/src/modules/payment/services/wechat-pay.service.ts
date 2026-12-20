@@ -10,6 +10,7 @@ import {
   verifyWechatpayWebhookSignature,
   WechatpayCallbackHeaders,
 } from './wechat-webhook-signature';
+import { canParsePrivateKey, normalizePemMaterial } from './wechat-pay-pem.util';
 
 /** 微信支付 APIv3 网关（与 SDK 默认 baseURL 一致） */
 const API_MCH_BASE_URL = 'https://api.mch.weixin.qq.com';
@@ -170,21 +171,43 @@ export class WechatPayService implements OnModuleInit {
       return;
     }
 
+    const keyCheck = canParsePrivateKey(privateKey);
+    if (!keyCheck.ok) {
+      this.logger.error(
+        `微信支付商户私钥 PEM 无法解析（${keyCheck.reason}）：请确认值是多行 apiclient_key.pem 原文、不是单行 \\n 转义/带引号，且未使用加密私钥；已跳过微信支付直连初始化`,
+      );
+      this.wxpay = null;
+      this.isConfigured = false;
+      return;
+    }
+
     // 微信支付公钥模式（推荐）
     const publicKey = this.resolvePublicKey();
     const publicKeyId = this.publicKeyId;
     this.publicKeyContent = publicKey ? publicKey.toString() : '';
 
     if (publicKey && publicKeyId) {
-      this.wxpay = new Wechatpay({
-        mchid: this.mchId,
-        serial: this.serialNo,
-        privateKey: privateKey,
-        certs: {
-          [publicKeyId]: publicKey, // 微信支付公钥
-          ...this.platformCerts, // 平台证书（自动下载，与公钥并存）
-        },
-      });
+      try {
+        this.wxpay = new Wechatpay({
+          mchid: this.mchId,
+          serial: this.serialNo,
+          privateKey: privateKey,
+          certs: {
+            [publicKeyId]: publicKey, // 微信支付公钥
+            ...this.platformCerts, // 平台证书（自动下载，与公钥并存）
+          },
+        });
+      } catch (error: any) {
+        const reason = String(error?.message ?? error)
+          .split('\n')[0]
+          .slice(0, 200);
+        this.logger.error(
+          `微信支付 V3 初始化失败（${reason}）：请检查私钥 PEM 与公钥/证书配置；已跳过微信支付直连初始化`,
+        );
+        this.wxpay = null;
+        this.isConfigured = false;
+        return;
+      }
 
       this.isConfigured = true;
       const certCount = Object.keys(this.platformCerts).length;
@@ -207,9 +230,10 @@ export class WechatPayService implements OnModuleInit {
    */
   private resolvePrivateKey(): string | Buffer | null {
     if (this.privateKeyPem && this.privateKeyPem.includes('PRIVATE KEY')) {
-      return this.privateKeyPem;
+      return normalizePemMaterial(this.privateKeyPem, 'PRIVATE KEY') as string;
     }
-    return this.readPrivateKey();
+    const content = this.readPrivateKey();
+    return content ? normalizePemMaterial(content, 'PRIVATE KEY') : null;
   }
 
   /**
@@ -218,9 +242,10 @@ export class WechatPayService implements OnModuleInit {
   private resolvePublicKey(): string | Buffer | null {
     const pem = this.settings.get('WX_PAY_PUBLIC_KEY_PEM') || '';
     if (pem && pem.includes('PUBLIC KEY')) {
-      return pem;
+      return normalizePemMaterial(pem, 'PUBLIC KEY') as string;
     }
-    return this.readPublicKey();
+    const content = this.readPublicKey();
+    return content ? normalizePemMaterial(content, 'PUBLIC KEY') : null;
   }
 
   /**
@@ -517,9 +542,13 @@ export class WechatPayService implements OnModuleInit {
     // 读取商户私钥用于签名：partner 用服务商私钥；direct 优先 PEM 内容、回落证书文件路径
     const privateKey = partnerMode
       ? this.partnerClient.getPrivateKey()
-      : this.privateKeyPem.includes('PRIVATE KEY')
-        ? Rsa.from(this.privateKeyPem, Rsa.KEY_TYPE_PRIVATE)
-        : Rsa.from(`file://${path.resolve(this.privateKeyPath)}`, Rsa.KEY_TYPE_PRIVATE);
+      : (() => {
+          const resolved = this.resolvePrivateKey();
+          if (!resolved) {
+            throw new Error('微信支付商户私钥不可用，请检查 WX_PAY_PRIVATE_KEY_PEM / 路径配置');
+          }
+          return Rsa.from(resolved, Rsa.KEY_TYPE_PRIVATE);
+        })();
 
     // 生成签名
     const paySign = Rsa.sign(

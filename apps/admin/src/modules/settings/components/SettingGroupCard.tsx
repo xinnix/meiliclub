@@ -189,6 +189,10 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
         />
       );
     }
+    if (f.isSecret && f.key.endsWith('_PEM')) {
+      // PEM 必须按多行文本输入：单行 Input 会吞掉换行，存库变单行 PEM
+      return <Input.TextArea rows={4} {...common} />;
+    }
     if (f.type === 'textarea') {
       return <Input.TextArea rows={4} {...common} />;
     }

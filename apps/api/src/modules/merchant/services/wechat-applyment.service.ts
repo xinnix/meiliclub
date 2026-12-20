@@ -5,6 +5,10 @@ import * as crypto from 'crypto';
 import axios from 'axios';
 import { Wechatpay, Formatter, Aes, Rsa, FormData } from 'wechatpay-axios-plugin';
 import { SettingsService } from '../../settings/settings.service';
+import {
+  canParsePrivateKey,
+  normalizePemMaterial,
+} from '../../payment/services/wechat-pay-pem.util';
 
 /** 微信支付 APIv3 网关（与 SDK 默认 baseURL 一致） */
 const API_MCH_BASE_URL = 'https://api.mch.weixin.qq.com';
@@ -84,17 +88,39 @@ export class WechatApplymentService implements OnModuleInit {
       return;
     }
 
+    const keyCheck = canParsePrivateKey(privateKey);
+    if (!keyCheck.ok) {
+      this.logger.error(
+        `微信支付服务商私钥 PEM 无法解析（${keyCheck.reason}）：请确认值是多行 apiclient_key.pem 原文、不是单行 \\n 转义/带引号，且未使用加密私钥；已跳过商户进件初始化`,
+      );
+      this.wxpay = null;
+      this.isConfigured = false;
+      return;
+    }
+
     const publicKey = this.resolvePublicKey();
     if (publicKey && this.publicKeyId) {
-      this.wxpay = new Wechatpay({
-        mchid: this.spMchId,
-        serial: this.serialNo,
-        privateKey,
-        certs: {
-          [this.publicKeyId]: publicKey,
-          ...this.platformCerts,
-        },
-      });
+      try {
+        this.wxpay = new Wechatpay({
+          mchid: this.spMchId,
+          serial: this.serialNo,
+          privateKey,
+          certs: {
+            [this.publicKeyId]: publicKey,
+            ...this.platformCerts,
+          },
+        });
+      } catch (error: any) {
+        const reason = String(error?.message ?? error)
+          .split('\n')[0]
+          .slice(0, 200);
+        this.logger.error(
+          `微信支付服务商进件客户端初始化失败（${reason}）：请检查私钥 PEM 与公钥/证书配置；已跳过商户进件初始化`,
+        );
+        this.wxpay = null;
+        this.isConfigured = false;
+        return;
+      }
       this.isConfigured = true;
       this.logger.log(
         `微信支付服务商初始化成功 | 服务商号: ${this.spMchId} | 验签模式: 微信支付公钥 + 平台证书(${Object.keys(this.platformCerts).length}张)`,
@@ -109,15 +135,19 @@ export class WechatApplymentService implements OnModuleInit {
 
   private resolvePrivateKey(): string | Buffer | null {
     if (this.privateKeyPem && this.privateKeyPem.includes('PRIVATE KEY')) {
-      return this.privateKeyPem;
+      return normalizePemMaterial(this.privateKeyPem, 'PRIVATE KEY') as string;
     }
-    return this.readKeyFile(this.privateKeyPath, '服务商私钥');
+    const content = this.readKeyFile(this.privateKeyPath, '服务商私钥');
+    return content ? normalizePemMaterial(content, 'PRIVATE KEY') : null;
   }
 
   private resolvePublicKey(): string | Buffer | null {
     const pem = this.settings.get('WX_PAY_SP_PUBLIC_KEY_PEM') || '';
-    if (pem && pem.includes('PUBLIC KEY')) return pem;
-    return this.readKeyFile(this.publicKeyPath, '微信支付公钥');
+    if (pem && pem.includes('PUBLIC KEY')) {
+      return normalizePemMaterial(pem, 'PUBLIC KEY') as string;
+    }
+    const content = this.readKeyFile(this.publicKeyPath, '微信支付公钥');
+    return content ? normalizePemMaterial(content, 'PUBLIC KEY') : null;
   }
 
   private readKeyFile(p: string, label: string): Buffer | null {
