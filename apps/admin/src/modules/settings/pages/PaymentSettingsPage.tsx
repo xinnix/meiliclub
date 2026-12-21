@@ -26,14 +26,13 @@ const PaymentTabNotice = () => {
       type="info"
       showIcon
       style={{ marginBottom: 16 }}
-      message="直连（direct）与服务商（partner）二选一，凭据只需配一套"
+      message="支付设置按模式分三块：模式设置（公共）/ 直连模式参数（direct）/ 服务商模式参数（partner）"
       description={
         <>
           <div>
-            支付接入模式 WX_PAY_MODE 默认
-            direct：在「直连商户凭据（direct）」段填写普通商户凭据；切到 partner
-            时直接复用下方「微信支付（服务商）」组的 WX_PAY_SP_*
-            凭据，无需重复填写直连凭据（WX_PAY_MCH_ID / WX_PAY_API_KEY / 证书）。
+            「模式设置」段（含回调地址、高级与兼容）为两种模式公共配置；接入模式 WX_PAY_MODE=direct
+            时只显示「直连模式参数」，=partner
+            时只显示「服务商模式参数」（含「微信支付（服务商）」组的凭据、特约商户进件与进件回调）。切换模式即时显隐，已填写的隐藏字段不会丢失。
           </div>
           <div style={{ marginTop: 4 }}>
             订单收款方模式 WX_PAY_COLLECT_MODE 仅 partner 模式生效（direct 模式按 BRAND 处理）；回调

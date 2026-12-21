@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SETTING_GROUPS } from '@meiliclub/shared';
 import { SETTINGS_TAB_ITEMS, TAB_DOMAINS } from './constants';
-import { PAYMENT_GROUP_SECTIONS } from './payment-sections';
+import {
+  PAYMENT_GROUP_SECTIONS,
+  resolvePaymentMode,
+  visiblePaymentSections,
+} from './payment-sections';
 
 /**
  * 支付设置分段守卫：sections 只是渲染分段（保存按整组提交），
@@ -29,6 +33,84 @@ describe('支付设置分段覆盖 SETTING_GROUPS', () => {
       }
     });
   }
+});
+
+describe('支付设置按 WX_PAY_MODE 裁剪分段', () => {
+  const visibleKeys = (groupKey: 'wepay' | 'wepay_sp', mode: 'direct' | 'partner') =>
+    visiblePaymentSections(groupKey, mode).flatMap((s) => s.fieldKeys);
+
+  it('direct：wepay 只显示公共模式设置 + 直连参数，不显示服务商参数', () => {
+    const keys = visibleKeys('wepay', 'direct');
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        'WX_PAY_MODE',
+        'WX_PAY_APP_ID',
+        'WX_PAY_MCH_ID',
+        'WX_PAY_PRIVATE_KEY_PEM',
+        'WX_PAY_NOTIFY_URL',
+        'WX_PAY_SANDBOX',
+      ]),
+    );
+    expect(keys).not.toContain('WX_PAY_COLLECT_MODE');
+    expect(keys).not.toContain('WX_PAY_SUB_MCH_ID');
+    expect(keys).not.toContain('WX_PAY_SUB_APP_ID');
+  });
+
+  it('partner：wepay 只显示公共模式设置 + 服务商参数，不显示直连参数', () => {
+    const keys = visibleKeys('wepay', 'partner');
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        'WX_PAY_MODE',
+        'WX_PAY_APP_ID',
+        'WX_PAY_COLLECT_MODE',
+        'WX_PAY_SUB_MCH_ID',
+        'WX_PAY_SUB_APP_ID',
+        'WX_PAY_NOTIFY_URL',
+        'WX_PAY_SANDBOX',
+      ]),
+    );
+    expect(keys).not.toContain('WX_PAY_MCH_ID');
+    expect(keys).not.toContain('WX_PAY_PRIVATE_KEY_PEM');
+  });
+
+  it('wepay_sp 全部归属服务商参数块', () => {
+    expect(visibleKeys('wepay_sp', 'direct')).toEqual([]);
+    expect(visibleKeys('wepay_sp', 'partner')).toEqual(
+      expect.arrayContaining([
+        'WX_PAY_SP_MCH_ID',
+        'MERCHANT_SETTLEMENT_ID',
+        'WX_PAY_SP_NOTIFY_URL',
+      ]),
+    );
+  });
+
+  it('resolvePaymentMode 优先表单当前编辑值，其次已存值，最后默认 direct', () => {
+    const group = {
+      key: 'wepay',
+      label: '微信支付',
+      description: '',
+      domain: 'payment' as const,
+      kind: 'system' as const,
+      fields: [
+        {
+          key: 'WX_PAY_MODE',
+          label: '支付接入模式',
+          type: 'text' as const,
+          isSecret: false,
+          derivedOnly: false,
+          isSet: true,
+          source: 'db' as const,
+          value: 'direct',
+          defaultValue: 'direct',
+        },
+      ],
+    };
+    expect(resolvePaymentMode([group], { WX_PAY_MODE: 'partner' })).toBe('partner');
+    expect(resolvePaymentMode([group], {})).toBe('direct');
+    const savedPartner = { ...group, fields: [{ ...group.fields[0], value: 'partner' }] };
+    expect(resolvePaymentMode([savedPartner], {})).toBe('partner');
+    expect(resolvePaymentMode([savedPartner], { WX_PAY_MODE: 'direct' })).toBe('direct');
+  });
 });
 
 describe('支付设置 Tab 与配置域映射', () => {
