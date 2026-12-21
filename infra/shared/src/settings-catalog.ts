@@ -237,6 +237,34 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     ],
   },
   {
+    key: 'notify',
+    domain: 'rules',
+    kind: 'business',
+    label: '员工通知推送',
+    description:
+      '员工端企微应用消息推送开关与跳转小程序配置（通知中心）；仅影响站外推送，不影响业务数据',
+    fields: [
+      {
+        key: 'NOTIFY_BEAUTICIAN_BOUND_ENABLED',
+        label: '新顾客绑定通知',
+        type: 'boolean',
+        isSecret: false,
+        defaultValue: 'true',
+        optional: true,
+        help: '开启后顾客在企微添加美容师（channel.beautician_bound）时向该美容师推送一条企微应用消息卡片；关闭则不推送也不落通知记录',
+      },
+      {
+        key: 'NOTIFY_STAFF_MINIAPP_APPID',
+        label: '员工端小程序 AppID',
+        type: 'text',
+        isSecret: false,
+        defaultValue: 'wx379969ae538733fc',
+        optional: true,
+        help: '通知卡片点击跳转的员工端小程序（staffapp）AppID，须已关联到当前企微自建应用；留空默认 wx379969ae538733fc',
+      },
+    ],
+  },
+  {
     key: 'wepay',
     domain: 'payment',
     kind: 'system',

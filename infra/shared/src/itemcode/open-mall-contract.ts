@@ -685,6 +685,8 @@ export const StaffTicketPayloadSchema = z.object({
     adminExtId: z.number().int().nullable(),
     name: z.string(),
     phone: z.string().nullable(),
+    /** 企微成员 userid（企微内 wx.qy.login 换票时签发；旧票无此字段，可选） */
+    qywxUserId: z.string().min(1).optional(),
   }),
   org: z.object({
     dealerId: z.number().int(),

@@ -633,6 +633,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         section: 'ops',
       },
       {
+        key: '/notify/records',
+        label: '通知推送记录',
+        icon: 'SoundOutlined',
+        permission: 'notify:read',
+        section: 'ops',
+      },
+      {
         key: '/admins',
         label: '管理员',
         icon: 'SafetyCertificateOutlined',
@@ -1047,6 +1054,14 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         resource: 'event',
         label: '企微消息 / 事件记录',
         actions: [{ action: 'read', label: '查看' }],
+      },
+      {
+        resource: 'notify',
+        label: '通知推送（员工企微应用消息）',
+        actions: [
+          { action: 'read', label: '查看通知推送记录' },
+          { action: 'update', label: '重试 / 发送测试通知' },
+        ],
       },
       {
         resource: 'admin',

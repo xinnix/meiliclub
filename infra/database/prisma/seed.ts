@@ -170,6 +170,18 @@ async function main() {
       create: { resource: 'llmusage', action: 'read', description: '查看 AI 用量' },
     }),
 
+    // Notify 通知推送记录（2026-12-21 通知中心 P0）
+    ...[
+      ['read', '查看通知推送记录'],
+      ['update', '重试通知推送 / 发送测试通知'],
+    ].map(([action, description]) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: 'notify', action } },
+        update: {},
+        create: { resource: 'notify', action, description },
+      }),
+    ),
+
     // Order 权限
     ...['read', 'ship', 'refund', 'cancel'].map((action) =>
       prisma.permission.upsert({

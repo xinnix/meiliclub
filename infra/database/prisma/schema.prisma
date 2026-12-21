@@ -3094,6 +3094,7 @@ model StaffAccount {
   identities Json // [{ type: 'guide' | 'expert', extId }]（票 identities）
   scope      String // HQ | DEALER | STORE | SELF（票 scope = 会话 tier）
   isActive   Boolean  @default(true) @map("is_active") // 守卫 60 秒影子校验读它
+  wecomUserid String? @map("wecom_userid") // 企微成员 userid（员工票带 qywxUserId 时回填；通知接收人直连用）
   lastSeenAt DateTime @default(now()) @map("last_seen_at") // 最近一次换会话时间
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
@@ -3105,6 +3106,7 @@ model StaffAccount {
   dispatchedContentTasks ContentTask[]         @relation("ContentTaskStaffAccount")
 
   @@index([isActive])
+  @@index([wecomUserid])
   @@map("staff_accounts")
 }
 
@@ -3686,4 +3688,43 @@ model ProfitSharingBill {
   @@index([status])
   @@index([billDate])
   @@map("profit_sharing_bills")
+}
+
+// ============================================
+// 通知中心（Notification）—— 员工/顾客外发通知的发件箱与投递记录（2026-12-21 P0）
+// 一次通知一行：dedupeKey 唯一索引保证事件重放/补扫幂等；status 记录投递终态，
+// FAILED 行由 NotifyService.retryFailed 定时重试（retryCount < 3）。
+// 当前首期渠道 = WECOM_APP（企微自建应用消息 template_card 跳员工端 staffapp）。
+// ============================================
+enum NotificationStatus {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED
+  READ
+}
+
+model Notification {
+  id            String             @id @default(cuid())
+  bizType       String             @map("biz_type") // 业务通知类型，如 STAFF.BEAUTICIAN_BOUND
+  channel       String // WECOM_APP | WX_SUBSCRIBE | KF_MINI
+  recipientType String             @map("recipient_type") // STAFF | USER
+  recipientId   String             @map("recipient_id") // staff 侧 employeeId / 顾客侧 userId
+  wecomUserid   String?            @map("wecom_userid") // 发送时企微成员 userid 快照
+  title         String
+  body          String             @db.Text
+  linkAppid     String?            @map("link_appid") // 点击跳转的小程序 appid
+  linkPage      String?            @map("link_page") // 点击跳转的 pagepath（如 pages/customer/detail?id=xxx）
+  payload       Json?
+  status        NotificationStatus @default(PENDING)
+  retryCount    Int                @default(0) @map("retry_count")
+  dedupeKey     String             @unique @map("dedupe_key") // 幂等键：<bizType>:<事件/实体 id>
+  error         String?            @db.Text
+  sentAt        DateTime?          @map("sent_at")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  @@index([recipientType, recipientId, createdAt])
+  @@index([status, createdAt])
+  @@map("notifications")
 }
