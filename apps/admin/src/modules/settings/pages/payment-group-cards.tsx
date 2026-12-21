@@ -1,13 +1,20 @@
 import { SettingGroupCard } from '../components/SettingGroupCard';
+import { useSettings } from '../components/useSettings';
 import type { GroupState } from '../types';
-import { PAYMENT_GROUP_SECTIONS } from '../payment-sections';
+import { resolvePaymentMode, visiblePaymentSections } from '../payment-sections';
 
-/** 微信支付（system 分组）：模式/直连凭据/回调/兼容四段，同一后端分组一次保存 */
-export const WepayGroupCard = (group: GroupState) => (
-  <SettingGroupCard group={group} sections={PAYMENT_GROUP_SECTIONS.wepay} />
-);
+/** 支付设置（微信支付组）：公共模式设置常显 + 直连/服务商参数按表单当前 WX_PAY_MODE 互斥显示 */
+export const WepayGroupCard = (group: GroupState) => {
+  const { groups, edits } = useSettings();
+  const mode = resolvePaymentMode(groups.length > 0 ? groups : [group], edits);
+  return <SettingGroupCard group={group} sections={visiblePaymentSections('wepay', mode)} />;
+};
 
-/** 微信支付（服务商 system 分组）：服务商凭据/特约商户进件/回调三段 */
-export const WepaySpGroupCard = (group: GroupState) => (
-  <SettingGroupCard group={group} sections={PAYMENT_GROUP_SECTIONS['wepay_sp']} />
-);
+/** 支付设置（服务商组）：全部字段仅 partner 模式需要；direct 模式整卡隐藏（不渲染） */
+export const WepaySpGroupCard = (group: GroupState) => {
+  const { groups, edits } = useSettings();
+  if (resolvePaymentMode(groups, edits) !== 'partner') return null;
+  return (
+    <SettingGroupCard group={group} sections={visiblePaymentSections('wepay_sp', 'partner')} />
+  );
+};
