@@ -13,6 +13,7 @@ import { ADMIN_NAV_PAGES } from '@meiliclub/shared';
 import { AdminListPage, AdminDetailPage } from './modules/admin';
 import { RoleListPage, RoleDetailPage } from './modules/role';
 import { WecomMessageListPage, WecomEventListPage } from './modules/wecom';
+import { NotifyRecordListPage } from './modules/notify';
 import {
   SettingsLayout,
   OverviewSettingsPage,
@@ -187,6 +188,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/preference-questions': <PreferenceQuestionsPage />,
   '/wecom/messages': <WecomMessageListPage />,
   '/wecom/events': <WecomEventListPage />,
+  '/notify/records': <NotifyRecordListPage />,
   '/admins': <AdminListPage />,
   '/roles': <RoleListPage />,
 };
@@ -262,6 +264,7 @@ function AppContent() {
           { name: 'role', list: '/roles' },
           { name: 'wecom.message', list: '/wecom/messages' },
           { name: 'wecom.event', list: '/wecom/events' },
+          { name: 'notify', list: '/notify/records' },
           { name: 'customer', list: '/customers' },
           { name: 'segment', list: '/segments' },
           { name: 'campaign', list: '/campaigns' },

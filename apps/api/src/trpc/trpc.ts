@@ -21,6 +21,7 @@ import { ChannelPairingService } from '../modules/channel/services/channel-pairi
 import { WecomDeptMappingService } from '../modules/channel/services/wecom-dept-mapping.service';
 import { StoreLiveCodeBatchService } from '../modules/livecode/services/store-livecode-batch.service';
 import { ChannelBindingService } from '../modules/channel/services/channel-binding.service';
+import { NotifyService } from '../modules/notify/notify.service';
 import { LiveCodeService } from '../modules/livecode/services/livecode.service';
 import { AreaCodeService } from '../modules/areacode/services/area-code.service';
 import { MomentDraftService } from '../modules/moment/services/moment-draft.service';
@@ -767,6 +768,18 @@ export const protectedProcedure = t.procedure
   });
 
 // Permission procedure - requires specific permission
+// —— 通知中心（NotifyService，main.ts 启动注入）——
+let notifyServiceInstance: NotifyService | null = null;
+export const setNotifyService = (service: NotifyService) => {
+  notifyServiceInstance = service;
+};
+export const getNotifyService = (): NotifyService => {
+  if (!notifyServiceInstance) {
+    throw new Error('NotifyService 未注册（应在 main.ts 启动时通过 setNotifyService 注入）');
+  }
+  return notifyServiceInstance;
+};
+
 export const permissionProcedure = (resource: string, action: string) =>
   protectedProcedure.use(async ({ ctx, next }) => {
     const permissionString = `${resource}:${action}`;

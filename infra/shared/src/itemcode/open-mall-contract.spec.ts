@@ -165,3 +165,27 @@ describe('员工端 M1 追加契约', () => {
     expect(StaffQuerySchema.safeParse({ staffUserId: 1, size: 201 }).success).toBe(false);
   });
 });
+
+describe('员工票 qywxUserId 可选字段（企微登录 P1 契约）', () => {
+  it('旧票（无 qywxUserId）仍通过 schema', () => {
+    expect(StaffTicketPayloadSchema.parse(EXAMPLE_STAFF_TICKET_PAYLOAD)).toEqual(
+      EXAMPLE_STAFF_TICKET_PAYLOAD,
+    );
+  });
+
+  it('带 qywxUserId 通过 schema', () => {
+    const parsed = StaffTicketPayloadSchema.parse({
+      ...EXAMPLE_STAFF_TICKET_PAYLOAD,
+      qywxUserId: 'zhangxl',
+    });
+    expect(parsed.qywxUserId).toBe('zhangxl');
+  });
+
+  it('qywxUserId 空串被拒（z.string().min(1).optional()）', () => {
+    const res = StaffTicketPayloadSchema.safeParse({
+      ...EXAMPLE_STAFF_TICKET_PAYLOAD,
+      qywxUserId: '',
+    });
+    expect(res.success).toBe(false);
+  });
+});

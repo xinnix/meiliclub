@@ -317,3 +317,26 @@ describe('StaffSessionService.exchange clockTolerance（跨机时钟容忍 30 �
     expect(err.errorCode).toBe('TICKET_EXPIRED');
   });
 });
+
+describe('StaffSessionService.exchange 企微身份回填（qywxUserId → wecomUserid）', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  it('票带 qywxUserId → upsert 写入 StaffAccount.wecomUserid', async () => {
+    const { service, upsert } = buildService();
+    await service.exchange(signTicket({ jti: 'jti-qywx-1', qywxUserId: 'zhangxl' }));
+    const args = upsert.mock.calls[0][0];
+    expect(args.create.wecomUserid).toBe('zhangxl');
+    expect(args.update.wecomUserid).toBe('zhangxl');
+  });
+
+  it('旧票无 qywxUserId → 不写 wecomUserid（不清空既有值）', async () => {
+    const { service, upsert } = buildService();
+    await service.exchange(signTicket({ jti: 'jti-qywx-2' }));
+    const args = upsert.mock.calls[0][0];
+    expect(args.create.wecomUserid).toBeUndefined();
+    expect(args.update.wecomUserid).toBeUndefined();
+  });
+});
