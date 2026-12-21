@@ -99,8 +99,8 @@ export class StaffSessionService {
     //    M3-R 停用拒绝：mono staff.deactivated 已把该 staffExtId 标停用（isActive=false）时
     //    直接 401，不再复活影子行——恢复启用属运维操作（admin 置 isActive）或中台侧解锁。
     const now = new Date();
-    // 企微登录身份回填：票带 qywxUserId 时写入影子行（旧票无此字段 → 不清空既有值）
-    const wecomData = payload.qywxUserId ? { wecomUserid: payload.qywxUserId } : {};
+    // 企微登录身份回填：票带 staff.qywxUserId 时写入影子行（旧票无此字段 → 不清空既有值）
+    const wecomData = payload.staff.qywxUserId ? { wecomUserid: payload.staff.qywxUserId } : {};
     const existing = await this.prisma.staffAccount.findUnique({
       where: { staffExtId: payload.staff.extId },
       select: { isActive: true },

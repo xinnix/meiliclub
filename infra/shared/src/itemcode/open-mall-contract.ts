@@ -685,6 +685,8 @@ export const StaffTicketPayloadSchema = z.object({
     adminExtId: z.number().int().nullable(),
     name: z.string(),
     phone: z.string().nullable(),
+    /** 企微成员 userid（企微内 wx.qy.login 换票时签发；旧票无此字段，可选） */
+    qywxUserId: z.string().min(1).optional(),
   }),
   org: z.object({
     dealerId: z.number().int(),
@@ -695,8 +697,6 @@ export const StaffTicketPayloadSchema = z.object({
   roles: z.array(z.string()),
   identities: z.array(z.object({ type: z.enum(['guide', 'expert']), extId: z.number().int() })),
   scope: z.enum(['HQ', 'DEALER', 'STORE', 'SELF']),
-  /** 企微成员 userid（企微内 wx.qy.login 换票时签发；旧票无此字段，可选） */
-  qywxUserId: z.string().min(1).optional(),
 });
 export type StaffTicketPayload = z.infer<typeof StaffTicketPayloadSchema>;
 
