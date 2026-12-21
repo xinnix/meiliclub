@@ -83,6 +83,7 @@ import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodeListPage, StoreLiveCodeBatchPage } from './modules/growth/live-code';
+import { WelcomeSettingsPage } from './modules/growth/welcome-settings';
 import { AreaCodeListPage } from './modules/growth/area-code';
 import { QrMaterialPage } from './modules/growth/pages/QrMaterialPage';
 import { MomentDraftListPage } from './modules/moment';
@@ -165,6 +166,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/articles': <ArticleListPage />,
   '/article-comments': <ArticleCommentListPage />,
   '/live-codes': <LiveCodeListPage />,
+  '/welcome-settings': <WelcomeSettingsPage />,
   '/live-code-batch': <StoreLiveCodeBatchPage />,
   '/area-codes': <AreaCodeListPage />,
   '/qr-material': <QrMaterialPage />,

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { App as AntApp, Image, Modal, Popconfirm, Space, Tag, Typography } from 'antd';
 import { QrcodeOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
@@ -7,7 +8,6 @@ import { WELCOME_CARD_KIND_META } from '@meiliclub/shared';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { LiveCodeForm } from './components/LiveCodeForm';
-import { WelcomeDefaultCardSetting } from './components/WelcomeDefaultCardSetting';
 
 interface LiveCodeRecord {
   id: string;
@@ -17,12 +17,11 @@ interface LiveCodeRecord {
   qrUrl?: string | null;
   memberUserids: string[];
   autoTags: { name: string; tagId?: string }[];
-  welcomeStrategyId?: string | null;
-  welcomeCard?: { kind: string; productId?: string; title?: string } | null;
-  welcomeStrategy?: {
-    name: string;
-    action: string;
-    couponTemplate?: { name: string; product?: { name: string } } | null;
+  welcomeCard?: {
+    kind: string;
+    productId?: string;
+    couponTemplateId?: string;
+    title?: string;
   } | null;
   status: 'ACTIVE' | 'DISABLED';
   addedCount?: number;
@@ -117,19 +116,9 @@ export function LiveCodeListPage() {
       ellipsis: true,
       render: (_, record: LiveCodeRecord) => {
         const kind = record.welcomeCard?.kind;
-        // 未配置沿用现状口径：有绑定策略 → 券卡，无 → 纯文本
-        const label = kind
-          ? (WELCOME_CARD_KIND_META[kind]?.label ?? kind)
-          : record.welcomeStrategyId
-            ? '券卡·沿用'
-            : '纯文本·沿用';
-        const tip =
-          record.welcomeStrategy?.name ?? (record.welcomeStrategyId ? '策略已解绑' : undefined);
-        return (
-          <Tag color={kind ? (WELCOME_KIND_COLORS[kind] ?? 'default') : 'default'} title={tip}>
-            {label}
-          </Tag>
-        );
+        if (!kind) return <Tag>跟随默认</Tag>;
+        const label = WELCOME_CARD_KIND_META[kind]?.label ?? kind;
+        return <Tag color={WELCOME_KIND_COLORS[kind] ?? 'default'}>{`自定义：${label}`}</Tag>;
       },
     },
     {
@@ -166,7 +155,10 @@ export function LiveCodeListPage() {
 
   return (
     <>
-      <WelcomeDefaultCardSetting />
+      <Typography.Paragraph type="secondary" style={{ margin: '16px 24px 0' }}>
+        活码欢迎语卡型在 <Link to="/welcome-settings">加好友欢迎语</Link>{' '}
+        页按活码配置；未配置则跟随默认欢迎礼。
+      </Typography.Paragraph>
       <StandardListPage<LiveCodeRecord>
         resource="liveCode"
         title="企微活码"

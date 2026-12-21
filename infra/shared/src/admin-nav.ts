@@ -248,6 +248,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'livecode:read',
         section: 'codes',
       },
+      {
+        key: '/welcome-settings',
+        label: '加好友欢迎语',
+        icon: 'MessageOutlined',
+        permission: 'livecode:read',
+        section: 'codes',
+      },
       // 门店活码批量生成（区域码强化）：一店一码多人接待，依赖企微部门映射
       {
         key: '/live-code-batch',

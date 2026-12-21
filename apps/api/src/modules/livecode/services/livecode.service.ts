@@ -88,7 +88,7 @@ export class LiveCodeService extends BaseService<'liveCode'> {
   async createWithWecom(data: CreateLiveCodePayload, adminId?: string) {
     const state = data.state ?? (await this.generateState());
     const memberUserids = data.memberUserids ?? [];
-    if (data.welcomeCard) await this.assertWelcomeCardProduct(data.welcomeCard);
+    if (data.welcomeCard) await this.assertWelcomeCardValid(data.welcomeCard);
 
     if (!this.hasCredential()) {
       this.logger.warn('企微凭证未配置，活码仅落库（qrUrl 待生成）');
@@ -100,7 +100,6 @@ export class LiveCodeService extends BaseService<'liveCode'> {
           qrUrl: '',
           memberUserids,
           autoTags: data.autoTags ?? [],
-          welcomeStrategyId: data.welcomeStrategyId ?? null,
           welcomeCard: data.welcomeCard ?? null,
           status: 'ACTIVE',
           createdById: adminId,
@@ -129,7 +128,6 @@ export class LiveCodeService extends BaseService<'liveCode'> {
           qrUrl,
           memberUserids,
           autoTags: data.autoTags ?? [],
-          welcomeStrategyId: data.welcomeStrategyId ?? null,
           welcomeCard: data.welcomeCard ?? null,
           status: 'ACTIVE',
           createdById: adminId,
@@ -153,7 +151,7 @@ export class LiveCodeService extends BaseService<'liveCode'> {
     if (!before) {
       throw new BusinessException({ message: '活码不存在', errorCode: 'LIVECODE_NOT_FOUND' });
     }
-    if (data.welcomeCard) await this.assertWelcomeCardProduct(data.welcomeCard);
+    if (data.welcomeCard) await this.assertWelcomeCardValid(data.welcomeCard);
 
     const membersChanged =
       data.memberUserids !== undefined &&
@@ -270,9 +268,9 @@ export class LiveCodeService extends BaseService<'liveCode'> {
     return this.model.delete({ where: { id } });
   }
 
-  // ─── 全局默认欢迎语（SystemSetting；活码模块「全局默认欢迎语」设置卡读写）───
+  // ─── 全局默认欢迎语（SystemSetting；「加好友欢迎语」页面读写）───
 
-  /** 读全局默认卡型 + 测肤卡封面；未配置/坏值返回 null（沿用券策略现状口径） */
+  /** 读全局默认卡型 + 测肤卡封面；未配置/坏值返回 null（纯文本无卡口径） */
   async getWelcomeDefault(): Promise<{
     card: WelcomeCardConfig | null;
     skinCoverUrl: string | null;
@@ -283,12 +281,12 @@ export class LiveCodeService extends BaseService<'liveCode'> {
     };
   }
 
-  /** 保存全局默认卡型与测肤卡封面（null=清除该 key 回到沿用现状）；写入后热生效 */
+  /** 保存全局默认卡型与测肤卡封面（null=清除该 key 回到纯文本无卡）；写入后热生效 */
   async saveWelcomeDefault(input: {
     card: WelcomeCardConfig | null;
     skinCoverUrl: string | null;
   }): Promise<void> {
-    if (input.card) await this.assertWelcomeCardProduct(input.card);
+    if (input.card) await this.assertWelcomeCardValid(input.card);
     const coverUrl = input.skinCoverUrl?.trim() || null;
     const upsert = (key: string, value: string) =>
       this.prisma.systemSetting.upsert({
@@ -311,18 +309,48 @@ export class LiveCodeService extends BaseService<'liveCode'> {
     );
   }
 
-  /** 保存时校验商品卡绑定的商品存在（发放时再校验 ACTIVE，下架静默降级纯文本） */
-  private async assertWelcomeCardProduct(card: WelcomeCardConfig): Promise<void> {
-    if (card.kind !== 'PRODUCT' || !card.productId) return;
-    const product = await this.prisma.product.findUnique({
-      where: { id: card.productId },
-      select: { id: true },
-    });
-    if (!product) {
-      throw new BusinessException({
-        message: '欢迎商品卡绑定的商品不存在',
-        errorCode: 'LIVECODE_WELCOME_PRODUCT_NOT_FOUND',
+  /**
+   * 保存时校验卡型绑定资源存在：
+   * - PRODUCT：绑定的商品存在（发放时再校验 ACTIVE，下架静默降级纯文本）
+   * - COUPON：绑定的兑换卡模板存在（发放时再校验 ACTIVE/商品在售/上限）
+   */
+  private async assertWelcomeCardValid(card: WelcomeCardConfig): Promise<void> {
+    if (card.kind === 'PRODUCT') {
+      if (!card.productId) {
+        throw new BusinessException({
+          message: '商品卡必须选择商品',
+          errorCode: 'LIVECODE_WELCOME_PRODUCT_NOT_FOUND',
+        });
+      }
+      const product = await this.prisma.product.findUnique({
+        where: { id: card.productId },
+        select: { id: true },
       });
+      if (!product) {
+        throw new BusinessException({
+          message: '欢迎商品卡绑定的商品不存在',
+          errorCode: 'LIVECODE_WELCOME_PRODUCT_NOT_FOUND',
+        });
+      }
+      return;
+    }
+    if (card.kind === 'COUPON') {
+      if (!card.couponTemplateId) {
+        throw new BusinessException({
+          message: '券卡必须选择兑换卡模板',
+          errorCode: 'LIVECODE_WELCOME_TEMPLATE_NOT_FOUND',
+        });
+      }
+      const template = await this.prisma.couponTemplate.findUnique({
+        where: { id: card.couponTemplateId },
+        select: { id: true },
+      });
+      if (!template) {
+        throw new BusinessException({
+          message: '欢迎券卡绑定的兑换卡模板不存在',
+          errorCode: 'LIVECODE_WELCOME_TEMPLATE_NOT_FOUND',
+        });
+      }
     }
   }
 

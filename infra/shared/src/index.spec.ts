@@ -194,19 +194,13 @@ describe('LiveCode Schemas', () => {
       expect(result.autoTags).toEqual([{ name: '来自门店', tagId: 'etTAG1' }]);
     });
 
-    it('accepts welcomeStrategyId (nullable)', () => {
-      expect(
-        CreateLiveCodeSchema.parse({ name: '618 包裹卡', welcomeStrategyId: 'tpl1' })
-          .welcomeStrategyId,
-      ).toBe('tpl1');
-      expect(UpdateLiveCodeSchema.parse({ welcomeStrategyId: null }).welcomeStrategyId).toBeNull();
-    });
-
     it('accepts welcomeCard (nullable，显式含 NONE)', () => {
       expect(
-        CreateLiveCodeSchema.parse({ name: '618 包裹卡', welcomeCard: { kind: 'COUPON' } })
-          .welcomeCard,
-      ).toEqual({ kind: 'COUPON' });
+        CreateLiveCodeSchema.parse({
+          name: '618 包裹卡',
+          welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' },
+        }).welcomeCard,
+      ).toEqual({ kind: 'COUPON', couponTemplateId: 'tpl1' });
       expect(
         UpdateLiveCodeSchema.parse({ welcomeCard: { kind: 'PRODUCT', productId: 'p1' } })
           .welcomeCard,
@@ -214,12 +208,15 @@ describe('LiveCode Schemas', () => {
       expect(UpdateLiveCodeSchema.parse({ welcomeCard: null }).welcomeCard).toBeNull();
     });
 
-    it('rejects bad welcomeCard (未知 kind / PRODUCT 缺 productId / title 超长)', () => {
+    it('rejects bad welcomeCard (未知 kind / PRODUCT 缺 productId / COUPON 缺 couponTemplateId / title 超长)', () => {
       expect(() =>
         CreateLiveCodeSchema.parse({ name: 'x', welcomeCard: { kind: 'OTHER' } }),
       ).toThrow();
       expect(() =>
         CreateLiveCodeSchema.parse({ name: 'x', welcomeCard: { kind: 'PRODUCT' } }),
+      ).toThrow();
+      expect(() =>
+        CreateLiveCodeSchema.parse({ name: 'x', welcomeCard: { kind: 'COUPON' } }),
       ).toThrow();
       expect(() =>
         CreateLiveCodeSchema.parse({
@@ -255,6 +252,11 @@ describe('WelcomeCardConfig', () => {
     expect(parseWelcomeCardConfig('not-json')).toBeNull();
     expect(parseWelcomeCardConfig('{"kind":"BAD"}')).toBeNull();
     expect(parseWelcomeCardConfig({ kind: 'PRODUCT' })).toBeNull(); // 缺 productId
+    expect(parseWelcomeCardConfig({ kind: 'COUPON' })).toBeNull(); // 缺 couponTemplateId
+    expect(parseWelcomeCardConfig({ kind: 'COUPON', couponTemplateId: 'tpl1' })).toEqual({
+      kind: 'COUPON',
+      couponTemplateId: 'tpl1',
+    });
   });
 });
 

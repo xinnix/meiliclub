@@ -1933,25 +1933,34 @@ export const WELCOME_CARD_KIND_META: Record<string, { label: string }> = {
 /**
  * 欢迎语卡配置：
  * - kind=PRODUCT 必带 productId（保存时校验存在，发放时校验 ACTIVE，下架降级纯文本）
+ * - kind=COUPON 必带 couponTemplateId（保存时校验模板存在，发放时校验 ACTIVE/商品在售/上限，不可发放降级纯文本）
  * - title 可选自定义卡片标题；缺省：COUPON=「专属好礼：商品名」/ PRODUCT=商品名 / SKIN=「免费测测你的肤质」
- * - 未配置（活码 welcomeCard=null、全局 setting 缺失）= 沿用现状：有券策略 → 券卡，无 → 无卡；显式配置（含 NONE）才覆盖
+ * - 未配置（活码 welcomeCard=null）= 活码跟随全局默认；全局 setting 缺失 = 纯文本无卡
  */
 export const WelcomeCardConfigSchema = z
   .object({
     kind: WelcomeCardKindSchema,
     productId: z.string().optional(),
+    couponTemplateId: z.string().optional(),
     title: z.string().max(64, '卡片标题 ≤64 字符').optional(),
   })
   .superRefine((v, ctx) => {
     if (v.kind === 'PRODUCT' && !v.productId) {
       ctx.addIssue({ code: 'custom', path: ['productId'], message: '商品卡必须选择商品' });
     }
+    if (v.kind === 'COUPON' && !v.couponTemplateId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['couponTemplateId'],
+        message: '券卡必须选择兑换卡模板',
+      });
+    }
   });
 export type WelcomeCardConfig = z.infer<typeof WelcomeCardConfigSchema>;
 
 /**
  * 宽松解析欢迎语卡配置：活码 welcomeCard（JSON 列值）或 SystemSetting 串（JSON 字符串）→ 配置。
- * 未设置 / 坏 JSON / 校验不过一律返回 null（未配置口径：沿用券策略现状），不抛错。
+ * 未设置 / 坏 JSON / 校验不过一律返回 null（未配置口径：活码跟随全局默认 / 全局默认纯文本无卡），不抛错。
  */
 export function parseWelcomeCardConfig(raw: unknown): WelcomeCardConfig | null {
   if (raw == null || raw === '') return null;
@@ -1983,9 +1992,7 @@ export const CreateLiveCodeSchema = z.object({
   qrUrl: z.string().optional(),
   memberUserids: z.array(z.string()).optional().default([]),
   autoTags: AutoTagsSchema.optional().default([]),
-  // 欢迎福利：新客扫码添加后自动发放的兑换卡模板 id；null = 无福利
-  welcomeStrategyId: z.string().nullable().optional(),
-  // 欢迎语卡型：null = 未配置（沿用现状：绑了券策略发券卡，否则纯文本）；显式配置（含 NONE）覆盖
+  // 欢迎语卡型：null = 未配置（跟随全局默认 WELCOME_DEFAULT_CARD）；显式配置（含 NONE）覆盖
   welcomeCard: WelcomeCardConfigSchema.nullable().optional(),
 });
 
@@ -1996,7 +2003,6 @@ export const UpdateLiveCodeSchema = z.object({
   qrUrl: z.string().nullable().optional(),
   memberUserids: z.array(z.string()).optional(),
   autoTags: AutoTagsSchema.optional(),
-  welcomeStrategyId: z.string().nullable().optional(),
   welcomeCard: WelcomeCardConfigSchema.nullable().optional(),
 });
 

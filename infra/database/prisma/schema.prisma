@@ -1475,11 +1475,8 @@ model LiveCode {
   scene              Int            @default(2)
   memberUserids      Json           @default("[]") // 接待成员 userid[]（企微行为：多人随机分配）
   autoTags           Json           @default("[]") // [{name, tagId?}] add_contact_way 自动打标签规则
-  // 欢迎福利：绑定的营销策略（SUGGEST_COUPON；新客扫码添加 → 欢迎语流程同步发券+卡片）。
-  // 被活码绑定的策略不再走引擎事件匹配（防双发）；GRANT_POINTS 不可绑（新客无 User 落点）
-  welcomeStrategyId  String?        @map("welcome_strategy_id")
-  // 欢迎语卡型（shared WelcomeCardConfigSchema：kind NONE/COUPON/PRODUCT/SKIN + productId?/title?）。
-  // null = 未配置沿用现状（绑了券策略发券卡，否则纯文本）；显式配置（含 NONE）覆盖
+  // 欢迎语卡型（shared WelcomeCardConfigSchema：kind NONE/COUPON/PRODUCT/SKIN + productId?/couponTemplateId?/title?）。
+  // null = 未配置（跟随全局默认 WELCOME_DEFAULT_CARD）；显式配置（含 NONE）覆盖
   welcomeCard        Json?          @map("welcome_card")
   status             LiveCodeStatus @default(ACTIVE)
   createdById        String?        @map("created_by_id")
@@ -1489,12 +1486,10 @@ model LiveCode {
 
   createdBy       Admin?             @relation("LiveCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy       Admin?             @relation("LiveCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  welcomeStrategy MarketingStrategy? @relation("LiveCodeWelcomeStrategy", fields: [welcomeStrategyId], references: [id], onDelete: SetNull)
   stores          Store[]            @relation("StoreLiveCode") // 绑定本活码的门店（区域码就近匹配展示）
 
   @@index([status])
   @@index([createdById])
-  @@index([welcomeStrategyId])
   @@map("live_codes")
 }
 
@@ -2033,7 +2028,6 @@ model MarketingStrategy {
   action                String // GRANT_POINTS | SUGGEST_COUPON（参数随 action 判别）
   grantPointsAmount     Int?      @map("grant_points_amount") // action=GRANT_POINTS 必填 >0
   couponTemplateId      String?   @map("coupon_template_id") // action=SUGGEST_COUPON 必填（ACTIVE 模板）
-  isWelcomeDefault      Boolean   @default(false) @map("is_welcome_default") // 全局默认欢迎福利：无活码归因的加好友（名片/搜索等）由欢迎流程按此策略自动发券；同刻仅一条（写入互斥翻转）；引擎防双发排除
   aiAllowTemplateSwitch Boolean   @default(false) @map("ai_allow_template_switch") // AI 是否可在候选模板内改选（M3 消费）
   ruleParams            Json? // RULE 模式参数（shared MarketingRuleParamsSchema；M1 仅 ALWAYS）
   aiPrompt              String?   @db.Text // AI 模式补充判断指令（叠加 marketing_decision 场景协议）
@@ -2049,7 +2043,6 @@ model MarketingStrategy {
   createdBy        Admin?          @relation("MarketingStrategyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy        Admin?          @relation("MarketingStrategyUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   runs             MarketingRun[]
-  welcomeLiveCodes LiveCode[]      @relation("LiveCodeWelcomeStrategy")
 
   @@index([status, triggerEventType]) // 引擎按事件类型热匹配的主查询
   @@index([deletedAt])

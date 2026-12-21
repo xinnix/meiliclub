@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MarketingEngineService } from './marketing-engine.service';
+import { WELCOME_DEFAULT_CARD_KEY } from '../../wecom/services/welcome-benefit.service';
 
 const EVENT = { id: 'evt1', type: 'lifecycle.friend_added', contactId: 'c1', userId: null } as any;
 
@@ -15,12 +16,10 @@ const COUPON_STRATEGY = {
 
 function buildDeps(overrides: Record<string, any> = {}) {
   const prisma = {
-    marketingStrategy: {
-      findFirst: vi
+    liveCode: {
+      findMany: vi
         .fn()
-        .mockResolvedValue(
-          'welcomeDefault' in overrides ? overrides.welcomeDefault : { id: 'wd1' },
-        ),
+        .mockResolvedValue('welcomeLiveCodes' in overrides ? overrides.welcomeLiveCodes : []),
     },
     marketingRun: {
       count: vi.fn().mockResolvedValue(0),
@@ -30,7 +29,16 @@ function buildDeps(overrides: Record<string, any> = {}) {
     couponTemplate: { findFirst: vi.fn().mockResolvedValue({ id: 'tpl1' }) },
     contact: { findFirst: vi.fn().mockResolvedValue(null) },
   };
-  const settings = { get: vi.fn(() => 'true') };
+  const settings = {
+    get: vi.fn((key: string) => {
+      if (key === WELCOME_DEFAULT_CARD_KEY) {
+        return 'welcomeDefaultCard' in overrides
+          ? overrides.welcomeDefaultCard
+          : JSON.stringify({ kind: 'COUPON', couponTemplateId: 'tpl1' });
+      }
+      return 'true';
+    }),
+  };
   const pointsService = { earn: vi.fn() };
   const strategyService = {
     listEnabledByEventType: vi.fn().mockResolvedValue(overrides.strategies ?? [COUPON_STRATEGY]),
@@ -54,7 +62,7 @@ function buildEngine(deps: ReturnType<typeof buildDeps>) {
 }
 
 describe('MarketingEngineService 加好友 × 券策略竞合防线', () => {
-  it('全局默认欢迎福利启用 → friend_added 券建议落 SKIPPED（防双份券），不进决策', async () => {
+  it('全局默认券卡启用 → friend_added 券建议落 SKIPPED（防双份券），不进决策', async () => {
     const deps = buildDeps();
     const svc = buildEngine(deps);
     await svc.onEventReceived(EVENT);
@@ -72,8 +80,23 @@ describe('MarketingEngineService 加好友 × 券策略竞合防线', () => {
     );
   });
 
-  it('全局默认不存在 → 正常建 run 进决策（建议行照常产出）', async () => {
-    const deps = buildDeps({ welcomeDefault: null });
+  it('启用活码覆盖券卡 → friend_added 券建议同样落 SKIPPED', async () => {
+    const deps = buildDeps({
+      welcomeDefaultCard: null,
+      welcomeLiveCodes: [{ welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } }],
+    });
+    const svc = buildEngine(deps);
+    await svc.onEventReceived(EVENT);
+    expect(deps.decisionService.decide).not.toHaveBeenCalled();
+    expect(deps.prisma.marketingRun.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'SKIPPED' }),
+      }),
+    );
+  });
+
+  it('全局默认与活码均无券卡路径 → 正常建 run 进决策（建议行照常产出）', async () => {
+    const deps = buildDeps({ welcomeDefaultCard: null });
     const svc = buildEngine(deps);
     await svc.onEventReceived(EVENT);
     expect(deps.decisionService.decide).toHaveBeenCalledTimes(1);
@@ -88,7 +111,7 @@ describe('MarketingEngineService 加好友 × 券策略竞合防线', () => {
     const deps = buildDeps();
     const svc = buildEngine(deps);
     await svc.onEventReceived({ ...EVENT, type: 'trade.order_paid' } as any);
-    expect(deps.prisma.marketingStrategy.findFirst).not.toHaveBeenCalled();
+    expect(deps.prisma.liveCode.findMany).not.toHaveBeenCalled();
     expect(deps.decisionService.decide).toHaveBeenCalledTimes(1);
   });
 });
@@ -238,7 +261,7 @@ describe('MarketingEngineService CONTACT 主体 OneID 反查兜底（item 34 测
   } as any;
 
   it('userId 有归并 Contact → 反查解析 contactId，建议行落 SUGGESTED', async () => {
-    const deps = buildDeps({ welcomeDefault: null });
+    const deps = buildDeps({ welcomeDefaultCard: null });
     deps.prisma.contact.findFirst.mockResolvedValue({ id: 'c9' });
     await buildEngine(deps).onEventReceived(SKIN_EVENT);
     expect(deps.prisma.contact.findFirst).toHaveBeenCalledTimes(1);
@@ -259,7 +282,7 @@ describe('MarketingEngineService CONTACT 主体 OneID 反查兜底（item 34 测
   });
 
   it('userId 无归并 Contact → 保持跳过不报错（不建 run 不进决策）', async () => {
-    const deps = buildDeps({ welcomeDefault: null });
+    const deps = buildDeps({ welcomeDefaultCard: null });
     deps.prisma.contact.findFirst.mockResolvedValue(null);
     await buildEngine(deps).onEventReceived(SKIN_EVENT);
     expect(deps.prisma.marketingRun.create).not.toHaveBeenCalled();
@@ -267,7 +290,7 @@ describe('MarketingEngineService CONTACT 主体 OneID 反查兜底（item 34 测
   });
 
   it('多 Contact 归并同一 userId → 查询按 lastActiveAt 最新且排除 ARCHIVED（取最新口径）', async () => {
-    const deps = buildDeps({ welcomeDefault: null });
+    const deps = buildDeps({ welcomeDefaultCard: null });
     deps.prisma.contact.findFirst.mockResolvedValue({ id: 'c-new' });
     await buildEngine(deps).onEventReceived(SKIN_EVENT);
     expect(deps.prisma.contact.findFirst).toHaveBeenCalledWith({
@@ -283,7 +306,7 @@ describe('MarketingEngineService CONTACT 主体 OneID 反查兜底（item 34 测
   });
 
   it('事件已带 contactId → 直接用不反查（OneID 1:1 仅空写，不覆盖已有解析）', async () => {
-    const deps = buildDeps({ welcomeDefault: null });
+    const deps = buildDeps({ welcomeDefaultCard: null });
     await buildEngine(deps).onEventReceived(EVENT);
     expect(deps.prisma.contact.findFirst).not.toHaveBeenCalled();
     expect(deps.prisma.marketingRun.create).toHaveBeenCalledWith(
@@ -294,7 +317,7 @@ describe('MarketingEngineService CONTACT 主体 OneID 反查兜底（item 34 测
   });
 
   it('事件无 userId 也无 contactId → 不触发反查，跳过', async () => {
-    const deps = buildDeps({ welcomeDefault: null });
+    const deps = buildDeps({ welcomeDefaultCard: null });
     await buildEngine(deps).onEventReceived({ ...SKIN_EVENT, userId: null } as any);
     expect(deps.prisma.contact.findFirst).not.toHaveBeenCalled();
     expect(deps.prisma.marketingRun.create).not.toHaveBeenCalled();

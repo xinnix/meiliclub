@@ -46,15 +46,6 @@ export const liveCodeRouter = router({
       const [items, total] = await Promise.all([
         ctx.prisma.liveCode.findMany({
           where,
-          include: {
-            welcomeStrategy: {
-              select: {
-                name: true,
-                action: true,
-                couponTemplate: { select: { name: true, product: { select: { name: true } } } },
-              },
-            },
-          },
           skip: (page - 1) * pageSize,
           take: pageSize,
           orderBy: input?.orderBy || [{ createdAt: 'desc' }],
@@ -106,7 +97,7 @@ export const liveCodeRouter = router({
       return getLiveCodeService().setStatus(input.id, input.status, ctx.user?.id);
     }),
 
-  // ─── 全局默认欢迎语（直加无活码归因时的卡型兜底；设置卡与活码列表同页）───
+  // ─── 全局默认欢迎语（直加/活码未覆盖时的卡型兜底；「加好友欢迎语」页读写）───
 
   getWelcomeDefault: permissionProcedure('livecode', 'read').query(() =>
     getLiveCodeService().getWelcomeDefault(),

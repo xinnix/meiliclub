@@ -3,12 +3,13 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { randomBytes } from 'crypto';
 import { Prisma } from '@meiliclub/database';
 import type { Event, MarketingStrategy } from '@meiliclub/database';
-import { MarketingFrequencyCapSchema } from '@meiliclub/shared';
+import { MarketingFrequencyCapSchema, parseWelcomeCardConfig } from '@meiliclub/shared';
 import { EVENT_RECEIVED } from '../../event/services/event.service';
 import { PointsService } from '../../points/services/points.service';
 import { SettingsService } from '../../settings/settings.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { MarketingStrategyService } from './marketing-strategy.service';
+import { WELCOME_DEFAULT_CARD_KEY } from '../../wecom/services/welcome-benefit.service';
 import { MarketingDecisionService, type DecisionOutcome } from './marketing-decision.service';
 import { MarketingGrantNotifyService } from './marketing-grant-notify.service';
 
@@ -80,8 +81,9 @@ export class MarketingEngineService {
     // 2. 频控（窗口内非 SKIPPED/FAILED 的 run 计数；拦截只记日志不建行，防高频事件刷审计表）
     if (await this.isFrequencyCapped(strategy, subjectId)) return;
 
-    // 2.5 竞合防线：全局默认欢迎福利启用时，加好友时机的券触达已由欢迎流程自动承担（含直加兜底），
-    // 引擎再产建议会让销售确认后双份发券——建 SKIPPED run 落审计（策略不动，全局默认停用即恢复建议）
+    // 2.5 竞合防线：欢迎语存在券卡路径（全局默认或任一启用活码 cover COUPON 且配了模板）时，
+    // 加好友时机的券触达已由欢迎流程自动承担（含直加兜底），引擎再产建议会让销售确认后双份发券——
+    // 建 SKIPPED run 落审计（策略不动，欢迎券路径撤掉即恢复建议）
     if (
       strategy.action === 'SUGGEST_COUPON' &&
       event.type === 'lifecycle.friend_added' &&
@@ -352,14 +354,22 @@ export class MarketingEngineService {
     );
   }
 
-  /** 全局默认欢迎福利（ENABLED 且未删）是否存在——存在则加好友券触达由欢迎流程独家承担 */
-  private hasEnabledWelcomeDefault(): Promise<boolean> {
-    return this.prisma.marketingStrategy
-      .findFirst({
-        where: { isWelcomeDefault: true, status: 'ENABLED', deletedAt: null },
-        select: { id: true },
-      })
-      .then(Boolean);
+  /**
+   * 是否存在欢迎券路径（存在则加好友券触达由欢迎流程独家承担）：
+   * - 全局默认 WELCOME_DEFAULT_CARD 解析为 COUPON 且带 couponTemplateId；或
+   * - 存在 ACTIVE 活码其 welcomeCard 解析为 COUPON 且带 couponTemplateId。
+   */
+  private async hasEnabledWelcomeDefault(): Promise<boolean> {
+    const globalCard = parseWelcomeCardConfig(this.settings.get(WELCOME_DEFAULT_CARD_KEY));
+    if (globalCard?.kind === 'COUPON' && globalCard.couponTemplateId) return true;
+    const activeLiveCodes = await this.prisma.liveCode.findMany({
+      where: { status: 'ACTIVE' },
+      select: { welcomeCard: true },
+    });
+    return activeLiveCodes.some((lc) => {
+      const card = parseWelcomeCardConfig(lc.welcomeCard);
+      return card?.kind === 'COUPON' && Boolean(card.couponTemplateId);
+    });
   }
 
   private async isFrequencyCapped(
