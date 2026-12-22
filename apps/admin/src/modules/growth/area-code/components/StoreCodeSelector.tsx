@@ -33,6 +33,12 @@ interface RegionOption {
   district: string | null;
 }
 
+interface CandidateListResponse {
+  items?: CandidateRow[];
+  total?: number;
+  regionOptions?: RegionOption[];
+}
+
 interface StoreCodeSelectorProps {
   value?: string[];
   onChange?: (ids: string[]) => void;
@@ -78,10 +84,12 @@ export function StoreCodeSelector({
   });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [loading, setLoading] = useState(false);
+  const [requestSeq, setRequestSeq] = useState(0);
+  const [settledSeq, setSettledSeq] = useState(0);
   const [rows, setRows] = useState<CandidateRow[]>([]);
   const [total, setTotal] = useState(0);
   const [regionOptions, setRegionOptions] = useState<RegionOption[]>([]);
+  const loading = open && settledSeq !== requestSeq;
 
   const metaById = useMemo(() => {
     const map = new Map<string, StoreCodeSelectionMeta>();
@@ -125,9 +133,8 @@ export function StoreCodeSelector({
     [regionOptions, filters.province, filters.city],
   );
 
-  // 打开弹窗时同步表单已选值
-  useEffect(() => {
-    if (!open) return;
+  // 打开弹窗时同步表单已选值并触发候选列表加载
+  function handleOpen() {
     setDraftIds(valueIds);
     const next = new Map<string, StoreCodeSelectionMeta>();
     valueIds.forEach((id) => {
@@ -135,16 +142,16 @@ export function StoreCodeSelector({
       if (m) next.set(id, m);
     });
     setDraftMeta(next);
-  }, [open, valueIds, metaById]);
+    setRequestSeq((s) => s + 1);
+    setOpen(true);
+  }
 
   // 拉取候选门店码
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    setLoading(true);
-    const client = getTrpcClient() as any;
-    client.areaCode.listStoreCodeCandidates
-      .query({
+    getTrpcClient()
+      .areaCode.listStoreCodeCandidates.query({
         page,
         pageSize,
         search: filters.search || undefined,
@@ -152,7 +159,7 @@ export function StoreCodeSelector({
         city: filters.city || undefined,
         district: filters.district || undefined,
       })
-      .then((res: any) => {
+      .then((res: CandidateListResponse) => {
         if (cancelled) return;
         setRows(res?.items ?? []);
         setTotal(res?.total ?? 0);
@@ -164,16 +171,17 @@ export function StoreCodeSelector({
         setTotal(0);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setSettledSeq(requestSeq);
       });
     return () => {
       cancelled = true;
     };
-  }, [open, page, pageSize, filters]);
+  }, [open, requestSeq, page, pageSize, filters]);
 
   function updateFilters(patch: Partial<typeof filters>) {
     setFilters((prev) => ({ ...prev, ...patch }));
     setPage(1);
+    setRequestSeq((s) => s + 1);
   }
 
   const columns: ColumnType<CandidateRow>[] = [
@@ -246,7 +254,7 @@ export function StoreCodeSelector({
   return (
     <>
       <Space wrap>
-        <Button type="default" onClick={() => setOpen(true)} disabled={disabled}>
+        <Button type="default" onClick={handleOpen} disabled={disabled}>
           {selectedCount > 0 ? `已选 ${selectedCount} 个门店码，点击调整` : '选择所含门店码'}
         </Button>
         {selectedCount > 0 && !disabled && (
@@ -358,6 +366,7 @@ export function StoreCodeSelector({
             onChange: (p, ps) => {
               setPage(p);
               setPageSize(ps);
+              setRequestSeq((s) => s + 1);
             },
           }}
         />
