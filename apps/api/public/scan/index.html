@@ -364,7 +364,12 @@
                   if (res.store) {
                     showStore(res.store, 'REGION');
                   } else {
-                    showRegion(currentRegion.name, currentRegion.stores, currentRegion.recommendedId, currentRegion.coords);
+                    showRegion(
+                      currentRegion.name,
+                      currentRegion.stores,
+                      currentRegion.recommendedId,
+                      currentRegion.coords,
+                    );
                   }
                 })
                 .catch(function (e) {
