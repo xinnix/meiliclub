@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { Form, Input, InputNumber, Segmented, Select, Space, Spin, Typography } from 'antd';
+import { Alert, Form, Input, InputNumber, Segmented, Select, Space, Spin, Typography } from 'antd';
 import { useWatch } from 'antd/es/form/Form';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
@@ -9,10 +10,12 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 
 /** sceneKey 枚举的中文展示（单源 shared LlmSceneKeyLabels，新增场景必须先扩枚举再补标签） */
-const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options.map((value) => ({
-  value,
-  label: LlmSceneKeyLabels[value],
-}));
+const SCENE_KEY_OPTIONS = AgentProfileSceneKeySchema.options
+  .filter((value) => value !== 'welcome_msg')
+  .map((value) => ({
+    value,
+    label: LlmSceneKeyLabels[value],
+  }));
 
 /**
  * AI 场景（Agent）配置创建/编辑表单（StandardForm 声明式）
@@ -156,6 +159,8 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
   // sceneKey 字段在编辑态被 showOnlyInCreate 卸载，useWatch 不可靠 → store 直读兜底
   const sceneKey = useWatch('sceneKey', form) ?? form.getFieldValue('sceneKey');
   const showToolFields = TOOL_LOOP_SCENES.includes(sceneKey);
+  // welcome_msg 已改为固定文案（不调 LLM），文案改由「加好友欢迎语」页维护
+  const isFixedCopyScene = sceneKey === 'welcome_msg';
 
   // 工具清单数据源：按场景选对应注册表（agentTools.getMany scope，映射见 SCENE_TOOLS_SCOPE）
   const toolsScope = SCENE_TOOLS_SCOPE[sceneKey] ?? 'boss';
@@ -203,33 +208,34 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
   const modelsLoading = Boolean(llmConfigId) && modelsQuery.isPending;
   const modelsError = modelsQuery.isError ? (modelsQuery.error?.message ?? '拉取失败') : null;
 
-  const fields: FieldDefinition[] = [
-    {
-      key: 'sceneKey',
-      label: '场景键',
-      type: 'select',
-      required: true,
-      showOnlyInCreate: true,
-      options: SCENE_KEY_OPTIONS,
-      tooltip: `程序寻址键（新增场景需后端先扩枚举）：${AgentProfileSceneKeySchema.options
-        .map((k) => `${k} ${LlmSceneKeyLabels[k]}`)
-        .join(' / ')}`,
-    },
-    {
-      key: 'name',
-      label: '名称',
-      type: 'input',
-      required: true,
-      placeholder: '如：客服接待人设',
-      maxLength: 50,
-    },
+  const sceneKeyField: FieldDefinition = {
+    key: 'sceneKey',
+    label: '场景键',
+    type: 'select',
+    required: true,
+    showOnlyInCreate: true,
+    options: SCENE_KEY_OPTIONS,
+    tooltip: `程序寻址键（新增场景需后端先扩枚举）：${AgentProfileSceneKeySchema.options
+      .map((k) => `${k} ${LlmSceneKeyLabels[k]}`)
+      .join(' / ')}`,
+  };
+  const nameField: FieldDefinition = {
+    key: 'name',
+    label: '名称',
+    type: 'input',
+    required: true,
+    placeholder: '如：客服接待人设',
+    maxLength: 50,
+  };
+
+  const aiFields: FieldDefinition[] = [
     {
       key: 'enabled',
       label: '启用',
       type: 'switch',
       valuePropName: 'checked',
       initialValue: true,
-      tooltip: '停用后该场景不使用 AI 配置（欢迎语场景停用 = 不发送欢迎语）',
+      tooltip: '停用后该场景不使用 AI 配置',
     },
     {
       key: 'personaPrompt',
@@ -239,15 +245,6 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
         '叠加在场景协议骨架之上的人设与语气要求（如称呼偏好、口头禅）；留空则用系统默认。不会破坏回复协议',
       maxLength: 8000,
       placeholder: '如：语气亲切自然，称呼客户为「亲爱的」，回复结尾可加一个合适的表情…',
-    },
-    {
-      key: 'fallbackText',
-      label: '欢迎语兜底模板',
-      type: 'textarea',
-      tooltip:
-        '仅 welcome_msg 场景使用：LLM 生成失败时的兜底文案，支持变量 {{nickname}}（客户称呼）、{{skuNames}}（已购产品）、{{channel}}（来源渠道）',
-      maxLength: 2000,
-      placeholder: '您好呀～我是您的专属顾问，很高兴认识你！',
     },
     {
       key: 'llmConfigId',
@@ -369,6 +366,32 @@ export function AgentProfileForm({ form, isEdit }: FormProps) {
           },
         ]
       : []),
+  ];
+
+  const fixedCopyNotice: FieldDefinition = {
+    key: 'fixedCopyNotice',
+    label: '固定文案场景',
+    type: 'custom',
+    render: () => (
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 16 }}
+        message="该场景已改为固定文案（不调用 AI）"
+        description={
+          <span>
+            加好友欢迎语文案请在 <Link to="/welcome-settings">加好友欢迎语</Link>{' '}
+            页面统一维护；本场景不再使用 AI 生成 / 模型 / 思考开关等配置。
+          </span>
+        }
+      />
+    ),
+  };
+
+  const fields: FieldDefinition[] = [
+    sceneKeyField,
+    nameField,
+    ...(isFixedCopyScene ? [fixedCopyNotice] : aiFields),
   ];
 
   return <StandardForm form={form} isEdit={isEdit} fields={fields} />;

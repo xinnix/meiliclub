@@ -798,19 +798,6 @@ async function main() {
     create: { sceneKey: 'kf_reception', name: '客服接待人设', enabled: true },
   });
   await prisma.agentProfile.upsert({
-    where: { sceneKey: 'welcome_msg' },
-    update: {},
-    create: {
-      sceneKey: 'welcome_msg',
-      name: '加好友欢迎语',
-      enabled: true,
-      // 欢迎语 60 字内短文案，显式关 thinking（deepseek-flash 推理吃满小 maxTokens 致 content 空）
-      thinkingEnabled: false,
-      fallbackText:
-        '您好呀～我是您的专属顾问，很高兴认识你！有任何问题随时找我，小程序里还有新人福利等你领取哦～',
-    },
-  });
-  await prisma.agentProfile.upsert({
     where: { sceneKey: 'copilot_copy' },
     update: {},
     create: { sceneKey: 'copilot_copy', name: '侧边栏话术生成', enabled: true },

@@ -26,8 +26,8 @@ interface TagItem {
  * change_external_contact 企微好友事件归因分发（F2/F8 获客归因）
  * - add_external_contact / add_half_external_contact：按 state 匹配活码 → Contact 关联/建立 + autoTags 双写；
  *   按回调 UserID（添加方成员）反查 Employee 自动建立归属（仅空写，首属自动/改派人工）
- * - del_external_contact：清空 Contact.externalUserId + metadata.lostExternalAt 流失标记
- *   （保留行与订单/会话/归属；回流 add 清标记，KF 归属路由据此跳过已解除好友的顾问）
+ * - del_external_contact：清空 Contact.externalUserId + metadata.lostExternalAt 流失标记 + 欢迎语状态
+ *   （保留行与订单/会话/归属；回流 add 清标记，重加后带新 WelcomeCode 可正常收到欢迎语）
  */
 @Injectable()
 export class ExternalContactService {
@@ -209,12 +209,18 @@ export class ExternalContactService {
     });
     if (contact) {
       const base = (contact.metadata as Record<string, any>) ?? {};
+      const next: Record<string, any> = { ...base, lostExternalAt: new Date().toISOString() };
+      // 删好友重加会带新 WelcomeCode：清欢迎语幂等/状态，避免重加后被 SENT 闸门永久挡住
+      delete next.welcomeSentAt;
+      delete next.welcomeAttemptAt;
+      delete next.welcomeStatus;
+      delete next.welcomeError;
       await this.prisma.contact.update({
         where: { id: contact.id },
         data: {
           externalUserId: null,
           // 流失标记（不改归属：历史归因/任务派单依据保留，回流再加好友时清除）
-          metadata: { ...base, lostExternalAt: new Date().toISOString() },
+          metadata: next,
         },
       });
       this.logger.log(

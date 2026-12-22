@@ -138,9 +138,15 @@ export function AgentProfileListPage() {
       title: '状态',
       dataIndex: 'enabled',
       key: 'enabled',
-      width: 80,
-      render: (v: boolean) =>
-        v ? <Tag color="success">启用</Tag> : <Tag color="default">停用</Tag>,
+      width: 110,
+      render: (v: boolean, record: AgentProfileRecord) =>
+        record.sceneKey === 'welcome_msg' ? (
+          <Tag color="blue">固定文案</Tag>
+        ) : v ? (
+          <Tag color="success">启用</Tag>
+        ) : (
+          <Tag color="default">停用</Tag>
+        ),
     },
     {
       title: '人设提示词',

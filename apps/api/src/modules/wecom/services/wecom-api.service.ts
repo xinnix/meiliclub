@@ -3,6 +3,8 @@ import * as crypto from 'crypto';
 import { RedisService } from '../../../shared/services/redis.service';
 
 const WECOM_API_BASE = 'https://qyapi.weixin.qq.com/cgi-bin';
+/** 企微 API 请求超时（ms）：避免网络挂起拖过欢迎语 20s 窗口 */
+export const WECOM_FETCH_TIMEOUT = { tokenMs: 5_000, apiMs: 5_000, mediaMs: 10_000 } as const;
 
 @Injectable()
 export class WecomApiService {
@@ -29,7 +31,9 @@ export class WecomApiService {
     }
 
     const url = `${WECOM_API_BASE}/gettoken?corpid=${corpId}&corpsecret=${secret}`;
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.tokenMs),
+    });
     const data = await response.json();
 
     if (data.errcode !== 0) {
@@ -449,6 +453,7 @@ export class WecomApiService {
         method: 'POST',
         headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
         body: new Uint8Array(body),
+        signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.apiMs),
       },
     );
     const data = await response.json();
@@ -470,6 +475,7 @@ export class WecomApiService {
   async getMedia(accessToken: string, mediaId: string): Promise<Buffer> {
     const response = await fetch(
       `${WECOM_API_BASE}/media/get?access_token=${accessToken}&media_id=${encodeURIComponent(mediaId)}`,
+      { signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.mediaMs) },
     );
     const buf = Buffer.from(await response.arrayBuffer());
     if (buf[0] === 0x7b /* '{' */) {
@@ -672,7 +678,7 @@ export class WecomApiService {
     form.append('media', new Blob([new Uint8Array(buffer)], { type }), filename);
     const response = await fetch(
       `${WECOM_API_BASE}/media/upload?access_token=${accessToken}&type=image`,
-      { method: 'POST', body: form },
+      { method: 'POST', body: form, signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.apiMs) },
     );
     const data = await response.json();
     if (data.errcode && data.errcode !== 0) {
@@ -700,7 +706,7 @@ export class WecomApiService {
 
     const response = await fetch(
       `${WECOM_API_BASE}/media/upload_attachment?access_token=${accessToken}&media_type=image&attachment_type=1`,
-      { method: 'POST', body: form },
+      { method: 'POST', body: form, signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.apiMs) },
     );
     const data = await response.json();
 
@@ -752,7 +758,9 @@ export class WecomApiService {
   }
 
   private async get(url: string): Promise<any> {
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.apiMs),
+    });
     const data = await response.json();
 
     if (data.errcode && data.errcode !== 0) {
@@ -768,6 +776,7 @@ export class WecomApiService {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.apiMs),
     });
     const data = await response.json();
 

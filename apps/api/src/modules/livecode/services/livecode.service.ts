@@ -4,9 +4,11 @@ import { BusinessException } from '../../../core/exceptions';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   CreateLiveCodePayload,
+  DEFAULT_WELCOME_TEXT,
   LiveCodeStatus,
   parseWelcomeCardConfig,
   UpdateLiveCodeInput,
+  WELCOME_MESSAGE_TEXT_KEY,
   type WelcomeCardConfig,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
@@ -269,6 +271,28 @@ export class LiveCodeService extends BaseService<'liveCode'> {
   }
 
   // ─── 全局默认欢迎语（SystemSetting；「加好友欢迎语」页面读写）───
+
+  /** 读加好友欢迎语固定文案（未配置返回 null，前端用 defaultText 兜底展示/保存） */
+  async getWelcomeMessage(): Promise<{ text: string | null; defaultText: string }> {
+    const text = this.settings.get(WELCOME_MESSAGE_TEXT_KEY)?.trim();
+    return { text: text || null, defaultText: DEFAULT_WELCOME_TEXT };
+  }
+
+  /** 保存加好友欢迎语固定文案（空/null=清除恢复默认模板）；写入后 reload 热生效 */
+  async saveWelcomeMessage(input: { text: string | null }): Promise<void> {
+    const text = input.text?.trim() || null;
+    if (text) {
+      await this.prisma.systemSetting.upsert({
+        where: { key: WELCOME_MESSAGE_TEXT_KEY },
+        update: { value: text, group: 'channel' },
+        create: { key: WELCOME_MESSAGE_TEXT_KEY, value: text, isSecret: false, group: 'channel' },
+      });
+    } else {
+      await this.prisma.systemSetting.deleteMany({ where: { key: WELCOME_MESSAGE_TEXT_KEY } });
+    }
+    await this.settings.reload();
+    this.logger.log(`加好友欢迎语文案已更新: ${text ? `${text.length} 字` : '清除（用默认模板）'}`);
+  }
 
   /** 读全局默认卡型 + 测肤卡封面；未配置/坏值返回 null（纯文本无卡口径） */
   async getWelcomeDefault(): Promise<{

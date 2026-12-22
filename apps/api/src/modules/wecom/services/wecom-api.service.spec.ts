@@ -139,4 +139,28 @@ describe('WecomApiService 客户联系域', () => {
     });
     await expect(createService().getExternalContact('tk', 'wmX')).rejects.toThrow(/48001/);
   });
+
+  it('所有 fetch 请求均带 AbortSignal.timeout 超时信号', async () => {
+    const service = createService();
+    const okJson = () => ({
+      json: async () => ({ errcode: 0 }),
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(4),
+    });
+
+    fetchMock.mockImplementation(async () => okJson());
+    await service.getAccessToken('corp', 'secret');
+    await service.getExternalContact('tk', 'wmX');
+    await service.markTags('tk', { externalUserId: 'wmX' });
+    await service.sendWelcomeMsg('tk', { code: 'WC1', content: 'hi' });
+    await service.uploadTempImage('tk', Buffer.from('x'));
+    await service.getMedia('tk', 'MEDIA');
+    await service.uploadTempAsset('tk', Buffer.from('x'));
+    await service.uploadMomentAttachment('tk', Buffer.from('x'));
+
+    expect(fetchMock).toHaveBeenCalledTimes(8);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+    }
+  });
 });

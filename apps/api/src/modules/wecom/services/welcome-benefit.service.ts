@@ -28,6 +28,8 @@ const SKIN_CARD_DEFAULT_TITLE = '免费测测你的肤质';
 const SKIN_CARD_PAGE = 'pages/skin/index.html';
 
 const TOKEN_RETRY_LIMIT = 3;
+/** 封面图拉取超时（ms）：避免源站挂起拖爆欢迎语 20s 窗口 */
+const CARD_FETCH_TIMEOUT_MS = 5_000;
 
 /**
  * 加好友欢迎福利与卡型分派（单一配置入口「加好友欢迎语」）：
@@ -63,9 +65,15 @@ export class WelcomeBenefitService {
     meta: Record<string, any>;
     /** 归属销售企微 userid（直加场景发放来源审计） */
     ownerWecomUserid?: string;
+    /** 时间预算截止点（epoch ms，来自欢迎语看门狗；到达后跳过卡构建，避免拖过 20s 窗口） */
+    deadlineAt?: number;
   }): Promise<WelcomeBenefit | null> {
-    const { corpId, contactId, meta, ownerWecomUserid } = params;
+    const { corpId, contactId, meta, ownerWecomUserid, deadlineAt } = params;
     try {
+      if (deadlineAt && Date.now() >= deadlineAt) {
+        await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
+        return null;
+      }
       const plan = await this.resolveCardPlan(meta);
       // 无卡型配置（活码未覆盖且全局默认缺失）→ 纯文本无卡，常态静默不产 SKIPPED
       if (!plan.config) return null;
@@ -73,9 +81,15 @@ export class WelcomeBenefitService {
         case 'NONE':
           return { kind: 'NONE', card: null };
         case 'PRODUCT':
-          return await this.issueProductCard({ corpId, contactId, meta, config: plan.config });
+          return await this.issueProductCard({
+            corpId,
+            contactId,
+            meta,
+            config: plan.config,
+            deadlineAt,
+          });
         case 'SKIN':
-          return await this.issueSkinCard(corpId, plan.config);
+          return await this.issueSkinCard(corpId, plan.config, deadlineAt);
         case 'COUPON':
           return await this.issueCoupon({
             corpId,
@@ -84,6 +98,7 @@ export class WelcomeBenefitService {
             ownerWecomUserid,
             config: plan.config,
             plan,
+            deadlineAt,
           });
       }
     } catch (err: any) {
@@ -134,8 +149,13 @@ export class WelcomeBenefitService {
     ownerWecomUserid?: string;
     config: WelcomeCardConfig;
     plan: Awaited<ReturnType<WelcomeBenefitService['resolveCardPlan']>>;
+    deadlineAt?: number;
   }): Promise<WelcomeBenefit | null> {
-    const { corpId, contactId, meta, ownerWecomUserid, config, plan } = params;
+    const { corpId, contactId, meta, ownerWecomUserid, config, plan, deadlineAt } = params;
+    if (deadlineAt && Date.now() >= deadlineAt) {
+      await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
+      return null;
+    }
     const template = await this.prisma.couponTemplate.findUnique({
       where: { id: config.couponTemplateId! },
       include: { product: { select: { name: true, coverImage: true, status: true } } },
@@ -154,6 +174,10 @@ export class WelcomeBenefitService {
         await this.patchSkip(contactId, meta, '福利已达发放上限');
         return null;
       }
+    }
+    if (deadlineAt && Date.now() >= deadlineAt) {
+      await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
+      return null;
     }
 
     const liveCodeState = plan.viaLiveCode ? plan.liveCode?.state : undefined;
@@ -191,6 +215,7 @@ export class WelcomeBenefitService {
         title: config.title ?? `专属好礼：${productName || '新人福利'}`,
         coverImage: template.product?.coverImage,
         page: `pages/coupon/redeem.html?token=${coupon.token}`,
+        deadlineAt,
       }),
     };
   }
@@ -201,8 +226,9 @@ export class WelcomeBenefitService {
     contactId: string;
     meta: Record<string, any>;
     config: WelcomeCardConfig;
+    deadlineAt?: number;
   }): Promise<WelcomeBenefit> {
-    const { corpId, contactId, meta, config } = params;
+    const { corpId, contactId, meta, config, deadlineAt } = params;
     try {
       const product = await this.prisma.product.findUnique({
         where: { id: config.productId! },
@@ -216,6 +242,7 @@ export class WelcomeBenefitService {
         title: config.title || product.name,
         coverImage: product.coverImage,
         page: `pages/product/detail.html?id=${config.productId}`,
+        deadlineAt,
       });
       if (!card) return { kind: 'NONE', card: null };
       return { kind: 'PRODUCT', card, productName: product.name };
@@ -226,12 +253,17 @@ export class WelcomeBenefitService {
   }
 
   /** 测肤卡：封面走 WELCOME_SKIN_CARD_COVER_URL（缺省内置默认封面），页面直指测肤 tab */
-  private async issueSkinCard(corpId: string, config: WelcomeCardConfig): Promise<WelcomeBenefit> {
+  private async issueSkinCard(
+    corpId: string,
+    config: WelcomeCardConfig,
+    deadlineAt?: number,
+  ): Promise<WelcomeBenefit> {
     try {
       const card = await this.buildCard(corpId, {
         title: config.title || SKIN_CARD_DEFAULT_TITLE,
         coverImage: this.settings.get(WELCOME_SKIN_COVER_URL_KEY) ?? null,
         page: SKIN_CARD_PAGE,
+        deadlineAt,
       });
       if (!card) return { kind: 'NONE', card: null };
       return { kind: 'SKIN', card };
@@ -244,9 +276,13 @@ export class WelcomeBenefitService {
   /** 欢迎语小程序卡片：上传封面临时素材（失败降级 null → 纯文本欢迎语）；title 按企微 ≤64 字节截断 */
   private async buildCard(
     corpId: string,
-    params: { title: string; coverImage?: string | null; page: string },
+    params: { title: string; coverImage?: string | null; page: string; deadlineAt?: number },
   ): Promise<WelcomeBenefit['card']> {
     try {
+      if (params.deadlineAt && Date.now() >= params.deadlineAt) {
+        this.logger.warn('欢迎卡片跳过：耗时预算不足，降级纯文本');
+        return null;
+      }
       const appid = this.settings.get('MINIAPP_APPID') ?? '';
       if (!appid) {
         this.logger.warn('未配置 MINIAPP_APPID，欢迎卡降级纯文本');
@@ -256,9 +292,16 @@ export class WelcomeBenefitService {
         params.coverImage ?? null,
         resolveServerUrl(this.settings),
       );
-      const resp = await fetch(coverUrl);
+      const coverTimeoutMs = params.deadlineAt
+        ? Math.max(500, Math.min(CARD_FETCH_TIMEOUT_MS, params.deadlineAt - Date.now()))
+        : CARD_FETCH_TIMEOUT_MS;
+      const resp = await fetch(coverUrl, { signal: AbortSignal.timeout(coverTimeoutMs) });
       if (!resp.ok) throw new Error(`封面图拉取失败 HTTP ${resp.status}`);
       const buffer = Buffer.from(await resp.arrayBuffer());
+      if (params.deadlineAt && Date.now() >= params.deadlineAt) {
+        this.logger.warn('欢迎卡片跳过：封面下载后超出耗时预算，降级纯文本');
+        return null;
+      }
 
       const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
       const accessToken = await this.wecomApi.getAccessToken(corpId, secret);
