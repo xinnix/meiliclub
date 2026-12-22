@@ -4051,20 +4051,32 @@ export {
   GuideOverviewStoreSchema,
   GuideOverviewResponseSchema,
   EXAMPLE_GUIDE_OVERVIEW_RESPONSE,
+  OPEN_WRITE_ENDPOINTS,
+  OPEN_WRITE_SCOPES,
+  GuideSetStoresRequestSchema,
+  GuideSetStoresResponseSchema,
+  GuideSetGuidesRequestSchema,
+  GuideSetGuidesResponseSchema,
 } from './itemcode/open-mall-contract.js';
 
-// ─── 员工端经销商美导看板（item 103）───
+// ─── 员工端经销商美导看板（item 103 + item 113 门店下钻/调整）───
 export {
   StaffGuideHealthSchema,
   StaffGuideOverviewStoreSchema,
   StaffGuideOverviewResponseSchema,
   StaffGuideDetailResponseSchema,
+  StaffGuideStoresStoreSchema,
+  StaffGuideStoresResponseSchema,
+  StaffGuideStoresSaveResponseSchema,
 } from './staff-guide-overview.js';
 export type {
   StaffGuideHealth,
   StaffGuideOverviewStore,
   StaffGuideOverviewResponse,
   StaffGuideDetailResponse,
+  StaffGuideStoresStore,
+  StaffGuideStoresResponse,
+  StaffGuideStoresSaveResponse,
 } from './staff-guide-overview.js';
 
 // ─── 门店健康度（H1+H2：store_metrics 拉取契约 + 快照行 + /api/staff/health 出参 + 合成口径单源）───
@@ -4122,6 +4134,11 @@ export type {
   CustomerActivityQuery,
   CustomerActivityRow,
   GuideOverviewResponse,
+  OpenWriteEndpoint,
+  GuideSetStoresRequest,
+  GuideSetStoresResponse,
+  GuideSetGuidesRequest,
+  GuideSetGuidesResponse,
 } from './itemcode/open-mall-contract.js';
 
 export {

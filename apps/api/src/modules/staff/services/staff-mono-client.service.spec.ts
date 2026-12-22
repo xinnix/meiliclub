@@ -6,6 +6,7 @@ import {
   ItemcodeNetworkError,
 } from '../../itemcode/services/itemcode-client.service';
 import { ITEMCODE_SIGN_HEADERS } from '@meiliclub/shared';
+import { signRequest } from '../../itemcode/services/itemcode-signing';
 
 /**
  * M3-C staff-mono-client 出站查询单测：配置守卫、customer_activity 的
@@ -316,6 +317,126 @@ describe('StaffMonoClientService.queryGuideOverview（item 103 美导巡店看�
     );
     const apiErr = await s.queryGuideOverview(12).catch((e) => e);
     expect(apiErr.name).toBe('ItemcodeApiError');
+  });
+
+  it('item 113：includeUnbound 仅 true 时以字符串 true 拼入 query；false 不拼', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse(MONO_PAYLOAD));
+    const s = makeService(FULL_ENV);
+    await s.queryGuideOverview(12, { days: 7, includeUnbound: true });
+    const [url] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      staffUserId: '12',
+      days: '7',
+      includeUnbound: 'true',
+    });
+
+    fetchMock.mockResolvedValueOnce(okResponse(MONO_PAYLOAD));
+    await s.queryGuideOverview(12, { days: 7, includeUnbound: false });
+    const [url2] = fetchMock.mock.calls[1] as [URL, RequestInit];
+    expect(Object.fromEntries(url2.searchParams)).toEqual({ staffUserId: '12', days: '7' });
+  });
+});
+
+describe('StaffMonoClientService 写接口（item 113 set_stores / set_guides）', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  it('未启用/缺配置 → ItemcodeConfigError（不出网）', async () => {
+    const s1 = makeService({ ...FULL_ENV, ITEMCODE_ENABLED: undefined });
+    await expect(s1.setGuideStores(12, 301, [88])).rejects.toThrow(ItemcodeConfigError);
+    const s2 = makeService({ ...FULL_ENV, ITEMCODE_API_URL: undefined });
+    await expect(s2.setStoreGuides(12, 88, [301])).rejects.toThrow(ItemcodeConfigError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('set_stores：POST 路径/JSON body/签名与 rawBody 一致，响应按契约解析', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({ ok: true, guideExtId: 301, storeExtIds: [88, 89] }),
+    );
+    const s = makeService(FULL_ENV);
+    const res = await s.setGuideStores(12, 301, [89, 88]);
+    expect(res).toEqual({ ok: true, guideExtId: 301, storeExtIds: [88, 89] });
+
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.origin + url.pathname).toBe(
+      'https://mono.example.com/api/open/mall/guide/set_stores',
+    );
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(
+      JSON.stringify({ staffUserId: 12, guideExtId: 301, storeExtIds: [89, 88] }),
+    );
+    const headers = init.headers as Record<string, string>;
+    expect(headers['Content-Type']).toBe('application/json');
+    for (const h of Object.values(ITEMCODE_SIGN_HEADERS)) expect(headers[h]).toBeTruthy();
+    // 签名必须对同一 rawBody 计算（与 mono 验签一致）
+    expect(headers[ITEMCODE_SIGN_HEADERS.sign]).toBe(
+      signRequest(
+        FULL_ENV.ITEMCODE_APP_SECRET,
+        FULL_ENV.ITEMCODE_APP_ID,
+        headers[ITEMCODE_SIGN_HEADERS.timestamp],
+        headers[ITEMCODE_SIGN_HEADERS.nonce],
+        init.body as string,
+      ),
+    );
+  });
+
+  it('set_guides：POST 路径/JSON body，响应按契约解析', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ ok: true, storeExtId: 88, guideExtIds: [301] }));
+    const s = makeService(FULL_ENV);
+    const res = await s.setStoreGuides(12, 88, [302, 301]);
+    expect(res).toEqual({ ok: true, storeExtId: 88, guideExtIds: [301] });
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.origin + url.pathname).toBe(
+      'https://mono.example.com/api/open/mall/guide/set_guides',
+    );
+    expect(init.body).toBe(
+      JSON.stringify({ staffUserId: 12, storeExtId: 88, guideExtIds: [302, 301] }),
+    );
+  });
+
+  it('200 但响应不符合契约 → ItemcodeApiError(RESPONSE_INVALID)', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ ok: false }));
+    const s = makeService(FULL_ENV);
+    const err = await s.setGuideStores(12, 301, [88]).catch((e) => e);
+    expect(err).toBeInstanceOf(ItemcodeApiError);
+    expect(err.code).toBe('RESPONSE_INVALID');
+  });
+
+  it('错误分级：403 → ItemcodeScopeError；422 → Api 422；500 → Api；传输失败 → Network（不重试）', async () => {
+    const s = makeService(FULL_ENV);
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(403, { error: { code: 'SCOPE_DENIED', message: '范围外' } }),
+    );
+    const scopeErr = await s.setGuideStores(12, 301, [88]).catch((e) => e);
+    expect(scopeErr.name).toBe('ItemcodeScopeError');
+    expect(scopeErr.status).toBe(403);
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(422, { error: { code: 'INVALID_PARAM', message: '门店不存在' } }),
+    );
+    const invalidErr = await s.setStoreGuides(12, 88, [999]).catch((e) => e);
+    expect(invalidErr).toBeInstanceOf(ItemcodeApiError);
+    expect(invalidErr.status).toBe(422);
+    expect(invalidErr.message).toContain('门店不存在');
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(500, { error: { code: 'INTERNAL', message: 'boom' } }),
+    );
+    const apiErr = await s.setGuideStores(12, 301, [88]).catch((e) => e);
+    expect(apiErr.name).toBe('ItemcodeApiError');
+    expect(apiErr.status).toBe(500);
+
+    fetchMock.mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(s.setGuideStores(12, 301, [88])).rejects.toThrow(ItemcodeNetworkError);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });
 
