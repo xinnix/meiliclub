@@ -158,10 +158,23 @@
         font-size: 12px;
         color: #8c2f4a;
       }
+      .list-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 18px 4px 2px;
+      }
       .list-title {
         font-size: 15px;
         color: #666;
-        margin: 18px 4px 2px;
+      }
+      .back-link {
+        font-size: 13px;
+        color: #8c2f4a;
+        background: none;
+        border: none;
+        padding: 0;
+        cursor: pointer;
       }
       .empty-tip {
         font-size: 12px;
@@ -196,7 +209,10 @@
 
       <!-- 手动选店列表 -->
       <div id="storeList" class="store-list">
-        <div class="list-title">选择门店</div>
+        <div class="list-head">
+          <button class="back-link" id="backBtn" style="display: none">‹ 返回推荐门店</button>
+          <div class="list-title">选择门店</div>
+        </div>
         <div id="storeItems"></div>
         <div class="empty-tip" id="listEmpty" style="display: none">
           附近暂未开放门店，请联系品牌客服
@@ -212,6 +228,9 @@
         var $storeList = document.getElementById('storeList');
         var $storeItems = document.getElementById('storeItems');
         var $listEmpty = document.getElementById('listEmpty');
+        var $backBtn = document.getElementById('backBtn');
+        // 最近一次展示过的门店：手动选店后可返回该门店卡
+        var lastStore = null;
 
         // 路由形状：/scan/a/<code>（兜底回 index.html，code 从 pathname 解析）
         var segments = location.pathname.split('/').filter(Boolean);
@@ -236,6 +255,7 @@
         }
 
         function showStore(store) {
+          lastStore = store;
           $tip.style.display = 'none';
           $result.style.display = '';
           document.getElementById('storeName').textContent = store.name;
@@ -289,10 +309,25 @@
           );
         }
 
+        function showStoreListError(e, coords) {
+          $tip.style.display = 'none';
+          $storeList.classList.add('show');
+          $backBtn.style.display = lastStore ? '' : 'none';
+          $listEmpty.style.display = 'none';
+          $storeItems.innerHTML =
+            '<div class="empty-tip">' +
+            escapeHtml(e.message || '获取门店失败，请刷新重试') +
+            '<br /><button class="switch-link" id="retryBtn">重试</button></div>';
+          document.getElementById('retryBtn').addEventListener('click', function () {
+            showStoreList(coords);
+          });
+        }
+
         function showStoreList(coords) {
           showTip('正在获取门店列表…', true);
           fetchStores(coords)
             .then(function (stores) {
+              $backBtn.style.display = lastStore ? '' : 'none';
               if (!stores.length) {
                 $tip.style.display = 'none';
                 $storeList.classList.add('show');
@@ -301,6 +336,7 @@
                 return;
               }
               $storeItems.innerHTML = '';
+              $listEmpty.style.display = 'none';
               stores.forEach(function (s) {
                 var item = document.createElement('div');
                 item.className = 'store-item';
@@ -330,7 +366,7 @@
                       }
                     })
                     .catch(function (e) {
-                      showTip(escapeHtml(e.message || '切换失败，请重试'), false);
+                      showStoreListError(e, coords);
                     });
                 });
                 $storeItems.appendChild(item);
@@ -339,7 +375,7 @@
               $storeList.classList.add('show');
             })
             .catch(function (e) {
-              showTip(escapeHtml(e.message || '获取门店失败，请刷新重试'), false);
+              showStoreListError(e, coords);
             });
         }
 
@@ -395,6 +431,10 @@
           getLocation().then(function (coords) {
             showStoreList(coords);
           });
+        });
+
+        $backBtn.addEventListener('click', function () {
+          if (lastStore) showStore(lastStore);
         });
 
         boot();
