@@ -2,6 +2,8 @@ import { Controller, Get, Post, Query, Req, Res, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { Public } from '../../auth/decorators/decorators';
 import { ExternalContactService } from '../../wecom/services/external-contact.service';
+import { WecomEventService } from '../../wecom/services/wecom-event.service';
+import { WecomConfigService } from '../../wecom/services/wecom-config.service';
 import { WechatKfCryptoService } from '../services/kf-crypto.service';
 import { WechatKfService } from '../services/kf.service';
 
@@ -13,6 +15,8 @@ export class KfController {
     private readonly kfCryptoService: WechatKfCryptoService,
     private readonly kfService: WechatKfService,
     private readonly externalContactService: ExternalContactService,
+    private readonly wecomEventService: WecomEventService,
+    private readonly wecomConfigService: WecomConfigService,
   ) {}
 
   /**
@@ -105,6 +109,10 @@ export class KfController {
         res.set('Content-Type', 'text/plain');
         res.send('success');
 
+        if (parsed.MsgType === 'event') {
+          await this.logEventBestEffort(parsed, plainXml);
+        }
+
         // 异步拉取 + 持久化，不阻塞响应
         this.kfService
           .handleCallbackAndSync(callbackEvent.token, callbackEvent.openKfId)
@@ -122,12 +130,36 @@ export class KfController {
             .handleChangeEvent({ corpId: parsed.ToUserName || '' }, event)
             .catch((err) => this.logger.warn(`客户联系事件归因失败: ${err.message}`));
         }
+
+        // 兼容端点事件同样落库（best-effort，失败只告警，不阻断响应）
+        if (parsed.MsgType === 'event') {
+          await this.logEventBestEffort(parsed, plainXml);
+        }
       }
     } catch (error: any) {
       this.logger.error('消息回调处理异常', error);
       if (!res.headersSent) {
         res.status(500).send('processing failed');
       }
+    }
+  }
+
+  /** 事件原样落库（best-effort）：落库失败仅告警，不影响回调响应与业务处理 */
+  private async logEventBestEffort(parsed: Record<string, string>, rawXml: string) {
+    try {
+      const configId = await this.wecomConfigService.resolveAnchorId();
+      await this.wecomEventService.logEvent({
+        configId,
+        eventType: parsed.Event || 'unknown',
+        eventKey: parsed.EventKey,
+        fromUser: parsed.FromUserName,
+        content: JSON.stringify(parsed),
+        rawXml,
+      });
+    } catch (error: any) {
+      this.logger.warn(
+        `事件日志落库失败: event=${parsed.Event || 'unknown'} err=${error?.message ?? error}`,
+      );
     }
   }
 

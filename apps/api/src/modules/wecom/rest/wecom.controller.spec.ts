@@ -161,14 +161,22 @@ describe('WecomController', () => {
         'ENC_KF_TOKEN_123456',
         'wk_brand_001',
       );
-      expect(wecomEventService.logEvent).not.toHaveBeenCalled();
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
+      expect(wecomEventService.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          configId: 'anchor-1',
+          eventType: 'kf_msg_or_event',
+          rawXml: plainXml,
+        }),
+      );
       expect(externalContactService.handleChangeEvent).not.toHaveBeenCalled();
 
       resolveSync();
     });
 
     it('带 configId 的兼容路径收到 kf_msg_or_event 同样触发同步，且兼容字符串 req.body', async () => {
-      const { controller, crypto, kfService, wecomConfigService } = makeController();
+      const { controller, crypto, kfService, wecomConfigService, wecomEventService } =
+        makeController();
       const plainXml = `<xml>
 <ToUserName><![CDATA[${TEST_CORP_ID}]]></ToUserName>
 <MsgType><![CDATA[event]]></MsgType>
@@ -195,6 +203,10 @@ describe('WecomController', () => {
         'ENC_KF_TOKEN_LEGACY',
         'wk_legacy_002',
       );
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
+      expect(wecomEventService.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ configId: 'cfg-legacy', eventType: 'kf_msg_or_event' }),
+      );
     });
 
     it('kf_msg_or_event 缺少 OpenKfId 时返回 success 且不触发同步', async () => {
@@ -213,11 +225,14 @@ describe('WecomController', () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe('success');
       expect(kfService.handleCallbackAndSync).not.toHaveBeenCalled();
-      expect(wecomEventService.logEvent).not.toHaveBeenCalled();
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
+      expect(wecomEventService.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ configId: 'anchor-1', eventType: 'kf_msg_or_event' }),
+      );
     });
 
     it('kfService.handleCallbackAndSync 异步异常时被捕获，不影响已返回的 success', async () => {
-      const { controller, crypto, kfService } = makeController();
+      const { controller, crypto, kfService, wecomEventService } = makeController();
       kfService.handleCallbackAndSync.mockRejectedValueOnce(new Error('sync failed'));
 
       const plainXml = `<xml>
@@ -236,9 +251,58 @@ describe('WecomController', () => {
       expect(res.statusCode).toBe(200);
       expect(res.body).toBe('success');
       expect(res.send).toHaveBeenCalledTimes(1);
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
     });
 
-    it('原有 change_external_contact 行为回归：走 externalContactService.handleChangeEvent', async () => {
+    it('事件日志落库失败时仍返回 success，且不阻断 change_external_contact 归因', async () => {
+      const { controller, crypto, wecomEventService, externalContactService } = makeController();
+      wecomEventService.logEvent.mockRejectedValueOnce(new Error('db down'));
+
+      const plainXml = `<xml>
+<ToUserName><![CDATA[${TEST_CORP_ID}]]></ToUserName>
+<FromUserName><![CDATA[sys]]></FromUserName>
+<MsgType><![CDATA[event]]></MsgType>
+<Event><![CDATA[change_external_contact]]></Event>
+<ChangeType><![CDATA[add_external_contact]]></ChangeType>
+<ExternalUserID><![CDATA[wm_ext_01]]></ExternalUserID>
+</xml>`;
+      const { timestamp, nonce, msgSignature, rawBody } = buildEncryptedRequest(crypto, plainXml);
+      const res = makeRes();
+
+      await controller.receiveCallbackNoId(msgSignature, timestamp, nonce, { rawBody } as any, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toBe('success');
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
+      expect(externalContactService.handleChangeEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it('kf_msg_or_event 日志落库失败时仍返回 success 且触发同步', async () => {
+      const { controller, crypto, kfService, wecomEventService } = makeController();
+      wecomEventService.logEvent.mockRejectedValueOnce(new Error('db down'));
+
+      const plainXml = `<xml>
+<ToUserName><![CDATA[${TEST_CORP_ID}]]></ToUserName>
+<MsgType><![CDATA[event]]></MsgType>
+<Event><![CDATA[kf_msg_or_event]]></Event>
+<Token><![CDATA[ENC_KF_TOKEN_LOGFAIL]]></Token>
+<OpenKfId><![CDATA[wk_logfail]]></OpenKfId>
+</xml>`;
+      const { timestamp, nonce, msgSignature, rawBody } = buildEncryptedRequest(crypto, plainXml);
+      const res = makeRes();
+
+      await controller.receiveCallbackNoId(msgSignature, timestamp, nonce, { rawBody } as any, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toBe('success');
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
+      expect(kfService.handleCallbackAndSync).toHaveBeenCalledWith(
+        'ENC_KF_TOKEN_LOGFAIL',
+        'wk_logfail',
+      );
+    });
+
+    it('原有 change_external_contact 行为回归：落库一次并走 externalContactService.handleChangeEvent', async () => {
       const { controller, crypto, externalContactService, kfService, wecomEventService } =
         makeController();
       const plainXml = `<xml>
@@ -266,7 +330,15 @@ describe('WecomController', () => {
         }),
       );
       expect(kfService.handleCallbackAndSync).not.toHaveBeenCalled();
-      expect(wecomEventService.logEvent).not.toHaveBeenCalled();
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
+      expect(wecomEventService.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          configId: 'anchor-1',
+          eventType: 'change_external_contact',
+          fromUser: 'sys',
+          rawXml: plainXml,
+        }),
+      );
     });
 
     it('普通事件与普通消息维持日志落库', async () => {
@@ -315,6 +387,8 @@ describe('WecomController', () => {
       expect(wecomMessageService.logReceived).toHaveBeenCalledWith(
         expect.objectContaining({ configId: 'anchor-1', msgType: 'text', content: 'hello' }),
       );
+      // 仅事件落 wecom_events，普通消息走 wecomMessageService 不重复写
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
     });
   });
 });

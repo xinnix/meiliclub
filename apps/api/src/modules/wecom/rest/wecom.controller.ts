@@ -194,22 +194,17 @@ export class WecomController {
             .handleCallbackAndSync(callbackEvent.token, callbackEvent.openKfId)
             .catch((err) => this.logger.error('异步消息同步失败', err));
         }
+        // 原始事件统一落库（best-effort，失败只告警，不阻断响应与同步）
+        await this.logEventBestEffort(anchorId, parsed, plainXml);
         return;
       }
 
       if (parsed.MsgType === 'event') {
-        // 客户联系事件：change_external_contact（好友添加/解除）走归因分发，其余维持日志
+        // 所有事件（含 change_external_contact）先落库原始事件，失败不阻断业务处理
+        await this.logEventBestEffort(anchorId, parsed, plainXml);
+        // 客户联系事件：change_external_contact（好友添加/解除）走归因分发
         if (parsed.Event === 'change_external_contact') {
           await this.externalContactService.handleChangeEvent({ corpId: cred.corpId }, parsed);
-        } else {
-          await this.wecomEventService.logEvent({
-            configId: anchorId,
-            eventType: parsed.Event || 'unknown',
-            eventKey: parsed.EventKey,
-            fromUser: parsed.FromUserName,
-            content: JSON.stringify(parsed),
-            rawXml: plainXml,
-          });
         }
         this.logger.log(
           `收到事件: configId=${tag}, anchor=${anchorId}, event=${parsed.Event}, from=${parsed.FromUserName}`,
@@ -235,6 +230,28 @@ export class WecomController {
       if (!res.headersSent) {
         res.status(500).send('processing failed');
       }
+    }
+  }
+
+  /** 事件原样落库（best-effort）：落库失败仅告警，不影响回调响应与业务处理 */
+  private async logEventBestEffort(
+    configId: string,
+    parsed: Record<string, string>,
+    rawXml: string,
+  ) {
+    try {
+      await this.wecomEventService.logEvent({
+        configId,
+        eventType: parsed.Event || 'unknown',
+        eventKey: parsed.EventKey,
+        fromUser: parsed.FromUserName,
+        content: JSON.stringify(parsed),
+        rawXml,
+      });
+    } catch (error: any) {
+      this.logger.warn(
+        `事件日志落库失败: event=${parsed.Event || 'unknown'} err=${error?.message ?? error}`,
+      );
     }
   }
 }
