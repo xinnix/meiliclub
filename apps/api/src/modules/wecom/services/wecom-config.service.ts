@@ -67,6 +67,20 @@ export class WecomConfigService extends BaseService<'wecomConfig'> {
     };
   }
 
+  /**
+   * 归因锚（无 configId 场景，如兼容端点 /api/wechat-kf/callback）：
+   * 复用首个启用行，无则懒建影子行，与 resolveCallbackCredentials 的无参路径一致。
+   */
+  async resolveAnchorId(): Promise<string> {
+    const fallback = await this.prisma.wecomConfig.findFirst({ where: { isActive: true } });
+    if (fallback) return fallback.id;
+    const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
+    const anchor = await this.prisma.wecomConfig.create({
+      data: { name: '默认企微应用', corpId, token: '', encodingAESKey: '', isActive: true },
+    });
+    return anchor.id;
+  }
+
   maskSecret(config: any): any {
     if (!config) return config;
     return {
