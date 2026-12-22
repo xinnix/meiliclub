@@ -1,16 +1,43 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { RedisService } from '../../../shared/services/redis.service';
+import { SettingsService } from '../../settings/settings.service';
 
 const WECOM_API_BASE = 'https://qyapi.weixin.qq.com/cgi-bin';
 /** 企微 API 请求超时（ms）：避免网络挂起拖过欢迎语 20s 窗口 */
 export const WECOM_FETCH_TIMEOUT = { tokenMs: 5_000, apiMs: 5_000, mediaMs: 10_000 } as const;
 
+/** 未配置企业微信应用凭据（WX_WORK_CORP_ID / WX_WORK_SECRET） */
+export class WecomNotConfiguredError extends Error {
+  readonly code = 'WECOM_NOT_CONFIGURED';
+  constructor(
+    message = '企业微信登录未配置：请在「平台参数 → 企业微信」配置 WX_WORK_CORP_ID 与 WX_WORK_SECRET',
+  ) {
+    super(message);
+    this.name = 'WecomNotConfiguredError';
+  }
+}
+
+/** 企微 API 返回 errcode≠0 的业务错误（保留 errcode / errmsg 供上层映射） */
+export class WecomApiError extends Error {
+  constructor(
+    readonly errcode: number,
+    readonly errmsg: string,
+    message = `企业微信 API 错误: ${errmsg} (errcode: ${errcode})`,
+  ) {
+    super(message);
+    this.name = 'WecomApiError';
+  }
+}
+
 @Injectable()
 export class WecomApiService {
   private readonly logger = new Logger(WecomApiService.name);
 
-  constructor(private readonly redisService: RedisService) {}
+  constructor(
+    private readonly redisService: RedisService,
+    @Optional() private readonly settings?: SettingsService,
+  ) {}
 
   /**
    * 获取 access_token（带 Redis 缓存）
@@ -48,6 +75,46 @@ export class WecomApiService {
     }
 
     return data.access_token;
+  }
+
+  /**
+   * 员工端企微小程序登录：js_code → 企微成员 userid
+   * GET /cgi-bin/miniprogram/jscode2session?access_token=TOKEN&js_code=CODE&grant_type=authorization_code
+   *
+   * 凭据取平台参数 WX_WORK_CORP_ID / WX_WORK_SECRET（须为关联了员工端小程序的自建应用）；
+   * code 一次性、5 分钟有效。只返回 userid，session_key 不透出；code / session_key 不落日志。
+   */
+  async jscode2session(code: string): Promise<{ userid: string }> {
+    const corpId = this.settings?.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings?.get('WX_WORK_SECRET') ?? '';
+    if (!corpId || !secret) {
+      throw new WecomNotConfiguredError();
+    }
+
+    const accessToken = await this.getAccessToken(corpId, secret);
+    const url =
+      `${WECOM_API_BASE}/miniprogram/jscode2session` +
+      `?access_token=${encodeURIComponent(accessToken)}` +
+      `&js_code=${encodeURIComponent(code)}` +
+      `&grant_type=authorization_code`;
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.apiMs),
+    });
+    const data = await response.json();
+
+    if (data.errcode !== undefined && data.errcode !== 0) {
+      this.logger.warn(`jscode2session 失败: errcode=${data.errcode} errmsg=${data.errmsg}`);
+      throw new WecomApiError(data.errcode, data.errmsg ?? '');
+    }
+    if (!data.userid) {
+      this.logger.warn(`jscode2session 未返回 userid: errcode=${data.errcode ?? 'none'}`);
+      throw new WecomApiError(
+        data.errcode ?? -1,
+        data.errmsg ?? '未返回 userid',
+        '企业微信登录失败：未返回 userid',
+      );
+    }
+    return { userid: data.userid };
   }
 
   /**

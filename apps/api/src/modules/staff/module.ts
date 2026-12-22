@@ -21,6 +21,8 @@ import { StaffPointsController } from './rest/staff-points.controller';
 import { StaffPerformanceController } from './rest/staff-performance.controller';
 import { StaffCustomersController } from './rest/staff-customers.controller';
 import { ItemcodeEventsController } from './rest/itemcode-events.controller';
+import { StaffWecomSessionController } from './rest/staff-wecom-session.controller';
+import { WecomModule } from '../wecom/module';
 import { StaffAgentService } from './services/staff-agent.service';
 import { StaffAgentAuditService } from './services/staff-agent-audit.service';
 import { StaffAiTextService } from './services/staff-ai-text.service';
@@ -76,6 +78,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     ServiceDeskModule,
     PointsModule, // D5-B 员工钱包兑换：StaffPointsService 注入 GiftService（PointsModule 无环、export GiftService）
     SettlementModule, // StaffStoreVisitService 到店券核销同事务落分账流水
+    WecomModule, // 员工端企微登录 code→userid（WecomApiService.jscode2session）
   ],
   controllers: [
     StaffAuthController,
@@ -90,6 +93,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffPointsController,
     StaffPerformanceController,
     ItemcodeEventsController,
+    StaffWecomSessionController,
   ],
   providers: [
     StaffSessionService,
