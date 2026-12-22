@@ -7,6 +7,9 @@ function setup() {
   const service: any = {
     overview: vi.fn(async () => ({ ok: true })),
     detail: vi.fn(async () => ({ ok: true })),
+    stores: vi.fn(async () => ({ ok: true })),
+    setGuideStores: vi.fn(async () => ({ ok: true })),
+    setStoreGuides: vi.fn(async () => ({ ok: true })),
   };
   return { controller: new StaffGuideOverviewController(service), service };
 }
@@ -44,5 +47,50 @@ describe('StaffGuideOverviewController', () => {
     expect(() => controller.detail(dealer, 'abc', {})).toThrow(BadRequestException);
     expect(() => controller.detail(dealer, '0', {})).toThrow(BadRequestException);
     expect(service.detail).toHaveBeenCalledTimes(1);
+  });
+
+  it('GET /stores：days 缺省 30，越界 → 400', async () => {
+    const { controller, service } = setup();
+    await controller.stores(dealer, {});
+    expect(service.stores).toHaveBeenCalledWith(dealer, { days: 30 });
+    await controller.stores(dealer, { days: '7' });
+    expect(service.stores).toHaveBeenLastCalledWith(dealer, { days: 7 });
+    expect(() => controller.stores(dealer, { days: '0' })).toThrow(BadRequestException);
+    expect(() => controller.stores(dealer, { days: '91' })).toThrow(BadRequestException);
+    expect(service.stores).toHaveBeenCalledTimes(2);
+  });
+
+  it('PUT /guides/:guideExtId/stores：param/body 校验 + 透传', async () => {
+    const { controller, service } = setup();
+    await controller.setGuideStores(dealer, '301', { storeExternalIds: [88, 89] });
+    expect(service.setGuideStores).toHaveBeenCalledWith(dealer, 301, [88, 89]);
+    expect(() => controller.setGuideStores(dealer, 'abc', { storeExternalIds: [88] })).toThrow(
+      BadRequestException,
+    );
+    expect(() => controller.setGuideStores(dealer, '0', { storeExternalIds: [88] })).toThrow(
+      BadRequestException,
+    );
+    expect(() => controller.setGuideStores(dealer, '301', { storeExternalIds: [-1] })).toThrow(
+      BadRequestException,
+    );
+    expect(() => controller.setGuideStores(dealer, '301', {})).toThrow(BadRequestException);
+    expect(() => controller.setGuideStores(dealer, '301', null)).toThrow(BadRequestException);
+    expect(service.setGuideStores).toHaveBeenCalledTimes(1);
+  });
+
+  it('PUT /stores/:storeExternalId/guides：param/body 校验 + 透传', async () => {
+    const { controller, service } = setup();
+    await controller.setStoreGuides(dealer, '88', { guideExtIds: [301, 302] });
+    expect(service.setStoreGuides).toHaveBeenCalledWith(dealer, 88, [301, 302]);
+    expect(() => controller.setStoreGuides(dealer, '0', { guideExtIds: [301] })).toThrow(
+      BadRequestException,
+    );
+    expect(() => controller.setStoreGuides(dealer, '88', { guideExtIds: [1.5] })).toThrow(
+      BadRequestException,
+    );
+    expect(() => controller.setStoreGuides(dealer, '88', { guideExtIds: 'nope' as any })).toThrow(
+      BadRequestException,
+    );
+    expect(service.setStoreGuides).toHaveBeenCalledTimes(1);
   });
 });

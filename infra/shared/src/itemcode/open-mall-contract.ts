@@ -784,11 +784,23 @@ export type CustomerActivityRow = z.infer<typeof CustomerActivityRowSchema>;
 // guide_store_visit（巡店签到）。meiliclub 侧合并本地门店健康快照出员工端响应。
 // ============================================
 
+/** GET query 布尔归一：兼容 true/false 布尔与字符串 'true'/'false'（其余交给 z.boolean 拒绝） */
+const QueryBooleanSchema = z.preprocess(
+  (v) => (v === 'true' ? true : v === 'false' ? false : v),
+  z.boolean(),
+);
+
 export const GuideOverviewQuerySchema = z.object({
   staffUserId: z.coerce.number().int().positive(),
   days: z.coerce.number().int().min(1).max(90).default(30),
   /** 仅 HQ 可用：下钻到某个经销商子树；DEALER 传范围外 dealerId 报 SCOPE_DENIED */
   dealerId: z.coerce.number().int().positive().optional(),
+  /**
+   * item 113：true 时 stores 返回本辖区全部有效门店（含未被美导绑定的店，
+   * 未绑定门店 managingGuides=[]）；guides 与 summary 口径不变（summary.storeCount
+   * 仍为被美导绑定的门店数）。缺省/false 行为不变。
+   */
+  includeUnbound: QueryBooleanSchema.optional(),
 });
 
 export const GuideOverviewGuideSchema = z.object({
@@ -887,6 +899,60 @@ export const EXAMPLE_GUIDE_OVERVIEW_RESPONSE: GuideOverviewResponse = {
     },
   ],
 };
+
+// ============================================
+// 美导下辖门店调整写接口（item 113）
+// POST /open/mall/guide/set_stores（美导 → 管辖门店）
+// POST /open/mall/guide/set_guides（门店 → 管辖美导）
+// scope=write:guide_stores；替换语义（删旧插新去重），越权 403 SCOPE_DENIED，
+// 无效实体 422 INVALID_PARAM。两仓同步维护。
+// ============================================
+
+export const OPEN_WRITE_ENDPOINTS = {
+  guide_set_stores: '/open/mall/guide/set_stores',
+  guide_set_guides: '/open/mall/guide/set_guides',
+} as const;
+export type OpenWriteEndpoint = keyof typeof OPEN_WRITE_ENDPOINTS;
+
+/** 写端点对应的作用域值(open_app_credential.scopes，中文标签「美导下辖门店调整」) */
+export const OPEN_WRITE_SCOPES: Record<OpenWriteEndpoint, string> = {
+  guide_set_stores: 'write:guide_stores',
+  guide_set_guides: 'write:guide_stores',
+};
+
+export const GuideSetStoresRequestSchema = z.object({
+  /** 操作人小程序用户ID（staff_staff.id） */
+  staffUserId: z.coerce.number().int().positive(),
+  /** 目标美导 user_guide.id */
+  guideExtId: z.coerce.number().int().positive(),
+  /** 替换后的下辖门店 dealer_dealer.id 列表（服务端按升序去重返回） */
+  storeExtIds: z.array(z.number().int().nonnegative()),
+});
+export type GuideSetStoresRequest = z.infer<typeof GuideSetStoresRequestSchema>;
+
+export const GuideSetStoresResponseSchema = z.object({
+  ok: z.literal(true),
+  guideExtId: z.number().int(),
+  storeExtIds: z.array(z.number().int()),
+});
+export type GuideSetStoresResponse = z.infer<typeof GuideSetStoresResponseSchema>;
+
+export const GuideSetGuidesRequestSchema = z.object({
+  /** 操作人小程序用户ID（staff_staff.id） */
+  staffUserId: z.coerce.number().int().positive(),
+  /** 目标门店 dealer_dealer.id */
+  storeExtId: z.coerce.number().int().positive(),
+  /** 替换后的管辖美导 user_guide.id 列表 */
+  guideExtIds: z.array(z.number().int().nonnegative()),
+});
+export type GuideSetGuidesRequest = z.infer<typeof GuideSetGuidesRequestSchema>;
+
+export const GuideSetGuidesResponseSchema = z.object({
+  ok: z.literal(true),
+  storeExtId: z.number().int(),
+  guideExtIds: z.array(z.number().int()),
+});
+export type GuideSetGuidesResponse = z.infer<typeof GuideSetGuidesResponseSchema>;
 
 /** 员工票固定验签向量(与 mono 侧签票互为镜像的测试锚点) */
 export const EXAMPLE_STAFF_TICKET_PAYLOAD: StaffTicketPayload = {

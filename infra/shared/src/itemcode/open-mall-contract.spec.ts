@@ -23,6 +23,13 @@ import {
   EXAMPLE_VERIFY_RESULT,
   ExpertsPageSchema,
   GuideOverviewResponseSchema,
+  GuideSetGuidesRequestSchema,
+  GuideSetGuidesResponseSchema,
+  GuideSetStoresRequestSchema,
+  GuideSetStoresResponseSchema,
+  GuideOverviewQuerySchema,
+  OPEN_WRITE_ENDPOINTS,
+  OPEN_WRITE_SCOPES,
   InspectResultSchema,
   ProductsPageSchema,
   QUERY_ENDPOINTS,
@@ -168,6 +175,70 @@ describe('员工端 M1 追加契约', () => {
     expect(StaffQuerySchema.safeParse({ page: 1 }).success).toBe(false);
     // size 超上限 200 拒绝
     expect(StaffQuerySchema.safeParse({ staffUserId: 1, size: 201 }).success).toBe(false);
+  });
+});
+
+describe('item 113 美导下辖门店下钻与写接口契约', () => {
+  it('GuideOverviewQuerySchema includeUnbound 兼容布尔与字符串 true/false', () => {
+    expect(
+      GuideOverviewQuerySchema.parse({ staffUserId: '12', includeUnbound: true }).includeUnbound,
+    ).toBe(true);
+    expect(
+      GuideOverviewQuerySchema.parse({ staffUserId: '12', includeUnbound: 'true' }).includeUnbound,
+    ).toBe(true);
+    expect(
+      GuideOverviewQuerySchema.parse({ staffUserId: '12', includeUnbound: 'false' }).includeUnbound,
+    ).toBe(false);
+    expect(GuideOverviewQuerySchema.parse({ staffUserId: '12' }).includeUnbound).toBeUndefined();
+    expect(
+      GuideOverviewQuerySchema.safeParse({ staffUserId: '12', includeUnbound: 'yes' }).success,
+    ).toBe(false);
+  });
+
+  it('写端点路径与作用域钉死（mono 侧同名同路径）', () => {
+    expect(OPEN_WRITE_ENDPOINTS.guide_set_stores).toBe('/open/mall/guide/set_stores');
+    expect(OPEN_WRITE_ENDPOINTS.guide_set_guides).toBe('/open/mall/guide/set_guides');
+    expect(OPEN_WRITE_SCOPES.guide_set_stores).toBe('write:guide_stores');
+    expect(OPEN_WRITE_SCOPES.guide_set_guides).toBe('write:guide_stores');
+    expect(Object.keys(OPEN_WRITE_SCOPES)).toEqual(Object.keys(OPEN_WRITE_ENDPOINTS));
+  });
+
+  it('set_stores 请求/响应 schema', () => {
+    const req = GuideSetStoresRequestSchema.parse({
+      staffUserId: '12',
+      guideExtId: '301',
+      storeExtIds: [88, 89],
+    });
+    expect(req).toEqual({ staffUserId: 12, guideExtId: 301, storeExtIds: [88, 89] });
+    expect(
+      GuideSetStoresRequestSchema.safeParse({
+        staffUserId: '12',
+        guideExtId: '301',
+        storeExtIds: [-1],
+      }).success,
+    ).toBe(false);
+    const res = GuideSetStoresResponseSchema.parse({
+      ok: true,
+      guideExtId: 301,
+      storeExtIds: [88, 89],
+    });
+    expect(res.ok).toBe(true);
+    expect(
+      GuideSetStoresResponseSchema.safeParse({ ok: false, guideExtId: 301, storeExtIds: [] })
+        .success,
+    ).toBe(false);
+  });
+
+  it('set_guides 请求/响应 schema', () => {
+    const req = GuideSetGuidesRequestSchema.parse({
+      staffUserId: '12',
+      storeExtId: '88',
+      guideExtIds: [301, 302],
+    });
+    expect(req).toEqual({ staffUserId: 12, storeExtId: 88, guideExtIds: [301, 302] });
+    expect(
+      GuideSetGuidesResponseSchema.parse({ ok: true, storeExtId: 88, guideExtIds: [301] }),
+    ).toEqual({ ok: true, storeExtId: 88, guideExtIds: [301] });
   });
 });
 

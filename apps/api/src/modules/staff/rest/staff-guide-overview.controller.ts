@@ -1,4 +1,13 @@
-import { BadRequestException, Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { StaffJwtGuard } from '../guards/staff-jwt.guard';
 import { Staff } from '../staff.tokens';
@@ -26,6 +35,19 @@ const StaffGuideOverviewQuerySchema = z.object({
 
 const GuideExtIdSchema = z.coerce.number().int().positive();
 
+/** GET /api/staff/guide-overview/stores 入参：days 缺省 30（1..90） */
+const StaffGuideStoresQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(30),
+});
+
+const SetGuideStoresBodySchema = z.object({
+  storeExternalIds: z.array(z.number().int().nonnegative()),
+});
+
+const SetStoreGuidesBodySchema = z.object({
+  guideExtIds: z.array(z.number().int().nonnegative()),
+});
+
 /**
  * 员工端经销商美导看板（item 103）：
  * - GET /api/staff/guide-overview → StaffGuideOverviewResponse
@@ -52,5 +74,36 @@ export class StaffGuideOverviewController {
     const id = parseOrBadRequest(GuideExtIdSchema, guideExtId);
     const parsed = parseOrBadRequest(StaffGuideOverviewQuerySchema, query);
     return this.guideOverview.detail(staff, id, parsed);
+  }
+
+  /** item 113：下辖门店健康度列表（含未绑定门店） */
+  @Get('stores')
+  stores(@Staff() staff: StaffIdentity, @Query() query: unknown) {
+    const parsed = parseOrBadRequest(StaffGuideStoresQuerySchema, query);
+    return this.guideOverview.stores(staff, parsed);
+  }
+
+  /** item 113：替换某美导下辖门店，返回该美导 detail 最新结果 */
+  @Put('guides/:guideExtId/stores')
+  setGuideStores(
+    @Staff() staff: StaffIdentity,
+    @Param('guideExtId') guideExtId: string,
+    @Body() body: unknown,
+  ) {
+    const id = parseOrBadRequest(GuideExtIdSchema, guideExtId);
+    const parsed = parseOrBadRequest(SetGuideStoresBodySchema, body);
+    return this.guideOverview.setGuideStores(staff, id, parsed.storeExternalIds);
+  }
+
+  /** item 113：替换某门店管辖美导 */
+  @Put('stores/:storeExternalId/guides')
+  setStoreGuides(
+    @Staff() staff: StaffIdentity,
+    @Param('storeExternalId') storeExternalId: string,
+    @Body() body: unknown,
+  ) {
+    const id = parseOrBadRequest(GuideExtIdSchema, storeExternalId);
+    const parsed = parseOrBadRequest(SetStoreGuidesBodySchema, body);
+    return this.guideOverview.setStoreGuides(staff, id, parsed.guideExtIds);
   }
 }

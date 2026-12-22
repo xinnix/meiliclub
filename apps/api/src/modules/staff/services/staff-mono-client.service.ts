@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { ZodType } from 'zod';
 import {
   QUERY_ENDPOINTS,
   type QueryType,
@@ -12,6 +13,13 @@ import {
   GuideOverviewQuerySchema,
   GuideOverviewResponseSchema,
   type GuideOverviewResponse,
+  OPEN_WRITE_ENDPOINTS,
+  GuideSetStoresRequestSchema,
+  GuideSetStoresResponseSchema,
+  type GuideSetStoresResponse,
+  GuideSetGuidesRequestSchema,
+  GuideSetGuidesResponseSchema,
+  type GuideSetGuidesResponse,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { buildSignedHeaders } from '../../itemcode/services/itemcode-signing';
@@ -164,7 +172,7 @@ export class StaffMonoClientService {
    */
   async queryGuideOverview(
     staffUserId: number,
-    opts?: { days?: number; dealerId?: number },
+    opts?: { days?: number; dealerId?: number; includeUnbound?: boolean },
   ): Promise<GuideOverviewResponse> {
     if (!this.settings.get('ITEMCODE_ENABLED')) {
       throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
@@ -177,11 +185,13 @@ export class StaffMonoClientService {
       staffUserId,
       days: opts?.days,
       dealerId: opts?.dealerId,
+      includeUnbound: opts?.includeUnbound,
     });
     const { status, json } = await this.fetchWithRetry(QUERY_ENDPOINTS.guide_overview, {
       staffUserId: query.staffUserId,
       days: query.days,
       dealerId: query.dealerId,
+      includeUnbound: query.includeUnbound === true ? 'true' : undefined,
     });
     if (status === 200) {
       const parsed = GuideOverviewResponseSchema.safeParse(json ?? {});
@@ -191,6 +201,95 @@ export class StaffMonoClientService {
       return parsed.data;
     }
     this.throwForErrorBody(status, json, QUERY_ENDPOINTS.guide_overview);
+  }
+
+  /**
+   * item 113：替换某美导下辖门店（POST /open/mall/guide/set_stores）。
+   * 签名 POST（rawBody 序列化一次既签名又发送），非幂等不重试；mono 侧按操作人
+   * 解析范围，越权 403 SCOPE_DENIED、无效实体 422 INVALID_PARAM。
+   */
+  async setGuideStores(
+    staffUserId: number,
+    guideExtId: number,
+    storeExtIds: number[],
+  ): Promise<GuideSetStoresResponse> {
+    if (!this.settings.get('ITEMCODE_ENABLED')) {
+      throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
+    }
+    const body = GuideSetStoresRequestSchema.parse({ staffUserId, guideExtId, storeExtIds });
+    return this.postSigned(
+      OPEN_WRITE_ENDPOINTS.guide_set_stores,
+      body,
+      GuideSetStoresResponseSchema,
+    );
+  }
+
+  /**
+   * item 113：替换某门店管辖美导（POST /open/mall/guide/set_guides）。
+   * 语义与错误映射同 setGuideStores。
+   */
+  async setStoreGuides(
+    staffUserId: number,
+    storeExtId: number,
+    guideExtIds: number[],
+  ): Promise<GuideSetGuidesResponse> {
+    if (!this.settings.get('ITEMCODE_ENABLED')) {
+      throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
+    }
+    const body = GuideSetGuidesRequestSchema.parse({ staffUserId, storeExtId, guideExtIds });
+    return this.postSigned(
+      OPEN_WRITE_ENDPOINTS.guide_set_guides,
+      body,
+      GuideSetGuidesResponseSchema,
+    );
+  }
+
+  /** 签名 POST（写接口；rawBody 只序列化一次，契约同 itemcode-client POST） */
+  private async postSigned<T>(path: string, body: unknown, schema: ZodType<T>): Promise<T> {
+    const baseUrl = (this.settings.get('ITEMCODE_API_URL') as string).replace(/\/+$/, '');
+    const appId = this.settings.get('ITEMCODE_APP_ID') as string;
+    const secret = this.settings.get('ITEMCODE_APP_SECRET') as string;
+    const url = new URL(baseUrl + path);
+    const rawBody = JSON.stringify(body);
+
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          ...buildSignedHeaders(secret, appId, rawBody),
+          'Content-Type': 'application/json',
+        },
+        body: rawBody,
+        signal: AbortSignal.timeout(MONO_TIMEOUT_MS),
+      });
+    } catch (e) {
+      throw new ItemcodeNetworkError(
+        `一物一码写请求失败（传输层）：${path} — ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+    let json: unknown = null;
+    try {
+      json = await res.json();
+    } catch {
+      json = null;
+    }
+    if (res.status === 200) {
+      const parsed = schema.safeParse(json ?? {});
+      if (!parsed.success) {
+        throw new ItemcodeApiError('一物一码写响应不符合契约', 'RESPONSE_INVALID', 200, json);
+      }
+      return parsed.data;
+    }
+    this.throwForErrorBody(res.status, json, path);
   }
 
   /**
