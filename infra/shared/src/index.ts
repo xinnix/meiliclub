@@ -4058,6 +4058,7 @@ export {
   EXAMPLE_GUIDE_OVERVIEW_RESPONSE,
   OPEN_WRITE_ENDPOINTS,
   OPEN_WRITE_SCOPES,
+  OPEN_MALL_SCOPES,
   GuideSetStoresRequestSchema,
   GuideSetStoresResponseSchema,
   GuideSetGuidesRequestSchema,

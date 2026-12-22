@@ -28,6 +28,7 @@ import {
   GuideSetStoresRequestSchema,
   GuideSetStoresResponseSchema,
   GuideOverviewQuerySchema,
+  OPEN_MALL_SCOPES,
   OPEN_WRITE_ENDPOINTS,
   OPEN_WRITE_SCOPES,
   InspectResultSchema,
@@ -263,6 +264,28 @@ describe('员工票 staff.qywxUserId 可选字段（企微登录 P1 契约）', 
       staff: { ...EXAMPLE_STAFF_TICKET_PAYLOAD.staff, qywxUserId: '' },
     });
     expect(res.success).toBe(false);
+  });
+});
+
+describe('开放通道 scope 黄金清单契约（防两仓漂移）', () => {
+  it('黄金清单每项非空字符串且无重复', () => {
+    expect(OPEN_MALL_SCOPES.length).toBeGreaterThan(0);
+    for (const scope of OPEN_MALL_SCOPES) {
+      expect(typeof scope).toBe('string');
+      expect(scope.trim().length).toBeGreaterThan(0);
+    }
+    expect(new Set(OPEN_MALL_SCOPES).size).toBe(OPEN_MALL_SCOPES.length);
+  });
+
+  it('契约内所有 scope 常量均 ∈ 黄金清单', () => {
+    const golden = new Set<string>(OPEN_MALL_SCOPES);
+    for (const scope of [
+      ...Object.values(QUERY_SCOPES),
+      ...Object.values(OPEN_WRITE_SCOPES),
+      STAFF_TICKET_SCOPE,
+    ]) {
+      expect(golden.has(scope)).toBe(true);
+    }
   });
 });
 

@@ -583,6 +583,27 @@ export const QUERY_ENDPOINTS = {
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
+/**
+ * 开放通道 scope 全量黄金清单（与 mono server/src/modules/mall/open_error.ts 的
+ * OPEN_SCOPES 同源，顺序逐项一致）。改任一边须同步另一边并在两边 spec 同步改黄金清单。
+ */
+export const OPEN_MALL_SCOPES = [
+  'dict:read',
+  'code:inspect',
+  'code:verify',
+  'code:claim',
+  'query:inventory',
+  'query:transfers',
+  'query:performance',
+  'query:overview',
+  'query:products',
+  'query:customer_activity',
+  'query:store_metrics',
+  'query:guide_overview',
+  'staff:ticket',
+  'write:guide_stores',
+] as const;
+
 /** 只读查询端点对应的作用域值(open_app_credential.scopes) */
 export const QUERY_SCOPES: Record<QueryType, string> = {
   inventory: 'query:inventory',
