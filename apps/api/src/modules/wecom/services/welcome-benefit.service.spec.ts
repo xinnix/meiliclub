@@ -45,6 +45,7 @@ function buildDeps(overrides: Record<string, any> = {}) {
     },
     coupon: {
       count: vi.fn().mockResolvedValue(overrides.issuedCount ?? 0),
+      findFirst: vi.fn().mockResolvedValue(overrides.couponFindFirst ?? null),
       create: overrides.couponCreate ?? vi.fn().mockResolvedValue({ id: 'cpn1', token: 'tok123' }),
     },
     contact: {
@@ -617,5 +618,160 @@ describe('WelcomeBenefitService', () => {
       meta: deps.meta,
     });
     expect(result).toBeNull();
+  });
+
+  describe('欢迎券幂等（同一 Contact 终身只发一张）', () => {
+    const couponCard = { kind: 'COUPON', couponTemplateId: 'tpl1' } as const;
+    const couponDeps = (overrides: Record<string, any> = {}) =>
+      buildDeps({
+        liveCode: { state: 'lf-package', welcomeCard: couponCard },
+        ...overrides,
+      });
+
+    it('删好友重加（welcomeStatus 已清但保留 welcomeCouponToken）→ 不再发券、不覆盖 metadata', async () => {
+      const deps = couponDeps({
+        meta: {
+          liveCodeId: 'lc1',
+          welcomeCouponToken: 'old-tok',
+          welcomeCouponId: 'old-cpn',
+          welcomeCouponTemplateId: 'tpl1',
+          welcomeBenefitStatus: 'ISSUED',
+        },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: deps.meta,
+      });
+      expect(result).toBeNull();
+      expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+      expect(deps.prisma.coupon.findFirst).not.toHaveBeenCalled();
+      expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
+      expect(deps.prisma.contact.update).not.toHaveBeenCalled();
+      expect(deps.meta.welcomeCouponToken).toBe('old-tok');
+      expect(deps.meta.welcomeCouponId).toBe('old-cpn');
+    });
+
+    it('FAILED 重试（metadata 已标记 ISSUED）→ 不再发第二张券', async () => {
+      const deps = couponDeps({
+        meta: {
+          liveCodeId: 'lc1',
+          welcomeStatus: 'FAILED',
+          welcomeBenefitStatus: 'ISSUED',
+          welcomeCouponToken: 'tok-first',
+        },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: deps.meta,
+      });
+      expect(result).toBeNull();
+      expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+      expect(deps.prisma.contact.update).not.toHaveBeenCalled();
+      expect(deps.meta.welcomeCouponToken).toBe('tok-first');
+    });
+
+    it('metadata 缺失欢迎券痕迹但 DB 已有欢迎来源券 → 兜底判定已发，不再建券', async () => {
+      const deps = couponDeps({
+        meta: { liveCodeId: 'lc1' },
+        couponFindFirst: { id: 'existing-cpn' },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: deps.meta,
+      });
+      expect(deps.prisma.coupon.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            contactId: 'c1',
+            OR: [
+              { issuedByMemberUserid: { startsWith: 'welcome_default:' } },
+              { issuedByMemberUserid: { startsWith: 'livecode:' } },
+            ],
+          }),
+        }),
+      );
+      expect(result).toBeNull();
+      expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+      expect(deps.prisma.contact.update).not.toHaveBeenCalled();
+    });
+
+    it('从未发过的新 Contact → 正常发券', async () => {
+      stubFetch();
+      const deps = couponDeps({ meta: { liveCodeId: 'lc1' } });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c-new',
+        meta: deps.meta,
+      });
+      expect(deps.prisma.coupon.findFirst).toHaveBeenCalledTimes(1);
+      expect(deps.prisma.coupon.create).toHaveBeenCalledTimes(1);
+      expect(result?.kind).toBe('COUPON');
+      expect(deps.meta.welcomeBenefitStatus).toBe('ISSUED');
+    });
+
+    it('不同 Contact 各自正常发券（幂等按 Contact 隔离）', async () => {
+      stubFetch();
+      let seq = 0;
+      const deps = couponDeps({
+        meta: { liveCodeId: 'lc1' },
+        couponCreate: vi.fn().mockImplementation(async () => {
+          seq += 1;
+          return { id: `cpn${seq}`, token: `tok${seq}` };
+        }),
+      });
+      const service = createService(deps);
+      const metaA: Record<string, any> = { liveCodeId: 'lc1' };
+      const metaB: Record<string, any> = { liveCodeId: 'lc1' };
+      const resultA = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c-a',
+        meta: metaA,
+      });
+      const resultB = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c-b',
+        meta: metaB,
+      });
+      expect(deps.prisma.coupon.create).toHaveBeenCalledTimes(2);
+      expect(resultA?.kind).toBe('COUPON');
+      expect(resultB?.kind).toBe('COUPON');
+      expect(metaA.welcomeCouponToken).toBe('tok1');
+      expect(metaB.welcomeCouponToken).toBe('tok2');
+    });
+
+    it('同进程并发（同一 Contact 并发进入）→ 仅发一张券，另一路降级纯文本', async () => {
+      stubFetch();
+      let resolveCreate!: (v: any) => void;
+      const couponCreate = vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolveCreate = resolve;
+          }),
+      );
+      const deps = couponDeps({
+        meta: { liveCodeId: 'lc1' },
+        couponCreate,
+      });
+      const service = createService(deps);
+      const p1 = service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: { liveCodeId: 'lc1' },
+      });
+      await vi.waitFor(() => expect(couponCreate).toHaveBeenCalledTimes(1));
+      const second = await service.issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: { liveCodeId: 'lc1' },
+      });
+      expect(second).toBeNull();
+      resolveCreate({ id: 'cpn1', token: 'tok123' });
+      const first = await p1;
+      expect(first?.kind).toBe('COUPON');
+      expect(couponCreate).toHaveBeenCalledTimes(1);
+    });
   });
 });

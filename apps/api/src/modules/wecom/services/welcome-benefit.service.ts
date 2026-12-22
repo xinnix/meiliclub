@@ -41,12 +41,17 @@ const CARD_FETCH_TIMEOUT_MS = 5_000;
  * welcome_msg 场景未启用则整个欢迎流程（含福利）不执行；welcome_code 缺失（如删好友重加）
  * 整链路自然不发。兑换走既有 Coupon 链路（pages/coupon/redeem），与侧边栏人工发卡共用模板池。
  *
- * 发放资格与「新老客」无关：仅 welcomeSentAt 幂等闸门（每 Contact 至多一次）。
+ * 欢迎券发放幂等：同一 Contact（同一微信好友）终身只发一张欢迎券。
+ * 优先按 Contact.metadata 的 welcomeCouponToken / welcomeCouponId / welcomeBenefitStatus=ISSUED 判定，
+ * 兜底按 Coupon(contactId + issuedByMemberUserid 为 welcome_default:/livecode: 来源) 查库；
+ * 已发过则不再建券、不覆盖 metadata、返回纯文本无卡（删好友重加 / FAILED 重试均不会重复发券）。
  * 券 token 写 Contact.metadata.welcomeCouponToken；SKIPPED 原因写 metadata（patchSkip）。
  */
 @Injectable()
 export class WelcomeBenefitService {
   private readonly logger = new Logger(WelcomeBenefitService.name);
+  /** 同进程并发去重：防止同一 Contact 并发进入发券流程导致重复建券 */
+  private readonly couponInFlight = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -57,7 +62,8 @@ export class WelcomeBenefitService {
   /**
    * 发放加好友欢迎福利/组装卡片；不满足条件返回 null 或 kind=NONE（原因写 metadata）。
    * meta 由调用方持有引用：此处写回的 benefit 字段在后续 patchStatus 中一并保留。
-   * 发放资格与小程序绑定状态无关（老客同样发放），仅由 welcomeSentAt 幂等闸门控制。
+   * 发放资格与小程序绑定状态无关（老客同样发放）；券按 Contact 终身幂等（见 issueCoupon），
+   * 欢迎语发送本身仍由 welcomeStatus=SENT 闸门控制。
    */
   async issueForContact(params: {
     corpId: string;
@@ -156,68 +162,107 @@ export class WelcomeBenefitService {
       await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
       return null;
     }
-    const template = await this.prisma.couponTemplate.findUnique({
-      where: { id: config.couponTemplateId! },
-      include: { product: { select: { name: true, coverImage: true, status: true } } },
-    });
-    if (!template || template.status !== 'ACTIVE' || template.deletedAt) {
-      await this.patchSkip(contactId, meta, '福利模板不存在或未启用');
+    if (this.couponInFlight.has(contactId)) {
+      this.logger.warn(`欢迎券发放中，跳过并发重复发放: contact=${contactId}`);
       return null;
     }
-    if (!template.product || template.product.status !== 'ACTIVE') {
-      await this.patchSkip(contactId, meta, '福利绑定商品已下架');
-      return null;
-    }
-    if (template.totalCount != null) {
-      const issued = await this.prisma.coupon.count({ where: { templateId: template.id } });
-      if (issued >= template.totalCount) {
-        await this.patchSkip(contactId, meta, '福利已达发放上限');
+    this.couponInFlight.add(contactId);
+    try {
+      // 幂等闸门：同一 Contact（同一微信好友）终身只发一张欢迎券。
+      // 删好友重加会清 welcomeStatus 但保留 welcomeCoupon*；FAILED 重试也会再次进入本方法。
+      if (this.hasIssuedWelcomeInMeta(meta)) {
+        this.logger.log(`欢迎券已发放，跳过重复发放（metadata）: contact=${contactId}`);
         return null;
       }
-    }
-    if (deadlineAt && Date.now() >= deadlineAt) {
-      await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
-      return null;
-    }
+      // 兜底查 DB：metadata 回写失败/缺失时，按 Contact + 欢迎来源标识识别已发过
+      const existing = await this.prisma.coupon.findFirst({
+        where: {
+          contactId,
+          OR: [
+            { issuedByMemberUserid: { startsWith: 'welcome_default:' } },
+            { issuedByMemberUserid: { startsWith: 'livecode:' } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (existing) {
+        this.logger.log(
+          `欢迎券已发放，跳过重复发放（DB）: contact=${contactId} coupon=${existing.id}`,
+        );
+        return null;
+      }
+      const template = await this.prisma.couponTemplate.findUnique({
+        where: { id: config.couponTemplateId! },
+        include: { product: { select: { name: true, coverImage: true, status: true } } },
+      });
+      if (!template || template.status !== 'ACTIVE' || template.deletedAt) {
+        await this.patchSkip(contactId, meta, '福利模板不存在或未启用');
+        return null;
+      }
+      if (!template.product || template.product.status !== 'ACTIVE') {
+        await this.patchSkip(contactId, meta, '福利绑定商品已下架');
+        return null;
+      }
+      if (template.totalCount != null) {
+        const issued = await this.prisma.coupon.count({ where: { templateId: template.id } });
+        if (issued >= template.totalCount) {
+          await this.patchSkip(contactId, meta, '福利已达发放上限');
+          return null;
+        }
+      }
+      if (deadlineAt && Date.now() >= deadlineAt) {
+        await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
+        return null;
+      }
 
-    const liveCodeState = plan.viaLiveCode ? plan.liveCode?.state : undefined;
-    const source = liveCodeState
-      ? `livecode:${liveCodeState}`
-      : `welcome_default:${ownerWecomUserid ?? 'direct'}`;
-    const coupon = await this.createWithRetry({
-      templateId: template.id,
-      contactId,
-      expireAt: new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000),
-      // 渠道自动发放无「发卡销售」：标记来源（livecode:{state} / welcome_default:{企微userid}；仅审计无查询消费点）
-      issuedByMemberUserid: source,
-    });
+      const liveCodeState = plan.viaLiveCode ? plan.liveCode?.state : undefined;
+      const source = liveCodeState
+        ? `livecode:${liveCodeState}`
+        : `welcome_default:${ownerWecomUserid ?? 'direct'}`;
+      const coupon = await this.createWithRetry({
+        templateId: template.id,
+        contactId,
+        expireAt: new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000),
+        // 渠道自动发放无「发卡销售」：标记来源（livecode:{state} / welcome_default:{企微userid}；仅审计无查询消费点）
+        issuedByMemberUserid: source,
+      });
 
-    Object.assign(meta, {
-      welcomeBenefitStatus: 'ISSUED',
-      welcomeCouponId: coupon.id,
-      welcomeCouponToken: coupon.token,
-      welcomeCouponTemplateId: template.id,
-    });
-    await this.prisma.contact
-      .update({ where: { id: contactId }, data: { metadata: { ...meta } } })
-      .catch((err: Error) =>
-        this.logger.warn(`福利状态回写失败 contact=${contactId}: ${err.message}`),
+      Object.assign(meta, {
+        welcomeBenefitStatus: 'ISSUED',
+        welcomeCouponId: coupon.id,
+        welcomeCouponToken: coupon.token,
+        welcomeCouponTemplateId: template.id,
+      });
+      await this.prisma.contact
+        .update({ where: { id: contactId }, data: { metadata: { ...meta } } })
+        .catch((err: Error) =>
+          this.logger.warn(`福利状态回写失败 contact=${contactId}: ${err.message}`),
+        );
+      this.logger.log(
+        `欢迎福利发放: 来源=${source} template=${template.name} contact=${contactId} token=${coupon.token.slice(0, 8)}...`,
       );
-    this.logger.log(
-      `欢迎福利发放: 来源=${source} template=${template.name} contact=${contactId} token=${coupon.token.slice(0, 8)}...`,
-    );
 
-    const productName = template.product?.name ?? template.name;
-    return {
-      kind: 'COUPON',
-      productName,
-      card: await this.buildCard(corpId, {
-        title: config.title ?? `专属好礼：${productName || '新人福利'}`,
-        coverImage: template.product?.coverImage,
-        page: `pages/coupon/redeem.html?token=${coupon.token}`,
-        deadlineAt,
-      }),
-    };
+      const productName = template.product?.name ?? template.name;
+      return {
+        kind: 'COUPON',
+        productName,
+        card: await this.buildCard(corpId, {
+          title: config.title ?? `专属好礼：${productName || '新人福利'}`,
+          coverImage: template.product?.coverImage,
+          page: `pages/coupon/redeem.html?token=${coupon.token}`,
+          deadlineAt,
+        }),
+      };
+    } finally {
+      this.couponInFlight.delete(contactId);
+    }
+  }
+
+  /** metadata 已出现欢迎券发放痕迹（token/id/ISSUED 任一）即视为已发过 */
+  private hasIssuedWelcomeInMeta(meta: Record<string, any>): boolean {
+    return Boolean(
+      meta.welcomeCouponToken || meta.welcomeCouponId || meta.welcomeBenefitStatus === 'ISSUED',
+    );
   }
 
   /** 商品卡：发放时校验商品存在且 ACTIVE（缺失/下架降级纯文本，patchSkip 记因） */
