@@ -125,6 +125,26 @@ describe('WelcomeBenefitService', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.x.com/images/x.jpg');
   });
 
+  it('到达时间预算截止点 → 跳过福利发放并记 SKIPPED 原因（不再查模板/发券）', async () => {
+    const deps = buildDeps({
+      liveCode: {
+        state: 'lf-package',
+        welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' },
+      },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+      deadlineAt: Date.now() - 1,
+    });
+    expect(result).toBeNull();
+    expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
+    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+    expect(deps.meta.welcomeBenefitStatus).toBe('SKIPPED');
+    expect(deps.meta.welcomeBenefitSkipReason).toContain('预算');
+  });
+
   it('活码未覆盖（welcomeCard=null）→ 回落全局默认 COUPON，来源仍按活码 state', async () => {
     stubFetch();
     const deps = buildDeps({

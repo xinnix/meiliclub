@@ -1976,6 +1976,46 @@ export function parseWelcomeCardConfig(raw: unknown): WelcomeCardConfig | null {
   return result.success ? result.data : null;
 }
 
+// ============================================
+// 加好友欢迎语固定文案（welcome_msg 不再调 LLM）
+// SystemSetting key：留空/缺失走 DEFAULT_WELCOME_TEXT；模板支持 {{var}} 占位
+// ============================================
+
+/** SystemSetting key：加好友欢迎语固定文案模板（与 WELCOME_DEFAULT_CARD 同组，由欢迎语页读写） */
+export const WELCOME_MESSAGE_TEXT_KEY = 'WELCOME_MESSAGE_TEXT';
+export const WELCOME_MESSAGE_MAX_LENGTH = 2000;
+/** 未配置固定文案时的内置默认模板（与迁移回填排除值保持一致） */
+export const DEFAULT_WELCOME_TEXT =
+  '您好呀～我是您的专属顾问，很高兴认识你！有任何问题随时找我，小程序里还有新人福利等你领取哦～';
+
+/** 欢迎语模板可用变量（后端渲染 / 管理端提示与预览单源） */
+export const WELCOME_MESSAGE_VARIABLES = [
+  { key: 'nickname', label: '客户称呼', example: '小美' },
+  { key: 'skuNames', label: '已购产品（顿号连接）', example: '修护精华、安瓶面霜' },
+  { key: 'channel', label: '来源渠道（活码名 / 直接添加）', example: '618 包裹卡' },
+  { key: 'isKnown', label: '是否老客户（true/false）', example: 'false' },
+  { key: 'benefitProduct', label: '新客福利商品名（有福利卡时）', example: '润透保湿套组' },
+] as const;
+export type WelcomeMessageVarKey = (typeof WELCOME_MESSAGE_VARIABLES)[number]['key'];
+
+/** {{var}} 占位替换；未知变量替换为空串（欢迎语渲染与管理端预览共用） */
+export function renderWelcomeTemplate(
+  template: string,
+  vars: Partial<Record<WelcomeMessageVarKey, unknown>> | Record<string, unknown>,
+): string {
+  const map = vars as Record<string, unknown>;
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
+    key in map && map[key] != null ? String(map[key]) : '',
+  );
+}
+
+export const SaveWelcomeMessageSchema = z.object({
+  text: z
+    .string()
+    .max(WELCOME_MESSAGE_MAX_LENGTH, `欢迎语文案 ≤${WELCOME_MESSAGE_MAX_LENGTH} 字符`)
+    .nullable(),
+});
+
 /** 自动标签归一：兼容 string[]（Select mode="tags" 原始值）与 [{name, tagId?}] 两种入参 */
 const AutoTagsSchema = z.preprocess(
   (v) =>

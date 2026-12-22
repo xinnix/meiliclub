@@ -14,7 +14,14 @@ import {
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { useList } from '@refinedev/core';
-import { WELCOME_CARD_KIND_META, type WelcomeCardConfig } from '@meiliclub/shared';
+import {
+  DEFAULT_WELCOME_TEXT,
+  renderWelcomeTemplate,
+  WELCOME_CARD_KIND_META,
+  WELCOME_MESSAGE_MAX_LENGTH,
+  WELCOME_MESSAGE_VARIABLES,
+  type WelcomeCardConfig,
+} from '@meiliclub/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { WelcomeCardValueInput } from './components/WelcomeCardValueInput';
 
@@ -26,12 +33,9 @@ interface LiveCodeRecord {
   welcomeCard: WelcomeCardConfig | null;
 }
 
-interface WelcomeProfileSummary {
-  enabled?: boolean;
-  llmModel?: string | null;
-  fallbackText?: string | null;
-  llmConfig?: { name?: string } | null;
-}
+const SAMPLE_WELCOME_VARS: Record<string, string> = Object.fromEntries(
+  WELCOME_MESSAGE_VARIABLES.map((v) => [v.key, v.example]),
+);
 
 const WELCOME_KIND_COLORS: Record<string, string> = {
   COUPON: 'gold',
@@ -47,23 +51,50 @@ function validateWelcomeCard(card: WelcomeCardConfig): string | null {
 
 /**
  * 加好友欢迎语配置单一入口：
- * 1. 欢迎语文案（只读摘要 + 跳转 /agent-profiles 的 welcome_msg 场景）
+ * 1. 欢迎语文案（固定文案模板编辑 + 变量说明 + 渲染预览，不调 LLM）
  * 2. 默认欢迎礼（直加客户/无活码归因，WELCOME_DEFAULT_CARD + 测肤封面）
  * 3. 按活码覆盖（扫码客户，LiveCode.welcomeCard；null=跟随默认）
  */
 export function WelcomeSettingsPage() {
   const { message } = AntApp.useApp();
 
-  // ─── 欢迎语文案摘要（welcome_msg 场景）───
-  const { result: profileResult } = useList({
-    resource: 'agentProfile',
-    pagination: { pageSize: 10 },
-    filters: [{ field: 'sceneKey', operator: 'eq', value: 'welcome_msg' }],
-  });
-  const welcomeProfile = useMemo(
-    () => ((profileResult?.data ?? []) as unknown as WelcomeProfileSummary[])[0],
-    [profileResult?.data],
-  );
+  // ─── 欢迎语固定文案（SystemSetting WELCOME_MESSAGE_TEXT）───
+  const [messageText, setMessageText] = useState('');
+  const [defaultText, setDefaultText] = useState(DEFAULT_WELCOME_TEXT);
+  const [messageLoading, setMessageLoading] = useState(true);
+  const [messageSaving, setMessageSaving] = useState(false);
+
+  useEffect(() => {
+    getTrpcClient()
+      .liveCode.getWelcomeMessage.query()
+      .then((res: { text: string | null; defaultText: string }) => {
+        const fallback = res.defaultText || DEFAULT_WELCOME_TEXT;
+        setDefaultText(fallback);
+        setMessageText(res.text ?? fallback);
+      })
+      .catch(() => message.error('欢迎语文案读取失败'))
+      .finally(() => setMessageLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const welcomePreview = useMemo(() => {
+    const template = messageText.trim() || defaultText;
+    return renderWelcomeTemplate(template, SAMPLE_WELCOME_VARS);
+  }, [messageText, defaultText]);
+
+  async function handleSaveMessage() {
+    setMessageSaving(true);
+    try {
+      const trimmed = messageText.trim();
+      await getTrpcClient().liveCode.saveWelcomeMessage.mutate({ text: trimmed || null });
+      message.success('欢迎语文案已保存，加好友欢迎语实时生效');
+      if (!trimmed) setMessageText(defaultText);
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setMessageSaving(false);
+    }
+  }
 
   // ─── 券模板名映射（列表展示用）───
   const { result: templateResult } = useList({
@@ -227,46 +258,61 @@ export function WelcomeSettingsPage() {
         小程序卡片（单卡）统一在此配置：扫码客户按活码覆盖（未覆盖跟随默认），直加客户（扫销售名片/搜索添加，无活码归因）走默认欢迎礼。
       </Typography.Paragraph>
 
-      {/* 1. 欢迎语文案（只读摘要） */}
-      <Card title="欢迎语文案" size="small" style={{ marginBottom: 16 }}>
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Typography.Text type="secondary">
-            欢迎语文案在智能体配置 → welcome_msg 场景维护（LLM 生成 + 兜底模板）。
-          </Typography.Text>
-          <Space size={12} wrap>
-            <span>
-              场景状态：
-              {welcomeProfile ? (
-                welcomeProfile.enabled ? (
-                  <Tag color="success">启用</Tag>
-                ) : (
-                  <Tag color="default">停用</Tag>
-                )
-              ) : (
-                <Tag>未配置</Tag>
-              )}
-            </span>
-            <span>
-              模型：
-              {welcomeProfile?.llmModel || welcomeProfile?.llmConfig?.name || '跟随全局'}
-            </span>
-            <span>
-              兜底模板：
-              {welcomeProfile?.fallbackText ? (
-                <Typography.Text
-                  ellipsis
-                  style={{ maxWidth: 360 }}
-                  title={welcomeProfile.fallbackText}
-                >
-                  {welcomeProfile.fallbackText}
-                </Typography.Text>
-              ) : (
-                '未配置'
-              )}
-            </span>
-            <Link to="/agent-profiles">去配置</Link>
+      {/* 1. 欢迎语文案（固定文案编辑 + 预览） */}
+      <Card
+        title="欢迎语文案（固定文案）"
+        size="small"
+        loading={messageLoading}
+        style={{ marginBottom: 16 }}
+        extra={
+          <Button type="primary" size="small" loading={messageSaving} onClick={handleSaveMessage}>
+            保存
+          </Button>
+        }
+      >
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+          客户加好友后直接发送下方固定文案（不调用 AI）；支持 {'{{变量}}'}
+          替换，留空则使用默认模板。附带小程序卡片时系统会自动追加一句卡片引导语。
+        </Typography.Paragraph>
+        <Input.TextArea
+          rows={4}
+          maxLength={WELCOME_MESSAGE_MAX_LENGTH}
+          showCount
+          value={messageText}
+          onChange={(e) => setMessageText(e.target.value)}
+          placeholder={defaultText}
+        />
+        <div style={{ marginTop: 8 }}>
+          <Typography.Text type="secondary">可用变量：</Typography.Text>
+          <Space size={8} wrap style={{ marginTop: 4 }}>
+            {WELCOME_MESSAGE_VARIABLES.map((v) => (
+              <Typography.Text key={v.key} code>{`{{${v.key}}}`}</Typography.Text>
+            ))}
           </Space>
-        </Space>
+          <Typography.Paragraph
+            type="secondary"
+            style={{ marginTop: 4, marginBottom: 8, fontSize: 12 }}
+          >
+            {WELCOME_MESSAGE_VARIABLES.map(
+              (v) => `${v.key}：${v.label}（示例：${v.example}）`,
+            ).join('；')}
+          </Typography.Paragraph>
+        </div>
+        <div
+          style={{
+            background: '#fafafa',
+            border: '1px solid #f0f0f0',
+            borderRadius: 6,
+            padding: 12,
+          }}
+        >
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            渲染预览（示例数据）
+          </Typography.Text>
+          <Typography.Paragraph style={{ marginBottom: 0, marginTop: 6, whiteSpace: 'pre-wrap' }}>
+            {welcomePreview}
+          </Typography.Paragraph>
+        </div>
       </Card>
 
       {/* 2. 默认欢迎礼 */}

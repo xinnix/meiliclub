@@ -181,6 +181,34 @@ describe('ExternalContactService 归属销售自动化', () => {
     );
   });
 
+  it('del_external_contact：清欢迎语幂等/状态字段，重加后可重新发欢迎语', async () => {
+    ctx.contact.findFirst.mockResolvedValue({
+      id: 'c1',
+      metadata: {
+        liveCodeId: 'lc1',
+        welcomeSentAt: '2026-01-01T00:00:00.000Z',
+        welcomeAttemptAt: '2026-01-01T00:00:00.000Z',
+        welcomeStatus: 'SENT',
+        welcomeError: 'old',
+        welcomeCouponToken: 'tok',
+      },
+    });
+
+    await ctx.service.handleChangeEvent(
+      { corpId: 'corp_demo' },
+      { ChangeType: 'del_external_contact', ExternalUserID: 'woExt1' },
+    );
+
+    const data = ctx.contact.update.mock.calls[0][0].data;
+    expect(data.metadata.welcomeSentAt).toBeUndefined();
+    expect(data.metadata.welcomeAttemptAt).toBeUndefined();
+    expect(data.metadata.welcomeStatus).toBeUndefined();
+    expect(data.metadata.welcomeError).toBeUndefined();
+    // 其余元数据保留（福利 token / 活码归因）
+    expect(data.metadata.welcomeCouponToken).toBe('tok');
+    expect(data.metadata.liveCodeId).toBe('lc1');
+  });
+
   it('del_external_contact 未匹配档案：仅打点，不改数据', async () => {
     ctx.contact.findFirst.mockResolvedValue(null);
 

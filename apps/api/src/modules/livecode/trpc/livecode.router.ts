@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   CreateLiveCodeSchema,
   LiveCodeStatusSchema,
+  SaveWelcomeMessageSchema,
   UpdateLiveCodeSchema,
   WelcomeCardConfigSchema,
 } from '@meiliclub/shared';
@@ -102,6 +103,19 @@ export const liveCodeRouter = router({
   getWelcomeDefault: permissionProcedure('livecode', 'read').query(() =>
     getLiveCodeService().getWelcomeDefault(),
   ),
+
+  // ─── 加好友欢迎语固定文案（SystemSetting WELCOME_MESSAGE_TEXT；不调 LLM，留空用默认模板）───
+
+  getWelcomeMessage: permissionProcedure('livecode', 'read').query(() =>
+    getLiveCodeService().getWelcomeMessage(),
+  ),
+
+  saveWelcomeMessage: permissionProcedure('livecode', 'update')
+    .input(SaveWelcomeMessageSchema)
+    .mutation(async ({ input }) => {
+      await getLiveCodeService().saveWelcomeMessage({ text: input.text ?? null });
+      return { success: true as const };
+    }),
 
   saveWelcomeDefault: permissionProcedure('livecode', 'update')
     .input(
