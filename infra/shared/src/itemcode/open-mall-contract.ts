@@ -365,6 +365,37 @@ export const MALL_NOTIFY_ENDPOINTS = {
 } as const;
 
 // ============================================
+// 员工端企微登录：wx.qy.login code → 企微成员 userid
+//
+// 方向：luolifen-mono → meiliclub（mono 用现有出站发件箱同款签名凭据 POST）。
+// 企微凭据与调用统一收进 meiliclub（平台参数 WX_WORK_CORP_ID/SECRET 须为关联
+// 员工端小程序的自建应用）。鉴权复用开放通道签名头（X-App-Id/X-Timestamp/
+// X-Nonce/X-Sign），错误：401 验签失败 / 400 参数或企微业务错误 / 502-503 上游或未配置。
+// code 一次性、5 分钟有效；不落库、不进日志。
+// ============================================
+
+export const STAFF_WECOM_SESSION_ENDPOINT = '/api/open/staff/wecom-session';
+
+export const StaffWecomSessionRequestSchema = z.object({
+  /** wx.qy.login 返回的一次性 code */
+  code: z.string().min(1).max(512),
+});
+export type StaffWecomSessionRequest = z.infer<typeof StaffWecomSessionRequestSchema>;
+
+export const StaffWecomSessionResponseSchema = z.object({
+  /** 企微成员 userid（非 openid） */
+  userid: z.string().min(1),
+});
+export type StaffWecomSessionResponse = z.infer<typeof StaffWecomSessionResponseSchema>;
+
+export const EXAMPLE_STAFF_WECOM_SESSION_REQUEST: StaffWecomSessionRequest = {
+  code: 'qywx_login_code_example',
+};
+export const EXAMPLE_STAFF_WECOM_SESSION_RESPONSE: StaffWecomSessionResponse = {
+  userid: 'zhangxl',
+};
+
+// ============================================
 // 示例数据（测试替身 / 契约测试 / 对方仓实现参考）
 // 由 admin-nav.spec 同款思路守护：open-mall-contract.spec 校验示例恒过 schema。
 // ============================================

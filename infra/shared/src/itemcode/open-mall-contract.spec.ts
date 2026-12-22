@@ -18,6 +18,8 @@ import {
   EXAMPLE_INSPECT_RESULT,
   EXAMPLE_PRODUCTS_PAGE,
   EXAMPLE_STAFF_TICKET_PAYLOAD,
+  EXAMPLE_STAFF_WECOM_SESSION_REQUEST,
+  EXAMPLE_STAFF_WECOM_SESSION_RESPONSE,
   EXAMPLE_VERIFY_RESULT,
   ExpertsPageSchema,
   GuideOverviewResponseSchema,
@@ -29,8 +31,11 @@ import {
   STAFF_TICKET_KEY_SUFFIX,
   STAFF_TICKET_SCOPE,
   STAFF_TICKET_TTL_SECONDS,
+  STAFF_WECOM_SESSION_ENDPOINT,
   StaffQuerySchema,
   StaffTicketPayloadSchema,
+  StaffWecomSessionRequestSchema,
+  StaffWecomSessionResponseSchema,
   VerifyResultSchema,
   buildSignaturePayload,
 } from './open-mall-contract.js';
@@ -187,5 +192,27 @@ describe('员工票 staff.qywxUserId 可选字段（企微登录 P1 契约）', 
       staff: { ...EXAMPLE_STAFF_TICKET_PAYLOAD.staff, qywxUserId: '' },
     });
     expect(res.success).toBe(false);
+  });
+});
+
+describe('员工端企微登录契约 staff_wecom_session（mono → meiliclub 入站签名端点）', () => {
+  it('端点路径钉死（全局 prefix api + open/staff/wecom-session）', () => {
+    expect(STAFF_WECOM_SESSION_ENDPOINT).toBe('/api/open/staff/wecom-session');
+  });
+
+  it('请求/响应示例通过 schema', () => {
+    expect(StaffWecomSessionRequestSchema.parse(EXAMPLE_STAFF_WECOM_SESSION_REQUEST)).toEqual(
+      EXAMPLE_STAFF_WECOM_SESSION_REQUEST,
+    );
+    expect(StaffWecomSessionResponseSchema.parse(EXAMPLE_STAFF_WECOM_SESSION_RESPONSE)).toEqual(
+      EXAMPLE_STAFF_WECOM_SESSION_RESPONSE,
+    );
+  });
+
+  it('请求 code 空串/超长被拒，响应 userid 空串被拒', () => {
+    expect(StaffWecomSessionRequestSchema.safeParse({ code: '' }).success).toBe(false);
+    expect(StaffWecomSessionRequestSchema.safeParse({ code: 'x'.repeat(513) }).success).toBe(false);
+    expect(StaffWecomSessionRequestSchema.safeParse({ code: 'x'.repeat(512) }).success).toBe(true);
+    expect(StaffWecomSessionResponseSchema.safeParse({ userid: '' }).success).toBe(false);
   });
 });

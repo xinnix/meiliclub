@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WecomApiService } from './wecom-api.service';
+import { WecomApiError, WecomApiService, WecomNotConfiguredError } from './wecom-api.service';
 
 function createService() {
   // Redis 静默降级（与 spike 脚本一致）
@@ -162,5 +162,74 @@ describe('WecomApiService 客户联系域', () => {
     for (const [, init] of fetchMock.mock.calls) {
       expect(init?.signal).toBeInstanceOf(AbortSignal);
     }
+  });
+});
+
+describe('WecomApiService.jscode2session（员工端企微登录 code→userid）', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    global.fetch = fetchMock as any;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const settings = (values: Record<string, string>): any => ({
+    get: vi.fn((k: string) => values[k]),
+  });
+
+  it('用 WX_WORK 凭据取 token → GET miniprogram/jscode2session，返回 { userid }（不透出 session_key）', async () => {
+    const service = new WecomApiService(
+      null as any,
+      settings({ WX_WORK_CORP_ID: 'corp-1', WX_WORK_SECRET: 'sec-1' }),
+    );
+    fetchMock
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, access_token: 'TK-1', expires_in: 7200 }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({
+          errcode: 0,
+          errmsg: 'ok',
+          corpid: 'corp-1',
+          userid: 'zhangsan',
+          session_key: 'SESSION-KEY-SECRET',
+        }),
+      });
+
+    const res = await service.jscode2session('CODE+1');
+    expect(res).toEqual({ userid: 'zhangsan' });
+    expect(fetchMock.mock.calls[0][0]).toContain('gettoken?corpid=corp-1&corpsecret=sec-1');
+    const sessionUrl = String(fetchMock.mock.calls[1][0]);
+    expect(sessionUrl).toContain('/miniprogram/jscode2session?');
+    expect(sessionUrl).toContain('access_token=TK-1');
+    expect(sessionUrl).toContain('js_code=CODE%2B1');
+    expect(sessionUrl).toContain('grant_type=authorization_code');
+  });
+
+  it('errcode 40029（invalid code）→ 抛 WecomApiError 带 errcode/errmsg', async () => {
+    const service = new WecomApiService(
+      null as any,
+      settings({ WX_WORK_CORP_ID: 'corp-1', WX_WORK_SECRET: 'sec-1' }),
+    );
+    fetchMock
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, access_token: 'TK-1', expires_in: 7200 }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 40029, errmsg: 'invalid code' }),
+      });
+
+    const err = await service.jscode2session('BAD').catch((e) => e);
+    expect(err).toBeInstanceOf(WecomApiError);
+    expect(err.errcode).toBe(40029);
+    expect(err.errmsg).toBe('invalid code');
+    expect(err.message).toContain('40029');
+  });
+
+  it('未配置 WX_WORK_CORP_ID/SECRET → 抛 WecomNotConfiguredError，不请求企微', async () => {
+    const service = new WecomApiService(null as any, settings({}));
+    await expect(service.jscode2session('CODE')).rejects.toBeInstanceOf(WecomNotConfiguredError);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
