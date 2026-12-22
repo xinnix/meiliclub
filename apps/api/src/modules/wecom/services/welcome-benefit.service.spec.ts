@@ -16,17 +16,6 @@ const ACTIVE_TEMPLATE = {
   product: { name: '润透保湿套组', coverImage: 'images/x.jpg', status: 'ACTIVE' },
 };
 
-/** 默认策略：SUGGEST_COUPON + 绑 ACTIVE_TEMPLATE（欢迎福利合法形态） */
-const COUPON_STRATEGY = {
-  id: 'strat1',
-  name: '包裹卡新客礼',
-  status: 'ENABLED',
-  deletedAt: null,
-  action: 'SUGGEST_COUPON',
-  couponTemplateId: 'tpl1',
-  couponTemplate: ACTIVE_TEMPLATE,
-};
-
 function buildDeps(overrides: Record<string, any> = {}) {
   const meta = { ...(overrides.meta ?? { liveCodeId: 'lc1' }) };
   const prisma = {
@@ -35,16 +24,14 @@ function buildDeps(overrides: Record<string, any> = {}) {
       findUnique: vi
         .fn()
         .mockResolvedValue(
-          'liveCode' in overrides
-            ? overrides.liveCode
-            : { state: 'lf-package', welcomeStrategyId: 'strat1', welcomeCard: null },
+          'liveCode' in overrides ? overrides.liveCode : { state: 'lf-package', welcomeCard: null },
         ),
     },
-    marketingStrategy: {
-      // 显式传 null = 策略停用/未配置；?? 会把 null 换回默认值，必须按键存在性判断
-      findFirst: vi
+    couponTemplate: {
+      // 显式传 null = 模板不存在
+      findUnique: vi
         .fn()
-        .mockResolvedValue('strategy' in overrides ? overrides.strategy : COUPON_STRATEGY),
+        .mockResolvedValue('template' in overrides ? overrides.template : ACTIVE_TEMPLATE),
     },
     product: {
       // 显式传 null = 商品不存在
@@ -92,21 +79,31 @@ function stubFetch(ok = true) {
   return fetchMock;
 }
 
+const GLOBAL_COUPON = JSON.stringify({ kind: 'COUPON', couponTemplateId: 'tpl1' });
+
 describe('WelcomeBenefitService', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it('未配置卡型 + 活码绑定策略（现状口径）→ 发券，来源标记 livecode:{state}', async () => {
+  it('活码覆盖 COUPON → 按 couponTemplateId 发券，来源标记 livecode:{state}', async () => {
     const fetchMock = stubFetch();
-    const deps = buildDeps({});
+    const deps = buildDeps({
+      liveCode: {
+        state: 'lf-package',
+        welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' },
+      },
+    });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
       contactId: 'c1',
       meta: deps.meta,
       ownerWecomUserid: 'emp1',
     });
+    expect(deps.prisma.couponTemplate.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'tpl1' } }),
+    );
     expect(deps.prisma.coupon.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -117,7 +114,9 @@ describe('WelcomeBenefitService', () => {
       }),
     );
     expect(deps.meta.welcomeBenefitStatus).toBe('ISSUED');
+    expect(deps.meta.welcomeCouponId).toBe('cpn1');
     expect(deps.meta.welcomeCouponToken).toBe('tok123');
+    expect(deps.meta.welcomeCouponTemplateId).toBe('tpl1');
     expect(result?.kind).toBe('COUPON');
     expect(result?.productName).toBe('润透保湿套组');
     expect(result?.card?.page).toContain('token=tok123');
@@ -126,22 +125,69 @@ describe('WelcomeBenefitService', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.x.com/images/x.jpg');
   });
 
-  it('未配置卡型 + 直加 + 全局默认策略（现状口径）→ 发券，来源标记 welcome_default:{企微userid}', async () => {
+  it('活码未覆盖（welcomeCard=null）→ 回落全局默认 COUPON，来源仍按活码 state', async () => {
     stubFetch();
-    const deps = buildDeps({ meta: {} });
+    const deps = buildDeps({
+      liveCode: { state: 'lf-package', welcomeCard: null },
+      settings: { [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON },
+    });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
       contactId: 'c1',
       meta: deps.meta,
       ownerWecomUserid: 'emp1',
     });
-    // 活码查询不发生；策略按全局默认条件解析
-    expect(deps.prisma.liveCode.findUnique).not.toHaveBeenCalled();
-    expect(deps.prisma.marketingStrategy.findFirst).toHaveBeenCalledWith(
+    expect(deps.prisma.coupon.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ isWelcomeDefault: true, status: 'ENABLED' }),
+        data: expect.objectContaining({ issuedByMemberUserid: 'livecode:lf-package' }),
       }),
     );
+    expect(result?.kind).toBe('COUPON');
+    expect(deps.meta.welcomeCouponTemplateId).toBe('tpl1');
+  });
+
+  it('活码未覆盖 + 全局默认 NONE → 纯文本无卡，不查模板', async () => {
+    const deps = buildDeps({
+      liveCode: { state: 'lf-package', welcomeCard: null },
+      settings: { [WELCOME_DEFAULT_CARD_KEY]: '{"kind":"NONE"}' },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result).toEqual({ kind: 'NONE', card: null });
+    expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
+    expect(deps.prisma.contact.update).not.toHaveBeenCalled();
+  });
+
+  it('活码未覆盖 + 全局默认未配置 → null（纯文本，不产 SKIPPED 记录）', async () => {
+    const deps = buildDeps({
+      liveCode: { state: 'kf', welcomeCard: null },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result).toBeNull();
+    expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
+    expect(deps.prisma.contact.update).not.toHaveBeenCalled();
+  });
+
+  it('直加（无 liveCodeId）+ 全局默认 COUPON → 发券，来源标记 welcome_default:{企微userid}', async () => {
+    stubFetch();
+    const deps = buildDeps({
+      meta: {},
+      settings: { [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+      ownerWecomUserid: 'emp1',
+    });
+    expect(deps.prisma.liveCode.findUnique).not.toHaveBeenCalled();
     expect(deps.prisma.coupon.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -153,8 +199,128 @@ describe('WelcomeBenefitService', () => {
     expect(result?.kind).toBe('COUPON');
   });
 
-  it('未配置卡型 + 直加 + 无全局默认策略 → SKIPPED「未配置全局默认欢迎福利策略」', async () => {
-    const deps = buildDeps({ meta: {}, strategy: null });
+  it('直加 + 无全局默认 → null（纯文本，不产 SKIPPED 记录）', async () => {
+    const deps = buildDeps({ meta: {} });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result).toBeNull();
+    expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
+    expect(deps.prisma.contact.update).not.toHaveBeenCalled();
+  });
+
+  it('liveCodeId 找不到活码行 → 按直加处理（全局默认），来源 welcome_default', async () => {
+    stubFetch();
+    const deps = buildDeps({
+      liveCode: null,
+      settings: { [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(deps.prisma.coupon.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ issuedByMemberUserid: 'welcome_default:direct' }),
+      }),
+    );
+    expect(result?.kind).toBe('COUPON');
+  });
+
+  it('活码显式 NONE → 无卡纯文本，不查模板不发券', async () => {
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'NONE' } },
+      settings: { [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result).toEqual({ kind: 'NONE', card: null });
+    expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
+    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+    expect(deps.prisma.contact.update).not.toHaveBeenCalled();
+  });
+
+  it('全局默认显式 NONE（直加）→ 无卡纯文本，不查模板', async () => {
+    const deps = buildDeps({
+      meta: {},
+      settings: { [WELCOME_DEFAULT_CARD_KEY]: '{"kind":"NONE"}' },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result).toEqual({ kind: 'NONE', card: null });
+    expect(deps.prisma.liveCode.findUnique).not.toHaveBeenCalled();
+    expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('活码覆盖 COUPON + 自定义 title → title 被配置覆盖', async () => {
+    stubFetch();
+    const deps = buildDeps({
+      liveCode: {
+        state: 'lf-package',
+        welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1', title: '新客专享' },
+      },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result?.kind).toBe('COUPON');
+    expect(result?.card?.title).toBe('新客专享');
+    expect(result?.card?.page).toContain('token=tok123');
+    expect(deps.meta.welcomeCouponToken).toBe('tok123');
+    expect(deps.meta.welcomeCouponTemplateId).toBe('tpl1');
+  });
+
+  it('全局默认 COUPON（直加）→ 按配置的券模板发券', async () => {
+    stubFetch();
+    const deps = buildDeps({
+      meta: {},
+      settings: { [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+      ownerWecomUserid: 'emp1',
+    });
+    expect(result?.kind).toBe('COUPON');
+    expect(deps.prisma.couponTemplate.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'tpl1' } }),
+    );
+    expect(deps.meta.welcomeCouponToken).toBe('tok123');
+    expect(deps.meta.welcomeCouponTemplateId).toBe('tpl1');
+  });
+
+  it('坏值 welcomeCard（COUPON 缺 couponTemplateId）按未配置处理 → 回落全局默认', async () => {
+    stubFetch();
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON' } },
+      settings: { [WELCOME_DEFAULT_CARD_KEY]: GLOBAL_COUPON },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result?.kind).toBe('COUPON');
+    expect(deps.meta.welcomeCouponTemplateId).toBe('tpl1');
+  });
+
+  it('券模板缺失 → SKIPPED「福利模板不存在或未启用」', async () => {
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl404' } },
+      template: null,
+    });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
       contactId: 'c1',
@@ -167,16 +333,17 @@ describe('WelcomeBenefitService', () => {
         data: expect.objectContaining({
           metadata: expect.objectContaining({
             welcomeBenefitStatus: 'SKIPPED',
-            welcomeBenefitSkipReason: '未配置全局默认欢迎福利策略',
+            welcomeBenefitSkipReason: '福利模板不存在或未启用',
           }),
         }),
       }),
     );
   });
 
-  it('未配置卡型 + 活码未绑券 → null（常态静默，不产 SKIPPED 记录）', async () => {
+  it('券模板停用/已删 → SKIPPED「福利模板不存在或未启用」', async () => {
     const deps = buildDeps({
-      liveCode: { state: 'kf', welcomeStrategyId: null, welcomeCard: null },
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
+      template: { ...ACTIVE_TEMPLATE, status: 'ARCHIVED' },
     });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
@@ -184,47 +351,16 @@ describe('WelcomeBenefitService', () => {
       meta: deps.meta,
     });
     expect(result).toBeNull();
-    expect(deps.prisma.marketingStrategy.findFirst).not.toHaveBeenCalled();
-    expect(deps.prisma.contact.update).not.toHaveBeenCalled();
-  });
-
-  it('显式 NONE（活码 welcomeCard）→ 无卡纯文本，不查策略不发券', async () => {
-    const deps = buildDeps({
-      liveCode: { state: 'lf', welcomeStrategyId: 'strat1', welcomeCard: { kind: 'NONE' } },
-    });
-    const result = await createService(deps).issueForContact({
-      corpId: 'corp',
-      contactId: 'c1',
-      meta: deps.meta,
-    });
-    expect(result).toEqual({ kind: 'NONE', card: null });
-    expect(deps.prisma.marketingStrategy.findFirst).not.toHaveBeenCalled();
     expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
-    expect(deps.prisma.contact.update).not.toHaveBeenCalled();
+    expect(deps.meta.welcomeBenefitSkipReason).toBe('福利模板不存在或未启用');
   });
 
-  it('全局默认显式 NONE（直加）→ 无卡纯文本，不查策略', async () => {
+  it('绑定商品下架 → SKIPPED「福利绑定商品已下架」', async () => {
     const deps = buildDeps({
-      meta: {},
-      settings: { [WELCOME_DEFAULT_CARD_KEY]: '{"kind":"NONE"}' },
-    });
-    const result = await createService(deps).issueForContact({
-      corpId: 'corp',
-      contactId: 'c1',
-      meta: deps.meta,
-    });
-    expect(result).toEqual({ kind: 'NONE', card: null });
-    expect(deps.prisma.liveCode.findUnique).not.toHaveBeenCalled();
-    expect(deps.prisma.marketingStrategy.findFirst).not.toHaveBeenCalled();
-  });
-
-  it('显式 COUPON → 发券（kind=COUPON，title 可被配置覆盖）', async () => {
-    stubFetch();
-    const deps = buildDeps({
-      liveCode: {
-        state: 'lf-package',
-        welcomeStrategyId: 'strat1',
-        welcomeCard: { kind: 'COUPON', title: '新客专享' },
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
+      template: {
+        ...ACTIVE_TEMPLATE,
+        product: { ...ACTIVE_TEMPLATE.product, status: 'DRAFT' },
       },
     });
     const result = await createService(deps).issueForContact({
@@ -232,38 +368,16 @@ describe('WelcomeBenefitService', () => {
       contactId: 'c1',
       meta: deps.meta,
     });
-    expect(result?.kind).toBe('COUPON');
-    expect(result?.card?.title).toBe('新客专享');
-    expect(result?.card?.page).toContain('token=tok123');
-    expect(deps.meta.welcomeCouponToken).toBe('tok123');
+    expect(result).toBeNull();
+    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+    expect(deps.meta.welcomeBenefitSkipReason).toBe('福利绑定商品已下架');
   });
 
-  it('全局默认显式 COUPON（直加）→ 仍解析 isWelcomeDefault 策略发券', async () => {
-    stubFetch();
+  it('发放上限已满 → SKIPPED「福利已达发放上限」', async () => {
     const deps = buildDeps({
-      meta: {},
-      settings: { [WELCOME_DEFAULT_CARD_KEY]: '{"kind":"COUPON"}' },
-    });
-    const result = await createService(deps).issueForContact({
-      corpId: 'corp',
-      contactId: 'c1',
-      meta: deps.meta,
-      ownerWecomUserid: 'emp1',
-    });
-    expect(result?.kind).toBe('COUPON');
-    expect(deps.prisma.marketingStrategy.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ isWelcomeDefault: true }),
-      }),
-    );
-    expect(deps.meta.welcomeCouponToken).toBe('tok123');
-  });
-
-  it('全局默认 COUPON + 无策略 → SKIPPED（降级纯文本）', async () => {
-    const deps = buildDeps({
-      meta: {},
-      settings: { [WELCOME_DEFAULT_CARD_KEY]: '{"kind":"COUPON"}' },
-      strategy: null,
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
+      template: { ...ACTIVE_TEMPLATE, totalCount: 50 },
+      issuedCount: 50,
     });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
@@ -271,15 +385,8 @@ describe('WelcomeBenefitService', () => {
       meta: deps.meta,
     });
     expect(result).toBeNull();
-    expect(deps.prisma.contact.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          metadata: expect.objectContaining({
-            welcomeBenefitSkipReason: '未配置全局默认欢迎福利策略',
-          }),
-        }),
-      }),
-    );
+    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+    expect(deps.meta.welcomeBenefitSkipReason).toBe('福利已达发放上限');
   });
 
   it('PRODUCT 卡 + 商品在售 → 商品卡（title=商品名，page 直指详情页，不发券）', async () => {
@@ -287,7 +394,6 @@ describe('WelcomeBenefitService', () => {
     const deps = buildDeps({
       liveCode: {
         state: 'lf',
-        welcomeStrategyId: null,
         welcomeCard: { kind: 'PRODUCT', productId: 'p1' },
       },
       product: { name: '焕能精华', coverImage: 'images/p.jpg', status: 'ACTIVE' },
@@ -306,7 +412,7 @@ describe('WelcomeBenefitService', () => {
     expect(result?.card?.page).toBe('pages/product/detail.html?id=p1');
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.x.com/images/p.jpg');
     expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
-    expect(deps.prisma.marketingStrategy.findFirst).not.toHaveBeenCalled();
+    expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
   });
 
   it('PRODUCT 卡 + 自定义 title 与超长商品名 → title 用配置值，>64 字节截断保护', async () => {
@@ -315,7 +421,6 @@ describe('WelcomeBenefitService', () => {
     const deps = buildDeps({
       liveCode: {
         state: 'lf',
-        welcomeStrategyId: null,
         welcomeCard: { kind: 'PRODUCT', productId: 'p1', title: '本周主推' },
       },
       product: { name: longName, coverImage: null, status: 'ACTIVE' },
@@ -352,7 +457,6 @@ describe('WelcomeBenefitService', () => {
     const deps = buildDeps({
       liveCode: {
         state: 'lf',
-        welcomeStrategyId: null,
         welcomeCard: { kind: 'PRODUCT', productId: 'p1' },
       },
       product: { name: '焕能精华', coverImage: 'images/p.jpg', status: 'DRAFT' },
@@ -379,7 +483,6 @@ describe('WelcomeBenefitService', () => {
     const deps = buildDeps({
       liveCode: {
         state: 'lf',
-        welcomeStrategyId: null,
         welcomeCard: { kind: 'PRODUCT', productId: 'p404' },
       },
       product: null,
@@ -397,7 +500,6 @@ describe('WelcomeBenefitService', () => {
     const deps = buildDeps({
       liveCode: {
         state: 'lf',
-        welcomeStrategyId: null,
         welcomeCard: { kind: 'SKIN' },
       },
       settings: { [WELCOME_SKIN_COVER_URL_KEY]: 'https://cdn.x.com/skin-cover.png' },
@@ -418,7 +520,6 @@ describe('WelcomeBenefitService', () => {
     const deps = buildDeps({
       liveCode: {
         state: 'lf',
-        welcomeStrategyId: null,
         welcomeCard: { kind: 'SKIN' },
       },
     });
@@ -436,7 +537,6 @@ describe('WelcomeBenefitService', () => {
     const deps = buildDeps({
       liveCode: {
         state: 'lf',
-        welcomeStrategyId: null,
         welcomeCard: { kind: 'SKIN' },
       },
     });
@@ -450,7 +550,9 @@ describe('WelcomeBenefitService', () => {
 
   it('券卡封面/素材上传失败 → 券照发，卡片降级 null（kind 仍 COUPON）', async () => {
     stubFetch(false);
-    const deps = buildDeps({});
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
+    });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
       contactId: 'c1',
@@ -461,104 +563,11 @@ describe('WelcomeBenefitService', () => {
     expect(deps.meta.welcomeBenefitStatus).toBe('ISSUED');
   });
 
-  it('策略停用 → SKIPPED（现状口径）', async () => {
-    const deps = buildDeps({ strategy: null });
-    const result = await createService(deps).issueForContact({
-      corpId: 'corp',
-      contactId: 'c1',
-      meta: deps.meta,
-    });
-    expect(result).toBeNull();
-    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
-    expect(deps.prisma.contact.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          metadata: expect.objectContaining({ welcomeBenefitStatus: 'SKIPPED' }),
-        }),
-      }),
-    );
-  });
-
-  it('积分策略（GRANT_POINTS）→ SKIPPED（加好友时点无 User 落点，欢迎流程不执行）', async () => {
-    const deps = buildDeps({
-      strategy: {
-        ...COUPON_STRATEGY,
-        action: 'GRANT_POINTS',
-        couponTemplate: null,
-        couponTemplateId: null,
-      },
-    });
-    const result = await createService(deps).issueForContact({
-      corpId: 'corp',
-      contactId: 'c1',
-      meta: deps.meta,
-    });
-    expect(result).toBeNull();
-    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
-    expect(deps.prisma.contact.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          metadata: expect.objectContaining({
-            welcomeBenefitSkipReason: '欢迎福利暂仅支持兑换卡策略',
-          }),
-        }),
-      }),
-    );
-  });
-
-  it('策略启用但模板停用 → SKIPPED', async () => {
-    const deps = buildDeps({
-      strategy: {
-        ...COUPON_STRATEGY,
-        couponTemplate: { ...ACTIVE_TEMPLATE, status: 'ARCHIVED' },
-      },
-    });
-    const result = await createService(deps).issueForContact({
-      corpId: 'corp',
-      contactId: 'c1',
-      meta: deps.meta,
-    });
-    expect(result).toBeNull();
-    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
-  });
-
-  it('绑定商品下架 → SKIPPED', async () => {
-    const deps = buildDeps({
-      strategy: {
-        ...COUPON_STRATEGY,
-        couponTemplate: {
-          ...ACTIVE_TEMPLATE,
-          product: { ...ACTIVE_TEMPLATE.product, status: 'DRAFT' },
-        },
-      },
-    });
-    const result = await createService(deps).issueForContact({
-      corpId: 'corp',
-      contactId: 'c1',
-      meta: deps.meta,
-    });
-    expect(result).toBeNull();
-    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
-  });
-
-  it('发放上限已满 → SKIPPED', async () => {
-    const deps = buildDeps({
-      strategy: { ...COUPON_STRATEGY, couponTemplate: { ...ACTIVE_TEMPLATE, totalCount: 50 } },
-      issuedCount: 50,
-    });
-    const result = await createService(deps).issueForContact({
-      corpId: 'corp',
-      contactId: 'c1',
-      meta: deps.meta,
-    });
-    expect(result).toBeNull();
-    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
-  });
-
   it('token 唯一冲突 → 重试后再发放（P2002 镜像 SidebarCouponService）', async () => {
     stubFetch();
     let calls = 0;
     const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
       couponCreate: vi.fn().mockImplementation(async () => {
         calls += 1;
         if (calls === 1) {
@@ -579,9 +588,7 @@ describe('WelcomeBenefitService', () => {
   });
 
   it('福利流程异常 → 吞掉返回 null（不阻断欢迎语）', async () => {
-    const deps = buildDeps({
-      liveCode: undefined,
-    });
+    const deps = buildDeps({});
     // liveCode.findUnique 抛异常场景
     (deps.prisma.liveCode.findUnique as any).mockRejectedValue(new Error('db down'));
     const result = await createService(deps).issueForContact({

@@ -111,17 +111,6 @@ function buildFields(isEdit: boolean): FieldDefinition[] {
         '送兑换卡：自动发放到用户小程序「我的兑换卡」，仅归属本人可兑换；建议发卡：AI 建议销售定向发放（0 元核销绑定商品；模板需为启用态）',
     },
     {
-      key: 'isWelcomeDefault',
-      label: '全局默认欢迎福利',
-      type: 'switch',
-      valuePropName: 'checked',
-      initialValue: false,
-      watchDependency: 'action',
-      showCondition: (value) => value === 'SUGGEST_COUPON',
-      tooltip:
-        '设为全局默认后，无活码归因的加好友（扫销售名片/搜索等直加）随欢迎语自动发券，每位客户至多一次；活码绑定优先于全局默认；同一时刻仅一条策略持有此标记（互斥翻转）；启用期间引擎不再对加好友事件产券建议（防双份券）',
-    },
-    {
       key: 'aiPrompt',
       label: 'AI 判断指令',
       type: 'textarea',

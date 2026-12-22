@@ -1,0 +1,1 @@
+export { WelcomeSettingsPage } from './WelcomeSettingsPage';

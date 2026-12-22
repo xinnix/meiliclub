@@ -20,7 +20,7 @@ export interface WelcomeBenefit {
   productName?: string;
 }
 
-/** SystemSetting key：全局默认卡型（JSON，同 WelcomeCardConfigSchema；缺失=沿用券策略现状） */
+/** SystemSetting key：全局默认卡型（JSON，同 WelcomeCardConfigSchema；缺失=纯文本无卡） */
 export const WELCOME_DEFAULT_CARD_KEY = 'WELCOME_DEFAULT_CARD';
 /** SystemSetting key：测肤卡封面（缺省内置默认封面） */
 export const WELCOME_SKIN_COVER_URL_KEY = 'WELCOME_SKIN_CARD_COVER_URL';
@@ -30,15 +30,11 @@ const SKIN_CARD_PAGE = 'pages/skin/index.html';
 const TOKEN_RETRY_LIMIT = 3;
 
 /**
- * 加好友欢迎福利与卡型分派（F8 活码 × F13 营销策略钩子 × 全局默认兜底）：
- * 卡型解析——活码绑定优先（扫码添加读 welcomeCard）；无活码归因（扫销售名片/搜索等直加）
- * 读全局默认 SystemSetting WELCOME_DEFAULT_CARD。
- * 未配置一律沿用现状（拍板 2026-12-11）：活码有绑定策略 → 券卡、无 → 无卡；
- * 全局 isWelcomeDefault 策略存在 → 券卡、无 → 无卡；显式配置（含 NONE）才覆盖。
+ * 加好友欢迎福利与卡型分派（单一配置入口「加好友欢迎语」）：
+ * 卡型解析——活码 welcomeCard 显式配置优先（扫码添加）；活码未配置（null）或直加（扫销售名片/搜索等）
+ * 读全局默认 SystemSetting WELCOME_DEFAULT_CARD；全局默认未配置 → 纯文本无卡。
+ * 券卡直接按 WelcomeCardConfig.couponTemplateId 读 CouponTemplate 发券，不再依赖 MarketingStrategy。
  *
- * COUPON 走既有券链路零改动（券/积分统一在策略配置，渠道引用策略；发放由欢迎流程同步执行——
- * 被活码绑定或标记为全局默认的策略不再走引擎事件匹配（防双发，
- * 见 MarketingStrategyService.listEnabledByEventType；引擎侧另有竞合防线防双份券）。
  * 发放挂在 welcome-message 流程内（claim 之后调用）：欢迎语是券到达客户的唯一通道，
  * welcome_msg 场景未启用则整个欢迎流程（含福利）不执行；welcome_code 缺失（如删好友重加）
  * 整链路自然不发。兑换走既有 Coupon 链路（pages/coupon/redeem），与侧边栏人工发卡共用模板池。
@@ -71,21 +67,25 @@ export class WelcomeBenefitService {
     const { corpId, contactId, meta, ownerWecomUserid } = params;
     try {
       const plan = await this.resolveCardPlan(meta);
-      if (plan.config) {
-        switch (plan.config.kind) {
-          case 'NONE':
-            return { kind: 'NONE', card: null };
-          case 'PRODUCT':
-            return await this.issueProductCard({ corpId, contactId, meta, config: plan.config });
-          case 'SKIN':
-            return await this.issueSkinCard(corpId, plan.config);
-          case 'COUPON':
-            return await this.issueCoupon({ corpId, contactId, meta, ownerWecomUserid, plan });
-        }
+      // 无卡型配置（活码未覆盖且全局默认缺失）→ 纯文本无卡，常态静默不产 SKIPPED
+      if (!plan.config) return null;
+      switch (plan.config.kind) {
+        case 'NONE':
+          return { kind: 'NONE', card: null };
+        case 'PRODUCT':
+          return await this.issueProductCard({ corpId, contactId, meta, config: plan.config });
+        case 'SKIN':
+          return await this.issueSkinCard(corpId, plan.config);
+        case 'COUPON':
+          return await this.issueCoupon({
+            corpId,
+            contactId,
+            meta,
+            ownerWecomUserid,
+            config: plan.config,
+            plan,
+          });
       }
-      // 未配置沿用现状：活码无绑定策略（或活码行已删）为常态静默；直加走全局默认策略解析
-      if (plan.viaLiveCode && !plan.liveCode?.welcomeStrategyId) return null;
-      return await this.issueCoupon({ corpId, contactId, meta, ownerWecomUserid, plan });
     } catch (err: any) {
       this.logger.warn(`欢迎福利发放异常（降级，不影响欢迎语）: ${err.message}`);
       return null;
@@ -93,55 +93,53 @@ export class WelcomeBenefitService {
   }
 
   /**
-   * 卡型解析：活码 welcomeCard / 全局 WELCOME_DEFAULT_CARD 显式配置优先；
-   * 解析失败（坏 JSON/坏值）按未配置处理。liveCode 供券策略解析复用（state 来源审计 + 策略 id）。
+   * 卡型解析：活码 welcomeCard 显式配置优先；活码未配置/行不存在/直加 → 全局默认 WELCOME_DEFAULT_CARD。
+   * 解析失败（坏 JSON/坏值）按未配置处理。
    */
   private async resolveCardPlan(meta: Record<string, any>): Promise<{
     viaLiveCode: boolean;
-    liveCode: { state: string; welcomeStrategyId: string | null } | null;
+    liveCode: { state: string } | null;
     config: WelcomeCardConfig | null;
   }> {
     if (meta.liveCodeId) {
       const liveCode = await this.prisma.liveCode.findUnique({
         where: { id: meta.liveCodeId },
-        select: { state: true, welcomeStrategyId: true, welcomeCard: true },
+        select: { state: true, welcomeCard: true },
       });
-      return {
-        viaLiveCode: true,
-        liveCode: liveCode
-          ? { state: liveCode.state, welcomeStrategyId: liveCode.welcomeStrategyId }
-          : null,
-        config: liveCode ? parseWelcomeCardConfig(liveCode.welcomeCard) : null,
-      };
+      if (liveCode) {
+        const override = parseWelcomeCardConfig(liveCode.welcomeCard);
+        return {
+          viaLiveCode: true,
+          liveCode: { state: liveCode.state },
+          config: override ?? this.resolveGlobalDefaultCard(),
+        };
+      }
     }
     return {
       viaLiveCode: false,
       liveCode: null,
-      config: parseWelcomeCardConfig(this.settings.get(WELCOME_DEFAULT_CARD_KEY)),
+      config: this.resolveGlobalDefaultCard(),
     };
   }
 
-  /** 券卡：既有链路（策略解析、发券、上限、防双发、审计全在策略侧），零语义改动 */
+  private resolveGlobalDefaultCard(): WelcomeCardConfig | null {
+    return parseWelcomeCardConfig(this.settings.get(WELCOME_DEFAULT_CARD_KEY));
+  }
+
+  /** 券卡：按 WelcomeCardConfig.couponTemplateId 读 CouponTemplate 发券（上限/审计沿用原链路） */
   private async issueCoupon(params: {
     corpId: string;
     contactId: string;
     meta: Record<string, any>;
     ownerWecomUserid?: string;
+    config: WelcomeCardConfig;
     plan: Awaited<ReturnType<WelcomeBenefitService['resolveCardPlan']>>;
   }): Promise<WelcomeBenefit | null> {
-    const { corpId, contactId, meta, ownerWecomUserid, plan } = params;
-    const resolved = await this.resolveStrategy(contactId, meta, plan);
-    if (!resolved.strategy) return null;
-    const { strategy, liveCodeState } = resolved;
-
-    // 策略为福利配置源（F13）：仅 SUGGEST_COUPON 可挂欢迎流程——
-    // GRANT_POINTS 硬约束挂 USER，加好友时点 OneID 未归并无 User 落点（admin 表单同此约束）
-    if (strategy.action !== 'SUGGEST_COUPON' || !strategy.couponTemplateId) {
-      await this.patchSkip(contactId, meta, '欢迎福利暂仅支持兑换卡策略');
-      return null;
-    }
-
-    const template = strategy.couponTemplate;
+    const { corpId, contactId, meta, ownerWecomUserid, config, plan } = params;
+    const template = await this.prisma.couponTemplate.findUnique({
+      where: { id: config.couponTemplateId! },
+      include: { product: { select: { name: true, coverImage: true, status: true } } },
+    });
     if (!template || template.status !== 'ACTIVE' || template.deletedAt) {
       await this.patchSkip(contactId, meta, '福利模板不存在或未启用');
       return null;
@@ -158,21 +156,23 @@ export class WelcomeBenefitService {
       }
     }
 
+    const liveCodeState = plan.viaLiveCode ? plan.liveCode?.state : undefined;
+    const source = liveCodeState
+      ? `livecode:${liveCodeState}`
+      : `welcome_default:${ownerWecomUserid ?? 'direct'}`;
     const coupon = await this.createWithRetry({
       templateId: template.id,
       contactId,
       expireAt: new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000),
       // 渠道自动发放无「发卡销售」：标记来源（livecode:{state} / welcome_default:{企微userid}；仅审计无查询消费点）
-      issuedByMemberUserid: liveCodeState
-        ? `livecode:${liveCodeState}`
-        : `welcome_default:${ownerWecomUserid ?? 'direct'}`,
+      issuedByMemberUserid: source,
     });
 
     Object.assign(meta, {
       welcomeBenefitStatus: 'ISSUED',
-      welcomeStrategyId: strategy.id,
       welcomeCouponId: coupon.id,
       welcomeCouponToken: coupon.token,
+      welcomeCouponTemplateId: template.id,
     });
     await this.prisma.contact
       .update({ where: { id: contactId }, data: { metadata: { ...meta } } })
@@ -180,16 +180,15 @@ export class WelcomeBenefitService {
         this.logger.warn(`福利状态回写失败 contact=${contactId}: ${err.message}`),
       );
     this.logger.log(
-      `欢迎福利发放: 来源=${liveCodeState ? `livecode:${liveCodeState}` : 'welcome_default'} strategy=${strategy.name} template=${template.name} contact=${contactId} token=${coupon.token.slice(0, 8)}...`,
+      `欢迎福利发放: 来源=${source} template=${template.name} contact=${contactId} token=${coupon.token.slice(0, 8)}...`,
     );
 
     const productName = template.product?.name ?? template.name;
-    const config = plan.config?.kind === 'COUPON' ? plan.config : null;
     return {
       kind: 'COUPON',
       productName,
       card: await this.buildCard(corpId, {
-        title: config?.title ?? `专属好礼：${productName || '新人福利'}`,
+        title: config.title ?? `专属好礼：${productName || '新人福利'}`,
         coverImage: template.product?.coverImage,
         page: `pages/coupon/redeem.html?token=${coupon.token}`,
       }),
@@ -240,43 +239,6 @@ export class WelcomeBenefitService {
       this.logger.warn(`测肤卡组装异常（降级纯文本）: ${err.message}`);
       return { kind: 'NONE', card: null };
     }
-  }
-
-  /**
-   * 福利策略解析：活码绑定优先（扫码添加）；无活码归因走全局默认策略（isWelcomeDefault，
-   * 直加场景兜底）。返回 null 策略 = 不发放：活码未绑福利为常态静默；全局默认缺失时 patchSkip。
-   */
-  private async resolveStrategy(
-    contactId: string,
-    meta: Record<string, any>,
-    plan: Awaited<ReturnType<WelcomeBenefitService['resolveCardPlan']>>,
-  ): Promise<{ strategy: any; liveCodeState?: string }> {
-    const strategyInclude = {
-      couponTemplate: {
-        include: { product: { select: { name: true, coverImage: true, status: true } } },
-      },
-    } as const;
-    if (plan.viaLiveCode) {
-      if (!plan.liveCode?.welcomeStrategyId) return { strategy: null };
-      const strategy = await this.prisma.marketingStrategy.findFirst({
-        where: { id: plan.liveCode.welcomeStrategyId, status: 'ENABLED', deletedAt: null },
-        include: strategyInclude,
-      });
-      if (!strategy) {
-        await this.patchSkip(contactId, meta, '福利策略不存在或未启用');
-        return { strategy: null };
-      }
-      return { strategy, liveCodeState: plan.liveCode.state };
-    }
-    const strategy = await this.prisma.marketingStrategy.findFirst({
-      where: { isWelcomeDefault: true, status: 'ENABLED', deletedAt: null },
-      include: strategyInclude,
-    });
-    if (!strategy) {
-      await this.patchSkip(contactId, meta, '未配置全局默认欢迎福利策略');
-      return { strategy: null };
-    }
-    return { strategy };
   }
 
   /** 欢迎语小程序卡片：上传封面临时素材（失败降级 null → 纯文本欢迎语）；title 按企微 ≤64 字节截断 */
