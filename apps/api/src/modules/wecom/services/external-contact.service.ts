@@ -210,7 +210,8 @@ export class ExternalContactService {
     if (contact) {
       const base = (contact.metadata as Record<string, any>) ?? {};
       const next: Record<string, any> = { ...base, lostExternalAt: new Date().toISOString() };
-      // 删好友重加会带新 WelcomeCode：清欢迎语幂等/状态，避免重加后被 SENT 闸门永久挡住
+      // 删好友重加会带新 WelcomeCode：清欢迎语幂等/状态，避免重加后被 SENT 闸门永久挡住；
+      // welcomeCouponToken/welcomeCouponId/welcomeBenefitStatus 保留——同一微信好友终身只发一张欢迎券
       delete next.welcomeSentAt;
       delete next.welcomeAttemptAt;
       delete next.welcomeStatus;
