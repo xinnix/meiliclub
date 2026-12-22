@@ -9,6 +9,9 @@ interface StoreRecord {
   code?: string;
   address?: string;
   phone?: string;
+  province?: string | null;
+  city?: string | null;
+  district?: string | null;
   status: string;
   sort: number;
   remark?: string;
@@ -31,6 +34,13 @@ const columns: ColumnType<StoreRecord>[] = [
     key: 'code',
     width: 120,
     render: (val: string) => val || '-',
+  },
+  {
+    title: '地区',
+    key: 'region',
+    width: 170,
+    render: (_, record) =>
+      [record.province, record.city, record.district].filter(Boolean).join(' / ') || '-',
   },
   {
     title: '地址',

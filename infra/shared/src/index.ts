@@ -1027,6 +1027,9 @@ export const CreateStoreSchema = z.object({
   code: z.string().max(30).optional(),
   address: z.string().max(200).optional(),
   phone: z.string().max(20).optional(),
+  province: z.string().max(50).optional().nullable(),
+  city: z.string().max(50).optional().nullable(),
+  district: z.string().max(50).optional().nullable(),
   status: StoreStatusSchema.optional().default('ACTIVE'),
   sort: z.number().int().optional().default(0),
   remark: z.string().max(500).optional(),
@@ -1051,6 +1054,9 @@ export const UpdateStoreSchema = z.object({
   code: z.string().max(30).nullable().optional(),
   address: z.string().max(200).nullable().optional(),
   phone: z.string().max(20).nullable().optional(),
+  province: z.string().max(50).nullable().optional(),
+  city: z.string().max(50).nullable().optional(),
+  district: z.string().max(50).nullable().optional(),
   status: StoreStatusSchema.optional(),
   sort: z.number().int().optional(),
   remark: z.string().max(500).nullable().optional(),
@@ -2075,15 +2081,18 @@ export type CreateLiveCodePayload = z.input<typeof CreateLiveCodeSchema>;
 export const AreaCodeStatusSchema = z.enum(['ACTIVE', 'DISABLED']);
 
 // code 由服务端生成（ac_ + 8 位 base36），创建时不接受传入；
-// storeId 非空 = 固定门店码（扫码直达本店），空 = 全局就近匹配（V1 行为）
+// storeId 非空 = 门店码（扫码直达本店）；storeId 为空 = 区域码/历史全局码，
+// storeCodeIds 为区域码所含门店码（仅 storeId 非空且启用的门店码可通过校验）
 export const CreateAreaCodeSchema = z.object({
   name: z.string().min(1, '名称不能为空').max(50),
   storeId: z.string().min(1).nullable().optional(),
+  storeCodeIds: z.array(z.string().min(1)).max(2000).optional(),
 });
 
 export const UpdateAreaCodeSchema = z.object({
   name: z.string().min(1).max(50).optional(),
   storeId: z.string().min(1).nullable().optional(), // null = 解除固定门店
+  storeCodeIds: z.array(z.string().min(1)).max(2000).optional(),
   status: AreaCodeStatusSchema.optional(),
 });
 
