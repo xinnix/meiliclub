@@ -146,7 +146,11 @@ export function EmployeeListPage() {
       ),
     },
     {
-      title: '在跟客户',
+      title: (
+        <Tooltip title="分配单口径：ACTIVE 分配单数，包含尚未加企微的用户；专属顾问口径请点「分配 / 专属顾问」查看已加企微的绑定用户">
+          <span>在跟分配</span>
+        </Tooltip>
+      ),
       key: 'activeAssignments',
       width: 95,
       render: (_, record) => {
@@ -220,7 +224,7 @@ export function EmployeeListPage() {
             icon={<ProfileOutlined />}
             onClick={() => setDrawerEmployee({ id: record.id, name: record.name })}
           >
-            分配记录
+            分配 / 专属顾问
           </Button>
         )}
         permissions={{

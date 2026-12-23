@@ -10,12 +10,14 @@ import {
   Select,
   Space,
   Spin,
+  Table,
   Tag,
   Timeline,
+  Tooltip,
   Typography,
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
-import { SwapOutlined, HistoryOutlined } from '@ant-design/icons';
+import { SwapOutlined, HistoryOutlined, TeamOutlined } from '@ant-design/icons';
 import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
@@ -61,7 +63,52 @@ const SOURCE_LABELS: Record<string, string> = {
   WECOM_ADD: '企微加好友',
   MIGRATION: '存量迁移',
   ADMIN: '后台指定',
+  ITEMCODE_SCAN: '扫码绑店',
 };
+
+/** 美容师下挂汇总（advisor.listWithCustomers） */
+interface AdvisorSummaryRow {
+  storeStaffId: string;
+  staffName: string;
+  storeName: string | null;
+  employee: { id: string; name: string; wecomUserid: string } | null;
+  wecomPaired: boolean;
+  customerCount: number;
+  storeCount: number;
+  lastAddedAt: string | null;
+}
+
+/** 单个美容师下挂用户（advisor.customers） */
+interface AdvisorCustomerRow {
+  bindingId: string;
+  userId: string;
+  nickname: string | null;
+  username: string | null;
+  phone: string | null;
+  boundAt: string;
+  store: { id: string; name: string } | null;
+  source: string;
+  ownerEmployeeId: string | null;
+  ownerName: string | null;
+  ownerConsistent: boolean;
+  ownerMismatch: boolean;
+  lastActiveAt: string | null;
+}
+
+interface AdvisorCustomersResponse {
+  staff: {
+    storeStaffId: string;
+    staffName: string;
+    storeName: string | null;
+    employee: { id: string; name: string; wecomUserid: string } | null;
+    wecomPaired: boolean;
+  } | null;
+  items: AdvisorCustomerRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
 
 const STATUS_LABELS: Record<string, string> = {
   ACTIVE: '生效',
@@ -126,6 +173,68 @@ const columns: ColumnType<BindingRecord>[] = [
   { title: '绑定时间', dataIndex: 'createdAt', key: 'createdAt', width: 160, render: fmtTime },
 ];
 
+const advisorCustomerColumns: ColumnType<AdvisorCustomerRow>[] = [
+  {
+    title: '用户',
+    key: 'user',
+    width: 150,
+    render: (_v, record) => (
+      <Space direction="vertical" size={0}>
+        <span>{record.nickname || record.username || record.userId}</span>
+        {record.username && record.nickname && (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {record.username}
+          </Typography.Text>
+        )}
+      </Space>
+    ),
+  },
+  {
+    title: '手机号',
+    dataIndex: 'phone',
+    key: 'phone',
+    width: 120,
+    render: (v: string | null) => v || '-',
+  },
+  {
+    title: '绑定门店',
+    key: 'store',
+    width: 130,
+    ellipsis: true,
+    render: (_v, record) => record.store?.name ?? '-',
+  },
+  {
+    title: '来源',
+    dataIndex: 'source',
+    key: 'source',
+    width: 100,
+    render: (v: string) => SOURCE_LABELS[v] ?? v,
+  },
+  {
+    title: '归属销售',
+    key: 'owner',
+    width: 160,
+    render: (_v, record) => (
+      <Space size={4} wrap>
+        <span>{record.ownerName || '无主'}</span>
+        {record.ownerMismatch && (
+          <Tooltip title="企微归属销售与该美容师配对的企微成员不一致（改派归属不改绑定）">
+            <Tag color="warning">归属不一致</Tag>
+          </Tooltip>
+        )}
+      </Space>
+    ),
+  },
+  { title: '加好友时间', dataIndex: 'boundAt', key: 'boundAt', width: 160, render: fmtTime },
+  {
+    title: '最近活跃',
+    dataIndex: 'lastActiveAt',
+    key: 'lastActiveAt',
+    width: 160,
+    render: fmtTime,
+  },
+];
+
 export function ChannelBindingListPage() {
   const { message } = AntApp.useApp();
   const invalidate = useInvalidate();
@@ -136,6 +245,57 @@ export function ChannelBindingListPage() {
   const [history, setHistory] = useState<HistoryRecord[] | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [form] = Form.useForm();
+
+  // —— 专属顾问汇总（按美容师看下挂已加企微用户）——
+  const [advisorSummary, setAdvisorSummary] = useState<AdvisorSummaryRow[]>([]);
+  const [advisorStaffTarget, setAdvisorStaffTarget] = useState<AdvisorSummaryRow | null>(null);
+  const [advisorData, setAdvisorData] = useState<AdvisorCustomersResponse | null>(null);
+  const [advisorLoading, setAdvisorLoading] = useState(false);
+  const [advisorPage, setAdvisorPage] = useState(1);
+  const advisorPageSize = 20;
+
+  const loadAdvisorSummary = useCallback(async () => {
+    try {
+      const res = await getTrpcClient().channel.advisor.listWithCustomers.query({
+        page: 1,
+        pageSize: 200,
+      });
+      setAdvisorSummary(res.items as AdvisorSummaryRow[]);
+    } catch {
+      // 汇总为辅助信息，失败不阻断绑定列表
+      setAdvisorSummary([]);
+    }
+  }, []);
+
+  const loadAdvisorCustomers = useCallback(
+    async (storeStaffId: string, page: number) => {
+      setAdvisorLoading(true);
+      try {
+        const res = await getTrpcClient().channel.advisor.customers.query({
+          storeStaffId,
+          page,
+          pageSize: advisorPageSize,
+        });
+        setAdvisorData(res as AdvisorCustomersResponse);
+      } catch (err) {
+        message.error(err instanceof Error ? err.message : '加载下挂用户失败');
+      } finally {
+        setAdvisorLoading(false);
+      }
+    },
+    [message, advisorPageSize],
+  );
+
+  function openAdvisorCustomers(row: AdvisorSummaryRow) {
+    setAdvisorStaffTarget(row);
+    setAdvisorData(null);
+    setAdvisorPage(1);
+    void loadAdvisorCustomers(row.storeStaffId, 1);
+  }
+
+  useEffect(() => {
+    void loadAdvisorSummary();
+  }, [loadAdvisorSummary]);
 
   const loadStores = useCallback(async () => {
     try {
@@ -213,6 +373,62 @@ export function ChannelBindingListPage() {
         title="渠道绑定"
         columns={columns}
         hideCreateButton
+        renderHeader={() => (
+          <>
+            <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>渠道绑定</h1>
+            <div style={{ marginBottom: 16 }}>
+              <Space wrap size={8} style={{ marginBottom: 8 }}>
+                <TeamOutlined />
+                <span>按美容师筛选（下挂已加企微用户）：</span>
+                <Select
+                  style={{ width: 260 }}
+                  showSearch
+                  allowClear
+                  placeholder="选择美容师查看下挂用户"
+                  optionFilterProp="label"
+                  value={advisorStaffTarget?.storeStaffId}
+                  options={advisorSummary.map((row) => ({
+                    value: row.storeStaffId,
+                    label: `${row.staffName}${row.employee ? `（${row.employee.name}）` : '（未配对企微成员）'} · ${row.customerCount}人`,
+                  }))}
+                  onChange={(value) => {
+                    const hit = advisorSummary.find((row) => row.storeStaffId === value);
+                    if (hit) openAdvisorCustomers(hit);
+                    else setAdvisorStaffTarget(null);
+                  }}
+                />
+              </Space>
+              {advisorSummary.length > 0 && (
+                <Space wrap size={[6, 6]}>
+                  {advisorSummary.map((row) => (
+                    <Tooltip
+                      key={row.storeStaffId}
+                      title={
+                        row.employee
+                          ? `配对企微成员：${row.employee.name}（${row.employee.wecomUserid}）${row.storeName ? ` · ${row.storeName}` : ''}`
+                          : `未配对企微成员${row.storeName ? ` · ${row.storeName}` : ''}`
+                      }
+                    >
+                      <Tag
+                        color={
+                          advisorStaffTarget?.storeStaffId === row.storeStaffId
+                            ? 'purple'
+                            : row.wecomPaired
+                              ? 'blue'
+                              : 'warning'
+                        }
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => openAdvisorCustomers(row)}
+                      >
+                        {row.staffName} · {row.customerCount}
+                      </Tag>
+                    </Tooltip>
+                  ))}
+                </Space>
+              )}
+            </div>
+          </>
+        )}
         searchFields={[
           { field: 'search', placeholder: '搜索顾客用户名 / 昵称 / 手机号', width: 280 },
         ]}
@@ -287,6 +503,59 @@ export function ChannelBindingListPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <Drawer
+        title={`下挂用户${advisorStaffTarget ? ` — ${advisorStaffTarget.staffName}` : ''}`}
+        width={900}
+        open={!!advisorStaffTarget}
+        onClose={() => setAdvisorStaffTarget(null)}
+        destroyOnClose
+      >
+        {!advisorData && advisorLoading && (
+          <div style={{ textAlign: 'center', padding: 32 }}>
+            <Spin />
+          </div>
+        )}
+        {advisorData?.staff && (
+          <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Space size={8} wrap>
+              <span>
+                美容师：<b>{advisorData.staff.staffName}</b>
+                {advisorData.staff.storeName ? ` · ${advisorData.staff.storeName}` : ''}
+              </span>
+              {advisorData.staff.employee ? (
+                <Tag color="success">
+                  已配对企微成员：{advisorData.staff.employee.name}（
+                  {advisorData.staff.employee.wecomUserid}）
+                </Tag>
+              ) : (
+                <Tag color="warning">未配对企微成员</Tag>
+              )}
+              <Tag color="blue">下挂已加企微 {advisorData.total} 人</Tag>
+            </Space>
+            <Table<AdvisorCustomerRow>
+              rowKey="bindingId"
+              size="small"
+              loading={advisorLoading}
+              columns={advisorCustomerColumns}
+              dataSource={advisorData.items}
+              pagination={{
+                current: advisorPage,
+                pageSize: advisorPageSize,
+                total: advisorData.total,
+                showSizeChanger: false,
+                onChange: (page) => {
+                  setAdvisorPage(page);
+                  if (advisorStaffTarget) {
+                    void loadAdvisorCustomers(advisorStaffTarget.storeStaffId, page);
+                  }
+                },
+              }}
+              scroll={{ x: 980 }}
+            />
+          </Space>
+        )}
+      </Drawer>
 
       <Drawer
         title="绑定历史"

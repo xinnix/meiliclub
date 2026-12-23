@@ -2,13 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
   Drawer,
+  Empty,
   Modal,
   Popconfirm,
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   Tooltip,
+  Typography,
   App as AntApp,
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
@@ -65,6 +68,49 @@ const ENDED_REASON_LABEL: Record<string, string> = {
   ANON_MERGED: '匿名归并',
 };
 
+const BINDING_SOURCE_LABEL: Record<string, string> = {
+  STORE_CLAIM: '领券选店',
+  WECOM_ADD: '企微加好友',
+  MIGRATION: '存量迁移',
+  ADMIN: '后台指定',
+  ITEMCODE_SCAN: '扫码绑店',
+};
+
+interface AdvisorCustomerRecord {
+  bindingId: string;
+  userId: string;
+  nickname: string | null;
+  username: string | null;
+  phone: string | null;
+  boundAt: string;
+  store: { id: string; name: string } | null;
+  source: string;
+  ownerEmployeeId: string | null;
+  ownerName: string | null;
+  ownerConsistent: boolean;
+  ownerMismatch: boolean;
+  lastActiveAt: string | null;
+}
+
+interface AdvisorStaffInfo {
+  storeStaffId: string;
+  staffName: string;
+  storeName: string | null;
+  employee: { id: string; name: string; wecomUserid: string } | null;
+  wecomPaired: boolean;
+}
+
+interface AdvisorCustomersResponse {
+  staff: AdvisorStaffInfo | null;
+  items: AdvisorCustomerRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+const fmtTime = (v?: string | null) => (v ? new Date(v).toLocaleString('zh-CN') : '-');
+
 export interface AssignmentDrawerProps {
   open: boolean;
   employeeId: string | null;
@@ -90,6 +136,13 @@ export function AssignmentDrawer({
   const [advisorsLoading, setAdvisorsLoading] = useState(false);
   const [reassigning, setReassigning] = useState(false);
 
+  // —— 专属顾问（已加企微）口径：配对 StoreStaff 下挂用户（ChannelBinding ACTIVE）——
+  const [activeTab, setActiveTab] = useState<'assignments' | 'advisor'>('assignments');
+  const [advisorData, setAdvisorData] = useState<AdvisorCustomersResponse | null>(null);
+  const [advisorLoading, setAdvisorLoading] = useState(false);
+  const [advisorPage, setAdvisorPage] = useState(1);
+  const advisorPageSize = 20;
+
   const load = useCallback(async () => {
     if (!employeeId) return;
     setLoading(true);
@@ -111,6 +164,40 @@ export function AssignmentDrawer({
   useEffect(() => {
     if (open) void load();
   }, [open, load]);
+
+  const loadAdvisor = useCallback(
+    async (page: number) => {
+      if (!employeeId) return;
+      setAdvisorLoading(true);
+      try {
+        const trpcClient = await getTrpcClient();
+        const res = await trpcClient.employee.advisorCustomers.query({
+          employeeId,
+          page,
+          pageSize: advisorPageSize,
+        });
+        setAdvisorData(res as AdvisorCustomersResponse);
+      } catch (err) {
+        message.error(err instanceof Error ? err.message : '加载专属顾问名单失败');
+      } finally {
+        setAdvisorLoading(false);
+      }
+    },
+    [employeeId, advisorPageSize, message],
+  );
+
+  // 抽屉重新打开：回到分配单 Tab，清空上次顾问名单避免串行
+  useEffect(() => {
+    if (open) {
+      setActiveTab('assignments');
+      setAdvisorData(null);
+      setAdvisorPage(1);
+    }
+  }, [open, employeeId]);
+
+  useEffect(() => {
+    if (open && activeTab === 'advisor') void loadAdvisor(advisorPage);
+  }, [open, activeTab, advisorPage, loadAdvisor]);
 
   /** 打开改派弹层时拉取可选顾问：仅启用中的员工，排除当前顾问本人 */
   const loadAdvisors = useCallback(async () => {
@@ -270,26 +357,152 @@ export function AssignmentDrawer({
     },
   ];
 
+  const advisorColumns: ColumnType<AdvisorCustomerRecord>[] = [
+    {
+      title: '用户',
+      key: 'user',
+      width: 160,
+      render: (_, record) => (
+        <Space direction="vertical" size={0}>
+          <span>{record.nickname || record.username || record.userId}</span>
+          {record.username && record.nickname && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {record.username}
+            </Typography.Text>
+          )}
+        </Space>
+      ),
+    },
+    {
+      title: '手机号',
+      dataIndex: 'phone',
+      key: 'phone',
+      width: 120,
+      render: (v: string | null) => v || '-',
+    },
+    {
+      title: '绑定门店',
+      key: 'store',
+      width: 140,
+      ellipsis: true,
+      render: (_, record) => record.store?.name ?? '-',
+    },
+    {
+      title: '加好友时间',
+      dataIndex: 'boundAt',
+      key: 'boundAt',
+      width: 160,
+      render: fmtTime,
+    },
+    {
+      title: '来源',
+      dataIndex: 'source',
+      key: 'source',
+      width: 100,
+      render: (v: string) => BINDING_SOURCE_LABEL[v] ?? v,
+    },
+    {
+      title: '归属销售',
+      key: 'owner',
+      width: 170,
+      render: (_, record) => (
+        <Space size={4} wrap>
+          <span>{record.ownerName || '无主'}</span>
+          {record.ownerMismatch && (
+            <Tooltip title="企微归属销售与该美容师配对的企微成员不一致（改派归属不改绑定）">
+              <Tag color="warning">归属不一致</Tag>
+            </Tooltip>
+          )}
+        </Space>
+      ),
+    },
+    {
+      title: '最近活跃',
+      dataIndex: 'lastActiveAt',
+      key: 'lastActiveAt',
+      width: 160,
+      render: fmtTime,
+    },
+  ];
+
+  const assignmentsTab = (
+    <Table<AssignmentRecord>
+      rowKey="id"
+      size="small"
+      loading={loading}
+      columns={columns}
+      dataSource={rows}
+      pagination={false}
+      scroll={{ x: 1030 }}
+    />
+  );
+
+  const advisorTab = (
+    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      {advisorData?.staff ? (
+        <Space size={8} wrap>
+          <span>
+            美容师：<b>{advisorData.staff.staffName}</b>
+            {advisorData.staff.storeName ? ` · ${advisorData.staff.storeName}` : ''}
+          </span>
+          {advisorData.staff.employee ? (
+            <Tag color="success">
+              已配对企微成员：{advisorData.staff.employee.name}（
+              {advisorData.staff.employee.wecomUserid}）
+            </Tag>
+          ) : (
+            <Tag color="warning">未配对企微成员</Tag>
+          )}
+          <Tag color="blue">下挂已加企微 {advisorData.total} 人</Tag>
+        </Space>
+      ) : !advisorLoading && advisorData ? (
+        <Empty description="该员工尚未配对美容师（StoreStaff），暂无已加企微下挂用户" />
+      ) : null}
+      {advisorData?.staff && (
+        <Table<AdvisorCustomerRecord>
+          rowKey="bindingId"
+          size="small"
+          loading={advisorLoading}
+          columns={advisorColumns}
+          dataSource={advisorData.items}
+          pagination={{
+            current: advisorPage,
+            pageSize: advisorPageSize,
+            total: advisorData.total,
+            showSizeChanger: false,
+            onChange: (page) => setAdvisorPage(page),
+          }}
+          scroll={{ x: 1000 }}
+        />
+      )}
+    </Space>
+  );
+
   return (
     <Drawer
       open={open}
       onClose={onClose}
       width={900}
-      title={`分配记录${employeeName ? ` — ${employeeName}` : ''}`}
+      title={`分配 / 专属顾问${employeeName ? ` — ${employeeName}` : ''}`}
       extra={
-        <Button size="small" onClick={() => void load()}>
+        <Button
+          size="small"
+          onClick={() => {
+            void load();
+            if (activeTab === 'advisor') void loadAdvisor(advisorPage);
+          }}
+        >
           刷新
         </Button>
       }
     >
-      <Table<AssignmentRecord>
-        rowKey="id"
-        size="small"
-        loading={loading}
-        columns={columns}
-        dataSource={rows}
-        pagination={false}
-        scroll={{ x: 1030 }}
+      <Tabs
+        activeKey={activeTab}
+        onChange={(key) => setActiveTab(key as 'assignments' | 'advisor')}
+        items={[
+          { key: 'assignments', label: '分配单（在跟）', children: assignmentsTab },
+          { key: 'advisor', label: '专属顾问（已加企微）', children: advisorTab },
+        ]}
       />
       <Modal
         title="强制改派"

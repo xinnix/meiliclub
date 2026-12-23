@@ -6,7 +6,11 @@ import {
   RevokeAdvisorSchema,
 } from '@meiliclub/shared';
 import { router, permissionProcedure } from '../../../trpc/trpc';
-import { getEmployeeService, getAdvisorAssignService } from '../../../trpc/trpc';
+import {
+  getEmployeeService,
+  getAdvisorAssignService,
+  getChannelBindingService,
+} from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 const listQuerySchema = z
@@ -118,6 +122,27 @@ export const employeeRouter = router({
       const stats = await getAdvisorAssignService().getEmployeeStats(input.employeeIds);
       return Object.fromEntries(stats);
     }),
+
+  /** 专属顾问（已加企微）：配对 StoreStaff 下挂用户名单（员工页抽屉，与分配单并列） */
+  advisorCustomers: permissionProcedure('employee', 'read')
+    .input(
+      z.object({
+        employeeId: z.string().min(1).optional(),
+        storeStaffId: z.string().min(1).optional(),
+        page: z.number().int().positive().optional(),
+        pageSize: z.number().int().positive().optional(),
+        search: z.string().trim().max(100).optional(),
+      }),
+    )
+    .query(({ input }) =>
+      getChannelBindingService().advisorCustomers({
+        storeStaffId: input.storeStaffId,
+        employeeId: input.employeeId,
+        page: input.page ?? 1,
+        pageSize: input.pageSize ?? 10,
+        search: input.search,
+      }),
+    ),
 
   /** 某顾问的分配记录（抽屉明细） */
   listAssignments: permissionProcedure('employee', 'read')

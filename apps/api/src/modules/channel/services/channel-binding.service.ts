@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
 import { EventService } from '../../event/services/event.service';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { BusinessException } from '../../../core/exceptions';
+import { BusinessException, NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 /** 换绑限额：12 个月内最多 2 次（方案 §3.1 / §十-8） */
 export const REBIND_LIMIT = 2;
@@ -236,6 +236,240 @@ export class ChannelBindingService {
     ]);
 
     return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  /**
+   * 管理端：按美容师（StoreStaff）汇总下挂已加企微用户（只读）。
+   * 口径 = ACTIVE 绑定且 storeStaffId 非空（企微活码加好友写入）；未配对 Employee 的
+   * StoreStaff 同样出现（标注 wecomPaired=false）。
+   */
+  async listAdvisorsWithCustomers(query: { page?: number; pageSize?: number; search?: string }) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 10;
+    const search = query.search?.trim();
+
+    const staffWhere: Prisma.StoreStaffWhereInput = { isActive: true };
+    if (search) {
+      staffWhere.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { phone: { contains: search } },
+        { employee: { name: { contains: search, mode: 'insensitive' } } },
+        { employee: { wecomUserid: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+
+    const staff = await this.prisma.storeStaff.findMany({
+      where: staffWhere,
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        employeeId: true,
+        store: { select: { id: true, name: true } },
+        employee: { select: { id: true, name: true, wecomUserid: true } },
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    const staffIds = staff.map((s) => s.id);
+    const bindings = staffIds.length
+      ? await this.prisma.channelBinding.findMany({
+          where: { status: 'ACTIVE', storeStaffId: { in: staffIds } },
+          select: { storeStaffId: true, storeId: true, createdAt: true },
+        })
+      : [];
+
+    const agg = new Map<
+      string,
+      { count: number; storeIds: Set<string>; lastAddedAt: Date | null }
+    >();
+    for (const binding of bindings) {
+      if (!binding.storeStaffId) continue;
+      const entry = agg.get(binding.storeStaffId) ?? {
+        count: 0,
+        storeIds: new Set<string>(),
+        lastAddedAt: null,
+      };
+      entry.count += 1;
+      if (binding.storeId) entry.storeIds.add(binding.storeId);
+      if (!entry.lastAddedAt || binding.createdAt > entry.lastAddedAt) {
+        entry.lastAddedAt = binding.createdAt;
+      }
+      agg.set(binding.storeStaffId, entry);
+    }
+
+    const rows = staff.map((s) => {
+      const entry = agg.get(s.id);
+      return {
+        storeStaffId: s.id,
+        staffName: s.name,
+        staffPhone: s.phone,
+        store: s.store ? { id: s.store.id, name: s.store.name } : null,
+        storeName: s.store?.name ?? null,
+        employee: s.employee
+          ? { id: s.employee.id, name: s.employee.name, wecomUserid: s.employee.wecomUserid }
+          : null,
+        wecomPaired: Boolean(s.employee),
+        customerCount: entry?.count ?? 0,
+        storeCount: entry?.storeIds.size ?? 0,
+        lastAddedAt: entry?.lastAddedAt ?? null,
+      };
+    });
+
+    rows.sort(
+      (a, b) =>
+        b.customerCount - a.customerCount || a.staffName.localeCompare(b.staffName, 'zh-CN'),
+    );
+    const total = rows.length;
+    const items = rows.slice((page - 1) * pageSize, page * pageSize);
+    return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  /**
+   * 管理端：单个美容师下挂用户分页名单（只读）。
+   * 支持按 storeStaffId 直查，或按配对 Employee id 反查其配对 StoreStaff（取最近更新的一行，
+   * 与 applyWecomAdd 口径一致）。并列展示归属销售 Contact.ownerEmployeeId，不一致由前端提示。
+   */
+  async advisorCustomers(query: {
+    storeStaffId?: string;
+    employeeId?: string;
+    page?: number;
+    pageSize?: number;
+    search?: string;
+  }) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 10;
+
+    let storeStaffId = query.storeStaffId;
+    if (!storeStaffId && query.employeeId) {
+      const paired = await this.prisma.storeStaff.findFirst({
+        where: { employeeId: query.employeeId, isActive: true },
+        orderBy: { updatedAt: 'desc' },
+        select: { id: true },
+      });
+      storeStaffId = paired?.id;
+    }
+    if (!storeStaffId) {
+      return { staff: null, items: [], total: 0, page, pageSize, totalPages: 0 };
+    }
+
+    const staff = await this.prisma.storeStaff.findUnique({
+      where: { id: storeStaffId },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        employeeId: true,
+        store: { select: { id: true, name: true } },
+        employee: { select: { id: true, name: true, wecomUserid: true } },
+      },
+    });
+    if (!staff) {
+      throw new NotFoundBusinessException('StoreStaff', storeStaffId, ErrorCodes.NOT_FOUND);
+    }
+
+    const where: Prisma.ChannelBindingWhereInput = {
+      status: 'ACTIVE',
+      storeStaffId: staff.id,
+    };
+    const search = query.search?.trim();
+    if (search) {
+      where.user = {
+        OR: [
+          { username: { contains: search, mode: 'insensitive' } },
+          { nickname: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search } },
+        ],
+      };
+    }
+
+    const [items, total] = await Promise.all([
+      this.prisma.channelBinding.findMany({
+        where,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: {
+            select: { id: true, username: true, nickname: true, phone: true, avatar: true },
+          },
+          store: { select: { id: true, name: true } },
+        },
+      }),
+      this.prisma.channelBinding.count({ where }),
+    ]);
+
+    // 归属销售 / 最近活跃在 Contact 侧：按 userId 批量查，每用户取最近活跃一条
+    const userIds = [...new Set(items.map((item) => item.userId))];
+    const contacts = userIds.length
+      ? await this.prisma.contact.findMany({
+          where: { userId: { in: userIds } },
+          select: {
+            userId: true,
+            ownerEmployeeId: true,
+            lastActiveAt: true,
+            owner: { select: { id: true, name: true } },
+          },
+          orderBy: { lastActiveAt: 'desc' },
+        })
+      : [];
+    const contactByUser = new Map<string, (typeof contacts)[number]>();
+    for (const contact of contacts) {
+      if (contact.userId && !contactByUser.has(contact.userId)) {
+        contactByUser.set(contact.userId, contact);
+      }
+    }
+
+    const staffEmployeeId = staff.employeeId;
+    return {
+      staff: {
+        storeStaffId: staff.id,
+        staffName: staff.name,
+        staffPhone: staff.phone,
+        store: staff.store ? { id: staff.store.id, name: staff.store.name } : null,
+        storeName: staff.store?.name ?? null,
+        employee: staff.employee
+          ? {
+              id: staff.employee.id,
+              name: staff.employee.name,
+              wecomUserid: staff.employee.wecomUserid,
+            }
+          : null,
+        wecomPaired: Boolean(staff.employee),
+      },
+      items: items.map((item) => {
+        const contact = contactByUser.get(item.userId);
+        const ownerEmployeeId = contact?.ownerEmployeeId ?? null;
+        return {
+          bindingId: item.id,
+          userId: item.userId,
+          nickname: item.user?.nickname ?? null,
+          username: item.user?.username ?? null,
+          phone: item.user?.phone ?? null,
+          avatar: item.user?.avatar ?? null,
+          boundAt: item.createdAt,
+          store: item.store ? { id: item.store.id, name: item.store.name } : null,
+          source: item.source,
+          staffEmployee: staff.employee
+            ? {
+                id: staff.employee.id,
+                name: staff.employee.name,
+                wecomUserid: staff.employee.wecomUserid,
+              }
+            : null,
+          wecomPaired: Boolean(staff.employee),
+          ownerEmployeeId,
+          ownerName: contact?.owner?.name ?? null,
+          ownerConsistent: ownerEmployeeId != null && ownerEmployeeId === staffEmployeeId,
+          ownerMismatch: ownerEmployeeId != null && ownerEmployeeId !== staffEmployeeId,
+          lastActiveAt: contact?.lastActiveAt ?? null,
+        };
+      }),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
   }
 
   /**

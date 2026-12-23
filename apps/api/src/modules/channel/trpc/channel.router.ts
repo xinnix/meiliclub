@@ -143,6 +143,51 @@ export const channelRouter = router({
       ),
   }),
 
+  // ─── 专属顾问（美容师下挂，只读）─────────────────────────────
+
+  advisor: router({
+    /** 按美容师汇总下挂已加企微用户（ACTIVE 绑定 + storeStaffId 非空） */
+    listWithCustomers: permissionProcedure('channel', 'read')
+      .input(
+        z
+          .object({
+            page: z.number().int().positive().optional(),
+            limit: z.number().int().positive().optional(),
+            pageSize: z.number().int().positive().optional(),
+            search: z.string().trim().max(100).optional(),
+          })
+          .optional(),
+      )
+      .query(({ input }) =>
+        getChannelBindingService().listAdvisorsWithCustomers({
+          page: input?.page ?? 1,
+          pageSize: input?.limit ?? input?.pageSize ?? 10,
+          search: input?.search,
+        }),
+      ),
+
+    /** 单个美容师下挂用户名单（storeStaffId 直查，或 employeeId 反查配对的 StoreStaff） */
+    customers: permissionProcedure('channel', 'read')
+      .input(
+        z.object({
+          storeStaffId: z.string().min(1).optional(),
+          employeeId: z.string().min(1).optional(),
+          page: z.number().int().positive().optional(),
+          pageSize: z.number().int().positive().optional(),
+          search: z.string().trim().max(100).optional(),
+        }),
+      )
+      .query(({ input }) =>
+        getChannelBindingService().advisorCustomers({
+          storeStaffId: input.storeStaffId,
+          employeeId: input.employeeId,
+          page: input.page ?? 1,
+          pageSize: input.pageSize ?? 10,
+          search: input.search,
+        }),
+      ),
+  }),
+
   // ─── 到店单（source=STORE_COUPON）───────────────────────────
 
   storeVisit: router({
