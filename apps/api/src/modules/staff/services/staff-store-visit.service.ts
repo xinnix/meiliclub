@@ -6,7 +6,11 @@ import { BusinessException, ForbiddenBusinessException } from '../../../core/exc
 import { SettingsService } from '../../settings/settings.service';
 import { EventService } from '../../event/services/event.service';
 import type { StaffIdentity } from '../staff.tokens';
-import { SettlementService } from '../../settlement/services/settlement.service';
+import {
+  SettlementService,
+  type RecordOrderLedgerResult,
+} from '../../settlement/services/settlement.service';
+import type { ProfitSharingLedgerNotifyInput } from '../../notify/profit-sharing-notify.service';
 
 export const STAFF_STORE_VISIT_ERRORS = {
   CODE_INVALID: 'STAFF_STORE_VISIT_CODE_INVALID',
@@ -176,6 +180,7 @@ export class StaffStoreVisitService {
     const completedAt = new Date();
 
     let settlement: { id: string; amountFen: number; status: string } | null;
+    let ledgerResult: RecordOrderLedgerResult | undefined;
     let transitioned = false;
     try {
       settlement = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
@@ -235,7 +240,7 @@ export class StaffStoreVisitService {
         // 到店券只结门店：核销同事务幂等落分账流水；失败降级由补记兜底，不回滚核销
         if (this.settlement) {
           try {
-            const ledgerResult = await this.settlement.recordForOrderInTx(tx, order.id);
+            ledgerResult = await this.settlement.recordForOrderInTx(tx, order.id);
             if (ledgerResult && !ledgerResult.recorded && ledgerResult.reason === 'CAP_EXCEEDED') {
               this.logger.warn(
                 `到店券核销分账记账拒绝（超上限）order=${order.orderNo}: ${ledgerResult.error?.message ?? ''}`,
@@ -260,6 +265,21 @@ export class StaffStoreVisitService {
         });
       }
       throw err;
+    }
+
+    // 记账流水新建成功后才通知（事务外发，异常不影响核销）
+    if (ledgerResult?.recorded && ledgerResult.ledger) {
+      try {
+        await this.settlement?.notifyLedgerRecordedSafe?.(
+          ledgerResult.ledger as unknown as ProfitSharingLedgerNotifyInput,
+        );
+      } catch (err) {
+        this.logger.warn(
+          `到店券核销分账通知触发失败（不影响核销）order=${order.orderNo}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
     }
 
     if (!settlement) {

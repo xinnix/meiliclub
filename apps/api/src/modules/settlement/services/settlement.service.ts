@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
 import {
   ConflictException,
@@ -25,6 +25,10 @@ import {
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
+import type {
+  ProfitSharingLedgerNotifyInput,
+  ProfitSharingNotifyService,
+} from '../../notify/profit-sharing-notify.service';
 import {
   calculateProfitSharing,
   type ProfitSharingCalcErrorCode,
@@ -72,6 +76,7 @@ export class SettlementService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(SettingsService) private readonly settings: SettingsService,
+    @Optional() private readonly profitSharingNotify?: ProfitSharingNotifyService,
   ) {}
 
   // ============================================
@@ -494,6 +499,22 @@ export class SettlementService {
   }
 
   /**
+   * 记账流水新建后派发企微分账通知（内部全量 try/catch，绝不抛出）。
+   * 供 recordForOrderSafe 与到店券核销事务外触发点调用。
+   */
+  async notifyLedgerRecordedSafe(ledger: ProfitSharingLedgerNotifyInput): Promise<void> {
+    try {
+      await this.profitSharingNotify?.notifyLedgerRecorded(ledger);
+    } catch (err) {
+      this.logger.warn(
+        `分账记账通知触发失败（不影响记账）ledger=${ledger?.id ?? ''} order=${ledger?.orderNo ?? ''}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+
+  /**
    * 订单完成旁路记账入口：独立事务 + 全量兜底（失败仅告警，绝不阻塞订单完成）。
    * 超上限返回 CAP_EXCEEDED 并记录告警日志。
    */
@@ -506,6 +527,12 @@ export class SettlementService {
       if (!res.recorded && res.reason === 'CAP_EXCEEDED') {
         this.logger.warn(
           `[${context}] 分账记账拒绝（超上限）order=${orderId}: ${res.error?.message ?? ''}`,
+        );
+      }
+      // 仅新建流水且非补记时通知（补记历史单不轰炸）
+      if (res.recorded && context !== 'backfill' && res.ledger) {
+        await this.notifyLedgerRecordedSafe(
+          res.ledger as unknown as ProfitSharingLedgerNotifyInput,
         );
       }
       return res;

@@ -1,0 +1,192 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ProfitSharingNotifyService } from './profit-sharing-notify.service';
+
+type AccountRow = {
+  id: string;
+  wecomUserid: string | null;
+  scope: string;
+  roles: unknown;
+};
+
+function ledger(overrides: Record<string, any> = {}): any {
+  return {
+    id: 'l1',
+    orderId: 'o1',
+    orderNo: 'WS20261223AAA',
+    dealerExternalId: 201,
+    storeExternalId: 101,
+    dealerAmountFen: 2000,
+    storeAmountFen: 500,
+    status: 'PENDING',
+    ...overrides,
+  };
+}
+
+function buildService(
+  opts: {
+    dealerAccounts?: AccountRow[];
+    storeAccounts?: AccountRow[];
+    findManyError?: Error;
+    settings?: Record<string, string>;
+  } = {},
+) {
+  const findMany = vi.fn(async (args: any) => {
+    if (opts.findManyError) throw opts.findManyError;
+    return args.where.isStore ? (opts.storeAccounts ?? []) : (opts.dealerAccounts ?? []);
+  });
+  const prisma = { staffAccount: { findMany } };
+  const settings = { get: vi.fn((k: string) => opts.settings?.[k]) };
+  const dispatch = vi.fn(async (_input: any) => ({ id: 'n1' }));
+  const service = new ProfitSharingNotifyService(
+    prisma as any,
+    settings as any,
+    { dispatch } as any,
+  );
+  return { service, prisma, findMany, settings, dispatch };
+}
+
+describe('ProfitSharingNotifyService.notifyLedgerRecorded', () => {
+  it('经销商接收人：roles 机器键/中文标签/scope=DEALER 命中，其余剔除', async () => {
+    const { service, findMany, dispatch } = buildService({
+      dealerAccounts: [
+        { id: 'd1', wecomUserid: 'w1', scope: 'SELF', roles: ['dealer_op'] },
+        { id: 'd2', wecomUserid: 'w2', scope: 'SELF', roles: ['经销商负责人'] },
+        { id: 'd3', wecomUserid: 'w3', scope: 'DEALER', roles: [] },
+        { id: 'd4', wecomUserid: 'w4', scope: 'STORE', roles: ['store_manager'] },
+      ],
+    });
+
+    await service.notifyLedgerRecorded(ledger({ storeExternalId: null, storeAmountFen: 0 }));
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: { dealerId: 201, isStore: false, isActive: true },
+      select: { id: true, wecomUserid: true, scope: true, roles: true },
+    });
+    expect(dispatch.mock.calls.map((c: any) => c[0].recipientId)).toEqual(['d1', 'd2', 'd3']);
+  });
+
+  it('经销商兜底：按角色筛不到但存在 scope=DEALER 活跃账号时按 scope 取', async () => {
+    const { service, dispatch } = buildService({
+      dealerAccounts: [
+        { id: 'd1', wecomUserid: 'w1', scope: 'STORE', roles: ['store_manager'] },
+        { id: 'd2', wecomUserid: 'w2', scope: 'DEALER', roles: ['脏数据标签'] },
+      ],
+    });
+
+    await service.notifyLedgerRecorded(ledger({ storeExternalId: null, storeAmountFen: 0 }));
+
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0][0].recipientId).toBe('d2');
+  });
+
+  it('门店接收人：仅 scope=STORE 且 roles 命中店长口径', async () => {
+    const { service, findMany, dispatch } = buildService({
+      storeAccounts: [
+        { id: 's1', wecomUserid: 'w1', scope: 'STORE', roles: ['store_manager'] },
+        { id: 's2', wecomUserid: 'w2', scope: 'STORE', roles: ['门店店长'] },
+        { id: 's3', wecomUserid: 'w3', scope: 'SELF', roles: ['store_manager'] },
+        { id: 's4', wecomUserid: 'w4', scope: 'STORE', roles: [] },
+      ],
+    });
+
+    await service.notifyLedgerRecorded(ledger({ dealerExternalId: null, dealerAmountFen: 0 }));
+
+    expect(findMany).toHaveBeenCalledWith({
+      where: { dealerId: 101, isStore: true, isActive: true },
+      select: { id: true, wecomUserid: true, scope: true, roles: true },
+    });
+    expect(dispatch.mock.calls.map((c: any) => c[0].recipientId)).toEqual(['s1', 's2']);
+  });
+
+  it('门店兜底：roles 筛不到时回退该门店下 scope=STORE 的活跃账号', async () => {
+    const { service, dispatch } = buildService({
+      storeAccounts: [
+        { id: 's1', wecomUserid: 'w1', scope: 'STORE', roles: ['脏数据标签'] },
+        { id: 's2', wecomUserid: null, scope: 'STORE', roles: [] },
+        { id: 's3', wecomUserid: 'w3', scope: 'SELF', roles: ['门店店长'] },
+      ],
+    });
+
+    await service.notifyLedgerRecorded(ledger({ dealerExternalId: null, dealerAmountFen: 0 }));
+
+    expect(dispatch.mock.calls.map((c: any) => c[0].recipientId)).toEqual(['s1', 's2']);
+  });
+
+  it('金额为 0 或外键为空不查不通知', async () => {
+    const { service, findMany, dispatch } = buildService({
+      dealerAccounts: [{ id: 'd1', wecomUserid: 'w1', scope: 'DEALER', roles: [] }],
+      storeAccounts: [{ id: 's1', wecomUserid: 'w2', scope: 'STORE', roles: ['store_manager'] }],
+    });
+
+    await service.notifyLedgerRecorded(ledger({ dealerAmountFen: 0, storeAmountFen: 0 }));
+    expect(findMany).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+
+    await service.notifyLedgerRecorded(
+      ledger({
+        dealerExternalId: null,
+        storeExternalId: null,
+        dealerAmountFen: 100,
+        storeAmountFen: 100,
+      }),
+    );
+    expect(findMany).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('派发参数完整：bizType/payload/dedupeKey/缺 wecomUserid 落 SKIPPED', async () => {
+    const { service, dispatch } = buildService({
+      settings: { NOTIFY_STAFF_MINIAPP_APPID: 'wx_staff' },
+      dealerAccounts: [{ id: 'd1', wecomUserid: null, scope: 'DEALER', roles: ['dealer_op'] }],
+      storeAccounts: [{ id: 's1', wecomUserid: 'w1', scope: 'STORE', roles: ['store_manager'] }],
+    });
+
+    await service.notifyLedgerRecorded(ledger());
+
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    const dealerCall = dispatch.mock.calls.find((c: any) => c[0].recipientId === 'd1')![0];
+    expect(dealerCall).toEqual({
+      bizType: 'STAFF.PROFIT_SHARING_RECORDED',
+      recipientType: 'STAFF',
+      recipientId: 'd1',
+      wecomUserid: null,
+      title: '分账通知',
+      body: '订单 WS20261223AAA 已确认收货，您分得 ¥20.00（经销商 · 待结算）',
+      linkAppid: 'wx_staff',
+      linkPage: 'pages/settlement/detail?id=l1',
+      payload: {
+        ledgerId: 'l1',
+        orderId: 'o1',
+        role: 'DEALER',
+        accountId: 'd1',
+        amountFen: 2000,
+      },
+      dedupeKey: 'STAFF.PROFIT_SHARING_RECORDED:l1:d1',
+      skipReason: 'SKIPPED_NO_WECOM_USERID',
+    });
+
+    const storeCall = dispatch.mock.calls.find((c: any) => c[0].recipientId === 's1')![0];
+    expect(storeCall.wecomUserid).toBe('w1');
+    expect(storeCall.skipReason).toBeNull();
+    expect(storeCall.body).toBe('订单 WS20261223AAA 已确认收货，您分得 ¥5.00（门店 · 待结算）');
+    expect(storeCall.dedupeKey).toBe('STAFF.PROFIT_SHARING_RECORDED:l1:s1');
+    expect(storeCall.payload).toMatchObject({ role: 'STORE', amountFen: 500 });
+  });
+
+  it('接收人为空只告警不派发', async () => {
+    const { service, dispatch } = buildService({ dealerAccounts: [], storeAccounts: [] });
+    await expect(service.notifyLedgerRecorded(ledger())).resolves.toBeUndefined();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('查询/派发异常全量吞掉，不抛出', async () => {
+    const { service } = buildService({ findManyError: new Error('db down') });
+    await expect(service.notifyLedgerRecorded(ledger())).resolves.toBeUndefined();
+
+    const { service: service2, dispatch } = buildService({
+      dealerAccounts: [{ id: 'd1', wecomUserid: 'w1', scope: 'DEALER', roles: [] }],
+    });
+    dispatch.mockRejectedValue(new Error('dispatch boom'));
+    await expect(service2.notifyLedgerRecorded(ledger())).resolves.toBeUndefined();
+  });
+});

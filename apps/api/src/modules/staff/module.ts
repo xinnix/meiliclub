@@ -22,6 +22,7 @@ import { StaffPerformanceController } from './rest/staff-performance.controller'
 import { StaffCustomersController } from './rest/staff-customers.controller';
 import { ItemcodeEventsController } from './rest/itemcode-events.controller';
 import { StaffWecomSessionController } from './rest/staff-wecom-session.controller';
+import { StaffSettlementController } from './rest/staff-settlement.controller';
 import { WecomModule } from '../wecom/module';
 import { StaffAgentService } from './services/staff-agent.service';
 import { StaffAgentAuditService } from './services/staff-agent-audit.service';
@@ -31,6 +32,7 @@ import { StaffSessionService } from './services/staff-session.service';
 import { StaffStoreVisitService } from './services/staff-store-visit.service';
 import { StaffGuideOverviewService } from './services/staff-guide-overview.service';
 import { StaffStoreHealthService } from './services/staff-store-health.service';
+import { StaffSettlementService } from './services/staff-settlement.service';
 import { StaffTaskRulesService } from './services/staff-task-rules.service';
 import { StaffTaskScopeService } from './services/staff-task-scope.service';
 import { StaffCustomerScopeService } from './services/staff-customer-scope.service';
@@ -94,6 +96,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffPerformanceController,
     ItemcodeEventsController,
     StaffWecomSessionController,
+    StaffSettlementController,
   ],
   providers: [
     StaffSessionService,
@@ -101,6 +104,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffStoreVisitService,
     StaffGuideOverviewService,
     StaffStoreHealthService,
+    StaffSettlementService,
     StaffJwtGuard,
     {
       provide: STAFF_TOOL_REGISTRY,

@@ -21,7 +21,10 @@ function orderRow(overrides: Record<string, any> = {}) {
   };
 }
 
-function createHarness(settingsMap: Record<string, string> = {}) {
+function createHarness(
+  settingsMap: Record<string, string> = {},
+  profitSharingNotify?: { notifyLedgerRecorded: (...args: any[]) => Promise<void> },
+) {
   const prisma: any = {
     profitSharingRule: {
       findMany: vi.fn(async () => []),
@@ -68,7 +71,7 @@ function createHarness(settingsMap: Record<string, string> = {}) {
     $transaction: vi.fn(async (fn: any) => fn(prisma)),
   };
   const settings = { get: vi.fn((key: string) => settingsMap[key]) };
-  const service = new SettlementService(prisma, settings as any);
+  const service = new SettlementService(prisma, settings as any, profitSharingNotify as any);
   return { service, prisma, settings };
 }
 
@@ -554,6 +557,76 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         storeAmountFen: 0,
       }),
     });
+  });
+});
+
+describe('SettlementService.recordForOrderSafe 分账通知', () => {
+  it('recorded=true 且非 backfill → 触发一次通知', async () => {
+    const notify = { notifyLedgerRecorded: vi.fn(async () => undefined) };
+    const ctx = createHarness({}, notify);
+    const ledgerRow = { id: 'l1', orderNo: 'WS1', dealerAmountFen: 100 };
+    vi.spyOn(ctx.service, 'recordForOrderInTx').mockResolvedValue({
+      recorded: true,
+      ledger: ledgerRow,
+    });
+
+    const res = await ctx.service.recordForOrderSafe('o1', 'confirm-receipt');
+
+    expect(res).toMatchObject({ recorded: true });
+    expect(notify.notifyLedgerRecorded).toHaveBeenCalledTimes(1);
+    expect(notify.notifyLedgerRecorded).toHaveBeenCalledWith(ledgerRow);
+  });
+
+  it('EXISTS / CAP_EXCEEDED → 不触发通知', async () => {
+    const notify = { notifyLedgerRecorded: vi.fn(async () => undefined) };
+    const ctx = createHarness({}, notify);
+    const spy = vi.spyOn(ctx.service, 'recordForOrderInTx');
+    spy.mockResolvedValueOnce({
+      recorded: false,
+      reason: 'EXISTS',
+      ledger: { id: 'l1', orderNo: 'WS1' },
+    });
+    spy.mockResolvedValueOnce({
+      recorded: false,
+      reason: 'CAP_EXCEEDED',
+      error: { code: 'CAP_EXCEEDED', message: '超上限' },
+    });
+
+    await ctx.service.recordForOrderSafe('o1');
+    await ctx.service.recordForOrderSafe('o2');
+
+    expect(notify.notifyLedgerRecorded).not.toHaveBeenCalled();
+  });
+
+  it("context='backfill' → 即使新建流水也不通知", async () => {
+    const notify = { notifyLedgerRecorded: vi.fn(async () => undefined) };
+    const ctx = createHarness({}, notify);
+    vi.spyOn(ctx.service, 'recordForOrderInTx').mockResolvedValue({
+      recorded: true,
+      ledger: { id: 'l1', orderNo: 'WS1' },
+    });
+
+    const res = await ctx.service.recordForOrderSafe('o1', 'backfill');
+
+    expect(res).toMatchObject({ recorded: true });
+    expect(notify.notifyLedgerRecorded).not.toHaveBeenCalled();
+  });
+
+  it('通知抛异常不影响记账结果', async () => {
+    const notify = {
+      notifyLedgerRecorded: vi.fn(async () => {
+        throw new Error('notify boom');
+      }),
+    };
+    const ctx = createHarness({}, notify);
+    vi.spyOn(ctx.service, 'recordForOrderInTx').mockResolvedValue({
+      recorded: true,
+      ledger: { id: 'l1', orderNo: 'WS1' },
+    });
+
+    const res = await ctx.service.recordForOrderSafe('o1');
+
+    expect(res).toMatchObject({ recorded: true, ledger: { id: 'l1' } });
   });
 });
 
