@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { WecomModule } from '../wecom/module';
 import { NotifyService } from './notify.service';
+import { ProfitSharingNotifyService } from './profit-sharing-notify.service';
 import { NotificationListener } from './notification.listener';
 import { WecomAppMessageSender } from './wecom-app-message.sender';
 
@@ -13,8 +14,14 @@ import { WecomAppMessageSender } from './wecom-app-message.sender';
  * 构造期不连外部（boot-smoke 全图编译安全）。
  */
 @Module({
-  imports: [WecomModule],
-  providers: [NotifyService, WecomAppMessageSender, NotificationListener],
-  exports: [NotifyService],
+  // SettlementModule ← … ← WechatKfModule ← WecomModule 存在循环依赖链路，forwardRef 延迟求值。
+  imports: [forwardRef(() => WecomModule)],
+  providers: [
+    NotifyService,
+    ProfitSharingNotifyService,
+    WecomAppMessageSender,
+    NotificationListener,
+  ],
+  exports: [NotifyService, ProfitSharingNotifyService],
 })
 export class NotifyModule {}

@@ -98,4 +98,73 @@ describe('StaffStoreVisitService 到店券核销 → 分账落账', () => {
     const res = await ctx.service.fulfill(storeStaffCtx, 'o1');
     expect(res.orderStatus).toBe('COMPLETED');
   });
+
+  it('记账流水新建成功 → 事务外触发一次分账通知', async () => {
+    const ledger = { id: 'l1', orderNo: 'WS20261216STORE1', storeAmountFen: 5000 };
+    const settlement = {
+      recordForOrderInTx: vi.fn(async () => ({ recorded: true, ledger })),
+      notifyLedgerRecordedSafe: vi.fn(async () => undefined),
+    };
+    const ctx = createCtx(settlement as any);
+    const res = await ctx.service.fulfill(storeStaffCtx, 'o1');
+    expect(res.orderStatus).toBe('COMPLETED');
+    expect(settlement.notifyLedgerRecordedSafe).toHaveBeenCalledTimes(1);
+    expect(settlement.notifyLedgerRecordedSafe).toHaveBeenCalledWith(ledger);
+    // 通知在事务 commit 之后触发
+    expect(ctx.prisma.$transaction.mock.invocationCallOrder[0]).toBeLessThan(
+      settlement.notifyLedgerRecordedSafe.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('未新建流水（recorded=false）→ 不触发通知', async () => {
+    const settlement = {
+      recordForOrderInTx: vi.fn(async () => ({
+        recorded: false,
+        reason: 'EXISTS',
+        ledger: { id: 'l1' },
+      })),
+      notifyLedgerRecordedSafe: vi.fn(async () => undefined),
+    };
+    const ctx = createCtx(settlement as any);
+    await ctx.service.fulfill(storeStaffCtx, 'o1');
+    expect(settlement.notifyLedgerRecordedSafe).not.toHaveBeenCalled();
+  });
+
+  it('记账抛错被降级吞掉 → 不触发通知', async () => {
+    const settlement = {
+      recordForOrderInTx: vi.fn(async () => {
+        throw new Error('ledger boom');
+      }),
+      notifyLedgerRecordedSafe: vi.fn(async () => undefined),
+    };
+    const ctx = createCtx(settlement as any);
+    await ctx.service.fulfill(storeStaffCtx, 'o1');
+    expect(settlement.notifyLedgerRecordedSafe).not.toHaveBeenCalled();
+  });
+
+  it('事务失败回滚 → 不触发通知', async () => {
+    const settlement = {
+      recordForOrderInTx: vi.fn(async () => ({ recorded: true, ledger: { id: 'l1' } })),
+      notifyLedgerRecordedSafe: vi.fn(async () => undefined),
+    };
+    const ctx = createCtx(settlement as any);
+    ctx.prisma.$transaction = vi.fn(async () => {
+      throw new Error('tx boom');
+    });
+    await expect(ctx.service.fulfill(storeStaffCtx, 'o1')).rejects.toThrow('tx boom');
+    expect(settlement.notifyLedgerRecordedSafe).not.toHaveBeenCalled();
+  });
+
+  it('通知触发抛异常不影响核销响应', async () => {
+    const settlement = {
+      recordForOrderInTx: vi.fn(async () => ({ recorded: true, ledger: { id: 'l1' } })),
+      notifyLedgerRecordedSafe: vi.fn(async () => {
+        throw new Error('notify boom');
+      }),
+    };
+    const ctx = createCtx(settlement as any);
+    const res = await ctx.service.fulfill(storeStaffCtx, 'o1');
+    expect(res.orderStatus).toBe('COMPLETED');
+    expect(settlement.notifyLedgerRecordedSafe).toHaveBeenCalledTimes(1);
+  });
 });

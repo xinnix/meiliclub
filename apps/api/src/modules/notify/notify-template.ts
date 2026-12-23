@@ -11,7 +11,7 @@ import type { SettingsService } from '../settings/settings.service';
 
 export type NotifyChannel = 'WECOM_APP';
 export type NotifyRecipientType = 'STAFF' | 'USER';
-export type NotifyBizType = 'STAFF.BEAUTICIAN_BOUND';
+export type NotifyBizType = 'STAFF.BEAUTICIAN_BOUND' | 'STAFF.PROFIT_SHARING_RECORDED';
 
 /** 员工端 staffapp 默认 AppID（mono staffapp 小程序） */
 export const STAFF_MINIAPP_APPID_DEFAULT = 'wx379969ae538733fc';
@@ -22,6 +22,24 @@ export const STAFF_CUSTOMER_DETAIL_PAGE = 'pages/customer/detail';
 export function buildStaffCustomerDetailPage(customerId: string): string {
   return `${STAFF_CUSTOMER_DETAIL_PAGE}?id=${encodeURIComponent(customerId)}`;
 }
+
+/** 员工端分账详情页（接受 id=<ProfitSharingLedger.id>，契约与 mono staffapp 详情页对齐） */
+export const STAFF_PROFIT_SHARING_DETAIL_PAGE = 'pages/settlement/detail';
+
+export function buildStaffProfitSharingDetailPage(ledgerId: string): string {
+  return `${STAFF_PROFIT_SHARING_DETAIL_PAGE}?id=${encodeURIComponent(ledgerId)}`;
+}
+
+const PROFIT_SHARING_ROLE_LABELS: Record<string, string> = {
+  DEALER: '经销商',
+  STORE: '门店',
+};
+
+const PROFIT_SHARING_STATUS_LABELS: Record<string, string> = {
+  PENDING: '待结算',
+  SETTLED_OFFLINE: '已线下结算',
+  VOID: '已作废',
+};
 
 export interface StaffCardTemplate {
   title: string;
@@ -75,6 +93,30 @@ export const NOTIFY_RULES: Record<NotifyBizType, NotifyRuleDef> = {
           : `顾客「${nickname}」已绑定为您的新顾客`,
         appid: resolveStaffMiniAppId(settings),
         page: buildStaffCustomerDetailPage(customerId),
+      };
+    },
+  },
+  'STAFF.PROFIT_SHARING_RECORDED': {
+    bizType: 'STAFF.PROFIT_SHARING_RECORDED',
+    channel: 'WECOM_APP',
+    recipientType: 'STAFF',
+    enabledSettingKey: 'NOTIFY_PROFIT_SHARING_ENABLED',
+    buildCard({ vars, settings }) {
+      const ledgerId = typeof vars.ledgerId === 'string' ? vars.ledgerId : '';
+      const orderNo = typeof vars.orderNo === 'string' ? vars.orderNo : '';
+      const role = typeof vars.role === 'string' ? vars.role : '';
+      const status = typeof vars.status === 'string' ? vars.status : '';
+      const rawAmount =
+        typeof vars.amountFen === 'number' ? vars.amountFen : Number(vars.amountFen);
+      const amountFen = Number.isFinite(rawAmount) ? rawAmount : 0;
+      const roleLabel = PROFIT_SHARING_ROLE_LABELS[role] ?? role;
+      const statusLabel = PROFIT_SHARING_STATUS_LABELS[status] ?? status;
+      const meta = [roleLabel, statusLabel].filter(Boolean).join(' · ');
+      return {
+        title: '分账通知',
+        body: `订单 ${orderNo} 已确认收货，您分得 ¥${(amountFen / 100).toFixed(2)}${meta ? `（${meta}）` : ''}`,
+        appid: resolveStaffMiniAppId(settings),
+        page: buildStaffProfitSharingDetailPage(ledgerId),
       };
     },
   },
