@@ -15,6 +15,7 @@ import {
   EXAMPLE_DEALERS_PAGE,
   EXAMPLE_EXPERTS_PAGE,
   EXAMPLE_GUIDE_OVERVIEW_RESPONSE,
+  EXAMPLE_GUIDE_STORES_RESPONSE,
   EXAMPLE_INSPECT_RESULT,
   EXAMPLE_PRODUCTS_PAGE,
   EXAMPLE_STAFF_TICKET_PAYLOAD,
@@ -23,6 +24,8 @@ import {
   EXAMPLE_VERIFY_RESULT,
   ExpertsPageSchema,
   GuideOverviewResponseSchema,
+  GuideStoresQuerySchema,
+  GuideStoresResponseSchema,
   GuideSetGuidesRequestSchema,
   GuideSetGuidesResponseSchema,
   GuideSetStoresRequestSchema,
@@ -71,6 +74,21 @@ describe('open-mall-contract 示例与 schema 一致性', () => {
     );
     expect(QUERY_ENDPOINTS.guide_overview).toBe('/open/mall/query/guide_overview');
     expect(QUERY_SCOPES.guide_overview).toBe('query:guide_overview');
+  });
+
+  it('guide_stores 示例通过 GuideStoresResponseSchema（item 124）', () => {
+    expect(GuideStoresResponseSchema.parse(EXAMPLE_GUIDE_STORES_RESPONSE)).toEqual(
+      EXAMPLE_GUIDE_STORES_RESPONSE,
+    );
+    expect(QUERY_ENDPOINTS.guide_stores).toBe('/open/mall/query/guide_stores');
+    expect(QUERY_SCOPES.guide_stores).toBe('query:guide_stores');
+    expect(GuideStoresQuerySchema.parse({ dealerId: '25', keyword: '银泰' })).toEqual({
+      dealerId: 25,
+      keyword: '银泰',
+    });
+    expect(GuideStoresQuerySchema.parse({})).toEqual({});
+    expect(GuideStoresQuerySchema.safeParse({ dealerId: 0 }).success).toBe(false);
+    expect(GuideStoresQuerySchema.safeParse({ keyword: 'x'.repeat(65) }).success).toBe(false);
   });
 
   it('inspect 示例通过 InspectResultSchema', () => {
@@ -275,6 +293,13 @@ describe('开放通道 scope 黄金清单契约（防两仓漂移）', () => {
       expect(scope.trim().length).toBeGreaterThan(0);
     }
     expect(new Set(OPEN_MALL_SCOPES).size).toBe(OPEN_MALL_SCOPES.length);
+  });
+
+  it('黄金清单中 query:guide_stores 位于 query:guide_overview 之后、staff:ticket 之前（与 mono 顺序一致）', () => {
+    const i = OPEN_MALL_SCOPES.indexOf('query:guide_stores');
+    expect(i).toBeGreaterThan(0);
+    expect(OPEN_MALL_SCOPES[i - 1]).toBe('query:guide_overview');
+    expect(OPEN_MALL_SCOPES[i + 1]).toBe('staff:ticket');
   });
 
   it('契约内所有 scope 常量均 ∈ 黄金清单', () => {

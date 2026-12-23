@@ -57,6 +57,7 @@ import {
   BeauticianPairingPage,
   WecomDeptMappingPage,
   StoreVisitListPage,
+  GuideStoresPage,
 } from './modules/channel';
 import { MerchantListPage } from './modules/merchant';
 import {
@@ -131,6 +132,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/stores': <StoreListPage />,
   '/channel-bindings': <ChannelBindingListPage />,
   '/beautician-pairing': <BeauticianPairingPage />,
+  '/guide-stores': <GuideStoresPage />,
   '/wecom-dept-mapping': <WecomDeptMappingPage />,
   '/store-visits': <StoreVisitListPage />,
   '/merchants': <MerchantListPage />,

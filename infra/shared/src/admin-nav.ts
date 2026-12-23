@@ -227,6 +227,14 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'channel:read',
         section: 'store-staff',
       },
+      // 美导与门店（item 124）：只读查询美导归属经销商与下辖门店（一物一码开放通道）
+      {
+        key: '/guide-stores',
+        label: '美导与门店',
+        icon: 'TeamOutlined',
+        permission: 'channel:read',
+        section: 'store-staff',
+      },
       {
         key: '/channel-bindings',
         label: '渠道绑定',

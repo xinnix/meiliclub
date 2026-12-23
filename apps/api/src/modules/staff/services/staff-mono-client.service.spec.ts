@@ -337,6 +337,120 @@ describe('StaffMonoClientService.queryGuideOverview（item 103 美导巡店看�
   });
 });
 
+describe('StaffMonoClientService.queryGuideStores（item 124 美导与门店只读）', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  const MONO_PAYLOAD = {
+    generatedAt: '2026-12-23T02:00:00.000Z',
+    guides: [
+      {
+        guideExtId: 11,
+        name: '张美导',
+        guideCode: 'G0001',
+        phoneTail: '8000',
+        status: 1,
+        ownerType: 'DEALER' as const,
+        dealerId: 25,
+        dealerName: '杭州地区经销',
+        storeCount: 1,
+        stores: [
+          {
+            storeExtId: 88,
+            name: '滨江银泰店',
+            dealerId: 25,
+            dealerName: '杭州地区经销',
+          },
+        ],
+      },
+    ],
+  };
+
+  it('未启用/缺配置 → ItemcodeConfigError（不出网）', async () => {
+    const s1 = makeService({ ...FULL_ENV, ITEMCODE_ENABLED: undefined });
+    await expect(s1.queryGuideStores()).rejects.toThrow(ItemcodeConfigError);
+    const s2 = makeService({ ...FULL_ENV, ITEMCODE_APP_SECRET: undefined });
+    await expect(s2.queryGuideStores()).rejects.toThrow(/缺少配置：ITEMCODE_APP_SECRET/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('无过滤参数：不拼 query；签名 GET 10s 超时；200 按契约解析', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse(MONO_PAYLOAD));
+    const s = makeService(FULL_ENV);
+    const res = await s.queryGuideStores();
+    expect(res).toEqual(MONO_PAYLOAD);
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.origin + url.pathname).toBe(
+      'https://mono.example.com/api/open/mall/query/guide_stores',
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({});
+    expect(init.method).toBe('GET');
+    expect(init.signal).toBeDefined();
+    const headers = init.headers as Record<string, string>;
+    for (const h of Object.values(ITEMCODE_SIGN_HEADERS)) expect(headers[h]).toBeTruthy();
+  });
+
+  it('dealerId / keyword 透传拼入 query（不传 staffUserId）', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse(MONO_PAYLOAD));
+    const s = makeService(FULL_ENV);
+    await s.queryGuideStores({ dealerId: 25, keyword: '银泰' });
+    const [url] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(Object.fromEntries(url.searchParams)).toEqual({ dealerId: '25', keyword: '银泰' });
+  });
+
+  it('keyword 超长 → ZodError（出站前拦截，不出网）', async () => {
+    const s = makeService(FULL_ENV);
+    await expect(s.queryGuideStores({ keyword: 'x'.repeat(65) })).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('200 但响应不符合契约 → ItemcodeApiError(RESPONSE_INVALID)', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ guides: 'nope' }));
+    const s = makeService(FULL_ENV);
+    const err = await s.queryGuideStores().catch((e) => e);
+    expect(err).toBeInstanceOf(ItemcodeApiError);
+    expect(err.code).toBe('RESPONSE_INVALID');
+  });
+
+  it('错误分级：403 SCOPE_DENIED → ItemcodeScopeError；401 → Auth；500 → Api', async () => {
+    const s = makeService(FULL_ENV);
+    fetchMock.mockResolvedValueOnce(
+      errResponse(403, { error: { code: 'SCOPE_DENIED', message: '经销商不存在' } }),
+    );
+    const scopeErr = await s.queryGuideStores({ dealerId: 99 }).catch((e) => e);
+    expect(scopeErr.name).toBe('ItemcodeScopeError');
+    expect(scopeErr.status).toBe(403);
+    expect(scopeErr.message).toContain('经销商不存在');
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(401, { error: { code: 'SIGN_INVALID', message: '签名不匹配' } }),
+    );
+    const authErr = await s.queryGuideStores().catch((e) => e);
+    expect(authErr.name).toBe('ItemcodeAuthError');
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(500, { error: { code: 'INTERNAL', message: 'boom' } }),
+    );
+    const apiErr = await s.queryGuideStores().catch((e) => e);
+    expect(apiErr.name).toBe('ItemcodeApiError');
+    expect(apiErr.status).toBe(500);
+  });
+
+  it('传输失败重试一次后仍失败 → ItemcodeNetworkError', async () => {
+    fetchMock.mockRejectedValue(new Error('ECONNRESET'));
+    const s = makeService(FULL_ENV);
+    await expect(s.queryGuideStores()).rejects.toThrow(ItemcodeNetworkError);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('StaffMonoClientService 写接口（item 113 set_stores / set_guides）', () => {
   const fetchMock = vi.fn();
 

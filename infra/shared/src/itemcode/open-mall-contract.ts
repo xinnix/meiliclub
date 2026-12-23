@@ -580,6 +580,8 @@ export const QUERY_ENDPOINTS = {
   store_metrics: '/open/mall/query/store_metrics',
   /** 经销商美导巡店看板（item 103；两仓同步维护） */
   guide_overview: '/open/mall/query/guide_overview',
+  /** 美导服务门店只读查询（item 124，2026-12-23；与 meiliclub shared 同步维护） */
+  guide_stores: '/open/mall/query/guide_stores',
 } as const;
 export type QueryType = keyof typeof QUERY_ENDPOINTS;
 
@@ -600,6 +602,7 @@ export const OPEN_MALL_SCOPES = [
   'query:customer_activity',
   'query:store_metrics',
   'query:guide_overview',
+  'query:guide_stores',
   'staff:ticket',
   'write:guide_stores',
 ] as const;
@@ -614,6 +617,7 @@ export const QUERY_SCOPES: Record<QueryType, string> = {
   customer_activity: 'query:customer_activity',
   store_metrics: 'query:store_metrics',
   guide_overview: 'query:guide_overview',
+  guide_stores: 'query:guide_stores',
 };
 
 /** 员工票作用域与签名域分离前缀(验签密钥 = appSecret + '|' + STAFF_TICKET_KEY_SUFFIX) */
@@ -917,6 +921,98 @@ export const EXAMPLE_GUIDE_OVERVIEW_RESPONSE: GuideOverviewResponse = {
       visitCount: 1,
       visited: true,
       lastVisitAt: '2026-12-19T09:30:00.000Z',
+    },
+  ],
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 美导服务门店只读查询（item 124，2026-12-23；GET /open/mall/query/guide_stores，
+// 与 meiliclub 侧 infra/shared/src/itemcode/open-mall-contract.ts 一字不差同步）
+//
+// 管理端只读（Admin 无员工 staff 票）：凭据 scope=query:guide_stores 即授权，
+// 不要求 staffUserId，按 HQ 视角返回全量：存活美导（未删除）与其有效下辖门店
+// （isStore=1 未删除）；无绑定门店的美导仍返回且 storeCount=0。
+// 过滤：
+//   - dealerId：按美导归属经销商子树过滤（口径同 guide_overview 的
+//     resolveOwnerDealerId：归属指向门店行时向上取非门店经销商；总部行 ownerType=HQ），
+//     不存在的 dealerId → 403 SCOPE_DENIED；
+//   - keyword：模糊匹配美导姓名/编号或下辖门店名（命中门店名时保留该美导完整下辖列表）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const GuideStoresQuerySchema = z.object({
+  /** 可选：按美导归属经销商子树过滤（HQ 视角下钻，口径同 GuideOverviewQuerySchema 的 dealerId） */
+  dealerId: z.coerce.number().int().positive().optional(),
+  /** 可选：美导姓名/编号/门店名模糊 */
+  keyword: z.string().max(64).optional(),
+});
+export type GuideStoresQuery = z.infer<typeof GuideStoresQuerySchema>;
+
+export const GuideStoresStoreSchema = z.object({
+  storeExtId: z.number().int(), // dealer_dealer.id (isStore=1 未删)
+  name: z.string(),
+  dealerId: z.number().int().nullable(), // 门店上级经销商 id（parentId 对应非门店行，缺失可 null）
+  dealerName: z.string().nullable(),
+});
+
+export const GuideStoresGuideSchema = z.object({
+  guideExtId: z.number().int(), // user_guide.id
+  name: z.string(),
+  guideCode: z.string().nullable(),
+  phoneTail: z.string().nullable(), // 手机号后 4 位（脱敏）
+  status: z.number().int().nullable(),
+  ownerType: z.enum(['DEALER', 'HQ']), // dealerId=总部行 → HQ
+  dealerId: z.number().int().nullable(),
+  dealerName: z.string().nullable(),
+  storeCount: z.number().int(),
+  stores: z.array(GuideStoresStoreSchema),
+});
+
+export const GuideStoresResponseSchema = z.object({
+  generatedAt: z.string(), // ISO
+  guides: z.array(GuideStoresGuideSchema),
+});
+export type GuideStoresResponse = z.infer<typeof GuideStoresResponseSchema>;
+
+/** 美导服务门店响应示例（契约测试守护恒过 GuideStoresResponseSchema） */
+export const EXAMPLE_GUIDE_STORES_RESPONSE: GuideStoresResponse = {
+  generatedAt: '2026-12-23T02:00:00.000Z',
+  guides: [
+    {
+      guideExtId: 11,
+      name: '张美导',
+      guideCode: 'G0001',
+      phoneTail: '8000',
+      status: 1,
+      ownerType: 'DEALER',
+      dealerId: 25,
+      dealerName: '杭州地区经销',
+      storeCount: 2,
+      stores: [
+        {
+          storeExtId: 88,
+          name: '滨江银泰店',
+          dealerId: 25,
+          dealerName: '杭州地区经销',
+        },
+        {
+          storeExtId: 89,
+          name: '西湖文化广场店',
+          dealerId: 25,
+          dealerName: '杭州地区经销',
+        },
+      ],
+    },
+    {
+      guideExtId: 12,
+      name: '总部美导',
+      guideCode: null,
+      phoneTail: null,
+      status: 1,
+      ownerType: 'HQ',
+      dealerId: 1,
+      dealerName: '总部',
+      storeCount: 0,
+      stores: [],
     },
   ],
 };
