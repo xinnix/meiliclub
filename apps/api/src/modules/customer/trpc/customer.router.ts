@@ -125,6 +125,45 @@ export const customerRouter = router({
         SELECT COUNT(*)::int AS count FROM agg
       `;
 
-      return { items, total: countRows[0]?.count ?? 0 };
+      // 专属美容师（渠道绑定 ACTIVE + storeStaffId 非空）批量补查，避免 N+1
+      const userIds = [
+        ...new Set(items.map((row) => row.userId).filter((v): v is string => Boolean(v))),
+      ];
+      type AdvisorBindingRow = {
+        userId: string;
+        storeId: string | null;
+        storeStaffId: string | null;
+        storeStaff: { id: string; name: string; employeeId: string | null } | null;
+        store: { id: string; name: string } | null;
+      };
+      const bindings: AdvisorBindingRow[] = userIds.length
+        ? await ctx.prisma.channelBinding.findMany({
+            where: { userId: { in: userIds }, status: 'ACTIVE' },
+            select: {
+              userId: true,
+              storeId: true,
+              storeStaffId: true,
+              storeStaff: { select: { id: true, name: true, employeeId: true } },
+              store: { select: { id: true, name: true } },
+            },
+          })
+        : [];
+      const bindingByUser = new Map<string, AdvisorBindingRow>(bindings.map((b) => [b.userId, b]));
+
+      const enrichedItems = items.map((row) => {
+        const binding = row.userId ? bindingByUser.get(row.userId) : undefined;
+        const staff = binding?.storeStaffId ? binding.storeStaff : null;
+        return {
+          ...row,
+          hasAdvisor: Boolean(binding?.storeStaffId),
+          advisorStaffId: staff?.id ?? null,
+          advisorStaffName: staff?.name ?? null,
+          advisorStoreId: staff ? (binding?.storeId ?? null) : null,
+          advisorStoreName: staff ? (binding?.store?.name ?? null) : null,
+          advisorWecomPaired: staff ? staff.employeeId != null : null,
+        };
+      });
+
+      return { items: enrichedItems, total: countRows[0]?.count ?? 0 };
     }),
 });

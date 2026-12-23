@@ -1,6 +1,17 @@
 import { useState } from 'react';
 import { useInvalidate } from '@refinedev/core';
-import { Modal, Select, App as AntApp, Button, Tag, Alert, Input, Tooltip } from 'antd';
+import {
+  Modal,
+  Select,
+  Space,
+  Typography,
+  App as AntApp,
+  Button,
+  Tag,
+  Alert,
+  Input,
+  Tooltip,
+} from 'antd';
 import { TagsOutlined, UserSwitchOutlined, FileTextOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
@@ -31,6 +42,13 @@ interface CustomerRow extends Record<string, unknown> {
   totalPaidFen?: number | null;
   ownerName?: string | null;
   ownerEmployeeId?: string | null;
+  /** 专属美容师：ACTIVE 渠道绑定 storeStaffId 非空（企微加好友写入） */
+  hasAdvisor?: boolean;
+  advisorStaffId?: string | null;
+  advisorStaffName?: string | null;
+  advisorStoreId?: string | null;
+  advisorStoreName?: string | null;
+  advisorWecomPaired?: boolean | null;
   lastActiveAt?: string | null;
   createdAt?: string | null;
   profileSummary?: string | null;
@@ -193,6 +211,31 @@ export const CustomerListPage = () => {
       dataIndex: 'ownerName',
       width: 110,
       render: (name: string) => name || '无主',
+    },
+    {
+      title: '专属美容师',
+      key: 'advisor',
+      width: 170,
+      render: (_: unknown, record: CustomerRow) => {
+        if (!record.hasAdvisor || !record.advisorStaffName) return '-';
+        return (
+          <Space direction="vertical" size={0}>
+            <Space size={4}>
+              <span>{record.advisorStaffName}</span>
+              {record.advisorWecomPaired === false && (
+                <Tooltip title="该美容师尚未配对企微成员（StoreStaff.employeeId 为空）">
+                  <Tag color="warning">未配对企微成员</Tag>
+                </Tooltip>
+              )}
+            </Space>
+            {record.advisorStoreName && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {record.advisorStoreName}
+              </Typography.Text>
+            )}
+          </Space>
+        );
+      },
     },
     {
       title: '积分',
