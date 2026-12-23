@@ -99,7 +99,7 @@ export const employeeRouter = router({
       return ctx.prisma.employee.deleteMany({ where: { id: { in: input.ids } } });
     }),
 
-  /** 从企微通讯录按部门一键同步成员（销售部门 ID 在平台参数配置） */
+  /** 从企微通讯录按品牌总部部门一键同步成员（品牌总部部门 ID 在平台参数配置） */
   syncFromWecom: permissionProcedure('employee', 'create')
     .input(z.object({}).optional())
     .mutation(async ({ ctx }) => {

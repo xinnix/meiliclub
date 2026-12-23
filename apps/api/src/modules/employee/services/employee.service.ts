@@ -68,7 +68,8 @@ export class EmployeeService extends BaseService<'employee'> {
   }
 
   /**
-   * 从企微通讯录按部门一键同步组织与成员（upsert by wecomUserid）。
+   * 从企微通讯录按品牌总部部门一键同步组织与成员（upsert by wecomUserid）。
+   * 根部门取平台参数「品牌总部部门 ID」，department/list 返回该部门及全部下级子树。
    * 先拉部门树缓存到 WecomDepartment（只 upsert 不删除，storeId 映射保留），
    * 再拉成员：同步字段姓名/头像/职务/部门归属（候选∩同步范围取树深最深者）；
    * bio/sort/isActive 保留本地值。部门缺失靠 syncedAt 滞后暴露，不做物理删除。
@@ -79,7 +80,7 @@ export class EmployeeService extends BaseService<'employee'> {
     const departmentId = Number(this.settings.get('WX_WORK_STAFF_DEPARTMENT_ID') ?? '');
     if (!departmentId) {
       throw new BusinessException({
-        message: '未配置销售部门 ID，请先在「系统设置 → 平台参数 → 企业微信」填写',
+        message: '未配置品牌总部部门 ID，请先在「系统设置 → 平台参数 → 企业微信」填写',
         errorCode: 'EMPLOYEE_SYNC_DEPARTMENT_MISSING',
       });
     }
@@ -113,7 +114,7 @@ export class EmployeeService extends BaseService<'employee'> {
       });
     }
     if (departments.length === 0) {
-      this.logger.warn(`企微部门列表为空（部门=${departmentId}），检查应用可见范围`);
+      this.logger.warn(`企微部门列表为空（品牌总部=${departmentId}），检查应用可见范围`);
     }
 
     // 树深表：parentId 可能指向同步范围外的上级，按深度 0 处理
@@ -193,7 +194,7 @@ export class EmployeeService extends BaseService<'employee'> {
     }
 
     this.logger.log(
-      `企微组织同步完成: 部门=${departmentId}, 部门数=${departments.length}, 新建=${created}, 更新=${updated}`,
+      `企微组织同步完成: 品牌总部=${departmentId}, 部门数=${departments.length}, 新建=${created}, 更新=${updated}`,
     );
     return { created, updated, deptCount: departments.length };
   }

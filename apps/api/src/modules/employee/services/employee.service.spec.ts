@@ -78,3 +78,22 @@ describe('EmployeeService.syncPhonesFromWecom', () => {
     });
   });
 });
+
+describe('EmployeeService.syncFromWecom', () => {
+  it('未配置品牌总部部门 ID：报错文案为品牌总部口径且不调用企微接口', async () => {
+    const settings: any = {
+      get: vi.fn((key: string) => (key === 'WX_WORK_STAFF_DEPARTMENT_ID' ? '' : 'demo')),
+    };
+    const wecomApi: any = {
+      getAccessToken: vi.fn(),
+      listDepartments: vi.fn(),
+    };
+    const service = new EmployeeService({} as any, settings, {} as any, wecomApi);
+
+    await expect(service.syncFromWecom()).rejects.toMatchObject({
+      errorCode: 'EMPLOYEE_SYNC_DEPARTMENT_MISSING',
+      message: expect.stringContaining('品牌总部部门 ID'),
+    });
+    expect(wecomApi.getAccessToken).not.toHaveBeenCalled();
+  });
+});
