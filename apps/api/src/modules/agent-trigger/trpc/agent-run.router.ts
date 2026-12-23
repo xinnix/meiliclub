@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { permissionProcedure, router } from '../../../trpc/trpc';
 import { NotFoundBusinessException } from '../../../core/exceptions';
+import { staffAgentRunRouter } from './staff-agent-run.router';
 
 const agentRunGetManySchema = z
   .object({
@@ -53,4 +54,7 @@ export const agentRunRouter = router({
       if (!run) throw new NotFoundBusinessException('AgentRun', input.id);
       return run;
     }),
+
+  /** 员工端「小芬」AI 执行审计（Phase 3 盲区 3，复用 agentrun:read） */
+  staff: staffAgentRunRouter,
 });

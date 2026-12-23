@@ -24,7 +24,7 @@ describe('ADMIN_NAV 结构（Phase 1 IA 重组）', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('1 顶级首页 + 9 业务域，页面总数收敛至 36~39 项', () => {
+  it('1 顶级首页 + 9 业务域，页面总数收敛至 36~42 项（Phase 3 补齐测肤洞察后为 40 项）', () => {
     const topLeaves = ADMIN_NAV.filter((e) => !isNavGroup(e));
     const groups = ADMIN_NAV.filter(isNavGroup);
     expect(topLeaves.map((e) => e.key)).toEqual(['/dashboard']);
@@ -40,7 +40,40 @@ describe('ADMIN_NAV 结构（Phase 1 IA 重组）', () => {
       'system',
     ]);
     expect(ADMIN_NAV_PAGES.length).toBeGreaterThanOrEqual(36);
-    expect(ADMIN_NAV_PAGES.length).toBeLessThanOrEqual(39);
+    expect(ADMIN_NAV_PAGES.length).toBeLessThanOrEqual(42);
+  });
+
+  it('Phase 3 盲区挂载：客户组第 5 项测肤洞察 + 3 个聚合页新 Tab 均已注册', () => {
+    const customers = ADMIN_NAV.find((e) => isNavGroup(e) && e.key === 'customers');
+    const customerPages = customers && isNavGroup(customers) ? customers.pages : [];
+    expect(customerPages.map((p) => p.key)).toEqual([
+      '/customers',
+      '/customer-tags',
+      '/customer-memories',
+      '/points',
+      '/skin-reports',
+    ]);
+    expect(customerPages[4].permission).toBe('contact:read');
+
+    const channelOrg = ADMIN_NAV_PAGES.find((p) => p.key === '/channel-org');
+    expect(channelOrg?.tabs?.map((t) => t.key)).toEqual([
+      'employees',
+      'beauticians',
+      'dealers-guides',
+      'dept-mapping',
+      'staff-wallet',
+    ]);
+
+    const agentTriggers = ADMIN_NAV_PAGES.find((p) => p.key === '/agent-triggers');
+    expect(agentTriggers?.tabs?.map((t) => t.key)).toEqual(['triggers', 'runs', 'staff-runs']);
+
+    const articles = ADMIN_NAV_PAGES.find((p) => p.key === '/articles');
+    expect(articles?.tabs?.map((t) => t.key)).toEqual([
+      'articles',
+      'comments',
+      'skin-tips',
+      'staff-receipts',
+    ]);
   });
 
   it('组 key 与页面 key 不重名（避免 Menu 选中态串台）', () => {

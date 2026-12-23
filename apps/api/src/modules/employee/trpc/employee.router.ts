@@ -12,6 +12,14 @@ import {
   getChannelBindingService,
 } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
+import {
+  listStaffAccounts,
+  listStaffPointsAccounts,
+  listStaffPointsLedgers,
+  staffAccountsQuerySchema,
+  staffPointsAccountsQuerySchema,
+  staffPointsLedgersQuerySchema,
+} from './staff-wallet.queries';
 
 const listQuerySchema = z
   .object({
@@ -171,4 +179,21 @@ export const employeeRouter = router({
     .mutation(async ({ input }) => {
       return getAdvisorAssignService().revokeAssignment(input.assignmentId);
     }),
+
+  // ─── 员工端账号状态与美容师积分钱包（Phase 3 盲区 2，只读）──────
+
+  /** 员工端账号状态列表（排障：企微绑定、数据范围、最近活跃；不返回手机号） */
+  staffAccounts: permissionProcedure('employee', 'read')
+    .input(staffAccountsQuerySchema)
+    .query(({ ctx, input }) => listStaffAccounts(ctx.prisma, input)),
+
+  /** 美容师积分钱包列表（含批量聚合的扣回/兑换统计） */
+  staffPointsAccounts: permissionProcedure('employee', 'read')
+    .input(staffPointsAccountsQuerySchema)
+    .query(({ ctx, input }) => listStaffPointsAccounts(ctx.prisma, input)),
+
+  /** 美容师积分流水明细（按账户分页） */
+  staffPointsLedgers: permissionProcedure('employee', 'read')
+    .input(staffPointsLedgersQuerySchema)
+    .query(({ ctx, input }) => listStaffPointsLedgers(ctx.prisma, input)),
 });

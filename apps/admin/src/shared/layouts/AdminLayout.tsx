@@ -38,6 +38,7 @@ import {
   FieldTimeOutlined,
   InboxOutlined,
   SearchOutlined,
+  ExperimentOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo, useEffect } from 'react';
 import {
@@ -93,6 +94,7 @@ const iconMap: Record<string, React.ReactNode> = {
   ScanOutlined: <ScanOutlined />,
   FieldTimeOutlined: <FieldTimeOutlined />,
   InboxOutlined: <InboxOutlined />,
+  ExperimentOutlined: <ExperimentOutlined />,
 };
 
 const icon = (name: string) => iconMap[name] ?? <SettingOutlined />;

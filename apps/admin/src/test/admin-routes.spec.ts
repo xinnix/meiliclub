@@ -39,7 +39,8 @@ const EXPLICIT_NAV_ROUTES = ['settings'];
 describe('ADMIN_NAV ↔ App.tsx 路由', () => {
   it('PAGE_ELEMENTS 能被解析出来（防正则失效导致测试假绿）', () => {
     expect(pageElementKeys.length).toBeGreaterThanOrEqual(35);
-    expect(pageElementKeys.length).toBeLessThanOrEqual(39);
+    expect(pageElementKeys.length).toBeLessThanOrEqual(41);
+    expect(pageElementKeys).toContain('/skin-reports');
   });
 
   it('每个菜单页面都有路由元素', () => {
