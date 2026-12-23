@@ -14,7 +14,6 @@ import {
   ClockCircleOutlined,
   FileSearchOutlined,
   ClusterOutlined,
-  WechatOutlined,
   MessageOutlined,
   ThunderboltOutlined,
   TeamOutlined,
@@ -34,7 +33,6 @@ import {
   CreditCardOutlined,
   AuditOutlined,
   ApiOutlined,
-  ToolOutlined,
   PictureOutlined,
   BgColorsOutlined,
   PartitionOutlined,
@@ -52,6 +50,7 @@ import {
   ScheduleOutlined,
   InboxOutlined,
   StopOutlined,
+  StarOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import {
@@ -80,7 +79,6 @@ const iconMap: Record<string, React.ReactNode> = {
   SafetyCertificateOutlined: <SafetyCertificateOutlined />,
   SettingOutlined: <SettingOutlined />,
   UserOutlined: <UserOutlined />,
-  WechatOutlined: <WechatOutlined />,
   MessageOutlined: <MessageOutlined />,
   ThunderboltOutlined: <ThunderboltOutlined />,
   TeamOutlined: <TeamOutlined />,
@@ -99,7 +97,6 @@ const iconMap: Record<string, React.ReactNode> = {
   CreditCardOutlined: <CreditCardOutlined />,
   AuditOutlined: <AuditOutlined />,
   ApiOutlined: <ApiOutlined />,
-  ToolOutlined: <ToolOutlined />,
   PictureOutlined: <PictureOutlined />,
   BgColorsOutlined: <BgColorsOutlined />,
   PartitionOutlined: <PartitionOutlined />,
@@ -117,6 +114,7 @@ const iconMap: Record<string, React.ReactNode> = {
   ScheduleOutlined: <ScheduleOutlined />,
   InboxOutlined: <InboxOutlined />,
   StopOutlined: <StopOutlined />,
+  StarOutlined: <StarOutlined />,
 };
 
 const icon = (name: string) => iconMap[name] ?? <SettingOutlined />;

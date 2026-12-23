@@ -309,8 +309,7 @@ export const CustomerListPage = () => {
                     {oneidStatsQuery.data.contacts.withUnionid}、手机号覆盖{' '}
                     {oneidStatsQuery.data.contacts.withPhone}；可归并用户池：手机号{' '}
                     {oneidStatsQuery.data.users.withPhone}/{oneidStatsQuery.data.users.total}
-                    。回填存量：
-                    <code>pnpm --filter @meiliclub/api exec tsx scripts/oneid-backfill.ts</code>
+                    。如需回填历史存量客户归并，请联系系统管理员在后台运维执行。
                   </span>
                 }
               />

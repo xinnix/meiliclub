@@ -288,11 +288,18 @@ function LlmUsageCard({ llm, days }: { llm: LlmUsage | undefined; days: number }
               <YAxis yAxisId="calls" tick={{ fontSize: 12 }} allowDecimals={false} />
               <YAxis yAxisId="cost" orientation="right" tick={{ fontSize: 12 }} />
               <Tooltip />
-              <Bar yAxisId="calls" dataKey="调用量" fill="#1677ff" radius={[3, 3, 0, 0]} />
+              <Bar
+                yAxisId="calls"
+                dataKey="calls"
+                name="调用量"
+                fill="#1677ff"
+                radius={[3, 3, 0, 0]}
+              />
               <Line
                 yAxisId="cost"
                 type="monotone"
-                dataKey="成本"
+                dataKey="cost"
+                name="成本"
                 stroke="#fa8c16"
                 strokeWidth={2}
                 dot={false}

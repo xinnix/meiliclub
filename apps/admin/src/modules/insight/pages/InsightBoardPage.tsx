@@ -443,14 +443,16 @@ function InsightBoardPage() {
                   <Tooltip />
                   <Line
                     type="monotone"
-                    dataKey="新增好友"
+                    dataKey="contacts"
+                    name="新增好友"
                     stroke="#1677ff"
                     strokeWidth={2}
                     dot={false}
                   />
                   <Line
                     type="monotone"
-                    dataKey="新增会员"
+                    dataKey="users"
+                    name="新增会员"
                     stroke="#52c41a"
                     strokeWidth={2}
                     dot={false}

@@ -92,6 +92,20 @@ describe('ADMIN_NAV ↔ GRANT_GROUPS 对齐', () => {
       }
     }
   });
+
+  it('contacttag:review 已登记在 GRANT_GROUPS（匹配客户标签待审词审批守卫）', () => {
+    expect(GRANT_PERMISSIONS).toContain('contacttag:review');
+  });
+
+  it('所有声明的权限均符合 resource:action 格式（供 seed 与一致性校验拆分）', () => {
+    const declared = new Set([...ADMIN_NAV_PERMISSIONS, ...GRANT_PERMISSIONS]);
+    for (const perm of declared) {
+      const idx = perm.lastIndexOf(':');
+      expect(idx, `${perm} 缺少冒号分隔符`).toBeGreaterThan(0);
+      expect(perm.slice(0, idx).length, `${perm} resource 为空`).toBeGreaterThan(0);
+      expect(perm.slice(idx + 1).length, `${perm} action 为空`).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('canSeeNavPage 判定链', () => {
