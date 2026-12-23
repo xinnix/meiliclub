@@ -564,10 +564,10 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
       },
       {
         key: 'WX_WORK_STAFF_DEPARTMENT_ID',
-        label: '销售部门 ID',
+        label: '品牌总部部门 ID',
         type: 'text',
         isSecret: false,
-        help: '员工管理页「从企微同步」拉取的部门 ID（企微管理后台 → 通讯录 → 部门详情）；需应用可见范围包含该部门',
+        help: '企微组织同步的根部门 ID（企微管理后台 → 通讯录 → 部门详情），员工管理页「从企微同步」与每日定时任务都从这里往下拉取该部门及其全部下级子部门（若填企微根部门即全量组织架构）；自建应用「可见范围」必须包含该部门及要同步的下级部门',
       },
     ],
   },
