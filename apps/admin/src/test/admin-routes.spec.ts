@@ -62,4 +62,9 @@ describe('ADMIN_NAV ↔ App.tsx 路由', () => {
   it('每条菜单路由都包了权限守卫', () => {
     expect(appSource).toContain('<RequirePermission page={page}>');
   });
+
+  it('旧 /live-code-batch 路由重定向到 /live-codes?tab=store', () => {
+    expect(appSource).toContain('path="live-code-batch"');
+    expect(appSource).toContain('to="/live-codes?tab=store"');
+  });
 });

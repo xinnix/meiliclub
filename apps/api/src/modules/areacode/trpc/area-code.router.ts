@@ -17,7 +17,7 @@ const listQuerySchema = z
   })
   .optional();
 
-const storeCodeCandidatesSchema = z
+const storeCandidatesSchema = z
   .object({
     page: z.number().int().positive().optional(),
     limit: z.number().int().positive().optional(),
@@ -29,53 +29,42 @@ const storeCodeCandidatesSchema = z
   })
   .optional();
 
-const memberStoreCodesInclude = {
+const memberStoresInclude = {
   select: {
-    storeCodeId: true,
-    storeCode: {
+    storeId: true,
+    store: {
       select: {
         id: true,
-        code: true,
         name: true,
-        status: true,
-        store: {
-          select: {
-            id: true,
-            name: true,
-            province: true,
-            city: true,
-            district: true,
-          },
-        },
+        province: true,
+        city: true,
+        district: true,
       },
     },
   },
 } as const;
 
-/** 区域码/门店码类型推导：storeId 非空 = 门店码；否则看是否含门店码成员 */
-function deriveKind(storeId: string | null | undefined, memberCount: number): string {
-  if (storeId) return 'STORE';
+/** 区域码类型推导：有门店成员 = 区域码；无成员 = 系统保留的默认全局码 */
+function deriveKind(memberCount: number): 'REGION' | 'LEGACY_GLOBAL' {
   return memberCount > 0 ? 'REGION' : 'LEGACY_GLOBAL';
 }
 
-function mapMemberStoreCodes(rows: any[] | undefined) {
+function mapMemberStores(rows: any[] | undefined) {
   return (rows ?? []).map((m) => ({
-    id: m.storeCodeId,
-    code: m.storeCode?.code ?? null,
-    name: m.storeCode?.name ?? null,
-    status: m.storeCode?.status ?? null,
-    storeId: m.storeCode?.store?.id ?? null,
-    storeName: m.storeCode?.store?.name ?? null,
-    province: m.storeCode?.store?.province ?? null,
-    city: m.storeCode?.store?.city ?? null,
-    district: m.storeCode?.store?.district ?? null,
+    id: m.storeId,
+    storeId: m.storeId,
+    name: m.store?.name ?? null,
+    storeName: m.store?.name ?? null,
+    province: m.store?.province ?? null,
+    city: m.store?.city ?? null,
+    district: m.store?.district ?? null,
   }));
 }
 
 /**
- * 区域码 / 门店码管理
- * - 区域码 = 多个门店码聚合（扫码先到区域落地页）
- * - 门店码 = 一店一张（扫码直达本店）
+ * 区域码管理
+ * - 区域码 = 多个门店聚合（扫码先到区域落地页）
+ * - 默认全局码 = 系统保留一张（无成员，全国就近匹配），不可删除、可改名/启停
  * 手写 router：create 由服务端生成 code、getQr 按需出二维码，工厂无法覆盖
  */
 export const areaCodeRouter = router({
@@ -97,42 +86,35 @@ export const areaCodeRouter = router({
           { code: { contains: search, mode: 'insensitive' } },
         ];
       }
-      const kindFilter = where.kind;
-      delete where.kind;
-      if (kindFilter === 'STORE') {
-        where.storeId = { not: null };
-      } else if (kindFilter === 'REGION') {
-        where.storeId = null;
-        where.memberStoreCodes = { some: {} };
-      } else if (kindFilter === 'LEGACY_GLOBAL') {
-        where.storeId = null;
-        where.memberStoreCodes = { none: {} };
-      }
 
       const [items, total] = await Promise.all([
         ctx.prisma.areaCode.findMany({
           where,
           include: {
-            _count: { select: { scans: true, memberStoreCodes: true } },
-            store: { select: { id: true, name: true } },
-            memberStoreCodes: memberStoreCodesInclude,
+            _count: { select: { scans: true, memberStores: true } },
+            memberStores: memberStoresInclude,
           },
           skip: (page - 1) * pageSize,
           take: pageSize,
-          orderBy: input?.orderBy || [{ createdAt: 'desc' }],
+          // 默认全局码（成员数为 0）置顶，其余按创建时间倒序
+          orderBy: input?.orderBy || [{ memberStores: { _count: 'asc' } }, { createdAt: 'desc' }],
         }),
         ctx.prisma.areaCode.count({ where }),
       ]);
       return {
-        items: items.map(({ _count, store, memberStoreCodes, ...item }: any) => ({
-          ...item,
-          scanCount: _count.scans,
-          storeCount: _count.memberStoreCodes,
-          storeName: store?.name ?? null,
-          kind: deriveKind(item.storeId, _count.memberStoreCodes),
-          storeCodeIds: (memberStoreCodes ?? []).map((m: any) => m.storeCodeId),
-          memberStoreCodes: mapMemberStoreCodes(memberStoreCodes),
-        })),
+        items: items.map(({ _count, memberStores, ...item }: any) => {
+          const memberCount = _count.memberStores;
+          const memberStoreList = mapMemberStores(memberStores);
+          return {
+            ...item,
+            scanCount: _count.scans,
+            storeCount: memberCount,
+            kind: deriveKind(memberCount),
+            isDefaultGlobal: memberCount === 0,
+            storeIds: memberStoreList.map((m) => m.storeId),
+            memberStores: memberStoreList,
+          };
+        }),
         total,
         page,
         pageSize,
@@ -145,18 +127,19 @@ export const areaCodeRouter = router({
     .query(async ({ ctx, input }) => {
       const record: any = await ctx.prisma.areaCode.findUnique({
         where: { id: input.id },
-        include: {
-          store: { select: { id: true, name: true } },
-          memberStoreCodes: memberStoreCodesInclude,
-        },
+        include: { memberStores: memberStoresInclude },
       });
       if (!record) return record;
-      const { memberStoreCodes, ...item } = record;
+      const { memberStores, ...item } = record;
+      const memberCount = memberStores?.length ?? 0;
+      const memberStoreList = mapMemberStores(memberStores);
       return {
         ...item,
-        kind: deriveKind(record.storeId, memberStoreCodes?.length ?? 0),
-        storeCodeIds: (memberStoreCodes ?? []).map((m: any) => m.storeCodeId),
-        memberStoreCodes: mapMemberStoreCodes(memberStoreCodes),
+        storeCount: memberCount,
+        kind: deriveKind(memberCount),
+        isDefaultGlobal: memberCount === 0,
+        storeIds: memberStoreList.map((m) => m.storeId),
+        memberStores: memberStoreList,
       };
     }),
 
@@ -197,97 +180,76 @@ export const areaCodeRouter = router({
       return getAreaCodeService().getQr(input.code);
     }),
 
-  /** 批量生成固定门店码（一店一张幂等；候选=营业中且绑定启用中活码） */
-  batchCreateForStores: permissionProcedure('areacode', 'create')
-    .input(z.object({}).optional())
-    .mutation(({ ctx }) => getAreaCodeService().batchCreateForStores(ctx.user?.id)),
-
   /**
-   * 区域码选店数据源：只列已生成启用门店码的门店。
+   * 区域码选店数据源：只列营业中、未软删且绑定启用中活码的门店。
    * 省/市/区为可选多级筛选条件（可只选任意一级），支持关键字搜索与服务端分页。
    */
-  listStoreCodeCandidates: permissionProcedure('areacode', 'read')
-    .input(storeCodeCandidatesSchema)
+  listStoreCandidates: permissionProcedure('areacode', 'read')
+    .input(storeCandidatesSchema)
     .query(async ({ ctx, input }) => {
       const page = input?.page ?? 1;
       const pageSize = input?.limit ?? input?.pageSize ?? 10;
       const search = input?.search?.trim();
 
-      const storeWhere: any = {
+      const baseWhere: any = {
         deletedAt: null,
         status: 'ACTIVE',
+        liveCodeId: { not: null },
+        liveCode: { status: 'ACTIVE' },
       };
-      if (input?.province) storeWhere.province = input.province;
-      if (input?.city) storeWhere.city = input.city;
-      if (input?.district) storeWhere.district = input.district;
-
-      const where: any = {
-        storeId: { not: null },
-        status: 'ACTIVE',
-        store: { is: storeWhere },
-      };
+      const where: any = { ...baseWhere };
+      if (input?.province) where.province = input.province;
+      if (input?.city) where.city = input.city;
+      if (input?.district) where.district = input.district;
       if (search) {
         where.OR = [
           { name: { contains: search, mode: 'insensitive' } },
-          { code: { contains: search, mode: 'insensitive' } },
-          { store: { is: { name: { contains: search, mode: 'insensitive' } } } },
+          { address: { contains: search, mode: 'insensitive' } },
         ];
       }
 
       const [rows, total, allScopedStores] = await Promise.all([
-        ctx.prisma.areaCode.findMany({
+        ctx.prisma.store.findMany({
           where,
-          include: {
-            store: {
-              select: {
-                id: true,
-                name: true,
-                province: true,
-                city: true,
-                district: true,
-                address: true,
-                status: true,
-                liveCode: { select: { status: true } },
-              },
-            },
+          select: {
+            id: true,
+            name: true,
+            province: true,
+            city: true,
+            district: true,
+            address: true,
           },
           skip: (page - 1) * pageSize,
           take: pageSize,
-          orderBy: [{ store: { name: 'asc' } }, { createdAt: 'desc' }],
+          orderBy: [{ name: 'asc' }],
         }),
-        ctx.prisma.areaCode.count({ where }),
-        ctx.prisma.areaCode.findMany({
-          where: {
-            storeId: { not: null },
-            status: 'ACTIVE',
-            store: { is: { deletedAt: null, status: 'ACTIVE' } },
-          },
-          select: { store: { select: { province: true, city: true, district: true } } },
+        ctx.prisma.store.count({ where }),
+        ctx.prisma.store.findMany({
+          where: baseWhere,
+          select: { province: true, city: true, district: true },
         }),
       ]);
 
       return {
-        items: rows.map((row: any) => ({
-          id: row.id,
-          code: row.code,
-          name: row.name,
-          storeId: row.store?.id ?? null,
-          storeName: row.store?.name ?? null,
-          province: row.store?.province ?? null,
-          city: row.store?.city ?? null,
-          district: row.store?.district ?? null,
-          address: row.store?.address ?? null,
-          liveCodeActive: row.store?.liveCode?.status === 'ACTIVE',
+        items: rows.map((s: any) => ({
+          id: s.id,
+          storeId: s.id,
+          storeName: s.name,
+          province: s.province ?? null,
+          city: s.city ?? null,
+          district: s.district ?? null,
+          address: s.address ?? null,
+          liveCodeActive: true,
         })),
         total,
         page,
         pageSize,
         totalPages: Math.ceil(total / pageSize),
         regionOptions: allScopedStores
-          .map((r: any) => ({
-            province: r.store?.province ?? null,
-            city: r.store?.city ?? null,
-            district: r.store?.district ?? null,
+          .map((s: any) => ({
+            province: s.province ?? null,
+            city: s.city ?? null,
+            district: s.district ?? null,
           }))
           .filter((o: any) => o.province || o.city || o.district),
       };

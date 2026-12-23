@@ -15,9 +15,9 @@ const EARTH_RADIUS_KM = 6371;
 /** 落地页基地址最终兜底（平台参数/env 均未配置时；仅本地开发应见到它） */
 const SCAN_BASE_URL_FALLBACK = 'http://localhost:3030';
 
-export type AreaCodeKind = 'STORE' | 'REGION' | 'LEGACY_GLOBAL';
+export type AreaCodeKind = 'REGION' | 'LEGACY_GLOBAL';
 
-/** 公开响应的门店形状（含绑定的活码；固定码/区域码门店可无坐标） */
+/** 公开响应的门店形状（含绑定的活码；区域码门店可无坐标） */
 export interface AreaCodeStoreCandidate {
   id: string;
   name: string;
@@ -45,10 +45,9 @@ export function haversineDistanceKm(
 }
 
 /**
- * 区域码 / 门店码管理：本地生成的物料二维码（非企微码）。
- * - 门店码（storeId 非空）：扫码直达本店活码（一店最多一张）
- * - 区域码（storeId 空 + 含门店码成员）：扫码进区域落地页，在区域内门店中定位推荐/手动选店
- * - 历史全局码（storeId 空 + 无成员）：保持 V1 全量就近匹配，兼容已投放旧码
+ * 区域码管理：本地生成的物料二维码（非企微码）。
+ * - 区域码（含门店成员）：扫码进区域落地页，在所含门店中定位推荐/手动选店
+ * - 默认全局码（系统保留一张，无门店成员）：全国范围就近匹配，不可删除，可改名/启停
  */
 @Injectable()
 export class AreaCodeService extends BaseService<'areaCode'> {
@@ -78,119 +77,81 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     });
   }
 
-  /** 校验门店码：必须存在、是门店码（storeId 非空）且启用 */
-  private async validateStoreCodeIds(ids: string[]): Promise<string[]> {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return [];
-    const rows = await this.prisma.areaCode.findMany({
-      where: { id: { in: unique } },
-      select: { id: true, storeId: true, status: true },
+  /** 校验所含门店：须存在、营业中、未软删、绑定启用中的活码 */
+  private async validateStoreIds(storeIds: string[]): Promise<string[]> {
+    const unique = [...new Set(storeIds)];
+    if (unique.length === 0) {
+      throw new BusinessException({
+        message: '请至少选择一家门店',
+        errorCode: 'AREACODE_STORES_REQUIRED',
+      });
+    }
+    const rows = await this.prisma.store.findMany({
+      where: {
+        id: { in: unique },
+        deletedAt: null,
+        status: 'ACTIVE',
+        liveCodeId: { not: null },
+        liveCode: { status: 'ACTIVE' },
+      },
+      select: { id: true },
     });
     if (rows.length !== unique.length) {
       throw new BusinessException({
-        message: '所含门店码不存在，请重新选择',
-        errorCode: 'AREACODE_STORE_CODE_NOT_FOUND',
-      });
-    }
-    if (rows.some((r) => !r.storeId || r.status !== 'ACTIVE')) {
-      throw new BusinessException({
-        message: '只能选择已生成且启用的门店码',
-        errorCode: 'AREACODE_STORE_CODE_INVALID',
+        message: '只能选择营业中且已绑定启用中活码的门店，请重新选择',
+        errorCode: 'AREACODE_STORE_INVALID',
       });
     }
     return unique;
   }
 
-  private async validateStoreActive(storeId: string) {
-    const store = await this.prisma.store.findFirst({
-      where: { id: storeId, deletedAt: null, status: 'ACTIVE' },
-      select: { id: true },
-    });
-    if (!store) {
-      throw new BusinessException({
-        message: '门店不存在或已停用',
-        errorCode: 'AREACODE_STORE_NOT_FOUND',
-      });
-    }
-  }
-
-  private async replaceMembers(tx: any, areaCodeId: string, storeCodeIds: string[]): Promise<void> {
+  private async replaceMembers(tx: any, areaCodeId: string, storeIds: string[]): Promise<void> {
     await tx.areaCodeStore.deleteMany({ where: { areaCodeId } });
-    if (storeCodeIds.length > 0) {
+    if (storeIds.length > 0) {
       await tx.areaCodeStore.createMany({
-        data: storeCodeIds.map((storeCodeId) => ({ areaCodeId, storeCodeId })),
+        data: storeIds.map((storeId) => ({ areaCodeId, storeId })),
         skipDuplicates: true,
       });
     }
   }
 
   async createAreaCode(data: CreateAreaCodeInput, adminId?: string) {
-    const { storeCodeIds, ...rest } = data;
-    if (rest.storeId && storeCodeIds && storeCodeIds.length > 0) {
-      throw new BusinessException({
-        message: '门店码不能同时设置所含门店码',
-        errorCode: 'AREACODE_SCOPE_CONFLICT',
-      });
-    }
-    if (rest.storeId) {
-      await this.validateStoreActive(rest.storeId);
-    }
-    const memberIds = rest.storeId ? [] : await this.validateStoreCodeIds(storeCodeIds ?? []);
+    const storeIds = await this.validateStoreIds(data.storeIds);
     const code = await this.generateCode();
     const createData = {
-      ...rest,
+      name: data.name,
       code,
       createdById: adminId,
       updatedById: adminId,
     };
-    if (memberIds.length === 0) {
-      return this.model.create({ data: createData });
-    }
     return this.prisma.$transaction(async (tx: any) => {
       const created = await tx.areaCode.create({ data: createData });
-      await this.replaceMembers(tx, created.id, memberIds);
+      await this.replaceMembers(tx, created.id, storeIds);
       return created;
     });
   }
 
   async updateAreaCode(id: string, data: UpdateAreaCodeInput, adminId?: string) {
     const existing = await this.getOneOrThrowLocal(id);
-    const { storeCodeIds, ...rest } = data;
-    if (rest.storeId && storeCodeIds && storeCodeIds.length > 0) {
-      throw new BusinessException({
-        message: '门店码不能同时设置所含门店码',
-        errorCode: 'AREACODE_SCOPE_CONFLICT',
-      });
-    }
-    if (rest.storeId) {
-      await this.validateStoreActive(rest.storeId);
-    }
-    const willHaveStoreId = rest.storeId !== undefined ? rest.storeId : existing.storeId;
-    let memberIds: string[] | undefined;
-    if (storeCodeIds !== undefined) {
-      if (willHaveStoreId) {
-        if (storeCodeIds.length > 0) {
-          throw new BusinessException({
-            message: '门店码不能设置所含门店码',
-            errorCode: 'AREACODE_SCOPE_CONFLICT',
-          });
-        }
-        memberIds = [];
-      } else {
-        memberIds = await this.validateStoreCodeIds(storeCodeIds);
-      }
-    } else if (willHaveStoreId && !existing.storeId) {
-      // 区域码转为门店码时清理成员
-      memberIds = [];
-    }
-
-    const updateData = { ...rest, updatedById: adminId };
-    if (memberIds === undefined) {
+    const updateData: any = { updatedById: adminId };
+    if (data.name !== undefined) updateData.name = data.name;
+    if (data.status !== undefined) updateData.status = data.status;
+    if (data.storeIds === undefined) {
       return this.model.update({ where: { id }, data: updateData });
     }
+
+    // 默认全局码（无门店成员）不可被改为区域码，仅允许改名/启停
+    const memberIds = await this.listMemberStoreIds(existing.id);
+    if (memberIds.length === 0) {
+      throw new BusinessException({
+        message: '默认全局码仅支持改名与启停，不能配置所含门店',
+        errorCode: 'AREACODE_DEFAULT_GLOBAL_LOCKED',
+      });
+    }
+    const storeIds = await this.validateStoreIds(data.storeIds);
     return this.prisma.$transaction(async (tx: any) => {
       const updated = await tx.areaCode.update({ where: { id }, data: updateData });
-      await this.replaceMembers(tx, id, memberIds!);
+      await this.replaceMembers(tx, id, storeIds);
       return updated;
     });
   }
@@ -200,10 +161,37 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     return this.model.update({ where: { id }, data: { status, updatedById: adminId } });
   }
 
-  /** 区域码/门店码无外部依赖（区别于活码的企微侧配置），直接删；scans/成员关系级联清理 */
-  async removeAreaCode(id: string) {
+  /** 区域码由成员关系定义；默认全局码（无成员）为系统保留码，禁止删除 */
+  private async assertNotDefaultGlobal(id: string): Promise<void> {
     await this.getOneOrThrowLocal(id);
+    const memberIds = await this.listMemberStoreIds(id);
+    if (memberIds.length === 0) {
+      throw new BusinessException({
+        message: '默认全局码为系统保留码，不可删除',
+        errorCode: 'AREACODE_DEFAULT_GLOBAL_PROTECTED',
+      });
+    }
+  }
+
+  /** 区域码无外部依赖（区别于活码的企微侧配置），直接删；scans/成员关系级联清理 */
+  async removeAreaCode(id: string) {
+    await this.assertNotDefaultGlobal(id);
     return this.model.delete({ where: { id } });
+  }
+
+  /** 批量删除：任一目标是默认全局码即整批拒绝 */
+  async removeMany(ids: string[]) {
+    const globals = await this.prisma.areaCode.findMany({
+      where: { id: { in: ids }, memberStores: { none: {} } },
+      select: { id: true },
+    });
+    if (globals.length > 0) {
+      throw new BusinessException({
+        message: '默认全局码为系统保留码，不可删除',
+        errorCode: 'AREACODE_DEFAULT_GLOBAL_PROTECTED',
+      });
+    }
+    return super.removeMany(ids);
   }
 
   /** 落地页 URL：PUBLIC_SCAN_BASE_URL（平台参数 → env → 派生自 PUBLIC_API_URL）+ /scan/a/<code>，热生效 */
@@ -228,22 +216,13 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     return { landingUrl, dataUrl };
   }
 
-  /** 区域码成员门店码查询（区分 REGION / LEGACY_GLOBAL：有成员即 REGION，即使成员暂不可展示） */
-  private async listMemberRows(
-    areaCodeId: string,
-  ): Promise<Array<{ storeCodeId: string; storeId: string | null; storeCodeStatus: string }>> {
+  /** 区域码成员门店 id 列表（无成员 = 默认全局码） */
+  private async listMemberStoreIds(areaCodeId: string): Promise<string[]> {
     const rows = await this.prisma.areaCodeStore.findMany({
       where: { areaCodeId },
-      select: {
-        storeCodeId: true,
-        storeCode: { select: { storeId: true, status: true } },
-      },
+      select: { storeId: true },
     });
-    return rows.map((r: any) => ({
-      storeCodeId: r.storeCodeId,
-      storeId: r.storeCode?.storeId ?? null,
-      storeCodeStatus: r.storeCode?.status ?? 'ACTIVE',
-    }));
+    return rows.map((r: any) => r.storeId).filter(Boolean);
   }
 
   /** 参与匹配的门店候选：营业中、未软删、绑定了启用中的活码；legacy 全局匹配额外要求坐标 */
@@ -305,28 +284,19 @@ export class AreaCodeService extends BaseService<'areaCode'> {
       .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
   }
 
-  /** 依据 code 查询区域码 + 类型 + 区域成员门店 id 列表 */
-  private async resolveScope(areaCode: any): Promise<{
+  /** 依据区域码查询类型：有门店成员 = REGION；无成员 = 默认全局码 LEGACY_GLOBAL */
+  private async resolveScope(areaCode: { id: string }): Promise<{
     kind: AreaCodeKind;
-    regionStoreIds: string[];
-    memberRows: Array<{ storeCodeId: string; storeId: string | null; storeCodeStatus: string }>;
+    storeIds: string[];
   }> {
-    if (areaCode.storeId) {
-      return { kind: 'STORE', regionStoreIds: [], memberRows: [] };
-    }
-    const memberRows = await this.listMemberRows(areaCode.id);
-    const kind: AreaCodeKind = memberRows.length > 0 ? 'REGION' : 'LEGACY_GLOBAL';
-    const regionStoreIds = memberRows
-      .filter((m) => m.storeCodeStatus === 'ACTIVE' && m.storeId)
-      .map((m) => m.storeId!);
-    return { kind, regionStoreIds, memberRows };
+    const storeIds = await this.listMemberStoreIds(areaCode.id);
+    return { kind: storeIds.length > 0 ? 'REGION' : 'LEGACY_GLOBAL', storeIds };
   }
 
   /**
    * 解析扫码门店：
-   * - 门店码（storeId 非空）：直达本店（须营业中 + 绑定启用中活码；无坐标也直达）
-   * - 区域码（有门店码成员）：返回区域门店候选（按距离排序）+ 最近推荐；传 storeId 时返回所选门店
-   * - 历史全局码（无成员）：保持 V1 全量就近匹配
+   * - 区域码（有门店成员）：返回区域门店候选（按距离排序）+ 最近推荐；传 storeId 时返回所选门店
+   * - 默认全局码（无成员）：全国范围就近匹配
    */
   async resolveNearest(
     code: string,
@@ -337,7 +307,7 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     store: AreaCodeStoreCandidate | null;
     stores?: AreaCodeStoreCandidate[];
     recommendedStoreId?: string | null;
-    matchSource: 'FIXED' | 'GEO' | 'REGION' | null;
+    matchSource: 'GEO' | 'REGION' | null;
   }> {
     const areaCode = await this.prisma.areaCode.findUnique({ where: { code } });
     if (!areaCode || areaCode.status !== 'ACTIVE') {
@@ -349,44 +319,10 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     const base = { id: areaCode.id, name: areaCode.name, code: areaCode.code };
     const scope = await this.resolveScope(areaCode);
 
-    // 门店码：直达本店（不依赖坐标）
-    if (scope.kind === 'STORE') {
-      const s = await this.prisma.store.findFirst({
-        where: {
-          id: areaCode.storeId,
-          deletedAt: null,
-          status: 'ACTIVE',
-          liveCodeId: { not: null },
-          liveCode: { status: 'ACTIVE' },
-        },
-        include: { liveCode: { select: { id: true, name: true, qrUrl: true } } },
-      });
-      const store: AreaCodeStoreCandidate | null = s
-        ? {
-            id: s.id,
-            name: s.name,
-            address: s.address,
-            phone: s.phone,
-            latitude: s.latitude,
-            longitude: s.longitude,
-            distanceKm: null,
-            liveCode: s.liveCode
-              ? { id: s.liveCode.id, name: s.liveCode.name, qrUrl: s.liveCode.qrUrl }
-              : null,
-          }
-        : null;
-      return {
-        areaCode: { ...base, kind: 'STORE' },
-        kind: 'STORE',
-        store,
-        matchSource: 'FIXED',
-      };
-    }
-
-    // 区域码：只在该区域成员门店码对应的门店内匹配，扫码先到区域落地页
+    // 区域码：只在该区域所含门店内匹配，扫码先到区域落地页
     if (scope.kind === 'REGION') {
       const candidates = await this.sortedCandidates(opts.latitude, opts.longitude, {
-        storeIds: scope.regionStoreIds,
+        storeIds: scope.storeIds,
         requireCoords: false,
       });
       const store = opts.storeId ? (candidates.find((c) => c.id === opts.storeId) ?? null) : null;
@@ -407,7 +343,7 @@ export class AreaCodeService extends BaseService<'areaCode'> {
       };
     }
 
-    // 历史全局码（兼容旧码）：全量就近匹配
+    // 默认全局码：全国范围就近匹配
     const candidates = await this.sortedCandidates(opts.latitude, opts.longitude, {
       requireCoords: true,
     });
@@ -429,7 +365,7 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     };
   }
 
-  /** 手动选店列表（区域码限区域成员；门店码/历史全局码沿用全量候选；有坐标带距离排序） */
+  /** 手动选店列表（区域码限成员门店；默认全局码沿用全量候选；有坐标带距离排序） */
   async listStores(
     code: string,
     opts: { latitude?: number; longitude?: number } = {},
@@ -445,22 +381,14 @@ export class AreaCodeService extends BaseService<'areaCode'> {
         errorCode: 'AREACODE_NOT_FOUND',
       });
     }
-    const kind: AreaCodeKind = areaCode.storeId
-      ? 'STORE'
-      : (await this.listMemberRows(areaCode.id)).length > 0
-        ? 'REGION'
-        : 'LEGACY_GLOBAL';
+    const { kind, storeIds } = await this.resolveScope(areaCode);
     const base = { id: areaCode.id, name: areaCode.name, code: areaCode.code, kind };
     if (kind === 'REGION') {
-      const memberRows = await this.listMemberRows(areaCode.id);
-      const regionStoreIds = memberRows
-        .filter((m) => m.storeCodeStatus === 'ACTIVE' && m.storeId)
-        .map((m) => m.storeId!);
       return {
         areaCode: base,
         kind,
         stores: await this.sortedCandidates(opts.latitude, opts.longitude, {
-          storeIds: regionStoreIds,
+          storeIds,
           requireCoords: false,
         }),
       };
@@ -472,53 +400,7 @@ export class AreaCodeService extends BaseService<'areaCode'> {
     };
   }
 
-  /**
-   * 批量生成固定门店码（一店一张，幂等）：候选 = 营业中 + 未软删 + 绑定启用中活码的门店。
-   * 已有固定码的店跳过；未绑活码的店不在候选（区域码直达才有效）。
-   * 纯 DB 操作无企微调用，不限速。
-   */
-  async batchCreateForStores(
-    adminId?: string,
-  ): Promise<{ created: number; skippedExisting: number }> {
-    const stores = await this.prisma.store.findMany({
-      where: {
-        deletedAt: null,
-        status: 'ACTIVE',
-        liveCodeId: { not: null },
-        liveCode: { status: 'ACTIVE' },
-      },
-      select: { id: true, name: true },
-      orderBy: [{ sort: 'asc' }, { createdAt: 'desc' }],
-    });
-
-    let created = 0;
-    let skippedExisting = 0;
-    for (const store of stores) {
-      const existing = await this.prisma.areaCode.findUnique({
-        where: { storeId: store.id },
-        select: { id: true },
-      });
-      if (existing) {
-        skippedExisting++;
-        continue;
-      }
-      await this.model.create({
-        data: {
-          name: `${store.name}·门店码`,
-          code: await this.generateCode(),
-          storeId: store.id,
-          createdById: adminId,
-          updatedById: adminId,
-        },
-      });
-      created++;
-    }
-
-    this.logger.log(`门店固定码批量完成: 生成=${created}, 已有跳过=${skippedExisting}`);
-    return { created, skippedExisting };
-  }
-
-  /** 扫码日志：每次 resolve 落一条（GEO 定位匹配 / MANUAL 手动选店 / FIXED 固定门店码直达 / REGION 区域落地页） */
+  /** 扫码日志：每次 resolve 落一条（GEO 定位匹配 / MANUAL 手动选店 / REGION 区域落地页 / FIXED 历史固定码） */
   async recordScan(entry: {
     areaCodeId: string;
     matchedStoreId?: string | null;

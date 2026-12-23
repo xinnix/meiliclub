@@ -47,14 +47,12 @@ export class AreaCodePublicController {
       longitude: lng,
       storeId: storeId || undefined,
     });
-    // 扫码来源：手动选店 MANUAL > 固定码 FIXED > 区域落地页 REGION > 定位 GEO
+    // 扫码来源：手动选店 MANUAL > 区域落地页 REGION > 定位 GEO
     const scanSource = storeId
       ? 'MANUAL'
-      : result.matchSource === 'FIXED'
-        ? 'FIXED'
-        : result.kind === 'REGION'
-          ? 'REGION'
-          : parseSource(source);
+      : result.kind === 'REGION'
+        ? 'REGION'
+        : parseSource(source);
     await this.areaCodeService.recordScan({
       areaCodeId: result.areaCode.id,
       matchedStoreId: result.store?.id ?? null,

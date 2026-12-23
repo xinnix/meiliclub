@@ -71,7 +71,7 @@ describe('StoreLiveCodeBatchService.preflight', () => {
   it('分桶：已绑定跳过；无映射无配对 NO_MAPPING；有映射无员工 MAPPED_NO_EMPLOYEE', async () => {
     const { service } = createCtx({
       stores: [
-        { id: 's1', name: '已绑店', liveCodeId: 'lc_x' },
+        { id: 's1', name: '已绑店', liveCodeId: 'lc_x', liveCode: { qrUrl: 'https://qr/s1' } },
         { id: 's2', name: '裸店', liveCodeId: null },
         { id: 's3', name: '空部门店', liveCodeId: null },
       ],
@@ -82,6 +82,7 @@ describe('StoreLiveCodeBatchService.preflight', () => {
     const report = await service.preflight();
     expect(report.toCreate).toHaveLength(0);
     expect(report.skippedBound.map((s) => s.storeId)).toEqual(['s1']);
+    expect(report.skippedBound[0].qrUrl).toBe('https://qr/s1');
     const reasons = Object.fromEntries(report.missingEmployees.map((m) => [m.storeId, m.reason]));
     expect(reasons['s2']).toBe('NO_MAPPING');
     expect(reasons['s3']).toBe('MAPPED_NO_EMPLOYEE');

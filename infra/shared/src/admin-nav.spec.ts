@@ -38,6 +38,17 @@ describe('ADMIN_NAV 结构', () => {
     }
   });
 
+  it('获客码分组：活码 → 区域码 → 加好友欢迎语 → 小程序物料（门店活码批量并入 /live-codes）', () => {
+    const stores = ADMIN_NAV.find((e) => isNavGroup(e) && e.key === 'stores');
+    expect(stores && isNavGroup(stores)).toBe(true);
+    const codesPages = isNavGroup(stores!)
+      ? stores!.pages.filter((p) => p.section === 'codes').map((p) => p.key)
+      : [];
+    expect(codesPages).toEqual(['/live-codes', '/area-codes', '/welcome-settings', '/qr-material']);
+    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/live-codes')?.label).toBe('活码');
+    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/live-code-batch')).toBeUndefined();
+  });
+
   it('组至少一个页面（空组会把 antd Menu 渲染成死节点）', () => {
     for (const entry of ADMIN_NAV) {
       if (isNavGroup(entry)) expect(entry.pages.length).toBeGreaterThan(0);

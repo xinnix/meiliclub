@@ -249,25 +249,11 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'channel:read',
         section: 'store-staff',
       },
+      // 活码页聚合两 Tab：门店活码批量（一店一码多人接待）+ 企微活码 CRUD
       {
         key: '/live-codes',
-        label: '企微活码',
+        label: '活码',
         icon: 'QrcodeOutlined',
-        permission: 'livecode:read',
-        section: 'codes',
-      },
-      {
-        key: '/welcome-settings',
-        label: '加好友欢迎语',
-        icon: 'MessageOutlined',
-        permission: 'livecode:read',
-        section: 'codes',
-      },
-      // 门店活码批量生成（区域码强化）：一店一码多人接待，依赖企微部门映射
-      {
-        key: '/live-code-batch',
-        label: '门店活码批量',
-        icon: 'TeamOutlined',
         permission: 'livecode:read',
         section: 'codes',
       },
@@ -276,6 +262,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         label: '区域码',
         icon: 'EnvironmentOutlined',
         permission: 'areacode:read',
+        section: 'codes',
+      },
+      {
+        key: '/welcome-settings',
+        label: '加好友欢迎语',
+        icon: 'MessageOutlined',
+        permission: 'livecode:read',
         section: 'codes',
       },
       {
@@ -892,7 +885,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         label: '区域码（扫码就近匹配门店）',
         actions: CRUD(),
       },
-      { resource: 'livecode', label: '企微活码（含门店活码批量）', actions: CRUD() },
+      { resource: 'livecode', label: '活码（门店活码 / 企微活码）', actions: CRUD() },
       {
         resource: 'material',
         label: '小程序物料',
