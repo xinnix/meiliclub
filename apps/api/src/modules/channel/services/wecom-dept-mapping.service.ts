@@ -6,7 +6,10 @@ import { BusinessException } from '../../../core/exceptions';
 export interface DeptMappingRow {
   deptId: number;
   name: string;
+  parentId: number | null;
   parentName: string | null;
+  /** 企微部门排序值（同级按此升序展示） */
+  order: number;
   /** 当前映射的门店（null = 未绑定） */
   store: { id: string; name: string } | null;
   /** 名称自动匹配建议（只建议不裁决；已绑定的部门不再出建议） */
@@ -117,7 +120,9 @@ export class WecomDeptMappingService {
       return {
         deptId: dept.deptId,
         name: dept.name,
+        parentId: dept.parentId ?? null,
         parentName: dept.parentId ? (nameById.get(dept.parentId) ?? null) : null,
+        order: dept.order,
         store: boundStore ? { id: boundStore.id, name: boundStore.name } : null,
         suggestion,
         employeeCount: countByDept.get(dept.deptId) ?? 0,
