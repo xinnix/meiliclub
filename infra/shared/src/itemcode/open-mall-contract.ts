@@ -948,19 +948,19 @@ export const GuideStoresQuerySchema = z.object({
 export type GuideStoresQuery = z.infer<typeof GuideStoresQuerySchema>;
 
 export const GuideStoresStoreSchema = z.object({
-  storeExtId: z.number().int(),          // dealer_dealer.id (isStore=1 未删)
+  storeExtId: z.number().int(), // dealer_dealer.id (isStore=1 未删)
   name: z.string(),
   dealerId: z.number().int().nullable(), // 门店上级经销商 id（parentId 对应非门店行，缺失可 null）
   dealerName: z.string().nullable(),
 });
 
 export const GuideStoresGuideSchema = z.object({
-  guideExtId: z.number().int(),          // user_guide.id
+  guideExtId: z.number().int(), // user_guide.id
   name: z.string(),
   guideCode: z.string().nullable(),
-  phoneTail: z.string().nullable(),      // 手机号后 4 位（脱敏）
+  phoneTail: z.string().nullable(), // 手机号后 4 位（脱敏）
   status: z.number().int().nullable(),
-  ownerType: z.enum(['DEALER', 'HQ']),   // dealerId=总部行 → HQ
+  ownerType: z.enum(['DEALER', 'HQ']), // dealerId=总部行 → HQ
   dealerId: z.number().int().nullable(),
   dealerName: z.string().nullable(),
   storeCount: z.number().int(),
@@ -968,7 +968,7 @@ export const GuideStoresGuideSchema = z.object({
 });
 
 export const GuideStoresResponseSchema = z.object({
-  generatedAt: z.string(),               // ISO
+  generatedAt: z.string(), // ISO
   guides: z.array(GuideStoresGuideSchema),
 });
 export type GuideStoresResponse = z.infer<typeof GuideStoresResponseSchema>;
