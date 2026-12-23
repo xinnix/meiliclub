@@ -30,6 +30,8 @@ export interface StoreBatchCreateBucket {
 export interface StoreBatchSkipItem {
   storeId: string;
   storeName: string;
+  /** 该门店已绑定活码的二维码 URL（待生成时为空） */
+  qrUrl: string | null;
 }
 
 /** 缺员工桶（细分原因，指导运营补数据） */
@@ -138,7 +140,12 @@ export class StoreLiveCodeBatchService {
   }> {
     const stores = await this.prisma.store.findMany({
       where: { deletedAt: null, status: 'ACTIVE' },
-      select: { id: true, name: true, liveCodeId: true },
+      select: {
+        id: true,
+        name: true,
+        liveCodeId: true,
+        liveCode: { select: { qrUrl: true } },
+      },
       orderBy: [{ sort: 'asc' }, { createdAt: 'desc' }],
     });
     const deptRows = await this.prisma.wecomDepartment.findMany({
@@ -162,7 +169,11 @@ export class StoreLiveCodeBatchService {
     const missingEmployees: StoreBatchMissingItem[] = [];
     for (const store of stores) {
       if (store.liveCodeId) {
-        skippedBound.push({ storeId: store.id, storeName: store.name });
+        skippedBound.push({
+          storeId: store.id,
+          storeName: store.name,
+          qrUrl: store.liveCode?.qrUrl ?? null,
+        });
         continue;
       }
       const deptIds = deptIdsByStore.get(store.id) ?? [];

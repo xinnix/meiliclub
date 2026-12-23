@@ -83,7 +83,7 @@ import { PosPage } from './modules/pos';
 import { EmployeeListPage } from './modules/employee';
 import { CustomerTagsPage } from './modules/customer/tags';
 import { MemberPointsPage } from './modules/customer/points';
-import { LiveCodeListPage, StoreLiveCodeBatchPage } from './modules/growth/live-code';
+import { LiveCodesPage } from './modules/growth/live-code';
 import { WelcomeSettingsPage } from './modules/growth/welcome-settings';
 import { AreaCodeListPage } from './modules/growth/area-code';
 import { QrMaterialPage } from './modules/growth/pages/QrMaterialPage';
@@ -167,9 +167,8 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/referral-relations': <ReferralRelationListPage />,
   '/articles': <ArticleListPage />,
   '/article-comments': <ArticleCommentListPage />,
-  '/live-codes': <LiveCodeListPage />,
+  '/live-codes': <LiveCodesPage />,
   '/welcome-settings': <WelcomeSettingsPage />,
-  '/live-code-batch': <StoreLiveCodeBatchPage />,
   '/area-codes': <AreaCodeListPage />,
   '/qr-material': <QrMaterialPage />,
   '/kf/sessions': <SessionListPage />,
@@ -375,6 +374,11 @@ function AppContent() {
               - /copilot-analytics、/agent-tools 已分别并入 /copilot、/agent-profiles，
                 保留重定向兼容历史书签。
             */}
+            {/* 门店活码批量已并入 /live-codes 的第一个 Tab，兼容旧书签 */}
+            <Route
+              path="live-code-batch"
+              element={<Navigate to="/live-codes?tab=store" replace />}
+            />
             <Route path="copilot-analytics" element={<Navigate to="/copilot" replace />} />
             <Route path="agent-tools" element={<Navigate to="/agent-profiles" replace />} />
             {/* 客服设置独立页已撤销（2026-11-19 kf 域回归平台参数·微信生态 Tab），兼容历史书签 */}

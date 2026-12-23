@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState, type Key } from 'react';
-import { Alert, Button, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Input, Modal, Select, Space, Table, Tag } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { getTrpcClient } from '../../../../shared/trpc/trpcClient';
 
-export interface StoreCodeSelectionMeta {
+export interface StoreSelectionMeta {
   id: string;
-  code?: string | null;
-  name?: string | null;
-  storeId?: string | null;
   storeName?: string | null;
+  name?: string | null;
   province?: string | null;
   city?: string | null;
   district?: string | null;
@@ -16,9 +14,7 @@ export interface StoreCodeSelectionMeta {
 
 interface CandidateRow {
   id: string;
-  code: string;
-  name: string;
-  storeId: string | null;
+  storeId: string;
   storeName: string | null;
   province: string | null;
   city: string | null;
@@ -39,21 +35,19 @@ interface CandidateListResponse {
   regionOptions?: RegionOption[];
 }
 
-interface StoreCodeSelectorProps {
+interface StoreSelectorProps {
   value?: string[];
   onChange?: (ids: string[]) => void;
-  selectedMeta?: StoreCodeSelectionMeta[];
-  onMetaChange?: (meta: StoreCodeSelectionMeta[]) => void;
+  selectedMeta?: StoreSelectionMeta[];
+  onMetaChange?: (meta: StoreSelectionMeta[]) => void;
   disabled?: boolean;
 }
 
-function toMeta(row: CandidateRow): StoreCodeSelectionMeta {
+function toMeta(row: CandidateRow): StoreSelectionMeta {
   return {
     id: row.id,
-    code: row.code,
-    name: row.name,
-    storeId: row.storeId,
     storeName: row.storeName,
+    name: row.storeName,
     province: row.province,
     city: row.city,
     district: row.district,
@@ -61,21 +55,21 @@ function toMeta(row: CandidateRow): StoreCodeSelectionMeta {
 }
 
 /**
- * 区域码所含门店码选择器：
- * - 只列已生成且启用的门店码（未生成的不可选）
+ * 区域码所含门店选择器：
+ * - 只列营业中、未软删且绑定了启用中活码的门店
  * - 省/市/区为可选多级筛选条件（任意一级可停），支持关键字搜索与服务端分页
  */
-export function StoreCodeSelector({
+export function StoreSelector({
   value,
   onChange,
   selectedMeta,
   onMetaChange,
   disabled,
-}: StoreCodeSelectorProps) {
+}: StoreSelectorProps) {
   const valueIds = useMemo(() => value ?? [], [value]);
   const [open, setOpen] = useState(false);
   const [draftIds, setDraftIds] = useState<string[]>([]);
-  const [draftMeta, setDraftMeta] = useState<Map<string, StoreCodeSelectionMeta>>(new Map());
+  const [draftMeta, setDraftMeta] = useState<Map<string, StoreSelectionMeta>>(new Map());
   const [filters, setFilters] = useState({
     province: undefined as string | undefined,
     city: undefined as string | undefined,
@@ -92,7 +86,7 @@ export function StoreCodeSelector({
   const loading = open && settledSeq !== requestSeq;
 
   const metaById = useMemo(() => {
-    const map = new Map<string, StoreCodeSelectionMeta>();
+    const map = new Map<string, StoreSelectionMeta>();
     (selectedMeta ?? []).forEach((m) => map.set(m.id, m));
     return map;
   }, [selectedMeta]);
@@ -136,7 +130,7 @@ export function StoreCodeSelector({
   // 打开弹窗时同步表单已选值并触发候选列表加载
   function handleOpen() {
     setDraftIds(valueIds);
-    const next = new Map<string, StoreCodeSelectionMeta>();
+    const next = new Map<string, StoreSelectionMeta>();
     valueIds.forEach((id) => {
       const m = metaById.get(id);
       if (m) next.set(id, m);
@@ -146,12 +140,12 @@ export function StoreCodeSelector({
     setOpen(true);
   }
 
-  // 拉取候选门店码
+  // 拉取候选门店
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     getTrpcClient()
-      .areaCode.listStoreCodeCandidates.query({
+      .areaCode.listStoreCandidates.query({
         page,
         pageSize,
         search: filters.search || undefined,
@@ -185,21 +179,7 @@ export function StoreCodeSelector({
   }
 
   const columns: ColumnType<CandidateRow>[] = [
-    { title: '门店名称', dataIndex: 'storeName', key: 'storeName', width: 200, ellipsis: true },
-    {
-      title: '门店码',
-      key: 'storeCode',
-      width: 200,
-      ellipsis: true,
-      render: (_, r) => (
-        <Space direction="vertical" size={0}>
-          <span>{r.name}</span>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {r.code}
-          </Typography.Text>
-        </Space>
-      ),
-    },
+    { title: '门店名称', dataIndex: 'storeName', key: 'storeName', width: 220, ellipsis: true },
     {
       title: '省 / 市 / 区',
       key: 'region',
@@ -227,7 +207,7 @@ export function StoreCodeSelector({
     const ids = keys.map(String);
     setDraftIds(ids);
     setDraftMeta((prev) => {
-      const next = new Map<string, StoreCodeSelectionMeta>();
+      const next = new Map<string, StoreSelectionMeta>();
       ids.forEach((id) => {
         const row = selectedRows.find((r) => r.id === id) ?? rows.find((r) => r.id === id);
         if (row) next.set(id, toMeta(row));
@@ -242,8 +222,8 @@ export function StoreCodeSelector({
 
   function handleConfirm() {
     onChange?.(draftIds);
-    const metas: StoreCodeSelectionMeta[] = draftIds.map(
-      (id) => draftMeta.get(id) ?? metaById.get(id) ?? { id, name: id },
+    const metas: StoreSelectionMeta[] = draftIds.map(
+      (id) => draftMeta.get(id) ?? metaById.get(id) ?? { id, storeName: id },
     );
     onMetaChange?.(metas);
     setOpen(false);
@@ -255,7 +235,7 @@ export function StoreCodeSelector({
     <>
       <Space wrap>
         <Button type="default" onClick={handleOpen} disabled={disabled}>
-          {selectedCount > 0 ? `已选 ${selectedCount} 个门店码，点击调整` : '选择所含门店码'}
+          {selectedCount > 0 ? `已选 ${selectedCount} 家门店，点击调整` : '选择所含门店'}
         </Button>
         {selectedCount > 0 && !disabled && (
           <Button
@@ -289,16 +269,16 @@ export function StoreCodeSelector({
               </Tag>
             );
           })}
-          {valueIds.length > 30 && <Tag>等共 {valueIds.length} 个</Tag>}
+          {valueIds.length > 30 && <Tag>等共 {valueIds.length} 家</Tag>}
         </div>
       )}
 
       <Modal
-        title="选择门店码（仅列出已生成且启用的门店码）"
+        title="选择门店（仅列出营业中且已绑定启用中活码的门店）"
         open={open}
         onCancel={() => setOpen(false)}
         onOk={handleConfirm}
-        okText={`确定（已选 ${draftIds.length} 个）`}
+        okText={`确定（已选 ${draftIds.length} 家）`}
         width={1040}
         destroyOnClose
       >
@@ -306,7 +286,7 @@ export function StoreCodeSelector({
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="未生成门店码的门店不在列表中；请先在本页点击「批量生成门店码」生成后再来勾选。"
+          message="未绑定启用中活码的门店不在列表中；请先在「活码 → 门店活码」批量生成或手工绑定后再来勾选。"
         />
         <Space wrap style={{ marginBottom: 12 }}>
           <Select
@@ -340,7 +320,7 @@ export function StoreCodeSelector({
           />
           <Input.Search
             allowClear
-            placeholder="搜索门店名 / 门店码 / 码名"
+            placeholder="搜索门店名 / 地址"
             style={{ width: 240 }}
             onSearch={(v) => updateFilters({ search: v })}
           />
@@ -362,7 +342,7 @@ export function StoreCodeSelector({
             pageSize,
             total,
             showSizeChanger: true,
-            showTotal: (t) => `共 ${t} 个可选门店码`,
+            showTotal: (t) => `共 ${t} 家可选门店`,
             onChange: (p, ps) => {
               setPage(p);
               setPageSize(ps);

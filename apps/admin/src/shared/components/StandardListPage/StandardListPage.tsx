@@ -69,6 +69,7 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     renderHeader,
     renderModalContent,
     showDefaultRowActions = false,
+    hideDeleteRow,
     autoOpenEditParam,
   } = props;
 
@@ -408,14 +409,16 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
                             <Button type="link" size="small" onClick={() => handleEdit(record)}>
                               编辑
                             </Button>
-                            <Popconfirm
-                              title="确认删除？"
-                              onConfirm={() => handleDelete(String(record.id))}
-                            >
-                              <Button type="link" size="small" danger>
-                                删除
-                              </Button>
-                            </Popconfirm>
+                            {!(hideDeleteRow?.(record) ?? false) && (
+                              <Popconfirm
+                                title="确认删除？"
+                                onConfirm={() => handleDelete(String(record.id))}
+                              >
+                                <Button type="link" size="small" danger>
+                                  删除
+                                </Button>
+                              </Popconfirm>
+                            )}
                           </Space>
                         ) : renderRowActions ? (
                           renderRowActions(record)
@@ -424,14 +427,16 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
                             <Button type="link" size="small" onClick={() => handleEdit(record)}>
                               编辑
                             </Button>
-                            <Popconfirm
-                              title="确认删除？"
-                              onConfirm={() => handleDelete(String(record.id))}
-                            >
-                              <Button type="link" size="small" danger>
-                                删除
-                              </Button>
-                            </Popconfirm>
+                            {!(hideDeleteRow?.(record) ?? false) && (
+                              <Popconfirm
+                                title="确认删除？"
+                                onConfirm={() => handleDelete(String(record.id))}
+                              >
+                                <Button type="link" size="small" danger>
+                                  删除
+                                </Button>
+                              </Popconfirm>
+                            )}
                           </Space>
                         ),
                     },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { App as AntApp, Button, Modal, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
-import { DownloadOutlined, QrcodeOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { App as AntApp, Modal, Popconfirm, Space, Spin, Tag, Typography } from 'antd';
+import { DownloadOutlined, QrcodeOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
@@ -12,10 +12,17 @@ interface AreaCodeRecord {
   name: string;
   code: string;
   status: 'ACTIVE' | 'DISABLED';
-  kind?: 'STORE' | 'REGION' | 'LEGACY_GLOBAL';
-  storeName?: string | null;
+  kind?: 'REGION' | 'LEGACY_GLOBAL';
+  isDefaultGlobal?: boolean;
   storeCount?: number;
-  memberStoreCodes?: Array<{ id: string; storeName?: string | null; name?: string | null }>;
+  memberStores?: Array<{
+    id: string;
+    storeName?: string | null;
+    name?: string | null;
+    province?: string | null;
+    city?: string | null;
+    district?: string | null;
+  }>;
   scanCount?: number;
   createdAt: string;
   updatedAt: string;
@@ -37,16 +44,9 @@ const STATUS_OPTIONS = [
   { label: '停用', value: 'DISABLED' },
 ];
 
-const KIND_OPTIONS = [
-  { label: '区域码', value: 'REGION' },
-  { label: '门店码', value: 'STORE' },
-  { label: '历史全局码', value: 'LEGACY_GLOBAL' },
-];
-
 const KIND_META: Record<NonNullable<AreaCodeRecord['kind']>, { label: string; color: string }> = {
   REGION: { label: '区域码', color: 'blue' },
-  STORE: { label: '门店码', color: 'purple' },
-  LEGACY_GLOBAL: { label: '历史全局码', color: 'default' },
+  LEGACY_GLOBAL: { label: '默认全局码', color: 'gold' },
 };
 
 export function AreaCodeListPage() {
@@ -80,23 +80,20 @@ export function AreaCodeListPage() {
     }
   }
 
-  const [batching, setBatching] = useState(false);
-
-  async function handleBatchCreate() {
-    setBatching(true);
-    try {
-      const res = await getTrpcClient().areaCode.batchCreateForStores.mutate({});
-      message.success(`批量完成：新生成 ${res.created} 张，已有跳过 ${res.skippedExisting} 张`);
-      invalidate({ resource: 'areaCode', invalidates: ['list'] });
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : '批量生成失败');
-    } finally {
-      setBatching(false);
-    }
-  }
-
   const columns: ColumnType<AreaCodeRecord>[] = [
-    { title: '名称', dataIndex: 'name', key: 'name', width: 180, ellipsis: true },
+    {
+      title: '名称',
+      dataIndex: 'name',
+      key: 'name',
+      width: 200,
+      ellipsis: true,
+      render: (name: string, record) => (
+        <Space size={6}>
+          <span>{name}</span>
+          {record.kind === 'LEGACY_GLOBAL' && <Tag color="gold">默认全局码</Tag>}
+        </Space>
+      ),
+    },
     {
       title: '类型',
       dataIndex: 'kind',
@@ -108,7 +105,7 @@ export function AreaCodeListPage() {
       },
     },
     {
-      title: '区域码 / 门店码',
+      title: '区域码',
       dataIndex: 'code',
       key: 'code',
       width: 140,
@@ -119,32 +116,25 @@ export function AreaCodeListPage() {
       ),
     },
     {
-      title: '绑定门店 / 所含门店码',
+      title: '所含门店',
       key: 'stores',
-      width: 220,
+      width: 260,
       ellipsis: true,
       render: (_, record) => {
-        if (record.kind === 'STORE') {
-          return record.storeName ? (
-            <Tag color="purple">{record.storeName}</Tag>
-          ) : (
-            <Tag color="default">未绑定门店</Tag>
-          );
+        if (record.kind !== 'REGION') {
+          return <Tag color="default">全国范围就近匹配</Tag>;
         }
-        if (record.kind === 'REGION') {
-          const names = (record.memberStoreCodes ?? [])
-            .map((m) => m.storeName ?? m.name)
-            .filter(Boolean)
-            .slice(0, 3)
-            .join('、');
-          return (
-            <span title={names}>
-              <Tag color="blue">{record.storeCount ?? 0} 个门店码</Tag>
-              {names && <span style={{ color: '#8a8a92', fontSize: 12 }}>{names}</span>}
-            </span>
-          );
-        }
-        return <Tag color="default">未配置门店码</Tag>;
+        const names = (record.memberStores ?? [])
+          .map((m) => m.storeName ?? m.name)
+          .filter(Boolean)
+          .slice(0, 3)
+          .join('、');
+        return (
+          <span title={names}>
+            <Tag color="blue">{record.storeCount ?? 0} 家门店</Tag>
+            {names && <span style={{ color: '#8a8a92', fontSize: 12 }}>{names}</span>}
+          </span>
+        );
       },
     },
     {
@@ -180,9 +170,9 @@ export function AreaCodeListPage() {
         formComponent={AreaCodeForm}
         formWidth={520}
         showDefaultRowActions
+        hideDeleteRow={(record) => record.kind === 'LEGACY_GLOBAL'}
         searchFields={[{ field: 'search', placeholder: '搜索名称 / 区域码' }]}
         filterFields={[
-          { field: 'kind', type: 'select', options: KIND_OPTIONS, placeholder: '类型' },
           { field: 'status', type: 'select', options: STATUS_OPTIONS, placeholder: '状态' },
         ]}
         permissions={{
@@ -190,18 +180,6 @@ export function AreaCodeListPage() {
           update: 'areacode:update',
           delete: 'areacode:delete',
         }}
-        renderHeader={() => (
-          <Popconfirm
-            title="为所有绑定活码的营业门店批量生成门店码？"
-            description="一店一张（扫码直达本店），已生成的自动跳过；先生成门店码，才能被区域码勾选。"
-            okButtonProps={{ loading: batching }}
-            onConfirm={() => void handleBatchCreate()}
-          >
-            <Button type="primary" ghost icon={<ThunderboltOutlined />} loading={batching}>
-              批量生成门店码
-            </Button>
-          </Popconfirm>
-        )}
         renderRowActions={(record) => (
           <Space size={8}>
             <a onClick={() => handleShowQr(record)}>
@@ -230,7 +208,7 @@ export function AreaCodeListPage() {
       />
 
       <Modal
-        title={`区域码 / 门店码二维码 · ${qrModal.name ?? ''}`}
+        title={`区域码二维码 · ${qrModal.name ?? ''}`}
         open={qrModal.open}
         onCancel={() => setQrModal({ open: false })}
         footer={null}
@@ -252,11 +230,9 @@ export function AreaCodeListPage() {
               落地页：{qrModal.landingUrl}
             </Typography.Paragraph>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-              {qrModal.kind === 'STORE'
-                ? '投放于门店物料；客户扫码后直达本店并展示门店企微活码。'
-                : qrModal.kind === 'REGION'
-                  ? '投放于城市/商圈物料；客户扫码先进入区域落地页，定位推荐或手动选择门店后再展示门店企微活码。'
-                  : '历史全局码：客户扫码后按定位在全国已绑定活码门店中就近匹配；建议编辑该码补充门店码成员。'}
+              {qrModal.kind === 'REGION'
+                ? '投放于城市/商圈物料；客户扫码先进入区域落地页，定位推荐或手动选择门店后再展示门店企微活码。'
+                : '默认全局码：客户扫码后按定位在全国已绑定活码门店中就近匹配。'}
             </Typography.Paragraph>
             <a href={qrModal.dataUrl} download={`区域码-${qrModal.name ?? qrModal.landingUrl}.png`}>
               <DownloadOutlined /> 下载二维码

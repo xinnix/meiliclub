@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, App as AntApp, Button, Card, Space, Statistic, Table, Tag, Typography } from 'antd';
+import {
+  Alert,
+  App as AntApp,
+  Button,
+  Card,
+  Image,
+  Space,
+  Statistic,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { CaretRightOutlined, ReloadOutlined } from '@ant-design/icons';
 import { PermissionGuard } from '../../../../shared/components/PermissionGuard';
@@ -28,6 +39,7 @@ interface CreateBucket {
 interface SkipItem {
   storeId: string;
   storeName: string;
+  qrUrl?: string | null;
 }
 
 interface MissingItem {
@@ -162,6 +174,21 @@ export function StoreLiveCodeBatchPage() {
     },
   ];
 
+  const boundColumns: ColumnType<SkipItem>[] = [
+    { title: '门店', dataIndex: 'storeName', width: 200 },
+    {
+      title: '门店活码二维码',
+      key: 'qrUrl',
+      width: 120,
+      render: (_, row) =>
+        row.qrUrl ? (
+          <Image width={48} src={row.qrUrl} alt={`${row.storeName} 活码二维码`} />
+        ) : (
+          <Tag>待生成</Tag>
+        ),
+    },
+  ];
+
   const failedColumns: ColumnType<ExecuteResult['failed'][number]>[] = [
     { title: '门店', dataIndex: 'storeName', width: 200 },
     { title: '失败原因', dataIndex: 'reason' },
@@ -229,6 +256,17 @@ export function StoreLiveCodeBatchPage() {
           loading={loading}
           columns={createColumns}
           dataSource={data?.toCreate ?? []}
+          pagination={{ pageSize: 10, showSizeChanger: false }}
+          size="middle"
+          style={{ marginBottom: 24 }}
+        />
+
+        <Typography.Title level={5}>已绑定门店（可查看二维码）</Typography.Title>
+        <Table
+          rowKey="storeId"
+          loading={loading}
+          columns={boundColumns}
+          dataSource={data?.skippedBound ?? []}
           pagination={{ pageSize: 10, showSizeChanger: false }}
           size="middle"
           style={{ marginBottom: 24 }}

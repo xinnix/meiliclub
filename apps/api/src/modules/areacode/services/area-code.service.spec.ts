@@ -1,187 +1,80 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AreaCodeService } from './area-code.service';
 
-/** 区域码/门店码：resolve 分支 + 批量生成幂等 + 区域成员校验 */
+/** 区域码：resolve 分支 + 门店成员校验 + 默认全局码保护 */
 function createCtx(opts: {
   areaCode?: any;
-  fixedStore?: any;
   stores?: any[];
-  existingCodes?: string[]; // 已有固定码的 storeId
-  memberRows?: Array<{
-    storeCodeId: string;
-    storeCode: { storeId: string | null; status: string };
-  }>;
-  storeCodeRows?: Array<{ id: string; storeId: string | null; status: string }>;
+  memberStoreIds?: string[];
+  globalIds?: string[];
 }) {
   const create = vi.fn(async ({ data }: any) => ({ id: 'new_ac', ...data }));
   const update = vi.fn(async ({ where, data }: any) => ({ id: where.id, ...data }));
-  const deleteMany = vi.fn(async () => ({ count: 0 }));
+  const remove = vi.fn(async ({ where }: any) => ({ id: where.id }));
+  const removeMany = vi.fn(async () => ({ count: 1 }));
+  const memberDeleteMany = vi.fn(async () => ({ count: 0 }));
   const memberCreateMany = vi.fn(async ({ data }: any) => ({ count: data.length }));
+  const baseAreaCode: any = opts.areaCode ?? null;
   const prisma: any = {
     areaCode: {
-      findUnique: vi.fn(async ({ where }: any) =>
-        opts.areaCode && opts.areaCode.code === where.code ? opts.areaCode : null,
-      ),
+      findUnique: vi.fn(async ({ where }: any) => {
+        if (!baseAreaCode) return null;
+        if (where.code !== undefined && baseAreaCode.code === where.code) return baseAreaCode;
+        if (where.id !== undefined && baseAreaCode.id === where.id) return baseAreaCode;
+        return null;
+      }),
       findMany: vi.fn(async ({ where }: any = {}) => {
-        if (where?.id?.in) {
-          return (opts.storeCodeRows ?? []).filter((r) => where.id.in.includes(r.id));
+        const globalSet = new Set(opts.globalIds ?? []);
+        if (where?.memberStores?.none) {
+          return (where.id?.in ?? [])
+            .filter((id: string) => globalSet.has(id))
+            .map((id: string) => ({ id }));
         }
         return [];
       }),
       create,
       update,
+      delete: remove,
+      deleteMany: removeMany,
     },
     areaCodeStore: {
-      findMany: vi.fn(async () => opts.memberRows ?? []),
-      deleteMany,
+      findMany: vi.fn(async () => (opts.memberStoreIds ?? []).map((storeId) => ({ storeId }))),
+      deleteMany: memberDeleteMany,
       createMany: memberCreateMany,
     },
     store: {
-      // 固定码分支的直查（findFirst）
-      findFirst: vi.fn(async () => opts.fixedStore ?? null),
-      // 候选/批量候选（findMany）= 支持按 id in 过滤（区域成员限定）
       findMany: vi.fn(async ({ where }: any = {}) => {
-        let list = (opts.stores ?? []).filter(
-          (s: any) => !(opts.existingCodes ?? []).includes(s.id),
-        );
-        if (where?.id?.in) {
-          list = list.filter((s: any) => where.id.in.includes(s.id));
+        let list = [...(opts.stores ?? [])];
+        if (where?.id?.in) list = list.filter((s: any) => where.id.in.includes(s.id));
+        if (where?.liveCodeId && Object.prototype.hasOwnProperty.call(where.liveCodeId, 'not')) {
+          list = list.filter((s: any) => s.liveCodeId != null && s.liveCode?.status === 'ACTIVE');
         }
-        if (where?.latitude?.not === null || where?.latitude?.not !== undefined) {
-          // 全局匹配要求有坐标；区域码传 requireCoords=false 时不带该条件
-          if (where.latitude && Object.prototype.hasOwnProperty.call(where.latitude, 'not')) {
-            list = list.filter((s: any) => s.latitude != null && s.longitude != null);
-          }
+        if (where?.latitude && Object.prototype.hasOwnProperty.call(where.latitude, 'not')) {
+          list = list.filter((s: any) => s.latitude != null && s.longitude != null);
         }
-        return list as any;
+        return list;
       }),
     },
     $transaction: vi.fn(async (fn: any) => fn(prisma)),
   };
   const settings: any = { get: vi.fn(() => 'https://scan.example.com') };
   const service = new AreaCodeService(prisma, settings);
-  // 拦截 generateCode（查重走 prisma.areaCode.findUnique，code 查询形状不同——直接 mock 方法）
   vi.spyOn(service, 'generateCode').mockResolvedValue('ac_test0001');
-  return { service, create, update, prisma, deleteMany, memberCreateMany };
+  return {
+    service,
+    create,
+    update,
+    remove,
+    removeMany,
+    prisma,
+    memberCreateMany,
+    memberDeleteMany,
+  };
 }
 
-const AC_BASE = { id: 'ac1', name: '测试码', code: 'ac_fixed001', status: 'ACTIVE' };
+const AC_REGION = { id: 'ac1', name: '厦门', code: 'ac_region01', status: 'ACTIVE' };
 
-describe('AreaCodeService.resolveNearest 固定门店码', () => {
-  it('固定码：门店营业且绑定启用中活码 → 直达本店（无坐标也可），matchSource=FIXED', async () => {
-    const { service } = createCtx({
-      areaCode: { ...AC_BASE, storeId: 's1' },
-      fixedStore: {
-        id: 's1',
-        name: '滨江店',
-        address: 'x',
-        phone: 'y',
-        latitude: null, // 固定码无坐标也直达
-        longitude: null,
-        liveCode: { id: 'lc1', name: '店码', qrUrl: 'https://qrcode' },
-      },
-    });
-    const result = await service.resolveNearest('ac_fixed001', {});
-    expect(result.matchSource).toBe('FIXED');
-    expect(result.store).toMatchObject({ id: 's1', name: '滨江店' });
-    expect(result.store?.liveCode?.qrUrl).toBe('https://qrcode');
-    expect(result.store?.latitude).toBeNull();
-  });
-
-  it('固定码：门店已停业 → store=null（H5 走手动选店兜底），仍标 FIXED', async () => {
-    const { service } = createCtx({
-      areaCode: { ...AC_BASE, storeId: 's1' },
-      fixedStore: null, // findFirst 过滤掉停业店
-    });
-    const result = await service.resolveNearest('ac_fixed001', {});
-    expect(result.store).toBeNull();
-    expect(result.matchSource).toBe('FIXED');
-  });
-
-  it('全局码（无 storeId）：带坐标走就近匹配，matchSource=GEO', async () => {
-    const { service } = createCtx({
-      areaCode: { ...AC_BASE, storeId: null },
-      stores: [
-        {
-          id: 's1',
-          name: '滨江店',
-          address: null,
-          phone: null,
-          latitude: 30.2,
-          longitude: 120.2,
-          liveCode: { id: 'lc1', name: 'lc', qrUrl: 'q' },
-        },
-        {
-          id: 's2',
-          name: '城西店',
-          address: null,
-          phone: null,
-          latitude: 31.2,
-          longitude: 121.2,
-          liveCode: { id: 'lc2', name: 'lc2', qrUrl: 'q2' },
-        },
-      ],
-    });
-    const result = await service.resolveNearest('ac_fixed001', {
-      latitude: 30.21,
-      longitude: 120.21,
-    });
-    expect(result.matchSource).toBe('GEO');
-    expect(result.store?.id).toBe('s1');
-    expect(result.store?.distanceKm).not.toBeNull();
-  });
-});
-
-describe('AreaCodeService.batchCreateForStores', () => {
-  it('候选门店逐一生成，候选即过滤无活码店；重跑时已生成的被 findUnique 拦截', async () => {
-    const existing: string[] = [];
-    const { service, create, prisma } = createCtx({
-      stores: [
-        { id: 's1', name: '滨江店' },
-        { id: 's2', name: '城西店' },
-      ],
-    });
-    // 第一次调用 findUnique 返回 null（无已有码）；后续模拟 s1 已生成
-    prisma.areaCode.findUnique = vi.fn(async ({ where }: any) =>
-      where.storeId && existing.includes(where.storeId) ? { id: 'x' } : null,
-    );
-    create.mockImplementation(async ({ data }: any) => {
-      existing.push(data.storeId);
-      return data;
-    });
-
-    const first = await service.batchCreateForStores('admin1');
-    expect(first).toEqual({ created: 2, skippedExisting: 0 });
-    expect(create).toHaveBeenCalledTimes(2);
-
-    const second = await service.batchCreateForStores('admin1');
-    expect(second).toEqual({ created: 0, skippedExisting: 2 });
-    expect(create).toHaveBeenCalledTimes(2); // 幂等：无新增
-  });
-
-  it('创建透传 storeId 并校验门店 ACTIVE', async () => {
-    const { service, create, prisma } = createCtx({});
-    prisma.store.findFirst = vi.fn(async () => null);
-    await expect(
-      service.createAreaCode({ name: 'x', storeId: 's_missing' } as any),
-    ).rejects.toMatchObject({ errorCode: 'AREACODE_STORE_NOT_FOUND' });
-    expect(create).not.toHaveBeenCalled();
-
-    prisma.store.findFirst = vi.fn(async () => ({ id: 's1' }));
-    await service.createAreaCode({ name: 'x', storeId: 's1' } as any, 'admin1');
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ storeId: 's1' }) }),
-    );
-  });
-});
-
-const REGION_MEMBER_ROWS = [
-  { storeCodeId: 'sc1', storeCode: { storeId: 's1', status: 'ACTIVE' } },
-  { storeCodeId: 'sc2', storeCode: { storeId: 's2', status: 'ACTIVE' } },
-  { storeCodeId: 'sc3', storeCode: { storeId: 's3', status: 'ACTIVE' } },
-];
-
-const REGION_STORES = [
+const STORES = [
   {
     id: 's1',
     name: '厦门思明店',
@@ -189,7 +82,8 @@ const REGION_STORES = [
     phone: '1',
     latitude: 24.45,
     longitude: 118.09,
-    liveCode: { id: 'lc1', name: 'lc', qrUrl: 'q1' },
+    liveCodeId: 'lc1',
+    liveCode: { id: 'lc1', name: 'lc', qrUrl: 'q1', status: 'ACTIVE' },
   },
   {
     id: 's2',
@@ -198,7 +92,8 @@ const REGION_STORES = [
     phone: '2',
     latitude: 24.51,
     longitude: 118.15,
-    liveCode: { id: 'lc2', name: 'lc2', qrUrl: 'q2' },
+    liveCodeId: 'lc2',
+    liveCode: { id: 'lc2', name: 'lc2', qrUrl: 'q2', status: 'ACTIVE' },
   },
   {
     id: 's4',
@@ -207,63 +102,60 @@ const REGION_STORES = [
     phone: '4',
     latitude: 30.2,
     longitude: 120.2,
-    liveCode: { id: 'lc4', name: 'lc4', qrUrl: 'q4' },
+    liveCodeId: 'lc4',
+    liveCode: { id: 'lc4', name: 'lc4', qrUrl: 'q4', status: 'ACTIVE' },
   },
 ];
 
-describe('AreaCodeService 区域码（区域成员 = 门店码）', () => {
-  const REGION_BASE = { id: 'ac_region', name: '厦门', code: 'ac_region1', status: 'ACTIVE' };
-
-  it('区域码 resolve 不带 storeId：先返回区域落地页数据，限定区域成员门店并按距离推荐', async () => {
+describe('AreaCodeService.resolveNearest 区域码', () => {
+  it('不带 storeId：先返回区域落地页数据，限定成员门店并按距离推荐', async () => {
     const { service } = createCtx({
-      areaCode: { ...REGION_BASE, storeId: null },
-      memberRows: REGION_MEMBER_ROWS,
-      stores: REGION_STORES,
+      areaCode: AC_REGION,
+      memberStoreIds: ['s1', 's2'],
+      stores: STORES,
     });
-    const result = await service.resolveNearest('ac_region1', {
+    const result = await service.resolveNearest('ac_region01', {
       latitude: 24.5,
       longitude: 118.12,
     });
     expect(result.kind).toBe('REGION');
     expect(result.matchSource).toBeNull();
-    expect(result.store).toBeNull(); // 不直接透传门店卡
-    expect(result.stores?.map((s) => s.id)).toEqual(['s2', 's1']); // 仅区域成员，不含 s4
+    expect(result.store).toBeNull();
+    expect(result.stores?.map((s) => s.id)).toEqual(['s2', 's1']);
     expect(result.recommendedStoreId).toBe('s2');
   });
 
-  it('区域码带 storeId：返回所选区域成员门店', async () => {
+  it('带 storeId：返回所选成员门店，非成员不可被选中', async () => {
     const { service } = createCtx({
-      areaCode: { ...REGION_BASE, storeId: null },
-      memberRows: REGION_MEMBER_ROWS,
-      stores: REGION_STORES,
+      areaCode: AC_REGION,
+      memberStoreIds: ['s1', 's2'],
+      stores: STORES,
     });
-    const result = await service.resolveNearest('ac_region1', { storeId: 's1' });
-    expect(result.kind).toBe('REGION');
+    const result = await service.resolveNearest('ac_region01', { storeId: 's1' });
     expect(result.store?.id).toBe('s1');
     expect(result.matchSource).toBe('REGION');
-    // 非区域成员不可被选中
-    const rejected = await service.resolveNearest('ac_region1', { storeId: 's4' });
+    const rejected = await service.resolveNearest('ac_region01', { storeId: 's4' });
     expect(rejected.store).toBeNull();
   });
 
-  it('区域码 listStores 只返回区域成员门店', async () => {
+  it('listStores 只返回区域成员门店', async () => {
     const { service } = createCtx({
-      areaCode: { ...REGION_BASE, storeId: null },
-      memberRows: REGION_MEMBER_ROWS,
-      stores: REGION_STORES,
+      areaCode: AC_REGION,
+      memberStoreIds: ['s1', 's2'],
+      stores: STORES,
     });
-    const result = await service.listStores('ac_region1');
+    const result = await service.listStores('ac_region01');
     expect(result.kind).toBe('REGION');
     expect(result.stores.map((s) => s.id).sort()).toEqual(['s1', 's2']);
   });
 
-  it('历史全局码（无成员）：保持旧行为全量就近匹配，kind=LEGACY_GLOBAL', async () => {
+  it('默认全局码（无成员）：全量就近匹配，kind=LEGACY_GLOBAL', async () => {
     const { service } = createCtx({
-      areaCode: { ...REGION_BASE, storeId: null },
-      memberRows: [],
-      stores: REGION_STORES,
+      areaCode: { ...AC_REGION, id: 'ac_global', code: 'ac_global01' },
+      memberStoreIds: [],
+      stores: STORES,
     });
-    const result = await service.resolveNearest('ac_region1', {
+    const result = await service.resolveNearest('ac_global01', {
       latitude: 24.5,
       longitude: 118.12,
     });
@@ -272,62 +164,21 @@ describe('AreaCodeService 区域码（区域成员 = 门店码）', () => {
     expect(result.matchSource).toBe('GEO');
   });
 
-  it('门店码 kind=STORE：扫码直达本店', async () => {
+  it('已停用区域码：拒绝解析', async () => {
     const { service } = createCtx({
-      areaCode: { ...REGION_BASE, storeId: 's1' },
-      fixedStore: {
-        id: 's1',
-        name: '厦门思明店',
-        address: null,
-        phone: null,
-        latitude: 24.45,
-        longitude: 118.09,
-        liveCode: { id: 'lc1', name: 'lc', qrUrl: 'q1' },
-      },
+      areaCode: { ...AC_REGION, status: 'DISABLED' },
+      stores: STORES,
     });
-    const result = await service.resolveNearest('ac_region1', {});
-    expect(result.kind).toBe('STORE');
-    expect(result.areaCode.kind).toBe('STORE');
-    expect(result.store?.id).toBe('s1');
+    await expect(service.resolveNearest('ac_region01', {})).rejects.toMatchObject({
+      errorCode: 'AREACODE_NOT_FOUND',
+    });
   });
+});
 
-  it('区域成员校验：不存在/非门店码/停用门店码均拒绝', async () => {
-    const { service, create } = createCtx({
-      areaCode: { ...REGION_BASE, storeId: null },
-      storeCodeRows: [
-        { id: 'sc1', storeId: 's1', status: 'ACTIVE' },
-        { id: 'bad_region', storeId: null, status: 'ACTIVE' },
-        { id: 'bad_disabled', storeId: 's2', status: 'DISABLED' },
-      ],
-    });
-    await expect(
-      service.createAreaCode({ name: '厦门', storeCodeIds: ['missing'] } as any, 'admin1'),
-    ).rejects.toMatchObject({ errorCode: 'AREACODE_STORE_CODE_NOT_FOUND' });
-    await expect(
-      service.createAreaCode(
-        { name: '厦门', storeCodeIds: ['sc1', 'bad_region'] } as any,
-        'admin1',
-      ),
-    ).rejects.toMatchObject({ errorCode: 'AREACODE_STORE_CODE_INVALID' });
-    await expect(
-      service.createAreaCode({ name: '厦门', storeCodeIds: ['bad_disabled'] } as any, 'admin1'),
-    ).rejects.toMatchObject({ errorCode: 'AREACODE_STORE_CODE_INVALID' });
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it('创建区域码：校验通过后写 area_codes + area_code_stores 成员', async () => {
-    const { service, create, memberCreateMany } = createCtx({
-      areaCode: { ...REGION_BASE, storeId: null },
-      storeCodeRows: [
-        { id: 'sc1', storeId: 's1', status: 'ACTIVE' },
-        { id: 'sc2', storeId: 's2', status: 'ACTIVE' },
-      ],
-    });
-    // 区域码 code 由 generateCode 返回 ac_test0001
-    await service.createAreaCode(
-      { name: '厦门', storeCodeIds: ['sc1', 'sc2', 'sc1'] } as any,
-      'admin1',
-    );
+describe('AreaCodeService 创建/更新（门店成员）', () => {
+  it('创建区域码：校验通过后写 area_codes + area_code_stores(store_id) 成员并去重', async () => {
+    const { service, create, memberCreateMany } = createCtx({ stores: STORES });
+    await service.createAreaCode({ name: '厦门', storeIds: ['s1', 's2', 's1'] } as any, 'admin1');
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ name: '厦门', code: 'ac_test0001', createdById: 'admin1' }),
@@ -335,22 +186,95 @@ describe('AreaCodeService 区域码（区域成员 = 门店码）', () => {
     );
     expect(memberCreateMany).toHaveBeenCalledWith({
       data: [
-        { areaCodeId: 'new_ac', storeCodeId: 'sc1' },
-        { areaCodeId: 'new_ac', storeCodeId: 'sc2' },
+        { areaCodeId: 'new_ac', storeId: 's1' },
+        { areaCodeId: 'new_ac', storeId: 's2' },
       ],
       skipDuplicates: true,
     });
   });
 
-  it('update 互斥校验：storeId 与 storeCodeIds 不能同时存在', async () => {
-    const { service } = createCtx({
-      areaCode: { ...REGION_BASE, storeId: null },
+  it('创建校验：门店不存在/未绑定活码/停用均拒绝', async () => {
+    const { service, create } = createCtx({
+      stores: [STORES[0], { ...STORES[2], liveCodeId: null, liveCode: null }],
     });
-    // getOneOrThrowLocal 走 areaCode.findUnique({ where: { id } })，mock 只按 code 命中 → 需覆盖
-    const prismaRef = (service as any).prisma;
-    prismaRef.areaCode.findUnique = vi.fn(async () => ({ ...REGION_BASE, storeId: null }));
     await expect(
-      service.updateAreaCode('ac_region', { storeId: 's1', storeCodeIds: ['sc1'] } as any, 'a1'),
-    ).rejects.toMatchObject({ errorCode: 'AREACODE_SCOPE_CONFLICT' });
+      service.createAreaCode({ name: '厦门', storeIds: ['missing'] } as any, 'admin1'),
+    ).rejects.toMatchObject({ errorCode: 'AREACODE_STORE_INVALID' });
+    await expect(
+      service.createAreaCode({ name: '厦门', storeIds: ['s1', 's4'] } as any, 'admin1'),
+    ).rejects.toMatchObject({ errorCode: 'AREACODE_STORE_INVALID' });
+    await expect(
+      service.createAreaCode({ name: '厦门', storeIds: [] } as any, 'admin1'),
+    ).rejects.toMatchObject({ errorCode: 'AREACODE_STORES_REQUIRED' });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('更新区域码：替换成员门店', async () => {
+    const { service, update, memberDeleteMany, memberCreateMany } = createCtx({
+      areaCode: AC_REGION,
+      memberStoreIds: ['s1'],
+      stores: STORES,
+    });
+    await service.updateAreaCode('ac1', { name: '厦门新', storeIds: ['s2'] } as any, 'admin1');
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'ac1' },
+        data: expect.objectContaining({ name: '厦门新' }),
+      }),
+    );
+    expect(memberDeleteMany).toHaveBeenCalledWith({ where: { areaCodeId: 'ac1' } });
+    expect(memberCreateMany).toHaveBeenCalledWith({
+      data: [{ areaCodeId: 'ac1', storeId: 's2' }],
+      skipDuplicates: true,
+    });
+  });
+
+  it('默认全局码：仅允许改名/启停，禁止配置所含门店', async () => {
+    const { service, update, memberCreateMany } = createCtx({
+      areaCode: { id: 'ac_global', name: '默认全局码', code: 'ac_global01', status: 'ACTIVE' },
+      memberStoreIds: [],
+      stores: STORES,
+    });
+    await service.updateAreaCode('ac_global', { name: '改名', status: 'DISABLED' } as any, 'a1');
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'ac_global' },
+        data: expect.objectContaining({ name: '改名', status: 'DISABLED' }),
+      }),
+    );
+    await expect(
+      service.updateAreaCode('ac_global', { storeIds: ['s1'] } as any, 'a1'),
+    ).rejects.toMatchObject({ errorCode: 'AREACODE_DEFAULT_GLOBAL_LOCKED' });
+    expect(memberCreateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('AreaCodeService 删除保护', () => {
+  it('默认全局码不可删除', async () => {
+    const { service, remove } = createCtx({
+      areaCode: { id: 'ac_global', name: '默认全局码', code: 'ac_global01', status: 'ACTIVE' },
+      memberStoreIds: [],
+    });
+    await expect(service.removeAreaCode('ac_global')).rejects.toMatchObject({
+      errorCode: 'AREACODE_DEFAULT_GLOBAL_PROTECTED',
+    });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('区域码可直接删除（成员/扫码级联清理）', async () => {
+    const { service, remove } = createCtx({
+      areaCode: AC_REGION,
+      memberStoreIds: ['s1'],
+    });
+    await service.removeAreaCode('ac1');
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'ac1' } });
+  });
+
+  it('deleteMany：含默认全局码时整批拒绝', async () => {
+    const { service, removeMany } = createCtx({ globalIds: ['ac_global'] });
+    await expect(service.removeMany(['ac1', 'ac_global'])).rejects.toMatchObject({
+      errorCode: 'AREACODE_DEFAULT_GLOBAL_PROTECTED',
+    });
+    expect(removeMany).not.toHaveBeenCalled();
   });
 });

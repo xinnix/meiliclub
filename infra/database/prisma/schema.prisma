@@ -1308,7 +1308,7 @@ model Store {
   settlementRecords StoreSettlementRecord[]
   merchant          Merchant?               @relation("MerchantStore")
   liveCode          LiveCode?               @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
-  fixedAreaCode     AreaCode?               @relation("AreaCodeStore") // 固定门店码（一店最多一张，unique 于 area_codes.store_id）
+  areaCodeMembers   AreaCodeStore[]         @relation("AreaCodeStoreMember")
 
   @@index([status])
   @@index([deletedAt])
@@ -1511,8 +1511,6 @@ model AreaCode {
   id          String         @id @default(cuid())
   name        String
   code        String         @unique // ac_ + 8 位 base36（本地生成，仅作落地页路由参数，无企微 state ≤30 字节约束）
-  // 固定门店码：非空 = 扫码直达本店（门店物料场景，一店最多一张）；空 = 全局就近匹配（V1 行为）
-  storeId     String?        @unique @map("store_id")
   status      AreaCodeStatus @default(ACTIVE)
   createdById String?        @map("created_by_id")
   updatedById String?        @map("updated_by_id")
@@ -1521,27 +1519,25 @@ model AreaCode {
 
   createdBy Admin?         @relation("AreaCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy Admin?         @relation("AreaCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  store     Store?         @relation("AreaCodeStore", fields: [storeId], references: [id], onDelete: SetNull)
   scans     AreaCodeScan[]
-  // 区域码 → 所含门店码（成员必须是 storeId 非空的门店码）
-  memberStoreCodes AreaCodeStore[] @relation("AreaCodeMembers")
-  memberOf         AreaCodeStore[] @relation("AreaCodeMemberOf")
+  // 区域码 → 所含门店；无成员 = 系统保留的默认全局码（全国就近匹配）
+  memberStores AreaCodeStore[] @relation("AreaCodeMembers")
 
   @@map("area_codes")
 }
 
-// 区域码 ↔ 门店码关联（区域码 storeId 为空；成员 storeCodeId 必须是 storeId 非空的门店码）
+// 区域码 ↔ 门店关联（成员门店；无成员的区域码即默认全局码）
 model AreaCodeStore {
-  id          String   @id @default(cuid())
-  areaCodeId  String   @map("area_code_id")
-  storeCodeId String   @map("store_code_id")
-  createdAt   DateTime @default(now()) @map("created_at")
+  id         String   @id @default(cuid())
+  areaCodeId String   @map("area_code_id")
+  storeId    String   @map("store_id")
+  createdAt  DateTime @default(now()) @map("created_at")
 
-  areaCode  AreaCode @relation("AreaCodeMembers", fields: [areaCodeId], references: [id], onDelete: Cascade)
-  storeCode AreaCode @relation("AreaCodeMemberOf", fields: [storeCodeId], references: [id], onDelete: Cascade)
+  areaCode AreaCode @relation("AreaCodeMembers", fields: [areaCodeId], references: [id], onDelete: Cascade)
+  store    Store    @relation("AreaCodeStoreMember", fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@unique([areaCodeId, storeCodeId])
-  @@index([storeCodeId])
+  @@unique([areaCodeId, storeId])
+  @@index([storeId])
   @@map("area_code_stores")
 }
 
