@@ -1289,6 +1289,10 @@ model Store {
   dealerId        String?     @map("dealer_id") // 所属经销商（channel_dealers 外键，随源端 parentId 解析）
   latitude        Float? // 纬度（源端 coordinates [lat, lng] 数组解析）
   longitude       Float? // 经度
+  // 区域筛选字段：同步门店从上级 Dealer 回填，手工门店可编辑；省/市/区仅作筛选条件（可选任意级）
+  province        String?
+  city            String?
+  district        String?
   sourceUpdatedAt DateTime?   @map("source_updated_at") // 源端 updateTime（对账展示）
   createdById     String?     @map("created_by_id")
   createdAt       DateTime    @default(now()) @map("created_at")
@@ -1304,7 +1308,7 @@ model Store {
   settlementRecords StoreSettlementRecord[]
   merchant          Merchant?               @relation("MerchantStore")
   liveCode          LiveCode?               @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
-  areaCodes         AreaCode[]              @relation("AreaCodeStore") // 固定门店码（一店最多一张，unique 于 area_codes.store_id）
+  fixedAreaCode     AreaCode?               @relation("AreaCodeStore") // 固定门店码（一店最多一张，unique 于 area_codes.store_id）
 
   @@index([status])
   @@index([deletedAt])
@@ -1519,8 +1523,26 @@ model AreaCode {
   updatedBy Admin?         @relation("AreaCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
   store     Store?         @relation("AreaCodeStore", fields: [storeId], references: [id], onDelete: SetNull)
   scans     AreaCodeScan[]
+  // 区域码 → 所含门店码（成员必须是 storeId 非空的门店码）
+  memberStoreCodes AreaCodeStore[] @relation("AreaCodeMembers")
+  memberOf         AreaCodeStore[] @relation("AreaCodeMemberOf")
 
   @@map("area_codes")
+}
+
+// 区域码 ↔ 门店码关联（区域码 storeId 为空；成员 storeCodeId 必须是 storeId 非空的门店码）
+model AreaCodeStore {
+  id          String   @id @default(cuid())
+  areaCodeId  String   @map("area_code_id")
+  storeCodeId String   @map("store_code_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  areaCode  AreaCode @relation("AreaCodeMembers", fields: [areaCodeId], references: [id], onDelete: Cascade)
+  storeCode AreaCode @relation("AreaCodeMemberOf", fields: [storeCodeId], references: [id], onDelete: Cascade)
+
+  @@unique([areaCodeId, storeCodeId])
+  @@index([storeCodeId])
+  @@map("area_code_stores")
 }
 
 // 扫码日志：每次 resolve 落一条（source=GEO 定位匹配 / MANUAL 手动选店），供 admin 扫码量统计
@@ -1532,7 +1554,7 @@ model AreaCodeScan {
   latitude       Float?
   longitude      Float?
   distanceKm     Float?   @map("distance_km")
-  source         String? // GEO | MANUAL
+  source         String? // GEO | MANUAL | FIXED | REGION
   userAgent      String?  @map("user_agent")
   createdAt      DateTime @default(now()) @map("created_at")
 

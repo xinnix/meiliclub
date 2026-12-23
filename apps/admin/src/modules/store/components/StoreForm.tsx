@@ -50,6 +50,26 @@ export function StoreForm({ form, isEdit }: FormProps) {
       rules: [{ max: 20, message: '电话最多20个字符' }],
     },
     {
+      key: 'province',
+      label: '省',
+      type: 'input',
+      rules: [{ max: 50, message: '省份最多50个字符' }],
+      tooltip: '区域筛选条件用；一物一码同步门店自动带上级经销商省市区，手工门店可自行填写',
+    },
+    {
+      key: 'city',
+      label: '市',
+      type: 'input',
+      rules: [{ max: 50, message: '城市最多50个字符' }],
+      tooltip: '区域码选店时可作为筛选条件（如只选「福建」或「福建省 + 厦门市」）',
+    },
+    {
+      key: 'district',
+      label: '区/县',
+      type: 'input',
+      rules: [{ max: 50, message: '区县最多50个字符' }],
+    },
+    {
       key: 'latitude',
       label: '纬度',
       type: 'number',

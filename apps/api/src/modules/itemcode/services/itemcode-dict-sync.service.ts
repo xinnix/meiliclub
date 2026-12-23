@@ -210,6 +210,10 @@ export class ItemcodeDictSyncService {
         dealerId: parent?.id ?? null,
         latitude: s.latitude,
         longitude: s.longitude,
+        // 区域筛选字段：优先取上级地区经销商省市区；人工门店由管理端表单填写
+        province: parent?.province ?? null,
+        city: parent?.city ?? null,
+        district: parent?.district ?? null,
         sourceUpdatedAt: parseSourceTime(s.updateTime),
         // 同步行不动软删/人工字段（address/remark/code/sort），仅刷新受管字段
         deletedAt: null,
