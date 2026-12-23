@@ -75,7 +75,7 @@ export function SkinServiceItemListPage() {
   return (
     <StandardListPage<SkinServiceItemRecord>
       resource="skinServiceItem"
-      title="测肤项目"
+      title="护肤服务"
       columns={columns}
       formComponent={SkinServiceItemForm}
       formWidth={680}
