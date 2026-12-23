@@ -82,6 +82,43 @@ describe('WecomDeptMappingService.list', () => {
     const rows = await service.list();
     expect(rows[0].employeeCount).toBe(3);
   });
+
+  it('透传 parentId 与 order（根部门 parentId 为 null 或 1 原样返回）', async () => {
+    const { service } = createCtx({
+      depts: [
+        {
+          deptId: 1,
+          name: '品牌总部',
+          parentId: 1,
+          order: 0,
+          storeId: null,
+          syncedAt: new Date(),
+        },
+        {
+          deptId: 10,
+          name: '滨江店',
+          parentId: 1,
+          order: 2,
+          storeId: null,
+          syncedAt: new Date(),
+        },
+        {
+          deptId: 20,
+          name: '独立部门',
+          parentId: null,
+          order: 5,
+          storeId: null,
+          syncedAt: new Date(),
+        },
+      ],
+      stores: [],
+    });
+    const rows = await service.list();
+    const byId = new Map(rows.map((r) => [r.deptId, r]));
+    expect(byId.get(1)).toMatchObject({ parentId: 1, order: 0 });
+    expect(byId.get(10)).toMatchObject({ parentId: 1, order: 2, parentName: '品牌总部' });
+    expect(byId.get(20)).toMatchObject({ parentId: null, order: 5, parentName: null });
+  });
 });
 
 describe('WecomDeptMappingService.bind/unbind', () => {

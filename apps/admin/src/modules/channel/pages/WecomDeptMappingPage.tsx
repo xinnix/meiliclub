@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type Key, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   App as AntApp,
   Button,
   Card,
   Form,
+  Input,
   Modal,
   Select,
   Space,
@@ -14,7 +15,7 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
-import { PartitionOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons';
+import { PartitionOutlined, ReloadOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
@@ -27,16 +28,104 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 interface MappingRow {
   deptId: number;
   name: string;
+  parentId: number | null;
   parentName: string | null;
+  order: number;
   store: { id: string; name: string } | null;
   suggestion: { storeId: string; storeName: string; confidence: 'EXACT' | 'FUZZY' } | null;
   employeeCount: number;
   syncedAt: string;
 }
 
+interface MappingTreeNode extends MappingRow {
+  children?: MappingTreeNode[];
+}
+
 interface StoreOption {
   id: string;
   name: string;
+}
+
+function compareNodes(a: MappingTreeNode, b: MappingTreeNode): number {
+  return a.order - b.order || a.name.localeCompare(b.name, 'zh-Hans-CN');
+}
+
+/** 由扁平行组装树：根 = parentId 为 null / 等于自身 / 不在本次结果中；同级按 order 升序，再按名称 */
+function buildTree(rows: MappingRow[]): MappingTreeNode[] {
+  const nodes = new Map<number, MappingTreeNode>();
+  for (const row of rows) nodes.set(row.deptId, { ...row });
+  const childrenOf = new Map<number, MappingTreeNode[]>();
+  const roots: MappingTreeNode[] = [];
+  for (const node of nodes.values()) {
+    const pid = node.parentId;
+    if (pid === null || pid === node.deptId || !nodes.has(pid)) {
+      roots.push(node);
+    } else {
+      const siblings = childrenOf.get(pid);
+      if (siblings) siblings.push(node);
+      else childrenOf.set(pid, [node]);
+    }
+  }
+  const attach = (node: MappingTreeNode) => {
+    const kids = childrenOf.get(node.deptId);
+    if (!kids?.length) return;
+    kids.sort(compareNodes);
+    node.children = kids;
+    kids.forEach(attach);
+  };
+  roots.sort(compareNodes);
+  roots.forEach(attach);
+  return roots;
+}
+
+/** 搜索过滤：命中部门名 / 映射门店名 / 建议门店名，保留命中节点祖先路径并返回需自动展开的节点 */
+function filterTree(
+  tree: MappingTreeNode[],
+  keyword: string,
+): { tree: MappingTreeNode[]; expandedKeys: number[] } {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return { tree, expandedKeys: [] };
+  const matches = (node: MappingTreeNode) =>
+    node.name.toLowerCase().includes(kw) ||
+    (node.store?.name.toLowerCase().includes(kw) ?? false) ||
+    (node.suggestion?.storeName.toLowerCase().includes(kw) ?? false);
+  const keep = new Set<number>();
+  const walk = (nodes: MappingTreeNode[], ancestors: number[]) => {
+    for (const node of nodes) {
+      if (matches(node)) {
+        keep.add(node.deptId);
+        ancestors.forEach((id) => keep.add(id));
+      }
+      walk(node.children ?? [], [...ancestors, node.deptId]);
+    }
+  };
+  walk(tree, []);
+  const expandedKeys: number[] = [];
+  const prune = (nodes: MappingTreeNode[]): MappingTreeNode[] => {
+    const result: MappingTreeNode[] = [];
+    for (const node of nodes) {
+      if (!keep.has(node.deptId)) continue;
+      const children = prune(node.children ?? []);
+      if (children.length) expandedKeys.push(node.deptId);
+      result.push({ ...node, children: children.length ? children : undefined });
+    }
+    return result;
+  };
+  return { tree: prune(tree), expandedKeys };
+}
+
+function collectExpandableKeys(tree: MappingTreeNode[]): number[] {
+  const keys: number[] = [];
+  const walk = (nodes: MappingTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.children?.length) {
+        keys.push(node.deptId);
+        walk(node.children);
+      }
+    }
+  };
+  walk(tree);
+  return keys;
 }
 
 export function WecomDeptMappingPage() {
@@ -49,6 +138,21 @@ export function WecomDeptMappingPage() {
   const [bindTarget, setBindTarget] = useState<MappingRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [bindForm] = Form.useForm();
+  const [search, setSearch] = useState('');
+  const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
+
+  const fullTree = useMemo(() => buildTree(rows), [rows]);
+  const { tree: displayTree, expandedKeys: searchExpandedKeys } = useMemo(
+    () => filterTree(fullTree, search),
+    [fullTree, search],
+  );
+  const expandableKeys = useMemo(() => collectExpandableKeys(displayTree), [displayTree]);
+
+  useEffect(() => {
+    // 搜索时自动展开命中路径；清空搜索恢复默认收起
+    setExpandedKeys(search.trim() ? searchExpandedKeys : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -153,7 +257,6 @@ export function WecomDeptMappingPage() {
         </Space>
       ),
     },
-    { title: '上级部门', dataIndex: 'parentName', width: 160, render: (v) => v ?? '—' },
     {
       title: '在职成员',
       dataIndex: 'employeeCount',
@@ -234,13 +337,31 @@ export function WecomDeptMappingPage() {
           <Statistic title="待采纳建议" value={stats.suggested} />
           <Statistic title="未绑定" value={stats.unbound} />
         </Space>
-        <Table
+        <Space style={{ marginBottom: 16 }} wrap>
+          <Input
+            allowClear
+            prefix={<SearchOutlined />}
+            placeholder="搜索部门 / 映射门店 / 建议门店"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: 320 }}
+          />
+          <Button onClick={() => setExpandedKeys(expandableKeys)} disabled={!expandableKeys.length}>
+            全部展开
+          </Button>
+          <Button onClick={() => setExpandedKeys([])} disabled={!expandedKeys.length}>
+            全部收起
+          </Button>
+        </Space>
+        <Table<MappingRow>
           rowKey="deptId"
           loading={loading}
           columns={columns}
-          dataSource={rows}
-          pagination={{ pageSize: 20, showSizeChanger: false }}
+          dataSource={displayTree}
+          pagination={false}
           size="middle"
+          expandedRowKeys={expandedKeys}
+          onExpandedRowsChange={(keys) => setExpandedKeys([...keys])}
         />
       </Card>
 
