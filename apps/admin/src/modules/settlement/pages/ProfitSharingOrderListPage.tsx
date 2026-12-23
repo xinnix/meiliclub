@@ -21,6 +21,7 @@ import type { ColumnType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import type { ProfitSharingOrderView, ProfitSharingReceiverSnapshot } from '@meiliclub/shared';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
@@ -184,7 +185,11 @@ function PayeeCell({
 }
 
 /** 分账执行记录页：引擎状态 + 筛选列表 + 详情/查单/重试 + 立即扫描 + 发起回退 */
-export function ProfitSharingOrderListPage() {
+export function ProfitSharingOrderListPage({
+  embedded: embeddedProp,
+}: { embedded?: boolean } = {}) {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const { message, modal } = App.useApp();
   const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
   const engine = useProfitSharingEngineStatus();
@@ -468,117 +473,131 @@ export function ProfitSharingOrderListPage() {
   const retryable =
     detail != null && !['FINISHED', 'UNFROZEN', 'CANCELLED'].includes(detail.status);
 
-  return (
-    <div style={{ padding: 24 }}>
-      <ProfitSharingEngineStatusCard />
+  const scanButton = (
+    <PermissionGuard permission="settlement:manage">
+      <Tooltip title={manageHint}>
+        <span>
+          <Button type="primary" disabled={!engineReady} loading={scanning} onClick={handleScan}>
+            立即扫描
+          </Button>
+        </span>
+      </Tooltip>
+    </PermissionGuard>
+  );
 
-      <Card>
+  const mainContent = (
+    <>
+      {embedded && (
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: 16,
+            marginBottom: 12,
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 8,
           }}
         >
-          <Space align="center" wrap>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>分账执行记录</h1>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              与记账流水 1:1；状态机先落库再调微信，重试复用同一 outOrderNo
-            </Typography.Text>
-          </Space>
-          <PermissionGuard permission="settlement:manage">
-            <Tooltip title={manageHint}>
-              <span>
-                <Button
-                  type="primary"
-                  disabled={!engineReady}
-                  loading={scanning}
-                  onClick={handleScan}
-                >
-                  立即扫描
-                </Button>
-              </span>
-            </Tooltip>
-          </PermissionGuard>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            与记账流水 1:1 对应；先落库再调用微信分账，重试复用同一分账单号，防重复出款
+          </Typography.Text>
+          {scanButton}
         </div>
+      )}
 
-        <Space wrap style={{ marginBottom: 16 }}>
-          <DatePicker.RangePicker
-            value={draft.range}
-            onChange={(range) =>
-              setDraft((prev) => ({
-                ...prev,
-                range: range && range[0] && range[1] ? [range[0], range[1]] : null,
-              }))
-            }
-            placeholder={['记录开始日期', '记录结束日期']}
-          />
-          <Select
-            allowClear
-            placeholder="状态"
-            style={{ width: 140 }}
-            value={draft.status}
-            options={PROFIT_SHARING_ORDER_STATUS_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
-          />
-          <Input
-            placeholder="订单号"
-            style={{ width: 170 }}
-            value={draft.orderNo}
-            allowClear
-            onChange={(e) => setDraft((prev) => ({ ...prev, orderNo: e.target.value }))}
-            onPressEnter={() => applyFilters()}
-          />
-          <Input
-            placeholder="分账单号 outOrderNo"
-            style={{ width: 200 }}
-            value={draft.outOrderNo}
-            allowClear
-            onChange={(e) => setDraft((prev) => ({ ...prev, outOrderNo: e.target.value }))}
-            onPressEnter={() => applyFilters()}
-          />
-          <Button type="primary" onClick={() => applyFilters()}>
-            查询
-          </Button>
-          <Button onClick={resetFilters}>重置</Button>
-        </Space>
-
-        {query.isError && (
-          <Alert
-            type="error"
-            showIcon
-            message="执行记录加载失败"
-            description={extractErrorMessage(query.error, '请稍后重试')}
-            style={{ marginBottom: 12 }}
-          />
-        )}
-
-        <Table<ProfitSharingOrderView>
-          rowKey="id"
-          size="middle"
-          loading={query.isLoading}
-          dataSource={orders}
-          columns={columns}
-          scroll={{ x: 1840 }}
-          pagination={{
-            current: page,
-            pageSize,
-            total,
-            showSizeChanger: true,
-            showTotal: (t) => `共 ${t} 条`,
-            onChange: (p, ps) => {
-              setPage(p);
-              if (ps !== pageSize) {
-                setPageSize(ps);
-                setPage(1);
-              }
-            },
-          }}
+      <Space wrap style={{ marginBottom: 16 }}>
+        <DatePicker.RangePicker
+          value={draft.range}
+          onChange={(range) =>
+            setDraft((prev) => ({
+              ...prev,
+              range: range && range[0] && range[1] ? [range[0], range[1]] : null,
+            }))
+          }
+          placeholder={['记录开始日期', '记录结束日期']}
         />
-      </Card>
+        <Select
+          allowClear
+          placeholder="状态"
+          style={{ width: 140 }}
+          value={draft.status}
+          options={PROFIT_SHARING_ORDER_STATUS_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
+        />
+        <Input
+          placeholder="订单号"
+          style={{ width: 170 }}
+          value={draft.orderNo}
+          allowClear
+          onChange={(e) => setDraft((prev) => ({ ...prev, orderNo: e.target.value }))}
+          onPressEnter={() => applyFilters()}
+        />
+        <Input
+          placeholder="分账单号"
+          style={{ width: 200 }}
+          value={draft.outOrderNo}
+          allowClear
+          onChange={(e) => setDraft((prev) => ({ ...prev, outOrderNo: e.target.value }))}
+          onPressEnter={() => applyFilters()}
+        />
+        <Button type="primary" onClick={() => applyFilters()}>
+          查询
+        </Button>
+        <Button onClick={resetFilters}>重置</Button>
+      </Space>
+
+      {query.isError && (
+        <Alert
+          type="error"
+          showIcon
+          message="执行记录加载失败"
+          description={extractErrorMessage(query.error, '请稍后重试')}
+          style={{ marginBottom: 12 }}
+        />
+      )}
+
+      <Table<ProfitSharingOrderView>
+        rowKey="id"
+        size="middle"
+        loading={query.isLoading}
+        dataSource={orders}
+        columns={columns}
+        scroll={{ x: 1840 }}
+        pagination={{
+          current: page,
+          pageSize,
+          total,
+          showSizeChanger: true,
+          showTotal: (t) => `共 ${t} 条`,
+          onChange: (p, ps) => {
+            setPage(p);
+            if (ps !== pageSize) {
+              setPageSize(ps);
+              setPage(1);
+            }
+          },
+        }}
+      />
+    </>
+  );
+
+  return (
+    <div>
+      {!embedded && (
+        <PageHeader
+          title="分账执行记录"
+          subtitle="与记账流水 1:1 对应；先落库再调用微信分账，重试复用同一分账单号，防重复出款"
+          extra={scanButton}
+        />
+      )}
+      <ProfitSharingEngineStatusCard />
+      {embedded ? (
+        mainContent
+      ) : (
+        <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+          {mainContent}
+        </Card>
+      )}
 
       <Drawer
         title={detail ? `分账执行详情 · ${detail.orderNo}` : '分账执行详情'}
@@ -663,7 +682,13 @@ export function ProfitSharingOrderListPage() {
                   {detail.orderId}
                 </Typography.Text>
               </Descriptions.Item>
-              <Descriptions.Item label="分账单号（outOrderNo）">
+              <Descriptions.Item
+                label={
+                  <Tooltip title="技术字段：outOrderNo">
+                    <span>分账单号</span>
+                  </Tooltip>
+                }
+              >
                 <Typography.Text copyable style={{ fontSize: 12 }}>
                   {detail.outOrderNo}
                 </Typography.Text>
@@ -680,13 +705,33 @@ export function ProfitSharingOrderListPage() {
               <Descriptions.Item label="收款方式">
                 {payeeTypeTag(detail.payeeSubMchid, detail.brandMchid)}
               </Descriptions.Item>
-              <Descriptions.Item label="收款方（分账 sub_mchid）">
+              <Descriptions.Item
+                label={
+                  <Tooltip title="微信分账技术参数：sub_mchid">
+                    <span>收款方商户号</span>
+                  </Tooltip>
+                }
+              >
                 <PayeeCell payeeSubMchid={detail.payeeSubMchid} brandMchid={detail.brandMchid} />
               </Descriptions.Item>
-              <Descriptions.Item label="品牌主商户（brandMchid）">
+              <Descriptions.Item
+                label={
+                  <Tooltip title="技术字段：brandMchid">
+                    <span>品牌主商户号</span>
+                  </Tooltip>
+                }
+              >
                 {detail.brandMchid}
               </Descriptions.Item>
-              <Descriptions.Item label="服务商商户（spMchid）">{detail.spMchid}</Descriptions.Item>
+              <Descriptions.Item
+                label={
+                  <Tooltip title="技术字段：spMchid">
+                    <span>服务商商户号</span>
+                  </Tooltip>
+                }
+              >
+                {detail.spMchid}
+              </Descriptions.Item>
               <Descriptions.Item label="重试次数">{detail.retryCount}</Descriptions.Item>
               <Descriptions.Item label="记录时间">{fmtTime(detail.recordedAt)}</Descriptions.Item>
               <Descriptions.Item label="完成时间">{fmtTime(detail.completedAt)}</Descriptions.Item>
@@ -737,7 +782,7 @@ export function ProfitSharingOrderListPage() {
               ]}
             />
 
-            <Typography.Title level={5}>原始响应（rawResponse）</Typography.Title>
+            <Typography.Title level={5}>技术原始报文</Typography.Title>
             {detail.rawResponse == null ? (
               <Typography.Text type="secondary">暂无原始响应</Typography.Text>
             ) : (

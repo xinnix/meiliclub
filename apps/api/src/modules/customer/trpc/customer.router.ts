@@ -1,6 +1,7 @@
 import { Prisma } from '@meiliclub/database';
 import { z } from 'zod';
 import { permissionProcedure, router } from '../../../trpc/trpc';
+import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
 /**
  * 聚合「客户」视图：Contact LEFT JOIN User ∪ 纯小程序 User。
@@ -165,5 +166,276 @@ export const customerRouter = router({
       });
 
       return { items: enrichedItems, total: countRows[0]?.count ?? 0 };
+    }),
+
+  /**
+   * 客户 360 只读详情（/customers/:id）：
+   * 兼容 Contact ID（MERGED / CONTACT_ONLY）与 `u_<userId>`（USER_ONLY）双形态主键，
+   * 聚合基础档案、OneID 状态、双口径归属（专属美容师 vs 归属销售）、会员积分与关键计数。
+   */
+  getOne: permissionProcedure('contact', 'read')
+    .input(z.object({ id: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const rawId = input.id.trim();
+      const isUserPrefixed = rawId.startsWith('u_');
+      const targetUserId = isUserPrefixed ? rawId.slice(2) : null;
+
+      type ContactWithRels = {
+        id: string;
+        openId: string;
+        unionId: string | null;
+        userId: string | null;
+        externalUserId: string | null;
+        nickname: string | null;
+        avatarUrl: string | null;
+        phone: string | null;
+        gender: number;
+        status: string;
+        intentLevel: string;
+        utmSource: string | null;
+        utmMedium: string | null;
+        utmCampaign: string | null;
+        utmContent: string | null;
+        firstActiveAt: Date;
+        lastActiveAt: Date;
+        convertedAt: Date | null;
+        paidAmountFen: number | null;
+        ownerEmployeeId: string | null;
+        tags: unknown;
+        profileSummary: string | null;
+        profilePoints: unknown;
+        profileUpdatedAt: Date | null;
+        metadata: unknown;
+        createdAt: Date;
+        owner: { id: string; name: string; wecomUserid: string | null } | null;
+        user: {
+          id: string;
+          username: string | null;
+          email: string | null;
+          openid: string | null;
+          unionid: string | null;
+          phone: string | null;
+          avatar: string | null;
+          nickname: string | null;
+          pointsBalance: number;
+          totalPaidFen: number;
+          cycleGrowthValue: number;
+          lifetimeGrowthValue: number;
+          currentCycleEndAt: Date;
+          lastLoginAt: Date | null;
+          createdAt: Date;
+          level: { id: string; name: string; icon: string | null } | null;
+        } | null;
+      };
+
+      const userSelect = {
+        id: true,
+        username: true,
+        email: true,
+        openid: true,
+        unionid: true,
+        phone: true,
+        avatar: true,
+        nickname: true,
+        pointsBalance: true,
+        totalPaidFen: true,
+        cycleGrowthValue: true,
+        lifetimeGrowthValue: true,
+        currentCycleEndAt: true,
+        lastLoginAt: true,
+        createdAt: true,
+        level: { select: { id: true, name: true, icon: true } },
+      };
+
+      let contact: ContactWithRels | null = null;
+      let user: ContactWithRels['user'] = null;
+
+      if (targetUserId) {
+        user = (await ctx.prisma.user.findUnique({
+          where: { id: targetUserId },
+          select: userSelect,
+        })) as ContactWithRels['user'];
+        if (user) {
+          contact = (await ctx.prisma.contact.findFirst({
+            where: { userId: user.id },
+            include: {
+              owner: { select: { id: true, name: true, wecomUserid: true } },
+              user: { select: userSelect },
+            },
+          })) as ContactWithRels | null;
+        }
+      } else {
+        contact = (await ctx.prisma.contact.findUnique({
+          where: { id: rawId },
+          include: {
+            owner: { select: { id: true, name: true, wecomUserid: true } },
+            user: { select: userSelect },
+          },
+        })) as ContactWithRels | null;
+        user = contact?.user ?? null;
+
+        // 兜底：允许直接传纯 userId 访问未归并小程序用户
+        if (!contact) {
+          user = (await ctx.prisma.user.findUnique({
+            where: { id: rawId },
+            select: userSelect,
+          })) as ContactWithRels['user'];
+        }
+      }
+
+      if (!contact && !user) {
+        throw new NotFoundBusinessException('Customer', input.id, ErrorCodes.NOT_FOUND);
+      }
+
+      const contactId = contact?.id ?? null;
+      const userId = user?.id ?? contact?.userId ?? null;
+      const mergeStatus: MergeStatus =
+        contactId && userId ? 'MERGED' : contactId ? 'CONTACT_ONLY' : 'USER_ONLY';
+
+      const orderOr: Record<string, unknown>[] = [];
+      if (contactId) orderOr.push({ contactId });
+      if (userId) orderOr.push({ userId });
+
+      const couponOr: Record<string, unknown>[] = [];
+      if (contactId) couponOr.push({ contactId });
+      if (userId) couponOr.push({ userId }, { claimedUserId: userId });
+
+      const memoryOr: Record<string, unknown>[] = [];
+      if (contactId) memoryOr.push({ contactId });
+      if (userId) memoryOr.push({ userId });
+
+      const sessionOr: Record<string, unknown>[] = [];
+      if (contactId) sessionOr.push({ contactId });
+      if (userId) sessionOr.push({ userId });
+
+      const [activeBinding, orderCount, couponCount, memoryCount, sessionCount, recentSkinReports] =
+        await Promise.all([
+          userId
+            ? ctx.prisma.channelBinding.findFirst({
+                where: { userId, status: 'ACTIVE' },
+                select: {
+                  id: true,
+                  source: true,
+                  createdAt: true,
+                  storeId: true,
+                  storeStaffId: true,
+                  store: { select: { id: true, name: true, externalId: true } },
+                  storeStaff: {
+                    select: {
+                      id: true,
+                      name: true,
+                      phone: true,
+                      employeeId: true,
+                      employee: { select: { id: true, name: true, wecomUserid: true } },
+                    },
+                  },
+                },
+              })
+            : Promise.resolve(null),
+          orderOr.length ? ctx.prisma.order.count({ where: { OR: orderOr } }) : Promise.resolve(0),
+          couponOr.length
+            ? ctx.prisma.coupon.count({ where: { OR: couponOr } })
+            : Promise.resolve(0),
+          memoryOr.length
+            ? ctx.prisma.contactMemory.count({
+                where: { OR: memoryOr, status: { in: ['ACTIVE', 'NEEDS_REVIEW'] } },
+              })
+            : Promise.resolve(0),
+          sessionOr.length
+            ? ctx.prisma.conversationSession.count({ where: { OR: sessionOr } })
+            : Promise.resolve(0),
+          userId && ctx.prisma.skinReport
+            ? ctx.prisma.skinReport.findMany({
+                where: { userId },
+                orderBy: { reportedAt: 'desc' },
+                take: 5,
+                select: {
+                  id: true,
+                  source: true,
+                  skinType: true,
+                  concerns: true,
+                  summary: true,
+                  reportedAt: true,
+                },
+              })
+            : Promise.resolve([]),
+        ]);
+
+      const staff = activeBinding?.storeStaffId ? activeBinding.storeStaff : null;
+      const lastActiveAt =
+        contact?.lastActiveAt && user?.lastLoginAt
+          ? contact.lastActiveAt > user.lastLoginAt
+            ? contact.lastActiveAt
+            : user.lastLoginAt
+          : (contact?.lastActiveAt ?? user?.lastLoginAt ?? null);
+
+      return {
+        id: contactId ?? `u_${userId}`,
+        contactId,
+        userId,
+        mergeStatus,
+        nickname: contact?.nickname || user?.nickname || null,
+        avatarUrl: contact?.avatarUrl || user?.avatar || null,
+        phone: contact?.phone || user?.phone || null,
+        gender: contact?.gender ?? 0,
+        status: contact?.status ?? 'ACTIVE',
+        intentLevel: contact?.intentLevel ?? null,
+        openId: contact?.openId ?? null,
+        unionId: contact?.unionId ?? null,
+        externalUserId: contact?.externalUserId ?? null,
+        userOpenid: user?.openid ?? null,
+        userUnionid: user?.unionid ?? null,
+        username: user?.username ?? null,
+        email: user?.email ?? null,
+        utmSource: contact?.utmSource ?? null,
+        utmMedium: contact?.utmMedium ?? null,
+        utmCampaign: contact?.utmCampaign ?? null,
+        paidAmountFen: contact?.paidAmountFen ?? null,
+        totalPaidFen: user?.totalPaidFen ?? null,
+        pointsBalance: user?.pointsBalance ?? null,
+        cycleGrowthValue: user?.cycleGrowthValue ?? null,
+        lifetimeGrowthValue: user?.lifetimeGrowthValue ?? null,
+        currentCycleEndAt: user?.currentCycleEndAt ?? null,
+        level: user?.level ?? null,
+        ownerEmployeeId: contact?.ownerEmployeeId ?? null,
+        ownerName: contact?.owner?.name ?? null,
+        ownerWecomUserid: contact?.owner?.wecomUserid ?? null,
+        hasAdvisor: Boolean(activeBinding?.storeStaffId),
+        advisorStaffId: staff?.id ?? null,
+        advisorStaffName: staff?.name ?? null,
+        advisorStaffPhone: staff?.phone ?? null,
+        advisorEmployeeId: staff?.employeeId ?? null,
+        advisorEmployeeName: staff?.employee?.name ?? null,
+        advisorStoreId: activeBinding?.storeId ?? null,
+        advisorStoreName: activeBinding?.store?.name ?? null,
+        advisorWecomPaired: staff ? staff.employeeId != null : null,
+        activeBinding: activeBinding
+          ? {
+              id: activeBinding.id,
+              source: activeBinding.source,
+              createdAt: activeBinding.createdAt,
+              storeId: activeBinding.storeId,
+              storeName: activeBinding.store?.name ?? null,
+              storeStaffId: activeBinding.storeStaffId,
+              storeStaffName: activeBinding.storeStaff?.name ?? null,
+            }
+          : null,
+        profileSummary: contact?.profileSummary ?? null,
+        profilePoints: contact?.profilePoints ?? null,
+        profileUpdatedAt: contact?.profileUpdatedAt ?? null,
+        tags: contact?.tags ?? [],
+        metadata: contact?.metadata ?? null,
+        firstActiveAt: contact?.firstActiveAt ?? user?.createdAt ?? null,
+        lastActiveAt,
+        createdAt: contact?.createdAt ?? user?.createdAt ?? null,
+        counts: {
+          orders: orderCount,
+          coupons: couponCount,
+          memories: memoryCount,
+          sessions: sessionCount,
+          skinReports: recentSkinReports.length,
+        },
+        recentSkinReports,
+      };
     }),
 });

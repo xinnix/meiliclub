@@ -15,12 +15,12 @@ function ItemcodeCatalogTabContent() {
           value={subView}
           onChange={(v) => setSubView(v as 'products' | 'categories')}
           options={[
-            { label: '一物一码正品目录（只读）', value: 'products' },
+            { label: '一物一码正品字典（只读）', value: 'products' },
             { label: '产品类别与扫码积分倍率', value: 'categories' },
           ]}
         />
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          扫码积分 = 售价 × 对应产品类别倍率；正品目录由一物一码中台同步
+          扫码积分 = 售价 × 对应产品类别倍率；正品字典由一物一码中台同步
         </Typography.Text>
       </div>
       {subView === 'products' ? <ItemcodeProductListPage /> : <ItemcodeCategoryListPage />}
@@ -36,7 +36,7 @@ export function ProductsHubPage() {
   return (
     <StandardTabbedPage
       title="商品与服务"
-      subtitle="统一维护小程序商城商品、测肤到店护肤服务项目及一物一码正品目录与积分倍率"
+      subtitle="统一维护小程序商城商品、测肤到店护肤服务项目及一物一码正品字典与积分倍率"
       tabs={[
         {
           key: 'products',

@@ -1,0 +1,230 @@
+import { type ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import { Route, Routes } from 'react-router-dom';
+import { renderWithProviders } from '../../../test/render';
+
+const mockTrpc = vi.hoisted(() => ({
+  store: {
+    getDetail: { query: vi.fn() },
+    update: { mutate: vi.fn() },
+  },
+  channel: {
+    guide: { stores: { query: vi.fn() } },
+  },
+  dashboard: {
+    getStoreHealthTrend: { query: vi.fn() },
+  },
+}));
+
+vi.mock('../../../shared/trpc/trpcClient', () => ({
+  getTrpcClient: () => mockTrpc,
+}));
+
+vi.mock('../../../shared/auth', () => ({
+  useAuth: () => ({
+    user: { roles: [{ slug: 'super_admin' }], permissions: [] },
+  }),
+}));
+
+vi.mock('../../../shared/components/PermissionGuard', () => ({
+  PermissionGuard: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+
+vi.mock('@refinedev/core', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('@refinedev/core');
+  return {
+    ...actual,
+    useList: () => ({ result: { data: [] } }),
+  };
+});
+
+if (!('ResizeObserver' in globalThis)) {
+  class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = ResizeObserverMock;
+}
+
+import { StoreDetailPage } from './StoreDetailPage';
+
+const STORE_DETAIL = {
+  id: 'store_1',
+  name: '罗丽芬滨江旗舰店',
+  code: 'HZ-BJ-001',
+  address: '杭州市滨江区江南大道 100 号',
+  phone: '0571-88886666',
+  province: '浙江省',
+  city: '杭州市',
+  district: '滨江区',
+  latitude: 30.20841,
+  longitude: 120.21201,
+  status: 'ACTIVE',
+  sort: 1,
+  remark: '重点标杆门店',
+  liveCodeId: 'lc_1',
+  externalId: 9001,
+  sourceUpdatedAt: '2026-12-20T02:00:00.000Z',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-12-20T02:00:00.000Z',
+  dealer: {
+    id: 'd1',
+    externalId: 101,
+    dealerCode: 'DLR-ZJ-01',
+    name: '浙江华东经销商',
+    level: '地区',
+    phone: '13800001111',
+    contact: '王总',
+    province: '浙江省',
+    city: '杭州市',
+    district: null,
+    isActive: true,
+  },
+  liveCode: {
+    id: 'lc_1',
+    name: '滨江店专属活码',
+    state: 'lc_binjiang01',
+    status: 'ACTIVE',
+    qrUrl: 'https://example.com/qr-binjiang.png',
+    scene: 2,
+    memberUserids: ['emp1', 'emp2'],
+  },
+  staff: [
+    {
+      id: 'st1',
+      externalId: 501,
+      salerCode: 'EX501',
+      name: '李美容师',
+      phone: '13900001111',
+      status: 'ACTIVE',
+      isActive: true,
+      employeeId: 'emp1',
+      sourceUpdatedAt: '2026-12-20T02:00:00.000Z',
+      employee: {
+        id: 'emp1',
+        name: '李美容师',
+        wecomUserid: 'li_beautician',
+        phone: '13900001111',
+        isActive: true,
+      },
+    },
+  ],
+  merchant: {
+    id: 'm1',
+    ownerType: 'STORE',
+    merchantShortname: '罗丽芬滨江店',
+    merchantFullName: '杭州滨江罗丽芬美容馆',
+    servicePhone: '0571-88886666',
+    subMchid: '1900008888',
+    applyState: 'FINISH',
+    signState: 'SIGNED',
+    profitSharingStatus: 'RECEIVER_ADDED',
+    brandStoreJoined: true,
+    isDirectOperated: false,
+    bindSource: 'APPLY4SUB',
+    updatedAt: '2026-12-19T10:00:00.000Z',
+    applyments: [],
+  },
+  wecomDepartments: [
+    {
+      deptId: 2001,
+      name: '杭州滨江旗舰店',
+      parentId: 100,
+      employeeCount: 4,
+      syncedAt: '2026-12-20T01:00:00.000Z',
+    },
+  ],
+  counts: {
+    staffTotal: 1,
+    staffActive: 1,
+    staffPaired: 1,
+    activeBindings: 46,
+    orders: 120,
+    wecomDepts: 1,
+  },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockTrpc.store.getDetail.query.mockResolvedValue(STORE_DETAIL);
+  mockTrpc.channel.guide.stores.query.mockResolvedValue({
+    generatedAt: '2026-12-20T03:00:00.000Z',
+    guides: [
+      {
+        guideExtId: 88,
+        name: '周美导',
+        guideCode: 'GD88',
+        ownerType: 'DEALER',
+        dealerId: 101,
+        dealerName: '浙江华东经销商',
+        storeCount: 1,
+        stores: [{ storeExtId: 9001, name: '罗丽芬滨江旗舰店' }],
+      },
+    ],
+  });
+  mockTrpc.dashboard.getStoreHealthTrend.query.mockResolvedValue([
+    {
+      date: '2026-12-19',
+      storeExternalId: '9001',
+      storeName: '罗丽芬滨江旗舰店',
+      grade: 'GREEN',
+      totalScore: 86.5,
+      fiveScores: { acquisition: 85, visit: 90, performance: 88, team: 82, customer: 87 },
+      metrics: {},
+      missingMetrics: [],
+    },
+  ]);
+});
+
+function renderStorePage(route = '/stores/store_1') {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/stores/:id" element={<StoreDetailPage />} />
+    </Routes>,
+    { route },
+  );
+}
+
+describe('StoreDetailPage（门店 360 详情页）', () => {
+  it('展示门店中台来源徽标、一物一码只读提示与基础档案', async () => {
+    renderStorePage();
+
+    expect(await screen.findByRole('heading', { name: '罗丽芬滨江旗舰店' })).toBeInTheDocument();
+    expect(screen.getByText(/来源：一物一码中台/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/基础档案同步自一物一码中台，新增、迁属、停用请在一物一码后台操作/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('浙江华东经销商')).toBeInTheDocument();
+  });
+
+  it('切换人员/美导/企微部门、获客码与商户进件、门店健康趋势 Tab 正常渲染', async () => {
+    renderStorePage();
+    await screen.findByRole('heading', { name: '罗丽芬滨江旗舰店' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /人员、美导与企微部门/ }));
+    expect(await screen.findByText('EX501')).toBeInTheDocument();
+    expect(await screen.findByText(/周美导/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '管理企微部门映射' })).toHaveAttribute(
+      'href',
+      '/channel-org?tab=dept-mapping',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /获客码与商户进件/ }));
+    expect(await screen.findByText('lc_binjiang01')).toBeInTheDocument();
+    expect(screen.getByText('1900008888')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '前往门店活码管理' })).toHaveAttribute(
+      'href',
+      '/live-codes?tab=store',
+    );
+    expect(screen.getByRole('link', { name: '前往商户进件台账' })).toHaveAttribute(
+      'href',
+      '/merchants',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: /门店健康趋势/ }));
+    expect(await screen.findByText(/综合分 86.5/)).toBeInTheDocument();
+    expect(screen.getByText('绿档健康')).toBeInTheDocument();
+  });
+});

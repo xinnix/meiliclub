@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/render';
 import { EmbeddedContext } from '../EmbeddedContext';
+import { SourceOriginBadge } from '../SourceOriginBadge';
 import { StandardListPage } from './StandardListPage';
 
 vi.mock('@refinedev/core', () => ({
@@ -68,5 +69,25 @@ describe('StandardListPage（Phase 1 升级）', () => {
     );
     expect(screen.queryByRole('heading', { name: '嵌入子列表' })).not.toBeInTheDocument();
     expect(screen.getByText('记录一')).toBeInTheDocument();
+  });
+
+  it('formLayoutMode="drawer" 时点击新建弹出右侧抽屉，且支持 headerBadge 渲染', () => {
+    const DummyForm = () => <div>抽屉表单内容</div>;
+    renderWithProviders(
+      <StandardListPage
+        resource="store"
+        title="门店管理"
+        headerBadge={<SourceOriginBadge source="itemcode" />}
+        columns={COLUMNS}
+        formComponent={DummyForm}
+        formLayoutMode="drawer"
+        formWidth={640}
+      />,
+    );
+
+    expect(screen.getByText('来源：一物一码中台')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /新\s*建/ }));
+    expect(screen.getByText('新建门店管理')).toBeInTheDocument();
+    expect(screen.getByText('抽屉表单内容')).toBeInTheDocument();
   });
 });

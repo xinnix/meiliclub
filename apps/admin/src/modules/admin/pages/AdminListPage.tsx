@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTable, useCreate, useUpdate, useDelete, useDeleteMany, useList } from '@refinedev/core';
-import { List } from '@refinedev/antd';
 import {
   Table,
   Button,
@@ -11,11 +10,10 @@ import {
   Tag,
   Popconfirm,
   Card,
-  Row,
-  Col,
   Input,
   Select,
   Avatar,
+  Empty,
 } from 'antd';
 import {
   PlusOutlined,
@@ -25,7 +23,9 @@ import {
   EyeOutlined,
   UserOutlined,
   KeyOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { AdminForm } from '../components/AdminForm';
 import { useNavigate } from 'react-router-dom';
 import { trpcClient } from '../../../shared/dataProvider/dataProvider';
@@ -55,7 +55,9 @@ interface AdminRecord {
   roles: AdminRole[];
 }
 
-export const AdminListPage = () => {
+export const AdminListPage = ({ embedded: embeddedProp }: { embedded?: boolean } = {}) => {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const navigate = useNavigate();
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isPasswordModalVisible, setIsPasswordModalVisible] = useState(false);
@@ -89,24 +91,33 @@ export const AdminListPage = () => {
     );
   };
 
-  const { tableQuery, currentPage, setCurrentPage, pageSize, setPageSize } = useTable<AdminRecord>({
-    resource: 'admin',
-    pagination: {
-      currentPage: 1,
-      pageSize: 10,
-      mode: 'server',
-    },
-    filters: {
-      initial: [
-        ...(searchText
-          ? [{ field: 'search', operator: 'contains' as const, value: searchText }]
-          : []),
-        ...(statusFilter !== undefined
-          ? [{ field: 'isActive', operator: 'eq' as const, value: statusFilter }]
-          : []),
-      ],
-    },
-  });
+  const { tableQuery, currentPage, setCurrentPage, pageSize, setPageSize, setFilters } =
+    useTable<AdminRecord>({
+      resource: 'admin',
+      pagination: {
+        currentPage: 1,
+        pageSize: 20,
+        mode: 'server',
+      },
+    });
+
+  useEffect(() => {
+    const nextFilters: LooseValue[] = [];
+    if (searchText.trim()) {
+      nextFilters.push({ field: 'search', operator: 'contains', value: searchText.trim() });
+    }
+    if (statusFilter !== undefined) {
+      nextFilters.push({ field: 'isActive', operator: 'eq', value: statusFilter });
+    }
+    setFilters(nextFilters, 'replace');
+  }, [searchText, statusFilter, setFilters]);
+
+  const hasActiveFilters = Boolean(searchText.trim() || statusFilter !== undefined);
+  const handleReset = () => {
+    setSearchText('');
+    setStatusFilter(undefined);
+    setCurrentPage(1);
+  };
 
   const result = tableQuery.data;
   const query = tableQuery;
@@ -415,144 +426,170 @@ export const AdminListPage = () => {
     },
   ];
 
+  const mainContent = (
+    <>
+      {embedded && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+            新建管理员
+          </Button>
+        </div>
+      )}
+
+      <Space style={{ marginBottom: 16 }} wrap>
+        <Input
+          placeholder="搜索用户名、邮箱或姓名"
+          prefix={<SearchOutlined />}
+          value={searchText}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setCurrentPage(1);
+          }}
+          style={{ width: 280 }}
+          allowClear
+        />
+        <Select
+          placeholder="筛选状态"
+          value={statusFilter}
+          onChange={(val) => {
+            setStatusFilter(val);
+            setCurrentPage(1);
+          }}
+          style={{ width: 120 }}
+          allowClear
+        >
+          <Select.Option value={true}>启用</Select.Option>
+          <Select.Option value={false}>停用</Select.Option>
+        </Select>
+        {hasActiveFilters && (
+          <Button icon={<ReloadOutlined />} onClick={handleReset}>
+            重置
+          </Button>
+        )}
+      </Space>
+
+      {selectedRowKeys.length > 0 && (
+        <Space style={{ marginBottom: 16 }}>
+          <span>已选择 {selectedRowKeys.length} 项</span>
+          <Button size="small" onClick={() => setSelectedRowKeys([])}>
+            取消选择
+          </Button>
+          <Popconfirm
+            title="确认批量删除？"
+            description={`将删除 ${selectedRowKeys.length} 个管理员`}
+            onConfirm={handleBatchDelete}
+          >
+            <Button size="small" danger>
+              批量删除
+            </Button>
+          </Popconfirm>
+        </Space>
+      )}
+
+      <Table
+        rowSelection={{
+          selectedRowKeys,
+          onChange: (selectedKeys) => setSelectedRowKeys(selectedKeys as string[]),
+        }}
+        columns={columns}
+        rowKey="id"
+        dataSource={(result as LooseValue)?.data || []}
+        loading={query.isLoading}
+        scroll={{ x: 1400 }}
+        locale={{ emptyText: <Empty description="暂无管理员账号" /> }}
+        pagination={{
+          current: currentPage,
+          pageSize: pageSize,
+          total: (result as LooseValue)?.total || 0,
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`,
+          onChange: (page, newPageSize) => {
+            setCurrentPage(page);
+            if (newPageSize !== pageSize) {
+              setPageSize(newPageSize);
+              setCurrentPage(1);
+            }
+          },
+        }}
+      />
+
+      <Modal
+        title={editingRecord ? '编辑管理员' : '新建管理员'}
+        open={isModalVisible}
+        onOk={handleSubmit}
+        onCancel={() => setIsModalVisible(false)}
+        okText="确定"
+        cancelText="取消"
+        width={600}
+      >
+        <AdminForm
+          form={form}
+          isEdit={!!editingRecord}
+          roles={allRoles}
+          currentRoles={editingRecord?.roles.map((r) => r.id) || []}
+        />
+      </Modal>
+
+      <Modal
+        title={`重置密码 - ${passwordRecord?.username || ''}`}
+        open={isPasswordModalVisible}
+        onOk={handlePasswordSubmit}
+        onCancel={() => setIsPasswordModalVisible(false)}
+        okText="确认重置"
+        cancelText="取消"
+      >
+        <Form form={passwordForm} layout="vertical">
+          <Form.Item
+            name="newPassword"
+            label="新密码"
+            rules={[
+              { required: true, message: '请输入新密码' },
+              { min: 8, message: '密码至少 8 个字符' },
+            ]}
+          >
+            <Input.Password placeholder="请输入新密码（至少 8 个字符）" />
+          </Form.Item>
+          <Form.Item
+            name="confirmPassword"
+            label="确认密码"
+            dependencies={['newPassword']}
+            rules={[
+              { required: true, message: '请确认密码' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || getFieldValue('newPassword') === value) {
+                    return Promise.resolve();
+                  }
+                  return Promise.reject(new Error('两次输入的密码不一致'));
+                },
+              }),
+            ]}
+          >
+            <Input.Password placeholder="请再次输入新密码" />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
+  );
+
+  if (embedded) {
+    return <div>{mainContent}</div>;
+  }
+
   return (
-    <div style={{ padding: '24px' }}>
-      <List>
-        <Card>
-          <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
-            <Col>
-              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>管理员管理</h1>
-            </Col>
-            <Col>
-              <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-                新建管理员
-              </Button>
-            </Col>
-          </Row>
-
-          <Space style={{ marginBottom: 16 }} wrap>
-            <Input
-              placeholder="搜索用户名、邮箱或姓名"
-              prefix={<SearchOutlined />}
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              style={{ width: 280 }}
-              allowClear
-            />
-            <Select
-              placeholder="筛选状态"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              style={{ width: 120 }}
-              allowClear
-            >
-              <Select.Option value={true}>启用</Select.Option>
-              <Select.Option value={false}>停用</Select.Option>
-            </Select>
-          </Space>
-
-          {selectedRowKeys.length > 0 && (
-            <Space style={{ marginBottom: 16 }}>
-              <span>已选择 {selectedRowKeys.length} 项</span>
-              <Button size="small" onClick={() => setSelectedRowKeys([])}>
-                取消选择
-              </Button>
-              <Popconfirm
-                title="确认批量删除？"
-                description={`将删除 ${selectedRowKeys.length} 个管理员`}
-                onConfirm={handleBatchDelete}
-              >
-                <Button size="small" danger>
-                  批量删除
-                </Button>
-              </Popconfirm>
-            </Space>
-          )}
-
-          <Table
-            rowSelection={{
-              selectedRowKeys,
-              onChange: (selectedKeys) => setSelectedRowKeys(selectedKeys as string[]),
-            }}
-            columns={columns}
-            rowKey="id"
-            dataSource={(result as LooseValue)?.data || []}
-            loading={query.isLoading}
-            scroll={{ x: 1400 }}
-            pagination={{
-              current: currentPage,
-              pageSize: pageSize,
-              total: (result as LooseValue)?.total || 0,
-              showSizeChanger: true,
-              showTotal: (total) => `共 ${total} 条`,
-              onChange: (page, newPageSize) => {
-                setCurrentPage(page);
-                if (newPageSize !== pageSize) {
-                  setPageSize(newPageSize);
-                  setCurrentPage(1);
-                }
-              },
-            }}
-          />
-
-          <Modal
-            title={editingRecord ? '编辑管理员' : '新建管理员'}
-            open={isModalVisible}
-            onOk={handleSubmit}
-            onCancel={() => setIsModalVisible(false)}
-            okText="确定"
-            cancelText="取消"
-            width={600}
-          >
-            <AdminForm
-              form={form}
-              isEdit={!!editingRecord}
-              roles={allRoles}
-              currentRoles={editingRecord?.roles.map((r) => r.id) || []}
-            />
-          </Modal>
-
-          <Modal
-            title={`重置密码 - ${passwordRecord?.username || ''}`}
-            open={isPasswordModalVisible}
-            onOk={handlePasswordSubmit}
-            onCancel={() => setIsPasswordModalVisible(false)}
-            okText="确认重置"
-            cancelText="取消"
-          >
-            <Form form={passwordForm} layout="vertical">
-              <Form.Item
-                name="newPassword"
-                label="新密码"
-                rules={[
-                  { required: true, message: '请输入新密码' },
-                  { min: 8, message: '密码至少 8 个字符' },
-                ]}
-              >
-                <Input.Password placeholder="请输入新密码（至少 8 个字符）" />
-              </Form.Item>
-              <Form.Item
-                name="confirmPassword"
-                label="确认密码"
-                dependencies={['newPassword']}
-                rules={[
-                  { required: true, message: '请确认密码' },
-                  ({ getFieldValue }) => ({
-                    validator(_, value) {
-                      if (!value || getFieldValue('newPassword') === value) {
-                        return Promise.resolve();
-                      }
-                      return Promise.reject(new Error('两次输入的密码不一致'));
-                    },
-                  }),
-                ]}
-              >
-                <Input.Password placeholder="请再次输入新密码" />
-              </Form.Item>
-            </Form>
-          </Modal>
-        </Card>
-      </List>
+    <div>
+      <PageHeader
+        title="管理员管理"
+        subtitle="管理后台登录账号、角色分配、启停状态与企微成员绑定"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+            新建管理员
+          </Button>
+        }
+      />
+      <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+        {mainContent}
+      </Card>
     </div>
   );
 };

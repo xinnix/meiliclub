@@ -318,7 +318,7 @@ describe('分账执行记录页', () => {
     await screen.findByText('ORD20261216009');
     fireEvent.click(screen.getByRole('button', { name: '详情' }));
     expect(await screen.findByText('接收方明细')).toBeInTheDocument();
-    expect(await screen.findByText('收款方（分账 sub_mchid）')).toBeInTheDocument();
+    expect(await screen.findByText('收款方商户号')).toBeInTheDocument();
     expect(screen.getAllByText('品牌').length).toBeGreaterThan(0);
   });
 });
@@ -352,7 +352,7 @@ describe('分账回退页', () => {
     await screen.findByText('PR20261216002');
     fireEvent.click(screen.getByRole('button', { name: '详情' }));
     expect(await screen.findByText('5000000009')).toBeInTheDocument();
-    expect(screen.getByText('原始响应（rawResponse）')).toBeInTheDocument();
+    expect(screen.getByText('技术原始报文')).toBeInTheDocument();
   });
 });
 
@@ -374,7 +374,7 @@ describe('分账账单页', () => {
     await screen.findByText('2026-12-15');
     fireEvent.click(screen.getByRole('button', { name: '手动核对某日账单' }));
     expect(
-      await screen.findByText(/申请 → 下载 → 解析 → 与本地当日 FINISHED 执行记录比对/),
+      await screen.findByText(/申请 → 下载 → 解析 → 与本地当日已完成的分账执行记录比对/),
     ).toBeInTheDocument();
 
     const buttons = await screen.findAllByRole('button', { name: '开始核对' });

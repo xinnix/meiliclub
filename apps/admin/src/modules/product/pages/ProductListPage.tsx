@@ -99,6 +99,7 @@ export function ProductListPage() {
       title="商品管理"
       columns={columns}
       formComponent={ProductForm}
+      formLayoutMode="drawer"
       formWidth={720}
       showDefaultRowActions
       searchFields={[{ field: 'search', placeholder: '搜索商品名称/标识' }]}

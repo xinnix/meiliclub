@@ -1,19 +1,9 @@
 import { useState } from 'react';
 import { useInvalidate } from '@refinedev/core';
-import {
-  Modal,
-  Select,
-  Space,
-  Typography,
-  App as AntApp,
-  Button,
-  Tag,
-  Alert,
-  Input,
-  Tooltip,
-} from 'antd';
-import { TagsOutlined, UserSwitchOutlined, FileTextOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { Modal, Select, Space, Typography, App as AntApp, Button, Tag, Alert, Tooltip } from 'antd';
+import { TagsOutlined, UserSwitchOutlined } from '@ant-design/icons';
+import { Link, useNavigate } from 'react-router-dom';
+import { PageHeader } from '../../../shared/components';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { useTrpcQuery, useTrpcMutation } from '../../../shared/hooks/useTrpcQuery';
@@ -126,7 +116,7 @@ export const CustomerListPage = () => {
     },
   });
 
-  // —— 归属销售（销售任务派单依据）——
+  // —— 归属销售（员工跟进任务派单依据）——
   const [ownerContact, setOwnerContact] = useState<CustomerRow | null>(null);
   const [ownerEmployeeId, setOwnerEmployeeId] = useState<string | undefined>(undefined);
   const employeeQuery = useTrpcQuery<{ items: EmployeeOption[] }>('employee.getMany', {
@@ -140,34 +130,16 @@ export const CustomerListPage = () => {
     },
   });
 
-  // —— 客户画像（查看/编辑/锁定/再生）——
-  const [profileContact, setProfileContact] = useState<CustomerRow | null>(null);
-  const [profileSummary, setProfileSummary] = useState('');
-  const [profileLocked, setProfileLocked] = useState(false);
-  const updateProfile = useTrpcMutation<{ ok: boolean }>('wechatKf.contact.updateProfile', {
-    onSuccess: (_data, variables) => {
-      const v = variables as { lock?: boolean; regenerate?: boolean };
-      if (v.regenerate) {
-        message.success('已提交后台重新生成，稍后刷新查看');
-      } else if (v.lock === true) {
-        message.success('画像已保存并锁定（自动更新跳过该客户）');
-        setProfileLocked(true);
-      } else if (v.lock === false) {
-        message.success('已解锁，恢复自动更新');
-        setProfileLocked(false);
-      } else {
-        message.success('画像已保存');
-      }
-      refetchList();
-    },
-  });
-
   const columns = [
     {
-      title: '昵称',
+      title: '客户昵称',
       dataIndex: 'nickname',
-      width: 150,
-      render: (_: string, record: CustomerRow) => rowDisplayName(record),
+      width: 160,
+      render: (_: string, record: CustomerRow) => (
+        <Link to={`/customers/${record.id}`} style={{ fontWeight: 500 }}>
+          {rowDisplayName(record)}
+        </Link>
+      ),
     },
     {
       title: '标签',
@@ -207,15 +179,23 @@ export const CustomerListPage = () => {
       render: (status: string) => <MergeStatusTag status={status} />,
     },
     {
-      title: '归属销售',
+      title: (
+        <Tooltip title="后台员工跟进任务（回访、复购提醒）的自动派单依据">
+          <span>归属销售（任务派单）</span>
+        </Tooltip>
+      ),
       dataIndex: 'ownerName',
-      width: 110,
+      width: 150,
       render: (name: string) => name || '无主',
     },
     {
-      title: '专属美容师',
+      title: (
+        <Tooltip title="客户在企微端实际添加好友的门店服务顾问">
+          <span>专属美容师（已加企微）</span>
+        </Tooltip>
+      ),
       key: 'advisor',
-      width: 170,
+      width: 185,
       render: (_: unknown, record: CustomerRow) => {
         if (!record.hasAdvisor || !record.advisorStaffName) return '-';
         return (
@@ -223,7 +203,7 @@ export const CustomerListPage = () => {
             <Space size={4}>
               <span>{record.advisorStaffName}</span>
               {record.advisorWecomPaired === false && (
-                <Tooltip title="该美容师尚未配对企微成员（StoreStaff.employeeId 为空）">
+                <Tooltip title="该美容师尚未在「渠道组织与人员」中配对企微成员">
                   <Tag color="warning">未配对企微成员</Tag>
                 </Tooltip>
               )}
@@ -295,7 +275,10 @@ export const CustomerListPage = () => {
         ]}
         renderHeader={() => (
           <>
-            <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>客户管理</h1>
+            <PageHeader
+              title="客户管理"
+              subtitle="统一聚合微信客服、企微好友与小程序用户，点击客户昵称或「详情」查看客户 360 档案"
+            />
             {oneidStatsQuery.data && (
               <Alert
                 type="info"
@@ -317,137 +300,55 @@ export const CustomerListPage = () => {
           </>
         )}
         columns={columns}
-        renderRowActions={(record) =>
-          record.contactId ? (
-            <>
-              <a onClick={() => navigate(`/kf/sessions?contactId=${record.contactId}`)}>查看会话</a>
-              <a
-                style={{ marginLeft: 12 }}
-                onClick={() => navigate(`/kf/memories?contactId=${record.contactId}`)}
-              >
-                记忆
-              </a>
-              <PermissionGuard permission="contacttag:write">
-                <a
-                  style={{ marginLeft: 12 }}
-                  onClick={() => {
-                    setProfileContact(record);
-                    setProfileSummary(record.profileSummary ?? '');
-                    setProfileLocked(Boolean(record.metadata?.profileLockedAt));
-                  }}
-                >
-                  画像
-                </a>
-                <a
-                  style={{ marginLeft: 12 }}
-                  onClick={() => {
-                    setTaggingContact(record);
-                    setTagNames([]);
-                  }}
-                >
-                  打标签
-                </a>
-                <a
-                  style={{ marginLeft: 12 }}
-                  onClick={() => {
-                    setOwnerContact(record);
-                    setOwnerEmployeeId(record.ownerEmployeeId ?? undefined);
-                  }}
-                >
-                  调整归属
-                </a>
-              </PermissionGuard>
-            </>
-          ) : null
-        }
-      />
-
-      <Modal
-        title={
-          <>
-            <FileTextOutlined /> 客户画像 · {profileContact ? rowDisplayName(profileContact) : ''}
-          </>
-        }
-        open={!!profileContact}
-        confirmLoading={updateProfile.isPending}
-        onCancel={() => setProfileContact(null)}
-        destroyOnClose
-        footer={[
-          <Button key="cancel" onClick={() => setProfileContact(null)}>
-            关闭
-          </Button>,
-          <Button
-            key="regenerate"
-            loading={updateProfile.isPending}
-            onClick={() =>
-              updateProfile.mutate({ contactId: profileContact!.contactId!, regenerate: true })
-            }
-          >
-            AI 重新生成
-          </Button>,
-          ...(profileLocked
-            ? [
+        renderRowActions={(record) => (
+          <Space size={8} wrap>
+            <Button
+              type="link"
+              size="small"
+              style={{ paddingInline: 0 }}
+              onClick={() => navigate(`/customers/${record.id}`)}
+            >
+              详情
+            </Button>
+            {record.contactId && (
+              <>
                 <Button
-                  key="unlock"
-                  loading={updateProfile.isPending}
-                  onClick={() =>
-                    updateProfile.mutate({ contactId: profileContact!.contactId!, lock: false })
-                  }
+                  type="link"
+                  size="small"
+                  style={{ paddingInline: 0 }}
+                  onClick={() => navigate(`/kf/sessions?contactId=${record.contactId}`)}
                 >
-                  解锁
-                </Button>,
-              ]
-            : []),
-          <Button
-            key="saveLock"
-            loading={updateProfile.isPending}
-            onClick={() =>
-              updateProfile.mutate({
-                contactId: profileContact!.contactId!,
-                profileSummary,
-                lock: true,
-              })
-            }
-          >
-            保存并锁定
-          </Button>,
-          <Button
-            key="save"
-            type="primary"
-            loading={updateProfile.isPending}
-            onClick={() =>
-              updateProfile.mutate({ contactId: profileContact!.contactId!, profileSummary })
-            }
-          >
-            保存
-          </Button>,
-        ]}
-      >
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message="画像随客户行为自动更新（客服消息/订单/粘贴对话）；手动编辑后建议锁定，防止被自动覆盖"
-        />
-        {profileLocked && (
-          <div style={{ marginBottom: 8 }}>
-            <Tag color="green">已锁定 · 自动更新跳过</Tag>
-          </div>
+                  会话
+                </Button>
+                <PermissionGuard permission="contacttag:write">
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ paddingInline: 0 }}
+                    onClick={() => {
+                      setTaggingContact(record);
+                      setTagNames([]);
+                    }}
+                  >
+                    打标签
+                  </Button>
+                  <Button
+                    type="link"
+                    size="small"
+                    style={{ paddingInline: 0 }}
+                    onClick={() => {
+                      setOwnerContact(record);
+                      setOwnerEmployeeId(record.ownerEmployeeId ?? undefined);
+                    }}
+                  >
+                    调整归属
+                  </Button>
+                </PermissionGuard>
+              </>
+            )}
+          </Space>
         )}
-        {profileContact?.profileUpdatedAt && (
-          <div style={{ marginBottom: 8, color: '#8a9099', fontSize: 12 }}>
-            最近生成：{new Date(profileContact.profileUpdatedAt).toLocaleString('zh-CN')}
-          </div>
-        )}
-        <Input.TextArea
-          rows={8}
-          maxLength={2000}
-          showCount
-          placeholder="暂无画像：客户产生客服消息/订单/粘贴对话后自动生成，或点「AI 重新生成」"
-          value={profileSummary}
-          onChange={(e) => setProfileSummary(e.target.value)}
-        />
-      </Modal>
+      />
 
       <Modal
         title={

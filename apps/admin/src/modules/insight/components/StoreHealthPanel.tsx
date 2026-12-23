@@ -15,7 +15,7 @@ import {
 } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, MinusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
   CartesianGrid,
@@ -498,7 +498,16 @@ export default function StoreHealthPanel() {
                 expandedRowRender: (record) => <StoreHealthDetail item={record} />,
               }}
               columns={[
-                { title: '门店', dataIndex: 'storeName', key: 'storeName' },
+                {
+                  title: '门店',
+                  dataIndex: 'storeName',
+                  key: 'storeName',
+                  render: (name: string, record: StoreHealthSnapshot) => (
+                    <Link to={`/stores/ext:${record.storeExternalId}`} style={{ fontWeight: 500 }}>
+                      {name}
+                    </Link>
+                  ),
+                },
                 {
                   title: '五维',
                   key: 'fiveDots',
@@ -549,6 +558,15 @@ export default function StoreHealthPanel() {
                     ) : (
                       <Text type="secondary">—</Text>
                     ),
+                },
+                {
+                  title: '操作',
+                  key: 'actions',
+                  width: 96,
+                  align: 'right',
+                  render: (_: unknown, record: StoreHealthSnapshot) => (
+                    <Link to={`/stores/ext:${record.storeExternalId}`}>门店详情</Link>
+                  ),
                 },
               ]}
             />

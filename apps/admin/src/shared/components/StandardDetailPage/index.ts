@@ -1,2 +1,2 @@
 export { StandardDetailPage } from './StandardDetailPage';
-export * from './types';
+export type { StandardDetailPageProps, StandardDetailMetric, StandardDetailTab } from './types';

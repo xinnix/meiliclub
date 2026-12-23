@@ -44,7 +44,7 @@ const columns: ColumnType<CouponRecord>[] = [
     render: (v: string) => <Tooltip title={v}>{v.slice(0, 8)}…</Tooltip>,
   },
   {
-    title: '卡名',
+    title: '卡券名称',
     key: 'template',
     width: 180,
     render: (_v, r) => r.template?.name ?? '-',
@@ -90,7 +90,7 @@ const columns: ColumnType<CouponRecord>[] = [
     render: (_v, r) =>
       r.order ? <Link to={`/orders/${r.order.id}`}>{r.order.orderNo}</Link> : '-',
   },
-  { title: '发卡销售', dataIndex: 'issuedByMemberUserid', key: 'member', width: 110 },
+  { title: '发放员工', dataIndex: 'issuedByMemberUserid', key: 'member', width: 110 },
   {
     title: '兑换人',
     key: 'claimedUser',
@@ -116,7 +116,7 @@ export function CouponRecordListPage() {
     <>
       <StandardListPage<CouponRecord>
         resource="coupon.issued"
-        title="发卡记录"
+        title="发券与核销记录（兑换卡 / 到店券）"
         hideCreateButton
         columns={columns}
         specialActions={

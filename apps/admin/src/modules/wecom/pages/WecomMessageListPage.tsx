@@ -1,9 +1,8 @@
 import { useTable } from '@refinedev/core';
-import { List } from '@refinedev/antd';
-import { Table, Card, Row, Col, Tag, Input, Modal } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
-import { useState } from 'react';
-import { useIsEmbedded } from '../../../shared/components';
+import { Table, Card, Tag, Input, Modal, Space, Button, Empty } from 'antd';
+import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { useEffect, useState } from 'react';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import type { LooseValue } from '../../../types/api';
 
 interface WecomMessage {
@@ -18,25 +17,29 @@ interface WecomMessage {
   config?: { name: string };
 }
 
-export const WecomMessageListPage = () => {
-  const embedded = useIsEmbedded();
+export const WecomMessageListPage = ({ embedded: embeddedProp }: { embedded?: boolean } = {}) => {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const [searchText, setSearchText] = useState('');
   const [contentModal, setContentModal] = useState<{ open: boolean; content: string }>({
     open: false,
     content: '',
   });
 
-  const { tableQuery, currentPage, setCurrentPage, pageSize, setPageSize } = useTable<WecomMessage>(
-    {
+  const { tableQuery, currentPage, setCurrentPage, pageSize, setPageSize, setFilters } =
+    useTable<WecomMessage>({
       resource: 'wecom.message',
       pagination: { currentPage: 1, pageSize: 20, mode: 'server' },
-      filters: {
-        initial: searchText
-          ? [{ field: 'search', operator: 'contains', value: searchText } as LooseValue]
-          : [],
-      },
-    },
-  );
+    });
+
+  useEffect(() => {
+    setFilters(
+      searchText.trim()
+        ? [{ field: 'search', operator: 'contains', value: searchText.trim() } as LooseValue]
+        : [],
+      'replace',
+    );
+  }, [searchText, setFilters]);
 
   const result = tableQuery.data;
 
@@ -111,68 +114,86 @@ export const WecomMessageListPage = () => {
     },
   ];
 
-  return (
-    <div style={{ padding: embedded ? 0 : 24 }}>
-      <List>
-        <Card bordered={!embedded} styles={embedded ? { body: { padding: 0 } } : undefined}>
-          {!embedded && (
-            <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
-              <Col>
-                <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>消息记录</h1>
-                <div style={{ fontSize: 13, color: '#8C8A9A', marginTop: 4 }}>
-                  企业微信收发消息日志
-                </div>
-              </Col>
-            </Row>
-          )}
-
-          <Input
-            placeholder="搜索发送者或内容"
-            prefix={<SearchOutlined />}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            style={{ width: 300, marginBottom: 16 }}
-            allowClear
-          />
-
-          <Table
-            columns={columns}
-            rowKey="id"
-            dataSource={result?.data || []}
-            loading={tableQuery.isLoading}
-            pagination={{
-              current: currentPage,
-              pageSize,
-              total: result?.total || 0,
-              onChange: (page, size) => {
-                setCurrentPage(page);
-                setPageSize(size);
-              },
-              showSizeChanger: true,
-              showTotal: (total) => `共 ${total} 条`,
+  const mainContent = (
+    <>
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input
+          placeholder="搜索发送者或内容"
+          prefix={<SearchOutlined />}
+          value={searchText}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setCurrentPage(1);
+          }}
+          style={{ width: 300 }}
+          allowClear
+        />
+        {searchText.trim() && (
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => {
+              setSearchText('');
+              setCurrentPage(1);
             }}
-          />
-
-          <Modal
-            title="消息详情"
-            open={contentModal.open}
-            onCancel={() => setContentModal({ open: false, content: '' })}
-            footer={null}
-            width={600}
           >
-            <pre
-              style={{
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-all',
-                maxHeight: 400,
-                overflow: 'auto',
-              }}
-            >
-              {contentModal.content}
-            </pre>
-          </Modal>
-        </Card>
-      </List>
+            重置
+          </Button>
+        )}
+      </Space>
+
+      <Table
+        columns={columns}
+        rowKey="id"
+        dataSource={result?.data || []}
+        loading={tableQuery.isLoading}
+        locale={{ emptyText: <Empty description="暂无企微消息记录" /> }}
+        pagination={{
+          current: currentPage,
+          pageSize,
+          total: result?.total || 0,
+          onChange: (page, size) => {
+            setCurrentPage(page);
+            if (size !== pageSize) {
+              setPageSize(size);
+              setCurrentPage(1);
+            }
+          },
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`,
+        }}
+      />
+
+      <Modal
+        title="消息详情"
+        open={contentModal.open}
+        onCancel={() => setContentModal({ open: false, content: '' })}
+        footer={null}
+        width={600}
+      >
+        <pre
+          style={{
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-all',
+            maxHeight: 400,
+            overflow: 'auto',
+          }}
+        >
+          {contentModal.content}
+        </pre>
+      </Modal>
+    </>
+  );
+
+  if (embedded) {
+    return <div>{mainContent}</div>;
+  }
+
+  return (
+    <div>
+      <PageHeader title="消息记录" subtitle="企业微信收发消息日志" />
+      <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+        {mainContent}
+      </Card>
     </div>
   );
 };

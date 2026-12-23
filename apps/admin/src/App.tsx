@@ -27,6 +27,7 @@ import { ExternalOrderListPage } from './modules/external-order';
 import { SessionChatPage, KfAccountListPage, KfWorkbenchHubPage } from './modules/kf';
 import {
   CustomerListPage,
+  CustomerDetailPage,
   CustomerTagsHubPage,
   CustomerMemoriesHubPage,
   PointsHubPage,
@@ -39,7 +40,7 @@ import { InsightBoardPage, StoreHealthPage } from './modules/insight';
 import { OpsBoardHubPage } from './modules/opsboard';
 import { OrderDetailPage, ProductsHubPage, OrdersHubPage } from './modules/product';
 import { ArticlesHubPage } from './modules/article';
-import { StoreListPage } from './modules/store';
+import { StoreListPage, StoreDetailPage } from './modules/store';
 import { ChannelBindingListPage, ChannelOrgHubPage } from './modules/channel';
 import { MerchantListPage } from './modules/merchant';
 import { RuleListPage, LedgersHubPage, ProfitSharingHubPage } from './modules/settlement';
@@ -288,6 +289,22 @@ function AppContent() {
             ))}
 
             {/* —— 以下为 ADMIN_NAV 之外的子页面：详情/创建页与其所属列表页同权 —— */}
+            <Route
+              path="customers/:id"
+              element={
+                <RequirePermission page={NAV_PAGE['/customers']}>
+                  <CustomerDetailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="stores/:id"
+              element={
+                <RequirePermission page={NAV_PAGE['/stores']}>
+                  <StoreDetailPage />
+                </RequirePermission>
+              }
+            />
             <Route
               path="kf/sessions/:id"
               element={

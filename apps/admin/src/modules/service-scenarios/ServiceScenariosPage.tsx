@@ -16,6 +16,7 @@ import {
 import { EditOutlined } from '@ant-design/icons';
 import { renderScenarioTemplate } from '@meiliclub/shared';
 import type { ServiceScenarioDTO, UpdateServiceScenarioInput } from '@meiliclub/shared';
+import { useIsEmbedded } from '../../shared/components';
 import { getTrpcClient } from '../../shared/trpc/trpcClient';
 
 const TRIGGER_TAG: Record<string, { color: string; text: string }> = {
@@ -30,6 +31,7 @@ const TRIGGER_TAG: Record<string, { color: string; text: string }> = {
  * 模板变量白名单校验在后端 schema 层，前端即时预览降低写错成本。
  */
 export const ServiceScenariosPage = () => {
+  const embedded = useIsEmbedded();
   const { message: messageApi } = AntApp.useApp();
   const [rows, setRows] = useState<ServiceScenarioDTO[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -115,9 +117,9 @@ export const ServiceScenariosPage = () => {
   if (!rows) return null;
 
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ padding: embedded ? 0 : 24 }}>
       <Typography.Paragraph type="secondary" style={{ maxWidth: 720 }}>
-        服务场景决定小程序「服务动态」与销售跟进任务在什么时机、以什么文案触达客户。场景清单由系统注册（不可增删），
+        服务场景决定小程序「服务动态」与员工跟进任务在什么时机、以什么文案触达客户。场景清单由系统注册（不可增删），
         可配置启停、时间参数与对外文案；改动只影响之后产生的提醒，已发出的保持原样。
       </Typography.Paragraph>
       <Space direction="vertical" size={16} style={{ width: '100%' }}>
@@ -155,7 +157,7 @@ export const ServiceScenariosPage = () => {
               </Typography.Paragraph>
               {isTask ? (
                 <Typography.Text>
-                  排期偏移：{row.offsetDays ?? '—'} 天（发货后第 N 天进入销售待办）
+                  排期偏移：{row.offsetDays ?? '—'} 天（发货后第 N 天进入员工跟进任务待办）
                 </Typography.Text>
               ) : (
                 <div style={{ background: '#faf7f4', borderRadius: 8, padding: '10px 12px' }}>
@@ -233,7 +235,7 @@ export const ServiceScenariosPage = () => {
                   偏移天数（
                   {editing.key === 'REPURCHASE_WINDOW'
                     ? '提前 N 天浮现提醒'
-                    : '发货后第 N 天排销售任务'}
+                    : '发货后第 N 天排员工跟进任务'}
                   ；0 = 关闭）
                 </Typography.Text>
                 <InputNumber

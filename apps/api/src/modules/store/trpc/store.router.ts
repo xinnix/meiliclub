@@ -53,6 +53,167 @@ export const storeRouter = router({
       return store;
     }),
 
+  /**
+   * 门店 360 只读详情（/stores/:id）：
+   * 支持门店主键 id 与 `ext:<externalId>`（门店健康度下钻），
+   * 聚合中台档案、所属经销商、店内美容师与企微配对、关联企微部门、绑定活码、商户进件与关键计数。
+   */
+  getDetail: permissionProcedure('store', 'read')
+    .input(z.object({ id: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      const rawId = input.id.trim();
+      let where: { id: string } | { externalId: number } = { id: rawId };
+      if (rawId.startsWith('ext:')) {
+        const extId = Number(rawId.slice(4));
+        if (!Number.isInteger(extId) || extId <= 0) {
+          throw new NotFoundBusinessException('Store', input.id, ErrorCodes.NOT_FOUND);
+        }
+        where = { externalId: extId };
+      }
+
+      const store = await ctx.prisma.store.findUnique({
+        where,
+        include: {
+          dealer: {
+            select: {
+              id: true,
+              externalId: true,
+              dealerCode: true,
+              name: true,
+              level: true,
+              phone: true,
+              contact: true,
+              province: true,
+              city: true,
+              district: true,
+              isActive: true,
+            },
+          },
+          liveCode: {
+            select: {
+              id: true,
+              name: true,
+              state: true,
+              status: true,
+              qrUrl: true,
+              scene: true,
+              memberUserids: true,
+            },
+          },
+          staff: {
+            orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+            select: {
+              id: true,
+              externalId: true,
+              salerCode: true,
+              name: true,
+              phone: true,
+              status: true,
+              isActive: true,
+              employeeId: true,
+              sourceUpdatedAt: true,
+              employee: {
+                select: {
+                  id: true,
+                  name: true,
+                  wecomUserid: true,
+                  phone: true,
+                  isActive: true,
+                },
+              },
+            },
+          },
+          merchant: {
+            select: {
+              id: true,
+              ownerType: true,
+              merchantShortname: true,
+              merchantFullName: true,
+              servicePhone: true,
+              subMchid: true,
+              applyState: true,
+              signState: true,
+              profitSharingStatus: true,
+              brandStoreJoined: true,
+              isDirectOperated: true,
+              bindSource: true,
+              updatedAt: true,
+              applyments: {
+                orderBy: { createdAt: 'desc' },
+                take: 3,
+                select: {
+                  id: true,
+                  businessCode: true,
+                  applymentId: true,
+                  state: true,
+                  stateDesc: true,
+                  submittedAt: true,
+                  finishedAt: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!store || store.deletedAt) {
+        throw new NotFoundBusinessException('Store', input.id, ErrorCodes.NOT_FOUND);
+      }
+
+      const [wecomDepts, activeBindingCount, orderCount] = await Promise.all([
+        ctx.prisma.wecomDepartment.findMany({
+          where: { storeId: store.id },
+          orderBy: [{ parentId: 'asc' }, { order: 'asc' }],
+          select: {
+            deptId: true,
+            name: true,
+            parentId: true,
+            syncedAt: true,
+          },
+        }),
+        ctx.prisma.channelBinding.count({
+          where: { storeId: store.id, status: 'ACTIVE' },
+        }),
+        ctx.prisma.order.count({
+          where: { storeId: store.id },
+        }),
+      ]);
+
+      const deptIds = wecomDepts.map((d) => d.deptId);
+      const deptEmpCounts = deptIds.length
+        ? await ctx.prisma.employee.groupBy({
+            by: ['wecomDeptId'],
+            where: { isActive: true, wecomDeptId: { in: deptIds } },
+            _count: { _all: true },
+          })
+        : [];
+      const countByDept = new Map(
+        deptEmpCounts
+          .filter((r) => r.wecomDeptId !== null)
+          .map((r) => [r.wecomDeptId as number, r._count._all]),
+      );
+
+      const staffList = store.staff ?? [];
+      const activeStaff = staffList.filter((s) => s.isActive);
+      const pairedStaffCount = activeStaff.filter((s) => s.employeeId != null).length;
+
+      return {
+        ...store,
+        wecomDepartments: wecomDepts.map((d) => ({
+          ...d,
+          employeeCount: countByDept.get(d.deptId) ?? 0,
+        })),
+        counts: {
+          staffTotal: staffList.length,
+          staffActive: activeStaff.length,
+          staffPaired: pairedStaffCount,
+          activeBindings: activeBindingCount,
+          orders: orderCount,
+          wecomDepts: wecomDepts.length,
+        },
+      };
+    }),
+
   create: permissionProcedure('store', 'create')
     .input(z.object({ data: CreateStoreSchema }))
     .mutation(async ({ ctx, input }) => {

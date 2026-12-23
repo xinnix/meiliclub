@@ -20,23 +20,23 @@ const statusOptions = [
 const fields: FieldDefinition[] = [
   {
     key: 'name',
-    label: '产品名称',
+    label: '商品名称',
     type: 'input',
     required: true,
     rules: [{ max: 100, message: '名称最多100个字符' }],
   },
   {
     key: 'slug',
-    label: '产品标识',
+    label: '商品标识',
     type: 'input',
     required: true,
-    tooltip: '唯一标识，用于 URL 和 API 引用',
+    tooltip: '唯一标识，用于链接与接口引用',
   },
   {
     key: 'shortDescription',
     label: '简短描述',
     type: 'textarea',
-    tooltip: '一句话描述产品，用于产品卡片和 AI 推荐文本',
+    tooltip: '一句话描述商品，用于商品卡片和 AI 推荐文本',
   },
   {
     key: 'description',
@@ -47,7 +47,7 @@ const fields: FieldDefinition[] = [
     key: 'category',
     label: '分类',
     type: 'input',
-    tooltip: '产品分类，如"SaaS工具"、"企业服务"',
+    tooltip: '商品分类，如「面部精华」「洁面套组」',
   },
   {
     key: 'priceFen',
@@ -120,20 +120,20 @@ const fields: FieldDefinition[] = [
   },
   {
     key: 'images',
-    label: '产品图片',
+    label: '商品图片',
     type: 'uploadMultiple',
   },
   {
     key: 'features',
-    label: '产品特性',
+    label: '商品卖点',
     type: 'custom',
-    tooltip: '每行一个特性，如：支持10个团队空间',
+    tooltip: '每行一条商品核心卖点',
     render: () => (
-      <Form.Item name="features" label="产品特性" tooltip="每行一个特性">
+      <Form.Item name="features" label="商品卖点" tooltip="每行一条商品核心卖点">
         <Select
           mode="tags"
           style={{ width: '100%' }}
-          placeholder="输入特性后按回车添加"
+          placeholder="输入卖点后按回车添加"
           tokenSeparators={['\n']}
           open={false}
         />

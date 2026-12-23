@@ -147,10 +147,10 @@ export function CopilotTaskListPage() {
       },
     },
     {
-      title: '归属销售',
+      title: '归属销售（任务派单）',
       key: 'assignee',
       dataIndex: 'assignee',
-      width: 110,
+      width: 150,
       ellipsis: true,
       render: (assignee: CopilotTaskRecord['assignee']) => assignee?.name || '无主',
     },
@@ -183,7 +183,13 @@ export function CopilotTaskListPage() {
       filterFields={[
         { field: 'status', type: 'select', options: STATUS_OPTIONS, placeholder: '状态' },
         { field: 'taskType', type: 'select', options: TASK_TYPE_OPTIONS, placeholder: '任务类型' },
-        { field: 'assigneeId', type: 'select', resource: 'employee', placeholder: '归属销售' },
+        {
+          field: 'assigneeId',
+          type: 'select',
+          resource: 'employee',
+          placeholder: '归属销售（任务派单）',
+          width: 170,
+        },
       ]}
       renderRowActions={(record) =>
         record.status === 'PENDING' ? (

@@ -13,7 +13,8 @@ export function CouponTemplateListPage() {
       title="券模板管理（兑换卡 / 到店券）"
       columns={couponTemplateColumns}
       formComponent={CouponTemplateForm}
-      formWidth={640}
+      formLayoutMode="drawer"
+      formWidth={680}
       showDefaultRowActions
       searchFields={[{ field: 'search', placeholder: '搜索兑换卡 / 到店券名称' }]}
       filterFields={[
