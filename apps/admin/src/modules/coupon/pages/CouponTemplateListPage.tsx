@@ -10,12 +10,12 @@ export function CouponTemplateListPage() {
   return (
     <StandardListPage<CouponTemplateRecord>
       resource="coupon.template"
-      title="兑换卡"
+      title="券模板管理（兑换卡 / 到店券）"
       columns={couponTemplateColumns}
       formComponent={CouponTemplateForm}
       formWidth={640}
       showDefaultRowActions
-      searchFields={[{ field: 'search', placeholder: '搜索卡名' }]}
+      searchFields={[{ field: 'search', placeholder: '搜索兑换卡 / 到店券名称' }]}
       filterFields={[
         {
           field: 'status',

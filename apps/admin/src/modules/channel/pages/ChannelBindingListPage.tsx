@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   App as AntApp,
   Button,
   Descriptions,
@@ -370,21 +371,34 @@ export function ChannelBindingListPage() {
     <>
       <StandardListPage<BindingRecord>
         resource="channel.binding"
-        title="渠道绑定"
+        title="客户渠道绑定"
         columns={columns}
         hideCreateButton
         renderHeader={() => (
           <>
-            <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>渠道绑定</h1>
+            <div style={{ marginBottom: 12 }}>
+              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, color: '#1F1B2E' }}>
+                客户渠道绑定
+              </h1>
+              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                查看与代客换绑顾客归属门店；按美容师可快速下钻查看其名下已加企微顾客
+              </Typography.Text>
+            </div>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 14 }}
+              message="口径说明：专属美容师 = 已加企微绑定关系（决定顾客门店与分账归因）；归属销售 = 企微侧边栏任务派单归属（改派归属不影响门店绑定）。"
+            />
             <div style={{ marginBottom: 16 }}>
-              <Space wrap size={8} style={{ marginBottom: 8 }}>
+              <Space wrap size={8}>
                 <TeamOutlined />
-                <span>按美容师筛选（下挂已加企微用户）：</span>
+                <span>按美容师查看下挂已加企微顾客：</span>
                 <Select
-                  style={{ width: 260 }}
+                  style={{ width: 320 }}
                   showSearch
                   allowClear
-                  placeholder="选择美容师查看下挂用户"
+                  placeholder="选择美容师查看下挂顾客明细"
                   optionFilterProp="label"
                   value={advisorStaffTarget?.storeStaffId}
                   options={advisorSummary.map((row) => ({
@@ -398,34 +412,6 @@ export function ChannelBindingListPage() {
                   }}
                 />
               </Space>
-              {advisorSummary.length > 0 && (
-                <Space wrap size={[6, 6]}>
-                  {advisorSummary.map((row) => (
-                    <Tooltip
-                      key={row.storeStaffId}
-                      title={
-                        row.employee
-                          ? `配对企微成员：${row.employee.name}（${row.employee.wecomUserid}）${row.storeName ? ` · ${row.storeName}` : ''}`
-                          : `未配对企微成员${row.storeName ? ` · ${row.storeName}` : ''}`
-                      }
-                    >
-                      <Tag
-                        color={
-                          advisorStaffTarget?.storeStaffId === row.storeStaffId
-                            ? 'purple'
-                            : row.wecomPaired
-                              ? 'blue'
-                              : 'warning'
-                        }
-                        style={{ cursor: 'pointer' }}
-                        onClick={() => openAdvisorCustomers(row)}
-                      >
-                        {row.staffName} · {row.customerCount}
-                      </Tag>
-                    </Tooltip>
-                  ))}
-                </Space>
-              )}
             </div>
           </>
         )}

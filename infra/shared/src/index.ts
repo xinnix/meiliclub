@@ -3771,12 +3771,19 @@ export type {
 
 // ─── 管理后台信息架构（菜单 / 路由 / 角色勾选树 单一来源）───────────────────────
 export {
+  ADMIN_MODULE_KEYS,
+  DEFAULT_DISABLED_MODULES,
   ADMIN_NAV,
   ADMIN_NAV_PAGES,
   ADMIN_NAV_PERMISSIONS,
+  getNavPagePermissions,
+  parseEnabledModules,
+  isNavPageModuleEnabled,
   isNavGroup,
   isSuperAdminUser,
+  canAccessNavPage,
   canSeeNavPage,
+  canSeeNavTab,
   resolveNavSelectedKey,
   resolveNavOpenKeys,
   GRANT_GROUPS,
@@ -3787,8 +3794,11 @@ export {
   SETTING_DOMAIN_KEYS,
 } from './admin-nav.js';
 export type {
+  AdminModuleKey,
+  AdminNavTabMeta,
   NavPermissionUser,
   AdminNavLeaf,
+  NavPage,
   AdminNavGroup,
   AdminNavEntry,
   GrantActionDef,

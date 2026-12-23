@@ -19,7 +19,7 @@ import {
 const MAPPING = MENU_PERMISSION_MIGRATION_MAP;
 const SETTING_DOMAINS = SETTING_DOMAIN_KEYS;
 
-/** 页面可见页列表（与 AdminLayout 同一函数） */
+/** 页面可见页列表（不带模块过滤，检验权限映射本身完整性） */
 const pagesVisibleTo = (permissions: string[]) =>
   ADMIN_NAV_PAGES.filter((p) => canSeeNavPage(p, { permissions, roles: [] })).map((p) => p.key);
 
@@ -41,41 +41,23 @@ describe('RBAC 迁移映射', () => {
     expect(nonRead).toEqual([]);
   });
 
-  it('旧组权限映射后覆盖原组内所有页面（不丢菜单）', () => {
-    // 组 key → 该组页面 key
+  it('旧组权限映射后覆盖对应的新聚合入口（不丢菜单）', () => {
     const groupPages: Record<string, string[]> = {
-      'menu:insight': ['/agent-chat', '/llm-usage', '/copilot', '/agent-runs'],
-      'menu:customer': ['/customers', '/segments', '/customer-tags', '/kf/memories'],
+      'menu:insight': ['/agent-chat', '/opsboard', '/agent-triggers'],
+      'menu:customer': ['/customers', '/customer-tags', '/customer-memories'],
       'menu:commerce': ['/orders', '/products', '/external-orders'],
-      'menu:membership': ['/points', '/levels', '/gifts', '/coupon-templates', '/coupon-records'],
+      'menu:membership': ['/points', '/coupon-templates'],
       'menu:marketing': [
-        '/content-assets',
         '/content-tasks',
-        '/style-templates',
-        '/moment-drafts',
         '/campaigns',
         '/articles',
         '/live-codes',
-        '/qr-material',
+        '/marketing-strategies',
       ],
-      'menu:service': ['/kf/sessions', '/kf/accounts', '/copilot-tasks', '/copilot', '/kf/style'],
-      'menu:ai': [
-        '/llm-configs',
-        '/agent-profiles',
-        '/agent-triggers',
-        '/knowledge',
-        '/llm-usage',
-        '/agent-runs',
-      ],
-      'menu:wecom': ['/employees'],
-      'menu:settings': [
-        '/system',
-        '/settings',
-        '/wecom/messages',
-        '/wecom/events',
-        '/admins',
-        '/roles',
-      ],
+      'menu:service': ['/kf/sessions', '/kf/accounts', '/copilot-tasks', '/opsboard', '/kf/style'],
+      'menu:ai': ['/settings', '/agent-profiles', '/agent-triggers', '/knowledge', '/opsboard'],
+      'menu:wecom': ['/channel-org', '/notify/records'],
+      'menu:settings': ['/settings', '/notify/records', '/admins', '/roles'],
     };
 
     for (const [old, expectedPages] of Object.entries(groupPages)) {
@@ -85,7 +67,7 @@ describe('RBAC 迁移映射', () => {
     }
   });
 
-  it('menu:settings 迁移后能进 /settings（7 个配置域任一即可，且含 payment）', () => {
+  it('menu:settings 迁移后能进 /settings（配置域任一即可，且含 payment）', () => {
     const visible = pagesVisibleTo(MAPPING['menu:settings']);
     expect(visible).toContain('/settings');
     expect(MAPPING['menu:settings']).toContain('setting:payment:read');
@@ -106,33 +88,27 @@ describe('RBAC 迁移映射', () => {
 
 describe('迁移后的判定链修复', () => {
   it('只给 menu:customer + contact:read 的角色（旧 ops_test）：迁移后不再出现「可见但 403」', () => {
-    // 迁移前：menu:customer 整组放行 → 客户分群可见但 segment:read 缺失
     const before = ['menu:customer', 'contact:read', 'contacttag:read'];
-    // 空 permissions 模拟「有 menu:customer 但没有叶子权限」——新判定链下菜单不会再整组放行
     const beforeVisibleWithoutGroup = pagesVisibleTo(['contact:read', 'contacttag:read']);
-    // 工作台 permission=null 恒可见；客户组内只剩真正有权限的三项
+    // 工作台 permission=null 恒可见；客户组内含客户管理 / 标签与分群 / 画像与记忆
     expect(beforeVisibleWithoutGroup).toEqual([
       '/dashboard',
       '/customers',
       '/customer-tags',
-      '/kf/memories',
+      '/customer-memories',
     ]);
-    expect(beforeVisibleWithoutGroup).not.toContain('/segments');
 
-    // 迁移后：MAPPING 会补齐 segment:read，三个页面都真正可进
-    // （顺序随 2026-12-10 IA 重组：标签是分群条件的输入，标签页排分群前）
     const migrated = [...new Set([...before, ...MAPPING['menu:customer']])];
     const afterVisible = pagesVisibleTo(migrated);
     expect(afterVisible).toEqual([
       '/dashboard',
       '/customers',
       '/customer-tags',
-      '/segments',
-      '/kf/memories',
+      '/customer-memories',
     ]);
   });
 
-  it('super_admin 无条件全可见', () => {
+  it('super_admin 权限判定无条件全放行', () => {
     expect(isSuperAdminUser({ roles: [{ slug: 'super_admin' }] })).toBe(true);
     expect(
       ADMIN_NAV_PAGES.every((p) => canSeeNavPage(p, { roles: [{ slug: 'super_admin' }] })),

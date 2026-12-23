@@ -1,13 +1,16 @@
 /**
  * 管理后台信息架构（IA）单一来源。
  *
- * 三处消费，禁止各自硬编码：
- *   1. apps/admin 菜单渲染（AdminLayout）
+ * 四处消费，禁止各自硬编码：
+ *   1. apps/admin 菜单渲染与命令面板 / 面包屑（AdminLayout / CommandPalette）
  *   2. apps/admin 路由表 + 路由级权限守卫（App.tsx）
  *   3. apps/admin 角色权限勾选树（PermissionCheckboxGroup）
+ *   4. apps/api 启动期与数据库 permissions 表的双向校验（AdminNavConsistencyService）
  *
- * 判定链只有一条：**页面可见 ⇔ 用户持有该页 permission**。
- * 组没有独立权限（旧 menu:<group> 的「整组放行」会导致菜单可见但页面 403，已废弃）。
+ * 判定链：
+ *   - 路由访问（canAccessNavPage）：用户持有该页 permission / anyPermissions 任一即可进入；
+ *   - 侧边栏展示（canSeeNavPage）：模块开关已启用（如配置了 module）AND canAccessNavPage。
+ *     即使对 super_admin，被模块开关关闭的页面也不在侧边栏展示，但直链仍受权限守卫保护可访。
  *
  * 漂移防护：
  *   - `GRANT_GROUPS` 是「可授予权限」的唯一清单，本文件声明的每个 permission 必须在其中存在
@@ -15,10 +18,42 @@
  *   - API 启动期用数据库 permissions 表做双向校验（见 AdminNavConsistencyService）。
  */
 
+/** 实例级可选模块开关枚举（如故底座通用能力，罗丽芬实例默认隐藏，可按需通过 VITE_ENABLED_MODULES 开启） */
+export const ADMIN_MODULE_KEYS = [
+  'pos',
+  'externalOrder',
+  'contentStudio',
+  'styleTraining',
+] as const;
+
+export type AdminModuleKey = (typeof ADMIN_MODULE_KEYS)[number];
+
+/** 默认关闭的可选模块列表 */
+export const DEFAULT_DISABLED_MODULES: readonly AdminModuleKey[] = [
+  'pos',
+  'externalOrder',
+  'contentStudio',
+  'styleTraining',
+];
+
+const ADMIN_MODULE_KEY_SET = new Set<string>(ADMIN_MODULE_KEYS);
+
 /** 权限判定所需的最小用户形状（与 JwtStrategy.validate 返回一致） */
 export interface NavPermissionUser {
   permissions?: string[];
-  roles?: Array<{ slug?: string } | null> | null;
+  roles?: Array<{ slug?: string; role?: { slug?: string } } | null> | null;
+}
+
+/** 聚合页子 Tab 元数据（供面包屑与 ⌘K 命令面板单源派生） */
+export interface AdminNavTabMeta {
+  key: string;
+  label: string;
+  /** 显式跳转路径；缺省时由 `${page.key}?tab=${key}` 派生 */
+  path?: string;
+  /** 子 Tab 权限（缺省继承所属页面权限） */
+  permission?: string | readonly string[];
+  /** 额外搜索关键词（如旧页面名 / 业务别名） */
+  keywords?: readonly string[];
 }
 
 export interface AdminNavLeaf {
@@ -27,15 +62,27 @@ export interface AdminNavLeaf {
   label: string;
   icon: string;
   /**
-   * 页面可见所需权限：
-   *   null      = 登录即可见（仅工作台）
+   * 页面可见所需权限（向后兼容单权/多权写法）：
+   *   null      = 登录即可见（仅工作台，除非声明了 anyPermissions）
    *   string    = 精确匹配
-   *   string[]  = 任一命中即可（多域页面，如 /settings 按配置域分权）
+   *   string[]  = 任一命中即可
    */
   permission: string | string[] | null;
+  /**
+   * 合并多 Tab 聚合页的任一命中权限清单（与 permission 合并取并集）：
+   * 只要具备任一子 Tab 的权限即可看见入口并进入页面。
+   */
+  anyPermissions?: readonly string[];
+  /** 实例级模块开关；未开启时即使 super_admin 也不在侧边栏展示（直链仍受权限守卫保护） */
+  module?: AdminModuleKey;
   /** 组内二级分区（映射 antd Menu 的 ItemGroup），缺省归入组默认区 */
   section?: string;
+  /** 聚合页子 Tab 清单（用于命令面板模糊搜索直达与面包屑展示） */
+  tabs?: readonly AdminNavTabMeta[];
 }
+
+/** NavPage 别名（与 AdminNavLeaf 等价） */
+export type NavPage = AdminNavLeaf;
 
 export interface AdminNavGroup {
   key: string;
@@ -53,32 +100,53 @@ export const isNavGroup = (entry: AdminNavEntry): entry is AdminNavGroup =>
   Array.isArray((entry as AdminNavGroup).pages);
 
 /**
- * 2026-12-10 IA 重组（业务域重排）：12 个一级入口收敛心智——
- *   - 老板入口三合一（工作台外的「经营洞察助手」顶级叶子并回「经营」组）；
- *   - 原「交易」杂物间拆为「商城」（交易+POS+资金）与「门店与渠道」（门店/人员/渠道/获客码）；
- *   - 原「内容与获客」拆解：内容六页并入「营销与内容」sections，码工具四页归「门店与渠道·获客码」；
- *   - 「客服与销售」瘦身（员工管理挪门店与渠道）；任务域单列成组（2026-12-10 二次拍板：
- *     销售任务只是任务的一种——规则→任务→场景→效果四页闭环成「任务」组，Copilot 报表随入，
- *     余下 KF 四页成「客服」组）；「会员与积分」更名「会员体系」；
- *   - LLM 接入从系统设置挪回「AI 与自动化」，偏好题目配置（rules 域配置）归系统设置·运维；
- *   - 一物一码按「流水与同步 / 中台字典 / 本地规则」分区。
- * ⚠️ 页面 key 与 permission 字符串一律未动：路由表、角色已授权限、DB permissions 表零迁移。
+ * 2026-12-23 Phase 1 IA 重组（1 首页 + 9 业务域，共 39 项；默认可见 35 项 + 4 项模块开关）：
+ *   - 经营分析（3）：经营看板 / AI 效率与 Copilot（3 Tab）/ 经营洞察助手
+ *   - 客户与会员（4）：客户管理 / 标签与分群（2 Tab）/ 画像与记忆（2 Tab）/ 积分与等级（3 Tab）
+ *   - 门店与渠道（5）：门店管理 / 门店健康度 / 渠道组织与人员（4 Tab）/ 客户渠道绑定 / 获客码中心（5 Tab）
+ *   - 商品与交易（3+2）：商品与服务（3 Tab）/ 订单中心（2 Tab）/ 扫码核销账单 / [pos]门店收银台 / [externalOrder]公域订单
+ *   - 资金与分账（4）：商户进件 / 分账规则 / 记账与对账（3 Tab）/ 微信分账执行（3 Tab）
+ *   - 营销与内容（4+1）：卡券中心（2 Tab）/ 营销自动化（3 Tab）/ 计划群发 / 资讯与护肤内容（3 Tab）/ [contentStudio]AI 内容工坊（4 Tab）
+ *   - 协同与客服（3+1）：客服工作台（2 Tab）/ 员工跟进任务（2 Tab）/ 客服账号与接待 / [styleTraining]AI 语气训练
+ *   - AI 与自动化（3）：Agent 场景与工具（2 Tab）/ 知识库 / 自动化任务与审计（2 Tab）
+ *   - 系统与集成（5）：系统设置（6 Tab）/ 集成事件与排查（2 Tab）/ 消息与通知日志（3 Tab）/ 管理员 / 角色与权限
+ *
+ * ⚠️ 全部既有 `resource:action` 权限键保持零变更：角色已授权限与数据库 permissions 表零迁移。
  */
 export const ADMIN_NAV: AdminNavEntry[] = [
   { key: '/dashboard', label: '工作台', icon: 'DashboardOutlined', permission: null },
-  // 老板视角一组收齐：经营看板（看结果）/ AI 效率（管 AI 的人，原「运营看板」2026-11-19 改名）/
-  // 经营洞察助手（对话入口；2026-11-19 曾提为顶级叶子，2026-12-10 IA 重组收回本组）
   {
     key: 'boards',
-    label: '经营',
+    label: '经营分析',
     icon: 'FundOutlined',
     pages: [
       { key: '/insight', label: '经营看板', icon: 'FundOutlined', permission: 'insight:read' },
       {
         key: '/opsboard',
-        label: 'AI 效率',
+        label: 'AI 效率与 Copilot',
         icon: 'DashboardOutlined',
         permission: 'opsboard:read',
+        anyPermissions: ['opsboard:read', 'copilot:read', 'llmusage:read'],
+        tabs: [
+          {
+            key: 'overview',
+            label: 'AI 效率总览',
+            permission: 'opsboard:read',
+            keywords: ['运营看板', 'AI效率'],
+          },
+          {
+            key: 'copilot',
+            label: 'Copilot 话术报表',
+            permission: 'copilot:read',
+            keywords: ['话术', '报表', 'copilot'],
+          },
+          {
+            key: 'usage',
+            label: 'AI 用量与成本',
+            permission: 'llmusage:read',
+            keywords: ['LLM', 'token', '用量', '成本'],
+          },
+        ],
       },
       {
         key: '/agent-chat',
@@ -90,99 +158,58 @@ export const ADMIN_NAV: AdminNavEntry[] = [
   },
   {
     key: 'customers',
-    label: '客户',
+    label: '客户与会员',
     icon: 'TeamOutlined',
     pages: [
       { key: '/customers', label: '客户管理', icon: 'UserOutlined', permission: 'contact:read' },
-      // 标签在前：SegmentConditionSchema 有 type:'tag' 条件，标签是分群的输入
       {
         key: '/customer-tags',
-        label: '客户标签',
+        label: '标签与分群',
         icon: 'TagsOutlined',
         permission: 'contacttag:read',
+        anyPermissions: ['contacttag:read', 'segment:read'],
+        tabs: [
+          { key: 'tags', label: '客户标签', permission: 'contacttag:read', keywords: ['标签词表'] },
+          {
+            key: 'segments',
+            label: '动态分群',
+            permission: 'segment:read',
+            keywords: ['客户分群'],
+          },
+        ],
       },
       {
-        key: '/segments',
-        label: '客户分群',
-        icon: 'PartitionOutlined',
-        permission: 'segment:read',
-      },
-      { key: '/kf/memories', label: '客户记忆', icon: 'BulbOutlined', permission: 'contact:read' },
-    ],
-  },
-  {
-    key: 'commerce',
-    label: '商城',
-    icon: 'ShoppingOutlined',
-    sections: [{ key: 'fund', label: '资金' }],
-    pages: [
-      { key: '/products', label: '商品管理', icon: 'ShoppingOutlined', permission: 'product:read' },
-      { key: '/orders', label: '订单管理', icon: 'FileTextOutlined', permission: 'order:read' },
-      {
-        key: '/skin-service-items',
-        label: '护肤服务',
-        icon: 'HighlightOutlined',
-        // 测肤到店服务项目（A-P3）：报告推荐 service 项的运营配置
-        permission: 'skinServiceItem:read',
+        key: '/customer-memories',
+        label: '画像与记忆',
+        icon: 'BulbOutlined',
+        permission: 'contact:read',
+        anyPermissions: ['contact:read', 'setting:rules:read'],
+        tabs: [
+          { key: 'memories', label: '客户记忆', permission: 'contact:read', keywords: ['画像'] },
+          {
+            key: 'preferences',
+            label: '偏好引导题目',
+            permission: 'setting:rules:read',
+            keywords: ['偏好题目'],
+          },
+        ],
       },
       {
-        key: '/external-orders',
-        label: '公域订单',
-        icon: 'FileTextOutlined',
-        permission: 'externalOrder:read',
-      },
-      { key: '/pos', label: '收银台', icon: 'ScanOutlined', permission: 'pos:operate' },
-      {
-        key: '/merchants',
-        label: '商户进件',
-        icon: 'IdcardOutlined',
-        // 支付基建（M6 真实资金分账前置）；M5/M6 分账执行与对账单落地后考虑升独立「资金」组
-        permission: 'merchant:read',
-        section: 'fund',
-      },
-      // 第 2 步三方记账与对账单（只记账不真动账，管理端页面 2B 接入）
-      {
-        key: '/settlement/rules',
-        label: '分账规则',
-        icon: 'FundOutlined',
-        permission: 'settlement:read',
-        section: 'fund',
-      },
-      {
-        key: '/settlement/ledgers',
-        label: '记账流水',
-        icon: 'CreditCardOutlined',
-        permission: 'settlement:read',
-        section: 'fund',
-      },
-      {
-        key: '/settlement/statements',
-        label: '对账单',
-        icon: 'AuditOutlined',
-        permission: 'settlement:read',
-        section: 'fund',
-      },
-      // 第 3 步批 3B：真实分账执行侧（开关默认关闭，页面只读展示与手动触发）
-      {
-        key: '/settlement/profit-sharing',
-        label: '分账执行',
-        icon: 'ThunderboltOutlined',
-        permission: 'settlement:read',
-        section: 'fund',
-      },
-      {
-        key: '/settlement/profit-sharing/returns',
-        label: '分账回退',
-        icon: 'ShareAltOutlined',
-        permission: 'settlement:read',
-        section: 'fund',
-      },
-      {
-        key: '/settlement/profit-sharing/bills',
-        label: '分账账单',
-        icon: 'FileSearchOutlined',
-        permission: 'settlement:read',
-        section: 'fund',
+        key: '/points',
+        label: '积分与等级',
+        icon: 'GiftOutlined',
+        permission: 'points:read',
+        anyPermissions: ['points:read', 'level:read', 'gift:read'],
+        tabs: [
+          { key: 'ledger', label: '积分账本', permission: 'points:read', keywords: ['会员积分'] },
+          {
+            key: 'levels',
+            label: '会员等级',
+            permission: 'level:read',
+            keywords: ['等级', '成长值'],
+          },
+          { key: 'gifts', label: '积分商城礼品', permission: 'gift:read', keywords: ['礼品管理'] },
+        ],
       },
     ],
   },
@@ -190,356 +217,375 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     key: 'stores',
     label: '门店与渠道',
     icon: 'ShopOutlined',
-    sections: [
-      { key: 'store-staff', label: '门店与人员' },
-      { key: 'codes', label: '获客码' },
-    ],
     pages: [
+      { key: '/stores', label: '门店管理', icon: 'ShopOutlined', permission: 'store:read' },
       {
-        key: '/stores',
-        label: '门店管理',
-        icon: 'ShopOutlined',
-        permission: 'store:read',
-        section: 'store-staff',
+        key: '/store-health',
+        label: '门店健康度',
+        icon: 'BarChartOutlined',
+        permission: 'insight:read',
       },
       {
-        key: '/employees',
-        label: '员工管理',
+        key: '/channel-org',
+        label: '渠道组织与人员',
         icon: 'TeamOutlined',
-        // 2026-12-10 从「客服与销售」挪入：员工=企微成员，门店归因（美容师配对/部门映射）
-        // 与之同线；原 2026-11-19 挂客服组是「渠道与集成」撤销时的权宜
         permission: 'employee:read',
-        section: 'store-staff',
-      },
-      // 企微部门↔门店映射（区域码强化）：部门绑定门店后才能批量生成门店活码
-      {
-        key: '/wecom-dept-mapping',
-        label: '企微部门映射',
-        icon: 'PartitionOutlined',
-        permission: 'channel:read',
-        section: 'store-staff',
-      },
-      // 渠道门店线（A-P3 / C4）：顾客↔门店绑定、美容师↔企微成员配对、到店券核销记账
-      {
-        key: '/beautician-pairing',
-        label: '美容师配对',
-        icon: 'TeamOutlined',
-        permission: 'channel:read',
-        section: 'store-staff',
-      },
-      // 美导与门店（item 124）：只读查询美导归属经销商与下辖门店（一物一码开放通道）
-      {
-        key: '/guide-stores',
-        label: '美导与门店',
-        icon: 'TeamOutlined',
-        permission: 'channel:read',
-        section: 'store-staff',
+        anyPermissions: ['employee:read', 'channel:read', 'itemcode:read'],
+        tabs: [
+          {
+            key: 'employees',
+            label: '企微员工与顾问',
+            permission: 'employee:read',
+            keywords: ['员工管理', '顾问'],
+          },
+          {
+            key: 'beauticians',
+            label: '美容师配对',
+            permission: ['channel:read', 'itemcode:read'],
+            keywords: ['美容师', '中台字典'],
+          },
+          {
+            key: 'dealers-guides',
+            label: '经销商与美导',
+            permission: ['channel:read', 'itemcode:read'],
+            keywords: ['美导与门店', '经销商'],
+          },
+          {
+            key: 'dept-mapping',
+            label: '企微部门映射',
+            permission: 'channel:read',
+            keywords: ['部门', '组织'],
+          },
+        ],
       },
       {
         key: '/channel-bindings',
-        label: '渠道绑定',
+        label: '客户渠道绑定',
         icon: 'ClusterOutlined',
         permission: 'channel:read',
-        section: 'store-staff',
       },
-      {
-        key: '/store-visits',
-        label: '到店单与应结',
-        icon: 'AuditOutlined',
-        permission: 'channel:read',
-        section: 'store-staff',
-      },
-      // 活码页聚合两 Tab：门店活码批量（一店一码多人接待）+ 企微活码 CRUD
       {
         key: '/live-codes',
-        label: '活码',
+        label: '获客码中心',
         icon: 'QrcodeOutlined',
         permission: 'livecode:read',
-        section: 'codes',
-      },
-      {
-        key: '/area-codes',
-        label: '区域码',
-        icon: 'EnvironmentOutlined',
-        permission: 'areacode:read',
-        section: 'codes',
-      },
-      {
-        key: '/welcome-settings',
-        label: '加好友欢迎语',
-        icon: 'MessageOutlined',
-        permission: 'livecode:read',
-        section: 'codes',
-      },
-      {
-        key: '/qr-material',
-        label: '小程序物料',
-        icon: 'TagOutlined',
-        permission: 'material:read',
-        section: 'codes',
+        anyPermissions: ['livecode:read', 'areacode:read', 'material:read'],
+        tabs: [
+          { key: 'store', label: '门店活码', permission: 'livecode:read', keywords: ['批量活码'] },
+          { key: 'wecom', label: '企微活码', permission: 'livecode:read', keywords: ['联系我'] },
+          { key: 'area', label: '区域码', permission: 'areacode:read', keywords: ['就近匹配'] },
+          {
+            key: 'welcome',
+            label: '加好友欢迎语',
+            permission: 'livecode:read',
+            keywords: ['欢迎语'],
+          },
+          {
+            key: 'material',
+            label: '小程序物料码',
+            permission: 'material:read',
+            keywords: ['小程序物料', '二维码'],
+          },
+        ],
       },
     ],
   },
   {
-    key: 'membership',
-    // 2026-12-10 更名「会员体系」：等级/成长值/积分/礼品是一套体系，不只积分两件事
-    label: '会员体系',
-    icon: 'GiftOutlined',
+    key: 'commerce',
+    label: '商品与交易',
+    icon: 'ShoppingOutlined',
     pages: [
-      { key: '/points', label: '会员积分', icon: 'GiftOutlined', permission: 'points:read' },
-      { key: '/levels', label: '会员等级', icon: 'TeamOutlined', permission: 'level:read' },
-      { key: '/gifts', label: '礼品管理', icon: 'GiftOutlined', permission: 'gift:read' },
-      // 预留：美容师积分钱包（M2 员工积分，2026-11-29 积分变革方案）
+      {
+        key: '/products',
+        label: '商品与服务',
+        icon: 'ShoppingOutlined',
+        permission: 'product:read',
+        anyPermissions: ['product:read', 'skinServiceItem:read', 'itemcode:read'],
+        tabs: [
+          {
+            key: 'products',
+            label: '商城商品',
+            permission: 'product:read',
+            keywords: ['商品管理'],
+          },
+          {
+            key: 'services',
+            label: '护肤服务',
+            permission: 'skinServiceItem:read',
+            keywords: ['到店服务'],
+          },
+          {
+            key: 'itemcode',
+            label: '一物一码正品与倍率',
+            permission: 'itemcode:read',
+            keywords: ['产品字典', '产品类别', '积分倍率'],
+          },
+        ],
+      },
+      {
+        key: '/orders',
+        label: '订单中心',
+        icon: 'FileTextOutlined',
+        permission: 'order:read',
+        anyPermissions: ['order:read', 'channel:read'],
+        tabs: [
+          { key: 'all', label: '商城与全量订单', permission: 'order:read', keywords: ['订单管理'] },
+          {
+            key: 'store-visits',
+            label: '到店核销单',
+            permission: 'channel:read',
+            keywords: ['到店单'],
+          },
+        ],
+      },
+      {
+        key: '/itemcode/claims',
+        label: '扫码核销账单',
+        icon: 'AuditOutlined',
+        permission: 'itemcode:read',
+      },
+      {
+        key: '/pos',
+        label: '门店收银台',
+        icon: 'ScanOutlined',
+        permission: 'pos:operate',
+        module: 'pos',
+      },
+      {
+        key: '/external-orders',
+        label: '公域订单',
+        icon: 'FileTextOutlined',
+        permission: 'externalOrder:read',
+        module: 'externalOrder',
+      },
     ],
   },
   {
-    // 营销与内容（2026-12-10 合组）：策略引擎（F13）+ 群发触达（F11）+ 兑换卡 +
-    // 内容生产（原「内容与获客」的内容六页），运营生产视角的一个闭环
+    key: 'finance',
+    label: '资金与分账',
+    icon: 'CreditCardOutlined',
+    pages: [
+      {
+        key: '/merchants',
+        label: '商户进件',
+        icon: 'IdcardOutlined',
+        permission: 'merchant:read',
+      },
+      {
+        key: '/settlement/rules',
+        label: '分账规则',
+        icon: 'FundOutlined',
+        permission: 'settlement:read',
+      },
+      {
+        key: '/settlement/ledgers',
+        label: '记账与对账',
+        icon: 'CreditCardOutlined',
+        permission: 'settlement:read',
+        anyPermissions: ['settlement:read', 'channel:read'],
+        tabs: [
+          {
+            key: 'ledgers',
+            label: '三方记账流水',
+            permission: 'settlement:read',
+            keywords: ['记账流水'],
+          },
+          {
+            key: 'store-settlements',
+            label: '到店券应结凭证',
+            permission: 'channel:read',
+            keywords: ['应结凭证', '到店单'],
+          },
+          {
+            key: 'statements',
+            label: '周期对账单',
+            permission: 'settlement:read',
+            keywords: ['对账单'],
+          },
+        ],
+      },
+      {
+        key: '/settlement/profit-sharing',
+        label: '微信分账执行',
+        icon: 'ThunderboltOutlined',
+        permission: 'settlement:read',
+        tabs: [
+          {
+            key: 'orders',
+            label: '分账执行单',
+            permission: 'settlement:read',
+            keywords: ['分账执行'],
+          },
+          {
+            key: 'returns',
+            label: '分账回退',
+            permission: 'settlement:read',
+            keywords: ['回退'],
+          },
+          {
+            key: 'bills',
+            label: '微信分账账单',
+            permission: 'settlement:read',
+            keywords: ['分账账单'],
+          },
+        ],
+      },
+    ],
+  },
+  {
     key: 'marketing',
     label: '营销与内容',
     icon: 'RocketOutlined',
-    sections: [
-      { key: 'marketing', label: '营销' },
-      { key: 'content', label: '内容' },
-    ],
     pages: [
       {
+        key: '/coupon-templates',
+        label: '卡券中心',
+        icon: 'CreditCardOutlined',
+        permission: 'coupon:read',
+        tabs: [
+          {
+            key: 'templates',
+            label: '券模板管理',
+            permission: 'coupon:read',
+            keywords: ['兑换卡', '到店券'],
+          },
+          {
+            key: 'records',
+            label: '发券与核销记录',
+            permission: 'coupon:read',
+            keywords: ['发卡记录'],
+          },
+        ],
+      },
+      {
         key: '/marketing-strategies',
-        label: '营销策略',
+        label: '营销自动化',
         icon: 'ThunderboltOutlined',
         permission: 'marketingStrategy:read',
-        section: 'marketing',
-      },
-      {
-        key: '/marketing-runs',
-        label: '营销记录',
-        icon: 'FieldTimeOutlined',
-        permission: 'marketingRun:read',
-        section: 'marketing',
-      },
-      {
-        key: '/referral-relations',
-        label: '推荐关系',
-        icon: 'ShareAltOutlined',
-        permission: 'referral:read',
-        section: 'marketing',
+        anyPermissions: ['marketingStrategy:read', 'marketingRun:read', 'referral:read'],
+        tabs: [
+          {
+            key: 'strategies',
+            label: '营销策略',
+            permission: 'marketingStrategy:read',
+            keywords: ['策略'],
+          },
+          {
+            key: 'runs',
+            label: '触发记录',
+            permission: 'marketingRun:read',
+            keywords: ['营销记录'],
+          },
+          {
+            key: 'referrals',
+            label: '裂变推荐关系',
+            permission: 'referral:read',
+            keywords: ['推荐关系'],
+          },
+        ],
       },
       {
         key: '/campaigns',
         label: '计划群发',
         icon: 'NotificationOutlined',
         permission: 'campaign:read',
-        section: 'marketing',
-      },
-      {
-        key: '/coupon-templates',
-        label: '兑换卡',
-        icon: 'CreditCardOutlined',
-        permission: 'coupon:read',
-        section: 'marketing',
-      },
-      {
-        key: '/coupon-records',
-        label: '发卡记录',
-        icon: 'AuditOutlined',
-        permission: 'coupon:read',
-        section: 'marketing',
-      },
-      {
-        key: '/content-assets',
-        label: '素材库',
-        icon: 'PictureOutlined',
-        permission: 'content:read',
-        section: 'content',
-      },
-      {
-        key: '/content-tasks',
-        label: '内容任务',
-        icon: 'BulbOutlined',
-        permission: 'content:read',
-        section: 'content',
-      },
-      {
-        key: '/style-templates',
-        label: '风格模板',
-        icon: 'BgColorsOutlined',
-        permission: 'content:read',
-        section: 'content',
-      },
-      {
-        key: '/moment-drafts',
-        label: '朋友圈内容',
-        icon: 'EditOutlined',
-        permission: 'moment:read',
-        section: 'content',
       },
       {
         key: '/articles',
-        label: '资讯管理',
+        label: '资讯与护肤内容',
         icon: 'FileTextOutlined',
         permission: 'article:read',
-        section: 'content',
+        anyPermissions: ['article:read', 'skinTip:read'],
+        tabs: [
+          {
+            key: 'articles',
+            label: '资讯文章',
+            permission: 'article:read',
+            keywords: ['资讯管理'],
+          },
+          {
+            key: 'comments',
+            label: '评论审核',
+            permission: 'article:read',
+            keywords: ['评论管理'],
+          },
+          {
+            key: 'skin-tips',
+            label: '护肤 Tips',
+            permission: 'skinTip:read',
+            keywords: ['今日一句'],
+          },
+        ],
       },
       {
-        key: '/article-comments',
-        label: '评论管理',
-        icon: 'MessageOutlined',
-        permission: 'article:read',
-        section: 'content',
-      },
-      {
-        key: '/skin-tips',
-        label: '护肤 Tips',
-        icon: 'StarOutlined',
-        // 小程序首页「今日一句」兜底位运营库（2026-12-10）：tips 池供给
-        permission: 'skinTip:read',
-        section: 'content',
-      },
-    ],
-  },
-  {
-    // 任务域单列（2026-12-10 二次拍板）：销售任务只是任务的一种（顾客回访/复购），
-    // 按「规则→任务→场景→效果」闭环成组；营销任务/办事任务（B-P3）等新类型落地后进本组
-    key: 'tasks',
-    label: '任务',
-    icon: 'FieldTimeOutlined',
-    pages: [
-      {
-        key: '/copilot-tasks',
-        // 原「销售任务」：任务实例列表（任务类型会随任务域扩容增多，先按中立名挂）
-        label: '任务列表',
-        icon: 'ThunderboltOutlined',
-        permission: 'copilottask:read',
-      },
-      // M4-A 拍板④：员工任务规则登记表（顾客回访类规则开关+参数级，货规则族不接入）
-      {
-        key: '/staff-task-rules',
-        label: '员工任务规则',
+        key: '/content-tasks',
+        label: 'AI 内容工坊',
         icon: 'BulbOutlined',
-        permission: 'stafftaskrule:read',
-      },
-      {
-        key: '/service-scenarios',
-        label: '服务场景',
-        icon: 'ScheduleOutlined',
-        permission: 'serviceScenario:read',
-      },
-      {
-        key: '/copilot',
-        label: 'Copilot 报表',
-        icon: 'DashboardOutlined',
-        permission: 'copilot:read',
+        permission: 'content:read',
+        anyPermissions: ['content:read', 'moment:read'],
+        module: 'contentStudio',
+        tabs: [
+          { key: 'tasks', label: '内容任务', permission: 'content:read' },
+          {
+            key: 'moments',
+            label: '朋友圈草稿',
+            permission: 'moment:read',
+            keywords: ['朋友圈内容'],
+          },
+          { key: 'assets', label: '素材库', permission: 'content:read' },
+          { key: 'templates', label: '风格模板', permission: 'content:read' },
+        ],
       },
     ],
   },
   {
-    // 2026-12-10 更名「客服」：任务域单列后本组只剩 KF 接待四页
     key: 'service',
-    label: '客服',
+    label: '协同与客服',
     icon: 'CustomerServiceOutlined',
     pages: [
       {
         key: '/kf/sessions',
-        label: '客服会话',
+        label: '客服工作台',
         icon: 'MessageOutlined',
         permission: 'kf:read',
+        tabs: [
+          { key: 'queue', label: '待接入队列', permission: 'kf:read', keywords: ['人工队列'] },
+          { key: 'all', label: '全部会话', permission: 'kf:read', keywords: ['客服会话'] },
+        ],
       },
       {
-        key: '/kf/queue',
-        label: '待接入队列',
-        icon: 'ClockCircleOutlined',
-        permission: 'kf:read',
+        key: '/copilot-tasks',
+        label: '员工跟进任务',
+        icon: 'FieldTimeOutlined',
+        permission: 'copilottask:read',
+        anyPermissions: ['copilottask:read', 'stafftaskrule:read', 'serviceScenario:read'],
+        tabs: [
+          {
+            key: 'tasks',
+            label: '任务列表',
+            permission: 'copilottask:read',
+            keywords: ['销售任务'],
+          },
+          {
+            key: 'rules',
+            label: '任务与提醒规则',
+            permission: ['stafftaskrule:read', 'serviceScenario:read'],
+            keywords: ['员工任务规则', '服务场景'],
+          },
+        ],
       },
       {
         key: '/kf/accounts',
-        label: '客服账号',
+        label: '客服账号与接待',
         icon: 'CustomerServiceOutlined',
         permission: 'kf:read',
       },
       {
         key: '/kf/style',
-        label: '语气风格',
+        label: 'AI 语气训练',
         icon: 'SoundOutlined',
         permission: 'styleTraining:read',
-      },
-    ],
-  },
-  {
-    key: 'itemcode',
-    label: '一物一码',
-    icon: 'QrcodeOutlined',
-    sections: [
-      { key: 'flow', label: '流水与同步' },
-      { key: 'dict', label: '中台字典' },
-      { key: 'local', label: '本地规则' },
-    ],
-    pages: [
-      {
-        key: '/itemcode/sync',
-        label: '同步状态',
-        icon: 'SyncOutlined',
-        permission: 'itemcode:read',
-        section: 'flow',
-      },
-      // A-P1 扫码领取的本地账（只读；对账差异页随 A-P1 后续追加，同归本区）
-      {
-        key: '/itemcode/claims',
-        label: '核销流水',
-        icon: 'AuditOutlined',
-        permission: 'itemcode:read',
-        section: 'flow',
-      },
-      {
-        key: '/itemcode/inbox',
-        label: '事件收件箱',
-        icon: 'InboxOutlined',
-        permission: 'itemcode:read',
-        section: 'flow',
-      },
-      // M3-R 入站事件死信视图（itemcode_events；DEAD_LETTER/FAILED 死因 + 重放）
-      {
-        key: '/itemcode/events',
-        label: '入站事件死信',
-        icon: 'StopOutlined',
-        permission: 'itemcode:read',
-        section: 'flow',
-      },
-      // 四类字典只读视图：数据源在中台，本地是缓存（编辑会被下次同步覆盖，故不设编辑入口）
-      {
-        key: '/itemcode/dealers',
-        label: '经销商',
-        icon: 'TeamOutlined',
-        permission: 'itemcode:read',
-        section: 'dict',
-      },
-      {
-        key: '/itemcode/stores',
-        label: '同步门店',
-        icon: 'ShoppingOutlined',
-        permission: 'itemcode:read',
-        section: 'dict',
-      },
-      {
-        key: '/itemcode/experts',
-        label: '美容师',
-        icon: 'UserOutlined',
-        permission: 'itemcode:read',
-        section: 'dict',
-      },
-      {
-        key: '/itemcode/products',
-        label: '产品字典',
-        icon: 'GiftOutlined',
-        permission: 'itemcode:read',
-        section: 'dict',
-      },
-      // 产品类别（商城自建）：配积分倍率，同步产品归类后按 售价 × 倍率 算扫码积分（2026-12-01 积分主权迁商城）
-      {
-        key: '/itemcode/categories',
-        label: '产品类别',
-        icon: 'TagsOutlined',
-        permission: 'itemcode:read',
-        section: 'local',
+        module: 'styleTraining',
       },
     ],
   },
@@ -549,64 +595,40 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     icon: 'RobotOutlined',
     pages: [
       {
-        key: '/llm-configs',
-        label: 'LLM 接入',
-        icon: 'ApiOutlined',
-        // 2026-12-10 从「系统设置」挪入；排首位——LLM 凭据是 Agent/知识库/触发器的接入前提
-        permission: 'llmconfig:read',
-      },
-      {
         key: '/agent-profiles',
-        label: 'Agent 配置',
+        label: 'Agent 场景与工具',
         icon: 'RobotOutlined',
         permission: 'agentprofile:read',
-      },
-      {
-        key: '/agent-triggers',
-        label: '定时触发器',
-        icon: 'ClockCircleOutlined',
-        permission: 'agenttrigger:read',
+        tabs: [
+          { key: 'profiles', label: '场景配置', permission: 'agentprofile:read' },
+          { key: 'tools', label: '工具清单', permission: 'agentprofile:read' },
+        ],
       },
       { key: '/knowledge', label: '知识库', icon: 'BookOutlined', permission: 'knowledge:read' },
       {
-        key: '/llm-usage',
-        label: 'AI 用量',
-        icon: 'BarChartOutlined',
-        permission: 'llmusage:read',
-      },
-      {
-        key: '/agent-runs',
-        label: '执行审计',
-        icon: 'FileSearchOutlined',
-        permission: 'agentrun:read',
+        key: '/agent-triggers',
+        label: '自动化任务与审计',
+        icon: 'ClockCircleOutlined',
+        permission: 'agenttrigger:read',
+        anyPermissions: ['agenttrigger:read', 'agentrun:read'],
+        tabs: [
+          { key: 'triggers', label: '定时触发器', permission: 'agenttrigger:read' },
+          { key: 'runs', label: '执行审计', permission: 'agentrun:read' },
+        ],
       },
     ],
   },
   {
     key: 'system',
-    label: '系统设置',
+    label: '系统与集成',
     icon: 'SettingOutlined',
-    sections: [
-      { key: 'ops', label: '运维' },
-      { key: 'accounts', label: '账号与权限' },
-    ],
     pages: [
       {
-        key: '/system',
-        label: '系统体检',
-        icon: 'ApiOutlined',
-        permission: 'system:read',
-        section: 'ops',
-      },
-      {
         key: '/settings',
-        label: '平台参数',
+        label: '系统设置',
         icon: 'SettingOutlined',
-        // 七个配置域任一可读即可进入（页内 Tab 与分组卡片再按域裁剪）；
-        // kf 域（微信客服接入与接待策略）2026-11-19 回归本页；
-        // itemcode 域（一物一码中台）2026-11-30 独立成域，不属微信生态；
-        // payment 域（微信支付直连 / 服务商）2026-12-20 自 channel 拆出独立成域
         permission: [
+          'system:read',
           'setting:base:read',
           'setting:channel:read',
           'setting:payment:read',
@@ -614,52 +636,106 @@ export const ADMIN_NAV: AdminNavEntry[] = [
           'setting:kf:read',
           'setting:rules:read',
           'setting:itemcode:read',
+          'llmconfig:read',
+          'itemcode:read',
         ],
-        section: 'ops',
+        tabs: [
+          {
+            key: 'overview',
+            label: '配置总览与系统体检',
+            path: '/settings/overview',
+            keywords: ['系统体检', '配置总览', '健康检查'],
+          },
+          {
+            key: 'wechat',
+            label: '微信与企微',
+            path: '/settings/wechat',
+            permission: ['setting:channel:read', 'setting:kf:read'],
+            keywords: ['微信生态', '客服接待', '企微'],
+          },
+          {
+            key: 'payment',
+            label: '支付与分账参数',
+            path: '/settings/payment',
+            permission: 'setting:payment:read',
+            keywords: ['支付设置', '微信支付', '服务商'],
+          },
+          {
+            key: 'ai',
+            label: 'AI 与模型接入',
+            path: '/settings/ai',
+            permission: ['setting:ai:read', 'llmconfig:read'],
+            keywords: ['LLM 接入', 'AI 参数', '大模型'],
+          },
+          {
+            key: 'itemcode',
+            label: '一物一码对接',
+            path: '/settings/itemcode',
+            permission: ['setting:itemcode:read', 'itemcode:read'],
+            keywords: ['同步状态', '一物一码'],
+          },
+          {
+            key: 'base',
+            label: '基础与业务规则',
+            path: '/settings/base',
+            permission: ['setting:base:read', 'setting:rules:read'],
+            keywords: ['基础与存储', '业务规则'],
+          },
+        ],
       },
       {
-        key: '/preference-questions',
-        label: '偏好题目配置',
-        icon: 'FormOutlined',
-        // 小程序偏好引导题目（客户自述偏好的题面配置）；2026-12-10 从「客户」挪入：
-        // 本质是 rules 域配置，与平台参数同域（写权限走 setting:rules:update）
-        permission: 'setting:rules:read',
-        section: 'ops',
-      },
-      {
-        key: '/wecom/messages',
-        label: '企微消息记录',
-        icon: 'MessageOutlined',
-        permission: 'event:read',
-        section: 'ops',
-      },
-      {
-        key: '/wecom/events',
-        label: '企微事件记录',
-        icon: 'ThunderboltOutlined',
-        permission: 'event:read',
-        section: 'ops',
+        key: '/itemcode/inbox',
+        label: '集成事件与排查',
+        icon: 'InboxOutlined',
+        permission: 'itemcode:read',
+        tabs: [
+          { key: 'inbox', label: '入站事件收件箱', permission: 'itemcode:read' },
+          {
+            key: 'dead-letter',
+            label: '入站死信与重放',
+            permission: 'itemcode:read',
+            keywords: ['入站事件死信', '死信'],
+          },
+        ],
       },
       {
         key: '/notify/records',
-        label: '通知推送记录',
+        label: '消息与通知日志',
         icon: 'SoundOutlined',
         permission: 'notify:read',
-        section: 'ops',
+        anyPermissions: ['notify:read', 'event:read'],
+        tabs: [
+          {
+            key: 'notify',
+            label: '企微应用推送记录',
+            permission: 'notify:read',
+            keywords: ['通知推送记录'],
+          },
+          {
+            key: 'events',
+            label: '企微回调事件',
+            permission: 'event:read',
+            keywords: ['企微事件记录'],
+          },
+          {
+            key: 'messages',
+            label: '企微原始消息',
+            permission: 'event:read',
+            keywords: ['企微消息记录'],
+          },
+        ],
       },
       {
         key: '/admins',
         label: '管理员',
         icon: 'SafetyCertificateOutlined',
         permission: 'admin:read',
-        section: 'accounts',
       },
       {
         key: '/roles',
-        label: '角色权限',
+        label: '角色与权限',
         icon: 'TeamOutlined',
         permission: 'role:read',
-        section: 'accounts',
       },
     ],
   },
@@ -670,36 +746,111 @@ export const ADMIN_NAV_PAGES: AdminNavLeaf[] = ADMIN_NAV.flatMap((entry) =>
   isNavGroup(entry) ? entry.pages : [entry],
 );
 
-/** 页面声明的全部权限字符串（拍平数组形式） */
+/** 提取单个页面声明的全部权限字符串（合并 permission 与 anyPermissions） */
+export const getNavPagePermissions = (
+  page: Pick<AdminNavLeaf, 'permission' | 'anyPermissions'>,
+): string[] => {
+  const result: string[] = [];
+  if (page.permission !== null && page.permission !== undefined) {
+    if (Array.isArray(page.permission)) result.push(...page.permission);
+    else result.push(page.permission);
+  }
+  if (page.anyPermissions?.length) {
+    result.push(...page.anyPermissions);
+  }
+  return Array.from(new Set(result));
+};
+
+/** 页面声明的全部权限字符串（拍平去重数组） */
 export const ADMIN_NAV_PERMISSIONS: string[] = Array.from(
-  new Set(
-    ADMIN_NAV_PAGES.flatMap((page) =>
-      page.permission === null
-        ? []
-        : Array.isArray(page.permission)
-          ? page.permission
-          : [page.permission],
-    ),
-  ),
+  new Set(ADMIN_NAV_PAGES.flatMap((page) => getNavPagePermissions(page))),
 );
 
-/** 是否 super_admin（整站放行，不受权限清单限制） */
-export const isSuperAdminUser = (user?: NavPermissionUser | null): boolean =>
-  Boolean(user?.roles?.some((r) => r?.slug === 'super_admin'));
+/**
+ * 解析环境变量中的模块开关配置（如 `VITE_ENABLED_MODULES`）：
+ *   - 空值/空白 → 空集合（所有 DEFAULT_DISABLED_MODULES 保持默认关闭）
+ *   - `'all'` 或 `'*'` → 全部可选模块开启
+ *   - 逗号分隔模块名 → 显式开启对应模块（自动忽略空白与未知名称）
+ */
+export const parseEnabledModules = (envValue?: string | null): Set<AdminModuleKey> => {
+  const result = new Set<AdminModuleKey>();
+  if (!envValue) return result;
+  const tokens = envValue
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const token of tokens) {
+    const lower = token.toLowerCase();
+    if (lower === 'all' || token === '*') {
+      for (const key of ADMIN_MODULE_KEYS) result.add(key);
+      return result;
+    }
+    if (ADMIN_MODULE_KEY_SET.has(token)) {
+      result.add(token as AdminModuleKey);
+    }
+  }
+  return result;
+};
 
-/** 单个页面权限判定（null = 登录即可见） */
-export const canSeeNavPage = (page: AdminNavLeaf, user?: NavPermissionUser | null): boolean => {
-  if (page.permission === null) return true;
+/** 判断页面所属实例模块是否启用（未挂 module 的页面恒启用；默认关闭的模块需在 enabledModules 中显式开启） */
+export const isNavPageModuleEnabled = (
+  page: Pick<AdminNavLeaf, 'module'>,
+  enabledModules?: ReadonlySet<AdminModuleKey>,
+): boolean => {
+  if (!page.module) return true;
+  if (!DEFAULT_DISABLED_MODULES.includes(page.module)) return true;
+  return enabledModules ? enabledModules.has(page.module) : false;
+};
+
+/** 是否 super_admin（整站放行权限判定，但仍受实例级模块开关隐藏控制） */
+export const isSuperAdminUser = (user?: NavPermissionUser | null): boolean =>
+  Boolean(user?.roles?.some((r) => r?.slug === 'super_admin' || r?.role?.slug === 'super_admin'));
+
+/** 单个页面权限判定（不含模块开关过滤，用于路由守卫直链鉴权） */
+export const canAccessNavPage = (
+  page: Pick<AdminNavLeaf, 'permission' | 'anyPermissions'>,
+  user?: NavPermissionUser | null,
+): boolean => {
+  const required = getNavPagePermissions(page);
+  if (required.length === 0) return true;
   if (isSuperAdminUser(user)) return true;
   const owned = user?.permissions ?? [];
-  return Array.isArray(page.permission)
-    ? page.permission.some((p) => owned.includes(p))
-    : owned.includes(page.permission);
+  return required.some((p) => owned.includes(p));
+};
+
+/**
+ * 单个页面可见性判定（用于侧边栏导航与命令面板）：
+ *   - 当传入 `enabledModules` 时：先检查模块开关，**即使对 super_admin，被模块开关关闭的页面也不可见**；
+ *   - 未传入 `enabledModules` 时：只做权限判定（兼容既有权限单测与路由直链守卫）。
+ */
+export const canSeeNavPage = (
+  page: Pick<AdminNavLeaf, 'permission' | 'anyPermissions' | 'module'>,
+  user?: NavPermissionUser | null,
+  enabledModules?: ReadonlySet<AdminModuleKey>,
+): boolean => {
+  if (enabledModules !== undefined && !isNavPageModuleEnabled(page, enabledModules)) {
+    return false;
+  }
+  return canAccessNavPage(page, user);
+};
+
+/** 判断聚合页下的单个子 Tab 对当前用户是否可见 */
+export const canSeeNavTab = (
+  tab: Pick<AdminNavTabMeta, 'permission'>,
+  page: Pick<AdminNavLeaf, 'permission' | 'anyPermissions'>,
+  user?: NavPermissionUser | null,
+): boolean => {
+  if (isSuperAdminUser(user)) return true;
+  if (!tab.permission) return canAccessNavPage(page, user);
+  const owned = user?.permissions ?? [];
+  return typeof tab.permission === 'string'
+    ? owned.includes(tab.permission)
+    : tab.permission.some((p) => owned.includes(p));
 };
 
 /**
  * 解析当前路径应高亮的菜单项。
- * 取「最长前缀命中」——`/kf/sessions/xxx` 命中 `/kf/sessions` 而非 `/kf/style` 之外的任何短前缀。
+ * 取「最长前缀命中」——`/kf/sessions/xxx` 命中 `/kf/sessions` 而非短前缀。
  */
 export const resolveNavSelectedKey = (
   pathname: string,
@@ -714,7 +865,7 @@ export const resolveNavSelectedKey = (
   return best || pathname;
 };
 
-/** 解析当前路径所属的组 key（用于默认展开；返回全部命中组，修复原实现只展开首个组） */
+/** 解析当前路径所属的组 key（用于默认/自动展开；返回全部命中组） */
 export const resolveNavOpenKeys = (
   pathname: string,
   entries: AdminNavEntry[] = ADMIN_NAV,
@@ -774,12 +925,26 @@ const SETTING_DOMAIN_ACTIONS: GrantActionDef[] = [
 export const GRANT_GROUPS: GrantGroupDef[] = [
   {
     key: 'boards',
-    label: '经营',
+    label: '经营分析',
     resources: [
-      { resource: 'insight', label: '经营看板', actions: [{ action: 'read', label: '查看' }] },
+      {
+        resource: 'insight',
+        label: '经营看板 / 门店健康度',
+        actions: [{ action: 'read', label: '查看' }],
+      },
       {
         resource: 'opsboard',
-        label: 'AI 效率（含 AI 用量成本，原「运营看板」）',
+        label: 'AI 效率总览（原「运营看板」）',
+        actions: [{ action: 'read', label: '查看' }],
+      },
+      {
+        resource: 'copilot',
+        label: 'Copilot 话术报表',
+        actions: [{ action: 'read', label: '查看' }],
+      },
+      {
+        resource: 'llmusage',
+        label: 'AI 用量与成本',
         actions: [{ action: 'read', label: '查看' }],
       },
       {
@@ -791,9 +956,13 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
   },
   {
     key: 'customers',
-    label: '客户',
+    label: '客户与会员',
     resources: [
-      { resource: 'contact', label: '客户', actions: [{ action: 'read', label: '查看' }] },
+      {
+        resource: 'contact',
+        label: '客户管理 / 客户记忆',
+        actions: [{ action: 'read', label: '查看' }],
+      },
       {
         resource: 'contacttag',
         label: '客户标签',
@@ -803,69 +972,27 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
           { action: 'review', label: '审批 AI 建议标签' },
         ],
       },
-      { resource: 'segment', label: '客户分群', actions: CRUD() },
+      { resource: 'segment', label: '动态分群', actions: CRUD() },
+      {
+        resource: 'points',
+        label: '积分账本',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'adjust', label: '手动调分' },
+        ],
+      },
+      { resource: 'level', label: '会员等级', actions: CRUD() },
+      { resource: 'gift', label: '积分商城礼品', actions: CRUD() },
     ],
   },
   {
-    key: 'commerce',
-    label: '商城',
-    resources: [
-      {
-        resource: 'order',
-        label: '订单',
-        actions: [
-          { action: 'read', label: '查看' },
-          { action: 'ship', label: '发货' },
-          { action: 'refund', label: '退款' },
-          { action: 'cancel', label: '取消 / 退积分' },
-        ],
-      },
-      { resource: 'product', label: '商品', actions: CRUD() },
-      {
-        resource: 'skinServiceItem',
-        label: '护肤服务（到店服务推荐项）',
-        actions: CRUD(),
-      },
-      {
-        resource: 'externalOrder',
-        label: '公域订单',
-        actions: [
-          { action: 'read', label: '查看' },
-          { action: 'import', label: '导入核销' },
-        ],
-      },
-      {
-        resource: 'merchant',
-        label: '商户进件',
-        actions: [
-          { action: 'read', label: '查看' },
-          { action: 'manage', label: '进件管理' },
-        ],
-      },
-      {
-        resource: 'pos',
-        label: '收银台',
-        actions: [{ action: 'operate', label: '开单 / 交付确认' }],
-      },
-      {
-        resource: 'settlement',
-        label: '分账管理（三方记账 / 对账单）',
-        actions: [
-          { action: 'read', label: '查看分账规则 / 流水 / 对账单' },
-          { action: 'manage', label: '规则维护 / 线下结算 / 补记' },
-        ],
-      },
-    ],
-  },
-  {
-    // 门店与渠道（2026-12-10 新组）：门店/员工/渠道归因 + 获客码工具
     key: 'stores',
     label: '门店与渠道',
     resources: [
-      { resource: 'store', label: '门店', actions: CRUD() },
+      { resource: 'store', label: '门店管理', actions: CRUD() },
       {
         resource: 'employee',
-        label: '员工（企微通讯录同步 / 顾问分配）',
+        label: '企微员工与顾问（通讯录同步 / 顾问分配）',
         actions: [
           { action: 'read', label: '查看' },
           { action: 'create', label: '新建 / 从企微同步' },
@@ -875,7 +1002,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       {
         resource: 'channel',
-        label: '渠道（绑定 / 美容师配对 / 到店单与应结凭证）',
+        label: '渠道组织与绑定（美容师配对 / 部门映射 / 到店单与应结凭证）',
         actions: [
           { action: 'read', label: '查看' },
           { action: 'update', label: '代客换绑 / 手工指认 / 员工手机号维护' },
@@ -886,50 +1013,93 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         label: '区域码（扫码就近匹配门店）',
         actions: CRUD(),
       },
-      { resource: 'livecode', label: '活码（门店活码 / 企微活码）', actions: CRUD() },
+      { resource: 'livecode', label: '活码与加好友欢迎语（门店活码 / 企微活码）', actions: CRUD() },
       {
         resource: 'material',
-        label: '小程序物料',
+        label: '小程序物料码',
         actions: [{ action: 'read', label: '生成小程序码' }],
       },
     ],
   },
   {
-    key: 'membership',
-    label: '会员体系',
+    key: 'commerce',
+    label: '商品与交易',
     resources: [
+      { resource: 'product', label: '商城商品', actions: CRUD() },
       {
-        resource: 'points',
-        label: '积分',
+        resource: 'skinServiceItem',
+        label: '护肤服务（到店服务推荐项）',
+        actions: CRUD(),
+      },
+      {
+        resource: 'order',
+        label: '订单中心',
         actions: [
           { action: 'read', label: '查看' },
-          { action: 'adjust', label: '手动调分' },
+          { action: 'ship', label: '发货' },
+          { action: 'refund', label: '退款' },
+          { action: 'cancel', label: '取消 / 退积分' },
         ],
       },
-      { resource: 'level', label: '会员等级', actions: CRUD() },
-      { resource: 'gift', label: '礼品', actions: CRUD() },
+      {
+        resource: 'pos',
+        label: '门店收银台',
+        actions: [{ action: 'operate', label: '开单 / 交付确认' }],
+      },
+      {
+        resource: 'externalOrder',
+        label: '公域订单',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'import', label: '导入核销' },
+        ],
+      },
+    ],
+  },
+  {
+    key: 'finance',
+    label: '资金与分账',
+    resources: [
+      {
+        resource: 'merchant',
+        label: '商户进件',
+        actions: [
+          { action: 'read', label: '查看' },
+          { action: 'manage', label: '进件管理' },
+        ],
+      },
+      {
+        resource: 'settlement',
+        label: '分账管理（分账规则 / 记账与对账 / 微信分账执行）',
+        actions: [
+          { action: 'read', label: '查看分账规则 / 流水 / 对账单 / 执行单' },
+          { action: 'manage', label: '规则维护 / 线下结算 / 补记 / 分账执行' },
+        ],
+      },
     ],
   },
   {
     key: 'marketing',
     label: '营销与内容',
     resources: [
+      { resource: 'coupon', label: '卡券中心（券模板 / 发券与核销记录）', actions: CRUD() },
       { resource: 'marketingStrategy', label: '营销策略', actions: CRUD() },
       {
         resource: 'marketingRun',
-        label: '营销记录',
+        label: '营销触发记录',
         actions: [{ action: 'read', label: '查看' }],
       },
       {
         resource: 'referral',
-        label: '推荐关系',
+        label: '裂变推荐关系',
         actions: [{ action: 'read', label: '查看' }],
       },
       { resource: 'campaign', label: '计划群发', actions: CRUD() },
-      { resource: 'coupon', label: '兑换卡 / 发卡记录', actions: CRUD() },
+      { resource: 'article', label: '资讯文章与评论审核', actions: CRUD() },
+      { resource: 'skinTip', label: '护肤 Tips（今日一句兜底位）', actions: CRUD() },
       {
         resource: 'content',
-        label: '素材库 / 内容任务 / 风格模板',
+        label: 'AI 内容工坊（内容任务 / 素材库 / 风格模板）',
         actions: [
           { action: 'read', label: '查看' },
           { action: 'create', label: '新建' },
@@ -938,18 +1108,24 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
           { action: 'publish', label: '发布' },
         ],
       },
-      { resource: 'moment', label: '朋友圈内容', actions: CRUD() },
-      { resource: 'article', label: '资讯', actions: CRUD() },
-      { resource: 'skinTip', label: '护肤 Tips（今日一句兜底位）', actions: CRUD() },
+      { resource: 'moment', label: '朋友圈草稿', actions: CRUD() },
     ],
   },
   {
-    key: 'tasks',
-    label: '任务',
+    key: 'service',
+    label: '协同与客服',
     resources: [
       {
+        resource: 'kf',
+        label: '客服工作台 / 客服账号与接待',
+        actions: [
+          { action: 'read', label: '查看会话与账号' },
+          { action: 'write', label: '接管 / 发消息 / 关闭会话' },
+        ],
+      },
+      {
         resource: 'copilottask',
-        label: '任务列表（顾客回访/复购，原销售任务）',
+        label: '员工跟进任务（顾客回访/复购）',
         actions: [
           { action: 'read', label: '查看' },
           { action: 'write', label: '新建 / 改状态' },
@@ -957,7 +1133,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       {
         resource: 'stafftaskrule',
-        label: '员工任务规则（顾客回访类，登记表只开/停与调参）',
+        label: '员工任务规则（顾客回访类开关与调参）',
         actions: [
           { action: 'read', label: '查看' },
           { action: 'update', label: '启停 / 延迟分钟 / 派给谁 / 标题模板' },
@@ -971,106 +1147,84 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
           { action: 'update', label: '编辑（启停/偏移/模板）' },
         ],
       },
-      { resource: 'copilot', label: 'Copilot 报表', actions: [{ action: 'read', label: '查看' }] },
-    ],
-  },
-  {
-    key: 'service',
-    label: '客服',
-    resources: [
-      {
-        resource: 'kf',
-        label: '客服会话 / 客服账号',
-        actions: [
-          { action: 'read', label: '查看会话与账号' },
-          { action: 'write', label: '接管 / 发消息 / 关闭会话' },
-        ],
-      },
-      { resource: 'styleTraining', label: '语气风格', actions: CRUD() },
+      { resource: 'styleTraining', label: 'AI 语气训练', actions: CRUD() },
     ],
   },
   {
     key: 'ai',
     label: 'AI 与自动化',
     resources: [
-      { resource: 'llmconfig', label: 'LLM 接入', actions: CRUD() },
       {
         resource: 'agentprofile',
-        label: 'Agent 配置（含工具清单 Tab）',
+        label: 'Agent 场景与工具',
         actions: CRUD(),
       },
+      { resource: 'knowledge', label: '知识库', actions: CRUD() },
       { resource: 'agenttrigger', label: '定时触发器', actions: CRUD() },
       { resource: 'agentrun', label: '执行审计', actions: [{ action: 'read', label: '查看' }] },
-      { resource: 'knowledge', label: '知识库', actions: CRUD() },
-      { resource: 'llmusage', label: 'AI 用量', actions: [{ action: 'read', label: '查看' }] },
-    ],
-  },
-  {
-    key: 'itemcode',
-    label: '一物一码',
-    resources: [
-      {
-        resource: 'itemcode',
-        label: '一物一码对接（同步状态 / 字典数据 / 手动同步）',
-        actions: [
-          { action: 'read', label: '查看同步状态与字典数据' },
-          { action: 'update', label: '触发同步' },
-        ],
-      },
     ],
   },
   {
     key: 'system',
-    label: '系统设置',
+    label: '系统与集成',
     resources: [
       { resource: 'system', label: '系统体检', actions: [{ action: 'read', label: '查看' }] },
       {
         resource: 'setting:base',
-        label: '平台参数 · 基础设施（公网地址 / 文件存储）',
+        label: '系统设置 · 基础设施（公网地址 / 文件存储）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {
         resource: 'setting:channel',
-        label: '平台参数 · 渠道凭据（小程序 / 企微 / 侧边栏）',
-        actions: SETTING_DOMAIN_ACTIONS,
-      },
-      {
-        resource: 'setting:payment',
-        label: '平台参数 · 支付设置（微信支付直连 / 服务商 / 进件 / 分账凭据）',
-        actions: SETTING_DOMAIN_ACTIONS,
-      },
-      {
-        resource: 'setting:ai',
-        label: '平台参数 · AI（LLM / 向量 / 领域包 / 机器人 / 商城导购）',
-        actions: SETTING_DOMAIN_ACTIONS,
-      },
-      {
-        resource: 'setting:rules',
-        label: '平台参数 · 业务规则（积分 / 生命周期 / 画像 / 内容 / 群发 / 自动化开关）',
+        label: '系统设置 · 微信与企微渠道凭据（小程序 / 企微 / 侧边栏）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {
         resource: 'setting:kf',
-        label: '平台参数 · 微信客服（接入凭据 / 接待策略 / 话术 / 合规 / 媒体回执）',
+        label: '系统设置 · 微信客服（接入凭据 / 接待策略 / 话术 / 合规 / 媒体回执）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
+      {
+        resource: 'setting:payment',
+        label: '系统设置 · 支付与分账参数（微信支付直连 / 服务商 / 进件 / 分账凭据）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      {
+        resource: 'setting:ai',
+        label: '系统设置 · AI 参数（LLM / 向量 / 领域包 / 机器人 / 商城导购）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      { resource: 'llmconfig', label: 'AI 模型接入（LLM 配置）', actions: CRUD() },
       {
         resource: 'setting:itemcode',
-        label: '平台参数 · 一物一码中台（中台地址 / 对接凭据 / 开关）',
+        label: '系统设置 · 一物一码对接参数（中台地址 / 对接凭据 / 开关）',
         actions: SETTING_DOMAIN_ACTIONS,
       },
       {
-        resource: 'event',
-        label: '企微消息 / 事件记录',
-        actions: [{ action: 'read', label: '查看' }],
+        resource: 'setting:rules',
+        label: '系统设置 · 业务规则与偏好题目（积分 / 生命周期 / 画像 / 内容 / 群发 / 自动化开关）',
+        actions: SETTING_DOMAIN_ACTIONS,
+      },
+      {
+        resource: 'itemcode',
+        label: '一物一码集成（同步状态 / 正品目录与倍率 / 扫码核销账单 / 事件排查）',
+        actions: [
+          { action: 'read', label: '查看同步状态、字典与事件数据' },
+          { action: 'update', label: '触发同步 / 重放事件' },
+        ],
       },
       {
         resource: 'notify',
-        label: '通知推送（员工企微应用消息）',
+        label: '企微应用推送记录',
         actions: [
           { action: 'read', label: '查看通知推送记录' },
           { action: 'update', label: '重试 / 发送测试通知' },
         ],
+      },
+      {
+        resource: 'event',
+        label: '企微回调事件 / 原始消息',
+        actions: [{ action: 'read', label: '查看' }],
       },
       {
         resource: 'admin',
@@ -1083,7 +1237,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
           { action: 'manage_roles', label: '分配角色' },
         ],
       },
-      { resource: 'role', label: '角色', actions: CRUD() },
+      { resource: 'role', label: '角色与权限', actions: CRUD() },
     ],
   },
 ];
@@ -1096,7 +1250,6 @@ export const GRANT_PERMISSIONS: string[] = GRANT_GROUPS.flatMap((group) =>
 /**
  * 刻意不进入菜单的页面权限（有页面、有权限，但 ADMIN_NAV 不列）。
  * 供 spec 的「孤立 read 权限」检查豁免，避免每次都要改断言。
- * 当前无豁免项（settlement:read 已于第 2 步批 2B 接入 ADMIN_NAV「商城 → 资金」）。
  */
 export const NON_NAV_PAGE_PERMISSIONS: string[] = [];
 

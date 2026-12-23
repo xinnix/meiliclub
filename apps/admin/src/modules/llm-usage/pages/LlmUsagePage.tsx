@@ -31,6 +31,7 @@ import {
   YAxis,
 } from 'recharts';
 import { AgentProfileSceneKeySchema, LlmSceneKeyLabels } from '@meiliclub/shared';
+import { useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { LlmCallStatusOptions, LlmCallTypeOptions } from '../../../shared/constants/enums';
 import type { LooseValue } from '../../../types/api';
@@ -554,11 +555,14 @@ function UsageLogs() {
 }
 
 export function LlmUsagePage() {
+  const embedded = useIsEmbedded();
   return (
-    <div style={{ padding: 24 }}>
-      <Title level={4} style={{ margin: 0, marginBottom: 16 }}>
-        AI 用量
-      </Title>
+    <div style={{ padding: embedded ? 0 : 24 }}>
+      {!embedded && (
+        <Title level={4} style={{ margin: 0, marginBottom: 16 }}>
+          AI 用量
+        </Title>
+      )}
       <Tabs
         defaultActiveKey="overview"
         items={[

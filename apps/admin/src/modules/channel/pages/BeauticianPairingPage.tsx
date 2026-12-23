@@ -25,6 +25,7 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
+import { useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
@@ -94,6 +95,7 @@ const MATCH_TYPE_LABELS: Record<MatchType, { label: string; color: string }> = {
 };
 
 export function BeauticianPairingPage() {
+  const embedded = useIsEmbedded();
   const { message } = AntApp.useApp();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<PairingList | null>(null);
@@ -404,11 +406,15 @@ export function BeauticianPairingPage() {
   ];
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%', padding: 24 }}>
+    <Space direction="vertical" size="middle" style={{ width: '100%', padding: embedded ? 0 : 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          美容师配对
-        </Typography.Title>
+        {!embedded ? (
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            美容师配对
+          </Typography.Title>
+        ) : (
+          <span />
+        )}
         <Space>
           <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
             刷新

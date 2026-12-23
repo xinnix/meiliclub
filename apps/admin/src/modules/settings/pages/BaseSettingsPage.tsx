@@ -1,4 +1,7 @@
 import { GroupCards } from '../components/GroupCards';
 
-/** 基础与存储：公网地址、文件访问前缀、本地/OSS 存储策略 */
+/**
+ * 基础与业务规则（/settings/base）：
+ * 合并原「基础与存储」（base 域）与「业务规则」（rules 域）。
+ */
 export const BaseSettingsPage = () => <GroupCards tabKey="base" />;

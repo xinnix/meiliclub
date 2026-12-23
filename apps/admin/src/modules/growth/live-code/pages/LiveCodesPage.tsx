@@ -1,30 +1,67 @@
-import { useSearchParams } from 'react-router-dom';
-import { Tabs } from 'antd';
+import {
+  EnvironmentOutlined,
+  MessageOutlined,
+  QrcodeOutlined,
+  ShopOutlined,
+  TagOutlined,
+} from '@ant-design/icons';
+import { StandardTabbedPage } from '../../../../shared/components';
 import { LiveCodeListPage } from '../LiveCodeListPage';
 import { StoreLiveCodeBatchPage } from './StoreLiveCodeBatchPage';
-
-type TabKey = 'store' | 'wecom';
+import { AreaCodeListPage } from '../../area-code';
+import { WelcomeSettingsPage } from '../../welcome-settings';
+import { QrMaterialPage } from '../../pages/QrMaterialPage';
 
 /**
- * 活码页：两 Tab 聚合
- * - 门店活码（默认在前）：批量预检/生成/重试，已绑定门店可查看二维码
- * - 企微活码：手工企微联系我活码 CRUD
+ * 获客码中心（/live-codes）：5 Tab 聚合
+ * - store：门店活码（批量预检/生成/重试）
+ * - wecom：企微活码（手工联系我活码 CRUD）
+ * - area：区域码（扫码就近匹配门店）
+ * - welcome：加好友欢迎语
+ * - material：小程序物料码
  */
 export function LiveCodesPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tab: TabKey = searchParams.get('tab') === 'wecom' ? 'wecom' : 'store';
-
   return (
-    <div style={{ padding: '16px 24px 0' }}>
-      <Tabs
-        activeKey={tab}
-        destroyInactiveTabPane
-        onChange={(key) => setSearchParams({ tab: key }, { replace: true })}
-        items={[
-          { key: 'store', label: '门店活码', children: <StoreLiveCodeBatchPage /> },
-          { key: 'wecom', label: '企微活码', children: <LiveCodeListPage /> },
-        ]}
-      />
-    </div>
+    <StandardTabbedPage
+      title="获客码中心"
+      subtitle="统一管理门店活码、企微活码、区域码、加好友欢迎语与小程序推广物料码"
+      tabs={[
+        {
+          key: 'store',
+          label: '门店活码',
+          icon: <ShopOutlined />,
+          permission: 'livecode:read',
+          children: <StoreLiveCodeBatchPage />,
+        },
+        {
+          key: 'wecom',
+          label: '企微活码',
+          icon: <QrcodeOutlined />,
+          permission: 'livecode:read',
+          children: <LiveCodeListPage />,
+        },
+        {
+          key: 'area',
+          label: '区域码',
+          icon: <EnvironmentOutlined />,
+          permission: 'areacode:read',
+          children: <AreaCodeListPage />,
+        },
+        {
+          key: 'welcome',
+          label: '加好友欢迎语',
+          icon: <MessageOutlined />,
+          permission: 'livecode:read',
+          children: <WelcomeSettingsPage />,
+        },
+        {
+          key: 'material',
+          label: '小程序物料码',
+          icon: <TagOutlined />,
+          permission: 'material:read',
+          children: <QrMaterialPage />,
+        },
+      ]}
+    />
   );
 }

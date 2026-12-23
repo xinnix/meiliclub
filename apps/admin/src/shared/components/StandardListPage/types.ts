@@ -103,6 +103,12 @@ export interface StandardListPageProps<T = Record<string, unknown>> {
 
   /** 深链：URL ?param=value 命中行同名字段时自动打开该行编辑 Modal（如 scene=kf_intent 直达调优），打开后清参数防重开 */
   autoOpenEditParam?: string;
+
+  /** 作为 Tab 子页嵌入时开启：去掉外层 Card 与重复大标题，仅保留紧凑操作条 */
+  embedded?: boolean;
+
+  /** 是否启用左侧行多选复选框与批量删除（默认 false，避免无批量操作/只读列表出现无用 checkbox） */
+  enableBatchDelete?: boolean;
 }
 
 /**

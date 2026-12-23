@@ -174,7 +174,7 @@ export function CopilotTaskListPage() {
   return (
     <StandardListPage<CopilotTaskRecord>
       resource="copilotTask"
-      title="销售任务"
+      title="员工跟进任务"
       columns={columns}
       formComponent={CopilotTaskForm}
       permissions={{ create: 'copilottask:write' }}

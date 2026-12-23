@@ -10,7 +10,6 @@ import {
   useDeleteMany,
   type CrudFilters,
 } from '@refinedev/core';
-import { List } from '@refinedev/antd';
 import {
   Table,
   Button,
@@ -26,6 +25,8 @@ import {
 } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { PermissionGuard } from '../PermissionGuard';
+import { PageHeader } from '../PageHeader';
+import { useIsEmbedded } from '../EmbeddedContext';
 import { getTrpcClient } from '../../trpc/trpcClient';
 import {
   createMutationCallbacks,
@@ -42,9 +43,10 @@ const EMPTY_LIST: never[] = [];
  * StandardListPage - 标准列表页面组件
  *
  * 提供完整的 CRUD 列表页面框架，包括：
+ * - 统一页头（standalone 模式）或紧凑工具栏（embedded 模式）
  * - 搜索/筛选栏
  * - 统计卡片
- * - 批量操作
+ * - 按需批量操作（仅显式开启 enableBatchDelete 时渲染行复选框，消除只读列表 checkbox 噪音）
  * - 分页表格
  * - 创建/编辑 Modal
  */
@@ -71,7 +73,12 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     showDefaultRowActions = false,
     hideDeleteRow,
     autoOpenEditParam,
+    embedded: embeddedProp,
+    enableBatchDelete = false,
   } = props;
+
+  const isEmbeddedContext = useIsEmbedded();
+  const embedded = embeddedProp ?? isEmbeddedContext;
 
   const { message } = App.useApp();
 
@@ -296,174 +303,177 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     return data.reduce((sum: number, item) => sum + ((item[config.field] as number) || 0), 0);
   };
 
-  return (
-    <div style={{ padding: '24px' }}>
-      <List>
-        <Card>
-          {/* Header */}
-          {renderHeader ? (
-            renderHeader()
-          ) : (
-            <Row justify="space-between" align="middle" style={{ marginBottom: 24 }}>
-              <Col>
-                <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>{title}</h1>
-              </Col>
-              <Col>
-                <Space>
-                  {specialActions}
-                  {!hideCreateButton && (
-                    <PermissionGuard permission={permissions?.create}>
-                      <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-                        新建
-                      </Button>
-                    </PermissionGuard>
-                  )}
-                </Space>
-              </Col>
-            </Row>
-          )}
+  const actionNodes = (
+    <Space>
+      {specialActions}
+      {!hideCreateButton && (
+        <PermissionGuard permission={permissions?.create}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+            新建
+          </Button>
+        </PermissionGuard>
+      )}
+    </Space>
+  );
 
-          {/* 统计卡片 */}
-          {statistics.length > 0 && (
-            <Row gutter={16} style={{ marginBottom: 24 }}>
-              {statistics.map((stat, index) => (
-                <Col span={6} key={index}>
-                  <Card>
-                    <Statistic
-                      title={stat.title}
-                      value={getStatisticValue(stat)}
-                      prefix={stat.prefix || stat.icon}
-                      suffix={stat.suffix}
-                      precision={stat.precision || 0}
-                      valueStyle={{ color: stat.color }}
-                    />
-                  </Card>
-                </Col>
-              ))}
-            </Row>
-          )}
+  const hasToolbarActions = Boolean(specialActions) || !hideCreateButton;
 
-          {/* 搜索筛选栏 */}
-          {(searchFields.length > 0 || filterFields.length > 0) && (
-            <SearchBar
-              searchFields={searchFields}
-              filterFields={filterFields}
-              searchValues={searchValues}
-              filterValues={filterValues}
-              onSearchChange={handleSearchChange}
-              onFilterChange={handleFilterChange}
-            />
-          )}
+  const content = (
+    <>
+      {/* 嵌入模式：不渲染重复大标题，有操作按钮或自定义 Header 时紧凑展示 */}
+      {embedded ? (
+        renderHeader ? (
+          renderHeader()
+        ) : hasToolbarActions ? (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+            {actionNodes}
+          </div>
+        ) : null
+      ) : null}
 
-          {/* 批量操作指示器 */}
-          {selectedRowKeys.length > 0 && (
-            <Space style={{ marginBottom: 16 }}>
-              <span>已选择 {selectedRowKeys.length} 项</span>
-              <Button size="small" onClick={() => setSelectedRowKeys([])}>
-                取消选择
+      {/* 统计卡片 */}
+      {statistics.length > 0 && (
+        <Row gutter={16} style={{ marginBottom: 16 }}>
+          {statistics.map((stat, index) => (
+            <Col span={6} key={index}>
+              <Card size="small">
+                <Statistic
+                  title={stat.title}
+                  value={getStatisticValue(stat)}
+                  prefix={stat.prefix || stat.icon}
+                  suffix={stat.suffix}
+                  precision={stat.precision || 0}
+                  valueStyle={{ color: stat.color }}
+                />
+              </Card>
+            </Col>
+          ))}
+        </Row>
+      )}
+
+      {/* 搜索筛选栏 */}
+      {(searchFields.length > 0 || filterFields.length > 0) && (
+        <SearchBar
+          searchFields={searchFields}
+          filterFields={filterFields}
+          searchValues={searchValues}
+          filterValues={filterValues}
+          onSearchChange={handleSearchChange}
+          onFilterChange={handleFilterChange}
+        />
+      )}
+
+      {/* 批量操作指示器（仅启用批量删除时出现） */}
+      {enableBatchDelete && selectedRowKeys.length > 0 && (
+        <Space style={{ marginBottom: 12 }}>
+          <span>已选择 {selectedRowKeys.length} 项</span>
+          <Button size="small" onClick={() => setSelectedRowKeys([])}>
+            取消选择
+          </Button>
+          <PermissionGuard permission={permissions?.delete}>
+            <Popconfirm
+              title="确认批量删除？"
+              description={`将删除 ${selectedRowKeys.length} 个${title}`}
+              onConfirm={() => {
+                deleteMany(
+                  { resource, ids: selectedRowKeys },
+                  createBatchMutationCallbacks(
+                    '删除',
+                    selectedRowKeys.length,
+                    query,
+                    () => setSelectedRowKeys([]),
+                    message,
+                  ),
+                );
+              }}
+            >
+              <Button size="small" danger>
+                批量删除
               </Button>
-              <PermissionGuard permission={permissions?.delete}>
-                <Popconfirm
-                  title="确认批量删除？"
-                  description={`将删除 ${selectedRowKeys.length} 个${title}`}
-                  onConfirm={() => {
-                    deleteMany(
-                      { resource, ids: selectedRowKeys },
-                      createBatchMutationCallbacks(
-                        '删除',
-                        selectedRowKeys.length,
-                        query,
-                        () => setSelectedRowKeys([]),
-                        message,
-                      ),
-                    );
-                  }}
-                >
-                  <Button size="small" danger>
-                    批量删除
-                  </Button>
-                </Popconfirm>
-              </PermissionGuard>
-            </Space>
-          )}
+            </Popconfirm>
+          </PermissionGuard>
+        </Space>
+      )}
 
-          {/* 表格 */}
-          <Table
-            rowSelection={{
-              selectedRowKeys,
-              onChange: (keys) => setSelectedRowKeys(keys as string[]),
-            }}
-            columns={[
-              ...columns,
-              ...(renderRowActions || (formComponent && showDefaultRowActions)
-                ? [
-                    {
-                      title: '操作',
-                      key: 'actions',
-                      fixed: 'right' as const,
-                      width: renderRowActions && showDefaultRowActions ? 220 : 150,
-                      render: (record: T) =>
-                        renderRowActions && showDefaultRowActions ? (
-                          <Space size={4}>
-                            {renderRowActions(record)}
-                            <Button type="link" size="small" onClick={() => handleEdit(record)}>
-                              编辑
+      {/* 表格 */}
+      <Table
+        rowSelection={
+          enableBatchDelete
+            ? {
+                selectedRowKeys,
+                onChange: (keys) => setSelectedRowKeys(keys as string[]),
+              }
+            : undefined
+        }
+        columns={[
+          ...columns,
+          ...(renderRowActions || (formComponent && showDefaultRowActions)
+            ? [
+                {
+                  title: '操作',
+                  key: 'actions',
+                  fixed: 'right' as const,
+                  width: renderRowActions && showDefaultRowActions ? 220 : 150,
+                  render: (record: T) =>
+                    renderRowActions && showDefaultRowActions ? (
+                      <Space size={4}>
+                        {renderRowActions(record)}
+                        <Button type="link" size="small" onClick={() => handleEdit(record)}>
+                          编辑
+                        </Button>
+                        {!(hideDeleteRow?.(record) ?? false) && (
+                          <Popconfirm
+                            title="确认删除？"
+                            onConfirm={() => handleDelete(String(record.id))}
+                          >
+                            <Button type="link" size="small" danger>
+                              删除
                             </Button>
-                            {!(hideDeleteRow?.(record) ?? false) && (
-                              <Popconfirm
-                                title="确认删除？"
-                                onConfirm={() => handleDelete(String(record.id))}
-                              >
-                                <Button type="link" size="small" danger>
-                                  删除
-                                </Button>
-                              </Popconfirm>
-                            )}
-                          </Space>
-                        ) : renderRowActions ? (
-                          renderRowActions(record)
-                        ) : (
-                          <Space>
-                            <Button type="link" size="small" onClick={() => handleEdit(record)}>
-                              编辑
+                          </Popconfirm>
+                        )}
+                      </Space>
+                    ) : renderRowActions ? (
+                      renderRowActions(record)
+                    ) : (
+                      <Space>
+                        <Button type="link" size="small" onClick={() => handleEdit(record)}>
+                          编辑
+                        </Button>
+                        {!(hideDeleteRow?.(record) ?? false) && (
+                          <Popconfirm
+                            title="确认删除？"
+                            onConfirm={() => handleDelete(String(record.id))}
+                          >
+                            <Button type="link" size="small" danger>
+                              删除
                             </Button>
-                            {!(hideDeleteRow?.(record) ?? false) && (
-                              <Popconfirm
-                                title="确认删除？"
-                                onConfirm={() => handleDelete(String(record.id))}
-                              >
-                                <Button type="link" size="small" danger>
-                                  删除
-                                </Button>
-                              </Popconfirm>
-                            )}
-                          </Space>
-                        ),
-                    },
-                  ]
-                : []),
-            ]}
-            rowKey="id"
-            dataSource={data}
-            loading={query.isLoading}
-            scroll={{ x: 1200 }}
-            pagination={{
-              current: currentPage,
-              pageSize: pageSize,
-              total: total,
-              showSizeChanger: true,
-              showTotal: (total) => `共 ${total} 条`,
-              onChange: (page, newPageSize) => {
-                setCurrentPage(page);
-                if (newPageSize !== pageSize) {
-                  setPageSize(newPageSize);
-                  setCurrentPage(1);
-                }
-              },
-            }}
-          />
-        </Card>
-      </List>
+                          </Popconfirm>
+                        )}
+                      </Space>
+                    ),
+                },
+              ]
+            : []),
+        ]}
+        rowKey="id"
+        dataSource={data}
+        loading={query.isLoading}
+        scroll={{ x: 1200 }}
+        pagination={{
+          current: currentPage,
+          pageSize: pageSize,
+          total: total,
+          showSizeChanger: true,
+          showTotal: (total) => `共 ${total} 条`,
+          onChange: (page, newPageSize) => {
+            setCurrentPage(page);
+            if (newPageSize !== pageSize) {
+              setPageSize(newPageSize);
+              setCurrentPage(1);
+            }
+          },
+        }}
+      />
 
       {/* Create/Edit Modal */}
       {formComponent &&
@@ -488,6 +498,28 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
             </Modal>
           );
         })()}
+    </>
+  );
+
+  if (embedded) {
+    return <div>{content}</div>;
+  }
+
+  return (
+    <div>
+      {renderHeader ? (
+        <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+          {renderHeader()}
+          {content}
+        </Card>
+      ) : (
+        <>
+          <PageHeader title={title} extra={hasToolbarActions ? actionNodes : undefined} />
+          <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+            {content}
+          </Card>
+        </>
+      )}
     </div>
   );
 }

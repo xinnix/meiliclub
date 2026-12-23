@@ -3,6 +3,7 @@ import { List } from '@refinedev/antd';
 import { Table, Card, Row, Col, Tag, Input, Modal } from 'antd';
 import { SearchOutlined } from '@ant-design/icons';
 import { useState } from 'react';
+import { useIsEmbedded } from '../../../shared/components';
 import type { LooseValue } from '../../../types/api';
 
 interface WecomMessage {
@@ -18,6 +19,7 @@ interface WecomMessage {
 }
 
 export const WecomMessageListPage = () => {
+  const embedded = useIsEmbedded();
   const [searchText, setSearchText] = useState('');
   const [contentModal, setContentModal] = useState<{ open: boolean; content: string }>({
     open: false,
@@ -110,15 +112,19 @@ export const WecomMessageListPage = () => {
   ];
 
   return (
-    <div style={{ padding: '24px' }}>
+    <div style={{ padding: embedded ? 0 : 24 }}>
       <List>
-        <Card>
-          <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
-            <Col>
-              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>消息记录</h1>
-              <div style={{ fontSize: 14, color: '#999', marginTop: 8 }}>企业微信收发消息日志</div>
-            </Col>
-          </Row>
+        <Card bordered={!embedded} styles={embedded ? { body: { padding: 0 } } : undefined}>
+          {!embedded && (
+            <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
+              <Col>
+                <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>消息记录</h1>
+                <div style={{ fontSize: 13, color: '#8C8A9A', marginTop: 4 }}>
+                  企业微信收发消息日志
+                </div>
+              </Col>
+            </Row>
+          )}
 
           <Input
             placeholder="搜索发送者或内容"
