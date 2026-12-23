@@ -21,6 +21,7 @@ import { ChannelPairingService } from '../modules/channel/services/channel-pairi
 import { WecomDeptMappingService } from '../modules/channel/services/wecom-dept-mapping.service';
 import { StoreLiveCodeBatchService } from '../modules/livecode/services/store-livecode-batch.service';
 import { ChannelBindingService } from '../modules/channel/services/channel-binding.service';
+import { ChannelGuideStoresService } from '../modules/channel/services/channel-guide-stores.service';
 import { NotifyService } from '../modules/notify/notify.service';
 import { LiveCodeService } from '../modules/livecode/services/livecode.service';
 import { AreaCodeService } from '../modules/areacode/services/area-code.service';
@@ -66,6 +67,7 @@ let channelPairingServiceInstance: ChannelPairingService | null = null;
 let wecomDeptMappingServiceInstance: WecomDeptMappingService | null = null;
 let storeLiveCodeBatchServiceInstance: StoreLiveCodeBatchService | null = null;
 let channelBindingServiceInstance: ChannelBindingService | null = null;
+let channelGuideStoresServiceInstance: ChannelGuideStoresService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
 let areaCodeServiceInstance: AreaCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
@@ -344,6 +346,19 @@ export const getChannelBindingService = (): ChannelBindingService => {
     );
   }
   return channelBindingServiceInstance;
+};
+
+export const setChannelGuideStoresService = (service: ChannelGuideStoresService) => {
+  channelGuideStoresServiceInstance = service;
+};
+
+export const getChannelGuideStoresService = (): ChannelGuideStoresService => {
+  if (!channelGuideStoresServiceInstance) {
+    throw new Error(
+      'ChannelGuideStoresService 未注册（应在 main.ts 启动时通过 setChannelGuideStoresService 注入）',
+    );
+  }
+  return channelGuideStoresServiceInstance;
 };
 
 export const setLiveCodeService = (service: LiveCodeService) => {

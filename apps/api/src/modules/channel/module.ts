@@ -7,6 +7,8 @@ import { ChannelPairingService } from './services/channel-pairing.service';
 import { WecomDeptMappingService } from './services/wecom-dept-mapping.service';
 import { StoreCouponClaimService } from './services/store-coupon-claim.service';
 import { StoreVisitExpiryService } from './services/store-visit-expiry.service';
+import { ChannelGuideStoresService } from './services/channel-guide-stores.service';
+import { StaffMonoClientService } from '../staff/services/staff-mono-client.service';
 
 /**
  * 渠道绑定模块（A-P3 渠道地基 + C2 到店券）：
@@ -28,8 +30,16 @@ import { StoreVisitExpiryService } from './services/store-visit-expiry.service';
     WecomDeptMappingService,
     StoreCouponClaimService,
     StoreVisitExpiryService,
+    // 管理端「美导与门店」只读（item 124）：透传 mono guide_stores 查询
+    ChannelGuideStoresService,
+    StaffMonoClientService,
     RedisService,
   ],
-  exports: [ChannelBindingService, ChannelPairingService, WecomDeptMappingService],
+  exports: [
+    ChannelBindingService,
+    ChannelPairingService,
+    WecomDeptMappingService,
+    ChannelGuideStoresService,
+  ],
 })
 export class ChannelModule {}

@@ -13,6 +13,9 @@ import {
   GuideOverviewQuerySchema,
   GuideOverviewResponseSchema,
   type GuideOverviewResponse,
+  GuideStoresQuerySchema,
+  GuideStoresResponseSchema,
+  type GuideStoresResponse,
   OPEN_WRITE_ENDPOINTS,
   GuideSetStoresRequestSchema,
   GuideSetStoresResponseSchema,
@@ -201,6 +204,42 @@ export class StaffMonoClientService {
       return parsed.data;
     }
     this.throwForErrorBody(status, json, QUERY_ENDPOINTS.guide_overview);
+  }
+
+  /**
+   * 美导服务门店只读查询（item 124，GET /open/mall/query/guide_stores）。
+   * 管理端只读（无员工 staff 票）：凭据 scope=query:guide_stores 即授权，按 HQ 视角
+   * 返回全量美导与有效下辖门店；dealerId / keyword 可选过滤。200 响应严格按契约
+   * parse，解析失败抛 ItemcodeApiError('RESPONSE_INVALID')；非 200 走错误分级
+   * （403 SCOPE_DENIED → ItemcodeScopeError、401 → ItemcodeAuthError、其余 Api）。
+   */
+  async queryGuideStores(opts?: {
+    dealerId?: number;
+    keyword?: string;
+  }): Promise<GuideStoresResponse> {
+    if (!this.settings.get('ITEMCODE_ENABLED')) {
+      throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
+    }
+    const query = GuideStoresQuerySchema.parse({
+      dealerId: opts?.dealerId,
+      keyword: opts?.keyword,
+    });
+    const { status, json } = await this.fetchWithRetry(QUERY_ENDPOINTS.guide_stores, {
+      dealerId: query.dealerId,
+      keyword: query.keyword,
+    });
+    if (status === 200) {
+      const parsed = GuideStoresResponseSchema.safeParse(json ?? {});
+      if (!parsed.success) {
+        throw new ItemcodeApiError('一物一码查询响应不符合契约', 'RESPONSE_INVALID', 200, json);
+      }
+      return parsed.data;
+    }
+    this.throwForErrorBody(status, json, QUERY_ENDPOINTS.guide_stores);
   }
 
   /**

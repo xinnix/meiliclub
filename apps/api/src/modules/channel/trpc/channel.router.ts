@@ -13,6 +13,7 @@ import {
   getChannelBindingService,
   getWecomDeptMappingService,
   getEmployeeService,
+  getChannelGuideStoresService,
 } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
@@ -52,6 +53,27 @@ function takeSearch(input?: {
 }
 
 export const channelRouter = router({
+  // ─── 美导与门店（item 124，只读透传 mono guide_stores）────────
+
+  guide: router({
+    /** 美导与门店只读查询：美导列表 + 下辖有效门店（dealerId / keyword 可选过滤） */
+    stores: permissionProcedure('channel', 'read')
+      .input(
+        z
+          .object({
+            dealerId: z.number().int().positive().optional(),
+            keyword: z.string().trim().max(64).optional(),
+          })
+          .optional(),
+      )
+      .query(({ input }) =>
+        getChannelGuideStoresService().list({
+          dealerId: input?.dealerId,
+          keyword: input?.keyword ? input.keyword : undefined,
+        }),
+      ),
+  }),
+
   // ─── 美容师配对 ─────────────────────────────────────────────
 
   /** 配对报表（C1 原有口径：在册美容师已配对/未配对明细与原因） */

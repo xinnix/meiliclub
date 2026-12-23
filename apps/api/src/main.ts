@@ -63,6 +63,7 @@ import {
   setWecomDeptMappingService,
   setStoreLiveCodeBatchService,
   setChannelBindingService,
+  setChannelGuideStoresService,
   setNotifyService,
   setMerchantService,
   setSettlementService,
@@ -75,6 +76,7 @@ import { AdvisorAssignService } from './modules/employee/services/advisor-assign
 import { ChannelPairingService } from './modules/channel/services/channel-pairing.service';
 import { WecomDeptMappingService } from './modules/channel/services/wecom-dept-mapping.service';
 import { ChannelBindingService } from './modules/channel/services/channel-binding.service';
+import { ChannelGuideStoresService } from './modules/channel/services/channel-guide-stores.service';
 import { NotifyService } from './modules/notify/notify.service';
 import { ContactMemoryService } from './modules/contact-memory/services/contact-memory.service';
 import { PreferenceQuestionsService } from './modules/service-desk/services/preference-questions.service';
@@ -250,6 +252,7 @@ async function bootstrap() {
   setChannelPairingService(app.get(ChannelPairingService));
   setWecomDeptMappingService(app.get(WecomDeptMappingService));
   setChannelBindingService(app.get(ChannelBindingService));
+  setChannelGuideStoresService(app.get(ChannelGuideStoresService));
   setNotifyService(app.get(NotifyService));
   setLiveCodeService(app.get(LiveCodeService));
   setStoreLiveCodeBatchService(app.get(StoreLiveCodeBatchService));
