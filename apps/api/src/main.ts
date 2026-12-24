@@ -16,6 +16,7 @@ import { WecomApiService } from './modules/wecom/services/wecom-api.service';
 import { OneidMergeService } from './modules/wecom/services/oneid-merge.service';
 import { EventService } from './modules/event/services/event.service';
 import { SettingsService } from './modules/settings/settings.service';
+import { SettingsModule } from './modules/settings/settings.module';
 import { ItemcodeDictSyncService } from './modules/itemcode/services/itemcode-dict-sync.service';
 import { ItemcodeClientService } from './modules/itemcode/services/itemcode-client.service';
 import { ItemcodeEventInboxService } from './modules/staff/services/itemcode-event-inbox.service';
@@ -237,12 +238,15 @@ async function bootstrap() {
   setWecomApiService(app.get(WecomApiService));
   setOneidMergeService(app.get(OneidMergeService));
   setEventService(app.get(EventService));
-  setSettingsService(app.get(SettingsService));
+  // SettingsService 唯一实例来自 @Global SettingsModule（禁止其他模块重复 provide）。
+  // 显式从 SettingsModule 取（strict: true），不再依赖 app.get() 取「最后注册 provider」的隐式顺序。
+  const settingsService = app.select(SettingsModule).get(SettingsService, { strict: true });
+  setSettingsService(settingsService);
   setItemcodeDictSyncService(app.get(ItemcodeDictSyncService));
   setItemcodeClientService(app.get(ItemcodeClientService));
   setItemcodeEventInboxService(app.get(ItemcodeEventInboxService));
   // 图片 URL 拼装/剥离的基地址解析（prisma 扩展等无法注入 SettingsService 的场景）
-  setServerUrlResolver(() => app.get(SettingsService).get('SERVER_URL'));
+  setServerUrlResolver(() => settingsService.get('SERVER_URL'));
   setPointsService(app.get(PointsService));
   setMembershipService(app.get(MembershipService));
   setGiftService(app.get(GiftService));
@@ -277,7 +281,7 @@ async function bootstrap() {
 
   // 平台参数兜底重载：onModuleInit 的 reload 可能因 Prisma 连接时序静默失败（生产实测 isLoaded=false），启动监听前强制重载一次
   try {
-    await app.get(SettingsService).reload();
+    await settingsService.reload();
     console.log('[settings-boot] reloaded OK');
   } catch (e) {
     console.error(String(e));

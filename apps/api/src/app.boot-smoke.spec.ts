@@ -13,6 +13,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { AppModule } from './app.module';
+import { SettingsService } from './modules/settings/settings.service';
+import { SettingsModule } from './modules/settings/settings.module';
+import { EmployeeService } from './modules/employee/services/employee.service';
 
 describe('AppModule 启动冒烟（全图 DI 装配）', () => {
   beforeAll(() => {
@@ -27,4 +30,21 @@ describe('AppModule 启动冒烟（全图 DI 装配）', () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     expect(moduleRef).toBeDefined();
   });
+
+  // 回归防线：SettingsModule 已 @Global 导出 SettingsService，任何业务模块不得在
+  // providers 重复声明（MerchantModule/AibotModule 曾因此产生 3 份互不同步的缓存，
+  // 保存平台参数只 reload 最后注册的那份，DI 注入方永远读旧值）。
+  it(
+    'SettingsService 全图唯一实例：与 SettingsModule strict 导出及业务注入为同一对象',
+    { timeout: 120_000 },
+    async () => {
+      const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      expect(moduleRef.get(SettingsService, { each: true })).toHaveLength(1);
+      const strict = moduleRef.select(SettingsModule).get(SettingsService, { strict: true });
+      expect(moduleRef.get(SettingsService)).toBe(strict);
+      expect(
+        (moduleRef.get(EmployeeService) as unknown as { settings: SettingsService }).settings,
+      ).toBe(strict);
+    },
+  );
 });

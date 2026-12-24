@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { SettingsService } from '../settings/settings.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
@@ -25,13 +24,13 @@ import { AIBOT_STREAM_SINK_PROVIDER } from './services/aibot-stream-sink.service
  * 依赖说明：
  * - AgentRuntimeModule 导出 ToolRegistryService（BossAgentService 的工具集随之可用）
  * - BossAgentService 由本模块自行声明（它没有 @Cron 等单例隐患，重复声明无副作用）
+ * - SettingsService 来自 @Global 的 SettingsModule，禁止在本模块 providers 重复声明（否则会产生互不同步的第二份缓存）
  * - 机器人未配置时 Gateway 静默不连接，不影响其他模块启动
  */
 @Module({
   imports: [AgentRuntimeModule],
   providers: [
     PrismaService,
-    SettingsService,
     RedisService,
     AgentResolverService,
     LlmClientService,
