@@ -9,6 +9,8 @@ import { toSkinMetricViews } from '@meiliclub/shared'
  */
 import { onMounted, ref } from 'vue'
 import { skinApi } from '@/api/skin'
+import AiContentNotice from '@/components/AiContentNotice.vue'
+import { AI_CONTENT_BADGE, AI_SKIN_RECORD_DISCLAIMER } from '@/config/ai-disclaimer'
 
 const emit = defineEmits<{
   /** 空态「去测肤」：父级切回测肤分段 */
@@ -92,10 +94,15 @@ defineExpose({ load })
     </view>
 
     <template v-else>
+      <!-- AI 生成内容标识（合规：记录摘要来自 AI 生成报告） -->
+      <AiContentNotice class="records-ai-notice" :text="AI_SKIN_RECORD_DISCLAIMER" />
       <view v-for="r in reports" :key="r.id" class="report-card" @tap="openReport(r)">
         <view class="rc-head">
           <text class="rc-date">{{ formatTime(r.reportedAt) }}</text>
-          <text class="rc-source">{{ r.source === 'SOFT' ? '软测肤' : '仪器导入' }}</text>
+          <view class="rc-head-right">
+            <text class="rc-ai-tag">{{ AI_CONTENT_BADGE }}</text>
+            <text class="rc-source">{{ r.source === 'SOFT' ? '软测肤' : '仪器导入' }}</text>
+          </view>
         </view>
         <view class="rc-tags">
           <text class="rc-tag main">{{ r.skinType }}</text>
@@ -115,6 +122,26 @@ defineExpose({ load })
 <style lang="scss" scoped>
 .records {
   padding-top: 8rpx;
+}
+
+.records-ai-notice {
+  margin-bottom: 20rpx;
+}
+
+.rc-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+.rc-ai-tag {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
+  color: #57368e;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .headline {

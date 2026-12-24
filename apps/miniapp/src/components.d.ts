@@ -8,6 +8,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AdvisorCell: typeof import('./components/AdvisorCell.vue')['default']
+    AiContentNotice: typeof import('./components/AiContentNotice.vue')['default']
     AppFooter: typeof import('./components/AppFooter.vue')['default']
     AppLogos: typeof import('./components/AppLogos.vue')['default']
     AppNavBar: typeof import('./components/AppNavBar.vue')['default']

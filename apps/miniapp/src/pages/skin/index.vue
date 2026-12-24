@@ -9,8 +9,10 @@ import type { SkinMeta } from '@/api/skin'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { skinApi } from '@/api/skin'
+import AiContentNotice from '@/components/AiContentNotice.vue'
 import AppNavBar from '@/components/AppNavBar.vue'
 import SkinRecordList from '@/components/SkinRecordList.vue'
+import { AI_SKIN_DISCLAIMER } from '@/config/ai-disclaimer'
 import { buildSharePath } from '@/utils/referral'
 import { ensureSilentLogin, isSilentLoginInflight } from '@/utils/silent-login'
 
@@ -142,6 +144,9 @@ onShow(async () => {
     <AppNavBar />
     <text class="mc-page-title">AI 测肤</text>
     <view class="content">
+      <!-- AI 生成内容标识（合规：测肤全流程常驻提示） -->
+      <AiContentNotice class="skin-ai-notice" :text="AI_SKIN_DISCLAIMER" />
+
       <!-- 分段：测肤 | 测肤记录 -->
       <view class="seg">
         <view class="seg-item" :class="{ on: segment === 'test' }" @tap="switchSegment('test')">
@@ -253,6 +258,10 @@ onShow(async () => {
 
 .content {
   padding: 8rpx 40rpx 0;
+}
+
+.skin-ai-notice {
+  margin: 8rpx 0 16rpx;
 }
 
 /* 分段控件：白底胶囊组（lilac 描边；选中 lilac 底紫字） */

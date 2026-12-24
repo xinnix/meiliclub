@@ -2,8 +2,10 @@
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { formatPrice } from '@/api/mall'
+import AiContentNotice from '@/components/AiContentNotice.vue'
 import { createAssistantChat } from '@/composables/useAssistantChat'
 import { createAssistantVoice } from '@/composables/useAssistantVoice'
+import { AI_ASSISTANT_DISCLAIMER, AI_CONTENT_BADGE } from '@/config/ai-disclaimer'
 
 definePage({
   style: {
@@ -115,14 +117,12 @@ onLoad(async (options: any) => {
     <!-- 与全 App 统一的品牌头导航（状态栏高度/返回/品牌区由 AppNavBar 处理） -->
     <AppNavBar />
     <text class="mc-page-title">问小芬</text>
+    <!-- AI 生成内容标识（合规：常驻标题下方，不随消息滚动消失） -->
+    <AiContentNotice class="ai-notice" :text="AI_ASSISTANT_DISCLAIMER" />
     <!-- 操作行：转人工 / 重置 -->
     <view class="action-row">
       <text class="action-pill" @tap="openHumanService">转人工</text>
       <text class="action-pill" @tap="resetChat">重置对话</text>
-    </view>
-    <!-- AI 生成内容标识（合规：显著位置提示） -->
-    <view class="ai-notice">
-      <text class="ai-notice-text">内容由人工智能（AI）生成，仅供参考，请注意甄别</text>
     </view>
 
     <!-- 商品上下文头 -->
@@ -157,6 +157,9 @@ onLoad(async (options: any) => {
           </view>
           <view class="msg-col">
             <view class="bubble" :class="m.role">
+              <view v-if="m.role === 'assistant'" class="bubble-ai-tag">
+                <text class="bubble-ai-tag-text">{{ AI_CONTENT_BADGE }}</text>
+              </view>
               <text class="bubble-text" user-select>{{ m.content }}</text>
               <view v-if="m.references?.length" class="refs">
                 <view
@@ -417,13 +420,20 @@ onLoad(async (options: any) => {
   white-space: pre-wrap;
 }
 .ai-notice {
-  display: flex;
-  justify-content: center;
-  padding: 4rpx 24rpx 8rpx;
+  margin: 12rpx 24rpx 8rpx;
 }
-.ai-notice-text {
-  font-size: 20rpx;
-  color: #8a8a92;
+.bubble-ai-tag {
+  display: inline-flex;
+  margin-bottom: 8rpx;
+}
+.bubble-ai-tag-text {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
+  color: #57368e;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.5;
 }
 .refs {
   margin-top: 10rpx;

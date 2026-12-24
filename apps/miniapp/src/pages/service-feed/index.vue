@@ -3,6 +3,8 @@ import type { ServiceReminder } from '@/api/serviceDesk'
 import { onPullDownRefresh, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { REMINDER_TYPE_TEXT, serviceDeskApi } from '@/api/serviceDesk'
+import AiContentNotice from '@/components/AiContentNotice.vue'
+import { AI_ADVISOR_REMINDER_DISCLAIMER } from '@/config/ai-disclaimer'
 
 definePage({
   style: {
@@ -131,6 +133,12 @@ function formatTime(dateStr?: string) {
             <text class="item-time">{{ formatTime(item.occurredAt) }}</text>
           </view>
           <text class="item-body">{{ item.body }}</text>
+          <!-- 顾问动态正文可能来自 AI 生成的跟进话术（合规标识） -->
+          <AiContentNotice
+            v-if="item.type === 'ADVISOR_ACTION'"
+            class="item-ai-notice"
+            :text="AI_ADVISOR_REMINDER_DISCLAIMER"
+          />
         </view>
         <text v-if="finished" class="list-end">— 没有更多了 —</text>
       </template>
@@ -206,6 +214,9 @@ function formatTime(dateStr?: string) {
   font-size: 26rpx;
   color: #8a756e;
   line-height: 1.6;
+}
+.item-ai-notice {
+  margin-top: 16rpx;
 }
 .list-end {
   display: block;

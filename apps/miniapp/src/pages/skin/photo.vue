@@ -5,7 +5,9 @@
  */
 import { computed, onUnmounted, ref } from 'vue'
 import { skinApi } from '@/api/skin'
+import AiContentNotice from '@/components/AiContentNotice.vue'
 import AppNavBar from '@/components/AppNavBar.vue'
+import { AI_SKIN_DISCLAIMER } from '@/config/ai-disclaimer'
 
 definePage({
   style: {
@@ -89,6 +91,9 @@ onUnmounted(stopStepTimer)
     <AppNavBar />
     <text class="mc-page-title">肌肤测评</text>
     <view class="content">
+      <!-- AI 生成内容标识（合规：拍照/评估全程常驻，空态也不隐藏） -->
+      <AiContentNotice class="skin-ai-notice" :text="AI_SKIN_DISCLAIMER" />
+
       <view class="stepper-ui">
         <view class="st-item done">
           <view class="st-num"><text class="st-check">✓</text></view>
@@ -169,6 +174,10 @@ onUnmounted(stopStepTimer)
 
 .content {
   padding: 8rpx 40rpx 0;
+}
+
+.skin-ai-notice {
+  margin: 8rpx 0 16rpx;
 }
 
 /* 三步 stepper（演示 stepper-ui：圆节点 + 连线，当前步 lime 软底、已完成 lime 实底白勾） */
