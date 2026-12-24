@@ -13,3 +13,44 @@ describe('settings-catalog 企微组织同步根配置', () => {
     expect(`${wecom!.label}${wecom!.description}`).not.toContain('销售部门');
   });
 });
+
+describe('settings-catalog 体检与提示元数据（Batch 0 排雷）', () => {
+  const groupOf = (key: string) => SETTING_GROUPS.find((g) => g.key === key)!;
+  const fieldOf = (groupKey: string, fieldKey: string) =>
+    groupOf(groupKey).fields.find((f) => f.key === fieldKey)!;
+
+  it('有 defaultValue 的字段一律 optional（避免体检误报缺失）', () => {
+    const offenders = SETTING_GROUPS.flatMap((g) =>
+      g.fields
+        .filter((f) => f.defaultValue !== undefined && !f.optional)
+        .map((f) => `${g.key}.${f.key}`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('wepay 私钥/公钥兼容路径与 KF 默认客服账号为可选', () => {
+    expect(fieldOf('wepay', 'WX_PAY_PRIVATE_KEY_PATH').optional).toBe(true);
+    expect(fieldOf('wepay', 'WX_PAY_PUBLIC_KEY_PATH').optional).toBe(true);
+    expect(fieldOf('kf_access', 'WX_WORK_KF_OPEN_KFID').optional).toBe(true);
+  });
+
+  it('NOTIFY_PROFIT_SHARING_ENABLED 登记进 notify 组（默认开启、可选）', () => {
+    const field = fieldOf('notify', 'NOTIFY_PROFIT_SHARING_ENABLED');
+    expect(field).toBeDefined();
+    expect(field.type).toBe('boolean');
+    expect(field.defaultValue).toBe('true');
+    expect(field.optional).toBe(true);
+    expect(groupOf('notify').fields.some((f) => f.key === 'NOTIFY_PROFIT_SHARING_ENABLED')).toBe(
+      true,
+    );
+  });
+
+  it('AIBOT_* 需重启项仅标记长连接三字段，日报推送目标不标记', () => {
+    const aibot = groupOf('aibot').fields;
+    const restartKeys = aibot.filter((f) => f.requiresRestart).map((f) => f.key);
+    expect(restartKeys.sort()).toEqual(
+      ['AIBOT_ENABLED', 'WX_WORK_AIBOT_ID', 'WX_WORK_AIBOT_SECRET'].sort(),
+    );
+    expect(fieldOf('aibot', 'AIBOT_DAILY_REPORT_CHATID').requiresRestart).toBeUndefined();
+  });
+});

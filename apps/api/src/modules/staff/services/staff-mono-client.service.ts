@@ -76,6 +76,11 @@ export class StaffMonoClientService {
 
   constructor(private readonly settings: SettingsService) {}
 
+  /** 开关判断：SystemSetting 存字符串，仅 'true' 视为启用（'false' 不可按 truthy 处理） */
+  private isEnabled(): boolean {
+    return this.settings.get('ITEMCODE_ENABLED') === 'true';
+  }
+
   /** 配置就绪检查：返回缺失项清单，空数组 = 可调用 */
   configGaps(): string[] {
     const need = ['ITEMCODE_API_URL', 'ITEMCODE_APP_ID', 'ITEMCODE_APP_SECRET'] as const;
@@ -91,7 +96,7 @@ export class StaffMonoClientService {
     staffUserId: number,
     extra?: { keyword?: string; page?: number; size?: number },
   ): Promise<MonoQueryPage> {
-    if (!this.settings.get('ITEMCODE_ENABLED')) {
+    if (!this.isEnabled()) {
       throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
     }
     const gaps = this.configGaps();
@@ -117,7 +122,7 @@ export class StaffMonoClientService {
     phone: string,
     extra?: { page?: number; size?: number },
   ): Promise<MonoQueryPage> {
-    if (!this.settings.get('ITEMCODE_ENABLED')) {
+    if (!this.isEnabled()) {
       throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
     }
     const gaps = this.configGaps();
@@ -139,7 +144,7 @@ export class StaffMonoClientService {
    * 响应缺字段（含 myPerformanceMonth/mySalePoints 扩展未上线）→ null，调用方跳过该格。
    */
   async queryOverview(staffUserId: number): Promise<MonoOverview> {
-    if (!this.settings.get('ITEMCODE_ENABLED')) {
+    if (!this.isEnabled()) {
       throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
     }
     const gaps = this.configGaps();
@@ -177,7 +182,7 @@ export class StaffMonoClientService {
     staffUserId: number,
     opts?: { days?: number; dealerId?: number; includeUnbound?: boolean },
   ): Promise<GuideOverviewResponse> {
-    if (!this.settings.get('ITEMCODE_ENABLED')) {
+    if (!this.isEnabled()) {
       throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
     }
     const gaps = this.configGaps();
@@ -217,7 +222,7 @@ export class StaffMonoClientService {
     dealerId?: number;
     keyword?: string;
   }): Promise<GuideStoresResponse> {
-    if (!this.settings.get('ITEMCODE_ENABLED')) {
+    if (!this.isEnabled()) {
       throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
     }
     const gaps = this.configGaps();
@@ -252,7 +257,7 @@ export class StaffMonoClientService {
     guideExtId: number,
     storeExtIds: number[],
   ): Promise<GuideSetStoresResponse> {
-    if (!this.settings.get('ITEMCODE_ENABLED')) {
+    if (!this.isEnabled()) {
       throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
     }
     const gaps = this.configGaps();
@@ -276,7 +281,7 @@ export class StaffMonoClientService {
     storeExtId: number,
     guideExtIds: number[],
   ): Promise<GuideSetGuidesResponse> {
-    if (!this.settings.get('ITEMCODE_ENABLED')) {
+    if (!this.isEnabled()) {
       throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
     }
     const gaps = this.configGaps();
@@ -339,7 +344,7 @@ export class StaffMonoClientService {
    * dealerExternalIds 按 GET 单键逗号连接传输（shared StoreMetricsQuerySchema 注释约定）。
    */
   async queryStoreMetrics(query: StoreMetricsQuery): Promise<StoreMetricsResponse | null> {
-    if (!this.settings.get('ITEMCODE_ENABLED')) {
+    if (!this.isEnabled()) {
       this.logger.warn('[staff-mono] store_metrics 拉取跳过：一物一码对接未启用');
       return null;
     }

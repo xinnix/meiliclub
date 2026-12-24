@@ -48,6 +48,14 @@ interface SystemReport {
   checks: ConstraintCheck[];
 }
 
+interface TradeManagedProbe {
+  ok: boolean;
+  managed: boolean | null;
+  cached: boolean;
+  checkedAt: string;
+  message: string;
+}
+
 const SOURCE_LABEL: Record<string, string> = {
   db: '数据库',
   env: '环境变量',
@@ -83,6 +91,8 @@ export const SystemHealthPage = () => {
   const trpcClient = useMemo(() => getTrpcClient() as LooseValue, []);
   const [report, setReport] = useState<SystemReport | null>(null);
   const [loading, setLoading] = useState(true);
+  const [tradeProbe, setTradeProbe] = useState<TradeManagedProbe | null>(null);
+  const [probingTrade, setProbingTrade] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -99,6 +109,18 @@ export const SystemHealthPage = () => {
   useEffect(() => {
     load();
   }, [load]);
+
+  const probeTradeManaged = useCallback(async () => {
+    setProbingTrade(true);
+    try {
+      const data = await trpcClient.system.probeTradeManaged.mutate();
+      setTradeProbe(data);
+    } catch {
+      // 错误提示由全局拦截处理
+    } finally {
+      setProbingTrade(false);
+    }
+  }, [trpcClient]);
 
   if (loading && !report) {
     return (
@@ -192,6 +214,35 @@ export const SystemHealthPage = () => {
             </Col>
           ))}
         </Row>
+      </Card>
+
+      {/* 主动探测：会外呼第三方 API，按需触发，不参与被动体检 */}
+      <Card size="small" title="主动探测" style={{ marginBottom: 16 }}>
+        <Space wrap align="center" size={12}>
+          <Button onClick={probeTradeManaged} loading={probingTrade}>
+            探测微信发货信息管理
+          </Button>
+          {tradeProbe && (
+            <Space size={8} align="center">
+              {tradeProbe.ok ? (
+                <CheckCircleFilled style={{ color: '#52c41a' }} />
+              ) : (
+                <CloseCircleFilled style={{ color: '#ff4d4f' }} />
+              )}
+              <Typography.Text type={tradeProbe.ok ? undefined : 'danger'}>
+                {tradeProbe.message}
+              </Typography.Text>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {tradeProbe.cached ? '缓存结果 · ' : ''}
+                {new Date(tradeProbe.checkedAt).toLocaleString()}
+              </Typography.Text>
+            </Space>
+          )}
+        </Space>
+        <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
+          主动探测会实时调用微信接口（结果缓存 60
+          秒）；未配置小程序凭据时可能无法查询，不代表其他配置异常。
+        </Typography.Text>
       </Card>
 
       {/* 配置分组：系统参数（部署配置）与业务参数（运营配置）两大分区 */}

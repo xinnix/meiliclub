@@ -26,6 +26,8 @@ export interface SettingFieldDef {
   optional?: boolean;
   /** 仅展示，由 PUBLIC_API_URL 派生（如支付回调 URL），无需手填 */
   derivedOnly?: boolean;
+  /** 保存后需重启 API 才生效（如 AIBOT_* 长连接配置），UI 据此显著提示 */
+  requiresRestart?: boolean;
   /**
    * 未设置时的生效默认值（boolean/number 字段展示用）。
    * 仅驱动前端展示（Switch 默认态、InputNumber placeholder），后端 get() 逻辑不受影响——
@@ -231,6 +233,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'number',
         isSecret: false,
         defaultValue: '1',
+        optional: true,
         help: '1 元实付 = N 成长值。调整后仅对新发生的订单生效（流水按发生时比例记账）；兑换单不发成长值',
         placeholder: '1',
       },
@@ -261,6 +264,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         defaultValue: 'wx379969ae538733fc',
         optional: true,
         help: '通知卡片点击跳转的员工端小程序（staffapp）AppID，须已关联到当前企微自建应用；留空默认 wx379969ae538733fc',
+      },
+      {
+        key: 'NOTIFY_PROFIT_SHARING_ENABLED',
+        label: '分账记账通知',
+        type: 'boolean',
+        isSecret: false,
+        defaultValue: 'true',
+        optional: true,
+        help: '开启后分账记账（STAFF.PROFIT_SHARING_RECORDED）向受益方经销商/门店推送企微应用消息卡片；留空默认开启，仅显式关闭（false）时停推',
       },
     ],
   },
@@ -389,6 +401,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '商户私钥文件路径（兼容）',
         type: 'text',
         isSecret: false,
+        optional: true,
         help: '仅兼容旧部署或调试用：容器内路径（如 /app/certs/apiclient_key.pem）。已粘贴 PEM 内容时忽略此项',
       },
       {
@@ -396,6 +409,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '微信支付公钥文件路径（兼容）',
         type: 'text',
         isSecret: false,
+        optional: true,
         help: '仅兼容旧部署或调试用：已粘贴 PEM 内容时忽略此项',
       },
       {
@@ -607,6 +621,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '默认客服账号 ID',
         type: 'text',
         isSecret: false,
+        optional: true,
         help: '可选。正式回调流程从消息中自动获取，一般无需填写',
       },
       {
@@ -1863,6 +1878,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         defaultValue: 'false',
         isSecret: false,
         optional: true,
+        requiresRestart: true,
         help: '填 true 启动；留空或 false 不建立连接（机器人无响应）。改后需重启 API 生效',
       },
       {
@@ -1870,14 +1886,16 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '机器人 BotID',
         type: 'text',
         isSecret: false,
-        help: '企微管理后台 → 智能机器人 → 创建后「API 模式」页获取。⚠️ 建议用企业超级管理员创建，否则回调 from.userid 为加密 open_userid，需额外转换',
+        requiresRestart: true,
+        help: '企微管理后台 → 智能机器人 → 创建后「API 模式」页获取。⚠️ 建议用企业超级管理员创建，否则回调 from.userid 为加密 open_userid，需额外转换。改后需重启 API 生效',
       },
       {
         key: 'WX_WORK_AIBOT_SECRET',
         label: '长连接 Secret',
         type: 'secret',
         isSecret: true,
-        help: '开启「API 模式 → 长连接」后获取。注意：与回调地址模式的 Token/EncodingAESKey 不是同一个东西',
+        requiresRestart: true,
+        help: '开启「API 模式 → 长连接」后获取。注意：与回调地址模式的 Token/EncodingAESKey 不是同一个东西。改后需重启 API 生效',
       },
       {
         key: 'AIBOT_DAILY_REPORT_CHATID',
@@ -1904,6 +1922,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'boolean',
         isSecret: false,
         defaultValue: 'false',
+        optional: true,
         help: '总开关：关闭时小程序隐藏测肤入口，接口拒绝提交（新功能默认关）',
       },
       {
@@ -1912,6 +1931,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'number',
         isSecret: false,
         defaultValue: '10',
+        optional: true,
         help: '单用户每天可提交的软测肤次数上限，控制视觉模型调用费用',
         placeholder: '10',
       },
@@ -1921,6 +1941,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'number',
         isSecret: false,
         defaultValue: '180',
+        optional: true,
         help: '报告的人脸照片超过 N 天自动删除文件（报告文字保留）；0 = 永久保留。人脸照片属敏感信息，建议不超过必要期限',
         placeholder: '180',
       },
@@ -2109,6 +2130,8 @@ export interface SettingFieldView {
   defaultValue?: string;
   /** 枚举取值（前端渲染为下拉） */
   options?: { label: string; value: string }[];
+  /** 保存后需重启 API 才生效（前端渲染「需重启 API」提示） */
+  requiresRestart?: boolean;
   help?: string;
   placeholder?: string;
   /**

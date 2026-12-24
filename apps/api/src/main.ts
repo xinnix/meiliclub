@@ -26,6 +26,10 @@ import { GiftService } from './modules/points/services/gift.service';
 import { CouponGrantService } from './modules/coupon/services/coupon-grant.service';
 import { appRouter } from './trpc/app.router';
 import {
+  DEFAULT_CARD_COVER_REL_PATH,
+  ensureDefaultCardCover,
+} from './shared/utils/ensure-default-card-cover';
+import {
   createContext,
   setPrismaService,
   setFileStorageService,
@@ -161,6 +165,15 @@ async function bootstrap() {
   // 配置静态文件服务（用于访问上传的文件）——与 FileStorageService 写入侧同源：
   // UPLOAD_PATH env 优先，未设时相对 CWD 的 ./uploads（写入侧默认一致；旧 __dirname 推导在 dev/容器下错位致静态 404）
   const uploadPath = process.env.UPLOAD_PATH || path.resolve(process.cwd(), 'uploads');
+  // 欢迎卡片默认封面兜底：源图在 apps/api/assets/，静态托管目录为 uploads/images/
+  const coverResult = ensureDefaultCardCover(uploadPath, path.resolve(__dirname, '../assets'));
+  if (coverResult === 'copied') {
+    console.log(
+      `[startup] 已复制默认卡片封面到 ${path.resolve(uploadPath, DEFAULT_CARD_COVER_REL_PATH)}`,
+    );
+  } else if (coverResult === 'source-missing') {
+    console.warn('[startup] 未找到 assets/default-card-cover.png，欢迎卡片默认封面可能 404');
+  }
   app.use(express.static(uploadPath));
 
   // 侧边栏 H5 静态托管（同域：<domain>/sidebar/，供企微聊天工具栏加载）
