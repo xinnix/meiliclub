@@ -21,6 +21,16 @@ function orderRow(overrides: Record<string, any> = {}) {
   };
 }
 
+function ruleInput(input: { scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT'; [key: string]: any }) {
+  return {
+    dealerRateBps: 0,
+    storeRateBps: 0,
+    beauticianRateBps: 0,
+    brandRateBps: 0,
+    ...input,
+  } as any;
+}
+
 function createHarness(
   settingsMap: Record<string, string> = {},
   profitSharingNotify?: { notifyLedgerRecorded: (...args: any[]) => Promise<void> },
@@ -68,6 +78,13 @@ function createHarness(
     merchant: {
       findUnique: vi.fn(async () => ({ id: 'm1' })),
     },
+    storeStaff: {
+      findUnique: vi.fn(async () => null),
+      findMany: vi.fn(async () => []),
+    },
+    staffAccount: {
+      findMany: vi.fn(async () => []),
+    },
     $transaction: vi.fn(async (fn: any) => fn(prisma)),
   };
   const settings = { get: vi.fn((key: string) => settingsMap[key]) };
@@ -90,153 +107,195 @@ describe('SettlementService 规则 CRUD 与校验', () => {
     ctx = createHarness();
   });
 
-  it('创建规则：归一化维度、默认 enabled=true、记录操作人', async () => {
+  it('创建规则：归一化四列比例（缺省 0）、默认 enabled=true、记录操作人', async () => {
     const result = await ctx.service.createRule(
-      { beneficiary: 'DEALER', scope: 'DEFAULT', rateBps: 1000, category: null, productId: null },
+      ruleInput({
+        scope: 'DEFAULT',
+        dealerRateBps: 1000,
+        storeRateBps: 500,
+        beauticianRateBps: 300,
+        brandRateBps: 200,
+        category: null,
+        productId: null,
+      }),
       'admin1',
     );
     expect(ctx.prisma.profitSharingRule.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        beneficiary: 'DEALER',
         scope: 'DEFAULT',
         category: null,
         productId: null,
-        rateBps: 1000,
+        dealerRateBps: 1000,
+        storeRateBps: 500,
+        beauticianRateBps: 300,
+        brandRateBps: 200,
         enabled: true,
         createdById: 'admin1',
         updatedById: 'admin1',
       }),
     });
-    expect(result).toMatchObject({ id: 'rule-new', rateBps: 1000 });
+    expect(result).toMatchObject({
+      id: 'rule-new',
+      dealerRateBps: 1000,
+      storeRateBps: 500,
+      beauticianRateBps: 300,
+      brandRateBps: 200,
+    });
+  });
+
+  it('只填一列时其余三列默认 0', async () => {
+    await ctx.service.createRule(ruleInput({ scope: 'DEFAULT', dealerRateBps: 1000 }));
+    expect(ctx.prisma.profitSharingRule.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        dealerRateBps: 1000,
+        storeRateBps: 0,
+        beauticianRateBps: 0,
+        brandRateBps: 0,
+      }),
+    });
   });
 
   it('同维度重复规则 → ConflictException', async () => {
     ctx.prisma.profitSharingRule.findFirst.mockResolvedValue({ id: 'existing' });
     await expect(
-      ctx.service.createRule({
-        beneficiary: 'DEALER',
-        scope: 'PRODUCT',
-        productId: 'p1',
-        rateBps: 1000,
-      }),
+      ctx.service.createRule(
+        ruleInput({
+          scope: 'PRODUCT',
+          productId: 'p1',
+          dealerRateBps: 1000,
+        }),
+      ),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(ctx.prisma.profitSharingRule.create).not.toHaveBeenCalled();
-  });
-
-  it('30/20/50 三方规则可保存：同维度三方合计 = 10000 放行（不再受 cap=5000 限制）', async () => {
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 2000 }, { rateBps: 5000 }]);
-    await ctx.service.createRule({
-      beneficiary: 'BRAND',
-      scope: 'DEFAULT',
-      rateBps: 3000,
-    });
-    expect(ctx.prisma.profitSharingRule.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ beneficiary: 'BRAND', rateBps: 3000, scope: 'DEFAULT' }),
+    expect(ctx.prisma.profitSharingRule.findFirst).toHaveBeenCalledWith({
+      where: { scope: 'PRODUCT', category: null, productId: 'p1' },
+      select: { id: true },
     });
   });
 
-  it('同维度三方合计 10001 > 10000 → ValidationException（文案：同维度各方比例合计不能超过 100%）', async () => {
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 2000 }, { rateBps: 5000 }]);
-    await expect(
-      ctx.service.createRule({
-        beneficiary: 'BRAND',
+  it('四列合计 = 10000 放行（不受 cap=5000 限制）', async () => {
+    await ctx.service.createRule(
+      ruleInput({
         scope: 'DEFAULT',
-        rateBps: 3001,
+        dealerRateBps: 2000,
+        storeRateBps: 3000,
+        beauticianRateBps: 2000,
+        brandRateBps: 3000,
       }),
-    ).rejects.toThrow(/同维度各方比例合计不能超过 100%/);
+    );
+    expect(ctx.prisma.profitSharingRule.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        dealerRateBps: 2000,
+        storeRateBps: 3000,
+        beauticianRateBps: 2000,
+        brandRateBps: 3000,
+        scope: 'DEFAULT',
+      }),
+    });
+  });
+
+  it('四列合计 10001 > 10000 → ValidationException（文案：本规则各级比例合计不能超过 100%）', async () => {
+    await expect(
+      ctx.service.createRule(
+        ruleInput({
+          scope: 'DEFAULT',
+          dealerRateBps: 3001,
+          storeRateBps: 3000,
+          beauticianRateBps: 2000,
+          brandRateBps: 2000,
+        }),
+      ),
+    ).rejects.toThrow(/本规则各级比例合计不能超过 100%/);
     expect(ctx.prisma.profitSharingRule.create).not.toHaveBeenCalled();
   });
 
-  it('两受益方合计 > cap（如 20% + 50% = 70%）仍可保存', async () => {
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 2000 }]);
-    await ctx.service.createRule({
-      beneficiary: 'STORE',
-      scope: 'DEFAULT',
-      rateBps: 5000,
-    });
-    expect(ctx.prisma.profitSharingRule.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ beneficiary: 'STORE', rateBps: 5000 }),
-    });
+  it('单列越界（>5000）→ ValidationException', async () => {
+    await expect(
+      ctx.service.createRule(ruleInput({ scope: 'DEFAULT', dealerRateBps: 6000 })),
+    ).rejects.toBeInstanceOf(ValidationException);
+    await expect(
+      ctx.service.createRule(ruleInput({ scope: 'DEFAULT', beauticianRateBps: -1 })),
+    ).rejects.toBeInstanceOf(ValidationException);
+    await expect(
+      ctx.service.createRule(ruleInput({ scope: 'DEFAULT', brandRateBps: 5000.5 })),
+    ).rejects.toBeInstanceOf(ValidationException);
   });
 
-  it('比例越界（>5000）→ ValidationException', async () => {
+  it('单列超过当前 cap（cap=3000 时 3500）→ ValidationException', async () => {
+    ctx = createHarness({ PROFIT_SHARING_CAP_BPS: '3000' });
     await expect(
-      ctx.service.createRule({
-        beneficiary: 'DEALER',
-        scope: 'DEFAULT',
-        rateBps: 6000,
-      }),
-    ).rejects.toBeInstanceOf(ValidationException);
+      ctx.service.createRule(ruleInput({ scope: 'DEFAULT', storeRateBps: 3500 })),
+    ).rejects.toThrow(/超过上限 3000 bps/);
   });
 
   it('CATEGORY 缺类目 / PRODUCT 缺商品 → ValidationException', async () => {
     await expect(
-      ctx.service.createRule({ beneficiary: 'DEALER', scope: 'CATEGORY', rateBps: 100 }),
+      ctx.service.createRule(ruleInput({ scope: 'CATEGORY', dealerRateBps: 100 })),
     ).rejects.toThrow(/必须填写类目/);
     await expect(
-      ctx.service.createRule({ beneficiary: 'DEALER', scope: 'PRODUCT', rateBps: 100 }),
+      ctx.service.createRule(ruleInput({ scope: 'PRODUCT', dealerRateBps: 100 })),
     ).rejects.toThrow(/必须填写商品/);
   });
 
   it('生效截止早于起始 → ValidationException', async () => {
     await expect(
-      ctx.service.createRule({
-        beneficiary: 'DEALER',
-        scope: 'DEFAULT',
-        rateBps: 100,
-        effectiveFrom: new Date('2026-12-20T00:00:00Z'),
-        effectiveTo: new Date('2026-12-10T00:00:00Z'),
-      }),
+      ctx.service.createRule(
+        ruleInput({
+          scope: 'DEFAULT',
+          dealerRateBps: 100,
+          effectiveFrom: new Date('2026-12-20T00:00:00Z'),
+          effectiveTo: new Date('2026-12-10T00:00:00Z'),
+        }),
+      ),
     ).rejects.toThrow(/不能早于/);
   });
 
   it('编辑规则：不存在 → NotFound；存在则排除自身做唯一/合计校验', async () => {
     await expect(
-      ctx.service.updateRule({
-        id: 'missing',
-        beneficiary: 'DEALER',
-        scope: 'DEFAULT',
-        rateBps: 100,
-      }),
+      ctx.service.updateRule(ruleInput({ id: 'missing', scope: 'DEFAULT', dealerRateBps: 100 })),
     ).rejects.toThrow(/not found/i);
 
     ctx.prisma.profitSharingRule.findUnique.mockResolvedValue({
       id: 'r1',
-      beneficiary: 'DEALER',
       scope: 'DEFAULT',
       category: null,
       productId: null,
-      rateBps: 1000,
+      dealerRateBps: 1000,
+      storeRateBps: 0,
+      beauticianRateBps: 0,
+      brandRateBps: 0,
       enabled: true,
     });
     await ctx.service.updateRule(
-      { id: 'r1', beneficiary: 'DEALER', scope: 'DEFAULT', rateBps: 1200, enabled: true },
+      ruleInput({ id: 'r1', scope: 'DEFAULT', dealerRateBps: 1200, enabled: true }),
       'admin2',
     );
-    expect(ctx.prisma.profitSharingRule.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ id: { not: 'r1' } }) }),
-    );
+    expect(ctx.prisma.profitSharingRule.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({ id: { not: 'r1' } }),
+      select: { id: true },
+    });
     expect(ctx.prisma.profitSharingRule.update).toHaveBeenCalledWith({
       where: { id: 'r1' },
-      data: expect.objectContaining({ rateBps: 1200, updatedById: 'admin2' }),
+      data: expect.objectContaining({ dealerRateBps: 1200, updatedById: 'admin2' }),
     });
   });
 
-  it('启用规则时同维度三方合计超 10000 拒绝；停用放行', async () => {
+  it('启用规则时四列合计超 10000 拒绝；停用放行', async () => {
     ctx.prisma.profitSharingRule.findUnique.mockResolvedValue({
       id: 'r1',
-      beneficiary: 'DEALER',
       scope: 'DEFAULT',
       category: null,
       productId: null,
-      rateBps: 3000,
+      dealerRateBps: 3000,
+      storeRateBps: 3000,
+      beauticianRateBps: 3000,
+      brandRateBps: 1001,
       enabled: false,
     });
     ctx.prisma.profitSharingRule.findFirst.mockResolvedValue(null);
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ rateBps: 8000 }]);
 
     await expect(ctx.service.toggleRule({ id: 'r1', enabled: true })).rejects.toThrow(
-      /同维度各方比例合计不能超过 100%/,
+      /本规则各级比例合计不能超过 100%/,
     );
     expect(ctx.prisma.profitSharingRule.update).not.toHaveBeenCalled();
 
@@ -247,36 +306,31 @@ describe('SettlementService 规则 CRUD 与校验', () => {
     });
   });
 
-  it('listRules 返回规则与当前上限', async () => {
+  it('listRules 返回规则与当前上限，支持范围/启停筛选（无受益方筛选）', async () => {
     ctx = createHarness({ PROFIT_SHARING_CAP_BPS: '4000' });
     ctx.prisma.profitSharingRule.findMany.mockResolvedValue([{ id: 'r1' }]);
-    const res = await ctx.service.listRules({ beneficiary: 'STORE' });
+    const res = await ctx.service.listRules({ scope: 'STORE' as any, enabled: true });
     expect(res).toEqual({ items: [{ id: 'r1' }], capBps: 4000 });
+    expect(ctx.prisma.profitSharingRule.findMany).toHaveBeenCalledWith({
+      where: { scope: 'STORE', enabled: true },
+      orderBy: [{ scope: 'asc' }, { createdAt: 'desc' }],
+    });
   });
 });
 
 describe('SettlementService.recordForOrderInTx 记账生成', () => {
-  it('普通订单：按规则落账 + 解析本地外键 + 快照', async () => {
+  it('普通订单：按一条多级规则落账 + 解析本地外键 + 快照', async () => {
     const ctx = createHarness();
     ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
       {
-        id: 'd',
-        beneficiary: 'DEALER',
+        id: 'r1',
         scope: 'DEFAULT',
         category: null,
         productId: null,
-        rateBps: 1000,
-        enabled: true,
-        effectiveFrom: null,
-        effectiveTo: null,
-      },
-      {
-        id: 's',
-        beneficiary: 'STORE',
-        scope: 'DEFAULT',
-        category: null,
-        productId: null,
-        rateBps: 500,
+        dealerRateBps: 1000,
+        storeRateBps: 500,
+        beauticianRateBps: 0,
+        brandRateBps: 0,
         enabled: true,
         effectiveFrom: null,
         effectiveTo: null,
@@ -297,6 +351,9 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         dealerAmountFen: 1000,
         storeRateBps: 500,
         storeAmountFen: 500,
+        beauticianRateBps: 0,
+        beauticianAmountFen: 0,
+        beauticianExternalId: null,
         brandAmountFen: 8500,
         dealerExternalId: 201,
         storeExternalId: 101,
@@ -305,9 +362,48 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         storeMerchantId: 'm1',
         status: 'PENDING',
         ruleSnapshot: expect.objectContaining({
-          dealer: expect.objectContaining({ id: 'd' }),
-          store: expect.objectContaining({ id: 's' }),
+          rule: expect.objectContaining({
+            id: 'r1',
+            scope: 'DEFAULT',
+            dealerRateBps: 1000,
+            storeRateBps: 500,
+            beauticianRateBps: 0,
+            brandRateBps: 0,
+          }),
         }),
+      }),
+    });
+  });
+
+  it('美容师归属：传 beauticianExternalId 给引擎，写美容师流水列', async () => {
+    const ctx = createHarness();
+    ctx.prisma.order.findUnique.mockResolvedValue(orderRow({ beauticianExternalId: 301 }));
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
+      {
+        id: 'r1',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        dealerRateBps: 1000,
+        storeRateBps: 500,
+        beauticianRateBps: 300,
+        brandRateBps: 0,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+      },
+    ]);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        dealerAmountFen: 1000,
+        storeAmountFen: 500,
+        beauticianRateBps: 300,
+        beauticianAmountFen: 300,
+        beauticianExternalId: 301,
+        brandAmountFen: 8200,
       }),
     });
   });
@@ -325,23 +421,14 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
     const ctx = createHarness();
     ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
       {
-        id: 'd',
-        beneficiary: 'DEALER',
+        id: 'r1',
         scope: 'DEFAULT',
         category: null,
         productId: null,
-        rateBps: 3000,
-        enabled: true,
-        effectiveFrom: null,
-        effectiveTo: null,
-      },
-      {
-        id: 's',
-        beneficiary: 'STORE',
-        scope: 'DEFAULT',
-        category: null,
-        productId: null,
-        rateBps: 3000,
+        dealerRateBps: 3000,
+        storeRateBps: 3000,
+        beauticianRateBps: 0,
+        brandRateBps: 0,
         enabled: true,
         effectiveFrom: null,
         effectiveTo: null,
@@ -354,23 +441,26 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
     expect(ctx.prisma.profitSharingLedger.create).not.toHaveBeenCalled();
   });
 
-  it('到店券单：calcBaseFen = StoreSettlementRecord.amountFen，只结门店', async () => {
+  it('到店券单：calcBaseFen = StoreSettlementRecord.amountFen，只结门店，美容师 0', async () => {
     const ctx = createHarness();
     ctx.prisma.order.findUnique.mockResolvedValue(
       orderRow({
         source: 'STORE_COUPON',
         totalAmountFen: 0,
+        beauticianExternalId: 301,
         settlementRecord: { amountFen: 5000 },
       }),
     );
     ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
       {
-        id: 'd',
-        beneficiary: 'DEALER',
+        id: 'r1',
         scope: 'DEFAULT',
         category: null,
         productId: null,
-        rateBps: 1000,
+        dealerRateBps: 1000,
+        storeRateBps: 500,
+        beauticianRateBps: 300,
+        brandRateBps: 0,
         enabled: true,
         effectiveFrom: null,
         effectiveTo: null,
@@ -386,8 +476,10 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         dealerRateBps: 0,
         storeAmountFen: 5000,
         storeRateBps: 0,
+        beauticianAmountFen: 0,
+        beauticianRateBps: 0,
         brandAmountFen: 0,
-        ruleSnapshot: expect.objectContaining({ storeCoupon: true }),
+        ruleSnapshot: expect.objectContaining({ storeCoupon: true, rule: null }),
       }),
     });
   });
@@ -395,7 +487,12 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
   it('无归属订单：仍记品牌全款', async () => {
     const ctx = createHarness();
     ctx.prisma.order.findUnique.mockResolvedValue(
-      orderRow({ attributionStoreId: null, storeExternalId: null, dealerExternalId: null }),
+      orderRow({
+        attributionStoreId: null,
+        storeExternalId: null,
+        dealerExternalId: null,
+        beauticianExternalId: null,
+      }),
     );
     const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
     expect(res.recorded).toBe(true);
@@ -404,6 +501,7 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         calcBaseFen: 10000,
         dealerAmountFen: 0,
         storeAmountFen: 0,
+        beauticianAmountFen: 0,
         brandAmountFen: 10000,
         ruleSnapshot: expect.objectContaining({ unattributed: true }),
       }),
@@ -420,43 +518,23 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
     });
   });
 
-  const rules302050 = [
+  const rule302050 = [
     {
-      id: 'b',
-      beneficiary: 'BRAND',
+      id: 'r1',
       scope: 'DEFAULT',
       category: null,
       productId: null,
-      rateBps: 3000,
-      enabled: true,
-      effectiveFrom: null,
-      effectiveTo: null,
-    },
-    {
-      id: 'd',
-      beneficiary: 'DEALER',
-      scope: 'DEFAULT',
-      category: null,
-      productId: null,
-      rateBps: 2000,
-      enabled: true,
-      effectiveFrom: null,
-      effectiveTo: null,
-    },
-    {
-      id: 's',
-      beneficiary: 'STORE',
-      scope: 'DEFAULT',
-      category: null,
-      productId: null,
-      rateBps: 5000,
+      dealerRateBps: 2000,
+      storeRateBps: 5000,
+      beauticianRateBps: 0,
+      brandRateBps: 3000,
       enabled: true,
       effectiveFrom: null,
       effectiveTo: null,
     },
   ];
 
-  it('收款方=门店独立主体（快照=门店 Merchant.subMchid 且非直营）：payeeType=STORE，30/20/50 落账', async () => {
+  it('收款方=门店独立主体（快照=门店 Merchant.subMchid 且非直营）：payeeType=STORE，品牌/经销商按列、门店得余款', async () => {
     const ctx = createHarness({ WX_PAY_SUB_MCH_ID: 'BRAND_MCH' });
     ctx.prisma.order.findUnique.mockResolvedValue(orderRow({ paySubMchid: 'STORE_MCH' }));
     ctx.prisma.merchant.findUnique.mockImplementation(async ({ where }: any) => {
@@ -464,7 +542,7 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
       if (where.dealerId) return { id: 'md1' };
       return null;
     });
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules302050);
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rule302050);
 
     const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
     expect(res.recorded).toBe(true);
@@ -477,21 +555,20 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         dealerAmountFen: 2000,
         storeRateBps: 0,
         storeAmountFen: 5000,
+        beauticianAmountFen: 0,
         storeId: 'store1',
         storeMerchantId: 'm1',
         dealerId: 'dl1',
         dealerMerchantId: 'md1',
         ruleSnapshot: expect.objectContaining({
           payeeType: 'STORE',
-          brand: expect.objectContaining({ id: 'b' }),
-          dealer: expect.objectContaining({ id: 'd' }),
-          store: expect.objectContaining({ id: 's' }),
+          rule: expect.objectContaining({ id: 'r1', brandRateBps: 3000 }),
         }),
       }),
     });
   });
 
-  it('快照=品牌商户号（与 WX_PAY_SUB_MCH_ID 相同）：payeeType=BRAND，30/20/50 回落 dealer+store 超 cap 拒绝落账', async () => {
+  it('快照=品牌商户号（与 WX_PAY_SUB_MCH_ID 相同）：payeeType=BRAND，dealer+store 超 cap 拒绝落账', async () => {
     const ctx = createHarness({ WX_PAY_SUB_MCH_ID: 'BRAND_MCH' });
     ctx.prisma.order.findUnique.mockResolvedValue(orderRow({ paySubMchid: 'BRAND_MCH' }));
     ctx.prisma.merchant.findUnique.mockImplementation(async ({ where }: any) => {
@@ -499,7 +576,7 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
       if (where.dealerId) return { id: 'md1' };
       return null;
     });
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules302050);
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rule302050);
 
     const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
     expect(res.recorded).toBe(false);
@@ -515,7 +592,7 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
       if (where.dealerId) return { id: 'md1' };
       return null;
     });
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules302050);
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rule302050);
 
     const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
     expect(res.recorded).toBe(true);
@@ -528,9 +605,49 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         storeRateBps: 0,
         ruleSnapshot: expect.objectContaining({
           payeeType: 'BRAND',
-          brand: null,
-          store: null,
+          rule: expect.objectContaining({ id: 'r1' }),
         }),
+      }),
+    });
+  });
+
+  it('直营同主体店：美容师份额保留', async () => {
+    const ctx = createHarness({ WX_PAY_SUB_MCH_ID: 'BRAND_MCH' });
+    ctx.prisma.order.findUnique.mockResolvedValue(
+      orderRow({ paySubMchid: 'BRAND_MCH', beauticianExternalId: 301 }),
+    );
+    ctx.prisma.merchant.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where.storeId) return { id: 'm1', subMchid: 'BRAND_MCH', isDirectOperated: true };
+      if (where.dealerId) return { id: 'md1' };
+      return null;
+    });
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
+      {
+        id: 'r1',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        dealerRateBps: 2000,
+        storeRateBps: 5000,
+        beauticianRateBps: 1000,
+        brandRateBps: 3000,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+      },
+    ]);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        payeeType: 'BRAND',
+        dealerAmountFen: 2000,
+        storeAmountFen: 0,
+        beauticianRateBps: 1000,
+        beauticianAmountFen: 1000,
+        beauticianExternalId: 301,
+        brandAmountFen: 7000,
       }),
     });
   });
@@ -543,9 +660,10 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         attributionStoreId: null,
         storeExternalId: null,
         dealerExternalId: null,
+        beauticianExternalId: null,
       }),
     );
-    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules302050);
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rule302050);
 
     const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
     expect(res.recorded).toBe(true);
@@ -555,6 +673,7 @@ describe('SettlementService.recordForOrderInTx 记账生成', () => {
         brandAmountFen: 10000,
         dealerAmountFen: 0,
         storeAmountFen: 0,
+        beauticianAmountFen: 0,
       }),
     });
   });
@@ -679,6 +798,9 @@ describe('SettlementService 对账单', () => {
       dealerAmountFen: 1000,
       storeRateBps: 500,
       storeAmountFen: 500,
+      beauticianRateBps: 0,
+      beauticianAmountFen: 0,
+      beauticianExternalId: null,
       brandAmountFen: 8500,
       dealerExternalId: 201,
       storeExternalId: 101,
@@ -757,6 +879,73 @@ describe('SettlementService 对账单', () => {
         totalBaseFen: 20000,
         totalAmountFen: 5750,
       },
+    });
+  });
+
+  it('generateStatements：美容师按 beauticianExternalId 聚合，名字优先 StoreStaff.name', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findMany.mockResolvedValue([
+      ledgerRow({
+        id: 'l1',
+        beauticianRateBps: 300,
+        beauticianAmountFen: 300,
+        beauticianExternalId: 301,
+      }),
+      ledgerRow({
+        id: 'l2',
+        orderId: 'o2',
+        beauticianRateBps: 300,
+        beauticianAmountFen: 450,
+        beauticianExternalId: 301,
+      }),
+    ]);
+    ctx.prisma.storeStaff.findMany.mockResolvedValue([{ externalId: 301, name: '美容师小美' }]);
+
+    const res = await ctx.service.generateStatements({
+      periodStart: new Date('2026-12-01T00:00:00Z'),
+      periodEnd: new Date('2027-01-01T00:00:00Z'),
+    });
+    expect(res.generated).toBe(3);
+    const upsertCalls = ctx.prisma.settlementStatement.upsert.mock.calls.map((c: any) => c[0]);
+    const beauticianCall = upsertCalls.find(
+      (c: any) =>
+        c.where.beneficiaryType_beneficiaryKey_periodStart_periodEnd.beneficiaryType ===
+        'BEAUTICIAN',
+    );
+    expect(beauticianCall).toMatchObject({
+      where: {
+        beneficiaryType_beneficiaryKey_periodStart_periodEnd: {
+          beneficiaryType: 'BEAUTICIAN',
+          beneficiaryKey: '301',
+        },
+      },
+      create: {
+        beneficiaryKey: '301',
+        beneficiaryName: '美容师小美',
+        orderCount: 2,
+        totalBaseFen: 20000,
+        totalAmountFen: 750,
+        status: 'PENDING',
+      },
+    });
+  });
+
+  it('getStatementDetail：BEAUTICIAN 对账单按 beauticianExternalId 展开流水', async () => {
+    const ctx = createHarness();
+    ctx.prisma.settlementStatement.findUnique.mockResolvedValue({
+      id: 'stmt1',
+      beneficiaryType: 'BEAUTICIAN',
+      beneficiaryKey: '301',
+      periodStart: new Date('2026-12-01T00:00:00Z'),
+      periodEnd: new Date('2027-01-01T00:00:00Z'),
+    });
+    const res = await ctx.service.getStatementDetail('stmt1');
+    expect(res.items).toHaveLength(0);
+    const where = ctx.prisma.profitSharingLedger.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
+      beauticianExternalId: 301,
+      beauticianAmountFen: { gt: 0 },
+      status: { not: 'VOID' },
     });
   });
 
@@ -855,6 +1044,7 @@ describe('SettlementService 流水查询/汇总/补记', () => {
         calcBaseFen: 10000,
         dealerAmountFen: 1000,
         storeAmountFen: 500,
+        beauticianAmountFen: 0,
         brandAmountFen: 8500,
       },
     });
@@ -872,6 +1062,7 @@ describe('SettlementService 流水查询/汇总/补记', () => {
       totalCalcBaseFen: 10000,
       totalDealerAmountFen: 1000,
       totalStoreAmountFen: 500,
+      totalBeauticianAmountFen: 0,
       totalBrandAmountFen: 8500,
       pendingCount: 1,
     });
@@ -899,6 +1090,9 @@ describe('SettlementService 流水查询/汇总/补记', () => {
         dealerAmountFen: 0,
         storeRateBps: 0,
         storeAmountFen: 0,
+        beauticianRateBps: 0,
+        beauticianAmountFen: 0,
+        beauticianExternalId: null,
         brandAmountFen: 100,
         dealerExternalId: null,
         storeExternalId: null,
@@ -955,6 +1149,7 @@ describe('SettlementService 流水查询/汇总/补记', () => {
             { attributionStoreId: { not: null } },
             { storeExternalId: { not: null } },
             { dealerExternalId: { not: null } },
+            { beauticianExternalId: { not: null } },
           ],
         },
       }),

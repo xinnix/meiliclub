@@ -4,7 +4,7 @@
  * 静态断言：
  *   - SystemSetting PROFIT_SHARING_CAP_BPS = '3000'（30%）
  *   - 只读确认 PROFIT_SHARING_ENABLED 未开、WX_PAY_COLLECT_MODE=BRAND
- *   - 规则 ×2（固定 id）：DEALER/DEFAULT/2000 + STORE/DEFAULT/1000 启用；合计 ≤ cap
+ *   - 规则 ×1（固定 id）：DEFAULT 一条规则多级比例 dealer 2000 / store 1000 / beautician 0 / brand 0 启用；合计 ≤ cap
  *   - 演示商品「分账演示商品」¥100 ACTIVE、有库存、商城可见（marketingOnly=false）
  *   - 预造已完成订单 ×3（MINIAPP/COMPLETED/confirmedAt/items/归属快照齐全）
  * 流水断言（流水存在时）：
@@ -75,7 +75,7 @@ async function main() {
   );
   const capBps = Number(capRow?.value ?? NaN);
 
-  // ── 2. 分账规则 ×2 ─────────────────────────────────────────────────────
+  // ── 2. 分账规则 ×1（DEFAULT 多级比例）───────────────────────────────────
   console.log('\n[§分账-2 分账规则]');
   const ruleRows = await Promise.all(
     S.rules.map((r) => prisma.profitSharingRule.findUnique({ where: { id: r.id } })),
@@ -84,32 +84,45 @@ async function main() {
     const def = S.rules[i];
     const row = ruleRows[i];
     assert(
-      `规则 ${def.beneficiary} ${def.rateBps}bps 启用（${def.id}）`,
+      `规则 DEFAULT dealer ${def.dealerRateBps}/store ${def.storeRateBps}/beautician ${def.beauticianRateBps}/brand ${def.brandRateBps}bps 启用（${def.id}）`,
       !!row &&
-        row.beneficiary === def.beneficiary &&
         row.scope === 'DEFAULT' &&
-        row.rateBps === def.rateBps &&
+        row.dealerRateBps === def.dealerRateBps &&
+        row.storeRateBps === def.storeRateBps &&
+        row.beauticianRateBps === def.beauticianRateBps &&
+        row.brandRateBps === def.brandRateBps &&
         row.enabled === true &&
         row.category === null &&
         row.productId === null,
-      row ? `${row.beneficiary}/${row.scope}/${row.rateBps}bps enabled=${row.enabled}` : '缺行',
+      row
+        ? `${row.scope} dealer=${row.dealerRateBps} store=${row.storeRateBps} beautician=${row.beauticianRateBps} brand=${row.brandRateBps}bps enabled=${row.enabled}`
+        : '缺行',
     );
   }
   const enabledDefaultRules = await prisma.profitSharingRule.findMany({
-    where: { scope: 'DEFAULT', enabled: true, beneficiary: { in: ['DEALER', 'STORE'] } },
-    select: { id: true, beneficiary: true, rateBps: true },
+    where: { scope: 'DEFAULT', enabled: true },
+    select: {
+      id: true,
+      dealerRateBps: true,
+      storeRateBps: true,
+      beauticianRateBps: true,
+      brandRateBps: true,
+    },
   });
-  const rateSum = enabledDefaultRules.reduce((s, r) => s + r.rateBps, 0);
-  assert(
-    'DEFAULT 启用规则们合计 ≤ cap（无多余占位规则）',
-    enabledDefaultRules.length === S.rules.length && rateSum <= capBps && Number.isFinite(capBps),
-    `规则数=${enabledDefaultRules.length}，合计=${rateSum}bps，cap=${capBps}bps；` +
-      `ids=${enabledDefaultRules.map((r) => `${r.beneficiary}:${r.rateBps}`).join(',')}`,
+  // 品牌收款口径非余款方合计（dealer + store + beautician）≤ cap
+  const rateSum = enabledDefaultRules.reduce(
+    (s, r) => s + r.dealerRateBps + r.storeRateBps + r.beauticianRateBps,
+    0,
   );
-  const dealerRule = ruleRows.find((r) => r?.beneficiary === 'DEALER');
-  const storeRule = ruleRows.find((r) => r?.beneficiary === 'STORE');
-  const dealerRateBps = dealerRule?.rateBps ?? 0;
-  const storeRateBps = storeRule?.rateBps ?? 0;
+  assert(
+    'DEFAULT 启用规则合计 ≤ cap（无多余占位规则）',
+    enabledDefaultRules.length === S.rules.length && rateSum <= capBps && Number.isFinite(capBps),
+    `规则数=${enabledDefaultRules.length}，合计(dealer+store+beautician)=${rateSum}bps，cap=${capBps}bps；` +
+      `ids=${enabledDefaultRules.map((r) => `${r.id}:${r.dealerRateBps}/${r.storeRateBps}/${r.beauticianRateBps}/${r.brandRateBps}`).join(',')}`,
+  );
+  const dealerRateBps = ruleRows[0]?.dealerRateBps ?? 0;
+  const storeRateBps = ruleRows[0]?.storeRateBps ?? 0;
+  const beauticianRateBps = ruleRows[0]?.beauticianRateBps ?? 0;
 
   // ── 3. 演示商品 ────────────────────────────────────────────────────────
   console.log('\n[§分账-3 演示商品]');
@@ -229,7 +242,8 @@ async function main() {
     const base = def.totalAmountFen;
     const expectedDealer = floorRatio(base, dealerRateBps);
     const expectedStore = floorRatio(base, storeRateBps);
-    const expectedBrand = base - expectedDealer - expectedStore;
+    const expectedBeautician = floorRatio(base, beauticianRateBps);
+    const expectedBrand = base - expectedDealer - expectedStore - expectedBeautician;
     const docExpected = EXPECTED_AMOUNTS[def.key];
     const capAmount = Math.floor((base * capBps) / 10000);
     const distinct = !!ledger && ledger.status !== 'VOID';
@@ -243,15 +257,21 @@ async function main() {
       ledger.calcBaseFen === base &&
       ledger.dealerRateBps === dealerRateBps &&
       ledger.storeRateBps === storeRateBps &&
+      ledger.beauticianRateBps === beauticianRateBps &&
       ledger.dealerAmountFen === expectedDealer &&
       ledger.storeAmountFen === expectedStore &&
+      ledger.beauticianAmountFen === expectedBeautician &&
       ledger.brandAmountFen === expectedBrand &&
       expectedDealer === docExpected.dealer &&
       expectedStore === docExpected.store &&
       expectedBrand === docExpected.brand &&
-      ledger.dealerAmountFen + ledger.storeAmountFen <= capAmount &&
-      ledger.dealerAmountFen + ledger.storeAmountFen + ledger.brandAmountFen === base &&
-      ledger.dealerRateBps + ledger.storeRateBps <= capBps &&
+      ledger.dealerAmountFen + ledger.storeAmountFen + ledger.beauticianAmountFen <= capAmount &&
+      ledger.dealerAmountFen +
+        ledger.storeAmountFen +
+        ledger.beauticianAmountFen +
+        ledger.brandAmountFen ===
+        base &&
+      ledger.dealerRateBps + ledger.storeRateBps + ledger.beauticianRateBps <= capBps &&
       (snapshotCap === undefined || snapshotCap === capBps) &&
       distinct;
     assert(
@@ -259,13 +279,13 @@ async function main() {
       pass,
       ledger
         ? `base=${ledger.calcBaseFen} payeeType=${ledger.payeeType} status=${ledger.status} ` +
-            `dealer=${ledger.dealerAmountFen}(${ledger.dealerRateBps}bps) store=${ledger.storeAmountFen}(${ledger.storeRateBps}bps) brand=${ledger.brandAmountFen}；` +
+            `dealer=${ledger.dealerAmountFen}(${ledger.dealerRateBps}bps) store=${ledger.storeAmountFen}(${ledger.storeRateBps}bps) beautician=${ledger.beauticianAmountFen}(${ledger.beauticianRateBps}bps) brand=${ledger.brandAmountFen}；` +
             `按库内规则率实算=${expectedDealer}/${expectedStore}/${expectedBrand}，合计≤cap额=${capAmount}`
         : '缺流水',
     );
   }
   console.log(
-    `  无 CAP_EXCEEDED：规则率合计 ${dealerRateBps + storeRateBps}bps ≤ cap ${capBps}bps，且 ${ledgers.length} 条流水均由引擎落账`,
+    `  无 CAP_EXCEEDED：规则率合计 ${dealerRateBps + storeRateBps + beauticianRateBps}bps ≤ cap ${capBps}bps，且 ${ledgers.length} 条流水均由引擎落账`,
   );
 
   printResults('分账验收');

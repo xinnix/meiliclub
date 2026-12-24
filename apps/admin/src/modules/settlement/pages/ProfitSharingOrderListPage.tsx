@@ -78,13 +78,19 @@ function ReceiversSummary({ receivers }: { receivers: ProfitSharingReceiverSnaps
     (acc, r) => {
       if (r.beneficiary === 'DEALER') acc.dealer += r.amountFen ?? 0;
       else if (r.beneficiary === 'STORE') acc.store += r.amountFen ?? 0;
+      else if (r.beneficiary === 'BEAUTICIAN') acc.beautician += r.amountFen ?? 0;
       else if (r.beneficiary === 'BRAND') acc.brand += r.amountFen ?? 0;
       else acc.other += r.amountFen ?? 0;
       return acc;
     },
-    { dealer: 0, store: 0, brand: 0, other: 0 },
+    { dealer: 0, store: 0, beautician: 0, brand: 0, other: 0 },
   );
-  const hasKnown = totals.dealer > 0 || totals.store > 0 || totals.brand > 0 || totals.other > 0;
+  const hasKnown =
+    totals.dealer > 0 ||
+    totals.store > 0 ||
+    totals.beautician > 0 ||
+    totals.brand > 0 ||
+    totals.other > 0;
   return (
     <Popover
       title="接收方明细"
@@ -135,6 +141,7 @@ function ReceiversSummary({ receivers }: { receivers: ProfitSharingReceiverSnaps
       >
         {totals.dealer > 0 && <div>经销商 {fmtYuan(totals.dealer)}</div>}
         {totals.store > 0 && <div>门店 {fmtYuan(totals.store)}</div>}
+        {totals.beautician > 0 && <div>美容师 {fmtYuan(totals.beautician)}</div>}
         {totals.brand > 0 && <div>品牌 {fmtYuan(totals.brand)}</div>}
         {totals.other > 0 && <div>其他 {fmtYuan(totals.other)}</div>}
         {!hasKnown && <div>{fmtYuan(receivers.reduce((s, r) => s + (r.amountFen ?? 0), 0))}</div>}

@@ -11,7 +11,6 @@ import {
   PROFIT_SHARING_RATE_MAX_BPS,
   type CreateProfitSharingRuleInput,
   type GenerateSettlementStatementsInput,
-  type ProfitSharingBeneficiary,
   type ProfitSharingPayeeType,
   type ProfitSharingLedgerListQuery,
   type ProfitSharingLedgerSums,
@@ -110,22 +109,23 @@ export class SettlementService {
     capBps: number;
   }> {
     const where: Record<string, any> = {};
-    if (query?.beneficiary) where.beneficiary = query.beneficiary;
     if (query?.scope) where.scope = query.scope;
     if (query?.enabled !== undefined) where.enabled = query.enabled;
     const items = await this.prisma.profitSharingRule.findMany({
       where,
-      orderBy: [{ scope: 'asc' }, { beneficiary: 'asc' }, { createdAt: 'desc' }],
+      orderBy: [{ scope: 'asc' }, { createdAt: 'desc' }],
     });
     return { items: items as RuleRecord[], capBps: this.getCapBps() };
   }
 
   private normalizeRuleFields(input: {
-    beneficiary: ProfitSharingBeneficiary;
     scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
     category?: string | null;
     productId?: string | null;
-    rateBps: number;
+    dealerRateBps?: number;
+    storeRateBps?: number;
+    beauticianRateBps?: number;
+    brandRateBps?: number;
     enabled?: boolean;
     effectiveFrom?: Date | null;
     effectiveTo?: Date | null;
@@ -139,15 +139,19 @@ export class SettlementService {
     if (scope === 'PRODUCT' && !productId) {
       throw new ValidationException('PRODUCT 规则必须填写商品');
     }
-    if (
-      !Number.isInteger(input.rateBps) ||
-      input.rateBps < 0 ||
-      input.rateBps > PROFIT_SHARING_RATE_MAX_BPS
-    ) {
-      throw new ValidationException(
-        `分账比例须为 0–${PROFIT_SHARING_RATE_MAX_BPS} 之间的整数基点`,
-        { rateBps: input.rateBps },
-      );
+    const rates = {
+      dealerRateBps: input.dealerRateBps ?? 0,
+      storeRateBps: input.storeRateBps ?? 0,
+      beauticianRateBps: input.beauticianRateBps ?? 0,
+      brandRateBps: input.brandRateBps ?? 0,
+    };
+    for (const [field, value] of Object.entries(rates)) {
+      if (!Number.isInteger(value) || value < 0 || value > PROFIT_SHARING_RATE_MAX_BPS) {
+        throw new ValidationException(
+          `分账比例须为 0–${PROFIT_SHARING_RATE_MAX_BPS} 之间的整数基点`,
+          { [field]: value },
+        );
+      }
     }
     const effectiveFrom = input.effectiveFrom ?? null;
     const effectiveTo = input.effectiveTo ?? null;
@@ -158,7 +162,7 @@ export class SettlementService {
       scope,
       category,
       productId,
-      rateBps: input.rateBps,
+      ...rates,
       enabled: input.enabled ?? true,
       effectiveFrom,
       effectiveTo,
@@ -171,29 +175,53 @@ export class SettlementService {
     return { scope: 'PRODUCT' as const, category: null, productId };
   }
 
-  /** 保存规则前校验：维度唯一 + 单条 ≤ cap + 同维度三方（BRAND/DEALER/STORE）enabled 比例合计 ≤ 10000 */
+  /**
+   * 保存规则前校验：维度唯一 + 四列各自 ≤ min(cap, 5000) + 四列合计 ≤ 10000。
+   * （收款方组合上限在算账时按 payeeType 校验：BRAND 收款 dealer+store+beautician ≤ cap；
+   *   STORE 收款 brand+dealer+beautician ≤ cap）
+   */
   private async validateRuleBeforeSave(
     input: {
-      beneficiary: ProfitSharingBeneficiary;
       scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
       category: string | null;
       productId: string | null;
-      rateBps: number;
+      dealerRateBps: number;
+      storeRateBps: number;
+      beauticianRateBps: number;
+      brandRateBps: number;
       enabled: boolean;
     },
     excludeId?: string,
   ): Promise<void> {
-    if (input.rateBps > this.getCapBps()) {
-      throw new ValidationException(
-        `分账比例 ${input.rateBps} bps 超过上限 ${this.getCapBps()} bps`,
-        { rateBps: input.rateBps, capBps: this.getCapBps() },
-      );
+    const capBps = this.getCapBps();
+    const limit = Math.min(capBps, PROFIT_SHARING_RATE_MAX_BPS);
+    const rateFields: [string, number][] = [
+      ['dealerRateBps', input.dealerRateBps],
+      ['storeRateBps', input.storeRateBps],
+      ['beauticianRateBps', input.beauticianRateBps],
+      ['brandRateBps', input.brandRateBps],
+    ];
+    for (const [field, value] of rateFields) {
+      if (value > limit) {
+        throw new ValidationException(`分账比例 ${value} bps 超过上限 ${limit} bps`, {
+          [field]: value,
+          limitBps: limit,
+          capBps,
+        });
+      }
+    }
+    const totalBps =
+      input.dealerRateBps + input.storeRateBps + input.beauticianRateBps + input.brandRateBps;
+    if (totalBps > 10000) {
+      throw new ValidationException('本规则各级比例合计不能超过 100%', {
+        sumBps: totalBps,
+        maxBps: 10000,
+      });
     }
 
     const dimension = this.dimensionWhere(input.scope, input.category, input.productId);
     const duplicate = await this.prisma.profitSharingRule.findFirst({
       where: {
-        beneficiary: input.beneficiary,
         ...dimension,
         ...(excludeId ? { id: { not: excludeId } } : {}),
       },
@@ -201,37 +229,18 @@ export class SettlementService {
     });
     if (duplicate) {
       throw new ConflictException(
-        '同一受益方在该维度已存在规则，请直接编辑',
+        '该维度已存在规则，请直接编辑',
         PROFIT_SHARING_ERRORS.RULE_DUPLICATE,
       );
-    }
-
-    if (!input.enabled) return;
-    const others = await this.prisma.profitSharingRule.findMany({
-      where: {
-        beneficiary: { not: input.beneficiary },
-        ...dimension,
-        enabled: true,
-        ...(excludeId ? { id: { not: excludeId } } : {}),
-      },
-      select: { rateBps: true },
-    });
-    const otherSum = others.reduce((sum, row) => sum + (row.rateBps ?? 0), 0);
-    if (otherSum + input.rateBps > 10000) {
-      throw new ValidationException('同维度各方比例合计不能超过 100%', {
-        sumBps: otherSum + input.rateBps,
-        maxBps: 10000,
-      });
     }
   }
 
   async createRule(input: CreateProfitSharingRuleInput, operatorId?: string | null) {
     const normalized = this.normalizeRuleFields(input);
-    await this.validateRuleBeforeSave({ beneficiary: input.beneficiary, ...normalized });
+    await this.validateRuleBeforeSave(normalized);
     try {
       return await this.prisma.profitSharingRule.create({
         data: {
-          beneficiary: input.beneficiary,
           ...normalized,
           createdById: operatorId ?? null,
           updatedById: operatorId ?? null,
@@ -240,7 +249,7 @@ export class SettlementService {
     } catch (err) {
       if (isUniqueConstraintError(err)) {
         throw new ConflictException(
-          '同一受益方在该维度已存在规则，请直接编辑',
+          '该维度已存在规则，请直接编辑',
           PROFIT_SHARING_ERRORS.RULE_DUPLICATE,
         );
       }
@@ -261,12 +270,11 @@ export class SettlementService {
       ...input,
       enabled: input.enabled ?? (existing as { enabled?: boolean }).enabled ?? true,
     });
-    await this.validateRuleBeforeSave({ beneficiary: input.beneficiary, ...normalized }, input.id);
+    await this.validateRuleBeforeSave(normalized, input.id);
     try {
       return await this.prisma.profitSharingRule.update({
         where: { id: input.id },
         data: {
-          beneficiary: input.beneficiary,
           ...normalized,
           updatedById: operatorId ?? null,
         },
@@ -274,7 +282,7 @@ export class SettlementService {
     } catch (err) {
       if (isUniqueConstraintError(err)) {
         throw new ConflictException(
-          '同一受益方在该维度已存在规则，请直接编辑',
+          '该维度已存在规则，请直接编辑',
           PROFIT_SHARING_ERRORS.RULE_DUPLICATE,
         );
       }
@@ -293,19 +301,23 @@ export class SettlementService {
     }
     if (input.enabled) {
       const row = existing as unknown as {
-        beneficiary: ProfitSharingBeneficiary;
         scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
         category: string | null;
         productId: string | null;
-        rateBps: number;
+        dealerRateBps: number;
+        storeRateBps: number;
+        beauticianRateBps: number;
+        brandRateBps: number;
       };
       await this.validateRuleBeforeSave(
         {
-          beneficiary: row.beneficiary,
           scope: row.scope,
           category: row.scope === 'CATEGORY' ? row.category : null,
           productId: row.scope === 'PRODUCT' ? row.productId : null,
-          rateBps: row.rateBps,
+          dealerRateBps: row.dealerRateBps,
+          storeRateBps: row.storeRateBps,
+          beauticianRateBps: row.beauticianRateBps,
+          brandRateBps: row.brandRateBps,
           enabled: true,
         },
         input.id,
@@ -418,6 +430,7 @@ export class SettlementService {
           attributionStoreId: order.attributionStoreId ?? null,
           storeExternalId: order.storeExternalId ?? null,
           dealerExternalId: order.dealerExternalId ?? null,
+          beauticianExternalId: order.beauticianExternalId ?? null,
           storeIsDirectOperated,
         },
         productId,
@@ -473,9 +486,12 @@ export class SettlementService {
       dealerAmountFen: result.dealerAmountFen,
       storeRateBps: result.storeRateBps,
       storeAmountFen: result.storeAmountFen,
+      beauticianRateBps: result.beauticianRateBps,
+      beauticianAmountFen: result.beauticianAmountFen,
       brandAmountFen: result.brandAmountFen,
       dealerExternalId: order.dealerExternalId ?? null,
       storeExternalId: order.storeExternalId ?? null,
+      beauticianExternalId: order.beauticianExternalId ?? null,
       storeId,
       dealerId,
       dealerMerchantId,
@@ -597,6 +613,7 @@ export class SettlementService {
     if (query.source) where.source = query.source;
     if (query.dealerExternalId != null) where.dealerExternalId = query.dealerExternalId;
     if (query.storeExternalId != null) where.storeExternalId = query.storeExternalId;
+    if (query.beauticianExternalId != null) where.beauticianExternalId = query.beauticianExternalId;
     if (query.storeId) where.storeId = query.storeId;
     if (query.orderNo) where.orderNo = { contains: query.orderNo, mode: 'insensitive' };
     if (query.payeeType) where.payeeType = query.payeeType;
@@ -635,6 +652,7 @@ export class SettlementService {
       totalCalcBaseFen: 0,
       totalDealerAmountFen: 0,
       totalStoreAmountFen: 0,
+      totalBeauticianAmountFen: 0,
       totalBrandAmountFen: 0,
       pendingCount: 0,
     };
@@ -651,6 +669,7 @@ export class SettlementService {
           calcBaseFen: true,
           dealerAmountFen: true,
           storeAmountFen: true,
+          beauticianAmountFen: true,
           brandAmountFen: true,
         },
       }),
@@ -660,6 +679,7 @@ export class SettlementService {
       totalCalcBaseFen: agg._sum.calcBaseFen ?? 0,
       totalDealerAmountFen: agg._sum.dealerAmountFen ?? 0,
       totalStoreAmountFen: agg._sum.storeAmountFen ?? 0,
+      totalBeauticianAmountFen: agg._sum.beauticianAmountFen ?? 0,
       totalBrandAmountFen: agg._sum.brandAmountFen ?? 0,
       pendingCount,
     };
@@ -694,9 +714,12 @@ export class SettlementService {
         dealerAmountFen: row.dealerAmountFen,
         storeRateBps: row.storeRateBps,
         storeAmountFen: row.storeAmountFen,
+        beauticianRateBps: row.beauticianRateBps,
+        beauticianAmountFen: row.beauticianAmountFen,
         brandAmountFen: row.brandAmountFen,
         dealerExternalId: row.dealerExternalId,
         storeExternalId: row.storeExternalId,
+        beauticianExternalId: row.beauticianExternalId,
         storeId: row.storeId,
         status: row.status,
         settledAt: row.settledAt,
@@ -724,7 +747,7 @@ export class SettlementService {
     });
 
     interface AggregateRow {
-      beneficiaryType: 'DEALER' | 'STORE';
+      beneficiaryType: 'DEALER' | 'STORE' | 'BEAUTICIAN';
       beneficiaryKey: string;
       beneficiaryName: string;
       orderCount: number;
@@ -777,6 +800,26 @@ export class SettlementService {
           aggregates.set(mapKey, agg);
         }
       }
+      if (!beneficiaryType || beneficiaryType === 'BEAUTICIAN') {
+        if (ledger.beauticianExternalId != null && ledger.beauticianAmountFen > 0) {
+          const key = String(ledger.beauticianExternalId);
+          const mapKey = keyOf('BEAUTICIAN', key);
+          const agg =
+            aggregates.get(mapKey) ??
+            ({
+              beneficiaryType: 'BEAUTICIAN' as const,
+              beneficiaryKey: key,
+              beneficiaryName: key,
+              orderCount: 0,
+              totalBaseFen: 0,
+              totalAmountFen: 0,
+            } satisfies AggregateRow);
+          agg.orderCount += 1;
+          agg.totalBaseFen += ledger.calcBaseFen;
+          agg.totalAmountFen += ledger.beauticianAmountFen;
+          aggregates.set(mapKey, agg);
+        }
+      }
     }
 
     // 受益方名称快照（解析不到回落 key）
@@ -819,6 +862,56 @@ export class SettlementService {
         if (agg.beneficiaryType === 'STORE') {
           const name = byId.get(agg.beneficiaryKey) ?? byExt.get(agg.beneficiaryKey);
           if (name) agg.beneficiaryName = name;
+        }
+      }
+    }
+
+    const beauticianKeys = [...aggregates.values()]
+      .filter((a) => a.beneficiaryType === 'BEAUTICIAN')
+      .map((a) => a.beneficiaryKey);
+    if (beauticianKeys.length > 0) {
+      const numericBeauticianKeys = beauticianKeys
+        .filter((k) => /^\d+$/.test(k))
+        .map((k) => Number(k));
+      const staffs = await this.prisma.storeStaff.findMany({
+        where: { externalId: { in: numericBeauticianKeys } },
+        select: { externalId: true, name: true },
+      });
+      const nameMap = new Map(staffs.map((s) => [String(s.externalId), s.name]));
+      const unresolved = beauticianKeys.filter((k) => !nameMap.has(k));
+      if (unresolved.length > 0) {
+        const unresolvedNumeric = unresolved.filter((k) => /^\d+$/.test(k)).map((k) => Number(k));
+        if (unresolvedNumeric.length > 0) {
+          const accounts = await this.prisma.staffAccount.findMany({
+            where: {
+              OR: unresolvedNumeric.flatMap((extId) => [
+                { staffExtId: extId },
+                { identities: { array_contains: { type: 'expert', extId } } },
+              ]),
+            },
+            select: { staffExtId: true, name: true, identities: true },
+          });
+          for (const account of accounts) {
+            const idents = Array.isArray(account.identities) ? account.identities : [];
+            for (const ident of idents) {
+              const parsed = ident as { type?: unknown; extId?: unknown } | null;
+              if (
+                parsed &&
+                parsed.type === 'expert' &&
+                typeof parsed.extId === 'number' &&
+                !nameMap.has(String(parsed.extId))
+              ) {
+                nameMap.set(String(parsed.extId), account.name);
+              }
+            }
+            const extKey = String(account.staffExtId);
+            if (!nameMap.has(extKey)) nameMap.set(extKey, account.name);
+          }
+        }
+      }
+      for (const agg of aggregates.values()) {
+        if (agg.beneficiaryType === 'BEAUTICIAN' && nameMap.has(agg.beneficiaryKey)) {
+          agg.beneficiaryName = nameMap.get(agg.beneficiaryKey)!;
         }
       }
     }
@@ -892,11 +985,22 @@ export class SettlementService {
   }
 
   private buildStatementLedgerWhere(statement: {
-    beneficiaryType: 'DEALER' | 'STORE';
+    beneficiaryType: 'DEALER' | 'STORE' | 'BEAUTICIAN';
     beneficiaryKey: string;
     periodStart: Date;
     periodEnd: Date;
   }) {
+    if (statement.beneficiaryType === 'BEAUTICIAN') {
+      if (!/^-?\d+$/.test(statement.beneficiaryKey)) {
+        return { impossible: true } as Record<string, any>;
+      }
+      return {
+        beauticianExternalId: Number(statement.beneficiaryKey),
+        beauticianAmountFen: { gt: 0 },
+        recordedAt: { gte: statement.periodStart, lt: statement.periodEnd },
+        status: { not: 'VOID' },
+      };
+    }
     if (statement.beneficiaryType === 'DEALER') {
       if (!/^-?\d+$/.test(statement.beneficiaryKey)) {
         return { impossible: true } as Record<string, any>;
@@ -936,7 +1040,7 @@ export class SettlementService {
     }
     const ledgerWhere = this.buildStatementLedgerWhere(
       statement as unknown as {
-        beneficiaryType: 'DEALER' | 'STORE';
+        beneficiaryType: 'DEALER' | 'STORE' | 'BEAUTICIAN';
         beneficiaryKey: string;
         periodStart: Date;
         periodEnd: Date;
@@ -968,7 +1072,7 @@ export class SettlementService {
     const settleNote = input.settleNote?.trim() ? input.settleNote.trim() : null;
     const ledgerWhere = this.buildStatementLedgerWhere(
       statement as unknown as {
-        beneficiaryType: 'DEALER' | 'STORE';
+        beneficiaryType: 'DEALER' | 'STORE' | 'BEAUTICIAN';
         beneficiaryKey: string;
         periodStart: Date;
         periodEnd: Date;
@@ -1040,6 +1144,7 @@ export class SettlementService {
           { attributionStoreId: { not: null } },
           { storeExternalId: { not: null } },
           { dealerExternalId: { not: null } },
+          { beauticianExternalId: { not: null } },
         ],
       },
       select: { id: true },

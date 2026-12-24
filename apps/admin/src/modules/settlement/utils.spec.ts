@@ -13,6 +13,7 @@ import {
   resolvePayeeType,
   shortSha256,
   validateRuleRatePercent,
+  validateRuleRatesPercent,
 } from './utils';
 
 describe('分账金额与比例换算', () => {
@@ -39,6 +40,33 @@ describe('分账金额与比例换算', () => {
     expect(percentToBps(12.5)).toBe(1250);
     expect(percentToBps(0.1)).toBe(10);
     expect(percentToBps(33.333)).toBe(3333);
+  });
+
+  it('本规则各级合计校验：单级 ≤ min(cap,5000)、四列合计 ≤ 10000', () => {
+    expect(
+      validateRuleRatesPercent({ dealer: 20, store: 10, beautician: 5, brand: 10 }, 5000),
+    ).toBeNull();
+    expect(
+      validateRuleRatesPercent({ dealer: 50, store: 0, beautician: 0, brand: 0 }, 5000),
+    ).toBeNull();
+    expect(
+      validateRuleRatesPercent({ dealer: 50.01, store: 0, beautician: 0, brand: 0 }, 5000),
+    ).toBe('经销商比例 5001 bps 超过上限 5000 bps');
+    expect(
+      validateRuleRatesPercent({ dealer: 0, store: 0, beautician: 40.01, brand: 0 }, 4000),
+    ).toBe('美容师比例 4001 bps 超过上限 4000 bps');
+    expect(validateRuleRatesPercent({ dealer: 0, store: 0, beautician: 0, brand: 60 }, 10000)).toBe(
+      '品牌比例 6000 bps 超过上限 5000 bps',
+    );
+    expect(
+      validateRuleRatesPercent({ dealer: 30, store: 30, beautician: 30, brand: 10.01 }, 5000),
+    ).toBe('本规则各级比例合计 10001 bps（100.01%）超过上限 10000 bps（100%）');
+    expect(validateRuleRatesPercent({ dealer: -1, store: 0, beautician: 0, brand: 0 }, 5000)).toBe(
+      '经销商比例不能小于 0',
+    );
+    expect(validateRuleRatesPercent({ dealer: NaN, store: 0, beautician: 0, brand: 0 }, 5000)).toBe(
+      '请输入经销商分账比例',
+    );
   });
 
   it('比例校验：超上限/负数/空值', () => {

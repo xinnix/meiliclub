@@ -67,6 +67,20 @@ describe('notify-template STAFF.PROFIT_SHARING_RECORDED', () => {
     expect(voided.body).toBe('订单 WS3 已确认收货，您分得 ¥0.00（经销商 · 已作废）');
   });
 
+  it('buildCard：BEAUTICIAN 角色文案映射为「美容师」', () => {
+    const card = rule.buildCard({
+      vars: {
+        ledgerId: 'l4',
+        orderNo: 'WS5',
+        role: 'BEAUTICIAN',
+        amountFen: 300,
+        status: 'PENDING',
+      },
+      settings: settingsOf(),
+    });
+    expect(card.body).toBe('订单 WS5 已确认收货，您分得 ¥3.00（美容师 · 待结算）');
+  });
+
   it('page 中 ledgerId 做 encodeURIComponent 编码', () => {
     expect(buildStaffProfitSharingDetailPage('a b/c?d')).toBe(
       'pages/settlement/detail?id=a%20b%2Fc%3Fd',

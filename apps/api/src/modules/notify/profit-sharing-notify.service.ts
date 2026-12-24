@@ -10,7 +10,7 @@ export const DEALER_OWNER_ROLES = ['dealer_op', '经销商负责人'];
 /** 门店店长角色口径（机器键与中文标签并存） */
 export const STORE_MANAGER_ROLES = ['store_manager', '门店店长'];
 
-export type ProfitSharingNotifyRole = 'DEALER' | 'STORE';
+export type ProfitSharingNotifyRole = 'DEALER' | 'STORE' | 'BEAUTICIAN';
 
 export type ProfitSharingLedgerNotifyInput = Pick<
   ProfitSharingLedger,
@@ -18,8 +18,10 @@ export type ProfitSharingLedgerNotifyInput = Pick<
   | 'orderNo'
   | 'dealerExternalId'
   | 'storeExternalId'
+  | 'beauticianExternalId'
   | 'dealerAmountFen'
   | 'storeAmountFen'
+  | 'beauticianAmountFen'
   | 'orderId'
 > & { status: string };
 
@@ -69,6 +71,17 @@ export class ProfitSharingNotifyService {
         const recipients = await this.resolveStoreRecipients(ledger.storeExternalId);
         await this.dispatchToRecipients(rule, ledger, recipients, 'STORE', ledger.storeAmountFen);
       }
+
+      if (ledger.beauticianExternalId != null && ledger.beauticianAmountFen > 0) {
+        const recipients = await this.resolveBeauticianRecipients(ledger.beauticianExternalId);
+        await this.dispatchToRecipients(
+          rule,
+          ledger,
+          recipients,
+          'BEAUTICIAN',
+          ledger.beauticianAmountFen,
+        );
+      }
     } catch (err) {
       this.logger.warn(
         `分账记账通知派发失败（不影响记账）ledger=${ledger.id} order=${ledger.orderNo}: ${
@@ -105,6 +118,55 @@ export class ProfitSharingNotifyService {
     );
     if (byRole.length > 0) return byRole;
     return candidates.filter((row) => row.scope === 'STORE');
+  }
+
+  /**
+   * 美容师接收人：① beauticianExternalId → StoreStaff(externalId) → Employee.wecomUserid；
+   * ② 兜底 StaffAccount：staffExtId 或 identities 含 {type:'expert',extId} 命中，isActive、带 wecomUserid。
+   * ① 未配对员工或员工缺 wecomUserid 时回落 ②（② 也筛不到时保留 ① 结果以记录 SKIPPED 便于排查）。
+   */
+  private async resolveBeauticianRecipients(
+    beauticianExternalId: number,
+  ): Promise<StaffRecipientRow[]> {
+    let employeeRecipient: StaffRecipientRow | null = null;
+    try {
+      const storeStaff = await this.prisma.storeStaff.findUnique({
+        where: { externalId: beauticianExternalId },
+        select: { employee: { select: { id: true, wecomUserid: true } } },
+      });
+      const employee = storeStaff?.employee;
+      if (employee) {
+        employeeRecipient = {
+          id: employee.id,
+          wecomUserid: employee.wecomUserid ?? null,
+          scope: 'SELF',
+          roles: [],
+        };
+        if (employee.wecomUserid) return [employeeRecipient];
+      }
+    } catch (err) {
+      this.logger.warn(
+        `美容师 StoreStaff/Employee 解析失败（回落 StaffAccount）externalId=${beauticianExternalId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+
+    const accounts = await this.prisma.staffAccount.findMany({
+      where: {
+        isActive: true,
+        OR: [
+          { staffExtId: beauticianExternalId },
+          { identities: { array_contains: { type: 'expert', extId: beauticianExternalId } } },
+        ],
+      },
+      select: { id: true, wecomUserid: true, scope: true, roles: true },
+    });
+    if (accounts.length > 0) {
+      const withWecom = accounts.filter((row) => row.wecomUserid);
+      return withWecom.length > 0 ? withWecom : accounts;
+    }
+    return employeeRecipient ? [employeeRecipient] : [];
   }
 
   private async dispatchToRecipients(

@@ -201,10 +201,15 @@ export const DEMO = {
     capSettingGroup: 'profit_sharing',
     enabledSettingKey: 'PROFIT_SHARING_ENABLED',
     collectModeSettingKey: 'WX_PAY_COLLECT_MODE',
-    /** 规则固定 id（DEFAULT 维度；DEALER 20% + STORE 10% = 30% ≤ cap 3000，品牌得余 70%） */
+    /** 规则固定 id（DEFAULT 维度一条规则覆盖各级比例；dealer 20% + store 10% = 30% ≤ cap 3000，品牌得余 70%） */
     rules: [
-      { id: 'demo-ps-rule-dealer', beneficiary: 'DEALER', rateBps: 2000 },
-      { id: 'demo-ps-rule-store', beneficiary: 'STORE', rateBps: 1000 },
+      {
+        id: 'demo-ps-rule-default',
+        dealerRateBps: 2000,
+        storeRateBps: 1000,
+        beauticianRateBps: 0,
+        brandRateBps: 0,
+      },
     ],
     /** 演示商品「分账演示商品」¥100（10000 分），ACTIVE、有库存、商城列表可见 */
     product: {

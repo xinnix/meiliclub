@@ -3,7 +3,7 @@
  *
  * 造（对应 12-19 方案 §四 4.2）：
  *   1. SystemSetting PROFIT_SHARING_CAP_BPS = '3000'（30%）
- *   2. 分账规则 ×2（scope=DEFAULT、启用）：DEALER 2000 bps / STORE 1000 bps
+ *   2. 分账规则 ×1（scope=DEFAULT、启用，一条规则多级比例）：dealer 2000 / store 1000 / beautician 0 / brand 0 bps
  *   3. 演示商品「分账演示商品」¥100（10000 分，ACTIVE、有库存、商城列表可见）
  *   4. 预造已完成订单 ×3（¥100 / ¥298 / ¥398，MINIAPP，COMPLETED，归属快照齐全）
  *
@@ -97,58 +97,68 @@ async function main() {
     items.push(['PG SystemSetting（分账上限）', `${capKey}=${capValue}（30%）`, 'EXISTS']);
   }
 
-  // ── 3. 分账规则 ×2（固定 id；DEFAULT 维度唯一，绝不占用他人规则）─────────
+  // ── 3. 分账规则 ×1（固定 id；DEFAULT 维度唯一，绝不占用他人规则）─────────
   for (const rule of S.rules) {
     const desired = {
-      beneficiary: rule.beneficiary,
       scope: 'DEFAULT' as const,
       category: null,
       productId: null,
-      rateBps: rule.rateBps,
+      dealerRateBps: rule.dealerRateBps,
+      storeRateBps: rule.storeRateBps,
+      beauticianRateBps: rule.beauticianRateBps,
+      brandRateBps: rule.brandRateBps,
       enabled: true,
     };
+    const label =
+      `dealer ${rule.dealerRateBps}bps/store ${rule.storeRateBps}bps/` +
+      `beautician ${rule.beauticianRateBps}bps/brand ${rule.brandRateBps}bps`;
     const existing = await prisma.profitSharingRule.findUnique({ where: { id: rule.id } });
     if (existing) {
       const drift =
-        existing.beneficiary !== desired.beneficiary ||
         existing.scope !== desired.scope ||
         existing.category !== null ||
         existing.productId !== null ||
-        existing.rateBps !== desired.rateBps ||
+        existing.dealerRateBps !== desired.dealerRateBps ||
+        existing.storeRateBps !== desired.storeRateBps ||
+        existing.beauticianRateBps !== desired.beauticianRateBps ||
+        existing.brandRateBps !== desired.brandRateBps ||
         existing.enabled !== true;
       if (drift) {
         await prisma.profitSharingRule.update({ where: { id: rule.id }, data: desired });
         items.push([
-          `PG ProfitSharingRule（${rule.beneficiary}）`,
-          `${rule.id} 已校准为 DEFAULT/${rule.rateBps}bps/启用`,
+          'PG ProfitSharingRule（DEFAULT）',
+          `${rule.id} 已校准为 DEFAULT/${label}/启用`,
           'EXISTS',
         ]);
       } else {
         items.push([
-          `PG ProfitSharingRule（${rule.beneficiary}）`,
-          `${rule.id} DEFAULT/${rule.rateBps}bps/启用`,
+          'PG ProfitSharingRule（DEFAULT）',
+          `${rule.id} DEFAULT/${label}/启用`,
           'EXISTS',
         ]);
       }
       continue;
     }
-    // 固定 id 不存在：先查同维度既有规则（partial unique index: scope=DEFAULT 按 beneficiary 唯一）
+    // 固定 id 不存在：先查同维度既有规则（partial unique index: scope=DEFAULT 全表唯一）
     const conflict = await prisma.profitSharingRule.findFirst({
-      where: { beneficiary: rule.beneficiary, scope: 'DEFAULT' },
-      select: { id: true, rateBps: true, enabled: true },
+      where: { scope: 'DEFAULT' },
+      select: {
+        id: true,
+        dealerRateBps: true,
+        storeRateBps: true,
+        beauticianRateBps: true,
+        brandRateBps: true,
+        enabled: true,
+      },
     });
     if (conflict) {
       throw new Error(
-        `已存在非演示规则占用 ${rule.beneficiary}/DEFAULT 维度（id=${conflict.id}, rateBps=${conflict.rateBps}, enabled=${conflict.enabled}）：` +
+        `已存在非演示规则占用 DEFAULT 维度（id=${conflict.id}, dealer=${conflict.dealerRateBps}, store=${conflict.storeRateBps}, beautician=${conflict.beauticianRateBps}, brand=${conflict.brandRateBps}, enabled=${conflict.enabled}）：` +
           '请先在后台分账规则页停用/删除或人工确认后再跑本脚本（绝不改他人行）',
       );
     }
     await prisma.profitSharingRule.create({ data: { id: rule.id, ...desired } });
-    items.push([
-      `PG ProfitSharingRule（${rule.beneficiary}）`,
-      `${rule.id} DEFAULT/${rule.rateBps}bps/启用`,
-      'CREATED',
-    ]);
+    items.push(['PG ProfitSharingRule（DEFAULT）', `${rule.id} DEFAULT/${label}/启用`, 'CREATED']);
   }
 
   // ── 4. 演示商品「分账演示商品」¥100 ────────────────────────────────────

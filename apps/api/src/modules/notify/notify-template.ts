@@ -37,6 +37,7 @@ export function buildStaffProfitSharingDetailPage(ledgerId: string): string {
 const PROFIT_SHARING_ROLE_LABELS: Record<string, string> = {
   DEALER: '经销商',
   STORE: '门店',
+  BEAUTICIAN: '美容师',
 };
 
 const PROFIT_SHARING_STATUS_LABELS: Record<string, string> = {

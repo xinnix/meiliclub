@@ -12,7 +12,7 @@ export function ProfitSharingHubPage() {
   return (
     <StandardTabbedPage
       title="微信分账执行"
-      subtitle="跟踪微信支付服务商实时分账执行单、退款分账回退与官方分账账单核对"
+      subtitle="跟踪微信支付服务商实时分账执行单、退款分账回退与官方分账账单核对（含美容师份额的订单走线下结算，不自动发起）"
       tabs={[
         {
           key: 'orders',
