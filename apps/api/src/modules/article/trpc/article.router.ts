@@ -94,14 +94,29 @@ export const articleRouter = createCrudRouterWithCustom(
       )
       .mutation(async ({ ctx, input }) => {
         const { data } = input;
+        const createData = {
+          ...data,
+          // 直接以 PUBLISHED 状态创建时补首次发布时间
+          publishedAt: data.status === 'PUBLISHED' ? new Date() : null,
+          createdById: ctx.user?.id,
+          updatedById: ctx.user?.id,
+        };
+        // 首页弹窗全站唯一：新弹窗开启前先把其它文章的 isPopup 清零（同一事务）
+        if (data.isPopup === true) {
+          return ctx.prisma.$transaction(async (tx: any) => {
+            await tx.article.updateMany({
+              where: { isPopup: true },
+              data: { isPopup: false },
+            });
+            return tx.article.create({
+              data: createData,
+              include: input.include,
+              select: input.select,
+            });
+          });
+        }
         return ctx.prisma.article.create({
-          data: {
-            ...data,
-            // 直接以 PUBLISHED 状态创建时补首次发布时间
-            publishedAt: data.status === 'PUBLISHED' ? new Date() : null,
-            createdById: ctx.user?.id,
-            updatedById: ctx.user?.id,
-          },
+          data: createData,
           include: input.include,
           select: input.select,
         });
@@ -124,14 +139,31 @@ export const articleRouter = createCrudRouterWithCustom(
         // publishedAt 状态机：仅在首次发布时补时间戳，编辑不刷新
         const shouldSetPublishedAt =
           data.status === 'PUBLISHED' && existing.status !== 'PUBLISHED' && !existing.publishedAt;
+        const updateData = {
+          ...data,
+          ...(shouldSetPublishedAt ? { publishedAt: new Date() } : {}),
+          updatedById: ctx.user?.id,
+        };
+
+        // 首页弹窗全站唯一：本篇打开弹窗时，同一事务内把其它文章清零；关闭时不动别人
+        if (data.isPopup === true) {
+          return ctx.prisma.$transaction(async (tx: any) => {
+            await tx.article.updateMany({
+              where: { isPopup: true, id: { not: id } },
+              data: { isPopup: false },
+            });
+            return tx.article.update({
+              where: { id },
+              data: updateData,
+              include: input.include,
+              select: input.select,
+            });
+          });
+        }
 
         return ctx.prisma.article.update({
           where: { id },
-          data: {
-            ...data,
-            ...(shouldSetPublishedAt ? { publishedAt: new Date() } : {}),
-            updatedById: ctx.user?.id,
-          },
+          data: updateData,
           include: input.include,
           select: input.select,
         });

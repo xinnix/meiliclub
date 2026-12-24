@@ -28,6 +28,7 @@ describe('ArticleService 公开端受众过滤（M5-N1）', () => {
           audience: { in: ['CUSTOMER', 'BOTH'] },
         },
         orderBy: [{ isPinned: 'desc' }, { sort: 'asc' }, { publishedAt: 'desc' }],
+        select: expect.objectContaining({ isPopup: true }),
       }),
     );
   });
