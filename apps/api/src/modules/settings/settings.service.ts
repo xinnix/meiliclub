@@ -249,6 +249,7 @@ export class SettingsService implements OnModuleInit {
       source,
       options: f.optionsFrom ? dynamicOptions.get(f.optionsFrom) : f.options,
       defaultValue: f.defaultValue,
+      requiresRestart: f.requiresRestart,
       help: f.help,
       placeholder: f.placeholder,
     };

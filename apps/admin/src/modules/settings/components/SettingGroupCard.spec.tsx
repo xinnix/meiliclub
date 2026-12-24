@@ -97,3 +97,27 @@ describe('SettingGroupCard PEM 私密字段渲染', () => {
     expect(setEdit).toHaveBeenCalledWith('WX_PAY_SP_PRIVATE_KEY_PEM', multilinePem);
   });
 });
+
+describe('SettingGroupCard 需重启 API 提示', () => {
+  it('requiresRestart 字段渲染「需重启 API」标签与本组告警，普通字段不渲染', () => {
+    const restartField = baseField({
+      key: 'AIBOT_ENABLED',
+      label: '启用长连接',
+      type: 'boolean',
+      defaultValue: 'false',
+      requiresRestart: true,
+    });
+    const normalField = baseField({ key: 'AIBOT_DAILY_REPORT_CHATID', label: '经营日报推送目标' });
+    renderCard(createGroup([restartField, normalField]));
+
+    expect(screen.getByText('需重启 API')).toBeInTheDocument();
+    expect(screen.getByText('本组含需重启 API 才生效的项')).toBeInTheDocument();
+    expect(screen.getByText('启用长连接')).toBeInTheDocument();
+  });
+
+  it('无 requiresRestart 字段时不渲染重启告警', () => {
+    renderCard(createGroup([baseField({ key: 'WX_APP_ID', label: 'AppID' })]));
+    expect(screen.queryByText('需重启 API')).not.toBeInTheDocument();
+    expect(screen.queryByText('本组含需重启 API 才生效的项')).not.toBeInTheDocument();
+  });
+});

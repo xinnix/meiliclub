@@ -79,7 +79,14 @@ export const SettingsStateProvider = ({ children }: { children: ReactNode }) => 
           for (const key of Object.keys(values)) delete next[key];
           return next;
         });
-        message.success(`「${group.label}」已保存，改动即时生效`);
+        const needRestart = group.fields.some(
+          (f) => f.requiresRestart && values[f.key] !== undefined,
+        );
+        message.success(
+          needRestart
+            ? `「${group.label}」已保存，含需重启 API 的项，请在重启 API 后生效`
+            : `「${group.label}」已保存，改动即时生效`,
+        );
       } catch (e) {
         message.error(`保存失败：${e?.message ?? e}`);
       } finally {

@@ -12,6 +12,7 @@ import {
   Select,
   Space,
   Switch,
+  Tag,
   Typography,
 } from 'antd';
 import { LinkOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons';
@@ -64,6 +65,7 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
   const total = group.fields.filter((f) => !f.derivedOnly).length;
   const configured = group.fields.filter((f) => f.isSet && !f.derivedOnly).length;
   const dirty = group.fields.some((f) => edits[f.key] !== undefined);
+  const restartRequiredFields = group.fields.filter((f) => f.requiresRestart);
 
   const displayValue = (f: SettingFieldView) => {
     if (edits[f.key] !== undefined) return edits[f.key];
@@ -209,6 +211,11 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
           <Space size={4} align="baseline">
             <Typography.Text strong={f.isSecret}>{f.label}</Typography.Text>
             {renderSourceBadge(f)}
+            {f.requiresRestart && (
+              <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+                需重启 API
+              </Tag>
+            )}
             {f.inherit && f.selfSet === true && (
               <Popconfirm
                 title={`恢复继承「${f.inherit.fromLabel}」？`}
@@ -313,6 +320,16 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
         {group.description}
       </Typography.Paragraph>
 
+      {restartRequiredFields.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="本组含需重启 API 才生效的项"
+          description={`标记「需重启 API」的字段（${restartRequiredFields.map((f) => f.label).join('、')}）保存后不会立即生效，请在保存后重启 API 服务。`}
+        />
+      )}
+
       {group.key === 'wecom' && (
         <Alert
           type="info"
@@ -351,11 +368,18 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
           description={
             <div style={{ maxWidth: 320 }}>
               <div>
-                本次将修改 {changedFields.length} 项，保存后即时生效；敏感项留空不会被修改。
+                本次将修改 {changedFields.length} 项，
+                {changedFields.some((f) => f.requiresRestart)
+                  ? '其中标记「需重启 API」的项须重启 API 后生效，其余保存后即时生效'
+                  : '保存后即时生效'}
+                ；敏感项留空不会被修改。
               </div>
               <div style={{ marginTop: 6, fontSize: 12, color: '#666' }}>
                 {changedFields.map((f) => (
-                  <div key={f.key}>· {f.label}</div>
+                  <div key={f.key}>
+                    · {f.label}
+                    {f.requiresRestart ? '（需重启 API）' : ''}
+                  </div>
                 ))}
               </div>
             </div>
