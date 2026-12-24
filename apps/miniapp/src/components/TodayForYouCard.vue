@@ -15,6 +15,14 @@ import UiIcon from '@/components/UiIcon.vue'
  * 小芬标识行 + 今日一句（tips 池 / 品牌兜底，换一换）+ 服务提醒（券临期/复测/服务动态）+ 资产 chips。
  * 数据自家加载，父页面 onShow / 下拉刷新调 refresh()。
  */
+const props = withDefaults(
+  defineProps<{
+    /** 父页面会通过 ref.refresh(prefetched) 驱动刷新时设为 true，避免 onMounted 提前发起重复请求 */
+    deferMountFetch?: boolean
+  }>(),
+  { deferMountFetch: false },
+)
+
 /** 当前用户 id（今日 tips 游标 storage key 用；未登录 anon） */
 const userId = ref('')
 
@@ -207,29 +215,29 @@ function resetSnapshot() {
   tipsIndex.value = 0
 }
 
+/** 券列表落盘：派生待用券/兑换卡计数与临期提醒 */
+function applyCoupons(list: MyCoupon[]) {
+  myCoupons.value = list
+  issuedStoreCouponCount.value = list.filter(
+    (c) => c.kind === 'STORE_VISIT' && c.status === 'ISSUED',
+  ).length
+  redeemCouponCount.value = list.filter((c) => c.kind === 'REDEEM' && c.status === 'ISSUED').length
+}
+
 /** 券快照：STORE_VISIT+ISSUED 待用数与可用兑换卡数（chips）+ 完整列表（服务提醒·临期派生） */
 async function loadCoupons() {
   try {
-    const res = await mallApi.myCoupons()
-    const list = res.data || []
-    myCoupons.value = list
-    issuedStoreCouponCount.value = list.filter(
-      (c) => c.kind === 'STORE_VISIT' && c.status === 'ISSUED',
-    ).length
-    redeemCouponCount.value = list.filter(
-      (c) => c.kind === 'REDEEM' && c.status === 'ISSUED',
-    ).length
+    const res = await mallApi.myCoupons({ showLoading: false })
+    applyCoupons(res.data || [])
   } catch {
-    myCoupons.value = []
-    issuedStoreCouponCount.value = 0
-    redeemCouponCount.value = 0
+    applyCoupons([])
   }
 }
 
 /** 测肤快照：最新一条（列表按报告时间倒序；复测提醒数据源） */
 async function loadReports() {
   try {
-    const res = await skinApi.listReports()
+    const res = await skinApi.listReports({ showLoading: false })
     latestReport.value = (res.data || [])[0] ?? null
   } catch {
     latestReport.value = null
@@ -246,10 +254,16 @@ async function loadServiceReminders() {
   }
 }
 
+/** 父页面已预拉数据时透传，避免与父页重复请求 myCoupons / listReports */
+export interface TodayForYouPrefetch {
+  coupons?: MyCoupon[] | null
+  latestReport?: SkinReportView | null
+}
+
 let hasRequested = false
 
 /** 父页面 onShow / 下拉刷新调用：登录态并行拉取，每块独立降级；未登录重置 */
-async function refresh() {
+async function refresh(prefetched?: TodayForYouPrefetch) {
   hasRequested = true
   const token = uni.getStorageSync('token')
   if (!token) {
@@ -258,12 +272,25 @@ async function refresh() {
   }
   const stored = uni.getStorageSync('userInfo')
   userId.value = stored?.id || ''
-  await Promise.all([loadCoupons(), loadReports(), loadTips(), loadServiceReminders()])
+
+  const tasks: Promise<void>[] = [loadTips(), loadServiceReminders()]
+  if (prefetched && Array.isArray(prefetched.coupons)) {
+    applyCoupons(prefetched.coupons)
+  } else {
+    tasks.push(loadCoupons())
+  }
+  if (prefetched && 'latestReport' in prefetched) {
+    latestReport.value = prefetched.latestReport ?? null
+  } else {
+    tasks.push(loadReports())
+  }
+  await Promise.all(tasks)
 }
 
 onMounted(() => {
-  // 父页面 onShow 可能早于子组件 ref 就绪：兜底保证首次挂载也会拉取
-  if (!hasRequested) void refresh()
+  // 父页面 onShow 可能早于子组件 ref 就绪：独立使用时兜底首次挂载拉取；
+  // 若父页面显式声明 deferMountFetch，则由父页面拉完共享数据后统一调用 refresh(prefetched)
+  if (!props.deferMountFetch && !hasRequested) void refresh()
 })
 
 defineExpose({ refresh })
@@ -316,13 +343,13 @@ defineExpose({ refresh })
 </template>
 
 <style lang="scss" scoped>
-/* 今日为你主卡：对齐员工端 lf-card--lilac（淡紫→白渐变 + 圆角 44rpx + 发丝线 + 轻投影） */
+/* 今日为你主卡：对齐全页 32rpx 轻奢卡（极淡雾紫顶→纯白 + 细描边 + 轻环境光） */
 .today-card {
-  background: linear-gradient(180deg, #f7f2fb 0%, #ffffff 100%);
-  border-radius: 44rpx;
-  border: 1rpx solid #d2c2e8;
-  box-shadow: 0 20rpx 56rpx rgba(42, 42, 46, 0.05);
-  padding: 30rpx 28rpx;
+  background: linear-gradient(180deg, #faf7fd 0%, #ffffff 52%);
+  border-radius: 32rpx;
+  border: 1rpx solid #eae4f4;
+  box-shadow: 0 8rpx 28rpx rgba(42, 42, 46, 0.04);
+  padding: 28rpx;
 }
 
 /* 小芬标识行：lime 圆底 + 深色 spark（问小芬视觉锤，对齐员工端；结构仿 mono today.vue brief__head） */
@@ -424,7 +451,7 @@ defineExpose({ refresh })
   width: 8rpx;
   height: 8rpx;
   border-radius: 50%;
-  background: #8a8a92;
+  background: #b7c85a;
   flex: none;
 }
 
@@ -432,7 +459,7 @@ defineExpose({ refresh })
   flex: 1;
   min-width: 0;
   font-size: 22rpx;
-  color: #8a8a92;
+  color: #5c5c64;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

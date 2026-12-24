@@ -35,11 +35,15 @@ describe('resolveSkinPanel（肌肤合并卡摘要）', () => {
   it('无报告 → 引导测肤文案', () => {
     expect(resolveSkinPanel(null)).toEqual({
       hasReport: false,
+      skinType: '',
+      concern: '',
       summary: '',
       hint: '完成 AI 测肤，生成专属肌肤报告',
     })
     expect(resolveSkinPanel(undefined)).toEqual({
       hasReport: false,
+      skinType: '',
+      concern: '',
       summary: '',
       hint: '完成 AI 测肤，生成专属肌肤报告',
     })
@@ -52,23 +56,30 @@ describe('resolveSkinPanel（肌肤合并卡摘要）', () => {
   it('有报告 → 肤质 + 首个主要关注', () => {
     expect(resolveSkinPanel({ skinType: '混合肌', concerns: ['干燥', '泛红'] })).toEqual({
       hasReport: true,
+      skinType: '混合肌',
+      concern: '干燥',
       summary: '混合肌 · 干燥',
       hint: '混合肌 · 干燥',
     })
   })
 
   it('有报告无关注项 → 只展示肤质', () => {
-    expect(resolveSkinPanel({ skinType: '油性肌', concerns: [] }).summary).toBe('油性肌')
+    expect(resolveSkinPanel({ skinType: '油性肌', concerns: [] })).toMatchObject({
+      hasReport: true,
+      skinType: '油性肌',
+      concern: '',
+      summary: '油性肌',
+    })
     expect(resolveSkinPanel({ skinType: '油性肌', concerns: null as any }).summary).toBe('油性肌')
   })
 })
 
 describe('resolveMineStoreStaffView（门店与美容师合并卡）', () => {
-  it('未绑定 → 引导领取到店券', () => {
+  it('未绑定 → 引导领券绑店', () => {
     const view = resolveMineStoreStaffView(null)
     expect(view.bound).toBe(false)
     expect(view.staff).toBeNull()
-    expect(view.actionText).toBe('去领取到店券')
+    expect(view.actionText).toBe('领券绑店')
     expect(view.hint).toContain('专属美容师')
   })
 
@@ -79,6 +90,7 @@ describe('resolveMineStoreStaffView（门店与美容师合并卡）', () => {
       storeName: '罗丽芬厦门旗舰店',
       storeAddress: '厦门市思明区',
       staff: null,
+      actionText: '门店与券',
     })
     expect(view.hint).toContain('绑定门店美容师')
   })

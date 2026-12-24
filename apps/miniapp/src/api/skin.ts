@@ -45,8 +45,8 @@ export const skinApi = {
   async getMeta() {
     return http.get<SkinMeta>('/skin/meta', undefined, { showLoading: false })
   },
-  async listReports() {
-    return http.get<SkinReportView[]>('/skin/reports')
+  async listReports(options?: { showLoading?: boolean }) {
+    return http.get<SkinReportView[]>('/skin/reports', undefined, options)
   },
   async getReport(id: string) {
     return http.get<SkinReportView>(`/skin/reports/${id}`)

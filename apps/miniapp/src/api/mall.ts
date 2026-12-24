@@ -209,7 +209,8 @@ export const mallApi = {
   couponRedeem: (token: string, addressId: string) =>
     http.post<{ orderNo: string }>(API_ENDPOINTS.mallCouponRedeem(token), { addressId }),
   /** 我的兑换卡列表（营销发放归属 + 企微侧兑换绑定） */
-  myCoupons: () => http.get<MyCoupon[]>(API_ENDPOINTS.mallMyCoupons),
+  myCoupons: (options?: { showLoading?: boolean }) =>
+    http.get<MyCoupon[]>(API_ENDPOINTS.mallMyCoupons, undefined, options),
 
   // ─── 支付 ───
   prepay: (orderNo: string) => http.post<PayParams>(API_ENDPOINTS.mallOrderPrepay(orderNo)),

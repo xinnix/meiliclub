@@ -5,7 +5,6 @@ import type { ClaimQueueItem } from '@/utils/coupon-claim'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
 import { articleApi } from '@/api/article'
-import { channelApi } from '@/api/channel'
 import { couponApi } from '@/api/coupon'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { giftApi } from '@/api/points'
@@ -16,7 +15,6 @@ import {
   pickPopupArticle,
 } from '@/utils/article-display'
 import { isClaimPopupDismissedToday, mergeClaimQueue } from '@/utils/coupon-claim'
-import { resolveMineStoreStaffView } from '@/utils/mine-page'
 
 definePage({
   type: 'home',
@@ -36,10 +34,8 @@ const articles = ref<ArticleListItem[]>([])
 const gifts = ref<GiftCard[]>([])
 const userInfo = ref<{ id?: string; nickname?: string; avatar?: string; username?: string }>({})
 
-// ─── 专属美容师卡（与我的页门店合并卡同源口径） ─────────────
+// ─── 会员问候与弹窗 ───────────────────────────────────────────
 const greeting = ref('')
-/** 渠道绑定快照：与我的页「我的门店」合并卡共用 resolveMineStoreStaffView */
-const storeView = ref(resolveMineStoreStaffView(null))
 /** 领券弹窗展示队列（券发放反馈 C2+D2）：onShow 拉 grants+points-notices 合并，非空挂载弹窗逐张展示 */
 const pendingClaimQueue = ref<ClaimQueueItem[]>([])
 /** 券到账订阅消息模板 id（grants.pending 顶层下发；null=未配置不调订阅授权） */
@@ -89,7 +85,6 @@ onShow(() => {
   if (token) {
     const stored = uni.getStorageSync('userInfo')
     if (stored) userInfo.value = stored
-    void loadBinding()
     void loadPendingClaims()
   } else {
     resetMemberSnapshot()
@@ -102,26 +97,13 @@ onShow(() => {
 })
 
 onPullDownRefresh(async () => {
-  const tasks: Promise<void>[] = [loadArticles(), loadGifts()]
-  if (isLoggedIn.value) tasks.push(loadBinding())
-  await Promise.all(tasks)
+  await Promise.all([loadArticles(), loadGifts()])
   uni.stopPullDownRefresh()
 })
 
-/** 未登录：清空会员态（美容师卡不渲染） */
+/** 未登录：清空会员态 */
 function resetMemberSnapshot() {
   userInfo.value = {}
-  storeView.value = resolveMineStoreStaffView(null)
-}
-
-/** 渠道绑定：仅用于已绑美容师卡；失败/未绑静默整块隐藏（401 属预期） */
-async function loadBinding() {
-  try {
-    const res = await channelApi.getBinding()
-    storeView.value = resolveMineStoreStaffView(res.data?.binding ?? null)
-  } catch {
-    storeView.value = resolveMineStoreStaffView(null)
-  }
 }
 
 /**
@@ -186,11 +168,6 @@ function formatDate(dateStr?: string) {
 
 function formatGiftCash(fen: number) {
   return (fen / 100).toFixed(2)
-}
-
-/** 她的门店：已绑美容师卡 */
-function goToMyStore() {
-  uni.navigateTo({ url: '/pages/store/bound' })
 }
 
 function goToArticle(article: ArticleListItem) {
@@ -260,33 +237,6 @@ function startScan() {
       :articles="bannerArticles"
       @select="goToArticle"
     />
-
-    <!-- 专属美容师卡：仅已绑门店美容师时展示，否则整块隐藏（白卡，与我的页门店合并卡同源口径） -->
-    <view v-if="isLoggedIn && storeView.bound && storeView.staff" class="px-4 pt-3">
-      <view class="staff-card" @tap="goToMyStore">
-        <image
-          v-if="storeView.staff.avatar"
-          class="staff-avatar"
-          :src="storeView.staff.avatar"
-          mode="aspectFill"
-        />
-        <view v-else class="staff-avatar staff-avatar-fallback">
-          <text class="staff-avatar-letter">{{ storeView.staff.initial }}</text>
-        </view>
-        <view class="staff-meta">
-          <view class="staff-name-row">
-            <text class="staff-name">{{ storeView.staff.name }}</text>
-            <text v-if="storeView.staff.title" class="staff-title">{{
-              storeView.staff.title
-            }}</text>
-          </view>
-          <text v-if="storeView.storeName" class="staff-sub"
-            >专属美容师 · {{ storeView.storeName }}</text
-          >
-        </view>
-        <text class="staff-link">我的门店 ›</text>
-      </view>
-    </view>
 
     <!-- 积分好礼：积分兑换奖品（公开可浏览，未登录/0 积分态均可看） -->
     <view v-if="giftsError" class="section-error" @tap="loadGifts">
@@ -489,93 +439,6 @@ function startScan() {
   font-weight: 600;
   color: #ffffff;
   letter-spacing: 2rpx;
-}
-
-/* 专属美容师卡：白卡 + 发丝线（沿用原 advisor 材质），仅已绑美容师时展示 */
-.staff-card {
-  display: flex;
-  align-items: center;
-  gap: 22rpx;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1rpx solid rgba(210, 194, 232, 0.4);
-  border-radius: 40rpx;
-  padding: 28rpx;
-  transition: opacity 0.2s ease;
-
-  &:active {
-    opacity: 0.85;
-  }
-}
-
-.staff-avatar {
-  width: 84rpx;
-  height: 84rpx;
-  border-radius: 50%;
-  background: #efe8f7;
-  border: 2rpx solid rgba(210, 194, 232, 0.8);
-  flex-shrink: 0;
-}
-
-.staff-avatar-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.staff-avatar-letter {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 34rpx;
-  font-weight: 700;
-  color: #6e47b0;
-}
-
-.staff-meta {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6rpx;
-  overflow: hidden;
-}
-
-.staff-name-row {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  overflow: hidden;
-}
-
-.staff-name {
-  font-size: 30rpx;
-  font-weight: 600;
-  color: #2a2a2e;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.staff-title {
-  font-size: 20rpx;
-  color: #6e47b0;
-  background: #efe8f7;
-  border-radius: 999rpx;
-  padding: 2rpx 12rpx;
-  flex-shrink: 0;
-}
-
-.staff-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.staff-link {
-  font-size: 22rpx;
-  font-weight: 600;
-  color: #6e47b0;
-  flex-shrink: 0;
 }
 
 /* 区块标题：衬线（演示 serif 标题语言） */
