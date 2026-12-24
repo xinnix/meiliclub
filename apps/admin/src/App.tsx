@@ -1,10 +1,10 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Refine } from '@refinedev/core';
 import { ConfigProvider, App as AntApp } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { useState } from 'react';
-import { dataProvider } from './shared/dataProvider';
+import { dataProvider, queryClient } from './shared/dataProvider';
 import { authProvider, AuthProvider } from './shared/auth';
 import { LoginPage, SessionExpiredPage, NotFoundPage } from './modules/auth';
 import { AdminLayout } from './shared/layouts';
@@ -187,7 +187,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/agent-runs': <AgentRunListPage />,
   '/employees': <EmployeeListPage />,
   '/system': <SystemHealthPage />,
-  '/settings': <SettingsLayout />,
+  // '/settings' 由下方显式嵌套路由块统一挂载，避免生成重复无子路由声明
   '/preference-questions': <PreferenceQuestionsPage />,
   '/wecom/messages': <WecomMessageListPage />,
   '/wecom/events': <WecomEventListPage />,
@@ -205,17 +205,6 @@ const ADMIN_ROUTES = ADMIN_NAV_PAGES.filter((page) => PAGE_ELEMENTS[page.key]).m
   page,
   element: PAGE_ELEMENTS[page.key],
 }));
-
-// Create QueryClient outside component to prevent re-creation
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      refetchOnWindowFocus: false,
-      staleTime: 5 * 60 * 1000, // 5 minutes
-    },
-  },
-});
 
 function App() {
   const [isReady] = useState(true);

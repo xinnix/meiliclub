@@ -1,5 +1,6 @@
 import { App as AntApp, Popconfirm, Space, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
+import { useSearchParams } from 'react-router-dom';
 import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
@@ -49,6 +50,9 @@ const fmtMoney = (fen?: number) => (typeof fen === 'number' ? `¥${(fen / 100).t
  * 派单归属 = 客户的归属销售；admin 可手建、筛选督办与代处理。
  */
 export function CopilotTaskListPage() {
+  // 支持外部带参跳转（工作台待办等）：/copilot-tasks?status=PENDING|EXPIRED
+  const [searchParams] = useSearchParams();
+  const statusParam = searchParams.get('status') || undefined;
   const { message } = AntApp.useApp();
   const invalidate = useInvalidate();
 
@@ -174,6 +178,7 @@ export function CopilotTaskListPage() {
       columns={columns}
       formComponent={CopilotTaskForm}
       permissions={{ create: 'copilottask:write' }}
+      defaultFilters={statusParam ? { status: statusParam } : undefined}
       searchFields={[{ field: 'search', placeholder: '搜索客户昵称 / 手机号' }]}
       filterFields={[
         { field: 'status', type: 'select', options: STATUS_OPTIONS, placeholder: '状态' },

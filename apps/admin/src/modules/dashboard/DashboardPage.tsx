@@ -244,6 +244,7 @@ function DashboardPage() {
   const can = (p: string) => isSuper || (user?.permissions ?? []).includes(p);
   const canOrder = can('order:read');
   const canKf = can('kf:read');
+  const canCopilotTask = can('copilottask:read');
   const canInsight = can('insight:read');
 
   const trpc = getTrpcClient() as LooseValue;
@@ -300,7 +301,12 @@ function DashboardPage() {
               gap: 16,
             }}
           >
-            <TodoCard todos={overview.data.todos} canOrder={canOrder} canKf={canKf} />
+            <TodoCard
+              todos={overview.data.todos}
+              canOrder={canOrder}
+              canKf={canKf}
+              canCopilotTask={canCopilotTask}
+            />
             <QuickAccessCard />
           </div>
           {canOrder && (

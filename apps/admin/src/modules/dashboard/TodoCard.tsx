@@ -27,10 +27,12 @@ export function TodoCard({
   todos,
   canOrder,
   canKf,
+  canCopilotTask = true,
 }: {
   todos: TodosShape;
   canOrder: boolean;
   canKf: boolean;
+  canCopilotTask?: boolean;
 }) {
   const navigate = useNavigate();
 
@@ -71,7 +73,7 @@ export function TodoCard({
       label: '今日到期跟进',
       hint: '在企微侧边栏处理',
       count: todos.tasksDueToday,
-      to: undefined,
+      to: canCopilotTask ? '/copilot-tasks?status=PENDING' : undefined,
     },
     ...(todos.tasksExpired > 0
       ? [
@@ -81,7 +83,7 @@ export function TodoCard({
             label: '已过期跟进任务',
             hint: '超过 30 天未处理',
             count: todos.tasksExpired,
-            to: undefined,
+            to: canCopilotTask ? '/copilot-tasks?status=EXPIRED' : undefined,
           },
         ]
       : []),

@@ -1,10 +1,11 @@
 // apps/admin/src/modules/role/pages/RoleListPage.tsx
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTable, useUpdate } from '@refinedev/core';
+import { useTable, useCreate, useUpdate } from '@refinedev/core';
 import { List } from '@refinedev/antd';
 import { Table, Button, Modal, Form, Input, Space, Tag, Card, Row, Col, App } from 'antd';
-import { SearchOutlined, TeamOutlined, KeyOutlined } from '@ant-design/icons';
+import { SearchOutlined, TeamOutlined, KeyOutlined, PlusOutlined } from '@ant-design/icons';
+import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { RoleForm } from '../components/RoleForm';
 import type { LooseValue } from '../../../types/api';
 
@@ -25,11 +26,7 @@ interface Role {
 /**
  * 角色管理页面
  *
- * 系统固定四种角色，不允许创建或删除：
- * - 超级管理员 (super_admin)
- * - 管理员 (department_admin)
- * - 处理员 (handler)
- * - 普通用户 (user)
+ * 管理系统内置角色与自定义角色；系统内置角色不可删除，支持按需新建自定义角色并在详情页配置细粒度权限。
  */
 export const RoleListPage = () => {
   const navigate = useNavigate();
@@ -39,7 +36,8 @@ export const RoleListPage = () => {
   const [form] = Form.useForm();
   const { message } = App.useApp();
 
-  const { mutate: update } = useUpdate();
+  const { mutate: create, mutation: createMutation } = useCreate();
+  const { mutate: update, mutation: updateMutation } = useUpdate();
   const { tableQuery } = useTable<Role>({
     resource: 'role',
     pagination: {
@@ -57,12 +55,19 @@ export const RoleListPage = () => {
   const result = tableQuery.data;
   const query = tableQuery;
 
+  const handleCreate = () => {
+    setEditingRecord(null);
+    form.resetFields();
+    form.setFieldsValue({ level: 100 });
+    setIsModalVisible(true);
+  };
+
   const handleEdit = (record: Role) => {
     setEditingRecord(record);
     form.setFieldsValue({
       name: record.name,
       description: record.description,
-      // 不允许修改 slug 和 level
+      level: record.level,
     });
     setIsModalVisible(true);
   };
@@ -71,7 +76,6 @@ export const RoleListPage = () => {
     try {
       const values = await form.validateFields();
 
-      // 只允许修改 name 和 description
       if (editingRecord) {
         update(
           {
@@ -80,6 +84,7 @@ export const RoleListPage = () => {
             values: {
               name: values.name,
               description: values.description,
+              ...(editingRecord.isSystem ? {} : { level: values.level }),
             },
           },
           {
@@ -90,6 +95,28 @@ export const RoleListPage = () => {
             },
             onError: (error) => {
               message.error('更新失败: ' + (error.message || '未知错误'));
+            },
+          },
+        );
+      } else {
+        create(
+          {
+            resource: 'role',
+            values: {
+              name: values.name,
+              slug: values.slug.trim(),
+              description: values.description || undefined,
+              level: values.level ?? 100,
+            },
+          },
+          {
+            onSuccess: () => {
+              message.success('创建成功');
+              setIsModalVisible(false);
+              query.refetch();
+            },
+            onError: (error) => {
+              message.error('创建失败: ' + (error.message || '未知错误'));
             },
           },
         );
@@ -180,8 +207,15 @@ export const RoleListPage = () => {
             <Col>
               <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>角色管理</h1>
               <div style={{ fontSize: 14, color: '#999', marginTop: 8 }}>
-                系统固定四种角色：超级管理员、管理员、处理员、普通用户
+                管理系统内置角色与自定义角色，点击「权限」配置各角色可访问的页面与操作权限
               </div>
+            </Col>
+            <Col>
+              <PermissionGuard permission="role:create">
+                <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+                  新建角色
+                </Button>
+              </PermissionGuard>
             </Col>
           </Row>
 
@@ -204,15 +238,20 @@ export const RoleListPage = () => {
           />
 
           <Modal
-            title="编辑角色"
+            title={editingRecord ? '编辑角色' : '新建角色'}
             open={isModalVisible}
             onOk={handleSubmit}
+            confirmLoading={createMutation.isPending || updateMutation.isPending}
             onCancel={() => setIsModalVisible(false)}
             okText="确定"
             cancelText="取消"
             width={600}
           >
-            <RoleForm form={form} isEdit={true} isSystemRole={true} />
+            <RoleForm
+              form={form}
+              isEdit={!!editingRecord}
+              isSystemRole={Boolean(editingRecord?.isSystem)}
+            />
           </Modal>
         </Card>
       </List>

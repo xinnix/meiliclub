@@ -800,6 +800,7 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
         actions: [
           { action: 'read', label: '查看' },
           { action: 'write', label: '打标 / 代处理（含调整客户归属）' },
+          { action: 'review', label: '审批 AI 建议标签' },
         ],
       },
       { resource: 'segment', label: '客户分群', actions: CRUD() },
