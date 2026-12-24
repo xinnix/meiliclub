@@ -1,21 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADMIN_MODULE_KEYS,
   ADMIN_NAV,
   ADMIN_NAV_PAGES,
   ADMIN_NAV_PERMISSIONS,
+  DEFAULT_DISABLED_MODULES,
   GRANT_GROUPS,
   GRANT_PERMISSIONS,
   NON_NAV_PAGE_PERMISSIONS,
+  canAccessNavPage,
   canSeeNavPage,
+  canSeeNavTab,
   isNavGroup,
+  isNavPageModuleEnabled,
+  parseEnabledModules,
   resolveNavOpenKeys,
   resolveNavSelectedKey,
 } from './admin-nav.js';
 
-describe('ADMIN_NAV 结构', () => {
+describe('ADMIN_NAV 结构（Phase 1 IA 重组）', () => {
   it('路由 key 唯一', () => {
     const keys = ADMIN_NAV_PAGES.map((p) => p.key);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('1 顶级首页 + 9 业务域，页面总数收敛至 36~39 项', () => {
+    const topLeaves = ADMIN_NAV.filter((e) => !isNavGroup(e));
+    const groups = ADMIN_NAV.filter(isNavGroup);
+    expect(topLeaves.map((e) => e.key)).toEqual(['/dashboard']);
+    expect(groups.map((g) => g.key)).toEqual([
+      'boards',
+      'customers',
+      'stores',
+      'commerce',
+      'finance',
+      'marketing',
+      'service',
+      'ai',
+      'system',
+    ]);
+    expect(ADMIN_NAV_PAGES.length).toBeGreaterThanOrEqual(36);
+    expect(ADMIN_NAV_PAGES.length).toBeLessThanOrEqual(39);
   });
 
   it('组 key 与页面 key 不重名（避免 Menu 选中态串台）', () => {
@@ -38,46 +63,135 @@ describe('ADMIN_NAV 结构', () => {
     }
   });
 
-  it('获客码分组：活码 → 区域码 → 加好友欢迎语 → 小程序物料（门店活码批量并入 /live-codes）', () => {
-    const stores = ADMIN_NAV.find((e) => isNavGroup(e) && e.key === 'stores');
-    expect(stores && isNavGroup(stores)).toBe(true);
-    const codesPages = isNavGroup(stores!)
-      ? stores!.pages.filter((p) => p.section === 'codes').map((p) => p.key)
-      : [];
-    expect(codesPages).toEqual(['/live-codes', '/area-codes', '/welcome-settings', '/qr-material']);
-    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/live-codes')?.label).toBe('活码');
-    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/live-code-batch')).toBeUndefined();
-  });
-
   it('组至少一个页面（空组会把 antd Menu 渲染成死节点）', () => {
     for (const entry of ADMIN_NAV) {
       if (isNavGroup(entry)) expect(entry.pages.length).toBeGreaterThan(0);
     }
   });
+
+  it('获客码中心聚合 5 个 Tab（门店活码/企微活码/区域码/加好友欢迎语/小程序物料码）', () => {
+    const liveCodes = ADMIN_NAV_PAGES.find((p) => p.key === '/live-codes');
+    expect(liveCodes?.label).toBe('获客码中心');
+    expect(liveCodes?.tabs?.map((t) => t.key)).toEqual([
+      'store',
+      'wecom',
+      'area',
+      'welcome',
+      'material',
+    ]);
+    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/live-code-batch')).toBeUndefined();
+    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/area-codes')).toBeUndefined();
+    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/welcome-settings')).toBeUndefined();
+    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/qr-material')).toBeUndefined();
+  });
+
+  it('资金与分账独立升为一级域（4 项聚合页）', () => {
+    const finance = ADMIN_NAV.find((e) => isNavGroup(e) && e.key === 'finance');
+    expect(finance && isNavGroup(finance)).toBe(true);
+    const pages = isNavGroup(finance!) ? finance.pages : [];
+    expect(pages.map((p) => p.key)).toEqual([
+      '/merchants',
+      '/settlement/rules',
+      '/settlement/ledgers',
+      '/settlement/profit-sharing',
+    ]);
+    expect(pages.find((p) => p.key === '/settlement/ledgers')?.tabs?.map((t) => t.key)).toEqual([
+      'ledgers',
+      'store-settlements',
+      'statements',
+    ]);
+    expect(
+      pages.find((p) => p.key === '/settlement/profit-sharing')?.tabs?.map((t) => t.key),
+    ).toEqual(['orders', 'returns', 'bills']);
+  });
+});
+
+describe('实例级模块开关（Feature Flags）', () => {
+  it('默认关闭 4 个可选底座模块', () => {
+    expect(ADMIN_MODULE_KEYS).toEqual(['pos', 'externalOrder', 'contentStudio', 'styleTraining']);
+    expect(DEFAULT_DISABLED_MODULES).toEqual([
+      'pos',
+      'externalOrder',
+      'contentStudio',
+      'styleTraining',
+    ]);
+  });
+
+  it('parseEnabledModules 支持空值、逗号分隔、all、* 与忽略非法项', () => {
+    expect([...parseEnabledModules()]).toEqual([]);
+    expect([...parseEnabledModules('')]).toEqual([]);
+    expect([...parseEnabledModules('   ')]).toEqual([]);
+    expect([...parseEnabledModules('pos, contentStudio , unknown')]).toEqual([
+      'pos',
+      'contentStudio',
+    ]);
+    expect([...parseEnabledModules('all')]).toEqual([...ADMIN_MODULE_KEYS]);
+    expect([...parseEnabledModules('ALL')]).toEqual([...ADMIN_MODULE_KEYS]);
+    expect([...parseEnabledModules('*')]).toEqual([...ADMIN_MODULE_KEYS]);
+  });
+
+  it('isNavPageModuleEnabled 对无 module 页面恒为 true，对挂 module 页面按开关判定', () => {
+    const posPage = ADMIN_NAV_PAGES.find((p) => p.key === '/pos')!;
+    const orderPage = ADMIN_NAV_PAGES.find((p) => p.key === '/orders')!;
+    expect(posPage.module).toBe('pos');
+    expect(isNavPageModuleEnabled(orderPage)).toBe(true);
+    expect(isNavPageModuleEnabled(orderPage, new Set())).toBe(true);
+    expect(isNavPageModuleEnabled(posPage)).toBe(false);
+    expect(isNavPageModuleEnabled(posPage, new Set())).toBe(false);
+    expect(isNavPageModuleEnabled(posPage, parseEnabledModules('pos'))).toBe(true);
+    expect(isNavPageModuleEnabled(posPage, parseEnabledModules('all'))).toBe(true);
+  });
+
+  it('即使对 super_admin，被模块开关关闭的页面在侧边栏也不可见，但直链权限判定仍放行', () => {
+    const superAdmin = { permissions: [], roles: [{ slug: 'super_admin' }] };
+    const defaultOff = parseEnabledModules('');
+    const posPage = ADMIN_NAV_PAGES.find((p) => p.key === '/pos')!;
+    const extOrderPage = ADMIN_NAV_PAGES.find((p) => p.key === '/external-orders')!;
+    const contentPage = ADMIN_NAV_PAGES.find((p) => p.key === '/content-tasks')!;
+    const stylePage = ADMIN_NAV_PAGES.find((p) => p.key === '/kf/style')!;
+
+    for (const page of [posPage, extOrderPage, contentPage, stylePage]) {
+      expect(canSeeNavPage(page, superAdmin, defaultOff)).toBe(false);
+      // 直链路由守卫（不传 enabledModules 或调 canAccessNavPage）仍受权限放行
+      expect(canAccessNavPage(page, superAdmin)).toBe(true);
+      expect(canSeeNavPage(page, superAdmin)).toBe(true);
+    }
+
+    // 开启 pos 后仅 pos 可见
+    const posOn = parseEnabledModules('pos');
+    expect(canSeeNavPage(posPage, superAdmin, posOn)).toBe(true);
+    expect(canSeeNavPage(extOrderPage, superAdmin, posOn)).toBe(false);
+
+    // 默认可见菜单数量为 35 项（39 - 4 个模块开关项）
+    const defaultVisibleForSuper = ADMIN_NAV_PAGES.filter((p) =>
+      canSeeNavPage(p, superAdmin, defaultOff),
+    );
+    expect(defaultVisibleForSuper.length).toBe(ADMIN_NAV_PAGES.length - 4);
+  });
 });
 
 describe('ADMIN_NAV ↔ GRANT_GROUPS 对齐', () => {
-  it('页面上每个 permission 都必须在可授予清单里（否则角色页勾不到 → 永久不可见）', () => {
+  it('页面上每个 permission / anyPermissions 都必须在可授予清单里（否则角色页勾不到 → 永久不可见）', () => {
     const grantable = new Set(GRANT_PERMISSIONS);
     const missing = ADMIN_NAV_PERMISSIONS.filter((p) => !grantable.has(p));
     expect(missing).toEqual([]);
   });
 
-  it('可授予清单里不应有完全不参与导航的孤立权限（新增资源时必须同步页面或标注豁免）', () => {
+  it('可授予清单里不应有完全不参与导航的孤立 read 权限', () => {
     const navPermissions = new Set(ADMIN_NAV_PERMISSIONS);
-    // 操作级权限（写动作）天然不出现在导航里，只校验 read 类
     const readOnly = GRANT_PERMISSIONS.filter((p) => p.endsWith(':read'));
     const exempt = new Set(NON_NAV_PAGE_PERMISSIONS);
     const orphan = readOnly.filter((p) => !navPermissions.has(p) && !exempt.has(p));
     expect(orphan).toEqual([]);
   });
 
-  it('GROUP key 与 ADMIN_NAV 组 key 一一对应', () => {
+  it('GRANT_GROUPS key 与 ADMIN_NAV 组 key 一一对应', () => {
     const navGroups = new Set(ADMIN_NAV.filter(isNavGroup).map((g) => g.key));
     for (const group of GRANT_GROUPS) {
       if (group.key === 'ungrouped') continue;
       expect(navGroups.has(group.key)).toBe(true);
     }
+    expect(GRANT_GROUPS.map((g) => g.key)).toEqual(ADMIN_NAV.filter(isNavGroup).map((g) => g.key));
   });
 
   it('同一 resource 的 action 不重复', () => {
@@ -93,8 +207,10 @@ describe('ADMIN_NAV ↔ GRANT_GROUPS 对齐', () => {
     }
   });
 
-  it('contacttag:review 已登记在 GRANT_GROUPS（匹配客户标签待审词审批守卫）', () => {
+  it('contacttag:review 与 payment 配置域均已登记在 GRANT_GROUPS', () => {
     expect(GRANT_PERMISSIONS).toContain('contacttag:review');
+    expect(GRANT_PERMISSIONS).toContain('setting:payment:read');
+    expect(GRANT_PERMISSIONS).toContain('setting:payment:update');
   });
 
   it('所有声明的权限均符合 resource:action 格式（供 seed 与一致性校验拆分）', () => {
@@ -108,82 +224,65 @@ describe('ADMIN_NAV ↔ GRANT_GROUPS 对齐', () => {
   });
 });
 
-describe('canSeeNavPage 判定链', () => {
-  const page = (permission: string | string[] | null) => ({
+describe('canSeeNavPage / anyPermissions / canSeeNavTab 判定链', () => {
+  const page = (permission: string | string[] | null, anyPermissions?: string[]) => ({
     key: '/x',
     label: 'X',
     icon: 'X',
     permission,
+    anyPermissions,
   });
 
-  it('permission=null 登录即可见', () => {
+  it('permission=null 且无 anyPermissions 登录即可见', () => {
     expect(canSeeNavPage(page(null), { permissions: [] })).toBe(true);
   });
 
-  it('持有权限即可见', () => {
+  it('持有权限即可见，缺少不可见', () => {
     expect(canSeeNavPage(page('order:read'), { permissions: ['order:read'] })).toBe(true);
-  });
-
-  it('缺少权限不可见', () => {
     expect(canSeeNavPage(page('order:read'), { permissions: ['product:read'] })).toBe(false);
   });
 
-  it('数组权限：任一命中即可见（/settings 分域）', () => {
-    const settings = page(['setting:base:read', 'setting:rules:read']);
-    expect(canSeeNavPage(settings, { permissions: ['setting:rules:read'] })).toBe(true);
-    expect(canSeeNavPage(settings, { permissions: ['setting:ai:read'] })).toBe(false);
+  it('anyPermissions：多 Tab 聚合页具备任一子 Tab 权限即可见', () => {
+    const opsboard = ADMIN_NAV_PAGES.find((p) => p.key === '/opsboard')!;
+    expect(canSeeNavPage(opsboard, { permissions: ['copilot:read'] })).toBe(true);
+    expect(canSeeNavPage(opsboard, { permissions: ['llmusage:read'] })).toBe(true);
+    expect(canSeeNavPage(opsboard, { permissions: ['order:read'] })).toBe(false);
+
+    const points = ADMIN_NAV_PAGES.find((p) => p.key === '/points')!;
+    expect(canSeeNavPage(points, { permissions: ['gift:read'] })).toBe(true);
+    expect(canSeeNavPage(points, { permissions: ['level:read'] })).toBe(true);
+    expect(canSeeNavPage(points, { permissions: ['order:read'] })).toBe(false);
   });
 
-  it('settlement 六个分账页面挂在 commerce → fund，按 settlement:read 显隐', () => {
-    const commerce = ADMIN_NAV.find((e) => isNavGroup(e) && e.key === 'commerce');
-    expect(commerce && isNavGroup(commerce) && commerce.sections?.map((s) => s.key)).toContain(
-      'fund',
-    );
-    const pages = isNavGroup(commerce!) ? commerce.pages : [];
-    for (const key of [
-      '/settlement/rules',
-      '/settlement/ledgers',
-      '/settlement/statements',
-      '/settlement/profit-sharing',
-      '/settlement/profit-sharing/returns',
-      '/settlement/profit-sharing/bills',
+  it('canSeeNavTab 精确按子 Tab 权限裁剪', () => {
+    const opsboard = ADMIN_NAV_PAGES.find((p) => p.key === '/opsboard')!;
+    const [overview, copilot, usage] = opsboard.tabs!;
+    const copilotOnly = { permissions: ['copilot:read'] };
+    expect(canSeeNavTab(overview, opsboard, copilotOnly)).toBe(false);
+    expect(canSeeNavTab(copilot, opsboard, copilotOnly)).toBe(true);
+    expect(canSeeNavTab(usage, opsboard, copilotOnly)).toBe(false);
+  });
+
+  it('/settings 支持 7 个配置域 + system:read + llmconfig:read + itemcode:read 任一准入', () => {
+    const settings = ADMIN_NAV_PAGES.find((p) => p.key === '/settings')!;
+    for (const perm of [
+      'system:read',
+      'setting:base:read',
+      'setting:channel:read',
+      'setting:payment:read',
+      'setting:ai:read',
+      'setting:kf:read',
+      'setting:rules:read',
+      'setting:itemcode:read',
+      'llmconfig:read',
+      'itemcode:read',
     ]) {
-      const page = pages.find((p) => p.key === key);
-      expect(page, `${key} 未挂载到 commerce`).toBeDefined();
-      expect(page?.section).toBe('fund');
-      expect(page?.permission).toBe('settlement:read');
-      expect(canSeeNavPage(page!, { permissions: ['settlement:read'] })).toBe(true);
-      expect(canSeeNavPage(page!, { permissions: ['order:read'] })).toBe(false);
+      expect(canSeeNavPage(settings, { permissions: [perm] }), perm).toBe(true);
     }
-    // 执行侧二级路径各自独立成项，最长前缀命中自身
-    expect(resolveNavSelectedKey('/settlement/profit-sharing/returns')).toBe(
-      '/settlement/profit-sharing/returns',
-    );
-    expect(NON_NAV_PAGE_PERMISSIONS).not.toContain('settlement:read');
+    expect(canSeeNavPage(settings, { permissions: ['order:read'] })).toBe(false);
   });
 
-  it('kf 配置域回归 /settings（2026-11-19 撤销独立页，权限串不变）', () => {
-    const settings = ADMIN_NAV_PAGES.find((p) => p.key === '/settings');
-    expect(Array.isArray(settings?.permission)).toBe(true);
-    expect((settings!.permission as string[]).includes('setting:kf:read')).toBe(true);
-    expect(ADMIN_NAV_PAGES.find((p) => p.key === '/kf/settings')).toBeUndefined();
-    expect(canSeeNavPage(settings!, { permissions: ['setting:kf:read'] })).toBe(true);
-    expect(canSeeNavPage(settings!, { permissions: ['setting:ai:read'] })).toBe(true);
-  });
-
-  it('payment 配置域（2026-12-20 自 channel 拆出）可进 /settings 且是可授予资源', () => {
-    const settings = ADMIN_NAV_PAGES.find((p) => p.key === '/settings');
-    expect((settings!.permission as string[]).includes('setting:payment:read')).toBe(true);
-    expect(canSeeNavPage(settings!, { permissions: ['setting:payment:read'] })).toBe(true);
-    expect(GRANT_PERMISSIONS).toContain('setting:payment:read');
-    expect(GRANT_PERMISSIONS).toContain('setting:payment:update');
-    const channelGrant = GRANT_GROUPS.flatMap((g) => g.resources).find(
-      (r) => r.resource === 'setting:channel',
-    );
-    expect(channelGrant?.label).not.toContain('支付');
-  });
-
-  it('super_admin 整站放行', () => {
+  it('super_admin 无模块限制时整站放行', () => {
     expect(
       canSeeNavPage(page('role:read'), { permissions: [], roles: [{ slug: 'super_admin' }] }),
     ).toBe(true);
@@ -194,21 +293,24 @@ describe('路由解析', () => {
   it('子路径高亮对应菜单项', () => {
     expect(resolveNavSelectedKey('/kf/sessions/abc123')).toBe('/kf/sessions');
     expect(resolveNavSelectedKey('/settings/base')).toBe('/settings');
-    expect(resolveNavSelectedKey('/roles')).toBe('/roles');
+    expect(resolveNavSelectedKey('/orders/ord_1')).toBe('/orders');
+    expect(resolveNavSelectedKey('/roles/role_1')).toBe('/roles');
   });
 
-  it('最长前缀优先（/kf/sessions 不会被 /kf 之类短前缀抢走）', () => {
+  it('最长前缀优先', () => {
     expect(resolveNavSelectedKey('/kf/style/new')).toBe('/kf/style');
-    expect(resolveNavSelectedKey('/wecom/messages')).toBe('/wecom/messages');
-    expect(resolveNavSelectedKey('/wecom/events')).toBe('/wecom/events');
+    expect(resolveNavSelectedKey('/settlement/profit-sharing')).toBe('/settlement/profit-sharing');
+    expect(resolveNavSelectedKey('/settlement/ledgers')).toBe('/settlement/ledgers');
   });
 
   it('未命中时回落到原路径', () => {
     expect(resolveNavSelectedKey('/nope')).toBe('/nope');
   });
 
-  it('默认展开返回全部命中组（修复原实现只展开首个）', () => {
+  it('默认展开返回全部命中组', () => {
     expect(resolveNavOpenKeys('/kf/sessions')).toEqual(['service']);
+    expect(resolveNavOpenKeys('/settlement/rules')).toEqual(['finance']);
+    expect(resolveNavOpenKeys('/store-health')).toEqual(['stores']);
     expect(resolveNavOpenKeys('/adsmin')).toEqual([]);
   });
 });

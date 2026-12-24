@@ -15,6 +15,7 @@ const sourceLabels: Record<string, { text: string; color: string }> = {
   KF_SESSION: { text: 'KF 会话', color: 'blue' },
   MINIAPP: { text: '小程序', color: 'green' },
   ADMIN_MANUAL: { text: '后台手工', color: 'default' },
+  STORE: { text: '门店收银', color: 'cyan' },
   POINTS_REDEEM: { text: '积分兑换', color: 'orange' },
   COUPON_REDEEM: { text: '兑换卡', color: 'purple' },
 };
@@ -340,7 +341,9 @@ export function OrderListPage() {
               { value: 'KF_SESSION', label: 'KF 会话' },
               { value: 'MINIAPP', label: '小程序' },
               { value: 'ADMIN_MANUAL', label: '后台手工' },
+              { value: 'STORE', label: '门店收银' },
               { value: 'POINTS_REDEEM', label: '积分兑换' },
+              { value: 'COUPON_REDEEM', label: '兑换卡' },
             ],
           },
         ]}

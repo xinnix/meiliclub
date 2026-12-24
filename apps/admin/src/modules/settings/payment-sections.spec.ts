@@ -113,11 +113,11 @@ describe('支付设置按 WX_PAY_MODE 裁剪分段', () => {
   });
 });
 
-describe('支付设置 Tab 与配置域映射', () => {
-  it('存在独立的「支付设置」Tab，且只映射 payment 域', () => {
+describe('支付与分账参数 Tab 与配置域映射', () => {
+  it('存在独立的「支付与分账参数」Tab，且只映射 payment 域', () => {
     const tab = SETTINGS_TAB_ITEMS.find((t) => t.key === 'payment');
     expect(tab).toBeDefined();
-    expect(tab?.label).toBe('支付设置');
+    expect(tab?.label).toBe('支付与分账参数');
     expect(tab?.domains).toEqual(['payment']);
     expect(TAB_DOMAINS.payment).toEqual(['payment']);
   });

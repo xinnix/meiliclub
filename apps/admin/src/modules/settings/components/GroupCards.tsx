@@ -69,13 +69,13 @@ const GroupCardOverride = ({
   group: GroupState;
 }) => render(group);
 
-/** AI 参数说明：本页是全局兜底模型，多接入在「LLM 接入」页 */
+/** AI 参数说明：本页上半区维护模型接入列表，下半区选择全局默认接入 */
 export const AiTabNotice = () => (
   <Alert
     type="info"
     showIcon
     style={{ marginBottom: 16 }}
-    message="模型接入统一在「LLM 接入」页维护"
-    description="API 地址 / 密钥 / 模型都在「系统设置 → LLM 接入」页配置；本页只做选择——「对话默认接入」供未单独选接入的对话场景使用，「向量接入」供知识库向量化使用。"
+    message="模型接入统一在本页上方维护"
+    description="API 地址 / 密钥 / 模型在上方「模型接入列表」配置；下方只做默认场景选择——「对话默认接入」供未单独选接入的对话场景使用，「向量接入」供知识库向量化使用。"
   />
 );

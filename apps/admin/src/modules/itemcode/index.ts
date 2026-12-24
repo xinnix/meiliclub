@@ -7,3 +7,4 @@ export { ItemcodeCategoryListPage } from './pages/ItemcodeCategoryListPage';
 export { ItemcodeClaimListPage } from './pages/ItemcodeClaimListPage';
 export { ItemcodeInboxListPage } from './pages/ItemcodeInboxListPage';
 export { ItemcodeEventListPage } from './pages/ItemcodeEventListPage';
+export { ItemcodeInboxHubPage } from './pages/ItemcodeInboxHubPage';

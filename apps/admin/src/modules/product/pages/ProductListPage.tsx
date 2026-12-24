@@ -29,7 +29,7 @@ interface ProductRecord {
 }
 
 const columns: ColumnType<ProductRecord>[] = [
-  { title: '产品名称', dataIndex: 'name', key: 'name', width: 200 },
+  { title: '商品名称', dataIndex: 'name', key: 'name', width: 200 },
   { title: '标识', dataIndex: 'slug', key: 'slug', width: 140 },
   {
     title: '价格',
@@ -96,12 +96,12 @@ export function ProductListPage() {
   return (
     <StandardListPage<ProductRecord>
       resource="product"
-      title="产品管理"
+      title="商品管理"
       columns={columns}
       formComponent={ProductForm}
       formWidth={720}
       showDefaultRowActions
-      searchFields={[{ field: 'search', placeholder: '搜索产品名称/标识' }]}
+      searchFields={[{ field: 'search', placeholder: '搜索商品名称/标识' }]}
       filterFields={[
         {
           field: 'status',
@@ -151,7 +151,7 @@ export function ProductListPage() {
                     meta: { action: 'update' },
                     values: { status: 'ACTIVE' },
                   },
-                  { onSuccess: () => message.success('产品已上架') },
+                  { onSuccess: () => message.success('商品已上架') },
                 )
               }
             >
@@ -170,7 +170,7 @@ export function ProductListPage() {
                     meta: { action: 'update' },
                     values: { status: 'ARCHIVED' },
                   },
-                  { onSuccess: () => message.success('产品已下架') },
+                  { onSuccess: () => message.success('商品已下架') },
                 )
               }
             >

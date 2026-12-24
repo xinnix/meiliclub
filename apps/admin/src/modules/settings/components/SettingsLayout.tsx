@@ -1,68 +1,69 @@
 import { useEffect, useMemo } from 'react';
-import { Alert, Spin, Tabs } from 'antd';
+import { Alert, Card, Spin, Tabs } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { isSuperAdminUser } from '@meiliclub/shared';
 import { useAuth } from '../../../shared/auth';
+import { PageHeader } from '../../../shared/components';
 import { LEGACY_TAB_REDIRECT, SETTINGS_TAB_ITEMS } from '../constants';
 import { SettingsStateProvider } from './SettingsStateProvider';
 import { useSettings } from './useSettings';
 
-/** 当前账号可读的配置域（用于裁剪 Tab；super_admin 全可见） */
-const useReadableDomains = (): Set<string> | null => {
-  const { user } = useAuth();
-  return useMemo(() => {
-    if (isSuperAdminUser(user)) return null; // null = 全部
-    const owned = user?.permissions ?? [];
-    return new Set(
-      ['base', 'channel', 'payment', 'ai', 'kf', 'rules', 'itemcode'].filter((d) =>
-        owned.includes(`setting:${d}:read`),
-      ),
-    );
-  }, [user]);
-};
-
-const SettingsTabs = ({ readableDomains }: { readableDomains: Set<string> | null }) => {
+const SettingsTabs = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const { loading } = useSettings();
 
-  /** Tab 可见 ⇔ 该 Tab 任一配置域可读（页内分组卡片再由后端按域裁剪） */
+  const isSuper = isSuperAdminUser(user);
+  const owned = useMemo(() => new Set(user?.permissions ?? []), [user]);
+
+  const readableDomains = useMemo(() => {
+    if (isSuper) return null;
+    return new Set(
+      ['base', 'channel', 'payment', 'ai', 'kf', 'rules', 'itemcode'].filter((d) =>
+        owned.has(`setting:${d}:read`),
+      ),
+    );
+  }, [isSuper, owned]);
+
+  const hasAnySettingDomain = readableDomains === null || readableDomains.size > 0;
+
+  /** Tab 可见 ⇔ super_admin 或命中任一配置域或命中 extraPermissions */
   const visibleTabs = useMemo(
     () =>
-      SETTINGS_TAB_ITEMS.filter(
-        ({ domains }) =>
-          domains === null ||
-          readableDomains === null ||
-          domains.some((d) => readableDomains.has(d)),
-      ),
-    [readableDomains],
+      SETTINGS_TAB_ITEMS.filter(({ domains, extraPermissions }) => {
+        if (isSuper) return true;
+        if (domains === null) {
+          return hasAnySettingDomain || extraPermissions.some((p) => owned.has(p));
+        }
+        const matchDomain = domains.some((d) => readableDomains?.has(d));
+        const matchExtra = extraPermissions.some((p) => owned.has(p));
+        return matchDomain || matchExtra;
+      }),
+    [isSuper, hasAnySettingDomain, owned, readableDomains],
   );
 
   const rawSegment = location.pathname.split('/')[2] ?? 'overview';
   const pathSegment = LEGACY_TAB_REDIRECT[rawSegment] ?? rawSegment;
 
-  // 历史书签重定向（/settings/business → rules；系统/业务两 Tab 试验期路径归位）
+  // 历史书签重定向（/settings/kf → wechat；/settings/rules|business → base；/settings/system → overview）
   useEffect(() => {
     if (LEGACY_TAB_REDIRECT[rawSegment]) {
       navigate(`/settings/${LEGACY_TAB_REDIRECT[rawSegment]}`, { replace: true });
     }
   }, [rawSegment, navigate]);
 
-  // 无权访问当前 Tab、或残留未知路径时回落到总览
-  useEffect(() => {
-    if (loading) return;
-    const current = SETTINGS_TAB_ITEMS.find((t) => t.key === pathSegment);
-    if (
-      !current ||
-      (current.domains !== null &&
-        readableDomains !== null &&
-        !current.domains.some((d) => readableDomains.has(d)))
-    ) {
-      navigate('/settings/overview', { replace: true });
-    }
-  }, [loading, pathSegment, readableDomains, navigate]);
+  const fallbackKey = visibleTabs[0]?.key ?? 'overview';
 
-  const activeTab = visibleTabs.some((t) => t.key === pathSegment) ? pathSegment : 'overview';
+  // 无权访问当前 Tab、或残留未知路径时回落到首个可见 Tab
+  useEffect(() => {
+    if (loading || visibleTabs.length === 0) return;
+    if (!visibleTabs.some((t) => t.key === pathSegment)) {
+      navigate(`/settings/${fallbackKey}`, { replace: true });
+    }
+  }, [loading, pathSegment, visibleTabs, fallbackKey, navigate]);
+
+  const activeTab = visibleTabs.some((t) => t.key === pathSegment) ? pathSegment : fallbackKey;
 
   if (loading) {
     return (
@@ -72,14 +73,13 @@ const SettingsTabs = ({ readableDomains }: { readableDomains: Set<string> | null
     );
   }
 
-  if (visibleTabs.length === 1) {
-    // 只有总览可看 = 该账号没有任何配置域权限
+  if (visibleTabs.length === 0) {
     return (
       <Alert
         type="warning"
         showIcon
-        message="当前账号没有平台参数的编辑权限"
-        description="如需查看或修改配置，请联系管理员在「系统设置 → 角色权限 → 系统设置」中授予对应的配置域权限（基础设施 / 渠道凭据 / 支付设置 / AI / 微信客服 / 业务规则 / 一物一码中台）。"
+        message="当前账号没有系统设置的访问权限"
+        description="如需查看或修改配置，请联系管理员在「系统与集成 → 角色与权限」中授予对应的配置域权限。"
       />
     );
   }
@@ -106,18 +106,20 @@ const SettingsTabs = ({ readableDomains }: { readableDomains: Set<string> | null
 };
 
 export const SettingsLayout = () => {
-  const readableDomains = useReadableDomains();
-
   return (
     <SettingsStateProvider>
-      <div style={{ maxWidth: 860, margin: '0 auto' }}>
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="平台参数保存在数据库中，修改保存后即时生效，无需重启服务。留空表示不修改敏感项。"
+      <div>
+        <PageHeader
+          title="系统设置"
+          subtitle="平台参数保存至数据库后即时生效，无需重启服务；敏感项留空表示不修改"
         />
-        <SettingsTabs readableDomains={readableDomains} />
+        <Card
+          variant="borderless"
+          styles={{ body: { padding: '8px 20px 20px' } }}
+          style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}
+        >
+          <SettingsTabs />
+        </Card>
       </div>
     </SettingsStateProvider>
   );

@@ -5,6 +5,7 @@ import {
   DatePicker,
   Empty,
   Popconfirm,
+  Segmented,
   Spin,
   Table,
   Tag,
@@ -14,6 +15,7 @@ import {
 } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, MinusOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
   CartesianGrid,
@@ -352,9 +354,21 @@ function StoreHealthDetail({ item }: { item: StoreHealthSnapshot }) {
 
 export default function StoreHealthPanel() {
   const trpc = getTrpcClient() as LooseValue;
+  const [searchParams, setSearchParams] = useSearchParams();
   const [date, setDate] = useState<Dayjs>(dayjs().subtract(1, 'day'));
   const dateStr = date?.format('YYYY-MM-DD') ?? '';
   const prevDateStr = date?.subtract(1, 'day').format('YYYY-MM-DD') ?? '';
+
+  const rawGrade = searchParams.get('grade')?.toUpperCase() ?? '';
+  const gradeFilter: 'ALL' | 'RED' | 'YELLOW' | 'GREEN' =
+    rawGrade === 'RED' || rawGrade === 'YELLOW' || rawGrade === 'GREEN' ? rawGrade : 'ALL';
+
+  const setGradeFilter = (next: 'ALL' | 'RED' | 'YELLOW' | 'GREEN') => {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'ALL') params.delete('grade');
+    else params.set('grade', next);
+    setSearchParams(params, { replace: true });
+  };
 
   const health = useQuery({
     queryKey: ['dashboard', 'getStoreHealth', dateStr],
@@ -367,6 +381,11 @@ export default function StoreHealthPanel() {
   });
 
   const data = health.data as StoreHealthDayResponse | undefined;
+  const filteredItems = useMemo(() => {
+    const items = data?.items ?? [];
+    if (gradeFilter === 'ALL') return items;
+    return items.filter((item) => item.grade === gradeFilter);
+  }, [data?.items, gradeFilter]);
   const prevScoreByStore = useMemo(() => {
     const map = new Map<string, number | null>();
     for (const it of (prevHealth.data as StoreHealthDayResponse | undefined)?.items ?? []) {
@@ -412,12 +431,24 @@ export default function StoreHealthPanel() {
           gap: 12,
         }}
       >
-        <DatePicker
-          allowClear={false}
-          value={date}
-          onChange={(d) => setDate(d)}
-          disabledDate={disabledDate}
-        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <DatePicker
+            allowClear={false}
+            value={date}
+            onChange={(d) => setDate(d)}
+            disabledDate={disabledDate}
+          />
+          <Segmented
+            value={gradeFilter}
+            onChange={(v) => setGradeFilter(v as 'ALL' | 'RED' | 'YELLOW' | 'GREEN')}
+            options={[
+              { label: '全部档位', value: 'ALL' },
+              { label: `红档 (${summary?.red ?? 0})`, value: 'RED' },
+              { label: `黄档 (${summary?.yellow ?? 0})`, value: 'YELLOW' },
+              { label: `绿档 (${summary?.green ?? 0})`, value: 'GREEN' },
+            ]}
+          />
+        </div>
         <Popconfirm
           title={`确认补跑 ${dateStr} 快照？`}
           description="将重算该日全量门店并覆盖已有快照（幂等）"
@@ -456,7 +487,7 @@ export default function StoreHealthPanel() {
           {/* —— 门店表（综合分 desc 由服务端排序；行展开单店详情） —— */}
           <Card size="small" bordered={false} title={`门店健康（${data.dataDate}）`}>
             <Table<StoreHealthSnapshot>
-              dataSource={data.items}
+              dataSource={filteredItems}
               rowKey="storeExternalId"
               size="small"
               pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}

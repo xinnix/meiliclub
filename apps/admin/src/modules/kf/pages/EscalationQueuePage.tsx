@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { List } from '@refinedev/antd';
 import { Card, Table, Tag, Typography } from 'antd';
 import { useNavigate } from 'react-router-dom';
+import { useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { KfServiceStateTag } from '../components/SessionStateTag';
 import type { LooseValue } from '../../../types/api';
@@ -37,6 +38,7 @@ const formatWaiting = (minutes: number | null): string => {
  * 附升级原因、等待时长与「即将回收」标记（超过回收阈值，顾客下次发消息将自动回收给 AI 接管）。
  */
 export const EscalationQueuePage = () => {
+  const embedded = useIsEmbedded();
   const navigate = useNavigate();
   const trpc = getTrpcClient() as LooseValue;
 
@@ -120,10 +122,12 @@ export const EscalationQueuePage = () => {
   ];
 
   return (
-    <div style={{ padding: '24px' }}>
+    <div style={{ padding: embedded ? 0 : 24 }}>
       <List>
-        <Card>
-          <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>待接入队列</h1>
+        <Card bordered={!embedded} styles={embedded ? { body: { padding: 0 } } : undefined}>
+          {!embedded && (
+            <h1 style={{ margin: '0 0 16px 0', fontSize: 20, fontWeight: 600 }}>待接入队列</h1>
+          )}
           <Typography.Text type="secondary">
             {threshold === null
               ? '回收已关闭（KF_HUMAN_IDLE_RECLAIM_MINUTES 未配置或 <=0），不会自动回收排队会话'

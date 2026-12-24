@@ -16,6 +16,7 @@ import {
 import type { ColumnType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import type { GuideStoresResponse } from '@meiliclub/shared';
+import { useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import {
   aggregateStores,
@@ -56,6 +57,7 @@ function NameTags({ names, emptyText }: { names: string[]; emptyText: string }) 
 }
 
 export function GuideStoresPage() {
+  const embedded = useIsEmbedded();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<GuideStoresResponse | null>(null);
@@ -141,11 +143,15 @@ export function GuideStoresPage() {
   ];
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%', padding: 24 }}>
+    <Space direction="vertical" size="middle" style={{ width: '100%', padding: embedded ? 0 : 24 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          美导与门店
-        </Typography.Title>
+        {!embedded ? (
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            美导与门店
+          </Typography.Title>
+        ) : (
+          <span />
+        )}
         <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
           刷新
         </Button>

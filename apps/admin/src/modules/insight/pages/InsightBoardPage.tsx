@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Card, Table, Typography, Button, Spin, Empty, Segmented, Select, Tag } from 'antd';
-import { QuestionCircleOutlined } from '@ant-design/icons';
+import { Card, Table, Typography, Button, Spin, Empty, Segmented, Select, Tag, Space } from 'antd';
+import { QuestionCircleOutlined, RightOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import dayjs from 'dayjs';
 import {
   Bar,
   BarChart,
@@ -18,8 +19,8 @@ import {
 } from 'recharts';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { useAuth } from '../../../shared/auth';
+import { PageHeader } from '../../../shared/components';
 import type { LooseValue } from '../../../types/api';
-import StoreHealthPanel, { HEALTH_SCOPE_NOTE } from '../components/StoreHealthPanel';
 
 const { Text } = Typography;
 
@@ -130,7 +131,6 @@ function ChartCard({
 }
 
 function InsightBoardPage() {
-  const [view, setView] = useState<'overview' | 'storeHealth'>('overview');
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [storeId, setStoreId] = useState<string | undefined>(undefined);
   const [trendView, setTrendView] = useState<'revenue' | 'bySource'>('revenue');
@@ -144,6 +144,12 @@ function InsightBoardPage() {
     queryKey: ['dashboard', 'getInsightBoard', days, storeId],
     queryFn: () => trpc.dashboard.getInsightBoard.query({ days, storeId }),
     refetchInterval: 60_000,
+  });
+  const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD');
+  const storeHealthSummary = useQuery({
+    queryKey: ['dashboard', 'getStoreHealth', yesterday, 'summary-card'],
+    queryFn: () => trpc.dashboard.getStoreHealth.query({ date: yesterday }),
+    retry: false,
   });
   // 门店筛选：store:read 权限才加载（无权限静默隐藏筛选器）
   const canStore = can('store:read');
@@ -203,88 +209,65 @@ function InsightBoardPage() {
       ? `${Math.round((kpi.repurchaseDone / kpi.repurchaseTotal) * 100)}%`
       : '—';
 
+  const healthSummary = (
+    storeHealthSummary.data as
+      | {
+          dataDate?: string;
+          summary?: {
+            storeCount: number;
+            green: number;
+            yellow: number;
+            red: number;
+            avgScore: number | null;
+          };
+        }
+      | undefined
+  )?.summary;
+
   return (
     <div>
-      {/* —— 头部：标题 + 视图切换（Segmented）+ 时间/门店筛选 + 问一问 —— */}
-      <div
-        style={{
-          marginBottom: 20,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-end',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ fontSize: 20, fontWeight: 600 }}>经营看板</div>
+      {/* —— 头部：标题 + 时间/门店筛选 + 问一问 —— */}
+      <PageHeader
+        title="经营看板"
+        subtitle="营收 = 已支付订单（KF 会话 / 小程序 / 后台手工 / 门店）；公域 GMV 单列防双计；复购 = 窗口期内任一主体 ≥2 单"
+        extra={
+          <>
             <Segmented
-              value={view}
-              onChange={(v) => setView(v as 'overview' | 'storeHealth')}
+              value={days}
+              onChange={(v) => setDays(v as 7 | 30 | 90)}
               options={[
-                { label: '经营概览', value: 'overview' },
-                { label: '门店健康', value: 'storeHealth' },
+                { label: '近 7 天', value: 7 },
+                { label: '近 30 天', value: 30 },
+                { label: '近 90 天', value: 90 },
               ]}
             />
-          </div>
-          {view === 'storeHealth' ? (
-            <Text type="secondary" style={{ fontSize: 13 }}>
-              五维经营信号日快照（引流 / 到店 / 业绩 / 团队 / 顾客）；口径：{HEALTH_SCOPE_NOTE}
-            </Text>
-          ) : (
-            <>
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                营收 = 已支付订单（KF 会话 / 小程序 / 后台手工 / 门店）；公域 GMV 单列防双计
-              </Text>
-              <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
-                复购 = 窗口期内任一主体 ≥2 单（含线下会员归并口径，与工作台口径不同）
-              </Text>
-            </>
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          {view === 'overview' && (
-            <>
-              <Segmented
-                value={days}
-                onChange={(v) => setDays(v as 7 | 30 | 90)}
-                options={[
-                  { label: '近 7 天', value: 7 },
-                  { label: '近 30 天', value: 30 },
-                  { label: '近 90 天', value: 90 },
-                ]}
+            {canStore && (
+              <Select
+                showSearch
+                allowClear
+                style={{ minWidth: 160 }}
+                placeholder="按门店筛选"
+                value={storeId ?? null}
+                onChange={(v: string | null) => setStoreId(v ?? undefined)}
+                options={(stores.data?.items ?? []).map((s: LooseValue) => ({
+                  value: s.id as string,
+                  label: s.name as string,
+                }))}
               />
-              {canStore && (
-                <Select
-                  showSearch
-                  allowClear
-                  style={{ minWidth: 160 }}
-                  placeholder="按门店筛选"
-                  value={storeId ?? null}
-                  onChange={(v: string | null) => setStoreId(v ?? undefined)}
-                  options={(stores.data?.items ?? []).map((s: LooseValue) => ({
-                    value: s.id as string,
-                    label: s.name as string,
-                  }))}
-                />
-              )}
-              {can('agentchat:read') && (
-                <Button icon={<QuestionCircleOutlined />} onClick={() => navigate('/agent-chat')}>
-                  问一问
-                </Button>
-              )}
-              <Button onClick={() => board.refetch()} loading={board.isFetching}>
-                刷新
+            )}
+            {can('agentchat:read') && (
+              <Button icon={<QuestionCircleOutlined />} onClick={() => navigate('/agent-chat')}>
+                问一问
               </Button>
-            </>
-          )}
-        </div>
-      </div>
+            )}
+            <Button onClick={() => board.refetch()} loading={board.isFetching}>
+              刷新
+            </Button>
+          </>
+        }
+      />
 
-      {view === 'storeHealth' ? (
-        <StoreHealthPanel />
-      ) : board.isLoading ? (
+      {board.isLoading ? (
         <Spin size="large" style={{ display: 'block', margin: '120px auto' }} />
       ) : board.isError || !boardData ? (
         <Empty description="经营数据加载失败，请点击刷新重试" style={{ marginTop: 80 }} />
@@ -461,6 +444,66 @@ function InsightBoardPage() {
                 </LineChart>
               </ResponsiveContainer>
             </ChartCard>
+          </div>
+
+          {/* —— 门店健康摘要入口卡（独立大面板已迁至 /store-health） —— */}
+          <div style={{ marginTop: 16 }}>
+            <Card
+              size="small"
+              bordered={false}
+              title="门店健康度摘要（T+1 日快照）"
+              extra={
+                <Button type="link" size="small" onClick={() => navigate('/store-health')}>
+                  查看完整门店健康度 <RightOutlined />
+                </Button>
+              }
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <Space size={16} wrap>
+                  <Text type="secondary">
+                    覆盖门店：<Text strong>{healthSummary?.storeCount ?? '—'}</Text> 家
+                  </Text>
+                  <Text type="secondary">
+                    平均综合分：
+                    <Text strong>
+                      {healthSummary?.avgScore != null ? healthSummary.avgScore.toFixed(1) : '—'}
+                    </Text>
+                  </Text>
+                  <Tag
+                    color="error"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => navigate('/store-health?grade=RED')}
+                  >
+                    红档预警 {healthSummary?.red ?? 0}
+                  </Tag>
+                  <Tag
+                    color="warning"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => navigate('/store-health?grade=YELLOW')}
+                  >
+                    黄档关注 {healthSummary?.yellow ?? 0}
+                  </Tag>
+                  <Tag
+                    color="success"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => navigate('/store-health?grade=GREEN')}
+                  >
+                    绿档健康 {healthSummary?.green ?? 0}
+                  </Tag>
+                </Space>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  点击红/黄/绿档标签可直接筛选对应门店
+                </Text>
+              </div>
+            </Card>
           </div>
 
           {/* —— 门店维度 —— */}

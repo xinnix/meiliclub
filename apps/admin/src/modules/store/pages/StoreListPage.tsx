@@ -1,10 +1,11 @@
-import { Tag, Typography } from 'antd';
+import { Alert, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { StoreForm } from '../components/StoreForm';
 
 interface StoreRecord {
   id: string;
+  externalId?: number | null;
   name: string;
   code?: string;
   address?: string;
@@ -27,6 +28,17 @@ const columns: ColumnType<StoreRecord>[] = [
     dataIndex: 'name',
     key: 'name',
     width: 200,
+  },
+  {
+    title: '档案来源',
+    key: 'source',
+    width: 150,
+    render: (_, record) =>
+      record.externalId != null ? (
+        <Tag color="purple">一物一码同步 #{record.externalId}</Tag>
+      ) : (
+        <Tag>本地维护</Tag>
+      ),
   },
   {
     title: '编码',
@@ -90,30 +102,38 @@ const columns: ColumnType<StoreRecord>[] = [
 
 export function StoreListPage() {
   return (
-    <StandardListPage<StoreRecord>
-      resource="store"
-      title="门店管理"
-      columns={columns}
-      formComponent={StoreForm}
-      formWidth={640}
-      showDefaultRowActions
-      searchFields={[{ field: 'search', placeholder: '搜索门店名称' }]}
-      filterFields={[
-        {
-          field: 'status',
-          type: 'select',
-          placeholder: '状态',
-          options: [
-            { value: 'ACTIVE', label: '营业中' },
-            { value: 'INACTIVE', label: '已停业' },
-          ],
-        },
-      ]}
-      permissions={{
-        create: 'store:create',
-        update: 'store:update',
-        delete: 'store:delete',
-      }}
-    />
+    <div>
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 16 }}
+        message="门店基础档案说明：标有「一物一码同步」的门店数据由一物一码中台定时同步维护（基础信息以中台为准），本地仅补充活码绑定、坐标与运营排序。"
+      />
+      <StandardListPage<StoreRecord>
+        resource="store"
+        title="门店管理"
+        columns={columns}
+        formComponent={StoreForm}
+        formWidth={640}
+        showDefaultRowActions
+        searchFields={[{ field: 'search', placeholder: '搜索门店名称' }]}
+        filterFields={[
+          {
+            field: 'status',
+            type: 'select',
+            placeholder: '状态',
+            options: [
+              { value: 'ACTIVE', label: '营业中' },
+              { value: 'INACTIVE', label: '已停业' },
+            ],
+          },
+        ]}
+        permissions={{
+          create: 'store:create',
+          update: 'store:update',
+          delete: 'store:delete',
+        }}
+      />
+    </div>
   );
 }

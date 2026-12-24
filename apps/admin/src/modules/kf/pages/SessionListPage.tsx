@@ -4,6 +4,7 @@ import { Table, Card, Input, Space, Select, App, Popconfirm, Typography } from '
 import { SearchOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { SessionStateTag, IntentLevelTag, KfServiceStateTag } from '../components/SessionStateTag';
 import type { LooseValue } from '../../../types/api';
@@ -37,6 +38,7 @@ const SESSION_STATES = [
 ];
 
 export const SessionListPage = () => {
+  const embedded = useIsEmbedded();
   const [searchParams] = useSearchParams();
   // 支持外部带参跳转（工作台待办等）：/kf/sessions?state=ESCALATED
   const [searchText, setSearchText] = useState('');
@@ -173,10 +175,12 @@ export const SessionListPage = () => {
   ];
 
   return (
-    <div style={{ padding: '24px' }}>
+    <div style={{ padding: embedded ? 0 : 24 }}>
       <List>
-        <Card>
-          <h1 style={{ margin: '0 0 16px 0', fontSize: 24, fontWeight: 'bold' }}>会话管理</h1>
+        <Card bordered={!embedded} styles={embedded ? { body: { padding: 0 } } : undefined}>
+          {!embedded && (
+            <h1 style={{ margin: '0 0 16px 0', fontSize: 20, fontWeight: 600 }}>会话管理</h1>
+          )}
 
           <Space style={{ marginBottom: 16 }}>
             <Input

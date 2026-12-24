@@ -22,6 +22,7 @@ import {
   WELCOME_MESSAGE_VARIABLES,
   type WelcomeCardConfig,
 } from '@meiliclub/shared';
+import { useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { WelcomeCardValueInput } from './components/WelcomeCardValueInput';
 
@@ -56,6 +57,7 @@ function validateWelcomeCard(card: WelcomeCardConfig): string | null {
  * 3. 按活码覆盖（扫码客户，LiveCode.welcomeCard；null=跟随默认）
  */
 export function WelcomeSettingsPage() {
+  const embedded = useIsEmbedded();
   const { message } = AntApp.useApp();
 
   // ─── 欢迎语固定文案（SystemSetting WELCOME_MESSAGE_TEXT）───
@@ -249,10 +251,12 @@ export function WelcomeSettingsPage() {
   ];
 
   return (
-    <div style={{ padding: 24 }}>
-      <Typography.Title level={4} style={{ marginTop: 0 }}>
-        加好友欢迎语
-      </Typography.Title>
+    <div style={{ padding: embedded ? 0 : 24 }}>
+      {!embedded && (
+        <Typography.Title level={4} style={{ marginTop: 0 }}>
+          加好友欢迎语
+        </Typography.Title>
+      )}
       <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
         客户加好友后收到的欢迎语文案 +
         小程序卡片（单卡）统一在此配置：扫码客户按活码覆盖（未覆盖跟随默认），直加客户（扫销售名片/搜索添加，无活码归因）走默认欢迎礼。

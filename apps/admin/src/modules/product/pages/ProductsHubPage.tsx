@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { Segmented, Space, Typography } from 'antd';
+import { HighlightOutlined, QrcodeOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { StandardTabbedPage } from '../../../shared/components';
+import { ProductListPage } from './ProductListPage';
+import { SkinServiceItemListPage } from '../../skin';
+import { ItemcodeCategoryListPage, ItemcodeProductListPage } from '../../itemcode';
+
+function ItemcodeCatalogTabContent() {
+  const [subView, setSubView] = useState<'products' | 'categories'>('products');
+  return (
+    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Segmented
+          value={subView}
+          onChange={(v) => setSubView(v as 'products' | 'categories')}
+          options={[
+            { label: '一物一码正品目录（只读）', value: 'products' },
+            { label: '产品类别与扫码积分倍率', value: 'categories' },
+          ]}
+        />
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          扫码积分 = 售价 × 对应产品类别倍率；正品目录由一物一码中台同步
+        </Typography.Text>
+      </div>
+      {subView === 'products' ? <ItemcodeProductListPage /> : <ItemcodeCategoryListPage />}
+    </Space>
+  );
+}
+
+/**
+ * 商品与服务聚合页（/products）：
+ * 聚合商城商品 / 护肤服务 / 一物一码正品与倍率 3 个 Tab。
+ */
+export function ProductsHubPage() {
+  return (
+    <StandardTabbedPage
+      title="商品与服务"
+      subtitle="统一维护小程序商城商品、测肤到店护肤服务项目及一物一码正品目录与积分倍率"
+      tabs={[
+        {
+          key: 'products',
+          label: '商城商品',
+          icon: <ShoppingOutlined />,
+          permission: 'product:read',
+          children: <ProductListPage />,
+        },
+        {
+          key: 'services',
+          label: '护肤服务',
+          icon: <HighlightOutlined />,
+          permission: 'skinServiceItem:read',
+          children: <SkinServiceItemListPage />,
+        },
+        {
+          key: 'itemcode',
+          label: '一物一码正品与倍率',
+          icon: <QrcodeOutlined />,
+          permission: 'itemcode:read',
+          children: <ItemcodeCatalogTabContent />,
+        },
+      ]}
+    />
+  );
+}

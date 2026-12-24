@@ -4,194 +4,113 @@ import { Refine } from '@refinedev/core';
 import { ConfigProvider, App as AntApp } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { useState } from 'react';
+import { ADMIN_NAV_PAGES } from '@meiliclub/shared';
 import { dataProvider, queryClient } from './shared/dataProvider';
-import { authProvider, AuthProvider } from './shared/auth';
+import { authProvider, AuthProvider, RequirePermission } from './shared/auth';
+import { adminTheme } from './shared/theme/adminTheme';
 import { LoginPage, SessionExpiredPage, NotFoundPage } from './modules/auth';
 import { AdminLayout } from './shared/layouts';
-import { RequirePermission } from './shared/auth';
-import { ADMIN_NAV_PAGES } from '@meiliclub/shared';
 import { AdminListPage, AdminDetailPage } from './modules/admin';
 import { RoleListPage, RoleDetailPage } from './modules/role';
-import { WecomMessageListPage, WecomEventListPage } from './modules/wecom';
-import { NotifyRecordListPage } from './modules/notify';
+import { NotifyLogsHubPage } from './modules/notify';
 import {
   SettingsLayout,
   OverviewSettingsPage,
   BaseSettingsPage,
   WechatSettingsPage,
   PaymentSettingsPage,
-  KfSettingsPage,
   AiSettingsPage,
-  BusinessSettingsPage,
   ItemcodeSettingsPage,
 } from './modules/settings';
-import { SystemHealthPage } from './modules/system';
-import { PreferenceQuestionsPage } from './modules/preference-questions';
-import { CouponTemplateListPage, CouponRecordListPage } from './modules/coupon';
+import { CouponsHubPage } from './modules/coupon';
 import { ExternalOrderListPage } from './modules/external-order';
+import { SessionChatPage, KfAccountListPage, KfWorkbenchHubPage } from './modules/kf';
 import {
-  SessionListPage,
-  SessionChatPage,
-  KfAccountListPage,
-  ContactMemoryListPage,
-  EscalationQueuePage,
-} from './modules/kf';
-import { CustomerListPage } from './modules/customer';
-import { SegmentListPage } from './modules/segment';
+  CustomerListPage,
+  CustomerTagsHubPage,
+  CustomerMemoriesHubPage,
+  PointsHubPage,
+} from './modules/customer';
 import { CampaignListPage } from './modules/campaign';
-import { MarketingStrategyListPage, MarketingRunListPage } from './modules/marketing';
-import { ReferralRelationListPage } from './modules/referral';
-import { LlmUsagePage } from './modules/llm-usage/pages/LlmUsagePage';
-import { AgentTriggerListPage } from './modules/agent-trigger/pages/AgentTriggerListPage';
-import { AgentRunListPage } from './modules/agent-trigger/pages/AgentRunListPage';
+import { MarketingAutomationHubPage } from './modules/marketing';
+import { AgentTriggersHubPage } from './modules/agent-trigger/pages/AgentTriggersHubPage';
 import { DashboardPage } from './modules/dashboard';
-import { InsightBoardPage } from './modules/insight';
-import { OpsBoardPage } from './modules/opsboard';
-import { ProductListPage, OrderListPage, OrderDetailPage } from './modules/product';
-import { SkinServiceItemListPage, SkinTipListPage } from './modules/skin';
-import { ArticleListPage, ArticleCommentListPage } from './modules/article';
-import { GiftListPage, MembershipLevelListPage } from './modules/gift';
+import { InsightBoardPage, StoreHealthPage } from './modules/insight';
+import { OpsBoardHubPage } from './modules/opsboard';
+import { OrderDetailPage, ProductsHubPage, OrdersHubPage } from './modules/product';
+import { ArticlesHubPage } from './modules/article';
 import { StoreListPage } from './modules/store';
-import {
-  ChannelBindingListPage,
-  BeauticianPairingPage,
-  WecomDeptMappingPage,
-  StoreVisitListPage,
-  GuideStoresPage,
-} from './modules/channel';
+import { ChannelBindingListPage, ChannelOrgHubPage } from './modules/channel';
 import { MerchantListPage } from './modules/merchant';
-import {
-  RuleListPage,
-  LedgerListPage,
-  StatementListPage,
-  ProfitSharingOrderListPage,
-  ProfitSharingReturnListPage,
-  ProfitSharingBillListPage,
-} from './modules/settlement';
-import {
-  ItemcodeSyncStatusPage,
-  ItemcodeDealerListPage,
-  ItemcodeStoreListPage,
-  ItemcodeExpertListPage,
-  ItemcodeProductListPage,
-  ItemcodeCategoryListPage,
-  ItemcodeClaimListPage,
-  ItemcodeInboxListPage,
-  ItemcodeEventListPage,
-} from './modules/itemcode';
+import { RuleListPage, LedgersHubPage, ProfitSharingHubPage } from './modules/settlement';
+import { ItemcodeClaimListPage, ItemcodeInboxHubPage } from './modules/itemcode';
 import { PosPage } from './modules/pos';
-import { EmployeeListPage } from './modules/employee';
-import { CustomerTagsPage } from './modules/customer/tags';
-import { MemberPointsPage } from './modules/customer/points';
 import { LiveCodesPage } from './modules/growth/live-code';
-import { WelcomeSettingsPage } from './modules/growth/welcome-settings';
-import { AreaCodeListPage } from './modules/growth/area-code';
-import { QrMaterialPage } from './modules/growth/pages/QrMaterialPage';
-import { MomentDraftListPage } from './modules/moment';
-import { CopilotReportPage } from './modules/copilot';
-import { CopilotTaskListPage } from './modules/copilot/tasks';
-import { StaffTaskRuleListPage } from './modules/staff-task-rules';
+import { StaffTasksHubPage } from './modules/copilot';
 import { KnowledgeListPage } from './modules/knowledge';
-import {
-  ContentAssetListPage,
-  ContentTaskListPage,
-  StyleTemplateListPage,
-} from './modules/content';
+import { ContentStudioHubPage } from './modules/content';
 import {
   StyleBatchListPage,
   StyleBatchCreatePage,
   StyleBatchDetailPage,
 } from './modules/style-training';
 import { AgentProfilePageWithTools } from './modules/agent-profile';
-import { LlmConfigListPage } from './modules/llm-config/pages/LlmConfigListPage';
 import { AgentChatPage } from './modules/agent-chat';
-import { ServiceScenariosPage } from './modules/service-scenarios';
 import { useMessageInitializer } from './shared/hooks/useMessageInitializer';
 
 // ============================================
 // 路由表：路径 → 页面元素
 //
-// 菜单结构、可见权限由 shared ADMIN_NAV 定义（单一来源）；
-// 本文件只声明「路由路径 → 渲染哪个组件」，路径必须与 ADMIN_NAV 的 key 对齐（启动期由
-// admin-nav.spec.ts 与 API 的 AdminNavConsistencyService 双向校验）。
+// 菜单结构、模块开关与可见权限由 shared ADMIN_NAV 定义（单一来源）；
+// 本文件只声明「路由路径 → 渲染哪个组件」，路径必须与 ADMIN_NAV 的 key 对齐（由
+// admin-routes.spec.ts 与 API 的 AdminNavConsistencyService 双向校验）。
 // ============================================
 const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/dashboard': <DashboardPage />,
+  // 经营分析
   '/insight': <InsightBoardPage />,
-  '/opsboard': <OpsBoardPage />,
+  '/opsboard': <OpsBoardHubPage />,
   '/agent-chat': <AgentChatPage />,
+  // 客户与会员
   '/customers': <CustomerListPage />,
-  '/segments': <SegmentListPage />,
-  '/customer-tags': <CustomerTagsPage />,
-  '/kf/memories': <ContactMemoryListPage />,
-  '/orders': <OrderListPage />,
-  '/products': <ProductListPage />,
-  '/skin-service-items': <SkinServiceItemListPage />,
-  '/skin-tips': <SkinTipListPage />,
-  '/external-orders': <ExternalOrderListPage />,
+  '/customer-tags': <CustomerTagsHubPage />,
+  '/customer-memories': <CustomerMemoriesHubPage />,
+  '/points': <PointsHubPage />,
+  // 门店与渠道
   '/stores': <StoreListPage />,
+  '/store-health': <StoreHealthPage />,
+  '/channel-org': <ChannelOrgHubPage />,
   '/channel-bindings': <ChannelBindingListPage />,
-  '/beautician-pairing': <BeauticianPairingPage />,
-  '/guide-stores': <GuideStoresPage />,
-  '/wecom-dept-mapping': <WecomDeptMappingPage />,
-  '/store-visits': <StoreVisitListPage />,
+  '/live-codes': <LiveCodesPage />,
+  // 商品与交易
+  '/products': <ProductsHubPage />,
+  '/orders': <OrdersHubPage />,
+  '/itemcode/claims': <ItemcodeClaimListPage />,
+  '/pos': <PosPage />,
+  '/external-orders': <ExternalOrderListPage />,
+  // 资金与分账
   '/merchants': <MerchantListPage />,
   '/settlement/rules': <RuleListPage />,
-  '/settlement/ledgers': <LedgerListPage />,
-  '/settlement/statements': <StatementListPage />,
-  '/settlement/profit-sharing': <ProfitSharingOrderListPage />,
-  '/settlement/profit-sharing/returns': <ProfitSharingReturnListPage />,
-  '/settlement/profit-sharing/bills': <ProfitSharingBillListPage />,
-  '/itemcode/sync': <ItemcodeSyncStatusPage />,
-  '/itemcode/dealers': <ItemcodeDealerListPage />,
-  '/itemcode/stores': <ItemcodeStoreListPage />,
-  '/itemcode/experts': <ItemcodeExpertListPage />,
-  '/itemcode/products': <ItemcodeProductListPage />,
-  '/itemcode/categories': <ItemcodeCategoryListPage />,
-  '/itemcode/claims': <ItemcodeClaimListPage />,
-  '/itemcode/inbox': <ItemcodeInboxListPage />,
-  '/itemcode/events': <ItemcodeEventListPage />,
-  '/pos': <PosPage />,
-  '/points': <MemberPointsPage />,
-  '/levels': <MembershipLevelListPage />,
-  '/gifts': <GiftListPage />,
-  '/coupon-templates': <CouponTemplateListPage />,
-  '/coupon-records': <CouponRecordListPage />,
-  '/content-assets': <ContentAssetListPage />,
-  '/content-tasks': <ContentTaskListPage />,
-  '/style-templates': <StyleTemplateListPage />,
-  '/moment-drafts': <MomentDraftListPage />,
+  '/settlement/ledgers': <LedgersHubPage />,
+  '/settlement/profit-sharing': <ProfitSharingHubPage />,
+  // 营销与内容
+  '/coupon-templates': <CouponsHubPage />,
+  '/marketing-strategies': <MarketingAutomationHubPage />,
   '/campaigns': <CampaignListPage />,
-  '/marketing-strategies': <MarketingStrategyListPage />,
-  '/marketing-runs': <MarketingRunListPage />,
-  '/referral-relations': <ReferralRelationListPage />,
-  '/articles': <ArticleListPage />,
-  '/article-comments': <ArticleCommentListPage />,
-  '/live-codes': <LiveCodesPage />,
-  '/welcome-settings': <WelcomeSettingsPage />,
-  '/area-codes': <AreaCodeListPage />,
-  '/qr-material': <QrMaterialPage />,
-  '/kf/sessions': <SessionListPage />,
-  '/kf/queue': <EscalationQueuePage />,
+  '/articles': <ArticlesHubPage />,
+  '/content-tasks': <ContentStudioHubPage />,
+  // 协同与客服
+  '/kf/sessions': <KfWorkbenchHubPage />,
+  '/copilot-tasks': <StaffTasksHubPage />,
   '/kf/accounts': <KfAccountListPage />,
-  '/copilot-tasks': <CopilotTaskListPage />,
-  '/staff-task-rules': <StaffTaskRuleListPage />,
-  '/service-scenarios': <ServiceScenariosPage />,
-  '/copilot': <CopilotReportPage />,
   '/kf/style': <StyleBatchListPage />,
-  '/llm-configs': <LlmConfigListPage />,
+  // AI 与自动化
   '/agent-profiles': <AgentProfilePageWithTools />,
-  '/agent-triggers': <AgentTriggerListPage />,
   '/knowledge': <KnowledgeListPage />,
-  '/llm-usage': <LlmUsagePage />,
-  '/agent-runs': <AgentRunListPage />,
-  '/employees': <EmployeeListPage />,
-  '/system': <SystemHealthPage />,
-  // '/settings' 由下方显式嵌套路由块统一挂载，避免生成重复无子路由声明
-  '/preference-questions': <PreferenceQuestionsPage />,
-  '/wecom/messages': <WecomMessageListPage />,
-  '/wecom/events': <WecomEventListPage />,
-  '/notify/records': <NotifyRecordListPage />,
+  '/agent-triggers': <AgentTriggersHubPage />,
+  // 系统与集成（'/settings' 由下方显式嵌套路由块统一挂载）
+  '/itemcode/inbox': <ItemcodeInboxHubPage />,
+  '/notify/records': <NotifyLogsHubPage />,
   '/admins': <AdminListPage />,
   '/roles': <RoleListPage />,
 };
@@ -206,6 +125,66 @@ const ADMIN_ROUTES = ADMIN_NAV_PAGES.filter((page) => PAGE_ELEMENTS[page.key]).m
   element: PAGE_ELEMENTS[page.key],
 }));
 
+/** Phase 1 合并/更名的旧路由 → 新聚合路由重定向清单（保留历史书签与外链兼容） */
+const LEGACY_REDIRECTS: ReadonlyArray<{ from: string; to: string }> = [
+  // 经营分析
+  { from: 'copilot', to: '/opsboard?tab=copilot' },
+  { from: 'copilot-analytics', to: '/opsboard?tab=copilot' },
+  { from: 'llm-usage', to: '/opsboard?tab=usage' },
+  // 客户与会员
+  { from: 'segments', to: '/customer-tags?tab=segments' },
+  { from: 'kf/memories', to: '/customer-memories?tab=memories' },
+  { from: 'preference-questions', to: '/customer-memories?tab=preferences' },
+  { from: 'levels', to: '/points?tab=levels' },
+  { from: 'gifts', to: '/points?tab=gifts' },
+  // 门店与渠道
+  { from: 'itemcode/stores', to: '/stores' },
+  { from: 'employees', to: '/channel-org?tab=employees' },
+  { from: 'beautician-pairing', to: '/channel-org?tab=beauticians' },
+  { from: 'itemcode/experts', to: '/channel-org?tab=beauticians' },
+  { from: 'guide-stores', to: '/channel-org?tab=dealers-guides' },
+  { from: 'itemcode/dealers', to: '/channel-org?tab=dealers-guides' },
+  { from: 'wecom-dept-mapping', to: '/channel-org?tab=dept-mapping' },
+  { from: 'live-code-batch', to: '/live-codes?tab=store' },
+  { from: 'area-codes', to: '/live-codes?tab=area' },
+  { from: 'welcome-settings', to: '/live-codes?tab=welcome' },
+  { from: 'qr-material', to: '/live-codes?tab=material' },
+  // 商品与交易
+  { from: 'skin-service-items', to: '/products?tab=services' },
+  { from: 'itemcode/products', to: '/products?tab=itemcode' },
+  { from: 'itemcode/categories', to: '/products?tab=itemcode' },
+  { from: 'store-visits', to: '/orders?tab=store-visits' },
+  // 资金与分账
+  { from: 'settlement/statements', to: '/settlement/ledgers?tab=statements' },
+  { from: 'settlement/profit-sharing/returns', to: '/settlement/profit-sharing?tab=returns' },
+  { from: 'settlement/profit-sharing/bills', to: '/settlement/profit-sharing?tab=bills' },
+  // 营销与内容
+  { from: 'coupon-records', to: '/coupon-templates?tab=records' },
+  { from: 'marketing-runs', to: '/marketing-strategies?tab=runs' },
+  { from: 'referral-relations', to: '/marketing-strategies?tab=referrals' },
+  { from: 'article-comments', to: '/articles?tab=comments' },
+  { from: 'skin-tips', to: '/articles?tab=skin-tips' },
+  { from: 'moment-drafts', to: '/content-tasks?tab=moments' },
+  { from: 'content-assets', to: '/content-tasks?tab=assets' },
+  { from: 'style-templates', to: '/content-tasks?tab=templates' },
+  // 协同与客服
+  { from: 'kf/queue', to: '/kf/sessions?tab=queue' },
+  { from: 'staff-task-rules', to: '/copilot-tasks?tab=rules' },
+  { from: 'service-scenarios', to: '/copilot-tasks?tab=rules' },
+  // AI 与自动化
+  { from: 'agent-tools', to: '/agent-profiles?tab=tools' },
+  { from: 'agent-runs', to: '/agent-triggers?tab=runs' },
+  // 系统与集成
+  { from: 'system', to: '/settings/overview' },
+  { from: 'kf/settings', to: '/settings/wechat' },
+  { from: 'wecom', to: '/settings/wechat' },
+  { from: 'llm-configs', to: '/settings/ai' },
+  { from: 'itemcode/sync', to: '/settings/itemcode' },
+  { from: 'itemcode/events', to: '/itemcode/inbox?tab=dead-letter' },
+  { from: 'wecom/events', to: '/notify/records?tab=events' },
+  { from: 'wecom/messages', to: '/notify/records?tab=messages' },
+];
+
 function App() {
   const [isReady] = useState(true);
 
@@ -216,7 +195,7 @@ function App() {
   return (
     <BrowserRouter>
       <QueryClientProvider client={queryClient}>
-        <ConfigProvider locale={zhCN}>
+        <ConfigProvider locale={zhCN} theme={adminTheme}>
           <AntApp>
             <AppContent />
           </AntApp>
@@ -254,45 +233,45 @@ function AppContent() {
         resources={[
           { name: 'admin', list: '/admins' },
           { name: 'role', list: '/roles' },
-          { name: 'wecom.message', list: '/wecom/messages' },
-          { name: 'wecom.event', list: '/wecom/events' },
+          { name: 'wecom.message', list: '/notify/records' },
+          { name: 'wecom.event', list: '/notify/records' },
           { name: 'notify', list: '/notify/records' },
           { name: 'customer', list: '/customers' },
-          { name: 'segment', list: '/segments' },
+          { name: 'segment', list: '/customer-tags' },
           { name: 'campaign', list: '/campaigns' },
           { name: 'marketing.strategy', list: '/marketing-strategies' },
-          { name: 'marketing.run', list: '/marketing-runs' },
-          { name: 'referral.relation', list: '/referral-relations' },
-          { name: 'wechatKf.contactMemory', list: '/kf/memories' },
+          { name: 'marketing.run', list: '/marketing-strategies' },
+          { name: 'referral.relation', list: '/marketing-strategies' },
+          { name: 'wechatKf.contactMemory', list: '/customer-memories' },
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
-          { name: 'skinServiceItem', list: '/skin-service-items' },
-          { name: 'skinTip', list: '/skin-tips' },
+          { name: 'skinServiceItem', list: '/products' },
+          { name: 'skinTip', list: '/articles' },
           { name: 'order', list: '/orders' },
           { name: 'externalOrder', list: '/external-orders' },
           { name: 'store', list: '/stores' },
-          { name: 'itemcode', list: '/itemcode/sync' },
+          { name: 'itemcode', list: '/settings/itemcode' },
           { name: 'article', list: '/articles' },
-          { name: 'points.gift', list: '/gifts' },
-          { name: 'points.level', list: '/levels' },
-          { name: 'employee', list: '/employees' },
+          { name: 'points.gift', list: '/points' },
+          { name: 'points.level', list: '/points' },
+          { name: 'employee', list: '/channel-org' },
           { name: 'liveCode', list: '/live-codes' },
-          { name: 'areaCode', list: '/area-codes' },
-          { name: 'moment', list: '/moment-drafts' },
+          { name: 'areaCode', list: '/live-codes' },
+          { name: 'moment', list: '/content-tasks' },
           { name: 'contactTag', list: '/customer-tags' },
           { name: 'tagDef', list: '/customer-tags' },
           { name: 'copilotTask', list: '/copilot-tasks' },
-          { name: 'staffTaskRule', list: '/staff-task-rules' },
-          { name: 'serviceScenario', list: '/service-scenarios' },
+          { name: 'staffTaskRule', list: '/copilot-tasks' },
+          { name: 'serviceScenario', list: '/copilot-tasks' },
           { name: 'settings', list: '/settings' },
-          { name: 'system', list: '/system' },
+          { name: 'system', list: '/settings/overview' },
           { name: 'agentProfile', list: '/agent-profiles' },
           { name: 'agentTrigger', list: '/agent-triggers' },
-          { name: 'agentRun', list: '/agent-runs' },
-          { name: 'llmConfig', list: '/llm-configs' },
-          { name: 'contentAsset', list: '/content-assets' },
+          { name: 'agentRun', list: '/agent-triggers' },
+          { name: 'llmConfig', list: '/settings/ai' },
+          { name: 'contentAsset', list: '/content-tasks' },
           { name: 'contentTask', list: '/content-tasks' },
-          { name: 'contentStyleTemplate', list: '/style-templates' },
+          { name: 'contentStyleTemplate', list: '/content-tasks' },
         ]}
       >
         <Routes>
@@ -358,25 +337,12 @@ function AppContent() {
               }
             />
 
-            {/*
-              非菜单路由：
-              - /copilot-analytics、/agent-tools 已分别并入 /copilot、/agent-profiles，
-                保留重定向兼容历史书签。
-            */}
-            {/* 门店活码批量已并入 /live-codes 的第一个 Tab，兼容旧书签 */}
-            <Route
-              path="live-code-batch"
-              element={<Navigate to="/live-codes?tab=store" replace />}
-            />
-            <Route path="copilot-analytics" element={<Navigate to="/copilot" replace />} />
-            <Route path="agent-tools" element={<Navigate to="/agent-profiles" replace />} />
-            {/* 客服设置独立页已撤销（2026-11-19 kf 域回归平台参数·微信生态 Tab），兼容历史书签 */}
-            <Route path="kf/settings" element={<Navigate to="/settings/kf" replace />} />
-            {/* 企微应用配置页已撤销（2026-11-19 凭据收进平台参数、白名单退役），兼容历史书签 */}
-            <Route path="wecom" element={<Navigate to="/settings/wechat" replace />} />
+            {/* —— 旧路由重定向兼容层（所有合并/改名的旧路由均保留 replace 跳转） —— */}
+            {LEGACY_REDIRECTS.map(({ from, to }) => (
+              <Route key={from} path={from} element={<Navigate to={to} replace />} />
+            ))}
 
-            {/* 平台参数子页：配置总览 + 各配置域 Tab（SettingsLayout 内 Tabs 驱动），
-                权限按 Tab 的配置域在页内裁剪；旧子页路径由 LEGACY_TAB_REDIRECT 重定向 */}
+            {/* —— 系统设置 6 Tab 嵌套路由 —— */}
             <Route
               path="settings"
               element={
@@ -387,18 +353,16 @@ function AppContent() {
             >
               <Route index element={<Navigate to="/settings/overview" replace />} />
               <Route path="overview" element={<OverviewSettingsPage />} />
-              <Route path="base" element={<BaseSettingsPage />} />
               <Route path="wechat" element={<WechatSettingsPage />} />
-              {/* 支付设置独立 Tab（2026-12-20）：微信支付直连 / 服务商 / 进件 / 分账凭据 */}
               <Route path="payment" element={<PaymentSettingsPage />} />
-              <Route path="kf" element={<KfSettingsPage />} />
               <Route path="ai" element={<AiSettingsPage />} />
-              <Route path="rules" element={<BusinessSettingsPage />} />
-              {/* 一物一码中台独立 Tab（2026-11-30 拍板）：非微信生态的外部系统对接 */}
               <Route path="itemcode" element={<ItemcodeSettingsPage />} />
-              {/* 系统/业务两大 Tab 试验期路径（2026-11-19 已收回四域分类），历史书签兼容 */}
+              <Route path="base" element={<BaseSettingsPage />} />
+              {/* 旧设置子路径重定向 */}
+              <Route path="kf" element={<Navigate to="/settings/wechat" replace />} />
+              <Route path="rules" element={<Navigate to="/settings/base" replace />} />
+              <Route path="business" element={<Navigate to="/settings/base" replace />} />
               <Route path="system" element={<Navigate to="/settings/overview" replace />} />
-              <Route path="business" element={<Navigate to="/settings/rules" replace />} />
               <Route path="*" element={<Navigate to="/settings/overview" replace />} />
             </Route>
           </Route>

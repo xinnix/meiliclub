@@ -186,6 +186,69 @@ const settlementColumns: ColumnType<SettlementRecord>[] = [
   { title: '入账时间', dataIndex: 'createdAt', key: 'createdAt', width: 160, render: fmtTime },
 ];
 
+export function StoreVisitOrdersTab() {
+  return (
+    <>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+        领到店券即建 0 元到店单（建单即已付）；员工扫码核销后转「已核销」并写入门店应结凭证。
+        超时未核销由定时任务关单退券。
+      </Typography.Paragraph>
+      <StandardListPage<StoreVisitRecord>
+        resource="channel.storeVisit"
+        title="到店核销单"
+        columns={storeVisitColumns}
+        hideCreateButton
+        searchFields={[{ field: 'search', placeholder: '搜索订单号', width: 260 }]}
+        filterFields={[
+          {
+            field: 'status',
+            type: 'select',
+            placeholder: '状态',
+            options: [
+              { value: 'PAID', label: '待到店核销' },
+              { value: 'COMPLETED', label: '已核销' },
+              { value: 'CANCELLED', label: '已关闭' },
+            ],
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+export function StoreSettlementRecordsTab() {
+  return (
+    <>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+        到店券核销后按模板「门店应结」金额入账的凭证流水（一单一凭证，orderId 唯一幂等）。
+      </Typography.Paragraph>
+      <StandardListPage<SettlementRecord>
+        resource="channel.settlement"
+        title="到店券应结凭证"
+        columns={settlementColumns}
+        hideCreateButton
+        searchFields={[{ field: 'search', placeholder: '搜索订单号', width: 260 }]}
+        filterFields={[
+          {
+            field: 'status',
+            type: 'select',
+            placeholder: '状态',
+            options: [{ value: 'PENDING', label: '待结算' }],
+          },
+          {
+            field: 'storeId',
+            type: 'select',
+            placeholder: '门店',
+            width: 180,
+            resource: 'store',
+            resourceFilter: { field: 'status', value: 'ACTIVE' },
+          },
+        ]}
+      />
+    </>
+  );
+}
+
 export function StoreVisitListPage() {
   return (
     <Tabs
@@ -193,69 +256,12 @@ export function StoreVisitListPage() {
         {
           key: 'orders',
           label: '到店单',
-          children: (
-            <>
-              <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-                领到店券即建 0
-                元到店单（建单即已付）；员工扫码核销后转「已核销」并写入门店应结凭证。
-                超时未核销由定时任务关单退券。
-              </Typography.Paragraph>
-              <StandardListPage<StoreVisitRecord>
-                resource="channel.storeVisit"
-                title="到店单"
-                columns={storeVisitColumns}
-                hideCreateButton
-                searchFields={[{ field: 'search', placeholder: '搜索订单号', width: 260 }]}
-                filterFields={[
-                  {
-                    field: 'status',
-                    type: 'select',
-                    placeholder: '状态',
-                    options: [
-                      { value: 'PAID', label: '待到店核销' },
-                      { value: 'COMPLETED', label: '已核销' },
-                      { value: 'CANCELLED', label: '已关闭' },
-                    ],
-                  },
-                ]}
-              />
-            </>
-          ),
+          children: <StoreVisitOrdersTab />,
         },
         {
           key: 'settlements',
           label: '应结凭证',
-          children: (
-            <>
-              <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-                到店券核销后按模板「门店应结」金额入账的凭证流水（一单一凭证，orderId
-                唯一幂等）。当前仅记账、状态固定为待结算，M5 对账引擎接管后消费。
-              </Typography.Paragraph>
-              <StandardListPage<SettlementRecord>
-                resource="channel.settlement"
-                title="门店应结凭证"
-                columns={settlementColumns}
-                hideCreateButton
-                searchFields={[{ field: 'search', placeholder: '搜索订单号', width: 260 }]}
-                filterFields={[
-                  {
-                    field: 'status',
-                    type: 'select',
-                    placeholder: '状态',
-                    options: [{ value: 'PENDING', label: '待结算' }],
-                  },
-                  {
-                    field: 'storeId',
-                    type: 'select',
-                    placeholder: '门店',
-                    width: 180,
-                    resource: 'store',
-                    resourceFilter: { field: 'status', value: 'ACTIVE' },
-                  },
-                ]}
-              />
-            </>
-          ),
+          children: <StoreSettlementRecordsTab />,
         },
       ]}
     />

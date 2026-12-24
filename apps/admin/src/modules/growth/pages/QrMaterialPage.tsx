@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Alert, Button, Card, Form, Input, message, Select, Space, Typography } from 'antd';
 import { DownloadOutlined, QrcodeOutlined } from '@ant-design/icons';
+import { useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 
@@ -22,6 +23,7 @@ interface GenerateResult {
 }
 
 export function QrMaterialPage() {
+  const embedded = useIsEmbedded();
   const [form] = Form.useForm();
   const [generating, setGenerating] = useState(false);
   const [result, setResult] = useState<GenerateResult | null>(null);
@@ -58,7 +60,7 @@ export function QrMaterialPage() {
   }
 
   return (
-    <div style={{ padding: 24 }}>
+    <div style={{ padding: embedded ? 0 : 24 }}>
       <Card title="带参小程序码生成" style={{ maxWidth: 720 }}>
         <Alert
           type="info"
