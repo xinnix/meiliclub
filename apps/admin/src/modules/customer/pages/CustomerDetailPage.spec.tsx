@@ -33,6 +33,12 @@ const mockTrpc = vi.hoisted(() => ({
   store: { getMany: { query: vi.fn() } },
   tagDef: { getMany: { query: vi.fn() } },
   contactTag: { addTags: { mutate: vi.fn() }, removeTag: { mutate: vi.fn() } },
+  skin: {
+    report: {
+      list: { query: vi.fn() },
+      getOne: { query: vi.fn() },
+    },
+  },
 }));
 
 vi.mock('../../../shared/trpc/trpcClient', () => ({
@@ -209,6 +215,47 @@ beforeEach(() => {
     ],
     total: 1,
   });
+  mockTrpc.skin.report.list.query.mockResolvedValue({
+    items: [
+      {
+        id: 'sr1',
+        source: 'SOFT',
+        skinType: '混合偏干',
+        concerns: ['缺水干燥'],
+        summary: '角质层偏干，建议加强补水修护。',
+        overallScore: 72,
+        recommendCount: 2,
+        recommendServiceCount: 1,
+        recommendGoodsCount: 1,
+        hasClaimedCouponAfter: true,
+        hasOrderedAfter: false,
+        reportedAt: '2026-12-18T10:00:00.000Z',
+      },
+    ],
+    total: 1,
+  });
+  mockTrpc.skin.report.getOne.query.mockResolvedValue({
+    id: 'sr1',
+    userId: 'u1',
+    contactId: 'c1',
+    customerId: 'c1',
+    user: { id: 'u1', nickname: '林小美', avatar: null, phone: '13800138000' },
+    source: 'SOFT',
+    skinType: '混合偏干',
+    concerns: ['缺水干燥'],
+    summary: '角质层偏干，建议加强补水修护。',
+    advice: ['早晚温和补水'],
+    answers: null,
+    overallScore: 72,
+    metricViews: [],
+    recommend: { items: [] },
+    hasPhoto: false,
+    consentAt: null,
+    hasClaimedCouponAfter: true,
+    hasOrderedAfter: false,
+    reportedAt: '2026-12-18T10:00:00.000Z',
+    createdAt: '2026-12-18T10:00:00.000Z',
+  });
 });
 
 function renderCustomerPage(route = '/customers/c1') {
@@ -251,5 +298,14 @@ describe('CustomerDetailPage（客户 360 详情页）', () => {
     fireEvent.click(screen.getByRole('tab', { name: /客服会话/ }));
     expect(await screen.findByText('sess_1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '进入会话' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /测肤记录/ }));
+    expect(await screen.findByText('72 分')).toBeInTheDocument();
+    expect(screen.getByText('服务 1 · 商品 1')).toBeInTheDocument();
+    expect(mockTrpc.skin.report.list.query).toHaveBeenCalledWith({
+      userId: 'u1',
+      page: 1,
+      pageSize: 10,
+    });
   });
 });

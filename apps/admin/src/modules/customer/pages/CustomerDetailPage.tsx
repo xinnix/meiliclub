@@ -29,6 +29,7 @@ import {
   CommentOutlined,
   CrownOutlined,
   EditOutlined,
+  ExperimentOutlined,
   FileTextOutlined,
   GiftOutlined,
   LockFilled,
@@ -51,6 +52,7 @@ import {
   KfServiceStateTag,
   SessionStateTag,
 } from '../../kf/components/SessionStateTag';
+import { SkinReportDetailDrawer } from '../../skin/components/SkinReportDetailDrawer';
 import type { LooseValue } from '../../../types/api';
 
 // ─── 类型定义 ────────────────────────────────────────────────────
@@ -67,6 +69,15 @@ interface SkinReportBrief {
   concerns: unknown;
   summary: string;
   reportedAt: string;
+}
+
+interface CustomerSkinReportRow extends SkinReportBrief {
+  overallScore: number | null;
+  recommendCount: number;
+  recommendServiceCount: number;
+  recommendGoodsCount: number;
+  hasClaimedCouponAfter: boolean;
+  hasOrderedAfter: boolean;
 }
 
 interface CustomerDetail {
@@ -433,6 +444,23 @@ export function CustomerDetailPage() {
       });
     },
     enabled: Boolean(contactId || userId),
+  });
+
+  // —— 测肤记录（完整历史，调用 skin.report.list({ userId })） ——
+  const [skinReportPage, setSkinReportPage] = useState(1);
+  const [activeSkinReportId, setActiveSkinReportId] = useState<string | null>(null);
+  const skinReportsQuery = useQuery<{
+    items: CustomerSkinReportRow[];
+    total: number;
+  }>({
+    queryKey: ['customer-360', id, 'skinReports', userId, skinReportPage],
+    queryFn: () =>
+      trpc.skin.report.list.query({
+        userId: userId!,
+        page: skinReportPage,
+        pageSize: 10,
+      }),
+    enabled: Boolean(userId),
   });
 
   // ─── 交互弹窗状态 ────────────────────────────────────────────
@@ -1392,6 +1420,20 @@ export function CustomerDetailPage() {
                                     : '—',
                               },
                               { title: '评估摘要', dataIndex: 'summary', ellipsis: true },
+                              {
+                                title: '操作',
+                                key: 'ops',
+                                width: 95,
+                                render: (_: unknown, row: SkinReportBrief) => (
+                                  <Button
+                                    type="link"
+                                    size="small"
+                                    onClick={() => setActiveSkinReportId(row.id)}
+                                  >
+                                    查看报告
+                                  </Button>
+                                ),
+                              },
                             ]}
                           />
                         </Card>
@@ -1669,6 +1711,119 @@ export function CustomerDetailPage() {
                     />
                   ),
                 },
+                {
+                  key: 'skin-reports',
+                  label: '测肤记录',
+                  icon: <ExperimentOutlined />,
+                  count: detail.counts.skinReports,
+                  permission: 'contact:read',
+                  children: !userId ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      message="该客户尚未登录小程序"
+                      description="AI 测肤报告挂在小程序用户账号下，客户完成小程序测肤后将在此呈现完整记录与推荐快照。"
+                    />
+                  ) : (
+                    <Table<CustomerSkinReportRow>
+                      size="small"
+                      rowKey="id"
+                      loading={skinReportsQuery.isLoading}
+                      dataSource={skinReportsQuery.data?.items ?? []}
+                      locale={{ emptyText: <Empty description="暂无测肤报告记录" /> }}
+                      pagination={{
+                        current: skinReportPage,
+                        pageSize: 10,
+                        total: skinReportsQuery.data?.total ?? 0,
+                        hideOnSinglePage: true,
+                        onChange: setSkinReportPage,
+                      }}
+                      columns={[
+                        {
+                          title: '测肤时间',
+                          dataIndex: 'reportedAt',
+                          width: 160,
+                          render: (v: string) => fmtTime(v),
+                        },
+                        {
+                          title: '来源',
+                          dataIndex: 'source',
+                          width: 100,
+                          render: (v: string) => (
+                            <Tag color={v === 'DEVICE' ? 'purple' : 'blue'}>
+                              {v === 'DEVICE' ? '仪器导入' : '自助测肤'}
+                            </Tag>
+                          ),
+                        },
+                        {
+                          title: '肤质',
+                          dataIndex: 'skinType',
+                          width: 100,
+                          render: (v: string) => <Tag color="geekblue">{v}</Tag>,
+                        },
+                        {
+                          title: '综合分',
+                          dataIndex: 'overallScore',
+                          width: 85,
+                          render: (v: number | null) =>
+                            v != null ? (
+                              <Typography.Text strong style={{ color: ADMIN_BRAND_COLORS.primary }}>
+                                {v} 分
+                              </Typography.Text>
+                            ) : (
+                              '—'
+                            ),
+                        },
+                        {
+                          title: '主要困扰',
+                          dataIndex: 'concerns',
+                          width: 200,
+                          render: (v: unknown) =>
+                            Array.isArray(v) && v.length > 0
+                              ? (v as string[]).map((c) => <Tag key={c}>{c}</Tag>)
+                              : '—',
+                        },
+                        {
+                          title: '推荐方案',
+                          key: 'recommend',
+                          width: 135,
+                          render: (_: unknown, row) =>
+                            row.recommendCount > 0
+                              ? `服务 ${row.recommendServiceCount} · 商品 ${row.recommendGoodsCount}`
+                              : '无推荐',
+                        },
+                        {
+                          title: '后续转化',
+                          key: 'conversion',
+                          width: 140,
+                          render: (_: unknown, row) =>
+                            row.hasClaimedCouponAfter || row.hasOrderedAfter ? (
+                              <Space size={4}>
+                                {row.hasClaimedCouponAfter && <Tag color="green">已领券</Tag>}
+                                {row.hasOrderedAfter && <Tag color="gold">已下单</Tag>}
+                              </Space>
+                            ) : (
+                              '—'
+                            ),
+                        },
+                        {
+                          title: '操作',
+                          key: 'ops',
+                          width: 95,
+                          render: (_: unknown, row) => (
+                            <Button
+                              type="link"
+                              size="small"
+                              onClick={() => setActiveSkinReportId(row.id)}
+                            >
+                              查看报告
+                            </Button>
+                          ),
+                        },
+                      ]}
+                    />
+                  ),
+                },
               ]
             : undefined
         }
@@ -1821,6 +1976,12 @@ export function CustomerDetailPage() {
           </Form.Item>
         </Form>
       </Modal>
+
+      {/* 测肤报告完整详情抽屉 */}
+      <SkinReportDetailDrawer
+        reportId={activeSkinReportId}
+        onClose={() => setActiveSkinReportId(null)}
+      />
     </>
   );
 }

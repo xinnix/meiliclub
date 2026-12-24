@@ -100,15 +100,15 @@ export const isNavGroup = (entry: AdminNavEntry): entry is AdminNavGroup =>
   Array.isArray((entry as AdminNavGroup).pages);
 
 /**
- * 2026-12-23 Phase 1 IA 重组（1 首页 + 9 业务域，共 39 项；默认可见 35 项 + 4 项模块开关）：
+ * 2026-12-23 Phase 1 IA 重组 + Phase 3 盲区补齐（1 首页 + 9 业务域，共 40 项；默认可见 36 项 + 4 项模块开关）：
  *   - 经营分析（3）：经营看板 / AI 效率与 Copilot（3 Tab）/ 经营洞察助手
- *   - 客户与会员（4）：客户管理 / 标签与分群（2 Tab）/ 画像与记忆（2 Tab）/ 积分与等级（3 Tab）
- *   - 门店与渠道（5）：门店管理 / 门店健康度 / 渠道组织与人员（4 Tab）/ 客户渠道绑定 / 获客码中心（5 Tab）
+ *   - 客户与会员（5）：客户管理 / 标签与分群（2 Tab）/ 画像与记忆（2 Tab）/ 积分与等级（3 Tab）/ 测肤洞察
+ *   - 门店与渠道（5）：门店管理 / 门店健康度 / 渠道组织与人员（5 Tab）/ 客户渠道绑定 / 获客码中心（5 Tab）
  *   - 商品与交易（3+2）：商品与服务（3 Tab）/ 订单中心（2 Tab）/ 扫码核销账单 / [pos]门店收银台 / [externalOrder]公域订单
  *   - 资金与分账（4）：商户进件 / 分账规则 / 记账与对账（3 Tab）/ 微信分账执行（3 Tab）
- *   - 营销与内容（4+1）：卡券中心（2 Tab）/ 营销自动化（3 Tab）/ 计划群发 / 资讯与护肤内容（3 Tab）/ [contentStudio]AI 内容工坊（4 Tab）
+ *   - 营销与内容（4+1）：卡券中心（2 Tab）/ 营销自动化（3 Tab）/ 计划群发 / 资讯与护肤内容（4 Tab）/ [contentStudio]AI 内容工坊（4 Tab）
  *   - 协同与客服（3+1）：客服工作台（2 Tab）/ 员工跟进任务（2 Tab）/ 客服账号与接待 / [styleTraining]AI 语气训练
- *   - AI 与自动化（3）：Agent 场景与工具（2 Tab）/ 知识库 / 自动化任务与审计（2 Tab）
+ *   - AI 与自动化（3）：Agent 场景与工具（2 Tab）/ 知识库 / 自动化任务与审计（3 Tab）
  *   - 系统与集成（5）：系统设置（6 Tab）/ 集成事件与排查（2 Tab）/ 消息与通知日志（3 Tab）/ 管理员 / 角色与权限
  *
  * ⚠️ 全部既有 `resource:action` 权限键保持零变更：角色已授权限与数据库 permissions 表零迁移。
@@ -211,6 +211,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
           { key: 'gifts', label: '积分商城礼品', permission: 'gift:read', keywords: ['礼品管理'] },
         ],
       },
+      {
+        key: '/skin-reports',
+        label: '测肤洞察',
+        icon: 'ExperimentOutlined',
+        permission: 'contact:read',
+      },
     ],
   },
   {
@@ -255,6 +261,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
             label: '企微部门映射',
             permission: 'channel:read',
             keywords: ['部门', '组织'],
+          },
+          {
+            key: 'staff-wallet',
+            label: '员工端与积分钱包',
+            permission: 'employee:read',
+            keywords: ['员工端账号', '企微绑定', '美容师积分', '积分钱包'],
           },
         ],
       },
@@ -515,6 +527,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
             permission: 'skinTip:read',
             keywords: ['今日一句'],
           },
+          {
+            key: 'staff-receipts',
+            label: '员工阅读与回执',
+            permission: 'article:read',
+            keywords: ['资讯阅读', '内容回执', '转发回执'],
+          },
         ],
       },
       {
@@ -614,6 +632,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         tabs: [
           { key: 'triggers', label: '定时触发器', permission: 'agenttrigger:read' },
           { key: 'runs', label: '执行审计', permission: 'agentrun:read' },
+          {
+            key: 'staff-runs',
+            label: '员工端小芬审计',
+            permission: 'agentrun:read',
+            keywords: ['小芬', '员工端AI', '员工执行审计'],
+          },
         ],
       },
     ],

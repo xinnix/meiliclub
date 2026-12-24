@@ -90,12 +90,13 @@ describe('迁移后的判定链修复', () => {
   it('只给 menu:customer + contact:read 的角色（旧 ops_test）：迁移后不再出现「可见但 403」', () => {
     const before = ['menu:customer', 'contact:read', 'contacttag:read'];
     const beforeVisibleWithoutGroup = pagesVisibleTo(['contact:read', 'contacttag:read']);
-    // 工作台 permission=null 恒可见；客户组内含客户管理 / 标签与分群 / 画像与记忆
+    // 工作台 permission=null 恒可见；客户组内含客户管理 / 标签与分群 / 画像与记忆 / 测肤洞察
     expect(beforeVisibleWithoutGroup).toEqual([
       '/dashboard',
       '/customers',
       '/customer-tags',
       '/customer-memories',
+      '/skin-reports',
     ]);
 
     const migrated = [...new Set([...before, ...MAPPING['menu:customer']])];
@@ -105,6 +106,7 @@ describe('迁移后的判定链修复', () => {
       '/customers',
       '/customer-tags',
       '/customer-memories',
+      '/skin-reports',
     ]);
   });
 

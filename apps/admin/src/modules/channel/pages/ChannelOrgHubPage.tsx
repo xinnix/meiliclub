@@ -5,6 +5,7 @@ import {
   IdcardOutlined,
   PartitionOutlined,
   TeamOutlined,
+  WalletOutlined,
 } from '@ant-design/icons';
 import { isSuperAdminUser } from '@meiliclub/shared';
 import { StandardTabbedPage } from '../../../shared/components';
@@ -13,6 +14,7 @@ import { EmployeeListPage } from '../../employee';
 import { BeauticianPairingPage } from './BeauticianPairingPage';
 import { GuideStoresPage } from './GuideStoresPage';
 import { WecomDeptMappingPage } from './WecomDeptMappingPage';
+import { StaffWalletTabPage } from './StaffWalletTabPage';
 import { ItemcodeDealerListPage, ItemcodeExpertListPage } from '../../itemcode';
 
 function BeauticiansTabContent() {
@@ -77,13 +79,13 @@ function DealersGuidesTabContent() {
 
 /**
  * 渠道组织与人员聚合页（/channel-org）：
- * 聚合企微员工与顾问 / 美容师配对（含中台字典）/ 经销商与美导 / 企微部门映射 4 个 Tab。
+ * 聚合企微员工与顾问 / 美容师配对（含中台字典）/ 经销商与美导 / 企微部门映射 / 员工端与积分钱包 5 个 Tab。
  */
 export function ChannelOrgHubPage() {
   return (
     <StandardTabbedPage
       title="渠道组织与人员"
-      subtitle="统一管理企微通讯录顾问、门店美容师配对、经销商与美导体系及企微部门↔门店映射"
+      subtitle="统一管理企微通讯录顾问、门店美容师配对、经销商与美导体系、企微部门映射及员工端账号与积分钱包"
       tabs={[
         {
           key: 'employees',
@@ -112,6 +114,13 @@ export function ChannelOrgHubPage() {
           icon: <PartitionOutlined />,
           permission: 'channel:read',
           children: <WecomDeptMappingPage />,
+        },
+        {
+          key: 'staff-wallet',
+          label: '员工端与积分钱包',
+          icon: <WalletOutlined />,
+          permission: 'employee:read',
+          children: <StaffWalletTabPage />,
         },
       ]}
     />

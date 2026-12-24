@@ -3,6 +3,12 @@ import { CreateArticleSchema, UpdateArticleSchema } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException } from '../../../core/exceptions';
+import {
+  listStaffArticleReads,
+  listStaffContentReceipts,
+  staffArticleReadsQuerySchema,
+  staffContentReceiptsQuerySchema,
+} from './staff-article-receipts.queries';
 
 const articleGetManySchema = z
   .object({
@@ -236,6 +242,18 @@ export const articleRouter = createCrudRouterWithCustom(
           },
         });
       }),
+
+    // ============================================
+    // 员工资讯阅读与内容回执（Phase 3 盲区 3，只读，复用 article:read）
+    // ============================================
+
+    staffReads: permissionProcedure('article', 'read')
+      .input(staffArticleReadsQuerySchema)
+      .query(({ ctx, input }) => listStaffArticleReads(ctx.prisma, input)),
+
+    staffContentReceipts: permissionProcedure('article', 'read')
+      .input(staffContentReceiptsQuerySchema)
+      .query(({ ctx, input }) => listStaffContentReceipts(ctx.prisma, input)),
   }),
   {
     includeGetMany: false,

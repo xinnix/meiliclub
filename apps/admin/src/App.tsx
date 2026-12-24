@@ -39,6 +39,7 @@ import { DashboardPage } from './modules/dashboard';
 import { InsightBoardPage, StoreHealthPage } from './modules/insight';
 import { OpsBoardHubPage } from './modules/opsboard';
 import { OrderDetailPage, ProductsHubPage, OrdersHubPage } from './modules/product';
+import { SkinReportListPage } from './modules/skin';
 import { ArticlesHubPage } from './modules/article';
 import { StoreListPage, StoreDetailPage } from './modules/store';
 import { ChannelBindingListPage, ChannelOrgHubPage } from './modules/channel';
@@ -77,6 +78,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/customer-tags': <CustomerTagsHubPage />,
   '/customer-memories': <CustomerMemoriesHubPage />,
   '/points': <PointsHubPage />,
+  '/skin-reports': <SkinReportListPage />,
   // 门店与渠道
   '/stores': <StoreListPage />,
   '/store-health': <StoreHealthPage />,
@@ -248,6 +250,7 @@ function AppContent() {
           { name: 'product', list: '/products' },
           { name: 'skinServiceItem', list: '/products' },
           { name: 'skinTip', list: '/articles' },
+          { name: 'skinReport', list: '/skin-reports' },
           { name: 'order', list: '/orders' },
           { name: 'externalOrder', list: '/external-orders' },
           { name: 'store', list: '/stores' },
