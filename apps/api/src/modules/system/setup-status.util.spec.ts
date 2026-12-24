@@ -487,7 +487,11 @@ describe('deriveStepPassive 手机号覆盖率 / LLM / 门店活码 / 开业数�
       makeVal(),
     );
     expect(fail.ready).toBe(false);
-    expect(fail.blockers.join('')).toContain('60%');
+    const blockerText = fail.blockers.join('');
+    expect(blockerText).toContain('60%（3/5）');
+    expect(blockerText).toContain('2022-06-20');
+    expect(blockerText).toContain('美容师配对');
+    expect(blockerText).not.toContain('开放通讯录手机号权限');
   });
 
   it('LLM 默认接入停用 / localhost 警告 / 视觉场景继承警告 / 历史回退', () => {

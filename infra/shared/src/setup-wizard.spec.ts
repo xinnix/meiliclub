@@ -109,6 +109,22 @@ describe('setup-wizard 阶段/步骤定义', () => {
       'kf_media_vision',
     ]);
   });
+
+  it('员工手机号引导文案符合企微 user/get 规则（无后台手机号权限开关）', () => {
+    const phones = getSetupStepDef('org.phones')!;
+    expect(phones.summary).toBe('员工手机号覆盖率 ≥ 80%');
+    expect(phones.note).toContain('2022-06-20');
+    expect(phones.note).toContain('维护员工手机号');
+    expect(phones.note).toContain('4/5 即达 80%');
+    expect(phones.actionPath).toBe('/channel-org?tab=beauticians&from=setup');
+
+    const manual = getSetupStepDef('wecom.manual')!;
+    expect(manual.summary).toContain('成员手机号');
+    expect(manual.summary).not.toContain('手机号权限');
+    const manualItemsText = (manual.manualItems ?? []).join('\n');
+    expect(manualItemsText).toContain('2022-06-20');
+    expect(manualItemsText).not.toContain('已开放「手机号」读取权限');
+  });
 });
 
 describe('setup-wizard 无副作用 scope 探活清单', () => {

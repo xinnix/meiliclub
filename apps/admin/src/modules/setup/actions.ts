@@ -81,7 +81,8 @@ export const STEP_SYNC_ACTIONS: Record<string, SetupSyncAction[]> = {
     {
       key: 'sync-employee-phones',
       label: '同步企微手机号',
-      description: '调用 channel.syncEmployeePhones()，回填 Employee.phone（美容师配对的钥匙）。',
+      description:
+        '调用 channel.syncEmployeePhones()，回填 Employee.phone（美容师配对的钥匙）；仅 2022-06-20 之前创建的自建应用会返回手机号，拿不到时请到「渠道组织 → 美容师配对」使用「维护员工手机号」手工填写。',
       permission: 'channel:update',
       run: async (trpc) => ({
         ok: true,

@@ -32,7 +32,7 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 /**
  * 美容师配对指认（A-P3 / C1 能力 + C4 页面）：
  * StoreStaff ↔ Employee 按手机号自动配对；配不上的在这里手工指认/改配。
- * 手机号来源：企微通讯录同步（需手机号读取权限）或本页手工维护。
+ * 手机号来源：企微通讯录同步（仅 2022-06-20 前创建的自建应用会返回手机号）或本页手工维护。
  * 报表口径与 channel.pairingReport 一致（已配对/未配对/原因分布）。
  */
 
@@ -177,7 +177,8 @@ export function BeauticianPairingPage() {
               </span>
               {result.missingPhone > 0 && (
                 <Typography.Text type="warning">
-                  未返回手机号多为企微通讯录「手机号读取权限」未开或成员未填；可先在本页手工维护。
+                  未返回手机号：2022-06-20 后新建的自建应用不会返回手机号（企微后台无对应开关），
+                  也可能是成员未填或不在应用可见范围；请在本页「维护员工手机号」手工补全。
                 </Typography.Text>
               )}
               {result.failed.slice(0, 5).map((f) => (
@@ -560,8 +561,8 @@ export function BeauticianPairingPage() {
         okText="保存"
       >
         <Typography.Paragraph type="secondary">
-          手机号是美容师自动配对的钥匙；留空保存 =
-          清空。企微同步失败或未开手机号读取权限时，可在此手工维护。
+          手机号是美容师自动配对的钥匙；留空保存 = 清空。企微读取成员接口仅对 2022-06-20
+          前创建的自建应用返回手机号，同步拿不到时请在此手工维护。
         </Typography.Paragraph>
         <Form form={phoneForm} layout="vertical">
           <Form.Item
