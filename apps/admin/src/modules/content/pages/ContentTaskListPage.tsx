@@ -41,7 +41,10 @@ const STATUS_META: Record<string, { color: string; hint?: string }> = {
   DRAFT: { color: 'default', hint: '待生成文案' },
   GENERATING: { color: 'processing', hint: 'AI 正在撰写（约 10-30 秒），完成后刷新' },
   READY: { color: 'success', hint: '产物就绪并已过合规校验，可转朋友圈草稿' },
-  DISTRIBUTING: { color: 'cyan', hint: '已创建朋友圈草稿，待在「朋友圈内容」页下发' },
+  DISTRIBUTING: {
+    color: 'cyan',
+    hint: '已创建朋友圈草稿，待在本页「朋友圈草稿」Tab 下发企微任务',
+  },
   DISTRIBUTED: { color: 'green', hint: '朋友圈发表任务已完成（成员已确认）' },
   EXPORTED: { color: 'purple', hint: '物料包已导出（P3）' },
   FAILED: { color: 'error', hint: '生成失败或合规拦截，可重新生成' },
