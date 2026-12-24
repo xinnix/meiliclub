@@ -40,6 +40,8 @@ export const PROFIT_SHARING_EXEC_ERRORS = {
   RECEIVER_IS_BRAND: 'RECEIVER_IS_BRAND',
   CONFIG_ERROR: 'CONFIG_ERROR',
   CAP_EXCEEDED: 'CAP_EXCEEDED',
+  /** 记账流水含美容师份额：美容师走线下结算，不自动发起微信分账 */
+  BEAUTICIAN_OFFLINE_SETTLEMENT: 'BEAUTICIAN_OFFLINE_SETTLEMENT',
   REQUEST_ERROR: 'REQUEST_ERROR',
   UNFREEZE_ERROR: 'UNFREEZE_ERROR',
   RETURN_ERROR: 'RETURN_ERROR',
@@ -524,6 +526,13 @@ export class ProfitSharingExecutionService {
           payeeType,
         });
         if (!resolved.ok) {
+          const isBeauticianSkip =
+            resolved.errorCode === PROFIT_SHARING_EXEC_ERRORS.BEAUTICIAN_OFFLINE_SETTLEMENT;
+          if (isBeauticianSkip) {
+            this.logger.warn(
+              `[分账跳过] order=${order.orderNo} ${resolved.errorCode}: ${resolved.errorMsg ?? ''}`,
+            );
+          }
           const failedRecord = await this.createConfigFailedRecord(
             order,
             ledger,
@@ -533,6 +542,8 @@ export class ProfitSharingExecutionService {
               code: resolved.errorCode ?? PROFIT_SHARING_EXEC_ERRORS.REQUEST_ERROR,
               msg: resolved.errorMsg ?? '接收方解析失败',
             },
+            // 美容师份额走线下结算：不进入自动重试队列（retryCount 置满），待人工线下结算后关闭
+            isBeauticianSkip ? this.getMaxRetry() : 0,
           );
           if (failedRecord?.id) result.createdIds.add(failedRecord.id);
           result.failed += 1;
@@ -634,6 +645,7 @@ export class ProfitSharingExecutionService {
     brandMchid: string,
     payeeSubMchid: string,
     error: { code: string; msg: string },
+    retryCount = 0,
   ): Promise<any | null> {
     this.logger.warn(`[分账异常] order=${order.orderNo} ${error.code}: ${error.msg}`);
     return this.createOrderRecord({
@@ -645,6 +657,7 @@ export class ProfitSharingExecutionService {
       outOrderNo: buildOutOrderNo('PS', order),
       receivers: [],
       status: 'FAILED',
+      retryCount,
       lastErrorCode: error.code,
       lastErrorMsg: error.msg,
     });
@@ -661,7 +674,11 @@ export class ProfitSharingExecutionService {
   /**
    * 按 ledger 金额与收款方语义解析分账接收方：
    *   - payeeType=STORE（门店收款）：BRAND（品牌抽成）+ DEALER，门店 = 余款方不进 receivers；
-   *   - payeeType=BRAND（品牌收款）：DEALER + STORE，品牌 = 余款方不进 receivers。
+   *   - payeeType=BRAND（品牌收款）：DEALER + STORE，品牌 = 余款方不进 receivers；
+   *   - 含美容师份额（beauticianAmountFen > 0）：美容师走线下结算，不自动发起微信分账（返回
+   *     BEAUTICIAN_OFFLINE_SETTLEMENT 跳过整单，绝不把美容师份额误算给品牌/门店 receiver）；
+   *   - 防呆上限自检计入美容师金额（与记账口径一致）：
+   *     STORE 收款 品牌 + 经销商 + 美容师 ≤ cap；BRAND 收款 经销商 + 门店 + 美容师 ≤ cap。
    */
   private async resolveReceivers(
     ledger: any,
@@ -675,18 +692,26 @@ export class ProfitSharingExecutionService {
   }> {
     const { brandMchid, payeeSubMchid, payeeType } = options;
     const receivers: ReceiverSnapshot[] = [];
+    const beauticianAmountFen = ledger.beauticianAmountFen ?? 0;
+    const capBps = this.getCapBps();
+    const maxFen = Math.floor(((ledger.calcBaseFen ?? 0) * capBps) / 10000);
 
     if (payeeType === 'STORE') {
       const brandAmountFen = ledger.brandAmountFen ?? 0;
       const dealerAmountFen = ledger.dealerAmountFen ?? 0;
-      // 防呆上限自检（与 4B 记账口径一致）：品牌 + 经销商 ≤ floor(base × capBps / 10000)
-      const capBps = this.getCapBps();
-      const maxFen = Math.floor(((ledger.calcBaseFen ?? 0) * capBps) / 10000);
-      if (brandAmountFen + dealerAmountFen > maxFen) {
+      // 防呆上限自检：品牌 + 经销商 + 美容师 ≤ floor(base × capBps / 10000)
+      if (brandAmountFen + dealerAmountFen + beauticianAmountFen > maxFen) {
         return {
           ok: false,
           errorCode: PROFIT_SHARING_EXEC_ERRORS.CAP_EXCEEDED,
-          errorMsg: `分账金额超上限：品牌 ${brandAmountFen} + 经销商 ${dealerAmountFen} > 上限 ${maxFen} 分（base=${ledger.calcBaseFen ?? 0}, capBps=${capBps}）`,
+          errorMsg: `分账金额超上限：品牌 ${brandAmountFen} + 经销商 ${dealerAmountFen} + 美容师 ${beauticianAmountFen} > 上限 ${maxFen} 分（base=${ledger.calcBaseFen ?? 0}, capBps=${capBps}）`,
+        };
+      }
+      if (beauticianAmountFen > 0) {
+        return {
+          ok: false,
+          errorCode: PROFIT_SHARING_EXEC_ERRORS.BEAUTICIAN_OFFLINE_SETTLEMENT,
+          errorMsg: `含美容师分账份额 ${beauticianAmountFen} 分：美容师份额走线下结算（见对账单），不自动发起微信分账`,
         };
       }
 
@@ -735,6 +760,24 @@ export class ProfitSharingExecutionService {
 
       // storeAmountFen 不进 receivers：门店为余款方，finish=true 解冻回门店
       return { ok: true, receivers };
+    }
+
+    // payeeType=BRAND：防呆上限自检 经销商 + 门店 + 美容师 ≤ cap
+    const brandPayeeDealerFen = ledger.dealerAmountFen ?? 0;
+    const brandPayeeStoreFen = ledger.storeAmountFen ?? 0;
+    if (brandPayeeDealerFen + brandPayeeStoreFen + beauticianAmountFen > maxFen) {
+      return {
+        ok: false,
+        errorCode: PROFIT_SHARING_EXEC_ERRORS.CAP_EXCEEDED,
+        errorMsg: `分账金额超上限：经销商 ${brandPayeeDealerFen} + 门店 ${brandPayeeStoreFen} + 美容师 ${beauticianAmountFen} > 上限 ${maxFen} 分（base=${ledger.calcBaseFen ?? 0}, capBps=${capBps}）`,
+      };
+    }
+    if (beauticianAmountFen > 0) {
+      return {
+        ok: false,
+        errorCode: PROFIT_SHARING_EXEC_ERRORS.BEAUTICIAN_OFFLINE_SETTLEMENT,
+        errorMsg: `含美容师分账份额 ${beauticianAmountFen} 分：美容师份额走线下结算（见对账单），不自动发起微信分账`,
+      };
     }
 
     if ((ledger.dealerAmountFen ?? 0) > 0) {

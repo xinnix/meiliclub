@@ -1,35 +1,36 @@
 import {
   PROFIT_SHARING_CAP_BPS_DEFAULT,
-  type ProfitSharingBeneficiary,
   type ProfitSharingPayeeType,
   type ProfitSharingRuleScope,
 } from '@meiliclub/shared';
 
 /**
- * 三方分账算账纯函数（只记账不真动账）。
+ * 分账算账纯函数（只记账不真动账）。
  *
- * 口径（plans/2026-12-16-第2步三方记账与对账单方案.md +
- * plans/2026-12-17-门店独立收款与三方分账改造方案.md §2.4）：
+ * 口径（2026-12-24 方案 A：一条规则覆盖各级比例 + 美容师分账）：
  *   - 算账基数：普通单 = Order.totalAmountFen；到店券单 = StoreSettlementRecord.amountFen
- *   - 到店券单只结门店（dealer=brand=0），不套比例规则；不管 payeeType
- *   - 规则优先级：PRODUCT > CATEGORY > DEFAULT，按记账时刻判断生效期
- *   - 无归属（三归属字段全空）：仍记账，dealer/store=0，品牌得全部
- *   - 单侧归属：能算的一方按规则计算，另一方 0；直营同主体店不给 STORE 份额
- *   - payeeType=STORE（门店独立收款）：receivers = BRAND + DEALER，均 floor；
- *     上限 brandRate + dealerRate ≤ capBps，storeAmount = base - brand - dealer
- *   - payeeType=BRAND（品牌收款回落，默认）：receivers = DEALER + STORE，均 floor；
- *     上限 dealerRate + storeRate ≤ capBps，brandAmount = base - dealer - store；
- *     BRAND 规则不参与且不报错
+ *   - 到店券单只结门店（dealer=brand=beautician=0），不套比例规则；不管 payeeType
+ *   - 规则优先级：PRODUCT > CATEGORY > DEFAULT，按记账时刻判断生效期；一次命中唯一规则，直接读四列比例
+ *   - 某级不分 = 该列 0；某维度无规则 = 全 0，余款归收款方
+ *   - 归属门禁：无经销商/无独立门店/无美容师归属时对应份额按 0（不阻塞记账）；直营同主体店 STORE 份额归品牌
+ *   - payeeType=BRAND（品牌收款，默认）：dealer/store/beautician 各自 floor(base × rate / 10000)，
+ *     brand = base - dealer - store - beautician；brandRateBps 不参与（忽略）；
+ *     上限 dealerRate + storeRate + beauticianRate ≤ capBps
+ *   - payeeType=STORE（门店独立收款）：brand/dealer/beautician 各自 floor(base × rate / 10000)，
+ *     store = base - brand - dealer - beautician；storeRateBps 不参与（忽略）；
+ *     上限 brandRate + dealerRate + beauticianRate ≤ capBps
  *   - 接收方金额一律向下取整（floor），防止 50% 顶格进位触发微信 RULE_LIMIT
  */
 
 export interface ProfitSharingRuleLike {
   id: string;
-  beneficiary: ProfitSharingBeneficiary | string;
   scope: ProfitSharingRuleScope | string;
   category: string | null;
   productId: string | null;
-  rateBps: number;
+  dealerRateBps: number;
+  storeRateBps: number;
+  beauticianRateBps: number;
+  brandRateBps: number;
   enabled: boolean;
   effectiveFrom: Date | null;
   effectiveTo: Date | null;
@@ -39,7 +40,9 @@ export interface ProfitSharingAttributionInput {
   attributionStoreId: string | null;
   storeExternalId: number | null;
   dealerExternalId: number | null;
-  /** 归属门店是否品牌同主体直营店（true 时不给 STORE 份额，品牌得余款） */
+  /** 成交时专属美容师 user_expert.id 快照（null = 无归属，该级按 0） */
+  beauticianExternalId?: number | null;
+  /** 归属门店是否品牌同主体直营店（true 时不给 STORE 份额，品牌得余款；美容师份额保留） */
   storeIsDirectOperated?: boolean | null;
 }
 
@@ -59,9 +62,12 @@ export interface ProfitSharingCalcInput {
 export interface ProfitSharingRuleHit {
   id: string;
   scope: ProfitSharingRuleScope | string;
-  rateBps: number;
   category: string | null;
   productId: string | null;
+  dealerRateBps: number;
+  storeRateBps: number;
+  beauticianRateBps: number;
+  brandRateBps: number;
 }
 
 export interface ProfitSharingRuleSnapshot {
@@ -69,9 +75,8 @@ export interface ProfitSharingRuleSnapshot {
   storeCoupon: boolean;
   payeeType: ProfitSharingPayeeType;
   capBps: number;
-  brand: ProfitSharingRuleHit | null;
-  dealer: ProfitSharingRuleHit | null;
-  store: ProfitSharingRuleHit | null;
+  /** 命中规则快照（新形状：一条规则含四列比例；历史旧 snapshot 可能为 dealer/store/brand 分行形状） */
+  rule: ProfitSharingRuleHit | null;
   computedAt: string;
 }
 
@@ -82,6 +87,8 @@ export interface ProfitSharingCalcSuccess {
   dealerAmountFen: number;
   storeRateBps: number;
   storeAmountFen: number;
+  beauticianRateBps: number;
+  beauticianAmountFen: number;
   brandAmountFen: number;
   ruleSnapshot: ProfitSharingRuleSnapshot;
 }
@@ -112,16 +119,14 @@ function isRuleEffective(rule: ProfitSharingRuleLike, now: Date): boolean {
   return true;
 }
 
+/** 按维度优先级 PRODUCT > CATEGORY > DEFAULT 命中唯一规则（不再按受益方分行匹配） */
 function pickRule(
   rules: ProfitSharingRuleLike[],
-  beneficiary: ProfitSharingBeneficiary,
   productId: string | null,
   category: string | null,
   now: Date,
 ): ProfitSharingRuleLike | null {
-  const active = rules.filter(
-    (rule) => rule.beneficiary === beneficiary && isRuleEffective(rule, now),
-  );
+  const active = rules.filter((rule) => isRuleEffective(rule, now));
   if (productId) {
     const productRule = active.find(
       (rule) => rule.scope === 'PRODUCT' && rule.productId === productId,
@@ -142,9 +147,12 @@ function toHit(rule: ProfitSharingRuleLike | null): ProfitSharingRuleHit | null 
   return {
     id: rule.id,
     scope: rule.scope,
-    rateBps: rule.rateBps,
     category: rule.category ?? null,
     productId: rule.productId ?? null,
+    dealerRateBps: rule.dealerRateBps ?? 0,
+    storeRateBps: rule.storeRateBps ?? 0,
+    beauticianRateBps: rule.beauticianRateBps ?? 0,
+    brandRateBps: rule.brandRateBps ?? 0,
   };
 }
 
@@ -166,11 +174,13 @@ export function calculateProfitSharing(
     attributionStoreId: null,
     storeExternalId: null,
     dealerExternalId: null,
+    beauticianExternalId: null,
   };
   const hasStore = attribution.attributionStoreId != null || attribution.storeExternalId != null;
   const hasDealer = attribution.dealerExternalId != null;
+  const hasBeautician = attribution.beauticianExternalId != null;
   const hasIndependentStore = hasStore && attribution.storeIsDirectOperated !== true;
-  const unattributed = !hasStore && !hasDealer;
+  const unattributed = !hasStore && !hasDealer && !hasBeautician;
 
   const isStoreCoupon = input.source === 'STORE_COUPON' || input.storeSettlementAmountFen != null;
 
@@ -185,15 +195,15 @@ export function calculateProfitSharing(
         dealerAmountFen: 0,
         storeRateBps: 0,
         storeAmountFen: settlementAmount,
+        beauticianRateBps: 0,
+        beauticianAmountFen: 0,
         brandAmountFen: 0,
         ruleSnapshot: {
           unattributed,
           storeCoupon: true,
           payeeType,
           capBps: cap,
-          brand: null,
-          dealer: null,
-          store: null,
+          rule: null,
           computedAt: now.toISOString(),
         },
       },
@@ -211,37 +221,30 @@ export function calculateProfitSharing(
   }
   const baseFen = Math.trunc(input.totalAmountFen);
 
-  const brandRule =
-    payeeType === 'STORE'
-      ? pickRule(rules, 'BRAND', input.productId ?? null, input.productCategory ?? null, now)
-      : null;
-  const dealerRule = hasDealer
-    ? pickRule(rules, 'DEALER', input.productId ?? null, input.productCategory ?? null, now)
-    : null;
-  const storeRule = hasIndependentStore
-    ? pickRule(rules, 'STORE', input.productId ?? null, input.productCategory ?? null, now)
-    : null;
-
-  const brandRateBps = brandRule?.rateBps ?? 0;
-  const dealerRateBps = dealerRule?.rateBps ?? 0;
-  const storeRuleRateBps = storeRule?.rateBps ?? 0;
+  const rule = pickRule(rules, input.productId ?? null, input.productCategory ?? null, now);
   const capAmountFen = floorRatio(baseFen, cap);
 
   if (payeeType === 'STORE') {
-    const receiverRateSum = brandRateBps + dealerRateBps;
+    // 门店独立收款：store 得余款；storeRateBps 不参与
+    const brandRateBps = rule?.brandRateBps ?? 0;
+    const dealerRateBps = hasDealer ? (rule?.dealerRateBps ?? 0) : 0;
+    const beauticianRateBps = hasBeautician ? (rule?.beauticianRateBps ?? 0) : 0;
+    const receiverRateSum = brandRateBps + dealerRateBps + beauticianRateBps;
     if (receiverRateSum > cap) {
       return {
         ok: false,
         error: {
           code: 'CAP_EXCEEDED',
-          message: `门店收款单分账比例合计 ${receiverRateSum} bps（品牌 ${brandRateBps} + 经销商 ${dealerRateBps}）超过上限 ${cap} bps`,
+          message: `门店收款单分账比例合计 ${receiverRateSum} bps（品牌 ${brandRateBps} + 经销商 ${dealerRateBps} + 美容师 ${beauticianRateBps}）超过上限 ${cap} bps`,
           details: {
             payeeType,
             brandRateBps,
             dealerRateBps,
+            beauticianRateBps,
             capBps: cap,
             dealerAmountFen: floorRatio(baseFen, dealerRateBps),
             brandAmountFen: floorRatio(baseFen, brandRateBps),
+            beauticianAmountFen: floorRatio(baseFen, beauticianRateBps),
             capAmountFen,
           },
         },
@@ -250,25 +253,28 @@ export function calculateProfitSharing(
 
     const brandAmountFen = floorRatio(baseFen, brandRateBps);
     const dealerAmountFen = floorRatio(baseFen, dealerRateBps);
-    if (brandAmountFen + dealerAmountFen > capAmountFen) {
+    const beauticianAmountFen = floorRatio(baseFen, beauticianRateBps);
+    if (brandAmountFen + dealerAmountFen + beauticianAmountFen > capAmountFen) {
       return {
         ok: false,
         error: {
           code: 'CAP_EXCEEDED',
-          message: `门店收款单分账金额合计 ${brandAmountFen + dealerAmountFen} 分超过上限 ${capAmountFen} 分`,
+          message: `门店收款单分账金额合计 ${brandAmountFen + dealerAmountFen + beauticianAmountFen} 分超过上限 ${capAmountFen} 分`,
           details: {
             payeeType,
             brandRateBps,
             dealerRateBps,
+            beauticianRateBps,
             capBps: cap,
             brandAmountFen,
             dealerAmountFen,
+            beauticianAmountFen,
             capAmountFen,
           },
         },
       };
     }
-    const storeAmountFen = baseFen - brandAmountFen - dealerAmountFen;
+    const storeAmountFen = baseFen - brandAmountFen - dealerAmountFen - beauticianAmountFen;
 
     return {
       ok: true,
@@ -279,54 +285,60 @@ export function calculateProfitSharing(
         dealerAmountFen,
         storeRateBps: 0,
         storeAmountFen,
+        beauticianRateBps,
+        beauticianAmountFen,
         brandAmountFen,
         ruleSnapshot: {
           unattributed,
           storeCoupon: false,
           payeeType,
           capBps: cap,
-          brand: toHit(brandRule),
-          dealer: toHit(dealerRule),
-          store: toHit(storeRule),
+          rule: toHit(rule),
           computedAt: now.toISOString(),
         },
       },
     };
   }
 
-  // payeeType === 'BRAND'：品牌收款回落，品牌得余款
-  const receiverRateSum = dealerRateBps + storeRuleRateBps;
+  // payeeType === 'BRAND'：品牌收款回落，品牌得余款；brandRateBps 不参与
+  const dealerRateBps = hasDealer ? (rule?.dealerRateBps ?? 0) : 0;
+  const storeRateBps = hasIndependentStore ? (rule?.storeRateBps ?? 0) : 0;
+  const beauticianRateBps = hasBeautician ? (rule?.beauticianRateBps ?? 0) : 0;
+  const receiverRateSum = dealerRateBps + storeRateBps + beauticianRateBps;
   if (receiverRateSum > cap) {
     return {
       ok: false,
       error: {
         code: 'CAP_EXCEEDED',
         message: `同订单分账比例合计 ${receiverRateSum} bps 超过上限 ${cap} bps`,
-        details: { dealerRateBps, storeRateBps: storeRuleRateBps, capBps: cap },
+        details: { dealerRateBps, storeRateBps, beauticianRateBps, capBps: cap },
       },
     };
   }
 
   const dealerAmountFen = floorRatio(baseFen, dealerRateBps);
-  const storeAmountFen = floorRatio(baseFen, storeRuleRateBps);
-  if (dealerAmountFen + storeAmountFen > capAmountFen) {
+  const storeAmountFen = floorRatio(baseFen, storeRateBps);
+  const beauticianAmountFen = floorRatio(baseFen, beauticianRateBps);
+  if (dealerAmountFen + storeAmountFen + beauticianAmountFen > capAmountFen) {
     return {
       ok: false,
       error: {
         code: 'CAP_EXCEEDED',
-        message: `同订单分账金额合计 ${dealerAmountFen + storeAmountFen} 分超过上限 ${capAmountFen} 分`,
+        message: `同订单分账金额合计 ${dealerAmountFen + storeAmountFen + beauticianAmountFen} 分超过上限 ${capAmountFen} 分`,
         details: {
           dealerRateBps,
-          storeRateBps: storeRuleRateBps,
+          storeRateBps,
+          beauticianRateBps,
           capBps: cap,
           dealerAmountFen,
           storeAmountFen,
+          beauticianAmountFen,
           capAmountFen,
         },
       },
     };
   }
-  const brandAmountFen = baseFen - dealerAmountFen - storeAmountFen;
+  const brandAmountFen = baseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
 
   return {
     ok: true,
@@ -335,17 +347,17 @@ export function calculateProfitSharing(
       payeeType,
       dealerRateBps,
       dealerAmountFen,
-      storeRateBps: storeRuleRateBps,
+      storeRateBps,
       storeAmountFen,
+      beauticianRateBps,
+      beauticianAmountFen,
       brandAmountFen,
       ruleSnapshot: {
         unattributed,
         storeCoupon: false,
         payeeType,
         capBps: cap,
-        brand: null,
-        dealer: toHit(dealerRule),
-        store: toHit(storeRule),
+        rule: toHit(rule),
         computedAt: now.toISOString(),
       },
     },

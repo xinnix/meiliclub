@@ -1441,3 +1441,96 @@ describe('ProfitSharingExecutionService 门店收款（批 4C）', () => {
     });
   });
 });
+
+describe('ProfitSharingExecutionService 美容师份额线下结算与 cap 自检', () => {
+  let ctx: ReturnType<typeof createHarness>;
+  beforeEach(() => {
+    ctx = createHarness();
+  });
+
+  it('BRAND 收款含美容师份额：不自动发起分账也不解冻，记 BEAUTICIAN_OFFLINE_SETTLEMENT 且不进重试队列', async () => {
+    seedOrderAndLedger(ctx, {
+      ledger: {
+        dealerAmountFen: 1000,
+        storeAmountFen: 500,
+        beauticianAmountFen: 300,
+        beauticianRateBps: 300,
+        beauticianExternalId: 301,
+        brandAmountFen: 8200,
+      },
+    });
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ scanned: 1, requested: 0, unfrozen: 0, failed: 1 });
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    expect(ctx.client.brandProfitSharingUnfreeze).not.toHaveBeenCalled();
+    const record = ctx.prisma.profitSharingOrder.rows[0];
+    expect(record).toMatchObject({
+      status: 'FAILED',
+      lastErrorCode: 'BEAUTICIAN_OFFLINE_SETTLEMENT',
+      retryCount: 3,
+    });
+    expect(record.lastErrorMsg).toContain('线下结算');
+  });
+
+  it('STORE 收款含美容师份额：同样整单跳过，不把美容师份额误算给品牌/门店', async () => {
+    seedOrderAndLedger(ctx, {
+      order: { paySubMchid: STORE_MCH },
+      ledger: {
+        payeeType: 'STORE',
+        brandAmountFen: 1500,
+        dealerAmountFen: 1000,
+        storeAmountFen: 7000,
+        beauticianAmountFen: 500,
+        beauticianRateBps: 500,
+        beauticianExternalId: 301,
+      },
+    });
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ scanned: 1, requested: 0, unfrozen: 0, failed: 1 });
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    expect(ctx.prisma.profitSharingOrder.rows[0]).toMatchObject({
+      status: 'FAILED',
+      lastErrorCode: 'BEAUTICIAN_OFFLINE_SETTLEMENT',
+      retryCount: 3,
+    });
+  });
+
+  it('BRAND 收款 cap 自检计入美容师：dealer+store+beautician > 上限 → CAP_EXCEEDED 不发起', async () => {
+    seedOrderAndLedger(ctx, {
+      ledger: {
+        dealerAmountFen: 2000,
+        storeAmountFen: 2000,
+        beauticianAmountFen: 1500,
+        brandAmountFen: 4500,
+      },
+    });
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ requested: 0, failed: 1 });
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    expect(ctx.prisma.profitSharingOrder.rows[0]).toMatchObject({
+      status: 'FAILED',
+      lastErrorCode: 'CAP_EXCEEDED',
+    });
+    expect(ctx.prisma.profitSharingOrder.rows[0].lastErrorMsg).toContain('美容师');
+  });
+
+  it('STORE 收款 cap 自检计入美容师：brand+dealer+beautician > 上限 → CAP_EXCEEDED 不发起', async () => {
+    seedOrderAndLedger(ctx, {
+      order: { paySubMchid: STORE_MCH },
+      ledger: {
+        payeeType: 'STORE',
+        brandAmountFen: 3000,
+        dealerAmountFen: 2000,
+        storeAmountFen: 4500,
+        beauticianAmountFen: 500,
+      },
+    });
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ requested: 0, failed: 1 });
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+    expect(ctx.prisma.profitSharingOrder.rows[0]).toMatchObject({
+      status: 'FAILED',
+      lastErrorCode: 'CAP_EXCEEDED',
+    });
+  });
+});

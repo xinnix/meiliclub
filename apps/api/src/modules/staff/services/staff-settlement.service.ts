@@ -8,7 +8,7 @@ export const STAFF_SETTLEMENT_ERRORS = {
   FORBIDDEN: 'STAFF_SETTLEMENT_FORBIDDEN',
 } as const;
 
-export type StaffProfitSharingViewerRole = 'DEALER' | 'STORE' | 'HQ';
+export type StaffProfitSharingViewerRole = 'DEALER' | 'STORE' | 'HQ' | 'BEAUTICIAN';
 
 export interface StaffProfitSharingLedgerDetail {
   id: string;
@@ -20,14 +20,30 @@ export interface StaffProfitSharingLedgerDetail {
   dealerAmountFen: number;
   storeRateBps: number;
   storeAmountFen: number;
+  beauticianRateBps: number;
+  beauticianAmountFen: number;
   brandAmountFen: number;
   dealerName: string | null;
   storeName: string | null;
+  beauticianName: string | null;
   recordedAt: string;
   settledAt: string | null;
   settleNote: string | null;
   viewerRole: StaffProfitSharingViewerRole;
   viewerAmountFen: number | null;
+}
+
+/** 解析 staff_accounts.identities Json 中的 expert extId 列表（脏数据收敛为空） */
+function parseExpertExtIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out: number[] = [];
+  for (const item of raw) {
+    const parsed = item as { type?: unknown; extId?: unknown } | null;
+    if (parsed && parsed.type === 'expert' && typeof parsed.extId === 'number') {
+      out.push(parsed.extId);
+    }
+  }
+  return out;
 }
 
 /**
@@ -36,7 +52,8 @@ export interface StaffProfitSharingLedgerDetail {
  * - HQ：任意流水放行
  * - DEALER：ledger.dealerExternalId === staff.dealerId
  * - STORE：ledger.storeExternalId === staff.dealerId，或 StoreStaff.externalId=staffExtId 配对到门店且 ledger.storeId === storeId
- * - SELF 及其他：403
+ * - SELF（identities 含 expert）：ledger.beauticianExternalId 与本人映射匹配（identities expert extId 或 staffExtId 双域）
+ * - 其他：403
  */
 @Injectable()
 export class StaffSettlementService {
@@ -58,9 +75,10 @@ export class StaffSettlementService {
     }
 
     const viewerRole = await this.resolveViewerRole(staff, ledger);
-    const [dealerName, storeName] = await Promise.all([
+    const [dealerName, storeName, beauticianName] = await Promise.all([
       this.resolveDealerName(ledger.dealerId, ledger.dealerExternalId),
       this.resolveStoreName(ledger.storeId),
+      this.resolveBeauticianName(ledger.beauticianExternalId),
     ]);
 
     const viewerAmountFen =
@@ -68,7 +86,9 @@ export class StaffSettlementService {
         ? ledger.dealerAmountFen
         : viewerRole === 'STORE'
           ? ledger.storeAmountFen
-          : null;
+          : viewerRole === 'BEAUTICIAN'
+            ? ledger.beauticianAmountFen
+            : null;
 
     return {
       id: ledger.id,
@@ -80,9 +100,12 @@ export class StaffSettlementService {
       dealerAmountFen: ledger.dealerAmountFen,
       storeRateBps: ledger.storeRateBps,
       storeAmountFen: ledger.storeAmountFen,
+      beauticianRateBps: ledger.beauticianRateBps ?? 0,
+      beauticianAmountFen: ledger.beauticianAmountFen ?? 0,
       brandAmountFen: ledger.brandAmountFen,
       dealerName,
       storeName,
+      beauticianName,
       recordedAt: ledger.recordedAt.toISOString(),
       settledAt: ledger.settledAt ? ledger.settledAt.toISOString() : null,
       settleNote: ledger.settleNote ?? null,
@@ -97,6 +120,7 @@ export class StaffSettlementService {
       dealerExternalId: number | null;
       storeExternalId: number | null;
       storeId: string | null;
+      beauticianExternalId: number | null;
     },
   ): Promise<StaffProfitSharingViewerRole> {
     if (staff.scope === 'HQ') return 'HQ';
@@ -118,6 +142,23 @@ export class StaffSettlementService {
       });
       if (storeStaff?.storeId && ledger.storeId === storeStaff.storeId) {
         return 'STORE';
+      }
+      throw new ForbiddenBusinessException('无权查看该分账', STAFF_SETTLEMENT_ERRORS.FORBIDDEN);
+    }
+
+    if (staff.scope === 'SELF') {
+      if (ledger.beauticianExternalId != null && (staff.identities ?? []).includes('expert')) {
+        const account = await this.prisma.staffAccount.findUnique({
+          where: { id: staff.accountId },
+          select: { identities: true },
+        });
+        const expertExtIds = parseExpertExtIds(account?.identities);
+        if (
+          ledger.beauticianExternalId === staff.staffExtId ||
+          expertExtIds.includes(ledger.beauticianExternalId)
+        ) {
+          return 'BEAUTICIAN';
+        }
       }
       throw new ForbiddenBusinessException('无权查看该分账', STAFF_SETTLEMENT_ERRORS.FORBIDDEN);
     }
@@ -153,5 +194,14 @@ export class StaffSettlementService {
       select: { name: true },
     });
     return store?.name ?? null;
+  }
+
+  private async resolveBeauticianName(beauticianExternalId: number | null): Promise<string | null> {
+    if (beauticianExternalId == null) return null;
+    const staff = await this.prisma.storeStaff.findUnique({
+      where: { externalId: beauticianExternalId },
+      select: { name: true },
+    });
+    return staff?.name ?? null;
   }
 }

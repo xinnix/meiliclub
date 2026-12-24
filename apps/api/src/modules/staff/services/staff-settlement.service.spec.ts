@@ -15,6 +15,9 @@ function ledgerRow(overrides: Record<string, any> = {}) {
     dealerAmountFen: 1000,
     storeRateBps: 500,
     storeAmountFen: 500,
+    beauticianRateBps: 0,
+    beauticianAmountFen: 0,
+    beauticianExternalId: null,
     brandAmountFen: 8500,
     dealerExternalId: 201,
     storeExternalId: 101,
@@ -52,6 +55,8 @@ function setup(
     dealerByExt?: { name: string } | null;
     store?: { name: string } | null;
     storeStaff?: { storeId: string | null } | null;
+    beauticianStoreStaffName?: string | null;
+    staffAccountIdentities?: unknown;
   } = {},
 ) {
   const prisma: any = {
@@ -68,7 +73,15 @@ function setup(
       findUnique: vi.fn(async () => (opts.store === undefined ? { name: '滨江店' } : opts.store)),
     },
     storeStaff: {
-      findUnique: vi.fn(async () => opts.storeStaff ?? null),
+      findUnique: vi.fn(async (args: any) => {
+        if (args.select?.name) {
+          return opts.beauticianStoreStaffName ? { name: opts.beauticianStoreStaffName } : null;
+        }
+        return opts.storeStaff ?? null;
+      }),
+    },
+    staffAccount: {
+      findUnique: vi.fn(async () => ({ identities: opts.staffAccountIdentities ?? [] })),
     },
   };
   return { service: new StaffSettlementService(prisma), prisma };
@@ -90,9 +103,12 @@ describe('StaffSettlementService.getLedgerDetailForStaff 权限矩阵', () => {
       dealerAmountFen: 1000,
       storeRateBps: 500,
       storeAmountFen: 500,
+      beauticianRateBps: 0,
+      beauticianAmountFen: 0,
       brandAmountFen: 8500,
       dealerName: '华东经销商',
       storeName: '滨江店',
+      beauticianName: null,
       recordedAt: '2026-12-23T02:00:00.000Z',
       settledAt: null,
       settleNote: null,
@@ -176,7 +192,7 @@ describe('StaffSettlementService.getLedgerDetailForStaff 权限矩阵', () => {
     ).rejects.toBeInstanceOf(ForbiddenBusinessException);
   });
 
-  it('SELF：无论是否匹配 → 403', async () => {
+  it('SELF：无 expert 身份 → 403', async () => {
     const { service, prisma } = setup();
     await expect(
       service.getLedgerDetailForStaff(
@@ -184,7 +200,74 @@ describe('StaffSettlementService.getLedgerDetailForStaff 权限矩阵', () => {
         'l1',
       ),
     ).rejects.toBeInstanceOf(ForbiddenBusinessException);
-    expect(prisma.storeStaff.findUnique).not.toHaveBeenCalled();
+    expect(prisma.staffAccount.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('SELF + expert：ledger.beauticianExternalId === staff.staffExtId → BEAUTICIAN 放行', async () => {
+    const { service, prisma } = setup({
+      ledger: ledgerRow({
+        beauticianRateBps: 300,
+        beauticianAmountFen: 300,
+        beauticianExternalId: 11,
+      }),
+      beauticianStoreStaffName: '美容师小美',
+    });
+    const res = await service.getLedgerDetailForStaff(
+      staff({ scope: 'SELF', dealerId: 0, staffExtId: 11, identities: ['expert'] }),
+      'l1',
+    );
+    expect(res.viewerRole).toBe('BEAUTICIAN');
+    expect(res.viewerAmountFen).toBe(300);
+    expect(res.beauticianRateBps).toBe(300);
+    expect(res.beauticianAmountFen).toBe(300);
+    expect(res.beauticianName).toBe('美容师小美');
+    expect(prisma.storeStaff.findUnique).toHaveBeenCalledWith({
+      where: { externalId: 11 },
+      select: { name: true },
+    });
+  });
+
+  it('SELF + expert：identities 中 expert extId 与 ledger.beauticianExternalId 匹配 → 放行', async () => {
+    const { service } = setup({
+      ledger: ledgerRow({
+        beauticianAmountFen: 200,
+        beauticianExternalId: 301,
+      }),
+      staffAccountIdentities: [
+        { type: 'guide', extId: 11 },
+        { type: 'expert', extId: 301 },
+      ],
+    });
+    const res = await service.getLedgerDetailForStaff(
+      staff({ scope: 'SELF', dealerId: 0, staffExtId: 11, identities: ['guide', 'expert'] }),
+      'l1',
+    );
+    expect(res.viewerRole).toBe('BEAUTICIAN');
+    expect(res.viewerAmountFen).toBe(200);
+  });
+
+  it('SELF + expert：beauticianExternalId 不匹配 → 403', async () => {
+    const { service } = setup({
+      ledger: ledgerRow({ beauticianAmountFen: 200, beauticianExternalId: 999 }),
+      staffAccountIdentities: [{ type: 'expert', extId: 301 }],
+    });
+    await expect(
+      service.getLedgerDetailForStaff(
+        staff({ scope: 'SELF', dealerId: 0, staffExtId: 11, identities: ['expert'] }),
+        'l1',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenBusinessException);
+  });
+
+  it('SELF + expert：流水无美容师份额（beauticianExternalId=null）→ 403', async () => {
+    const { service, prisma } = setup();
+    await expect(
+      service.getLedgerDetailForStaff(
+        staff({ scope: 'SELF', dealerId: 0, staffExtId: 11, identities: ['expert'] }),
+        'l1',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenBusinessException);
+    expect(prisma.staffAccount.findUnique).not.toHaveBeenCalled();
   });
 
   it('流水不存在 → 404（可读 message）', async () => {
@@ -218,12 +301,18 @@ describe('StaffSettlementService.getLedgerDetailForStaff 权限矩阵', () => {
     expect(res.settleNote).toBe('12 月线下打款');
   });
 
-  it('名称全部查不到 → null', async () => {
+  it('名称全部查不到 → null（含 beauticianName）', async () => {
     const { service } = setup({
-      ledger: ledgerRow({ dealerId: null, dealerExternalId: null, storeId: null }),
+      ledger: ledgerRow({
+        dealerId: null,
+        dealerExternalId: null,
+        storeId: null,
+        beauticianExternalId: 301,
+      }),
     });
     const res = await service.getLedgerDetailForStaff(staff(), 'l1');
     expect(res.dealerName).toBeNull();
     expect(res.storeName).toBeNull();
+    expect(res.beauticianName).toBeNull();
   });
 });
