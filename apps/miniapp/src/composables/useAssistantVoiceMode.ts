@@ -1,10 +1,12 @@
+import type { VoicePressEvent } from './useAssistantVoice'
 import { ref } from 'vue'
 import { createAssistantVoice } from './useAssistantVoice'
 
 /**
  * 小芬语音输入交互状态（独立页与底部抽屉共用）：
  * - 文字模式 ↔ 语音模式切换（话筒图标 / 键盘图标）；
- * - 语音模式内点按大按钮开始/停止录音（委托 createAssistantVoice）；
+ * - 语音模式内输入栏大按钮「按住 说话」：按下开始录音、松手停止并转写（委托 createAssistantVoice），
+ *   按住中上滑取消、或点取消按钮丢弃；
  * - 转写结果存在 voiceText（输入栏上方卡片直接编辑），发送走现有 chat.send，
  *   也可取消清空；发送后清空结果、保留语音模式便于连续语音输入。
  * 与回复中（typing）互斥：不可起录、不可发送；语音不可用（ASR 未配置/H5）不可进入语音模式。
@@ -48,15 +50,21 @@ export function createAssistantVoiceMode(options: {
     else enterVoiceMode()
   }
 
-  /** 语音大按钮：开始录音 / 停止录音（转写中或回复中不可操作） */
-  function tapVoiceButton() {
+  /** 按住按钮：开始录音（回复中/不可用/转写中不可操作）；起录后清空上一次结果 */
+  function pressVoiceStart(e?: VoicePressEvent) {
     if (!options.isAvailable()) return
     if (voice.transcribing.value || options.isTyping()) return
-    if (voice.recording.value) {
-      voice.stop()
-      return
-    }
-    if (voice.start()) voiceText.value = ''
+    if (voice.startHold(e)) voiceText.value = ''
+  }
+
+  /** 按住中移动：上滑切换取消态 */
+  function pressVoiceMove(e?: VoicePressEvent) {
+    voice.moveHold(e)
+  }
+
+  /** 松手：停止录音并转写（上滑取消态则丢弃） */
+  function pressVoiceEnd() {
+    voice.endHold()
   }
 
   /** 取消当前录音（丢弃，不上传） */
@@ -84,8 +92,11 @@ export function createAssistantVoiceMode(options: {
     recording: voice.recording,
     transcribing: voice.transcribing,
     elapsed: voice.elapsed,
+    cancelPending: voice.cancelPending,
     toggleVoiceMode,
-    tapVoiceButton,
+    pressVoiceStart,
+    pressVoiceMove,
+    pressVoiceEnd,
     cancelRecording,
     cancelResult,
     sendResult,

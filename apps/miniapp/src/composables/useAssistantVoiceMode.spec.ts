@@ -4,7 +4,7 @@ import { createAssistantVoiceMode } from './useAssistantVoiceMode'
 
 /**
  * 语音模式交互状态单测（独立页与底部抽屉共用）：
- * 话筒/键盘切换、点击说话/点击停止、转写结果编辑后发送/取消、typing 互斥、ASR 不可用无入口。
+ * 话筒/键盘切换、按住说话/松手停止、上滑取消、转写结果编辑后发送/取消、typing 互斥、ASR 不可用无入口。
  */
 
 const asrTranscript = vi.hoisted(() => vi.fn())
@@ -43,7 +43,12 @@ async function flushPromises() {
   await vi.advanceTimersByTimeAsync(0)
 }
 
-/** 点击停止：recorder.stop() 触发 onStop 回调 */
+/** touch 按压事件 */
+function touchAt(clientY: number) {
+  return { touches: [{ clientY }] }
+}
+
+/** 松手：recorder.stop() 触发 onStop 回调 */
 function stopAndEmit(path = '/tmp/voice.mp3') {
   recorder.stop.mockImplementationOnce(() => recorder.emitStop(path))
 }
@@ -60,7 +65,7 @@ function setup(options?: { available?: boolean; typing?: boolean }) {
   return { mode, typing, available, send }
 }
 
-/** 走一遍「进入语音模式 → 起录 → 停止 → 转写返回」 */
+/** 走一遍「进入语音模式 → 按住起录 → 松手 → 转写返回」 */
 async function recordAndTranscribe(
   ctx: ReturnType<typeof setup>,
   text: string,
@@ -68,10 +73,10 @@ async function recordAndTranscribe(
 ) {
   asrTranscript.mockResolvedValueOnce(text)
   ctx.mode.toggleVoiceMode()
-  ctx.mode.tapVoiceButton()
+  ctx.mode.pressVoiceStart(touchAt(300))
   vi.advanceTimersByTime(1000)
   stopAndEmit(path)
-  ctx.mode.tapVoiceButton()
+  ctx.mode.pressVoiceEnd()
   await flushPromises()
 }
 
@@ -111,7 +116,7 @@ describe('文字模式 ↔ 语音模式切换', () => {
 
     ctx.mode.toggleVoiceMode()
     expect(ctx.mode.voiceMode.value).toBe(false)
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceStart(touchAt(300))
     expect(ctx.mode.recording.value).toBe(false)
     expect(uniMock.getRecorderManager).not.toHaveBeenCalled()
   })
@@ -126,7 +131,7 @@ describe('文字模式 ↔ 语音模式切换', () => {
     expect(ctx.mode.voiceText.value).toBe('')
 
     ctx.mode.toggleVoiceMode() // 再次进入语音模式
-    ctx.mode.tapVoiceButton() // 起录
+    ctx.mode.pressVoiceStart(touchAt(300)) // 按住起录
     expect(ctx.mode.recording.value).toBe(true)
 
     stopAndEmit()
@@ -138,12 +143,12 @@ describe('文字模式 ↔ 语音模式切换', () => {
   })
 })
 
-describe('语音模式内点击说话 / 点击停止', () => {
-  it('点击按钮起录，再点停止并上传转写，结果进入 voiceText 且保留语音模式', async () => {
+describe('语音模式内按住说话 / 松手停止', () => {
+  it('按下起录，松手停止并上传转写，结果进入 voiceText 且保留语音模式', async () => {
     const ctx = setup()
     ctx.mode.toggleVoiceMode()
 
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceStart(touchAt(300))
     expect(ctx.mode.recording.value).toBe(true)
     expect(recorder.start).toHaveBeenCalledWith(expect.objectContaining({ format: 'mp3' }))
     expect(ctx.mode.elapsed.value).toBe(0)
@@ -152,7 +157,7 @@ describe('语音模式内点击说话 / 点击停止', () => {
 
     asrTranscript.mockResolvedValueOnce('帮我查积分')
     stopAndEmit('/tmp/2.mp3')
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceEnd()
     expect(ctx.mode.recording.value).toBe(false)
     expect(ctx.mode.transcribing.value).toBe(true)
 
@@ -163,10 +168,28 @@ describe('语音模式内点击说话 / 点击停止', () => {
     expect(ctx.mode.voiceMode.value).toBe(true)
   })
 
+  it('按住中上滑 → cancelPending；松手丢弃本次录音，不产生识别结果', () => {
+    const ctx = setup()
+    ctx.mode.toggleVoiceMode()
+    ctx.mode.pressVoiceStart(touchAt(300))
+    expect(ctx.mode.recording.value).toBe(true)
+
+    ctx.mode.pressVoiceMove(touchAt(240))
+    expect(ctx.mode.cancelPending.value).toBe(true)
+
+    stopAndEmit()
+    ctx.mode.pressVoiceEnd()
+    expect(ctx.mode.recording.value).toBe(false)
+    expect(ctx.mode.cancelPending.value).toBe(false)
+    expect(ctx.mode.voiceText.value).toBe('')
+    expect(asrTranscript).not.toHaveBeenCalled()
+    expect(uniMock.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已取消' }))
+  })
+
   it('录音中点取消按钮 → 丢弃本次录音，不产生识别结果', () => {
     const ctx = setup()
     ctx.mode.toggleVoiceMode()
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceStart(touchAt(300))
     expect(ctx.mode.recording.value).toBe(true)
 
     stopAndEmit()
@@ -181,7 +204,7 @@ describe('语音模式内点击说话 / 点击停止', () => {
     await recordAndTranscribe(ctx, '上一次')
     expect(ctx.mode.voiceText.value).toBe('上一次')
 
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceStart(touchAt(300))
     expect(ctx.mode.recording.value).toBe(true)
     expect(ctx.mode.voiceText.value).toBe('')
   })
@@ -189,19 +212,19 @@ describe('语音模式内点击说话 / 点击停止', () => {
   it('回复中（typing）不可起录；转写中不可起录', async () => {
     const ctx = setup({ typing: true })
     ctx.mode.toggleVoiceMode()
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceStart(touchAt(300))
     expect(ctx.mode.recording.value).toBe(false)
 
     ctx.typing.value = false
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceStart(touchAt(300))
     expect(ctx.mode.recording.value).toBe(true)
     vi.advanceTimersByTime(1000)
     asrTranscript.mockImplementation(() => new Promise(() => {}))
     stopAndEmit()
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceEnd()
     expect(ctx.mode.transcribing.value).toBe(true)
 
-    ctx.mode.tapVoiceButton() // 转写中点击忽略
+    ctx.mode.pressVoiceStart(touchAt(300)) // 转写中按下忽略
     expect(recorder.start).toHaveBeenCalledTimes(1)
   })
 })
@@ -251,10 +274,10 @@ describe('识别结果编辑、发送与取消', () => {
         }),
     )
     ctx.mode.toggleVoiceMode()
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceStart(touchAt(300))
     vi.advanceTimersByTime(1000)
     stopAndEmit()
-    ctx.mode.tapVoiceButton()
+    ctx.mode.pressVoiceEnd()
     expect(ctx.mode.transcribing.value).toBe(true)
 
     ctx.mode.toggleVoiceMode() // 切回文字模式

@@ -8,8 +8,9 @@ import {
 } from './useAssistantVoice'
 
 /**
- * 语音录音/上传/转写状态机单测（点按模式）：
- * 点击开始 → 再点停止 → 上传转写；覆盖过短丢弃/取消/60s 自动停/typing 互斥/授权拒绝/失败提示/计时。
+ * 语音录音/上传/转写状态机单测（长按模式）：
+ * 按下起录 → 松手停止 → 上传转写；覆盖上滑取消/取消按钮/过短丢弃/60s 自动停/typing 互斥/
+ * 授权拒绝/失败提示/计时/mouse 事件兼容与防重复触发。
  */
 
 const asrTranscript = vi.hoisted(() => vi.fn())
@@ -45,7 +46,12 @@ let uniMock: {
 }
 let onTranscribed: ReturnType<typeof vi.fn>
 
-/** 模拟点击停止：recorder.stop() 触发 onStop 回调（真实环境为异步回调） */
+/** touch 按压事件（mp-weixin / H5 touch） */
+function touchAt(clientY: number) {
+  return { touches: [{ clientY }] }
+}
+
+/** 模拟松手停止：recorder.stop() 触发 onStop 回调（真实环境为异步回调） */
 function stopAndEmit(path = '/tmp/voice.mp3') {
   recorder.stop.mockImplementationOnce(() => recorder.emitStop(path))
 }
@@ -86,26 +92,26 @@ describe('formatElapsed', () => {
   })
 })
 
-describe('点击开始 / 点击停止录音', () => {
-  it('start 起录：mp3、最长 60s，进入 recording 且防重入', () => {
+describe('按住说话：按下起录 / 松手停止转写', () => {
+  it('startHold 起录：mp3、最长 60s，进入 recording 且防重入', () => {
     const voice = createAssistantVoice(onTranscribed)
 
-    expect(voice.start()).toBe(true)
+    expect(voice.startHold(touchAt(300))).toBe(true)
     expect(voice.recording.value).toBe(true)
     expect(recorder.start).toHaveBeenCalledWith({ format: 'mp3', duration: MAX_RECORD_MS })
-    expect(voice.start()).toBe(false)
+    expect(voice.startHold(touchAt(300))).toBe(false)
     expect(recorder.start).toHaveBeenCalledTimes(1)
     expect(MAX_RECORD_SECONDS).toBe(60)
   })
 
-  it('停止后上传转写：命中 onTranscribed 并复位 transcribing', async () => {
+  it('松手（endHold）停止并上传转写：命中 onTranscribed 并复位 transcribing', async () => {
     asrTranscript.mockResolvedValue('帮我查一下积分')
     const voice = createAssistantVoice(onTranscribed)
 
-    voice.start()
+    voice.startHold(touchAt(300))
     vi.advanceTimersByTime(MIN_RECORD_MS)
     stopAndEmit('/tmp/a.mp3')
-    voice.stop()
+    voice.endHold()
 
     expect(voice.recording.value).toBe(false)
     expect(asrTranscript).toHaveBeenCalledWith('/tmp/a.mp3')
@@ -116,24 +122,33 @@ describe('点击开始 / 点击停止录音', () => {
     expect(voice.transcribing.value).toBe(false)
   })
 
-  it('toggle：空闲起录，录音中停止', () => {
+  it('未起录时 endHold / moveHold 幂等 no-op', () => {
     const voice = createAssistantVoice(onTranscribed)
+    voice.moveHold(touchAt(100))
+    voice.endHold()
+    expect(voice.cancelPending.value).toBe(false)
+    expect(recorder.stop).not.toHaveBeenCalled()
+  })
 
-    voice.toggle()
-    expect(voice.recording.value).toBe(true)
+  it('重复松手（touch + 合成 mouse）只停止一次，不误报失败', () => {
+    asrTranscript.mockResolvedValue('一次')
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(MIN_RECORD_MS)
     stopAndEmit()
-    voice.toggle()
+    voice.endHold()
+    voice.endHold()
     expect(recorder.stop).toHaveBeenCalledTimes(1)
-    expect(voice.recording.value).toBe(false) // stop 后由 onStop 复位，测试 mock 同步触发
+    expect(uniMock.showToast).not.toHaveBeenCalled()
   })
 
   it('录音过短（< 800ms）→ 丢弃并提示「说话时间太短」', async () => {
     const voice = createAssistantVoice(onTranscribed)
 
-    voice.start()
+    voice.startHold(touchAt(300))
     vi.advanceTimersByTime(300)
     stopAndEmit()
-    voice.stop()
+    voice.endHold()
 
     expect(uniMock.showToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: '说话时间太短' }),
@@ -146,7 +161,7 @@ describe('点击开始 / 点击停止录音', () => {
     asrTranscript.mockResolvedValue('六十秒')
     const voice = createAssistantVoice(onTranscribed)
 
-    voice.start()
+    voice.startHold(touchAt(300))
     vi.advanceTimersByTime(MAX_RECORD_MS)
     expect(voice.elapsed.value).toBe(MAX_RECORD_SECONDS)
     recorder.emitStop('/tmp/60.mp3')
@@ -160,12 +175,12 @@ describe('点击开始 / 点击停止录音', () => {
     asrTranscript.mockResolvedValue('   ')
     const voice = createAssistantVoice(onTranscribed)
 
-    voice.start()
+    voice.startHold(touchAt(300))
     vi.advanceTimersByTime(MIN_RECORD_MS)
     stopAndEmit()
-    voice.stop()
+    voice.endHold()
     expect(voice.transcribing.value).toBe(true)
-    expect(voice.start()).toBe(false)
+    expect(voice.startHold(touchAt(300))).toBe(false)
 
     await flushPromises()
     expect(onTranscribed).not.toHaveBeenCalled()
@@ -173,11 +188,45 @@ describe('点击开始 / 点击停止录音', () => {
   })
 })
 
-describe('取消录音', () => {
+describe('上滑取消与取消按钮', () => {
+  it('按住上滑超过 40px → cancelPending，松手丢弃并提示「已取消」', async () => {
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(2000)
+
+    voice.moveHold(touchAt(250))
+    expect(voice.cancelPending.value).toBe(true)
+
+    stopAndEmit()
+    voice.endHold()
+    expect(uniMock.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已取消' }))
+    expect(voice.recording.value).toBe(false)
+    expect(voice.cancelPending.value).toBe(false)
+    expect(asrTranscript).not.toHaveBeenCalled()
+    expect(onTranscribed).not.toHaveBeenCalled()
+  })
+
+  it('上滑取消态滑回按钮区 → 恢复为不取消，松手正常转写', async () => {
+    asrTranscript.mockResolvedValue('正常识别')
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(1000)
+    voice.moveHold(touchAt(240))
+    expect(voice.cancelPending.value).toBe(true)
+    voice.moveHold(touchAt(280))
+    expect(voice.cancelPending.value).toBe(false)
+
+    stopAndEmit()
+    voice.endHold()
+    await flushPromises()
+    expect(asrTranscript).toHaveBeenCalled()
+    expect(onTranscribed).toHaveBeenCalledWith('正常识别')
+  })
+
   it('cancel → 丢弃不上传并提示「已取消」', async () => {
     const voice = createAssistantVoice(onTranscribed)
 
-    voice.start()
+    voice.startHold(touchAt(300))
     vi.advanceTimersByTime(2000)
     stopAndEmit()
     voice.cancel()
@@ -197,22 +246,61 @@ describe('取消录音', () => {
   })
 })
 
+describe('h5 / mouse 事件兼容', () => {
+  it('mouse 事件（无 touches，直接带 clientY）也可起录、上滑取消、松手停止', async () => {
+    asrTranscript.mockResolvedValue('鼠标操作')
+    const voice = createAssistantVoice(onTranscribed)
+
+    expect(voice.startHold({ clientY: 300 })).toBe(true)
+    expect(voice.recording.value).toBe(true)
+    vi.advanceTimersByTime(1000)
+    voice.moveHold({ clientY: 250 })
+    expect(voice.cancelPending.value).toBe(true)
+    voice.moveHold({ clientY: 290 })
+    expect(voice.cancelPending.value).toBe(false)
+
+    stopAndEmit()
+    voice.endHold()
+    await flushPromises()
+    expect(onTranscribed).toHaveBeenCalledWith('鼠标操作')
+  })
+
+  it('触摸后 500ms 内的合成 mousedown 被忽略（不重复起录）', async () => {
+    asrTranscript.mockResolvedValue('触摸转写')
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(1000)
+    stopAndEmit()
+    voice.endHold()
+    await flushPromises()
+
+    // 松手后立刻到来的合成 mousedown 被忽略
+    vi.setSystemTime(BASE_TIME + 1000) // 仍在保护窗口内（与上一次松手同一时刻）
+    expect(voice.startHold({ clientY: 300 })).toBe(false)
+    expect(voice.recording.value).toBe(false)
+
+    // 超过保护窗口后 mouse 正常可用
+    vi.advanceTimersByTime(600)
+    expect(voice.startHold({ clientY: 300 })).toBe(true)
+  })
+})
+
 describe('互斥与错误处理', () => {
   it('canRecord 返回 false（typing 中）→ 不起录', () => {
     let busy = true
     const voice = createAssistantVoice(onTranscribed, { canRecord: () => !busy })
 
-    expect(voice.start()).toBe(false)
+    expect(voice.startHold(touchAt(300))).toBe(false)
     expect(voice.recording.value).toBe(false)
     expect(uniMock.getRecorderManager).not.toHaveBeenCalled()
 
     busy = false
-    expect(voice.start()).toBe(true)
+    expect(voice.startHold(touchAt(300))).toBe(true)
   })
 
   it('录音错误（非授权）→ 复位并提示重试', () => {
     const voice = createAssistantVoice(onTranscribed)
-    voice.start()
+    voice.startHold(touchAt(300))
     recorder.emitError('operateRecorder:fail system error')
 
     expect(voice.recording.value).toBe(false)
@@ -228,7 +316,7 @@ describe('互斥与错误处理', () => {
       },
     )
     const voice = createAssistantVoice(onTranscribed)
-    voice.start()
+    voice.startHold(touchAt(300))
     recorder.emitError('start:fail auth deny')
 
     expect(voice.recording.value).toBe(false)
@@ -242,10 +330,10 @@ describe('互斥与错误处理', () => {
     asrTranscript.mockRejectedValue(new Error('识别超时，请重试'))
     const voice = createAssistantVoice(onTranscribed)
 
-    voice.start()
+    voice.startHold(touchAt(300))
     vi.advanceTimersByTime(MIN_RECORD_MS)
     stopAndEmit()
-    voice.stop()
+    voice.endHold()
 
     await flushPromises()
     expect(uniMock.showToast).toHaveBeenCalledWith(
@@ -261,7 +349,7 @@ describe('录音计时', () => {
     asrTranscript.mockResolvedValue('')
     const voice = createAssistantVoice(onTranscribed)
 
-    voice.start()
+    voice.startHold(touchAt(300))
     expect(voice.elapsed.value).toBe(0)
     vi.advanceTimersByTime(3000)
     expect(voice.elapsed.value).toBe(3)
@@ -270,7 +358,7 @@ describe('录音计时', () => {
     expect(voice.recording.value).toBe(false)
     await flushPromises()
 
-    voice.start()
+    voice.startHold(touchAt(300))
     expect(voice.elapsed.value).toBe(0)
     vi.advanceTimersByTime(MAX_RECORD_MS + 5000)
     expect(voice.elapsed.value).toBe(MAX_RECORD_SECONDS)

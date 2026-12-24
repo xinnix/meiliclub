@@ -2,20 +2,33 @@ import { ref } from 'vue'
 import { assistantApi } from '@/api/assistant'
 
 /**
- * 小芬「语音输入」点按模式：话筒图标切到语音模式 → 点击按钮开始录音 → 再点一次停止并上传
- * /assistant/asr 转写 → 文字交给调用方在输入栏上方展示/编辑（不自动发送，识别错误可改）。
- * 仅微信小程序启用（H5 录音兼容性参差且生产仅小程序，调用方 #ifdef MP-WEIXIN 渲染入口）。
- * 取消：cancel() 丢弃本次录音（onStop 回调后 toast「已取消」，不上传）；
+ * 小芬「语音输入」长按模式：话筒图标切到语音模式 → 输入栏大按钮「按住 说话」：
+ * 按下（touchstart）起录 → 松手（touchend/touchcancel）停止并上传 /assistant/asr 转写 →
+ * 文字交给调用方在输入栏上方展示/编辑（不自动发送，识别错误可改）。
+ * 上滑取消：录音中按住上移超过 CANCEL_SLIDE_PX 置 cancelPending，松手按取消丢弃；
+ * 另有 cancel() 供取消按钮直接丢弃本次录音（onStop 后 toast「已取消」，不上传）。
  * 授权拒绝走 onError（auth deny）→ 引导 openSetting。
+ * 仅微信小程序启用（H5 录音兼容性参差且生产仅小程序，调用方 #ifdef MP-WEIXIN 渲染入口；
+ * 事件同时兼容 touch 与 mouse，便于 H5 端调试）。
  * 独立页与底部抽屉共用（同 createAssistantChat 每实例一份状态的模式）。
  */
 
+/** 上滑取消阈值（px）：超出即视为取消手势 */
+const CANCEL_SLIDE_PX = 40
 /** 最短有效录音（ms）：过短丢弃避免空识别 */
 export const MIN_RECORD_MS = 800
 /** 单次录音上限（ms）：RecorderManager duration 参数，到点自动 onStop */
 export const MAX_RECORD_MS = 60_000
 /** 单次录音上限（秒）：UI 展示「最长 60 秒」与计时封顶 */
 export const MAX_RECORD_SECONDS = MAX_RECORD_MS / 1000
+/** 触摸后短时间内忽略合成 mouse 事件（H5 移动端 touchend 后会补发 mousedown/mouseup） */
+const SYNTHETIC_MOUSE_GUARD_MS = 500
+
+/** 按压事件（touch 事件带 touches；mouse 事件直接带 clientY） */
+export interface VoicePressEvent {
+  touches?: { clientY?: number }[]
+  clientY?: number
+}
 
 /** 录音计时展示：秒 → mm:ss（如 5 → 00:05、60 → 01:00） */
 export function formatElapsed(seconds: number): string {
@@ -23,6 +36,10 @@ export function formatElapsed(seconds: number): string {
   const m = Math.floor(s / 60)
   const r = s % 60
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+}
+
+function clientYOf(e: VoicePressEvent | undefined): number {
+  return e?.touches?.[0]?.clientY ?? e?.clientY ?? 0
 }
 
 export function createAssistantVoice(
@@ -35,10 +52,17 @@ export function createAssistantVoice(
   const transcribing = ref(false)
   /** 录音已进行秒数（录音中每秒递增，封顶 MAX_RECORD_SECONDS） */
   const elapsed = ref(0)
+  /** 上滑取消标记（按住中上移超阈值置位，松手时消费） */
+  const cancelPending = ref(false)
 
   let recorder: UniApp.RecorderManager | null = null
   let recordStartAt = 0
+  let pressStartY = 0
   let cancelled = false
+  let stopping = false
+  /** 当前按压是否来自 touch（松手时刷新 lastTouchAt 以忽略紧随其后的合成 mouse 事件） */
+  let activeIsTouch = false
+  let lastTouchAt = 0
   let elapsedTimer: ReturnType<typeof setInterval> | null = null
 
   function stopElapsedTimer() {
@@ -58,6 +82,8 @@ export function createAssistantVoice(
 
   function resetRecordingState() {
     recording.value = false
+    stopping = false
+    cancelPending.value = false
     stopElapsedTimer()
   }
 
@@ -71,7 +97,7 @@ export function createAssistantVoice(
     }
   }
 
-  /** 录音结束（点击停止/取消/60s 到点）→ 上传转写；取消与过短丢弃 */
+  /** 录音结束（松手/取消按钮/60s 到点）→ 上传转写；取消与过短丢弃 */
   function finishRecording(tempFilePath: string | undefined) {
     resetRecordingState()
     const wasCancelled = cancelled
@@ -127,11 +153,19 @@ export function createAssistantVoice(
     })
   }
 
-  /** 点击开始录音：幂等防重入，返回是否真正起录 */
-  function start(): boolean {
+  /** 按下开始录音（幂等防重入：touch/mouse 双绑可能重复触发），返回是否真正起录 */
+  function startHold(e?: VoicePressEvent): boolean {
+    const isTouch = Array.isArray(e?.touches)
+    const now = Date.now()
+    if (!isTouch && now - lastTouchAt < SYNTHETIC_MOUSE_GUARD_MS) return false
     if (recording.value || transcribing.value || options?.canRecord?.() === false) return false
-    recordStartAt = Date.now()
+    activeIsTouch = isTouch
+    if (isTouch) lastTouchAt = now
+    pressStartY = clientYOf(e)
+    recordStartAt = now
     cancelled = false
+    stopping = false
+    cancelPending.value = false
     // 未授权时 start() 自动弹授权窗；拒绝走 onError（auth deny）→ 引导 openSetting
     const rec = ensureRecorder()
     rec.start({ format: 'mp3', duration: MAX_RECORD_MS })
@@ -140,9 +174,33 @@ export function createAssistantVoice(
     return true
   }
 
-  /** 点击停止录音 → onStop 回调 → finishRecording（上传转写） */
-  function stop() {
+  /** 按住中移动：上滑超过阈值标记取消；滑回按钮区视为未取消（微信同款宽容手势） */
+  function moveHold(e?: VoicePressEvent) {
     if (!recording.value) return
+    const dy = clientYOf(e) - pressStartY
+    if (dy < -CANCEL_SLIDE_PX && !cancelPending.value) {
+      cancelPending.value = true
+    } else if (dy >= -CANCEL_SLIDE_PX && cancelPending.value) {
+      cancelPending.value = false
+    }
+  }
+
+  /** 松手：上滑取消态按取消丢弃，否则停止录音并转写（60s 到点由 RecorderManager 自动 onStop） */
+  function endHold() {
+    if (!recording.value) return
+    if (activeIsTouch) lastTouchAt = Date.now()
+    activeIsTouch = false
+    if (cancelPending.value) {
+      cancel()
+      return
+    }
+    stop()
+  }
+
+  /** 停止录音 → onStop 回调 → finishRecording（上传转写）；重复调用幂等 */
+  function stop() {
+    if (!recording.value || stopping) return
+    stopping = true
     if (!stopRecorder()) {
       resetRecordingState()
       cancelled = false
@@ -150,15 +208,10 @@ export function createAssistantVoice(
     }
   }
 
-  /** 说话按钮点按：录音中 → 停止；否则开始 */
-  function toggle() {
-    if (recording.value) stop()
-    else start()
-  }
-
-  /** 取消本次录音（丢弃，不上传转写） */
+  /** 取消本次录音（丢弃，不上传转写）；重复调用幂等 */
   function cancel() {
-    if (!recording.value) return
+    if (!recording.value || stopping) return
+    stopping = true
     cancelled = true
     if (!stopRecorder()) {
       resetRecordingState()
@@ -171,9 +224,11 @@ export function createAssistantVoice(
     recording,
     transcribing,
     elapsed,
-    start,
+    cancelPending,
+    startHold,
+    moveHold,
+    endHold,
     stop,
-    toggle,
     cancel,
   }
 }
