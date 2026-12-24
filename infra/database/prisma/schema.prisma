@@ -1281,6 +1281,7 @@ model Store {
   id              String      @id @default(cuid())
   name            String // 门店名（如「如故·滨江店」）
   code            String?     @unique // 门店编码（可选，报表/对接用）
+  image           String? // 门店图（相对路径；file-url 白名单 'image' 自动拼装 SERVER_URL）
   address         String? // 门店地址（小程序订单「到店自提」展示用）
   phone           String? // 门店联系电话
   status          StoreStatus @default(ACTIVE)
@@ -1314,6 +1315,7 @@ model Store {
   liveCode          LiveCode?               @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
   areaCodeMembers   AreaCodeStore[]         @relation("AreaCodeStoreMember")
   storeGroupCode    StoreGroupCode?         @relation("StoreGroupCode")
+  serviceLinks      StoreServiceItem[]
 
   @@index([status])
   @@index([deletedAt])
@@ -3326,29 +3328,73 @@ model SkinReport {
   @@map("skin_reports")
 }
 
+// 服务项目分类（两级：parentId=null 一级，parentId 非空 二级；Admin 可维护）。
+// 保留 SkinServiceItem.category 旧自由文本字段兼容测肤推荐关键词匹配，保存时同步二级分类名。
+model ServiceCategory {
+  id        String    @id @default(cuid())
+  name      String
+  parentId  String?   @map("parent_id")
+  sort      Int       @default(0)
+  status    String    @default("ACTIVE") // ACTIVE | ARCHIVED
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  parent       ServiceCategory?  @relation("ServiceCategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children     ServiceCategory[] @relation("ServiceCategoryTree")
+  serviceItems SkinServiceItem[]
+
+  @@index([parentId, sort])
+  @@map("service_categories")
+}
+
+// 门店 ↔ 服务项目适用关系（P2）：服务详情/选店/领券按此校验与展示。
+model StoreServiceItem {
+  id            String   @id @default(cuid())
+  storeId       String   @map("store_id")
+  serviceItemId String   @map("service_item_id")
+  sort          Int      @default(0)
+  status        String   @default("ACTIVE") // ACTIVE | INACTIVE
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  store       Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  serviceItem SkinServiceItem @relation(fields: [serviceItemId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, serviceItemId])
+  @@index([serviceItemId])
+  @@map("store_service_items")
+}
+
 // 总部服务项目模板（到店项目推荐源；A-P3 绑定门店后再按门店价目校正）。
 // 刻意不放进 Product：到店项目不可线上下单，独立表零侵入商城可售目录。
 model SkinServiceItem {
-  id          String    @id @default(cuid())
-  name        String
-  category    String? // 项目类目（如 面部护理/身体养护）
-  description String?   @db.Text
-  durationMin Int?      @map("duration_min") // 时长（分钟）
-  priceFen    Int       @map("price_fen") // 展示价（分）
-  coverImage  String?   @map("cover_image")
-  concerns    Json      @default("[]") // string[] 主诉标签（与报告 concerns 同词表；推荐按它匹配）
-  status      String    @default("ACTIVE") // ACTIVE | ARCHIVED
-  sort        Int       @default(0)
-  createdById String?   @map("created_by_id")
-  updatedById String?   @map("updated_by_id")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
-  deletedAt   DateTime? @map("deleted_at")
+  id               String    @id @default(cuid())
+  name             String
+  category         String? // 项目类目（旧自由文本，兼容测肤推荐关键词；保存二级分类时同步写二级名）
+  categoryId       String?   @map("category_id") // 二级分类（ServiceCategory.id，可空）
+  originalPriceFen Int?      @map("original_price_fen") // 划线原价（分）；为空或 ≤ priceFen 时不展示
+  description      String?   @db.Text
+  durationMin      Int?      @map("duration_min") // 时长（分钟）
+  priceFen         Int       @map("price_fen") // 展示价（分）
+  coverImage       String?   @map("cover_image")
+  images           String[]  @default([]) // 详情轮播图（≤9 张；空则回落 coverImage）
+  concerns         Json      @default("[]") // string[] 主诉标签（与报告 concerns 同词表；推荐按它匹配）
+  status           String    @default("ACTIVE") // ACTIVE | ARCHIVED
+  sort             Int       @default(0)
+  createdById      String?   @map("created_by_id")
+  updatedById      String?   @map("updated_by_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
 
-  createdBy       Admin?           @relation("SkinServiceItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy       Admin?           @relation("SkinServiceItemUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdBy       Admin?             @relation("SkinServiceItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy       Admin?             @relation("SkinServiceItemUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  categoryRef     ServiceCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  storeLinks      StoreServiceItem[]
   couponTemplates CouponTemplate[]
 
+  @@index([categoryId])
   @@map("skin_service_items")
 }
 
