@@ -13,7 +13,16 @@ import { ConfigService } from '@nestjs/config';
  * - REDIS_HOST: Redis 主机地址
  * - REDIS_PORT: Redis 端口
  * - REDIS_PASSWORD: Redis 密码（可选）
+ * - REDIS_DB: Redis DB 编号（可选，默认 0；同宿主机共用 Redis 时用独立库号隔离）
  */
+
+/** 解析 REDIS_DB：缺省/非法值回落 0 */
+export function resolveRedisDb(raw: string | number | undefined): number {
+  if (raw === undefined || raw === null || raw === '') return 0;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
@@ -21,11 +30,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly host: string;
   private readonly port: number;
   private readonly password?: string;
+  private readonly db: number;
 
   constructor(private configService: ConfigService) {
     this.host = this.configService?.get<string>('REDIS_HOST') || 'localhost';
     this.port = this.configService?.get<number>('REDIS_PORT') || 6379;
     this.password = this.configService?.get<string>('REDIS_PASSWORD');
+    this.db = resolveRedisDb(this.configService?.get<string | number>('REDIS_DB'));
   }
 
   async onModuleInit() {
@@ -35,14 +46,17 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         host: this.host,
         port: this.port,
         password: this.password,
+        db: this.db,
       });
       // ioredis 连接是异步的：构造返回不代表连上，ready 事件才算真正连接成功；
       // error 必须监听，否则 ioredis 会以 Unhandled error event 刷屏
       this.client.on('ready', () => {
-        this.logger.log(`Redis 服务已连接 (${this.host}:${this.port})`);
+        this.logger.log(`Redis 服务已连接 (${this.host}:${this.port}/${this.db})`);
       });
       this.client.on('error', (error: Error) => {
-        this.logger.error(`Redis 连接错误 (${this.host}:${this.port}): ${error.message}`);
+        this.logger.error(
+          `Redis 连接错误 (${this.host}:${this.port}/${this.db}): ${error.message}`,
+        );
       });
     } catch (error) {
       this.logger.error('Redis 初始化失败', error);

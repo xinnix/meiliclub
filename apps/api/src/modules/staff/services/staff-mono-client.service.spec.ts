@@ -53,6 +53,17 @@ describe('StaffMonoClientService（M3-C mono 只读查询出站）', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("ITEMCODE_ENABLED='false'（字符串布尔）视为未启用，不得按 truthy 继续外呼", async () => {
+    const s = makeService({ ...FULL_ENV, ITEMCODE_ENABLED: 'false' });
+    await expect(s.queryCustomerActivity(1, '13800001111')).rejects.toThrow(ItemcodeConfigError);
+    await expect(s.queryOverview(1)).rejects.toThrow(ItemcodeConfigError);
+    await expect(s.queryGuideStores()).rejects.toThrow(ItemcodeConfigError);
+    await expect(
+      s.queryStoreMetrics({ dateStart: '2026-01-01', dateEnd: '2026-01-02' }),
+    ).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('customer_activity：URL 与入参拼装正确 + 签名头齐备', async () => {
     fetchMock.mockResolvedValueOnce(okResponse({ page: 1, size: 20, total: 0, rows: [] }));
     const s = makeService(FULL_ENV);
