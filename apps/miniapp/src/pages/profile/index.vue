@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ChannelBinding } from '@/api/channel'
+import type { MyCoupon } from '@/api/mall'
 import type { SkinReportView } from '@/api/skin'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
@@ -9,7 +10,9 @@ import { mallApi } from '@/api/mall'
 import { pointsApi } from '@/api/points'
 import { referralApi } from '@/api/referral'
 import { skinApi } from '@/api/skin'
+import AppNavBar from '@/components/AppNavBar.vue'
 import TodayForYouCard from '@/components/TodayForYouCard.vue'
+import UiIcon from '@/components/UiIcon.vue'
 import { resolveMineStoreStaffView, resolveSkinPanel } from '@/utils/mine-page'
 
 definePage({
@@ -45,11 +48,10 @@ function formatNumber(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
 
-/** 会员卡主体（参考稿 mem-card：状态行 + 进度 + 元信息） */
+/** 会员卡主体：状态行 + 细进度条 + 元信息 */
 const memberCard = computed(() => {
   if (!isLoggedIn.value || !levelName.value) return null
   const paid = formatYuan(totalPaidFen.value ?? 0)
-  // 已是最高等级：满进度 + 已达成文案
   if (!nextLevelName.value) {
     return {
       percent: 100,
@@ -68,14 +70,14 @@ const memberCard = computed(() => {
   }
 })
 
-/** 卡面主题：等级名启发式（金 → 金调，默认银紫调）；黑/钻等级运营配置后再扩展 */
+/** 卡面主题：等级名启发式（金 → 香槟金调，默认珍珠淡紫调） */
 const cardTheme = computed(() => (levelName.value.includes('金') ? 'gold' : 'silver'))
 
-/** 我的门店 + 专属美容师（A-P3 渠道绑定实数据）：合并卡点进「我的门店」 */
+/** 我的门店 + 专属美容师（A-P3 渠道绑定实数据） */
 const channelBinding = ref<ChannelBinding | null>(null)
 const bindingStore = computed(() => channelBinding.value?.store ?? null)
 const storeView = computed(() => resolveMineStoreStaffView(channelBinding.value))
-/** stats 行（演示 s-me stats）：券与推荐数为真实数据，加载失败显示 — */
+/** 资产栏：券与推荐数为真实数据，加载失败显示 — */
 const couponCount = ref<number | null>(null)
 const referralCount = ref<number | null>(null)
 /** 肌肤档案 + AI 测肤合并卡：最新报告摘要（无报告时给引导文案） */
@@ -99,6 +101,12 @@ const displayName = computed(() => {
   return '美丽俱乐部会员'
 })
 
+/** 已登录无头像时的衬线首字占位 */
+const avatarInitial = computed(() => {
+  const n = displayName.value.trim()
+  return n ? n.slice(0, 1) : '美'
+})
+
 /**
  * 加载积分余额与等级（B2 三态）。
  * silent=已有数据时的静默刷新：不进 loading、失败保留旧展示；
@@ -118,7 +126,6 @@ async function loadSummary(silent = false) {
     hasSummary.value = true
     summaryState.value = 'loaded'
   } catch {
-    // 已有数据时静默失败保留旧展示；首次失败才进 error 态
     if (!hasSummary.value) {
       pointsBalance.value = null
       summaryState.value = 'error'
@@ -129,12 +136,11 @@ async function loadSummary(silent = false) {
 const todayCardRef = ref<InstanceType<typeof TodayForYouCard> | null>(null)
 
 onShow(() => {
-  void todayCardRef.value?.refresh()
   void refreshProfile()
 })
 
 onPullDownRefresh(async () => {
-  await Promise.all([todayCardRef.value?.refresh(), refreshProfile()])
+  await refreshProfile()
   uni.stopPullDownRefresh()
 })
 
@@ -149,6 +155,7 @@ async function refreshProfile() {
     referralCount.value = null
     channelBinding.value = null
     latestReport.value = null
+    await todayCardRef.value?.refresh()
     return
   }
 
@@ -157,56 +164,71 @@ async function refreshProfile() {
     userInfo.value = { ...storedUserInfo }
   }
 
-  // 刷新用户信息
-  try {
-    const res = await authApi.getProfile()
-    if (res.data) {
-      userInfo.value = { ...res.data }
-      uni.setStorageSync('userInfo', res.data)
-    }
-  } catch (error) {
-    console.error('刷新用户信息失败:', error)
-  }
+  let fetchedCoupons: MyCoupon[] | undefined
+  let fetchedLatestReport: SkinReportView | null | undefined
 
-  // 刷新积分余额与等级（已有数据则静默刷新，不闪「加载中」）
-  await loadSummary(hasSummary.value)
+  const profileTask = authApi
+    .getProfile()
+    .then((res) => {
+      if (res.data) {
+        userInfo.value = { ...res.data }
+        uni.setStorageSync('userInfo', res.data)
+      }
+    })
+    .catch((error) => {
+      console.error('刷新用户信息失败:', error)
+    })
 
-  // stats 行：券数与推荐数（失败静默，显示 —）
-  mallApi
-    .myCoupons()
+  const summaryTask = loadSummary(hasSummary.value)
+
+  const couponsTask = mallApi
+    .myCoupons({ showLoading: false })
     .then((r) => {
-      couponCount.value = (r.data || []).length
+      const list = r.data || []
+      fetchedCoupons = list
+      couponCount.value = list.length
     })
     .catch(() => {})
-  referralApi
+
+  const referralTask = referralApi
     .getOverview()
     .then((r) => {
       referralCount.value = r.data?.stats?.total ?? null
     })
     .catch(() => {})
 
-  // 肌肤档案合并卡：最新报告肤质（失败静默，保持上次展示）
-  skinApi
-    .listReports()
+  const reportsTask = skinApi
+    .listReports({ showLoading: false })
     .then((r) => {
-      latestReport.value = r.data?.[0] ?? null
+      const report = r.data?.[0] ?? null
+      fetchedLatestReport = report
+      latestReport.value = report
     })
     .catch(() => {})
 
-  // 刷新渠道绑定（失败静默，保持上次展示）
-  try {
-    const bindingRes = await channelApi.getBinding()
-    channelBinding.value = bindingRes.data?.binding ?? null
-  } catch (error) {
-    console.error('刷新门店绑定失败:', error)
-  }
+  const bindingTask = channelApi
+    .getBinding()
+    .then((bindingRes) => {
+      channelBinding.value = bindingRes.data?.binding ?? null
+    })
+    .catch((error) => {
+      console.error('刷新门店绑定失败:', error)
+    })
+
+  // 先等券和报告落位后透传给 TodayForYouCard，消除父子页重复请求与 loading 闪烁
+  await Promise.all([couponsTask, reportsTask])
+  const todayTask = todayCardRef.value?.refresh({
+    ...(fetchedCoupons !== undefined ? { coupons: fetchedCoupons } : {}),
+    ...(fetchedLatestReport !== undefined ? { latestReport: fetchedLatestReport } : {}),
+  })
+
+  await Promise.all([profileTask, summaryTask, referralTask, bindingTask, todayTask])
 }
 
 function goToLogin() {
   uni.navigateTo({ url: '/pages/login' })
 }
 
-/** 我的订单：已去 tabBar（非 tab 页），走 navigateTo */
 function goToOrders() {
   uni.navigateTo({ url: '/pages/order/list' })
 }
@@ -292,12 +314,15 @@ function handleLogout() {
         uni.removeStorageSync('userInfo')
         isLoggedIn.value = false
         userInfo.value = {}
-        // 重置 summary 状态：退出即呈现登录引导卡，并避免下次登录闪现上一账号数据
+        pointsBalance.value = null
+        couponCount.value = null
+        referralCount.value = null
         summaryState.value = 'loading'
         hasSummary.value = false
         levelName.value = ''
         channelBinding.value = null
         latestReport.value = null
+        void todayCardRef.value?.refresh()
         uni.showToast({ title: '已退出登录', icon: 'none' })
       }
     },
@@ -307,230 +332,260 @@ function handleLogout() {
 
 <template>
   <view class="page-root">
+    <!-- L0：全宽吸顶品牌栏（移出 32rpx 容器，避免双倍缩进） -->
     <AppNavBar />
-    <!-- 会员卡（参考稿 mem-card：wordmark + 等级徽章 + 名字 + 状态行 + 进度条 + 元信息），点击进入编辑资料 -->
-    <view
-      class="mem-card"
-      :class="`theme-${cardTheme}`"
-      @tap="isLoggedIn ? goToEditProfile() : goToLogin()"
-    >
-      <view class="mem-brand-row">
-        <text class="mem-wordmark">LUOLIH-FEN</text>
-        <view v-if="isLoggedIn && levelName" class="level-badge">
-          <text class="level-badge-text">{{ levelName }}</text>
-        </view>
-      </view>
-      <text class="mem-name">{{ displayName }}</text>
-      <template v-if="memberCard">
-        <text class="mem-status">{{ memberCard.statusText }}</text>
-        <view class="mem-progress-track">
-          <view class="mem-progress-fill" :style="{ width: `${memberCard.percent}%` }" />
-        </view>
-        <text class="mem-meta">{{ memberCard.metaText }}</text>
-      </template>
-      <!-- B2 状态行兜底（有等级时走 memberCard 原渲染）：加载中 / 失败可重试 / 无等级中性 -->
-      <text v-else-if="isLoggedIn && summaryState === 'loading'" class="mem-status">
-        会员权益加载中…
-      </text>
-      <text
-        v-else-if="isLoggedIn && summaryState === 'error'"
-        class="mem-status mem-status-error"
-        @tap.stop="loadSummary()"
-      >
-        会员权益加载失败，点击重试
-      </text>
-      <text v-else-if="isLoggedIn" class="mem-status">会员礼遇持续累积</text>
-      <!-- B3 未登录登录引导：权益预览行 + 品牌紫一键登录 CTA（整卡 tap 进登录页不变） -->
-      <template v-else>
-        <text class="mem-status">赚积分 · 领券 · 等级礼遇</text>
-        <view class="mem-login-cta" @tap.stop="goToLogin">
-          <text class="mem-login-cta-text">微信一键登录</text>
-        </view>
-      </template>
-    </view>
 
-    <!-- stats 行（演示 s-me stats：积分/券/推荐，三等分 + 发丝线分隔） -->
-    <view class="stats">
-      <view class="stat" @tap="goToPoints">
-        <text class="stat-num serif-display">{{
-          pointsBalance !== null ? pointsBalance : '—'
-        }}</text>
-        <text class="stat-label">积分</text>
-      </view>
-      <view class="stat" @tap="goToCoupons">
-        <text class="stat-num serif-display">{{ couponCount !== null ? couponCount : '—' }}</text>
-        <text class="stat-label">券</text>
-      </view>
-      <view class="stat" @tap="goToReferral">
-        <text class="stat-num serif-display">{{
-          referralCount !== null ? referralCount : '—'
-        }}</text>
-        <text class="stat-label">推荐</text>
-      </view>
-    </view>
+    <view class="page-body">
+      <!-- L1：一体化会员身份卡 + 资产栏（32rpx 圆角，去重复字标） -->
+      <view class="mem-shell" :class="`theme-${cardTheme}`">
+        <view class="mem-hero" @tap="isLoggedIn ? goToEditProfile() : goToLogin()">
+          <view class="mem-identity">
+            <image
+              v-if="isLoggedIn && userInfo.avatar"
+              class="mem-avatar"
+              :src="userInfo.avatar"
+              mode="aspectFill"
+            />
+            <view v-else-if="isLoggedIn" class="mem-avatar mem-avatar-fallback">
+              <text class="mem-avatar-letter serif-display">{{ avatarInitial }}</text>
+            </view>
+            <view v-else class="mem-avatar mem-avatar-guest">
+              <UiIcon name="user" :size="38" color="#6E47B0" :stroke="1.6" />
+            </view>
 
-    <!-- 合并卡①：肌肤档案 + AI 测肤（入口聚合：卡内两个动作分别直达测肤 / 测肤记录） -->
-    <view class="panel-card skin-panel">
-      <view class="panel-head">
-        <view class="panel-title-row">
-          <view class="panel-dot purple" />
-          <text class="panel-title">肌肤档案</text>
-        </view>
-        <text class="panel-kicker purple">AI 测肤</text>
-      </view>
-      <text class="panel-desc">{{ skinView.summary || skinView.hint }}</text>
-      <view class="panel-actions">
-        <view class="action-btn action-primary" @tap="goToSkin">
-          <text class="action-btn-text action-primary-text">AI 测肤</text>
-        </view>
-        <view class="action-btn action-ghost" @tap="goToSkinArchive">
-          <text class="action-btn-text">我的皮肤档案</text>
-        </view>
-      </view>
-    </view>
+            <view class="mem-identity-main">
+              <view class="mem-name-row">
+                <text class="mem-name serif-display">{{ displayName }}</text>
+                <view v-if="isLoggedIn && levelName" class="level-badge">
+                  <text class="level-badge-text">{{ levelName }}</text>
+                </view>
+              </view>
+              <text v-if="!isLoggedIn" class="mem-guest-sub">
+                积分兑好礼 · 专属肌肤档案 · 到店礼遇
+              </text>
+              <text v-else-if="memberCard" class="mem-status">{{ memberCard.statusText }}</text>
+              <text v-else-if="summaryState === 'loading'" class="mem-status-muted">
+                会员权益加载中…
+              </text>
+              <text
+                v-else-if="summaryState === 'error'"
+                class="mem-status mem-status-error"
+                @tap.stop="loadSummary()"
+              >
+                会员权益加载失败，点击重试
+              </text>
+              <text v-else class="mem-status-muted">会员礼遇持续累积</text>
+            </view>
 
-    <!-- 合并卡②：我的门店 + 专属美容师（与首页美容师卡同源口径） -->
-    <view class="panel-card store-panel" @tap="goMyStore">
-      <view class="panel-head">
-        <view class="panel-title-row">
-          <view class="panel-dot lime" />
-          <text class="panel-title">我的门店</text>
-        </view>
-        <text class="panel-kicker lime">{{ storeView.bound ? '已绑定' : '待绑定' }}</text>
-      </view>
-
-      <template v-if="storeView.bound">
-        <text class="store-name">{{ storeView.storeName }}</text>
-        <text v-if="storeView.storeAddress" class="store-addr">{{ storeView.storeAddress }}</text>
-
-        <!-- 专属美容师行：有美容师展示头像/姓名/职务，无则给添加引导 -->
-        <view v-if="storeView.staff" class="staff-row">
-          <image
-            v-if="storeView.staff.avatar"
-            class="staff-avatar"
-            :src="storeView.staff.avatar"
-            mode="aspectFill"
-          />
-          <view v-else class="staff-avatar staff-avatar-fallback">
-            <text class="staff-avatar-letter">{{ storeView.staff.initial }}</text>
+            <view v-if="isLoggedIn" class="mem-edit-link" @tap.stop="goToEditProfile">
+              <text class="mem-edit-text">编辑</text>
+              <UiIcon name="chevronRight" :size="24" color="#8A8A92" :stroke="1.7" />
+            </view>
           </view>
-          <view class="staff-meta">
-            <view class="staff-name-row">
-              <text class="staff-name">{{ storeView.staff.name }}</text>
-              <text v-if="storeView.staff.title" class="staff-title">{{
-                storeView.staff.title
+
+          <!-- 进度条与累计实付（有等级态） -->
+          <view v-if="memberCard" class="mem-progress-wrap">
+            <view class="mem-progress-track">
+              <view class="mem-progress-fill" :style="{ width: `${memberCard.percent}%` }" />
+            </view>
+            <text class="mem-meta">{{ memberCard.metaText }}</text>
+          </view>
+
+          <!-- 未登录唯一实心黑 pill CTA -->
+          <view v-if="!isLoggedIn" class="mem-login-cta" @tap.stop="goToLogin">
+            <text class="mem-login-cta-text">微信一键登录</text>
+          </view>
+        </view>
+
+        <!-- 融合资产条：三等分 + 极细发丝线 -->
+        <view class="mem-stats">
+          <view class="mem-stat" @tap="goToPoints">
+            <text class="mem-stat-num serif-display">{{
+              pointsBalance !== null ? pointsBalance : '—'
+            }}</text>
+            <text class="mem-stat-label">积分</text>
+          </view>
+          <view class="mem-stat" @tap="goToCoupons">
+            <text class="mem-stat-num serif-display">{{
+              couponCount !== null ? couponCount : '—'
+            }}</text>
+            <text class="mem-stat-label">优惠券</text>
+          </view>
+          <view class="mem-stat" @tap="goToReferral">
+            <text class="mem-stat-num serif-display">{{
+              referralCount !== null ? referralCount : '—'
+            }}</text>
+            <text class="mem-stat-label">推荐有礼</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- L2：首屏 4 宫格高频金刚位 -->
+      <view class="quick-grid">
+        <view class="quick-cell" @tap="goToOrders">
+          <UiIcon name="order" :size="40" color="#2A2A2E" :stroke="1.6" />
+          <text class="quick-label">我的订单</text>
+        </view>
+        <view class="quick-cell" @tap="goToPoints">
+          <UiIcon name="gift" :size="40" color="#2A2A2E" :stroke="1.6" />
+          <text class="quick-label">积分商城</text>
+        </view>
+        <view class="quick-cell" @tap="goToCoupons">
+          <UiIcon name="coupon" :size="40" color="#2A2A2E" :stroke="1.6" />
+          <text class="quick-label">我的兑换卡</text>
+        </view>
+        <view class="quick-cell" @tap="goToReferral">
+          <UiIcon name="share" :size="40" color="#2A2A2E" :stroke="1.6" />
+          <text class="quick-label">推荐有礼</text>
+        </view>
+      </view>
+
+      <!-- L3①：肌肤档案 + AI 测肤（纯白轻卡，淡紫小胶囊替代重实心按钮） -->
+      <view class="service-card">
+        <view class="card-head">
+          <view class="card-title-row">
+            <UiIcon name="skin" :size="32" color="#6E47B0" :stroke="1.6" />
+            <text class="card-title serif-display">肌肤档案</text>
+          </view>
+          <view class="card-link" @tap="goToSkinArchive">
+            <text class="card-link-text">查看档案</text>
+            <UiIcon name="chevronRight" :size="24" color="#6E47B0" :stroke="1.7" />
+          </view>
+        </view>
+        <view class="skin-body">
+          <view v-if="skinView.hasReport" class="skin-summary">
+            <view class="skin-type-pill">
+              <text class="skin-type-text">{{ skinView.skinType }}</text>
+            </view>
+            <text v-if="skinView.concern" class="skin-concern">{{ skinView.concern }}</text>
+          </view>
+          <text v-else class="card-hint">{{ skinView.hint }}</text>
+
+          <view class="pill-soft" @tap="goToSkin">
+            <text class="pill-soft-text">AI 测肤</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- L3②：我的门店 + 专属美容师（纯白轻卡，去黄绿渐变与卡中套卡） -->
+      <view class="service-card service-card-tap" @tap="goMyStore">
+        <template v-if="storeView.bound">
+          <view class="card-head">
+            <view class="card-title-row card-title-grow">
+              <UiIcon name="store" :size="32" color="#2A2A2E" :stroke="1.6" />
+              <text class="card-title card-title-ellipsis serif-display">{{
+                storeView.storeName
               }}</text>
             </view>
-            <text class="staff-sub">专属美容师 · 到店有人接待</text>
+            <view class="card-link">
+              <text class="card-link-text">{{ storeView.actionText }}</text>
+              <UiIcon name="chevronRight" :size="24" color="#6E47B0" :stroke="1.7" />
+            </view>
           </view>
-          <view class="panel-arrow" />
+
+          <text v-if="storeView.storeAddress" class="store-addr">{{ storeView.storeAddress }}</text>
+
+          <view class="hairline" />
+
+          <view v-if="storeView.staff" class="staff-row">
+            <image
+              v-if="storeView.staff.avatar"
+              class="staff-avatar"
+              :src="storeView.staff.avatar"
+              mode="aspectFill"
+            />
+            <view v-else class="staff-avatar staff-avatar-fallback">
+              <text class="staff-avatar-letter serif-display">{{ storeView.staff.initial }}</text>
+            </view>
+            <view class="staff-meta">
+              <view class="staff-name-row">
+                <text class="staff-name">{{ storeView.staff.name }}</text>
+                <text v-if="storeView.staff.title" class="staff-title">{{
+                  storeView.staff.title
+                }}</text>
+              </view>
+              <text class="staff-sub">专属美容师 · 到店有人接待</text>
+            </view>
+            <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+          </view>
+
+          <view v-else class="staff-guide-row">
+            <text class="card-hint">{{ storeView.hint }}</text>
+            <view class="card-link">
+              <text class="card-link-text">去添加</text>
+              <UiIcon name="chevronRight" :size="24" color="#6E47B0" :stroke="1.7" />
+            </view>
+          </view>
+        </template>
+
+        <view v-else class="store-unbound-row">
+          <view class="store-unbound-main">
+            <view class="card-title-row">
+              <UiIcon name="store" :size="32" color="#2A2A2E" :stroke="1.6" />
+              <text class="card-title serif-display">我的门店</text>
+            </view>
+            <text class="card-hint store-unbound-hint">{{ storeView.hint }}</text>
+          </view>
+          <view class="pill-outline">
+            <text class="pill-outline-text">{{ storeView.actionText }}</text>
+          </view>
         </view>
-        <text v-else class="panel-desc panel-desc-gap">{{ storeView.hint }}</text>
-      </template>
-      <template v-else>
-        <text class="panel-desc">{{ storeView.hint }}</text>
-      </template>
+      </view>
 
-      <view class="panel-actions" @tap.stop="goMyStore">
-        <view class="action-btn action-primary action-primary-lime">
-          <text class="action-btn-text action-primary-text">{{ storeView.actionText }}</text>
+      <!-- L4：小芬 · 今日为你（视觉轻融化，复用父页已拉取数据避免重复请求） -->
+      <view class="today-section">
+        <TodayForYouCard ref="todayCardRef" defer-mount-fetch />
+      </view>
+
+      <!-- L5：精简工具与账户卡（7 行极简线性图标，彻底告别单字紫色方块） -->
+      <view class="menu-card">
+        <view class="menu-item" @tap="goToLedger">
+          <UiIcon name="points" :size="36" color="#5C5C64" :stroke="1.6" />
+          <text class="menu-label">积分明细</text>
+          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+        </view>
+        <view class="menu-item" @tap="goToServiceProfile">
+          <UiIcon name="file" :size="36" color="#5C5C64" :stroke="1.6" />
+          <text class="menu-label">服务档案</text>
+          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+        </view>
+        <view class="menu-item" @tap="goToServiceFeed">
+          <UiIcon name="bell" :size="36" color="#5C5C64" :stroke="1.6" />
+          <text class="menu-label">服务动态</text>
+          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+        </view>
+        <view class="menu-item" @tap="goToStaff">
+          <UiIcon name="advisor" :size="36" color="#5C5C64" :stroke="1.6" />
+          <text class="menu-label">专属顾问</text>
+          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+        </view>
+        <view class="menu-item" @tap="goToService">
+          <UiIcon name="chat" :size="36" color="#5C5C64" :stroke="1.6" />
+          <text class="menu-label">在线咨询</text>
+          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+        </view>
+        <view class="menu-item" @tap="goToAddress">
+          <UiIcon name="pin" :size="36" color="#5C5C64" :stroke="1.6" />
+          <text class="menu-label">收货地址</text>
+          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+        </view>
+        <view class="menu-item" @tap="goToSettings">
+          <UiIcon name="sliders" :size="36" color="#5C5C64" :stroke="1.6" />
+          <text class="menu-label">偏好与授权</text>
+          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
         </view>
       </view>
-    </view>
 
-    <!-- 小芬 · 今日为你卡（自首页迁入，含 tips/服务提醒/券 chips 数据与交互） -->
-    <view class="today-section">
-      <TodayForYouCard ref="todayCardRef" />
-    </view>
+      <!-- L6：克制退出按钮 + 底部居中法务文字链 -->
+      <view v-if="isLoggedIn" class="logout-btn" @tap="handleLogout">
+        <text class="logout-text">退出登录</text>
+      </view>
 
-    <!-- 订单与权益 -->
-    <text class="group-title">订单与权益</text>
-    <view class="section-card">
-      <view class="menu-item" @tap="goToOrders">
-        <view class="menu-icon"><text class="menu-glyph">单</text></view>
-        <text class="menu-label">我的订单</text>
-        <view class="menu-arrow" />
+      <view class="legal-row">
+        <text class="legal-link" @tap="goToAgreement('user')">用户协议</text>
+        <text class="legal-sep">·</text>
+        <text class="legal-link" @tap="goToAgreement('privacy')">隐私政策</text>
       </view>
-      <view class="menu-item" @tap="goToPoints">
-        <view class="menu-icon"><text class="menu-glyph">礼</text></view>
-        <text class="menu-label">积分商城</text>
-        <view class="menu-right">
-          <text v-if="isLoggedIn && pointsBalance !== null" class="menu-value">{{
-            pointsBalance
-          }}</text>
-          <view class="menu-arrow" />
-        </view>
-      </view>
-      <view class="menu-item" @tap="goToLedger">
-        <view class="menu-icon"><text class="menu-glyph">积</text></view>
-        <text class="menu-label">我的积分</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToCoupons">
-        <view class="menu-icon"><text class="menu-glyph">券</text></view>
-        <text class="menu-label">我的兑换卡</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToReferral">
-        <view class="menu-icon"><text class="menu-glyph">荐</text></view>
-        <text class="menu-label">推荐有礼</text>
-        <view class="menu-arrow" />
-      </view>
-    </view>
-
-    <!-- 服务与账户 -->
-    <text class="group-title">服务与账户</text>
-    <view class="section-card">
-      <view class="menu-item" @tap="goToServiceProfile">
-        <view class="menu-icon"><text class="menu-glyph">档</text></view>
-        <text class="menu-label">服务档案</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToServiceFeed">
-        <view class="menu-icon"><text class="menu-glyph">态</text></view>
-        <text class="menu-label">服务动态</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToStaff">
-        <view class="menu-icon"><text class="menu-glyph">顾</text></view>
-        <text class="menu-label">专属顾问</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToService">
-        <view class="menu-icon"><text class="menu-glyph">询</text></view>
-        <text class="menu-label">在线咨询</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToSettings">
-        <view class="menu-icon"><text class="menu-glyph">设</text></view>
-        <text class="menu-label">偏好与授权</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToAddress">
-        <view class="menu-icon"><text class="menu-glyph">址</text></view>
-        <text class="menu-label">收货地址</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToEditProfile">
-        <view class="menu-icon"><text class="menu-glyph">编</text></view>
-        <text class="menu-label">编辑资料</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToAgreement('user')">
-        <view class="menu-icon"><text class="menu-glyph">约</text></view>
-        <text class="menu-label">用户协议</text>
-        <view class="menu-arrow" />
-      </view>
-      <view class="menu-item" @tap="goToAgreement('privacy')">
-        <view class="menu-icon"><text class="menu-glyph">私</text></view>
-        <text class="menu-label">隐私政策</text>
-        <view class="menu-arrow" />
-      </view>
-    </view>
-
-    <!-- 退出登录 -->
-    <view v-if="isLoggedIn" class="logout-btn" @tap="handleLogout">
-      <text class="logout-text">退出登录</text>
     </view>
   </view>
 </template>
@@ -539,122 +594,169 @@ function handleLogout() {
 .page-root {
   min-height: 100vh;
   background-color: #f6f5f8;
+}
+
+.page-body {
   /* 底部留白避开常驻问小芬 dock（130rpx 悬浮 + ~92rpx 高） */
-  padding: 20rpx 32rpx calc(env(safe-area-inset-bottom) + 240rpx);
+  padding: 12rpx 32rpx calc(env(safe-area-inset-bottom) + 240rpx);
   box-sizing: border-box;
 }
 
-/* 会员卡（参考稿 mem-card）：主题 CSS 变量 + 纵向布局，银紫 / 金两套卡面 */
-.mem-card {
-  --card-bg: linear-gradient(160deg, #f8f6fa, #e6e2ea 55%, #d2cdd6);
-  --card-border: rgba(210, 194, 232, 0.55);
-  --badge-border: rgba(210, 194, 232, 0.9);
+/* L1：一体化会员身份卡 + 资产栏（32rpx 圆角，通透珍珠淡紫 / 香槟金） */
+.mem-shell {
+  --hero-bg: linear-gradient(155deg, #ffffff 0%, #f7f2fc 62%, #efe8f8 100%);
+  --shell-border: rgba(210, 194, 232, 0.55);
+  --badge-bg: rgba(255, 255, 255, 0.9);
+  --badge-border: rgba(210, 194, 232, 0.85);
   --badge-text: #6e47b0;
   --status-text: #6e47b0;
-  --track-bg: rgba(110, 71, 176, 0.14);
-  --fill-bg: linear-gradient(90deg, #b7a3e0, #6e47b0);
-  --shadow: rgba(79, 61, 120, 0.08);
+  --track-bg: rgba(110, 71, 176, 0.12);
+  --fill-bg: linear-gradient(90deg, #a78ad0, #6e47b0);
+  --shell-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
 
-  background: var(--card-bg);
-  border-radius: 44rpx;
-  padding: 40rpx 36rpx 36rpx;
+  border-radius: 32rpx;
+  overflow: hidden;
+  background: var(--hero-bg);
+  border: 1rpx solid var(--shell-border);
+  box-shadow: var(--shell-shadow);
   margin-bottom: 24rpx;
-  border: 1rpx solid var(--card-border);
-  box-shadow: 0 16rpx 40rpx var(--shadow);
 
   &.theme-gold {
-    --card-bg: linear-gradient(165deg, #f8f3e6, #eddfc0 55%, #dcc496);
-    --card-border: rgba(214, 186, 134, 0.6);
-    --badge-border: rgba(190, 156, 94, 0.5);
-    --badge-text: #9a7a3c;
+    --hero-bg: linear-gradient(155deg, #fffdf8 0%, #f9f1de 62%, #f4e7ca 100%);
+    --shell-border: rgba(214, 186, 134, 0.55);
+    --badge-border: rgba(190, 156, 94, 0.45);
+    --badge-text: #8a6a2e;
     --status-text: #8a6a2e;
-    --track-bg: rgba(154, 122, 60, 0.18);
-    --fill-bg: linear-gradient(90deg, #d9bd8a, #b08d4f);
-    --shadow: rgba(146, 116, 60, 0.12);
+    --track-bg: rgba(154, 122, 60, 0.16);
+    --fill-bg: linear-gradient(90deg, #d4b47c, #9a7a3c);
+    --shell-shadow: 0 12rpx 32rpx rgba(146, 116, 60, 0.08);
   }
 }
 
-/* 字标行（wordmark 左 + 等级徽章右） */
-.mem-brand-row {
+.mem-hero {
+  padding: 32rpx 28rpx 28rpx;
+}
+
+.mem-identity {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20rpx;
+  gap: 20rpx;
 }
 
-.mem-wordmark {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 22rpx;
-  letter-spacing: 6rpx;
-  color: rgba(42, 42, 46, 0.45);
+.mem-avatar {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 2rpx solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4rpx 12rpx rgba(79, 61, 120, 0.08);
 }
 
-/* 等级徽章：白底 pill（参考稿右上角） */
+.mem-avatar-fallback,
+.mem-avatar-guest {
+  background: #efe8f7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mem-avatar-letter {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #6e47b0;
+  line-height: 1;
+}
+
+.mem-identity-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.mem-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.mem-name {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .level-badge {
-  background: rgba(255, 255, 255, 0.9);
+  flex-shrink: 0;
+  background: var(--badge-bg);
   border: 1rpx solid var(--badge-border);
   border-radius: 999rpx;
-  padding: 6rpx 20rpx;
+  padding: 4rpx 16rpx;
 }
 
 .level-badge-text {
   font-size: 20rpx;
+  font-weight: 600;
   color: var(--badge-text);
-  font-weight: 600;
-  letter-spacing: 1rpx;
+  letter-spacing: 0.5rpx;
 }
 
-/* 会员名：衬线大字 */
-.mem-name {
-  display: block;
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 44rpx;
-  font-weight: 600;
-  color: #2a2a2e;
-  line-height: 1.3;
-}
-
-/* 状态行：距下一等级差值 / 已达成（品牌色） */
-.mem-status {
-  display: block;
-  margin-top: 14rpx;
-  font-size: 28rpx;
-  font-weight: 600;
-  color: var(--status-text);
-}
-
-/* 加载失败重试行（B2）：热区整行可点 */
-.mem-status-error {
-  &:active {
-    opacity: 0.7;
-  }
-}
-
-/* 未登录登录引导 CTA（B3）：品牌紫全宽 pill（呼应登录页大按钮形态） */
-.mem-login-cta {
-  margin-top: 24rpx;
-  height: 88rpx;
-  background: #6e47b0;
-  border-radius: 999rpx;
+.mem-edit-link {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 2rpx;
+  padding: 10rpx 4rpx 10rpx 12rpx;
+  align-self: flex-start;
+  transition: opacity 0.2s ease;
 
   &:active {
-    opacity: 0.85;
+    opacity: 0.6;
   }
 }
 
-.mem-login-cta-text {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: #ffffff;
+.mem-edit-text {
+  font-size: 22rpx;
+  color: #5c5c64;
 }
 
-/* 进度条（参考稿粗条） */
+.mem-guest-sub {
+  font-size: 24rpx;
+  color: #5c5c64;
+  line-height: 1.45;
+}
+
+.mem-status {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: var(--status-text);
+  line-height: 1.4;
+}
+
+.mem-status-muted {
+  font-size: 24rpx;
+  color: #5c5c64;
+  line-height: 1.4;
+}
+
+.mem-status-error {
+  &:active {
+    opacity: 0.65;
+  }
+}
+
+.mem-progress-wrap {
+  margin-top: 22rpx;
+}
+
 .mem-progress-track {
-  margin-top: 18rpx;
-  height: 12rpx;
+  height: 6rpx;
   background: var(--track-bg);
   border-radius: 999rpx;
   overflow: hidden;
@@ -667,223 +769,302 @@ function handleLogout() {
   transition: width 0.3s ease;
 }
 
-/* 元信息行：累计实付 · 门槛 */
 .mem-meta {
   display: block;
-  margin-top: 16rpx;
+  margin-top: 12rpx;
   font-size: 22rpx;
-  color: rgba(42, 42, 46, 0.45);
+  color: #5c5c64;
+  line-height: 1.4;
 }
 
-/* stats 行（演示 stats：三等分 + 发丝线分隔） */
-.stats {
+/* 未登录唯一主 CTA：黑 pill #1c1c22（DESIGN.md Buttons 规范） */
+.mem-login-cta {
+  margin-top: 24rpx;
+  height: 80rpx;
+  background: #1c1c22;
+  border-radius: 999rpx;
   display: flex;
-  align-items: stretch;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1rpx solid rgba(210, 194, 232, 0.4);
-  border-radius: 40rpx;
-  padding: 28rpx 0;
-  margin-bottom: 24rpx;
-}
-
-.stat {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4rpx;
-
-  & + .stat {
-    border-left: 1rpx solid rgba(42, 42, 46, 0.06);
-  }
-
-  &:active {
-    opacity: 0.7;
-  }
-}
-
-.stat-num {
-  font-size: 40rpx;
-  font-weight: 700;
-  color: #2a2a2e;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.stat-label {
-  font-size: 22rpx;
-  color: #8a8a92;
-  letter-spacing: 1rpx;
-}
-
-/* 合并功能卡（肌肤档案 / 门店与美容师）：玻璃卡 + 双色语义轴 */
-.panel-card {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1rpx solid rgba(210, 194, 232, 0.45);
-  border-radius: 40rpx;
-  padding: 32rpx;
-  margin-bottom: 24rpx;
-  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
-  transition: opacity 0.2s ease;
-}
-
-.skin-panel {
-  background: linear-gradient(160deg, #f7f2fc 0%, #ffffff 62%);
-  border-color: rgba(210, 194, 232, 0.65);
-}
-
-.store-panel {
-  background: linear-gradient(160deg, #f7f9ec 0%, #ffffff 62%);
-  border-color: rgba(183, 200, 90, 0.45);
+  justify-content: center;
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
 
   &:active {
+    transform: scale(0.98);
     opacity: 0.88;
   }
 }
 
-.panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14rpx;
+.mem-login-cta-text {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: 2rpx;
 }
 
-.panel-title-row {
+/* 融合资产条：发丝线分隔，三等分 */
+.mem-stats {
   display: flex;
-  align-items: center;
-  gap: 12rpx;
+  align-items: stretch;
+  background: rgba(255, 255, 255, 0.72);
+  border-top: 1rpx solid #efebf5;
+  padding: 22rpx 0;
 }
 
-/* 圆点色标：紫 = 肌肤/AI 语义，柠 = 门店/权益语义（双色语义 Rule） */
-.panel-dot {
-  width: 14rpx;
-  height: 14rpx;
-  border-radius: 50%;
+.mem-stat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+  transition: opacity 0.2s ease;
 
-  &.purple {
-    background: #6e47b0;
+  & + .mem-stat {
+    border-left: 1rpx solid #efebf5;
   }
 
-  &.lime {
-    background: #b7c85a;
+  &:active {
+    opacity: 0.65;
   }
 }
 
-.panel-title {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+.mem-stat-num {
   font-size: 34rpx;
   font-weight: 700;
   color: #2a2a2e;
-  letter-spacing: 1rpx;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
 }
 
-.panel-kicker {
-  font-size: 20rpx;
-  font-weight: 600;
-  border-radius: 999rpx;
-  padding: 4rpx 16rpx;
-
-  &.purple {
-    color: #6e47b0;
-    background: #efe8f7;
-  }
-
-  &.lime {
-    color: #4d5817;
-    background: #e8edc8;
-  }
+.mem-stat-label {
+  font-size: 22rpx;
+  color: #5c5c64;
+  line-height: 1.3;
 }
 
-.panel-desc {
-  display: block;
-  font-size: 24rpx;
-  color: #8a8a92;
-  line-height: 1.55;
-}
-
-.panel-desc-gap {
-  margin-top: 14rpx;
-}
-
-/* 合并卡内动作按钮（服务 tab 同款圆角胶囊） */
-.panel-actions {
+/* L2：首屏 4 宫格高频金刚位 */
+.quick-grid {
   display: flex;
-  gap: 16rpx;
-  margin-top: 24rpx;
+  align-items: stretch;
+  background: #ffffff;
+  border: 1rpx solid #eceaf2;
+  border-radius: 32rpx;
+  box-shadow: 0 8rpx 28rpx rgba(42, 42, 46, 0.04);
+  padding: 24rpx 8rpx;
+  margin-bottom: 24rpx;
 }
 
-.action-btn {
+.quick-cell {
   flex: 1;
-  height: 76rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  padding: 6rpx 0;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.65;
+  }
+}
+
+.quick-label {
+  font-size: 22rpx;
+  font-weight: 500;
+  color: #2a2a2e;
+  line-height: 1.3;
+}
+
+/* L3：专属服务双卡（统一纯白轻卡，去彩色渐变与卡中套卡） */
+.service-card {
+  background: #ffffff;
+  border: 1rpx solid #eceaf2;
+  border-radius: 32rpx;
+  box-shadow: 0 8rpx 28rpx rgba(42, 42, 46, 0.04);
+  padding: 28rpx;
+  margin-bottom: 24rpx;
+}
+
+.service-card-tap {
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.card-title-grow {
+  flex: 1;
+}
+
+.card-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+  line-height: 1.35;
+  letter-spacing: 0.5rpx;
+}
+
+.card-title-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-link {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2rpx;
+  padding: 6rpx 0 6rpx 10rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.card-link-text {
+  font-size: 24rpx;
+  font-weight: 500;
+  color: #6e47b0;
+  line-height: 1.3;
+}
+
+.card-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  color: #5c5c64;
+  line-height: 1.5;
+}
+
+/* 肌肤档案卡内容行 */
+.skin-body {
+  margin-top: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.skin-summary {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.skin-type-pill {
+  background: #efe8f7;
   border-radius: 999rpx;
+  padding: 6rpx 18rpx;
+}
+
+.skin-type-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #6e47b0;
+  line-height: 1.3;
+}
+
+.skin-concern {
+  font-size: 24rpx;
+  color: #5c5c64;
+  line-height: 1.4;
+}
+
+/* 克制的浅紫小胶囊（AI 测肤） */
+.pill-soft {
+  flex-shrink: 0;
+  height: 58rpx;
+  padding: 0 28rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: opacity 0.2s ease;
 
   &:active {
-    opacity: 0.8;
+    opacity: 0.72;
   }
 }
 
-.action-primary {
-  background: #6e47b0;
+.pill-soft-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #6e47b0;
 }
 
-.action-primary-lime {
-  background: #1c1c22;
-}
-
-.action-ghost {
-  background: rgba(255, 255, 255, 0.85);
+/* 克制的描边小胶囊（未绑门店：领券绑店） */
+.pill-outline {
+  flex-shrink: 0;
+  height: 58rpx;
+  padding: 0 26rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
   border: 1rpx solid #d2c2e8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.action-btn-text {
-  font-size: 26rpx;
+.pill-outline-text {
+  font-size: 24rpx;
   font-weight: 600;
-  color: #57368e;
+  color: #6e47b0;
 }
 
-.action-primary-text {
-  color: #ffffff;
-}
-
-/* 门店卡内容 */
-.store-name {
-  display: block;
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #2a2a2e;
-  line-height: 1.35;
-}
-
+/* 门店 + 专属美容师卡内容 */
 .store-addr {
   display: block;
-  margin-top: 6rpx;
+  margin-top: 8rpx;
+  padding-left: 44rpx;
   font-size: 22rpx;
-  color: #8a8a92;
-  line-height: 1.5;
+  color: #5c5c64;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 专属美容师行 */
+.hairline {
+  height: 1rpx;
+  background: #f1eff6;
+  margin: 22rpx 0;
+}
+
 .staff-row {
   display: flex;
   align-items: center;
   gap: 18rpx;
-  margin-top: 20rpx;
-  padding: 20rpx;
-  background: rgba(255, 255, 255, 0.78);
-  border: 1rpx solid rgba(183, 200, 90, 0.4);
-  border-radius: 28rpx;
 }
 
 .staff-avatar {
-  width: 76rpx;
-  height: 76rpx;
+  width: 72rpx;
+  height: 72rpx;
   border-radius: 50%;
-  background: #eef2d3;
-  border: 2rpx solid rgba(183, 200, 90, 0.55);
+  background: #efe8f7;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
   flex-shrink: 0;
 }
 
@@ -894,10 +1075,10 @@ function handleLogout() {
 }
 
 .staff-avatar-letter {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 32rpx;
+  font-size: 30rpx;
   font-weight: 700;
-  color: #4d5817;
+  color: #6e47b0;
+  line-height: 1;
 }
 
 .staff-meta {
@@ -928,128 +1109,96 @@ function handleLogout() {
   flex-shrink: 0;
   font-size: 20rpx;
   font-weight: 600;
-  color: #57368e;
+  color: #6e47b0;
   background: #efe8f7;
   border-radius: 999rpx;
-  padding: 2rpx 12rpx;
+  padding: 2rpx 14rpx;
 }
 
 .staff-sub {
   font-size: 22rpx;
-  color: #8a8a92;
+  color: #5c5c64;
+  line-height: 1.4;
 }
 
-.panel-arrow {
-  width: 14rpx;
-  height: 14rpx;
-  border-top: 3rpx solid #cdb8c6;
-  border-right: 3rpx solid #cdb8c6;
-  transform: rotate(45deg);
-  flex-shrink: 0;
+.staff-guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
 }
 
-/* 今日为你卡：与下方卡片同节奏 */
+.store-unbound-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.store-unbound-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.store-unbound-hint {
+  display: block;
+}
+
+/* L4：今日为你卡间距 */
 .today-section {
   margin-bottom: 24rpx;
 }
 
-/* 分组标题：衬线（与首页/服务 tab 区块标题同语言） */
-.group-title {
-  display: block;
-  margin: 8rpx 4rpx 16rpx;
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #2a2a2e;
-  letter-spacing: 1rpx;
-}
-
-/* 卡片与菜单 */
-.section-card {
-  background: rgba(255, 255, 255, 0.92);
-  border-radius: 40rpx;
-  margin-bottom: 28rpx;
+/* L5：精简工具与账户卡（7 行线性图标） */
+.menu-card {
+  background: #ffffff;
+  border: 1rpx solid #eceaf2;
+  border-radius: 32rpx;
+  box-shadow: 0 8rpx 28rpx rgba(42, 42, 46, 0.04);
   padding: 0 28rpx;
-  border: 1rpx solid rgba(210, 194, 232, 0.4);
-  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.05);
+  margin-bottom: 28rpx;
 }
 
 .menu-item {
   display: flex;
   align-items: center;
   gap: 20rpx;
-  min-height: 104rpx;
-  padding: 20rpx 0;
-  border-bottom: 2rpx solid rgba(42, 42, 46, 0.05);
+  min-height: 94rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #f1eff6;
+  transition: opacity 0.2s ease;
 
   &:last-child {
     border-bottom: none;
   }
 
   &:active {
-    opacity: 0.7;
+    opacity: 0.65;
   }
-}
-
-/* 菜单图标块：服务 tab quick-icon 同款 lilac 圆角方 + 紫字 */
-.menu-icon {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 24rpx;
-  background: #efe8f7;
-  border: 1rpx solid #d9c9ee;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.menu-glyph {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #6e47b0;
-  line-height: 1;
 }
 
 .menu-label {
   flex: 1;
-  font-size: 30rpx;
-  color: #2a2a2e;
-  font-weight: 500;
-}
-
-.menu-right {
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.menu-value {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 28rpx;
-  font-weight: 700;
-  color: #6e47b0;
+  font-weight: 400;
+  color: #2a2a2e;
+  line-height: 1.4;
 }
 
-.menu-arrow {
-  width: 16rpx;
-  height: 16rpx;
-  border-top: 4rpx solid #d8d5de;
-  border-right: 4rpx solid #d8d5de;
-  transform: rotate(45deg);
-  flex-shrink: 0;
-}
-
-/* 退出登录 */
+/* L6：克制退出按钮 + 底部居中法务文字链 */
 .logout-btn {
-  margin-top: 48rpx;
-  height: 96rpx;
-  background: rgba(255, 255, 255, 0.92);
-  border-radius: 40rpx;
+  height: 84rpx;
+  background: #ffffff;
+  border: 1rpx solid #eceaf2;
+  border-radius: 32rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1rpx solid rgba(210, 194, 232, 0.4);
+  margin-bottom: 28rpx;
+  transition: opacity 0.2s ease;
 
   &:active {
     opacity: 0.7;
@@ -1057,8 +1206,32 @@ function handleLogout() {
 }
 
 .logout-text {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: #e5484d;
+  font-size: 26rpx;
+  font-weight: 500;
+  color: #b85257;
+}
+
+.legal-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  padding: 8rpx 0 16rpx;
+}
+
+.legal-link {
+  font-size: 22rpx;
+  color: #5c5c64;
+  padding: 12rpx 8rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.legal-sep {
+  font-size: 22rpx;
+  color: #8a8a92;
 }
 </style>
