@@ -102,13 +102,14 @@ describe('ADMIN_NAV 结构（Phase 1 IA 重组）', () => {
     }
   });
 
-  it('获客码中心聚合 5 个 Tab（门店活码/企微活码/区域码/加好友欢迎语/小程序物料码）', () => {
+  it('获客码中心聚合 6 个 Tab（门店活码/企微活码/区域码/门店群/加好友欢迎语/小程序物料码）', () => {
     const liveCodes = ADMIN_NAV_PAGES.find((p) => p.key === '/live-codes');
     expect(liveCodes?.label).toBe('获客码中心');
     expect(liveCodes?.tabs?.map((t) => t.key)).toEqual([
       'store',
       'wecom',
       'area',
+      'group',
       'welcome',
       'material',
     ]);

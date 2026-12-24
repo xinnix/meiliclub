@@ -9,6 +9,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.spec.{ts,tsx}'],
     setupFiles: ['src/test/setup.ts'],
+    // antd 整页渲染在较慢的 CI runner 上单测可达 4~5s，默认 5s 阈值过紧（CustomerDetailPage 等）
+    testTimeout: 15000,
     css: true,
     coverage: {
       provider: 'v8',

@@ -277,6 +277,12 @@ export type StoreStatus = z.infer<typeof StoreStatusEnum>;
 export const AreaCodeStatusEnum = z.enum(['ACTIVE', 'DISABLED']);
 export type AreaCodeStatus = z.infer<typeof AreaCodeStatusEnum>;
 
+export const StoreGroupCodeStatusEnum = z.enum(['ACTIVE', 'DISABLED']);
+export type StoreGroupCodeStatus = z.infer<typeof StoreGroupCodeStatusEnum>;
+
+export const StoreGroupChatStatusEnum = z.enum(['NORMAL', 'DISMISSED']);
+export type StoreGroupChatStatus = z.infer<typeof StoreGroupChatStatusEnum>;
+
 export const KnowledgeDocStatusEnum = z.enum([
   'UPLOADED',
   'PARSING',

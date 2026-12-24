@@ -27,6 +27,7 @@ import { employeeRouter } from '../modules/employee/trpc/employee.router';
 import { channelRouter } from '../modules/channel/trpc/channel.router';
 import { liveCodeRouter } from '../modules/livecode/trpc/livecode.router';
 import { areaCodeRouter } from '../modules/areacode/trpc/area-code.router';
+import { storeGroupCodeRouter } from '../modules/groupcode/trpc/groupcode.router';
 import { momentRouter } from '../modules/moment/trpc/moment.router';
 import { settingsRouter } from '../modules/settings/trpc/settings.router';
 import { itemcodeRouter } from '../modules/itemcode/trpc/itemcode.router';
@@ -90,6 +91,7 @@ export const appRouter = router({
   channel: channelRouter,
   liveCode: liveCodeRouter,
   areaCode: areaCodeRouter,
+  storeGroupCode: storeGroupCodeRouter,
   moment: momentRouter,
   settings: settingsRouter,
   system: systemRouter,

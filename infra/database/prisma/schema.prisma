@@ -85,6 +85,8 @@ model Admin {
   skinServiceItemCreatedBy      SkinServiceItem[]      @relation("SkinServiceItemCreatedBy")
   skinServiceItemUpdatedBy      SkinServiceItem[]      @relation("SkinServiceItemUpdatedBy")
   skinTipCreatedBy              SkinTip[]              @relation("SkinTipCreatedBy")
+  storeGroupCodeCreatedBy       StoreGroupCode[]       @relation("StoreGroupCodeCreatedBy")
+  storeGroupCodeUpdatedBy       StoreGroupCode[]       @relation("StoreGroupCodeUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -1309,6 +1311,7 @@ model Store {
   merchant          Merchant?               @relation("MerchantStore")
   liveCode          LiveCode?               @relation("StoreLiveCode", fields: [liveCodeId], references: [id], onDelete: SetNull)
   areaCodeMembers   AreaCodeStore[]         @relation("AreaCodeStoreMember")
+  storeGroupCode    StoreGroupCode?         @relation("StoreGroupCode")
 
   @@index([status])
   @@index([deletedAt])
@@ -1558,6 +1561,70 @@ model AreaCodeScan {
 
   @@index([areaCodeId, createdAt])
   @@map("area_code_scans")
+}
+
+// ============================================
+// 门店客户群（群活码）—— 一店一个企微「客户群-加入群聊」add_join_way（scene=2 二维码）。
+// 客户扫码进门店客户群，满员由企微自动新建群（auto_create_room=1，room_base_name/room_base_id）。
+// 只存群级信息（群名/群主/人数/状态），不落群成员绑定（不写 Contact / ChannelBinding）。
+// ============================================
+enum StoreGroupCodeStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum StoreGroupChatStatus {
+  NORMAL
+  DISMISSED
+}
+
+model StoreGroupCode {
+  id              String                @id @default(cuid())
+  storeId         String                @unique @map("store_id") // 一店一个群码
+  name            String // 配置名（默认「{门店名}客户群」）
+  state           String                @unique // ≤30 字节短码：gc_ + 6 位 base36（回传入群来源）
+  joinWayConfigId String                @map("join_way_config_id") // add_join_way 返回的 config_id
+  qrUrl           String?               @map("qr_url") // get_join_way 返回的 qr_code（add_join_way 不返回二维码）
+  remark          String? // add_join_way 备注
+  autoCreateRoom  Boolean               @default(true) @map("auto_create_room") // 满员自动建新群
+  roomBaseName    String?               @map("room_base_name") // 自动建群群名前缀（≤40 utf8 字符）
+  roomBaseId      Int                   @default(1) @map("room_base_id") // 自动建群起始序号
+  seedChatIds     Json                  @default("[]") @map("seed_chat_ids") // 种子群 chat_id[]（1~5）
+  status          StoreGroupCodeStatus  @default(ACTIVE)
+  createdById     String?               @map("created_by_id")
+  updatedById     String?               @map("updated_by_id")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  createdBy Admin?           @relation("StoreGroupCodeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin?           @relation("StoreGroupCodeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  store     Store            @relation("StoreGroupCode", fields: [storeId], references: [id], onDelete: Cascade)
+  chats     StoreGroupChat[]
+
+  @@index([status])
+  @@map("store_group_codes")
+}
+
+// 门店客户群群级快照：种子群（isSeed=true）+ 按「门店员工群主 + 群名前缀+序号」启发式归入的自动建群。
+model StoreGroupChat {
+  id               String                @id @default(cuid())
+  storeGroupCodeId String                @map("store_group_code_id")
+  chatId           String                @unique @map("chat_id") // 企微客户群 chat_id
+  name             String? // groupchat/get 返回的群名
+  ownerUserid      String?               @map("owner_userid") // 群主企微 userid
+  memberCount      Int                   @default(0) @map("member_count") // 群成员总数
+  customerCount    Int                   @default(0) @map("customer_count") // 外部客户数（type=2）
+  isSeed           Boolean               @default(false) @map("is_seed") // 是否配置的种子群
+  status           StoreGroupChatStatus  @default(NORMAL) // sync 取不到即 DISMISSED
+  syncedAt         DateTime?             @map("synced_at")
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+
+  groupCode StoreGroupCode @relation(fields: [storeGroupCodeId], references: [id], onDelete: Cascade)
+
+  @@index([storeGroupCodeId])
+  @@index([status])
+  @@map("store_group_chats")
 }
 
 // ============================================

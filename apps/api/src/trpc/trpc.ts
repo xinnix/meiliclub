@@ -25,6 +25,7 @@ import { ChannelGuideStoresService } from '../modules/channel/services/channel-g
 import { NotifyService } from '../modules/notify/notify.service';
 import { LiveCodeService } from '../modules/livecode/services/livecode.service';
 import { AreaCodeService } from '../modules/areacode/services/area-code.service';
+import { StoreGroupCodeService } from '../modules/groupcode/services/store-group-code.service';
 import { MomentDraftService } from '../modules/moment/services/moment-draft.service';
 import { MomentLlmService } from '../modules/moment/services/moment-llm.service';
 import { MomentPublishService } from '../modules/moment/services/moment-publish.service';
@@ -70,6 +71,7 @@ let channelBindingServiceInstance: ChannelBindingService | null = null;
 let channelGuideStoresServiceInstance: ChannelGuideStoresService | null = null;
 let liveCodeServiceInstance: LiveCodeService | null = null;
 let areaCodeServiceInstance: AreaCodeService | null = null;
+let storeGroupCodeServiceInstance: StoreGroupCodeService | null = null;
 let settingsServiceInstance: SettingsService | null = null;
 let redisServiceInstance: RedisService | null = null;
 let knowledgeServiceInstance: KnowledgeService | null = null;
@@ -381,6 +383,19 @@ export const getAreaCodeService = (): AreaCodeService => {
     throw new Error('AreaCodeService 未注册（应在 main.ts 启动时通过 setAreaCodeService 注入）');
   }
   return areaCodeServiceInstance;
+};
+
+export const setStoreGroupCodeService = (service: StoreGroupCodeService) => {
+  storeGroupCodeServiceInstance = service;
+};
+
+export const getStoreGroupCodeService = (): StoreGroupCodeService => {
+  if (!storeGroupCodeServiceInstance) {
+    throw new Error(
+      'StoreGroupCodeService 未注册（应在 main.ts 启动时通过 setStoreGroupCodeService 注入）',
+    );
+  }
+  return storeGroupCodeServiceInstance;
 };
 
 export const setMomentDraftService = (service: MomentDraftService) => {

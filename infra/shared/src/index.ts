@@ -2098,6 +2098,54 @@ export type AreaCodeStatus = z.infer<typeof AreaCodeStatusSchema>;
 export type CreateAreaCodeInput = z.infer<typeof CreateAreaCodeSchema>;
 export type UpdateAreaCodeInput = z.infer<typeof UpdateAreaCodeSchema>;
 
+// ============================================
+// StoreGroupCode Schemas（门店客户群：一店一个企微客户群加入群聊码）
+// ============================================
+
+export const StoreGroupCodeStatusSchema = z.enum(['ACTIVE', 'DISABLED']);
+export const StoreGroupChatStatusSchema = z.enum(['NORMAL', 'DISMISSED']);
+
+const SEED_CHAT_IDS_MIN = 1;
+const SEED_CHAT_IDS_MAX = 5;
+const ROOM_BASE_NAME_MAX_CHARS = 40;
+
+/** 种子群：1~5 个不重复的企微客户群 chat_id */
+export const SeedChatIdsSchema = z
+  .array(z.string().trim().min(1))
+  .min(SEED_CHAT_IDS_MIN, `请至少选择 ${SEED_CHAT_IDS_MIN} 个种子群`)
+  .max(SEED_CHAT_IDS_MAX, `最多选择 ${SEED_CHAT_IDS_MAX} 个种子群`)
+  .refine((ids) => new Set(ids).size === ids.length, { message: '种子群不能重复' });
+
+/** 群名前缀：企微 room_base_name 限制 ≤40 字符（按 Unicode 字符计） */
+const RoomBaseNameSchema = z
+  .string()
+  .trim()
+  .min(1, '群名前缀不能为空')
+  .refine((s) => Array.from(s).length <= ROOM_BASE_NAME_MAX_CHARS, {
+    message: `群名前缀 ≤${ROOM_BASE_NAME_MAX_CHARS} 个字符`,
+  });
+
+export const CreateStoreGroupCodeSchema = z.object({
+  storeId: z.string().min(1, '请选择门店'),
+  name: z.string().trim().min(1).max(50).optional(),
+  seedChatIds: SeedChatIdsSchema,
+  roomBaseName: RoomBaseNameSchema.optional(),
+  roomBaseId: z.number().int().min(1, '起始序号须 ≥ 1').max(100000).optional(),
+  remark: z.string().max(200).optional(),
+});
+
+export const UpdateStoreGroupCodeSchema = z.object({
+  name: z.string().trim().min(1).max(50).optional(),
+  seedChatIds: SeedChatIdsSchema.optional(),
+  roomBaseName: RoomBaseNameSchema.optional(),
+  roomBaseId: z.number().int().min(1, '起始序号须 ≥ 1').max(100000).optional(),
+  remark: z.string().max(200).optional(),
+  status: StoreGroupCodeStatusSchema.optional(),
+});
+
+export type CreateStoreGroupCodeInput = z.infer<typeof CreateStoreGroupCodeSchema>;
+export type UpdateStoreGroupCodeInput = z.infer<typeof UpdateStoreGroupCodeSchema>;
+
 // 积分商城类型导出
 export type GiftStatus = z.infer<typeof GiftStatusSchema>;
 export type PointsReasonCode = z.infer<typeof PointsReasonCodeSchema>;

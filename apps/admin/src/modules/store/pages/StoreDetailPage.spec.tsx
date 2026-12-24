@@ -222,9 +222,78 @@ describe('StoreDetailPage（门店 360 详情页）', () => {
       'href',
       '/merchants',
     );
+    expect(screen.getByRole('link', { name: '前往获客码中心-门店群' })).toHaveAttribute(
+      'href',
+      '/live-codes?tab=group',
+    );
 
     fireEvent.click(screen.getByRole('tab', { name: /门店健康趋势/ }));
     expect(await screen.findByText(/综合分 86.5/)).toBeInTheDocument();
     expect(screen.getByText('绿档健康')).toBeInTheDocument();
+  });
+
+  it('已配置门店客户群时展示群数/人数/二维码与自动扩群配置', async () => {
+    mockTrpc.store.getDetail.query.mockResolvedValue({
+      ...STORE_DETAIL,
+      storeGroupCode: {
+        id: 'gc_1',
+        name: '滨江店客户群',
+        state: 'gc_abc123',
+        status: 'ACTIVE',
+        qrUrl: 'https://example.com/qr-group.png',
+        autoCreateRoom: true,
+        roomBaseName: '滨江店福利群',
+        roomBaseId: 1,
+        seedChatIds: ['c1', 'c2'],
+        updatedAt: '2026-12-24T00:00:00.000Z',
+        chats: [
+          {
+            id: 'r1',
+            chatId: 'c1',
+            name: '种子群1',
+            ownerUserid: 'emp1',
+            memberCount: 10,
+            customerCount: 8,
+            isSeed: true,
+            status: 'NORMAL',
+            syncedAt: null,
+          },
+          {
+            id: 'r2',
+            chatId: 'c2',
+            name: '种子群2',
+            ownerUserid: 'emp1',
+            memberCount: 20,
+            customerCount: 18,
+            isSeed: true,
+            status: 'NORMAL',
+            syncedAt: null,
+          },
+          {
+            id: 'r3',
+            chatId: 'c3',
+            name: '已解散群',
+            ownerUserid: 'emp1',
+            memberCount: 99,
+            customerCount: 99,
+            isSeed: false,
+            status: 'DISMISSED',
+            syncedAt: null,
+          },
+        ],
+      },
+    });
+    renderStorePage();
+    await screen.findByRole('heading', { name: '罗丽芬滨江旗舰店' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /获客码与商户进件/ }));
+    expect(await screen.findByText('滨江店客户群')).toBeInTheDocument();
+    expect(screen.getByText('2 群 / 30 人（外部客户 26 人）')).toBeInTheDocument();
+    expect(screen.getByText('滨江店福利群 + 序号（起始 1）')).toBeInTheDocument();
+    expect(screen.getByText('gc_abc123')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /下载群二维码/ })).toHaveAttribute(
+      'href',
+      'https://example.com/qr-group.png',
+    );
   });
 });

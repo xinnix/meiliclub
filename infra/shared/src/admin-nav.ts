@@ -283,11 +283,17 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         label: '获客码中心',
         icon: 'QrcodeOutlined',
         permission: 'livecode:read',
-        anyPermissions: ['livecode:read', 'areacode:read', 'material:read'],
+        anyPermissions: ['livecode:read', 'areacode:read', 'groupcode:read', 'material:read'],
         tabs: [
           { key: 'store', label: '门店活码', permission: 'livecode:read', keywords: ['批量活码'] },
           { key: 'wecom', label: '企微活码', permission: 'livecode:read', keywords: ['联系我'] },
           { key: 'area', label: '区域码', permission: 'areacode:read', keywords: ['就近匹配'] },
+          {
+            key: 'group',
+            label: '门店群',
+            permission: 'groupcode:read',
+            keywords: ['客户群', '群活码'],
+          },
           {
             key: 'welcome',
             label: '加好友欢迎语',
@@ -1044,6 +1050,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       {
         resource: 'areacode',
         label: '区域码（扫码就近匹配门店）',
+        actions: CRUD(),
+      },
+      {
+        resource: 'groupcode',
+        label: '门店客户群（群活码 / 满员自动建群）',
         actions: CRUD(),
       },
       { resource: 'livecode', label: '活码与加好友欢迎语（门店活码 / 企微活码）', actions: CRUD() },
