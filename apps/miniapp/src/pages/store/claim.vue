@@ -208,7 +208,7 @@ onShow(() => {
 
         <view v-if="itemId" class="reco-note">
           <text class="reco-text">{{
-            matchedItem ? '来自你的肌肤报告 · 已为你匹配服务券' : '来自你的肌肤报告 · 到店推荐'
+            matchedItem ? '来自你的肌肤报告 · 已为你匹配服务券' : '到店服务 · 已为你筛选适用门店'
           }}</text>
         </view>
 
@@ -261,6 +261,7 @@ onShow(() => {
           <StorePicker
             :selected-id="selectedStore?.id || ''"
             :disabled="claiming"
+            :service-item-id="itemId"
             @select="onStoreSelect"
             @loaded="onStoresLoaded"
           />

@@ -253,6 +253,7 @@ function AppContent() {
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
           { name: 'skinServiceItem', list: '/products' },
+          { name: 'serviceCategory', list: '/products' },
           { name: 'skinTip', list: '/articles' },
           { name: 'skinReport', list: '/skin-reports' },
           { name: 'order', list: '/orders' },

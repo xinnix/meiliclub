@@ -268,29 +268,61 @@ export type SkinConcernOption = (typeof SKIN_CONCERN_OPTIONS)[number];
 
 export const SkinConcernListSchema = z.array(z.string().min(1).max(20)).max(6).default([]);
 
+// ─── 服务项目分类（两级：parentId=null 一级；parentId 非空 二级）───
+
+export const ServiceCategoryStatusSchema = z.enum(['ACTIVE', 'ARCHIVED']);
+export type ServiceCategoryStatus = z.infer<typeof ServiceCategoryStatusSchema>;
+
+export const CreateServiceCategorySchema = z.object({
+  name: z.string().trim().min(1, '分类名称不能为空').max(30),
+  parentId: z.string().min(1).nullable().optional(),
+  sort: z.number().int().optional().default(0),
+  status: ServiceCategoryStatusSchema.optional().default('ACTIVE'),
+});
+export type CreateServiceCategoryInput = z.infer<typeof CreateServiceCategorySchema>;
+
+export const UpdateServiceCategorySchema = z.object({
+  name: z.string().trim().min(1).max(30).optional(),
+  parentId: z.string().min(1).nullable().optional(),
+  sort: z.number().int().optional(),
+  status: ServiceCategoryStatusSchema.optional(),
+});
+export type UpdateServiceCategoryInput = z.infer<typeof UpdateServiceCategorySchema>;
+
+const SkinServiceItemImagesSchema = z.array(z.string().min(1)).max(9);
+const SkinServiceItemStoreIdsSchema = z.array(z.string().min(1)).max(200);
+
 export const CreateSkinServiceItemSchema = z.object({
   name: z.string().min(1, '项目名称不能为空').max(60),
   category: z.string().max(30).optional(),
+  categoryId: z.string().min(1).nullable().optional(),
   description: z.string().max(500).optional(),
   durationMin: z.number().int().min(0).max(600).optional(),
   priceFen: z.number().int().min(0),
+  originalPriceFen: z.number().int().min(0).nullable().optional(),
   coverImage: z.string().optional(),
+  images: SkinServiceItemImagesSchema.optional().default([]),
   concerns: SkinConcernListSchema.optional(),
   status: SkinServiceItemStatusSchema.optional().default('ACTIVE'),
   sort: z.number().int().optional().default(0),
+  storeIds: SkinServiceItemStoreIdsSchema.optional(),
 });
 export type CreateSkinServiceItemInput = z.infer<typeof CreateSkinServiceItemSchema>;
 
 export const UpdateSkinServiceItemSchema = z.object({
   name: z.string().min(1).max(60).optional(),
   category: z.string().max(30).nullable().optional(),
+  categoryId: z.string().min(1).nullable().optional(),
   description: z.string().max(500).nullable().optional(),
   durationMin: z.number().int().min(0).max(600).nullable().optional(),
   priceFen: z.number().int().min(0).optional(),
+  originalPriceFen: z.number().int().min(0).nullable().optional(),
   coverImage: z.string().nullable().optional(),
+  images: SkinServiceItemImagesSchema.optional(),
   concerns: SkinConcernListSchema.optional(),
   status: SkinServiceItemStatusSchema.optional(),
   sort: z.number().int().optional(),
+  storeIds: SkinServiceItemStoreIdsSchema.optional(),
 });
 export type UpdateSkinServiceItemInput = z.infer<typeof UpdateSkinServiceItemSchema>;
 

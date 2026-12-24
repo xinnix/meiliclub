@@ -19,6 +19,7 @@ import type { SettingsService } from '../../modules/settings/settings.service';
 export const FILE_URL_FIELDS = new Set([
   'coverImage',
   'images',
+  'image', // 门店图（Store.image）
   'avatar',
   'avatarUrl',
   'icon',

@@ -125,6 +125,7 @@ export class StoreCouponClaimService {
         displayPriceFen: true,
         storeScopeType: true,
         storeScopeIds: true,
+        serviceItemId: true,
       },
     });
     if (!template) {
@@ -155,6 +156,30 @@ export class StoreCouponClaimService {
         message: '该门店不在本券可领取范围内',
         errorCode: STORE_COUPON_ERRORS.STORE_OUT_OF_SCOPE,
       });
+    }
+
+    // 服务适用门店（P2）：模板关联服务项目且该服务配置了适用门店时，所选门店必须在其中；
+    // 未配置适用门店保持原行为不限制。与 storeScopeIds 校验叠加生效。
+    if (template.serviceItemId) {
+      const applicableCount = await this.prisma.storeServiceItem.count({
+        where: { serviceItemId: template.serviceItemId, status: 'ACTIVE' },
+      });
+      if (applicableCount > 0) {
+        const link = await this.prisma.storeServiceItem.findFirst({
+          where: {
+            serviceItemId: template.serviceItemId,
+            storeId: store.id,
+            status: 'ACTIVE',
+          },
+          select: { id: true },
+        });
+        if (!link) {
+          throw new BusinessException({
+            message: '该门店不提供此服务项目',
+            errorCode: STORE_COUPON_ERRORS.STORE_OUT_OF_SCOPE,
+          });
+        }
+      }
     }
 
     const secret = this.requireSecret();

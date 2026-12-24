@@ -44,6 +44,12 @@ export function StoreForm({ form, isEdit }: FormProps) {
       tooltip: '小程序订单详情「到店自提」展示用',
     },
     {
+      key: 'image',
+      label: '门店图片',
+      type: 'upload',
+      tooltip: '小程序服务详情/门店卡展示用',
+    },
+    {
       key: 'phone',
       label: '联系电话',
       type: 'input',

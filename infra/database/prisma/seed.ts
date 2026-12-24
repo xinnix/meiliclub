@@ -500,21 +500,46 @@ async function main() {
 
   // 测肤到店项目模板（定制方案 §7.3：推荐先挂总部定义的服务项目模板）。
   // slug 式固定 id upsert + update:{}：运营改过的不回写；demo 数据，生产可 ARCHIVED。
+  console.log('Seeding skin service categories...');
+  const serviceCategories = [
+    { id: 'svc_cat_face', name: '面部护理', parentId: null, sort: 0 },
+    { id: 'svc_cat_hydrate', name: '补水保湿', parentId: 'svc_cat_face', sort: 0 },
+    { id: 'svc_cat_repair', name: '清洁修护', parentId: 'svc_cat_face', sort: 1 },
+    { id: 'svc_cat_bright', name: '提亮焕肤', parentId: 'svc_cat_face', sort: 2 },
+  ] as const;
+  for (const cat of serviceCategories) {
+    await prisma.serviceCategory.upsert({
+      where: { id: cat.id },
+      update: {},
+      create: {
+        id: cat.id,
+        name: cat.name,
+        parentId: cat.parentId,
+        sort: cat.sort,
+        status: 'ACTIVE',
+      },
+    });
+  }
+  console.log(`✅ Seeded skin service categories (${serviceCategories.length})`);
+
   console.log('Seeding skin service items...');
   const skinServiceItems = [
     {
       id: 'skin_svc_hydrate',
       name: '水润焕活护理',
       category: '面部护理',
+      categoryId: 'svc_cat_hydrate',
       description: '针对干燥缺水肌肤的深层补水护理，含导入仪保湿导入。',
       durationMin: 60,
       priceFen: 39800,
+      originalPriceFen: 49800,
       concerns: ['缺水干燥'],
     },
     {
       id: 'skin_svc_soothe',
       name: '屏障修护舒缓护理',
       category: '面部护理',
+      categoryId: 'svc_cat_repair',
       description: '针对泛红敏感与屏障受损的舒缓修护护理。',
       durationMin: 60,
       priceFen: 39800,
@@ -524,6 +549,7 @@ async function main() {
       id: 'skin_svc_pore',
       name: '小气泡深层清洁',
       category: '面部护理',
+      categoryId: 'svc_cat_repair',
       description: '针对毛孔粗大与黑头的深层清洁项目。',
       durationMin: 45,
       priceFen: 29800,
@@ -533,6 +559,7 @@ async function main() {
       id: 'skin_svc_bright',
       name: '焕采提亮护理',
       category: '面部护理',
+      categoryId: 'svc_cat_bright',
       description: '针对肤色暗沉不均的提亮焕采护理。',
       durationMin: 60,
       priceFen: 42800,
@@ -547,13 +574,20 @@ async function main() {
         id: item.id,
         name: item.name,
         category: item.category,
+        categoryId: item.categoryId,
         description: item.description,
         durationMin: item.durationMin,
         priceFen: item.priceFen,
-        concerns: item.concerns,
+        originalPriceFen: 'originalPriceFen' in item ? item.originalPriceFen : null,
+        concerns: [...item.concerns],
         status: 'ACTIVE',
         sort: skinServiceItems.indexOf(item),
       },
+    });
+    // 存量 seed 行补二级分类（幂等：仅 categoryId 为空时回填，不覆盖运营已选分类）
+    await prisma.skinServiceItem.updateMany({
+      where: { id: item.id, categoryId: null },
+      data: { categoryId: item.categoryId },
     });
   }
   console.log('✅ Seeded skin service items (4 demo 项目)');
