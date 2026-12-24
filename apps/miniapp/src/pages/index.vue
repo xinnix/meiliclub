@@ -9,7 +9,12 @@ import { channelApi } from '@/api/channel'
 import { couponApi } from '@/api/coupon'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { giftApi } from '@/api/points'
-import { pickPopupArticle } from '@/utils/article-popup'
+import {
+  markArticlePopupDismissed,
+  pickBannerArticles,
+  pickNormalArticles,
+  pickPopupArticle,
+} from '@/utils/article-display'
 import { isClaimPopupDismissedToday, mergeClaimQueue } from '@/utils/coupon-claim'
 
 definePage({
@@ -38,20 +43,23 @@ const boundStaff = ref<{ name: string; title: string | null; avatar: string | nu
 const boundStoreName = ref('')
 /** 领券弹窗展示队列（券发放反馈 C2+D2）：onShow 拉 grants+points-notices 合并，非空挂载弹窗逐张展示 */
 const pendingClaimQueue = ref<ClaimQueueItem[]>([])
-/** 首页资讯弹窗文章（后台 isPopup 开关；每次 onShow 拉资讯后重新赋值，关闭置 null） */
-const popupArticle = ref<ArticleListItem | null>(null)
 /** 券到账订阅消息模板 id（grants.pending 顶层下发；null=未配置不调订阅授权） */
 const subscribeTmplId = ref<string | null>(null)
+/** 领券队列是否已判定完毕（避免资讯弹窗先闪一下再被领券弹窗压掉） */
+const claimsChecked = ref(false)
+/** 本次进入首页待展示的资讯弹窗（displayType=POPUP 或 isPopup=true，且今天未关闭过） */
+const articlePopup = ref<ArticleListItem | null>(null)
 
-const pinnedArticle = computed(() => articles.value[0])
-const listArticles = computed(() => articles.value.slice(1))
-/** 资讯轮播：置顶优先的前 N 条带封面文章（3–5 条），下方精选内容列表保持原样 */
-const carouselArticles = computed(() => {
-  const withCover = articles.value.filter((a) => !!a.coverImage)
-  const pinned = withCover.filter((a) => a.isPinned)
-  const normal = withCover.filter((a) => !a.isPinned)
-  return [...pinned, ...normal].slice(0, 5)
-})
+/** 头图轮播：仅展示类型 BANNER 的资讯（置顶优先，最多 5 条） */
+const bannerArticles = computed(() => pickBannerArticles(articles.value))
+/** 精选内容列表：仅普通资讯（BANNER 进头图位、POPUP 走弹窗，不重复进列表） */
+const normalArticles = computed(() => pickNormalArticles(articles.value))
+const pinnedArticle = computed(() => normalArticles.value[0])
+const listArticles = computed(() => normalArticles.value.slice(1))
+/** 资讯弹窗：领券弹窗优先，领券队列判定完且为空时才弹 */
+const visibleArticlePopup = computed(() =>
+  claimsChecked.value && pendingClaimQueue.value.length === 0 ? articlePopup.value : null,
+)
 /** 昵称优先；微信静默注册的 wx_ 前缀 username 不直接展示；超 8 字截断 */
 const displayName = computed(() => {
   const n = userInfo.value.nickname?.trim()
@@ -92,6 +100,7 @@ onShow(() => {
   } else {
     resetMemberSnapshot()
     pendingClaimQueue.value = []
+    claimsChecked.value = true
   }
 
   loadArticles({ withPopup: true })
@@ -134,33 +143,40 @@ async function loadBinding() {
  */
 async function loadPendingClaims() {
   if (pendingClaimQueue.value.length > 0) return // 本轮弹窗进行中，onShow 重入不重复拉
-  if (isClaimPopupDismissedToday()) return
-  const [grantsRes, noticesRes] = await Promise.all([
-    couponApi.pendingGrants().catch(() => null),
-    couponApi.pendingPointsNotices().catch(() => null),
-  ])
-  if (grantsRes) subscribeTmplId.value = grantsRes.data?.subscribeTmplId ?? null
-  pendingClaimQueue.value = mergeClaimQueue(
-    grantsRes?.data?.grants ?? [],
-    noticesRes?.data?.notices ?? [],
-  )
+  if (isClaimPopupDismissedToday()) {
+    claimsChecked.value = true
+    return
+  }
+  try {
+    const [grantsRes, noticesRes] = await Promise.all([
+      couponApi.pendingGrants().catch(() => null),
+      couponApi.pendingPointsNotices().catch(() => null),
+    ])
+    if (grantsRes) subscribeTmplId.value = grantsRes.data?.subscribeTmplId ?? null
+    pendingClaimQueue.value = mergeClaimQueue(
+      grantsRes?.data?.grants ?? [],
+      noticesRes?.data?.notices ?? [],
+    )
+  } finally {
+    claimsChecked.value = true
+  }
 }
 
 /**
- * 拉公开资讯列表。withPopup=true（每次 onShow 进首页）时按 isPopup 重新选弹窗文章；
- * 下拉刷新/失败重试不重新选，避免同一页面停留期间重复弹出（关闭后 popupArticle 保持 null）。
+ * 拉公开资讯列表。withPopup=true（每次 onShow 进首页）时重新选弹窗文章；
+ * 下拉刷新/失败重试不重新选，避免同一页面停留期间重复弹出（关闭后 articlePopup 保持 null）。
  */
 async function loadArticles(options: { withPopup?: boolean } = {}) {
   try {
     const res = await articleApi.list(20)
     articles.value = res.data || []
     articlesError.value = false
-    if (options.withPopup) popupArticle.value = pickPopupArticle(articles.value)
+    if (options.withPopup) articlePopup.value = pickPopupArticle(articles.value)
   } catch (error) {
     console.error('加载资讯失败:', error)
     articles.value = []
     articlesError.value = true
-    if (options.withPopup) popupArticle.value = null
+    if (options.withPopup) articlePopup.value = null
   }
 }
 
@@ -194,9 +210,15 @@ function goToArticle(article: ArticleListItem) {
   uni.navigateTo({ url: `/pages/article/detail?id=${article.id}` })
 }
 
-/** 资讯弹窗「查看详情」：先关闭弹窗再跳详情（返回首页 onShow 重新拉资讯，可再次弹出） */
+/** 关闭资讯弹窗：记当天已关闭，本次及当天不再重复弹 */
+function closeArticlePopup() {
+  if (articlePopup.value) markArticlePopupDismissed(articlePopup.value.id)
+  articlePopup.value = null
+}
+
+/** 资讯弹窗「查看详情」：先关闭弹窗再跳详情 */
 function goToArticleFromPopup(id: string) {
-  popupArticle.value = null
+  closeArticlePopup()
   uni.navigateTo({ url: `/pages/article/detail?id=${id}` })
 }
 
@@ -246,30 +268,11 @@ function startScan() {
       <text class="section-error-text">资讯加载失败</text>
       <text class="section-error-retry">点击重试 ›</text>
     </view>
-    <view v-else-if="carouselArticles.length > 0" class="news-section px-4 pt-3">
-      <swiper
-        class="news-swiper"
-        indicator-dots
-        indicator-color="rgba(255, 255, 255, 0.5)"
-        indicator-active-color="#ffffff"
-        autoplay
-        :interval="4000"
-        :duration="400"
-        circular
-      >
-        <swiper-item v-for="article in carouselArticles" :key="article.id">
-          <view class="news-slide" @tap="goToArticle(article)">
-            <image class="news-cover" :src="article.coverImage" mode="aspectFill" />
-            <view class="news-overlay">
-              <view v-if="article.category" class="news-tag">
-                <text class="news-tag-text">{{ article.category }}</text>
-              </view>
-              <text class="news-title">{{ article.title }}</text>
-            </view>
-          </view>
-        </swiper-item>
-      </swiper>
-    </view>
+    <ArticleBannerCarousel
+      v-else-if="bannerArticles.length > 0"
+      :articles="bannerArticles"
+      @select="goToArticle"
+    />
 
     <!-- 专属美容师卡：仅已绑门店美容师时展示，否则整块隐藏（白卡，同原 advisor 材质） -->
     <view v-if="isLoggedIn && boundStaff" class="px-4 pt-3">
@@ -344,7 +347,7 @@ function startScan() {
     <ChannelsLiveCard />
 
     <!-- 精选内容：失败可重试错误行已由上方资讯区块统一承接；空数据整区隐藏 -->
-    <view v-if="articles.length > 0" class="home-bottom-pad px-4 pt-5">
+    <view v-if="normalArticles.length > 0" class="home-bottom-pad px-4 pt-5">
       <view class="section-header">
         <text class="section-title">精选内容</text>
       </view>
@@ -403,20 +406,20 @@ function startScan() {
       </view>
     </view>
 
+    <!-- 资讯弹窗（displayType=POPUP 或 isPopup=true）：今天未关闭过的首条；领券弹窗优先 -->
+    <NewsPopup
+      v-if="visibleArticlePopup"
+      :article="visibleArticlePopup"
+      @close="closeArticlePopup"
+      @go-to-detail="goToArticleFromPopup"
+    />
+
     <!-- 领券弹窗（券发放反馈 C2+D2）：券+积分合并队列非空挂载，逐张展示；先不领/✕ 记当天频控 -->
     <CouponClaimModal
       v-if="pendingClaimQueue.length > 0"
       :queue="pendingClaimQueue"
       :subscribe-tmpl-id="subscribeTmplId"
       @close="pendingClaimQueue = []"
-    />
-
-    <!-- 首页资讯弹窗：领券队列非空时让位领券弹窗（队列关完后 popupArticle 仍在则自然显示） -->
-    <NewsPopup
-      v-if="popupArticle && pendingClaimQueue.length === 0"
-      :article="popupArticle"
-      @close="popupArticle = null"
-      @go-to-detail="goToArticleFromPopup"
     />
   </view>
 </template>
@@ -495,68 +498,6 @@ function startScan() {
   font-weight: 600;
   color: #ffffff;
   letter-spacing: 2rpx;
-}
-
-/* 资讯轮播（原今日为你卡位）：大图 + 底部渐变压字 */
-.news-swiper {
-  height: 320rpx;
-  border-radius: 32rpx;
-  overflow: hidden;
-  background: #efe8f7;
-}
-
-.news-slide {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transition: opacity 0.2s ease;
-
-  &:active {
-    opacity: 0.9;
-  }
-}
-
-.news-cover {
-  width: 100%;
-  height: 100%;
-  display: block;
-  background: rgba(110, 71, 176, 0.08);
-}
-
-.news-overlay {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 56rpx 24rpx 22rpx;
-  background: linear-gradient(180deg, rgba(42, 42, 46, 0) 0%, rgba(42, 42, 46, 0.62) 100%);
-  display: flex;
-  flex-direction: column;
-  gap: 8rpx;
-}
-
-.news-tag {
-  align-self: flex-start;
-  background: rgba(255, 255, 255, 0.9);
-  border-radius: 8rpx;
-  padding: 2rpx 12rpx;
-}
-
-.news-tag-text {
-  font-size: 20rpx;
-  font-weight: 600;
-  color: #6e47b0;
-}
-
-.news-title {
-  font-size: 30rpx;
-  font-weight: 700;
-  color: #ffffff;
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }
 
 /* 专属美容师卡：白卡 + 发丝线（沿用原 advisor 材质），仅已绑美容师时展示 */

@@ -4,6 +4,12 @@ import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { articleApi } from '@/api/article'
 import AppNavBar from '@/components/AppNavBar.vue'
+import {
+  markArticlePopupDismissed,
+  pickBannerArticles,
+  pickNormalArticles,
+  pickPopupArticle,
+} from '@/utils/article-display'
 
 definePage({
   style: {
@@ -20,17 +26,25 @@ const articles = ref<ArticleListItem[]>([])
 const loading = ref(true)
 const loadError = ref(false)
 
-const pinnedArticle = computed(() => articles.value[0])
-const listArticles = computed(() => articles.value.slice(1))
+/** 头图轮播：仅展示类型 BANNER 的资讯（置顶优先，最多 5 条） */
+const bannerArticles = computed(() => pickBannerArticles(articles.value))
+/** 列表：仅普通资讯（BANNER 进头图位、POPUP 走弹窗，不重复进列表） */
+const normalArticles = computed(() => pickNormalArticles(articles.value))
+const pinnedArticle = computed(() => normalArticles.value[0])
+const listArticles = computed(() => normalArticles.value.slice(1))
+/** 本次进入资讯页待展示的弹窗（POPUP 类型且今天未关闭过） */
+const articlePopup = ref<ArticleListItem | null>(null)
 
 async function loadArticles() {
   loading.value = true
   try {
     const res = await articleApi.list(ARTICLE_LIMIT)
     articles.value = res.data || []
+    articlePopup.value = pickPopupArticle(articles.value)
     loadError.value = false
   } catch (error) {
     console.error('加载资讯失败:', error)
+    articlePopup.value = null
     loadError.value = true
   } finally {
     loading.value = false
@@ -53,6 +67,17 @@ function formatDate(dateStr?: string) {
 
 function goToArticle(article: ArticleListItem) {
   uni.navigateTo({ url: `/pages/article/detail?id=${article.id}` })
+}
+
+/** 关闭资讯弹窗：记当天已关闭，本次及当天不再重复弹 */
+function closeArticlePopup() {
+  if (articlePopup.value) markArticlePopupDismissed(articlePopup.value.id)
+  articlePopup.value = null
+}
+
+function goToArticleFromPopup(id: string) {
+  closeArticlePopup()
+  uni.navigateTo({ url: `/pages/article/detail?id=${id}` })
 }
 </script>
 
@@ -77,60 +102,79 @@ function goToArticle(article: ArticleListItem) {
       <text class="state-text">暂无资讯</text>
     </view>
 
-    <view v-else class="content">
-      <!-- 置顶大卡（复用首页精选内容材质） -->
-      <view
-        v-if="pinnedArticle"
-        class="article-hero mt-3 overflow-hidden rounded-xl"
-        @tap="goToArticle(pinnedArticle)"
-      >
-        <image
-          class="hero-cover w-full"
-          :src="pinnedArticle.coverImage || '/static/logo-mark.png'"
-          mode="aspectFill"
-        />
-        <view class="p-4">
-          <view class="flex items-center gap-2">
-            <view v-if="pinnedArticle.category" class="category-tag">
-              <text class="category-tag-text">{{ pinnedArticle.category }}</text>
-            </view>
-            <text v-if="pinnedArticle.isPinned" class="pin-badge">置顶</text>
-          </view>
-          <text class="hero-title mt-2 block">{{ pinnedArticle.title }}</text>
-          <text v-if="pinnedArticle.summary" class="hero-summary mt-1 block">
-            {{ pinnedArticle.summary }}
-          </text>
-          <text class="hero-meta mt-2 block">{{ formatDate(pinnedArticle.publishedAt) }}</text>
-        </view>
-      </view>
+    <view v-else>
+      <!-- 头图轮播（展示类型 BANNER） -->
+      <ArticleBannerCarousel
+        v-if="bannerArticles.length > 0"
+        :articles="bannerArticles"
+        @select="goToArticle"
+      />
 
-      <!-- 文章行卡列表 -->
-      <view class="mt-3 flex flex-col gap-3">
+      <view v-if="normalArticles.length > 0" class="content">
+        <!-- 置顶大卡（复用首页精选内容材质） -->
         <view
-          v-for="article in listArticles"
-          :key="article.id"
-          class="article-row flex gap-3 overflow-hidden rounded-xl p-3"
-          @tap="goToArticle(article)"
+          v-if="pinnedArticle"
+          class="article-hero mt-3 overflow-hidden rounded-xl"
+          @tap="goToArticle(pinnedArticle)"
         >
           <image
-            class="row-cover h-160rpx w-160rpx flex-shrink-0 rounded-lg"
-            :src="article.coverImage || '/static/logo-mark.png'"
+            class="hero-cover w-full"
+            :src="pinnedArticle.coverImage || '/static/logo-mark.png'"
             mode="aspectFill"
           />
-          <view class="min-w-0 flex flex-1 flex-col justify-between">
-            <text class="row-title">{{ article.title }}</text>
-            <view class="flex flex-col gap-1">
-              <text v-if="article.summary" class="row-summary">{{ article.summary }}</text>
-              <view class="flex items-center gap-2">
-                <text v-if="article.category" class="row-meta">{{ article.category }}</text>
-                <text class="row-meta">{{ formatDate(article.publishedAt) }}</text>
-                <text v-if="article.viewCount" class="row-meta">{{ article.viewCount }} 阅读</text>
+          <view class="p-4">
+            <view class="flex items-center gap-2">
+              <view v-if="pinnedArticle.category" class="category-tag">
+                <text class="category-tag-text">{{ pinnedArticle.category }}</text>
+              </view>
+              <text v-if="pinnedArticle.isPinned" class="pin-badge">置顶</text>
+            </view>
+            <text class="hero-title mt-2 block">{{ pinnedArticle.title }}</text>
+            <text v-if="pinnedArticle.summary" class="hero-summary mt-1 block">
+              {{ pinnedArticle.summary }}
+            </text>
+            <text class="hero-meta mt-2 block">{{ formatDate(pinnedArticle.publishedAt) }}</text>
+          </view>
+        </view>
+
+        <!-- 文章行卡列表 -->
+        <view class="mt-3 flex flex-col gap-3">
+          <view
+            v-for="article in listArticles"
+            :key="article.id"
+            class="article-row flex gap-3 overflow-hidden rounded-xl p-3"
+            @tap="goToArticle(article)"
+          >
+            <image
+              class="row-cover h-160rpx w-160rpx flex-shrink-0 rounded-lg"
+              :src="article.coverImage || '/static/logo-mark.png'"
+              mode="aspectFill"
+            />
+            <view class="min-w-0 flex flex-1 flex-col justify-between">
+              <text class="row-title">{{ article.title }}</text>
+              <view class="flex flex-col gap-1">
+                <text v-if="article.summary" class="row-summary">{{ article.summary }}</text>
+                <view class="flex items-center gap-2">
+                  <text v-if="article.category" class="row-meta">{{ article.category }}</text>
+                  <text class="row-meta">{{ formatDate(article.publishedAt) }}</text>
+                  <text v-if="article.viewCount" class="row-meta"
+                    >{{ article.viewCount }} 阅读</text
+                  >
+                </view>
               </view>
             </view>
           </view>
         </view>
       </view>
     </view>
+
+    <!-- 资讯弹窗（展示类型 POPUP）：今天未关闭过的首条 -->
+    <NewsPopup
+      v-if="articlePopup"
+      :article="articlePopup"
+      @close="closeArticlePopup"
+      @go-to-detail="goToArticleFromPopup"
+    />
   </view>
 </template>
 

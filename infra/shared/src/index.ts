@@ -549,6 +549,9 @@ export const ArticleStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'OFFLINE']);
 // 受众（M5-N1，schema.prisma ArticleAudience 同名）：公开端出 CUSTOMER/BOTH，员工端出 STAFF/BOTH
 export const ArticleAudienceSchema = z.enum(['CUSTOMER', 'STAFF', 'BOTH']);
 
+// 展示类型（schema.prisma ArticleDisplayType 同名）：普通=资讯列表；头图=顶部头图位；弹窗=打开首页/资讯弹窗
+export const ArticleDisplayTypeSchema = z.enum(['NORMAL', 'BANNER', 'POPUP']);
+
 /** 员工端资讯分类建议（category 仍是自由文本，这里只做 admin 输入建议与 staffapp chips 聚合词表） */
 export const ARTICLE_STAFF_CATEGORY_SUGGESTIONS = [
   '销售技巧',
@@ -565,6 +568,7 @@ export const CreateArticleSchema = z.object({
   content: z.string().min(1, '内容不能为空'),
   category: z.string().optional(),
   audience: ArticleAudienceSchema.optional().default('CUSTOMER'), // 缺省 CUSTOMER：存量调用零感知
+  displayType: ArticleDisplayTypeSchema.optional().default('NORMAL'), // 缺省 NORMAL：存量调用零感知
   isPinned: z.boolean().optional().default(false),
   isPopup: z.boolean().optional().default(false),
   status: ArticleStatusSchema.optional().default('DRAFT'),
@@ -578,6 +582,7 @@ export const UpdateArticleSchema = z.object({
   content: z.string().min(1).optional(),
   category: z.string().nullable().optional(),
   audience: ArticleAudienceSchema.optional(),
+  displayType: ArticleDisplayTypeSchema.optional(),
   isPinned: z.boolean().optional(),
   isPopup: z.boolean().optional(),
   status: ArticleStatusSchema.optional(),
@@ -2216,6 +2221,7 @@ export type CreatePosOrderInput = z.infer<typeof CreatePosOrderSchema>;
 // 资讯内容类型导出
 export type ArticleStatus = z.infer<typeof ArticleStatusSchema>;
 export type ArticleAudience = z.infer<typeof ArticleAudienceSchema>;
+export type ArticleDisplayType = z.infer<typeof ArticleDisplayTypeSchema>;
 export type CreateArticleInput = z.infer<typeof CreateArticleSchema>;
 export type UpdateArticleInput = z.infer<typeof UpdateArticleSchema>;
 export type KnowledgeNodeType = z.infer<typeof KnowledgeNodeTypeSchema>;
