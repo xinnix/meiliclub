@@ -15,6 +15,13 @@ interface LiveCodeRecord {
   autoTags: { name: string; tagId?: string }[];
 }
 
+interface AcquisitionLinkRecord {
+  id: string;
+  linkId: string;
+  linkName: string;
+  customerChannel: string;
+}
+
 interface TagItem {
   name: string;
   source: 'CHANNEL' | 'LIVECODE' | 'BEHAVIOR' | 'MANUAL';
@@ -80,6 +87,22 @@ export class ExternalContactService {
         };
       }
     }
+    // 获客助手链接归因：LiveCode 未命中且 state 以 ca_ 开头 → 按归因短码匹配 ACTIVE 获客链接
+    let acquisitionLink: AcquisitionLinkRecord | null = null;
+    if (!liveCode && state && state.startsWith('ca_')) {
+      const found = await this.prisma.acquisitionLink.findUnique({
+        where: { customerChannel: state },
+        select: { id: true, linkId: true, linkName: true, customerChannel: true, status: true },
+      });
+      if (found && found.status === 'ACTIVE') {
+        acquisitionLink = {
+          id: found.id,
+          linkId: found.linkId,
+          linkName: found.linkName,
+          customerChannel: found.customerChannel,
+        };
+      }
+    }
     const autoTags = liveCode?.autoTags ?? [];
 
     // 归属销售自动化：加好友那一刻按添加方员工建立归属（首属自动、改派人工）。
@@ -109,9 +132,13 @@ export class ExternalContactService {
           data: {
             externalUserId,
             ownerEmployeeId: existing.ownerEmployeeId ?? ownerEmployeeId,
-            utmSource: liveCode ? liveCode.state : existing.utmSource,
-            // 回流清流失标记（KF 归属路由/分群据此恢复）；活码归因缓存照常合并
-            metadata: this.mergeMetadata(existing.metadata, liveCode, true),
+            utmSource: liveCode
+              ? liveCode.state
+              : acquisitionLink
+                ? acquisitionLink.customerChannel
+                : existing.utmSource,
+            // 回流清流失标记（KF 归属路由/分群据此恢复）；活码/获客链接归因缓存照常合并
+            metadata: this.mergeMetadata(existing.metadata, liveCode, acquisitionLink, true),
             tags: liveCode
               ? (this.mergeAutoTags(
                   existing.tags,
@@ -128,8 +155,15 @@ export class ExternalContactService {
           openId: externalUserId,
           externalUserId,
           ownerEmployeeId,
-          utmSource: liveCode?.state,
-          metadata: liveCode ? { liveCodeId: liveCode.id } : undefined,
+          utmSource: liveCode?.state ?? acquisitionLink?.customerChannel,
+          metadata: liveCode
+            ? { liveCodeId: liveCode.id }
+            : acquisitionLink
+              ? {
+                  acquisitionLinkId: acquisitionLink.id,
+                  acquisitionLinkName: acquisitionLink.linkName,
+                }
+              : undefined,
           tags: liveCode
             ? (autoTags.map((t) =>
                 this.toTag(t, liveCode.id, now),
@@ -154,6 +188,12 @@ export class ExternalContactService {
       payload: {
         corpId: config.corpId,
         ...(liveCode ? { liveCodeName: liveCode.name, liveCodeState: liveCode.state } : {}),
+        ...(acquisitionLink
+          ? {
+              acquisitionLinkId: acquisitionLink.id,
+              acquisitionLinkName: acquisitionLink.linkName,
+            }
+          : {}),
         ...(welcomeCode ? { hasWelcomeCode: true } : {}),
       },
     });
@@ -165,12 +205,14 @@ export class ExternalContactService {
       .catch((err: Error) =>
         this.logger.warn(`OneID 归并失败（不阻断归因）: ${externalUserId} ${err.message}`),
       )
-      .then(() =>
-        this.channelBinding.applyWecomAdd({
+      .then(() => {
+        // 获客链接归因不写 ChannelBinding / 门店绑定（只记 Contact 归因）
+        if (acquisitionLink) return;
+        return this.channelBinding.applyWecomAdd({
           externalUserId,
           ownerWecomUserid,
-        }),
-      )
+        });
+      })
       .catch((err: Error) =>
         this.logger.warn(`美容师绑定失败（不阻断归因）: ${externalUserId} ${err.message}`),
       );
@@ -196,7 +238,15 @@ export class ExternalContactService {
 
     this.logger.log(
       `活码归因: ${externalUserId} ${
-        liveCode ? '→ ' + liveCode.name + ' (' + liveCode.state + ')' : '（无活码匹配，仅关联）'
+        liveCode
+          ? '→ ' + liveCode.name + ' (' + liveCode.state + ')'
+          : acquisitionLink
+            ? '→ 获客链接 ' +
+              acquisitionLink.linkName +
+              ' (' +
+              acquisitionLink.customerChannel +
+              ')'
+            : '（无活码/获客链接匹配，仅关联）'
       }`,
     );
   }
@@ -246,15 +296,21 @@ export class ExternalContactService {
   private mergeMetadata(
     metadata: Prisma.JsonValue | null | undefined,
     liveCode: LiveCodeRecord | null,
+    acquisitionLink: AcquisitionLinkRecord | null = null,
     clearLost = false,
   ): Prisma.JsonObject | undefined {
-    if (!liveCode && !clearLost) return undefined;
+    if (!liveCode && !acquisitionLink && !clearLost) return undefined;
     const next: Record<string, any> = { ...((metadata as Record<string, any>) ?? {}) };
     if (clearLost) next.lostExternalAt = null;
     if (liveCode) {
       next.liveCodeId = liveCode.id;
       next.liveCodeState = liveCode.state;
       next.addedAt = new Date().toISOString();
+    }
+    if (acquisitionLink) {
+      next.acquisitionLinkId = acquisitionLink.id;
+      next.acquisitionLinkName = acquisitionLink.linkName;
+      next.acquiredAt = new Date().toISOString();
     }
     return next;
   }

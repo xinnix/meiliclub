@@ -283,6 +283,9 @@ export type StoreGroupCodeStatus = z.infer<typeof StoreGroupCodeStatusEnum>;
 export const StoreGroupChatStatusEnum = z.enum(['NORMAL', 'DISMISSED']);
 export type StoreGroupChatStatus = z.infer<typeof StoreGroupChatStatusEnum>;
 
+export const AcquisitionLinkStatusEnum = z.enum(['ACTIVE', 'DELETED']);
+export type AcquisitionLinkStatus = z.infer<typeof AcquisitionLinkStatusEnum>;
+
 export const KnowledgeDocStatusEnum = z.enum([
   'UPLOADED',
   'PARSING',

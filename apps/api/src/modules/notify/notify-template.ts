@@ -10,8 +10,12 @@ import type { SettingsService } from '../settings/settings.service';
 // ============================================
 
 export type NotifyChannel = 'WECOM_APP';
-export type NotifyRecipientType = 'STAFF' | 'USER';
-export type NotifyBizType = 'STAFF.BEAUTICIAN_BOUND' | 'STAFF.PROFIT_SHARING_RECORDED';
+export type NotifyRecipientType = 'STAFF' | 'USER' | 'ADMIN';
+export type NotifyBizType =
+  | 'STAFF.BEAUTICIAN_BOUND'
+  | 'STAFF.PROFIT_SHARING_RECORDED'
+  | 'ACQUISITION.QUOTA_ALERT'
+  | 'ACQUISITION.LINK_ALERT';
 
 /** 员工端 staffapp 默认 AppID（mono staffapp 小程序） */
 export const STAFF_MINIAPP_APPID_DEFAULT = 'wx379969ae538733fc';
@@ -117,6 +121,34 @@ export const NOTIFY_RULES: Record<NotifyBizType, NotifyRuleDef> = {
         body: `订单 ${orderNo} 已确认收货，您分得 ¥${(amountFen / 100).toFixed(2)}${meta ? `（${meta}）` : ''}`,
         appid: resolveStaffMiniAppId(settings),
         page: buildStaffProfitSharingDetailPage(ledgerId),
+      };
+    },
+  },
+  'ACQUISITION.QUOTA_ALERT': {
+    bizType: 'ACQUISITION.QUOTA_ALERT',
+    channel: 'WECOM_APP',
+    recipientType: 'STAFF',
+    enabledSettingKey: 'NOTIFY_ACQUISITION_QUOTA_ENABLED',
+    buildCard({ vars, settings }) {
+      return {
+        title: typeof vars.title === 'string' && vars.title ? vars.title : '获客助手额度告警',
+        body: typeof vars.body === 'string' ? vars.body : '',
+        appid: resolveStaffMiniAppId(settings),
+        page: 'pages/index/today',
+      };
+    },
+  },
+  'ACQUISITION.LINK_ALERT': {
+    bizType: 'ACQUISITION.LINK_ALERT',
+    channel: 'WECOM_APP',
+    recipientType: 'STAFF',
+    enabledSettingKey: 'NOTIFY_ACQUISITION_LINK_ENABLED',
+    buildCard({ vars, settings }) {
+      return {
+        title: typeof vars.title === 'string' && vars.title ? vars.title : '获客链接告警',
+        body: typeof vars.body === 'string' ? vars.body : '',
+        appid: resolveStaffMiniAppId(settings),
+        page: 'pages/index/today',
       };
     },
   },

@@ -29,6 +29,7 @@ import { EmployeeModule } from './modules/employee/module';
 import { LivecodeModule } from './modules/livecode/module';
 import { AreacodeModule } from './modules/areacode/module';
 import { GroupcodeModule } from './modules/groupcode/module';
+import { AcquisitionLinkModule } from './modules/acquisitionlink/module';
 import { MomentModule } from './modules/moment/module';
 import { ContentModule } from './modules/content/module';
 import { SidebarModule } from './modules/sidebar/module';
@@ -122,6 +123,7 @@ import { EventModule } from './modules/event/module';
     LivecodeModule,
     AreacodeModule,
     GroupcodeModule,
+    AcquisitionLinkModule,
     MomentModule,
     ContentModule,
     SidebarModule,

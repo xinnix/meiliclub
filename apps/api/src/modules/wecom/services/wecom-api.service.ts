@@ -622,6 +622,180 @@ export class WecomApiService {
     );
   }
 
+  // ─── 获客助手获客链接 customer_acquisition（线上活动/渠道加好友链接）───
+
+  /**
+   * 获取当前有效且本应用创建的获客链接 id 列表（不返回详情，需逐条 get）
+   * POST /cgi-bin/externalcontact/customer_acquisition/list_link
+   */
+  async listAcquisitionLinks(
+    accessToken: string,
+    params: { limit?: number; cursor?: string } = {},
+  ): Promise<{ link_id_list?: string[]; next_cursor?: string }> {
+    const body: Record<string, any> = {};
+    if (params.limit !== undefined) body.limit = params.limit;
+    if (params.cursor) body.cursor = params.cursor;
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/customer_acquisition/list_link?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 获取获客链接详情（link + range + priority_option）
+   * POST /cgi-bin/externalcontact/customer_acquisition/get
+   */
+  async getAcquisitionLink(accessToken: string, linkId: string): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/customer_acquisition/get?access_token=${accessToken}`,
+      { link_id: linkId },
+    );
+  }
+
+  /**
+   * 创建获客链接
+   * POST /cgi-bin/externalcontact/customer_acquisition/create_link
+   * range.user_list 与 range.department_list 不可同时为空，覆盖总人数 ≤500；
+   * priority_option.priority_type=2 时 priority_userid_list 必填（≤1000）。
+   */
+  async createAcquisitionLink(
+    accessToken: string,
+    params: {
+      linkName: string;
+      range: { userList?: string[]; departmentList?: number[] };
+      skipVerify?: boolean;
+      priorityOption?: { priorityType: 1 | 2; priorityUseridList?: string[] };
+      markSource?: boolean;
+    },
+  ): Promise<{ link?: { link_id: string; link_name: string; url: string; create_time?: number } }> {
+    const range: Record<string, any> = {};
+    if (params.range.userList?.length) range.user_list = params.range.userList;
+    if (params.range.departmentList?.length) range.department_list = params.range.departmentList;
+    const body: Record<string, any> = {
+      link_name: params.linkName,
+      range,
+    };
+    if (params.skipVerify !== undefined) body.skip_verify = params.skipVerify;
+    if (params.priorityOption) {
+      body.priority_option = {
+        priority_type: params.priorityOption.priorityType,
+        ...(params.priorityOption.priorityUseridList?.length
+          ? { priority_userid_list: params.priorityOption.priorityUseridList }
+          : {}),
+      };
+    }
+    if (params.markSource !== undefined) body.mark_source = params.markSource;
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/customer_acquisition/create_link?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 更新获客链接（range / priority_option 覆盖式，传当前完整值）
+   * POST /cgi-bin/externalcontact/customer_acquisition/update_link
+   */
+  async updateAcquisitionLink(
+    accessToken: string,
+    params: {
+      linkId: string;
+      linkName?: string;
+      range?: { userList?: string[]; departmentList?: number[] };
+      skipVerify?: boolean;
+      priorityOption?: { priorityType: 1 | 2; priorityUseridList?: string[] } | null;
+      markSource?: boolean;
+    },
+  ): Promise<{ errcode: number; errmsg?: string }> {
+    const body: Record<string, any> = { link_id: params.linkId };
+    if (params.linkName !== undefined) body.link_name = params.linkName;
+    if (params.range !== undefined) {
+      body.range = {
+        user_list: params.range.userList ?? [],
+        department_list: params.range.departmentList ?? [],
+      };
+    }
+    if (params.skipVerify !== undefined) body.skip_verify = params.skipVerify;
+    if (params.markSource !== undefined) body.mark_source = params.markSource;
+    if (params.priorityOption) {
+      body.priority_option = {
+        priority_type: params.priorityOption.priorityType,
+        ...(params.priorityOption.priorityUseridList?.length
+          ? { priority_userid_list: params.priorityOption.priorityUseridList }
+          : {}),
+      };
+    }
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/customer_acquisition/update_link?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 删除获客链接（删除后不可用；API 删除不触发 delete_link 回调）
+   * POST /cgi-bin/externalcontact/customer_acquisition/delete_link
+   */
+  async deleteAcquisitionLink(accessToken: string, linkId: string): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/customer_acquisition/delete_link?access_token=${accessToken}`,
+      { link_id: linkId },
+    );
+  }
+
+  /**
+   * 获取通过获客链接添加的客户列表（只读）
+   * POST /cgi-bin/externalcontact/customer_acquisition/customer
+   * limit ≤1000；返回 customer_list: [{ external_userid, userid, chat_status, state }]
+   */
+  async getAcquisitionCustomers(
+    accessToken: string,
+    params: { linkId: string; limit?: number; cursor?: string },
+  ): Promise<{
+    customer_list?: Array<{
+      external_userid: string;
+      userid?: string;
+      chat_status?: number;
+      state?: string;
+    }>;
+    next_cursor?: string;
+  }> {
+    const body: Record<string, any> = { link_id: params.linkId };
+    if (params.limit !== undefined) body.limit = params.limit;
+    if (params.cursor) body.cursor = params.cursor;
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/customer_acquisition/customer?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 获客链接统计（仅可查最近 180 天，起止相差 ≤30 天，日粒度闭区间秒级时间戳）
+   * POST /cgi-bin/externalcontact/customer_acquisition/statistic
+   */
+  async getAcquisitionStatistic(
+    accessToken: string,
+    params: { linkId: string; startTime: number; endTime: number },
+  ): Promise<{ click_link_customer_cnt?: number; new_customer_cnt?: number }> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/customer_acquisition/statistic?access_token=${accessToken}`,
+      {
+        link_id: params.linkId,
+        start_time: params.startTime,
+        end_time: params.endTime,
+      },
+    );
+  }
+
+  /**
+   * 获取获客助手额度（GET）
+   * GET /cgi-bin/externalcontact/customer_acquisition_quota
+   * 返回 { total, balance, quota_list: [{ expire_date, balance }] }
+   */
+  async getAcquisitionQuota(accessToken: string): Promise<any> {
+    return this.get(
+      `${WECOM_API_BASE}/externalcontact/customer_acquisition_quota?access_token=${accessToken}`,
+    );
+  }
+
   /**
    * 上传临时素材（图片），返回 media_id（3 天有效）
    * POST /cgi-bin/media/upload?access_token=TOKEN&type=image

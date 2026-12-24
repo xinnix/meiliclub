@@ -49,6 +49,7 @@ import { RuleListPage, LedgersHubPage, ProfitSharingHubPage } from './modules/se
 import { ItemcodeClaimListPage, ItemcodeInboxHubPage } from './modules/itemcode';
 import { PosPage } from './modules/pos';
 import { LiveCodesPage } from './modules/growth/live-code';
+import { AcquisitionLinkListPage } from './modules/growth/acquisition-link';
 import { StaffTasksHubPage } from './modules/copilot';
 import { KnowledgeListPage } from './modules/knowledge';
 import { ContentStudioHubPage } from './modules/content';
@@ -86,6 +87,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/channel-org': <ChannelOrgHubPage />,
   '/channel-bindings': <ChannelBindingListPage />,
   '/live-codes': <LiveCodesPage />,
+  '/acquisition-links': <AcquisitionLinkListPage />,
   // 商品与交易
   '/products': <ProductsHubPage />,
   '/orders': <OrdersHubPage />,
@@ -264,6 +266,7 @@ function AppContent() {
           { name: 'liveCode', list: '/live-codes' },
           { name: 'areaCode', list: '/live-codes' },
           { name: 'storeGroupCode', list: '/live-codes' },
+          { name: 'acquisitionLink', list: '/acquisition-links' },
           { name: 'moment', list: '/content-tasks' },
           { name: 'contactTag', list: '/customer-tags' },
           { name: 'tagDef', list: '/customer-tags' },

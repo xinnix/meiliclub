@@ -2146,6 +2146,59 @@ export const UpdateStoreGroupCodeSchema = z.object({
 export type CreateStoreGroupCodeInput = z.infer<typeof CreateStoreGroupCodeSchema>;
 export type UpdateStoreGroupCodeInput = z.infer<typeof UpdateStoreGroupCodeSchema>;
 
+// ============================================
+// AcquisitionLink Schemas（获客助手获客链接：活动/渠道维度加好友链接）
+// ============================================
+export const AcquisitionLinkStatusSchema = z.enum(['ACTIVE', 'DELETED']);
+
+/** 企微 link_name ≤30 字符 */
+export const ACQUISITION_LINK_NAME_MAX_CHARS = 30;
+/** 接待成员 userid 上限（企微 range.user_list ≤500） */
+export const ACQUISITION_RANGE_USERS_MAX = 500;
+/** 接待部门覆盖人数上限（企微 range 覆盖总人数 ≤500） */
+export const ACQUISITION_RANGE_DEPT_COVERAGE_MAX = 500;
+/** priority_type=2 优先成员上限（≤1000） */
+export const ACQUISITION_PRIORITY_USERS_MAX = 1000;
+
+const AcquisitionLinkNameSchema = z
+  .string()
+  .trim()
+  .min(1, '链接名不能为空')
+  .refine((s) => Array.from(s).length <= ACQUISITION_LINK_NAME_MAX_CHARS, {
+    message: `链接名 ≤${ACQUISITION_LINK_NAME_MAX_CHARS} 个字符（企微限制）`,
+  });
+
+export const CreateAcquisitionLinkSchema = z.object({
+  linkName: AcquisitionLinkNameSchema,
+  campaignName: z.string().trim().max(100).optional(),
+  rangeUserids: z.array(z.string().trim().min(1)).max(ACQUISITION_RANGE_USERS_MAX).default([]),
+  rangeDeptIds: z.array(z.number().int().nonnegative()).max(500).default([]),
+  skipVerify: z.boolean().default(true),
+  markSource: z.boolean().default(true),
+  priorityType: z
+    .union([z.literal(1), z.literal(2)])
+    .nullable()
+    .optional(),
+  priorityUserids: z.array(z.string().trim().min(1)).max(ACQUISITION_PRIORITY_USERS_MAX).optional(),
+});
+
+export const UpdateAcquisitionLinkSchema = z.object({
+  linkName: AcquisitionLinkNameSchema.optional(),
+  campaignName: z.string().trim().max(100).optional(),
+  rangeUserids: z.array(z.string().trim().min(1)).max(ACQUISITION_RANGE_USERS_MAX).optional(),
+  rangeDeptIds: z.array(z.number().int().nonnegative()).max(500).optional(),
+  skipVerify: z.boolean().optional(),
+  markSource: z.boolean().optional(),
+  priorityType: z
+    .union([z.literal(1), z.literal(2)])
+    .nullable()
+    .optional(),
+  priorityUserids: z.array(z.string().trim().min(1)).max(ACQUISITION_PRIORITY_USERS_MAX).optional(),
+});
+
+export type CreateAcquisitionLinkInput = z.infer<typeof CreateAcquisitionLinkSchema>;
+export type UpdateAcquisitionLinkInput = z.infer<typeof UpdateAcquisitionLinkSchema>;
+
 // 积分商城类型导出
 export type GiftStatus = z.infer<typeof GiftStatusSchema>;
 export type PointsReasonCode = z.infer<typeof PointsReasonCodeSchema>;
