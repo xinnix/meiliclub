@@ -17,6 +17,12 @@ const audienceOptions = [
   { value: 'BOTH', label: '双端' },
 ];
 
+const displayTypeOptions = [
+  { value: 'NORMAL', label: '普通' },
+  { value: 'BANNER', label: '头图' },
+  { value: 'POPUP', label: '弹窗' },
+];
+
 const fields: FieldDefinition[] = [
   {
     key: 'title',
@@ -74,6 +80,28 @@ const fields: FieldDefinition[] = [
       >
         <Radio.Group optionType="button">
           {audienceOptions.map((o) => (
+            <Radio.Button key={o.value} value={o.value}>
+              {o.label}
+            </Radio.Button>
+          ))}
+        </Radio.Group>
+      </Form.Item>
+    ),
+  },
+  {
+    key: 'displayType',
+    label: '展示类型',
+    type: 'custom',
+    tooltip: '普通=资讯列表条目；头图=资讯/首页顶部头图位；弹窗=打开首页/资讯时弹窗展示',
+    render: () => (
+      <Form.Item
+        name="displayType"
+        label="展示类型"
+        initialValue="NORMAL"
+        tooltip="普通=资讯列表条目；头图=资讯/首页顶部头图位；弹窗=打开首页/资讯时弹窗展示"
+      >
+        <Radio.Group optionType="button">
+          {displayTypeOptions.map((o) => (
             <Radio.Button key={o.value} value={o.value}>
               {o.label}
             </Radio.Button>

@@ -601,6 +601,13 @@ enum ArticleAudience {
   BOTH // 双端
 }
 
+// 资讯展示类型：普通=资讯列表条目；头图=资讯/首页顶部轮播头图；弹窗=打开首页/资讯时弹窗展示
+enum ArticleDisplayType {
+  NORMAL // 普通（存量默认）
+  BANNER // 头图
+  POPUP // 弹窗
+}
+
 // 销售任务类型（通用任务引擎：系统事件生成 + admin 手建，派单归属销售）
 // B-P1 D1：追加员工端任务类型（拆分方案 §4.3 货/顾客任务表）
 enum CopilotTaskType {
@@ -1245,6 +1252,7 @@ model Article {
   isPinned    Boolean         @default(false) @map("is_pinned") // 置顶：首页精选内容首位大卡
   status      ArticleStatus   @default(DRAFT)
   audience    ArticleAudience @default(CUSTOMER) // 受众（M5-N1）：公开端 CUSTOMER/BOTH，员工端 STAFF/BOTH
+  displayType ArticleDisplayType @default(NORMAL) @map("display_type") // 展示类型（头图/弹窗/普通）
   aiSummary   Json?           @map("ai_summary") // AI 总结缓存（M5-N2）：{points: string[3], takeaway, generatedAt, model?}；员工首开详情懒生成，单份不按角色分版
   sort        Int             @default(0) // 数值小在前
   publishedAt DateTime?       @map("published_at") // 首次发布时间，编辑不刷新
@@ -1263,6 +1271,7 @@ model Article {
 
   @@index([status])
   @@index([isPinned])
+  @@index([displayType])
   @@index([publishedAt])
   @@index([deletedAt])
   @@map("articles")

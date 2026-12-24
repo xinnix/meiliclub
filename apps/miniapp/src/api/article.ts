@@ -4,6 +4,9 @@
 import { API_ENDPOINTS } from '@/config/api'
 import { http } from '@/utils/http'
 
+/** 展示类型：普通=资讯列表条目；头图=资讯/首页顶部头图位；弹窗=打开首页/资讯时弹窗展示 */
+export type ArticleDisplayType = 'NORMAL' | 'BANNER' | 'POPUP'
+
 export interface ArticleListItem {
   id: string
   title: string
@@ -11,6 +14,8 @@ export interface ArticleListItem {
   coverImage?: string
   category?: string
   isPinned: boolean
+  /** 缺省按 NORMAL 处理（兼容旧接口响应） */
+  displayType?: ArticleDisplayType
   publishedAt?: string
   viewCount?: number
 }

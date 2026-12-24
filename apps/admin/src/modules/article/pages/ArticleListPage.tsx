@@ -11,6 +11,7 @@ interface ArticleRecord {
   title: string;
   category?: string;
   audience?: string;
+  displayType?: string;
   status: string;
   isPinned: boolean;
   viewCount: number;
@@ -31,6 +32,18 @@ const audienceFilterOptions = [
   { value: 'BOTH', label: '双端' },
 ];
 
+const displayTypeLabels: Record<string, string> = {
+  NORMAL: '普通',
+  BANNER: '头图',
+  POPUP: '弹窗',
+};
+
+const displayTypeFilterOptions = [
+  { value: 'NORMAL', label: '普通' },
+  { value: 'BANNER', label: '头图' },
+  { value: 'POPUP', label: '弹窗' },
+];
+
 const columns: ColumnType<ArticleRecord>[] = [
   { title: '标题', dataIndex: 'title', key: 'title', width: 260 },
   {
@@ -46,6 +59,13 @@ const columns: ColumnType<ArticleRecord>[] = [
     key: 'audience',
     width: 80,
     render: (val: string) => audienceLabels[val] || '-',
+  },
+  {
+    title: '展示类型',
+    dataIndex: 'displayType',
+    key: 'displayType',
+    width: 90,
+    render: (val: string) => displayTypeLabels[val] || '普通',
   },
   {
     title: '状态',
@@ -100,6 +120,12 @@ export function ArticleListPage() {
           type: 'select',
           placeholder: '受众',
           options: audienceFilterOptions,
+        },
+        {
+          field: 'displayType',
+          type: 'select',
+          placeholder: '展示类型',
+          options: displayTypeFilterOptions,
         },
       ]}
       permissions={{

@@ -32,6 +32,16 @@ describe('ArticleService 公开端受众过滤（M5-N1）', () => {
     );
   });
 
+  it('列表出参 select 带 displayType（头图/弹窗/普通），默认存量 NORMAL', async () => {
+    const { service, prisma } = setup();
+    await service.listPublished(20);
+    expect(prisma.article.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({ displayType: true }),
+      }),
+    );
+  });
+
   it('详情同样过滤受众：STAFF-only 文章查无且不进浏览量自增分支', async () => {
     const { service, prisma } = setup();
     prisma.article.findFirst.mockResolvedValueOnce(null);

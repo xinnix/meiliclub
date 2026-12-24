@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import type { ArticleListItem } from '@/api/article'
+import { computed } from 'vue'
 
+/**
+ * 资讯弹窗（展示类型 POPUP）：父级控制挂载与频控（关闭记当天），本组件纯展示。
+ * 遮罩/✕ 关闭；主按钮「查看详情」跳详情并同步关闭。
+ */
 interface Props {
-  news: {
-    id: string
-    title: string
-    bannerUrl?: string
-    content?: string
-  }
+  article: ArticleListItem
 }
 
 const props = defineProps<Props>()
@@ -16,55 +16,36 @@ const emit = defineEmits<{
   goToDetail: [id: string]
 }>()
 
-// 是否显示弹窗
-const visible = ref(true)
-
-// 关闭弹窗
 function handleClose() {
-  visible.value = false
-  // 记录用户关闭次数
-  const closedPopups = uni.getStorageSync('closedPopups') || {}
-  const record = closedPopups[props.news.id] || { count: 0, lastClosed: null }
-
-  // 增加关闭次数
-  closedPopups[props.news.id] = {
-    count: record.count + 1,
-    lastClosed: new Date().toISOString(),
-  }
-
-  uni.setStorageSync('closedPopups', closedPopups)
   emit('close')
 }
 
-// 查看详情
 function handleViewDetail() {
-  handleClose()
-  emit('goToDetail', props.news.id)
+  emit('goToDetail', props.article.id)
 }
 
-// 格式化内容摘要
+// 正文摘要（列表接口不返回 content，优先展示 summary）
 const contentSummary = computed(() => {
-  if (!props.news.content) return ''
-  // 移除 HTML 标签，提取纯文本
-  const text = props.news.content.replace(/<[^>]*>/g, '')
-  return text.length > 100 ? `${text.substring(0, 100)}...` : text
+  const summary = props.article.summary?.trim()
+  if (!summary) return ''
+  return summary.length > 100 ? `${summary.substring(0, 100)}...` : summary
 })
 </script>
 
 <template>
   <!-- 自定义弹窗遮罩层 -->
-  <view v-if="visible" class="popup-mask" @click="handleClose">
+  <view class="popup-mask" @click="handleClose">
     <view class="popup-wrapper" @click.stop>
       <view class="popup-container">
         <!-- Banner 图片 -->
-        <view v-if="news.bannerUrl" class="popup-banner">
-          <image :src="news.bannerUrl" mode="aspectFill" class="banner-image" />
+        <view v-if="article.coverImage" class="popup-banner">
+          <image :src="article.coverImage" mode="aspectFill" class="banner-image" />
         </view>
 
         <!-- 标题 -->
         <view class="popup-title">
           <text class="title-text">
-            {{ news.title }}
+            {{ article.title }}
           </text>
         </view>
 
