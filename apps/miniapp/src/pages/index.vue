@@ -16,6 +16,7 @@ import {
   pickPopupArticle,
 } from '@/utils/article-display'
 import { isClaimPopupDismissedToday, mergeClaimQueue } from '@/utils/coupon-claim'
+import { resolveMineStoreStaffView } from '@/utils/mine-page'
 
 definePage({
   type: 'home',
@@ -35,12 +36,10 @@ const articles = ref<ArticleListItem[]>([])
 const gifts = ref<GiftCard[]>([])
 const userInfo = ref<{ id?: string; nickname?: string; avatar?: string; username?: string }>({})
 
-// ─── 专属美容师卡 ─────────────────────────────────────────────
+// ─── 专属美容师卡（与我的页门店合并卡同源口径） ─────────────
 const greeting = ref('')
-/** 已绑美容师（独立卡渲染条件）；binding 失败/未绑为 null → 整块隐藏 */
-const boundStaff = ref<{ name: string; title: string | null; avatar: string | null } | null>(null)
-/** 绑定门店名（美容师卡副行） */
-const boundStoreName = ref('')
+/** 渠道绑定快照：与我的页「我的门店」合并卡共用 resolveMineStoreStaffView */
+const storeView = ref(resolveMineStoreStaffView(null))
 /** 领券弹窗展示队列（券发放反馈 C2+D2）：onShow 拉 grants+points-notices 合并，非空挂载弹窗逐张展示 */
 const pendingClaimQueue = ref<ClaimQueueItem[]>([])
 /** 券到账订阅消息模板 id（grants.pending 顶层下发；null=未配置不调订阅授权） */
@@ -82,11 +81,6 @@ function computeGreeting(): string {
   return '晚上好'
 }
 
-/** 姓名首字圆块兜底（同 store/bound.vue avatarLetter 惯例） */
-function avatarLetter(name: string): string {
-  return name.trim().slice(0, 1) || '美'
-}
-
 onShow(() => {
   const token = uni.getStorageSync('token')
   isLoggedIn.value = !!token
@@ -117,23 +111,16 @@ onPullDownRefresh(async () => {
 /** 未登录：清空会员态（美容师卡不渲染） */
 function resetMemberSnapshot() {
   userInfo.value = {}
-  boundStaff.value = null
-  boundStoreName.value = ''
+  storeView.value = resolveMineStoreStaffView(null)
 }
 
 /** 渠道绑定：仅用于已绑美容师卡；失败/未绑静默整块隐藏（401 属预期） */
 async function loadBinding() {
   try {
     const res = await channelApi.getBinding()
-    const binding = res.data?.binding
-    const staff = binding?.storeStaff
-    boundStaff.value = staff
-      ? { name: staff.name, title: staff.title ?? null, avatar: staff.avatar?.trim() || null }
-      : null
-    boundStoreName.value = binding?.store?.name || ''
+    storeView.value = resolveMineStoreStaffView(res.data?.binding ?? null)
   } catch {
-    boundStaff.value = null
-    boundStoreName.value = ''
+    storeView.value = resolveMineStoreStaffView(null)
   }
 }
 
@@ -274,26 +261,30 @@ function startScan() {
       @select="goToArticle"
     />
 
-    <!-- 专属美容师卡：仅已绑门店美容师时展示，否则整块隐藏（白卡，同原 advisor 材质） -->
-    <view v-if="isLoggedIn && boundStaff" class="px-4 pt-3">
+    <!-- 专属美容师卡：仅已绑门店美容师时展示，否则整块隐藏（白卡，与我的页门店合并卡同源口径） -->
+    <view v-if="isLoggedIn && storeView.bound && storeView.staff" class="px-4 pt-3">
       <view class="staff-card" @tap="goToMyStore">
         <image
-          v-if="boundStaff.avatar"
+          v-if="storeView.staff.avatar"
           class="staff-avatar"
-          :src="boundStaff.avatar"
+          :src="storeView.staff.avatar"
           mode="aspectFill"
         />
         <view v-else class="staff-avatar staff-avatar-fallback">
-          <text class="staff-avatar-letter">{{ avatarLetter(boundStaff.name) }}</text>
+          <text class="staff-avatar-letter">{{ storeView.staff.initial }}</text>
         </view>
         <view class="staff-meta">
           <view class="staff-name-row">
-            <text class="staff-name">{{ boundStaff.name }}</text>
-            <text v-if="boundStaff.title" class="staff-title">{{ boundStaff.title }}</text>
+            <text class="staff-name">{{ storeView.staff.name }}</text>
+            <text v-if="storeView.staff.title" class="staff-title">{{
+              storeView.staff.title
+            }}</text>
           </view>
-          <text v-if="boundStoreName" class="staff-sub">{{ boundStoreName }}</text>
+          <text v-if="storeView.storeName" class="staff-sub"
+            >专属美容师 · {{ storeView.storeName }}</text
+          >
         </view>
-        <text class="staff-link">她的门店 ›</text>
+        <text class="staff-link">我的门店 ›</text>
       </view>
     </view>
 

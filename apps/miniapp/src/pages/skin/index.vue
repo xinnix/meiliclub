@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { SkinMeta } from '@/api/skin'
 /**
- * 测肤页（A-P2，定制方案 §7.3，已从 tabBar 改为普通页）：分段「测肤 / 测肤记录」。
- * 测肤 = 四道单选问卷 + 照片用途授权（拍照/报告仍独立页）；测肤记录 = SkinRecordList。
- * meta/记录按需加载（首次可见才请求），跨段切换保持状态；
+ * 肌肤档案页（A-P2，定制方案 §7.3，已从 tabBar 改为普通页；我的页合并卡统一入口）：
+ * 分段「AI 测肤 / 测肤记录」。测肤 = 四道单选问卷 + 照片用途授权（拍照/报告仍独立页）；
+ * 测肤记录 = SkinRecordList。meta/记录按需加载（首次可见才请求），跨段切换保持状态；
  * 其他页跳转经 storage 标记 skinTab=record 落在记录段（navigateTo 不带 query，沿用 storage 标记）。
  */
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
@@ -142,15 +142,18 @@ onShow(async () => {
 <template>
   <view class="page-root">
     <AppNavBar />
-    <text class="mc-page-title">AI 测肤</text>
+    <view class="page-head">
+      <text class="mc-page-title">肌肤档案</text>
+      <text class="page-sub">AI 测肤 · 测肤记录</text>
+    </view>
     <view class="content">
       <!-- AI 生成内容标识（合规：测肤全流程常驻提示） -->
       <AiContentNotice class="skin-ai-notice" :text="AI_SKIN_DISCLAIMER" />
 
-      <!-- 分段：测肤 | 测肤记录 -->
+      <!-- 分段：AI 测肤 | 测肤记录（服务 tab 选中态：品牌紫实底白字） -->
       <view class="seg">
         <view class="seg-item" :class="{ on: segment === 'test' }" @tap="switchSegment('test')">
-          <text class="seg-text">测肤</text>
+          <text class="seg-text">AI 测肤</text>
         </view>
         <view class="seg-item" :class="{ on: segment === 'record' }" @tap="switchSegment('record')">
           <text class="seg-text">测肤记录</text>
@@ -158,19 +161,20 @@ onShow(async () => {
       </view>
 
       <!-- 朋友圈单页模式（scene 1154）：轻引导回小程序完整体验，不阻塞主流程 -->
-      <view v-if="isSinglePage" class="gate-card">
+      <view v-if="isSinglePage" class="gate-card glass-card">
         <text class="gate-title">你正在朋友圈预览页</text>
         <text class="gate-sub">完整 AI 肌肤测评请在小程序内体验：点击顶部「前往小程序」进入</text>
       </view>
 
       <!-- 静默登录进行中：等待完成，不闪「去登录」 -->
-      <view v-else-if="awaitingLogin" class="gate-card">
+      <view v-else-if="awaitingLogin" class="gate-card glass-card">
         <text class="gate-title">正在进入…</text>
         <text class="gate-sub">正在为你登录，请稍候</text>
       </view>
 
       <!-- 未登录：登录引导（问卷与记录均为 JWT 门控端点） -->
-      <view v-else-if="!isLoggedIn" class="gate-card">
+      <view v-else-if="!isLoggedIn" class="gate-card glass-card">
+        <view class="gate-dot" />
         <text class="gate-title">登录后体验 AI 肌肤测评</text>
         <text class="gate-sub">问卷 + 拍一张素颜照，AI 帮你读懂肌肤状态</text>
         <view class="primary-btn" @tap="goLogin">
@@ -178,60 +182,70 @@ onShow(async () => {
         </view>
       </view>
 
-      <!-- 测肤：问卷 -->
+      <!-- AI 测肤：问卷 -->
       <template v-else-if="segment === 'test'">
-        <view v-if="metaState === 'disabled'" class="state-card">
+        <view v-if="metaState === 'disabled'" class="state-card glass-card">
           <text class="state-text">测肤功能暂未开放，敬请期待</text>
         </view>
-        <view v-else-if="metaState === 'error'" class="state-card" @tap="loadMeta">
+        <view v-else-if="metaState === 'error'" class="state-card glass-card" @tap="loadMeta">
           <text class="state-text">加载失败，请稍后再试</text>
-          <view class="primary-btn">
+          <view class="primary-btn state-btn">
             <text class="primary-btn-text">点击重试</text>
           </view>
         </view>
 
         <template v-else-if="meta">
-          <view class="stepper-ui">
-            <view class="st-item on">
-              <view class="st-num"><text>1</text></view>
-              <text class="st-label">问卷</text>
-            </view>
-            <view class="st-line" />
-            <view class="st-item">
-              <view class="st-num"><text>2</text></view>
-              <text class="st-label">拍照</text>
-            </view>
-            <view class="st-line" />
-            <view class="st-item">
-              <view class="st-num"><text>3</text></view>
-              <text class="st-label">报告</text>
-            </view>
-          </view>
-
-          <text class="headline">先认识你的肌肤</text>
-          <text class="sub">4 道题，约 1 分钟。答案会和照片一起交给 AI 评估。</text>
-
-          <view v-for="q in questions" :key="q.key" class="q">
-            <text class="q-label">{{ q.question }}</text>
-            <view class="chips">
-              <view
-                v-for="opt in q.options"
-                :key="opt"
-                class="chip"
-                :class="{ on: answers[q.key] === opt }"
-                @tap="pick(q.key, opt)"
-              >
-                <view class="tick"><text class="tick-mark">✓</text></view>
-                <text class="chip-text">{{ opt }}</text>
+          <view class="hero-card glass-card">
+            <view class="stepper-ui">
+              <view class="st-item on">
+                <view class="st-num"><text>1</text></view>
+                <text class="st-label">问卷</text>
+              </view>
+              <view class="st-line on" />
+              <view class="st-item">
+                <view class="st-num"><text>2</text></view>
+                <text class="st-label">拍照</text>
+              </view>
+              <view class="st-line" />
+              <view class="st-item">
+                <view class="st-num"><text>3</text></view>
+                <text class="st-label">报告</text>
               </view>
             </view>
+            <text class="headline">先认识你的肌肤</text>
+            <text class="sub">4 道题，约 1 分钟。答案会和照片一起交给 AI 评估。</text>
           </view>
 
-          <view class="consent" @tap="consented = !consented">
-            <view class="checkbox" :class="{ on: consented }">
-              <text v-if="consented" class="check-mark">✓</text>
+          <view class="form-card glass-card">
+            <view
+              v-for="(q, qi) in questions"
+              :key="q.key"
+              class="q"
+              :class="{ 'q-first': qi === 0 }"
+            >
+              <text class="q-label">{{ q.question }}</text>
+              <view class="chips">
+                <view
+                  v-for="opt in q.options"
+                  :key="opt"
+                  class="chip"
+                  :class="{ on: answers[q.key] === opt }"
+                  @tap="pick(q.key, opt)"
+                >
+                  <view class="tick"><text class="tick-mark">✓</text></view>
+                  <text class="chip-text">{{ opt }}</text>
+                </view>
+              </view>
             </view>
-            <text class="consent-text">我已阅读并同意：照片仅用于本次肌肤评估，不做其他用途。</text>
+
+            <view class="consent" @tap="consented = !consented">
+              <view class="checkbox" :class="{ on: consented }">
+                <text v-if="consented" class="check-mark">✓</text>
+              </view>
+              <text class="consent-text"
+                >我已阅读并同意：照片仅用于本次肌肤评估，不做其他用途。</text
+              >
+            </view>
           </view>
 
           <view class="btn-area">
@@ -256,19 +270,32 @@ onShow(async () => {
   padding-bottom: calc(env(safe-area-inset-bottom) + 240rpx);
 }
 
+.page-head {
+  display: flex;
+  flex-direction: column;
+  padding-top: 8rpx;
+}
+
+.page-sub {
+  padding: 4rpx 32rpx 0;
+  font-size: 22rpx;
+  color: #8a8a92;
+  letter-spacing: 1rpx;
+}
+
 .content {
-  padding: 8rpx 40rpx 0;
+  padding: 16rpx 32rpx 0;
 }
 
 .skin-ai-notice {
-  margin: 8rpx 0 16rpx;
+  margin: 0 0 16rpx;
 }
 
-/* 分段控件：白底胶囊组（lilac 描边；选中 lilac 底紫字） */
+/* 分段控件：白底胶囊组（与服务 tab chips 同语言：选中品牌紫实底白字） */
 .seg {
   display: flex;
   gap: 8rpx;
-  margin: 12rpx 0 8rpx;
+  margin: 0 0 20rpx;
   padding: 8rpx;
   background: rgba(255, 255, 255, 0.92);
   border: 1rpx solid rgba(210, 194, 232, 0.45);
@@ -286,7 +313,7 @@ onShow(async () => {
 }
 
 .seg-item.on {
-  background: #efe8f7;
+  background: #6e47b0;
 }
 
 .seg-text {
@@ -296,37 +323,54 @@ onShow(async () => {
 }
 
 .seg-item.on .seg-text {
-  color: #6e47b0;
+  color: #ffffff;
   font-weight: 600;
 }
 
-/* 登录引导/状态卡：白底圆角卡 */
+/* 登录引导/状态卡：玻璃卡居中 */
 .gate-card,
 .state-card {
-  margin-top: 24rpx;
-  background: #ffffff;
-  border-radius: 24rpx;
+  margin-top: 8rpx;
   padding: 60rpx 40rpx;
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 32rpx;
+  gap: 24rpx;
   align-items: center;
+}
+
+.gate-dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: #b7c85a;
+  box-shadow: 0 0 20rpx rgba(183, 200, 90, 0.75);
 }
 
 .gate-title,
 .state-text {
   color: #2a2a2e;
-  font-size: 30rpx;
-  font-weight: 600;
-  line-height: 1.6;
+  font-size: 32rpx;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.gate-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
 }
 
 .gate-sub {
-  margin-top: -16rpx;
   color: #8a8a92;
-  font-size: 26rpx;
+  font-size: 24rpx;
   line-height: 1.6;
+}
+
+/* 测肤 hero 卡：三步 stepper + 标题（lilac 渐变芯，呼应我的页肌肤合并卡） */
+.hero-card {
+  background: linear-gradient(160deg, #f7f2fc 0%, #ffffff 65%);
+  border-color: rgba(210, 194, 232, 0.65);
+  padding: 32rpx 32rpx 36rpx;
+  margin-bottom: 24rpx;
 }
 
 /* 三步 stepper（演示 stepper-ui：圆节点 + 连线，当前步 lime 软底、已完成 lime 实底白勾） */
@@ -334,7 +378,9 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16rpx 0 8rpx;
+  padding: 8rpx 0 24rpx;
+  border-bottom: 1rpx solid rgba(42, 42, 46, 0.06);
+  margin-bottom: 28rpx;
 }
 
 .st-item {
@@ -363,6 +409,7 @@ onShow(async () => {
   border-color: #b7c85a;
   background: #e8edc8;
   color: #2a2a2e;
+  font-weight: 600;
 }
 
 .st-item.done .st-num {
@@ -378,7 +425,7 @@ onShow(async () => {
 
 .st-item.on .st-label {
   color: #2a2a2e;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .st-line {
@@ -387,10 +434,10 @@ onShow(async () => {
   border-radius: 4rpx;
   background: #d2c2e8;
   margin-bottom: 36rpx;
-}
 
-.st-line.done {
-  background: linear-gradient(90deg, #b7c85a, #d2c2e8);
+  &.on {
+    background: linear-gradient(90deg, #b7c85a, #d2c2e8);
+  }
 }
 
 .headline {
@@ -405,12 +452,27 @@ onShow(async () => {
 .sub {
   display: block;
   margin-top: 12rpx;
-  font-size: 26rpx;
+  font-size: 24rpx;
   color: #8a8a92;
+  line-height: 1.6;
+}
+
+/* 问卷卡：玻璃卡内部发丝线分隔各题 */
+.form-card {
+  padding: 8rpx 32rpx 36rpx;
+  margin-bottom: 24rpx;
 }
 
 .q {
   margin-top: 36rpx;
+  padding-top: 36rpx;
+  border-top: 1rpx solid rgba(42, 42, 46, 0.06);
+}
+
+.q-first {
+  margin-top: 28rpx;
+  padding-top: 0;
+  border-top: none;
 }
 
 .q-label {
@@ -419,6 +481,7 @@ onShow(async () => {
   font-weight: 600;
   color: #2a2a2e;
   margin-bottom: 16rpx;
+  line-height: 1.45;
 }
 
 .chips {
@@ -434,17 +497,18 @@ onShow(async () => {
   gap: 10rpx;
   height: 64rpx;
   padding: 0 24rpx 0 20rpx;
-  border: 1.4rpx solid rgba(210, 194, 232, 0.5);
+  border: 1.4rpx solid rgba(210, 194, 232, 0.55);
   background: #ffffff;
   color: #2a2a2e;
   font-size: 26rpx;
   border-radius: 999rpx;
+  transition: background 0.2s ease;
 }
 
 .chip.on {
   background: #efe8f7;
   border-color: #d2c2e8;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tick {
@@ -471,7 +535,9 @@ onShow(async () => {
   display: flex;
   align-items: flex-start;
   gap: 16rpx;
-  margin-top: 44rpx;
+  margin-top: 36rpx;
+  padding-top: 32rpx;
+  border-top: 1rpx solid rgba(42, 42, 46, 0.06);
 }
 
 .checkbox {
@@ -503,7 +569,7 @@ onShow(async () => {
 }
 
 .btn-area {
-  margin-top: 56rpx;
+  margin-top: 8rpx;
 }
 
 /* 主按钮：黑 pill（--cta，演示 Primary 按钮规格） */
@@ -514,6 +580,11 @@ onShow(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.85;
+  }
 }
 
 .primary-btn.disabled {
@@ -537,5 +608,9 @@ onShow(async () => {
 .gate-card .primary-btn-text,
 .state-card .primary-btn-text {
   font-size: 28rpx;
+}
+
+.state-btn {
+  margin-top: 8rpx;
 }
 </style>

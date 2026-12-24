@@ -295,10 +295,13 @@ function closePresent() {
 <template>
   <view class="page-root">
     <AppNavBar />
-    <text class="mc-page-title">{{ mode === 'rebind' ? '换一家门店' : '我的门店' }}</text>
+    <text class="mc-page-title">{{
+      mode === 'rebind' ? '换一家门店' : '我的门店与专属美容师'
+    }}</text>
 
     <!-- 登录门槛 -->
     <view v-if="notLoggedIn && !loading" class="state-card glass-card">
+      <view class="state-dot lime" />
       <text class="state-title">登录后查看我的门店</text>
       <text class="state-sub">绑定门店后可查看到店券与专属美容师</text>
       <view class="primary-btn" @tap="goLogin">
@@ -310,7 +313,7 @@ function closePresent() {
     <template v-else-if="mode === 'rebind'">
       <view class="rebind-content">
         <view class="rebind-head">
-          <text class="rebind-back" @tap="cancelRebind">‹ 返回我的门店</text>
+          <text class="rebind-back" @tap="cancelRebind">‹ 返回</text>
         </view>
         <view class="rebind-hint glass-card">
           <text class="rebind-hint-text"
@@ -348,6 +351,7 @@ function closePresent() {
 
       <!-- 未绑定门店：整页引导去选店 -->
       <view v-else-if="!binding || !store" class="state-card glass-card">
+        <view class="state-dot lime" />
         <text class="state-title">还没有绑定门店</text>
         <text class="state-sub">领取到店券后，这里会展示你的专属门店与美容师</text>
         <view class="primary-btn" @tap="goClaim">
@@ -357,21 +361,14 @@ function closePresent() {
 
       <template v-else>
         <view class="content">
-          <view class="bound-hero">
-            <view class="pip" />
-            <text class="hero-title">已为你绑定</text>
-          </view>
-
-          <!-- B2 挂点①：绑店无美容师且活码启用 → 顶部高亮引导（关闭 7 天内降级普通卡） -->
-          <BeauticianGuideCard
-            v-if="highlightGuideActive"
-            :live-code="store.liveCode"
-            highlight
-            @close="onGuideDismiss"
-          />
-
-          <!-- 门店卡 -->
+          <!-- 门店卡（合并区块上半：门店信息 + 导航/电话） -->
           <view class="store-card glass-card">
+            <view class="store-hero">
+              <view class="bound-badge">
+                <view class="pip" />
+                <text class="bound-badge-text">已为你绑定</text>
+              </view>
+            </view>
             <text class="store-name">{{ store.name }}</text>
             <text class="store-addr">{{ store.address || '地址待完善' }}</text>
             <view class="ghost-row">
@@ -383,6 +380,20 @@ function closePresent() {
               </view>
             </view>
           </view>
+
+          <!-- 合并区块下半：专属美容师（B2 挂点①高亮引导 / 三态卡） -->
+          <view class="sec-head">
+            <text class="sec-title">专属美容师</text>
+            <text class="sec-sub">{{ staff ? '到店有人接待' : '绑定后到店有人接待' }}</text>
+          </view>
+
+          <!-- B2 挂点①：绑店无美容师且活码启用 → 顶部高亮引导（关闭 7 天内降级普通卡） -->
+          <BeauticianGuideCard
+            v-if="highlightGuideActive"
+            :live-code="store.liveCode"
+            highlight
+            @close="onGuideDismiss"
+          />
 
           <!-- 美容师卡三态（组件抽取，视觉同原三态；高亮引导展示中由其占位不重复渲染） -->
           <BeauticianGuideCard
@@ -430,7 +441,7 @@ function closePresent() {
                 <text class="coupon-status" :class="coupon.status.toLowerCase()">{{
                   statusText(coupon)
                 }}</text>
-                <text v-if="isIssued(coupon)" class="present-link">出示券码</text>
+                <text v-if="isIssued(coupon)" class="present-link">出示券码 ›</text>
               </view>
             </view>
           </view>
@@ -464,50 +475,60 @@ function closePresent() {
 .page-root {
   min-height: 100vh;
   background-color: #f6f5f8;
-  padding-bottom: 80rpx;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 200rpx);
   box-sizing: border-box;
 }
 
 .content {
-  padding: 0 32rpx;
+  padding: 24rpx 32rpx 0;
 }
 
-/* 「已为你绑定」hero：青柠 pip + 衬线标题（演示 bound-hero） */
-.bound-hero {
+/* 门店卡（合并区块上半）：玻璃卡 + lime 语义点缀（与我的页门店合并卡同语言） */
+.store-card {
+  padding: 32rpx;
+  margin-bottom: 28rpx;
+  background: linear-gradient(160deg, #f7f9ec 0%, #ffffff 62%);
+  border-color: rgba(183, 200, 90, 0.45);
+}
+
+.store-hero {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 16rpx;
-  padding: 32rpx 0 24rpx;
+  margin-bottom: 16rpx;
+}
+
+.bound-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: #e8edc8;
+  border: 1rpx solid rgba(163, 178, 82, 0.45);
 }
 
 .pip {
-  width: 16rpx;
-  height: 16rpx;
+  width: 12rpx;
+  height: 12rpx;
   border-radius: 50%;
   background: #b7c85a;
-  box-shadow: 0 0 20rpx rgba(183, 200, 90, 0.75);
+  box-shadow: 0 0 16rpx rgba(183, 200, 90, 0.75);
 }
 
-.hero-title {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 44rpx;
-  font-weight: 700;
-  letter-spacing: 4rpx;
-  color: #2a2a2e;
-}
-
-/* 玻璃卡通用材质见 App.vue .glass-card；页面内统一间距 */
-.store-card {
-  padding: 36rpx;
-  margin-bottom: 24rpx;
+.bound-badge-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #4d5817;
+  letter-spacing: 1rpx;
 }
 
 .store-name {
   display: block;
-  font-size: 36rpx;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 38rpx;
   font-weight: 700;
   color: #2a2a2e;
+  line-height: 1.35;
 }
 
 .store-addr {
@@ -545,6 +566,27 @@ function closePresent() {
   font-size: 26rpx;
   font-weight: 600;
   color: #57368e;
+}
+
+/* 区块标题：衬线 + 品牌紫点缀（与我的页 group-title 同语言） */
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4rpx 4rpx 16rpx;
+}
+
+.sec-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+  letter-spacing: 1rpx;
+}
+
+.sec-sub {
+  font-size: 22rpx;
+  color: #8a8a92;
 }
 
 /* 换绑入口 */
@@ -597,25 +639,6 @@ function closePresent() {
 }
 
 /* 到店券 */
-.sec-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 4rpx 4rpx 16rpx;
-}
-
-.sec-title {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 34rpx;
-  font-weight: 700;
-  color: #2a2a2e;
-}
-
-.sec-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
-}
-
 .coupon-list {
   display: flex;
   flex-direction: column;
@@ -630,6 +653,7 @@ function closePresent() {
   background: rgba(255, 255, 255, 0.92);
   border: 1rpx solid rgba(210, 194, 232, 0.45);
   border-radius: 32rpx;
+  box-shadow: 0 10rpx 28rpx rgba(79, 61, 120, 0.05);
   transition: opacity 0.2s ease;
 
   &:active {
@@ -723,12 +747,23 @@ function closePresent() {
 
 /* 通用状态卡 */
 .state-card {
-  margin: 120rpx 32rpx 0;
+  margin: 80rpx 32rpx 0;
   padding: 56rpx 40rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 20rpx;
+}
+
+.state-dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+
+  &.lime {
+    background: #b7c85a;
+    box-shadow: 0 0 20rpx rgba(183, 200, 90, 0.75);
+  }
 }
 
 .state-title {
@@ -742,11 +777,12 @@ function closePresent() {
   font-size: 24rpx;
   color: #8a8a92;
   text-align: center;
+  line-height: 1.6;
 }
 
 /* 换绑视图 */
 .rebind-content {
-  padding: 12rpx 32rpx 200rpx;
+  padding: 24rpx 32rpx 200rpx;
 }
 
 .rebind-head {
