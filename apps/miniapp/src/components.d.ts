@@ -25,6 +25,5 @@ declare module 'vue' {
     StorePicker: typeof import('./components/StorePicker.vue')['default']
     TodayForYouCard: typeof import('./components/TodayForYouCard.vue')['default']
     UiIcon: typeof import('./components/UiIcon.vue')['default']
-    VoiceHoldOverlay: typeof import('./components/VoiceHoldOverlay.vue')['default']
   }
 }

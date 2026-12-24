@@ -32,7 +32,7 @@ export interface AssistantSession {
   context: AssistantContext | null
   quickQuestions: string[]
   history: { role: 'user' | 'assistant'; content: string }[]
-  /** 语音转写可用性（后端按平台参数实时判定）：控制「可按住转文字」文案与提示图标 */
+  /** 语音转写可用性（后端按平台参数实时判定）：控制 mic 语音模式入口是否渲染 */
   asrAvailable: boolean
 }
 
@@ -89,7 +89,7 @@ export const assistantApi = {
     http.post<{ ok: boolean }>('/assistant/reset', data, { header: anonHeader() }),
 
   /**
-   * 语音转文字（按住说话，assistant-voice-input-plan §4）：录音临时文件 → /assistant/asr → 文字。
+   * 语音转文字（assistant-voice-input-plan §4）：录音临时文件 → /assistant/asr → 文字。
    * 走 uni.uploadFile（multipart）而非 http 封装；认证与匿名头规则同 http.ts。
    * 失败（未配置/上游错/超时）reject Error(message)——文案后端已给可读值，调用方直接 toast。
    */

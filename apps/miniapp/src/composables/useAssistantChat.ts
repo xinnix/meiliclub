@@ -32,7 +32,7 @@ export function createAssistantChat() {
   const messages = ref<AssistantChatMessage[]>([])
   const input = ref('')
   const typing = ref(false)
-  /** 语音转写可用性（session 建立时后端按平台参数判定）：控制「可按住转文字」文案与 mic 提示图标 */
+  /** 语音转写可用性（session 建立时后端按平台参数判定）：控制 mic 语音模式入口是否渲染 */
   const asrAvailable = ref(false)
   const scrollInto = ref('')
   const quickQuestions = ref<string[]>([])
