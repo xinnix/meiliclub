@@ -77,16 +77,19 @@ defineExpose({ load })
 <template>
   <view class="records">
     <view class="headline">
-      <text class="headline-title">{{
-        reports.length ? `${reports[0].skinType} · ${reports.length} 份报告` : '还没有报告'
-      }}</text>
-      <text class="headline-action" @tap="emit('start')">再测一次</text>
+      <view class="headline-main">
+        <view class="headline-dot" />
+        <text class="headline-title">{{
+          reports.length ? `${reports[0].skinType} · ${reports.length} 份报告` : '还没有报告'
+        }}</text>
+      </view>
+      <text class="headline-action" @tap="emit('start')">再测一次 ›</text>
     </view>
 
-    <view v-if="loading" class="state-card">
+    <view v-if="loading" class="state-card glass-card">
       <text class="state-text">加载中…</text>
     </view>
-    <view v-else-if="!reports.length" class="state-card">
+    <view v-else-if="!reports.length" class="state-card glass-card">
       <text class="state-text">还没有测肤报告，花 3 分钟认识一下你的肌肤。</text>
       <view class="primary-btn" @tap="emit('start')">
         <text class="primary-btn-text">去测肤</text>
@@ -146,26 +149,46 @@ defineExpose({ load })
 
 .headline {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  margin: 12rpx 4rpx 24rpx;
+  margin: 8rpx 4rpx 24rpx;
+}
+
+.headline-main {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.headline-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #6e47b0;
+  flex-shrink: 0;
 }
 
 .headline-title {
-  font-size: 38rpx;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 34rpx;
   font-weight: 700;
   color: #2a2a2e;
+  letter-spacing: 1rpx;
 }
 
 .headline-action {
-  font-size: 26rpx;
-  color: #1c1c22;
+  flex-shrink: 0;
+  font-size: 24rpx;
+  color: #6e47b0;
   font-weight: 600;
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
 }
 
 .state-card {
-  background: #fff;
-  border-radius: 24rpx;
   padding: 60rpx 40rpx;
   text-align: center;
   display: flex;
@@ -183,9 +206,15 @@ defineExpose({ load })
 .report-card {
   background: rgba(255, 255, 255, 0.92);
   border: 1rpx solid rgba(210, 194, 232, 0.45);
-  border-radius: 36rpx;
+  border-radius: 40rpx;
   padding: 32rpx 36rpx;
   margin-bottom: 24rpx;
+  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.88;
+  }
 }
 
 .rc-head {
@@ -255,7 +284,7 @@ defineExpose({ load })
 
 .rc-link {
   font-size: 26rpx;
-  color: #1c1c22;
+  color: #6e47b0;
   font-weight: 600;
 }
 

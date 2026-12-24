@@ -356,7 +356,7 @@ function goArchive() {
         </view>
 
         <view class="lnk" @tap="goArchive">
-          <text class="lnk-text">我的皮肤档案</text>
+          <text class="lnk-text">我的肌肤档案 ›</text>
         </view>
 
         <!-- 底部固定 CTA（演示报告屏：一屏一个黑 pill 主按钮） -->
@@ -786,7 +786,15 @@ function goArchive() {
 
 .lnk-text {
   font-size: 26rpx;
-  font-weight: 500;
-  color: #6e47b0;
+  font-weight: 600;
+  color: #57368e;
+  padding: 16rpx 36rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
+}
+
+.lnk:active .lnk-text {
+  opacity: 0.75;
 }
 </style>

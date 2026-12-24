@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ChannelBinding } from '@/api/channel'
+import type { SkinReportView } from '@/api/skin'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { authApi } from '@/api/auth'
@@ -9,6 +10,7 @@ import { pointsApi } from '@/api/points'
 import { referralApi } from '@/api/referral'
 import { skinApi } from '@/api/skin'
 import TodayForYouCard from '@/components/TodayForYouCard.vue'
+import { resolveMineStoreStaffView, resolveSkinPanel } from '@/utils/mine-page'
 
 definePage({
   style: {
@@ -69,14 +71,16 @@ const memberCard = computed(() => {
 /** 卡面主题：等级名启发式（金 → 金调，默认银紫调）；黑/钻等级运营配置后再扩展 */
 const cardTheme = computed(() => (levelName.value.includes('金') ? 'gold' : 'silver'))
 
-/** 我的门店（A-P3 渠道绑定实数据）：有绑定展示店名，点击进「我的门店」 */
+/** 我的门店 + 专属美容师（A-P3 渠道绑定实数据）：合并卡点进「我的门店」 */
 const channelBinding = ref<ChannelBinding | null>(null)
 const bindingStore = computed(() => channelBinding.value?.store ?? null)
+const storeView = computed(() => resolveMineStoreStaffView(channelBinding.value))
 /** stats 行（演示 s-me stats）：券与推荐数为真实数据，加载失败显示 — */
 const couponCount = ref<number | null>(null)
 const referralCount = ref<number | null>(null)
-/** 皮肤档案 mini：最新报告的肤质摘要（无报告时给引导文案） */
-const skinSummary = ref('')
+/** 肌肤档案 + AI 测肤合并卡：最新报告摘要（无报告时给引导文案） */
+const latestReport = ref<SkinReportView | null>(null)
+const skinView = computed(() => resolveSkinPanel(latestReport.value))
 const userInfo = ref<{
   username?: string
   email?: string
@@ -144,6 +148,7 @@ async function refreshProfile() {
     couponCount.value = null
     referralCount.value = null
     channelBinding.value = null
+    latestReport.value = null
     return
   }
 
@@ -180,14 +185,11 @@ async function refreshProfile() {
     })
     .catch(() => {})
 
-  // 皮肤档案 mini：最新报告肤质（失败静默）
+  // 肌肤档案合并卡：最新报告肤质（失败静默，保持上次展示）
   skinApi
     .listReports()
     .then((r) => {
-      const first = r.data?.[0]
-      if (first) {
-        skinSummary.value = `${first.skinType}${first.concerns?.length ? ` · ${first.concerns[0]}` : ''}`
-      }
+      latestReport.value = r.data?.[0] ?? null
     })
     .catch(() => {})
 
@@ -209,12 +211,19 @@ function goToOrders() {
   uni.navigateTo({ url: '/pages/order/list' })
 }
 
-/** 测肤主入口：已去 tabBar（非 tab 页），走 navigateTo */
+/** 肌肤合并卡 · AI 测肤动作：测肤页默认落在「测肤」段 */
 function goToSkin() {
+  uni.removeStorageSync('skinTab')
   uni.navigateTo({ url: '/pages/skin/index' })
 }
 
-/** 我的门店：已绑定进详情；未绑定去领券选店（登录门槛由目标页处理） */
+/** 肌肤合并卡 · 皮肤档案动作：测肤页 onShow 消费 skinTab=record 落在「测肤记录」段 */
+function goToSkinArchive() {
+  uni.setStorageSync('skinTab', 'record')
+  uni.navigateTo({ url: '/pages/skin/index' })
+}
+
+/** 门店与美容师合并卡：已绑定进详情；未绑定去领券选店（登录门槛由目标页处理） */
 function goMyStore() {
   if (bindingStore.value) {
     uni.navigateTo({ url: '/pages/store/bound' })
@@ -249,12 +258,6 @@ function goToSettings() {
 
 function goToServiceProfile() {
   uni.navigateTo({ url: '/pages/service-profile/index' })
-}
-
-function goToSkinArchive() {
-  // 皮肤档案并入测肤页的「测肤记录」段：页面 onShow 消费 skinTab=record（沿用 storage 标记）
-  uni.setStorageSync('skinTab', 'record')
-  uni.navigateTo({ url: '/pages/skin/index' })
 }
 
 function goToServiceFeed() {
@@ -293,6 +296,8 @@ function handleLogout() {
         summaryState.value = 'loading'
         hasSummary.value = false
         levelName.value = ''
+        channelBinding.value = null
+        latestReport.value = null
         uni.showToast({ title: '已退出登录', icon: 'none' })
       }
     },
@@ -344,27 +349,6 @@ function handleLogout() {
       </template>
     </view>
 
-    <!-- 顶部快捷入口：我的订单 / AI 测肤（已去 tabBar，显眼入口直达） -->
-    <view class="quick-grid">
-      <view class="quick-card" @tap="goToOrders">
-        <view class="quick-dot purple" />
-        <text class="quick-title">我的订单</text>
-        <text class="quick-sub">查看全部订单与物流</text>
-        <text class="quick-link">全部订单 ›</text>
-      </view>
-      <view class="quick-card" @tap="goToSkin">
-        <view class="quick-dot lime" />
-        <text class="quick-title">AI 测肤</text>
-        <text class="quick-sub">{{ skinSummary || '测肤生成专属报告' }}</text>
-        <text class="quick-link">去测肤 ›</text>
-      </view>
-    </view>
-
-    <!-- 小芬 · 今日为你卡（自首页迁入，含 tips/服务提醒/券 chips 数据与交互） -->
-    <view class="today-section">
-      <TodayForYouCard ref="todayCardRef" />
-    </view>
-
     <!-- stats 行（演示 s-me stats：积分/券/推荐，三等分 + 发丝线分隔） -->
     <view class="stats">
       <view class="stat" @tap="goToPoints">
@@ -385,25 +369,90 @@ function handleLogout() {
       </view>
     </view>
 
-    <!-- 双格快捷卡（演示 twocol mini：皮肤档案 lilac 点 + 我的门店 lime 点） -->
-    <view class="twocol">
-      <view class="mini" @tap="goToSkinArchive">
-        <view class="mini-dot purple" />
-        <text class="mini-title">我的皮肤档案</text>
-        <text class="mini-sub">{{ skinSummary || '完成测肤生成报告' }}</text>
-        <text class="mini-link">查看报告 ›</text>
+    <!-- 合并卡①：肌肤档案 + AI 测肤（入口聚合：卡内两个动作分别直达测肤 / 测肤记录） -->
+    <view class="panel-card skin-panel">
+      <view class="panel-head">
+        <view class="panel-title-row">
+          <view class="panel-dot purple" />
+          <text class="panel-title">肌肤档案</text>
+        </view>
+        <text class="panel-kicker purple">AI 测肤</text>
       </view>
-      <view class="mini" @tap="goMyStore">
-        <view class="mini-dot lime" />
-        <text class="mini-title">我的门店</text>
-        <text class="mini-sub">{{ bindingStore ? bindingStore.name : '领取到店券绑定门店' }}</text>
-        <text class="mini-link">{{ bindingStore ? '查看券码 ›' : '领取并绑定 ›' }}</text>
+      <text class="panel-desc">{{ skinView.summary || skinView.hint }}</text>
+      <view class="panel-actions">
+        <view class="action-btn action-primary" @tap="goToSkin">
+          <text class="action-btn-text action-primary-text">AI 测肤</text>
+        </view>
+        <view class="action-btn action-ghost" @tap="goToSkinArchive">
+          <text class="action-btn-text">我的皮肤档案</text>
+        </view>
       </view>
     </view>
 
-    <!-- 订单入口 -->
+    <!-- 合并卡②：我的门店 + 专属美容师（与首页美容师卡同源口径） -->
+    <view class="panel-card store-panel" @tap="goMyStore">
+      <view class="panel-head">
+        <view class="panel-title-row">
+          <view class="panel-dot lime" />
+          <text class="panel-title">我的门店</text>
+        </view>
+        <text class="panel-kicker lime">{{ storeView.bound ? '已绑定' : '待绑定' }}</text>
+      </view>
+
+      <template v-if="storeView.bound">
+        <text class="store-name">{{ storeView.storeName }}</text>
+        <text v-if="storeView.storeAddress" class="store-addr">{{ storeView.storeAddress }}</text>
+
+        <!-- 专属美容师行：有美容师展示头像/姓名/职务，无则给添加引导 -->
+        <view v-if="storeView.staff" class="staff-row">
+          <image
+            v-if="storeView.staff.avatar"
+            class="staff-avatar"
+            :src="storeView.staff.avatar"
+            mode="aspectFill"
+          />
+          <view v-else class="staff-avatar staff-avatar-fallback">
+            <text class="staff-avatar-letter">{{ storeView.staff.initial }}</text>
+          </view>
+          <view class="staff-meta">
+            <view class="staff-name-row">
+              <text class="staff-name">{{ storeView.staff.name }}</text>
+              <text v-if="storeView.staff.title" class="staff-title">{{
+                storeView.staff.title
+              }}</text>
+            </view>
+            <text class="staff-sub">专属美容师 · 到店有人接待</text>
+          </view>
+          <view class="panel-arrow" />
+        </view>
+        <text v-else class="panel-desc panel-desc-gap">{{ storeView.hint }}</text>
+      </template>
+      <template v-else>
+        <text class="panel-desc">{{ storeView.hint }}</text>
+      </template>
+
+      <view class="panel-actions" @tap.stop="goMyStore">
+        <view class="action-btn action-primary action-primary-lime">
+          <text class="action-btn-text action-primary-text">{{ storeView.actionText }}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 小芬 · 今日为你卡（自首页迁入，含 tips/服务提醒/券 chips 数据与交互） -->
+    <view class="today-section">
+      <TodayForYouCard ref="todayCardRef" />
+    </view>
+
+    <!-- 订单与权益 -->
+    <text class="group-title">订单与权益</text>
     <view class="section-card">
+      <view class="menu-item" @tap="goToOrders">
+        <view class="menu-icon"><text class="menu-glyph">单</text></view>
+        <text class="menu-label">我的订单</text>
+        <view class="menu-arrow" />
+      </view>
       <view class="menu-item" @tap="goToPoints">
+        <view class="menu-icon"><text class="menu-glyph">礼</text></view>
         <text class="menu-label">积分商城</text>
         <view class="menu-right">
           <text v-if="isLoggedIn && pointsBalance !== null" class="menu-value">{{
@@ -413,58 +462,67 @@ function handleLogout() {
         </view>
       </view>
       <view class="menu-item" @tap="goToLedger">
+        <view class="menu-icon"><text class="menu-glyph">积</text></view>
         <text class="menu-label">我的积分</text>
         <view class="menu-arrow" />
       </view>
-      <view class="menu-item" @tap="goToOrders">
-        <text class="menu-label">我的订单</text>
-        <view class="menu-arrow" />
-      </view>
       <view class="menu-item" @tap="goToCoupons">
+        <view class="menu-icon"><text class="menu-glyph">券</text></view>
         <text class="menu-label">我的兑换卡</text>
         <view class="menu-arrow" />
       </view>
       <view class="menu-item" @tap="goToReferral">
+        <view class="menu-icon"><text class="menu-glyph">荐</text></view>
         <text class="menu-label">推荐有礼</text>
         <view class="menu-arrow" />
       </view>
     </view>
 
-    <!-- 通用菜单 -->
+    <!-- 服务与账户 -->
+    <text class="group-title">服务与账户</text>
     <view class="section-card">
       <view class="menu-item" @tap="goToServiceProfile">
+        <view class="menu-icon"><text class="menu-glyph">档</text></view>
         <text class="menu-label">服务档案</text>
         <view class="menu-arrow" />
       </view>
       <view class="menu-item" @tap="goToServiceFeed">
+        <view class="menu-icon"><text class="menu-glyph">态</text></view>
         <text class="menu-label">服务动态</text>
         <view class="menu-arrow" />
       </view>
-      <view class="menu-item" @tap="goToSettings">
-        <text class="menu-label">偏好与授权</text>
-        <view class="menu-arrow" />
-      </view>
       <view class="menu-item" @tap="goToStaff">
+        <view class="menu-icon"><text class="menu-glyph">顾</text></view>
         <text class="menu-label">专属顾问</text>
         <view class="menu-arrow" />
       </view>
       <view class="menu-item" @tap="goToService">
+        <view class="menu-icon"><text class="menu-glyph">询</text></view>
         <text class="menu-label">在线咨询</text>
         <view class="menu-arrow" />
       </view>
+      <view class="menu-item" @tap="goToSettings">
+        <view class="menu-icon"><text class="menu-glyph">设</text></view>
+        <text class="menu-label">偏好与授权</text>
+        <view class="menu-arrow" />
+      </view>
       <view class="menu-item" @tap="goToAddress">
+        <view class="menu-icon"><text class="menu-glyph">址</text></view>
         <text class="menu-label">收货地址</text>
         <view class="menu-arrow" />
       </view>
       <view class="menu-item" @tap="goToEditProfile">
+        <view class="menu-icon"><text class="menu-glyph">编</text></view>
         <text class="menu-label">编辑资料</text>
         <view class="menu-arrow" />
       </view>
       <view class="menu-item" @tap="goToAgreement('user')">
+        <view class="menu-icon"><text class="menu-glyph">约</text></view>
         <text class="menu-label">用户协议</text>
         <view class="menu-arrow" />
       </view>
       <view class="menu-item" @tap="goToAgreement('privacy')">
+        <view class="menu-icon"><text class="menu-glyph">私</text></view>
         <text class="menu-label">隐私政策</text>
         <view class="menu-arrow" />
       </view>
@@ -658,34 +716,49 @@ function handleLogout() {
   letter-spacing: 1rpx;
 }
 
-/* 顶部快捷入口（我的订单 / AI 测肤）：比 twocol mini 更显眼 */
-.quick-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20rpx;
+/* 合并功能卡（肌肤档案 / 门店与美容师）：玻璃卡 + 双色语义轴 */
+.panel-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1rpx solid rgba(210, 194, 232, 0.45);
+  border-radius: 40rpx;
+  padding: 32rpx;
   margin-bottom: 24rpx;
+  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
+  transition: opacity 0.2s ease;
 }
 
-.quick-card {
-  background: linear-gradient(180deg, #f7f2fb 0%, #ffffff 100%);
-  border: 1rpx solid #d2c2e8;
-  border-radius: 40rpx;
-  padding: 30rpx 28rpx;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
+.skin-panel {
+  background: linear-gradient(160deg, #f7f2fc 0%, #ffffff 62%);
+  border-color: rgba(210, 194, 232, 0.65);
+}
+
+.store-panel {
+  background: linear-gradient(160deg, #f7f9ec 0%, #ffffff 62%);
+  border-color: rgba(183, 200, 90, 0.45);
 
   &:active {
-    opacity: 0.85;
+    opacity: 0.88;
   }
 }
 
-.quick-dot {
-  width: 16rpx;
-  height: 16rpx;
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+
+.panel-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+/* 圆点色标：紫 = 肌肤/AI 语义，柠 = 门店/权益语义（双色语义 Rule） */
+.panel-dot {
+  width: 14rpx;
+  height: 14rpx;
   border-radius: 50%;
-  margin-bottom: 12rpx;
 
   &.purple {
     background: #6e47b0;
@@ -696,29 +769,183 @@ function handleLogout() {
   }
 }
 
-.quick-title {
+.panel-title {
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 32rpx;
+  font-size: 34rpx;
   font-weight: 700;
   color: #2a2a2e;
+  letter-spacing: 1rpx;
 }
 
-.quick-sub {
-  margin-top: 8rpx;
+.panel-kicker {
+  font-size: 20rpx;
+  font-weight: 600;
+  border-radius: 999rpx;
+  padding: 4rpx 16rpx;
+
+  &.purple {
+    color: #6e47b0;
+    background: #efe8f7;
+  }
+
+  &.lime {
+    color: #4d5817;
+    background: #e8edc8;
+  }
+}
+
+.panel-desc {
+  display: block;
+  font-size: 24rpx;
+  color: #8a8a92;
+  line-height: 1.55;
+}
+
+.panel-desc-gap {
+  margin-top: 14rpx;
+}
+
+/* 合并卡内动作按钮（服务 tab 同款圆角胶囊） */
+.panel-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 24rpx;
+}
+
+.action-btn {
+  flex: 1;
+  height: 76rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.8;
+  }
+}
+
+.action-primary {
+  background: #6e47b0;
+}
+
+.action-primary-lime {
+  background: #1c1c22;
+}
+
+.action-ghost {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1rpx solid #d2c2e8;
+}
+
+.action-btn-text {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #57368e;
+}
+
+.action-primary-text {
+  color: #ffffff;
+}
+
+/* 门店卡内容 */
+.store-name {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #2a2a2e;
+  line-height: 1.35;
+}
+
+.store-addr {
+  display: block;
+  margin-top: 6rpx;
   font-size: 22rpx;
   color: #8a8a92;
   line-height: 1.5;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
 }
 
-.quick-link {
-  margin-top: 14rpx;
-  font-size: 22rpx;
+/* 专属美容师行 */
+.staff-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  margin-top: 20rpx;
+  padding: 20rpx;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1rpx solid rgba(183, 200, 90, 0.4);
+  border-radius: 28rpx;
+}
+
+.staff-avatar {
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 50%;
+  background: #eef2d3;
+  border: 2rpx solid rgba(183, 200, 90, 0.55);
+  flex-shrink: 0;
+}
+
+.staff-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.staff-avatar-letter {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #4d5817;
+}
+
+.staff-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.staff-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
+.staff-name {
+  font-size: 28rpx;
   font-weight: 600;
-  color: #6e47b0;
+  color: #2a2a2e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.staff-title {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #57368e;
+  background: #efe8f7;
+  border-radius: 999rpx;
+  padding: 2rpx 12rpx;
+}
+
+.staff-sub {
+  font-size: 22rpx;
+  color: #8a8a92;
+}
+
+.panel-arrow {
+  width: 14rpx;
+  height: 14rpx;
+  border-top: 3rpx solid #cdb8c6;
+  border-right: 3rpx solid #cdb8c6;
+  transform: rotate(45deg);
+  flex-shrink: 0;
 }
 
 /* 今日为你卡：与下方卡片同节奏 */
@@ -726,82 +953,33 @@ function handleLogout() {
   margin-bottom: 24rpx;
 }
 
-/* 双格快捷卡（演示 twocol mini） */
-.twocol {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20rpx;
-  margin-bottom: 24rpx;
-}
-
-.mini {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1rpx solid rgba(210, 194, 232, 0.4);
-  border-radius: 36rpx;
-  padding: 28rpx;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-
-  &:active {
-    opacity: 0.85;
-  }
-}
-
-/* 圆点色标：紫 = 档案/AI 语义，柠 = 门店/权益语义（双色语义 Rule） */
-.mini-dot {
-  width: 16rpx;
-  height: 16rpx;
-  border-radius: 50%;
-  margin-bottom: 12rpx;
-
-  &.purple {
-    background: #6e47b0;
-  }
-
-  &.lime {
-    background: #b7c85a;
-  }
-}
-
-.mini-title {
-  font-size: 26rpx;
-  font-weight: 600;
+/* 分组标题：衬线（与首页/服务 tab 区块标题同语言） */
+.group-title {
+  display: block;
+  margin: 8rpx 4rpx 16rpx;
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 30rpx;
+  font-weight: 700;
   color: #2a2a2e;
-}
-
-.mini-sub {
-  margin-top: 8rpx;
-  font-size: 22rpx;
-  color: #8a8a92;
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
-}
-
-.mini-link {
-  margin-top: 12rpx;
-  font-size: 22rpx;
-  font-weight: 600;
-  color: #6e47b0;
+  letter-spacing: 1rpx;
 }
 
 /* 卡片与菜单 */
 .section-card {
   background: rgba(255, 255, 255, 0.92);
   border-radius: 40rpx;
-  margin-bottom: 24rpx;
-  padding: 0 32rpx;
+  margin-bottom: 28rpx;
+  padding: 0 28rpx;
   border: 1rpx solid rgba(210, 194, 232, 0.4);
+  box-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.05);
 }
 
 .menu-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 32rpx 0;
+  gap: 20rpx;
+  min-height: 104rpx;
+  padding: 20rpx 0;
   border-bottom: 2rpx solid rgba(42, 42, 46, 0.05);
 
   &:last-child {
@@ -813,10 +991,31 @@ function handleLogout() {
   }
 }
 
-.menu-label {
-  font-size: 32rpx;
-  color: #2a2a2e;
+/* 菜单图标块：服务 tab quick-icon 同款 lilac 圆角方 + 紫字 */
+.menu-icon {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 24rpx;
+  background: #efe8f7;
+  border: 1rpx solid #d9c9ee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.menu-glyph {
+  font-size: 28rpx;
   font-weight: 600;
+  color: #6e47b0;
+  line-height: 1;
+}
+
+.menu-label {
+  flex: 1;
+  font-size: 30rpx;
+  color: #2a2a2e;
+  font-weight: 500;
 }
 
 .menu-right {
@@ -838,6 +1037,7 @@ function handleLogout() {
   border-top: 4rpx solid #d8d5de;
   border-right: 4rpx solid #d8d5de;
   transform: rotate(45deg);
+  flex-shrink: 0;
 }
 
 /* 退出登录 */
