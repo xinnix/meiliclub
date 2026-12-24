@@ -34,7 +34,7 @@ const {
   openHumanService,
 } = chat
 
-// 语音输入（仅微信小程序渲染入口，H5 隐藏）：话筒图标切到语音模式 → 点大按钮开始/停止录音 →
+// 语音输入（仅微信小程序渲染入口，H5 隐藏）：话筒图标切到语音模式 → 按住大按钮说话、松手转写 →
 // 转写结果在输入栏上方卡片可编辑，发送走现有 send，也可取消。与回复中（typing）互斥。
 const {
   voiceMode,
@@ -42,8 +42,11 @@ const {
   recording,
   transcribing,
   elapsed,
+  cancelPending,
   toggleVoiceMode,
-  tapVoiceButton,
+  pressVoiceStart,
+  pressVoiceMove,
+  pressVoiceEnd,
   cancelRecording,
   cancelResult,
   sendResult,
@@ -211,16 +214,23 @@ onLoad(async (options: any) => {
             :color="voiceMode ? '#1c1c22' : '#8A8A92'"
           />
         </view>
-        <!-- 语音模式：输入框位置替换为醒目大按钮（点击说话 / 点击停止） -->
+        <!-- 语音模式：输入框位置替换为醒目大按钮（按住说话，松手结束；上滑取消） -->
         <template v-if="asrAvailable && voiceMode">
           <view
             class="voice-btn"
-            :class="{ recording, busy: transcribing || typing }"
-            @tap="tapVoiceButton"
+            :class="{ recording, canceling: cancelPending, busy: transcribing || typing }"
+            @touchstart="pressVoiceStart"
+            @touchmove.stop="pressVoiceMove"
+            @touchend="pressVoiceEnd"
+            @touchcancel="pressVoiceEnd"
+            @mousedown="pressVoiceStart"
+            @mousemove="pressVoiceMove"
+            @mouseup="pressVoiceEnd"
+            @mouseleave="pressVoiceEnd"
           >
             <template v-if="recording">
               <view class="voice-rec-dot" />
-              <text class="voice-btn-main">点击停止</text>
+              <text class="voice-btn-main">{{ cancelPending ? '松开 取消' : '松开 结束' }}</text>
               <text class="voice-btn-sub"
                 >{{ formatElapsed(elapsed) }} / 最长 {{ MAX_RECORD_SECONDS }} 秒</text
               >
@@ -233,7 +243,7 @@ onLoad(async (options: any) => {
             </template>
             <template v-else>
               <UiIcon name="mic" :size="32" color="#ffffff" />
-              <text class="voice-btn-main">点击说话</text>
+              <text class="voice-btn-main">按住 说话</text>
               <text class="voice-btn-sub">最长 {{ MAX_RECORD_SECONDS }} 秒</text>
             </template>
           </view>
@@ -606,6 +616,9 @@ onLoad(async (options: any) => {
 }
 .voice-btn.recording {
   background: #b3261e;
+}
+.voice-btn.canceling {
+  background: #7f1d1d;
 }
 .voice-btn.busy {
   opacity: 0.72;
