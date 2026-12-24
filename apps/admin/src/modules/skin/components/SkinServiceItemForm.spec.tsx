@@ -1,17 +1,21 @@
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import type { FormInstance } from 'antd/es/form/Form';
 import { renderWithAntd } from '../../../test/render';
 import {
   buildServiceItemFields,
   fenToYuanInput,
   yuanToFen,
-} from '../components/SkinServiceItemForm';
-import { serviceCategoryColumns } from '../pages/ServiceCategoryListPage';
+} from '../components/skinServiceItemFields';
+import { serviceCategoryColumns } from '../pages/serviceCategoryColumns';
 
 describe('SkinServiceItemForm 字段构建', () => {
   it('含一级/二级分类、原价、多图、适用门店字段', () => {
-    const form: any = { setFieldValue: vi.fn(), getFieldValue: vi.fn() };
+    const form = {
+      setFieldValue: vi.fn(),
+      getFieldValue: vi.fn(),
+    } as unknown as FormInstance;
     const fields = buildServiceItemFields({
       form,
       parentId: 'p_face',
