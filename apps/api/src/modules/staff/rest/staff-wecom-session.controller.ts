@@ -13,11 +13,13 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  SETUP_WIZARD_SIGNAL_WECOM_SESSION_KEY,
   StaffWecomSessionRequestSchema,
   StaffWecomSessionResponseSchema,
   type StaffWecomSessionResponse,
 } from '@meiliclub/shared';
 import { Public } from '../../auth/decorators/decorators';
+import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { verifySignedHeaders } from '../../itemcode/services/itemcode-signing';
 import {
@@ -46,6 +48,7 @@ export class StaffWecomSessionController {
   constructor(
     private readonly settings: SettingsService,
     private readonly wecomApi: WecomApiService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Post('wecom-session')
@@ -82,6 +85,8 @@ export class StaffWecomSessionController {
       const result = await this.wecomApi.jscode2session(parsed.data.code);
       const response = StaffWecomSessionResponseSchema.parse(result);
       this.logger.log(`staff wecom-session 成功 userid=${response.userid}`);
+      // 初始化引导双向指示灯信号：仅记最近成功时间戳（SystemSetting 单 key，失败不影响登录）
+      void this.recordSetupSignal();
       return response;
     } catch (err) {
       if (err instanceof WecomNotConfiguredError) {
@@ -104,6 +109,31 @@ export class StaffWecomSessionController {
         code: 'WECOM_UPSTREAM_ERROR',
         message: '企业微信上游请求失败',
       });
+    }
+  }
+
+  /** 记录最近一次企微 session 成功时间戳（初始化引导双向指示灯；静默失败） */
+  private async recordSetupSignal(): Promise<void> {
+    try {
+      const value = new Date().toISOString();
+      const prisma = this.prisma as
+        | { systemSetting?: { upsert?: (args: unknown) => Promise<unknown> } }
+        | undefined;
+      if (!prisma?.systemSetting?.upsert) return;
+      await prisma.systemSetting.upsert({
+        where: { key: SETUP_WIZARD_SIGNAL_WECOM_SESSION_KEY },
+        update: { value, group: 'base', isSecret: false },
+        create: {
+          key: SETUP_WIZARD_SIGNAL_WECOM_SESSION_KEY,
+          value,
+          group: 'base',
+          isSecret: false,
+        },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `记录 setup wecom-session 信号失败: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 }

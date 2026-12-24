@@ -1,11 +1,25 @@
-import { SETTING_GROUPS } from '@meiliclub/shared';
+import fs from 'node:fs';
+import path from 'node:path';
+import { TRPCError } from '@trpc/server';
+import {
+  SETTING_GROUPS,
+  SetupConfirmStepInputSchema,
+  SetupRunProbeInputSchema,
+  applySetupConfirmAction,
+  canAccessSetup,
+  getSetupStepDef,
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { isLocalLlmEndpoint, llmEndpointHost } from '../../../shared/utils/llm-endpoint';
 import {
   permissionProcedure,
+  protectedProcedure,
   getSettingsService,
   getRedisService,
   getWechatService,
+  getWecomApiService,
+  getItemcodeClientService,
+  getStoreLiveCodeBatchService,
   router,
 } from '../../../trpc/trpc';
 import {
@@ -13,6 +27,9 @@ import {
   resolveFieldOptional,
   type PayMode,
 } from '../system-report.util';
+import { readSetupState, writeSetupState } from '../setup-state.util';
+import { evaluateSetupStatus, loadSetupSnapshot } from '../setup-status.util';
+import { getCachedSetupProbes, runSetupProbes, type SetupProbeDeps } from '../setup-probes';
 
 /** 接入指向本机回环地址时的运维警示（仅 API 与模型同机部署时可达，跨机必 fetch failed） */
 const localHint = (apiUrl: string) =>
@@ -115,7 +132,136 @@ export const systemRouter = router({
       message: tradeManagedMessage(managed),
     };
   }),
+
+  // ─── 系统初始化设置引导（Setup Wizard）──────────────────────────────
+  // 业务完成态 100% 实时派生（读 SystemSetting / 关键表行数 / 就绪态 / 文件存在），不落库；
+  // 仅 UX 确认/跳过态存 SystemSetting 单条 JSON key（SETUP_WIZARD_STATE），零新表零迁移。
+
+  /**
+   * 被动引导状态：毫秒级、绝不外呼外部服务。
+   * 探针缓存命中仅作诊断展示（probe_failed 覆盖），不主动刷新。
+   */
+  setupStatus: protectedProcedure.query(async ({ ctx }) => {
+    assertSetupAccess(ctx.user);
+    const settings = getSettingsService();
+    const state = readSetupState(settings);
+    const val = (key: string) => (settings.get(key) ?? '').trim();
+    const snapshot = await loadSetupSnapshot({
+      prisma: ctx.prisma,
+      val,
+      pingRedis: () => getRedisService().ping(),
+      getPreflight: () => getStoreLiveCodeBatchService().preflight(),
+      coverExists: defaultCardCoverExists,
+    });
+    const settingsVersion = settings.getVersion();
+    const probes = getCachedSetupProbes(settingsVersion);
+    return evaluateSetupStatus({
+      snapshot,
+      val,
+      state,
+      probes,
+      settingsVersion,
+    });
+  }),
+
+  /**
+   * 主动外呼探针：仅在用户显式点击时执行（验签 + 时钟偏移、14 项 scope 无副作用探活、
+   * 企微/小程序 token、LLM 模型列表与最小对话等）；结果带短缓存。
+   */
+  runSetupProbe: protectedProcedure
+    .input(SetupRunProbeInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      assertSetupAccess(ctx.user);
+      const def = getSetupStepDef(input.stepKey);
+      if (!def) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: `未知初始化步骤: ${input.stepKey}` });
+      }
+      const definedProbes = def.probes ?? [];
+      if (definedProbes.length === 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: `步骤 ${def.key} 没有可执行的探针` });
+      }
+      if (input.probeKey && !definedProbes.includes(input.probeKey)) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `探针 ${input.probeKey} 不属于步骤 ${def.key}`,
+        });
+      }
+      const settings = getSettingsService();
+      const deps: SetupProbeDeps = {
+        prisma: ctx.prisma,
+        settings,
+        wechat: getWechatService() as unknown as SetupProbeDeps['wechat'],
+        wecomApi: getWecomApiService() as unknown as SetupProbeDeps['wecomApi'],
+        itemcodeClient: getItemcodeClientService() as unknown as SetupProbeDeps['itemcodeClient'],
+        preflight: () => getStoreLiveCodeBatchService().preflight(),
+      };
+      const results = await runSetupProbes({
+        stepDef: def,
+        probeKeys: input.probeKey ? [input.probeKey] : undefined,
+        deps,
+      });
+      return {
+        stepKey: def.key,
+        settingsVersion: settings.getVersion(),
+        results,
+      };
+    }),
+
+  /** 写入引导 UX 态：人工确认 / 跳过 / 取消跳过 / 标记全部完成 */
+  confirmSetupStep: protectedProcedure
+    .input(SetupConfirmStepInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      assertSetupAccess(ctx.user);
+      const settings = getSettingsService();
+      const state = readSetupState(settings);
+      if (input.action !== 'complete') {
+        const def = getSetupStepDef(input.stepKey ?? '');
+        if (!def) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: `未知初始化步骤: ${input.stepKey ?? ''}`,
+          });
+        }
+        if (input.action === 'confirm_manual' && !def.manual) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: `步骤 ${def.key} 不是人工确认步骤` });
+        }
+        if (input.action === 'skip' && !def.skippable) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: `步骤 ${def.key} 不可跳过` });
+        }
+      }
+      const next = applySetupConfirmAction(state, input.action, {
+        stepKey: input.stepKey,
+        userId: (ctx.user as any)?.id ?? null,
+      });
+      await writeSetupState(ctx.prisma as any, settings, next);
+      return { success: true as const, state: next };
+    }),
 });
+
+function assertSetupAccess(user: unknown): void {
+  if (canAccessSetup(user as any)) return;
+  throw new TRPCError({
+    code: 'FORBIDDEN',
+    message: '缺少初始化引导访问权限（需超级管理员或系统/配置相关只读权限）',
+  });
+}
+
+/** 默认欢迎卡片封面是否存在：优先静态托管目录（UPLOAD_PATH/images），回落源码 assets 目录 */
+export function defaultCardCoverExists(): boolean {
+  const uploadPath = process.env.UPLOAD_PATH || path.resolve(process.cwd(), 'uploads');
+  const candidates = [
+    path.resolve(uploadPath, 'images/default-card-cover.png'),
+    path.resolve(process.cwd(), 'assets/default-card-cover.png'),
+    path.resolve(__dirname, '../../../assets/default-card-cover.png'),
+  ];
+  return candidates.some((p) => {
+    try {
+      return fs.existsSync(p);
+    } catch {
+      return false;
+    }
+  });
+}
 
 function tradeManagedMessage(managed: boolean | null): string {
   if (managed === true) return '已开通，订单发货信息可正常上报';
