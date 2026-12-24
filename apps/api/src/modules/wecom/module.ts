@@ -16,9 +16,14 @@ import { LlmClientService } from '../../shared/services/llm-client.service';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
 import { ChannelModule } from '../channel/module';
 import { WechatKfModule } from '../wechat-kf/module';
+import { AcquisitionLinkModule } from '../acquisitionlink/module';
 
 @Module({
-  imports: [ChannelModule, forwardRef(() => WechatKfModule)],
+  imports: [
+    ChannelModule,
+    forwardRef(() => WechatKfModule),
+    forwardRef(() => AcquisitionLinkModule),
+  ],
   controllers: [WecomController],
   providers: [
     WecomApiService,

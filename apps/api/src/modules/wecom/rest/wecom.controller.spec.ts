@@ -60,6 +60,10 @@ function makeController() {
     handleCallbackAndSync: vi.fn(async () => undefined),
   };
 
+  const acquisitionLinkCallbackService = {
+    handleCustomerAcquisitionEvent: vi.fn(async () => undefined),
+  };
+
   const controller = new WecomController(
     crypto,
     wecomConfigService as any,
@@ -67,6 +71,7 @@ function makeController() {
     wecomEventService as any,
     externalContactService as any,
     kfService as any,
+    acquisitionLinkCallbackService as any,
   );
 
   return {
@@ -77,6 +82,7 @@ function makeController() {
     wecomEventService,
     externalContactService,
     kfService,
+    acquisitionLinkCallbackService,
   };
 }
 
@@ -389,6 +395,42 @@ describe('WecomController', () => {
       );
       // 仅事件落 wecom_events，普通消息走 wecomMessageService 不重复写
       expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it('customer_acquisition 事件：先落 WecomEvent 一次，再分发回调服务（不触发 change_external_contact）', async () => {
+      const {
+        controller,
+        crypto,
+        wecomEventService,
+        externalContactService,
+        acquisitionLinkCallbackService,
+      } = makeController();
+      const plainXml = `<xml>
+<ToUserName><![CDATA[${TEST_CORP_ID}]]></ToUserName>
+<FromUserName><![CDATA[sys]]></FromUserName>
+<MsgType><![CDATA[event]]></MsgType>
+<Event><![CDATA[customer_acquisition]]></Event>
+<ChangeType><![CDATA[balance_low]]></ChangeType>
+<Balance><![CDATA[15]]></ChangeType>
+</xml>`;
+      const { timestamp, nonce, msgSignature, rawBody } = buildEncryptedRequest(crypto, plainXml);
+      const res = makeRes();
+
+      await controller.receiveCallbackNoId(msgSignature, timestamp, nonce, { rawBody } as any, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toBe('success');
+      expect(wecomEventService.logEvent).toHaveBeenCalledTimes(1);
+      expect(wecomEventService.logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'customer_acquisition' }),
+      );
+      expect(acquisitionLinkCallbackService.handleCustomerAcquisitionEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          Event: 'customer_acquisition',
+          ChangeType: 'balance_low',
+        }),
+      );
+      expect(externalContactService.handleChangeEvent).not.toHaveBeenCalled();
     });
   });
 });

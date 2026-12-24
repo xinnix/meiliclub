@@ -359,3 +359,212 @@ describe('WecomApiService 客户群 / 加入群聊域', () => {
     expect(err.message).toContain('userid list too long');
   });
 });
+
+describe('WecomApiService 获客助手 customer_acquisition', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    global.fetch = fetchMock as any;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('listAcquisitionLinks：POST list_link，透传 limit/cursor', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, link_id_list: ['lnk1'], next_cursor: 'c2' }),
+    });
+    const res = await createService().listAcquisitionLinks('tk', { limit: 100, cursor: 'c1' });
+    expect(res.link_id_list).toEqual(['lnk1']);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/externalcontact/customer_acquisition/list_link?access_token=tk');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ limit: 100, cursor: 'c1' });
+  });
+
+  it('getAcquisitionLink：POST get，link_id 走 body', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, link: { link_id: 'lnk1', url: 'https://x' } }),
+    });
+    const res = await createService().getAcquisitionLink('tk', 'lnk1');
+    expect(res.link.link_id).toBe('lnk1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/externalcontact/customer_acquisition/get?access_token=tk');
+    expect(JSON.parse(init.body)).toEqual({ link_id: 'lnk1' });
+  });
+
+  it('createAcquisitionLink：POST create_link，snake_case 映射 range/priority_option/mark_source', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({
+        errcode: 0,
+        link: { link_id: 'lnk1', link_name: '双十二', url: 'https://w.example/x' },
+      }),
+    });
+    const res = await createService().createAcquisitionLink('tk', {
+      linkName: '双十二',
+      range: { userList: ['u1', 'u2'], departmentList: [10] },
+      skipVerify: false,
+      markSource: true,
+      priorityOption: { priorityType: 2, priorityUseridList: ['u1'] },
+    });
+    expect(res.link.link_id).toBe('lnk1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/externalcontact/customer_acquisition/create_link?access_token=tk');
+    expect(JSON.parse(init.body)).toEqual({
+      link_name: '双十二',
+      range: { user_list: ['u1', 'u2'], department_list: [10] },
+      skip_verify: false,
+      priority_option: { priority_type: 2, priority_userid_list: ['u1'] },
+      mark_source: true,
+    });
+  });
+
+  it('createAcquisitionLink：仅部门范围时不带空 user_list；不传 priorityOption 不带该字段', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({
+        errcode: 0,
+        link: { link_id: 'lnk2', link_name: '活动', url: 'https://w.example/y' },
+      }),
+    });
+    await createService().createAcquisitionLink('tk', {
+      linkName: '活动',
+      range: { userList: [], departmentList: [10] },
+    });
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.range).toEqual({ department_list: [10] });
+    expect(body).not.toHaveProperty('priority_option');
+    expect(body).not.toHaveProperty('skip_verify');
+    expect(body).not.toHaveProperty('mark_source');
+  });
+
+  it('updateAcquisitionLink：POST update_link，range 覆盖式全量透传', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0, errmsg: 'ok' }) });
+    await createService().updateAcquisitionLink('tk', {
+      linkId: 'lnk1',
+      linkName: '新名',
+      range: { userList: [], departmentList: [11] },
+      skipVerify: true,
+      markSource: false,
+      priorityOption: { priorityType: 1 },
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/externalcontact/customer_acquisition/update_link?access_token=tk');
+    expect(JSON.parse(init.body)).toEqual({
+      link_id: 'lnk1',
+      link_name: '新名',
+      range: { user_list: [], department_list: [11] },
+      skip_verify: true,
+      mark_source: false,
+      priority_option: { priority_type: 1 },
+    });
+  });
+
+  it('updateAcquisitionLink：未传 priorityOption 时不带 priority_option', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0 }) });
+    await createService().updateAcquisitionLink('tk', {
+      linkId: 'lnk1',
+      range: { userList: ['u1'] },
+    });
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.range).toEqual({ user_list: ['u1'], department_list: [] });
+    expect(body).not.toHaveProperty('priority_option');
+  });
+
+  it('deleteAcquisitionLink：POST delete_link', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0, errmsg: 'ok' }) });
+    await createService().deleteAcquisitionLink('tk', 'lnk1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/externalcontact/customer_acquisition/delete_link?access_token=tk');
+    expect(JSON.parse(init.body)).toEqual({ link_id: 'lnk1' });
+  });
+
+  it('getAcquisitionCustomers：POST customer，返回 customer_list/next_cursor', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({
+        errcode: 0,
+        customer_list: [{ external_userid: 'wm1', userid: 'u1', chat_status: 1, state: 'ca_1' }],
+        next_cursor: 'nc1',
+      }),
+    });
+    const res = await createService().getAcquisitionCustomers('tk', {
+      linkId: 'lnk1',
+      limit: 100,
+      cursor: 'c1',
+    });
+    expect(res.customer_list?.[0]).toMatchObject({ external_userid: 'wm1', chat_status: 1 });
+    expect(res.next_cursor).toBe('nc1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/externalcontact/customer_acquisition/customer?access_token=tk');
+    expect(JSON.parse(init.body)).toEqual({ link_id: 'lnk1', limit: 100, cursor: 'c1' });
+  });
+
+  it('getAcquisitionStatistic：POST statistic，start_time/end_time 秒级时间戳', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, click_link_customer_cnt: 12, new_customer_cnt: 5 }),
+    });
+    const res = await createService().getAcquisitionStatistic('tk', {
+      linkId: 'lnk1',
+      startTime: 1700000000,
+      endTime: 1700086399,
+    });
+    expect(res).toEqual({ errcode: 0, click_link_customer_cnt: 12, new_customer_cnt: 5 });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/externalcontact/customer_acquisition/statistic?access_token=tk');
+    expect(JSON.parse(init.body)).toEqual({
+      link_id: 'lnk1',
+      start_time: 1700000000,
+      end_time: 1700086399,
+    });
+  });
+
+  it('getAcquisitionQuota：GET customer_acquisition_quota（非 POST）', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({
+        errcode: 0,
+        total: 100,
+        balance: 18,
+        quota_list: [{ expire_date: '2027-01-01', balance: 18 }],
+      }),
+    });
+    const res = await createService().getAcquisitionQuota('tk');
+    expect(res).toMatchObject({ total: 100, balance: 18 });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('/externalcontact/customer_acquisition_quota?access_token=tk');
+    expect(init?.method ?? 'GET').toBe('GET');
+  });
+
+  it('8 个方法 errcode≠0 均抛带 errcode 错误', async () => {
+    const cases: Array<[string, () => Promise<any>]> = [
+      ['list', () => createService().listAcquisitionLinks('tk')],
+      ['get', () => createService().getAcquisitionLink('tk', 'lnk')],
+      [
+        'create',
+        () =>
+          createService().createAcquisitionLink('tk', {
+            linkName: 'x',
+            range: { userList: ['u'] },
+          }),
+      ],
+      ['update', () => createService().updateAcquisitionLink('tk', { linkId: 'lnk' })],
+      ['delete', () => createService().deleteAcquisitionLink('tk', 'lnk')],
+      ['customers', () => createService().getAcquisitionCustomers('tk', { linkId: 'lnk' })],
+      [
+        'statistic',
+        () =>
+          createService().getAcquisitionStatistic('tk', {
+            linkId: 'lnk',
+            startTime: 1,
+            endTime: 2,
+          }),
+      ],
+      ['quota', () => createService().getAcquisitionQuota('tk')],
+    ];
+    for (const [, fn] of cases) {
+      fetchMock.mockResolvedValueOnce({
+        json: async () => ({ errcode: 48002, errmsg: 'api forbidden' }),
+      });
+      await expect(fn()).rejects.toThrow(/48002/);
+    }
+  });
+});

@@ -87,6 +87,8 @@ model Admin {
   skinTipCreatedBy              SkinTip[]              @relation("SkinTipCreatedBy")
   storeGroupCodeCreatedBy       StoreGroupCode[]       @relation("StoreGroupCodeCreatedBy")
   storeGroupCodeUpdatedBy       StoreGroupCode[]       @relation("StoreGroupCodeUpdatedBy")
+  acquisitionLinkCreatedBy      AcquisitionLink[]      @relation("AcquisitionLinkCreatedBy")
+  acquisitionLinkUpdatedBy      AcquisitionLink[]      @relation("AcquisitionLinkUpdatedBy")
 
   @@index([email])
   @@index([username])
@@ -1573,6 +1575,12 @@ enum StoreGroupCodeStatus {
   DISABLED
 }
 
+// 获客助手获客链接状态：ACTIVE 有效 / DELETED 已删除或失效（保留行便于历史客户/统计查询）
+enum AcquisitionLinkStatus {
+  ACTIVE
+  DELETED
+}
+
 enum StoreGroupChatStatus {
   NORMAL
   DISMISSED
@@ -1625,6 +1633,41 @@ model StoreGroupChat {
   @@index([storeGroupCodeId])
   @@index([status])
   @@map("store_group_chats")
+}
+
+// ============================================
+// 获客助手获客链接 (AcquisitionLink) —— 企微「获客助手」加好友链接
+// 配置维度 = 活动/渠道：一条链接对应一个活动，不挂门店、不挂顾问。
+// - linkId = 企微 customer_acquisition link_id（unique）
+// - customerChannel = 归因短码 ca_ + 6 位 base36（≤12 字节，拼到 url ?customer_channel=）
+// - 不存客户明细/统计：按需实时拉 customer / statistic 接口
+// ============================================
+model AcquisitionLink {
+  id               String                @id @default(cuid())
+  linkId           String                @unique @map("link_id") // 企微 customer_acquisition link_id
+  linkName         String                @map("link_name") // 企微链接名（≤30 字符；以企微返回为准）
+  url              String // 企微 create_link 返回原始 url（不含 customer_channel）
+  customerChannel  String                @unique @map("customer_channel") // 归因短码 ca_ + 6 位 base36
+  campaignName     String?               @map("campaign_name") // 本地活动名/备注（按活动检索；默认同 linkName）
+  skipVerify       Boolean               @default(true) @map("skip_verify") // 客户添加是否免验证
+  markSource       Boolean               @default(true) @map("mark_source") // 是否标记客户来源
+  rangeUserids     Json                  @default("[]") @map("range_userids") // 接待成员企微 userid[]
+  rangeDeptIds     Json                  @default("[]") @map("range_dept_ids") // 接待部门 id[]（number）
+  priorityType     Int?                  @map("priority_type") // 1 优先添加指定成员 / 2 按比例分配指定成员；null=未设置
+  priorityUserids  Json?                 @map("priority_userids") // priority_type=2 时的成员 userid[]
+  status           AcquisitionLinkStatus @default(ACTIVE) // 本地状态：ACTIVE / DELETED
+  statusReason     String?               @map("status_reason") // 失效/删除原因：API_DELETE | LINK_UNAVAILABLE | DELETE_LINK | SYNC_MISSING
+  createdById      String?               @map("created_by_id")
+  updatedById      String?               @map("updated_by_id")
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+
+  createdBy Admin? @relation("AcquisitionLinkCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy Admin? @relation("AcquisitionLinkUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([campaignName])
+  @@map("acquisition_links")
 }
 
 // ============================================

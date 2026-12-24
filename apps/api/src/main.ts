@@ -52,6 +52,7 @@ import {
   setLiveCodeService,
   setAreaCodeService,
   setStoreGroupCodeService,
+  setAcquisitionLinkService,
   setMomentDraftService,
   setMomentLlmService,
   setMomentPublishService,
@@ -90,6 +91,7 @@ import { LiveCodeService } from './modules/livecode/services/livecode.service';
 import { StoreLiveCodeBatchService } from './modules/livecode/services/store-livecode-batch.service';
 import { AreaCodeService } from './modules/areacode/services/area-code.service';
 import { StoreGroupCodeService } from './modules/groupcode/services/store-group-code.service';
+import { AcquisitionLinkService } from './modules/acquisitionlink/services/acquisition-link.service';
 import { MomentDraftService } from './modules/moment/services/moment-draft.service';
 import { MomentLlmService } from './modules/moment/services/moment-llm.service';
 import { MomentPublishService } from './modules/moment/services/moment-publish.service';
@@ -277,6 +279,7 @@ async function bootstrap() {
   setStoreLiveCodeBatchService(app.get(StoreLiveCodeBatchService));
   setAreaCodeService(app.get(AreaCodeService));
   setStoreGroupCodeService(app.get(StoreGroupCodeService));
+  setAcquisitionLinkService(app.get(AcquisitionLinkService));
   setMomentDraftService(app.get(MomentDraftService));
   setMomentLlmService(app.get(MomentLlmService));
   setMomentPublishService(app.get(MomentPublishService));

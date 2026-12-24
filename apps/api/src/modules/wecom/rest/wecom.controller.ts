@@ -18,6 +18,7 @@ import { WecomConfigService } from '../services/wecom-config.service';
 import { WecomMessageService } from '../services/wecom-message.service';
 import { WecomEventService } from '../services/wecom-event.service';
 import { ExternalContactService } from '../services/external-contact.service';
+import { AcquisitionLinkCallbackService } from '../../acquisitionlink/services/acquisition-link-callback.service';
 
 @Controller('wecom')
 export class WecomController {
@@ -31,6 +32,8 @@ export class WecomController {
     private readonly externalContactService: ExternalContactService,
     @Inject(forwardRef(() => WechatKfService))
     private readonly kfService: WechatKfService,
+    @Inject(forwardRef(() => AcquisitionLinkCallbackService))
+    private readonly acquisitionLinkCallbackService?: AcquisitionLinkCallbackService,
   ) {}
 
   /**
@@ -205,6 +208,10 @@ export class WecomController {
         // 客户联系事件：change_external_contact（好友添加/解除）走归因分发
         if (parsed.Event === 'change_external_contact') {
           await this.externalContactService.handleChangeEvent({ corpId: cred.corpId }, parsed);
+        }
+        // 获客助手事件：额度告警/链接失效 → 本地标记 + 通知（其余事件仅保留 WecomEvent 原始落库）
+        if (parsed.Event === 'customer_acquisition') {
+          await this.acquisitionLinkCallbackService?.handleCustomerAcquisitionEvent(parsed);
         }
         this.logger.log(
           `收到事件: configId=${tag}, anchor=${anchorId}, event=${parsed.Event}, from=${parsed.FromUserName}`,

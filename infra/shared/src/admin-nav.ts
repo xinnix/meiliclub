@@ -279,6 +279,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         permission: 'channel:read',
       },
       {
+        key: '/acquisition-links',
+        label: '获客链接',
+        icon: 'LinkOutlined',
+        permission: 'acquisitionlink:read',
+      },
+      {
         key: '/live-codes',
         label: '获客码中心',
         icon: 'QrcodeOutlined',
@@ -1055,6 +1061,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       {
         resource: 'groupcode',
         label: '门店客户群（群活码 / 满员自动建群）',
+        actions: CRUD(),
+      },
+      {
+        resource: 'acquisitionlink',
+        label: '获客链接（企微获客助手加好友链接 / 活动归因）',
         actions: CRUD(),
       },
       { resource: 'livecode', label: '活码与加好友欢迎语（门店活码 / 企微活码）', actions: CRUD() },
