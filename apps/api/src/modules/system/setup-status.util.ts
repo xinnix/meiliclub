@@ -671,7 +671,7 @@ export function deriveStepPassive(
       if (coverage < SETUP_PHONE_COVERAGE_THRESHOLD) {
         return no(
           [
-            `员工手机号覆盖率 ${coveragePct}%（${withPhone}/${active}），低于 ${Math.round(SETUP_PHONE_COVERAGE_THRESHOLD * 100)}%：请到企微后台开放通讯录手机号权限后重新「同步企微手机号」`,
+            `员工手机号覆盖率 ${coveragePct}%（${withPhone}/${active}），低于 ${Math.round(SETUP_PHONE_COVERAGE_THRESHOLD * 100)}%：企微读取成员接口未返回手机号（2022-06-20 后新建的自建应用不会返回且无后台开关，也可能是成员未填或不在应用可见范围）；请到「渠道组织 → 美容师配对」Tab 使用「维护员工手机号」手工维护，或确认成员已填手机号并在应用可见范围内`,
           ],
           metrics,
         );

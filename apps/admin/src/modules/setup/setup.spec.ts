@@ -172,6 +172,12 @@ describe('初始化引导 admin 常量与工具', () => {
     expect(live.message).toContain('created=3');
   });
 
+  it('org.phones 同步动作说明明确 2022-06-20 规则并引导手工维护', () => {
+    const action = STEP_SYNC_ACTIONS['org.phones'][0];
+    expect(action.description).toContain('2022-06-20');
+    expect(action.description).toContain('维护员工手机号');
+  });
+
   it('所有步骤清单字段里引用的分组都能在 shared SETTING_GROUPS 找到', async () => {
     const { SETTING_GROUPS } = await import('@meiliclub/shared');
     const known = new Set(SETTING_GROUPS.map((g) => g.key));
