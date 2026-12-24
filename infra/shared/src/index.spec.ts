@@ -32,6 +32,8 @@ import {
   parseContentStyleTextConfig,
   parseContentStyleSnapshot,
   parseXhsVisualTheme,
+  CreateArticleSchema,
+  UpdateArticleSchema,
 } from './index';
 
 const CreateStyleTemplateSafe = (v: unknown) => CreateContentStyleTemplateSchema.safeParse(v);
@@ -705,5 +707,28 @@ describe('Customer Segment DSL (F11)', () => {
       expect(r.data.warnings).toEqual([]);
       expect(r.data.assumptions).toEqual([]);
     }
+  });
+});
+
+describe('Article 首页弹窗契约 (isPopup)', () => {
+  const base = { title: '双旦活动', content: '<p>活动正文</p>' };
+
+  it('CreateArticleSchema：isPopup 缺省为 false', () => {
+    expect(CreateArticleSchema.parse(base).isPopup).toBe(false);
+  });
+
+  it('CreateArticleSchema：isPopup 显式 true 原样保留', () => {
+    expect(CreateArticleSchema.parse({ ...base, isPopup: true }).isPopup).toBe(true);
+  });
+
+  it('UpdateArticleSchema：isPopup 可选，缺省不带出该键', () => {
+    const parsed = UpdateArticleSchema.parse({ title: '改标题' });
+    expect(parsed.isPopup).toBeUndefined();
+    expect('isPopup' in parsed).toBe(false);
+  });
+
+  it('UpdateArticleSchema：isPopup 可传 true / false', () => {
+    expect(UpdateArticleSchema.parse({ isPopup: true }).isPopup).toBe(true);
+    expect(UpdateArticleSchema.parse({ isPopup: false }).isPopup).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import { channelApi } from '@/api/channel'
 import { couponApi } from '@/api/coupon'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { giftApi } from '@/api/points'
+import { pickPopupArticle } from '@/utils/article-popup'
 import { isClaimPopupDismissedToday, mergeClaimQueue } from '@/utils/coupon-claim'
 
 definePage({
@@ -37,6 +38,8 @@ const boundStaff = ref<{ name: string; title: string | null; avatar: string | nu
 const boundStoreName = ref('')
 /** 领券弹窗展示队列（券发放反馈 C2+D2）：onShow 拉 grants+points-notices 合并，非空挂载弹窗逐张展示 */
 const pendingClaimQueue = ref<ClaimQueueItem[]>([])
+/** 首页资讯弹窗文章（后台 isPopup 开关；每次 onShow 拉资讯后重新赋值，关闭置 null） */
+const popupArticle = ref<ArticleListItem | null>(null)
 /** 券到账订阅消息模板 id（grants.pending 顶层下发；null=未配置不调订阅授权） */
 const subscribeTmplId = ref<string | null>(null)
 
@@ -91,7 +94,7 @@ onShow(() => {
     pendingClaimQueue.value = []
   }
 
-  loadArticles()
+  loadArticles({ withPopup: true })
   loadGifts()
 })
 
@@ -143,15 +146,21 @@ async function loadPendingClaims() {
   )
 }
 
-async function loadArticles() {
+/**
+ * 拉公开资讯列表。withPopup=true（每次 onShow 进首页）时按 isPopup 重新选弹窗文章；
+ * 下拉刷新/失败重试不重新选，避免同一页面停留期间重复弹出（关闭后 popupArticle 保持 null）。
+ */
+async function loadArticles(options: { withPopup?: boolean } = {}) {
   try {
     const res = await articleApi.list(20)
     articles.value = res.data || []
     articlesError.value = false
+    if (options.withPopup) popupArticle.value = pickPopupArticle(articles.value)
   } catch (error) {
     console.error('加载资讯失败:', error)
     articles.value = []
     articlesError.value = true
+    if (options.withPopup) popupArticle.value = null
   }
 }
 
@@ -183,6 +192,12 @@ function goToMyStore() {
 
 function goToArticle(article: ArticleListItem) {
   uni.navigateTo({ url: `/pages/article/detail?id=${article.id}` })
+}
+
+/** 资讯弹窗「查看详情」：先关闭弹窗再跳详情（返回首页 onShow 重新拉资讯，可再次弹出） */
+function goToArticleFromPopup(id: string) {
+  popupArticle.value = null
+  uni.navigateTo({ url: `/pages/article/detail?id=${id}` })
 }
 
 /** 积分商城（非 tab 页）：好物卡与「全部礼品」入口 */
@@ -394,6 +409,14 @@ function startScan() {
       :queue="pendingClaimQueue"
       :subscribe-tmpl-id="subscribeTmplId"
       @close="pendingClaimQueue = []"
+    />
+
+    <!-- 首页资讯弹窗：领券队列非空时让位领券弹窗（队列关完后 popupArticle 仍在则自然显示） -->
+    <NewsPopup
+      v-if="popupArticle && pendingClaimQueue.length === 0"
+      :article="popupArticle"
+      @close="popupArticle = null"
+      @go-to-detail="goToArticleFromPopup"
     />
   </view>
 </template>

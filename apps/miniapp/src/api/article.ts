@@ -11,6 +11,8 @@ export interface ArticleListItem {
   coverImage?: string
   category?: string
   isPinned: boolean
+  /** 首页弹窗：同一时间仅一篇为 true（后台开关，进首页弹出） */
+  isPopup?: boolean
   publishedAt?: string
   viewCount?: number
 }
