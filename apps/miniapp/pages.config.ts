@@ -61,6 +61,15 @@ export default defineUniPages({
       },
     },
     {
+      path: 'pages/service/detail',
+      type: 'page',
+      style: {
+        backgroundColor: '#F6F5F8',
+        navigationStyle: 'custom',
+        navigationBarTitleText: '服务详情',
+      },
+    },
+    {
       path: 'pages/store/bound',
       type: 'page',
       style: {

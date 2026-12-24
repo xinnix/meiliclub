@@ -209,6 +209,11 @@ function goClaim(item?: { productId: string }) {
   uni.navigateTo({ url: `/pages/store/claim${query}` })
 }
 
+/** 到店项目卡片 → 服务详情页（详情页主按钮再进领券选店，链路保持可达） */
+function goServiceDetail(item: { productId: string }) {
+  uni.navigateTo({ url: `/pages/service/detail?id=${encodeURIComponent(item.productId)}` })
+}
+
 function goGoods(item: { productId: string }) {
   // P2 推荐快照只有 productId（无 slug），先带用户到商城；P3 推荐快照带 slug 后直达详情
   void item
@@ -287,7 +292,7 @@ function goArchive() {
           :text="AI_SKIN_RECOMMEND_DISCLAIMER"
         />
 
-        <!-- 到店项目（演示 svc-card：凭券到店，点击去领券） -->
+        <!-- 到店项目（演示 svc-card：凭券到店，点击看服务详情） -->
         <template v-if="serviceItems.length">
           <view class="sec">
             <text class="sec-kicker">凭券到店</text>
@@ -297,12 +302,12 @@ function goArchive() {
             v-for="item in serviceItems"
             :key="item.productId"
             class="svc-card"
-            @tap="goClaim(item)"
+            @tap="goServiceDetail(item)"
           >
             <view class="svc-body">
               <text class="svc-name">{{ item.name }}</text>
               <text class="svc-reason">{{ item.reason }}</text>
-              <text class="svc-cta">领券到店体验 ›</text>
+              <text class="svc-cta">查看服务详情 ›</text>
             </view>
             <text class="svc-price serif-display">¥{{ item.price }}</text>
           </view>

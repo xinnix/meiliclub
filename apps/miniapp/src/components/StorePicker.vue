@@ -17,8 +17,10 @@ const props = withDefaults(
     disabled?: boolean
     /** 挂载后自动请求定位 */
     autoLocate?: boolean
+    /** 服务项目 id：只展示该服务的适用门店（未配置适用门店时后端不限制） */
+    serviceItemId?: string
   }>(),
-  { selectedId: '', disabled: false, autoLocate: true },
+  { selectedId: '', disabled: false, autoLocate: true, serviceItemId: '' },
 )
 
 const emit = defineEmits<{
@@ -66,6 +68,7 @@ async function loadStores() {
     const res = await channelApi.listStores({
       ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
       ...(keyword.value.trim() ? { q: keyword.value.trim() } : {}),
+      ...(props.serviceItemId ? { serviceItemId: props.serviceItemId } : {}),
       pageSize: 50,
     })
     if (seq !== requestSeq) return

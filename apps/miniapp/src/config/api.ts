@@ -116,6 +116,10 @@ export const API_ENDPOINTS = {
   channelCouponTemplates: '/channel/coupon-templates',
   channelCouponClaim: '/channel/coupons/claim',
 
+  // 用户端服务目录（P1 展示层：公开只读）
+  servicesCatalog: '/services/catalog',
+  serviceDetail: (id: string) => `/services/${id}`,
+
   // 销售顾问 / 智能客服
   employees: '/employees',
   /** 客户专属顾问（分配式，advisor-assignment-plan Phase A） */

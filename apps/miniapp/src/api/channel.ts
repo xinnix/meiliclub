@@ -116,9 +116,16 @@ export interface ClaimStoreCouponResult {
 }
 
 export const channelApi = {
-  /** 门店列表：有坐标按距离升序（服务端算）；q 搜名称/地址 */
+  /** 门店列表：有坐标按距离升序（服务端算）；q 搜名称/地址；serviceItemId 限该服务适用门店 */
   listStores: (
-    params?: { lat?: number; lng?: number; q?: string; page?: number; pageSize?: number },
+    params?: {
+      lat?: number
+      lng?: number
+      q?: string
+      serviceItemId?: string
+      page?: number
+      pageSize?: number
+    },
     options?: { showLoading?: boolean },
   ) =>
     http.get<ChannelStoreListResult>(API_ENDPOINTS.channelStores, params, {
