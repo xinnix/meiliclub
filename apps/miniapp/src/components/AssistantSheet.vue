@@ -79,6 +79,12 @@ function close() {
   closeAssistantSheet()
 }
 
+/** 遮罩点按关闭；录音中忽略（松手落在遮罩上时先由根节点收尾录音，避免误关抽屉） */
+function onMaskTap() {
+  if (recording.value) return
+  close()
+}
+
 /** 建议动作：先收起抽屉再执行（跳转/拉起客服），返回时落在原页面 */
 function runAction(action: AssistantSuggestedAction) {
   closeAssistantSheet()
@@ -87,8 +93,17 @@ function runAction(action: AssistantSuggestedAction) {
 </script>
 
 <template>
-  <view v-if="sheetOpen" class="as-root">
-    <view class="as-mask" @tap="close" @touchmove.stop.prevent />
+  <view
+    v-if="sheetOpen"
+    class="as-root"
+    @touchmove="pressVoiceMove"
+    @touchend="pressVoiceEnd"
+    @touchcancel="pressVoiceEnd"
+    @mousemove="pressVoiceMove"
+    @mouseup="pressVoiceEnd"
+    @mouseleave="pressVoiceEnd"
+  >
+    <view class="as-mask" @tap="onMaskTap" @touchmove.stop.prevent="pressVoiceMove" />
     <view class="as-panel">
       <view class="as-grip" />
       <!-- 头部：小芬 lime 四芒星 + 副题 + 关闭（88rpx 热区包视觉体） -->
@@ -234,13 +249,7 @@ function runAction(action: AssistantSuggestedAction) {
               class="voice-btn"
               :class="{ recording, canceling: cancelPending, busy: transcribing || typing }"
               @touchstart="pressVoiceStart"
-              @touchmove.stop="pressVoiceMove"
-              @touchend="pressVoiceEnd"
-              @touchcancel="pressVoiceEnd"
               @mousedown="pressVoiceStart"
-              @mousemove="pressVoiceMove"
-              @mouseup="pressVoiceEnd"
-              @mouseleave="pressVoiceEnd"
             >
               <template v-if="recording">
                 <view class="voice-rec-dot" />
@@ -261,7 +270,12 @@ function runAction(action: AssistantSuggestedAction) {
                 <text class="voice-btn-sub">最长 {{ MAX_RECORD_SECONDS }} 秒</text>
               </template>
             </view>
-            <view v-if="recording" class="voice-cancel" @tap="cancelRecording">
+            <view
+              v-if="recording"
+              class="voice-cancel"
+              @touchend.stop="cancelRecording"
+              @mouseup.stop="cancelRecording"
+            >
               <text>取消</text>
             </view>
           </template>

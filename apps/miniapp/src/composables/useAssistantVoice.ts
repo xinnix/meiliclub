@@ -5,6 +5,9 @@ import { assistantApi } from '@/api/assistant'
  * 小芬「语音输入」长按模式：话筒图标切到语音模式 → 输入栏大按钮「按住 说话」：
  * 按下（touchstart）起录 → 松手（touchend/touchcancel）停止并上传 /assistant/asr 转写 →
  * 文字交给调用方在输入栏上方展示/编辑（不自动发送，识别错误可改）。
+ * 松手监听绑在稳定的全屏根节点（调用方）：长按起录后输入行会重渲染（取消按钮出现/按钮宽度变化），
+ * 若 touchend 只绑在按钮上，手指在原位置松开时事件落不到按钮导致录音无法结束；根节点能接住
+ * 滑出按钮区域后的 touchend/touchcancel。
  * 上滑取消：录音中按住上移超过 CANCEL_SLIDE_PX 置 cancelPending，松手按取消丢弃；
  * 另有 cancel() 供取消按钮直接丢弃本次录音（onStop 后 toast「已取消」，不上传）。
  * 授权拒绝走 onError（auth deny）→ 引导 openSetting。
@@ -24,9 +27,10 @@ export const MAX_RECORD_SECONDS = MAX_RECORD_MS / 1000
 /** 触摸后短时间内忽略合成 mouse 事件（H5 移动端 touchend 后会补发 mousedown/mouseup） */
 const SYNTHETIC_MOUSE_GUARD_MS = 500
 
-/** 按压事件（touch 事件带 touches；mouse 事件直接带 clientY） */
+/** 按压事件（touchstart/move 带 touches；touchend 带 changedTouches；mouse 事件直接带 clientY） */
 export interface VoicePressEvent {
   touches?: { clientY?: number }[]
+  changedTouches?: { clientY?: number }[]
   clientY?: number
 }
 
@@ -39,7 +43,14 @@ export function formatElapsed(seconds: number): string {
 }
 
 function clientYOf(e: VoicePressEvent | undefined): number {
-  return e?.touches?.[0]?.clientY ?? e?.clientY ?? 0
+  return e?.touches?.[0]?.clientY ?? e?.changedTouches?.[0]?.clientY ?? e?.clientY ?? 0
+}
+
+/** 松手事件里的释放坐标；无坐标（无参调用/异常事件）返回 null，沿用 moveHold 维护的 cancelPending */
+function releaseClientYOf(e: VoicePressEvent | undefined): number | null {
+  const touch = e?.changedTouches?.[0] ?? e?.touches?.[0]
+  if (touch?.clientY != null) return touch.clientY
+  return typeof e?.clientY === 'number' ? e.clientY : null
 }
 
 export function createAssistantVoice(
@@ -185,11 +196,19 @@ export function createAssistantVoice(
     }
   }
 
-  /** 松手：上滑取消态按取消丢弃，否则停止录音并转写（60s 到点由 RecorderManager 自动 onStop） */
-  function endHold() {
+  /**
+   * 松手：上滑取消态按取消丢弃，否则停止录音并转写（60s 到点由 RecorderManager 自动 onStop）。
+   * 松手事件带上释放坐标时以它兜底判定上滑取消：部分容器（如 scroll-view）会吞掉 touchmove，
+   * 即使没收到上滑过程事件，只要松手位置相对按下位置上移超过阈值即按取消处理；滑回则不算取消。
+   */
+  function endHold(e?: VoicePressEvent) {
     if (!recording.value) return
     if (activeIsTouch) lastTouchAt = Date.now()
     activeIsTouch = false
+    const releaseY = releaseClientYOf(e)
+    if (releaseY !== null) {
+      cancelPending.value = releaseY - pressStartY < -CANCEL_SLIDE_PX
+    }
     if (cancelPending.value) {
       cancel()
       return
@@ -208,11 +227,16 @@ export function createAssistantVoice(
     }
   }
 
-  /** 取消本次录音（丢弃，不上传转写）；重复调用幂等 */
+  /**
+   * 取消本次录音（丢弃，不上传转写）；重复调用幂等。
+   * 若 stop() 已发出（如松手 touchend 先冒泡到根节点、紧接着点了取消/切回键盘）仍允许标记取消，
+   * 待 onStop 回调时按取消丢弃，不会误上传转写。
+   */
   function cancel() {
-    if (!recording.value || stopping) return
-    stopping = true
+    if (!recording.value) return
     cancelled = true
+    if (stopping) return
+    stopping = true
     if (!stopRecorder()) {
       resetRecordingState()
       cancelled = false

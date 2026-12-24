@@ -62,9 +62,9 @@ export function createAssistantVoiceMode(options: {
     voice.moveHold(e)
   }
 
-  /** 松手：停止录音并转写（上滑取消态则丢弃） */
-  function pressVoiceEnd() {
-    voice.endHold()
+  /** 松手：停止录音并转写（上滑取消态、或松手位置较按下上移超阈值则丢弃） */
+  function pressVoiceEnd(e?: VoicePressEvent) {
+    voice.endHold(e)
   }
 
   /** 取消当前录音（丢弃，不上传） */

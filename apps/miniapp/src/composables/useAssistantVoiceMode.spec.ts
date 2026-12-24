@@ -229,6 +229,41 @@ describe('语音模式内按住说话 / 松手停止', () => {
   })
 })
 
+describe('松手事件坐标兜底（滑出按钮区域 / 上滑取消）', () => {
+  it('上滑后松手事件带 changedTouches 上移超阈值 → 取消，不产生识别结果', () => {
+    const ctx = setup()
+    ctx.mode.toggleVoiceMode()
+    ctx.mode.pressVoiceStart(touchAt(300))
+    expect(ctx.mode.recording.value).toBe(true)
+
+    stopAndEmit()
+    ctx.mode.pressVoiceEnd({ changedTouches: [{ clientY: 240 }] })
+
+    expect(ctx.mode.recording.value).toBe(false)
+    expect(ctx.mode.cancelPending.value).toBe(false)
+    expect(ctx.mode.voiceText.value).toBe('')
+    expect(asrTranscript).not.toHaveBeenCalled()
+    expect(uniMock.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已取消' }))
+  })
+
+  it('手指滑出按钮区域后松手（坐标未上移超阈值）→ 仍停止并转写', async () => {
+    const ctx = setup()
+    ctx.mode.toggleVoiceMode()
+    ctx.mode.pressVoiceStart(touchAt(300))
+    vi.advanceTimersByTime(1000)
+
+    asrTranscript.mockResolvedValueOnce('滑出松手识别')
+    stopAndEmit()
+    ctx.mode.pressVoiceEnd({ changedTouches: [{ clientY: 360 }] })
+    await flushPromises()
+
+    expect(ctx.mode.recording.value).toBe(false)
+    expect(asrTranscript).toHaveBeenCalledWith('/tmp/voice.mp3')
+    expect(ctx.mode.voiceText.value).toBe('滑出松手识别')
+    expect(ctx.mode.voiceMode.value).toBe(true)
+  })
+})
+
 describe('识别结果编辑、发送与取消', () => {
   it('编辑后的文本发送生效，发送后清空结果并保留语音模式', async () => {
     const ctx = setup()
