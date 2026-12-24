@@ -141,14 +141,14 @@ describe('ADMIN_NAV 结构（Phase 1 IA 重组）', () => {
 });
 
 describe('实例级模块开关（Feature Flags）', () => {
-  it('默认关闭 4 个可选底座模块', () => {
+  it('默认关闭 3 个可选底座模块；contentStudio（AI 内容工坊）默认启用', () => {
     expect(ADMIN_MODULE_KEYS).toEqual(['pos', 'externalOrder', 'contentStudio', 'styleTraining']);
-    expect(DEFAULT_DISABLED_MODULES).toEqual([
-      'pos',
-      'externalOrder',
-      'contentStudio',
-      'styleTraining',
-    ]);
+    expect(DEFAULT_DISABLED_MODULES).toEqual(['pos', 'externalOrder', 'styleTraining']);
+
+    // 即使不配置 VITE_ENABLED_MODULES，contentStudio 页面也默认启用
+    const contentPage = ADMIN_NAV_PAGES.find((p) => p.key === '/content-tasks')!;
+    expect(contentPage.module).toBe('contentStudio');
+    expect(isNavPageModuleEnabled(contentPage, parseEnabledModules(''))).toBe(true);
   });
 
   it('parseEnabledModules 支持空值、逗号分隔、all、* 与忽略非法项', () => {
@@ -184,23 +184,27 @@ describe('实例级模块开关（Feature Flags）', () => {
     const contentPage = ADMIN_NAV_PAGES.find((p) => p.key === '/content-tasks')!;
     const stylePage = ADMIN_NAV_PAGES.find((p) => p.key === '/kf/style')!;
 
-    for (const page of [posPage, extOrderPage, contentPage, stylePage]) {
+    for (const page of [posPage, extOrderPage, stylePage]) {
       expect(canSeeNavPage(page, superAdmin, defaultOff)).toBe(false);
       // 直链路由守卫（不传 enabledModules 或调 canAccessNavPage）仍受权限放行
       expect(canAccessNavPage(page, superAdmin)).toBe(true);
       expect(canSeeNavPage(page, superAdmin)).toBe(true);
     }
 
+    // contentStudio 已移出默认禁用列表：不配置 VITE_ENABLED_MODULES 也可见
+    expect(canSeeNavPage(contentPage, superAdmin, defaultOff)).toBe(true);
+    expect(canAccessNavPage(contentPage, superAdmin)).toBe(true);
+
     // 开启 pos 后仅 pos 可见
     const posOn = parseEnabledModules('pos');
     expect(canSeeNavPage(posPage, superAdmin, posOn)).toBe(true);
     expect(canSeeNavPage(extOrderPage, superAdmin, posOn)).toBe(false);
 
-    // 默认可见菜单数量为 35 项（39 - 4 个模块开关项）
+    // 默认可见菜单数量 = 全部页面 - 3 个默认关闭的模块开关项
     const defaultVisibleForSuper = ADMIN_NAV_PAGES.filter((p) =>
       canSeeNavPage(p, superAdmin, defaultOff),
     );
-    expect(defaultVisibleForSuper.length).toBe(ADMIN_NAV_PAGES.length - 4);
+    expect(defaultVisibleForSuper.length).toBe(ADMIN_NAV_PAGES.length - 3);
   });
 });
 

@@ -20,7 +20,11 @@
 
 import { SETUP_ACCESS_PERMISSIONS } from './setup-wizard.js';
 
-/** 实例级可选模块开关枚举（如故底座通用能力，罗丽芬实例默认隐藏，可按需通过 VITE_ENABLED_MODULES 开启） */
+/**
+ * 实例级可选模块开关枚举（如故底座通用能力，罗丽芬实例默认隐藏，可按需通过 VITE_ENABLED_MODULES 开启）。
+ * 注：contentStudio（AI 内容工坊）为美丽俱乐部核心能力，默认启用（见 DEFAULT_DISABLED_MODULES），
+ * 保留在枚举中仅为兼容 VITE_ENABLED_MODULES 配置与未来按实例关闭。
+ */
 export const ADMIN_MODULE_KEYS = [
   'pos',
   'externalOrder',
@@ -30,11 +34,14 @@ export const ADMIN_MODULE_KEYS = [
 
 export type AdminModuleKey = (typeof ADMIN_MODULE_KEYS)[number];
 
-/** 默认关闭的可选模块列表 */
+/**
+ * 默认关闭的可选模块列表。
+ * contentStudio（AI 内容工坊）已从默认禁用列表移出 → 本地开发与生产构建默认可见；
+ * 其余 3 个底座模块（pos / externalOrder / styleTraining）保持默认隐藏。
+ */
 export const DEFAULT_DISABLED_MODULES: readonly AdminModuleKey[] = [
   'pos',
   'externalOrder',
-  'contentStudio',
   'styleTraining',
 ];
 
@@ -102,13 +109,13 @@ export const isNavGroup = (entry: AdminNavEntry): entry is AdminNavGroup =>
   Array.isArray((entry as AdminNavGroup).pages);
 
 /**
- * 2026-12-23 Phase 1 IA 重组 + Phase 3 盲区补齐（1 首页 + 9 业务域，共 40 项；默认可见 36 项 + 4 项模块开关）：
+ * 2026-12-23 Phase 1 IA 重组 + Phase 3 盲区补齐（1 首页 + 9 业务域，共 40 项；默认可见 37 项 + 3 项模块开关）：
  *   - 经营分析（3）：经营看板 / AI 效率与 Copilot（3 Tab）/ 经营洞察助手
  *   - 客户与会员（5）：客户管理 / 标签与分群（2 Tab）/ 画像与记忆（2 Tab）/ 积分与等级（3 Tab）/ 测肤洞察
  *   - 门店与渠道（5）：门店管理 / 门店健康度 / 渠道组织与人员（5 Tab）/ 客户渠道绑定 / 获客码中心（5 Tab）
  *   - 商品与交易（3+2）：商品与服务（3 Tab）/ 订单中心（2 Tab）/ 扫码核销账单 / [pos]门店收银台 / [externalOrder]公域订单
  *   - 资金与分账（4）：商户进件 / 分账规则 / 记账与对账（3 Tab）/ 微信分账执行（3 Tab）
- *   - 营销与内容（4+1）：卡券中心（2 Tab）/ 营销自动化（3 Tab）/ 计划群发 / 资讯与护肤内容（4 Tab）/ [contentStudio]AI 内容工坊（4 Tab）
+ *   - 营销与内容（5）：卡券中心（2 Tab）/ 营销自动化（3 Tab）/ 计划群发 / 资讯与护肤内容（4 Tab）/ AI 内容工坊（4 Tab）
  *   - 协同与客服（3+1）：客服工作台（2 Tab）/ 员工跟进任务（2 Tab）/ 客服账号与接待 / [styleTraining]AI 语气训练
  *   - AI 与自动化（3）：Agent 场景与工具（2 Tab）/ 知识库 / 自动化任务与审计（3 Tab）
  *   - 系统与集成（6）：初始化引导 / 系统设置（6 Tab）/ 集成事件与排查（2 Tab）/ 消息与通知日志（3 Tab）/ 管理员 / 角色与权限
@@ -557,12 +564,17 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         anyPermissions: ['content:read', 'moment:read'],
         module: 'contentStudio',
         tabs: [
-          { key: 'tasks', label: '内容任务', permission: 'content:read' },
+          {
+            key: 'tasks',
+            label: '内容任务',
+            permission: 'content:read',
+            keywords: ['AI 选题', '生成文案', '生成内容'],
+          },
           {
             key: 'moments',
             label: '朋友圈草稿',
             permission: 'moment:read',
-            keywords: ['朋友圈内容'],
+            keywords: ['朋友圈内容', '推送朋友圈', '下发任务'],
           },
           { key: 'assets', label: '素材库', permission: 'content:read' },
           { key: 'templates', label: '风格模板', permission: 'content:read' },
@@ -813,7 +825,7 @@ export const ADMIN_NAV_PERMISSIONS: string[] = Array.from(
 
 /**
  * 解析环境变量中的模块开关配置（如 `VITE_ENABLED_MODULES`）：
- *   - 空值/空白 → 空集合（所有 DEFAULT_DISABLED_MODULES 保持默认关闭）
+ *   - 空值/空白 → 空集合（DEFAULT_DISABLED_MODULES 中的模块保持默认关闭）
  *   - `'all'` 或 `'*'` → 全部可选模块开启
  *   - 逗号分隔模块名 → 显式开启对应模块（自动忽略空白与未知名称）
  */

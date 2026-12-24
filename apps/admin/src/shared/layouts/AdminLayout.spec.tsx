@@ -36,9 +36,26 @@ describe('AdminLayout 壳层升级（Phase 1）', () => {
     expect(screen.getAllByText('订单中心').length).toBeGreaterThan(0);
     expect(screen.getByText('订单详情')).toBeInTheDocument();
 
-    // 默认关闭的模块（pos / externalOrder）即使对 super_admin 也不在侧栏出现
+    // 默认关闭的模块（pos / externalOrder / styleTraining）即使对 super_admin 也不在侧栏出现
     expect(screen.queryByText('门店收银台')).not.toBeInTheDocument();
     expect(screen.queryByText('公域订单')).not.toBeInTheDocument();
+    expect(screen.queryByText('AI 语气训练')).not.toBeInTheDocument();
+  });
+
+  it('contentStudio 默认启用：不配置 VITE_ENABLED_MODULES 也可从侧栏进入 AI 内容工坊', () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/" element={<AdminLayout enabledModules={parseEnabledModules('')} />}>
+          <Route path="content-tasks" element={<div>内容工坊内容</div>} />
+        </Route>
+      </Routes>,
+      { route: '/content-tasks' },
+    );
+
+    // 侧栏可见 + 面包屑含业务域与页面名
+    expect(screen.getAllByText('AI 内容工坊').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('营销与内容').length).toBeGreaterThan(0);
+    expect(screen.getByText('内容工坊内容')).toBeInTheDocument();
   });
 
   it('开启 VITE_ENABLED_MODULES=pos 时侧栏展示门店收银台', () => {

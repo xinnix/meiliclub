@@ -28,13 +28,14 @@ function LocationProbe() {
 }
 
 describe('CommandPalette 索引构建与过滤', () => {
-  it('即使对 super_admin，默认关闭的模块也不会进入命令面板；开启后自动出现', () => {
+  it('即使对 super_admin，默认关闭的模块不会进入命令面板；contentStudio 默认启用可见', () => {
     const superAdmin = { permissions: [], roles: [{ slug: 'super_admin' }] };
 
     const defaultEntries = buildCommandPaletteEntries(superAdmin, parseEnabledModules(''));
     expect(defaultEntries.some((e) => e.path === '/pos')).toBe(false);
     expect(defaultEntries.some((e) => e.path === '/external-orders')).toBe(false);
-    expect(defaultEntries.some((e) => e.path === '/content-tasks')).toBe(false);
+    expect(defaultEntries.some((e) => e.path === '/content-tasks')).toBe(true);
+    expect(defaultEntries.some((e) => e.path === '/content-tasks?tab=tasks')).toBe(true);
     expect(defaultEntries.some((e) => e.path === '/kf/style')).toBe(false);
 
     const posEnabled = buildCommandPaletteEntries(superAdmin, parseEnabledModules('pos'));
@@ -70,6 +71,12 @@ describe('CommandPalette 索引构建与过滤', () => {
     );
     expect(filterCommandPaletteEntries(entries, '系统体检').map((e) => e.path)).toContain(
       '/settings/overview',
+    );
+    expect(filterCommandPaletteEntries(entries, 'AI 选题').map((e) => e.path)).toContain(
+      '/content-tasks?tab=tasks',
+    );
+    expect(filterCommandPaletteEntries(entries, '推送朋友圈').map((e) => e.path)).toContain(
+      '/content-tasks?tab=moments',
     );
   });
 });

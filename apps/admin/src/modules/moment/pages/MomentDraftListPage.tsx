@@ -290,7 +290,7 @@ export function MomentDraftListPage() {
   return (
     <StandardListPage<MomentDraftRecord>
       resource="moment"
-      title="朋友圈内容"
+      title="朋友圈草稿"
       columns={columns}
       formComponent={MomentDraftForm}
       formWidth={720}

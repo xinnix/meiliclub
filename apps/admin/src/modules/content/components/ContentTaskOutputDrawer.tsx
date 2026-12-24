@@ -25,7 +25,7 @@ import type { LooseValue } from '../../../types/api';
 
 /**
  * 内容任务产物查看 + 转朋友圈草稿 + 派发到员工端面板。
- * 红线：此处只创建 MomentDraft 草稿（不发企微）；下发与成员确认在「朋友圈内容」页完成。
+ * 红线：此处只创建 MomentDraft 草稿（不发企微）；下发与成员确认在「AI 内容工坊 → 朋友圈草稿」Tab 完成。
  * 员工端派发（M5-M1）只写范围标记，不改状态机，与企微链路并存互不干扰。
  */
 export interface ContentTaskRecord {
@@ -168,7 +168,7 @@ export function ContentTaskOutputDrawer({
         },
       });
       message.success(
-        '已创建朋友圈草稿：请到「内容与获客 → 朋友圈内容」手动下发，成员在企微客户端确认发表',
+        '已创建朋友圈草稿：请到「AI 内容工坊 → 朋友圈草稿」Tab 手动下发，成员在企微客户端确认发表',
       );
       invalidate({ resource: 'contentTask', invalidates: ['list'] });
       onClose();
@@ -325,7 +325,8 @@ export function ContentTaskOutputDrawer({
                 创建朋友圈草稿
               </Button>
               <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-                仅创建草稿，不会直接发布：后续在「朋友圈内容」页下发企微任务，由成员手动确认发表。
+                仅创建草稿，不会直接发布：后续在「AI 内容工坊 → 朋友圈草稿」Tab
+                下发企微任务，由成员手动确认发表。
               </Typography.Paragraph>
             </Form>
           </Card>
@@ -353,7 +354,7 @@ export function ContentTaskOutputDrawer({
               <Typography.Text type="secondary">
                 已创建朋友圈草稿
                 {task.publishRef?.momentDraftId ? `（${task.publishRef.momentDraftId}）` : ''}
-                ，待「朋友圈内容」页下发企微任务并经成员确认。
+                ，待「AI 内容工坊 → 朋友圈草稿」Tab 下发企微任务并经成员确认。
               </Typography.Text>
               <Button icon={<SyncOutlined />} loading={syncing} onClick={handleSync}>
                 刷新分发状态
