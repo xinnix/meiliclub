@@ -2,6 +2,7 @@
 import type { AssistantSuggestedAction } from '@/api/assistant'
 import { ref, watch } from 'vue'
 import { formatPrice } from '@/api/mall'
+import AiContentNotice from '@/components/AiContentNotice.vue'
 import { createAssistantChat } from '@/composables/useAssistantChat'
 import {
   closeAssistantSheet,
@@ -10,11 +11,12 @@ import {
   contextSlug as sheetSlug,
 } from '@/composables/useAssistantSheet'
 import { createAssistantVoice } from '@/composables/useAssistantVoice'
+import { AI_ASSISTANT_DISCLAIMER, AI_CONTENT_BADGE } from '@/config/ai-disclaimer'
 
 /**
  * 问小芬底部抽屉（挂载于 layouts/default.vue，全页面自动覆盖）。
  * 交互模式对齐 1204 演示稿：暗遮罩 + 底部上滑面板——头部（lime 四芒星头像/小芬/副题/×）、
- * 问候气泡、建议 chips、输入行（圆形发送键）、AI 生成声明；遮罩点击关闭。
+ * 顶部 AI 生成标识、问候气泡、建议 chips、输入行（圆形发送键）；遮罩点击关闭。
  * 入口：AssistantDock 问一问条（每页常驻）/客服页；会话编排与独立对话页共用
  * createAssistantChat（session TTL + 历史回放保证连续）。
  */
@@ -147,6 +149,9 @@ function runAction(action: AssistantSuggestedAction) {
         </view>
       </view>
 
+      <!-- AI 生成内容标识（合规：抽屉顶部常驻，不随消息滚动消失） -->
+      <AiContentNotice class="as-ai-notice" :text="AI_ASSISTANT_DISCLAIMER" />
+
       <!-- 商品上下文（商品详情页拉起时）：紧凑一行 -->
       <view v-if="context" class="as-ctx">
         <image
@@ -172,6 +177,9 @@ function runAction(action: AssistantSuggestedAction) {
           >
             <view class="msg-col">
               <view class="bubble" :class="m.role">
+                <view v-if="m.role === 'assistant'" class="bubble-ai-tag">
+                  <text class="bubble-ai-tag-text">{{ AI_CONTENT_BADGE }}</text>
+                </view>
                 <text class="bubble-text" user-select>{{ m.content }}</text>
                 <view v-if="m.references?.length" class="refs">
                   <view
@@ -211,7 +219,7 @@ function runAction(action: AssistantSuggestedAction) {
         </view>
       </scroll-view>
 
-      <!-- 输入区：建议 chips 一行 + 输入行 + AI 声明 -->
+      <!-- 输入区：建议 chips 一行 + 输入行 -->
       <view class="as-foot">
         <scroll-view
           v-if="quickQuestions.length && !typing"
@@ -279,7 +287,6 @@ function runAction(action: AssistantSuggestedAction) {
             <text class="send-glyph">➤</text>
           </view>
         </view>
-        <text class="ai-notice">内容由 AI 生成，仅供参考，请注意甄别</text>
       </view>
     </view>
   </view>
@@ -565,6 +572,23 @@ function runAction(action: AssistantSuggestedAction) {
     opacity: 1;
   }
 }
+.as-ai-notice {
+  flex-shrink: 0;
+  margin: 0 24rpx 10rpx;
+}
+.bubble-ai-tag {
+  display: inline-flex;
+  margin-bottom: 8rpx;
+}
+.bubble-ai-tag-text {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
+  color: #57368e;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
 .as-foot {
   flex-shrink: 0;
   display: flex;
@@ -663,10 +687,5 @@ function runAction(action: AssistantSuggestedAction) {
   color: #ffffff;
   line-height: 1;
   padding-left: 4rpx;
-}
-.ai-notice {
-  font-size: 20rpx;
-  color: #8a8a92;
-  text-align: center;
 }
 </style>

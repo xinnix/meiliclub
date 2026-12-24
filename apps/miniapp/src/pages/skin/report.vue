@@ -17,7 +17,13 @@ import { computed, nextTick, ref } from 'vue'
 import { advisorApi } from '@/api/advisor'
 import { skinApi } from '@/api/skin'
 import AdvisorCell from '@/components/AdvisorCell.vue'
+import AiContentNotice from '@/components/AiContentNotice.vue'
 import AppNavBar from '@/components/AppNavBar.vue'
+import {
+  AI_CONTENT_BADGE,
+  AI_SKIN_RECOMMEND_DISCLAIMER,
+  AI_SKIN_REPORT_DISCLAIMER,
+} from '@/config/ai-disclaimer'
 
 import { withCanvas2d } from '@/utils/canvas-draw'
 import { buildSharePath } from '@/utils/referral'
@@ -225,6 +231,9 @@ function goArchive() {
       </view>
 
       <template v-else-if="report">
+        <!-- AI 生成内容标识（合规：报告顶部显著位置） -->
+        <AiContentNotice class="report-ai-notice" :text="AI_SKIN_REPORT_DISCLAIMER" />
+
         <!-- 报告 hero（演示 report-hero：衬线标题 + ctag + 一句话评估） -->
         <view class="rhead">
           <text class="rtitle serif-display">你的肌肤报告</text>
@@ -258,7 +267,10 @@ function goArchive() {
         </view>
 
         <!-- 护理建议 -->
-        <view class="sec"><text class="sec-title">护理建议</text></view>
+        <view class="sec">
+          <text class="sec-title">护理建议</text>
+          <text class="sec-ai-tag">{{ AI_CONTENT_BADGE }}</text>
+        </view>
         <view class="card">
           <view v-for="(a, i) in report.advice" :key="i" class="advice-row">
             <view class="advice-dot">
@@ -268,10 +280,18 @@ function goArchive() {
           </view>
         </view>
 
+        <!-- 推荐区 AI 标识（合规：推荐由 AI 生成） -->
+        <AiContentNotice
+          v-if="serviceItems.length || goodsItems.length"
+          class="rec-ai-notice"
+          :text="AI_SKIN_RECOMMEND_DISCLAIMER"
+        />
+
         <!-- 到店项目（演示 svc-card：凭券到店，点击去领券） -->
         <template v-if="serviceItems.length">
           <view class="sec">
             <text class="sec-kicker">凭券到店</text>
+            <text class="sec-ai-tag">{{ AI_CONTENT_BADGE }}</text>
           </view>
           <view
             v-for="item in serviceItems"
@@ -292,6 +312,7 @@ function goArchive() {
         <template v-if="goodsItems.length">
           <view class="sec">
             <text class="sec-kicker">按报告推荐</text>
+            <text class="sec-ai-tag">{{ AI_CONTENT_BADGE }}</text>
           </view>
           <view class="goods">
             <view
@@ -368,6 +389,14 @@ function goArchive() {
 .state-text {
   color: #8a8a92;
   font-size: 28rpx;
+}
+
+.report-ai-notice {
+  margin: 8rpx 0 20rpx;
+}
+
+.rec-ai-notice {
+  margin: 0 0 20rpx;
 }
 
 /* hero（演示 report-hero） */
@@ -503,7 +532,20 @@ function goArchive() {
 }
 
 .sec {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
   margin: 8rpx 4rpx 16rpx;
+}
+
+.sec-ai-tag {
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
+  color: #57368e;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .sec-kicker {
