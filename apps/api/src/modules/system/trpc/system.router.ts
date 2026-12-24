@@ -8,12 +8,27 @@ import {
   getWechatService,
   router,
 } from '../../../trpc/trpc';
+import {
+  checkWechatPayPrivateKey,
+  resolveFieldOptional,
+  type PayMode,
+} from '../system-report.util';
 
 /** 接入指向本机回环地址时的运维警示（仅 API 与模型同机部署时可达，跨机必 fetch failed） */
 const localHint = (apiUrl: string) =>
   isLocalLlmEndpoint(apiUrl)
     ? '；⚠ 该接入指向本机地址（localhost），仅模型服务与 API 同机部署时可用'
     : '';
+
+/** 发货信息管理主动探针短缓存（避免重复点击/后续向导轮询反复外呼微信） */
+const TRADE_MANAGED_CACHE_MS = 60_000;
+let tradeManagedCache: { managed: boolean | null; expiresAt: number; checkedAt: string } | null =
+  null;
+
+/** 仅供测试重置探针缓存 */
+export function __resetTradeManagedCacheForTest() {
+  tradeManagedCache = null;
+}
 
 /**
  * 系统体检 router（只读）。
@@ -30,16 +45,8 @@ export const systemRouter = router({
 
     const [database, redis] = await Promise.all([checkDatabase(ctx.prisma), checkRedis()]);
 
-    const payMode = val('WX_PAY_MODE').toLowerCase() === 'partner' ? 'partner' : 'direct';
-    /** 直连专属凭据：partner 模式复用 WX_PAY_SP_*，这些键不参与体检缺失统计（否则误报） */
-    const directPayKeys = new Set([
-      'WX_PAY_MCH_ID',
-      'WX_PAY_API_KEY',
-      'WX_PAY_SERIAL_NO',
-      'WX_PAY_PRIVATE_KEY_PEM',
-      'WX_PAY_PUBLIC_KEY_ID',
-      'WX_PAY_PUBLIC_KEY_PEM',
-    ]);
+    const payMode: PayMode = val('WX_PAY_MODE').toLowerCase() === 'partner' ? 'partner' : 'direct';
+    const optionalCtx = { payMode, aibotEnabled: val('AIBOT_ENABLED') === 'true' };
 
     const groups = SETTING_GROUPS.map((g) => {
       const fields = g.fields
@@ -50,14 +57,7 @@ export const systemRouter = router({
           configured: !!val(f.key),
           source: settings.getSource(f.key),
           isSecret: !!f.isSecret,
-          optional:
-            g.key === 'wepay'
-              ? f.key === 'WX_PAY_SUB_MCH_ID'
-                ? payMode !== 'partner'
-                : payMode === 'partner' && directPayKeys.has(f.key)
-                  ? true
-                  : !!f.optional
-              : !!f.optional,
+          optional: resolveFieldOptional(g.key, f.key, f.optional, optionalCtx),
           help: f.help,
         }));
       return {
@@ -83,7 +83,47 @@ export const systemRouter = router({
       checks,
     };
   }),
+
+  /**
+   * 主动探测小程序「发货信息管理」是否已开通（外呼微信 is_trade_managed，带 60s 短缓存）。
+   * 不放进被动体检 report：全新部署未配置小程序凭据时该查询必然失败，被动体检会误报红标。
+   */
+  probeTradeManaged: permissionProcedure('system', 'read').mutation(async () => {
+    const now = Date.now();
+    if (tradeManagedCache && tradeManagedCache.expiresAt > now) {
+      return {
+        ok: tradeManagedCache.managed === true,
+        managed: tradeManagedCache.managed,
+        cached: true,
+        checkedAt: tradeManagedCache.checkedAt,
+        message: tradeManagedMessage(tradeManagedCache.managed),
+      };
+    }
+    let managed: boolean | null;
+    try {
+      managed = await getWechatService().isTradeManaged();
+    } catch {
+      managed = null;
+    }
+    const checkedAt = new Date().toISOString();
+    tradeManagedCache = { managed, expiresAt: now + TRADE_MANAGED_CACHE_MS, checkedAt };
+    return {
+      ok: managed === true,
+      managed,
+      cached: false,
+      checkedAt,
+      message: tradeManagedMessage(managed),
+    };
+  }),
 });
+
+function tradeManagedMessage(managed: boolean | null): string {
+  if (managed === true) return '已开通，订单发货信息可正常上报';
+  if (managed === false) {
+    return '小程序未开通发货信息管理，实物交易订单将无法结算；请到微信小程序后台完成交易结算管理确认';
+  }
+  return '无法查询（检查 WX_APP_ID/SECRET 配置与网络）';
+}
 
 async function checkDatabase(prisma: PrismaService) {
   try {
@@ -106,7 +146,7 @@ async function checkRedis() {
   }
 }
 
-async function buildConstraintChecks(prisma: PrismaService, val: (key: string) => string) {
+export async function buildConstraintChecks(prisma: PrismaService, val: (key: string) => string) {
   const checks: Array<{ key: string; label: string; ok: boolean; message: string }> = [];
 
   // 支付 AppID 必须与小程序 AppID 一致（JSAPI 下单绑定约束，商家部署最常踩的坑）。
@@ -130,19 +170,34 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
   });
 
   // 支付商户私钥：PEM 内容或文件路径二选一。partner 模式复用服务商凭据
-  const hasPrivateKey = partnerPay
-    ? !!(val('WX_PAY_SP_PRIVATE_KEY_PEM') || val('WX_PAY_SP_PRIVATE_KEY_PATH'))
-    : !!(val('WX_PAY_PRIVATE_KEY_PEM') || val('WX_PAY_PRIVATE_KEY_PATH'));
+  const privateKeyCheck = checkWechatPayPrivateKey(
+    partnerPay
+      ? {
+          payMode: 'partner',
+          pem: val('WX_PAY_SP_PRIVATE_KEY_PEM'),
+          filePath: val('WX_PAY_SP_PRIVATE_KEY_PATH'),
+        }
+      : {
+          payMode: 'direct',
+          pem: val('WX_PAY_PRIVATE_KEY_PEM'),
+          filePath: val('WX_PAY_PRIVATE_KEY_PATH'),
+        },
+  );
   checks.push({
     key: 'wepay_private_key',
     label: partnerPay ? '服务商私钥已配置' : '支付商户私钥已配置',
-    ok: hasPrivateKey,
-    message: hasPrivateKey
-      ? '已配置'
-      : partnerPay
-        ? '需配置服务商私钥（WX_PAY_SP_PRIVATE_KEY_PEM 或路径）'
-        : '需配置商户私钥（apiclient_key.pem 内容或路径）',
+    ok: privateKeyCheck.configured,
+    message: privateKeyCheck.configured ? '已配置' : privateKeyCheck.message,
   });
+  // 私钥解析校验（canParsePrivateKey）：仅在已填写私钥来源时暴露，便于运维/向导直接看到 PEM 能否解析
+  if (privateKeyCheck.configured) {
+    checks.push({
+      key: 'wepay_private_key_parse',
+      label: partnerPay ? '服务商私钥 PEM 可解析' : '支付商户私钥 PEM 可解析',
+      ok: privateKeyCheck.ok,
+      message: privateKeyCheck.message,
+    });
+  }
 
   // 支付公钥/平台证书：新版微信支付必需。partner 模式复用服务商凭据
   const hasPublicKey = partnerPay
@@ -295,28 +350,8 @@ async function buildConstraintChecks(prisma: PrismaService, val: (key: string) =
     });
   }
 
-  // 发货信息管理：自营类小程序实物交易需在微信侧录入发货信息，未开通会持续收到违规提醒且资金冻结
-  try {
-    const managed = await getWechatService().isTradeManaged();
-    checks.push({
-      key: 'wechat_trade_managed',
-      label: '微信发货信息管理已开通',
-      ok: managed === true,
-      message:
-        managed === true
-          ? '已开通，订单发货信息可正常上报'
-          : managed === false
-            ? '小程序未开通发货信息管理，实物交易订单将无法结算；请到微信小程序后台完成交易结算管理确认'
-            : '无法查询（检查 WX_APP_ID/SECRET 配置与网络）',
-    });
-  } catch {
-    checks.push({
-      key: 'wechat_trade_managed',
-      label: '微信发货信息管理已开通',
-      ok: false,
-      message: 'WechatService 未就绪，无法查询',
-    });
-  }
+  // 发货信息管理（isTradeManaged）为主动外呼探测，已拆到 system.probeTradeManaged，
+  // 不放进被动体检（未配置小程序凭据的全新部署会误报红标）。
 
   return checks;
 }
