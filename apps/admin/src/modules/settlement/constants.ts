@@ -3,6 +3,7 @@
 export const BENEFICIARY_META: Record<string, { label: string; color: string }> = {
   DEALER: { label: '经销商', color: 'purple' },
   STORE: { label: '门店', color: 'blue' },
+  BEAUTICIAN: { label: '美容师', color: 'magenta' },
   BRAND: { label: '品牌', color: 'gold' },
 };
 
@@ -126,6 +127,6 @@ export const PROFIT_SHARING_DISABLED_HINT =
 export const PROFIT_SHARING_PAYEE_HINT =
   '收款方口径：默认为品牌主商户号收款；开启门店独立收款模式时，独立主体门店订单由门店特约商户号收款并直接作为分账收款方';
 
-/** 同维度规则比例合计口径提示 */
+/** 单条规则多级比例合计口径提示 */
 export const RULE_RATE_TOTAL_HINT =
-  '同维度各方（品牌+经销商+门店）比例合计不能超过 100%；实际分账上限按收款方组合校验（默认 50%）';
+  '一条规则覆盖各级比例：四列各自 ≤ min(上限, 50%)，本规则各级合计不能超过 100%；实际分账上限按收款方组合校验（默认 50%）：品牌收款校验 经销商+门店+美容师，门店收款校验 品牌+经销商+美容师';

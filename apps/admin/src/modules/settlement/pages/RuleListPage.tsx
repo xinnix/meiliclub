@@ -25,7 +25,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   PROFIT_SHARING_CAP_BPS_DEFAULT,
   type ProfitSharingRuleView,
-  type ProfitSharingBeneficiary,
   type ProfitSharingRuleScope,
 } from '@meiliclub/shared';
 import { PageHeader, useIsEmbedded } from '../../../shared/components';
@@ -33,46 +32,49 @@ import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
 import type { LooseValue } from '../../../types/api';
-import { BENEFICIARY_META, BENEFICIARY_OPTIONS, SCOPE_META, SCOPE_OPTIONS } from '../constants';
+import { RULE_RATE_TOTAL_HINT, SCOPE_META, SCOPE_OPTIONS } from '../constants';
 import {
   bpsToPercent,
   bpsToPercentNumber,
   extractErrorMessage,
   fmtTime,
   percentToBps,
-  validateRuleRatePercent,
+  validateRuleRatesPercent,
 } from '../utils';
 
 interface RuleFormValues {
-  beneficiary: ProfitSharingBeneficiary;
   scope: ProfitSharingRuleScope;
   category?: string;
   productId?: string;
-  ratePercent: number;
+  dealerRatePercent?: number | null;
+  storeRatePercent?: number | null;
+  beauticianRatePercent?: number | null;
+  brandRatePercent?: number | null;
   enabled: boolean;
   effectiveFrom?: Dayjs | null;
   effectiveTo?: Dayjs | null;
 }
 
 const DEFAULT_FORM_VALUES: RuleFormValues = {
-  beneficiary: 'DEALER',
   scope: 'DEFAULT',
   category: undefined,
   productId: undefined,
-  ratePercent: 10,
+  dealerRatePercent: 0,
+  storeRatePercent: 0,
+  beauticianRatePercent: 0,
+  brandRatePercent: 0,
   enabled: true,
   effectiveFrom: null,
   effectiveTo: null,
 };
 
-/** 分账规则页：列表 + 新增/编辑/启停 + 顶栏展示当前分账上限 */
+/** 分账规则页：列表 + 新增/编辑/启停（一条规则覆盖各级比例） + 顶栏展示当前分账上限 */
 export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } = {}) {
   const embeddedCtx = useIsEmbedded();
   const embedded = embeddedProp ?? embeddedCtx;
   const { message } = App.useApp();
   const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
   const [filters, setFilters] = useState<{
-    beneficiary?: string;
     scope?: string;
     enabled?: boolean;
   }>({});
@@ -81,7 +83,6 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     queryKey: ['settlement', 'rules', filters],
     queryFn: () =>
       trpc.settlement.listRules.query({
-        ...(filters.beneficiary ? { beneficiary: filters.beneficiary } : {}),
         ...(filters.scope ? { scope: filters.scope } : {}),
         ...(filters.enabled !== undefined ? { enabled: filters.enabled } : {}),
       }),
@@ -94,6 +95,8 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
   const rules = (query.data?.items ?? []) as ProfitSharingRuleView[];
   const capBps: number =
     capQuery.data?.capBps ?? query.data?.capBps ?? PROFIT_SHARING_CAP_BPS_DEFAULT;
+  const columnLimitBps = Math.min(capBps, 5000);
+  const columnLimitPercent = columnLimitBps / 100;
 
   // —— 表单弹窗 ——
   const [form] = Form.useForm<RuleFormValues>();
@@ -106,10 +109,11 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
   const [productNames, setProductNames] = useState<Record<string, string>>({});
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const watchBeneficiary = Form.useWatch('beneficiary', form);
   const watchScope = Form.useWatch('scope', form);
-  const watchRate = Form.useWatch('ratePercent', form);
-  const watchCategory = Form.useWatch('category', form);
+  const watchDealer = Form.useWatch('dealerRatePercent', form);
+  const watchStore = Form.useWatch('storeRatePercent', form);
+  const watchBeautician = Form.useWatch('beauticianRatePercent', form);
+  const watchBrand = Form.useWatch('brandRatePercent', form);
   const watchProductId = Form.useWatch('productId', form);
 
   const allRulesQuery = useQuery({
@@ -195,11 +199,13 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     setSubmitError(null);
     form.resetFields();
     form.setFieldsValue({
-      beneficiary: row.beneficiary,
       scope: row.scope,
       category: row.category ?? undefined,
       productId: row.productId ?? undefined,
-      ratePercent: bpsToPercentNumber(row.rateBps),
+      dealerRatePercent: bpsToPercentNumber(row.dealerRateBps),
+      storeRatePercent: bpsToPercentNumber(row.storeRateBps),
+      beauticianRatePercent: bpsToPercentNumber(row.beauticianRateBps),
+      brandRatePercent: bpsToPercentNumber(row.brandRateBps),
       enabled: row.enabled,
       effectiveFrom: row.effectiveFrom ? dayjs(row.effectiveFrom) : null,
       effectiveTo: row.effectiveTo ? dayjs(row.effectiveTo) : null,
@@ -232,18 +238,27 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     } catch {
       return;
     }
-    const rateError = validateRuleRatePercent(Number(values.ratePercent), capBps);
+    const rateError = validateRuleRatesPercent(
+      {
+        dealer: values.dealerRatePercent,
+        store: values.storeRatePercent,
+        beautician: values.beauticianRatePercent,
+        brand: values.brandRatePercent,
+      },
+      capBps,
+    );
     if (rateError) {
       setSubmitError(rateError);
       return;
     }
-    const rateBps = percentToBps(Number(values.ratePercent));
     const payload = {
-      beneficiary: values.beneficiary,
       scope: values.scope,
       category: values.scope === 'CATEGORY' ? String(values.category ?? '').trim() : null,
       productId: values.scope === 'PRODUCT' ? String(values.productId ?? '').trim() : null,
-      rateBps,
+      dealerRateBps: percentToBps(Number(values.dealerRatePercent ?? 0)),
+      storeRateBps: percentToBps(Number(values.storeRatePercent ?? 0)),
+      beauticianRateBps: percentToBps(Number(values.beauticianRatePercent ?? 0)),
+      brandRateBps: percentToBps(Number(values.brandRatePercent ?? 0)),
       enabled: values.enabled,
       effectiveFrom: values.effectiveFrom ? values.effectiveFrom.toDate().toISOString() : null,
       effectiveTo: values.effectiveTo ? values.effectiveTo.toDate().toISOString() : null,
@@ -282,37 +297,27 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     }
   };
 
-  // 同维度另一受益方启用规则合计（实时提示是否超上限）
-  const currentRateBps = typeof watchRate === 'number' ? percentToBps(watchRate) : 0;
-  const otherDimensionSumBps = useMemo(() => {
-    if (!watchBeneficiary || !watchScope) return 0;
-    return allRules
-      .filter((r) => {
-        if (!r.enabled || r.beneficiary === watchBeneficiary) return false;
-        if (r.scope !== watchScope) return false;
-        if (r.id === editingRule?.id) return false;
-        if (watchScope === 'DEFAULT') return true;
-        if (watchScope === 'CATEGORY') {
-          return (r.category ?? '').trim() === String(watchCategory ?? '').trim();
-        }
-        return r.productId === watchProductId;
-      })
-      .reduce((sum, r) => sum + (r.rateBps ?? 0), 0);
-  }, [allRules, watchBeneficiary, watchScope, watchCategory, watchProductId, editingRule?.id]);
-  const combinedBps = otherDimensionSumBps + currentRateBps;
+  // 本规则四级比例合计（实时提示 ≤ 10000 bps）
+  const currentRates = {
+    dealer: percentToBps(Number(watchDealer ?? 0)),
+    store: percentToBps(Number(watchStore ?? 0)),
+    beautician: percentToBps(Number(watchBeautician ?? 0)),
+    brand: percentToBps(Number(watchBrand ?? 0)),
+  };
+  const combinedBps =
+    currentRates.dealer + currentRates.store + currentRates.beautician + currentRates.brand;
+
+  const renderRate = (bps: number) => (
+    <Space size={4}>
+      <Typography.Text strong>{bpsToPercent(bps)}</Typography.Text>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        {bps} bps
+      </Typography.Text>
+    </Space>
+  );
 
   const columns = useMemo<ColumnType<ProfitSharingRuleView>[]>(
     () => [
-      {
-        title: '受益方',
-        dataIndex: 'beneficiary',
-        key: 'beneficiary',
-        width: 90,
-        render: (v: string) => {
-          const meta = BENEFICIARY_META[v] ?? { label: v, color: 'default' };
-          return <Tag color={meta.color}>{meta.label}</Tag>;
-        },
-      },
       {
         title: '范围',
         dataIndex: 'scope',
@@ -340,23 +345,41 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
         },
       },
       {
-        title: '分账比例',
-        dataIndex: 'rateBps',
-        key: 'rateBps',
-        width: 140,
-        render: (v: number) => (
-          <Space size={4}>
-            <Typography.Text strong>{bpsToPercent(v)}</Typography.Text>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {v} bps
-            </Typography.Text>
-          </Space>
+        title: '经销商比例',
+        dataIndex: 'dealerRateBps',
+        key: 'dealerRateBps',
+        width: 130,
+        render: (v: number) => renderRate(v ?? 0),
+      },
+      {
+        title: '门店比例',
+        dataIndex: 'storeRateBps',
+        key: 'storeRateBps',
+        width: 130,
+        render: (v: number) => renderRate(v ?? 0),
+      },
+      {
+        title: '美容师比例',
+        dataIndex: 'beauticianRateBps',
+        key: 'beauticianRateBps',
+        width: 130,
+        render: (v: number) => renderRate(v ?? 0),
+      },
+      {
+        title: (
+          <Tooltip title="仅门店独立收款（payeeType=STORE）时生效；品牌收款时品牌得余款">
+            <span>品牌比例</span>
+          </Tooltip>
         ),
+        dataIndex: 'brandRateBps',
+        key: 'brandRateBps',
+        width: 130,
+        render: (v: number) => renderRate(v ?? 0),
       },
       {
         title: '生效期',
         key: 'effective',
-        width: 260,
+        width: 240,
         render: (_: unknown, row) => {
           if (!row.effectiveFrom && !row.effectiveTo) {
             return <Tag color="default">长期有效</Tag>;
@@ -418,8 +441,44 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     [togglingId, productNames],
   );
 
-  const hasActiveFilters = Boolean(
-    filters.beneficiary || filters.scope || filters.enabled !== undefined,
+  const hasActiveFilters = Boolean(filters.scope || filters.enabled !== undefined);
+
+  const rateFormItem = (
+    label: string,
+    name: keyof RuleFormValues,
+    extra?: string,
+    tooltip?: string,
+  ) => (
+    <Form.Item
+      label={
+        tooltip ? (
+          <Tooltip title={tooltip}>
+            <span>{label}</span>
+          </Tooltip>
+        ) : (
+          label
+        )
+      }
+      name={name}
+      rules={[
+        {
+          type: 'number',
+          min: 0,
+          max: columnLimitPercent,
+          message: `比例范围 0–${bpsToPercent(columnLimitBps)}`,
+        },
+      ]}
+      extra={extra}
+    >
+      <InputNumber
+        min={0}
+        max={columnLimitPercent}
+        step={0.01}
+        precision={2}
+        addonAfter="%"
+        style={{ width: '100%' }}
+      />
+    </Form.Item>
   );
 
   const filterAndTable = (
@@ -440,8 +499,7 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
               当前分账上限：{bpsToPercent(capBps)}（{capBps} bps）
             </Tag>
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              优先级 按商品 &gt; 按类目 &gt; 默认；同维度各方（品牌+经销商+门店）比例合计不能超过
-              100%；实际分账上限按收款方组合校验（默认 50%）
+              优先级 按商品 &gt; 按类目 &gt; 默认；{RULE_RATE_TOTAL_HINT}
             </Typography.Text>
           </Space>
           <PermissionGuard permission="settlement:manage">
@@ -453,14 +511,6 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
       )}
 
       <Space wrap style={{ marginBottom: 16 }}>
-        <Select
-          allowClear
-          placeholder="受益方"
-          style={{ width: 130 }}
-          value={filters.beneficiary}
-          options={BENEFICIARY_OPTIONS}
-          onChange={(v) => setFilters((prev) => ({ ...prev, beneficiary: v }))}
-        />
         <Select
           allowClear
           placeholder="作用范围"
@@ -493,7 +543,7 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
         loading={query.isLoading}
         dataSource={rules}
         columns={columns}
-        scroll={{ x: 1080 }}
+        scroll={{ x: 1320 }}
         pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
       />
     </>
@@ -512,7 +562,7 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
                 当前分账上限：{bpsToPercent(capBps)}（{capBps} bps）
               </Tag>
             }
-            subtitle="优先级 按商品 > 按类目 > 默认；同维度各方（品牌+经销商+门店）比例合计不能超过 100%；实际分账上限按收款方组合校验（默认 50%）"
+            subtitle={`优先级 按商品 > 按类目 > 默认；${RULE_RATE_TOTAL_HINT}`}
             extra={
               <PermissionGuard permission="settlement:manage">
                 <Button type="primary" onClick={openCreate}>
@@ -554,13 +604,6 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
           />
         )}
         <Form form={form} layout="vertical" initialValues={DEFAULT_FORM_VALUES}>
-          <Form.Item
-            label="受益方"
-            name="beneficiary"
-            rules={[{ required: true, message: '请选择受益方' }]}
-          >
-            <Select options={BENEFICIARY_OPTIONS} />
-          </Form.Item>
           <Form.Item
             label="作用范围"
             name="scope"
@@ -617,45 +660,44 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
               />
             </Form.Item>
           )}
-          <Form.Item
-            label={`分账比例（%，0–${bpsToPercent(Math.min(capBps, 5000))}）`}
-            name="ratePercent"
-            rules={[
-              { required: true, message: '请输入分账比例' },
-              {
-                type: 'number',
-                min: 0,
-                max: Math.min(capBps, 5000) / 100,
-                message: `比例范围 0–${bpsToPercent(Math.min(capBps, 5000))}`,
-              },
-            ]}
-            extra={
-              <div>
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={`各级比例（%），单级上限 ${bpsToPercent(columnLimitBps)}（${columnLimitBps} bps）；不分的一级填 0`}
+            description={
+              <div style={{ fontSize: 12 }}>
                 <div>
-                  换算：{bpsToPercent(currentRateBps)} = {currentRateBps} bps；上限{' '}
-                  {bpsToPercent(capBps)}（{capBps} bps）
-                </div>
-                <div style={{ color: combinedBps > 10000 ? '#cf1322' : undefined }}>
-                  同维度其他受益方启用合计 {otherDimensionSumBps} bps + 本条 {currentRateBps} bps ={' '}
-                  {combinedBps} bps（{bpsToPercent(combinedBps)}）
+                  本规则各级合计 {combinedBps} bps（{bpsToPercent(combinedBps)}）
                   {combinedBps > 10000 ? '，超过 100%' : '，未超过 100%'}
                 </div>
                 <div>
-                  同维度各方（品牌+经销商+门店）比例合计不能超过
-                  100%；实际分账上限按收款方组合校验（默认 50%）
+                  品牌列仅在门店独立收款（payeeType=STORE）时生效，品牌收款时品牌得余款；美容师列允许
+                  0，无归属时该级按 0
                 </div>
               </div>
             }
-          >
-            <InputNumber
-              min={0}
-              max={Math.min(capBps, 5000) / 100}
-              step={0.01}
-              precision={2}
-              addonAfter="%"
-              style={{ width: '100%' }}
-            />
-          </Form.Item>
+          />
+          {rateFormItem(
+            '经销商比例（%）',
+            'dealerRatePercent',
+            '经销商归属订单按此比例 floor 计算',
+          )}
+          {rateFormItem(
+            '门店比例（%）',
+            'storeRatePercent',
+            '直营同主体店份额归品牌；到店券单不套规则',
+          )}
+          {rateFormItem(
+            '美容师比例（%）',
+            'beauticianRatePercent',
+            '按 Order.beauticianExternalId 归属；允许 0；美容师份额走线下结算，不自动发起微信分账',
+          )}
+          {rateFormItem(
+            '品牌比例（%）',
+            'brandRatePercent',
+            '仅门店独立收款（payeeType=STORE）时生效；品牌收款时品牌得余款',
+          )}
           <Form.Item label="启用" name="enabled" valuePropName="checked">
             <Switch />
           </Form.Item>

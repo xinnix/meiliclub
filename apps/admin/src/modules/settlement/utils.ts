@@ -54,6 +54,41 @@ export const validateRuleRatePercent = (
   return null;
 };
 
+/** 规则多级比例输入（%，可为空=0） */
+export interface RuleRatesPercent {
+  dealer?: number | null;
+  store?: number | null;
+  beautician?: number | null;
+  brand?: number | null;
+}
+
+/** 校验一条规则的四级比例（%）：各列 0–min(cap, 50%)，且本规则各级合计 ≤ 10000 bps（100%） */
+export const validateRuleRatesPercent = (
+  rates: RuleRatesPercent,
+  capBps: number,
+): string | null => {
+  const labels: Array<[keyof RuleRatesPercent, string]> = [
+    ['dealer', '经销商'],
+    ['store', '门店'],
+    ['beautician', '美容师'],
+    ['brand', '品牌'],
+  ];
+  const limit = Math.min(capBps, PROFIT_SHARING_RATE_MAX_BPS);
+  let totalBps = 0;
+  for (const [key, label] of labels) {
+    const percent = rates[key] ?? 0;
+    if (Number.isNaN(percent)) return `请输入${label}分账比例`;
+    if (percent < 0) return `${label}比例不能小于 0`;
+    const bps = percentToBps(percent);
+    if (bps > limit) return `${label}比例 ${bps} bps 超过上限 ${limit} bps`;
+    totalBps += bps;
+  }
+  if (totalBps > 10000) {
+    return `本规则各级比例合计 ${totalBps} bps（${bpsToPercent(totalBps)}）超过上限 10000 bps（100%）`;
+  }
+  return null;
+};
+
 /** 由收款子商户号推导收款方式：为空或等于品牌主商户号 → 品牌收款，否则门店收款 */
 export const resolvePayeeType = (
   payeeSubMchid?: string | null,

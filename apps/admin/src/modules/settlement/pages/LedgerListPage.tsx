@@ -73,9 +73,12 @@ interface LedgerExportRow {
   dealerAmountFen: number;
   storeRateBps: number;
   storeAmountFen: number;
+  beauticianRateBps: number;
+  beauticianAmountFen: number;
   brandAmountFen: number;
   dealerExternalId: number | null;
   storeExternalId: number | null;
+  beauticianExternalId: number | null;
   storeId: string | null;
   status: string;
   settledAt: string | null;
@@ -87,6 +90,7 @@ const EMPTY_SUMS: ProfitSharingLedgerSums = {
   totalCalcBaseFen: 0,
   totalDealerAmountFen: 0,
   totalStoreAmountFen: 0,
+  totalBeauticianAmountFen: 0,
   totalBrandAmountFen: 0,
   pendingCount: 0,
 };
@@ -113,39 +117,70 @@ interface RuleHit {
   id?: string;
   scope?: string;
   rateBps?: number;
+  dealerRateBps?: number;
+  storeRateBps?: number;
+  beauticianRateBps?: number;
+  brandRateBps?: number;
   category?: string | null;
   productId?: string | null;
 }
 
-/** 规则快照可读化展示 */
+/** 新形状快照（一条规则四列比例）的可读化描述 */
+function renderRuleHit(rule: RuleHit | null | undefined): string {
+  if (!rule) return '未命中规则（金额 0）';
+  const rates = [
+    `经销商 ${rule.dealerRateBps ?? 0} bps`,
+    `门店 ${rule.storeRateBps ?? 0} bps`,
+    `美容师 ${rule.beauticianRateBps ?? 0} bps`,
+    `品牌 ${rule.brandRateBps ?? 0} bps`,
+  ].join(' / ');
+  return [
+    `${rule.id ?? '—'} · 范围 ${rule.scope ?? '—'}`,
+    rates,
+    rule.category ? `类目 ${rule.category}` : '',
+    rule.productId ? `商品 ${rule.productId}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** 旧形状快照（按受益方分行）的可读化描述（历史只读展示） */
+function renderLegacyHit(hit: RuleHit | null | undefined): string {
+  if (!hit) return '未命中规则（金额 0）';
+  return [
+    `${hit.id ?? '—'} · 范围 ${hit.scope ?? '—'} · ${bpsToPercent(hit.rateBps)}（${hit.rateBps ?? 0} bps）`,
+    hit.category ? `类目 ${hit.category}` : '',
+    hit.productId ? `商品 ${hit.productId}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** 规则快照可读化展示（兼容新形状 rule 与历史旧形状 dealer/store/brand） */
 function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
   if (snapshot == null) return <Typography.Text type="secondary">无快照</Typography.Text>;
   const snap = snapshot as {
     unattributed?: boolean;
     storeCoupon?: boolean;
+    payeeType?: string;
     capBps?: number;
+    rule?: RuleHit | null;
     dealer?: RuleHit | null;
     store?: RuleHit | null;
+    brand?: RuleHit | null;
     computedAt?: string;
     [key: string]: unknown;
   };
-  const renderHit = (hit: RuleHit | null | undefined) => {
-    if (!hit) return '未命中规则（金额 0）';
-    return (
-      <span>
-        <Typography.Text code>{hit.id}</Typography.Text> · 范围 {hit.scope ?? '—'} ·{' '}
-        {bpsToPercent(hit.rateBps)}（{hit.rateBps ?? 0} bps）
-        {hit.category ? ` · 类目 ${hit.category}` : ''}
-        {hit.productId ? ` · 商品 ${hit.productId}` : ''}
-      </span>
-    );
-  };
+  const isNewShape = 'rule' in snap;
   const knownKeys = new Set([
     'unattributed',
     'storeCoupon',
+    'payeeType',
     'capBps',
+    'rule',
     'dealer',
     'store',
+    'brand',
     'computedAt',
   ]);
   const extra = Object.fromEntries(Object.entries(snap).filter(([k]) => !knownKeys.has(k)));
@@ -158,11 +193,31 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
         <Descriptions.Item label="到店券单">
           {snap.storeCoupon ? <Tag color="gold">是（只结门店，不套比例）</Tag> : '否'}
         </Descriptions.Item>
+        {snap.payeeType && (
+          <Descriptions.Item label="收款方">
+            {PAYEE_TYPE_META[snap.payeeType]?.label ?? snap.payeeType}
+          </Descriptions.Item>
+        )}
         <Descriptions.Item label="当时上限">
           {snap.capBps != null ? `${bpsToPercent(snap.capBps)}（${snap.capBps} bps）` : '—'}
         </Descriptions.Item>
-        <Descriptions.Item label="经销商命中规则">{renderHit(snap.dealer)}</Descriptions.Item>
-        <Descriptions.Item label="门店命中规则">{renderHit(snap.store)}</Descriptions.Item>
+        {isNewShape ? (
+          <Descriptions.Item label="命中规则">{renderRuleHit(snap.rule)}</Descriptions.Item>
+        ) : (
+          <>
+            <Descriptions.Item label="经销商命中规则">
+              {renderLegacyHit(snap.dealer)}
+            </Descriptions.Item>
+            <Descriptions.Item label="门店命中规则">
+              {renderLegacyHit(snap.store)}
+            </Descriptions.Item>
+            {snap.brand && (
+              <Descriptions.Item label="品牌命中规则">
+                {renderLegacyHit(snap.brand)}
+              </Descriptions.Item>
+            )}
+          </>
+        )}
         <Descriptions.Item label="计算时间">
           {snap.computedAt ? fmtTime(snap.computedAt) : '—'}
         </Descriptions.Item>
@@ -250,9 +305,12 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         '经销商应结(元)',
         '门店比例(%)',
         '门店应结(元)',
+        '美容师比例(%)',
+        '美容师应结(元)',
         '品牌应得(元)',
         '经销商外部ID',
         '门店外部ID',
+        '美容师外部ID',
         '门店ID',
         '状态',
         '结算时间',
@@ -268,9 +326,12 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         fmtYuanPlain(r.dealerAmountFen),
         bpsToPercent(r.storeRateBps),
         fmtYuanPlain(r.storeAmountFen),
+        bpsToPercent(r.beauticianRateBps),
+        fmtYuanPlain(r.beauticianAmountFen),
         fmtYuanPlain(r.brandAmountFen),
         r.dealerExternalId ?? '',
         r.storeExternalId ?? '',
+        r.beauticianExternalId ?? '',
         r.storeId ?? '',
         LEDGER_STATUS_META[r.status]?.label ?? r.status,
         r.settledAt ? fmtTime(r.settledAt) : '',
@@ -388,6 +449,20 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         ),
       },
       {
+        title: '美容师 比例 / 应结',
+        key: 'beautician',
+        width: 140,
+        align: 'right',
+        render: (_: unknown, row) => (
+          <div>
+            <div>{fmtYuan(row.beauticianAmountFen ?? 0)}</div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {bpsToPercent(row.beauticianRateBps ?? 0)}（{row.beauticianRateBps ?? 0} bps）
+            </Typography.Text>
+          </div>
+        ),
+      },
+      {
         title: '品牌应得',
         dataIndex: 'brandAmountFen',
         key: 'brandAmountFen',
@@ -450,6 +525,11 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
       <Col flex="1 1 180px">
         <Card size="small">
           <Statistic title="门店应结合计" value={fmtYuan(sums.totalStoreAmountFen)} />
+        </Card>
+      </Col>
+      <Col flex="1 1 180px">
+        <Card size="small">
+          <Statistic title="美容师应结合计" value={fmtYuan(sums.totalBeauticianAmountFen ?? 0)} />
         </Card>
       </Col>
       <Col flex="1 1 180px">
@@ -549,7 +629,7 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         loading={query.isLoading}
         dataSource={items}
         columns={columns}
-        scroll={{ x: 1130 }}
+        scroll={{ x: 1280 }}
         pagination={{
           current: page,
           pageSize,
@@ -624,6 +704,10 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
                 {bpsToPercent(detail.storeRateBps)}（{detail.storeRateBps} bps） /{' '}
                 <b>{fmtYuan(detail.storeAmountFen)}</b>
               </Descriptions.Item>
+              <Descriptions.Item label="美容师比例 / 应结">
+                {bpsToPercent(detail.beauticianRateBps ?? 0)}（{detail.beauticianRateBps ?? 0} bps）
+                / <b>{fmtYuan(detail.beauticianAmountFen ?? 0)}</b>
+              </Descriptions.Item>
               <Descriptions.Item label="品牌应得">
                 {fmtYuan(detail.brandAmountFen)}
               </Descriptions.Item>
@@ -633,6 +717,9 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
               </Descriptions.Item>
               <Descriptions.Item label="门店外部 ID">
                 {detail.storeExternalId ?? '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label="美容师外部 ID">
+                {detail.beauticianExternalId ?? '—'}
               </Descriptions.Item>
               <Descriptions.Item label="门店 ID">{detail.storeId ?? '—'}</Descriptions.Item>
               <Descriptions.Item label="经销商 ID">{detail.dealerId ?? '—'}</Descriptions.Item>

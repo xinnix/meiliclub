@@ -375,6 +375,16 @@ export function StatementListPage({ embedded: embeddedProp }: { embedded?: boole
 
   const detailColumns = useMemo<ColumnType<ProfitSharingLedgerView>[]>(() => {
     const isDealer = detailStatement?.beneficiaryType === 'DEALER';
+    const isBeautician = detailStatement?.beneficiaryType === 'BEAUTICIAN';
+    const roleLabel = isDealer ? '经销商' : isBeautician ? '美容师' : '门店';
+    const rateOf = (row: ProfitSharingLedgerView) =>
+      isDealer ? row.dealerRateBps : isBeautician ? (row.beauticianRateBps ?? 0) : row.storeRateBps;
+    const amountOf = (row: ProfitSharingLedgerView) =>
+      isDealer
+        ? row.dealerAmountFen
+        : isBeautician
+          ? (row.beauticianAmountFen ?? 0)
+          : row.storeAmountFen;
     return [
       { title: '订单号', dataIndex: 'orderNo', key: 'orderNo', width: 160 },
       {
@@ -400,21 +410,19 @@ export function StatementListPage({ embedded: embeddedProp }: { embedded?: boole
         render: (v: number) => fmtYuan(v),
       },
       {
-        title: isDealer ? '经销商比例' : '门店比例',
+        title: `${roleLabel}比例`,
         key: 'rate',
         width: 100,
         align: 'right',
-        render: (_: unknown, row) => bpsToPercent(isDealer ? row.dealerRateBps : row.storeRateBps),
+        render: (_: unknown, row) => bpsToPercent(rateOf(row)),
       },
       {
-        title: isDealer ? '经销商应结' : '门店应结',
+        title: `${roleLabel}应结`,
         key: 'amount',
         width: 120,
         align: 'right',
         render: (_: unknown, row) => (
-          <Typography.Text strong>
-            {fmtYuan(isDealer ? row.dealerAmountFen : row.storeAmountFen)}
-          </Typography.Text>
+          <Typography.Text strong>{fmtYuan(amountOf(row))}</Typography.Text>
         ),
       },
       {
@@ -585,7 +593,7 @@ export function StatementListPage({ embedded: embeddedProp }: { embedded?: boole
           <Form.Item
             label="受益方类型"
             name="beneficiaryType"
-            extra="留空 = 同时生成经销商与门店对账单"
+            extra="留空 = 同时生成经销商、门店与美容师对账单"
           >
             <Select allowClear placeholder="全部" options={BENEFICIARY_OPTIONS} />
           </Form.Item>

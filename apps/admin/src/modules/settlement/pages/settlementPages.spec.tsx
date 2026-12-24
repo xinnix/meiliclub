@@ -50,11 +50,13 @@ import { StatementListPage } from './StatementListPage';
 
 const RULE = {
   id: 'r1',
-  beneficiary: 'DEALER' as const,
   scope: 'DEFAULT' as const,
   category: null,
   productId: null,
-  rateBps: 1250,
+  dealerRateBps: 1250,
+  storeRateBps: 500,
+  beauticianRateBps: 300,
+  brandRateBps: 200,
   enabled: true,
   effectiveFrom: null,
   effectiveTo: null,
@@ -75,7 +77,10 @@ const LEDGER = {
   dealerAmountFen: 12500,
   storeRateBps: 500,
   storeAmountFen: 5000,
-  brandAmountFen: 82500,
+  beauticianRateBps: 300,
+  beauticianAmountFen: 3000,
+  beauticianExternalId: 301,
+  brandAmountFen: 79500,
   dealerExternalId: 88,
   storeExternalId: 9,
   storeId: 'store-1',
@@ -89,9 +94,18 @@ const LEDGER = {
   ruleSnapshot: {
     unattributed: false,
     storeCoupon: false,
+    payeeType: 'BRAND' as const,
     capBps: 5000,
-    dealer: { id: 'r1', scope: 'DEFAULT', rateBps: 1250, category: null, productId: null },
-    store: { id: 'r2', scope: 'DEFAULT', rateBps: 500, category: null, productId: null },
+    rule: {
+      id: 'r1',
+      scope: 'DEFAULT' as const,
+      category: null,
+      productId: null,
+      dealerRateBps: 1250,
+      storeRateBps: 500,
+      beauticianRateBps: 300,
+      brandRateBps: 200,
+    },
     computedAt: '2026-12-16T03:00:00.000Z',
   },
   recordedAt: '2026-12-16T03:00:00.000Z',
@@ -131,7 +145,8 @@ beforeEach(() => {
       totalCalcBaseFen: 100000,
       totalDealerAmountFen: 12500,
       totalStoreAmountFen: 5000,
-      totalBrandAmountFen: 82500,
+      totalBeauticianAmountFen: 3000,
+      totalBrandAmountFen: 79500,
       pendingCount: 1,
     },
   });
@@ -162,11 +177,13 @@ beforeEach(() => {
 });
 
 describe('分账规则页', () => {
-  it('展示上限与规则比例（% / bps），启停开关调用 toggleRule', async () => {
+  it('展示上限与规则四列比例（% / bps），启停开关调用 toggleRule', async () => {
     renderWithAntd(<RuleListPage />);
     expect(await screen.findByText(/当前分账上限：50%/)).toBeInTheDocument();
     expect(await screen.findByText('12.5%')).toBeInTheDocument();
     expect(screen.getByText('1250 bps')).toBeInTheDocument();
+    expect(screen.getByText('5%')).toBeInTheDocument();
+    expect(screen.getByText('3%')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('switch'));
     await waitFor(() =>
@@ -177,52 +194,60 @@ describe('分账规则页', () => {
     );
   });
 
-  it('展示同维度各方合计 ≤100% 新口径文案', async () => {
+  it('展示一条规则覆盖各级比例的新口径文案', async () => {
     renderWithAntd(<RuleListPage />);
     expect(
-      await screen.findAllByText(/同维度各方（品牌\+经销商\+门店）比例合计不能超过\s*100%/),
+      await screen.findAllByText(/一条规则覆盖各级比例：四列各自 ≤ min\(上限, 50%\)/),
     ).toBeTruthy();
   });
 
-  it('新增规则可选「品牌」并提交 beneficiary=BRAND', async () => {
-    mockTrpc.settlement.createRule.mutate.mockResolvedValue({ ...RULE, id: 'r-brand' });
+  it('新增规则：无受益方单选，提交四列比例 bps（默认 0）', async () => {
+    mockTrpc.settlement.createRule.mutate.mockResolvedValue({ ...RULE, id: 'r-new' });
     renderWithAntd(<RuleListPage />);
     await screen.findByText('12.5%');
     fireEvent.click(screen.getByRole('button', { name: '新增规则' }));
-    const combobox = await screen.findByLabelText('受益方');
-    fireEvent.mouseDown(combobox);
-    const brandOption = await screen.findByTitle('品牌');
-    fireEvent.click(brandOption);
+    await screen.findByText('各级比例（%），单级上限 50%（5000 bps）；不分的一级填 0');
+    expect(screen.queryByLabelText('受益方')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     await waitFor(() =>
       expect(mockTrpc.settlement.createRule.mutate).toHaveBeenCalledWith(
-        expect.objectContaining({ beneficiary: 'BRAND' }),
+        expect.objectContaining({
+          scope: 'DEFAULT',
+          dealerRateBps: 0,
+          storeRateBps: 0,
+          beauticianRateBps: 0,
+          brandRateBps: 0,
+        }),
       ),
     );
   });
 
-  it('30/20/50 三条启用规则不被前端拦截，第三条仍可保存', async () => {
+  it('列表一行展示四列比例且不阻断合计 ≤100% 的保存', async () => {
     const rules = [
-      { ...RULE, id: 'r30', beneficiary: 'DEALER' as const, rateBps: 3000 },
-      { ...RULE, id: 'r20', beneficiary: 'STORE' as const, rateBps: 2000 },
-      { ...RULE, id: 'r50', beneficiary: 'BRAND' as const, rateBps: 5000 },
+      {
+        ...RULE,
+        id: 'r-multi',
+        dealerRateBps: 3000,
+        storeRateBps: 2000,
+        beauticianRateBps: 1000,
+        brandRateBps: 2000,
+      },
     ];
     mockTrpc.settlement.listRules.query.mockResolvedValue({ items: rules, capBps: 5000 });
     mockTrpc.settlement.createRule.mutate.mockResolvedValue({ ...RULE, id: 'r-new' });
     renderWithAntd(<RuleListPage />);
     expect(await screen.findByText('30%')).toBeInTheDocument();
-    expect(screen.getByText('20%')).toBeInTheDocument();
-    expect(screen.getByText('50%')).toBeInTheDocument();
+    expect(screen.getAllByText('20%').length).toBe(2);
+    expect(screen.getByText('10%')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '新增规则' }));
-    await screen.findByLabelText('受益方');
+    await screen.findByText('各级比例（%），单级上限 50%（5000 bps）；不分的一级填 0');
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     await waitFor(() =>
       expect(mockTrpc.settlement.createRule.mutate).toHaveBeenCalledWith(
-        expect.objectContaining({ beneficiary: 'DEALER', rateBps: 1000 }),
+        expect.objectContaining({ dealerRateBps: 0, beauticianRateBps: 0 }),
       ),
     );
-    // 新口径提示不阻断保存
     expect(screen.queryByText(/超过上限/)).not.toBeInTheDocument();
   });
 });
@@ -267,7 +292,8 @@ describe('记账流水页', () => {
         totalCalcBaseFen: 100000,
         totalDealerAmountFen: 12500,
         totalStoreAmountFen: 5000,
-        totalBrandAmountFen: 82500,
+        totalBeauticianAmountFen: 3000,
+        totalBrandAmountFen: 79500,
         pendingCount: 1,
       },
     });
