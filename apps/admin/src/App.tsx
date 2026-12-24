@@ -36,6 +36,7 @@ import { CampaignListPage } from './modules/campaign';
 import { MarketingAutomationHubPage } from './modules/marketing';
 import { AgentTriggersHubPage } from './modules/agent-trigger/pages/AgentTriggersHubPage';
 import { DashboardPage } from './modules/dashboard';
+import { SetupPage } from './modules/setup';
 import { InsightBoardPage, StoreHealthPage } from './modules/insight';
 import { OpsBoardHubPage } from './modules/opsboard';
 import { OrderDetailPage, ProductsHubPage, OrdersHubPage } from './modules/product';
@@ -112,6 +113,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/knowledge': <KnowledgeListPage />,
   '/agent-triggers': <AgentTriggersHubPage />,
   // 系统与集成（'/settings' 由下方显式嵌套路由块统一挂载）
+  '/setup': <SetupPage />,
   '/itemcode/inbox': <ItemcodeInboxHubPage />,
   '/notify/records': <NotifyLogsHubPage />,
   '/admins': <AdminListPage />,

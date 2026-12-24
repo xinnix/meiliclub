@@ -30,10 +30,17 @@ interface SettingGroupCardProps {
   sections?: SettingSection[];
   /** 可选：字段之后、保存按钮之前的附加内容（如回调 URL 复制块） */
   extraContent?: ReactNode;
+  /** 只读模式（初始化引导按权限裁剪：缺少 setting:<domain>:update 时仅展示） */
+  readOnly?: boolean;
 }
 
 /** 单个配置分组的卡片：字段渲染 + 分组级保存。数据与编辑状态来自 SettingsLayout 上下文 */
-export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroupCardProps) => {
+export const SettingGroupCard = ({
+  group,
+  sections,
+  extraContent,
+  readOnly = false,
+}: SettingGroupCardProps) => {
   const { edits, setEdit, saveGroup, savingGroup, reload, clearSetting, publicOrigin } =
     useSettings();
   const { message } = AntApp.useApp();
@@ -145,6 +152,7 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
       value: displayValue(f),
       onChange: (e) => setEdit(f.key, e.target.value),
       placeholder: f.isSecret ? secretPlaceholder(f) : (f.placeholder ?? ''),
+      disabled: readOnly,
     };
     if (f.options?.length) {
       return (
@@ -154,6 +162,7 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
           options={f.options}
           placeholder={f.placeholder ?? '请选择'}
           allowClear
+          disabled={readOnly}
         />
       );
     }
@@ -169,7 +178,11 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
       const untouched = edits[f.key] === undefined && !f.isSet;
       return (
         <Space size={8}>
-          <Switch checked={checked} onChange={(v) => setEdit(f.key, v ? 'true' : 'false')} />
+          <Switch
+            checked={checked}
+            disabled={readOnly}
+            onChange={(v) => setEdit(f.key, v ? 'true' : 'false')}
+          />
           <Typography.Text type={untouched ? 'secondary' : undefined} style={{ fontSize: 12 }}>
             {untouched
               ? `未设置（默认${checked ? '开启' : '关闭'}）`
@@ -188,6 +201,7 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
           value={displayValue(f)}
           onChange={(v) => setEdit(f.key, v ?? '')}
           placeholder={f.placeholder ?? (f.defaultValue ? `默认 ${f.defaultValue}` : '请输入数值')}
+          disabled={readOnly}
         />
       );
     }
@@ -216,7 +230,7 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
                 需重启 API
               </Tag>
             )}
-            {f.inherit && f.selfSet === true && (
+            {!readOnly && f.inherit && f.selfSet === true && (
               <Popconfirm
                 title={`恢复继承「${f.inherit.fromLabel}」？`}
                 description="删除本项已配置的值，改用继承目标的生效值（原值不可恢复）。"
@@ -320,6 +334,15 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
         {group.description}
       </Typography.Paragraph>
 
+      {readOnly && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={`只读：当前账号缺少 ${group.domain} 配置域更新权限（setting:${group.domain}:update），仅可查看`}
+        />
+      )}
+
       {restartRequiredFields.length > 0 && (
         <Alert
           type="warning"
@@ -362,41 +385,43 @@ export const SettingGroupCard = ({ group, sections, extraContent }: SettingGroup
 
       {extraContent ?? <CallbackUrlBox group={group.key} apiOrigin={publicOrigin} />}
 
-      <div style={{ marginTop: 16, textAlign: 'right' }}>
-        <Popconfirm
-          title={`确认保存「${group.label}」？`}
-          description={
-            <div style={{ maxWidth: 320 }}>
-              <div>
-                本次将修改 {changedFields.length} 项，
-                {changedFields.some((f) => f.requiresRestart)
-                  ? '其中标记「需重启 API」的项须重启 API 后生效，其余保存后即时生效'
-                  : '保存后即时生效'}
-                ；敏感项留空不会被修改。
+      {!readOnly && (
+        <div style={{ marginTop: 16, textAlign: 'right' }}>
+          <Popconfirm
+            title={`确认保存「${group.label}」？`}
+            description={
+              <div style={{ maxWidth: 320 }}>
+                <div>
+                  本次将修改 {changedFields.length} 项，
+                  {changedFields.some((f) => f.requiresRestart)
+                    ? '其中标记「需重启 API」的项须重启 API 后生效，其余保存后即时生效'
+                    : '保存后即时生效'}
+                  ；敏感项留空不会被修改。
+                </div>
+                <div style={{ marginTop: 6, fontSize: 12, color: '#666' }}>
+                  {changedFields.map((f) => (
+                    <div key={f.key}>
+                      · {f.label}
+                      {f.requiresRestart ? '（需重启 API）' : ''}
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div style={{ marginTop: 6, fontSize: 12, color: '#666' }}>
-                {changedFields.map((f) => (
-                  <div key={f.key}>
-                    · {f.label}
-                    {f.requiresRestart ? '（需重启 API）' : ''}
-                  </div>
-                ))}
-              </div>
-            </div>
-          }
-          onConfirm={() => saveGroup(group.key)}
-          disabled={!dirty}
-        >
-          <Button
-            type="primary"
-            icon={<SaveOutlined />}
-            loading={savingGroup === group.key}
+            }
+            onConfirm={() => saveGroup(group.key)}
             disabled={!dirty}
           >
-            保存{dirty ? '（有改动）' : ''}
-          </Button>
-        </Popconfirm>
-      </div>
+            <Button
+              type="primary"
+              icon={<SaveOutlined />}
+              loading={savingGroup === group.key}
+              disabled={!dirty}
+            >
+              保存{dirty ? '（有改动）' : ''}
+            </Button>
+          </Popconfirm>
+        </div>
+      )}
     </Card>
   );
 };
