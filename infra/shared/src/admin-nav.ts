@@ -18,6 +18,8 @@
  *   - API 启动期用数据库 permissions 表做双向校验（见 AdminNavConsistencyService）。
  */
 
+import { SETUP_ACCESS_PERMISSIONS } from './setup-wizard.js';
+
 /** 实例级可选模块开关枚举（如故底座通用能力，罗丽芬实例默认隐藏，可按需通过 VITE_ENABLED_MODULES 开启） */
 export const ADMIN_MODULE_KEYS = [
   'pos',
@@ -109,7 +111,7 @@ export const isNavGroup = (entry: AdminNavEntry): entry is AdminNavGroup =>
  *   - 营销与内容（4+1）：卡券中心（2 Tab）/ 营销自动化（3 Tab）/ 计划群发 / 资讯与护肤内容（4 Tab）/ [contentStudio]AI 内容工坊（4 Tab）
  *   - 协同与客服（3+1）：客服工作台（2 Tab）/ 员工跟进任务（2 Tab）/ 客服账号与接待 / [styleTraining]AI 语气训练
  *   - AI 与自动化（3）：Agent 场景与工具（2 Tab）/ 知识库 / 自动化任务与审计（3 Tab）
- *   - 系统与集成（5）：系统设置（6 Tab）/ 集成事件与排查（2 Tab）/ 消息与通知日志（3 Tab）/ 管理员 / 角色与权限
+ *   - 系统与集成（6）：初始化引导 / 系统设置（6 Tab）/ 集成事件与排查（2 Tab）/ 消息与通知日志（3 Tab）/ 管理员 / 角色与权限
  *
  * ⚠️ 全部既有 `resource:action` 权限键保持零变更：角色已授权限与数据库 permissions 表零迁移。
  */
@@ -647,6 +649,13 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     label: '系统与集成',
     icon: 'SettingOutlined',
     pages: [
+      {
+        key: '/setup',
+        label: '初始化引导',
+        icon: 'RocketOutlined',
+        // 超管或任一配置/业务相关只读权限可见；页内按钮按各自权限裁剪（与后端 setup 鉴权口径一致）
+        permission: [...SETUP_ACCESS_PERMISSIONS],
+      },
       {
         key: '/settings',
         label: '系统设置',

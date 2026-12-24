@@ -1,4 +1,4 @@
-import { Layout, Menu, Dropdown, Avatar, Button, Breadcrumb } from 'antd';
+import { Layout, Menu, Dropdown, Avatar, Button, Breadcrumb, Alert } from 'antd';
 import type { MenuProps } from 'antd';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -156,6 +156,29 @@ export interface AdminLayoutProps {
  * - 深紫灰侧栏（#1A1628）+ 品牌紫选中态（#6E4BC4）+ 浅灰内容画布（#F5F6FA）；
  * - 顶栏提供动态面包屑与 ⌘K / Ctrl+K 命令面板快速跳转。
  */
+
+/** 业务页从初始化引导跳转（?from=setup）时顶部显示返回引导条 */
+function SetupBackBanner() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const fromSetup = new URLSearchParams(location.search).get('from') === 'setup';
+  if (!fromSetup || location.pathname === '/setup') return null;
+  return (
+    <Alert
+      type="info"
+      showIcon
+      icon={<RocketOutlined />}
+      style={{ marginBottom: 16 }}
+      message="你正从「初始化引导」跳转到业务页处理当前步骤"
+      action={
+        <Button type="primary" size="small" onClick={() => navigate('/setup')}>
+          返回初始化引导
+        </Button>
+      }
+    />
+  );
+}
+
 export function AdminLayout({ enabledModules: propEnabledModules }: AdminLayoutProps = {}) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -488,6 +511,7 @@ export function AdminLayout({ enabledModules: propEnabledModules }: AdminLayoutP
             background: ADMIN_BRAND_COLORS.layoutBg,
           }}
         >
+          <SetupBackBanner />
           <Outlet />
         </Content>
       </Layout>

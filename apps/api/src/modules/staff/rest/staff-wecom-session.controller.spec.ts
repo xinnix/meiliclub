@@ -34,7 +34,10 @@ describe('StaffWecomSessionController.exchange', () => {
       ),
     };
     return {
-      controller: new StaffWecomSessionController(settings, wecomApi),
+      prisma: { systemSetting: { upsert: vi.fn(async () => ({})) } } as any,
+      controller: new StaffWecomSessionController(settings, wecomApi, {
+        systemSetting: { upsert: vi.fn(async () => ({})) },
+      } as any),
       wecomApi,
     };
   }
@@ -80,7 +83,9 @@ describe('StaffWecomSessionController.exchange', () => {
   it('未配置入站凭据 → 401', async () => {
     const settings: any = { get: vi.fn(() => undefined) };
     const wecomApi: any = { jscode2session: vi.fn() };
-    const controller = new StaffWecomSessionController(settings, wecomApi);
+    const controller = new StaffWecomSessionController(settings, wecomApi, {
+      systemSetting: { upsert: vi.fn(async () => ({})) },
+    } as any);
     const { req, headers } = signed(validBody);
     await expect(controller.exchange(req, headers, validBody)).rejects.toThrow(
       UnauthorizedException,

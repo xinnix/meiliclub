@@ -6,6 +6,7 @@ import { getTrpcClient } from '../../shared/trpc/trpcClient';
 import { useAuth } from '../../shared/auth';
 import { OrderStatusTag } from '../product/components/OrderStatusTag';
 import { TodoCard } from './TodoCard';
+import { SetupProgressBanner } from '../setup';
 import type { LooseValue } from '../../types/api';
 
 const { Text } = Typography;
@@ -285,6 +286,8 @@ function DashboardPage() {
           刷新
         </Button>
       </div>
+
+      <SetupProgressBanner />
 
       {canInsight && <InsightPulseCard />}
 

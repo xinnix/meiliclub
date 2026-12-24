@@ -5,20 +5,33 @@ let currentSettings: Record<string, string | undefined> = {};
 
 const getWechatServiceMock = vi.fn();
 
-vi.mock('../../../trpc/trpc', () => ({
-  router: (def: unknown) => def,
-  permissionProcedure: () => ({
-    query: (fn: unknown) => fn,
-    mutation: (fn: unknown) => fn,
-  }),
-  getSettingsService: () => ({
-    get: (key: string) => currentSettings[key],
-    getSource: (key: string) => (currentSettings[key] ? 'db' : 'none'),
-    getVersion: () => 1,
-  }),
-  getRedisService: () => ({ ping: async () => true }),
-  getWechatService: () => getWechatServiceMock(),
-}));
+vi.mock('../../../trpc/trpc', () => {
+  const proc = (fn: unknown) => fn;
+  const builder = {
+    query: proc,
+    mutation: proc,
+    input: () => ({ query: proc, mutation: proc }),
+  };
+  return {
+    router: (def: unknown) => def,
+    permissionProcedure: () => ({
+      query: (fn: unknown) => fn,
+      mutation: (fn: unknown) => fn,
+    }),
+    protectedProcedure: builder,
+    getSettingsService: () => ({
+      get: (key: string) => currentSettings[key],
+      getSource: (key: string) => (currentSettings[key] ? 'db' : 'none'),
+      getVersion: () => 1,
+      reload: async () => undefined,
+    }),
+    getRedisService: () => ({ ping: async () => true }),
+    getWechatService: () => getWechatServiceMock(),
+    getWecomApiService: () => ({}),
+    getItemcodeClientService: () => ({}),
+    getStoreLiveCodeBatchService: () => ({ preflight: async () => ({}) }),
+  };
+});
 
 vi.mock('../../../prisma/prisma.service', () => ({
   PrismaService: class {},
