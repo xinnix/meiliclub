@@ -5,17 +5,19 @@ import {
   Button,
   Card,
   DatePicker,
+  Drawer,
   Form,
   InputNumber,
-  Modal,
   Select,
   Space,
   Switch,
   Table,
   Tag,
+  Tooltip,
   Typography,
   Alert,
 } from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
 import type { ColumnType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
@@ -26,6 +28,7 @@ import {
   type ProfitSharingBeneficiary,
   type ProfitSharingRuleScope,
 } from '@meiliclub/shared';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
@@ -63,7 +66,9 @@ const DEFAULT_FORM_VALUES: RuleFormValues = {
 };
 
 /** 分账规则页：列表 + 新增/编辑/启停 + 顶栏展示当前分账上限 */
-export function RuleListPage() {
+export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } = {}) {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const { message } = App.useApp();
   const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
   const [filters, setFilters] = useState<{
@@ -413,21 +418,24 @@ export function RuleListPage() {
     [togglingId, productNames],
   );
 
-  return (
-    <div style={{ padding: 24 }}>
-      <Card>
+  const hasActiveFilters = Boolean(
+    filters.beneficiary || filters.scope || filters.enabled !== undefined,
+  );
+
+  const filterAndTable = (
+    <>
+      {embedded && (
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: 16,
+            marginBottom: 12,
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 8,
           }}
         >
           <Space align="center" wrap>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>分账规则</h1>
             <Tag color="blue" style={{ fontSize: 13 }}>
               当前分账上限：{bpsToPercent(capBps)}（{capBps} bps）
             </Tag>
@@ -442,59 +450,99 @@ export function RuleListPage() {
             </Button>
           </PermissionGuard>
         </div>
+      )}
 
-        <Space wrap style={{ marginBottom: 16 }}>
-          <Select
-            allowClear
-            placeholder="受益方"
-            style={{ width: 130 }}
-            value={filters.beneficiary}
-            options={BENEFICIARY_OPTIONS}
-            onChange={(v) => setFilters((prev) => ({ ...prev, beneficiary: v }))}
-          />
-          <Select
-            allowClear
-            placeholder="作用范围"
-            style={{ width: 140 }}
-            value={filters.scope}
-            options={SCOPE_OPTIONS}
-            onChange={(v) => setFilters((prev) => ({ ...prev, scope: v }))}
-          />
-          <Select
-            allowClear
-            placeholder="启停状态"
-            style={{ width: 130 }}
-            value={filters.enabled}
-            options={[
-              { value: true, label: '启用' },
-              { value: false, label: '停用' },
-            ]}
-            onChange={(v) => setFilters((prev) => ({ ...prev, enabled: v }))}
-          />
-        </Space>
-
-        <Table<ProfitSharingRuleView>
-          rowKey="id"
-          size="middle"
-          loading={query.isLoading}
-          dataSource={rules}
-          columns={columns}
-          scroll={{ x: 1080 }}
-          pagination={{ pageSize: 10, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Select
+          allowClear
+          placeholder="受益方"
+          style={{ width: 130 }}
+          value={filters.beneficiary}
+          options={BENEFICIARY_OPTIONS}
+          onChange={(v) => setFilters((prev) => ({ ...prev, beneficiary: v }))}
         />
-      </Card>
+        <Select
+          allowClear
+          placeholder="作用范围"
+          style={{ width: 140 }}
+          value={filters.scope}
+          options={SCOPE_OPTIONS}
+          onChange={(v) => setFilters((prev) => ({ ...prev, scope: v }))}
+        />
+        <Select
+          allowClear
+          placeholder="启停状态"
+          style={{ width: 130 }}
+          value={filters.enabled}
+          options={[
+            { value: true, label: '启用' },
+            { value: false, label: '停用' },
+          ]}
+          onChange={(v) => setFilters((prev) => ({ ...prev, enabled: v }))}
+        />
+        {hasActiveFilters && (
+          <Button icon={<ReloadOutlined />} onClick={() => setFilters({})}>
+            重置
+          </Button>
+        )}
+      </Space>
 
-      <Modal
+      <Table<ProfitSharingRuleView>
+        rowKey="id"
+        size="middle"
+        loading={query.isLoading}
+        dataSource={rules}
+        columns={columns}
+        scroll={{ x: 1080 }}
+        pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
+      />
+    </>
+  );
+
+  return (
+    <div>
+      {embedded ? (
+        filterAndTable
+      ) : (
+        <>
+          <PageHeader
+            title="分账规则"
+            badge={
+              <Tag color="blue" style={{ fontSize: 13 }}>
+                当前分账上限：{bpsToPercent(capBps)}（{capBps} bps）
+              </Tag>
+            }
+            subtitle="优先级 按商品 > 按类目 > 默认；同维度各方（品牌+经销商+门店）比例合计不能超过 100%；实际分账上限按收款方组合校验（默认 50%）"
+            extra={
+              <PermissionGuard permission="settlement:manage">
+                <Button type="primary" onClick={openCreate}>
+                  新增规则
+                </Button>
+              </PermissionGuard>
+            }
+          />
+          <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+            {filterAndTable}
+          </Card>
+        </>
+      )}
+
+      <Drawer
         title={editingRule ? '编辑分账规则' : '新增分账规则'}
+        placement="right"
         open={modalOpen}
-        onOk={() => void handleSubmit()}
-        onCancel={closeModal}
-        confirmLoading={submitting}
-        okText="保存"
-        cancelText="取消"
-        width={560}
+        onClose={closeModal}
+        width={640}
         destroyOnClose={false}
         forceRender
+        extra={
+          <Space>
+            <Button onClick={closeModal}>取消</Button>
+            <Button type="primary" loading={submitting} onClick={() => void handleSubmit()}>
+              保存
+            </Button>
+          </Space>
+        }
       >
         {submitError && (
           <Alert
@@ -522,7 +570,11 @@ export function RuleListPage() {
           </Form.Item>
           {watchScope === 'CATEGORY' && (
             <Form.Item
-              label="类目（匹配商品 Product.category 文本）"
+              label={
+                <Tooltip title="匹配商品主档的分类字段（Product.category）">
+                  <span>商品类目</span>
+                </Tooltip>
+              }
               name="category"
               rules={[{ required: true, whitespace: true, message: '请填写类目' }]}
             >
@@ -636,7 +688,7 @@ export function RuleListPage() {
             </Form.Item>
           </Space>
         </Form>
-      </Modal>
+      </Drawer>
     </div>
   );
 }

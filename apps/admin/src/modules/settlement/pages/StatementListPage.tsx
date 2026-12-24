@@ -20,6 +20,7 @@ import type { ColumnType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import type { ProfitSharingLedgerView, SettlementStatementView } from '@meiliclub/shared';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
@@ -77,7 +78,9 @@ interface GenerateFormValues {
 }
 
 /** 对账单页：筛选 + 生成/刷新 + 详情（订单级流水）+ 线下结算登记 + CSV 导出 */
-export function StatementListPage() {
+export function StatementListPage({ embedded: embeddedProp }: { embedded?: boolean } = {}) {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const { message } = App.useApp();
   const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
 
@@ -443,93 +446,113 @@ export function StatementListPage() {
     ];
   }, [detailStatement?.beneficiaryType]);
 
-  return (
-    <div style={{ padding: 24 }}>
-      <Card>
+  const actionButtons = (
+    <Space wrap>
+      <Button onClick={() => void handleExport()} loading={exporting}>
+        导出 CSV
+      </Button>
+      <PermissionGuard permission="settlement:manage">
+        <Button type="primary" onClick={openGenerate}>
+          生成 / 刷新对账单
+        </Button>
+      </PermissionGuard>
+    </Space>
+  );
+
+  const mainContent = (
+    <>
+      {embedded && (
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: 16,
+            marginBottom: 12,
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 8,
           }}
         >
-          <Space align="center" wrap>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>对账单</h1>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              周期左闭右开；明细按非作废流水实时聚合，线下结算会批量置流水已结算
-            </Typography.Text>
-          </Space>
-          <Space wrap>
-            <Button onClick={() => void handleExport()} loading={exporting}>
-              导出 CSV
-            </Button>
-            <PermissionGuard permission="settlement:manage">
-              <Button type="primary" onClick={openGenerate}>
-                生成 / 刷新对账单
-              </Button>
-            </PermissionGuard>
-          </Space>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            周期左闭右开；明细按有效流水实时聚合，线下结算会批量置流水已结算
+          </Typography.Text>
+          {actionButtons}
         </div>
+      )}
 
-        <Space wrap style={{ marginBottom: 16 }}>
-          <Select
-            allowClear
-            placeholder="受益方类型"
-            style={{ width: 130 }}
-            value={draft.beneficiaryType}
-            options={BENEFICIARY_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, beneficiaryType: v }))}
-          />
-          <Select
-            allowClear
-            placeholder="状态"
-            style={{ width: 130 }}
-            value={draft.status}
-            options={STATEMENT_STATUS_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
-          />
-          <DatePicker
-            placeholder="周期开始 ≥"
-            value={draft.periodStartFrom ?? null}
-            onChange={(v) => setDraft((prev) => ({ ...prev, periodStartFrom: v }))}
-          />
-          <DatePicker
-            placeholder="周期结束 ≤"
-            value={draft.periodEndTo ?? null}
-            onChange={(v) => setDraft((prev) => ({ ...prev, periodEndTo: v }))}
-          />
-          <Button type="primary" onClick={() => applyFilters()}>
-            查询
-          </Button>
-          <Button onClick={resetFilters}>重置</Button>
-        </Space>
-
-        <Table<SettlementStatementView>
-          rowKey="id"
-          size="middle"
-          loading={query.isLoading}
-          dataSource={statements}
-          columns={columns}
-          scroll={{ x: 1240 }}
-          pagination={{
-            current: page,
-            pageSize,
-            total,
-            showSizeChanger: true,
-            showTotal: (t) => `共 ${t} 条`,
-            onChange: (p, ps) => {
-              setPage(p);
-              if (ps !== pageSize) {
-                setPageSize(ps);
-                setPage(1);
-              }
-            },
-          }}
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Select
+          allowClear
+          placeholder="受益方类型"
+          style={{ width: 130 }}
+          value={draft.beneficiaryType}
+          options={BENEFICIARY_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, beneficiaryType: v }))}
         />
-      </Card>
+        <Select
+          allowClear
+          placeholder="状态"
+          style={{ width: 130 }}
+          value={draft.status}
+          options={STATEMENT_STATUS_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
+        />
+        <DatePicker
+          placeholder="周期开始 ≥"
+          value={draft.periodStartFrom ?? null}
+          onChange={(v) => setDraft((prev) => ({ ...prev, periodStartFrom: v }))}
+        />
+        <DatePicker
+          placeholder="周期结束 ≤"
+          value={draft.periodEndTo ?? null}
+          onChange={(v) => setDraft((prev) => ({ ...prev, periodEndTo: v }))}
+        />
+        <Button type="primary" onClick={() => applyFilters()}>
+          查询
+        </Button>
+        <Button onClick={resetFilters}>重置</Button>
+      </Space>
+
+      <Table<SettlementStatementView>
+        rowKey="id"
+        size="middle"
+        loading={query.isLoading}
+        dataSource={statements}
+        columns={columns}
+        scroll={{ x: 1240 }}
+        pagination={{
+          current: page,
+          pageSize,
+          total,
+          showSizeChanger: true,
+          showTotal: (t) => `共 ${t} 条`,
+          onChange: (p, ps) => {
+            setPage(p);
+            if (ps !== pageSize) {
+              setPageSize(ps);
+              setPage(1);
+            }
+          },
+        }}
+      />
+    </>
+  );
+
+  return (
+    <div>
+      {embedded ? (
+        mainContent
+      ) : (
+        <>
+          <PageHeader
+            title="对账单"
+            subtitle="周期左闭右开；明细按有效流水实时聚合，线下结算会批量置流水已结算"
+            extra={actionButtons}
+          />
+          <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+            {mainContent}
+          </Card>
+        </>
+      )}
 
       {/* 生成 / 刷新对账单 */}
       <Modal
@@ -695,7 +718,7 @@ export function StatementListPage() {
               type="warning"
               showIcon
               style={{ marginBottom: 16 }}
-              message="确认后会将本对账单周期内该受益方的 PENDING 流水批量置为「线下已结算」（SETTLED_OFFLINE），并把对账单标记为已线下结算，不可在页面撤销。"
+              message="确认后会将本对账单周期内该受益方的待结算流水批量置为「线下已结算」，并把对账单标记为已线下结算，不可在页面撤销。"
               description={`受益方：${settleTarget.beneficiaryName}（${settleTarget.beneficiaryKey}）；周期：${fmtDate(
                 settleTarget.periodStart,
               )} ~ ${fmtDate(settleTarget.periodEnd)}（结束不含）；应结合计：${fmtYuan(

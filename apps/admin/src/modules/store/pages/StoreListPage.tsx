@@ -1,5 +1,7 @@
-import { Alert, Tag, Typography } from 'antd';
+import { Alert, Button, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
+import { Link, useNavigate } from 'react-router-dom';
+import { SourceOriginBadge } from '../../../shared/components';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { StoreForm } from '../components/StoreForm';
 
@@ -27,7 +29,12 @@ const columns: ColumnType<StoreRecord>[] = [
     title: '门店名称',
     dataIndex: 'name',
     key: 'name',
-    width: 200,
+    width: 210,
+    render: (name: string, record) => (
+      <Link to={`/stores/${record.id}`} style={{ fontWeight: 500 }}>
+        {name}
+      </Link>
+    ),
   },
   {
     title: '档案来源',
@@ -101,21 +108,30 @@ const columns: ColumnType<StoreRecord>[] = [
 ];
 
 export function StoreListPage() {
+  const navigate = useNavigate();
+
   return (
     <div>
-      <Alert
-        type="info"
-        showIcon
-        style={{ marginBottom: 16 }}
-        message="门店基础档案说明：标有「一物一码同步」的门店数据由一物一码中台定时同步维护（基础信息以中台为准），本地仅补充活码绑定、坐标与运营排序。"
-      />
       <StandardListPage<StoreRecord>
         resource="store"
         title="门店管理"
+        headerSubtitle="查看门店基础主档与商城扩展配置，点击门店名称或「详情」进入门店 360 视图"
+        headerBadge={<SourceOriginBadge source="itemcode" />}
         columns={columns}
         formComponent={StoreForm}
+        formLayoutMode="drawer"
         formWidth={640}
         showDefaultRowActions
+        renderRowActions={(record) => (
+          <Button
+            type="link"
+            size="small"
+            style={{ paddingInline: 0 }}
+            onClick={() => navigate(`/stores/${record.id}`)}
+          >
+            详情
+          </Button>
+        )}
         searchFields={[{ field: 'search', placeholder: '搜索门店名称' }]}
         filterFields={[
           {
@@ -133,6 +149,12 @@ export function StoreListPage() {
           update: 'store:update',
           delete: 'store:delete',
         }}
+      />
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginTop: 12 }}
+        message="门店基础档案说明：标有「一物一码同步」的门店数据由一物一码中台定时同步维护，新增、迁属、停用请在一物一码后台操作；此处仅补充活码绑定、坐标与运营排序。"
       />
     </div>
   );

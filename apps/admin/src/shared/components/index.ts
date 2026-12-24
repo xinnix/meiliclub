@@ -1,5 +1,12 @@
 export { EmbeddedContext, useIsEmbedded } from './EmbeddedContext';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
+export { SourceOriginBadge, type SourceOriginBadgeProps } from './SourceOriginBadge';
+export {
+  StandardDetailPage,
+  type StandardDetailMetric,
+  type StandardDetailPageProps,
+  type StandardDetailTab,
+} from './StandardDetailPage';
 export {
   StandardTabbedPage,
   type StandardTabItem,

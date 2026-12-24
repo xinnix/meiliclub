@@ -68,4 +68,33 @@ describe('AdminLayout 壳层升级（Phase 1）', () => {
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
     expect(screen.getByPlaceholderText(/搜索页面/)).toBeInTheDocument();
   });
+
+  it('客户 360（/customers/:id）与门店 360（/stores/:id）展示正确层级面包屑', () => {
+    const { unmount } = renderWithProviders(
+      <Routes>
+        <Route path="/" element={<AdminLayout enabledModules={parseEnabledModules('')} />}>
+          <Route path="customers/:id" element={<div>客户详情主体</div>} />
+        </Route>
+      </Routes>,
+      { route: '/customers/c_1001' },
+    );
+
+    expect(screen.getAllByText('客户与会员').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('客户管理').length).toBeGreaterThan(0);
+    expect(screen.getByText('客户详情')).toBeInTheDocument();
+    unmount();
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/" element={<AdminLayout enabledModules={parseEnabledModules('')} />}>
+          <Route path="stores/:id" element={<div>门店详情主体</div>} />
+        </Route>
+      </Routes>,
+      { route: '/stores/s_2001' },
+    );
+
+    expect(screen.getAllByText('门店与渠道').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('门店管理').length).toBeGreaterThan(0);
+    expect(screen.getByText('门店详情')).toBeInTheDocument();
+  });
 });

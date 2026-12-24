@@ -21,6 +21,7 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import type { ProfitSharingBillView } from '@meiliclub/shared';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
@@ -114,7 +115,7 @@ function BillSummaryView({ summary }: { summary: unknown }) {
     <div style={{ fontSize: 13 }}>
       <Descriptions size="small" bordered column={1} style={{ marginBottom: 12 }}>
         <Descriptions.Item label="账单日期">{snap.billDate ?? '—'}</Descriptions.Item>
-        <Descriptions.Item label="本地（当日 FINISHED）">
+        <Descriptions.Item label="本地已完成分账">
           终态 {local.finishedCount ?? 0} 笔 · 接收方分账 {fmtYuan(local.receiverAmountFen ?? 0)} ·
           订单金额 {fmtYuan(local.orderAmountFen ?? 0)}
         </Descriptions.Item>
@@ -210,7 +211,9 @@ function RawJson({ value }: { value: unknown }) {
 }
 
 /** 分账账单与对账页：筛选列表 + 详情（summary 可读化）+ 手动核对某日账单 */
-export function ProfitSharingBillListPage() {
+export function ProfitSharingBillListPage({ embedded: embeddedProp }: { embedded?: boolean } = {}) {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const { message, modal } = App.useApp();
   const trpc = getTrpcClient() as LooseValue;
   const engine = useProfitSharingEngineStatus();
@@ -296,7 +299,7 @@ export function ProfitSharingBillListPage() {
     const billDate = checkDate.format('YYYY-MM-DD');
     modal.confirm({
       title: '确认申请并核对分账账单',
-      content: `将向微信申请 ${billDate} 的分账账单并下载、解析，与本地当日 FINISHED 执行记录比对差异。同日已下载/已核对的记录不会重复申请。是否继续？`,
+      content: `将向微信申请 ${billDate} 的分账账单并下载、解析，与本地当日已完成的分账执行记录比对差异。同日已下载/已核对的记录不会重复申请。是否继续？`,
       okText: '开始核对',
       cancelText: '取消',
       onOk: () => doCheck(billDate),
@@ -407,104 +410,123 @@ export function ProfitSharingBillListPage() {
     },
   ];
 
-  return (
-    <div style={{ padding: 24 }}>
-      <ProfitSharingEngineStatusCard />
+  const checkButton = (
+    <PermissionGuard permission="settlement:manage">
+      <Tooltip title={manageHint}>
+        <span>
+          <Button type="primary" disabled={!engineReady} onClick={openCheck}>
+            手动核对某日账单
+          </Button>
+        </span>
+      </Tooltip>
+    </PermissionGuard>
+  );
 
-      <Card>
+  const mainContent = (
+    <>
+      {embedded && (
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: 16,
+            marginBottom: 12,
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 8,
           }}
         >
-          <Space align="center" wrap>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>分账账单与对账</h1>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              微信分账账单下载结果与本地当日 FINISHED 执行记录的笔数/金额比对
-            </Typography.Text>
-          </Space>
-          <PermissionGuard permission="settlement:manage">
-            <Tooltip title={manageHint}>
-              <span>
-                <Button type="primary" disabled={!engineReady} onClick={openCheck}>
-                  手动核对某日账单
-                </Button>
-              </span>
-            </Tooltip>
-          </PermissionGuard>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            微信分账账单下载结果与本地当日已完成分账执行记录的笔数/金额比对
+          </Typography.Text>
+          {checkButton}
         </div>
+      )}
 
-        <Space wrap style={{ marginBottom: 16 }}>
-          <DatePicker.RangePicker
-            value={draft.range}
-            onChange={(range) =>
-              setDraft((prev) => ({
-                ...prev,
-                range: range && range[0] && range[1] ? [range[0], range[1]] : null,
-              }))
-            }
-            placeholder={['账单开始日期', '账单结束日期']}
-          />
-          <Select
-            allowClear
-            placeholder="状态"
-            style={{ width: 130 }}
-            value={draft.status}
-            options={PROFIT_SHARING_BILL_STATUS_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
-          />
-          <Select
-            allowClear
-            placeholder="账单类型"
-            style={{ width: 150 }}
-            value={draft.billType}
-            options={PROFIT_SHARING_BILL_TYPE_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, billType: v }))}
-          />
-          <Button type="primary" onClick={() => applyFilters()}>
-            查询
-          </Button>
-          <Button onClick={resetFilters}>重置</Button>
-        </Space>
-
-        {query.isError && (
-          <Alert
-            type="error"
-            showIcon
-            message="分账账单加载失败"
-            description={extractErrorMessage(query.error, '请稍后重试')}
-            style={{ marginBottom: 12 }}
-          />
-        )}
-
-        <Table<ProfitSharingBillView>
-          rowKey="id"
-          size="middle"
-          loading={query.isLoading}
-          dataSource={rows}
-          columns={columns}
-          scroll={{ x: 1150 }}
-          pagination={{
-            current: page,
-            pageSize,
-            total,
-            showSizeChanger: true,
-            showTotal: (t) => `共 ${t} 条`,
-            onChange: (p, ps) => {
-              setPage(p);
-              if (ps !== pageSize) {
-                setPageSize(ps);
-                setPage(1);
-              }
-            },
-          }}
+      <Space wrap style={{ marginBottom: 16 }}>
+        <DatePicker.RangePicker
+          value={draft.range}
+          onChange={(range) =>
+            setDraft((prev) => ({
+              ...prev,
+              range: range && range[0] && range[1] ? [range[0], range[1]] : null,
+            }))
+          }
+          placeholder={['账单开始日期', '账单结束日期']}
         />
-      </Card>
+        <Select
+          allowClear
+          placeholder="状态"
+          style={{ width: 130 }}
+          value={draft.status}
+          options={PROFIT_SHARING_BILL_STATUS_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
+        />
+        <Select
+          allowClear
+          placeholder="账单类型"
+          style={{ width: 150 }}
+          value={draft.billType}
+          options={PROFIT_SHARING_BILL_TYPE_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, billType: v }))}
+        />
+        <Button type="primary" onClick={() => applyFilters()}>
+          查询
+        </Button>
+        <Button onClick={resetFilters}>重置</Button>
+      </Space>
+
+      {query.isError && (
+        <Alert
+          type="error"
+          showIcon
+          message="分账账单加载失败"
+          description={extractErrorMessage(query.error, '请稍后重试')}
+          style={{ marginBottom: 12 }}
+        />
+      )}
+
+      <Table<ProfitSharingBillView>
+        rowKey="id"
+        size="middle"
+        loading={query.isLoading}
+        dataSource={rows}
+        columns={columns}
+        scroll={{ x: 1150 }}
+        pagination={{
+          current: page,
+          pageSize,
+          total,
+          showSizeChanger: true,
+          showTotal: (t) => `共 ${t} 条`,
+          onChange: (p, ps) => {
+            setPage(p);
+            if (ps !== pageSize) {
+              setPageSize(ps);
+              setPage(1);
+            }
+          },
+        }}
+      />
+    </>
+  );
+
+  return (
+    <div>
+      {!embedded && (
+        <PageHeader
+          title="分账账单与对账"
+          subtitle="微信分账账单下载结果与本地当日已完成分账执行记录的笔数/金额比对"
+          extra={checkButton}
+        />
+      )}
+      <ProfitSharingEngineStatusCard />
+      {embedded ? (
+        mainContent
+      ) : (
+        <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+          {mainContent}
+        </Card>
+      )}
 
       <Drawer
         title={detailRow ? `分账账单详情 · ${detailRow.billDate}` : '分账账单详情'}
@@ -559,18 +581,18 @@ export function ProfitSharingBillListPage() {
               <Descriptions.Item label="更新时间">{fmtTime(detailRow.updatedAt)}</Descriptions.Item>
             </Descriptions>
 
-            <Typography.Title level={5}>对账汇总（summary）</Typography.Title>
+            <Typography.Title level={5}>对账汇总</Typography.Title>
             <BillSummaryView summary={detailRow.summary} />
 
             <Typography.Title level={5} style={{ marginTop: 16 }}>
-              原始记录
+              技术原始记录
             </Typography.Title>
             <Collapse
               size="small"
               items={[
                 {
                   key: 'raw',
-                  label: '展开 summary 原始 JSON',
+                  label: '展开对账汇总原始 JSON',
                   children: <RawJson value={detailRow.summary} />,
                 },
               ]}
@@ -603,7 +625,7 @@ export function ProfitSharingBillListPage() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="申请 → 下载 → 解析 → 与本地当日 FINISHED 执行记录比对；解析失败会保留下载结果并记录错误，不阻塞主流程。"
+          message="申请 → 下载 → 解析 → 与本地当日已完成的分账执行记录比对；解析失败会保留下载结果并记录错误，不阻塞主流程。"
         />
         <Space direction="vertical" style={{ width: '100%' }}>
           <Typography.Text>账单日期（默认前一日，微信次日上午 10 点后可下载）</Typography.Text>

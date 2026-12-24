@@ -11,7 +11,7 @@ export function ItemcodeInboxHubPage() {
   return (
     <StandardTabbedPage
       title="集成事件与排查"
-      subtitle="监控一物一码中台入站事件收件箱，排查失败死信并执行人工重放"
+      subtitle="监控一物一码中台入站事件收件箱，排查异常拦截事件并执行人工重放"
       tabs={[
         {
           key: 'inbox',
@@ -22,7 +22,7 @@ export function ItemcodeInboxHubPage() {
         },
         {
           key: 'dead-letter',
-          label: '入站死信与重放',
+          label: '异常事件与重放',
           icon: <StopOutlined />,
           permission: 'itemcode:read',
           children: <ItemcodeEventListPage />,

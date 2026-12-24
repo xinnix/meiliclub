@@ -70,7 +70,13 @@ export interface StandardListPageProps<T = Record<string, unknown>> {
 
   // 可选配置
   formComponent?: React.ComponentType<FormProps>; // 创建/编辑表单组件
-  formWidth?: number; // Modal 宽度（默认600）
+  /** 表单容器形态：长表单（≥6 字段）推荐 'drawer'（右侧宽抽屉 640–720px），轻量表单保持 'modal' */
+  formLayoutMode?: 'modal' | 'drawer';
+  formWidth?: number; // Modal/Drawer 宽度（modal 默认 600，drawer 默认 640）
+  /** 页头副标题（standalone 模式） */
+  headerSubtitle?: ReactNode;
+  /** 页头徽标（如 SourceOriginBadge；standalone 在页头标题旁展示，embedded 在顶部操作行左侧展示） */
+  headerBadge?: ReactNode;
 
   // 搜索/筛选配置
   searchFields?: SearchFieldConfig[]; // 搜索字段配置

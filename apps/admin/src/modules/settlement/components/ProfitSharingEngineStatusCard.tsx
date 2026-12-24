@@ -1,19 +1,25 @@
-import { Alert, Card, Divider, Space, Tag, Typography } from 'antd';
+import { Alert, Card, Divider, Space, Tag, Tooltip, Typography } from 'antd';
 import type { ProfitSharingEngineStatus } from '@meiliclub/shared';
 import { PROFIT_SHARING_DISABLED_HINT, PROFIT_SHARING_PAYEE_HINT } from '../constants';
 import { useProfitSharingEngineStatus } from '../useProfitSharingEngineStatus';
 
 function disabledReason(status: ProfitSharingEngineStatus): string {
   if (!status.enabled) {
-    return '总开关 PROFIT_SHARING_ENABLED 未开启。该开关同时控制下单冻结标识与引擎执行，关闭时引擎零外呼。';
+    return '真实分账总开关未开启。该开关同时控制下单冻结标识与自动分账执行，关闭时不会向微信支付发起任何分账请求。';
   }
   if (!status.partnerMode) {
-    return `当前 WX_PAY_MODE=${status.wxPayMode}，真实分账仅在服务商模式（partner）下可用。`;
+    return '当前支付接入模式不是服务商模式，真实分账仅在微信支付服务商模式下可用。';
   }
   if (!status.partnerClientReady) {
     return '服务商支付客户端未就绪：请检查服务商商户号、API 证书/密钥与平台证书配置。';
   }
   return '';
+}
+
+function formatPayModeLabel(wxPayMode?: string | null, partnerMode?: boolean): string {
+  if (partnerMode || wxPayMode === 'partner') return '服务商模式';
+  if (wxPayMode === 'direct') return '直连商户模式';
+  return wxPayMode || '未配置';
 }
 
 /** 真实分账引擎状态条：开关 / 支付模式 / 过售后期 / 重试上限 / 账单任务 */
@@ -39,15 +45,20 @@ export function ProfitSharingEngineStatusCard() {
             <Tag color={ready ? 'success' : 'default'}>
               {ready ? '真实分账已启用' : '真实分账未启用'}
             </Tag>
-            <span>
-              总开关：
-              <Typography.Text strong>{status.enabled ? '开启' : '关闭'}</Typography.Text>
-            </span>
-            <span>
-              支付模式：
-              <Typography.Text strong>{status.wxPayMode || '未配置'}</Typography.Text>（
-              {status.partnerMode ? '服务商' : '非服务商'}）
-            </span>
+            <Tooltip title="技术参数：PROFIT_SHARING_ENABLED">
+              <span>
+                总开关：
+                <Typography.Text strong>{status.enabled ? '开启' : '关闭'}</Typography.Text>
+              </span>
+            </Tooltip>
+            <Tooltip title={`技术参数：WX_PAY_MODE=${status.wxPayMode || '未配置'}`}>
+              <span>
+                支付模式：
+                <Typography.Text strong>
+                  {formatPayModeLabel(status.wxPayMode, status.partnerMode)}
+                </Typography.Text>
+              </span>
+            </Tooltip>
             <span>
               服务商客户端：
               <Typography.Text strong type={status.partnerClientReady ? 'success' : 'danger'}>
@@ -68,9 +79,11 @@ export function ProfitSharingEngineStatusCard() {
             </span>
           </Space>
           <div style={{ marginTop: 8 }}>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {PROFIT_SHARING_PAYEE_HINT}
-            </Typography.Text>
+            <Tooltip title="收款方技术配置键：WX_PAY_COLLECT_MODE（BRAND / STORE）与分账收款号 sub_mchid">
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {PROFIT_SHARING_PAYEE_HINT}
+              </Typography.Text>
+            </Tooltip>
           </div>
           {!ready && (
             <Alert

@@ -1,5 +1,5 @@
-import { Space, Input, Select, DatePicker } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
+import { Space, Input, Select, DatePicker, Button } from 'antd';
+import { ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { useList, type CrudFilter } from '@refinedev/core';
 import type { Dayjs } from 'dayjs';
 import type { SearchFieldConfig, FilterFieldConfig } from './types';
@@ -11,6 +11,8 @@ interface SearchBarProps {
   filterValues: Record<string, unknown>;
   onSearchChange: (field: string, value: string) => void;
   onFilterChange: (field: string, value: unknown) => void;
+  onReset?: () => void;
+  hasActiveFilters?: boolean;
 }
 
 /**
@@ -20,6 +22,7 @@ interface SearchBarProps {
  * - 渲染搜索框(支持延迟搜索)
  * - 渲染筛选器(Select, DatePicker.RangePicker)
  * - 自动获取 resource 类型的下拉数据
+ * - 筛选条件非空时展示一键重置按钮
  */
 export function SearchBar({
   searchFields,
@@ -28,6 +31,8 @@ export function SearchBar({
   filterValues,
   onSearchChange,
   onFilterChange,
+  onReset,
+  hasActiveFilters = false,
 }: SearchBarProps) {
   return (
     <Space style={{ marginBottom: 16 }} wrap>
@@ -87,6 +92,12 @@ export function SearchBar({
 
         return null;
       })}
+
+      {onReset && hasActiveFilters && (
+        <Button icon={<ReloadOutlined />} onClick={onReset}>
+          重置
+        </Button>
+      )}
     </Space>
   );
 }

@@ -124,7 +124,7 @@ export const PROFIT_SHARING_DISABLED_HINT =
 
 /** 订单收款方说明（品牌收款 / 门店独立收款） */
 export const PROFIT_SHARING_PAYEE_HINT =
-  '收款方口径：WX_PAY_COLLECT_MODE=BRAND（默认）由品牌主商户号收款；STORE 时独立主体门店订单由门店特约商户号收款，分账 sub_mchid 为门店商户号';
+  '收款方口径：默认为品牌主商户号收款；开启门店独立收款模式时，独立主体门店订单由门店特约商户号收款并直接作为分账收款方';
 
 /** 同维度规则比例合计口径提示 */
 export const RULE_RATE_TOTAL_HINT =

@@ -12,8 +12,11 @@ import {
   QRCode,
   Typography,
   App,
+  Empty,
 } from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { LooseValue } from '../../../types/api';
 
@@ -36,7 +39,9 @@ interface EmployeeOption {
   value: string;
 }
 
-export const KfAccountListPage = () => {
+export const KfAccountListPage = ({ embedded: embeddedProp }: { embedded?: boolean } = {}) => {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const { message, modal } = App.useApp();
   const [accounts, setAccounts] = useState<KfAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -225,30 +230,70 @@ export const KfAccountListPage = () => {
     },
   ];
 
+  const toolbar = (
+    <Space wrap style={{ marginBottom: 16 }}>
+      <Typography.Text type="secondary">
+        共 {accounts.length} 个账号，{inUseCount} 个在用
+      </Typography.Text>
+      <Switch checked={showAll} onChange={setShowAll} />
+      <Typography.Text type="secondary">显示企微全部账号</Typography.Text>
+      {showAll && (
+        <Button size="small" icon={<ReloadOutlined />} onClick={() => setShowAll(false)}>
+          重置
+        </Button>
+      )}
+    </Space>
+  );
+
+  const tableEl = (
+    <Table
+      columns={columns}
+      rowKey="open_kfid"
+      dataSource={visibleAccounts}
+      loading={loading}
+      pagination={{ pageSize: 20, hideOnSinglePage: true, showTotal: (t) => `共 ${t} 条` }}
+      locale={{
+        emptyText: (
+          <Empty
+            description={
+              showAll
+                ? '企微名下暂无微信客服账号'
+                : '暂无在用账号，可打开「显示企微全部账号」查看企微名下所有客服账号'
+            }
+          />
+        ),
+      }}
+    />
+  );
+
   return (
-    <div style={{ padding: '24px' }}>
-      <Card>
-        <Space style={{ marginBottom: 16 }}>
-          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>客服账号</h1>
-          <span style={{ color: '#999' }}>
-            共 {accounts.length} 个账号，{inUseCount} 个在用
-          </span>
-          <Switch checked={showAll} onChange={setShowAll} />
-          <span style={{ color: '#666' }}>显示企微全部账号</span>
-        </Space>
-        <Table
-          columns={columns}
-          rowKey="open_kfid"
-          dataSource={visibleAccounts}
-          loading={loading}
-          pagination={false}
-          locale={{
-            emptyText: showAll
-              ? '企微名下暂无微信客服账号'
-              : '暂无在用账号，可打开「显示企微全部账号」查看企微名下所有客服账号',
-          }}
-        />
-      </Card>
+    <div>
+      {embedded ? (
+        <>
+          {toolbar}
+          {tableEl}
+        </>
+      ) : (
+        <>
+          <PageHeader
+            title="客服账号"
+            subtitle="查看企微客服账号接入状态、维护人工接待人员及获取官方客服二维码"
+            extra={
+              <Button
+                icon={<ReloadOutlined />}
+                onClick={() => void fetchAccounts()}
+                loading={loading}
+              >
+                刷新
+              </Button>
+            }
+          />
+          <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+            {toolbar}
+            {tableEl}
+          </Card>
+        </>
+      )}
       <Modal
         title={`添加接待人员${addTarget ? ` — ${addTarget.name}` : ''}`}
         open={addTarget !== null}

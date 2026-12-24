@@ -131,6 +131,13 @@ describe('ADMIN_NAV ↔ App.tsx 路由', () => {
     );
   });
 
+  it('App.tsx 注册客户 360（/customers/:id）与门店 360（/stores/:id）详情路由并复用列表页权限', () => {
+    expect(appSource).toContain('path="customers/:id"');
+    expect(appSource).toContain('<CustomerDetailPage />');
+    expect(appSource).toContain('path="stores/:id"');
+    expect(appSource).toContain('<StoreDetailPage />');
+  });
+
   it('App.tsx 应用品牌紫 adminTheme 并复用共享 queryClient 单例', () => {
     expect(appSource).toContain('theme={adminTheme}');
     expect(appSource).not.toContain('new QueryClient(');

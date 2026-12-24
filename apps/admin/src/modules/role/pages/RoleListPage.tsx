@@ -1,10 +1,16 @@
 // apps/admin/src/modules/role/pages/RoleListPage.tsx
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTable, useCreate, useUpdate } from '@refinedev/core';
-import { List } from '@refinedev/antd';
-import { Table, Button, Modal, Form, Input, Space, Tag, Card, Row, Col, App } from 'antd';
-import { SearchOutlined, TeamOutlined, KeyOutlined, PlusOutlined } from '@ant-design/icons';
+import { Table, Button, Modal, Form, Input, Space, Tag, Card, App, Empty } from 'antd';
+import {
+  SearchOutlined,
+  TeamOutlined,
+  KeyOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+} from '@ant-design/icons';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { RoleForm } from '../components/RoleForm';
 import type { LooseValue } from '../../../types/api';
@@ -28,7 +34,9 @@ interface Role {
  *
  * 管理系统内置角色与自定义角色；系统内置角色不可删除，支持按需新建自定义角色并在详情页配置细粒度权限。
  */
-export const RoleListPage = () => {
+export const RoleListPage = ({ embedded: embeddedProp }: { embedded?: boolean } = {}) => {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const navigate = useNavigate();
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<Role | null>(null);
@@ -38,19 +46,24 @@ export const RoleListPage = () => {
 
   const { mutate: create, mutation: createMutation } = useCreate();
   const { mutate: update, mutation: updateMutation } = useUpdate();
-  const { tableQuery } = useTable<Role>({
-    resource: 'role',
-    pagination: {
-      currentPage: 1,
-      pageSize: 50, // 显示所有角色
-      mode: 'server',
-    },
-    filters: {
-      initial: searchText
-        ? [{ field: 'search', operator: 'contains', value: searchText } as LooseValue]
+  const { tableQuery, currentPage, setCurrentPage, pageSize, setPageSize, setFilters } =
+    useTable<Role>({
+      resource: 'role',
+      pagination: {
+        currentPage: 1,
+        pageSize: 20,
+        mode: 'server',
+      },
+    });
+
+  useEffect(() => {
+    setFilters(
+      searchText.trim()
+        ? [{ field: 'search', operator: 'contains', value: searchText.trim() } as LooseValue]
         : [],
-    },
-  });
+      'replace',
+    );
+  }, [searchText, setFilters]);
 
   const result = tableQuery.data;
   const query = tableQuery;
@@ -199,62 +212,103 @@ export const RoleListPage = () => {
     },
   ];
 
-  return (
-    <div style={{ padding: '24px' }}>
-      <List>
-        <Card>
-          <Row justify="space-between" align="middle" style={{ marginBottom: 16 }}>
-            <Col>
-              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>角色管理</h1>
-              <div style={{ fontSize: 14, color: '#999', marginTop: 8 }}>
-                管理系统内置角色与自定义角色，点击「权限」配置各角色可访问的页面与操作权限
-              </div>
-            </Col>
-            <Col>
-              <PermissionGuard permission="role:create">
-                <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-                  新建角色
-                </Button>
-              </PermissionGuard>
-            </Col>
-          </Row>
+  const createAction = (
+    <PermissionGuard permission="role:create">
+      <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+        新建角色
+      </Button>
+    </PermissionGuard>
+  );
 
-          {/* Search */}
-          <Input
-            placeholder="搜索角色名称或标识"
-            prefix={<SearchOutlined />}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            style={{ width: 300, marginBottom: 16 }}
-            allowClear
-          />
+  const mainContent = (
+    <>
+      {embedded && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          {createAction}
+        </div>
+      )}
 
-          <Table
-            columns={columns}
-            rowKey="id"
-            dataSource={result?.data || []}
-            loading={query.isLoading}
-            pagination={false}
-          />
-
-          <Modal
-            title={editingRecord ? '编辑角色' : '新建角色'}
-            open={isModalVisible}
-            onOk={handleSubmit}
-            confirmLoading={createMutation.isPending || updateMutation.isPending}
-            onCancel={() => setIsModalVisible(false)}
-            okText="确定"
-            cancelText="取消"
-            width={600}
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input
+          placeholder="搜索角色名称或标识"
+          prefix={<SearchOutlined />}
+          value={searchText}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setCurrentPage(1);
+          }}
+          style={{ width: 300 }}
+          allowClear
+        />
+        {searchText.trim() && (
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => {
+              setSearchText('');
+              setCurrentPage(1);
+            }}
           >
-            <RoleForm
-              form={form}
-              isEdit={!!editingRecord}
-              isSystemRole={Boolean(editingRecord?.isSystem)}
-            />
-          </Modal>
-        </Card>
-      </List>
+            重置
+          </Button>
+        )}
+      </Space>
+
+      <Table
+        columns={columns}
+        rowKey="id"
+        dataSource={result?.data || []}
+        loading={query.isLoading}
+        locale={{ emptyText: <Empty description="暂无角色" /> }}
+        pagination={{
+          current: currentPage,
+          pageSize,
+          total: result?.total || 0,
+          showSizeChanger: true,
+          hideOnSinglePage: true,
+          showTotal: (t) => `共 ${t} 条`,
+          onChange: (page, size) => {
+            setCurrentPage(page);
+            if (size !== pageSize) {
+              setPageSize(size);
+              setCurrentPage(1);
+            }
+          },
+        }}
+      />
+
+      <Modal
+        title={editingRecord ? '编辑角色' : '新建角色'}
+        open={isModalVisible}
+        onOk={handleSubmit}
+        confirmLoading={createMutation.isPending || updateMutation.isPending}
+        onCancel={() => setIsModalVisible(false)}
+        okText="确定"
+        cancelText="取消"
+        width={600}
+      >
+        <RoleForm
+          form={form}
+          isEdit={!!editingRecord}
+          isSystemRole={Boolean(editingRecord?.isSystem)}
+        />
+      </Modal>
+    </>
+  );
+
+  if (embedded) {
+    return <div>{mainContent}</div>;
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="角色管理"
+        subtitle="管理系统内置角色与自定义角色，点击「权限」配置各角色可访问的页面与操作权限"
+        extra={createAction}
+      />
+      <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+        {mainContent}
+      </Card>
     </div>
   );
 };

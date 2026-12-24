@@ -1,186 +1,70 @@
-import type { ReactNode, CSSProperties } from 'react';
-import type { ButtonType } from 'antd/es/button';
-import type { LooseValue } from '../../../types/api';
+import type { CSSProperties, ReactNode } from 'react';
 
-/**
- * 字段类型
- */
-export type DetailFieldType =
-  | 'text'
-  | 'datetime'
-  | 'date'
-  | 'boolean'
-  | 'number'
-  | 'currency'
-  | 'percent'
-  | 'tag'
-  | 'image'
-  | 'relation'
-  | 'email'
-  | 'url'
-  | 'custom';
-
-/**
- * 字段配置
- */
-export interface DetailFieldConfig {
+/** 顶部关键指标条单一项（3–5 项紧凑展示） */
+export interface StandardDetailMetric {
   key: string;
   label: string;
-  type?: DetailFieldType;
-  span?: number;
-  labelStyle?: CSSProperties;
-  fallback?: string;
-
-  // boolean
-  booleanLabels?: [string, string];
-  booleanColors?: [string, string];
-
-  // tag
-  tagColors?: Record<string, string>;
-  tagLabels?: Record<string, string>;
-
-  // relation
-  relationFields?: string[];
-
-  // image
-  imageWidth?: number;
-  imageHeight?: number;
-
-  // currency
-  currencySymbol?: string;
-  currencyPrecision?: number;
-
-  // url
-  urlTarget?: string;
-
-  // custom
-  render?: (value: LooseValue, entity: LooseValue) => ReactNode;
-
-  // conditional
-  showCondition?: (entity) => boolean;
-}
-
-/**
- * 状态配置
- */
-export interface StatusConfig {
-  color: string;
-  text: string;
-}
-
-/**
- * Header 标签
- */
-export interface HeaderTagConfig {
-  field?: string;
-  color?: string;
-  text?: string;
-  render?: (entity) => ReactNode;
-}
-
-/**
- * Tab 配置
- */
-export interface DetailTabConfig {
-  key: string;
-  label: string;
-  render?: (entity) => ReactNode;
-  component?: ReactNode;
-  countField?: string;
-}
-
-/**
- * 操作按钮配置
- */
-export interface DetailActionConfig {
-  key: string;
-  label: string;
-  icon?: ReactNode;
-  type?: ButtonType;
-  danger?: boolean;
-  permission?: { resource: string; action: string };
-  handler?: (entity) => void;
-  confirm?: string;
-}
-
-/**
- * 统计卡片配置
- */
-export interface StatisticConfig {
-  title: string;
-  field?: string;
-  value?: number;
-  icon?: ReactNode;
-  color?: string;
-  precision?: number;
-  prefix?: ReactNode;
+  value: ReactNode;
   suffix?: ReactNode;
+  hint?: string;
+  valueColor?: string;
 }
 
-/**
- * 权限配置
- */
-export interface PermissionConfig {
-  update?: string;
-  delete?: string;
+/** 主体卡片式 Tab 项（支持权限过滤与 URL ?tab= 双向同步） */
+export interface StandardDetailTab {
+  key: string;
+  label: ReactNode;
+  icon?: ReactNode;
+  /** 可选角标数字（如订单数/会话数） */
+  count?: number;
+  /**
+   * 权限控制：
+   *   undefined = 进入本页即可见
+   *   string    = 精确命中
+   *   string[]  = 任一命中即可
+   */
+  permission?: string | readonly string[];
+  children: ReactNode;
 }
 
-/**
- * Header 类型
- */
-export type HeaderType = 'simple' | 'avatar' | 'none';
-
-/**
- * StandardDetailPage Props
- */
-export interface StandardDetailPageProps<T = LooseValue> {
-  resource: string;
-
-  // layout
-  maxWidth?: number;
-
-  // header
-  headerType?: HeaderType;
-  title?: string;
-  titleField?: string;
-  avatarField?: string;
-  statusField?: string;
-  statusConfig?: Record<string, StatusConfig>;
-  headerTags?: HeaderTagConfig[];
-
-  // fields
-  fields?: DetailFieldConfig[];
-  bordered?: boolean;
-  column?: number;
-
-  // tabs
-  tabs?: DetailTabConfig[];
+export interface StandardDetailPageProps {
+  /** 主标题 */
+  title: ReactNode;
+  /** 副标题（ID、手机号、编码或地区等辅助信息） */
+  subtitle?: ReactNode;
+  /** 左侧实体头像或图标节点 */
+  avatar?: ReactNode;
+  /** 状态标签（如「营业中」「已归并」） */
+  status?: ReactNode;
+  /** 可选：中台数据来源徽标（SourceOriginBadge） */
+  originBadge?: ReactNode;
+  /** 标题旁附加标签 */
+  tags?: ReactNode;
+  /** 右侧主操作区 */
+  extra?: ReactNode;
+  /** 摘要卡片内可选提示条（如一物一码同步只读说明） */
+  banner?: ReactNode;
+  /** 底部 3–5 项紧凑关键指标条 */
+  metrics?: readonly StandardDetailMetric[];
+  /** 主体白卡 Tabs（支持 URL ?tab= 同步与权限过滤） */
+  tabs?: readonly StandardDetailTab[];
+  /** 不使用 Tabs 时的主体内容 */
+  children?: ReactNode;
+  /** URL 查询参数名，默认 'tab' */
+  queryParam?: string;
+  /** 默认 Tab key（缺省取首个可见 Tab） */
   defaultTab?: string;
-
-  // statistics
-  statistics?: StatisticConfig[];
-
-  // actions
-  actions?: DetailActionConfig[];
-  hideBackButton?: boolean;
+  /** 返回路径（不传则 navigate(-1)） */
   backPath?: string;
+  /** 返回按钮文案，默认「返回列表」 */
   backLabel?: string;
-
-  // card extra
-  cardExtra?: ReactNode | ((entity) => ReactNode);
-
-  // permissions
-  permissions?: PermissionConfig;
-
-  // refine meta
-  meta?: LooseValue;
-
-  // custom rendering
-  renderHeader?: (entity: T) => ReactNode;
-  renderDescriptions?: (entity: T) => ReactNode;
-  renderTabContent?: (tabKey: string, entity: T) => ReactNode;
-  renderActions?: (entity: T) => ReactNode;
-
-  // callbacks
-  onLoaded?: (entity: T) => void;
+  hideBackButton?: boolean;
+  /** 加载中状态 */
+  loading?: boolean;
+  /** 未找到 / 空态 */
+  notFound?: boolean;
+  notFoundDescription?: string;
+  /** 自定义错误节点 */
+  error?: ReactNode;
+  cardStyle?: CSSProperties;
 }

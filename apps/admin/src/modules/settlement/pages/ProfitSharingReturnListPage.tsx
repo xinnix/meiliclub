@@ -20,6 +20,7 @@ import type { ColumnType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import type { ProfitSharingReturnView } from '@meiliclub/shared';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
@@ -78,7 +79,11 @@ function statusTag(status: string) {
 }
 
 /** 分账回退记录页：筛选列表 + 详情/查回退 + 发起回退 */
-export function ProfitSharingReturnListPage() {
+export function ProfitSharingReturnListPage({
+  embedded: embeddedProp,
+}: { embedded?: boolean } = {}) {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const { message } = App.useApp();
   const trpc = getTrpcClient() as LooseValue;
   const engine = useProfitSharingEngineStatus();
@@ -274,128 +279,147 @@ export function ProfitSharingReturnListPage() {
     },
   ];
 
-  return (
-    <div style={{ padding: 24 }}>
-      <ProfitSharingEngineStatusCard />
+  const createButton = (
+    <PermissionGuard permission="settlement:manage">
+      <Tooltip title={manageHint}>
+        <span>
+          <Button type="primary" disabled={!engineReady} onClick={() => setCreateOpen(true)}>
+            发起回退
+          </Button>
+        </span>
+      </Tooltip>
+    </PermissionGuard>
+  );
 
-      <Card>
+  const mainContent = (
+    <>
+      {embedded && (
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            marginBottom: 16,
+            marginBottom: 12,
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 8,
           }}
         >
-          <Space align="center" wrap>
-            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>分账回退记录</h1>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              退款联动与手动回退共用回退单；被回退方需在商户平台开启「同意分账回退」
-            </Typography.Text>
-          </Space>
-          <PermissionGuard permission="settlement:manage">
-            <Tooltip title={manageHint}>
-              <span>
-                <Button type="primary" disabled={!engineReady} onClick={() => setCreateOpen(true)}>
-                  发起回退
-                </Button>
-              </span>
-            </Tooltip>
-          </PermissionGuard>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            退款联动与手动回退共用回退单；被回退方需在商户平台开启「同意分账回退」
+          </Typography.Text>
+          {createButton}
         </div>
+      )}
 
-        <Space wrap style={{ marginBottom: 16 }}>
-          <DatePicker.RangePicker
-            value={draft.range}
-            onChange={(range) =>
-              setDraft((prev) => ({
-                ...prev,
-                range: range && range[0] && range[1] ? [range[0], range[1]] : null,
-              }))
-            }
-            placeholder={['创建开始日期', '创建结束日期']}
-          />
-          <Select
-            allowClear
-            placeholder="状态"
-            style={{ width: 130 }}
-            value={draft.status}
-            options={PROFIT_SHARING_RETURN_STATUS_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
-          />
-          <Select
-            allowClear
-            placeholder="受益方"
-            style={{ width: 120 }}
-            value={draft.beneficiary}
-            options={BENEFICIARY_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, beneficiary: v }))}
-          />
-          <Input
-            placeholder="订单 ID"
-            style={{ width: 190 }}
-            value={draft.orderId}
-            allowClear
-            onChange={(e) => setDraft((prev) => ({ ...prev, orderId: e.target.value }))}
-            onPressEnter={() => applyFilters()}
-          />
-          <Input
-            placeholder="分账单号 outOrderNo"
-            style={{ width: 190 }}
-            value={draft.outOrderNo}
-            allowClear
-            onChange={(e) => setDraft((prev) => ({ ...prev, outOrderNo: e.target.value }))}
-            onPressEnter={() => applyFilters()}
-          />
-          <Input
-            placeholder="回退单号 outReturnNo"
-            style={{ width: 190 }}
-            value={draft.outReturnNo}
-            allowClear
-            onChange={(e) => setDraft((prev) => ({ ...prev, outReturnNo: e.target.value }))}
-            onPressEnter={() => applyFilters()}
-          />
-          <Button type="primary" onClick={() => applyFilters()}>
-            查询
-          </Button>
-          <Button onClick={resetFilters}>重置</Button>
-        </Space>
-
-        {query.isError && (
-          <Alert
-            type="error"
-            showIcon
-            message="分账回退记录加载失败"
-            description={extractErrorMessage(query.error, '请稍后重试')}
-            style={{ marginBottom: 12 }}
-          />
-        )}
-
-        <Table<ProfitSharingReturnView>
-          rowKey="id"
-          size="middle"
-          loading={query.isLoading}
-          dataSource={rows}
-          columns={columns}
-          scroll={{ x: 1560 }}
-          pagination={{
-            current: page,
-            pageSize,
-            total,
-            showSizeChanger: true,
-            showTotal: (t) => `共 ${t} 条`,
-            onChange: (p, ps) => {
-              setPage(p);
-              if (ps !== pageSize) {
-                setPageSize(ps);
-                setPage(1);
-              }
-            },
-          }}
+      <Space wrap style={{ marginBottom: 16 }}>
+        <DatePicker.RangePicker
+          value={draft.range}
+          onChange={(range) =>
+            setDraft((prev) => ({
+              ...prev,
+              range: range && range[0] && range[1] ? [range[0], range[1]] : null,
+            }))
+          }
+          placeholder={['创建开始日期', '创建结束日期']}
         />
-      </Card>
+        <Select
+          allowClear
+          placeholder="状态"
+          style={{ width: 130 }}
+          value={draft.status}
+          options={PROFIT_SHARING_RETURN_STATUS_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
+        />
+        <Select
+          allowClear
+          placeholder="受益方"
+          style={{ width: 120 }}
+          value={draft.beneficiary}
+          options={BENEFICIARY_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, beneficiary: v }))}
+        />
+        <Input
+          placeholder="订单 ID"
+          style={{ width: 190 }}
+          value={draft.orderId}
+          allowClear
+          onChange={(e) => setDraft((prev) => ({ ...prev, orderId: e.target.value }))}
+          onPressEnter={() => applyFilters()}
+        />
+        <Input
+          placeholder="分账单号"
+          style={{ width: 190 }}
+          value={draft.outOrderNo}
+          allowClear
+          onChange={(e) => setDraft((prev) => ({ ...prev, outOrderNo: e.target.value }))}
+          onPressEnter={() => applyFilters()}
+        />
+        <Input
+          placeholder="回退单号"
+          style={{ width: 190 }}
+          value={draft.outReturnNo}
+          allowClear
+          onChange={(e) => setDraft((prev) => ({ ...prev, outReturnNo: e.target.value }))}
+          onPressEnter={() => applyFilters()}
+        />
+        <Button type="primary" onClick={() => applyFilters()}>
+          查询
+        </Button>
+        <Button onClick={resetFilters}>重置</Button>
+      </Space>
+
+      {query.isError && (
+        <Alert
+          type="error"
+          showIcon
+          message="分账回退记录加载失败"
+          description={extractErrorMessage(query.error, '请稍后重试')}
+          style={{ marginBottom: 12 }}
+        />
+      )}
+
+      <Table<ProfitSharingReturnView>
+        rowKey="id"
+        size="middle"
+        loading={query.isLoading}
+        dataSource={rows}
+        columns={columns}
+        scroll={{ x: 1560 }}
+        pagination={{
+          current: page,
+          pageSize,
+          total,
+          showSizeChanger: true,
+          showTotal: (t) => `共 ${t} 条`,
+          onChange: (p, ps) => {
+            setPage(p);
+            if (ps !== pageSize) {
+              setPageSize(ps);
+              setPage(1);
+            }
+          },
+        }}
+      />
+    </>
+  );
+
+  return (
+    <div>
+      {!embedded && (
+        <PageHeader
+          title="分账回退记录"
+          subtitle="退款联动与手动回退共用回退单；被回退方需在商户平台开启「同意分账回退」"
+          extra={createButton}
+        />
+      )}
+      <ProfitSharingEngineStatusCard />
+      {embedded ? (
+        mainContent
+      ) : (
+        <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+          {mainContent}
+        </Card>
+      )}
 
       <Drawer
         title={detailRow ? `分账回退详情 · ${detailRow.outReturnNo}` : '分账回退详情'}
@@ -435,12 +459,24 @@ export function ProfitSharingReturnListPage() {
                   ? (BENEFICIARY_META[detailRow.beneficiary]?.label ?? detailRow.beneficiary)
                   : '—'}
               </Descriptions.Item>
-              <Descriptions.Item label="回退单号（outReturnNo）">
+              <Descriptions.Item
+                label={
+                  <Tooltip title="技术字段：outReturnNo">
+                    <span>回退单号</span>
+                  </Tooltip>
+                }
+              >
                 <Typography.Text copyable style={{ fontSize: 12 }}>
                   {detailRow.outReturnNo}
                 </Typography.Text>
               </Descriptions.Item>
-              <Descriptions.Item label="分账单号（outOrderNo）">
+              <Descriptions.Item
+                label={
+                  <Tooltip title="技术字段：outOrderNo">
+                    <span>分账单号</span>
+                  </Tooltip>
+                }
+              >
                 <Typography.Text copyable style={{ fontSize: 12 }}>
                   {detailRow.outOrderNo}
                 </Typography.Text>
@@ -478,7 +514,7 @@ export function ProfitSharingReturnListPage() {
               <Descriptions.Item label="更新时间">{fmtTime(detailRow.updatedAt)}</Descriptions.Item>
             </Descriptions>
 
-            <Typography.Title level={5}>原始响应（rawResponse）</Typography.Title>
+            <Typography.Title level={5}>技术原始报文</Typography.Title>
             {detailRow.rawResponse == null ? (
               <Typography.Text type="secondary">暂无原始响应</Typography.Text>
             ) : (

@@ -3,6 +3,7 @@ import { App as AntApp, Button, Drawer, Modal, Select, Tag } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { useInvalidate } from '@refinedev/core';
 import type { LooseValue } from '../../../types/api';
+import { SourceOriginBadge } from '../../../shared/components';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { ActiveTag, DictDescriptions, fmtDateTime } from '../components/dictView';
@@ -60,12 +61,12 @@ export const ItemcodeProductListPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [importingId, setImportingId] = useState<string | null>(null);
 
-  /** 引入商城：生成商城商品草稿（DRAFT），运营在「产品管理」补图配库存后手动上架 */
+  /** 引入商城：生成商城商品草稿（DRAFT），运营在「商城商品」补图配库存后手动上架 */
   const importToMall = async (record: ProductRecord) => {
     setImportingId(record.id);
     try {
       await trpcClient.itemcode.importToMall.mutate({ id: record.id });
-      message.success('已生成商城商品草稿，请在「产品管理」补全图片/库存后上架');
+      message.success('已生成商城商品草稿，请在「商城商品」补全图片/库存后上架');
       invalidate({ resource: 'itemcode', invalidates: ['list'] });
     } catch (e) {
       message.error(`引入失败：${e instanceof Error ? e.message : String(e)}`);
@@ -184,7 +185,8 @@ export const ItemcodeProductListPage = () => {
     <>
       <StandardListPage<ProductRecord>
         resource="itemcode"
-        title="产品字典"
+        title="一物一码正品字典"
+        headerBadge={<SourceOriginBadge source="itemcode" />}
         columns={columns}
         hideCreateButton
         meta={{ method: 'products' }}

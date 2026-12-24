@@ -10,6 +10,7 @@ import {
   Space,
   Switch,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
@@ -43,12 +44,12 @@ const BIND_SOURCE_TAGS: Record<string, { color: string; label: string }> = {
 };
 
 const RELATION_TYPE_OPTIONS = [
-  { value: 'SUPPLIER', label: '供应商（SUPPLIER）' },
-  { value: 'DISTRIBUTOR', label: '分销商（DISTRIBUTOR）' },
-  { value: 'SERVICE_PROVIDER', label: '服务商（SERVICE_PROVIDER）' },
-  { value: 'PLATFORM', label: '平台（PLATFORM）' },
-  { value: 'STAFF', label: '员工（STAFF）' },
-  { value: 'OTHERS', label: '其他（OTHERS）' },
+  { value: 'SUPPLIER', label: '供应商' },
+  { value: 'DISTRIBUTOR', label: '分销商' },
+  { value: 'SERVICE_PROVIDER', label: '服务商' },
+  { value: 'PLATFORM', label: '平台' },
+  { value: 'STAFF', label: '员工' },
+  { value: 'OTHERS', label: '其他' },
 ];
 
 const StateTag = ({ state }: { state?: string | null }) => {
@@ -262,7 +263,9 @@ export function MerchantListPage() {
       setRelationOpen(null);
       queryClient.invalidateQueries();
     } catch (e) {
-      message.error(errMsg(e, '添加失败（NO_AUTH 通常是品牌主商户号未开通连锁品牌分账权限）'));
+      message.error(
+        errMsg(e, '添加失败（若提示无权限，通常是品牌主商户号尚未开通连锁品牌分账权限）'),
+      );
     }
   };
 
@@ -500,7 +503,7 @@ export function MerchantListPage() {
               </div>
             </div>
             {(detail.applyments || []).length === 0 && (
-              <Typography.Text type="secondary">还没有申请单（staffapp 端发起）</Typography.Text>
+              <Typography.Text type="secondary">还没有申请单（由门店员工端发起）</Typography.Text>
             )}
             {(detail.applyments || []).map((a) => (
               <ApplymentBlock key={a.id} a={a} />
@@ -517,9 +520,7 @@ export function MerchantListPage() {
       >
         <Space direction="vertical" style={{ width: '100%' }}>
           <Typography.Text>
-            连锁品牌分账：把该特约商户号加为品牌主商户号（brand_mchid）的分账接收方。前置：品牌主商户号已开通
-            连锁品牌分账权限（未开通会报
-            NO_AUTH）。经销商默认选「分销商」，未走品牌工具箱入品牌的门店默认「其他」。
+            连锁品牌分账：将该特约商户号加为品牌主商户号的分账接收方。前置条件：品牌主商户号已开通连锁品牌分账权限。经销商默认选「分销商」，未通过品牌工具箱入品牌的门店默认选「其他」。
           </Typography.Text>
           <Select
             style={{ width: '100%' }}
@@ -529,20 +530,28 @@ export function MerchantListPage() {
           />
         </Space>
       </Modal>
-      <Modal
+      <Drawer
         title="绑定已有特约商户 / 标记直营"
+        placement="right"
         open={bindOpen}
-        onOk={doBindExisting}
-        onCancel={() => setBindOpen(false)}
-        confirmLoading={bindSubmitting}
-        okText="保存绑定"
-        width={560}
+        onClose={() => setBindOpen(false)}
+        width={640}
+        destroyOnClose
+        extra={
+          <Space>
+            <Button onClick={() => setBindOpen(false)}>取消</Button>
+            <Button type="primary" loading={bindSubmitting} onClick={() => void doBindExisting()}>
+              保存绑定
+            </Button>
+          </Space>
+        }
       >
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <Typography.Text type="secondary">
-            跨品牌复用提示：同一营业执照只需向罗丽芬服务商进件一次；进入其他品牌商城时，直接在此绑定已有
-            sub_mchid，切勿重复走 apply4sub。
-          </Typography.Text>
+        <Space direction="vertical" size={14} style={{ width: '100%' }}>
+          <Tooltip title="技术说明：复用既有特约商户号 sub_mchid，无需重复发起微信 apply4sub 进件">
+            <Typography.Text type="secondary">
+              跨品牌复用提示：同一营业执照只需向服务商进件一次；进入其他品牌商城时，直接在此绑定已有特约商户号，切勿重复发起进件申请。
+            </Typography.Text>
+          </Tooltip>
           <Select
             style={{ width: '100%' }}
             value={bindForm.ownerType}
@@ -591,7 +600,7 @@ export function MerchantListPage() {
           {!bindForm.isDirectOperated && (
             <>
               <Input
-                placeholder="已有特约商户号 sub_mchid（纯数字）"
+                placeholder="已有特约商户号（纯数字）"
                 value={bindForm.subMchid}
                 onChange={(e) => setBindForm((prev) => ({ ...prev, subMchid: e.target.value }))}
               />
@@ -622,7 +631,7 @@ export function MerchantListPage() {
             </Checkbox>
           )}
         </Space>
-      </Modal>
+      </Drawer>
     </>
   );
 }

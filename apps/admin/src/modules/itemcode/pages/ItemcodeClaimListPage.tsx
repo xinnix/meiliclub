@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Drawer, Tag } from 'antd';
 import type { ColumnType } from 'antd/es/table';
+import { SourceOriginBadge } from '../../../shared/components';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { DictDescriptions, fmtDateTime } from '../components/dictView';
 
@@ -93,6 +94,7 @@ export const ItemcodeClaimListPage = () => {
       <StandardListPage<ClaimRecord>
         resource="itemcode"
         title="核销流水"
+        headerBadge={<SourceOriginBadge source="itemcode" />}
         columns={columns}
         hideCreateButton
         meta={{ method: 'claims' }}

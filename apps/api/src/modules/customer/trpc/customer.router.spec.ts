@@ -139,3 +139,147 @@ describe('customer.list 专属美容师补查', () => {
     });
   });
 });
+
+describe('customer.getOne 客户 360 详情查询', () => {
+  function createDetailCaller(overrides: Record<string, any> = {}) {
+    const prisma: any = {
+      contact: {
+        findUnique: vi.fn(async () => null),
+        findFirst: vi.fn(async () => null),
+        ...overrides.contact,
+      },
+      user: {
+        findUnique: vi.fn(async () => null),
+        ...overrides.user,
+      },
+      channelBinding: {
+        findFirst: vi.fn(async () => null),
+        ...overrides.channelBinding,
+      },
+      order: { count: vi.fn(async () => 2), ...overrides.order },
+      coupon: { count: vi.fn(async () => 1), ...overrides.coupon },
+      contactMemory: { count: vi.fn(async () => 3), ...overrides.contactMemory },
+      conversationSession: { count: vi.fn(async () => 4), ...overrides.conversationSession },
+      skinReport: { findMany: vi.fn(async () => []), ...overrides.skinReport },
+    };
+    return customerRouter.createCaller({
+      prisma,
+      user: { id: 'admin1', permissions: ['contact:read'], roles: [] },
+    } as any);
+  }
+
+  it('MERGED 客户返回完整双口径归属、会员等级与计数', async () => {
+    const caller = createDetailCaller({
+      contact: {
+        findUnique: vi.fn(async () => ({
+          id: 'c1',
+          openId: 'kf_1',
+          unionId: 'u_union',
+          userId: 'u1',
+          externalUserId: 'ext_1',
+          nickname: '林小美',
+          avatarUrl: null,
+          phone: '13800138000',
+          gender: 2,
+          status: 'ACTIVE',
+          intentLevel: 'HIGH',
+          utmSource: 'douyin',
+          utmMedium: null,
+          utmCampaign: null,
+          utmContent: null,
+          firstActiveAt: new Date('2026-10-01T00:00:00Z'),
+          lastActiveAt: new Date('2026-12-20T00:00:00Z'),
+          convertedAt: null,
+          paidAmountFen: 50000,
+          ownerEmployeeId: 'e1',
+          tags: [],
+          profileSummary: '混合肌',
+          profilePoints: null,
+          profileUpdatedAt: null,
+          metadata: null,
+          createdAt: new Date('2026-10-01T00:00:00Z'),
+          owner: { id: 'e1', name: '张销售', wecomUserid: 'zs' },
+          user: {
+            id: 'u1',
+            username: 'lin',
+            email: null,
+            openid: 'wx_1',
+            unionid: 'u_union',
+            phone: '13800138000',
+            avatar: null,
+            nickname: '林小美',
+            pointsBalance: 320,
+            totalPaidFen: 128000,
+            cycleGrowthValue: 600,
+            lifetimeGrowthValue: 1800,
+            currentCycleEndAt: new Date('2027-06-01T00:00:00Z'),
+            lastLoginAt: new Date('2026-12-21T00:00:00Z'),
+            createdAt: new Date('2026-10-01T00:00:00Z'),
+            level: { id: 'lv1', name: '金卡会员', icon: null },
+          },
+        })),
+      },
+      channelBinding: {
+        findFirst: vi.fn(async () => ({
+          id: 'b1',
+          source: 'WECOM_ADD',
+          createdAt: new Date('2026-11-01T00:00:00Z'),
+          storeId: 's1',
+          storeStaffId: 'st1',
+          store: { id: 's1', name: '滨江店', externalId: 9001 },
+          storeStaff: {
+            id: 'st1',
+            name: '李美容师',
+            phone: '13900001111',
+            employeeId: 'e2',
+            employee: { id: 'e2', name: '李美容师', wecomUserid: 'li' },
+          },
+        })),
+      },
+    });
+
+    const res = await caller.getOne({ id: 'c1' });
+    expect(res.mergeStatus).toBe('MERGED');
+    expect(res.ownerName).toBe('张销售');
+    expect(res.advisorStaffName).toBe('李美容师');
+    expect(res.advisorStoreName).toBe('滨江店');
+    expect(res.level?.name).toBe('金卡会员');
+    expect(res.counts).toMatchObject({ orders: 2, coupons: 1, memories: 3, sessions: 4 });
+  });
+
+  it('支持 u_<userId> 前缀访问纯小程序用户（USER_ONLY）', async () => {
+    const caller = createDetailCaller({
+      user: {
+        findUnique: vi.fn(async () => ({
+          id: 'u99',
+          username: 'mini_user',
+          email: null,
+          openid: 'wx_99',
+          unionid: null,
+          phone: '13700000000',
+          avatar: null,
+          nickname: '纯小程序顾客',
+          pointsBalance: 50,
+          totalPaidFen: 0,
+          cycleGrowthValue: 0,
+          lifetimeGrowthValue: 0,
+          currentCycleEndAt: new Date('2027-01-01T00:00:00Z'),
+          lastLoginAt: null,
+          createdAt: new Date('2026-12-01T00:00:00Z'),
+          level: null,
+        })),
+      },
+    });
+
+    const res = await caller.getOne({ id: 'u_u99' });
+    expect(res.id).toBe('u_u99');
+    expect(res.mergeStatus).toBe('USER_ONLY');
+    expect(res.userId).toBe('u99');
+    expect(res.contactId).toBeNull();
+  });
+
+  it('查无此客户时抛出 NotFound', async () => {
+    const caller = createDetailCaller();
+    await expect(caller.getOne({ id: 'missing_id' })).rejects.toThrow();
+  });
+});

@@ -27,8 +27,8 @@ interface EventRecord {
 const STATUS_TAGS: Record<EventRecord['status'], { color: string; label: string }> = {
   RECEIVED: { color: 'processing', label: '待处理' },
   PROCESSED: { color: 'success', label: '已处理' },
-  DEAD_LETTER: { color: 'error', label: '死信' },
-  FAILED: { color: 'warning', label: '失败' },
+  DEAD_LETTER: { color: 'error', label: '异常拦截' },
+  FAILED: { color: 'warning', label: '处理失败' },
 };
 
 /** 死因摘要（首行；详情抽屉看全文） */
@@ -53,9 +53,9 @@ export const ItemcodeEventListPage = () => {
         }
       ).itemcode.replayInboundEvent.mutate({ eventId: record.eventId })) as { status: string };
       if (res.status === 'dead_letter') {
-        void message.warning(`重放仍进死信，详情看死因`);
+        void message.warning('重放仍被异常拦截，请展开详情查看失败原因');
       } else {
-        void message.success(`已重放 ${record.eventId}（${res.status}）`);
+        void message.success(`已重新投递事件 ${record.eventId}`);
       }
       setReloading((n) => n + 1); // 刷新列表    } catch {
       void message.error('重放失败，请看后端日志');
@@ -97,7 +97,7 @@ export const ItemcodeEventListPage = () => {
       render: (v) => <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{v}</span>,
     },
     {
-      title: '死因',
+      title: '异常原因',
       dataIndex: 'processError',
       key: 'processError',
       ellipsis: true,
@@ -117,7 +117,7 @@ export const ItemcodeEventListPage = () => {
       <StandardListPage<EventRecord>
         key={reloading} // 重放后重挂以刷新列表（StandardListPage 无外部刷新口）
         resource="itemcode"
-        title="入站事件死信"
+        title="异常事件与重放"
         columns={columns}
         hideCreateButton
         meta={{ method: 'inboundEvents' }}
@@ -126,12 +126,12 @@ export const ItemcodeEventListPage = () => {
             field: 'status',
             type: 'select',
             placeholder: '状态',
-            width: 110,
+            width: 120,
             options: [
               { value: 'RECEIVED', label: '待处理' },
               { value: 'PROCESSED', label: '已处理' },
-              { value: 'DEAD_LETTER', label: '死信' },
-              { value: 'FAILED', label: '失败' },
+              { value: 'DEAD_LETTER', label: '异常拦截' },
+              { value: 'FAILED', label: '处理失败' },
             ],
           },
         ]}
@@ -173,7 +173,7 @@ export const ItemcodeEventListPage = () => {
                   </Tag>
                 ),
               },
-              { label: '死因', value: detail.processError ?? '—' },
+              { label: '异常原因', value: detail.processError ?? '—' },
               { label: '接收时间', value: fmtDateTime(detail.createdAt) },
               { label: '业务时间', value: fmtDateTime(detail.occurredAt) },
               { label: '处理时间', value: fmtDateTime(detail.processedAt) },

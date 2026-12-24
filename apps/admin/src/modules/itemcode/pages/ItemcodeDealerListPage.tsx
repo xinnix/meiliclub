@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Drawer } from 'antd';
 import type { ColumnType } from 'antd/es/table';
+import { SourceOriginBadge } from '../../../shared/components';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { ActiveTag, DictDescriptions, fmtDateTime } from '../components/dictView';
 
@@ -73,6 +74,7 @@ export const ItemcodeDealerListPage = () => {
       <StandardListPage<DealerRecord>
         resource="itemcode"
         title="经销商字典"
+        headerBadge={<SourceOriginBadge source="itemcode" />}
         columns={columns}
         hideCreateButton
         meta={{ method: 'dealers' }}

@@ -21,6 +21,7 @@ import type { ColumnType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import type { ProfitSharingLedgerView, ProfitSharingLedgerSums } from '@meiliclub/shared';
+import { PageHeader, useIsEmbedded } from '../../../shared/components';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
@@ -187,7 +188,9 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
 }
 
 /** 记账流水页：筛选 + 汇总卡片 + 分页表格 + 详情 + CSV 导出 + 历史已完单补记 */
-export function LedgerListPage() {
+export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean } = {}) {
+  const embeddedCtx = useIsEmbedded();
+  const embedded = embeddedProp ?? embeddedCtx;
   const { message, modal } = App.useApp();
   const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
   const [draft, setDraft] = useState<LedgerFilterState>(EMPTY_FILTERS);
@@ -287,7 +290,7 @@ export function LedgerListPage() {
     modal.confirm({
       title: '历史已完单补记',
       content:
-        '将扫描已 COMPLETED 且带成交归属快照、尚无分账流水的历史订单并幂等补记（已有流水自动跳过；超上限订单不入账并计为拦截）。是否继续？',
+        '将扫描已完成且带成交归属快照、尚无分账流水的历史订单并幂等补记（已有流水自动跳过；超上限订单不入账并计为拦截）。是否继续？',
       okText: '开始补记',
       cancelText: '取消',
       onOk: async () => {
@@ -419,153 +422,163 @@ export function LedgerListPage() {
 
   const detail = detailQuery.data as ProfitSharingLedgerView | null | undefined;
 
-  return (
-    <div style={{ padding: 24 }}>
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col flex="1 1 180px">
-          <Card size="small">
-            <Statistic title="合计算账基数" value={fmtYuan(sums.totalCalcBaseFen)} />
-          </Card>
-        </Col>
-        <Col flex="1 1 180px">
-          <Card size="small">
-            <Statistic title="经销商应结合计" value={fmtYuan(sums.totalDealerAmountFen)} />
-          </Card>
-        </Col>
-        <Col flex="1 1 180px">
-          <Card size="small">
-            <Statistic title="门店应结合计" value={fmtYuan(sums.totalStoreAmountFen)} />
-          </Card>
-        </Col>
-        <Col flex="1 1 180px">
-          <Card size="small">
-            <Statistic title="品牌应得合计" value={fmtYuan(sums.totalBrandAmountFen)} />
-          </Card>
-        </Col>
-        <Col flex="1 1 180px">
-          <Card size="small">
-            <Statistic
-              title="待结算笔数"
-              value={sums.pendingCount}
-              suffix="笔"
-              valueStyle={sums.pendingCount > 0 ? { color: '#d48806' } : undefined}
-            />
-          </Card>
-        </Col>
-      </Row>
+  const actionButtons = (
+    <Space wrap>
+      <Button onClick={() => void handleExport()} loading={exporting}>
+        导出 CSV
+      </Button>
+      <PermissionGuard permission="settlement:manage">
+        <Button onClick={handleBackfill} loading={backfilling}>
+          历史已完单补记
+        </Button>
+      </PermissionGuard>
+    </Space>
+  );
 
-      <Card>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 16,
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 'bold' }}>记账流水</h1>
-          <Space wrap>
-            <Button onClick={() => void handleExport()} loading={exporting}>
-              导出 CSV
-            </Button>
-            <PermissionGuard permission="settlement:manage">
-              <Button onClick={handleBackfill} loading={backfilling}>
-                历史已完单补记
-              </Button>
-            </PermissionGuard>
-          </Space>
+  const summaryRow = (
+    <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+      <Col flex="1 1 180px">
+        <Card size="small">
+          <Statistic title="合计算账基数" value={fmtYuan(sums.totalCalcBaseFen)} />
+        </Card>
+      </Col>
+      <Col flex="1 1 180px">
+        <Card size="small">
+          <Statistic title="经销商应结合计" value={fmtYuan(sums.totalDealerAmountFen)} />
+        </Card>
+      </Col>
+      <Col flex="1 1 180px">
+        <Card size="small">
+          <Statistic title="门店应结合计" value={fmtYuan(sums.totalStoreAmountFen)} />
+        </Card>
+      </Col>
+      <Col flex="1 1 180px">
+        <Card size="small">
+          <Statistic title="品牌应得合计" value={fmtYuan(sums.totalBrandAmountFen)} />
+        </Card>
+      </Col>
+      <Col flex="1 1 180px">
+        <Card size="small">
+          <Statistic
+            title="待结算笔数"
+            value={sums.pendingCount}
+            suffix="笔"
+            valueStyle={sums.pendingCount > 0 ? { color: '#d48806' } : undefined}
+          />
+        </Card>
+      </Col>
+    </Row>
+  );
+
+  const mainContent = (
+    <>
+      {embedded && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          {actionButtons}
         </div>
+      )}
 
-        <Space wrap style={{ marginBottom: 16 }}>
-          <DatePicker.RangePicker
-            value={draft.range}
-            onChange={(range) =>
-              setDraft((prev) => ({
-                ...prev,
-                range: range && range[0] && range[1] ? [range[0], range[1]] : null,
-              }))
-            }
-            placeholder={['记账开始日期', '记账结束日期']}
-          />
-          <Select
-            allowClear
-            placeholder="状态"
-            style={{ width: 130 }}
-            value={draft.status}
-            options={LEDGER_STATUS_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
-          />
-          <Select
-            allowClear
-            placeholder="订单来源"
-            style={{ width: 130 }}
-            value={draft.source}
-            options={ORDER_SOURCE_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, source: v }))}
-          />
-          <Select
-            allowClear
-            placeholder="收款方式"
-            style={{ width: 130 }}
-            value={draft.payeeType}
-            options={PAYEE_TYPE_OPTIONS}
-            onChange={(v) => setDraft((prev) => ({ ...prev, payeeType: v }))}
-          />
-          <InputNumber
-            placeholder="经销商外部ID"
-            style={{ width: 130 }}
-            value={draft.dealerExternalId ?? null}
-            onChange={(v) =>
-              setDraft((prev) => ({ ...prev, dealerExternalId: v == null ? null : Number(v) }))
-            }
-          />
-          <InputNumber
-            placeholder="门店外部ID"
-            style={{ width: 130 }}
-            value={draft.storeExternalId ?? null}
-            onChange={(v) =>
-              setDraft((prev) => ({ ...prev, storeExternalId: v == null ? null : Number(v) }))
-            }
-          />
-          <Input
-            placeholder="订单号"
-            style={{ width: 170 }}
-            value={draft.orderNo}
-            allowClear
-            onChange={(e) => setDraft((prev) => ({ ...prev, orderNo: e.target.value }))}
-            onPressEnter={() => applyFilters()}
-          />
-          <Button type="primary" onClick={() => applyFilters()}>
-            查询
-          </Button>
-          <Button onClick={resetFilters}>重置</Button>
-        </Space>
-
-        <Table<ProfitSharingLedgerView>
-          rowKey="id"
-          size="middle"
-          loading={query.isLoading}
-          dataSource={items}
-          columns={columns}
-          scroll={{ x: 1130 }}
-          pagination={{
-            current: page,
-            pageSize,
-            total,
-            showSizeChanger: true,
-            showTotal: (t) => `共 ${t} 条`,
-            onChange: (p, ps) => {
-              setPage(p);
-              if (ps !== pageSize) {
-                setPageSize(ps);
-                setPage(1);
-              }
-            },
-          }}
+      <Space wrap style={{ marginBottom: 16 }}>
+        <DatePicker.RangePicker
+          value={draft.range}
+          onChange={(range) =>
+            setDraft((prev) => ({
+              ...prev,
+              range: range && range[0] && range[1] ? [range[0], range[1]] : null,
+            }))
+          }
+          placeholder={['记账开始日期', '记账结束日期']}
         />
-      </Card>
+        <Select
+          allowClear
+          placeholder="状态"
+          style={{ width: 130 }}
+          value={draft.status}
+          options={LEDGER_STATUS_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, status: v }))}
+        />
+        <Select
+          allowClear
+          placeholder="订单来源"
+          style={{ width: 130 }}
+          value={draft.source}
+          options={ORDER_SOURCE_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, source: v }))}
+        />
+        <Select
+          allowClear
+          placeholder="收款方式"
+          style={{ width: 130 }}
+          value={draft.payeeType}
+          options={PAYEE_TYPE_OPTIONS}
+          onChange={(v) => setDraft((prev) => ({ ...prev, payeeType: v }))}
+        />
+        <InputNumber
+          placeholder="经销商外部ID"
+          style={{ width: 130 }}
+          value={draft.dealerExternalId ?? null}
+          onChange={(v) =>
+            setDraft((prev) => ({ ...prev, dealerExternalId: v == null ? null : Number(v) }))
+          }
+        />
+        <InputNumber
+          placeholder="门店外部ID"
+          style={{ width: 130 }}
+          value={draft.storeExternalId ?? null}
+          onChange={(v) =>
+            setDraft((prev) => ({ ...prev, storeExternalId: v == null ? null : Number(v) }))
+          }
+        />
+        <Input
+          placeholder="订单号"
+          style={{ width: 170 }}
+          value={draft.orderNo}
+          allowClear
+          onChange={(e) => setDraft((prev) => ({ ...prev, orderNo: e.target.value }))}
+          onPressEnter={() => applyFilters()}
+        />
+        <Button type="primary" onClick={() => applyFilters()}>
+          查询
+        </Button>
+        <Button onClick={resetFilters}>重置</Button>
+      </Space>
+
+      <Table<ProfitSharingLedgerView>
+        rowKey="id"
+        size="middle"
+        loading={query.isLoading}
+        dataSource={items}
+        columns={columns}
+        scroll={{ x: 1130 }}
+        pagination={{
+          current: page,
+          pageSize,
+          total,
+          showSizeChanger: true,
+          showTotal: (t) => `共 ${t} 条`,
+          onChange: (p, ps) => {
+            setPage(p);
+            if (ps !== pageSize) {
+              setPageSize(ps);
+              setPage(1);
+            }
+          },
+        }}
+      />
+    </>
+  );
+
+  return (
+    <div>
+      {!embedded && <PageHeader title="记账流水" extra={actionButtons} />}
+      {summaryRow}
+      {embedded ? (
+        mainContent
+      ) : (
+        <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
+          {mainContent}
+        </Card>
+      )}
 
       <Drawer
         title={detail ? `记账流水详情 · ${detail.orderNo}` : '记账流水详情'}
@@ -643,7 +656,7 @@ export function LedgerListPage() {
             </Descriptions>
 
             <Typography.Title level={5} style={{ marginTop: 8 }}>
-              规则快照（ruleSnapshot）
+              规则快照
             </Typography.Title>
             <RuleSnapshotView snapshot={detail.ruleSnapshot} />
           </>

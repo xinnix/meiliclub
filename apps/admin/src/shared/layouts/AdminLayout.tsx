@@ -107,6 +107,8 @@ function resolveSubPageLabel(pathname: string, search: string, page: AdminNavLea
       const matchedByPath = page.tabs.find((t) => t.path === pathname || t.key === rest);
       if (matchedByPath) return matchedByPath.label;
     }
+    if (page.key === '/customers') return '客户详情';
+    if (page.key === '/stores') return '门店详情';
     if (page.key === '/orders') return '订单详情';
     if (page.key === '/kf/sessions') return '会话详情';
     if (page.key === '/admins') return '管理员详情';

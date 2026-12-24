@@ -56,9 +56,9 @@ const columns: ColumnType<MarketingStrategyRecord>[] = [
     render: (v: string) => (v === 'USER' ? '小程序用户' : '企微客户'),
   },
   {
-    title: '卡模板',
+    title: '卡券模板（兑换卡 / 到店券）',
     key: 'couponTemplate',
-    width: 160,
+    width: 190,
     render: (_v, record) => (record as LooseValue).couponTemplate?.name ?? '-',
   },
   {
@@ -85,7 +85,8 @@ export function MarketingStrategyListPage() {
       title="营销策略"
       columns={columns}
       formComponent={MarketingStrategyForm}
-      formWidth={640}
+      formLayoutMode="drawer"
+      formWidth={680}
       showDefaultRowActions
       searchFields={[{ field: 'search', placeholder: '搜索策略名' }]}
       filterFields={[

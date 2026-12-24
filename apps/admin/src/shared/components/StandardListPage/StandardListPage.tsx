@@ -13,6 +13,7 @@ import {
 import {
   Table,
   Button,
+  Drawer,
   Modal,
   Form,
   Space,
@@ -58,7 +59,10 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     title,
     columns,
     formComponent,
-    formWidth = 600,
+    formLayoutMode = 'modal',
+    formWidth,
+    headerSubtitle,
+    headerBadge,
     searchFields = [],
     filterFields = [],
     defaultFilters,
@@ -282,6 +286,8 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     }
   };
 
+  const resolvedFormWidth = formWidth ?? (formLayoutMode === 'drawer' ? 640 : 600);
+
   const handleSearchChange = (field: string, value: string) => {
     setSearchValues((prev) => ({ ...prev, [field]: value }));
   };
@@ -289,6 +295,22 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
   const handleFilterChange = (field: string, value: unknown) => {
     setFilterValues((prev) => ({ ...prev, [field]: value }));
   };
+
+  const handleResetFilters = () => {
+    setSearchValues({});
+    setDebouncedSearchValues({});
+    setFilterValues(defaultFilters || {});
+    setCurrentPage(1);
+  };
+
+  const hasActiveFilters =
+    Object.values(searchValues).some((v) => Boolean(v?.trim())) ||
+    Object.entries(filterValues).some(([k, v]) => {
+      if (v === undefined || v === null || v === '') return false;
+      if (Array.isArray(v) && v.length === 0) return false;
+      if (defaultFilters && defaultFilters[k] === v) return false;
+      return true;
+    });
 
   // 统计数据计算
   const getStatisticValue = (config: StatisticConfig) => {
@@ -320,13 +342,23 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
 
   const content = (
     <>
-      {/* 嵌入模式：不渲染重复大标题，有操作按钮或自定义 Header 时紧凑展示 */}
+      {/* 嵌入模式：不渲染重复大标题，有来源徽标/操作按钮或自定义 Header 时紧凑展示 */}
       {embedded ? (
         renderHeader ? (
           renderHeader()
-        ) : hasToolbarActions ? (
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-            {actionNodes}
+        ) : hasToolbarActions || headerBadge ? (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: headerBadge ? 'space-between' : 'flex-end',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+              marginBottom: 12,
+            }}
+          >
+            {headerBadge && <div>{headerBadge}</div>}
+            {hasToolbarActions && actionNodes}
           </div>
         ) : null
       ) : null}
@@ -360,6 +392,8 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
           filterValues={filterValues}
           onSearchChange={handleSearchChange}
           onFilterChange={handleFilterChange}
+          onReset={handleResetFilters}
+          hasActiveFilters={hasActiveFilters}
         />
       )}
 
@@ -475,26 +509,52 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
         }}
       />
 
-      {/* Create/Edit Modal */}
+      {/* Create/Edit Modal or Right Drawer */}
       {formComponent &&
         (() => {
           const FormComponent = formComponent;
+          const formTitle = editingRecord ? `编辑${title}` : `新建${title}`;
+          const formBody = renderModalContent ? (
+            renderModalContent()
+          ) : (
+            <FormComponent form={form} isEdit={!!editingRecord} />
+          );
+
+          if (formLayoutMode === 'drawer') {
+            return (
+              <Drawer
+                title={formTitle}
+                placement="right"
+                open={isModalVisible}
+                onClose={() => setIsModalVisible(false)}
+                width={resolvedFormWidth}
+                destroyOnClose
+                extra={
+                  <Space>
+                    <Button onClick={() => setIsModalVisible(false)}>取消</Button>
+                    <Button type="primary" onClick={handleSubmit}>
+                      确定
+                    </Button>
+                  </Space>
+                }
+              >
+                {formBody}
+              </Drawer>
+            );
+          }
+
           return (
             <Modal
-              title={editingRecord ? `编辑${title}` : `新建${title}`}
+              title={formTitle}
               open={isModalVisible}
               onOk={handleSubmit}
               onCancel={() => setIsModalVisible(false)}
               okText="确定"
               cancelText="取消"
-              width={formWidth}
+              width={resolvedFormWidth}
               destroyOnClose
             >
-              {renderModalContent ? (
-                renderModalContent()
-              ) : (
-                <FormComponent form={form} isEdit={!!editingRecord} />
-              )}
+              {formBody}
             </Modal>
           );
         })()}
@@ -514,7 +574,12 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
         </Card>
       ) : (
         <>
-          <PageHeader title={title} extra={hasToolbarActions ? actionNodes : undefined} />
+          <PageHeader
+            title={title}
+            subtitle={headerSubtitle}
+            badge={headerBadge}
+            extra={hasToolbarActions ? actionNodes : undefined}
+          />
           <Card variant="borderless" style={{ boxShadow: '0 1px 2px rgba(26, 22, 40, 0.04)' }}>
             {content}
           </Card>

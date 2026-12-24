@@ -16,7 +16,7 @@ import {
 import type { ColumnType } from 'antd/es/table';
 import { ReloadOutlined } from '@ant-design/icons';
 import type { GuideStoresResponse } from '@meiliclub/shared';
-import { useIsEmbedded } from '../../../shared/components';
+import { PageHeader, SourceOriginBadge, useIsEmbedded } from '../../../shared/components';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import {
   aggregateStores,
@@ -143,19 +143,34 @@ export function GuideStoresPage() {
   ];
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%', padding: embedded ? 0 : 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        {!embedded ? (
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            美导与门店
-          </Typography.Title>
-        ) : (
-          <span />
-        )}
-        <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
-          刷新
-        </Button>
-      </div>
+    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      {embedded ? (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 8,
+          }}
+        >
+          <SourceOriginBadge source="itemcode" syncedAt={data?.generatedAt} />
+          <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+            刷新
+          </Button>
+        </div>
+      ) : (
+        <PageHeader
+          title="美导与门店"
+          badge={<SourceOriginBadge source="itemcode" syncedAt={data?.generatedAt} />}
+          subtitle="实时透传一物一码开放通道的美导与下辖有效门店关系（只读）"
+          extra={
+            <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+              刷新
+            </Button>
+          }
+        />
+      )}
 
       <Card>
         <Space wrap>
