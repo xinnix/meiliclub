@@ -3,8 +3,25 @@ import { Segmented, Space, Typography } from 'antd';
 import { HighlightOutlined, QrcodeOutlined, ShoppingOutlined } from '@ant-design/icons';
 import { StandardTabbedPage } from '../../../shared/components';
 import { ProductListPage } from './ProductListPage';
-import { SkinServiceItemListPage } from '../../skin';
+import { SkinServiceItemListPage, ServiceCategoryListPage } from '../../skin';
 import { ItemcodeCategoryListPage, ItemcodeProductListPage } from '../../itemcode';
+
+function SkinServiceTabContent() {
+  const [subView, setSubView] = useState<'items' | 'categories'>('items');
+  return (
+    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <Segmented
+        value={subView}
+        onChange={(v) => setSubView(v as 'items' | 'categories')}
+        options={[
+          { label: '服务项目', value: 'items' },
+          { label: '分类管理', value: 'categories' },
+        ]}
+      />
+      {subView === 'items' ? <SkinServiceItemListPage /> : <ServiceCategoryListPage />}
+    </Space>
+  );
+}
 
 function ItemcodeCatalogTabContent() {
   const [subView, setSubView] = useState<'products' | 'categories'>('products');
@@ -50,7 +67,7 @@ export function ProductsHubPage() {
           label: '护肤服务',
           icon: <HighlightOutlined />,
           permission: 'skinServiceItem:read',
-          children: <SkinServiceItemListPage />,
+          children: <SkinServiceTabContent />,
         },
         {
           key: 'itemcode',

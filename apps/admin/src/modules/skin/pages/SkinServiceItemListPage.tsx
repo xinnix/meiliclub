@@ -8,8 +8,11 @@ interface SkinServiceItemRecord {
   id: string;
   name: string;
   category?: string | null;
+  categoryName?: string | null;
   durationMin?: number | null;
   priceFen: number;
+  originalPriceFen?: number | null;
+  storeCount?: number;
   concerns?: string[];
   status: string;
   sort: number;
@@ -21,17 +24,32 @@ const columns: ColumnType<SkinServiceItemRecord>[] = [
   { title: '项目名称', dataIndex: 'name', key: 'name', width: 200 },
   {
     title: '分类',
-    dataIndex: 'category',
     key: 'category',
-    width: 100,
-    render: (val: string) => val || '-',
+    width: 120,
+    render: (_, record) => record.categoryName || record.category || '-',
   },
   {
     title: '价格',
-    dataIndex: 'priceFen',
     key: 'priceFen',
-    width: 110,
-    render: (val: number) => <Typography.Text>¥{(val / 100).toFixed(2)}</Typography.Text>,
+    width: 180,
+    render: (_, record) => (
+      <Space size={6}>
+        <Typography.Text strong>¥{(record.priceFen / 100).toFixed(2)}</Typography.Text>
+        {record.originalPriceFen != null && record.originalPriceFen > record.priceFen && (
+          <Typography.Text type="secondary" delete>
+            ¥{(record.originalPriceFen / 100).toFixed(2)}
+          </Typography.Text>
+        )}
+      </Space>
+    ),
+  },
+  {
+    title: '适用门店',
+    dataIndex: 'storeCount',
+    key: 'storeCount',
+    width: 100,
+    render: (val: number | undefined) =>
+      val && val > 0 ? <Tag color="purple">{val} 家</Tag> : <Tag>不限制</Tag>,
   },
   {
     title: '时长',
