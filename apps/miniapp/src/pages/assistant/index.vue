@@ -73,7 +73,15 @@ onLoad(async (options: any) => {
 </script>
 
 <template>
-  <view class="page-root">
+  <view
+    class="page-root"
+    @touchmove="pressVoiceMove"
+    @touchend="pressVoiceEnd"
+    @touchcancel="pressVoiceEnd"
+    @mousemove="pressVoiceMove"
+    @mouseup="pressVoiceEnd"
+    @mouseleave="pressVoiceEnd"
+  >
     <!-- 与全 App 统一的品牌头导航（状态栏高度/返回/品牌区由 AppNavBar 处理） -->
     <AppNavBar />
     <text class="mc-page-title">问小芬</text>
@@ -220,13 +228,7 @@ onLoad(async (options: any) => {
             class="voice-btn"
             :class="{ recording, canceling: cancelPending, busy: transcribing || typing }"
             @touchstart="pressVoiceStart"
-            @touchmove.stop="pressVoiceMove"
-            @touchend="pressVoiceEnd"
-            @touchcancel="pressVoiceEnd"
             @mousedown="pressVoiceStart"
-            @mousemove="pressVoiceMove"
-            @mouseup="pressVoiceEnd"
-            @mouseleave="pressVoiceEnd"
           >
             <template v-if="recording">
               <view class="voice-rec-dot" />
@@ -247,7 +249,12 @@ onLoad(async (options: any) => {
               <text class="voice-btn-sub">最长 {{ MAX_RECORD_SECONDS }} 秒</text>
             </template>
           </view>
-          <view v-if="recording" class="voice-cancel" @tap="cancelRecording">
+          <view
+            v-if="recording"
+            class="voice-cancel"
+            @touchend.stop="cancelRecording"
+            @mouseup.stop="cancelRecording"
+          >
             <text>取消</text>
           </view>
         </template>

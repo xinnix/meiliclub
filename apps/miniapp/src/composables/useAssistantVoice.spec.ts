@@ -237,12 +237,91 @@ describe('上滑取消与取消按钮', () => {
     expect(onTranscribed).not.toHaveBeenCalled()
   })
 
+  it('松手已发出停止但 onStop 未回调时点取消 → 仍按取消丢弃，不转写', () => {
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(1000)
+    // 真实环境 recorder.stop() 后 onStop 异步回调
+    recorder.stop.mockImplementationOnce(() => {})
+    voice.endHold({ changedTouches: [{ clientY: 300 }] })
+    expect(voice.recording.value).toBe(true)
+
+    voice.cancel()
+    recorder.emitStop('/tmp/late.mp3')
+
+    expect(uniMock.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已取消' }))
+    expect(voice.recording.value).toBe(false)
+    expect(asrTranscript).not.toHaveBeenCalled()
+    expect(onTranscribed).not.toHaveBeenCalled()
+  })
+
   it('未录音时 cancel/stop 幂等 no-op', () => {
     const voice = createAssistantVoice(onTranscribed)
     voice.cancel()
     voice.stop()
     expect(recorder.stop).not.toHaveBeenCalled()
     expect(uniMock.showToast).not.toHaveBeenCalled()
+  })
+})
+
+describe('松手坐标兜底（滑出按钮区域/上滑取消）', () => {
+  it('未收到 touchmove，仅凭松手位置的 changedTouches 上移超阈值 → 取消', () => {
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(1000)
+
+    stopAndEmit()
+    voice.endHold({ changedTouches: [{ clientY: 250 }] })
+
+    expect(uniMock.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已取消' }))
+    expect(voice.recording.value).toBe(false)
+    expect(asrTranscript).not.toHaveBeenCalled()
+    expect(onTranscribed).not.toHaveBeenCalled()
+  })
+
+  it('松手落在按钮区域外（同高/下滑/横滑）→ 仍停止录音并转写', async () => {
+    asrTranscript.mockResolvedValue('滑出后松手')
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(1000)
+
+    stopAndEmit()
+    // 滑出按钮区域（向下偏移、横滑同高）后松手：不构成上滑取消，正常结束
+    voice.endHold({ changedTouches: [{ clientY: 340 }] })
+
+    expect(voice.recording.value).toBe(false)
+    await flushPromises()
+    expect(asrTranscript).toHaveBeenCalled()
+    expect(onTranscribed).toHaveBeenCalledWith('滑出后松手')
+  })
+
+  it('moveHold 曾置取消态，但松手位置已滑回按钮区 → 以松手位置为准正常转写', async () => {
+    asrTranscript.mockResolvedValue('滑回后松手')
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(1000)
+    voice.moveHold(touchAt(250))
+    expect(voice.cancelPending.value).toBe(true)
+
+    stopAndEmit()
+    voice.endHold({ changedTouches: [{ clientY: 305 }] })
+
+    expect(voice.cancelPending.value).toBe(false)
+    await flushPromises()
+    expect(onTranscribed).toHaveBeenCalledWith('滑回后松手')
+  })
+
+  it('取消后迟到的松手事件幂等 no-op，不重复 stop 也不转写', () => {
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(1000)
+    stopAndEmit()
+    voice.cancel()
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+
+    voice.endHold({ changedTouches: [{ clientY: 300 }] })
+    expect(recorder.stop).toHaveBeenCalledTimes(1)
+    expect(asrTranscript).not.toHaveBeenCalled()
   })
 })
 
