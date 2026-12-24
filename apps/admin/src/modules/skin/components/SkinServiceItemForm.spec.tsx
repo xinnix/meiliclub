@@ -57,7 +57,7 @@ describe('ServiceCategoryListPage 列渲染', () => {
         '',
         { id: 'p1', name: '面部护理', parentId: null, sort: 0, status: 'ACTIVE' },
         0,
-      ),
+      ) as ReactNode,
     );
     expect(await screen.findByText('一级分类')).toBeInTheDocument();
     renderCell(
@@ -72,7 +72,7 @@ describe('ServiceCategoryListPage 列渲染', () => {
           status: 'ACTIVE',
         },
         0,
-      ),
+      ) as ReactNode,
     );
     expect(await screen.findByText('二级 · 面部护理')).toBeInTheDocument();
   });
