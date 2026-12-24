@@ -19,12 +19,13 @@ const longitude = z
   .transform(Number)
   .pipe(z.number().min(-180).max(180));
 
-/** 门店列表查询：lat/lng 必须成对出现；q 搜名称/地址 */
+/** 门店列表查询：lat/lng 必须成对出现；q 搜名称/地址；serviceItemId 限该服务适用门店 */
 export const ChannelStoreListQuerySchema = z
   .object({
     lat: latitude.optional(),
     lng: longitude.optional(),
     q: z.string().trim().max(100).optional(),
+    serviceItemId: z.string().trim().min(1).optional(),
     page: z.coerce.number().int().min(1).optional(),
     pageSize: z.coerce.number().int().min(1).max(50).optional(),
   })

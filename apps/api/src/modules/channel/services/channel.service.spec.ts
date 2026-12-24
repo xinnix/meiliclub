@@ -3,9 +3,13 @@ import { ChannelService } from './channel.service';
 
 /** 门店列表：ACTIVE + 未软删、距离升序、staffCount、q 搜索、分页 */
 function createService(stores: any[]) {
-  const findMany = vi.fn(async () => stores);
-  const prisma: any = { store: { findMany } };
-  return { service: new ChannelService(prisma), findMany };
+  const findMany = vi.fn(async (..._args: any[]) => stores);
+  const count = vi.fn(async () => 0);
+  const prisma: any = {
+    store: { findMany },
+    storeServiceItem: { count },
+  };
+  return { service: new ChannelService(prisma), findMany, count };
 }
 
 const store = (overrides: Record<string, any>) => ({
@@ -90,5 +94,39 @@ describe('ChannelService 门店列表', () => {
 
     expect(result.items[0].distanceMeters).toBeGreaterThan(110000);
     expect(result.items[0].distanceMeters).toBeLessThan(112000);
+  });
+
+  it('serviceItemId：该服务配置了适用门店时只查适用门店', async () => {
+    const { service, findMany, count } = createService([store({ id: 's1' })]);
+    count.mockResolvedValue(2);
+
+    await service.listStores({ serviceItemId: 'si1', page: 1, pageSize: 20 });
+
+    expect(count).toHaveBeenCalledWith({
+      where: {
+        serviceItemId: 'si1',
+        status: 'ACTIVE',
+        store: { status: 'ACTIVE', deletedAt: null },
+      },
+    });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: 'ACTIVE',
+          deletedAt: null,
+          serviceLinks: { some: { serviceItemId: 'si1', status: 'ACTIVE' } },
+        },
+      }),
+    );
+  });
+
+  it('serviceItemId：该服务未配置适用门店时不加限制', async () => {
+    const { service, findMany, count } = createService([store({ id: 's1' })]);
+    count.mockResolvedValue(0);
+
+    await service.listStores({ serviceItemId: 'si-none', page: 1, pageSize: 20 });
+
+    const where = findMany.mock.calls[0][0].where;
+    expect(where.serviceLinks).toBeUndefined();
   });
 });

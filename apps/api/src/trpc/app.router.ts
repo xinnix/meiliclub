@@ -15,6 +15,7 @@ import { copilotTaskRouter } from '../modules/task/trpc/copilot-task.router';
 import { wechatKfRouter } from '../modules/wechat-kf/trpc/wechat-kf.router';
 import { productRouter } from '../modules/product/trpc/product.router';
 import { skinServiceItemRouter } from '../modules/skin/trpc/skin-service-item.router';
+import { serviceCategoryRouter } from '../modules/skin/trpc/service-category.router';
 import { skinRouter } from '../modules/skin/trpc/skin.router';
 import { orderRouter } from '../modules/product/trpc/order.router';
 import { storeRouter } from '../modules/store/trpc/store.router';
@@ -79,6 +80,7 @@ export const appRouter = router({
   product: productRouter,
   order: orderRouter,
   skinServiceItem: skinServiceItemRouter,
+  serviceCategory: serviceCategoryRouter,
   skinTip: skinTipRouter,
   skin: skinRouter,
   notify: notifyRouter,

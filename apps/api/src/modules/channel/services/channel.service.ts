@@ -40,12 +40,27 @@ export class ChannelService {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
 
-    const where: Record<string, unknown> = { status: 'ACTIVE', deletedAt: null };
+    const where: any = { status: 'ACTIVE', deletedAt: null };
     if (query.q) {
       where.OR = [
         { name: { contains: query.q, mode: 'insensitive' } },
         { address: { contains: query.q, mode: 'insensitive' } },
       ];
+    }
+    // 服务适用门店（P2）：该服务配置了适用门店时只展示适用门店；未配置则保持原列表不限制
+    if (query.serviceItemId) {
+      const applicableCount = await this.prisma.storeServiceItem.count({
+        where: {
+          serviceItemId: query.serviceItemId,
+          status: 'ACTIVE',
+          store: { status: 'ACTIVE', deletedAt: null },
+        },
+      });
+      if (applicableCount > 0) {
+        where.serviceLinks = {
+          some: { serviceItemId: query.serviceItemId, status: 'ACTIVE' },
+        };
+      }
     }
 
     const stores = await this.prisma.store.findMany({

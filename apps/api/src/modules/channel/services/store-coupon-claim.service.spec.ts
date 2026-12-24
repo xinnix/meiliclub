@@ -75,6 +75,10 @@ function createCtx() {
     channelBinding: {
       findFirst: vi.fn(async () => ({ id: 'b1', storeId: 's1', storeStaffId: null })),
     },
+    storeServiceItem: {
+      count: vi.fn(async () => 0),
+      findFirst: vi.fn(async () => null),
+    },
     // 0 元单不得触碰的链路（守卫断言用）
     growthValueLedger: { create: vi.fn() },
     pointsLedger: { create: vi.fn() },
@@ -231,6 +235,69 @@ describe('StoreCouponClaimService.claim', () => {
       storeScopeType: 'LIST',
       storeScopeIds: ['s-other'],
     });
+
+    await expect(
+      ctx.service.claim('u1', { templateId: 't1', storeId: 's1' }),
+    ).rejects.toMatchObject({ errorCode: STORE_COUPON_ERRORS.STORE_OUT_OF_SCOPE });
+    expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('模板关联服务且该服务配置了适用门店：所选门店不在适用门店 → 拒绝', async () => {
+    ctx.prisma.couponTemplate.findFirst.mockResolvedValue({
+      ...template,
+      serviceItemId: 'si1',
+    });
+    ctx.prisma.storeServiceItem.count.mockResolvedValue(2);
+    ctx.prisma.storeServiceItem.findFirst.mockResolvedValue(null);
+
+    await expect(
+      ctx.service.claim('u1', { templateId: 't1', storeId: 's1' }),
+    ).rejects.toMatchObject({ errorCode: STORE_COUPON_ERRORS.STORE_OUT_OF_SCOPE });
+    expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    expect(ctx.prisma.storeServiceItem.count).toHaveBeenCalledWith({
+      where: { serviceItemId: 'si1', status: 'ACTIVE' },
+    });
+  });
+
+  it('模板关联服务且所选门店在适用门店内 → 允许领取', async () => {
+    ctx.prisma.couponTemplate.findFirst.mockResolvedValue({
+      ...template,
+      serviceItemId: 'si1',
+    });
+    ctx.prisma.storeServiceItem.count.mockResolvedValue(2);
+    ctx.prisma.storeServiceItem.findFirst.mockResolvedValue({ id: 'link1' });
+
+    const result = await ctx.service.claim('u1', { templateId: 't1', storeId: 's1' });
+
+    expect(ctx.prisma.storeServiceItem.findFirst).toHaveBeenCalledWith({
+      where: { serviceItemId: 'si1', storeId: 's1', status: 'ACTIVE' },
+      select: { id: true },
+    });
+    expect(result.order.totalAmountFen).toBe(0);
+  });
+
+  it('模板关联服务但该服务未配置适用门店（0 条关联）→ 保持不限制', async () => {
+    ctx.prisma.couponTemplate.findFirst.mockResolvedValue({
+      ...template,
+      serviceItemId: 'si1',
+    });
+    ctx.prisma.storeServiceItem.count.mockResolvedValue(0);
+
+    const result = await ctx.service.claim('u1', { templateId: 't1', storeId: 's1' });
+
+    expect(ctx.prisma.storeServiceItem.findFirst).not.toHaveBeenCalled();
+    expect(result.order.totalAmountFen).toBe(0);
+  });
+
+  it('storeScopeIds 与适用门店叠加：两者都需满足', async () => {
+    ctx.prisma.couponTemplate.findFirst.mockResolvedValue({
+      ...template,
+      storeScopeType: 'LIST',
+      storeScopeIds: ['s1'],
+      serviceItemId: 'si1',
+    });
+    ctx.prisma.storeServiceItem.count.mockResolvedValue(1);
+    ctx.prisma.storeServiceItem.findFirst.mockResolvedValue(null);
 
     await expect(
       ctx.service.claim('u1', { templateId: 't1', storeId: 's1' }),
