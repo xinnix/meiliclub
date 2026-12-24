@@ -116,6 +116,13 @@ describe('pickPopupArticle（弹窗）', () => {
     expect(pickPopupArticle([article('p1', 'POPUP')])?.id).toBe('p1')
   })
 
+  it('兼容旧开关 isPopup=true 也作为弹窗候选（与 displayType=POPUP 合并）', () => {
+    const legacy = { ...article('legacyPopup', undefined), isPopup: true }
+    expect(pickPopupArticle([article('n1', 'NORMAL'), legacy])?.id).toBe('legacyPopup')
+    // 旧开关仍在普通列表中展示（不改变既有列表归属）
+    expect(pickNormalArticles([legacy]).map((a) => a.id)).toEqual(['legacyPopup'])
+  })
+
   it('没有 POPUP 资讯返回 null', () => {
     expect(pickPopupArticle([article('n1', 'NORMAL'), article('b1', 'BANNER')])).toBeNull()
   })

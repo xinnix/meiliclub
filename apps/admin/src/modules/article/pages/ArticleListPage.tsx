@@ -14,6 +14,7 @@ interface ArticleRecord {
   displayType?: string;
   status: string;
   isPinned: boolean;
+  isPopup: boolean;
   viewCount: number;
   publishedAt?: string;
   sort: number;
@@ -80,6 +81,13 @@ const columns: ColumnType<ArticleRecord>[] = [
     key: 'isPinned',
     width: 70,
     render: (val: boolean) => (val ? '置顶' : '-'),
+  },
+  {
+    title: '弹窗',
+    dataIndex: 'isPopup',
+    key: 'isPopup',
+    width: 70,
+    render: (val: boolean) => (val ? '是' : '-'),
   },
   { title: '浏览量', dataIndex: 'viewCount', key: 'viewCount', width: 80 },
   {

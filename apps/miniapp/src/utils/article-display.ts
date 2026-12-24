@@ -24,9 +24,16 @@ export function pickNormalArticles(articles: ArticleListItem[]): ArticleListItem
   return articles.filter((a) => typeOf(a) === 'NORMAL')
 }
 
-/** 弹窗当前文章：按接口顺序取第一条未在「今天」被关闭过的 POPUP 资讯（有效资讯由接口过滤） */
+/**
+ * 弹窗当前文章：弹窗候选 = displayType=POPUP 或旧开关 isPopup=true（两者合并兼容）；
+ * 按接口顺序取第一条今天未被关闭过的（有效资讯由接口过滤）。
+ */
 export function pickPopupArticle(articles: ArticleListItem[]): ArticleListItem | null {
-  return articles.find((a) => typeOf(a) === 'POPUP' && !isArticlePopupDismissed(a.id)) ?? null
+  return (
+    articles.find(
+      (a) => (typeOf(a) === 'POPUP' || a.isPopup === true) && !isArticlePopupDismissed(a.id),
+    ) ?? null
+  )
 }
 
 /** 弹窗频控 key：按文章 + 本地日期（跨天自然失效，同 coupon-claim 模式） */

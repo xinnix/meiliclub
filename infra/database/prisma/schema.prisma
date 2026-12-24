@@ -1250,6 +1250,7 @@ model Article {
   content     String          @db.Text // Quill 富文本 HTML（admin RichTextEditor 输出）
   category    String? // 展示分类（自由文本，领域中性）
   isPinned    Boolean         @default(false) @map("is_pinned") // 置顶：首页精选内容首位大卡
+  isPopup     Boolean         @default(false) @map("is_popup") // 首页弹窗：顾客进小程序首页弹出；同一时间仅一篇为 true
   status      ArticleStatus   @default(DRAFT)
   audience    ArticleAudience @default(CUSTOMER) // 受众（M5-N1）：公开端 CUSTOMER/BOTH，员工端 STAFF/BOTH
   displayType ArticleDisplayType @default(NORMAL) @map("display_type") // 展示类型（头图/弹窗/普通）

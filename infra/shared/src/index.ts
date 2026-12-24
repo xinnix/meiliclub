@@ -570,6 +570,7 @@ export const CreateArticleSchema = z.object({
   audience: ArticleAudienceSchema.optional().default('CUSTOMER'), // 缺省 CUSTOMER：存量调用零感知
   displayType: ArticleDisplayTypeSchema.optional().default('NORMAL'), // 缺省 NORMAL：存量调用零感知
   isPinned: z.boolean().optional().default(false),
+  isPopup: z.boolean().optional().default(false),
   status: ArticleStatusSchema.optional().default('DRAFT'),
   sort: z.number().int().optional().default(0),
 });
@@ -583,6 +584,7 @@ export const UpdateArticleSchema = z.object({
   audience: ArticleAudienceSchema.optional(),
   displayType: ArticleDisplayTypeSchema.optional(),
   isPinned: z.boolean().optional(),
+  isPopup: z.boolean().optional(),
   status: ArticleStatusSchema.optional(),
   sort: z.number().int().optional(),
 });

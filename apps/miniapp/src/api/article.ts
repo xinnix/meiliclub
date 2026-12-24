@@ -14,6 +14,8 @@ export interface ArticleListItem {
   coverImage?: string
   category?: string
   isPinned: boolean
+  /** 首页弹窗（兼容旧开关）：同一时间仅一篇为 true；与 displayType=POPUP 同为弹窗候选 */
+  isPopup?: boolean
   /** 缺省按 NORMAL 处理（兼容旧接口响应） */
   displayType?: ArticleDisplayType
   publishedAt?: string

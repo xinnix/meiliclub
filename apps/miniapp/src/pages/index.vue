@@ -47,7 +47,7 @@ const pendingClaimQueue = ref<ClaimQueueItem[]>([])
 const subscribeTmplId = ref<string | null>(null)
 /** 领券队列是否已判定完毕（避免资讯弹窗先闪一下再被领券弹窗压掉） */
 const claimsChecked = ref(false)
-/** 本次进入首页待展示的资讯弹窗（POPUP 类型且今天未关闭过） */
+/** 本次进入首页待展示的资讯弹窗（displayType=POPUP 或 isPopup=true，且今天未关闭过） */
 const articlePopup = ref<ArticleListItem | null>(null)
 
 /** 头图轮播：仅展示类型 BANNER 的资讯（置顶优先，最多 5 条） */
@@ -103,7 +103,7 @@ onShow(() => {
     claimsChecked.value = true
   }
 
-  loadArticles()
+  loadArticles({ withPopup: true })
   loadGifts()
 })
 
@@ -162,17 +162,21 @@ async function loadPendingClaims() {
   }
 }
 
-async function loadArticles() {
+/**
+ * 拉公开资讯列表。withPopup=true（每次 onShow 进首页）时重新选弹窗文章；
+ * 下拉刷新/失败重试不重新选，避免同一页面停留期间重复弹出（关闭后 articlePopup 保持 null）。
+ */
+async function loadArticles(options: { withPopup?: boolean } = {}) {
   try {
     const res = await articleApi.list(20)
     articles.value = res.data || []
-    articlePopup.value = pickPopupArticle(articles.value)
     articlesError.value = false
+    if (options.withPopup) articlePopup.value = pickPopupArticle(articles.value)
   } catch (error) {
     console.error('加载资讯失败:', error)
     articles.value = []
-    articlePopup.value = null
     articlesError.value = true
+    if (options.withPopup) articlePopup.value = null
   }
 }
 
@@ -212,6 +216,7 @@ function closeArticlePopup() {
   articlePopup.value = null
 }
 
+/** 资讯弹窗「查看详情」：先关闭弹窗再跳详情 */
 function goToArticleFromPopup(id: string) {
   closeArticlePopup()
   uni.navigateTo({ url: `/pages/article/detail?id=${id}` })
@@ -401,7 +406,7 @@ function startScan() {
       </view>
     </view>
 
-    <!-- 资讯弹窗（展示类型 POPUP）：今天未关闭过的首条；领券弹窗优先 -->
+    <!-- 资讯弹窗（displayType=POPUP 或 isPopup=true）：今天未关闭过的首条；领券弹窗优先 -->
     <NewsPopup
       v-if="visibleArticlePopup"
       :article="visibleArticlePopup"

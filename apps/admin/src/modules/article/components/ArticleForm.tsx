@@ -132,6 +132,23 @@ const fields: FieldDefinition[] = [
     ),
   },
   {
+    key: 'isPopup',
+    label: '首页弹窗',
+    type: 'custom',
+    tooltip: '开启后发布时顾客进入小程序首页弹出；打开并保存时其它文章的弹窗会自动关闭',
+    render: () => (
+      <Form.Item
+        name="isPopup"
+        label="首页弹窗"
+        valuePropName="checked"
+        initialValue={false}
+        tooltip="开启后发布时顾客进入小程序首页弹出；打开并保存时其它文章的弹窗会自动关闭"
+      >
+        <Switch />
+      </Form.Item>
+    ),
+  },
+  {
     key: 'status',
     label: '状态',
     type: 'select',
