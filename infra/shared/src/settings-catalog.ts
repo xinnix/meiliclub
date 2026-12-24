@@ -272,7 +272,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         defaultValue: 'true',
         optional: true,
-        help: '开启后分账记账（STAFF.PROFIT_SHARING_RECORDED）向受益方经销商/门店推送企微应用消息卡片；留空默认开启，仅显式关闭（false）时停推',
+        help: '开启后分账记账（STAFF.PROFIT_SHARING_RECORDED）向受益方经销商/门店/美容师推送企微应用消息卡片；留空默认开启，仅显式关闭（false）时停推',
       },
       {
         key: 'NOTIFY_ACQUISITION_QUOTA_ENABLED',
@@ -1989,7 +1989,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'business',
     label: '三方分账',
     description:
-      '品牌 / 经销商 / 门店三方记账与连锁品牌真实分账：规则按受益方配置，优先级 PRODUCT > CATEGORY > DEFAULT；品牌得余款。PROFIT_SHARING_ENABLED 默认关闭，关闭时下单不传分账冻结标识、引擎完全空跑；开启必须 WX_PAY_MODE=partner（下单冻结标识与分账引擎同开关同批生效，绝不允许只冻不分）',
+      '品牌 / 经销商 / 门店 / 美容师分账与连锁品牌真实分账：一条规则覆盖各级比例（经销商/门店/美容师/品牌），优先级 PRODUCT > CATEGORY > DEFAULT；收款方决定余款方（品牌收款时品牌得余款、品牌列不参与；门店独立收款时门店得余款、门店列不参与）；美容师份额仅记账与线下结算，不自动发起微信分账。PROFIT_SHARING_ENABLED 默认关闭，关闭时下单不传分账冻结标识、引擎完全空跑；开启必须 WX_PAY_MODE=partner（下单冻结标识与分账引擎同开关同批生效，绝不允许只冻不分）',
     fields: [
       {
         key: 'PROFIT_SHARING_CAP_BPS',
@@ -1997,7 +1997,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'number',
         isSecret: false,
         defaultValue: '5000',
-        help: '同一订单经销商 + 门店比例合计上限（基点，5000 = 50%），默认 5000；超过上限的记账会被拒绝并告警，规则保存时也会按此校验',
+        help: '同一订单非余款方各级比例合计上限（基点，5000 = 50%），默认 5000：品牌收款校验 经销商 + 门店 + 美容师，门店独立收款校验 品牌 + 经销商 + 美容师；超过上限的记账会被拒绝并告警，规则保存时也会按此校验（四列各自 ≤ min(上限, 5000) 且合计 ≤ 10000）',
         placeholder: '5000',
         optional: true,
       },

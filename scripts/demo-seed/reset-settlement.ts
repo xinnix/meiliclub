@@ -4,7 +4,7 @@
  * 清理范围（只按固定 id / 固定订单号 / manifest-settlement.json 白名单）：
  *   - 预造已完成订单 ×3（demo-ps-order-100/298/398，单号 demoqs-100/298/398）及其 OrderItem
  *   - 上述订单的 ProfitSharingLedger 流水（真实引擎补记生成的行）
- * 保留（绝不删除）：PROFIT_SHARING_CAP_BPS 上限、分账规则 ×2、演示商品「分账演示商品」。
+ * 保留（绝不删除）：PROFIT_SHARING_CAP_BPS 上限、分账规则 ×1（DEFAULT 多级比例）、演示商品「分账演示商品」。
  * 清理后重跑 seed-settlement.ts + 补记即可回到演示初态（订单/流水由真实引擎重新生成）。
  *
  * 默认 dry-run（只预览不删除）；显式 --apply 才执行删除。
@@ -61,6 +61,7 @@ async function main() {
       orderNo: true,
       dealerAmountFen: true,
       storeAmountFen: true,
+      beauticianAmountFen: true,
       brandAmountFen: true,
       payeeType: true,
       status: true,
@@ -73,7 +74,7 @@ async function main() {
     for (const l of ledgers) {
       console.log(
         `    ${APPLY ? '删' : '待删'} ProfitSharingLedger id=${l.id} orderNo=${l.orderNo} ` +
-          `dealer=${l.dealerAmountFen} store=${l.storeAmountFen} brand=${l.brandAmountFen} payeeType=${l.payeeType} status=${l.status}`,
+          `dealer=${l.dealerAmountFen} store=${l.storeAmountFen} beautician=${l.beauticianAmountFen} brand=${l.brandAmountFen} payeeType=${l.payeeType} status=${l.status}`,
       );
     }
     items.push(['分账流水', `${ledgers.length} 行`, APPLY ? 'RESET' : 'DRY']);
@@ -108,7 +109,7 @@ async function main() {
     prisma.product.findUnique({ where: { id: S.product.id }, select: { id: true, status: true } }),
   ]);
   items.push(['保留：分账上限', `${S.capSettingKey}=${capRow?.value ?? '(缺)'}（不删）`, 'INFO']);
-  items.push(['保留：分账规则', `${ruleCount}/2 条固定 id 规则（不删）`, 'INFO']);
+  items.push(['保留：分账规则', `${ruleCount}/${S.rules.length} 条固定 id 规则（不删）`, 'INFO']);
   items.push([
     '保留：演示商品',
     `${productRow ? `${productRow.id}/${productRow.status}` : '(缺)'}（不删）`,

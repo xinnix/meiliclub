@@ -3631,14 +3631,15 @@ model StaffContentReceipt {
 // ============================================
 // 第 2 步三方记账与对账单（只记账不真动账，2026-12-16 批 2A）
 // 口径见 plans/2026-12-16-第2步三方记账与对账单方案.md：
-//   - 品牌（余款）/ 经销商 / 门店三方参与，美容师暂不分账
-//   - 规则优先级 PRODUCT > CATEGORY > DEFAULT；两受益方比例合计 ≤ PROFIT_SHARING_CAP_BPS
+//   - 品牌（余款）/ 经销商 / 门店 / 美容师参与分账
+//   - 规则优先级 PRODUCT > CATEGORY > DEFAULT；一条规则覆盖各级比例；上限 ≤ PROFIT_SHARING_CAP_BPS
 //   - 一单一账：ProfitSharingLedger.orderId 唯一，幂等生成
 // ============================================
 enum ProfitSharingBeneficiary {
   DEALER
   STORE
   BRAND
+  BEAUTICIAN
 }
 
 /// 订单收款方语义：BRAND = 品牌户收款（现状回落），STORE = 门店独立收款
@@ -3664,24 +3665,28 @@ enum SettlementStatementStatus {
   SETTLED_OFFLINE
 }
 
-/// 分账比例规则：按受益方分别配置；DEFAULT 每受益方最多 1 条、CATEGORY/PRODUCT 按维度唯一，
+/// 分账比例规则：一行 = 一个维度上的各级比例（经销商 / 门店 / 美容师 / 品牌），
+/// DEFAULT 全表最多 1 条、CATEGORY 按 category 唯一、PRODUCT 按 productId 唯一；
 /// 唯一性由迁移手写 partial unique index 保证（Prisma schema 表达不了 WHERE 条件）。
+/// 某级不分 = 该列 0；某维度无规则 = 全 0，余款归收款方。
 model ProfitSharingRule {
-  id            String                   @id @default(cuid())
-  beneficiary   ProfitSharingBeneficiary
-  scope         ProfitSharingRuleScope
-  category      String? // scope=CATEGORY 时必填（匹配 Product.category 文本）
-  productId     String?                  @map("product_id") // scope=PRODUCT 时必填（Product.id）
-  rateBps       Int                      @map("rate_bps") // 0..5000 基点（5000 = 50%）
-  enabled       Boolean                  @default(true)
-  effectiveFrom DateTime?                @map("effective_from")
-  effectiveTo   DateTime?                @map("effective_to")
-  createdById   String?                  @map("created_by_id")
-  updatedById   String?                  @map("updated_by_id")
-  createdAt     DateTime                 @default(now()) @map("created_at")
-  updatedAt     DateTime                 @updatedAt @map("updated_at")
+  id                 String                   @id @default(cuid())
+  scope              ProfitSharingRuleScope
+  category           String? // scope=CATEGORY 时必填（匹配 Product.category 文本）
+  productId          String?                  @map("product_id") // scope=PRODUCT 时必填（Product.id）
+  dealerRateBps      Int                      @default(0) @map("dealer_rate_bps") // 经销商比例（0..5000 基点）
+  storeRateBps       Int                      @default(0) @map("store_rate_bps") // 门店比例（0..5000 基点）
+  beauticianRateBps  Int                      @default(0) @map("beautician_rate_bps") // 美容师比例（0..5000 基点）
+  brandRateBps       Int                      @default(0) @map("brand_rate_bps") // 品牌比例（仅 payeeType=STORE 时生效）
+  enabled            Boolean                  @default(true)
+  effectiveFrom      DateTime?                @map("effective_from")
+  effectiveTo        DateTime?                @map("effective_to")
+  createdById        String?                  @map("created_by_id")
+  updatedById        String?                  @map("updated_by_id")
+  createdAt          DateTime                 @default(now()) @map("created_at")
+  updatedAt          DateTime                 @updatedAt @map("updated_at")
 
-  @@index([beneficiary, scope])
+  @@index([scope])
   @@index([category])
   @@index([productId])
   @@index([enabled])
@@ -3700,9 +3705,12 @@ model ProfitSharingLedger {
   dealerAmountFen  Int                       @default(0) @map("dealer_amount_fen")
   storeRateBps     Int                       @default(0) @map("store_rate_bps")
   storeAmountFen   Int                       @default(0) @map("store_amount_fen")
+  beauticianRateBps   Int                    @default(0) @map("beautician_rate_bps")
+  beauticianAmountFen Int                    @default(0) @map("beautician_amount_fen")
   brandAmountFen   Int                       @default(0) @map("brand_amount_fen")
   dealerExternalId Int?                      @map("dealer_external_id")
   storeExternalId  Int?                      @map("store_external_id")
+  beauticianExternalId Int?                  @map("beautician_external_id")
   storeId          String?                   @map("store_id")
   dealerId         String?                   @map("dealer_id")
   dealerMerchantId String?                   @map("dealer_merchant_id")
@@ -3718,6 +3726,7 @@ model ProfitSharingLedger {
   @@index([status])
   @@index([dealerExternalId])
   @@index([storeExternalId])
+  @@index([beauticianExternalId])
   @@index([storeId])
   @@index([recordedAt])
   @@index([status, recordedAt])
@@ -3728,7 +3737,7 @@ model ProfitSharingLedger {
 model SettlementStatement {
   id              String                    @id @default(cuid())
   beneficiaryType ProfitSharingBeneficiary  @map("beneficiary_type")
-  beneficiaryKey  String                    @map("beneficiary_key") // 经销商 String(dealerExternalId) / 门店 storeId ?? storeExternalId
+  beneficiaryKey  String                    @map("beneficiary_key") // 经销商 String(dealerExternalId) / 门店 storeId ?? storeExternalId / 美容师 String(beauticianExternalId)
   beneficiaryName String                    @map("beneficiary_name")
   periodStart     DateTime                  @map("period_start")
   periodEnd       DateTime                  @map("period_end")

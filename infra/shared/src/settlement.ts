@@ -5,13 +5,14 @@ import { OrderSourceEnum } from './enums.js';
 // 第 2 步三方记账与对账单契约（只记账不真动账）
 //
 // 口径单一真理源（见 plans/2026-12-16-第2步三方记账与对账单方案.md）：
-//   - 参与方：品牌（余款）/ 经销商 / 门店（美容师暂不分账）
+//   - 参与方：品牌（余款）/ 经销商 / 门店 / 美容师
 //   - 算账基数：实付 totalAmountFen；到店券单（STORE_COUPON）改按 StoreSettlementRecord.amountFen
-//   - 规则优先级：PRODUCT > CATEGORY > DEFAULT；同维度两受益方合计 ≤ PROFIT_SHARING_CAP_BPS
-//   - 品牌份额 = 基数 - 经销商 - 门店（不单独配置比例）
+//   - 规则优先级：PRODUCT > CATEGORY > DEFAULT；一条规则覆盖各级比例（经销商/门店/美容师/品牌）
+//   - 收款方语义决定余款方：BRAND 收款时品牌得余款（brandRateBps 不参与）；
+//     STORE 收款时门店得余款（storeRateBps 不参与）；非余款方各级合计 ≤ PROFIT_SHARING_CAP_BPS
 // ============================================
 
-/** 平台参数键：同订单两受益方比例合计上限（bps，默认 5000 = 50%） */
+/** 平台参数键：同订单非余款方各级比例合计上限（bps，默认 5000 = 50%） */
 export const PROFIT_SHARING_CAP_BPS_KEY = 'PROFIT_SHARING_CAP_BPS';
 /** 上限默认值（50%） */
 export const PROFIT_SHARING_CAP_BPS_DEFAULT = 5000;
@@ -19,7 +20,7 @@ export const PROFIT_SHARING_CAP_BPS_DEFAULT = 5000;
 export const PROFIT_SHARING_RATE_MAX_BPS = 5000;
 
 /** 分账受益方（对齐 schema.prisma enum ProfitSharingBeneficiary） */
-export const ProfitSharingBeneficiarySchema = z.enum(['DEALER', 'STORE', 'BRAND']);
+export const ProfitSharingBeneficiarySchema = z.enum(['DEALER', 'STORE', 'BRAND', 'BEAUTICIAN']);
 export type ProfitSharingBeneficiary = z.infer<typeof ProfitSharingBeneficiarySchema>;
 
 /** 订单收款方语义（对齐 schema.prisma enum ProfitSharingPayeeType） */
@@ -38,12 +39,16 @@ export type ProfitSharingLedgerStatus = z.infer<typeof ProfitSharingLedgerStatus
 export const SettlementStatementStatusSchema = z.enum(['PENDING', 'SETTLED_OFFLINE']);
 export type SettlementStatementStatus = z.infer<typeof SettlementStatementStatusSchema>;
 
+const ruleRateField = z.number().int().min(0).max(PROFIT_SHARING_RATE_MAX_BPS);
+
 const ruleFields = {
-  beneficiary: ProfitSharingBeneficiarySchema,
   scope: ProfitSharingRuleScopeSchema,
   category: z.string().trim().min(1).optional().nullable(),
   productId: z.string().trim().min(1).optional().nullable(),
-  rateBps: z.number().int().min(0).max(PROFIT_SHARING_RATE_MAX_BPS),
+  dealerRateBps: ruleRateField.default(0),
+  storeRateBps: ruleRateField.default(0),
+  beauticianRateBps: ruleRateField.default(0),
+  brandRateBps: ruleRateField.default(0),
   enabled: z.boolean().optional(),
   effectiveFrom: z.coerce.date().optional().nullable(),
   effectiveTo: z.coerce.date().optional().nullable(),
@@ -54,6 +59,10 @@ function refineRuleDimensions(
     scope: ProfitSharingRuleScope;
     category?: string | null;
     productId?: string | null;
+    dealerRateBps?: number;
+    storeRateBps?: number;
+    beauticianRateBps?: number;
+    brandRateBps?: number;
     effectiveFrom?: Date | null;
     effectiveTo?: Date | null;
   },
@@ -83,6 +92,18 @@ function refineRuleDimensions(
       message: '生效截止时间不能早于起始时间',
     });
   }
+  const totalBps =
+    (input.dealerRateBps ?? 0) +
+    (input.storeRateBps ?? 0) +
+    (input.beauticianRateBps ?? 0) +
+    (input.brandRateBps ?? 0);
+  if (totalBps > 10000) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['dealerRateBps'],
+      message: `本规则各级比例合计 ${totalBps} bps 不能超过 10000 bps（100%）`,
+    });
+  }
 }
 
 /** 新建分账规则入参 */
@@ -102,10 +123,9 @@ export const ToggleProfitSharingRuleSchema = z.object({
 });
 export type ToggleProfitSharingRuleInput = z.infer<typeof ToggleProfitSharingRuleSchema>;
 
-/** 规则列表查询入参 */
+/** 规则列表查询入参（按维度唯一，不再按受益方筛选） */
 export const ProfitSharingRuleListQuerySchema = z
   .object({
-    beneficiary: ProfitSharingBeneficiarySchema.optional(),
     scope: ProfitSharingRuleScopeSchema.optional(),
     enabled: z.boolean().optional(),
   })
@@ -115,11 +135,13 @@ export type ProfitSharingRuleListQuery = z.infer<typeof ProfitSharingRuleListQue
 /** 规则输出 DTO（时间字段为 ISO 字符串） */
 export const ProfitSharingRuleSchema = z.object({
   id: z.string(),
-  beneficiary: ProfitSharingBeneficiarySchema,
   scope: ProfitSharingRuleScopeSchema,
   category: z.string().nullable(),
   productId: z.string().nullable(),
-  rateBps: z.number().int(),
+  dealerRateBps: z.number().int(),
+  storeRateBps: z.number().int(),
+  beauticianRateBps: z.number().int(),
+  brandRateBps: z.number().int(),
   enabled: z.boolean(),
   effectiveFrom: z.string().nullable(),
   effectiveTo: z.string().nullable(),
@@ -142,6 +164,7 @@ export const ProfitSharingLedgerListQuerySchema = z
     source: OrderSourceEnum.optional(),
     dealerExternalId: z.coerce.number().int().optional(),
     storeExternalId: z.coerce.number().int().optional(),
+    beauticianExternalId: z.coerce.number().int().optional(),
     storeId: z.string().optional(),
     orderNo: z.string().optional(),
     payeeType: ProfitSharingPayeeTypeSchema.optional(),
@@ -161,9 +184,12 @@ export const ProfitSharingLedgerSchema = z.object({
   dealerAmountFen: z.number().int(),
   storeRateBps: z.number().int(),
   storeAmountFen: z.number().int(),
+  beauticianRateBps: z.number().int(),
+  beauticianAmountFen: z.number().int(),
   brandAmountFen: z.number().int(),
   dealerExternalId: z.number().int().nullable(),
   storeExternalId: z.number().int().nullable(),
+  beauticianExternalId: z.number().int().nullable(),
   storeId: z.string().nullable(),
   dealerId: z.string().nullable(),
   dealerMerchantId: z.string().nullable(),
@@ -183,6 +209,7 @@ export const ProfitSharingLedgerSumsSchema = z.object({
   totalCalcBaseFen: z.number().int(),
   totalDealerAmountFen: z.number().int(),
   totalStoreAmountFen: z.number().int(),
+  totalBeauticianAmountFen: z.number().int(),
   totalBrandAmountFen: z.number().int(),
   pendingCount: z.number().int(),
 });

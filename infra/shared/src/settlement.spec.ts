@@ -32,87 +32,120 @@ describe('分账规则契约', () => {
     expect(PROFIT_SHARING_CAP_BPS_DEFAULT).toBe(5000);
   });
 
-  it('DEFAULT 规则接受空维度', () => {
+  it('DEFAULT 规则接受空维度，四列比例缺省 0', () => {
     const parsed = CreateProfitSharingRuleSchema.parse({
-      beneficiary: 'DEALER',
       scope: 'DEFAULT',
-      rateBps: 1000,
+      dealerRateBps: 1000,
     });
-    expect(parsed).toMatchObject({ rateBps: 1000 });
+    expect(parsed).toMatchObject({
+      dealerRateBps: 1000,
+      storeRateBps: 0,
+      beauticianRateBps: 0,
+      brandRateBps: 0,
+    });
+  });
+
+  it('一条规则可同时带四列比例，合计 ≤ 10000 放行', () => {
+    const parsed = CreateProfitSharingRuleSchema.parse({
+      scope: 'DEFAULT',
+      dealerRateBps: 2000,
+      storeRateBps: 3000,
+      beauticianRateBps: 2000,
+      brandRateBps: 3000,
+    });
+    expect(parsed).toMatchObject({
+      dealerRateBps: 2000,
+      storeRateBps: 3000,
+      beauticianRateBps: 2000,
+      brandRateBps: 3000,
+    });
+  });
+
+  it('四列合计 > 10000 被拒绝', () => {
+    expect(
+      CreateProfitSharingRuleSchema.safeParse({
+        scope: 'DEFAULT',
+        dealerRateBps: 3001,
+        storeRateBps: 3000,
+        beauticianRateBps: 2000,
+        brandRateBps: 2000,
+      }).success,
+    ).toBe(false);
   });
 
   it('CATEGORY 必须有类目且不能带 productId', () => {
     expect(
       CreateProfitSharingRuleSchema.safeParse({
-        beneficiary: 'STORE',
         scope: 'CATEGORY',
-        rateBps: 500,
+        storeRateBps: 500,
       }).success,
     ).toBe(false);
     expect(
       CreateProfitSharingRuleSchema.safeParse({
-        beneficiary: 'STORE',
         scope: 'CATEGORY',
         category: '精华',
-        rateBps: 500,
+        storeRateBps: 500,
       }).success,
     ).toBe(true);
     expect(
       CreateProfitSharingRuleSchema.safeParse({
-        beneficiary: 'STORE',
         scope: 'CATEGORY',
         category: '精华',
         productId: 'p1',
-        rateBps: 500,
+        storeRateBps: 500,
       }).success,
     ).toBe(false);
   });
 
-  it('PRODUCT 必须有 productId；rateBps 0–5000 整数', () => {
+  it('PRODUCT 必须有 productId；四列分别 0–5000 整数', () => {
     expect(
       CreateProfitSharingRuleSchema.safeParse({
-        beneficiary: 'DEALER',
         scope: 'PRODUCT',
-        rateBps: 100,
+        dealerRateBps: 100,
       }).success,
     ).toBe(false);
     expect(
       CreateProfitSharingRuleSchema.safeParse({
-        beneficiary: 'DEALER',
         scope: 'PRODUCT',
         productId: 'p1',
-        rateBps: 5001,
+        dealerRateBps: 5001,
       }).success,
     ).toBe(false);
     expect(
       CreateProfitSharingRuleSchema.safeParse({
-        beneficiary: 'DEALER',
         scope: 'PRODUCT',
         productId: 'p1',
-        rateBps: 12.5,
+        dealerRateBps: 12.5,
       }).success,
     ).toBe(false);
+    expect(
+      CreateProfitSharingRuleSchema.safeParse({
+        scope: 'PRODUCT',
+        productId: 'p1',
+        beauticianRateBps: -1,
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateProfitSharingRuleSchema.safeParse({
+        scope: 'PRODUCT',
+        productId: 'p1',
+        beauticianRateBps: 100,
+      }).success,
+    ).toBe(true);
   });
 
-  it('受益方枚举含 BRAND；BRAND 规则可创建', () => {
+  it('受益方枚举含 BEAUTICIAN / BRAND', () => {
     expect(ProfitSharingBeneficiarySchema.safeParse('BRAND').success).toBe(true);
     expect(ProfitSharingBeneficiarySchema.safeParse('DEALER').success).toBe(true);
+    expect(ProfitSharingBeneficiarySchema.safeParse('BEAUTICIAN').success).toBe(true);
     expect(ProfitSharingBeneficiarySchema.safeParse('OTHER').success).toBe(false);
-    expect(
-      CreateProfitSharingRuleSchema.safeParse({
-        beneficiary: 'BRAND',
-        scope: 'DEFAULT',
-        rateBps: 3000,
-      }).success,
-    ).toBe(true);
   });
 
   it('生效截止早于起始被拒绝', () => {
     expect(
       CreateProfitSharingRuleSchema.safeParse({
-        beneficiary: 'DEALER',
         scope: 'DEFAULT',
-        rateBps: 100,
+        dealerRateBps: 100,
         effectiveFrom: '2026-12-20T00:00:00Z',
         effectiveTo: '2026-12-10T00:00:00Z',
       }).success,
@@ -269,6 +302,9 @@ describe('收款方语义契约（第 4 步批 4B）', () => {
       dealerAmountFen: 2000,
       storeRateBps: 0,
       storeAmountFen: 5000,
+      beauticianRateBps: 0,
+      beauticianAmountFen: 0,
+      beauticianExternalId: null,
       brandAmountFen: 3000,
       dealerExternalId: 201,
       storeExternalId: 101,
@@ -288,5 +324,41 @@ describe('收款方语义契约（第 4 步批 4B）', () => {
     expect(ProfitSharingLedgerSchema.safeParse({ ...ledger, payeeType: 'BAD' }).success).toBe(
       false,
     );
+  });
+
+  it('记账流水 DTO 带美容师三列（比例/应结/外部 ID）', () => {
+    const ledger = {
+      id: 'l1',
+      orderId: 'o1',
+      orderNo: 'WS1',
+      source: 'MINIAPP',
+      calcBaseFen: 10000,
+      payeeType: 'BRAND',
+      dealerRateBps: 1000,
+      dealerAmountFen: 1000,
+      storeRateBps: 500,
+      storeAmountFen: 500,
+      beauticianRateBps: 300,
+      beauticianAmountFen: 300,
+      beauticianExternalId: 301,
+      brandAmountFen: 8200,
+      dealerExternalId: 201,
+      storeExternalId: 101,
+      storeId: 'store1',
+      dealerId: 'dl1',
+      dealerMerchantId: 'dm1',
+      storeMerchantId: 'sm1',
+      status: 'PENDING',
+      settledAt: null,
+      settledBy: null,
+      settleNote: null,
+      ruleSnapshot: null,
+      recordedAt: '2026-12-19T09:00:00.000Z',
+      updatedAt: '2026-12-19T09:00:00.000Z',
+    };
+    expect(ProfitSharingLedgerSchema.safeParse(ledger).success).toBe(true);
+    expect(
+      ProfitSharingLedgerSchema.safeParse({ ...ledger, beauticianExternalId: null }).success,
+    ).toBe(true);
   });
 });
