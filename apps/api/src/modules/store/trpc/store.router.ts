@@ -100,6 +100,34 @@ export const storeRouter = router({
               memberUserids: true,
             },
           },
+          storeGroupCode: {
+            select: {
+              id: true,
+              name: true,
+              state: true,
+              status: true,
+              qrUrl: true,
+              autoCreateRoom: true,
+              roomBaseName: true,
+              roomBaseId: true,
+              seedChatIds: true,
+              updatedAt: true,
+              chats: {
+                orderBy: [{ isSeed: 'desc' }, { createdAt: 'asc' }],
+                select: {
+                  id: true,
+                  chatId: true,
+                  name: true,
+                  ownerUserid: true,
+                  memberCount: true,
+                  customerCount: true,
+                  isSeed: true,
+                  status: true,
+                  syncedAt: true,
+                },
+              },
+            },
+          },
           staff: {
             orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
             select: {

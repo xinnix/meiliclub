@@ -41,6 +41,31 @@ const SAMPLE_STORE = {
   deletedAt: null,
   dealer: { id: 'd1', externalId: 10, name: '浙江经销商', level: '地区' },
   liveCode: { id: 'lc1', name: '滨江活码', state: 'lc_1', status: 'ACTIVE', qrUrl: null },
+  storeGroupCode: {
+    id: 'gc1',
+    name: '滨江店客户群',
+    state: 'gc_abc123',
+    status: 'ACTIVE',
+    qrUrl: 'https://qr/join.png',
+    autoCreateRoom: true,
+    roomBaseName: '滨江店福利群',
+    roomBaseId: 1,
+    seedChatIds: ['c1'],
+    updatedAt: new Date(),
+    chats: [
+      {
+        id: 'r1',
+        chatId: 'c1',
+        name: '种子群',
+        ownerUserid: 'emp1',
+        memberCount: 5,
+        customerCount: 3,
+        isSeed: true,
+        status: 'NORMAL',
+        syncedAt: null,
+      },
+    ],
+  },
   staff: [
     { id: 'st1', name: '美容师A', isActive: true, employeeId: 'e1', employee: { id: 'e1' } },
     { id: 'st2', name: '美容师B', isActive: true, employeeId: null, employee: null },
@@ -79,6 +104,8 @@ describe('store.getDetail 门店 360 详情查询', () => {
       wecomDepts: 1,
     });
     expect(res.wecomDepartments[0].employeeCount).toBe(3);
+    expect(res.storeGroupCode).toMatchObject({ id: 'gc1', name: '滨江店客户群' });
+    expect(prisma.store.findUnique.mock.calls[0][0].include.storeGroupCode).toBeTruthy();
   });
 
   it('支持 ext:<externalId> 下钻查找一物一码同步门店', async () => {

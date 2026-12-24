@@ -126,6 +126,29 @@ interface StoreDetail {
     scene: number;
     memberUserids: unknown;
   } | null;
+  storeGroupCode?: {
+    id: string;
+    name: string;
+    state: string;
+    status: string;
+    qrUrl: string | null;
+    autoCreateRoom: boolean;
+    roomBaseName: string | null;
+    roomBaseId: number;
+    seedChatIds: unknown;
+    updatedAt: string;
+    chats?: Array<{
+      id: string;
+      chatId: string;
+      name: string | null;
+      ownerUserid: string | null;
+      memberCount: number;
+      customerCount: number;
+      isSeed: boolean;
+      status: string;
+      syncedAt: string | null;
+    }>;
+  } | null;
   staff: StoreStaffRow[];
   merchant?: {
     id: string;
@@ -726,6 +749,101 @@ export function StoreDetailPage() {
                             <Link to="/live-codes?tab=store">
                               <Button type="primary" size="small">
                                 前往生成或绑定门店活码
+                              </Button>
+                            </Link>
+                          </Empty>
+                        )}
+                      </Card>
+
+                      <Card
+                        size="small"
+                        title="门店客户群"
+                        extra={<Link to="/live-codes?tab=group">门店群管理</Link>}
+                      >
+                        {store.storeGroupCode ? (
+                          (() => {
+                            const gc = store.storeGroupCode;
+                            const activeChats = (gc.chats ?? []).filter(
+                              (c) => c.status === 'NORMAL',
+                            );
+                            const totalMembers = activeChats.reduce(
+                              (sum, c) => sum + (c.memberCount ?? 0),
+                              0,
+                            );
+                            const totalCustomers = activeChats.reduce(
+                              (sum, c) => sum + (c.customerCount ?? 0),
+                              0,
+                            );
+                            const seedCount = Array.isArray(gc.seedChatIds)
+                              ? gc.seedChatIds.length
+                              : 0;
+                            return (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  gap: 24,
+                                  flexWrap: 'wrap',
+                                  alignItems: 'flex-start',
+                                }}
+                              >
+                                <div style={{ flex: 1, minWidth: 260 }}>
+                                  <Descriptions bordered size="small" column={1}>
+                                    <Descriptions.Item label="配置名">{gc.name}</Descriptions.Item>
+                                    <Descriptions.Item label="运行状态">
+                                      {gc.status === 'ACTIVE' ? (
+                                        <Tag color="success">启用中</Tag>
+                                      ) : (
+                                        <Tag>已停用</Tag>
+                                      )}
+                                    </Descriptions.Item>
+                                    <Descriptions.Item label="当前群数 / 总人数">
+                                      {`${activeChats.length} 群 / ${totalMembers} 人（外部客户 ${totalCustomers} 人）`}
+                                    </Descriptions.Item>
+                                    <Descriptions.Item label="种子群数">
+                                      {seedCount} 个
+                                    </Descriptions.Item>
+                                    <Descriptions.Item label="满员自动扩群">
+                                      {gc.autoCreateRoom
+                                        ? `${gc.roomBaseName ?? '-'} + 序号（起始 ${gc.roomBaseId ?? 1}）`
+                                        : '未开启'}
+                                    </Descriptions.Item>
+                                    <Descriptions.Item label="回传 state">
+                                      <Typography.Text code>{gc.state}</Typography.Text>
+                                    </Descriptions.Item>
+                                  </Descriptions>
+                                </div>
+                                {gc.qrUrl && gc.status === 'ACTIVE' && (
+                                  <div style={{ textAlign: 'center' }}>
+                                    <Image
+                                      width={156}
+                                      src={gc.qrUrl}
+                                      alt={`${store.name} 门店客户群二维码`}
+                                      style={{ borderRadius: 8, border: '1px solid #ECECF2' }}
+                                    />
+                                    <div style={{ marginTop: 8 }}>
+                                      <Button
+                                        size="small"
+                                        icon={<DownloadOutlined />}
+                                        href={gc.qrUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                      >
+                                        下载群二维码
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()
+                        ) : (
+                          <Empty
+                            image={Empty.PRESENTED_IMAGE_SIMPLE}
+                            description="该门店尚未配置客户群码（客户扫码进门店客户群，满员由企微自动扩群）"
+                          >
+                            <Link to="/live-codes?tab=group">
+                              <Button type="primary" size="small">
+                                前往获客码中心-门店群
                               </Button>
                             </Link>
                           </Empty>

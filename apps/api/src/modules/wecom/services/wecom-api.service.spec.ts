@@ -233,3 +233,129 @@ describe('WecomApiService.jscode2session（员工端企微登录 code→userid�
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('WecomApiService 客户群 / 加入群聊域', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    global.fetch = fetchMock as any;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('listGroupChats：POST groupchat/list，owner_filter 仅在有群主时传、limit 必填', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, group_chat_list: [{ chat_id: 'c1' }], next_cursor: '' }),
+    });
+    const res = await createService().listGroupChats('tk', {
+      ownerUserids: ['u1', 'u2'],
+      limit: 500,
+    });
+    expect(res.group_chat_list?.[0]?.chat_id).toBe('c1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('externalcontact/groupchat/list');
+    expect(JSON.parse(init.body)).toEqual({
+      limit: 500,
+      owner_filter: { userid_list: ['u1', 'u2'] },
+    });
+  });
+
+  it('listGroupChats：未传 ownerUserids 时不带 owner_filter，默认 limit=1000', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0, group_chat_list: [] }) });
+    await createService().listGroupChats('tk', {});
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init.body)).toEqual({ limit: 1000 });
+  });
+
+  it('getGroupChat：POST groupchat/get，body 含 chat_id 与 need_name=1', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, group_chat: { chat_id: 'c1', name: '群A' } }),
+    });
+    const res = await createService().getGroupChat('tk', 'c1');
+    expect(res.group_chat.name).toBe('群A');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('externalcontact/groupchat/get');
+    expect(JSON.parse(init.body)).toEqual({ chat_id: 'c1', need_name: 1 });
+  });
+
+  it('addJoinWay：POST add_join_way，snake_case 字段 + auto_create_room=1', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0, config_id: 'jw1' }) });
+    const res = await createService().addJoinWay('tk', {
+      remark: '滨江店',
+      roomBaseName: '滨江店福利群',
+      roomBaseId: 1,
+      chatIdList: ['c1', 'c2'],
+      state: 'gc_abc123',
+    });
+    expect(res.config_id).toBe('jw1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('externalcontact/groupchat/add_join_way');
+    expect(JSON.parse(init.body)).toEqual({
+      scene: 2,
+      remark: '滨江店',
+      auto_create_room: 1,
+      room_base_name: '滨江店福利群',
+      room_base_id: 1,
+      chat_id_list: ['c1', 'c2'],
+      state: 'gc_abc123',
+    });
+  });
+
+  it('getJoinWay：POST get_join_way，返回 join_way.qr_code', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({
+        errcode: 0,
+        join_way: { config_id: 'jw1', scene: 2, qr_code: 'https://qr/join.png' },
+      }),
+    });
+    const res = await createService().getJoinWay('tk', 'jw1');
+    expect(res.join_way.qr_code).toBe('https://qr/join.png');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('externalcontact/groupchat/get_join_way');
+    expect(JSON.parse(init.body)).toEqual({ config_id: 'jw1' });
+  });
+
+  it('updateJoinWay：POST update_join_way，全量覆盖字段（含 config_id/state）', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0 }) });
+    await createService().updateJoinWay('tk', {
+      configId: 'jw1',
+      remark: '新备注',
+      roomBaseName: '新前缀',
+      roomBaseId: 3,
+      chatIdList: ['c1'],
+      state: 'gc_abc123',
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('externalcontact/groupchat/update_join_way');
+    expect(JSON.parse(init.body)).toEqual({
+      config_id: 'jw1',
+      scene: 2,
+      remark: '新备注',
+      auto_create_room: 1,
+      room_base_name: '新前缀',
+      room_base_id: 3,
+      chat_id_list: ['c1'],
+      state: 'gc_abc123',
+    });
+  });
+
+  it('delJoinWay：POST del_join_way', async () => {
+    fetchMock.mockResolvedValueOnce({ json: async () => ({ errcode: 0 }) });
+    await createService().delJoinWay('tk', 'jw1');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toContain('externalcontact/groupchat/del_join_way');
+    expect(JSON.parse(init.body)).toEqual({ config_id: 'jw1' });
+  });
+
+  it('errcode≠0：抛错并带 errcode / errmsg', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 81017, errmsg: 'userid list too long' }),
+    });
+    const err = await createService()
+      .listGroupChats('tk', { ownerUserids: ['u1'] })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).toContain('81017');
+    expect(err.message).toContain('userid list too long');
+  });
+});

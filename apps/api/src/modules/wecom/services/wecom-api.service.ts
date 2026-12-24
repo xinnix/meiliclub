@@ -492,6 +492,136 @@ export class WecomApiService {
     );
   }
 
+  // ─── 客户群「加入群聊」add_join_way / 群聊列表（门店客户群）───
+
+  /**
+   * 获取客户群列表（按群主 userid 过滤，每次 ≤100 人，否则 81017）
+   * POST /cgi-bin/externalcontact/groupchat/list
+   * body: { cursor?, limit(必填 1~1000), owner_filter?: { userid_list: string[] (≤100) } }
+   * 返回 { group_chat_list: [{ chat_id, status }], next_cursor }
+   */
+  async listGroupChats(
+    accessToken: string,
+    params: {
+      cursor?: string;
+      limit?: number;
+      ownerUserids?: string[];
+    },
+  ): Promise<{
+    group_chat_list?: Array<{ chat_id: string; status?: number }>;
+    next_cursor?: string;
+  }> {
+    const body: Record<string, any> = { limit: params.limit ?? 1000 };
+    if (params.cursor) body.cursor = params.cursor;
+    if (params.ownerUserids?.length) {
+      body.owner_filter = { userid_list: params.ownerUserids };
+    }
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/groupchat/list?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 获取客户群详情（群名/群主/成员列表）
+   * POST /cgi-bin/externalcontact/groupchat/get
+   * body: { chat_id, need_name: 1 }
+   * 外部客户数 = member_list.filter(m => m.type === 2).length；总人数 = member_list.length
+   */
+  async getGroupChat(accessToken: string, chatId: string): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/groupchat/get?access_token=${accessToken}`,
+      { chat_id: chatId, need_name: 1 },
+    );
+  }
+
+  /**
+   * 创建「客户群-加入群聊」配置（scene=2 二维码）
+   * POST /cgi-bin/externalcontact/groupchat/add_join_way
+   * 注意：add_join_way 不返回二维码，创建后须再调 getJoinWay 取 qr_code
+   */
+  async addJoinWay(
+    accessToken: string,
+    params: {
+      scene?: number; // 2 = 通过二维码加入群聊
+      remark?: string;
+      autoCreateRoom?: boolean; // 满员自动建新群，默认 true
+      roomBaseName?: string; // 自动建群群名前缀（≤40 字符）
+      roomBaseId?: number; // 自动建群起始序号
+      chatIdList: string[]; // 种子群 chat_id（1~5）
+      state?: string; // ≤30 UTF-8 字节
+    },
+  ): Promise<{ config_id: string }> {
+    const body: Record<string, any> = {
+      scene: params.scene ?? 2,
+      auto_create_room: params.autoCreateRoom === false ? 0 : 1,
+      chat_id_list: params.chatIdList,
+    };
+    if (params.remark !== undefined) body.remark = params.remark;
+    if (params.roomBaseName !== undefined) body.room_base_name = params.roomBaseName;
+    if (params.roomBaseId !== undefined) body.room_base_id = params.roomBaseId;
+    if (params.state !== undefined) body.state = params.state;
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/groupchat/add_join_way?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 获取「客户群-加入群聊」配置（含 qr_code）
+   * POST /cgi-bin/externalcontact/groupchat/get_join_way
+   */
+  async getJoinWay(accessToken: string, configId: string): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/groupchat/get_join_way?access_token=${accessToken}`,
+      { config_id: configId },
+    );
+  }
+
+  /**
+   * 更新「客户群-加入群聊」配置（全量覆盖，未传字段会被清空）
+   * POST /cgi-bin/externalcontact/groupchat/update_join_way
+   */
+  async updateJoinWay(
+    accessToken: string,
+    params: {
+      configId: string;
+      scene?: number;
+      remark?: string;
+      autoCreateRoom?: boolean;
+      roomBaseName?: string;
+      roomBaseId?: number;
+      chatIdList: string[];
+      state?: string;
+    },
+  ): Promise<any> {
+    const body: Record<string, any> = {
+      config_id: params.configId,
+      scene: params.scene ?? 2,
+      auto_create_room: params.autoCreateRoom === false ? 0 : 1,
+      chat_id_list: params.chatIdList,
+    };
+    if (params.remark !== undefined) body.remark = params.remark;
+    if (params.roomBaseName !== undefined) body.room_base_name = params.roomBaseName;
+    if (params.roomBaseId !== undefined) body.room_base_id = params.roomBaseId;
+    if (params.state !== undefined) body.state = params.state;
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/groupchat/update_join_way?access_token=${accessToken}`,
+      body,
+    );
+  }
+
+  /**
+   * 删除「客户群-加入群聊」配置（不影响已建好的群）
+   * POST /cgi-bin/externalcontact/groupchat/del_join_way
+   */
+  async delJoinWay(accessToken: string, configId: string): Promise<any> {
+    return this.post(
+      `${WECOM_API_BASE}/externalcontact/groupchat/del_join_way?access_token=${accessToken}`,
+      { config_id: configId },
+    );
+  }
+
   /**
    * 上传临时素材（图片），返回 media_id（3 天有效）
    * POST /cgi-bin/media/upload?access_token=TOKEN&type=image

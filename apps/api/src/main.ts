@@ -51,6 +51,7 @@ import {
   setEmployeeService,
   setLiveCodeService,
   setAreaCodeService,
+  setStoreGroupCodeService,
   setMomentDraftService,
   setMomentLlmService,
   setMomentPublishService,
@@ -88,6 +89,7 @@ import { PreferenceQuestionsService } from './modules/service-desk/services/pref
 import { LiveCodeService } from './modules/livecode/services/livecode.service';
 import { StoreLiveCodeBatchService } from './modules/livecode/services/store-livecode-batch.service';
 import { AreaCodeService } from './modules/areacode/services/area-code.service';
+import { StoreGroupCodeService } from './modules/groupcode/services/store-group-code.service';
 import { MomentDraftService } from './modules/moment/services/moment-draft.service';
 import { MomentLlmService } from './modules/moment/services/moment-llm.service';
 import { MomentPublishService } from './modules/moment/services/moment-publish.service';
@@ -274,6 +276,7 @@ async function bootstrap() {
   setLiveCodeService(app.get(LiveCodeService));
   setStoreLiveCodeBatchService(app.get(StoreLiveCodeBatchService));
   setAreaCodeService(app.get(AreaCodeService));
+  setStoreGroupCodeService(app.get(StoreGroupCodeService));
   setMomentDraftService(app.get(MomentDraftService));
   setMomentLlmService(app.get(MomentLlmService));
   setMomentPublishService(app.get(MomentPublishService));

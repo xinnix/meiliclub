@@ -263,6 +263,7 @@ function AppContent() {
           { name: 'employee', list: '/channel-org' },
           { name: 'liveCode', list: '/live-codes' },
           { name: 'areaCode', list: '/live-codes' },
+          { name: 'storeGroupCode', list: '/live-codes' },
           { name: 'moment', list: '/content-tasks' },
           { name: 'contactTag', list: '/customer-tags' },
           { name: 'tagDef', list: '/customer-tags' },
