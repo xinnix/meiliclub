@@ -3,9 +3,11 @@ import {
   WecomAppMessageSender,
   WECOM_CARD_PAGEPATH_SUFFIX,
   WECOM_TEXT_MAX_BYTES,
+  buildCardFallbackError,
   buildStaffCardPagePath,
   buildStaffTextContent,
   classifyWecomSendFailure,
+  isCardFallbackTextError,
   shouldFallbackToText,
   truncateWecomText,
 } from './wecom-app-message.sender';
@@ -152,7 +154,11 @@ describe('WecomAppMessageSender.sendStaffCard', () => {
       page: 'pages/customer/detail?id=user_1',
     });
 
-    expect(result).toEqual({ status: 'SENT' });
+    expect(result.status).toBe('SENT');
+    expect(result.error).toContain('FALLBACK_TEXT');
+    expect(result.error).toContain('errcode=90207');
+    expect(result.error).toContain('wx379969ae538733fc');
+    expect(result.error).toContain('pages/customer/detail?id=user_1');
     expect(sendMessage).toHaveBeenCalledTimes(2);
     expect(sendMessage.mock.calls[0][1].msgtype).toBe('template_card');
     expect(sendMessage.mock.calls[1][1]).toEqual({
@@ -177,9 +183,23 @@ describe('WecomAppMessageSender.sendStaffCard', () => {
       appid: 'a',
       page: 'p',
     });
-    expect(result).toEqual({ status: 'SENT' });
+    expect(result.status).toBe('SENT');
+    expect(result.error).toContain('errcode=90207');
     expect(sendMessage).toHaveBeenCalledTimes(2);
     expect(sendMessage.mock.calls[1][1].msgtype).toBe('text');
+  });
+
+  it('isCardFallbackTextError：仅识别降级标记前缀', () => {
+    expect(isCardFallbackTextError('FALLBACK_TEXT: 卡片被拒')).toBe(true);
+    expect(isCardFallbackTextError('invalid miniprogram appid')).toBe(false);
+    expect(isCardFallbackTextError(null)).toBe(false);
+    expect(
+      buildCardFallbackError({ errcode: 90206, errmsg: 'x', appid: 'wx1', page: 'p' }),
+    ).toMatch(/^FALLBACK_TEXT: .*errcode=90206/);
+    expect(
+      buildCardFallbackError({ errcode: null, errmsg: 'x'.repeat(600), appid: 'wx1', page: 'p' })
+        .length,
+    ).toBeLessThanOrEqual(500);
   });
 
   it('降级纯文本也失败 → FAILED', async () => {

@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import { router, permissionProcedure, getNotifyService } from '../../../trpc/trpc';
+import { isCardFallbackTextError } from '../wecom-app-message.sender';
+
+/** 附加 degradedToText 标记：卡片被拒降级纯文本的记录（error 带 FALLBACK_TEXT 前缀） */
+function withDegradedFlag<T extends { error: string | null }>(
+  row: T,
+): T & { degradedToText: boolean } {
+  return { ...row, degradedToText: isCardFallbackTextError(row.error) };
+}
 
 const listInputSchema = z
   .object({
@@ -57,12 +65,18 @@ export const notifyRouter = router({
         }),
         ctx.prisma.notification.count({ where }),
       ]);
-      return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+      return {
+        items: items.map(withDegradedFlag),
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize),
+      };
     }),
 
   retry: permissionProcedure('notify', 'update')
     .input(z.object({ id: z.string().min(1) }))
-    .mutation(({ input }) => getNotifyService().retryOne(input.id)),
+    .mutation(async ({ input }) => withDegradedFlag(await getNotifyService().retryOne(input.id))),
 
   testSend: permissionProcedure('notify', 'update')
     .input(
