@@ -69,6 +69,31 @@ export const WECOM_TEXT_MAX_BYTES = 2048;
 /** 企微「模板卡片/小程序不可用」类错误码：降级纯文本重发（不重试卡片） */
 export const CARD_FALLBACK_ERRCODES = new Set([90207, 90206, 40058]);
 
+/** 降级纯文本成功时写入 Notification.error 的标记前缀（管理端据此识别并可重试回卡片） */
+export const CARD_FALLBACK_ERROR_PREFIX = 'FALLBACK_TEXT';
+
+/** 该错误是否来自「卡片被拒 → 降级纯文本已发送」的记录 */
+export function isCardFallbackTextError(error: string | null | undefined): boolean {
+  return typeof error === 'string' && error.startsWith(CARD_FALLBACK_ERROR_PREFIX);
+}
+
+/**
+ * 降级纯文本的错误说明（写入 Notification.error 供管理端排查）：
+ * 保留原始 errcode/errmsg + appid/pagepath 快照与修复提示，避免降级后错误被清空。
+ */
+export function buildCardFallbackError(opts: {
+  errcode: number | null;
+  errmsg: string;
+  appid: string;
+  page: string;
+}): string {
+  const message =
+    `${CARD_FALLBACK_ERROR_PREFIX}: 卡片被拒(errcode=${opts.errcode ?? 'unknown'}) ${opts.errmsg}，` +
+    `已降级纯文本发送；请确认企微后台已把小程序 ${opts.appid || '未配置'} 关联到发送自建应用` +
+    `（系统设置 NOTIFY_STAFF_MINIAPP_APPID），修复后点重试可重发卡片；pagepath=${opts.page || '无'}`;
+  return message.slice(0, 500);
+}
+
 /** 从错误信息中提取企微 errcode（无则 null） */
 export function extractWecomErrcode(error: unknown): number | null {
   const message = error instanceof Error ? error.message : String(error);
@@ -218,8 +243,14 @@ export class WecomAppMessageSender {
     const errcode = extractWecomErrcode(cardErr);
     const cardMessage = cardErr instanceof Error ? cardErr.message : String(cardErr);
     this.logger.warn(
-      `template_card 被拒（errcode=${errcode ?? 'unknown'}），已降级纯文本，请检查企微后台小程序关联/appid 配置 touser=${wecomUserid}: ${cardMessage}`,
+      `template_card 被拒（errcode=${errcode ?? 'unknown'}）appid=${card.appid} pagepath=${card.page}，已降级纯文本，请检查企微后台小程序关联/appid 配置 touser=${wecomUserid}: ${cardMessage}`,
     );
+    const fallbackError = buildCardFallbackError({
+      errcode,
+      errmsg: cardMessage,
+      appid: card.appid,
+      page: card.page,
+    });
     try {
       const payload = buildStaffTextPayload({
         wecomUserid,
@@ -233,7 +264,8 @@ export class WecomAppMessageSender {
         throw new Error(`企业微信 API 错误: ${result.errmsg ?? ''} (errcode: ${result.errcode})`);
       }
       this.logger.warn(`企微应用消息已降级纯文本发送成功 touser=${wecomUserid}`);
-      return { status: 'SENT' };
+      // 保留降级标记：status 仍 SENT（不自动重试），但 error 记录降级原因，管理端可识别并重试回卡片
+      return { status: 'SENT', error: fallbackError };
     } catch (textErr) {
       const result = classifyWecomSendFailure(textErr);
       this.logger.warn(

@@ -10,7 +10,11 @@ import {
   resolveStaffMiniAppId,
   type NotifyRecipientType,
 } from './notify-template';
-import { WecomAppMessageSender, type WecomSendResult } from './wecom-app-message.sender';
+import {
+  WecomAppMessageSender,
+  isCardFallbackTextError,
+  type WecomSendResult,
+} from './wecom-app-message.sender';
 
 /** 失败重试上限（达到后不再自动重试，留给人工点重试） */
 export const NOTIFY_MAX_RETRY = 3;
@@ -203,11 +207,15 @@ export class NotifyService {
     });
   }
 
-  /** 手动重试单条（管理端）：SENT/READ 为终态不重发，其余重新投递 */
+  /**
+   * 手动重试单条（管理端）：正常 SENT/READ 为终态不重发；
+   * 降级纯文本的 SENT（error 带 FALLBACK_TEXT 标记）允许重试，配置修复后重发可点击卡片。
+   */
   async retryOne(id: string): Promise<Notification> {
     const row = await this.prisma.notification.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('通知记录不存在');
-    if (row.status === 'SENT' || row.status === 'READ') return row;
+    if (row.status === 'READ') return row;
+    if (row.status === 'SENT' && !isCardFallbackTextError(row.error)) return row;
     return this.deliver(row, { countRetry: true });
   }
 
