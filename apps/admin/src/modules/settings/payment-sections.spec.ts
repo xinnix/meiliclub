@@ -56,19 +56,19 @@ describe('支付设置按 WX_PAY_MODE 裁剪分段', () => {
     expect(keys).not.toContain('WX_PAY_SUB_APP_ID');
   });
 
-  it('partner：wepay 只显示公共模式设置 + 服务商参数，不显示直连参数', () => {
+  it('partner：wepay 只显示公共模式设置 + 服务商参数，不显示直连参数；已退役的 WX_PAY_COLLECT_MODE 不在列', () => {
     const keys = visibleKeys('wepay', 'partner');
     expect(keys).toEqual(
       expect.arrayContaining([
         'WX_PAY_MODE',
         'WX_PAY_APP_ID',
-        'WX_PAY_COLLECT_MODE',
         'WX_PAY_SUB_MCH_ID',
         'WX_PAY_SUB_APP_ID',
         'WX_PAY_NOTIFY_URL',
         'WX_PAY_SANDBOX',
       ]),
     );
+    expect(keys).not.toContain('WX_PAY_COLLECT_MODE');
     expect(keys).not.toContain('WX_PAY_MCH_ID');
     expect(keys).not.toContain('WX_PAY_PRIVATE_KEY_PEM');
   });

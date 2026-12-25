@@ -436,7 +436,6 @@ export const SETUP_STEPS: readonly SetupStepDef[] = [
       { key: 'WX_PAY_PUBLIC_KEY_PEM', group: 'wepay', branch: 'direct' },
       { key: 'WX_PAY_PRIVATE_KEY_PATH', group: 'wepay', branch: 'direct' },
       { key: 'WX_PAY_PUBLIC_KEY_PATH', group: 'wepay', branch: 'direct' },
-      { key: 'WX_PAY_COLLECT_MODE', group: 'wepay', branch: 'partner' },
       { key: 'WX_PAY_SUB_MCH_ID', group: 'wepay', branch: 'partner' },
       { key: 'WX_PAY_SUB_APP_ID', group: 'wepay', branch: 'partner' },
       { key: 'WX_PAY_SP_MCH_ID', group: 'wepay_sp', branch: 'partner' },

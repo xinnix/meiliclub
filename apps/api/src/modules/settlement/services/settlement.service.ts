@@ -8,7 +8,8 @@ import {
 import {
   PROFIT_SHARING_CAP_BPS_DEFAULT,
   PROFIT_SHARING_CAP_BPS_KEY,
-  PROFIT_SHARING_RATE_MAX_BPS,
+  normalizeRuleRates,
+  validateRuleRates,
   type CreateProfitSharingRuleInput,
   type GenerateSettlementStatementsInput,
   type ProfitSharingPayeeType,
@@ -122,6 +123,7 @@ export class SettlementService {
     scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
     category?: string | null;
     productId?: string | null;
+    payeeType?: ProfitSharingPayeeType;
     dealerRateBps?: number;
     storeRateBps?: number;
     beauticianRateBps?: number;
@@ -139,20 +141,14 @@ export class SettlementService {
     if (scope === 'PRODUCT' && !productId) {
       throw new ValidationException('PRODUCT 规则必须填写商品');
     }
-    const rates = {
+    const payeeType: ProfitSharingPayeeType = input.payeeType === 'STORE' ? 'STORE' : 'BRAND';
+    // 口径：收款方那一列（得余款）不参与校验与计算，保存时强制归零（兼容存量非 0 数据）
+    const rates = normalizeRuleRates(payeeType, {
       dealerRateBps: input.dealerRateBps ?? 0,
       storeRateBps: input.storeRateBps ?? 0,
       beauticianRateBps: input.beauticianRateBps ?? 0,
       brandRateBps: input.brandRateBps ?? 0,
-    };
-    for (const [field, value] of Object.entries(rates)) {
-      if (!Number.isInteger(value) || value < 0 || value > PROFIT_SHARING_RATE_MAX_BPS) {
-        throw new ValidationException(
-          `分账比例须为 0–${PROFIT_SHARING_RATE_MAX_BPS} 之间的整数基点`,
-          { [field]: value },
-        );
-      }
-    }
+    });
     const effectiveFrom = input.effectiveFrom ?? null;
     const effectiveTo = input.effectiveTo ?? null;
     if (effectiveFrom && effectiveTo && effectiveFrom > effectiveTo) {
@@ -162,6 +158,7 @@ export class SettlementService {
       scope,
       category,
       productId,
+      payeeType,
       ...rates,
       enabled: input.enabled ?? true,
       effectiveFrom,
@@ -176,15 +173,18 @@ export class SettlementService {
   }
 
   /**
-   * 保存规则前校验：维度唯一 + 四列各自 ≤ min(cap, 5000) + 四列合计 ≤ 10000。
-   * （收款方组合上限在算账时按 payeeType 校验：BRAND 收款 dealer+store+beautician ≤ cap；
-   *   STORE 收款 brand+dealer+beautician ≤ cap）
+   * 保存规则前校验：维度唯一 + 比例与上限（与算账引擎共用 validateRuleRates 同一口径）：
+   *   - 收款方列（BRAND → brandRateBps / STORE → storeRateBps）不参与校验；
+   *   - 其余各列 ≤ min(cap, 5000)；
+   *   - 非余款方合计 ≤ cap（BRAND → dealer+store+beautician；STORE → brand+dealer+beautician）。
+   * cap 取 SystemSetting PROFIT_SHARING_CAP_BPS（默认 5000）。
    */
   private async validateRuleBeforeSave(
     input: {
       scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
       category: string | null;
       productId: string | null;
+      payeeType: ProfitSharingPayeeType;
       dealerRateBps: number;
       storeRateBps: number;
       beauticianRateBps: number;
@@ -194,29 +194,9 @@ export class SettlementService {
     excludeId?: string,
   ): Promise<void> {
     const capBps = this.getCapBps();
-    const limit = Math.min(capBps, PROFIT_SHARING_RATE_MAX_BPS);
-    const rateFields: [string, number][] = [
-      ['dealerRateBps', input.dealerRateBps],
-      ['storeRateBps', input.storeRateBps],
-      ['beauticianRateBps', input.beauticianRateBps],
-      ['brandRateBps', input.brandRateBps],
-    ];
-    for (const [field, value] of rateFields) {
-      if (value > limit) {
-        throw new ValidationException(`分账比例 ${value} bps 超过上限 ${limit} bps`, {
-          [field]: value,
-          limitBps: limit,
-          capBps,
-        });
-      }
-    }
-    const totalBps =
-      input.dealerRateBps + input.storeRateBps + input.beauticianRateBps + input.brandRateBps;
-    if (totalBps > 10000) {
-      throw new ValidationException('本规则各级比例合计不能超过 100%', {
-        sumBps: totalBps,
-        maxBps: 10000,
-      });
+    const rateIssue = validateRuleRates(input.payeeType, input, capBps);
+    if (rateIssue) {
+      throw new ValidationException(rateIssue.message, rateIssue.details);
     }
 
     const dimension = this.dimensionWhere(input.scope, input.category, input.productId);
@@ -304,20 +284,20 @@ export class SettlementService {
         scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
         category: string | null;
         productId: string | null;
+        payeeType?: ProfitSharingPayeeType | null;
         dealerRateBps: number;
         storeRateBps: number;
         beauticianRateBps: number;
         brandRateBps: number;
       };
+      const payeeType: ProfitSharingPayeeType = row.payeeType === 'STORE' ? 'STORE' : 'BRAND';
       await this.validateRuleBeforeSave(
         {
           scope: row.scope,
           category: row.scope === 'CATEGORY' ? row.category : null,
           productId: row.scope === 'PRODUCT' ? row.productId : null,
-          dealerRateBps: row.dealerRateBps,
-          storeRateBps: row.storeRateBps,
-          beauticianRateBps: row.beauticianRateBps,
-          brandRateBps: row.brandRateBps,
+          payeeType,
+          ...normalizeRuleRates(payeeType, row),
           enabled: true,
         },
         input.id,
@@ -446,6 +426,14 @@ export class SettlementService {
       const error = calc.error!;
       const reason = error.code === 'CAP_EXCEEDED' ? 'CAP_EXCEEDED' : 'INVALID_BASE';
       return { recorded: false, reason, error };
+    }
+
+    // 规则声明收款主体与实际收款主体不一致（如规则 STORE 但门店无独立商户号回落品牌）：按实际执行并留痕
+    const declaredPayeeType = calc.result!.ruleSnapshot.declaredPayeeType ?? null;
+    if (declaredPayeeType && declaredPayeeType !== payeeType) {
+      this.logger.warn(
+        `分账规则声明收款主体与实际不一致（按实际 ${payeeType} 口径算账）order=${order.orderNo} declared=${declaredPayeeType} actual=${payeeType}`,
+      );
     }
 
     // 本地外键解析（失败不阻塞记账：字段留 null）

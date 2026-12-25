@@ -79,7 +79,7 @@ export function ProfitSharingEngineStatusCard() {
             </span>
           </Space>
           <div style={{ marginTop: 8 }}>
-            <Tooltip title="收款方技术配置键：WX_PAY_COLLECT_MODE（BRAND / STORE）与分账收款号 sub_mchid">
+            <Tooltip title="收款主体由分账规则的「资金进入主体（payeeType：BRAND / STORE）」决定，支付时按命中规则路由收款特约商户号；未命中规则一律品牌收款">
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {PROFIT_SHARING_PAYEE_HINT}
               </Typography.Text>

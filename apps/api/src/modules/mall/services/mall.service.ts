@@ -18,9 +18,13 @@ import { WechatPayService } from '../../payment/services/wechat-pay.service';
 import {
   decidePayeeSubMchid,
   findAttributionStore,
-  normalizeCollectMode,
+  normalizeRulePayeeType,
 } from '../../payment/services/payee-routing';
 import { ProfitSharingExecutionService } from '../../settlement/services/profit-sharing-execution.service';
+import {
+  pickEffectiveRule,
+  type ProfitSharingRuleLike,
+} from '../../settlement/services/profit-sharing.engine';
 import {
   CreateAddressSchema,
   CreateMiniappOrderSchema,
@@ -299,9 +303,9 @@ export class MallService {
     const order = await this.prisma.order.findFirst({
       where: { orderNo, userId },
       include: {
-        product: { select: { name: true } },
+        product: { select: { name: true, category: true } },
         gift: { select: { name: true } },
-        items: { include: { product: { select: { name: true } } } },
+        items: { include: { product: { select: { name: true, category: true } } } },
       },
     });
     if (!order) throw new NotFoundException('订单不存在');
@@ -327,21 +331,44 @@ export class MallService {
     const profitSharing =
       (this.profitSharingExecution?.isActive?.() ?? false) && order.totalAmountFen > 0;
 
-    // 订单级收款方路由（WX_PAY_COLLECT_MODE）：沿用订单归属快照（不看后续 claim 覆盖）；
-    // BRAND（或非 partner / direct）保持品牌户现状，STORE 且归属独立主体门店走门店商户号
+    // 订单级收款方路由（规则驱动的「资金进入主体」）：沿用订单归属快照（不看后续 claim 覆盖）；
+    // 按商品/类目命中当前生效分账规则的 payeeType：STORE 且归属独立主体门店走门店商户号；
+    // BRAND / 未命中规则 / 非 partner / direct 一律品牌户（direct 模式不查规则、零变化）
     const activeSubMchid = this.wechatPayService.getActiveSubMchid?.() ?? null;
     const payMode = this.wechatPayService.getMode?.() ?? (activeSubMchid ? 'partner' : 'direct');
-    const collectMode = this.wechatPayService.getCollectMode?.() ?? 'BRAND';
+    let rulePayeeType: 'BRAND' | 'STORE' | null = null;
+    if (payMode === 'partner') {
+      try {
+        const productId =
+          (order as { productId?: string | null }).productId ?? order.items?.[0]?.productId ?? null;
+        const productCategory =
+          order.product?.category ?? order.items?.[0]?.product?.category ?? null;
+        const rules = await this.prisma.profitSharingRule.findMany({ where: { enabled: true } });
+        const hit = pickEffectiveRule(
+          rules as unknown as ProfitSharingRuleLike[],
+          productId,
+          productCategory,
+          new Date(),
+        );
+        rulePayeeType = normalizeRulePayeeType(hit?.payeeType);
+      } catch (err) {
+        // 规则查询失败不阻塞支付：按未命中规则回落品牌户
+        this.logger.warn(
+          `分账规则查询失败（按品牌收款回落）: orderNo=${order.orderNo} ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+        rulePayeeType = null;
+      }
+    }
     const attributionStoreKey = order.attributionStoreId ?? order.storeExternalId ?? null;
     const store =
-      payMode === 'partner' &&
-      normalizeCollectMode(collectMode) === 'STORE' &&
-      attributionStoreKey != null
+      payMode === 'partner' && rulePayeeType === 'STORE' && attributionStoreKey != null
         ? await findAttributionStore(this.prisma, order)
         : null;
     const payee = decidePayeeSubMchid({
       payMode,
-      collectMode,
+      rulePayeeType,
       brandSubMchid: activeSubMchid,
       attributionStoreKey,
       store,

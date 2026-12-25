@@ -53,6 +53,7 @@ const RULE = {
   scope: 'DEFAULT' as const,
   category: null,
   productId: null,
+  payeeType: 'BRAND' as const,
   dealerRateBps: 1250,
   storeRateBps: 500,
   beauticianRateBps: 300,
@@ -177,13 +178,19 @@ beforeEach(() => {
 });
 
 describe('分账规则页', () => {
-  it('展示上限与规则四列比例（% / bps），启停开关调用 toggleRule', async () => {
+  it('展示上限、收款主体列与规则比例（% / bps），收款方列显示得余款，启停开关调用 toggleRule', async () => {
     renderWithAntd(<RuleListPage />);
     expect(await screen.findByText(/当前分账上限：50%/)).toBeInTheDocument();
     expect(await screen.findByText('12.5%')).toBeInTheDocument();
     expect(screen.getByText('1250 bps')).toBeInTheDocument();
     expect(screen.getByText('5%')).toBeInTheDocument();
     expect(screen.getByText('3%')).toBeInTheDocument();
+    expect(screen.getAllByText('收款主体').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('品牌收款')).toBeInTheDocument();
+    expect(screen.getByText('品牌得余款')).toBeInTheDocument();
+    // BRAND 规则品牌列为收款方：展示「得余款」而非存量比例
+    expect(screen.getByText('得余款')).toBeInTheDocument();
+    expect(screen.queryByText('2%')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('switch'));
     await waitFor(() =>
@@ -194,25 +201,32 @@ describe('分账规则页', () => {
     );
   });
 
-  it('展示一条规则覆盖各级比例的新口径文案', async () => {
+  it('展示规则新的资金进入主体口径文案', async () => {
     renderWithAntd(<RuleListPage />);
     expect(
-      await screen.findAllByText(/一条规则覆盖各级比例：四列各自 ≤ min\(上限, 50%\)/),
+      await screen.findAllByText(/一条规则 = 资金进入主体（收款主体）\+ 其余三方比例/),
     ).toBeTruthy();
   });
 
-  it('新增规则：无受益方单选，提交四列比例 bps（默认 0）', async () => {
+  it('新增规则默认品牌收款：品牌列显示得余款，提交包含 payeeType 且收款方列归零', async () => {
     mockTrpc.settlement.createRule.mutate.mockResolvedValue({ ...RULE, id: 'r-new' });
     renderWithAntd(<RuleListPage />);
     await screen.findByText('12.5%');
     fireEvent.click(screen.getByRole('button', { name: '新增规则' }));
-    await screen.findByText('各级比例（%），单级上限 50%（5000 bps）；不分的一级填 0');
+    await screen.findByText(/其余三方比例（%），单列上限 50%（5000 bps）/);
+    expect(screen.getByText(/非余款方合计 0 bps（0%）/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('得余款（不填比例）')).toBeInTheDocument();
+    // 品牌为收款方：不显示品牌比例输入，显示门店比例输入
+    expect(screen.queryByLabelText('品牌比例（%）')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('门店比例（%）')).toBeInTheDocument();
     expect(screen.queryByLabelText('受益方')).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     await waitFor(() =>
       expect(mockTrpc.settlement.createRule.mutate).toHaveBeenCalledWith(
         expect.objectContaining({
           scope: 'DEFAULT',
+          payeeType: 'BRAND',
           dealerRateBps: 0,
           storeRateBps: 0,
           beauticianRateBps: 0,
@@ -222,33 +236,101 @@ describe('分账规则页', () => {
     );
   });
 
-  it('列表一行展示四列比例且不阻断合计 ≤100% 的保存', async () => {
-    const rules = [
-      {
-        ...RULE,
-        id: 'r-multi',
-        dealerRateBps: 3000,
-        storeRateBps: 2000,
-        beauticianRateBps: 1000,
-        brandRateBps: 2000,
-      },
-    ];
-    mockTrpc.settlement.listRules.query.mockResolvedValue({ items: rules, capBps: 5000 });
-    mockTrpc.settlement.createRule.mutate.mockResolvedValue({ ...RULE, id: 'r-new' });
+  it('切换为门店收款：门店列显示得余款、品牌列可填，提交 payeeType=STORE 且 storeRateBps=0', async () => {
+    mockTrpc.settlement.createRule.mutate.mockResolvedValue({
+      ...RULE,
+      id: 'r-new',
+      payeeType: 'STORE',
+    });
     renderWithAntd(<RuleListPage />);
-    expect(await screen.findByText('30%')).toBeInTheDocument();
-    expect(screen.getAllByText('20%').length).toBe(2);
-    expect(screen.getByText('10%')).toBeInTheDocument();
-
+    await screen.findByText('12.5%');
     fireEvent.click(screen.getByRole('button', { name: '新增规则' }));
-    await screen.findByText('各级比例（%），单级上限 50%（5000 bps）；不分的一级填 0');
+    await screen.findByText(/其余三方比例（%），单列上限 50%（5000 bps）/);
+
+    fireEvent.click(screen.getByText('门店收款（门店得余款）'));
+    await waitFor(() =>
+      expect(screen.getByText(/门店收款：门店得余款（门店列不填）/)).toBeInTheDocument(),
+    );
+    expect(screen.getByDisplayValue('得余款（不填比例）')).toBeInTheDocument();
+    expect(screen.queryByLabelText('门店比例（%）')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('经销商比例（%）'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('品牌比例（%）'), { target: { value: '20' } });
+    fireEvent.change(screen.getByLabelText('美容师比例（%）'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+
     await waitFor(() =>
       expect(mockTrpc.settlement.createRule.mutate).toHaveBeenCalledWith(
-        expect.objectContaining({ dealerRateBps: 0, beauticianRateBps: 0 }),
+        expect.objectContaining({
+          payeeType: 'STORE',
+          dealerRateBps: 1000,
+          brandRateBps: 2000,
+          beauticianRateBps: 500,
+          storeRateBps: 0,
+        }),
       ),
     );
-    expect(screen.queryByText(/超过上限/)).not.toBeInTheDocument();
+  });
+
+  it('存量基础护理 BRAND 20/10/0/30：列表品牌列得余款；编辑按非余款方 30% 合法保存并归零品牌列', async () => {
+    const legacyRule = {
+      ...RULE,
+      id: 'r-legacy',
+      payeeType: 'BRAND' as const,
+      dealerRateBps: 2000,
+      storeRateBps: 1000,
+      beauticianRateBps: 0,
+      brandRateBps: 3000,
+    };
+    mockTrpc.settlement.listRules.query.mockResolvedValue({ items: [legacyRule], capBps: 5000 });
+    mockTrpc.settlement.updateRule.mutate.mockResolvedValue({ ...legacyRule, brandRateBps: 0 });
+    renderWithAntd(<RuleListPage />);
+    expect(await screen.findByText('20%')).toBeInTheDocument();
+    expect(screen.getByText('10%')).toBeInTheDocument();
+    expect(screen.getByText('得余款')).toBeInTheDocument();
+    expect(screen.queryByText('30%')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    await screen.findByText(/非余款方合计 3000 bps（30%）\/ 上限 5000 bps（50%）/);
+    expect(screen.getByDisplayValue('得余款（不填比例）')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() =>
+      expect(mockTrpc.settlement.updateRule.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'r-legacy',
+          payeeType: 'BRAND',
+          dealerRateBps: 2000,
+          storeRateBps: 1000,
+          beauticianRateBps: 0,
+          brandRateBps: 0,
+        }),
+      ),
+    );
+  });
+
+  it('超上限规则（保湿修护 20/50/0/10，非余款方合计 70%）：实时提示超限并拦住保存', async () => {
+    const overCapRule = {
+      ...RULE,
+      id: 'r-over',
+      payeeType: 'BRAND' as const,
+      dealerRateBps: 2000,
+      storeRateBps: 5000,
+      beauticianRateBps: 0,
+      brandRateBps: 1000,
+    };
+    mockTrpc.settlement.listRules.query.mockResolvedValue({ items: [overCapRule], capBps: 5000 });
+    renderWithAntd(<RuleListPage />);
+    await screen.findByText('20%');
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    await screen.findByText(/非余款方合计 7000 bps（70%）\/ 上限 5000 bps（50%）/);
+    expect(screen.getAllByText(/超过上限 5000 bps/).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText(/品牌收款规则非余款方比例合计 7000 bps.*超过上限 5000 bps/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() => expect(screen.getByText('保存失败')).toBeInTheDocument());
+    expect(mockTrpc.settlement.updateRule.mutate).not.toHaveBeenCalled();
   });
 });
 

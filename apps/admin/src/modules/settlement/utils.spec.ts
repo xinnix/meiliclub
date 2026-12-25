@@ -42,31 +42,56 @@ describe('分账金额与比例换算', () => {
     expect(percentToBps(33.333)).toBe(3333);
   });
 
-  it('本规则各级合计校验：单级 ≤ min(cap,5000)、四列合计 ≤ 10000', () => {
+  it('规则比例校验：收款方列不参与；其余各列 ≤ min(cap,5000)，非余款方合计 ≤ cap', () => {
+    // BRAND：品牌列不参与（即使非 0/超限也不报错），校验 经销商+门店+美容师
     expect(
-      validateRuleRatesPercent({ dealer: 20, store: 10, beautician: 5, brand: 10 }, 5000),
+      validateRuleRatesPercent('BRAND', { dealer: 20, store: 10, beautician: 5, brand: 60 }, 5000),
     ).toBeNull();
     expect(
-      validateRuleRatesPercent({ dealer: 50, store: 0, beautician: 0, brand: 0 }, 5000),
+      validateRuleRatesPercent('BRAND', { dealer: 20, store: 10, beautician: 0, brand: 30 }, 5000),
     ).toBeNull();
     expect(
-      validateRuleRatesPercent({ dealer: 50.01, store: 0, beautician: 0, brand: 0 }, 5000),
+      validateRuleRatesPercent('BRAND', { dealer: 50, store: 0, beautician: 0, brand: 0 }, 5000),
+    ).toBeNull();
+    expect(
+      validateRuleRatesPercent('BRAND', { dealer: 50.01, store: 0, beautician: 0, brand: 0 }, 5000),
     ).toBe('经销商比例 5001 bps 超过上限 5000 bps');
     expect(
-      validateRuleRatesPercent({ dealer: 0, store: 0, beautician: 40.01, brand: 0 }, 4000),
+      validateRuleRatesPercent('BRAND', { dealer: 0, store: 0, beautician: 40.01, brand: 0 }, 4000),
     ).toBe('美容师比例 4001 bps 超过上限 4000 bps');
-    expect(validateRuleRatesPercent({ dealer: 0, store: 0, beautician: 0, brand: 60 }, 10000)).toBe(
-      '品牌比例 6000 bps 超过上限 5000 bps',
+    // STORE：门店列不参与；品牌列参与
+    expect(
+      validateRuleRatesPercent('STORE', { dealer: 10, store: 80, beautician: 5, brand: 60 }, 10000),
+    ).toBe('品牌比例 6000 bps 超过上限 5000 bps');
+    expect(
+      validateRuleRatesPercent('STORE', { dealer: 10, store: 80, beautician: 5, brand: 30 }, 5000),
+    ).toBeNull();
+    // 非余款方合计超 cap（默认 50%）：BRAND 卡经销商+门店+美容师
+    expect(
+      validateRuleRatesPercent(
+        'BRAND',
+        { dealer: 30, store: 30, beautician: 10.01, brand: 30 },
+        5000,
+      ),
+    ).toBe(
+      '品牌收款规则非余款方比例合计 7001 bps（经销商 3000 + 门店 3000 + 美容师 1001）超过上限 5000 bps',
+    );
+    // STORE 卡品牌+经销商+美容师
+    expect(
+      validateRuleRatesPercent(
+        'STORE',
+        { dealer: 30, store: 0, beautician: 0, brand: 25.01 },
+        5000,
+      ),
+    ).toBe(
+      '门店收款规则非余款方比例合计 5501 bps（品牌 2501 + 经销商 3000 + 美容师 0）超过上限 5000 bps',
     );
     expect(
-      validateRuleRatesPercent({ dealer: 30, store: 30, beautician: 30, brand: 10.01 }, 5000),
-    ).toBe('本规则各级比例合计 10001 bps（100.01%）超过上限 10000 bps（100%）');
-    expect(validateRuleRatesPercent({ dealer: -1, store: 0, beautician: 0, brand: 0 }, 5000)).toBe(
-      '经销商比例不能小于 0',
-    );
-    expect(validateRuleRatesPercent({ dealer: NaN, store: 0, beautician: 0, brand: 0 }, 5000)).toBe(
-      '请输入经销商分账比例',
-    );
+      validateRuleRatesPercent('BRAND', { dealer: -1, store: 0, beautician: 0, brand: 0 }, 5000),
+    ).toBe('经销商比例不能小于 0');
+    expect(
+      validateRuleRatesPercent('BRAND', { dealer: NaN, store: 0, beautician: 0, brand: 0 }, 5000),
+    ).toBe('请输入经销商分账比例');
   });
 
   it('比例校验：超上限/负数/空值', () => {

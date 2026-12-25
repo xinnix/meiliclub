@@ -1,5 +1,7 @@
 import {
   PROFIT_SHARING_CAP_BPS_DEFAULT,
+  normalizeRuleRates,
+  validateRuleRates,
   type ProfitSharingPayeeType,
   type ProfitSharingRuleScope,
 } from '@meiliclub/shared';
@@ -10,15 +12,19 @@ import {
  * 口径（2026-12-24 方案 A：一条规则覆盖各级比例 + 美容师分账）：
  *   - 算账基数：普通单 = Order.totalAmountFen；到店券单 = StoreSettlementRecord.amountFen
  *   - 到店券单只结门店（dealer=brand=beautician=0），不套比例规则；不管 payeeType
- *   - 规则优先级：PRODUCT > CATEGORY > DEFAULT，按记账时刻判断生效期；一次命中唯一规则，直接读四列比例
+ *   - 规则优先级：PRODUCT > CATEGORY > DEFAULT，按记账时刻判断生效期；一次命中唯一规则；
+ *     规则声明「资金进入主体」payeeType（BRAND / STORE），但实际余款方由订单实际收款方（ledger.payeeType，
+ *     由支付快照 paySubMchid 反推）决定；规则声明写入 ruleSnapshot.declaredPayeeType 以便审计差异
  *   - 某级不分 = 该列 0；某维度无规则 = 全 0，余款归收款方
  *   - 归属门禁：无经销商/无独立门店/无美容师归属时对应份额按 0（不阻塞记账）；直营同主体店 STORE 份额归品牌
- *   - payeeType=BRAND（品牌收款，默认）：dealer/store/beautician 各自 floor(base × rate / 10000)，
- *     brand = base - dealer - store - beautician；brandRateBps 不参与（忽略）；
- *     上限 dealerRate + storeRate + beauticianRate ≤ capBps
- *   - payeeType=STORE（门店独立收款）：brand/dealer/beautician 各自 floor(base × rate / 10000)，
- *     store = base - brand - dealer - beautician；storeRateBps 不参与（忽略）；
- *     上限 brandRate + dealerRate + beauticianRate ≤ capBps
+ *   - 规则声明的收款方那一列不参与校验与计算（恒为 0，得余款）；
+ *     BRAND 实际收款：dealer/store/beautician 各自 floor(base × rate / 10000)，
+ *     brand = base - dealer - store - beautician；brandRateBps 不参与；
+ *     上限 validateRuleRates('BRAND'...) 即 dealerRate + storeRate + beauticianRate ≤ capBps
+ *   - STORE 实际收款：brand/dealer/beautician 各自 floor(base × rate / 10000)，
+ *     store = base - brand - dealer - beautician；storeRateBps 不参与；
+ *     上限 validateRuleRates('STORE'...) 即 brandRate + dealerRate + beauticianRate ≤ capBps
+ *   - 规则声明 STORE 但实际回落 BRAND（门店无独立商户号等）：按实际 BRAND 口径，storeRateBps 归 0
  *   - 接收方金额一律向下取整（floor），防止 50% 顶格进位触发微信 RULE_LIMIT
  */
 
@@ -27,6 +33,8 @@ export interface ProfitSharingRuleLike {
   scope: ProfitSharingRuleScope | string;
   category: string | null;
   productId: string | null;
+  /** 规则声明的资金进入主体（收款主体）；旧测试/旧快照缺省按未声明处理（保持既有算账行为） */
+  payeeType?: ProfitSharingPayeeType | string | null;
   dealerRateBps: number;
   storeRateBps: number;
   beauticianRateBps: number;
@@ -64,6 +72,8 @@ export interface ProfitSharingRuleHit {
   scope: ProfitSharingRuleScope | string;
   category: string | null;
   productId: string | null;
+  /** 规则声明的收款主体（declaredPayeeType 同值快照；向后兼容旧 snapshot 可缺省） */
+  payeeType?: ProfitSharingPayeeType | null;
   dealerRateBps: number;
   storeRateBps: number;
   beauticianRateBps: number;
@@ -73,7 +83,14 @@ export interface ProfitSharingRuleHit {
 export interface ProfitSharingRuleSnapshot {
   unattributed: boolean;
   storeCoupon: boolean;
+  /** 实际收款主体（由支付快照 paySubMchid 反推，决定谁得余款） */
   payeeType: ProfitSharingPayeeType;
+  /**
+   * 规则声明的收款主体（BRAND / STORE；未命中规则或旧规则未声明时为 null）。
+   * 与 payeeType 不一致即表示「规则声明 → 实际支付回落」差异，用于审计。
+   * 旧 snapshot 无此字段，读取方按可选处理。
+   */
+  declaredPayeeType?: ProfitSharingPayeeType | null;
   capBps: number;
   /** 命中规则快照（新形状：一条规则含四列比例；历史旧 snapshot 可能为 dealer/store/brand 分行形状） */
   rule: ProfitSharingRuleHit | null;
@@ -119,6 +136,16 @@ function isRuleEffective(rule: ProfitSharingRuleLike, now: Date): boolean {
   return true;
 }
 
+/** 归一化规则声明的收款主体：仅显式 STORE / BRAND 生效，其余（含缺省/非法）返回 null */
+export function normalizeDeclaredPayeeType(
+  raw: string | null | undefined,
+): ProfitSharingPayeeType | null {
+  const v = (raw || '').trim().toUpperCase();
+  if (v === 'STORE') return 'STORE';
+  if (v === 'BRAND') return 'BRAND';
+  return null;
+}
+
 /** 按维度优先级 PRODUCT > CATEGORY > DEFAULT 命中唯一规则（不再按受益方分行匹配） */
 function pickRule(
   rules: ProfitSharingRuleLike[],
@@ -142,6 +169,52 @@ function pickRule(
   return active.find((rule) => rule.scope === 'DEFAULT') ?? null;
 }
 
+/** 对外导出同一 pickRule：支付路由（mall prepay）按当前时间/商品/类目命中规则的声明收款主体 */
+export function pickEffectiveRule(
+  rules: ProfitSharingRuleLike[],
+  productId: string | null,
+  category: string | null,
+  now: Date,
+): ProfitSharingRuleLike | null {
+  return pickRule(rules, productId, category, now);
+}
+
+/** 规则声明的收款主体对应比例列归零；未声明（旧数据/旧测试）时保持原四列，兼容旧行为 */
+function resolveDeclaredRates(rule: ProfitSharingRuleLike | null): {
+  declaredPayeeType: ProfitSharingPayeeType | null;
+  dealerRateBps: number;
+  storeRateBps: number;
+  beauticianRateBps: number;
+  brandRateBps: number;
+} {
+  if (!rule) {
+    return {
+      declaredPayeeType: null,
+      dealerRateBps: 0,
+      storeRateBps: 0,
+      beauticianRateBps: 0,
+      brandRateBps: 0,
+    };
+  }
+  const declaredPayeeType = normalizeDeclaredPayeeType(rule.payeeType);
+  if (!declaredPayeeType) {
+    return {
+      declaredPayeeType: null,
+      dealerRateBps: rule.dealerRateBps ?? 0,
+      storeRateBps: rule.storeRateBps ?? 0,
+      beauticianRateBps: rule.beauticianRateBps ?? 0,
+      brandRateBps: rule.brandRateBps ?? 0,
+    };
+  }
+  const normalized = normalizeRuleRates(declaredPayeeType, {
+    dealerRateBps: rule.dealerRateBps ?? 0,
+    storeRateBps: rule.storeRateBps ?? 0,
+    beauticianRateBps: rule.beauticianRateBps ?? 0,
+    brandRateBps: rule.brandRateBps ?? 0,
+  });
+  return { declaredPayeeType, ...normalized };
+}
+
 function toHit(rule: ProfitSharingRuleLike | null): ProfitSharingRuleHit | null {
   if (!rule) return null;
   return {
@@ -149,6 +222,7 @@ function toHit(rule: ProfitSharingRuleLike | null): ProfitSharingRuleHit | null 
     scope: rule.scope,
     category: rule.category ?? null,
     productId: rule.productId ?? null,
+    payeeType: normalizeDeclaredPayeeType(rule.payeeType),
     dealerRateBps: rule.dealerRateBps ?? 0,
     storeRateBps: rule.storeRateBps ?? 0,
     beauticianRateBps: rule.beauticianRateBps ?? 0,
@@ -202,6 +276,7 @@ export function calculateProfitSharing(
           unattributed,
           storeCoupon: true,
           payeeType,
+          declaredPayeeType: null,
           capBps: cap,
           rule: null,
           computedAt: now.toISOString(),
@@ -223,19 +298,26 @@ export function calculateProfitSharing(
 
   const rule = pickRule(rules, input.productId ?? null, input.productCategory ?? null, now);
   const capAmountFen = floorRatio(baseFen, cap);
+  // 规则声明的收款主体那一列不参与计算（恒 0）；实际余款方仍由 payeeType（支付快照反推）决定
+  const declared = resolveDeclaredRates(rule);
+  const declaredPayeeType = declared.declaredPayeeType;
 
   if (payeeType === 'STORE') {
-    // 门店独立收款：store 得余款；storeRateBps 不参与
-    const brandRateBps = rule?.brandRateBps ?? 0;
-    const dealerRateBps = hasDealer ? (rule?.dealerRateBps ?? 0) : 0;
-    const beauticianRateBps = hasBeautician ? (rule?.beauticianRateBps ?? 0) : 0;
-    const receiverRateSum = brandRateBps + dealerRateBps + beauticianRateBps;
-    if (receiverRateSum > cap) {
+    // 门店独立收款（实际）：store 得余款；storeRateBps 不参与
+    const brandRateBps = declared.brandRateBps;
+    const dealerRateBps = hasDealer ? declared.dealerRateBps : 0;
+    const beauticianRateBps = hasBeautician ? declared.beauticianRateBps : 0;
+    const rateIssue = validateRuleRates(
+      'STORE',
+      { brandRateBps, dealerRateBps, beauticianRateBps, storeRateBps: 0 },
+      cap,
+    );
+    if (rateIssue) {
       return {
         ok: false,
         error: {
           code: 'CAP_EXCEEDED',
-          message: `门店收款单分账比例合计 ${receiverRateSum} bps（品牌 ${brandRateBps} + 经销商 ${dealerRateBps} + 美容师 ${beauticianRateBps}）超过上限 ${cap} bps`,
+          message: rateIssue.message,
           details: {
             payeeType,
             brandRateBps,
@@ -292,6 +374,7 @@ export function calculateProfitSharing(
           unattributed,
           storeCoupon: false,
           payeeType,
+          declaredPayeeType,
           capBps: cap,
           rule: toHit(rule),
           computedAt: now.toISOString(),
@@ -300,17 +383,21 @@ export function calculateProfitSharing(
     };
   }
 
-  // payeeType === 'BRAND'：品牌收款回落，品牌得余款；brandRateBps 不参与
-  const dealerRateBps = hasDealer ? (rule?.dealerRateBps ?? 0) : 0;
-  const storeRateBps = hasIndependentStore ? (rule?.storeRateBps ?? 0) : 0;
-  const beauticianRateBps = hasBeautician ? (rule?.beauticianRateBps ?? 0) : 0;
-  const receiverRateSum = dealerRateBps + storeRateBps + beauticianRateBps;
-  if (receiverRateSum > cap) {
+  // payeeType === 'BRAND'（实际）：品牌得余款；brandRateBps 不参与；规则声明 STORE 回落时 storeRateBps 已归 0
+  const dealerRateBps = hasDealer ? declared.dealerRateBps : 0;
+  const storeRateBps = hasIndependentStore ? declared.storeRateBps : 0;
+  const beauticianRateBps = hasBeautician ? declared.beauticianRateBps : 0;
+  const rateIssue = validateRuleRates(
+    'BRAND',
+    { dealerRateBps, storeRateBps, beauticianRateBps, brandRateBps: 0 },
+    cap,
+  );
+  if (rateIssue) {
     return {
       ok: false,
       error: {
         code: 'CAP_EXCEEDED',
-        message: `同订单分账比例合计 ${receiverRateSum} bps 超过上限 ${cap} bps`,
+        message: rateIssue.message,
         details: { dealerRateBps, storeRateBps, beauticianRateBps, capBps: cap },
       },
     };
@@ -356,6 +443,7 @@ export function calculateProfitSharing(
         unattributed,
         storeCoupon: false,
         payeeType,
+        declaredPayeeType,
         capBps: cap,
         rule: toHit(rule),
         computedAt: now.toISOString(),

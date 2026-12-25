@@ -1,5 +1,10 @@
 import dayjs from 'dayjs';
-import { PROFIT_SHARING_RATE_MAX_BPS } from '@meiliclub/shared';
+import {
+  PROFIT_SHARING_RATE_MAX_BPS,
+  validateRuleRates,
+  type ProfitSharingPayeeType,
+  type ProfitSharingRuleRates,
+} from '@meiliclub/shared';
 
 /** 分账管理页面纯函数工具：金额（分→元）、比例（bps↔%）、时间、CSV、错误提取 */
 
@@ -62,31 +67,42 @@ export interface RuleRatesPercent {
   brand?: number | null;
 }
 
-/** 校验一条规则的四级比例（%）：各列 0–min(cap, 50%)，且本规则各级合计 ≤ 10000 bps（100%） */
+/**
+ * 校验一条规则的其余三方比例（%），与后端/算账引擎共用 @meiliclub/shared 的 validateRuleRates 口径：
+ * 收款方列（BRAND → 品牌列 / STORE → 门店列）不参与校验；
+ * 其余各列 0–min(cap, 50%) 且非余款方合计 ≤ capBps。
+ */
 export const validateRuleRatesPercent = (
+  payeeType: ProfitSharingPayeeType,
   rates: RuleRatesPercent,
   capBps: number,
 ): string | null => {
-  const labels: Array<[keyof RuleRatesPercent, string]> = [
-    ['dealer', '经销商'],
-    ['store', '门店'],
-    ['beautician', '美容师'],
-    ['brand', '品牌'],
+  const payee: ProfitSharingPayeeType = payeeType === 'STORE' ? 'STORE' : 'BRAND';
+  const fields: Array<{
+    percentKey: keyof RuleRatesPercent;
+    bpsKey: keyof ProfitSharingRuleRates;
+    label: string;
+  }> = [
+    { percentKey: 'dealer', bpsKey: 'dealerRateBps', label: '经销商' },
+    { percentKey: 'store', bpsKey: 'storeRateBps', label: '门店' },
+    { percentKey: 'beautician', bpsKey: 'beauticianRateBps', label: '美容师' },
+    { percentKey: 'brand', bpsKey: 'brandRateBps', label: '品牌' },
   ];
-  const limit = Math.min(capBps, PROFIT_SHARING_RATE_MAX_BPS);
-  let totalBps = 0;
-  for (const [key, label] of labels) {
-    const percent = rates[key] ?? 0;
+  const ownPercentKey: keyof RuleRatesPercent = payee === 'STORE' ? 'store' : 'brand';
+  const bpsRates: ProfitSharingRuleRates = {
+    dealerRateBps: 0,
+    storeRateBps: 0,
+    beauticianRateBps: 0,
+    brandRateBps: 0,
+  };
+  for (const { percentKey, bpsKey, label } of fields) {
+    if (percentKey === ownPercentKey) continue;
+    const percent = rates[percentKey] ?? 0;
     if (Number.isNaN(percent)) return `请输入${label}分账比例`;
     if (percent < 0) return `${label}比例不能小于 0`;
-    const bps = percentToBps(percent);
-    if (bps > limit) return `${label}比例 ${bps} bps 超过上限 ${limit} bps`;
-    totalBps += bps;
+    bpsRates[bpsKey] = percentToBps(percent);
   }
-  if (totalBps > 10000) {
-    return `本规则各级比例合计 ${totalBps} bps（${bpsToPercent(totalBps)}）超过上限 10000 bps（100%）`;
-  }
-  return null;
+  return validateRuleRates(payee, bpsRates, capBps)?.message ?? null;
 };
 
 /** 由收款子商户号推导收款方式：为空或等于品牌主商户号 → 品牌收款，否则门店收款 */

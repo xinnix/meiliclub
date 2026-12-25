@@ -11,6 +11,9 @@ import {
   PROFIT_SHARING_ENABLED_KEY,
   PROFIT_SHARING_MAX_RETRY_DEFAULT,
   PROFIT_SHARING_MAX_RETRY_KEY,
+  getReceiverRateSum,
+  normalizeRuleRates,
+  validateRuleRates,
   ProfitSharingBeneficiarySchema,
   ProfitSharingBillListQuerySchema,
   ProfitSharingBillStatusSchema,
@@ -32,12 +35,13 @@ describe('分账规则契约', () => {
     expect(PROFIT_SHARING_CAP_BPS_DEFAULT).toBe(5000);
   });
 
-  it('DEFAULT 规则接受空维度，四列比例缺省 0', () => {
+  it('DEFAULT 规则接受空维度，四列比例缺省 0，payeeType 缺省 BRAND', () => {
     const parsed = CreateProfitSharingRuleSchema.parse({
       scope: 'DEFAULT',
       dealerRateBps: 1000,
     });
     expect(parsed).toMatchObject({
+      payeeType: 'BRAND',
       dealerRateBps: 1000,
       storeRateBps: 0,
       beauticianRateBps: 0,
@@ -45,30 +49,76 @@ describe('分账规则契约', () => {
     });
   });
 
-  it('一条规则可同时带四列比例，合计 ≤ 10000 放行', () => {
-    const parsed = CreateProfitSharingRuleSchema.parse({
+  it('合法非余款方三列合计 ≤ 10000 放行，收款方列归一化归零', () => {
+    const brandParsed = CreateProfitSharingRuleSchema.parse({
       scope: 'DEFAULT',
+      payeeType: 'BRAND',
       dealerRateBps: 2000,
       storeRateBps: 3000,
       beauticianRateBps: 2000,
-      brandRateBps: 3000,
+      brandRateBps: 3000, // 收款方列（品牌）不参与校验，保存时归零
     });
-    expect(parsed).toMatchObject({
+    expect(brandParsed).toMatchObject({
+      payeeType: 'BRAND',
       dealerRateBps: 2000,
       storeRateBps: 3000,
       beauticianRateBps: 2000,
-      brandRateBps: 3000,
+      brandRateBps: 0,
+    });
+
+    const storeParsed = CreateProfitSharingRuleSchema.parse({
+      scope: 'DEFAULT',
+      payeeType: 'STORE',
+      brandRateBps: 1500,
+      dealerRateBps: 2000,
+      beauticianRateBps: 500,
+      storeRateBps: 4000, // 收款方列（门店）不参与校验，保存时归零
+    });
+    expect(storeParsed).toMatchObject({
+      payeeType: 'STORE',
+      brandRateBps: 1500,
+      dealerRateBps: 2000,
+      beauticianRateBps: 500,
+      storeRateBps: 0,
     });
   });
 
-  it('四列合计 > 10000 被拒绝', () => {
+  it('非余款方三列合计 > 10000 被拒绝（收款方列不计入）', () => {
     expect(
       CreateProfitSharingRuleSchema.safeParse({
         scope: 'DEFAULT',
+        payeeType: 'BRAND',
         dealerRateBps: 3001,
         storeRateBps: 3000,
-        beauticianRateBps: 2000,
-        brandRateBps: 2000,
+        beauticianRateBps: 4000,
+      }).success,
+    ).toBe(false);
+    expect(
+      CreateProfitSharingRuleSchema.safeParse({
+        scope: 'DEFAULT',
+        payeeType: 'STORE',
+        brandRateBps: 4000,
+        dealerRateBps: 3000,
+        beauticianRateBps: 3001,
+      }).success,
+    ).toBe(false);
+    // 收款方列很大但非余款方合法 → 放行并归零
+    expect(
+      CreateProfitSharingRuleSchema.safeParse({
+        scope: 'DEFAULT',
+        payeeType: 'BRAND',
+        dealerRateBps: 1000,
+        brandRateBps: 5000,
+      }).success,
+    ).toBe(true);
+  });
+
+  it('非法 payeeType 被拒绝', () => {
+    expect(
+      CreateProfitSharingRuleSchema.safeParse({
+        scope: 'DEFAULT',
+        payeeType: 'DEALER',
+        dealerRateBps: 100,
       }).success,
     ).toBe(false);
   });
@@ -150,6 +200,79 @@ describe('分账规则契约', () => {
         effectiveTo: '2026-12-10T00:00:00Z',
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('规则比例校验（保存与算账同源）', () => {
+  const rates = (o: Partial<Record<string, number>> = {}) => ({
+    dealerRateBps: 0,
+    storeRateBps: 0,
+    beauticianRateBps: 0,
+    brandRateBps: 0,
+    ...o,
+  });
+
+  it('normalizeRuleRates：收款方列强制归零', () => {
+    expect(normalizeRuleRates('BRAND', rates({ brandRateBps: 3000, dealerRateBps: 2000 }))).toEqual(
+      rates({ brandRateBps: 0, dealerRateBps: 2000 }),
+    );
+    expect(normalizeRuleRates('STORE', rates({ storeRateBps: 3000, brandRateBps: 1500 }))).toEqual(
+      rates({ storeRateBps: 0, brandRateBps: 1500 }),
+    );
+  });
+
+  it('getReceiverRateSum：BRAND 卡经销商+门店+美容师；STORE 卡品牌+经销商+美容师（忽略收款方列）', () => {
+    expect(
+      getReceiverRateSum(
+        'BRAND',
+        rates({
+          dealerRateBps: 2000,
+          storeRateBps: 1000,
+          beauticianRateBps: 500,
+          brandRateBps: 4000,
+        }),
+      ),
+    ).toBe(3500);
+    expect(
+      getReceiverRateSum(
+        'STORE',
+        rates({
+          brandRateBps: 1500,
+          dealerRateBps: 2000,
+          beauticianRateBps: 500,
+          storeRateBps: 5000,
+        }),
+      ),
+    ).toBe(4000);
+  });
+
+  it('validateRuleRates：合法/超 cap/单列超限/非法值', () => {
+    expect(
+      validateRuleRates('BRAND', rates({ dealerRateBps: 2000, storeRateBps: 1000 }), 5000),
+    ).toBeNull();
+    expect(
+      validateRuleRates('BRAND', rates({ dealerRateBps: 3000, storeRateBps: 3000 }), 5000),
+    ).toMatchObject({ code: 'CAP_EXCEEDED' });
+    // 收款方列不参与：BRAND 下 brandRateBps 超 cap 也不报错
+    expect(validateRuleRates('BRAND', rates({ brandRateBps: 5000 }), 3000)).toBeNull();
+    // STORE 下 storeRateBps 不参与
+    expect(validateRuleRates('STORE', rates({ storeRateBps: 5000 }), 3000)).toBeNull();
+    expect(
+      validateRuleRates('STORE', rates({ brandRateBps: 3000, dealerRateBps: 2000 }), 4000),
+    ).toMatchObject({ code: 'CAP_EXCEEDED' });
+    expect(validateRuleRates('BRAND', rates({ dealerRateBps: 5001 }), 10000)).toMatchObject({
+      code: 'INVALID_RATE',
+      field: 'dealerRateBps',
+    });
+    expect(validateRuleRates('BRAND', rates({ beauticianRateBps: -1 }), 5000)).toMatchObject({
+      code: 'INVALID_RATE',
+      field: 'beauticianRateBps',
+    });
+    // 单列超过当前 cap（cap=3000 时 3500）
+    expect(validateRuleRates('BRAND', rates({ storeRateBps: 3500 }), 3000)).toMatchObject({
+      code: 'INVALID_RATE',
+      field: 'storeRateBps',
+    });
   });
 });
 

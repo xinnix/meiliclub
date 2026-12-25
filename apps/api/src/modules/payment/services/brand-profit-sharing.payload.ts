@@ -10,7 +10,7 @@
  *
  * 注意：官方文档中 `brand_mchid` 为品牌主商户号（平台参数 WX_PAY_SUB_MCH_ID）、
  * `sub_mchid` 为订单收款方特约商户号（Order.paySubMchid，门店收款时即为门店商户号）。
- * 品牌收款（WX_PAY_COLLECT_MODE=BRAND，默认回落）时两者同值；门店收款（STORE）时二者不同值，
+ * 品牌收款（规则未命中/BRAND 回落）时两者同值；门店收款（规则 payeeType=STORE）时二者不同值，
  * 请求分账 / 解冻 / 查单 / 回退 / 回退查询的 `sub_mchid` 一律传订单收款方（出资方）。
  */
 

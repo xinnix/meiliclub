@@ -116,6 +116,7 @@ function buildLedgerParams(filters: LedgerFilterState) {
 interface RuleHit {
   id?: string;
   scope?: string;
+  payeeType?: string | null;
   rateBps?: number;
   dealerRateBps?: number;
   storeRateBps?: number;
@@ -125,7 +126,7 @@ interface RuleHit {
   productId?: string | null;
 }
 
-/** 新形状快照（一条规则四列比例）的可读化描述 */
+/** 新形状快照（一条规则：收款主体 + 剩余三方比例）的可读化描述 */
 function renderRuleHit(rule: RuleHit | null | undefined): string {
   if (!rule) return '未命中规则（金额 0）';
   const rates = [
@@ -136,6 +137,7 @@ function renderRuleHit(rule: RuleHit | null | undefined): string {
   ].join(' / ');
   return [
     `${rule.id ?? '—'} · 范围 ${rule.scope ?? '—'}`,
+    rule.payeeType ? `收款主体 ${PAYEE_TYPE_META[rule.payeeType]?.label ?? rule.payeeType}` : '',
     rates,
     rule.category ? `类目 ${rule.category}` : '',
     rule.productId ? `商品 ${rule.productId}` : '',
@@ -163,6 +165,7 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
     unattributed?: boolean;
     storeCoupon?: boolean;
     payeeType?: string;
+    declaredPayeeType?: string | null;
     capBps?: number;
     rule?: RuleHit | null;
     dealer?: RuleHit | null;
@@ -176,6 +179,7 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
     'unattributed',
     'storeCoupon',
     'payeeType',
+    'declaredPayeeType',
     'capBps',
     'rule',
     'dealer',
@@ -194,8 +198,18 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
           {snap.storeCoupon ? <Tag color="gold">是（只结门店，不套比例）</Tag> : '否'}
         </Descriptions.Item>
         {snap.payeeType && (
-          <Descriptions.Item label="收款方">
+          <Descriptions.Item label="实际收款方（算账依据）">
             {PAYEE_TYPE_META[snap.payeeType]?.label ?? snap.payeeType}
+          </Descriptions.Item>
+        )}
+        {snap.declaredPayeeType && (
+          <Descriptions.Item label="规则声明收款主体">
+            {PAYEE_TYPE_META[snap.declaredPayeeType]?.label ?? snap.declaredPayeeType}
+            {snap.payeeType && snap.declaredPayeeType !== snap.payeeType && (
+              <Tag color="warning" style={{ marginLeft: 8 }}>
+                与实际不一致（已按实际口径算账）
+              </Tag>
+            )}
           </Descriptions.Item>
         )}
         <Descriptions.Item label="当时上限">
