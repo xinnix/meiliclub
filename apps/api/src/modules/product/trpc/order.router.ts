@@ -94,7 +94,16 @@ export const orderRouter = createCrudRouterWithCustom(
         });
         if (!order)
           throw new NotFoundBusinessException('Order', input.id, ErrorCodes.ORDER_NOT_FOUND);
-        return order;
+        // 分账信息仅对有 settlement:read 权限的账号返回（只读记账流水，不查真实分账执行记录）
+        // 判定口径与 permissionProcedure 一致：权限串命中或 super_admin 角色
+        const canReadSettlement =
+          ctx.user?.permissions?.includes('settlement:read') ||
+          ctx.user?.roles?.some((r: any) => r?.slug === 'super_admin');
+        if (!canReadSettlement) return order;
+        const ledger = await ctx.prisma.profitSharingLedger.findUnique({
+          where: { orderId: order.id },
+        });
+        return { ...order, profitSharing: { ledger } };
       }),
 
     createOrder: permissionProcedure('order', 'read')

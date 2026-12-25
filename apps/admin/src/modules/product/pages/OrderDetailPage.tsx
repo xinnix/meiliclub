@@ -4,6 +4,45 @@ import { Card, Descriptions, Button, Spin, Typography, Tag, message, Space, Tabl
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { OrderStatusTag } from '../components/OrderStatusTag';
 import type { LooseValue } from '../../../types/api';
+import { LEDGER_STATUS_META, PAYEE_TYPE_META } from '../../settlement/constants';
+import { bpsToPercent, fmtTime, fmtYuan } from '../../settlement/utils';
+
+interface OrderProfitSharingLedger {
+  id: string;
+  status: string;
+  payeeType: string;
+  calcBaseFen: number;
+  dealerRateBps: number;
+  dealerAmountFen: number;
+  storeRateBps: number;
+  storeAmountFen: number;
+  beauticianRateBps: number;
+  beauticianAmountFen: number;
+  brandAmountFen: number;
+  recordedAt: string;
+  ruleSnapshot?: unknown;
+}
+
+interface OrderProfitSharing {
+  ledger: OrderProfitSharingLedger | null;
+}
+
+/** 规则快照 → 展示用规则标识（快照无规则名称字段，取命中规则 ID；兼容历史分行形状） */
+function resolveRuleLabel(snapshot: unknown): string {
+  if (!snapshot || typeof snapshot !== 'object') return '—';
+  const snap = snapshot as {
+    rule?: { id?: string } | null;
+    dealer?: { id?: string } | null;
+    store?: { id?: string } | null;
+    brand?: { id?: string } | null;
+  };
+  if ('rule' in snap) {
+    if (!snap.rule) return '未命中规则';
+    return snap.rule.id || '—';
+  }
+  const ids = [snap.dealer?.id, snap.store?.id, snap.brand?.id].filter(Boolean);
+  return ids.length ? ids.join(' / ') : '—';
+}
 
 const billingCycleLabels: Record<string, string> = {
   ONE_TIME: '一次性',
@@ -52,6 +91,37 @@ export function OrderDetailPage() {
 
   if (isLoading) return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />;
   if (!order) return <Typography.Text>订单不存在</Typography.Text>;
+
+  const profitSharing = order.profitSharing as OrderProfitSharing | undefined;
+  const ledger = profitSharing?.ledger ?? null;
+  const payeeRows = ledger
+    ? [
+        {
+          key: 'dealer',
+          payee: '经销商',
+          rateBps: ledger.dealerRateBps as number | null,
+          amountFen: ledger.dealerAmountFen,
+        },
+        {
+          key: 'store',
+          payee: '门店',
+          rateBps: ledger.storeRateBps as number | null,
+          amountFen: ledger.storeAmountFen,
+        },
+        {
+          key: 'beautician',
+          payee: '美容师',
+          rateBps: (ledger.beauticianRateBps ?? 0) as number | null,
+          amountFen: ledger.beauticianAmountFen ?? 0,
+        },
+        {
+          key: 'brand',
+          payee: '品牌',
+          rateBps: null as number | null,
+          amountFen: ledger.brandAmountFen,
+        },
+      ]
+    : [];
 
   const addressSnapshot = order.addressSnapshot as
     | {
@@ -138,6 +208,65 @@ export function OrderDetailPage() {
           )}
         </Descriptions>
       </Card>
+
+      {profitSharing !== undefined && (
+        <Card title="分账信息" style={{ marginBottom: 16 }}>
+          {ledger ? (
+            <>
+              <Descriptions column={2} bordered size="small">
+                <Descriptions.Item label="状态">
+                  <Tag color={LEDGER_STATUS_META[ledger.status]?.color ?? 'default'}>
+                    {LEDGER_STATUS_META[ledger.status]?.label ?? ledger.status}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="计算基数">
+                  {fmtYuan(ledger.calcBaseFen)}
+                </Descriptions.Item>
+                <Descriptions.Item label="收款方类型">
+                  <Tag color={PAYEE_TYPE_META[ledger.payeeType]?.color ?? 'default'}>
+                    {PAYEE_TYPE_META[ledger.payeeType]?.label ?? ledger.payeeType}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="记账时间">{fmtTime(ledger.recordedAt)}</Descriptions.Item>
+                <Descriptions.Item label="规则">
+                  {resolveRuleLabel(ledger.ruleSnapshot)}
+                </Descriptions.Item>
+                <Descriptions.Item label="分账流水">
+                  <Typography.Link onClick={() => navigate('/settlement/ledgers')}>
+                    查看分账流水
+                  </Typography.Link>
+                </Descriptions.Item>
+              </Descriptions>
+              <Table
+                size="small"
+                pagination={false}
+                rowKey="key"
+                style={{ marginTop: 12 }}
+                dataSource={payeeRows}
+                columns={[
+                  { title: '受益方', dataIndex: 'payee', key: 'payee' },
+                  {
+                    title: '比例',
+                    dataIndex: 'rateBps',
+                    key: 'rateBps',
+                    render: (val: number | null) => (val == null ? '—' : bpsToPercent(val)),
+                  },
+                  {
+                    title: '金额',
+                    dataIndex: 'amountFen',
+                    key: 'amountFen',
+                    render: (val: number) => fmtYuan(val),
+                  },
+                ]}
+              />
+            </>
+          ) : (
+            <Typography.Text type="secondary">
+              {order.status === 'COMPLETED' ? '该订单未记账' : '订单完成后自动记账'}
+            </Typography.Text>
+          )}
+        </Card>
+      )}
 
       {order.source === 'POINTS_REDEEM' && order.gift && (
         <Card title="礼品信息" style={{ marginBottom: 16 }}>
