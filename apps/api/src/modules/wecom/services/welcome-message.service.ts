@@ -150,7 +150,7 @@ export class WelcomeMessageService {
         isKnown,
         benefit,
       );
-      const content = this.buildContent(vars, benefit?.kind ?? 'NONE');
+      const content = this.buildContent(vars, benefit?.kind ?? 'NONE', Boolean(benefit?.card));
 
       const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
       if (!secret) {
@@ -300,15 +300,23 @@ export class WelcomeMessageService {
   }
 
   /** 固定文案渲染（SystemSetting 模板 / 默认模板）+ 按卡型追加引导句 */
-  private buildContent(vars: WelcomeVars, cardKind: WelcomeCardKind): string {
+  private buildContent(vars: WelcomeVars, cardKind: WelcomeCardKind, hasCard: boolean): string {
     const template = this.settings.get(WELCOME_MESSAGE_TEXT_KEY)?.trim() || DEFAULT_WELCOME_TEXT;
     const base = renderWelcomeTemplate(template, vars);
-    const appendix = this.cardAppendix(cardKind, vars.benefitProduct);
+    const appendix = this.cardAppendix(cardKind, vars.benefitProduct, hasCard);
     return appendix ? `${base} ${appendix}` : base;
   }
 
-  /** 固定模板的卡型追加句（NONE 不追加） */
-  private cardAppendix(kind: WelcomeCardKind, productName?: string): string {
+  /** 固定模板的卡型追加句（NONE 不追加；无卡降级不得出现「点击下方卡片」） */
+  private cardAppendix(
+    kind: WelcomeCardKind,
+    productName: string | undefined,
+    hasCard: boolean,
+  ): string {
+    if (!hasCard) {
+      // 券卡素材临时失败时券尚未发出/卡片缺失：给无卡安慰话术，不引导点击不存在的卡片
+      return kind === 'COUPON' ? '专属好礼正在为您准备中，稍后由专属顾问发给您～' : '';
+    }
     switch (kind) {
       case 'COUPON':
         return productName ? '点击下方卡片即可领取您的专属好礼～' : '';

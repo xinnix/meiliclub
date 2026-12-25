@@ -47,6 +47,7 @@ function buildDeps(overrides: Record<string, any> = {}) {
     coupon: {
       count: vi.fn().mockResolvedValue(overrides.issuedCount ?? 0),
       findFirst: vi.fn().mockResolvedValue(overrides.couponFindFirst ?? null),
+      findUnique: vi.fn().mockResolvedValue(overrides.couponFindUnique ?? null),
       create: overrides.couponCreate ?? vi.fn().mockResolvedValue({ id: 'cpn1', token: 'tok123' }),
     },
     contact: {
@@ -612,7 +613,7 @@ describe('WelcomeBenefitService', () => {
     expect(result).toEqual({ kind: 'NONE', card: null });
   });
 
-  it('券卡封面/素材上传失败 → 券照发，卡片降级 null（kind 仍 COUPON）', async () => {
+  it('券卡素材上传失败 → 不发券、不占额度、不写 ISSUED，metadata 记 SKIPPED 可重试', async () => {
     stubFetch(false);
     const deps = buildDeps({
       liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
@@ -622,9 +623,45 @@ describe('WelcomeBenefitService', () => {
       contactId: 'c1',
       meta: deps.meta,
     });
-    expect(result?.kind).toBe('COUPON');
-    expect(result?.card).toBeNull();
+    expect(result).toEqual({ kind: 'COUPON', productName: '润透保湿套组', card: null });
+    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+    expect(deps.meta.welcomeBenefitStatus).toBe('SKIPPED');
+    expect(deps.meta.welcomeBenefitSkipReason).toContain('素材构建失败');
+    expect(deps.meta.welcomeCouponToken).toBeUndefined();
+  });
+
+  it('券卡素材失败后重试（同 Contact）→ 可成功发券出卡，且只发一张券', async () => {
+    // 第一次素材拉取失败（封面与默认封面都不可用），重试时恢复正常
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(makeCoverResp({ ok: false }))
+      .mockResolvedValueOnce(makeCoverResp({ ok: false }))
+      .mockResolvedValueOnce(makeCoverResp({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl1' } },
+    });
+    const service = createService(deps);
+    const failed = await service.issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(failed?.card).toBeNull();
+    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+
+    // 下次删好友重加/企微重试回调重新进入（welcomeStatus 已清，welcomeCoupon* 未写入）
+    const retried = await service.issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(retried?.kind).toBe('COUPON');
+    expect(retried?.card?.page).toContain('token=tok123');
+    expect(deps.prisma.coupon.create).toHaveBeenCalledTimes(1);
     expect(deps.meta.welcomeBenefitStatus).toBe('ISSUED');
+    expect(deps.meta.welcomeCouponToken).toBe('tok123');
+    expect(deps.meta.welcomeBenefitCardAt).toBeTruthy();
   });
 
   it('token 唯一冲突 → 重试后再发放（P2002 镜像 SidebarCouponService）', async () => {
@@ -671,7 +708,7 @@ describe('WelcomeBenefitService', () => {
         ...overrides,
       });
 
-    it('删好友重加（welcomeStatus 已清但保留 welcomeCouponToken）→ 不再发券、不覆盖 metadata', async () => {
+    it('删好友重加（已成功出过卡，保留 welcomeCouponToken + welcomeBenefitCardAt）→ 不再发券、不再重出卡、不覆盖 metadata', async () => {
       const deps = couponDeps({
         meta: {
           liveCodeId: 'lc1',
@@ -679,6 +716,7 @@ describe('WelcomeBenefitService', () => {
           welcomeCouponId: 'old-cpn',
           welcomeCouponTemplateId: 'tpl1',
           welcomeBenefitStatus: 'ISSUED',
+          welcomeBenefitCardAt: '2026-01-01T00:00:00.000Z',
         },
       });
       const result = await createService(deps).issueForContact({
@@ -689,19 +727,61 @@ describe('WelcomeBenefitService', () => {
       expect(result).toBeNull();
       expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
       expect(deps.prisma.coupon.findFirst).not.toHaveBeenCalled();
+      expect(deps.prisma.coupon.findUnique).not.toHaveBeenCalled();
       expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
       expect(deps.prisma.contact.update).not.toHaveBeenCalled();
       expect(deps.meta.welcomeCouponToken).toBe('old-tok');
       expect(deps.meta.welcomeCouponId).toBe('old-cpn');
     });
 
-    it('FAILED 重试（metadata 已标记 ISSUED）→ 不再发第二张券', async () => {
+    it('FAILED 重试（metadata 已标记 ISSUED 但从未出过卡）→ 复用原 token 重新出卡，不重复发券', async () => {
+      stubFetch();
       const deps = couponDeps({
         meta: {
           liveCodeId: 'lc1',
           welcomeStatus: 'FAILED',
           welcomeBenefitStatus: 'ISSUED',
           welcomeCouponToken: 'tok-first',
+        },
+        couponFindUnique: {
+          id: 'cpn-first',
+          token: 'tok-first',
+          templateId: 'tpl1',
+          status: 'ISSUED',
+          expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: deps.meta,
+      });
+      expect(result?.kind).toBe('COUPON');
+      expect(result?.card?.page).toBe('pages/coupon/redeem.html?token=tok-first');
+      expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+      expect(deps.prisma.coupon.findFirst).not.toHaveBeenCalled();
+      expect(deps.prisma.coupon.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { token: 'tok-first' } }),
+      );
+      expect(deps.prisma.contact.update).toHaveBeenCalledTimes(1);
+      expect(deps.meta.welcomeCouponToken).toBe('tok-first');
+      expect(deps.meta.welcomeBenefitCardAt).toBeTruthy();
+    });
+
+    it('旧版失败残留（ISSUED + token 无 cardAt）重试出卡时素材仍失败 → 不重复发券、不写 cardAt（下次可再试）', async () => {
+      stubFetch(false);
+      const deps = couponDeps({
+        meta: {
+          liveCodeId: 'lc1',
+          welcomeBenefitStatus: 'ISSUED',
+          welcomeCouponToken: 'tok-first',
+        },
+        couponFindUnique: {
+          id: 'cpn-first',
+          token: 'tok-first',
+          templateId: 'tpl1',
+          status: 'ISSUED',
+          expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         },
       });
       const result = await createService(deps).issueForContact({
@@ -713,6 +793,33 @@ describe('WelcomeBenefitService', () => {
       expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
       expect(deps.prisma.contact.update).not.toHaveBeenCalled();
       expect(deps.meta.welcomeCouponToken).toBe('tok-first');
+      expect(deps.meta.welcomeBenefitCardAt).toBeUndefined();
+    });
+
+    it('旧版残留 token 对应的券已使用/过期 → 不再出卡，不重复发券', async () => {
+      const deps = couponDeps({
+        meta: {
+          liveCodeId: 'lc1',
+          welcomeBenefitStatus: 'ISSUED',
+          welcomeCouponToken: 'tok-first',
+        },
+        couponFindUnique: {
+          id: 'cpn-first',
+          token: 'tok-first',
+          templateId: 'tpl1',
+          status: 'REDEEMED',
+          expireAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+      });
+      const result = await createService(deps).issueForContact({
+        corpId: 'corp',
+        contactId: 'c1',
+        meta: deps.meta,
+      });
+      expect(result).toBeNull();
+      expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+      expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
+      expect(deps.prisma.contact.update).not.toHaveBeenCalled();
     });
 
     it('metadata 缺失欢迎券痕迹但 DB 已有欢迎来源券 → 兜底判定已发，不再建券', async () => {
