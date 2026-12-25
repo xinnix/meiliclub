@@ -35,8 +35,13 @@ export interface AutoPairResult {
   report: PairingReport;
 }
 
-/** 命中方式：自动=手机号唯一命中；手动=后台指认（无法从数据区分时按手机号是否一致推断） */
-export type PairingMatchType = 'AUTO_PHONE' | 'MANUAL';
+/**
+ * 命中方式：
+ * - AUTO_PHONE：手机号唯一命中（autoPair）；
+ * - AUTO_WECOM_LOGIN：员工企微登录换会话时按 wecomUserid + expert extId 自动配对（StaffSessionService）；
+ * - MANUAL：后台手工指认（配对表不记录来源，无法区分时按手机号 / 企微登录身份是否一致推断）。
+ */
+export type PairingMatchType = 'AUTO_PHONE' | 'AUTO_WECOM_LOGIN' | 'MANUAL';
 
 export interface PairedStaffItem {
   id: string;
@@ -56,6 +61,19 @@ export interface PairingList {
   paired: PairedStaffItem[];
   /** 未配对明细（含原因与门店名） */
   unpaired: Array<UnpairedStaffItem & { storeName: string | null }>;
+}
+
+/** 解析 StaffAccount.identities Json 中的 expert extId 列表（口径同 staff-settlement.parseExpertExtIds，脏数据收敛为空） */
+function parseExpertExtIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out: number[] = [];
+  for (const item of raw) {
+    const parsed = item as { type?: unknown; extId?: unknown } | null;
+    if (parsed && parsed.type === 'expert' && typeof parsed.extId === 'number') {
+      out.push(parsed.extId);
+    }
+  }
+  return out;
 }
 
 /**
@@ -164,12 +182,43 @@ export class ChannelPairingService {
         name: true,
         phone: true,
         storeId: true,
+        externalId: true,
         employeeId: true,
         store: { select: { name: true } },
         employee: { select: { id: true, name: true, wecomUserid: true, phone: true } },
       },
       orderBy: [{ storeId: 'asc' }, { name: 'asc' }],
     });
+
+    // AUTO_WECOM_LOGIN 推断需要：企微登录配对=员工 wecomUserid 对应的 StaffAccount 里
+    // 存在 expert extId === StoreStaff.externalId 的影子行（零迁移反查，不额外记来源列）。
+    const wecomLoginCandidateUserids = [
+      ...new Set(
+        staff
+          .filter(
+            (s) =>
+              s.employee &&
+              s.employee.wecomUserid &&
+              !(s.phone && s.employee.phone && s.phone === s.employee.phone),
+          )
+          .map((s) => s.employee!.wecomUserid),
+      ),
+    ];
+    const wecomExpertExtIdsByUserid = new Map<string, Set<number>>();
+    if (wecomLoginCandidateUserids.length) {
+      const accounts = await this.prisma.staffAccount.findMany({
+        where: { wecomUserid: { in: wecomLoginCandidateUserids } },
+        select: { wecomUserid: true, identities: true },
+      });
+      for (const account of accounts) {
+        if (!account.wecomUserid) continue;
+        const expertExtIds = parseExpertExtIds(account.identities);
+        if (!expertExtIds.length) continue;
+        const set = wecomExpertExtIdsByUserid.get(account.wecomUserid) ?? new Set<number>();
+        for (const id of expertExtIds) set.add(id);
+        wecomExpertExtIdsByUserid.set(account.wecomUserid, set);
+      }
+    }
 
     // 未配对原因需要手机号 → 员工映射（与报表口径一致）
     const unpairedPhones = [
@@ -200,11 +249,10 @@ export class ChannelPairingService {
           storeId: item.storeId,
           storeName: item.store?.name ?? null,
           employee: item.employee,
-          // 配对表不记录指认方式：手机号一致推断为自动命中，否则视为人工指认
-          matchType:
-            item.phone && item.employee.phone && item.phone === item.employee.phone
-              ? 'AUTO_PHONE'
-              : 'MANUAL',
+          matchType: this.inferMatchType(
+            item,
+            wecomExpertExtIdsByUserid.get(item.employee.wecomUserid),
+          ),
         });
         continue;
       }
@@ -273,6 +321,30 @@ export class ChannelPairingService {
       data: { phone: phone || null },
       select: { id: true, name: true, wecomUserid: true, phone: true },
     });
+  }
+
+  /**
+   * 命中方式推断（配对表不记录来源，按数据特征保守区分）：
+   * 1. 手机号一致 → AUTO_PHONE；
+   * 2. 否则，若配对员工的 wecomUserid 在 StaffAccount 中存在 expert extId === StoreStaff.externalId
+   *    的企微登录影子行 → AUTO_WECOM_LOGIN（该美容师确曾以企微登录身份换会话，配对钥匙正是这条 userid）；
+   * 3. 其余视为 MANUAL。
+   */
+  private inferMatchType(
+    item: {
+      phone: string | null;
+      externalId: number;
+      employee: { phone: string | null; wecomUserid: string };
+    },
+    wecomExpertExtIds: Set<number> | undefined,
+  ): PairingMatchType {
+    if (item.phone && item.employee.phone && item.phone === item.employee.phone) {
+      return 'AUTO_PHONE';
+    }
+    if (wecomExpertExtIds?.has(item.externalId)) {
+      return 'AUTO_WECOM_LOGIN';
+    }
+    return 'MANUAL';
   }
 
   private unpairedReason(phone: string | null, byPhone: Map<string, string[]>): UnpairedReason {
