@@ -178,60 +178,65 @@ function onSkip() {
 
 <template>
   <view class="onboard-page">
+    <!-- 全宽吸顶品牌头：移出 32rpx 内容容器，避免导航胶囊避让和状态栏偏移被页面内边距叠加 -->
     <AppNavBar>
       <template #right>
         <text class="skip-btn" @tap="onSkip">跳过</text>
       </template>
     </AppNavBar>
 
-    <view class="hero">
-      <text class="hero-title">{{ isEdit ? '更新你的偏好' : '让 meiliclub 更懂你' }}</text>
-      <text class="hero-sub">这些偏好只用于为你服务；你可随时在「服务档案」中查看、修改或清空</text>
-    </view>
-
-    <view v-for="q in multiQuestions" :key="q.key" class="q-card">
-      <text class="q-title">{{ q.title }}</text>
-      <text class="q-sub">{{ q.subtitle }}</text>
-      <view class="option-wrap">
-        <view
-          v-for="opt in q.options"
-          :key="opt"
-          class="option-chip"
-          :class="{ active: (multiSelected[q.key] ?? []).includes(opt) }"
-          @tap="toggleMulti(q, opt)"
+    <view class="onboard-body">
+      <view class="hero">
+        <text class="hero-title">{{ isEdit ? '更新你的偏好' : '让 meiliclub 更懂你' }}</text>
+        <text class="hero-sub"
+          >这些偏好只用于为你服务；你可随时在「服务档案」中查看、修改或清空</text
         >
-          <text>{{ opt }}</text>
+      </view>
+
+      <view v-for="q in multiQuestions" :key="q.key" class="q-card">
+        <text class="q-title">{{ q.title }}</text>
+        <text class="q-sub">{{ q.subtitle }}</text>
+        <view class="option-wrap">
+          <view
+            v-for="opt in q.options"
+            :key="opt"
+            class="option-chip"
+            :class="{ active: (multiSelected[q.key] ?? []).includes(opt) }"
+            @tap="toggleMulti(q, opt)"
+          >
+            <text>{{ opt }}</text>
+          </view>
+        </view>
+        <input
+          v-model="customText[q.key]"
+          class="custom-input"
+          placeholder="其他（手动输入）"
+          placeholder-class="custom-placeholder"
+          :maxlength="30"
+        />
+      </view>
+
+      <view v-for="q in singleQuestions" :key="q.key" class="q-card">
+        <text class="q-title">{{ q.title }}</text>
+        <text class="q-sub">{{ q.subtitle }}</text>
+        <view class="option-wrap">
+          <view
+            v-for="opt in q.tiers"
+            :key="opt.label"
+            class="option-chip"
+            :class="{ active: singleSelected[q.key] === opt.value }"
+            @tap="singleSelected[q.key] = opt.value"
+          >
+            <text>{{ opt.label }}</text>
+          </view>
         </view>
       </view>
-      <input
-        v-model="customText[q.key]"
-        class="custom-input"
-        placeholder="其他（手动输入）"
-        placeholder-class="custom-placeholder"
-        :maxlength="30"
-      />
-    </view>
 
-    <view v-for="q in singleQuestions" :key="q.key" class="q-card">
-      <text class="q-title">{{ q.title }}</text>
-      <text class="q-sub">{{ q.subtitle }}</text>
-      <view class="option-wrap">
-        <view
-          v-for="opt in q.tiers"
-          :key="opt.label"
-          class="option-chip"
-          :class="{ active: singleSelected[q.key] === opt.value }"
-          @tap="singleSelected[q.key] = opt.value"
-        >
-          <text>{{ opt.label }}</text>
-        </view>
-      </view>
+      <button class="submit-btn" :disabled="loading || !canSubmit" @tap="onSubmit">
+        {{ isEdit ? '保存修改' : '完成，让 meiliclub 记住' }}
+      </button>
+      <text class="privacy-note">偏好仅用于为你提供个性化服务，不会用于群发或打扰</text>
     </view>
-
-    <button class="submit-btn" :disabled="loading || !canSubmit" @tap="onSubmit">
-      {{ isEdit ? '保存修改' : '完成，让 meiliclub 记住' }}
-    </button>
-    <text class="privacy-note">偏好仅用于为你提供个性化服务，不会用于群发或打扰</text>
   </view>
 </template>
 
@@ -239,13 +244,19 @@ function onSkip() {
 .onboard-page {
   min-height: 100vh;
   background: #f6f5f8;
-  padding: 20rpx 32rpx 60rpx;
+}
+.onboard-body {
+  /* 底部留白避开常驻问小芬 dock（同 profile 页口径） */
+  padding: 20rpx 32rpx calc(env(safe-area-inset-bottom) + 240rpx);
   box-sizing: border-box;
 }
 .skip-btn {
+  display: flex;
+  align-items: center;
+  min-height: 64rpx;
+  padding: 0 24rpx;
   font-size: 28rpx;
   color: #8a8a92;
-  padding: 8rpx 20rpx;
 }
 .hero {
   margin-bottom: 32rpx;
