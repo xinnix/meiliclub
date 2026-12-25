@@ -2,6 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   CustomerSegmentSpecSchema,
   CustomerSegmentCompileOutputSchema,
+  collectSegmentConditions,
+  getSegmentSpecVersion,
+  hasSegmentConditionType,
+  normalizeSegmentSpec,
   LoginSchema,
   RegisterSchema,
   RefreshTokenSchema,
@@ -625,7 +629,7 @@ describe('Customer Segment DSL (F11)', () => {
   it('合法 spec 通过（AND 平面条件）', () => {
     const r = CustomerSegmentSpecSchema.safeParse(ok);
     expect(r.success).toBe(true);
-    if (r.success) {
+    if (r.success && 'conditions' in r.data) {
       expect(r.data.conditions).toHaveLength(2);
     }
   });
@@ -635,7 +639,7 @@ describe('Customer Segment DSL (F11)', () => {
       conditions: [{ type: 'tag', names: ['干性肤质'] }],
     });
     expect(r.success).toBe(true);
-    if (r.success) {
+    if (r.success && 'conditions' in r.data) {
       expect(r.data.conditions[0]).toMatchObject({ match: 'any' });
     }
   });
@@ -708,6 +712,83 @@ describe('Customer Segment DSL (F11)', () => {
       expect(r.data.warnings).toEqual([]);
       expect(r.data.assumptions).toEqual([]);
     }
+  });
+
+  it('V2 条件组（嵌套 AND/OR + 新维度）通过且可归一化/拉平', () => {
+    const v2 = {
+      version: 2 as const,
+      root: {
+        combinator: 'AND' as const,
+        children: [
+          {
+            combinator: 'OR' as const,
+            children: [
+              { type: 'tag' as const, names: ['敏感肌'], match: 'any' as const },
+              { type: 'storeBinding' as const, bound: true, storeIds: ['s1'] },
+            ],
+          },
+          {
+            type: 'purchase' as const,
+            productKeyword: '面霜',
+            orderSources: ['MINIAPP' as const],
+            storeIds: ['s1'],
+          },
+          { type: 'createdAt' as const, from: '2026-01-01T00:00:00.000Z' },
+          { type: 'coupon' as const, state: 'REDEEMED' as const, templateIds: ['t1'] },
+          { type: 'utm' as const, field: 'source' as const, values: ['活码A'] },
+          { type: 'memberLevel' as const, levelIds: ['lv1'] },
+        ],
+      },
+    };
+    const r = CustomerSegmentSpecSchema.safeParse(v2);
+    expect(r.success).toBe(true);
+    if (!r.success) return;
+    expect(getSegmentSpecVersion(r.data)).toBe(2);
+    const flat = collectSegmentConditions(r.data);
+    expect(flat).toHaveLength(7);
+    expect(hasSegmentConditionType(r.data, 'storeBinding')).toBe(true);
+    expect(hasSegmentConditionType(r.data, 'gender')).toBe(false);
+    const legacy = CustomerSegmentSpecSchema.parse(ok);
+    expect(getSegmentSpecVersion(legacy)).toBe(1);
+    expect(normalizeSegmentSpec(legacy)).toMatchObject({ combinator: 'AND' });
+  });
+
+  it('V2 拒绝空组 / 超深嵌套 / 未知维度 / createdAt 无边界', () => {
+    expect(
+      CustomerSegmentSpecSchema.safeParse({
+        version: 2,
+        root: { combinator: 'AND', children: [] },
+      }).success,
+    ).toBe(false);
+    const deep = {
+      combinator: 'AND',
+      children: [
+        {
+          combinator: 'AND',
+          children: [{ combinator: 'AND', children: [{ type: 'gender', value: 'FEMALE' }] }],
+        },
+      ],
+    };
+    // root(1) → group(2) → group(3) 合法；再加一层(4) 超限
+    expect(CustomerSegmentSpecSchema.safeParse({ version: 2, root: deep }).success).toBe(true);
+    expect(
+      CustomerSegmentSpecSchema.safeParse({
+        version: 2,
+        root: { combinator: 'OR', children: [deep] },
+      }).success,
+    ).toBe(false);
+    expect(
+      CustomerSegmentSpecSchema.safeParse({
+        version: 2,
+        root: { combinator: 'AND', children: [{ type: 'age', value: 30 }] },
+      }).success,
+    ).toBe(false);
+    expect(
+      CustomerSegmentSpecSchema.safeParse({
+        version: 2,
+        root: { combinator: 'AND', children: [{ type: 'createdAt' }] },
+      }).success,
+    ).toBe(false);
   });
 });
 

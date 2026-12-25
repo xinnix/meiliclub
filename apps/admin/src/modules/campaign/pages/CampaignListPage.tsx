@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useInvalidate } from '@refinedev/core';
 import { App as AntApp, Button, DatePicker, Modal, Popconfirm, Space, Tag, Tooltip } from 'antd';
 import {
@@ -64,6 +65,24 @@ export const CampaignListPage = () => {
   const [precheckTarget, setPrecheckTarget] = useState<CampaignRow | null>(null);
   const [scheduleTarget, setScheduleTarget] = useState<CampaignRow | null>(null);
   const [scheduleTime, setScheduleTime] = useState<Dayjs | null>(null);
+  // 分群列表「建群发」深链：/campaigns?segmentId=xxx 自动打开新建抽屉并预选分群
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialSegmentId = searchParams.get('segmentId');
+
+  useEffect(() => {
+    if (!initialSegmentId) return;
+    setEditTarget(null);
+    setFormOpen(true);
+  }, [initialSegmentId]);
+
+  const closeForm = () => {
+    setFormOpen(false);
+    if (initialSegmentId) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('segmentId');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const refreshList = () => invalidate({ resource: 'campaign', invalidates: ['list'] });
 
@@ -265,7 +284,8 @@ export const CampaignListPage = () => {
       <CampaignFormDrawer
         open={formOpen}
         editTarget={editTarget}
-        onClose={() => setFormOpen(false)}
+        initialSegmentId={initialSegmentId}
+        onClose={closeForm}
         onSaved={refreshList}
       />
 
