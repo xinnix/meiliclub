@@ -289,7 +289,9 @@ export class WelcomeBenefitService {
     try {
       const product = await this.prisma.product.findUnique({
         where: { id: config.productId! },
-        select: { name: true, coverImage: true, status: true },
+        // slug 是小程序商品详情页 onLoad 读取的路径参数（pages/product/detail?slug=...），
+        // 不能传 productId（详情页只认 slug，缺参会提示「参数缺失」）；口径同侧边栏/客服商品卡
+        select: { name: true, slug: true, coverImage: true, status: true },
       });
       if (!product || product.status !== 'ACTIVE') {
         await this.patchSkip(contactId, meta, '欢迎商品不存在或已下架');
@@ -298,7 +300,7 @@ export class WelcomeBenefitService {
       const card = await this.buildCard(corpId, {
         title: config.title || product.name,
         coverImage: product.coverImage,
-        page: `pages/product/detail.html?id=${config.productId}`,
+        page: `pages/product/detail.html?slug=${product.slug}`,
         deadlineAt,
       });
       if (!card) return { kind: 'NONE', card: null };

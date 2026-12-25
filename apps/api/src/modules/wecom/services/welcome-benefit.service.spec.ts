@@ -445,7 +445,12 @@ describe('WelcomeBenefitService', () => {
         state: 'lf',
         welcomeCard: { kind: 'PRODUCT', productId: 'p1' },
       },
-      product: { name: '焕能精华', coverImage: 'images/p.jpg', status: 'ACTIVE' },
+      product: {
+        name: '焕能精华',
+        slug: 'renew-serum',
+        coverImage: 'images/p.jpg',
+        status: 'ACTIVE',
+      },
     });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
@@ -458,7 +463,7 @@ describe('WelcomeBenefitService', () => {
     expect(result?.kind).toBe('PRODUCT');
     expect(result?.productName).toBe('焕能精华');
     expect(result?.card?.title).toBe('焕能精华');
-    expect(result?.card?.page).toBe('pages/product/detail.html?id=p1');
+    expect(result?.card?.page).toBe('pages/product/detail.html?slug=renew-serum');
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.x.com/images/p.jpg');
     expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
     expect(deps.prisma.couponTemplate.findUnique).not.toHaveBeenCalled();
@@ -472,7 +477,7 @@ describe('WelcomeBenefitService', () => {
         state: 'lf',
         welcomeCard: { kind: 'PRODUCT', productId: 'p1', title: '本周主推' },
       },
-      product: { name: longName, coverImage: null, status: 'ACTIVE' },
+      product: { name: longName, slug: 'long-name', coverImage: null, status: 'ACTIVE' },
     });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
@@ -490,7 +495,12 @@ describe('WelcomeBenefitService', () => {
     const deps = buildDeps({
       meta: {},
       settings: { [WELCOME_DEFAULT_CARD_KEY]: '{"kind":"PRODUCT","productId":"p9"}' },
-      product: { name: '身体乳', coverImage: 'images/b.jpg', status: 'ACTIVE' },
+      product: {
+        name: '身体乳',
+        slug: 'body-lotion',
+        coverImage: 'images/b.jpg',
+        status: 'ACTIVE',
+      },
     });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
@@ -499,7 +509,7 @@ describe('WelcomeBenefitService', () => {
     });
     expect(deps.prisma.liveCode.findUnique).not.toHaveBeenCalled();
     expect(result?.kind).toBe('PRODUCT');
-    expect(result?.card?.page).toBe('pages/product/detail.html?id=p9');
+    expect(result?.card?.page).toBe('pages/product/detail.html?slug=body-lotion');
   });
 
   it('PRODUCT 商品下架 → SKIPPED「欢迎商品不存在或已下架」降级纯文本', async () => {
@@ -508,7 +518,12 @@ describe('WelcomeBenefitService', () => {
         state: 'lf',
         welcomeCard: { kind: 'PRODUCT', productId: 'p1' },
       },
-      product: { name: '焕能精华', coverImage: 'images/p.jpg', status: 'DRAFT' },
+      product: {
+        name: '焕能精华',
+        slug: 'renew-serum',
+        coverImage: 'images/p.jpg',
+        status: 'DRAFT',
+      },
     });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
@@ -900,7 +915,12 @@ describe('WelcomeBenefitService 封面魔数校验与默认封面回落', () => 
     vi.stubGlobal('fetch', fetchMock);
     const deps = buildDeps({
       liveCode: { state: 'lf', welcomeCard: { kind: 'PRODUCT', productId: 'p1' } },
-      product: { name: '焕能精华', coverImage: 'images/p.jpg', status: 'ACTIVE' },
+      product: {
+        name: '焕能精华',
+        slug: 'renew-serum',
+        coverImage: 'images/p.jpg',
+        status: 'ACTIVE',
+      },
     });
     const result = await createService(deps).issueForContact({
       corpId: 'corp',
