@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Prisma } from '@meiliclub/database';
 import { MarketingEngineService } from './marketing-engine.service';
 import { WELCOME_DEFAULT_CARD_KEY } from '../../wecom/services/welcome-benefit.service';
 
@@ -105,6 +106,25 @@ describe('MarketingEngineService 加好友 × 券策略竞合防线', () => {
         data: expect.objectContaining({ status: 'SUGGESTED' }),
       }),
     );
+  });
+
+  it('重放双投递撞 (strategy_id,event_id) 唯一约束（P2002）→ 幂等跳过，不抛错不记 WARN', async () => {
+    const deps = buildDeps();
+    deps.prisma.marketingRun.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    const svc = buildEngine(deps);
+    const logger = { warn: vi.fn(), debug: vi.fn(), log: vi.fn(), error: vi.fn() };
+    (svc as any).logger = logger;
+
+    await expect(svc.onEventReceived(EVENT)).resolves.toBeUndefined();
+
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalled();
+    expect(deps.decisionService.decide).not.toHaveBeenCalled();
   });
 
   it('非加好友事件不受竞合防线影响（同一券策略在其他事件照常决策）', async () => {

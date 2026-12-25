@@ -89,22 +89,32 @@ export class MarketingEngineService {
       event.type === 'lifecycle.friend_added' &&
       (await this.hasEnabledWelcomeDefault())
     ) {
-      await this.prisma.marketingRun.create({
-        data: {
-          strategyId: strategy.id,
-          eventId: event.id,
-          eventType: event.type,
-          subjectType: strategy.subjectType,
-          subjectId,
-          decisionMode: strategy.decisionMode,
-          status: 'SKIPPED',
-          decision: {
-            shouldGrant: false,
-            reason: '加好友发券已由欢迎福利自动执行',
-            skipReason: '全局默认欢迎福利启用中，引擎建议停发防双份券',
+      try {
+        await this.prisma.marketingRun.create({
+          data: {
+            strategyId: strategy.id,
+            eventId: event.id,
+            eventType: event.type,
+            subjectType: strategy.subjectType,
+            subjectId,
+            decisionMode: strategy.decisionMode,
+            status: 'SKIPPED',
+            decision: {
+              shouldGrant: false,
+              reason: '加好友发券已由欢迎福利自动执行',
+              skipReason: '全局默认欢迎福利启用中，引擎建议停发防双份券',
+            },
           },
-        },
-      });
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          this.logger.debug(
+            `竞合防线幂等跳过（同事件对同策略已落 SKIPPED 审计行）strategy=${strategy.id} event=${event.id}`,
+          );
+          return;
+        }
+        throw err;
+      }
       return;
     }
 
