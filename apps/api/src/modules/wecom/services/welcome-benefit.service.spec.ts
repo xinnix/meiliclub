@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   WELCOME_DEFAULT_CARD_KEY,
@@ -73,9 +74,36 @@ function createService(deps: ReturnType<typeof buildDeps>) {
   return new WelcomeBenefitService(deps.prisma as any, deps.settings as any, deps.wecomApi as any);
 }
 
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+const HTML_BYTES = new TextEncoder().encode('<!DOCTYPE html><html>spa fallback</html>');
+const WEBP_BYTES = new Uint8Array([
+  0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+]);
+
+/** 造一个 fetch Response 形状（封面上传只有 ok/status/headers/arrayBuffer 被用到） */
+function makeCoverResp(
+  opts: {
+    ok?: boolean;
+    status?: number;
+    contentType?: string;
+    bytes?: Uint8Array;
+  } = {},
+) {
+  const { ok = true, status = ok ? 200 : 404, contentType = 'image/png', bytes = PNG_BYTES } = opts;
+  return {
+    ok,
+    status,
+    headers: {
+      get: (name: string) => (name.toLowerCase() === 'content-type' ? contentType : null),
+    },
+    arrayBuffer: async () => new Uint8Array(bytes).buffer,
+  };
+}
+
 /** stub 全局 fetch（封面图拉取） */
 function stubFetch(ok = true) {
-  const fetchMock = vi.fn().mockResolvedValue({ ok, arrayBuffer: async () => new ArrayBuffer(8) });
+  const fetchMock = vi.fn().mockResolvedValue(makeCoverResp({ ok }));
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -773,5 +801,116 @@ describe('WelcomeBenefitService', () => {
       expect(first?.kind).toBe('COUPON');
       expect(couponCreate).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('WelcomeBenefitService 封面魔数校验与默认封面回落', () => {
+  const couponCard = { kind: 'COUPON', couponTemplateId: 'tpl1' } as const;
+  const DEFAULT_COVER_URL = 'https://api.x.com/images/default-card-cover.png';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('① 封面为合法 JPEG → 按真实字节上传并返回卡', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(makeCoverResp({ contentType: 'image/jpeg', bytes: JPEG_BYTES }));
+    vi.stubGlobal('fetch', fetchMock);
+    const uploadTempImage = vi.fn().mockResolvedValue({ media_id: 'MEDIA' });
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: couponCard },
+      uploadTempImage,
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result?.kind).toBe('COUPON');
+    expect(result?.card?.picMediaId).toBe('MEDIA');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.x.com/images/x.jpg');
+    expect(uploadTempImage).toHaveBeenCalledTimes(1);
+    const uploaded = uploadTempImage.mock.calls[0][1] as Buffer;
+    expect(Array.from(uploaded.subarray(0, 3))).toEqual([0xff, 0xd8, 0xff]);
+  });
+
+  it.each([
+    ['HTML 反代兜底页', 'text/html', HTML_BYTES],
+    ['webp 源图', 'image/webp', WEBP_BYTES],
+  ])('② 封面响应是 %s → 自动回落默认封面成功出卡', async (_name, contentType, bytes) => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(makeCoverResp({ contentType, bytes }))
+      .mockResolvedValueOnce(makeCoverResp({ contentType: 'image/png', bytes: PNG_BYTES }));
+    vi.stubGlobal('fetch', fetchMock);
+    const uploadTempImage = vi.fn().mockResolvedValue({ media_id: 'MEDIA' });
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: couponCard },
+      uploadTempImage,
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.x.com/images/x.jpg');
+    expect(fetchMock.mock.calls[1][0]).toBe(DEFAULT_COVER_URL);
+    expect(result?.kind).toBe('COUPON');
+    expect(result?.card?.picMediaId).toBe('MEDIA');
+    const uploaded = uploadTempImage.mock.calls[0][1] as Buffer;
+    expect(Array.from(uploaded.subarray(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+  });
+
+  it('③ 默认封面本身也非法 → 降级纯文本且 warn 日志带 coverUrl/content-type/字节数（不重复兜底）', async () => {
+    const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(makeCoverResp({ contentType: 'text/html', bytes: HTML_BYTES }));
+    vi.stubGlobal('fetch', fetchMock);
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'SKIN' } },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result).toEqual({ kind: 'NONE', card: null });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe(DEFAULT_COVER_URL);
+    expect(deps.wecomApi.uploadTempImage).not.toHaveBeenCalled();
+    const warnText = warnSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(warnText).toContain(DEFAULT_COVER_URL);
+    expect(warnText).toContain('text/html');
+    expect(warnText).toContain(`bytes=${HTML_BYTES.length}`);
+    expect(warnText).toContain('status=200');
+  });
+
+  it('④ 有 coverImage 但非图片 → 回落默认封面成功出卡（PRODUCT 卡）', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        makeCoverResp({ ok: false, status: 404, contentType: 'text/html', bytes: HTML_BYTES }),
+      )
+      .mockResolvedValueOnce(makeCoverResp({ contentType: 'image/png', bytes: PNG_BYTES }));
+    vi.stubGlobal('fetch', fetchMock);
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'PRODUCT', productId: 'p1' } },
+      product: { name: '焕能精华', coverImage: 'images/p.jpg', status: 'ACTIVE' },
+    });
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.x.com/images/p.jpg');
+    expect(fetchMock.mock.calls[1][0]).toBe(DEFAULT_COVER_URL);
+    expect(result?.kind).toBe('PRODUCT');
+    expect(result?.card?.picMediaId).toBe('MEDIA');
   });
 });
