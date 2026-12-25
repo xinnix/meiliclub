@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   WecomAppMessageSender,
   WECOM_CARD_PAGEPATH_SUFFIX,
+  WECOM_TEXT_MAX_BYTES,
   buildStaffCardPagePath,
+  buildStaffTextContent,
   classifyWecomSendFailure,
+  shouldFallbackToText,
+  truncateWecomText,
 } from './wecom-app-message.sender';
 
 function buildSender(settingsMap: Record<string, string | undefined>) {
@@ -117,10 +121,123 @@ describe('WecomAppMessageSender.sendStaffCard', () => {
     expect(result.error).toContain('errcode: -1');
   });
 
+  it('81013 → SKIPPED 且不降级纯文本（只发一次）', async () => {
+    const { sender, sendMessage } = buildSender(CONFIGURED);
+    sendMessage.mockRejectedValueOnce(
+      new Error('企业微信 API 错误: userid not found (errcode: 81013)'),
+    );
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'a',
+      page: 'p',
+    });
+    expect(result.status).toBe('SKIPPED');
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendMessage.mock.calls[0][1].msgtype).toBe('template_card');
+  });
+
+  it('90207（template_card 被拒）→ 降级纯文本并 SENT', async () => {
+    const { sender, sendMessage } = buildSender(CONFIGURED);
+    sendMessage
+      .mockRejectedValueOnce(
+        new Error('企业微信 API 错误: invalid miniprogram appid (errcode: 90207)'),
+      )
+      .mockResolvedValueOnce({ errcode: 0, errmsg: 'ok' });
+
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: '新顾客绑定',
+      body: '顾客「小美」已绑定为您的新顾客（滨江店）',
+      appid: 'wx379969ae538733fc',
+      page: 'pages/customer/detail?id=user_1',
+    });
+
+    expect(result).toEqual({ status: 'SENT' });
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[0][1].msgtype).toBe('template_card');
+    expect(sendMessage.mock.calls[1][1]).toEqual({
+      touser: 'zhangxl',
+      msgtype: 'text',
+      agentid: 1000002,
+      text: {
+        content:
+          '新顾客绑定\n顾客「小美」已绑定为您的新顾客（滨江店）\n查看详情：pages/customer/detail?id=user_1',
+      },
+    });
+  });
+
+  it('90207 以返回体 errcode 形式出现同样降级纯文本', async () => {
+    const { sender, sendMessage } = buildSender(CONFIGURED);
+    sendMessage
+      .mockResolvedValueOnce({ errcode: 90207, errmsg: 'invalid miniprogram appid' })
+      .mockResolvedValueOnce({ errcode: 0, errmsg: 'ok' });
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'a',
+      page: 'p',
+    });
+    expect(result).toEqual({ status: 'SENT' });
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[1][1].msgtype).toBe('text');
+  });
+
+  it('降级纯文本也失败 → FAILED', async () => {
+    const { sender, sendMessage } = buildSender(CONFIGURED);
+    sendMessage
+      .mockRejectedValueOnce(
+        new Error('企业微信 API 错误: invalid miniprogram appid (errcode: 90207)'),
+      )
+      .mockRejectedValueOnce(new Error('企业微信 API 错误: system busy (errcode: -1)'));
+
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'a',
+      page: 'p',
+    });
+
+    expect(result.status).toBe('FAILED');
+    expect(result.error).toContain('errcode: -1');
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('降级纯文本返回 errcode≠0 → 按 classify 归类', async () => {
+    const { sender, sendMessage } = buildSender(CONFIGURED);
+    sendMessage
+      .mockRejectedValueOnce(
+        new Error('企业微信 API 错误: invalid miniprogram appid (errcode: 90207)'),
+      )
+      .mockResolvedValueOnce({ errcode: 81013, errmsg: 'userid not found' });
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'a',
+      page: 'p',
+    });
+    expect(result.status).toBe('SKIPPED');
+  });
+
   it('classifyWecomSendFailure：无 errcode 的网络错误归 FAILED', () => {
     expect(classifyWecomSendFailure(new Error('fetch failed'))).toEqual({
       status: 'FAILED',
       error: 'fetch failed',
     });
+  });
+
+  it('shouldFallbackToText：覆盖 90207/90206/40058，不误伤 81013', () => {
+    expect(shouldFallbackToText(new Error('企业微信 API 错误: x (errcode: 90207)'))).toBe(true);
+    expect(shouldFallbackToText(new Error('企业微信 API 错误: x (errcode: 90206)'))).toBe(true);
+    expect(shouldFallbackToText(new Error('企业微信 API 错误: x (errcode: 40058)'))).toBe(true);
+    expect(shouldFallbackToText(new Error('企业微信 API 错误: x (errcode: 81013)'))).toBe(false);
+    expect(shouldFallbackToText(new Error('fetch failed'))).toBe(false);
+  });
+
+  it('纯文本文案超长按字节截断到企微上限内', () => {
+    const long = '新'.repeat(2000);
+    const content = buildStaffTextContent({ title: '标题', body: long, page: 'pages/x' });
+    expect(Buffer.byteLength(content, 'utf8')).toBeLessThanOrEqual(WECOM_TEXT_MAX_BYTES);
+    expect(content.endsWith('…')).toBe(true);
+    expect(truncateWecomText('short')).toBe('short');
   });
 });

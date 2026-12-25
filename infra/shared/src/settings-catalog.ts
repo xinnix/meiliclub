@@ -263,7 +263,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         defaultValue: 'wx379969ae538733fc',
         optional: true,
-        help: '通知卡片点击跳转的员工端小程序（staffapp）AppID，须已关联到当前企微自建应用；留空默认 wx379969ae538733fc',
+        help: '通知卡片点击跳转的员工端小程序（staffapp）AppID，须已关联到当前企微自建应用；留空默认 wx379969ae538733fc。须先在企微管理后台把该小程序关联到发送所用的自建应用/企业，否则报 90207 invalid miniprogram appid（此时通知会自动降级为纯文本）',
       },
       {
         key: 'NOTIFY_PROFIT_SHARING_ENABLED',

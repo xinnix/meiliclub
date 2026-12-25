@@ -63,6 +63,71 @@ export function buildStaffCardPayload(params: {
   };
 }
 
+/** 企微纯文本应用消息 content 字节上限（UTF-8） */
+export const WECOM_TEXT_MAX_BYTES = 2048;
+
+/** 企微「模板卡片/小程序不可用」类错误码：降级纯文本重发（不重试卡片） */
+export const CARD_FALLBACK_ERRCODES = new Set([90207, 90206, 40058]);
+
+/** 从错误信息中提取企微 errcode（无则 null） */
+export function extractWecomErrcode(error: unknown): number | null {
+  const message = error instanceof Error ? error.message : String(error);
+  const errcodeMatch = message.match(/errcode:\s*(-?\d+)/i);
+  return errcodeMatch ? Number(errcodeMatch[1]) : null;
+}
+
+/** 该错误是否应降级为纯文本应用消息（如 90207 invalid miniprogram appid） */
+export function shouldFallbackToText(error: unknown): boolean {
+  const errcode = extractWecomErrcode(error);
+  return errcode !== null && CARD_FALLBACK_ERRCODES.has(errcode);
+}
+
+/** 按 UTF-8 字节截断文本，超长末尾补省略号 */
+export function truncateWecomText(text: string, maxBytes = WECOM_TEXT_MAX_BYTES): string {
+  if (Buffer.byteLength(text, 'utf8') <= maxBytes) return text;
+  const ellipsis = '…';
+  const budget = Math.max(0, maxBytes - Buffer.byteLength(ellipsis, 'utf8'));
+  let out = '';
+  let bytes = 0;
+  for (const ch of text) {
+    const size = Buffer.byteLength(ch, 'utf8');
+    if (bytes + size > budget) break;
+    out += ch;
+    bytes += size;
+  }
+  return `${out}${ellipsis}`;
+}
+
+/** 卡片 title + body + page 拼成纯文本降级文案（截断到企微 text 限制内） */
+export function buildStaffTextContent(card: { title: string; body: string; page: string }): string {
+  const lines = [card.title, card.body, card.page ? `查看详情：${card.page}` : ''].filter(
+    (line): line is string => Boolean(line && line.trim()),
+  );
+  return truncateWecomText(lines.join('\n'));
+}
+
+/** 企微 message/send 纯文本应用消息请求体（template_card 被拒时的降级通道） */
+export function buildStaffTextPayload(params: {
+  wecomUserid: string;
+  agentid: number;
+  title: string;
+  body: string;
+  page: string;
+}): Record<string, unknown> {
+  return {
+    touser: params.wecomUserid,
+    msgtype: 'text',
+    agentid: params.agentid,
+    text: {
+      content: buildStaffTextContent({
+        title: params.title,
+        body: params.body,
+        page: params.page,
+      }),
+    },
+  };
+}
+
 /** 企微「成员不可达」类错误码：429/81013 等按 SKIPPED 记，不重试 */
 const SKIPPED_ERRCODES = new Set([81013]);
 
@@ -73,8 +138,7 @@ const SKIPPED_ERRCODES = new Set([81013]);
  */
 export function classifyWecomSendFailure(error: unknown): WecomSendResult {
   const message = error instanceof Error ? error.message : String(error);
-  const errcodeMatch = message.match(/errcode:\s*(-?\d+)/i);
-  const errcode = errcodeMatch ? Number(errcodeMatch[1]) : null;
+  const errcode = extractWecomErrcode(error);
   const lower = message.toLowerCase();
   if (
     lower.includes('invaliduser') ||
@@ -115,26 +179,65 @@ export class WecomAppMessageSender {
 
     try {
       const accessToken = await this.wecomApi.getAccessToken(corpId, secret);
-      const payload = buildStaffCardPayload({
-        wecomUserid,
-        agentid,
-        title: card.title,
-        body: card.body,
-        appid: card.appid,
-        page: card.page,
-      });
-      const result = await this.wecomApi.sendMessage(accessToken, payload);
-      // sendMessage 正常路径对 errcode≠0 已抛错；此处兜底 mock/兼容返回体
-      if (result && typeof result.errcode === 'number' && result.errcode !== 0) {
-        return classifyWecomSendFailure(
-          new Error(`企业微信 API 错误: ${result.errmsg ?? ''} (errcode: ${result.errcode})`),
-        );
+      try {
+        const payload = buildStaffCardPayload({
+          wecomUserid,
+          agentid,
+          title: card.title,
+          body: card.body,
+          appid: card.appid,
+          page: card.page,
+        });
+        const result = await this.wecomApi.sendMessage(accessToken, payload);
+        // sendMessage 正常路径对 errcode≠0 已抛错；此处兜底 mock/兼容返回体
+        if (result && typeof result.errcode === 'number' && result.errcode !== 0) {
+          throw new Error(`企业微信 API 错误: ${result.errmsg ?? ''} (errcode: ${result.errcode})`);
+        }
+        return { status: 'SENT' };
+      } catch (cardErr) {
+        if (!shouldFallbackToText(cardErr)) throw cardErr;
+        return await this.sendTextFallback(wecomUserid, agentid, accessToken, card, cardErr);
       }
-      return { status: 'SENT' };
     } catch (err) {
       const result = classifyWecomSendFailure(err);
       this.logger.warn(
         `企微应用消息发送未成功 touser=${wecomUserid} status=${result.status}: ${result.error ?? ''}`,
+      );
+      return result;
+    }
+  }
+
+  /** template_card 被企微拒绝（如 90207 小程序 appid 未关联）时降级纯文本重发 */
+  private async sendTextFallback(
+    wecomUserid: string,
+    agentid: number,
+    accessToken: string,
+    card: StaffCardInput,
+    cardErr: unknown,
+  ): Promise<WecomSendResult> {
+    const errcode = extractWecomErrcode(cardErr);
+    const cardMessage = cardErr instanceof Error ? cardErr.message : String(cardErr);
+    this.logger.warn(
+      `template_card 被拒（errcode=${errcode ?? 'unknown'}），已降级纯文本，请检查企微后台小程序关联/appid 配置 touser=${wecomUserid}: ${cardMessage}`,
+    );
+    try {
+      const payload = buildStaffTextPayload({
+        wecomUserid,
+        agentid,
+        title: card.title,
+        body: card.body,
+        page: card.page,
+      });
+      const result = await this.wecomApi.sendMessage(accessToken, payload);
+      if (result && typeof result.errcode === 'number' && result.errcode !== 0) {
+        throw new Error(`企业微信 API 错误: ${result.errmsg ?? ''} (errcode: ${result.errcode})`);
+      }
+      this.logger.warn(`企微应用消息已降级纯文本发送成功 touser=${wecomUserid}`);
+      return { status: 'SENT' };
+    } catch (textErr) {
+      const result = classifyWecomSendFailure(textErr);
+      this.logger.warn(
+        `企微应用消息纯文本降级也失败 touser=${wecomUserid} status=${result.status}: ${result.error ?? ''}`,
       );
       return result;
     }
