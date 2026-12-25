@@ -96,11 +96,14 @@ function buildContent(values: CampaignFormValues): CampaignContent | null {
 export const CampaignFormDrawer = ({
   open,
   editTarget,
+  initialSegmentId,
   onClose,
   onSaved,
 }: {
   open: boolean;
   editTarget: CampaignEditTarget | null;
+  /** 新建时预选分群（分群列表「建群发」深链传入） */
+  initialSegmentId?: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) => {
@@ -138,9 +141,9 @@ export const CampaignFormDrawer = ({
       });
     } else {
       form.resetFields();
-      form.setFieldsValue({ msgType: 'TEXT' });
+      form.setFieldsValue({ msgType: 'TEXT', segmentId: initialSegmentId ?? undefined });
     }
-  }, [open, editTarget, form]);
+  }, [open, editTarget, initialSegmentId, form]);
 
   const saveMutation = useTrpcMutation(editTarget ? 'campaign.update' : 'campaign.create', {
     onSuccess: () => {

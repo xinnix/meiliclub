@@ -2781,10 +2781,36 @@ export type AgentLoopParams = z.infer<typeof AgentLoopParamsSchema>;
 export const SegmentTagSourceSchema = z.enum(['CHANNEL', 'LIVECODE', 'BEHAVIOR', 'MANUAL']);
 export type SegmentTagSource = z.infer<typeof SegmentTagSourceSchema>;
 
+/** 订单来源（对齐 OrderSource enum）；purchase 条件可叠加来源过滤 */
+export const SEGMENT_ORDER_SOURCES = [
+  'KF_SESSION',
+  'MINIAPP',
+  'ADMIN_MANUAL',
+  'POINTS_REDEEM',
+  'COUPON_REDEEM',
+  'STORE',
+  'STORE_COUPON',
+] as const;
+export const SegmentOrderSourceSchema = z.enum(SEGMENT_ORDER_SOURCES);
+export type SegmentOrderSource = z.infer<typeof SegmentOrderSourceSchema>;
+
+/** 日期时间字符串（ISO 可解析；存 Json 列，不落 Date 对象） */
+const SegmentDateStringSchema = z
+  .string()
+  .min(1)
+  .max(40)
+  .refine((s) => !Number.isNaN(Date.parse(s)), { message: '非法日期时间' });
+
+/** V2 条件组树约束（执行器与 builder 共用） */
+export const SEGMENT_SPEC_VERSION = 2 as const;
+export const SEGMENT_MAX_CONDITIONS = 30;
+export const SEGMENT_MAX_GROUP_CHILDREN = 10;
+export const SEGMENT_MAX_GROUP_DEPTH = 3;
+
 export const SegmentConditionSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('keyword'),
-    keyword: z.string().min(1).max(50), // 昵称/手机号 ILIKE
+    keyword: z.string().min(1).max(50), // 昵称/手机号/unionid/openid ILIKE（含归并 User 侧）
   }),
   z.object({
     type: z.literal('tag'),
@@ -2794,13 +2820,15 @@ export const SegmentConditionSchema = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal('purchase'),
-    productKeyword: z.string().min(1).max(50).optional(), // Product.name ILIKE
-    category: z.string().min(1).max(50).optional(), // Product.category ILIKE
+    productKeyword: z.string().min(1).max(50).optional(), // Product.name ILIKE（按订单明细匹配，旧单回退冗余 productId）
+    category: z.string().min(1).max(50).optional(), // Product.category / ProductCategory.name ILIKE
     withinDays: z.number().int().min(1).max(365).optional(), // 近 N 天已支付（paid_at 口径）
     minCount: z.number().int().min(1).max(99).default(1),
     maxCount: z.number().int().min(1).max(99).optional(), // 至多 N 单（新客/首购语义）；exclude=true 时该组合被 superRefine 拒绝
     minOrderFen: z.number().int().min(0).optional(), // 单笔金额下限（高客单语义，与 paidAmount 累计口径区分）
     exclude: z.boolean().default(false), // true = 未购买过（NOT EXISTS）
+    orderSources: z.array(SegmentOrderSourceSchema).min(1).max(7).optional(), // 订单来源过滤
+    storeIds: z.array(z.string().min(1)).min(1).max(50).optional(), // 下单/成交归属门店过滤
   }),
   z.object({
     type: z.literal('paidAmount'),
@@ -2845,10 +2873,84 @@ export const SegmentConditionSchema = z.discriminatedUnion('type', [
       .min(1)
       .max(2),
   }),
+  // —— V2 builder 新增维度（均以 Contact 为主体现，经由 c.user_id / u.id 关联）——
+  z.object({
+    type: z.literal('storeBinding'),
+    // 门店/美容师绑定（ChannelBinding ACTIVE，按归并后 userId 关联）；bound=false = 无匹配的有效绑定
+    bound: z.boolean().default(true),
+    storeIds: z.array(z.string().min(1)).min(1).max(50).optional(),
+    staffIds: z.array(z.string().min(1)).min(1).max(50).optional(),
+  }),
+  z.object({
+    type: z.literal('utm'),
+    field: z.enum(['source', 'medium', 'campaign', 'content']),
+    values: z.array(z.string().min(1).max(100)).min(1).max(20),
+  }),
+  z.object({
+    type: z.literal('createdAt'),
+    from: SegmentDateStringSchema.optional(), // 建档/注册时间下限（含）
+    to: SegmentDateStringSchema.optional(), // 建档/注册时间上限（含）
+  }),
+  z.object({
+    type: z.literal('coupon'),
+    state: z.enum(['HELD', 'UNUSED', 'REDEEMED']).default('HELD'), // 持有过 / 当前未使用 / 已核销
+    templateIds: z.array(z.string().min(1)).min(1).max(50).optional(),
+    withinDays: z.number().int().min(1).max(365).optional(), // 持券(created_at)或核销(redeemed_at)近 N 天
+  }),
+  z.object({
+    type: z.literal('memberLevel'),
+    levelIds: z.array(z.string().min(1)).min(1).max(50), // User.levelId（已归并小程序账号）
+  }),
 ]);
 export type SegmentCondition = z.infer<typeof SegmentConditionSchema>;
 
-export const CustomerSegmentSpecSchema = z
+/** 单条件形状不变式（V1/V2 共用；V1 额外约束同 type 至多 1 条） */
+function validateSegmentConditionInvariants(
+  c: SegmentCondition,
+  issue: (message: string) => void,
+): void {
+  if (c.type === 'purchase' && c.exclude && c.maxCount !== undefined) {
+    issue('purchase 条件 exclude=true 时 maxCount 无意义（未购买者无单数可言），请去掉 maxCount');
+  }
+  if (c.type === 'purchase' && c.maxCount !== undefined && c.minCount > c.maxCount) {
+    issue('purchase 条件 minCount 不能大于 maxCount');
+  }
+  if (c.type === 'paidAmount' && c.minFen === undefined && c.maxFen === undefined) {
+    issue('paidAmount 条件至少指定 minFen/maxFen 其一');
+  }
+  if (
+    (c.type === 'pointsBalance' || c.type === 'totalPaidFen') &&
+    c.min === undefined &&
+    c.max === undefined
+  ) {
+    issue(`${c.type} 条件至少指定 min/max 其一`);
+  }
+  if (c.type === 'createdAt' && c.from === undefined && c.to === undefined) {
+    issue('createdAt 条件至少指定 from/to 其一');
+  }
+  if (c.type === 'createdAt' && c.from !== undefined && c.to !== undefined) {
+    if (Date.parse(c.from) > Date.parse(c.to)) issue('createdAt 条件 from 不能晚于 to');
+  }
+  if (
+    c.type === 'paidAmount' &&
+    c.minFen !== undefined &&
+    c.maxFen !== undefined &&
+    c.minFen > c.maxFen
+  ) {
+    issue('paidAmount 条件 minFen 不能大于 maxFen');
+  }
+  if (
+    (c.type === 'pointsBalance' || c.type === 'totalPaidFen') &&
+    c.min !== undefined &&
+    c.max !== undefined &&
+    c.min > c.max
+  ) {
+    issue(`${c.type} 条件 min 不能大于 max`);
+  }
+}
+
+/** V1 遗留 DSL：AND 平面条件数组（1–8 条、同 type 至多 1 条）；已落库旧 filterSpec 原样兼容 */
+export const CustomerSegmentLegacySpecSchema = z
   .object({ conditions: z.array(SegmentConditionSchema).min(1).max(8) })
   .superRefine((spec, ctx) => {
     const issue = (message: string) =>
@@ -2859,29 +2961,97 @@ export const CustomerSegmentSpecSchema = z
       if (seen.has(c.type)) issue(`${c.type} 条件至多出现 1 次`);
       seen.add(c.type);
     }
-    for (const c of spec.conditions) {
-      // purchase 允许不限商品（沉睡/复购/高客单等生命周期语义），不再强制 productKeyword/category
-      if (c.type === 'purchase' && c.exclude && c.maxCount !== undefined) {
-        issue(
-          'purchase 条件 exclude=true 时 maxCount 无意义（未购买者无单数可言），请去掉 maxCount',
-        );
-      }
-      if (c.type === 'purchase' && c.maxCount !== undefined && c.minCount > c.maxCount) {
-        issue('purchase 条件 minCount 不能大于 maxCount');
-      }
-      if (c.type === 'paidAmount' && c.minFen === undefined && c.maxFen === undefined) {
-        issue('paidAmount 条件至少指定 minFen/maxFen 其一');
-      }
-      if (
-        (c.type === 'pointsBalance' || c.type === 'totalPaidFen') &&
-        c.min === undefined &&
-        c.max === undefined
-      ) {
-        issue(`${c.type} 条件至少指定 min/max 其一`);
-      }
-    }
+    for (const c of spec.conditions) validateSegmentConditionInvariants(c, issue);
   });
+export type CustomerSegmentSpecLegacy = z.infer<typeof CustomerSegmentLegacySpecSchema>;
+
+/** V2 条件组：AND/OR 组合，可嵌套（≤3 层、总条件 ≤30、单组子项 ≤10） */
+export interface SegmentRuleGroup {
+  combinator: 'AND' | 'OR';
+  children: SegmentRuleNode[];
+}
+export type SegmentRuleNode = SegmentCondition | SegmentRuleGroup;
+
+export const SegmentRuleNodeSchema: z.ZodType<SegmentRuleNode> = z.lazy(() =>
+  z.union([SegmentConditionSchema, SegmentRuleGroupSchema]),
+);
+export const SegmentRuleGroupSchema: z.ZodType<SegmentRuleGroup> = z.lazy(() =>
+  z.object({
+    combinator: z.enum(['AND', 'OR']),
+    children: z.array(SegmentRuleNodeSchema).min(1).max(SEGMENT_MAX_GROUP_CHILDREN),
+  }),
+) as unknown as z.ZodType<SegmentRuleGroup>;
+
+export const CustomerSegmentSpecV2Schema = z
+  .object({
+    version: z.literal(SEGMENT_SPEC_VERSION),
+    root: SegmentRuleGroupSchema,
+  })
+  .superRefine((spec, ctx) => {
+    const issue = (message: string, path: (string | number)[] = []) =>
+      ctx.addIssue({ code: 'custom', message, path });
+    let conditionCount = 0;
+    const walk = (node: SegmentRuleNode, depth: number, path: (string | number)[]) => {
+      if ('combinator' in node) {
+        if (depth > SEGMENT_MAX_GROUP_DEPTH) {
+          issue(`条件组最多嵌套 ${SEGMENT_MAX_GROUP_DEPTH} 层`, path);
+        }
+        node.children.forEach((child, i) => walk(child, depth + 1, path.concat('children', i)));
+        return;
+      }
+      conditionCount += 1;
+      if (conditionCount > SEGMENT_MAX_CONDITIONS) {
+        issue(`条件总数不能超过 ${SEGMENT_MAX_CONDITIONS} 条`, path);
+        return;
+      }
+      validateSegmentConditionInvariants(node, (message) => issue(message, path));
+    };
+    walk(spec.root, 1, ['root']);
+  });
+export type CustomerSegmentSpecV2 = z.infer<typeof CustomerSegmentSpecV2Schema>;
+
+/**
+ * 分群 filterSpec 联合契约：
+ * - V2 `{ version: 2, root: { combinator, children[] } }`（builder 创建/编辑）
+ * - V1 遗留 `{ conditions: [...] }`（AI 编译产物与历史已保存分群，执行器自动归一化为 AND 根组）
+ */
+export const CustomerSegmentSpecSchema = z.union([
+  CustomerSegmentSpecV2Schema,
+  CustomerSegmentLegacySpecSchema,
+]);
 export type CustomerSegmentSpec = z.infer<typeof CustomerSegmentSpecSchema>;
+
+/** 分群 spec 版本：V2=2，遗留平面=1（写入 CustomerSegment.compileVersion） */
+export function getSegmentSpecVersion(spec: CustomerSegmentSpec): 1 | 2 {
+  return 'version' in spec && spec.version === SEGMENT_SPEC_VERSION ? 2 : 1;
+}
+
+/** 任意版本 spec 归一化为 V2 条件组树（执行器/格式化/编辑器单入口） */
+export function normalizeSegmentSpec(spec: CustomerSegmentSpec): SegmentRuleGroup {
+  if (getSegmentSpecVersion(spec) === 2) return (spec as CustomerSegmentSpecV2).root;
+  return {
+    combinator: 'AND',
+    children: (spec as CustomerSegmentSpecLegacy).conditions,
+  };
+}
+
+/** 拉平条件组树（维度检查/提示/摘要用） */
+export function collectSegmentConditions(spec: CustomerSegmentSpec): SegmentCondition[] {
+  const out: SegmentCondition[] = [];
+  const walk = (node: SegmentRuleNode) => {
+    if ('combinator' in node) node.children.forEach(walk);
+    else out.push(node);
+  };
+  walk(normalizeSegmentSpec(spec));
+  return out;
+}
+
+export function hasSegmentConditionType(
+  spec: CustomerSegmentSpec,
+  type: SegmentCondition['type'],
+): boolean {
+  return collectSegmentConditions(spec).some((c) => c.type === type);
+}
 
 /** customer_segment 场景编译出参契约（「LLM 只产配置不执行」范式：warnings 单出口） */
 export const CustomerSegmentCompileOutputSchema = z.object({
