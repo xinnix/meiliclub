@@ -8,7 +8,8 @@ import {
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from './wecom-api.service';
-import { resolveCardCoverUrl } from '../../../shared/utils/wecom-card';
+import { getDefaultCardCoverUrl, resolveCardCoverUrl } from '../../../shared/utils/wecom-card';
+import { detectImageFormat } from '../../../shared/utils/image-format';
 import { resolveServerUrl } from '../../../shared/utils/file-url';
 
 /** 欢迎语发放结果（卡型分派后）：NONE=纯文本无卡；kind 非 NONE 而 card=null = 素材降级纯文本 */
@@ -30,6 +31,17 @@ const SKIN_CARD_PAGE = 'pages/skin/index.html';
 const TOKEN_RETRY_LIMIT = 3;
 /** 封面图拉取超时（ms）：避免源站挂起拖爆欢迎语 20s 窗口 */
 const CARD_FETCH_TIMEOUT_MS = 5_000;
+
+/** 封面下载校验结果（结构化便于降级日志定位 coverUrl/status/content-type/字节数） */
+interface CoverFetchResult {
+  ok: boolean;
+  url: string;
+  status?: number;
+  contentType?: string;
+  bytes?: number;
+  buffer?: Buffer;
+  reason?: string;
+}
 
 /**
  * 加好友欢迎福利与卡型分派（单一配置入口「加好友欢迎语」）：
@@ -333,16 +345,38 @@ export class WelcomeBenefitService {
         this.logger.warn('未配置 MINIAPP_APPID，欢迎卡降级纯文本');
         return null;
       }
-      const coverUrl = resolveCardCoverUrl(
-        params.coverImage ?? null,
-        resolveServerUrl(this.settings),
-      );
+      const serverUrl = resolveServerUrl(this.settings);
+      const defaultCoverUrl = getDefaultCardCoverUrl(serverUrl);
+      let coverUrl = resolveCardCoverUrl(params.coverImage ?? null, serverUrl);
       const coverTimeoutMs = params.deadlineAt
         ? Math.max(500, Math.min(CARD_FETCH_TIMEOUT_MS, params.deadlineAt - Date.now()))
         : CARD_FETCH_TIMEOUT_MS;
-      const resp = await fetch(coverUrl, { signal: AbortSignal.timeout(coverTimeoutMs) });
-      if (!resp.ok) throw new Error(`封面图拉取失败 HTTP ${resp.status}`);
-      const buffer = Buffer.from(await resp.arrayBuffer());
+      let fetched = await this.fetchCardCover(coverUrl, coverTimeoutMs);
+      // 源图非 PNG/JPEG（webp/gif/HTML 兜底页等）或拉取失败 → 回落默认封面再试一次；
+      // 本来就用的默认封面则不再重复兜底（避免对同一 URL 拉两次）。
+      if (!fetched.ok && coverUrl !== defaultCoverUrl) {
+        this.logger.warn(
+          `欢迎卡片封面不可用，回落默认封面: coverUrl=${coverUrl} status=${fetched.status ?? 'N/A'} ` +
+            `content-type=${fetched.contentType ?? 'N/A'} bytes=${fetched.bytes ?? 0} reason=${fetched.reason}`,
+        );
+        if (params.deadlineAt && Date.now() >= params.deadlineAt) {
+          this.logger.warn('欢迎卡片跳过：封面回落时超出耗时预算，降级纯文本');
+          return null;
+        }
+        const fallbackTimeoutMs = params.deadlineAt
+          ? Math.max(500, Math.min(CARD_FETCH_TIMEOUT_MS, params.deadlineAt - Date.now()))
+          : CARD_FETCH_TIMEOUT_MS;
+        coverUrl = defaultCoverUrl;
+        fetched = await this.fetchCardCover(defaultCoverUrl, fallbackTimeoutMs);
+      }
+      if (!fetched.ok || !fetched.buffer) {
+        this.logger.warn(
+          `欢迎卡片封面拉取失败（降级纯文本）: coverUrl=${coverUrl} status=${fetched.status ?? 'N/A'} ` +
+            `content-type=${fetched.contentType ?? 'N/A'} bytes=${fetched.bytes ?? 0} reason=${fetched.reason}`,
+        );
+        return null;
+      }
+      const buffer = fetched.buffer;
       if (params.deadlineAt && Date.now() >= params.deadlineAt) {
         this.logger.warn('欢迎卡片跳过：封面下载后超出耗时预算，降级纯文本');
         return null;
@@ -364,6 +398,40 @@ export class WelcomeBenefitService {
     } catch (err: any) {
       this.logger.warn(`欢迎卡片组装失败（降级纯文本）: ${err.message}`);
       return null;
+    }
+  }
+
+  /**
+   * 下载封面并按魔数校验是否为合法 PNG/JPEG。
+   * 返回结构化结果（含 url/status/content-type/字节数/失败原因）供上层写可定位日志与判断回落。
+   */
+  private async fetchCardCover(url: string, timeoutMs: number): Promise<CoverFetchResult> {
+    let status: number | undefined;
+    let contentType: string | undefined;
+    let bytes: number | undefined;
+    try {
+      const resp = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+      status = resp.status;
+      contentType = resp.headers?.get?.('content-type') ?? undefined;
+      if (!resp.ok) {
+        return { ok: false, url, status, contentType, bytes, reason: `HTTP ${resp.status}` };
+      }
+      const buffer = Buffer.from(await resp.arrayBuffer());
+      bytes = buffer.length;
+      const format = detectImageFormat(buffer);
+      if (format === 'unknown') {
+        return {
+          ok: false,
+          url,
+          status,
+          contentType,
+          bytes,
+          reason: '非 PNG/JPEG 图片（魔数不匹配）',
+        };
+      }
+      return { ok: true, url, status, contentType, bytes, buffer };
+    } catch (err: any) {
+      return { ok: false, url, status, contentType, bytes, reason: err?.message ?? String(err) };
     }
   }
 

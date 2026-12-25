@@ -153,7 +153,10 @@ describe('WecomApiService 客户联系域', () => {
     await service.getExternalContact('tk', 'wmX');
     await service.markTags('tk', { externalUserId: 'wmX' });
     await service.sendWelcomeMsg('tk', { code: 'WC1', content: 'hi' });
-    await service.uploadTempImage('tk', Buffer.from('x'));
+    await service.uploadTempImage(
+      'tk',
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
     await service.getMedia('tk', 'MEDIA');
     await service.uploadTempAsset('tk', Buffer.from('x'));
     await service.uploadMomentAttachment('tk', Buffer.from('x'));
@@ -566,5 +569,67 @@ describe('WecomApiService 获客助手 customer_acquisition', () => {
       });
       await expect(fn()).rejects.toThrow(/48002/);
     }
+  });
+});
+
+describe('WecomApiService.uploadTempImage（按真实字节决定 MIME 与文件名后缀）', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+
+  beforeEach(() => {
+    fetchMock = vi.fn().mockResolvedValue({
+      json: async () => ({ errcode: 0, media_id: 'MEDIA', type: 'image' }),
+    });
+    global.fetch = fetchMock as any;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  function bodyText(): string {
+    const [, init] = fetchMock.mock.calls[0];
+    return Buffer.from(init.body).toString('latin1');
+  }
+
+  it('PNG 字节 → Content-Type: image/png + 后缀 .png（保留调用方基础名）', async () => {
+    const res = await createService().uploadTempImage('tk', PNG, 'welcome-card.png');
+    expect(res.media_id).toBe('MEDIA');
+    const body = bodyText();
+    expect(body).toContain('Content-Type: image/png');
+    expect(body).toContain('filename="welcome-card.png"');
+  });
+
+  it('JPEG 字节 → Content-Type: image/jpeg + 后缀 .jpg（即使调用方传 .png 名）', async () => {
+    await createService().uploadTempImage('tk', JPEG, 'card-cover.png');
+    const body = bodyText();
+    expect(body).toContain('Content-Type: image/jpeg');
+    expect(body).toContain('filename="card-cover.jpg"');
+  });
+
+  it('JPEG 字节 + 无后缀名 → 追加 .jpg', async () => {
+    await createService().uploadTempImage('tk', JPEG, 'cover');
+    const body = bodyText();
+    expect(body).toContain('filename="cover.jpg"');
+  });
+
+  it('非 PNG/JPEG 字节（HTML / webp / gif / 空）→ 抛明确错误且不发请求', async () => {
+    const service = createService();
+    for (const bad of [
+      Buffer.from('<!DOCTYPE html><html></html>'),
+      Buffer.from('RIFF\x24\x00\x00\x00WEBPVP8 ', 'binary'),
+      Buffer.from('GIF89a', 'ascii'),
+      Buffer.alloc(0),
+    ]) {
+      await expect(service.uploadTempImage('tk', bad, 'x.png')).rejects.toThrow(
+        /unsupported image format for wecom media\/upload/,
+      );
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('企微 errcode 40123 → 照旧抛企微 API 错误', async () => {
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 40123, errmsg: 'invalid image format' }),
+    });
+    await expect(createService().uploadTempImage('tk', PNG, 'x.png')).rejects.toThrow(/40123/);
   });
 });

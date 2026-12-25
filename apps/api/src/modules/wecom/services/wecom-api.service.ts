@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import * as crypto from 'crypto';
 import { RedisService } from '../../../shared/services/redis.service';
 import { SettingsService } from '../../settings/settings.service';
+import { detectImageFormat } from '../../../shared/utils/image-format';
 
 const WECOM_API_BASE = 'https://qyapi.weixin.qq.com/cgi-bin';
 /** 企微 API 请求超时（ms）：避免网络挂起拖过欢迎语 20s 窗口 */
@@ -808,12 +809,24 @@ export class WecomApiService {
     // 手拼 multipart 而非全局 FormData+Blob：Node 22.12 内置 undici 的 fetch+FormData
     // 上传存在请求体丢失 bug（实测 22.12.0 恒定被企微拒 44001 empty media data、22.21 正常，
     // FormData 序列化本身正常、丢在传输层）——手拼 Buffer body 对 Node 版本免疫
+    // 企微 media/upload?type=image 只接受合法 JPG/PNG，按真实字节决定 MIME 与后缀，
+    // 避免 webp/gif/HTML 兜底页顶着 image/png 上传报 40123 invalid image format。
+    const format = detectImageFormat(buffer);
+    if (format === 'unknown') {
+      throw new Error(
+        `unsupported image format for wecom media/upload (bytes=${buffer.length}, file=${filename})`,
+      );
+    }
+    const contentType = format === 'png' ? 'image/png' : 'image/jpeg';
+    const ext = format === 'png' ? '.png' : '.jpg';
     const safeName = filename.replace(/["\r\n]/g, '');
+    const baseName = safeName.replace(/\.[^./\\]*$/, '') || 'image';
+    const finalName = `${baseName}${ext}`;
     const boundary = `----meiliclub${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     const head = Buffer.from(
       `--${boundary}\r\n` +
-        `Content-Disposition: form-data; name="media"; filename="${safeName}"\r\n` +
-        `Content-Type: image/png\r\n\r\n`,
+        `Content-Disposition: form-data; name="media"; filename="${finalName}"\r\n` +
+        `Content-Type: ${contentType}\r\n\r\n`,
     );
     const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
     const body = Buffer.concat([head, buffer, tail]);
