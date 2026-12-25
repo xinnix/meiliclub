@@ -15,6 +15,8 @@ export interface StaffCardInput {
   body: string;
   appid: string;
   page: string;
+  /** 可选来源图标/头像（仅 https 公网地址生效；对应 template_card.source.icon_url） */
+  avatarUrl?: string | null;
 }
 
 /**
@@ -36,7 +38,11 @@ export function buildStaffCardPagePath(page: string): string {
   return `${withSuffix}${query}`;
 }
 
-/** 企微 message/send 模板卡片（文本通知型，点击跳小程序）请求体 */
+/**
+ * 企微 message/send 模板卡片（文本通知型，点击跳小程序）请求体。
+ * text_notice 唯一图片位是 source.icon_url（72×72 来源图标），头像放这里；
+ * 仅接受 https 公网地址（企微客户端要求可直接加载的 https 图），不合法则不带头像字段。
+ */
 export function buildStaffCardPayload(params: {
   wecomUserid: string;
   agentid: number;
@@ -44,13 +50,16 @@ export function buildStaffCardPayload(params: {
   body: string;
   appid: string;
   page: string;
+  avatarUrl?: string | null;
 }): Record<string, unknown> {
+  const avatarUrl = typeof params.avatarUrl === 'string' ? params.avatarUrl.trim() : '';
   return {
     touser: params.wecomUserid,
     msgtype: 'template_card',
     agentid: params.agentid,
     template_card: {
       card_type: 'text_notice',
+      ...(/^https:\/\//i.test(avatarUrl) ? { source: { icon_url: avatarUrl } } : {}),
       main_title: { title: params.title },
       sub_title_text: params.body,
       card_action: {
@@ -212,6 +221,7 @@ export class WecomAppMessageSender {
           body: card.body,
           appid: card.appid,
           page: card.page,
+          avatarUrl: card.avatarUrl,
         });
         const result = await this.wecomApi.sendMessage(accessToken, payload);
         // sendMessage 正常路径对 errcode≠0 已抛错；此处兜底 mock/兼容返回体

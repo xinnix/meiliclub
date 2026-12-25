@@ -63,6 +63,31 @@ describe('WecomAppMessageSender.sendStaffCard', () => {
     });
   });
 
+  it('带 https avatarUrl → template_card.source.icon_url；非 https 不输出 source', async () => {
+    const withAvatar = buildSender(CONFIGURED);
+    await withAvatar.sender.sendStaffCard('zhangxl', {
+      title: '新顾客绑定',
+      body: '顾客「小美」已绑定为您的新顾客',
+      appid: 'wx379969ae538733fc',
+      page: 'pages/customer/detail?id=u1',
+      avatarUrl: 'https://cdn.example.com/images/contact-avatar/a.jpg',
+    });
+    expect(withAvatar.sendMessage.mock.calls[0][1].template_card).toMatchObject({
+      card_type: 'text_notice',
+      source: { icon_url: 'https://cdn.example.com/images/contact-avatar/a.jpg' },
+    });
+
+    const httpAvatar = buildSender(CONFIGURED);
+    await httpAvatar.sender.sendStaffCard('zhangxl', {
+      title: '新顾客绑定',
+      body: '顾客「小美」已绑定为您的新顾客',
+      appid: 'wx379969ae538733fc',
+      page: 'pages/customer/detail?id=u1',
+      avatarUrl: 'http://wx.qlogo.cn/mmhead/a.jpg',
+    });
+    expect(httpAvatar.sendMessage.mock.calls[0][1].template_card.source).toBeUndefined();
+  });
+
   it('pagepath 常量：当前无后缀，query 保留在末尾', () => {
     expect(WECOM_CARD_PAGEPATH_SUFFIX).toBe('');
     expect(buildStaffCardPagePath('pages/customer/detail?id=u1')).toBe(

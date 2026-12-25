@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@meiliclub/database';
 import { NotifyService } from './notify.service';
 import type { WecomSendResult } from './wecom-app-message.sender';
@@ -45,18 +45,42 @@ function buildService(
   const channelBinding = { findUnique: vi.fn().mockResolvedValue(null) };
   const user = { findUnique: vi.fn().mockResolvedValue(null) };
   const employee = { findUnique: vi.fn().mockResolvedValue(null) };
+  const contact = {
+    findUnique: vi.fn().mockResolvedValue(null),
+    findFirst: vi.fn().mockResolvedValue(null),
+  };
   const settings = {
     get: (k: string) => (opts.settings ?? {})[k],
   };
   const sender = {
     sendStaffCard: vi.fn().mockResolvedValue(opts.sendResult ?? { status: 'SENT' }),
   };
+  const fileStorage = {
+    upload: vi.fn().mockResolvedValue({
+      url: 'https://cdn.example.com/images/contact-avatar/avatar.jpg',
+      fileName: 'contact-avatar.jpg',
+      fileSize: 5,
+      mimeType: 'image/jpeg',
+    }),
+  };
   const service = new NotifyService(
-    { notification, channelBinding, user, employee } as any,
+    { notification, channelBinding, user, employee, contact } as any,
     settings as any,
     sender as any,
+    fileStorage as any,
   );
-  return { service, notification, channelBinding, user, employee, settings, sender, row };
+  return {
+    service,
+    notification,
+    channelBinding,
+    user,
+    employee,
+    contact,
+    settings,
+    sender,
+    fileStorage,
+    row,
+  };
 }
 
 const baseDispatch = {
@@ -70,6 +94,10 @@ const baseDispatch = {
   linkPage: 'pages/customer/detail?id=u1',
   dedupeKey: 'STAFF.BEAUTICIAN_BOUND:evt_1',
 };
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('NotifyService.dispatch 幂等', () => {
   it('同一 dedupeKey 第二次落库 P2002 → 静默跳过，只发送一次', async () => {
@@ -226,6 +254,148 @@ describe('NotifyService.handleEvent（channel.beautician_bound）', () => {
       }),
     );
     expect(sender.sendStaffCard).not.toHaveBeenCalled();
+  });
+
+  it('User 昵称空 → 回退 Contact.nickname，头像转存后写入 payload 并随卡片发送', async () => {
+    const { service, notification, channelBinding, user, contact, sender, fileStorage } =
+      buildService();
+    channelBinding.findUnique.mockResolvedValue({
+      id: 'b1',
+      userId: 'u1',
+      storeId: 's1',
+      storeStaffId: 'st1',
+      store: { name: '滨江店' },
+      storeStaff: {
+        id: 'st1',
+        employee: { id: 'emp_1', wecomUserid: 'zhangxl', name: '张小丽' },
+      },
+    });
+    user.findUnique.mockResolvedValue({ id: 'u1', nickname: '  ' });
+    contact.findUnique.mockResolvedValue({
+      id: 'c1',
+      nickname: ' 企微小美 ',
+      avatarUrl: 'http://wx.qlogo.cn/mmhead/demo/0',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]),
+      })),
+    );
+
+    await service.handleEvent({
+      id: 'evt_3',
+      type: 'channel.beautician_bound',
+      userId: 'u1',
+      contactId: 'c1',
+      externalUserId: 'woExt1',
+      payload: { bindingId: 'b1', employeeId: 'emp_1' },
+    } as any);
+
+    expect(contact.findUnique).toHaveBeenCalledWith({
+      where: { id: 'c1' },
+      select: { id: true, nickname: true, avatarUrl: true },
+    });
+    expect(fileStorage.upload).toHaveBeenCalledWith(
+      expect.objectContaining({ mimetype: 'image/jpeg', originalname: 'contact-avatar.jpg' }),
+      'images/contact-avatar',
+    );
+    expect(notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          body: '顾客「企微小美」已绑定为您的新顾客（滨江店）',
+          payload: expect.objectContaining({
+            contactId: 'c1',
+            avatarUrl: 'https://cdn.example.com/images/contact-avatar/avatar.jpg',
+          }),
+        }),
+      }),
+    );
+    expect(sender.sendStaffCard).toHaveBeenCalledWith(
+      'zhangxl',
+      expect.objectContaining({
+        avatarUrl: 'https://cdn.example.com/images/contact-avatar/avatar.jpg',
+      }),
+    );
+  });
+
+  it('User 与 Contact 昵称都空 → 「新顾客」兜底；头像下载失败降级无图仍出卡', async () => {
+    const { service, notification, channelBinding, user, contact, sender, fileStorage } =
+      buildService();
+    channelBinding.findUnique.mockResolvedValue({
+      id: 'b1',
+      userId: 'u1',
+      storeId: 's1',
+      storeStaffId: 'st1',
+      store: { name: '滨江店' },
+      storeStaff: {
+        id: 'st1',
+        employee: { id: 'emp_1', wecomUserid: 'zhangxl', name: '张小丽' },
+      },
+    });
+    user.findUnique.mockResolvedValue({ id: 'u1', nickname: null });
+    contact.findFirst.mockResolvedValue({
+      id: 'c1',
+      nickname: '   ',
+      avatarUrl: 'http://wx.qlogo.cn/mmhead/demo/0',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: false, status: 404 })),
+    );
+
+    await service.handleEvent({
+      id: 'evt_4',
+      type: 'channel.beautician_bound',
+      userId: 'u1',
+      payload: { bindingId: 'b1', employeeId: 'emp_1' },
+    } as any);
+
+    expect(fileStorage.upload).not.toHaveBeenCalled();
+    expect(notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          body: '顾客「新顾客」已绑定为您的新顾客（滨江店）',
+          payload: expect.not.objectContaining({ avatarUrl: expect.anything() }),
+        }),
+      }),
+    );
+    const sentCard = sender.sendStaffCard.mock.calls[0][1];
+    expect(sentCard.avatarUrl).toBeUndefined();
+  });
+
+  it('按 event.externalUserId 回退定位 Contact（无 contactId 时）', async () => {
+    const { service, channelBinding, user, contact } = buildService();
+    channelBinding.findUnique.mockResolvedValue({
+      id: 'b1',
+      userId: 'u1',
+      storeId: null,
+      storeStaffId: 'st1',
+      store: null,
+      storeStaff: { id: 'st1', employee: { id: 'emp_1', wecomUserid: 'zhangxl', name: '张' } },
+    });
+    user.findUnique.mockResolvedValue({ id: 'u1', nickname: null });
+    contact.findUnique.mockImplementation(async ({ where }: any) =>
+      where.externalUserId === 'woExt9'
+        ? { id: 'c9', nickname: '外部昵称', avatarUrl: null }
+        : null,
+    );
+
+    await service.handleEvent({
+      id: 'evt_5',
+      type: 'channel.beautician_bound',
+      userId: 'u1',
+      externalUserId: 'woExt9',
+      payload: { bindingId: 'b1', employeeId: 'emp_1' },
+    } as any);
+
+    expect(contact.findUnique).toHaveBeenCalledWith({
+      where: { externalUserId: 'woExt9' },
+      select: { id: true, nickname: true, avatarUrl: true },
+    });
+    expect(contact.findFirst).not.toHaveBeenCalled();
   });
 });
 

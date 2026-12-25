@@ -4,6 +4,8 @@ import { Prisma } from '@meiliclub/database';
 import type { Event, Notification } from '@meiliclub/database';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { FileStorageService } from '../../shared/services/file-storage.service';
+import { detectImageFormat } from '../../shared/utils/image-format';
 import {
   getNotifyRule,
   resolveNotifyEnabled,
@@ -20,6 +22,11 @@ import {
 export const NOTIFY_MAX_RETRY = 3;
 /** 单轮定时重试扫描上限 */
 const RETRY_BATCH_SIZE = 50;
+/** 卡片头像下载超时（ms）与大小上限（字节）：避免坏头像拖慢/打爆通知派发 */
+const CARD_AVATAR_FETCH_TIMEOUT_MS = 5_000;
+const CARD_AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+/** 企微客户端加载不到的主机（本地地址发卡不可用） */
+const NON_PUBLIC_HOST_RE = /^(localhost|127\.)/;
 
 export interface DispatchInput {
   bizType: string;
@@ -57,6 +64,7 @@ export class NotifyService {
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly sender: WecomAppMessageSender,
+    private readonly fileStorage: FileStorageService,
   ) {}
 
   /** 统一派发入口（幂等；异常收敛为 warn + null） */
@@ -126,35 +134,44 @@ export class NotifyService {
       return null;
     }
 
-    const [binding, user] = await Promise.all([
-      this.prisma.channelBinding.findUnique({
-        where: { id: bindingId },
-        select: {
-          id: true,
-          userId: true,
-          storeId: true,
-          storeStaffId: true,
-          store: { select: { name: true } },
-          storeStaff: {
-            select: {
-              id: true,
-              employee: { select: { id: true, wecomUserid: true, name: true } },
-            },
+    const binding = await this.prisma.channelBinding.findUnique({
+      where: { id: bindingId },
+      select: {
+        id: true,
+        userId: true,
+        storeId: true,
+        storeStaffId: true,
+        store: { select: { name: true } },
+        storeStaff: {
+          select: {
+            id: true,
+            employee: { select: { id: true, wecomUserid: true, name: true } },
           },
         },
-      }),
-      event.userId
-        ? this.prisma.user.findUnique({
-            where: { id: event.userId },
-            select: { id: true, nickname: true },
-          })
-        : Promise.resolve(null),
-    ]);
-
+      },
+    });
     if (!binding) {
       this.logger.warn(`channel.beautician_bound 找不到绑定 bindingId=${bindingId}`);
       return null;
     }
+
+    const customerId = binding.userId ?? event.userId ?? '';
+    const payloadContactId = typeof payload.contactId === 'string' ? payload.contactId : '';
+    // 昵称/头像数据源：User.nickname 优先，Contact.nickname 兜底（加好友回调回填的企微昵称）；
+    // Contact 按事件 contactId → externalUserId → binding.userId 逐级定位。
+    const [user, contact] = await Promise.all([
+      customerId
+        ? this.prisma.user.findUnique({
+            where: { id: customerId },
+            select: { id: true, nickname: true },
+          })
+        : Promise.resolve(null),
+      this.findCustomerContact({
+        contactId: event.contactId ?? payloadContactId,
+        externalUserId: event.externalUserId,
+        userId: binding.userId ?? event.userId,
+      }),
+    ]);
 
     // 接收人：StoreStaff 配对的 Employee；未配对时回退事件 payload.employeeId 查 Employee
     let employee: { id: string; wecomUserid: string | null; name: string } | null =
@@ -174,13 +191,15 @@ export class NotifyService {
       return null;
     }
     const wecomUserid = employee?.wecomUserid ?? null;
-    const customerId = binding.userId ?? event.userId ?? '';
+    const customerNickname = user?.nickname?.trim() || contact?.nickname?.trim() || null;
+    const avatarUrl = await this.prepareCardAvatarUrl(contact?.avatarUrl);
 
     const rule = getNotifyRule('STAFF.BEAUTICIAN_BOUND')!;
     const card = rule.buildCard({
       vars: {
         customerId,
-        customerNickname: user?.nickname ?? null,
+        customerNickname,
+        customerAvatarUrl: avatarUrl,
         storeName: binding.store?.name ?? null,
       },
       settings: this.settings,
@@ -200,11 +219,93 @@ export class NotifyService {
         bindingId,
         employeeId,
         customerId,
+        contactId: contact?.id ?? null,
         storeId: binding.storeId ?? null,
+        ...(avatarUrl ? { avatarUrl } : {}),
       },
       dedupeKey: `${rule.bizType}:${event.id}`,
       skipReason: wecomUserid ? null : 'SKIPPED_NO_WECOM_USERID',
     });
+  }
+
+  /** 按事件线索定位顾客 Contact（contactId 最准，其次 externalUserId，最后同 userId 的最近联系人） */
+  private async findCustomerContact(input: {
+    contactId?: string | null;
+    externalUserId?: string | null;
+    userId?: string | null;
+  }): Promise<{ id: string; nickname: string | null; avatarUrl: string | null } | null> {
+    const select = { id: true, nickname: true, avatarUrl: true };
+    if (input.contactId) {
+      const byId = await this.prisma.contact.findUnique({
+        where: { id: input.contactId },
+        select,
+      });
+      if (byId) return byId;
+    }
+    if (input.externalUserId) {
+      const byExternal = await this.prisma.contact.findUnique({
+        where: { externalUserId: input.externalUserId },
+        select,
+      });
+      if (byExternal) return byExternal;
+    }
+    if (input.userId) {
+      return this.prisma.contact.findFirst({
+        where: { userId: input.userId },
+        orderBy: { lastActiveAt: 'desc' },
+        select,
+      });
+    }
+    return null;
+  }
+
+  /**
+   * 通知卡片头像：企微/第三方头像 URL 有时效且可能非 https，下载校验（PNG/JPEG 魔数）
+   * 后转存到仓库文件存储，返回企微客户端可直接加载的 https 公网地址。
+   * 任何一步失败（下载/格式/上传/地址非公网 https）都降级 null，无图仍出卡。
+   */
+  private async prepareCardAvatarUrl(raw: string | null | undefined): Promise<string | null> {
+    const source = typeof raw === 'string' ? raw.trim() : '';
+    if (!source) return null;
+    try {
+      const resp = await fetch(source, {
+        signal: AbortSignal.timeout(CARD_AVATAR_FETCH_TIMEOUT_MS),
+      });
+      if (!resp.ok) {
+        this.logger.warn(`通知卡片头像下载失败（降级无图）status=${resp.status} url=${source}`);
+        return null;
+      }
+      const buffer = Buffer.from(await resp.arrayBuffer());
+      if (buffer.length > CARD_AVATAR_MAX_BYTES) {
+        this.logger.warn(`通知卡片头像过大（降级无图）bytes=${buffer.length} url=${source}`);
+        return null;
+      }
+      const format = detectImageFormat(buffer);
+      if (format === 'unknown') {
+        this.logger.warn(`通知卡片头像格式不支持（降级无图）bytes=${buffer.length} url=${source}`);
+        return null;
+      }
+      const stored = await this.fileStorage.upload(
+        {
+          fieldname: 'media',
+          originalname: `contact-avatar.${format === 'png' ? 'png' : 'jpg'}`,
+          encoding: '7bit',
+          mimetype: format === 'png' ? 'image/png' : 'image/jpeg',
+          size: buffer.length,
+          buffer,
+        },
+        'images/contact-avatar',
+      );
+      const usable = toPublicHttpsUrl(stored.url);
+      if (!usable) {
+        this.logger.warn(`通知卡片头像转存地址不可公网 https 加载（降级无图）: ${stored.url}`);
+        return null;
+      }
+      return usable;
+    } catch (err) {
+      this.logger.warn(`通知卡片头像处理失败（降级无图）url=${source}: ${(err as Error).message}`);
+      return null;
+    }
   }
 
   /**
@@ -279,11 +380,13 @@ export class NotifyService {
       });
     }
 
+    const avatarUrl = extractNotificationAvatarUrl(row.payload);
     const result = await this.sender.sendStaffCard(row.wecomUserid, {
       title: row.title,
       body: row.body,
       appid: row.linkAppid ?? '',
       page: row.linkPage ?? '',
+      ...(avatarUrl ? { avatarUrl } : {}),
     });
 
     const updated = await this.prisma.notification.update({
@@ -301,5 +404,24 @@ export class NotifyService {
       );
     }
     return updated;
+  }
+}
+
+/** 从 Notification.payload 取已转存的卡片头像地址（缺省/非法类型 → null） */
+function extractNotificationAvatarUrl(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const raw = (payload as Record<string, unknown>).avatarUrl;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+/** 仅放行公网 https 地址（企微卡片 source.icon_url 要求客户端可直接加载） */
+function toPublicHttpsUrl(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:') return null;
+    if (NON_PUBLIC_HOST_RE.test(url.hostname)) return null;
+    return raw;
+  } catch {
+    return null;
   }
 }

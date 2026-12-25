@@ -211,14 +211,17 @@ export class OneidMergeService {
   }
 
   /**
-   * 企微好友通道：externalcontact/get 拉 unionid + phone → 找 Contact → 补 phone + applyMerge。
-   * 供加好友事件（fire-and-forget）使用，失败由调用方降级。
+   * 企微好友通道：externalcontact/get 拉 nick/avatar/gender + unionid + phone → 找 Contact
+   * → 补档案字段 + phone + applyMerge。供加好友事件（fire-and-forget）使用，失败由调用方降级。
    * B1 补桥：phone（缺省 remark_phone）仅空写落 Contact.phone——手机号副通道的数据来源，
    * unionid 取不到（开放平台未绑定）时 phone 仍独立落库。
+   * 昵称/头像/性别同样在加好友回调顺手落库（员工端绑定通知卡片展示顾客真实昵称/头像的数据来源）。
    */
   async syncExternalContact(corpId: string, externalUserId: string): Promise<void> {
     const detail = await this.fetchExternalDetail(corpId, externalUserId);
-    if (!detail.unionId && !detail.phone) return;
+    if (!detail.unionId && !detail.phone && !detail.name && !detail.avatarUrl && !detail.gender) {
+      return;
+    }
 
     const contact = await this.prisma.contact.findFirst({
       where: { OR: [{ externalUserId }, { openId: externalUserId }] },
@@ -226,8 +229,49 @@ export class OneidMergeService {
     });
     if (!contact) return;
 
+    await this.backfillContactProfile(contact.id, detail);
     await this.backfillContactPhone(contact.id, detail.phone);
     await this.applyMerge(contact.id, detail.unionId);
+  }
+
+  /**
+   * Contact 昵称/头像/性别 仅空写回填（加好友回调 externalcontact/get 顺手落库）：
+   * - nickname / avatarUrl：为空（null 或空串）才写，不覆盖人工维护或既有值；
+   * - gender：Contact 默认 0（未知），仅当企微返回 1 男 / 2 女 且库内仍为 0 时写入。
+   * 失败由调用方降级（不阻断绑定/归并）。
+   */
+  async backfillContactProfile(
+    contactId: string,
+    profile: { name?: string | null; avatarUrl?: string | null; gender?: number | null },
+  ): Promise<void> {
+    const tasks: Promise<unknown>[] = [];
+    const name = typeof profile.name === 'string' ? profile.name.trim() : '';
+    if (name) {
+      tasks.push(
+        this.prisma.contact.updateMany({
+          where: { id: contactId, OR: [{ nickname: null }, { nickname: '' }] },
+          data: { nickname: name },
+        }),
+      );
+    }
+    const avatarUrl = typeof profile.avatarUrl === 'string' ? profile.avatarUrl.trim() : '';
+    if (avatarUrl) {
+      tasks.push(
+        this.prisma.contact.updateMany({
+          where: { id: contactId, OR: [{ avatarUrl: null }, { avatarUrl: '' }] },
+          data: { avatarUrl },
+        }),
+      );
+    }
+    if (profile.gender === 1 || profile.gender === 2) {
+      tasks.push(
+        this.prisma.contact.updateMany({
+          where: { id: contactId, gender: 0 },
+          data: { gender: profile.gender },
+        }),
+      );
+    }
+    if (tasks.length) await Promise.all(tasks);
   }
 
   /**
@@ -262,12 +306,18 @@ export class OneidMergeService {
     }
   }
 
-  /** 企微好友详情（externalcontact/get）：unionid + phone（缺省 remark_phone），失败/未配置降级双 null */
+  /** 企微好友详情（externalcontact/get）：昵称/头像/性别 + unionid + phone，失败/未配置降级全 null */
   private async fetchExternalDetail(
     corpId: string,
     externalUserId: string,
-  ): Promise<{ unionId: string | null; phone: string | null }> {
-    const empty = { unionId: null, phone: null };
+  ): Promise<{
+    unionId: string | null;
+    phone: string | null;
+    name: string | null;
+    avatarUrl: string | null;
+    gender: number | null;
+  }> {
+    const empty = { unionId: null, phone: null, name: null, avatarUrl: null, gender: null };
     const secret = this.settings.get('WX_WORK_SIDEBAR_SECRET') ?? '';
     if (!secret || !corpId) return empty;
 
@@ -278,6 +328,9 @@ export class OneidMergeService {
       return {
         unionId: info?.unionid ?? null,
         phone: info?.phone ?? info?.remark_phone ?? null,
+        name: typeof info?.name === 'string' ? info.name : null,
+        avatarUrl: typeof info?.avatar === 'string' ? info.avatar : null,
+        gender: typeof info?.gender === 'number' ? info.gender : null,
       };
     } catch (err: any) {
       this.logger.warn(`企微好友详情获取失败（降级跳过）: ${externalUserId} ${err.message}`);
