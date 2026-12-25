@@ -13,10 +13,19 @@ export interface MallProduct {
   coverImage?: string
   images?: string[]
   category?: string
+  categoryId?: string | null
   priceFen: number
   originalPriceFen?: number
   features?: unknown
   stock?: number | null // 售卖库存；null/缺省 = 不限，0 = 售罄
+}
+
+/** 商城分类（公开接口 GET /products/categories：仅 ACTIVE 且有上架商品，按 sort 排序） */
+export interface MallProductCategory {
+  id: string
+  name: string
+  sort?: number
+  productCount?: number
 }
 
 /** 首页「今日为你选」条目：商品 + 选品理由（reason=null 前端回落 shortDescription） */
@@ -176,6 +185,10 @@ export function formatPrice(fen: number): string {
 
 export const productApi = {
   listActive: () => http.get<MallProduct[]>(API_ENDPOINTS.productsActive),
+  listCategories: () =>
+    http.get<MallProductCategory[]>(API_ENDPOINTS.productsCategories, undefined, {
+      showLoading: false,
+    }),
   listRecommendations: () =>
     http.get<MallRecommendProduct[]>(API_ENDPOINTS.productsRecommendations),
   getBySlug: (slug: string) => http.get<MallProduct>(API_ENDPOINTS.productDetail(slug)),

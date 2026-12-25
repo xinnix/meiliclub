@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   App,
   AutoComplete,
@@ -50,7 +50,7 @@ import {
 
 interface RuleFormValues {
   scope: ProfitSharingRuleScope;
-  category?: string;
+  categoryId?: string;
   productId?: string;
   payeeType: ProfitSharingPayeeType;
   dealerRatePercent?: number | null;
@@ -64,7 +64,7 @@ interface RuleFormValues {
 
 const DEFAULT_FORM_VALUES: RuleFormValues = {
   scope: 'DEFAULT',
-  category: undefined,
+  categoryId: undefined,
   productId: undefined,
   payeeType: 'BRAND',
   dealerRatePercent: 0,
@@ -112,7 +112,9 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
   const [editingRule, setEditingRule] = useState<ProfitSharingRuleView | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [categoryOptions, setCategoryOptions] = useState<{ value: string }[]>([]);
+  const [categoryRows, setCategoryRows] = useState<{ id: string; name: string; status: string }[]>(
+    [],
+  );
   const [productOptions, setProductOptions] = useState<{ value: string; label: string }[]>([]);
   const [productNames, setProductNames] = useState<Record<string, string>>({});
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -126,36 +128,44 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
   const watchBrand = Form.useWatch('brandRatePercent', form);
   const watchProductId = Form.useWatch('productId', form);
 
-  const allRulesQuery = useQuery({
-    queryKey: ['settlement', 'rules', 'all'],
-    queryFn: () => trpc.settlement.listRules.query({}),
-    enabled: modalOpen,
-  });
-  const allRules = useMemo(
-    () => (allRulesQuery.data?.items ?? []) as ProfitSharingRuleView[],
-    [allRulesQuery.data],
-  );
-
+  /** 分账类目绑定商品分类（ProductCategory）；拉全量（含停用用于回显，停用项不可选） */
   const loadCategories = useCallback(async () => {
     try {
-      const res = await trpc.product.getMany.query({ pageSize: 200 });
-      const set = new Set<string>();
-      for (const p of (res?.items ?? []) as { category?: string | null }[]) {
-        if (p.category?.trim()) set.add(p.category.trim());
-      }
-      for (const r of allRules) {
-        if (r.scope === 'CATEGORY' && r.category?.trim()) set.add(r.category.trim());
-      }
-      setCategoryOptions([...set].sort().map((value) => ({ value })));
+      const res = await trpc.productCategory?.list?.query({ includeArchived: true });
+      setCategoryRows(Array.isArray(res) ? res : []);
     } catch {
-      // 无 product:read 权限时仍可自由输入类目
-      setCategoryOptions(
-        [...new Set(allRules.map((r) => r.category).filter((v): v is string => !!v))].map(
-          (value) => ({ value }),
-        ),
-      );
+      setCategoryRows([]);
     }
-  }, [trpc, allRules]);
+  }, [trpc]);
+
+  useEffect(() => {
+    void loadCategories();
+  }, [loadCategories]);
+
+  const categoryNameById = useMemo(
+    () => new Map(categoryRows.map((row) => [row.id, row.name])),
+    [categoryRows],
+  );
+  const LEGACY_CATEGORY_PREFIX = '__legacy_category__:';
+  const legacyRuleCategoryName =
+    editingRule?.scope === 'CATEGORY' && !editingRule.categoryId && editingRule.category
+      ? editingRule.category.trim()
+      : '';
+  const categorySelectOptions = [
+    ...(legacyRuleCategoryName
+      ? [
+          {
+            value: `${LEGACY_CATEGORY_PREFIX}${legacyRuleCategoryName}`,
+            label: `${legacyRuleCategoryName}（历史文本类目）`,
+          },
+        ]
+      : []),
+    ...categoryRows.map((row) => ({
+      value: row.id,
+      label: row.status === 'ACTIVE' ? row.name : `${row.name}（已停用）`,
+      disabled: row.status !== 'ACTIVE',
+    })),
+  ];
 
   const loadProducts = useCallback(
     async (search?: string) => {
@@ -210,7 +220,11 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     form.resetFields();
     form.setFieldsValue({
       scope: row.scope,
-      category: row.category ?? undefined,
+      categoryId: row.categoryId
+        ? row.categoryId
+        : row.category
+          ? `${LEGACY_CATEGORY_PREFIX}${row.category.trim()}`
+          : undefined,
       productId: row.productId ?? undefined,
       payeeType: row.payeeType === 'STORE' ? 'STORE' : 'BRAND',
       dealerRatePercent: bpsToPercentNumber(row.dealerRateBps),
@@ -264,9 +278,18 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
       setSubmitError(rateError);
       return;
     }
+    const selectedCategory = String(values.categoryId ?? '').trim();
+    const isLegacyCategory = selectedCategory.startsWith(LEGACY_CATEGORY_PREFIX);
     const payload = {
       scope: values.scope,
-      category: values.scope === 'CATEGORY' ? String(values.category ?? '').trim() : null,
+      categoryId:
+        values.scope === 'CATEGORY' && selectedCategory && !isLegacyCategory
+          ? selectedCategory
+          : null,
+      category:
+        values.scope === 'CATEGORY' && isLegacyCategory
+          ? selectedCategory.slice(LEGACY_CATEGORY_PREFIX.length)
+          : null,
       productId: values.scope === 'PRODUCT' ? String(values.productId ?? '').trim() : null,
       payeeType,
       dealerRateBps: percentToBps(Number(values.dealerRatePercent ?? 0)),
@@ -345,7 +368,9 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
           return (
             <Space size={6} wrap>
               <Tag color={meta.color}>{meta.label}</Tag>
-              {row.scope === 'CATEGORY' && <span>{row.category || '—'}</span>}
+              {row.scope === 'CATEGORY' && (
+                <span>{categoryNameById.get(row.categoryId ?? '') || row.category || '—'}</span>
+              )}
               {row.scope === 'PRODUCT' && (
                 <span>
                   {productNames[row.productId ?? ''] || '商品'}
@@ -485,9 +510,9 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
         ),
       },
     ],
-    // openEdit 为渲染期重新创建的轻量回调，依赖 togglingId/productNames 即可
+    // openEdit 为渲染期重新创建的轻量回调，依赖 togglingId/productNames/categoryNameById 即可
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [togglingId, productNames],
+    [togglingId, productNames, categoryNameById],
   );
 
   const hasActiveFilters = Boolean(filters.scope || filters.enabled !== undefined);
@@ -681,21 +706,19 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
           {watchScope === 'CATEGORY' && (
             <Form.Item
               label={
-                <Tooltip title="匹配商品主档的分类字段（Product.category）">
+                <Tooltip title="绑定商城商品分类（ProductCategory）；历史未迁移规则按类目文本兜底匹配">
                   <span>商品类目</span>
                 </Tooltip>
               }
-              name="category"
-              rules={[{ required: true, whitespace: true, message: '请填写类目' }]}
+              name="categoryId"
+              rules={[{ required: true, message: '请选择商品类目' }]}
             >
-              <AutoComplete
-                options={categoryOptions}
-                placeholder="输入或选择现有类目"
-                filterOption={(input, option) =>
-                  String(option?.value ?? '')
-                    .toLowerCase()
-                    .includes(input.toLowerCase())
-                }
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                options={categorySelectOptions}
+                placeholder="选择商品分类"
               />
             </Form.Item>
           )}

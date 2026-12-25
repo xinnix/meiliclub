@@ -45,3 +45,29 @@ describe('ProductController.getBySlug（详情可达）', () => {
     });
   });
 });
+
+describe('ProductController.getActive / getCategories 分类字段', () => {
+  it('getActive select 包含 categoryId', async () => {
+    const { controller, prisma } = makeController(null);
+    await controller.getActive();
+    expect(prisma.product.findMany.mock.calls[0][0].select).toMatchObject({ categoryId: true });
+  });
+
+  it('getCategories 只返回 ACTIVE 且有上架可售商品的分类，按 sort 升序，带 productCount', async () => {
+    const prisma: any = {
+      productCategory: {
+        findMany: vi.fn(async () => [{ id: 'c1', name: '精华', sort: 1, _count: { products: 2 } }]),
+      },
+    };
+    const controller = new ProductController(prisma, { getRecommendations: vi.fn() } as any);
+    const res = await controller.getCategories();
+    expect(res).toEqual({ data: [{ id: 'c1', name: '精华', sort: 1, productCount: 2 }] });
+    const args = prisma.productCategory.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({
+      status: 'ACTIVE',
+      deletedAt: null,
+      products: { some: { status: 'ACTIVE', deletedAt: null, marketingOnly: false } },
+    });
+    expect(args.orderBy).toEqual([{ sort: 'asc' }, { createdAt: 'asc' }]);
+  });
+});

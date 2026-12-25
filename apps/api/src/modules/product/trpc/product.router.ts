@@ -1,8 +1,14 @@
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
 import { CreateProductSchema, UpdateProductSchema } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
 import { permissionProcedure, publicProcedure } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ConflictException, ErrorCodes } from '../../../core/exceptions';
+import {
+  findCategoryById,
+  normalizeCategoryText,
+  resolveOrCreateCategoryByName,
+} from '../services/product-category.util';
 
 const productGetManySchema = z
   .object({
@@ -92,9 +98,33 @@ export const productRouter = createCrudRouterWithCustom(
             ErrorCodes.PRODUCT_SLUG_EXISTS,
           );
 
+        const { category: rawCategory, categoryId: rawCategoryId, ...rest } = data as any;
+        let categoryId: string | null = null;
+        let category: string | null = null;
+        if (rawCategoryId !== undefined) {
+          if (rawCategoryId) {
+            const cat = await findCategoryById(ctx.prisma, rawCategoryId);
+            if (!cat) {
+              throw new TRPCError({ code: 'BAD_REQUEST', message: '商品分类不存在' });
+            }
+            categoryId = cat.id;
+            category = cat.name;
+          }
+        } else if (rawCategory !== undefined) {
+          // 兼容旧入参：只传文本分类时按名称查找或新建分类并绑定 categoryId
+          const name = normalizeCategoryText(rawCategory);
+          if (name) {
+            const cat = await resolveOrCreateCategoryByName(ctx.prisma, name);
+            categoryId = cat.id;
+            category = cat.name;
+          }
+        }
+
         return ctx.prisma.product.create({
           data: {
-            ...data,
+            ...rest,
+            categoryId,
+            category,
             features: data.features ?? [],
             images: data.images ?? [],
             createdById: ctx.user?.id,
@@ -129,9 +159,36 @@ export const productRouter = createCrudRouterWithCustom(
             );
         }
 
+        const { category: rawCategory, categoryId: rawCategoryId, ...rest } = data as any;
+        const updateData: any = { ...rest, updatedById: ctx.user?.id };
+        if (rawCategoryId !== undefined) {
+          if (rawCategoryId === null) {
+            updateData.categoryId = null;
+            updateData.category = null;
+          } else {
+            const cat = await findCategoryById(ctx.prisma, rawCategoryId);
+            if (!cat) {
+              throw new TRPCError({ code: 'BAD_REQUEST', message: '商品分类不存在' });
+            }
+            updateData.categoryId = cat.id;
+            updateData.category = cat.name;
+          }
+        } else if (rawCategory !== undefined) {
+          // 兼容旧入参：只传文本分类时按名称查找或新建分类并绑定 categoryId；空值清空绑定
+          const name = normalizeCategoryText(rawCategory);
+          if (name) {
+            const cat = await resolveOrCreateCategoryByName(ctx.prisma, name);
+            updateData.categoryId = cat.id;
+            updateData.category = cat.name;
+          } else {
+            updateData.categoryId = null;
+            updateData.category = null;
+          }
+        }
+
         return ctx.prisma.product.update({
           where: { id },
-          data: { ...data, updatedById: ctx.user?.id },
+          data: updateData,
           include: input.include,
           select: input.select,
         });
@@ -171,6 +228,7 @@ export const productRouter = createCrudRouterWithCustom(
           billingCycle: true,
           features: true,
           category: true,
+          categoryId: true,
           trialDays: true,
         },
       });

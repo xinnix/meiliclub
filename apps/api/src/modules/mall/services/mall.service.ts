@@ -303,9 +303,11 @@ export class MallService {
     const order = await this.prisma.order.findFirst({
       where: { orderNo, userId },
       include: {
-        product: { select: { name: true, category: true } },
+        product: { select: { name: true, category: true, categoryId: true } },
         gift: { select: { name: true } },
-        items: { include: { product: { select: { name: true, category: true } } } },
+        items: {
+          include: { product: { select: { name: true, category: true, categoryId: true } } },
+        },
       },
     });
     if (!order) throw new NotFoundException('订单不存在');
@@ -341,6 +343,8 @@ export class MallService {
       try {
         const productId =
           (order as { productId?: string | null }).productId ?? order.items?.[0]?.productId ?? null;
+        const productCategoryId =
+          order.product?.categoryId ?? order.items?.[0]?.product?.categoryId ?? null;
         const productCategory =
           order.product?.category ?? order.items?.[0]?.product?.category ?? null;
         const rules = await this.prisma.profitSharingRule.findMany({ where: { enabled: true } });
@@ -349,6 +353,7 @@ export class MallService {
           productId,
           productCategory,
           new Date(),
+          productCategoryId,
         );
         rulePayeeType = normalizeRulePayeeType(hit?.payeeType);
       } catch (err) {

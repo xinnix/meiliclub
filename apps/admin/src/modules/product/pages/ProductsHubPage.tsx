@@ -1,10 +1,37 @@
 import { useState } from 'react';
 import { Segmented, Space, Typography } from 'antd';
 import { HighlightOutlined, QrcodeOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { isSuperAdminUser } from '@meiliclub/shared';
 import { StandardTabbedPage } from '../../../shared/components';
+import { useAuth } from '../../../shared/auth';
 import { ProductListPage } from './ProductListPage';
+import { ProductCategoryListPage } from './ProductCategoryListPage';
 import { SkinServiceItemListPage, ServiceCategoryListPage } from '../../skin';
 import { ItemcodeCategoryListPage, ItemcodeProductListPage } from '../../itemcode';
+
+function MallProductTabContent() {
+  const { user } = useAuth();
+  const canReadCategories =
+    isSuperAdminUser(user) || (user?.permissions ?? []).includes('productCategory:read');
+  const [subView, setSubView] = useState<'products' | 'categories'>('products');
+  return (
+    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      <Segmented
+        value={subView}
+        onChange={(v) => setSubView(v as 'products' | 'categories')}
+        options={[
+          { label: '商品列表', value: 'products' },
+          ...(canReadCategories ? [{ label: '分类管理', value: 'categories' }] : []),
+        ]}
+      />
+      {subView === 'categories' && canReadCategories ? (
+        <ProductCategoryListPage />
+      ) : (
+        <ProductListPage />
+      )}
+    </Space>
+  );
+}
 
 function SkinServiceTabContent() {
   const [subView, setSubView] = useState<'items' | 'categories'>('items');
@@ -60,7 +87,7 @@ export function ProductsHubPage() {
           label: '商城商品',
           icon: <ShoppingOutlined />,
           permission: 'product:read',
-          children: <ProductListPage />,
+          children: <MallProductTabContent />,
         },
         {
           key: 'services',

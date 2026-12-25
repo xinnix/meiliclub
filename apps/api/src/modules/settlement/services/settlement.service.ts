@@ -119,8 +119,47 @@ export class SettlementService {
     return { items: items as RuleRecord[], capBps: this.getCapBps() };
   }
 
-  private normalizeRuleFields(input: {
+  /**
+   * 解析 CATEGORY 规则的分类绑定：
+   * - 传 categoryId（新口径）：校验分类存在且未软删；
+   * - 只传 category 文本（旧调用方）：按名称查未软删分类，不存在则新建；
+   * - 返回 categoryId + 同步的冗余 category 文本。
+   */
+  private async resolveRuleCategory(input: {
+    categoryId?: string | null;
+    category?: string | null;
+  }): Promise<{ categoryId: string; category: string }> {
+    const rawCategoryId = input.categoryId?.trim() ?? '';
+    if (rawCategoryId) {
+      const row = await this.prisma.productCategory.findFirst({
+        where: { id: rawCategoryId, deletedAt: null },
+        select: { id: true, name: true },
+      });
+      if (!row) {
+        throw new ValidationException('商品分类不存在');
+      }
+      return { categoryId: row.id, category: row.name };
+    }
+    const rawCategoryName = input.category?.trim() ?? '';
+    if (!rawCategoryName) {
+      throw new ValidationException('CATEGORY 规则必须填写类目');
+    }
+    const existing = await this.prisma.productCategory.findFirst({
+      where: { name: rawCategoryName, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    const row =
+      existing ??
+      (await this.prisma.productCategory.create({
+        data: { name: rawCategoryName, status: 'ACTIVE' },
+        select: { id: true, name: true },
+      }));
+    return { categoryId: row.id, category: row.name };
+  }
+
+  private async normalizeRuleFields(input: {
     scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
+    categoryId?: string | null;
     category?: string | null;
     productId?: string | null;
     payeeType?: ProfitSharingPayeeType;
@@ -133,10 +172,19 @@ export class SettlementService {
     effectiveTo?: Date | null;
   }) {
     const scope = input.scope;
-    const category = scope === 'CATEGORY' ? (input.category?.trim() ?? null) : null;
+    let categoryId: string | null = null;
+    let category: string | null = null;
+    if (scope === 'CATEGORY') {
+      const resolved = await this.resolveRuleCategory({
+        categoryId: input.categoryId,
+        category: input.category,
+      });
+      categoryId = resolved.categoryId;
+      category = resolved.category;
+    }
     const productId = scope === 'PRODUCT' ? (input.productId?.trim() ?? null) : null;
-    if (scope === 'CATEGORY' && !category) {
-      throw new ValidationException('CATEGORY 规则必须填写类目');
+    if (scope === 'PRODUCT' && !productId) {
+      throw new ValidationException('PRODUCT 规则必须填写商品');
     }
     if (scope === 'PRODUCT' && !productId) {
       throw new ValidationException('PRODUCT 规则必须填写商品');
@@ -156,6 +204,7 @@ export class SettlementService {
     }
     return {
       scope,
+      categoryId,
       category,
       productId,
       payeeType,
@@ -166,9 +215,19 @@ export class SettlementService {
     };
   }
 
-  private dimensionWhere(scope: string, category: string | null, productId: string | null) {
+  private dimensionWhere(
+    scope: string,
+    categoryId: string | null,
+    category: string | null,
+    productId: string | null,
+  ) {
     if (scope === 'DEFAULT') return { scope: 'DEFAULT' as const, category: null, productId: null };
-    if (scope === 'CATEGORY') return { scope: 'CATEGORY' as const, category, productId: null };
+    if (scope === 'CATEGORY') {
+      // 新口径唯一维度 = categoryId；历史未迁移（categoryId 为空）规则按文本兜底
+      return categoryId
+        ? { scope: 'CATEGORY' as const, categoryId, productId: null }
+        : { scope: 'CATEGORY' as const, category: category ?? null, productId: null };
+    }
     return { scope: 'PRODUCT' as const, category: null, productId };
   }
 
@@ -182,6 +241,7 @@ export class SettlementService {
   private async validateRuleBeforeSave(
     input: {
       scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
+      categoryId: string | null;
       category: string | null;
       productId: string | null;
       payeeType: ProfitSharingPayeeType;
@@ -199,7 +259,12 @@ export class SettlementService {
       throw new ValidationException(rateIssue.message, rateIssue.details);
     }
 
-    const dimension = this.dimensionWhere(input.scope, input.category, input.productId);
+    const dimension = this.dimensionWhere(
+      input.scope,
+      input.categoryId,
+      input.category,
+      input.productId,
+    );
     const duplicate = await this.prisma.profitSharingRule.findFirst({
       where: {
         ...dimension,
@@ -216,7 +281,7 @@ export class SettlementService {
   }
 
   async createRule(input: CreateProfitSharingRuleInput, operatorId?: string | null) {
-    const normalized = this.normalizeRuleFields(input);
+    const normalized = await this.normalizeRuleFields(input);
     await this.validateRuleBeforeSave(normalized);
     try {
       return await this.prisma.profitSharingRule.create({
@@ -246,7 +311,7 @@ export class SettlementService {
         PROFIT_SHARING_ERRORS.RULE_NOT_FOUND,
       );
     }
-    const normalized = this.normalizeRuleFields({
+    const normalized = await this.normalizeRuleFields({
       ...input,
       enabled: input.enabled ?? (existing as { enabled?: boolean }).enabled ?? true,
     });
@@ -282,6 +347,7 @@ export class SettlementService {
     if (input.enabled) {
       const row = existing as unknown as {
         scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT';
+        categoryId?: string | null;
         category: string | null;
         productId: string | null;
         payeeType?: ProfitSharingPayeeType | null;
@@ -294,6 +360,7 @@ export class SettlementService {
       await this.validateRuleBeforeSave(
         {
           scope: row.scope,
+          categoryId: row.scope === 'CATEGORY' ? (row.categoryId ?? null) : null,
           category: row.scope === 'CATEGORY' ? row.category : null,
           productId: row.scope === 'PRODUCT' ? row.productId : null,
           payeeType,
@@ -330,12 +397,12 @@ export class SettlementService {
     const order = await tx.order.findUnique({
       where: { id: orderId },
       include: {
-        product: { select: { id: true, category: true } },
+        product: { select: { id: true, category: true, categoryId: true } },
         items: {
           take: 1,
           select: {
             productId: true,
-            product: { select: { id: true, category: true } },
+            product: { select: { id: true, category: true, categoryId: true } },
           },
         },
         settlementRecord: { select: { amountFen: true } },
@@ -350,6 +417,8 @@ export class SettlementService {
     })) as unknown as ProfitSharingRuleLike[];
 
     const productId = order.productId ?? order.items?.[0]?.productId ?? null;
+    const productCategoryId =
+      order.product?.categoryId ?? order.items?.[0]?.product?.categoryId ?? null;
     const productCategory = order.product?.category ?? order.items?.[0]?.product?.category ?? null;
 
     // 门店 + 门店商户解析（判定 payeeType 与直营标记；失败按品牌收款回落、不阻塞记账）
@@ -414,6 +483,7 @@ export class SettlementService {
           storeIsDirectOperated,
         },
         productId,
+        productCategoryId,
         productCategory,
         storeSettlementAmountFen: order.settlementRecord?.amountFen ?? null,
         payeeType,

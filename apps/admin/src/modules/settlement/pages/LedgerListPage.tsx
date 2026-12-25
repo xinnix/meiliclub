@@ -122,6 +122,8 @@ interface RuleHit {
   storeRateBps?: number;
   beauticianRateBps?: number;
   brandRateBps?: number;
+  categoryId?: string | null;
+  categoryName?: string | null;
   category?: string | null;
   productId?: string | null;
 }
@@ -135,11 +137,13 @@ function renderRuleHit(rule: RuleHit | null | undefined): string {
     `美容师 ${rule.beauticianRateBps ?? 0} bps`,
     `品牌 ${rule.brandRateBps ?? 0} bps`,
   ].join(' / ');
+  // 新快照带 categoryName；旧快照可能只有 category 文本
+  const categoryLabel = rule.categoryName ?? rule.category;
   return [
     `${rule.id ?? '—'} · 范围 ${rule.scope ?? '—'}`,
     rule.payeeType ? `收款主体 ${PAYEE_TYPE_META[rule.payeeType]?.label ?? rule.payeeType}` : '',
     rates,
-    rule.category ? `类目 ${rule.category}` : '',
+    categoryLabel ? `类目 ${categoryLabel}` : '',
     rule.productId ? `商品 ${rule.productId}` : '',
   ]
     .filter(Boolean)

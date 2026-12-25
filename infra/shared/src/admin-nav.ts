@@ -333,13 +333,18 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         label: '商品与服务',
         icon: 'ShoppingOutlined',
         permission: 'product:read',
-        anyPermissions: ['product:read', 'skinServiceItem:read', 'itemcode:read'],
+        anyPermissions: [
+          'product:read',
+          'productCategory:read',
+          'skinServiceItem:read',
+          'itemcode:read',
+        ],
         tabs: [
           {
             key: 'products',
             label: '商城商品',
-            permission: 'product:read',
-            keywords: ['商品管理'],
+            permission: ['product:read', 'productCategory:read'],
+            keywords: ['商品管理', '商品分类'],
           },
           {
             key: 'services',
@@ -1093,6 +1098,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     label: '商品与交易',
     resources: [
       { resource: 'product', label: '商城商品', actions: CRUD() },
+      {
+        resource: 'productCategory',
+        label: '商城商品分类（分类管理 / 分账类目）',
+        actions: CRUD(),
+      },
       {
         resource: 'skinServiceItem',
         label: '护肤服务（到店服务推荐项）',

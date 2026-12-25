@@ -13,6 +13,8 @@ function rule(
   return {
     id: overrides.id ?? 'r1',
     scope: overrides.scope ?? 'DEFAULT',
+    categoryId: overrides.categoryId ?? null,
+    categoryName: overrides.categoryName ?? null,
     category: overrides.category ?? null,
     productId: overrides.productId ?? null,
     payeeType: overrides.payeeType ?? undefined,
@@ -923,5 +925,125 @@ describe('pickEffectiveRule（支付路由与算账共用命中逻辑）', () =>
       'prod',
     );
     expect(pickEffectiveRule([], 'p1', '精华', NOW)).toBeNull();
+  });
+});
+
+describe('CATEGORY 规则按 categoryId 命中与历史文本兜底', () => {
+  it('商品与规则有 categoryId 时精确按 id 命中，并写入快照 categoryId/categoryName/category', () => {
+    const rules = [
+      rule({ id: 'default', payeeType: 'BRAND' }),
+      rule({
+        id: 'cat',
+        scope: 'CATEGORY',
+        categoryId: 'pc_1',
+        categoryName: '精华',
+        category: '精华',
+        dealerRateBps: 200,
+        storeRateBps: 300,
+      }),
+    ];
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        productId: 'p1',
+        productCategoryId: 'pc_1',
+        productCategory: '精华',
+        now: NOW,
+      },
+      rules,
+      5000,
+    );
+    expect(res.result).toMatchObject({ dealerRateBps: 200, storeRateBps: 300 });
+    expect(res.result!.ruleSnapshot.rule).toMatchObject({
+      id: 'cat',
+      scope: 'CATEGORY',
+      categoryId: 'pc_1',
+      categoryName: '精华',
+      category: '精华',
+    });
+  });
+
+  it('已绑定 categoryId 的规则不会因同名文本串命中其他分类 id', () => {
+    const rules = [
+      rule({ id: 'default', payeeType: 'BRAND' }),
+      rule({
+        id: 'cat-bound',
+        scope: 'CATEGORY',
+        categoryId: 'pc_1',
+        category: '精华',
+        dealerRateBps: 200,
+      }),
+    ];
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        productId: 'p1',
+        productCategoryId: 'pc_2',
+        productCategory: '精华',
+        now: NOW,
+      },
+      rules,
+      5000,
+    );
+    expect(res.result!.ruleSnapshot.rule?.id).toBe('default');
+  });
+
+  it('历史未迁移规则（categoryId 为空）按文本兜底命中；商品无 categoryId 时也走文本', () => {
+    const rules = [
+      rule({ id: 'default', payeeType: 'BRAND' }),
+      rule({
+        id: 'legacy-cat',
+        scope: 'CATEGORY',
+        category: '精华',
+        dealerRateBps: 250,
+      }),
+    ];
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        productId: 'p1',
+        productCategoryId: 'pc_9',
+        productCategory: '精华',
+        now: NOW,
+      },
+      rules,
+      5000,
+    );
+    expect(res.result!.ruleSnapshot.rule?.id).toBe('legacy-cat');
+    expect(res.result!.ruleSnapshot.rule).toMatchObject({
+      categoryId: null,
+      categoryName: '精华',
+      category: '精华',
+    });
+  });
+
+  it('pickEffectiveRule 第 5 参 categoryId 精确命中，缺省兼容旧文本调用', () => {
+    const rules = [
+      rule({ id: 'default', payeeType: 'BRAND' }),
+      rule({
+        id: 'cat-bound',
+        scope: 'CATEGORY',
+        categoryId: 'pc_1',
+        category: '精华',
+        payeeType: 'STORE',
+      }),
+      rule({
+        id: 'cat-legacy',
+        scope: 'CATEGORY',
+        category: '面霜',
+        payeeType: 'STORE',
+      }),
+    ];
+    expect(pickEffectiveRule(rules, 'p1', '精华', NOW, 'pc_1')?.id).toBe('cat-bound');
+    expect(pickEffectiveRule(rules, 'p1', '精华', NOW, 'pc_other')?.id).toBe('default');
+    expect(pickEffectiveRule(rules, 'p1', '面霜', NOW, 'pc_other')?.id).toBe('cat-legacy');
+    expect(pickEffectiveRule(rules, 'p1', '精华', NOW)?.id).toBe('default');
+    expect(pickEffectiveRule(rules, 'p1', '面霜', NOW)?.id).toBe('cat-legacy');
   });
 });
