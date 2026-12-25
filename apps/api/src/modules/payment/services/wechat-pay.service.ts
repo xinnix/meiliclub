@@ -5,7 +5,6 @@ import axios from 'axios';
 import { Wechatpay, Formatter, Aes, Rsa } from 'wechatpay-axios-plugin';
 import { SettingsService } from '../../settings/settings.service';
 import { WechatPayPartnerClient } from './wechat-pay-partner-client.service';
-import { normalizeCollectMode, type PayCollectMode } from './payee-routing';
 import {
   verifyWechatpayWebhookSignature,
   WechatpayCallbackHeaders,
@@ -108,14 +107,6 @@ export class WechatPayService implements OnModuleInit {
   getActiveSubMchid(): string | null {
     this.ensureSdk();
     return this.mode === 'partner' ? this.subMchId || null : null;
-  }
-
-  /**
-   * 订单收款方模式（平台参数 WX_PAY_COLLECT_MODE）：
-   * BRAND（默认，品牌子公司统一收款）｜STORE（独立主体门店收款，非 partner 时由调用方回落 BRAND）。
-   */
-  getCollectMode(): PayCollectMode {
-    return normalizeCollectMode(this.settings.get('WX_PAY_COLLECT_MODE'));
   }
 
   /**

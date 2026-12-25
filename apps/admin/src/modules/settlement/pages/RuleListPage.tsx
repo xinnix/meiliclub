@@ -7,7 +7,9 @@ import {
   DatePicker,
   Drawer,
   Form,
+  Input,
   InputNumber,
+  Radio,
   Select,
   Space,
   Switch,
@@ -24,6 +26,10 @@ import dayjs from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import {
   PROFIT_SHARING_CAP_BPS_DEFAULT,
+  getReceiverRateSum,
+  validateRuleRates,
+  type ProfitSharingPayeeType,
+  type ProfitSharingRuleRates,
   type ProfitSharingRuleView,
   type ProfitSharingRuleScope,
 } from '@meiliclub/shared';
@@ -32,7 +38,7 @@ import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
 import type { LooseValue } from '../../../types/api';
-import { RULE_RATE_TOTAL_HINT, SCOPE_META, SCOPE_OPTIONS } from '../constants';
+import { PAYEE_TYPE_META, RULE_RATE_TOTAL_HINT, SCOPE_META, SCOPE_OPTIONS } from '../constants';
 import {
   bpsToPercent,
   bpsToPercentNumber,
@@ -46,6 +52,7 @@ interface RuleFormValues {
   scope: ProfitSharingRuleScope;
   category?: string;
   productId?: string;
+  payeeType: ProfitSharingPayeeType;
   dealerRatePercent?: number | null;
   storeRatePercent?: number | null;
   beauticianRatePercent?: number | null;
@@ -59,6 +66,7 @@ const DEFAULT_FORM_VALUES: RuleFormValues = {
   scope: 'DEFAULT',
   category: undefined,
   productId: undefined,
+  payeeType: 'BRAND',
   dealerRatePercent: 0,
   storeRatePercent: 0,
   beauticianRatePercent: 0,
@@ -110,6 +118,8 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const watchScope = Form.useWatch('scope', form);
+  const rawWatchPayeeType = Form.useWatch('payeeType', form);
+  const watchPayeeType: ProfitSharingPayeeType = rawWatchPayeeType === 'STORE' ? 'STORE' : 'BRAND';
   const watchDealer = Form.useWatch('dealerRatePercent', form);
   const watchStore = Form.useWatch('storeRatePercent', form);
   const watchBeautician = Form.useWatch('beauticianRatePercent', form);
@@ -202,6 +212,7 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
       scope: row.scope,
       category: row.category ?? undefined,
       productId: row.productId ?? undefined,
+      payeeType: row.payeeType === 'STORE' ? 'STORE' : 'BRAND',
       dealerRatePercent: bpsToPercentNumber(row.dealerRateBps),
       storeRatePercent: bpsToPercentNumber(row.storeRateBps),
       beauticianRatePercent: bpsToPercentNumber(row.beauticianRateBps),
@@ -238,12 +249,14 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     } catch {
       return;
     }
+    const payeeType: ProfitSharingPayeeType = values.payeeType === 'STORE' ? 'STORE' : 'BRAND';
     const rateError = validateRuleRatesPercent(
+      payeeType,
       {
         dealer: values.dealerRatePercent,
-        store: values.storeRatePercent,
+        store: payeeType === 'STORE' ? 0 : values.storeRatePercent,
         beautician: values.beauticianRatePercent,
-        brand: values.brandRatePercent,
+        brand: payeeType === 'BRAND' ? 0 : values.brandRatePercent,
       },
       capBps,
     );
@@ -255,10 +268,12 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
       scope: values.scope,
       category: values.scope === 'CATEGORY' ? String(values.category ?? '').trim() : null,
       productId: values.scope === 'PRODUCT' ? String(values.productId ?? '').trim() : null,
+      payeeType,
       dealerRateBps: percentToBps(Number(values.dealerRatePercent ?? 0)),
-      storeRateBps: percentToBps(Number(values.storeRatePercent ?? 0)),
+      // 收款方那一列恒为 0（得余款），保存时强制归零
+      storeRateBps: payeeType === 'STORE' ? 0 : percentToBps(Number(values.storeRatePercent ?? 0)),
       beauticianRateBps: percentToBps(Number(values.beauticianRatePercent ?? 0)),
-      brandRateBps: percentToBps(Number(values.brandRatePercent ?? 0)),
+      brandRateBps: payeeType === 'BRAND' ? 0 : percentToBps(Number(values.brandRatePercent ?? 0)),
       enabled: values.enabled,
       effectiveFrom: values.effectiveFrom ? values.effectiveFrom.toDate().toISOString() : null,
       effectiveTo: values.effectiveTo ? values.effectiveTo.toDate().toISOString() : null,
@@ -297,15 +312,17 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     }
   };
 
-  // 本规则四级比例合计（实时提示 ≤ 10000 bps）
-  const currentRates = {
-    dealer: percentToBps(Number(watchDealer ?? 0)),
-    store: percentToBps(Number(watchStore ?? 0)),
-    beautician: percentToBps(Number(watchBeautician ?? 0)),
-    brand: percentToBps(Number(watchBrand ?? 0)),
+  // 非余款方三列合计（实时提示 ≤ capBps）；收款方列不参与
+  const toBpsSafe = (v: number | null | undefined): number =>
+    v == null || Number.isNaN(Number(v)) ? 0 : percentToBps(Number(v));
+  const currentRates: ProfitSharingRuleRates = {
+    dealerRateBps: toBpsSafe(watchDealer),
+    storeRateBps: watchPayeeType === 'STORE' ? 0 : toBpsSafe(watchStore),
+    beauticianRateBps: toBpsSafe(watchBeautician),
+    brandRateBps: watchPayeeType === 'BRAND' ? 0 : toBpsSafe(watchBrand),
   };
-  const combinedBps =
-    currentRates.dealer + currentRates.store + currentRates.beautician + currentRates.brand;
+  const combinedBps = getReceiverRateSum(watchPayeeType, currentRates);
+  const liveRateError = validateRuleRates(watchPayeeType, currentRates, capBps)?.message ?? null;
 
   const renderRate = (bps: number) => (
     <Space size={4}>
@@ -345,6 +362,24 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
         },
       },
       {
+        title: '收款主体',
+        dataIndex: 'payeeType',
+        key: 'payeeType',
+        width: 190,
+        render: (v: string | undefined) => {
+          const t: ProfitSharingPayeeType = v === 'STORE' ? 'STORE' : 'BRAND';
+          const meta = PAYEE_TYPE_META[t] ?? { label: t, color: 'default' };
+          return (
+            <Space size={4} wrap>
+              <Tag color={meta.color}>{meta.label}</Tag>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {t === 'BRAND' ? '品牌得余款' : '门店得余款'}
+              </Typography.Text>
+            </Space>
+          );
+        },
+      },
+      {
         title: '经销商比例',
         dataIndex: 'dealerRateBps',
         key: 'dealerRateBps',
@@ -352,11 +387,20 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
         render: (v: number) => renderRate(v ?? 0),
       },
       {
-        title: '门店比例',
+        title: (
+          <Tooltip title="品牌收款（payeeType=BRAND）时生效；门店收款时门店得余款、该列恒为 0">
+            <span>门店比例</span>
+          </Tooltip>
+        ),
         dataIndex: 'storeRateBps',
         key: 'storeRateBps',
         width: 130,
-        render: (v: number) => renderRate(v ?? 0),
+        render: (v: number, row) =>
+          (row.payeeType ?? 'BRAND') === 'STORE' ? (
+            <Tag color="cyan">得余款</Tag>
+          ) : (
+            renderRate(v ?? 0)
+          ),
       },
       {
         title: '美容师比例',
@@ -367,14 +411,19 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
       },
       {
         title: (
-          <Tooltip title="仅门店独立收款（payeeType=STORE）时生效；品牌收款时品牌得余款">
+          <Tooltip title="门店收款（payeeType=STORE）时生效；品牌收款时品牌得余款、该列恒为 0">
             <span>品牌比例</span>
           </Tooltip>
         ),
         dataIndex: 'brandRateBps',
         key: 'brandRateBps',
         width: 130,
-        render: (v: number) => renderRate(v ?? 0),
+        render: (v: number, row) =>
+          (row.payeeType ?? 'BRAND') === 'BRAND' ? (
+            <Tag color="gold">得余款</Tag>
+          ) : (
+            renderRate(v ?? 0)
+          ),
       },
       {
         title: '生效期',
@@ -543,7 +592,7 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
         loading={query.isLoading}
         dataSource={rules}
         columns={columns}
-        scroll={{ x: 1320 }}
+        scroll={{ x: 1480 }}
         pagination={{ pageSize: 20, showSizeChanger: true, showTotal: (t) => `共 ${t} 条` }}
       />
     </>
@@ -605,6 +654,24 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
         )}
         <Form form={form} layout="vertical" initialValues={DEFAULT_FORM_VALUES}>
           <Form.Item
+            label="资金进入主体（收款主体）"
+            name="payeeType"
+            rules={[{ required: true, message: '请选择资金进入主体' }]}
+            extra="决定支付时由哪个主体收款并得余款；收款方那一列比例恒为 0，只需填写其余三方比例"
+          >
+            <Radio.Group
+              optionType="button"
+              buttonStyle="solid"
+              onChange={(e) => {
+                const next: ProfitSharingPayeeType = e.target.value === 'STORE' ? 'STORE' : 'BRAND';
+                form.setFieldValue(next === 'BRAND' ? 'brandRatePercent' : 'storeRatePercent', 0);
+              }}
+            >
+              <Radio.Button value="BRAND">品牌收款（品牌得余款）</Radio.Button>
+              <Radio.Button value="STORE">门店收款（门店得余款）</Radio.Button>
+            </Radio.Group>
+          </Form.Item>
+          <Form.Item
             label="作用范围"
             name="scope"
             rules={[{ required: true, message: '请选择作用范围' }]}
@@ -661,19 +728,22 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
             </Form.Item>
           )}
           <Alert
-            type="info"
+            type={liveRateError ? 'error' : 'info'}
             showIcon
             style={{ marginBottom: 16 }}
-            message={`各级比例（%），单级上限 ${bpsToPercent(columnLimitBps)}（${columnLimitBps} bps）；不分的一级填 0`}
+            message={`其余三方比例（%），单列上限 ${bpsToPercent(columnLimitBps)}（${columnLimitBps} bps）；不分的一级填 0`}
             description={
               <div style={{ fontSize: 12 }}>
                 <div>
-                  本规则各级合计 {combinedBps} bps（{bpsToPercent(combinedBps)}）
-                  {combinedBps > 10000 ? '，超过 100%' : '，未超过 100%'}
+                  非余款方合计 {combinedBps} bps（{bpsToPercent(combinedBps)}）/ 上限 {capBps} bps（
+                  {bpsToPercent(capBps)}）{combinedBps > capBps ? '，超过上限，无法保存' : ''}
                 </div>
+                {liveRateError && <div style={{ color: '#cf1322' }}>{liveRateError}</div>}
                 <div>
-                  品牌列仅在门店独立收款（payeeType=STORE）时生效，品牌收款时品牌得余款；美容师列允许
-                  0，无归属时该级按 0
+                  {watchPayeeType === 'BRAND'
+                    ? '品牌收款：品牌得余款（品牌列不填），校验 经销商+门店+美容师 ≤ 上限'
+                    : '门店收款：门店得余款（门店列不填），校验 品牌+经销商+美容师 ≤ 上限'}
+                  ；美容师列允许 0，无归属时该级按 0；收款方列保存时自动归零
                 </div>
               </div>
             }
@@ -683,20 +753,32 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
             'dealerRatePercent',
             '经销商归属订单按此比例 floor 计算',
           )}
-          {rateFormItem(
-            '门店比例（%）',
-            'storeRatePercent',
-            '直营同主体店份额归品牌；到店券单不套规则',
+          {watchPayeeType === 'STORE' ? (
+            <Form.Item label="门店比例（%）" extra="门店为收款方，得余款，比例恒为 0">
+              <Input value="得余款（不填比例）" disabled />
+            </Form.Item>
+          ) : (
+            rateFormItem(
+              '门店比例（%）',
+              'storeRatePercent',
+              '直营同主体店份额归品牌；到店券单不套规则',
+            )
           )}
           {rateFormItem(
             '美容师比例（%）',
             'beauticianRatePercent',
             '按 Order.beauticianExternalId 归属；允许 0；美容师份额走线下结算，不自动发起微信分账',
           )}
-          {rateFormItem(
-            '品牌比例（%）',
-            'brandRatePercent',
-            '仅门店独立收款（payeeType=STORE）时生效；品牌收款时品牌得余款',
+          {watchPayeeType === 'BRAND' ? (
+            <Form.Item label="品牌比例（%）" extra="品牌为收款方，得余款，比例恒为 0">
+              <Input value="得余款（不填比例）" disabled />
+            </Form.Item>
+          ) : (
+            rateFormItem(
+              '品牌比例（%）',
+              'brandRatePercent',
+              '门店收款时品牌按此比例抽成 floor 计算',
+            )
           )}
           <Form.Item label="启用" name="enabled" valuePropName="checked">
             <Switch />

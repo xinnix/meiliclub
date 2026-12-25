@@ -483,15 +483,6 @@ describe('WechatPayService partner 模式', () => {
     expect(requests[0].data.sub_mchid).toBe(SUB_MCH_ID);
   });
 
-  it('getCollectMode：默认 BRAND，配置 STORE 生效', () => {
-    const { service, set } = createService(partnerSettings());
-    expect(service.getCollectMode()).toBe('BRAND');
-    set('WX_PAY_COLLECT_MODE', 'STORE');
-    expect(service.getCollectMode()).toBe('STORE');
-    set('WX_PAY_COLLECT_MODE', '  store ');
-    expect(service.getCollectMode()).toBe('STORE');
-  });
-
   it('分账红线：仅显式 profitSharing=true 才下发 settle_info.profit_sharing', async () => {
     const { service } = createService(partnerSettings());
 

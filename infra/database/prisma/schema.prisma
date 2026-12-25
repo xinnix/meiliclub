@@ -3675,19 +3675,20 @@ enum SettlementStatementStatus {
   SETTLED_OFFLINE
 }
 
-/// 分账比例规则：一行 = 一个维度上的各级比例（经销商 / 门店 / 美容师 / 品牌），
+/// 分账比例规则：一行 = 一个维度上的「资金进入主体（收款主体）」+ 其余三方比例，
 /// DEFAULT 全表最多 1 条、CATEGORY 按 category 唯一、PRODUCT 按 productId 唯一；
 /// 唯一性由迁移手写 partial unique index 保证（Prisma schema 表达不了 WHERE 条件）。
-/// 某级不分 = 该列 0；某维度无规则 = 全 0，余款归收款方。
+/// 收款方（payeeType）那一列恒为 0（得余款）；某级不分 = 该列 0；某维度无规则 = 全 0，余款归品牌。
 model ProfitSharingRule {
   id                 String                   @id @default(cuid())
   scope              ProfitSharingRuleScope
   category           String? // scope=CATEGORY 时必填（匹配 Product.category 文本）
   productId          String?                  @map("product_id") // scope=PRODUCT 时必填（Product.id）
+  payeeType          ProfitSharingPayeeType   @default(BRAND) @map("payee_type") // 资金进入主体：BRAND 品牌得余款 / STORE 门店得余款
   dealerRateBps      Int                      @default(0) @map("dealer_rate_bps") // 经销商比例（0..5000 基点）
-  storeRateBps       Int                      @default(0) @map("store_rate_bps") // 门店比例（0..5000 基点）
+  storeRateBps       Int                      @default(0) @map("store_rate_bps") // 门店比例（仅 payeeType=BRAND 时生效；STORE 时恒为 0）
   beauticianRateBps  Int                      @default(0) @map("beautician_rate_bps") // 美容师比例（0..5000 基点）
-  brandRateBps       Int                      @default(0) @map("brand_rate_bps") // 品牌比例（仅 payeeType=STORE 时生效）
+  brandRateBps       Int                      @default(0) @map("brand_rate_bps") // 品牌比例（仅 payeeType=STORE 时生效；BRAND 时恒为 0）
   enabled            Boolean                  @default(true)
   effectiveFrom      DateTime?                @map("effective_from")
   effectiveTo        DateTime?                @map("effective_to")

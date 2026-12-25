@@ -1534,3 +1534,98 @@ describe('ProfitSharingExecutionService 美容师份额线下结算与 cap 自�
     });
   });
 });
+
+describe('ProfitSharingExecutionService 规则声明/实际收款主体差异（执行仍以 ledger.payeeType 为准）', () => {
+  let ctx: ReturnType<typeof createHarness>;
+  beforeEach(() => {
+    ctx = createHarness();
+  });
+
+  it('规则声明 STORE 但实际回落 BRAND：按 BRAND 口径解析接收方（仅 DEALER，品牌余款），记录告警', async () => {
+    seedOrderAndLedger(ctx, {
+      order: { paySubMchid: BRAND },
+      ledger: {
+        payeeType: 'BRAND',
+        calcBaseFen: 10000,
+        brandAmountFen: 8000,
+        dealerAmountFen: 2000,
+        storeAmountFen: 0,
+        ruleSnapshot: {
+          unfailed: true,
+          unattributed: false,
+          storeCoupon: false,
+          payeeType: 'BRAND',
+          declaredPayeeType: 'STORE',
+          capBps: 5000,
+          rule: {
+            id: 'r-store',
+            scope: 'DEFAULT',
+            payeeType: 'STORE',
+            dealerRateBps: 2000,
+            storeRateBps: 0,
+            beauticianRateBps: 0,
+            brandRateBps: 0,
+          },
+          computedAt: NOW.toISOString(),
+        },
+      },
+    });
+    const warnSpy = vi.spyOn((ctx.service as any).logger, 'warn').mockImplementation(() => {});
+    ctx.client.brandProfitSharingRequest.mockResolvedValue({
+      status: 'FINISHED',
+      receivers: [{ account: '1900000111', result: 'SUCCESS' }],
+    } as any);
+
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ requested: 1, failed: 0 });
+    const call = (ctx.client.brandProfitSharingRequest as any).mock.calls[0][0];
+    expect(call.subMchid).toBe(BRAND);
+    expect(call.receivers).toEqual([
+      expect.objectContaining({ account: '1900000111', amount: 2000 }),
+    ]);
+    expect(call.receivers.some((r: any) => r.account === STORE_MCH)).toBe(false);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('规则声明=STORE 实际=BRAND'));
+  });
+
+  it('规则声明 STORE 且实际 STORE（快照一致）：品牌+经销商为接收方，门店余款', async () => {
+    seedOrderAndLedger(ctx, {
+      order: { paySubMchid: STORE_MCH },
+      ledger: {
+        payeeType: 'STORE',
+        calcBaseFen: 10000,
+        brandAmountFen: 1000,
+        dealerAmountFen: 2000,
+        storeAmountFen: 7000,
+        ruleSnapshot: {
+          unattributed: false,
+          storeCoupon: false,
+          payeeType: 'STORE',
+          declaredPayeeType: 'STORE',
+          capBps: 5000,
+          rule: {
+            id: 'r-store',
+            scope: 'DEFAULT',
+            payeeType: 'STORE',
+            dealerRateBps: 2000,
+            storeRateBps: 0,
+            beauticianRateBps: 0,
+            brandRateBps: 1000,
+          },
+          computedAt: NOW.toISOString(),
+        },
+      },
+    });
+    const warnSpy = vi.spyOn((ctx.service as any).logger, 'warn').mockImplementation(() => {});
+    ctx.client.brandProfitSharingRequest.mockResolvedValue({
+      status: 'FINISHED',
+      receivers: [],
+    } as any);
+
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ requested: 1, failed: 0 });
+    const call = (ctx.client.brandProfitSharingRequest as any).mock.calls[0][0];
+    expect(call.subMchid).toBe(STORE_MCH);
+    expect(call.receivers.map((r: any) => r.account)).toEqual([BRAND, '1900000111']);
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('规则声明'));
+  });
+});

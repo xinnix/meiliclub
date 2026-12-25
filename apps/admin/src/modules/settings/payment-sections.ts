@@ -43,7 +43,7 @@ export const PAYMENT_GROUP_SECTIONS: Record<'wepay' | 'wepay_sp', PaymentSection
       title: '服务商模式参数（partner）',
       description: '仅 WX_PAY_MODE=partner 时显示与生效；服务商凭据见下方「微信支付（服务商）」组',
       scope: 'partner',
-      fieldKeys: ['WX_PAY_COLLECT_MODE', 'WX_PAY_SUB_MCH_ID', 'WX_PAY_SUB_APP_ID'],
+      fieldKeys: ['WX_PAY_SUB_MCH_ID', 'WX_PAY_SUB_APP_ID'],
     },
     {
       title: '回调地址（自动生成）',

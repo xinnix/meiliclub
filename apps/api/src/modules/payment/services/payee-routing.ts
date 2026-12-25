@@ -1,16 +1,16 @@
 /**
- * 订单级收款方路由（批 4A）
+ * 订单级收款方路由（分账规则驱动）
  *
- * 平台参数 `WX_PAY_COLLECT_MODE`：
- * - `BRAND`（默认）：全部订单由品牌主子公司的特约商户号（`WX_PAY_SUB_MCH_ID`）收款（现状）；
- * - `STORE`：订单归属门店为独立主体（Merchant 存在、`subMchid` 非空、`isDirectOperated=false`）
+ * 收款主体由订单命中的分账规则 payeeType 决定（PRODUCT > CATEGORY > DEFAULT，按当前时间取生效规则）：
+ * - `BRAND`（品牌收款）/ 未命中任何规则：全部订单由品牌主子公司的特约商户号
+ *   （`WX_PAY_SUB_MCH_ID`）收款；
+ * - `STORE`（门店收款）：订单归属门店为独立主体（Merchant 存在、`subMchid` 非空、`isDirectOperated=false`）
  *   时由门店特约商户号收款（连锁品牌分账「门店独立收款」）；
- *   无归属 / 直营同主体 / 门店缺商户号回落品牌户。
+ *   无归属 / 直营同主体 / 门店缺商户号回落品牌户并记日志。
  *
  * 仅 `WX_PAY_MODE=partner` 时 `STORE` 生效；direct 模式恒为 null（零变化）。
+ * 已退役平台全局参数 WX_PAY_COLLECT_MODE，不再读取。
  */
-
-export type PayCollectMode = 'BRAND' | 'STORE';
 
 export interface PayeeMerchantSlice {
   subMchid?: string | null;
@@ -24,8 +24,8 @@ export interface PayeeStoreSlice {
 
 export type PayeeResolutionReason =
   | 'DIRECT'
-  | 'BRAND_MODE'
-  | 'COLLECT_MODE_NOT_PARTNER'
+  | 'BRAND_RULE'
+  | 'RULE_NOT_PARTNER'
   | 'STORE_PAYEE'
   | 'NO_STORE'
   | 'DIRECT_OPERATED'
@@ -40,34 +40,41 @@ export interface PayeeResolution {
   logLevel?: 'info' | 'warn';
 }
 
-/** 归一化收款方模式：仅显式 STORE 生效，其余（含空/非法值）一律 BRAND */
-export function normalizeCollectMode(raw: string | null | undefined): PayCollectMode {
-  return (raw || '').trim().toUpperCase() === 'STORE' ? 'STORE' : 'BRAND';
+/**
+ * 归一化规则声明的收款主体：仅显式 STORE / BRAND 生效；
+ * 未命中规则 / 缺省 / 非法值一律返回 null（调用方按 BRAND 处理）。
+ */
+export function normalizeRulePayeeType(raw: string | null | undefined): 'BRAND' | 'STORE' | null {
+  const v = (raw || '').trim().toUpperCase();
+  if (v === 'STORE') return 'STORE';
+  if (v === 'BRAND') return 'BRAND';
+  return null;
 }
 
 /**
- * 纯函数：按支付模式、收款方模式和订单归属门店信息决定收款方 sub_mchid。
+ * 纯函数：按支付模式、命中规则声明的收款主体和订单归属门店信息决定收款方 sub_mchid。
  * 不做 IO，便于单测与复用（mall prepay 与回调核验）。
  */
 export function decidePayeeSubMchid(input: {
   payMode: 'direct' | 'partner';
-  collectMode?: string | null;
+  /** 命中分账规则声明的收款主体；null / undefined = 未命中规则（一律 BRAND） */
+  rulePayeeType?: string | null;
   brandSubMchid?: string | null;
   /** 订单归属门店标识（attributionStoreId 或 storeExternalId）：非空代表有门店归属 */
   attributionStoreKey?: string | number | null;
-  /** 归属门店（含 Merchant 切片）；仅 STORE 模式查询 */
+  /** 归属门店（含 Merchant 切片）；仅规则 STORE 时查询 */
   store?: PayeeStoreSlice | null;
 }): PayeeResolution {
   const brand = (input.brandSubMchid || '').trim() || null;
-  const requested = normalizeCollectMode(input.collectMode);
+  const requested = normalizeRulePayeeType(input.rulePayeeType);
 
   if (input.payMode !== 'partner') {
-    // direct 模式零变化：不参与服务商收款方路由；STORE 配置无效并告警
+    // direct 模式零变化：不参与服务商收款方路由；规则 STORE 无效并告警
     if (requested === 'STORE') {
       return {
         subMchid: null,
         source: 'DIRECT',
-        reason: 'COLLECT_MODE_NOT_PARTNER',
+        reason: 'RULE_NOT_PARTNER',
         logLevel: 'warn',
       };
     }
@@ -75,7 +82,8 @@ export function decidePayeeSubMchid(input: {
   }
 
   if (requested !== 'STORE') {
-    return { subMchid: brand, source: 'BRAND', reason: 'BRAND_MODE' };
+    // 规则 BRAND 或未命中规则：品牌户收款
+    return { subMchid: brand, source: 'BRAND', reason: 'BRAND_RULE' };
   }
 
   if (input.attributionStoreKey == null || input.attributionStoreKey === '') {

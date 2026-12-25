@@ -35,8 +35,9 @@ const PaymentTabNotice = () => {
             时只显示「服务商模式参数」（含「微信支付（服务商）」组的凭据、特约商户进件与进件回调）。切换模式即时显隐，已填写的隐藏字段不会丢失。
           </div>
           <div style={{ marginTop: 4 }}>
-            订单收款方模式 WX_PAY_COLLECT_MODE 仅 partner 模式生效（direct 模式按 BRAND 处理）；回调
-            URL 由「基础与存储」页的公网 API 地址自动派生。
+            订单收款主体由分账规则（资金进入主体）按商品/类目命中决定，仅 partner 模式生效（direct
+            模式恒为品牌户；未命中规则一律品牌收款）；回调 URL 由「基础与存储」页的公网 API
+            地址自动派生。
           </div>
           {entries.length > 0 && (
             <Space wrap size={8} style={{ marginTop: 8 }}>

@@ -31,12 +31,16 @@ function createMallService() {
   const store = {
     findUnique: vi.fn(async () => null),
   };
+  const profitSharingRule = {
+    findMany: vi.fn(async () => []),
+  };
   const prisma: any = {
     address,
     order,
     user,
     contact,
     store,
+    profitSharingRule,
     $transaction: vi.fn(async (ops: any) => (Array.isArray(ops) ? Promise.all(ops) : ops)),
   };
   const orderService = {
@@ -64,6 +68,7 @@ function createMallService() {
     store,
     orderService,
     wechatPayService,
+    profitSharingRule,
   };
 }
 
@@ -529,20 +534,37 @@ describe('MallService 支付', () => {
     await expect(ctx.service.prepay('u1', 'WS1')).rejects.toThrow('openid');
   });
 
-  describe('订单级收款方路由（WX_PAY_COLLECT_MODE）', () => {
+  describe('订单级收款方路由（分账规则 payeeType 驱动）', () => {
     const BRAND_MCH = '1900000100';
     const STORE_MCH = '1900000888';
 
-    function mockPartner(collectMode: 'BRAND' | 'STORE') {
-      (ctx.wechatPayService as any).getMode = vi.fn(() => 'partner');
-      (ctx.wechatPayService as any).getActiveSubMchid = vi.fn(() => BRAND_MCH);
-      (ctx.wechatPayService as any).getCollectMode = vi.fn(() => collectMode);
+    function rule(overrides: Record<string, unknown> = {}) {
+      return {
+        id: 'r1',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        payeeType: 'STORE',
+        dealerRateBps: 2000,
+        storeRateBps: 0,
+        beauticianRateBps: 0,
+        brandRateBps: 1000,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+        ...overrides,
+      };
     }
 
-    function mockDirect(collectMode: 'BRAND' | 'STORE') {
+    function mockPartner(rules: any[] = []) {
+      (ctx.wechatPayService as any).getMode = vi.fn(() => 'partner');
+      (ctx.wechatPayService as any).getActiveSubMchid = vi.fn(() => BRAND_MCH);
+      ctx.prisma.profitSharingRule.findMany.mockResolvedValue(rules);
+    }
+
+    function mockDirect() {
       (ctx.wechatPayService as any).getMode = vi.fn(() => 'direct');
       (ctx.wechatPayService as any).getActiveSubMchid = vi.fn(() => null);
-      (ctx.wechatPayService as any).getCollectMode = vi.fn(() => collectMode);
     }
 
     function mockOrder(extra: Record<string, unknown> = {}) {
@@ -552,7 +574,8 @@ describe('MallService 支付', () => {
         status: 'PENDING',
         totalAmountFen: 9900,
         expireAt: new Date(Date.now() + 60_000),
-        product: { name: '测试商品' },
+        product: { name: '测试商品', category: '精华' },
+        productId: 'p1',
         items: [],
         attributionStoreId: null,
         storeExternalId: null,
@@ -561,12 +584,15 @@ describe('MallService 支付', () => {
       ctx.user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
     }
 
-    it('BRAND：全部订单走品牌户，不查归属门店', async () => {
-      mockPartner('BRAND');
+    it('未命中任何规则：一律品牌户收款，不查归属门店', async () => {
+      mockPartner([]);
       mockOrder({ attributionStoreId: 'store_1' });
 
       await ctx.service.prepay('u1', 'WS1');
 
+      expect(ctx.prisma.profitSharingRule.findMany).toHaveBeenCalledWith({
+        where: { enabled: true },
+      });
       expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
         expect.objectContaining({ subMchid: BRAND_MCH }),
       );
@@ -577,8 +603,20 @@ describe('MallService 支付', () => {
       expect(ctx.store.findUnique).not.toHaveBeenCalled();
     });
 
-    it('STORE + 独立门店有商户号：门店商户号收款并写入快照', async () => {
-      mockPartner('STORE');
+    it('规则 BRAND：品牌户收款，不查归属门店', async () => {
+      mockPartner([rule({ payeeType: 'BRAND' })]);
+      mockOrder({ attributionStoreId: 'store_1' });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: BRAND_MCH }),
+      );
+      expect(ctx.store.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('规则 STORE + 独立门店有商户号：门店商户号收款并写入快照', async () => {
+      mockPartner([rule()]);
       mockOrder({ attributionStoreId: 'store_1' });
       ctx.store.findUnique.mockResolvedValue({
         id: 'store_1',
@@ -599,8 +637,62 @@ describe('MallService 支付', () => {
       });
     });
 
-    it('STORE + storeExternalId 命中门店：同样走门店商户号', async () => {
-      mockPartner('STORE');
+    it('规则命中优先级 PRODUCT > CATEGORY > DEFAULT：按商品命中 STORE 规则', async () => {
+      mockPartner([
+        rule({ id: 'default', scope: 'DEFAULT', payeeType: 'BRAND' }),
+        rule({ id: 'cat', scope: 'CATEGORY', category: '精华', payeeType: 'BRAND' }),
+        rule({ id: 'prod', scope: 'PRODUCT', productId: 'p1', payeeType: 'STORE' }),
+      ]);
+      mockOrder({ attributionStoreId: 'store_1' });
+      ctx.store.findUnique.mockResolvedValue({
+        id: 'store_1',
+        merchant: { subMchid: STORE_MCH, isDirectOperated: false },
+      });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: STORE_MCH }),
+      );
+    });
+
+    it('按商品类目命中 CATEGORY STORE 规则', async () => {
+      mockPartner([
+        rule({ id: 'default', scope: 'DEFAULT', payeeType: 'BRAND' }),
+        rule({ id: 'cat', scope: 'CATEGORY', category: '精华', payeeType: 'STORE' }),
+      ]);
+      mockOrder({ productId: 'p9', attributionStoreId: 'store_1' });
+      ctx.store.findUnique.mockResolvedValue({
+        id: 'store_1',
+        merchant: { subMchid: STORE_MCH, isDirectOperated: false },
+      });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: STORE_MCH }),
+      );
+    });
+
+    it('规则未生效（未到生效期）：按未命中规则回落品牌户', async () => {
+      mockPartner([
+        rule({
+          payeeType: 'STORE',
+          effectiveFrom: new Date(Date.now() + 24 * 3600 * 1000),
+        }),
+      ]);
+      mockOrder({ attributionStoreId: 'store_1' });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: BRAND_MCH }),
+      );
+      expect(ctx.store.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('规则 STORE + storeExternalId 命中门店：同样走门店商户号', async () => {
+      mockPartner([rule()]);
       mockOrder({ attributionStoreId: null, storeExternalId: 42 });
       ctx.store.findUnique.mockResolvedValue({
         id: 'store_42',
@@ -617,8 +709,8 @@ describe('MallService 支付', () => {
       );
     });
 
-    it('STORE + 直营同主体店：回落品牌户', async () => {
-      mockPartner('STORE');
+    it('规则 STORE + 直营同主体店：回落品牌户', async () => {
+      mockPartner([rule()]);
       mockOrder({ attributionStoreId: 'store_2' });
       ctx.store.findUnique.mockResolvedValue({
         id: 'store_2',
@@ -636,8 +728,8 @@ describe('MallService 支付', () => {
       });
     });
 
-    it('STORE + 无门店归属：回落品牌户、不查门店', async () => {
-      mockPartner('STORE');
+    it('规则 STORE + 无门店归属：回落品牌户、不查门店', async () => {
+      mockPartner([rule()]);
       mockOrder();
 
       await ctx.service.prepay('u1', 'WS1');
@@ -652,8 +744,8 @@ describe('MallService 支付', () => {
       });
     });
 
-    it('STORE + 归属门店缺商户号：回落品牌户并告警', async () => {
-      mockPartner('STORE');
+    it('规则 STORE + 归属门店缺商户号：回落品牌户并告警', async () => {
+      mockPartner([rule()]);
       mockOrder({ attributionStoreId: 'store_3' });
       ctx.store.findUnique.mockResolvedValue({
         id: 'store_3',
@@ -669,19 +761,32 @@ describe('MallService 支付', () => {
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('STORE_MERCHANT_MISSING'));
     });
 
-    it('STORE 但非 partner：按 BRAND 处理（不传 subMchid、不写快照）并告警', async () => {
-      mockDirect('STORE');
+    it('direct 模式零变化：不查规则、不查门店、不传 subMchid、不写快照', async () => {
+      mockDirect();
+      mockOrder({ attributionStoreId: 'store_1' });
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.prisma.profitSharingRule.findMany).not.toHaveBeenCalled();
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.not.objectContaining({ subMchid: expect.anything() }),
+      );
+      expect(ctx.order.update).not.toHaveBeenCalled();
+      expect(ctx.store.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('规则查询异常：不阻塞支付，回落品牌户并告警', async () => {
+      mockPartner();
+      ctx.prisma.profitSharingRule.findMany.mockRejectedValue(new Error('db down'));
       mockOrder({ attributionStoreId: 'store_1' });
       const warnSpy = vi.spyOn((ctx.service as any).logger, 'warn').mockImplementation(() => {});
 
       await ctx.service.prepay('u1', 'WS1');
 
       expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
-        expect.not.objectContaining({ subMchid: expect.anything() }),
+        expect.objectContaining({ subMchid: BRAND_MCH }),
       );
-      expect(ctx.order.update).not.toHaveBeenCalled();
-      expect(ctx.store.findUnique).not.toHaveBeenCalled();
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('COLLECT_MODE_NOT_PARTNER'));
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('db down'));
     });
   });
 });

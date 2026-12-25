@@ -7,9 +7,10 @@ import { OrderSourceEnum } from './enums.js';
 // 口径单一真理源（见 plans/2026-12-16-第2步三方记账与对账单方案.md）：
 //   - 参与方：品牌（余款）/ 经销商 / 门店 / 美容师
 //   - 算账基数：实付 totalAmountFen；到店券单（STORE_COUPON）改按 StoreSettlementRecord.amountFen
-//   - 规则优先级：PRODUCT > CATEGORY > DEFAULT；一条规则覆盖各级比例（经销商/门店/美容师/品牌）
-//   - 收款方语义决定余款方：BRAND 收款时品牌得余款（brandRateBps 不参与）；
-//     STORE 收款时门店得余款（storeRateBps 不参与）；非余款方各级合计 ≤ PROFIT_SHARING_CAP_BPS
+//   - 规则优先级：PRODUCT > CATEGORY > DEFAULT；一条规则 = 资金进入主体（payeeType）+ 其余三方比例
+//   - 收款方语义决定余款方：BRAND 收款时品牌得余款（brandRateBps 恒 0 不参与）；
+//     STORE 收款时门店得余款（storeRateBps 恒 0 不参与）；非余款方各级合计 ≤ PROFIT_SHARING_CAP_BPS
+//   - 保存校验（规则 CRUD）与算账校验（引擎）共用 validateRuleRates，口径同源
 // ============================================
 
 /** 平台参数键：同订单非余款方各级比例合计上限（bps，默认 5000 = 50%） */
@@ -39,12 +40,143 @@ export type ProfitSharingLedgerStatus = z.infer<typeof ProfitSharingLedgerStatus
 export const SettlementStatementStatusSchema = z.enum(['PENDING', 'SETTLED_OFFLINE']);
 export type SettlementStatementStatus = z.infer<typeof SettlementStatementStatusSchema>;
 
+/** 规则四级比例（bps） */
+export interface ProfitSharingRuleRates {
+  dealerRateBps: number;
+  storeRateBps: number;
+  beauticianRateBps: number;
+  brandRateBps: number;
+}
+
+export type ProfitSharingRuleRateField = keyof ProfitSharingRuleRates;
+
+/** 收款方语义 → 该收款方自己的比例列（得余款方，恒为 0 / 不参与校验与计算） */
+export const PROFIT_SHARING_PAYEE_OWN_FIELD: Record<
+  ProfitSharingPayeeType,
+  ProfitSharingRuleRateField
+> = {
+  BRAND: 'brandRateBps',
+  STORE: 'storeRateBps',
+};
+
+/**
+ * 归一化规则比例：把收款方自己那一列强制归零（得余款）。
+ * 口径决定：收款方列不参与校验与计算，保存规则时强制归零（而非拒绝非 0），
+ * 保证存量规则（如 BRAND 规则带历史 brandRateBps）仍可正常编辑保存、算账口径不变。
+ */
+export function normalizeRuleRates(
+  payeeType: ProfitSharingPayeeType,
+  rates: Partial<ProfitSharingRuleRates> | null | undefined,
+): ProfitSharingRuleRates {
+  const payee: ProfitSharingPayeeType = payeeType === 'STORE' ? 'STORE' : 'BRAND';
+  const ownField = PROFIT_SHARING_PAYEE_OWN_FIELD[payee];
+  const normalized: ProfitSharingRuleRates = {
+    dealerRateBps: rates?.dealerRateBps ?? 0,
+    storeRateBps: rates?.storeRateBps ?? 0,
+    beauticianRateBps: rates?.beauticianRateBps ?? 0,
+    brandRateBps: rates?.brandRateBps ?? 0,
+  };
+  normalized[ownField] = 0;
+  return normalized;
+}
+
+/** 非余款方（实际参与分账）的比例合计：BRAND 收款 = 经销商+门店+美容师；STORE 收款 = 品牌+经销商+美容师 */
+export function getReceiverRateSum(
+  payeeType: ProfitSharingPayeeType,
+  rates: Partial<ProfitSharingRuleRates> | null | undefined,
+): number {
+  const normalized = normalizeRuleRates(payeeType, rates);
+  const payee: ProfitSharingPayeeType = payeeType === 'STORE' ? 'STORE' : 'BRAND';
+  if (payee === 'STORE') {
+    return normalized.brandRateBps + normalized.dealerRateBps + normalized.beauticianRateBps;
+  }
+  return normalized.dealerRateBps + normalized.storeRateBps + normalized.beauticianRateBps;
+}
+
+export interface ProfitSharingRuleRateIssue {
+  code: 'INVALID_RATE' | 'CAP_EXCEEDED';
+  field: ProfitSharingRuleRateField;
+  message: string;
+  details: Record<string, unknown>;
+}
+
+/**
+ * 规则比例校验唯一真理源（规则保存校验 + 算账引擎共用）：
+ *   - 收款方列（BRAND → brandRateBps / STORE → storeRateBps）不参与校验（保存时由 normalizeRuleRates 归零）；
+ *   - 其余各列须为非负整数且 ≤ min(capBps, 5000)；
+ *   - 非余款方各列合计 ≤ capBps（BRAND → 经销商+门店+美容师；STORE → 品牌+经销商+美容师）。
+ * 返回 null 表示合法；否则返回 code / field / 清晰中文文案 / details。
+ */
+export function validateRuleRates(
+  payeeType: ProfitSharingPayeeType,
+  rates: Partial<ProfitSharingRuleRates> | null | undefined,
+  capBps: number,
+): ProfitSharingRuleRateIssue | null {
+  const payee: ProfitSharingPayeeType = payeeType === 'STORE' ? 'STORE' : 'BRAND';
+  const normalizedCap =
+    Number.isFinite(capBps) && capBps >= 0
+      ? Math.min(Math.floor(capBps), 10000)
+      : PROFIT_SHARING_CAP_BPS_DEFAULT;
+  const limit = Math.min(normalizedCap, PROFIT_SHARING_RATE_MAX_BPS);
+  const ownField = PROFIT_SHARING_PAYEE_OWN_FIELD[payee];
+  const columns: Array<[ProfitSharingRuleRateField, string]> = [
+    ['dealerRateBps', '经销商'],
+    ['storeRateBps', '门店'],
+    ['beauticianRateBps', '美容师'],
+    ['brandRateBps', '品牌'],
+  ];
+  for (const [field, label] of columns) {
+    if (field === ownField) continue;
+    const value = rates?.[field] ?? 0;
+    if (!Number.isInteger(value) || value < 0) {
+      return {
+        code: 'INVALID_RATE',
+        field,
+        message: `${label}比例 ${value} 须为 0–${PROFIT_SHARING_RATE_MAX_BPS} 之间的整数基点`,
+        details: { [field]: value },
+      };
+    }
+    if (value > limit) {
+      return {
+        code: 'INVALID_RATE',
+        field,
+        message: `${label}比例 ${value} bps 超过上限 ${limit} bps`,
+        details: { [field]: value, limitBps: limit, capBps: normalizedCap },
+      };
+    }
+  }
+  const sumBps = getReceiverRateSum(payee, rates);
+  if (sumBps > normalizedCap) {
+    const parts =
+      payee === 'BRAND'
+        ? `经销商 ${rates?.dealerRateBps ?? 0} + 门店 ${rates?.storeRateBps ?? 0} + 美容师 ${rates?.beauticianRateBps ?? 0}`
+        : `品牌 ${rates?.brandRateBps ?? 0} + 经销商 ${rates?.dealerRateBps ?? 0} + 美容师 ${rates?.beauticianRateBps ?? 0}`;
+    return {
+      code: 'CAP_EXCEEDED',
+      field: 'dealerRateBps',
+      message: `${payee === 'BRAND' ? '品牌收款' : '门店收款'}规则非余款方比例合计 ${sumBps} bps（${parts}）超过上限 ${normalizedCap} bps`,
+      details: {
+        payeeType: payee,
+        sumBps,
+        capBps: normalizedCap,
+        dealerRateBps: rates?.dealerRateBps ?? 0,
+        storeRateBps: payee === 'BRAND' ? (rates?.storeRateBps ?? 0) : 0,
+        beauticianRateBps: rates?.beauticianRateBps ?? 0,
+        brandRateBps: payee === 'STORE' ? (rates?.brandRateBps ?? 0) : 0,
+      },
+    };
+  }
+  return null;
+}
+
 const ruleRateField = z.number().int().min(0).max(PROFIT_SHARING_RATE_MAX_BPS);
 
 const ruleFields = {
   scope: ProfitSharingRuleScopeSchema,
   category: z.string().trim().min(1).optional().nullable(),
   productId: z.string().trim().min(1).optional().nullable(),
+  /** 资金进入主体：BRAND 品牌得余款（默认）/ STORE 门店独立收款得余款 */
+  payeeType: ProfitSharingPayeeTypeSchema.default('BRAND'),
   dealerRateBps: ruleRateField.default(0),
   storeRateBps: ruleRateField.default(0),
   beauticianRateBps: ruleRateField.default(0),
@@ -59,6 +191,7 @@ function refineRuleDimensions(
     scope: ProfitSharingRuleScope;
     category?: string | null;
     productId?: string | null;
+    payeeType?: ProfitSharingPayeeType;
     dealerRateBps?: number;
     storeRateBps?: number;
     beauticianRateBps?: number;
@@ -92,28 +225,31 @@ function refineRuleDimensions(
       message: '生效截止时间不能早于起始时间',
     });
   }
-  const totalBps =
-    (input.dealerRateBps ?? 0) +
-    (input.storeRateBps ?? 0) +
-    (input.beauticianRateBps ?? 0) +
-    (input.brandRateBps ?? 0);
-  if (totalBps > 10000) {
+  // 静态契约（动态 cap 由服务层按 PROFIT_SHARING_CAP_BPS 用 validateRuleRates 校验）：
+  // 收款方列不参与，仅校验非余款方三列合计不超过硬上限 10000 bps
+  const payeeType: ProfitSharingPayeeType = input.payeeType ?? 'BRAND';
+  const issue = validateRuleRates(payeeType, input, 10000);
+  if (issue) {
     ctx.addIssue({
       code: 'custom',
-      path: ['dealerRateBps'],
-      message: `本规则各级比例合计 ${totalBps} bps 不能超过 10000 bps（100%）`,
+      path: [issue.field],
+      message: issue.message.replace(/超过上限 10000 bps$/, '不能超过 10000 bps（100%）'),
     });
   }
 }
 
-/** 新建分账规则入参 */
-export const CreateProfitSharingRuleSchema = z.object(ruleFields).superRefine(refineRuleDimensions);
+/** 新建分账规则入参（收款方列归一化归零，得余款） */
+export const CreateProfitSharingRuleSchema = z
+  .object(ruleFields)
+  .superRefine(refineRuleDimensions)
+  .transform((v) => ({ ...v, ...normalizeRuleRates(v.payeeType, v) }));
 export type CreateProfitSharingRuleInput = z.infer<typeof CreateProfitSharingRuleSchema>;
 
-/** 编辑分账规则入参（全量字段 + id） */
+/** 编辑分账规则入参（全量字段 + id；收款方列归一化归零，得余款） */
 export const UpdateProfitSharingRuleSchema = z
   .object({ id: z.string().min(1), ...ruleFields })
-  .superRefine(refineRuleDimensions);
+  .superRefine(refineRuleDimensions)
+  .transform((v) => ({ ...v, ...normalizeRuleRates(v.payeeType, v) }));
 export type UpdateProfitSharingRuleInput = z.infer<typeof UpdateProfitSharingRuleSchema>;
 
 /** 启停分账规则入参 */
@@ -138,6 +274,7 @@ export const ProfitSharingRuleSchema = z.object({
   scope: ProfitSharingRuleScopeSchema,
   category: z.string().nullable(),
   productId: z.string().nullable(),
+  payeeType: ProfitSharingPayeeTypeSchema,
   dealerRateBps: z.number().int(),
   storeRateBps: z.number().int(),
   beauticianRateBps: z.number().int(),

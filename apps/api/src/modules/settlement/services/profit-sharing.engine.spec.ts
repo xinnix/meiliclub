@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { calculateProfitSharing, type ProfitSharingRuleLike } from './profit-sharing.engine';
+import {
+  calculateProfitSharing,
+  pickEffectiveRule,
+  type ProfitSharingRuleLike,
+} from './profit-sharing.engine';
 
 const NOW = new Date('2026-12-16T10:00:00Z');
 
@@ -11,6 +15,7 @@ function rule(
     scope: overrides.scope ?? 'DEFAULT',
     category: overrides.category ?? null,
     productId: overrides.productId ?? null,
+    payeeType: overrides.payeeType ?? undefined,
     dealerRateBps: overrides.dealerRateBps ?? 0,
     storeRateBps: overrides.storeRateBps ?? 0,
     beauticianRateBps: overrides.beauticianRateBps ?? 0,
@@ -699,5 +704,224 @@ describe('calculateProfitSharing 算账纯函数', () => {
       brandAmountFen: 10000,
     });
     expect(res.result!.ruleSnapshot.rule).toBeNull();
+  });
+});
+
+describe('规则「资金进入主体」payeeType 与算账口径', () => {
+  it('规则声明 STORE 且实际 STORE：门店得余款，storeRateBps 忽略（即使存量非 0）', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: { ...attribution, beauticianExternalId: 301 },
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({
+          id: 'r-store',
+          payeeType: 'STORE',
+          brandRateBps: 1500,
+          dealerRateBps: 2000,
+          beauticianRateBps: 500,
+          storeRateBps: 4000,
+        }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'STORE',
+      brandAmountFen: 1500,
+      dealerAmountFen: 2000,
+      beauticianAmountFen: 500,
+      storeAmountFen: 6000,
+      storeRateBps: 0,
+    });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      payeeType: 'STORE',
+      declaredPayeeType: 'STORE',
+      rule: { id: 'r-store', payeeType: 'STORE' },
+    });
+  });
+
+  it('规则声明 STORE 但实际回落 BRAND：品牌得余款、storeRateBps 归 0，快照留声明/实际差异', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: { ...attribution, beauticianExternalId: 301 },
+        payeeType: 'BRAND',
+        now: NOW,
+      },
+      [
+        rule({
+          id: 'r-store-fallback',
+          payeeType: 'STORE',
+          brandRateBps: 1500,
+          dealerRateBps: 2000,
+          beauticianRateBps: 500,
+          storeRateBps: 3000,
+        }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'BRAND',
+      dealerRateBps: 2000,
+      dealerAmountFen: 2000,
+      storeRateBps: 0,
+      storeAmountFen: 0,
+      beauticianRateBps: 500,
+      beauticianAmountFen: 500,
+      brandAmountFen: 7500,
+    });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      payeeType: 'BRAND',
+      declaredPayeeType: 'STORE',
+      rule: { id: 'r-store-fallback', payeeType: 'STORE' },
+    });
+  });
+
+  it('存量 BRAND 20/10/0/30（品牌列非 0）：实际 BRAND 忽略品牌列，其余三方合计 30% 合法', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: { ...attribution, beauticianExternalId: 301 },
+        payeeType: 'BRAND',
+        now: NOW,
+      },
+      [
+        rule({
+          id: 'r-legacy',
+          payeeType: 'BRAND',
+          dealerRateBps: 2000,
+          storeRateBps: 1000,
+          beauticianRateBps: 0,
+          brandRateBps: 3000,
+        }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'BRAND',
+      dealerAmountFen: 2000,
+      storeAmountFen: 1000,
+      beauticianAmountFen: 0,
+      brandAmountFen: 7000,
+    });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      payeeType: 'BRAND',
+      declaredPayeeType: 'BRAND',
+      rule: { id: 'r-legacy', payeeType: 'BRAND', brandRateBps: 3000 },
+    });
+  });
+
+  it('规则声明 BRAND 但实际 STORE（历史支付口径）：门店得余款，品牌列归 0 不参与', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({
+          id: 'r-brand-actual-store',
+          payeeType: 'BRAND',
+          dealerRateBps: 2000,
+          brandRateBps: 3000,
+        }),
+      ],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      payeeType: 'STORE',
+      brandAmountFen: 0,
+      dealerAmountFen: 2000,
+      storeAmountFen: 8000,
+      storeRateBps: 0,
+    });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      payeeType: 'STORE',
+      declaredPayeeType: 'BRAND',
+    });
+  });
+
+  it('规则声明 STORE 非余款方超 cap：STORE 实际口径下 CAP_EXCEEDED', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: { ...attribution, beauticianExternalId: 301 },
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [
+        rule({
+          id: 'r-bad-store',
+          payeeType: 'STORE',
+          brandRateBps: 3000,
+          dealerRateBps: 1500,
+          beauticianRateBps: 1000,
+        }),
+      ],
+      5000,
+    );
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatchObject({ code: 'CAP_EXCEEDED' });
+  });
+
+  it('到店券单：不套规则、仅结门店，快照 declaredPayeeType=null', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'STORE_COUPON',
+        totalAmountFen: 0,
+        attribution,
+        storeSettlementAmountFen: 5000,
+        payeeType: 'STORE',
+        now: NOW,
+      },
+      [rule({ id: 'r', payeeType: 'STORE', brandRateBps: 1000 })],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({ storeAmountFen: 5000, brandAmountFen: 0 });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      storeCoupon: true,
+      payeeType: 'STORE',
+      declaredPayeeType: null,
+      rule: null,
+    });
+  });
+});
+
+describe('pickEffectiveRule（支付路由与算账共用命中逻辑）', () => {
+  it('按 PRODUCT > CATEGORY > DEFAULT 且仅当前时间生效规则命中', () => {
+    const rules = [
+      rule({ id: 'default', payeeType: 'BRAND' }),
+      rule({
+        id: 'cat',
+        scope: 'CATEGORY',
+        category: '精华',
+        payeeType: 'STORE',
+        effectiveFrom: new Date('2026-12-01T00:00:00Z'),
+        effectiveTo: new Date('2026-12-31T00:00:00Z'),
+      }),
+      rule({
+        id: 'prod',
+        scope: 'PRODUCT',
+        productId: 'p1',
+        payeeType: 'BRAND',
+        effectiveFrom: new Date('2027-01-01T00:00:00Z'),
+      }),
+    ];
+    expect(pickEffectiveRule(rules, 'p1', '精华', NOW)?.id).toBe('cat');
+    expect(pickEffectiveRule(rules, 'p2', '精华', NOW)?.id).toBe('cat');
+    expect(pickEffectiveRule(rules, 'p2', '面霜', NOW)?.id).toBe('default');
+    expect(pickEffectiveRule(rules, 'p1', '精华', new Date('2027-01-02T00:00:00Z'))?.id).toBe(
+      'prod',
+    );
+    expect(pickEffectiveRule([], 'p1', '精华', NOW)).toBeNull();
   });
 });

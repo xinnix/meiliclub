@@ -520,6 +520,7 @@ export class ProfitSharingExecutionService {
         }
 
         const payeeType = this.resolvePayeeType(ledger);
+        this.logDeclaredPayeeMismatch(ledger, order.orderNo, payeeType);
         const resolved = await this.resolveReceivers(ledger, order.orderNo, {
           brandMchid,
           payeeSubMchid,
@@ -669,6 +670,25 @@ export class ProfitSharingExecutionService {
 
   private resolvePayeeType(ledger: any): 'BRAND' | 'STORE' {
     return ledger?.payeeType === 'STORE' ? 'STORE' : 'BRAND';
+  }
+
+  /** 规则声明的收款主体（兼容旧快照：无 declaredPayeeType 时回退 rule.payeeType；均无返回 null） */
+  private resolveDeclaredPayeeType(ledger: any): 'BRAND' | 'STORE' | null {
+    const declared =
+      ledger?.ruleSnapshot?.declaredPayeeType ?? ledger?.ruleSnapshot?.rule?.payeeType ?? null;
+    if (declared === 'STORE') return 'STORE';
+    if (declared === 'BRAND') return 'BRAND';
+    return null;
+  }
+
+  /** 规则声明收款主体与实际收款主体（ledger.payeeType）不一致时留痕；执行口径仍以 ledger 为准 */
+  private logDeclaredPayeeMismatch(ledger: any, orderNo: string, actual: 'BRAND' | 'STORE'): void {
+    const declared = this.resolveDeclaredPayeeType(ledger);
+    if (declared && declared !== actual) {
+      this.logger.warn(
+        `[分账收款主体回落] order=${orderNo} 规则声明=${declared} 实际=${actual}（接收方按实际口径解析）`,
+      );
+    }
   }
 
   /**
@@ -1156,6 +1176,7 @@ export class ProfitSharingExecutionService {
         });
         if (ledger) {
           const payeeType = this.resolvePayeeType(ledger);
+          this.logDeclaredPayeeMismatch(ledger, record.orderNo, payeeType);
           const resolved = await this.resolveReceivers(ledger, record.orderNo, {
             brandMchid,
             payeeSubMchid,
