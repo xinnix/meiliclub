@@ -5,10 +5,12 @@ import { ServiceDeskModule } from '../service-desk/module';
 import { PointsModule } from '../points/module';
 import { SettlementModule } from '../settlement/settlement.module';
 import { AgentResolverService } from '../../shared/services/agent-resolver.service';
+import { AsrConfigService } from '../../shared/services/asr-config.service';
 import { LlmClientService } from '../../shared/services/llm-client.service';
 import { RedisService } from '../../shared/services/redis.service';
 import { ToolRegistryService } from '../agent-runtime/services/tool-registry.service';
 import { StaffJwtGuard } from './guards/staff-jwt.guard';
+import { StaffAsrController } from './rest/staff-asr.controller';
 import { StaffAuthController } from './rest/staff-auth.controller';
 import { StaffChatController } from './rest/staff-chat.controller';
 import { StaffOrdersController } from './rest/staff-orders.controller';
@@ -27,6 +29,7 @@ import { WecomModule } from '../wecom/module';
 import { StaffAgentService } from './services/staff-agent.service';
 import { StaffAgentAuditService } from './services/staff-agent-audit.service';
 import { StaffAiTextService } from './services/staff-ai-text.service';
+import { StaffAsrService } from './services/staff-asr.service';
 import { StaffMonoClientService } from './services/staff-mono-client.service';
 import { StaffSessionService } from './services/staff-session.service';
 import { StaffStoreVisitService } from './services/staff-store-visit.service';
@@ -84,6 +87,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
   ],
   controllers: [
     StaffAuthController,
+    StaffAsrController,
     StaffChatController,
     StaffOrdersController,
     StaffHealthController,
@@ -134,6 +138,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
       ],
     },
     StaffAgentService,
+    StaffAsrService,
     // D1：审计 / 规则 / 收件箱 / 任务面
     StaffAgentAuditService,
     StaffAiTextService,
@@ -151,6 +156,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffTodayService,
     // re-provide（上游不导出，wechat-kf/sidebar 先例）
     AgentResolverService,
+    AsrConfigService,
     LlmClientService,
     RedisService,
   ],

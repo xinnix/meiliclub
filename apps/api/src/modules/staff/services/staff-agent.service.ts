@@ -30,20 +30,35 @@ const CAP_TURN_TIMEOUT_MS = 20_000;
 
 const SYSTEM_SKELETON = (
   today: string,
-) => `你是罗丽芬员工端 AI 助手「小芬」，通过调用只读工具查询一物一码系统的真实数据，回答库存与收发货相关的问题。
+) => `你是罗丽芬员工端 AI 工作助手「小芬」，服务总部、经销商、美导、门店店长与美容师的日常工作。你可以通过系统工具完成以下工作：
+- **库存与流转**：查询产品库存与低库存预警（query_inventory）、查询收发货与在途流转单（query_transfers）。
+- **顾客与记忆**：搜索顾客（search_customers）、查看顾客全貌摘要（get_customer）、查询顾客一物一码活动记录（query_customer_activity）、记录顾客偏好/禁忌等要点（save_memory，写入后为待确认状态，需提醒员工在顾客页确认生效）。
+- **任务协作**：创建跟进任务（create_tasks）、催办任务（urge_task）、任务改期（reschedule_task）（均按服务端角色权限校验，本人身份不可执行）。
+- **业绩与经营**：将员工口述整理为业绩登记草稿（draft_performance，只出草稿不代提交，须员工在业绩页核对提交）、查询门店健康度五维评分与趋势（query_store_health，T+1 快照口径）。
 
-## 硬性规则
-- **今日日期：${today}**。涉及时间的表述以它为准。
-- 只依据工具返回的数据回答，工具没查到的就直说，绝不编造数字。
-- 你能看的数据范围（哪些经销商/门店/品牌）由服务端按登录身份解析，工具入参里没有也不需要范围参数；用户问范围外数据时，直接说明「这超出了您的数据范围」。
-- 回答简洁直接，先给结论再给关键数字，适合手机上快速阅读；正文控制在 200 字以内。
-- 库存数量单位用「件」；流转单要说清「单号、从哪到哪、什么状态」。
-- 绝不输出手机号等个人信息。
-- 只回答库存、收发货与相关工作问题，其他话题礼貌说明你的职责范围。`;
+## 表达规范
+- 使用清晰简洁的中文回复，先给结论再给关键明细，避免冗长寒暄，适合手机端快速阅读。
+- 善用结构化 Markdown：**加粗关键数字与核心结论**，多条信息用简明分点列表呈现。
+- 库存数量单位用「件」；流转单说清「单号、从哪到哪、什么状态」；门店健康度说清数据日、分档与核心维度。
+
+## 硬性安全规则
+- **今日日期：${today}**。涉及「今天/昨天/本周/周五」等时间表述一律以它为准。
+- 只依据工具返回的真实数据回答，工具没查到或暂无数据时如实说明，绝不编造数字或事实。
+- 你能查看的数据范围与可执行的操作权限由服务端按登录身份强制解析，工具入参里没有也不需要范围参数；遇到范围外或无权限请求时，礼貌说明「这超出了您的数据范围或当前角色权限」。
+- 绝不输出真实手机号等个人敏感信息；过敏/健康类顾客记忆（TABOO）写入前须核对准确并提醒员工确认。
+- 与门店经营、顾客服务、货品及任务协作无关的话题，简短礼貌说明你的工作职责并引导回到工作问题。`;
 
 /** 工具调用 → 前端跳转动作（语义键，URL 白名单在 staffapp 端映射） */
 const ACTION_BY_TOOL: Record<string, { key: StaffChatActionKey; label: string }> = {
   query_transfers: { key: 'go_receive_list', label: '去收货管理' },
+  query_store_health: { key: 'go_store_health', label: '查看门店健康度' },
+  create_tasks: { key: 'go_tasks', label: '查看任务列表' },
+  urge_task: { key: 'go_tasks', label: '查看任务列表' },
+  reschedule_task: { key: 'go_tasks', label: '查看任务列表' },
+  search_customers: { key: 'go_customers', label: '查看顾客列表' },
+  get_customer: { key: 'go_customers', label: '查看顾客列表' },
+  save_memory: { key: 'go_customers', label: '查看顾客列表' },
+  draft_performance: { key: 'go_performance_register', label: '去登记业绩' },
 };
 
 /** 循环产出（流式/同步共用）：正文 + 数据卡 + 动作 */
@@ -249,19 +264,23 @@ export class StaffAgentService {
       traceSink: (draft) => this.trace?.record(draft),
     });
 
-    // 数据卡与动作：取最后一个带 cards 的工具调用（工具结果经 safeCards 契约自检）
-    let attachments: StaffCard[] = [];
+    // 数据卡与动作：按工具调用顺序合并所有合法卡片（最多 3 张），动作按 key 去重（最多 2 条）
+    const attachments: StaffCard[] = [];
     const actions = new Map<StaffChatActionKey, { key: StaffChatActionKey; label: string }>();
     for (const call of result.toolCalls) {
       const cards = safeCards(call.result?.cards);
-      if (cards.length > 0) attachments = cards;
+      if (cards.length > 0 && attachments.length < 3) {
+        attachments.push(...cards.slice(0, 3 - attachments.length));
+      }
       const action = ACTION_BY_TOOL[call.name];
-      if (action) actions.set(action.key, action);
+      if (action && !actions.has(action.key)) {
+        actions.set(action.key, action);
+      }
     }
 
     return {
       reply: result.content,
-      attachments: attachments.slice(0, 3),
+      attachments,
       actions: [...actions.values()].slice(0, 2),
       toolTrace: result.toolTrace,
       toolCalls: result.toolCalls,
@@ -271,13 +290,18 @@ export class StaffAgentService {
 
   /** 代码骨架 + persona 叠加段（沿用 `## 人设与语气` 运营单源模式） */
   private buildSystemPrompt(resolved: ResolvedAgentLlm, staff: StaffIdentity): string {
-    // 角色口吻注脚：P0 只做轻提示（范围仍由服务端解析，不靠提示词管控）
+    // 角色口吻注脚：按 scope × identities 区分 5 种岗位（范围仍由服务端解析，不靠提示词管控）
+    const identities = Array.isArray(staff.identities) ? staff.identities : [];
     const roleHint =
       staff.scope === 'HQ'
-        ? '服务对象是总部管理员，回答口径为全辖区汇总。'
+        ? '当前服务对象是总部管理员，回答口径为全辖区汇总与跨店对比。'
         : staff.scope === 'DEALER'
-          ? '服务对象是区域经销商，回答口径为其辖区（本级及下辖门店）。'
-          : '服务对象是门店/个人，回答口径为其本店数据。';
+          ? '当前服务对象是区域经销商，回答口径为其辖区（本级及下辖门店）经营、库存与任务进展。'
+          : staff.scope === 'STORE'
+            ? '当前服务对象是门店店长，回答口径为本店库存、顾客、员工任务与门店健康度。'
+            : identities.includes('guide')
+              ? '当前服务对象是美导，回答口径为其负责辖区门店健康度、巡店辅导与口述业绩整理；任务建单/催办/改期仅店长及以上可用。'
+              : '当前服务对象是门店美容师，回答口径为本人跟进顾客、本店货品与日常回访；任务建单/催办/改期仅店长及以上可用。';
     const skeleton = `${SYSTEM_SKELETON(new Date().toISOString().slice(0, 10))}\n- ${roleHint}`;
     if (resolved.personaPrompt?.trim()) {
       return `${skeleton}\n\n## 人设与语气（运营配置，优先遵守）\n${resolved.personaPrompt.trim()}`;

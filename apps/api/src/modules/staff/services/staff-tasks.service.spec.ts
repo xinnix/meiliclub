@@ -241,6 +241,61 @@ describe('StaffTasksService.create（M5-T 角色矩阵收窄）', () => {
   });
 });
 
+describe('StaffTasksService.reschedule（角色权限对齐 create/urge）', () => {
+  const existingTask = {
+    id: 'task_1',
+    title: '回访王女士',
+    taskType: 'STAFF_FOLLOW_UP',
+    status: 'PENDING',
+    sourceType: null,
+    sourceId: null,
+    subjectType: 'OTHER',
+    subjectRef: null,
+    priority: 0,
+    triggerAt: new Date('2026-12-10T02:00:00.000Z'),
+    doneAt: null,
+    outcome: null,
+    actionKey: null,
+    actionParams: null,
+    payload: { suggestText: '保留话术' },
+    staffAccountId: 'acct_mgr',
+    beauticianExternalId: null,
+    dealerExternalId: 88,
+    storeId: 'store_1',
+    userId: null,
+    contactId: null,
+  };
+
+  function setupReschedule() {
+    const res = setup();
+    const newDate = new Date('2026-12-18T02:00:00.000Z');
+    (res.copilotTask as any).findFirst = vi.fn(async () => existingTask);
+    (res.copilotTask as any).update = vi.fn(async () => ({ ...existingTask, triggerAt: newDate }));
+    return { ...res, newDate };
+  }
+
+  it('SELF 一刀切 403（与 create/urge 角色矩阵及 reschedule_task 工具口径一致）', async () => {
+    const { service, copilotTask, newDate } = setupReschedule();
+    await expect(
+      service.reschedule(staff('SELF'), 'task_1', { triggerAt: newDate, reason: '改到下周' }),
+    ).rejects.toThrow(ForbiddenException);
+    expect((copilotTask as any).findFirst).not.toHaveBeenCalled();
+    expect((copilotTask as any).update).not.toHaveBeenCalled();
+  });
+
+  it('STORE 改期通过：更新 triggerAt 并合并 rescheduleReason，保留 payload 既有话术缓存', async () => {
+    const { service, copilotTask, newDate } = setupReschedule();
+    await service.reschedule(staff('STORE'), 'task_1', { triggerAt: newDate, reason: '顾客出差' });
+    expect((copilotTask as any).update).toHaveBeenCalledWith({
+      where: { id: 'task_1' },
+      data: {
+        triggerAt: newDate,
+        payload: { suggestText: '保留话术', rescheduleReason: '顾客出差' },
+      },
+    });
+  });
+});
+
 describe('StaffTasksService.stats（M5-T 契约形态）', () => {
   function setupStats(impls: {
     count?: any;

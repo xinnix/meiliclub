@@ -39,6 +39,8 @@ import {
   ArticleDisplayTypeSchema,
   CreateArticleSchema,
   UpdateArticleSchema,
+  StaffChatActionKeySchema,
+  StaffChatEventSchema,
 } from './index';
 
 const CreateStyleTemplateSafe = (v: unknown) => CreateContentStyleTemplateSchema.safeParse(v);
@@ -835,5 +837,30 @@ describe('Article 首页弹窗契约 (isPopup)', () => {
   it('UpdateArticleSchema：isPopup 可传 true / false', () => {
     expect(UpdateArticleSchema.parse({ isPopup: true }).isPopup).toBe(true);
     expect(UpdateArticleSchema.parse({ isPopup: false }).isPopup).toBe(false);
+  });
+});
+
+describe('StaffChatActionKeySchema（员工端小芬安全跳转动作白名单）', () => {
+  it('保留原动作并扩充 4 个业务跳转动作，拒绝白名单外键', () => {
+    for (const key of [
+      'go_receive_list',
+      'go_deliver_list',
+      'go_store_health',
+      'go_tasks',
+      'go_customers',
+      'go_performance_register',
+    ]) {
+      expect(StaffChatActionKeySchema.safeParse(key).success).toBe(true);
+    }
+    expect(StaffChatActionKeySchema.safeParse('go_unknown').success).toBe(false);
+    expect(
+      StaffChatEventSchema.safeParse({
+        type: 'done',
+        actions: [
+          { key: 'go_store_health', label: '查看门店健康度' },
+          { key: 'go_performance_register', label: '去登记业绩' },
+        ],
+      }).success,
+    ).toBe(true);
   });
 });
