@@ -27,11 +27,50 @@ export class ProductController {
         billingCycle: true,
         features: true,
         category: true,
+        categoryId: true,
         trialDays: true,
         stock: true,
       },
     });
     return { data: products };
+  }
+
+  /**
+   * 商城分类栏（公开只读）：只返回 ACTIVE、未软删、至少有一个上架可售商品（排除营销辅助品）的分类，
+   * 按 sort 升序。声明在 @Get(':slug') 之前，避免 categories 被参数路由吞掉。
+   */
+  @Get('categories')
+  async getCategories() {
+    const categories = await this.prisma.productCategory.findMany({
+      where: {
+        status: 'ACTIVE',
+        deletedAt: null,
+        products: {
+          some: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
+        },
+      },
+      orderBy: [{ sort: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        sort: true,
+        _count: {
+          select: {
+            products: {
+              where: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
+            },
+          },
+        },
+      },
+    });
+    return {
+      data: categories.map((category) => ({
+        id: category.id,
+        name: category.name,
+        sort: category.sort,
+        productCount: category._count.products,
+      })),
+    };
   }
 
   /** 首页「今日为你选」:理由与选品同源(登录走个人化信号,匿名/关闸只出通用理由)。

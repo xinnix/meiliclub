@@ -485,3 +485,45 @@ describe('收款方语义契约（第 4 步批 4B）', () => {
     ).toBe(true);
   });
 });
+
+describe('分账规则类目改绑 categoryId 契约', () => {
+  it('CATEGORY 规则接受 categoryId（可省略旧 category 文本）', () => {
+    const parsed = CreateProfitSharingRuleSchema.parse({
+      scope: 'CATEGORY',
+      categoryId: 'pc_1',
+      dealerRateBps: 100,
+    });
+    expect(parsed).toMatchObject({ scope: 'CATEGORY', categoryId: 'pc_1' });
+  });
+
+  it('CATEGORY 规则同时兼容旧 category 文本；两者都缺则拒绝', () => {
+    expect(
+      CreateProfitSharingRuleSchema.parse({
+        scope: 'CATEGORY',
+        category: '精华',
+        dealerRateBps: 100,
+      }),
+    ).toMatchObject({ scope: 'CATEGORY', category: '精华' });
+    expect(() =>
+      CreateProfitSharingRuleSchema.parse({ scope: 'CATEGORY', dealerRateBps: 100 }),
+    ).toThrow(/类目/);
+  });
+
+  it('PRODUCT 规则不接受 categoryId；DEFAULT 规则不接受 categoryId', () => {
+    expect(() =>
+      CreateProfitSharingRuleSchema.parse({
+        scope: 'PRODUCT',
+        productId: 'p1',
+        categoryId: 'pc_1',
+        dealerRateBps: 100,
+      }),
+    ).toThrow();
+    expect(() =>
+      CreateProfitSharingRuleSchema.parse({
+        scope: 'DEFAULT',
+        categoryId: 'pc_1',
+        dealerRateBps: 100,
+      }),
+    ).toThrow();
+  });
+});

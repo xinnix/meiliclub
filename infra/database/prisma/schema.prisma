@@ -1175,7 +1175,8 @@ model Product {
   shortDescription   String?       @map("short_description") @db.Text
   coverImage         String?       @map("cover_image")
   images             String[]      @default([])
-  category           String?
+  category           String? // 冗余展示文本：与 categoryId 指向的分类名同步维护（兼容 AI/推荐/旧调用方读取）
+  categoryId         String?       @map("category_id") // 商城商品分类（单级），见 ProductCategory
   priceFen           Int           @map("price_fen")
   originalPriceFen   Int?          @map("original_price_fen")
   billingCycle       BillingCycle  @default(ONE_TIME) @map("billing_cycle")
@@ -1195,6 +1196,7 @@ model Product {
 
   createdBy       Admin?           @relation("ProductCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   updatedBy       Admin?           @relation("ProductUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  categoryRef     ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   orders          Order[]
   orderItems      OrderItem[]      @relation("OrderItemProduct")
   cartItems       CartItem[]       @relation("CartItemProduct")
@@ -1203,8 +1205,32 @@ model Product {
   @@index([slug])
   @@index([status])
   @@index([category])
+  @@index([categoryId])
   @@index([deletedAt])
   @@map("products")
+}
+
+// ============================================
+// 商城商品分类 (ProductCategory) —— 单级分类
+// 唯一性：未软删分类内名称唯一，由迁移手写 partial unique index 保证（Prisma schema 表达不了 WHERE 条件）+ 服务层校验。
+// Product.category 文本保留并随分类改名同步，兼容 AI 目录/推荐关键词等旧读取方。
+// ============================================
+model ProductCategory {
+  id        String    @id @default(cuid())
+  name      String
+  sort      Int       @default(0)
+  status    String    @default("ACTIVE") // ACTIVE | ARCHIVED
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  products           Product[]
+  profitSharingRules ProfitSharingRule[]
+
+  @@index([name])
+  @@index([status])
+  @@index([deletedAt])
+  @@map("product_categories")
 }
 
 // ============================================
@@ -3682,7 +3708,8 @@ enum SettlementStatementStatus {
 model ProfitSharingRule {
   id                 String                   @id @default(cuid())
   scope              ProfitSharingRuleScope
-  category           String? // scope=CATEGORY 时必填（匹配 Product.category 文本）
+  category           String? // 冗余展示文本：与 categoryId 指向的分类名同步；历史未迁移规则按此文本兜底匹配
+  categoryId         String?                  @map("category_id") // scope=CATEGORY 时必填（匹配 Product.categoryId）
   productId          String?                  @map("product_id") // scope=PRODUCT 时必填（Product.id）
   payeeType          ProfitSharingPayeeType   @default(BRAND) @map("payee_type") // 资金进入主体：BRAND 品牌得余款 / STORE 门店得余款
   dealerRateBps      Int                      @default(0) @map("dealer_rate_bps") // 经销商比例（0..5000 基点）
@@ -3697,8 +3724,11 @@ model ProfitSharingRule {
   createdAt          DateTime                 @default(now()) @map("created_at")
   updatedAt          DateTime                 @updatedAt @map("updated_at")
 
+  categoryRef ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
   @@index([scope])
   @@index([category])
+  @@index([categoryId])
   @@index([productId])
   @@index([enabled])
   @@map("profit_sharing_rules")

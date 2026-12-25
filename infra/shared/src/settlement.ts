@@ -173,6 +173,9 @@ const ruleRateField = z.number().int().min(0).max(PROFIT_SHARING_RATE_MAX_BPS);
 
 const ruleFields = {
   scope: ProfitSharingRuleScopeSchema,
+  /** 新口径：CATEGORY 规则绑定分类 id（ProductCategory.id） */
+  categoryId: z.string().trim().min(1).optional().nullable(),
+  /** 兼容旧调用方：仅传类目文本时服务层按名称查找或新建分类并落到 categoryId */
   category: z.string().trim().min(1).optional().nullable(),
   productId: z.string().trim().min(1).optional().nullable(),
   /** 资金进入主体：BRAND 品牌得余款（默认）/ STORE 门店独立收款得余款 */
@@ -189,6 +192,7 @@ const ruleFields = {
 function refineRuleDimensions(
   input: {
     scope: ProfitSharingRuleScope;
+    categoryId?: string | null;
     category?: string | null;
     productId?: string | null;
     payeeType?: ProfitSharingPayeeType;
@@ -202,18 +206,21 @@ function refineRuleDimensions(
   ctx: z.RefinementCtx,
 ): void {
   if (input.scope === 'DEFAULT') {
-    if (input.category) {
+    if (input.category || input.categoryId) {
       ctx.addIssue({ code: 'custom', path: ['category'], message: 'DEFAULT 规则不应填写类目' });
     }
     if (input.productId) {
       ctx.addIssue({ code: 'custom', path: ['productId'], message: 'DEFAULT 规则不应填写商品' });
     }
   }
-  if (input.scope === 'CATEGORY' && !input.category) {
+  if (input.scope === 'CATEGORY' && !input.categoryId && !input.category) {
     ctx.addIssue({ code: 'custom', path: ['category'], message: 'CATEGORY 规则必须填写类目' });
   }
   if (input.scope === 'CATEGORY' && input.productId) {
     ctx.addIssue({ code: 'custom', path: ['productId'], message: 'CATEGORY 规则不应填写商品' });
+  }
+  if (input.scope === 'PRODUCT' && input.categoryId) {
+    ctx.addIssue({ code: 'custom', path: ['categoryId'], message: 'PRODUCT 规则不应填写类目' });
   }
   if (input.scope === 'PRODUCT' && !input.productId) {
     ctx.addIssue({ code: 'custom', path: ['productId'], message: 'PRODUCT 规则必须填写商品' });
@@ -272,6 +279,7 @@ export type ProfitSharingRuleListQuery = z.infer<typeof ProfitSharingRuleListQue
 export const ProfitSharingRuleSchema = z.object({
   id: z.string(),
   scope: ProfitSharingRuleScopeSchema,
+  categoryId: z.string().nullable(),
   category: z.string().nullable(),
   productId: z.string().nullable(),
   payeeType: ProfitSharingPayeeTypeSchema,

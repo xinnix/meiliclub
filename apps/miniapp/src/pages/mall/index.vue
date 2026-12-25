@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { MallProduct } from '@/api/mall'
+import type { MallProduct, MallProductCategory } from '@/api/mall'
 import { onLoad, onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { computed, nextTick, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
+import { buildMallCategoryGroups } from '@/utils/mall-category'
 import { buildSharePath, savePendingRef, warmMyCode } from '@/utils/referral'
 
 definePage({
@@ -21,46 +22,30 @@ const products = ref<MallProduct[]>([])
 const loading = ref(true)
 /** 商品加载失败标记：失败显示可重试错误行，而不是让失败伪装成「暂无商品」 */
 const productsError = ref(false)
+/** 后端公开分类列表；null = 接口异常/未返回，分类栏回退旧文本聚合逻辑 */
+const remoteCategories = ref<MallProductCategory[] | null>(null)
 const cartCount = ref(0)
 /** 右栏下拉刷新中（scroll-view refresher 的受控状态） */
 const refreshing = ref(false)
-/** 当前选中分类 */
+/** 当前选中分类 key（新分类=categoryId；旧文本兜底=分类名；哨兵=全部） */
 const activeCategory = ref(ALL_CATEGORY)
 /** 右栏 scroll-view 的受控滚动位置：切分类时归零 */
 const paneScrollTop = ref(0)
 let paneScrollTopNow = 0
 
-interface CategoryGroup {
-  name: string
-  items: MallProduct[]
-}
-
-/** 分类栏数据：按商品 sort 顺序聚合 category 自由文本（空值归「其他」） */
-const categories = computed<CategoryGroup[]>(() => {
-  const groups: CategoryGroup[] = []
-  const index = new Map<string, CategoryGroup>()
-  for (const product of products.value) {
-    const name = product.category?.trim() || '其他'
-    let group = index.get(name)
-    if (!group) {
-      group = { name, items: [] }
-      index.set(name, group)
-      groups.push(group)
-    }
-    group.items.push(product)
-  }
-  return groups
-})
+/** 分类栏数据：优先后端分类列表按 categoryId 分组，接口异常回退按 category 文本聚合 */
+const categories = computed(() => buildMallCategoryGroups(products.value, remoteCategories.value))
 
 const filteredProducts = computed(() => {
   if (activeCategory.value === ALL_CATEGORY) return products.value
-  return categories.value.find((group) => group.name === activeCategory.value)?.items ?? []
+  return categories.value.find((group) => group.key === activeCategory.value)?.items ?? []
 })
 
 /** 右栏标题文案（哨兵值「全部」的展示名） */
-const activeCategoryLabel = computed(() =>
-  activeCategory.value === ALL_CATEGORY ? '全部' : activeCategory.value,
-)
+const activeCategoryLabel = computed(() => {
+  if (activeCategory.value === ALL_CATEGORY) return '全部'
+  return categories.value.find((group) => group.key === activeCategory.value)?.name ?? '全部'
+})
 
 onLoad((options: any) => {
   // 推荐归因：推荐有礼页的分享卡片落在本页，捕获推荐码（登录后静默绑定）
@@ -69,7 +54,7 @@ onLoad((options: any) => {
 })
 
 onShow(async () => {
-  await Promise.all([loadProducts(), loadCartCount()])
+  await Promise.all([loadProducts(), loadCategories(), loadCartCount()])
 })
 
 // 分享给好友：商城落地 + 我的推荐码
@@ -87,7 +72,7 @@ async function loadProducts() {
     // 数据刷新后当前分类可能已不存在，回落到「全部」
     if (
       activeCategory.value !== ALL_CATEGORY &&
-      !categories.value.some((group) => group.name === activeCategory.value)
+      !categories.value.some((group) => group.key === activeCategory.value)
     ) {
       activeCategory.value = ALL_CATEGORY
     }
@@ -100,11 +85,28 @@ async function loadProducts() {
   }
 }
 
+/** 拉取公开分类列表（按后端 sort 顺序）；失败时保持 null 触发旧文本聚合兜底 */
+async function loadCategories() {
+  try {
+    const res = await productApi.listCategories()
+    remoteCategories.value = Array.isArray(res.data) ? res.data : []
+  } catch (error) {
+    console.warn('加载商品分类失败，回退按商品文本分类:', error)
+    remoteCategories.value = null
+  }
+  if (
+    activeCategory.value !== ALL_CATEGORY &&
+    !categories.value.some((group) => group.key === activeCategory.value)
+  ) {
+    activeCategory.value = ALL_CATEGORY
+  }
+}
+
 /** 右栏下拉刷新（替代整页 onPullDownRefresh：页面本身不滚动） */
 async function onRefresh() {
   refreshing.value = true
   try {
-    await loadProducts()
+    await Promise.all([loadProducts(), loadCategories()])
   } finally {
     refreshing.value = false
   }
@@ -115,9 +117,9 @@ function onPaneScroll(e: any) {
 }
 
 /** 切分类：右栏回到顶部（两个 tick 写入不同值，确保 scroll-top 属性变化能驱动滚动） */
-async function selectCategory(name: string) {
-  if (name === activeCategory.value) return
-  activeCategory.value = name
+async function selectCategory(key: string) {
+  if (key === activeCategory.value) return
+  activeCategory.value = key
   if (paneScrollTopNow > 0) {
     paneScrollTop.value = paneScrollTopNow
     await nextTick()
@@ -187,10 +189,10 @@ function goToDetail(product: MallProduct) {
           </view>
           <view
             v-for="group in categories"
-            :key="group.name"
+            :key="group.key"
             class="cat-item"
-            :class="{ 'cat-item--active': activeCategory === group.name }"
-            @tap="selectCategory(group.name)"
+            :class="{ 'cat-item--active': activeCategory === group.key }"
+            @tap="selectCategory(group.key)"
           >
             <text class="cat-name">{{ group.name }}</text>
           </view>

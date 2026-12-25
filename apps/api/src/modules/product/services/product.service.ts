@@ -35,6 +35,7 @@ export class ProductService extends BaseService<'product'> {
         billingCycle: true,
         features: true,
         category: true,
+        categoryId: true,
         trialDays: true,
       },
     });

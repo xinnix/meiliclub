@@ -31,6 +31,10 @@ import {
 export interface ProfitSharingRuleLike {
   id: string;
   scope: ProfitSharingRuleScope | string;
+  /** 新口径：CATEGORY 规则绑定分类 id；历史未迁移规则为 null，走 category 文本兜底 */
+  categoryId?: string | null;
+  /** 分类展示名（可选；缺省回落到 category 文本，用于 ruleSnapshot.categoryName） */
+  categoryName?: string | null;
   category: string | null;
   productId: string | null;
   /** 规则声明的资金进入主体（收款主体）；旧测试/旧快照缺省按未声明处理（保持既有算账行为） */
@@ -59,6 +63,7 @@ export interface ProfitSharingCalcInput {
   totalAmountFen: number;
   attribution: ProfitSharingAttributionInput;
   productId?: string | null;
+  productCategoryId?: string | null;
   productCategory?: string | null;
   /** 到店券应结凭证金额（有 StoreSettlementRecord 时传入） */
   storeSettlementAmountFen?: number | null;
@@ -70,6 +75,8 @@ export interface ProfitSharingCalcInput {
 export interface ProfitSharingRuleHit {
   id: string;
   scope: ProfitSharingRuleScope | string;
+  categoryId?: string | null;
+  categoryName?: string | null;
   category: string | null;
   productId: string | null;
   /** 规则声明的收款主体（declaredPayeeType 同值快照；向后兼容旧 snapshot 可缺省） */
@@ -146,11 +153,16 @@ export function normalizeDeclaredPayeeType(
   return null;
 }
 
-/** 按维度优先级 PRODUCT > CATEGORY > DEFAULT 命中唯一规则（不再按受益方分行匹配） */
+/**
+ * 按维度优先级 PRODUCT > CATEGORY > DEFAULT 命中唯一规则（不再按受益方分行匹配）。
+ * CATEGORY 命中：优先按 productCategoryId === rule.categoryId；
+ * 历史未迁移规则（rule.categoryId == null && rule.category）保留文本兜底匹配。
+ */
 function pickRule(
   rules: ProfitSharingRuleLike[],
   productId: string | null,
-  category: string | null,
+  productCategoryId: string | null,
+  productCategory: string | null,
   now: Date,
 ): ProfitSharingRuleLike | null {
   const active = rules.filter((rule) => isRuleEffective(rule, now));
@@ -160,23 +172,37 @@ function pickRule(
     );
     if (productRule) return productRule;
   }
-  if (category) {
+  if (productCategoryId) {
     const categoryRule = active.find(
-      (rule) => rule.scope === 'CATEGORY' && rule.category === category,
+      (rule) => rule.scope === 'CATEGORY' && rule.categoryId === productCategoryId,
     );
     if (categoryRule) return categoryRule;
+  }
+  if (productCategory) {
+    // 仅未绑定 categoryId 的历史规则走文本兜底；已绑定的规则只按 id 命中
+    const legacyCategoryRule = active.find(
+      (rule) =>
+        rule.scope === 'CATEGORY' &&
+        (rule.categoryId === null || rule.categoryId === undefined || rule.categoryId === '') &&
+        rule.category === productCategory,
+    );
+    if (legacyCategoryRule) return legacyCategoryRule;
   }
   return active.find((rule) => rule.scope === 'DEFAULT') ?? null;
 }
 
-/** 对外导出同一 pickRule：支付路由（mall prepay）按当前时间/商品/类目命中规则的声明收款主体 */
+/**
+ * 对外导出同一 pickRule：支付路由（mall prepay）按当前时间/商品/类目命中规则的声明收款主体。
+ * categoryId 为可选末参，兼容旧调用（仅传文本时按历史规则文本兜底）。
+ */
 export function pickEffectiveRule(
   rules: ProfitSharingRuleLike[],
   productId: string | null,
   category: string | null,
   now: Date,
+  categoryId: string | null = null,
 ): ProfitSharingRuleLike | null {
-  return pickRule(rules, productId, category, now);
+  return pickRule(rules, productId, categoryId, category, now);
 }
 
 /** 规则声明的收款主体对应比例列归零；未声明（旧数据/旧测试）时保持原四列，兼容旧行为 */
@@ -220,6 +246,8 @@ function toHit(rule: ProfitSharingRuleLike | null): ProfitSharingRuleHit | null 
   return {
     id: rule.id,
     scope: rule.scope,
+    categoryId: rule.categoryId ?? null,
+    categoryName: rule.categoryName ?? rule.category ?? null,
     category: rule.category ?? null,
     productId: rule.productId ?? null,
     payeeType: normalizeDeclaredPayeeType(rule.payeeType),
@@ -296,7 +324,13 @@ export function calculateProfitSharing(
   }
   const baseFen = Math.trunc(input.totalAmountFen);
 
-  const rule = pickRule(rules, input.productId ?? null, input.productCategory ?? null, now);
+  const rule = pickRule(
+    rules,
+    input.productId ?? null,
+    input.productCategoryId ?? null,
+    input.productCategory ?? null,
+    now,
+  );
   const capAmountFen = floorRatio(baseFen, cap);
   // 规则声明的收款主体那一列不参与计算（恒 0）；实际余款方仍由 payeeType（支付快照反推）决定
   const declared = resolveDeclaredRates(rule);

@@ -252,6 +252,7 @@ function AppContent() {
           { name: 'wechatKf.contactMemory', list: '/customer-memories' },
           { name: 'wechatKf.session', list: '/kf/sessions' },
           { name: 'product', list: '/products' },
+          { name: 'productCategory', list: '/products' },
           { name: 'skinServiceItem', list: '/products' },
           { name: 'serviceCategory', list: '/products' },
           { name: 'skinTip', list: '/articles' },

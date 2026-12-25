@@ -8,6 +8,9 @@ const mockTrpc = vi.hoisted(() => ({
     getMany: { query: vi.fn() },
     getOne: { query: vi.fn() },
   },
+  productCategory: {
+    list: { query: vi.fn() },
+  },
   settlement: {
     getCap: { query: vi.fn() },
     listRules: { query: vi.fn() },
@@ -173,6 +176,7 @@ beforeEach(() => {
     statement: { ...STATEMENT, status: 'SETTLED_OFFLINE' },
     settledCount: 1,
   });
+  mockTrpc.productCategory.list.query.mockResolvedValue([]);
   mockTrpc.product.getMany.query.mockResolvedValue({ items: [] });
   mockTrpc.product.getOne.query.mockResolvedValue(null);
 });
@@ -424,5 +428,94 @@ describe('对账单页', () => {
     );
     expect(await screen.findByText('周期内订单级流水明细')).toBeInTheDocument();
     expect(await screen.findByText('ORD20261216001')).toBeInTheDocument();
+  });
+});
+
+describe('分账规则页分类改绑', () => {
+  it('CATEGORY 规则列表显示分类名；编辑历史文本规则以虚拟项兜底，提交仍带旧 category 文本', async () => {
+    const categoryRule = {
+      ...RULE,
+      id: 'r-cat',
+      scope: 'CATEGORY' as const,
+      categoryId: 'pc_1',
+      category: '精华',
+    };
+    const legacyCategoryRule = {
+      ...RULE,
+      id: 'r-legacy-cat',
+      scope: 'CATEGORY' as const,
+      categoryId: null,
+      category: '历史类目',
+    };
+    mockTrpc.productCategory.list.query.mockResolvedValue([
+      { id: 'pc_1', name: '精华', sort: 0, status: 'ACTIVE', productCount: 2 },
+      { id: 'pc_2', name: '停用类目', sort: 1, status: 'ARCHIVED', productCount: 0 },
+    ]);
+    mockTrpc.settlement.listRules.query.mockResolvedValue({
+      items: [categoryRule, legacyCategoryRule],
+      capBps: 5000,
+    });
+    mockTrpc.settlement.updateRule.mutate.mockResolvedValue(legacyCategoryRule);
+    renderWithAntd(<RuleListPage />);
+    expect(await screen.findByText('精华')).toBeInTheDocument();
+    expect(screen.getByText('历史类目')).toBeInTheDocument();
+    expect(mockTrpc.productCategory.list.query).toHaveBeenCalledWith({
+      includeArchived: true,
+    });
+
+    // 编辑历史文本规则：下拉保留「历史类目（历史文本类目）」并可直接保存
+    fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[1]);
+    expect(await screen.findByText('历史类目（历史文本类目）')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    await waitFor(() =>
+      expect(mockTrpc.settlement.updateRule.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'r-legacy-cat',
+          scope: 'CATEGORY',
+          categoryId: null,
+          category: '历史类目',
+        }),
+      ),
+    );
+  });
+});
+
+describe('记账流水页类目快照兼容', () => {
+  it('规则快照优先展示 categoryName', async () => {
+    mockTrpc.settlement.getLedger.query.mockResolvedValue({
+      ...LEDGER,
+      ruleSnapshot: {
+        ...LEDGER.ruleSnapshot,
+        rule: {
+          ...LEDGER.ruleSnapshot.rule,
+          scope: 'CATEGORY' as const,
+          categoryId: 'pc_1',
+          categoryName: '精华',
+          category: '旧文本',
+        },
+      },
+    });
+    renderWithAntd(<LedgerListPage />);
+    await screen.findByText('ORD20261216001');
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+    expect(await screen.findByText(/类目 精华/)).toBeInTheDocument();
+  });
+
+  it('旧快照缺 categoryName 时回退展示 category 文本', async () => {
+    mockTrpc.settlement.getLedger.query.mockResolvedValue({
+      ...LEDGER,
+      ruleSnapshot: {
+        ...LEDGER.ruleSnapshot,
+        rule: {
+          ...LEDGER.ruleSnapshot.rule,
+          scope: 'CATEGORY' as const,
+          category: '历史类目',
+        },
+      },
+    });
+    renderWithAntd(<LedgerListPage />);
+    await screen.findByText('ORD20261216001');
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+    expect(await screen.findByText(/类目 历史类目/)).toBeInTheDocument();
   });
 });
