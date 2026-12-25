@@ -148,6 +148,9 @@ export class StaffSessionService {
       },
     });
 
+    // 源头：员工端企微登录后换会话即自动尝试配对（失败静默，绝不影响登录成功）
+    await this.tryPairStoreStaffOnWecomLogin(account);
+
     // 4. 签本仓会话（JWT_SECRET 与 admin/user 同一把；type:'staff' 与通用校验隔离）
     const token = jwt.sign(
       {
@@ -174,6 +177,77 @@ export class StaffSessionService {
         identities: normalizeStaffIdentities(account.identities),
       },
     });
+  }
+
+  /**
+   * 企微登录即配对（补手机号拿不到时的配对缺口）：
+   * 钥匙 = StaffAccount.wecomUserid ↔ Employee.wecomUserid（唯一键）+
+   * 身份 = 票 identities 中的 expert extId ↔ StoreStaff.externalId（一物一码 user_expert.id）。
+   * 保守原则与手机号自动配对一致：未命中 / 歧义 / 目标已被其他员工占用 → 不猜、不覆盖、记日志。
+   * 并发安全：updateMany + employeeId: null 条件写，不覆盖管理员手工指认。
+   * 任何异常只 warn，不影响换会话。
+   */
+  private async tryPairStoreStaffOnWecomLogin(account: {
+    staffExtId: number;
+    wecomUserid: string | null;
+    identities: unknown;
+  }): Promise<void> {
+    try {
+      const wecomUserid = account.wecomUserid?.trim();
+      if (!wecomUserid) return;
+      const expertExtIds = parseExpertExtIds(account.identities);
+      if (expertExtIds.length === 0) return;
+
+      const employee = await this.prisma.employee.findUnique({
+        where: { wecomUserid },
+        select: { id: true, wecomUserid: true },
+      });
+      if (!employee) {
+        this.logger.warn(
+          `[staff-session] 企微登录配对跳过：wecomUserid=${wecomUserid} 未命中 Employee（staffExtId=${account.staffExtId}）`,
+        );
+        return;
+      }
+
+      const storeStaffs = await this.prisma.storeStaff.findMany({
+        where: { externalId: { in: expertExtIds } },
+        select: { id: true, externalId: true, employeeId: true },
+      });
+      if (storeStaffs.length === 0) {
+        this.logger.warn(
+          `[staff-session] 企微登录配对跳过：expert extId=[${expertExtIds.join(',')}] 未命中 StoreStaff（staffExtId=${account.staffExtId}）`,
+        );
+        return;
+      }
+      if (storeStaffs.length > 1) {
+        this.logger.warn(
+          `[staff-session] 企微登录配对跳过：expert extId=[${expertExtIds.join(',')}] 命中多条 StoreStaff=[${storeStaffs.map((s) => s.id).join(',')}]（歧义不猜，staffExtId=${account.staffExtId}）`,
+        );
+        return;
+      }
+      const staff = storeStaffs[0];
+      if (staff.employeeId === employee.id) return; // 已配对到本员工
+      if (staff.employeeId) {
+        this.logger.warn(
+          `[staff-session] 企微登录配对跳过：StoreStaff=${staff.id} 已被其他员工占用（现有 employeeId=${staff.employeeId}，本次命中=${employee.id}）`,
+        );
+        return;
+      }
+
+      const result = await this.prisma.storeStaff.updateMany({
+        where: { id: staff.id, employeeId: null },
+        data: { employeeId: employee.id },
+      });
+      if (result.count > 0) {
+        this.logger.log(
+          `[staff-session] 企微登录自动配对: staffExtId=${account.staffExtId} → StoreStaff=${staff.id} / Employee=${employee.id}`,
+        );
+      }
+    } catch (e) {
+      this.logger.warn(
+        `[staff-session] 企微登录自动配对异常（不影响登录）: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   /**
@@ -251,6 +325,19 @@ export class StaffSessionService {
     this.logger.warn(`[staff-session] 员工停用即时失效: staffExtId=${staffExtId}`);
     return Boolean(row);
   }
+}
+
+/** 解析 StaffAccount.identities Json 中的 expert extId 列表（口径同 staff-settlement.parseExpertExtIds，脏数据收敛为空） */
+function parseExpertExtIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const out: number[] = [];
+  for (const item of raw) {
+    const parsed = item as { type?: unknown; extId?: unknown } | null;
+    if (parsed && parsed.type === 'expert' && typeof parsed.extId === 'number') {
+      out.push(parsed.extId);
+    }
+  }
+  return out;
 }
 
 /** 影子行形状（Prisma StaffAccount 的运行时子集，测试可直构；identities 已归一为类型数组） */

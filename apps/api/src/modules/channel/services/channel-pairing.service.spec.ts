@@ -14,8 +14,11 @@ function createCtx() {
     findUnique: vi.fn(async () => null as any),
     update: vi.fn(async (args: any) => ({ id: args.where.id, ...args.data })),
   };
-  const prisma: any = { storeStaff, employee };
-  return { service: new ChannelPairingService(prisma), storeStaff, employee };
+  const staffAccount = {
+    findMany: vi.fn(async () => [] as any[]),
+  };
+  const prisma: any = { storeStaff, employee, staffAccount };
+  return { service: new ChannelPairingService(prisma), storeStaff, employee, staffAccount };
 }
 
 describe('ChannelPairingService 自动配对', () => {
@@ -152,6 +155,45 @@ describe('ChannelPairingService 管理端配对列表', () => {
       storeName: '门店一',
       reason: 'NO_PHONE',
     });
+  });
+
+  it('手机号不一致但 StaffAccount 有同 wecomUserid + expert extId 匹配 → AUTO_WECOM_LOGIN', async () => {
+    ctx.storeStaff.findMany.mockResolvedValue([
+      {
+        id: 'st1',
+        name: '甲',
+        phone: '13800000001',
+        storeId: 's1',
+        externalId: 301,
+        employeeId: 'e1',
+        store: { name: '门店一' },
+        employee: { id: 'e1', name: '员工甲', wecomUserid: 'zhangxl', phone: '13900000000' },
+      },
+      {
+        id: 'st2',
+        name: '乙',
+        phone: null,
+        storeId: 's1',
+        externalId: 302,
+        employeeId: 'e2',
+        store: { name: '门店一' },
+        employee: { id: 'e2', name: '员工乙', wecomUserid: 'lisi', phone: null },
+      },
+    ]);
+    ctx.staffAccount.findMany.mockResolvedValue([
+      { wecomUserid: 'zhangxl', identities: [{ type: 'expert', extId: 301 }] },
+      // wecomUserid 相同但 expert extId 对不上（别的美容师）→ 不误判
+      { wecomUserid: 'lisi', identities: [{ type: 'expert', extId: 999 }] },
+    ]);
+
+    const result = await ctx.service.getPairingList();
+
+    expect(ctx.staffAccount.findMany).toHaveBeenCalledWith({
+      where: { wecomUserid: { in: ['zhangxl', 'lisi'] } },
+      select: { wecomUserid: true, identities: true },
+    });
+    expect(result.paired[0].matchType).toBe('AUTO_WECOM_LOGIN');
+    expect(result.paired[1].matchType).toBe('MANUAL');
   });
 });
 

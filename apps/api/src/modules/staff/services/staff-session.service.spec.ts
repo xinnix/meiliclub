@@ -33,7 +33,13 @@ function signTicket(overrides: Partial<Record<string, unknown>> = {}): string {
 }
 
 function buildService(
-  opts: { shadow?: Record<string, unknown>; upsertRow?: Record<string, unknown> } = {},
+  opts: {
+    shadow?: Record<string, unknown>;
+    upsertRow?: Record<string, unknown>;
+    employee?: Record<string, unknown> | null;
+    storeStaffs?: Array<Record<string, unknown>>;
+    pairingError?: Error;
+  } = {},
 ) {
   const upsert = vi.fn().mockResolvedValue({
     id: 'acct_1',
@@ -44,21 +50,40 @@ function buildService(
     dealerName: '罗丽芬滨江银泰店',
     brandName: '罗丽芬',
     isActive: true,
+    wecomUserid: null,
     identities: [{ type: 'expert', extId: 301 }],
     ...opts.upsertRow,
   });
   const findUnique = vi.fn().mockResolvedValue(opts.shadow ?? { isActive: true, name: '张小丽' });
+  const employeeFindUnique = vi.fn(async () => {
+    if (opts.pairingError) throw opts.pairingError;
+    return opts.employee ?? null;
+  });
+  const storeStaffFindMany = vi.fn(async () => opts.storeStaffs ?? []);
+  const storeStaffUpdateMany = vi.fn(async () => ({ count: 1 }));
   const settings = {
     get: (k: string) =>
       k === 'ITEMCODE_APP_ID' ? APP_ID : k === 'ITEMCODE_APP_SECRET' ? APP_SECRET : undefined,
   };
   const redis = { isAvailable: () => false, setIfAbsent: vi.fn() };
   const service = new StaffSessionService(
-    { staffAccount: { upsert, findUnique } } as any,
+    {
+      staffAccount: { upsert, findUnique },
+      employee: { findUnique: employeeFindUnique },
+      storeStaff: { findMany: storeStaffFindMany, updateMany: storeStaffUpdateMany },
+    } as any,
     settings as any,
     redis as any,
   );
-  return { service, upsert, findUnique, redis };
+  return {
+    service,
+    upsert,
+    findUnique,
+    redis,
+    employeeFindUnique,
+    storeStaffFindMany,
+    storeStaffUpdateMany,
+  };
 }
 
 describe('StaffSessionService.exchange', () => {
@@ -343,5 +368,114 @@ describe('StaffSessionService.exchange 企微身份回填（staff.qywxUserId →
     const args = upsert.mock.calls[0][0];
     expect(args.create.wecomUserid).toBeUndefined();
     expect(args.update.wecomUserid).toBeUndefined();
+  });
+});
+
+describe('StaffSessionService.exchange 企微登录即配对（wecomUserid → Employee + expert extId → StoreStaff）', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  function qywxTicket(jti: string, identities = [{ type: 'expert', extId: 301 }]) {
+    return signTicket({
+      jti,
+      identities,
+      staff: { ...EXAMPLE_STAFF_TICKET_PAYLOAD.staff, qywxUserId: 'zhangxl' },
+    });
+  }
+
+  it('企微登录命中 Employee 且 StoreStaff 未配对 → 写入 employeeId，登录成功', async () => {
+    const ctx = buildService({
+      upsertRow: { wecomUserid: 'zhangxl', identities: [{ type: 'expert', extId: 301 }] },
+      employee: { id: 'emp_1', wecomUserid: 'zhangxl' },
+      storeStaffs: [{ id: 'st_1', externalId: 301, employeeId: null }],
+    });
+    const result = await ctx.service.exchange(qywxTicket('jti-pair-ok'));
+
+    expect(result.token).toBeTruthy();
+    expect(ctx.employeeFindUnique).toHaveBeenCalledWith({
+      where: { wecomUserid: 'zhangxl' },
+      select: { id: true, wecomUserid: true },
+    });
+    expect(ctx.storeStaffFindMany).toHaveBeenCalledWith({
+      where: { externalId: { in: [301] } },
+      select: { id: true, externalId: true, employeeId: true },
+    });
+    expect(ctx.storeStaffUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'st_1', employeeId: null },
+      data: { employeeId: 'emp_1' },
+    });
+  });
+
+  it('StoreStaff 已被其他员工占用 → 不覆盖，登录成功', async () => {
+    const ctx = buildService({
+      upsertRow: { wecomUserid: 'zhangxl', identities: [{ type: 'expert', extId: 301 }] },
+      employee: { id: 'emp_1', wecomUserid: 'zhangxl' },
+      storeStaffs: [{ id: 'st_1', externalId: 301, employeeId: 'emp_other' }],
+    });
+    const result = await ctx.service.exchange(qywxTicket('jti-pair-occupied'));
+
+    expect(result.token).toBeTruthy();
+    expect(ctx.storeStaffUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('wecomUserid 未命中 Employee → 跳过配对，登录成功', async () => {
+    const ctx = buildService({
+      upsertRow: { wecomUserid: 'unknown_wx', identities: [{ type: 'expert', extId: 301 }] },
+      employee: null,
+    });
+    const result = await ctx.service.exchange(qywxTicket('jti-pair-no-emp'));
+
+    expect(result.token).toBeTruthy();
+    expect(ctx.storeStaffFindMany).not.toHaveBeenCalled();
+    expect(ctx.storeStaffUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('identities 非 expert（仅 guide）→ 不触发配对', async () => {
+    const ctx = buildService({
+      upsertRow: { wecomUserid: 'zhangxl', identities: [{ type: 'guide', extId: 401 }] },
+      employee: { id: 'emp_1', wecomUserid: 'zhangxl' },
+      storeStaffs: [{ id: 'st_1', externalId: 401, employeeId: null }],
+    });
+    const result = await ctx.service.exchange(
+      qywxTicket('jti-pair-guide', [{ type: 'guide', extId: 401 }]),
+    );
+
+    expect(result.token).toBeTruthy();
+    expect(ctx.employeeFindUnique).not.toHaveBeenCalled();
+    expect(ctx.storeStaffFindMany).not.toHaveBeenCalled();
+    expect(ctx.storeStaffUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('配对内部抛错 → 静默失败（只 warn），换会话仍成功', async () => {
+    const ctx = buildService({
+      upsertRow: { wecomUserid: 'zhangxl', identities: [{ type: 'expert', extId: 301 }] },
+      pairingError: new Error('db down'),
+    });
+    const result = await ctx.service.exchange(qywxTicket('jti-pair-err'));
+
+    expect(result.token).toBeTruthy();
+    expect(ctx.storeStaffUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('同一 expert 命中多条 StoreStaff → 歧义跳过不猜', async () => {
+    const ctx = buildService({
+      upsertRow: { wecomUserid: 'zhangxl', identities: [{ type: 'expert', extId: 301 }] },
+      employee: { id: 'emp_1', wecomUserid: 'zhangxl' },
+      storeStaffs: [
+        { id: 'st_1', externalId: 301, employeeId: null },
+        { id: 'st_2', externalId: 302, employeeId: null },
+      ],
+    });
+    const result = await ctx.service.exchange(
+      qywxTicket('jti-pair-ambiguous', [
+        { type: 'expert', extId: 301 },
+        { type: 'expert', extId: 302 },
+      ]),
+    );
+
+    expect(result.token).toBeTruthy();
+    expect(ctx.storeStaffUpdateMany).not.toHaveBeenCalled();
   });
 });

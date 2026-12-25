@@ -36,7 +36,7 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
  * 报表口径与 channel.pairingReport 一致（已配对/未配对/原因分布）。
  */
 
-type MatchType = 'AUTO_PHONE' | 'MANUAL';
+type MatchType = 'AUTO_PHONE' | 'AUTO_WECOM_LOGIN' | 'MANUAL';
 type UnpairedReason = 'NO_PHONE' | 'NO_EMPLOYEE_MATCH' | 'AMBIGUOUS_PHONE' | 'MATCH_AVAILABLE';
 
 interface PairingEmployee {
@@ -91,6 +91,7 @@ const REASON_LABELS: Record<UnpairedReason, { label: string; color: string }> = 
 
 const MATCH_TYPE_LABELS: Record<MatchType, { label: string; color: string }> = {
   AUTO_PHONE: { label: '自动（手机号）', color: 'green' },
+  AUTO_WECOM_LOGIN: { label: '企微登录', color: 'cyan' },
   MANUAL: { label: '手动指认', color: 'blue' },
 };
 
@@ -476,7 +477,7 @@ export function BeauticianPairingPage() {
       <Alert
         type="info"
         showIcon
-        message="配对钥匙是手机号：StoreStaff.phone ↔ Employee.phone。自动配对只处理唯一命中；同号多成员不猜，请手工指认。"
+        message="配对钥匙是手机号：StoreStaff.phone ↔ Employee.phone；员工企微登录后也会按企微 userid 自动配对。自动配对只处理唯一命中；同号多成员不猜，请手工指认。"
         description={
           <span>
             未配对原因分布：缺手机号 {reasonCounts.NO_PHONE} · 未命中企微成员{' '}
