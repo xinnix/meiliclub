@@ -183,8 +183,20 @@ export class WelcomeBenefitService {
       // 幂等闸门：同一 Contact（同一微信好友）终身只发一张欢迎券。
       // 删好友重加会清 welcomeStatus 但保留 welcomeCoupon*；FAILED 重试也会再次进入本方法。
       if (this.hasIssuedWelcomeInMeta(meta)) {
-        this.logger.log(`欢迎券已发放，跳过重复发放（metadata）: contact=${contactId}`);
-        return null;
+        // 旧版本先建券再 buildCard：素材失败会留下「券已发但无卡」且被闸门终身锁死纯文本。
+        // 未成功出过卡（无 welcomeBenefitCardAt）的已发券记录允许复用原 token 重新出卡（不重复发券）；
+        // 已成功出过卡的保持原口径直接跳过（删好友重加不再重复推卡）。
+        if (typeof meta.welcomeCouponToken !== 'string' || meta.welcomeBenefitCardAt) {
+          this.logger.log(`欢迎券已发放，跳过重复发放（metadata）: contact=${contactId}`);
+          return null;
+        }
+        return await this.rebuildCardForIssuedCoupon({
+          corpId,
+          contactId,
+          meta,
+          config,
+          deadlineAt,
+        });
       }
       // 兜底查 DB：metadata 回写失败/缺失时，按 Contact + 欢迎来源标识识别已发过
       const existing = await this.prisma.coupon.findFirst({
@@ -231,6 +243,28 @@ export class WelcomeBenefitService {
       const source = liveCodeState
         ? `livecode:${liveCodeState}`
         : `welcome_default:${ownerWecomUserid ?? 'direct'}`;
+      const productName = template.product?.name ?? template.name;
+      const title = config.title ?? `专属好礼：${productName || '新人福利'}`;
+
+      // 先构建卡片素材（封面下载/校验/上传）再建券：素材失败时不建券、不写 ISSUED，
+      // 避免白占 totalCount 额度并触发终身幂等闸门（下次重试仍可完整走一遍）。
+      const media = await this.buildCardMedia(corpId, {
+        title,
+        coverImage: template.product?.coverImage,
+        deadlineAt,
+      });
+      if (!media) {
+        this.logger.warn(
+          `欢迎券卡片素材构建失败，未发券（下次重试可重新发放）: contact=${contactId} template=${template.id}`,
+        );
+        await this.patchSkip(contactId, meta, '福利卡片素材构建失败（未发券，可重试）');
+        return { kind: 'COUPON', productName, card: null };
+      }
+      if (deadlineAt && Date.now() >= deadlineAt) {
+        await this.patchSkip(contactId, meta, '欢迎福利跳过：耗时预算不足（优先发送文字欢迎语）');
+        return null;
+      }
+
       const coupon = await this.createWithRetry({
         templateId: template.id,
         contactId,
@@ -244,6 +278,8 @@ export class WelcomeBenefitService {
         welcomeCouponId: coupon.id,
         welcomeCouponToken: coupon.token,
         welcomeCouponTemplateId: template.id,
+        // 已成功出卡标记：后续重加/重试直接命中幂等闸门跳过，不再尝试重新出卡
+        welcomeBenefitCardAt: new Date().toISOString(),
       });
       await this.prisma.contact
         .update({ where: { id: contactId }, data: { metadata: { ...meta } } })
@@ -254,20 +290,77 @@ export class WelcomeBenefitService {
         `欢迎福利发放: 来源=${source} template=${template.name} contact=${contactId} token=${coupon.token.slice(0, 8)}...`,
       );
 
-      const productName = template.product?.name ?? template.name;
       return {
         kind: 'COUPON',
         productName,
-        card: await this.buildCard(corpId, {
-          title: config.title ?? `专属好礼：${productName || '新人福利'}`,
-          coverImage: template.product?.coverImage,
-          page: `pages/coupon/redeem.html?token=${coupon.token}`,
-          deadlineAt,
-        }),
+        card: { ...media, page: `pages/coupon/redeem.html?token=${coupon.token}` },
       };
     } finally {
       this.couponInFlight.delete(contactId);
     }
+  }
+
+  /**
+   * 已发券但从未成功出过卡（旧版本先建券后建卡失败 / 素材不可用）的记录：复用原券 token 重新出卡。
+   * 不新建 Coupon（保留终身一张语义），成功后写 welcomeBenefitCardAt 标记，后续重加不再出卡；
+   * 失败则不写标记，下次重试仍可再试。
+   */
+  private async rebuildCardForIssuedCoupon(params: {
+    corpId: string;
+    contactId: string;
+    meta: Record<string, any>;
+    config: WelcomeCardConfig;
+    deadlineAt?: number;
+  }): Promise<WelcomeBenefit | null> {
+    const { corpId, contactId, meta, config, deadlineAt } = params;
+    const token = meta.welcomeCouponToken as string;
+    const coupon = await this.prisma.coupon.findUnique({
+      where: { token },
+      select: { id: true, token: true, templateId: true, status: true, expireAt: true },
+    });
+    if (
+      !coupon ||
+      coupon.status !== 'ISSUED' ||
+      new Date(coupon.expireAt).getTime() <= Date.now()
+    ) {
+      this.logger.log(
+        `欢迎券已发但不可复用出卡（不存在/已使用/过期）: contact=${contactId} token=${token.slice(0, 8)}...`,
+      );
+      return null;
+    }
+    const template = await this.prisma.couponTemplate.findUnique({
+      where: { id: coupon.templateId },
+      include: { product: { select: { name: true, coverImage: true, status: true } } },
+    });
+    if (!template || template.status !== 'ACTIVE' || template.deletedAt) {
+      this.logger.warn(
+        `欢迎券复用出卡跳过：模板不存在或未启用 template=${coupon.templateId} contact=${contactId}`,
+      );
+      return null;
+    }
+    const productName = template.product?.name ?? template.name;
+    const card = await this.buildCard(corpId, {
+      title: config.title ?? `专属好礼：${productName || '新人福利'}`,
+      coverImage: template.product?.coverImage,
+      page: `pages/coupon/redeem.html?token=${coupon.token}`,
+      deadlineAt,
+    });
+    if (!card) {
+      this.logger.warn(
+        `欢迎券复用已发券重新出卡失败（保留券不重复发，下次重试可再出卡）: contact=${contactId} coupon=${coupon.id}`,
+      );
+      return null;
+    }
+    meta.welcomeBenefitCardAt = new Date().toISOString();
+    await this.prisma.contact
+      .update({ where: { id: contactId }, data: { metadata: { ...meta } } })
+      .catch((err: Error) =>
+        this.logger.warn(`福利出卡标记回写失败 contact=${contactId}: ${err.message}`),
+      );
+    this.logger.log(
+      `欢迎券复用已发券重新出卡: contact=${contactId} coupon=${coupon.id} token=${coupon.token.slice(0, 8)}...`,
+    );
+    return { kind: 'COUPON', productName, card };
   }
 
   /** metadata 已出现欢迎券发放痕迹（token/id/ISSUED 任一）即视为已发过 */
@@ -337,6 +430,19 @@ export class WelcomeBenefitService {
     corpId: string,
     params: { title: string; coverImage?: string | null; page: string; deadlineAt?: number },
   ): Promise<WelcomeBenefit['card']> {
+    const media = await this.buildCardMedia(corpId, params);
+    return media ? { ...media, page: params.page } : null;
+  }
+
+  /**
+   * 卡片素材构建（与 page 解耦）：下载/校验封面 → 换取 access_token → 上传临时素材。
+   * 券卡需先拿到 coupon.token 才能拼 page，故拆出本方法让券卡「先备素材、后建券」。
+   * 失败返回 null 并已在日志给出阶段与原因（封面/Token/上传）。
+   */
+  private async buildCardMedia(
+    corpId: string,
+    params: { title: string; coverImage?: string | null; deadlineAt?: number },
+  ): Promise<{ appid: string; title: string; picMediaId: string } | null> {
     try {
       if (params.deadlineAt && Date.now() >= params.deadlineAt) {
         this.logger.warn('欢迎卡片跳过：耗时预算不足，降级纯文本');
@@ -395,10 +501,9 @@ export class WelcomeBenefitService {
         appid,
         title: truncateUtf8Bytes(params.title, 64),
         picMediaId,
-        page: params.page,
       };
     } catch (err: any) {
-      this.logger.warn(`欢迎卡片组装失败（降级纯文本）: ${err.message}`);
+      this.logger.warn(`欢迎卡片素材构建失败（降级纯文本）: ${err.message}`);
       return null;
     }
   }

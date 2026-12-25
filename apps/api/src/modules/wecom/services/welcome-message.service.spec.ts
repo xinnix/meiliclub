@@ -177,7 +177,32 @@ describe('WelcomeMessageService 固定文案欢迎语', () => {
     });
     const content = deps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content;
     expect(content).toContain('王小微//true/润透保湿套组');
-    expect(content).toContain('点击下方卡片即可领取您的专属好礼～');
+    // 券卡降级无卡：不追加「点击下方卡片」，改为无卡安慰话术
+    expect(content).not.toContain('点击下方卡片');
+    expect(content).toContain('专属好礼正在为您准备中，稍后由专属顾问发给您～');
+  });
+
+  it('COUPON / PRODUCT / SKIN 卡片缺失（card=null）→ 不追加指向不存在卡片的引导句', async () => {
+    const cases: Array<[string, string, string]> = [
+      ['COUPON', '润透保湿套组', '专属好礼正在为您准备中，稍后由专属顾问发给您～'],
+      ['PRODUCT', '焕能精华', ''],
+      ['SKIN', undefined, ''],
+    ];
+    for (const [kind, productName, expected] of cases) {
+      const deps = buildDeps({
+        template: '欢迎',
+        benefit: { kind, productName, card: null },
+      });
+      await createService(deps).sendWelcome({
+        corpId: 'corp',
+        externalUserId: 'wmX',
+        welcomeCode: 'WC1',
+      });
+      const content = deps.wecomApi.sendWelcomeMsg.mock.calls[0][1].content;
+      expect(content).not.toContain('点击下方卡片');
+      if (expected) expect(content).toContain(expected);
+      expect(deps.wecomApi.sendWelcomeMsg.mock.calls[0][1].miniprogram).toBeUndefined();
+    }
   });
 
   it('sendWelcomeMsg 失败 → FAILED + welcomeError，不重抛，且不保留 welcomeSentAt', async () => {
