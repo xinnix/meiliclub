@@ -187,6 +187,27 @@ export class StaffCustomersService {
   }
 
   // ============================================
+  // 企微 externalUserId → 小程序顾客 userId：GET /customers/by-external/:externalUserId
+  // ============================================
+
+  /**
+   * 聊天工具栏入口解析：external_userid → Contact.userId（detail 页 id）。
+   * 未关联小程序账号 / 范围外统一 404，不泄露存在性。
+   */
+  async resolveByExternalUserId(
+    staff: StaffIdentity,
+    externalUserId: string,
+  ): Promise<{ userId: string }> {
+    const contact = await this.prisma.contact.findUnique({
+      where: { externalUserId },
+      select: { userId: true },
+    });
+    if (!contact?.userId) throw new NotFoundException('该顾客尚未关联小程序账号');
+    await this.scope.assertDetailAccess(staff, contact.userId);
+    return { userId: contact.userId };
+  }
+
+  // ============================================
   // 全貌详情：GET /customers/:id
   // ============================================
 

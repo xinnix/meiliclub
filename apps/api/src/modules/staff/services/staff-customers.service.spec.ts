@@ -72,6 +72,7 @@ describe('StaffCustomersService 顾客面（M3-C）', () => {
       users?: any[];
       userDetail?: any | null;
       taskHit?: { id: string } | null;
+      contact?: { userId: string | null } | null;
     } = {},
   ) {
     const prisma = {
@@ -90,7 +91,10 @@ describe('StaffCustomersService 顾客面（M3-C）', () => {
       },
       coupon: { findMany: vi.fn(async () => []) },
       skinReport: { findFirst: vi.fn(async () => null) },
-      contact: { findMany: vi.fn(async () => []) },
+      contact: {
+        findMany: vi.fn(async () => []),
+        findUnique: vi.fn(async () => over.contact ?? null),
+      },
       contactMemory: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
       copilotTask: {
         findFirst: vi.fn(async () => over.taskHit ?? null),
@@ -261,6 +265,39 @@ describe('StaffCustomersService 顾客面（M3-C）', () => {
     expect(detail.contactLinked).toBe(true);
     expect(JSON.stringify(detail)).not.toContain('SECRET');
     expect(JSON.stringify(detail)).not.toContain('photoUrl');
+  });
+
+  it('externalUserId 解析：命中 Contact → 校验范围 → 返回 userId', async () => {
+    const { service, prisma, scope } = setup({ contact: { userId: 'u_1' } });
+    const res = await service.resolveByExternalUserId(STAFF, 'wm_ext_1');
+    expect(prisma.contact.findUnique).toHaveBeenCalledWith({
+      where: { externalUserId: 'wm_ext_1' },
+      select: { userId: true },
+    });
+    expect(scope.assertDetailAccess).toHaveBeenCalledWith(STAFF, 'u_1');
+    expect(res).toEqual({ userId: 'u_1' });
+  });
+
+  it('externalUserId 解析：Contact 不存在 / userId 为空 → 404', async () => {
+    const { service: s1, scope: scope1 } = setup({ contact: null });
+    await expect(s1.resolveByExternalUserId(STAFF, 'wm_missing')).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(scope1.assertDetailAccess).not.toHaveBeenCalled();
+
+    const { service: s2, scope: scope2 } = setup({ contact: { userId: null } });
+    await expect(s2.resolveByExternalUserId(STAFF, 'wm_unlinked')).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(scope2.assertDetailAccess).not.toHaveBeenCalled();
+  });
+
+  it('externalUserId 解析：范围外 404（assertDetailAccess 抛错透传）', async () => {
+    const { service, scope } = setup({ contact: { userId: 'u_out' } });
+    scope.assertDetailAccess.mockRejectedValue(new NotFoundException('顾客不存在'));
+    await expect(service.resolveByExternalUserId(STAFF, 'wm_ext_1')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 
   it('详情：范围外 404（scope 服务抛 NotFoundException 直接透传）', async () => {
