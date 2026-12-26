@@ -70,6 +70,8 @@ export default defineManifestConfig({
     appid: wxAppId,
     setting: {
       urlCheck: false,
+      minifyWXSS: true,
+      minifyWXML: true,
     },
     usingComponents: true,
     // 选店页定位（uni.getLocation）：微信要求声明隐私接口与用途文案
