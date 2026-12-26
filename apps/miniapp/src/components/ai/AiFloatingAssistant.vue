@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import AiVoiceOverlay from '@/components/ai/AiVoiceOverlay.vue'
 import UiIcon from '@/components/UiIcon.vue'
 import { useAssistantChat } from '@/composables/useAssistantChat'
@@ -10,6 +10,12 @@ import {
 } from '@/composables/useAssistantSheet'
 import { createAssistantVoice } from '@/composables/useAssistantVoice'
 import { isAiFabHiddenRoute } from '@/utils/ai-chat-helpers'
+import {
+  clampAiFabTop,
+  computeAiFabBounds,
+  isAiTabBarRoute,
+  resolveAiFabTop,
+} from '@/utils/ai-fab-layout'
 
 /**
  * 全站可拖拽贴边「✦ 小芬」悬浮球（挂载于 layouts/default.vue，替换旧底部问一问条）：
@@ -28,23 +34,7 @@ const FAB_H_RPX = 84
 const LONG_PRESS_MS = 350
 const DRAG_THRESHOLD_PX = 8
 const IDLE_DELAY_MS = 3200
-
-const viewport = (() => {
-  let w = 390
-  let h = 844
-  let topSafe = 76
-  let bottomSafe = 0
-  try {
-    const sys = uni.getSystemInfoSync()
-    w = sys.windowWidth || 390
-    h = sys.windowHeight || 844
-    topSafe = (sys.statusBarHeight || 20) + 56
-    bottomSafe = sys.safeAreaInsets?.bottom || 0
-  } catch {
-    // ignore
-  }
-  return { w, h, topSafe, bottomSafe }
-})()
+const EDGE_MARGIN = 10
 
 const FAB_W = (() => {
   try {
@@ -60,18 +50,42 @@ const FAB_H = (() => {
     return 42
   }
 })()
-const EDGE_MARGIN = 10
 
-const minTop = viewport.topSafe
-const maxTop = Math.max(minTop + 40, viewport.h - viewport.bottomSafe - FAB_H - 80)
-const defaultTop = Math.max(minTop, Math.min(maxTop, viewport.h - viewport.bottomSafe - 168))
-
-function clampTop(val: number): number {
-  return Math.max(minTop, Math.min(maxTop, Math.round(val)))
+/** 现场读取系统窗口尺寸：tabBar 页与普通页的 windowHeight 不同，切页/旋转后需重算 */
+function readFabMetrics() {
+  try {
+    const sys = uni.getSystemInfoSync()
+    return {
+      windowWidth: sys.windowWidth || 390,
+      windowHeight: sys.windowHeight || 844,
+      statusBarHeight: sys.statusBarHeight,
+      safeAreaBottom: sys.safeAreaInsets?.bottom || 0,
+    }
+  } catch {
+    return { windowWidth: 390, windowHeight: 844, statusBarHeight: undefined, safeAreaBottom: 0 }
+  }
 }
 
+const viewportMetrics = ref(readFabMetrics())
+const bounds = computed(() =>
+  computeAiFabBounds({
+    windowHeight: viewportMetrics.value.windowHeight,
+    statusBarHeight: viewportMetrics.value.statusBarHeight,
+    safeAreaBottom: viewportMetrics.value.safeAreaBottom,
+    isTabBarPage: isAiTabBarRoute(currentRoute.value),
+    fabHeight: FAB_H,
+  }),
+)
+
+/** 路由切换 / 窗口尺寸变化 / 拖动开始前重新读取窗口几何（tabBar 页与普通页的 windowHeight 不同） */
+function refreshViewportMetrics() {
+  viewportMetrics.value = readFabMetrics()
+}
+
+let dragWindowW = viewportMetrics.value.windowWidth
+
 const side = ref<'left' | 'right'>(chat.fabPos.value?.side || 'right')
-const topPx = ref<number>(chat.fabPos.value ? clampTop(chat.fabPos.value.topPx) : defaultTop)
+const topPx = ref<number>(resolveAiFabTop(chat.fabPos.value?.topPx, bounds.value))
 const dragLeftPx = ref(0)
 const dragging = ref(false)
 const idle = ref(false)
@@ -80,6 +94,8 @@ const fabElRef = ref<any>(null)
 
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 let longPressTimer: ReturnType<typeof setTimeout> | null = null
+let boundsRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let resizeListening = false
 let startX = 0
 let startY = 0
 let startLeft = 0
@@ -156,12 +172,17 @@ function beginFabPress(e: any) {
   moved = false
   dragging.value = false
   fabVoiceActive.value = false
+  // 拖动开始前按当前路由/窗口重新量一次窗口高度（tabBar 页与普通页口径不同），
+  // 并把可能已越界的 top 先收敛，避免起点在禁区里
+  refreshViewportMetrics()
+  topPx.value = clampAiFabTop(topPx.value, bounds.value)
+  dragWindowW = viewportMetrics.value.windowWidth
   const pt = getPointerXY(e)
   startX = pt.x
   startY = pt.y
   startTop = topPx.value
   startLeft =
-    side.value === 'left' ? EDGE_MARGIN : Math.max(EDGE_MARGIN, viewport.w - FAB_W - EDGE_MARGIN)
+    side.value === 'left' ? EDGE_MARGIN : Math.max(EDGE_MARGIN, dragWindowW - FAB_W - EDGE_MARGIN)
   dragLeftPx.value = startLeft
 
   clearLongPressTimer()
@@ -187,8 +208,8 @@ function moveFabPress(e: any) {
     clearLongPressTimer()
   }
   if (dragging.value) {
-    dragLeftPx.value = Math.max(4, Math.min(viewport.w - FAB_W - 4, startLeft + dx))
-    topPx.value = clampTop(startTop + dy)
+    dragLeftPx.value = Math.max(4, Math.min(dragWindowW - FAB_W - 4, startLeft + dx))
+    topPx.value = clampAiFabTop(startTop + dy, bounds.value)
   }
 }
 
@@ -207,8 +228,8 @@ function finishFabPress(e: any, openOnTap: boolean) {
     dragging.value = false
     suppressNextClick = true
     const center = dragLeftPx.value + FAB_W / 2
-    side.value = center < viewport.w / 2 ? 'left' : 'right'
-    topPx.value = clampTop(topPx.value)
+    side.value = center < dragWindowW / 2 ? 'left' : 'right'
+    topPx.value = clampAiFabTop(topPx.value, bounds.value)
     chat.saveFabPos({ side: side.value, topPx: topPx.value })
     resetIdleTimer()
     return
@@ -302,15 +323,53 @@ function onFabClick() {
   openChatHalf()
 }
 
+/** 路由切换 / 窗口尺寸变化后重算边界：布局常驻实例不会因切页重建，需按新页面口径重新收敛 top */
+function scheduleBoundsRefresh() {
+  nextTick(() => {
+    refreshViewportMetrics()
+  })
+  if (boundsRefreshTimer) clearTimeout(boundsRefreshTimer)
+  boundsRefreshTimer = setTimeout(() => {
+    boundsRefreshTimer = null
+    refreshViewportMetrics()
+  }, 80)
+}
+
+function onViewportResize() {
+  refreshViewportMetrics()
+}
+
+watch(currentRoute, scheduleBoundsRefresh)
+watch(bounds, (nextBounds) => {
+  topPx.value = clampAiFabTop(topPx.value, nextBounds)
+})
+
 onMounted(() => {
   syncCurrentRoute()
+  scheduleBoundsRefresh()
   resetIdleTimer()
+  try {
+    if (typeof uni.onWindowResize === 'function') {
+      uni.onWindowResize(onViewportResize)
+      resizeListening = true
+    }
+  } catch {
+    // 平台不支持窗口 resize 监听则忽略，拖动开始时会再次现场读取窗口尺寸
+  }
 })
 
 onUnmounted(() => {
   clearLongPressTimer()
   detachWindowMouse()
   if (idleTimer) clearTimeout(idleTimer)
+  if (boundsRefreshTimer) clearTimeout(boundsRefreshTimer)
+  if (resizeListening) {
+    try {
+      uni.offWindowResize?.(onViewportResize)
+    } catch {
+      // ignore
+    }
+  }
   if (voice.recording.value) voice.cancel()
 })
 </script>

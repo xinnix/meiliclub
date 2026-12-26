@@ -6,6 +6,10 @@
 // biome-ignore lint: disable
 export {}
 declare global {
+  const AI_FAB_BOTTOM_GAP: typeof import('./utils/ai-fab-layout')['AI_FAB_BOTTOM_GAP']
+  const AI_FAB_DEFAULT_BOTTOM_OFFSET: typeof import('./utils/ai-fab-layout')['AI_FAB_DEFAULT_BOTTOM_OFFSET']
+  const AI_FAB_TOP_FALLBACK: typeof import('./utils/ai-fab-layout')['AI_FAB_TOP_FALLBACK']
+  const AI_FAB_TOP_SAFE_EXTRA: typeof import('./utils/ai-fab-layout')['AI_FAB_TOP_SAFE_EXTRA']
   const BANNER_LIMIT: typeof import('./utils/article-display')['BANNER_LIMIT']
   const CANCEL_SLIDE_PX: typeof import('./composables/useAssistantVoice')['CANCEL_SLIDE_PX']
   const EDIT_SLIDE_PX: typeof import('./composables/useAssistantVoice')['EDIT_SLIDE_PX']
@@ -25,10 +29,12 @@ declare global {
   const captureSkinShareRef: typeof import('./utils/referral')['captureSkinShareRef']
   const captureStaffSessionFromLaunch: typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']
   const claimDismissedStorageKey: typeof import('./utils/coupon-claim')['claimDismissedStorageKey']
+  const clampAiFabTop: typeof import('./utils/ai-fab-layout')['clampAiFabTop']
   const clearLoginCancelled: typeof import('./utils/login-guard')['clearLoginCancelled']
   const clearReferralLocal: typeof import('./utils/referral')['clearReferralLocal']
   const clearStaffSession: typeof import('./utils/staff-session')['clearStaffSession']
   const closeAssistantSheet: typeof import('./composables/useAssistantSheet')['closeAssistantSheet']
+  const computeAiFabBounds: typeof import('./utils/ai-fab-layout')['computeAiFabBounds']
   const computed: typeof import('vue')['computed']
   const computedAsync: typeof import('@vueuse/core')['computedAsync']
   const computedEager: typeof import('@vueuse/core')['computedEager']
@@ -81,6 +87,7 @@ declare global {
   const inject: typeof import('vue')['inject']
   const injectLocal: typeof import('@vueuse/core')['injectLocal']
   const isAiFabHiddenRoute: typeof import('./utils/ai-chat-helpers')['isAiFabHiddenRoute']
+  const isAiTabBarRoute: typeof import('./utils/ai-fab-layout')['isAiTabBarRoute']
   const isArticlePopupDismissed: typeof import('./utils/article-display')['isArticlePopupDismissed']
   const isClaimPopupDismissedToday: typeof import('./utils/coupon-claim')['isClaimPopupDismissedToday']
   const isDefined: typeof import('@vueuse/core')['isDefined']
@@ -170,6 +177,7 @@ declare global {
   const refWithControl: typeof import('@vueuse/core')['refWithControl']
   const requestSubscribeOnce: typeof import('./utils/coupon-claim')['requestSubscribeOnce']
   const reserveChannelsLive: typeof import('./composables/useChannelsLive')['reserveChannelsLive']
+  const resolveAiFabTop: typeof import('./utils/ai-fab-layout')['resolveAiFabTop']
   const resolveCatalogSelection: typeof import('./utils/service-catalog')['resolveCatalogSelection']
   const resolveComponent: typeof import('vue')['resolveComponent']
   const resolveMineStoreStaffView: typeof import('./utils/mine-page')['resolveMineStoreStaffView']
@@ -417,6 +425,9 @@ declare global {
   export type { SessionGroup, MdInlineSpan, MdBlock } from './utils/ai-chat-helpers'
   import('./utils/ai-chat-helpers')
   // @ts-ignore
+  export type { AiFabMetrics, AiFabBounds } from './utils/ai-fab-layout'
+  import('./utils/ai-fab-layout')
+  // @ts-ignore
   export type { ClaimQueueItem } from './utils/coupon-claim'
   import('./utils/coupon-claim')
   // @ts-ignore
@@ -438,6 +449,10 @@ import { UnwrapRef } from 'vue'
 declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
+    readonly AI_FAB_BOTTOM_GAP: UnwrapRef<typeof import('./utils/ai-fab-layout')['AI_FAB_BOTTOM_GAP']>
+    readonly AI_FAB_DEFAULT_BOTTOM_OFFSET: UnwrapRef<typeof import('./utils/ai-fab-layout')['AI_FAB_DEFAULT_BOTTOM_OFFSET']>
+    readonly AI_FAB_TOP_FALLBACK: UnwrapRef<typeof import('./utils/ai-fab-layout')['AI_FAB_TOP_FALLBACK']>
+    readonly AI_FAB_TOP_SAFE_EXTRA: UnwrapRef<typeof import('./utils/ai-fab-layout')['AI_FAB_TOP_SAFE_EXTRA']>
     readonly BANNER_LIMIT: UnwrapRef<typeof import('./utils/article-display')['BANNER_LIMIT']>
     readonly CANCEL_SLIDE_PX: UnwrapRef<typeof import('./composables/useAssistantVoice')['CANCEL_SLIDE_PX']>
     readonly EDIT_SLIDE_PX: UnwrapRef<typeof import('./composables/useAssistantVoice')['EDIT_SLIDE_PX']>
@@ -454,10 +469,12 @@ declare module 'vue' {
     readonly captureSkinShareRef: UnwrapRef<typeof import('./utils/referral')['captureSkinShareRef']>
     readonly captureStaffSessionFromLaunch: UnwrapRef<typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']>
     readonly claimDismissedStorageKey: UnwrapRef<typeof import('./utils/coupon-claim')['claimDismissedStorageKey']>
+    readonly clampAiFabTop: UnwrapRef<typeof import('./utils/ai-fab-layout')['clampAiFabTop']>
     readonly clearLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['clearLoginCancelled']>
     readonly clearReferralLocal: UnwrapRef<typeof import('./utils/referral')['clearReferralLocal']>
     readonly clearStaffSession: UnwrapRef<typeof import('./utils/staff-session')['clearStaffSession']>
     readonly closeAssistantSheet: UnwrapRef<typeof import('./composables/useAssistantSheet')['closeAssistantSheet']>
+    readonly computeAiFabBounds: UnwrapRef<typeof import('./utils/ai-fab-layout')['computeAiFabBounds']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createAssistantVoice: UnwrapRef<typeof import('./composables/useAssistantVoice')['createAssistantVoice']>
@@ -489,6 +506,7 @@ declare module 'vue' {
     readonly http: UnwrapRef<typeof import('./utils/http')['default']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly isAiFabHiddenRoute: UnwrapRef<typeof import('./utils/ai-chat-helpers')['isAiFabHiddenRoute']>
+    readonly isAiTabBarRoute: UnwrapRef<typeof import('./utils/ai-fab-layout')['isAiTabBarRoute']>
     readonly isArticlePopupDismissed: UnwrapRef<typeof import('./utils/article-display')['isArticlePopupDismissed']>
     readonly isClaimPopupDismissedToday: UnwrapRef<typeof import('./utils/coupon-claim')['isClaimPopupDismissedToday']>
     readonly isLoginRecentlyCancelled: UnwrapRef<typeof import('./utils/login-guard')['isLoginRecentlyCancelled']>
@@ -557,6 +575,7 @@ declare module 'vue' {
     readonly ref: UnwrapRef<typeof import('vue')['ref']>
     readonly requestSubscribeOnce: UnwrapRef<typeof import('./utils/coupon-claim')['requestSubscribeOnce']>
     readonly reserveChannelsLive: UnwrapRef<typeof import('./composables/useChannelsLive')['reserveChannelsLive']>
+    readonly resolveAiFabTop: UnwrapRef<typeof import('./utils/ai-fab-layout')['resolveAiFabTop']>
     readonly resolveCatalogSelection: UnwrapRef<typeof import('./utils/service-catalog')['resolveCatalogSelection']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly resolveMineStoreStaffView: UnwrapRef<typeof import('./utils/mine-page')['resolveMineStoreStaffView']>
