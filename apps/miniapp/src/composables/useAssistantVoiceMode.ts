@@ -3,30 +3,34 @@ import { ref } from 'vue'
 import { createAssistantVoice } from './useAssistantVoice'
 
 /**
- * 小芬语音输入交互状态（独立页与底部抽屉共用）：
- * - 文字模式 ↔ 语音模式切换（话筒图标 / 键盘图标）；
- * - 语音模式内输入栏大按钮「按住 说话」：按下开始录音、松手停止并转写（委托 createAssistantVoice），
- *   按住中上滑取消、或点取消按钮丢弃；
- * - 转写结果存在 voiceText（输入栏上方卡片直接编辑），发送走现有 chat.send，
- *   也可取消清空；发送后清空结果、保留语音模式便于连续语音输入。
- * 与回复中（typing）互斥：不可起录、不可发送；语音不可用（ASR 未配置/H5）不可进入语音模式。
+ * 小芬面板输入栏的语音模式交互状态：
+ * - 话筒图标 ↔ 键盘图标切换文字 / 语音模式；
+ * - 语音模式内「按住说话」：松手默认直接发送；上滑 ≥40px 取消；右滑 ≥60px 松手后转写回填输入框编辑；
+ * - 转写结果交给调用方（onSend 直发 / onToText 回填），与回复中（sending）互斥；
+ * - 语音不可用（ASR 未配置）时不可进入语音模式。
  */
 export function createAssistantVoiceMode(options: {
-  /** 是否处于回复中（typing）：与录音/发送互斥 */
+  /** 是否处于回复中（sending）：与录音/直发互斥 */
   isTyping: () => boolean
   /** 语音入口是否可用（session 返回的 asrAvailable）；false 时不可进入语音模式 */
   isAvailable: () => boolean
-  /** 发送文本（走现有 chat.send，trim/typing 由调用方内部再兜一层） */
-  send: (text: string) => unknown
+  /** 松手直发（走 send，trim/typing 由调用方内部再兜一层） */
+  onSend: (text: string) => unknown
+  /** 右滑转文字：回填输入框供微调（调用方负责切回文字模式并聚焦） */
+  onToText?: (text: string) => void
 }) {
   const voiceMode = ref(false)
-  /** 转写结果（可直接编辑后发送） */
-  const voiceText = ref('')
 
   const voice = createAssistantVoice(
-    (text) => {
+    (text, action) => {
       // 退出语音模式后到达的旧转写结果直接丢弃
-      if (voiceMode.value) voiceText.value = text
+      if (!voiceMode.value) return
+      if (action === 'to_text') {
+        voiceMode.value = false
+        options.onToText?.(text)
+        return
+      }
+      options.onSend(text)
     },
     { canRecord: () => !options.isTyping() },
   )
@@ -37,11 +41,10 @@ export function createAssistantVoiceMode(options: {
     voiceMode.value = true
   }
 
-  /** 退出语音模式：录音中先取消，清空识别结果 */
+  /** 退出语音模式：录音中先取消 */
   function exitVoiceMode() {
     if (voice.recording.value) voice.cancel()
     voiceMode.value = false
-    voiceText.value = ''
   }
 
   /** 话筒图标 / 键盘图标：切换文字 ↔ 语音模式 */
@@ -50,19 +53,19 @@ export function createAssistantVoiceMode(options: {
     else enterVoiceMode()
   }
 
-  /** 按住按钮：开始录音（回复中/不可用/转写中不可操作）；起录后清空上一次结果 */
+  /** 按住按钮：开始录音（回复中/不可用/转写中不可操作） */
   function pressVoiceStart(e?: VoicePressEvent) {
     if (!options.isAvailable()) return
     if (voice.transcribing.value || options.isTyping()) return
-    if (voice.startHold(e)) voiceText.value = ''
+    voice.startHold(e)
   }
 
-  /** 按住中移动：上滑切换取消态 */
+  /** 按住中移动：上滑取消 / 右滑转文字 */
   function pressVoiceMove(e?: VoicePressEvent) {
     voice.moveHold(e)
   }
 
-  /** 松手：停止录音并转写（上滑取消态、或松手位置较按下上移超阈值则丢弃） */
+  /** 松手：停止录音并转写（上滑取消态、或松手位置相对按下上移超阈值则丢弃） */
   function pressVoiceEnd(e?: VoicePressEvent) {
     voice.endHold(e)
   }
@@ -72,34 +75,26 @@ export function createAssistantVoiceMode(options: {
     voice.cancel()
   }
 
-  /** 取消识别结果（清空卡片） */
-  function cancelResult() {
-    voiceText.value = ''
-  }
-
-  /** 发送识别结果（可编辑后内容）：trim 非空且非回复中；成功后清空结果、保留语音模式 */
-  function sendResult(): boolean {
-    const text = voiceText.value.trim()
-    if (!text || options.isTyping()) return false
-    voiceText.value = ''
-    options.send(text)
-    return true
+  /** 关闭面板/离开时取消进行中的录音 */
+  function cancelOnClose() {
+    exitVoiceMode()
   }
 
   return {
     voiceMode,
-    voiceText,
     recording: voice.recording,
     transcribing: voice.transcribing,
+    simulated: voice.simulated,
     elapsed: voice.elapsed,
+    gesture: voice.gesture,
     cancelPending: voice.cancelPending,
+    enterVoiceMode,
+    exitVoiceMode,
     toggleVoiceMode,
     pressVoiceStart,
     pressVoiceMove,
     pressVoiceEnd,
     cancelRecording,
-    cancelResult,
-    sendResult,
-    exitVoiceMode,
+    cancelOnClose,
   }
 }
