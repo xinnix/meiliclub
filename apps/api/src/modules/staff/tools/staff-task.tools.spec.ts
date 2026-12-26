@@ -120,6 +120,23 @@ describe('staff-task.tools', () => {
     expect(result.summary).toContain('改期到');
   });
 
+  it('reschedule：SELF 身份透传 service 403（权限判定在服务端）', async () => {
+    const { tools, tasks } = buildTools({
+      reschedule: vi.fn(async () => {
+        throw new Error('本人身份不可改期');
+      }),
+    });
+    const reschedule = tools.find((t) => t.name === 'reschedule_task')!;
+    await expect(
+      reschedule.execute({ taskId: 'task_1', triggerAt: '2026-12-18T10:00:00+08:00' }, SELF_CTX),
+    ).rejects.toThrow('本人身份不可改期');
+    expect(tasks.reschedule).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'SELF' }),
+      'task_1',
+      expect.objectContaining({ triggerAt: expect.any(Date) }),
+    );
+  });
+
   it('reschedule：时间格式错误/缺失直接拒绝，不触达 service', async () => {
     const { tools, tasks } = buildTools();
     const reschedule = tools.find((t) => t.name === 'reschedule_task')!;

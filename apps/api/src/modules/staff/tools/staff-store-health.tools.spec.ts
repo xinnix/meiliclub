@@ -36,6 +36,26 @@ const SELF_CTX = {
   staffScope: 'SELF' as const,
   staffDealerId: 88,
   staffName: '美容师小美',
+  staffIdentities: ['expert' as const],
+};
+
+const STORE_CTX = {
+  ...HQ_CTX,
+  adminId: 'acct_store',
+  staffExtId: 13,
+  staffScope: 'STORE' as const,
+  staffDealerId: 88,
+  staffName: '店长小林',
+  staffIdentities: [] as Array<'guide' | 'expert'>,
+};
+
+const GUIDE_CTX = {
+  ...HQ_CTX,
+  adminId: 'acct_guide',
+  staffExtId: 14,
+  staffScope: 'SELF' as const,
+  staffDealerId: 8,
+  staffName: '美导王芳',
   staffIdentities: ['guide' as const],
 };
 
@@ -136,7 +156,7 @@ describe('staff-store-health.tools', () => {
     expect(String(result.summary)).toContain('辖区');
   });
 
-  it('STORE/SELF 形态：指定 storeExternalId 直接拒答（service 不触）；未指定 → 本店单店口径', async () => {
+  it('STORE/SELF(美容师) 形态：指定 storeExternalId 直接拒答（service 不触）；未指定 → 本店单店口径', async () => {
     const selfStore = buildTools([snap('88', '银泰店', { totalScore: 82.5, grade: 'GREEN' })]);
     const refused = (await selfStore.tool.execute({ storeExternalId: 88 }, SELF_CTX)) as Record<
       string,
@@ -146,15 +166,70 @@ describe('staff-store-health.tools', () => {
     expect(String(refused.summary)).toContain('只能查看本店');
     expect(selfStore.listForStaff).not.toHaveBeenCalled();
 
+    const storeRefused = (await selfStore.tool.execute(
+      { storeExternalId: 88 },
+      STORE_CTX,
+    )) as Record<string, unknown>;
+    expect(storeRefused.refused).toBe(true);
+    expect(selfStore.listForStaff).not.toHaveBeenCalled();
+
     const own = (await selfStore.tool.execute({}, SELF_CTX)) as Record<string, unknown>;
     const stores = own.stores as Array<{ storeName: string; totalScore: number }>;
     expect(stores).toHaveLength(1);
     expect(String(own.summary)).toContain('「银泰店」');
     expect(String(own.summary)).toContain('健康分 82.5');
-    // SELF 同样拒他店
+    // SELF(美容师) 同样拒他店
     await expect(selfStore.tool.execute({ storeExternalId: 89 }, SELF_CTX)).resolves.toMatchObject({
       refused: true,
     });
+  });
+
+  it('美导（SELF+guide）形态：对齐 listForStaff 辖区视角，可查辖区多店/指定单店/多店趋势，越权拒答提辖区', async () => {
+    const { tool, listForStaff } = buildTools([
+      snap('88', '银泰店', { date: '2026-12-08', totalScore: 70, grade: 'YELLOW' }),
+      snap('89', '滨江店', { date: '2026-12-08', totalScore: 90, grade: 'GREEN' }),
+      snap('88', '银泰店', { date: '2026-12-09', totalScore: 80, grade: 'GREEN' }),
+      snap('89', '滨江店', { date: '2026-12-09', totalScore: 50, grade: 'RED' }),
+    ]);
+
+    // 不指定门店 + days=2 → 辖区多店汇总 + 逐日均值趋势（不再按单店误裁）
+    const multi = (await tool.execute({ days: 2 }, GUIDE_CTX)) as Record<string, unknown>;
+    expect(listForStaff).toHaveBeenCalledTimes(1);
+    expect(multi.refused).toBe(false);
+    expect(multi.scope).toBe('DEALER');
+    expect((multi.stores as Array<{ storeName: string }>).map((s) => s.storeName)).toEqual([
+      '滨江店',
+      '银泰店',
+    ]);
+    expect(multi.window).toEqual([
+      { date: '2026-12-08', totalScore: 80, grade: 'YELLOW' },
+      { date: '2026-12-09', totalScore: 65, grade: 'RED' },
+    ]);
+
+    // 指定辖区内 storeExternalId → 放行并出该店单店详情
+    const single = (await tool.execute({ storeExternalId: 88 }, GUIDE_CTX)) as Record<
+      string,
+      unknown
+    >;
+    expect(single.refused).toBe(false);
+    expect((single.stores as Array<{ storeName: string }>)[0].storeName).toBe('银泰店');
+    expect(String(single.summary)).toContain('「银泰店」');
+
+    // 指定辖区外 storeExternalId → 拒答文案说明辖区范围
+    const out = (await tool.execute({ storeExternalId: 999 }, GUIDE_CTX)) as Record<
+      string,
+      unknown
+    >;
+    expect(out.refused).toBe(true);
+    expect(String(out.summary)).toContain('辖区');
+
+    // 按店名查辖区外 → 拒答提示辖区内门店（而非只能看本店）
+    const miss = (await tool.execute({ storeName: '外区店' }, GUIDE_CTX)) as Record<
+      string,
+      unknown
+    >;
+    expect(miss.refused).toBe(true);
+    expect(String(miss.summary)).toContain('辖区内门店');
   });
 
   it('店名问法：唯一匹配 → 单店明细；多家匹配 → 候选澄清列表；查无 → 拒答说明可问范围', async () => {

@@ -159,7 +159,7 @@ describe('StaffAgentService', () => {
     expect(JSON.parse(toolMsg.content).summary).toContain('在途');
   });
 
-  it('system prompt：小芬骨架 + persona 叠加段 + 角色口吻', async () => {
+  it('system prompt：小芬全能力骨架 + 5 角色口吻 + persona 叠加段', async () => {
     setup();
     fetchMock.mockResolvedValueOnce(sseResponse(textFrames('ok')));
     await service.chatStream(
@@ -168,11 +168,196 @@ describe('StaffAgentService', () => {
       new AbortController().signal,
       (e) => events.push(e),
     );
-    const sys = JSON.parse(fetchMock.mock.calls[0][1].body).messages[0].content;
-    expect(sys).toContain('员工端 AI 助手「小芬」');
-    expect(sys).toContain('门店/个人');
+    const sys = JSON.parse(fetchMock.mock.calls[0][1].body).messages[0].content as string;
+    expect(sys).toContain('员工端 AI 工作助手「小芬」');
+    expect(sys).not.toContain('控制在 200 字以内');
+    for (const tool of [
+      'query_inventory',
+      'query_transfers',
+      'search_customers',
+      'get_customer',
+      'query_customer_activity',
+      'save_memory',
+      'create_tasks',
+      'urge_task',
+      'reschedule_task',
+      'draft_performance',
+      'query_store_health',
+    ]) {
+      expect(sys).toContain(tool);
+    }
+    expect(sys).toContain('门店店长');
     expect(sys).toContain('## 人设与语气（运营配置，优先遵守）');
     expect(sys).toContain('称呼用户为「老板」');
+
+    // 美导 vs 美容师口吻区分
+    fetchMock.mockResolvedValueOnce(sseResponse(textFrames('ok')));
+    await service.chatStream(
+      [{ role: 'user', content: 'q' }],
+      { ...STAFF, scope: 'SELF', identities: ['guide'] },
+      new AbortController().signal,
+      (e) => events.push(e),
+    );
+    const guideSys = JSON.parse(fetchMock.mock.calls[1][1].body).messages[0].content as string;
+    expect(guideSys).toContain('美导');
+
+    fetchMock.mockResolvedValueOnce(sseResponse(textFrames('ok')));
+    await service.chatStream(
+      [{ role: 'user', content: 'q' }],
+      { ...STAFF, scope: 'SELF', identities: ['expert'] },
+      new AbortController().signal,
+      (e) => events.push(e),
+    );
+    const expertSys = JSON.parse(fetchMock.mock.calls[2][1].body).messages[0].content as string;
+    expect(expertSys).toContain('门店美容师');
+  });
+
+  it('多工具卡片合并（不覆盖，最多 3 张）+ 扩充跳转动作去重（最多 2 条）', async () => {
+    const registry = new ToolRegistryService();
+    const { z } = await import('zod');
+    registry.register([
+      {
+        name: 'query_inventory',
+        label: '查库存',
+        platform: 'itemcode',
+        description: 'inv',
+        inputSchema: z.object({}),
+        execute: async () => ({
+          summary: '库存紧',
+          cards: [
+            { type: 'list', title: '低库存1', rows: [['产品A', '2 件']] },
+            { type: 'list', title: '低库存2', rows: [['产品B', '1 件']] },
+          ],
+        }),
+      },
+      {
+        name: 'query_transfers',
+        label: '查流转单',
+        platform: 'itemcode',
+        description: 'tr',
+        inputSchema: z.object({}),
+        execute: async () => ({
+          summary: '在途',
+          cards: [
+            { type: 'list', title: '流转单1', rows: [['TR1', '在途']] },
+            { type: 'list', title: '流转单2（应截断）', rows: [['TR2', '在途']] },
+          ],
+        }),
+      },
+      {
+        name: 'search_customers',
+        label: '搜顾客',
+        platform: 'meiliclub',
+        description: 'sc',
+        inputSchema: z.object({}),
+        execute: async () => ({ summary: '命中 1 位' }),
+      },
+      {
+        name: 'get_customer',
+        label: '查顾客',
+        platform: 'meiliclub',
+        description: 'gc',
+        inputSchema: z.object({}),
+        execute: async () => ({ summary: '顾客详情' }),
+      },
+      {
+        name: 'query_store_health',
+        label: '门店健康度',
+        platform: 'meiliclub',
+        description: 'sh',
+        inputSchema: z.object({}),
+        execute: async () => ({ summary: '绿档' }),
+      },
+    ]);
+    const agentResolver = {
+      resolve: vi.fn().mockResolvedValue({
+        enabled: true,
+        apiUrl: 'https://api.x.com/v1',
+        apiKey: 'sk-1',
+        model: 'deepseek-chat',
+        temperature: null,
+      }),
+    } as any;
+    service = new StaffAgentService(
+      agentResolver,
+      registry,
+      new LlmClientService({ get: () => undefined } as any),
+    );
+    events.length = 0;
+
+    fetchMock
+      .mockResolvedValueOnce(sseResponse(toolCallFrames('query_inventory', '{}')))
+      .mockResolvedValueOnce(sseResponse(toolCallFrames('query_transfers', '{}')))
+      .mockResolvedValueOnce(sseResponse(toolCallFrames('search_customers', '{}')))
+      .mockResolvedValueOnce(sseResponse(toolCallFrames('get_customer', '{}')))
+      .mockResolvedValueOnce(sseResponse(textFrames('汇总完毕')));
+
+    await service.chatStream(
+      [{ role: 'user', content: '查库存和在途单并查顾客' }],
+      STAFF,
+      new AbortController().signal,
+      (e) => events.push(e),
+    );
+    const done = events.find((e) => e.type === 'done') as any;
+    // 合并 query_inventory(2张) + query_transfers(2张) → 保留前 3 张，不被后者覆盖
+    expect(done.attachments.map((c: any) => c.title)).toEqual(['低库存1', '低库存2', '流转单1']);
+    // query_transfers → go_receive_list; search_customers + get_customer 去重为 1 条 go_customers
+    expect(done.actions).toEqual([
+      { key: 'go_receive_list', label: '去收货管理' },
+      { key: 'go_customers', label: '查看顾客列表' },
+    ]);
+
+    // 校验其他新动作映射（query_store_health / draft_performance / tasks）及 2 条上限
+    const registry2 = new ToolRegistryService();
+    registry2.register([
+      {
+        name: 'query_store_health',
+        label: '门店健康度',
+        platform: 'meiliclub',
+        description: 'sh',
+        inputSchema: z.object({}),
+        execute: async () => ({ summary: '绿档' }),
+      },
+      {
+        name: 'create_tasks',
+        label: '建任务',
+        platform: 'meiliclub',
+        description: 'ct',
+        inputSchema: z.object({}),
+        execute: async () => ({ summary: '已建任务' }),
+      },
+      {
+        name: 'draft_performance',
+        label: '业绩口述草稿',
+        platform: 'meiliclub',
+        description: 'dp',
+        inputSchema: z.object({}),
+        execute: async () => ({ summary: '草稿已出' }),
+      },
+    ]);
+    const service2 = new StaffAgentService(
+      agentResolver,
+      registry2,
+      new LlmClientService({ get: () => undefined } as any),
+    );
+    const events2: StaffChatEvent[] = [];
+    fetchMock
+      .mockResolvedValueOnce(sseResponse(toolCallFrames('query_store_health', '{}')))
+      .mockResolvedValueOnce(sseResponse(toolCallFrames('create_tasks', '{}')))
+      .mockResolvedValueOnce(sseResponse(toolCallFrames('draft_performance', '{}')))
+      .mockResolvedValueOnce(sseResponse(textFrames('都处理好了')));
+
+    await service2.chatStream(
+      [{ role: 'user', content: '查健康度建任务写草稿' }],
+      STAFF,
+      new AbortController().signal,
+      (e) => events2.push(e),
+    );
+    const done2 = events2.find((e) => e.type === 'done') as any;
+    expect(done2.actions).toEqual([
+      { key: 'go_store_health', label: '查看门店健康度' },
+      { key: 'go_tasks', label: '查看任务列表' },
+    ]);
   });
 
   it('场景停用 → error 事件「AI 助手未启用」，不打 LLM', async () => {

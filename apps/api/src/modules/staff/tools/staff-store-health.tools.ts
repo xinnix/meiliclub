@@ -45,8 +45,8 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
       '查询门店健康度问数（只读）：五维色标（引流/到店/业绩/团队/顾客）+ 综合健康分 + 分档' +
       '（绿/黄/红）+ 指标环比。数据来自每日快照，T+1 口径——当日数据次日凌晨 4 点生成，' +
       '问「昨天」才有数。适用：员工问「昨天门店健康度怎么样」「XX 店健康分多少」「最近 7 天趋势」' +
-      '这类经营问数。查某家店优先传 storeName（店名关键词，在可查范围内匹配）；门店/个人身份' +
-      '只能看本店；总部/经销商可看全部/辖区。不要调用本工具回答实时订单、库存或当天数据。',
+      '这类经营问数。查某家店优先传 storeName（店名关键词，在可查范围内匹配）；门店/美容师身份' +
+      '只能看本店；总部/经销商/美导可看全部/辖区下辖门店。不要调用本工具回答实时订单、库存或当天数据。',
     inputSchema: z.object({
       date: z
         .string()
@@ -65,7 +65,9 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
         .int()
         .positive()
         .optional()
-        .describe('门店外部 id（仅总部/经销商身份可指定；门店/个人身份传了会被拒答，只能看本店）'),
+        .describe(
+          '门店外部 id（仅总部/经销商/美导身份可指定；门店/美容师身份传了会被拒答，只能看本店）',
+        ),
       storeName: z
         .string()
         .min(1)
@@ -81,17 +83,23 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
         storeName?: string;
       };
       const staff = staffIdentityFromCtx(ctx);
+      // 美导（SELF + guide）在健康度域拥有经销商辖区视角（与 StaffStoreHealthService.listForStaff 对齐）；
+      // 门店店长与非美导的 SELF（美容师）仅看本店。
+      const isGuideRegionView = staff.scope === 'SELF' && staff.identities.includes('guide');
+      const isOwnStoreOnly =
+        staff.scope === 'STORE' || (staff.scope === 'SELF' && !isGuideRegionView);
+      const effectiveScope = isGuideRegionView ? 'DEALER' : staff.scope;
 
       // days 直调防御收窄（注册表 zod 已限 1-30，这里再兜一层）
       const windowDays = Math.min(Math.max(Math.trunc(days ?? 1), 1), MAX_DAYS);
       const dataDate =
         typeof date === 'string' && STORE_HEALTH_DATE_RE.test(date) ? date : undefined;
 
-      // 门店/个人身份指定其他门店 → 礼貌拒答（不触 service）
-      if (storeExternalId != null && (staff.scope === 'STORE' || staff.scope === 'SELF')) {
+      // 门店/美容师身份指定其他门店 → 礼貌拒答（不触 service）
+      if (storeExternalId != null && isOwnStoreOnly) {
         return {
           refused: true,
-          scope: staff.scope,
+          scope: effectiveScope,
           summary:
             '你是门店/个人身份，只能查看本店的门店健康度，无法查询其他门店。可以直接问' +
             '「昨天门店健康度怎么样」或「最近 7 天趋势」，我会用本店数据回答。',
@@ -107,7 +115,7 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
           err instanceof ForbiddenBusinessException
             ? err.message
             : '门店健康度数据暂时取不到，请稍后再试';
-        return { refused: true, scope: staff.scope, summary: message };
+        return { refused: true, scope: effectiveScope, summary: message };
       }
 
       const { dataDate: resolvedDate, items } = res;
@@ -116,7 +124,7 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
       if (items.length === 0) {
         return {
           refused: false,
-          scope: staff.scope,
+          scope: effectiveScope,
           dataDate: resolvedDate,
           stores: [],
           summary: `数据日 ${resolvedDate} 还没有门店健康快照。快照由系统每日 04:00 自动生成昨日数据（T+1），请明天再问，或指定更早的日期（date=YYYY-MM-DD）。`,
@@ -134,15 +142,14 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
           .filter((i) => i.date === resolvedDate && i.storeName.toLowerCase().includes(kw))
           .sort(byScoreAsc);
         if (matchedToday.length === 0) {
-          const scopeNote =
-            staff.scope === 'STORE' || staff.scope === 'SELF'
-              ? '门店/个人身份只能查看本店的健康度；'
-              : staff.scope === 'DEALER'
-                ? '可查范围为辖区内门店；'
-                : '可查范围为全部门店；';
+          const scopeNote = isOwnStoreOnly
+            ? '门店/个人身份只能查看本店的健康度；'
+            : staff.scope === 'DEALER' || isGuideRegionView
+              ? '可查范围为辖区内门店；'
+              : '可查范围为全部门店；';
           return {
             refused: true,
-            scope: staff.scope,
+            scope: effectiveScope,
             dataDate: resolvedDate,
             summary:
               `在可查范围内没有找到名称含「${nameKeyword}」的门店（${scopeNote}数据日 ` +
@@ -159,7 +166,7 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
           }));
           return {
             refused: false,
-            scope: staff.scope,
+            scope: effectiveScope,
             dataDate: resolvedDate,
             stores: matches,
             summary:
@@ -171,24 +178,20 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
         scoped = items.filter((i) => i.storeExternalId === matchedToday[0].storeExternalId);
       }
 
-      const singleStore =
-        storeExternalId != null ||
-        nameKeyword.length > 0 ||
-        staff.scope === 'STORE' ||
-        staff.scope === 'SELF';
+      const singleStore = storeExternalId != null || nameKeyword.length > 0 || isOwnStoreOnly;
 
-      // 指定门店 id（HQ/DEALER）：在范围内找；找不到 = 越权或快照缺 → 拒答说明能问什么
+      // 指定门店 id（HQ/DEALER/美导）：在范围内找；找不到 = 越权或快照缺 → 拒答说明能问什么
       if (storeExternalId != null) {
         scoped = scoped.filter((i) => i.storeExternalId === String(storeExternalId));
         if (scoped.length === 0) {
           return {
             refused: true,
-            scope: staff.scope,
+            scope: effectiveScope,
             dataDate: resolvedDate,
             summary:
               `没有查到门店 storeExternalId=${storeExternalId} 在 ${resolvedDate} 的健康快照：` +
-              (staff.scope === 'DEALER'
-                ? '经销商身份只能查询辖区内门店；'
+              (staff.scope === 'DEALER' || isGuideRegionView
+                ? '经销商/美导身份只能查询辖区内门店；'
                 : '门店外部 id 可能有误，或该店当日快照缺失（快照每日 04:00 出昨日数据）；') +
               '请确认门店后再问。',
           };
@@ -201,7 +204,7 @@ function queryStoreHealthTool(storeHealth: StaffStoreHealthService): AgentToolDe
 
       return {
         refused: false,
-        scope: staff.scope,
+        scope: effectiveScope,
         dataDate: resolvedDate,
         stores,
         ...(window ? { window } : {}),

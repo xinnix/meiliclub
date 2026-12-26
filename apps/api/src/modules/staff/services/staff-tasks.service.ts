@@ -197,8 +197,9 @@ export class StaffTasksService {
     return this.get(staff, id);
   }
 
-  /** 改期：只动 triggerAt，范围校验先于写入；payload 合并保留话术缓存 */
+  /** 改期（店长/经销商/总部）：SELF 403；只动 triggerAt，范围校验先于写入；payload 合并保留话术缓存 */
   async reschedule(staff: StaffIdentity, id: string, input: StaffRescheduleTaskInput) {
+    if (staff.scope === 'SELF') throw new ForbiddenException('本人身份不可改期');
     const task = await this.get(staff, id);
     const payload = (task.payload ?? {}) as Record<string, unknown>;
     await this.prisma.copilotTask.update({

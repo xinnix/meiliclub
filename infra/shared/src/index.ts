@@ -3347,7 +3347,14 @@ export const StaffCardSchema = z.discriminatedUnion('type', [
 export type StaffCard = z.infer<typeof StaffCardSchema>;
 
 /** 跳转动作语义键：URL 白名单在客户端映射，服务端只发 key（拆分方案 §6「跳转有白名单」） */
-export const StaffChatActionKeySchema = z.enum(['go_receive_list', 'go_deliver_list']);
+export const StaffChatActionKeySchema = z.enum([
+  'go_receive_list',
+  'go_deliver_list',
+  'go_store_health',
+  'go_tasks',
+  'go_customers',
+  'go_performance_register',
+]);
 export type StaffChatActionKey = z.infer<typeof StaffChatActionKeySchema>;
 
 /** SSE 事件流（POST /api/staff/chat/stream 响应帧），staffapp 流式层与 API 共享同一 schema */
