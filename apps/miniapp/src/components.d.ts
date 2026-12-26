@@ -8,11 +8,15 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AdvisorCell: typeof import('./components/AdvisorCell.vue')['default']
+    AiAiChatPanel: typeof import('./components/ai/AiChatPanel.vue')['default']
+    AiAiFloatingAssistant: typeof import('./components/ai/AiFloatingAssistant.vue')['default']
+    AiAiMarkdown: typeof import('./components/ai/AiMarkdown.vue')['default']
+    AiAiVoiceOverlay: typeof import('./components/ai/AiVoiceOverlay.vue')['default']
     AiContentNotice: typeof import('./components/AiContentNotice.vue')['default']
     AppFooter: typeof import('./components/AppFooter.vue')['default']
     AppLogos: typeof import('./components/AppLogos.vue')['default']
     AppNavBar: typeof import('./components/AppNavBar.vue')['default']
-    AssistantDock: typeof import('./components/AssistantDock.vue')['default']
+    ArticleBannerCarousel: typeof import('./components/ArticleBannerCarousel.vue')['default']
     AssistantSheet: typeof import('./components/AssistantSheet.vue')['default']
     BeauticianGuideCard: typeof import('./components/BeauticianGuideCard.vue')['default']
     ChannelsLiveCard: typeof import('./components/ChannelsLiveCard.vue')['default']

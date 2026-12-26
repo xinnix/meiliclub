@@ -5,6 +5,7 @@ import {
   MAX_RECORD_MS,
   MAX_RECORD_SECONDS,
   MIN_RECORD_MS,
+  vibrateOnRecordStart,
 } from './useAssistantVoice'
 
 /**
@@ -43,6 +44,7 @@ let uniMock: {
   showToast: ReturnType<typeof vi.fn>
   showModal: ReturnType<typeof vi.fn>
   openSetting: ReturnType<typeof vi.fn>
+  vibrateShort: ReturnType<typeof vi.fn>
 }
 let onTranscribed: ReturnType<typeof vi.fn>
 
@@ -69,6 +71,7 @@ beforeEach(() => {
     showToast: vi.fn(),
     showModal: vi.fn(),
     openSetting: vi.fn(),
+    vibrateShort: vi.fn(),
   }
   vi.stubGlobal('uni', uniMock)
   asrTranscript.mockReset()
@@ -118,7 +121,7 @@ describe('按住说话：按下起录 / 松手停止转写', () => {
     expect(voice.transcribing.value).toBe(true)
 
     await flushPromises()
-    expect(onTranscribed).toHaveBeenCalledWith('帮我查一下积分')
+    expect(onTranscribed).toHaveBeenCalledWith('帮我查一下积分', 'send')
     expect(voice.transcribing.value).toBe(false)
   })
 
@@ -168,7 +171,7 @@ describe('按住说话：按下起录 / 松手停止转写', () => {
 
     await flushPromises()
     expect(asrTranscript).toHaveBeenCalledWith('/tmp/60.mp3')
-    expect(onTranscribed).toHaveBeenCalledWith('六十秒')
+    expect(onTranscribed).toHaveBeenCalledWith('六十秒', 'send')
   })
 
   it('转写中不可再次起录；空转写结果不回调', async () => {
@@ -220,7 +223,7 @@ describe('上滑取消与取消按钮', () => {
     voice.endHold()
     await flushPromises()
     expect(asrTranscript).toHaveBeenCalled()
-    expect(onTranscribed).toHaveBeenCalledWith('正常识别')
+    expect(onTranscribed).toHaveBeenCalledWith('正常识别', 'send')
   })
 
   it('cancel → 丢弃不上传并提示「已取消」', async () => {
@@ -292,7 +295,7 @@ describe('松手坐标兜底（滑出按钮区域/上滑取消）', () => {
     expect(voice.recording.value).toBe(false)
     await flushPromises()
     expect(asrTranscript).toHaveBeenCalled()
-    expect(onTranscribed).toHaveBeenCalledWith('滑出后松手')
+    expect(onTranscribed).toHaveBeenCalledWith('滑出后松手', 'send')
   })
 
   it('moveHold 曾置取消态，但松手位置已滑回按钮区 → 以松手位置为准正常转写', async () => {
@@ -308,7 +311,7 @@ describe('松手坐标兜底（滑出按钮区域/上滑取消）', () => {
 
     expect(voice.cancelPending.value).toBe(false)
     await flushPromises()
-    expect(onTranscribed).toHaveBeenCalledWith('滑回后松手')
+    expect(onTranscribed).toHaveBeenCalledWith('滑回后松手', 'send')
   })
 
   it('取消后迟到的松手事件幂等 no-op，不重复 stop 也不转写', () => {
@@ -341,7 +344,7 @@ describe('h5 / mouse 事件兼容', () => {
     stopAndEmit()
     voice.endHold()
     await flushPromises()
-    expect(onTranscribed).toHaveBeenCalledWith('鼠标操作')
+    expect(onTranscribed).toHaveBeenCalledWith('鼠标操作', 'send')
   })
 
   it('触摸后 500ms 内的合成 mousedown 被忽略（不重复起录）', async () => {
@@ -441,5 +444,121 @@ describe('录音计时', () => {
     expect(voice.elapsed.value).toBe(0)
     vi.advanceTimersByTime(MAX_RECORD_MS + 5000)
     expect(voice.elapsed.value).toBe(MAX_RECORD_SECONDS)
+  })
+})
+
+describe('右滑转文字手势', () => {
+  it('按住右滑 ≥60px → gesture 变 to_text，松手转写回调 action=to_text', async () => {
+    asrTranscript.mockResolvedValue('帮我查一下换季面膜')
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold({ touches: [{ clientX: 100, clientY: 300 }] })
+    voice.moveHold({ touches: [{ clientX: 170, clientY: 300 }] })
+    expect(voice.gesture.value).toBe('to_text')
+    expect(voice.cancelPending.value).toBe(false)
+
+    vi.advanceTimersByTime(1000)
+    stopAndEmit()
+    voice.endHold()
+    await flushPromises()
+    expect(onTranscribed).toHaveBeenCalledWith('帮我查一下换季面膜', 'to_text')
+    expect(voice.gesture.value).toBe('send')
+  })
+
+  it('上滑优先于右滑（同时上移和右移 → cancel）', () => {
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold({ touches: [{ clientX: 100, clientY: 300 }] })
+    voice.moveHold({ touches: [{ clientX: 180, clientY: 240 }] })
+    expect(voice.gesture.value).toBe('cancel')
+  })
+
+  it('松手事件坐标兜底右滑（未收到 touchmove）', async () => {
+    asrTranscript.mockResolvedValue('松手右滑')
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold({ touches: [{ clientX: 100, clientY: 300 }] })
+    vi.advanceTimersByTime(1000)
+    stopAndEmit()
+    voice.endHold({ changedTouches: [{ clientX: 180, clientY: 300 }] })
+    await flushPromises()
+    expect(onTranscribed).toHaveBeenCalledWith('松手右滑', 'to_text')
+  })
+})
+
+describe('h5 本地模拟录音', () => {
+  it('simulate 模式使用计时器与 60s 自动停止，不调用 RecorderManager / asr', async () => {
+    const voice = createAssistantVoice(onTranscribed, { simulate: true })
+    expect(voice.startHold(touchAt(300))).toBe(true)
+    expect(voice.simulated.value).toBe(true)
+    expect(voice.recording.value).toBe(true)
+    expect(uniMock.getRecorderManager).not.toHaveBeenCalled()
+
+    vi.advanceTimersByTime(2000)
+    expect(voice.elapsed.value).toBe(2)
+    expect(voice.gesture.value).toBe('send')
+
+    // 松手：模拟模式不转写，给小程序提示
+    voice.endHold()
+    expect(voice.recording.value).toBe(false)
+    expect(asrTranscript).not.toHaveBeenCalled()
+    expect(uniMock.showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '语音转文字请在微信小程序中使用' }),
+    )
+    expect(onTranscribed).not.toHaveBeenCalled()
+  })
+
+  it('simulate 模式满 60s 自动结束录音', () => {
+    const voice = createAssistantVoice(onTranscribed, { simulate: true })
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(MAX_RECORD_MS)
+    expect(voice.recording.value).toBe(false)
+    expect(voice.elapsed.value).toBe(MAX_RECORD_SECONDS)
+  })
+
+  it('simulate 模式上滑取消 → 提示已取消', () => {
+    const voice = createAssistantVoice(onTranscribed, { simulate: true })
+    voice.startHold(touchAt(300))
+    vi.advanceTimersByTime(1000)
+    voice.moveHold(touchAt(240))
+    voice.endHold()
+    expect(uniMock.showToast).toHaveBeenCalledWith(expect.objectContaining({ title: '已取消' }))
+  })
+})
+
+describe('起录振动反馈', () => {
+  it('起录瞬间振动一次（medium），按住移动与松手不重复振动', () => {
+    asrTranscript.mockResolvedValue('振动测试')
+    const voice = createAssistantVoice(onTranscribed)
+    voice.startHold({ touches: [{ clientX: 100, clientY: 300 }] })
+    expect(uniMock.vibrateShort).toHaveBeenCalledTimes(1)
+    expect(uniMock.vibrateShort).toHaveBeenCalledWith({ type: 'medium' })
+
+    voice.startHold({ touches: [{ clientX: 100, clientY: 300 }] }) // 重复按下被幂等忽略
+    voice.moveHold({ touches: [{ clientX: 140, clientY: 300 }] })
+    expect(uniMock.vibrateShort).toHaveBeenCalledTimes(1)
+
+    stopAndEmit()
+    voice.endHold()
+    expect(uniMock.vibrateShort).toHaveBeenCalledTimes(1)
+  })
+
+  it('vibrateShort 抛错或不存在时静默忽略，不阻断起录', () => {
+    uniMock.vibrateShort.mockImplementation(() => {
+      throw new Error('vibrate unsupported')
+    })
+    const voice = createAssistantVoice(onTranscribed)
+    expect(voice.startHold(touchAt(300))).toBe(true)
+    expect(voice.recording.value).toBe(true)
+  })
+
+  it('无 uni.vibrateShort 时回退 navigator.vibrate（H5 兜底）', () => {
+    const navVibrate = vi.fn()
+    vi.stubGlobal('navigator', { vibrate: navVibrate })
+    const prev = (uniMock as any).vibrateShort
+    ;(uniMock as any).vibrateShort = undefined
+    try {
+      vibrateOnRecordStart()
+      expect(navVibrate).toHaveBeenCalledWith(20)
+    } finally {
+      ;(uniMock as any).vibrateShort = prev
+    }
   })
 })

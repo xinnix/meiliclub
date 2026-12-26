@@ -31,6 +31,7 @@ type _LocationUrl =
   "/pages/referral/index" |
   "/pages/scan/index" |
   "/pages/scan/verify" |
+  "/pages/service/detail" |
   "/pages/service/hub" |
   "/pages/service/index" |
   "/pages/service-feed/index" |

@@ -1,23 +1,18 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { assistantApi } from '@/api/assistant'
 
 /**
- * 小芬「语音输入」长按模式：话筒图标切到语音模式 → 输入栏大按钮「按住 说话」：
- * 按下（touchstart）起录 → 松手（touchend/touchcancel）停止并上传 /assistant/asr 转写 →
- * 文字交给调用方在输入栏上方展示/编辑（不自动发送，识别错误可改）。
- * 松手监听绑在稳定的全屏根节点（调用方）：长按起录后输入行会重渲染（取消按钮出现/按钮宽度变化），
- * 若 touchend 只绑在按钮上，手指在原位置松开时事件落不到按钮导致录音无法结束；根节点能接住
- * 滑出按钮区域后的 touchend/touchcancel。
- * 上滑取消：录音中按住上移超过 CANCEL_SLIDE_PX 置 cancelPending，松手按取消丢弃；
- * 另有 cancel() 供取消按钮直接丢弃本次录音（onStop 后 toast「已取消」，不上传）。
- * 授权拒绝走 onError（auth deny）→ 引导 openSetting。
- * 仅微信小程序启用（H5 录音兼容性参差且生产仅小程序，调用方 #ifdef MP-WEIXIN 渲染入口；
- * 事件同时兼容 touch 与 mouse，便于 H5 端调试）。
- * 独立页与底部抽屉共用（同 createAssistantChat 每实例一份状态的模式）。
+ * 小芬「按住说话」语音状态机（悬浮球长按浮层与对话面板共用）：
+ * - 按下起录 → 松手默认直发（action='send'）；上滑 ≥40px 松手取消；右滑 ≥60px 转文字（action='to_text'）；
+ * - 微信小程序走 RecorderManager + `/assistant/asr`（800ms~60s，权限拒绝引导 openSetting）；
+ * - H5 / 桌面浏览器无人录音能力时自动进入本地模拟录音（仅展示浮层与计时，不发起转写，松手提示使用小程序）；
+ * - 松手坐标兜底：部分容器会吞 touchmove，松手位置相对按下位置上移/右移超阈值同样生效。
  */
 
-/** 上滑取消阈值（px）：超出即视为取消手势 */
-const CANCEL_SLIDE_PX = 40
+/** 上滑取消阈值(px)：按住后手指上移超过该距离，松手取消本次录音 */
+export const CANCEL_SLIDE_PX = 40
+/** 右滑转文字阈值(px)：按住后手指右移超过该距离，松手转写后回填输入框编辑 */
+export const EDIT_SLIDE_PX = 60
 /** 最短有效录音（ms）：过短丢弃避免空识别 */
 export const MIN_RECORD_MS = 800
 /** 单次录音上限（ms）：RecorderManager duration 参数，到点自动 onStop */
@@ -27,10 +22,15 @@ export const MAX_RECORD_SECONDS = MAX_RECORD_MS / 1000
 /** 触摸后短时间内忽略合成 mouse 事件（H5 移动端 touchend 后会补发 mousedown/mouseup） */
 const SYNTHETIC_MOUSE_GUARD_MS = 500
 
-/** 按压事件（touchstart/move 带 touches；touchend 带 changedTouches；mouse 事件直接带 clientY） */
+/** 松手后的动作意图 */
+export type VoiceGesture = 'send' | 'cancel' | 'to_text'
+export type VoiceSendAction = Exclude<VoiceGesture, 'cancel'>
+
+/** 按压事件（touchstart/move 带 touches；touchend 带 changedTouches；mouse 事件直接带坐标） */
 export interface VoicePressEvent {
-  touches?: { clientY?: number }[]
-  changedTouches?: { clientY?: number }[]
+  touches?: { clientX?: number; clientY?: number }[]
+  changedTouches?: { clientX?: number; clientY?: number }[]
+  clientX?: number
   clientY?: number
 }
 
@@ -42,59 +42,129 @@ export function formatElapsed(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
 }
 
-function clientYOf(e: VoicePressEvent | undefined): number {
-  return e?.touches?.[0]?.clientY ?? e?.changedTouches?.[0]?.clientY ?? e?.clientY ?? 0
+/** 当前是否浏览器环境（H5 无可用 RecorderManager，走本地模拟录音） */
+export function isSimulatedVoiceEnv(): boolean {
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') return true
+  return false
 }
 
-/** 松手事件里的释放坐标；无坐标（无参调用/异常事件）返回 null，沿用 moveHold 维护的 cancelPending */
-function releaseClientYOf(e: VoicePressEvent | undefined): number | null {
+/**
+ * 起录瞬间振动一次（增强长按语音反馈）：
+ * - 微信小程序优先 uni.vibrateShort({ type: 'medium' })（wx.vibrateShort 同源，uni 未实现时回退 wx）；
+ * - H5 用 navigator.vibrate(20) 兜底；不支持或异常全部静默忽略（增强反馈不影响主流程）。
+ */
+export function vibrateOnRecordStart() {
+  try {
+    if (isSimulatedVoiceEnv()) {
+      const nav = typeof navigator !== 'undefined' ? (navigator as any) : null
+      if (nav && typeof nav.vibrate === 'function') nav.vibrate(20)
+      return
+    }
+    const uniApi = typeof uni !== 'undefined' ? (uni as any) : null
+    if (uniApi && typeof uniApi.vibrateShort === 'function') {
+      uniApi.vibrateShort({ type: 'medium' })
+      return
+    }
+    const wxApi = (globalThis as any).wx
+    if (wxApi && typeof wxApi.vibrateShort === 'function') {
+      wxApi.vibrateShort({ type: 'medium' })
+      return
+    }
+    const nav = typeof navigator !== 'undefined' ? (navigator as any) : null
+    if (nav && typeof nav.vibrate === 'function') nav.vibrate(20)
+  } catch {
+    // 振动为增强反馈，失败静默忽略
+  }
+}
+
+function pointOf(e: VoicePressEvent | undefined): { x: number | null; y: number | null } {
+  const touch = e?.touches?.[0] ?? e?.changedTouches?.[0]
+  const x = touch?.clientX ?? e?.clientX
+  const y = touch?.clientY ?? e?.clientY
+  return { x: typeof x === 'number' ? x : null, y: typeof y === 'number' ? y : null }
+}
+
+/** 松手事件里的释放坐标；无坐标（无参调用/异常事件）返回 null，沿用 moveHold 维护的手势 */
+function releasePointOf(
+  e: VoicePressEvent | undefined,
+): { x: number | null; y: number | null } | null {
   const touch = e?.changedTouches?.[0] ?? e?.touches?.[0]
-  if (touch?.clientY != null) return touch.clientY
-  return typeof e?.clientY === 'number' ? e.clientY : null
+  if (touch?.clientY != null || touch?.clientX != null) {
+    return {
+      x: typeof touch.clientX === 'number' ? touch.clientX : null,
+      y: typeof touch.clientY === 'number' ? touch.clientY : null,
+    }
+  }
+  if (typeof e?.clientY === 'number' || typeof e?.clientX === 'number') {
+    return {
+      x: typeof e.clientX === 'number' ? e.clientX : null,
+      y: typeof e.clientY === 'number' ? e.clientY : null,
+    }
+  }
+  return null
 }
 
 export function createAssistantVoice(
-  onTranscribed: (text: string) => void,
+  onTranscribed: (text: string, action: VoiceSendAction) => void,
   options?: {
-    /** 返回 false 时不允许起录（如小芬回复中 typing 互斥） */ canRecord?: () => boolean
+    /** 返回 false 时不允许起录（如小芬回复中 sending 互斥） */ canRecord?: () => boolean
+    /** 强制使用本地模拟录音（测试用；H5 环境自动模拟） */
+    simulate?: boolean
   },
 ) {
   const recording = ref(false)
   const transcribing = ref(false)
+  const simulated = ref(false)
   /** 录音已进行秒数（录音中每秒递增，封顶 MAX_RECORD_SECONDS） */
   const elapsed = ref(0)
-  /** 上滑取消标记（按住中上移超阈值置位，松手时消费） */
-  const cancelPending = ref(false)
+  /** 当前手势意图：send（松手直发）/ cancel（上滑取消）/ to_text（右滑转文字编辑） */
+  const gesture = ref<VoiceGesture>('send')
+  /** 兼容旧命名的上滑取消标记 */
+  const cancelPending = computed(() => gesture.value === 'cancel')
 
   let recorder: UniApp.RecorderManager | null = null
   let recordStartAt = 0
-  let pressStartY = 0
+  let pressStartX: number | null = null
+  let pressStartY: number | null = null
   let cancelled = false
   let stopping = false
   /** 当前按压是否来自 touch（松手时刷新 lastTouchAt 以忽略紧随其后的合成 mouse 事件） */
   let activeIsTouch = false
   let lastTouchAt = 0
   let elapsedTimer: ReturnType<typeof setInterval> | null = null
+  let maxDurationTimer: ReturnType<typeof setTimeout> | null = null
+  /** 松手时确定的目标动作，供异步转写返回后消费 */
+  let releaseAction: VoiceSendAction = 'send'
 
   function stopElapsedTimer() {
     if (elapsedTimer) {
       clearInterval(elapsedTimer)
       elapsedTimer = null
     }
+    if (maxDurationTimer) {
+      clearTimeout(maxDurationTimer)
+      maxDurationTimer = null
+    }
   }
 
-  function startElapsedTimer() {
+  function startElapsedTimer(withMaxTimer: boolean) {
     stopElapsedTimer()
     elapsed.value = 0
     elapsedTimer = setInterval(() => {
       elapsed.value = Math.min(MAX_RECORD_SECONDS, elapsed.value + 1)
     }, 1000)
+    if (withMaxTimer) {
+      maxDurationTimer = setTimeout(() => {
+        if (recording.value) stop()
+      }, MAX_RECORD_MS)
+    }
   }
 
   function resetRecordingState() {
     recording.value = false
+    simulated.value = false
     stopping = false
-    cancelPending.value = false
+    gesture.value = 'send'
     stopElapsedTimer()
   }
 
@@ -110,9 +180,12 @@ export function createAssistantVoice(
 
   /** 录音结束（松手/取消按钮/60s 到点）→ 上传转写；取消与过短丢弃 */
   function finishRecording(tempFilePath: string | undefined) {
+    const wasSimulated = simulated.value
     resetRecordingState()
     const wasCancelled = cancelled
     cancelled = false
+    const action = releaseAction
+    releaseAction = 'send'
     const recordedMs = Date.now() - recordStartAt
     if (wasCancelled) {
       uni.showToast({ title: '已取消', icon: 'none' })
@@ -122,11 +195,15 @@ export function createAssistantVoice(
       uni.showToast({ title: '说话时间太短', icon: 'none' })
       return
     }
+    if (wasSimulated) {
+      uni.showToast({ title: '语音转文字请在微信小程序中使用', icon: 'none' })
+      return
+    }
     transcribing.value = true
     assistantApi
       .asrTranscript(tempFilePath)
       .then((text) => {
-        if (text.trim()) onTranscribed(text)
+        if (text.trim()) onTranscribed(text, action)
       })
       .catch((e: Error) => uni.showToast({ title: e.message || '识别失败', icon: 'none' }))
       .finally(() => {
@@ -141,6 +218,7 @@ export function createAssistantVoice(
     recorder.onError((res) => {
       resetRecordingState()
       cancelled = false
+      releaseAction = 'send'
       // 授权拒绝（start 时自动弹授权窗，用户拒绝后走这里）：引导去设置页开权限
       if (/auth|deny|permission/i.test(res.errMsg ?? '')) {
         guideOpenSetting()
@@ -164,6 +242,19 @@ export function createAssistantVoice(
     })
   }
 
+  /** 根据坐标刷新手势意图（上滑优先判定取消，其次右滑判定转文字） */
+  function updateGesture(x: number | null, y: number | null) {
+    const dx = x != null && pressStartX != null ? x - pressStartX : 0
+    const dy = y != null && pressStartY != null ? y - pressStartY : 0
+    if (dy <= -CANCEL_SLIDE_PX) {
+      gesture.value = 'cancel'
+    } else if (dx >= EDIT_SLIDE_PX) {
+      gesture.value = 'to_text'
+    } else {
+      gesture.value = 'send'
+    }
+  }
+
   /** 按下开始录音（幂等防重入：touch/mouse 双绑可能重复触发），返回是否真正起录 */
   function startHold(e?: VoicePressEvent): boolean {
     const isTouch = Array.isArray(e?.touches)
@@ -172,47 +263,59 @@ export function createAssistantVoice(
     if (recording.value || transcribing.value || options?.canRecord?.() === false) return false
     activeIsTouch = isTouch
     if (isTouch) lastTouchAt = now
-    pressStartY = clientYOf(e)
+    const pt = pointOf(e)
+    pressStartX = pt.x
+    pressStartY = pt.y
     recordStartAt = now
     cancelled = false
     stopping = false
-    cancelPending.value = false
+    gesture.value = 'send'
+    releaseAction = 'send'
+    const useSimulated = options?.simulate === true || isSimulatedVoiceEnv()
+    if (useSimulated) {
+      simulated.value = true
+      recording.value = true
+      startElapsedTimer(true)
+      vibrateOnRecordStart()
+      return true
+    }
     // 未授权时 start() 自动弹授权窗；拒绝走 onError（auth deny）→ 引导 openSetting
     const rec = ensureRecorder()
     rec.start({ format: 'mp3', duration: MAX_RECORD_MS })
+    simulated.value = false
     recording.value = true
-    startElapsedTimer()
+    startElapsedTimer(false)
+    vibrateOnRecordStart()
     return true
   }
 
-  /** 按住中移动：上滑超过阈值标记取消；滑回按钮区视为未取消（微信同款宽容手势） */
+  /** 按住中移动：上滑取消 / 右滑转文字 / 复位默认直发（微信同款宽容手势） */
   function moveHold(e?: VoicePressEvent) {
     if (!recording.value) return
-    const dy = clientYOf(e) - pressStartY
-    if (dy < -CANCEL_SLIDE_PX && !cancelPending.value) {
-      cancelPending.value = true
-    } else if (dy >= -CANCEL_SLIDE_PX && cancelPending.value) {
-      cancelPending.value = false
-    }
+    const pt = pointOf(e)
+    updateGesture(pt.x, pt.y)
   }
 
   /**
-   * 松手：上滑取消态按取消丢弃，否则停止录音并转写（60s 到点由 RecorderManager 自动 onStop）。
-   * 松手事件带上释放坐标时以它兜底判定上滑取消：部分容器（如 scroll-view）会吞掉 touchmove，
-   * 即使没收到上滑过程事件，只要松手位置相对按下位置上移超过阈值即按取消处理；滑回则不算取消。
+   * 松手：上滑取消丢弃；右滑标记转文字；默认直发（停止录音并转写）。
+   * 松手事件带上释放坐标时以它兜底判定手势：部分容器（如 scroll-view）会吞掉 touchmove，
+   * 只要松手位置相对按下位置偏移超阈值即按对应手势处理；滑回则恢复直发。
    */
   function endHold(e?: VoicePressEvent) {
     if (!recording.value) return
     if (activeIsTouch) lastTouchAt = Date.now()
     activeIsTouch = false
-    const releaseY = releaseClientYOf(e)
-    if (releaseY !== null) {
-      cancelPending.value = releaseY - pressStartY < -CANCEL_SLIDE_PX
-    }
-    if (cancelPending.value) {
+    const release = releasePointOf(e)
+    if (release) updateGesture(release.x, release.y)
+    const action = gesture.value
+    gesture.value = 'send'
+    pressStartX = null
+    pressStartY = null
+    if (action === 'cancel') {
       cancel()
       return
     }
+    releaseAction = action === 'to_text' ? 'to_text' : 'send'
     stop()
   }
 
@@ -220,9 +323,14 @@ export function createAssistantVoice(
   function stop() {
     if (!recording.value || stopping) return
     stopping = true
+    if (simulated.value) {
+      finishRecording(`simulated://voice.mp3`)
+      return
+    }
     if (!stopRecorder()) {
       resetRecordingState()
       cancelled = false
+      releaseAction = 'send'
       uni.showToast({ title: '录音失败，请重试', icon: 'none' })
     }
   }
@@ -237,9 +345,14 @@ export function createAssistantVoice(
     cancelled = true
     if (stopping) return
     stopping = true
+    if (simulated.value) {
+      finishRecording(undefined)
+      return
+    }
     if (!stopRecorder()) {
       resetRecordingState()
       cancelled = false
+      releaseAction = 'send'
       uni.showToast({ title: '已取消', icon: 'none' })
     }
   }
@@ -247,7 +360,9 @@ export function createAssistantVoice(
   return {
     recording,
     transcribing,
+    simulated,
     elapsed,
+    gesture,
     cancelPending,
     startHold,
     moveHold,

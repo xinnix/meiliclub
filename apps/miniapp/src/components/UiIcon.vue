@@ -45,6 +45,15 @@ const PATHS: Record<string, string> = {
   pin: '<path d="M12 20.5s6.5-5.3 6.5-10.2a6.5 6.5 0 1 0-13 0c0 4.9 6.5 10.2 6.5 10.2z"/><circle cx="12" cy="10.3" r="2.2"/>',
   sliders:
     '<path d="M4.5 7h2.5M11 7h8.5M4.5 12h8.5M17 12h2.5M4.5 17h4M12.5 17h7"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10.5" cy="17" r="2"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  expand: '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>',
+  collapse: '<path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/>',
+  chevronDown: '<path d="M6.5 9.5L12 15l5.5-5.5"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9L17.5 7"/>',
+  stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
+  send: '<path d="M4 11.5l16-7-6.5 15-2.5-6-7-2z"/>',
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
