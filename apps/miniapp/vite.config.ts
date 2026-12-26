@@ -21,6 +21,18 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    build: {
+      // 生产构建显式压缩 JS（Vite esbuild minify 默认开启，此处显式声明避免被上层默认值改动）
+      minify: mode === 'production' ? 'esbuild' : false,
+    },
+    esbuild:
+      mode === 'production'
+        ? {
+            // 生产产物去掉 console.log / debugger，保留 console.warn/error，开发构建不处理
+            pure: ['console.log'],
+            drop: ['debugger'],
+          }
+        : undefined,
     define: {
       'import.meta.env.VITE_API_BASE_URL': JSON.stringify(env.VITE_API_BASE_URL),
     },
