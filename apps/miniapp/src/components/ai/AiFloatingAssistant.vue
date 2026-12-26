@@ -21,7 +21,8 @@ import { isAiFabHiddenRoute } from '@/utils/ai-chat-helpers'
 const chat = useAssistantChat()
 const { visible: panelOpen, sending } = chat
 
-const hidden = computed(() => isAiFabHiddenRoute(currentRoute.value))
+// 注意：不要命名为 hidden / visible 等 WXML 内建属性名——uni-app 的 mp-weixin 编译器会吞掉同名 setup 绑定
+const fabHidden = computed(() => isAiFabHiddenRoute(currentRoute.value))
 
 const FAB_H_RPX = 84
 const LONG_PRESS_MS = 350
@@ -315,7 +316,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <view v-if="!hidden" class="aifab-shell" :class="{ 'is-overlay-open': voiceOverlayVisible }">
+  <view v-if="!fabHidden" class="aifab-shell" :class="{ 'is-overlay-open': voiceOverlayVisible }">
     <!-- 悬浮球：可拖动、松手吸附左右边缘、记忆位置、闲置轻微收边 -->
     <view
       v-if="!panelOpen"
