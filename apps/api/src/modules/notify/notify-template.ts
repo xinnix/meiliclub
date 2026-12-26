@@ -51,6 +51,8 @@ export interface StaffCardTemplate {
   body: string;
   appid: string;
   page: string;
+  /** 卡片来源图标/头像（72×72，需公网 https 图；缺省不传） */
+  avatarUrl?: string;
 }
 
 export interface NotifyCardContext {
@@ -91,6 +93,8 @@ export const NOTIFY_RULES: Record<NotifyBizType, NotifyRuleDef> = {
       const nickname = rawNickname || '新顾客';
       const storeName = typeof vars.storeName === 'string' ? vars.storeName.trim() : '';
       const customerId = typeof vars.customerId === 'string' ? vars.customerId : '';
+      const avatarUrl =
+        typeof vars.customerAvatarUrl === 'string' ? vars.customerAvatarUrl.trim() : '';
       return {
         title: '新顾客绑定',
         body: storeName
@@ -98,6 +102,7 @@ export const NOTIFY_RULES: Record<NotifyBizType, NotifyRuleDef> = {
           : `顾客「${nickname}」已绑定为您的新顾客`,
         appid: resolveStaffMiniAppId(settings),
         page: buildStaffCustomerDetailPage(customerId),
+        ...(avatarUrl ? { avatarUrl } : {}),
       };
     },
   },

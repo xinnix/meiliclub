@@ -100,3 +100,33 @@ describe('notify-template STAFF.PROFIT_SHARING_RECORDED', () => {
     expect(custom.appid).toBe('wx_custom');
   });
 });
+
+describe('notify-template STAFF.BEAUTICIAN_BOUND', () => {
+  const rule = NOTIFY_RULES['STAFF.BEAUTICIAN_BOUND'];
+
+  it('昵称去空格；缺省兜底「新顾客」；头像透传', () => {
+    const withAll = rule.buildCard({
+      vars: {
+        customerId: 'u1',
+        customerNickname: '  小美 ',
+        customerAvatarUrl: ' https://cdn.example.com/a.jpg ',
+        storeName: '滨江店',
+      },
+      settings: settingsOf(),
+    });
+    expect(withAll).toEqual({
+      title: '新顾客绑定',
+      body: '顾客「小美」已绑定为您的新顾客（滨江店）',
+      appid: 'wx379969ae538733fc',
+      page: 'pages/customer/detail?id=u1',
+      avatarUrl: 'https://cdn.example.com/a.jpg',
+    });
+
+    const empty = rule.buildCard({
+      vars: { customerId: 'u2', customerNickname: '   ', storeName: '' },
+      settings: settingsOf(),
+    });
+    expect(empty.body).toBe('顾客「新顾客」已绑定为您的新顾客');
+    expect(empty.avatarUrl).toBeUndefined();
+  });
+});

@@ -409,3 +409,45 @@ describe('OneidMergeService.syncKfBatchUnionId（KF sync 批量通道）', () =>
     await expect(ctx.service.syncKfBatchUnionId(['wo1'])).resolves.toBe(0);
   });
 });
+
+describe('OneidMergeService.syncExternalContact（昵称/头像/性别回填）', () => {
+  let ctx: ReturnType<typeof createService>;
+
+  beforeEach(() => {
+    ctx = createService();
+  });
+
+  it('externalcontact/get 的 name/avatar/gender 仅空写落 Contact（无 unionid/phone 也独立落库）', async () => {
+    ctx.wecomApi.getExternalContact.mockResolvedValue({
+      external_contact: { name: ' 企微小美 ', avatar: 'http://wx.qlogo.cn/a.jpg', gender: 2 },
+    });
+    ctx.contact.findFirst.mockResolvedValue({ id: 'c1' });
+
+    await ctx.service.syncExternalContact('corp_demo', 'wo1');
+
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', OR: [{ nickname: null }, { nickname: '' }] },
+      data: { nickname: '企微小美' },
+    });
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', OR: [{ avatarUrl: null }, { avatarUrl: '' }] },
+      data: { avatarUrl: 'http://wx.qlogo.cn/a.jpg' },
+    });
+    expect(ctx.contact.updateMany).toHaveBeenCalledWith({
+      where: { id: 'c1', gender: 0 },
+      data: { gender: 2 },
+    });
+    expect(ctx.contact.updateMany).toHaveBeenCalledTimes(3);
+    expect(ctx.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('gender 未知（0）与空串字段不写入；全空零操作', async () => {
+    await ctx.service.backfillContactProfile('c1', {
+      name: '   ',
+      avatarUrl: '',
+      gender: 0,
+    });
+
+    expect(ctx.contact.updateMany).not.toHaveBeenCalled();
+  });
+});
