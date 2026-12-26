@@ -48,6 +48,15 @@ export class StaffCustomersController {
     return this.customers.list(staff, parseOrBadRequest(StaffCustomerListQuerySchema, query));
   }
 
+  /** 企微聊天工具栏入口：external_userid → 小程序顾客 userId（detail 页 id） */
+  @Get('customers/by-external/:externalUserId')
+  byExternalContact(
+    @Staff() staff: StaffIdentity,
+    @Param('externalUserId') externalUserId: string,
+  ) {
+    return this.customers.resolveByExternalUserId(staff, externalUserId);
+  }
+
   @Get('customers/:id')
   detail(@Staff() staff: StaffIdentity, @Param('id') id: string) {
     return this.customers.detail(staff, id);
