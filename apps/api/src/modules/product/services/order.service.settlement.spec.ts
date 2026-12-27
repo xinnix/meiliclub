@@ -64,6 +64,30 @@ describe('OrderService 分账触发点接线', () => {
     expect(settlement.recordForOrderSafe).toHaveBeenCalledWith('o1', 'confirmReceipt');
   });
 
+  it('confirmReceipt 幂等重入：已 COMPLETED 订单仍补记分账流水（首次记账失败可自愈）', async () => {
+    const order = {
+      id: 'o8',
+      orderNo: 'WS20261216HHHHHH',
+      status: 'COMPLETED',
+      userId: 'u1',
+      paidTransactionId: null,
+      productId: null,
+      giftId: null,
+    };
+    const prisma: any = {
+      order: {
+        findFirst: vi.fn(async () => order),
+        update: vi.fn(),
+      },
+      $transaction: vi.fn(async (fn: any) => fn(prisma)),
+    };
+    const service = createService(prisma, settlement);
+    const result = await service.confirmReceipt('WS20261216HHHHHH', 'u1');
+    expect(result.status).toBe('COMPLETED');
+    expect(prisma.order.update).not.toHaveBeenCalled();
+    expect(settlement.recordForOrderSafe).toHaveBeenCalledWith('o8', 'confirmReceipt');
+  });
+
   it('confirmDelivery（门店交付确认）→ COMPLETED 后落账', async () => {
     const order = {
       id: 'o2',
