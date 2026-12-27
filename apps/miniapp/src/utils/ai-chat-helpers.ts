@@ -44,6 +44,72 @@ export function groupSessionsByTime<T extends { updatedAt: number }>(
   return groups
 }
 
+/** 会话接口未下发 quickQuestions 时的兜底推荐问（用户端默认问题） */
+export const DEFAULT_ASSISTANT_QUICK_QUESTIONS = [
+  '换季脸紧绷，先补哪个？',
+  '安瓶面膜多久敷一次？',
+  '我的订单到哪了？',
+]
+
+/**
+ * 空态欢迎页推荐提问：优先使用会话接口下发的 quickQuestions，
+ * 去空去重后不足 count 条时用兜底问题补齐（不硬编码与后端不一致的假问题）。
+ */
+export function fillWelcomeSuggestions(
+  primary: string[] | null | undefined,
+  fallback: string[] = DEFAULT_ASSISTANT_QUICK_QUESTIONS,
+  count = 3,
+): string[] {
+  const result: string[] = []
+  const append = (item: string) => {
+    const text = String(item || '').trim()
+    if (!text || result.includes(text) || result.length >= count) return
+    result.push(text)
+  }
+  for (const item of primary || []) append(item)
+  for (const item of fallback || []) append(item)
+  return result
+}
+
+/** 空态欢迎副标题：复用服务端 welcome，剥离与固定标题重复的「你好，我是小芬」前缀 */
+export function resolveWelcomeGreeting(
+  welcome?: string | null,
+  fallback = '商品、订单、积分的事，问我就行',
+): string {
+  const cleaned = String(welcome || '')
+    .replace(/^你好[，,、\s]*我是小芬[～~!！。，,、\s]*/, '')
+    .trim()
+  return cleaned || fallback
+}
+
+/** 悬浮球首次轻引导展示标记（本地存储 key） */
+export const AI_FAB_HINT_STORAGE_KEY = 'assistantFabHintShown'
+
+/**
+ * 悬浮球首次轻引导：本地存储未标记过时返回 true 并写入已展示标记；已展示过返回 false。
+ * read/write 由调用方注入，便于单测与平台存储降级。
+ */
+export function consumeAiFabHint(
+  read: (key: string) => unknown,
+  write: (key: string, value: unknown) => void,
+  key = AI_FAB_HINT_STORAGE_KEY,
+): boolean {
+  let shown = false
+  try {
+    const raw = read(key)
+    shown = raw === true || raw === 1 || raw === '1' || raw === 'true'
+  } catch {
+    shown = false
+  }
+  if (shown) return false
+  try {
+    write(key, true)
+  } catch {
+    // 存储不可用时静默降级：本次展示不阻断
+  }
+  return true
+}
+
 /** 统一路由路径形态（去 query / 前导斜杠对齐为 `/xxx`） */
 export function normalizeRoutePath(path?: string | null): string {
   if (!path) return ''

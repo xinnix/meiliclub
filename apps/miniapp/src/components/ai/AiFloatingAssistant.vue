@@ -9,7 +9,7 @@ import {
   syncCurrentRoute,
 } from '@/composables/useAssistantSheet'
 import { createAssistantVoice } from '@/composables/useAssistantVoice'
-import { isAiFabHiddenRoute } from '@/utils/ai-chat-helpers'
+import { consumeAiFabHint, isAiFabHiddenRoute } from '@/utils/ai-chat-helpers'
 import {
   clampAiFabTop,
   computeAiFabBounds,
@@ -30,10 +30,11 @@ const { visible: panelOpen, sending } = chat
 // 注意：不要命名为 hidden / visible 等 WXML 内建属性名——uni-app 的 mp-weixin 编译器会吞掉同名 setup 绑定
 const fabHidden = computed(() => isAiFabHiddenRoute(currentRoute.value))
 
-const FAB_H_RPX = 84
+const FAB_H_RPX = 82
 const LONG_PRESS_MS = 350
 const DRAG_THRESHOLD_PX = 8
 const IDLE_DELAY_MS = 3200
+const HINT_DURATION_MS = 3600
 const EDGE_MARGIN = 10
 
 const FAB_W = (() => {
@@ -90,9 +91,11 @@ const dragLeftPx = ref(0)
 const dragging = ref(false)
 const idle = ref(false)
 const fabVoiceActive = ref(false)
+const showHint = ref(false)
 const fabElRef = ref<any>(null)
 
 let idleTimer: ReturnType<typeof setTimeout> | null = null
+let hintTimer: ReturnType<typeof setTimeout> | null = null
 let longPressTimer: ReturnType<typeof setTimeout> | null = null
 let boundsRefreshTimer: ReturnType<typeof setTimeout> | null = null
 let resizeListening = false
@@ -109,10 +112,52 @@ function resetIdleTimer() {
   idle.value = false
   if (idleTimer) clearTimeout(idleTimer)
   idleTimer = setTimeout(() => {
-    if (!dragging.value && !fabVoiceActive.value && !panelOpen.value) {
+    if (!dragging.value && !fabVoiceActive.value && !showHint.value && !panelOpen.value) {
       idle.value = true
     }
   }, IDLE_DELAY_MS)
+}
+
+function dismissFabHint() {
+  showHint.value = false
+  if (hintTimer) {
+    clearTimeout(hintTimer)
+    hintTimer = null
+  }
+}
+
+/** 首次进入轻引导气泡：本地存储标记只展示一次，3.6s 自动淡出 */
+function maybeShowFabHint() {
+  if (fabHidden.value || panelOpen.value || showHint.value) return
+  const first = consumeAiFabHint(
+    (key) => {
+      try {
+        return uni.getStorageSync(key)
+      } catch {
+        return ''
+      }
+    },
+    (key, value) => {
+      try {
+        uni.setStorageSync(key, value)
+      } catch {
+        // 存储不可用时静默降级
+      }
+    },
+  )
+  if (!first) return
+  showHint.value = true
+  if (hintTimer) clearTimeout(hintTimer)
+  hintTimer = setTimeout(() => {
+    hintTimer = null
+    showHint.value = false
+    resetIdleTimer()
+  }, HINT_DURATION_MS)
+}
+
+function dismissHintAndOpen() {
+  dismissFabHint()
+  openChatHalf()
 }
 
 function clearLongPressTimer() {
@@ -130,6 +175,15 @@ const fabStyle = computed(() => {
     return `left: ${EDGE_MARGIN}px; top: ${topPx.value}px;`
   }
   return `right: ${EDGE_MARGIN}px; top: ${topPx.value}px;`
+})
+
+/** 轻引导气泡按球的实际侧边定位在球旁 */
+const hintStyle = computed(() => {
+  const top = Math.max(bounds.value.minTop, topPx.value + 4)
+  if (side.value === 'left') {
+    return `left: ${EDGE_MARGIN + FAB_W + 10}px; top: ${top}px;`
+  }
+  return `right: ${EDGE_MARGIN + FAB_W + 10}px; top: ${top}px;`
 })
 
 // ── 长按长按语音状态机（松手直发 / 上滑取消 / 右滑转文字编辑） ──
@@ -156,6 +210,7 @@ const voiceOverlayVisible = computed(
 )
 
 function openChatHalf() {
+  dismissFabHint()
   void chat.openWithIntent({ slug: getCurrentProductSlug() })
 }
 
@@ -168,6 +223,7 @@ function getPointerXY(e: any) {
 }
 
 function beginFabPress(e: any) {
+  dismissFabHint()
   resetIdleTimer()
   moved = false
   dragging.value = false
@@ -340,6 +396,9 @@ function onViewportResize() {
 }
 
 watch(currentRoute, scheduleBoundsRefresh)
+watch(fabHidden, (isHidden) => {
+  if (!isHidden) maybeShowFabHint()
+})
 watch(bounds, (nextBounds) => {
   topPx.value = clampAiFabTop(topPx.value, nextBounds)
 })
@@ -347,6 +406,7 @@ watch(bounds, (nextBounds) => {
 onMounted(() => {
   syncCurrentRoute()
   scheduleBoundsRefresh()
+  maybeShowFabHint()
   resetIdleTimer()
   try {
     if (typeof uni.onWindowResize === 'function') {
@@ -361,6 +421,7 @@ onMounted(() => {
 onUnmounted(() => {
   clearLongPressTimer()
   detachWindowMouse()
+  dismissFabHint()
   if (idleTimer) clearTimeout(idleTimer)
   if (boundsRefreshTimer) clearTimeout(boundsRefreshTimer)
   if (resizeListening) {
@@ -376,6 +437,17 @@ onUnmounted(() => {
 
 <template>
   <view v-if="!fabHidden" class="aifab-shell" :class="{ 'is-overlay-open': voiceOverlayVisible }">
+    <!-- 首次进入轻引导气泡（3.6s 自动淡出，点击直接打开面板） -->
+    <view
+      v-if="showHint && !panelOpen && !fabVoiceActive"
+      class="aifab-hint"
+      :class="side === 'left' ? 'is-left' : 'is-right'"
+      :style="hintStyle"
+      @tap="dismissHintAndOpen"
+    >
+      <text class="aifab-hint__text">点我聊天 · 长按说话</text>
+    </view>
+
     <!-- 悬浮球：可拖动、松手吸附左右边缘、记忆位置、闲置轻微收边 -->
     <view
       v-if="!panelOpen"
@@ -384,7 +456,7 @@ onUnmounted(() => {
       :class="{
         'is-left': side === 'left',
         'is-right': side === 'right',
-        'is-idle': idle && !dragging && !fabVoiceActive,
+        'is-idle': idle && !dragging && !fabVoiceActive && !showHint,
         'is-dragging': dragging,
         'is-voice': fabVoiceActive,
       }"
@@ -396,7 +468,7 @@ onUnmounted(() => {
       @touchcancel="onFabTouchEnd"
     >
       <view class="aifab__spark">
-        <UiIcon name="spark" :size="26" color="#FFFFFF" />
+        <UiIcon name="spark" :size="28" color="#FFFFFF" />
       </view>
       <text class="aifab__label">小芬</text>
     </view>
@@ -424,15 +496,45 @@ onUnmounted(() => {
 .aifab-shell.is-overlay-open {
   z-index: 1300;
 }
+.aifab-hint {
+  position: fixed;
+  z-index: 419;
+  padding: 12rpx 20rpx;
+  border-radius: 999rpx;
+  background: #1f2329;
+  box-shadow: 0 10rpx 28rpx rgba(17, 24, 39, 0.22);
+  animation: aifabHintIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.aifab-hint__text {
+  font-size: 22rpx;
+  font-weight: 500;
+  color: #ffffff;
+  white-space: nowrap;
+  line-height: 1;
+}
+@keyframes aifabHintIn {
+  from {
+    opacity: 0;
+    transform: translateY(6rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 .aifab {
   position: fixed;
   z-index: 420;
-  height: 84rpx;
+  height: 82rpx;
   padding: 0 24rpx 0 14rpx;
   border-radius: 999rpx;
-  background: linear-gradient(135deg, #8b64c4, #6e47b0);
-  border: 1rpx solid rgba(210, 194, 232, 0.6);
-  box-shadow: 0 12rpx 32rpx rgba(110, 71, 176, 0.28);
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5rpx solid #6e4bc4;
+  box-shadow:
+    0 12rpx 32rpx rgba(110, 75, 196, 0.18),
+    0 2rpx 8rpx rgba(17, 24, 39, 0.06);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   display: inline-flex;
   align-items: center;
   gap: 10rpx;
@@ -443,32 +545,27 @@ onUnmounted(() => {
   user-select: none;
 }
 .aifab.is-idle.is-right {
-  transform: translateX(14rpx);
+  transform: translateX(18rpx);
   opacity: 0.84;
 }
 .aifab.is-idle.is-left {
-  transform: translateX(-14rpx);
+  transform: translateX(-18rpx);
   opacity: 0.84;
 }
 .aifab.is-dragging {
   transition: none;
   transform: scale(1.04);
-  box-shadow: 0 18rpx 40rpx rgba(110, 71, 176, 0.34);
+  box-shadow: 0 18rpx 40rpx rgba(110, 75, 196, 0.28);
 }
 .aifab.is-voice {
   transform: scale(1.06);
-  box-shadow:
-    0 0 0 4rpx rgba(239, 232, 247, 0.9),
-    0 12rpx 32rpx rgba(110, 71, 176, 0.34);
-}
-.aifab:active {
-  opacity: 0.92;
+  border-color: #6e4bc4;
 }
 .aifab__spark {
   width: 54rpx;
   height: 54rpx;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.2);
+  background: linear-gradient(135deg, #7c5ce0, #6e4bc4);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -477,7 +574,7 @@ onUnmounted(() => {
 .aifab__label {
   font-size: 25rpx;
   font-weight: 600;
-  color: #ffffff;
+  color: #1f2329;
   letter-spacing: 0.5rpx;
   line-height: 1;
 }

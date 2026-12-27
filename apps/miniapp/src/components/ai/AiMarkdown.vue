@@ -38,14 +38,14 @@ const blocks = computed(() => parseLightMarkdown(props.content))
   display: flex;
   align-items: flex-start;
   line-height: 1.62;
-  font-size: 28rpx;
-  color: #2a2a2e;
+  font-size: 27rpx;
+  color: #1f2329;
 }
 .aimd__block.is-heading {
   margin-top: 4rpx;
-  font-size: 30rpx;
+  font-size: 29rpx;
   font-weight: 600;
-  color: #1c1c22;
+  color: #161823;
 }
 .aimd__block.is-ul,
 .aimd__block.is-ol {
@@ -54,7 +54,7 @@ const blocks = computed(() => parseLightMarkdown(props.content))
 }
 .aimd__marker {
   flex: none;
-  color: #6e47b0;
+  color: #6e4bc4;
   font-weight: 600;
   line-height: 1.62;
 }
@@ -66,16 +66,16 @@ const blocks = computed(() => parseLightMarkdown(props.content))
 }
 .aimd__span.is-bold {
   font-weight: 600;
-  color: #1c1c22;
+  color: #161823;
 }
 .aimd__span.is-code {
   display: inline;
   padding: 2rpx 10rpx;
   margin: 0 4rpx;
   border-radius: 8rpx;
-  background: #efe8f7;
-  color: #57368e;
-  font-size: 25rpx;
+  background: #f3effb;
+  color: #5b38b2;
+  font-size: 24rpx;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 </style>

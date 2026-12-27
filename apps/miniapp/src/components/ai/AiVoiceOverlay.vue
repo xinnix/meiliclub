@@ -2,13 +2,13 @@
 import type { VoiceGesture } from '@/composables/useAssistantVoice'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import UiIcon from '@/components/UiIcon.vue'
-import { formatElapsed, MAX_RECORD_SECONDS } from '@/composables/useAssistantVoice'
+import { formatElapsed } from '@/composables/useAssistantVoice'
 
 /**
  * 全屏沉浸式语音聆听浮层（悬浮球长按 / 面板输入栏按住说话共用）：
- * - 覆盖整个视口的深紫沉浸背景 + 呼吸光晕 + 涟漪扩散 + 5 柱声波 + 倒计时；
- * - 手势三区高亮：↑ 松手取消 / 松手直接发送 / → 松手转文字编辑；
- * - 松手/取消/转文字后淡出回落到半屏面板（closing 过渡 180ms）。
+ * - 对齐员工端 staffapp 聆听浮层：深底 + 径向 glow + 顶部 badge + 360rpx 涟漪舞台 + 7 柱声波 + 计时；
+ * - 手势三区高亮：↑ 上滑取消 / 松手直接发送 / → 右滑转文字；
+ * - 进场 0.26s scale 1.04→1，离场 0.22s scale 1→0.96 后淡出回面板。
  */
 const props = defineProps<{
   visible: boolean
@@ -24,6 +24,7 @@ const emit = defineEmits<{
   end: [e: any]
 }>()
 
+const LEAVE_MS = 220
 const rendered = ref(false)
 const closing = ref(false)
 let closeTimer: ReturnType<typeof setTimeout> | null = null
@@ -44,7 +45,7 @@ watch(
         rendered.value = false
         closing.value = false
         closeTimer = null
-      }, 180)
+      }, LEAVE_MS)
     }
   },
   { immediate: true },
@@ -54,19 +55,14 @@ onUnmounted(() => {
   if (closeTimer) clearTimeout(closeTimer)
 })
 
-const title = computed(() => {
+const statusText = computed(() => {
   if (props.transcribing) return '正在识别语音…'
   if (props.recording) {
     if (props.gesture === 'cancel') return '松手取消发送'
     if (props.gesture === 'to_text') return '松手转文字编辑'
     return '松手直接发送'
   }
-  return '按住说话'
-})
-
-const sub = computed(() => {
-  if (props.simulated) return '演示环境模拟录音，转写请在微信小程序使用'
-  return '松手直发 · 上滑取消 · 右滑转文字'
+  return props.simulated ? '演示环境模拟录音，转写请在微信小程序使用' : '按住说话'
 })
 </script>
 
@@ -74,52 +70,58 @@ const sub = computed(() => {
   <view
     v-if="rendered"
     class="aiv-root"
-    :class="[{ 'is-closing': closing }, recording ? `is-${gesture}` : 'is-idle']"
+    :class="[
+      { 'is-closing': closing, 'is-transcribing': transcribing },
+      recording ? `is-${gesture}` : 'is-idle',
+    ]"
     @touchmove.stop.prevent="emit('move', $event)"
     @touchend="emit('end', $event)"
     @touchcancel="emit('end', $event)"
   >
     <view class="aiv-glow" />
-    <view class="aiv-content">
-      <view class="aiv-orb">
+
+    <view class="aiv-head">
+      <view class="aiv-badge">
+        <UiIcon name="spark" :size="24" color="#FFFFFF" />
+        <text class="aiv-badge__text">小芬 · 语音输入</text>
+      </view>
+    </view>
+
+    <view class="aiv-stage">
+      <view class="aiv-ripple-wrap">
         <view v-if="recording" class="aiv-ripple r1" />
         <view v-if="recording" class="aiv-ripple r2" />
-        <view class="aiv-orb-core">
+        <view v-if="recording" class="aiv-ripple r3" />
+        <view class="aiv-orb" :class="recording ? `is-${gesture}` : ''">
           <view v-if="recording" class="aiv-wave">
-            <view v-for="i in 5" :key="i" class="aiv-wave__bar" :class="`w${i}`" />
+            <view v-for="i in 7" :key="i" class="aiv-wave__bar" :class="`b${i}`" />
           </view>
           <UiIcon v-else name="mic" :size="52" color="#FFFFFF" />
         </view>
       </view>
 
-      <text class="aiv-title">{{ title }}</text>
-      <text v-if="recording" class="aiv-timer">
-        {{ formatElapsed(elapsedSeconds) }} / {{ MAX_RECORD_SECONDS }}s
-      </text>
-      <text v-else class="aiv-sub">请稍候，马上为你整理回复</text>
+      <text v-if="recording" class="aiv-time">{{ formatElapsed(elapsedSeconds) }}</text>
+      <text v-else-if="transcribing" class="aiv-time is-transcribing">识别中</text>
 
-      <text v-if="recording" class="aiv-sub">{{ sub }}</text>
+      <text class="aiv-status">{{ statusText }}</text>
+    </view>
 
-      <view v-if="recording" class="aiv-zones">
-        <view class="aiv-zone" :class="{ 'is-cancel-on': gesture === 'cancel' }">
-          <text class="aiv-zone__icon">↑</text>
-          <text class="aiv-zone__t">松手取消发送</text>
+    <view class="aiv-foot">
+      <view v-if="recording" class="aiv-hints">
+        <view class="aiv-hint" :class="{ 'is-cancel-on': gesture === 'cancel' }">
+          <text class="aiv-hint__icon">↑</text>
+          <text class="aiv-hint__text">上滑取消</text>
         </view>
-        <view class="aiv-zone" :class="{ 'is-send-on': gesture === 'send' }">
-          <text class="aiv-zone__icon">●</text>
-          <text class="aiv-zone__t">松手直接发送</text>
+        <view class="aiv-hint" :class="{ 'is-send-on': gesture === 'send' }">
+          <text class="aiv-hint__icon">●</text>
+          <text class="aiv-hint__text">松手直接发送</text>
         </view>
-        <view class="aiv-zone" :class="{ 'is-text-on': gesture === 'to_text' }">
-          <text class="aiv-zone__icon">→</text>
-          <text class="aiv-zone__t">松手转文字编辑</text>
+        <view class="aiv-hint" :class="{ 'is-text-on': gesture === 'to_text' }">
+          <text class="aiv-hint__icon">→</text>
+          <text class="aiv-hint__text">右滑转文字</text>
         </view>
       </view>
-
-      <view v-else-if="transcribing" class="aiv-dots">
-        <view class="aiv-dots__item d1" />
-        <view class="aiv-dots__item d2" />
-        <view class="aiv-dots__item d3" />
-      </view>
+      <text v-else class="aiv-sub">请稍候，马上为你整理并回到对话</text>
     </view>
   </view>
 </template>
@@ -132,138 +134,146 @@ const sub = computed(() => {
   top: 0;
   bottom: 0;
   z-index: 1200;
-  background: linear-gradient(165deg, #241a3d 0%, #3a2868 58%, #4d2f86 100%);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 60rpx 40rpx calc(env(safe-area-inset-bottom) + 60rpx);
+  justify-content: space-between;
+  padding: 96rpx 48rpx calc(84rpx + constant(safe-area-inset-bottom));
+  padding: 96rpx 48rpx calc(84rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
-  animation: aivIn 0.22s ease-out both;
-  transition:
-    opacity 0.18s ease,
-    transform 0.18s ease;
+  overflow: hidden;
+  background-color: #1a1435;
+  color: #ffffff;
+  transition: background-color 0.22s ease;
+  animation: aivIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .aiv-root.is-closing {
-  opacity: 0;
-  transform: scale(1.02);
+  pointer-events: none;
+  animation: aivOut 0.22s ease-in both;
 }
 .aiv-root.is-cancel {
-  background: linear-gradient(165deg, #3d1a1a 0%, #6b2020 60%, #8a2626 100%);
+  background-color: #3a121d;
 }
 .aiv-root.is-to_text {
-  background: linear-gradient(165deg, #1f2142 0%, #3b2f78 60%, #57368e 100%);
+  background-color: #191a45;
 }
 @keyframes aivIn {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    transform: scale(1.04);
   }
   to {
     opacity: 1;
     transform: scale(1);
   }
 }
+@keyframes aivOut {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
 .aiv-glow {
   position: absolute;
   left: 50%;
-  top: 34%;
-  width: 560rpx;
-  height: 560rpx;
-  margin: -280rpx 0 0 -280rpx;
+  top: 40%;
+  width: 760rpx;
+  height: 760rpx;
+  margin: -380rpx 0 0 -380rpx;
   border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(183, 200, 90, 0.22) 0%,
-    rgba(139, 100, 196, 0.18) 45%,
-    transparent 70%
-  );
-  animation: aivGlow 2.4s ease-in-out infinite;
+  background: radial-gradient(circle, rgba(124, 92, 224, 0.42) 0%, rgba(124, 92, 224, 0) 70%);
   pointer-events: none;
+  transition: background 0.22s ease;
 }
 .aiv-root.is-cancel .aiv-glow {
-  background: radial-gradient(
-    circle,
-    rgba(239, 68, 68, 0.26) 0%,
-    rgba(220, 38, 38, 0.16) 45%,
-    transparent 70%
-  );
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.4) 0%, rgba(239, 68, 68, 0) 70%);
 }
-@keyframes aivGlow {
-  0%,
-  100% {
-    transform: scale(0.92);
-    opacity: 0.75;
-  }
-  50% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
+.aiv-root.is-to_text .aiv-glow {
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.42) 0%, rgba(99, 102, 241, 0) 70%);
 }
-.aiv-content {
+.aiv-head {
   position: relative;
   z-index: 1;
-  width: 100%;
-  max-width: 620rpx;
+  display: flex;
+  justify-content: center;
+}
+.aiv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 12rpx 26rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1rpx solid rgba(255, 255, 255, 0.16);
+}
+.aiv-badge__text {
+  font-size: 24rpx;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.9);
+  letter-spacing: 1rpx;
+}
+.aiv-stage {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
-.aiv-orb {
+.aiv-ripple-wrap {
   position: relative;
-  width: 220rpx;
-  height: 220rpx;
+  width: 360rpx;
+  height: 360rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 44rpx;
 }
 .aiv-ripple {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 200rpx;
-  height: 200rpx;
-  margin: -100rpx 0 0 -100rpx;
+  width: 220rpx;
+  height: 220rpx;
+  margin: -110rpx 0 0 -110rpx;
   border-radius: 50%;
-  border: 2rpx solid rgba(255, 255, 255, 0.38);
-  animation: aivRipple 1.8s ease-out infinite;
-  pointer-events: none;
+  border: 2rpx solid rgba(190, 170, 255, 0.6);
+  animation: aivRipple 2.1s ease-out infinite;
 }
 .aiv-ripple.r2 {
-  animation-delay: 0.9s;
+  animation-delay: 0.7s;
 }
-@keyframes aivRipple {
-  0% {
-    transform: scale(0.72);
-    opacity: 0.7;
-  }
-  80% {
-    opacity: 0.12;
-  }
-  100% {
-    transform: scale(1.75);
-    opacity: 0;
-  }
+.aiv-ripple.r3 {
+  animation-delay: 1.4s;
 }
-.aiv-orb-core {
+.aiv-root.is-cancel .aiv-ripple {
+  border-color: rgba(248, 113, 113, 0.62);
+}
+.aiv-orb {
   position: relative;
-  width: 168rpx;
-  height: 168rpx;
+  z-index: 1;
+  width: 220rpx;
+  height: 220rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #b7c85a, #6e47b0 68%);
+  background: linear-gradient(135deg, #8b6cf0, #5b38b2);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow:
-    0 0 0 16rpx rgba(255, 255, 255, 0.06),
-    0 16rpx 48rpx rgba(0, 0, 0, 0.32);
-  animation: aivOrbPulse 1.4s ease-in-out infinite;
+  box-shadow: 0 0 70rpx rgba(124, 92, 224, 0.62);
+  transition:
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+  animation: aivOrbPulse 1.8s ease-in-out infinite;
 }
-.aiv-root.is-cancel .aiv-orb-core {
+.aiv-orb.is-cancel {
   background: linear-gradient(135deg, #f87171, #dc2626);
+  box-shadow: 0 0 70rpx rgba(220, 38, 38, 0.62);
 }
-.aiv-root.is-to_text .aiv-orb-core {
-  background: linear-gradient(135deg, #a78ad0, #57368e);
+.aiv-orb.is-to_text {
+  background: linear-gradient(135deg, #818cf8, #4338ca);
+  box-shadow: 0 0 70rpx rgba(67, 56, 202, 0.62);
 }
 @keyframes aivOrbPulse {
   0%,
@@ -274,146 +284,148 @@ const sub = computed(() => {
     transform: scale(1.05);
   }
 }
+@keyframes aivRipple {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
 .aiv-wave {
-  height: 76rpx;
+  height: 110rpx;
   display: flex;
   align-items: center;
-  gap: 10rpx;
+  gap: 12rpx;
 }
 .aiv-wave__bar {
   width: 10rpx;
+  height: 90rpx;
   border-radius: 999rpx;
   background: #ffffff;
-  animation: aivWave 0.72s ease-in-out infinite;
+  transform-origin: center;
+  animation: aivWave 0.86s ease-in-out infinite;
 }
-.aiv-wave__bar.w1 {
-  height: 26rpx;
+.aiv-wave__bar.b1 {
+  height: 42rpx;
+  animation-delay: 0s;
 }
-.aiv-wave__bar.w2 {
-  height: 58rpx;
-  animation-delay: 0.1s;
+.aiv-wave__bar.b2 {
+  height: 66rpx;
+  animation-delay: 0.12s;
 }
-.aiv-wave__bar.w3 {
-  height: 76rpx;
-  animation-delay: 0.2s;
+.aiv-wave__bar.b3 {
+  height: 86rpx;
+  animation-delay: 0.24s;
 }
-.aiv-wave__bar.w4 {
-  height: 50rpx;
-  animation-delay: 0.3s;
+.aiv-wave__bar.b4 {
+  height: 104rpx;
+  animation-delay: 0.36s;
 }
-.aiv-wave__bar.w5 {
-  height: 30rpx;
-  animation-delay: 0.4s;
+.aiv-wave__bar.b5 {
+  height: 82rpx;
+  animation-delay: 0.48s;
+}
+.aiv-wave__bar.b6 {
+  height: 60rpx;
+  animation-delay: 0.6s;
+}
+.aiv-wave__bar.b7 {
+  height: 40rpx;
+  animation-delay: 0.72s;
 }
 @keyframes aivWave {
   0%,
   100% {
-    transform: scaleY(0.4);
+    transform: scaleY(0.42);
   }
   50% {
     transform: scaleY(1);
   }
 }
-.aiv-title {
-  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
-  font-size: 44rpx;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: 2rpx;
-  text-align: center;
-}
-.aiv-timer {
-  margin-top: 16rpx;
-  font-size: 32rpx;
+.aiv-time {
+  margin-top: 32rpx;
+  font-size: 68rpx;
+  line-height: 1;
   font-weight: 600;
-  color: #e8edc8;
+  color: #ffffff;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 1rpx;
+  letter-spacing: 3rpx;
 }
-.aiv-sub {
-  margin-top: 16rpx;
-  font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.72);
+.aiv-time.is-transcribing {
+  font-size: 44rpx;
+  letter-spacing: 6rpx;
+  color: rgba(255, 255, 255, 0.85);
+}
+.aiv-status {
+  margin-top: 22rpx;
+  font-size: 30rpx;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.86);
   text-align: center;
-  line-height: 1.5;
 }
-.aiv-zones {
-  margin-top: 72rpx;
+.aiv-foot {
+  position: relative;
+  z-index: 1;
   width: 100%;
-  display: flex;
-  align-items: stretch;
-  gap: 16rpx;
-}
-.aiv-zone {
-  flex: 1;
-  min-width: 0;
-  padding: 22rpx 10rpx;
-  border-radius: 24rpx;
-  background: rgba(255, 255, 255, 0.08);
-  border: 2rpx solid transparent;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10rpx;
-  transition: all 0.16s ease;
 }
-.aiv-zone.is-send-on {
-  background: rgba(239, 232, 247, 0.24);
-  border-color: rgba(255, 255, 255, 0.82);
-}
-.aiv-zone.is-cancel-on {
-  background: rgba(220, 38, 38, 0.42);
-  border-color: #fca5a5;
-}
-.aiv-zone.is-text-on {
-  background: rgba(183, 200, 90, 0.28);
-  border-color: #e8edc8;
-}
-.aiv-zone__icon {
-  font-size: 30rpx;
-  color: rgba(255, 255, 255, 0.86);
-  line-height: 1;
-}
-.aiv-zone__t {
-  font-size: 21rpx;
-  color: rgba(255, 255, 255, 0.82);
-  line-height: 1.3;
-  text-align: center;
-  white-space: nowrap;
-}
-.aiv-zone.is-send-on .aiv-zone__t,
-.aiv-zone.is-cancel-on .aiv-zone__t,
-.aiv-zone.is-text-on .aiv-zone__t {
-  color: #ffffff;
-  font-weight: 600;
-}
-.aiv-dots {
-  margin-top: 40rpx;
+.aiv-hints {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 12rpx;
+  justify-content: space-between;
+  gap: 14rpx;
 }
-.aiv-dots__item {
-  width: 14rpx;
-  height: 14rpx;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.82);
-  animation: aivBlink 1.2s infinite;
+.aiv-hint {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  padding: 20rpx 8rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1rpx solid rgba(255, 255, 255, 0.12);
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.18s ease;
 }
-.aiv-dots__item.d2 {
-  animation-delay: 0.2s;
+.aiv-hint.is-send-on {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.46);
+  transform: translateY(-6rpx);
 }
-.aiv-dots__item.d3 {
-  animation-delay: 0.4s;
+.aiv-hint.is-cancel-on {
+  background: rgba(220, 38, 38, 0.3);
+  border-color: rgba(248, 113, 113, 0.9);
+  transform: translateY(-6rpx);
 }
-@keyframes aivBlink {
-  0%,
-  80%,
-  100% {
-    opacity: 0.28;
-  }
-  40% {
-    opacity: 1;
-  }
+.aiv-hint.is-text-on {
+  background: rgba(99, 102, 241, 0.36);
+  border-color: rgba(165, 180, 252, 0.9);
+  transform: translateY(-6rpx);
+}
+.aiv-hint__icon {
+  font-size: 32rpx;
+  line-height: 1;
+  color: #ffffff;
+}
+.aiv-hint__text {
+  font-size: 22rpx;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
+}
+.aiv-sub {
+  font-size: 25rpx;
+  color: rgba(255, 255, 255, 0.62);
+  text-align: center;
 }
 </style>

@@ -8,10 +8,12 @@ export {}
 declare global {
   const AI_FAB_BOTTOM_GAP: typeof import('./utils/ai-fab-layout')['AI_FAB_BOTTOM_GAP']
   const AI_FAB_DEFAULT_BOTTOM_OFFSET: typeof import('./utils/ai-fab-layout')['AI_FAB_DEFAULT_BOTTOM_OFFSET']
+  const AI_FAB_HINT_STORAGE_KEY: typeof import('./utils/ai-chat-helpers')['AI_FAB_HINT_STORAGE_KEY']
   const AI_FAB_TOP_FALLBACK: typeof import('./utils/ai-fab-layout')['AI_FAB_TOP_FALLBACK']
   const AI_FAB_TOP_SAFE_EXTRA: typeof import('./utils/ai-fab-layout')['AI_FAB_TOP_SAFE_EXTRA']
   const BANNER_LIMIT: typeof import('./utils/article-display')['BANNER_LIMIT']
   const CANCEL_SLIDE_PX: typeof import('./composables/useAssistantVoice')['CANCEL_SLIDE_PX']
+  const DEFAULT_ASSISTANT_QUICK_QUESTIONS: typeof import('./utils/ai-chat-helpers')['DEFAULT_ASSISTANT_QUICK_QUESTIONS']
   const EDIT_SLIDE_PX: typeof import('./composables/useAssistantVoice')['EDIT_SLIDE_PX']
   const EffectScope: typeof import('vue')['EffectScope']
   const MAX_ASSISTANT_SESSIONS: typeof import('./composables/useAssistantChat')['MAX_ASSISTANT_SESSIONS']
@@ -40,6 +42,7 @@ declare global {
   const computedEager: typeof import('@vueuse/core')['computedEager']
   const computedInject: typeof import('@vueuse/core')['computedInject']
   const computedWithControl: typeof import('@vueuse/core')['computedWithControl']
+  const consumeAiFabHint: typeof import('./utils/ai-chat-helpers')['consumeAiFabHint']
   const controlledComputed: typeof import('@vueuse/core')['controlledComputed']
   const controlledRef: typeof import('@vueuse/core')['controlledRef']
   const createApp: typeof import('vue')['createApp']
@@ -64,6 +67,7 @@ declare global {
   const effectScope: typeof import('vue')['effectScope']
   const ensureSilentLogin: typeof import('./utils/silent-login')['ensureSilentLogin']
   const extendRef: typeof import('@vueuse/core')['extendRef']
+  const fillWelcomeSuggestions: typeof import('./utils/ai-chat-helpers')['fillWelcomeSuggestions']
   const filterCardsByCategory: typeof import('./utils/service-catalog')['filterCardsByCategory']
   const formatDistanceKm: typeof import('./utils/service-catalog')['formatDistanceKm']
   const formatDistanceLine: typeof import('./utils/service-catalog')['formatDistanceLine']
@@ -185,6 +189,7 @@ declare global {
   const resolveSkinPanel: typeof import('./utils/mine-page')['resolveSkinPanel']
   const resolveUnref: typeof import('@vueuse/core')['resolveUnref']
   const resolveVisibleGroups: typeof import('./utils/service-catalog')['resolveVisibleGroups']
+  const resolveWelcomeGreeting: typeof import('./utils/ai-chat-helpers')['resolveWelcomeGreeting']
   const sanitizeSessionsForStorage: typeof import('./composables/useAssistantChat')['sanitizeSessionsForStorage']
   const savePendingRef: typeof import('./utils/referral')['savePendingRef']
   const scanProductCode: typeof import('./utils/itemcode')['scanProductCode']
@@ -451,10 +456,12 @@ declare module 'vue' {
   interface ComponentCustomProperties {
     readonly AI_FAB_BOTTOM_GAP: UnwrapRef<typeof import('./utils/ai-fab-layout')['AI_FAB_BOTTOM_GAP']>
     readonly AI_FAB_DEFAULT_BOTTOM_OFFSET: UnwrapRef<typeof import('./utils/ai-fab-layout')['AI_FAB_DEFAULT_BOTTOM_OFFSET']>
+    readonly AI_FAB_HINT_STORAGE_KEY: UnwrapRef<typeof import('./utils/ai-chat-helpers')['AI_FAB_HINT_STORAGE_KEY']>
     readonly AI_FAB_TOP_FALLBACK: UnwrapRef<typeof import('./utils/ai-fab-layout')['AI_FAB_TOP_FALLBACK']>
     readonly AI_FAB_TOP_SAFE_EXTRA: UnwrapRef<typeof import('./utils/ai-fab-layout')['AI_FAB_TOP_SAFE_EXTRA']>
     readonly BANNER_LIMIT: UnwrapRef<typeof import('./utils/article-display')['BANNER_LIMIT']>
     readonly CANCEL_SLIDE_PX: UnwrapRef<typeof import('./composables/useAssistantVoice')['CANCEL_SLIDE_PX']>
+    readonly DEFAULT_ASSISTANT_QUICK_QUESTIONS: UnwrapRef<typeof import('./utils/ai-chat-helpers')['DEFAULT_ASSISTANT_QUICK_QUESTIONS']>
     readonly EDIT_SLIDE_PX: UnwrapRef<typeof import('./composables/useAssistantVoice')['EDIT_SLIDE_PX']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly MAX_ASSISTANT_SESSIONS: UnwrapRef<typeof import('./composables/useAssistantChat')['MAX_ASSISTANT_SESSIONS']>
@@ -476,6 +483,7 @@ declare module 'vue' {
     readonly closeAssistantSheet: UnwrapRef<typeof import('./composables/useAssistantSheet')['closeAssistantSheet']>
     readonly computeAiFabBounds: UnwrapRef<typeof import('./utils/ai-fab-layout')['computeAiFabBounds']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
+    readonly consumeAiFabHint: UnwrapRef<typeof import('./utils/ai-chat-helpers')['consumeAiFabHint']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createAssistantVoice: UnwrapRef<typeof import('./composables/useAssistantVoice')['createAssistantVoice']>
     readonly createAssistantVoiceMode: UnwrapRef<typeof import('./composables/useAssistantVoiceMode')['createAssistantVoiceMode']>
@@ -485,6 +493,7 @@ declare module 'vue' {
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly ensureSilentLogin: UnwrapRef<typeof import('./utils/silent-login')['ensureSilentLogin']>
+    readonly fillWelcomeSuggestions: UnwrapRef<typeof import('./utils/ai-chat-helpers')['fillWelcomeSuggestions']>
     readonly filterCardsByCategory: UnwrapRef<typeof import('./utils/service-catalog')['filterCardsByCategory']>
     readonly formatDistanceKm: UnwrapRef<typeof import('./utils/service-catalog')['formatDistanceKm']>
     readonly formatDistanceLine: UnwrapRef<typeof import('./utils/service-catalog')['formatDistanceLine']>
@@ -581,6 +590,7 @@ declare module 'vue' {
     readonly resolveMineStoreStaffView: UnwrapRef<typeof import('./utils/mine-page')['resolveMineStoreStaffView']>
     readonly resolveSkinPanel: UnwrapRef<typeof import('./utils/mine-page')['resolveSkinPanel']>
     readonly resolveVisibleGroups: UnwrapRef<typeof import('./utils/service-catalog')['resolveVisibleGroups']>
+    readonly resolveWelcomeGreeting: UnwrapRef<typeof import('./utils/ai-chat-helpers')['resolveWelcomeGreeting']>
     readonly sanitizeSessionsForStorage: UnwrapRef<typeof import('./composables/useAssistantChat')['sanitizeSessionsForStorage']>
     readonly savePendingRef: UnwrapRef<typeof import('./utils/referral')['savePendingRef']>
     readonly scanProductCode: UnwrapRef<typeof import('./utils/itemcode')['scanProductCode']>

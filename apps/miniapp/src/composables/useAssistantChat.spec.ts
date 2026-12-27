@@ -102,7 +102,7 @@ async function flushMicro() {
 }
 
 describe('初始化：config + session 建档', () => {
-  it('首次打开创建欢迎会话并回填 asrAvailable / quickQuestions', async () => {
+  it('首次打开创建空会话（不预置欢迎气泡）并回填 asrAvailable / quickQuestions', async () => {
     const chat = useAssistantChat()
     await chat.openWithIntent()
     const s = chat.sessions.value[0]
@@ -111,11 +111,18 @@ describe('初始化：config + session 建档', () => {
     expect(assistantApiMock.session).toHaveBeenCalledWith({ contextSlug: undefined })
     expect(chat.activeSession.value?.serverSessionId).toBe('srv-1')
     expect(chat.asrAvailable.value).toBe(true)
+    expect(chat.welcome.value).toBe('你好，我是小芬')
     expect(chat.quickQuestions.value).toEqual(['换季脸紧绷，先补哪个？'])
-    expect(s.messages[0]).toMatchObject({ role: 'assistant', content: '你好，我是小芬' })
+    expect(s.messages).toEqual([])
+    // 空态推荐提问：接口 1 条不足 3 条时由默认问题补齐
+    expect(chat.welcomeSuggestions.value).toEqual([
+      '换季脸紧绷，先补哪个？',
+      '安瓶面膜多久敷一次？',
+      '我的订单到哪了？',
+    ])
   })
 
-  it('服务端有历史回放时用历史建档', async () => {
+  it('服务端有历史回放时用历史建档（保留欢迎语 + 历史消息）', async () => {
     assistantApiMock.session.mockResolvedValue(
       sessionResponse({
         history: [
@@ -335,6 +342,16 @@ describe('多会话持久化与命名空间隔离', () => {
     expect(result).toHaveLength(MAX_ASSISTANT_SESSIONS)
     expect(result[0].messages[0].typing).toBeUndefined()
     expect(result[0].messages[0].streaming).toBeUndefined()
+  })
+
+  it('新建对话创建空会话，发出首条消息后才有消息', async () => {
+    const chat = useAssistantChat()
+    await chat.openWithIntent()
+    chat.createSession()
+    expect(chat.messages.value).toEqual([])
+    assistantApiMock.chat.mockResolvedValue(chatResponse('回复'))
+    await chat.send('你好')
+    expect(chat.messages.value[0]).toMatchObject({ role: 'user', content: '你好' })
   })
 
   it('删除当前会话后自动切换到下一个', async () => {
