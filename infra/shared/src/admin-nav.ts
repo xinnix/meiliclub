@@ -436,9 +436,9 @@ export const ADMIN_NAV: AdminNavEntry[] = [
           },
           {
             key: 'statements',
-            label: '周期对账单',
+            label: '批量分账',
             permission: 'settlement:read',
-            keywords: ['对账单'],
+            keywords: ['对账单', '结算批次', '发票', '批量分账'],
           },
         ],
       },

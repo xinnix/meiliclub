@@ -45,14 +45,44 @@ export const LEDGER_STATUS_OPTIONS = Object.entries(LEDGER_STATUS_META).map(([va
   label: meta.label,
 }));
 
-export const STATEMENT_STATUS_META: Record<string, { label: string; color: string }> = {
-  PENDING: { label: '待结算', color: 'processing' },
-  SETTLED_OFFLINE: { label: '线下已结算', color: 'success' },
+/** 结算批次状态（对齐 ProfitSharingBatchStatus） */
+export const SETTLEMENT_BATCH_STATUS_META: Record<string, { label: string; color: string }> = {
+  DRAFT: { label: '待开票', color: 'orange' },
+  INVOICED: { label: '待放行', color: 'blue' },
+  EXECUTING: { label: '执行中', color: 'processing' },
+  SETTLED: { label: '已结算', color: 'success' },
+  PARTIAL_FAILED: { label: '部分失败', color: 'red' },
+  CANCELLED: { label: '已取消', color: 'default' },
 };
 
-export const STATEMENT_STATUS_OPTIONS = Object.entries(STATEMENT_STATUS_META).map(
+export const SETTLEMENT_BATCH_STATUS_OPTIONS = Object.entries(SETTLEMENT_BATCH_STATUS_META).map(
   ([value, meta]) => ({ value, label: meta.label }),
 );
+
+/** 批次受益方（仅 DEALER / STORE / BEAUTICIAN，不含 BRAND） */
+export const SETTLEMENT_BATCH_BENEFICIARY_META: Record<string, { label: string; color: string }> = {
+  DEALER: { label: '经销商', color: 'purple' },
+  STORE: { label: '门店', color: 'blue' },
+  BEAUTICIAN: { label: '美容师', color: 'magenta' },
+};
+
+export const SETTLEMENT_BATCH_BENEFICIARY_OPTIONS = Object.entries(
+  SETTLEMENT_BATCH_BENEFICIARY_META,
+).map(([value, meta]) => ({ value, label: meta.label }));
+
+/** 结算方式（对齐 ProfitSharingBatchSettlementMethod） */
+export const SETTLEMENT_METHOD_META: Record<string, { label: string; color: string }> = {
+  OFFLINE: { label: '线下打款', color: 'green' },
+  WX_PROFIT_SHARING: { label: '微信分账', color: 'blue' },
+};
+
+/** 单条流水某受益方份额结算状态（对齐 ProfitSharingShareSettleState） */
+export const SHARE_SETTLE_STATE_META: Record<string, { label: string; color: string }> = {
+  PENDING: { label: '待结', color: 'processing' },
+  IN_BATCH: { label: '在批', color: 'blue' },
+  SETTLED: { label: '已结', color: 'success' },
+  VOID: { label: '作废', color: 'default' },
+};
 
 export const ORDER_SOURCE_META: Record<string, { label: string; color: string }> = {
   KF_SESSION: { label: 'KF 会话', color: 'blue' },

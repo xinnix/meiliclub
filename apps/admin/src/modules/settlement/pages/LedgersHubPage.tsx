@@ -1,18 +1,18 @@
 import { AuditOutlined, CreditCardOutlined, FileDoneOutlined } from '@ant-design/icons';
 import { StandardTabbedPage } from '../../../shared/components';
 import { LedgerListPage } from './LedgerListPage';
-import { StatementListPage } from './StatementListPage';
+import { SettlementBatchListPage } from './SettlementBatchListPage';
 import { StoreSettlementRecordsTab } from '../../channel/pages/StoreVisitListPage';
 
 /**
  * 记账与对账聚合页（/settlement/ledgers）：
- * 聚合三方记账流水 / 到店券应结凭证 / 周期对账单 3 个 Tab。
+ * 聚合三方记账流水 / 到店券应结凭证 / 批量分账 3 个 Tab。
  */
 export function LedgersHubPage() {
   return (
     <StandardTabbedPage
       title="记账与对账"
-      subtitle="统一核对品牌/经销商/门店三方记账流水、到店券核销应结凭证与周期对账单"
+      subtitle="统一核对品牌/经销商/门店三方记账流水、到店券核销应结凭证与结算批次（批量分账）"
       tabs={[
         {
           key: 'ledgers',
@@ -30,10 +30,10 @@ export function LedgersHubPage() {
         },
         {
           key: 'statements',
-          label: '周期对账单',
+          label: '批量分账',
           icon: <AuditOutlined />,
           permission: 'settlement:read',
-          children: <StatementListPage />,
+          children: <SettlementBatchListPage />,
         },
       ]}
     />
