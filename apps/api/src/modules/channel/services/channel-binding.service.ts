@@ -235,7 +235,44 @@ export class ChannelBindingService {
       this.prisma.channelBinding.count({ where }),
     ]);
 
-    return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+    const contactByUser = await this.loadContactProfiles([
+      ...new Set(items.map((item) => item.userId)),
+    ]);
+    return {
+      items: items.map((item) => {
+        const contact = contactByUser.get(item.userId);
+        return {
+          ...item,
+          contactNickname: contact?.nickname ?? null,
+          contactPhone: contact?.phone ?? null,
+        };
+      }),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize),
+    };
+  }
+
+  /** 按 userId 批量取 Contact 企微资料回退（同 userId 多条：按最近活跃倒序取首个非空昵称/手机号） */
+  private async loadContactProfiles(
+    userIds: string[],
+  ): Promise<Map<string, { nickname: string | null; phone: string | null }>> {
+    const out = new Map<string, { nickname: string | null; phone: string | null }>();
+    if (!userIds.length) return out;
+    const contacts = await this.prisma.contact.findMany({
+      where: { userId: { in: userIds } },
+      select: { userId: true, nickname: true, phone: true },
+      orderBy: { lastActiveAt: 'desc' },
+    });
+    for (const contact of contacts) {
+      if (!contact.userId) continue;
+      const prev = out.get(contact.userId) ?? { nickname: null, phone: null };
+      if (!prev.nickname && contact.nickname?.trim()) prev.nickname = contact.nickname.trim();
+      if (!prev.phone && contact.phone?.trim()) prev.phone = contact.phone.trim();
+      out.set(contact.userId, prev);
+    }
+    return out;
   }
 
   /**
@@ -399,7 +436,7 @@ export class ChannelBindingService {
       this.prisma.channelBinding.count({ where }),
     ]);
 
-    // 归属销售 / 最近活跃在 Contact 侧：按 userId 批量查，每用户取最近活跃一条
+    // 归属销售 / 最近活跃 / 企微资料回退在 Contact 侧：按 userId 批量查，每用户取最近活跃一条
     const userIds = [...new Set(items.map((item) => item.userId))];
     const contacts = userIds.length
       ? await this.prisma.contact.findMany({
@@ -408,16 +445,27 @@ export class ChannelBindingService {
             userId: true,
             ownerEmployeeId: true,
             lastActiveAt: true,
+            nickname: true,
+            phone: true,
             owner: { select: { id: true, name: true } },
           },
           orderBy: { lastActiveAt: 'desc' },
         })
       : [];
     const contactByUser = new Map<string, (typeof contacts)[number]>();
+    const contactProfileByUser = new Map<
+      string,
+      { nickname: string | null; phone: string | null }
+    >();
     for (const contact of contacts) {
-      if (contact.userId && !contactByUser.has(contact.userId)) {
+      if (!contact.userId) continue;
+      if (!contactByUser.has(contact.userId)) {
         contactByUser.set(contact.userId, contact);
       }
+      const profile = contactProfileByUser.get(contact.userId) ?? { nickname: null, phone: null };
+      if (!profile.nickname && contact.nickname?.trim()) profile.nickname = contact.nickname.trim();
+      if (!profile.phone && contact.phone?.trim()) profile.phone = contact.phone.trim();
+      contactProfileByUser.set(contact.userId, profile);
     }
 
     const staffEmployeeId = staff.employeeId;
@@ -439,6 +487,7 @@ export class ChannelBindingService {
       },
       items: items.map((item) => {
         const contact = contactByUser.get(item.userId);
+        const contactProfile = contactProfileByUser.get(item.userId);
         const ownerEmployeeId = contact?.ownerEmployeeId ?? null;
         return {
           bindingId: item.id,
@@ -446,6 +495,8 @@ export class ChannelBindingService {
           nickname: item.user?.nickname ?? null,
           username: item.user?.username ?? null,
           phone: item.user?.phone ?? null,
+          contactNickname: contactProfile?.nickname ?? null,
+          contactPhone: contactProfile?.phone ?? null,
           avatar: item.user?.avatar ?? null,
           boundAt: item.createdAt,
           store: item.store ? { id: item.store.id, name: item.store.name } : null,

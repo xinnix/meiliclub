@@ -50,7 +50,10 @@ function createCtx() {
   };
   const employee = { findUnique: vi.fn(async () => null as any) };
   const storeStaff = { findFirst: vi.fn(async () => null as any) };
-  const contact = { findFirst: vi.fn(async () => null as any) };
+  const contact = {
+    findFirst: vi.fn(async () => null as any),
+    findMany: vi.fn(async () => [] as any[]),
+  };
   const store = { findUnique: vi.fn(async () => null as any) };
   const prisma: any = {
     channelBinding,
@@ -354,6 +357,62 @@ describe('ChannelBindingService.listForAdmin / historyForAdmin', () => {
     expect(findArgs.skip).toBe(20);
     expect(findArgs.take).toBe(20);
     expect(result).toMatchObject({ total: 1, page: 2, pageSize: 20, totalPages: 1 });
+    expect(result.items[0]).toMatchObject({ contactNickname: null, contactPhone: null });
+  });
+
+  it('列表行附带 Contact 企微资料回退（contactNickname/contactPhone，同用户多条取最近非空）', async () => {
+    ctx.channelBinding.findMany.mockResolvedValue([
+      {
+        id: 'b1',
+        status: 'ACTIVE',
+        userId: 'u1',
+        user: { id: 'u1', username: 'wx_oIyFf7abcdef', nickname: null, phone: null },
+      },
+      {
+        id: 'b2',
+        status: 'ACTIVE',
+        userId: 'u2',
+        user: { id: 'u2', username: 'alice', nickname: '小爱', phone: '13811111111' },
+      },
+    ]);
+    ctx.channelBinding.count.mockResolvedValue(2);
+    ctx.contact.findMany.mockResolvedValue([
+      {
+        userId: 'u1',
+        nickname: null,
+        phone: null,
+        lastActiveAt: new Date('2026-12-19T10:00:00Z'),
+      },
+      {
+        userId: 'u1',
+        nickname: '企微小美',
+        phone: '13912345678',
+        lastActiveAt: new Date('2026-12-18T10:00:00Z'),
+      },
+      {
+        userId: 'u2',
+        nickname: '企微昵称',
+        phone: '13999999999',
+        lastActiveAt: new Date('2026-12-17T10:00:00Z'),
+      },
+    ]);
+
+    const result = await ctx.service.listForAdmin({ page: 1, pageSize: 10 });
+
+    expect(ctx.contact.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: { in: ['u1', 'u2'] } },
+        orderBy: { lastActiveAt: 'desc' },
+      }),
+    );
+    expect(result.items.find((i: any) => i.id === 'b1')).toMatchObject({
+      contactNickname: '企微小美',
+      contactPhone: '13912345678',
+    });
+    expect(result.items.find((i: any) => i.id === 'b2')).toMatchObject({
+      contactNickname: '企微昵称',
+      contactPhone: '13999999999',
+    });
   });
 
   it('历史链：replacedById 批量补查下一条', async () => {
