@@ -1,6 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { SettlementService } from './services/settlement.service';
 import { ProfitSharingExecutionService } from './services/profit-sharing-execution.service';
+import { ProfitSharingBatchService } from './services/profit-sharing-batch.service';
 import { WechatPayPartnerClientModule } from '../payment/partner-client.module';
 import { NotifyModule } from '../notify/module';
 
@@ -14,7 +15,7 @@ import { NotifyModule } from '../notify/module';
   // NotifyModule → WecomModule → WechatKfModule → ProductModule → SettlementModule 存在长链路回边，
   // 用 forwardRef 延迟解析，避免模块图初始化顺序导致的循环依赖 undefined。
   imports: [WechatPayPartnerClientModule, forwardRef(() => NotifyModule)],
-  providers: [SettlementService, ProfitSharingExecutionService],
-  exports: [SettlementService, ProfitSharingExecutionService],
+  providers: [SettlementService, ProfitSharingExecutionService, ProfitSharingBatchService],
+  exports: [SettlementService, ProfitSharingExecutionService, ProfitSharingBatchService],
 })
 export class SettlementModule {}

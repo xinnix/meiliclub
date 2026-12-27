@@ -1,8 +1,15 @@
 import { z } from 'zod';
 import {
+  CancelSettlementBatchSchema,
   CreateProfitSharingReturnSchema,
   CreateProfitSharingRuleSchema,
+  CreateSettlementBatchSchema,
   GenerateSettlementStatementsSchema,
+  PreviewSettlementBatchSchema,
+  ReleaseSettlementBatchSchema,
+  ReleaseSettlementBatchesSchema,
+  SettlementBatchListQuerySchema,
+  UpdateSettlementBatchInvoiceSchema,
   ProfitSharingBillListQuerySchema,
   ProfitSharingLedgerListQuerySchema,
   ProfitSharingOrderListQuerySchema,
@@ -22,6 +29,7 @@ import {
   router,
   getSettlementService,
   getProfitSharingExecutionService,
+  getProfitSharingBatchService,
 } from '../../../trpc/trpc';
 
 const idSchema = z.object({ id: z.string().min(1) });
@@ -146,4 +154,68 @@ export const settlementRouter = router({
     .mutation(({ input }) =>
       getProfitSharingExecutionService().runBillCheck(input?.billDate, new Date()),
     ),
+
+  // ============================================
+  // 2026-12-27 手动分账批次（结算批次 + 发票 + 线下/微信放行）
+  // ============================================
+  previewSettlementBatchCandidates: permissionProcedure('settlement', 'read')
+    .input(PreviewSettlementBatchSchema)
+    .query(({ input }) => getProfitSharingBatchService().previewBatchCandidates(input)),
+
+  createSettlementBatch: permissionProcedure('settlement', 'manage')
+    .input(CreateSettlementBatchSchema)
+    .mutation(({ ctx, input }) =>
+      getProfitSharingBatchService().createBatch(input, {
+        id: ctx.user?.id ?? null,
+        name: ctx.user?.username ?? ctx.user?.email ?? null,
+      }),
+    ),
+
+  listSettlementBatches: permissionProcedure('settlement', 'read')
+    .input(SettlementBatchListQuerySchema)
+    .query(({ input }) => getProfitSharingBatchService().listBatches(input)),
+
+  getSettlementBatch: permissionProcedure('settlement', 'read')
+    .input(idSchema)
+    .query(({ input }) => getProfitSharingBatchService().getBatch(input.id)),
+
+  updateSettlementBatchInvoice: permissionProcedure('settlement', 'manage')
+    .input(UpdateSettlementBatchInvoiceSchema)
+    .mutation(({ ctx, input }) =>
+      getProfitSharingBatchService().updateBatchInvoice(input, {
+        id: ctx.user?.id ?? null,
+        name: ctx.user?.username ?? ctx.user?.email ?? null,
+      }),
+    ),
+
+  releaseSettlementBatch: permissionProcedure('settlement', 'manage')
+    .input(ReleaseSettlementBatchSchema)
+    .mutation(({ ctx, input }) =>
+      getProfitSharingBatchService().releaseBatch(input, {
+        id: ctx.user?.id ?? null,
+        name: ctx.user?.username ?? ctx.user?.email ?? null,
+      }),
+    ),
+
+  releaseSettlementBatches: permissionProcedure('settlement', 'manage')
+    .input(ReleaseSettlementBatchesSchema)
+    .mutation(({ ctx, input }) =>
+      getProfitSharingBatchService().releaseBatches(input, {
+        id: ctx.user?.id ?? null,
+        name: ctx.user?.username ?? ctx.user?.email ?? null,
+      }),
+    ),
+
+  cancelSettlementBatch: permissionProcedure('settlement', 'manage')
+    .input(CancelSettlementBatchSchema)
+    .mutation(({ ctx, input }) =>
+      getProfitSharingBatchService().cancelBatch(input, {
+        id: ctx.user?.id ?? null,
+        name: ctx.user?.username ?? ctx.user?.email ?? null,
+      }),
+    ),
+
+  exportSettlementBatches: permissionProcedure('settlement', 'read')
+    .input(SettlementBatchListQuerySchema)
+    .query(({ input }) => getProfitSharingBatchService().exportBatches(input)),
 });

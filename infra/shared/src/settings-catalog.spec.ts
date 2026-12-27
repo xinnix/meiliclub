@@ -54,3 +54,14 @@ describe('settings-catalog 体检与提示元数据（Batch 0 排雷）', () => 
     expect(fieldOf('aibot', 'AIBOT_DAILY_REPORT_CHATID').requiresRestart).toBeUndefined();
   });
 });
+
+describe('settings-catalog 手动分账批次：PROFIT_SHARING_AUTO_EXECUTE', () => {
+  it('登记于 profit_sharing 组：boolean、默认 false、可选', () => {
+    const group = SETTING_GROUPS.find((g) => g.key === 'profit_sharing')!;
+    const field = group.fields.find((f) => f.key === 'PROFIT_SHARING_AUTO_EXECUTE')!;
+    expect(field).toBeDefined();
+    expect(field.type).toBe('boolean');
+    expect(field.defaultValue).toBe('false');
+    expect(field.optional).toBe(true);
+  });
+});

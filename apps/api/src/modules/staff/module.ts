@@ -36,6 +36,7 @@ import { StaffStoreVisitService } from './services/staff-store-visit.service';
 import { StaffGuideOverviewService } from './services/staff-guide-overview.service';
 import { StaffStoreHealthService } from './services/staff-store-health.service';
 import { StaffSettlementService } from './services/staff-settlement.service';
+import { FileStorageService } from '../../shared/services/file-storage.service';
 import { StaffTaskRulesService } from './services/staff-task-rules.service';
 import { StaffTaskScopeService } from './services/staff-task-scope.service';
 import { StaffCustomerScopeService } from './services/staff-customer-scope.service';
@@ -109,6 +110,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffGuideOverviewService,
     StaffStoreHealthService,
     StaffSettlementService,
+    FileStorageService,
     StaffJwtGuard,
     {
       provide: STAFF_TOOL_REGISTRY,

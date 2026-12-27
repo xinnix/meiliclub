@@ -346,6 +346,13 @@ export const ProfitSharingLedgerSchema = z.object({
   ruleSnapshot: z.unknown().nullable(),
   recordedAt: z.string(),
   updatedAt: z.string(),
+  // 按受益方拆分的结算状态（由批次明细 + 批次状态 + 执行记录派生；VOID = ledger.status VOID）
+  dealerSettleState: z.enum(['PENDING', 'IN_BATCH', 'SETTLED', 'VOID']),
+  storeSettleState: z.enum(['PENDING', 'IN_BATCH', 'SETTLED', 'VOID']),
+  beauticianSettleState: z.enum(['PENDING', 'IN_BATCH', 'SETTLED', 'VOID']),
+  dealerBatchNo: z.string().nullable(),
+  storeBatchNo: z.string().nullable(),
+  beauticianBatchNo: z.string().nullable(),
 });
 export type ProfitSharingLedgerView = z.infer<typeof ProfitSharingLedgerSchema>;
 
@@ -435,6 +442,9 @@ export const PROFIT_SHARING_MAX_RETRY_KEY = 'PROFIT_SHARING_MAX_RETRY';
 export const PROFIT_SHARING_MAX_RETRY_DEFAULT = 3;
 /** 平台参数键：每日分账账单任务开关（默认 false） */
 export const PROFIT_SHARING_BILL_ENABLED_KEY = 'PROFIT_SHARING_BILL_ENABLED';
+/** 平台参数键：自动分账执行开关（默认 false = 手动批次放行驱动；true = 旧自动扫描行为） */
+export const PROFIT_SHARING_AUTO_EXECUTE_KEY = 'PROFIT_SHARING_AUTO_EXECUTE';
+export const PROFIT_SHARING_AUTO_EXECUTE_DEFAULT = false;
 
 /** 分账执行记录状态（对齐 schema.prisma enum ProfitSharingOrderStatus） */
 export const ProfitSharingOrderStatusSchema = z.enum([
@@ -625,6 +635,278 @@ export const ProfitSharingEngineStatusSchema = z.object({
   afterSaleDays: z.number().int(),
   maxRetry: z.number().int(),
   billEnabled: z.boolean(),
+  autoExecute: z.boolean(),
   partnerClientReady: z.boolean(),
 });
 export type ProfitSharingEngineStatus = z.infer<typeof ProfitSharingEngineStatusSchema>;
+
+// ============================================
+// 2026-12-27 手动分账批次（结算批次 + 发票 + 线下/微信放行）
+// ============================================
+
+/** 结算批次状态（对齐 schema.prisma enum ProfitSharingBatchStatus） */
+export const ProfitSharingBatchStatusSchema = z.enum([
+  'DRAFT',
+  'INVOICED',
+  'EXECUTING',
+  'SETTLED',
+  'PARTIAL_FAILED',
+  'CANCELLED',
+]);
+export type ProfitSharingBatchStatus = z.infer<typeof ProfitSharingBatchStatusSchema>;
+
+/** 结算批次结算方式（对齐 schema.prisma enum ProfitSharingBatchSettlementMethod） */
+export const ProfitSharingBatchSettlementMethodSchema = z.enum(['OFFLINE', 'WX_PROFIT_SHARING']);
+export type ProfitSharingBatchSettlementMethod = z.infer<
+  typeof ProfitSharingBatchSettlementMethodSchema
+>;
+
+/** 批次受益方（批次只允许 DEALER/STORE/BEAUTICIAN，不含 BRAND） */
+export const ProfitSharingBatchBeneficiarySchema = z.enum(['DEALER', 'STORE', 'BEAUTICIAN']);
+export type ProfitSharingBatchBeneficiary = z.infer<typeof ProfitSharingBatchBeneficiarySchema>;
+
+/** 单条流水某受益方份额的结算状态 */
+export const ProfitSharingShareSettleStateSchema = z.enum([
+  'PENDING',
+  'IN_BATCH',
+  'SETTLED',
+  'VOID',
+]);
+export type ProfitSharingShareSettleState = z.infer<typeof ProfitSharingShareSettleStateSchema>;
+
+/** 合法图片地址：http(s) 绝对地址或站内相对路径 */
+export function isSettlementImageUrl(value: string): boolean {
+  const v = value.trim();
+  if (!v) return false;
+  if (/^https?:\/\/[^\s]+$/i.test(v)) return true;
+  if (/^\/[^\s]*$/.test(v)) return true;
+  return false;
+}
+
+const settlementImageUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(1000)
+  .refine(isSettlementImageUrl, '图片地址不合法');
+
+const settlementPeriodFields = {
+  periodStart: z.coerce.date().optional().nullable(),
+  periodEnd: z.coerce.date().optional().nullable(),
+};
+
+function checkSettlementPeriod(
+  input: { periodStart?: Date | null; periodEnd?: Date | null },
+  ctx: z.RefinementCtx,
+): void {
+  if (input.periodStart && input.periodEnd && input.periodStart >= input.periodEnd) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['periodEnd'],
+      message: '结算周期结束时间必须晚于开始时间',
+    });
+  }
+}
+
+/** 预览可入批份额入参 */
+export const PreviewSettlementBatchSchema = z
+  .object({
+    beneficiaryType: ProfitSharingBatchBeneficiarySchema,
+    beneficiaryKey: z.string().trim().min(1, '受益方标识不能为空'),
+    ...settlementPeriodFields,
+    keyword: z.string().trim().max(100).optional().nullable(),
+  })
+  .superRefine(checkSettlementPeriod);
+export type PreviewSettlementBatchInput = z.infer<typeof PreviewSettlementBatchSchema>;
+
+/** 创建结算批次入参（可选 ledgerIds 指定勾选明细） */
+export const CreateSettlementBatchSchema = z
+  .object({
+    beneficiaryType: ProfitSharingBatchBeneficiarySchema,
+    beneficiaryKey: z.string().trim().min(1, '受益方标识不能为空'),
+    beneficiaryName: z.string().trim().min(1).max(100).optional().nullable(),
+    ...settlementPeriodFields,
+    keyword: z.string().trim().max(100).optional().nullable(),
+    ledgerIds: z.array(z.string().trim().min(1)).min(1).optional(),
+  })
+  .superRefine(checkSettlementPeriod);
+export type CreateSettlementBatchInput = z.infer<typeof CreateSettlementBatchSchema>;
+
+/** 批次发票字段（管理端补录/修改与 staffapp 提交共用） */
+export const SettlementBatchInvoiceFieldsSchema = z.object({
+  invoiceNo: z.string().trim().min(1, '发票号不能为空').max(100),
+  invoiceAmountFen: z.number().int().positive('发票含税金额必须大于 0'),
+  invoicedAt: z.coerce.date(),
+  invoiceImageUrls: z
+    .array(settlementImageUrlSchema)
+    .min(1, '至少上传 1 张发票图片')
+    .max(5, '最多上传 5 张发票图片'),
+  invoiceRemark: z.string().trim().max(500).optional().nullable(),
+});
+export type SettlementBatchInvoiceFields = z.infer<typeof SettlementBatchInvoiceFieldsSchema>;
+
+/** 管理端更新批次发票入参 */
+export const UpdateSettlementBatchInvoiceSchema = z.object({
+  id: z.string().min(1),
+  ...SettlementBatchInvoiceFieldsSchema.shape,
+});
+export type UpdateSettlementBatchInvoiceInput = z.infer<typeof UpdateSettlementBatchInvoiceSchema>;
+
+/** staffapp 提交批次发票入参 */
+export const SubmitSettlementBatchInvoiceSchema = SettlementBatchInvoiceFieldsSchema;
+export type SubmitSettlementBatchInvoiceInput = z.infer<typeof SubmitSettlementBatchInvoiceSchema>;
+
+/** 单批次放行入参（线下打款登记；微信分账走 releaseBatches） */
+export const ReleaseSettlementBatchSchema = z.object({
+  id: z.string().min(1),
+  method: ProfitSharingBatchSettlementMethodSchema,
+  settleNote: z.string().trim().max(500).optional().nullable(),
+  voucherImageUrls: z.array(settlementImageUrlSchema).max(5).optional().nullable(),
+});
+export type ReleaseSettlementBatchInput = z.infer<typeof ReleaseSettlementBatchSchema>;
+
+/** 多批次放行入参（微信真实分账多批一起放行） */
+export const ReleaseSettlementBatchesSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1, '至少选择一个批次'),
+  method: ProfitSharingBatchSettlementMethodSchema,
+  settleNote: z.string().trim().max(500).optional().nullable(),
+  voucherImageUrls: z.array(settlementImageUrlSchema).max(5).optional().nullable(),
+});
+export type ReleaseSettlementBatchesInput = z.infer<typeof ReleaseSettlementBatchesSchema>;
+
+/** 取消批次入参 */
+export const CancelSettlementBatchSchema = z.object({
+  id: z.string().min(1),
+  reason: z.string().trim().max(500).optional().nullable(),
+});
+export type CancelSettlementBatchInput = z.infer<typeof CancelSettlementBatchSchema>;
+
+/** 管理端批次列表查询入参 */
+export const SettlementBatchListQuerySchema = z
+  .object({
+    page: z.number().int().positive().optional(),
+    pageSize: z.number().int().positive().max(500).optional(),
+    limit: z.number().int().positive().max(500).optional(),
+    status: ProfitSharingBatchStatusSchema.optional(),
+    beneficiaryType: ProfitSharingBatchBeneficiarySchema.optional(),
+    beneficiaryKey: z.string().optional(),
+    keyword: z.string().trim().optional(),
+    periodStartFrom: z.coerce.date().optional(),
+    periodEndTo: z.coerce.date().optional(),
+    createdFrom: z.coerce.date().optional(),
+    createdTo: z.coerce.date().optional(),
+  })
+  .optional();
+export type SettlementBatchListQuery = z.infer<typeof SettlementBatchListQuerySchema>;
+
+/** 员工端批次列表查询入参（query string 场景 coerce） */
+export const StaffSettlementBatchListQuerySchema = z
+  .object({
+    status: ProfitSharingBatchStatusSchema.optional(),
+    beneficiaryType: ProfitSharingBatchBeneficiarySchema.optional(),
+    page: z.coerce.number().int().positive().optional(),
+    pageSize: z.coerce.number().int().positive().max(500).optional(),
+  })
+  .optional();
+export type StaffSettlementBatchListQuery = z.infer<typeof StaffSettlementBatchListQuerySchema>;
+
+/** 可入批份额预览明细 */
+export const SettlementBatchCandidateItemSchema = z.object({
+  ledgerId: z.string(),
+  orderId: z.string(),
+  orderNo: z.string(),
+  source: OrderSourceEnum,
+  calcBaseFen: z.number().int(),
+  amountFen: z.number().int(),
+  recordedAt: z.string(),
+});
+export type SettlementBatchCandidateItem = z.infer<typeof SettlementBatchCandidateItemSchema>;
+
+/** 可入批份额预览结果 */
+export const SettlementBatchPreviewSchema = z.object({
+  beneficiaryType: ProfitSharingBatchBeneficiarySchema,
+  beneficiaryKey: z.string(),
+  beneficiaryName: z.string(),
+  periodStart: z.string().nullable(),
+  periodEnd: z.string().nullable(),
+  orderCount: z.number().int(),
+  totalAmountFen: z.number().int(),
+  items: z.array(SettlementBatchCandidateItemSchema),
+});
+export type SettlementBatchPreview = z.infer<typeof SettlementBatchPreviewSchema>;
+
+/** 结算批次输出 DTO */
+export const ProfitSharingBatchSchema = z.object({
+  id: z.string(),
+  batchNo: z.string(),
+  beneficiaryType: ProfitSharingBatchBeneficiarySchema,
+  beneficiaryKey: z.string(),
+  beneficiaryName: z.string(),
+  periodStart: z.string().nullable(),
+  periodEnd: z.string().nullable(),
+  orderCount: z.number().int(),
+  totalAmountFen: z.number().int(),
+  status: ProfitSharingBatchStatusSchema,
+  invoiceNo: z.string().nullable(),
+  invoiceAmountFen: z.number().int().nullable(),
+  invoicedAt: z.string().nullable(),
+  invoiceImageUrls: z.array(z.string()),
+  invoiceRemark: z.string().nullable(),
+  invoicedById: z.string().nullable(),
+  invoicedByName: z.string().nullable(),
+  invoicedAtSubmit: z.string().nullable(),
+  settlementMethod: ProfitSharingBatchSettlementMethodSchema.nullable(),
+  settledAt: z.string().nullable(),
+  settledBy: z.string().nullable(),
+  settleNote: z.string().nullable(),
+  voucherImageUrls: z.array(z.string()),
+  createdById: z.string().nullable(),
+  createdByName: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type ProfitSharingBatchView = z.infer<typeof ProfitSharingBatchSchema>;
+
+/** 结算批次明细输出 DTO（含流水冗余信息） */
+export const ProfitSharingBatchItemSchema = z.object({
+  id: z.string(),
+  batchId: z.string(),
+  ledgerId: z.string(),
+  beneficiaryType: ProfitSharingBatchBeneficiarySchema,
+  beneficiaryKey: z.string(),
+  amountFen: z.number().int(),
+  createdAt: z.string(),
+  removedAt: z.string().nullable(),
+  orderId: z.string().nullable(),
+  orderNo: z.string().nullable(),
+  source: OrderSourceEnum.nullable(),
+  calcBaseFen: z.number().int().nullable(),
+  recordedAt: z.string().nullable(),
+});
+export type ProfitSharingBatchItemView = z.infer<typeof ProfitSharingBatchItemSchema>;
+
+/** 批次详情输出 DTO */
+export const ProfitSharingBatchDetailSchema = z.object({
+  batch: ProfitSharingBatchSchema,
+  items: z.array(ProfitSharingBatchItemSchema),
+});
+export type ProfitSharingBatchDetail = z.infer<typeof ProfitSharingBatchDetailSchema>;
+
+/** 员工端批次列表汇总（待结/在批/已结） */
+export const StaffSettlementBatchSummarySchema = z.object({
+  pendingAmountFen: z.number().int(),
+  inBatchAmountFen: z.number().int(),
+  settledAmountFen: z.number().int(),
+  pendingOrderCount: z.number().int(),
+});
+export type StaffSettlementBatchSummary = z.infer<typeof StaffSettlementBatchSummarySchema>;
+
+/** 员工端批次列表结果 */
+export const StaffSettlementBatchListResultSchema = z.object({
+  list: z.array(ProfitSharingBatchSchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+  summary: StaffSettlementBatchSummarySchema,
+});
+export type StaffSettlementBatchListResult = z.infer<typeof StaffSettlementBatchListResultSchema>;

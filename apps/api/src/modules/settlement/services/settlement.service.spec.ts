@@ -1141,7 +1141,17 @@ describe('SettlementService 流水查询/汇总/补记', () => {
       recordedTo: new Date('2026-12-31T23:59:59Z'),
     });
 
-    expect(res.items).toEqual([{ id: 'l1' }]);
+    expect(res.items).toEqual([
+      {
+        id: 'l1',
+        dealerSettleState: 'PENDING',
+        storeSettleState: 'PENDING',
+        beauticianSettleState: 'PENDING',
+        dealerBatchNo: null,
+        storeBatchNo: null,
+        beauticianBatchNo: null,
+      },
+    ]);
     expect(res.sums).toEqual({
       totalCalcBaseFen: 10000,
       totalDealerAmountFen: 1000,

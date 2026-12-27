@@ -27,6 +27,19 @@ import {
   ProfitSharingReturnStatusSchema,
   RunProfitSharingBillCheckSchema,
   SettleStatementOfflineSchema,
+  CancelSettlementBatchSchema,
+  CreateSettlementBatchSchema,
+  isSettlementImageUrl,
+  PreviewSettlementBatchSchema,
+  PROFIT_SHARING_AUTO_EXECUTE_DEFAULT,
+  PROFIT_SHARING_AUTO_EXECUTE_KEY,
+  ProfitSharingBatchSchema,
+  ReleaseSettlementBatchSchema,
+  ReleaseSettlementBatchesSchema,
+  SettlementBatchInvoiceFieldsSchema,
+  StaffSettlementBatchListQuerySchema,
+  SubmitSettlementBatchInvoiceSchema,
+  UpdateSettlementBatchInvoiceSchema,
 } from './settlement.js';
 
 describe('分账规则契约', () => {
@@ -442,6 +455,12 @@ describe('收款方语义契约（第 4 步批 4B）', () => {
       ruleSnapshot: null,
       recordedAt: '2026-12-19T09:00:00.000Z',
       updatedAt: '2026-12-19T09:00:00.000Z',
+      dealerSettleState: 'PENDING',
+      storeSettleState: 'PENDING',
+      beauticianSettleState: 'PENDING',
+      dealerBatchNo: null,
+      storeBatchNo: null,
+      beauticianBatchNo: null,
     };
     expect(ProfitSharingLedgerSchema.safeParse(ledger).success).toBe(true);
     expect(ProfitSharingLedgerSchema.safeParse({ ...ledger, payeeType: 'BAD' }).success).toBe(
@@ -478,6 +497,12 @@ describe('收款方语义契约（第 4 步批 4B）', () => {
       ruleSnapshot: null,
       recordedAt: '2026-12-19T09:00:00.000Z',
       updatedAt: '2026-12-19T09:00:00.000Z',
+      dealerSettleState: 'PENDING',
+      storeSettleState: 'PENDING',
+      beauticianSettleState: 'PENDING',
+      dealerBatchNo: null,
+      storeBatchNo: null,
+      beauticianBatchNo: null,
     };
     expect(ProfitSharingLedgerSchema.safeParse(ledger).success).toBe(true);
     expect(
@@ -525,5 +550,151 @@ describe('分账规则类目改绑 categoryId 契约', () => {
         dealerRateBps: 100,
       }),
     ).toThrow();
+  });
+});
+
+describe('手动分账批次契约', () => {
+  it('PROFIT_SHARING_AUTO_EXECUTE 常量：键名与默认 false', () => {
+    expect(PROFIT_SHARING_AUTO_EXECUTE_KEY).toBe('PROFIT_SHARING_AUTO_EXECUTE');
+    expect(PROFIT_SHARING_AUTO_EXECUTE_DEFAULT).toBe(false);
+  });
+
+  it('isSettlementImageUrl：仅接受 http(s) 绝对地址或站内相对路径', () => {
+    expect(isSettlementImageUrl('https://cdn.example.com/a.jpg')).toBe(true);
+    expect(isSettlementImageUrl('http://127.0.0.1:3030/uploads/a.png')).toBe(true);
+    expect(isSettlementImageUrl('/uploads/settlement-invoices/a.webp')).toBe(true);
+    expect(isSettlementImageUrl('ftp://x/a.jpg')).toBe(false);
+    expect(isSettlementImageUrl('javascript:alert(1)')).toBe(false);
+    expect(isSettlementImageUrl('')).toBe(false);
+    expect(isSettlementImageUrl('https://')).toBe(false);
+  });
+
+  it('预览/创建批次：受益方仅 DEALER/STORE/BEAUTICIAN，periodStart 必须早于 periodEnd', () => {
+    expect(
+      PreviewSettlementBatchSchema.parse({ beneficiaryType: 'DEALER', beneficiaryKey: ' 201 ' }),
+    ).toMatchObject({ beneficiaryKey: '201' });
+    expect(() =>
+      PreviewSettlementBatchSchema.parse({ beneficiaryType: 'BRAND', beneficiaryKey: '1' }),
+    ).toThrow();
+    expect(() =>
+      PreviewSettlementBatchSchema.parse({ beneficiaryType: 'DEALER', beneficiaryKey: '  ' }),
+    ).toThrow();
+    expect(() =>
+      CreateSettlementBatchSchema.parse({
+        beneficiaryType: 'STORE',
+        beneficiaryKey: 'store1',
+        periodStart: '2026-12-02T00:00:00Z',
+        periodEnd: '2026-12-01T00:00:00Z',
+      }),
+    ).toThrow(/晚于/);
+    expect(
+      CreateSettlementBatchSchema.parse({
+        beneficiaryType: 'STORE',
+        beneficiaryKey: 'store1',
+        ledgerIds: ['l1', 'l2'],
+      }),
+    ).toMatchObject({ ledgerIds: ['l1', 'l2'] });
+    expect(() =>
+      CreateSettlementBatchSchema.parse({
+        beneficiaryType: 'STORE',
+        beneficiaryKey: 'store1',
+        ledgerIds: [],
+      }),
+    ).toThrow();
+  });
+
+  it('发票字段：发票号非空、金额正整数、1–5 张合法图片；staff 提交 schema 与管理端共用口径', () => {
+    const base = {
+      invoiceNo: 'FP-001',
+      invoiceAmountFen: 1200,
+      invoicedAt: '2026-12-27T00:00:00.000Z',
+      invoiceImageUrls: ['https://cdn.example.com/1.jpg'],
+    };
+    expect(SubmitSettlementBatchInvoiceSchema.parse(base)).toMatchObject({
+      invoiceNo: 'FP-001',
+      invoiceAmountFen: 1200,
+    });
+    expect(UpdateSettlementBatchInvoiceSchema.parse({ id: 'b1', ...base })).toMatchObject({
+      id: 'b1',
+    });
+    expect(() => SettlementBatchInvoiceFieldsSchema.parse({ ...base, invoiceNo: '' })).toThrow();
+    expect(() =>
+      SettlementBatchInvoiceFieldsSchema.parse({ ...base, invoiceAmountFen: 0 }),
+    ).toThrow();
+    expect(() =>
+      SettlementBatchInvoiceFieldsSchema.parse({ ...base, invoiceAmountFen: 1.5 }),
+    ).toThrow();
+    expect(() =>
+      SettlementBatchInvoiceFieldsSchema.parse({ ...base, invoiceImageUrls: [] }),
+    ).toThrow(/至少/);
+    expect(() =>
+      SettlementBatchInvoiceFieldsSchema.parse({
+        ...base,
+        invoiceImageUrls: Array.from({ length: 6 }, (_, i) => `https://x.com/${i}.jpg`),
+      }),
+    ).toThrow(/最多/);
+    expect(() =>
+      SettlementBatchInvoiceFieldsSchema.parse({
+        ...base,
+        invoiceImageUrls: ['data:image/png;base64,xx'],
+      }),
+    ).toThrow();
+  });
+
+  it('放行/取消/员工列表查询 schema 边界', () => {
+    expect(
+      ReleaseSettlementBatchSchema.parse({
+        id: 'b1',
+        method: 'OFFLINE',
+        settleNote: '打款',
+        voucherImageUrls: ['/uploads/v.jpg'],
+      }),
+    ).toMatchObject({ id: 'b1', method: 'OFFLINE', settleNote: '打款' });
+    expect(() => ReleaseSettlementBatchSchema.parse({ id: 'b1', method: 'CASH' })).toThrow();
+    expect(() =>
+      ReleaseSettlementBatchesSchema.parse({ ids: [], method: 'WX_PROFIT_SHARING' }),
+    ).toThrow(/至少/);
+    expect(
+      ReleaseSettlementBatchesSchema.parse({ ids: ['b1', 'b2'], method: 'WX_PROFIT_SHARING' }),
+    ).toMatchObject({ ids: ['b1', 'b2'] });
+    expect(CancelSettlementBatchSchema.parse({ id: 'b1' })).toMatchObject({ id: 'b1' });
+    expect(
+      StaffSettlementBatchListQuerySchema.parse({ status: 'DRAFT', page: '2', pageSize: '10' }),
+    ).toEqual({ status: 'DRAFT', page: 2, pageSize: 10 });
+    expect(StaffSettlementBatchListQuerySchema.parse(undefined)).toBeUndefined();
+  });
+
+  it('ProfitSharingBatchSchema 输出 DTO：日期为 ISO 字符串，图片数组非 null', () => {
+    const view = ProfitSharingBatchSchema.parse({
+      id: 'b1',
+      batchNo: 'PB20261227-0001',
+      beneficiaryType: 'DEALER',
+      beneficiaryKey: '201',
+      beneficiaryName: '华东经销商',
+      periodStart: null,
+      periodEnd: null,
+      orderCount: 1,
+      totalAmountFen: 1000,
+      status: 'DRAFT',
+      invoiceNo: null,
+      invoiceAmountFen: null,
+      invoicedAt: null,
+      invoiceImageUrls: [],
+      invoiceRemark: null,
+      invoicedById: null,
+      invoicedByName: null,
+      invoicedAtSubmit: null,
+      settlementMethod: null,
+      settledAt: null,
+      settledBy: null,
+      settleNote: null,
+      voucherImageUrls: [],
+      createdById: null,
+      createdByName: null,
+      createdAt: '2026-12-27T00:00:00.000Z',
+      updatedAt: '2026-12-27T00:00:00.000Z',
+    });
+    expect(view.status).toBe('DRAFT');
+    expect(view.invoiceImageUrls).toEqual([]);
   });
 });

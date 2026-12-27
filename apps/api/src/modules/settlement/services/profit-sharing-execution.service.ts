@@ -4,6 +4,7 @@ import { createHash } from 'crypto';
 import {
   PROFIT_SHARING_AFTERSALE_DAYS_DEFAULT,
   PROFIT_SHARING_AFTERSALE_DAYS_KEY,
+  PROFIT_SHARING_AUTO_EXECUTE_KEY,
   PROFIT_SHARING_BILL_ENABLED_KEY,
   PROFIT_SHARING_CAP_BPS_DEFAULT,
   PROFIT_SHARING_CAP_BPS_KEY,
@@ -29,6 +30,12 @@ import {
   evaluateBrandProfitSharingReturnResponse,
   type BrandProfitSharingResponse,
 } from '../../payment/services/brand-profit-sharing.payload';
+import {
+  deriveLedgerShareStates,
+  isLedgerFullySettled,
+  loadItemsWithBatchesForLedgers,
+  loadOrderStatusMapForLedgers,
+} from './profit-sharing-batch.helpers';
 
 /** 分账执行引擎错误码（供异常列表与日志定位） */
 export const PROFIT_SHARING_EXEC_ERRORS = {
@@ -94,7 +101,7 @@ export function buildOutReturnNo(
   return `PR${hash}`;
 }
 
-interface ReceiverSnapshot extends ProfitSharingReceiverSnapshot {}
+type ReceiverSnapshot = ProfitSharingReceiverSnapshot;
 
 /**
  * 订单收款方（分账出资方）特约商户号：优先 record.payeeSubMchid，
@@ -128,8 +135,8 @@ export function parseProfitSharingBillText(text: string): BillParseResult {
 
     const stripCell = (cell: string) =>
       cell
-        .replace(/^[`'\"]+/, '')
-        .replace(/[`'\"]+$/, '')
+        .replace(/^[`'"]+/, '')
+        .replace(/[`'"]+$/, '')
         .trim();
     const splitLine = (line: string) => line.split(',').map(stripCell);
 
@@ -314,6 +321,19 @@ export class ProfitSharingExecutionService {
     }
   }
 
+  /**
+   * 自动分账执行开关（默认 false = 手动批次放行驱动）：
+   *   false：cron 不自动新建分账请求，仅对「已放行微信批次（EXECUTING + WX_PROFIT_SHARING）内流水」发起；
+   *   true ：保持旧行为，过售后期自动扫描发起。
+   */
+  isAutoExecute(): boolean {
+    try {
+      return parseBoolean(this.settings?.get?.(PROFIT_SHARING_AUTO_EXECUTE_KEY));
+    } catch {
+      return false;
+    }
+  }
+
   getEngineStatus(): ProfitSharingEngineStatus {
     const enabled = this.isEnabled();
     const partnerMode = this.isPartnerMode();
@@ -331,6 +351,7 @@ export class ProfitSharingExecutionService {
       afterSaleDays: this.getAfterSaleDays(),
       maxRetry: this.getMaxRetry(),
       billEnabled: this.isBillEnabled(),
+      autoExecute: this.isAutoExecute(),
       partnerClientReady,
     };
   }
@@ -366,7 +387,10 @@ export class ProfitSharingExecutionService {
   // 主流程：扫描 / 轮询 / 重试
   // ============================================
 
-  async runScan(now = new Date()): Promise<{
+  async runScan(
+    now = new Date(),
+    options?: { ledgerIds?: string[] },
+  ): Promise<{
     skipped: boolean;
     reason?: string;
     scanned: number;
@@ -406,7 +430,7 @@ export class ProfitSharingExecutionService {
     };
 
     // ① 扫描候选（无执行记录的 PENDING 流水）
-    const candidates = await this.scanCandidates(now);
+    const candidates = await this.scanCandidates(now, options);
     summary.scanned = candidates.scanned;
     summary.requested = candidates.requested;
     summary.unfrozen = candidates.unfrozen;
@@ -426,7 +450,27 @@ export class ProfitSharingExecutionService {
     return summary;
   }
 
-  private async scanCandidates(now: Date): Promise<{
+  /**
+   * 放行即时触发入口（释放批次后调用，不依赖 10 分钟 cron）：
+   * 仅针对指定 ledger 对应的订单扫描发起；是否满足过售后期等基础条件口径不变。
+   */
+  async executeReleasedLedgers(
+    ledgerIds: string[],
+    now = new Date(),
+  ): Promise<{
+    scanned: number;
+    requested: number;
+    unfrozen: number;
+    failed: number;
+    createdIds: Set<string>;
+  }> {
+    return this.scanCandidates(now, { ledgerIds });
+  }
+
+  private async scanCandidates(
+    now: Date,
+    options?: { ledgerIds?: string[] },
+  ): Promise<{
     scanned: number;
     requested: number;
     unfrozen: number;
@@ -443,14 +487,63 @@ export class ProfitSharingExecutionService {
     const afterSaleDays = this.getAfterSaleDays();
     const cutoff = new Date(now.getTime() - afterSaleDays * 24 * 3600 * 1000);
 
+    const autoExecute = this.isAutoExecute();
+    let allowedOrderIds: string[] | null = null;
+
+    if (options?.ledgerIds && options.ledgerIds.length > 0) {
+      // 定向触发（放行即时执行）：只处理指定 ledger 对应的订单
+      const ledgerTable = this.prisma.profitSharingLedger;
+      const ledgers = ledgerTable?.findMany
+        ? await ledgerTable.findMany({
+            where: { id: { in: options.ledgerIds }, status: 'PENDING' },
+          })
+        : [];
+      allowedOrderIds = [
+        ...new Set(ledgers.map((l: any) => l.orderId).filter(Boolean) as string[]),
+      ];
+      if (allowedOrderIds.length === 0) return result;
+    } else if (!autoExecute) {
+      // 手动放行驱动：仅候选「存在未移除 item 且所属批次 status=EXECUTING 且 settlementMethod=WX_PROFIT_SHARING」
+      const batchTable = (this.prisma as any).profitSharingBatch;
+      const itemTable = (this.prisma as any).profitSharingBatchItem;
+      if (!batchTable?.findMany || !itemTable?.findMany) return result;
+      const executingBatches = await batchTable.findMany({
+        where: { status: 'EXECUTING', settlementMethod: 'WX_PROFIT_SHARING' },
+      });
+      if (!executingBatches.length) return result;
+      const items = await itemTable.findMany({
+        where: {
+          batchId: { in: executingBatches.map((b: any) => b.id) },
+          removedAt: null,
+        },
+      });
+      const ledgerIds: string[] = [
+        ...new Set(items.map((item: any) => item.ledgerId).filter(Boolean) as string[]),
+      ];
+      if (ledgerIds.length === 0) return result;
+      const ledgerTable = this.prisma.profitSharingLedger;
+      const ledgers = ledgerTable?.findMany
+        ? await ledgerTable.findMany({
+            where: { id: { in: ledgerIds }, status: 'PENDING' },
+          })
+        : [];
+      allowedOrderIds = [
+        ...new Set(ledgers.map((l: any) => l.orderId).filter(Boolean) as string[]),
+      ];
+      if (allowedOrderIds.length === 0) return result;
+    }
+
+    const orderWhere: Record<string, any> = {
+      status: 'COMPLETED',
+      profitSharable: true,
+      paySubMchid: { not: null },
+      totalAmountFen: { gt: 0 },
+      confirmedAt: { lte: cutoff },
+    };
+    if (allowedOrderIds) orderWhere.id = { in: allowedOrderIds };
+
     const orders = await this.prisma.order.findMany({
-      where: {
-        status: 'COMPLETED',
-        profitSharable: true,
-        paySubMchid: { not: null },
-        totalAmountFen: { gt: 0 },
-        confirmedAt: { lte: cutoff },
-      },
+      where: orderWhere,
       select: {
         id: true,
         orderNo: true,
@@ -500,6 +593,7 @@ export class ProfitSharingExecutionService {
           );
           if (failedRecord?.id) result.createdIds.add(failedRecord.id);
           result.failed += 1;
+          await this.syncBatchesForOrderId(order.id, now);
           continue;
         }
         const transactionId = order.paidTransactionId ?? null;
@@ -516,6 +610,7 @@ export class ProfitSharingExecutionService {
           );
           if (failedRecord?.id) result.createdIds.add(failedRecord.id);
           result.failed += 1;
+          await this.syncBatchesForOrderId(order.id, now);
           continue;
         }
 
@@ -548,6 +643,7 @@ export class ProfitSharingExecutionService {
           );
           if (failedRecord?.id) result.createdIds.add(failedRecord.id);
           result.failed += 1;
+          await this.syncBatchesForOrderId(order.id, now);
           continue;
         }
 
@@ -946,6 +1042,7 @@ export class ProfitSharingExecutionService {
           retryCount: { increment: 1 },
         },
       });
+      await this.syncBatchesForOrderId(record.orderId, new Date());
       return updated;
     }
     try {
@@ -968,7 +1065,7 @@ export class ProfitSharingExecutionService {
       this.logger.warn(
         `分账请求失败 order=${record.orderNo} out=${record.outOrderNo}: ${errorMsgOf(err)}`,
       );
-      return this.prisma.profitSharingOrder.update({
+      const updated = await this.prisma.profitSharingOrder.update({
         where: { id: record.id },
         data: {
           status: 'FAILED',
@@ -978,6 +1075,8 @@ export class ProfitSharingExecutionService {
           retryCount: { increment: 1 },
         },
       });
+      await this.syncBatchesForOrderId(record.orderId, new Date());
+      return updated;
     }
   }
 
@@ -989,7 +1088,7 @@ export class ProfitSharingExecutionService {
         outOrderNo: record.outOrderNo,
         description: `分账完结-${record.orderNo}`,
       });
-      return this.prisma.profitSharingOrder.update({
+      const updated = await this.prisma.profitSharingOrder.update({
         where: { id: record.id },
         data: {
           status: 'UNFROZEN',
@@ -999,11 +1098,13 @@ export class ProfitSharingExecutionService {
           lastErrorMsg: null,
         },
       });
+      await this.syncBatchesForOrderId(record.orderId, new Date());
+      return updated;
     } catch (err) {
       this.logger.warn(
         `解冻请求失败 order=${record.orderNo} out=${record.outOrderNo}: ${errorMsgOf(err)}`,
       );
-      return this.prisma.profitSharingOrder.update({
+      const updated = await this.prisma.profitSharingOrder.update({
         where: { id: record.id },
         data: {
           status: 'UNFREEZE_FAILED',
@@ -1013,6 +1114,8 @@ export class ProfitSharingExecutionService {
           retryCount: { increment: 1 },
         },
       });
+      await this.syncBatchesForOrderId(record.orderId, new Date());
+      return updated;
     }
   }
 
@@ -1025,7 +1128,7 @@ export class ProfitSharingExecutionService {
   ): Promise<any> {
     const evaluation = evaluateBrandProfitSharingResponse(res);
     if (evaluation.status === 'FINISHED') {
-      return this.prisma.profitSharingOrder.update({
+      const updated = await this.prisma.profitSharingOrder.update({
         where: { id: record.id },
         data: {
           status: 'FINISHED',
@@ -1036,9 +1139,11 @@ export class ProfitSharingExecutionService {
           lastErrorMsg: null,
         },
       });
+      await this.syncBatchesForOrderId(record.orderId, now);
+      return updated;
     }
     if (evaluation.status === 'FAILED') {
-      return this.prisma.profitSharingOrder.update({
+      const updated = await this.prisma.profitSharingOrder.update({
         where: { id: record.id },
         data: {
           status: 'FAILED',
@@ -1046,9 +1151,11 @@ export class ProfitSharingExecutionService {
           rawResponse: res as any,
           lastErrorCode: evaluation.errorCode ?? 'RECEIVER_CLOSED',
           lastErrorMsg: evaluation.errorMsg ?? '分账失败',
-          ...(fromRequest ? { retryCount: { increment: 1 } } : { retryCount: { increment: 1 } }),
+          retryCount: { increment: 1 },
         },
       });
+      await this.syncBatchesForOrderId(record.orderId, now);
+      return updated;
     }
     // PROCESSING：保持 REQUESTED 待下一轮查询
     return this.prisma.profitSharingOrder.update({
@@ -1061,6 +1168,148 @@ export class ProfitSharingExecutionService {
         lastErrorMsg: null,
       },
     });
+  }
+
+  // ============================================
+  // 批次状态回流：ProfitSharingOrder 终态同步批次 SETTLED / PARTIAL_FAILED
+  // ============================================
+
+  /** 订单执行记录终态变化后，同步该流水所属 EXECUTING/PARTIAL_FAILED 微信批次状态（异常不抛出） */
+  private async syncBatchesForOrderId(orderId: string, now = new Date()): Promise<void> {
+    try {
+      const itemTable = (this.prisma as any).profitSharingBatchItem;
+      const batchTable = (this.prisma as any).profitSharingBatch;
+      if (!itemTable?.findMany || !batchTable?.findMany) return;
+      const ledger = await this.prisma.profitSharingLedger.findUnique({ where: { orderId } });
+      if (!ledger) return;
+      const items = await itemTable.findMany({
+        where: { ledgerId: ledger.id, removedAt: null },
+      });
+      if (!Array.isArray(items) || items.length === 0) return;
+      const batchIds = [...new Set(items.map((item: any) => item.batchId))];
+      const batches = await batchTable.findMany({ where: { id: { in: batchIds } } });
+      for (const batch of batches) {
+        if (
+          batch.settlementMethod === 'WX_PROFIT_SHARING' &&
+          ['EXECUTING', 'PARTIAL_FAILED'].includes(batch.status)
+        ) {
+          await this.syncBatchStatus(batch.id, now);
+        }
+      }
+    } catch (err) {
+      this.logger.warn(`批次状态回流异常（不中断分账引擎）orderId=${orderId}: ${errorMsgOf(err)}`);
+    }
+  }
+
+  /**
+   * 按批次内所有明细对应流水的执行记录重算批次状态：
+   *   - 全部 FINISHED/UNFROZEN → SETTLED（并同步全份额结清流水 ledger.status=SETTLED_OFFLINE）；
+   *   - 任一 FAILED/UNFREEZE_FAILED/CANCELLED（或无流水/流水作废）→ PARTIAL_FAILED；
+   *   - 仍在请求中（REQUESTED/PENDING）→ 保持 EXECUTING。
+   * 重试成功后（FINISHED）可再次调用回到 SETTLED。
+   */
+  async syncBatchStatus(batchId: string, now = new Date()): Promise<any> {
+    const batch = await this.prisma.profitSharingBatch.findUnique({ where: { id: batchId } });
+    if (!batch) return null;
+    if (batch.settlementMethod !== 'WX_PROFIT_SHARING') return batch;
+    if (!['EXECUTING', 'PARTIAL_FAILED', 'SETTLED'].includes(batch.status)) return batch;
+    const items = await this.prisma.profitSharingBatchItem.findMany({
+      where: { batchId, removedAt: null },
+    });
+    if (!items.length) return batch;
+    const ledgerIds = items.map((item: any) => item.ledgerId);
+    const ledgers = await this.prisma.profitSharingLedger.findMany({
+      where: { id: { in: ledgerIds } },
+    });
+    const ledgerMap = new Map(ledgers.map((l: any) => [l.id, l]));
+    const orderIds = ledgers.map((l: any) => l.orderId).filter(Boolean);
+    const orders = orderIds.length
+      ? await this.prisma.profitSharingOrder.findMany({
+          where: { orderId: { in: orderIds } },
+        })
+      : [];
+    const orderByOrderId = new Map(orders.map((o: any) => [o.orderId, o]));
+
+    let allSettled = items.length > 0;
+    let anyFailed = false;
+    for (const item of items) {
+      const ledger = ledgerMap.get(item.ledgerId);
+      if (!ledger || ledger.status === 'VOID') {
+        allSettled = false;
+        anyFailed = true;
+        continue;
+      }
+      const order = orderByOrderId.get(ledger.orderId);
+      const status = order?.status;
+      if (status === 'FINISHED' || status === 'UNFROZEN') continue;
+      allSettled = false;
+      if (status === 'FAILED' || status === 'UNFREEZE_FAILED' || status === 'CANCELLED') {
+        anyFailed = true;
+      }
+    }
+
+    let nextStatus = batch.status;
+    if (allSettled) nextStatus = 'SETTLED';
+    else if (anyFailed) nextStatus = 'PARTIAL_FAILED';
+    else if (batch.status === 'PARTIAL_FAILED') nextStatus = 'EXECUTING';
+
+    if (nextStatus === batch.status) {
+      if (nextStatus === 'SETTLED') {
+        await this.syncFullySettledLedgers(
+          ledgerIds,
+          now,
+          batch.settledBy ?? null,
+          batch.settleNote ?? null,
+        );
+      }
+      return batch;
+    }
+    const updated = await this.prisma.profitSharingBatch.update({
+      where: { id: batch.id },
+      data: {
+        status: nextStatus,
+        ...(nextStatus === 'SETTLED' ? { settledAt: now } : {}),
+      },
+    });
+    if (nextStatus === 'SETTLED') {
+      await this.syncFullySettledLedgers(
+        ledgerIds,
+        now,
+        batch.settledBy ?? null,
+        batch.settleNote ?? null,
+      );
+    }
+    return updated;
+  }
+
+  /** 微信分账完成后：把「全部正数受益方份额均已结清」的流水同步置 SETTLED_OFFLINE（兼容展示字段） */
+  private async syncFullySettledLedgers(
+    ledgerIds: string[],
+    now: Date,
+    settledBy: string | null,
+    settleNote: string | null,
+  ): Promise<void> {
+    if (ledgerIds.length === 0) return;
+    const ledgers = await this.prisma.profitSharingLedger.findMany({
+      where: { id: { in: ledgerIds } },
+    });
+    if (!ledgers.length) return;
+    const itemsMap = await loadItemsWithBatchesForLedgers(this.prisma, ledgerIds);
+    const orderStatusMap = await loadOrderStatusMapForLedgers(this.prisma, ledgers);
+    for (const ledger of ledgers) {
+      if (ledger.status === 'VOID' || ledger.status === 'SETTLED_OFFLINE') continue;
+      const states = deriveLedgerShareStates(ledger, itemsMap.get(ledger.id) ?? [], orderStatusMap);
+      if (!isLedgerFullySettled(ledger, states)) continue;
+      await this.prisma.profitSharingLedger.update({
+        where: { id: ledger.id },
+        data: {
+          status: 'SETTLED_OFFLINE',
+          settledAt: ledger.settledAt ?? now,
+          settledBy: ledger.settledBy ?? settledBy,
+          settleNote: ledger.settleNote ?? settleNote,
+        },
+      });
+    }
   }
 
   // ============================================
@@ -1157,7 +1406,7 @@ export class ProfitSharingExecutionService {
       const payeeSubMchid =
         resolvePayeeSubMchid({ payeeSubMchid: record.payeeSubMchid, brandMchid }) || brandMchid;
       if (!brandMchid) {
-        return this.prisma.profitSharingOrder.update({
+        const updated = await this.prisma.profitSharingOrder.update({
           where: { id: record.id },
           data: {
             status: 'FAILED',
@@ -1167,6 +1416,8 @@ export class ProfitSharingExecutionService {
             retryCount: { increment: 1 },
           },
         });
+        await this.syncBatchesForOrderId(record.orderId, now);
+        return updated;
       }
       const next: any = { ...record, brandMchid, payeeSubMchid: payeeSubMchid || null, receivers };
       if (receivers.length === 0) {
@@ -1183,7 +1434,7 @@ export class ProfitSharingExecutionService {
             payeeType,
           });
           if (!resolved.ok) {
-            return this.prisma.profitSharingOrder.update({
+            const updated = await this.prisma.profitSharingOrder.update({
               where: { id: record.id },
               data: {
                 status: 'FAILED',
@@ -1192,6 +1443,8 @@ export class ProfitSharingExecutionService {
                 retryCount: { increment: 1 },
               },
             });
+            await this.syncBatchesForOrderId(record.orderId, now);
+            return updated;
           }
           receivers = resolved.receivers;
           next.receivers = receivers;
