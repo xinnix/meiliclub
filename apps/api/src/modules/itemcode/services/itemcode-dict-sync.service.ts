@@ -232,6 +232,8 @@ export class ItemcodeDictSyncService {
       const store = e.dealerExternalId
         ? await this.prisma.store.findUnique({ where: { externalId: e.dealerExternalId } })
         : null;
+      // 人员主档批 2：字典项带 personExtId 时写入 person_ext_id（旧字典无该字段 → 保持原值不动）
+      const personData = e.personExtId != null ? { personExtId: e.personExtId } : {};
       const data = {
         salerCode: e.salerCode,
         name: e.name,
@@ -242,6 +244,7 @@ export class ItemcodeDictSyncService {
         status: e.status,
         isActive: sourceActive(e.status),
         sourceUpdatedAt: parseSourceTime(e.updateTime),
+        ...personData,
       };
       await this.prisma.storeStaff.upsert({
         where: { externalId: e.externalId },

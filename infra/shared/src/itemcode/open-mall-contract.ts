@@ -130,6 +130,8 @@ export const ExpertDictSchema = z.object({
   storeName: z.string().nullable(),
   status: z.string(),
   updateTime: sourceTimeSchema,
+  /** 人员主档ID（= user_expert.personId；为空/未回填时不带，向后兼容） */
+  personExtId: z.number().int().positive().optional(),
 });
 export type ExpertDict = z.infer<typeof ExpertDictSchema>;
 
@@ -385,6 +387,8 @@ export type StaffWecomSessionRequest = z.infer<typeof StaffWecomSessionRequestSc
 export const StaffWecomSessionResponseSchema = z.object({
   /** 企微成员 userid（非 openid） */
   userid: z.string().min(1),
+  /** 企微通讯录手机号（人员主档批 2 契约，批 3 登录/配对用；旧响应无此字段，可选） */
+  mobile: z.string().optional(),
 });
 export type StaffWecomSessionResponse = z.infer<typeof StaffWecomSessionResponseSchema>;
 
@@ -743,6 +747,8 @@ export const StaffTicketPayloadSchema = z.object({
     phone: z.string().nullable(),
     /** 企微成员 userid（企微内 wx.qy.login 换票时签发；旧票无此字段，可选） */
     qywxUserId: z.string().min(1).optional(),
+    /** 人员主档ID（= staff_staff.personId；为空/未回填时不带，向后兼容） */
+    personExtId: z.number().int().positive().optional(),
   }),
   org: z.object({
     dealerId: z.number().int(),

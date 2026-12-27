@@ -52,6 +52,17 @@
 schema 与 `EXAMPLE_*` 常量里。mall 侧字典缓存表：`channel_dealers` / `stores`(扩展列) /
 `channel_store_staff` / `itemcode_products`，同步状态表 `itemcode_sync_cursor`。
 
+**人员主档批 2 可选字段**（均为 optional 向后兼容，旧响应/旧票/旧字典缺省仍合法，两仓同步改）：
+
+- `dict/experts` 每项 `personExtId?: number`（正整数；= mono `user_expert.personId`，为空/未回填时不带）→ 写入
+  `channel_store_staff.person_ext_id`；旧字典无该字段时保持原值不动。
+- 员工票 `payload.staff.personExtId?: number`（正整数；= mono `staff_staff.personId`，为空/未回填时不带）→
+  `StaffSessionService.exchange` 写入 `staff_accounts.person_ext_id`；旧票缺省保持原值。
+- `POST /api/open/staff/wecom-session` 响应 `mobile?: string`（企微通讯录手机号，批 3 登录/配对用）。
+
+注：本仓开放字典无 guide 字典（`DICT_ENDPOINTS` 仅 dealers/experts/products）；mono 若新增 guide
+字典再随契约同步。meiliclub 三表 `person_ext_id` 可空列见迁移 `20270105120000_person_master_person_ext_id`。
+
 **码段语义**（2026-11-30 钉死）：`code.*` 请求侧的 `code` = 码链接
 `https://yima.luolifen.cn/verify/{segment}` 路径末段（AES 加密后的 base64url 密文段），
 与现有 `/app/` `verifyCode` 入参一致，中台侧先 `decryptCode` 再查码；**响应里的 `code`

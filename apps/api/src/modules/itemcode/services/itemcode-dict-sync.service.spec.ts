@@ -138,6 +138,27 @@ describe('itemcode-dict-sync 增量同步', () => {
     expect(call.update.phone).toBe('13800000001');
   });
 
+  it('experts 字典带 personExtId → 写入 StoreStaff.personExtId（create/update）', async () => {
+    const item = { ...EXAMPLE_EXPERTS_PAGE.items[0], personExtId: 701 };
+    const client = makeClient([{ items: [item], hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await svc.syncIncremental('experts');
+
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.create.personExtId).toBe(701);
+    expect(call.update.personExtId).toBe(701);
+  });
+
+  it('旧字典无 personExtId → 不写该字段（保持原值）', async () => {
+    const client = makeClient([{ items: EXAMPLE_EXPERTS_PAGE.items, hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await svc.syncIncremental('experts');
+
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.create.personExtId).toBeUndefined();
+    expect(call.update.personExtId).toBeUndefined();
+  });
+
   it('products 全字段 upsert（货号/积分/电商标记）', async () => {
     const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
     const svc = new ItemcodeDictSyncService(prisma, client);

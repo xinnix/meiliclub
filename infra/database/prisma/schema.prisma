@@ -1721,6 +1721,7 @@ model Employee {
   skills             String? // 技能标签（逗号分隔，如「售后,退换货」），客服升级按意图匹配顾问
   wecomUserid        String   @unique @map("wecom_userid") // 企微成员 userid，生成「联系我」二维码的依据
   phone              String? // 手机号（企微通讯录同步；与 StoreStaff.phone 配对的钥匙）
+  personExtId        Int?     @map("person_ext_id") // 一物一码人员主档 base_person.id（回填/写路径补；可空，只增列不动旧键）
   wecomDeptId        Int?     @map("wecom_dept_id") // 企微部门 id（同步时取候选中树深最深者；无外键，对齐 externalId 外部 id 缓存惯例）
   qrUrl              String?  @map("qr_url") // 活码二维码 URL（lazy 生成后缓存）
   contactWayConfigId String?  @map("contact_way_config_id") // 企微 contact_way config_id（scene=2 二维码）
@@ -1748,6 +1749,7 @@ model Employee {
 
   @@index([isActive, sort])
   @@index([phone])
+  @@index([personExtId])
   @@index([wecomDeptId])
   @@map("employees")
 }
@@ -2931,6 +2933,7 @@ model StoreStaff {
   status          String? // 源端状态透传
   isActive        Boolean   @default(true)
   employeeId      String?   @map("employee_id") // 配对的企微成员（手机号自动配对 / admin 指认；A-P3）
+  personExtId     Int?      @map("person_ext_id") // 一物一码人员主档 base_person.id（专家字典/回填补；可空，只增列不动旧键）
   sourceUpdatedAt DateTime? @map("source_updated_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
@@ -2943,6 +2946,7 @@ model StoreStaff {
   @@index([storeId])
   @@index([phone])
   @@index([employeeId])
+  @@index([personExtId])
   @@map("channel_store_staff")
 }
 
@@ -3254,6 +3258,7 @@ model StaffAccount {
   scope      String // HQ | DEALER | STORE | SELF（票 scope = 会话 tier）
   isActive   Boolean  @default(true) @map("is_active") // 守卫 60 秒影子校验读它
   wecomUserid String? @map("wecom_userid") // 企微成员 userid（员工票带 qywxUserId 时回填；通知接收人直连用）
+  personExtId Int?    @map("person_ext_id") // 一物一码人员主档 base_person.id（员工票/回填补；可空，只增列不动旧键）
   lastSeenAt DateTime @default(now()) @map("last_seen_at") // 最近一次换会话时间
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
@@ -3266,6 +3271,7 @@ model StaffAccount {
 
   @@index([isActive])
   @@index([wecomUserid])
+  @@index([personExtId])
   @@map("staff_accounts")
 }
 
