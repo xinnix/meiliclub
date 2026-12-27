@@ -38,6 +38,9 @@ import {
   ReleaseSettlementBatchesSchema,
   SettlementBatchInvoiceFieldsSchema,
   StaffSettlementBatchListQuerySchema,
+  StaffSettlementLedgerItemSchema,
+  StaffSettlementLedgerListQuerySchema,
+  StaffSettlementLedgerListResultSchema,
   SubmitSettlementBatchInvoiceSchema,
   UpdateSettlementBatchInvoiceSchema,
 } from './settlement.js';
@@ -696,5 +699,77 @@ describe('手动分账批次契约', () => {
     });
     expect(view.status).toBe('DRAFT');
     expect(view.invoiceImageUrls).toEqual([]);
+  });
+});
+
+describe('员工端分账明细列表契约', () => {
+  it('query 缺省字段可不传（service 兜底 ALL/1/20）；coerce 字符串数字；上限 50', () => {
+    expect(StaffSettlementLedgerListQuerySchema.parse({})).toEqual({});
+    expect(
+      StaffSettlementLedgerListQuerySchema.parse({
+        status: 'IN_BATCH',
+        page: '2',
+        pageSize: '50',
+      }),
+    ).toEqual({ status: 'IN_BATCH', page: 2, pageSize: 50 });
+    expect(StaffSettlementLedgerListQuerySchema.parse(undefined)).toBeUndefined();
+  });
+
+  it('query 非法 status / page / pageSize > 50 被拒绝', () => {
+    expect(StaffSettlementLedgerListQuerySchema.safeParse({ status: 'UNKNOWN' }).success).toBe(
+      false,
+    );
+    expect(StaffSettlementLedgerListQuerySchema.safeParse({ page: '0' }).success).toBe(false);
+    expect(StaffSettlementLedgerListQuerySchema.safeParse({ pageSize: '51' }).success).toBe(false);
+  });
+
+  it('item schema 含 shareBatchId / orderStatus，list result 含 summary', () => {
+    const item = {
+      id: 'l1',
+      orderNo: 'WS20261227A',
+      source: 'MINIAPP',
+      status: 'PENDING',
+      calcBaseFen: 10000,
+      dealerRateBps: 1000,
+      dealerAmountFen: 1000,
+      storeRateBps: 500,
+      storeAmountFen: 500,
+      beauticianRateBps: 0,
+      beauticianAmountFen: 0,
+      brandAmountFen: 8500,
+      dealerName: '华东经销商',
+      storeName: '滨江店',
+      beauticianName: null,
+      recordedAt: '2026-12-27T00:00:00.000Z',
+      settledAt: null,
+      settleNote: null,
+      viewerRole: 'DEALER',
+      viewerAmountFen: 1000,
+      shareSettleState: 'IN_BATCH',
+      shareBatchNo: 'PB20261227-0001',
+      shareBatchId: 'b1',
+      orderStatus: 'FINISHED',
+    };
+    expect(StaffSettlementLedgerItemSchema.parse(item)).toEqual(item);
+    expect(
+      StaffSettlementLedgerItemSchema.parse({ ...item, shareBatchId: null, orderStatus: null }),
+    ).toMatchObject({ shareBatchId: null, orderStatus: null });
+    expect(
+      StaffSettlementLedgerItemSchema.safeParse({ ...item, shareBatchId: undefined }).success,
+    ).toBe(false);
+
+    const result = {
+      list: [item],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      summary: {
+        pendingAmountFen: 0,
+        inBatchAmountFen: 1000,
+        settledAmountFen: 0,
+        pendingOrderCount: 1,
+      },
+    };
+    expect(StaffSettlementLedgerListResultSchema.parse(result)).toEqual(result);
   });
 });

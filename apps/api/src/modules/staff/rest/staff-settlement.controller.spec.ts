@@ -15,6 +15,18 @@ function setup() {
       invoiceNo: body.invoiceNo,
     })),
     getLedgerDetailForStaff: vi.fn(async (_staff: any, id: string) => ({ id })),
+    listLedgersForStaff: vi.fn(async (_staff: any, query: any) => ({
+      list: [],
+      total: 0,
+      page: query?.page ?? 1,
+      pageSize: query?.pageSize ?? 20,
+      summary: {
+        pendingAmountFen: 0,
+        inBatchAmountFen: 0,
+        settledAmountFen: 0,
+        pendingOrderCount: 0,
+      },
+    })),
   };
   const fileStorage: any = {
     upload: vi.fn(async (file: any, dir: string) => ({
@@ -107,5 +119,31 @@ describe('StaffSettlementController', () => {
     const { controller, service } = setup();
     await controller.getLedgerDetail(STAFF, 'l1');
     expect(service.getLedgerDetailForStaff).toHaveBeenCalledWith(STAFF, 'l1');
+  });
+
+  it('GET ledgers：coerce 解析 query 并委托 service；缺省查询透传空对象由 service 兜底默认值', async () => {
+    const { controller, service } = setup();
+    await controller.listLedgers(STAFF, {});
+    expect(service.listLedgersForStaff).toHaveBeenCalledWith(STAFF, {});
+
+    await controller.listLedgers(STAFF, {
+      status: 'IN_BATCH',
+      page: '2',
+      pageSize: '50',
+    });
+    expect(service.listLedgersForStaff).toHaveBeenLastCalledWith(STAFF, {
+      status: 'IN_BATCH',
+      page: 2,
+      pageSize: 50,
+    });
+  });
+
+  it('GET ledgers：非法 status / page / pageSize → ValidationException', () => {
+    const { controller, service } = setup();
+    expect(() => controller.listLedgers(STAFF, { status: 'UNKNOWN' })).toThrow(ValidationException);
+    expect(() => controller.listLedgers(STAFF, { page: '0' })).toThrow(ValidationException);
+    expect(() => controller.listLedgers(STAFF, { pageSize: '51' })).toThrow(ValidationException);
+    expect(() => controller.listLedgers(STAFF, { pageSize: '-1' })).toThrow(ValidationException);
+    expect(service.listLedgersForStaff).not.toHaveBeenCalled();
   });
 });

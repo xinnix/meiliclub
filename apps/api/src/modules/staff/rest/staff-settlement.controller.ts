@@ -17,7 +17,10 @@ import { StaffSettlementService } from '../services/staff-settlement.service';
 import { FileStorageService } from '../../../shared/services/file-storage.service';
 import { ValidationException } from '../../../core/exceptions';
 import { detectWebImageFormat } from '../../../shared/utils/image-format';
-import { StaffSettlementBatchListQuerySchema } from '@meiliclub/shared';
+import {
+  StaffSettlementBatchListQuerySchema,
+  StaffSettlementLedgerListQuerySchema,
+} from '@meiliclub/shared';
 
 /** 发票图片规则：JPG/PNG/WEBP，≤5MB，按真实字节魔数校验 */
 const INVOICE_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -29,6 +32,7 @@ const MAX_INVOICE_IMAGE_SIZE = 5 * 1024 * 1024;
  * - GET  /batches/:id               批次详情（含明细与流水信息）
  * - POST /batches/:id/invoice       经销商/店长向本人 DRAFT 批次提交发票 → INVOICED
  * - POST /invoice-media             发票图片上传（multipart file，落 uploads/settlement-invoices/）
+ * - GET  /ledgers                   订单级分账明细列表（按身份范围 + 份额状态筛选 + 汇总）
  * - GET  /ledger/:id                单条流水只读详情（原 item 121 入口保留）
  * 范围校验在 StaffSettlementService（HQ/DEALER/STORE/SELF-expert，不走后台权限）。
  */
@@ -76,6 +80,17 @@ export class StaffSettlementController {
     }
     const result = await this.fileStorage.upload(file, 'settlement-invoices');
     return { url: result.url };
+  }
+
+  @Get('ledgers')
+  listLedgers(@Staff() staff: StaffIdentity, @Query() query: Record<string, any>) {
+    const parsed = StaffSettlementLedgerListQuerySchema.safeParse(query ?? {});
+    if (!parsed.success) {
+      throw new ValidationException(
+        parsed.error.issues?.[0]?.message ?? '分账明细列表查询参数不合法',
+      );
+    }
+    return this.staffSettlement.listLedgersForStaff(staff, parsed.data);
   }
 
   @Get('ledger/:id')
