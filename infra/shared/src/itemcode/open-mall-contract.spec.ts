@@ -335,3 +335,58 @@ describe('员工端企微登录契约 staff_wecom_session（mono → meiliclub �
     expect(StaffWecomSessionResponseSchema.safeParse({ userid: '' }).success).toBe(false);
   });
 });
+
+describe('人员主档批 2 契约可选字段（向后兼容）', () => {
+  it('experts 字典 personExtId 可选：旧字典缺省仍通过，带正整数通过', () => {
+    const base = EXAMPLE_EXPERTS_PAGE.items[0];
+    // 旧字典（无 personExtId）兼容
+    expect(ExpertsPageSchema.parse({ items: [base], hasMore: false }).items[0].personExtId).toBe(
+      undefined,
+    );
+    // 新字典带 personExtId
+    expect(
+      ExpertsPageSchema.parse({ items: [{ ...base, personExtId: 701 }], hasMore: false }).items[0]
+        .personExtId,
+    ).toBe(701);
+    // 字段口径与 mono 一致：int().positive().optional()（非正整数/字符串/null 拒绝）
+    for (const bad of ['701', 0, -1, 7.5, null]) {
+      expect(
+        ExpertsPageSchema.safeParse({ items: [{ ...base, personExtId: bad }], hasMore: false })
+          .success,
+        `personExtId=${JSON.stringify(bad)} 应被拒`,
+      ).toBe(false);
+    }
+  });
+
+  it('员工票 staff.personExtId 可选：旧票缺省仍通过，带正整数通过', () => {
+    const oldTicket = StaffTicketPayloadSchema.parse(EXAMPLE_STAFF_TICKET_PAYLOAD);
+    expect(oldTicket.staff.personExtId).toBeUndefined();
+
+    const withPerson = StaffTicketPayloadSchema.parse({
+      ...EXAMPLE_STAFF_TICKET_PAYLOAD,
+      staff: { ...EXAMPLE_STAFF_TICKET_PAYLOAD.staff, personExtId: 801 },
+    });
+    expect(withPerson.staff.personExtId).toBe(801);
+
+    for (const bad of ['801', 0, -1, 7.5, null]) {
+      expect(
+        StaffTicketPayloadSchema.safeParse({
+          ...EXAMPLE_STAFF_TICKET_PAYLOAD,
+          staff: { ...EXAMPLE_STAFF_TICKET_PAYLOAD.staff, personExtId: bad },
+        }).success,
+        `personExtId=${JSON.stringify(bad)} 应被拒`,
+      ).toBe(false);
+    }
+  });
+
+  it('wecom-session 响应 mobile 可选：旧响应缺省仍通过，带值也通过', () => {
+    const oldResp = StaffWecomSessionResponseSchema.parse({ userid: 'zhangxl' });
+    expect(oldResp.mobile).toBeUndefined();
+
+    const newResp = StaffWecomSessionResponseSchema.parse({
+      userid: 'zhangxl',
+      mobile: '13800000001',
+    });
+    expect(newResp.mobile).toBe('13800000001');
+  });
+});

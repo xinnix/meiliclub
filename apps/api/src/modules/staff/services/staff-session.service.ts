@@ -101,6 +101,9 @@ export class StaffSessionService {
     const now = new Date();
     // 企微登录身份回填：票带 staff.qywxUserId 时写入影子行（旧票无此字段 → 不清空既有值）
     const wecomData = payload.staff.qywxUserId ? { wecomUserid: payload.staff.qywxUserId } : {};
+    // 人员主档批 2：票带 staff.personExtId 时写入 person_ext_id（旧票无此字段 → 保持原值）
+    const personData =
+      payload.staff.personExtId != null ? { personExtId: payload.staff.personExtId } : {};
     const existing = await this.prisma.staffAccount.findUnique({
       where: { staffExtId: payload.staff.extId },
       select: { isActive: true },
@@ -127,6 +130,7 @@ export class StaffSessionService {
         scope: payload.scope,
         isActive: true,
         ...wecomData,
+        ...personData,
         lastSeenAt: now,
       },
       update: {
@@ -144,6 +148,7 @@ export class StaffSessionService {
         scope: payload.scope,
         isActive: true,
         ...wecomData,
+        ...personData,
         lastSeenAt: now,
       },
     });

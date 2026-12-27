@@ -371,6 +371,34 @@ describe('StaffSessionService.exchange 企微身份回填（staff.qywxUserId →
   });
 });
 
+describe('StaffSessionService.exchange 人员主档回填（staff.personExtId → personExtId）', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  it('票 staff 内带 personExtId → upsert 写入 StaffAccount.personExtId', async () => {
+    const { service, upsert } = buildService();
+    await service.exchange(
+      signTicket({
+        jti: 'jti-person-1',
+        staff: { ...EXAMPLE_STAFF_TICKET_PAYLOAD.staff, personExtId: 701 },
+      }),
+    );
+    const args = upsert.mock.calls[0][0];
+    expect(args.create.personExtId).toBe(701);
+    expect(args.update.personExtId).toBe(701);
+  });
+
+  it('旧票 staff 内无 personExtId → 不写 personExtId（保持原值）', async () => {
+    const { service, upsert } = buildService();
+    await service.exchange(signTicket({ jti: 'jti-person-2' }));
+    const args = upsert.mock.calls[0][0];
+    expect(args.create.personExtId).toBeUndefined();
+    expect(args.update.personExtId).toBeUndefined();
+  });
+});
+
 describe('StaffSessionService.exchange 企微登录即配对（wecomUserid → Employee + expert extId → StoreStaff）', () => {
   beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
