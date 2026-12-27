@@ -19,6 +19,10 @@ import {
   EXAMPLE_INSPECT_RESULT,
   EXAMPLE_PRODUCTS_PAGE,
   EXAMPLE_STAFF_TICKET_PAYLOAD,
+  EXAMPLE_STAFF_WECOM_OAUTH_URL_REQUEST,
+  EXAMPLE_STAFF_WECOM_OAUTH_URL_RESPONSE,
+  EXAMPLE_STAFF_WECOM_OAUTH_USER_REQUEST,
+  EXAMPLE_STAFF_WECOM_OAUTH_USER_RESPONSE,
   EXAMPLE_STAFF_WECOM_SESSION_REQUEST,
   EXAMPLE_STAFF_WECOM_SESSION_RESPONSE,
   EXAMPLE_VERIFY_RESULT,
@@ -42,9 +46,15 @@ import {
   STAFF_TICKET_KEY_SUFFIX,
   STAFF_TICKET_SCOPE,
   STAFF_TICKET_TTL_SECONDS,
+  STAFF_WECOM_OAUTH_URL_ENDPOINT,
+  STAFF_WECOM_OAUTH_USER_ENDPOINT,
   STAFF_WECOM_SESSION_ENDPOINT,
   StaffQuerySchema,
   StaffTicketPayloadSchema,
+  StaffWecomOAuthUrlRequestSchema,
+  StaffWecomOAuthUrlResponseSchema,
+  StaffWecomOAuthUserRequestSchema,
+  StaffWecomOAuthUserResponseSchema,
   StaffWecomSessionRequestSchema,
   StaffWecomSessionResponseSchema,
   VerifyResultSchema,
@@ -333,6 +343,91 @@ describe('员工端企微登录契约 staff_wecom_session（mono → meiliclub �
     expect(StaffWecomSessionRequestSchema.safeParse({ code: 'x'.repeat(513) }).success).toBe(false);
     expect(StaffWecomSessionRequestSchema.safeParse({ code: 'x'.repeat(512) }).success).toBe(true);
     expect(StaffWecomSessionResponseSchema.safeParse({ userid: '' }).success).toBe(false);
+  });
+});
+
+describe('员工端企微 OAuth2 授权契约 staff_wecom_oauth（mono → meiliclub 入站签名端点）', () => {
+  it('端点路径钉死（全局 prefix api + open/staff/wecom-oauth-url|wecom-oauth-user）', () => {
+    expect(STAFF_WECOM_OAUTH_URL_ENDPOINT).toBe('/api/open/staff/wecom-oauth-url');
+    expect(STAFF_WECOM_OAUTH_USER_ENDPOINT).toBe('/api/open/staff/wecom-oauth-user');
+  });
+
+  it('请求/响应示例通过 schema', () => {
+    expect(StaffWecomOAuthUrlRequestSchema.parse(EXAMPLE_STAFF_WECOM_OAUTH_URL_REQUEST)).toEqual(
+      EXAMPLE_STAFF_WECOM_OAUTH_URL_REQUEST,
+    );
+    expect(StaffWecomOAuthUrlResponseSchema.parse(EXAMPLE_STAFF_WECOM_OAUTH_URL_RESPONSE)).toEqual(
+      EXAMPLE_STAFF_WECOM_OAUTH_URL_RESPONSE,
+    );
+    expect(StaffWecomOAuthUserRequestSchema.parse(EXAMPLE_STAFF_WECOM_OAUTH_USER_REQUEST)).toEqual(
+      EXAMPLE_STAFF_WECOM_OAUTH_USER_REQUEST,
+    );
+    expect(
+      StaffWecomOAuthUserResponseSchema.parse(EXAMPLE_STAFF_WECOM_OAUTH_USER_RESPONSE),
+    ).toEqual(EXAMPLE_STAFF_WECOM_OAUTH_USER_RESPONSE);
+  });
+
+  it('redirectUri 仅接受 http/https URL，state 非空且长度上限 128', () => {
+    expect(
+      StaffWecomOAuthUrlRequestSchema.safeParse({
+        redirectUri: 'https://staff.example.com/cb?a=1',
+        state: 's1',
+      }).success,
+    ).toBe(true);
+    expect(
+      StaffWecomOAuthUrlRequestSchema.safeParse({
+        redirectUri: 'http://staff.example.com/cb',
+        state: 's1',
+      }).success,
+    ).toBe(true);
+    for (const bad of ['ftp://staff.example.com/cb', 'javascript:alert(1)', 'not-a-url', '']) {
+      expect(
+        StaffWecomOAuthUrlRequestSchema.safeParse({ redirectUri: bad, state: 's1' }).success,
+        `redirectUri=${bad} 应被拒`,
+      ).toBe(false);
+    }
+    expect(
+      StaffWecomOAuthUrlRequestSchema.safeParse({
+        redirectUri: 'https://staff.example.com/cb',
+        state: '',
+      }).success,
+    ).toBe(false);
+    expect(
+      StaffWecomOAuthUrlRequestSchema.safeParse({
+        redirectUri: 'https://staff.example.com/cb',
+        state: '   ',
+      }).success,
+    ).toBe(false);
+    expect(
+      StaffWecomOAuthUrlRequestSchema.safeParse({
+        redirectUri: 'https://staff.example.com/cb',
+        state: 'x'.repeat(129),
+      }).success,
+    ).toBe(false);
+    expect(
+      StaffWecomOAuthUrlRequestSchema.safeParse({
+        redirectUri: 'https://staff.example.com/cb',
+        state: 'x'.repeat(128),
+      }).success,
+    ).toBe(true);
+  });
+
+  it('oauth-user 请求 code 非空且上限 512，响应 userid 必填、mobile/name 可选', () => {
+    expect(StaffWecomOAuthUserRequestSchema.safeParse({ code: '' }).success).toBe(false);
+    expect(StaffWecomOAuthUserRequestSchema.safeParse({ code: 'x'.repeat(513) }).success).toBe(
+      false,
+    );
+    expect(StaffWecomOAuthUserRequestSchema.safeParse({ code: 'x'.repeat(512) }).success).toBe(
+      true,
+    );
+    expect(StaffWecomOAuthUserResponseSchema.safeParse({}).success).toBe(false);
+    expect(StaffWecomOAuthUserResponseSchema.safeParse({ userid: '' }).success).toBe(false);
+    expect(StaffWecomOAuthUserResponseSchema.parse({ userid: 'zhangxl' })).toEqual({
+      userid: 'zhangxl',
+    });
+    expect(
+      StaffWecomOAuthUserResponseSchema.safeParse({ userid: 'zhangxl', mobile: null }).success,
+    ).toBe(false);
   });
 });
 
