@@ -4,6 +4,13 @@ import { onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice } from '@/api/mall'
+import {
+  getCartItemStatusLabel,
+  getSelectableCartItems,
+  isCartItemSelectable,
+  isCartItemSoldOut,
+  isCartItemUnavailable,
+} from '@/utils/cart-availability'
 
 definePage({
   style: {
@@ -18,16 +25,18 @@ const loading = ref(true)
 // 审核合规：未登录不再自动跳转登录页，展示可浏览空态，由用户主动选择登录
 const notLoggedIn = ref(false)
 
-const availableItems = computed(() => items.value.filter((i) => i.product?.status === 'ACTIVE'))
+// 可结算行（未下架且未售罄；旧后端无 stock 时按不限处理）
+const availableItems = computed(() => getSelectableCartItems(items.value))
 const allChecked = computed(
   () =>
     availableItems.value.length > 0 &&
     availableItems.value.every((i) => checkedIds.value.has(i.id)),
 )
 const checkedItems = computed(() => items.value.filter((i) => checkedIds.value.has(i.id)))
-const totalCount = computed(() => checkedItems.value.reduce((s, i) => s + i.quantity, 0))
+const checkedSelectableItems = computed(() => getSelectableCartItems(checkedItems.value))
+const totalCount = computed(() => checkedSelectableItems.value.reduce((s, i) => s + i.quantity, 0))
 const totalFen = computed(() =>
-  checkedItems.value.reduce((s, i) => s + (i.product?.priceFen ?? 0) * i.quantity, 0),
+  checkedSelectableItems.value.reduce((s, i) => s + (i.product?.priceFen ?? 0) * i.quantity, 0),
 )
 
 onShow(async () => {
@@ -71,6 +80,7 @@ function toggleAll() {
 }
 
 async function changeQuantity(item: CartItem, delta: number) {
+  if (!isCartItemSelectable(item)) return
   const next = item.quantity + delta
   if (next < 1 || next > 99) return
   const prev = item.quantity
@@ -94,11 +104,26 @@ async function removeItem(item: CartItem) {
 }
 
 function goCheckout() {
-  if (!checkedItems.value.length) {
-    uni.showToast({ title: '请先选择商品', icon: 'none' })
+  const blockedChecked = checkedItems.value.filter((i) => !isCartItemSelectable(i))
+  if (blockedChecked.some(isCartItemSoldOut)) {
+    uni.showToast({ title: '已售罄商品请先移除', icon: 'none' })
     return
   }
-  const ids = checkedItems.value.map((i) => i.id).join(',')
+  if (blockedChecked.length) {
+    uni.showToast({ title: '已下架商品请先移除', icon: 'none' })
+    return
+  }
+  if (!checkedSelectableItems.value.length) {
+    if (!availableItems.value.length && items.value.some(isCartItemSoldOut)) {
+      uni.showToast({ title: '已售罄商品请先移除', icon: 'none' })
+    } else if (!availableItems.value.length && items.value.length) {
+      uni.showToast({ title: '已下架商品请先移除', icon: 'none' })
+    } else {
+      uni.showToast({ title: '请先选择商品', icon: 'none' })
+    }
+    return
+  }
+  const ids = checkedSelectableItems.value.map((i) => i.id).join(',')
   uni.navigateTo({ url: `/pages/order/confirm/index?cart=1&ids=${ids}` })
 }
 
@@ -136,12 +161,12 @@ function goMall() {
           v-for="item in items"
           :key="item.id"
           class="card mb-3 flex items-center gap-3 rounded-xl p-3"
-          :class="{ 'opacity-50': item.product?.status !== 'ACTIVE' }"
+          :class="{ 'opacity-50': isCartItemUnavailable(item) }"
         >
           <view
             class="check-circle shrink-0"
-            :class="{ checked: checkedIds.has(item.id) && item.product?.status === 'ACTIVE' }"
-            @tap="item.product?.status === 'ACTIVE' && toggleCheck(item.id)"
+            :class="{ checked: checkedIds.has(item.id) && isCartItemSelectable(item) }"
+            @tap="isCartItemSelectable(item) && toggleCheck(item.id)"
           />
           <image
             class="h-160rpx w-160rpx shrink-0 rounded-lg"
@@ -153,16 +178,16 @@ function goMall() {
               {{ item.product?.name || '商品已删除' }}
             </text>
             <text
-              v-if="item.product?.status && item.product.status !== 'ACTIVE'"
+              v-if="getCartItemStatusLabel(item)"
               class="mt-1 block text-xs text-on-surface-variant"
             >
-              已下架
+              {{ getCartItemStatusLabel(item) }}
             </text>
             <view class="mt-2 flex items-center justify-between">
               <text class="text-base text-primary font-bold">
                 ¥{{ formatPrice(item.product?.priceFen ?? 0) }}
               </text>
-              <view v-if="item.product?.status === 'ACTIVE'" class="flex items-center gap-2">
+              <view v-if="isCartItemSelectable(item)" class="flex items-center gap-2">
                 <view class="stepper-btn" @tap="changeQuantity(item, -1)">
                   <text>−</text>
                 </view>

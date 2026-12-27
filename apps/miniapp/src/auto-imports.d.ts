@@ -74,12 +74,14 @@ declare global {
   const formatElapsed: typeof import('./composables/useAssistantVoice')['formatElapsed']
   const formatNoticeStartTime: typeof import('./composables/useChannelsLive')['formatNoticeStartTime']
   const formatPriceFen: typeof import('./utils/service-catalog')['formatPriceFen']
+  const getCartItemStatusLabel: typeof import('./utils/cart-availability')['getCartItemStatusLabel']
   const getChannelsLiveSnapshot: typeof import('./composables/useChannelsLive')['getChannelsLiveSnapshot']
   const getCurrentInstance: typeof import('vue')['getCurrentInstance']
   const getCurrentProductSlug: typeof import('./composables/useAssistantSheet')['getCurrentProductSlug']
   const getCurrentScope: typeof import('vue')['getCurrentScope']
   const getMyCode: typeof import('./utils/referral')['getMyCode']
   const getMyCodeSync: typeof import('./utils/referral')['getMyCodeSync']
+  const getSelectableCartItems: typeof import('./utils/cart-availability')['getSelectableCartItems']
   const getStaffSession: typeof import('./utils/staff-session')['getStaffSession']
   const groupCardsByCategory: typeof import('./utils/service-catalog')['groupCardsByCategory']
   const groupSessionsByTime: typeof import('./utils/ai-chat-helpers')['groupSessionsByTime']
@@ -93,6 +95,10 @@ declare global {
   const isAiFabHiddenRoute: typeof import('./utils/ai-chat-helpers')['isAiFabHiddenRoute']
   const isAiTabBarRoute: typeof import('./utils/ai-fab-layout')['isAiTabBarRoute']
   const isArticlePopupDismissed: typeof import('./utils/article-display')['isArticlePopupDismissed']
+  const isCartItemOffShelf: typeof import('./utils/cart-availability')['isCartItemOffShelf']
+  const isCartItemSelectable: typeof import('./utils/cart-availability')['isCartItemSelectable']
+  const isCartItemSoldOut: typeof import('./utils/cart-availability')['isCartItemSoldOut']
+  const isCartItemUnavailable: typeof import('./utils/cart-availability')['isCartItemUnavailable']
   const isClaimPopupDismissedToday: typeof import('./utils/coupon-claim')['isClaimPopupDismissedToday']
   const isDefined: typeof import('@vueuse/core')['isDefined']
   const isLoginRecentlyCancelled: typeof import('./utils/login-guard')['isLoginRecentlyCancelled']
@@ -433,6 +439,9 @@ declare global {
   export type { AiFabMetrics, AiFabBounds } from './utils/ai-fab-layout'
   import('./utils/ai-fab-layout')
   // @ts-ignore
+  export type { CartAvailabilityItem } from './utils/cart-availability'
+  import('./utils/cart-availability')
+  // @ts-ignore
   export type { ClaimQueueItem } from './utils/coupon-claim'
   import('./utils/coupon-claim')
   // @ts-ignore
@@ -500,12 +509,14 @@ declare module 'vue' {
     readonly formatElapsed: UnwrapRef<typeof import('./composables/useAssistantVoice')['formatElapsed']>
     readonly formatNoticeStartTime: UnwrapRef<typeof import('./composables/useChannelsLive')['formatNoticeStartTime']>
     readonly formatPriceFen: UnwrapRef<typeof import('./utils/service-catalog')['formatPriceFen']>
+    readonly getCartItemStatusLabel: UnwrapRef<typeof import('./utils/cart-availability')['getCartItemStatusLabel']>
     readonly getChannelsLiveSnapshot: UnwrapRef<typeof import('./composables/useChannelsLive')['getChannelsLiveSnapshot']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentProductSlug: UnwrapRef<typeof import('./composables/useAssistantSheet')['getCurrentProductSlug']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
     readonly getMyCode: UnwrapRef<typeof import('./utils/referral')['getMyCode']>
     readonly getMyCodeSync: UnwrapRef<typeof import('./utils/referral')['getMyCodeSync']>
+    readonly getSelectableCartItems: UnwrapRef<typeof import('./utils/cart-availability')['getSelectableCartItems']>
     readonly getStaffSession: UnwrapRef<typeof import('./utils/staff-session')['getStaffSession']>
     readonly groupCardsByCategory: UnwrapRef<typeof import('./utils/service-catalog')['groupCardsByCategory']>
     readonly groupSessionsByTime: UnwrapRef<typeof import('./utils/ai-chat-helpers')['groupSessionsByTime']>
@@ -517,6 +528,10 @@ declare module 'vue' {
     readonly isAiFabHiddenRoute: UnwrapRef<typeof import('./utils/ai-chat-helpers')['isAiFabHiddenRoute']>
     readonly isAiTabBarRoute: UnwrapRef<typeof import('./utils/ai-fab-layout')['isAiTabBarRoute']>
     readonly isArticlePopupDismissed: UnwrapRef<typeof import('./utils/article-display')['isArticlePopupDismissed']>
+    readonly isCartItemOffShelf: UnwrapRef<typeof import('./utils/cart-availability')['isCartItemOffShelf']>
+    readonly isCartItemSelectable: UnwrapRef<typeof import('./utils/cart-availability')['isCartItemSelectable']>
+    readonly isCartItemSoldOut: UnwrapRef<typeof import('./utils/cart-availability')['isCartItemSoldOut']>
+    readonly isCartItemUnavailable: UnwrapRef<typeof import('./utils/cart-availability')['isCartItemUnavailable']>
     readonly isClaimPopupDismissedToday: UnwrapRef<typeof import('./utils/coupon-claim')['isClaimPopupDismissedToday']>
     readonly isLoginRecentlyCancelled: UnwrapRef<typeof import('./utils/login-guard')['isLoginRecentlyCancelled']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
