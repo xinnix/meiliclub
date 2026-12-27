@@ -359,6 +359,97 @@ describe('OneidMergeService.mergeContactsByUnionid（unionid 反向通道）', (
     const merged = await ctx.service.mergeContactsByUnionid('u1', 'union-none');
     expect(merged).toBe(0);
   });
+
+  it('G2 登录补绑：本次新归并的企微好友逐个重放 applyWecomAdd（先加好友后首登场景）', async () => {
+    ctx.contact.findMany.mockResolvedValue([
+      {
+        id: 'c1',
+        externalUserId: 'woExt1',
+        ownerEmployeeId: 'e1',
+        owner: { wecomUserid: 'empWecom1' },
+      },
+      {
+        id: 'c2',
+        externalUserId: 'woExt2',
+        ownerEmployeeId: 'e2',
+        owner: { wecomUserid: 'empWecom2' },
+      },
+    ]);
+
+    const merged = await ctx.service.mergeContactsByUnionid('u1', 'union-1');
+
+    expect(merged).toBe(1); // ② 不改变返回值语义
+    expect(ctx.contact.findMany).toHaveBeenCalledWith({
+      where: { unionId: 'union-1', userId: null },
+      select: {
+        id: true,
+        externalUserId: true,
+        ownerEmployeeId: true,
+        owner: { select: { wecomUserid: true } },
+      },
+    });
+    expect(ctx.channelBinding.applyWecomAdd).toHaveBeenCalledTimes(2);
+    expect(ctx.channelBinding.applyWecomAdd).toHaveBeenNthCalledWith(1, {
+      externalUserId: 'woExt1',
+      ownerWecomUserid: 'empWecom1',
+    });
+    expect(ctx.channelBinding.applyWecomAdd).toHaveBeenNthCalledWith(2, {
+      externalUserId: 'woExt2',
+      ownerWecomUserid: 'empWecom2',
+    });
+  });
+
+  it('G2：externalUserId 或 owner 企微 id 缺失的归并联系人不重放', async () => {
+    ctx.contact.findMany.mockResolvedValue([
+      { id: 'c1', externalUserId: null, ownerEmployeeId: 'e1', owner: { wecomUserid: 'w1' } },
+      { id: 'c2', externalUserId: 'woExt2', ownerEmployeeId: null, owner: null },
+    ]);
+
+    await ctx.service.mergeContactsByUnionid('u1', 'union-1');
+
+    expect(ctx.channelBinding.applyWecomAdd).not.toHaveBeenCalled();
+  });
+
+  it('G2：单个重放失败不阻断其余联系人，返回值不受影响', async () => {
+    ctx.contact.findMany.mockResolvedValue([
+      {
+        id: 'c1',
+        externalUserId: 'woExt1',
+        ownerEmployeeId: 'e1',
+        owner: { wecomUserid: 'w1' },
+      },
+      {
+        id: 'c2',
+        externalUserId: 'woExt2',
+        ownerEmployeeId: 'e2',
+        owner: { wecomUserid: 'w2' },
+      },
+    ]);
+    ctx.channelBinding.applyWecomAdd.mockImplementation(async (input: any) => {
+      if (input.externalUserId === 'woExt1') throw new Error('boom');
+    });
+
+    const merged = await ctx.service.mergeContactsByUnionid('u1', 'union-1');
+
+    expect(merged).toBe(1);
+    expect(ctx.channelBinding.applyWecomAdd).toHaveBeenCalledTimes(2); // c2 照常重放
+  });
+
+  it('G2：本次无新归并（count=0）不重放', async () => {
+    ctx.contact.updateMany.mockResolvedValue({ count: 0 });
+    ctx.contact.findMany.mockResolvedValue([
+      {
+        id: 'c1',
+        externalUserId: 'woExt1',
+        ownerEmployeeId: 'e1',
+        owner: { wecomUserid: 'empWecom1' },
+      },
+    ]);
+
+    await ctx.service.mergeContactsByUnionid('u1', 'union-1');
+
+    expect(ctx.channelBinding.applyWecomAdd).not.toHaveBeenCalled();
+  });
 });
 
 describe('OneidMergeService.syncKfBatchUnionId（KF sync 批量通道）', () => {

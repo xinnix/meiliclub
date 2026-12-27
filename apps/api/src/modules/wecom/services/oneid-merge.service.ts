@@ -105,29 +105,48 @@ export class OneidMergeService {
       this.logger.log(`OneID 手机号归并: user=${userId} 新归并 ${matched.count} 个 Contact`);
 
       // ③ 登录补绑重放（G2）：externalUserId + owner.wecomUserid 齐全者才可挂接
-      for (const contact of toMerge) {
-        const wecomUserid = contact.owner?.wecomUserid;
-        if (!contact.externalUserId || !wecomUserid) continue;
-        try {
-          await this.channelBinding.applyWecomAdd({
-            externalUserId: contact.externalUserId,
-            ownerWecomUserid: wecomUserid,
-          });
-        } catch (err: any) {
-          this.logger.warn(
-            `登录补绑重放失败（跳过，不影响归并）: contact=${contact.id} ${err?.message}`,
-          );
-        }
-      }
+      await this.replayWecomAdd(toMerge);
     }
     return matched.count;
   }
 
   /**
+   * 登录补绑重放（G2）：本次新归并的 Contact 若是企微好友（externalUserId +
+   * owner.wecomUserid 齐全），逐个重放 applyWecomAdd 补绑门店/美容师。
+   * 幂等由 applyWecomAdd 既有语义保证（同美容师早退 / 门店回填 guard），
+   * 逐个 try/catch 绝不阻断归并与登录。
+   */
+  private async replayWecomAdd(
+    contacts: {
+      id: string;
+      externalUserId: string | null;
+      owner?: { wecomUserid: string | null } | null;
+    }[],
+  ): Promise<void> {
+    for (const contact of contacts) {
+      const wecomUserid = contact.owner?.wecomUserid;
+      if (!contact.externalUserId || !wecomUserid) continue;
+      try {
+        await this.channelBinding.applyWecomAdd({
+          externalUserId: contact.externalUserId,
+          ownerWecomUserid: wecomUserid,
+        });
+      } catch (err: any) {
+        this.logger.warn(
+          `登录补绑重放失败（跳过，不影响归并）: contact=${contact.id} ${err?.message}`,
+        );
+      }
+    }
+  }
+
+  /**
    * unionid 反向归并通道（小程序登录侧补写 unionid 后触发，fire-and-forget）：
-   * 该 unionid 下未归并的 Contact 批量反写 userId（仅空写，OneID 1:1）。
+   * ① 按 unionid 匹配：未归并的 Contact 批量反写 userId（仅空写，OneID 1:1）
+   * ② 登录补绑重放（G2）：本次新归并的 Contact 若是企微好友（externalUserId +
+   *    owner 企微 id 齐全），逐个重放 applyWecomAdd 补绑门店/美容师——先扫活码加好友、
+   *    后首次登录小程序的顾客由此绑上；幂等由 applyWecomAdd 既有语义保证。
    * 与 applyMerge（Contact→User 方向）互补，三端口（企微好友/KF 访客/小程序登录）任意进入顺序均归并到同一人。
-   * @returns 本次新归并的 Contact 数
+   * @returns 本次新归并的 Contact 数（② 不改变返回值语义）
    */
   async mergeContactsByUnionid(
     userId: string,
@@ -135,7 +154,18 @@ export class OneidMergeService {
   ): Promise<number> {
     if (!userId || !unionId) return 0;
 
-    // 仅空写（并发安全，同 mergeByPhone）：userId 已设的 Contact 不覆盖
+    // G2：归并前快照本次将归并的 contacts（updateMany 仅空写，快照即结果集）
+    const toMerge = await this.prisma.contact.findMany({
+      where: { unionId, userId: null },
+      select: {
+        id: true,
+        externalUserId: true,
+        ownerEmployeeId: true,
+        owner: { select: { wecomUserid: true } },
+      },
+    });
+
+    // ① 仅空写（并发安全，同 mergeByPhone）：userId 已设的 Contact 不覆盖
     const matched = await this.prisma.contact.updateMany({
       where: { unionId, userId: null },
       data: { userId },
@@ -143,6 +173,8 @@ export class OneidMergeService {
 
     if (matched.count > 0) {
       this.logger.log(`OneID unionid 归并: user=${userId} 新归并 ${matched.count} 个 Contact`);
+      // ② 登录补绑重放（G2）
+      await this.replayWecomAdd(toMerge);
     }
     return matched.count;
   }
