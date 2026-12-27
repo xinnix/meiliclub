@@ -31,6 +31,37 @@ export class WecomApiError extends Error {
   }
 }
 
+/** OAuth2 授权未拿到 user_ticket：用户未同意 snsapi_privateinfo 敏感信息授权或应用权限不足 */
+export class WecomOAuthConsentRequiredError extends Error {
+  readonly code = 'WECOM_OAUTH_CONSENT_REQUIRED';
+  constructor(message = '企业微信授权未获得敏感信息授权：请在授权页同意手机号授权后重试') {
+    super(message);
+    this.name = 'WecomOAuthConsentRequiredError';
+  }
+}
+
+/** OAuth2 授权结果（mobile 已规范化为 11 位大陆手机号，缺失/非法时省略） */
+export interface WecomOAuthUser {
+  userid: string;
+  mobile?: string;
+  name?: string;
+}
+
+/**
+ * 规范化手机号（口径同 person-master-backfill.normalizePhone）：
+ * trim、去空格/连字符、去 +86/0086/86 前缀，校验 11 位大陆手机号；非法返回 null。
+ */
+export function normalizeWecomMobile(raw: string | null | undefined): string | null {
+  if (raw == null) return null;
+  let digits = String(raw).trim().replace(/[\s-]/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('+86')) digits = digits.slice(3);
+  else if (digits.startsWith('0086')) digits = digits.slice(4);
+  else if (/^861[3-9]\d{9}$/.test(digits)) digits = digits.slice(2);
+  if (!/^1[3-9]\d{9}$/.test(digits)) return null;
+  return digits;
+}
+
 @Injectable()
 export class WecomApiService {
   private readonly logger = new Logger(WecomApiService.name);
@@ -116,6 +147,99 @@ export class WecomApiService {
       );
     }
     return { userid: data.userid };
+  }
+
+  /**
+   * 拼企微 OAuth2 授权页 URL（snsapi_privateinfo 敏感信息授权，用于取手机号）。
+   * appid 取平台参数 WX_WORK_CORP_ID；corp secret 同取 WX_WORK 配置校验是否存在，
+   * 缺失抛 WecomNotConfiguredError（与 jscode2session 同口径）。
+   */
+  buildOAuthUrl(redirectUri: string, state: string): string {
+    const corpId = this.settings?.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings?.get('WX_WORK_SECRET') ?? '';
+    if (!corpId || !secret) {
+      throw new WecomNotConfiguredError();
+    }
+    return (
+      `https://open.weixin.qq.com/connect/oauth2/authorize` +
+      `?appid=${encodeURIComponent(corpId)}` +
+      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&response_type=code` +
+      `&scope=snsapi_privateinfo` +
+      `&state=${encodeURIComponent(state)}` +
+      `#wechat_redirect`
+    );
+  }
+
+  /**
+   * 员工端企微 OAuth2 授权 code → userid + user_ticket → 手机号/姓名。
+   * 1) GET /cgi-bin/auth/getuserinfo?access_token=TOKEN&code=CODE
+   *    得 userid、user_ticket；无 user_ticket 抛 WecomOAuthConsentRequiredError。
+   * 2) POST /cgi-bin/auth/getuserdetail?access_token=TOKEN  body { user_ticket }
+   *    得 mobile/name；mobile 规范化（非法省略但保留 userid/name）。
+   * 凭据取平台参数 WX_WORK_CORP_ID / WX_WORK_SECRET，access_token 复用 Redis 缓存；
+   * code / user_ticket / mobile 不落日志。
+   */
+  async getOAuthUser(code: string): Promise<WecomOAuthUser> {
+    const corpId = this.settings?.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings?.get('WX_WORK_SECRET') ?? '';
+    if (!corpId || !secret) {
+      throw new WecomNotConfiguredError();
+    }
+
+    const accessToken = await this.getAccessToken(corpId, secret);
+    const tokenParam = encodeURIComponent(accessToken);
+
+    const infoUrl =
+      `${WECOM_API_BASE}/auth/getuserinfo` +
+      `?access_token=${tokenParam}` +
+      `&code=${encodeURIComponent(code)}`;
+    const infoResponse = await fetch(infoUrl, {
+      signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.apiMs),
+    });
+    const info = await infoResponse.json();
+    if (info.errcode !== undefined && info.errcode !== 0) {
+      this.logger.warn(`oauth getuserinfo 失败: errcode=${info.errcode}`);
+      throw new WecomApiError(info.errcode, info.errmsg ?? '');
+    }
+    const userid = typeof info.userid === 'string' ? info.userid.trim() : '';
+    if (!userid) {
+      this.logger.warn(`oauth getuserinfo 未返回 userid: errcode=${info.errcode ?? 'none'}`);
+      throw new WecomApiError(
+        -1,
+        info.errmsg ?? '未返回 userid',
+        '企业微信授权失败：未返回 userid（可能不是企业成员或不在应用可见范围）',
+      );
+    }
+    const userTicket = typeof info.user_ticket === 'string' ? info.user_ticket.trim() : '';
+    if (!userTicket) {
+      this.logger.warn(`oauth getuserinfo 未返回 user_ticket userid=${userid}`);
+      throw new WecomOAuthConsentRequiredError();
+    }
+
+    const detailUrl = `${WECOM_API_BASE}/auth/getuserdetail?access_token=${tokenParam}`;
+    const detailResponse = await fetch(detailUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_ticket: userTicket }),
+      signal: AbortSignal.timeout(WECOM_FETCH_TIMEOUT.apiMs),
+    });
+    const detail = await detailResponse.json();
+    if (detail.errcode !== undefined && detail.errcode !== 0) {
+      this.logger.warn(`oauth getuserdetail 失败: errcode=${detail.errcode} userid=${userid}`);
+      throw new WecomApiError(detail.errcode, detail.errmsg ?? '');
+    }
+
+    const result: WecomOAuthUser = { userid };
+    const mobile = normalizeWecomMobile(detail.mobile);
+    if (mobile) {
+      result.mobile = mobile;
+    } else if (detail.mobile != null && String(detail.mobile).trim() !== '') {
+      this.logger.warn(`oauth getuserdetail 手机号格式非法，已省略 mobile userid=${userid}`);
+    }
+    const name = typeof detail.name === 'string' ? detail.name.trim() : '';
+    if (name) result.name = name;
+    return result;
   }
 
   /**

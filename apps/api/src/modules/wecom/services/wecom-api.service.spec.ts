@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WecomApiError, WecomApiService, WecomNotConfiguredError } from './wecom-api.service';
+import {
+  WecomApiError,
+  WecomApiService,
+  WecomNotConfiguredError,
+  WecomOAuthConsentRequiredError,
+  normalizeWecomMobile,
+} from './wecom-api.service';
 
 function createService() {
   // Redis 静默降级（与 spike 脚本一致）
@@ -726,5 +732,226 @@ describe('WecomApiService.uploadTempImage（按真实字节决定 MIME 与文件
       json: async () => ({ errcode: 40123, errmsg: 'invalid image format' }),
     });
     await expect(createService().uploadTempImage('tk', PNG, 'x.png')).rejects.toThrow(/40123/);
+  });
+});
+
+describe('WecomApiService.buildOAuthUrl（企微 OAuth2 授权页 URL）', () => {
+  const settings = (values: Record<string, string>): any => ({
+    get: vi.fn((k: string) => values[k]),
+  });
+
+  it('用 WX_WORK_CORP_ID 拼 snsapi_privateinfo 授权链接，redirect_uri/state 做 URI 编码', () => {
+    const service = new WecomApiService(
+      null as any,
+      settings({ WX_WORK_CORP_ID: 'ww-corp-1', WX_WORK_SECRET: 'sec-1' }),
+    );
+    const url = service.buildOAuthUrl(
+      'https://staff.example.com/cb?a=1&b=2',
+      'state with space/&=',
+    );
+    expect(url).toBe(
+      'https://open.weixin.qq.com/connect/oauth2/authorize' +
+        '?appid=ww-corp-1' +
+        '&redirect_uri=https%3A%2F%2Fstaff.example.com%2Fcb%3Fa%3D1%26b%3D2' +
+        '&response_type=code' +
+        '&scope=snsapi_privateinfo' +
+        '&state=state%20with%20space%2F%26%3D' +
+        '#wechat_redirect',
+    );
+  });
+
+  it('WX_WORK_CORP_ID/SECRET 任一缺失 → 抛 WecomNotConfiguredError', () => {
+    for (const values of [{}, { WX_WORK_CORP_ID: 'corp' }, { WX_WORK_SECRET: 'sec' }]) {
+      const service = new WecomApiService(null as any, settings(values));
+      expect(() => service.buildOAuthUrl('https://a.com/cb', 's1')).toThrow(
+        WecomNotConfiguredError,
+      );
+    }
+  });
+});
+
+describe('WecomApiService.getOAuthUser（OAuth code → userid/mobile/name）', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    global.fetch = fetchMock as any;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const settings = (values: Record<string, string>): any => ({
+    get: vi.fn((k: string) => values[k]),
+  });
+  const configured = () => settings({ WX_WORK_CORP_ID: 'corp-1', WX_WORK_SECRET: 'sec-1' });
+
+  const okToken = () => ({
+    json: async () => ({ errcode: 0, access_token: 'TK-1', expires_in: 7200 }),
+  });
+
+  it('code → getuserinfo 得 userid/user_ticket → POST getuserdetail 得 mobile/name（规范化）', async () => {
+    const service = new WecomApiService(null as any, configured());
+    fetchMock
+      .mockResolvedValueOnce(okToken())
+      .mockResolvedValueOnce({
+        json: async () => ({
+          errcode: 0,
+          errmsg: 'ok',
+          userid: 'zhangxl',
+          user_ticket: 'TICKET-1',
+        }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({
+          errcode: 0,
+          errmsg: 'ok',
+          userid: 'zhangxl',
+          name: ' 张小丽 ',
+          mobile: ' +86 138-0000-0001 ',
+        }),
+      });
+
+    const res = await service.getOAuthUser('CODE+1');
+    expect(res).toEqual({ userid: 'zhangxl', mobile: '13800000001', name: '张小丽' });
+
+    // 1) gettoken
+    expect(String(fetchMock.mock.calls[0][0])).toContain('gettoken?corpid=corp-1&corpsecret=sec-1');
+    // 2) GET auth/getuserinfo?access_token=&code=
+    const infoUrl = String(fetchMock.mock.calls[1][0]);
+    expect(infoUrl).toContain('/auth/getuserinfo?');
+    expect(infoUrl).toContain('access_token=TK-1');
+    expect(infoUrl).toContain('code=CODE%2B1');
+    expect(fetchMock.mock.calls[1][1]?.method).toBeUndefined();
+    // 3) POST auth/getuserdetail body { user_ticket }
+    const [detailUrl, detailInit] = fetchMock.mock.calls[2];
+    expect(String(detailUrl)).toContain('/auth/getuserdetail?access_token=TK-1');
+    expect(detailInit.method).toBe('POST');
+    expect(JSON.parse(detailInit.body)).toEqual({ user_ticket: 'TICKET-1' });
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+    }
+  });
+
+  it('复用 Redis 缓存的 access_token（不请求 gettoken）', async () => {
+    const redis: any = { get: vi.fn(async () => 'TK-CACHED'), set: vi.fn() };
+    const service = new WecomApiService(redis, configured());
+    fetchMock
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, userid: 'u1', user_ticket: 'T1' }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, userid: 'u1', name: '张三', mobile: '13900000002' }),
+      });
+    const res = await service.getOAuthUser('CODE');
+    expect(res).toEqual({ userid: 'u1', mobile: '13900000002', name: '张三' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('access_token=TK-CACHED');
+  });
+
+  it('mobile 各种合法格式规范化 + 非法/缺失则省略但保留 userid/name', async () => {
+    const cases: Array<[unknown, string | undefined]> = [
+      ['13800000001', '13800000001'],
+      [' +86 138-0000-0001 ', '13800000001'],
+      ['008613800000001', '13800000001'],
+      ['8613800000001', '13800000001'],
+      ['12345', undefined],
+      ['23800000001', undefined],
+      ['abc', undefined],
+      ['', undefined],
+      [null, undefined],
+      [undefined, undefined],
+    ];
+    for (const [raw, expected] of cases) {
+      const service = new WecomApiService(null as any, configured());
+      fetchMock
+        .mockResolvedValueOnce(okToken())
+        .mockResolvedValueOnce({
+          json: async () => ({ errcode: 0, userid: 'u1', user_ticket: 'T1' }),
+        })
+        .mockResolvedValueOnce({
+          json: async () => ({ errcode: 0, userid: 'u1', name: '张三', mobile: raw }),
+        });
+      const res = await service.getOAuthUser('CODE');
+      expect(res.userid).toBe('u1');
+      expect(res.name).toBe('张三');
+      expect(res.mobile, `mobile=${JSON.stringify(raw)}`).toBe(expected);
+      if (expected === undefined) expect(res).not.toHaveProperty('mobile');
+    }
+  });
+
+  it('name 为空/缺失时省略 name', async () => {
+    const service = new WecomApiService(null as any, configured());
+    fetchMock
+      .mockResolvedValueOnce(okToken())
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, userid: 'u1', user_ticket: 'T1' }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, userid: 'u1', name: '   ', mobile: '13800000001' }),
+      });
+    const res = await service.getOAuthUser('CODE');
+    expect(res).toEqual({ userid: 'u1', mobile: '13800000001' });
+    expect(res).not.toHaveProperty('name');
+  });
+
+  it('getuserinfo 未返回 user_ticket → 抛 WecomOAuthConsentRequiredError，不调 getuserdetail', async () => {
+    const service = new WecomApiService(null as any, configured());
+    fetchMock.mockResolvedValueOnce(okToken()).mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, errmsg: 'ok', userid: 'u1' }),
+    });
+    await expect(service.getOAuthUser('CODE')).rejects.toBeInstanceOf(
+      WecomOAuthConsentRequiredError,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('getuserinfo 未返回 userid → 抛 WecomApiError（视为失败）', async () => {
+    const service = new WecomApiService(null as any, configured());
+    fetchMock.mockResolvedValueOnce(okToken()).mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, errmsg: 'ok', openid: 'oXXXX' }),
+    });
+    const err = await service.getOAuthUser('CODE').catch((e) => e);
+    expect(err).toBeInstanceOf(WecomApiError);
+    expect(err.message).toContain('未返回 userid');
+  });
+
+  it('getuserinfo errcode 40029（code 无效/已使用）→ 抛 WecomApiError 带 errcode', async () => {
+    const service = new WecomApiService(null as any, configured());
+    fetchMock.mockResolvedValueOnce(okToken()).mockResolvedValueOnce({
+      json: async () => ({ errcode: 40029, errmsg: 'invalid code' }),
+    });
+    const err = await service.getOAuthUser('BAD').catch((e) => e);
+    expect(err).toBeInstanceOf(WecomApiError);
+    expect(err.errcode).toBe(40029);
+    expect(err.errmsg).toBe('invalid code');
+  });
+
+  it('getuserdetail errcode 48001（无权限）→ 抛 WecomApiError 带 errcode', async () => {
+    const service = new WecomApiService(null as any, configured());
+    fetchMock
+      .mockResolvedValueOnce(okToken())
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, userid: 'u1', user_ticket: 'T1' }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 48001, errmsg: 'api forbidden' }),
+      });
+    const err = await service.getOAuthUser('CODE').catch((e) => e);
+    expect(err).toBeInstanceOf(WecomApiError);
+    expect(err.errcode).toBe(48001);
+  });
+
+  it('未配置 WX_WORK_CORP_ID/SECRET → 抛 WecomNotConfiguredError，不请求企微', async () => {
+    const service = new WecomApiService(null as any, settings({}));
+    await expect(service.getOAuthUser('CODE')).rejects.toBeInstanceOf(WecomNotConfiguredError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('normalizeWecomMobile 单测', () => {
+    expect(normalizeWecomMobile(' +86 138-0000-0001 ')).toBe('13800000001');
+    expect(normalizeWecomMobile('008613800000001')).toBe('13800000001');
+    expect(normalizeWecomMobile('8613800000001')).toBe('13800000001');
+    expect(normalizeWecomMobile('12800000001')).toBeNull();
+    expect(normalizeWecomMobile('')).toBeNull();
+    expect(normalizeWecomMobile(null)).toBeNull();
   });
 });

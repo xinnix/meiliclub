@@ -400,6 +400,84 @@ export const EXAMPLE_STAFF_WECOM_SESSION_RESPONSE: StaffWecomSessionResponse = {
 };
 
 // ============================================
+// 员工端企微 OAuth2 授权（snsapi_privateinfo）：换取手机号
+//
+// 背景：企业自建应用通过 user/get 未必能拿到手机号，需员工在企微内打开
+// OAuth2 授权页并同意敏感信息授权，用 code 换 userid + user_ticket，再用
+// user_ticket 调 auth/getuserdetail 取手机号/姓名。
+// 方向：luolifen-mono → meiliclub（与 wecom-session 同款签名头/凭据/错误约定）：
+//   - POST /api/open/staff/wecom-oauth-url：用 meiliclub 侧 WX_WORK_CORP_ID 拼授权页 URL
+//   - POST /api/open/staff/wecom-oauth-user：code → userid + mobile? + name?
+// 错误：401 验签失败 / 400 参数或企微业务错误（含未同意敏感信息授权）/
+// 502-503 上游或未配置。code 一次性、不落库、不进日志。
+// ============================================
+
+export const STAFF_WECOM_OAUTH_URL_ENDPOINT = '/api/open/staff/wecom-oauth-url';
+export const STAFF_WECOM_OAUTH_USER_ENDPOINT = '/api/open/staff/wecom-oauth-user';
+
+export const StaffWecomOAuthUrlRequestSchema = z.object({
+  /** 授权回调地址（企微内同意后回跳）；必须为 http/https URL */
+  redirectUri: z
+    .url({ protocol: /^https?$/, error: 'redirectUri 必须为 http/https URL' })
+    .refine((v) => v.length <= 2048, 'redirectUri 过长'),
+  /** 防 CSRF 状态串（原样回带回调；非空，长度上限 128） */
+  state: z
+    .string()
+    .min(1, 'state 不能为空')
+    .max(128, 'state 过长')
+    .refine((v) => v.trim().length > 0, 'state 不能为空'),
+});
+export type StaffWecomOAuthUrlRequest = z.infer<typeof StaffWecomOAuthUrlRequestSchema>;
+
+export const StaffWecomOAuthUrlResponseSchema = z.object({
+  /** 企微 OAuth2 授权页 URL（scope=snsapi_privateinfo） */
+  url: z.string().min(1),
+});
+export type StaffWecomOAuthUrlResponse = z.infer<typeof StaffWecomOAuthUrlResponseSchema>;
+
+export const StaffWecomOAuthUserRequestSchema = z.object({
+  /** 授权回调返回的一次性 code */
+  code: z.string().min(1).max(512),
+});
+export type StaffWecomOAuthUserRequest = z.infer<typeof StaffWecomOAuthUserRequestSchema>;
+
+export const StaffWecomOAuthUserResponseSchema = z.object({
+  /** 企微成员 userid（非 openid） */
+  userid: z.string().min(1),
+  /** 手机号（规范化 11 位大陆手机号；缺失/格式非法时省略，不影响 userid/name） */
+  mobile: z.string().optional(),
+  /** 成员姓名（上游未返回/为空时省略） */
+  name: z.string().optional(),
+});
+export type StaffWecomOAuthUserResponse = z.infer<typeof StaffWecomOAuthUserResponseSchema>;
+
+export const EXAMPLE_STAFF_WECOM_OAUTH_URL_REQUEST: StaffWecomOAuthUrlRequest = {
+  redirectUri: 'https://staff.example.com/api/open/staff/wecom-oauth/callback',
+  state: 'staff_wecom_oauth_abc123',
+};
+
+export const EXAMPLE_STAFF_WECOM_OAUTH_URL_RESPONSE: StaffWecomOAuthUrlResponse = {
+  url:
+    'https://open.weixin.qq.com/connect/oauth2/authorize' +
+    '?appid=ww1234567890' +
+    '&redirect_uri=https%3A%2F%2Fstaff.example.com%2Fapi%2Fopen%2Fstaff%2Fwecom-oauth%2Fcallback' +
+    '&response_type=code' +
+    '&scope=snsapi_privateinfo' +
+    '&state=staff_wecom_oauth_abc123' +
+    '#wechat_redirect',
+};
+
+export const EXAMPLE_STAFF_WECOM_OAUTH_USER_REQUEST: StaffWecomOAuthUserRequest = {
+  code: 'qywx_oauth_code_example',
+};
+
+export const EXAMPLE_STAFF_WECOM_OAUTH_USER_RESPONSE: StaffWecomOAuthUserResponse = {
+  userid: 'zhangxl',
+  mobile: '13800000001',
+  name: '张小丽',
+};
+
+// ============================================
 // 示例数据（测试替身 / 契约测试 / 对方仓实现参考）
 // 由 admin-nav.spec 同款思路守护：open-mall-contract.spec 校验示例恒过 schema。
 // ============================================

@@ -24,6 +24,7 @@ import { StaffPerformanceController } from './rest/staff-performance.controller'
 import { StaffCustomersController } from './rest/staff-customers.controller';
 import { ItemcodeEventsController } from './rest/itemcode-events.controller';
 import { StaffWecomSessionController } from './rest/staff-wecom-session.controller';
+import { StaffWecomOAuthController } from './rest/staff-wecom-oauth.controller';
 import { StaffSettlementController } from './rest/staff-settlement.controller';
 import { WecomModule } from '../wecom/module';
 import { StaffAgentService } from './services/staff-agent.service';
@@ -101,6 +102,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffPerformanceController,
     ItemcodeEventsController,
     StaffWecomSessionController,
+    StaffWecomOAuthController,
     StaffSettlementController,
   ],
   providers: [
