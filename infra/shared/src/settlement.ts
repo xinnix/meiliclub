@@ -910,3 +910,70 @@ export const StaffSettlementBatchListResultSchema = z.object({
   summary: StaffSettlementBatchSummarySchema,
 });
 export type StaffSettlementBatchListResult = z.infer<typeof StaffSettlementBatchListResultSchema>;
+
+/** 员工端分账明细列表份额状态筛选（ALL 不过滤） */
+export const StaffSettlementLedgerStatusFilterSchema = z.enum([
+  'ALL',
+  'PENDING',
+  'IN_BATCH',
+  'SETTLED',
+]);
+export type StaffSettlementLedgerStatusFilter = z.infer<
+  typeof StaffSettlementLedgerStatusFilterSchema
+>;
+
+/** 员工端分账明细列表查询入参（query string 场景 coerce；缺省值由服务层兜底） */
+export const StaffSettlementLedgerListQuerySchema = z
+  .object({
+    status: StaffSettlementLedgerStatusFilterSchema.optional(),
+    page: z.coerce.number().int().positive().optional(),
+    pageSize: z.coerce.number().int().positive().max(50).optional(),
+  })
+  .optional();
+export type StaffSettlementLedgerListQuery = z.infer<typeof StaffSettlementLedgerListQuerySchema>;
+
+/** 员工端分账明细基础 DTO（与 GET /api/staff/settlement/ledger/:id 返回一致） */
+export const StaffSettlementLedgerDetailSchema = z.object({
+  id: z.string(),
+  orderNo: z.string(),
+  source: OrderSourceEnum,
+  status: ProfitSharingLedgerStatusSchema,
+  calcBaseFen: z.number().int(),
+  dealerRateBps: z.number().int(),
+  dealerAmountFen: z.number().int(),
+  storeRateBps: z.number().int(),
+  storeAmountFen: z.number().int(),
+  beauticianRateBps: z.number().int(),
+  beauticianAmountFen: z.number().int(),
+  brandAmountFen: z.number().int(),
+  dealerName: z.string().nullable(),
+  storeName: z.string().nullable(),
+  beauticianName: z.string().nullable(),
+  recordedAt: z.string(),
+  settledAt: z.string().nullable(),
+  settleNote: z.string().nullable(),
+  viewerRole: z.enum(['DEALER', 'STORE', 'HQ', 'BEAUTICIAN']),
+  viewerAmountFen: z.number().int().nullable(),
+  shareSettleState: ProfitSharingShareSettleStateSchema.nullable(),
+  shareBatchNo: z.string().nullable(),
+});
+export type StaffSettlementLedgerDetail = z.infer<typeof StaffSettlementLedgerDetailSchema>;
+
+/** 员工端分账明细列表项（在详情字段基础上扩展批次 id 与订单状态） */
+export const StaffSettlementLedgerItemSchema = StaffSettlementLedgerDetailSchema.extend({
+  /** 当前查看人份额所在的有效批次 id（IN_BATCH 或已放行入批时有值） */
+  shareBatchId: z.string().nullable(),
+  /** 订单状态（ProfitSharingOrder.status，可空） */
+  orderStatus: z.string().nullable().optional(),
+});
+export type StaffSettlementLedgerItem = z.infer<typeof StaffSettlementLedgerItemSchema>;
+
+/** 员工端分账明细列表结果 */
+export const StaffSettlementLedgerListResultSchema = z.object({
+  list: z.array(StaffSettlementLedgerItemSchema),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+  summary: StaffSettlementBatchSummarySchema,
+});
+export type StaffSettlementLedgerListResult = z.infer<typeof StaffSettlementLedgerListResultSchema>;

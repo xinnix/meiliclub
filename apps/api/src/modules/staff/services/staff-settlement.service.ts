@@ -13,6 +13,10 @@ import {
   type StaffSettlementBatchListQuery,
   type StaffSettlementBatchListResult,
   type StaffSettlementBatchSummary,
+  type StaffSettlementLedgerDetail,
+  type StaffSettlementLedgerItem,
+  type StaffSettlementLedgerListQuery,
+  type StaffSettlementLedgerListResult,
   type ProfitSharingBatchDetail,
   type ProfitSharingBatchView,
 } from '@meiliclub/shared';
@@ -24,6 +28,8 @@ import {
   isLedgerFullySettled,
   loadItemsWithBatchesForLedgers,
   loadOrderStatusMapForLedgers,
+  type BatchItemLike,
+  type LedgerShareStates,
 } from '../../settlement/services/profit-sharing-batch.helpers';
 
 export const STAFF_SETTLEMENT_ERRORS = {
@@ -35,31 +41,7 @@ export const STAFF_SETTLEMENT_ERRORS = {
 
 export type StaffProfitSharingViewerRole = 'DEALER' | 'STORE' | 'HQ' | 'BEAUTICIAN';
 
-export interface StaffProfitSharingLedgerDetail {
-  id: string;
-  orderNo: string;
-  source: string;
-  status: 'PENDING' | 'SETTLED_OFFLINE' | 'VOID';
-  calcBaseFen: number;
-  dealerRateBps: number;
-  dealerAmountFen: number;
-  storeRateBps: number;
-  storeAmountFen: number;
-  beauticianRateBps: number;
-  beauticianAmountFen: number;
-  brandAmountFen: number;
-  dealerName: string | null;
-  storeName: string | null;
-  beauticianName: string | null;
-  recordedAt: string;
-  settledAt: string | null;
-  settleNote: string | null;
-  viewerRole: StaffProfitSharingViewerRole;
-  viewerAmountFen: number | null;
-  /** 当前浏览者对应受益方份额结算状态（HQ 无单一受益方份额时为 null） */
-  shareSettleState: ProfitSharingShareSettleState | null;
-  shareBatchNo: string | null;
-}
+export type StaffProfitSharingLedgerDetail = StaffSettlementLedgerDetail;
 
 type StaffBatchScope =
   | { kind: 'HQ' }
@@ -159,6 +141,198 @@ export class StaffSettlementService {
       pageSize,
       summary,
     };
+  }
+
+  // ============================================
+  // 流水明细列表（订单级，复用批次范围与汇总口径）
+  // ============================================
+
+  async listLedgersForStaff(
+    staff: StaffIdentity,
+    query?: StaffSettlementLedgerListQuery,
+  ): Promise<StaffSettlementLedgerListResult> {
+    const scope = await this.resolveStaffBatchScope(staff);
+    const statusFilter = query?.status ?? 'ALL';
+    const page = query?.page ?? 1;
+    const pageSize = query?.pageSize ?? 20;
+
+    // 与批次列表同源：范围流水 + 汇总（复用 computeSummaryForScope）
+    const [ledgers, summary] = await Promise.all([
+      this.loadScopedLedgers(scope, staff),
+      this.computeSummaryForScope(scope, staff),
+    ]);
+
+    const viewerRole: StaffProfitSharingViewerRole =
+      scope.kind === 'BEAUTICIAN' ? 'BEAUTICIAN' : scope.kind;
+    const viewerType: ProfitSharingBatchBeneficiary | null =
+      scope.kind === 'HQ' ? null : scope.kind;
+
+    let itemsMap = new Map<string, BatchItemLike[]>();
+    let orderStatusMap = new Map<string, string>();
+    if (ledgers.length > 0) {
+      const ledgerIds = ledgers.map((l: any) => l.id);
+      [itemsMap, orderStatusMap] = await Promise.all([
+        loadItemsWithBatchesForLedgers(this.prisma, ledgerIds),
+        loadOrderStatusMapForLedgers(this.prisma, ledgers),
+      ]);
+    }
+
+    type Entry = {
+      ledger: any;
+      states: LedgerShareStates;
+      shareSettleState: ProfitSharingShareSettleState | null;
+      shareBatchNo: string | null;
+      shareBatchId: string | null;
+      orderStatus: string | null;
+    };
+    const entries: Entry[] = [];
+
+    for (const ledger of ledgers) {
+      const items = itemsMap.get(ledger.id) ?? [];
+      const states = deriveLedgerShareStates(ledger, items, orderStatusMap);
+
+      const shareSettleState = viewerType ? this.shareStateOf(states, viewerType) : null;
+      const shareBatchNo = viewerType ? this.shareBatchNoOf(states, viewerType) : null;
+      const shareBatchId = viewerType ? this.resolveShareBatchId(items, viewerType) : null;
+
+      if (statusFilter !== 'ALL') {
+        if (viewerType) {
+          if (shareSettleState !== statusFilter) continue;
+        } else {
+          // HQ 无单一份额：按流水整体近似——SETTLED=全部份额已结；IN_BATCH=有份额在批未结；
+          // PENDING=有未结份额
+          const positive = extractPositiveShares(ledger);
+          const matched =
+            statusFilter === 'SETTLED'
+              ? isLedgerFullySettled(ledger, states)
+              : statusFilter === 'IN_BATCH'
+                ? positive.some((s) => this.shareStateOf(states, s.type) === 'IN_BATCH')
+                : positive.some((s) => this.shareStateOf(states, s.type) !== 'SETTLED');
+          if (!matched) continue;
+        }
+      }
+
+      entries.push({
+        ledger,
+        states,
+        shareSettleState,
+        shareBatchNo,
+        shareBatchId,
+        orderStatus: orderStatusMap.get(ledger.orderId) ?? null,
+      });
+    }
+
+    // recordedAt desc, id desc
+    entries.sort((a, b) => {
+      const ta = new Date(a.ledger.recordedAt).getTime();
+      const tb = new Date(b.ledger.recordedAt).getTime();
+      if (tb !== ta) return tb - ta;
+      if (a.ledger.id === b.ledger.id) return 0;
+      return a.ledger.id < b.ledger.id ? 1 : -1;
+    });
+
+    const total = entries.length;
+    const paged = entries.slice((page - 1) * pageSize, page * pageSize);
+
+    const list: StaffSettlementLedgerItem[] = await Promise.all(
+      paged.map(async (entry) => {
+        const { ledger, states, shareSettleState, shareBatchNo, shareBatchId, orderStatus } = entry;
+        const [dealerName, storeName, beauticianName] = await Promise.all([
+          this.resolveDealerName(ledger.dealerId, ledger.dealerExternalId),
+          this.resolveStoreName(ledger.storeId),
+          this.resolveBeauticianName(ledger.beauticianExternalId),
+        ]);
+        const viewerAmountFen =
+          viewerRole === 'DEALER'
+            ? ledger.dealerAmountFen
+            : viewerRole === 'STORE'
+              ? ledger.storeAmountFen
+              : viewerRole === 'BEAUTICIAN'
+                ? ledger.beauticianAmountFen
+                : null;
+
+        let compatibleStatus: StaffSettlementLedgerDetail['status'];
+        if (ledger.status === 'VOID') {
+          compatibleStatus = 'VOID';
+        } else if (viewerRole === 'HQ') {
+          compatibleStatus = isLedgerFullySettled(ledger, states) ? 'SETTLED_OFFLINE' : 'PENDING';
+        } else {
+          compatibleStatus = shareSettleState === 'SETTLED' ? 'SETTLED_OFFLINE' : 'PENDING';
+        }
+
+        return {
+          id: ledger.id,
+          orderNo: ledger.orderNo,
+          source: ledger.source as StaffSettlementLedgerDetail['source'],
+          status: compatibleStatus,
+          calcBaseFen: ledger.calcBaseFen,
+          dealerRateBps: ledger.dealerRateBps,
+          dealerAmountFen: ledger.dealerAmountFen,
+          storeRateBps: ledger.storeRateBps,
+          storeAmountFen: ledger.storeAmountFen,
+          beauticianRateBps: ledger.beauticianRateBps ?? 0,
+          beauticianAmountFen: ledger.beauticianAmountFen ?? 0,
+          brandAmountFen: ledger.brandAmountFen,
+          dealerName,
+          storeName,
+          beauticianName,
+          recordedAt: ledger.recordedAt.toISOString(),
+          settledAt: ledger.settledAt ? ledger.settledAt.toISOString() : null,
+          settleNote: ledger.settleNote ?? null,
+          viewerRole,
+          viewerAmountFen,
+          shareSettleState,
+          shareBatchNo,
+          shareBatchId,
+          orderStatus,
+        };
+      }),
+    );
+
+    return { list, total, page, pageSize, summary };
+  }
+
+  private shareStateOf(
+    states: LedgerShareStates,
+    type: ProfitSharingBatchBeneficiary,
+  ): ProfitSharingShareSettleState {
+    return type === 'DEALER'
+      ? states.dealerSettleState
+      : type === 'STORE'
+        ? states.storeSettleState
+        : states.beauticianSettleState;
+  }
+
+  private shareBatchNoOf(
+    states: LedgerShareStates,
+    type: ProfitSharingBatchBeneficiary,
+  ): string | null {
+    return type === 'DEALER'
+      ? states.dealerBatchNo
+      : type === 'STORE'
+        ? states.storeBatchNo
+        : states.beauticianBatchNo;
+  }
+
+  /** 当前查看人份额所在的有效批次 id（与 deriveLedgerShareStates 的批次选择口径一致） */
+  private resolveShareBatchId(
+    items: BatchItemLike[],
+    type: ProfitSharingBatchBeneficiary,
+  ): string | null {
+    const matching = items
+      .filter(
+        (item) =>
+          !item.removedAt &&
+          item.beneficiaryType === type &&
+          item.batch &&
+          item.batch.status !== 'CANCELLED',
+      )
+      .map((item) => item.batch!)
+      .sort((a, b) => {
+        const rank = (s: string) => (s === 'SETTLED' ? 2 : 1);
+        return rank(b.status) - rank(a.status);
+      });
+    return matching[0]?.id ?? null;
   }
 
   async getBatchForStaff(staff: StaffIdentity, batchId: string): Promise<ProfitSharingBatchDetail> {
@@ -453,7 +627,7 @@ export class StaffSettlementService {
     return {
       id: ledger.id,
       orderNo: ledger.orderNo,
-      source: ledger.source as unknown as string,
+      source: ledger.source as StaffProfitSharingLedgerDetail['source'],
       status: compatibleStatus,
       calcBaseFen: ledger.calcBaseFen,
       dealerRateBps: ledger.dealerRateBps,
