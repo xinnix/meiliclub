@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { normalizeRoutePath } from '@/utils/ai-chat-helpers'
 import { useAssistantChat } from './useAssistantChat'
 
@@ -49,6 +49,18 @@ export function getCurrentProductSlug(): string | undefined {
 function scheduleRouteSync() {
   setTimeout(syncCurrentRoute, 0)
 }
+
+// 面板开合同步显隐原生 tabBar：必须 flush: 'sync'。动作卡点击会先 close() 再立刻 navigateTo，
+// 若用默认异步 watcher，showTabBar 会等页面栈顶切到非 tabBar 页（商品详情）后才执行，
+// H5 返回 not TabBar page / mp-weixin fail，tabBar 保持隐藏，返回首页后不再显示。
+watch(
+  sheetOpen,
+  (open) => {
+    if (open) uni.hideTabBar({ fail: () => {} })
+    else uni.showTabBar({ fail: () => {} })
+  },
+  { flush: 'sync' },
+)
 
 // 页面跳转前收起面板 + 同步路由；模块随 layout 首次 import 时注册一次，全局生效
 for (const method of [
