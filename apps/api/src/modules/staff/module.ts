@@ -24,7 +24,7 @@ import { StaffPerformanceController } from './rest/staff-performance.controller'
 import { StaffCustomersController } from './rest/staff-customers.controller';
 import { ItemcodeEventsController } from './rest/itemcode-events.controller';
 import { StaffWecomSessionController } from './rest/staff-wecom-session.controller';
-import { StaffWecomOAuthController } from './rest/staff-wecom-oauth.controller';
+import { StaffQywxOAuthController } from './rest/staff-qywx-oauth.controller';
 import { StaffSettlementController } from './rest/staff-settlement.controller';
 import { WecomModule } from '../wecom/module';
 import { StaffAgentService } from './services/staff-agent.service';
@@ -32,6 +32,7 @@ import { StaffAgentAuditService } from './services/staff-agent-audit.service';
 import { StaffAiTextService } from './services/staff-ai-text.service';
 import { StaffAsrService } from './services/staff-asr.service';
 import { StaffMonoClientService } from './services/staff-mono-client.service';
+import { StaffQywxOAuthService } from './services/staff-qywx-oauth.service';
 import { StaffSessionService } from './services/staff-session.service';
 import { StaffStoreVisitService } from './services/staff-store-visit.service';
 import { StaffGuideOverviewService } from './services/staff-guide-overview.service';
@@ -102,12 +103,13 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffPerformanceController,
     ItemcodeEventsController,
     StaffWecomSessionController,
-    StaffWecomOAuthController,
+    StaffQywxOAuthController,
     StaffSettlementController,
   ],
   providers: [
     StaffSessionService,
     StaffMonoClientService,
+    StaffQywxOAuthService,
     StaffStoreVisitService,
     StaffGuideOverviewService,
     StaffStoreHealthService,

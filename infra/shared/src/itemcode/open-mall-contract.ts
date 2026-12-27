@@ -400,81 +400,76 @@ export const EXAMPLE_STAFF_WECOM_SESSION_RESPONSE: StaffWecomSessionResponse = {
 };
 
 // ============================================
-// 员工端企微 OAuth2 授权（snsapi_privateinfo）：换取手机号
+// 员工端企微身份绑定写回（meiliclub → mono 开放写入端点）
 //
-// 背景：企业自建应用通过 user/get 未必能拿到手机号，需员工在企微内打开
-// OAuth2 授权页并同意敏感信息授权，用 code 换 userid + user_ticket，再用
-// user_ticket 调 auth/getuserdetail 取手机号/姓名。
-// 方向：luolifen-mono → meiliclub（与 wecom-session 同款签名头/凭据/错误约定）：
-//   - POST /api/open/staff/wecom-oauth-url：用 meiliclub 侧 WX_WORK_CORP_ID 拼授权页 URL
-//   - POST /api/open/staff/wecom-oauth-user：code → userid + mobile? + name?
-// 错误：401 验签失败 / 400 参数或企微业务错误（含未同意敏感信息授权）/
-// 502-503 上游或未配置。code 一次性、不落库、不进日志。
+// 背景：企微 OAuth2 授权页（snsapi_privateinfo）整体收在 meiliclub 端：
+// start/callback/结果页均由 meiliclub 提供，授权拿到 userid + mobile 后在
+// 本地匹配 Employee / StoreStaff，再通过本端点把身份写回 mono 人员主档。
+// 方向：meiliclub → luolifen-mono，沿用开放通道签名头/凭据/错误约定。
+// 请求 { wecomUserId, mobile, matchedExpertId?, matchedGuideId? }
+// 响应 { ok, personId?, staffId?, matchedBy?, reason? }；ok=false 时 reason 为
+// 契约枚举（业务失败仍返回 HTTP 200，由调用方映射页面文案）。
+// scope = write:person_bind（中文标签「企微身份绑定写回」）。
+// 两仓同步维护。
 // ============================================
 
-export const STAFF_WECOM_OAUTH_URL_ENDPOINT = '/api/open/staff/wecom-oauth-url';
-export const STAFF_WECOM_OAUTH_USER_ENDPOINT = '/api/open/staff/wecom-oauth-user';
+export const STAFF_BIND_WECOM_IDENTITY_ENDPOINT = '/open/mall/staff/bind_wecom_identity';
+export const STAFF_BIND_WECOM_IDENTITY_SCOPE = 'write:person_bind';
 
-export const StaffWecomOAuthUrlRequestSchema = z.object({
-  /** 授权回调地址（企微内同意后回跳）；必须为 http/https URL */
-  redirectUri: z
-    .url({ protocol: /^https?$/, error: 'redirectUri 必须为 http/https URL' })
-    .refine((v) => v.length <= 2048, 'redirectUri 过长'),
-  /** 防 CSRF 状态串（原样回带回调；非空，长度上限 128） */
-  state: z
-    .string()
-    .min(1, 'state 不能为空')
-    .max(128, 'state 过长')
-    .refine((v) => v.trim().length > 0, 'state 不能为空'),
-});
-export type StaffWecomOAuthUrlRequest = z.infer<typeof StaffWecomOAuthUrlRequestSchema>;
+export const STAFF_BIND_WECOM_IDENTITY_REASONS = [
+  'INVALID_INPUT',
+  'NO_PERSON_MATCH',
+  'MULTIPLE_PERSON',
+  'SHARED_PHONE',
+  'WECOM_BOUND_OTHER',
+  'STAFF_DISABLED',
+  'CONFLICT',
+] as const;
+export type StaffBindWecomIdentityReason = (typeof STAFF_BIND_WECOM_IDENTITY_REASONS)[number];
+export const StaffBindWecomIdentityReasonSchema = z.enum(STAFF_BIND_WECOM_IDENTITY_REASONS);
 
-export const StaffWecomOAuthUrlResponseSchema = z.object({
-  /** 企微 OAuth2 授权页 URL（scope=snsapi_privateinfo） */
-  url: z.string().min(1),
-});
-export type StaffWecomOAuthUrlResponse = z.infer<typeof StaffWecomOAuthUrlResponseSchema>;
-
-export const StaffWecomOAuthUserRequestSchema = z.object({
-  /** 授权回调返回的一次性 code */
-  code: z.string().min(1).max(512),
-});
-export type StaffWecomOAuthUserRequest = z.infer<typeof StaffWecomOAuthUserRequestSchema>;
-
-export const StaffWecomOAuthUserResponseSchema = z.object({
+export const StaffBindWecomIdentityRequestSchema = z.object({
   /** 企微成员 userid（非 openid） */
-  userid: z.string().min(1),
-  /** 手机号（规范化 11 位大陆手机号；缺失/格式非法时省略，不影响 userid/name） */
-  mobile: z.string().optional(),
-  /** 成员姓名（上游未返回/为空时省略） */
-  name: z.string().optional(),
+  wecomUserId: z
+    .string()
+    .max(128, 'wecomUserId 过长')
+    .refine((v) => v.trim().length > 0, 'wecomUserId 不能为空'),
+  /** 规范化 11 位大陆手机号（授权拿到的手机号，或本地员工手机号兜底） */
+  mobile: z
+    .string()
+    .max(32, 'mobile 过长')
+    .refine((v) => v.trim().length > 0, 'mobile 不能为空'),
+  /** 本地匹配到的一物一码美容师 user_expert.id（唯一且 isActive 才带） */
+  matchedExpertId: z.number().int().positive().optional(),
+  /** 本地匹配到的美导 user_guide.id（meiliclub 无本地美导表时省略） */
+  matchedGuideId: z.number().int().positive().optional(),
 });
-export type StaffWecomOAuthUserResponse = z.infer<typeof StaffWecomOAuthUserResponseSchema>;
+export type StaffBindWecomIdentityRequest = z.infer<typeof StaffBindWecomIdentityRequestSchema>;
 
-export const EXAMPLE_STAFF_WECOM_OAUTH_URL_REQUEST: StaffWecomOAuthUrlRequest = {
-  redirectUri: 'https://staff.example.com/api/open/staff/wecom-oauth/callback',
-  state: 'staff_wecom_oauth_abc123',
-};
+export const StaffBindWecomIdentityResponseSchema = z.object({
+  ok: z.boolean(),
+  /** 匹配到的人员主档 base_person.id */
+  personId: z.number().int().positive().optional(),
+  /** 匹配到的员工 staff_staff.id */
+  staffId: z.number().int().positive().optional(),
+  /** mono 侧匹配依据（实现方枚举，透传展示/排障用） */
+  matchedBy: z.string().optional(),
+  /** ok=false 时的失败原因 */
+  reason: StaffBindWecomIdentityReasonSchema.optional(),
+});
+export type StaffBindWecomIdentityResponse = z.infer<typeof StaffBindWecomIdentityResponseSchema>;
 
-export const EXAMPLE_STAFF_WECOM_OAUTH_URL_RESPONSE: StaffWecomOAuthUrlResponse = {
-  url:
-    'https://open.weixin.qq.com/connect/oauth2/authorize' +
-    '?appid=ww1234567890' +
-    '&redirect_uri=https%3A%2F%2Fstaff.example.com%2Fapi%2Fopen%2Fstaff%2Fwecom-oauth%2Fcallback' +
-    '&response_type=code' +
-    '&scope=snsapi_privateinfo' +
-    '&state=staff_wecom_oauth_abc123' +
-    '#wechat_redirect',
-};
-
-export const EXAMPLE_STAFF_WECOM_OAUTH_USER_REQUEST: StaffWecomOAuthUserRequest = {
-  code: 'qywx_oauth_code_example',
-};
-
-export const EXAMPLE_STAFF_WECOM_OAUTH_USER_RESPONSE: StaffWecomOAuthUserResponse = {
-  userid: 'zhangxl',
+export const EXAMPLE_STAFF_BIND_WECOM_IDENTITY_REQUEST: StaffBindWecomIdentityRequest = {
+  wecomUserId: 'zhangxl',
   mobile: '13800000001',
-  name: '张小丽',
+  matchedExpertId: 301,
+};
+
+export const EXAMPLE_STAFF_BIND_WECOM_IDENTITY_RESPONSE: StaffBindWecomIdentityResponse = {
+  ok: true,
+  personId: 9001,
+  staffId: 12,
+  matchedBy: 'expert_id',
 };
 
 // ============================================
@@ -687,6 +682,7 @@ export const OPEN_MALL_SCOPES = [
   'query:guide_stores',
   'staff:ticket',
   'write:guide_stores',
+  'write:person_bind',
 ] as const;
 
 /** 只读查询端点对应的作用域值(open_app_credential.scopes) */

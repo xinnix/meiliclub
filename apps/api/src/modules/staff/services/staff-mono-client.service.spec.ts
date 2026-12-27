@@ -652,3 +652,117 @@ describe('StaffMonoClientService.queryStoreMetrics（H1+H2 门店健康度，失
     ).resolves.toBeNull();
   });
 });
+
+describe('StaffMonoClientService.bindWecomIdentity（企微身份绑定写回）', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  it('未启用/缺配置 → ItemcodeConfigError（不出网）', async () => {
+    const req = { wecomUserId: 'zhangxl', mobile: '13800000001' };
+    await expect(
+      makeService({ ...FULL_ENV, ITEMCODE_ENABLED: 'false' }).bindWecomIdentity(req),
+    ).rejects.toThrow(ItemcodeConfigError);
+    await expect(
+      makeService({ ...FULL_ENV, ITEMCODE_API_URL: undefined }).bindWecomIdentity(req),
+    ).rejects.toThrow(ItemcodeConfigError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('请求体非法（缺 mobile / 空白 userid）→ 出站前拦截', async () => {
+    const s = makeService(FULL_ENV);
+    await expect(s.bindWecomIdentity({ wecomUserId: 'zhangxl', mobile: '' })).rejects.toThrow();
+    await expect(
+      s.bindWecomIdentity({ wecomUserId: '  ', mobile: '13800000001' }),
+    ).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('POST /open/mall/staff/bind_wecom_identity：签名/rawBody/可选 matchedExpertId、成功响应解析', async () => {
+    fetchMock.mockResolvedValueOnce(
+      okResponse({ ok: true, personId: 9001, staffId: 12, matchedBy: 'expert_id' }),
+    );
+    const s = makeService(FULL_ENV);
+    const res = await s.bindWecomIdentity({
+      wecomUserId: 'zhangxl',
+      mobile: '13800000001',
+      matchedExpertId: 301,
+    });
+    expect(res).toEqual({ ok: true, personId: 9001, staffId: 12, matchedBy: 'expert_id' });
+
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.origin + url.pathname).toBe(
+      'https://mono.example.com/api/open/mall/staff/bind_wecom_identity',
+    );
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(
+      JSON.stringify({ wecomUserId: 'zhangxl', mobile: '13800000001', matchedExpertId: 301 }),
+    );
+    const headers = init.headers as Record<string, string>;
+    expect(headers['Content-Type']).toBe('application/json');
+    for (const h of Object.values(ITEMCODE_SIGN_HEADERS)) expect(headers[h]).toBeTruthy();
+    expect(headers[ITEMCODE_SIGN_HEADERS.sign]).toBe(
+      signRequest(
+        FULL_ENV.ITEMCODE_APP_SECRET,
+        FULL_ENV.ITEMCODE_APP_ID,
+        headers[ITEMCODE_SIGN_HEADERS.timestamp],
+        headers[ITEMCODE_SIGN_HEADERS.nonce],
+        init.body as string,
+      ),
+    );
+    expect(init.signal).toBeTruthy();
+  });
+
+  it('业务失败（HTTP 200 ok=false + reason）按契约返回，不抛异常', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ ok: false, reason: 'NO_PERSON_MATCH' }));
+    const s = makeService(FULL_ENV);
+    await expect(
+      s.bindWecomIdentity({ wecomUserId: 'zhangxl', mobile: '13800000001' }),
+    ).resolves.toEqual({ ok: false, reason: 'NO_PERSON_MATCH' });
+  });
+
+  it('200 但响应不符合契约 → ItemcodeApiError(RESPONSE_INVALID)', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ ok: false, reason: 'NOT_A_REASON' }));
+    const s = makeService(FULL_ENV);
+    const err = await s
+      .bindWecomIdentity({ wecomUserId: 'zhangxl', mobile: '13800000001' })
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ItemcodeApiError);
+    expect(err.code).toBe('RESPONSE_INVALID');
+  });
+
+  it('错误分级：403 → Scope；401 → Auth；422/500 → Api；传输失败 → Network（不重试）', async () => {
+    const s = makeService(FULL_ENV);
+    const req = { wecomUserId: 'zhangxl', mobile: '13800000001' };
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(403, { error: { code: 'SCOPE_DENIED', message: '缺少 write:person_bind' } }),
+    );
+    const scopeErr = await s.bindWecomIdentity(req).catch((e) => e);
+    expect(scopeErr.name).toBe('ItemcodeScopeError');
+    expect(scopeErr.status).toBe(403);
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(401, { error: { code: 'SIGN_INVALID', message: '签名错误' } }),
+    );
+    const authErr = await s.bindWecomIdentity(req).catch((e) => e);
+    expect(authErr.name).toBe('ItemcodeAuthError');
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(422, { error: { code: 'INVALID_PARAM', message: '参数错误' } }),
+    );
+    const apiErr = await s.bindWecomIdentity(req).catch((e) => e);
+    expect(apiErr).toBeInstanceOf(ItemcodeApiError);
+    expect(apiErr.status).toBe(422);
+
+    fetchMock.mockRejectedValueOnce(new Error('ETIMEDOUT'));
+    await expect(s.bindWecomIdentity(req)).rejects.toThrow(ItemcodeNetworkError);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});
