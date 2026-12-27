@@ -19,10 +19,8 @@ import {
   EXAMPLE_INSPECT_RESULT,
   EXAMPLE_PRODUCTS_PAGE,
   EXAMPLE_STAFF_TICKET_PAYLOAD,
-  EXAMPLE_STAFF_WECOM_OAUTH_URL_REQUEST,
-  EXAMPLE_STAFF_WECOM_OAUTH_URL_RESPONSE,
-  EXAMPLE_STAFF_WECOM_OAUTH_USER_REQUEST,
-  EXAMPLE_STAFF_WECOM_OAUTH_USER_RESPONSE,
+  EXAMPLE_STAFF_BIND_WECOM_IDENTITY_REQUEST,
+  EXAMPLE_STAFF_BIND_WECOM_IDENTITY_RESPONSE,
   EXAMPLE_STAFF_WECOM_SESSION_REQUEST,
   EXAMPLE_STAFF_WECOM_SESSION_RESPONSE,
   EXAMPLE_VERIFY_RESULT,
@@ -46,15 +44,14 @@ import {
   STAFF_TICKET_KEY_SUFFIX,
   STAFF_TICKET_SCOPE,
   STAFF_TICKET_TTL_SECONDS,
-  STAFF_WECOM_OAUTH_URL_ENDPOINT,
-  STAFF_WECOM_OAUTH_USER_ENDPOINT,
+  STAFF_BIND_WECOM_IDENTITY_ENDPOINT,
+  STAFF_BIND_WECOM_IDENTITY_REASONS,
+  STAFF_BIND_WECOM_IDENTITY_SCOPE,
   STAFF_WECOM_SESSION_ENDPOINT,
+  StaffBindWecomIdentityRequestSchema,
+  StaffBindWecomIdentityResponseSchema,
   StaffQuerySchema,
   StaffTicketPayloadSchema,
-  StaffWecomOAuthUrlRequestSchema,
-  StaffWecomOAuthUrlResponseSchema,
-  StaffWecomOAuthUserRequestSchema,
-  StaffWecomOAuthUserResponseSchema,
   StaffWecomSessionRequestSchema,
   StaffWecomSessionResponseSchema,
   VerifyResultSchema,
@@ -312,12 +309,19 @@ describe('开放通道 scope 黄金清单契约（防两仓漂移）', () => {
     expect(OPEN_MALL_SCOPES[i + 1]).toBe('staff:ticket');
   });
 
+  it('黄金清单包含 write:person_bind（企微身份绑定写回，与 mono 顺序一致）', () => {
+    const i = OPEN_MALL_SCOPES.indexOf('write:person_bind');
+    expect(i).toBeGreaterThan(0);
+    expect(OPEN_MALL_SCOPES[i - 1]).toBe('write:guide_stores');
+  });
+
   it('契约内所有 scope 常量均 ∈ 黄金清单', () => {
     const golden = new Set<string>(OPEN_MALL_SCOPES);
     for (const scope of [
       ...Object.values(QUERY_SCOPES),
       ...Object.values(OPEN_WRITE_SCOPES),
       STAFF_TICKET_SCOPE,
+      STAFF_BIND_WECOM_IDENTITY_SCOPE,
     ]) {
       expect(golden.has(scope)).toBe(true);
     }
@@ -346,88 +350,67 @@ describe('员工端企微登录契约 staff_wecom_session（mono → meiliclub �
   });
 });
 
-describe('员工端企微 OAuth2 授权契约 staff_wecom_oauth（mono → meiliclub 入站签名端点）', () => {
-  it('端点路径钉死（全局 prefix api + open/staff/wecom-oauth-url|wecom-oauth-user）', () => {
-    expect(STAFF_WECOM_OAUTH_URL_ENDPOINT).toBe('/api/open/staff/wecom-oauth-url');
-    expect(STAFF_WECOM_OAUTH_USER_ENDPOINT).toBe('/api/open/staff/wecom-oauth-user');
+describe('员工端企微身份绑定写回契约 bind_wecom_identity（meiliclub → mono 开放写入端点）', () => {
+  it('端点路径与 scope 钉死（mono 侧同名同路径）', () => {
+    expect(STAFF_BIND_WECOM_IDENTITY_ENDPOINT).toBe('/open/mall/staff/bind_wecom_identity');
+    expect(STAFF_BIND_WECOM_IDENTITY_SCOPE).toBe('write:person_bind');
   });
 
   it('请求/响应示例通过 schema', () => {
-    expect(StaffWecomOAuthUrlRequestSchema.parse(EXAMPLE_STAFF_WECOM_OAUTH_URL_REQUEST)).toEqual(
-      EXAMPLE_STAFF_WECOM_OAUTH_URL_REQUEST,
-    );
-    expect(StaffWecomOAuthUrlResponseSchema.parse(EXAMPLE_STAFF_WECOM_OAUTH_URL_RESPONSE)).toEqual(
-      EXAMPLE_STAFF_WECOM_OAUTH_URL_RESPONSE,
-    );
-    expect(StaffWecomOAuthUserRequestSchema.parse(EXAMPLE_STAFF_WECOM_OAUTH_USER_REQUEST)).toEqual(
-      EXAMPLE_STAFF_WECOM_OAUTH_USER_REQUEST,
-    );
     expect(
-      StaffWecomOAuthUserResponseSchema.parse(EXAMPLE_STAFF_WECOM_OAUTH_USER_RESPONSE),
-    ).toEqual(EXAMPLE_STAFF_WECOM_OAUTH_USER_RESPONSE);
+      StaffBindWecomIdentityRequestSchema.parse(EXAMPLE_STAFF_BIND_WECOM_IDENTITY_REQUEST),
+    ).toEqual(EXAMPLE_STAFF_BIND_WECOM_IDENTITY_REQUEST);
+    expect(
+      StaffBindWecomIdentityResponseSchema.parse(EXAMPLE_STAFF_BIND_WECOM_IDENTITY_RESPONSE),
+    ).toEqual(EXAMPLE_STAFF_BIND_WECOM_IDENTITY_RESPONSE);
   });
 
-  it('redirectUri 仅接受 http/https URL，state 非空且长度上限 128', () => {
+  it('请求 schema：wecomUserId/mobile 必填非空，matchedExpertId/matchedGuideId 可选正整数', () => {
     expect(
-      StaffWecomOAuthUrlRequestSchema.safeParse({
-        redirectUri: 'https://staff.example.com/cb?a=1',
-        state: 's1',
-      }).success,
-    ).toBe(true);
+      StaffBindWecomIdentityRequestSchema.parse({
+        wecomUserId: 'zhangxl',
+        mobile: '13800000001',
+      }),
+    ).toEqual({ wecomUserId: 'zhangxl', mobile: '13800000001' });
     expect(
-      StaffWecomOAuthUrlRequestSchema.safeParse({
-        redirectUri: 'http://staff.example.com/cb',
-        state: 's1',
+      StaffBindWecomIdentityRequestSchema.safeParse({ wecomUserId: '', mobile: '13800000001' })
+        .success,
+    ).toBe(false);
+    expect(
+      StaffBindWecomIdentityRequestSchema.safeParse({ wecomUserId: '   ', mobile: '13800000001' })
+        .success,
+    ).toBe(false);
+    expect(
+      StaffBindWecomIdentityRequestSchema.safeParse({ wecomUserId: 'zhangxl', mobile: '' }).success,
+    ).toBe(false);
+    expect(
+      StaffBindWecomIdentityRequestSchema.safeParse({
+        wecomUserId: 'zhangxl',
+        mobile: '13800000001',
+        matchedExpertId: 0,
       }).success,
-    ).toBe(true);
-    for (const bad of ['ftp://staff.example.com/cb', 'javascript:alert(1)', 'not-a-url', '']) {
-      expect(
-        StaffWecomOAuthUrlRequestSchema.safeParse({ redirectUri: bad, state: 's1' }).success,
-        `redirectUri=${bad} 应被拒`,
-      ).toBe(false);
+    ).toBe(false);
+    expect(
+      StaffBindWecomIdentityRequestSchema.safeParse({
+        wecomUserId: 'zhangxl',
+        mobile: '13800000001',
+        matchedGuideId: 1.5,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('响应 schema：ok=true 可带 personId/staffId/matchedBy；ok=false 的 reason 仅收契约枚举', () => {
+    expect(
+      StaffBindWecomIdentityResponseSchema.parse({ ok: true, personId: 9001, staffId: 12 }),
+    ).toEqual({ ok: true, personId: 9001, staffId: 12 });
+    for (const reason of STAFF_BIND_WECOM_IDENTITY_REASONS) {
+      expect(StaffBindWecomIdentityResponseSchema.parse({ ok: false, reason }).reason).toBe(reason);
     }
     expect(
-      StaffWecomOAuthUrlRequestSchema.safeParse({
-        redirectUri: 'https://staff.example.com/cb',
-        state: '',
-      }).success,
+      StaffBindWecomIdentityResponseSchema.safeParse({ ok: false, reason: 'UNKNOWN_REASON' })
+        .success,
     ).toBe(false);
-    expect(
-      StaffWecomOAuthUrlRequestSchema.safeParse({
-        redirectUri: 'https://staff.example.com/cb',
-        state: '   ',
-      }).success,
-    ).toBe(false);
-    expect(
-      StaffWecomOAuthUrlRequestSchema.safeParse({
-        redirectUri: 'https://staff.example.com/cb',
-        state: 'x'.repeat(129),
-      }).success,
-    ).toBe(false);
-    expect(
-      StaffWecomOAuthUrlRequestSchema.safeParse({
-        redirectUri: 'https://staff.example.com/cb',
-        state: 'x'.repeat(128),
-      }).success,
-    ).toBe(true);
-  });
-
-  it('oauth-user 请求 code 非空且上限 512，响应 userid 必填、mobile/name 可选', () => {
-    expect(StaffWecomOAuthUserRequestSchema.safeParse({ code: '' }).success).toBe(false);
-    expect(StaffWecomOAuthUserRequestSchema.safeParse({ code: 'x'.repeat(513) }).success).toBe(
-      false,
-    );
-    expect(StaffWecomOAuthUserRequestSchema.safeParse({ code: 'x'.repeat(512) }).success).toBe(
-      true,
-    );
-    expect(StaffWecomOAuthUserResponseSchema.safeParse({}).success).toBe(false);
-    expect(StaffWecomOAuthUserResponseSchema.safeParse({ userid: '' }).success).toBe(false);
-    expect(StaffWecomOAuthUserResponseSchema.parse({ userid: 'zhangxl' })).toEqual({
-      userid: 'zhangxl',
-    });
-    expect(
-      StaffWecomOAuthUserResponseSchema.safeParse({ userid: 'zhangxl', mobile: null }).success,
-    ).toBe(false);
+    expect(StaffBindWecomIdentityResponseSchema.safeParse({}).success).toBe(false);
   });
 });
 

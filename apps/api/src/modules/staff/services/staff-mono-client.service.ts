@@ -23,6 +23,11 @@ import {
   GuideSetGuidesRequestSchema,
   GuideSetGuidesResponseSchema,
   type GuideSetGuidesResponse,
+  STAFF_BIND_WECOM_IDENTITY_ENDPOINT,
+  StaffBindWecomIdentityRequestSchema,
+  StaffBindWecomIdentityResponseSchema,
+  type StaffBindWecomIdentityRequest,
+  type StaffBindWecomIdentityResponse,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { buildSignedHeaders } from '../../itemcode/services/itemcode-signing';
@@ -293,6 +298,30 @@ export class StaffMonoClientService {
       OPEN_WRITE_ENDPOINTS.guide_set_guides,
       body,
       GuideSetGuidesResponseSchema,
+    );
+  }
+
+  /**
+   * 企微身份绑定写回（POST /open/mall/staff/bind_wecom_identity）：
+   * 由 meiliclub 的企微 OAuth2 授权回调调用，把 wecomUserId + 手机号（及本地匹配到
+   * 的 expert/guide id）写回 mono 人员主档。业务失败（ok=false + reason）仍为 HTTP 200，
+   * 照常按契约解析返回给调用方映射页面文案；非 200 走错误分级（401/403/5xx）。
+   */
+  async bindWecomIdentity(
+    request: StaffBindWecomIdentityRequest,
+  ): Promise<StaffBindWecomIdentityResponse> {
+    if (!this.isEnabled()) {
+      throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
+    }
+    const body = StaffBindWecomIdentityRequestSchema.parse(request);
+    return this.postSigned(
+      STAFF_BIND_WECOM_IDENTITY_ENDPOINT,
+      body,
+      StaffBindWecomIdentityResponseSchema,
     );
   }
 
