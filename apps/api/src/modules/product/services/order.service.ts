@@ -217,11 +217,19 @@ export class OrderService extends BaseService<'order'> {
   /**
    * 下单预扣库存（三个建单入口共用）：仅对配置了库存（stock 非 null）的商品逐行条件扣减，
    * `stock >= quantity` 不满足即拒绝建单（防并发超卖）。stock 为 null 的商品不限库存，直接放行。
+   * 返回实际扣减成功的行（含扣前/扣后库存），供建单拿到 orderId 后在同一事务写 RESERVE 流水。
+   * 扣后库存由同一事务内反查（READ COMMITTED 下可见本事务自己的扣减），before = after + quantity。
    */
   private async reserveStock(
     tx: Prisma.TransactionClient,
     lines: { product: { id: string; name: string; stock: number | null }; quantity: number }[],
-  ): Promise<void> {
+  ): Promise<{ productId: string; quantity: number; beforeStock: number; afterStock: number }[]> {
+    const reserved: {
+      productId: string;
+      quantity: number;
+      beforeStock: number;
+      afterStock: number;
+    }[] = [];
     for (const l of lines) {
       if (l.product.stock == null) continue;
       const hit = await tx.product.updateMany({
@@ -229,23 +237,102 @@ export class OrderService extends BaseService<'order'> {
         data: { stock: { decrement: l.quantity } },
       });
       if (hit.count === 0) throw new Error(`商品「${l.product.name}」库存不足`);
+      const afterRow = await tx.product.findUnique({
+        where: { id: l.product.id },
+        select: { stock: true },
+      });
+      const afterStock =
+        typeof afterRow?.stock === 'number' ? afterRow.stock : l.product.stock - l.quantity;
+      reserved.push({
+        productId: l.product.id,
+        quantity: l.quantity,
+        beforeStock: afterStock + l.quantity,
+        afterStock,
+      });
     }
+    return reserved;
+  }
+
+  /** 写 RESERVE 流水（建单拿到 orderId 后、与建单同事务调用） */
+  private async writeReserveLogs(
+    tx: Prisma.TransactionClient,
+    reserved: { productId: string; quantity: number; beforeStock: number; afterStock: number }[],
+    orderId: string,
+    orderNo: string,
+  ): Promise<void> {
+    if (reserved.length === 0) return;
+    await tx.productStockLog.createMany({
+      data: reserved.map((r) => ({
+        productId: r.productId,
+        type: 'RESERVE' as const,
+        delta: -r.quantity,
+        beforeStock: r.beforeStock,
+        afterStock: r.afterStock,
+        orderId,
+        orderNo,
+        reason: '下单预扣',
+      })),
+    });
   }
 
   /**
-   * 关单/退款回补库存：按订单明细逐行加回（明细是数量权威）。
-   * 仅作用于配置了库存的商品（stock 非 null 守卫；基线商品 stock 为 null，加回无意义）。
-   * 老订单无库存预占，回补同样被守卫跳过，新旧数据混存期间行为正确。
+   * 关单/退款回补库存：只处理 stockReserved=true 的订单明细（真实预占了库存的行）。
+   * 历史订单默认 false 自然跳过；回补后置 false（幂等，重复调用不会二次回补）。
+   * 商品当前 stock 为 null（被改回不限）或商品不存在：记 warn 跳过，并清标记避免反复尝试
+   *（防「空→数字」幽灵回补：下单时未预占，运营后续改为数字库存后关单不得凭空加回）。
    */
-  private async restoreStockByOrder(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
+  private async restoreStockByOrder(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    orderNo: string | null,
+    reason: string,
+  ): Promise<void> {
     const items = await tx.orderItem.findMany({
-      where: { orderId },
-      select: { productId: true, quantity: true },
+      where: { orderId, stockReserved: true },
+      select: { id: true, productId: true, quantity: true },
     });
     for (const item of items) {
-      await tx.product.updateMany({
-        where: { id: item.productId, stock: { not: null } },
+      const product = await tx.product.findUnique({
+        where: { id: item.productId },
+        select: { stock: true },
+      });
+      if (!product || product.stock == null) {
+        this.logger.warn(
+          `订单 ${orderNo ?? orderId} 商品 ${item.productId} 当前库存为不限/商品不存在，跳过回补并清除预占标记`,
+        );
+        await tx.orderItem.updateMany({
+          where: { id: item.id, stockReserved: true },
+          data: { stockReserved: false },
+        });
+        continue;
+      }
+      const updated = await tx.product.update({
+        where: { id: item.productId },
         data: { stock: { increment: item.quantity } },
+        select: { stock: true },
+      });
+      const afterStock = typeof updated?.stock === 'number' ? updated.stock : null;
+      if (afterStock === null) {
+        this.logger.warn(
+          `订单 ${orderNo ?? orderId} 商品 ${item.productId} 回补后库存读取异常，跳过流水写入`,
+        );
+      } else {
+        await tx.productStockLog.create({
+          data: {
+            productId: item.productId,
+            type: 'RESTORE',
+            delta: item.quantity,
+            beforeStock: afterStock - item.quantity,
+            afterStock,
+            orderId,
+            orderNo,
+            reason,
+          },
+        });
+      }
+      await tx.orderItem.updateMany({
+        where: { id: item.id, stockReserved: true },
+        data: { stockReserved: false },
       });
     }
   }
@@ -271,7 +358,7 @@ export class OrderService extends BaseService<'order'> {
     const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
 
     await this.prisma.$transaction(async (tx) => {
-      await this.reserveStock(tx, lines);
+      const reserved = await this.reserveStock(tx, lines);
       const attribution = await resolveOrderAttributionSnapshot(tx, {
         userId: data.userId,
         contactId: data.contactId,
@@ -301,8 +388,10 @@ export class OrderService extends BaseService<'order'> {
           quantity: l.quantity,
           unitPriceFen: l.product.priceFen,
           totalAmountFen: l.product.priceFen * l.quantity,
+          stockReserved: l.product.stock != null,
         })),
       });
+      await this.writeReserveLogs(tx, reserved, order.id, orderNo);
     });
 
     const created = await this.model.findUnique({
@@ -352,7 +441,7 @@ export class OrderService extends BaseService<'order'> {
     const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
 
     await this.prisma.$transaction(async (tx) => {
-      await this.reserveStock(tx, lines);
+      const reserved = await this.reserveStock(tx, lines);
       const attribution = await resolveOrderAttributionSnapshot(tx, { userId: data.userId });
       const order = await tx.order.create({
         data: {
@@ -383,8 +472,10 @@ export class OrderService extends BaseService<'order'> {
           quantity: l.quantity,
           unitPriceFen: l.product.priceFen,
           totalAmountFen: l.product.priceFen * l.quantity,
+          stockReserved: l.product.stock != null,
         })),
       });
+      await this.writeReserveLogs(tx, reserved, order.id, orderNo);
     });
 
     const created = await this.model.findUnique({
@@ -438,7 +529,7 @@ export class OrderService extends BaseService<'order'> {
     const attribution = buildStoreOrderAttributionSnapshot(store);
 
     await this.prisma.$transaction(async (tx) => {
-      await this.reserveStock(tx, lines);
+      const reserved = await this.reserveStock(tx, lines);
       const order = await tx.order.create({
         data: {
           orderNo,
@@ -463,8 +554,10 @@ export class OrderService extends BaseService<'order'> {
           quantity: l.quantity,
           unitPriceFen: l.product.priceFen,
           totalAmountFen: l.product.priceFen * l.quantity,
+          stockReserved: l.product.stock != null,
         })),
       });
+      await this.writeReserveLogs(tx, reserved, order.id, orderNo);
     });
 
     const created = await this.model.findUnique({
@@ -1113,7 +1206,7 @@ export class OrderService extends BaseService<'order'> {
 
       // 现金商品单：退款成功回补下单时预扣的库存（积分换购单走下方 gift 分支；
       // 兑换单无 orderItem，回补自然为空操作，不分支处理）
-      await this.restoreStockByOrder(tx, order.id);
+      await this.restoreStockByOrder(tx, order.id, order.orderNo ?? null, '退款回补');
 
       // 积分换购单：现金退款成功后回补积分与库存（与退款发起解耦——发起时不动补偿，
       // 退款 API 失败只需回滚 REFUNDING 状态；补偿幂等键与「取消退积分」共用：
@@ -1274,7 +1367,7 @@ export class OrderService extends BaseService<'order'> {
       });
       if (closed.count === 0) return null;
 
-      await this.restoreStockByOrder(tx, orderId);
+      await this.restoreStockByOrder(tx, orderId, order.orderNo ?? null, '超时关单回补');
 
       this.logger.log(`订单 ${order.orderNo}（${order.source}）超时未支付，已自动关单`);
       return order;

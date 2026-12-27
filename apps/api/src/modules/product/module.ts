@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ServiceDeskModule } from '../service-desk/module';
 import { ProductService } from './services/product.service';
+import { InventoryService } from './services/inventory.service';
 import { OrderService } from './services/order.service';
 import { RecommendationService } from './services/recommendation.service';
 import { ProductController } from './rest/product.controller';
@@ -20,7 +21,7 @@ import { SettlementModule } from '../settlement/settlement.module';
     SettlementModule, // OrderService COMPLETED 旁路幂等落分账流水
   ],
   controllers: [ProductController],
-  providers: [ProductService, OrderService, RecommendationService],
-  exports: [ProductService, OrderService],
+  providers: [ProductService, OrderService, RecommendationService, InventoryService],
+  exports: [ProductService, OrderService, InventoryService],
 })
 export class ProductModule {}

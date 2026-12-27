@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 import { CreateProductSchema, UpdateProductSchema } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
-import { permissionProcedure, publicProcedure } from '../../../trpc/trpc';
+import { permissionProcedure, publicProcedure, getInventoryService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ConflictException, ErrorCodes } from '../../../core/exceptions';
 import {
   findCategoryById,
@@ -120,18 +120,42 @@ export const productRouter = createCrudRouterWithCustom(
           }
         }
 
-        return ctx.prisma.product.create({
-          data: {
-            ...rest,
-            categoryId,
-            category,
-            features: data.features ?? [],
-            images: data.images ?? [],
-            createdById: ctx.user?.id,
-            updatedById: ctx.user?.id,
-          },
-          include: input.include,
-          select: input.select,
+        const createData = {
+          ...rest,
+          categoryId,
+          category,
+          features: data.features ?? [],
+          images: data.images ?? [],
+          createdById: ctx.user?.id,
+          updatedById: ctx.user?.id,
+        };
+
+        // 入参显式带 stock（含 null=不限）：创建商品与 INIT 流水同事务落库
+        if (data.stock === undefined) {
+          return ctx.prisma.product.create({
+            data: createData,
+            include: input.include,
+            select: input.select,
+          });
+        }
+        return ctx.prisma.$transaction(async (tx) => {
+          const created = await tx.product.create({
+            data: createData,
+            include: input.include,
+            select: input.select,
+          });
+          await tx.productStockLog.create({
+            data: {
+              productId: created.id,
+              type: 'INIT',
+              delta: data.stock ?? 0, // stock=null（不限）时流水 delta 记 0，before/after 均 null
+              beforeStock: null,
+              afterStock: data.stock ?? null,
+              reason: '新建商品',
+              operatorId: ctx.user?.id ?? null,
+            },
+          });
+          return created;
         });
       }),
 
@@ -159,7 +183,13 @@ export const productRouter = createCrudRouterWithCustom(
             );
         }
 
-        const { category: rawCategory, categoryId: rawCategoryId, ...rest } = data as any;
+        const {
+          category: rawCategory,
+          categoryId: rawCategoryId,
+          stock: nextStock,
+          ...rest
+        } = data as any;
+        const stockChanged = nextStock !== undefined && nextStock !== existing.stock;
         const updateData: any = { ...rest, updatedById: ctx.user?.id };
         if (rawCategoryId !== undefined) {
           if (rawCategoryId === null) {
@@ -186,11 +216,57 @@ export const productRouter = createCrudRouterWithCustom(
           }
         }
 
-        return ctx.prisma.product.update({
-          where: { id },
-          data: updateData,
-          include: input.include,
-          select: input.select,
+        // stock 未传或未变化：照旧随其它字段一起更新
+        if (!stockChanged) {
+          if (nextStock !== undefined) updateData.stock = nextStock;
+          return ctx.prisma.product.update({
+            where: { id },
+            data: updateData,
+            include: input.include,
+            select: input.select,
+          });
+        }
+
+        // stock 有变化：不直接写 stock，改为 SET 记账（reason='商品编辑'）并与其它字段更新同事务
+        return ctx.prisma.$transaction(async (tx) => {
+          if (nextStock === null) {
+            // 改为「不限库存」：SET 语义受限（quantity 必须 ≥0），直接落 null 并记 ADJUST_SET 流水（delta=0）
+            await tx.product.updateMany({
+              where: { id, deletedAt: null },
+              data: {
+                stock: null,
+                ...(ctx.user?.id ? { updatedById: ctx.user.id } : {}),
+              },
+            });
+            await tx.productStockLog.create({
+              data: {
+                productId: id,
+                type: 'ADJUST_SET',
+                delta: 0,
+                beforeStock: existing.stock,
+                afterStock: null,
+                reason: '商品编辑',
+                operatorId: ctx.user?.id ?? null,
+              },
+            });
+          } else {
+            await getInventoryService().adjustInTx(
+              tx,
+              {
+                productId: id,
+                mode: 'SET',
+                quantity: nextStock,
+                reason: '商品编辑',
+              },
+              ctx.user?.id,
+            );
+          }
+          return tx.product.update({
+            where: { id },
+            data: updateData,
+            include: input.include,
+            select: input.select,
+          });
         });
       }),
 
