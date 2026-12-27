@@ -29,6 +29,21 @@ import {
 } from '../../wecom/services/wecom-api.service';
 
 /**
+ * 规范化手机号（口径同 person-master-backfill.normalizePhone）：
+ * trim、去空格/连字符、去 +86/0086/86 前缀，校验 11 位大陆手机号；非法返回 null。
+ */
+function normalizeMobile(raw: string | null | undefined): string | null {
+  if (raw == null) return null;
+  let digits = String(raw).trim().replace(/[\s-]/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('+86')) digits = digits.slice(3);
+  else if (digits.startsWith('0086')) digits = digits.slice(4);
+  else if (/^861[3-9]\d{9}$/.test(digits)) digits = digits.slice(2);
+  if (!/^1[3-9]\d{9}$/.test(digits)) return null;
+  return digits;
+}
+
+/**
  * 员工端企微登录 code → userid 入站端点（mono → meiliclub）。
  *
  * 验签照 ItemcodeEventsController（/api/open/itemcode/events）先例，不新造验签：
@@ -83,8 +98,13 @@ export class StaffWecomSessionController {
 
     try {
       const result = await this.wecomApi.jscode2session(parsed.data.code);
-      const response = StaffWecomSessionResponseSchema.parse(result);
-      this.logger.log(`staff wecom-session 成功 userid=${response.userid}`);
+      const response: StaffWecomSessionResponse = StaffWecomSessionResponseSchema.parse(result);
+      // 人员主档批 3：best-effort 读企微通讯录手机号随响应返回（失败/无权限/非法一律省略，绝不影响登录）
+      const mobile = await this.resolveMemberMobile(response.userid);
+      if (mobile) response.mobile = mobile;
+      this.logger.log(
+        `staff wecom-session 成功 userid=${response.userid}${mobile ? '（含手机号）' : ''}`,
+      );
       // 初始化引导双向指示灯信号：仅记最近成功时间戳（SystemSetting 单 key，失败不影响登录）
       void this.recordSetupSignal();
       return response;
@@ -109,6 +129,31 @@ export class StaffWecomSessionController {
         code: 'WECOM_UPSTREAM_ERROR',
         message: '企业微信上游请求失败',
       });
+    }
+  }
+
+  /**
+   * best-effort 读取成员手机号并规范化：任何失败（未配置/无权限/上游异常）、
+   * 缺失或格式非法都只 warn 并返回 null（响应省略 mobile），不让登录失败或 500。
+   */
+  private async resolveMemberMobile(userid: string): Promise<string | null> {
+    try {
+      const raw = await this.wecomApi.getMemberMobile(userid);
+      const mobile = normalizeMobile(raw);
+      if (!mobile) {
+        this.logger.warn(
+          `staff wecom-session 成员手机号缺失或格式非法，已省略 mobile userid=${userid}`,
+        );
+        return null;
+      }
+      return mobile;
+    } catch (err) {
+      this.logger.warn(
+        `staff wecom-session 读取成员手机号失败，已省略 mobile userid=${userid}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      return null;
     }
   }
 

@@ -26,12 +26,20 @@ describe('StaffWecomSessionController 路由与契约一致', () => {
 describe('StaffWecomSessionController.exchange', () => {
   const CONFIG = { ITEMCODE_APP_ID: 'app-1', ITEMCODE_APP_SECRET: 's3cret' };
 
-  function setup(wecomResult: any = { userid: 'zhangxl' }) {
+  function setup(
+    wecomResult: any = { userid: 'zhangxl' },
+    memberMobile: (() => Promise<string | null>) | string | null = null,
+  ) {
     const settings: any = { get: vi.fn((k: string) => CONFIG[k as keyof typeof CONFIG]) };
+    const getMemberMobile = vi.fn(async () => {
+      if (typeof memberMobile === 'function') return memberMobile();
+      return memberMobile;
+    });
     const wecomApi: any = {
       jscode2session: vi.fn(async () =>
         wecomResult instanceof Error ? Promise.reject(wecomResult) : wecomResult,
       ),
+      getMemberMobile,
     };
     return {
       prisma: { systemSetting: { upsert: vi.fn(async () => ({})) } } as any,
@@ -39,6 +47,7 @@ describe('StaffWecomSessionController.exchange', () => {
         systemSetting: { upsert: vi.fn(async () => ({})) },
       } as any),
       wecomApi,
+      getMemberMobile,
     };
   }
 
@@ -55,11 +64,47 @@ describe('StaffWecomSessionController.exchange', () => {
   const validBody = EXAMPLE_STAFF_WECOM_SESSION_REQUEST;
 
   it('合法签名 + 合法载荷 → 调 jscode2session，返回 200 { userid }', async () => {
-    const { controller, wecomApi } = setup({ userid: 'zhangxl' });
+    const { controller, wecomApi, getMemberMobile } = setup({ userid: 'zhangxl' });
     const { req, headers } = signed(validBody);
     const res = await controller.exchange(req, headers, validBody);
     expect(res).toEqual({ userid: 'zhangxl' });
     expect(wecomApi.jscode2session).toHaveBeenCalledWith(validBody.code);
+    expect(getMemberMobile).toHaveBeenCalledWith('zhangxl');
+  });
+
+  it('读出成员手机号并规范化 → 响应带可选 mobile', async () => {
+    const { controller } = setup({ userid: 'zhangxl' }, ' +86 138-0000-0001 ');
+    const { req, headers } = signed(validBody);
+    const res = await controller.exchange(req, headers, validBody);
+    expect(res).toEqual({ userid: 'zhangxl', mobile: '13800000001' });
+  });
+
+  it('getMember 抛错（无权限/上游异常）→ 仍 200 且省略 mobile', async () => {
+    const { controller } = setup({ userid: 'zhangxl' }, () =>
+      Promise.reject(new Error('企业微信 API 错误: no privilege (errcode: 60011)')),
+    );
+    const { req, headers } = signed(validBody);
+    const res = await controller.exchange(req, headers, validBody);
+    expect(res).toEqual({ userid: 'zhangxl' });
+    expect(res).not.toHaveProperty('mobile');
+  });
+
+  it('成员 mobile 为空/缺失 → 200 且省略 mobile', async () => {
+    for (const raw of [null, '', '   ']) {
+      const { controller } = setup({ userid: 'zhangxl' }, raw);
+      const { req, headers } = signed(validBody);
+      const res = await controller.exchange(req, headers, validBody);
+      expect(res).toEqual({ userid: 'zhangxl' });
+    }
+  });
+
+  it('成员 mobile 格式非法 → 200 且省略 mobile', async () => {
+    for (const raw of ['12345', '23800000001', 'abc']) {
+      const { controller } = setup({ userid: 'zhangxl' }, raw);
+      const { req, headers } = signed(validBody);
+      const res = await controller.exchange(req, headers, validBody);
+      expect(res).toEqual({ userid: 'zhangxl' });
+    }
   });
 
   it('签名不符 → 401，不触达企微', async () => {

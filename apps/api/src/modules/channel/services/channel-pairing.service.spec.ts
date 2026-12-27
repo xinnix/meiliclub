@@ -100,9 +100,114 @@ describe('ChannelPairingService 自动配对', () => {
     const result = await ctx.service.autoPair();
 
     expect(ctx.storeStaff.updateMany).not.toHaveBeenCalled();
+    expect(result.paired).toBe(0);
     expect(result.report.unpaired[0].reason).toBe('NO_PHONE');
     // 没有候选手机号时不查员工表
     expect(ctx.employee.findMany).not.toHaveBeenCalled();
+  });
+
+  it('person_ext_id 唯一命中且员工未被占用：自动配对（无需手机号）', async () => {
+    ctx.storeStaff.findMany
+      .mockResolvedValueOnce([{ id: 'st1', name: '甲', phone: null, personExtId: 701 }])
+      .mockResolvedValueOnce([
+        {
+          id: 'st1',
+          name: '甲',
+          phone: null,
+          personExtId: 701,
+          storeId: 's1',
+          employeeId: 'e1',
+        },
+      ]);
+    ctx.employee.findMany
+      .mockResolvedValueOnce([{ id: 'e1', personExtId: 701, _count: { storeStaffs: 0 } }])
+      .mockResolvedValueOnce([{ id: 'e1', phone: null, personExtId: 701 }]);
+
+    const result = await ctx.service.autoPair();
+
+    expect(ctx.storeStaff.updateMany).toHaveBeenCalledWith({
+      where: { id: 'st1', employeeId: null },
+      data: { employeeId: 'e1' },
+    });
+    expect(result.paired).toBe(1);
+    expect(result.report.pairedTotal).toBe(1);
+  });
+
+  it('person_ext_id 命中但该员工已被其他 StoreStaff 占用：跳过不覆盖', async () => {
+    ctx.storeStaff.findMany.mockResolvedValue([
+      { id: 'st1', name: '甲', phone: null, personExtId: 701, storeId: 's1', employeeId: null },
+    ]);
+    ctx.employee.findMany.mockResolvedValue([
+      { id: 'e1', personExtId: 701, _count: { storeStaffs: 1 } },
+    ]);
+
+    const result = await ctx.service.autoPair();
+
+    expect(ctx.storeStaff.updateMany).not.toHaveBeenCalled();
+    expect(result.paired).toBe(0);
+    expect(result.report.unpaired[0].reason).toBe('MATCH_AVAILABLE');
+  });
+
+  it('person_ext_id 命中多个员工：歧义跳过，报表标 AMBIGUOUS_PERSON', async () => {
+    ctx.storeStaff.findMany.mockResolvedValue([
+      { id: 'st1', name: '甲', phone: null, personExtId: 701, storeId: 's1', employeeId: null },
+    ]);
+    ctx.employee.findMany.mockResolvedValue([
+      { id: 'e1', personExtId: 701, _count: { storeStaffs: 0 } },
+      { id: 'e2', personExtId: 701, _count: { storeStaffs: 0 } },
+    ]);
+
+    const result = await ctx.service.autoPair();
+
+    expect(ctx.storeStaff.updateMany).not.toHaveBeenCalled();
+    expect(result.report.unpaired[0].reason).toBe('AMBIGUOUS_PERSON');
+  });
+
+  it('手机号与 person_ext_id 同时可命中不同员工：手机号优先（保持既有口径）', async () => {
+    ctx.storeStaff.findMany
+      .mockResolvedValueOnce([{ id: 'st1', name: '甲', phone: '13800000001', personExtId: 701 }])
+      .mockResolvedValueOnce([
+        {
+          id: 'st1',
+          name: '甲',
+          phone: '13800000001',
+          personExtId: 701,
+          storeId: 's1',
+          employeeId: 'e_phone',
+        },
+      ]);
+    ctx.employee.findMany
+      .mockResolvedValueOnce([{ id: 'e_phone', phone: '13800000001' }])
+      .mockResolvedValueOnce([{ id: 'e_person', personExtId: 701, _count: { storeStaffs: 0 } }]);
+
+    const result = await ctx.service.autoPair();
+
+    expect(ctx.storeStaff.updateMany).toHaveBeenCalledWith({
+      where: { id: 'st1', employeeId: null },
+      data: { employeeId: 'e_phone' },
+    });
+    expect(result.paired).toBe(1);
+  });
+
+  it('多条美容师同 person_ext_id 指向同一空闲员工：仅首条配对，第二条不重复占用', async () => {
+    ctx.storeStaff.findMany
+      .mockResolvedValueOnce([
+        { id: 'st1', name: '甲', phone: null, personExtId: 701 },
+        { id: 'st2', name: '乙', phone: null, personExtId: 701 },
+      ])
+      .mockResolvedValueOnce([]);
+    ctx.employee.findMany.mockResolvedValue([
+      { id: 'e1', personExtId: 701, _count: { storeStaffs: 0 } },
+    ]);
+
+    const result = await ctx.service.autoPair();
+
+    expect(ctx.storeStaff.updateMany).toHaveBeenCalledTimes(1);
+    expect(ctx.storeStaff.updateMany).toHaveBeenCalledWith({
+      where: { id: 'st1', employeeId: null },
+      data: { employeeId: 'e1' },
+    });
+    expect(result.paired).toBe(1);
   });
 });
 
@@ -194,6 +299,32 @@ describe('ChannelPairingService 管理端配对列表', () => {
     });
     expect(result.paired[0].matchType).toBe('AUTO_WECOM_LOGIN');
     expect(result.paired[1].matchType).toBe('MANUAL');
+  });
+
+  it('手机号不一致但 personExtId 一致 → AUTO_PERSON', async () => {
+    ctx.storeStaff.findMany.mockResolvedValue([
+      {
+        id: 'st1',
+        name: '甲',
+        phone: null,
+        personExtId: 701,
+        storeId: 's1',
+        externalId: 301,
+        employeeId: 'e1',
+        store: { name: '门店一' },
+        employee: {
+          id: 'e1',
+          name: '员工甲',
+          wecomUserid: 'zhangxl',
+          phone: '13900000000',
+          personExtId: 701,
+        },
+      },
+    ]);
+
+    const result = await ctx.service.getPairingList();
+
+    expect(result.paired[0].matchType).toBe('AUTO_PERSON');
   });
 });
 

@@ -237,6 +237,101 @@ describe('WecomApiService.jscode2session（员工端企微登录 code→userid�
   });
 });
 
+describe('WecomApiService.getMemberMobile（通讯录手机号 best-effort 读取）', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    global.fetch = fetchMock as any;
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const settings = (values: Record<string, string>): any => ({
+    get: vi.fn((k: string) => values[k]),
+  });
+
+  it('复用 Redis 缓存的 access_token → GET user/get 返回 mobile 原值', async () => {
+    const redis: any = {
+      get: vi.fn(async () => 'TK-CACHED'),
+      set: vi.fn(async () => undefined),
+    };
+    const service = new WecomApiService(
+      redis,
+      settings({ WX_WORK_CORP_ID: 'corp-1', WX_WORK_SECRET: 'sec-1' }),
+    );
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, userid: 'zhangxl', mobile: '+8613800000001' }),
+    });
+
+    const mobile = await service.getMemberMobile('zhangxl');
+    expect(mobile).toBe('+8613800000001');
+    // 未再请求 gettoken
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain('/user/get?');
+    expect(url).toContain('access_token=TK-CACHED');
+    expect(url).toContain('userid=zhangxl');
+  });
+
+  it('缓存未命中 → 先 gettoken 再 user/get', async () => {
+    const redis: any = {
+      get: vi.fn(async () => null),
+      set: vi.fn(async () => undefined),
+    };
+    const service = new WecomApiService(
+      redis,
+      settings({ WX_WORK_CORP_ID: 'corp-1', WX_WORK_SECRET: 'sec-1' }),
+    );
+    fetchMock
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, access_token: 'TK-1', expires_in: 7200 }),
+      })
+      .mockResolvedValueOnce({
+        json: async () => ({ errcode: 0, userid: 'zhangxl', mobile: '13800000001' }),
+      });
+
+    const mobile = await service.getMemberMobile('zhangxl');
+    expect(mobile).toBe('13800000001');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('gettoken');
+    expect(String(fetchMock.mock.calls[1][0])).toContain('user/get');
+  });
+
+  it('成员未填手机号 → 返回 null', async () => {
+    const redis: any = { get: vi.fn(async () => 'TK'), set: vi.fn(async () => undefined) };
+    const service = new WecomApiService(
+      redis,
+      settings({ WX_WORK_CORP_ID: 'corp-1', WX_WORK_SECRET: 'sec-1' }),
+    );
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 0, userid: 'zhangxl' }),
+    });
+
+    await expect(service.getMemberMobile('zhangxl')).resolves.toBeNull();
+  });
+
+  it('user/get 返回 errcode（无权限等）→ 抛错', async () => {
+    const redis: any = { get: vi.fn(async () => 'TK'), set: vi.fn(async () => undefined) };
+    const service = new WecomApiService(
+      redis,
+      settings({ WX_WORK_CORP_ID: 'corp-1', WX_WORK_SECRET: 'sec-1' }),
+    );
+    fetchMock.mockResolvedValueOnce({
+      json: async () => ({ errcode: 60011, errmsg: 'no privilege to access/modify contact/party' }),
+    });
+
+    await expect(service.getMemberMobile('zhangxl')).rejects.toThrow(/60011/);
+  });
+
+  it('未配置 WX_WORK_CORP_ID/SECRET → 抛 WecomNotConfiguredError，不请求企微', async () => {
+    const service = new WecomApiService(null as any, settings({}));
+    await expect(service.getMemberMobile('zhangxl')).rejects.toBeInstanceOf(
+      WecomNotConfiguredError,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('WecomApiService 客户群 / 加入群聊域', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 

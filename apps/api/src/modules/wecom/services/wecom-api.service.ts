@@ -119,6 +119,23 @@ export class WecomApiService {
   }
 
   /**
+   * 读取成员通讯录手机号（原始值，调用方负责规范化）。
+   * 凭据取平台参数 WX_WORK_CORP_ID / WX_WORK_SECRET；access_token 复用 getAccessToken
+   * （Redis 缓存，key 含 secret 指纹）。无权限/成员不可见由 upstream errcode 抛错；
+   * 成员未填手机号返回 null。
+   */
+  async getMemberMobile(userid: string): Promise<string | null> {
+    const corpId = this.settings?.get('WX_WORK_CORP_ID') ?? '';
+    const secret = this.settings?.get('WX_WORK_SECRET') ?? '';
+    if (!corpId || !secret) {
+      throw new WecomNotConfiguredError();
+    }
+    const accessToken = await this.getAccessToken(corpId, secret);
+    const detail = await this.getMember(accessToken, userid);
+    return typeof detail?.mobile === 'string' ? detail.mobile : null;
+  }
+
+  /**
    * 发送应用消息
    * POST /cgi-bin/message/send?access_token=TOKEN
    */
