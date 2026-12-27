@@ -79,6 +79,7 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
     autoOpenEditParam,
     embedded: embeddedProp,
     enableBatchDelete = false,
+    onBeforeSubmit,
   } = props;
 
   const isEmbeddedContext = useIsEmbedded();
@@ -255,7 +256,13 @@ export function StandardListPage<T extends Record<string, unknown> = Record<stri
 
   const handleSubmit = async () => {
     try {
-      const values = await form.validateFields();
+      const validatedValues = await form.validateFields();
+      const values = onBeforeSubmit
+        ? onBeforeSubmit(validatedValues, {
+            isEdit: !!editingRecord,
+            record: editingRecord ?? undefined,
+          })
+        : validatedValues;
       if (editingRecord) {
         update(
           { resource, id: editingRecord.id as string, values },

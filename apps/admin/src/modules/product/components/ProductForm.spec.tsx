@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Form } from 'antd';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
@@ -24,13 +24,25 @@ if (!('ResizeObserver' in globalThis)) {
 }
 
 import { ProductForm } from './ProductForm';
+import { stripProductSubmitValues } from './productSubmit';
 
-function Harness({ initialValues }: { initialValues?: Record<string, unknown> }) {
+function Harness({
+  initialValues,
+  isEdit = true,
+  onForm,
+}: {
+  initialValues?: Record<string, unknown>;
+  isEdit?: boolean;
+  onForm?: (form: ReturnType<typeof Form.useForm>[0]) => void;
+}) {
   const [form] = Form.useForm();
-  useEffect(() => {
+  // 模拟 StandardListPage：先 setFieldsValue 回填，再挂载表单（抽屉 destroyOnClose）
+  useState(() => {
     if (initialValues) form.setFieldsValue(initialValues);
-  }, [form, initialValues]);
-  return <ProductForm form={form} isEdit />;
+    onForm?.(form);
+    return true;
+  });
+  return <ProductForm form={form} isEdit={isEdit} />;
 }
 
 describe('ProductForm 分类 Select', () => {
@@ -58,5 +70,76 @@ describe('ProductForm 分类 Select', () => {
     renderWithAntd(<Harness initialValues={{ name: '旧商品' }} />);
     expect(screen.getByDisplayValue('旧商品')).toBeInTheDocument();
     expect(await screen.findByText('未分类（可清空）')).toBeInTheDocument();
+  });
+});
+
+describe('ProductForm 库存字段', () => {
+  it('编辑态：只读展示当前库存并提示到库存管理调整，提交 payload 不含 stock（阈值仍可改）', async () => {
+    mocks.productCategory.list.query.mockResolvedValue([]);
+    let formInstance: ReturnType<typeof Form.useForm>[0] | undefined;
+    renderWithAntd(
+      <Harness
+        isEdit
+        initialValues={{
+          name: '旧商品',
+          slug: 'old-product',
+          priceFen: 1000,
+          stock: 8,
+          lowStockThreshold: 3,
+        }}
+        onForm={(f) => {
+          formInstance = f;
+        }}
+      />,
+    );
+
+    expect(await screen.findByText('当前库存')).toBeInTheDocument();
+    expect(screen.getByText('8')).toBeInTheDocument();
+    expect(screen.getByText('库存请到 库存管理 中调整')).toBeInTheDocument();
+    expect(screen.queryByText('初始库存')).not.toBeInTheDocument();
+
+    const values = (await formInstance!.validateFields()) as Record<string, unknown>;
+    const payload = stripProductSubmitValues(values, true);
+    expect(payload).not.toHaveProperty('stock');
+    expect(payload).toHaveProperty('lowStockThreshold', 3);
+    expect(payload).toHaveProperty('name', '旧商品');
+  });
+
+  it('新建态：提供初始库存与低库存预警阈值输入，提交值原样保留 stock', async () => {
+    mocks.productCategory.list.query.mockResolvedValue([]);
+    let formInstance: ReturnType<typeof Form.useForm>[0] | undefined;
+    renderWithAntd(
+      <Harness
+        isEdit={false}
+        onForm={(f) => {
+          formInstance = f;
+        }}
+      />,
+    );
+
+    expect(screen.getByText('初始库存')).toBeInTheDocument();
+    expect(screen.getByText('低库存预警阈值')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('留空 = 不限库存')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('留空 = 使用全局默认阈值')).toBeInTheDocument();
+
+    formInstance!.setFieldsValue({
+      name: '新品',
+      slug: 'new-product',
+      priceFen: 1000,
+      stock: 20,
+      lowStockThreshold: 3,
+    });
+    const values = (await formInstance!.validateFields()) as Record<string, unknown>;
+    expect(values).toMatchObject({ name: '新品', stock: 20, lowStockThreshold: 3 });
+    const payload = stripProductSubmitValues(values, false);
+    expect(payload).toHaveProperty('stock', 20);
+  });
+
+  it('stripProductSubmitValues 编辑态剔除 stock，新建态保留', () => {
+    expect(stripProductSubmitValues({ name: 'a', stock: 5 }, true)).toEqual({ name: 'a' });
+    expect(stripProductSubmitValues({ name: 'a', stock: 5 }, false)).toEqual({
+      name: 'a',
+      stock: 5,
+    });
   });
 });

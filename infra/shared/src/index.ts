@@ -516,6 +516,7 @@ export const CreateProductSchema = z.object({
   trialDays: z.number().int().min(0).optional(),
   status: ProductStatusSchema.optional().default('DRAFT'),
   stock: z.number().int().min(0).nullable().optional(), // 售卖库存；null/不填 = 不限，0 = 售罄
+  lowStockThreshold: z.number().int().min(0).nullable().optional(), // 商品级低库存预警阈值；null/不填 = 走全局设置
   marketingOnly: z.boolean().optional(), // 营销辅助品：true=顾客侧浏览入口不展示，仅营销动作直达与员工侧可见
   sort: z.number().int().optional().default(0),
   beautyMeta: ProductBeautyMetaSchema.optional(),
@@ -537,10 +538,142 @@ export const UpdateProductSchema = z.object({
   trialDays: z.number().int().min(0).nullable().optional(),
   status: ProductStatusSchema.optional(),
   stock: z.number().int().min(0).nullable().optional(),
+  lowStockThreshold: z.number().int().min(0).nullable().optional(),
   marketingOnly: z.boolean().optional(),
   sort: z.number().int().optional(),
   beautyMeta: ProductBeautyMetaSchema.nullable().optional(),
 });
+
+// ============================================
+// 库存管理（Inventory）契约
+// ============================================
+
+/**
+ * 库存状态四态（列表行）+ ALL（筛选用全部）：
+ * - OUT: stock === 0
+ * - UNLIMITED: stock === null（不限库存）
+ * - LOW: stock != null && stock > 0 && stock <= 阈值
+ * - NORMAL: 其余（stock > 阈值）
+ */
+export const InventoryStockStateSchema = z.enum(['ALL', 'NORMAL', 'LOW', 'OUT', 'UNLIMITED']);
+export type InventoryStockState = z.infer<typeof InventoryStockStateSchema>;
+
+export const InventoryAdjustModeSchema = z.enum(['SET', 'DELTA']);
+export type InventoryAdjustMode = z.infer<typeof InventoryAdjustModeSchema>;
+
+export const ProductStockLogTypeSchema = z.enum([
+  'INIT',
+  'RESERVE',
+  'RESTORE',
+  'ADJUST_SET',
+  'ADJUST_DELTA',
+]);
+export type ProductStockLogType = z.infer<typeof ProductStockLogTypeSchema>;
+
+/** 管理端库存调整可选原因（人工调整必填；系统流水另有「新建商品」「商品编辑」「超时关单回补」「退款回补」等固定文案） */
+export const INVENTORY_ADJUST_REASONS = [
+  '采购入库',
+  '退货入库',
+  '盘盈',
+  '盘亏',
+  '损耗',
+  '其他',
+] as const;
+export type InventoryAdjustReason = (typeof INVENTORY_ADJUST_REASONS)[number];
+
+export const InventoryListInputSchema = z.object({
+  keyword: z.string().trim().optional(),
+  categoryId: z.string().optional(),
+  stockState: InventoryStockStateSchema.optional(),
+  status: ProductStatusSchema.optional(),
+  page: z.number().int().positive().optional(),
+  pageSize: z.number().int().positive().max(100).optional(),
+});
+export type InventoryListInput = z.infer<typeof InventoryListInputSchema>;
+
+export interface InventoryListItem {
+  id: string;
+  name: string;
+  slug: string;
+  coverImage: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  status: z.infer<typeof ProductStatusSchema>;
+  stock: number | null;
+  lowStockThreshold: number | null;
+  /** 生效阈值（lowStockThreshold ?? 全局设置 ?? 5） */
+  effectiveThreshold: number;
+  isLow: boolean;
+  stockState: Exclude<InventoryStockState, 'ALL'>;
+  updatedAt: Date;
+  /** 最近一条人工调整（ADJUST_SET / ADJUST_DELTA）；无则 null */
+  lastAdjustment: { createdAt: Date; operatorName: string | null } | null;
+}
+
+export interface InventorySummary {
+  totalProducts: number;
+  outCount: number;
+  lowCount: number;
+  unlimitedCount: number;
+}
+
+export interface InventoryListResponse {
+  list: InventoryListItem[];
+  /** 筛选后总数（summary 为全量未软删商品口径） */
+  total: number;
+  page: number;
+  pageSize: number;
+  summary: InventorySummary;
+}
+
+export const InventoryAdjustInputSchema = z.object({
+  productId: z.string().min(1, '商品 ID 不能为空'),
+  mode: InventoryAdjustModeSchema,
+  quantity: z.number().int('数量必须为整数'),
+  reason: z.string().trim().min(1, '调整原因不能为空').max(50, '调整原因最多 50 个字符'),
+  note: z.string().trim().max(200, '备注最多 200 个字符').optional(),
+});
+export type InventoryAdjustInput = z.infer<typeof InventoryAdjustInputSchema>;
+
+export interface InventoryLogItem {
+  id: string;
+  productId: string;
+  productName: string | null;
+  type: ProductStockLogType;
+  delta: number;
+  beforeStock: number | null;
+  afterStock: number | null;
+  orderId: string | null;
+  orderNo: string | null;
+  reason: string | null;
+  note: string | null;
+  operatorId: string | null;
+  operatorName: string | null;
+  createdAt: Date;
+}
+
+export const InventoryLogsInputSchema = z.object({
+  productId: z.string().optional(),
+  type: ProductStockLogTypeSchema.optional(),
+  /** ISO 时间字符串（含边界） */
+  from: z.string().optional(),
+  to: z.string().optional(),
+  page: z.number().int().positive().optional(),
+  pageSize: z.number().int().positive().max(100).optional(),
+});
+export type InventoryLogsInput = z.infer<typeof InventoryLogsInputSchema>;
+
+export interface InventoryLogsResponse {
+  list: InventoryLogItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export const InventorySettingsSchema = z.object({
+  lowStockThreshold: z.number().int().positive('低库存预警阈值必须为正整数').max(100000),
+});
+export type InventorySettings = z.infer<typeof InventorySettingsSchema>;
 
 // ============================================
 // 商城商品分类（ProductCategory，单级）

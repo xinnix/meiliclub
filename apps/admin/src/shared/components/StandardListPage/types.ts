@@ -115,6 +115,12 @@ export interface StandardListPageProps<T = Record<string, unknown>> {
 
   /** 是否启用左侧行多选复选框与批量删除（默认 false，避免无批量操作/只读列表出现无用 checkbox） */
   enableBatchDelete?: boolean;
+
+  /** 提交前改写表单值（如编辑态剔除 stock 等不可直接提交的字段） */
+  onBeforeSubmit?: (
+    values: Record<string, unknown>,
+    ctx: { isEdit: boolean; record?: T },
+  ) => Record<string, unknown>;
 }
 
 /**
