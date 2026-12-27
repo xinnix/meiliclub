@@ -33,6 +33,7 @@ import {
   ORDER_SOURCE_OPTIONS,
   PAYEE_TYPE_META,
   PAYEE_TYPE_OPTIONS,
+  SHARE_SETTLE_STATE_META,
 } from '../constants';
 import {
   bpsToPercent,
@@ -257,6 +258,30 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
         </pre>
       )}
     </div>
+  );
+}
+
+/** 单条流水某受益方份额的结算状态 + 批次号标签 */
+function ShareSettleBadge({
+  state,
+  batchNo,
+}: {
+  state: string | undefined;
+  batchNo: string | null | undefined;
+}) {
+  const meta = SHARE_SETTLE_STATE_META[state ?? ''] ?? {
+    label: state ?? '—',
+    color: 'default',
+  };
+  return (
+    <span style={{ whiteSpace: 'nowrap' }}>
+      <Tag color={meta.color}>{meta.label}</Tag>
+      {batchNo && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {batchNo}
+        </Typography.Text>
+      )}
+    </span>
   );
 }
 
@@ -489,13 +514,64 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         render: (v: number) => fmtYuan(v),
       },
       {
-        title: '状态',
-        dataIndex: 'status',
-        key: 'status',
-        width: 90,
-        render: (v: string) => {
-          const meta = LEDGER_STATUS_META[v] ?? { label: v, color: 'default' };
-          return <Tag color={meta.color}>{meta.label}</Tag>;
+        title: '份额结算状态',
+        key: 'shareStates',
+        width: 250,
+        render: (_: unknown, row) => {
+          if (row.status === 'VOID') {
+            return (
+              <Tag color={SHARE_SETTLE_STATE_META.VOID.color}>
+                {SHARE_SETTLE_STATE_META.VOID.label}
+              </Tag>
+            );
+          }
+          const shares = [
+            {
+              key: 'DEALER',
+              label: '经销商',
+              state: row.dealerSettleState,
+              batchNo: row.dealerBatchNo,
+              amountFen: row.dealerAmountFen,
+            },
+            {
+              key: 'STORE',
+              label: '门店',
+              state: row.storeSettleState,
+              batchNo: row.storeBatchNo,
+              amountFen: row.storeAmountFen,
+            },
+            {
+              key: 'BEAUTICIAN',
+              label: '美容师',
+              state: row.beauticianSettleState,
+              batchNo: row.beauticianBatchNo,
+              amountFen: row.beauticianAmountFen ?? 0,
+            },
+          ].filter((s) => s.amountFen > 0);
+          if (shares.length === 0) return <Typography.Text type="secondary">—</Typography.Text>;
+          return (
+            <div style={{ fontSize: 12, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {shares.map((s) => {
+                const meta = SHARE_SETTLE_STATE_META[s.state] ?? {
+                  label: s.state ?? '—',
+                  color: 'default',
+                };
+                return (
+                  <div key={s.key} style={{ whiteSpace: 'nowrap' }}>
+                    <Typography.Text type="secondary">{s.label}</Typography.Text>{' '}
+                    <Tag color={meta.color} style={{ marginInlineEnd: 4 }}>
+                      {meta.label}
+                    </Tag>
+                    {s.batchNo && (
+                      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                        {s.batchNo}
+                      </Typography.Text>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          );
         },
       },
       {
@@ -641,6 +717,14 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         <Button onClick={resetFilters}>重置</Button>
       </Space>
 
+      <Typography.Text
+        type="secondary"
+        style={{ fontSize: 12, display: 'block', marginBottom: 12 }}
+      >
+        份额结算状态按受益方独立派生（待结 / 在批 / 已结 / 作废）+ 所属批次号；旧状态（兼容展示）：
+        PENDING 待结算、SETTLED_OFFLINE 线下已结算（全部正数份额均已结）、VOID 已作废。
+      </Typography.Text>
+
       <Table<ProfitSharingLedgerView>
         rowKey="id"
         size="middle"
@@ -708,10 +792,22 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
                 )}
               </Descriptions.Item>
               <Descriptions.Item label="记账时间">{fmtTime(detail.recordedAt)}</Descriptions.Item>
-              <Descriptions.Item label="状态">
+              <Descriptions.Item label="旧状态（兼容）">
                 <Tag color={LEDGER_STATUS_META[detail.status]?.color ?? 'default'}>
                   {LEDGER_STATUS_META[detail.status]?.label ?? detail.status}
                 </Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="经销商份额结算">
+                <ShareSettleBadge state={detail.dealerSettleState} batchNo={detail.dealerBatchNo} />
+              </Descriptions.Item>
+              <Descriptions.Item label="门店份额结算">
+                <ShareSettleBadge state={detail.storeSettleState} batchNo={detail.storeBatchNo} />
+              </Descriptions.Item>
+              <Descriptions.Item label="美容师份额结算">
+                <ShareSettleBadge
+                  state={detail.beauticianSettleState}
+                  batchNo={detail.beauticianBatchNo}
+                />
               </Descriptions.Item>
               <Descriptions.Item label="算账基数">{fmtYuan(detail.calcBaseFen)}</Descriptions.Item>
               <Descriptions.Item label="经销商比例 / 应结">

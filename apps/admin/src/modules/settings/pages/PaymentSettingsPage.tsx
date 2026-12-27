@@ -10,7 +10,7 @@ const PAYMENT_ENTRIES = [
   { path: '/merchants', label: '商户进件', permission: 'merchant:read' },
   { path: '/settlement/rules', label: '分账规则', permission: 'settlement:read' },
   { path: '/settlement/ledgers', label: '记账流水', permission: 'settlement:read' },
-  { path: '/settlement/statements', label: '对账单', permission: 'settlement:read' },
+  { path: '/settlement/ledgers?tab=statements', label: '批量分账', permission: 'settlement:read' },
   { path: '/settlement/profit-sharing', label: '分账执行', permission: 'settlement:read' },
 ] as const;
 
