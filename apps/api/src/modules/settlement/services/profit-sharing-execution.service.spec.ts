@@ -168,6 +168,7 @@ function createHarness(settingsMap: Record<string, string> = {}) {
     PROFIT_SHARING_AFTERSALE_DAYS: '7',
     PROFIT_SHARING_MAX_RETRY: '3',
     PROFIT_SHARING_BILL_ENABLED: 'false',
+    PROFIT_SHARING_AUTO_EXECUTE: 'true',
     ...settingsMap,
   };
   const prisma: any = {
@@ -211,6 +212,20 @@ function createHarness(settingsMap: Record<string, string> = {}) {
       error: null,
       createdAt: new Date(NOW.getTime() - 1000),
       updatedAt: new Date(NOW.getTime() - 1000),
+    })),
+    profitSharingBatch: createTable('batch', () => ({
+      status: 'DRAFT',
+      settlementMethod: null,
+      settledAt: null,
+      settledBy: null,
+      settleNote: null,
+      createdAt: new Date(NOW.getTime() - 1000),
+      updatedAt: new Date(NOW.getTime() - 1000),
+    })),
+    profitSharingBatchItem: createTable('item', () => ({
+      removedAt: null,
+      amountFen: 0,
+      createdAt: new Date(NOW.getTime() - 1000),
     })),
   };
   const settings = {
@@ -1627,5 +1642,200 @@ describe('ProfitSharingExecutionService 规则声明/实际收款主体差异（
     expect(call.subMchid).toBe(STORE_MCH);
     expect(call.receivers.map((r: any) => r.account)).toEqual([BRAND, '1900000111']);
     expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('规则声明'));
+  });
+});
+
+describe('ProfitSharingExecutionService 手动放行驱动（autoExecute=false）与批次终态回流', () => {
+  function seedSingleShareDone(ctx: ReturnType<typeof createHarness>) {
+    const seeded = seedOrderAndLedger(ctx, {
+      ledger: {
+        dealerAmountFen: 3000,
+        storeAmountFen: 0,
+        brandAmountFen: 7000,
+        storeMerchantId: null,
+      },
+    });
+    ctx.prisma.profitSharingBatch.rows.push({
+      id: 'b1',
+      batchNo: 'PB20261220-0001',
+      beneficiaryType: 'DEALER',
+      beneficiaryKey: '201',
+      status: 'EXECUTING',
+      settlementMethod: 'WX_PROFIT_SHARING',
+      settledBy: 'admin1',
+      settleNote: '微信放行',
+      settledAt: null,
+    });
+    ctx.prisma.profitSharingBatchItem.rows.push({
+      id: 'i1',
+      batchId: 'b1',
+      ledgerId: seeded.ledger.id,
+      beneficiaryType: 'DEALER',
+      beneficiaryKey: '201',
+      amountFen: 3000,
+      removedAt: null,
+    });
+    return seeded;
+  }
+
+  it('autoExecute 默认 false：getEngineStatus 暴露 autoExecute=false', () => {
+    const ctx = createHarness({ PROFIT_SHARING_AUTO_EXECUTE: undefined as any });
+    // harness 默认显式 true；删掉设置项模拟旧配置缺省
+    ctx.settings.get.mockImplementation((key: string) =>
+      key === 'PROFIT_SHARING_AUTO_EXECUTE' ? undefined : 'true',
+    );
+    expect(ctx.service.isAutoExecute()).toBe(false);
+    expect(ctx.service.getEngineStatus()).toMatchObject({ autoExecute: false });
+  });
+
+  it('未放行流水（无 EXECUTING+WX 批次）不会被扫描发起分账', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_AUTO_EXECUTE: 'false' });
+    seedOrderAndLedger(ctx);
+    ctx.prisma.profitSharingBatch.rows.push({
+      id: 'b-draft',
+      batchNo: 'PB-D',
+      status: 'INVOICED',
+      settlementMethod: null,
+    });
+    ctx.prisma.profitSharingBatchItem.rows.push({
+      id: 'i-draft',
+      batchId: 'b-draft',
+      ledgerId: 'l1',
+      beneficiaryType: 'DEALER',
+      beneficiaryKey: '201',
+      amountFen: 1000,
+      removedAt: null,
+    });
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ skipped: false, scanned: 0, requested: 0 });
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+  });
+
+  it('仅 OFFLINE 放行批次不会被微信自动扫描发起（settlementMethod 非 WX）', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_AUTO_EXECUTE: 'false' });
+    seedOrderAndLedger(ctx);
+    ctx.prisma.profitSharingBatch.rows.push({
+      id: 'b-off',
+      batchNo: 'PB-O',
+      status: 'EXECUTING',
+      settlementMethod: 'OFFLINE',
+    });
+    ctx.prisma.profitSharingBatchItem.rows.push({
+      id: 'i-off',
+      batchId: 'b-off',
+      ledgerId: 'l1',
+      beneficiaryType: 'DEALER',
+      beneficiaryKey: '201',
+      amountFen: 1000,
+      removedAt: null,
+    });
+    const res = await ctx.service.runScan(NOW);
+    expect(res.requested).toBe(0);
+    expect(ctx.client.brandProfitSharingRequest).not.toHaveBeenCalled();
+  });
+
+  it('EXECUTING+WX 批次内流水被扫描发起；FINISHED 回流批次 SETTLED 且全份额结清流水置 SETTLED_OFFLINE', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_AUTO_EXECUTE: 'false' });
+    seedSingleShareDone(ctx);
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ scanned: 1, requested: 1, failed: 0 });
+    const batch = ctx.prisma.profitSharingBatch.rows.find((b: any) => b.id === 'b1');
+    expect(batch.status).toBe('SETTLED');
+    expect(batch.settledAt).toBeInstanceOf(Date);
+    const ledger = ctx.prisma.profitSharingLedger.rows.find((l: any) => l.id === 'l1');
+    expect(ledger.status).toBe('SETTLED_OFFLINE');
+    expect(ledger.settledBy).toBe('admin1');
+  });
+
+  it('executeReleasedLedgers 定向触发：只扫描指定流水对应订单', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_AUTO_EXECUTE: 'false' });
+    seedSingleShareDone(ctx);
+    // 第二单也在 EXECUTING 批次，但不传入 ledgerIds
+    const order2 = {
+      ...ctx.prisma.order.rows[0],
+      id: 'o2',
+      orderNo: 'WS20261216BBBBBB',
+      paidTransactionId: 'tx2',
+      confirmedAt: new Date(NOW.getTime() - 8 * 24 * 3600 * 1000),
+    };
+    ctx.prisma.order.rows.push(order2);
+    ctx.prisma.profitSharingLedger.rows.push({
+      ...ctx.prisma.profitSharingLedger.rows[0],
+      id: 'l2',
+      orderId: 'o2',
+      orderNo: order2.orderNo,
+      status: 'PENDING',
+    });
+    ctx.prisma.profitSharingBatch.rows.push({
+      id: 'b2',
+      batchNo: 'PB20261220-0002',
+      beneficiaryType: 'DEALER',
+      beneficiaryKey: '201',
+      status: 'EXECUTING',
+      settlementMethod: 'WX_PROFIT_SHARING',
+      settledBy: 'admin1',
+      settleNote: null,
+      settledAt: null,
+    });
+    ctx.prisma.profitSharingBatchItem.rows.push({
+      id: 'i2',
+      batchId: 'b2',
+      ledgerId: 'l2',
+      beneficiaryType: 'DEALER',
+      beneficiaryKey: '201',
+      amountFen: 3000,
+      removedAt: null,
+    });
+    const res = await ctx.service.executeReleasedLedgers(['l2'], NOW);
+    expect(res).toMatchObject({ scanned: 1, requested: 1, failed: 0 });
+    const l1 = ctx.prisma.profitSharingLedger.rows.find((l: any) => l.id === 'l1');
+    const l2 = ctx.prisma.profitSharingLedger.rows.find((l: any) => l.id === 'l2');
+    expect(l1.status).toBe('PENDING');
+    expect(l2.status).toBe('SETTLED_OFFLINE');
+  });
+
+  it('syncBatchStatus：执行记录 FAILED → PARTIAL_FAILED；重试 FINISHED 后回 SETTLED 并结清流水', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_AUTO_EXECUTE: 'false' });
+    seedSingleShareDone(ctx);
+    ctx.prisma.profitSharingOrder.rows.push({
+      id: 'pso1',
+      orderId: 'o1',
+      status: 'FAILED',
+      retryCount: 0,
+    });
+    const failed = await ctx.service.syncBatchStatus('b1', NOW);
+    expect(failed.status).toBe('PARTIAL_FAILED');
+    expect(ctx.prisma.profitSharingLedger.rows[0].status).toBe('PENDING');
+
+    ctx.prisma.profitSharingOrder.rows[0].status = 'FINISHED';
+    const settled = await ctx.service.syncBatchStatus('b1', NOW);
+    expect(settled.status).toBe('SETTLED');
+    expect(ctx.prisma.profitSharingLedger.rows[0].status).toBe('SETTLED_OFFLINE');
+  });
+
+  it('syncBatchStatus：PARTIAL_FAILED 且记录回到 REQUESTED → 恢复 EXECUTING；VOID 流水 → PARTIAL_FAILED', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_AUTO_EXECUTE: 'false' });
+    seedSingleShareDone(ctx);
+    ctx.prisma.profitSharingBatch.rows[0].status = 'PARTIAL_FAILED';
+    ctx.prisma.profitSharingOrder.rows.push({
+      id: 'pso1',
+      orderId: 'o1',
+      status: 'REQUESTED',
+      retryCount: 0,
+    });
+    const running = await ctx.service.syncBatchStatus('b1', NOW);
+    expect(running.status).toBe('EXECUTING');
+
+    ctx.prisma.profitSharingLedger.rows[0].status = 'VOID';
+    ctx.prisma.profitSharingOrder.rows[0].status = 'FINISHED';
+    const voided = await ctx.service.syncBatchStatus('b1', NOW);
+    expect(voided.status).toBe('PARTIAL_FAILED');
+  });
+
+  it('autoExecute=true：保持旧自动扫描行为（无需批次即可发起）', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_AUTO_EXECUTE: 'true' });
+    seedOrderAndLedger(ctx);
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ scanned: 1, requested: 1, failed: 0 });
   });
 });

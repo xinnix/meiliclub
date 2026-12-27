@@ -75,6 +75,7 @@ import {
   setMerchantService,
   setSettlementService,
   setProfitSharingExecutionService,
+  setProfitSharingBatchService,
   setAppInstance,
 } from './trpc/trpc';
 import { setServerUrlResolver } from './shared/utils/file-url';
@@ -105,6 +106,7 @@ import { StyleTrainingService } from './modules/style-training/services/style-tr
 import { MerchantService } from './modules/merchant/services/merchant.service';
 import { SettlementService } from './modules/settlement/services/settlement.service';
 import { ProfitSharingExecutionService } from './modules/settlement/services/profit-sharing-execution.service';
+import { ProfitSharingBatchService } from './modules/settlement/services/profit-sharing-batch.service';
 import * as trpcExpress from '@trpc/server/adapters/express';
 import { ValidationPipe } from '@nestjs/common';
 import express from 'express';
@@ -295,6 +297,7 @@ async function bootstrap() {
   setMerchantService(app.get(MerchantService));
   setSettlementService(app.get(SettlementService));
   setProfitSharingExecutionService(app.get(ProfitSharingExecutionService));
+  setProfitSharingBatchService(app.get(ProfitSharingBatchService));
 
   setAppInstance(app);
 

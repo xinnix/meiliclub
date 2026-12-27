@@ -2025,6 +2025,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
         help: 'true = 每日 10:30 自动申请并下载前一日分账账单做本地对账；默认关闭',
       },
+      {
+        key: 'PROFIT_SHARING_AUTO_EXECUTE',
+        label: '自动分账执行（手动/自动）',
+        type: 'boolean',
+        isSecret: false,
+        defaultValue: 'false',
+        optional: true,
+        help: 'false（默认）= 手动分账批次放行驱动：引擎定时任务只做终态轮询、失败重试、退款回退与账单核对，仅对已放行的微信分账批次（EXECUTING + WX_PROFIT_SHARING）内的流水发起分账；true = 恢复旧的自动扫描行为（过售后期自动发起分账，兼容开关）',
+      },
     ],
   },
 ];

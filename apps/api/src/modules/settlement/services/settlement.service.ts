@@ -34,6 +34,7 @@ import {
   type ProfitSharingCalcErrorCode,
   type ProfitSharingRuleLike,
 } from './profit-sharing.engine';
+import { enrichLedgersWithShareStates } from './profit-sharing-batch.helpers';
 
 export const PROFIT_SHARING_ERRORS = {
   RULE_NOT_FOUND: 'PROFIT_SHARING_RULE_NOT_FOUND',
@@ -695,8 +696,9 @@ export class SettlementService {
     ]);
 
     const sums: ProfitSharingLedgerSums = await this.aggregateLedgerSums(where);
+    const enrichedItems = await enrichLedgersWithShareStates(this.prisma, items);
     return {
-      items,
+      items: enrichedItems,
       total,
       page,
       pageSize,
@@ -752,7 +754,8 @@ export class SettlementService {
         PROFIT_SHARING_ERRORS.LEDGER_NOT_FOUND,
       );
     }
-    return ledger;
+    const [enriched] = await enrichLedgersWithShareStates(this.prisma, [ledger]);
+    return enriched;
   }
 
   async exportLedgers(query?: ProfitSharingLedgerListQuery) {

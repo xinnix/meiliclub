@@ -3701,6 +3701,22 @@ enum SettlementStatementStatus {
   SETTLED_OFFLINE
 }
 
+/// 结算批次状态（手动分账批次）
+enum ProfitSharingBatchStatus {
+  DRAFT
+  INVOICED
+  EXECUTING
+  SETTLED
+  PARTIAL_FAILED
+  CANCELLED
+}
+
+/// 结算批次结算方式
+enum ProfitSharingBatchSettlementMethod {
+  OFFLINE
+  WX_PROFIT_SHARING
+}
+
 /// 分账比例规则：一行 = 一个维度上的「资金进入主体（收款主体）」+ 其余三方比例，
 /// DEFAULT 全表最多 1 条、CATEGORY 按 category 唯一、PRODUCT 按 productId 唯一；
 /// 唯一性由迁移手写 partial unique index 保证（Prisma schema 表达不了 WHERE 条件）。
@@ -3796,6 +3812,63 @@ model SettlementStatement {
   @@index([periodStart, periodEnd])
   @@index([status])
   @@map("settlement_statements")
+}
+
+/// 结算批次（手动分账批次）：一个受益方一张批次，绑定一组流水份额明细。
+/// 份额防重约束由迁移手写 partial unique index (ledger_id, beneficiary_type) WHERE removed_at IS NULL 提供。
+model ProfitSharingBatch {
+  id                   String                           @id @default(cuid())
+  batchNo              String                           @unique @map("batch_no")
+  beneficiaryType      ProfitSharingBeneficiary         @map("beneficiary_type")
+  beneficiaryKey       String                           @map("beneficiary_key")
+  beneficiaryName      String                           @map("beneficiary_name")
+  periodStart          DateTime?                        @map("period_start")
+  periodEnd            DateTime?                        @map("period_end")
+  orderCount           Int                              @default(0) @map("order_count")
+  totalAmountFen       Int                              @default(0) @map("total_amount_fen")
+  status               ProfitSharingBatchStatus         @default(DRAFT)
+  invoiceNo            String?                          @map("invoice_no")
+  invoiceAmountFen     Int?                             @map("invoice_amount_fen")
+  invoicedAt           DateTime?                        @map("invoiced_at")
+  invoiceImageUrls     Json?                            @map("invoice_image_urls")
+  invoiceRemark        String?                          @map("invoice_remark")
+  invoicedById         String?                          @map("invoiced_by_id")
+  invoicedByName       String?                          @map("invoiced_by_name")
+  invoicedAtSubmit     DateTime?                        @map("invoiced_at_submit")
+  settlementMethod     ProfitSharingBatchSettlementMethod? @map("settlement_method")
+  settledAt            DateTime?                        @map("settled_at")
+  settledBy            String?                          @map("settled_by")
+  settleNote           String?                          @map("settle_note")
+  voucherImageUrls     Json?                            @map("voucher_image_urls")
+  createdById          String?                          @map("created_by_id")
+  createdByName        String?                          @map("created_by_name")
+  createdAt            DateTime                         @default(now()) @map("created_at")
+  updatedAt            DateTime                         @updatedAt @map("updated_at")
+  items                ProfitSharingBatchItem[]
+
+  @@index([beneficiaryType, beneficiaryKey, status])
+  @@index([status])
+  @@index([createdAt])
+  @@map("profit_sharing_batches")
+}
+
+/// 结算批次明细：一条流水的一个受益方份额只能属于一个未取消/未移除的批次（迁移 partial unique index 兜底）。
+model ProfitSharingBatchItem {
+  id              String                    @id @default(cuid())
+  batchId         String                    @map("batch_id")
+  batch           ProfitSharingBatch        @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  ledgerId        String                    @map("ledger_id")
+  beneficiaryType ProfitSharingBeneficiary  @map("beneficiary_type")
+  beneficiaryKey  String                    @map("beneficiary_key")
+  amountFen       Int                       @map("amount_fen")
+  removedAt       DateTime?                 @map("removed_at")
+  removedById     String?                   @map("removed_by_id")
+  createdAt       DateTime                  @default(now()) @map("created_at")
+
+  @@index([batchId])
+  @@index([ledgerId])
+  @@index([beneficiaryType, beneficiaryKey])
+  @@map("profit_sharing_batch_items")
 }
 
 // ============================================

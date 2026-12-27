@@ -114,6 +114,8 @@ describe('StaffSettlementService.getLedgerDetailForStaff 权限矩阵', () => {
       settleNote: null,
       viewerRole: 'HQ',
       viewerAmountFen: null,
+      shareSettleState: null,
+      shareBatchNo: null,
     });
   });
 

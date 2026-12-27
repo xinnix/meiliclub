@@ -42,6 +42,7 @@ import { PreferenceQuestionsService } from '../modules/service-desk/services/pre
 import { MerchantService } from '../modules/merchant/services/merchant.service';
 import { SettlementService } from '../modules/settlement/services/settlement.service';
 import { ProfitSharingExecutionService } from '../modules/settlement/services/profit-sharing-execution.service';
+import { ProfitSharingBatchService } from '../modules/settlement/services/profit-sharing-batch.service';
 import jwt from 'jsonwebtoken';
 import { INestApplication } from '@nestjs/common';
 import { BusinessException } from '../core/exceptions';
@@ -699,6 +700,20 @@ let profitSharingExecutionServiceInstance: ProfitSharingExecutionService | null 
 export const setProfitSharingExecutionService = (service: ProfitSharingExecutionService) => {
   profitSharingExecutionServiceInstance = service;
 };
+// —— 手动分账批次服务（ProfitSharingBatchService，main.ts 启动注入）——
+let profitSharingBatchServiceInstance: ProfitSharingBatchService | null = null;
+export const setProfitSharingBatchService = (service: ProfitSharingBatchService) => {
+  profitSharingBatchServiceInstance = service;
+};
+export const getProfitSharingBatchService = (): ProfitSharingBatchService => {
+  if (!profitSharingBatchServiceInstance) {
+    throw new Error(
+      'ProfitSharingBatchService 未注册（应在 main.ts 启动时通过 setProfitSharingBatchService 注入）',
+    );
+  }
+  return profitSharingBatchServiceInstance;
+};
+
 export const getProfitSharingExecutionService = (): ProfitSharingExecutionService => {
   if (!profitSharingExecutionServiceInstance) {
     throw new Error(
