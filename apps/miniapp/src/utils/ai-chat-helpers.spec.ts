@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  AI_FAB_HINT_STORAGE_KEY,
   buildSessionTitle,
+  consumeAiFabHint,
+  DEFAULT_ASSISTANT_QUICK_QUESTIONS,
+  fillWelcomeSuggestions,
   groupSessionsByTime,
   isAiFabHiddenRoute,
   normalizeRoutePath,
   parseInlineMarkdown,
   parseLightMarkdown,
+  resolveWelcomeGreeting,
 } from './ai-chat-helpers'
 
 describe('buildSessionTitle', () => {
@@ -81,5 +86,90 @@ describe('轻量 Markdown', () => {
 
   it('空内容返回空数组', () => {
     expect(parseLightMarkdown('')).toEqual([])
+  })
+})
+
+describe('空态欢迎页推荐提问补齐', () => {
+  it('优先使用接口 quickQuestions，不足 3 条用兜底问题补齐', () => {
+    expect(fillWelcomeSuggestions(['怎么用？'])).toEqual([
+      '怎么用？',
+      DEFAULT_ASSISTANT_QUICK_QUESTIONS[0],
+      DEFAULT_ASSISTANT_QUICK_QUESTIONS[1],
+    ])
+  })
+
+  it('去空去重并裁剪到 3 条，不重复填充', () => {
+    expect(
+      fillWelcomeSuggestions(
+        ['  有什么推荐？ ', '', '有什么推荐？', '怎么查订单？', '积分怎么用？', '第四条'],
+        DEFAULT_ASSISTANT_QUICK_QUESTIONS,
+      ),
+    ).toEqual(['有什么推荐？', '怎么查订单？', '积分怎么用？'])
+    expect(fillWelcomeSuggestions([], ['A', 'B', 'C', 'D'])).toEqual(['A', 'B', 'C'])
+  })
+
+  it('主问题与兜底重复时跳过重复项', () => {
+    expect(
+      fillWelcomeSuggestions(
+        ['我的订单到哪了？', '有什么推荐？'],
+        DEFAULT_ASSISTANT_QUICK_QUESTIONS,
+      ),
+    ).toEqual(['我的订单到哪了？', '有什么推荐？', '换季脸紧绷，先补哪个？'])
+  })
+})
+
+describe('空态欢迎副标题', () => {
+  it('剥离重复的「你好，我是小芬」前缀', () => {
+    expect(resolveWelcomeGreeting('你好，我是小芬～可以帮你介绍商品、查订单、查积分')).toBe(
+      '可以帮你介绍商品、查订单、查积分',
+    )
+    expect(resolveWelcomeGreeting('商品、订单、积分的事都可以问我～')).toBe(
+      '商品、订单、积分的事都可以问我～',
+    )
+  })
+
+  it('空值或只有前缀时回落默认问候语', () => {
+    expect(resolveWelcomeGreeting('', undefined)).toBe('商品、订单、积分的事，问我就行')
+    expect(resolveWelcomeGreeting('你好，我是小芬～')).toBe('商品、订单、积分的事，问我就行')
+  })
+})
+
+describe('悬浮球首次轻引导存储', () => {
+  it('首次返回 true 并写入标记，再次返回 false', () => {
+    const store: Record<string, unknown> = {}
+    const read = (key: string) => store[key]
+    const write = (key: string, value: unknown) => {
+      store[key] = value
+    }
+    expect(consumeAiFabHint(read, write)).toBe(true)
+    expect(store[AI_FAB_HINT_STORAGE_KEY]).toBe(true)
+    expect(consumeAiFabHint(read, write)).toBe(false)
+  })
+
+  it('兼容字符串 / 数字已展示标记', () => {
+    expect(
+      consumeAiFabHint(
+        () => '1',
+        () => {},
+      ),
+    ).toBe(false)
+    expect(
+      consumeAiFabHint(
+        () => true,
+        () => {},
+      ),
+    ).toBe(false)
+    expect(
+      consumeAiFabHint(
+        () => 1,
+        () => {},
+      ),
+    ).toBe(false)
+    expect(
+      consumeAiFabHint(
+        () => '',
+        () => {},
+      ),
+    ).toBe(true)
   })
 })

@@ -6,7 +6,12 @@ import type {
 } from '@/api/assistant'
 import { computed, nextTick, ref } from 'vue'
 import { assistantApi } from '@/api/assistant'
-import { buildSessionTitle, groupSessionsByTime } from '@/utils/ai-chat-helpers'
+import {
+  buildSessionTitle,
+  DEFAULT_ASSISTANT_QUICK_QUESTIONS,
+  fillWelcomeSuggestions,
+  groupSessionsByTime,
+} from '@/utils/ai-chat-helpers'
 import { useCustomerService } from './useCustomerService'
 
 /**
@@ -22,7 +27,7 @@ const SESSION_STORAGE_PREFIX = 'assistant_chat_sessions_v1:'
 const FAB_POS_STORAGE_KEY = 'assistantFabPos'
 const DEFAULT_WELCOME = '你好，我是小芬，商品、订单、积分的事都可以问我～'
 /** 会话接口未下发 quickQuestions 时的兜底（对齐原底部抽屉演示问题） */
-const FALLBACK_QUICK = ['换季脸紧绷，先补哪个？', '安瓶面膜多久敷一次？', '我的订单到哪了？']
+const FALLBACK_QUICK = DEFAULT_ASSISTANT_QUICK_QUESTIONS
 /** 打字机节奏：24ms/帧，总时长 400~2400ms 按字数自适应 */
 const TYPE_INTERVAL_MS = 24
 
@@ -202,7 +207,8 @@ function newSessionRecord(options?: {
     updatedAt: now,
     contextSlug: options?.contextSlug ?? '',
     context: options?.context ?? null,
-    messages: options?.messages ?? [welcomeMessage()],
+    // 新会话不预置欢迎气泡：画布展示空态欢迎页，发出首条消息后收起
+    messages: options?.messages ?? [],
   }
 }
 
@@ -277,6 +283,10 @@ const activeSession = computed<AssistantChatSession | null>(() => {
 const messages = computed<AssistantChatMessage[]>(() => activeSession.value?.messages || [])
 const groupedSessions = computed(() => groupSessionsByTime(sessions.value))
 const contextSlug = computed(() => activeSession.value?.contextSlug || '')
+/** 空态欢迎页 3 条推荐提问：接口 quickQuestions 优先，不足用默认问题补齐 */
+const welcomeSuggestions = computed(() =>
+  fillWelcomeSuggestions(quickQuestions.value, FALLBACK_QUICK, 3),
+)
 
 // 初始化即加载当前命名空间（浏览器/小程序环境可用时）
 ensureNamespace(true)
@@ -427,7 +437,7 @@ function stopInFlight() {
   sending.value = false
 }
 
-/** 新建空白对话（默认复用仅含欢迎语的空会话，避免历史列表堆积「新对话」） */
+/** 新建空白对话（默认复用空会话展示欢迎空态，避免历史列表堆积「新对话」） */
 function createSession(options?: { contextSlug?: string }) {
   ensureNamespace()
   stopInFlight()
@@ -751,9 +761,8 @@ function resetChat() {
       stopInFlight()
       const target = activeSession.value
       if (!target) return
-      target.messages = [
-        { id: nextMsgId(), role: 'assistant', content: '好的，我们重新开始～有什么可以帮您？' },
-      ]
+      // 重置后回到空态欢迎页（不再预置欢迎气泡）
+      target.messages = []
       target.title = '新对话'
       target.updatedAt = Date.now()
       persistSessions()
@@ -851,6 +860,7 @@ export function useAssistantChat() {
     context,
     contextSlug,
     welcome,
+    welcomeSuggestions,
     sessions,
     activeSessionId,
     activeSession,

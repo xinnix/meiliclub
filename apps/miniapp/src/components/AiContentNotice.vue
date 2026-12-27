@@ -24,8 +24,8 @@ defineProps<{
   align-items: flex-start;
   gap: 12rpx;
   padding: 14rpx 18rpx;
-  background: #f3ecfa;
-  border: 1rpx solid rgba(110, 71, 176, 0.32);
+  background: #f4f0fc;
+  border: 1rpx solid #e6defa;
   border-radius: 16rpx;
   box-sizing: border-box;
 }
@@ -34,7 +34,7 @@ defineProps<{
   flex-shrink: 0;
   padding: 2rpx 14rpx;
   border-radius: 999rpx;
-  background: #6e47b0;
+  background: #6e4bc4;
   color: #ffffff;
   font-size: 24rpx;
   font-weight: 600;
@@ -45,7 +45,7 @@ defineProps<{
 .ai-content-notice-text {
   flex: 1;
   min-width: 0;
-  color: #57368e;
+  color: #5b38b2;
   font-size: 24rpx;
   font-weight: 500;
   line-height: 1.5;
