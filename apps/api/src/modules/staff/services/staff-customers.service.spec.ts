@@ -38,11 +38,21 @@ const STAFF: StaffIdentity = {
 };
 
 describe('buildSearchWhere（搜索条件纯函数）', () => {
-  it('纯数字按手机尾号 endsWith（含后 4 位语义）', () => {
-    expect(buildSearchWhere('1111')).toEqual({ phone: { endsWith: '1111' } });
+  it('纯数字按手机尾号 endsWith，同时匹配 User 与 Contact 手机号', () => {
+    expect(buildSearchWhere('1111')).toEqual({
+      OR: [
+        { phone: { endsWith: '1111' } },
+        { contacts: { some: { phone: { endsWith: '1111' } } } },
+      ],
+    });
   });
-  it('其余按昵称模糊', () => {
-    expect(buildSearchWhere('王')).toEqual({ nickname: { contains: '王' } });
+  it('其余按昵称模糊，同时匹配 User 与 Contact 昵称', () => {
+    expect(buildSearchWhere('王')).toEqual({
+      OR: [
+        { nickname: { contains: '王' } },
+        { contacts: { some: { nickname: { contains: '王' } } } },
+      ],
+    });
   });
   it('空白等价无搜索', () => {
     expect(buildSearchWhere('  ')).toEqual({});
@@ -73,6 +83,7 @@ describe('StaffCustomersService 顾客面（M3-C）', () => {
       userDetail?: any | null;
       taskHit?: { id: string } | null;
       contact?: { userId: string | null } | null;
+      contacts?: any[];
     } = {},
   ) {
     const prisma = {
@@ -92,7 +103,7 @@ describe('StaffCustomersService 顾客面（M3-C）', () => {
       coupon: { findMany: vi.fn(async () => []) },
       skinReport: { findFirst: vi.fn(async () => null) },
       contact: {
-        findMany: vi.fn(async () => []),
+        findMany: vi.fn(async () => over.contacts ?? []),
         findUnique: vi.fn(async () => over.contact ?? null),
       },
       contactMemory: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
@@ -149,13 +160,98 @@ describe('StaffCustomersService 顾客面（M3-C）', () => {
     expect(JSON.stringify(res)).not.toContain('13800001111');
   });
 
-  it('HQ 全量（where 不含 id 白名单）+ 尾号搜索', async () => {
+  it('HQ 全量（where 不含 id 白名单）+ 尾号搜索（同时匹配 Contact 手机号）', async () => {
     const { service, prisma } = setup({ scopeUserIds: null, users: [] });
     await service.list(STAFF, StaffCustomerListQuerySchema.parse({ search: '1111' }));
     expect(prisma.user.findMany.mock.calls[0][0].where).toEqual({
       deletedAt: null,
-      phone: { endsWith: '1111' },
+      OR: [
+        { phone: { endsWith: '1111' } },
+        { contacts: { some: { phone: { endsWith: '1111' } } } },
+      ],
     });
+  });
+
+  it('列表：User 昵称/手机号为空时回退 Contact（多条取最新非空），仅出打码手机号', async () => {
+    const { service, prisma } = setup({
+      scopeUserIds: ['u_1'],
+      users: [
+        customerUser({
+          id: 'u_1',
+          nickname: null,
+          phone: null,
+        }),
+      ],
+      contacts: [
+        { userId: 'u_1', nickname: null, phone: null },
+        { userId: 'u_1', nickname: '企微小美', phone: '13912345678' },
+      ],
+    });
+    const res = await service.list(STAFF, StaffCustomerListQuerySchema.parse({}));
+    expect(prisma.contact.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: { in: ['u_1'] } },
+        orderBy: { lastActiveAt: 'desc' },
+      }),
+    );
+    expect(res.data[0]).toMatchObject({
+      id: 'u_1',
+      nickname: '企微小美',
+      phoneMasked: '139****5678',
+    });
+    expect(JSON.stringify(res)).not.toContain('13912345678');
+  });
+
+  it('列表：User 昵称/手机号优先；两者都空时 nickname 保持 null 语义', async () => {
+    const { service } = setup({
+      scopeUserIds: ['u_1', 'u_2'],
+      users: [
+        customerUser({ id: 'u_1', nickname: '王女士', phone: '13800001111' }),
+        customerUser({ id: 'u_2', nickname: null, phone: null }),
+      ],
+      contacts: [
+        { userId: 'u_1', nickname: '企微昵称', phone: '13999999999' },
+        { userId: 'u_2', nickname: null, phone: null },
+      ],
+    });
+    const res = await service.list(STAFF, StaffCustomerListQuerySchema.parse({}));
+    const u1 = res.data.find((r) => r.id === 'u_1')!;
+    const u2 = res.data.find((r) => r.id === 'u_2')!;
+    expect(u1).toMatchObject({ nickname: '王女士', phoneMasked: '138****1111' });
+    expect(u2).toMatchObject({ nickname: null, phoneMasked: null });
+  });
+
+  it('列表搜索：昵称匹配同时带入 Contact 条件，范围白名单保持不变', async () => {
+    const { service, prisma } = setup({ scopeUserIds: ['u_1'], users: [] });
+    await service.list(STAFF, StaffCustomerListQuerySchema.parse({ search: '小美' }));
+    expect(prisma.user.findMany.mock.calls[0][0].where).toEqual({
+      deletedAt: null,
+      id: { in: ['u_1'] },
+      OR: [
+        { nickname: { contains: '小美' } },
+        { contacts: { some: { nickname: { contains: '小美' } } } },
+      ],
+    });
+  });
+
+  it('详情：昵称/手机号回退 Contact 并打码', async () => {
+    const { service } = setup({
+      userDetail: {
+        ...customerUser({ nickname: null, phone: null }),
+        level: null,
+      },
+      contacts: [
+        { id: 'c_1', nickname: null, phone: null },
+        { id: 'c_2', nickname: '企微小美', phone: '13912345678' },
+      ],
+    });
+    const detail = await service.detail(STAFF, 'u_1');
+    expect(detail.profile).toMatchObject({
+      nickname: '企微小美',
+      phoneMasked: '139****5678',
+    });
+    expect(detail.contactLinked).toBe(true);
+    expect(JSON.stringify(detail)).not.toContain('13912345678');
   });
 
   it('详情：分区齐全，skinSummary 绝不含 photoUrl，itemcode 透传 mono 行', async () => {

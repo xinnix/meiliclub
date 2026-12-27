@@ -23,6 +23,11 @@ import { useInvalidate } from '@refinedev/core';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import {
+  resolveCustomerDisplayName,
+  resolveCustomerDisplayPhone,
+  resolveSecondaryUsername,
+} from '../../../shared/utils/customer-display';
 
 /**
  * 渠道绑定管理（A-P3 / C4）：
@@ -43,6 +48,8 @@ interface BindingRecord {
     nickname: string | null;
     phone: string | null;
   } | null;
+  contactNickname?: string | null;
+  contactPhone?: string | null;
   store: { id: string; name: string; status: string } | null;
   storeStaff: { id: string; name: string; storeId: string | null } | null;
   [key: string]: unknown;
@@ -86,6 +93,8 @@ interface AdvisorCustomerRow {
   nickname: string | null;
   username: string | null;
   phone: string | null;
+  contactNickname?: string | null;
+  contactPhone?: string | null;
   boundAt: string;
   store: { id: string; name: string } | null;
   source: string;
@@ -125,13 +134,22 @@ const columns: ColumnType<BindingRecord>[] = [
     key: 'user',
     width: 180,
     render: (_v, record) =>
-      record.user?.nickname || record.user?.username || record.user?.id || '-',
+      resolveCustomerDisplayName({
+        userId: record.user?.id,
+        nickname: record.user?.nickname,
+        username: record.user?.username,
+        contactNickname: record.contactNickname,
+      }),
   },
   {
     title: '手机号',
     key: 'phone',
     width: 130,
-    render: (_v, record) => record.user?.phone ?? '-',
+    render: (_v, record) =>
+      resolveCustomerDisplayPhone({
+        phone: record.user?.phone,
+        contactPhone: record.contactPhone,
+      }),
   },
   {
     title: '绑定门店',
@@ -179,23 +197,35 @@ const advisorCustomerColumns: ColumnType<AdvisorCustomerRow>[] = [
     title: '用户',
     key: 'user',
     width: 150,
-    render: (_v, record) => (
-      <Space direction="vertical" size={0}>
-        <span>{record.nickname || record.username || record.userId}</span>
-        {record.username && record.nickname && (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {record.username}
-          </Typography.Text>
-        )}
-      </Space>
-    ),
+    render: (_v, record) => {
+      const input = {
+        userId: record.userId,
+        nickname: record.nickname,
+        username: record.username,
+        contactNickname: record.contactNickname,
+      };
+      const secondary = resolveSecondaryUsername(input);
+      return (
+        <Space direction="vertical" size={0}>
+          <span>{resolveCustomerDisplayName(input)}</span>
+          {secondary && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {secondary}
+            </Typography.Text>
+          )}
+        </Space>
+      );
+    },
   },
   {
     title: '手机号',
-    dataIndex: 'phone',
     key: 'phone',
     width: 120,
-    render: (v: string | null) => v || '-',
+    render: (_v, record) =>
+      resolveCustomerDisplayPhone({
+        phone: record.phone,
+        contactPhone: record.contactPhone,
+      }),
   },
   {
     title: '绑定门店',

@@ -93,13 +93,17 @@ export class StaffCustomersService {
       this.prisma.user.count({ where }),
     ]);
 
-    const byId = await this.decorateRows(rows.map((r) => r.id));
+    const [byId, contactByUser] = await Promise.all([
+      this.decorateRows(rows.map((r) => r.id)),
+      this.loadContactFallbacks(rows.map((r) => r.id)),
+    ]);
     const data: StaffCustomerRow[] = rows.map((r) => {
       const extra = byId.get(r.id);
+      const identity = resolveCustomerIdentity(r, contactByUser.get(r.id));
       return {
         id: r.id,
-        nickname: r.nickname,
-        phoneMasked: maskPhone(r.phone),
+        nickname: identity.nickname,
+        phoneMasked: identity.phoneMasked,
         levelName: extra?.levelName ?? null,
         pointsBalance: r.pointsBalance,
         boundStoreName: extra?.boundStoreName ?? null,
@@ -186,6 +190,29 @@ export class StaffCustomersService {
     return out;
   }
 
+  /**
+   * 按页批量解析 Contact 侧企微资料回退（同 userId 可能多条：按最近活跃倒序取首个非空昵称/手机号）
+   */
+  private async loadContactFallbacks(
+    ids: string[],
+  ): Promise<Map<string, { nickname: string | null; phone: string | null }>> {
+    const out = new Map<string, { nickname: string | null; phone: string | null }>();
+    if (!ids.length) return out;
+    const contacts = await this.prisma.contact.findMany({
+      where: { userId: { in: ids } },
+      select: { userId: true, nickname: true, phone: true },
+      orderBy: { lastActiveAt: 'desc' },
+    });
+    for (const contact of contacts) {
+      if (!contact.userId) continue;
+      const prev = out.get(contact.userId) ?? { nickname: null, phone: null };
+      if (!prev.nickname && contact.nickname?.trim()) prev.nickname = contact.nickname.trim();
+      if (!prev.phone && contact.phone?.trim()) prev.phone = contact.phone.trim();
+      out.set(contact.userId, prev);
+    }
+    return out;
+  }
+
   // ============================================
   // 企微 externalUserId → 小程序顾客 userId：GET /customers/by-external/:externalUserId
   // ============================================
@@ -261,7 +288,11 @@ export class StaffCustomersService {
         orderBy: { reportedAt: 'desc' },
         select: { reportedAt: true, skinType: true, concerns: true, summary: true },
       }),
-      this.prisma.contact.findMany({ where: { userId: id }, select: { id: true } }),
+      this.prisma.contact.findMany({
+        where: { userId: id },
+        select: { id: true, nickname: true, phone: true },
+        orderBy: { lastActiveAt: 'desc' },
+      }),
     ]);
 
     const contactIds = contacts.map((c) => c.id);
@@ -282,10 +313,11 @@ export class StaffCustomersService {
       this.loadItemcodeActivity(staff, user.phone),
     ]);
 
+    const identity = resolveCustomerIdentity(user, pickContactFallback(contacts));
     const profile: StaffCustomerDetailResponse['profile'] = {
       id: user.id,
-      nickname: user.nickname,
-      phoneMasked: maskPhone(user.phone),
+      nickname: identity.nickname,
+      phoneMasked: identity.phoneMasked,
       levelName: user.level?.name ?? null,
       pointsBalance: user.pointsBalance,
       boundStoreName: binding?.store?.name ?? null,
@@ -566,12 +598,50 @@ export class StaffCustomersService {
 // 纯函数与映射（单测直构）
 // ============================================
 
-/** 搜索条件：纯数字按手机尾号（endsWith，覆盖「后 4 位」），其余按昵称模糊 */
+/**
+ * 同 userId 多条 Contact 时取有效值（调用方按最近活跃倒序传入）：首个非空昵称/手机号
+ */
+export function pickContactFallback(
+  contacts: Array<{ nickname?: string | null; phone?: string | null }>,
+): { nickname: string | null; phone: string | null } {
+  let nickname: string | null = null;
+  let phone: string | null = null;
+  for (const c of contacts) {
+    if (!nickname && c.nickname?.trim()) nickname = c.nickname.trim();
+    if (!phone && c.phone?.trim()) phone = c.phone.trim();
+    if (nickname && phone) break;
+  }
+  return { nickname, phone };
+}
+
+/**
+ * 顾客展示身份回退：User 主档优先，空缺回退 Contact 企微资料。
+ * nickname 保持 null 语义（前端兜底「未命名顾客」）；手机号只出打码形态（红线）。
+ */
+export function resolveCustomerIdentity(
+  user: { nickname?: string | null; phone?: string | null },
+  fallback?: { nickname?: string | null; phone?: string | null } | null,
+): { nickname: string | null; phoneMasked: string | null } {
+  const userNickname = user.nickname?.trim() || null;
+  const effectivePhone = user.phone?.trim() || fallback?.phone?.trim() || null;
+  return {
+    nickname: userNickname ?? fallback?.nickname ?? null,
+    phoneMasked: maskPhone(effectivePhone),
+  };
+}
+
+/** 搜索条件：纯数字按手机尾号（endsWith，覆盖「后 4 位」），其余按昵称模糊；User 与 Contact 两侧同查 */
 export function buildSearchWhere(search?: string): Prisma.UserWhereInput {
   const s = search?.trim();
   if (!s) return {};
-  if (/^\d+$/.test(s)) return { phone: { endsWith: s } };
-  return { nickname: { contains: s } };
+  if (/^\d+$/.test(s)) {
+    return {
+      OR: [{ phone: { endsWith: s } }, { contacts: { some: { phone: { endsWith: s } } } }],
+    };
+  }
+  return {
+    OR: [{ nickname: { contains: s } }, { contacts: { some: { nickname: { contains: s } } } }],
+  };
 }
 
 /** 商品摘要：明细优先「A ×2、B ×1」，无明细回落订单商品名 */

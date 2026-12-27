@@ -44,6 +44,8 @@ interface ContactSeed {
   userId: string;
   ownerEmployeeId: string | null;
   lastActiveAt: Date;
+  nickname?: string | null;
+  phone?: string | null;
   owner?: { id: string; name: string } | null;
 }
 
@@ -389,6 +391,80 @@ describe('ChannelBindingService.advisorCustomers', () => {
       ownerConsistent: false,
       ownerMismatch: true,
     });
+  });
+
+  it('返回 contactNickname / contactPhone：同用户多条 Contact 取最近活跃的非空有效值', async () => {
+    const ctx = createCtx({
+      staff: [staff({ id: 'st1', name: '美容师甲' })],
+      bindings: [
+        binding({
+          id: 'b1',
+          userId: 'u1',
+          storeStaffId: 'st1',
+          user: {
+            id: 'u1',
+            username: 'wx_oIyFf7abcdef',
+            nickname: null,
+            phone: null,
+            avatar: null,
+          },
+        }),
+        binding({
+          id: 'b2',
+          userId: 'u2',
+          storeStaffId: 'st1',
+          user: {
+            id: 'u2',
+            username: 'alice',
+            nickname: '小爱',
+            phone: '13811111111',
+            avatar: null,
+          },
+        }),
+      ],
+      contacts: [
+        {
+          userId: 'u1',
+          ownerEmployeeId: 'e1',
+          lastActiveAt: new Date('2026-12-19T10:00:00Z'),
+          nickname: null,
+          phone: null,
+        },
+        {
+          userId: 'u1',
+          ownerEmployeeId: 'e1',
+          lastActiveAt: new Date('2026-12-18T10:00:00Z'),
+          nickname: '企微小美',
+          phone: '13912345678',
+        },
+        {
+          userId: 'u2',
+          ownerEmployeeId: 'e1',
+          lastActiveAt: new Date('2026-12-17T10:00:00Z'),
+          nickname: '企微昵称',
+          phone: '13999999999',
+        },
+      ],
+    });
+
+    const res = await ctx.service.advisorCustomers({ storeStaffId: 'st1', page: 1, pageSize: 10 });
+
+    const u1 = res.items.find((i) => i.userId === 'u1')!;
+    expect(u1).toMatchObject({
+      nickname: null,
+      phone: null,
+      contactNickname: '企微小美',
+      contactPhone: '13912345678',
+    });
+    const u2 = res.items.find((i) => i.userId === 'u2')!;
+    expect(u2).toMatchObject({
+      nickname: '小爱',
+      phone: '13811111111',
+      contactNickname: '企微昵称',
+      contactPhone: '13999999999',
+    });
+    const contactQuery = ctx.contact.findMany.mock.calls[0][0];
+    expect(contactQuery.select).toMatchObject({ nickname: true, phone: true });
   });
 
   it('员工未配对 StoreStaff：返回空名单且 staff=null', async () => {

@@ -16,6 +16,11 @@ import {
 } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
+import {
+  resolveCustomerDisplayName,
+  resolveCustomerDisplayPhone,
+  resolveSecondaryUsername,
+} from '../../../shared/utils/customer-display';
 
 /**
  * 顾问分配记录抽屉（advisor-assignment-plan Phase A admin 侧）
@@ -82,6 +87,8 @@ interface AdvisorCustomerRecord {
   nickname: string | null;
   username: string | null;
   phone: string | null;
+  contactNickname?: string | null;
+  contactPhone?: string | null;
   boundAt: string;
   store: { id: string; name: string } | null;
   source: string;
@@ -362,23 +369,35 @@ export function AssignmentDrawer({
       title: '用户',
       key: 'user',
       width: 160,
-      render: (_, record) => (
-        <Space direction="vertical" size={0}>
-          <span>{record.nickname || record.username || record.userId}</span>
-          {record.username && record.nickname && (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {record.username}
-            </Typography.Text>
-          )}
-        </Space>
-      ),
+      render: (_, record) => {
+        const input = {
+          userId: record.userId,
+          nickname: record.nickname,
+          username: record.username,
+          contactNickname: record.contactNickname,
+        };
+        const secondary = resolveSecondaryUsername(input);
+        return (
+          <Space direction="vertical" size={0}>
+            <span>{resolveCustomerDisplayName(input)}</span>
+            {secondary && (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {secondary}
+              </Typography.Text>
+            )}
+          </Space>
+        );
+      },
     },
     {
       title: '手机号',
-      dataIndex: 'phone',
       key: 'phone',
       width: 120,
-      render: (v: string | null) => v || '-',
+      render: (_, record) =>
+        resolveCustomerDisplayPhone({
+          phone: record.phone,
+          contactPhone: record.contactPhone,
+        }),
     },
     {
       title: '绑定门店',
