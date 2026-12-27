@@ -817,7 +817,12 @@ export class OrderService extends BaseService<'order'> {
   async confirmReceipt(orderNo: string, userId: string) {
     const order = await this.model.findFirst({ where: { orderNo, userId } });
     if (!order) throw new Error('订单不存在');
-    if (order.status === 'COMPLETED') return order; // 幂等
+    if (order.status === 'COMPLETED') {
+      // 幂等重入：顺带补一次分账记账（recordForOrderSafe 自身幂等，已有流水返回 EXISTS），
+      // 避免首次记账失败/被超上限拒绝后重复确认收货仍无流水
+      await this.recordProfitSharingSafe(order.id, 'confirmReceipt');
+      return order;
+    }
     if (order.status !== 'SHIPPED') {
       throw new Error(`订单状态为 ${order.status}，无法确认收货`);
     }
