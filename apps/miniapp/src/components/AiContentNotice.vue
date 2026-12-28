@@ -18,7 +18,7 @@ defineProps<{
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .ai-content-notice {
   display: flex;
   align-items: center;
@@ -31,8 +31,8 @@ defineProps<{
   flex-shrink: 0;
   padding: 1rpx 10rpx;
   border-radius: 999rpx;
-  background: #f0ebfa;
-  color: #7a66b8;
+  background: $mc-lilac;
+  color: $mc-purple-light;
   font-size: 20rpx;
   font-weight: 500;
   line-height: 1.5;
@@ -42,7 +42,7 @@ defineProps<{
 .ai-content-notice-text {
   flex: 1;
   min-width: 0;
-  color: #9a94ab;
+  color: $mc-mute;
   font-size: 21rpx;
   font-weight: 400;
   line-height: 1.5;

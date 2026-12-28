@@ -47,8 +47,7 @@ type _LocationUrl =
   "/pages/store/bound" |
   "/pages/store/claim" |
   "/pages/order/confirm/index" |
-  "/pages/order/external/redeem" |
-  "/undefined";
+  "/pages/order/external/redeem";
 
 interface NavigateToOptions {
   url: _LocationUrl;

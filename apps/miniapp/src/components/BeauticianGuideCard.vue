@@ -103,7 +103,7 @@ function previewLiveQr() {
   /* 高亮引导（B2 挂点①）：lilac 渐变底 + 引导标题，比普通卡醒目 */
   &.highlight {
     position: relative;
-    background: linear-gradient(160deg, #f3ecfa 0%, #efe8f7 45%, #e9ddf6 100%);
+    background: linear-gradient(160deg, $mc-lilac-tint 0%, $mc-lilac 100%);
     border-color: rgba(110, 71, 176, 0.35);
     box-shadow: 0 16rpx 40rpx rgba(110, 71, 176, 0.12);
   }

@@ -136,7 +136,7 @@ function handleViewDetail() {
 .news-visual-fallback {
   width: 100%;
   height: 100%;
-  background: linear-gradient(180deg, #f7f4f8, #efebf3);
+  background: linear-gradient(180deg, $mc-lilac-tint, $mc-lilac);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -147,7 +147,7 @@ function handleViewDetail() {
   font-size: 40rpx;
   font-weight: 700;
   letter-spacing: 6rpx;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .news-close {
@@ -213,7 +213,7 @@ function handleViewDetail() {
   overflow: hidden;
 }
 
-/* 按钮区：主按钮紫渐变（同 CouponClaimModal），关闭弱化 */
+/* 按钮区：主按钮墨黑 CTA（全站统一），关闭弱化 */
 .news-actions {
   margin-top: 28rpx;
   width: 100%;
@@ -225,8 +225,8 @@ function handleViewDetail() {
 .news-btn-primary {
   width: 100%;
   height: 80rpx;
-  border-radius: 16rpx;
-  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
+  border-radius: 999rpx;
+  background: $mc-cta;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -240,7 +240,7 @@ function handleViewDetail() {
 .news-btn-primary-text {
   font-size: 28rpx;
   font-weight: 600;
-  color: #ffffff;
+  color: $mc-paper;
 }
 
 .news-btn-secondary {

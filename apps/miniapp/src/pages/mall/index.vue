@@ -294,25 +294,25 @@ function goToDetail(product: MallProduct) {
 .cart-bar-icon {
   width: 40rpx;
   height: 40rpx;
-  color: #6e47b0;
+  color: $mc-purple;
   flex-shrink: 0;
 }
 .cart-bar-title {
   font-size: 28rpx;
-  color: #2c2118;
+  color: $mc-ink;
   font-weight: 600;
 }
 .cart-bar-count {
   font-size: 22rpx;
-  color: #6e47b0;
-  background: #f2d5d8;
+  color: $mc-purple;
+  background: $mc-lilac;
   border-radius: 999rpx;
   padding: 2rpx 14rpx;
 }
 .cart-bar-action {
   margin-left: auto;
   font-size: 24rpx;
-  color: #6e47b0;
+  color: $mc-purple;
   font-weight: 600;
 }
 
@@ -435,7 +435,7 @@ function goToDetail(product: MallProduct) {
   height: 160rpx;
   flex-shrink: 0;
   border-radius: 14rpx;
-  background: #f3f1f6;
+  background: $mc-surface-soft;
 }
 
 .goods-info {
@@ -478,12 +478,12 @@ function goToDetail(product: MallProduct) {
 .goods-price {
   font-size: 30rpx;
   font-weight: 700;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .goods-price-original {
   font-size: 22rpx;
-  color: #b6b2bc;
+  color: $mc-mute-light;
   text-decoration: line-through;
 }
 

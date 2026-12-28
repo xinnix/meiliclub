@@ -188,7 +188,7 @@ definePage({
 .paragraph {
   font-size: 26rpx;
   line-height: 1.5;
-  color: #666;
+  color: $mc-ink-2;
   display: block;
   margin-bottom: 12rpx;
 }
@@ -201,7 +201,7 @@ definePage({
 .update-time,
 .effective-time {
   font-size: 24rpx;
-  color: #999;
+  color: $mc-mute;
   display: block;
   margin-bottom: 8rpx;
 }

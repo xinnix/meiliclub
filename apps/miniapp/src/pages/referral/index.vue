@@ -250,20 +250,20 @@ onShareAppMessage(async () => {
 .empty-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #333333;
+  color: $mc-ink;
 }
 .empty-sub {
   font-size: 24rpx;
-  color: #999999;
+  color: $mc-mute;
   text-align: center;
 }
 
-/* 到账通知卡 */
+/* 到账通知卡（品牌紫渐变，与积分余额卡统一） */
 .notice-card {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
-  background: linear-gradient(135deg, #3d2b2e 0%, #5e3a40 100%);
+  background: linear-gradient(135deg, $mc-purple 0%, $mc-purple-light 100%);
   border-radius: 24rpx;
   padding: 40rpx 36rpx;
   margin-bottom: 24rpx;
@@ -271,28 +271,28 @@ onShareAppMessage(async () => {
 .notice-title {
   font-size: 30rpx;
   font-weight: 600;
-  color: #ffffff;
+  color: $mc-paper;
   line-height: 1.4;
 }
 .notice-sub {
   font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.8);
 }
 .notice-amount {
   font-size: 56rpx;
   font-weight: 700;
-  color: #f2c9a0;
+  color: $mc-lime-soft;
   line-height: 1.1;
   margin-top: 8rpx;
 }
 .notice-time {
   font-size: 20rpx;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.65);
 }
 
 /* 分享卡片预览 */
 .share-preview {
-  background: #ffffff;
+  background: $mc-paper;
   border-radius: 24rpx;
   overflow: hidden;
   margin-bottom: 20rpx;
@@ -305,23 +305,23 @@ onShareAppMessage(async () => {
 }
 .share-brand {
   font-size: 22rpx;
-  color: #8e8278;
+  color: $mc-ink-2;
 }
 .share-tag {
   font-size: 20rpx;
-  color: #b0a89d;
+  color: $mc-mute;
 }
 .share-body {
   display: flex;
   flex-direction: column;
   gap: 8rpx;
   padding: 28rpx 24rpx 32rpx;
-  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
+  background: linear-gradient(135deg, $mc-purple 0%, $mc-purple-light 100%);
 }
 .share-title {
   font-size: 32rpx;
   font-weight: 700;
-  color: #ffffff;
+  color: $mc-paper;
 }
 .share-sub {
   font-size: 22rpx;
@@ -333,7 +333,7 @@ onShareAppMessage(async () => {
   display: block;
   font-size: 24rpx;
   line-height: 1.65;
-  color: #5c5c64;
+  color: $mc-ink-2;
   padding: 0 8rpx;
   margin-bottom: 28rpx;
 }
@@ -348,14 +348,14 @@ onShareAppMessage(async () => {
 .section-title {
   font-size: 30rpx;
   font-weight: 700;
-  color: #333333;
+  color: $mc-ink;
 }
 .section-count {
   font-size: 22rpx;
-  color: #999999;
+  color: $mc-mute;
 }
 .ref-card {
-  background: #ffffff;
+  background: $mc-paper;
   border-radius: 24rpx;
   padding: 8rpx 28rpx;
   margin-bottom: 24rpx;
@@ -365,7 +365,7 @@ onShareAppMessage(async () => {
   padding: 48rpx 0;
   text-align: center;
   font-size: 24rpx;
-  color: #999999;
+  color: $mc-mute;
 }
 .ref-row {
   display: flex;
@@ -374,13 +374,13 @@ onShareAppMessage(async () => {
   padding: 22rpx 0;
 }
 .ref-row + .ref-row {
-  border-top: 1rpx solid #f0ebe2;
+  border-top: 1rpx solid $mc-rule;
 }
 .ref-ava {
   width: 68rpx;
   height: 68rpx;
   border-radius: 50%;
-  background: #f1e9df;
+  background: $mc-surface-soft;
   flex-shrink: 0;
 }
 .ref-info {
@@ -393,25 +393,25 @@ onShareAppMessage(async () => {
 .ref-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #333333;
+  color: $mc-ink;
 }
 .ref-meta {
   font-size: 22rpx;
-  color: #5c5c64;
+  color: $mc-ink-2;
 }
 .ref-reward {
   font-size: 26rpx;
   font-weight: 700;
-  color: #57368e;
+  color: $mc-purple-deep;
 }
 .ref-wait {
   font-size: 22rpx;
-  color: #8a8a92;
+  color: $mc-mute;
 }
 
 /* 活动规则 */
 .rules-card {
-  background: #ffffff;
+  background: $mc-paper;
   border-radius: 24rpx;
   padding: 24rpx 28rpx;
 }
@@ -422,12 +422,12 @@ onShareAppMessage(async () => {
 }
 .rules-title {
   font-size: 26rpx;
-  color: #5c5c64;
+  color: $mc-ink-2;
   font-weight: 600;
 }
 .rules-arrow {
   font-size: 22rpx;
-  color: #b0a89d;
+  color: $mc-mute;
 }
 .rules-body {
   display: flex;
@@ -438,7 +438,7 @@ onShareAppMessage(async () => {
 .rule-item {
   font-size: 22rpx;
   line-height: 1.7;
-  color: #5c5c64;
+  color: $mc-ink-2;
 }
 
 /* 底部分享按钮 */
@@ -448,19 +448,19 @@ onShareAppMessage(async () => {
   right: 0;
   bottom: 0;
   padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
-  background: rgba(251, 247, 244, 0.96);
+  background: rgba(246, 245, 248, 0.96);
 }
 .share-btn {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
   text-align: center;
-  background: #1c1c22;
+  background: $mc-cta;
   border-radius: 44rpx;
   border: none;
   font-size: 30rpx;
   font-weight: 700;
-  color: #ffffff;
+  color: $mc-paper;
 }
 .share-btn::after {
   border: none;
@@ -469,12 +469,12 @@ onShareAppMessage(async () => {
 .primary-btn {
   margin-top: 16rpx;
   padding: 20rpx 80rpx;
-  background: #1c1c22;
+  background: $mc-cta;
   border-radius: 44rpx;
 }
 .primary-btn-text {
   font-size: 28rpx;
   font-weight: 600;
-  color: #ffffff;
+  color: $mc-paper;
 }
 </style>

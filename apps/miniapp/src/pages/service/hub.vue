@@ -543,19 +543,19 @@ onShow(() => {
   height: 160rpx;
   flex-shrink: 0;
   border-radius: 14rpx;
-  background: #f3f1f6;
+  background: $mc-surface-soft;
 
   &.placeholder {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #efe8f7 0%, #f7f3fc 100%);
+    background: linear-gradient(135deg, $mc-lilac 0%, $mc-lilac-tint 100%);
   }
 }
 
 .placeholder-text {
   font-size: 20rpx;
-  color: #a692c4;
+  color: $mc-purple-light;
   text-align: center;
   padding: 0 12rpx;
 }
@@ -600,12 +600,12 @@ onShow(() => {
 .card-price {
   font-size: 30rpx;
   font-weight: 700;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .card-origin {
   font-size: 22rpx;
-  color: #b6b2bc;
+  color: $mc-mute-light;
   text-decoration: line-through;
 }
 

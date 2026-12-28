@@ -305,7 +305,7 @@ function handleDismiss() {
 .claim-visual-fallback {
   width: 100%;
   height: 100%;
-  background: linear-gradient(180deg, #f7f4f8, #efebf3);
+  background: linear-gradient(180deg, $mc-lilac-tint, $mc-lilac);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -316,7 +316,7 @@ function handleDismiss() {
   font-size: 44rpx;
   font-weight: 700;
   letter-spacing: 8rpx;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 /* kind 标签：白底 pill 压在主视觉左下（同 staff-title 材质） */
@@ -403,10 +403,10 @@ function handleDismiss() {
 .claim-expire {
   margin-top: 10rpx;
   font-size: 20rpx;
-  color: #b0a89d;
+  color: $mc-mute;
 }
 
-/* 按钮区：主按钮紫渐变（同券包 redeem-btn），副按钮弱化 */
+/* 按钮区：主按钮墨黑 CTA（全站统一），副按钮弱化 */
 .claim-actions {
   margin-top: 30rpx;
   width: 100%;
@@ -418,8 +418,8 @@ function handleDismiss() {
 .claim-btn-primary {
   width: 100%;
   height: 80rpx;
-  border-radius: 16rpx;
-  background: linear-gradient(135deg, #6e47b0 0%, #8b64c4 100%);
+  border-radius: 999rpx;
+  background: $mc-cta;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -437,15 +437,15 @@ function handleDismiss() {
 .claim-btn-primary-text {
   font-size: 28rpx;
   font-weight: 600;
-  color: #ffffff;
+  color: $mc-paper;
 }
 
-/* 去使用：白底紫字描边（次按钮） */
+/* 去使用：浅紫底深紫字描边（次按钮） */
 .claim-btn-use {
   width: 100%;
   height: 80rpx;
-  border-radius: 16rpx;
-  background: #efe8f7;
+  border-radius: 999rpx;
+  background: $mc-lilac;
   border: 1rpx solid rgba(210, 194, 232, 0.8);
   display: flex;
   align-items: center;
@@ -460,7 +460,7 @@ function handleDismiss() {
 .claim-btn-use-text {
   font-size: 28rpx;
   font-weight: 600;
-  color: #57368e;
+  color: $mc-purple-deep;
 }
 
 .claim-btn-secondary {

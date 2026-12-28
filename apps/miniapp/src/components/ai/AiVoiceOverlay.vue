@@ -126,7 +126,7 @@ const statusText = computed(() => {
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .aiv-root {
   position: fixed;
   left: 0;
@@ -185,7 +185,7 @@ const statusText = computed(() => {
   height: 760rpx;
   margin: -380rpx 0 0 -380rpx;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(124, 92, 224, 0.42) 0%, rgba(124, 92, 224, 0) 70%);
+  background: radial-gradient(circle, rgba(139, 100, 196, 0.42) 0%, rgba(139, 100, 196, 0) 70%);
   pointer-events: none;
   transition: background 0.22s ease;
 }
@@ -257,11 +257,11 @@ const statusText = computed(() => {
   width: 220rpx;
   height: 220rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #8b6cf0, #5b38b2);
+  background: linear-gradient(135deg, $mc-purple-light, $mc-purple-deep);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 70rpx rgba(124, 92, 224, 0.62);
+  box-shadow: 0 0 70rpx rgba(110, 71, 176, 0.62);
   transition:
     background 0.2s ease,
     box-shadow 0.2s ease;

@@ -606,7 +606,7 @@ function failText(raw: string) {
 
 .posted-label {
   font-size: 28rpx;
-  color: #7a8328;
+  color: $mc-lime-deep;
 }
 
 .skin-cta {
@@ -631,7 +631,7 @@ function failText(raw: string) {
   align-items: center;
   gap: 24rpx;
   padding: 36rpx 40rpx;
-  background: linear-gradient(160deg, #f3ecfa 0%, #efe8f7 45%, #e9ddf6 100%);
+  background: linear-gradient(160deg, $mc-lilac-tint 0%, $mc-lilac 100%);
   border: 1rpx solid rgba(110, 71, 176, 0.35);
   border-radius: 40rpx;
   box-shadow: 0 16rpx 40rpx rgba(110, 71, 176, 0.12);

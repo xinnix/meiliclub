@@ -486,12 +486,12 @@ async function handleSave() {
 .info-title {
   font-size: 26rpx;
   font-weight: 700;
-  color: #5f2230;
+  color: $mc-purple-deep;
 }
 
 .info-desc {
   font-size: 22rpx;
-  color: #3d657e;
+  color: $mc-ink-2;
   line-height: 1.6;
 }
 
@@ -503,14 +503,14 @@ async function handleSave() {
   right: 0;
   padding: 24rpx 40rpx;
   padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
-  background: rgba(251, 247, 244, 0.95);
+  background: rgba(246, 245, 248, 0.95);
   backdrop-filter: blur(20px);
 }
 
 .save-btn {
   width: 100%;
   height: 96rpx;
-  background: #1c1c22;
+  background: $mc-cta;
   border-radius: 16rpx;
   display: flex;
   align-items: center;

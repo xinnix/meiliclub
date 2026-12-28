@@ -5,28 +5,42 @@
  * 页面样式优先引用这里的 SCSS 变量（或下方同值 CSS 变量），不再散落硬编码 hex。
  */
 
-/* ---- 品牌色板 ---- */
-$mc-bg: #f6f5f8; // 页面底（冷灰紫）
+/* ---- 品牌色板（5 主色 + 衍生与语义色） ---- */
+$mc-bg: #f6f5f8; // 页面底（冷灰紫画布）
 $mc-paper: #ffffff; // 纸白卡
+$mc-surface-soft: #f2f0f6; // 次级轻底（分类栏/输入条）
 $mc-ink: #2a2a2e; // 主文字
 $mc-ink-2: #5c5c64; // 次文字
 $mc-mute: #8a8a92; // 弱文字/占位
-$mc-purple: #6e47b0; // 品牌紫（主色）
+$mc-mute-light: #b6b2bc; // 弱提示/划线价/轻箭头
+$mc-purple: #6e47b0; // 品牌主紫
 $mc-purple-deep: #57368e; // 紫 hover/深态
-$mc-lime: #b7c85a; // 青柠点缀（收益/成功语义）
+$mc-purple-light: #8b64c4; // 亮紫（渐变亮端）
+$mc-purple-mist: #a78ad0; // 紫雾（进度条/轻过渡）
+$mc-lime: #b7c85a; // 青柠点缀（收益/状态点语义）
+$mc-lime-soft: #e8edc8; // 浅柠底（积分/权益/小样语义）
+$mc-lime-deep: #6b7a2a; // 深柠字
+$mc-lime-ink: #4d5817; // 柠墨字（浅柠底高对比文字）
 $mc-rule: #e6e6ec; // 发丝线
-$mc-lilac: #efe8f7; // 浅紫底（AI/服务语义）
+$mc-lilac: #efe8f7; // 浅紫服务卡（AI/服务语义）
+$mc-lilac-tint: #f7f3fc; // 极浅紫顶光（卡片柔和渐变顶）
 $mc-lilac-line: #d2c2e8; // 紫描边
-$mc-lime-soft: #e8edc8; // 浅柠底（积分/权益语义）
-$mc-cta: #1c1c22; // 主按钮黑
+$mc-cta: #1c1c22; // 墨黑主按钮
+
+/* ---- 语义功能色 ---- */
+$mc-success: #22a06b; // 成功/已核销/正收益
+$mc-warning: #fa8c16; // 警告/低库存/待处理
+$mc-danger: #e5484d; // 危险/错误/售罄/扣减
+$mc-danger-soft: #fff5f5; // 轻错误底
+$mc-danger-line: #fecaca; // 轻错误描边
 
 /* ---- uni-app 框架变量（三方插件约定，映射到品牌色板） ---- */
 
 /* 行为相关颜色 */
 $uni-color-primary: $mc-purple;
-$uni-color-success: #22a06b;
-$uni-color-warning: #e8bf8a;
-$uni-color-error: #e5484d;
+$uni-color-success: $mc-success;
+$uni-color-warning: $mc-warning;
+$uni-color-error: $mc-danger;
 
 /* 文字基本颜色 */
 $uni-text-color: $mc-ink;
@@ -92,12 +106,12 @@ $uni-font-size-paragraph: 15px;
   font-size: $size;
   letter-spacing: $spacing;
   line-height: 1.1;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 
 @mixin mc-brand-sub($size: 23rpx, $spacing: 1rpx, $margin-top: 8rpx) {
   margin-top: $margin-top;
   font-size: $size;
   letter-spacing: $spacing;
-  color: #8a8a92;
+  color: $mc-mute;
 }

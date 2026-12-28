@@ -78,26 +78,6 @@ export default defineUniPages({
         navigationBarTitleText: '我的门店',
       },
     },
-    {
-      type: 'page',
-      style: {
-        backgroundColor: '#F6F5F8',
-        navigationStyle: 'default',
-        navigationBarBackgroundColor: '#F6F5F8',
-        navigationBarTextStyle: 'black',
-        navigationBarTitleText: 'AI 助手',
-      },
-    },
-    {
-      type: 'page',
-      style: {
-        backgroundColor: '#F6F5F8',
-        navigationStyle: 'default',
-        navigationBarBackgroundColor: '#F6F5F8',
-        navigationBarTextStyle: 'black',
-        navigationBarTitleText: 'AI 对话',
-      },
-    },
   ],
   tabBar: {
     color: '#8a8a92',
@@ -142,7 +122,7 @@ export default defineUniPages({
     backgroundColorBottom: '@bgColorBottom',
     backgroundColorTop: '@bgColorTop',
     backgroundTextStyle: '@bgTxtStyle',
-    navigationBarBackgroundColor: '#000000',
+    navigationBarBackgroundColor: '@navBgColor',
     navigationBarTextStyle: '@navTxtStyle',
     navigationBarTitleText: '美丽俱乐部',
     navigationStyle: 'custom',

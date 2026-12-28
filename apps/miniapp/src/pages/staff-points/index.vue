@@ -365,12 +365,12 @@ function goConfirm(gift: StaffGift) {
 
 .gift-soldout {
   font-size: 22rpx;
-  color: #e02020;
+  color: $mc-danger;
 }
 
 .gift-stock-low {
   font-size: 22rpx;
-  color: #f59e0b;
+  color: $mc-warning;
 }
 
 .gift-staff-note {

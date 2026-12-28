@@ -156,16 +156,16 @@ function goEditPreferences() {
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .settings-page {
   min-height: 100vh;
-  background: #f6f5f8;
+  background: $mc-bg;
   padding: 24rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
 .card {
-  background: #fff;
-  border: 1rpx solid #efe8f7;
+  background: $mc-paper;
+  border: 1rpx solid $mc-lilac;
   border-radius: 24rpx;
   padding: 32rpx;
   margin-bottom: 24rpx;
@@ -174,13 +174,13 @@ function goEditPreferences() {
   display: block;
   font-size: 32rpx;
   font-weight: 600;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 .card-desc {
   display: block;
   margin-top: 8rpx;
   font-size: 24rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   line-height: 1.5;
 }
 .row {
@@ -196,24 +196,24 @@ function goEditPreferences() {
 .row-label {
   display: block;
   font-size: 28rpx;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 .row-label.danger {
-  color: #c0392b;
+  color: $mc-danger;
   font-weight: 600;
 }
 .row-desc {
   display: block;
   margin-top: 6rpx;
   font-size: 22rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   line-height: 1.5;
 }
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 3rpx solid #b6b2bc;
-  border-right: 3rpx solid #b6b2bc;
+  border-top: 3rpx solid $mc-mute-light;
+  border-right: 3rpx solid $mc-mute-light;
   transform: rotate(45deg);
 }
 .option-wrap {
@@ -225,21 +225,21 @@ function goEditPreferences() {
 .option-chip {
   padding: 14rpx 28rpx;
   border-radius: 999rpx;
-  border: 1rpx solid #e8d9d0;
-  background: #faf5f1;
+  border: 1rpx solid $mc-rule;
+  background: $mc-surface-soft;
   font-size: 26rpx;
-  color: #5c5c64;
+  color: $mc-ink-2;
 }
 .option-chip.active {
-  background: #6e47b0;
-  border-color: #6e47b0;
-  color: #fff;
+  background: $mc-purple;
+  border-color: $mc-purple;
+  color: $mc-paper;
 }
 .foot-note {
   display: block;
   text-align: center;
   margin-top: 16rpx;
   font-size: 22rpx;
-  color: #a5a1ad;
+  color: $mc-mute;
 }
 </style>

@@ -341,7 +341,7 @@ onShareAppMessage(() => ({
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background-color: #f6f5f8;
+  background-color: $mc-bg;
   padding-bottom: calc(env(safe-area-inset-bottom) + 200rpx);
   box-sizing: border-box;
 }
@@ -351,7 +351,7 @@ onShareAppMessage(() => ({
   margin: 16rpx 24rpx 0;
   border-radius: 32rpx;
   overflow: hidden;
-  background: #efe8f7;
+  background: $mc-lilac;
 }
 
 .gallery {
@@ -368,13 +368,13 @@ onShareAppMessage(() => ({
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #efe8f7 0%, #f7f3fc 100%);
+  background: linear-gradient(135deg, $mc-lilac 0%, $mc-lilac-tint 100%);
 }
 
 .gallery-placeholder-text {
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 30rpx;
-  color: #a692c4;
+  color: $mc-purple-light;
 }
 
 .gallery-badge {
@@ -388,7 +388,7 @@ onShareAppMessage(() => ({
 
 .gallery-badge-text {
   font-size: 22rpx;
-  color: #ffffff;
+  color: $mc-paper;
 }
 
 .content {
@@ -400,8 +400,8 @@ onShareAppMessage(() => ({
 
 .intro-card,
 .section-card {
-  background: #ffffff;
-  border: 1rpx solid #ece7f4;
+  background: $mc-paper;
+  border: 1rpx solid $mc-rule;
   border-radius: 32rpx;
   padding: 28rpx;
 }
@@ -415,12 +415,12 @@ onShareAppMessage(() => ({
 .price-now {
   font-size: 46rpx;
   font-weight: 700;
-  color: #e03a3a;
+  color: $mc-purple;
 }
 
 .price-origin {
   font-size: 26rpx;
-  color: #9a9aa2;
+  color: $mc-mute-light;
   text-decoration: line-through;
 }
 
@@ -430,7 +430,7 @@ onShareAppMessage(() => ({
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 38rpx;
   font-weight: 700;
-  color: #2a2a2e;
+  color: $mc-ink;
   line-height: 1.35;
 }
 
@@ -444,9 +444,9 @@ onShareAppMessage(() => ({
 .meta-pill {
   padding: 6rpx 18rpx;
   border-radius: 999rpx;
-  background: #f3eff9;
+  background: $mc-lilac;
   font-size: 22rpx;
-  color: #57368e;
+  color: $mc-purple-deep;
 }
 
 .concern-row {
@@ -459,9 +459,9 @@ onShareAppMessage(() => ({
 .concern-tag {
   padding: 4rpx 16rpx;
   border-radius: 999rpx;
-  background: #fbf1e8;
+  background: $mc-lilac;
   font-size: 22rpx;
-  color: #9a5b2a;
+  color: $mc-purple-deep;
 }
 
 .section-head {
@@ -475,12 +475,12 @@ onShareAppMessage(() => ({
   font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 30rpx;
   font-weight: 700;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 
 .section-more {
   font-size: 24rpx;
-  color: #6e47b0;
+  color: $mc-purple;
   font-weight: 600;
 }
 
@@ -497,7 +497,7 @@ onShareAppMessage(() => ({
   padding: 18rpx 0;
 
   & + .store-row {
-    border-top: 1rpx solid #f0ecf5;
+    border-top: 1rpx solid $mc-rule;
   }
 }
 
@@ -506,13 +506,13 @@ onShareAppMessage(() => ({
   height: 128rpx;
   border-radius: 20rpx;
   flex-shrink: 0;
-  background: #f0ebf7;
+  background: $mc-lilac;
 
   &.placeholder {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #efe8f7 0%, #f7f3fc 100%);
+    background: linear-gradient(135deg, $mc-lilac 0%, $mc-lilac-tint 100%);
   }
 }
 
@@ -521,19 +521,19 @@ onShareAppMessage(() => ({
   height: 104rpx;
   border-radius: 16rpx;
   flex-shrink: 0;
-  background: #f0ebf7;
+  background: $mc-lilac;
 
   &.placeholder {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #efe8f7 0%, #f7f3fc 100%);
+    background: linear-gradient(135deg, $mc-lilac 0%, $mc-lilac-tint 100%);
   }
 }
 
 .store-thumb-text {
   font-size: 20rpx;
-  color: #a692c4;
+  color: $mc-purple-light;
 }
 
 .store-main {
@@ -547,7 +547,7 @@ onShareAppMessage(() => ({
 .store-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #2a2a2e;
+  color: $mc-ink;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -555,34 +555,34 @@ onShareAppMessage(() => ({
 
 .store-addr {
   font-size: 22rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   line-height: 1.45;
 }
 
 .store-distance {
   font-size: 22rpx;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .call-btn {
   flex-shrink: 0;
   padding: 12rpx 26rpx;
   border-radius: 999rpx;
-  border: 1rpx solid #d2c2e8;
-  background: #fbf8fe;
+  border: 1rpx solid $mc-lilac-line;
+  background: $mc-lilac-tint;
 }
 
 .call-btn-text {
   font-size: 24rpx;
   font-weight: 600;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .call-link {
   flex-shrink: 0;
   font-size: 24rpx;
   font-weight: 600;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .empty-line {
@@ -591,14 +591,14 @@ onShareAppMessage(() => ({
 
 .empty-text {
   font-size: 24rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   line-height: 1.5;
 }
 
 .desc-text {
   display: block;
   font-size: 26rpx;
-  color: #4a4a52;
+  color: $mc-ink-2;
   line-height: 1.7;
   white-space: pre-wrap;
 }
@@ -608,17 +608,17 @@ onShareAppMessage(() => ({
   justify-content: space-between;
   padding: 18rpx 0 0;
   margin-top: 18rpx;
-  border-top: 1rpx solid #f0ecf5;
+  border-top: 1rpx solid $mc-rule;
 }
 
 .info-label {
   font-size: 24rpx;
-  color: #8a8a92;
+  color: $mc-mute;
 }
 
 .info-value {
   font-size: 24rpx;
-  color: #2a2a2e;
+  color: $mc-ink;
   font-weight: 500;
 }
 
@@ -633,14 +633,14 @@ onShareAppMessage(() => ({
 
 .state-text {
   font-size: 28rpx;
-  color: #5c5c64;
+  color: $mc-ink-2;
   text-align: center;
 }
 
 .state-link {
   font-size: 26rpx;
   font-weight: 600;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 /* 底部操作栏 */
@@ -656,7 +656,7 @@ onShareAppMessage(() => ({
   padding-bottom: calc(18rpx + env(safe-area-inset-bottom));
   background: rgba(246, 245, 248, 0.96);
   backdrop-filter: blur(10px);
-  border-top: 1rpx solid #ece7f4;
+  border-top: 1rpx solid $mc-rule;
   z-index: 10;
 }
 
@@ -671,8 +671,8 @@ onShareAppMessage(() => ({
   height: 92rpx;
   padding: 0;
   margin: 0;
-  background: #ffffff;
-  border: 1rpx solid #e6e6ec;
+  background: $mc-paper;
+  border: 1rpx solid $mc-rule;
   border-radius: 24rpx;
   line-height: 1.2;
 
@@ -683,20 +683,20 @@ onShareAppMessage(() => ({
 
 .bar-icon {
   font-size: 30rpx;
-  color: #6e47b0;
+  color: $mc-purple;
   line-height: 1;
 }
 
 .bar-icon-text {
   font-size: 20rpx;
-  color: #5c5c64;
+  color: $mc-ink-2;
 }
 
 .primary-btn {
   flex: 1;
   height: 92rpx;
   border-radius: 999rpx;
-  background: #1c1c22;
+  background: $mc-cta;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -708,7 +708,7 @@ onShareAppMessage(() => ({
 }
 
 .primary-btn-text {
-  color: #ffffff;
+  color: $mc-paper;
   font-size: 32rpx;
   font-weight: 600;
   letter-spacing: 2rpx;

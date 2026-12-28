@@ -346,8 +346,8 @@ function goPoints() {
   justify-content: center;
   font-size: 28rpx;
   font-weight: 700;
-  color: #ffffff;
-  background: #1c1c22;
+  color: $mc-paper;
+  background: $mc-cta;
   border-radius: 44rpx;
 
   &:active {
@@ -365,8 +365,8 @@ function goPoints() {
 }
 
 .phone-btn {
-  background: rgba(142, 69, 83, 0.12);
-  color: #6e47b0;
+  background: $mc-lilac;
+  color: $mc-purple;
 }
 
 /* 专属顾问加粉引导 */
@@ -409,7 +409,7 @@ function goPoints() {
 }
 
 .result-card {
-  border-color: rgba(142, 69, 83, 0.35);
+  border-color: rgba(210, 194, 232, 0.7);
 }
 
 .result-head {
@@ -479,13 +479,13 @@ function goPoints() {
 
 .ghost-btn {
   padding: 12rpx 32rpx;
-  border: 1rpx solid rgba(142, 69, 83, 0.4);
+  border: 1rpx solid $mc-lilac-line;
   border-radius: 32rpx;
 }
 
 .ghost-btn-text {
   font-size: 24rpx;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .records-section {

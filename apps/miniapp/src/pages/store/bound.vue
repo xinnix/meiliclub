@@ -632,8 +632,8 @@ function closePresent() {
 .arrow {
   width: 14rpx;
   height: 14rpx;
-  border-top: 3rpx solid #d8d5de;
-  border-right: 3rpx solid #d8d5de;
+  border-top: 3rpx solid $mc-mute-light;
+  border-right: 3rpx solid $mc-mute-light;
   transform: rotate(45deg);
   flex-shrink: 0;
 }
@@ -717,7 +717,7 @@ function closePresent() {
   }
 
   &.redeemed {
-    color: #4e8a5a;
+    color: $mc-success;
   }
 
   &.expired {

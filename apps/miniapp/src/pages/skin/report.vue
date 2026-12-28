@@ -453,7 +453,7 @@ function goArchive() {
 
 /* 雷达卡（演示 radar-card：淡紫渐变芯） */
 .radar-card {
-  background: linear-gradient(180deg, #f4eef9, #ffffff);
+  background: linear-gradient(180deg, $mc-lilac-tint, $mc-paper);
   border: 1rpx solid rgba(210, 194, 232, 0.45);
   border-radius: 48rpx;
   padding: 24rpx 24rpx 20rpx;
