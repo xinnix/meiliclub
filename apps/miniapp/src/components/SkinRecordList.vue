@@ -10,7 +10,7 @@ import { toSkinMetricViews } from '@meiliclub/shared'
 import { onMounted, ref } from 'vue'
 import { skinApi } from '@/api/skin'
 import AiContentNotice from '@/components/AiContentNotice.vue'
-import { AI_CONTENT_BADGE, AI_SKIN_RECORD_DISCLAIMER } from '@/config/ai-disclaimer'
+import { AI_SKIN_RECORD_DISCLAIMER } from '@/config/ai-disclaimer'
 
 const emit = defineEmits<{
   /** 空态「去测肤」：父级切回测肤分段 */
@@ -103,7 +103,6 @@ defineExpose({ load })
         <view class="rc-head">
           <text class="rc-date">{{ formatTime(r.reportedAt) }}</text>
           <view class="rc-head-right">
-            <text class="rc-ai-tag">{{ AI_CONTENT_BADGE }}</text>
             <text class="rc-source">{{ r.source === 'SOFT' ? '软测肤' : '仪器导入' }}</text>
           </view>
         </view>
@@ -135,16 +134,6 @@ defineExpose({ load })
   display: flex;
   align-items: center;
   gap: 8rpx;
-}
-
-.rc-ai-tag {
-  padding: 2rpx 12rpx;
-  border-radius: 999rpx;
-  background: #efe8f7;
-  color: #57368e;
-  font-size: 24rpx;
-  font-weight: 600;
-  line-height: 1.5;
 }
 
 .headline {

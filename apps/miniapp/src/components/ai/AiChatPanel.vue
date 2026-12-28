@@ -8,7 +8,7 @@ import AiContentNotice from '@/components/AiContentNotice.vue'
 import UiIcon from '@/components/UiIcon.vue'
 import { useAssistantChat } from '@/composables/useAssistantChat'
 import { createAssistantVoiceMode } from '@/composables/useAssistantVoiceMode'
-import { AI_ASSISTANT_DISCLAIMER, AI_CONTENT_BADGE } from '@/config/ai-disclaimer'
+import { AI_ASSISTANT_DISCLAIMER } from '@/config/ai-disclaimer'
 import { resolveWelcomeGreeting } from '@/utils/ai-chat-helpers'
 
 /**
@@ -16,7 +16,7 @@ import { resolveWelcomeGreeting } from '@/utils/ai-chat-helpers'
  * - 半屏 76vh ⇄ 全屏深聊无缝切换；全屏左侧历史会话抽屉（今天 / 近 7 天 / 更早）；
  * - 复用用户端同步接口：显示思考动画 + 回复打字机展示，支持停止生成 / 复制 / 重新生成；
  * - 空会话展示空态欢迎页（问候语 + 3 条推荐提问 + 语音轻引导），发出首条消息自动收起；
- * - 合规标识常驻（AiContentNotice + 每条 AI 气泡「AI生成」徽章 + 底部免责声明）；
+ * - 合规标识常驻（顶部轻量 AiContentNotice，不随消息滚动消失）；
  * - 商品上下文、建议动作卡片、知识库参考标注完整保留；
  * - 输入栏语音模式（微信小程序）：按住说话松手直发 / 上滑取消 / 右滑转文字可编辑。
  */
@@ -457,15 +457,12 @@ function onOpenHuman() {
                 <text class="db-thinking-text">小芬正在思考…</text>
               </view>
 
-              <!-- 正文气泡（轻量 Markdown + 打字机光标 + AI生成标签） -->
+              <!-- 正文气泡（轻量 Markdown + 打字机光标） -->
               <view
                 v-else-if="m.content || m.stopped"
                 class="db-bubble-bot"
                 :class="{ 'is-error': m.isError }"
               >
-                <view v-if="m.role === 'assistant'" class="db-ai-tag">
-                  <text class="db-ai-tag__text">{{ AI_CONTENT_BADGE }}</text>
-                </view>
                 <AiMarkdown v-if="m.content" :content="m.content" />
                 <text v-if="m.streaming" class="db-caret">▍</text>
                 <text v-if="m.stopped" class="db-stopped-tag">已停止生成</text>
@@ -608,8 +605,6 @@ function onOpenHuman() {
             <UiIcon name="send" :size="28" color="#ffffff" />
           </view>
         </view>
-
-        <text class="db-ai-foot">内容由 AI 生成，仅供参考</text>
       </view>
 
       <!-- 全屏左侧历史会话抽屉 -->
@@ -841,7 +836,7 @@ function onOpenHuman() {
 }
 .db-ai-notice {
   flex-shrink: 0;
-  margin: 12rpx 24rpx 8rpx;
+  margin: 8rpx 24rpx 4rpx;
 }
 .db-ctx {
   display: flex;
@@ -1036,20 +1031,6 @@ function onOpenHuman() {
 .db-bubble-bot.is-error {
   background: #fff5f5;
   border-color: #fecaca;
-}
-.db-ai-tag {
-  display: inline-flex;
-  margin-bottom: 8rpx;
-}
-.db-ai-tag__text {
-  padding: 2rpx 12rpx;
-  border-radius: 999rpx;
-  background: #f4f0fc;
-  border: 1rpx solid #e6defa;
-  color: #6e4bc4;
-  font-size: 22rpx;
-  font-weight: 600;
-  line-height: 1.5;
 }
 .db-caret {
   display: inline-block;
@@ -1342,13 +1323,6 @@ function onOpenHuman() {
   font-weight: 500;
   color: #ffffff;
   line-height: 1;
-}
-.db-ai-foot {
-  display: block;
-  text-align: center;
-  font-size: 19rpx;
-  color: #b5bcc7;
-  line-height: 1.3;
 }
 
 /* ── 历史会话抽屉 ── */
