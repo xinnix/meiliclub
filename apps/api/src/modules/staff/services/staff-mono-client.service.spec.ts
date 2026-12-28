@@ -766,3 +766,116 @@ describe('StaffMonoClientService.bindWecomIdentity（企微身份绑定写回）
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });
+
+describe('StaffMonoClientService.sendStaffWecomNotify（统一员工企微通知推送）', () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  const baseReq = {
+    wecomUserId: 'zhangxl',
+    msgType: 'template_card' as const,
+    title: '新顾客绑定',
+    body: '顾客「小美」已绑定为您的新顾客（滨江店）',
+    appid: 'wx379969ae538733fc',
+    page: 'pages/customer/detail?id=user_1',
+    brandId: 1,
+    brandName: '美丽俱乐部',
+  };
+
+  it('未启用/缺配置 → ItemcodeConfigError（不出网）', async () => {
+    await expect(
+      makeService({ ...FULL_ENV, ITEMCODE_ENABLED: 'false' }).sendStaffWecomNotify(baseReq),
+    ).rejects.toThrow(ItemcodeConfigError);
+    await expect(
+      makeService({ ...FULL_ENV, ITEMCODE_APP_SECRET: undefined }).sendStaffWecomNotify(baseReq),
+    ).rejects.toThrow(/缺少配置：ITEMCODE_APP_SECRET/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('请求体非法（空 title / 非法 avatarUrl）→ 出站前拦截', async () => {
+    const s = makeService(FULL_ENV);
+    await expect(s.sendStaffWecomNotify({ ...baseReq, title: '   ' })).rejects.toThrow();
+    await expect(s.sendStaffWecomNotify({ ...baseReq, avatarUrl: 'not-a-url' })).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('POST /open/mall/notify/staff-wecom：签名/rawBody 一致，成功与 FALLBACK_TEXT 透传解析', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ status: 'SENT' }));
+    const s = makeService(FULL_ENV);
+    const res = await s.sendStaffWecomNotify(baseReq);
+    expect(res).toEqual({ status: 'SENT' });
+
+    const [url, init] = fetchMock.mock.calls[0] as [URL, RequestInit];
+    expect(url.origin + url.pathname).toBe(
+      'https://mono.example.com/api/open/mall/notify/staff-wecom',
+    );
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(JSON.stringify(baseReq));
+    const headers = init.headers as Record<string, string>;
+    expect(headers['Content-Type']).toBe('application/json');
+    for (const h of Object.values(ITEMCODE_SIGN_HEADERS)) expect(headers[h]).toBeTruthy();
+    expect(headers[ITEMCODE_SIGN_HEADERS.sign]).toBe(
+      signRequest(
+        FULL_ENV.ITEMCODE_APP_SECRET,
+        FULL_ENV.ITEMCODE_APP_ID,
+        headers[ITEMCODE_SIGN_HEADERS.timestamp],
+        headers[ITEMCODE_SIGN_HEADERS.nonce],
+        init.body as string,
+      ),
+    );
+
+    fetchMock.mockResolvedValueOnce(
+      okResponse({
+        status: 'SENT',
+        error: 'FALLBACK_TEXT: 卡片被拒(errcode=90207)，已降级纯文本发送',
+      }),
+    );
+    await expect(s.sendStaffWecomNotify(baseReq)).resolves.toEqual({
+      status: 'SENT',
+      error: 'FALLBACK_TEXT: 卡片被拒(errcode=90207)，已降级纯文本发送',
+    });
+  });
+
+  it('200 但响应不符合契约 → ItemcodeApiError(RESPONSE_INVALID)', async () => {
+    fetchMock.mockResolvedValueOnce(okResponse({ status: 'UNKNOWN' }));
+    const s = makeService(FULL_ENV);
+    const err = await s.sendStaffWecomNotify(baseReq).catch((e) => e);
+    expect(err).toBeInstanceOf(ItemcodeApiError);
+    expect(err.code).toBe('RESPONSE_INVALID');
+  });
+
+  it('错误分级：403 → ItemcodeScopeError；401 → Auth；422/500 → Api；网络失败 → Network（不重试）', async () => {
+    const s = makeService(FULL_ENV);
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(403, { error: { code: 'SCOPE_DENIED', message: '缺少 write:staff_notify' } }),
+    );
+    const scopeErr = await s.sendStaffWecomNotify(baseReq).catch((e) => e);
+    expect(scopeErr.name).toBe('ItemcodeScopeError');
+    expect(scopeErr.status).toBe(403);
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(401, { error: { code: 'SIGN_INVALID', message: '签名错误' } }),
+    );
+    const authErr = await s.sendStaffWecomNotify(baseReq).catch((e) => e);
+    expect(authErr.name).toBe('ItemcodeAuthError');
+
+    fetchMock.mockResolvedValueOnce(
+      errResponse(500, { error: { code: 'INTERNAL', message: '上游失败' } }),
+    );
+    const apiErr = await s.sendStaffWecomNotify(baseReq).catch((e) => e);
+    expect(apiErr).toBeInstanceOf(ItemcodeApiError);
+    expect(apiErr.status).toBe(500);
+
+    fetchMock.mockRejectedValueOnce(new Error('ECONNRESET'));
+    await expect(s.sendStaffWecomNotify(baseReq)).rejects.toThrow(ItemcodeNetworkError);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+});

@@ -65,3 +65,23 @@ describe('settings-catalog 手动分账批次：PROFIT_SHARING_AUTO_EXECUTE', ()
     expect(field.optional).toBe(true);
   });
 });
+
+describe('settings-catalog 员工通知推送双模式（direct | mono）', () => {
+  it('NOTIFY_WECOM_DELIVERY_MODE 与 NOTIFY_BRAND_NAME 登记于 notify 组', () => {
+    const notify = SETTING_GROUPS.find((g) => g.key === 'notify')!;
+    const mode = notify.fields.find((f) => f.key === 'NOTIFY_WECOM_DELIVERY_MODE')!;
+    expect(mode).toBeDefined();
+    expect(mode.type).toBe('text');
+    expect(mode.isSecret).toBe(false);
+    expect(mode.optional).toBe(true);
+    expect(mode.defaultValue).toBe('direct');
+    expect(mode.options?.map((o) => o.value)).toEqual(['direct', 'mono']);
+
+    const brand = notify.fields.find((f) => f.key === 'NOTIFY_BRAND_NAME')!;
+    expect(brand).toBeDefined();
+    expect(brand.type).toBe('text');
+    expect(brand.isSecret).toBe(false);
+    expect(brand.optional).toBe(true);
+    expect(brand.placeholder).toBe('例如：美丽俱乐部');
+  });
+});

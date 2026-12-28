@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ItemcodeApiError,
+  ItemcodeConfigError,
+  ItemcodeNetworkError,
+} from '../itemcode/services/itemcode-client.service';
+import {
   WecomAppMessageSender,
   WECOM_CARD_PAGEPATH_SUFFIX,
   WECOM_TEXT_MAX_BYTES,
@@ -12,7 +17,10 @@ import {
   truncateWecomText,
 } from './wecom-app-message.sender';
 
-function buildSender(settingsMap: Record<string, string | undefined>) {
+function buildSender(
+  settingsMap: Record<string, string | undefined>,
+  monoClient?: { sendStaffWecomNotify: ReturnType<typeof vi.fn> } | null,
+) {
   const getAccessToken = vi.fn().mockResolvedValue('token-1');
   const sendMessage = vi.fn().mockResolvedValue({ errcode: 0, errmsg: 'ok' });
   const settings = { get: (k: string) => settingsMap[k] };
@@ -22,8 +30,9 @@ function buildSender(settingsMap: Record<string, string | undefined>) {
       getAccessToken,
       sendMessage,
     } as any,
+    monoClient === null ? undefined : (monoClient as any),
   );
-  return { sender, getAccessToken, sendMessage, settings };
+  return { sender, getAccessToken, sendMessage, settings, monoClient };
 }
 
 const CONFIGURED = {
@@ -284,5 +293,152 @@ describe('WecomAppMessageSender.sendStaffCard', () => {
     expect(Buffer.byteLength(content, 'utf8')).toBeLessThanOrEqual(WECOM_TEXT_MAX_BYTES);
     expect(content.endsWith('…')).toBe(true);
     expect(truncateWecomText('short')).toBe('short');
+  });
+});
+
+describe('WecomAppMessageSender.sendStaffCard（mono 模式）', () => {
+  const MONO_SETTINGS = {
+    NOTIFY_WECOM_DELIVERY_MODE: 'mono',
+    ITEMCODE_BRAND_ID: '1',
+    NOTIFY_BRAND_NAME: '美丽俱乐部',
+  };
+
+  it('成功透传：调用 monoClient.sendStaffWecomNotify（不碰本地企微），完整传参', async () => {
+    const sendStaffWecomNotify = vi.fn().mockResolvedValue({ status: 'SENT' });
+    const { sender, getAccessToken, sendMessage } = buildSender(MONO_SETTINGS, {
+      sendStaffWecomNotify,
+    });
+
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: '新顾客绑定',
+      body: '顾客「小美」已绑定为您的新顾客（滨江店）',
+      appid: 'wx379969ae538733fc',
+      page: 'pages/customer/detail?id=user_1',
+      avatarUrl: 'https://cdn.example.com/images/contact-avatar/a.jpg',
+    });
+
+    expect(result).toEqual({ status: 'SENT' });
+    expect(getAccessToken).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(sendStaffWecomNotify).toHaveBeenCalledWith({
+      wecomUserId: 'zhangxl',
+      msgType: 'template_card',
+      title: '新顾客绑定',
+      body: '顾客「小美」已绑定为您的新顾客（滨江店）',
+      appid: 'wx379969ae538733fc',
+      page: 'pages/customer/detail?id=user_1',
+      brandId: 1,
+      brandName: '美丽俱乐部',
+      avatarUrl: 'https://cdn.example.com/images/contact-avatar/a.jpg',
+    });
+  });
+
+  it('FALLBACK_TEXT 透传：mono 返回 SENT + FALLBACK_TEXT error 原样透传', async () => {
+    const sendStaffWecomNotify = vi.fn().mockResolvedValue({
+      status: 'SENT',
+      error: 'FALLBACK_TEXT: 卡片被拒(errcode=90207)，已降级纯文本发送',
+    });
+    const { sender } = buildSender(
+      { NOTIFY_WECOM_DELIVERY_MODE: ' mono ', ITEMCODE_BRAND_ID: '0', NOTIFY_BRAND_NAME: '  ' },
+      { sendStaffWecomNotify },
+    );
+
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: '',
+      page: '',
+    });
+
+    expect(result).toEqual({
+      status: 'SENT',
+      error: 'FALLBACK_TEXT: 卡片被拒(errcode=90207)，已降级纯文本发送',
+    });
+    expect(sendStaffWecomNotify).toHaveBeenCalledWith({
+      wecomUserId: 'zhangxl',
+      msgType: 'template_card',
+      title: 't',
+      body: 'b',
+    });
+  });
+
+  it('缺一物一码配置（ItemcodeConfigError）→ SKIPPED，不抛异常', async () => {
+    const sendStaffWecomNotify = vi
+      .fn()
+      .mockRejectedValue(new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）'));
+    const { sender } = buildSender(MONO_SETTINGS, { sendStaffWecomNotify });
+
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'a',
+      page: 'p',
+    });
+
+    expect(result).toEqual({
+      status: 'SKIPPED',
+      error: '一物一码对接未启用（ITEMCODE_ENABLED 未开启）',
+    });
+  });
+
+  it('网络错误或 403 Scope 错误 → FAILED（支持重试），不抛异常', async () => {
+    const scopeErr = new ItemcodeApiError('缺少 write:staff_notify', 'SCOPE_DENIED', 403);
+    scopeErr.name = 'ItemcodeScopeError';
+    const sendStaffWecomNotify = vi
+      .fn()
+      .mockRejectedValueOnce(scopeErr)
+      .mockRejectedValueOnce(new ItemcodeNetworkError('ECONNRESET'));
+    const { sender } = buildSender(MONO_SETTINGS, { sendStaffWecomNotify });
+
+    const r1 = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'a',
+      page: 'p',
+    });
+    expect(r1).toEqual({ status: 'FAILED', error: '缺少 write:staff_notify' });
+
+    const r2 = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'a',
+      page: 'p',
+    });
+    expect(r2).toEqual({ status: 'FAILED', error: 'ECONNRESET' });
+  });
+
+  it('缺 monoClient → SKIPPED_MONO_CLIENT_UNAVAILABLE', async () => {
+    const { sender, getAccessToken, sendMessage } = buildSender(MONO_SETTINGS, null);
+
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'a',
+      page: 'p',
+    });
+
+    expect(result).toEqual({ status: 'SKIPPED', error: 'SKIPPED_MONO_CLIENT_UNAVAILABLE' });
+    expect(getAccessToken).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('未设置模式或显式 direct → 走默认直连本品牌企微，不调 monoClient', async () => {
+    const sendStaffWecomNotify = vi.fn();
+    const { sender, getAccessToken, sendMessage } = buildSender(
+      { ...CONFIGURED, NOTIFY_WECOM_DELIVERY_MODE: 'direct' },
+      { sendStaffWecomNotify },
+    );
+
+    const result = await sender.sendStaffCard('zhangxl', {
+      title: 't',
+      body: 'b',
+      appid: 'wx1',
+      page: 'pages/index/today',
+    });
+
+    expect(result).toEqual({ status: 'SENT' });
+    expect(getAccessToken).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(sendStaffWecomNotify).not.toHaveBeenCalled();
   });
 });

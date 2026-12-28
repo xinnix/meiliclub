@@ -28,6 +28,11 @@ import {
   StaffBindWecomIdentityResponseSchema,
   type StaffBindWecomIdentityRequest,
   type StaffBindWecomIdentityResponse,
+  NOTIFY_STAFF_WECOM_ENDPOINT,
+  NotifyStaffWecomRequestSchema,
+  NotifyStaffWecomResponseSchema,
+  type NotifyStaffWecomRequest,
+  type NotifyStaffWecomResponse,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
 import { buildSignedHeaders } from '../../itemcode/services/itemcode-signing';
@@ -323,6 +328,23 @@ export class StaffMonoClientService {
       body,
       StaffBindWecomIdentityResponseSchema,
     );
+  }
+
+  /**
+   * 员工企微通知统一推送（POST /open/mall/notify/staff-wecom）：
+   * 通知中心在 NOTIFY_WECOM_DELIVERY_MODE=mono 时经中台集团企微应用统一推送；
+   * 复用开放通道签名 POST 与错误分级（401 Auth / 403 Scope / 其余 Api / 传输 Network）。
+   */
+  async sendStaffWecomNotify(input: NotifyStaffWecomRequest): Promise<NotifyStaffWecomResponse> {
+    if (!this.isEnabled()) {
+      throw new ItemcodeConfigError('一物一码对接未启用（ITEMCODE_ENABLED 未开启）');
+    }
+    const gaps = this.configGaps();
+    if (gaps.length > 0) {
+      throw new ItemcodeConfigError(`一物一码对接缺少配置：${gaps.join(', ')}`);
+    }
+    const body = NotifyStaffWecomRequestSchema.parse(input);
+    return this.postSigned(NOTIFY_STAFF_WECOM_ENDPOINT, body, NotifyStaffWecomResponseSchema);
   }
 
   /** 签名 POST（写接口；rawBody 只序列化一次，契约同 itemcode-client POST） */
