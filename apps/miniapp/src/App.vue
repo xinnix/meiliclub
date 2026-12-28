@@ -45,7 +45,7 @@ onShow(
 /* 全局页面样式 - 禁止页面横向滚动 */
 /* width 用 % 而非 100vw：100vw 在 H5 下含滚动条宽度，会导致页面多出 ~15px 横向拖动 */
 page {
-  background-color: #f6f5f8;
+  background-color: $mc-bg;
   width: 100%;
   max-width: 100%;
   /* 全站单一系统栈（DESIGN.md 系统栈 Rule）：mp-weixin 以 page 为继承根，H5 端编译为 uni-page-body */
@@ -56,17 +56,29 @@ page {
 page {
   --mc-bg: #f6f5f8;
   --mc-paper: #ffffff;
+  --mc-surface-soft: #f2f0f6;
   --mc-ink: #2a2a2e;
   --mc-ink-2: #5c5c64;
   --mc-mute: #8a8a92;
+  --mc-mute-light: #b6b2bc;
   --mc-purple: #6e47b0;
   --mc-purple-deep: #57368e;
+  --mc-purple-light: #8b64c4;
+  --mc-purple-mist: #a78ad0;
   --mc-lime: #b7c85a;
+  --mc-lime-soft: #e8edc8;
+  --mc-lime-deep: #6b7a2a;
+  --mc-lime-ink: #4d5817;
   --mc-rule: #e6e6ec;
   --mc-lilac: #efe8f7;
+  --mc-lilac-tint: #f7f3fc;
   --mc-lilac-line: #d2c2e8;
-  --mc-lime-soft: #e8edc8;
   --mc-cta: #1c1c22;
+  --mc-success: #22a06b;
+  --mc-warning: #fa8c16;
+  --mc-danger: #e5484d;
+  --mc-danger-soft: #fff5f5;
+  --mc-danger-line: #fecaca;
 }
 
 /* 衬线标题工具类：品牌 wordmark / 区块标题 / 大数字（演示 Noto Serif SC 的系统回退栈） */
@@ -83,7 +95,7 @@ page {
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: 1rpx;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 
 /* 玻璃卡（演示 glass 规格）：白 92% + 紫描边 + 紫灰投影 + 模糊 */

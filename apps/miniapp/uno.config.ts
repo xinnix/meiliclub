@@ -87,9 +87,9 @@ export default defineConfig({
     'active-scale-98': 'transition-transform duration-200',
   },
   rules: [
-    // 自定义阴影
-    ['shadow-ambient', { 'box-shadow': '0 4px 16px rgba(23, 28, 32, 0.04)' }],
-    ['shadow-card', { 'box-shadow': '0 2px 8px rgba(23, 28, 32, 0.03)' }],
+    // 自定义阴影（紫灰墨色基调，对齐 DESIGN.md）
+    ['shadow-ambient', { 'box-shadow': '0 4px 16px rgba(42, 42, 46, 0.04)' }],
+    ['shadow-card', { 'box-shadow': '0 2px 8px rgba(42, 42, 46, 0.03)' }],
     // mix-blend-mode
     ['mix-blend-multiply', { 'mix-blend-mode': 'multiply' }],
     // 文字截断

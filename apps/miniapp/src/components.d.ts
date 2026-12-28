@@ -21,7 +21,6 @@ declare module 'vue' {
     BeauticianGuideCard: typeof import('./components/BeauticianGuideCard.vue')['default']
     ChannelsLiveCard: typeof import('./components/ChannelsLiveCard.vue')['default']
     CouponClaimModal: typeof import('./components/CouponClaimModal.vue')['default']
-    CustomTabBar: typeof import('./components/CustomTabBar.vue')['default']
     GlobalLoading: typeof import('./components/GlobalLoading.vue')['default']
     McQrCode: typeof import('./components/McQrCode.vue')['default']
     NewsPopup: typeof import('./components/NewsPopup.vue')['default']
