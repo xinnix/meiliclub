@@ -88,6 +88,10 @@ export interface SettingGroupDef {
   fields: SettingFieldDef[];
 }
 
+/** 全局低库存预警阈值（SystemSetting KV；商品级 lowStockThreshold 为空时生效，默认 5） */
+export const INVENTORY_LOW_STOCK_THRESHOLD_KEY = 'INVENTORY_LOW_STOCK_THRESHOLD';
+export const INVENTORY_LOW_STOCK_THRESHOLD_DEFAULT = 5;
+
 export const SETTING_GROUPS: SettingGroupDef[] = [
   {
     key: 'base',
@@ -236,6 +240,25 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         optional: true,
         help: '1 元实付 = N 成长值。调整后仅对新发生的订单生效（流水按发生时比例记账）；兑换单不发成长值',
         placeholder: '1',
+      },
+    ],
+  },
+  {
+    key: 'inventory',
+    domain: 'rules',
+    kind: 'business',
+    label: '库存管理',
+    description: '商城商品库存预警口径；商品级阈值在商品编辑中单独配置，留空则走此全局默认',
+    fields: [
+      {
+        key: 'INVENTORY_LOW_STOCK_THRESHOLD',
+        label: '低库存预警阈值',
+        type: 'number',
+        isSecret: false,
+        defaultValue: '5',
+        optional: true,
+        help: `全局低库存预警阈值（正整数，默认 ${INVENTORY_LOW_STOCK_THRESHOLD_DEFAULT}）：商品未单独配置阈值时，库存 > 0 且 ≤ 该值即标记为低库存；商品级 lowStockThreshold 优先`,
+        placeholder: String(INVENTORY_LOW_STOCK_THRESHOLD_DEFAULT),
       },
     ],
   },

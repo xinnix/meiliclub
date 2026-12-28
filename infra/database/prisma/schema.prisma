@@ -89,6 +89,7 @@ model Admin {
   storeGroupCodeUpdatedBy       StoreGroupCode[]       @relation("StoreGroupCodeUpdatedBy")
   acquisitionLinkCreatedBy      AcquisitionLink[]      @relation("AcquisitionLinkCreatedBy")
   acquisitionLinkUpdatedBy      AcquisitionLink[]      @relation("AcquisitionLinkUpdatedBy")
+  stockLogs                     ProductStockLog[]      @relation("ProductStockLogOperator")
 
   @@index([email])
   @@index([username])
@@ -1184,6 +1185,7 @@ model Product {
   trialDays          Int?          @map("trial_days")
   status             ProductStatus @default(DRAFT)
   stock              Int? // 售卖库存；null = 不限（基线商品无库存概念），0 = 售罄。下单预扣，关单/退款回补
+  lowStockThreshold  Int?          @map("low_stock_threshold") // 商品级低库存预警阈值；null 走全局设置 INVENTORY_LOW_STOCK_THRESHOLD 默认 5
   marketingOnly      Boolean       @default(false) @map("marketing_only") // 营销辅助品：true=顾客侧浏览入口不展示（列表/推荐/测肤搭配/问小芬搜索与目录），仅营销动作直达（详情/下单/券卡指向）与员工侧可见
   beautyMeta         Json?         @map("beauty_meta") // 测肤扩展：{ concerns: string[] } 主诉标签（居家搭配推荐按它匹配；无此字段的商品不参与推荐）
   itemcodeExternalId Int?          @unique @map("itemcode_external_id") // 一物一码 product_product.id（「引入商城」来源，幂等键；随源端同步刷新名称/主图，源端停用自动下架。可空唯一：基线商品 null 不受限）
@@ -1201,6 +1203,7 @@ model Product {
   orderItems      OrderItem[]      @relation("OrderItemProduct")
   cartItems       CartItem[]       @relation("CartItemProduct")
   couponTemplates CouponTemplate[]
+  stockLogs       ProductStockLog[]
 
   @@index([slug])
   @@index([status])
@@ -1498,6 +1501,7 @@ model OrderItem {
   quantity       Int      @default(1)
   unitPriceFen   Int      @map("unit_price_fen") // 下单时刻价格快照
   totalAmountFen Int      @map("total_amount_fen") // unitPriceFen × quantity
+  stockReserved  Boolean  @default(false) @map("stock_reserved") // 建单时是否真实预占了商品库存；回补只处理 true 行（历史单默认 false，不回补）
   createdAt      DateTime @default(now()) @map("created_at")
 
   order   Order   @relation(fields: [orderId], references: [id])
@@ -1506,6 +1510,43 @@ model OrderItem {
   @@index([orderId])
   @@index([productId])
   @@map("order_items")
+}
+
+// ============================================
+// 商品库存流水 (ProductStockLog)
+// 所有库存变动（新建初始化 / 下单预扣 / 关单退款回补 / 人工盘点与出入库）的唯一审计记录。
+// delta 带符号：预扣/出库为负；beforeStock/afterStock 为 null 表示不限库存。
+// 系统动作为 null operator；订单关联流水才有 orderId/orderNo。
+// ============================================
+enum ProductStockLogType {
+  INIT // 新建商品初始化库存
+  RESERVE // 下单预扣
+  RESTORE // 关单/退款回补
+  ADJUST_SET // 人工盘点设置（绝对数）
+  ADJUST_DELTA // 人工出入库增减（相对数）
+}
+
+model ProductStockLog {
+  id          String               @id @default(cuid())
+  productId   String               @map("product_id")
+  type        ProductStockLogType
+  delta       Int // 带符号：预扣/出库为负
+  beforeStock Int?                 @map("before_stock") // 变动前库存；null=不限
+  afterStock  Int?                 @map("after_stock") // 变动后库存；null=不限
+  orderId     String?              @map("order_id")
+  orderNo     String?              @map("order_no")
+  reason      String?
+  note        String?
+  operatorId  String?              @map("operator_id")
+  createdAt   DateTime             @default(now()) @map("created_at")
+
+  product  Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  operator Admin?  @relation("ProductStockLogOperator", fields: [operatorId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
+  @@index([orderId])
+  @@map("product_stock_logs")
 }
 
 // ============================================

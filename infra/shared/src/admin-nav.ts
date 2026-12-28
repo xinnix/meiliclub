@@ -338,6 +338,7 @@ export const ADMIN_NAV: AdminNavEntry[] = [
           'productCategory:read',
           'skinServiceItem:read',
           'itemcode:read',
+          'inventory:read',
         ],
         tabs: [
           {
@@ -357,6 +358,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
             label: '一物一码正品与倍率',
             permission: 'itemcode:read',
             keywords: ['产品字典', '产品类别', '积分倍率'],
+          },
+          {
+            key: 'inventory',
+            label: '库存管理',
+            permission: 'inventory:read',
+            keywords: ['库存', '盘点', '出入库', '售罄'],
           },
         ],
       },
@@ -1098,6 +1105,14 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     label: '商品与交易',
     resources: [
       { resource: 'product', label: '商城商品', actions: CRUD() },
+      {
+        resource: 'inventory',
+        label: '库存管理（库存总览 / 盘点与出入库 / 流水）',
+        actions: [
+          { action: 'read', label: '查看库存与流水' },
+          { action: 'adjust', label: '调整库存' },
+        ],
+      },
       {
         resource: 'productCategory',
         label: '商城商品分类（分类管理 / 分账类目）',
