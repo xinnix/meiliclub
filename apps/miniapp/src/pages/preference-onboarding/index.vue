@@ -240,10 +240,10 @@ function onSkip() {
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .onboard-page {
   min-height: 100vh;
-  background: #f6f5f8;
+  background: $mc-bg;
 }
 .onboard-body {
   /* 底部留白避开常驻问小芬 dock（同 profile 页口径） */
@@ -256,7 +256,7 @@ function onSkip() {
   min-height: 64rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #8a8a92;
+  color: $mc-mute;
 }
 .hero {
   margin-bottom: 32rpx;
@@ -266,18 +266,18 @@ function onSkip() {
   font-size: 36rpx;
   font-weight: 600;
   line-height: 1.3;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 .hero-sub {
   display: block;
   margin-top: 12rpx;
   font-size: 26rpx;
-  color: #8a756e;
+  color: $mc-ink-2;
   line-height: 1.6;
 }
 .q-card {
-  background: #fff;
-  border: 1rpx solid #efe8f7;
+  background: $mc-paper;
+  border: 1rpx solid $mc-lilac;
   border-radius: 24rpx;
   padding: 32rpx;
   margin-bottom: 24rpx;
@@ -286,13 +286,13 @@ function onSkip() {
   display: block;
   font-size: 32rpx;
   font-weight: 600;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 .q-sub {
   display: block;
   margin-top: 8rpx;
   font-size: 24rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   line-height: 1.5;
 }
 .option-wrap {
@@ -304,47 +304,47 @@ function onSkip() {
 .option-chip {
   padding: 14rpx 28rpx;
   border-radius: 999rpx;
-  border: 1rpx solid #e8d9d0;
-  background: #faf5f1;
+  border: 1rpx solid $mc-rule;
+  background: $mc-surface-soft;
   font-size: 26rpx;
-  color: #6b554e;
+  color: $mc-ink-2;
   transition: all 0.15s;
 }
 .option-chip.active {
-  background: #6e47b0;
-  border-color: #6e47b0;
-  color: #fff;
+  background: $mc-purple;
+  border-color: $mc-purple;
+  color: $mc-paper;
 }
 .custom-input {
   margin-top: 20rpx;
-  background: #faf5f1;
-  border: 1rpx solid #efe8f7;
+  background: $mc-surface-soft;
+  border: 1rpx solid $mc-lilac;
   border-radius: 16rpx;
   padding: 16rpx 24rpx;
   font-size: 26rpx;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 .custom-placeholder {
-  color: #b6b2bc;
+  color: $mc-mute-light;
 }
 .submit-btn {
   margin-top: 40rpx;
-  background: #6e47b0;
-  color: #fff;
+  background: $mc-cta;
+  color: $mc-paper;
   font-size: 32rpx;
   border-radius: 999rpx;
   padding: 24rpx 0;
   border: none;
 }
 .submit-btn[disabled] {
-  background: #dcc9c3;
-  color: #fff;
+  background: $mc-mute-light;
+  color: $mc-paper;
 }
 .privacy-note {
   display: block;
   text-align: center;
   margin-top: 20rpx;
   font-size: 22rpx;
-  color: #a5a1ad;
+  color: $mc-mute;
 }
 </style>

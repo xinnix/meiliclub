@@ -90,7 +90,7 @@ function retry() {
 <style lang="scss" scoped>
 .page-root {
   min-height: 100vh;
-  background: #f6f5f8;
+  background: $mc-bg;
   padding: 120rpx 40rpx;
 }
 
@@ -108,12 +108,12 @@ function retry() {
 
 .scan-title {
   font-size: 32rpx;
-  color: #6b5d54;
+  color: $mc-ink-2;
 }
 
 .hint-card {
   margin-top: 60rpx;
-  background: #fff;
+  background: $mc-paper;
   border-radius: 24rpx;
   padding: 48rpx 40rpx;
   display: flex;
@@ -124,12 +124,12 @@ function retry() {
 .hint-title {
   font-size: 34rpx;
   font-weight: 600;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 
 .hint-text {
   font-size: 28rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   line-height: 1.6;
 }
 
@@ -137,14 +137,14 @@ function retry() {
   margin-top: 24rpx;
   height: 88rpx;
   border-radius: 44rpx;
-  background: #1c1c22;
+  background: $mc-cta;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .primary-btn-text {
-  color: #fff;
+  color: $mc-paper;
   font-size: 30rpx;
   font-weight: 600;
 }

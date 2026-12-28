@@ -216,16 +216,16 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .profile-page {
   min-height: 100vh;
-  background: #f6f5f8;
+  background: $mc-bg;
   padding: 24rpx 32rpx 60rpx;
   box-sizing: border-box;
 }
 .card {
-  background: #fff;
-  border: 1rpx solid #efe8f7;
+  background: $mc-paper;
+  border: 1rpx solid $mc-lilac;
   border-radius: 24rpx;
   padding: 32rpx;
   margin-bottom: 24rpx;
@@ -238,18 +238,18 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .card-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 .card-action {
   font-size: 26rpx;
-  color: #6e47b0;
+  color: $mc-purple;
   font-weight: 600;
 }
 .card-desc {
   display: block;
   margin-top: 8rpx;
   font-size: 24rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   line-height: 1.5;
 }
 .pref-row {
@@ -260,25 +260,25 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   width: 140rpx;
   flex-shrink: 0;
   font-size: 26rpx;
-  color: #8a8a92;
+  color: $mc-mute;
 }
 .pref-value {
   flex: 1;
   font-size: 26rpx;
-  color: #2a2a2e;
+  color: $mc-ink;
   line-height: 1.5;
 }
 .pref-note {
   display: block;
   margin-top: 20rpx;
   font-size: 22rpx;
-  color: #a5a1ad;
+  color: $mc-mute;
 }
 .pref-empty {
   display: block;
   margin-top: 16rpx;
   font-size: 24rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   line-height: 1.6;
 }
 .pref-cta {
@@ -286,11 +286,11 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   display: inline-flex;
   padding: 12rpx 32rpx;
   border-radius: 999rpx;
-  background: #1c1c22;
+  background: $mc-cta;
 }
 .pref-cta text {
   font-size: 24rpx;
-  color: #fff;
+  color: $mc-paper;
 }
 /* 未登录空态与登录引导 */
 .nologin-wrap {
@@ -301,7 +301,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 }
 .nologin-title {
   font-size: 32rpx;
-  color: #6b554e;
+  color: $mc-ink;
   font-weight: 600;
 }
 .login-cta {
@@ -310,7 +310,7 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   justify-content: center;
   margin-top: 32rpx;
   padding: 20rpx 80rpx;
-  background: #1c1c22;
+  background: $mc-cta;
   border-radius: 44rpx;
 }
 .login-cta:active {
@@ -319,13 +319,13 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .login-cta-text {
   font-size: 28rpx;
   font-weight: 700;
-  color: #ffffff;
+  color: $mc-paper;
 }
 .menu-arrow {
   width: 16rpx;
   height: 16rpx;
-  border-top: 3rpx solid #b6b2bc;
-  border-right: 3rpx solid #b6b2bc;
+  border-top: 3rpx solid $mc-mute-light;
+  border-right: 3rpx solid $mc-mute-light;
   transform: rotate(45deg);
 }
 .tl-row {
@@ -337,12 +337,12 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
   flex-shrink: 0;
   padding: 4rpx 14rpx;
   border-radius: 8rpx;
-  background: #faf0ec;
+  background: $mc-lilac;
   margin-right: 16rpx;
 }
 .tl-badge text {
   font-size: 20rpx;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 .tl-main {
   flex: 1;
@@ -351,27 +351,27 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .tl-title {
   display: block;
   font-size: 26rpx;
-  color: #2a2a2e;
+  color: $mc-ink;
   font-weight: 600;
 }
 .tl-body {
   display: block;
   margin-top: 4rpx;
   font-size: 24rpx;
-  color: #8a756e;
+  color: $mc-ink-2;
   line-height: 1.5;
 }
 .tl-time {
   flex-shrink: 0;
   margin-left: 16rpx;
   font-size: 22rpx;
-  color: #a5a1ad;
+  color: $mc-mute;
 }
 .list-end {
   display: block;
   text-align: center;
   margin-top: 20rpx;
   font-size: 22rpx;
-  color: #b6b2bc;
+  color: $mc-mute-light;
 }
 </style>

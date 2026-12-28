@@ -150,10 +150,10 @@ function formatTime(dateStr?: string) {
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .feed-page {
   min-height: 100vh;
-  background: #f6f5f8;
+  background: $mc-bg;
   padding: 0;
   box-sizing: border-box;
 }
@@ -161,8 +161,8 @@ function formatTime(dateStr?: string) {
   padding: 24rpx 32rpx 60rpx;
 }
 .feed-item {
-  background: #fff;
-  border: 1rpx solid #efe8f7;
+  background: $mc-paper;
+  border: 1rpx solid $mc-lilac;
   border-radius: 24rpx;
   padding: 28rpx 32rpx;
   margin-bottom: 20rpx;
@@ -181,14 +181,14 @@ function formatTime(dateStr?: string) {
   width: 12rpx;
   height: 12rpx;
   border-radius: 50%;
-  background: #8b64c4;
+  background: $mc-purple-light;
   margin-right: 12rpx;
   flex-shrink: 0;
 }
 .item-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #2a2a2e;
+  color: $mc-ink;
 }
 /* 类型标签：与首页服务台卡同款（物流/回购/顾问） */
 .item-tag {
@@ -196,15 +196,15 @@ function formatTime(dateStr?: string) {
   margin-right: 10rpx;
   padding: 2rpx 10rpx;
   border-radius: 6rpx;
-  background: rgba(110, 71, 176, 0.12);
+  background: $mc-lilac;
   font-size: 20rpx;
   font-weight: 600;
-  color: #6e47b0;
+  color: $mc-purple;
   line-height: 1.6;
 }
 .item-time {
   font-size: 22rpx;
-  color: #a5a1ad;
+  color: $mc-mute;
   margin-left: 16rpx;
   flex-shrink: 0;
 }
@@ -212,7 +212,7 @@ function formatTime(dateStr?: string) {
   display: block;
   margin-top: 10rpx;
   font-size: 26rpx;
-  color: #8a756e;
+  color: $mc-ink-2;
   line-height: 1.6;
 }
 .item-ai-notice {
@@ -223,7 +223,7 @@ function formatTime(dateStr?: string) {
   text-align: center;
   margin-top: 24rpx;
   font-size: 22rpx;
-  color: #b6b2bc;
+  color: $mc-mute-light;
 }
 .empty {
   display: flex;
@@ -233,13 +233,13 @@ function formatTime(dateStr?: string) {
 }
 .empty-title {
   font-size: 32rpx;
-  color: #6b554e;
+  color: $mc-ink;
   font-weight: 600;
 }
 .empty-desc {
   margin-top: 12rpx;
   font-size: 24rpx;
-  color: #a5a1ad;
+  color: $mc-mute;
 }
 /* 未登录空态登录引导 */
 .login-cta {
@@ -248,7 +248,7 @@ function formatTime(dateStr?: string) {
   justify-content: center;
   margin-top: 32rpx;
   padding: 20rpx 80rpx;
-  background: #1c1c22;
+  background: $mc-cta;
   border-radius: 44rpx;
 }
 .login-cta:active {
@@ -257,6 +257,6 @@ function formatTime(dateStr?: string) {
 .login-cta-text {
   font-size: 28rpx;
   font-weight: 700;
-  color: #ffffff;
+  color: $mc-paper;
 }
 </style>

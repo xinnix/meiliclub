@@ -104,19 +104,19 @@ async function startChat() {
   gap: 8rpx;
   margin: 24rpx 32rpx;
   padding: 28rpx 32rpx;
-  background: #fff;
-  border: 1rpx solid #e6d9c6;
+  background: $mc-paper;
+  border: 1rpx solid $mc-rule;
   border-radius: 20rpx;
 
   .assistant-entry-title {
     font-size: 32rpx;
     font-weight: 600;
-    color: #2c2118;
+    color: $mc-ink;
   }
 
   .assistant-entry-sub {
     font-size: 24rpx;
-    color: #5c5c64;
+    color: $mc-ink-2;
   }
 }
 
