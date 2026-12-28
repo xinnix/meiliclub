@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Form, InputNumber, Select } from 'antd';
+import { Form, InputNumber, Select, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { SKIN_CONCERN_OPTIONS } from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
@@ -12,6 +12,7 @@ import {
   LEGACY_CATEGORY_VALUE,
   type ProductCategoryRow,
 } from './productCategoryOptions';
+import { StockValue } from './StockStateTag';
 
 const billingCycleOptions = [
   { value: 'ONE_TIME', label: '一次性' },
@@ -43,6 +44,8 @@ export function ProductForm({ form, isEdit }: FormProps) {
   const categoryRows = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
   // 兜底：旧商品只有 category 文本且分类表无对应行时，展示当前值
   const watchedCategory = Form.useWatch('category', form) as string | null | undefined;
+  // 编辑态只读展示库存（watch 保证表单回填后能刷新）
+  const watchedStock = Form.useWatch('stock', form) as number | null | undefined;
   const legacyCategoryText = (watchedCategory ?? form.getFieldValue('category')) as
     | string
     | null
@@ -179,9 +182,60 @@ export function ProductForm({ form, isEdit }: FormProps) {
     },
     {
       key: 'stock',
-      label: '售卖库存',
-      type: 'number',
-      tooltip: '留空 = 不限库存；0 = 售罄不可下单。下单预扣，超时关单/退款自动回补',
+      label: '库存',
+      type: 'custom',
+      render: () => {
+        if (isEdit) {
+          const currentStock =
+            watchedStock !== undefined
+              ? watchedStock
+              : (form.getFieldValue('stock') as number | null | undefined);
+          return (
+            <Form.Item label="当前库存" tooltip="库存请到 库存管理 中调整">
+              <div>
+                <StockValue stock={currentStock} />
+                <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
+                  库存请到 库存管理 中调整
+                </Typography.Text>
+              </div>
+            </Form.Item>
+          );
+        }
+        return (
+          <Form.Item
+            name="stock"
+            label="初始库存"
+            tooltip="留空 = 不限库存；0 = 售罄。创建后请在 库存管理 中调整"
+          >
+            <InputNumber
+              min={0}
+              precision={0}
+              style={{ width: '100%' }}
+              placeholder="留空 = 不限库存"
+            />
+          </Form.Item>
+        );
+      },
+    },
+    {
+      key: 'lowStockThreshold',
+      label: '低库存预警阈值',
+      type: 'custom',
+      render: () => (
+        <Form.Item
+          name="lowStockThreshold"
+          label="低库存预警阈值"
+          tooltip="留空 = 使用全局默认阈值（5）；库存大于 0 且小于等于该值时标记为低库存"
+        >
+          <InputNumber
+            min={0}
+            precision={0}
+            style={{ width: '100%' }}
+            placeholder="留空 = 使用全局默认阈值"
+            addonAfter="件"
+          />
+        </Form.Item>
+      ),
     },
     {
       key: 'coverImage',

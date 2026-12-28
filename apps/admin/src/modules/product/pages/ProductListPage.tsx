@@ -1,7 +1,12 @@
+import { useMemo } from 'react';
 import { Space, Button, message, Typography, Tag } from 'antd';
 import type { ColumnType } from 'antd/es/table';
+import { useNavigate } from 'react-router-dom';
+import { isSuperAdminUser } from '@meiliclub/shared';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
+import { useAuth } from '../../../shared/auth';
 import { ProductForm } from '../components/ProductForm';
+import { stripProductSubmitValues } from '../components/productSubmit';
 import { ProductStatusTag } from '../components/ProductStatusTag';
 import { useUpdate } from '@refinedev/core';
 
@@ -11,6 +16,9 @@ const billingCycleLabels: Record<string, string> = {
   YEARLY: '年付',
   LIFETIME: '终身',
 };
+
+/** 未单独配置商品阈值时的兜底展示阈值（与库存管理全局默认 5 同口径） */
+const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 
 interface ProductRecord {
   id: string;
@@ -22,76 +30,118 @@ interface ProductRecord {
   category?: string;
   status: string;
   stock?: number | null;
+  lowStockThreshold?: number | null;
   marketingOnly?: boolean;
   sort: number;
   createdAt: string;
   [key: string]: unknown;
 }
 
-const columns: ColumnType<ProductRecord>[] = [
-  { title: '商品名称', dataIndex: 'name', key: 'name', width: 200 },
-  { title: '标识', dataIndex: 'slug', key: 'slug', width: 140 },
-  {
-    title: '价格',
-    dataIndex: 'priceFen',
-    key: 'priceFen',
-    width: 120,
-    render: (val: number, record: ProductRecord) => (
-      <span>
-        ¥{(val / 100).toFixed(2)}
-        {record.originalPriceFen ? (
-          <Typography.Text delete type="secondary" style={{ marginLeft: 6, fontSize: 12 }}>
-            ¥{(record.originalPriceFen / 100).toFixed(2)}
-          </Typography.Text>
-        ) : null}
-      </span>
-    ),
-  },
-  {
-    title: '计费周期',
-    dataIndex: 'billingCycle',
-    key: 'billingCycle',
-    width: 100,
-    render: (val: string) => billingCycleLabels[val] || val,
-  },
-  {
-    title: '分类',
-    dataIndex: 'category',
-    key: 'category',
-    width: 100,
-    render: (val: string) => val || '-',
-  },
-  {
-    title: '库存',
-    dataIndex: 'stock',
-    key: 'stock',
-    width: 80,
-    render: (val: number | null) => (val == null ? '不限' : val === 0 ? '售罄' : val),
-  },
-  {
-    title: '状态',
-    dataIndex: 'status',
-    key: 'status',
-    width: 80,
-    render: (val: string) => <ProductStatusTag status={val} />,
-  },
-  {
-    title: '标记',
-    dataIndex: 'marketingOnly',
-    key: 'marketingOnly',
-    width: 90,
-    render: (val: boolean | undefined) =>
-      val ? (
-        <Tag color="purple">营销辅助</Tag>
-      ) : (
-        <Typography.Text type="secondary">-</Typography.Text>
-      ),
-  },
-  { title: '排序', dataIndex: 'sort', key: 'sort', width: 60 },
-];
-
 export function ProductListPage() {
   const { mutate: updateProduct } = useUpdate();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const canReadInventory =
+    isSuperAdminUser(user) || (user?.permissions ?? []).includes('inventory:read');
+
+  const columns = useMemo<ColumnType<ProductRecord>[]>(() => {
+    const goInventory = (record: ProductRecord) => {
+      navigate(`/products?tab=inventory&keyword=${encodeURIComponent(record.name)}`);
+    };
+
+    return [
+      { title: '商品名称', dataIndex: 'name', key: 'name', width: 200 },
+      { title: '标识', dataIndex: 'slug', key: 'slug', width: 140 },
+      {
+        title: '价格',
+        dataIndex: 'priceFen',
+        key: 'priceFen',
+        width: 120,
+        render: (val: number, record: ProductRecord) => (
+          <span>
+            ¥{(val / 100).toFixed(2)}
+            {record.originalPriceFen ? (
+              <Typography.Text delete type="secondary" style={{ marginLeft: 6, fontSize: 12 }}>
+                ¥{(record.originalPriceFen / 100).toFixed(2)}
+              </Typography.Text>
+            ) : null}
+          </span>
+        ),
+      },
+      {
+        title: '计费周期',
+        dataIndex: 'billingCycle',
+        key: 'billingCycle',
+        width: 100,
+        render: (val: string) => billingCycleLabels[val] || val,
+      },
+      {
+        title: '分类',
+        dataIndex: 'category',
+        key: 'category',
+        width: 100,
+        render: (val: string) => val || '-',
+      },
+      {
+        title: '库存',
+        dataIndex: 'stock',
+        key: 'stock',
+        width: 130,
+        render: (val: number | null | undefined, record: ProductRecord) => {
+          const threshold = record.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD;
+          let content;
+          if (val == null) {
+            content = <Tag>不限</Tag>;
+          } else if (val === 0) {
+            content = <Tag color="red">售罄</Tag>;
+          } else {
+            const isLow = val <= threshold;
+            content = (
+              <span>
+                {val}
+                {isLow && (
+                  <Tag color="orange" style={{ marginLeft: 6 }}>
+                    低库存
+                  </Tag>
+                )}
+              </span>
+            );
+          }
+          if (!canReadInventory) return content;
+          return (
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto' }}
+              onClick={() => goInventory(record)}
+            >
+              {content}
+            </Button>
+          );
+        },
+      },
+      {
+        title: '状态',
+        dataIndex: 'status',
+        key: 'status',
+        width: 80,
+        render: (val: string) => <ProductStatusTag status={val} />,
+      },
+      {
+        title: '标记',
+        dataIndex: 'marketingOnly',
+        key: 'marketingOnly',
+        width: 90,
+        render: (val: boolean | undefined) =>
+          val ? (
+            <Tag color="purple">营销辅助</Tag>
+          ) : (
+            <Typography.Text type="secondary">-</Typography.Text>
+          ),
+      },
+      { title: '排序', dataIndex: 'sort', key: 'sort', width: 60 },
+    ];
+  }, [canReadInventory, navigate]);
 
   return (
     <StandardListPage<ProductRecord>
@@ -102,6 +152,7 @@ export function ProductListPage() {
       formLayoutMode="drawer"
       formWidth={720}
       showDefaultRowActions
+      onBeforeSubmit={(values, ctx) => stripProductSubmitValues(values, ctx.isEdit)}
       searchFields={[{ field: 'search', placeholder: '搜索商品名称/标识' }]}
       filterFields={[
         {

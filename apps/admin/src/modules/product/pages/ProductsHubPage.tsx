@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { Segmented, Space, Typography } from 'antd';
-import { HighlightOutlined, QrcodeOutlined, ShoppingOutlined } from '@ant-design/icons';
+import {
+  HighlightOutlined,
+  QrcodeOutlined,
+  ShoppingOutlined,
+  DatabaseOutlined,
+} from '@ant-design/icons';
 import { isSuperAdminUser } from '@meiliclub/shared';
 import { StandardTabbedPage } from '../../../shared/components';
 import { useAuth } from '../../../shared/auth';
 import { ProductListPage } from './ProductListPage';
 import { ProductCategoryListPage } from './ProductCategoryListPage';
+import { InventoryListPage } from './InventoryListPage';
 import { SkinServiceItemListPage, ServiceCategoryListPage } from '../../skin';
 import { ItemcodeCategoryListPage, ItemcodeProductListPage } from '../../itemcode';
 
@@ -74,7 +80,7 @@ function ItemcodeCatalogTabContent() {
 
 /**
  * 商品与服务聚合页（/products）：
- * 聚合商城商品 / 护肤服务 / 一物一码正品与倍率 3 个 Tab。
+ * 聚合商城商品 / 护肤服务 / 一物一码正品与倍率 / 库存管理 4 个 Tab。
  */
 export function ProductsHubPage() {
   return (
@@ -102,6 +108,13 @@ export function ProductsHubPage() {
           icon: <QrcodeOutlined />,
           permission: 'itemcode:read',
           children: <ItemcodeCatalogTabContent />,
+        },
+        {
+          key: 'inventory',
+          label: '库存管理',
+          icon: <DatabaseOutlined />,
+          permission: 'inventory:read',
+          children: <InventoryListPage />,
         },
       ]}
     />
