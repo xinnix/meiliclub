@@ -529,7 +529,8 @@ onUnmounted(() => {
   padding: 0 24rpx 0 14rpx;
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.96);
-  border: 1.5rpx solid #6e4bc4;
+  border: 1.5rpx solid #e3daf8;
+  cursor: pointer;
   box-shadow:
     0 12rpx 32rpx rgba(110, 75, 196, 0.18),
     0 2rpx 8rpx rgba(17, 24, 39, 0.06);
