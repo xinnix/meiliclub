@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * AI 生成内容显著标识（合规组件）：品牌紫徽章「AI生成」+ 清晰正文（≥24rpx、高对比）。
+ * AI 生成内容显著标识（合规组件）：轻量脚注式一行，弱化徽章 + 小号灰字，不抢内容视觉。
  * 放置于 AI 内容区顶部或紧邻结果处；宽度自适应，长句自动折行。
  */
 import { AI_CONTENT_BADGE } from '@/config/ai-disclaimer'
 
 defineProps<{
-  /** 标识文案（取自 @/config/ai-disclaimer，含「人工智能（AI）生成」「仅供参考」） */
+  /** 标识文案（取自 @/config/ai-disclaimer，含「AI生成」「仅供参考」） */
   text: string
 }>()
 </script>
@@ -21,23 +21,20 @@ defineProps<{
 <style scoped>
 .ai-content-notice {
   display: flex;
-  align-items: flex-start;
-  gap: 12rpx;
-  padding: 14rpx 18rpx;
-  background: #f4f0fc;
-  border: 1rpx solid #e6defa;
-  border-radius: 16rpx;
+  align-items: center;
+  gap: 8rpx;
+  padding: 4rpx 0;
   box-sizing: border-box;
 }
 
 .ai-content-notice-badge {
   flex-shrink: 0;
-  padding: 2rpx 14rpx;
+  padding: 1rpx 10rpx;
   border-radius: 999rpx;
-  background: #6e4bc4;
-  color: #ffffff;
-  font-size: 24rpx;
-  font-weight: 600;
+  background: #f0ebfa;
+  color: #7a66b8;
+  font-size: 20rpx;
+  font-weight: 500;
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -45,9 +42,9 @@ defineProps<{
 .ai-content-notice-text {
   flex: 1;
   min-width: 0;
-  color: #5b38b2;
-  font-size: 24rpx;
-  font-weight: 500;
+  color: #9a94ab;
+  font-size: 21rpx;
+  font-weight: 400;
   line-height: 1.5;
   word-break: break-word;
 }

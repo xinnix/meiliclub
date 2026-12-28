@@ -19,11 +19,7 @@ import { skinApi } from '@/api/skin'
 import AdvisorCell from '@/components/AdvisorCell.vue'
 import AiContentNotice from '@/components/AiContentNotice.vue'
 import AppNavBar from '@/components/AppNavBar.vue'
-import {
-  AI_CONTENT_BADGE,
-  AI_SKIN_RECOMMEND_DISCLAIMER,
-  AI_SKIN_REPORT_DISCLAIMER,
-} from '@/config/ai-disclaimer'
+import { AI_SKIN_RECOMMEND_DISCLAIMER, AI_SKIN_REPORT_DISCLAIMER } from '@/config/ai-disclaimer'
 
 import { withCanvas2d } from '@/utils/canvas-draw'
 import { buildSharePath } from '@/utils/referral'
@@ -274,7 +270,6 @@ function goArchive() {
         <!-- 护理建议 -->
         <view class="sec">
           <text class="sec-title">护理建议</text>
-          <text class="sec-ai-tag">{{ AI_CONTENT_BADGE }}</text>
         </view>
         <view class="card">
           <view v-for="(a, i) in report.advice" :key="i" class="advice-row">
@@ -296,7 +291,6 @@ function goArchive() {
         <template v-if="serviceItems.length">
           <view class="sec">
             <text class="sec-kicker">凭券到店</text>
-            <text class="sec-ai-tag">{{ AI_CONTENT_BADGE }}</text>
           </view>
           <view
             v-for="item in serviceItems"
@@ -317,7 +311,6 @@ function goArchive() {
         <template v-if="goodsItems.length">
           <view class="sec">
             <text class="sec-kicker">按报告推荐</text>
-            <text class="sec-ai-tag">{{ AI_CONTENT_BADGE }}</text>
           </view>
           <view class="goods">
             <view
@@ -541,16 +534,6 @@ function goArchive() {
   align-items: center;
   gap: 12rpx;
   margin: 8rpx 4rpx 16rpx;
-}
-
-.sec-ai-tag {
-  padding: 2rpx 12rpx;
-  border-radius: 999rpx;
-  background: #efe8f7;
-  color: #57368e;
-  font-size: 24rpx;
-  font-weight: 600;
-  line-height: 1.5;
 }
 
 .sec-kicker {

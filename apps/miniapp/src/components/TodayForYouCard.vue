@@ -302,7 +302,7 @@ defineExpose({ refresh })
          右端仅 tips 态挂「换一换」（品牌句态无按钮） -->
     <view class="today-head">
       <view class="today-head-spark">
-        <UiIcon name="spark" :size="28" color="#2A2A2E" />
+        <UiIcon name="spark" :size="28" color="#FFFFFF" />
       </view>
       <text class="today-head-title">小芬 · 今日为你</text>
       <view v-if="showTipsLine" class="tip-refresh" @tap="shuffleTip">
@@ -352,7 +352,7 @@ defineExpose({ refresh })
   padding: 28rpx;
 }
 
-/* 小芬标识行：lime 圆底 + 深色 spark（问小芬视觉锤，对齐员工端；结构仿 mono today.vue brief__head） */
+/* 小芬标识行：品牌紫渐变圆底 + 白色 spark（对齐悬浮球 / 对话头像） */
 .today-head {
   display: flex;
   align-items: center;
@@ -363,7 +363,7 @@ defineExpose({ refresh })
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  background: #e8edc8;
+  background: linear-gradient(135deg, #7c5ce0, #6e4bc4);
   display: flex;
   align-items: center;
   justify-content: center;
