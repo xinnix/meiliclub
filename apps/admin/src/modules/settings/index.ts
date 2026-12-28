@@ -8,3 +8,4 @@ export { KfSettingsPage } from './pages/KfSettingsPage';
 export { AiSettingsPage } from './pages/AiSettingsPage';
 export { BusinessSettingsPage } from './pages/BusinessSettingsPage';
 export { ItemcodeSettingsPage } from './pages/ItemcodeSettingsPage';
+export { DataResetPage } from './pages/DataResetPage';

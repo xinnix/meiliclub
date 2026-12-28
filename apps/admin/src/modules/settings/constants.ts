@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  ClearOutlined,
   PayCircleOutlined,
   QrcodeOutlined,
   RobotOutlined,
@@ -16,6 +17,7 @@ import { type SettingDomain } from '@meiliclub/shared';
  * - ai：AI 与模型接入（ai 配置域 + 内嵌 LLM 模型接入列表）
  * - itemcode：一物一码对接（itemcode 配置域 + 内嵌同步探测与手动同步控制台）
  * - base：基础与业务规则（合并 base + rules 两个配置域）
+ * - reset-data：数据重置（仅超管 + 服务端 DATA_RESET_ENABLED=true 时可用）
  */
 export const SETTINGS_TAB_ITEMS = [
   {
@@ -60,12 +62,21 @@ export const SETTINGS_TAB_ITEMS = [
     domains: ['base', 'rules'],
     extraPermissions: [],
   },
+  {
+    key: 'reset-data',
+    label: '数据重置',
+    icon: ClearOutlined,
+    domains: null,
+    extraPermissions: ['system:reset'],
+    superAdminOnly: true,
+  },
 ] as const satisfies ReadonlyArray<{
   key: string;
   label: string;
   icon: typeof AppstoreOutlined;
   domains: readonly SettingDomain[] | null;
   extraPermissions: readonly string[];
+  superAdminOnly?: boolean;
 }>;
 
 /** Tab 内配置域集合，供 Tab 内分组推导与 Tab 级权限裁剪（总览页无域） */

@@ -21,6 +21,7 @@ import {
   PaymentSettingsPage,
   AiSettingsPage,
   ItemcodeSettingsPage,
+  DataResetPage,
 } from './modules/settings';
 import { CouponsHubPage } from './modules/coupon';
 import { ExternalOrderListPage } from './modules/external-order';
@@ -370,7 +371,7 @@ function AppContent() {
               <Route key={from} path={from} element={<Navigate to={to} replace />} />
             ))}
 
-            {/* —— 系统设置 6 Tab 嵌套路由 —— */}
+            {/* —— 系统设置 7 Tab 嵌套路由 —— */}
             <Route
               path="settings"
               element={
@@ -386,6 +387,7 @@ function AppContent() {
               <Route path="ai" element={<AiSettingsPage />} />
               <Route path="itemcode" element={<ItemcodeSettingsPage />} />
               <Route path="base" element={<BaseSettingsPage />} />
+              <Route path="reset-data" element={<DataResetPage />} />
               {/* 旧设置子路径重定向 */}
               <Route path="kf" element={<Navigate to="/settings/wechat" replace />} />
               <Route path="rules" element={<Navigate to="/settings/base" replace />} />
