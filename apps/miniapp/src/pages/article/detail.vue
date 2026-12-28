@@ -325,7 +325,7 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 
 .comment-empty-text {
   font-size: 24rpx;
-  color: #9a9aa2;
+  color: $mc-mute;
 }
 
 .comment-item {
@@ -394,7 +394,7 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 .comment-subline {
   display: block;
   font-size: 20rpx;
-  color: #9a9aa2;
+  color: $mc-mute;
   margin-top: 2rpx;
 }
 
@@ -416,7 +416,7 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 
 .comment-time {
   font-size: 20rpx;
-  color: #9a9aa2;
+  color: $mc-mute;
 }
 
 .comment-like {
@@ -428,16 +428,16 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 
 .comment-like-icon {
   font-size: 26rpx;
-  color: #9a9aa2;
+  color: $mc-mute;
 }
 
 .comment-like-active {
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .comment-like-count {
   font-size: 22rpx;
-  color: #9a9aa2;
+  color: $mc-mute;
 }
 
 .comment-more {
@@ -469,15 +469,15 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 }
 
 .comment-input-placeholder {
-  color: #9a9aa2;
+  color: $mc-mute;
 }
 
 .comment-send {
   height: 72rpx;
   line-height: 72rpx;
   padding: 0 32rpx;
-  background: #6e47b0;
-  color: #ffffff;
+  background: $mc-purple;
+  color: $mc-paper;
   font-size: 26rpx;
   border-radius: 36rpx;
 
@@ -490,7 +490,7 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 .comment-login-guide {
   flex: 1;
   height: 72rpx;
-  background: #ffffff;
+  background: $mc-paper;
   border-radius: 36rpx;
   display: flex;
   align-items: center;
@@ -500,12 +500,12 @@ const hasMoreComments = computed(() => commentsPage.value < commentsTotalPages.v
 
 .comment-login-text {
   font-size: 24rpx;
-  color: #9a9aa2;
+  color: $mc-mute;
 }
 
 .comment-login-btn {
   font-size: 24rpx;
-  color: #6e47b0;
+  color: $mc-purple;
   font-weight: 600;
 }
 </style>

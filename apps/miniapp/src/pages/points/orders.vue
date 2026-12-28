@@ -190,10 +190,10 @@ function copyShipNo(shipNo: string) {
 .order-status {
   font-size: 24rpx;
   font-weight: 600;
-  color: #fa8c16;
+  color: $mc-warning;
 
   &.done {
-    color: #22a06b;
+    color: $mc-success;
   }
 
   &.cancelled {

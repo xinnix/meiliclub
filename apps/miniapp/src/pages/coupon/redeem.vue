@@ -279,7 +279,7 @@ function goToLogin() {
 .coupon-price {
   font-size: 36rpx;
   font-weight: 700;
-  color: #e64340;
+  color: $mc-danger;
 }
 
 .origin-price {

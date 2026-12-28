@@ -116,12 +116,12 @@ watch(
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(135deg, #a78ad0 0%, #6e47b0 100%);
+  background: linear-gradient(135deg, $mc-purple-mist 0%, $mc-purple 100%);
   border-radius: 24px;
   opacity: 0.95;
 
   // 添加阴影
-  box-shadow: 0 20px 60px rgba(102, 126, 234, 0.3);
+  box-shadow: 0 20px 60px rgba(110, 71, 176, 0.28);
 }
 
 .loading-logo-wrapper {

@@ -334,7 +334,7 @@ onBeforeUnmount(() => {
 
   &.on {
     border-color: #6e47b0;
-    background: #fbf8fe;
+    background: $mc-lilac-tint;
     box-shadow: 0 0 0 1rpx #6e47b0;
   }
 

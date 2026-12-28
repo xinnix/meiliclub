@@ -334,7 +334,7 @@ function goRedeem(gift: GiftCard) {
 
 .gift-stock-low {
   font-size: 22rpx;
-  color: #fa8c16;
+  color: $mc-warning;
 }
 
 .loading-text,

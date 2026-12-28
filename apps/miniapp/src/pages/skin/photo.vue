@@ -258,7 +258,7 @@ onUnmounted(stopStepTimer)
   overflow: hidden;
   background:
     radial-gradient(58% 46% at 50% 34%, #efe8f7 0%, rgba(239, 232, 247, 0) 72%),
-    linear-gradient(180deg, #eceaf2, #f6f5f8);
+    linear-gradient(180deg, $mc-surface-soft, $mc-bg);
 }
 
 /* 人脸对齐轮廓：头椭圆 + 肩椭圆（下沿出框被裁，呈头肩轮廓；纯 CSS，两端通用） */

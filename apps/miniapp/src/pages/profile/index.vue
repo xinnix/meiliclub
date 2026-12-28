@@ -13,6 +13,7 @@ import { skinApi } from '@/api/skin'
 import AppNavBar from '@/components/AppNavBar.vue'
 import TodayForYouCard from '@/components/TodayForYouCard.vue'
 import UiIcon from '@/components/UiIcon.vue'
+import { MC_COLORS } from '@/config/theme'
 import { resolveMineStoreStaffView, resolveSkinPanel } from '@/utils/mine-page'
 
 definePage({
@@ -350,7 +351,7 @@ function handleLogout() {
               <text class="mem-avatar-letter serif-display">{{ avatarInitial }}</text>
             </view>
             <view v-else class="mem-avatar mem-avatar-guest">
-              <UiIcon name="user" :size="38" color="#6E47B0" :stroke="1.6" />
+              <UiIcon name="user" :size="38" :color="MC_COLORS.purple" :stroke="1.6" />
             </view>
 
             <view class="mem-identity-main">
@@ -379,7 +380,7 @@ function handleLogout() {
 
             <view v-if="isLoggedIn" class="mem-edit-link" @tap.stop="goToEditProfile">
               <text class="mem-edit-text">编辑</text>
-              <UiIcon name="chevronRight" :size="24" color="#8A8A92" :stroke="1.7" />
+              <UiIcon name="chevronRight" :size="24" :color="MC_COLORS.mute" :stroke="1.7" />
             </view>
           </view>
 
@@ -423,19 +424,19 @@ function handleLogout() {
       <!-- L2：首屏 4 宫格高频金刚位 -->
       <view class="quick-grid">
         <view class="quick-cell" @tap="goToOrders">
-          <UiIcon name="order" :size="40" color="#2A2A2E" :stroke="1.6" />
+          <UiIcon name="order" :size="40" :color="MC_COLORS.ink" :stroke="1.6" />
           <text class="quick-label">我的订单</text>
         </view>
         <view class="quick-cell" @tap="goToPoints">
-          <UiIcon name="gift" :size="40" color="#2A2A2E" :stroke="1.6" />
+          <UiIcon name="gift" :size="40" :color="MC_COLORS.ink" :stroke="1.6" />
           <text class="quick-label">积分商城</text>
         </view>
         <view class="quick-cell" @tap="goToCoupons">
-          <UiIcon name="coupon" :size="40" color="#2A2A2E" :stroke="1.6" />
+          <UiIcon name="coupon" :size="40" :color="MC_COLORS.ink" :stroke="1.6" />
           <text class="quick-label">我的兑换卡</text>
         </view>
         <view class="quick-cell" @tap="goToReferral">
-          <UiIcon name="share" :size="40" color="#2A2A2E" :stroke="1.6" />
+          <UiIcon name="share" :size="40" :color="MC_COLORS.ink" :stroke="1.6" />
           <text class="quick-label">推荐有礼</text>
         </view>
       </view>
@@ -444,12 +445,12 @@ function handleLogout() {
       <view class="service-card">
         <view class="card-head">
           <view class="card-title-row">
-            <UiIcon name="skin" :size="32" color="#6E47B0" :stroke="1.6" />
+            <UiIcon name="skin" :size="32" :color="MC_COLORS.purple" :stroke="1.6" />
             <text class="card-title serif-display">肌肤档案</text>
           </view>
           <view class="card-link" @tap="goToSkinArchive">
             <text class="card-link-text">查看档案</text>
-            <UiIcon name="chevronRight" :size="24" color="#6E47B0" :stroke="1.7" />
+            <UiIcon name="chevronRight" :size="24" :color="MC_COLORS.purple" :stroke="1.7" />
           </view>
         </view>
         <view class="skin-body">
@@ -472,14 +473,14 @@ function handleLogout() {
         <template v-if="storeView.bound">
           <view class="card-head">
             <view class="card-title-row card-title-grow">
-              <UiIcon name="store" :size="32" color="#2A2A2E" :stroke="1.6" />
+              <UiIcon name="store" :size="32" :color="MC_COLORS.ink" :stroke="1.6" />
               <text class="card-title card-title-ellipsis serif-display">{{
                 storeView.storeName
               }}</text>
             </view>
             <view class="card-link">
               <text class="card-link-text">{{ storeView.actionText }}</text>
-              <UiIcon name="chevronRight" :size="24" color="#6E47B0" :stroke="1.7" />
+              <UiIcon name="chevronRight" :size="24" :color="MC_COLORS.purple" :stroke="1.7" />
             </view>
           </view>
 
@@ -506,14 +507,14 @@ function handleLogout() {
               </view>
               <text class="staff-sub">专属美容师 · 到店有人接待</text>
             </view>
-            <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+            <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" :stroke="1.7" />
           </view>
 
           <view v-else class="staff-guide-row">
             <text class="card-hint">{{ storeView.hint }}</text>
             <view class="card-link">
               <text class="card-link-text">去添加</text>
-              <UiIcon name="chevronRight" :size="24" color="#6E47B0" :stroke="1.7" />
+              <UiIcon name="chevronRight" :size="24" :color="MC_COLORS.purple" :stroke="1.7" />
             </view>
           </view>
         </template>
@@ -521,7 +522,7 @@ function handleLogout() {
         <view v-else class="store-unbound-row">
           <view class="store-unbound-main">
             <view class="card-title-row">
-              <UiIcon name="store" :size="32" color="#2A2A2E" :stroke="1.6" />
+              <UiIcon name="store" :size="32" :color="MC_COLORS.ink" :stroke="1.6" />
               <text class="card-title serif-display">我的门店</text>
             </view>
             <text class="card-hint store-unbound-hint">{{ storeView.hint }}</text>
@@ -540,39 +541,39 @@ function handleLogout() {
       <!-- L5：精简工具与账户卡（7 行极简线性图标，彻底告别单字紫色方块） -->
       <view class="menu-card">
         <view class="menu-item" @tap="goToLedger">
-          <UiIcon name="points" :size="36" color="#5C5C64" :stroke="1.6" />
+          <UiIcon name="points" :size="36" :color="MC_COLORS.ink2" :stroke="1.6" />
           <text class="menu-label">积分明细</text>
-          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+          <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" :stroke="1.7" />
         </view>
         <view class="menu-item" @tap="goToServiceProfile">
-          <UiIcon name="file" :size="36" color="#5C5C64" :stroke="1.6" />
+          <UiIcon name="file" :size="36" :color="MC_COLORS.ink2" :stroke="1.6" />
           <text class="menu-label">服务档案</text>
-          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+          <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" :stroke="1.7" />
         </view>
         <view class="menu-item" @tap="goToServiceFeed">
-          <UiIcon name="bell" :size="36" color="#5C5C64" :stroke="1.6" />
+          <UiIcon name="bell" :size="36" :color="MC_COLORS.ink2" :stroke="1.6" />
           <text class="menu-label">服务动态</text>
-          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+          <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" :stroke="1.7" />
         </view>
         <view class="menu-item" @tap="goToStaff">
-          <UiIcon name="advisor" :size="36" color="#5C5C64" :stroke="1.6" />
+          <UiIcon name="advisor" :size="36" :color="MC_COLORS.ink2" :stroke="1.6" />
           <text class="menu-label">专属顾问</text>
-          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+          <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" :stroke="1.7" />
         </view>
         <view class="menu-item" @tap="goToService">
-          <UiIcon name="chat" :size="36" color="#5C5C64" :stroke="1.6" />
+          <UiIcon name="chat" :size="36" :color="MC_COLORS.ink2" :stroke="1.6" />
           <text class="menu-label">在线咨询</text>
-          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+          <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" :stroke="1.7" />
         </view>
         <view class="menu-item" @tap="goToAddress">
-          <UiIcon name="pin" :size="36" color="#5C5C64" :stroke="1.6" />
+          <UiIcon name="pin" :size="36" :color="MC_COLORS.ink2" :stroke="1.6" />
           <text class="menu-label">收货地址</text>
-          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+          <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" :stroke="1.7" />
         </view>
         <view class="menu-item" @tap="goToSettings">
-          <UiIcon name="sliders" :size="36" color="#5C5C64" :stroke="1.6" />
+          <UiIcon name="sliders" :size="36" :color="MC_COLORS.ink2" :stroke="1.6" />
           <text class="menu-label">偏好与授权</text>
-          <UiIcon name="chevronRight" :size="26" color="#B8B5C2" :stroke="1.7" />
+          <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" :stroke="1.7" />
         </view>
       </view>
 
@@ -604,14 +605,14 @@ function handleLogout() {
 
 /* L1：一体化会员身份卡 + 资产栏（32rpx 圆角，通透珍珠淡紫 / 香槟金） */
 .mem-shell {
-  --hero-bg: linear-gradient(155deg, #ffffff 0%, #f7f2fc 62%, #efe8f8 100%);
+  --hero-bg: linear-gradient(155deg, #{$mc-paper} 0%, #{$mc-lilac-tint} 62%, #{$mc-lilac} 100%);
   --shell-border: rgba(210, 194, 232, 0.55);
   --badge-bg: rgba(255, 255, 255, 0.9);
   --badge-border: rgba(210, 194, 232, 0.85);
-  --badge-text: #6e47b0;
-  --status-text: #6e47b0;
+  --badge-text: #{$mc-purple};
+  --status-text: #{$mc-purple};
   --track-bg: rgba(110, 71, 176, 0.12);
-  --fill-bg: linear-gradient(90deg, #a78ad0, #6e47b0);
+  --fill-bg: linear-gradient(90deg, #{$mc-purple-mist}, #{$mc-purple});
   --shell-shadow: 0 12rpx 32rpx rgba(79, 61, 120, 0.06);
 
   border-radius: 32rpx;
@@ -808,7 +809,7 @@ function handleLogout() {
   display: flex;
   align-items: stretch;
   background: rgba(255, 255, 255, 0.72);
-  border-top: 1rpx solid #efebf5;
+  border-top: 1rpx solid $mc-rule;
   padding: 22rpx 0;
 }
 
@@ -821,7 +822,7 @@ function handleLogout() {
   transition: opacity 0.2s ease;
 
   & + .mem-stat {
-    border-left: 1rpx solid #efebf5;
+    border-left: 1rpx solid $mc-rule;
   }
 
   &:active {
@@ -848,7 +849,7 @@ function handleLogout() {
   display: flex;
   align-items: stretch;
   background: #ffffff;
-  border: 1rpx solid #eceaf2;
+  border: 1rpx solid $mc-rule;
   border-radius: 32rpx;
   box-shadow: 0 8rpx 28rpx rgba(42, 42, 46, 0.04);
   padding: 24rpx 8rpx;
@@ -880,7 +881,7 @@ function handleLogout() {
 /* L3：专属服务双卡（统一纯白轻卡，去彩色渐变与卡中套卡） */
 .service-card {
   background: #ffffff;
-  border: 1rpx solid #eceaf2;
+  border: 1rpx solid $mc-rule;
   border-radius: 32rpx;
   box-shadow: 0 8rpx 28rpx rgba(42, 42, 46, 0.04);
   padding: 28rpx;
@@ -1049,7 +1050,7 @@ function handleLogout() {
 
 .hairline {
   height: 1rpx;
-  background: #f1eff6;
+  background: $mc-surface-soft;
   margin: 22rpx 0;
 }
 
@@ -1155,7 +1156,7 @@ function handleLogout() {
 /* L5：精简工具与账户卡（7 行线性图标） */
 .menu-card {
   background: #ffffff;
-  border: 1rpx solid #eceaf2;
+  border: 1rpx solid $mc-rule;
   border-radius: 32rpx;
   box-shadow: 0 8rpx 28rpx rgba(42, 42, 46, 0.04);
   padding: 0 28rpx;
@@ -1168,7 +1169,7 @@ function handleLogout() {
   gap: 20rpx;
   min-height: 94rpx;
   padding: 16rpx 0;
-  border-bottom: 1rpx solid #f1eff6;
+  border-bottom: 1rpx solid $mc-rule;
   transition: opacity 0.2s ease;
 
   &:last-child {
@@ -1192,7 +1193,7 @@ function handleLogout() {
 .logout-btn {
   height: 84rpx;
   background: #ffffff;
-  border: 1rpx solid #eceaf2;
+  border: 1rpx solid $mc-rule;
   border-radius: 32rpx;
   display: flex;
   align-items: center;
@@ -1208,7 +1209,7 @@ function handleLogout() {
 .logout-text {
   font-size: 26rpx;
   font-weight: 500;
-  color: #b85257;
+  color: $mc-danger;
 }
 
 .legal-row {

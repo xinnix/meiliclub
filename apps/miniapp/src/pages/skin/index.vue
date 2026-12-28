@@ -367,7 +367,7 @@ onShow(async () => {
 
 /* 测肤 hero 卡：三步 stepper + 标题（lilac 渐变芯，呼应我的页肌肤合并卡） */
 .hero-card {
-  background: linear-gradient(160deg, #f7f2fc 0%, #ffffff 65%);
+  background: linear-gradient(160deg, $mc-lilac-tint 0%, $mc-paper 65%);
   border-color: rgba(210, 194, 232, 0.65);
   padding: 32rpx 32rpx 36rpx;
   margin-bottom: 24rpx;
@@ -545,7 +545,7 @@ onShow(async () => {
   width: 34rpx;
   height: 34rpx;
   margin-top: 2rpx;
-  border: 2rpx solid #c9c5d1;
+  border: 2rpx solid $mc-mute-light;
   border-radius: 10rpx;
   display: flex;
   align-items: center;

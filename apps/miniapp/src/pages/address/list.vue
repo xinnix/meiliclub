@@ -151,7 +151,7 @@ function remove(address: MallAddress) {
   color: #6e47b0;
 
   &.danger {
-    color: #d94848;
+    color: $mc-danger;
   }
 }
 
