@@ -290,12 +290,13 @@ export class StaffCustomersService {
       }),
       this.prisma.contact.findMany({
         where: { userId: id },
-        select: { id: true, nickname: true, phone: true },
+        select: { id: true, nickname: true, phone: true, externalUserId: true },
         orderBy: { lastActiveAt: 'desc' },
       }),
     ]);
 
     const contactIds = contacts.map((c) => c.id);
+    const contactFallback = pickContactFallback(contacts);
     const [memoryRows, taskRows, itemcode] = await Promise.all([
       this.prisma.contactMemory.findMany({
         where: {
@@ -313,7 +314,7 @@ export class StaffCustomersService {
       this.loadItemcodeActivity(staff, user.phone),
     ]);
 
-    const identity = resolveCustomerIdentity(user, pickContactFallback(contacts));
+    const identity = resolveCustomerIdentity(user, contactFallback);
     const profile: StaffCustomerDetailResponse['profile'] = {
       id: user.id,
       nickname: identity.nickname,
@@ -361,6 +362,7 @@ export class StaffCustomersService {
       })),
       itemcode,
       contactLinked: contactIds.length > 0,
+      externalUserId: contactFallback.externalUserId,
     };
   }
 
@@ -599,19 +601,25 @@ export class StaffCustomersService {
 // ============================================
 
 /**
- * 同 userId 多条 Contact 时取有效值（调用方按最近活跃倒序传入）：首个非空昵称/手机号
+ * 同 userId 多条 Contact 时取有效值（调用方按最近活跃倒序传入）：首个非空昵称/手机号/企微 externalUserId
  */
 export function pickContactFallback(
-  contacts: Array<{ nickname?: string | null; phone?: string | null }>,
-): { nickname: string | null; phone: string | null } {
+  contacts: Array<{
+    nickname?: string | null;
+    phone?: string | null;
+    externalUserId?: string | null;
+  }>,
+): { nickname: string | null; phone: string | null; externalUserId: string | null } {
   let nickname: string | null = null;
   let phone: string | null = null;
+  let externalUserId: string | null = null;
   for (const c of contacts) {
     if (!nickname && c.nickname?.trim()) nickname = c.nickname.trim();
     if (!phone && c.phone?.trim()) phone = c.phone.trim();
-    if (nickname && phone) break;
+    if (!externalUserId && c.externalUserId?.trim()) externalUserId = c.externalUserId.trim();
+    if (nickname && phone && externalUserId) break;
   }
-  return { nickname, phone };
+  return { nickname, phone, externalUserId };
 }
 
 /**

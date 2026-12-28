@@ -83,7 +83,10 @@ function setup(
     findUnique: vi.fn(async ({ where }: any) => DEALER_CHAIN[where?.externalId] ?? null),
     findMany: vi.fn(async () => []),
   };
-  const prisma: any = { copilotTask, staffAccount, store, storeStaff, dealer };
+  const contact = {
+    findFirst: vi.fn(async () => null),
+  };
+  const prisma: any = { copilotTask, staffAccount, store, storeStaff, dealer, contact };
   const scope: any = { with: vi.fn((_s, extra = {}) => ({ surface: 'STAFFAPP', ...extra })) };
   const ai: any = {};
   const audit: any = { recordRun: vi.fn(async () => undefined) };
@@ -107,6 +110,7 @@ function setup(
     store,
     storeStaff,
     dealer,
+    contact,
     scope,
     audit,
     compliance,
@@ -293,6 +297,63 @@ describe('StaffTasksService.reschedule（角色权限对齐 create/urge）', () 
         payload: { suggestText: '保留话术', rescheduleReason: '顾客出差' },
       },
     });
+  });
+});
+
+describe('StaffTasksService.get（详情补 externalUserId）', () => {
+  const baseRow = {
+    id: 'task_1',
+    title: '回访王女士',
+    taskType: 'NEW_CUSTOMER_VISIT',
+    status: 'PENDING',
+    sourceType: null,
+    sourceId: null,
+    subjectType: 'USER',
+    subjectRef: null,
+    priority: 0,
+    triggerAt: new Date('2026-12-10T02:00:00.000Z'),
+    doneAt: null,
+    outcome: null,
+    actionKey: null,
+    actionParams: null,
+    payload: null,
+    staffAccountId: 'acct_mgr',
+    beauticianExternalId: null,
+    dealerExternalId: 88,
+    storeId: 'store_1',
+    userId: 'u_1' as string | null,
+    contactId: null,
+  };
+
+  it('关联顾客有 Contact → 返回 Contact.externalUserId', async () => {
+    const { service, copilotTask, contact } = setup();
+    (copilotTask as any).findFirst = vi.fn(async () => baseRow);
+    contact.findFirst.mockResolvedValueOnce({ externalUserId: 'wm_ext_1' });
+    const res = await service.get(staff('STORE'), 'task_1');
+    expect(res.id).toBe('task_1');
+    expect(res.externalUserId).toBe('wm_ext_1');
+    expect(contact.findFirst).toHaveBeenCalledWith({
+      where: { userId: 'u_1', externalUserId: { not: null } },
+      select: { externalUserId: true },
+    });
+  });
+
+  it('有 userId 但无 Contact / externalUserId 为空 → ""', async () => {
+    const { service, copilotTask, contact } = setup();
+    (copilotTask as any).findFirst = vi.fn(async () => baseRow);
+    contact.findFirst.mockResolvedValueOnce(null);
+    expect((await service.get(staff('STORE'), 'task_1')).externalUserId).toBe('');
+
+    contact.findFirst.mockResolvedValueOnce({ externalUserId: null });
+    expect((await service.get(staff('STORE'), 'task_1')).externalUserId).toBe('');
+  });
+
+  it('任务无 userId → "" 且不查 Contact', async () => {
+    const { service, copilotTask, contact } = setup();
+    (copilotTask as any).findFirst = vi.fn(async () => ({ ...baseRow, userId: null }));
+    const res = await service.get(staff('STORE'), 'task_1');
+    expect(res.externalUserId).toBe('');
+    expect(contact.findFirst).not.toHaveBeenCalled();
   });
 });
 
@@ -560,6 +621,7 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
       },
       channelBinding: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
       order: { findMany: vi.fn(async () => []), groupBy: vi.fn(async () => []) },
+      contact: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     };
     const scope: any = { with: vi.fn((_, extra = {}) => ({ surface: 'STAFFAPP', ...extra })) };
     const texts = [...(over.aiTexts ?? ['您好呀'])];

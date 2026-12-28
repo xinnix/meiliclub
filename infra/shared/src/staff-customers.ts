@@ -132,6 +132,8 @@ export interface StaffCustomerDetailResponse {
   itemcode: StaffCustomerItemcodeRow[] | null;
   /** 已归并企微联系人（侧栏记忆/画像来源存在） */
   contactLinked: boolean;
+  /** 关联企微联系人的 externalUserId（"去会话"跳转用；无 Contact / 未绑定 externalUserId → null） */
+  externalUserId: string | null;
 }
 
 // ============================================
