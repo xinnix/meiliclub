@@ -65,6 +65,7 @@ import { serviceScenarioRouter } from '../modules/service-desk/trpc/service-scen
 import { staffTaskRuleRouter } from '../modules/staff/trpc/staff-task-rule.router';
 import { skinTipRouter } from '../modules/skin/trpc/skin-tip.router';
 import { notifyRouter } from '../modules/notify/trpc/notify.router';
+import { dataResetRouter } from '../modules/data-reset/trpc/data-reset.router';
 
 export const appRouter = router({
   auth: authRouter,
@@ -88,6 +89,7 @@ export const appRouter = router({
   skinTip: skinTipRouter,
   skin: skinRouter,
   notify: notifyRouter,
+  dataReset: dataResetRouter,
   store: storeRouter,
   merchant: merchantRouter,
   settlement: settlementRouter,

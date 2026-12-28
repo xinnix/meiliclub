@@ -31,7 +31,10 @@ const SettingsTabs = () => {
   /** Tab 可见 ⇔ super_admin 或命中任一配置域或命中 extraPermissions */
   const visibleTabs = useMemo(
     () =>
-      SETTINGS_TAB_ITEMS.filter(({ domains, extraPermissions }) => {
+      SETTINGS_TAB_ITEMS.filter((item) => {
+        const { domains, extraPermissions } = item;
+        const superAdminOnly = 'superAdminOnly' in item && item.superAdminOnly;
+        if (superAdminOnly && !isSuper) return false;
         if (isSuper) return true;
         if (domains === null) {
           return hasAnySettingDomain || extraPermissions.some((p) => owned.has(p));
