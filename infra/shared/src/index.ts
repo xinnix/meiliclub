@@ -4363,6 +4363,8 @@ export type {
   StaffStatsSummary,
   StaffMonthlyStats,
   StaffStatsResponse,
+  StaffTaskView,
+  StaffTaskDetail,
 } from './staff-tasks.js';
 export {
   StaffPerformanceDraftSchema,

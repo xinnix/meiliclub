@@ -363,6 +363,29 @@ describe('StaffCustomersService 顾客面（M3-C）', () => {
     expect(JSON.stringify(detail)).not.toContain('photoUrl');
   });
 
+  it('详情：externalUserId 取 Contact 非空 externalUserId；无 Contact/未绑定 → null', async () => {
+    const { service } = setup({
+      userDetail: { ...customerUser(), level: null },
+      contacts: [
+        { id: 'c_1', nickname: null, phone: null, externalUserId: null },
+        { id: 'c_2', nickname: null, phone: null, externalUserId: 'wm_ext_1' },
+      ],
+    });
+    expect((await service.detail(STAFF, 'u_1')).externalUserId).toBe('wm_ext_1');
+
+    const { service: s2 } = setup({
+      userDetail: { ...customerUser(), level: null },
+      contacts: [{ id: 'c_1', nickname: null, phone: null, externalUserId: null }],
+    });
+    expect((await s2.detail(STAFF, 'u_1')).externalUserId).toBeNull();
+
+    const { service: s3 } = setup({
+      userDetail: { ...customerUser(), level: null },
+      contacts: [],
+    });
+    expect((await s3.detail(STAFF, 'u_1')).externalUserId).toBeNull();
+  });
+
   it('externalUserId 解析：命中 Contact → 校验范围 → 返回 userId', async () => {
     const { service, prisma, scope } = setup({ contact: { userId: 'u_1' } });
     const res = await service.resolveByExternalUserId(STAFF, 'wm_ext_1');

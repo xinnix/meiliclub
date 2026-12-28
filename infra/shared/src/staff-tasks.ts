@@ -747,3 +747,34 @@ export const StaffStatsResponseSchema = z.object({
   monthly: StaffMonthlyStatsSchema,
 });
 export type StaffStatsResponse = z.infer<typeof StaffStatsResponseSchema>;
+
+// ─── 员工端任务视图（GET /api/staff/tasks 列表行；时间已转 ISO 字符串）───
+export interface StaffTaskView {
+  id: string;
+  title: string | null;
+  taskType: string;
+  status: string;
+  sourceType: string | null;
+  sourceId: string | null;
+  subjectType: string;
+  subjectRef: string | null;
+  priority: number;
+  triggerAt: string;
+  doneAt: string | null;
+  outcome: string | null;
+  actionKey: string | null;
+  actionParams: unknown;
+  payload: unknown;
+  staffAccountId: string | null;
+  beauticianExternalId: number | null;
+  dealerExternalId: number | null;
+  storeId: string | null;
+  userId: string | null;
+  contactId: string | null;
+}
+
+/** 任务详情（GET /api/staff/tasks/:id）：任务视图 + 关联顾客企微 externalUserId（无则空串） */
+export interface StaffTaskDetail extends StaffTaskView {
+  /** 任务关联顾客（userId）对应 Contact.externalUserId；无顾客 / 无 Contact / 未绑定 → "" */
+  externalUserId: string;
+}

@@ -13,7 +13,12 @@ import type {
   StaffTaskListQuery,
 } from '@meiliclub/shared';
 import { STAFF_ROLE_TASK_MATRIX } from '@meiliclub/shared';
-import type { StaffStatsResponse, StaffStatsSummary } from '@meiliclub/shared';
+import type {
+  StaffStatsResponse,
+  StaffStatsSummary,
+  StaffTaskDetail,
+  StaffTaskView,
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StaffAiTextService } from './staff-ai-text.service';
 import { StaffTaskScopeService } from './staff-task-scope.service';
@@ -46,7 +51,7 @@ function toView(t: {
   storeId: string | null;
   userId: string | null;
   contactId: string | null;
-}) {
+}): StaffTaskView {
   return {
     id: t.id,
     title: t.title,
@@ -163,13 +168,24 @@ export class StaffTasksService {
     return tasks.map(toView);
   }
 
-  async get(staff: StaffIdentity, id: string) {
+  async get(staff: StaffIdentity, id: string): Promise<StaffTaskDetail> {
     const task = await this.prisma.copilotTask.findFirst({
       where: this.scope.with(staff, { id }),
       select: TASK_SELECT,
     });
     if (!task) throw new NotFoundException('任务不存在');
-    return toView(task);
+    const externalUserId = await this.resolveCustomerExternalUserId(task.userId);
+    return { ...toView(task), externalUserId };
+  }
+
+  /** 任务关联顾客（userId）的企微 externalUserId；无顾客 / 无 Contact / 未绑定 → 空串 */
+  private async resolveCustomerExternalUserId(userId: string | null): Promise<string> {
+    if (!userId) return '';
+    const contact = await this.prisma.contact.findFirst({
+      where: { userId, externalUserId: { not: null } },
+      select: { externalUserId: true },
+    });
+    return contact?.externalUserId?.trim() || '';
   }
 
   /** 登记结果（未接通/已联系/有意向/已复购），仅 PENDING 可流转 */
