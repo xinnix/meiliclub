@@ -9,6 +9,7 @@ import UiIcon from '@/components/UiIcon.vue'
 import { useAssistantChat } from '@/composables/useAssistantChat'
 import { createAssistantVoiceMode } from '@/composables/useAssistantVoiceMode'
 import { AI_ASSISTANT_DISCLAIMER } from '@/config/ai-disclaimer'
+import { MC_COLORS } from '@/config/theme'
 import { resolveWelcomeGreeting } from '@/utils/ai-chat-helpers'
 
 /**
@@ -350,14 +351,14 @@ function onOpenHuman() {
       <view class="db-header" :class="{ 'is-full': isFull }" :style="headerStyle">
         <view class="db-header__left">
           <view v-if="standalone" class="db-icon-btn" @tap="onClose">
-            <UiIcon name="back" :size="34" color="#1f2329" />
+            <UiIcon name="back" :size="34" :color="MC_COLORS.ink" />
           </view>
           <view v-if="isFull" class="db-icon-btn" @tap="store.toggleDrawer(true)">
-            <UiIcon name="menu" :size="36" color="#1f2329" />
+            <UiIcon name="menu" :size="36" :color="MC_COLORS.ink" />
           </view>
           <view class="db-brand">
             <view class="db-avatar">
-              <UiIcon name="spark" :size="28" color="#FFFFFF" />
+              <UiIcon name="spark" :size="28" :color="MC_COLORS.paper" />
             </view>
             <text class="db-name">小芬</text>
             <view class="db-role-pill">
@@ -372,13 +373,13 @@ function onOpenHuman() {
             <text class="db-head-pill" @tap="onResetChat">重置</text>
           </template>
           <view class="db-icon-btn" @tap="onNewChat">
-            <UiIcon name="plus" :size="34" color="#3B3E4A" />
+            <UiIcon name="plus" :size="34" :color="MC_COLORS.ink2" />
           </view>
           <view v-if="!standalone" class="db-icon-btn" @tap="toggleFullMode">
-            <UiIcon :name="isFull ? 'collapse' : 'expand'" :size="32" color="#3B3E4A" />
+            <UiIcon :name="isFull ? 'collapse' : 'expand'" :size="32" :color="MC_COLORS.ink2" />
           </view>
           <view v-if="!standalone" class="db-icon-btn" @tap="onClose">
-            <UiIcon name="close" :size="34" color="#6B7280" />
+            <UiIcon name="close" :size="34" :color="MC_COLORS.mute" />
           </view>
         </view>
       </view>
@@ -410,7 +411,7 @@ function onOpenHuman() {
           <!-- 空态：欢迎语 + 3 条推荐提问卡 + 语音轻引导（发出首条消息收起） -->
           <view v-if="messages.length === 0" class="db-empty">
             <view class="db-empty__emblem">
-              <UiIcon name="spark" :size="48" color="#6E4BC4" />
+              <UiIcon name="spark" :size="48" :color="MC_COLORS.purple" />
             </view>
             <text class="db-empty__title">你好，我是小芬</text>
             <text class="db-empty__sub">{{ emptyGreeting }}</text>
@@ -423,12 +424,12 @@ function onOpenHuman() {
                 @tap="onTapSuggestion(q)"
               >
                 <text class="db-suggest__text">{{ q }}</text>
-                <UiIcon name="chevronRight" :size="26" color="#9CA3AF" />
+                <UiIcon name="chevronRight" :size="26" :color="MC_COLORS.muteLight" />
               </view>
             </view>
 
             <view v-if="voiceHintVisible" class="db-empty__voice-hint" @tap="onQuickEnterVoice">
-              <UiIcon name="mic" :size="26" color="#6E4BC4" />
+              <UiIcon name="mic" :size="26" :color="MC_COLORS.purple" />
               <text class="db-empty__voice-text">试试点左下角话筒，按住直接开口问我</text>
             </view>
           </view>
@@ -483,18 +484,18 @@ function onOpenHuman() {
               <view v-if="m.actions?.length && !m.typing && !m.streaming" class="db-actions">
                 <view v-for="(a, ai) in m.actions" :key="ai" class="db-act-btn" @tap="onAction(a)">
                   <text class="db-act-btn__text">{{ a.label }}</text>
-                  <UiIcon name="chevronRight" :size="22" color="#6E4BC4" />
+                  <UiIcon name="chevronRight" :size="22" :color="MC_COLORS.purple" />
                 </view>
               </view>
 
               <!-- 回复操作条：复制 / 重新生成（或重试） -->
               <view v-if="showOps(mi)" class="db-msg-ops">
                 <view v-if="m.content" class="db-op-btn" @tap="onCopy(m.content)">
-                  <UiIcon name="copy" :size="24" color="#86909C" />
+                  <UiIcon name="copy" :size="24" :color="MC_COLORS.mute" />
                   <text class="db-op-btn__text">复制</text>
                 </view>
                 <view class="db-op-btn" :class="{ 'is-disabled': sending }" @tap="onRetry(m.id)">
-                  <UiIcon name="refresh" :size="24" color="#86909C" />
+                  <UiIcon name="refresh" :size="24" :color="MC_COLORS.mute" />
                   <text class="db-op-btn__text">{{ m.isError ? '重试' : '重新生成' }}</text>
                 </view>
               </view>
@@ -508,7 +509,7 @@ function onOpenHuman() {
       <view v-if="toTextBanner && !voice.voiceMode.value" class="db-totext-bar">
         <text class="db-totext-bar__text">已转为文字，可微调后发送</text>
         <view class="db-totext-bar__close" @tap="toTextBanner = false">
-          <UiIcon name="close" :size="22" color="#6E4BC4" />
+          <UiIcon name="close" :size="22" :color="MC_COLORS.purple" />
         </view>
       </view>
 
@@ -538,11 +539,11 @@ function onOpenHuman() {
             class="db-tool-btn"
             @tap="voice.toggleVoiceMode()"
           >
-            <UiIcon name="mic" :size="36" color="#4E5969" />
+            <UiIcon name="mic" :size="36" :color="MC_COLORS.ink2" />
           </view>
           <template v-if="asrAvailable && voice.voiceMode.value">
             <view class="db-tool-btn is-active" @tap="voice.exitVoiceMode()">
-              <UiIcon name="keyboard" :size="36" color="#4E5969" />
+              <UiIcon name="keyboard" :size="36" :color="MC_COLORS.ink2" />
             </view>
             <view
               ref="holdBtnRef"
@@ -593,7 +594,7 @@ function onOpenHuman() {
           <!-- #endif -->
 
           <view v-if="sending" class="db-stop-btn" @tap="store.stopGeneration()">
-            <UiIcon name="stop" :size="22" color="#ffffff" fill />
+            <UiIcon name="stop" :size="22" :color="MC_COLORS.paper" fill />
             <text class="db-stop-btn__text">停止</text>
           </view>
           <view
@@ -602,7 +603,7 @@ function onOpenHuman() {
             :class="{ 'is-disabled': voice.transcribing.value || !input.trim() }"
             @tap="onSend()"
           >
-            <UiIcon name="send" :size="28" color="#ffffff" />
+            <UiIcon name="send" :size="28" :color="MC_COLORS.paper" />
           </view>
         </view>
       </view>
@@ -613,12 +614,12 @@ function onOpenHuman() {
           <view class="db-drawer__head">
             <text class="db-drawer__title">历史对话</text>
             <view class="db-drawer__close" @tap="store.toggleDrawer(false)">
-              <UiIcon name="close" :size="32" color="#6B7280" />
+              <UiIcon name="close" :size="32" :color="MC_COLORS.mute" />
             </view>
           </view>
 
           <view class="db-drawer__new" @tap="onNewChat">
-            <UiIcon name="plus" :size="28" color="#ffffff" />
+            <UiIcon name="plus" :size="28" :color="MC_COLORS.paper" />
             <text class="db-drawer__new-text">开启新对话</text>
           </view>
 
@@ -640,7 +641,7 @@ function onOpenHuman() {
                   <text class="db-drawer__item-meta">{{ s.messages.length }} 条消息</text>
                 </view>
                 <view class="db-drawer__item-del" @tap.stop="store.deleteSession(s.id)">
-                  <UiIcon name="trash" :size="26" color="#9CA3AF" />
+                  <UiIcon name="trash" :size="26" :color="MC_COLORS.muteLight" />
                 </view>
               </view>
             </view>
@@ -663,7 +664,7 @@ function onOpenHuman() {
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .db-root {
   position: fixed;
   left: 0;
@@ -685,7 +686,7 @@ function onOpenHuman() {
   right: 0;
   top: 0;
   bottom: 0;
-  background: rgba(17, 24, 39, 0.34);
+  background: rgba(42, 42, 46, 0.34);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: dbFade 0.2s ease-out;
@@ -699,9 +700,9 @@ function onOpenHuman() {
   max-height: 88vh;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
+  background: $mc-paper;
   border-radius: 36rpx 36rpx 0 0;
-  box-shadow: 0 -16rpx 56rpx rgba(17, 24, 39, 0.12);
+  box-shadow: 0 -16rpx 56rpx rgba(42, 42, 46, 0.12);
   box-sizing: border-box;
   overflow: hidden;
   transition:
@@ -726,7 +727,7 @@ function onOpenHuman() {
 }
 .db-status-pad {
   flex: none;
-  background: #ffffff;
+  background: $mc-paper;
 }
 .db-handle-wrap {
   flex: none;
@@ -738,7 +739,7 @@ function onOpenHuman() {
   width: 68rpx;
   height: 8rpx;
   border-radius: 999rpx;
-  background: #e2e4ec;
+  background: $mc-rule;
 }
 .db-header {
   flex: none;
@@ -746,8 +747,8 @@ function onOpenHuman() {
   align-items: center;
   justify-content: space-between;
   padding: 10rpx 24rpx 18rpx;
-  background: #ffffff;
-  border-bottom: 1rpx solid #f0f1f6;
+  background: $mc-paper;
+  border-bottom: 1rpx solid $mc-rule;
   box-sizing: border-box;
 }
 .db-header.is-full {
@@ -771,31 +772,31 @@ function onOpenHuman() {
   width: 52rpx;
   height: 52rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #7c5ce0, #6e4bc4);
+  background: linear-gradient(135deg, $mc-purple-light, $mc-purple);
   display: flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  box-shadow: 0 4rpx 14rpx rgba(110, 75, 196, 0.28);
+  box-shadow: 0 4rpx 14rpx rgba(110, 71, 176, 0.28);
 }
 .db-name {
   font-size: 30rpx;
   font-weight: 600;
-  color: #161823;
+  color: $mc-ink;
   flex: none;
 }
 .db-role-pill {
   padding: 4rpx 14rpx;
   border-radius: 999rpx;
-  background: #f4f0fc;
-  border: 1rpx solid #e4dbf9;
+  background: $mc-lilac;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
   max-width: 240rpx;
   overflow: hidden;
 }
 .db-role-pill__text {
   font-size: 20rpx;
   font-weight: 500;
-  color: #6e4bc4;
+  color: $mc-purple;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -817,17 +818,17 @@ function onOpenHuman() {
   flex: none;
 }
 .db-icon-btn:active {
-  background: #f3f4f8;
+  background: $mc-surface-soft;
 }
 .db-head-pill {
   margin-right: 6rpx;
   padding: 8rpx 20rpx;
   border-radius: 999rpx;
-  background: #f4f0fc;
-  border: 1rpx solid #e4dbf9;
+  background: $mc-lilac;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
   font-size: 22rpx;
   font-weight: 500;
-  color: #6e4bc4;
+  color: $mc-purple;
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -843,8 +844,8 @@ function onOpenHuman() {
   align-items: center;
   margin: 0 24rpx 8rpx;
   padding: 12rpx 16rpx;
-  background: #f4f0fc;
-  border: 1rpx solid #e6defa;
+  background: $mc-lilac;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
   border-radius: 16rpx;
   flex-shrink: 0;
 }
@@ -858,7 +859,7 @@ function onOpenHuman() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #e6defa;
+  background: rgba(210, 194, 232, 0.45);
   font-size: 30rpx;
 }
 .db-ctx__name {
@@ -866,7 +867,7 @@ function onOpenHuman() {
   min-width: 0;
   margin-left: 16rpx;
   font-size: 24rpx;
-  color: #1f2329;
+  color: $mc-ink;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -876,7 +877,7 @@ function onOpenHuman() {
   flex-shrink: 0;
   font-size: 24rpx;
   font-weight: 600;
-  color: #6e4bc4;
+  color: $mc-purple;
 }
 
 /* ── 消息画布 ── */
@@ -884,7 +885,7 @@ function onOpenHuman() {
   flex: 1;
   min-height: 0;
   width: 100%;
-  background: #fafbfd;
+  background: $mc-bg;
 }
 .db-canvas__inner {
   padding: 24rpx 28rpx 16rpx;
@@ -905,8 +906,8 @@ function onOpenHuman() {
   width: 96rpx;
   height: 96rpx;
   border-radius: 30rpx;
-  background: #f4f0fc;
-  border: 1rpx solid #e6defa;
+  background: $mc-lilac;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -915,13 +916,13 @@ function onOpenHuman() {
 .db-empty__title {
   font-size: 36rpx;
   font-weight: 600;
-  color: #161823;
+  color: $mc-ink;
 }
 .db-empty__sub {
   margin-top: 12rpx;
   font-size: 25rpx;
   line-height: 1.55;
-  color: #6b7280;
+  color: $mc-ink-2;
   text-align: center;
   max-width: 560rpx;
 }
@@ -938,19 +939,19 @@ function onOpenHuman() {
   justify-content: space-between;
   gap: 16rpx;
   padding: 24rpx 28rpx;
-  background: #ffffff;
-  border: 1rpx solid #eceef4;
+  background: $mc-paper;
+  border: 1rpx solid $mc-rule;
   border-radius: 24rpx;
-  box-shadow: 0 4rpx 16rpx rgba(17, 24, 39, 0.03);
+  box-shadow: 0 4rpx 16rpx rgba(42, 42, 46, 0.03);
 }
 .db-suggest:active {
-  background: #f6f3fd;
-  border-color: #dfd6f6;
+  background: $mc-lilac-tint;
+  border-color: $mc-lilac-line;
 }
 .db-suggest__text {
   flex: 1;
   font-size: 26rpx;
-  color: #1f2329;
+  color: $mc-ink;
   font-weight: 500;
   line-height: 1.4;
 }
@@ -958,18 +959,18 @@ function onOpenHuman() {
   margin-top: 26rpx;
   padding: 12rpx 22rpx;
   border-radius: 999rpx;
-  background: #f4f0fc;
-  border: 1rpx solid #e4dbf9;
+  background: $mc-lilac;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
   display: inline-flex;
   align-items: center;
   gap: 8rpx;
 }
 .db-empty__voice-hint:active {
-  background: #ebe3fa;
+  opacity: 0.8;
 }
 .db-empty__voice-text {
   font-size: 22rpx;
-  color: #5b38b2;
+  color: $mc-purple-deep;
   font-weight: 500;
 }
 
@@ -989,9 +990,9 @@ function onOpenHuman() {
   max-width: 82%;
   padding: 20rpx 26rpx;
   border-radius: 28rpx 28rpx 8rpx 28rpx;
-  background: #6e4bc4;
-  color: #ffffff;
-  box-shadow: 0 6rpx 18rpx rgba(110, 75, 196, 0.2);
+  background: $mc-purple;
+  color: $mc-paper;
+  box-shadow: 0 6rpx 18rpx rgba(110, 71, 176, 0.2);
   box-sizing: border-box;
   word-break: break-word;
 }
@@ -1012,12 +1013,12 @@ function onOpenHuman() {
   width: 100%;
   padding: 22rpx 26rpx;
   border-radius: 8rpx 28rpx 28rpx 28rpx;
-  background: #ffffff;
-  border: 1rpx solid #eceef4;
-  box-shadow: 0 4rpx 14rpx rgba(17, 24, 39, 0.03);
+  background: $mc-paper;
+  border: 1rpx solid $mc-rule;
+  box-shadow: 0 4rpx 14rpx rgba(42, 42, 46, 0.03);
   font-size: 27rpx;
   line-height: 1.62;
-  color: #1f2329;
+  color: $mc-ink;
   box-sizing: border-box;
   word-break: break-word;
 }
@@ -1029,13 +1030,13 @@ function onOpenHuman() {
   padding: 18rpx 24rpx;
 }
 .db-bubble-bot.is-error {
-  background: #fff5f5;
-  border-color: #fecaca;
+  background: $mc-danger-soft;
+  border-color: $mc-danger-line;
 }
 .db-caret {
   display: inline-block;
   margin-left: 2rpx;
-  color: #6e4bc4;
+  color: $mc-purple;
   font-size: 26rpx;
   animation: dbCaretBlink 0.9s steps(2, start) infinite;
 }
@@ -1053,9 +1054,9 @@ function onOpenHuman() {
   margin-top: 10rpx;
   padding: 4rpx 12rpx;
   border-radius: 8rpx;
-  background: #f3f4f6;
+  background: $mc-surface-soft;
   font-size: 21rpx;
-  color: #86909c;
+  color: $mc-mute;
 }
 .db-dots {
   display: flex;
@@ -1066,7 +1067,7 @@ function onOpenHuman() {
   width: 10rpx;
   height: 10rpx;
   border-radius: 50%;
-  background: #6e4bc4;
+  background: $mc-purple;
   animation: dbBounce 1.1s ease-in-out infinite;
 }
 .db-dots__item.d2 {
@@ -1089,7 +1090,7 @@ function onOpenHuman() {
 }
 .db-thinking-text {
   font-size: 24rpx;
-  color: #6b7280;
+  color: $mc-ink-2;
 }
 .db-refs {
   margin-top: 10rpx;
@@ -1102,13 +1103,13 @@ function onOpenHuman() {
   align-items: center;
   gap: 8rpx;
   font-size: 20rpx;
-  color: #9ca3af;
+  color: $mc-mute;
   word-break: break-all;
   line-height: 1.4;
 }
 .db-ref-copy {
   flex-shrink: 0;
-  color: #6e4bc4;
+  color: $mc-purple;
 }
 .db-actions {
   display: flex;
@@ -1122,16 +1123,16 @@ function onOpenHuman() {
   gap: 6rpx;
   padding: 14rpx 24rpx;
   border-radius: 999rpx;
-  background: #f4f0fc;
-  border: 1rpx solid #ddd3f8;
+  background: $mc-lilac;
+  border: 1rpx solid $mc-lilac-line;
 }
 .db-act-btn:active {
-  background: #ebe3fa;
+  opacity: 0.8;
 }
 .db-act-btn__text {
   font-size: 24rpx;
   font-weight: 500;
-  color: #6e4bc4;
+  color: $mc-purple;
   line-height: 1;
 }
 .db-msg-ops {
@@ -1149,14 +1150,14 @@ function onOpenHuman() {
   border-radius: 12rpx;
 }
 .db-op-btn:active {
-  background: #eef0f6;
+  background: $mc-surface-soft;
 }
 .db-op-btn.is-disabled {
   opacity: 0.45;
 }
 .db-op-btn__text {
   font-size: 22rpx;
-  color: #86909c;
+  color: $mc-mute;
   line-height: 1.3;
 }
 
@@ -1167,12 +1168,12 @@ function onOpenHuman() {
   align-items: center;
   justify-content: space-between;
   padding: 10rpx 28rpx;
-  background: #f4f0fc;
-  border-top: 1rpx solid #e6defa;
+  background: $mc-lilac;
+  border-top: 1rpx solid rgba(210, 194, 232, 0.7);
 }
 .db-totext-bar__text {
   font-size: 22rpx;
-  color: #5b38b2;
+  color: $mc-purple-deep;
   font-weight: 500;
 }
 .db-totext-bar__close {
@@ -1191,8 +1192,8 @@ function onOpenHuman() {
   gap: 12rpx;
   padding: 14rpx 24rpx calc(12rpx + constant(safe-area-inset-bottom));
   padding: 14rpx 24rpx calc(12rpx + env(safe-area-inset-bottom));
-  border-top: 1rpx solid #f0f1f6;
-  background: #ffffff;
+  border-top: 1rpx solid $mc-rule;
+  background: $mc-paper;
   box-sizing: border-box;
 }
 .db-chips {
@@ -1205,14 +1206,14 @@ function onOpenHuman() {
   margin-right: 14rpx;
   padding: 10rpx 22rpx;
   font-size: 24rpx;
-  color: #5b38b2;
-  background: #f4f0fc;
-  border: 1rpx solid #e4dbf9;
+  color: $mc-purple-deep;
+  background: $mc-lilac;
+  border: 1rpx solid rgba(210, 194, 232, 0.7);
   border-radius: 999rpx;
   box-sizing: border-box;
 }
 .db-chip:active {
-  background: #ebe3fa;
+  opacity: 0.8;
 }
 .db-composer {
   display: flex;
@@ -1220,8 +1221,8 @@ function onOpenHuman() {
   gap: 12rpx;
   padding: 10rpx 12rpx;
   border-radius: 999rpx;
-  background: #f5f6fa;
-  border: 1rpx solid #e8eaf2;
+  background: $mc-surface-soft;
+  border: 1rpx solid $mc-rule;
   box-sizing: border-box;
 }
 .db-input {
@@ -1231,11 +1232,11 @@ function onOpenHuman() {
   line-height: 60rpx;
   padding: 0 10rpx;
   font-size: 27rpx;
-  color: #1f2329;
+  color: $mc-ink;
   box-sizing: border-box;
 }
 .db-input__ph {
-  color: #9ca3af;
+  color: $mc-mute;
 }
 .db-tool-btn {
   width: 60rpx;
@@ -1247,10 +1248,10 @@ function onOpenHuman() {
   flex: none;
 }
 .db-tool-btn:active {
-  background: #e9ebf2;
+  background: $mc-rule;
 }
 .db-tool-btn.is-active {
-  background: #ebe3fa;
+  background: $mc-lilac;
 }
 .db-voice-hold {
   flex: 1;
@@ -1258,7 +1259,7 @@ function onOpenHuman() {
   height: 64rpx;
   padding: 0 20rpx;
   border-radius: 999rpx;
-  background: #6e4bc4;
+  background: $mc-purple;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1268,10 +1269,10 @@ function onOpenHuman() {
     opacity 0.2s ease;
 }
 .db-voice-hold.is-recording {
-  background: #5b38b2;
+  background: $mc-purple-deep;
 }
 .db-voice-hold.is-cancel {
-  background: #dc2626;
+  background: $mc-danger;
 }
 .db-voice-hold.is-totext {
   background: #4338ca;
@@ -1282,14 +1283,14 @@ function onOpenHuman() {
 .db-voice-hold__text {
   font-size: 26rpx;
   font-weight: 500;
-  color: #ffffff;
+  color: $mc-paper;
   line-height: 1;
 }
 .db-send-btn {
   width: 64rpx;
   height: 64rpx;
   border-radius: 50%;
-  background: #6e4bc4;
+  background: $mc-purple;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1308,7 +1309,7 @@ function onOpenHuman() {
   height: 64rpx;
   padding: 0 22rpx;
   border-radius: 999rpx;
-  background: #1f2329;
+  background: $mc-cta;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1321,7 +1322,7 @@ function onOpenHuman() {
 .db-stop-btn__text {
   font-size: 24rpx;
   font-weight: 500;
-  color: #ffffff;
+  color: $mc-paper;
   line-height: 1;
 }
 
@@ -1332,7 +1333,7 @@ function onOpenHuman() {
   right: 0;
   top: 0;
   bottom: 0;
-  background: rgba(17, 24, 39, 0.36);
+  background: rgba(42, 42, 46, 0.36);
   z-index: 20;
   display: flex;
 }
@@ -1340,8 +1341,8 @@ function onOpenHuman() {
   width: 76%;
   max-width: 560rpx;
   height: 100%;
-  background: #ffffff;
-  box-shadow: 16rpx 0 48rpx rgba(17, 24, 39, 0.14);
+  background: $mc-paper;
+  box-shadow: 16rpx 0 48rpx rgba(42, 42, 46, 0.14);
   display: flex;
   flex-direction: column;
   padding: 28rpx 24rpx calc(24rpx + env(safe-area-inset-bottom));
@@ -1357,7 +1358,7 @@ function onOpenHuman() {
 .db-drawer__title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #161823;
+  color: $mc-ink;
 }
 .db-drawer__close {
   width: 56rpx;
@@ -1374,7 +1375,7 @@ function onOpenHuman() {
   gap: 10rpx;
   height: 76rpx;
   border-radius: 22rpx;
-  background: #6e4bc4;
+  background: $mc-purple;
   margin-bottom: 24rpx;
 }
 .db-drawer__new:active {
@@ -1383,7 +1384,7 @@ function onOpenHuman() {
 .db-drawer__new-text {
   font-size: 26rpx;
   font-weight: 500;
-  color: #ffffff;
+  color: $mc-paper;
 }
 .db-drawer__list {
   flex: 1;
@@ -1395,7 +1396,7 @@ function onOpenHuman() {
 }
 .db-drawer__empty-text {
   font-size: 24rpx;
-  color: #9ca3af;
+  color: $mc-mute;
 }
 .db-drawer__group {
   margin-bottom: 22rpx;
@@ -1404,7 +1405,7 @@ function onOpenHuman() {
   display: block;
   padding: 8rpx 12rpx;
   font-size: 22rpx;
-  color: #86909c;
+  color: $mc-mute;
   font-weight: 500;
 }
 .db-drawer__item {
@@ -1417,10 +1418,10 @@ function onOpenHuman() {
   margin-top: 6rpx;
 }
 .db-drawer__item.is-active {
-  background: #f4f0fc;
+  background: $mc-lilac;
 }
 .db-drawer__item:active {
-  background: #f3f4f8;
+  background: $mc-surface-soft;
 }
 .db-drawer__item-main {
   flex: 1;
@@ -1431,7 +1432,7 @@ function onOpenHuman() {
 }
 .db-drawer__item-title {
   font-size: 26rpx;
-  color: #1f2329;
+  color: $mc-ink;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -1439,7 +1440,7 @@ function onOpenHuman() {
 }
 .db-drawer__item-meta {
   font-size: 21rpx;
-  color: #9ca3af;
+  color: $mc-mute;
 }
 .db-drawer__item-del {
   width: 52rpx;
@@ -1451,6 +1452,6 @@ function onOpenHuman() {
   flex-shrink: 0;
 }
 .db-drawer__item-del:active {
-  background: #fee2e2;
+  background: $mc-danger-soft;
 }
 </style>

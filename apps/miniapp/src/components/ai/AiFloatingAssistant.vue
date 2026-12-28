@@ -9,6 +9,7 @@ import {
   syncCurrentRoute,
 } from '@/composables/useAssistantSheet'
 import { createAssistantVoice } from '@/composables/useAssistantVoice'
+import { MC_COLORS } from '@/config/theme'
 import { consumeAiFabHint, isAiFabHiddenRoute } from '@/utils/ai-chat-helpers'
 import {
   clampAiFabTop,
@@ -468,7 +469,7 @@ onUnmounted(() => {
       @touchcancel="onFabTouchEnd"
     >
       <view class="aifab__spark">
-        <UiIcon name="spark" :size="28" color="#FFFFFF" />
+        <UiIcon name="spark" :size="28" :color="MC_COLORS.paper" />
       </view>
       <text class="aifab__label">小芬</text>
     </view>
@@ -487,7 +488,7 @@ onUnmounted(() => {
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .aifab-shell {
   position: relative;
   z-index: 420;
@@ -501,14 +502,14 @@ onUnmounted(() => {
   z-index: 419;
   padding: 12rpx 20rpx;
   border-radius: 999rpx;
-  background: #1f2329;
-  box-shadow: 0 10rpx 28rpx rgba(17, 24, 39, 0.22);
+  background: $mc-cta;
+  box-shadow: 0 10rpx 28rpx rgba(42, 42, 46, 0.22);
   animation: aifabHintIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .aifab-hint__text {
   font-size: 22rpx;
   font-weight: 500;
-  color: #ffffff;
+  color: $mc-paper;
   white-space: nowrap;
   line-height: 1;
 }
@@ -529,11 +530,11 @@ onUnmounted(() => {
   padding: 0 24rpx 0 14rpx;
   border-radius: 999rpx;
   background: rgba(255, 255, 255, 0.96);
-  border: 1.5rpx solid #e3daf8;
+  border: 1.5rpx solid $mc-lilac-line;
   cursor: pointer;
   box-shadow:
-    0 12rpx 32rpx rgba(110, 75, 196, 0.18),
-    0 2rpx 8rpx rgba(17, 24, 39, 0.06);
+    0 12rpx 32rpx rgba(110, 71, 176, 0.18),
+    0 2rpx 8rpx rgba(42, 42, 46, 0.06);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   display: inline-flex;
@@ -556,17 +557,17 @@ onUnmounted(() => {
 .aifab.is-dragging {
   transition: none;
   transform: scale(1.04);
-  box-shadow: 0 18rpx 40rpx rgba(110, 75, 196, 0.28);
+  box-shadow: 0 18rpx 40rpx rgba(110, 71, 176, 0.28);
 }
 .aifab.is-voice {
   transform: scale(1.06);
-  border-color: #6e4bc4;
+  border-color: $mc-purple;
 }
 .aifab__spark {
   width: 54rpx;
   height: 54rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #7c5ce0, #6e4bc4);
+  background: linear-gradient(135deg, $mc-purple-light, $mc-purple);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -575,7 +576,7 @@ onUnmounted(() => {
 .aifab__label {
   font-size: 25rpx;
   font-weight: 600;
-  color: #1f2329;
+  color: $mc-ink;
   letter-spacing: 0.5rpx;
   line-height: 1;
 }

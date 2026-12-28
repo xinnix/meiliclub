@@ -9,6 +9,7 @@ import { serviceDeskApi } from '@/api/serviceDesk'
 import { skinApi } from '@/api/skin'
 import { tipsApi } from '@/api/tips'
 import UiIcon from '@/components/UiIcon.vue'
+import { MC_COLORS } from '@/config/theme'
 
 /**
  * 小芬 · 今日为你卡（原首页 today-card 整块迁移）：
@@ -302,11 +303,11 @@ defineExpose({ refresh })
          右端仅 tips 态挂「换一换」（品牌句态无按钮） -->
     <view class="today-head">
       <view class="today-head-spark">
-        <UiIcon name="spark" :size="28" color="#FFFFFF" />
+        <UiIcon name="spark" :size="28" :color="MC_COLORS.paper" />
       </view>
       <text class="today-head-title">小芬 · 今日为你</text>
       <view v-if="showTipsLine" class="tip-refresh" @tap="shuffleTip">
-        <UiIcon name="refresh" :size="22" color="#8A8494" />
+        <UiIcon name="refresh" :size="22" :color="MC_COLORS.mute" />
         <text class="tip-refresh-text">换一换</text>
       </view>
     </view>
@@ -345,9 +346,9 @@ defineExpose({ refresh })
 <style lang="scss" scoped>
 /* 今日为你主卡：对齐全页 32rpx 轻奢卡（极淡雾紫顶→纯白 + 细描边 + 轻环境光） */
 .today-card {
-  background: linear-gradient(180deg, #faf7fd 0%, #ffffff 52%);
+  background: linear-gradient(180deg, $mc-lilac-tint 0%, $mc-paper 52%);
   border-radius: 32rpx;
-  border: 1rpx solid #eae4f4;
+  border: 1rpx solid rgba(210, 194, 232, 0.55);
   box-shadow: 0 8rpx 28rpx rgba(42, 42, 46, 0.04);
   padding: 28rpx;
 }
@@ -363,7 +364,7 @@ defineExpose({ refresh })
   width: 44rpx;
   height: 44rpx;
   border-radius: 50%;
-  background: linear-gradient(135deg, #7c5ce0, #6e4bc4);
+  background: linear-gradient(135deg, $mc-purple-light, $mc-purple);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -373,7 +374,7 @@ defineExpose({ refresh })
 .today-head-title {
   font-size: 26rpx;
   font-weight: 500;
-  color: #2a2a2e;
+  color: $mc-ink;
   letter-spacing: 1rpx;
 }
 
@@ -425,7 +426,7 @@ defineExpose({ refresh })
 
 .tip-refresh-text {
   font-size: 20rpx;
-  color: #8a8494;
+  color: $mc-mute;
 }
 
 /* 服务提醒：券临期/复测小字行，灰阶弱化明显低于衬线主句（禁大字/高亮/加粗） */
@@ -451,7 +452,7 @@ defineExpose({ refresh })
   width: 8rpx;
   height: 8rpx;
   border-radius: 50%;
-  background: #b7c85a;
+  background: $mc-lime;
   flex: none;
 }
 
@@ -459,7 +460,7 @@ defineExpose({ refresh })
   flex: 1;
   min-width: 0;
   font-size: 22rpx;
-  color: #5c5c64;
+  color: $mc-ink-2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -467,7 +468,7 @@ defineExpose({ refresh })
 
 .service-reminder-arrow {
   font-size: 22rpx;
-  color: #8a8a92;
+  color: $mc-mute;
   flex: none;
 }
 
@@ -494,6 +495,6 @@ defineExpose({ refresh })
 .chip-text {
   font-size: 22rpx;
   font-weight: 500;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 </style>

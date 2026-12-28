@@ -28,7 +28,7 @@ const blocks = computed(() => parseLightMarkdown(props.content))
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .aimd {
   display: flex;
   flex-direction: column;
@@ -39,13 +39,13 @@ const blocks = computed(() => parseLightMarkdown(props.content))
   align-items: flex-start;
   line-height: 1.62;
   font-size: 27rpx;
-  color: #1f2329;
+  color: $mc-ink;
 }
 .aimd__block.is-heading {
   margin-top: 4rpx;
   font-size: 29rpx;
   font-weight: 600;
-  color: #161823;
+  color: $mc-ink;
 }
 .aimd__block.is-ul,
 .aimd__block.is-ol {
@@ -54,7 +54,7 @@ const blocks = computed(() => parseLightMarkdown(props.content))
 }
 .aimd__marker {
   flex: none;
-  color: #6e4bc4;
+  color: $mc-purple;
   font-weight: 600;
   line-height: 1.62;
 }
@@ -66,15 +66,15 @@ const blocks = computed(() => parseLightMarkdown(props.content))
 }
 .aimd__span.is-bold {
   font-weight: 600;
-  color: #161823;
+  color: $mc-ink;
 }
 .aimd__span.is-code {
   display: inline;
   padding: 2rpx 10rpx;
   margin: 0 4rpx;
   border-radius: 8rpx;
-  background: #f3effb;
-  color: #5b38b2;
+  background: $mc-lilac;
+  color: $mc-purple-deep;
   font-size: 24rpx;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
