@@ -476,10 +476,14 @@ describe('AcquisitionLinkService.customers / statistic / quota / syncList', () =
     const { service, wecomApi } = makeService({
       acquisitionLink: { findUnique: vi.fn(async () => ACTIVE_RECORD) },
     });
+    const now = new Date();
+    const utc8Now = new Date(now.getTime() + 8 * 3600 * 1000);
+    const endDate = utc8Now.toISOString().slice(0, 10);
+    const startDate = new Date(utc8Now.getTime() - 4 * 86_400_000).toISOString().slice(0, 10);
     const res = await service.statistic({
       id: 'al1',
-      startDate: '2026-12-20',
-      endDate: '2026-12-24',
+      startDate,
+      endDate,
     });
     expect(res).toMatchObject({ clickLinkCustomerCnt: 10, newCustomerCnt: 3 });
     expect(wecomApi.getAcquisitionStatistic).toHaveBeenCalled();

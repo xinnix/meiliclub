@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ValidationException } from '../../../core/exceptions';
 import { deriveLedgerShareStates, isLedgerFullySettled } from './profit-sharing-batch.helpers';
 import { ProfitSharingBatchService, SETTLEMENT_BATCH_ERRORS } from './profit-sharing-batch.service';
@@ -335,6 +335,15 @@ describe('ProfitSharingBatchService.previewBatchCandidates', () => {
 });
 
 describe('ProfitSharingBatchService.createBatch', () => {
+  // 批次号按真实时钟生成 PBYYYYMMDD-000N；冻结时间保证夹具/断言不随跨天腐烂
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('正常创建 DRAFT 批次 + 份额明细快照，生成 PBYYYYMMDD-000N 批次号', async () => {
     const { service, prisma } = createHarness({
       ledgers: [ledgerRow({ id: 'l1' }), ledgerRow({ id: 'l2', dealerAmountFen: 700 })],
