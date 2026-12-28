@@ -18,11 +18,11 @@ import {
   EXAMPLE_GUIDE_STORES_RESPONSE,
   EXAMPLE_INSPECT_RESULT,
   EXAMPLE_PRODUCTS_PAGE,
+  EXAMPLE_NOTIFY_STAFF_WECOM_REQUEST,
+  EXAMPLE_NOTIFY_STAFF_WECOM_RESPONSE,
   EXAMPLE_STAFF_TICKET_PAYLOAD,
   EXAMPLE_STAFF_BIND_WECOM_IDENTITY_REQUEST,
   EXAMPLE_STAFF_BIND_WECOM_IDENTITY_RESPONSE,
-  EXAMPLE_STAFF_WECOM_SESSION_REQUEST,
-  EXAMPLE_STAFF_WECOM_SESSION_RESPONSE,
   EXAMPLE_VERIFY_RESULT,
   ExpertsPageSchema,
   GuideOverviewResponseSchema,
@@ -33,6 +33,10 @@ import {
   GuideSetStoresRequestSchema,
   GuideSetStoresResponseSchema,
   GuideOverviewQuerySchema,
+  NOTIFY_STAFF_WECOM_ENDPOINT,
+  NOTIFY_STAFF_WECOM_SCOPE,
+  NotifyStaffWecomRequestSchema,
+  NotifyStaffWecomResponseSchema,
   OPEN_MALL_SCOPES,
   OPEN_WRITE_ENDPOINTS,
   OPEN_WRITE_SCOPES,
@@ -47,13 +51,10 @@ import {
   STAFF_BIND_WECOM_IDENTITY_ENDPOINT,
   STAFF_BIND_WECOM_IDENTITY_REASONS,
   STAFF_BIND_WECOM_IDENTITY_SCOPE,
-  STAFF_WECOM_SESSION_ENDPOINT,
   StaffBindWecomIdentityRequestSchema,
   StaffBindWecomIdentityResponseSchema,
   StaffQuerySchema,
   StaffTicketPayloadSchema,
-  StaffWecomSessionRequestSchema,
-  StaffWecomSessionResponseSchema,
   VerifyResultSchema,
   buildSignaturePayload,
 } from './open-mall-contract.js';
@@ -309,10 +310,14 @@ describe('开放通道 scope 黄金清单契约（防两仓漂移）', () => {
     expect(OPEN_MALL_SCOPES[i + 1]).toBe('staff:ticket');
   });
 
-  it('黄金清单包含 write:person_bind（企微身份绑定写回，与 mono 顺序一致）', () => {
-    const i = OPEN_MALL_SCOPES.indexOf('write:person_bind');
-    expect(i).toBeGreaterThan(0);
-    expect(OPEN_MALL_SCOPES[i - 1]).toBe('write:guide_stores');
+  it('黄金清单包含 write:person_bind 与 write:staff_notify（共 17 项，与 mono 顺序一致）', () => {
+    expect(OPEN_MALL_SCOPES).toHaveLength(17);
+    const bindIdx = OPEN_MALL_SCOPES.indexOf('write:person_bind');
+    expect(bindIdx).toBeGreaterThan(0);
+    expect(OPEN_MALL_SCOPES[bindIdx - 1]).toBe('write:guide_stores');
+    const notifyIdx = OPEN_MALL_SCOPES.indexOf('write:staff_notify');
+    expect(notifyIdx).toBe(bindIdx + 1);
+    expect(OPEN_MALL_SCOPES[OPEN_MALL_SCOPES.length - 1]).toBe('write:staff_notify');
   });
 
   it('契约内所有 scope 常量均 ∈ 黄金清单', () => {
@@ -322,31 +327,104 @@ describe('开放通道 scope 黄金清单契约（防两仓漂移）', () => {
       ...Object.values(OPEN_WRITE_SCOPES),
       STAFF_TICKET_SCOPE,
       STAFF_BIND_WECOM_IDENTITY_SCOPE,
+      NOTIFY_STAFF_WECOM_SCOPE,
     ]) {
       expect(golden.has(scope)).toBe(true);
     }
   });
 });
 
-describe('员工端企微登录契约 staff_wecom_session（mono → meiliclub 入站签名端点）', () => {
-  it('端点路径钉死（全局 prefix api + open/staff/wecom-session）', () => {
-    expect(STAFF_WECOM_SESSION_ENDPOINT).toBe('/api/open/staff/wecom-session');
+describe('员工企微通知统一推送契约 notify_staff_wecom（meiliclub → mono 开放写入端点）', () => {
+  it('端点路径与 scope 钉死（mono 侧同名同路径）', () => {
+    expect(NOTIFY_STAFF_WECOM_ENDPOINT).toBe('/open/mall/notify/staff-wecom');
+    expect(NOTIFY_STAFF_WECOM_SCOPE).toBe('write:staff_notify');
   });
 
   it('请求/响应示例通过 schema', () => {
-    expect(StaffWecomSessionRequestSchema.parse(EXAMPLE_STAFF_WECOM_SESSION_REQUEST)).toEqual(
-      EXAMPLE_STAFF_WECOM_SESSION_REQUEST,
+    expect(NotifyStaffWecomRequestSchema.parse(EXAMPLE_NOTIFY_STAFF_WECOM_REQUEST)).toEqual(
+      EXAMPLE_NOTIFY_STAFF_WECOM_REQUEST,
     );
-    expect(StaffWecomSessionResponseSchema.parse(EXAMPLE_STAFF_WECOM_SESSION_RESPONSE)).toEqual(
-      EXAMPLE_STAFF_WECOM_SESSION_RESPONSE,
+    expect(NotifyStaffWecomResponseSchema.parse(EXAMPLE_NOTIFY_STAFF_WECOM_RESPONSE)).toEqual(
+      EXAMPLE_NOTIFY_STAFF_WECOM_RESPONSE,
     );
   });
 
-  it('请求 code 空串/超长被拒，响应 userid 空串被拒', () => {
-    expect(StaffWecomSessionRequestSchema.safeParse({ code: '' }).success).toBe(false);
-    expect(StaffWecomSessionRequestSchema.safeParse({ code: 'x'.repeat(513) }).success).toBe(false);
-    expect(StaffWecomSessionRequestSchema.safeParse({ code: 'x'.repeat(512) }).success).toBe(true);
-    expect(StaffWecomSessionResponseSchema.safeParse({ userid: '' }).success).toBe(false);
+  it('请求 schema：msgType 默认 template_card、字符串 trim、边界与可选字段校验', () => {
+    expect(
+      NotifyStaffWecomRequestSchema.parse({
+        wecomUserId: '  zhangxl  ',
+        title: ' 新顾客绑定 ',
+        body: ' 顾客「小美」已绑定 ',
+      }),
+    ).toEqual({
+      wecomUserId: 'zhangxl',
+      msgType: 'template_card',
+      title: '新顾客绑定',
+      body: '顾客「小美」已绑定',
+    });
+    expect(
+      NotifyStaffWecomRequestSchema.parse({
+        wecomUserId: 'zhangxl',
+        msgType: 'text',
+        title: 't',
+        body: 'b',
+      }).msgType,
+    ).toBe('text');
+
+    expect(
+      NotifyStaffWecomRequestSchema.safeParse({ wecomUserId: '   ', title: 't', body: 'b' })
+        .success,
+    ).toBe(false);
+    expect(
+      NotifyStaffWecomRequestSchema.safeParse({ wecomUserId: 'u', title: '', body: 'b' }).success,
+    ).toBe(false);
+    expect(
+      NotifyStaffWecomRequestSchema.safeParse({ wecomUserId: 'u', title: 't', body: '' }).success,
+    ).toBe(false);
+    expect(
+      NotifyStaffWecomRequestSchema.safeParse({
+        wecomUserId: 'u',
+        msgType: 'markdown',
+        title: 't',
+        body: 'b',
+      }).success,
+    ).toBe(false);
+    expect(
+      NotifyStaffWecomRequestSchema.safeParse({
+        wecomUserId: 'u',
+        title: 't',
+        body: 'b',
+        brandId: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      NotifyStaffWecomRequestSchema.safeParse({
+        wecomUserId: 'u',
+        title: 't',
+        body: 'b',
+        avatarUrl: 'not-a-url',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('响应 schema：status 仅收 SENT/SKIPPED/FAILED，error 最长 500', () => {
+    for (const status of ['SENT', 'SKIPPED', 'FAILED'] as const) {
+      expect(NotifyStaffWecomResponseSchema.parse({ status })).toEqual({ status });
+    }
+    expect(
+      NotifyStaffWecomResponseSchema.parse({
+        status: 'SENT',
+        error: 'FALLBACK_TEXT: 卡片被拒(errcode=90207)',
+      }),
+    ).toEqual({
+      status: 'SENT',
+      error: 'FALLBACK_TEXT: 卡片被拒(errcode=90207)',
+    });
+    expect(NotifyStaffWecomResponseSchema.safeParse({ status: 'PENDING' }).success).toBe(false);
+    expect(
+      NotifyStaffWecomResponseSchema.safeParse({ status: 'FAILED', error: 'x'.repeat(501) })
+        .success,
+    ).toBe(false);
   });
 });
 
@@ -455,16 +533,5 @@ describe('人员主档批 2 契约可选字段（向后兼容）', () => {
         `personExtId=${JSON.stringify(bad)} 应被拒`,
       ).toBe(false);
     }
-  });
-
-  it('wecom-session 响应 mobile 可选：旧响应缺省仍通过，带值也通过', () => {
-    const oldResp = StaffWecomSessionResponseSchema.parse({ userid: 'zhangxl' });
-    expect(oldResp.mobile).toBeUndefined();
-
-    const newResp = StaffWecomSessionResponseSchema.parse({
-      userid: 'zhangxl',
-      mobile: '13800000001',
-    });
-    expect(newResp.mobile).toBe('13800000001');
   });
 });

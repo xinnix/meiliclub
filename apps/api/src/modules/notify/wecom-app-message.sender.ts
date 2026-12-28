@@ -1,6 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { SettingsService } from '../settings/settings.service';
 import { WecomApiService } from '../wecom/services/wecom-api.service';
+import { StaffMonoClientService } from '../staff/services/staff-mono-client.service';
+import { ItemcodeConfigError } from '../itemcode/services/itemcode-client.service';
 
 /** 单条应用消息投递结果（与 Notification.status 对齐：SENT / SKIPPED / FAILED） */
 export type WecomSendStatus = 'SENT' | 'SKIPPED' | 'FAILED';
@@ -185,9 +187,11 @@ export function classifyWecomSendFailure(error: unknown): WecomSendResult {
 }
 
 /**
- * 企微应用消息发送器（通知中心 P0）。
- * 把 WecomApiService.sendMessage 包成「给员工发模板卡片」：读取主应用三键凭据 →
- * 取 access_token（Redis 缓存）→ message/send → 按 errcode 归类 SENT/SKIPPED/FAILED。
+ * 企微应用消息发送器（通知中心 P0；支持 direct | mono 双模式）。
+ * - direct（默认）：读取本品牌企微主应用三键凭据 → 取 access_token（Redis 缓存）→ message/send →
+ *   按 errcode 归类 SENT/SKIPPED/FAILED（90207/90206/40058 降级纯文本）；
+ * - mono：经中台集团企微应用统一推送（POST /open/mall/notify/staff-wecom），透传 SENT/SKIPPED/FAILED
+ *   与 FALLBACK_TEXT 标记，ItemcodeConfigError → SKIPPED、其他错误 → FAILED（支持重试）。
  * 不抛异常：一切失败收敛为 WecomSendResult，由 NotifyService 落库。
  */
 @Injectable()
@@ -197,11 +201,16 @@ export class WecomAppMessageSender {
   constructor(
     private readonly settings: SettingsService,
     private readonly wecomApi: WecomApiService,
+    @Optional() private readonly monoClient?: StaffMonoClientService,
   ) {}
 
   async sendStaffCard(wecomUserid: string, card: StaffCardInput): Promise<WecomSendResult> {
     if (!wecomUserid) {
       return { status: 'SKIPPED', error: 'SKIPPED_NO_WECOM_USERID' };
+    }
+
+    if (this.settings.get('NOTIFY_WECOM_DELIVERY_MODE')?.trim() === 'mono') {
+      return this.sendViaMono(wecomUserid, card);
     }
 
     const corpId = this.settings.get('WX_WORK_CORP_ID') ?? '';
@@ -239,6 +248,46 @@ export class WecomAppMessageSender {
         `企微应用消息发送未成功 touser=${wecomUserid} status=${result.status}: ${result.error ?? ''}`,
       );
       return result;
+    }
+  }
+
+  /** mono 模式：委托中台集团企微应用统一发送（POST /open/mall/notify/staff-wecom） */
+  private async sendViaMono(wecomUserid: string, card: StaffCardInput): Promise<WecomSendResult> {
+    if (!this.monoClient) {
+      return { status: 'SKIPPED', error: 'SKIPPED_MONO_CLIENT_UNAVAILABLE' };
+    }
+
+    const rawBrandId = Number(this.settings.get('ITEMCODE_BRAND_ID'));
+    const brandId = Number.isInteger(rawBrandId) && rawBrandId > 0 ? rawBrandId : undefined;
+    const brandName = this.settings.get('NOTIFY_BRAND_NAME')?.trim() || undefined;
+    const avatarUrl =
+      typeof card.avatarUrl === 'string' && card.avatarUrl.trim()
+        ? card.avatarUrl.trim()
+        : undefined;
+
+    try {
+      const res = await this.monoClient.sendStaffWecomNotify({
+        wecomUserId: wecomUserid,
+        msgType: 'template_card',
+        title: card.title,
+        body: card.body,
+        ...(card.appid ? { appid: card.appid } : {}),
+        ...(card.page ? { page: card.page } : {}),
+        ...(brandId ? { brandId } : {}),
+        ...(brandName ? { brandName } : {}),
+        ...(avatarUrl ? { avatarUrl } : {}),
+      });
+      return {
+        status: res.status,
+        ...(res.error ? { error: res.error } : {}),
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (err instanceof ItemcodeConfigError) {
+        return { status: 'SKIPPED', error: msg.slice(0, 500) };
+      }
+      this.logger.warn(`企微应用消息经中台发送未成功 touser=${wecomUserid} status=FAILED: ${msg}`);
+      return { status: 'FAILED', error: msg.slice(0, 500) };
     }
   }
 

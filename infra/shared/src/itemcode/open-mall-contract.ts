@@ -367,36 +367,52 @@ export const MALL_NOTIFY_ENDPOINTS = {
 } as const;
 
 // ============================================
-// 员工端企微登录：wx.qy.login code → 企微成员 userid
+// 员工企微通知统一推送（meiliclub → mono 开放写入端点）
 //
-// 方向：luolifen-mono → meiliclub（mono 用现有出站发件箱同款签名凭据 POST）。
-// 企微凭据与调用统一收进 meiliclub（平台参数 WX_WORK_CORP_ID/SECRET 须为关联
-// 员工端小程序的自建应用）。鉴权复用开放通道签名头（X-App-Id/X-Timestamp/
-// X-Nonce/X-Sign），错误：401 验签失败 / 400 参数或企微业务错误 / 502-503 上游或未配置。
-// code 一次性、5 分钟有效；不落库、不进日志。
+// 背景：企微「1 + N」分层架构下，多品牌共享的集团员工自建应用归 luolifen-mono，
+// 各品牌商城通知中心在 NOTIFY_WECOM_DELIVERY_MODE=mono 时通过本端点由集团应用统一推送。
+// 方向：meiliclub → luolifen-mono，沿用开放通道签名头/凭据/错误约定。
+// scope = write:staff_notify（中文标签「员工企微通知推送」）。两仓同步维护。
 // ============================================
 
-export const STAFF_WECOM_SESSION_ENDPOINT = '/api/open/staff/wecom-session';
+export const NOTIFY_STAFF_WECOM_ENDPOINT = '/open/mall/notify/staff-wecom';
+export const NOTIFY_STAFF_WECOM_SCOPE = 'write:staff_notify';
 
-export const StaffWecomSessionRequestSchema = z.object({
-  /** wx.qy.login 返回的一次性 code */
-  code: z.string().min(1).max(512),
+export const NotifyStaffWecomRequestSchema = z.object({
+  wecomUserId: z.string().trim().min(1).max(128),
+  msgType: z.enum(['template_card', 'text']).default('template_card'),
+  title: z.string().trim().min(1).max(128),
+  body: z.string().trim().min(1).max(1024),
+  appid: z.string().trim().min(1).max(64).optional(),
+  page: z.string().trim().max(256).optional(),
+  brandId: z.number().int().positive().optional(),
+  brandName: z.string().trim().max(32).optional(),
+  avatarUrl: z.string().trim().url().max(1024).optional(),
+  dedupeKey: z.string().trim().max(128).optional(),
 });
-export type StaffWecomSessionRequest = z.infer<typeof StaffWecomSessionRequestSchema>;
+export type NotifyStaffWecomRequest = z.infer<typeof NotifyStaffWecomRequestSchema>;
 
-export const StaffWecomSessionResponseSchema = z.object({
-  /** 企微成员 userid（非 openid） */
-  userid: z.string().min(1),
-  /** 企微通讯录手机号（人员主档批 2 契约，批 3 登录/配对用；旧响应无此字段，可选） */
-  mobile: z.string().optional(),
+export const NotifyStaffWecomResponseSchema = z.object({
+  status: z.enum(['SENT', 'SKIPPED', 'FAILED']),
+  error: z.string().max(500).optional(),
 });
-export type StaffWecomSessionResponse = z.infer<typeof StaffWecomSessionResponseSchema>;
+export type NotifyStaffWecomResponse = z.infer<typeof NotifyStaffWecomResponseSchema>;
 
-export const EXAMPLE_STAFF_WECOM_SESSION_REQUEST: StaffWecomSessionRequest = {
-  code: 'qywx_login_code_example',
+export const EXAMPLE_NOTIFY_STAFF_WECOM_REQUEST: NotifyStaffWecomRequest = {
+  wecomUserId: 'zhangxl',
+  msgType: 'template_card',
+  title: '新顾客绑定',
+  body: '顾客「小美」已绑定为您的新顾客（滨江店）',
+  appid: 'wx379969ae538733fc',
+  page: 'pages/customer/detail?id=user_1',
+  brandId: 1,
+  brandName: '美丽俱乐部',
+  avatarUrl: 'https://cdn.example.com/images/contact-avatar/a.jpg',
+  dedupeKey: 'STAFF.BEAUTICIAN_BOUND:evt_1',
 };
-export const EXAMPLE_STAFF_WECOM_SESSION_RESPONSE: StaffWecomSessionResponse = {
-  userid: 'zhangxl',
+
+export const EXAMPLE_NOTIFY_STAFF_WECOM_RESPONSE: NotifyStaffWecomResponse = {
+  status: 'SENT',
 };
 
 // ============================================
@@ -683,6 +699,7 @@ export const OPEN_MALL_SCOPES = [
   'staff:ticket',
   'write:guide_stores',
   'write:person_bind',
+  'write:staff_notify',
 ] as const;
 
 /** 只读查询端点对应的作用域值(open_app_credential.scopes) */

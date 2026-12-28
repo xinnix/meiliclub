@@ -268,8 +268,30 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'business',
     label: '员工通知推送',
     description:
-      '员工端企微应用消息推送开关与跳转小程序配置（通知中心）；仅影响站外推送，不影响业务数据',
+      '员工端企微应用消息推送模式、开关与跳转小程序配置（通知中心）；仅影响站外推送，不影响业务数据',
     fields: [
+      {
+        key: 'NOTIFY_WECOM_DELIVERY_MODE',
+        label: '企微通知投递模式',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        defaultValue: 'direct',
+        options: [
+          { label: '直连本品牌企微应用（direct，默认）', value: 'direct' },
+          { label: '经中台集团企微应用统一推送（mono，多品牌推荐）', value: 'mono' },
+        ],
+        help: 'direct（默认）由本品牌企微自建应用直接发送（供单品牌或 weSale 独立部署）；mono 经中台集团企微应用统一发送（供罗丽芬多品牌部署，需一物一码对接启用且凭据勾选 write:staff_notify）',
+      },
+      {
+        key: 'NOTIFY_BRAND_NAME',
+        label: '通知卡片品牌来源名',
+        type: 'text',
+        isSecret: false,
+        optional: true,
+        placeholder: '例如：美丽俱乐部',
+        help: 'mono 推送模式下展示在企微模板卡片来源栏（source.desc，最多 12 字）用于区分来源品牌；留空则不显示',
+      },
       {
         key: 'NOTIFY_BEAUTICIAN_BOUND_ENABLED',
         label: '新顾客绑定通知',
@@ -286,7 +308,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         defaultValue: 'wx379969ae538733fc',
         optional: true,
-        help: '通知卡片点击跳转的员工端小程序（staffapp）AppID，须已关联到当前企微自建应用；留空默认 wx379969ae538733fc。须先在微信公众平台（小程序账号）「账号设置-关联设置-关联的企业微信」绑定本企业，并在企微管理后台对应自建应用里确认已关联该小程序，否则报 90206/90207 invalid miniprogram appid（此时通知会降级纯文本发送并在通知记录标红，修复后点重试可重发卡片）',
+        help: '通知卡片点击跳转的员工端小程序（staffapp）AppID；留空默认 wx379969ae538733fc。direct 模式下须已关联到本品牌企微自建应用；多品牌场景（mono 模式）下员工登录、首次 OAuth2 授权与统一员工通知由中台集团企微应用承载，须在中台集团自建应用关联该小程序，否则报 90206/90207 invalid miniprogram appid（此时通知会降级纯文本发送并在通知记录标红，修复后点重试可重发卡片）',
       },
       {
         key: 'NOTIFY_PROFIT_SHARING_ENABLED',
@@ -556,7 +578,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
     kind: 'system',
     label: '企业微信（主应用）',
     description:
-      '主应用的收发凭据都在本组：Secret 用于发消息（活码、群发、JS-SDK/OAuth、员工同步、KF 转接通知），回调 Token/EncodingAESKey 用于统一回调 URL（/api/wecom/callback）的收消息验签（同时接收自建应用事件与微信客服 kf_msg_or_event）。微信客服的 Secret / 回调 Token / EncodingAESKey 及侧边栏 Secret 留空即自动复用主应用配置',
+      '本组为品牌运营应用（侧边栏、微信客服、活码/群码/获客链接、欢迎语、群发/朋友圈、经营洞察机器人）的收发凭据：Secret 用于发消息（活码、群发、JS-SDK、员工同步、KF 转接通知），回调 Token/EncodingAESKey 用于统一回调 URL（/api/wecom/callback）的收消息验签（同时接收自建应用事件与微信客服 kf_msg_or_event）。微信客服的 Secret / 回调 Token / EncodingAESKey 及侧边栏 Secret 留空即自动复用主应用配置。多品牌场景下员工登录、首次 OAuth2 授权与统一员工通知由中台集团企微应用承载',
     guideLabel: '企业微信管理后台',
     guideUrl: 'https://work.weixin.qq.com',
     fields: [
