@@ -26,6 +26,28 @@ function createCartService(opts?: { existing?: any; count?: number; product?: an
 }
 
 describe('CartService', () => {
+  it('list：商品 select 透出 stock（售罄态感知）', async () => {
+    const { service, cartItem } = createCartService();
+
+    await service.list('u1');
+
+    expect(cartItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1' },
+        include: {
+          product: {
+            select: expect.objectContaining({
+              id: true,
+              priceFen: true,
+              status: true,
+              stock: true,
+            }),
+          },
+        },
+      }),
+    );
+  });
+
   it('add：新商品建行', async () => {
     const { service, cartItem } = createCartService();
 

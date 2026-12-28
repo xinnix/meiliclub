@@ -12,6 +12,8 @@ export interface CartItem {
   createdAt?: string
   product?: Pick<MallProduct, 'id' | 'name' | 'slug' | 'coverImage' | 'priceFen'> & {
     status?: string
+    /** 售卖库存；null/缺省 = 不限（或旧后端未返回），0 = 售罄 */
+    stock?: number | null
   }
 }
 

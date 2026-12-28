@@ -42,6 +42,7 @@ export class CartService {
             coverImage: true,
             priceFen: true,
             status: true,
+            stock: true,
           },
         },
       },

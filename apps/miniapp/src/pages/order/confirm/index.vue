@@ -149,10 +149,10 @@ async function init() {
         ? all.filter((i) => fromCartIds.value.includes(i.id))
         : all
       cartItems.value = picked
-        .filter((i) => i.product && i.product.status === 'ACTIVE')
+        .filter((i) => i.product && i.product.status === 'ACTIVE' && i.product.stock !== 0)
         .map((i) => ({ cartId: i.id, product: i.product!, quantity: i.quantity }))
       if (!cartItems.value.length) {
-        errorMsg.value = '所选商品已下架或购物车为空'
+        errorMsg.value = '所选商品已下架或售罄，或购物车为空'
       }
       addresses.value = addressRes.data || []
       selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
