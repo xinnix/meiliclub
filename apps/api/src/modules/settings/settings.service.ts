@@ -203,6 +203,17 @@ export class SettingsService implements OnModuleInit {
     clearSet: Set<string>,
   ): void {
     if (!['wepay', 'wepay_sp', 'profit_sharing'].includes(group)) return;
+    // 分账手续费率：仅接受 0–10000 整数 bps（留空/清除走默认值 60）
+    if (group === 'wepay' && !clearSet.has('PROFIT_SHARING_FEE_BPS')) {
+      const feeRaw = values['PROFIT_SHARING_FEE_BPS'];
+      if (feeRaw !== null && feeRaw !== undefined && String(feeRaw).trim() !== '') {
+        const feeText = String(feeRaw).trim();
+        const feeNum = Number(feeText);
+        if (!/^\d+$/.test(feeText) || feeNum > 10000) {
+          throw new BadRequestException('分账手续费率须为 0–10000 之间的整数（bps，60 = 0.6%）');
+        }
+      }
+    }
     const effective = (key: string): string => {
       if (clearSet.has(key)) return '';
       const incoming = values[key];

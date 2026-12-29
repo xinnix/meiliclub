@@ -170,6 +170,9 @@ const PREVIEW = {
       orderNo: 'ORD20261216001',
       source: 'MINIAPP' as const,
       calcBaseFen: 100000,
+      feeRateBps: 60,
+      feeAmountFen: 600,
+      distributableBaseFen: 99400,
       amountFen: 12500,
       recordedAt: '2026-12-16T03:00:00.000Z',
     },
@@ -287,6 +290,8 @@ describe('批量分账页列表', () => {
       ),
     );
     expect(await screen.findByText('ORD20261216001')).toBeInTheDocument();
+    expect(screen.getAllByText('手续费 / 可分配').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/可分配 ¥994\.00/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/已选 2 笔 · 合计/)).toBeInTheDocument();
 
     // 取消勾选第一条候选

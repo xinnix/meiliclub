@@ -8,6 +8,10 @@ import {
   PROFIT_SHARING_BILL_ENABLED_KEY,
   PROFIT_SHARING_CAP_BPS_DEFAULT,
   PROFIT_SHARING_CAP_BPS_KEY,
+  PROFIT_SHARING_FEE_BPS_DEFAULT,
+  PROFIT_SHARING_FEE_BPS_KEY,
+  PROFIT_SHARING_FEE_BPS_MAX,
+  normalizeFeeRateBps,
   PROFIT_SHARING_ENABLED_KEY,
   PROFIT_SHARING_MAX_RETRY_DEFAULT,
   PROFIT_SHARING_MAX_RETRY_KEY,
@@ -780,5 +784,75 @@ describe('员工端分账明细列表契约', () => {
       },
     };
     expect(StaffSettlementLedgerListResultSchema.parse(result)).toEqual(result);
+  });
+});
+
+describe('分账手续费契约（PROFIT_SHARING_FEE_BPS）', () => {
+  it('常量口径：键名 / 默认 60 / 上限 10000', () => {
+    expect(PROFIT_SHARING_FEE_BPS_KEY).toBe('PROFIT_SHARING_FEE_BPS');
+    expect(PROFIT_SHARING_FEE_BPS_DEFAULT).toBe(60);
+    expect(PROFIT_SHARING_FEE_BPS_MAX).toBe(10000);
+  });
+
+  it('normalizeFeeRateBps：缺省/非法回退 0；取整；截断上限', () => {
+    expect(normalizeFeeRateBps(undefined)).toBe(0);
+    expect(normalizeFeeRateBps(null)).toBe(0);
+    expect(normalizeFeeRateBps('')).toBe(0);
+    expect(normalizeFeeRateBps(0)).toBe(0);
+    expect(normalizeFeeRateBps(60)).toBe(60);
+    expect(normalizeFeeRateBps('60')).toBe(60);
+    expect(normalizeFeeRateBps(60.9)).toBe(60);
+    expect(normalizeFeeRateBps(-5)).toBe(0);
+    expect(normalizeFeeRateBps('abc')).toBe(0);
+    expect(normalizeFeeRateBps(20000)).toBe(10000);
+  });
+
+  it('ProfitSharingLedgerSchema 兼容存量数据（手续费字段可缺省）并接受新字段', () => {
+    const ledger = {
+      id: 'l1',
+      orderId: 'o1',
+      orderNo: 'WS1',
+      source: 'MINIAPP',
+      calcBaseFen: 10000,
+      payeeType: 'BRAND',
+      dealerRateBps: 1000,
+      dealerAmountFen: 1000,
+      storeRateBps: 500,
+      storeAmountFen: 500,
+      beauticianRateBps: 0,
+      beauticianAmountFen: 0,
+      brandAmountFen: 8500,
+      dealerExternalId: null,
+      storeExternalId: null,
+      beauticianExternalId: null,
+      storeId: null,
+      dealerId: null,
+      dealerMerchantId: null,
+      storeMerchantId: null,
+      status: 'PENDING',
+      settledAt: null,
+      settledBy: null,
+      settleNote: null,
+      ruleSnapshot: null,
+      recordedAt: '2026-12-19T09:00:00.000Z',
+      updatedAt: '2026-12-19T09:00:00.000Z',
+      dealerSettleState: 'PENDING',
+      storeSettleState: 'PENDING',
+      beauticianSettleState: 'PENDING',
+      dealerBatchNo: null,
+      storeBatchNo: null,
+      beauticianBatchNo: null,
+    };
+    // 旧数据缺省手续费字段仍可解析
+    expect(ProfitSharingLedgerSchema.safeParse(ledger).success).toBe(true);
+    // 新数据带手续费字段
+    expect(
+      ProfitSharingLedgerSchema.safeParse({
+        ...ledger,
+        feeRateBps: 60,
+        feeAmountFen: 60,
+        distributableBaseFen: 9940,
+      }).success,
+    ).toBe(true);
   });
 });

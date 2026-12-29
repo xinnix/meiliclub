@@ -8,6 +8,9 @@ import {
 import {
   PROFIT_SHARING_CAP_BPS_DEFAULT,
   PROFIT_SHARING_CAP_BPS_KEY,
+  PROFIT_SHARING_FEE_BPS_DEFAULT,
+  PROFIT_SHARING_FEE_BPS_KEY,
+  PROFIT_SHARING_FEE_BPS_MAX,
   normalizeRuleRates,
   validateRuleRates,
   type CreateProfitSharingRuleInput,
@@ -73,6 +76,23 @@ function isUniqueConstraintError(err: unknown): boolean {
   );
 }
 
+/** 流水输出补齐手续费派生字段：存量流水缺省 fee=0，可分配基数 = 算账基数 - 手续费 */
+function withFeeDerivedFields<T extends Record<string, any>>(
+  ledger: T,
+): T & {
+  feeRateBps: number;
+  feeAmountFen: number;
+  distributableBaseFen: number;
+} {
+  const feeAmountFen = ledger.feeAmountFen ?? 0;
+  return {
+    ...ledger,
+    feeRateBps: ledger.feeRateBps ?? 0,
+    feeAmountFen,
+    distributableBaseFen: (ledger.calcBaseFen ?? 0) - feeAmountFen,
+  };
+}
+
 @Injectable()
 export class SettlementService {
   private readonly logger = new Logger(SettlementService.name);
@@ -97,6 +117,19 @@ export class SettlementService {
       return Math.min(Math.floor(parsed), 10000);
     } catch {
       return PROFIT_SHARING_CAP_BPS_DEFAULT;
+    }
+  }
+
+  /** 当前分账手续费率（bps）：读 SystemSetting PROFIT_SHARING_FEE_BPS，缺省 60（0.6%），非法回退默认 */
+  getFeeRateBps(): number {
+    try {
+      const raw = this.settings?.get?.(PROFIT_SHARING_FEE_BPS_KEY);
+      if (raw == null || raw === '') return PROFIT_SHARING_FEE_BPS_DEFAULT;
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed) || parsed < 0) return PROFIT_SHARING_FEE_BPS_DEFAULT;
+      return Math.min(Math.floor(parsed), PROFIT_SHARING_FEE_BPS_MAX);
+    } catch {
+      return PROFIT_SHARING_FEE_BPS_DEFAULT;
     }
   }
 
@@ -508,6 +541,7 @@ export class SettlementService {
         productCategory,
         storeSettlementAmountFen: order.settlementRecord?.amountFen ?? null,
         payeeType,
+        feeRateBps: this.getFeeRateBps(),
       },
       rules,
       this.getCapBps(),
@@ -561,6 +595,8 @@ export class SettlementService {
       source: order.source,
       payeeType: result.payeeType,
       calcBaseFen: result.calcBaseFen,
+      feeRateBps: result.feeRateBps,
+      feeAmountFen: result.feeAmountFen,
       dealerRateBps: result.dealerRateBps,
       dealerAmountFen: result.dealerAmountFen,
       storeRateBps: result.storeRateBps,
@@ -718,7 +754,7 @@ export class SettlementService {
     const sums: ProfitSharingLedgerSums = await this.aggregateLedgerSums(where);
     const enrichedItems = await enrichLedgersWithShareStates(this.prisma, items);
     return {
-      items: enrichedItems,
+      items: enrichedItems.map((item: any) => withFeeDerivedFields(item)),
       total,
       page,
       pageSize,
@@ -776,7 +812,7 @@ export class SettlementService {
     }
     const [enriched] = await enrichLedgersWithShareStates(this.prisma, [ledger]);
     const [withNames] = await attachLedgerBeneficiaryNames(this.prisma, [enriched]);
-    return withNames;
+    return withFeeDerivedFields(withNames);
   }
 
   async exportLedgers(query?: ProfitSharingLedgerListQuery) {
@@ -793,6 +829,9 @@ export class SettlementService {
         recordedAt: row.recordedAt,
         source: row.source,
         calcBaseFen: row.calcBaseFen,
+        feeRateBps: row.feeRateBps ?? 0,
+        feeAmountFen: row.feeAmountFen ?? 0,
+        distributableBaseFen: row.calcBaseFen - (row.feeAmountFen ?? 0),
         dealerRateBps: row.dealerRateBps,
         dealerAmountFen: row.dealerAmountFen,
         storeRateBps: row.storeRateBps,

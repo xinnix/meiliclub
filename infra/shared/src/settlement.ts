@@ -20,6 +20,24 @@ export const PROFIT_SHARING_CAP_BPS_DEFAULT = 5000;
 /** 单条规则比例上限（50%） */
 export const PROFIT_SHARING_RATE_MAX_BPS = 5000;
 
+/** 平台参数键：分账手续费率（bps，默认 60 = 0.6%，0 = 不收手续费） */
+export const PROFIT_SHARING_FEE_BPS_KEY = 'PROFIT_SHARING_FEE_BPS';
+/** 手续费率默认值（0.6%） */
+export const PROFIT_SHARING_FEE_BPS_DEFAULT = 60;
+/** 手续费率上限（100%） */
+export const PROFIT_SHARING_FEE_BPS_MAX = 10000;
+
+/**
+ * 归一化分账手续费率（bps，整数 0–10000，向下取整；缺省/非法/负数回退 0）。
+ * 算账引擎入参缺省 0（兼容旧调用/旧测试）；平台参数缺省值由 SERVICE 层按 DEFAULT=60 兜底。
+ */
+export function normalizeFeeRateBps(raw: number | string | null | undefined): number {
+  if (raw == null || raw === '') return 0;
+  const parsed = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return Math.min(Math.floor(parsed), PROFIT_SHARING_FEE_BPS_MAX);
+}
+
 /** 分账受益方（对齐 schema.prisma enum ProfitSharingBeneficiary） */
 export const ProfitSharingBeneficiarySchema = z.enum(['DEALER', 'STORE', 'BRAND', 'BEAUTICIAN']);
 export type ProfitSharingBeneficiary = z.infer<typeof ProfitSharingBeneficiarySchema>;
@@ -324,6 +342,12 @@ export const ProfitSharingLedgerSchema = z.object({
   orderNo: z.string(),
   source: OrderSourceEnum,
   calcBaseFen: z.number().int(),
+  /** 手续费率（bps，记账时快照；存量流水缺省视为 0） */
+  feeRateBps: z.number().int().optional(),
+  /** 手续费金额（分，floor(calcBaseFen × feeRateBps / 10000)；存量流水缺省视为 0） */
+  feeAmountFen: z.number().int().optional(),
+  /** 可分配基数（分，calcBaseFen - feeAmountFen；存量流水缺省按 calcBaseFen） */
+  distributableBaseFen: z.number().int().optional(),
   payeeType: ProfitSharingPayeeTypeSchema,
   dealerRateBps: z.number().int(),
   dealerAmountFen: z.number().int(),
@@ -823,6 +847,9 @@ export const SettlementBatchCandidateItemSchema = z.object({
   orderNo: z.string(),
   source: OrderSourceEnum,
   calcBaseFen: z.number().int(),
+  feeRateBps: z.number().int().optional(),
+  feeAmountFen: z.number().int().optional(),
+  distributableBaseFen: z.number().int().optional(),
   amountFen: z.number().int(),
   recordedAt: z.string(),
 });
@@ -887,6 +914,9 @@ export const ProfitSharingBatchItemSchema = z.object({
   orderNo: z.string().nullable(),
   source: OrderSourceEnum.nullable(),
   calcBaseFen: z.number().int().nullable(),
+  feeRateBps: z.number().int().optional(),
+  feeAmountFen: z.number().int().optional(),
+  distributableBaseFen: z.number().int().optional(),
   recordedAt: z.string().nullable(),
 });
 export type ProfitSharingBatchItemView = z.infer<typeof ProfitSharingBatchItemSchema>;
@@ -945,6 +975,9 @@ export const StaffSettlementLedgerDetailSchema = z.object({
   source: OrderSourceEnum,
   status: ProfitSharingLedgerStatusSchema,
   calcBaseFen: z.number().int(),
+  feeRateBps: z.number().int().optional(),
+  feeAmountFen: z.number().int().optional(),
+  distributableBaseFen: z.number().int().optional(),
   dealerRateBps: z.number().int(),
   dealerAmountFen: z.number().int(),
   storeRateBps: z.number().int(),

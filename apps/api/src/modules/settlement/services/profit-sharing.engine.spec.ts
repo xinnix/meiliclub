@@ -1047,3 +1047,273 @@ describe('CATEGORY 规则按 categoryId 命中与历史文本兜底', () => {
     expect(pickEffectiveRule(rules, 'p1', '面霜', NOW)?.id).toBe('cat-legacy');
   });
 });
+
+describe('calculateProfitSharing 分账手续费（feeRateBps）', () => {
+  const fullAttribution = { ...attribution, beauticianExternalId: 301 };
+
+  it('BRAND 收款：先扣手续费（60 bps）再按可分配基数算各方份额，恒等式成立', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: fullAttribution,
+        payeeType: 'BRAND',
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 1000, storeRateBps: 500, beauticianRateBps: 200 })],
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      calcBaseFen: 10000,
+      feeRateBps: 60,
+      feeAmountFen: 60,
+      distributableBaseFen: 9940,
+      dealerAmountFen: 994,
+      storeAmountFen: 497,
+      beauticianAmountFen: 198,
+      brandAmountFen: 8251,
+    });
+    const r = res.result!;
+    expect(
+      r.feeAmountFen +
+        r.dealerAmountFen +
+        r.storeAmountFen +
+        r.beauticianAmountFen +
+        r.brandAmountFen,
+    ).toBe(r.calcBaseFen);
+    expect(r.ruleSnapshot).toMatchObject({
+      feeRateBps: 60,
+      feeAmountFen: 60,
+      distributableBaseFen: 9940,
+      storeCoupon: false,
+    });
+  });
+
+  it('STORE 收款：手续费同样先扣，品牌/经销商/美容师按可分配基数 floor，门店得余款', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: fullAttribution,
+        payeeType: 'STORE',
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', brandRateBps: 1500, dealerRateBps: 1000, beauticianRateBps: 500 })],
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      calcBaseFen: 10000,
+      feeRateBps: 60,
+      feeAmountFen: 60,
+      distributableBaseFen: 9940,
+      brandAmountFen: 1491,
+      dealerAmountFen: 994,
+      beauticianAmountFen: 497,
+      storeAmountFen: 6958,
+    });
+    const r = res.result!;
+    expect(
+      r.feeAmountFen +
+        r.brandAmountFen +
+        r.dealerAmountFen +
+        r.beauticianAmountFen +
+        r.storeAmountFen,
+    ).toBe(r.calcBaseFen);
+    expect(r.ruleSnapshot).toMatchObject({
+      feeRateBps: 60,
+      feeAmountFen: 60,
+      distributableBaseFen: 9940,
+    });
+  });
+
+  it('STORE_COUPON 到店券单同样扣费：手续费基于结算金额，门店应结 = 结算金额 - 手续费', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'STORE_COUPON',
+        totalAmountFen: 0,
+        storeSettlementAmountFen: 5000,
+        attribution: fullAttribution,
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 1000, storeRateBps: 500 })],
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      calcBaseFen: 5000,
+      feeRateBps: 60,
+      feeAmountFen: 30,
+      distributableBaseFen: 4970,
+      storeAmountFen: 4970,
+      dealerAmountFen: 0,
+      beauticianAmountFen: 0,
+      brandAmountFen: 0,
+    });
+    expect(res.result!.ruleSnapshot).toMatchObject({
+      storeCoupon: true,
+      feeRateBps: 60,
+      feeAmountFen: 30,
+      distributableBaseFen: 4970,
+    });
+  });
+
+  it('传 storeSettlementAmountFen（非 STORE_COUPON source）也按到店券口径扣费', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        storeSettlementAmountFen: 5000,
+        attribution,
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [],
+    );
+    expect(res.ok).toBe(true);
+    expect(res.result).toMatchObject({
+      calcBaseFen: 5000,
+      feeAmountFen: 30,
+      distributableBaseFen: 4970,
+      storeAmountFen: 4970,
+    });
+  });
+
+  it('feeRateBps 缺省/0 时与旧行为完全一致（fee=0，可分配=算账基数）', () => {
+    const legacy = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: fullAttribution,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 1000, storeRateBps: 500, beauticianRateBps: 200 })],
+    );
+    const zeroFee = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: fullAttribution,
+        feeRateBps: 0,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 1000, storeRateBps: 500, beauticianRateBps: 200 })],
+    );
+    expect(legacy.result).toMatchObject({
+      feeRateBps: 0,
+      feeAmountFen: 0,
+      distributableBaseFen: 10000,
+      dealerAmountFen: 1000,
+      storeAmountFen: 500,
+      beauticianAmountFen: 200,
+      brandAmountFen: 8300,
+    });
+    expect(legacy.result).toMatchObject(zeroFee.result!);
+    expect(legacy.result!.ruleSnapshot).toMatchObject({
+      feeRateBps: 0,
+      feeAmountFen: 0,
+      distributableBaseFen: 10000,
+    });
+  });
+
+  it('取整：手续费向下取整 + 各方在可分配基数上向下取整', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 999,
+        attribution,
+        payeeType: 'BRAND',
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 1250 })],
+      5000,
+    );
+    expect(res.ok).toBe(true);
+    // floor(999 * 60 / 10000) = floor(5.994) = 5
+    expect(res.result).toMatchObject({
+      calcBaseFen: 999,
+      feeAmountFen: 5,
+      distributableBaseFen: 994,
+      dealerAmountFen: 124, // floor(994 * 1250 / 10000) = floor(124.25)
+      brandAmountFen: 870,
+    });
+    const r = res.result!;
+    expect(r.feeAmountFen + r.dealerAmountFen + r.brandAmountFen).toBe(r.calcBaseFen);
+  });
+
+  it('cap 边界：50% 顶格按可分配基数校验并通过，fee 不占 cap 额度但扣减基数额度', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: { ...attribution, beauticianExternalId: 301, storeIsDirectOperated: true },
+        payeeType: 'BRAND',
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 5000 })],
+      5000,
+    );
+    expect(res.ok).toBe(true);
+    // capAmount = floor(9940 * 5000 / 10000) = 4970；dealer = floor(9940 * 0.5) = 4970
+    expect(res.result).toMatchObject({
+      feeAmountFen: 60,
+      distributableBaseFen: 9940,
+      dealerAmountFen: 4970,
+      brandAmountFen: 4970,
+    });
+  });
+
+  it('cap 校验不变：扣费后规则比例合计仍按 capBps 校验（validateRuleRates 拒绝）', () => {
+    const res = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution: fullAttribution,
+        payeeType: 'BRAND',
+        feeRateBps: 60,
+        now: NOW,
+      },
+      [rule({ id: 'r', dealerRateBps: 3000, storeRateBps: 2000, beauticianRateBps: 1000 })],
+      5000,
+    );
+    expect(res.ok).toBe(false);
+    expect(res.error?.code).toBe('CAP_EXCEEDED');
+  });
+
+  it('非法 feeRateBps（负数/非数字/超上限）分别回退 0 / 截断 10000', () => {
+    const negative = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        feeRateBps: -100,
+        now: NOW,
+      },
+      [],
+    );
+    expect(negative.result).toMatchObject({ feeRateBps: 0, feeAmountFen: 0 });
+
+    const over = calculateProfitSharing(
+      {
+        source: 'MINIAPP',
+        totalAmountFen: 10000,
+        attribution,
+        feeRateBps: 20000,
+        now: NOW,
+      },
+      [],
+    );
+    expect(over.result).toMatchObject({
+      feeRateBps: 10000,
+      feeAmountFen: 10000,
+      distributableBaseFen: 0,
+      brandAmountFen: 0,
+    });
+  });
+});

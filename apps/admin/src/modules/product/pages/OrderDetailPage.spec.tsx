@@ -96,7 +96,10 @@ describe('OrderDetailPage 分账信息卡片', () => {
 
     expect(screen.getByText('分账信息')).toBeInTheDocument();
     expect(screen.getByText('待结算')).toBeInTheDocument();
-    expect(screen.getByText('¥1,000.00')).toBeInTheDocument();
+    // 算账基数与可分配基数（fee=0 老流水同值）
+    expect(screen.getAllByText('¥1,000.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('手续费')).toBeInTheDocument();
+    expect(screen.getByText('可分配基数')).toBeInTheDocument();
     expect(screen.getByText('品牌收款')).toBeInTheDocument();
     expect(screen.getByText('rule_1')).toBeInTheDocument();
 
@@ -110,6 +113,25 @@ describe('OrderDetailPage 分账信息卡片', () => {
 
     fireEvent.click(screen.getByText('查看分账流水'));
     expect(screen.getByText('记账流水列表页')).toBeInTheDocument();
+  });
+
+  it('有手续费流水时拆解展示算账基数 → 手续费（费率%）→ 可分配基数', () => {
+    mockOrder({
+      ...BASE_ORDER,
+      profitSharing: {
+        ledger: {
+          ...LEDGER,
+          feeRateBps: 60,
+          feeAmountFen: 600,
+          distributableBaseFen: 99400,
+        },
+      },
+    });
+    renderOrderDetail();
+
+    expect(screen.getByText('¥1,000.00')).toBeInTheDocument();
+    expect(screen.getByText(/¥6\.00（费率 0\.6%，60 bps）/)).toBeInTheDocument();
+    expect(screen.getByText('¥994.00')).toBeInTheDocument();
   });
 
   it('无流水且订单已完成：提示该订单未记账', () => {

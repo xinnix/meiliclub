@@ -374,6 +374,22 @@ describe('记账流水页', () => {
     );
   });
 
+  it('详情拆解算账基数 → 手续费（费率%）→ 可分配金额', async () => {
+    mockTrpc.settlement.getLedger.query.mockResolvedValue({
+      ...LEDGER,
+      feeRateBps: 60,
+      feeAmountFen: 600,
+      distributableBaseFen: 99400,
+    });
+    renderWithAntd(<LedgerListPage />);
+    await screen.findByText('ORD20261216001');
+    expect(screen.getAllByText('手续费 / 可分配').length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+    expect(await screen.findByText(/¥6\.00（费率 0\.6%，60 bps）/)).toBeInTheDocument();
+    expect(screen.getByText('可分配金额')).toBeInTheDocument();
+    expect(screen.getByText('¥994.00')).toBeInTheDocument();
+  });
+
   it('流水展示收款方式标签，筛选 payeeType=STORE 传参查询', async () => {
     const storeLedger = { ...LEDGER, id: 'l2', payeeType: 'STORE' as const };
     mockTrpc.settlement.listLedgers.query.mockResolvedValue({
@@ -561,6 +577,9 @@ describe('记账流水详情受益方名称与导出名称列', () => {
           source: 'MINIAPP',
           recordedAt: '2026-12-16T03:00:00.000Z',
           calcBaseFen: 100000,
+          feeRateBps: 60,
+          feeAmountFen: 600,
+          distributableBaseFen: 99400,
           dealerRateBps: 1250,
           dealerAmountFen: 12500,
           storeRateBps: 500,
@@ -588,8 +607,20 @@ describe('记账流水详情受益方名称与导出名称列', () => {
 
     await waitFor(() => expect(downloadCsvMock).toHaveBeenCalledTimes(1));
     const [, headers, rows] = downloadCsvMock.mock.calls[0] as [string, string[], unknown[][]];
-    expect(headers).toEqual(expect.arrayContaining(['经销商名称', '门店名称', '美容师名称']));
+    expect(headers).toEqual(
+      expect.arrayContaining([
+        '经销商名称',
+        '门店名称',
+        '美容师名称',
+        '手续费率(%)',
+        '手续费(元)',
+        '可分配金额(元)',
+      ]),
+    );
     const firstRow = rows[0];
+    expect(firstRow[headers.indexOf('手续费率(%)')]).toBe('0.6%');
+    expect(firstRow[headers.indexOf('手续费(元)')]).toBe('6.00');
+    expect(firstRow[headers.indexOf('可分配金额(元)')]).toBe('994.00');
     expect(firstRow[headers.indexOf('经销商名称')]).toBe('华东经销商');
     expect(firstRow[headers.indexOf('门店名称')]).toBe('滨江店');
     expect(firstRow[headers.indexOf('美容师名称')]).toBe('美容师小美');

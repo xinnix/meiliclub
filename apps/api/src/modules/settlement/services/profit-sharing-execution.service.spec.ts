@@ -1034,7 +1034,15 @@ describe('ProfitSharingExecutionService 门店收款（批 4C）', () => {
 
   function seedStoreOrder(
     ctx2: ReturnType<typeof createHarness>,
-    amounts: { brand: number; dealer: number; store: number; base?: number; payeeType?: string } = {
+    amounts: {
+      brand: number;
+      dealer: number;
+      store: number;
+      base?: number;
+      payeeType?: string;
+      feeRateBps?: number;
+      feeAmountFen?: number;
+    } = {
       brand: 3000,
       dealer: 2000,
       store: 5000,
@@ -1046,6 +1054,8 @@ describe('ProfitSharingExecutionService 门店收款（批 4C）', () => {
       ledger: {
         payeeType: amounts.payeeType ?? 'STORE',
         calcBaseFen: base,
+        feeRateBps: amounts.feeRateBps ?? 0,
+        feeAmountFen: amounts.feeAmountFen ?? 0,
         brandAmountFen: amounts.brand,
         dealerAmountFen: amounts.dealer,
         storeAmountFen: amounts.store,
@@ -1184,6 +1194,32 @@ describe('ProfitSharingExecutionService 门店收款（批 4C）', () => {
     } as any);
     await ctx.service.runScan(NOW);
     expect(ctx.client.brandProfitSharingRequest).toHaveBeenCalledTimes(1);
+    expect(ctx.prisma.profitSharingOrder.rows[0].status).toBe('FINISHED');
+  });
+
+  it('扣费后自检按可分配基数：50% 顶格（distributable=9940 → 4970）通过，手续费不进 receivers', async () => {
+    seedStoreOrder(ctx, {
+      base: 10000,
+      feeRateBps: 60,
+      feeAmountFen: 60,
+      brand: 3000,
+      dealer: 1970,
+      store: 4970,
+    });
+    ctx.client.brandProfitSharingRequest.mockResolvedValue({
+      status: 'FINISHED',
+      receivers: [
+        { account: BRAND, result: 'SUCCESS' },
+        { account: '1900000111', result: 'SUCCESS' },
+      ],
+    } as any);
+    const res = await ctx.service.runScan(NOW);
+    expect(res).toMatchObject({ scanned: 1, requested: 1, failed: 0 });
+    expect(ctx.client.brandProfitSharingRequest).toHaveBeenCalledTimes(1);
+    const sent = (ctx.client.brandProfitSharingRequest as any).mock.calls[0][0];
+    expect(sent.receivers.map((r: any) => r.amount)).toEqual([3000, 1970]);
+    // 手续费 60 不进 receivers（由余款方 finish 解冻回收）
+    expect(sent.receivers.some((r: any) => r.amount === 60)).toBe(false);
     expect(ctx.prisma.profitSharingOrder.rows[0].status).toBe('FINISHED');
   });
 

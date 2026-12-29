@@ -34,6 +34,7 @@ const BRAND_NAME_SECTION_NOTICE =
  * 分区：
  *   A 接入模式与凭据：模式/AppID + 直连或服务商凭据
  *   B 分账模式：连锁品牌分账开关 + 分账引擎参数
+ *   E 分账手续费：分账手续费率（公共分区，direct / partner 均可见）
  *   C 特约商户进件（仅 partner）
  *   D 回调地址与高级
  * 每组的 fieldKeys 必须与 shared SETTING_GROUPS 中该组字段一一对应（由单测守护）。
@@ -76,6 +77,13 @@ export const PAYMENT_GROUP_SECTIONS: Record<PaymentGroupKey, PaymentSection[]> =
       fieldKeys: ['WX_PAY_BRAND_SHARING_ENABLED'],
       noticeStandard: STANDARD_SHARING_NOTICE,
       noticeBrand: BRAND_SHARING_NOTICE,
+    },
+    {
+      title: 'E 分账手续费',
+      description:
+        '分账记账手续费率（bps）：60 = 0.6%，0 = 不收手续费；三条分账流程（含到店券单）均按算账基数扣费后再分配，direct / partner 两种支付模式均生效',
+      scope: 'common',
+      fieldKeys: ['PROFIT_SHARING_FEE_BPS'],
     },
     {
       title: 'D 回调地址（自动生成）',

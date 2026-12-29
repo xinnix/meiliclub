@@ -840,17 +840,22 @@ export class ProfitSharingExecutionService {
     const receivers: ReceiverSnapshot[] = [];
     const beauticianAmountFen = ledger.beauticianAmountFen ?? 0;
     const capBps = this.getCapBps();
-    const maxFen = Math.floor(((ledger.calcBaseFen ?? 0) * capBps) / 10000);
+    // 防呆上限与记账引擎同口径：按可分配基数（算账基数 - 手续费）× capBps 计算；
+    // 接收方金额一律取 ledger 已固化金额（手续费不进 receivers，余款由 finish 解冻回收款方）
+    const calcBaseFen = ledger.calcBaseFen ?? 0;
+    const feeAmountFen = ledger.feeAmountFen ?? 0;
+    const distributableBaseFen = Math.max(0, calcBaseFen - feeAmountFen);
+    const maxFen = Math.floor((distributableBaseFen * capBps) / 10000);
 
     if (payeeType === 'STORE') {
       const brandAmountFen = ledger.brandAmountFen ?? 0;
       const dealerAmountFen = ledger.dealerAmountFen ?? 0;
-      // 防呆上限自检：品牌 + 经销商 + 美容师 ≤ floor(base × capBps / 10000)
+      // 防呆上限自检：品牌 + 经销商 + 美容师 ≤ floor(distributableBase × capBps / 10000)
       if (brandAmountFen + dealerAmountFen + beauticianAmountFen > maxFen) {
         return {
           ok: false,
           errorCode: PROFIT_SHARING_EXEC_ERRORS.CAP_EXCEEDED,
-          errorMsg: `分账金额超上限：品牌 ${brandAmountFen} + 经销商 ${dealerAmountFen} + 美容师 ${beauticianAmountFen} > 上限 ${maxFen} 分（base=${ledger.calcBaseFen ?? 0}, capBps=${capBps}）`,
+          errorMsg: `分账金额超上限：品牌 ${brandAmountFen} + 经销商 ${dealerAmountFen} + 美容师 ${beauticianAmountFen} > 上限 ${maxFen} 分（base=${calcBaseFen}, fee=${feeAmountFen}, capBps=${capBps}）`,
         };
       }
       if (beauticianAmountFen > 0) {
@@ -915,7 +920,7 @@ export class ProfitSharingExecutionService {
       return {
         ok: false,
         errorCode: PROFIT_SHARING_EXEC_ERRORS.CAP_EXCEEDED,
-        errorMsg: `分账金额超上限：经销商 ${brandPayeeDealerFen} + 门店 ${brandPayeeStoreFen} + 美容师 ${beauticianAmountFen} > 上限 ${maxFen} 分（base=${ledger.calcBaseFen ?? 0}, capBps=${capBps}）`,
+        errorMsg: `分账金额超上限：经销商 ${brandPayeeDealerFen} + 门店 ${brandPayeeStoreFen} + 美容师 ${beauticianAmountFen} > 上限 ${maxFen} 分（base=${calcBaseFen}, fee=${feeAmountFen}, capBps=${capBps}）`,
       };
     }
     if (beauticianAmountFen > 0) {
