@@ -78,8 +78,11 @@ interface LedgerExportRow {
   beauticianAmountFen: number;
   brandAmountFen: number;
   dealerExternalId: number | null;
+  dealerName?: string | null;
   storeExternalId: number | null;
+  storeName?: string | null;
   beauticianExternalId: number | null;
+  beauticianName?: string | null;
   storeId: string | null;
   status: string;
   settledAt: string | null;
@@ -352,8 +355,11 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         '美容师应结(元)',
         '品牌应得(元)',
         '经销商外部ID',
+        '经销商名称',
         '门店外部ID',
+        '门店名称',
         '美容师外部ID',
+        '美容师名称',
         '门店ID',
         '状态',
         '结算时间',
@@ -373,8 +379,11 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         fmtYuanPlain(r.beauticianAmountFen),
         fmtYuanPlain(r.brandAmountFen),
         r.dealerExternalId ?? '',
+        r.dealerName ?? '',
         r.storeExternalId ?? '',
+        r.storeName ?? '',
         r.beauticianExternalId ?? '',
+        r.beauticianName ?? '',
         r.storeId ?? '',
         LEDGER_STATUS_META[r.status]?.label ?? r.status,
         r.settledAt ? fmtTime(r.settledAt) : '',
@@ -826,17 +835,24 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
                 {fmtYuan(detail.brandAmountFen)}
               </Descriptions.Item>
               <Descriptions.Item label="更新时间">{fmtTime(detail.updatedAt)}</Descriptions.Item>
-              <Descriptions.Item label="经销商外部 ID">
-                {detail.dealerExternalId ?? '—'}
+              <Descriptions.Item label="经销商">
+                <div>{detail.dealerName ?? '—'}</div>
+                <Typography.Text type="secondary" style={{ fontSize: 12, wordBreak: 'break-all' }}>
+                  ID：{detail.dealerId ?? '—'} · 外部 ID：{detail.dealerExternalId ?? '—'}
+                </Typography.Text>
               </Descriptions.Item>
-              <Descriptions.Item label="门店外部 ID">
-                {detail.storeExternalId ?? '—'}
+              <Descriptions.Item label="门店">
+                <div>{detail.storeName ?? '—'}</div>
+                <Typography.Text type="secondary" style={{ fontSize: 12, wordBreak: 'break-all' }}>
+                  ID：{detail.storeId ?? '—'} · 外部 ID：{detail.storeExternalId ?? '—'}
+                </Typography.Text>
               </Descriptions.Item>
-              <Descriptions.Item label="美容师外部 ID">
-                {detail.beauticianExternalId ?? '—'}
+              <Descriptions.Item label="美容师">
+                <div>{detail.beauticianName ?? '—'}</div>
+                <Typography.Text type="secondary" style={{ fontSize: 12, wordBreak: 'break-all' }}>
+                  外部 ID：{detail.beauticianExternalId ?? '—'}
+                </Typography.Text>
               </Descriptions.Item>
-              <Descriptions.Item label="门店 ID">{detail.storeId ?? '—'}</Descriptions.Item>
-              <Descriptions.Item label="经销商 ID">{detail.dealerId ?? '—'}</Descriptions.Item>
               <Descriptions.Item label="经销商商户 ID">
                 {detail.dealerMerchantId ?? '—'}
               </Descriptions.Item>

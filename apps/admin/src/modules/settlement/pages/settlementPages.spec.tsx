@@ -29,6 +29,12 @@ vi.mock('../../../shared/trpc/trpcClient', () => ({
   getTrpcClient: () => mockTrpc,
 }));
 
+const downloadCsvMock = vi.hoisted(() => vi.fn());
+vi.mock('../utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils')>();
+  return { ...actual, downloadCsv: downloadCsvMock };
+});
+
 vi.mock('../../../shared/components/PermissionGuard', () => ({
   PermissionGuard: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
@@ -81,7 +87,10 @@ const LEDGER = {
   beauticianExternalId: 301,
   brandAmountFen: 79500,
   dealerExternalId: 88,
+  dealerName: '华东经销商',
   storeExternalId: 9,
+  storeName: '滨江店',
+  beauticianName: '美容师小美',
   storeId: 'store-1',
   dealerId: null,
   dealerMerchantId: null,
@@ -503,5 +512,90 @@ describe('记账流水页类目快照兼容', () => {
     await screen.findByText('ORD20261216001');
     fireEvent.click(screen.getByRole('button', { name: '详情' }));
     expect(await screen.findByText(/类目 历史类目/)).toBeInTheDocument();
+  });
+});
+
+describe('记账流水详情受益方名称与导出名称列', () => {
+  it('详情抽屉展示经销商/门店/美容师名称 + 本地 ID + 外部 ID，且原独立外部 ID 行已合并', async () => {
+    mockTrpc.settlement.getLedger.query.mockResolvedValue(LEDGER);
+    renderWithAntd(<LedgerListPage />);
+    await screen.findByText('ORD20261216001');
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+
+    expect(await screen.findByText('华东经销商')).toBeInTheDocument();
+    expect(screen.getByText('滨江店')).toBeInTheDocument();
+    expect(screen.getByText('美容师小美')).toBeInTheDocument();
+    expect(screen.getByText('ID：— · 外部 ID：88')).toBeInTheDocument();
+    expect(screen.getByText('ID：store-1 · 外部 ID：9')).toBeInTheDocument();
+    expect(screen.getByText('外部 ID：301')).toBeInTheDocument();
+    // 原单独的外部 ID / 本地 ID 行已并入对应主体行，不重复展示
+    expect(screen.queryByText('经销商外部 ID')).not.toBeInTheDocument();
+    expect(screen.queryByText('门店外部 ID')).not.toBeInTheDocument();
+    expect(screen.queryByText('美容师外部 ID')).not.toBeInTheDocument();
+    expect(screen.queryByText('门店 ID')).not.toBeInTheDocument();
+    expect(screen.queryByText('经销商 ID')).not.toBeInTheDocument();
+  });
+
+  it('详情名称缺失/为 null 时展示 —，仍保留 ID', async () => {
+    mockTrpc.settlement.getLedger.query.mockResolvedValue({
+      ...LEDGER,
+      dealerName: null,
+      storeName: undefined,
+      beauticianName: null,
+    });
+    renderWithAntd(<LedgerListPage />);
+    await screen.findByText('ORD20261216001');
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+
+    expect(await screen.findByText('ID：— · 外部 ID：88')).toBeInTheDocument();
+    expect(screen.getByText('ID：store-1 · 外部 ID：9')).toBeInTheDocument();
+    expect(screen.getByText('外部 ID：301')).toBeInTheDocument();
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('CSV 导出包含经销商/门店/美容师名称列及对应值', async () => {
+    mockTrpc.settlement.exportLedgers.query.mockResolvedValue({
+      rows: [
+        {
+          orderNo: 'ORD20261216001',
+          source: 'MINIAPP',
+          recordedAt: '2026-12-16T03:00:00.000Z',
+          calcBaseFen: 100000,
+          dealerRateBps: 1250,
+          dealerAmountFen: 12500,
+          storeRateBps: 500,
+          storeAmountFen: 5000,
+          beauticianRateBps: 300,
+          beauticianAmountFen: 3000,
+          brandAmountFen: 79500,
+          dealerExternalId: 88,
+          dealerName: '华东经销商',
+          storeExternalId: 9,
+          storeName: '滨江店',
+          beauticianExternalId: 301,
+          beauticianName: '美容师小美',
+          storeId: 'store-1',
+          status: 'PENDING',
+          settledAt: null,
+          settledBy: null,
+          settleNote: null,
+        },
+      ],
+    });
+    renderWithAntd(<LedgerListPage />);
+    await screen.findByText('ORD20261216001');
+    fireEvent.click(screen.getByRole('button', { name: /导出 CSV/ }));
+
+    await waitFor(() => expect(downloadCsvMock).toHaveBeenCalledTimes(1));
+    const [, headers, rows] = downloadCsvMock.mock.calls[0] as [string, string[], unknown[][]];
+    expect(headers).toEqual(expect.arrayContaining(['经销商名称', '门店名称', '美容师名称']));
+    const firstRow = rows[0];
+    expect(firstRow[headers.indexOf('经销商名称')]).toBe('华东经销商');
+    expect(firstRow[headers.indexOf('门店名称')]).toBe('滨江店');
+    expect(firstRow[headers.indexOf('美容师名称')]).toBe('美容师小美');
+    // 名称列紧邻各自外部 ID 列
+    expect(headers.indexOf('经销商名称')).toBe(headers.indexOf('经销商外部ID') + 1);
+    expect(headers.indexOf('门店名称')).toBe(headers.indexOf('门店外部ID') + 1);
+    expect(headers.indexOf('美容师名称')).toBe(headers.indexOf('美容师外部ID') + 1);
   });
 });

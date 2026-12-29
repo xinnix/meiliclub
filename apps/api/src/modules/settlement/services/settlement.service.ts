@@ -34,7 +34,10 @@ import {
   type ProfitSharingCalcErrorCode,
   type ProfitSharingRuleLike,
 } from './profit-sharing.engine';
-import { enrichLedgersWithShareStates } from './profit-sharing-batch.helpers';
+import {
+  attachLedgerBeneficiaryNames,
+  enrichLedgersWithShareStates,
+} from './profit-sharing-batch.helpers';
 
 export const PROFIT_SHARING_ERRORS = {
   RULE_NOT_FOUND: 'PROFIT_SHARING_RULE_NOT_FOUND',
@@ -772,7 +775,8 @@ export class SettlementService {
       );
     }
     const [enriched] = await enrichLedgersWithShareStates(this.prisma, [ledger]);
-    return enriched;
+    const [withNames] = await attachLedgerBeneficiaryNames(this.prisma, [enriched]);
+    return withNames;
   }
 
   async exportLedgers(query?: ProfitSharingLedgerListQuery) {
@@ -782,8 +786,9 @@ export class SettlementService {
       orderBy: { recordedAt: 'desc' },
       take: 10000,
     });
+    const namedRows = await attachLedgerBeneficiaryNames(this.prisma, rows);
     return {
-      rows: rows.map((row) => ({
+      rows: namedRows.map((row) => ({
         orderNo: row.orderNo,
         recordedAt: row.recordedAt,
         source: row.source,
@@ -796,8 +801,11 @@ export class SettlementService {
         beauticianAmountFen: row.beauticianAmountFen,
         brandAmountFen: row.brandAmountFen,
         dealerExternalId: row.dealerExternalId,
+        dealerName: row.dealerName,
         storeExternalId: row.storeExternalId,
+        storeName: row.storeName,
         beauticianExternalId: row.beauticianExternalId,
+        beauticianName: row.beauticianName,
         storeId: row.storeId,
         status: row.status,
         settledAt: row.settledAt,

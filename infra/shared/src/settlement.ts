@@ -339,6 +339,10 @@ export const ProfitSharingLedgerSchema = z.object({
   dealerId: z.string().nullable(),
   dealerMerchantId: z.string().nullable(),
   storeMerchantId: z.string().nullable(),
+  // 受益方名称（详情/导出按 externalId 关联缓存表解析；缺失时为 null；列表页暂不返回）
+  dealerName: z.string().nullable().optional(),
+  storeName: z.string().nullable().optional(),
+  beauticianName: z.string().nullable().optional(),
   status: ProfitSharingLedgerStatusSchema,
   settledAt: z.string().nullable(),
   settledBy: z.string().nullable(),
