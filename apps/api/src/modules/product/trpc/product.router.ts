@@ -57,15 +57,21 @@ export const productRouter = createCrudRouterWithCustom(
           ];
         }
 
-        const [items, total] = await Promise.all([
+        const [rows, total] = await Promise.all([
           ctx.prisma.product.findMany({
             where,
             skip,
             take: pageSize,
             orderBy: input?.orderBy || { sort: 'asc' },
+            include: { categoryRef: { select: { displayOnly: true } } },
           }),
           ctx.prisma.product.count({ where }),
         ]);
+
+        const items = rows.map(({ categoryRef, ...row }) => ({
+          ...row,
+          displayOnly: categoryRef?.displayOnly ?? false,
+        }));
 
         return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
       }),
@@ -75,10 +81,12 @@ export const productRouter = createCrudRouterWithCustom(
       .query(async ({ ctx, input }) => {
         const product = await ctx.prisma.product.findUnique({
           where: { id: input.id, deletedAt: null },
+          include: { categoryRef: { select: { displayOnly: true } } },
         });
         if (!product)
           throw new NotFoundBusinessException('Product', input.id, ErrorCodes.PRODUCT_NOT_FOUND);
-        return product;
+        const { categoryRef, ...rest } = product;
+        return { ...rest, displayOnly: categoryRef?.displayOnly ?? false };
       }),
 
     create: permissionProcedure('product', 'create')
@@ -290,7 +298,7 @@ export const productRouter = createCrudRouterWithCustom(
 
     getActive: publicProcedure.query(async ({ ctx }) => {
       // publicProcedure：与 REST /products/active 同语义——顾客侧浏览入口，排除营销辅助品
-      return ctx.prisma.product.findMany({
+      const rows = await ctx.prisma.product.findMany({
         where: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
         orderBy: { sort: 'asc' },
         select: {
@@ -306,8 +314,13 @@ export const productRouter = createCrudRouterWithCustom(
           category: true,
           categoryId: true,
           trialDays: true,
+          categoryRef: { select: { displayOnly: true } },
         },
       });
+      return rows.map(({ categoryRef, ...row }) => ({
+        ...row,
+        displayOnly: categoryRef?.displayOnly ?? false,
+      }));
     }),
 
     getBySlug: publicProcedure
@@ -315,10 +328,12 @@ export const productRouter = createCrudRouterWithCustom(
       .query(async ({ ctx, input }) => {
         const product = await ctx.prisma.product.findUnique({
           where: { slug: input.slug, deletedAt: null },
+          include: { categoryRef: { select: { displayOnly: true } } },
         });
         if (!product)
           throw new NotFoundBusinessException('Product', input.slug, ErrorCodes.PRODUCT_NOT_FOUND);
-        return product;
+        const { categoryRef, ...rest } = product;
+        return { ...rest, displayOnly: categoryRef?.displayOnly ?? false };
       }),
   }),
   {

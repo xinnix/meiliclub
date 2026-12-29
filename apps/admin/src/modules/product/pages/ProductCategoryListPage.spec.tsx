@@ -15,6 +15,7 @@ const ROW = {
   name: '精华',
   sort: 10,
   status: 'ACTIVE',
+  displayOnly: true,
   productCount: 3,
   createdAt: '2026-12-20T00:00:00.000Z',
   updatedAt: '2026-12-20T00:00:00.000Z',
@@ -67,11 +68,12 @@ beforeEach(() => {
 });
 
 describe('ProductCategoryListPage', () => {
-  it('展示名称/排序/状态/关联商品数，启用分类可点击停用并调用 update', async () => {
+  it('展示名称/排序/状态/仅展示标签/关联商品数，启用分类可点击停用并调用 update', async () => {
     renderWithProviders(<ProductCategoryListPage />, { route: '/products' });
     expect(await screen.findByText('精华')).toBeInTheDocument();
     expect(screen.getByText('10')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getByText('仅展示不售卖')).toBeInTheDocument();
     expect(screen.getAllByText('启用').length).toBeGreaterThanOrEqual(1);
 
     const stopBtn = screen.getByRole('button', { name: '停用' });

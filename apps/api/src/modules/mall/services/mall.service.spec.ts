@@ -546,6 +546,38 @@ describe('MallService 支付', () => {
     await expect(ctx.service.prepay('u1', 'WS1')).rejects.toThrow('openid');
   });
 
+  it('仅展示分类商品订单拒绝预支付（STORE 到店自提单除外）', async () => {
+    ctx.order.findFirst.mockResolvedValue({
+      id: 'o1',
+      orderNo: 'WS1',
+      source: 'MINIAPP',
+      status: 'PENDING',
+      totalAmountFen: 100,
+      expireAt: new Date(Date.now() + 60_000),
+      product: { name: '门店面霜', categoryRef: { displayOnly: true } },
+      items: [],
+    });
+    ctx.user.findUnique.mockResolvedValue({ id: 'u1', openid: 'o-x' });
+
+    await expect(ctx.service.prepay('u1', 'WS1')).rejects.toThrow('门店产品仅展示，暂不支持购买');
+    expect(ctx.wechatPayService.createOrder).not.toHaveBeenCalled();
+
+    // STORE 到店收银台单（门店产品到店购买）放行
+    ctx.order.findFirst.mockResolvedValue({
+      id: 'o2',
+      orderNo: 'WS2',
+      source: 'STORE',
+      status: 'PENDING',
+      totalAmountFen: 100,
+      expireAt: new Date(Date.now() + 60_000),
+      product: { name: '门店面霜', categoryRef: { displayOnly: true } },
+      items: [],
+    });
+    const result: any = await ctx.service.prepay('u1', 'WS2');
+    expect(result.orderNo).toBe('WS2');
+    expect(ctx.wechatPayService.createOrder).toHaveBeenCalled();
+  });
+
   describe('订单级收款方路由（分账规则 payeeType 驱动）', () => {
     const BRAND_MCH = '1900000100';
     const STORE_MCH = '1900000888';

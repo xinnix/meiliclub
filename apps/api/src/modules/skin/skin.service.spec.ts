@@ -152,16 +152,21 @@ describe('SkinService.softTest（评估与落库）', () => {
     expect(fileStorage.delete).not.toHaveBeenCalled();
   });
 
-  it('居家搭配候选池排除营销辅助品：product.findMany where 带 marketingOnly:false', async () => {
+  it('居家搭配候选池排除营销辅助品与仅展示分类商品：product.findMany where 带 marketingOnly:false + 排除 displayOnly', async () => {
     const { service, prisma, vision } = makeService();
     vision.extract.mockResolvedValueOnce({ data: VALID_ASSESSMENT, attempts: 1, ms: 100 });
     await service.softTest('u1', makeFile(), undefined, 'true');
     const findMany = (prisma as any).product.findMany;
-    expect(findMany.mock.calls[0][0].where).toMatchObject({
+    const where = findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
       status: 'ACTIVE',
       deletedAt: null,
       marketingOnly: false,
     });
+    expect(where.OR).toEqual([
+      { categoryRef: { is: null } },
+      { categoryRef: { is: { displayOnly: false } } },
+    ]);
   });
 
   it('违规词 → 整体重写一次后通过（第二次输出不违规）', async () => {

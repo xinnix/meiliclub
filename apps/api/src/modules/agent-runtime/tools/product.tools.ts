@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PrismaService } from '../../../prisma/prisma.service';
 import type { AgentToolDef } from './types';
+import { EXCLUDE_DISPLAY_ONLY_PRODUCTS } from '../../product/services/display-only.util';
 
 /** 商品查询工具组（只读直查 prisma，不走 publicProcedure 先例） */
 export function createProductTools(prisma: PrismaService): AgentToolDef[] {
@@ -23,6 +24,7 @@ export function createProductTools(prisma: PrismaService): AgentToolDef[] {
         const products = await prisma.product.findMany({
           where: {
             OR: [{ name: { contains: input.keyword } }, { category: { contains: input.keyword } }],
+            AND: [EXCLUDE_DISPLAY_ONLY_PRODUCTS], // 门店产品仅展示不进顾客侧搜索（KF/问小芬）；详情页 slug 直达不受影响
             marketingOnly: false, // 营销辅助品不进顾客侧搜索（KF/问小芬）；详情页 slug 直达不受影响
           },
           select: {

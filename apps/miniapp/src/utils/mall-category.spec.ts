@@ -49,4 +49,18 @@ describe('buildMallCategoryGroups', () => {
       expect(groups[0].items).toHaveLength(2)
     }
   })
+
+  it('仅展示分类（displayOnly）与普通分类一样按后端 sort 展示并可浏览商品', () => {
+    const products = [
+      { ...p('p1', '精华', 'c1'), displayOnly: false },
+      { ...p('p2', '门店产品', 'c-store'), displayOnly: true },
+    ]
+    const remote = [
+      { id: 'c1', name: '精华', sort: 1, displayOnly: false },
+      { id: 'c-store', name: '门店产品', sort: 10, displayOnly: true },
+    ]
+    const groups = buildMallCategoryGroups(products, remote as any)
+    expect(groups.map((g) => g.name)).toEqual(['精华', '门店产品'])
+    expect(groups[1].items).toEqual([expect.objectContaining({ id: 'p2', displayOnly: true })])
+  })
 })

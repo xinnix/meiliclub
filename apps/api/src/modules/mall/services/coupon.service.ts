@@ -9,6 +9,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { OrderNoService } from '../../../common/order-no.service';
 import { SettingsService } from '../../settings/settings.service';
 import { STORE_VISIT_CODE_SECRET_KEY, createStoreVisitToken } from '@meiliclub/shared';
+import { DISPLAY_ONLY_REJECT_MESSAGE } from '../../product/services/display-only.util';
 
 /**
  * 兑换卡核销（M4）：客户在落地页查看详情 + 确认兑换。
@@ -144,7 +145,13 @@ export class CouponService {
 
     const coupon = await this.prisma.coupon.findUnique({
       where: { token },
-      include: { template: { include: { product: true } } },
+      include: {
+        template: {
+          include: {
+            product: { include: { categoryRef: { select: { displayOnly: true } } } },
+          },
+        },
+      },
     });
     if (!coupon) throw new NotFoundException('兑换卡不存在');
     // MARKETING 自动发放的券锁归属：仅归属本人可兑（SIDEBAR 发卡保持凭 token 兑换的宽松模型）
@@ -153,6 +160,9 @@ export class CouponService {
     }
     if (coupon.template.deletedAt || coupon.template.product.status !== 'ACTIVE') {
       throw new BadRequestException('兑换卡对应的商品已下架，请联系客服');
+    }
+    if (coupon.template.product.categoryRef?.displayOnly) {
+      throw new BadRequestException(DISPLAY_ONLY_REJECT_MESSAGE);
     }
 
     const now = new Date();

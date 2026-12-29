@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
 import { Prisma } from '@meiliclub/database';
 import {
   CreateCouponTemplateSchema,
@@ -9,6 +10,27 @@ import {
 } from '@meiliclub/shared';
 import { router, permissionProcedure, getCouponGrantService } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
+import { DISPLAY_ONLY_REJECT_MESSAGE } from '../../product/services/display-only.util';
+
+/** 券模板绑定商品前校验：门店产品仅展示分类不可绑定兑换卡 */
+async function assertProductBindable(
+  prisma: {
+    product: { findFirst: (args: any) => Promise<any> };
+  },
+  productId: string | null | undefined,
+) {
+  if (!productId) return;
+  const product = await prisma.product.findFirst({
+    where: { id: productId, deletedAt: null },
+    select: { categoryRef: { select: { displayOnly: true } } },
+  });
+  if (product?.categoryRef?.displayOnly) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: `${DISPLAY_ONLY_REJECT_MESSAGE}（不可绑定兑换卡）`,
+    });
+  }
+}
 
 /** Json? 列不接受字面量 null，需显式 JsonNull（门店范围为 LIST 时的 storeId 数组） */
 function normalizeScopeIds<T extends { storeScopeIds?: string[] | null }>(
@@ -84,6 +106,10 @@ export const couponRouter = router({
     create: permissionProcedure('coupon', 'create')
       .input(z.object({ data: CreateCouponTemplateSchema }))
       .mutation(async ({ ctx, input }) => {
+        await assertProductBindable(
+          ctx.prisma,
+          (input.data as { productId?: string | null }).productId,
+        );
         return ctx.prisma.couponTemplate.create({
           data: {
             ...normalizeScopeIds(input.data),
@@ -96,6 +122,10 @@ export const couponRouter = router({
     update: permissionProcedure('coupon', 'update')
       .input(z.object({ id: z.string(), data: UpdateCouponTemplateSchema }))
       .mutation(async ({ ctx, input }) => {
+        await assertProductBindable(
+          ctx.prisma,
+          (input.data as { productId?: string | null }).productId,
+        );
         return ctx.prisma.couponTemplate.update({
           where: { id: input.id },
           data: {

@@ -71,6 +71,31 @@ describe('ProductForm 分类 Select', () => {
     expect(screen.getByDisplayValue('旧商品')).toBeInTheDocument();
     expect(await screen.findByText('未分类（可清空）')).toBeInTheDocument();
   });
+
+  it('选择仅展示不售卖分类时展示提示（不可加购/下单）', async () => {
+    mocks.productCategory.list.query.mockResolvedValue([
+      { id: 'pc_store', name: '门店产品', status: 'ACTIVE', displayOnly: true },
+      { id: 'pc_1', name: '精华', status: 'ACTIVE', displayOnly: false },
+    ]);
+    renderWithAntd(<Harness initialValues={{ name: '门店面霜', categoryId: 'pc_store' }} />);
+    expect(
+      await screen.findByText('该分类商品仅展示不售卖，用户端不可加购/下单'),
+    ).toBeInTheDocument();
+  });
+
+  it('普通分类不展示仅展示提示', async () => {
+    mocks.productCategory.list.query.mockResolvedValue([
+      { id: 'pc_store', name: '门店产品', status: 'ACTIVE', displayOnly: true },
+      { id: 'pc_1', name: '精华', status: 'ACTIVE', displayOnly: false },
+    ]);
+    renderWithAntd(<Harness initialValues={{ name: '精华液', categoryId: 'pc_1' }} />);
+    await waitFor(() =>
+      expect(mocks.productCategory.list.query).toHaveBeenCalledWith({ includeArchived: true }),
+    );
+    expect(
+      screen.queryByText('该分类商品仅展示不售卖，用户端不可加购/下单'),
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe('ProductForm 库存字段', () => {

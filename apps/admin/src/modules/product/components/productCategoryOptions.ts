@@ -2,6 +2,7 @@ export interface ProductCategoryRow {
   id: string;
   name: string;
   status: string;
+  displayOnly?: boolean;
 }
 
 export interface CategorySelectOption {

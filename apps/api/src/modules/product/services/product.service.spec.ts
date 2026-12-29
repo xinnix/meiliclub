@@ -20,24 +20,33 @@ function makePrismaForFindActive() {
   };
 }
 
-describe('ProductService.findActive（marketingOnly 过滤）', () => {
-  it('默认排除营销辅助品：where 带 marketingOnly:false', async () => {
+describe('ProductService.findActive（marketingOnly / displayOnly 过滤）', () => {
+  it('默认排除营销辅助品与仅展示分类商品：where 带 marketingOnly:false + 排除 displayOnly 分类', async () => {
     const prisma = makePrismaForFindActive();
     await makeService(prisma).findActive();
-    expect(prisma.product.findMany.mock.calls[0][0].where).toMatchObject({
+    const where = prisma.product.findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
       status: 'ACTIVE',
       deletedAt: null,
       marketingOnly: false,
     });
+    expect(where.OR).toEqual([
+      { categoryRef: { is: null } },
+      { categoryRef: { is: { displayOnly: false } } },
+    ]);
   });
 
-  it('includeMarketingOnly:true（员工侧 copilot）不带 marketingOnly 过滤', async () => {
+  it('includeMarketingOnly:true（员工侧 copilot）不带 marketingOnly 过滤，但仍排除仅展示分类', async () => {
     const prisma = makePrismaForFindActive();
     await makeService(prisma).findActive({ includeMarketingOnly: true });
-    expect(prisma.product.findMany.mock.calls[0][0].where).toEqual({
-      status: 'ACTIVE',
-      deletedAt: null,
-    });
+    const where = prisma.product.findMany.mock.calls[0][0].where;
+    expect(where.status).toBe('ACTIVE');
+    expect(where.deletedAt).toBeNull();
+    expect(where).not.toHaveProperty('marketingOnly');
+    expect(where.OR).toEqual([
+      { categoryRef: { is: null } },
+      { categoryRef: { is: { displayOnly: false } } },
+    ]);
   });
 });
 

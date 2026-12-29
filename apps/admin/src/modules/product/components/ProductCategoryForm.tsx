@@ -30,6 +30,13 @@ const fields: FieldDefinition[] = [
     initialValue: 'ACTIVE',
     options: statusOptions,
   },
+  {
+    key: 'displayOnly',
+    label: '仅展示不售卖',
+    type: 'switch',
+    initialValue: false,
+    tooltip: '开启后该分类下商品仅展示，用户端不可加购/下单（如「门店产品」）',
+  },
 ];
 
 export function ProductCategoryForm({ form, isEdit }: FormProps) {

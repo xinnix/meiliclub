@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BaseService } from '../../../common/base.service';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { EXCLUDE_DISPLAY_ONLY_PRODUCTS } from './display-only.util';
 
 @Injectable()
 export class ProductService extends BaseService<'product'> {
@@ -22,6 +23,8 @@ export class ProductService extends BaseService<'product'> {
         status: 'ACTIVE',
         deletedAt: null,
         ...(opts.includeMarketingOnly ? {} : { marketingOnly: false }),
+        // 门店产品仅展示分类不进顾客侧销售目录/问小芬搜索
+        ...EXCLUDE_DISPLAY_ONLY_PRODUCTS,
       },
       orderBy: { sort: 'asc' },
       select: {

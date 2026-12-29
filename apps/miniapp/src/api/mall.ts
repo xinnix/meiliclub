@@ -18,6 +18,8 @@ export interface MallProduct {
   originalPriceFen?: number
   features?: unknown
   stock?: number | null // 售卖库存；null/缺省 = 不限，0 = 售罄
+  /** 所属分类为「仅展示不售卖」（门店产品，如门店产品）：仅展示价格，不可加购/下单 */
+  displayOnly?: boolean
 }
 
 /** 商城分类（公开接口 GET /products/categories：仅 ACTIVE 且有上架商品，按 sort 排序） */
@@ -26,6 +28,7 @@ export interface MallProductCategory {
   name: string
   sort?: number
   productCount?: number
+  displayOnly?: boolean
 }
 
 /** 首页「今日为你选」条目：商品 + 选品理由（reason=null 前端回落 shortDescription） */

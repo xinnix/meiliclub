@@ -5,9 +5,14 @@ import { CartService } from './cart.service';
 /**
  * 构造带 mock 依赖的 CartService（prisma 手写 vi.fn() 对象，仿 mall.service.spec）。
  */
-function createCartService(opts?: { existing?: any; count?: number; product?: any }) {
+function createCartService(opts?: {
+  existing?: any;
+  count?: number;
+  product?: any;
+  listRows?: any[];
+}) {
   const cartItem = {
-    findMany: vi.fn(async () => []),
+    findMany: vi.fn(async () => opts?.listRows ?? []),
     findUnique: vi.fn(async () => opts?.existing ?? null),
     findFirst: vi.fn(async ({ where }: any) =>
       where?.userId === 'u1' ? { id: where.id, userId: 'u1', productId: 'p1', quantity: 1 } : null,
@@ -26,7 +31,7 @@ function createCartService(opts?: { existing?: any; count?: number; product?: an
 }
 
 describe('CartService', () => {
-  it('list：商品 select 透出 stock（售罄态感知）', async () => {
+  it('list：商品 select 透出 stock（售罄态感知）并带 categoryRef 派生 displayOnly', async () => {
     const { service, cartItem } = createCartService();
 
     await service.list('u1');
@@ -41,11 +46,52 @@ describe('CartService', () => {
               priceFen: true,
               status: true,
               stock: true,
+              categoryRef: { select: { displayOnly: true } },
             }),
           },
         },
       }),
     );
+  });
+
+  it('list：displayOnly 分类平铺到 product.displayOnly 且不透出 categoryRef', async () => {
+    const { service } = createCartService({
+      listRows: [
+        {
+          id: 'ci1',
+          quantity: 1,
+          product: {
+            id: 'p1',
+            name: '门店面霜',
+            status: 'ACTIVE',
+            stock: 5,
+            categoryRef: { displayOnly: true },
+          },
+        },
+        {
+          id: 'ci2',
+          quantity: 2,
+          product: { id: 'p2', name: '精华', status: 'ACTIVE', stock: 1, categoryRef: null },
+        },
+      ],
+    });
+
+    const rows = (await service.list('u1')) as any[];
+
+    expect(rows[0].product).toMatchObject({ id: 'p1', displayOnly: true });
+    expect(rows[0].product).not.toHaveProperty('categoryRef');
+    expect(rows[1].product).toMatchObject({ id: 'p2', displayOnly: false });
+  });
+
+  it('add：仅展示不售卖分类商品拒绝加购（明确业务提示）', async () => {
+    const { service, cartItem } = createCartService({
+      product: { id: 'p1', stock: 5, categoryRef: { displayOnly: true } },
+    });
+
+    await expect(service.add('u1', { productId: 'p1' })).rejects.toThrow(
+      '门店产品仅展示，暂不支持购买',
+    );
+    expect(cartItem.create).not.toHaveBeenCalled();
   });
 
   it('add：新商品建行', async () => {

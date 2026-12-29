@@ -9,6 +9,7 @@ import {
   type RecommendReason,
   type RecommendReasonType,
 } from './recommend-copy';
+import { EXCLUDE_DISPLAY_ONLY_PRODUCTS } from './display-only.util';
 
 /**
  * 「今日为你选」推荐引擎——理由与选品同源(诚实红线)。
@@ -172,7 +173,12 @@ export class RecommendationService {
 
   async getRecommendations(userId: string | null, take = 6): Promise<ProductRecommendation[]> {
     const products = await this.prisma.product.findMany({
-      where: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
+      where: {
+        status: 'ACTIVE',
+        deletedAt: null,
+        marketingOnly: false,
+        ...EXCLUDE_DISPLAY_ONLY_PRODUCTS,
+      },
       orderBy: { sort: 'asc' },
       select: PRODUCT_SELECT,
     });

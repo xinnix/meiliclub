@@ -23,6 +23,8 @@ const currentSlug = ref('')
 
 /** 售罄：库存为 0（null/缺省 = 不限库存）。后端下单仍有硬校验，此处只做展示与轻拦截 */
 const soldOut = computed(() => product.value?.stock === 0)
+/** 门店产品仅展示不售卖：保留价格展示，隐藏加购/立即购买，仅提示到店咨询购买 */
+const displayOnly = computed(() => product.value?.displayOnly === true)
 
 async function loadProduct(slug: string) {
   loading.value = true
@@ -94,6 +96,10 @@ function requireLogin(): boolean {
 
 function buyNow() {
   if (!product.value || !requireLogin()) return
+  if (displayOnly.value) {
+    uni.showToast({ title: '门店产品仅展示，请到店咨询购买', icon: 'none' })
+    return
+  }
   if (soldOut.value) {
     uni.showToast({ title: '商品已售罄', icon: 'none' })
     return
@@ -103,6 +109,10 @@ function buyNow() {
 
 async function addToCart() {
   if (!product.value || !requireLogin()) return
+  if (displayOnly.value) {
+    uni.showToast({ title: '门店产品仅展示，请到店咨询购买', icon: 'none' })
+    return
+  }
   if (soldOut.value) {
     uni.showToast({ title: '商品已售罄', icon: 'none' })
     return
@@ -156,8 +166,13 @@ async function addToCart() {
         </view>
       </view>
 
+      <!-- 门店产品仅展示：保留价格展示，隐藏加购/立即购买，替换为到店购买提示 -->
+      <view v-if="displayOnly" class="display-only-bar">
+        <text class="display-only-text"> 门店产品 · 仅展示，请到店咨询购买 </text>
+      </view>
+
       <!-- 底部购买栏：加购 + 立即购买（问AI 由常驻悬浮球承接，自动携带本页商品上下文）；售罄置灰 -->
-      <view class="bottom-bar">
+      <view v-else class="bottom-bar">
         <view class="cart-btn" :class="{ 'btn-disabled': soldOut }" @tap="addToCart">
           <text class="cart-btn-text"> 加入购物车 </text>
         </view>
@@ -256,6 +271,24 @@ async function addToCart() {
 .btn-disabled {
   opacity: 0.4;
   pointer-events: none;
+}
+
+/* 门店产品仅展示提示栏 */
+.display-only-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.98);
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
+  text-align: center;
+}
+
+.display-only-text {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #b26a00;
 }
 
 /* 失败终态：回到首页轻动作 */

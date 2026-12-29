@@ -23,6 +23,7 @@ import {
   findAttributionStore,
   isCallbackSubMchidAllowed,
 } from '../../payment/services/payee-routing';
+import { DISPLAY_ONLY_REJECT_MESSAGE } from './display-only.util';
 
 /** 待支付订单有效期（毫秒）；积分换购单建单时固化到 expireAt（gift.service 引用） */
 export const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -160,7 +161,14 @@ export class OrderService extends BaseService<'order'> {
     opts: { requireActive: boolean },
   ): Promise<
     {
-      product: { id: string; name: string; slug: string; priceFen: number; stock: number | null };
+      product: {
+        id: string;
+        name: string;
+        slug: string;
+        priceFen: number;
+        stock: number | null;
+        categoryRef?: { displayOnly: boolean } | null;
+      };
       quantity: number;
     }[]
   > {
@@ -188,13 +196,21 @@ export class OrderService extends BaseService<'order'> {
         status: true,
         stock: true,
         deletedAt: true,
+        categoryRef: { select: { displayOnly: true } },
       },
     });
     const byId = new Map(products.map((p) => [p.id, p]));
     const bySlug = new Map(products.map((p) => [p.slug, p]));
 
     const lines: {
-      product: { id: string; name: string; slug: string; priceFen: number; stock: number | null };
+      product: {
+        id: string;
+        name: string;
+        slug: string;
+        priceFen: number;
+        stock: number | null;
+        categoryRef?: { displayOnly: boolean } | null;
+      };
       quantity: number;
     }[] = [];
     for (const [key, quantity] of merged) {
@@ -212,6 +228,16 @@ export class OrderService extends BaseService<'order'> {
     }
     if (lines.length > MAX_ORDER_ITEMS) throw new Error(`商品种数最多 ${MAX_ORDER_ITEMS} 种`);
     return lines;
+  }
+
+  /** 门店产品仅展示分类下商品禁止线上下单（后端硬拦截） */
+  private assertNoDisplayOnlyProduct(
+    lines: { product: { name: string; categoryRef?: { displayOnly: boolean } | null } }[],
+  ): void {
+    const hit = lines.find((l) => l.product.categoryRef?.displayOnly);
+    if (hit) {
+      throw new Error(`${DISPLAY_ONLY_REJECT_MESSAGE}（${hit.product.name}）`);
+    }
   }
 
   /**
@@ -354,6 +380,7 @@ export class OrderService extends BaseService<'order'> {
       ? data.items
       : [{ productId: data.productId as string, quantity: data.quantity }];
     const lines = await this.resolveOrderLines(inputs, { requireActive: false });
+    this.assertNoDisplayOnlyProduct(lines);
     const orderNo = await this.orderNoService.generate();
     const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
 
@@ -431,6 +458,7 @@ export class OrderService extends BaseService<'order'> {
       ? data.items
       : [{ productId: data.productId as string, quantity: data.quantity }];
     const lines = await this.resolveOrderLines(inputs, { requireActive: true });
+    this.assertNoDisplayOnlyProduct(lines);
 
     const address = await this.prisma.address.findFirst({
       where: { id: data.addressId, userId: data.userId, deletedAt: null },

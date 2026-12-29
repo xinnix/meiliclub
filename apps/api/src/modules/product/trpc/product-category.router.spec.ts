@@ -41,15 +41,31 @@ function createCaller(overrides: Record<string, any> = {}) {
 }
 
 describe('productCategory router', () => {
-  it('list 默认只返回启用分类且带 productCount；includeArchived=true 包含停用', async () => {
+  it('list 默认只返回启用分类且带 productCount/displayOnly；includeArchived=true 包含停用', async () => {
     const findMany = vi.fn(
       async (_args?: any): Promise<any[]> => [
-        { id: 'c1', name: '精华', sort: 0, status: 'ACTIVE', _count: { products: 3 } },
+        {
+          id: 'c1',
+          name: '精华',
+          sort: 0,
+          status: 'ACTIVE',
+          displayOnly: false,
+          _count: { products: 3 },
+        },
       ],
     );
     const { caller, prisma } = createCaller({ productCategory: { findMany } });
     const res = await caller.list({});
-    expect(res).toEqual([{ id: 'c1', name: '精华', sort: 0, status: 'ACTIVE', productCount: 3 }]);
+    expect(res).toEqual([
+      {
+        id: 'c1',
+        name: '精华',
+        sort: 0,
+        status: 'ACTIVE',
+        displayOnly: false,
+        productCount: 3,
+      },
+    ]);
     expect(findMany.mock.calls[0][0].where).toEqual({ deletedAt: null, status: 'ACTIVE' });
 
     await caller.list({ includeArchived: true });
@@ -85,7 +101,31 @@ describe('productCategory router', () => {
     const ok = createCaller();
     await ok.caller.create({ data: { name: '  精华  ', sort: 10 } });
     expect(ok.prisma.productCategory.create).toHaveBeenCalledWith({
-      data: { name: '精华', sort: 10, status: 'ACTIVE' },
+      data: { name: '精华', sort: 10, status: 'ACTIVE', displayOnly: false },
+    });
+  });
+
+  it('create/update 支持 displayOnly 开关（仅展示不售卖）', async () => {
+    const created = createCaller();
+    await created.caller.create({ data: { name: '门店产品', displayOnly: true } });
+    expect(created.prisma.productCategory.create).toHaveBeenCalledWith({
+      data: { name: '门店产品', sort: 0, status: 'ACTIVE', displayOnly: true },
+    });
+
+    const updated = createCaller({
+      productCategory: {
+        findFirst: vi.fn(async () => ({
+          id: 'c1',
+          name: '门店产品',
+          status: 'ACTIVE',
+          displayOnly: false,
+        })),
+      },
+    });
+    await updated.caller.update({ id: 'c1', data: { displayOnly: true } });
+    expect(updated.prisma.productCategory.update).toHaveBeenCalledWith({
+      where: { id: 'c1' },
+      data: { name: '门店产品', displayOnly: true },
     });
   });
 

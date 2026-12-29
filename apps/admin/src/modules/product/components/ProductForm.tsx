@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Form, InputNumber, Select, Typography } from 'antd';
+import { Alert, Form, InputNumber, Select, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { SKIN_CONCERN_OPTIONS } from '@meiliclub/shared';
 import { StandardForm } from '../../../shared/components/StandardForm';
@@ -54,6 +54,18 @@ export function ProductForm({ form, isEdit }: FormProps) {
     () => buildProductCategoryOptions(categoryRows, legacyCategoryText),
     [categoryRows, legacyCategoryText],
   );
+  const watchedCategoryId = Form.useWatch('categoryId', form) as string | null | undefined;
+  const selectedCategoryDisplayOnly = useMemo(() => {
+    const categoryId =
+      watchedCategoryId !== undefined
+        ? watchedCategoryId
+        : (form.getFieldValue('categoryId') as string | null | undefined);
+    if (categoryId) {
+      return categoryRows.some((row) => row.id === categoryId && row.displayOnly === true);
+    }
+    const text = (legacyCategoryText ?? '')?.trim();
+    return text ? categoryRows.some((row) => row.name === text && row.displayOnly === true) : false;
+  }, [watchedCategoryId, legacyCategoryText, categoryRows, form]);
 
   const fields: FieldDefinition[] = [
     {
@@ -121,6 +133,20 @@ export function ProductForm({ form, isEdit }: FormProps) {
           />
         </Form.Item>
       ),
+    },
+    {
+      key: 'displayOnlyHint',
+      label: '仅展示提示',
+      type: 'custom',
+      render: () =>
+        selectedCategoryDisplayOnly ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message="该分类商品仅展示不售卖，用户端不可加购/下单"
+          />
+        ) : null,
     },
     {
       key: 'priceFen',

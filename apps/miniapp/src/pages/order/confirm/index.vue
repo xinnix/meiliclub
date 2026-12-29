@@ -140,6 +140,9 @@ async function init() {
         mallApi.listAddresses(),
       ])
       product.value = productRes.data
+      if (product.value?.displayOnly) {
+        errorMsg.value = '门店产品仅展示，暂不支持购买'
+      }
       addresses.value = addressRes.data || []
       selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
     } else if (mode.value === 'create-cart') {
@@ -149,10 +152,16 @@ async function init() {
         ? all.filter((i) => fromCartIds.value.includes(i.id))
         : all
       cartItems.value = picked
-        .filter((i) => i.product && i.product.status === 'ACTIVE' && i.product.stock !== 0)
+        .filter(
+          (i) =>
+            i.product &&
+            i.product.status === 'ACTIVE' &&
+            i.product.stock !== 0 &&
+            !i.product.displayOnly,
+        )
         .map((i) => ({ cartId: i.id, product: i.product!, quantity: i.quantity }))
       if (!cartItems.value.length) {
-        errorMsg.value = '所选商品已下架或售罄，或购物车为空'
+        errorMsg.value = '所选商品已下架、售罄或仅展示，或购物车为空'
       }
       addresses.value = addressRes.data || []
       selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
@@ -242,6 +251,11 @@ async function submitOrder() {
   if (submitting.value) return // 防双击重复下单（pay-btn 是 view+@tap，disabled 仅视觉）
   if (mode.value === 'pay') {
     await payOrder(orderNo.value)
+    return
+  }
+
+  if (mode.value === 'create' && product.value?.displayOnly) {
+    uni.showToast({ title: '门店产品仅展示，暂不支持购买', icon: 'none' })
     return
   }
 
