@@ -109,6 +109,7 @@ declare global {
   const isSilentLoginInflight: typeof import('./utils/silent-login')['isSilentLoginInflight']
   const isSimulatedVoiceEnv: typeof import('./composables/useAssistantVoice')['isSimulatedVoiceEnv']
   const makeDestructurable: typeof import('@vueuse/core')['makeDestructurable']
+  const mapWechatAddress: typeof import('./utils/wechat-address')['mapWechatAddress']
   const markAiRemoScroll: typeof import('./composables/useAiRemoRetract')['markAiRemoScroll']
   const markAiRemoTouch: typeof import('./composables/useAiRemoRetract')['markAiRemoTouch']
   const markArticlePopupDismissed: typeof import('./utils/article-display')['markArticlePopupDismissed']
@@ -118,6 +119,7 @@ declare global {
   const mergeClaimQueue: typeof import('./utils/coupon-claim')['mergeClaimQueue']
   const nextTick: typeof import('vue')['nextTick']
   const normalizeRoutePath: typeof import('./utils/ai-chat-helpers')['normalizeRoutePath']
+  const normalizeWechatPhone: typeof import('./utils/wechat-address')['normalizeWechatPhone']
   const onActivated: typeof import('vue')['onActivated']
   const onAddToFavorites: typeof import('@dcloudio/uni-app')['onAddToFavorites']
   const onBackPress: typeof import('@dcloudio/uni-app')['onBackPress']
@@ -456,6 +458,9 @@ declare global {
   // @ts-ignore
   export type { StaffSession } from './utils/staff-session'
   import('./utils/staff-session')
+  // @ts-ignore
+  export type { WechatAddressRaw, AddressFormFields } from './utils/wechat-address'
+  import('./utils/wechat-address')
 }
 
 // for vue template auto import
@@ -540,6 +545,7 @@ declare module 'vue' {
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isSilentLoginInflight: UnwrapRef<typeof import('./utils/silent-login')['isSilentLoginInflight']>
     readonly isSimulatedVoiceEnv: UnwrapRef<typeof import('./composables/useAssistantVoice')['isSimulatedVoiceEnv']>
+    readonly mapWechatAddress: UnwrapRef<typeof import('./utils/wechat-address')['mapWechatAddress']>
     readonly markArticlePopupDismissed: UnwrapRef<typeof import('./utils/article-display')['markArticlePopupDismissed']>
     readonly markClaimPopupDismissedToday: UnwrapRef<typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']>
     readonly markLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['markLoginCancelled']>
@@ -547,6 +553,7 @@ declare module 'vue' {
     readonly mergeClaimQueue: UnwrapRef<typeof import('./utils/coupon-claim')['mergeClaimQueue']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
     readonly normalizeRoutePath: UnwrapRef<typeof import('./utils/ai-chat-helpers')['normalizeRoutePath']>
+    readonly normalizeWechatPhone: UnwrapRef<typeof import('./utils/wechat-address')['normalizeWechatPhone']>
     readonly onActivated: UnwrapRef<typeof import('vue')['onActivated']>
     readonly onAddToFavorites: UnwrapRef<typeof import('@dcloudio/uni-app')['onAddToFavorites']>
     readonly onBackPress: UnwrapRef<typeof import('@dcloudio/uni-app')['onBackPress']>

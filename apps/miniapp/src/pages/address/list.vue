@@ -51,6 +51,10 @@ function add() {
   uni.navigateTo({ url: '/pages/address/edit' })
 }
 
+function addFromWechat() {
+  uni.navigateTo({ url: '/pages/address/edit?from=wechat' })
+}
+
 function remove(address: MallAddress) {
   uni.showModal({
     title: '删除地址',
@@ -79,6 +83,13 @@ function remove(address: MallAddress) {
 
     <view v-else-if="addresses.length === 0" class="py-20 text-center">
       <text class="text-sm text-on-surface-variant"> 还没有收货地址 </text>
+      <!-- #ifdef MP-WEIXIN -->
+      <view class="mt-6 px-8">
+        <view class="wechat-btn" @tap="addFromWechat">
+          <text class="wechat-btn-text"> 从微信获取收货地址 </text>
+        </view>
+      </view>
+      <!-- #endif -->
     </view>
 
     <view v-else class="px-4 pb-40">
@@ -153,6 +164,26 @@ function remove(address: MallAddress) {
   &.danger {
     color: $mc-danger;
   }
+}
+
+.wechat-btn {
+  height: 76rpx;
+  background: rgba(110, 71, 176, 0.08);
+  border: 1rpx solid rgba(110, 71, 176, 0.28);
+  border-radius: 38rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.wechat-btn-text {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #6e47b0;
 }
 
 .bottom-bar {

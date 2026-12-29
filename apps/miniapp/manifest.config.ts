@@ -77,8 +77,9 @@ export default defineManifestConfig({
       minifyWXML: true,
     },
     usingComponents: true,
-    // 选店页定位（uni.getLocation）：微信要求声明隐私接口与用途文案
-    requiredPrivateInfos: ['getLocation'],
+    // 选店页定位（uni.getLocation）、地址页获取微信收货地址（uni.chooseAddress）：
+    // 微信要求声明隐私接口与用途文案
+    requiredPrivateInfos: ['getLocation', 'chooseAddress'],
     permission: {
       'scope.userLocation': {
         desc: '用于按距离展示附近门店，方便你选择领取到店券的门店',

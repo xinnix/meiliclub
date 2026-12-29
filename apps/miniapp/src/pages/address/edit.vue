@@ -3,6 +3,7 @@ import type { MallAddress } from '@/api/mall'
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { mallApi } from '@/api/mall'
+import { mapWechatAddress } from '@/utils/wechat-address'
 
 definePage({
   style: {
@@ -45,7 +46,49 @@ onLoad(async (options: any) => {
       console.error('加载地址失败:', error)
     }
   }
+  if (options?.from === 'wechat') {
+    // #ifdef MP-WEIXIN
+    setTimeout(() => fillFromWechat(), 300)
+    // #endif
+  }
 })
+
+/** 拉起微信收货地址并填入表单（不自动保存，不覆盖 isDefault） */
+function fillFromWechat() {
+  const chooseAddress = (uni as any).chooseAddress
+  if (typeof chooseAddress !== 'function') {
+    uni.showToast({ title: '请在微信小程序中使用', icon: 'none' })
+    return
+  }
+  uni.chooseAddress({
+    success: (res: any) => {
+      const mapped = mapWechatAddress(res)
+      form.value.receiver = mapped.receiver
+      form.value.phone = mapped.phone
+      form.value.province = mapped.province
+      form.value.city = mapped.city
+      form.value.district = mapped.district
+      form.value.detail = mapped.detail
+      uni.showToast({ title: '已填入微信收货地址', icon: 'none' })
+    },
+    fail: (err: any) => {
+      const errMsg = String(err?.errMsg || '')
+      if (/cancel/i.test(errMsg)) return
+      if (/auth|deny/i.test(errMsg)) {
+        uni.showModal({
+          title: '需要收货地址权限',
+          content: '请在设置中允许获取微信收货地址',
+          confirmText: '去设置',
+          success: (modalRes) => {
+            if (modalRes.confirm) uni.openSetting()
+          },
+        })
+        return
+      }
+      uni.showToast({ title: errMsg || '获取微信收货地址失败', icon: 'none' })
+    },
+  })
+}
 
 function onRegionChange(event: any) {
   const [province, city, district] = event.detail.value || []
@@ -90,6 +133,13 @@ async function save() {
   <view class="page-root">
     <AppNavBar />
     <text class="mc-page-title">编辑收货地址</text>
+    <!-- #ifdef MP-WEIXIN -->
+    <view class="mt-4 px-4">
+      <view class="wechat-btn" @tap="fillFromWechat">
+        <text class="wechat-btn-text"> 获取微信收货地址 </text>
+      </view>
+    </view>
+    <!-- #endif -->
     <view class="card mx-4 mt-4 rounded-xl">
       <view class="form-row">
         <text class="label"> 收货人 </text>
@@ -193,6 +243,26 @@ async function save() {
 
 .ph {
   color: rgba(138, 138, 146, 0.5);
+}
+
+.wechat-btn {
+  height: 76rpx;
+  background: rgba(110, 71, 176, 0.08);
+  border: 1rpx solid rgba(110, 71, 176, 0.28);
+  border-radius: 38rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.wechat-btn-text {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #6e47b0;
 }
 
 .save-btn {
