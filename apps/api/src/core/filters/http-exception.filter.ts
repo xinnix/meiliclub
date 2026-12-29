@@ -10,6 +10,15 @@ import { Request, Response } from 'express';
 import { randomUUID } from 'crypto';
 import { BusinessException } from '../exceptions';
 
+function extractMessage(message: unknown): string {
+  if (typeof message === 'string') return message;
+  if (message && typeof message === 'object' && 'message' in message) {
+    const nested = (message as { message?: unknown }).message;
+    if (typeof nested === 'string') return nested;
+  }
+  return 'Internal server error';
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -31,11 +40,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // Extract errorCode from BusinessException
     const errorCode = exception instanceof BusinessException ? exception.errorCode : null;
 
-    // Always log full error with requestId for debugging
-    this.logger.error(
-      `[${requestId}] ${request.method} ${request.url} ${status}${errorCode ? ` (${errorCode})` : ''}`,
-      exception instanceof Error ? exception.stack : String(exception),
-    );
+    const logPrefix = `[${requestId}] ${request.method} ${request.url} ${status}${errorCode ? ` (${errorCode})` : ''}`;
+
+    if (status >= 400 && status < 500) {
+      // Expected business/client rejections (e.g. 403 ForbiddenBusinessException, 400/422
+      // validation, 401 unauthenticated): one WARN line, no stack, to keep logs quiet.
+      this.logger.warn(`${logPrefix} - ${extractMessage(message)}`);
+    } else {
+      // Unexpected/server errors: full error with stack for debugging
+      this.logger.error(
+        logPrefix,
+        exception instanceof Error ? exception.stack : String(exception),
+      );
+    }
 
     if (isProduction) {
       // Production: sanitize response, no internal details
