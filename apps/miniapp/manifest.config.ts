@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { defineManifestConfig } from '@uni-helper/vite-plugin-uni-manifest'
 import { loadEnv } from 'vite'
+import { collectBuildVersion } from './scripts/collect-build-version'
+
+const buildVersion = collectBuildVersion(process.cwd())
 
 // 构建期读取小程序 AppID：优先 apps/miniapp/.env* 的 WX_APP_ID（.env.local 优先级最高）
 const env = loadEnv(
@@ -19,7 +22,7 @@ export default defineManifestConfig({
   'name': '美丽俱乐部',
   'appid': '',
   'description': '',
-  'versionName': '1.0.0',
+  'versionName': buildVersion.version,
   'versionCode': '100',
   'transformPx': false,
   /* 5+App特有相关 */

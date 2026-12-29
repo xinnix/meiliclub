@@ -14,6 +14,7 @@ import AppNavBar from '@/components/AppNavBar.vue'
 import TodayForYouCard from '@/components/TodayForYouCard.vue'
 import UiIcon from '@/components/UiIcon.vue'
 import { MC_COLORS } from '@/config/theme'
+import { APP_VERSION, formatVersionDetail, formatVersionLine } from '@/config/version'
 import { resolveMineStoreStaffView, resolveSkinPanel } from '@/utils/mine-page'
 
 definePage({
@@ -297,6 +298,17 @@ function goToService() {
 
 function goToEditProfile() {
   uni.navigateTo({ url: '/pages/profile/edit' })
+}
+
+const versionLine = formatVersionLine(APP_VERSION)
+
+function showVersionDetail() {
+  uni.showModal({
+    title: '版本信息',
+    content: formatVersionDetail(APP_VERSION),
+    showCancel: false,
+    confirmText: '知道了',
+  })
 }
 
 function goToAgreement(type: 'user' | 'privacy') {
@@ -586,6 +598,10 @@ function handleLogout() {
         <text class="legal-link" @tap="goToAgreement('user')">用户协议</text>
         <text class="legal-sep">·</text>
         <text class="legal-link" @tap="goToAgreement('privacy')">隐私政策</text>
+      </view>
+
+      <view class="version-row" @tap="showVersionDetail">
+        <text class="version-text">{{ versionLine }}</text>
       </view>
     </view>
   </view>
@@ -1234,5 +1250,23 @@ function handleLogout() {
 .legal-sep {
   font-size: 22rpx;
   color: #8a8a92;
+}
+
+.version-row {
+  display: flex;
+  justify-content: center;
+  padding: 0 0 8rpx;
+  transition: opacity 0.2s ease;
+
+  &:active {
+    opacity: 0.6;
+  }
+}
+
+.version-text {
+  font-size: 20rpx;
+  color: $mc-mute;
+  line-height: 1.4;
+  letter-spacing: 0.5rpx;
 }
 </style>
