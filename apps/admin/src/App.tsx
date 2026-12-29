@@ -34,7 +34,7 @@ import {
   PointsHubPage,
 } from './modules/customer';
 import { CampaignListPage } from './modules/campaign';
-import { MarketingAutomationHubPage } from './modules/marketing';
+import { MarketingAutomationHubPage, WelcomeGiftListPage } from './modules/marketing';
 import { AgentTriggersHubPage } from './modules/agent-trigger/pages/AgentTriggersHubPage';
 import { DashboardPage } from './modules/dashboard';
 import { SetupPage } from './modules/setup';
@@ -101,6 +101,7 @@ const PAGE_ELEMENTS: Record<string, React.ReactElement> = {
   '/settlement/ledgers': <LedgersHubPage />,
   '/settlement/profit-sharing': <ProfitSharingHubPage />,
   // 营销与内容
+  '/welcome-gifts': <WelcomeGiftListPage />,
   '/coupon-templates': <CouponsHubPage />,
   '/marketing-strategies': <MarketingAutomationHubPage />,
   '/campaigns': <CampaignListPage />,

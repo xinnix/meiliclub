@@ -10,6 +10,7 @@ import {
 const ACTIVE_TEMPLATE = {
   id: 'tpl1',
   name: '焕新礼遇',
+  kind: 'REDEEM',
   status: 'ACTIVE',
   deletedAt: null,
   totalCount: null,
@@ -1039,5 +1040,82 @@ describe('WelcomeBenefitService 封面魔数校验与默认封面回落', () => 
     expect(fetchMock.mock.calls[1][0]).toBe(DEFAULT_COVER_URL);
     expect(result?.kind).toBe('PRODUCT');
     expect(result?.card?.picMediaId).toBe('MEDIA');
+  });
+});
+
+describe('WelcomeBenefitService（WELCOME_GIFT 独立新人礼卡与旧 COUPON 护栏）', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('WELCOME_GIFT 卡型：不现场建券，命中活跃新人礼后直发 pages/welcome-gift/index.html 并缓存 media_id', async () => {
+    stubFetch(true);
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'WELCOME_GIFT', welcomeGiftPackId: 'pack-1' } },
+    });
+    const packRow = {
+      id: 'pack-1',
+      title: '新人专属礼遇',
+      coverImage: 'images/wg.jpg',
+      status: 'ACTIVE',
+      startAt: null,
+      endAt: null,
+    };
+    (deps.prisma as any).welcomeGiftPack = {
+      findUnique: vi.fn().mockResolvedValue(packRow),
+      findFirst: vi.fn().mockResolvedValue(packRow),
+    };
+    const redisStore = new Map<string, string>();
+    const redis = {
+      get: vi.fn(async (k: string) => redisStore.get(k) ?? null),
+      set: vi.fn(async (k: string, v: string) => {
+        redisStore.set(k, v);
+      }),
+    };
+
+    const service = new WelcomeBenefitService(
+      deps.prisma as any,
+      deps.settings as any,
+      deps.wecomApi as any,
+      redis as any,
+    );
+
+    const first = await service.issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(first?.kind).toBe('WELCOME_GIFT');
+    expect(first?.card?.page).toBe('pages/welcome-gift/index.html?source=welcome&packId=pack-1');
+    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
+    expect(deps.wecomApi.uploadTempImage).toHaveBeenCalledTimes(1);
+    expect(redis.set).toHaveBeenCalledTimes(1);
+
+    // 第二次复用 Redis 缓存的 media_id，不再重复上传临时素材
+    const second = await service.issueForContact({
+      corpId: 'corp',
+      contactId: 'c2',
+      meta: { liveCodeId: 'lc1' },
+    });
+    expect(second?.kind).toBe('WELCOME_GIFT');
+    expect(second?.card?.picMediaId).toBe('MEDIA');
+    expect(deps.wecomApi.uploadTempImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('旧 COUPON 卡型：拦截非 REDEEM 模板（如 MALL_DISCOUNT / STORE_VISIT），不发错链', async () => {
+    stubFetch(true);
+    const deps = buildDeps({
+      liveCode: { state: 'lf', welcomeCard: { kind: 'COUPON', couponTemplateId: 'tpl-mall' } },
+      template: { ...ACTIVE_TEMPLATE, id: 'tpl-mall', kind: 'MALL_DISCOUNT' },
+    });
+
+    const result = await createService(deps).issueForContact({
+      corpId: 'corp',
+      contactId: 'c1',
+      meta: deps.meta,
+    });
+    expect(result).toBeNull();
+    expect(deps.prisma.coupon.create).not.toHaveBeenCalled();
   });
 });

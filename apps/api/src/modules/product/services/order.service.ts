@@ -25,6 +25,7 @@ import {
   isCallbackSubMchidAllowed,
 } from '../../payment/services/payee-routing';
 import { DISPLAY_ONLY_REJECT_MESSAGE } from './display-only.util';
+import { evaluateMallDiscountCoupon } from './coupon-discount.util';
 
 /** 待支付订单有效期（毫秒）；积分换购单建单时固化到 expireAt（gift.service 引用） */
 export const ORDER_EXPIRE_MS = 2 * 60 * 60 * 1000;
@@ -169,6 +170,7 @@ export class OrderService extends BaseService<'order'> {
         slug: string;
         priceFen: number;
         stock: number | null;
+        categoryId?: string | null;
         categoryRef?: { displayOnly: boolean } | null;
       };
       quantity: number;
@@ -198,6 +200,7 @@ export class OrderService extends BaseService<'order'> {
         status: true,
         stock: true,
         deletedAt: true,
+        categoryId: true,
         categoryRef: { select: { displayOnly: true } },
       },
     });
@@ -211,6 +214,7 @@ export class OrderService extends BaseService<'order'> {
         slug: string;
         priceFen: number;
         stock: number | null;
+        categoryId?: string | null;
         categoryRef?: { displayOnly: boolean } | null;
       };
       quantity: number;
@@ -446,9 +450,44 @@ export class OrderService extends BaseService<'order'> {
   }
 
   /**
-   * 小程序商城下单：地址快照 + 支付截止时间。
+   * 退券辅助（订单超时关单 / 0 元单取消 / 退款回调共用）：
+   * - 清晰策略分支点（allowRestore，待 owner 拍板「抵扣券订单退款是否整单退券」，当前默认 true）；
+   * - 仅处理商城抵扣券（discountCouponId 且非 STORE_COUPON）及兑换卡（couponId）；
+   * - 券仍在有效期内退回 ISSUED 并清 redeemedAt；已过期则置 EXPIRED。
+   */
+  private async releaseOrderCouponInTx(
+    tx: Prisma.TransactionClient,
+    order: {
+      source?: string;
+      discountCouponId?: string | null;
+      couponId?: string | null;
+    },
+    opts: { allowRestore?: boolean } = {},
+  ): Promise<void> {
+    if (opts.allowRestore === false) return;
+    const couponId =
+      order.source !== 'STORE_COUPON' ? (order.discountCouponId ?? order.couponId ?? null) : null;
+    if (!couponId) return;
+
+    const coupon = await tx.coupon.findUnique({
+      where: { id: couponId },
+      select: { id: true, status: true, expireAt: true },
+    });
+    if (!coupon || coupon.status !== 'REDEEMED') return;
+
+    const now = new Date();
+    const stillValid = coupon.expireAt.getTime() > now.getTime();
+    await tx.coupon.updateMany({
+      where: { id: coupon.id, status: 'REDEEMED' },
+      data: stillValid ? { status: 'ISSUED', redeemedAt: null } : { status: 'EXPIRED' },
+    });
+  }
+
+  /**
+   * 小程序商城下单：地址快照 + 支付截止时间 + 可选商城抵扣券（MALL_DISCOUNT）。
    * 支持多商品明细（items，购物车结算）；单商品入参（productId）自动归一化。
    * 下单事务内先执行推荐人门店/美容师空写继承（不阻断建单），再冻结本单归属快照。
+   * 抵扣后实付为 0 元时直接 PAID（跳过微信支付，正常扣库存与写 OrderItem），响应带 skipPayment=true。
    */
   async createMiniappOrder(data: {
     userId: string;
@@ -457,6 +496,7 @@ export class OrderService extends BaseService<'order'> {
     items?: { productId: string; quantity?: number }[];
     addressId: string;
     referralCode?: string;
+    couponId?: string;
   }) {
     const inputs = data.items?.length
       ? data.items
@@ -471,8 +511,47 @@ export class OrderService extends BaseService<'order'> {
 
     const orderNo = await this.orderNoService.generate();
     const totalQuantity = lines.reduce((sum, l) => sum + l.quantity, 0);
+    const originalAmountFen = lines.reduce((sum, l) => sum + l.product.priceFen * l.quantity, 0);
+    const now = new Date();
+
+    let isZeroPaid = false;
 
     await this.prisma.$transaction(async (tx) => {
+      let discountFen = 0;
+      let appliedCouponId: string | null = null;
+      let appliedCouponName: string | null = null;
+
+      if (data.couponId) {
+        const coupon = await tx.coupon.findUnique({
+          where: { id: data.couponId },
+          include: { template: true },
+        });
+        if (!coupon) throw new Error('优惠券不存在');
+        const owned = coupon.claimedUserId === data.userId || coupon.userId === data.userId;
+        if (!owned) throw new Error('该优惠券不属于当前用户');
+
+        const evalRes = evaluateMallDiscountCoupon({ coupon, lines, now });
+        if (!evalRes.usable) {
+          throw new Error(evalRes.unusableReason || '该优惠券不可用于当前订单');
+        }
+
+        // 原子占券：防并发重复用同一张券下单
+        const occupied = await tx.coupon.updateMany({
+          where: { id: coupon.id, status: 'ISSUED', expireAt: { gt: now } },
+          data: { status: 'REDEEMED', claimedUserId: data.userId, redeemedAt: now },
+        });
+        if (occupied.count !== 1) {
+          throw new Error('该优惠券已被使用或已过期，请重新选择');
+        }
+
+        discountFen = evalRes.estimatedDiscountFen;
+        appliedCouponId = coupon.id;
+        appliedCouponName = coupon.template.name;
+      }
+
+      const totalAmountFen = Math.max(0, originalAmountFen - discountFen);
+      isZeroPaid = totalAmountFen === 0;
+
       const reserved = await this.reserveStock(tx, lines);
       if (this.channelBinding) {
         await this.tryInheritReferralChannelInTx(tx, data.userId, data.referralCode);
@@ -486,8 +565,18 @@ export class OrderService extends BaseService<'order'> {
           productId: lines[0].product.id,
           quantity: totalQuantity,
           unitPriceFen: lines[0].product.priceFen,
-          totalAmountFen: lines.reduce((sum, l) => sum + l.product.priceFen * l.quantity, 0),
-          status: 'PENDING',
+          ...(appliedCouponId
+            ? {
+                originalAmountFen,
+                discountFen,
+                discountCouponId: appliedCouponId,
+              }
+            : {}),
+          totalAmountFen,
+          status: isZeroPaid ? 'PAID' : 'PENDING',
+          ...(isZeroPaid
+            ? { paidAt: now }
+            : { expireAt: new Date(now.getTime() + ORDER_EXPIRE_MS) }),
           addressSnapshot: {
             receiver: address.receiver,
             phone: address.phone,
@@ -496,7 +585,15 @@ export class OrderService extends BaseService<'order'> {
             district: address.district,
             detail: address.detail,
           },
-          expireAt: new Date(Date.now() + ORDER_EXPIRE_MS),
+          ...(appliedCouponId
+            ? {
+                metadata: {
+                  discountCouponId: appliedCouponId,
+                  couponName: appliedCouponName,
+                  ...(isZeroPaid ? { zeroPayFreeRedeem: true } : {}),
+                },
+              }
+            : {}),
           ...attribution,
         },
       });
@@ -530,6 +627,13 @@ export class OrderService extends BaseService<'order'> {
       this.emitTradeEvent('trade.order_created', created, {
         items: created.items.map((i) => ({ productId: i.productId, qty: i.quantity })),
       });
+      if (isZeroPaid) {
+        this.emitTradeEvent('trade.order_paid', created, {
+          dedupeKey: `order-paid:${created.id}`,
+          occurredAt: created.paidAt ?? undefined,
+        });
+      }
+      return { ...created, skipPayment: isZeroPaid };
     }
     return created;
   }
@@ -1210,10 +1314,18 @@ export class OrderService extends BaseService<'order'> {
     }
   }
 
-  async markRefunded(orderId: string, amount: number, reason: string) {
+  async markRefunded(
+    orderId: string,
+    amount: number,
+    reason: string,
+    opts?: { allowStatuses?: ('PAID' | 'SHIPPED' | 'COMPLETED')[] },
+  ) {
     const order = await this.model.findUnique({ where: { id: orderId } });
     if (!order) throw new Error('Order not found');
-    if (order.status !== 'PAID') throw new Error(`Order status is ${order.status}, expected PAID`);
+    const allowed = opts?.allowStatuses ?? ['PAID'];
+    if (!allowed.includes(order.status as any)) {
+      throw new Error(`Order status is ${order.status}, expected ${allowed.join('/')}`);
+    }
 
     return this.model.update({
       where: { id: orderId },
@@ -1283,6 +1395,15 @@ export class OrderService extends BaseService<'order'> {
           fen: order.refundAmountFen,
           originTotalFen: order.totalAmountFen,
         });
+        // 支付奖励积分对称撤回（与成长值 ORDER_REFUND 对齐；仅撤回曾发过 ORDER_PAID 的现金/部分抵扣单）
+        if (order.source !== 'POINTS_REDEEM' && order.source !== 'COUPON_REDEEM') {
+          await this.pointsService.revokeForOrderRefund?.(tx, {
+            orderId: order.id,
+            userId: order.userId,
+            refundAmountFen: order.refundAmountFen,
+            originTotalFen: order.totalAmountFen,
+          });
+        }
       }
 
       // 现金商品单：退款成功回补下单时预扣的库存（积分换购单走下方 gift 分支；
@@ -1323,9 +1444,14 @@ export class OrderService extends BaseService<'order'> {
         }
       }
 
-      // 全额退款作废未结算分账流水（SETTLED_OFFLINE 不自动冲销，由服务内记日志）；不阻塞退款
+      // 全额退款：抵扣券（MALL_DISCOUNT）退回可用态（策略开关点，待 owner 终拍确认是否可配置关闭）
       const isFullRefund =
         order.totalAmountFen === 0 || (order.refundAmountFen ?? 0) >= order.totalAmountFen;
+      if (isFullRefund && order.source !== 'STORE_COUPON' && order.discountCouponId) {
+        await this.releaseOrderCouponInTx(tx, order, { allowRestore: true });
+      }
+
+      // 全额退款作废未结算分账流水（SETTLED_OFFLINE 不自动冲销，由服务内记日志）；不阻塞退款
       if (isFullRefund && this.settlement) {
         try {
           await this.settlement.voidForOrderFullRefundInTx(tx, order.id);
@@ -1449,6 +1575,7 @@ export class OrderService extends BaseService<'order'> {
       if (closed.count === 0) return null;
 
       await this.restoreStockByOrder(tx, orderId, order.orderNo ?? null, '超时关单回补');
+      await this.releaseOrderCouponInTx(tx, order, { allowRestore: true });
 
       this.logger.log(`订单 ${order.orderNo}（${order.source}）超时未支付，已自动关单`);
       return order;
@@ -1460,5 +1587,221 @@ export class OrderService extends BaseService<'order'> {
       });
     }
     return result;
+  }
+
+  /**
+   * 0 元直付订单取消（不走微信支付退款）：适用于全额抵扣免兑单（MINIAPP + 0 元）与兑换卡单（COUPON_REDEEM + 0 元）。
+   * - 拒绝 STORE_COUPON（到店券走 StoreCouponClaimService.cancelUnfulfilledOrder，绝不误伤 StoreSettlementRecord）
+   *   和 POINTS_REDEEM（积分单走 GiftService.cancelRedeemOrder）；
+   * - 默认仅允许未发货（PAID）；管理员审核通过售后申请时传 allowAfterShipped=true 放行 SHIPPED/COMPLETED；
+   * - 单事务内：状态 → CANCELLED（CAS）+ 回补库存 + 抵扣券/兑换卡退回 ISSUED（未过期）+ 作废 ProfitSharingLedger。
+   */
+  async cancelZeroAmountOrder(
+    orderId: string,
+    cancelReason: string,
+    opts?: { restoreCoupon?: boolean; allowAfterShipped?: boolean; reviewedById?: string },
+  ) {
+    const reason = cancelReason?.trim() || '0 元订单取消';
+    const allowedStatuses = opts?.allowAfterShipped
+      ? (['PAID', 'SHIPPED', 'COMPLETED'] as const)
+      : (['PAID'] as const);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new Error('订单不存在');
+      if (order.source === 'STORE_COUPON') {
+        throw new Error('到店券订单请使用「取消到店单」操作');
+      }
+      if (order.source === 'POINTS_REDEEM') {
+        throw new Error('积分兑换单请使用「取消退积分」操作');
+      }
+      if (order.totalAmountFen !== 0) {
+        throw new Error('非 0 元订单请使用微信退款');
+      }
+      if (!allowedStatuses.includes(order.status as any)) {
+        throw new Error(`订单状态为 ${order.status}，仅未发货的已支付 0 元单可取消`);
+      }
+
+      const meta = (order.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      const closed = await tx.order.updateMany({
+        where: { id: orderId, status: { in: [...allowedStatuses] }, totalAmountFen: 0 },
+        data: {
+          status: 'CANCELLED',
+          ...(opts?.reviewedById
+            ? {
+                refundRequestStatus: 'APPROVED',
+                refundReviewedAt: new Date(),
+                refundReviewedById: opts.reviewedById,
+              }
+            : {}),
+          metadata: { ...meta, cancelReason: reason },
+        },
+      });
+      if (closed.count === 0) {
+        throw new Error('订单状态已变化，请刷新后重试');
+      }
+
+      await this.restoreStockByOrder(tx, order.id, order.orderNo ?? null, '0元订单取消回补');
+      await this.releaseOrderCouponInTx(tx, order, {
+        allowRestore: opts?.restoreCoupon ?? true,
+      });
+
+      // 防御性作废可能存在的分账流水（不触碰 StoreSettlementRecord）
+      if (this.settlement) {
+        try {
+          await this.settlement.voidForOrderFullRefundInTx(tx, order.id);
+        } catch (err) {
+          this.logger.warn(
+            `0 元订单 ${order.orderNo} 取消作废分账流水异常（不阻塞取消）: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
+      }
+
+      return tx.order.findUnique({ where: { id: order.id } });
+    });
+
+    if (result) {
+      this.logger.log(`0 元订单 ${result.orderNo} 已取消（原因：${reason}）`);
+      this.emitTradeEvent('trade.order_cancelled', result, {
+        dedupeKey: `order-cancelled:${result.id}`,
+        reason,
+      });
+    }
+    return result;
+  }
+
+  /**
+   * 用户自助取消未支付订单（PENDING → CANCELLED）：直接执行，无需审核。
+   * 同步回补预占库存并退回已占用的商城抵扣券（未过期退回 ISSUED）。
+   */
+  async cancelPendingOrderByUser(orderNo: string, userId: string, reason = '用户主动取消') {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findFirst({ where: { orderNo, userId } });
+      if (!order) throw new Error('订单不存在');
+      if (order.status !== 'PENDING') {
+        throw new Error(`订单状态为 ${order.status}，无法直接取消`);
+      }
+
+      const meta = (order.metadata ?? {}) as Record<string, Prisma.InputJsonValue>;
+      const closed = await tx.order.updateMany({
+        where: { id: order.id, userId, status: 'PENDING' },
+        data: {
+          status: 'CANCELLED',
+          metadata: { ...meta, cancelReason: reason },
+        },
+      });
+      if (closed.count === 0) {
+        throw new Error('订单状态已变化，请刷新后重试');
+      }
+
+      await this.restoreStockByOrder(tx, order.id, order.orderNo ?? null, '用户取消回补');
+      await this.releaseOrderCouponInTx(tx, order, { allowRestore: true });
+
+      return tx.order.findUnique({ where: { id: order.id } });
+    });
+
+    if (result) {
+      this.emitTradeEvent('trade.order_cancelled', result, {
+        dedupeKey: `order-cancelled:${result.id}`,
+        reason,
+      });
+    }
+    return result;
+  }
+
+  /**
+   * 用户提交售后/退款申请（PAID / SHIPPED / COMPLETED 均可申请；到店券核销后禁止申请）：
+   * 写入 refundRequestStatus=PENDING，等待后台管理员审核通过/拒绝。
+   */
+  async submitRefundRequest(
+    orderNo: string,
+    userId: string,
+    input: { reason: string; note?: string },
+  ) {
+    const order = await this.prisma.order.findFirst({ where: { orderNo, userId } });
+    if (!order) throw new Error('订单不存在');
+    if (order.source === 'STORE_COUPON') {
+      throw new Error(
+        order.status === 'COMPLETED'
+          ? '到店体验券已核销，暂不支持售后撤销'
+          : '未核销到店券请直接取消选店，券将退回券包',
+      );
+    }
+    if (!['PAID', 'SHIPPED', 'COMPLETED'].includes(order.status)) {
+      throw new Error(`当前订单状态（${order.status}）不支持申请售后`);
+    }
+    if (order.refundRequestStatus === 'PENDING') {
+      throw new Error('该订单已有审核中的售后申请，请耐心等待处理');
+    }
+    // 0 元免兑单：未发货可申请取消，已发货/已完成也允许提交售后申请由管理员审核或联系客服
+    return this.prisma.order.update({
+      where: { id: order.id },
+      data: {
+        refundRequestStatus: 'PENDING',
+        refundRequestReason: input.reason.trim(),
+        refundRequestNote: input.note?.trim() || null,
+        refundRequestedAt: new Date(),
+        refundReviewedAt: null,
+        refundReviewedById: null,
+        refundRejectReason: null,
+      },
+    });
+  }
+
+  /**
+   * 管理员拒绝售后申请：必填拒绝理由 + 写站内服务提醒通知用户（best-effort）。
+   */
+  async rejectRefundRequest(orderId: string, rejectReason: string, adminId?: string) {
+    const reason = rejectReason.trim();
+    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    if (!order) throw new Error('订单不存在');
+    if (order.refundRequestStatus !== 'PENDING') {
+      throw new Error('该订单没有待审核的售后申请');
+    }
+
+    const updated = await this.prisma.order.update({
+      where: { id: order.id },
+      data: {
+        refundRequestStatus: 'REJECTED',
+        refundRejectReason: reason,
+        refundReviewedAt: new Date(),
+        refundReviewedById: adminId ?? null,
+      },
+    });
+
+    // 站内服务动态通知用户拒绝理由（best-effort，不阻断审核）
+    if (order.userId) {
+      try {
+        await this.prisma.userServiceReminder.upsert({
+          where: {
+            type_sourceId: {
+              type: 'ADVISOR_ACTION',
+              sourceId: `refund-reject:${order.id}:${Date.now()}`,
+            },
+          },
+          create: {
+            userId: order.userId,
+            type: 'ADVISOR_ACTION',
+            title: '售后申请未通过审核',
+            body: `订单 ${order.orderNo} 售后申请已被拒绝，理由：${reason}`,
+            linkPath: `/pages/order/detail?orderNo=${order.orderNo}`,
+            sourceType: 'ORDER',
+            sourceId: `refund-reject:${order.id}:${Date.now()}`,
+            occurredAt: new Date(),
+            metadata: { orderNo: order.orderNo, rejectReason: reason },
+          },
+          update: {},
+        });
+      } catch (err) {
+        this.logger.warn(
+          `售后拒绝通知写入失败（不阻塞审核）order=${order.orderNo}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
+    }
+
+    return updated;
   }
 }

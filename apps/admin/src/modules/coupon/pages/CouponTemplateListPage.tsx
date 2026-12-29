@@ -10,13 +10,13 @@ export function CouponTemplateListPage() {
   return (
     <StandardListPage<CouponTemplateRecord>
       resource="coupon.template"
-      title="券模板管理（兑换卡 / 到店券）"
+      title="券模板管理（商城抵扣券 / 到店券 / 兑换卡）"
       columns={couponTemplateColumns}
       formComponent={CouponTemplateForm}
       formLayoutMode="drawer"
       formWidth={680}
       showDefaultRowActions
-      searchFields={[{ field: 'search', placeholder: '搜索兑换卡 / 到店券名称' }]}
+      searchFields={[{ field: 'search', placeholder: '搜索券模板名称' }]}
       filterFields={[
         {
           field: 'status',
@@ -33,8 +33,9 @@ export function CouponTemplateListPage() {
           type: 'select',
           placeholder: '券型',
           options: [
-            { value: 'REDEEM', label: '兑换卡' },
+            { value: 'MALL_DISCOUNT', label: '商城抵扣券' },
             { value: 'STORE_VISIT', label: '到店券' },
+            { value: 'REDEEM', label: '兑换卡' },
           ],
         },
       ]}

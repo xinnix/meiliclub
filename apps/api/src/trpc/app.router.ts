@@ -46,6 +46,7 @@ import { agentTriggerRouter } from '../modules/agent-trigger/trpc/agent-trigger.
 import { agentRunRouter } from '../modules/agent-trigger/trpc/agent-run.router';
 import { llmUsageRouter } from '../modules/llm-trace/trpc/llm-usage.router';
 import { couponRouter } from '../modules/coupon/trpc/coupon.router';
+import { welcomeGiftRouter } from '../modules/welcome-gift/trpc/welcome-gift.router';
 import { dashboardRouter } from '../modules/dashboard/trpc/dashboard.router';
 import { externalOrderRouter } from '../modules/external-order/trpc/external-order.router';
 import { materialRouter } from '../modules/material/trpc/material.router';
@@ -116,6 +117,7 @@ export const appRouter = router({
   agentRun: agentRunRouter,
   llmUsage: llmUsageRouter,
   coupon: couponRouter,
+  welcomeGift: welcomeGiftRouter,
   dashboard: dashboardRouter,
   externalOrder: externalOrderRouter,
   material: materialRouter,

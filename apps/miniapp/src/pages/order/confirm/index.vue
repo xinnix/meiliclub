@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import type { ChannelBinding } from '@/api/channel'
-import type { MallAddress, MallOrder, MallProduct } from '@/api/mall'
+import type { MallAddress, MallOrder, MallProduct, PreviewOrderCouponItem } from '@/api/mall'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { channelApi } from '@/api/channel'
 import { formatPrice, mallApi, ORDER_STATUS_TEXT, productApi } from '@/api/mall'
-// 演示数据：满减券行（A-P4 前 UI 先行），见 src/mock/demo.ts
-import { DEMO_COUPON } from '@/mock/demo'
 import { clearLoginCancelled, isLoginRecentlyCancelled } from '@/utils/login-guard'
 import { clearLastShareRef, getLastShareRef } from '@/utils/referral'
 
@@ -47,24 +45,91 @@ const totalFen = computed(() => {
   return order.value?.totalAmountFen ?? 0
 })
 
-/* ---- 渠道绑定顾问条（A-P3 真实绑定）与演示满减券（仅视觉，不进下单 payload） ---- */
+/* ---- 渠道绑定顾问条与真实商城优惠券预览/选券 ---- */
 const channelBinding = ref<ChannelBinding | null>(null)
 const advisorStore = computed(() => channelBinding.value?.store ?? null)
 const advisorStaffName = computed(() => channelBinding.value?.storeStaff?.name || '')
-// 券行仅当演示开关打开且金额满足门槛时出现；开关只改「实付」展示，
-// 提交与支付金额始终走后端原价（G4 券语义拍板前不假装改价）
-const couponApplied = ref(true)
-const couponVisible = computed(
-  () => DEMO_COUPON.enabled && totalFen.value >= DEMO_COUPON.thresholdFen,
-)
-const payFen = computed(() =>
-  couponVisible.value && couponApplied.value
-    ? totalFen.value - DEMO_COUPON.discountFen
-    : totalFen.value,
-)
 
-function toggleCoupon(e: any) {
-  couponApplied.value = !!e?.detail?.value
+const availableCoupons = ref<PreviewOrderCouponItem[]>([])
+const couponLoading = ref(false)
+/** 当前选中的优惠券 id（null = 不使用优惠券） */
+const selectedCouponId = ref<string | null>(null)
+/** 用户是否主动选择过（区分初次默认自动选最优券与手动取消用券） */
+const couponUserTouched = ref(false)
+const couponDrawerOpen = ref(false)
+let couponPreviewSeq = 0
+
+const usableCoupons = computed(() => availableCoupons.value.filter((c) => c.usable))
+const selectedCoupon = computed(
+  () =>
+    availableCoupons.value.find((c) => c.couponId === selectedCouponId.value && c.usable) ?? null,
+)
+const discountFen = computed(() => {
+  if (mode.value === 'pay') return order.value?.discountFen ?? 0
+  return selectedCoupon.value?.estimatedDiscountFen ?? 0
+})
+const payFen = computed(() => {
+  if (mode.value === 'pay') return order.value?.totalAmountFen ?? 0
+  return Math.max(0, totalFen.value - discountFen.value)
+})
+const originalDisplayFen = computed(() => {
+  if (mode.value === 'pay') return order.value?.originalAmountFen ?? totalFen.value
+  return totalFen.value
+})
+
+function fmtDateShort(iso?: string | null): string {
+  if (!iso) return ''
+  return iso.slice(0, 10)
+}
+
+function fmtYuan(fen: number): string {
+  return fen % 100 === 0 ? `${fen / 100}` : (fen / 100).toFixed(2)
+}
+
+async function refreshCouponPreview() {
+  if (mode.value === 'pay') return
+  const items =
+    mode.value === 'create-cart'
+      ? cartItems.value.map((i) => ({ productId: i.product.id, quantity: i.quantity }))
+      : product.value && !product.value.displayOnly
+        ? [{ productId: product.value.id, quantity: quantity.value }]
+        : []
+  if (!items.length) {
+    availableCoupons.value = []
+    selectedCouponId.value = null
+    return
+  }
+  const seq = ++couponPreviewSeq
+  couponLoading.value = true
+  try {
+    const res = await mallApi.previewOrderCoupons({ items })
+    if (seq !== couponPreviewSeq) return
+    const list = res.data?.coupons ?? []
+    availableCoupons.value = list
+    if (!couponUserTouched.value) {
+      selectedCouponId.value = res.data?.bestCouponId ?? null
+    } else if (selectedCouponId.value) {
+      const stillUsable = list.some((c) => c.couponId === selectedCouponId.value && c.usable)
+      if (!stillUsable) selectedCouponId.value = res.data?.bestCouponId ?? null
+    }
+  } catch {
+    if (seq !== couponPreviewSeq) return
+    availableCoupons.value = []
+    selectedCouponId.value = null
+  } finally {
+    if (seq === couponPreviewSeq) couponLoading.value = false
+  }
+}
+
+function openCouponDrawer() {
+  if (mode.value === 'pay' || availableCoupons.value.length === 0) return
+  couponDrawerOpen.value = true
+}
+
+function pickCoupon(couponId: string | null) {
+  couponUserTouched.value = true
+  selectedCouponId.value = couponId
+  couponDrawerOpen.value = false
 }
 
 onLoad((options: any) => {
@@ -146,6 +211,9 @@ async function init() {
       }
       addresses.value = addressRes.data || []
       selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
+      if (product.value && !product.value.displayOnly) {
+        await refreshCouponPreview()
+      }
     } else if (mode.value === 'create-cart') {
       const [cartRes, addressRes] = await Promise.all([cartApi.list(), mallApi.listAddresses()])
       const all = cartRes.data || []
@@ -166,6 +234,9 @@ async function init() {
       }
       addresses.value = addressRes.data || []
       selectedAddress.value = addresses.value.find((a) => a.isDefault) || addresses.value[0] || null
+      if (cartItems.value.length) {
+        await refreshCouponPreview()
+      }
     } else {
       // KF 卡片/收银台码落地：无主单先领取（幂等），再查单
       try {
@@ -205,14 +276,20 @@ function goAddAddress() {
 
 function changeQuantity(delta: number) {
   const next = quantity.value + delta
-  if (next >= 1 && next <= 99) quantity.value = next
+  if (next >= 1 && next <= 99) {
+    quantity.value = next
+    void refreshCouponPreview()
+  }
 }
 
 /** 购物车结算模式：数量只调本地提交值（购物车行以支付成功清理为准） */
 function changeCartQuantity(index: number, delta: number) {
   const item = cartItems.value[index]
   const next = item.quantity + delta
-  if (next >= 1 && next <= 99) item.quantity = next
+  if (next >= 1 && next <= 99) {
+    item.quantity = next
+    void refreshCouponPreview()
+  }
 }
 
 async function payOrder(payOrderNo: string) {
@@ -277,8 +354,17 @@ async function submitOrder() {
       items,
       addressId: selectedAddress.value.id,
       ...(referralCode ? { referralCode } : {}),
+      ...(selectedCoupon.value ? { couponId: selectedCoupon.value.couponId } : {}),
     })
     clearLastShareRef()
+    // 0 元免兑直付：后端已直接置 PAID 并扣库存，跳过微信支付直达结果页
+    if (res.data.skipPayment || res.data.status === 'PAID' || res.data.totalAmountFen === 0) {
+      if (fromCartIds.value.length) {
+        fromCartIds.value.forEach((id) => cartApi.remove(id).catch(() => {}))
+      }
+      uni.redirectTo({ url: `/pages/order/result?orderNo=${res.data.orderNo}&status=success` })
+      return
+    }
     await payOrder(res.data.orderNo)
   } catch (error: any) {
     uni.showToast({ title: error?.message || '下单失败', icon: 'none' })
@@ -484,28 +570,48 @@ function goOrders() {
         </template>
       </view>
 
-      <!-- 优惠券行（演示 coupon orow：G4 拍板前仅展示，不进支付金额） -->
-      <view v-if="couponVisible" class="orow-card">
+      <!-- 优惠券行（真实 MALL_DISCOUNT 预估与选券抽屉） -->
+      <view v-if="mode !== 'pay'" class="orow-card" @tap="openCouponDrawer">
         <view class="orow-main">
           <text class="orow-lab">优惠券</text>
-          <text class="orow-sub">{{ DEMO_COUPON.name }} {{ DEMO_COUPON.label }}</text>
+          <text class="orow-sub">
+            {{
+              couponLoading
+                ? '正在匹配可用优惠券…'
+                : selectedCoupon
+                  ? selectedCoupon.couponName
+                  : usableCoupons.length > 0
+                    ? `${usableCoupons.length} 张可用优惠券`
+                    : availableCoupons.length > 0
+                      ? '暂无满足条件的优惠券'
+                      : '暂无可用商城优惠券'
+            }}
+          </text>
         </view>
-        <text class="orow-val">−¥{{ formatPrice(DEMO_COUPON.discountFen) }}</text>
-        <switch
-          class="coupon-switch"
-          :checked="couponApplied"
-          color="#6e47b0"
-          @change="toggleCoupon"
-        />
+        <text v-if="selectedCoupon" class="orow-val">
+          −¥{{ formatPrice(selectedCoupon.estimatedDiscountFen) }}
+        </text>
+        <text v-else class="orow-muted">
+          {{ usableCoupons.length > 0 ? '去选择' : '不可用' }}
+        </text>
+        <text v-if="availableCoupons.length > 0" class="orow-arrow">›</text>
       </view>
 
-      <!-- 实付（演示 pay-row：serif 大数字，券启用时带划线原价） -->
+      <!-- 金额明细与实付 -->
       <view class="card mx-4 mt-4 rounded-xl p-4">
-        <view class="pay-row">
+        <view class="fee-row">
+          <text class="fee-lab">商品总额</text>
+          <text class="fee-val">¥{{ formatPrice(originalDisplayFen) }}</text>
+        </view>
+        <view v-if="discountFen > 0" class="fee-row mt-2">
+          <text class="fee-lab">优惠券抵扣</text>
+          <text class="fee-val fee-val--discount">−¥{{ formatPrice(discountFen) }}</text>
+        </view>
+        <view class="pay-row mt-3 pt-3">
           <text class="pay-lab">实付</text>
           <view class="pay-nums">
-            <text v-if="couponVisible && couponApplied" class="pay-orig">
-              ¥{{ formatPrice(totalFen) }}
+            <text v-if="discountFen > 0" class="pay-orig">
+              ¥{{ formatPrice(originalDisplayFen) }}
             </text>
             <text class="pay-now serif-display">¥{{ formatPrice(payFen) }}</text>
           </view>
@@ -521,9 +627,65 @@ function goOrders() {
                 ? '处理中...'
                 : mode === 'pay'
                   ? `微信支付 ¥${formatPrice(payFen)}`
-                  : `提交订单并支付 ¥${formatPrice(payFen)}`
+                  : payFen === 0
+                    ? '0 元立即兑换'
+                    : `提交订单并支付 ¥${formatPrice(payFen)}`
             }}
           </text>
+        </view>
+      </view>
+
+      <!-- 选券底部抽屉 -->
+      <view v-if="couponDrawerOpen" class="drawer-mask" @tap="couponDrawerOpen = false">
+        <view class="drawer-sheet" @tap.stop>
+          <view class="drawer-head">
+            <text class="drawer-title">选择商城优惠券</text>
+            <text class="drawer-close" @tap="couponDrawerOpen = false">✕</text>
+          </view>
+
+          <scroll-view class="drawer-list" scroll-y>
+            <view
+              class="drawer-none"
+              :class="{ on: selectedCouponId === null }"
+              @tap="pickCoupon(null)"
+            >
+              <text class="drawer-none-text">不使用优惠券</text>
+              <view class="drawer-radio" :class="{ on: selectedCouponId === null }" />
+            </view>
+
+            <view
+              v-for="c in availableCoupons"
+              :key="c.couponId"
+              class="drawer-coupon"
+              :class="{
+                on: c.usable && selectedCouponId === c.couponId,
+                disabled: !c.usable,
+              }"
+              @tap="c.usable && pickCoupon(c.couponId)"
+            >
+              <view class="drawer-coupon-val">
+                <text class="drawer-coupon-num">¥{{ fmtYuan(c.discountFen) }}</text>
+                <text class="drawer-coupon-min">
+                  {{ c.minOrderFen > 0 ? `满¥${fmtYuan(c.minOrderFen)}` : '无门槛' }}
+                </text>
+              </view>
+              <view class="drawer-coupon-info">
+                <text class="drawer-coupon-name">{{ c.couponName }}</text>
+                <text v-if="c.usable" class="drawer-coupon-save">
+                  本单可抵扣 ¥{{ formatPrice(c.estimatedDiscountFen) }}
+                </text>
+                <text v-else class="drawer-coupon-reason">
+                  {{ c.unusableReason || '暂不满足使用条件' }}
+                </text>
+                <text class="drawer-coupon-exp">{{ fmtDateShort(c.expireAt) }} 前有效</text>
+              </view>
+              <view
+                v-if="c.usable"
+                class="drawer-radio"
+                :class="{ on: selectedCouponId === c.couponId }"
+              />
+            </view>
+          </scroll-view>
         </view>
       </view>
     </template>
@@ -687,9 +849,36 @@ function goOrders() {
   color: #6e47b0;
 }
 
-.coupon-switch {
-  transform: scale(0.8);
-  flex: none;
+.orow-muted {
+  font-size: 24rpx;
+  color: #8a8a92;
+}
+
+.orow-arrow {
+  font-size: 32rpx;
+  color: #8a8a92;
+  line-height: 1;
+}
+
+.fee-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.fee-lab {
+  font-size: 24rpx;
+  color: #8a8a92;
+}
+
+.fee-val {
+  font-size: 26rpx;
+  color: #2a2a2e;
+
+  &.fee-val--discount {
+    color: #6e47b0;
+    font-weight: 600;
+  }
 }
 
 /* 实付行（演示 pay-row） */
@@ -697,6 +886,7 @@ function goOrders() {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
 .pay-lab {
@@ -720,5 +910,163 @@ function goOrders() {
   font-size: 52rpx;
   color: #2a2a2e;
   font-variant-numeric: tabular-nums;
+}
+
+/* 选券抽屉 */
+.drawer-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 28, 34, 0.55);
+  z-index: 9999;
+  display: flex;
+  align-items: flex-end;
+}
+
+.drawer-sheet {
+  width: 100%;
+  max-height: 75vh;
+  background: #f6f5f8;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 28rpx 32rpx calc(28rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 20rpx;
+}
+
+.drawer-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+}
+
+.drawer-close {
+  font-size: 30rpx;
+  color: #8a8a92;
+  padding: 8rpx;
+}
+
+.drawer-list {
+  max-height: 58vh;
+}
+
+.drawer-none {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 28rpx;
+  margin-bottom: 16rpx;
+  background: #ffffff;
+  border-radius: 20rpx;
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
+
+  &.on {
+    border-color: #6e47b0;
+    background: #efe8f7;
+  }
+}
+
+.drawer-none-text {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2a2a2e;
+}
+
+.drawer-coupon {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 24rpx;
+  margin-bottom: 16rpx;
+  background: #ffffff;
+  border-radius: 20rpx;
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
+
+  &.on {
+    border-color: #6e47b0;
+    background: #efe8f7;
+  }
+
+  &.disabled {
+    opacity: 0.55;
+  }
+}
+
+.drawer-coupon-val {
+  min-width: 116rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-right: 1rpx dashed rgba(110, 71, 176, 0.28);
+  padding-right: 16rpx;
+}
+
+.drawer-coupon-num {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #6e47b0;
+}
+
+.drawer-coupon-min {
+  font-size: 19rpx;
+  color: #5c5c64;
+}
+
+.drawer-coupon-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.drawer-coupon-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #2a2a2e;
+}
+
+.drawer-coupon-save {
+  font-size: 22rpx;
+  color: #6e47b0;
+  font-weight: 600;
+}
+
+.drawer-coupon-reason {
+  font-size: 22rpx;
+  color: #8a8a92;
+}
+
+.drawer-coupon-exp {
+  font-size: 20rpx;
+  color: #8a8a92;
+}
+
+.drawer-radio {
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  border: 3rpx solid #d2c2e8;
+  flex-shrink: 0;
+  position: relative;
+
+  &.on {
+    border-color: #6e47b0;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 6rpx;
+      border-radius: 50%;
+      background: #6e47b0;
+    }
+  }
 }
 </style>

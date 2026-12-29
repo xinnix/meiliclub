@@ -318,6 +318,8 @@ export class WelcomeMessageService {
       return kind === 'COUPON' ? '专属好礼正在为您准备中，稍后由专属顾问发给您～' : '';
     }
     switch (kind) {
+      case 'WELCOME_GIFT':
+        return '点击下方卡片一键领取您的专属新人礼～';
       case 'COUPON':
         return productName ? '点击下方卡片即可领取您的专属好礼～' : '';
       case 'PRODUCT':

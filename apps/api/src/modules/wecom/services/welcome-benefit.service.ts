@@ -1,5 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { randomBytes } from 'crypto';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { createHash, randomBytes } from 'crypto';
 import {
   parseWelcomeCardConfig,
   type WelcomeCardConfig,
@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { WecomApiService } from './wecom-api.service';
+import { RedisService } from '../../../shared/services/redis.service';
 import { getDefaultCardCoverUrl, resolveCardCoverUrl } from '../../../shared/utils/wecom-card';
 import { detectImageFormat } from '../../../shared/utils/image-format';
 import { resolveServerUrl } from '../../../shared/utils/file-url';
@@ -31,6 +32,8 @@ const SKIN_CARD_PAGE = 'pages/skin/index.html';
 const TOKEN_RETRY_LIMIT = 3;
 /** 封面图拉取超时（ms）：避免源站挂起拖爆欢迎语 20s 窗口 */
 const CARD_FETCH_TIMEOUT_MS = 5_000;
+/** 新人礼卡片封面企微 media_id 缓存 TTL：企微 3 天有效，缓存 2.5 天 */
+const WELCOME_GIFT_MEDIA_CACHE_TTL_MS = 2.5 * 24 * 60 * 60 * 1000;
 
 /** 封面下载校验结果（结构化便于降级日志定位 coverUrl/status/content-type/字节数） */
 interface CoverFetchResult {
@@ -69,6 +72,7 @@ export class WelcomeBenefitService {
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
     private readonly wecomApi: WecomApiService,
+    @Optional() private readonly redis?: RedisService,
   ) {}
 
   /**
@@ -98,6 +102,14 @@ export class WelcomeBenefitService {
       switch (plan.config.kind) {
         case 'NONE':
           return { kind: 'NONE', card: null };
+        case 'WELCOME_GIFT':
+          return await this.issueWelcomeGiftCard({
+            corpId,
+            contactId,
+            meta,
+            config: plan.config,
+            deadlineAt,
+          });
         case 'PRODUCT':
           return await this.issueProductCard({
             corpId,
@@ -221,6 +233,10 @@ export class WelcomeBenefitService {
       });
       if (!template || template.status !== 'ACTIVE' || template.deletedAt) {
         await this.patchSkip(contactId, meta, '福利模板不存在或未启用');
+        return null;
+      }
+      if (template.kind !== 'REDEEM') {
+        await this.patchSkip(contactId, meta, '旧单券卡仅支持兑换卡模板，请改用新人礼卡片');
         return null;
       }
       if (!template.product || template.product.status !== 'ACTIVE') {
@@ -368,6 +384,106 @@ export class WelcomeBenefitService {
     return Boolean(
       meta.welcomeCouponToken || meta.welcomeCouponId || meta.welcomeBenefitStatus === 'ISSUED',
     );
+  }
+
+  /**
+   * 新人礼卡片（WELCOME_GIFT）：
+   * - 不在加好友回调现场建券，不消耗 20s 窗口内 DB 事务与 Contact 幂等锁；
+   * - 优先取 config.welcomeGiftPackId 指定礼包，缺省取当前生效中的最新 ACTIVE 礼包；
+   * - 封面图经 Redis 缓存企微 media_id（2.5 天 TTL），点击直达 pages/welcome-gift/index.html。
+   */
+  private async issueWelcomeGiftCard(params: {
+    corpId: string;
+    contactId: string;
+    meta: Record<string, any>;
+    config: WelcomeCardConfig;
+    deadlineAt?: number;
+  }): Promise<WelcomeBenefit> {
+    const { corpId, contactId, meta, config, deadlineAt } = params;
+    try {
+      const now = new Date();
+      const pack = config.welcomeGiftPackId
+        ? await this.prisma.welcomeGiftPack.findFirst({
+            where: {
+              id: config.welcomeGiftPackId,
+              status: 'ACTIVE',
+              AND: [
+                { OR: [{ startAt: null }, { startAt: { lte: now } }] },
+                { OR: [{ endAt: null }, { endAt: { gt: now } }] },
+              ],
+            },
+            select: { id: true, title: true, coverImage: true },
+          })
+        : await this.prisma.welcomeGiftPack.findFirst({
+            where: {
+              status: 'ACTIVE',
+              AND: [
+                { OR: [{ startAt: null }, { startAt: { lte: now } }] },
+                { OR: [{ endAt: null }, { endAt: { gt: now } }] },
+              ],
+            },
+            orderBy: { updatedAt: 'desc' },
+            select: { id: true, title: true, coverImage: true },
+          });
+
+      if (!pack) {
+        this.logger.warn(
+          `欢迎语新人礼卡片跳过：无启用中的新人礼活动 contact=${contactId} packId=${config.welcomeGiftPackId ?? 'default'}`,
+        );
+        return { kind: 'NONE', card: null };
+      }
+
+      const title = config.title || pack.title || '专属新人礼，一键领取';
+      const page = config.welcomeGiftPackId
+        ? `pages/welcome-gift/index.html?source=welcome&packId=${pack.id}`
+        : 'pages/welcome-gift/index.html?source=welcome';
+
+      const media = await this.buildCachedCardMedia(corpId, {
+        title,
+        coverImage: pack.coverImage,
+        deadlineAt,
+      });
+      if (!media) return { kind: 'NONE', card: null };
+      return { kind: 'WELCOME_GIFT', card: { ...media, page } };
+    } catch (err: any) {
+      this.logger.warn(`新人礼卡片组装异常（降级纯文本）: ${err.message}`);
+      return { kind: 'NONE', card: null };
+    }
+  }
+
+  /** 带 Redis 2.5 天缓存的卡片素材构建（供新人礼卡片复用，避免每次加好友重复上传临时素材） */
+  private async buildCachedCardMedia(
+    corpId: string,
+    params: { title: string; coverImage?: string | null; deadlineAt?: number },
+  ): Promise<{ appid: string; title: string; picMediaId: string } | null> {
+    const appid = this.settings.get('MINIAPP_APPID') ?? '';
+    if (!appid) {
+      this.logger.warn('未配置 MINIAPP_APPID，欢迎卡降级纯文本');
+      return null;
+    }
+    const serverUrl = resolveServerUrl(this.settings);
+    const coverUrl = resolveCardCoverUrl(params.coverImage ?? null, serverUrl);
+    const hash = createHash('sha1').update(`${corpId}:${coverUrl}`).digest('hex');
+    const cacheKey = `welcome:gift:card:media_id:${hash}`;
+
+    try {
+      const cached = await this.redis?.get<string>(cacheKey);
+      if (cached) {
+        return { appid, title: truncateUtf8Bytes(params.title, 64), picMediaId: cached };
+      }
+    } catch {
+      // Redis 不可用时降级直传
+    }
+
+    const media = await this.buildCardMedia(corpId, params);
+    if (media) {
+      try {
+        await this.redis?.set(cacheKey, media.picMediaId, WELCOME_GIFT_MEDIA_CACHE_TTL_MS);
+      } catch {
+        // 忽略缓存写失败
+      }
+    }
+    return media;
   }
 
   /** 商品卡：发放时校验商品存在且 ACTIVE（缺失/下架降级纯文本，patchSkip 记因） */

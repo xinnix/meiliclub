@@ -156,6 +156,7 @@ model User {
   channelBindings        ChannelBinding[]
   copilotTasks           CopilotTask[]         @relation("CopilotTaskUser")
   memories               ContactMemory[]       @relation("ContactMemoryUser")
+  welcomeGiftClaims      WelcomeGiftClaim[]
 
   @@index([openid])
   @@index([currentCycleEndAt])
@@ -535,6 +536,13 @@ enum OrderStatus {
   REFUNDING
   REFUNDED
   CANCELLED
+}
+
+// 用户自助售后/退款申请状态（由管理员审核后执行微信退款或 0 元单取消退回）
+enum OrderRefundRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum OrderSource {
@@ -1406,9 +1414,16 @@ model Order {
   expireAt                 DateTime?        @map("expire_at") // 支付截止时间（超时关单用）
   paidAt                   DateTime?        @map("paid_at")
   paidTransactionId        String?          @map("paid_transaction_id")
-  refundedAt               DateTime?        @map("refunded_at")
-  refundAmountFen          Int?             @map("refund_amount_fen")
-  refundReason             String?          @map("refund_reason")
+  refundedAt               DateTime?                 @map("refunded_at")
+  refundAmountFen          Int?                      @map("refund_amount_fen")
+  refundReason             String?                   @map("refund_reason")
+  refundRequestStatus      OrderRefundRequestStatus? @map("refund_request_status")
+  refundRequestReason      String?                   @map("refund_request_reason")
+  refundRequestNote        String?                   @map("refund_request_note") @db.Text
+  refundRequestedAt        DateTime?                 @map("refund_requested_at")
+  refundReviewedAt         DateTime?                 @map("refund_reviewed_at")
+  refundReviewedById       String?                   @map("refund_reviewed_by_id")
+  refundRejectReason       String?                   @map("refund_reject_reason")
   metadata                 Json?
   createdById              String?          @map("created_by_id")
   createdAt                DateTime         @default(now()) @map("created_at")
@@ -1435,6 +1450,7 @@ model Order {
   @@index([giftId])
   @@index([staffExtId])
   @@index([status])
+  @@index([refundRequestStatus])
   @@index([orderNo])
   @@index([createdAt])
   @@map("orders")
@@ -2023,10 +2039,38 @@ model KnowledgeDoc {
 // A-P3 扩展：kind=STORE_VISIT 到店券（领取选店 → 0 元到店单 → 员工核销）
 // ============================================
 
-// 券型：REDEEM 兑换卡（邮寄）/ STORE_VISIT 到店券（到店核销）；满减 DISCOUNT 在 M4 追加
+// 券型：REDEEM 兑换卡（0 元直兑单品邮寄）/ STORE_VISIT 到店券（到店核销）/ MALL_DISCOUNT 商城抵扣券（支持部分抵扣与 0 元免兑）
 enum CouponKind {
   REDEEM
   STORE_VISIT
+  MALL_DISCOUNT
+}
+
+// 商城抵扣券适用范围：ALL 全场 / CATEGORY 指定分类 / PRODUCT 指定商品
+enum CouponApplyScopeType {
+  ALL
+  CATEGORY
+  PRODUCT
+}
+
+// 券有效期模式：RELATIVE_DAYS 发放/领包后 N 天 / FIXED_RANGE 固定起止日期
+enum CouponValidityType {
+  RELATIVE_DAYS
+  FIXED_RANGE
+}
+
+// 新人礼活动状态：DRAFT 草稿 / ACTIVE 启用 / ARCHIVED 归档停用
+enum WelcomeGiftPackStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+// 新人礼领取资格：ONCE_EVER 未领过即可领一次（默认，含存量老客）/ NO_PAID_ORDER 未产生现金实付单 / REGISTERED_WITHIN_DAYS 新注册 N 天内
+enum WelcomeGiftEligibilityMode {
+  ONCE_EVER
+  NO_PAID_ORDER
+  REGISTERED_WITHIN_DAYS
 }
 
 // 到店券可领取/可核销门店范围：ALL 全部门店 / LIST 仅 storeScopeIds 中门店
@@ -2038,11 +2082,18 @@ enum CouponStoreScopeType {
 model CouponTemplate {
   id                 String               @id @default(cuid())
   name               String
-  productId          String               @map("product_id")
+  productId          String?              @map("product_id") // REDEEM 必填；MALL_DISCOUNT 可空；STORE_VISIT 兼容可选
   kind               CouponKind           @default(REDEEM) // 券型；存量券模板默认兑换卡
+  applyScopeType     CouponApplyScopeType @default(PRODUCT) @map("apply_scope_type") // 商城抵扣券适用范围
+  applyScopeIds      Json?                @map("apply_scope_ids") // CATEGORY/PRODUCT 模式下的分类或商品 id 数组
+  minOrderFen        Int                  @default(0) @map("min_order_fen") // 商城抵扣券使用门槛（分），0=无门槛
+  discountFen        Int                  @default(0) @map("discount_fen") // 商城抵扣券抵扣面额（分），>= 商品总额时 0 元免兑
+  validityType       CouponValidityType   @default(RELATIVE_DAYS) @map("validity_type") // 有效期模式
+  validStartAt       DateTime?            @map("valid_start_at") // FIXED_RANGE 起始时间
+  validEndAt         DateTime?            @map("valid_end_at") // FIXED_RANGE 截止时间
   totalCount         Int?                 @map("total_count") // 发放上限；null = 不限
   validDays          Int                  @default(30) @map("valid_days") // 发放后 N 天内可兑换/可到店（方案拍板默认 30 天）
-  perUserLimit       Int                  @default(1) @map("per_user_limit") // 每人限领数（到店券；0/负数视为不限）
+  perUserLimit       Int                  @default(1) @map("per_user_limit") // 每人限领数（到店券/新人礼；0/负数视为不限）
   storeSettlementFen Int                  @default(0) @map("store_settlement_fen") // 门店应结金额（分），核销后入凭证
   storeScopeType     CouponStoreScopeType @default(ALL) @map("store_scope_type") // 可领取门店范围
   storeScopeIds      Json?                @map("store_scope_ids") // LIST 模式下的门店 id 数组
@@ -2056,12 +2107,13 @@ model CouponTemplate {
   updatedAt          DateTime             @updatedAt @map("updated_at")
   deletedAt          DateTime?            @map("deleted_at")
 
-  product             Product             @relation(fields: [productId], references: [id])
-  serviceItem         SkinServiceItem?    @relation(fields: [serviceItemId], references: [id], onDelete: SetNull)
+  product             Product?              @relation(fields: [productId], references: [id])
+  serviceItem         SkinServiceItem?      @relation(fields: [serviceItemId], references: [id], onDelete: SetNull)
   coupons             Coupon[]
   marketingStrategies MarketingStrategy[]
-  createdBy           Admin?              @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy           Admin?              @relation("CouponTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  welcomeGiftItems    WelcomeGiftPackItem[]
+  createdBy           Admin?                @relation("CouponTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy           Admin?                @relation("CouponTemplateUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@index([status])
   @@index([productId])
@@ -2069,6 +2121,70 @@ model CouponTemplate {
   @@index([serviceItemId])
   @@index([deletedAt])
   @@map("coupon_templates")
+}
+
+// ============================================
+// 新人礼独立单元 (WelcomeGiftPack / WelcomeGiftPackItem / WelcomeGiftClaim)
+// 多券组合一键领取：彻底解耦加好友欢迎语，独立承载券组合、人群资格、手机号防刷、
+// 首页弹窗与入口开关及多渠道归因领取审计。
+// ============================================
+model WelcomeGiftPack {
+  id              String                     @id @default(cuid())
+  name            String
+  title           String
+  subtitle        String?
+  coverImage      String?                    @map("cover_image")
+  status          WelcomeGiftPackStatus      @default(DRAFT)
+  eligibilityMode WelcomeGiftEligibilityMode @default(ONCE_EVER) @map("eligibility_mode")
+  eligibilityDays Int?                       @map("eligibility_days")
+  requirePhone    Boolean                    @default(false) @map("require_phone")
+  showHomePopup   Boolean                    @default(true) @map("show_home_popup")
+  showHomeEntry   Boolean                    @default(true) @map("show_home_entry")
+  startAt         DateTime?                  @map("start_at")
+  endAt           DateTime?                  @map("end_at")
+  createdAt       DateTime                   @default(now()) @map("created_at")
+  updatedAt       DateTime                   @updatedAt @map("updated_at")
+
+  items  WelcomeGiftPackItem[]
+  claims WelcomeGiftClaim[]
+
+  @@index([status])
+  @@map("welcome_gift_packs")
+}
+
+model WelcomeGiftPackItem {
+  id               String @id @default(cuid())
+  packId           String @map("pack_id")
+  couponTemplateId String @map("coupon_template_id")
+  quantity         Int    @default(1)
+  sort             Int    @default(0)
+
+  pack           WelcomeGiftPack @relation(fields: [packId], references: [id], onDelete: Cascade)
+  couponTemplate CouponTemplate  @relation(fields: [couponTemplateId], references: [id])
+
+  @@unique([packId, couponTemplateId])
+  @@index([packId, sort])
+  @@index([couponTemplateId])
+  @@map("welcome_gift_pack_items")
+}
+
+model WelcomeGiftClaim {
+  id           String   @id @default(cuid())
+  packId       String   @map("pack_id")
+  userId       String   @map("user_id")
+  phone        String?
+  source       String   @default("DIRECT")
+  couponIds    Json     @map("coupon_ids")
+  skippedItems Json?    @map("skipped_items")
+  claimedAt    DateTime @default(now()) @map("claimed_at")
+
+  pack WelcomeGiftPack @relation(fields: [packId], references: [id])
+  user User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([packId, userId])
+  @@index([packId, phone])
+  @@index([userId])
+  @@map("welcome_gift_claims")
 }
 
 model Coupon {
@@ -2082,7 +2198,7 @@ model Coupon {
   fulfillOrderId       String?      @map("fulfill_order_id") // 到店券对应的到店单 id（一券一单；不加唯一索引，幂等靠状态机）
   status               CouponStatus @default(ISSUED)
   expireAt             DateTime     @map("expire_at") // 发放时刻 + validDays，发放时固化
-  issuedVia            String       @default("SIDEBAR") // 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放 / STORE_CLAIM 到店券领取
+  issuedVia            String       @default("SIDEBAR") // 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放 / STORE_CLAIM 到店券领取 / ADMIN_BATCH 后台批量 / WELCOME_GIFT 新人礼一键领取
   issuedByMemberUserid String?      @map("issued_by_member_userid") // 发卡销售的企微 userid（SIDEBAR）；其余通道为空
   redeemedAt           DateTime?    @map("redeemed_at")
   createdAt            DateTime     @default(now()) @map("created_at")

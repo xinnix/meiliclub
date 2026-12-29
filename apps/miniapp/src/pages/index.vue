@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ArticleListItem } from '@/api/article'
 import type { GiftCard } from '@/api/points'
+import type { WelcomeGiftActiveResult } from '@/api/welcome-gift'
 import type { ClaimQueueItem } from '@/utils/coupon-claim'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, onMounted, ref } from 'vue'
@@ -8,6 +9,7 @@ import { articleApi } from '@/api/article'
 import { couponApi } from '@/api/coupon'
 import { parseCodeFromUrl } from '@/api/itemcode'
 import { giftApi } from '@/api/points'
+import { welcomeGiftApi } from '@/api/welcome-gift'
 import {
   markArticlePopupDismissed,
   pickBannerArticles,
@@ -15,6 +17,7 @@ import {
   pickPopupArticle,
 } from '@/utils/article-display'
 import { isClaimPopupDismissedToday, mergeClaimQueue } from '@/utils/coupon-claim'
+import { isWelcomeGiftPopupDismissedToday } from '@/utils/welcome-gift-popup'
 
 definePage({
   type: 'home',
@@ -45,15 +48,44 @@ const claimsChecked = ref(false)
 /** 本次进入首页待展示的资讯弹窗（displayType=POPUP 或 isPopup=true，且今天未关闭过） */
 const articlePopup = ref<ArticleListItem | null>(null)
 
+/** 新人礼状态（未登录亦可拉取公开预览） */
+const welcomeGiftData = ref<WelcomeGiftActiveResult | null>(null)
+const welcomeGiftChecked = ref(false)
+const welcomeGiftPopupVisible = ref(false)
+
+/** 新人礼是否处于可领态（未登录且有活跃礼包，或已登录且 ELIGIBLE / PHONE_REQUIRED） */
+const welcomeGiftClaimable = computed(() => {
+  const d = welcomeGiftData.value
+  if (!d?.pack) return false
+  if (!isLoggedIn.value) return true
+  return d.claimStatus === 'ELIGIBLE' || d.claimStatus === 'PHONE_REQUIRED'
+})
+
+/** 首页新人礼轻入口卡：配置开启且当前可领时显示，领完后自动隐藏 */
+const showWelcomeGiftEntry = computed(
+  () => Boolean(welcomeGiftData.value?.pack?.showHomeEntry) && welcomeGiftClaimable.value,
+)
+
 /** 头图轮播：仅展示类型 BANNER 的资讯（置顶优先，最多 5 条） */
 const bannerArticles = computed(() => pickBannerArticles(articles.value))
 /** 精选内容列表：仅普通资讯（BANNER 进头图位、POPUP 走弹窗，不重复进列表） */
 const normalArticles = computed(() => pickNormalArticles(articles.value))
 const pinnedArticle = computed(() => normalArticles.value[0])
 const listArticles = computed(() => normalArticles.value.slice(1))
-/** 资讯弹窗：领券弹窗优先，领券队列判定完且为空时才弹 */
+/** 弹窗优先级：新人礼弹窗 > CouponClaimModal > NewsPopup */
+const visibleClaimModal = computed(
+  () =>
+    welcomeGiftChecked.value &&
+    !welcomeGiftPopupVisible.value &&
+    pendingClaimQueue.value.length > 0,
+)
 const visibleArticlePopup = computed(() =>
-  claimsChecked.value && pendingClaimQueue.value.length === 0 ? articlePopup.value : null,
+  welcomeGiftChecked.value &&
+  !welcomeGiftPopupVisible.value &&
+  claimsChecked.value &&
+  pendingClaimQueue.value.length === 0
+    ? articlePopup.value
+    : null,
 )
 /** 昵称优先；微信静默注册的 wx_ 前缀 username 不直接展示；超 8 字截断 */
 const displayName = computed(() => {
@@ -92,14 +124,42 @@ onShow(() => {
     claimsChecked.value = true
   }
 
+  void loadWelcomeGift()
   loadArticles({ withPopup: true })
   loadGifts()
 })
 
 onPullDownRefresh(async () => {
-  await Promise.all([loadArticles(), loadGifts()])
+  await Promise.all([loadWelcomeGift(), loadArticles(), loadGifts()])
   uni.stopPullDownRefresh()
 })
+
+async function loadWelcomeGift() {
+  try {
+    const res = await welcomeGiftApi.getActive(undefined, { showLoading: false })
+    welcomeGiftData.value = res.data
+    const pack = res.data?.pack
+    const status = res.data?.claimStatus
+    const eligible = !isLoggedIn.value || status === 'ELIGIBLE' || status === 'PHONE_REQUIRED'
+    const canPopup =
+      Boolean(pack?.showHomePopup) && eligible && !isWelcomeGiftPopupDismissedToday(pack?.id)
+    welcomeGiftPopupVisible.value = canPopup
+  } catch {
+    welcomeGiftData.value = null
+    welcomeGiftPopupVisible.value = false
+  } finally {
+    welcomeGiftChecked.value = true
+  }
+}
+
+function openWelcomeGift(source: 'HOME_POPUP' | 'HOME_ENTRY') {
+  const packId = welcomeGiftData.value?.pack?.id
+  welcomeGiftPopupVisible.value = false
+  const query = packId
+    ? `?packId=${encodeURIComponent(packId)}&source=${source}`
+    : `?source=${source}`
+  uni.navigateTo({ url: `/pages/welcome-gift/index${query}` })
+}
 
 /** 未登录：清空会员态 */
 function resetMemberSnapshot() {
@@ -238,6 +298,27 @@ function startScan() {
       @select="goToArticle"
     />
 
+    <!-- 新人礼轻入口卡：后台开启 showHomeEntry 且未领取时展示，领完自动隐藏 -->
+    <view
+      v-if="showWelcomeGiftEntry && welcomeGiftData?.pack"
+      class="wg-entry"
+      @tap="openWelcomeGift('HOME_ENTRY')"
+    >
+      <view class="wg-entry-main">
+        <text class="wg-entry-tag">新人礼遇</text>
+        <text class="wg-entry-title">{{ welcomeGiftData.pack.title }}</text>
+        <text class="wg-entry-sub">
+          {{
+            welcomeGiftData.pack.subtitle ||
+            `内含 ${welcomeGiftData.pack.items.length} 项精选礼券 · 一键领取`
+          }}
+        </text>
+      </view>
+      <view class="wg-entry-cta">
+        <text class="wg-entry-cta-text">去领取</text>
+      </view>
+    </view>
+
     <!-- 积分好礼：积分兑换奖品（公开可浏览，未登录/0 积分态均可看） -->
     <view v-if="giftsError" class="section-error" @tap="loadGifts">
       <text class="section-error-text">积分好礼加载失败</text>
@@ -347,6 +428,14 @@ function startScan() {
       </view>
     </view>
 
+    <!-- 新人礼弹窗：最高优先级（新人礼 > 领券弹窗 > 资讯弹窗） -->
+    <WelcomeGiftPopup
+      v-if="welcomeGiftPopupVisible && welcomeGiftData?.pack"
+      :pack="welcomeGiftData.pack"
+      @close="welcomeGiftPopupVisible = false"
+      @open-pack="openWelcomeGift('HOME_POPUP')"
+    />
+
     <!-- 资讯弹窗（displayType=POPUP 或 isPopup=true）：今天未关闭过的首条；领券弹窗优先 -->
     <NewsPopup
       v-if="visibleArticlePopup"
@@ -357,7 +446,7 @@ function startScan() {
 
     <!-- 领券弹窗（券发放反馈 C2+D2）：券+积分合并队列非空挂载，逐张展示；先不领/✕ 记当天频控 -->
     <CouponClaimModal
-      v-if="pendingClaimQueue.length > 0"
+      v-if="visibleClaimModal"
       :queue="pendingClaimQueue"
       :subscribe-tmpl-id="subscribeTmplId"
       @close="pendingClaimQueue = []"
@@ -674,5 +763,70 @@ function startScan() {
   font-size: 24rpx;
   font-weight: 600;
   color: #6e47b0;
+}
+
+/* 首页新人礼轻入口卡 */
+.wg-entry {
+  margin: 28rpx 32rpx 0;
+  padding: 26rpx 28rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(135deg, #efe8f7 0%, #ffffff 100%);
+  border: 1rpx solid rgba(110, 71, 176, 0.22);
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.wg-entry-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.wg-entry-tag {
+  align-self: flex-start;
+  font-size: 19rpx;
+  font-weight: 600;
+  color: #6e47b0;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 999rpx;
+  padding: 2rpx 14rpx;
+}
+
+.wg-entry-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wg-entry-sub {
+  font-size: 22rpx;
+  color: #5c5c64;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wg-entry-cta {
+  flex-shrink: 0;
+  padding: 14rpx 28rpx;
+  border-radius: 999rpx;
+  background: #1c1c22;
+}
+
+.wg-entry-cta-text {
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #ffffff;
 }
 </style>

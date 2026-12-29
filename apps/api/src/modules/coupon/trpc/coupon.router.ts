@@ -12,36 +12,80 @@ import { router, permissionProcedure, getCouponGrantService } from '../../../trp
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 import { DISPLAY_ONLY_REJECT_MESSAGE } from '../../product/services/display-only.util';
 
-/** 券模板绑定商品前校验：门店产品仅展示分类不可绑定兑换卡 */
-async function assertProductBindable(
+/** 券模板绑定商品/适用范围前校验：门店产品仅展示分类与商品不可绑定券模板 */
+async function assertTemplateScopeBindable(
   prisma: {
-    product: { findFirst: (args: any) => Promise<any> };
+    product: {
+      findFirst: (args: any) => Promise<any>;
+      findMany: (args: any) => Promise<any[]>;
+    };
+    productCategory: {
+      findMany: (args: any) => Promise<any[]>;
+    };
   },
-  productId: string | null | undefined,
+  data: {
+    productId?: string | null;
+    kind?: string;
+    applyScopeType?: string;
+    applyScopeIds?: string[] | null;
+  },
 ) {
-  if (!productId) return;
-  const product = await prisma.product.findFirst({
-    where: { id: productId, deletedAt: null },
-    select: { categoryRef: { select: { displayOnly: true } } },
-  });
-  if (product?.categoryRef?.displayOnly) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: `${DISPLAY_ONLY_REJECT_MESSAGE}（不可绑定兑换卡）`,
+  if (data.productId) {
+    const product = await prisma.product.findFirst({
+      where: { id: data.productId, deletedAt: null },
+      select: { categoryRef: { select: { displayOnly: true } } },
     });
+    if (product?.categoryRef?.displayOnly) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `${DISPLAY_ONLY_REJECT_MESSAGE}（不可绑定优惠券）`,
+      });
+    }
+  }
+
+  const scopeIds = Array.isArray(data.applyScopeIds) ? data.applyScopeIds : [];
+  if (scopeIds.length === 0) return;
+
+  if (data.applyScopeType === 'CATEGORY') {
+    const categories = await prisma.productCategory.findMany({
+      where: { id: { in: scopeIds }, deletedAt: null },
+      select: { id: true, name: true, displayOnly: true },
+    });
+    const hit = categories.find((c) => c.displayOnly === true);
+    if (hit) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `${DISPLAY_ONLY_REJECT_MESSAGE}（分类「${hit.name}」不可配置商城抵扣券）`,
+      });
+    }
+  } else if (data.applyScopeType === 'PRODUCT') {
+    const products = await prisma.product.findMany({
+      where: { id: { in: scopeIds }, deletedAt: null },
+      select: { id: true, name: true, categoryRef: { select: { displayOnly: true } } },
+    });
+    const hit = products.find((p) => p.categoryRef?.displayOnly === true);
+    if (hit) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `${DISPLAY_ONLY_REJECT_MESSAGE}（商品「${hit.name}」不可配置商城抵扣券）`,
+      });
+    }
   }
 }
 
-/** Json? 列不接受字面量 null，需显式 JsonNull（门店范围为 LIST 时的 storeId 数组） */
-function normalizeScopeIds<T extends { storeScopeIds?: string[] | null }>(
-  data: T,
-): Omit<T, 'storeScopeIds'> & { storeScopeIds?: string[] | typeof Prisma.JsonNull } {
-  const { storeScopeIds, ...rest } = data;
-  if (storeScopeIds === undefined) return rest as Omit<T, 'storeScopeIds'>;
-  return {
-    ...rest,
-    storeScopeIds: storeScopeIds === null ? Prisma.JsonNull : storeScopeIds,
-  } as Omit<T, 'storeScopeIds'> & { storeScopeIds?: string[] | typeof Prisma.JsonNull };
+/** Json? 列不接受字面量 null，需显式 JsonNull（storeScopeIds / applyScopeIds 共用） */
+function normalizeScopeIds<
+  T extends { storeScopeIds?: string[] | null; applyScopeIds?: string[] | null },
+>(data: T) {
+  const { storeScopeIds, applyScopeIds, ...rest } = data;
+  const out: Record<string, unknown> = { ...rest };
+  if (storeScopeIds !== undefined) {
+    out.storeScopeIds = storeScopeIds === null ? Prisma.JsonNull : storeScopeIds;
+  }
+  if (applyScopeIds !== undefined) {
+    out.applyScopeIds = applyScopeIds === null ? Prisma.JsonNull : applyScopeIds;
+  }
+  return out;
 }
 
 const listQuerySchema = z
@@ -106,10 +150,7 @@ export const couponRouter = router({
     create: permissionProcedure('coupon', 'create')
       .input(z.object({ data: CreateCouponTemplateSchema }))
       .mutation(async ({ ctx, input }) => {
-        await assertProductBindable(
-          ctx.prisma,
-          (input.data as { productId?: string | null }).productId,
-        );
+        await assertTemplateScopeBindable(ctx.prisma, input.data);
         return ctx.prisma.couponTemplate.create({
           data: {
             ...normalizeScopeIds(input.data),
@@ -122,10 +163,7 @@ export const couponRouter = router({
     update: permissionProcedure('coupon', 'update')
       .input(z.object({ id: z.string(), data: UpdateCouponTemplateSchema }))
       .mutation(async ({ ctx, input }) => {
-        await assertProductBindable(
-          ctx.prisma,
-          (input.data as { productId?: string | null }).productId,
-        );
+        await assertTemplateScopeBindable(ctx.prisma, input.data);
         return ctx.prisma.couponTemplate.update({
           where: { id: input.id },
           data: {

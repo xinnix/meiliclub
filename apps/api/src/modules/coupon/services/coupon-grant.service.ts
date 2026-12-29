@@ -37,7 +37,8 @@ interface GrantCouponView {
     name: string;
     kind: CouponKind;
     displayPriceFen: number;
-    product: { name: string; coverImage: string | null };
+    discountFen?: number;
+    product: { name: string; coverImage: string | null } | null;
   };
 }
 
@@ -53,6 +54,7 @@ const GRANT_COUPON_SELECT = {
       name: true,
       kind: true,
       displayPriceFen: true,
+      discountFen: true,
       product: { select: { name: true, coverImage: true } },
     },
   },
@@ -343,9 +345,12 @@ export class CouponGrantService {
       grantId,
       kind: coupon.template.kind,
       templateName: coupon.template.name,
-      productName: coupon.template.product.name,
-      displayPriceFen: coupon.template.displayPriceFen,
-      coverImage: coupon.template.product.coverImage,
+      productName: coupon.template.product?.name ?? coupon.template.name,
+      displayPriceFen:
+        coupon.template.kind === 'MALL_DISCOUNT'
+          ? (coupon.template.discountFen ?? coupon.template.displayPriceFen)
+          : coupon.template.displayPriceFen,
+      coverImage: coupon.template.product?.coverImage ?? null,
       expireAt: coupon.expireAt.toISOString(),
     };
   }

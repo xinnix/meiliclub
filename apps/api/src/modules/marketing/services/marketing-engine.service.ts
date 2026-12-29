@@ -366,20 +366,20 @@ export class MarketingEngineService {
 
   /**
    * 是否存在欢迎券路径（存在则加好友券触达由欢迎流程独家承担）：
-   * - 全局默认 WELCOME_DEFAULT_CARD 解析为 COUPON 且带 couponTemplateId；或
-   * - 存在 ACTIVE 活码其 welcomeCard 解析为 COUPON 且带 couponTemplateId。
+   * - 全局默认 WELCOME_DEFAULT_CARD 为 WELCOME_GIFT 或 COUPON（带 couponTemplateId）；或
+   * - 存在 ACTIVE 活码其 welcomeCard 为 WELCOME_GIFT 或 COUPON（带 couponTemplateId）。
    */
   private async hasEnabledWelcomeDefault(): Promise<boolean> {
+    const isBenefitCard = (card: ReturnType<typeof parseWelcomeCardConfig>) =>
+      card?.kind === 'WELCOME_GIFT' || (card?.kind === 'COUPON' && Boolean(card.couponTemplateId));
+
     const globalCard = parseWelcomeCardConfig(this.settings.get(WELCOME_DEFAULT_CARD_KEY));
-    if (globalCard?.kind === 'COUPON' && globalCard.couponTemplateId) return true;
+    if (isBenefitCard(globalCard)) return true;
     const activeLiveCodes = await this.prisma.liveCode.findMany({
       where: { status: 'ACTIVE' },
       select: { welcomeCard: true },
     });
-    return activeLiveCodes.some((lc) => {
-      const card = parseWelcomeCardConfig(lc.welcomeCard);
-      return card?.kind === 'COUPON' && Boolean(card.couponTemplateId);
-    });
+    return activeLiveCodes.some((lc) => isBenefitCard(parseWelcomeCardConfig(lc.welcomeCard)));
   }
 
   private async isFrequencyCapped(

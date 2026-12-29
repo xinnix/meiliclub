@@ -57,14 +57,21 @@ export const API_ENDPOINTS = {
   mallCart: '/mall/cart',
   mallCartDetail: (id: string) => `/mall/cart/${id}`,
   mallOrders: '/mall/orders',
+  mallOrderPreviewCoupons: '/mall/orders/preview-coupons',
   mallOrderDetail: (orderNo: string) => `/mall/orders/${orderNo}`,
   mallOrderBeauticianGuide: (orderNo: string) => `/mall/orders/${orderNo}/beautician-guide`,
   mallOrderClaim: (orderNo: string) => `/mall/orders/${orderNo}/claim`,
   mallOrderPrepay: (orderNo: string) => `/mall/orders/${orderNo}/prepay`,
   mallOrderConfirmReceipt: (orderNo: string) => `/mall/orders/${orderNo}/confirm-receipt`,
+  mallOrderCancel: (orderNo: string) => `/mall/orders/${orderNo}/cancel`,
+  mallOrderRefundRequest: (orderNo: string) => `/mall/orders/${orderNo}/refund-request`,
   mallCouponDetail: (token: string) => `/mall/coupons/${token}`,
   mallCouponRedeem: (token: string) => `/mall/coupons/${token}/redeem`,
   mallMyCoupons: '/mall/coupons',
+
+  // 新人礼独立单元（公开预览 + 一键领取）
+  mallWelcomeGiftActive: '/mall/welcome-gifts/active',
+  mallWelcomeGiftClaim: (packId: string) => `/mall/welcome-gifts/${packId}/claim`,
 
   // 券发放反馈（CouponGrant 待领取；C2 契约见 coupongrant-c2-worker-spec.md，C1 落 mall REST）
   couponGrantPending: '/mall/coupon-grants/pending',
@@ -117,6 +124,8 @@ export const API_ENDPOINTS = {
   channelRebind: '/channel/binding/rebind',
   channelCouponTemplates: '/channel/coupon-templates',
   channelCouponClaim: '/channel/coupons/claim',
+  channelCouponDetail: (couponId: string) => `/channel/coupons/${couponId}`,
+  channelCouponSelectStore: (couponId: string) => `/channel/coupons/${couponId}/select-store`,
 
   // 用户端服务目录（P1 展示层：公开只读）
   servicesCatalog: '/services/catalog',

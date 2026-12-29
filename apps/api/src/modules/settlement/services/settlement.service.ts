@@ -466,6 +466,12 @@ export class SettlementService {
       throw new NotFoundBusinessException('Order', orderId);
     }
 
+    // 0 元普通订单（含抵扣券 0 元免兑、兑换卡、纯积分单）跳过分账记账，
+    // 避免产生金额全 0 的 PENDING 流水；到店券单（STORE_COUPON）按 StoreSettlementRecord.amountFen 算账不受影响
+    if (order.source !== 'STORE_COUPON' && order.totalAmountFen <= 0) {
+      return { recorded: false, reason: 'INVALID_BASE' };
+    }
+
     const rules = (await tx.profitSharingRule.findMany({
       where: { enabled: true },
     })) as unknown as ProfitSharingRuleLike[];

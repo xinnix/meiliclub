@@ -20,6 +20,7 @@ import { WechatKfModule } from './modules/wechat-kf/module';
 import { SystemModule } from './modules/system/module';
 import { KnowledgeModule } from './modules/knowledge/module';
 import { CouponModule } from './modules/coupon/module';
+import { WelcomeGiftModule } from './modules/welcome-gift/module';
 import { ProductModule } from './modules/product/module';
 import { MallModule } from './modules/mall/module';
 import { ExternalOrderModule } from './modules/external-order/module';
@@ -109,6 +110,7 @@ import { EventModule } from './modules/event/module';
     LlmConfigModule,
     AgentRuntimeModule,
     CouponModule,
+    WelcomeGiftModule,
     ProductModule,
     MallModule,
     ExternalOrderModule,

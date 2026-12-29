@@ -124,6 +124,27 @@ export interface ClaimStoreCouponResult {
   binding: { id: string; storeId: string | null; storeStaffId: string | null } | null
 }
 
+export interface CouponForSelectStoreResult {
+  coupon: {
+    id: string
+    status: 'ISSUED' | 'REDEEMED' | 'EXPIRED' | string
+    expireAt: string
+    claimedStoreId: string | null
+    fulfillOrderId: string | null
+  }
+  template: {
+    id: string
+    name: string
+    displayPriceFen: number
+    validDays: number
+    serviceItemId: string | null
+    storeScopeType: 'ALL' | 'SELECTED' | string
+    storeScopeIds: string[]
+    product: { id: string; name: string; coverImage: string | null } | null
+    serviceItem: { id: string; name: string; coverImage: string | null } | null
+  }
+}
+
 export const channelApi = {
   /** 门店列表：有坐标按距离升序（服务端算）；q 搜名称/地址；serviceItemId 限该服务适用门店 */
   listStores: (
@@ -161,4 +182,16 @@ export const channelApi = {
   /** 领取到店券：选店 + 绑定门店 + 0 元到店单（后端单事务幂等） */
   claimCoupon: (data: { templateId: string; storeId: string }) =>
     http.post<ClaimStoreCouponResult>(API_ENDPOINTS.channelCouponClaim, data),
+
+  /** 已入包到店券选店上下文（供 /pages/store/claim?couponId= 展示券摘要与过滤门店） */
+  getCouponForSelectStore: (couponId: string) =>
+    http.get<CouponForSelectStoreResult>(API_ENDPOINTS.channelCouponDetail(couponId), undefined, {
+      showLoading: false,
+    }),
+
+  /** 为已入包到店券选定门店并生成 0 元到店单与核销码（不重置原有效期） */
+  selectStoreForCoupon: (couponId: string, storeId: string) =>
+    http.post<ClaimStoreCouponResult>(API_ENDPOINTS.channelCouponSelectStore(couponId), {
+      storeId,
+    }),
 }

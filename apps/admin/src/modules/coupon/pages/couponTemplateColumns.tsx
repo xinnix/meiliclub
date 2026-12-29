@@ -6,9 +6,16 @@ import type { LooseValue } from '../../../types/api';
 export interface CouponTemplateRecord {
   id: string;
   name: string;
-  kind: 'REDEEM' | 'STORE_VISIT';
-  product: { id: string; name: string; priceFen: number; coverImage?: string | null };
+  kind: 'REDEEM' | 'STORE_VISIT' | 'MALL_DISCOUNT';
+  product: { id: string; name: string; priceFen: number; coverImage?: string | null } | null;
   serviceItem: { id: string; name: string } | null;
+  applyScopeType?: 'ALL' | 'CATEGORY' | 'PRODUCT';
+  applyScopeIds?: string[] | null;
+  minOrderFen?: number;
+  discountFen?: number;
+  validityType?: 'RELATIVE_DAYS' | 'FIXED_RANGE';
+  validStartAt?: string | null;
+  validEndAt?: string | null;
   totalCount: number | null;
   validDays: number;
   displayPriceFen: number;
@@ -18,27 +25,46 @@ export interface CouponTemplateRecord {
   storeScopeIds: string[] | null;
   status: string;
   sort: number;
-  coupons: unknown[];
+  coupons?: unknown[];
+  _count?: { coupons: number };
   [key: string]: unknown;
 }
 
 const yuan = (fen?: number | null) => `¥${((fen ?? 0) / 100).toFixed(2)}`;
 
 export const couponTemplateColumns: ColumnType<CouponTemplateRecord>[] = [
-  { title: '卡名', dataIndex: 'name', key: 'name', width: 200 },
+  { title: '券名', dataIndex: 'name', key: 'name', width: 180 },
   {
     title: '券型',
     dataIndex: 'kind',
     key: 'kind',
     width: 110,
     render: (kind: CouponTemplateRecord['kind']) =>
-      kind === 'STORE_VISIT' ? <Tag color="purple">到店券</Tag> : <Tag color="blue">兑换卡</Tag>,
+      kind === 'MALL_DISCOUNT' ? (
+        <Tag color="magenta">商城抵扣券</Tag>
+      ) : kind === 'STORE_VISIT' ? (
+        <Tag color="purple">到店券</Tag>
+      ) : (
+        <Tag color="blue">兑换卡</Tag>
+      ),
   },
   {
-    title: '绑定商品',
-    key: 'product',
-    width: 180,
+    title: '面额 / 适用范围',
+    key: 'discountAndScope',
+    width: 210,
     render: (_v, record) => {
+      if (record.kind === 'MALL_DISCOUNT') {
+        const discount = yuan(record.discountFen);
+        const cond = (record.minOrderFen ?? 0) > 0 ? `满 ${yuan(record.minOrderFen)} 减 ` : '立减 ';
+        const count = Array.isArray(record.applyScopeIds) ? record.applyScopeIds.length : 0;
+        const scope =
+          record.applyScopeType === 'ALL'
+            ? '全场'
+            : record.applyScopeType === 'CATEGORY'
+              ? `指定 ${count} 分类`
+              : `指定 ${count} 商品`;
+        return `${cond}${discount}（${scope}）`;
+      }
       const p = (record as LooseValue).product;
       return p?.name ? `${p.name} · ¥${((p.priceFen ?? 0) / 100).toFixed(0)}` : '-';
     },
@@ -46,7 +72,7 @@ export const couponTemplateColumns: ColumnType<CouponTemplateRecord>[] = [
   {
     title: '关联服务项目',
     key: 'serviceItem',
-    width: 180,
+    width: 160,
     render: (_v, record) => {
       const item = (record as LooseValue).serviceItem;
       return item?.name ?? '-';
@@ -56,28 +82,32 @@ export const couponTemplateColumns: ColumnType<CouponTemplateRecord>[] = [
     title: '展示价',
     dataIndex: 'displayPriceFen',
     key: 'displayPriceFen',
-    width: 100,
+    width: 95,
     render: (v: number, record) => (record.kind === 'STORE_VISIT' ? yuan(v) : '-'),
   },
   {
     title: '门店应结',
     dataIndex: 'storeSettlementFen',
     key: 'storeSettlementFen',
-    width: 100,
+    width: 95,
     render: (v: number, record) => (record.kind === 'STORE_VISIT' ? yuan(v) : '-'),
   },
   {
     title: '每人限领',
     dataIndex: 'perUserLimit',
     key: 'perUserLimit',
-    width: 90,
+    width: 85,
     render: (v: number, record) =>
-      record.kind === 'STORE_VISIT' ? (v > 0 ? `${v} 张` : '不限') : '-',
+      record.kind === 'STORE_VISIT' || record.kind === 'MALL_DISCOUNT'
+        ? v > 0
+          ? `${v} 张`
+          : '不限'
+        : '-',
   },
   {
     title: '门店范围',
     key: 'storeScope',
-    width: 120,
+    width: 110,
     render: (_v, record) => {
       if (record.kind !== 'STORE_VISIT') return '-';
       if (record.storeScopeType === 'ALL') return '全部门店';
@@ -88,20 +118,23 @@ export const couponTemplateColumns: ColumnType<CouponTemplateRecord>[] = [
   {
     title: '已发/上限',
     key: 'issued',
-    width: 100,
+    width: 95,
     render: (_v, record) => {
-      const issued = Array.isArray((record as LooseValue).coupons)
-        ? (record as LooseValue).coupons.length
-        : 0;
+      const issued =
+        record._count?.coupons ??
+        (Array.isArray((record as LooseValue).coupons) ? (record as LooseValue).coupons.length : 0);
       return record.totalCount == null ? `${issued}/∞` : `${issued}/${record.totalCount}`;
     },
   },
   {
-    title: '有效天数',
+    title: '有效期',
     dataIndex: 'validDays',
     key: 'validDays',
-    width: 90,
-    render: (v: number) => `${v} 天`,
+    width: 140,
+    render: (v: number, record) =>
+      record.validityType === 'FIXED_RANGE' && record.validEndAt
+        ? `${String(record.validStartAt ?? '').slice(0, 10)} ~ ${String(record.validEndAt).slice(0, 10)}`
+        : `领后 ${v} 天`,
   },
   {
     title: '状态',

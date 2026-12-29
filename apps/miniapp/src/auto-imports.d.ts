@@ -118,6 +118,7 @@ declare global {
   const isRef: typeof import('vue')['isRef']
   const isSilentLoginInflight: typeof import('./utils/silent-login')['isSilentLoginInflight']
   const isSimulatedVoiceEnv: typeof import('./composables/useAssistantVoice')['isSimulatedVoiceEnv']
+  const isWelcomeGiftPopupDismissedToday: typeof import('./utils/welcome-gift-popup')['isWelcomeGiftPopupDismissedToday']
   const makeDestructurable: typeof import('@vueuse/core')['makeDestructurable']
   const mapWechatAddress: typeof import('./utils/wechat-address')['mapWechatAddress']
   const markAiRemoScroll: typeof import('./composables/useAiRemoRetract')['markAiRemoScroll']
@@ -126,6 +127,7 @@ declare global {
   const markClaimPopupDismissedToday: typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']
   const markLoginCancelled: typeof import('./utils/login-guard')['markLoginCancelled']
   const markRaw: typeof import('vue')['markRaw']
+  const markWelcomeGiftPopupDismissedToday: typeof import('./utils/welcome-gift-popup')['markWelcomeGiftPopupDismissedToday']
   const mergeClaimQueue: typeof import('./utils/coupon-claim')['mergeClaimQueue']
   const nextTick: typeof import('vue')['nextTick']
   const normalizeRoutePath: typeof import('./utils/ai-chat-helpers')['normalizeRoutePath']
@@ -428,6 +430,7 @@ declare global {
   const watchThrottled: typeof import('@vueuse/core')['watchThrottled']
   const watchTriggerable: typeof import('@vueuse/core')['watchTriggerable']
   const watchWithFilter: typeof import('@vueuse/core')['watchWithFilter']
+  const welcomeGiftDismissedStorageKey: typeof import('./utils/welcome-gift-popup')['welcomeGiftDismissedStorageKey']
   const whenever: typeof import('@vueuse/core')['whenever']
   const withCanvas2d: typeof import('./utils/canvas-draw')['withCanvas2d']
 }
@@ -566,11 +569,13 @@ declare module 'vue' {
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isSilentLoginInflight: UnwrapRef<typeof import('./utils/silent-login')['isSilentLoginInflight']>
     readonly isSimulatedVoiceEnv: UnwrapRef<typeof import('./composables/useAssistantVoice')['isSimulatedVoiceEnv']>
+    readonly isWelcomeGiftPopupDismissedToday: UnwrapRef<typeof import('./utils/welcome-gift-popup')['isWelcomeGiftPopupDismissedToday']>
     readonly mapWechatAddress: UnwrapRef<typeof import('./utils/wechat-address')['mapWechatAddress']>
     readonly markArticlePopupDismissed: UnwrapRef<typeof import('./utils/article-display')['markArticlePopupDismissed']>
     readonly markClaimPopupDismissedToday: UnwrapRef<typeof import('./utils/coupon-claim')['markClaimPopupDismissedToday']>
     readonly markLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['markLoginCancelled']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
+    readonly markWelcomeGiftPopupDismissedToday: UnwrapRef<typeof import('./utils/welcome-gift-popup')['markWelcomeGiftPopupDismissedToday']>
     readonly mergeClaimQueue: UnwrapRef<typeof import('./utils/coupon-claim')['mergeClaimQueue']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
     readonly normalizeRoutePath: UnwrapRef<typeof import('./utils/ai-chat-helpers')['normalizeRoutePath']>
@@ -671,6 +676,7 @@ declare module 'vue' {
     readonly watchEffect: UnwrapRef<typeof import('vue')['watchEffect']>
     readonly watchPostEffect: UnwrapRef<typeof import('vue')['watchPostEffect']>
     readonly watchSyncEffect: UnwrapRef<typeof import('vue')['watchSyncEffect']>
+    readonly welcomeGiftDismissedStorageKey: UnwrapRef<typeof import('./utils/welcome-gift-popup')['welcomeGiftDismissedStorageKey']>
     readonly withCanvas2d: UnwrapRef<typeof import('./utils/canvas-draw')['withCanvas2d']>
   }
 }

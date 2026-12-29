@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChannelStore } from '@/api/channel'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { channelApi } from '@/api/channel'
 
 /**
@@ -19,8 +19,19 @@ const props = withDefaults(
     autoLocate?: boolean
     /** 服务项目 id：只展示该服务的适用门店（未配置适用门店时后端不限制） */
     serviceItemId?: string
+    /** 用户已绑定的专属门店 id：命中时渲染「已绑门店」标签 */
+    boundStoreId?: string
+    /** 券模板限定的适用门店 id 列表（空数组 = 不限） */
+    allowedStoreIds?: string[]
   }>(),
-  { selectedId: '', disabled: false, autoLocate: true, serviceItemId: '' },
+  {
+    selectedId: '',
+    disabled: false,
+    autoLocate: true,
+    serviceItemId: '',
+    boundStoreId: '',
+    allowedStoreIds: () => [],
+  },
 )
 
 const emit = defineEmits<{
@@ -30,7 +41,13 @@ const emit = defineEmits<{
 
 const SEARCH_DEBOUNCE_MS = 350
 
-const stores = ref<ChannelStore[]>([])
+const rawStores = ref<ChannelStore[]>([])
+const stores = computed(() => {
+  const allowed = props.allowedStoreIds
+  if (!allowed || allowed.length === 0) return rawStores.value
+  const allowSet = new Set(allowed)
+  return rawStores.value.filter((s) => allowSet.has(s.id))
+})
 const loading = ref(false)
 const loadError = ref('')
 const keyword = ref('')
@@ -72,7 +89,7 @@ async function loadStores() {
       pageSize: 50,
     })
     if (seq !== requestSeq) return
-    stores.value = res.data?.items ?? []
+    rawStores.value = res.data?.items ?? []
     emit('loaded', stores.value)
   } catch (error: any) {
     if (seq !== requestSeq) return
@@ -122,6 +139,20 @@ function fmtDistance(meters: number): string {
   const km = meters / 1000
   return `${km.toFixed(km >= 10 ? 0 : 1)} km`
 }
+
+watch(
+  () => props.serviceItemId,
+  () => {
+    void loadStores()
+  },
+)
+
+watch(
+  () => props.allowedStoreIds,
+  () => {
+    emit('loaded', stores.value)
+  },
+)
 
 onMounted(() => {
   void loadStores()
@@ -181,7 +212,12 @@ onBeforeUnmount(() => {
       >
         <view class="radio" />
         <view class="store-info">
-          <text class="store-name">{{ store.name }}</text>
+          <view class="store-name-row">
+            <text class="store-name">{{ store.name }}</text>
+            <text v-if="props.boundStoreId && store.id === props.boundStoreId" class="bound-tag">
+              已绑门店
+            </text>
+          </view>
           <text class="store-addr">{{ store.address || '地址待完善' }}</text>
         </view>
         <view class="store-side">
@@ -373,6 +409,13 @@ onBeforeUnmount(() => {
   gap: 8rpx;
 }
 
+.store-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
 .store-name {
   font-size: 30rpx;
   font-weight: 600;
@@ -380,6 +423,16 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.bound-tag {
+  flex-shrink: 0;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #efe8f7;
+  color: #6e47b0;
+  font-size: 19rpx;
+  font-weight: 600;
 }
 
 .store-addr {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MallOrder, OrderBeauticianGuideResponse } from '@/api/mall'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { formatPrice, mallApi, ORDER_STATUS_TEXT } from '@/api/mall'
 import BeauticianOrderGuideCard from '@/components/BeauticianOrderGuideCard.vue'
 
@@ -101,6 +101,102 @@ const SOURCE_TEXT: Record<string, string> = {
   POINTS_REDEEM: '积分兑换',
   COUPON_REDEEM: '兑换卡兑换',
   STORE: '门店消费',
+  STORE_COUPON: '到店体验券',
+}
+
+const REFUND_REASONS = [
+  '不想要了 / 拍错了',
+  '收货信息填错了',
+  '商品质量或效果不符预期',
+  '物流异常 / 未收到货',
+  '其他原因',
+]
+
+const REFUND_STATUS_TEXT: Record<string, string> = {
+  PENDING: '售后申请审核中',
+  APPROVED: '售后申请已通过',
+  REJECTED: '售后申请已拒绝',
+}
+
+const actionSubmitting = ref(false)
+const showRefundModal = ref(false)
+const selectedRefundReason = ref(REFUND_REASONS[0])
+const refundNote = ref('')
+
+const canCancelPending = computed(() => order.value?.status === 'PENDING')
+const canCancelStoreCoupon = computed(
+  () => order.value?.source === 'STORE_COUPON' && order.value?.status === 'PAID',
+)
+/** 非到店券订单在 PAID / SHIPPED / COMPLETED 且非待审态时可发起售后申请（到店券核销后不允许撤销） */
+const canApplyRefund = computed(() => {
+  const o = order.value
+  if (!o) return false
+  if (o.source === 'STORE_COUPON') return false
+  if (!['PAID', 'SHIPPED', 'COMPLETED'].includes(o.status)) return false
+  if (o.refundRequestStatus === 'PENDING') return false
+  return true
+})
+const hasBottomActions = computed(
+  () =>
+    Boolean(order.value) &&
+    (canCancelPending.value ||
+      canCancelStoreCoupon.value ||
+      order.value?.status === 'SHIPPED' ||
+      canApplyRefund.value),
+)
+
+function confirmCancelOrder() {
+  const o = order.value
+  if (!o || actionSubmitting.value) return
+  const isStore = o.source === 'STORE_COUPON'
+  uni.showModal({
+    title: isStore ? '取消选店并退回券包' : '取消订单',
+    content: isStore
+      ? '取消后将撤销当前门店核销码，到店体验券将退回「待选门店」状态（有效期不变），可重新选择适用门店。'
+      : '确定要取消该笔订单吗？若使用了商城优惠券且未过期将自动退回券包。',
+    confirmText: '确认取消',
+    success: async (res) => {
+      if (!res.confirm) return
+      actionSubmitting.value = true
+      try {
+        await mallApi.cancelOrder(o.orderNo)
+        uni.showToast({
+          title: isStore ? '已取消，券已退回券包' : '订单已取消',
+          icon: 'success',
+        })
+        await fetchOrder()
+      } catch (err: any) {
+        uni.showToast({ title: err?.message || '取消失败，请稍后再试', icon: 'none' })
+      } finally {
+        actionSubmitting.value = false
+      }
+    },
+  })
+}
+
+function openRefundModal() {
+  selectedRefundReason.value = REFUND_REASONS[0]
+  refundNote.value = ''
+  showRefundModal.value = true
+}
+
+async function submitRefundApplication() {
+  const o = order.value
+  if (!o || actionSubmitting.value) return
+  actionSubmitting.value = true
+  try {
+    const res = await mallApi.submitRefundRequest(o.orderNo, {
+      reason: selectedRefundReason.value,
+      ...(refundNote.value.trim() ? { note: refundNote.value.trim() } : {}),
+    })
+    order.value = res.data
+    showRefundModal.value = false
+    uni.showToast({ title: '售后申请已提交，请等待审核', icon: 'success' })
+  } catch (err: any) {
+    uni.showToast({ title: err?.message || '提交售后申请失败', icon: 'none' })
+  } finally {
+    actionSubmitting.value = false
+  }
 }
 
 function statusHint(o: MallOrder) {
@@ -229,6 +325,32 @@ function confirmReceipt() {
       <!-- 购后引导加美容师企微常驻卡（已支付且未加企微时展示） -->
       <BeauticianOrderGuideCard :guide="beauticianGuide" compact />
 
+      <!-- 售后申请进度卡 -->
+      <view
+        v-if="order.refundRequestStatus && order.refundRequestStatus !== 'NONE'"
+        class="refund-card mt-3 rounded-xl p-4"
+        :class="`refund-card--${order.refundRequestStatus.toLowerCase()}`"
+      >
+        <text class="refund-card-title">
+          {{ REFUND_STATUS_TEXT[order.refundRequestStatus] || '售后进度' }}
+        </text>
+        <text v-if="order.refundRequestReason" class="refund-card-line">
+          申请原因：{{ order.refundRequestReason }}
+        </text>
+        <text v-if="order.refundRequestNote" class="refund-card-line">
+          补充说明：{{ order.refundRequestNote }}
+        </text>
+        <text v-if="order.refundRequestedAt" class="refund-card-meta">
+          申请时间：{{ formatTime(order.refundRequestedAt) }}
+        </text>
+        <text
+          v-if="order.refundRequestStatus === 'REJECTED' && order.refundRejectReason"
+          class="refund-card-reject"
+        >
+          拒绝理由：{{ order.refundRejectReason }}
+        </text>
+      </view>
+
       <!-- 收货地址 -->
       <view v-if="order.addressSnapshot" class="card mt-3 rounded-xl p-4">
         <view class="flex items-start gap-3">
@@ -323,8 +445,26 @@ function confirmReceipt() {
 
       <!-- 金额信息 -->
       <view class="card mt-3 rounded-xl p-4">
+        <view
+          v-if="
+            order.source !== 'POINTS_REDEEM' &&
+            (order.discountFen ?? 0) > 0 &&
+            order.originalAmountFen
+          "
+          class="info-row mb-2"
+        >
+          <text class="info-label">商品原价</text>
+          <text class="info-value">¥{{ formatPrice(order.originalAmountFen) }}</text>
+        </view>
+        <view
+          v-if="order.source !== 'POINTS_REDEEM' && (order.discountFen ?? 0) > 0"
+          class="info-row mb-2"
+        >
+          <text class="info-label">优惠券抵扣</text>
+          <text class="info-value discount-text">−¥{{ formatPrice(order.discountFen ?? 0) }}</text>
+        </view>
         <view class="info-row">
-          <text class="info-label">订单总额</text>
+          <text class="info-label">实付金额</text>
           <text v-if="order.source === 'POINTS_REDEEM'" class="text-base text-primary font-bold">
             {{ redeemPriceText(order) }}
           </text>
@@ -368,21 +508,78 @@ function confirmReceipt() {
       </view>
     </view>
 
-    <!-- 底部操作：待支付继续付款（含积分+现金单现金部分）/ 待收货确认收货 -->
-    <view
-      v-if="
-        order?.status === 'PENDING' &&
-        (order.source !== 'POINTS_REDEEM' || (order.totalAmountFen ?? 0) > 0)
-      "
-      class="btn-bar"
-    >
-      <view class="btn primary" @tap="payOrder">
-        <text class="btn-text">去支付 ¥{{ formatPrice(order.totalAmountFen) }}</text>
+    <!-- 底部操作栏：取消订单 / 去支付 / 确认收货 / 申请取消或退款 -->
+    <view v-if="hasBottomActions && order" class="btn-bar">
+      <view class="btn-row">
+        <view
+          v-if="canCancelPending || canCancelStoreCoupon"
+          class="btn secondary"
+          @tap="confirmCancelOrder"
+        >
+          <text class="btn-text secondary-text">
+            {{ canCancelStoreCoupon ? '取消选店（退回券包）' : '取消订单' }}
+          </text>
+        </view>
+
+        <view v-if="canApplyRefund" class="btn secondary" @tap="openRefundModal">
+          <text class="btn-text secondary-text">
+            {{ order.status === 'PAID' ? '申请取消/退款' : '申请售后退款' }}
+          </text>
+        </view>
+
+        <view
+          v-if="
+            order.status === 'PENDING' &&
+            (order.source !== 'POINTS_REDEEM' || (order.totalAmountFen ?? 0) > 0)
+          "
+          class="btn primary"
+          @tap="payOrder"
+        >
+          <text class="btn-text">去支付 ¥{{ formatPrice(order.totalAmountFen) }}</text>
+        </view>
+
+        <view v-else-if="order.status === 'SHIPPED'" class="btn primary" @tap="confirmReceipt">
+          <text class="btn-text">确认收货</text>
+        </view>
       </view>
     </view>
-    <view v-else-if="order?.status === 'SHIPPED'" class="btn-bar">
-      <view class="btn primary" @tap="confirmReceipt">
-        <text class="btn-text">确认收货</text>
+
+    <!-- 申请取消/退款弹窗 -->
+    <view v-if="showRefundModal" class="refund-mask" @tap="showRefundModal = false">
+      <view class="refund-modal" @tap.stop>
+        <text class="refund-modal-title">申请取消 / 退款</text>
+        <text class="refund-modal-sub">
+          提交后由管理员审核处理：现金单原路全额退回，0
+          元免兑单取消并回补库存；整单全额退且券未过期将退回优惠券。
+        </text>
+
+        <view class="reason-list">
+          <view
+            v-for="reason in REFUND_REASONS"
+            :key="reason"
+            class="reason-pill"
+            :class="{ on: selectedRefundReason === reason }"
+            @tap="selectedRefundReason = reason"
+          >
+            <text class="reason-pill-text">{{ reason }}</text>
+          </view>
+        </view>
+
+        <textarea
+          v-model="refundNote"
+          class="refund-textarea"
+          maxlength="200"
+          placeholder="补充说明（选填，最多 200 字）"
+        />
+
+        <view class="refund-modal-actions">
+          <view class="btn secondary" @tap="showRefundModal = false">
+            <text class="btn-text secondary-text">再想想</text>
+          </view>
+          <view class="btn primary" @tap="submitRefundApplication">
+            <text class="btn-text">{{ actionSubmitting ? '提交中…' : '提交申请' }}</text>
+          </view>
+        </view>
       </view>
     </view>
   </view>
@@ -453,7 +650,14 @@ function confirmReceipt() {
   border-top: 1rpx solid rgba(42, 42, 46, 0.08);
 }
 
+.btn-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
 .btn {
+  flex: 1;
   height: 88rpx;
   border-radius: 44rpx;
   display: flex;
@@ -462,7 +666,12 @@ function confirmReceipt() {
 
   &.primary {
     background: #1c1c22;
-    box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.25);
+    box-shadow: 0 8rpx 32rpx rgba(110, 71, 176, 0.2);
+  }
+
+  &.secondary {
+    background: #efe8f7;
+    border: 1rpx solid rgba(110, 71, 176, 0.28);
   }
 }
 
@@ -470,6 +679,123 @@ function confirmReceipt() {
   font-size: 28rpx;
   font-weight: 700;
   color: #ffffff;
+
+  &.secondary-text {
+    color: #6e47b0;
+  }
+}
+
+.discount-text {
+  color: #6e47b0;
+  font-weight: 600;
+}
+
+.refund-card {
+  background: #efe8f7;
+  border: 1rpx solid rgba(110, 71, 176, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.refund-card-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #6e47b0;
+}
+
+.refund-card-line {
+  font-size: 24rpx;
+  color: #2a2a2e;
+}
+
+.refund-card-meta {
+  font-size: 22rpx;
+  color: #5c5c64;
+}
+
+.refund-card-reject {
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #2a2a2e;
+}
+
+.refund-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 28, 34, 0.56);
+  z-index: 9999;
+  display: flex;
+  align-items: flex-end;
+}
+
+.refund-modal {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+}
+
+.refund-modal-title {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #2a2a2e;
+}
+
+.refund-modal-sub {
+  font-size: 22rpx;
+  line-height: 1.5;
+  color: #8a8a92;
+}
+
+.reason-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+}
+
+.reason-pill {
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  background: #f6f5f8;
+  border: 1rpx solid rgba(42, 42, 46, 0.08);
+
+  &.on {
+    background: #efe8f7;
+    border-color: #6e47b0;
+  }
+}
+
+.reason-pill-text {
+  font-size: 23rpx;
+  color: #2a2a2e;
+
+  .reason-pill.on & {
+    color: #6e47b0;
+    font-weight: 600;
+  }
+}
+
+.refund-textarea {
+  width: 100%;
+  height: 140rpx;
+  padding: 20rpx;
+  box-sizing: border-box;
+  background: #f6f5f8;
+  border-radius: 16rpx;
+  font-size: 25rpx;
+  color: #2a2a2e;
+}
+
+.refund-modal-actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 8rpx;
 }
 
 /* 深链未登录引导 CTA：樱粉浅底次级层级（让位于会员卡实底主按钮） */

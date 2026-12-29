@@ -39,6 +39,7 @@ const SAMPLE_WELCOME_VARS: Record<string, string> = Object.fromEntries(
 );
 
 const WELCOME_KIND_COLORS: Record<string, string> = {
+  WELCOME_GIFT: 'magenta',
   COUPON: 'gold',
   PRODUCT: 'blue',
   SKIN: 'purple',
@@ -343,6 +344,19 @@ export function WelcomeSettingsPage() {
             unsetPlaceholder="未配置（纯文本无卡）"
           />
         </div>
+        {card?.kind === 'WELCOME_GIFT' && (
+          <Alert
+            style={{ marginTop: 8 }}
+            type="success"
+            showIcon
+            message={
+              <span>
+                新人礼卡片将引导新好友进入独立新人礼落地页一键领取多券组合；券包内容请在{' '}
+                <Link to="/welcome-gifts">新人礼活动</Link> 管理。
+              </span>
+            }
+          />
+        )}
         {card?.kind === 'COUPON' && (
           <Alert
             style={{ marginTop: 8 }}
