@@ -5,6 +5,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './core/filters/http-exception.filter';
+import { configureTrustProxy } from './core/trust-proxy';
 
 import { PrismaService } from './prisma/prisma.service';
 import { FileStorageService } from './shared/services/file-storage.service';
@@ -120,6 +121,9 @@ async function bootstrap() {
 
   // 启用 NestJS 优雅关闭钩子，确保 watch 模式重启时旧进程完全释放端口
   app.enableShutdownHooks();
+
+  // 让 req.ip 取 X-Forwarded-For 中的真实客户端 IP（否则 ThrottlerGuard 按 nginx 容器内网 IP 计数）
+  configureTrustProxy(app);
 
   const port = process.env.PORT || 3000;
   const isProduction = process.env.NODE_ENV === 'production';

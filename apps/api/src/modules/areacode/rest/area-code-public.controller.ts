@@ -31,7 +31,7 @@ export class AreaCodePublicController {
    */
   @Public()
   @Get(':code/resolve')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async resolve(
     @Param('code') code: string,
     @Query('latitude') latitude?: string,
@@ -68,7 +68,7 @@ export class AreaCodePublicController {
   /** 手动选店列表（定位失败/拒绝时兜底；有坐标带距离排序） */
   @Public()
   @Get(':code/stores')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   stores(
     @Param('code') code: string,
     @Query('latitude') latitude?: string,
