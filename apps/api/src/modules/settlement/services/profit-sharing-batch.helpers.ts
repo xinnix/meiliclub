@@ -299,3 +299,172 @@ export async function enrichLedgersWithShareStates<T extends LedgerShareSource>(
     return { ...ledger, ...states };
   });
 }
+
+/** 可解析受益方名称的流水字段（本地 ID + 一物一码外部 ID 快照） */
+export interface LedgerBeneficiaryNameSource {
+  dealerId?: string | null;
+  dealerExternalId?: number | null;
+  storeId?: string | null;
+  storeExternalId?: number | null;
+  beauticianExternalId?: number | null;
+}
+
+export interface LedgerBeneficiaryNames {
+  dealerName: string | null;
+  storeName: string | null;
+  beauticianName: string | null;
+}
+
+/**
+ * 批量解析流水受益方名称（管理端流水详情与导出共用；避免逐行 N+1）：
+ * - 经销商：Dealer.externalId（ledger.dealerExternalId），回退 Dealer.id（ledger.dealerId）
+ * - 门店：Store.externalId（ledger.storeExternalId），回退 Store.id（ledger.storeId）
+ * - 美容师：StoreStaff.externalId（ledger.beauticianExternalId），未命中回落 StaffAccount（staffExtId / identities expert extId）
+ * 流水是历史快照：软删/停用的主体仍返回原名；表行缺失（未同步/已物理删除）统一回落 null，不回退成数字 ID。
+ */
+export async function attachLedgerBeneficiaryNames<T extends LedgerBeneficiaryNameSource>(
+  prisma: any,
+  ledgers: T[],
+): Promise<Array<T & LedgerBeneficiaryNames>> {
+  if (!ledgers || ledgers.length === 0) return [];
+
+  const dealerIds = [...new Set(ledgers.map((l) => l.dealerId).filter((v): v is string => !!v))];
+  const dealerExtIds = [
+    ...new Set(
+      ledgers.map((l) => l.dealerExternalId).filter((v): v is number => typeof v === 'number'),
+    ),
+  ];
+  const storeIds = [...new Set(ledgers.map((l) => l.storeId).filter((v): v is string => !!v))];
+  const storeExtIds = [
+    ...new Set(
+      ledgers.map((l) => l.storeExternalId).filter((v): v is number => typeof v === 'number'),
+    ),
+  ];
+  const beauticianExtIds = [
+    ...new Set(
+      ledgers.map((l) => l.beauticianExternalId).filter((v): v is number => typeof v === 'number'),
+    ),
+  ];
+
+  const dealerNameById = new Map<string, string>();
+  const dealerNameByExt = new Map<string, string>();
+  const storeNameById = new Map<string, string>();
+  const storeNameByExt = new Map<string, string>();
+  const beauticianNameByExt = new Map<string, string>();
+
+  const tasks: Promise<void>[] = [];
+
+  if ((dealerIds.length > 0 || dealerExtIds.length > 0) && prisma?.dealer?.findMany) {
+    tasks.push(
+      (async () => {
+        const dealers = await prisma.dealer.findMany({
+          where: {
+            OR: [
+              ...(dealerIds.length > 0 ? [{ id: { in: dealerIds } }] : []),
+              ...(dealerExtIds.length > 0 ? [{ externalId: { in: dealerExtIds } }] : []),
+            ],
+          },
+          select: { id: true, externalId: true, name: true },
+        });
+        for (const dealer of dealers ?? []) {
+          if (!dealer?.name) continue;
+          if (dealer.id) dealerNameById.set(String(dealer.id), dealer.name);
+          if (dealer.externalId != null) {
+            dealerNameByExt.set(String(dealer.externalId), dealer.name);
+          }
+        }
+      })(),
+    );
+  }
+
+  if ((storeIds.length > 0 || storeExtIds.length > 0) && prisma?.store?.findMany) {
+    tasks.push(
+      (async () => {
+        const stores = await prisma.store.findMany({
+          where: {
+            OR: [
+              ...(storeIds.length > 0 ? [{ id: { in: storeIds } }] : []),
+              ...(storeExtIds.length > 0 ? [{ externalId: { in: storeExtIds } }] : []),
+            ],
+          },
+          select: { id: true, externalId: true, name: true },
+        });
+        for (const store of stores ?? []) {
+          if (!store?.name) continue;
+          if (store.id) storeNameById.set(String(store.id), store.name);
+          if (store.externalId != null) storeNameByExt.set(String(store.externalId), store.name);
+        }
+      })(),
+    );
+  }
+
+  if (beauticianExtIds.length > 0 && prisma?.storeStaff?.findMany) {
+    tasks.push(
+      (async () => {
+        const staffs = await prisma.storeStaff.findMany({
+          where: { externalId: { in: beauticianExtIds } },
+          select: { externalId: true, name: true },
+        });
+        for (const staff of staffs ?? []) {
+          if (staff?.name && staff.externalId != null) {
+            beauticianNameByExt.set(String(staff.externalId), staff.name);
+          }
+        }
+      })(),
+    );
+  }
+
+  await Promise.all(tasks);
+
+  if (beauticianExtIds.length > 0 && prisma?.staffAccount?.findMany) {
+    const unresolved = beauticianExtIds.filter((id) => !beauticianNameByExt.has(String(id)));
+    if (unresolved.length > 0) {
+      const accounts = await prisma.staffAccount.findMany({
+        where: {
+          OR: [
+            { staffExtId: { in: unresolved } },
+            ...unresolved.map((extId) => ({
+              identities: { array_contains: { type: 'expert', extId } },
+            })),
+          ],
+        },
+        select: { staffExtId: true, name: true, identities: true },
+      });
+      for (const account of accounts ?? []) {
+        if (!account?.name) continue;
+        const idents = Array.isArray(account.identities) ? account.identities : [];
+        for (const ident of idents) {
+          const parsed = ident as { type?: unknown; extId?: unknown } | null;
+          if (parsed?.type === 'expert' && typeof parsed.extId === 'number') {
+            const key = String(parsed.extId);
+            if (!beauticianNameByExt.has(key)) beauticianNameByExt.set(key, account.name);
+          }
+        }
+        if (account.staffExtId != null) {
+          const key = String(account.staffExtId);
+          if (!beauticianNameByExt.has(key)) beauticianNameByExt.set(key, account.name);
+        }
+      }
+    }
+  }
+
+  return ledgers.map((ledger) => {
+    const dealerName =
+      (ledger.dealerId ? dealerNameById.get(ledger.dealerId) : undefined) ??
+      (ledger.dealerExternalId != null
+        ? dealerNameByExt.get(String(ledger.dealerExternalId))
+        : undefined) ??
+      null;
+    const storeName =
+      (ledger.storeId ? storeNameById.get(ledger.storeId) : undefined) ??
+      (ledger.storeExternalId != null
+        ? storeNameByExt.get(String(ledger.storeExternalId))
+        : undefined) ??
+      null;
+    const beauticianName =
+      (ledger.beauticianExternalId != null
+        ? beauticianNameByExt.get(String(ledger.beauticianExternalId))
+        : undefined) ?? null;
+    return { ...ledger, dealerName, storeName, beauticianName };
+  });
+}

@@ -1229,6 +1229,128 @@ describe('SettlementService 流水查询/汇总/补记', () => {
     ]);
   });
 
+  it('exportLedgers：导出行带经销商/门店/美容师名称', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findMany.mockResolvedValue([
+      {
+        orderNo: 'WS1',
+        recordedAt: new Date('2026-12-10T00:00:00Z'),
+        source: 'MINIAPP',
+        calcBaseFen: 100,
+        dealerRateBps: 1000,
+        dealerAmountFen: 10,
+        storeRateBps: 500,
+        storeAmountFen: 5,
+        beauticianRateBps: 300,
+        beauticianAmountFen: 3,
+        brandAmountFen: 82,
+        dealerExternalId: 201,
+        storeExternalId: 101,
+        beauticianExternalId: 301,
+        storeId: null,
+        dealerId: null,
+        status: 'PENDING',
+        settledAt: null,
+        settledBy: null,
+        settleNote: null,
+      },
+    ]);
+    ctx.prisma.dealer.findMany.mockResolvedValue([
+      { id: 'dl1', externalId: 201, name: '华东经销商' },
+    ]);
+    ctx.prisma.store.findMany.mockResolvedValue([
+      { id: 'store1', externalId: 101, name: '滨江店' },
+    ]);
+    ctx.prisma.storeStaff.findMany.mockResolvedValue([{ externalId: 301, name: '美容师小美' }]);
+
+    const res = await ctx.service.exportLedgers({});
+
+    expect(res.rows).toEqual([
+      expect.objectContaining({
+        orderNo: 'WS1',
+        dealerExternalId: 201,
+        dealerName: '华东经销商',
+        storeExternalId: 101,
+        storeName: '滨江店',
+        beauticianExternalId: 301,
+        beauticianName: '美容师小美',
+      }),
+    ]);
+  });
+
+  it('getLedger：详情返回受益方名称（外部 ID 关联 + 缺失回落 null）', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findUnique.mockResolvedValue({
+      id: 'l1',
+      orderId: 'o1',
+      orderNo: 'WS1',
+      source: 'MINIAPP',
+      payeeType: 'BRAND',
+      status: 'PENDING',
+      dealerId: null,
+      dealerExternalId: 201,
+      storeId: 'store1',
+      storeExternalId: 101,
+      beauticianExternalId: 301,
+    });
+    ctx.prisma.dealer.findMany.mockResolvedValue([
+      { id: 'dl1', externalId: 201, name: '华东经销商' },
+    ]);
+    ctx.prisma.store.findMany.mockResolvedValue([
+      { id: 'store1', externalId: 101, name: '滨江店' },
+    ]);
+    ctx.prisma.storeStaff.findMany.mockResolvedValue([{ externalId: 301, name: '美容师小美' }]);
+
+    const res = await ctx.service.getLedger('l1');
+
+    expect(res).toMatchObject({
+      id: 'l1',
+      dealerExternalId: 201,
+      dealerName: '华东经销商',
+      storeId: 'store1',
+      storeName: '滨江店',
+      beauticianExternalId: 301,
+      beauticianName: '美容师小美',
+      dealerSettleState: 'PENDING',
+    });
+    expect(ctx.prisma.dealer.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { OR: [{ externalId: { in: [201] } }] } }),
+    );
+  });
+
+  it('getLedger：名称查不到时回落 null（保留 ID 不清空）', async () => {
+    const ctx = createHarness();
+    ctx.prisma.profitSharingLedger.findUnique.mockResolvedValue({
+      id: 'l1',
+      orderId: 'o1',
+      orderNo: 'WS1',
+      source: 'MINIAPP',
+      payeeType: 'BRAND',
+      status: 'PENDING',
+      dealerId: null,
+      dealerExternalId: 999,
+      storeId: null,
+      storeExternalId: 888,
+      beauticianExternalId: 777,
+    });
+
+    const res = await ctx.service.getLedger('l1');
+
+    expect(res).toMatchObject({
+      dealerExternalId: 999,
+      storeExternalId: 888,
+      beauticianExternalId: 777,
+      dealerName: null,
+      storeName: null,
+      beauticianName: null,
+    });
+  });
+
+  it('getLedger：流水不存在抛 NotFound', async () => {
+    const ctx = createHarness();
+    await expect(ctx.service.getLedger('missing')).rejects.toThrow();
+  });
+
   it('backfillCompletedOrders：只扫带归属快照 COMPLETED 单，幂等跳过已有流水', async () => {
     const ctx = createHarness();
     ctx.prisma.order.findMany.mockResolvedValue([{ id: 'o1' }, { id: 'o2' }, { id: 'o3' }]);

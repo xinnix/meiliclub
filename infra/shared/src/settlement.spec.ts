@@ -511,6 +511,15 @@ describe('收款方语义契约（第 4 步批 4B）', () => {
     expect(
       ProfitSharingLedgerSchema.safeParse({ ...ledger, beauticianExternalId: null }).success,
     ).toBe(true);
+    // 名称字段可选：缺省（列表不返回）与显式 null/字符串均合法
+    expect(
+      ProfitSharingLedgerSchema.safeParse({
+        ...ledger,
+        dealerName: '华东经销商',
+        storeName: '滨江店',
+        beauticianName: null,
+      }).success,
+    ).toBe(true);
   });
 });
 
