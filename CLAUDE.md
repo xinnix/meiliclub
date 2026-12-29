@@ -194,6 +194,7 @@ docker exec -i postgres psql -U xinnix -d meiliclub < infra/database/prisma/seed
 ### 验证截图约定
 
 - 浏览器/页面验证截图统一放 `screenshots/`（已 gitignore，不入库），禁止散落在仓库根目录
+- 浏览器/页面验证一律用 ego-browser（ego-lite）的独立 Chromium 实例，不连接/占用用户正在使用的浏览器
 
 ### 环境变量约定
 

@@ -42,7 +42,7 @@ ls apps/miniapp/dist/build/mp-weixin/
 
 ## Notes
 
-- 生产 env 读取 `apps/miniapp/.env.production`（`VITE_API_BASE_URL=https://remo.classmaster.cn/api`），不要用 `pnpm -C apps/miniapp build`（那是 H5 构建）
+- 生产 env 读取 `apps/miniapp/.env.production`（`VITE_API_BASE_URL=https://meiliclub.classmaster.cn/api`），不要用 `pnpm -C apps/miniapp build`（那是 H5 构建）
 - AppID 来自 `apps/miniapp/src/manifest.json` 的 `mp-weixin.appid`，须与后端平台参数页的 WX_APPID 一致
 - 构建前不要运行 miniapp dev server，避免产物目录冲突
 - 仅需本地 H5 调试时用 `pnpm -C apps/miniapp dev`（产物在 `dist/build/h5/`）
