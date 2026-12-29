@@ -376,6 +376,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
         tabs: [
           { key: 'all', label: '商城与全量订单', permission: 'order:read', keywords: ['订单管理'] },
           {
+            key: 'refund-requests',
+            label: '售后申请',
+            permission: 'order:read',
+            keywords: ['退款申请', '售后审核', '退货退款'],
+          },
+          {
             key: 'store-visits',
             label: '到店核销单',
             permission: 'channel:read',
@@ -482,6 +488,12 @@ export const ADMIN_NAV: AdminNavEntry[] = [
     label: '营销与内容',
     icon: 'RocketOutlined',
     pages: [
+      {
+        key: '/welcome-gifts',
+        label: '新人礼',
+        icon: 'GiftOutlined',
+        permission: 'welcomeGift:read',
+      },
       {
         key: '/coupon-templates',
         label: '卡券中心',
@@ -1182,6 +1194,11 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
     key: 'marketing',
     label: '营销与内容',
     resources: [
+      {
+        resource: 'welcomeGift',
+        label: '新人礼（活动配置 / 多券组合 / 领取记录）',
+        actions: CRUD(),
+      },
       { resource: 'coupon', label: '卡券中心（券模板 / 发券与核销记录）', actions: CRUD() },
       { resource: 'marketingStrategy', label: '营销策略', actions: CRUD() },
       {

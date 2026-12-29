@@ -120,9 +120,15 @@ export class ReferralService {
       throw new BadRequestException('不能与该好友互相推荐');
     }
 
-    // 新客口径（§7.7）：此前没有任何已支付订单（含已退款——曾经付过即不算新客）
+    // 新客口径（§7.7）：此前没有任何现金实付订单（含已退款——曾经付过即不算新客；
+    // 排除 0 元券单/积分单/到店券单，避免用户先领 0 元新人礼被误判成老客）
     const paidCount = await this.prisma.order.count({
-      where: { userId, paidAt: { not: null } },
+      where: {
+        userId,
+        paidAt: { not: null },
+        totalAmountFen: { gt: 0 },
+        source: { notIn: ['COUPON_REDEEM', 'STORE_COUPON', 'POINTS_REDEEM'] },
+      },
     });
     if (paidCount > 0) throw new BadRequestException('本活动仅限新客参与');
 

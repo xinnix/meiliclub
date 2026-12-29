@@ -46,6 +46,7 @@ import { EmployeeModule } from '../employee/module';
     ChannelPairingService,
     WecomDeptMappingService,
     ChannelGuideStoresService,
+    StoreCouponClaimService,
   ],
 })
 export class ChannelModule {}

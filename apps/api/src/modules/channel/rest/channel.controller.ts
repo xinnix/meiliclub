@@ -5,6 +5,7 @@ import {
   Get,
   Headers,
   Optional,
+  Param,
   Post,
   Query,
   UseGuards,
@@ -15,6 +16,7 @@ import {
   ChannelStoreListQuerySchema,
   ClaimStoreCouponSchema,
   RebindChannelBindingSchema,
+  SelectStoreForCouponSchema,
 } from '@meiliclub/shared';
 import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser } from '../../auth/decorators/decorators';
@@ -86,5 +88,22 @@ export class ChannelController {
   claimCoupon(@CurrentUser('id') userId: string, @Body() body: unknown) {
     const data = parseOrBadRequest(ClaimStoreCouponSchema, body);
     return this.storeCouponClaimService.claim(userId, data);
+  }
+
+  /** 查询已入包到店券的选店上下文（模板信息、门店范围与适用服务项） */
+  @Get('coupons/:couponId')
+  getCouponForSelectStore(@CurrentUser('id') userId: string, @Param('couponId') couponId: string) {
+    return this.storeCouponClaimService.getCouponForSelectStore(userId, couponId);
+  }
+
+  /** 已入包到店券选店激活：选门店 + 绑定 + 建 0 元到店单，严禁续期原 expireAt */
+  @Post('coupons/:couponId/select-store')
+  selectStoreForCoupon(
+    @CurrentUser('id') userId: string,
+    @Param('couponId') couponId: string,
+    @Body() body: unknown,
+  ) {
+    const data = parseOrBadRequest(SelectStoreForCouponSchema, body);
+    return this.storeCouponClaimService.selectStoreForCoupon(userId, couponId, data.storeId);
   }
 }

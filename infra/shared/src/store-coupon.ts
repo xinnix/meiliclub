@@ -21,7 +21,7 @@ const ORDER_NO_PATTERN = /^[A-Za-z0-9]+$/;
 const CODE_PATTERN = /^[0-9a-f]{32}$/;
 
 /** 券型（对齐 schema.prisma enum CouponKind） */
-export const CouponKindSchema = z.enum(['REDEEM', 'STORE_VISIT']);
+export const CouponKindSchema = z.enum(['REDEEM', 'STORE_VISIT', 'MALL_DISCOUNT']);
 export type CouponKind = z.infer<typeof CouponKindSchema>;
 
 /** 到店券可领取门店范围（对齐 schema.prisma enum CouponStoreScopeType） */

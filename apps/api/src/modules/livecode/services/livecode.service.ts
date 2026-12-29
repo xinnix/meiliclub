@@ -358,6 +358,21 @@ export class LiveCodeService extends BaseService<'liveCode'> {
       }
       return;
     }
+    if (card.kind === 'WELCOME_GIFT') {
+      if (card.welcomeGiftPackId) {
+        const pack = await this.prisma.welcomeGiftPack.findUnique({
+          where: { id: card.welcomeGiftPackId },
+          select: { id: true },
+        });
+        if (!pack) {
+          throw new BusinessException({
+            message: '绑定的新人礼活动不存在',
+            errorCode: 'LIVECODE_WELCOME_GIFT_NOT_FOUND',
+          });
+        }
+      }
+      return;
+    }
     if (card.kind === 'COUPON') {
       if (!card.couponTemplateId) {
         throw new BusinessException({
@@ -367,12 +382,18 @@ export class LiveCodeService extends BaseService<'liveCode'> {
       }
       const template = await this.prisma.couponTemplate.findUnique({
         where: { id: card.couponTemplateId },
-        select: { id: true },
+        select: { id: true, kind: true },
       });
       if (!template) {
         throw new BusinessException({
           message: '欢迎券卡绑定的兑换卡模板不存在',
           errorCode: 'LIVECODE_WELCOME_TEMPLATE_NOT_FOUND',
+        });
+      }
+      if (template.kind !== 'REDEEM') {
+        throw new BusinessException({
+          message: '旧单券卡仅支持选择兑换卡（REDEEM）模板，多券组合请改用「新人礼卡片」',
+          errorCode: 'LIVECODE_WELCOME_TEMPLATE_INVALID_KIND',
         });
       }
     }

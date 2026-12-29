@@ -94,6 +94,7 @@ export const DATA_RESET_GROUPS: readonly DataResetGroupDef[] = [
       { name: 'points_notices', comment: '积分到账通知单' },
       { name: 'coupons', comment: '优惠券实例（发放/领取记录）' },
       { name: 'coupon_grants', comment: '券发放触达单' },
+      { name: 'welcome_gift_claims', comment: '新人礼领取记录' },
       // 营销触达 / 裂变 / 事件
       { name: 'campaigns', comment: '计划群发任务' },
       { name: 'marketing_runs', comment: '营销策略触发记录' },
@@ -168,6 +169,8 @@ export const DATA_RESET_GROUPS: readonly DataResetGroupDef[] = [
       { name: 'tag_defs', comment: '客户标签词表' },
       { name: 'membership_levels', comment: '会员等级' },
       { name: 'coupon_templates', comment: '券模板' },
+      { name: 'welcome_gift_packs', comment: '新人礼活动配置' },
+      { name: 'welcome_gift_pack_items', comment: '新人礼子券组合项' },
       { name: 'marketing_strategies', comment: '营销策略' },
       { name: 'agent_triggers', comment: '定时触发器' },
       { name: 'knowledge_nodes', comment: '知识库节点' },

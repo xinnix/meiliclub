@@ -22,10 +22,10 @@ export class SidebarCouponService {
     private readonly marketingRunService: MarketingRunService,
   ) {}
 
-  /** 可发卡种列表（ACTIVE + 商品在售），含已发数量 */
+  /** 可发卡种列表（ACTIVE 兑换卡 + 商品在售），含已发数量 */
   async listTemplates() {
     const templates = await this.prisma.couponTemplate.findMany({
-      where: { status: 'ACTIVE', deletedAt: null },
+      where: { status: 'ACTIVE', kind: 'REDEEM', deletedAt: null },
       orderBy: [{ sort: 'asc' }, { updatedAt: 'desc' }],
       include: {
         product: { select: { id: true, name: true, priceFen: true, coverImage: true } },

@@ -93,6 +93,57 @@ export class PointsService {
     });
   }
 
+  /**
+   * 订单退款撤回支付所得积分（handleRefundCallback 事务内调用）：
+   * - 仅当该订单曾发过 ORDER_PAID 积分时执行，按退款比例回扣（全额退款 = 全额撤回）；
+   * - 幂等键 ORDER_REFUND_REVOKE:${order.id}（防重放）；
+   * - 允许余额为负（对齐 N6 退货回收口径），避免用户已消费积分时阻断微信退款入账。
+   */
+  async revokeForOrderRefund(
+    tx: Prisma.TransactionClient,
+    params: {
+      orderId: string;
+      userId: string;
+      refundAmountFen: number;
+      originTotalFen: number;
+    },
+  ) {
+    if (!params.userId || params.refundAmountFen <= 0) return null;
+    const paidLedger = await tx.pointsLedger.findFirst({
+      where: { refOrderId: params.orderId, reasonCode: 'ORDER_PAID' },
+      select: { delta: true },
+    });
+    if (!paidLedger || paidLedger.delta <= 0) return null;
+
+    const idempotencyKey = `ORDER_REFUND_REVOKE:${params.orderId}`;
+    const existing = await tx.pointsLedger.findUnique({ where: { idempotencyKey } });
+    if (existing) return existing;
+
+    const revokeDelta =
+      params.originTotalFen <= 0 || params.refundAmountFen >= params.originTotalFen
+        ? paidLedger.delta
+        : Math.floor((paidLedger.delta * params.refundAmountFen) / params.originTotalFen);
+    if (revokeDelta <= 0) return null;
+
+    const updated = await tx.user.update({
+      where: { id: params.userId },
+      data: { pointsBalance: { decrement: revokeDelta } },
+      select: { pointsBalance: true },
+    });
+
+    return tx.pointsLedger.create({
+      data: {
+        userId: params.userId,
+        delta: -revokeDelta,
+        balanceAfter: updated.pointsBalance,
+        reason: '订单退款撤回奖励积分',
+        reasonCode: 'ORDER_REFUND_REVOKE',
+        idempotencyKey,
+        refOrderId: params.orderId,
+      },
+    });
+  }
+
   // ─── 扣减 ────────────────────────────────────────────────────
 
   /**

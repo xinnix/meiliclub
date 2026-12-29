@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ChannelCouponTemplate, ChannelStore } from '@/api/channel'
+import type { ChannelCouponTemplate, ChannelStore, CouponForSelectStoreResult } from '@/api/channel'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { channelApi } from '@/api/channel'
@@ -14,12 +14,14 @@ definePage({
 })
 
 /**
- * 领到店券 + 选店（演示 s-store / 方案 §六）。
- * 流程：可领券票卡（服务券 lilac / 小样券 lime-soft）→ 定位 + 门店列表（距离/美容师数/搜索）
- * → 单选门店 →「领取并绑定门店」→ 后端单事务（绑定门店 + 券 + 0 元到店单）→ 我的门店页。
- * itemId：测肤报告到店项目入口携带（SkinServiceItem id）→ 按 serviceItemId 预选映射券模板。
+ * 领到店券 + 选店（支持两种模式）：
+ * 1. 新领模式（无 couponId）：选可领券模板 + 选店 → POST /channel/coupons/claim
+ * 2. 已入包到店券选店激活模式（带 ?couponId=）：展示券摘要与原固化有效期，默认预选已绑门店（标「已绑门店」）
+ *    → POST /channel/coupons/:couponId/select-store → 跳 /pages/store/bound?couponId=
  */
 const itemId = ref('')
+const couponId = ref('')
+const isActivateMode = computed(() => Boolean(couponId.value))
 const isLoggedIn = ref(false)
 /** 是否命中了映射到到店项目的预选券（用于报告入口提示文案） */
 const matchedItem = ref(false)
@@ -29,8 +31,14 @@ const templatesLoading = ref(false)
 const templatesError = ref('')
 const selectedTemplateId = ref('')
 
+/** 已入包到店券上下文 */
+const couponDetail = ref<CouponForSelectStoreResult | null>(null)
+const couponLoading = ref(false)
+const couponError = ref('')
+
 const selectedStore = ref<ChannelStore | null>(null)
-/** 已有绑定的门店：进入页面时优先选中（领券不覆盖已有绑定，后端语义） */
+const latestStores = ref<ChannelStore[]>([])
+/** 已有绑定的门店：进入页面时优先选中（若在适用范围内） */
 const bindingStoreId = ref('')
 const bindingStoreName = ref('')
 
@@ -40,12 +48,34 @@ const pickedTemplate = computed(
   () => templates.value.find((t) => t.id === selectedTemplateId.value) ?? null,
 )
 
-const pageQuery = computed(() =>
-  itemId.value ? `?itemId=${encodeURIComponent(itemId.value)}` : '',
-)
+const effectiveServiceItemId = computed(() => {
+  if (isActivateMode.value) return couponDetail.value?.template.serviceItemId || ''
+  return itemId.value
+})
+
+const effectiveAllowedStoreIds = computed(() => {
+  if (!isActivateMode.value) return []
+  const tpl = couponDetail.value?.template
+  if (!tpl || tpl.storeScopeType !== 'SELECTED') return []
+  return tpl.storeScopeIds || []
+})
+
+const couponAlreadyBound = computed(() => Boolean(couponDetail.value?.coupon.fulfillOrderId))
+
+const pageQuery = computed(() => {
+  if (couponId.value) return `?couponId=${encodeURIComponent(couponId.value)}`
+  if (itemId.value) return `?itemId=${encodeURIComponent(itemId.value)}`
+  return ''
+})
 const loginUrl = computed(
   () => `/pages/login?redirect=${encodeURIComponent(`/pages/store/claim${pageQuery.value}`)}`,
 )
+
+function fmtDate(iso?: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 /** 后端未提供「券样式」字段：按名称归类小样券（体验装/试用装同义），其余按服务券展示 */
 function isSampleTicket(template: ChannelCouponTemplate): boolean {
@@ -103,6 +133,21 @@ async function loadTemplates() {
   }
 }
 
+/** 加载已入包到店券详情（?couponId= 激活模式） */
+async function loadCouponDetail() {
+  if (!couponId.value) return
+  couponLoading.value = true
+  couponError.value = ''
+  try {
+    const res = await channelApi.getCouponForSelectStore(couponId.value)
+    couponDetail.value = res.data
+  } catch (error: any) {
+    couponError.value = error?.message || '到店券信息加载失败，请稍后重试'
+  } finally {
+    couponLoading.value = false
+  }
+}
+
 /** 已有绑定时带出门店（失败静默：领取不依赖绑定查询） */
 async function loadBinding() {
   try {
@@ -111,6 +156,10 @@ async function loadBinding() {
     if (store) {
       bindingStoreId.value = store.id
       bindingStoreName.value = store.name
+      if (latestStores.value.length > 0 && !selectedStore.value) {
+        const match = latestStores.value.find((s) => s.id === store.id)
+        if (match) selectedStore.value = match
+      }
     }
   } catch {
     // 静默
@@ -118,6 +167,7 @@ async function loadBinding() {
 }
 
 function onStoresLoaded(stores: ChannelStore[]) {
+  latestStores.value = stores
   if (stores.length === 0) {
     selectedStore.value = null
     return
@@ -134,6 +184,10 @@ function onStoresLoaded(stores: ChannelStore[]) {
   selectedStore.value = preferred ?? stores[0]
 }
 
+function goBoundCode() {
+  uni.redirectTo({ url: `/pages/store/bound?couponId=${couponId.value}` })
+}
+
 function onStoreSelect(store: ChannelStore) {
   selectedStore.value = store
 }
@@ -144,6 +198,30 @@ function goLogin() {
 
 async function onClaim() {
   if (claiming.value) return
+  if (isActivateMode.value) {
+    if (!couponDetail.value) return
+    if (couponAlreadyBound.value) {
+      goBoundCode()
+      return
+    }
+    if (!selectedStore.value) {
+      toast('请选择体验门店')
+      return
+    }
+    claiming.value = true
+    try {
+      await channelApi.selectStoreForCoupon(couponId.value, selectedStore.value.id)
+      uni.showToast({ title: '已生成核销码', icon: 'success' })
+      setTimeout(() => {
+        uni.redirectTo({ url: `/pages/store/bound?couponId=${couponId.value}` })
+      }, 600)
+    } catch (error: any) {
+      claiming.value = false
+      toast(error?.message || '选店激活失败，请稍后重试')
+    }
+    return
+  }
+
   if (!pickedTemplate.value) {
     toast('请选择要领取的到店券')
     return
@@ -172,17 +250,24 @@ async function onClaim() {
 }
 
 onLoad((options) => {
-  itemId.value = String((options as Record<string, string> | undefined)?.itemId || '')
+  const opts = (options as Record<string, string> | undefined) || {}
+  itemId.value = String(opts.itemId || '')
+  couponId.value = String(opts.couponId || '')
 })
 
 onShow(() => {
   isLoggedIn.value = !!uni.getStorageSync('token')
   if (!isLoggedIn.value) {
     templatesLoading.value = false
+    couponLoading.value = false
     return
   }
-  void loadTemplates()
   void loadBinding()
+  if (isActivateMode.value) {
+    void loadCouponDetail()
+  } else {
+    void loadTemplates()
+  }
 })
 </script>
 
@@ -198,6 +283,90 @@ onShow(() => {
         <text class="primary-btn-text">去登录</text>
       </view>
     </view>
+
+    <template v-else-if="isActivateMode">
+      <view class="content">
+        <view class="head">
+          <text class="head-title">选择体验门店</text>
+          <text class="head-sub">选定门店后生成到店核销码，有效期以领入券包时为准</text>
+        </view>
+
+        <view v-if="couponLoading && !couponDetail" class="state-card">
+          <text class="state-text">正在加载到店券…</text>
+        </view>
+
+        <view v-else-if="couponError" class="state-card">
+          <text class="state-text">{{ couponError }}</text>
+          <text class="state-link" @tap="loadCouponDetail">重试</text>
+        </view>
+
+        <template v-else-if="couponDetail">
+          <view class="tickets">
+            <view class="ticket service on">
+              <view class="ticket-main">
+                <view class="ticket-title-row">
+                  <text class="ticket-name">{{ couponDetail.template.name }}</text>
+                  <text class="ticket-picked">
+                    {{ couponAlreadyBound ? '已选门店' : '待选门店' }}
+                  </text>
+                </view>
+                <text class="ticket-sub">
+                  {{ fmtDate(couponDetail.coupon.expireAt) }} 前有效 · 选店不重置有效期
+                </text>
+              </view>
+              <view class="perf" />
+              <text class="ticket-val">{{ fmtValue(couponDetail.template.displayPriceFen) }}</text>
+            </view>
+          </view>
+
+          <view v-if="couponAlreadyBound" class="state-card">
+            <text class="state-text">该到店券已选定体验门店</text>
+            <text class="state-sub">前往「我的门店」即可出示核销码</text>
+          </view>
+
+          <template v-else>
+            <view v-if="bindingStoreName" class="bound-note">
+              <text class="bound-note-text">
+                当前专属门店：{{ bindingStoreName }}（适用范围内将自动预选）
+              </text>
+            </view>
+
+            <StorePicker
+              :selected-id="selectedStore?.id || ''"
+              :bound-store-id="bindingStoreId"
+              :allowed-store-ids="effectiveAllowedStoreIds"
+              :disabled="claiming"
+              :service-item-id="effectiveServiceItemId"
+              @select="onStoreSelect"
+              @loaded="onStoresLoaded"
+            />
+
+            <text class="footnote">
+              选店后会为你生成 0
+              元到店单与核销码；核销前如选错门店，可在订单详情取消并退回券包重新选店。
+            </text>
+          </template>
+        </template>
+      </view>
+
+      <view v-if="couponDetail" class="action-bar">
+        <view
+          class="primary-btn"
+          :class="{ disabled: (!couponAlreadyBound && !selectedStore) || claiming }"
+          @tap="onClaim"
+        >
+          <text class="primary-btn-text">
+            {{
+              couponAlreadyBound
+                ? '去出示核销码'
+                : claiming
+                  ? '生成核销码中…'
+                  : '确认门店并生成券码'
+            }}
+          </text>
+        </view>
+      </view>
+    </template>
 
     <template v-else>
       <view class="content">
@@ -260,6 +429,7 @@ onShow(() => {
 
           <StorePicker
             :selected-id="selectedStore?.id || ''"
+            :bound-store-id="bindingStoreId"
             :disabled="claiming"
             :service-item-id="itemId"
             @select="onStoreSelect"

@@ -21,17 +21,23 @@ const pendingGrants = ref<PendingGrant[]>([])
 const pendingExpanded = ref(false)
 const claimingGrantId = ref('')
 
-/** 到店券（待使用优先）与兑换卡两分区；兑换卡渲染行为保持不变 */
-const storeCoupons = computed(() => {
-  const rank = (c: MyCoupon) => (c.status === 'ISSUED' ? 0 : c.status === 'REDEEMED' ? 1 : 2)
-  return list.value
-    .filter((c) => c.kind === 'STORE_VISIT')
-    .sort(
-      (a, b) =>
-        rank(a) - rank(b) || new Date(a.expireAt).getTime() - new Date(b.expireAt).getTime(),
-    )
-})
-const redeemCoupons = computed(() => list.value.filter((c) => c.kind !== 'STORE_VISIT'))
+/** 到店券、商城优惠券、兑换卡三分区 */
+function rankCoupon(c: MyCoupon) {
+  return c.status === 'ISSUED' ? 0 : c.status === 'REDEEMED' ? 1 : 2
+}
+function sortCoupons(items: MyCoupon[]) {
+  return [...items].sort(
+    (a, b) =>
+      rankCoupon(a) - rankCoupon(b) ||
+      new Date(a.expireAt).getTime() - new Date(b.expireAt).getTime(),
+  )
+}
+
+const mallCoupons = computed(() =>
+  sortCoupons(list.value.filter((c) => c.kind === 'MALL_DISCOUNT')),
+)
+const storeCoupons = computed(() => sortCoupons(list.value.filter((c) => c.kind === 'STORE_VISIT')))
+const redeemCoupons = computed(() => sortCoupons(list.value.filter((c) => c.kind === 'REDEEM')))
 
 const STATUS_TEXT: Record<string, string> = {
   ISSUED: '待兑换',
@@ -39,10 +45,22 @@ const STATUS_TEXT: Record<string, string> = {
   EXPIRED: '已过期',
 }
 
+const MALL_STATUS_TEXT: Record<string, string> = {
+  ISSUED: '可使用',
+  REDEEMED: '已使用',
+  EXPIRED: '已过期',
+}
+
 const STORE_STATUS_TEXT: Record<string, string> = {
   ISSUED: '待使用',
   REDEEMED: '已核销',
   EXPIRED: '已过期',
+}
+
+function fmtYuan(fen?: number): string {
+  const v = fen ?? 0
+  if (v <= 0) return '0'
+  return v % 100 === 0 ? `${v / 100}` : (v / 100).toFixed(2)
 }
 
 function fmtDate(iso: string): string {
@@ -106,13 +124,38 @@ function goRedeem(item: MyCoupon) {
   uni.navigateTo({ url: `/pages/coupon/redeem?token=${item.token}` })
 }
 
-/** 到店券出示：未核销跳「我的门店」并自动打开券码（无效态只提示） */
+/** 商城抵扣券去使用：优先跳适用单品，否则跳商城首页 */
+function useMallCoupon(item: MyCoupon) {
+  if (item.status !== 'ISSUED') {
+    uni.showToast({
+      title: item.status === 'REDEEMED' ? '该优惠券已使用' : '该优惠券已过期',
+      icon: 'none',
+    })
+    return
+  }
+  if (item.firstProductSlug) {
+    uni.navigateTo({
+      url: `/pages/product/detail?slug=${encodeURIComponent(item.firstProductSlug)}`,
+    })
+    return
+  }
+  uni.switchTab({
+    url: '/pages/mall/index',
+    fail: () => uni.navigateTo({ url: '/pages/mall/index' }),
+  })
+}
+
+/** 到店券两态：未选店（orderId=null）去选店激活；已选店跳「我的门店」出示券码 */
 function openStoreCoupon(item: MyCoupon) {
   if (item.status !== 'ISSUED') {
     uni.showToast({
       title: item.status === 'REDEEMED' ? '该到店券已核销' : '该到店券已过期',
       icon: 'none',
     })
+    return
+  }
+  if (!item.storeVisit?.orderId) {
+    uni.navigateTo({ url: `/pages/store/claim?couponId=${item.id}` })
     return
   }
   uni.navigateTo({ url: `/pages/store/bound?couponId=${item.id}` })
@@ -176,11 +219,56 @@ function openStoreCoupon(item: MyCoupon) {
       </view>
 
       <template v-else>
-        <!-- 到店券：门店 / 有效期 / 状态；未核销点开出示券码 -->
+        <!-- 商城优惠券（MALL_DISCOUNT）：下单抵扣/0元免兑 -->
+        <template v-if="mallCoupons.length > 0">
+          <view class="sec-head">
+            <text class="sec-title">商城优惠券</text>
+            <text class="sec-sub">下单结算自动抵扣，满额可 0 元兑</text>
+          </view>
+          <view class="coupon-list">
+            <view
+              v-for="item in mallCoupons"
+              :key="item.id"
+              class="coupon-card mall-coupon"
+              :class="{ dimmed: item.status !== 'ISSUED' }"
+              @tap="useMallCoupon(item)"
+            >
+              <view class="mall-coupon-badge">
+                <text class="mall-coupon-val">¥{{ fmtYuan(item.discountFen) }}</text>
+                <text class="mall-coupon-min">
+                  {{ (item.minOrderFen ?? 0) > 0 ? `满¥${fmtYuan(item.minOrderFen)}` : '无门槛' }}
+                </text>
+              </view>
+              <view class="coupon-info">
+                <text class="coupon-name">{{ item.couponName }}</text>
+                <text class="coupon-product">
+                  {{ item.applyScopeSummary || '全场商品适用' }}
+                </text>
+                <text class="coupon-meta">
+                  {{
+                    item.validStartAt && new Date(item.validStartAt).getTime() > Date.now()
+                      ? `${fmtDate(item.validStartAt)} 起可用`
+                      : `${fmtDate(item.expireAt)} 前有效`
+                  }}
+                </text>
+              </view>
+              <view class="coupon-right">
+                <text class="coupon-status" :class="item.status.toLowerCase()">{{
+                  MALL_STATUS_TEXT[item.status] || item.status
+                }}</text>
+                <view v-if="item.status === 'ISSUED'" class="redeem-btn">
+                  <text class="redeem-btn-text">去使用</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </template>
+
+        <!-- 到店券：未选店（待选门店）与已选店（出示券码）两态 -->
         <template v-if="storeCoupons.length > 0">
           <view class="sec-head">
             <text class="sec-title">到店券</text>
-            <text class="sec-sub">到店出示券码即可使用</text>
+            <text class="sec-sub">选定门店后到店出示券码即可体验</text>
           </view>
           <view class="coupon-list">
             <view
@@ -195,15 +283,30 @@ function openStoreCoupon(item: MyCoupon) {
               </view>
               <view class="coupon-info">
                 <text class="coupon-name">{{ item.couponName }}</text>
-                <text class="coupon-product">{{ item.storeVisit?.storeName || '门店' }}</text>
+                <text class="coupon-product">
+                  {{
+                    item.storeVisit?.orderId
+                      ? item.storeVisit.storeName || '已选门店'
+                      : '待选门店 · 随时选店激活'
+                  }}
+                </text>
                 <text class="coupon-meta">{{ fmtDate(item.expireAt) }} 前有效</text>
               </view>
               <view class="coupon-right">
                 <text class="coupon-status" :class="item.status.toLowerCase()">{{
-                  STORE_STATUS_TEXT[item.status] || item.status
+                  item.status === 'ISSUED' && !item.storeVisit?.orderId
+                    ? '待选门店'
+                    : STORE_STATUS_TEXT[item.status] || item.status
                 }}</text>
-                <view v-if="item.status === 'ISSUED'" class="store-present-btn">
-                  <text class="store-present-text">出示券码</text>
+                <view
+                  v-if="item.status === 'ISSUED'"
+                  :class="item.storeVisit?.orderId ? 'store-present-btn' : 'redeem-btn'"
+                >
+                  <text
+                    :class="item.storeVisit?.orderId ? 'store-present-text' : 'redeem-btn-text'"
+                  >
+                    {{ item.storeVisit?.orderId ? '出示券码' : '去选店使用' }}
+                  </text>
                 </view>
               </view>
             </view>
@@ -320,6 +423,34 @@ function openStoreCoupon(item: MyCoupon) {
 }
 .coupon-card.dimmed {
   opacity: 0.72;
+}
+
+/* 商城抵扣券：白卡 + 紫字面额块 */
+.mall-coupon:active {
+  opacity: 0.85;
+}
+.mall-coupon-badge {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 16rpx;
+  background: $mc-lilac-tint;
+  border: 1rpx solid rgba(110, 71, 176, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+  flex-shrink: 0;
+}
+.mall-coupon-val {
+  font-family: Georgia, 'Noto Serif SC', 'Songti SC', 'STSong', serif;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: $mc-purple;
+}
+.mall-coupon-min {
+  font-size: 18rpx;
+  color: $mc-ink-2;
 }
 
 /* 到店券：lilac 徽标 + 出示入口（品牌紫链接态） */

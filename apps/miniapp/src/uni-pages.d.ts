@@ -46,6 +46,7 @@ type _LocationUrl =
   "/pages/staff-points/orders" |
   "/pages/store/bound" |
   "/pages/store/claim" |
+  "/pages/welcome-gift/index" |
   "/pages/order/confirm/index" |
   "/pages/order/external/redeem";
 

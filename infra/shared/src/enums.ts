@@ -296,8 +296,27 @@ export const KnowledgeDocStatusEnum = z.enum([
 ]);
 export type KnowledgeDocStatus = z.infer<typeof KnowledgeDocStatusEnum>;
 
-export const CouponKindEnum = z.enum(['REDEEM', 'STORE_VISIT']);
+export const CouponKindEnum = z.enum(['REDEEM', 'STORE_VISIT', 'MALL_DISCOUNT']);
 export type CouponKind = z.infer<typeof CouponKindEnum>;
+
+export const CouponApplyScopeTypeEnum = z.enum(['ALL', 'CATEGORY', 'PRODUCT']);
+export type CouponApplyScopeType = z.infer<typeof CouponApplyScopeTypeEnum>;
+
+export const CouponValidityTypeEnum = z.enum(['RELATIVE_DAYS', 'FIXED_RANGE']);
+export type CouponValidityType = z.infer<typeof CouponValidityTypeEnum>;
+
+export const WelcomeGiftPackStatusEnum = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
+export type WelcomeGiftPackStatus = z.infer<typeof WelcomeGiftPackStatusEnum>;
+
+export const WelcomeGiftEligibilityModeEnum = z.enum([
+  'ONCE_EVER',
+  'NO_PAID_ORDER',
+  'REGISTERED_WITHIN_DAYS',
+]);
+export type WelcomeGiftEligibilityMode = z.infer<typeof WelcomeGiftEligibilityModeEnum>;
+
+export const OrderRefundRequestStatusEnum = z.enum(['PENDING', 'APPROVED', 'REJECTED']);
+export type OrderRefundRequestStatus = z.infer<typeof OrderRefundRequestStatusEnum>;
 
 export const CouponStoreScopeTypeEnum = z.enum(['ALL', 'LIST']);
 export type CouponStoreScopeType = z.infer<typeof CouponStoreScopeTypeEnum>;

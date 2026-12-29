@@ -11,7 +11,7 @@ import { CartService } from './services/cart.service';
 import { MallController } from './rest/mall.controller';
 
 @Module({
-  // CouponModule：发放触达单服务（item 35）；PointsModule：积分到账通知单服务（二期 item 43）；ChannelModule：购后加美容师企微引导
+  // CouponModule：发放触达单服务（item 35）；PointsModule：积分到账通知单服务（二期 item 43）；ChannelModule：购后加美容师企微引导 + 到店单取消退回待选门店
   imports: [
     ProductModule,
     PaymentModule,

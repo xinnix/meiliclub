@@ -40,7 +40,7 @@ describe('ADMIN_NAV 结构（Phase 1 IA 重组）', () => {
       'system',
     ]);
     expect(ADMIN_NAV_PAGES.length).toBeGreaterThanOrEqual(36);
-    expect(ADMIN_NAV_PAGES.length).toBeLessThanOrEqual(42);
+    expect(ADMIN_NAV_PAGES.length).toBeLessThanOrEqual(45);
   });
 
   it('Phase 3 盲区挂载：客户组第 5 项测肤洞察 + 3 个聚合页新 Tab 均已注册', () => {
@@ -245,10 +245,14 @@ describe('ADMIN_NAV ↔ GRANT_GROUPS 对齐', () => {
     }
   });
 
-  it('contacttag:review 与 payment 配置域均已登记在 GRANT_GROUPS', () => {
+  it('contacttag:review 与 payment 配置域及 welcomeGift 均已登记在 GRANT_GROUPS', () => {
     expect(GRANT_PERMISSIONS).toContain('contacttag:review');
     expect(GRANT_PERMISSIONS).toContain('setting:payment:read');
     expect(GRANT_PERMISSIONS).toContain('setting:payment:update');
+    expect(GRANT_PERMISSIONS).toContain('welcomeGift:read');
+    expect(GRANT_PERMISSIONS).toContain('welcomeGift:create');
+    expect(GRANT_PERMISSIONS).toContain('welcomeGift:update');
+    expect(GRANT_PERMISSIONS).toContain('welcomeGift:delete');
   });
 
   it('所有声明的权限均符合 resource:action 格式（供 seed 与一致性校验拆分）', () => {

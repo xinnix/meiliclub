@@ -26,6 +26,8 @@ import { PointsService } from './modules/points/services/points.service';
 import { MembershipService } from './modules/points/services/membership.service';
 import { GiftService } from './modules/points/services/gift.service';
 import { CouponGrantService } from './modules/coupon/services/coupon-grant.service';
+import { WelcomeGiftService } from './modules/welcome-gift/services/welcome-gift.service';
+import { StoreCouponClaimService } from './modules/channel/services/store-coupon-claim.service';
 import { appRouter } from './trpc/app.router';
 import {
   DEFAULT_CARD_COVER_REL_PATH,
@@ -50,6 +52,8 @@ import {
   setPointsService,
   setMembershipService,
   setCouponGrantService,
+  setWelcomeGiftService,
+  setStoreCouponClaimService,
   setGiftService,
   setEmployeeService,
   setLiveCodeService,
@@ -277,6 +281,8 @@ async function bootstrap() {
   setMembershipService(app.get(MembershipService));
   setGiftService(app.get(GiftService));
   setCouponGrantService(app.get(CouponGrantService));
+  setWelcomeGiftService(app.get(WelcomeGiftService));
+  setStoreCouponClaimService(app.get(StoreCouponClaimService));
   setEmployeeService(app.get(EmployeeService));
   setAdvisorAssignService(app.get(AdvisorAssignService));
   setChannelPairingService(app.get(ChannelPairingService));

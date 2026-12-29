@@ -98,6 +98,12 @@ export class MallController {
     return this.mallService.createOrder(userId, body);
   }
 
+  /** 下单可用商城抵扣券预览与最佳推荐 */
+  @Post('orders/preview-coupons')
+  previewOrderCoupons(@CurrentUser('id') userId: string, @Body() body: unknown) {
+    return this.mallService.previewOrderCoupons(userId, body);
+  }
+
   @Get('orders')
   listOrders(
     @CurrentUser('id') userId: string,
@@ -141,6 +147,26 @@ export class MallController {
   @Post('orders/:orderNo/confirm-receipt')
   confirmReceipt(@CurrentUser('id') userId: string, @Param('orderNo') orderNo: string) {
     return this.mallService.confirmReceipt(userId, orderNo);
+  }
+
+  /** 用户直接取消订单：PENDING 未支付单直接取消回补库存/退券；未核销 STORE_COUPON 取消回待选门店 */
+  @Post('orders/:orderNo/cancel')
+  cancelOrder(
+    @CurrentUser('id') userId: string,
+    @Param('orderNo') orderNo: string,
+    @Body() body?: { reason?: string },
+  ) {
+    return this.mallService.cancelOrder(userId, orderNo, body?.reason);
+  }
+
+  /** 用户提交售后/退款申请（PAID / SHIPPED / COMPLETED，管理员审核后执行退款或 0 元取消） */
+  @Post('orders/:orderNo/refund-request')
+  submitRefundRequest(
+    @CurrentUser('id') userId: string,
+    @Param('orderNo') orderNo: string,
+    @Body() body: unknown,
+  ) {
+    return this.mallService.submitRefundRequest(userId, orderNo, body);
   }
 
   // ─── 支付 ────────────────────────────────────────────────────

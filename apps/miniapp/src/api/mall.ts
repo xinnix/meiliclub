@@ -78,23 +78,58 @@ export interface MyStoreVisitCoupon {
   expireAt: string
 }
 
-/** 我的券列表项（兑换卡 + 到店券；营销发放归属 + 领取绑定） */
+/** 我的券列表项（兑换卡 + 到店券 + 商城抵扣券） */
 export interface MyCoupon {
   id: string
   token: string
-  /** REDEEM 兑换卡 / STORE_VISIT 到店券 */
-  kind: 'REDEEM' | 'STORE_VISIT'
+  /** REDEEM 兑换卡 / STORE_VISIT 到店券 / MALL_DISCOUNT 商城抵扣券 */
+  kind: 'REDEEM' | 'STORE_VISIT' | 'MALL_DISCOUNT'
   status: 'ISSUED' | 'REDEEMED' | 'EXPIRED'
-  /** 发放通道：SIDEBAR 销售发卡 / MARKETING 营销策略自动发放 / STORE_CLAIM 领券选店 */
-  issuedVia: 'SIDEBAR' | 'MARKETING' | 'STORE_CLAIM'
+  /** 发放通道：SIDEBAR / MARKETING / STORE_CLAIM / WELCOME_GIFT */
+  issuedVia: 'SIDEBAR' | 'MARKETING' | 'STORE_CLAIM' | 'WELCOME_GIFT' | string
   expireAt: string
   redeemedAt: string | null
   couponName: string
   productName: string | null
   coverImage: string | null
   order?: { orderNo: string; status: string } | null
-  /** 到店券专属（含券码/门店/到店单状态）；兑换卡为 null */
+  /** 商城抵扣券专属 */
+  discountFen?: number
+  minOrderFen?: number
+  applyScopeType?: 'ALL' | 'CATEGORY' | 'PRODUCT'
+  applyScopeIds?: string[]
+  applyScopeSummary?: string | null
+  firstProductSlug?: string | null
+  validStartAt?: string | null
+  /** 到店券专属（含券码/门店/到店单状态；先入包未选店时 orderId/code 为 null） */
+  serviceItemId?: string | null
+  storeScopeType?: 'ALL' | 'SELECTED' | string
+  storeScopeIds?: string[]
   storeVisit?: MyStoreVisitCoupon | null
+}
+
+export interface PreviewOrderCouponItem {
+  couponId: string
+  templateId: string
+  couponName: string
+  applyScopeType: 'ALL' | 'CATEGORY' | 'PRODUCT'
+  applyScopeIds: string[]
+  minOrderFen: number
+  discountFen: number
+  validStartAt: string | null
+  expireAt: string
+  usable: boolean
+  unusableReason: string | null
+  originalAmountFen: number
+  eligibleAmountFen: number
+  estimatedDiscountFen: number
+  finalAmountFen: number
+}
+
+export interface PreviewOrderCouponsResult {
+  originalAmountFen: number
+  coupons: PreviewOrderCouponItem[]
+  bestCouponId: string | null
 }
 
 export interface AddressSnapshot {
@@ -122,6 +157,9 @@ export type OrderSource =
   | 'POINTS_REDEEM'
   | 'COUPON_REDEEM'
   | 'STORE'
+  | 'STORE_COUPON'
+
+export type OrderRefundRequestStatus = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'
 
 export interface MallOrderItem {
   id: string
@@ -140,7 +178,12 @@ export interface MallOrder {
   store?: { id: string; name: string; address?: string | null } | null
   quantity: number
   unitPriceFen: number
+  originalAmountFen?: number | null
+  discountFen?: number
+  discountCouponId?: string | null
   totalAmountFen: number
+  /** 0 元免兑直付标记：为 true 时跳过微信支付 */
+  skipPayment?: boolean
   pointsCost?: number
   expireAt?: string
   paidAt?: string
@@ -150,6 +193,12 @@ export interface MallOrder {
   shipNo?: string | null
   shippedAt?: string | null
   confirmedAt?: string | null
+  refundRequestStatus?: OrderRefundRequestStatus
+  refundRequestReason?: string | null
+  refundRequestNote?: string | null
+  refundRequestedAt?: string | null
+  refundReviewedAt?: string | null
+  refundRejectReason?: string | null
   product?: Pick<MallProduct, 'id' | 'name' | 'slug' | 'coverImage'>
   gift?: { id: string; name: string; coverImage?: string }
   items?: MallOrderItem[]
@@ -217,7 +266,13 @@ export const mallApi = {
     quantity?: number
     items?: { productId: string; quantity: number }[]
     referralCode?: string
+    couponId?: string
   }) => http.post<MallOrder>(API_ENDPOINTS.mallOrders, data),
+  /** 下单可用商城抵扣券预估 */
+  previewOrderCoupons: (data: { items: { productId: string; quantity: number }[] }) =>
+    http.post<PreviewOrderCouponsResult>(API_ENDPOINTS.mallOrderPreviewCoupons, data, {
+      showLoading: false,
+    }),
   listOrders: (params?: { page?: number; limit?: number; status?: OrderStatus }) =>
     http.get<MallOrder[]>(API_ENDPOINTS.mallOrders, params),
   getOrder: (orderNo: string) => http.get<MallOrder>(API_ENDPOINTS.mallOrderDetail(orderNo)),
@@ -236,6 +291,14 @@ export const mallApi = {
   /** 确认收货：微信支付单由服务端复核微信侧确认状态后落地完成 */
   confirmReceipt: (orderNo: string) =>
     http.post<MallOrder>(API_ENDPOINTS.mallOrderConfirmReceipt(orderNo)),
+  /** 用户取消订单（待支付直接取消，或未核销的 STORE_COUPON 取消并退回券包待选店态） */
+  cancelOrder: (orderNo: string) =>
+    http.post<{ orderNo?: string; status?: string; couponRestored?: boolean }>(
+      API_ENDPOINTS.mallOrderCancel(orderNo),
+    ),
+  /** 用户提交取消/退款售后申请 */
+  submitRefundRequest: (orderNo: string, data: { reason: string; note?: string }) =>
+    http.post<MallOrder>(API_ENDPOINTS.mallOrderRefundRequest(orderNo), data),
   couponDetail: (token: string) => http.get<MallCoupon>(API_ENDPOINTS.mallCouponDetail(token)),
   couponRedeem: (token: string, addressId: string) =>
     http.post<{ orderNo: string }>(API_ENDPOINTS.mallCouponRedeem(token), { addressId }),

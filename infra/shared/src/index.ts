@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { EVENT_CATALOG } from './event-catalog.js';
 import { CouponKindSchema, CouponStoreScopeTypeSchema } from './store-coupon.js';
+import { CouponApplyScopeTypeSchema, CouponValidityTypeSchema } from './welcome-gift.js';
 import {
   STAFF_ROLE_TASK_MATRIX,
   STAFF_TASK_TYPES,
@@ -1110,6 +1111,8 @@ export const CreateMiniappOrderSchema = z
       .max(32)
       .regex(/^[A-Za-z0-9]+$/)
       .optional(),
+    /** 可选：使用商城抵扣券（MALL_DISCOUNT）实例 ID */
+    couponId: z.string().min(1).optional(),
   })
   .refine((d) => !!d.productId || !!d.items?.length, { message: '请选择商品' });
 
@@ -1169,6 +1172,7 @@ export const GiftStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'OFFLINE']);
 export const PointsReasonCodeSchema = z.enum([
   'REGISTER_WELCOME',
   'ORDER_PAID',
+  'ORDER_REFUND_REVOKE', // 订单退款撤回支付所得积分
   'ORDER_REDEEM',
   'ORDER_REDEEM_REFUND',
   'ADMIN_ADJUST',
@@ -1885,12 +1889,31 @@ export interface IndustryPackImportResult {
 export const CouponTemplateStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
 export const CouponStatusSchema = z.enum(['ISSUED', 'REDEEMED', 'EXPIRED']);
 
+const couponValidDateNullable = z
+  .union([z.date(), z.string().min(1)])
+  .transform((v) => (v instanceof Date ? v : new Date(v)))
+  .refine((d) => !Number.isNaN(d.getTime()), '有效期时间格式不正确')
+  .nullable()
+  .optional();
+
 export const CreateCouponTemplateSchema = z
   .object({
     name: z.string().min(1, '名称不能为空').max(50),
-    productId: z.string().min(1, '必须绑定商品'),
-    /** 券型：REDEEM 兑换卡（存量默认）/ STORE_VISIT 到店券 */
+    /** 绑定商品：REDEEM 必填；STORE_VISIT 兼容可选；MALL_DISCOUNT 可空（适用范围由 applyScopeType/applyScopeIds 决定） */
+    productId: z.string().min(1).nullable().optional(),
+    /** 券型：REDEEM 兑换卡（存量默认）/ STORE_VISIT 到店券 / MALL_DISCOUNT 商城抵扣券 */
     kind: CouponKindSchema.optional().default('REDEEM'),
+    /** 商城抵扣券适用范围：ALL 全场 / CATEGORY 指定分类 / PRODUCT 指定商品 */
+    applyScopeType: CouponApplyScopeTypeSchema.optional().default('PRODUCT'),
+    applyScopeIds: z.array(z.string().min(1)).max(500).nullable().optional(),
+    /** 商城抵扣券使用门槛（分），0 = 无门槛 */
+    minOrderFen: z.number().int().min(0, '使用门槛不能为负数').optional().default(0),
+    /** 商城抵扣券抵扣面额（分）；>= 商品总额时 0 元免兑 */
+    discountFen: z.number().int().min(0, '抵扣金额不能为负数').optional().default(0),
+    /** 有效期模式：RELATIVE_DAYS 发放后 N 天 / FIXED_RANGE 固定起止日期 */
+    validityType: CouponValidityTypeSchema.optional().default('RELATIVE_DAYS'),
+    validStartAt: couponValidDateNullable,
+    validEndAt: couponValidDateNullable,
     totalCount: z.number().int().positive('发放上限必须为正整数').nullable().optional(),
     validDays: z.number().int().positive('有效期必须为正整数').optional().default(30),
     /** 到店券：券面展示价（分）与门店应结金额（分） */
@@ -1907,6 +1930,50 @@ export const CreateCouponTemplateSchema = z
     sort: z.number().int().optional().default(0),
   })
   .superRefine((value, ctx) => {
+    if (value.kind === 'REDEEM' && !value.productId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['productId'],
+        message: '兑换卡必须绑定商品',
+      });
+    }
+    if (value.kind === 'MALL_DISCOUNT') {
+      if (!value.discountFen || value.discountFen <= 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['discountFen'],
+          message: '商城抵扣券的抵扣金额必须大于 0',
+        });
+      }
+      if (
+        (value.applyScopeType === 'CATEGORY' || value.applyScopeType === 'PRODUCT') &&
+        (!value.applyScopeIds || value.applyScopeIds.length === 0)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['applyScopeIds'],
+          message:
+            value.applyScopeType === 'CATEGORY'
+              ? '适用范围为指定分类时至少选择一个分类'
+              : '适用范围为指定商品时至少选择一个商品',
+        });
+      }
+    }
+    if (value.validityType === 'FIXED_RANGE') {
+      if (!value.validStartAt || !value.validEndAt) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['validEndAt'],
+          message: '固定有效期模式必须填写起止时间',
+        });
+      } else if (value.validStartAt >= value.validEndAt) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['validEndAt'],
+          message: '有效期截止时间必须晚于开始时间',
+        });
+      }
+    }
     if (
       value.storeScopeType === 'LIST' &&
       (!value.storeScopeIds || value.storeScopeIds.length === 0)
@@ -1919,21 +1986,51 @@ export const CreateCouponTemplateSchema = z
     }
   });
 
-export const UpdateCouponTemplateSchema = z.object({
-  name: z.string().min(1).max(50).optional(),
-  productId: z.string().min(1).optional(),
-  kind: CouponKindSchema.optional(),
-  totalCount: z.number().int().positive().nullable().optional(),
-  validDays: z.number().int().positive().optional(),
-  displayPriceFen: z.number().int().min(0).optional(),
-  storeSettlementFen: z.number().int().min(0).optional(),
-  perUserLimit: z.number().int().min(0).max(1000).optional(),
-  storeScopeType: CouponStoreScopeTypeSchema.optional(),
-  storeScopeIds: z.array(z.string().min(1)).max(500).nullable().optional(),
-  serviceItemId: z.string().min(1).nullable().optional(),
-  status: CouponTemplateStatusSchema.optional(),
-  sort: z.number().int().optional(),
-});
+export const UpdateCouponTemplateSchema = z
+  .object({
+    name: z.string().min(1, '名称不能为空').max(50).optional(),
+    productId: z.string().min(1).nullable().optional(),
+    kind: CouponKindSchema.optional(),
+    applyScopeType: CouponApplyScopeTypeSchema.optional(),
+    applyScopeIds: z.array(z.string().min(1)).max(500).nullable().optional(),
+    minOrderFen: z.number().int().min(0).optional(),
+    discountFen: z.number().int().min(0).optional(),
+    validityType: CouponValidityTypeSchema.optional(),
+    validStartAt: couponValidDateNullable,
+    validEndAt: couponValidDateNullable,
+    totalCount: z.number().int().positive().nullable().optional(),
+    validDays: z.number().int().positive().optional(),
+    displayPriceFen: z.number().int().min(0).optional(),
+    storeSettlementFen: z.number().int().min(0).optional(),
+    perUserLimit: z.number().int().min(0).max(1000).optional(),
+    storeScopeType: CouponStoreScopeTypeSchema.optional(),
+    storeScopeIds: z.array(z.string().min(1)).max(500).nullable().optional(),
+    serviceItemId: z.string().min(1).nullable().optional(),
+    status: CouponTemplateStatusSchema.optional(),
+    sort: z.number().int().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (
+      value.kind === 'MALL_DISCOUNT' &&
+      value.discountFen !== undefined &&
+      value.discountFen <= 0
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['discountFen'],
+        message: '商城抵扣券的抵扣金额必须大于 0',
+      });
+    }
+    if (value.validityType === 'FIXED_RANGE' && value.validStartAt && value.validEndAt) {
+      if (value.validStartAt >= value.validEndAt) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['validEndAt'],
+          message: '有效期截止时间必须晚于开始时间',
+        });
+      }
+    }
+  });
 
 // ============================================
 // 企业员工（销售顾问）
@@ -2106,23 +2203,25 @@ export const LiveCodeStatusSchema = z.enum(['ACTIVE', 'DISABLED']);
 // 欢迎语卡型（活码 welcomeCard / SystemSetting WELCOME_DEFAULT_CARD 共用契约）
 // ============================================
 
-/** 加好友欢迎语小程序卡型（单卡 v1） */
-export const WelcomeCardKindSchema = z.enum(['NONE', 'COUPON', 'PRODUCT', 'SKIN']);
+/** 加好友欢迎语小程序卡型（单卡 v1；WELCOME_GIFT 指向独立新人礼单元） */
+export const WelcomeCardKindSchema = z.enum(['NONE', 'WELCOME_GIFT', 'COUPON', 'PRODUCT', 'SKIN']);
 export type WelcomeCardKind = z.infer<typeof WelcomeCardKindSchema>;
 
 /** 卡型展示元数据（admin 列表/表单共用；键宽松：DB JSON 可能含旧值） */
 export const WELCOME_CARD_KIND_META: Record<string, { label: string }> = {
   NONE: { label: '纯文本' },
-  COUPON: { label: '券卡' },
+  WELCOME_GIFT: { label: '新人礼卡片（推荐）' },
+  COUPON: { label: '券卡（旧单券）' },
   PRODUCT: { label: '商品卡' },
   SKIN: { label: '测肤卡' },
 };
 
 /**
  * 欢迎语卡配置：
+ * - kind=WELCOME_GIFT 指向新人礼独立单元（welcomeGiftPackId 可空=自动跟随当前启用新人礼）
  * - kind=PRODUCT 必带 productId（保存时校验存在，发放时校验 ACTIVE，下架降级纯文本）
- * - kind=COUPON 必带 couponTemplateId（保存时校验模板存在，发放时校验 ACTIVE/商品在售/上限，不可发放降级纯文本）
- * - title 可选自定义卡片标题；缺省：COUPON=「专属好礼：商品名」/ PRODUCT=商品名 / SKIN=「免费测测你的肤质」
+ * - kind=COUPON 必带 couponTemplateId（旧单券模式，仅支持 REDEEM 模板）
+ * - title 可选自定义卡片标题
  * - 未配置（活码 welcomeCard=null）= 活码跟随全局默认；全局 setting 缺失 = 纯文本无卡
  */
 export const WelcomeCardConfigSchema = z
@@ -2130,6 +2229,7 @@ export const WelcomeCardConfigSchema = z
     kind: WelcomeCardKindSchema,
     productId: z.string().optional(),
     couponTemplateId: z.string().optional(),
+    welcomeGiftPackId: z.string().optional(),
     title: z.string().max(64, '卡片标题 ≤64 字符').optional(),
   })
   .superRefine((v, ctx) => {
@@ -4789,6 +4889,44 @@ export type {
   OrderBeauticianGuideStaff,
   OrderBeauticianGuideResponse,
 } from './channel.js';
+export {
+  CouponApplyScopeTypeSchema,
+  CouponValidityTypeSchema,
+  WelcomeGiftPackStatusSchema,
+  WelcomeGiftEligibilityModeSchema,
+  WELCOME_GIFT_ELIGIBILITY_META,
+  WelcomeGiftClaimStatusSchema,
+  WelcomeGiftPackItemInputSchema,
+  CreateWelcomeGiftPackSchema,
+  UpdateWelcomeGiftPackSchema,
+  ClaimWelcomeGiftInputSchema,
+  SelectStoreForCouponSchema,
+  PreviewOrderCouponsSchema,
+  OrderRefundRequestStatusSchema,
+  CreateOrderRefundRequestSchema,
+  RejectOrderRefundRequestSchema,
+  WelcomeGiftSkippedItemSchema,
+  WelcomeGiftCouponSummarySchema,
+} from './welcome-gift.js';
+export type {
+  CouponApplyScopeType,
+  CouponValidityType,
+  WelcomeGiftPackStatus,
+  WelcomeGiftEligibilityMode,
+  WelcomeGiftClaimStatus,
+  WelcomeGiftPackItemInput,
+  CreateWelcomeGiftPackInput,
+  UpdateWelcomeGiftPackInput,
+  ClaimWelcomeGiftInput,
+  SelectStoreForCouponInput,
+  PreviewOrderCouponsInput,
+  OrderRefundRequestStatus,
+  CreateOrderRefundRequestInput,
+  RejectOrderRefundRequestInput,
+  WelcomeGiftSkippedItem,
+  WelcomeGiftCouponSummary,
+} from './welcome-gift.js';
+
 export {
   STORE_VISIT_CODE_SECRET_KEY,
   STORE_VISIT_CODE_HEX_LENGTH,

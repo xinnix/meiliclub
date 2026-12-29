@@ -209,12 +209,13 @@ describe('StoreCouponClaimService.claim', () => {
     expect(ctx.prisma.order.create).not.toHaveBeenCalled();
   });
 
-  it('超时退回的券：复用同一实例重新挂单（不新建券、不占新额度）', async () => {
+  it('超时退回的券：复用同一实例重新挂单（不新建券、不占新额度、不续期原 expireAt）', async () => {
+    const fixedExpireAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
     ctx.prisma.coupon.findFirst
       .mockResolvedValueOnce(null) // live 查询
-      .mockResolvedValueOnce({ id: 'c-old' }); // 退回券
+      .mockResolvedValueOnce({ id: 'c-old', expireAt: fixedExpireAt }); // 退回券
     ctx.prisma.coupon.findUniqueOrThrow.mockResolvedValue(
-      defaultCouponRow({ id: 'c-old', fulfillOrderId: 'o1' }),
+      defaultCouponRow({ id: 'c-old', fulfillOrderId: 'o1', expireAt: fixedExpireAt }),
     );
 
     await ctx.service.claim('u1', { templateId: 't1', storeId: 's1' });
@@ -222,10 +223,19 @@ describe('StoreCouponClaimService.claim', () => {
     expect(ctx.prisma.coupon.count).not.toHaveBeenCalled();
     expect(ctx.prisma.coupon.create).not.toHaveBeenCalled();
     expect(ctx.prisma.coupon.updateMany).toHaveBeenCalledWith({
-      where: { id: 'c-old', status: 'ISSUED', fulfillOrderId: null },
-      data: expect.objectContaining({ claimedStoreId: 's1' }),
+      where: {
+        id: 'c-old',
+        status: 'ISSUED',
+        fulfillOrderId: null,
+        expireAt: { gt: expect.any(Date) },
+      },
+      data: { claimedUserId: 'u1', claimedStoreId: 's1' },
     });
-    expect(ctx.prisma.order.create).toHaveBeenCalledTimes(1);
+    expect(ctx.prisma.order.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ expireAt: fixedExpireAt }),
+      }),
+    );
     expect(ctx.events.emit).toHaveBeenCalledTimes(1);
   });
 
@@ -450,5 +460,112 @@ describe('StoreCouponClaimService.listClaimableTemplates', () => {
 
     expect(views).toEqual([]);
     expect(ctx.prisma.coupon.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('StoreCouponClaimService.selectStoreForCoupon & cancelUnfulfilledOrder（先入包后选店）', () => {
+  it('selectStoreForCoupon：放行 ARCHIVED 模板且严禁重置原 expireAt', async () => {
+    const ctx = createCtx();
+    const frozenExpireAt = new Date(Date.now() + 10 * 24 * 3600 * 1000);
+    ctx.prisma.coupon.findUnique = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'c-pack',
+        claimedUserId: 'u1',
+        userId: null,
+        template: {
+          ...template,
+          kind: 'STORE_VISIT',
+          status: 'ARCHIVED',
+          deletedAt: null,
+          serviceItemId: null,
+        },
+      })
+      .mockResolvedValueOnce({
+        id: 'c-pack',
+        status: 'ISSUED',
+        expireAt: frozenExpireAt,
+        claimedUserId: 'u1',
+        userId: null,
+        claimedStoreId: null,
+        fulfillOrderId: null,
+      });
+    ctx.prisma.coupon.findUniqueOrThrow.mockResolvedValue(
+      defaultCouponRow({ id: 'c-pack', expireAt: frozenExpireAt }),
+    );
+
+    const view = await ctx.service.selectStoreForCoupon('u1', 'c-pack', 's1');
+
+    expect(view.order.totalAmountFen).toBe(0);
+    expect(view.code).toBeTruthy();
+    expect(ctx.prisma.coupon.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'c-pack',
+        status: 'ISSUED',
+        fulfillOrderId: null,
+        expireAt: { gt: expect.any(Date) },
+      },
+      data: { claimedUserId: 'u1', claimedStoreId: 's1' },
+    });
+    expect(ctx.prisma.order.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ expireAt: frozenExpireAt }),
+      }),
+    );
+  });
+
+  it('cancelUnfulfilledOrder：未核销（PAID）取消并退回待选门店态；已核销（COMPLETED）拒绝撤销', async () => {
+    const ctx = createCtx();
+    ctx.prisma.order.findUnique = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: 'o-sv',
+        orderNo: 'WS-SV-1',
+        source: 'STORE_COUPON',
+        fulfillType: 'STORE_VISIT',
+        status: 'PAID',
+        userId: 'u1',
+        discountCouponId: 'c-pack',
+        metadata: {},
+      })
+      .mockResolvedValueOnce({
+        id: 'o-sv',
+        orderNo: 'WS-SV-1',
+        status: 'CANCELLED',
+      });
+    ctx.prisma.order.updateMany = vi.fn(async () => ({ count: 1 }));
+    ctx.prisma.coupon.findUnique = vi.fn(async () => ({
+      id: 'c-pack',
+      status: 'ISSUED',
+      expireAt: new Date(Date.now() + 86400_000),
+      fulfillOrderId: 'o-sv',
+    }));
+
+    const res = await ctx.service.cancelUnfulfilledOrder('o-sv', '选错门店', { userId: 'u1' });
+    expect(res?.status).toBe('CANCELLED');
+    expect(ctx.prisma.coupon.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'c-pack', status: 'ISSUED' },
+        data: expect.objectContaining({
+          claimedStoreId: null,
+          fulfillOrderId: null,
+          status: 'ISSUED',
+        }),
+      }),
+    );
+
+    ctx.prisma.order.findUnique = vi.fn().mockResolvedValueOnce({
+      id: 'o-done',
+      orderNo: 'WS-SV-DONE',
+      source: 'STORE_COUPON',
+      fulfillType: 'STORE_VISIT',
+      status: 'COMPLETED',
+      userId: 'u1',
+      discountCouponId: 'c-pack',
+      metadata: {},
+    });
+    await expect(
+      ctx.service.cancelUnfulfilledOrder('o-done', '想撤销', { userId: 'u1' }),
+    ).rejects.toMatchObject({ errorCode: STORE_COUPON_ERRORS.ORDER_INVALID_STATUS });
   });
 });

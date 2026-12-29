@@ -120,6 +120,7 @@ describe('CouponService.redeem（仅展示分类兜底拦截）', () => {
           userId: null,
           contactId: null,
           template: {
+            kind: 'REDEEM',
             deletedAt: null,
             name: '门店面霜兑换卡',
             productId: 'p-store',
@@ -145,6 +146,87 @@ describe('CouponService.redeem（仅展示分类兜底拦截）', () => {
               }),
             }),
           }),
+        }),
+      }),
+    );
+  });
+
+  it('非 REDEEM 类型券不可走兑换卡接口，且正常 REDEEM 兑换扣库存并写 OrderItem', async () => {
+    const future = new Date(Date.now() + 86400_000);
+    const prisma: any = {
+      $transaction: vi.fn(async (fn: any) => fn(prisma)),
+      address: {
+        findFirst: vi.fn(async () => ({
+          id: 'a1',
+          receiver: '张三',
+          phone: '13800138000',
+          province: '浙江省',
+          city: '杭州市',
+          district: '滨江区',
+          detail: '网商路1号',
+        })),
+      },
+      coupon: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce({
+            id: 'cpn-mall',
+            token: 'tok-mall',
+            status: 'ISSUED',
+            expireAt: future,
+            template: { kind: 'MALL_DISCOUNT', deletedAt: null, name: '满减券' },
+          })
+          .mockResolvedValueOnce({
+            id: 'cpn-ok',
+            token: 'tok-ok',
+            status: 'ISSUED',
+            expireAt: future,
+            userId: 'u1',
+            claimedUserId: 'u1',
+            contactId: null,
+            template: {
+              kind: 'REDEEM',
+              deletedAt: null,
+              name: '精华兑换卡',
+              productId: 'p1',
+              product: {
+                id: 'p1',
+                status: 'ACTIVE',
+                stock: 5,
+                categoryRef: { displayOnly: false },
+              },
+            },
+          }),
+        updateMany: vi.fn(async () => ({ count: 1 })),
+      },
+      product: {
+        updateMany: vi.fn(async () => ({ count: 1 })),
+        findUnique: vi.fn(async () => ({ id: 'p1', stock: 4 })),
+      },
+      productStockLog: { create: vi.fn(async () => ({ id: 'log1' })) },
+      channelBinding: { findFirst: vi.fn(async () => null) },
+      order: {
+        create: vi.fn(async ({ data }: any) => ({ id: 'o-rdm', orderNo: data.orderNo })),
+      },
+      orderItem: {
+        create: vi.fn(async () => ({ id: 'oi-1' })),
+      },
+    };
+    const orderNoService: any = { generate: vi.fn(async () => 'WS-RDM-001') };
+    const service = new CouponService(prisma, orderNoService, { get: vi.fn() } as any);
+
+    await expect(service.redeem('tok-mall', 'u1', 'a1')).rejects.toThrow('该券不是兑换卡');
+
+    const res = await service.redeem('tok-ok', 'u1', 'a1');
+    expect(res.orderNo).toBe('WS-RDM-001');
+    expect(prisma.product.updateMany).toHaveBeenCalled();
+    expect(prisma.orderItem.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          orderId: 'o-rdm',
+          productId: 'p1',
+          quantity: 1,
+          stockReserved: true,
         }),
       }),
     );

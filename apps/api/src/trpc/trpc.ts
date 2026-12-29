@@ -16,6 +16,8 @@ import { PointsService } from '../modules/points/services/points.service';
 import { MembershipService } from '../modules/points/services/membership.service';
 import { GiftService } from '../modules/points/services/gift.service';
 import { CouponGrantService } from '../modules/coupon/services/coupon-grant.service';
+import { WelcomeGiftService } from '../modules/welcome-gift/services/welcome-gift.service';
+import { StoreCouponClaimService } from '../modules/channel/services/store-coupon-claim.service';
 import { EmployeeService } from '../modules/employee/services/employee.service';
 import { AdvisorAssignService } from '../modules/employee/services/advisor-assign.service';
 import { ChannelPairingService } from '../modules/channel/services/channel-pairing.service';
@@ -61,6 +63,8 @@ let pointsServiceInstance: PointsService | null = null;
 let membershipServiceInstance: MembershipService | null = null;
 let giftServiceInstance: GiftService | null = null;
 let couponGrantServiceInstance: CouponGrantService | null = null;
+let welcomeGiftServiceInstance: WelcomeGiftService | null = null;
+let storeCouponClaimServiceInstance: StoreCouponClaimService | null = null;
 let wechatKfApiServiceInstance: WechatKfApiService | null = null;
 let wechatServiceInstance: WechatService | null = null;
 let wecomApiServiceInstance: WecomApiService | null = null;
@@ -129,6 +133,32 @@ export const setGiftService = (service: GiftService) => {
 
 export const setCouponGrantService = (service: CouponGrantService) => {
   couponGrantServiceInstance = service;
+};
+
+export const setWelcomeGiftService = (service: WelcomeGiftService) => {
+  welcomeGiftServiceInstance = service;
+};
+
+export const getWelcomeGiftService = (): WelcomeGiftService => {
+  if (!welcomeGiftServiceInstance) {
+    throw new Error(
+      'WelcomeGiftService 未注册（应在 main.ts 启动时通过 setWelcomeGiftService 注入）',
+    );
+  }
+  return welcomeGiftServiceInstance;
+};
+
+export const setStoreCouponClaimService = (service: StoreCouponClaimService) => {
+  storeCouponClaimServiceInstance = service;
+};
+
+export const getStoreCouponClaimService = (): StoreCouponClaimService => {
+  if (!storeCouponClaimServiceInstance) {
+    throw new Error(
+      'StoreCouponClaimService 未注册（应在 main.ts 启动时通过 setStoreCouponClaimService 注入）',
+    );
+  }
+  return storeCouponClaimServiceInstance;
 };
 
 export const setWechatPayService = (wechatPayService: WechatPayService) => {

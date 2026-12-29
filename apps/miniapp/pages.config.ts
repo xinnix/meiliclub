@@ -81,6 +81,15 @@ export default defineUniPages({
         },
       },
     },
+    {
+      path: 'pages/welcome-gift/index',
+      type: 'page',
+      style: {
+        backgroundColor: '#F6F5F8',
+        navigationStyle: 'custom',
+        navigationBarTitleText: '新人礼',
+      },
+    },
   ],
   tabBar: {
     color: '#8a8a92',

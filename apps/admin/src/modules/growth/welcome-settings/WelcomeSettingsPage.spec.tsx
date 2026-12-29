@@ -12,6 +12,9 @@ const mockTrpc = vi.hoisted(() => ({
     getMany: { query: vi.fn() },
     update: { mutate: vi.fn() },
   },
+  welcomeGift: {
+    list: { query: vi.fn().mockResolvedValue({ items: [] }) },
+  },
 }));
 
 vi.mock('../../../shared/trpc/trpcClient', () => ({

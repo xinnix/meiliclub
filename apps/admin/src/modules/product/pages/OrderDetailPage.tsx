@@ -1,11 +1,26 @@
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useOne, useUpdate, useInvalidate } from '@refinedev/core';
-import { Card, Descriptions, Button, Spin, Typography, Tag, message, Space, Table } from 'antd';
+import {
+  Card,
+  Descriptions,
+  Button,
+  Spin,
+  Typography,
+  Tag,
+  message,
+  Space,
+  Table,
+  Modal,
+  Input,
+  Popconfirm,
+} from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { OrderStatusTag } from '../components/OrderStatusTag';
 import type { LooseValue } from '../../../types/api';
 import { LEDGER_STATUS_META, PAYEE_TYPE_META } from '../../settlement/constants';
 import { bpsToPercent, fmtTime, fmtYuan } from '../../settlement/utils';
+import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 
 interface OrderProfitSharingLedger {
   id: string;
@@ -60,6 +75,14 @@ const sourceLabels: Record<string, string> = {
   ADMIN_MANUAL: '后台手工',
   POINTS_REDEEM: '积分兑换',
   COUPON_REDEEM: '兑换卡',
+  STORE: '门店收银',
+  STORE_COUPON: '到店体验券',
+};
+
+const refundReqStatusLabels: Record<string, { label: string; color: string }> = {
+  PENDING: { label: '待审核', color: 'processing' },
+  APPROVED: { label: '已通过', color: 'success' },
+  REJECTED: { label: '已拒绝', color: 'error' },
 };
 
 export function OrderDetailPage() {
@@ -70,6 +93,82 @@ export function OrderDetailPage() {
   const order = (responseData?.data as LooseValue) ?? null;
   const { mutate: retrySync } = useUpdate();
   const invalidate = useInvalidate();
+  const [cancelModalMode, setCancelModalMode] = useState<'zero' | 'store-visit' | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const handleConfirmCancel = async () => {
+    if (!id || !cancelModalMode) return;
+    if (!cancelReason.trim()) {
+      message.warning('请输入取消原因');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      if (cancelModalMode === 'store-visit') {
+        await getTrpcClient().order.cancelStoreVisitOrder.mutate({
+          id,
+          data: { cancelReason: cancelReason.trim() },
+        });
+        message.success('已取消到店单，到店券已退回「待选门店」态');
+      } else {
+        await getTrpcClient().order.cancelZeroAmountOrder.mutate({
+          id,
+          data: { cancelReason: cancelReason.trim() },
+        });
+        message.success('已取消 0 元单，库存与未过期优惠券已退回');
+      }
+      setCancelModalMode(null);
+      setCancelReason('');
+      refetch();
+      invalidate({ resource: 'order', invalidates: ['list'] });
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '取消失败');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleApproveRefundReq = async () => {
+    if (!id) return;
+    setActionLoading(true);
+    try {
+      await getTrpcClient().order.approveRefundRequest.mutate({ id });
+      message.success('售后申请已审核通过');
+      refetch();
+      invalidate({ resource: 'order', invalidates: ['list'] });
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '审核失败');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRejectRefundReq = async () => {
+    if (!id) return;
+    if (!rejectReason.trim()) {
+      message.warning('请填写拒绝理由');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      await getTrpcClient().order.rejectRefundRequest.mutate({
+        id,
+        data: { rejectReason: rejectReason.trim() },
+      });
+      message.success('已拒绝售后申请并通知用户');
+      setRejectModalOpen(false);
+      setRejectReason('');
+      refetch();
+      invalidate({ resource: 'order', invalidates: ['list'] });
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '拒绝失败');
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const handleRetrySync = () => {
     retrySync(
@@ -148,7 +247,41 @@ export function OrderDetailPage() {
         返回订单列表
       </Button>
 
-      <Card title={`订单 ${order.orderNo}`} style={{ marginBottom: 16 }}>
+      <Card
+        title={`订单 ${order.orderNo}`}
+        style={{ marginBottom: 16 }}
+        extra={
+          <Space>
+            {order.status === 'PAID' &&
+              order.totalAmountFen === 0 &&
+              order.source !== 'STORE_COUPON' &&
+              order.source !== 'POINTS_REDEEM' && (
+                <Button
+                  danger
+                  size="small"
+                  onClick={() => {
+                    setCancelReason('');
+                    setCancelModalMode('zero');
+                  }}
+                >
+                  取消 0 元单（退券/回补库存）
+                </Button>
+              )}
+            {order.status === 'PAID' && order.source === 'STORE_COUPON' && (
+              <Button
+                danger
+                size="small"
+                onClick={() => {
+                  setCancelReason('');
+                  setCancelModalMode('store-visit');
+                }}
+              >
+                取消到店单（退回待选门店）
+              </Button>
+            )}
+          </Space>
+        }
+      >
         <Descriptions column={2} bordered size="small">
           <Descriptions.Item label="订单号">{order.orderNo}</Descriptions.Item>
           <Descriptions.Item label="状态">
@@ -167,9 +300,25 @@ export function OrderDetailPage() {
                 {order.totalAmountFen > 0 ? ` + ¥${(order.totalAmountFen / 100).toFixed(2)}` : ''}
               </span>
             ) : (
-              `¥${(order.totalAmountFen / 100).toFixed(2)}`
+              <span>
+                ¥{(order.totalAmountFen / 100).toFixed(2)}
+                {order.discountFen ? (
+                  <Typography.Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>
+                    （原价 ¥
+                    {(
+                      (order.originalAmountFen ?? order.totalAmountFen + order.discountFen) / 100
+                    ).toFixed(2)}
+                    ，优惠抵扣 ¥{(order.discountFen / 100).toFixed(2)}）
+                  </Typography.Text>
+                ) : null}
+              </span>
             )}
           </Descriptions.Item>
+          {order.discountCoupon?.template?.name && (
+            <Descriptions.Item label="使用优惠券">
+              {order.discountCoupon.template.name}
+            </Descriptions.Item>
+          )}
           <Descriptions.Item label="客户">{order.contact?.nickname || '-'}</Descriptions.Item>
           <Descriptions.Item label="下单时间">
             {new Date(order.createdAt).toLocaleString('zh-CN')}
@@ -211,6 +360,68 @@ export function OrderDetailPage() {
           )}
         </Descriptions>
       </Card>
+
+      {order.refundRequestStatus && (
+        <Card
+          title="用户售后申请"
+          style={{ marginBottom: 16 }}
+          extra={
+            order.refundRequestStatus === 'PENDING' ? (
+              <Space>
+                <Popconfirm
+                  title={
+                    order.totalAmountFen === 0
+                      ? '确认通过？将取消该 0 元订单、回补库存并退回未过期优惠券'
+                      : `确认通过？将向用户发起微信原路全额退款 ¥${(order.totalAmountFen / 100).toFixed(2)}`
+                  }
+                  onConfirm={handleApproveRefundReq}
+                >
+                  <Button type="primary" size="small" loading={actionLoading}>
+                    审核通过
+                  </Button>
+                </Popconfirm>
+                <Button
+                  danger
+                  size="small"
+                  onClick={() => {
+                    setRejectReason('');
+                    setRejectModalOpen(true);
+                  }}
+                >
+                  拒绝申请
+                </Button>
+              </Space>
+            ) : null
+          }
+        >
+          <Descriptions column={2} bordered size="small">
+            <Descriptions.Item label="审核状态">
+              <Tag color={refundReqStatusLabels[order.refundRequestStatus]?.color}>
+                {refundReqStatusLabels[order.refundRequestStatus]?.label ??
+                  order.refundRequestStatus}
+              </Tag>
+            </Descriptions.Item>
+            <Descriptions.Item label="申请时间">
+              {order.refundRequestedAt
+                ? new Date(order.refundRequestedAt).toLocaleString('zh-CN')
+                : '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label="申请原因" span={2}>
+              {order.refundRequestReason || '-'}
+            </Descriptions.Item>
+            {order.refundRequestNote && (
+              <Descriptions.Item label="补充说明" span={2}>
+                {order.refundRequestNote}
+              </Descriptions.Item>
+            )}
+            {order.refundRejectReason && (
+              <Descriptions.Item label="拒绝理由" span={2}>
+                <Typography.Text type="danger">{order.refundRejectReason}</Typography.Text>
+              </Descriptions.Item>
+            )}
+          </Descriptions>
+        </Card>
+      )}
 
       {profitSharing !== undefined && (
         <Card title="分账信息" style={{ marginBottom: 16 }}>
@@ -373,6 +584,53 @@ export function OrderDetailPage() {
           </Descriptions>
         </Card>
       )}
+
+      <Modal
+        open={Boolean(cancelModalMode)}
+        title={
+          cancelModalMode === 'store-visit'
+            ? '取消未核销到店单（退回待选门店）'
+            : '取消 0 元订单（回补库存并退回优惠券）'
+        }
+        onCancel={() => setCancelModalMode(null)}
+        onOk={handleConfirmCancel}
+        confirmLoading={actionLoading}
+        okText="确认取消"
+        destroyOnClose
+      >
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+          {cancelModalMode === 'store-visit'
+            ? '取消后订单将变为已取消，关联到店体验券将退回「待选门店」态（保留原有效期，用户可重新选店）。'
+            : '取消后订单将变为已取消，已预扣商品库存将自动回补，仍在有效期内的抵扣券/兑换卡将退回可用态。'}
+        </Typography.Paragraph>
+        <Input.TextArea
+          rows={3}
+          maxLength={200}
+          showCount
+          placeholder="请输入取消原因（必填）"
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+        />
+      </Modal>
+
+      <Modal
+        open={rejectModalOpen}
+        title="拒绝售后申请"
+        onCancel={() => setRejectModalOpen(false)}
+        onOk={handleRejectRefundReq}
+        confirmLoading={actionLoading}
+        okText="确认拒绝并通知用户"
+        destroyOnClose
+      >
+        <Input.TextArea
+          rows={3}
+          maxLength={200}
+          showCount
+          placeholder="请输入拒绝理由（必填，将通知用户）"
+          value={rejectReason}
+          onChange={(e) => setRejectReason(e.target.value)}
+        />
+      </Modal>
     </div>
   );
 }

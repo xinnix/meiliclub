@@ -2,8 +2,10 @@ import { z } from 'zod';
 import {
   CancelRedeemOrderSchema,
   CreateOrderSchema,
+  OrderRefundRequestStatusSchema,
   PAID_LIKE_STATUSES,
   RefundOrderSchema,
+  RejectOrderRefundRequestSchema,
   ShipOrderSchema,
 } from '@meiliclub/shared';
 import { createCrudRouterWithCustom } from '../../../trpc/trpc.helper';
@@ -13,6 +15,7 @@ import {
   getWechatPayService,
   getGiftService,
   getWechatService,
+  getStoreCouponClaimService,
 } from '../../../trpc/trpc';
 import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions';
 
@@ -83,6 +86,23 @@ export const orderRouter = createCrudRouterWithCustom(
             gift: { select: { id: true, name: true, coverImage: true } },
             contact: { select: { id: true, nickname: true, avatarUrl: true, phone: true } },
             session: { select: { id: true, state: true } },
+            store: { select: { id: true, name: true, address: true } },
+            discountCoupon: {
+              select: {
+                id: true,
+                status: true,
+                expireAt: true,
+                template: {
+                  select: {
+                    id: true,
+                    name: true,
+                    kind: true,
+                    discountFen: true,
+                    minOrderFen: true,
+                  },
+                },
+              },
+            },
             items: {
               include: {
                 product: {
@@ -210,6 +230,162 @@ export const orderRouter = createCrudRouterWithCustom(
       .input(z.object({ id: z.string(), data: CancelRedeemOrderSchema }))
       .mutation(async ({ input }) => {
         return getGiftService().cancelRedeemOrder(input.id, input.data.cancelReason);
+      }),
+
+    /** 取消 0 元直付单（全额抵扣免兑单 / 兑换卡单）：回补库存 + 退券 + 作废分账流水（不走微信退款） */
+    cancelZeroAmountOrder: permissionProcedure('order', 'cancel')
+      .input(z.object({ id: z.string(), data: CancelRedeemOrderSchema }))
+      .mutation(async ({ input }) => {
+        return getOrderService().cancelZeroAmountOrder(input.id, input.data.cancelReason);
+      }),
+
+    /** 取消未核销到店券单：订单置 CANCELLED，到店券退回待选门店态（清 fulfillOrderId/claimedStoreId） */
+    cancelStoreVisitOrder: permissionProcedure('order', 'cancel')
+      .input(z.object({ id: z.string(), data: CancelRedeemOrderSchema }))
+      .mutation(async ({ input }) => {
+        return getStoreCouponClaimService().cancelUnfulfilledOrder(
+          input.id,
+          input.data.cancelReason,
+        );
+      }),
+
+    /** 售后申请列表（默认展示全部已提交售后的订单，支持按 PENDING/APPROVED/REJECTED 筛选） */
+    refundRequests: permissionProcedure('order', 'read')
+      .input(
+        z
+          .object({
+            page: z.number().int().positive().optional(),
+            pageSize: z.number().int().positive().max(100).optional(),
+            status: OrderRefundRequestStatusSchema.optional(),
+            search: z.string().optional(),
+          })
+          .optional(),
+      )
+      .query(async ({ ctx, input }) => {
+        const page = input?.page ?? 1;
+        const pageSize = input?.pageSize ?? 20;
+        const where: any = {
+          refundRequestStatus: input?.status ?? { not: null },
+        };
+        if (input?.search?.trim()) {
+          where.orderNo = { contains: input.search.trim(), mode: 'insensitive' };
+        }
+        const [items, total] = await Promise.all([
+          ctx.prisma.order.findMany({
+            where,
+            skip: (page - 1) * pageSize,
+            take: pageSize,
+            orderBy: [{ refundRequestedAt: 'desc' }, { updatedAt: 'desc' }],
+            include: {
+              product: { select: { id: true, name: true, coverImage: true } },
+              gift: { select: { id: true, name: true, coverImage: true } },
+              user: { select: { id: true, nickname: true, username: true, phone: true } },
+              contact: { select: { id: true, nickname: true } },
+              discountCoupon: {
+                select: { id: true, status: true, template: { select: { name: true } } },
+              },
+              items: {
+                include: { product: { select: { id: true, name: true, coverImage: true } } },
+              },
+            },
+          }),
+          ctx.prisma.order.count({ where }),
+        ]);
+        return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+      }),
+
+    /** 审核通过售后申请：现金/部分抵扣单走微信原路全额退款；0 元单走不经微信支付的取消退回路径 */
+    approveRefundRequest: permissionProcedure('order', 'refund')
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        const order = await ctx.prisma.order.findUnique({ where: { id: input.id } });
+        if (!order) {
+          throw new NotFoundBusinessException('Order', input.id, ErrorCodes.ORDER_NOT_FOUND);
+        }
+        if (order.refundRequestStatus !== 'PENDING') {
+          throw new Error('该订单没有待审核的售后申请');
+        }
+        const reason = order.refundRequestReason || '用户申请售后退款';
+
+        // 分支 1：纯积分 0 元兑换单 → 退积分 + 回补库存
+        if (order.source === 'POINTS_REDEEM' && order.totalAmountFen === 0) {
+          const res = await getGiftService().cancelRedeemOrder(order.id, reason);
+          await ctx.prisma.order.update({
+            where: { id: order.id },
+            data: {
+              refundRequestStatus: 'APPROVED',
+              refundReviewedAt: new Date(),
+              refundReviewedById: ctx.user?.id ?? null,
+            },
+          });
+          return res;
+        }
+
+        // 分支 2：0 元直付/全额抵扣免兑单/兑换卡单 → 不走微信支付，取消 + 回补库存 + 退券 + 作废分账
+        if (order.totalAmountFen === 0) {
+          return getOrderService().cancelZeroAmountOrder(order.id, reason, {
+            restoreCoupon: true,
+            allowAfterShipped: true,
+            reviewedById: ctx.user?.id ?? undefined,
+          });
+        }
+
+        // 分支 3：现金单 / 部分抵扣单（totalAmountFen > 0）→ 微信原路全额退款（实付金额）
+        const prevStatus = order.status;
+        const refunding = await getOrderService().markRefunded(
+          order.id,
+          order.totalAmountFen,
+          reason,
+          { allowStatuses: ['PAID', 'SHIPPED', 'COMPLETED'] },
+        );
+
+        const wechatPay = getWechatPayService();
+        if (!wechatPay) {
+          await ctx.prisma.order.update({
+            where: { id: order.id },
+            data: { status: prevStatus, refundAmountFen: null, refundReason: null },
+          });
+          throw new Error('微信支付未配置，无法发起退款');
+        }
+
+        try {
+          const refundNo = `WSR${order.orderNo.slice(2)}`;
+          await wechatPay.refund({
+            orderNo: order.orderNo,
+            refundNo,
+            totalAmount: order.totalAmountFen,
+            refundAmount: order.totalAmountFen,
+            reason,
+            subMchid: order.paySubMchid ?? undefined,
+          });
+        } catch (err: any) {
+          await ctx.prisma.order.update({
+            where: { id: order.id },
+            data: { status: prevStatus, refundAmountFen: null, refundReason: null },
+          });
+          throw new Error(`微信退款失败: ${err.message}`);
+        }
+
+        await ctx.prisma.order.update({
+          where: { id: order.id },
+          data: {
+            refundRequestStatus: 'APPROVED',
+            refundReviewedAt: new Date(),
+            refundReviewedById: ctx.user?.id ?? null,
+          },
+        });
+        return refunding;
+      }),
+
+    /** 审核拒绝售后申请（必填理由并通知用户） */
+    rejectRefundRequest: permissionProcedure('order', 'refund')
+      .input(z.object({ id: z.string().min(1), data: RejectOrderRefundRequestSchema }))
+      .mutation(async ({ ctx, input }) => {
+        return getOrderService().rejectRefundRequest(
+          input.id,
+          input.data.rejectReason,
+          ctx.user?.id,
+        );
       }),
 
     /**

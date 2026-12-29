@@ -30,10 +30,17 @@ import {
 import {
   CreateAddressSchema,
   CreateMiniappOrderSchema,
+  CreateOrderRefundRequestSchema,
   OrderSourceSchema,
   OrderStatusSchema,
+  PreviewOrderCouponsSchema,
   UpdateAddressSchema,
 } from '@meiliclub/shared';
+import { StoreCouponClaimService } from '../../channel/services/store-coupon-claim.service';
+import {
+  evaluateMallDiscountCoupon,
+  parseStringIdList,
+} from '../../product/services/coupon-discount.util';
 
 const ORDERS_DEFAULT_PAGE_SIZE = 10;
 const ORDERS_MAX_PAGE_SIZE = 50;
@@ -75,6 +82,8 @@ export class MallService {
     private readonly settings?: SettingsService,
     @Optional()
     private readonly profitSharingExecution?: ProfitSharingExecutionService,
+    @Optional()
+    private readonly storeCouponClaimService?: StoreCouponClaimService,
   ) {}
 
   /** 是否开启连锁品牌分账（默认 false = 普通服务商分账，单一下级收款子商户） */
@@ -149,9 +158,117 @@ export class MallService {
     try {
       return await this.orderService.createMiniappOrder({ userId, ...data });
     } catch (error: any) {
-      // OrderService 抛的是业务校验错误（商品下架/地址无效），以 400 返回供前端提示
+      // OrderService 抛的是业务校验错误（商品下架/地址无效/优惠券不可用），以 400 返回供前端提示
       throw new BadRequestException(error.message);
     }
+  }
+
+  /**
+   * 下单可用商城抵扣券预览：
+   * 返回当前用户券包中所有未过期 ISSUED 的 MALL_DISCOUNT 券，计算每张券的可用性、
+   * 预计抵扣额与实付额，按可用优先 → 可抵扣额降序 → 即将过期优先排序，并给出默认推荐 bestCouponId。
+   */
+  async previewOrderCoupons(userId: string, dto: unknown) {
+    const data = parseOrBadRequest(PreviewOrderCouponsSchema, dto);
+
+    // 合并同商品并查出价格与分类（排除 displayOnly）
+    const qtyByKey = new Map<string, number>();
+    for (const item of data.items) {
+      qtyByKey.set(item.productId, (qtyByKey.get(item.productId) ?? 0) + item.quantity);
+    }
+    const keys = [...qtyByKey.keys()];
+    const products = await this.prisma.product.findMany({
+      where: {
+        OR: [{ id: { in: keys } }, { slug: { in: keys } }],
+        status: 'ACTIVE',
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        priceFen: true,
+        categoryId: true,
+        categoryRef: { select: { displayOnly: true } },
+      },
+    });
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const bySlug = new Map(products.map((p) => [p.slug, p]));
+    const lines: {
+      product: {
+        id: string;
+        name: string;
+        priceFen: number;
+        categoryId: string | null;
+        categoryRef: { displayOnly: boolean } | null;
+      };
+      quantity: number;
+    }[] = [];
+
+    for (const [key, quantity] of qtyByKey) {
+      const product = byId.get(key) ?? bySlug.get(key);
+      if (!product || product.categoryRef?.displayOnly) continue;
+      const existing = lines.find((l) => l.product.id === product.id);
+      if (existing) {
+        existing.quantity += quantity;
+      } else {
+        lines.push({ product, quantity });
+      }
+    }
+
+    const originalAmountFen = lines.reduce((sum, l) => sum + l.product.priceFen * l.quantity, 0);
+    const now = new Date();
+
+    const coupons = await this.prisma.coupon.findMany({
+      where: {
+        OR: [{ userId }, { claimedUserId: userId }],
+        status: 'ISSUED',
+        expireAt: { gt: now },
+        template: { kind: 'MALL_DISCOUNT' },
+      },
+      include: {
+        template: true,
+      },
+      orderBy: [{ expireAt: 'asc' }, { createdAt: 'desc' }],
+      take: 50,
+    });
+
+    const evaluated = coupons.map((coupon) => {
+      const res = evaluateMallDiscountCoupon({ coupon, lines, now });
+      return {
+        couponId: coupon.id,
+        templateId: coupon.templateId,
+        couponName: coupon.template.name,
+        applyScopeType: coupon.template.applyScopeType,
+        applyScopeIds: parseStringIdList(coupon.template.applyScopeIds),
+        minOrderFen: coupon.template.minOrderFen,
+        discountFen: coupon.template.discountFen,
+        validStartAt: coupon.template.validStartAt?.toISOString() ?? null,
+        expireAt: coupon.expireAt.toISOString(),
+        usable: res.usable,
+        unusableReason: res.unusableReason,
+        originalAmountFen: res.originalAmountFen,
+        eligibleAmountFen: res.eligibleAmountFen,
+        estimatedDiscountFen: res.estimatedDiscountFen,
+        finalAmountFen: res.finalAmountFen,
+      };
+    });
+
+    evaluated.sort((a, b) => {
+      if (a.usable !== b.usable) return a.usable ? -1 : 1;
+      if (b.estimatedDiscountFen !== a.estimatedDiscountFen) {
+        return b.estimatedDiscountFen - a.estimatedDiscountFen;
+      }
+      return new Date(a.expireAt).getTime() - new Date(b.expireAt).getTime();
+    });
+
+    const bestCouponId = evaluated.find((c) => c.usable)?.couponId ?? null;
+
+    return {
+      originalAmountFen,
+      bestCouponId,
+      coupons: evaluated,
+    };
   }
 
   async listOrders(
@@ -228,6 +345,44 @@ export class MallService {
   async confirmReceipt(userId: string, orderNo: string) {
     try {
       return await this.orderService.confirmReceipt(orderNo, userId);
+    } catch (error: any) {
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  /**
+   * 用户取消订单：
+   * - 未支付单（PENDING）：直接取消并回补库存 + 退回抵扣券；
+   * - 未核销到店券单（STORE_COUPON + PAID）：取消到店单并将券退回「待选门店」态；
+   * - 已核销到店券单拒绝撤销。
+   */
+  async cancelOrder(userId: string, orderNo: string, reason?: string) {
+    const order = await this.prisma.order.findFirst({ where: { orderNo, userId } });
+    if (!order) throw new NotFoundException('订单不存在');
+
+    if (order.source === 'STORE_COUPON') {
+      if (!this.storeCouponClaimService) {
+        throw new BadRequestException('到店券取消服务暂不可用');
+      }
+      return this.storeCouponClaimService.cancelUnfulfilledOrder(
+        order.id,
+        reason || '用户取消选店，退回待选门店',
+        { userId },
+      );
+    }
+
+    try {
+      return await this.orderService.cancelPendingOrderByUser(orderNo, userId, reason);
+    } catch (error: any) {
+      throw new BadRequestException(error.message);
+    }
+  }
+
+  /** 用户提交售后/退款申请（PAID / SHIPPED / COMPLETED 非到店券单） */
+  async submitRefundRequest(userId: string, orderNo: string, dto: unknown) {
+    const data = parseOrBadRequest(CreateOrderRefundRequestSchema, dto);
+    try {
+      return await this.orderService.submitRefundRequest(orderNo, userId, data);
     } catch (error: any) {
       throw new BadRequestException(error.message);
     }
@@ -343,6 +498,9 @@ export class MallService {
     if (!order) throw new NotFoundException('订单不存在');
     if (order.status !== 'PENDING') {
       throw new BadRequestException(`订单状态为 ${order.status}，无法支付`);
+    }
+    if (order.totalAmountFen <= 0) {
+      throw new BadRequestException('0 元订单无需发起微信支付');
     }
     if (order.expireAt && order.expireAt.getTime() < Date.now()) {
       throw new BadRequestException('订单已超时未支付，请重新下单');
