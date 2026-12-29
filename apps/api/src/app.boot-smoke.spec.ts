@@ -16,6 +16,7 @@ import { AppModule } from './app.module';
 import { SettingsService } from './modules/settings/settings.service';
 import { SettingsModule } from './modules/settings/settings.module';
 import { EmployeeService } from './modules/employee/services/employee.service';
+import { SettlementService } from './modules/settlement/services/settlement.service';
 
 describe('AppModule 启动冒烟（全图 DI 装配）', () => {
   beforeAll(() => {
@@ -45,6 +46,21 @@ describe('AppModule 启动冒烟（全图 DI 装配）', () => {
       expect(
         (moduleRef.get(EmployeeService) as unknown as { settings: SettingsService }).settings,
       ).toBe(strict);
+    },
+  );
+
+  // 回归防线：SettlementService 曾用 import type 引入 ProfitSharingNotifyService，
+  // emitDecoratorMetadata 下构造器参数类型退化为 Object，配合 @Optional() 被 Nest 静默注入
+  // undefined，分账记账企微通知永远空跑。此处断言真实注入到位。
+  it(
+    'SettlementService 注入 ProfitSharingNotifyService（非 undefined）',
+    { timeout: 120_000 },
+    async () => {
+      const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+      const service = moduleRef.get(SettlementService) as unknown as {
+        profitSharingNotify?: unknown;
+      };
+      expect(service.profitSharingNotify).toBeDefined();
     },
   );
 });

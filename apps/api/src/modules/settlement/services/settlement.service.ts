@@ -28,9 +28,9 @@ import {
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
-import type {
-  ProfitSharingLedgerNotifyInput,
+import {
   ProfitSharingNotifyService,
+  type ProfitSharingLedgerNotifyInput,
 } from '../../notify/profit-sharing-notify.service';
 import {
   calculateProfitSharing,
