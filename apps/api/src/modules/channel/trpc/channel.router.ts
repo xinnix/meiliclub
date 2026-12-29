@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   OrderStatusSchema,
+  ChannelBindingSourceSchema,
   ChannelBindingStatusSchema,
   AdminRebindChannelBindingSchema,
   AssignStoreStaffPairingSchema,
@@ -139,16 +140,18 @@ export const channelRouter = router({
   // ─── 渠道绑定 ───────────────────────────────────────────────
 
   binding: router({
-    /** 按顾客搜索绑定（默认 ACTIVE；status 可查 REPLACED/ENDED） */
+    /** 按顾客搜索绑定（默认 ACTIVE；status/source 可筛选） */
     getMany: permissionProcedure('channel', 'read')
       .input(listQuerySchema)
       .query(({ input }) => {
         const parsedStatus = ChannelBindingStatusSchema.safeParse(input?.where?.status);
+        const parsedSource = ChannelBindingSourceSchema.safeParse(input?.where?.source);
         return getChannelBindingService().listForAdmin({
           page: input?.page ?? 1,
           pageSize: input?.limit ?? input?.pageSize ?? 10,
           search: takeSearch(input),
           status: parsedStatus.success ? parsedStatus.data : undefined,
+          source: parsedSource.success ? parsedSource.data : undefined,
         });
       }),
 

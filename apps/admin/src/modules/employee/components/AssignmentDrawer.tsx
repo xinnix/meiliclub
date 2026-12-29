@@ -79,6 +79,7 @@ const BINDING_SOURCE_LABEL: Record<string, string> = {
   MIGRATION: '存量迁移',
   ADMIN: '后台指定',
   ITEMCODE_SCAN: '扫码绑店',
+  REFERRAL_SHARE: '商品分享继承',
 };
 
 interface AdvisorCustomerRecord {
@@ -92,6 +93,8 @@ interface AdvisorCustomerRecord {
   boundAt: string;
   store: { id: string; name: string } | null;
   source: string;
+  staffWecomAdded?: boolean;
+  staffWecomAddedAt?: string | null;
   ownerEmployeeId: string | null;
   ownerName: string | null;
   ownerConsistent: boolean;
@@ -417,8 +420,19 @@ export function AssignmentDrawer({
       title: '来源',
       dataIndex: 'source',
       key: 'source',
-      width: 100,
+      width: 115,
       render: (v: string) => BINDING_SOURCE_LABEL[v] ?? v,
+    },
+    {
+      title: '企微状态',
+      key: 'staffWecomAdded',
+      width: 100,
+      render: (_, record) =>
+        record.staffWecomAdded === false ? (
+          <Tag color="gold">待加企微</Tag>
+        ) : (
+          <Tag color="success">已加企微</Tag>
+        ),
     },
     {
       title: '归属销售',

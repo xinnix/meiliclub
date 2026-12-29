@@ -16,10 +16,15 @@ declare global {
   const DEFAULT_ASSISTANT_QUICK_QUESTIONS: typeof import('./utils/ai-chat-helpers')['DEFAULT_ASSISTANT_QUICK_QUESTIONS']
   const EDIT_SLIDE_PX: typeof import('./composables/useAssistantVoice')['EDIT_SLIDE_PX']
   const EffectScope: typeof import('vue')['EffectScope']
+  const LAST_SHARE_REF_AT_KEY: typeof import('./utils/referral')['LAST_SHARE_REF_AT_KEY']
+  const LAST_SHARE_REF_KEY: typeof import('./utils/referral')['LAST_SHARE_REF_KEY']
   const MAX_ASSISTANT_SESSIONS: typeof import('./composables/useAssistantChat')['MAX_ASSISTANT_SESSIONS']
   const MAX_RECORD_MS: typeof import('./composables/useAssistantVoice')['MAX_RECORD_MS']
   const MAX_RECORD_SECONDS: typeof import('./composables/useAssistantVoice')['MAX_RECORD_SECONDS']
   const MIN_RECORD_MS: typeof import('./composables/useAssistantVoice')['MIN_RECORD_MS']
+  const MY_CODE_KEY: typeof import('./utils/referral')['MY_CODE_KEY']
+  const PENDING_KEY: typeof import('./utils/referral')['PENDING_KEY']
+  const SOURCE_KEY: typeof import('./utils/referral')['SOURCE_KEY']
   const ackPointsNotice: typeof import('./utils/coupon-claim')['ackPointsNotice']
   const aiRemoRetracted: typeof import('./composables/useAiRemoRetract')['aiRemoRetracted']
   const articlePopupDismissedKey: typeof import('./utils/article-display')['articlePopupDismissedKey']
@@ -28,10 +33,12 @@ declare global {
   const buildMallCategoryGroups: typeof import('./utils/mall-category')['buildMallCategoryGroups']
   const buildSessionTitle: typeof import('./utils/ai-chat-helpers')['buildSessionTitle']
   const buildSharePath: typeof import('./utils/referral')['buildSharePath']
+  const captureShareRefFromLaunch: typeof import('./utils/referral')['captureShareRefFromLaunch']
   const captureSkinShareRef: typeof import('./utils/referral')['captureSkinShareRef']
   const captureStaffSessionFromLaunch: typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']
   const claimDismissedStorageKey: typeof import('./utils/coupon-claim')['claimDismissedStorageKey']
   const clampAiFabTop: typeof import('./utils/ai-fab-layout')['clampAiFabTop']
+  const clearLastShareRef: typeof import('./utils/referral')['clearLastShareRef']
   const clearLoginCancelled: typeof import('./utils/login-guard')['clearLoginCancelled']
   const clearReferralLocal: typeof import('./utils/referral')['clearReferralLocal']
   const clearStaffSession: typeof import('./utils/staff-session')['clearStaffSession']
@@ -76,9 +83,11 @@ declare global {
   const formatPriceFen: typeof import('./utils/service-catalog')['formatPriceFen']
   const getCartItemStatusLabel: typeof import('./utils/cart-availability')['getCartItemStatusLabel']
   const getChannelsLiveSnapshot: typeof import('./composables/useChannelsLive')['getChannelsLiveSnapshot']
+  const getClientHost: typeof import('./utils/client-host')['getClientHost']
   const getCurrentInstance: typeof import('vue')['getCurrentInstance']
   const getCurrentProductSlug: typeof import('./composables/useAssistantSheet')['getCurrentProductSlug']
   const getCurrentScope: typeof import('vue')['getCurrentScope']
+  const getLastShareRef: typeof import('./utils/referral')['getLastShareRef']
   const getMyCode: typeof import('./utils/referral')['getMyCode']
   const getMyCodeSync: typeof import('./utils/referral')['getMyCodeSync']
   const getSelectableCartItems: typeof import('./utils/cart-availability')['getSelectableCartItems']
@@ -195,6 +204,7 @@ declare global {
   const resolveComponent: typeof import('vue')['resolveComponent']
   const resolveMineStoreStaffView: typeof import('./utils/mine-page')['resolveMineStoreStaffView']
   const resolveRef: typeof import('@vueuse/core')['resolveRef']
+  const resolveShareSourceByPath: typeof import('./utils/referral')['resolveShareSourceByPath']
   const resolveSkinPanel: typeof import('./utils/mine-page')['resolveSkinPanel']
   const resolveUnref: typeof import('@vueuse/core')['resolveUnref']
   const resolveVisibleGroups: typeof import('./utils/service-catalog')['resolveVisibleGroups']
@@ -479,19 +489,26 @@ declare module 'vue' {
     readonly DEFAULT_ASSISTANT_QUICK_QUESTIONS: UnwrapRef<typeof import('./utils/ai-chat-helpers')['DEFAULT_ASSISTANT_QUICK_QUESTIONS']>
     readonly EDIT_SLIDE_PX: UnwrapRef<typeof import('./composables/useAssistantVoice')['EDIT_SLIDE_PX']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly LAST_SHARE_REF_AT_KEY: UnwrapRef<typeof import('./utils/referral')['LAST_SHARE_REF_AT_KEY']>
+    readonly LAST_SHARE_REF_KEY: UnwrapRef<typeof import('./utils/referral')['LAST_SHARE_REF_KEY']>
     readonly MAX_ASSISTANT_SESSIONS: UnwrapRef<typeof import('./composables/useAssistantChat')['MAX_ASSISTANT_SESSIONS']>
     readonly MAX_RECORD_MS: UnwrapRef<typeof import('./composables/useAssistantVoice')['MAX_RECORD_MS']>
     readonly MAX_RECORD_SECONDS: UnwrapRef<typeof import('./composables/useAssistantVoice')['MAX_RECORD_SECONDS']>
     readonly MIN_RECORD_MS: UnwrapRef<typeof import('./composables/useAssistantVoice')['MIN_RECORD_MS']>
+    readonly MY_CODE_KEY: UnwrapRef<typeof import('./utils/referral')['MY_CODE_KEY']>
+    readonly PENDING_KEY: UnwrapRef<typeof import('./utils/referral')['PENDING_KEY']>
+    readonly SOURCE_KEY: UnwrapRef<typeof import('./utils/referral')['SOURCE_KEY']>
     readonly ackPointsNotice: UnwrapRef<typeof import('./utils/coupon-claim')['ackPointsNotice']>
     readonly articlePopupDismissedKey: UnwrapRef<typeof import('./utils/article-display')['articlePopupDismissedKey']>
     readonly buildMallCategoryGroups: UnwrapRef<typeof import('./utils/mall-category')['buildMallCategoryGroups']>
     readonly buildSessionTitle: UnwrapRef<typeof import('./utils/ai-chat-helpers')['buildSessionTitle']>
     readonly buildSharePath: UnwrapRef<typeof import('./utils/referral')['buildSharePath']>
+    readonly captureShareRefFromLaunch: UnwrapRef<typeof import('./utils/referral')['captureShareRefFromLaunch']>
     readonly captureSkinShareRef: UnwrapRef<typeof import('./utils/referral')['captureSkinShareRef']>
     readonly captureStaffSessionFromLaunch: UnwrapRef<typeof import('./utils/staff-session')['captureStaffSessionFromLaunch']>
     readonly claimDismissedStorageKey: UnwrapRef<typeof import('./utils/coupon-claim')['claimDismissedStorageKey']>
     readonly clampAiFabTop: UnwrapRef<typeof import('./utils/ai-fab-layout')['clampAiFabTop']>
+    readonly clearLastShareRef: UnwrapRef<typeof import('./utils/referral')['clearLastShareRef']>
     readonly clearLoginCancelled: UnwrapRef<typeof import('./utils/login-guard')['clearLoginCancelled']>
     readonly clearReferralLocal: UnwrapRef<typeof import('./utils/referral')['clearReferralLocal']>
     readonly clearStaffSession: UnwrapRef<typeof import('./utils/staff-session')['clearStaffSession']>
@@ -517,9 +534,11 @@ declare module 'vue' {
     readonly formatPriceFen: UnwrapRef<typeof import('./utils/service-catalog')['formatPriceFen']>
     readonly getCartItemStatusLabel: UnwrapRef<typeof import('./utils/cart-availability')['getCartItemStatusLabel']>
     readonly getChannelsLiveSnapshot: UnwrapRef<typeof import('./composables/useChannelsLive')['getChannelsLiveSnapshot']>
+    readonly getClientHost: UnwrapRef<typeof import('./utils/client-host')['getClientHost']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentProductSlug: UnwrapRef<typeof import('./composables/useAssistantSheet')['getCurrentProductSlug']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
+    readonly getLastShareRef: UnwrapRef<typeof import('./utils/referral')['getLastShareRef']>
     readonly getMyCode: UnwrapRef<typeof import('./utils/referral')['getMyCode']>
     readonly getMyCodeSync: UnwrapRef<typeof import('./utils/referral')['getMyCodeSync']>
     readonly getSelectableCartItems: UnwrapRef<typeof import('./utils/cart-availability')['getSelectableCartItems']>
@@ -612,6 +631,7 @@ declare module 'vue' {
     readonly resolveCatalogSelection: UnwrapRef<typeof import('./utils/service-catalog')['resolveCatalogSelection']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly resolveMineStoreStaffView: UnwrapRef<typeof import('./utils/mine-page')['resolveMineStoreStaffView']>
+    readonly resolveShareSourceByPath: UnwrapRef<typeof import('./utils/referral')['resolveShareSourceByPath']>
     readonly resolveSkinPanel: UnwrapRef<typeof import('./utils/mine-page')['resolveSkinPanel']>
     readonly resolveVisibleGroups: UnwrapRef<typeof import('./utils/service-catalog')['resolveVisibleGroups']>
     readonly resolveWelcomeGreeting: UnwrapRef<typeof import('./utils/ai-chat-helpers')['resolveWelcomeGreeting']>

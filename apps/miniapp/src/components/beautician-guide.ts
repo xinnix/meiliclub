@@ -6,16 +6,27 @@
  * 频控：关闭记日期 yyyymmdd，7 天内不再高亮（跨第 7 天自动恢复），
  * 对齐 coupon-claim 弹窗频控范式（读/写失败按未关闭处理，宁可多引导）。
  */
+import type { AdvisorDelivery } from '@meiliclub/shared'
 import type { ChannelLiveCode, ChannelStoreStaff } from '@/api/channel'
 
-export type BeauticianGuideState = 'staff' | 'add' | 'none'
+export type BeauticianGuideState = 'staff' | 'staff_pending_wecom' | 'add' | 'none'
 
-/** 三态判定：有美容师 → 显卡；无美容师且活码启用 → 加好友引导；否则不渲染 */
+/**
+ * 美容师卡四态判定：
+ * - 有美容师且已确认加企微（默认 true 兼容旧调用）→ staff；
+ * - 有美容师但未加企微（如商品分享继承）→ staff_pending_wecom（展示美容师信息 + 引导加个人/门店企微）；
+ * - 无美容师且门店活码 ACTIVE → add；
+ * - 否则 → none（不渲染）。
+ */
 export function resolveBeauticianGuideState(
   staff: ChannelStoreStaff | null | undefined,
   liveCode: ChannelLiveCode | null | undefined,
+  options?: { staffWecomAdded?: boolean; staffDelivery?: AdvisorDelivery | null },
 ): BeauticianGuideState {
-  if (staff) return 'staff'
+  if (staff) {
+    if (options?.staffWecomAdded === false) return 'staff_pending_wecom'
+    return 'staff'
+  }
   if (liveCode?.status === 'ACTIVE') return 'add'
   return 'none'
 }

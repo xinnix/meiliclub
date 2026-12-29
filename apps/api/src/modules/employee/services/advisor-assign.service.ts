@@ -583,6 +583,11 @@ export class AdvisorAssignService {
       : { mode: 'QR', buttonText: '添加专属顾问' };
   }
 
+  /** 对外暴露单员工投递能力解析（PLUGIN/QR 双模，供美容师加企微引导复用，避免重复实现） */
+  ensureDeliveryForEmployee(employeeId: string, host?: string): Promise<AdvisorDelivery | null> {
+    return this.ensureDelivery(employeeId, host);
+  }
+
   /**
    * 确保顾问的可投递能力并决定投递形态。
    * PLUGIN 条件：ADVISOR_PLUGIN_ENABLED=true 且宿主=mp-weixin 且 scene=1 config_id 就绪。

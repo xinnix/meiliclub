@@ -390,6 +390,7 @@ export const ChannelBindingSourceEnum = z.enum([
   'MIGRATION',
   'ADMIN',
   'ITEMCODE_SCAN',
+  'REFERRAL_SHARE',
 ]);
 export type ChannelBindingSource = z.infer<typeof ChannelBindingSourceEnum>;
 

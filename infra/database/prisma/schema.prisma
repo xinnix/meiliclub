@@ -3004,6 +3004,7 @@ enum ChannelBindingSource {
   MIGRATION // 存量迁移
   ADMIN // 后台指定
   ITEMCODE_SCAN // 扫码验真领积分绑店（货已进店时随核销回填）
+  REFERRAL_SHARE // 好友商品分享下单继承（门店/美容师空写）
 }
 
 enum ChannelBindingStatus {
@@ -3013,16 +3014,17 @@ enum ChannelBindingStatus {
 }
 
 model ChannelBinding {
-  id               String               @id @default(cuid())
-  userId           String               @map("user_id")
-  storeId          String?              @map("store_id") // 可空：加好友发生在选店前时先只有人
-  storeStaffId     String?              @map("store_staff_id")
-  dealerExternalId Int?                 @map("dealer_external_id") // 所属经销商快照（随门店解析，防缓存变动）
-  source           ChannelBindingSource
-  status           ChannelBindingStatus @default(ACTIVE)
-  replacedById     String?              @map("replaced_by_id") // 换绑后指向新记录（审计链）
-  createdAt        DateTime             @default(now()) @map("created_at")
-  updatedAt        DateTime             @updatedAt @map("updated_at")
+  id                String               @id @default(cuid())
+  userId            String               @map("user_id")
+  storeId           String?              @map("store_id") // 可空：加好友发生在选店前时先只有人
+  storeStaffId      String?              @map("store_staff_id")
+  staffWecomAddedAt DateTime?            @map("staff_wecom_added_at") // 顾客已加该美容师企微好友的确认时刻（null = 归属继承待加企微）
+  dealerExternalId  Int?                 @map("dealer_external_id") // 所属经销商快照（随门店解析，防缓存变动）
+  source            ChannelBindingSource
+  status            ChannelBindingStatus @default(ACTIVE)
+  replacedById      String?              @map("replaced_by_id") // 换绑后指向新记录（审计链）
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   store      Store?      @relation(fields: [storeId], references: [id], onDelete: SetNull)

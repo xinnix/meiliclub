@@ -59,6 +59,15 @@ export type RebindChannelBindingInput = z.infer<typeof RebindChannelBindingSchem
 // 小程序「我的绑定」出参契约（GET /channel/binding，channel-binding.service getMine 视图）
 // ============================================
 
+/** 顾问/美容师企微投递形态（与 index.ts AdvisorDelivery 同构） */
+export const ChannelBeauticianDeliverySchema = z.object({
+  mode: z.enum(['PLUGIN', 'QR']),
+  configId: z.string().optional(),
+  qrUrl: z.string().optional(),
+  buttonText: z.string(),
+});
+export type ChannelBeauticianDelivery = z.infer<typeof ChannelBeauticianDeliverySchema>;
+
 /** 绑定内的美容师：avatar/title 透传配对 Employee（未配对两字段为 null） */
 export const ChannelStoreStaffViewSchema = z.object({
   id: z.string(),
@@ -66,6 +75,8 @@ export const ChannelStoreStaffViewSchema = z.object({
   phone: z.string().nullable(),
   avatar: z.string().nullable(),
   title: z.string().nullable(),
+  /** 配对的企微成员 ID（未配对为 null；用于前端 AdvisorCell 审计回告） */
+  employeeId: z.string().nullable().optional(),
 });
 export type ChannelStoreStaffView = z.infer<typeof ChannelStoreStaffViewSchema>;
 
@@ -98,6 +109,11 @@ export const ChannelBindingViewSchema = z.object({
   status: z.string(),
   /** REST JSON 序列化后的 ISO 时刻 */
   createdAt: z.string(),
+  /** 是否已确认加该美容师企微好友（false = 归属继承待加企微或无美容师） */
+  staffWecomAdded: z.boolean().optional(),
+  staffWecomAddedAt: z.string().nullable().optional(),
+  /** 已绑定美容师但未加企微时的个人投递信息（PLUGIN/QR；未配对或失败时为 null） */
+  staffDelivery: ChannelBeauticianDeliverySchema.nullable().optional(),
   store: ChannelStoreViewSchema.nullable(),
   storeStaff: ChannelStoreStaffViewSchema.nullable(),
 });
@@ -111,8 +127,45 @@ export const ChannelBindingResultSchema = z.object({
 export type ChannelBindingResult = z.infer<typeof ChannelBindingResultSchema>;
 
 // ============================================
+// 购后引导加美容师企微出参契约（GET /mall/orders/:orderNo/beautician-guide）
+// ============================================
+
+export const OrderBeauticianGuideStaffSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  avatar: z.string().nullable(),
+  title: z.string().nullable(),
+  employeeId: z.string().nullable().optional(),
+});
+export type OrderBeauticianGuideStaff = z.infer<typeof OrderBeauticianGuideStaffSchema>;
+
+export const OrderBeauticianGuideResponseSchema = z.object({
+  /** 是否需要展示加企微引导卡片 */
+  shouldGuide: z.boolean(),
+  /** 是否已确认加该美容师企微好友 */
+  alreadyAdded: z.boolean(),
+  /** 引导目标类型：STAFF=指定美容师个人企微 / STORE=门店活码兜底 / null=不引导 */
+  targetType: z.enum(['STAFF', 'STORE']).nullable(),
+  storeName: z.string().nullable(),
+  staff: OrderBeauticianGuideStaffSchema.nullable(),
+  delivery: ChannelBeauticianDeliverySchema.nullable(),
+});
+export type OrderBeauticianGuideResponse = z.infer<typeof OrderBeauticianGuideResponseSchema>;
+
+// ============================================
 // 渠道管理端（C4 admin）—— 代客换绑 / 美容师配对 / 员工手机号维护
 // ============================================
+
+/** 绑定来源（对齐 schema.prisma enum ChannelBindingSource） */
+export const ChannelBindingSourceSchema = z.enum([
+  'STORE_CLAIM',
+  'WECOM_ADD',
+  'MIGRATION',
+  'ADMIN',
+  'ITEMCODE_SCAN',
+  'REFERRAL_SHARE',
+]);
+export type ChannelBindingSource = z.infer<typeof ChannelBindingSourceSchema>;
 
 /** 绑定状态（对齐 schema.prisma enum ChannelBindingStatus） */
 export const ChannelBindingStatusSchema = z.enum(['ACTIVE', 'REPLACED', 'ENDED']);

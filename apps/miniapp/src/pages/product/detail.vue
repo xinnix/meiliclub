@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import type { MallProduct } from '@/api/mall'
-import { onLoad, onShareAppMessage } from '@dcloudio/uni-app'
+import { onLoad, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
 import { serviceDeskApi } from '@/api/serviceDesk'
-import { getMyCodeSync, savePendingRef, warmMyCode } from '@/utils/referral'
+import { getMyCodeSync, savePendingRef, tryBindPending, warmMyCode } from '@/utils/referral'
 
 definePage({
   style: {
@@ -60,10 +60,21 @@ function goHome() {
 }
 
 onLoad((options: any) => {
-  // 推荐归因：分享卡片带来的推荐码先存本地，登录后静默绑定（utils/referral）
-  if (options?.ref) savePendingRef(String(options.ref), 'SHARE_PRODUCT')
-  // 登录用户预热我的推荐码缓存（分享回调是同步的，只能读缓存）
+  // 推荐归因：分享卡片带来的推荐码先存本地，已登录时立即静默绑定（防已登录未下单漏绑）
+  if (options?.ref) {
+    savePendingRef(String(options.ref), 'SHARE_PRODUCT')
+    if (uni.getStorageSync('token')) {
+      void tryBindPending()
+    }
+  }
+  // 登录用户预热我的推荐码缓存（分享回调须同步返回，只能读缓存）
   warmMyCode()
+  // #ifdef MP-WEIXIN
+  uni.showShareMenu({
+    withShareTicket: false,
+    menus: ['shareAppMessage', 'shareTimeline'],
+  })
+  // #endif
   if (!options?.slug) {
     uni.showToast({ title: '参数缺失', icon: 'none' })
     return
@@ -72,7 +83,7 @@ onLoad((options: any) => {
   loadProduct(options.slug)
 })
 
-// 分享给好友：卡片带我的推荐码（好友完成首单双方得积分，见推荐有礼页）
+// 分享给好友：同步返回，携带商品主图与我的推荐码（好友完成首单双方得积分）
 onShareAppMessage(() => {
   const base = currentSlug.value
     ? `/pages/product/detail?slug=${currentSlug.value}`
@@ -82,7 +93,21 @@ onShareAppMessage(() => {
     : '罗丽芬美丽俱乐部'
   const myCode = getMyCodeSync()
   const path = myCode ? `${base}${base.includes('?') ? '&' : '?'}ref=${myCode}` : base
-  return { title, path }
+  const imageUrl = product.value?.coverImage || undefined
+  return { title, path, ...(imageUrl ? { imageUrl } : {}) }
+})
+
+// 分享到朋友圈：同步返回 query（slug + ref）与商品主图
+onShareTimeline(() => {
+  const title = product.value?.name
+    ? `${product.value.name} · 罗丽芬美丽俱乐部`
+    : '罗丽芬美丽俱乐部'
+  const myCode = getMyCodeSync()
+  const params: string[] = []
+  if (currentSlug.value) params.push(`slug=${currentSlug.value}`)
+  if (myCode) params.push(`ref=${myCode}`)
+  const imageUrl = product.value?.coverImage || undefined
+  return { title, query: params.join('&'), ...(imageUrl ? { imageUrl } : {}) }
 })
 
 /** 登录守卫：未登录跳登录页（登录后返回本页） */
@@ -166,13 +191,23 @@ async function addToCart() {
         </view>
       </view>
 
-      <!-- 门店产品仅展示：保留价格展示，隐藏加购/立即购买，替换为到店购买提示 -->
-      <view v-if="displayOnly" class="display-only-bar">
-        <text class="display-only-text"> 门店产品 · 仅展示，请到店咨询购买 </text>
+      <!-- 门店产品仅展示：保留价格展示与分享入口，隐藏加购/立即购买，替换为到店购买提示 -->
+      <view v-if="displayOnly" class="bottom-bar">
+        <button class="share-btn" open-type="share">
+          <text class="share-btn-icon">↗</text>
+          <text class="share-btn-text">分享</text>
+        </button>
+        <view class="display-only-pill">
+          <text class="display-only-text"> 门店产品 · 仅展示，请到店咨询购买 </text>
+        </view>
       </view>
 
-      <!-- 底部购买栏：加购 + 立即购买（问AI 由常驻悬浮球承接，自动携带本页商品上下文）；售罄置灰 -->
+      <!-- 底部购买栏：分享 + 加购 + 立即购买（问AI 由常驻悬浮球承接）；售罄置灰 -->
       <view v-else class="bottom-bar">
+        <button class="share-btn" open-type="share">
+          <text class="share-btn-icon">↗</text>
+          <text class="share-btn-text">分享</text>
+        </button>
         <view class="cart-btn" :class="{ 'btn-disabled': soldOut }" @tap="addToCart">
           <text class="cart-btn-text"> 加入购物车 </text>
         </view>
@@ -209,17 +244,58 @@ async function addToCart() {
   left: 0;
   right: 0;
   display: flex;
-  gap: 20rpx;
-  padding: 20rpx 32rpx calc(20rpx + env(safe-area-inset-bottom));
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 28rpx calc(20rpx + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.98);
   border-top: 1rpx solid rgba(42, 42, 46, 0.08);
+}
+
+/* 轻量页内分享按钮：去除微信 button 原生边框，与加购/立即购买在 375px 屏宽下和谐对齐 */
+.share-btn {
+  flex-shrink: 0;
+  width: 100rpx;
+  height: 88rpx;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 20rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+  line-height: 1;
+
+  &::after {
+    border: none;
+  }
+
+  &:active {
+    background: $mc-lilac-tint;
+  }
+}
+
+.share-btn-icon {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: $mc-purple;
+  line-height: 1;
+}
+
+.share-btn-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: $mc-ink-2;
+  line-height: 1;
 }
 
 .cart-btn {
   height: 88rpx;
   flex: 1;
   background: transparent;
-  border: 2rpx solid #6e47b0;
+  border: 2rpx solid $mc-purple;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
@@ -232,15 +308,15 @@ async function addToCart() {
 }
 
 .cart-btn-text {
-  font-size: 32rpx;
+  font-size: 30rpx;
   font-weight: 700;
-  color: #6e47b0;
+  color: $mc-purple;
 }
 
 .buy-btn {
   height: 88rpx;
   flex: 1;
-  background: #1c1c22;
+  background: $mc-cta;
   border-radius: 44rpx;
   display: flex;
   align-items: center;
@@ -253,9 +329,9 @@ async function addToCart() {
 }
 
 .buy-btn-text {
-  font-size: 32rpx;
+  font-size: 30rpx;
   font-weight: 700;
-  color: #ffffff;
+  color: $mc-paper;
 }
 
 /* 售罄态：标签 + 按钮置灰 */
@@ -273,20 +349,21 @@ async function addToCart() {
   pointer-events: none;
 }
 
-/* 门店产品仅展示提示栏 */
-.display-only-bar {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom));
-  background: rgba(255, 255, 255, 0.98);
-  border-top: 1rpx solid rgba(42, 42, 46, 0.08);
-  text-align: center;
+/* 门店产品仅展示提示胶囊（与左侧分享按钮和谐共存） */
+.display-only-pill {
+  flex: 1;
+  height: 88rpx;
+  border-radius: 44rpx;
+  background: rgba(250, 140, 22, 0.1);
+  border: 1rpx solid rgba(250, 140, 22, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24rpx;
 }
 
 .display-only-text {
-  font-size: 28rpx;
+  font-size: 26rpx;
   font-weight: 600;
   color: #b26a00;
 }

@@ -76,6 +76,9 @@ export default defineUniPages({
         backgroundColor: '#F6F5F8',
         navigationStyle: 'custom',
         navigationBarTitleText: '我的门店',
+        usingComponents: {
+          'contact-plugin-cell': 'plugin://contactPlugin/cell',
+        },
       },
     },
   ],

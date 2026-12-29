@@ -19,6 +19,7 @@ declare module 'vue' {
     ArticleBannerCarousel: typeof import('./components/ArticleBannerCarousel.vue')['default']
     AssistantSheet: typeof import('./components/AssistantSheet.vue')['default']
     BeauticianGuideCard: typeof import('./components/BeauticianGuideCard.vue')['default']
+    BeauticianOrderGuideCard: typeof import('./components/BeauticianOrderGuideCard.vue')['default']
     ChannelsLiveCard: typeof import('./components/ChannelsLiveCard.vue')['default']
     CouponClaimModal: typeof import('./components/CouponClaimModal.vue')['default']
     GlobalLoading: typeof import('./components/GlobalLoading.vue')['default']

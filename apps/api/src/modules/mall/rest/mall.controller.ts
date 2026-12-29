@@ -4,6 +4,8 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
+  Optional,
   Param,
   Post,
   Put,
@@ -17,6 +19,7 @@ import { CouponService } from '../services/coupon.service';
 import { CartService } from '../services/cart.service';
 import { CouponGrantService } from '../../coupon/services/coupon-grant.service';
 import { PointsNoticeService } from '../../points/services/points-notice.service';
+import { BeauticianGuideService } from '../../channel/services/beautician-guide.service';
 
 /**
  * 用户端商城 REST（小程序专用，user JWT）。
@@ -32,6 +35,7 @@ export class MallController {
     private readonly cartService: CartService,
     private readonly couponGrantService: CouponGrantService,
     private readonly pointsNoticeService: PointsNoticeService,
+    @Optional() private readonly beauticianGuideService?: BeauticianGuideService,
   ) {}
 
   // ─── 收货地址 ────────────────────────────────────────────────
@@ -105,6 +109,26 @@ export class MallController {
   @Get('orders/:orderNo')
   getOrder(@CurrentUser('id') userId: string, @Param('orderNo') orderNo: string) {
     return this.mallService.getOrder(userId, orderNo);
+  }
+
+  /** 购后引导加美容师企微：按订单快照/绑定判定是否未加该美容师企微，返回个人活码/插件或门店活码兜底 */
+  @Get('orders/:orderNo/beautician-guide')
+  getOrderBeauticianGuide(
+    @CurrentUser('id') userId: string,
+    @Param('orderNo') orderNo: string,
+    @Headers('x-client-host') host?: string,
+  ) {
+    if (!this.beauticianGuideService) {
+      return {
+        shouldGuide: false,
+        alreadyAdded: false,
+        targetType: null,
+        storeName: null,
+        staff: null,
+        delivery: null,
+      };
+    }
+    return this.beauticianGuideService.getOrderBeauticianGuide(userId, orderNo, host);
   }
 
   /** KF 卡片落地：PENDING 无主单绑定当前用户（幂等，他人已领返回 403） */

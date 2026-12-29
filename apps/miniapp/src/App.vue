@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import GlobalLoading from '@/components/GlobalLoading.vue'
 import { useLoading } from '@/stores/loading'
-import { captureSkinShareRef } from '@/utils/referral'
+import { captureShareRefFromLaunch, tryBindPending, warmMyCode } from '@/utils/referral'
 import { ensureSilentLogin } from '@/utils/silent-login'
 import { captureStaffSessionFromLaunch } from '@/utils/staff-session'
 
@@ -24,8 +24,14 @@ onShow(
     referrerInfo?: { extraData?: Record<string, unknown> }
   }) => {
     captureStaffSessionFromLaunch(options ?? {})
-    // 测肤分享卡推荐码全局捕获（冷/热启动都可能直达，统一在 App.onShow 兜底）
-    captureSkinShareRef(options)
+    // 全链路分享卡推荐码全局捕获（商品/商城/测肤冷热启动兜底，防冷启动竞态与已登录漏绑）
+    captureShareRefFromLaunch(options)
+    void ensureSilentLogin().then((ok) => {
+      if (ok) {
+        void tryBindPending()
+        warmMyCode()
+      }
+    })
   },
 )
 </script>

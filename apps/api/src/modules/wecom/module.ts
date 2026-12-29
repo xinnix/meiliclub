@@ -20,7 +20,7 @@ import { AcquisitionLinkModule } from '../acquisitionlink/module';
 
 @Module({
   imports: [
-    ChannelModule,
+    forwardRef(() => ChannelModule),
     forwardRef(() => WechatKfModule),
     forwardRef(() => AcquisitionLinkModule),
   ],

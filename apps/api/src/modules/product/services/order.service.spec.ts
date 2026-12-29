@@ -2360,3 +2360,268 @@ describe('OrderService 订单成交归属快照与分账预留字段', () => {
     });
   });
 });
+
+describe('OrderService 下单分享归属继承与 syncFromWechatIfNeeded 完单事件', () => {
+  it('createMiniappOrder：事务内先按 ReferralRelation 继承归属，再冻结本单四字段快照', async () => {
+    const callOrder: string[] = [];
+    let currentBinding: any = null;
+    const tx: any = {
+      product: {
+        updateMany: vi.fn(async () => ({ count: 1 })),
+        findUnique: vi.fn(async () => ({ stock: 10 })),
+      },
+      productStockLog: { createMany: vi.fn(async () => ({ count: 1 })) },
+      referralRelation: {
+        findUnique: vi.fn(async () => ({ referrerId: 'u_referrer' })),
+      },
+      user: { findFirst: vi.fn(async () => null) },
+      channelBinding: {
+        findFirst: vi.fn(async () => {
+          callOrder.push('snapshot');
+          return currentBinding;
+        }),
+      },
+      order: {
+        create: vi.fn(async (args: any) => ({ id: 'ord_1', ...args.data })),
+      },
+      orderItem: { createMany: vi.fn(async () => ({ count: 1 })) },
+    };
+    const channelBindingService: any = {
+      inheritFromReferrer: vi.fn(async () => {
+        callOrder.push('inherit');
+        // 模拟事务内写入后，随后的 resolveOrderAttributionSnapshot 可立即读到
+        currentBinding = {
+          storeId: 'store_a',
+          dealerExternalId: 2001,
+          store: { id: 'store_a', externalId: 1001, dealer: { externalId: 2001 } },
+          storeStaff: { externalId: 3001 },
+        };
+        return { inherited: true, bindingId: 'b_new', storeId: 'store_a', storeStaffId: 'st_a' };
+      }),
+    };
+    const prisma: any = {
+      product: {
+        findMany: vi.fn(async () => [
+          {
+            id: 'p1',
+            name: '精华',
+            slug: 'essence',
+            priceFen: 19900,
+            status: 'ACTIVE',
+            stock: null,
+            deletedAt: null,
+          },
+        ]),
+      },
+      address: {
+        findFirst: vi.fn(async () => ({
+          id: 'addr1',
+          receiver: '张三',
+          phone: '13800138000',
+          province: '浙江省',
+          city: '杭州市',
+          district: '滨江区',
+          detail: '某路 1 号',
+        })),
+      },
+      order: {
+        findUnique: vi.fn(async (args: any) =>
+          args?.include
+            ? {
+                id: 'ord_1',
+                orderNo: args.where.orderNo,
+                totalAmountFen: 19900,
+                contactId: null,
+                userId: 'u_buyer',
+                source: 'MINIAPP',
+                items: [],
+              }
+            : null,
+        ),
+      },
+      $transaction: vi.fn(async (fn: any) => fn(tx)),
+    };
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      { earnForOrder: vi.fn() } as any,
+      { refundStaffRedeemPoints: vi.fn() } as any,
+      { applyGrowth: vi.fn() } as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
+      { scheduleUpdate: vi.fn() } as any,
+      { emit: vi.fn(async () => null) } as any,
+      { deriveCompleted: vi.fn(), deriveShipped: vi.fn() } as any,
+      undefined,
+      undefined,
+      undefined,
+      channelBindingService,
+    );
+
+    await service.createMiniappOrder({
+      userId: 'u_buyer',
+      items: [{ productId: 'p1', quantity: 1 }],
+      addressId: 'addr1',
+    });
+
+    expect(callOrder).toEqual(['inherit', 'snapshot']);
+    expect(channelBindingService.inheritFromReferrer).toHaveBeenCalledWith(tx, {
+      userId: 'u_buyer',
+      referrerId: 'u_referrer',
+    });
+    expect(tx.order.create.mock.calls[0][0].data).toMatchObject({
+      attributionStoreId: 'store_a',
+      storeExternalId: 1001,
+      dealerExternalId: 2001,
+      beauticianExternalId: 3001,
+    });
+  });
+
+  it('createMiniappOrder：老客无 ReferralRelation 时按入参 referralCode 兜底继承归属，继承异常不阻断建单', async () => {
+    const tx: any = {
+      referralRelation: { findUnique: vi.fn(async () => null) },
+      user: { findFirst: vi.fn(async () => ({ id: 'u_referrer_old' })) },
+      channelBinding: { findFirst: vi.fn(async () => null) },
+      order: { create: vi.fn(async (args: any) => ({ id: 'ord_2', ...args.data })) },
+      orderItem: { createMany: vi.fn(async () => ({ count: 1 })) },
+    };
+    const channelBindingService: any = {
+      inheritFromReferrer: vi.fn(async () => {
+        throw new Error('non-fatal inherit error');
+      }),
+    };
+    const prisma: any = {
+      product: {
+        findMany: vi.fn(async () => [
+          {
+            id: 'p1',
+            name: '精华',
+            slug: 'essence',
+            priceFen: 19900,
+            status: 'ACTIVE',
+            stock: null,
+            deletedAt: null,
+          },
+        ]),
+      },
+      address: {
+        findFirst: vi.fn(async () => ({
+          id: 'addr1',
+          receiver: '李四',
+          phone: '13900139000',
+          province: '浙江省',
+          city: '杭州市',
+          district: '西湖区',
+          detail: '某路 2 号',
+        })),
+      },
+      order: {
+        findUnique: vi.fn(async (args: any) =>
+          args?.include
+            ? {
+                id: 'ord_2',
+                orderNo: args.where.orderNo,
+                totalAmountFen: 19900,
+                contactId: null,
+                userId: 'u_old_buyer',
+                source: 'MINIAPP',
+                items: [],
+              }
+            : null,
+        ),
+      },
+      $transaction: vi.fn(async (fn: any) => fn(tx)),
+    };
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      { earnForOrder: vi.fn() } as any,
+      { refundStaffRedeemPoints: vi.fn() } as any,
+      { applyGrowth: vi.fn() } as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      { uploadShippingInfo: vi.fn(), getOrderShippingState: vi.fn() } as any,
+      { scheduleUpdate: vi.fn() } as any,
+      { emit: vi.fn(async () => null) } as any,
+      { deriveCompleted: vi.fn(), deriveShipped: vi.fn() } as any,
+      undefined,
+      undefined,
+      undefined,
+      channelBindingService,
+    );
+
+    const created = await service.createMiniappOrder({
+      userId: 'u_old_buyer',
+      items: [{ productId: 'p1', quantity: 1 }],
+      addressId: 'addr1',
+      referralCode: 'abcd2345',
+    });
+
+    expect(created).toBeTruthy();
+    expect(tx.user.findFirst).toHaveBeenCalledWith({
+      where: { referralCode: 'ABCD2345', deletedAt: null },
+      select: { id: true },
+    });
+    expect(channelBindingService.inheritFromReferrer).toHaveBeenCalledWith(tx, {
+      userId: 'u_old_buyer',
+      referrerId: 'u_referrer_old',
+    });
+  });
+
+  it('syncFromWechatIfNeeded：微信侧确认收货推进 COMPLETED 时补发 trade.order_completed（幂等 dedupeKey）', async () => {
+    const emit = vi.fn(async () => null);
+    const shippedOrder = {
+      id: 'ord_sync_1',
+      orderNo: 'WS202612299999',
+      status: 'SHIPPED',
+      source: 'MINIAPP',
+      paidTransactionId: 'wx_tx_1',
+      totalAmountFen: 29900,
+      userId: 'u1',
+      contactId: null,
+      productId: null,
+      giftId: null,
+    };
+    const completedOrder = {
+      ...shippedOrder,
+      status: 'COMPLETED',
+      confirmedAt: new Date('2026-12-29T08:00:00Z'),
+    };
+    const prisma: any = {
+      order: {
+        findUnique: vi.fn(async () => shippedOrder),
+        update: vi.fn(async () => completedOrder),
+      },
+    };
+    const service = new OrderService(
+      prisma,
+      new OrderNoService(prisma),
+      { earnForOrder: vi.fn() } as any,
+      { refundStaffRedeemPoints: vi.fn() } as any,
+      { applyGrowth: vi.fn() } as any,
+      { createRepurchaseForOrder: vi.fn() } as any,
+      {
+        uploadShippingInfo: vi.fn(),
+        getOrderShippingState: vi.fn(async () => 4),
+      } as any,
+      { scheduleUpdate: vi.fn() } as any,
+      { emit } as any,
+      { deriveCompleted: vi.fn(async () => undefined) } as any,
+    );
+
+    const res = await service.syncFromWechatIfNeeded('ord_sync_1');
+
+    expect(res?.status).toBe('COMPLETED');
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'trade.order_completed',
+        userId: 'u1',
+        dedupeKey: 'order-completed:ord_sync_1',
+        payload: expect.objectContaining({
+          orderId: 'ord_sync_1',
+          orderNo: 'WS202612299999',
+          amountFen: 29900,
+        }),
+      }),
+    );
+  });
+});

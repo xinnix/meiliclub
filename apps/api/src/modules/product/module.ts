@@ -10,6 +10,7 @@ import { TaskModule } from '../task/module';
 import { WechatModule } from '../wechat/wechat.module';
 import { CustomerProfileModule } from '../customer-profile/customer-profile.module';
 import { SettlementModule } from '../settlement/settlement.module';
+import { ChannelModule } from '../channel/module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { SettlementModule } from '../settlement/settlement.module';
     WechatModule, // OrderService 发货上报微信依赖 WechatService
     CustomerProfileModule, // OrderService 支付钩子触发客户画像更新
     SettlementModule, // OrderService COMPLETED 旁路幂等落分账流水
+    ChannelModule, // OrderService 下单事务内执行好友分享门店/美容师归属继承
   ],
   controllers: [ProductController],
   providers: [ProductService, OrderService, RecommendationService, InventoryService],

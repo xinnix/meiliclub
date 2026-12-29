@@ -1,29 +1,48 @@
 <script setup lang="ts">
-import type { MallOrder } from '@/api/mall'
+import type { MallOrder, OrderBeauticianGuideResponse } from '@/api/mall'
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { formatPrice, mallApi } from '@/api/mall'
+import BeauticianOrderGuideCard from '@/components/BeauticianOrderGuideCard.vue'
 
 definePage({
   style: {
     navigationStyle: 'custom',
     backgroundColor: '#F6F5F8',
+    usingComponents: {
+      'contact-plugin-cell': 'plugin://contactPlugin/cell',
+    },
   },
 })
 
 const orderNo = ref('')
 const payStatus = ref<'success' | 'pending'>('pending')
 const order = ref<MallOrder | null>(null)
+const beauticianGuide = ref<OrderBeauticianGuideResponse | null>(null)
 
 onLoad(async (options: any) => {
   orderNo.value = options?.orderNo || ''
   payStatus.value = options?.status === 'success' ? 'success' : 'pending'
 
-  // 支付回调为异步入账，稍等后拉一次真实订单状态
   if (orderNo.value) {
+    // 支付成功立即拉取购后加美容师企微引导（失败静默，不阻断结果页展示）
+    if (payStatus.value === 'success') {
+      void fetchBeauticianGuide()
+    }
+    // 支付回调为异步入账，稍等后拉一次真实订单状态
     setTimeout(fetchOrder, 1500)
   }
 })
+
+async function fetchBeauticianGuide() {
+  if (!orderNo.value) return
+  try {
+    const res = await mallApi.getOrderBeauticianGuide(orderNo.value)
+    beauticianGuide.value = res.data ?? null
+  } catch {
+    // 引导卡是增值能力，失败静默
+  }
+}
 
 async function fetchOrder() {
   try {
@@ -31,6 +50,9 @@ async function fetchOrder() {
     order.value = res.data
     if (res.data.status !== 'PENDING') {
       payStatus.value = 'success'
+      if (!beauticianGuide.value) {
+        void fetchBeauticianGuide()
+      }
     }
   } catch {
     // 状态查询失败不影响结果页展示
@@ -88,6 +110,9 @@ function goHome() {
           <text class="detail-link-text">查看订单详情 ›</text>
         </view>
       </view>
+
+      <!-- 购后引导加美容师企微主卡（未加时出现；已加或无可用活码自动隐藏） -->
+      <BeauticianOrderGuideCard :guide="beauticianGuide" />
     </view>
 
     <view class="btn-group">
@@ -111,7 +136,7 @@ function goHome() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 120rpx 60rpx 0;
+  padding: 100rpx 44rpx calc(180rpx + env(safe-area-inset-bottom));
 }
 
 /* 到账徽章（演示 yen-seal） */

@@ -1,4 +1,14 @@
-import { BadRequestException, Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Optional,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { z } from 'zod';
 import {
   ChannelCouponTemplateListQuerySchema,
@@ -10,6 +20,7 @@ import { JwtAuthGuard } from '../../../core/guards/jwt.guard';
 import { CurrentUser } from '../../auth/decorators/decorators';
 import { ChannelService } from '../services/channel.service';
 import { ChannelBindingService } from '../services/channel-binding.service';
+import { BeauticianGuideService } from '../services/beautician-guide.service';
 import { StoreCouponClaimService } from '../services/store-coupon-claim.service';
 
 /** zod 校验失败 → 400，把第一条 issue 转成可读信息（同 points/mall 范式） */
@@ -28,7 +39,7 @@ function parseOrBadRequest<T>(schema: z.ZodType<T>, data: unknown): T {
 /**
  * 渠道绑定（小程序，user JWT）：
  * - 门店列表（选店页）：距离升序 + 在册美容师数 + 名称/地址搜索
- * - 我的绑定：门店 + 美容师 + 换绑剩余次数
+ * - 我的绑定：门店 + 美容师 + 换绑剩余次数 + 未加企微时下发美容师个人投递信息
  * - 换绑门店：12 个月内最多 2 次
  * - 到店券：可领列表 + 领取事务（选店 + 0 元到店单）
  */
@@ -39,6 +50,7 @@ export class ChannelController {
     private readonly channelService: ChannelService,
     private readonly bindingService: ChannelBindingService,
     private readonly storeCouponClaimService: StoreCouponClaimService,
+    @Optional() private readonly beauticianGuideService?: BeauticianGuideService,
   ) {}
 
   @Get('stores')
@@ -47,8 +59,10 @@ export class ChannelController {
   }
 
   @Get('binding')
-  getBinding(@CurrentUser('id') userId: string) {
-    return this.bindingService.getMine(userId);
+  async getBinding(@CurrentUser('id') userId: string, @Headers('x-client-host') host?: string) {
+    const result = await this.bindingService.getMine(userId);
+    if (!this.beauticianGuideService) return result;
+    return this.beauticianGuideService.enrichBindingForMine(userId, result, host);
   }
 
   @Post('binding/rebind')
