@@ -3805,6 +3805,8 @@ model ProfitSharingLedger {
   source           OrderSource
   payeeType        ProfitSharingPayeeType    @default(BRAND) @map("payee_type")
   calcBaseFen      Int                       @map("calc_base_fen")
+  feeRateBps       Int                       @default(0) @map("fee_rate_bps") // 记账时手续费率快照（bps，存量流水默认 0）
+  feeAmountFen     Int                       @default(0) @map("fee_amount_fen") // 手续费金额（分，floor(calcBaseFen × feeRateBps / 10000)）
   dealerRateBps    Int                       @default(0) @map("dealer_rate_bps")
   dealerAmountFen  Int                       @default(0) @map("dealer_amount_fen")
   storeRateBps     Int                       @default(0) @map("store_rate_bps")

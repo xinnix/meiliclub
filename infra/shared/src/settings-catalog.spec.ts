@@ -87,6 +87,20 @@ describe('settings-catalog 员工通知推送双模式（direct | mono）', () =
 });
 
 describe('settings-catalog 分账模式开关与分组域', () => {
+  it('PROFIT_SHARING_FEE_BPS 登记于 wepay 组：number、默认 60、可选、帮助说明 bps 口径', () => {
+    const wepay = SETTING_GROUPS.find((g) => g.key === 'wepay')!;
+    const field = wepay.fields.find((f) => f.key === 'PROFIT_SHARING_FEE_BPS')!;
+    expect(field).toBeDefined();
+    expect(field.type).toBe('number');
+    expect(field.isSecret).toBe(false);
+    expect(field.defaultValue).toBe('60');
+    expect(field.optional).toBe(true);
+    expect(field.help).toContain('60 = 0.6%');
+    expect(field.help).toContain('0 = 不收手续费');
+    expect(field.help).toContain('到店券单');
+    expect(field.help).toContain('0–10000');
+  });
+
   it('WX_PAY_BRAND_SHARING_ENABLED 登记于 wepay 组：boolean、默认 false、可选、非密钥', () => {
     const wepay = SETTING_GROUPS.find((g) => g.key === 'wepay')!;
     const field = wepay.fields.find((f) => f.key === 'WX_PAY_BRAND_SHARING_ENABLED')!;

@@ -32,7 +32,7 @@ function ruleInput(input: { scope: 'DEFAULT' | 'CATEGORY' | 'PRODUCT'; [key: str
 }
 
 function createHarness(
-  settingsMap: Record<string, string> = {},
+  settingsMap: Record<string, string | undefined> = {},
   profitSharingNotify?: { notifyLedgerRecorded: (...args: any[]) => Promise<void> },
 ) {
   const prisma: any = {
@@ -88,8 +88,10 @@ function createHarness(
     $transaction: vi.fn(async (fn: any) => fn(prisma)),
   };
   // 既有 STORE 规则用例按连锁品牌分账模式跑；普通模式用例显式覆盖为 false
-  const mergedSettings: Record<string, string> = {
+  // 既有记账金额断言按 fee=0 口径（不扣手续费）；手续费专项用例显式传 PROFIT_SHARING_FEE_BPS
+  const mergedSettings: Record<string, string | undefined> = {
     WX_PAY_BRAND_SHARING_ENABLED: 'true',
+    ...('PROFIT_SHARING_FEE_BPS' in settingsMap ? {} : { PROFIT_SHARING_FEE_BPS: '0' }),
     ...settingsMap,
   };
   const settings = { get: vi.fn((key: string) => mergedSettings[key]) };
@@ -103,6 +105,18 @@ describe('SettlementService.getCapBps', () => {
     expect(createHarness({ PROFIT_SHARING_CAP_BPS: '3000' }).service.getCapBps()).toBe(3000);
     expect(createHarness({ PROFIT_SHARING_CAP_BPS: 'abc' }).service.getCapBps()).toBe(5000);
     expect(createHarness({ PROFIT_SHARING_CAP_BPS: '-1' }).service.getCapBps()).toBe(5000);
+  });
+});
+
+describe('SettlementService.getFeeRateBps', () => {
+  it('缺省 60（0.6%）；配置值优先；0 合法；非法回退默认；超上限截断 10000', () => {
+    expect(createHarness({ PROFIT_SHARING_FEE_BPS: undefined }).service.getFeeRateBps()).toBe(60);
+    expect(createHarness({ PROFIT_SHARING_FEE_BPS: '0' }).service.getFeeRateBps()).toBe(0);
+    expect(createHarness({ PROFIT_SHARING_FEE_BPS: '60' }).service.getFeeRateBps()).toBe(60);
+    expect(createHarness({ PROFIT_SHARING_FEE_BPS: '200' }).service.getFeeRateBps()).toBe(200);
+    expect(createHarness({ PROFIT_SHARING_FEE_BPS: 'abc' }).service.getFeeRateBps()).toBe(60);
+    expect(createHarness({ PROFIT_SHARING_FEE_BPS: '-1' }).service.getFeeRateBps()).toBe(60);
+    expect(createHarness({ PROFIT_SHARING_FEE_BPS: '20000' }).service.getFeeRateBps()).toBe(10000);
   });
 });
 
@@ -1149,6 +1163,9 @@ describe('SettlementService 流水查询/汇总/补记', () => {
     expect(res.items).toEqual([
       {
         id: 'l1',
+        feeRateBps: 0,
+        feeAmountFen: 0,
+        distributableBaseFen: 0,
         dealerSettleState: 'PENDING',
         storeSettleState: 'PENDING',
         beauticianSettleState: 'PENDING',
@@ -1614,5 +1631,74 @@ describe('SettlementService 门店收款规则按分账模式校验', () => {
       'admin1',
     );
     expect(result).toMatchObject({ payeeType: 'BRAND', dealerRateBps: 1000 });
+  });
+});
+
+describe('SettlementService.recordForOrderInTx 分账手续费', () => {
+  it('读取 PROFIT_SHARING_FEE_BPS=60：扣手续费后按可分配基数算账并快照费率', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_FEE_BPS: '60' });
+    ctx.prisma.profitSharingRule.findMany.mockResolvedValue([
+      {
+        id: 'r1',
+        scope: 'DEFAULT',
+        category: null,
+        productId: null,
+        dealerRateBps: 1000,
+        storeRateBps: 500,
+        beauticianRateBps: 0,
+        brandRateBps: 0,
+        enabled: true,
+        effectiveFrom: null,
+        effectiveTo: null,
+      },
+    ]);
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        calcBaseFen: 10000,
+        feeRateBps: 60,
+        feeAmountFen: 60,
+        dealerAmountFen: 994,
+        storeAmountFen: 497,
+        beauticianAmountFen: 0,
+        brandAmountFen: 8449,
+        ruleSnapshot: expect.objectContaining({
+          feeRateBps: 60,
+          feeAmountFen: 60,
+          distributableBaseFen: 9940,
+        }),
+      }),
+    });
+  });
+
+  it('到店券单同样扣手续费：手续费基于结算金额，门店应结 = 结算金额 - 手续费', async () => {
+    const ctx = createHarness({ PROFIT_SHARING_FEE_BPS: '60' });
+    ctx.prisma.order.findUnique.mockResolvedValue(
+      orderRow({
+        source: 'STORE_COUPON',
+        totalAmountFen: 0,
+        settlementRecord: { amountFen: 5000 },
+      }),
+    );
+
+    const res = await ctx.service.recordForOrderInTx(ctx.prisma, 'o1');
+    expect(res.recorded).toBe(true);
+    expect(ctx.prisma.profitSharingLedger.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        calcBaseFen: 5000,
+        feeRateBps: 60,
+        feeAmountFen: 30,
+        storeAmountFen: 4970,
+        brandAmountFen: 0,
+        ruleSnapshot: expect.objectContaining({
+          storeCoupon: true,
+          feeRateBps: 60,
+          feeAmountFen: 30,
+          distributableBaseFen: 4970,
+        }),
+      }),
+    });
   });
 });

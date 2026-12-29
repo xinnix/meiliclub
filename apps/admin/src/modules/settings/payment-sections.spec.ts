@@ -99,6 +99,8 @@ describe('支付设置按 WX_PAY_MODE 与品牌分账开关裁剪分段', () => 
     expect(keys).not.toContain('WX_PAY_SUB_MCH_ID');
     expect(keys).not.toContain('WX_PAY_SUB_APP_ID');
     expect(keys).not.toContain('WX_PAY_BRAND_SHARING_ENABLED');
+    // 分账手续费为公共分区：直连模式同样可见
+    expect(keys).toContain('PROFIT_SHARING_FEE_BPS');
     expect(visibleKeys('wepay_sp', 'direct')).toEqual([]);
     expect(visibleKeys('profit_sharing', 'direct')).toEqual([]);
   });
@@ -112,6 +114,7 @@ describe('支付设置按 WX_PAY_MODE 与品牌分账开关裁剪分段', () => 
         'WX_PAY_SUB_MCH_ID',
         'WX_PAY_SUB_APP_ID',
         'WX_PAY_BRAND_SHARING_ENABLED',
+        'PROFIT_SHARING_FEE_BPS',
         'WX_PAY_NOTIFY_URL',
         'WX_PAY_SANDBOX',
       ]),
@@ -119,6 +122,15 @@ describe('支付设置按 WX_PAY_MODE 与品牌分账开关裁剪分段', () => 
     expect(keys).not.toContain('WX_PAY_COLLECT_MODE');
     expect(keys).not.toContain('WX_PAY_MCH_ID');
     expect(keys).not.toContain('WX_PAY_PRIVATE_KEY_PEM');
+
+    const feeSection = visiblePaymentSections('wepay', 'partner', false).find((s) =>
+      s.fieldKeys.includes('PROFIT_SHARING_FEE_BPS'),
+    )!;
+    expect(feeSection.title).toContain('分账手续费');
+    expect(
+      PAYMENT_GROUP_SECTIONS.wepay.find((s) => s.fieldKeys.includes('PROFIT_SHARING_FEE_BPS'))!
+        .scope,
+    ).toBe('common');
 
     const spKeys = visibleKeys('wepay_sp', 'partner', false);
     expect(spKeys).toEqual(

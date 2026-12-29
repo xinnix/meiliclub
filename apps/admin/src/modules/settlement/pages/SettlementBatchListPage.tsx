@@ -46,6 +46,7 @@ import {
   SETTLEMENT_METHOD_META,
 } from '../constants';
 import {
+  bpsToPercent,
   downloadCsv,
   exportStamp,
   extractErrorMessage,
@@ -809,6 +810,28 @@ export function SettlementBatchListPage({ embedded: embeddedProp }: { embedded?:
         render: (v: number | null) => fmtYuan(v),
       },
       {
+        title: '手续费 / 可分配',
+        key: 'fee',
+        width: 130,
+        align: 'right',
+        render: (_: unknown, row) => {
+          const feeAmountFen = row.feeAmountFen ?? 0;
+          const feeRateBps = row.feeRateBps ?? 0;
+          const distributableBaseFen =
+            row.distributableBaseFen ??
+            (row.calcBaseFen != null ? row.calcBaseFen - feeAmountFen : null);
+          return (
+            <div>
+              <div>{fmtYuan(feeAmountFen)}</div>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {bpsToPercent(feeRateBps)}
+                {distributableBaseFen != null && ` · 可分配 ${fmtYuan(distributableBaseFen)}`}
+              </Typography.Text>
+            </div>
+          );
+        },
+      },
+      {
         title: '本受益方金额',
         dataIndex: 'amountFen',
         key: 'amountFen',
@@ -849,6 +872,25 @@ export function SettlementBatchListPage({ embedded: embeddedProp }: { embedded?:
         width: 110,
         align: 'right',
         render: (v: number) => fmtYuan(v),
+      },
+      {
+        title: '手续费 / 可分配',
+        key: 'fee',
+        width: 130,
+        align: 'right',
+        render: (_: unknown, row) => {
+          const feeAmountFen = row.feeAmountFen ?? 0;
+          const feeRateBps = row.feeRateBps ?? 0;
+          const distributableBaseFen = row.distributableBaseFen ?? row.calcBaseFen - feeAmountFen;
+          return (
+            <div>
+              <div>{fmtYuan(feeAmountFen)}</div>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {bpsToPercent(feeRateBps)} · 可分配 {fmtYuan(distributableBaseFen)}
+              </Typography.Text>
+            </div>
+          );
+        },
       },
       {
         title: '本受益方金额',

@@ -70,6 +70,9 @@ interface LedgerExportRow {
   recordedAt: string;
   source: string;
   calcBaseFen: number;
+  feeRateBps?: number;
+  feeAmountFen?: number;
+  distributableBaseFen?: number;
   dealerRateBps: number;
   dealerAmountFen: number;
   storeRateBps: number;
@@ -175,6 +178,9 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
     payeeType?: string;
     declaredPayeeType?: string | null;
     capBps?: number;
+    feeRateBps?: number;
+    feeAmountFen?: number;
+    distributableBaseFen?: number;
     rule?: RuleHit | null;
     dealer?: RuleHit | null;
     store?: RuleHit | null;
@@ -189,6 +195,9 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
     'payeeType',
     'declaredPayeeType',
     'capBps',
+    'feeRateBps',
+    'feeAmountFen',
+    'distributableBaseFen',
     'rule',
     'dealer',
     'store',
@@ -223,6 +232,17 @@ function RuleSnapshotView({ snapshot }: { snapshot: unknown }) {
         <Descriptions.Item label="当时上限">
           {snap.capBps != null ? `${bpsToPercent(snap.capBps)}（${snap.capBps} bps）` : '—'}
         </Descriptions.Item>
+        {snap.feeRateBps != null && (
+          <Descriptions.Item label="当时手续费率">
+            {bpsToPercent(snap.feeRateBps)}（{snap.feeRateBps} bps）
+            {snap.feeAmountFen != null &&
+              ` · 手续费 ${fmtYuan(snap.feeAmountFen)}${
+                snap.distributableBaseFen != null
+                  ? ` · 可分配 ${fmtYuan(snap.distributableBaseFen)}`
+                  : ''
+              }`}
+          </Descriptions.Item>
+        )}
         {isNewShape ? (
           <Descriptions.Item label="命中规则">{renderRuleHit(snap.rule)}</Descriptions.Item>
         ) : (
@@ -347,6 +367,9 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         '订单来源',
         '记账时间',
         '算账基数(元)',
+        '手续费率(%)',
+        '手续费(元)',
+        '可分配金额(元)',
         '经销商比例(%)',
         '经销商应结(元)',
         '门店比例(%)',
@@ -371,6 +394,9 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         ORDER_SOURCE_META[r.source]?.label ?? r.source,
         fmtTime(r.recordedAt),
         fmtYuanPlain(r.calcBaseFen),
+        bpsToPercent(r.feeRateBps ?? 0),
+        fmtYuanPlain(r.feeAmountFen ?? 0),
+        fmtYuanPlain(r.distributableBaseFen ?? r.calcBaseFen - (r.feeAmountFen ?? 0)),
         bpsToPercent(r.dealerRateBps),
         fmtYuanPlain(r.dealerAmountFen),
         bpsToPercent(r.storeRateBps),
@@ -471,6 +497,25 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
         width: 100,
         align: 'right',
         render: (v: number) => fmtYuan(v),
+      },
+      {
+        title: '手续费 / 可分配',
+        key: 'fee',
+        width: 130,
+        align: 'right',
+        render: (_: unknown, row) => {
+          const feeAmountFen = row.feeAmountFen ?? 0;
+          const feeRateBps = row.feeRateBps ?? 0;
+          const distributableBaseFen = row.distributableBaseFen ?? row.calcBaseFen - feeAmountFen;
+          return (
+            <div>
+              <div>{fmtYuan(feeAmountFen)}</div>
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {bpsToPercent(feeRateBps)} · 可分配 {fmtYuan(distributableBaseFen)}
+              </Typography.Text>
+            </div>
+          );
+        },
       },
       {
         title: '经销商 比例 / 应结',
@@ -819,6 +864,15 @@ export function LedgerListPage({ embedded: embeddedProp }: { embedded?: boolean 
                 />
               </Descriptions.Item>
               <Descriptions.Item label="算账基数">{fmtYuan(detail.calcBaseFen)}</Descriptions.Item>
+              <Descriptions.Item label="手续费">
+                {fmtYuan(detail.feeAmountFen ?? 0)}（费率 {bpsToPercent(detail.feeRateBps ?? 0)}，
+                {detail.feeRateBps ?? 0} bps）
+              </Descriptions.Item>
+              <Descriptions.Item label="可分配金额">
+                {fmtYuan(
+                  detail.distributableBaseFen ?? detail.calcBaseFen - (detail.feeAmountFen ?? 0),
+                )}
+              </Descriptions.Item>
               <Descriptions.Item label="经销商比例 / 应结">
                 {bpsToPercent(detail.dealerRateBps)}（{detail.dealerRateBps} bps） /{' '}
                 <b>{fmtYuan(detail.dealerAmountFen)}</b>

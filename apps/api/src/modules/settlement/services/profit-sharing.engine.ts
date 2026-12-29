@@ -1,5 +1,6 @@
 import {
   PROFIT_SHARING_CAP_BPS_DEFAULT,
+  normalizeFeeRateBps,
   normalizeRuleRates,
   validateRuleRates,
   type ProfitSharingPayeeType,
@@ -26,6 +27,9 @@ import {
  *     上限 validateRuleRates('STORE'...) 即 brandRate + dealerRate + beauticianRate ≤ capBps
  *   - 规则声明 STORE 但实际回落 BRAND（门店无独立商户号等）：按实际 BRAND 口径，storeRateBps 归 0
  *   - 接收方金额一律向下取整（floor），防止 50% 顶格进位触发微信 RULE_LIMIT
+ *   - 手续费（feeRateBps，缺省 0）：feeAmountFen = floor(算账基数 × feeRateBps / 10000)，
+ *     distributableBaseFen = 算账基数 - feeAmountFen；各方比例在可分配基数上计算（到店券单同样扣费，
+ *     门店应结 = 应结金额 - 手续费）；cap 金额校验按可分配基数做；恒等式 fee + 各方 = 算账基数
  */
 
 export interface ProfitSharingRuleLike {
@@ -69,6 +73,11 @@ export interface ProfitSharingCalcInput {
   storeSettlementAmountFen?: number | null;
   /** 收款方语义，缺省 BRAND（兼容旧调用/旧测试） */
   payeeType?: ProfitSharingPayeeType;
+  /**
+   * 手续费率（bps，整数 0–10000；缺省 0，兼容旧调用/旧测试）。
+   * 手续费 = floor(算账基数 × feeRateBps / 10000)，从可分配基数中扣除后再按规则比例分配。
+   */
+  feeRateBps?: number | null;
   now?: Date;
 }
 
@@ -99,6 +108,12 @@ export interface ProfitSharingRuleSnapshot {
    */
   declaredPayeeType?: ProfitSharingPayeeType | null;
   capBps: number;
+  /** 手续费率快照（bps；旧 snapshot 无此字段，读取方按可选处理） */
+  feeRateBps?: number;
+  /** 手续费金额快照（分；旧 snapshot 无此字段，读取方按可选处理） */
+  feeAmountFen?: number;
+  /** 可分配基数快照（分 = calcBaseFen - feeAmountFen；旧 snapshot 无此字段） */
+  distributableBaseFen?: number;
   /** 命中规则快照（新形状：一条规则含四列比例；历史旧 snapshot 可能为 dealer/store/brand 分行形状） */
   rule: ProfitSharingRuleHit | null;
   computedAt: string;
@@ -106,6 +121,12 @@ export interface ProfitSharingRuleSnapshot {
 
 export interface ProfitSharingCalcSuccess {
   calcBaseFen: number;
+  /** 手续费率（bps） */
+  feeRateBps: number;
+  /** 手续费（分） */
+  feeAmountFen: number;
+  /** 可分配基数（分 = calcBaseFen - feeAmountFen） */
+  distributableBaseFen: number;
   payeeType: ProfitSharingPayeeType;
   dealerRateBps: number;
   dealerAmountFen: number;
@@ -271,6 +292,7 @@ export function calculateProfitSharing(
 ): ProfitSharingCalcResult {
   const now = input.now ?? new Date();
   const cap = normalizeCapBps(capBps);
+  const feeRateBps = normalizeFeeRateBps(input.feeRateBps);
   const payeeType: ProfitSharingPayeeType = input.payeeType === 'STORE' ? 'STORE' : 'BRAND';
   const attribution = input.attribution ?? {
     attributionStoreId: null,
@@ -288,15 +310,21 @@ export function calculateProfitSharing(
 
   if (isStoreCoupon) {
     const settlementAmount = Math.max(0, Math.trunc(input.storeSettlementAmountFen ?? 0));
+    // 到店券单同样扣手续费：手续费基于应结金额计算，门店应结 = 应结金额 - 手续费
+    const feeAmountFen = floorRatio(settlementAmount, feeRateBps);
+    const distributableBaseFen = settlementAmount - feeAmountFen;
     return {
       ok: true,
       result: {
         calcBaseFen: settlementAmount,
+        feeRateBps,
+        feeAmountFen,
+        distributableBaseFen,
         payeeType,
         dealerRateBps: 0,
         dealerAmountFen: 0,
         storeRateBps: 0,
-        storeAmountFen: settlementAmount,
+        storeAmountFen: distributableBaseFen,
         beauticianRateBps: 0,
         beauticianAmountFen: 0,
         brandAmountFen: 0,
@@ -306,6 +334,9 @@ export function calculateProfitSharing(
           payeeType,
           declaredPayeeType: null,
           capBps: cap,
+          feeRateBps,
+          feeAmountFen,
+          distributableBaseFen,
           rule: null,
           computedAt: now.toISOString(),
         },
@@ -323,6 +354,9 @@ export function calculateProfitSharing(
     };
   }
   const baseFen = Math.trunc(input.totalAmountFen);
+  // 手续费按算账基数（毛利基数）计算，扣除后得到可分配基数；各方比例在可分配基数上计算
+  const feeAmountFen = floorRatio(baseFen, feeRateBps);
+  const distributableBaseFen = baseFen - feeAmountFen;
 
   const rule = pickRule(
     rules,
@@ -331,7 +365,7 @@ export function calculateProfitSharing(
     input.productCategory ?? null,
     now,
   );
-  const capAmountFen = floorRatio(baseFen, cap);
+  const capAmountFen = floorRatio(distributableBaseFen, cap);
   // 规则声明的收款主体那一列不参与计算（恒 0）；实际余款方仍由 payeeType（支付快照反推）决定
   const declared = resolveDeclaredRates(rule);
   const declaredPayeeType = declared.declaredPayeeType;
@@ -358,18 +392,21 @@ export function calculateProfitSharing(
             dealerRateBps,
             beauticianRateBps,
             capBps: cap,
-            dealerAmountFen: floorRatio(baseFen, dealerRateBps),
-            brandAmountFen: floorRatio(baseFen, brandRateBps),
-            beauticianAmountFen: floorRatio(baseFen, beauticianRateBps),
+            feeRateBps,
+            feeAmountFen,
+            distributableBaseFen,
+            dealerAmountFen: floorRatio(distributableBaseFen, dealerRateBps),
+            brandAmountFen: floorRatio(distributableBaseFen, brandRateBps),
+            beauticianAmountFen: floorRatio(distributableBaseFen, beauticianRateBps),
             capAmountFen,
           },
         },
       };
     }
 
-    const brandAmountFen = floorRatio(baseFen, brandRateBps);
-    const dealerAmountFen = floorRatio(baseFen, dealerRateBps);
-    const beauticianAmountFen = floorRatio(baseFen, beauticianRateBps);
+    const brandAmountFen = floorRatio(distributableBaseFen, brandRateBps);
+    const dealerAmountFen = floorRatio(distributableBaseFen, dealerRateBps);
+    const beauticianAmountFen = floorRatio(distributableBaseFen, beauticianRateBps);
     if (brandAmountFen + dealerAmountFen + beauticianAmountFen > capAmountFen) {
       return {
         ok: false,
@@ -382,6 +419,9 @@ export function calculateProfitSharing(
             dealerRateBps,
             beauticianRateBps,
             capBps: cap,
+            feeRateBps,
+            feeAmountFen,
+            distributableBaseFen,
             brandAmountFen,
             dealerAmountFen,
             beauticianAmountFen,
@@ -390,12 +430,16 @@ export function calculateProfitSharing(
         },
       };
     }
-    const storeAmountFen = baseFen - brandAmountFen - dealerAmountFen - beauticianAmountFen;
+    const storeAmountFen =
+      distributableBaseFen - brandAmountFen - dealerAmountFen - beauticianAmountFen;
 
     return {
       ok: true,
       result: {
         calcBaseFen: baseFen,
+        feeRateBps,
+        feeAmountFen,
+        distributableBaseFen,
         payeeType,
         dealerRateBps,
         dealerAmountFen,
@@ -410,6 +454,9 @@ export function calculateProfitSharing(
           payeeType,
           declaredPayeeType,
           capBps: cap,
+          feeRateBps,
+          feeAmountFen,
+          distributableBaseFen,
           rule: toHit(rule),
           computedAt: now.toISOString(),
         },
@@ -437,9 +484,9 @@ export function calculateProfitSharing(
     };
   }
 
-  const dealerAmountFen = floorRatio(baseFen, dealerRateBps);
-  const storeAmountFen = floorRatio(baseFen, storeRateBps);
-  const beauticianAmountFen = floorRatio(baseFen, beauticianRateBps);
+  const dealerAmountFen = floorRatio(distributableBaseFen, dealerRateBps);
+  const storeAmountFen = floorRatio(distributableBaseFen, storeRateBps);
+  const beauticianAmountFen = floorRatio(distributableBaseFen, beauticianRateBps);
   if (dealerAmountFen + storeAmountFen + beauticianAmountFen > capAmountFen) {
     return {
       ok: false,
@@ -451,6 +498,9 @@ export function calculateProfitSharing(
           storeRateBps,
           beauticianRateBps,
           capBps: cap,
+          feeRateBps,
+          feeAmountFen,
+          distributableBaseFen,
           dealerAmountFen,
           storeAmountFen,
           beauticianAmountFen,
@@ -459,12 +509,16 @@ export function calculateProfitSharing(
       },
     };
   }
-  const brandAmountFen = baseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
+  const brandAmountFen =
+    distributableBaseFen - dealerAmountFen - storeAmountFen - beauticianAmountFen;
 
   return {
     ok: true,
     result: {
       calcBaseFen: baseFen,
+      feeRateBps,
+      feeAmountFen,
+      distributableBaseFen,
       payeeType,
       dealerRateBps,
       dealerAmountFen,
@@ -479,6 +533,9 @@ export function calculateProfitSharing(
         payeeType,
         declaredPayeeType,
         capBps: cap,
+        feeRateBps,
+        feeAmountFen,
+        distributableBaseFen,
         rule: toHit(rule),
         computedAt: now.toISOString(),
       },

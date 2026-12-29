@@ -157,6 +157,10 @@ export class ProfitSharingBatchService {
       orderNo: ledger?.orderNo ?? null,
       source: ledger?.source ?? null,
       calcBaseFen: ledger?.calcBaseFen ?? null,
+      feeRateBps: ledger?.feeRateBps ?? 0,
+      feeAmountFen: ledger?.feeAmountFen ?? 0,
+      distributableBaseFen:
+        ledger?.calcBaseFen != null ? ledger.calcBaseFen - (ledger.feeAmountFen ?? 0) : null,
       recordedAt: toIsoString(ledger?.recordedAt),
     };
   }
@@ -363,6 +367,9 @@ export class ProfitSharingBatchService {
         orderNo: ledger.orderNo,
         source: ledger.source,
         calcBaseFen: ledger.calcBaseFen,
+        feeRateBps: ledger.feeRateBps ?? 0,
+        feeAmountFen: ledger.feeAmountFen ?? 0,
+        distributableBaseFen: ledger.calcBaseFen - (ledger.feeAmountFen ?? 0),
         amountFen: shareAmountOf(ledger as any, input.beneficiaryType),
         recordedAt: toIsoString(ledger.recordedAt) ?? '',
       }));

@@ -465,6 +465,36 @@ describe('SettingsService 支付组合保存校验', () => {
     ).rejects.toThrow(/PROFIT_SHARING_ENABLED=true 仅支持 WX_PAY_MODE=partner/);
   });
 
+  it('PROFIT_SHARING_FEE_BPS 仅接受 0–10000 整数 bps；留空/清除走默认值', async () => {
+    const { service } = await makeService([
+      { key: 'WX_PAY_MODE', value: 'direct', isSecret: false, group: 'wepay' },
+    ]);
+    await expect(
+      service.setMany('wepay', { PROFIT_SHARING_FEE_BPS: '0' }),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.setMany('wepay', { PROFIT_SHARING_FEE_BPS: '60' }),
+    ).resolves.toBeUndefined();
+    await expect(
+      service.setMany('wepay', { PROFIT_SHARING_FEE_BPS: '10000' }),
+    ).resolves.toBeUndefined();
+    await expect(service.setMany('wepay', { PROFIT_SHARING_FEE_BPS: '1.5' })).rejects.toThrow(
+      /分账手续费率须为 0–10000 之间的整数/,
+    );
+    await expect(service.setMany('wepay', { PROFIT_SHARING_FEE_BPS: '-1' })).rejects.toThrow(
+      /分账手续费率须为 0–10000 之间的整数/,
+    );
+    await expect(service.setMany('wepay', { PROFIT_SHARING_FEE_BPS: '10001' })).rejects.toThrow(
+      /分账手续费率须为 0–10000 之间的整数/,
+    );
+    await expect(service.setMany('wepay', { PROFIT_SHARING_FEE_BPS: 'abc' })).rejects.toThrow(
+      /分账手续费率须为 0–10000 之间的整数/,
+    );
+    // 留空/清除不触发校验（回落默认 60）
+    await expect(service.setMany('wepay', { PROFIT_SHARING_FEE_BPS: '' })).resolves.toBeUndefined();
+    await expect(service.setMany('wepay', {}, ['PROFIT_SHARING_FEE_BPS'])).resolves.toBeUndefined();
+  });
+
   it('partner 模式开启 PROFIT_SHARING_ENABLED 正常保存；无关分组不受支付组合校验影响', async () => {
     const { service } = await makeService([
       { key: 'WX_PAY_MODE', value: 'partner', isSecret: false, group: 'wepay' },

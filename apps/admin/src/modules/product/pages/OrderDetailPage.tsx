@@ -12,6 +12,9 @@ interface OrderProfitSharingLedger {
   status: string;
   payeeType: string;
   calcBaseFen: number;
+  feeRateBps?: number;
+  feeAmountFen?: number;
+  distributableBaseFen?: number;
   dealerRateBps: number;
   dealerAmountFen: number;
   storeRateBps: number;
@@ -221,6 +224,15 @@ export function OrderDetailPage() {
                 </Descriptions.Item>
                 <Descriptions.Item label="计算基数">
                   {fmtYuan(ledger.calcBaseFen)}
+                </Descriptions.Item>
+                <Descriptions.Item label="手续费">
+                  {fmtYuan(ledger.feeAmountFen ?? 0)}（费率 {bpsToPercent(ledger.feeRateBps ?? 0)}，
+                  {ledger.feeRateBps ?? 0} bps）
+                </Descriptions.Item>
+                <Descriptions.Item label="可分配基数">
+                  {fmtYuan(
+                    ledger.distributableBaseFen ?? ledger.calcBaseFen - (ledger.feeAmountFen ?? 0),
+                  )}
                 </Descriptions.Item>
                 <Descriptions.Item label="收款方类型">
                   <Tag color={PAYEE_TYPE_META[ledger.payeeType]?.color ?? 'default'}>

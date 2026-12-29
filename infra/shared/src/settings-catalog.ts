@@ -396,6 +396,16 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         help: '仅 WX_PAY_MODE=partner 时生效。关闭（默认）= 普通服务商分账（/v3/profitsharing/*），无需 WX_PAY_SP_BRAND_MCH_NAME；开启 = 连锁品牌分账（/v3/brand/profitsharing/*），开启后必填 WX_PAY_SP_BRAND_MCH_NAME（品牌（服务商）商户全称）与 WX_PAY_SUB_MCH_ID（品牌主商户号 brand_mchid）',
       },
       {
+        key: 'PROFIT_SHARING_FEE_BPS',
+        label: '分账手续费率（bps）',
+        type: 'number',
+        isSecret: false,
+        defaultValue: '60',
+        optional: true,
+        help: '分账手续费率（基点 bps，0–10000 整数）：60 = 0.6%，0 = 不收手续费；按算账基数向下取整扣除手续费后再按规则比例分配（到店券单同样扣费）。影响所有分账记账流水（含普通订单与到店券单），每次记账快照当时费率、不重算历史流水（存量流水手续费默认 0）；账面记账不依赖 PROFIT_SHARING_ENABLED，direct / partner 两种支付模式均生效',
+        placeholder: '60',
+      },
+      {
         key: 'WX_PAY_MCH_ID',
         label: '商户号',
         type: 'text',
