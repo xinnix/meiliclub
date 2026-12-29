@@ -123,8 +123,8 @@ export const NOTIFY_RULES: Record<NotifyBizType, NotifyRuleDef> = {
       const statusLabel = PROFIT_SHARING_STATUS_LABELS[status] ?? status;
       const meta = [roleLabel, statusLabel].filter(Boolean).join(' · ');
       return {
-        title: '分账通知',
-        body: `订单 ${orderNo} 已确认收货，您分得 ¥${(amountFen / 100).toFixed(2)}${meta ? `（${meta}）` : ''}`,
+        title: '分账已记账',
+        body: `订单 ${orderNo} 分账已记账，您分得 ¥${(amountFen / 100).toFixed(2)}${meta ? `（${meta}）` : ''}`,
         appid: resolveStaffMiniAppId(settings),
         page: buildStaffProfitSharingDetailPage(ledgerId),
       };

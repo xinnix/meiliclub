@@ -162,8 +162,8 @@ describe('ProfitSharingNotifyService.notifyLedgerRecorded', () => {
       recipientType: 'STAFF',
       recipientId: 'd1',
       wecomUserid: null,
-      title: '分账通知',
-      body: '订单 WS20261223AAA 已确认收货，您分得 ¥20.00（经销商 · 待结算）',
+      title: '分账已记账',
+      body: '订单 WS20261223AAA 分账已记账，您分得 ¥20.00（经销商 · 待结算）',
       linkAppid: 'wx_staff',
       linkPage: 'pages/settlement/detail?id=l1',
       payload: {
@@ -173,15 +173,15 @@ describe('ProfitSharingNotifyService.notifyLedgerRecorded', () => {
         accountId: 'd1',
         amountFen: 2000,
       },
-      dedupeKey: 'STAFF.PROFIT_SHARING_RECORDED:l1:d1',
+      dedupeKey: 'STAFF.PROFIT_SHARING_RECORDED:l1:DEALER:d1',
       skipReason: 'SKIPPED_NO_WECOM_USERID',
     });
 
     const storeCall = dispatch.mock.calls.find((c: any) => c[0].recipientId === 's1')![0];
     expect(storeCall.wecomUserid).toBe('w1');
     expect(storeCall.skipReason).toBeNull();
-    expect(storeCall.body).toBe('订单 WS20261223AAA 已确认收货，您分得 ¥5.00（门店 · 待结算）');
-    expect(storeCall.dedupeKey).toBe('STAFF.PROFIT_SHARING_RECORDED:l1:s1');
+    expect(storeCall.body).toBe('订单 WS20261223AAA 分账已记账，您分得 ¥5.00（门店 · 待结算）');
+    expect(storeCall.dedupeKey).toBe('STAFF.PROFIT_SHARING_RECORDED:l1:STORE:s1');
     expect(storeCall.payload).toMatchObject({ role: 'STORE', amountFen: 500 });
   });
 
@@ -211,9 +211,9 @@ describe('ProfitSharingNotifyService.notifyLedgerRecorded', () => {
     expect(call).toMatchObject({
       recipientId: 'e1',
       wecomUserid: 'weic1',
-      body: '订单 WS20261223AAA 已确认收货，您分得 ¥3.00（美容师 · 待结算）',
+      body: '订单 WS20261223AAA 分账已记账，您分得 ¥3.00（美容师 · 待结算）',
       payload: { role: 'BEAUTICIAN', amountFen: 300, accountId: 'e1' },
-      dedupeKey: 'STAFF.PROFIT_SHARING_RECORDED:l1:e1',
+      dedupeKey: 'STAFF.PROFIT_SHARING_RECORDED:l1:BEAUTICIAN:e1',
       skipReason: null,
     });
   });
@@ -330,10 +330,57 @@ describe('ProfitSharingNotifyService.notifyLedgerRecorded', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it('接收人为空只告警不派发', async () => {
+  it('接收人为空：按角色各落一条 SKIPPED 记录（SKIPPED_NO_RECIPIENT），不抛错', async () => {
     const { service, dispatch } = buildService({ dealerAccounts: [], storeAccounts: [] });
     await expect(service.notifyLedgerRecorded(ledger())).resolves.toBeUndefined();
-    expect(dispatch).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls[0][0]).toMatchObject({
+      bizType: 'STAFF.PROFIT_SHARING_RECORDED',
+      recipientType: 'STAFF',
+      recipientId: 'no-recipient:DEALER',
+      wecomUserid: null,
+      title: '分账已记账',
+      body: '订单 WS20261223AAA 分账已记账，您分得 ¥20.00（经销商 · 待结算）',
+      linkPage: 'pages/settlement/detail?id=l1',
+      payload: {
+        ledgerId: 'l1',
+        orderId: 'o1',
+        role: 'DEALER',
+        accountId: null,
+        amountFen: 2000,
+      },
+      dedupeKey: 'STAFF.PROFIT_SHARING_RECORDED:l1:DEALER:no-recipient',
+      skipReason: 'SKIPPED_NO_RECIPIENT',
+    });
+    expect(dispatch.mock.calls[1][0]).toMatchObject({
+      recipientId: 'no-recipient:STORE',
+      payload: { role: 'STORE', accountId: null, amountFen: 500 },
+      dedupeKey: 'STAFF.PROFIT_SHARING_RECORDED:l1:STORE:no-recipient',
+      skipReason: 'SKIPPED_NO_RECIPIENT',
+    });
+  });
+
+  it('同一账号同时命中 STORE 与 BEAUTICIAN：dedupeKey 含角色不互相去重', async () => {
+    const { service, dispatch } = buildService({
+      storeAccounts: [{ id: 'same1', wecomUserid: 'w1', scope: 'STORE', roles: ['store_manager'] }],
+      storeStaffEmployee: { id: 'same1', wecomUserid: 'w1' },
+    });
+
+    await service.notifyLedgerRecorded(
+      ledger({
+        dealerExternalId: null,
+        dealerAmountFen: 0,
+        beauticianExternalId: 301,
+        beauticianAmountFen: 300,
+      }),
+    );
+
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch.mock.calls.map((c: any) => c[0].dedupeKey)).toEqual([
+      'STAFF.PROFIT_SHARING_RECORDED:l1:STORE:same1',
+      'STAFF.PROFIT_SHARING_RECORDED:l1:BEAUTICIAN:same1',
+    ]);
+    expect(dispatch.mock.calls.map((c: any) => c[0].payload.role)).toEqual(['STORE', 'BEAUTICIAN']);
   });
 
   it('查询/派发异常全量吞掉，不抛出', async () => {
