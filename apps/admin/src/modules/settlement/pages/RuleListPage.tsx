@@ -38,6 +38,7 @@ import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
 import type { LooseValue } from '../../../types/api';
+import { useProfitSharingEngineStatus } from '../useProfitSharingEngineStatus';
 import { PAYEE_TYPE_META, RULE_RATE_TOTAL_HINT, SCOPE_META, SCOPE_OPTIONS } from '../constants';
 import {
   bpsToPercent,
@@ -99,6 +100,9 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
     queryKey: ['settlement', 'cap'],
     queryFn: () => trpc.settlement.getCap.query(),
   });
+  // 普通服务商分账模式（brandSharingEnabled=false）不允许保存 STORE 规则；加载中按允许处理，避免闪现
+  const engineStatusQuery = useProfitSharingEngineStatus();
+  const brandSharingEnabled = engineStatusQuery.data?.brandSharingEnabled !== false;
 
   const rules = (query.data?.items ?? []) as ProfitSharingRuleView[];
   const capBps: number =
@@ -264,6 +268,12 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
       return;
     }
     const payeeType: ProfitSharingPayeeType = values.payeeType === 'STORE' ? 'STORE' : 'BRAND';
+    if (payeeType === 'STORE' && !brandSharingEnabled) {
+      setSubmitError(
+        '门店收款（payeeType=STORE）仅支持连锁品牌分账：当前为普通服务商分账模式，需开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED=true）后才能保存 STORE 规则，请改用品牌收款',
+      );
+      return;
+    }
     const rateError = validateRuleRatesPercent(
       payeeType,
       {
@@ -682,7 +692,11 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
             label="资金进入主体（收款主体）"
             name="payeeType"
             rules={[{ required: true, message: '请选择资金进入主体' }]}
-            extra="决定支付时由哪个主体收款并得余款；收款方那一列比例恒为 0，只需填写其余三方比例"
+            extra={
+              brandSharingEnabled
+                ? '决定支付时由哪个主体收款并得余款；收款方那一列比例恒为 0，只需填写其余三方比例'
+                : '当前为普通服务商分账模式（单一收款子商户）：仅支持品牌收款；门店收款（STORE）需开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED=true）'
+            }
           >
             <Radio.Group
               optionType="button"
@@ -693,7 +707,17 @@ export function RuleListPage({ embedded: embeddedProp }: { embedded?: boolean } 
               }}
             >
               <Radio.Button value="BRAND">品牌收款（品牌得余款）</Radio.Button>
-              <Radio.Button value="STORE">门店收款（门店得余款）</Radio.Button>
+              <Radio.Button value="STORE" disabled={!brandSharingEnabled}>
+                <Tooltip
+                  title={
+                    brandSharingEnabled
+                      ? undefined
+                      : '需开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED=true）'
+                  }
+                >
+                  门店收款（门店得余款）
+                </Tooltip>
+              </Radio.Button>
             </Radio.Group>
           </Form.Item>
           <Form.Item

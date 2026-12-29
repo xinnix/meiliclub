@@ -469,6 +469,64 @@ describe('deriveStepPassive 支付口径', () => {
     // 回落 WX_PAY_APP_ID 也提示 warning
     expect(missingSub.warnings.join('')).toContain('WX_PAY_SUB_APP_ID');
   });
+
+  it('partner + 默认普通服务商分账：不要求 WX_PAY_SP_BRAND_MCH_NAME，metrics.brandSharingEnabled=false', () => {
+    const snapshot = makeSnapshot();
+    const partner = makeVal({
+      WX_PAY_MODE: 'partner',
+      WX_PAY_APP_ID: 'sp-app',
+      WX_PAY_SUB_MCH_ID: 'sub-mch',
+      WX_PAY_SUB_APP_ID: 'wxapp1',
+      WX_PAY_SP_MCH_ID: 'sp-mch',
+      WX_PAY_SP_API_KEY: 'sp-key',
+      WX_PAY_SP_SERIAL_NO: 'sp-serial',
+      WX_PAY_SP_PRIVATE_KEY_PEM: PRIVATE_KEY,
+      WX_PAY_SP_PUBLIC_KEY_ID: 'sp-pub-id',
+      WX_PAY_SP_PUBLIC_KEY_PEM: 'sp-pub-pem',
+    });
+    const standard = deriveStepPassive('payment.credentials', snapshot, partner);
+    expect(standard.ready).toBe(true);
+    expect(standard.blockers).toEqual([]);
+    expect(standard.metrics.brandSharingEnabled).toBe(false);
+  });
+
+  it('partner + 开启连锁品牌分账：WX_PAY_SP_BRAND_MCH_NAME 必填，缺失即阻断', () => {
+    const snapshot = makeSnapshot();
+    const partner = makeVal({
+      WX_PAY_MODE: 'partner',
+      WX_PAY_APP_ID: 'sp-app',
+      WX_PAY_SUB_MCH_ID: 'brand-mch',
+      WX_PAY_SUB_APP_ID: 'wxapp1',
+      WX_PAY_SP_MCH_ID: 'sp-mch',
+      WX_PAY_SP_API_KEY: 'sp-key',
+      WX_PAY_SP_SERIAL_NO: 'sp-serial',
+      WX_PAY_SP_PRIVATE_KEY_PEM: PRIVATE_KEY,
+      WX_PAY_SP_PUBLIC_KEY_ID: 'sp-pub-id',
+      WX_PAY_SP_PUBLIC_KEY_PEM: 'sp-pub-pem',
+      WX_PAY_BRAND_SHARING_ENABLED: 'true',
+      WX_PAY_SP_BRAND_MCH_NAME: '品牌子公司有限公司',
+    });
+    const brand = deriveStepPassive('payment.credentials', snapshot, partner);
+    expect(brand.ready).toBe(true);
+    expect(brand.metrics.brandSharingEnabled).toBe(true);
+
+    const missingBrand = deriveStepPassive('payment.credentials', snapshot, (k) =>
+      k === 'WX_PAY_SP_BRAND_MCH_NAME' ? '' : partner(k),
+    );
+    expect(missingBrand.ready).toBe(false);
+    expect(missingBrand.blockers.join('')).toContain('WX_PAY_SP_BRAND_MCH_NAME');
+  });
+
+  it('direct + WX_PAY_BRAND_SHARING_ENABLED=true：给出仅 partner 生效的告警，按未开启处理', () => {
+    const direct = deriveStepPassive(
+      'payment.credentials',
+      makeSnapshot(),
+      makeVal({ WX_PAY_BRAND_SHARING_ENABLED: 'true' }),
+    );
+    expect(direct.ready).toBe(true);
+    expect(direct.metrics.brandSharingEnabled).toBe(false);
+    expect(direct.warnings.join('')).toContain('仅在 WX_PAY_MODE=partner 时生效');
+  });
 });
 
 describe('deriveStepPassive 手机号覆盖率 / LLM / 门店活码 / 开业数据', () => {

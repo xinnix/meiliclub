@@ -9,6 +9,7 @@ import {
   canParsePrivateKey,
   normalizePemMaterial,
 } from '../../payment/services/wechat-pay-pem.util';
+import { buildStandardProfitSharingReceiverBody } from '../../payment/services/standard-profit-sharing.payload';
 
 /** 微信支付 APIv3 网关（与 SDK 默认 baseURL 一致） */
 const API_MCH_BASE_URL = 'https://api.mch.weixin.qq.com';
@@ -410,6 +411,51 @@ export class WechatApplymentService implements OnModuleInit {
       this.logger.error('添加连锁品牌分账接收方失败', resp || error.message);
       throw new Error(
         `添加连锁品牌分账接收方失败: ${resp?.message || error.message}${resp?.code ? ` (${resp.code})` : ''}`,
+      );
+    }
+  }
+
+  /**
+   * 添加普通服务商分账接收方（POST /v3/profitsharing/receivers/add）。
+   * 官方契约：name（商户全称）必须 RSAES-OAEP 加密并携带 Wechatpay-Serial 头；
+   * relation_type 为 11 枚举（CUSTOM 需带 custom_relation）；sub_mchid 为出资子商户号。
+   */
+  async addStandardProfitSharingReceiver(params: {
+    subMchid: string;
+    appid: string;
+    subAppid?: string;
+    account: string;
+    name: string;
+    relationType: string;
+    customRelation?: string;
+  }): Promise<void> {
+    const wxpay = this.ensureConfigured();
+    const encrypted = this.encryptSensitive(params.name);
+    const body = buildStandardProfitSharingReceiverBody(
+      {
+        subMchid: params.subMchid,
+        appid: params.appid,
+        subAppid: params.subAppid,
+        type: 'MERCHANT_ID',
+        account: params.account,
+        name: params.name,
+        relationType: params.relationType,
+        customRelation: params.customRelation,
+      },
+      () => encrypted.ciphertext,
+    );
+    try {
+      await wxpay.v3.profitsharing.receivers.add.post(body as any, {
+        headers: { 'Wechatpay-Serial': encrypted.serial },
+      });
+      this.logger.log(
+        `普通服务商分账接收方添加成功: sub_mchid=${params.subMchid} → account=${params.account} (${params.relationType})`,
+      );
+    } catch (error: any) {
+      const resp = error.response?.data;
+      this.logger.error('添加普通服务商分账接收方失败', resp || error.message);
+      throw new Error(
+        `添加普通服务商分账接收方失败: ${resp?.message || error.message}${resp?.code ? ` (${resp.code})` : ''}`,
       );
     }
   }

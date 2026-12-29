@@ -21,6 +21,7 @@ import {
   normalizeRulePayeeType,
 } from '../../payment/services/payee-routing';
 import { ProfitSharingExecutionService } from '../../settlement/services/profit-sharing-execution.service';
+import { SettingsService } from '../../settings/settings.service';
 import {
   pickEffectiveRule,
   type ProfitSharingRuleLike,
@@ -70,8 +71,20 @@ export class MallService {
     private readonly orderService: OrderService,
     private readonly wechatPayService: WechatPayService,
     @Optional()
+    private readonly settings?: SettingsService,
+    @Optional()
     private readonly profitSharingExecution?: ProfitSharingExecutionService,
   ) {}
+
+  /** 是否开启连锁品牌分账（默认 false = 普通服务商分账，单一下级收款子商户） */
+  private isBrandSharingEnabled(): boolean {
+    const fromExecution = this.profitSharingExecution?.isBrandSharingEnabled?.();
+    if (typeof fromExecution === 'boolean') return fromExecution;
+    const raw = this.settings?.get?.('WX_PAY_BRAND_SHARING_ENABLED');
+    if (raw == null) return false;
+    const v = String(raw).trim().toLowerCase();
+    return v === 'true' || v === '1';
+  }
 
   // ─── 收货地址 ────────────────────────────────────────────────
 
@@ -373,6 +386,7 @@ export class MallService {
         : null;
     const payee = decidePayeeSubMchid({
       payMode,
+      brandSharingEnabled: this.isBrandSharingEnabled(),
       rulePayeeType,
       brandSubMchid: activeSubMchid,
       attributionStoreKey,

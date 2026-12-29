@@ -11,7 +11,10 @@ import {
   type MerchantApplymentDraft,
   type MerchantAuditDetailItem,
   type BrandProfitSharingRelationType,
+  type StandardProfitSharingRelationType,
   type MerchantManualBindInput,
+  BRAND_PROFIT_SHARING_RELATION_TYPES,
+  STANDARD_PROFIT_SHARING_RELATION_TYPES,
 } from '@meiliclub/shared';
 import {
   ForbiddenBusinessException,
@@ -998,20 +1001,30 @@ export class MerchantService {
     });
   }
 
+  /** 是否开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED，默认 false = 普通服务商分账） */
+  private isBrandSharingEnabled(): boolean {
+    const raw = this.settings.get('WX_PAY_BRAND_SHARING_ENABLED');
+    if (raw == null) return false;
+    const v = String(raw).trim().toLowerCase();
+    return v === 'true' || v === '1';
+  }
+
   /**
-   * 添加连锁品牌分账接收方（POST /v3/brand/profitsharing/receivers/add）。
-   * 品牌主商户号维度管理接收方；前置：品牌主商户号已开通连锁品牌分账权限（否则 NO_AUTH）。
+   * 添加分账接收方（按 WX_PAY_BRAND_SHARING_ENABLED 分支）：
+   *   - 普通服务商分账（默认）：POST /v3/profitsharing/receivers/add，sub_mchid=WX_PAY_SUB_MCH_ID、
+   *     appid=WX_PAY_APP_ID，name RSA 加密 + Wechatpay-Serial，relation_type 11 枚举，
+   *     不检查连锁品牌工具箱/入品牌标记；
+   *   - 连锁品牌分账：POST /v3/brand/profitsharing/receivers/add（品牌主商户号维度，保持现状）。
    */
-  async adminAddReceiver(merchantId: string, relationType?: BrandProfitSharingRelationType) {
+  async adminAddReceiver(
+    merchantId: string,
+    relationType?: BrandProfitSharingRelationType | StandardProfitSharingRelationType,
+    customRelation?: string,
+  ) {
     const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId } });
     if (!merchant) throw new ValidationException('商户不存在');
     if (merchant.isDirectOperated) {
       throw new ValidationException('品牌直营店共用品牌商户号，无需添加分账接收方');
-    }
-    if (merchant.ownerType === 'STORE' && merchant.brandStoreJoined) {
-      throw new ValidationException(
-        '该门店已通过连锁品牌工具箱加入品牌，品牌可直接向其分账，无需重复添加接收方',
-      );
     }
     if (!merchant.subMchid) {
       throw new ValidationException('该商户尚未绑定特约商户号，无法添加分账接收方');
@@ -1020,18 +1033,67 @@ export class MerchantService {
     if (!merchantFullName) {
       throw new ValidationException('该商户缺少商户全称（merchantFullName），请先在台账补全');
     }
+    const appid = (this.settings.get('WX_PAY_APP_ID') || '').trim();
+    if (!appid) {
+      throw new ValidationException('未配置品牌小程序 AppID（WX_PAY_APP_ID），无法添加分账接收方');
+    }
+
+    if (!this.isBrandSharingEnabled()) {
+      const subMchid = (this.settings.get('WX_PAY_SUB_MCH_ID') || '').trim();
+      if (!subMchid) {
+        throw new ValidationException(
+          '未配置收款子商户号（WX_PAY_SUB_MCH_ID），请先在管理后台「平台参数 → 微信支付」配置',
+        );
+      }
+      const candidateRelation =
+        relationType ?? (merchant.ownerType === 'DEALER' ? 'DISTRIBUTOR' : 'STORE');
+      if (
+        !(STANDARD_PROFIT_SHARING_RELATION_TYPES as readonly string[]).includes(candidateRelation)
+      ) {
+        throw new ValidationException(
+          `普通服务商分账不支持的关系类型：${candidateRelation}（可选：${STANDARD_PROFIT_SHARING_RELATION_TYPES.join(' / ')}）`,
+        );
+      }
+      const resolvedRelation = candidateRelation as StandardProfitSharingRelationType;
+      const custom = (customRelation || '').trim();
+      if (resolvedRelation === 'CUSTOM' && !custom) {
+        throw new ValidationException(
+          '关系类型选择 CUSTOM 时必须填写自定义关系（custom_relation）',
+        );
+      }
+      await this.wx.addStandardProfitSharingReceiver({
+        subMchid,
+        appid,
+        account: merchant.subMchid,
+        name: merchantFullName,
+        relationType: resolvedRelation,
+        ...(resolvedRelation === 'CUSTOM' ? { customRelation: custom } : {}),
+      });
+      return this.prisma.merchant.update({
+        where: { id: merchantId },
+        data: { profitSharingStatus: 'RECEIVER_ADDED' },
+      });
+    }
+
+    if (merchant.ownerType === 'STORE' && merchant.brandStoreJoined) {
+      throw new ValidationException(
+        '该门店已通过连锁品牌工具箱加入品牌，品牌可直接向其分账，无需重复添加接收方',
+      );
+    }
     const brandMchid = (this.settings.get('WX_PAY_SUB_MCH_ID') || '').trim();
     if (!brandMchid) {
       throw new ValidationException(
         '未配置品牌主商户号（WX_PAY_SUB_MCH_ID），请先在管理后台「平台参数 → 微信支付」配置',
       );
     }
-    const appid = (this.settings.get('WX_PAY_APP_ID') || '').trim();
-    if (!appid) {
-      throw new ValidationException('未配置品牌小程序 AppID（WX_PAY_APP_ID），无法添加分账接收方');
-    }
-    const resolvedRelation: BrandProfitSharingRelationType =
+    const candidateRelation =
       relationType ?? (merchant.ownerType === 'DEALER' ? 'DISTRIBUTOR' : 'OTHERS');
+    if (!(BRAND_PROFIT_SHARING_RELATION_TYPES as readonly string[]).includes(candidateRelation)) {
+      throw new ValidationException(
+        `连锁品牌分账不支持的关系类型：${candidateRelation}（可选：${BRAND_PROFIT_SHARING_RELATION_TYPES.join(' / ')}）`,
+      );
+    }
+    const resolvedRelation = candidateRelation as BrandProfitSharingRelationType;
     await this.wx.addBrandProfitSharingReceiver({
       brandMchid,
       appid,

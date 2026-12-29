@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Card,
+  Collapse,
   Divider,
   Input,
   InputNumber,
@@ -218,12 +219,22 @@ export const SettingGroupCard = ({
     return <Input {...common} />;
   };
 
-  const renderFieldList = (fields: SettingFieldView[]) => (
+  const renderFieldList = (fields: SettingFieldView[], requiredKeys?: string[]) => (
     <>
       {fields.map((f) => (
         <div key={f.key} style={{ marginBottom: 14 }}>
           <Space size={4} align="baseline">
             <Typography.Text strong={f.isSecret}>{f.label}</Typography.Text>
+            {requiredKeys?.includes(f.key) && (
+              <>
+                <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                  *
+                </Typography.Text>
+                <Tag color="red" style={{ marginInlineEnd: 0 }}>
+                  必填
+                </Tag>
+              </>
+            )}
             {renderSourceBadge(f)}
             {f.requiresRestart && (
               <Tag color="warning" style={{ marginInlineEnd: 0 }}>
@@ -367,18 +378,62 @@ export const SettingGroupCard = ({
         ? sectionedFields.map(({ section, fields }, idx) => (
             <div key={section.title}>
               {idx > 0 && <Divider style={{ margin: '24px 0 16px' }} />}
-              <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 12 }}>
-                {section.title}
-                {section.description && (
-                  <Typography.Text
-                    type="secondary"
-                    style={{ marginLeft: 8, fontWeight: 400, fontSize: 12 }}
-                  >
-                    {section.description}
-                  </Typography.Text>
-                )}
-              </Typography.Title>
-              {renderFieldList(fields)}
+              {section.collapsed ? (
+                <Collapse
+                  size="small"
+                  style={{ marginBottom: 8 }}
+                  items={[
+                    {
+                      key: section.title,
+                      label: section.title,
+                      children: (
+                        <>
+                          {section.description && (
+                            <Typography.Paragraph
+                              type="secondary"
+                              style={{ fontSize: 12, marginTop: 0 }}
+                            >
+                              {section.description}
+                            </Typography.Paragraph>
+                          )}
+                          {section.notice && (
+                            <Alert
+                              type="info"
+                              showIcon
+                              style={{ marginBottom: 12 }}
+                              message={section.notice}
+                            />
+                          )}
+                          {renderFieldList(fields, section.requiredKeys)}
+                        </>
+                      ),
+                    },
+                  ]}
+                />
+              ) : (
+                <>
+                  <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 12 }}>
+                    {section.title}
+                    {section.description && (
+                      <Typography.Text
+                        type="secondary"
+                        style={{ marginLeft: 8, fontWeight: 400, fontSize: 12 }}
+                      >
+                        {section.description}
+                      </Typography.Text>
+                    )}
+                  </Typography.Title>
+                  {section.notice && (
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 12 }}
+                      message={section.notice}
+                    />
+                  )}
+                  {renderFieldList(fields, section.requiredKeys)}
+                </>
+              )}
             </div>
           ))
         : renderFieldList(group.fields)}

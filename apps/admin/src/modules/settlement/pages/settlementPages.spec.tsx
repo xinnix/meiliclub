@@ -14,6 +14,7 @@ const mockTrpc = vi.hoisted(() => ({
   settlement: {
     getCap: { query: vi.fn() },
     listRules: { query: vi.fn() },
+    getProfitSharingEngineStatus: { query: vi.fn() },
     createRule: { mutate: vi.fn() },
     updateRule: { mutate: vi.fn() },
     toggleRule: { mutate: vi.fn() },
@@ -120,6 +121,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockTrpc.settlement.getCap.query.mockResolvedValue({ capBps: 5000 });
   mockTrpc.settlement.listRules.query.mockResolvedValue({ items: [RULE], capBps: 5000 });
+  mockTrpc.settlement.getProfitSharingEngineStatus.query.mockResolvedValue({
+    brandSharingEnabled: true,
+  });
   mockTrpc.settlement.toggleRule.mutate.mockResolvedValue({ ...RULE, enabled: false });
   mockTrpc.settlement.listLedgers.query.mockResolvedValue({
     items: [LEDGER],
@@ -301,6 +305,34 @@ describe('分账规则页', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     await waitFor(() => expect(screen.getByText('保存失败')).toBeInTheDocument());
+    expect(mockTrpc.settlement.updateRule.mutate).not.toHaveBeenCalled();
+  });
+
+  it('普通服务商分账模式：门店收款选项置灰，编辑历史 STORE 规则保存被前端拦截', async () => {
+    mockTrpc.settlement.getProfitSharingEngineStatus.query.mockResolvedValue({
+      brandSharingEnabled: false,
+    });
+    mockTrpc.settlement.listRules.query.mockResolvedValue({
+      items: [{ ...RULE, id: 'r-store', payeeType: 'STORE' }],
+      capBps: 5000,
+    });
+    renderWithAntd(<RuleListPage />);
+    await screen.findByText('12.5%');
+
+    fireEvent.click(screen.getByRole('button', { name: '新增规则' }));
+    const storeRadio = (await screen.findByText('门店收款（门店得余款）')).closest('label');
+    expect(storeRadio?.className).toContain('ant-radio-button-wrapper-disabled');
+    expect(
+      screen.getByText(/当前为普通服务商分账模式（单一收款子商户）：仅支持品牌收款/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    await screen.findByText(/其余三方比例（%）/);
+    fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
+    expect(
+      await screen.findByText(/门店收款（payeeType=STORE）仅支持连锁品牌分账/),
+    ).toBeInTheDocument();
     expect(mockTrpc.settlement.updateRule.mutate).not.toHaveBeenCalled();
   });
 });

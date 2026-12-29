@@ -18,6 +18,7 @@ import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
+import { useProfitSharingEngineStatus } from '../../settlement/useProfitSharingEngineStatus';
 import type { LooseValue } from '../../../types/api';
 
 /**
@@ -43,13 +44,29 @@ const BIND_SOURCE_TAGS: Record<string, { color: string; label: string }> = {
   MANUAL_BIND: { color: 'gold', label: '手工绑定' },
 };
 
-const RELATION_TYPE_OPTIONS = [
+/** 连锁品牌分账接收方关系（品牌分账 6 枚举） */
+const BRAND_RELATION_TYPE_OPTIONS = [
   { value: 'SUPPLIER', label: '供应商' },
   { value: 'DISTRIBUTOR', label: '分销商' },
   { value: 'SERVICE_PROVIDER', label: '服务商' },
   { value: 'PLATFORM', label: '平台' },
   { value: 'STAFF', label: '员工' },
   { value: 'OTHERS', label: '其他' },
+];
+
+/** 普通服务商分账接收方关系（11 枚举，CUSTOM 需同时填写自定义关系） */
+const STANDARD_RELATION_TYPE_OPTIONS = [
+  { value: 'SERVICE_PROVIDER', label: '服务商' },
+  { value: 'STORE', label: '门店' },
+  { value: 'STAFF', label: '员工' },
+  { value: 'STORE_OWNER', label: '门店店主' },
+  { value: 'PARTNER', label: '合作伙伴' },
+  { value: 'HEADQUARTER', label: '总部' },
+  { value: 'BRAND', label: '品牌' },
+  { value: 'DISTRIBUTOR', label: '分销商' },
+  { value: 'USER', label: '用户' },
+  { value: 'SUPPLIER', label: '供应商' },
+  { value: 'CUSTOM', label: '自定义' },
 ];
 
 const StateTag = ({ state }: { state?: string | null }) => {
@@ -63,9 +80,10 @@ const BindSourceTag = ({ source }: { source?: string | null }) => {
   return <Tag color={t.color}>{t.label}</Tag>;
 };
 
-/** 门店是否免加分账接收方（直营共用品牌户 / 已通过品牌工具箱入品牌） */
-const isReceiverExempt = (row: MerchantRow): boolean =>
-  row.isDirectOperated || (row.ownerType === 'STORE' && row.brandStoreJoined);
+/** 门店是否免加分账接收方（直营共用品牌户；仅连锁品牌分账下已入品牌门店免加） */
+const isReceiverExempt = (row: MerchantRow, brandSharingEnabled: boolean): boolean =>
+  row.isDirectOperated ||
+  (brandSharingEnabled && row.ownerType === 'STORE' && row.brandStoreJoined);
 
 interface MerchantRow {
   id: string;
@@ -204,12 +222,16 @@ export function MerchantListPage() {
   const [detail, setDetail] = useState<MerchantRow | null>(null);
   const [relationOpen, setRelationOpen] = useState<MerchantRow | null>(null);
   const [relationType, setRelationType] = useState('OTHERS');
+  const [customRelation, setCustomRelation] = useState('');
   const [joinedPendingId, setJoinedPendingId] = useState<string | null>(null);
   const [bindOpen, setBindOpen] = useState(false);
   const [bindSubmitting, setBindSubmitting] = useState(false);
   const [bindForm, setBindForm] = useState<BindFormState>(EMPTY_BIND_FORM);
   const [candidates, setCandidates] = useState<BindCandidates>({ stores: [], dealers: [] });
   const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
+  // 普通服务商分账模式隐藏连锁品牌工具箱相关 UI；加载中/无权限时按品牌分账兼容处理
+  const engineStatusQuery = useProfitSharingEngineStatus();
+  const brandSharingEnabled = engineStatusQuery.data?.brandSharingEnabled !== false;
 
   const openDetail = (row: MerchantRow) => {
     setDetailId(row.id);
@@ -247,24 +269,44 @@ export function MerchantListPage() {
   };
 
   const openReceiver = (row: MerchantRow) => {
-    setRelationType(row.ownerType === 'DEALER' ? 'DISTRIBUTOR' : 'OTHERS');
+    setRelationType(
+      brandSharingEnabled
+        ? row.ownerType === 'DEALER'
+          ? 'DISTRIBUTOR'
+          : 'OTHERS'
+        : row.ownerType === 'DEALER'
+          ? 'DISTRIBUTOR'
+          : 'STORE',
+    );
+    setCustomRelation('');
     setRelationOpen(row);
   };
 
   const doAddReceiver = async () => {
     const row = relationOpen;
     if (!row) return;
+    const trimmedCustom = customRelation.trim();
+    if (relationType === 'CUSTOM' && !trimmedCustom) {
+      message.warning('请填写自定义关系（customRelation）');
+      return;
+    }
     try {
       await (trpc.merchant as LooseValue).addReceiver.mutate({
         id: row.id,
         relationType,
+        ...(relationType === 'CUSTOM' ? { customRelation: trimmedCustom } : {}),
       });
       message.success('分账接收方已添加');
       setRelationOpen(null);
       queryClient.invalidateQueries();
     } catch (e) {
       message.error(
-        errMsg(e, '添加失败（若提示无权限，通常是品牌主商户号尚未开通连锁品牌分账权限）'),
+        errMsg(
+          e,
+          brandSharingEnabled
+            ? '添加失败（若提示无权限，通常是品牌主商户号尚未开通连锁品牌分账权限）'
+            : '添加失败（请确认服务商已开通普通服务商分账、收款子商户已开通分账）',
+        ),
       );
     }
   };
@@ -293,7 +335,9 @@ export function MerchantListPage() {
     };
     if (bindForm.ownerType === 'STORE') {
       payload.storeId = bindForm.targetId;
-      payload.brandStoreJoined = !bindForm.isDirectOperated && bindForm.brandStoreJoined;
+      payload.brandStoreJoined = brandSharingEnabled
+        ? !bindForm.isDirectOperated && bindForm.brandStoreJoined
+        : false;
     } else {
       payload.dealerId = bindForm.targetId;
     }
@@ -314,103 +358,116 @@ export function MerchantListPage() {
   };
 
   const columns = useMemo<ColumnType<MerchantRow>[]>(
-    () => [
-      {
-        title: '主体',
-        dataIndex: 'ownerType',
-        key: 'ownerType',
-        width: 220,
-        render: (v: MerchantRow['ownerType'], row) => (
-          <Space size={6}>
-            <Tag color={v === 'STORE' ? 'blue' : 'purple'}>{v === 'STORE' ? '门店' : '经销商'}</Tag>
-            {row.isDirectOperated && <Tag color="cyan">直营店</Tag>}
-            <span>{row.store?.name || row.dealer?.name || '—'}</span>
-          </Space>
-        ),
-      },
-      {
-        title: '商户简称',
-        dataIndex: 'merchantShortname',
-        key: 'merchantShortname',
-        width: 140,
-        render: (v: string | null) => v || '—',
-      },
-      {
-        title: '商户全称',
-        dataIndex: 'merchantFullName',
-        key: 'merchantFullName',
-        width: 180,
-        render: (v: string | null) => v || '—',
-      },
-      {
-        title: '绑定来源',
-        dataIndex: 'bindSource',
-        key: 'bindSource',
-        width: 100,
-        render: (v: string) => <BindSourceTag source={v} />,
-      },
-      {
-        title: '申请状态',
-        dataIndex: 'applyState',
-        key: 'applyState',
-        width: 110,
-        render: (v: string | null, row) =>
-          row.isDirectOperated ? <Tag color="cyan">直营免进件</Tag> : <StateTag state={v} />,
-      },
-      {
-        title: '特约商户号',
-        dataIndex: 'subMchid',
-        key: 'subMchid',
-        width: 150,
-        render: (v: string | null, row) =>
-          row.isDirectOperated ? (
-            <Tag color="cyan">共用品牌户</Tag>
-          ) : v ? (
-            <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{v}</span>
-          ) : (
-            '—'
+    () => {
+      const allColumns: ColumnType<MerchantRow>[] = [
+        {
+          title: '主体',
+          dataIndex: 'ownerType',
+          key: 'ownerType',
+          width: 220,
+          render: (v: MerchantRow['ownerType'], row) => (
+            <Space size={6}>
+              <Tag color={v === 'STORE' ? 'blue' : 'purple'}>
+                {v === 'STORE' ? '门店' : '经销商'}
+              </Tag>
+              {row.isDirectOperated && <Tag color="cyan">直营店</Tag>}
+              <span>{row.store?.name || row.dealer?.name || '—'}</span>
+            </Space>
           ),
-      },
-      {
-        title: '品牌工具箱',
-        dataIndex: 'brandStoreJoined',
-        key: 'brandStoreJoined',
-        width: 130,
-        render: (v: boolean, row) => {
-          if (row.ownerType !== 'STORE') return '—';
-          if (row.isDirectOperated) return <Tag color="cyan">直营免</Tag>;
-          if (!row.subMchid) return '—';
-          return (
-            <Switch
-              size="small"
-              checked={v}
-              loading={joinedPendingId === row.id}
-              onChange={(checked) => doToggleJoined(row, checked)}
-            />
-          );
         },
-      },
-      {
-        title: '分账接收方',
-        dataIndex: 'profitSharingStatus',
-        key: 'profitSharingStatus',
-        width: 130,
-        render: (v: string, row) => {
-          if (row.isDirectOperated) return <Tag color="cyan">直营免</Tag>;
-          if (row.ownerType === 'STORE' && row.brandStoreJoined) {
-            return <Tag color="success">已入品牌免加</Tag>;
-          }
-          return v === 'RECEIVER_ADDED' ? (
-            <Tag color="success">已配置</Tag>
-          ) : (
-            <Tag color="default">未配置</Tag>
-          );
+        {
+          title: '商户简称',
+          dataIndex: 'merchantShortname',
+          key: 'merchantShortname',
+          width: 140,
+          render: (v: string | null) => v || '—',
         },
-      },
-      { title: '更新时间', dataIndex: 'updatedAt', key: 'updatedAt', width: 160, render: fmtTime },
-    ],
+        {
+          title: '商户全称',
+          dataIndex: 'merchantFullName',
+          key: 'merchantFullName',
+          width: 180,
+          render: (v: string | null) => v || '—',
+        },
+        {
+          title: '绑定来源',
+          dataIndex: 'bindSource',
+          key: 'bindSource',
+          width: 100,
+          render: (v: string) => <BindSourceTag source={v} />,
+        },
+        {
+          title: '申请状态',
+          dataIndex: 'applyState',
+          key: 'applyState',
+          width: 110,
+          render: (v: string | null, row) =>
+            row.isDirectOperated ? <Tag color="cyan">直营免进件</Tag> : <StateTag state={v} />,
+        },
+        {
+          title: '特约商户号',
+          dataIndex: 'subMchid',
+          key: 'subMchid',
+          width: 150,
+          render: (v: string | null, row) =>
+            row.isDirectOperated ? (
+              <Tag color="cyan">共用品牌户</Tag>
+            ) : v ? (
+              <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{v}</span>
+            ) : (
+              '—'
+            ),
+        },
+        {
+          title: '品牌工具箱',
+          dataIndex: 'brandStoreJoined',
+          key: 'brandStoreJoined',
+          width: 130,
+          render: (v: boolean, row) => {
+            if (row.ownerType !== 'STORE') return '—';
+            if (row.isDirectOperated) return <Tag color="cyan">直营免</Tag>;
+            if (!row.subMchid) return '—';
+            return (
+              <Switch
+                size="small"
+                checked={v}
+                loading={joinedPendingId === row.id}
+                onChange={(checked) => doToggleJoined(row, checked)}
+              />
+            );
+          },
+        },
+        {
+          title: '分账接收方',
+          dataIndex: 'profitSharingStatus',
+          key: 'profitSharingStatus',
+          width: 130,
+          render: (v: string, row) => {
+            if (row.isDirectOperated) return <Tag color="cyan">直营免</Tag>;
+            if (brandSharingEnabled && row.ownerType === 'STORE' && row.brandStoreJoined) {
+              return <Tag color="success">已入品牌免加</Tag>;
+            }
+            return v === 'RECEIVER_ADDED' ? (
+              <Tag color="success">已配置</Tag>
+            ) : (
+              <Tag color="default">未配置</Tag>
+            );
+          },
+        },
+        {
+          title: '更新时间',
+          dataIndex: 'updatedAt',
+          key: 'updatedAt',
+          width: 160,
+          render: fmtTime,
+        },
+      ];
+      return brandSharingEnabled
+        ? allColumns
+        : allColumns.filter((column) => column.key !== 'brandStoreJoined');
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [joinedPendingId, detailId],
+    [joinedPendingId, detailId, brandSharingEnabled],
   );
 
   return (
@@ -438,7 +495,7 @@ export function MerchantListPage() {
           },
         ]}
         renderRowActions={(record) => {
-          const exempt = isReceiverExempt(record);
+          const exempt = isReceiverExempt(record, brandSharingEnabled);
           return (
             <Space size={0}>
               <Button type="link" size="small" onClick={() => openDetail(record)}>
@@ -481,7 +538,8 @@ export function MerchantListPage() {
                 <StateTag state={detail.applyState} />
                 <BindSourceTag source={detail.bindSource} />
                 {detail.isDirectOperated && <Tag color="cyan">直营店（共用品牌户）</Tag>}
-                {detail.ownerType === 'STORE' &&
+                {brandSharingEnabled &&
+                  detail.ownerType === 'STORE' &&
                   detail.brandStoreJoined &&
                   !detail.isDirectOperated && <Tag color="success">已入品牌（免加接收方）</Tag>}
                 {detail.subMchid && (
@@ -491,7 +549,7 @@ export function MerchantListPage() {
                   分账接收方：
                   {detail.isDirectOperated
                     ? '直营免'
-                    : detail.ownerType === 'STORE' && detail.brandStoreJoined
+                    : brandSharingEnabled && detail.ownerType === 'STORE' && detail.brandStoreJoined
                       ? '已入品牌免加'
                       : detail.profitSharingStatus === 'RECEIVER_ADDED'
                         ? '已配置'
@@ -519,15 +577,30 @@ export function MerchantListPage() {
         okText="确认添加"
       >
         <Space direction="vertical" style={{ width: '100%' }}>
-          <Typography.Text>
-            连锁品牌分账：将该特约商户号加为品牌主商户号的分账接收方。前置条件：品牌主商户号已开通连锁品牌分账权限。经销商默认选「分销商」，未通过品牌工具箱入品牌的门店默认选「其他」。
-          </Typography.Text>
+          {brandSharingEnabled ? (
+            <Typography.Text>
+              连锁品牌分账：将该特约商户号加为品牌主商户号的分账接收方。前置条件：品牌主商户号已开通连锁品牌分账权限。经销商默认选「分销商」，未通过品牌工具箱入品牌的门店默认选「其他」。
+            </Typography.Text>
+          ) : (
+            <Typography.Text>
+              普通服务商分账：将该特约商户号加为收款子商户（WX_PAY_SUB_MCH_ID）的分账接收方。前置条件：服务商已开通服务商分账、收款子商户已在商户平台开通分账并完成授权；商户全称须与微信登记全称一致。经销商默认选「分销商」，门店默认选「门店」。
+            </Typography.Text>
+          )}
           <Select
             style={{ width: '100%' }}
             value={relationType}
             onChange={setRelationType}
-            options={RELATION_TYPE_OPTIONS}
+            options={
+              brandSharingEnabled ? BRAND_RELATION_TYPE_OPTIONS : STANDARD_RELATION_TYPE_OPTIONS
+            }
           />
+          {!brandSharingEnabled && relationType === 'CUSTOM' && (
+            <Input
+              placeholder="自定义关系（customRelation，如：区域代理）"
+              value={customRelation}
+              onChange={(e) => setCustomRelation(e.target.value)}
+            />
+          )}
         </Space>
       </Modal>
       <Drawer
@@ -605,7 +678,7 @@ export function MerchantListPage() {
                 onChange={(e) => setBindForm((prev) => ({ ...prev, subMchid: e.target.value }))}
               />
               <Input
-                placeholder="商户全称（营业执照全称；连锁品牌分账必填）"
+                placeholder="商户全称（营业执照全称；添加分账接收方时必填，须与微信登记全称一致）"
                 value={bindForm.merchantFullName}
                 onChange={(e) =>
                   setBindForm((prev) => ({ ...prev, merchantFullName: e.target.value }))
@@ -620,7 +693,7 @@ export function MerchantListPage() {
               />
             </>
           )}
-          {bindForm.ownerType === 'STORE' && !bindForm.isDirectOperated && (
+          {brandSharingEnabled && bindForm.ownerType === 'STORE' && !bindForm.isDirectOperated && (
             <Checkbox
               checked={bindForm.brandStoreJoined}
               onChange={(e) =>

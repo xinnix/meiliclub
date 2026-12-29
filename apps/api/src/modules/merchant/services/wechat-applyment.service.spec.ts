@@ -87,6 +87,58 @@ describe('连锁品牌分账接收方接口（POST /v3/brand/profitsharing/recei
     // 仅 1 个入参（请求体），不传 headers，因此不会携带 Wechatpay-Serial
     expect(post.mock.calls[0]).toHaveLength(1);
   });
+
+  it('addStandardProfitSharingReceiver：name RSAES-OAEP 加密、带 Wechatpay-Serial 头、CUSTOM 带 custom_relation', async () => {
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: 'spki', format: 'pem' },
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    });
+    const values: Record<string, string> = {
+      WX_PAY_SP_MCH_ID: '1900000108',
+      WX_PAY_SP_API_KEY: 'v3key',
+      WX_PAY_SP_SERIAL_NO: 'SP_SERIAL_NO',
+      WX_PAY_SP_PRIVATE_KEY_PEM: privateKey,
+      WX_PAY_SP_PUBLIC_KEY_ID: 'PUB_KEY_ID_TEST',
+      WX_PAY_SP_PUBLIC_KEY_PEM: publicKey,
+    };
+    const settings: any = {
+      getVersion: vi.fn(() => 1),
+      get: vi.fn((key: string) => values[key] ?? ''),
+    };
+    const service = new WechatApplymentService(settings);
+    const post = vi.fn(async () => ({ data: {} }));
+    (service as any).cfgVersion = 1;
+    (service as any).isConfigured = true;
+    (service as any).publicKeyId = 'PUB_KEY_ID_TEST';
+    (service as any).wxpay = {
+      v3: { profitsharing: { receivers: { add: { post } } } },
+    };
+
+    await service.addStandardProfitSharingReceiver({
+      subMchid: '1900000108',
+      appid: 'wx1234567890abcdef',
+      account: '1900000900',
+      name: '厦门经销商有限公司',
+      relationType: 'CUSTOM',
+      customRelation: '区域代理',
+    });
+
+    expect(post).toHaveBeenCalledTimes(1);
+    const [body, config] = post.mock.calls[0] as unknown as [any, any];
+    expect(body).toMatchObject({
+      sub_mchid: '1900000108',
+      appid: 'wx1234567890abcdef',
+      type: 'MERCHANT_ID',
+      account: '1900000900',
+      relation_type: 'CUSTOM',
+      custom_relation: '区域代理',
+    });
+    expect(body.name).not.toBe('厦门经销商有限公司');
+    expect(typeof body.name).toBe('string');
+    expect(body.name.length).toBeGreaterThan(20);
+    expect(config).toEqual({ headers: { 'Wechatpay-Serial': 'PUB_KEY_ID_TEST' } });
+  });
 });
 
 describe('WechatApplymentService 私钥 PEM 加固', () => {

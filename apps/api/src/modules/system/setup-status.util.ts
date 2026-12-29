@@ -391,6 +391,7 @@ const PAY_LABELS: Record<string, string> = {
   WX_PAY_PUBLIC_KEY_ID: '微信支付公钥 ID（WX_PAY_PUBLIC_KEY_ID）',
   WX_PAY_PUBLIC_KEY_PEM: '微信支付公钥 PEM（WX_PAY_PUBLIC_KEY_PEM）',
   WX_PAY_SUB_MCH_ID: '特约商户号（WX_PAY_SUB_MCH_ID）',
+  WX_PAY_SP_BRAND_MCH_NAME: '品牌（服务商）商户全称（WX_PAY_SP_BRAND_MCH_NAME）',
   WX_PAY_SP_MCH_ID: '服务商商户号（WX_PAY_SP_MCH_ID）',
   WX_PAY_SP_API_KEY: '服务商 APIv3 密钥（WX_PAY_SP_API_KEY）',
   WX_PAY_SP_SERIAL_NO: '服务商证书序列号（WX_PAY_SP_SERIAL_NO）',
@@ -408,6 +409,9 @@ function derivePayment(
   val: (key: string) => string,
 ): PassiveResult {
   const payMode: PayMode = val('WX_PAY_MODE').toLowerCase() === 'partner' ? 'partner' : 'direct';
+  const rawBrandSharingEnabled = val('WX_PAY_BRAND_SHARING_ENABLED').toLowerCase() === 'true';
+  // 仅 partner 模式生效；direct 模式下按未开启处理（与分账引擎门禁同口径）
+  const brandSharingEnabled = payMode === 'partner' && rawBrandSharingEnabled;
   const warnings: string[] = [];
   const blockers: string[] = [];
   const missing: string[] = [];
@@ -418,6 +422,11 @@ function derivePayment(
   };
 
   if (payMode === 'direct') {
+    if (rawBrandSharingEnabled) {
+      warnings.push(
+        'WX_PAY_BRAND_SHARING_ENABLED=true 仅在 WX_PAY_MODE=partner 时生效，direct 模式下按未开启处理',
+      );
+    }
     for (const key of [
       'WX_PAY_APP_ID',
       'WX_PAY_MCH_ID',
@@ -433,14 +442,16 @@ function derivePayment(
       '微信支付公钥 PEM（或公钥/平台证书路径）',
     );
   } else {
-    for (const key of [
+    const partnerRequiredKeys = [
       'WX_PAY_APP_ID',
       'WX_PAY_SUB_MCH_ID',
       'WX_PAY_SP_MCH_ID',
       'WX_PAY_SP_API_KEY',
       'WX_PAY_SP_SERIAL_NO',
       'WX_PAY_SP_PUBLIC_KEY_ID',
-    ]) {
+      ...(brandSharingEnabled ? ['WX_PAY_SP_BRAND_MCH_NAME'] : []),
+    ];
+    for (const key of partnerRequiredKeys) {
       if (!val(key)) missing.push(PAY_LABELS[key] ?? key);
     }
     requireOneOf(
@@ -498,6 +509,7 @@ function derivePayment(
     ready: blockers.length === 0,
     metrics: {
       payMode,
+      brandSharingEnabled,
       missing,
       appIdMatch,
       privateKeyConfigured: privateKeyCheck.configured,

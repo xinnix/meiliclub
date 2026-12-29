@@ -376,7 +376,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'text',
         isSecret: false,
         optional: true,
-        help: 'partner 模式必填：本品牌子公司在服务商下的收款特约商户号（sub_mchid，同时是连锁品牌分账的 brand_mchid，也是品牌收款/未命中规则/回落时的收款方）。分账规则声明 STORE 且归属门店为已进件的独立主体时改由门店特约商户号收款。direct 模式留空',
+        help: 'partner 模式必填：普通服务商分账模式下为收款子商户号（sub_mchid，单一下级子商户）；开启连锁品牌分账后为品牌主商户号（brand_mchid），同时是品牌收款/未命中规则/回落时的收款方。分账规则声明 STORE 且归属门店为已进件的独立主体时改由门店特约商户号收款（仅连锁品牌分账）。direct 模式留空',
       },
       {
         key: 'WX_PAY_SUB_APP_ID',
@@ -385,6 +385,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         optional: true,
         help: '仅 partner 模式方式 B（>5 品牌、子商户绑定独立 AppID）填写。留空 = 方式 A：直接用 WX_PAY_APP_ID 作为 sp_appid，下单传 payer.sp_openid',
+      },
+      {
+        key: 'WX_PAY_BRAND_SHARING_ENABLED',
+        label: '连锁品牌分账（品牌分账）',
+        type: 'boolean',
+        isSecret: false,
+        defaultValue: 'false',
+        optional: true,
+        help: '仅 WX_PAY_MODE=partner 时生效。关闭（默认）= 普通服务商分账（/v3/profitsharing/*），无需 WX_PAY_SP_BRAND_MCH_NAME；开启 = 连锁品牌分账（/v3/brand/profitsharing/*），开启后必填 WX_PAY_SP_BRAND_MCH_NAME（品牌（服务商）商户全称）与 WX_PAY_SUB_MCH_ID（品牌主商户号 brand_mchid）',
       },
       {
         key: 'WX_PAY_MCH_ID',
@@ -544,7 +553,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         label: '品牌（服务商）商户全称',
         type: 'text',
         isSecret: false,
-        help: '品牌子公司商户全称（与 WX_PAY_SUB_MCH_ID 一致）：连锁品牌分账添加接收方 / 请求分账时须与微信登记全称一致',
+        help: '开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED=true）时必填：品牌子公司商户全称（与 WX_PAY_SUB_MCH_ID 一致），连锁品牌分账添加接收方 / 请求分账时须与微信登记全称一致；普通服务商分账模式无需填写',
         optional: true,
       },
       {
@@ -2016,11 +2025,11 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
   },
   {
     key: 'profit_sharing',
-    domain: 'rules',
+    domain: 'payment',
     kind: 'business',
     label: '三方分账',
     description:
-      '品牌 / 经销商 / 门店 / 美容师分账与连锁品牌真实分账：一条规则声明「资金进入主体（收款主体 payeeType）」并填写其余三方比例，优先级 PRODUCT > CATEGORY > DEFAULT；收款主体决定余款方（BRAND 品牌收款：品牌得余款、品牌列恒 0，校验经销商+门店+美容师；STORE 门店收款：门店得余款、门店列恒 0，校验品牌+经销商+美容师）；支付路由按命中的规则收款主体决定收款特约商户号（仅 partner 模式；未命中规则一律品牌收款）。美容师份额仅记账与线下结算，不自动发起微信分账。PROFIT_SHARING_ENABLED 默认关闭，关闭时下单不传分账冻结标识、引擎完全空跑；开启必须 WX_PAY_MODE=partner（下单冻结标识与分账引擎同开关同批生效，绝不允许只冻不分）',
+      '品牌 / 经销商 / 门店 / 美容师分账与真实分账：一条规则声明「资金进入主体（收款主体 payeeType）」并填写其余三方比例，优先级 PRODUCT > CATEGORY > DEFAULT；收款主体决定余款方（BRAND 品牌收款：品牌得余款、品牌列恒 0，校验经销商+门店+美容师；STORE 门店收款：门店得余款、门店列恒 0，校验品牌+经销商+美容师；STORE 仅开启 WX_PAY_BRAND_SHARING_ENABLED 的连锁品牌分账模式可用）；支付路由按命中的规则收款主体决定收款特约商户号（仅 partner 模式；未命中规则一律品牌收款；普通服务商分账模式恒为单一收款子商户）。美容师份额仅记账与线下结算，不自动发起微信分账。PROFIT_SHARING_ENABLED 默认关闭，关闭时下单不传分账冻结标识、引擎完全空跑；开启必须 WX_PAY_MODE=partner（下单冻结标识与分账引擎同开关同批生效，绝不允许只冻不分）',
     fields: [
       {
         key: 'PROFIT_SHARING_CAP_BPS',
@@ -2028,7 +2037,7 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         type: 'number',
         isSecret: false,
         defaultValue: '5000',
-        help: '同一订单非余款方各级比例合计上限（基点，5000 = 50%），默认 5000：品牌收款校验 经销商 + 门店 + 美容师，门店收款校验 品牌 + 经销商 + 美容师；规则保存与记账算账共用同一校验（validateRuleRates），超上限保存即拒绝、算账拒绝记账并告警；收款方列不参与校验与计算（保存时归零）',
+        help: '同一订单非余款方各级比例合计上限（基点，5000 = 50%），默认 5000：品牌收款校验 经销商 + 门店 + 美容师，门店收款校验 品牌 + 经销商 + 美容师；规则保存与记账算账共用同一校验（validateRuleRates），超上限保存即拒绝、算账拒绝记账并告警；收款方列不参与校验与计算（保存时归零）。普通服务商分账模式下实际上限以子商户商户平台「分账授权」为准（通常 30%）；连锁品牌分账模式默认 30%，品牌认证后可申请 50%',
         placeholder: '5000',
         optional: true,
       },

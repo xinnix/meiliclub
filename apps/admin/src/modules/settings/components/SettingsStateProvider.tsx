@@ -3,6 +3,7 @@ import { message } from 'antd';
 import type { SettingDomain, SettingFieldView } from '@meiliclub/shared';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import type { Edits, GroupState } from '../types';
+import { validatePaymentSave } from '../payment-sections';
 import { SettingsContext, type SettingsContextValue } from './useSettings';
 import type { LooseValue } from '../../../types/api';
 
@@ -64,6 +65,11 @@ export const SettingsStateProvider = ({ children }: { children: ReactNode }) => 
         if (edits[field.key] !== undefined) {
           values[field.key] = edits[field.key];
         }
+      }
+      const validationError = validatePaymentSave(groupKey, groups, edits);
+      if (validationError) {
+        message.error(validationError);
+        return;
       }
       setSavingGroup(groupKey);
       try {

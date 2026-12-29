@@ -4646,6 +4646,8 @@ export {
   MerchantAccountValidationSchema,
   BRAND_PROFIT_SHARING_RELATION_TYPES,
   BrandProfitSharingRelationTypeSchema,
+  STANDARD_PROFIT_SHARING_RELATION_TYPES,
+  StandardProfitSharingRelationTypeSchema,
   MerchantBindSourceSchema,
   MerchantManualBindSchema,
 } from './merchant.js';
@@ -4658,6 +4660,7 @@ export type {
   MerchantAuditDetailItem,
   MerchantAccountValidation,
   BrandProfitSharingRelationType,
+  StandardProfitSharingRelationType,
   MerchantBindSource,
   MerchantManualBindInput,
 } from './merchant.js';

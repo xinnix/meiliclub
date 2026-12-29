@@ -85,3 +85,39 @@ describe('settings-catalog 员工通知推送双模式（direct | mono）', () =
     expect(brand.placeholder).toBe('例如：美丽俱乐部');
   });
 });
+
+describe('settings-catalog 分账模式开关与分组域', () => {
+  it('WX_PAY_BRAND_SHARING_ENABLED 登记于 wepay 组：boolean、默认 false、可选、非密钥', () => {
+    const wepay = SETTING_GROUPS.find((g) => g.key === 'wepay')!;
+    const field = wepay.fields.find((f) => f.key === 'WX_PAY_BRAND_SHARING_ENABLED')!;
+    expect(field).toBeDefined();
+    expect(field.label).toBe('连锁品牌分账（品牌分账）');
+    expect(field.type).toBe('boolean');
+    expect(field.isSecret).toBe(false);
+    expect(field.defaultValue).toBe('false');
+    expect(field.optional).toBe(true);
+    expect(field.help).toContain('WX_PAY_MODE=partner');
+    expect(field.help).toContain('/v3/profitsharing/*');
+    expect(field.help).toContain('/v3/brand/profitsharing/*');
+  });
+
+  it('profit_sharing 组迁入 payment 域（支付与分账参数 Tab），rules 域仍有其他分组', () => {
+    const domainOf = (key: string) => SETTING_GROUPS.find((g) => g.key === key)?.domain;
+    expect(domainOf('profit_sharing')).toBe('payment');
+    expect(SETTING_GROUPS.some((g) => g.domain === 'rules')).toBe(true);
+  });
+
+  it('WX_PAY_SUB_MCH_ID label/help 区分普通服务商与连锁品牌两种口径', () => {
+    const wepay = SETTING_GROUPS.find((g) => g.key === 'wepay')!;
+    const field = wepay.fields.find((f) => f.key === 'WX_PAY_SUB_MCH_ID')!;
+    expect(field.help).toContain('收款子商户号');
+    expect(field.help).toContain('brand_mchid');
+  });
+
+  it('WX_PAY_SP_BRAND_MCH_NAME 为可选字段（仅开启品牌分账时才必填，由保存校验约束）', () => {
+    const sp = SETTING_GROUPS.find((g) => g.key === 'wepay_sp')!;
+    const field = sp.fields.find((f) => f.key === 'WX_PAY_SP_BRAND_MCH_NAME')!;
+    expect(field.optional).toBe(true);
+    expect(field.help).toContain('WX_PAY_BRAND_SHARING_ENABLED=true');
+  });
+});

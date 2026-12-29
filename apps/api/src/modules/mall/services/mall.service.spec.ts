@@ -46,6 +46,12 @@ function createMallService() {
   const orderService = {
     createMiniappOrder: vi.fn(async (args: any) => ({ orderNo: 'WS20260909AAAAAA', ...args })),
   };
+  const settingsValues: Record<string, string> = {
+    WX_PAY_BRAND_SHARING_ENABLED: 'true',
+  };
+  const settings = {
+    get: vi.fn((key: string) => settingsValues[key]),
+  };
   const wechatPayService = {
     createOrder: vi.fn(async () => 'prepay_id_demo'),
     getPayParams: vi.fn(() => ({
@@ -57,7 +63,12 @@ function createMallService() {
     })),
   };
 
-  const service = new MallService(prisma, orderService as any, wechatPayService as any);
+  const service = new MallService(
+    prisma,
+    orderService as any,
+    wechatPayService as any,
+    settings as any,
+  );
   return {
     service,
     prisma,
@@ -69,6 +80,7 @@ function createMallService() {
     orderService,
     wechatPayService,
     profitSharingRule,
+    settingsValues,
   };
 }
 
@@ -635,6 +647,29 @@ describe('MallService 支付', () => {
         where: { id: 'o1' },
         data: { paySubMchid: STORE_MCH },
       });
+    });
+
+    it('普通服务商分账模式（品牌分账关闭）：规则 STORE 忽略门店独立收款，回落品牌子商户并告警', async () => {
+      mockPartner([rule()]);
+      ctx.settingsValues.WX_PAY_BRAND_SHARING_ENABLED = 'false';
+      mockOrder({ attributionStoreId: 'store_1' });
+      ctx.store.findUnique.mockResolvedValue({
+        id: 'store_1',
+        merchant: { subMchid: STORE_MCH, isDirectOperated: false },
+      });
+      const warnSpy = vi.spyOn((ctx.service as any).logger, 'warn').mockImplementation(() => {});
+
+      await ctx.service.prepay('u1', 'WS1');
+
+      expect(ctx.wechatPayService.createOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ subMchid: BRAND_MCH }),
+      );
+      expect(ctx.order.update).toHaveBeenCalledWith({
+        where: { id: 'o1' },
+        data: { paySubMchid: BRAND_MCH },
+      });
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('BRAND_SHARING_DISABLED'));
+      warnSpy.mockRestore();
     });
 
     it('规则命中优先级 PRODUCT > CATEGORY > DEFAULT：按商品命中 STORE 规则', async () => {

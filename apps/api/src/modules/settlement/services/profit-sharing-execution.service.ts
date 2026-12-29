@@ -244,6 +244,27 @@ export class ProfitSharingExecutionService {
     return this.getWxPayMode() === 'partner';
   }
 
+  /**
+   * 连锁品牌分账开关（WX_PAY_BRAND_SHARING_ENABLED，默认 false = 普通服务商分账）：
+   *   false → /v3/profitsharing/* 普通服务商分账 API 族；
+   *   true  → /v3/brand/profitsharing/* 连锁品牌分账 API 族。
+   */
+  isBrandSharingEnabled(): boolean {
+    try {
+      return parseBoolean(this.settings?.get?.('WX_PAY_BRAND_SHARING_ENABLED'));
+    } catch {
+      return false;
+    }
+  }
+
+  private getPayAppId(): string {
+    try {
+      return (this.settings?.get?.('WX_PAY_APP_ID') || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
   /** 下单冻结与引擎执行共用门禁：开启且 partner 模式才生效；错配仅告警并按未开启处理 */
   isActive(): boolean {
     const enabled = this.isEnabled();
@@ -347,6 +368,7 @@ export class ProfitSharingExecutionService {
       enabled,
       wxPayMode: this.getWxPayMode(),
       partnerMode,
+      brandSharingEnabled: this.isBrandSharingEnabled(),
       effectiveEnabled: enabled && partnerMode,
       afterSaleDays: this.getAfterSaleDays(),
       maxRetry: this.getMaxRetry(),
@@ -536,7 +558,6 @@ export class ProfitSharingExecutionService {
     const orderWhere: Record<string, any> = {
       status: 'COMPLETED',
       profitSharable: true,
-      paySubMchid: { not: null },
       totalAmountFen: { gt: 0 },
       confirmedAt: { lte: cutoff },
     };
@@ -577,18 +598,21 @@ export class ProfitSharingExecutionService {
         if (!ledger) continue;
         if (ledger.status !== 'PENDING') continue;
 
+        const brandSharingEnabled = this.isBrandSharingEnabled();
         const brandMchid = this.getBrandMchid();
-        const payeeSubMchid = String(order.paySubMchid ?? '').trim();
-        if (!payeeSubMchid) continue;
-        if (!brandMchid) {
+        // 出资子商户号：订单收款快照 order.paySubMchid 优先，回落 WX_PAY_SUB_MCH_ID
+        const payeeSubMchid = String(order.paySubMchid ?? '').trim() || brandMchid;
+        if (brandSharingEnabled ? !brandMchid : !payeeSubMchid) {
           const failedRecord = await this.createConfigFailedRecord(
             order,
             ledger,
-            '',
+            brandSharingEnabled ? '' : brandMchid,
             payeeSubMchid,
             {
               code: PROFIT_SHARING_EXEC_ERRORS.CONFIG_ERROR,
-              msg: '未配置品牌主商户号（WX_PAY_SUB_MCH_ID），无法发起分账，请在管理后台「平台参数 → 微信支付」配置',
+              msg: brandSharingEnabled
+                ? '未配置品牌主商户号（WX_PAY_SUB_MCH_ID），无法发起分账，请在管理后台「平台参数 → 微信支付」配置'
+                : '未配置收款子商户号（order.paySubMchid 与 WX_PAY_SUB_MCH_ID 均为空），无法发起分账，请在管理后台「平台参数 → 微信支付」配置',
             },
           );
           if (failedRecord?.id) result.createdIds.add(failedRecord.id);
@@ -614,7 +638,7 @@ export class ProfitSharingExecutionService {
           continue;
         }
 
-        const payeeType = this.resolvePayeeType(ledger);
+        const payeeType = this.resolvePayeeType(ledger, order.orderNo);
         this.logDeclaredPayeeMismatch(ledger, order.orderNo, payeeType);
         const resolved = await this.resolveReceivers(ledger, order.orderNo, {
           brandMchid,
@@ -764,8 +788,14 @@ export class ProfitSharingExecutionService {
   // 接收方解析（ledger 金额唯一口径 + Merchant 台账商户号/全称）
   // ============================================
 
-  private resolvePayeeType(ledger: any): 'BRAND' | 'STORE' {
-    return ledger?.payeeType === 'STORE' ? 'STORE' : 'BRAND';
+  private resolvePayeeType(ledger: any, orderNo?: string): 'BRAND' | 'STORE' {
+    if (ledger?.payeeType !== 'STORE') return 'BRAND';
+    if (this.isBrandSharingEnabled()) return 'STORE';
+    // 普通服务商分账只支持单一收款子商户：历史 STORE 流水回落品牌口径并记告警
+    this.logger.warn(
+      `[分账收款主体回落] order=${orderNo ?? ledger?.orderNo ?? ''} 历史 STORE 流水在普通服务商分账模式下回落品牌收款（需开启连锁品牌分账 WX_PAY_BRAND_SHARING_ENABLED 才支持门店独立收款）`,
+    );
+    return 'BRAND';
   }
 
   /** 规则声明的收款主体（兼容旧快照：无 declaredPayeeType 时回退 rule.payeeType；均无返回 null） */
@@ -1046,20 +1076,33 @@ export class ProfitSharingExecutionService {
       return updated;
     }
     try {
-      const res = await this.partnerClient!.brandProfitSharingRequest({
-        brandMchid: record.brandMchid,
-        subMchid: resolvePayeeSubMchid(record),
-        transactionId: record.transactionId,
-        outOrderNo: record.outOrderNo,
-        receivers: receivers.slice(0, 50).map((r) => ({
-          type: r.type || 'MERCHANT_ID',
-          account: r.account,
-          name: r.name ?? '',
-          amount: r.amountFen,
-          description: r.description,
-        })),
-        finish: true,
-      });
+      const subMchid = resolvePayeeSubMchid(record);
+      const receiverPayload = receivers.slice(0, 50).map((r) => ({
+        type: r.type || 'MERCHANT_ID',
+        account: r.account,
+        name: r.name ?? '',
+        amount: r.amountFen,
+        description: r.description,
+      }));
+      const res = this.isBrandSharingEnabled()
+        ? await this.partnerClient!.brandProfitSharingRequest({
+            brandMchid: record.brandMchid,
+            subMchid,
+            transactionId: record.transactionId,
+            outOrderNo: record.outOrderNo,
+            receivers: receiverPayload,
+            finish: true,
+          })
+        : await this.partnerClient!.standardProfitSharingRequest({
+            subMchid,
+            ...(receiverPayload.some((r) => r.type !== 'MERCHANT_ID')
+              ? { appid: this.getPayAppId() }
+              : {}),
+            transactionId: record.transactionId,
+            outOrderNo: record.outOrderNo,
+            receivers: receiverPayload,
+            unfreezeUnsplit: true,
+          });
       return this.applyOrderResponse(record, res, new Date(), true);
     } catch (err) {
       this.logger.warn(
@@ -1082,12 +1125,15 @@ export class ProfitSharingExecutionService {
 
   private async executeUnfreeze(record: any): Promise<any> {
     try {
-      const res = await this.partnerClient!.brandProfitSharingUnfreeze({
+      const unfreezeInput = {
         subMchid: resolvePayeeSubMchid(record),
         transactionId: record.transactionId,
         outOrderNo: record.outOrderNo,
         description: `分账完结-${record.orderNo}`,
-      });
+      };
+      const res = this.isBrandSharingEnabled()
+        ? await this.partnerClient!.brandProfitSharingUnfreeze(unfreezeInput)
+        : await this.partnerClient!.standardProfitSharingUnfreeze(unfreezeInput);
       const updated = await this.prisma.profitSharingOrder.update({
         where: { id: record.id },
         data: {
@@ -1343,11 +1389,14 @@ export class ProfitSharingExecutionService {
 
   private async pollOrderRecord(record: any, now: Date): Promise<any> {
     try {
-      const res = await this.partnerClient!.brandProfitSharingQuery({
+      const queryInput = {
         subMchid: resolvePayeeSubMchid(record),
         transactionId: record.transactionId,
         outOrderNo: record.outOrderNo,
-      });
+      };
+      const res = this.isBrandSharingEnabled()
+        ? await this.partnerClient!.brandProfitSharingQuery(queryInput)
+        : await this.partnerClient!.standardProfitSharingQuery(queryInput);
       return this.applyOrderResponse(record, res, now, false);
     } catch (err) {
       this.logger.warn(`分账查单失败 out=${record.outOrderNo}: ${errorMsgOf(err)}`);
@@ -1405,14 +1454,16 @@ export class ProfitSharingExecutionService {
       const brandMchid = String(record.brandMchid || '').trim() || this.getBrandMchid();
       const payeeSubMchid =
         resolvePayeeSubMchid({ payeeSubMchid: record.payeeSubMchid, brandMchid }) || brandMchid;
-      if (!brandMchid) {
+      const brandSharingEnabled = this.isBrandSharingEnabled();
+      if (brandSharingEnabled ? !brandMchid : !payeeSubMchid) {
         const updated = await this.prisma.profitSharingOrder.update({
           where: { id: record.id },
           data: {
             status: 'FAILED',
             lastErrorCode: PROFIT_SHARING_EXEC_ERRORS.CONFIG_ERROR,
-            lastErrorMsg:
-              '未配置品牌主商户号（WX_PAY_SUB_MCH_ID），无法发起分账，请在管理后台「平台参数 → 微信支付」配置',
+            lastErrorMsg: brandSharingEnabled
+              ? '未配置品牌主商户号（WX_PAY_SUB_MCH_ID），无法发起分账，请在管理后台「平台参数 → 微信支付」配置'
+              : '未配置收款子商户号（order.paySubMchid 与 WX_PAY_SUB_MCH_ID 均为空），无法发起分账，请在管理后台「平台参数 → 微信支付」配置',
             retryCount: { increment: 1 },
           },
         });
@@ -1426,7 +1477,7 @@ export class ProfitSharingExecutionService {
           where: { orderId: record.orderId },
         });
         if (ledger) {
-          const payeeType = this.resolvePayeeType(ledger);
+          const payeeType = this.resolvePayeeType(ledger, record.orderNo);
           this.logDeclaredPayeeMismatch(ledger, record.orderNo, payeeType);
           const resolved = await this.resolveReceivers(ledger, record.orderNo, {
             brandMchid,
@@ -1592,14 +1643,17 @@ export class ProfitSharingExecutionService {
 
   private async executeReturn(returnRecord: any, record: any): Promise<any> {
     try {
-      const res = await this.partnerClient!.brandProfitSharingReturn({
+      const returnInput = {
         subMchid: resolvePayeeSubMchid(record),
         outOrderNo: record.outOrderNo,
         outReturnNo: returnRecord.outReturnNo,
         returnMchid: returnRecord.receiverAccount,
         amount: returnRecord.amountFen,
         description: returnRecord.description,
-      });
+      };
+      const res = this.isBrandSharingEnabled()
+        ? await this.partnerClient!.brandProfitSharingReturn(returnInput)
+        : await this.partnerClient!.standardProfitSharingReturn(returnInput);
       const evaluation = evaluateBrandProfitSharingReturnResponse(res);
       return this.prisma.profitSharingReturn.update({
         where: { id: returnRecord.id },
@@ -1683,11 +1737,14 @@ export class ProfitSharingExecutionService {
     });
     if (!record) return returnRecord;
     try {
-      const res = await this.partnerClient!.brandProfitSharingReturnQuery({
+      const returnQueryInput = {
         subMchid: resolvePayeeSubMchid(record),
         outReturnNo: returnRecord.outReturnNo,
         outOrderNo: returnRecord.outOrderNo,
-      });
+      };
+      const res = this.isBrandSharingEnabled()
+        ? await this.partnerClient!.brandProfitSharingReturnQuery(returnQueryInput)
+        : await this.partnerClient!.standardProfitSharingReturnQuery(returnQueryInput);
       const evaluation = evaluateBrandProfitSharingReturnResponse(res);
       return this.prisma.profitSharingReturn.update({
         where: { id: returnRecord.id },
@@ -1878,11 +1935,10 @@ export class ProfitSharingExecutionService {
     let hashValue: string | undefined;
     try {
       const subMchid = (this.settings?.get?.('WX_PAY_SUB_MCH_ID') || '').trim() || undefined;
-      const applied = await this.partnerClient!.brandProfitSharingBillApply({
-        billDate,
-        subMchid,
-        tarType: 'GZIP',
-      });
+      const billInput = { billDate, subMchid, tarType: 'GZIP' as const };
+      const applied = this.isBrandSharingEnabled()
+        ? await this.partnerClient!.brandProfitSharingBillApply(billInput)
+        : await this.partnerClient!.standardProfitSharingBillApply(billInput);
       downloadUrl = applied?.download_url;
       hashType = applied?.hash_type;
       hashValue = applied?.hash_value;
@@ -1902,10 +1958,13 @@ export class ProfitSharingExecutionService {
 
     let downloaded: { text: string; sha256: string };
     try {
-      downloaded = await this.partnerClient!.brandProfitSharingBillDownload(downloadUrl, {
-        hashType,
-        hashValue,
-      });
+      const downloadExpected = { hashType, hashValue };
+      downloaded = this.isBrandSharingEnabled()
+        ? await this.partnerClient!.brandProfitSharingBillDownload(downloadUrl, downloadExpected)
+        : await this.partnerClient!.standardProfitSharingBillDownload(
+            downloadUrl,
+            downloadExpected,
+          );
       bill = await this.prisma.profitSharingBill.update({
         where: { id: bill.id },
         data: {

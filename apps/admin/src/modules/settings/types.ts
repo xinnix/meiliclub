@@ -22,6 +22,12 @@ export interface SettingSection {
   title: string;
   description?: string;
   fieldKeys: string[];
+  /** 默认折叠（高级项等次要配置） */
+  collapsed?: boolean;
+  /** 分段级提示（如分账模式说明） */
+  notice?: string;
+  /** 当前模式下必填的字段 key（渲染必填标识 + 用于配置概览待补清单） */
+  requiredKeys?: string[];
 }
 
 /** 分组配置完成度 → antd Badge status */

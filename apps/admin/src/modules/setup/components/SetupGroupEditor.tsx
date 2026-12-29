@@ -6,7 +6,14 @@ import { useAuth } from '../../../shared/auth';
 import type { LooseValue } from '../../../types/api';
 import { SettingsContext, type SettingsContextValue } from '../../settings/components/useSettings';
 import { SettingGroupCard } from '../../settings/components/SettingGroupCard';
-import { resolvePaymentMode, visiblePaymentSections } from '../../settings/payment-sections';
+import {
+  applyPaymentFieldCopy,
+  resolveBrandSharing,
+  resolvePaymentMode,
+  validatePaymentSave,
+  visiblePaymentSections,
+  type PaymentGroupKey,
+} from '../../settings/payment-sections';
 import type { Edits, GroupState, SettingSection } from '../../settings/types';
 import {
   hasSetupPermission,
@@ -101,6 +108,11 @@ export const SetupGroupEditor = ({ specs, locked = false, onSaved }: Props) => {
         if (field.derivedOnly) continue;
         if (edits[field.key] !== undefined) values[field.key] = edits[field.key];
       }
+      const validationError = validatePaymentSave(groupKey, groups, edits);
+      if (validationError) {
+        message.error(validationError);
+        return;
+      }
       setSavingGroup(groupKey);
       try {
         const { fields } = await trpc.settings.saveGroup.mutate({ group: groupKey, values });
@@ -176,6 +188,7 @@ export const SetupGroupEditor = ({ specs, locked = false, onSaved }: Props) => {
 
   const rendered = useMemo(() => {
     const paymentMode = resolvePaymentMode(groups, edits);
+    const brandSharing = resolveBrandSharing(groups, edits);
     return specs.map((spec): ReactNode => {
       const group = groups.find((g) => g.key === spec.groupKey);
       if (!group) {
@@ -200,10 +213,12 @@ export const SetupGroupEditor = ({ specs, locked = false, onSaved }: Props) => {
       const filteredFields = spec.fieldKeys
         ? group.fields.filter((f) => spec.fieldKeys!.includes(f.key))
         : group.fields;
-      const filtered: GroupState = { ...group, fields: filteredFields };
-      const paymentKey = spec.groupKey as 'wepay' | 'wepay_sp';
+      const paymentKey = spec.groupKey as PaymentGroupKey;
+      const filtered: GroupState = spec.payment
+        ? applyPaymentFieldCopy({ ...group, fields: filteredFields }, brandSharing)
+        : { ...group, fields: filteredFields };
       const sections: SettingSection[] | undefined = spec.payment
-        ? visiblePaymentSections(paymentKey, paymentMode)
+        ? visiblePaymentSections(paymentKey, paymentMode, brandSharing)
         : undefined;
       const canEdit = hasSetupPermission(user, setupGroupUpdatePermission(group.domain));
       return (

@@ -631,6 +631,8 @@ export const ProfitSharingEngineStatusSchema = z.object({
   enabled: z.boolean(),
   wxPayMode: z.string(),
   partnerMode: z.boolean(),
+  /** WX_PAY_BRAND_SHARING_ENABLED：true=连锁品牌分账，false（默认）=普通服务商分账 */
+  brandSharingEnabled: z.boolean(),
   effectiveEnabled: z.boolean(),
   afterSaleDays: z.number().int(),
   maxRetry: z.number().int(),

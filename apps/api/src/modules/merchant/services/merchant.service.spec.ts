@@ -413,6 +413,7 @@ function createAdminHarness() {
     dealers: [{ id: 'dealer-1', name: '厦门经销商', level: '地区', isActive: true }],
   };
   const settingsMap: Record<string, string> = {
+    WX_PAY_BRAND_SHARING_ENABLED: 'true',
     WX_PAY_SUB_MCH_ID: '1900000108',
     WX_PAY_APP_ID: 'wx1234567890abcdef',
   };
@@ -495,6 +496,7 @@ function createAdminHarness() {
       sign_state: 'SIGNED',
     })),
     addBrandProfitSharingReceiver: vi.fn(async () => undefined),
+    addStandardProfitSharingReceiver: vi.fn(async () => undefined),
   };
 
   const service = new MerchantService(prisma, settings, fileStorage, wx);
@@ -875,6 +877,102 @@ describe('MerchantService 台账扩展与连锁品牌分账', () => {
         /未配置品牌主商户号（WX_PAY_SUB_MCH_ID）/,
       );
       expect(wx.addBrandProfitSharingReceiver).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('adminAddReceiver 走普通服务商分账（WX_PAY_BRAND_SHARING_ENABLED=false）', () => {
+    const baseMerchant = {
+      id: 'm-1',
+      ownerType: 'DEALER',
+      subMchid: '1900000900',
+      merchantFullName: '厦门经销商有限公司',
+      isDirectOperated: false,
+      brandStoreJoined: false,
+      profitSharingStatus: 'NONE',
+    };
+
+    const standardHarness = () => {
+      const h = createAdminHarness();
+      h.settingsMap.WX_PAY_BRAND_SHARING_ENABLED = 'false';
+      return h;
+    };
+
+    it('经销商默认 DISTRIBUTOR，sub_mchid 取 WX_PAY_SUB_MCH_ID、appid 取 WX_PAY_APP_ID，不调品牌接口', async () => {
+      const { service, wx, state } = standardHarness();
+      state.merchant = { ...baseMerchant };
+
+      await service.adminAddReceiver('m-1');
+
+      expect(wx.addStandardProfitSharingReceiver).toHaveBeenCalledTimes(1);
+      expect(wx.addStandardProfitSharingReceiver).toHaveBeenCalledWith({
+        subMchid: '1900000108',
+        appid: 'wx1234567890abcdef',
+        account: '1900000900',
+        name: '厦门经销商有限公司',
+        relationType: 'DISTRIBUTOR',
+      });
+      expect(wx.addBrandProfitSharingReceiver).not.toHaveBeenCalled();
+      expect(state.merchant.profitSharingStatus).toBe('RECEIVER_ADDED');
+    });
+
+    it('门店默认 STORE；普通模式不因 brandStoreJoined 拦截；支持 11 枚举显式关系', async () => {
+      const { service, wx, state } = standardHarness();
+      state.merchant = {
+        ...baseMerchant,
+        ownerType: 'STORE',
+        storeId: 'store-1',
+        brandStoreJoined: true,
+        merchantFullName: '厦门罗丽芬美容店',
+      };
+
+      await service.adminAddReceiver('m-1');
+      expect(wx.addStandardProfitSharingReceiver).toHaveBeenLastCalledWith(
+        expect.objectContaining({ relationType: 'STORE', subMchid: '1900000108' }),
+      );
+
+      await service.adminAddReceiver('m-1', 'STORE_OWNER');
+      expect(wx.addStandardProfitSharingReceiver).toHaveBeenLastCalledWith(
+        expect.objectContaining({ relationType: 'STORE_OWNER' }),
+      );
+    });
+
+    it('CUSTOM 关系透传 customRelation；缺少自定义关系拦截', async () => {
+      const { service, wx, state } = standardHarness();
+      state.merchant = { ...baseMerchant };
+
+      await expect(service.adminAddReceiver('m-1', 'CUSTOM')).rejects.toThrowError(
+        /必须填写自定义关系/,
+      );
+      expect(wx.addStandardProfitSharingReceiver).not.toHaveBeenCalled();
+
+      await service.adminAddReceiver('m-1', 'CUSTOM', '区域代理');
+      expect(wx.addStandardProfitSharingReceiver).toHaveBeenCalledWith(
+        expect.objectContaining({ relationType: 'CUSTOM', customRelation: '区域代理' }),
+      );
+    });
+
+    it('品牌专属关系 PLATFORM / OTHERS 在普通模式被拒绝', async () => {
+      const { service, wx, state } = standardHarness();
+      state.merchant = { ...baseMerchant };
+
+      await expect(service.adminAddReceiver('m-1', 'PLATFORM')).rejects.toThrowError(
+        /普通服务商分账不支持的关系类型/,
+      );
+      await expect(service.adminAddReceiver('m-1', 'OTHERS')).rejects.toThrowError(
+        /普通服务商分账不支持的关系类型/,
+      );
+      expect(wx.addStandardProfitSharingReceiver).not.toHaveBeenCalled();
+    });
+
+    it('缺少 WX_PAY_SUB_MCH_ID 拦截为收款子商户号提示', async () => {
+      const { service, wx, state, settingsMap } = standardHarness();
+      state.merchant = { ...baseMerchant };
+      delete settingsMap.WX_PAY_SUB_MCH_ID;
+
+      await expect(service.adminAddReceiver('m-1')).rejects.toThrowError(
+        /未配置收款子商户号（WX_PAY_SUB_MCH_ID）/,
+      );
+      expect(wx.addStandardProfitSharingReceiver).not.toHaveBeenCalled();
     });
   });
 });
