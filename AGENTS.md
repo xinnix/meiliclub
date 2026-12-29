@@ -192,6 +192,7 @@ export class ProductService extends BaseService<Product> {
 ### 开发后必做
 
 1. 更新 `docs/ROADMAP.md` 进度台账
+2. 浏览器/页面验证用 ego-browser（ego-lite）的独立 Chromium 实例，不连接/占用用户正在使用的浏览器；验证截图统一放 `screenshots/`（已 gitignore，不入库）
 
 ---
 

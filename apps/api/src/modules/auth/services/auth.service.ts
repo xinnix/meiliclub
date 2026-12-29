@@ -146,13 +146,21 @@ export class AuthService {
     const { openid, sessionKey, unionid } = await this.wechatService.code2Session(code);
 
     // 2. 查找或创建用户
-    let user = await this.prisma.user.findUnique({
-      where: { openid },
-    });
+    // unionid 优先归一：同人多端在不同微信应用下 openid 不同，历史建号可能产生多行账号；
+    // unionid 是开放平台唯一身份，已被另一行持有时直接接管该账号登录（跨端同一身份），
+    // 同时避免下方回填/建号撞 unionid 唯一约束（P2002 → 登录 500）
+    let user = unionid ? await this.prisma.user.findUnique({ where: { unionid } }) : null;
+    const claimedByUnionid = Boolean(user && user.openid !== openid);
+
+    if (!user) {
+      user = await this.prisma.user.findUnique({
+        where: { openid },
+      });
+    }
 
     let shouldMergeByUnionid = false;
     if (!user) {
-      // 创建新用户
+      // 创建新用户（走到这里说明 unionid 未被其他账号持有）
       user = await this.prisma.user.create({
         data: {
           openid,
@@ -174,6 +182,9 @@ export class AuthService {
       });
       shouldMergeByUnionid = Boolean(unionid);
     } else {
+      if (claimedByUnionid) {
+        this.logger.log(`unionid ${unionid} 已绑定账号 ${user.id}（openid 不同），接管主账号登录`);
+      }
       // 更新 sessionKey；unionid 仅空写补齐（open-platform 后绑定时 code2Session 才开始返回）
       const needUnionidBackfill = Boolean(unionid && !user.unionid);
       user = await this.prisma.user.update({
@@ -184,7 +195,8 @@ export class AuthService {
           ...(needUnionidBackfill ? { unionid } : {}),
         },
       });
-      shouldMergeByUnionid = needUnionidBackfill;
+      // 接管主账号时 unionid 已在本账号上，但 OneID Contact 归并仍需触发
+      shouldMergeByUnionid = claimedByUnionid || needUnionidBackfill;
     }
 
     if (shouldMergeByUnionid && unionid) {
