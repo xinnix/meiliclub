@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest'
 import {
   getCartItemStatusLabel,
   getSelectableCartItems,
+  isCartItemDisplayOnly,
   isCartItemSelectable,
   isCartItemSoldOut,
   isCartItemUnavailable,
 } from './cart-availability'
 
-const active = (stock?: number | null) => ({ product: { status: 'ACTIVE', stock } })
+function active(stock?: number | null) {
+  return { product: { status: 'ACTIVE', stock } }
+}
+function displayOnly(stock?: number | null) {
+  return {
+    product: { status: 'ACTIVE', stock, displayOnly: true },
+  }
+}
 
 describe('cart-availability', () => {
   it('stock === 0 判定为售罄', () => {
@@ -53,7 +61,19 @@ describe('cart-availability', () => {
       { id: 'b', ...active(0) },
       { id: 'c', product: { status: 'OFFLINE', stock: 5 } },
       { id: 'd', ...active(null) },
+      { id: 'e', ...displayOnly(5) },
     ]
     expect(getSelectableCartItems(items).map((i) => i.id)).toEqual(['a', 'd'])
+  })
+
+  it('displayOnly（门店产品仅展示）不可结算，标签为仅展示不可购买', () => {
+    expect(isCartItemDisplayOnly(displayOnly(5))).toBe(true)
+    expect(isCartItemUnavailable(displayOnly(5))).toBe(true)
+    expect(isCartItemSelectable(displayOnly(5))).toBe(false)
+    expect(getCartItemStatusLabel(displayOnly(5))).toBe('仅展示不可购买')
+    // 下架优先于仅展示
+    expect(getCartItemStatusLabel({ product: { status: 'OFFLINE', displayOnly: true } })).toBe(
+      '已下架',
+    )
   })
 })

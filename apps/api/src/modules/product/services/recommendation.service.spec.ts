@@ -225,15 +225,20 @@ describe('RecommendationService', () => {
     return service(prisma, profileService, settings);
   }
 
-  it('营销辅助品不进候选池：DB 层 where 带 marketingOnly:false', async () => {
+  it('营销辅助品与仅展示分类商品不进候选池：where 带 marketingOnly:false + 排除 displayOnly', async () => {
     const svc = buildService({ products: [] });
     await svc.getRecommendations(null, 6);
     const findMany = (svc as any).prisma.product.findMany;
-    expect(findMany.mock.calls[0][0].where).toMatchObject({
+    const where = findMany.mock.calls[0][0].where;
+    expect(where).toMatchObject({
       status: 'ACTIVE',
       deletedAt: null,
       marketingOnly: false,
     });
+    expect(where.OR).toEqual([
+      { categoryRef: { is: null } },
+      { categoryRef: { is: { displayOnly: false } } },
+    ]);
   });
 
   it('匿名:不出个人化理由,只走通用池', async () => {

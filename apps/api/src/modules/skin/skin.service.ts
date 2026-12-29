@@ -18,6 +18,7 @@ import { EventService } from '../event/services/event.service';
 import { VisionExtractService } from '../vision/services/vision-extract.service';
 import { normalizeImageForVision, toJpegDataUri } from '../vision/utils/image-for-vision';
 import { buildRecommend } from './skin-recommend';
+import { EXCLUDE_DISPLAY_ONLY_PRODUCTS } from '../product/services/display-only.util';
 import {
   SKIN_SYSTEM_PROMPT,
   complianceRepairInstruction,
@@ -275,7 +276,12 @@ export class SkinService {
         orderBy: { sort: 'asc' },
       }),
       this.prisma.product.findMany({
-        where: { status: 'ACTIVE', deletedAt: null, marketingOnly: false },
+        where: {
+          status: 'ACTIVE',
+          deletedAt: null,
+          marketingOnly: false,
+          ...EXCLUDE_DISPLAY_ONLY_PRODUCTS,
+        },
         select: { id: true, name: true, priceFen: true, beautyMeta: true },
       }),
     ]);

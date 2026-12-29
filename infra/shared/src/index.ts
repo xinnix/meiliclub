@@ -686,6 +686,8 @@ export const CreateProductCategorySchema = z.object({
   name: z.string().trim().min(1, '分类名称不能为空').max(30, '分类名称最多30个字符'),
   sort: z.number().int().optional().default(0),
   status: ProductCategoryStatusSchema.optional().default('ACTIVE'),
+  /** 仅展示不售卖：该分类下商品仅展示，用户端不可加购/下单 */
+  displayOnly: z.boolean().optional().default(false),
 });
 export type CreateProductCategoryInput = z.infer<typeof CreateProductCategorySchema>;
 
@@ -693,8 +695,15 @@ export const UpdateProductCategorySchema = z.object({
   name: z.string().trim().min(1, '分类名称不能为空').max(30, '分类名称最多30个字符').optional(),
   sort: z.number().int().optional(),
   status: ProductCategoryStatusSchema.optional(),
+  displayOnly: z.boolean().optional(),
 });
 export type UpdateProductCategoryInput = z.infer<typeof UpdateProductCategorySchema>;
+
+/** 商品 DTO 派生字段（非 Product 表列）：由所属分类 displayOnly 派生，服务端出口平铺 */
+export const ProductDisplayOnlySchema = z.object({
+  displayOnly: z.boolean(),
+});
+export type ProductDisplayOnlyFields = z.infer<typeof ProductDisplayOnlySchema>;
 
 // ============================================
 // Article Schemas（资讯内容）

@@ -6,6 +6,7 @@ export interface ProductCategoryRecord {
   name: string;
   sort: number;
   status: string;
+  displayOnly?: boolean;
   productCount?: number;
   _count?: { products?: number };
   [key: string]: unknown;
@@ -20,6 +21,14 @@ export const productCategoryColumns: ColumnType<ProductCategoryRecord>[] = [
     key: 'status',
     width: 100,
     render: (val: string) => (val === 'ACTIVE' ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
+  },
+  {
+    title: '仅展示',
+    dataIndex: 'displayOnly',
+    key: 'displayOnly',
+    width: 100,
+    render: (val: boolean | undefined) =>
+      val ? <Tag color="orange">仅展示不售卖</Tag> : <span style={{ color: '#999' }}>-</span>,
   },
   {
     title: '关联商品数',

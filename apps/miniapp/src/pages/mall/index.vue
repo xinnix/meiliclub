@@ -250,7 +250,8 @@ function goToDetail(product: MallProduct) {
                   <text v-if="product.originalPriceFen" class="goods-price-original">
                     ¥{{ formatPrice(product.originalPriceFen) }}
                   </text>
-                  <text v-if="product.stock === 0" class="sold-out-tag">已售罄</text>
+                  <text v-if="product.displayOnly" class="display-only-tag">仅展示</text>
+                  <text v-else-if="product.stock === 0" class="sold-out-tag">已售罄</text>
                 </view>
               </view>
             </view>
@@ -494,6 +495,16 @@ function goToDetail(product: MallProduct) {
   font-weight: 600;
   color: #6e47b0;
   background: rgba(110, 71, 176, 0.12);
+  padding: 2rpx 12rpx;
+  border-radius: 8rpx;
+}
+
+.display-only-tag {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #b26a00;
+  background: rgba(178, 106, 0, 0.12);
   padding: 2rpx 12rpx;
   border-radius: 8rpx;
 }

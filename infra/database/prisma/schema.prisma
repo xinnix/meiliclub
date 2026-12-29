@@ -1219,13 +1219,14 @@ model Product {
 // Product.category 文本保留并随分类改名同步，兼容 AI 目录/推荐关键词等旧读取方。
 // ============================================
 model ProductCategory {
-  id        String    @id @default(cuid())
-  name      String
-  sort      Int       @default(0)
-  status    String    @default("ACTIVE") // ACTIVE | ARCHIVED
-  deletedAt DateTime? @map("deleted_at")
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  id          String    @id @default(cuid())
+  name        String
+  sort        Int       @default(0)
+  status      String    @default("ACTIVE") // ACTIVE | ARCHIVED
+  displayOnly Boolean   @default(false) @map("display_only") // 仅展示不售卖：该分类下商品仅展示，不可加购/下单
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
 
   products           Product[]
   profitSharingRules ProfitSharingRule[]

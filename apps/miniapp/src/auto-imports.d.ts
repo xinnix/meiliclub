@@ -95,6 +95,7 @@ declare global {
   const isAiFabHiddenRoute: typeof import('./utils/ai-chat-helpers')['isAiFabHiddenRoute']
   const isAiTabBarRoute: typeof import('./utils/ai-fab-layout')['isAiTabBarRoute']
   const isArticlePopupDismissed: typeof import('./utils/article-display')['isArticlePopupDismissed']
+  const isCartItemDisplayOnly: typeof import('./utils/cart-availability')['isCartItemDisplayOnly']
   const isCartItemOffShelf: typeof import('./utils/cart-availability')['isCartItemOffShelf']
   const isCartItemSelectable: typeof import('./utils/cart-availability')['isCartItemSelectable']
   const isCartItemSoldOut: typeof import('./utils/cart-availability')['isCartItemSoldOut']
@@ -533,6 +534,7 @@ declare module 'vue' {
     readonly isAiFabHiddenRoute: UnwrapRef<typeof import('./utils/ai-chat-helpers')['isAiFabHiddenRoute']>
     readonly isAiTabBarRoute: UnwrapRef<typeof import('./utils/ai-fab-layout')['isAiTabBarRoute']>
     readonly isArticlePopupDismissed: UnwrapRef<typeof import('./utils/article-display')['isArticlePopupDismissed']>
+    readonly isCartItemDisplayOnly: UnwrapRef<typeof import('./utils/cart-availability')['isCartItemDisplayOnly']>
     readonly isCartItemOffShelf: UnwrapRef<typeof import('./utils/cart-availability')['isCartItemOffShelf']>
     readonly isCartItemSelectable: UnwrapRef<typeof import('./utils/cart-availability')['isCartItemSelectable']>
     readonly isCartItemSoldOut: UnwrapRef<typeof import('./utils/cart-availability')['isCartItemSoldOut']>

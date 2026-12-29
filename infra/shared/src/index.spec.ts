@@ -41,6 +41,9 @@ import {
   UpdateArticleSchema,
   StaffChatActionKeySchema,
   StaffChatEventSchema,
+  CreateProductCategorySchema,
+  UpdateProductCategorySchema,
+  ProductDisplayOnlySchema,
 } from './index';
 
 const CreateStyleTemplateSafe = (v: unknown) => CreateContentStyleTemplateSchema.safeParse(v);
@@ -862,5 +865,25 @@ describe('StaffChatActionKeySchema（员工端小芬安全跳转动作白名单�
         ],
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('ProductCategory displayOnly（门店产品仅展示不售卖）契约', () => {
+  it('CreateProductCategorySchema：displayOnly 缺省 false，显式 true 保留', () => {
+    expect(CreateProductCategorySchema.parse({ name: '门店产品' }).displayOnly).toBe(false);
+    expect(
+      CreateProductCategorySchema.parse({ name: '门店产品', displayOnly: true }).displayOnly,
+    ).toBe(true);
+  });
+
+  it('UpdateProductCategorySchema：displayOnly 可选，缺省不带出该键', () => {
+    expect(UpdateProductCategorySchema.parse({ name: '改名' }).displayOnly).toBeUndefined();
+    expect('displayOnly' in UpdateProductCategorySchema.parse({ name: '改名' })).toBe(false);
+    expect(UpdateProductCategorySchema.parse({ displayOnly: true }).displayOnly).toBe(true);
+  });
+
+  it('ProductDisplayOnlySchema：商品出口派生字段为布尔', () => {
+    expect(ProductDisplayOnlySchema.parse({ displayOnly: true })).toEqual({ displayOnly: true });
+    expect(ProductDisplayOnlySchema.safeParse({ displayOnly: 'yes' }).success).toBe(false);
   });
 });

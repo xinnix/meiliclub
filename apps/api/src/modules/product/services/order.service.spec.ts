@@ -930,6 +930,54 @@ describe('OrderService.createOrder / createMiniappOrder 多商品合单', () => 
     expect(tx.order.create).not.toHaveBeenCalled();
   });
 
+  it('小程序下单含仅展示分类商品（displayOnly）→ throw 且不落库', async () => {
+    const { prisma, tx } = createMultiPrisma();
+    prisma.product.findMany.mockResolvedValue([
+      ...PRODUCTS,
+      {
+        id: 'p-store',
+        name: '门店面霜',
+        slug: 'store-cream',
+        priceFen: 39900,
+        status: 'ACTIVE',
+        deletedAt: null,
+        categoryRef: { displayOnly: true },
+      },
+    ]);
+    const service = createService(prisma);
+
+    await expect(
+      service.createMiniappOrder({
+        userId: 'u1',
+        items: [{ productId: 'store-cream' }],
+        addressId: 'addr1',
+      }),
+    ).rejects.toThrow('门店产品仅展示，暂不支持购买');
+    expect(tx.order.create).not.toHaveBeenCalled();
+  });
+
+  it('KF 建单含仅展示分类商品 → throw 且不落库', async () => {
+    const { prisma, tx } = createMultiPrisma();
+    prisma.product.findMany.mockResolvedValue([
+      ...PRODUCTS,
+      {
+        id: 'p-store',
+        name: '门店面霜',
+        slug: 'store-cream',
+        priceFen: 39900,
+        status: 'ACTIVE',
+        deletedAt: null,
+        categoryRef: { displayOnly: true },
+      },
+    ]);
+    const service = createService(prisma);
+
+    await expect(
+      service.createOrder({ contactId: 'c1', items: [{ productId: 'store-cream' }] }),
+    ).rejects.toThrow('门店产品仅展示，暂不支持购买');
+    expect(tx.order.create).not.toHaveBeenCalled();
+  });
+
   it('多商品发货：itemDesc 按明细拼接 + 复购任务名带件数概要', async () => {
     const updated = {
       id: 'o1',

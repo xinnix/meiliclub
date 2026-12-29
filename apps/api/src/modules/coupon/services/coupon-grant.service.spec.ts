@@ -267,6 +267,18 @@ describe('CouponGrantService.grantToUsers 批量定向发券（ADMIN_BATCH，二
     expect(deps.prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('模板绑定商品属仅展示分类（displayOnly）→ 整批拒绝发券', async () => {
+    const deps = buildDeps();
+    stubTemplate(deps, {
+      product: { coverImage: null, categoryRef: { displayOnly: true } },
+    });
+    const svc = buildService(deps);
+    await expect(svc.grantToUsers('tpl1', ['u1'], 'a1')).rejects.toThrow(
+      '门店产品仅展示，暂不支持购买',
+    );
+    expect(deps.prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('模板校验口径：ACTIVE 且未删才可发（draft/下架/已删整批拒绝）', async () => {
     const deps = buildDeps();
     const svc = buildService(deps);

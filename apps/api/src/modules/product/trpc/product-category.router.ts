@@ -57,6 +57,7 @@ export const productCategoryRouter = createCrudRouterWithCustom(
           name: row.name,
           sort: row.sort,
           status: row.status,
+          displayOnly: row.displayOnly === true,
           productCount: (row as { _count?: { products?: number } })._count?.products ?? 0,
         }));
       }),
@@ -134,6 +135,7 @@ export const productCategoryRouter = createCrudRouterWithCustom(
               name,
               sort: input.data.sort ?? 0,
               status: input.data.status ?? 'ACTIVE',
+              displayOnly: input.data.displayOnly ?? false,
             },
           });
         } catch (err) {
@@ -172,6 +174,7 @@ export const productCategoryRouter = createCrudRouterWithCustom(
           name: nextName,
           ...(input.data.sort !== undefined ? { sort: input.data.sort } : {}),
           ...(input.data.status !== undefined ? { status: input.data.status } : {}),
+          ...(input.data.displayOnly !== undefined ? { displayOnly: input.data.displayOnly } : {}),
         };
 
         const run = async (tx: any) => {

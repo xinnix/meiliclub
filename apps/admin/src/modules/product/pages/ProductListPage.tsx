@@ -32,6 +32,7 @@ interface ProductRecord {
   stock?: number | null;
   lowStockThreshold?: number | null;
   marketingOnly?: boolean;
+  displayOnly?: boolean;
   sort: number;
   createdAt: string;
   [key: string]: unknown;
@@ -131,10 +132,13 @@ export function ProductListPage() {
         title: '标记',
         dataIndex: 'marketingOnly',
         key: 'marketingOnly',
-        width: 90,
-        render: (val: boolean | undefined) =>
-          val ? (
-            <Tag color="purple">营销辅助</Tag>
+        width: 150,
+        render: (val: boolean | undefined, record: ProductRecord) =>
+          val || record.displayOnly ? (
+            <Space size={4}>
+              {record.displayOnly ? <Tag color="orange">仅展示</Tag> : null}
+              {val ? <Tag color="purple">营销辅助</Tag> : null}
+            </Space>
           ) : (
             <Typography.Text type="secondary">-</Typography.Text>
           ),

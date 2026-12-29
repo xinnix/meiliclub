@@ -234,3 +234,39 @@ describe('product router 库存流水（INIT / ADJUST_SET）', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 });
+
+describe('product router 列表/详情透出 displayOnly（门店产品仅展示）', () => {
+  it('getMany：include categoryRef 并平铺 displayOnly，不透出 categoryRef', async () => {
+    const { caller, prisma } = createCaller({
+      product: {
+        findMany: vi.fn(async () => [
+          { id: 'p1', name: '门店面霜', categoryRef: { displayOnly: true } },
+          { id: 'p2', name: '精华', categoryRef: { displayOnly: false } },
+        ]),
+        count: vi.fn(async () => 2),
+      },
+    });
+    const res = await caller.getMany({ page: 1, pageSize: 10 });
+    expect(prisma.product.findMany.mock.calls[0][0].include).toEqual({
+      categoryRef: { select: { displayOnly: true } },
+    });
+    expect(res.items).toEqual([
+      { id: 'p1', name: '门店面霜', displayOnly: true },
+      { id: 'p2', name: '精华', displayOnly: false },
+    ]);
+  });
+
+  it('getOne：平铺 displayOnly', async () => {
+    const { caller } = createCaller({
+      product: {
+        findUnique: vi.fn(async () => ({
+          id: 'p1',
+          name: '门店面霜',
+          categoryRef: { displayOnly: true },
+        })),
+      },
+    });
+    const res = await caller.getOne({ id: 'p1' });
+    expect(res).toEqual({ id: 'p1', name: '门店面霜', displayOnly: true });
+  });
+});

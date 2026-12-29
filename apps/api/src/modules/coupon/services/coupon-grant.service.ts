@@ -19,6 +19,7 @@ import { NotFoundBusinessException, ErrorCodes } from '../../../core/exceptions'
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SettingsService } from '../../settings/settings.service';
 import { MarketingGrantNotifyService } from '../../marketing/services/marketing-grant-notify.service';
+import { DISPLAY_ONLY_REJECT_MESSAGE } from '../../product/services/display-only.util';
 
 /** 弹窗/通知承接均视为「待触达」：未领取且未关闭即继续可领 */
 const PENDING_TOUCH_STATUSES = ['PENDING', 'POPPED', 'NOTIFIED', 'SKIPPED'] as const;
@@ -208,11 +209,16 @@ export class CouponGrantService {
         name: true,
         validDays: true,
         totalCount: true,
-        product: { select: { coverImage: true } },
+        product: {
+          select: { coverImage: true, categoryRef: { select: { displayOnly: true } } },
+        },
       },
     });
     if (!template) {
       throw new NotFoundBusinessException('CouponTemplate', templateId, ErrorCodes.NOT_FOUND);
+    }
+    if (template.product?.categoryRef?.displayOnly) {
+      throw new BadRequestException(`${DISPLAY_ONLY_REJECT_MESSAGE}（不可发放兑换卡）`);
     }
 
     const expireAt = new Date(Date.now() + template.validDays * 24 * 60 * 60 * 1000);

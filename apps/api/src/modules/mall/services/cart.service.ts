@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { z } from 'zod';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CartAddSchema, CartUpdateQuantitySchema } from '@meiliclub/shared';
+import { DISPLAY_ONLY_REJECT_MESSAGE } from '../../product/services/display-only.util';
 
 /** 用户购物车商品行数上限（不同商品种数） */
 const MAX_CART_ITEMS = 50;
@@ -29,8 +30,8 @@ function parseOrBadRequest<T>(schema: z.ZodType<T>, data: unknown): T {
 export class CartService {
   constructor(private readonly prisma: PrismaService) {}
 
-  list(userId: string) {
-    return this.prisma.cartItem.findMany({
+  async list(userId: string) {
+    const rows = await this.prisma.cartItem.findMany({
       where: { userId },
       orderBy: { createdAt: 'asc' },
       include: {
@@ -43,9 +44,21 @@ export class CartService {
             priceFen: true,
             status: true,
             stock: true,
+            categoryRef: { select: { displayOnly: true } },
           },
         },
       },
+    });
+    // displayOnly 由所属分类派生并平铺到 product（历史购物车行可能已含仅展示商品，前端据此置为不可结算）
+    return rows.map((row) => {
+      if (!row.product) return row;
+      const { categoryRef, ...product } = row.product as typeof row.product & {
+        categoryRef?: { displayOnly: boolean } | null;
+      };
+      return {
+        ...row,
+        product: { ...product, displayOnly: categoryRef?.displayOnly ?? false },
+      };
     });
   }
 
@@ -54,9 +67,16 @@ export class CartService {
 
     const product = await this.prisma.product.findFirst({
       where: { id: data.productId, status: 'ACTIVE', deletedAt: null },
-      select: { id: true, stock: true },
+      select: {
+        id: true,
+        stock: true,
+        categoryRef: { select: { displayOnly: true } },
+      },
     });
     if (!product) throw new BadRequestException('商品不存在或已下架');
+    if (product.categoryRef?.displayOnly) {
+      throw new BadRequestException(DISPLAY_ONLY_REJECT_MESSAGE);
+    }
     if (product.stock === 0) throw new BadRequestException('商品已售罄');
 
     const existing = await this.prisma.cartItem.findUnique({

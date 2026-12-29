@@ -30,9 +30,15 @@ export class ProductController {
         categoryId: true,
         trialDays: true,
         stock: true,
+        categoryRef: { select: { displayOnly: true } },
       },
     });
-    return { data: products };
+    return {
+      data: products.map(({ categoryRef, ...product }) => ({
+        ...product,
+        displayOnly: categoryRef?.displayOnly ?? false,
+      })),
+    };
   }
 
   /**
@@ -54,6 +60,7 @@ export class ProductController {
         id: true,
         name: true,
         sort: true,
+        displayOnly: true,
         _count: {
           select: {
             products: {
@@ -68,6 +75,7 @@ export class ProductController {
         id: category.id,
         name: category.name,
         sort: category.sort,
+        displayOnly: category.displayOnly === true,
         productCount: category._count.products,
       })),
     };
@@ -87,8 +95,10 @@ export class ProductController {
   async getBySlug(@Param('slug') slug: string) {
     const product = await this.prisma.product.findUnique({
       where: { slug, deletedAt: null },
+      include: { categoryRef: { select: { displayOnly: true } } },
     });
     if (!product) throw new NotFoundException('Product not found');
-    return { data: product };
+    const { categoryRef, ...rest } = product;
+    return { data: { ...rest, displayOnly: categoryRef?.displayOnly ?? false } };
   }
 }

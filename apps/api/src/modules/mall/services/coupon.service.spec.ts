@@ -105,3 +105,48 @@ describe('CouponService.listForUser（到店券扩展）', () => {
     });
   });
 });
+
+describe('CouponService.redeem（仅展示分类兜底拦截）', () => {
+  it('兑换卡绑定商品属 displayOnly 分类 → 拒绝兑换', async () => {
+    const prisma: any = {
+      address: {
+        findFirst: vi.fn(async () => ({ id: 'a1', receiver: '张三' })),
+      },
+      coupon: {
+        findUnique: vi.fn(async () => ({
+          id: 'cpn1',
+          token: 'tok',
+          status: 'ISSUED',
+          userId: null,
+          contactId: null,
+          template: {
+            deletedAt: null,
+            name: '门店面霜兑换卡',
+            productId: 'p-store',
+            product: {
+              status: 'ACTIVE',
+              categoryRef: { displayOnly: true },
+            },
+          },
+        })),
+      },
+    };
+    const service = new CouponService(prisma, {} as any, { get: vi.fn() } as any);
+    await expect(service.redeem('tok', 'u1', 'a1')).rejects.toThrow('门店产品仅展示，暂不支持购买');
+    expect(prisma.coupon.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          template: expect.objectContaining({
+            include: expect.objectContaining({
+              product: expect.objectContaining({
+                include: expect.objectContaining({
+                  categoryRef: { select: { displayOnly: true } },
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+});

@@ -14,6 +14,8 @@ export interface CartItem {
     status?: string
     /** 售卖库存；null/缺省 = 不限（或旧后端未返回），0 = 售罄 */
     stock?: number | null
+    /** 所属分类为仅展示不售卖：不可结算 */
+    displayOnly?: boolean
   }
 }
 

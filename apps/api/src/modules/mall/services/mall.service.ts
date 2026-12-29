@@ -14,6 +14,7 @@ import {
   type OrderAttributionFields,
 } from '../../../common/order-attribution.helper';
 import { OrderService } from '../../product/services/order.service';
+import { DISPLAY_ONLY_REJECT_MESSAGE } from '../../product/services/display-only.util';
 import { WechatPayService } from '../../payment/services/wechat-pay.service';
 import {
   decidePayeeSubMchid,
@@ -316,10 +317,26 @@ export class MallService {
     const order = await this.prisma.order.findFirst({
       where: { orderNo, userId },
       include: {
-        product: { select: { name: true, category: true, categoryId: true } },
+        product: {
+          select: {
+            name: true,
+            category: true,
+            categoryId: true,
+            categoryRef: { select: { displayOnly: true } },
+          },
+        },
         gift: { select: { name: true } },
         items: {
-          include: { product: { select: { name: true, category: true, categoryId: true } } },
+          include: {
+            product: {
+              select: {
+                name: true,
+                category: true,
+                categoryId: true,
+                categoryRef: { select: { displayOnly: true } },
+              },
+            },
+          },
         },
       },
     });
@@ -329,6 +346,15 @@ export class MallService {
     }
     if (order.expireAt && order.expireAt.getTime() < Date.now()) {
       throw new BadRequestException('订单已超时未支付，请重新下单');
+    }
+    // 门店产品仅展示：历史待支付单在预支付前兜底拦截（STORE 到店自提单除外）
+    if (order.source !== 'STORE') {
+      const displayOnlyProduct =
+        order.product?.categoryRef?.displayOnly === true ||
+        order.items?.some((i) => i.product?.categoryRef?.displayOnly === true);
+      if (displayOnlyProduct) {
+        throw new BadRequestException(DISPLAY_ONLY_REJECT_MESSAGE);
+      }
     }
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });

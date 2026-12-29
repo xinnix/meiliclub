@@ -7,6 +7,7 @@ import { formatPrice } from '@/api/mall'
 import {
   getCartItemStatusLabel,
   getSelectableCartItems,
+  isCartItemDisplayOnly,
   isCartItemSelectable,
   isCartItemSoldOut,
   isCartItemUnavailable,
@@ -109,6 +110,10 @@ function goCheckout() {
     uni.showToast({ title: '已售罄商品请先移除', icon: 'none' })
     return
   }
+  if (blockedChecked.some(isCartItemDisplayOnly)) {
+    uni.showToast({ title: '仅展示商品不可购买，请先移除', icon: 'none' })
+    return
+  }
   if (blockedChecked.length) {
     uni.showToast({ title: '已下架商品请先移除', icon: 'none' })
     return
@@ -116,6 +121,8 @@ function goCheckout() {
   if (!checkedSelectableItems.value.length) {
     if (!availableItems.value.length && items.value.some(isCartItemSoldOut)) {
       uni.showToast({ title: '已售罄商品请先移除', icon: 'none' })
+    } else if (!availableItems.value.length && items.value.some(isCartItemDisplayOnly)) {
+      uni.showToast({ title: '仅展示商品不可购买，请先移除', icon: 'none' })
     } else if (!availableItems.value.length && items.value.length) {
       uni.showToast({ title: '已下架商品请先移除', icon: 'none' })
     } else {
