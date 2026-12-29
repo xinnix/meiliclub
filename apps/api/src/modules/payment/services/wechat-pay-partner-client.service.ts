@@ -25,6 +25,18 @@ import {
   type BrandProfitSharingUnfreezeInput,
   type BrandProfitSharingUnfreezeResponse,
 } from './brand-profit-sharing.payload';
+import {
+  buildStandardProfitSharingReceiverBody,
+  buildStandardProfitSharingRequestBody,
+  buildStandardProfitSharingReturnBody,
+  buildStandardProfitSharingUnfreezeBody,
+  type StandardProfitSharingMaxRatioResponse,
+  type StandardProfitSharingReceiverInput,
+  type StandardProfitSharingReceiverResponse,
+  type StandardProfitSharingRequestInput,
+  type StandardProfitSharingReturnInput,
+  type StandardProfitSharingUnfreezeInput,
+} from './standard-profit-sharing.payload';
 
 /** 微信支付 APIv3 网关（与 SDK 默认 baseURL 一致） */
 const API_MCH_BASE_URL = 'https://api.mch.weixin.qq.com';
@@ -646,5 +658,123 @@ export class WechatPayPartnerClient implements OnModuleInit {
       }
     }
     return { text: raw.toString('utf8'), sha1, sha256 };
+  }
+  // ============================================
+  // 普通服务商分账 API 封装（/v3/profitsharing/*）
+  // 与连锁品牌分账共用服务商凭据、签名与敏感字段加密；
+  // 差异集中在请求体（sub_mchid + unfreeze_unsplit）与路径。
+  // ============================================
+
+  /** 添加接收方：POST /v3/profitsharing/receivers/add（name 需 RSAES-OAEP 加密并带 Wechatpay-Serial） */
+  async standardProfitSharingAddReceiver(
+    input: StandardProfitSharingReceiverInput,
+  ): Promise<StandardProfitSharingReceiverResponse> {
+    let serial = '';
+    const body = buildStandardProfitSharingReceiverBody(input, (plaintext) => {
+      const encrypted = this.encryptSensitive(plaintext);
+      serial = encrypted.serial;
+      return encrypted.ciphertext;
+    });
+    return this.signedRequest<StandardProfitSharingReceiverResponse>(
+      'POST',
+      '/v3/profitsharing/receivers/add',
+      {
+        body,
+        headers: serial ? { 'Wechatpay-Serial': serial } : {},
+      },
+    );
+  }
+
+  /** 请求分账：POST /v3/profitsharing/orders（name 加密 + unfreeze_unsplit） */
+  async standardProfitSharingRequest(
+    input: StandardProfitSharingRequestInput,
+  ): Promise<BrandProfitSharingResponse> {
+    let serial = '';
+    const body = buildStandardProfitSharingRequestBody(input, (plaintext) => {
+      const encrypted = this.encryptSensitive(plaintext);
+      serial = encrypted.serial;
+      return encrypted.ciphertext;
+    });
+    return this.signedRequest<BrandProfitSharingResponse>('POST', '/v3/profitsharing/orders', {
+      body,
+      headers: serial ? { 'Wechatpay-Serial': serial } : {},
+    });
+  }
+
+  /** 查询分账结果：GET /v3/profitsharing/orders/{out_order_no}?sub_mchid=&transaction_id= */
+  async standardProfitSharingQuery(
+    input: BrandProfitSharingQueryInput,
+  ): Promise<BrandProfitSharingResponse> {
+    const query = new URLSearchParams({
+      sub_mchid: input.subMchid,
+      transaction_id: input.transactionId,
+    }).toString();
+    return this.signedRequest<BrandProfitSharingResponse>(
+      'GET',
+      `/v3/profitsharing/orders/${encodeURIComponent(input.outOrderNo)}?${query}`,
+    );
+  }
+
+  /** 解冻剩余资金：POST /v3/profitsharing/orders/unfreeze */
+  async standardProfitSharingUnfreeze(
+    input: StandardProfitSharingUnfreezeInput,
+  ): Promise<BrandProfitSharingUnfreezeResponse> {
+    return this.signedRequest<BrandProfitSharingUnfreezeResponse>(
+      'POST',
+      '/v3/profitsharing/orders/unfreeze',
+      { body: buildStandardProfitSharingUnfreezeBody(input) },
+    );
+  }
+
+  /** 请求分账回退：POST /v3/profitsharing/return-orders */
+  async standardProfitSharingReturn(
+    input: StandardProfitSharingReturnInput,
+  ): Promise<BrandProfitSharingReturnResponse> {
+    return this.signedRequest<BrandProfitSharingReturnResponse>(
+      'POST',
+      '/v3/profitsharing/return-orders',
+      { body: buildStandardProfitSharingReturnBody(input) },
+    );
+  }
+
+  /** 查询分账回退结果：GET /v3/profitsharing/return-orders */
+  async standardProfitSharingReturnQuery(
+    input: BrandProfitSharingReturnQueryInput,
+  ): Promise<BrandProfitSharingReturnResponse> {
+    const params: Record<string, string> = {
+      sub_mchid: input.subMchid,
+      out_return_no: input.outReturnNo,
+    };
+    if (input.outOrderNo) params.out_order_no = input.outOrderNo;
+    const query = new URLSearchParams(params).toString();
+    return this.signedRequest<BrandProfitSharingReturnResponse>(
+      'GET',
+      `/v3/profitsharing/return-orders?${query}`,
+    );
+  }
+
+  /** 查询最大分账比例：GET /v3/profitsharing/merchant-configs/{sub_mchid} */
+  async standardProfitSharingMaxRatio(
+    subMchid: string,
+  ): Promise<StandardProfitSharingMaxRatioResponse> {
+    return this.signedRequest<StandardProfitSharingMaxRatioResponse>(
+      'GET',
+      `/v3/profitsharing/merchant-configs/${encodeURIComponent(subMchid)}`,
+    );
+  }
+
+  /** 申请分账账单：GET /v3/profitsharing/bills（普通服务商分账与连锁品牌分账同一路径） */
+  async standardProfitSharingBillApply(
+    input: BrandProfitSharingBillApplyInput,
+  ): Promise<BrandProfitSharingBillApplyResponse> {
+    return this.brandProfitSharingBillApply(input);
+  }
+
+  /** 下载分账账单（与连锁品牌分账复用同一实现） */
+  async standardProfitSharingBillDownload(
+    downloadUrl: string,
+    expected?: { hashType?: string; hashValue?: string },
+  ): Promise<BrandProfitSharingBillDownloadResult> {
+    return this.brandProfitSharingBillDownload(downloadUrl, expected);
   }
 }

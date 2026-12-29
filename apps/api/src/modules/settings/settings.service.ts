@@ -155,6 +155,8 @@ export class SettingsService implements OnModuleInit {
       clearSet.add(this.resolveKey(key));
     }
 
+    this.validatePaymentCombination(group, values, clearSet);
+
     const writes = Object.entries(values)
       .filter(
         ([key, value]) =>
@@ -186,6 +188,50 @@ export class SettingsService implements OnModuleInit {
     this.logger.log(
       `配置分组 ${group} 已更新（写入 ${writes.length} 项 / 清除 ${clearSet.size} 项），version=${this.version}`,
     );
+  }
+
+  /**
+   * 支付 / 分账跨组保存校验（在落库前基于「本次写入 + 清除 + 现有生效值」计算合并结果）：
+   *   - PROFIT_SHARING_ENABLED=true 必须 WX_PAY_MODE=partner；
+   *   - WX_PAY_MODE=partner 且 WX_PAY_BRAND_SHARING_ENABLED=true 时，
+   *     WX_PAY_SP_BRAND_MCH_NAME 与 WX_PAY_SUB_MCH_ID 必填。
+   * 仅在保存这三个相关分组时校验，避免阻断无关分组的保存。
+   */
+  private validatePaymentCombination(
+    group: string,
+    values: Record<string, string | null | undefined>,
+    clearSet: Set<string>,
+  ): void {
+    if (!['wepay', 'wepay_sp', 'profit_sharing'].includes(group)) return;
+    const effective = (key: string): string => {
+      if (clearSet.has(key)) return '';
+      const incoming = values[key];
+      if (incoming !== null && incoming !== undefined && incoming !== '') {
+        return String(incoming).trim();
+      }
+      return (this.get(key) ?? '').trim();
+    };
+    const mode = effective('WX_PAY_MODE').toLowerCase() === 'partner' ? 'partner' : 'direct';
+    const brandSharing = effective('WX_PAY_BRAND_SHARING_ENABLED').toLowerCase() === 'true';
+    const profitEnabled = effective('PROFIT_SHARING_ENABLED').toLowerCase() === 'true';
+
+    if (profitEnabled && mode !== 'partner') {
+      throw new BadRequestException(
+        'PROFIT_SHARING_ENABLED=true 仅支持 WX_PAY_MODE=partner（服务商模式），请先将支付接入模式切换为 partner',
+      );
+    }
+    if (mode === 'partner' && brandSharing) {
+      const missing: string[] = [];
+      if (!effective('WX_PAY_SUB_MCH_ID')) missing.push('品牌主商户号（WX_PAY_SUB_MCH_ID）');
+      if (!effective('WX_PAY_SP_BRAND_MCH_NAME')) {
+        missing.push('品牌（服务商）商户全称（WX_PAY_SP_BRAND_MCH_NAME）');
+      }
+      if (missing.length > 0) {
+        throw new BadRequestException(
+          `开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED=true）时必填：${missing.join('、')}`,
+        );
+      }
+    }
   }
 
   /** 某分组的脱敏视图（配置页展示用，敏感值永不回传明文）；动态下拉字段就地填充 options */

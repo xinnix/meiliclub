@@ -54,6 +54,7 @@ import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { ADMIN_BRAND_COLORS } from '../../../shared/theme/adminTheme';
 import { StoreForm } from '../components/StoreForm';
 import { HEALTH_SCOPE_NOTE } from '../../insight/components/StoreHealthPanel';
+import { useProfitSharingEngineStatus } from '../../settlement/useProfitSharingEngineStatus';
 import type { LooseValue } from '../../../types/api';
 
 // ─── 类型定义 ────────────────────────────────────────────────────
@@ -233,6 +234,8 @@ export function StoreDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { message } = AntApp.useApp();
   const qc = useQueryClient();
+  // 普通服务商分账模式隐藏连锁品牌工具箱（入品牌免加接收方）相关展示
+  const brandSharingEnabled = useProfitSharingEngineStatus().data?.brandSharingEnabled !== false;
   const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
 
   // 主详情查询
@@ -883,19 +886,21 @@ export function StoreDetailPage() {
                                 ? '共用品牌主商户号'
                                 : merchant.subMchid || '—'}
                             </Descriptions.Item>
-                            <Descriptions.Item label="品牌工具箱入品牌">
-                              {merchant.isDirectOperated ? (
-                                <Tag color="cyan">直营免配置</Tag>
-                              ) : merchant.brandStoreJoined ? (
-                                <Tag color="success">已加入本品牌（免加分账接收方）</Tag>
-                              ) : (
-                                <Tag>未加入</Tag>
-                              )}
-                            </Descriptions.Item>
+                            {brandSharingEnabled && (
+                              <Descriptions.Item label="品牌工具箱入品牌">
+                                {merchant.isDirectOperated ? (
+                                  <Tag color="cyan">直营免配置</Tag>
+                                ) : merchant.brandStoreJoined ? (
+                                  <Tag color="success">已加入本品牌（免加分账接收方）</Tag>
+                                ) : (
+                                  <Tag>未加入</Tag>
+                                )}
+                              </Descriptions.Item>
+                            )}
                             <Descriptions.Item label="分账接收方状态">
                               {merchant.isDirectOperated ? (
                                 <Tag color="cyan">直营免分账</Tag>
-                              ) : merchant.brandStoreJoined ? (
+                              ) : brandSharingEnabled && merchant.brandStoreJoined ? (
                                 <Tag color="success">已入品牌免加</Tag>
                               ) : merchant.profitSharingStatus === 'RECEIVER_ADDED' ? (
                                 <Tag color="success">已配置接收方</Tag>

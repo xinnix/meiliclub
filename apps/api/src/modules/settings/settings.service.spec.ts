@@ -384,3 +384,94 @@ describe('SettingsService', () => {
     expect(prisma.systemSetting.findMany.mock.calls.length).toBe(callsAfterInit + 1);
   });
 });
+
+describe('SettingsService 支付组合保存校验', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('partner + 品牌分账开启但缺 WX_PAY_SUB_MCH_ID / WX_PAY_SP_BRAND_MCH_NAME：拒绝保存', async () => {
+    const { service } = await makeService([
+      { key: 'WX_PAY_MODE', value: 'partner', isSecret: false, group: 'wepay' },
+      { key: 'WX_PAY_BRAND_SHARING_ENABLED', value: 'true', isSecret: false, group: 'wepay' },
+    ]);
+    await expect(service.setMany('wepay', { WX_PAY_APP_ID: 'wx123' })).rejects.toThrow(
+      /开启连锁品牌分账.*必填/,
+    );
+    await expect(service.setMany('wepay', { WX_PAY_APP_ID: 'wx123' })).rejects.toThrow(
+      /WX_PAY_SUB_MCH_ID/,
+    );
+    await expect(service.setMany('wepay', { WX_PAY_APP_ID: 'wx123' })).rejects.toThrow(
+      /WX_PAY_SP_BRAND_MCH_NAME/,
+    );
+  });
+
+  it('单独保存 wepay 开关为 true（缺品牌全称）被跨组校验拦截；同批提供字段值通过校验', async () => {
+    const rows = [
+      { key: 'WX_PAY_MODE', value: 'partner', isSecret: false, group: 'wepay' },
+      { key: 'WX_PAY_SUB_MCH_ID', value: '1900000100', isSecret: false, group: 'wepay' },
+    ];
+    const { service } = await makeService(rows);
+    await expect(
+      service.setMany('wepay', { WX_PAY_BRAND_SHARING_ENABLED: 'true' }),
+    ).rejects.toThrow(/WX_PAY_SP_BRAND_MCH_NAME/);
+
+    await expect(
+      service.setMany('wepay', {
+        WX_PAY_BRAND_SHARING_ENABLED: 'true',
+        WX_PAY_SUB_MCH_ID: '1900000100',
+        WX_PAY_SP_BRAND_MCH_NAME: '品牌子公司有限公司',
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('partner + 品牌分账开启且两项必填已存：正常保存', async () => {
+    const { service } = await makeService([
+      { key: 'WX_PAY_MODE', value: 'partner', isSecret: false, group: 'wepay' },
+      { key: 'WX_PAY_BRAND_SHARING_ENABLED', value: 'true', isSecret: false, group: 'wepay' },
+      { key: 'WX_PAY_SUB_MCH_ID', value: '1900000100', isSecret: false, group: 'wepay' },
+      {
+        key: 'WX_PAY_SP_BRAND_MCH_NAME',
+        value: '品牌子公司有限公司',
+        isSecret: false,
+        group: 'wepay_sp',
+      },
+    ]);
+    await expect(service.setMany('wepay', { WX_PAY_APP_ID: 'wx123' })).resolves.toBeUndefined();
+
+    // 清除品牌全称同样触发校验
+    await expect(service.setMany('wepay', {}, ['WX_PAY_SP_BRAND_MCH_NAME'])).rejects.toThrow(
+      /WX_PAY_SP_BRAND_MCH_NAME/,
+    );
+  });
+
+  it('普通服务商分账（brandSharingEnabled=false）：不需要 WX_PAY_SP_BRAND_MCH_NAME', async () => {
+    const { service } = await makeService([
+      { key: 'WX_PAY_MODE', value: 'partner', isSecret: false, group: 'wepay' },
+      { key: 'WX_PAY_SUB_MCH_ID', value: '1900000108', isSecret: false, group: 'wepay' },
+    ]);
+    await expect(
+      service.setMany('wepay', { WX_PAY_BRAND_SHARING_ENABLED: 'false' }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('PROFIT_SHARING_ENABLED=true 仅支持 partner：direct 模式保存被拒', async () => {
+    const { service } = await makeService([
+      { key: 'WX_PAY_MODE', value: 'direct', isSecret: false, group: 'wepay' },
+    ]);
+    await expect(
+      service.setMany('profit_sharing', { PROFIT_SHARING_ENABLED: 'true' }),
+    ).rejects.toThrow(/PROFIT_SHARING_ENABLED=true 仅支持 WX_PAY_MODE=partner/);
+    await expect(
+      service.setMany('wepay', { WX_PAY_MODE: 'direct', PROFIT_SHARING_ENABLED: 'true' }),
+    ).rejects.toThrow(/PROFIT_SHARING_ENABLED=true 仅支持 WX_PAY_MODE=partner/);
+  });
+
+  it('partner 模式开启 PROFIT_SHARING_ENABLED 正常保存；无关分组不受支付组合校验影响', async () => {
+    const { service } = await makeService([
+      { key: 'WX_PAY_MODE', value: 'partner', isSecret: false, group: 'wepay' },
+    ]);
+    await expect(
+      service.setMany('profit_sharing', { PROFIT_SHARING_ENABLED: 'true' }),
+    ).resolves.toBeUndefined();
+    await expect(service.setMany('base', { SITE_NAME: 'x' })).resolves.toBeUndefined();
+  });
+});

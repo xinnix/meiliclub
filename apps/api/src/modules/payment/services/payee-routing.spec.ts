@@ -110,6 +110,23 @@ describe('decidePayeeSubMchid 订单级收款方路由（规则驱动）', () =>
     });
   });
 
+  it('普通服务商分账（brandSharingEnabled=false）：规则 STORE 忽略门店收款，回落品牌子商户并告警', () => {
+    const res = decidePayeeSubMchid({
+      payMode: 'partner',
+      rulePayeeType: 'STORE',
+      brandSubMchid: BRAND_MCH,
+      attributionStoreKey: 'store_1',
+      store: { merchant: { subMchid: STORE_MCH, isDirectOperated: false } },
+      brandSharingEnabled: false,
+    });
+    expect(res).toEqual({
+      subMchid: BRAND_MCH,
+      source: 'BRAND',
+      reason: 'BRAND_SHARING_DISABLED',
+      logLevel: 'warn',
+    });
+  });
+
   it('规则 STORE 但 WX_PAY_MODE≠partner：direct 零变化返回 null 并告警', () => {
     const res = decidePayeeSubMchid({
       payMode: 'direct',

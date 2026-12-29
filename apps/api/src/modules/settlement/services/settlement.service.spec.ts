@@ -87,7 +87,12 @@ function createHarness(
     },
     $transaction: vi.fn(async (fn: any) => fn(prisma)),
   };
-  const settings = { get: vi.fn((key: string) => settingsMap[key]) };
+  // 既有 STORE 规则用例按连锁品牌分账模式跑；普通模式用例显式覆盖为 false
+  const mergedSettings: Record<string, string> = {
+    WX_PAY_BRAND_SHARING_ENABLED: 'true',
+    ...settingsMap,
+  };
+  const settings = { get: vi.fn((key: string) => mergedSettings[key]) };
   const service = new SettlementService(prisma, settings as any, profitSharingNotify as any);
   return { service, prisma, settings };
 }
@@ -1465,5 +1470,27 @@ describe('SettlementService 分类规则改绑 categoryId', () => {
         }),
       }),
     });
+  });
+});
+
+describe('SettlementService 门店收款规则按分账模式校验', () => {
+  it('普通服务商分账（brandSharingEnabled=false）：保存 STORE 规则被拒绝并提示需开启连锁品牌分账', async () => {
+    const { service, prisma } = createHarness({ WX_PAY_BRAND_SHARING_ENABLED: 'false' });
+    await expect(
+      service.createRule(
+        ruleInput({ scope: 'DEFAULT', payeeType: 'STORE', brandRateBps: 1000 }),
+        'admin1',
+      ),
+    ).rejects.toThrow(/需开启连锁品牌分账/);
+    expect(prisma.profitSharingRule.create).not.toHaveBeenCalled();
+  });
+
+  it('普通服务商分账：BRAND 规则正常保存', async () => {
+    const { service } = createHarness({ WX_PAY_BRAND_SHARING_ENABLED: 'false' });
+    const result = await service.createRule(
+      ruleInput({ scope: 'DEFAULT', payeeType: 'BRAND', dealerRateBps: 1000 }),
+      'admin1',
+    );
+    expect(result).toMatchObject({ payeeType: 'BRAND', dealerRateBps: 1000 });
   });
 });

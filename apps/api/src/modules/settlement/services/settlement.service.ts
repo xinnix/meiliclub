@@ -97,6 +97,18 @@ export class SettlementService {
     }
   }
 
+  /** 是否开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED，默认 false = 普通服务商分账） */
+  private isBrandSharingEnabled(): boolean {
+    try {
+      const raw = this.settings?.get?.('WX_PAY_BRAND_SHARING_ENABLED');
+      if (raw == null) return false;
+      const v = String(raw).trim().toLowerCase();
+      return v === 'true' || v === '1';
+    } catch {
+      return false;
+    }
+  }
+
   /** 品牌主特约商户号（WX_PAY_SUB_MCH_ID）：用于判定订单收款方是否为品牌户回落 */
   private getBrandSubMchid(): string {
     try {
@@ -254,6 +266,11 @@ export class SettlementService {
     },
     excludeId?: string,
   ): Promise<void> {
+    if (input.payeeType === 'STORE' && !this.isBrandSharingEnabled()) {
+      throw new ValidationException(
+        '门店收款（payeeType=STORE）仅支持连锁品牌分账：当前为普通服务商分账模式，需开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED=true）后才能保存 STORE 规则，请改用品牌收款',
+      );
+    }
     const capBps = this.getCapBps();
     const rateIssue = validateRuleRates(input.payeeType, input, capBps);
     if (rateIssue) {

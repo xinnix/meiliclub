@@ -248,6 +248,27 @@ export const BRAND_PROFIT_SHARING_RELATION_TYPES = [
 export const BrandProfitSharingRelationTypeSchema = z.enum(BRAND_PROFIT_SHARING_RELATION_TYPES);
 export type BrandProfitSharingRelationType = z.infer<typeof BrandProfitSharingRelationTypeSchema>;
 
+/** 普通服务商分账接收方关系类型（官方 11 枚举；CUSTOM 须同时传 custom_relation） */
+export const STANDARD_PROFIT_SHARING_RELATION_TYPES = [
+  'SERVICE_PROVIDER', // 服务商
+  'STORE', // 门店
+  'STAFF', // 员工
+  'STORE_OWNER', // 店长
+  'PARTNER', // 合伙人
+  'HEADQUARTER', // 总部
+  'BRAND', // 品牌
+  'DISTRIBUTOR', // 分销商（经销商默认）
+  'USER', // 用户
+  'SUPPLIER', // 供应商
+  'CUSTOM', // 自定义
+] as const;
+export const StandardProfitSharingRelationTypeSchema = z.enum(
+  STANDARD_PROFIT_SHARING_RELATION_TYPES,
+);
+export type StandardProfitSharingRelationType = z.infer<
+  typeof StandardProfitSharingRelationTypeSchema
+>;
+
 /** 商户号来源：本品牌申请进件 vs 管理端手工绑定（跨品牌复用 / 已有特约商户） */
 export const MerchantBindSourceSchema = z.enum(['APPLY4SUB', 'MANUAL_BIND']);
 export type MerchantBindSource = z.infer<typeof MerchantBindSourceSchema>;

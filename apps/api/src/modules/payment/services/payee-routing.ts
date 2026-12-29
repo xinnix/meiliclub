@@ -26,6 +26,7 @@ export type PayeeResolutionReason =
   | 'DIRECT'
   | 'BRAND_RULE'
   | 'RULE_NOT_PARTNER'
+  | 'BRAND_SHARING_DISABLED'
   | 'STORE_PAYEE'
   | 'NO_STORE'
   | 'DIRECT_OPERATED'
@@ -57,6 +58,11 @@ export function normalizeRulePayeeType(raw: string | null | undefined): 'BRAND' 
  */
 export function decidePayeeSubMchid(input: {
   payMode: 'direct' | 'partner';
+  /**
+   * 是否开启连锁品牌分账（WX_PAY_BRAND_SHARING_ENABLED）：false（普通服务商分账）时
+   * 不支持门店独立收款，规则 STORE 一律回落品牌子商户并记告警；缺省 true 兼容既有调用口径。
+   */
+  brandSharingEnabled?: boolean;
   /** 命中分账规则声明的收款主体；null / undefined = 未命中规则（一律 BRAND） */
   rulePayeeType?: string | null;
   brandSubMchid?: string | null;
@@ -84,6 +90,16 @@ export function decidePayeeSubMchid(input: {
   if (requested !== 'STORE') {
     // 规则 BRAND 或未命中规则：品牌户收款
     return { subMchid: brand, source: 'BRAND', reason: 'BRAND_RULE' };
+  }
+
+  if (input.brandSharingEnabled === false) {
+    // 普通服务商分账模式只支持单一收款子商户：不路由门店独立收款，回落品牌户并告警
+    return {
+      subMchid: brand,
+      source: 'BRAND',
+      reason: 'BRAND_SHARING_DISABLED',
+      logLevel: 'warn',
+    };
   }
 
   if (input.attributionStoreKey == null || input.attributionStoreKey === '') {

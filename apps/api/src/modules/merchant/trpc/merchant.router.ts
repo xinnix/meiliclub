@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { BrandProfitSharingRelationTypeSchema, MerchantManualBindSchema } from '@meiliclub/shared';
+import {
+  BrandProfitSharingRelationTypeSchema,
+  MerchantManualBindSchema,
+  StandardProfitSharingRelationTypeSchema,
+} from '@meiliclub/shared';
 import { router, permissionProcedure, getMerchantService } from '../../../trpc/trpc';
 
 // 与 store.router 同款 listQuery：dataProvider 标准路径传 {page, limit, where, orderBy}
@@ -52,11 +56,18 @@ export const merchantRouter = router({
     .input(
       z.object({
         id: z.string(),
-        relationType: BrandProfitSharingRelationTypeSchema.optional(),
+        relationType: z
+          .union([BrandProfitSharingRelationTypeSchema, StandardProfitSharingRelationTypeSchema])
+          .optional(),
+        customRelation: z.string().trim().max(64).optional(),
       }),
     )
     .mutation(async ({ input }) => {
-      return getMerchantService().adminAddReceiver(input.id, input.relationType);
+      return getMerchantService().adminAddReceiver(
+        input.id,
+        input.relationType,
+        input.customRelation,
+      );
     }),
 
   /** 手工绑定已有特约商户（跨品牌复用）或标记直营店 */
