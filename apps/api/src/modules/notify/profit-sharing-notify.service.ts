@@ -180,6 +180,36 @@ export class ProfitSharingNotifyService {
       this.logger.warn(
         `分账记账通知无接收人 ledger=${ledger.id} order=${ledger.orderNo} role=${role}`,
       );
+      // 无接收人也落一条 SKIPPED 记录（error=SKIPPED_NO_RECIPIENT），供管理端「通知推送记录」排查
+      const card = rule.buildCard({
+        vars: {
+          ledgerId: ledger.id,
+          orderNo: ledger.orderNo,
+          role,
+          amountFen,
+          status: ledger.status,
+        },
+        settings: this.settings,
+      });
+      await this.notify.dispatch({
+        bizType: rule.bizType,
+        recipientType: rule.recipientType,
+        recipientId: `no-recipient:${role}`,
+        wecomUserid: null,
+        title: card.title,
+        body: card.body,
+        linkAppid: card.appid,
+        linkPage: card.page,
+        payload: {
+          ledgerId: ledger.id,
+          orderId: ledger.orderId,
+          role,
+          accountId: null,
+          amountFen,
+        },
+        dedupeKey: `${rule.bizType}:${ledger.id}:${role}:no-recipient`,
+        skipReason: 'SKIPPED_NO_RECIPIENT',
+      });
       return;
     }
     for (const account of recipients) {
@@ -210,7 +240,7 @@ export class ProfitSharingNotifyService {
           accountId: account.id,
           amountFen,
         },
-        dedupeKey: `${rule.bizType}:${ledger.id}:${account.id}`,
+        dedupeKey: `${rule.bizType}:${ledger.id}:${role}:${account.id}`,
         skipReason: wecomUserid ? null : 'SKIPPED_NO_WECOM_USERID',
       });
     }

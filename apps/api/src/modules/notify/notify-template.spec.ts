@@ -34,8 +34,8 @@ describe('notify-template STAFF.PROFIT_SHARING_RECORDED', () => {
       settings: settingsOf(),
     });
     expect(card).toEqual({
-      title: '分账通知',
-      body: '订单 WS20261223AAA 已确认收货，您分得 ¥123.45（经销商 · 待结算）',
+      title: '分账已记账',
+      body: '订单 WS20261223AAA 分账已记账，您分得 ¥123.45（经销商 · 待结算）',
       appid: 'wx379969ae538733fc',
       page: 'pages/settlement/detail?id=ledger_1',
     });
@@ -52,7 +52,7 @@ describe('notify-template STAFF.PROFIT_SHARING_RECORDED', () => {
       },
       settings: settingsOf(),
     });
-    expect(storeSettled.body).toBe('订单 WS2 已确认收货，您分得 ¥5.00（门店 · 已线下结算）');
+    expect(storeSettled.body).toBe('订单 WS2 分账已记账，您分得 ¥5.00（门店 · 已线下结算）');
 
     const voided = rule.buildCard({
       vars: {
@@ -64,7 +64,7 @@ describe('notify-template STAFF.PROFIT_SHARING_RECORDED', () => {
       },
       settings: settingsOf(),
     });
-    expect(voided.body).toBe('订单 WS3 已确认收货，您分得 ¥0.00（经销商 · 已作废）');
+    expect(voided.body).toBe('订单 WS3 分账已记账，您分得 ¥0.00（经销商 · 已作废）');
   });
 
   it('buildCard：BEAUTICIAN 角色文案映射为「美容师」', () => {
@@ -78,7 +78,7 @@ describe('notify-template STAFF.PROFIT_SHARING_RECORDED', () => {
       },
       settings: settingsOf(),
     });
-    expect(card.body).toBe('订单 WS5 已确认收货，您分得 ¥3.00（美容师 · 待结算）');
+    expect(card.body).toBe('订单 WS5 分账已记账，您分得 ¥3.00（美容师 · 待结算）');
   });
 
   it('page 中 ledgerId 做 encodeURIComponent 编码', () => {
