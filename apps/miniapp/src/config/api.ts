@@ -58,6 +58,7 @@ export const API_ENDPOINTS = {
   mallCartDetail: (id: string) => `/mall/cart/${id}`,
   mallOrders: '/mall/orders',
   mallOrderDetail: (orderNo: string) => `/mall/orders/${orderNo}`,
+  mallOrderBeauticianGuide: (orderNo: string) => `/mall/orders/${orderNo}/beautician-guide`,
   mallOrderClaim: (orderNo: string) => `/mall/orders/${orderNo}/claim`,
   mallOrderPrepay: (orderNo: string) => `/mall/orders/${orderNo}/prepay`,
   mallOrderConfirmReceipt: (orderNo: string) => `/mall/orders/${orderNo}/confirm-receipt`,

@@ -1,44 +1,95 @@
 /**
  * 推荐归因链路（小程序侧）：
- * 1. 分享卡片带 ?ref=<推荐码> → 落地页 onLoad 捕获 → savePendingRef 存本地
- * 2. 登录成功后 tryBindPending 静默提交（服务端校验新客/防刷，失败静默不清码可重试）
- * 3. 分享出去的路径由 buildSharePath 统一追加我的推荐码（登录后 overview 懒生成并缓存）
- *
- * 本地键均为小程序 storage，崩溃/重启后仍有效；绑定成功后清 pending。
+ * 1. 分享卡片带 ?ref=<推荐码> → App.onShow / 落地页 onLoad 捕获 → savePendingRef 存本地
+ *    （同步记入 lastShareRef，供老客下单空写继承推荐人门店/美容师兜底）
+ * 2. 登录态就绪后（静默登录新登、已有 token 冷/热启动、登录页完成）tryBindPending 静默提交
+ *    （幂等并发去重，失败保留 pending 下次重试）
+ * 3. 分享出去的路径由 getMyCodeSync / buildSharePath 统一追加我的推荐码
  */
 import type { ReferralBoundSource } from '@meiliclub/shared'
 import { referralApi } from '@/api/referral'
 
-const PENDING_KEY = 'referral_pending_code'
-const SOURCE_KEY = 'referral_pending_source'
-const MY_CODE_KEY = 'referral_my_code'
+export const PENDING_KEY = 'referral_pending_code'
+export const SOURCE_KEY = 'referral_pending_source'
+export const MY_CODE_KEY = 'referral_my_code'
+export const LAST_SHARE_REF_KEY = 'referral_last_share_code'
+export const LAST_SHARE_REF_AT_KEY = 'referral_last_share_at'
 
-/** 落地页捕获推荐码（商品页 / 商城首页 / 测肤入口共用；测肤经 App.onShow 全局捕获） */
-export function savePendingRef(code: string, source: ReferralBoundSource = 'SHARE_PRODUCT') {
-  if (!code) return
-  uni.setStorageSync(PENDING_KEY, code)
-  uni.setStorageSync(SOURCE_KEY, source)
+/** 近期分享推荐码有效期（7 天，防历史过期码误绑） */
+const LAST_SHARE_REF_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
+/** 并发去重：短时间内 App.onShow / 静默登录 / 页面 onLoad 多次触发只发一次 bind 请求 */
+let bindInflight: Promise<void> | null = null
+let myCodeInflight: Promise<string> | null = null
+
+function normalizeRefCode(raw: string): string {
+  return raw.trim().toUpperCase()
 }
 
-/** 登录成功后调用：静默绑定 pending 推荐码（不阻塞主流程，结果不弹窗） */
-export async function tryBindPending(): Promise<void> {
-  const code = uni.getStorageSync(PENDING_KEY) as string | ''
-  if (!code) return
-  const source = (uni.getStorageSync(SOURCE_KEY) as ReferralBoundSource) || 'SHARE_PRODUCT'
-  try {
-    await referralApi.bind({ code, source })
-    // 绑定成功（含幂等重放）后清掉 pending，避免反复提交
-    uni.removeStorageSync(PENDING_KEY)
-    uni.removeStorageSync(SOURCE_KEY)
-    uni.removeStorageSync(MY_CODE_KEY) // 新会话，缓存作废
-  } catch {
-    // 失败保留 pending：可能是网络抖动（可重试）；老客/无效码会在每次登录后静默重试一次，无副作用
+/** 落地页或 App.onShow 捕获推荐码（商品页 / 商城首页 / 测肤入口共用） */
+export function savePendingRef(code: string, source: ReferralBoundSource = 'SHARE_PRODUCT') {
+  const normalized = normalizeRefCode(String(code || ''))
+  if (!normalized) return
+  uni.setStorageSync(PENDING_KEY, normalized)
+  uni.setStorageSync(SOURCE_KEY, source)
+  uni.setStorageSync(LAST_SHARE_REF_KEY, normalized)
+  uni.setStorageSync(LAST_SHARE_REF_AT_KEY, Date.now())
+}
+
+/**
+ * 读取近期通过分享进站携带的推荐码（优先未消费的 pending，其次 7 天内 lastShareRef）。
+ * 供下单 createOrder 透传 referralCode：即使老客 /referral/bind 被拒或首单存在短竞态，
+ * 服务端仍可空写继承推荐人门店/美容师。
+ */
+export function getLastShareRef(now: number = Date.now()): string {
+  const pending = (uni.getStorageSync(PENDING_KEY) as string) || ''
+  if (pending) return normalizeRefCode(pending)
+
+  const saved = (uni.getStorageSync(LAST_SHARE_REF_KEY) as string) || ''
+  if (!saved) return ''
+  const savedAt = Number(uni.getStorageSync(LAST_SHARE_REF_AT_KEY) || 0)
+  if (savedAt > 0 && now - savedAt > LAST_SHARE_REF_TTL_MS) {
+    clearLastShareRef()
+    return ''
   }
+  return normalizeRefCode(saved)
+}
+
+/** 下单成功或登出时清理近期分享推荐码 */
+export function clearLastShareRef(): void {
+  uni.removeStorageSync(LAST_SHARE_REF_KEY)
+  uni.removeStorageSync(LAST_SHARE_REF_AT_KEY)
+}
+
+/** 登录态就绪后调用：静默绑定 pending 推荐码（并发去重，不阻塞主流程，结果不弹窗） */
+export async function tryBindPending(): Promise<void> {
+  if (!uni.getStorageSync('token')) return
+  const code = (uni.getStorageSync(PENDING_KEY) as string) || ''
+  if (!code) return
+  if (bindInflight) return bindInflight
+
+  const source = (uni.getStorageSync(SOURCE_KEY) as ReferralBoundSource) || 'SHARE_PRODUCT'
+  bindInflight = (async () => {
+    try {
+      await referralApi.bind({ code, source })
+      // 绑定成功（含幂等重放）后清掉 pending，避免反复提交；lastShareRef 留至下单成功或过期
+      uni.removeStorageSync(PENDING_KEY)
+      uni.removeStorageSync(SOURCE_KEY)
+      uni.removeStorageSync(MY_CODE_KEY) // 新会话，缓存作废
+      warmMyCode()
+    } catch {
+      // 失败保留 pending：可能是网络抖动（可重试）；老客/无效码由服务端拒绝，不影响主流程
+    } finally {
+      bindInflight = null
+    }
+  })()
+  return bindInflight
 }
 
 /** 登出时清码（避免串号） */
 export function clearReferralLocal(): void {
   uni.removeStorageSync(MY_CODE_KEY)
+  clearLastShareRef()
 }
 
 /** 我的推荐码同步读（仅缓存，不发请求；分享回调等同步场景用） */
@@ -46,22 +97,29 @@ export function getMyCodeSync(): string {
   return (uni.getStorageSync(MY_CODE_KEY) as string) || ''
 }
 
-/** 我的推荐码：优先缓存；未登录返回空串 */
+/** 我的推荐码：优先缓存；未登录返回空串（并发去重） */
 export async function getMyCode(): Promise<string> {
   if (!uni.getStorageSync('token')) return ''
   const cached = getMyCodeSync()
   if (cached) return cached
-  try {
-    const res = await referralApi.getOverview()
-    const code = res.data?.referralCode || ''
-    if (code) uni.setStorageSync(MY_CODE_KEY, code)
-    return code
-  } catch {
-    return ''
-  }
+  if (myCodeInflight) return myCodeInflight
+
+  myCodeInflight = (async () => {
+    try {
+      const res = await referralApi.getOverview()
+      const code = res.data?.referralCode || ''
+      if (code) uni.setStorageSync(MY_CODE_KEY, code)
+      return code
+    } catch {
+      return ''
+    } finally {
+      myCodeInflight = null
+    }
+  })()
+  return myCodeInflight
 }
 
-/** 预热推荐码缓存（登录用户进落地页时后台拉取，供同步分享回调使用） */
+/** 预热推荐码缓存（登录用户进落地页/登录完成后后台拉取，供同步分享回调使用） */
 export function warmMyCode(): void {
   if (uni.getStorageSync('token') && !getMyCodeSync()) {
     void getMyCode()
@@ -75,20 +133,38 @@ export async function buildSharePath(basePath: string): Promise<string> {
   return basePath.includes('?') ? `${basePath}&ref=${code}` : `${basePath}?ref=${code}`
 }
 
+/** 根据启动/展示路径推断推荐来源 */
+export function resolveShareSourceByPath(path?: string): ReferralBoundSource {
+  if (!path) return 'SHARE_PRODUCT'
+  if (path.startsWith('pages/skin/')) return 'SHARE_SKIN'
+  if (path.startsWith('pages/mall/')) return 'SHARE_MALL'
+  return 'SHARE_PRODUCT'
+}
+
 /**
- * App.onShow 全局捕获测肤分享卡推荐码（SHARE_SKIN）。
- * 选点：分享卡冷/热启动均需捕获，App.onShow 触发且参数为本次启动值（staff-session 已有同点先例），
- * 不依赖页面 onLoad 时机（skin/index 已非 tab 页，但全局捕获仍统一兜底冷/热启动）。
- * path 前缀 pages/skin/ 同时覆盖入口页卡与报告页卡两个分享点；
- * 朋友圈单页模式（scene 1154）无登录态，不捕获。
+ * App.onShow 全局捕获分享卡推荐码（覆盖商品页 / 商城页 / 测肤页冷热启动）。
+ * - 朋友圈单页模式（scene 1154）无登录态，不捕获；
+ * - 若当前已有登录态，捕获后立即静默触发 tryBindPending，根除已登录未下单漏绑。
  */
+export function captureShareRefFromLaunch(options?: {
+  path?: string
+  query?: Record<string, unknown>
+  scene?: number
+}): void {
+  if (!options?.query?.ref) return
+  if (options.scene === 1154) return
+  const source = resolveShareSourceByPath(options.path)
+  savePendingRef(String(options.query.ref), source)
+  if (uni.getStorageSync('token')) {
+    void tryBindPending()
+  }
+}
+
+/** 兼容旧引用别名：统一走 captureShareRefFromLaunch */
 export function captureSkinShareRef(options?: {
   path?: string
   query?: Record<string, unknown>
   scene?: number
-}) {
-  if (!options?.query?.ref) return
-  if (options.scene === 1154) return
-  if (!options.path?.startsWith('pages/skin/')) return
-  savePendingRef(String(options.query.ref), 'SHARE_SKIN')
+}): void {
+  captureShareRefFromLaunch(options)
 }

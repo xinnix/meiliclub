@@ -1,8 +1,12 @@
 /**
  * 商城 API：商品（复用公开 products 端点）、地址、订单、支付
  */
+import type { OrderBeauticianGuideResponse } from '@meiliclub/shared'
 import { API_ENDPOINTS } from '@/config/api'
+import { getClientHost } from '@/utils/client-host'
 import { http } from '@/utils/http'
+
+export type { OrderBeauticianGuideResponse }
 
 export interface MallProduct {
   id: string
@@ -212,10 +216,21 @@ export const mallApi = {
     addressId: string
     quantity?: number
     items?: { productId: string; quantity: number }[]
+    referralCode?: string
   }) => http.post<MallOrder>(API_ENDPOINTS.mallOrders, data),
   listOrders: (params?: { page?: number; limit?: number; status?: OrderStatus }) =>
     http.get<MallOrder[]>(API_ENDPOINTS.mallOrders, params),
   getOrder: (orderNo: string) => http.get<MallOrder>(API_ENDPOINTS.mallOrderDetail(orderNo)),
+  /** 购后引导加美容师企微（支付结果页 / 订单详情页） */
+  getOrderBeauticianGuide: (orderNo: string) =>
+    http.get<OrderBeauticianGuideResponse>(
+      API_ENDPOINTS.mallOrderBeauticianGuide(orderNo),
+      undefined,
+      {
+        showLoading: false,
+        header: { 'x-client-host': getClientHost() },
+      },
+    ),
   /** KF 卡片落地：把 PENDING 无主单绑定到当前用户（幂等） */
   claimOrder: (orderNo: string) => http.post<MallOrder>(API_ENDPOINTS.mallOrderClaim(orderNo)),
   /** 确认收货：微信支付单由服务端复核微信侧确认状态后落地完成 */

@@ -5,7 +5,7 @@ import { computed, nextTick, ref } from 'vue'
 import { cartApi } from '@/api/cart'
 import { formatPrice, productApi } from '@/api/mall'
 import { buildMallCategoryGroups } from '@/utils/mall-category'
-import { buildSharePath, savePendingRef, warmMyCode } from '@/utils/referral'
+import { buildSharePath, savePendingRef, tryBindPending, warmMyCode } from '@/utils/referral'
 
 definePage({
   style: {
@@ -48,8 +48,13 @@ const activeCategoryLabel = computed(() => {
 })
 
 onLoad((options: any) => {
-  // 推荐归因：推荐有礼页的分享卡片落在本页，捕获推荐码（登录后静默绑定）
-  if (options?.ref) savePendingRef(String(options.ref), 'SHARE_MALL')
+  // 推荐归因：推荐有礼页的分享卡片落在本页，捕获推荐码（已登录时立即静默绑定）
+  if (options?.ref) {
+    savePendingRef(String(options.ref), 'SHARE_MALL')
+    if (uni.getStorageSync('token')) {
+      void tryBindPending()
+    }
+  }
   warmMyCode()
 })
 

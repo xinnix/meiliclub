@@ -16,6 +16,9 @@ definePage({
   style: {
     navigationStyle: 'custom',
     backgroundColor: '#F6F5F8',
+    usingComponents: {
+      'contact-plugin-cell': 'plugin://contactPlugin/cell',
+    },
   },
 })
 
@@ -395,11 +398,13 @@ function closePresent() {
             @close="onGuideDismiss"
           />
 
-          <!-- 美容师卡三态（组件抽取，视觉同原三态；高亮引导展示中由其占位不重复渲染） -->
+          <!-- 美容师卡（已加企微显卡 / 待加企微引导个人码 / 无美容师引导门店活码） -->
           <BeauticianGuideCard
             v-if="!highlightGuideActive"
             :staff="staff"
             :live-code="store.liveCode"
+            :staff-wecom-added="binding.staffWecomAdded !== false"
+            :staff-delivery="binding.staffDelivery ?? null"
             :has-report="hasReport"
           />
 

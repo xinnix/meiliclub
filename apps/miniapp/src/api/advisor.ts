@@ -11,6 +11,7 @@
 import type { AdvisorDelivery, AdvisorView } from '@meiliclub/shared'
 import { getOrCreateAnonId } from '@/api/assistant'
 import { API_ENDPOINTS } from '@/config/api'
+import { getClientHost } from '@/utils/client-host'
 import { http } from '@/utils/http'
 
 export type { AdvisorDelivery, AdvisorView }
@@ -18,25 +19,10 @@ export type { AdvisorDelivery, AdvisorView }
 /** 顾问场景来源（后端决定首次分配归因） */
 export type AdvisorSource = 'STAFF_PAGE' | 'REDEEM' | 'MALL' | 'KF_UPGRADE'
 
-/** 当前宿主环境标识（后端据此决定是否允许插件投递） */
-function clientHost(): string {
-  // #ifdef MP-WEIXIN
-  return 'mp-weixin'
-  // #endif
-  // #ifdef MP-ALIPAY
-  return 'mp-alipay'
-  // #endif
-  // #ifdef H5
-  return 'h5'
-  // #endif
-
-  return 'unknown'
-}
-
 function anonHeader(): Record<string, string> {
   return {
     'x-anon-id': getOrCreateAnonId(),
-    'x-client-host': clientHost(),
+    'x-client-host': getClientHost(),
   }
 }
 

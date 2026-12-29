@@ -1102,6 +1102,14 @@ export const CreateMiniappOrderSchema = z
     quantity: z.number().int().min(1).optional().default(1),
     items: z.array(OrderItemInputSchema).min(1).max(10).optional(),
     addressId: z.string().min(1, '请选择收货地址'),
+    /** 可选：分享进站携带的推荐码（兜底老客未建 ReferralRelation 或首单绑码竞态时的门店/美容师空写继承） */
+    referralCode: z
+      .string()
+      .trim()
+      .min(4)
+      .max(32)
+      .regex(/^[A-Za-z0-9]+$/)
+      .optional(),
   })
   .refine((d) => !!d.productId || !!d.items?.length, { message: '请选择商品' });
 
@@ -4749,29 +4757,37 @@ export {
   ChannelStoreListQuerySchema,
   ChannelCouponTemplateListQuerySchema,
   RebindChannelBindingSchema,
+  ChannelBindingSourceSchema,
   ChannelBindingStatusSchema,
   AdminRebindChannelBindingSchema,
   AssignStoreStaffPairingSchema,
   UpdateEmployeePhoneSchema,
+  ChannelBeauticianDeliverySchema,
   ChannelStoreStaffViewSchema,
   ChannelLiveCodeViewSchema,
   ChannelStoreViewSchema,
   ChannelBindingViewSchema,
   ChannelBindingResultSchema,
+  OrderBeauticianGuideStaffSchema,
+  OrderBeauticianGuideResponseSchema,
 } from './channel.js';
 export type {
   ChannelStoreListQuery,
   ChannelCouponTemplateListQuery,
   RebindChannelBindingInput,
+  ChannelBindingSource,
   ChannelBindingStatus,
   AdminRebindChannelBindingInput,
   AssignStoreStaffPairingInput,
   UpdateEmployeePhoneInput,
+  ChannelBeauticianDelivery,
   ChannelStoreStaffView,
   ChannelLiveCodeView,
   ChannelStoreView,
   ChannelBindingView,
   ChannelBindingResult,
+  OrderBeauticianGuideStaff,
+  OrderBeauticianGuideResponse,
 } from './channel.js';
 export {
   STORE_VISIT_CODE_SECRET_KEY,

@@ -98,4 +98,65 @@ describe('AssignmentDrawer 专属顾问（已加企微）名单展示', () => {
     expect(screen.getByText('微信顾客 · 123456')).toBeInTheDocument();
     expect(screen.queryByText('wx_oIyFf7abcdef')).not.toBeInTheDocument();
   });
+
+  it('区分「已加企微」与「待加企微」（商品分享继承）Tag', async () => {
+    mockTrpc.employee.advisorCustomers.query.mockResolvedValue({
+      staff: {
+        storeStaffId: 'st1',
+        staffName: '美容师甲',
+        storeName: '滨江店',
+        employee: { id: 'e1', name: '甲', wecomUserid: 'wx_jia' },
+        wecomPaired: true,
+      },
+      items: [
+        {
+          bindingId: 'b-added',
+          userId: 'u_added',
+          nickname: '已加客户',
+          username: null,
+          phone: '13811112222',
+          boundAt: '2026-12-01T00:00:00.000Z',
+          store: { id: 's1', name: '滨江店' },
+          source: 'WECOM_ADD',
+          staffWecomAdded: true,
+          staffWecomAddedAt: '2026-12-01T00:00:00.000Z',
+          ownerEmployeeId: 'e1',
+          ownerName: '甲',
+          ownerConsistent: true,
+          ownerMismatch: false,
+          lastActiveAt: null,
+        },
+        {
+          bindingId: 'b-pending',
+          userId: 'u_pending',
+          nickname: '分享继承客户',
+          username: null,
+          phone: '13833334444',
+          boundAt: '2026-12-29T00:00:00.000Z',
+          store: { id: 's1', name: '滨江店' },
+          source: 'REFERRAL_SHARE',
+          staffWecomAdded: false,
+          staffWecomAddedAt: null,
+          ownerEmployeeId: null,
+          ownerName: null,
+          ownerConsistent: false,
+          ownerMismatch: false,
+          lastActiveAt: null,
+        },
+      ],
+      total: 2,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+    });
+
+    renderWithAntd(<AssignmentDrawer open employeeId="e1" employeeName="甲" onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('专属顾问（已加企微）'));
+
+    expect(await screen.findByText('分享继承客户')).toBeInTheDocument();
+    expect(screen.getByText('商品分享继承')).toBeInTheDocument();
+    expect(screen.getByText('待加企微')).toBeInTheDocument();
+    expect(screen.getByText('已加企微')).toBeInTheDocument();
+  });
 });

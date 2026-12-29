@@ -42,6 +42,8 @@ interface BindingRecord {
   status: string;
   createdAt: string;
   dealerExternalId: number | null;
+  staffWecomAdded?: boolean;
+  staffWecomAddedAt?: string | null;
   user: {
     id: string;
     username: string | null;
@@ -72,6 +74,7 @@ const SOURCE_LABELS: Record<string, string> = {
   MIGRATION: '存量迁移',
   ADMIN: '后台指定',
   ITEMCODE_SCAN: '扫码绑店',
+  REFERRAL_SHARE: '商品分享继承',
 };
 
 /** 美容师下挂汇总（advisor.listWithCustomers） */
@@ -82,6 +85,7 @@ interface AdvisorSummaryRow {
   employee: { id: string; name: string; wecomUserid: string } | null;
   wecomPaired: boolean;
   customerCount: number;
+  wecomAddedCount?: number;
   storeCount: number;
   lastAddedAt: string | null;
 }
@@ -98,6 +102,8 @@ interface AdvisorCustomerRow {
   boundAt: string;
   store: { id: string; name: string } | null;
   source: string;
+  staffWecomAdded?: boolean;
+  staffWecomAddedAt?: string | null;
   ownerEmployeeId: string | null;
   ownerName: string | null;
   ownerConsistent: boolean;
@@ -169,14 +175,26 @@ const columns: ColumnType<BindingRecord>[] = [
   {
     title: '专属美容师',
     key: 'storeStaff',
-    width: 130,
-    render: (_v, record) => record.storeStaff?.name ?? '-',
+    width: 180,
+    render: (_v, record) =>
+      record.storeStaff ? (
+        <Space size={4} wrap>
+          <span>{record.storeStaff.name}</span>
+          {record.staffWecomAdded === false ? (
+            <Tag color="gold">待加企微</Tag>
+          ) : (
+            <Tag color="success">已加企微</Tag>
+          )}
+        </Space>
+      ) : (
+        '-'
+      ),
   },
   {
     title: '来源',
     dataIndex: 'source',
     key: 'source',
-    width: 110,
+    width: 120,
     render: (v: string) => SOURCE_LABELS[v] ?? v,
   },
   {
@@ -238,8 +256,19 @@ const advisorCustomerColumns: ColumnType<AdvisorCustomerRow>[] = [
     title: '来源',
     dataIndex: 'source',
     key: 'source',
-    width: 100,
+    width: 115,
     render: (v: string) => SOURCE_LABELS[v] ?? v,
+  },
+  {
+    title: '企微状态',
+    key: 'staffWecomAdded',
+    width: 100,
+    render: (_v, record) =>
+      record.staffWecomAdded === false ? (
+        <Tag color="gold">待加企微</Tag>
+      ) : (
+        <Tag color="success">已加企微</Tag>
+      ),
   },
   {
     title: '归属销售',
@@ -458,6 +487,20 @@ export function ChannelBindingListPage() {
               { value: 'ACTIVE', label: '生效' },
               { value: 'REPLACED', label: '已换绑' },
               { value: 'ENDED', label: '已结束' },
+            ],
+          },
+          {
+            field: 'source',
+            type: 'select',
+            placeholder: '全部来源',
+            width: 160,
+            options: [
+              { value: 'STORE_CLAIM', label: '领券选店' },
+              { value: 'WECOM_ADD', label: '企微加好友' },
+              { value: 'ITEMCODE_SCAN', label: '扫码绑店' },
+              { value: 'REFERRAL_SHARE', label: '商品分享继承' },
+              { value: 'ADMIN', label: '后台指定' },
+              { value: 'MIGRATION', label: '存量迁移' },
             ],
           },
         ]}

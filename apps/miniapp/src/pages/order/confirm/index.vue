@@ -9,6 +9,7 @@ import { formatPrice, mallApi, ORDER_STATUS_TEXT, productApi } from '@/api/mall'
 // 演示数据：满减券行（A-P4 前 UI 先行），见 src/mock/demo.ts
 import { DEMO_COUPON } from '@/mock/demo'
 import { clearLoginCancelled, isLoginRecentlyCancelled } from '@/utils/login-guard'
+import { clearLastShareRef, getLastShareRef } from '@/utils/referral'
 
 definePage({
   style: {
@@ -266,15 +267,18 @@ async function submitOrder() {
 
   submitting.value = true
   try {
-    // 购物车结算（多商品）/ 详情直购（单商品）共用 items 入参
+    // 购物车结算（多商品）/ 详情直购（单商品）共用 items 入参；透传分享推荐码供后端空写继承归属
     const items =
       mode.value === 'create-cart'
         ? cartItems.value.map((i) => ({ productId: i.product.id, quantity: i.quantity }))
         : [{ productId: product.value!.id, quantity: quantity.value }]
+    const referralCode = getLastShareRef() || undefined
     const res = await mallApi.createOrder({
       items,
       addressId: selectedAddress.value.id,
+      ...(referralCode ? { referralCode } : {}),
     })
+    clearLastShareRef()
     await payOrder(res.data.orderNo)
   } catch (error: any) {
     uni.showToast({ title: error?.message || '下单失败', icon: 'none' })

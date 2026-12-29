@@ -19,6 +19,7 @@ import { UserReminderService } from '../../service-desk/services/user-reminder.s
 import { SettlementService } from '../../settlement/services/settlement.service';
 import { ProfitSharingExecutionService } from '../../settlement/services/profit-sharing-execution.service';
 import { SettingsService } from '../../settings/settings.service';
+import { ChannelBindingService } from '../../channel/services/channel-binding.service';
 import {
   findAttributionStore,
   isCallbackSubMchidAllowed,
@@ -60,6 +61,7 @@ export class OrderService extends BaseService<'order'> {
     @Optional() private readonly settlement?: SettlementService,
     @Optional() private readonly profitSharingExecution?: ProfitSharingExecutionService,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly channelBinding?: ChannelBindingService,
   ) {
     super(prisma, 'order');
   }
@@ -446,6 +448,7 @@ export class OrderService extends BaseService<'order'> {
   /**
    * 小程序商城下单：地址快照 + 支付截止时间。
    * 支持多商品明细（items，购物车结算）；单商品入参（productId）自动归一化。
+   * 下单事务内先执行推荐人门店/美容师空写继承（不阻断建单），再冻结本单归属快照。
    */
   async createMiniappOrder(data: {
     userId: string;
@@ -453,6 +456,7 @@ export class OrderService extends BaseService<'order'> {
     quantity?: number;
     items?: { productId: string; quantity?: number }[];
     addressId: string;
+    referralCode?: string;
   }) {
     const inputs = data.items?.length
       ? data.items
@@ -470,6 +474,9 @@ export class OrderService extends BaseService<'order'> {
 
     await this.prisma.$transaction(async (tx) => {
       const reserved = await this.reserveStock(tx, lines);
+      if (this.channelBinding) {
+        await this.tryInheritReferralChannelInTx(tx, data.userId, data.referralCode);
+      }
       const attribution = await resolveOrderAttributionSnapshot(tx, { userId: data.userId });
       const order = await tx.order.create({
         data: {
@@ -525,6 +532,48 @@ export class OrderService extends BaseService<'order'> {
       });
     }
     return created;
+  }
+
+  /**
+   * 下单事务内解析推荐人并空写继承其门店/美容师归属（非致命异常兜底，绝不阻塞建单）：
+   * 1. 优先查 ReferralRelation(refereeId = userId) 取 referrerId；
+   * 2. 无推荐关系且入参带 referralCode 时，按 User.referralCode 查推荐人（不写 ReferralRelation，
+   *    保持「仅新客首单裂变积分」口径）；
+   * 3. 命中推荐人后调用 ChannelBindingService.inheritFromReferrer，随后 resolveOrderAttributionSnapshot
+   *    直接将新归属冻结进本单快照。
+   */
+  private async tryInheritReferralChannelInTx(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    referralCode?: string,
+  ): Promise<void> {
+    if (!this.channelBinding) return;
+    try {
+      let referrerId: string | null = null;
+      const relation = await tx.referralRelation?.findUnique?.({
+        where: { refereeId: userId },
+        select: { referrerId: true },
+      });
+      referrerId = relation?.referrerId ?? null;
+
+      if (!referrerId && referralCode?.trim()) {
+        const normalizedCode = referralCode.trim().toUpperCase();
+        const referrer = await tx.user?.findFirst?.({
+          where: { referralCode: normalizedCode, deletedAt: null },
+          select: { id: true },
+        });
+        referrerId = referrer?.id ?? null;
+      }
+
+      if (!referrerId || referrerId === userId) return;
+      await this.channelBinding.inheritFromReferrer(tx, { userId, referrerId });
+    } catch (err) {
+      this.logger.warn(
+        `下单事务内分享归属继承失败（不阻断建单）userId=${userId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
   }
 
   /**
@@ -1128,6 +1177,10 @@ export class OrderService extends BaseService<'order'> {
       });
       await this.recordProfitSharingSafe(updated.id, 'syncFromWechat');
       await this.deriveCompletedReminders(updated, updated.confirmedAt ?? new Date());
+      // 补发 trade.order_completed（与 confirmReceipt/confirmDelivery 同 dedupeKey 幂等，避免推荐首单漏发积分）
+      this.emitTradeEvent('trade.order_completed', updated, {
+        dedupeKey: `order-completed:${updated.id}`,
+      });
       return updated;
     }
     return order;

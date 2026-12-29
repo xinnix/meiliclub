@@ -1,18 +1,23 @@
 <script setup lang="ts">
-import type { MallOrder } from '@/api/mall'
+import type { MallOrder, OrderBeauticianGuideResponse } from '@/api/mall'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { formatPrice, mallApi, ORDER_STATUS_TEXT } from '@/api/mall'
+import BeauticianOrderGuideCard from '@/components/BeauticianOrderGuideCard.vue'
 
 definePage({
   style: {
     navigationStyle: 'custom',
     backgroundColor: '#F6F5F8',
+    usingComponents: {
+      'contact-plugin-cell': 'plugin://contactPlugin/cell',
+    },
   },
 })
 
 const orderNo = ref('')
 const order = ref<MallOrder | null>(null)
+const beauticianGuide = ref<OrderBeauticianGuideResponse | null>(null)
 const loading = ref(true)
 /** 深链直进未登录：显示登录引导而不是误导性的「订单不存在」 */
 const notLoggedIn = ref(false)
@@ -44,11 +49,26 @@ onShow(() => {
   if (orderNo.value) fetchOrder()
 })
 
+async function fetchBeauticianGuide(targetOrderNo: string) {
+  try {
+    const res = await mallApi.getOrderBeauticianGuide(targetOrderNo)
+    beauticianGuide.value = res.data ?? null
+  } catch {
+    beauticianGuide.value = null
+  }
+}
+
 async function fetchOrder() {
   loading.value = true
   try {
     const res = await mallApi.getOrder(orderNo.value)
     order.value = res.data
+    // 已支付 / 已发货 / 已完成订单：未加归属美容师企微时常驻引导卡片
+    if (res.data && ['PAID', 'SHIPPED', 'COMPLETED'].includes(res.data.status)) {
+      void fetchBeauticianGuide(res.data.orderNo)
+    } else {
+      beauticianGuide.value = null
+    }
   } catch {
     notLoggedIn.value = !uni.getStorageSync('token')
     if (!notLoggedIn.value) {
@@ -205,6 +225,9 @@ function confirmReceipt() {
         </text>
         <text class="mt-2 block text-sm text-on-surface-variant">{{ statusHint(order) }}</text>
       </view>
+
+      <!-- 购后引导加美容师企微常驻卡（已支付且未加企微时展示） -->
+      <BeauticianOrderGuideCard :guide="beauticianGuide" compact />
 
       <!-- 收货地址 -->
       <view v-if="order.addressSnapshot" class="card mt-3 rounded-xl p-4">

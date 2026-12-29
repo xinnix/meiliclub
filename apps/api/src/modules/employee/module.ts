@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { WecomModule } from '../wecom/module';
 import { EmployeeService } from './services/employee.service';
 import { AdvisorAssignService } from './services/advisor-assign.service';
@@ -13,7 +13,7 @@ import { AdvisorController } from './rest/advisor.controller';
  * 活码与插件 config_id 生成依赖 WecomModule 的 ContactWayService。
  */
 @Module({
-  imports: [WecomModule],
+  imports: [forwardRef(() => WecomModule)],
   controllers: [EmployeeController, AdvisorController],
   // 带 @Cron 的 schedule 服务只在本 Module 声明一次（customer-profile.module.ts 先例）
   providers: [EmployeeService, AdvisorAssignService, WecomOrgSyncSchedule],

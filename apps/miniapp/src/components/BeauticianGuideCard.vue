@@ -1,14 +1,16 @@
 <script setup lang="ts">
+import type { AdvisorDelivery } from '@meiliclub/shared'
 import type { ChannelLiveCode, ChannelStoreStaff } from '@/api/channel'
 import { computed } from 'vue'
+import AdvisorCell from '@/components/AdvisorCell.vue'
 import { BEAUTICIAN_GUIDE_HEADLINE, resolveBeauticianGuideState } from './beautician-guide'
 
 /**
- * 美容师卡三态（触点归一 B4 抽取，绑门店补全 B2 复用）：
- * 有美容师显卡（avatar/职务，企微好友关系已由活码线建立，不再引导加好友）/
- * 无美容师有启用中活码显「加门店美容师」（previewImage 长按识别）/ 都无不渲染。
- * highlight=true 为高亮引导形态（B2 挂点① bound 页顶卡）：lilac 渐变底 +
- * 引导标题 + 可关闭（emit close，频控由调用方落 storage）。
+ * 美容师卡四态（触点归一 B4 抽取，绑门店补全 B2 + 商品分享继承扩展）：
+ * - staff：已加企微的专属美容师显卡；
+ * - staff_pending_wecom：已绑定美容师但尚未加企微（如分享继承），展示美容师信息 + 引导加她企微（优先个人码，降级门店活码）；
+ * - add：无美容师且门店活码启用，显「加门店美容师」；
+ * - none：不渲染。
  */
 const props = withDefaults(
   defineProps<{
@@ -16,6 +18,10 @@ const props = withDefaults(
     staff?: ChannelStoreStaff | null
     /** 门店活码（仅 status=ACTIVE 可长按识别引导） */
     liveCode?: ChannelLiveCode | null
+    /** 已绑定美容师是否已确认加企微（false = 分享继承待加企微） */
+    staffWecomAdded?: boolean
+    /** 美容师待加企微时的个人投递信息（PLUGIN/QR） */
+    staffDelivery?: AdvisorDelivery | null
     /** 已同步测肤报告（staff 态右上角 pill） */
     hasReport?: boolean
     /** 高亮引导形态（可关闭） */
@@ -24,6 +30,8 @@ const props = withDefaults(
   {
     staff: null,
     liveCode: null,
+    staffWecomAdded: true,
+    staffDelivery: null,
     hasReport: false,
     highlight: false,
   },
@@ -31,7 +39,27 @@ const props = withDefaults(
 
 const emit = defineEmits<{ close: [] }>()
 
-const state = computed(() => resolveBeauticianGuideState(props.staff, props.liveCode))
+const state = computed(() =>
+  resolveBeauticianGuideState(props.staff, props.liveCode, {
+    staffWecomAdded: props.staffWecomAdded,
+    staffDelivery: props.staffDelivery,
+  }),
+)
+
+/** 待加企微态的投递信息：优先美容师个人活码/插件，无则降级门店启用活码 */
+const pendingDelivery = computed<AdvisorDelivery | null>(() => {
+  if (props.staffDelivery && (props.staffDelivery.configId || props.staffDelivery.qrUrl)) {
+    return props.staffDelivery
+  }
+  if (props.liveCode?.status === 'ACTIVE' && props.liveCode.qrUrl) {
+    return {
+      mode: 'QR',
+      qrUrl: props.liveCode.qrUrl,
+      buttonText: '加门店美容师',
+    }
+  }
+  return null
+})
 
 function avatarLetter(name: string): string {
   return name.trim().slice(0, 1) || '美'
@@ -50,7 +78,7 @@ function previewLiveQr() {
 </script>
 
 <template>
-  <!-- 有美容师：显卡 -->
+  <!-- 有美容师且已加企微：显卡 -->
   <view v-if="state === 'staff' && staff" class="advisor glass-card">
     <image v-if="staff.avatar" class="avatar" :src="staff.avatar" mode="aspectFill" />
     <view v-else class="avatar">{{ avatarLetter(staff.name) }}</view>
@@ -62,6 +90,27 @@ function previewLiveQr() {
       <text class="advisor-sub">你的专属美容师，企微保持联系</text>
     </view>
     <text v-if="hasReport" class="sync-pill">已同步报告</text>
+  </view>
+
+  <!-- 有美容师但未加企微（如商品分享继承）：展示美容师资料 + 引导加个人/门店企微 -->
+  <view v-else-if="state === 'staff_pending_wecom' && staff" class="advisor guide glass-card">
+    <view class="guide-head">
+      <image v-if="staff.avatar" class="avatar" :src="staff.avatar" mode="aspectFill" />
+      <view v-else class="avatar">{{ avatarLetter(staff.name) }}</view>
+      <view class="advisor-meta">
+        <view class="advisor-name-row">
+          <text class="advisor-name">{{ staff.name }}</text>
+          <text v-if="staff.title" class="advisor-title">{{ staff.title }}</text>
+          <text class="pending-pill">待加企微</text>
+        </view>
+        <text class="advisor-sub">已为你绑定归属，添加企微享一对一护肤指导</text>
+      </view>
+    </view>
+    <AdvisorCell
+      v-if="pendingDelivery"
+      :delivery="pendingDelivery"
+      :employee-id="staff.employeeId ?? undefined"
+    />
   </view>
 
   <!-- 无美容师 + 门店活码启用：加门店美容师（highlight 为高亮引导形态） -->
@@ -223,6 +272,17 @@ function previewLiveQr() {
   background: #efe8f7;
   border-radius: 999rpx;
   padding: 6rpx 16rpx;
+  white-space: nowrap;
+}
+
+.pending-pill {
+  flex-shrink: 0;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: $mc-lime-ink;
+  background: $mc-lime-soft;
+  border-radius: 999rpx;
+  padding: 2rpx 12rpx;
   white-space: nowrap;
 }
 

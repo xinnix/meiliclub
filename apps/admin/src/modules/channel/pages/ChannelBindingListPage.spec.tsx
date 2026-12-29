@@ -207,4 +207,32 @@ describe('ChannelBindingListPage 顾客展示回退', () => {
     expect(screen.getByText('微信顾客 · 999999')).toBeInTheDocument();
     expect(screen.queryByText('wx_oIyFf7advuser')).not.toBeInTheDocument();
   });
+
+  it('商品分享继承（REFERRAL_SHARE）与待加企微状态展示区分', async () => {
+    tableState.rows = [
+      {
+        id: 'b-share',
+        source: 'REFERRAL_SHARE',
+        status: 'ACTIVE',
+        staffWecomAdded: false,
+        staffWecomAddedAt: null,
+        createdAt: '2026-12-29T00:00:00.000Z',
+        dealerExternalId: null,
+        user: {
+          id: 'user_share123456',
+          username: 'wx_share',
+          nickname: '分享新客',
+          phone: '13800001111',
+        },
+        store: { id: 's1', name: '滨江店', status: 'ACTIVE' },
+        storeStaff: { id: 'st1', name: '美容师甲', storeId: 's1' },
+      },
+    ];
+
+    renderWithProviders(<ChannelBindingListPage />);
+
+    expect(await screen.findByText('分享新客')).toBeInTheDocument();
+    expect(screen.getByText('商品分享继承')).toBeInTheDocument();
+    expect(screen.getByText('待加企微')).toBeInTheDocument();
+  });
 });

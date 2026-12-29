@@ -3,7 +3,9 @@
  * 门店列表 / 我的绑定与换绑 / 可领到店券 / 领取（选店 + 0 元到店单）。
  * 类型对齐后端 zod 契约（infra/shared/src/channel.ts / store-coupon.ts 与 channel 服务出参）。
  */
+import type { AdvisorDelivery } from '@meiliclub/shared'
 import { API_ENDPOINTS } from '@/config/api'
+import { getClientHost } from '@/utils/client-host'
 import { http } from '@/utils/http'
 
 /** 门店列表项（GET /channel/stores） */
@@ -57,6 +59,8 @@ export interface ChannelStoreStaff {
   id: string
   name: string
   phone: string | null
+  /** 配对 Employee id（AdvisorCell 插件审计回告用） */
+  employeeId?: string | null
   /** 配对 Employee 的头像（REST 出口已拼完整 URL）；未配对为 null */
   avatar?: string | null
   /** 配对 Employee 的职务（如「资深美容师」）；未配对为 null */
@@ -71,6 +75,11 @@ export interface ChannelBinding {
   source: string
   status: string
   createdAt: string
+  /** 是否已确认加该美容师企微好友（false = 分享继承待加企微） */
+  staffWecomAdded?: boolean
+  staffWecomAddedAt?: string | null
+  /** 绑定了美容师但未加企微时的个人投递信息（PLUGIN/QR） */
+  staffDelivery?: AdvisorDelivery | null
   store: {
     id: string
     name: string
@@ -132,10 +141,11 @@ export const channelApi = {
       showLoading: options?.showLoading ?? false,
     }),
 
-  /** 我的绑定：门店 + 美容师 + 换绑剩余次数 */
+  /** 我的绑定：门店 + 美容师 + 换绑剩余次数 + 未加企微时个人投递信息 */
   getBinding: () =>
     http.get<ChannelBindingResult>(API_ENDPOINTS.channelBinding, undefined, {
       showLoading: false,
+      header: { 'x-client-host': getClientHost() },
     }),
 
   /** 换绑门店（12 个月内最多 2 次；同店幂等不消耗次数） */

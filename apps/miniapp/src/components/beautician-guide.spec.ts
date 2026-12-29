@@ -46,9 +46,22 @@ afterEach(() => {
 })
 
 describe('resolveBeauticianGuideState（三态判定）', () => {
-  it('有美容师 → staff（活码状态不影响）', () => {
+  it('有美容师 → staff（默认已加企微，活码状态不影响）', () => {
     expect(resolveBeauticianGuideState(staff, null)).toBe('staff')
     expect(resolveBeauticianGuideState(staff, activeLiveCode)).toBe('staff')
+    expect(resolveBeauticianGuideState(staff, null, { staffWecomAdded: true })).toBe('staff')
+  })
+
+  it('有美容师但未加企微（如商品分享继承）→ staff_pending_wecom', () => {
+    expect(resolveBeauticianGuideState(staff, null, { staffWecomAdded: false })).toBe(
+      'staff_pending_wecom',
+    )
+    expect(
+      resolveBeauticianGuideState(staff, activeLiveCode, {
+        staffWecomAdded: false,
+        staffDelivery: { mode: 'QR', qrUrl: 'https://x/emp.png', buttonText: '添加专属美容师' },
+      }),
+    ).toBe('staff_pending_wecom')
   })
 
   it('无美容师 + 活码 ACTIVE → add', () => {

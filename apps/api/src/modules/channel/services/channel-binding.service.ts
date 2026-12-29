@@ -19,6 +19,20 @@ interface ActiveBindingRow {
   id: string;
   storeId: string | null;
   storeStaffId: string | null;
+  staffWecomAddedAt?: Date | null;
+}
+
+export interface InheritFromReferrerResult {
+  inherited: boolean;
+  bindingId?: string;
+  storeId?: string | null;
+  storeStaffId?: string | null;
+  reason?:
+    | 'SELF_OR_EMPTY'
+    | 'REFERRER_NO_BINDING'
+    | 'REFERRER_UNUSABLE'
+    | 'ALREADY_BOUND'
+    | 'CONFLICT';
 }
 
 /**
@@ -62,8 +76,11 @@ export class ChannelBindingService {
             id: true,
             name: true,
             phone: true,
+            employeeId: true,
             // 配对 Employee 的展示字段（首页/门店页头像与职务）；未配对为 null
-            employee: { select: { avatar: true, title: true } },
+            employee: {
+              select: { id: true, avatar: true, title: true, wecomUserid: true, isActive: true },
+            },
           },
         },
       },
@@ -96,6 +113,7 @@ export class ChannelBindingService {
         id: true,
         storeId: true,
         storeStaffId: true,
+        staffWecomAddedAt: true,
         store: { select: { id: true, status: true, deletedAt: true } },
       },
     });
@@ -155,8 +173,9 @@ export class ChannelBindingService {
           data: {
             userId,
             storeId: targetStore.id,
-            // 换店不清除美容师（人的关系由企微好友承载）
+            // 换店不清除美容师（人的关系由企微好友承载），同步保留企微加好友确认时刻
             storeStaffId: current.storeStaffId,
+            staffWecomAddedAt: current.staffWecomAddedAt ?? null,
             dealerExternalId: targetStore.dealer?.externalId ?? null,
             source,
             status: 'ACTIVE',
@@ -198,16 +217,24 @@ export class ChannelBindingService {
     return this.getMine(userId);
   }
 
-  /** 管理端：按顾客搜索绑定（默认 ACTIVE；可按状态查历史） */
+  /** 管理端：按顾客搜索绑定（默认 ACTIVE；可按状态/来源筛选） */
   async listForAdmin(query: {
     page?: number;
     pageSize?: number;
     search?: string;
     status?: 'ACTIVE' | 'REPLACED' | 'ENDED';
+    source?:
+      | 'STORE_CLAIM'
+      | 'WECOM_ADD'
+      | 'MIGRATION'
+      | 'ADMIN'
+      | 'ITEMCODE_SCAN'
+      | 'REFERRAL_SHARE';
   }) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 10;
     const where: Prisma.ChannelBindingWhereInput = { status: query.status ?? 'ACTIVE' };
+    if (query.source) where.source = query.source;
     if (query.search) {
       where.user = {
         OR: [
@@ -243,6 +270,7 @@ export class ChannelBindingService {
         const contact = contactByUser.get(item.userId);
         return {
           ...item,
+          staffWecomAdded: Boolean(item.storeStaffId && item.staffWecomAddedAt),
           contactNickname: contact?.nickname ?? null,
           contactPhone: contact?.phone ?? null,
         };
@@ -312,22 +340,29 @@ export class ChannelBindingService {
     const bindings = staffIds.length
       ? await this.prisma.channelBinding.findMany({
           where: { status: 'ACTIVE', storeStaffId: { in: staffIds } },
-          select: { storeStaffId: true, storeId: true, createdAt: true },
+          select: { storeStaffId: true, storeId: true, staffWecomAddedAt: true, createdAt: true },
         })
       : [];
 
     const agg = new Map<
       string,
-      { count: number; storeIds: Set<string>; lastAddedAt: Date | null }
+      {
+        count: number;
+        wecomAddedCount: number;
+        storeIds: Set<string>;
+        lastAddedAt: Date | null;
+      }
     >();
     for (const binding of bindings) {
       if (!binding.storeStaffId) continue;
       const entry = agg.get(binding.storeStaffId) ?? {
         count: 0,
+        wecomAddedCount: 0,
         storeIds: new Set<string>(),
         lastAddedAt: null,
       };
       entry.count += 1;
+      if (binding.staffWecomAddedAt) entry.wecomAddedCount += 1;
       if (binding.storeId) entry.storeIds.add(binding.storeId);
       if (!entry.lastAddedAt || binding.createdAt > entry.lastAddedAt) {
         entry.lastAddedAt = binding.createdAt;
@@ -348,6 +383,7 @@ export class ChannelBindingService {
           : null,
         wecomPaired: Boolean(s.employee),
         customerCount: entry?.count ?? 0,
+        wecomAddedCount: entry?.wecomAddedCount ?? 0,
         storeCount: entry?.storeIds.size ?? 0,
         lastAddedAt: entry?.lastAddedAt ?? null,
       };
@@ -501,6 +537,8 @@ export class ChannelBindingService {
           boundAt: item.createdAt,
           store: item.store ? { id: item.store.id, name: item.store.name } : null,
           source: item.source,
+          staffWecomAdded: Boolean(item.staffWecomAddedAt),
+          staffWecomAddedAt: item.staffWecomAddedAt ?? null,
           staffEmployee: staff.employee
             ? {
                 id: staff.employee.id,
@@ -556,6 +594,7 @@ export class ChannelBindingService {
 
     return items.map((item) => ({
       ...item,
+      staffWecomAdded: Boolean(item.storeStaffId && item.staffWecomAddedAt),
       replacedBy: item.replacedById ? (nextById.get(item.replacedById) ?? null) : null,
     }));
   }
@@ -630,7 +669,7 @@ export class ChannelBindingService {
 
     const active: ActiveBindingRow | null = await this.prisma.channelBinding.findFirst({
       where: { userId: contact.userId, status: 'ACTIVE' },
-      select: { id: true, storeId: true, storeStaffId: true },
+      select: { id: true, storeId: true, storeStaffId: true, staffWecomAddedAt: true },
     });
 
     if (!active) {
@@ -640,6 +679,7 @@ export class ChannelBindingService {
             userId: contact.userId,
             storeId: staffRef.storeId,
             storeStaffId: staffRef.id,
+            staffWecomAddedAt: new Date(),
             dealerExternalId: staffRef.dealerExternalId,
             source: 'WECOM_ADD',
             status: 'ACTIVE',
@@ -660,7 +700,7 @@ export class ChannelBindingService {
           // 并发：另一条 ACTIVE 已写入（如同时领券选店）→ 重查走补/覆盖，不重复建行
           const raced: ActiveBindingRow | null = await this.prisma.channelBinding.findFirst({
             where: { userId: contact.userId, status: 'ACTIVE' },
-            select: { id: true, storeId: true, storeStaffId: true },
+            select: { id: true, storeId: true, storeStaffId: true, staffWecomAddedAt: true },
           });
           if (raced) {
             // G1：重查到的行同样可能缺门店槽位（并发对手方是美容师-only 绑定）
@@ -694,6 +734,173 @@ export class ChannelBindingService {
       employeeId: employee.id,
       backfilledStore,
     });
+  }
+
+  /**
+   * 好友商品分享下单归属继承（OrderService.createMiniappOrder 事务内、快照冻结之前调用）：
+   * - 仅空写不覆盖：B 已有不同门店或已有美容师时绝不覆盖，且绝不跨店继承美容师；
+   * - 继承的美容师 staffWecomAddedAt 恒置 null（与企微加好友解耦，不发 channel.beautician_bound）；
+   * - 门店槽位新写入时发 channel.store_bound（source=REFERRAL_SHARE）；
+   * - 并发撞 channel_bindings_active_user_uq 安全收敛，绝不阻塞建单。
+   */
+  async inheritFromReferrer(
+    tx: Prisma.TransactionClient,
+    input: { userId: string; referrerId: string },
+  ): Promise<InheritFromReferrerResult> {
+    if (!input.referrerId || input.referrerId === input.userId) {
+      return { inherited: false, reason: 'SELF_OR_EMPTY' };
+    }
+
+    const referrerBinding = await tx.channelBinding.findFirst({
+      where: { userId: input.referrerId, status: 'ACTIVE' },
+      select: {
+        id: true,
+        storeId: true,
+        storeStaffId: true,
+        dealerExternalId: true,
+        store: {
+          select: {
+            id: true,
+            status: true,
+            deletedAt: true,
+            dealer: { select: { externalId: true } },
+          },
+        },
+        storeStaff: {
+          select: {
+            id: true,
+            isActive: true,
+            storeId: true,
+          },
+        },
+      },
+    });
+    if (!referrerBinding) {
+      return { inherited: false, reason: 'REFERRER_NO_BINDING' };
+    }
+
+    const validStore =
+      referrerBinding.store && this.isStoreUsable(referrerBinding.store)
+        ? referrerBinding.store
+        : null;
+    const validStoreId = validStore?.id ?? null;
+    const validDealerExternalId = validStore
+      ? (validStore.dealer?.externalId ?? referrerBinding.dealerExternalId ?? null)
+      : null;
+
+    let validStaffId: string | null =
+      referrerBinding.storeStaff && referrerBinding.storeStaff.isActive
+        ? referrerBinding.storeStaff.id
+        : null;
+    // 防人店错配：有有效门店时美容师必须同店；原绑定门店已停用时不再单独继承美容师
+    if (validStaffId) {
+      const staffStoreId = referrerBinding.storeStaff?.storeId ?? null;
+      if (validStoreId) {
+        if (staffStoreId !== validStoreId) validStaffId = null;
+      } else if (referrerBinding.storeId) {
+        validStaffId = null;
+      }
+    }
+
+    if (!validStoreId && !validStaffId) {
+      return { inherited: false, reason: 'REFERRER_UNUSABLE' };
+    }
+
+    const active = await tx.channelBinding.findFirst({
+      where: { userId: input.userId, status: 'ACTIVE' },
+      select: { id: true, storeId: true, storeStaffId: true },
+    });
+
+    // 情况 A：B 无 ACTIVE 记录 → 新建 REFERRAL_SHARE 绑定，staffWecomAddedAt 留 null
+    if (!active) {
+      try {
+        const created = await tx.channelBinding.create({
+          data: {
+            userId: input.userId,
+            storeId: validStoreId,
+            storeStaffId: validStaffId,
+            staffWecomAddedAt: null,
+            dealerExternalId: validDealerExternalId,
+            source: 'REFERRAL_SHARE',
+            status: 'ACTIVE',
+          },
+          select: { id: true, storeId: true, storeStaffId: true },
+        });
+        if (created.storeId) {
+          await this.emitStoreBound(input.userId, created.id, created.storeId, 'REFERRAL_SHARE');
+        }
+        return {
+          inherited: true,
+          bindingId: created.id,
+          storeId: created.storeId,
+          storeStaffId: created.storeStaffId,
+        };
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          this.logger.warn(
+            `分享继承并发冲突（忽略，不阻断建单）: user=${input.userId} referrer=${input.referrerId}`,
+          );
+          return { inherited: false, reason: 'CONFLICT' };
+        }
+        throw err;
+      }
+    }
+
+    // 情况 B：B 有 ACTIVE 但门店和美容师都为空 → 补填（staffWecomAddedAt 保持 null）
+    if (active.storeId == null && active.storeStaffId == null) {
+      const updated = await tx.channelBinding.updateMany({
+        where: { id: active.id, status: 'ACTIVE', storeId: null, storeStaffId: null },
+        data: {
+          storeId: validStoreId,
+          dealerExternalId: validDealerExternalId,
+          storeStaffId: validStaffId,
+          staffWecomAddedAt: null,
+        },
+      });
+      if (updated.count === 0) {
+        return { inherited: false, reason: 'CONFLICT' };
+      }
+      if (validStoreId) {
+        await this.emitStoreBound(input.userId, active.id, validStoreId, 'REFERRAL_SHARE');
+      }
+      return {
+        inherited: true,
+        bindingId: active.id,
+        storeId: validStoreId,
+        storeStaffId: validStaffId,
+      };
+    }
+
+    // 情况 C：B 已有同店且美容师为空 → 仅补填美容师（不覆盖原 source/storeId，staffWecomAddedAt 保持 null）
+    if (
+      active.storeId != null &&
+      validStoreId != null &&
+      active.storeId === validStoreId &&
+      active.storeStaffId == null &&
+      validStaffId != null
+    ) {
+      const updated = await tx.channelBinding.updateMany({
+        where: {
+          id: active.id,
+          status: 'ACTIVE',
+          storeId: validStoreId,
+          storeStaffId: null,
+        },
+        data: { storeStaffId: validStaffId },
+      });
+      if (updated.count === 0) {
+        return { inherited: false, reason: 'CONFLICT' };
+      }
+      return {
+        inherited: true,
+        bindingId: active.id,
+        storeId: active.storeId,
+        storeStaffId: validStaffId,
+      };
+    }
+
+    // 情况 D：B 已有不同门店，或已有美容师 → 严格不覆盖、不跨店继承
+    return { inherited: false, reason: 'ALREADY_BOUND' };
   }
 
   /** 门店停用 → 该门店的 ACTIVE 绑定全部结束（供 C2/C4 状态变更时调用；本批仅提供能力） */
@@ -813,16 +1020,21 @@ export class ChannelBindingService {
       backfilledStore: boolean;
     },
   ): Promise<void> {
-    // 幂等：同一好友事件重复（企微 5s 重试）不重复写、不重复发事件
-    if (active.storeStaffId === input.storeStaffId) return;
+    // 幂等：同一好友事件重复（企微 5s 重试）且已确认企微加好友才早退；
+    // 若先前是分享继承（staffWecomAddedAt == null），用户实际加企微后必须补写确认时刻并发事件
+    if (active.storeStaffId === input.storeStaffId && active.staffWecomAddedAt != null) return;
 
     const updated = await this.prisma.channelBinding.updateMany({
       where: {
         id: active.id,
         status: 'ACTIVE',
-        OR: [{ storeStaffId: null }, { storeStaffId: { not: input.storeStaffId } }],
+        OR: [
+          { storeStaffId: null },
+          { storeStaffId: { not: input.storeStaffId } },
+          { staffWecomAddedAt: null },
+        ],
       },
-      data: { storeStaffId: input.storeStaffId },
+      data: { storeStaffId: input.storeStaffId, staffWecomAddedAt: new Date() },
     });
     if (updated.count === 0) return;
 
@@ -883,6 +1095,7 @@ export class ChannelBindingService {
   }
 
   private toView(binding: any) {
+    const staffWecomAdded = Boolean(binding.storeStaffId && binding.staffWecomAddedAt);
     return {
       id: binding.id,
       storeId: binding.storeId,
@@ -891,6 +1104,14 @@ export class ChannelBindingService {
       source: binding.source,
       status: binding.status,
       createdAt: binding.createdAt,
+      staffWecomAdded,
+      staffWecomAddedAt: binding.staffWecomAddedAt ?? null,
+      staffDelivery: null as {
+        mode: 'PLUGIN' | 'QR';
+        configId?: string;
+        qrUrl?: string;
+        buttonText: string;
+      } | null,
       store: binding.store
         ? {
             id: binding.store.id,
@@ -907,6 +1128,7 @@ export class ChannelBindingService {
             id: binding.storeStaff.id,
             name: binding.storeStaff.name,
             phone: binding.storeStaff.phone,
+            employeeId: binding.storeStaff.employee?.id ?? binding.storeStaff.employeeId ?? null,
             avatar: binding.storeStaff.employee?.avatar ?? null,
             title: binding.storeStaff.employee?.title ?? null,
           }
