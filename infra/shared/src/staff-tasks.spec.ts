@@ -6,10 +6,14 @@ import {
   ITEMCODE_EVENT_TYPES,
   LlmSceneKeyLabels,
   StaffRoleTaskRuleSchema,
+  StaffScriptTaskSchema,
   STAFF_LOCAL_RULE_EVENTS,
   STAFF_ROLE_TASK_MATRIX,
+  STAFF_TASK_OUTCOME_LABELS,
   STAFF_TASK_RULE_DEFS,
   StaffStatsResponseSchema,
+  resolveStaffTaskCategory,
+  staffTaskResultOptions,
 } from './index.js';
 
 /**
@@ -179,5 +183,87 @@ describe('M5-T stats 响应契约（StaffStatsResponseSchema）', () => {
       dealerExternalId: 88,
     });
     expect(staffapp.success).toBe(true);
+  });
+});
+
+describe('员工端任务详情契约（分类 / 结果选项 / script 入参）', () => {
+  it('分类：PERFORMANCE_DEADLINE 优先 PERFORMANCE（即使挂 userId/USER）', () => {
+    expect(
+      resolveStaffTaskCategory({
+        taskType: 'PERFORMANCE_DEADLINE',
+        userId: 'u_1',
+        subjectType: 'USER',
+      }),
+    ).toBe('PERFORMANCE');
+  });
+
+  it('分类：顾客任务类型全部归 CUSTOMER（含 RETURN_VISIT，不含 ESCALATION）', () => {
+    for (const taskType of [
+      'RECEPTION_PREP',
+      'AFTERSALE_VISIT',
+      'NEW_CUSTOMER_VISIT',
+      'REPURCHASE_REMIND',
+      'PERFORMANCE_VISIT',
+      'SKIN_TEST_VISIT',
+      'SHIPMENT_FOLLOWUP',
+      'RETURN_VISIT',
+      'REPURCHASE',
+      'FOLLOW_UP',
+    ]) {
+      expect(resolveStaffTaskCategory({ taskType }), taskType).toBe('CUSTOMER');
+    }
+    expect(resolveStaffTaskCategory({ taskType: 'ESCALATION' })).toBe('GENERIC');
+  });
+
+  it('分类：任意 userId 非空且 subjectType USER/CONTACT → CUSTOMER（含手建 STAFF_FOLLOW_UP）', () => {
+    expect(
+      resolveStaffTaskCategory({
+        taskType: 'STAFF_FOLLOW_UP',
+        userId: 'u_1',
+        subjectType: 'CONTACT',
+      }),
+    ).toBe('CUSTOMER');
+    expect(resolveStaffTaskCategory({ taskType: 'STAFF_FOLLOW_UP', subjectType: 'OTHER' })).toBe(
+      'GENERIC',
+    );
+    expect(resolveStaffTaskCategory({ taskType: 'UNKNOWN_TYPE', userId: null })).toBe('GENERIC');
+  });
+
+  it('分类：货物/单据类归 GOODS', () => {
+    for (const taskType of [
+      'RECEIVE_PENDING',
+      'RECEIVE_AUTO_SOON',
+      'RECEIPT_ABNORMAL',
+      'RETURN_ESCALATION',
+      'STOCK_WARNING',
+      'STOCK_MIXED_CHECK',
+    ]) {
+      expect(resolveStaffTaskCategory({ taskType }), taskType).toBe('GOODS');
+    }
+  });
+
+  it('结果选项：CUSTOMER 四值；其余三值；标签中文齐全', () => {
+    expect(staffTaskResultOptions('CUSTOMER').map((o) => o.value)).toEqual([
+      'NOT_REACHED',
+      'CONTACTED',
+      'INTERESTED',
+      'REPURCHASED',
+    ]);
+    for (const c of ['GOODS', 'PERFORMANCE', 'GENERIC'] as const) {
+      expect(staffTaskResultOptions(c)).toEqual([
+        { value: 'IN_PROGRESS', label: '进行中' },
+        { value: 'COMPLETED', label: '已完成' },
+        { value: 'CANCELLED', label: '已取消' },
+      ]);
+    }
+    expect(STAFF_TASK_OUTCOME_LABELS.IN_PROGRESS).toBe('进行中');
+    expect(STAFF_TASK_OUTCOME_LABELS.COMPLETED).toBe('已完成');
+    expect(STAFF_TASK_OUTCOME_LABELS.CANCELLED).toBe('已取消');
+  });
+
+  it('StaffScriptTaskSchema：空对象与 {shift} 合法，未知字段拒绝', () => {
+    expect(StaffScriptTaskSchema.safeParse({}).success).toBe(true);
+    expect(StaffScriptTaskSchema.safeParse({ shift: true }).success).toBe(true);
+    expect(StaffScriptTaskSchema.safeParse({ foo: 1 }).success).toBe(false);
   });
 });

@@ -13,6 +13,7 @@ import {
   StaffCompleteTaskSchema,
   StaffCreateTaskSchema,
   StaffRescheduleTaskSchema,
+  StaffScriptTaskSchema,
   StaffTaskListQuerySchema,
   StaffUrgeTaskSchema,
 } from '@meiliclub/shared';
@@ -86,8 +87,8 @@ export class StaffTasksController {
   }
 
   @Post('tasks/:id/script')
-  script(@Staff() staff: StaffIdentity, @Param('id') id: string) {
-    return this.tasks.script(staff, id);
+  script(@Staff() staff: StaffIdentity, @Param('id') id: string, @Body() body: unknown) {
+    return this.tasks.script(staff, id, parseOrBadRequest(StaffScriptTaskSchema, body));
   }
 
   @Post('tasks/:id/urge')

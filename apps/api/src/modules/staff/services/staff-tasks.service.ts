@@ -10,19 +10,27 @@ import type {
   StaffCompleteTaskInput,
   StaffCreateTaskInput,
   StaffRescheduleTaskInput,
-  StaffTaskListQuery,
-} from '@meiliclub/shared';
-import {
-  COPILOT_TASK_TYPE_META,
-  STAFF_ROLE_TASK_MATRIX,
-  sanitizeCustomerName,
-  scrubWechatPlaceholder,
-} from '@meiliclub/shared';
-import type {
+  StaffScriptTaskInput,
   StaffStatsResponse,
   StaffStatsSummary,
   StaffTaskDetail,
+  StaffTaskDetailRow,
+  StaffTaskListQuery,
+  StaffTaskScriptResponse,
+  StaffTaskScriptVersion,
   StaffTaskView,
+} from '@meiliclub/shared';
+import {
+  COPILOT_TASK_TYPE_META,
+  STAFF_CUSTOMER_TASK_OUTCOMES,
+  STAFF_GENERIC_TASK_OUTCOMES,
+  STAFF_ORDER_STATUS_LABELS,
+  STAFF_ROLE_TASK_MATRIX,
+  maskPhone,
+  resolveStaffTaskCategory,
+  sanitizeCustomerName,
+  scrubWechatPlaceholder,
+  staffTaskResultOptions,
 } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StaffAiTextService } from './staff-ai-text.service';
@@ -31,6 +39,11 @@ import { StaffAgentAuditService } from './staff-agent-audit.service';
 import { ContactMemoryService } from '../../contact-memory/services/contact-memory.service';
 import { UserServiceProfileService } from '../../service-desk/services/user-service-profile.service';
 import { KfComplianceService } from '../../conversation/services/kf-compliance.service';
+import {
+  buildItemSummary,
+  pickContactFallback,
+  resolveCustomerIdentity,
+} from './staff-customers.service';
 import type { StaffIdentity } from '../staff.tokens';
 
 /** 任务视图（返回给 staffapp，不泄手机号等敏感字段） */
@@ -107,6 +120,46 @@ const TASK_SELECT = {
   contactId: true,
 } satisfies Prisma.CopilotTaskSelect;
 
+type TaskRow = Prisma.CopilotTaskGetPayload<{ select: typeof TASK_SELECT }>;
+
+/** 话术生成上下文（称呼/门店名/顾客要点文本） */
+interface ScriptContext {
+  customerName: string | null;
+  storeName: string | null;
+  context: string | null;
+}
+
+/** 按任务类型分化的回访角度（prompt 用；不得一律写「使用感受」，也不拼任务标题） */
+const SCRIPT_TYPE_GUIDE: Record<string, string> = {
+  RECEPTION_PREP:
+    '接待准备：顾客已领取到店券、即将到店。礼貌欢迎到店，提醒预约时段/门店（如已知），提醒到店带上券码核销。',
+  AFTERSALE_VISIT:
+    '售后回访：关心护理后的使用感受，询问是否有不适或疑问，给出温和、不夸大疗效的建议。',
+  NEW_CUSTOMER_VISIT: '新客回访：感谢首次到店/首次体验，询问整体感受与顾虑，建立信任。',
+  REPURCHASE_REMIND: '复购提醒：结合产品快用完或护理周期，礼貌提醒补货，不强行推销。',
+  REPURCHASE: '复购提醒：结合产品快用完或护理周期，礼貌提醒补货，不强行推销。',
+  PERFORMANCE_VISIT: '业绩/服务回访：确认服务已登记，关心近期状态，邀请反馈。',
+  SKIN_TEST_VISIT: '测肤回访：邀请顾客解读测肤报告，围绕关注点给出日常护理建议。',
+  SHIPMENT_FOLLOWUP: '发货后跟进：告知已发货，提醒查收物流与核对商品，询问物流或使用问题。',
+  RETURN_VISIT: '退货回访：确认退货进度与原因，安抚情绪并感谢理解。',
+  FOLLOW_UP: '通用跟进：礼貌问候，确认近期情况，表达随时提供帮助。',
+  DEFAULT: '通用跟进：礼貌问候，确认近期情况，表达随时提供帮助。',
+};
+
+const WARNING_KIND_LABELS: Record<string, string> = {
+  LOW: '低库存',
+  HIGH: '高库存',
+  MIXED_SELL: '窜货',
+};
+
+function nonEmptyText(v: unknown): string | null {
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+}
+
+function toStringArray(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
 /** dealerPath Json 列 → number[]（票 org.path 形状；脏数据容错） */
 export function toNumberArray(v: unknown): number[] | null {
   if (!Array.isArray(v)) return null;
@@ -175,13 +228,153 @@ export class StaffTasksService {
   }
 
   async get(staff: StaffIdentity, id: string): Promise<StaffTaskDetail> {
+    const task = await this.loadTask(staff, id);
+    return this.toDetail(staff, task);
+  }
+
+  /** 范围校验 + 取原始任务行（不存在/越权 404，不泄露存在性） */
+  private async loadTask(staff: StaffIdentity, id: string): Promise<TaskRow> {
     const task = await this.prisma.copilotTask.findFirst({
       where: this.scope.with(staff, { id }),
       select: TASK_SELECT,
     });
     if (!task) throw new NotFoundException('任务不存在');
-    const externalUserId = await this.resolveCustomerExternalUserId(task.userId);
-    return { ...toView(task), externalUserId };
+    return task;
+  }
+
+  /** 任务详情组装：分类 / 明细 rows / 顾客要点 points / 动作白名单 / 结果选项 */
+  private async toDetail(staff: StaffIdentity, task: TaskRow): Promise<StaffTaskDetail> {
+    const category = resolveStaffTaskCategory(task);
+    const payload = (task.payload ?? {}) as Record<string, unknown>;
+    const isCustomer = category === 'CUSTOMER';
+
+    let externalUserId = '';
+    let customerName: string | null = null;
+    let phoneMasked: string | null = null;
+    let points: string[] = [];
+
+    if (isCustomer) {
+      const ctx = await this.loadCustomerDetailContext(task.userId, payload);
+      externalUserId = ctx.externalUserId;
+      customerName = ctx.customerName;
+      phoneMasked = ctx.phoneMasked;
+      points = ctx.points;
+    } else {
+      externalUserId = await this.resolveCustomerExternalUserId(task.userId);
+      customerName =
+        sanitizeCustomerName(
+          typeof payload.customerName === 'string' ? payload.customerName : null,
+        ) ?? null;
+    }
+
+    const rows = isCustomer ? [] : buildTaskRows(task.taskType, payload);
+    const allowedActions: StaffTaskDetail['allowedActions'] = {
+      complete: task.status === 'PENDING',
+      reschedule: task.status === 'PENDING' && staff.scope !== 'SELF',
+      urge: task.status === 'PENDING' && staff.scope !== 'SELF',
+      script: isCustomer,
+      dial: isCustomer && !!phoneMasked,
+      chat: !!externalUserId,
+    };
+
+    return {
+      ...toView(task),
+      externalUserId,
+      category,
+      rows,
+      points,
+      customerName,
+      phoneMasked,
+      allowedActions,
+      resultOptions: staffTaskResultOptions(category),
+    };
+  }
+
+  /**
+   * 顾客详情上下文（与 staff-customers.detail 同源）：Contact 回退 + 绑定门店/美容师 +
+   * 近 3 单 + 最新测肤报告 + 可注入记忆（ACTIVE/NEEDS_REVIEW）+ 等级/积分。
+   * phone 只用于 maskPhone 打码出口，绝不进入 points 文本；每区一查，控制查询数。
+   */
+  private async loadCustomerDetailContext(
+    userId: string | null,
+    payload: Record<string, unknown>,
+  ): Promise<{
+    externalUserId: string;
+    customerName: string | null;
+    phoneMasked: string | null;
+    points: string[];
+  }> {
+    const payloadName =
+      sanitizeCustomerName(
+        typeof payload.customerName === 'string' ? payload.customerName : null,
+      ) ?? null;
+    if (!userId) {
+      return { externalUserId: '', customerName: payloadName, phoneMasked: null, points: [] };
+    }
+    const [user, contacts] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          nickname: true,
+          phone: true,
+          pointsBalance: true,
+          level: { select: { name: true } },
+        },
+      }),
+      this.prisma.contact.findMany({
+        where: { userId },
+        select: { nickname: true, phone: true, externalUserId: true },
+        orderBy: { lastActiveAt: 'desc' },
+      }),
+    ]);
+    const contactFallback = pickContactFallback(contacts);
+    const externalUserId = contactFallback.externalUserId ?? '';
+    if (!user) {
+      return { externalUserId, customerName: payloadName, phoneMasked: null, points: [] };
+    }
+    const [binding, orders, skinReport, memoryRows] = await Promise.all([
+      this.prisma.channelBinding.findFirst({
+        where: { userId, status: 'ACTIVE' },
+        orderBy: { createdAt: 'desc' },
+        select: { store: { select: { name: true } }, storeStaff: { select: { name: true } } },
+      }),
+      this.prisma.order.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 3,
+        select: {
+          status: true,
+          product: { select: { name: true } },
+          items: { select: { quantity: true, product: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.skinReport.findFirst({
+        where: { userId },
+        orderBy: { reportedAt: 'desc' },
+        select: { skinType: true, concerns: true, summary: true },
+      }),
+      this.memories.listInjectableForUser(userId).catch(() => []),
+    ]);
+    const identity = resolveCustomerIdentity(user, contactFallback);
+    const points = buildCustomerPoints({
+      memories: memoryRows,
+      skinReport,
+      orders: orders.map((o) => ({
+        status: o.status,
+        itemSummary: buildItemSummary(o.items, o.product?.name ?? null),
+      })),
+      binding: binding
+        ? { storeName: binding.store?.name ?? null, staffName: binding.storeStaff?.name ?? null }
+        : null,
+      levelName: user.level?.name ?? null,
+      pointsBalance: user.pointsBalance,
+    });
+    return {
+      externalUserId,
+      customerName: identity.nickname ?? payloadName,
+      phoneMasked: identity.phoneMasked,
+      points,
+    };
   }
 
   /** 任务关联顾客（userId）的企微 externalUserId；无顾客 / 无 Contact / 未绑定 → 空串 */
@@ -194,21 +387,45 @@ export class StaffTasksService {
     return contact?.externalUserId?.trim() || '';
   }
 
-  /** 登记结果（未接通/已联系/有意向/已复购），仅 PENDING 可流转 */
+  /**
+   * 结果登记：CUSTOMER 只允许原四值（未接通/已联系/有意向/已复购）；
+   * 非 CUSTOMER 只允许 IN_PROGRESS / COMPLETED / CANCELLED。
+   * 语义：IN_PROGRESS → 保持 PENDING、doneAt 置空（可再次登记改结果）；
+   * COMPLETED → DONE + doneAt=now；CANCELLED → DISMISSED + doneAt=now。仅 PENDING 可流转。
+   */
   async complete(staff: StaffIdentity, id: string, input: StaffCompleteTaskInput) {
-    const task = await this.get(staff, id);
+    const task = await this.loadTask(staff, id);
     if (task.status !== 'PENDING') throw new ForbiddenException('任务已处理');
+    const category = resolveStaffTaskCategory(task);
+    const customerTask = category === 'CUSTOMER';
+    const allowed: readonly string[] = customerTask
+      ? STAFF_CUSTOMER_TASK_OUTCOMES
+      : STAFF_GENERIC_TASK_OUTCOMES;
+    if (!allowed.includes(input.outcome)) {
+      throw new UnprocessableEntityException(
+        customerTask
+          ? '顾客类任务仅可选择未接通/已联系/有意向/已复购'
+          : '该任务仅可选择进行中/已完成/已取消',
+      );
+    }
+    const nextStatus: 'PENDING' | 'DONE' | 'DISMISSED' =
+      input.outcome === 'IN_PROGRESS'
+        ? 'PENDING'
+        : input.outcome === 'CANCELLED'
+          ? 'DISMISSED'
+          : 'DONE';
+    const payload = (task.payload ?? {}) as Record<string, unknown>;
     const { count } = await this.prisma.copilotTask.updateMany({
       where: { id, status: 'PENDING' },
       data: {
-        status: 'DONE',
+        status: nextStatus,
         outcome: input.outcome,
-        doneAt: new Date(),
+        doneAt: input.outcome === 'IN_PROGRESS' ? null : new Date(),
         handledBy: `staff:${staff.accountId}`,
         ...(input.note
           ? {
               payload: {
-                ...((task.payload as object) ?? {}),
+                ...payload,
                 note: input.note,
               } as Prisma.InputJsonValue,
             }
@@ -238,41 +455,147 @@ export class StaffTasksService {
   }
 
   /**
-   * 生成回访话术（staff_script 场景）：点开任务卡才生成，生成后缓存在任务 payload.suggestText。
-   * M3-C 上下文升级：任务挂了顾客（userId）时注入顾客要点 + 可注入记忆行（抄侧栏 prepare 模式，
-   * 双预算截断）；手机号永不进模型上下文（红线 1）。
-   * 违禁词（照 remix 先例）：LLM 产物过 KfComplianceService.checkWords——命中自动重写一次
-   * （提示词注入命中词），仍命中 422 且不写缓存；降级模板文案为静态安全文案，不过词表。
-   * 模型故障退模板文案；命中缓存不再调模型（拆分方案 §4.3 通用约定）。
+   * 回访话术（staff_script 场景，仅 CUSTOMER 任务；非 CUSTOMER 422）：
+   * - 首次调用同时生成主版 + 备版（payload.suggestText / suggestAlt，suggestActive='main'）；
+   * - 缓存命中不再调模型；旧缓存只有 suggestText 时视作主版并补生成备版；
+   * - shift=true：两版齐全且当前 active='main' → 直接切到备版（active='alt'，cached=true，不调模型）；
+   *   当前已是备版再 shift → 重新调模型重新生成两版（active='main'，cached=false）；
+   * - 违禁词校验：LLM 产物过 KfComplianceService.checkWords，命中重写一次，仍命中 422 不写缓存；
+   * - 手机号永不进模型上下文（红线 1）。
    */
-  async script(staff: StaffIdentity, id: string) {
-    const task = await this.get(staff, id);
-    const payload = (task.payload ?? {}) as Record<string, unknown>;
-    if (typeof payload.suggestText === 'string' && payload.suggestText.trim()) {
-      return { script: payload.suggestText, cached: true, degraded: false };
+  async script(
+    staff: StaffIdentity,
+    id: string,
+    input: StaffScriptTaskInput = {},
+  ): Promise<StaffTaskScriptResponse> {
+    const task = await this.loadTask(staff, id);
+    if (resolveStaffTaskCategory(task) !== 'CUSTOMER') {
+      throw new UnprocessableEntityException('该任务无需生成话术');
     }
-    const fallback = `${task.title ?? '顾客跟进'}：您好，想跟您确认一下最近的使用感受，有需要随时找我。`;
-    const baseSystemPrompt =
-      '你是门店美容师的回访助手。写一段 80 字以内的中文回访话术，礼貌、具体、不承诺疗效、不索要隐私信息。只依据给定的任务标题。';
-    const customerContext = task.userId
-      ? await this.buildCustomerScriptContext(task.userId).catch(() => null)
-      : null;
-    const systemPrompt = customerContext
-      ? `${baseSystemPrompt}\n\n## 顾客要点（内部参考，写进话术时不得出现手机号等隐私信息，也绝不逐字罗列要点）\n${customerContext}`
-      : baseSystemPrompt;
-    const userContent = JSON.stringify({
-      title: task.title,
-      taskType: task.taskType,
-      subjectType: task.subjectType,
+    const payload = (task.payload ?? {}) as Record<string, unknown>;
+    const cachedMain = nonEmptyText(payload.suggestText);
+    const cachedAlt = nonEmptyText(payload.suggestAlt);
+    const active: StaffTaskScriptVersion = payload.suggestActive === 'alt' ? 'alt' : 'main';
+
+    if (input.shift === true) {
+      if (cachedMain && cachedAlt && active === 'main') {
+        await this.persistScriptPayload(id, payload, {
+          suggestText: cachedMain,
+          suggestAlt: cachedAlt,
+          suggestActive: 'alt',
+        });
+        return { script: cachedMain, alt: cachedAlt, active: 'alt', cached: true, degraded: false };
+      }
+      return this.generateBothScripts(staff, task, payload);
+    }
+
+    if (cachedMain && cachedAlt) {
+      return { script: cachedMain, alt: cachedAlt, active, cached: true, degraded: false };
+    }
+    if (cachedMain && !cachedAlt) {
+      // 旧缓存兼容：主版直接命中，补生成备版
+      const ctx = await this.buildCustomerScriptContext(task.userId, payload);
+      const alt = await this.generateOneScript(staff, task, 'alt', ctx);
+      await this.persistScriptPayload(id, payload, {
+        suggestText: cachedMain,
+        suggestAlt: alt.text,
+        suggestActive: 'main',
+      });
+      return {
+        script: cachedMain,
+        alt: alt.text,
+        active: 'main',
+        cached: true,
+        degraded: alt.degraded,
+      };
+    }
+    return this.generateBothScripts(staff, task, payload);
+  }
+
+  /** 落库话术缓存（保留 payload 其它字段；suggestActive 记录当前激活版本） */
+  private async persistScriptPayload(
+    id: string,
+    payload: Record<string, unknown>,
+    patch: {
+      suggestText: string;
+      suggestAlt: string;
+      suggestActive: StaffTaskScriptVersion;
+    },
+  ): Promise<void> {
+    await this.prisma.copilotTask.update({
+      where: { id },
+      data: { payload: { ...payload, ...patch } as Prisma.InputJsonValue },
     });
+  }
+
+  /** 生成主版 + 备版并落库，激活主版 */
+  private async generateBothScripts(
+    staff: StaffIdentity,
+    task: TaskRow,
+    payload: Record<string, unknown>,
+  ): Promise<StaffTaskScriptResponse> {
+    const ctx = await this.buildCustomerScriptContext(task.userId, payload);
+    const main = await this.generateOneScript(staff, task, 'main', ctx);
+    const alt = await this.generateOneScript(staff, task, 'alt', ctx);
+    await this.persistScriptPayload(task.id, payload, {
+      suggestText: main.text,
+      suggestAlt: alt.text,
+      suggestActive: 'main',
+    });
+    return {
+      script: main.text,
+      alt: alt.text,
+      active: 'main',
+      cached: false,
+      degraded: main.degraded || alt.degraded,
+    };
+  }
+
+  /** 单个版本生成（主版/备版不同角度 prompt），含违禁词重写一次守卫 */
+  private async generateOneScript(
+    staff: StaffIdentity,
+    task: TaskRow,
+    version: StaffTaskScriptVersion,
+    ctx: ScriptContext,
+  ): Promise<{ text: string; degraded: boolean }> {
+    const guide = SCRIPT_TYPE_GUIDE[task.taskType] ?? SCRIPT_TYPE_GUIDE.DEFAULT;
+    const fallbackPair = buildScriptFallbacks(task.taskType, {
+      customerName: ctx.customerName,
+      staffName: staff.name,
+      storeName: ctx.storeName,
+    });
+    const fallback = version === 'alt' ? fallbackPair.alt : fallbackPair.main;
+    const systemPrompt = [
+      `你是门店${staff.name?.trim() ? `「${staff.name.trim()}」` : ''}的回访助手，为服务人员起草一段发给顾客的中文回访话术。`,
+      '要求：80 字以内；自然口语；礼貌具体；不承诺疗效、不索要隐私信息；不得照抄任务标题。',
+      `本次任务要点：${guide}`,
+      ctx.storeName ? `门店：${ctx.storeName}` : '',
+      staff.name?.trim() ? `服务人员称呼：${staff.name.trim()}` : '',
+      ctx.context
+        ? `\n## 顾客要点（内部参考，写进话术时不得出现手机号等隐私信息，也绝不逐字罗列要点）\n${ctx.context}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+    const baseUserContent: Record<string, unknown> = {
+      taskType: task.taskType,
+      customerName: ctx.customerName ?? undefined,
+      staffName: staff.name ?? undefined,
+      storeName: ctx.storeName ?? undefined,
+      version,
+      angle:
+        version === 'alt' ? '换一个切入角度，更亲切口语化，与主版明显不同' : '直奔主题、简洁清晰',
+      requirement: guide,
+    };
+
     let built = await this.ai.generate({
       sceneKey: 'staff_script',
       staff,
       systemPrompt,
-      userContent,
+      userContent: JSON.stringify(baseUserContent),
       fallbackText: fallback,
       refType: 'copilotTask',
-      refId: id,
+      refId: task.id,
     });
 
     // 违禁词：只校验 LLM 产物；命中重写一次，仍命中 422（照 remix 先例，失败不缓存）
@@ -284,15 +607,13 @@ export class StaffTasksService {
           staff,
           systemPrompt,
           userContent: JSON.stringify({
-            title: task.title,
-            taskType: task.taskType,
-            subjectType: task.subjectType,
+            ...baseUserContent,
             bannedWords: firstCheck.words,
             rewriteRequirement: '改写或删除上述不合规表述，改后不得再出现',
           }),
           fallbackText: fallback,
           refType: 'copilotTask',
-          refId: id,
+          refId: task.id,
         });
         if (rewritten.degraded) {
           // 改写轮模型不可用 → 退静态模板（安全文案），不判违规
@@ -306,20 +627,29 @@ export class StaffTasksService {
         }
       }
     }
-
-    await this.prisma.copilotTask.update({
-      where: { id },
-      data: { payload: { ...payload, suggestText: built.text } as Prisma.InputJsonValue },
-    });
-    return { script: built.text, cached: false, degraded: built.degraded };
+    return built;
   }
 
   /**
-   * 顾客要点上下文（话术注入，控制长度）：资料一行 + 绑定一行 + 近 3 单一行 + 记忆段
+   * 顾客要点上下文（话术注入 + 顾客称呼/门店名）：资料一行 + 绑定一行 + 近 3 单一行 + 记忆段
    * （buildMemorySection：自述偏好 + 记忆卡，双预算截断；aiPersonalization 关闸时记忆段为空）。
    * 手机号绝不进上下文——select 不取 phone。
    */
-  private async buildCustomerScriptContext(userId: string): Promise<string | null> {
+  private async buildCustomerScriptContext(
+    userId: string | null,
+    payload: Record<string, unknown>,
+  ): Promise<ScriptContext> {
+    const payloadName =
+      sanitizeCustomerName(
+        typeof payload.customerName === 'string' ? payload.customerName : null,
+      ) ?? null;
+    const payloadStore =
+      typeof payload.storeName === 'string' && payload.storeName.trim()
+        ? payload.storeName.trim()
+        : null;
+    if (!userId) {
+      return { customerName: payloadName, storeName: payloadStore, context: null };
+    }
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -328,8 +658,15 @@ export class StaffTasksService {
         level: { select: { name: true } },
       },
     });
-    if (!user) return null;
-    const [binding, orders, memoryRows] = await Promise.all([
+    if (!user) {
+      return { customerName: payloadName, storeName: payloadStore, context: null };
+    }
+    const [contacts, binding, orders, memoryRows] = await Promise.all([
+      this.prisma.contact.findMany({
+        where: { userId },
+        select: { nickname: true, phone: true, externalUserId: true },
+        orderBy: { lastActiveAt: 'desc' },
+      }),
       this.prisma.channelBinding.findFirst({
         where: { userId, status: 'ACTIVE' },
         orderBy: { createdAt: 'desc' },
@@ -348,12 +685,13 @@ export class StaffTasksService {
       }),
       this.memories.listInjectableForUser(userId).catch(() => []),
     ]);
+    const identity = resolveCustomerIdentity(user, pickContactFallback(contacts));
     const memorySection = await this.userProfile
       .buildMemorySection(userId, { contactMemories: memoryRows })
       .catch(() => undefined);
 
     const lines = [
-      `顾客：${sanitizeCustomerName(user.nickname) ?? '顾客'}（${user.level?.name ?? '无等级'}，积分 ${user.pointsBalance}）`,
+      `顾客：${identity.nickname ?? '顾客'}（${user.level?.name ?? '无等级'}，积分 ${user.pointsBalance}）`,
       binding
         ? `绑定：${binding.store?.name ?? '未绑门店'}${binding.storeStaff?.name ? ` · 美容师 ${binding.storeStaff.name}` : ''}`
         : '绑定：未绑定门店',
@@ -361,12 +699,17 @@ export class StaffTasksService {
         ? `近期订单：${orders
             .map(
               (o) =>
-                `${o.items.map((i) => i.product.name).join('、') || o.product?.name || '商品'}（${o.status === 'COMPLETED' ? '已完成' : o.status === 'PAID' ? '已支付' : o.status === 'SHIPPED' ? '已发货' : '进行中'}）`,
+                `${o.items.map((i) => i.product.name).join('、') || o.product?.name || '商品'}（${STAFF_ORDER_STATUS_LABELS[o.status] ?? o.status}）`,
             )
             .join('；')}`
         : '近期订单：暂无',
     ];
-    return [lines.join('\n'), memorySection].filter(Boolean).join('\n').slice(0, 1200);
+    const context = [lines.join('\n'), memorySection].filter(Boolean).join('\n').slice(0, 1200);
+    return {
+      customerName: identity.nickname ?? payloadName,
+      storeName: payloadStore ?? binding?.store?.name ?? null,
+      context,
+    };
   }
 
   /**
@@ -856,5 +1199,256 @@ export class StaffTasksService {
         pct: pctOf(bucket.todo, bucket.done),
       };
     });
+  }
+}
+
+// ============================================
+// 任务详情纯函数（单测直构）：rows 组装 / 顾客要点装配 / 话术降级模板
+// ============================================
+
+/**
+ * 非顾客类任务的单据/事务明细（payload → 中文键值行）：
+ * 只输出有值的行（字符串 trim / 数值转字符串），顺序固定；CUSTOMER 由调用方固定 []。
+ */
+export function buildTaskRows(taskType: string, payload: unknown): StaffTaskDetailRow[] {
+  const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  const rows: StaffTaskDetailRow[] = [];
+  const text = (v: unknown): string | null => {
+    if (typeof v === 'string') {
+      const t = v.trim();
+      return t || null;
+    }
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+    return null;
+  };
+  const add = (label: string, v: unknown) => {
+    const t = text(v);
+    if (t) rows.push({ label, value: t });
+  };
+
+  switch (taskType) {
+    case 'RECEIVE_PENDING':
+    case 'RECEIVE_AUTO_SOON': {
+      add('流转单号', p.transferNo);
+      add('发货方', p.fromDealerName);
+      add('收货方', p.toDealerName);
+      add('产品数', p.productCount);
+      add('箱数', p.boxCount);
+      add('发货人', p.senderName);
+      add('收货人', p.receiverName);
+      add('收货方式', p.receiptMode);
+      if (typeof p.expectedConfirmDays === 'number' && Number.isFinite(p.expectedConfirmDays)) {
+        add('期望确认天数', `${p.expectedConfirmDays} 天`);
+      }
+      add('发出时间', p.startTime);
+      break;
+    }
+    case 'RECEIPT_ABNORMAL': {
+      add('流转单号', p.transferNo);
+      add('异常描述', p.description);
+      add('少扫数', p.underScannedCount);
+      add('多扫数', p.extraCodesCount);
+      add('上报人', p.reporterName);
+      const resolvedCount =
+        typeof p.resolvedCount === 'number' && Number.isFinite(p.resolvedCount)
+          ? p.resolvedCount
+          : null;
+      const resolvedAll = typeof p.resolvedAll === 'boolean' ? p.resolvedAll : null;
+      if (resolvedCount != null) {
+        add(
+          '处理进度',
+          `${resolvedCount} 条${resolvedAll === true ? ' · 已全部解决' : resolvedAll === false ? ' · 待补齐' : ''}`,
+        );
+      } else if (resolvedAll === true) {
+        add('处理进度', '已全部解决');
+      } else if (resolvedAll === false) {
+        add('处理进度', '尚未全部解决');
+      }
+      break;
+    }
+    case 'RETURN_VISIT':
+    case 'RETURN_ESCALATION': {
+      add('退货单号', p.returnNo);
+      add('产品', p.productName);
+      add('码', p.codeValue);
+      add('销售方', p.soldDealerName);
+      add('操作人', p.operatorName);
+      if (p.qualityIssue === true) add('质量问题', '是');
+      else if (p.qualityIssue === false) add('质量问题', '否');
+      else add('质量问题', p.qualityIssue);
+      break;
+    }
+    case 'STOCK_WARNING':
+    case 'STOCK_MIXED_CHECK': {
+      add('产品', p.productName);
+      const kind = typeof p.warningKind === 'string' ? p.warningKind.trim() : '';
+      if (kind) add('预警类型', WARNING_KIND_LABELS[kind] ?? kind);
+      add('经销商', p.dealerName);
+      add('说明', p.detail);
+      break;
+    }
+    case 'PERFORMANCE_DEADLINE': {
+      add('商品', p.productName);
+      add('登记码', p.codeValue);
+      add('到期日', p.expiryDate);
+      break;
+    }
+    default: {
+      add('说明', p.note ?? p.description);
+      break;
+    }
+  }
+  return rows;
+}
+
+export interface CustomerPointsSource {
+  memories: Array<{ type: string; subject?: string | null; content?: string | null }>;
+  skinReport: { skinType?: string | null; concerns?: unknown; summary?: string | null } | null;
+  orders: Array<{ status: string; itemSummary: string }>;
+  binding: { storeName?: string | null; staffName?: string | null } | null;
+  levelName?: string | null;
+  pointsBalance?: number | null;
+}
+
+/**
+ * 顾客要点装配（≤5 条简洁中文短句）：优先级
+ * 禁忌/过敏类记忆（≤2）> 其他记忆（记忆总数 ≤3）> 测肤关注点/摘要 > 最近订单 > 绑定门店·美容师 > 等级/积分。
+ * 所有文本清洗 wx_ 占位并掩码 11 位手机号，绝不输出完整手机号。
+ */
+export function buildCustomerPoints(src: CustomerPointsSource): string[] {
+  const points: string[] = [];
+  const clean = (v: string): string => {
+    const scrubbed = scrubWechatPlaceholder(v) ?? '';
+    return scrubbed
+      .replace(/1[3-9]\d{9}/g, (m) => maskPhone(m) ?? '****')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+  const push = (label: string, value: string) => {
+    const v = clean(value);
+    if (v) points.push(`${label}：${v}`);
+  };
+
+  const memories = src.memories.filter((m) => m.content?.trim());
+  const isTaboo = (m: { type: string; subject?: string | null; content?: string | null }) =>
+    m.type === 'TABOO' || /过敏|禁忌/.test(`${m.subject ?? ''}${m.content ?? ''}`);
+  const taboo = memories.filter(isTaboo).slice(0, 2);
+  const others = memories.filter((m) => !isTaboo(m));
+  let memoryCount = 0;
+  for (const m of taboo) {
+    push(m.subject?.trim() || '禁忌', m.content!.trim());
+    memoryCount++;
+  }
+  for (const m of others) {
+    if (memoryCount >= 3) break;
+    push(m.subject?.trim() || '备注', m.content!.trim());
+    memoryCount++;
+  }
+
+  if (src.skinReport) {
+    const skinType = src.skinReport.skinType?.trim() || '';
+    const concerns = toStringArray(src.skinReport.concerns)
+      .map((c) => c.trim())
+      .filter(Boolean);
+    const summary = src.skinReport.summary?.trim() || '';
+    const details: string[] = [];
+    if (skinType) details.push(skinType);
+    if (concerns.length) details.push(`关注 ${concerns.slice(0, 3).join('、')}`);
+    if (summary) details.push(summary.length > 24 ? `${summary.slice(0, 24)}…` : summary);
+    if (details.length) push('测肤', details.join('，'));
+  }
+
+  const latestOrder = src.orders[0];
+  if (latestOrder?.itemSummary?.trim()) {
+    push(
+      '近期购买',
+      `${latestOrder.itemSummary.trim()}（${STAFF_ORDER_STATUS_LABELS[latestOrder.status] ?? latestOrder.status}）`,
+    );
+  }
+
+  if (src.binding && (src.binding.storeName?.trim() || src.binding.staffName?.trim())) {
+    const parts = [
+      src.binding.storeName?.trim() ? `门店 ${src.binding.storeName.trim()}` : '',
+      src.binding.staffName?.trim() ? `美容师 ${src.binding.staffName.trim()}` : '',
+    ].filter(Boolean);
+    push('绑定', parts.join(' · '));
+  }
+
+  if (src.levelName?.trim() || typeof src.pointsBalance === 'number') {
+    const parts = [
+      src.levelName?.trim() || '普通会员',
+      typeof src.pointsBalance === 'number' ? `积分 ${src.pointsBalance}` : '',
+    ].filter(Boolean);
+    push('会员', parts.join('，'));
+  }
+
+  return points.slice(0, 5);
+}
+
+/**
+ * 话术降级静态模板（按任务类型分化；不拼任务标题；每段 ≤80 字）：
+ * 主版/备版明显不同角度，combine 服务人员称呼与门店名（如有）。
+ */
+export function buildScriptFallbacks(
+  taskType: string,
+  ctx: { customerName?: string | null; staffName?: string | null; storeName?: string | null },
+): { main: string; alt: string } {
+  const name = sanitizeCustomerName(ctx.customerName) ?? '';
+  const hi = name ? `${name}您好` : '您好';
+  const staffName = ctx.staffName?.trim();
+  const me = staffName ? `我是${staffName}，` : '';
+  const store = ctx.storeName?.trim();
+  const storeHint = store ? `（${store}）` : '';
+  const pick = (main: string, alt: string) => ({
+    main: main.slice(0, 80),
+    alt: alt.slice(0, 80),
+  });
+  switch (taskType) {
+    case 'RECEPTION_PREP':
+      return pick(
+        `${hi}，${me}欢迎到店${storeHint}，您的接待我们已经提前安排好了，到店时记得带上券码，有任何需要随时告诉我。`,
+        `${hi}，到店前想和您确认一下预约时间，${store ? `我们${store}` : '门店'}这边已准备好接待，记得出示券码核销，期待您的到来。`,
+      );
+    case 'AFTERSALE_VISIT':
+      return pick(
+        `${hi}，${me}想了解一下您这几天的使用感受和皮肤状态，如果有任何不适或疑问随时告诉我，我们一起调整护理建议。`,
+        `${hi}，上次护理体验还顺利吗？${me}这边先做个回访，有任何不舒服的地方都可以跟我说说～`,
+      );
+    case 'NEW_CUSTOMER_VISIT':
+      return pick(
+        `${hi}，${me}感谢您第一次到店体验，想听听您的整体感受，有任何问题或想法随时找我。`,
+        `${hi}，欢迎您成为我们的新朋友，初体验还适应吗？${store ?? '门店'}这边随时为您提供帮助。`,
+      );
+    case 'REPURCHASE_REMIND':
+    case 'REPURCHASE':
+      return pick(
+        `${hi}，${me}看您之前的产品应该用得差不多了，帮您留意了适合的补货方案，需要的话随时跟我说。`,
+        `${hi}，最近护理效果还满意吗？${me}这边准备了复购小提醒，有需要我帮您安排补货～`,
+      );
+    case 'PERFORMANCE_VISIT':
+      return pick(
+        `${hi}，${me}您的服务项目已经登记好了，最近的状态怎么样？有需要随时找我聊聊。`,
+        `${hi}，提醒您一下本次服务已经记录完成，${me}想听听您的反馈，方便时联系我。`,
+      );
+    case 'SKIN_TEST_VISIT':
+      return pick(
+        `${hi}，${me}您的测肤报告已经出来了，方便的时候我帮您解读一下报告里的关注点，并给您一些日常护理建议。`,
+        `${hi}，${me}看到您完成了测肤，报告里有一些值得注意的地方，想约您聊聊接下来的护理重点～`,
+      );
+    case 'SHIPMENT_FOLLOWUP':
+      return pick(
+        `${hi}，${me}您购买的商品已经发出，记得查收物流并核对包装，收到后使用上有任何问题随时联系我。`,
+        `${hi}，您的包裹在路上了～收到货后可以先检查一下商品是否完好，${me}随时为您解答物流和使用问题。`,
+      );
+    case 'RETURN_VISIT':
+      return pick(
+        `${hi}，${me}您的退货我们已经收到并跟进处理，想跟您确认一下退回商品的情况，感谢您的理解与配合。`,
+        `${hi}，关于您的退货申请，${me}这边想回访一下具体原因和处理进度，有任何疑问都可以随时告诉我。`,
+      );
+    default:
+      return pick(
+        `${hi}，${me}想跟您确认一下最近的情况${storeHint}，有任何需要或疑问随时联系我。`,
+        `${hi}，${store ?? '我们'}这边一直记挂着您，${me}想了解下您近期的感受，方便时回复我一下～`,
+      );
   }
 }
