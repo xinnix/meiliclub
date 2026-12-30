@@ -6,6 +6,8 @@ import {
   STAFF_LOCAL_RULE_EVENTS,
   STAFF_TASK_RULE_DEFS,
   renderScenarioTemplate,
+  sanitizeCustomerName,
+  scrubWechatPlaceholder,
   stripCustomerPhone,
   type ItemcodeEventPayload,
   type StaffTaskRuleDef,
@@ -57,7 +59,8 @@ export interface RuleOutcome {
 /** 标题模板变量（来自事件载荷 + 兜底文案，不进模型上下文） */
 function templateVars(p: ItemcodeEventPayload): Record<string, string | null | undefined> {
   return {
-    customerName: p.customerName ?? '顾客',
+    // 顾客有真名展示真名；空名 / wx_ 占位（微信静默注册 username）一律回落「顾客」
+    customerName: sanitizeCustomerName(p.customerName) ?? '顾客',
     productName: p.productName ?? '商品',
     storeName: p.storeName ?? '门店',
     transferNo: p.transferNo ?? strOrNull(p.transferId),
@@ -195,13 +198,43 @@ export class StaffTaskRulesService {
     if (userId && payload.beauticianExternalId == null && !payload.storeId) {
       await this.applyUserBinding(payload, userId);
     }
-    if (userId && !payload.customerName) {
-      const user = await this.prisma.user
-        .findUnique({ where: { id: userId }, select: { nickname: true, username: true } })
-        .catch(() => null);
-      payload.customerName = user?.nickname ?? user?.username ?? undefined;
+    // 顾客称呼快照：已有真名不覆盖；空名或 wx_ 占位按 User 昵称 → 企微 Contact 昵称 → 非占位 username 回落
+    const existingName = sanitizeCustomerName(payload.customerName);
+    if (existingName) {
+      payload.customerName = existingName;
+    } else if (userId) {
+      payload.customerName = await this.resolveUserDisplayName(userId);
+    } else {
+      payload.customerName = undefined;
     }
     return payload;
+  }
+
+  /**
+   * userId → 顾客展示称呼：User 昵称 → 最近活跃 Contact 企微昵称 → 非占位 username；
+   * 全空 / 仅 wx_ 占位时返回 undefined（模板回落「顾客」，绝不露出微信原始 id）。
+   */
+  private async resolveUserDisplayName(userId: string): Promise<string | undefined> {
+    const user = await this.prisma.user
+      .findUnique({
+        where: { id: userId },
+        select: {
+          nickname: true,
+          username: true,
+          contacts: {
+            select: { nickname: true },
+            orderBy: { lastActiveAt: 'desc' },
+            take: 1,
+          },
+        },
+      })
+      .catch(() => null);
+    if (!user) return undefined;
+    return (
+      sanitizeCustomerName(user.nickname) ??
+      sanitizeCustomerName(user.contacts?.[0]?.nickname) ??
+      sanitizeCustomerName(user.username)
+    );
   }
 
   /** 收件箱调用：入站事件规范化 → 跑规则（同事件多规则逐一执行）→ 顾客事件流另写一份 */
@@ -298,18 +331,32 @@ export class StaffTaskRulesService {
     const phone = typeof raw.phone === 'string' && raw.phone ? raw.phone : undefined;
     let userId = event.userId ?? null;
     let customerName: string | undefined;
+    let lookedUpByName = false;
 
     if (!userId && phone) {
       const users = await this.prisma.user
         .findMany({
           where: { phone, deletedAt: null },
-          select: { id: true, nickname: true, username: true },
+          select: {
+            id: true,
+            nickname: true,
+            username: true,
+            contacts: {
+              select: { nickname: true },
+              orderBy: { lastActiveAt: 'desc' },
+              take: 1,
+            },
+          },
           take: 2,
         })
         .catch(() => []);
       if (users.length === 1) {
         userId = users[0].id;
-        customerName = users[0].nickname ?? users[0].username ?? undefined;
+        lookedUpByName = true;
+        customerName =
+          sanitizeCustomerName(users[0].nickname) ??
+          sanitizeCustomerName(users[0].contacts?.[0]?.nickname) ??
+          sanitizeCustomerName(users[0].username);
       }
       // 0 条或多条：不猜。任务走事件自带范围标记（dealerExternalId），镜像跳过。
     }
@@ -317,9 +364,12 @@ export class StaffTaskRulesService {
     if (userId && payload.beauticianExternalId == null) {
       await this.applyUserBinding(payload, userId);
     }
-    if (customerName && !payload.customerName) {
-      payload.customerName = customerName;
+    // 顾客称呼净化：事件载荷里的 wx_ 占位不保留，按解析结果回落（全空 → undefined，模板兜底「顾客」）
+    let resolvedName = sanitizeCustomerName(payload.customerName) ?? customerName;
+    if (!resolvedName && userId && !lookedUpByName) {
+      resolvedName = await this.resolveUserDisplayName(userId);
     }
+    payload.customerName = resolvedName;
     return { ...event, userId };
   }
 
@@ -358,7 +408,9 @@ export class StaffTaskRulesService {
     input: RuleEventInput,
   ): Promise<RuleOutcome> {
     const p = input.payload;
-    const title = renderScenarioTemplate(rule.titleTemplate, templateVars(p)) || def.name;
+    const title =
+      scrubWechatPlaceholder(renderScenarioTemplate(rule.titleTemplate, templateVars(p))) ||
+      def.name;
     const triggerAt = new Date(input.occurredAt.getTime() + rule.delayMinutes * 60_000);
     const scope = await this.resolveAssignment(rule.assignTo, p);
     const ref = subjectRefOf(p);

@@ -115,6 +115,8 @@ export interface StaffCustomerItemcodeRow {
 export interface StaffCustomerTaskRow {
   id: string;
   taskType: string;
+  /** 任务类型中文标签（与 /api/staff/tasks 统一契约） */
+  taskTypeLabel: string;
   title: string | null;
   status: string;
   createdAt: string;

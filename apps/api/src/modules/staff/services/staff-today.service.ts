@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { COPILOT_TASK_TYPE_META, scrubWechatPlaceholder } from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RedisService } from '../../../shared/services/redis.service';
 import { StaffAiTextService } from './staff-ai-text.service';
@@ -10,6 +11,8 @@ export interface StaffTodayTask {
   id: string;
   title: string | null;
   taskType: string;
+  /** 任务类型中文标签（与 /api/staff/tasks 同一契约，前端直接展示） */
+  taskTypeLabel: string;
   status: string;
   priority: number;
   triggerAt: string;
@@ -126,7 +129,8 @@ export class StaffTodayService {
 
   async getToday(staff: StaffIdentity, now: Date = new Date()): Promise<StaffTodayView> {
     const date = staffDayKey(now);
-    const cacheKey = `staff:today:${staff.accountId}:${date}`;
+    // v2：早报/标题清洗 wx_ 占位后换键，避免当日旧缓存（含原始 id）继续命中
+    const cacheKey = `staff:today:v2:${staff.accountId}:${date}`;
     const cached = await this.readCache(cacheKey);
     if (cached) return { ...cached, cached: true };
 
@@ -181,8 +185,9 @@ export class StaffTodayService {
     ]);
     const todos: StaffTodayTask[] = tasks.map((t) => ({
       id: t.id,
-      title: t.title,
+      title: scrubWechatPlaceholder(t.title),
       taskType: t.taskType,
+      taskTypeLabel: COPILOT_TASK_TYPE_META[t.taskType]?.label ?? t.taskType,
       status: t.status,
       priority: t.priority,
       triggerAt: t.triggerAt.toISOString(),

@@ -107,6 +107,28 @@ describe('StaffTodayService（早报 / 当日缓存 / 模型故障降级）', ()
     expect(copilotTask.findMany).toHaveBeenCalledTimes(1);
   });
 
+  it('待办返回 taskTypeLabel 中文标签 + 历史标题 wx_ 占位清洗', async () => {
+    const { service, copilotTask, ai } = setup();
+    copilotTask.findMany.mockResolvedValueOnce([
+      {
+        id: 't_wx',
+        title: 'wx_oiyFf7AZrua9LDwNNpkK6Pt-OAHM 领取了到店券，请准备接待',
+        taskType: 'RECEPTION_PREP',
+        status: 'PENDING',
+        priority: 20,
+        triggerAt: NOW,
+        subjectType: 'USER',
+        subjectRef: 'u1',
+        actionKey: 'go_reception',
+        outcome: null,
+      },
+    ]);
+    const view = await service.getToday(makeStaff(), NOW);
+    expect(view.todos[0].taskTypeLabel).toBe('接待准备');
+    expect(view.todos[0].title).toBe('顾客 领取了到店券，请准备接待');
+    expect(String(ai.generate.mock.calls[0][0].userContent)).not.toContain('wx_');
+  });
+
   it('模型故障退模板文案「今天有 N 件待办，最紧要的是 X」', async () => {
     const { service } = setup({ degraded: true });
     const view = await service.getToday(makeStaff(), NOW);

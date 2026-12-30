@@ -1,6 +1,10 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
-import { STORE_VISIT_CODE_SECRET_KEY, verifyStoreVisitToken } from '@meiliclub/shared';
+import {
+  STORE_VISIT_CODE_SECRET_KEY,
+  sanitizeCustomerName,
+  verifyStoreVisitToken,
+} from '@meiliclub/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException, ForbiddenBusinessException } from '../../../core/exceptions';
 import { SettingsService } from '../../settings/settings.service';
@@ -324,7 +328,10 @@ export class StaffStoreVisitService {
       couponStatus: order.discountCoupon?.status ?? null,
       couponId: order.discountCoupon?.id ?? null,
       productName: order.product?.name ?? order.discountCoupon?.template.name ?? null,
-      customerNickname: order.user?.nickname ?? order.user?.username ?? '顾客',
+      customerNickname:
+        sanitizeCustomerName(order.user?.nickname) ??
+        sanitizeCustomerName(order.user?.username) ??
+        '顾客',
       store: order.store ? { id: order.store.id, name: order.store.name } : null,
       originalAmountFen: order.originalAmountFen,
       discountFen: order.discountFen,

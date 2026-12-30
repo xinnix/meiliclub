@@ -409,6 +409,47 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
     expect((service as any).prisma.copilotTask.create).toHaveBeenCalledTimes(1);
   });
 
+  it('顾客无真名且 username 为 wx_ 占位 → 标题回落「顾客」，不露微信原始 id', async () => {
+    const { service, created } = setup();
+    (service as any).prisma.user.findUnique = vi.fn(async () => ({
+      nickname: null,
+      username: 'wx_oiyFf7AZrua9LDwNNpkK6Pt-OAHM',
+      contacts: [],
+    }));
+    await service.process(
+      input({
+        type: 'coupon.store_visit_claimed',
+        sourceType: 'MALL_EVENT',
+        sourceId: 'evt_wx_1',
+        userId: 'user_wx_1',
+        payload: { storeId: 'store_1', customerName: 'wx_oiyFf7AZrua9LDwNNpkK6Pt-OAHM' },
+      }),
+    );
+    expect(created).toHaveLength(1);
+    expect(created[0].title).toBe('顾客 领取了到店券，请准备接待（滨江店）');
+    expect(created[0].title).not.toContain('wx_');
+    expect(created[0].payload.customerName).toBeUndefined();
+  });
+
+  it('顾客有昵称 / 企微昵称 → 标题展示真名（不被 wx_ 占位 username 覆盖）', async () => {
+    const { service, created } = setup();
+    (service as any).prisma.user.findUnique = vi.fn(async () => ({
+      nickname: null,
+      username: 'wx_oiyFf7AZrua9LDwNNpkK6Pt-OAHM',
+      contacts: [{ nickname: '王女士' }],
+    }));
+    await service.process(
+      input({
+        type: 'coupon.store_visit_claimed',
+        sourceType: 'MALL_EVENT',
+        sourceId: 'evt_wx_2',
+        userId: 'user_wx_2',
+        payload: { storeId: 'store_1', customerName: 'wx_oiyFf7AZrua9LDwNNpkK6Pt-OAHM' },
+      }),
+    );
+    expect(created[0].title).toBe('王女士 领取了到店券，请准备接待（滨江店）');
+  });
+
   it('本地事件顾客身份 → 已由 emit 写入 events 表，不重复写顾客事件流', async () => {
     const { service, eventService } = setup();
     await service.process(
