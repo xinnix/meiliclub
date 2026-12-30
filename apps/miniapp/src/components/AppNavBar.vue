@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { NavEntry } from '@/utils/nav-entry'
 import { computed, onMounted, ref } from 'vue'
+import { navigateHome, resolveNavEntry } from '@/utils/nav-entry'
 
 // title 保留签名兼容历史调用点，品牌头不再渲染标题（标题由各页内容承接）
 withDefaults(defineProps<{ title?: string }>(), { title: '' })
@@ -23,7 +25,7 @@ const statusBarHeight = ref(0)
 const capsuleReservePx = ref(0)
 /** 导航行最小高度：与胶囊垂直居中对齐（上下各留 topGap，胶囊自身高） */
 const navRowMinHeightPx = ref(0)
-const canBack = ref(false)
+const navEntry = ref<NavEntry>('none')
 
 function resolveCapsuleRect(windowWidth: number, statusBar: number): CapsuleRect {
   // 微信小程序：动态取胶囊真实位置（各机型状态栏/刘海高度不同）
@@ -56,8 +58,10 @@ onMounted(() => {
   // 胶囊相对状态栏的上下留白对称，导航行与之同高使右插槽与胶囊垂直居中
   const topGap = Math.max(rect.top - statusBar, 0)
   navRowMinHeightPx.value = topGap * 2 + rect.height
-  // 页面栈仅 1 层（首页/tab 页/分享直达）时不显示返回按钮
-  canBack.value = getCurrentPages().length > 1
+  // 栈 > 1 显示返回；卡片冷启动直达非 tabBar 页（栈=1）时显示首页兜底入口
+  const pages = getCurrentPages()
+  const topRoute = pages[pages.length - 1]?.route ?? ''
+  navEntry.value = resolveNavEntry(pages.length, topRoute)
 })
 
 const navRowStyle = computed(() => {
@@ -76,13 +80,26 @@ const navRightStyle = computed(() =>
 function goBack() {
   uni.navigateBack()
 }
+
+function goHome() {
+  navigateHome()
+}
 </script>
 
 <template>
   <view class="nav-bar sticky top-0 z-50 w-full" :style="{ paddingTop: `${statusBarHeight}px` }">
     <view class="nav-row" :style="navRowStyle">
-      <view v-if="canBack" class="back-btn" @tap="goBack">
+      <view v-if="navEntry === 'back'" class="back-btn" @tap="goBack">
         <view class="back-arrow" />
+      </view>
+      <view v-else-if="navEntry === 'home'" class="home-btn" @tap="goHome">
+        <view class="home-icon">
+          <view class="home-roof" />
+          <view class="home-body">
+            <view class="home-door" />
+          </view>
+        </view>
+        <text class="home-text">首页</text>
       </view>
       <view class="brand-block">
         <text class="brand-wordmark">LUOLIH-FEN</text>
@@ -151,5 +168,64 @@ function goBack() {
   border-left: 4rpx solid #2a2a2e;
   border-bottom: 4rpx solid #2a2a2e;
   transform: rotate(45deg);
+}
+
+/* 首页兜底入口：浅紫胶囊 + 品牌紫房子与文字（5 色体系内） */
+.home-btn {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 56rpx;
+  padding: 0 20rpx 0 16rpx;
+  margin-left: -4rpx;
+  margin-right: 12rpx;
+  border-radius: 28rpx;
+  background: $mc-lilac;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.home-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-right: 8rpx;
+}
+
+.home-roof {
+  width: 0;
+  height: 0;
+  border-left: 14rpx solid transparent;
+  border-right: 14rpx solid transparent;
+  border-bottom: 13rpx solid $mc-purple;
+}
+
+.home-body {
+  position: relative;
+  width: 21rpx;
+  height: 13rpx;
+  margin-top: -1rpx;
+  border-radius: 0 0 3rpx 3rpx;
+  background: $mc-purple;
+}
+
+.home-door {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 7rpx;
+  height: 8rpx;
+  border-radius: 2rpx 2rpx 0 0;
+  background: $mc-lilac;
+  transform: translateX(-50%);
+}
+
+.home-text {
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1;
+  color: $mc-purple;
 }
 </style>
