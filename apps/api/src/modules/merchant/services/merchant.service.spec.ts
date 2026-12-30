@@ -410,8 +410,12 @@ function createAdminHarness() {
     merchant: null,
     applyment: null,
     stores: [{ id: 'store-1', name: '思明门店', code: 'S001', deletedAt: null }],
-    dealers: [{ id: 'dealer-1', name: '厦门经销商', level: '地区', isActive: true }],
+    dealers: [
+      { id: 'dealer-1', externalId: 501, name: '厦门经销商', level: '地区', isActive: true },
+    ],
   };
+  const pick = (row: any, select?: Record<string, boolean>) =>
+    row && select ? Object.fromEntries(Object.keys(select).map((key) => [key, row[key]])) : row;
   const settingsMap: Record<string, string> = {
     WX_PAY_BRAND_SHARING_ENABLED: 'true',
     WX_PAY_SUB_MCH_ID: '1900000108',
@@ -427,8 +431,13 @@ function createAdminHarness() {
       findMany: vi.fn(async () => state.stores.filter((s) => !s.deletedAt)),
     },
     dealer: {
-      findUnique: vi.fn(
-        async ({ where }: any) => state.dealers.find((d) => d.id === where?.id) ?? null,
+      findUnique: vi.fn(async ({ where, select }: any) =>
+        pick(
+          state.dealers.find((d) =>
+            where?.id != null ? d.id === where.id : d.externalId === where?.externalId,
+          ) ?? null,
+          select,
+        ),
       ),
       findMany: vi.fn(async () => state.dealers.filter((d) => d.isActive)),
     },
@@ -436,11 +445,11 @@ function createAdminHarness() {
       findUnique: vi.fn(async ({ where }: any) =>
         state.merchant && state.merchant.id === where.id ? state.merchant : null,
       ),
-      findFirst: vi.fn(async ({ where }: any) => {
+      findFirst: vi.fn(async ({ where, select }: any) => {
         const m = state.merchant;
         if (!m) return null;
-        if (where?.storeId) return m.storeId === where.storeId ? m : null;
-        if (where?.dealerId) return m.dealerId === where.dealerId ? m : null;
+        if (where?.storeId) return m.storeId === where.storeId ? pick(m, select) : null;
+        if (where?.dealerId) return m.dealerId === where.dealerId ? pick(m, select) : null;
         return null;
       }),
       upsert: vi.fn(async ({ where, create, update }: any) => {
@@ -671,6 +680,65 @@ describe('MerchantService 台账扩展与连锁品牌分账', () => {
           isDirectOperated: false,
         }),
       ).rejects.toThrowError(/请填写商户全称/);
+    });
+  });
+
+  describe('adminGetDealerOwnerMerchant', () => {
+    it('本地无该经销商（externalId 未命中）返回 null', async () => {
+      const { service, prisma } = createAdminHarness();
+
+      await expect(service.adminGetDealerOwnerMerchant(999)).resolves.toBeNull();
+      expect(prisma.merchant.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('本地经销商存在但未绑定特约商户时返回 dealerId 与 merchant=null', async () => {
+      const { service } = createAdminHarness();
+
+      await expect(service.adminGetDealerOwnerMerchant(501)).resolves.toEqual({
+        dealerId: 'dealer-1',
+        merchant: null,
+      });
+    });
+
+    it('返回经销商 id 与同口径脱敏商户字段（不泄漏内部/敏感列）', async () => {
+      const { service, state } = createAdminHarness();
+      state.merchant = {
+        id: 'm-1',
+        ownerType: 'DEALER',
+        dealerId: 'dealer-1',
+        subMchid: '1900000901',
+        merchantFullName: '厦门经销商有限公司',
+        merchantShortname: '厦门经销',
+        applyState: 'FINISH',
+        signState: 'SIGNED',
+        profitSharingStatus: 'RECEIVER_ADDED',
+        brandStoreJoined: false,
+        isDirectOperated: false,
+        bindSource: 'MANUAL_BIND',
+        updatedAt: new Date('2026-12-20T02:00:00.000Z'),
+        activeApplymentId: 'apply-1',
+        settlementId: '719',
+      };
+
+      const res = await service.adminGetDealerOwnerMerchant(501);
+
+      expect(res).toEqual({
+        dealerId: 'dealer-1',
+        merchant: {
+          id: 'm-1',
+          ownerType: 'DEALER',
+          merchantShortname: '厦门经销',
+          merchantFullName: '厦门经销商有限公司',
+          subMchid: '1900000901',
+          applyState: 'FINISH',
+          signState: 'SIGNED',
+          profitSharingStatus: 'RECEIVER_ADDED',
+          brandStoreJoined: false,
+          isDirectOperated: false,
+          bindSource: 'MANUAL_BIND',
+          updatedAt: new Date('2026-12-20T02:00:00.000Z'),
+        },
+      });
     });
   });
 

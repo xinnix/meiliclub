@@ -89,6 +89,18 @@ export const merchantRouter = router({
     return getMerchantService().adminListBindCandidates();
   }),
 
+  /** 按经销商外部 ID 查询本地经销商及其特约商户信息（经销商字典详情抽屉用） */
+  ownerMerchant: permissionProcedure('merchant', 'read')
+    .input(
+      z.object({
+        ownerType: z.literal('DEALER'),
+        dealerExternalId: z.number().int(),
+      }),
+    )
+    .query(async ({ input }) => {
+      return getMerchantService().adminGetDealerOwnerMerchant(input.dealerExternalId);
+    }),
+
   /** 服务商配置自检（台账页顶部提示用） */
   status: permissionProcedure('merchant', 'read').query(() => {
     return getMerchantService().wxSpReady();

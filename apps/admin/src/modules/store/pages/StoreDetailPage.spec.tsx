@@ -1,6 +1,5 @@
-import { type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { renderWithProviders } from '../../../test/render';
 
@@ -15,6 +14,20 @@ const mockTrpc = vi.hoisted(() => ({
   dashboard: {
     getStoreHealthTrend: { query: vi.fn() },
   },
+  merchant: {
+    bindExisting: { mutate: vi.fn() },
+    bindCandidates: { query: vi.fn() },
+  },
+  settlement: {
+    getProfitSharingEngineStatus: { query: vi.fn() },
+  },
+}));
+
+const authState = vi.hoisted(() => ({
+  user: { roles: [{ slug: 'super_admin' }], permissions: [] as string[] } as {
+    roles: { slug: string }[];
+    permissions: string[];
+  },
 }));
 
 vi.mock('../../../shared/trpc/trpcClient', () => ({
@@ -22,13 +35,11 @@ vi.mock('../../../shared/trpc/trpcClient', () => ({
 }));
 
 vi.mock('../../../shared/auth', () => ({
-  useAuth: () => ({
-    user: { roles: [{ slug: 'super_admin' }], permissions: [] },
-  }),
+  useAuth: () => ({ user: authState.user }),
 }));
 
-vi.mock('../../../shared/components/PermissionGuard', () => ({
-  PermissionGuard: ({ children }: { children: ReactNode }) => <>{children}</>,
+vi.mock('../../../shared/auth/AuthContext', () => ({
+  useAuth: () => ({ user: authState.user }),
 }));
 
 vi.mock('@refinedev/core', async () => {
@@ -148,6 +159,11 @@ const STORE_DETAIL = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  authState.user = { roles: [{ slug: 'super_admin' }], permissions: [] };
+  mockTrpc.merchant.bindExisting.mutate.mockResolvedValue({ id: 'm1' });
+  mockTrpc.settlement.getProfitSharingEngineStatus.query.mockResolvedValue({
+    brandSharingEnabled: true,
+  });
   mockTrpc.store.getDetail.query.mockResolvedValue(STORE_DETAIL);
   mockTrpc.channel.guide.stores.query.mockResolvedValue({
     generatedAt: '2026-12-20T03:00:00.000Z',
@@ -295,5 +311,64 @@ describe('StoreDetailPage（门店 360 详情页）', () => {
       'href',
       'https://example.com/qr-group.png',
     );
+  });
+
+  it('有 merchant:manage 权限：展示修改商户绑定按钮，点击打开预选当前门店的抽屉并提交 STORE payload', async () => {
+    authState.user = { roles: [], permissions: ['merchant:manage'] };
+    renderStorePage();
+    await screen.findByRole('heading', { name: '罗丽芬滨江旗舰店' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /获客码与商户进件/ }));
+    const bindBtn = await screen.findByRole('button', { name: '修改商户绑定' });
+    fireEvent.click(bindBtn);
+
+    expect(await screen.findByText(/绑定主体：门店 · 罗丽芬滨江旗舰店/)).toBeInTheDocument();
+    expect(document.querySelector('.ant-select-selector')).toBeNull();
+
+    fireEvent.change(screen.getByPlaceholderText('已有特约商户号（纯数字）'), {
+      target: { value: '1900008888' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/商户全称/), {
+      target: { value: '杭州滨江罗丽芬美容馆' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存绑定' }));
+
+    await waitFor(() =>
+      expect(mockTrpc.merchant.bindExisting.mutate).toHaveBeenCalledWith({
+        ownerType: 'STORE',
+        isDirectOperated: false,
+        merchantFullName: '杭州滨江罗丽芬美容馆',
+        merchantShortname: undefined,
+        storeId: 'store_1',
+        brandStoreJoined: false,
+        subMchid: '1900008888',
+      }),
+    );
+  });
+
+  it('该门店尚未绑定商户时展示「绑定已有特约商户 / 标记直营」入口', async () => {
+    authState.user = { roles: [], permissions: ['merchant:manage'] };
+    mockTrpc.store.getDetail.query.mockResolvedValue({ ...STORE_DETAIL, merchant: null });
+    renderStorePage();
+    await screen.findByRole('heading', { name: '罗丽芬滨江旗舰店' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /获客码与商户进件/ }));
+    expect(
+      await screen.findByRole('button', { name: '绑定已有特约商户 / 标记直营' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '前往商户进件台账' })).toBeInTheDocument();
+  });
+
+  it('无 merchant:manage 权限：不展示绑定入口按钮但保留商户进件台账链接', async () => {
+    authState.user = { roles: [], permissions: [] };
+    renderStorePage();
+    await screen.findByRole('heading', { name: '罗丽芬滨江旗舰店' });
+
+    fireEvent.click(screen.getByRole('tab', { name: /获客码与商户进件/ }));
+    expect(await screen.findByText('1900008888')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /修改商户绑定|绑定已有特约商户/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '前往商户进件台账' })).toBeInTheDocument();
   });
 });

@@ -878,6 +878,37 @@ export class MerchantService {
     return { stores, dealers };
   }
 
+  /**
+   * 按经销商外部 ID（一物一码中台 externalId）查询本地经销商及其特约商户信息（脱敏只读）。
+   * 找不到本地经销商返回 null；经销商存在但未绑定商户时 merchant 为 null。
+   * merchant 字段与 store.getDetail 的商户视图同口径。
+   */
+  async adminGetDealerOwnerMerchant(dealerExternalId: number) {
+    const dealer = await this.prisma.dealer.findUnique({
+      where: { externalId: dealerExternalId },
+      select: { id: true },
+    });
+    if (!dealer) return null;
+    const merchant = await this.prisma.merchant.findFirst({
+      where: { dealerId: dealer.id },
+      select: {
+        id: true,
+        ownerType: true,
+        merchantShortname: true,
+        merchantFullName: true,
+        subMchid: true,
+        applyState: true,
+        signState: true,
+        profitSharingStatus: true,
+        brandStoreJoined: true,
+        isDirectOperated: true,
+        bindSource: true,
+        updatedAt: true,
+      },
+    });
+    return { dealerId: dealer.id, merchant };
+  }
+
   /** 已有进行中的进件申请单（非终态）时拦截手工绑定，避免同主体重复进件 */
   private async assertNoInflightApplyment(
     merchant: { activeApplymentId: string | null } | null,

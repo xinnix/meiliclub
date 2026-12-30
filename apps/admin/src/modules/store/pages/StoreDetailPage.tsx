@@ -55,6 +55,7 @@ import { ADMIN_BRAND_COLORS } from '../../../shared/theme/adminTheme';
 import { StoreForm } from '../components/StoreForm';
 import { HEALTH_SCOPE_NOTE } from '../../insight/components/StoreHealthPanel';
 import { useProfitSharingEngineStatus } from '../../settlement/useProfitSharingEngineStatus';
+import { MerchantBindDrawer } from '../../merchant';
 import type { LooseValue } from '../../../types/api';
 
 // ─── 类型定义 ────────────────────────────────────────────────────
@@ -290,6 +291,7 @@ export function StoreDetailPage() {
 
   // 编辑商城扩展配置 Drawer
   const [editDrawerOpen, setEditDrawerOpen] = useState(false);
+  const [bindDrawerOpen, setBindDrawerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
 
@@ -856,7 +858,21 @@ export function StoreDetailPage() {
                       <Card
                         size="small"
                         title="微信支付商户进件状态"
-                        extra={<Link to="/merchants">前往商户进件台账</Link>}
+                        extra={
+                          <Space size={12}>
+                            <PermissionGuard permission="merchant:manage">
+                              <Button
+                                type="link"
+                                size="small"
+                                style={{ padding: 0, height: 'auto' }}
+                                onClick={() => setBindDrawerOpen(true)}
+                              >
+                                {merchant ? '修改商户绑定' : '绑定已有特约商户 / 标记直营'}
+                              </Button>
+                            </PermissionGuard>
+                            <Link to="/merchants">前往商户进件台账</Link>
+                          </Space>
+                        }
                       >
                         {merchant ? (
                           <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}>
@@ -1061,6 +1077,15 @@ export function StoreDetailPage() {
         )}
         <StoreForm form={form} isEdit />
       </Drawer>
+
+      {store && (
+        <MerchantBindDrawer
+          open={bindDrawerOpen}
+          onClose={() => setBindDrawerOpen(false)}
+          onSuccess={() => void qc.invalidateQueries({ queryKey: ['store', 'detail', id] })}
+          lockTarget={{ ownerType: 'STORE', targetId: store.id, targetLabel: store.name }}
+        />
+      )}
     </>
   );
 }
