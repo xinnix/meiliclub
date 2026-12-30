@@ -16,6 +16,7 @@ declare global {
   const DEFAULT_ASSISTANT_QUICK_QUESTIONS: typeof import('./utils/ai-chat-helpers')['DEFAULT_ASSISTANT_QUICK_QUESTIONS']
   const EDIT_SLIDE_PX: typeof import('./composables/useAssistantVoice')['EDIT_SLIDE_PX']
   const EffectScope: typeof import('vue')['EffectScope']
+  const HOME_PAGE_URL: typeof import('./utils/nav-entry')['HOME_PAGE_URL']
   const LAST_SHARE_REF_AT_KEY: typeof import('./utils/referral')['LAST_SHARE_REF_AT_KEY']
   const LAST_SHARE_REF_KEY: typeof import('./utils/referral')['LAST_SHARE_REF_KEY']
   const MAX_ASSISTANT_SESSIONS: typeof import('./composables/useAssistantChat')['MAX_ASSISTANT_SESSIONS']
@@ -25,6 +26,7 @@ declare global {
   const MY_CODE_KEY: typeof import('./utils/referral')['MY_CODE_KEY']
   const PENDING_KEY: typeof import('./utils/referral')['PENDING_KEY']
   const SOURCE_KEY: typeof import('./utils/referral')['SOURCE_KEY']
+  const TAB_BAR_PAGES: typeof import('./utils/nav-entry')['TAB_BAR_PAGES']
   const ackPointsNotice: typeof import('./utils/coupon-claim')['ackPointsNotice']
   const aiRemoRetracted: typeof import('./composables/useAiRemoRetract')['aiRemoRetracted']
   const articlePopupDismissedKey: typeof import('./utils/article-display')['articlePopupDismissedKey']
@@ -118,6 +120,7 @@ declare global {
   const isRef: typeof import('vue')['isRef']
   const isSilentLoginInflight: typeof import('./utils/silent-login')['isSilentLoginInflight']
   const isSimulatedVoiceEnv: typeof import('./composables/useAssistantVoice')['isSimulatedVoiceEnv']
+  const isTabBarPage: typeof import('./utils/nav-entry')['isTabBarPage']
   const isWelcomeGiftPopupDismissedToday: typeof import('./utils/welcome-gift-popup')['isWelcomeGiftPopupDismissedToday']
   const makeDestructurable: typeof import('@vueuse/core')['makeDestructurable']
   const mapWechatAddress: typeof import('./utils/wechat-address')['mapWechatAddress']
@@ -129,6 +132,7 @@ declare global {
   const markRaw: typeof import('vue')['markRaw']
   const markWelcomeGiftPopupDismissedToday: typeof import('./utils/welcome-gift-popup')['markWelcomeGiftPopupDismissedToday']
   const mergeClaimQueue: typeof import('./utils/coupon-claim')['mergeClaimQueue']
+  const navigateHome: typeof import('./utils/nav-entry')['navigateHome']
   const nextTick: typeof import('vue')['nextTick']
   const normalizeRoutePath: typeof import('./utils/ai-chat-helpers')['normalizeRoutePath']
   const normalizeWechatPhone: typeof import('./utils/wechat-address')['normalizeWechatPhone']
@@ -205,6 +209,7 @@ declare global {
   const resolveCatalogSelection: typeof import('./utils/service-catalog')['resolveCatalogSelection']
   const resolveComponent: typeof import('vue')['resolveComponent']
   const resolveMineStoreStaffView: typeof import('./utils/mine-page')['resolveMineStoreStaffView']
+  const resolveNavEntry: typeof import('./utils/nav-entry')['resolveNavEntry']
   const resolveRef: typeof import('@vueuse/core')['resolveRef']
   const resolveShareSourceByPath: typeof import('./utils/referral')['resolveShareSourceByPath']
   const resolveSkinPanel: typeof import('./utils/mine-page')['resolveSkinPanel']
@@ -467,6 +472,9 @@ declare global {
   export type { MineSkinPanelView, MineStoreStaffView } from './utils/mine-page'
   import('./utils/mine-page')
   // @ts-ignore
+  export type { NavEntry, HomeNavApi } from './utils/nav-entry'
+  import('./utils/nav-entry')
+  // @ts-ignore
   export type { ServiceCardGroup, CatalogSelection } from './utils/service-catalog'
   import('./utils/service-catalog')
   // @ts-ignore
@@ -492,6 +500,7 @@ declare module 'vue' {
     readonly DEFAULT_ASSISTANT_QUICK_QUESTIONS: UnwrapRef<typeof import('./utils/ai-chat-helpers')['DEFAULT_ASSISTANT_QUICK_QUESTIONS']>
     readonly EDIT_SLIDE_PX: UnwrapRef<typeof import('./composables/useAssistantVoice')['EDIT_SLIDE_PX']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly HOME_PAGE_URL: UnwrapRef<typeof import('./utils/nav-entry')['HOME_PAGE_URL']>
     readonly LAST_SHARE_REF_AT_KEY: UnwrapRef<typeof import('./utils/referral')['LAST_SHARE_REF_AT_KEY']>
     readonly LAST_SHARE_REF_KEY: UnwrapRef<typeof import('./utils/referral')['LAST_SHARE_REF_KEY']>
     readonly MAX_ASSISTANT_SESSIONS: UnwrapRef<typeof import('./composables/useAssistantChat')['MAX_ASSISTANT_SESSIONS']>
@@ -501,6 +510,7 @@ declare module 'vue' {
     readonly MY_CODE_KEY: UnwrapRef<typeof import('./utils/referral')['MY_CODE_KEY']>
     readonly PENDING_KEY: UnwrapRef<typeof import('./utils/referral')['PENDING_KEY']>
     readonly SOURCE_KEY: UnwrapRef<typeof import('./utils/referral')['SOURCE_KEY']>
+    readonly TAB_BAR_PAGES: UnwrapRef<typeof import('./utils/nav-entry')['TAB_BAR_PAGES']>
     readonly ackPointsNotice: UnwrapRef<typeof import('./utils/coupon-claim')['ackPointsNotice']>
     readonly articlePopupDismissedKey: UnwrapRef<typeof import('./utils/article-display')['articlePopupDismissedKey']>
     readonly buildMallCategoryGroups: UnwrapRef<typeof import('./utils/mall-category')['buildMallCategoryGroups']>
@@ -569,6 +579,7 @@ declare module 'vue' {
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isSilentLoginInflight: UnwrapRef<typeof import('./utils/silent-login')['isSilentLoginInflight']>
     readonly isSimulatedVoiceEnv: UnwrapRef<typeof import('./composables/useAssistantVoice')['isSimulatedVoiceEnv']>
+    readonly isTabBarPage: UnwrapRef<typeof import('./utils/nav-entry')['isTabBarPage']>
     readonly isWelcomeGiftPopupDismissedToday: UnwrapRef<typeof import('./utils/welcome-gift-popup')['isWelcomeGiftPopupDismissedToday']>
     readonly mapWechatAddress: UnwrapRef<typeof import('./utils/wechat-address')['mapWechatAddress']>
     readonly markArticlePopupDismissed: UnwrapRef<typeof import('./utils/article-display')['markArticlePopupDismissed']>
@@ -577,6 +588,7 @@ declare module 'vue' {
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
     readonly markWelcomeGiftPopupDismissedToday: UnwrapRef<typeof import('./utils/welcome-gift-popup')['markWelcomeGiftPopupDismissedToday']>
     readonly mergeClaimQueue: UnwrapRef<typeof import('./utils/coupon-claim')['mergeClaimQueue']>
+    readonly navigateHome: UnwrapRef<typeof import('./utils/nav-entry')['navigateHome']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
     readonly normalizeRoutePath: UnwrapRef<typeof import('./utils/ai-chat-helpers')['normalizeRoutePath']>
     readonly normalizeWechatPhone: UnwrapRef<typeof import('./utils/wechat-address')['normalizeWechatPhone']>
@@ -636,6 +648,7 @@ declare module 'vue' {
     readonly resolveCatalogSelection: UnwrapRef<typeof import('./utils/service-catalog')['resolveCatalogSelection']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly resolveMineStoreStaffView: UnwrapRef<typeof import('./utils/mine-page')['resolveMineStoreStaffView']>
+    readonly resolveNavEntry: UnwrapRef<typeof import('./utils/nav-entry')['resolveNavEntry']>
     readonly resolveShareSourceByPath: UnwrapRef<typeof import('./utils/referral')['resolveShareSourceByPath']>
     readonly resolveSkinPanel: UnwrapRef<typeof import('./utils/mine-page')['resolveSkinPanel']>
     readonly resolveVisibleGroups: UnwrapRef<typeof import('./utils/service-catalog')['resolveVisibleGroups']>
