@@ -5,7 +5,15 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@meiliclub/database';
-import { StaffTasksService, dayRange, monthRange, pctOf } from './staff-tasks.service';
+import {
+  StaffTasksService,
+  buildCustomerPoints,
+  buildScriptFallbacks,
+  buildTaskRows,
+  dayRange,
+  monthRange,
+  pctOf,
+} from './staff-tasks.service';
 import { StaffStatsResponseSchema } from '@meiliclub/shared';
 import type { StaffIdentity } from '../staff.tokens';
 
@@ -85,8 +93,37 @@ function setup(
   };
   const contact = {
     findFirst: vi.fn(async () => null),
+    findMany: vi.fn(async () => []),
   };
-  const prisma: any = { copilotTask, staffAccount, store, storeStaff, dealer, contact };
+  const user = {
+    findUnique: vi.fn(async () => ({
+      nickname: '王女士',
+      phone: '13812345678',
+      pointsBalance: 320,
+      level: { name: '黄金' },
+    })),
+  };
+  const channelBinding = {
+    findFirst: vi.fn(async () => null),
+    findMany: vi.fn(async () => []),
+  };
+  const order = {
+    findMany: vi.fn(async () => []),
+    groupBy: vi.fn(async () => []),
+  };
+  const skinReport = { findFirst: vi.fn(async () => null) };
+  const prisma: any = {
+    copilotTask,
+    staffAccount,
+    store,
+    storeStaff,
+    dealer,
+    contact,
+    user,
+    channelBinding,
+    order,
+    skinReport,
+  };
   const scope: any = { with: vi.fn((_s, extra = {}) => ({ surface: 'STAFFAPP', ...extra })) };
   const ai: any = {};
   const audit: any = { recordRun: vi.fn(async () => undefined) };
@@ -111,6 +148,10 @@ function setup(
     storeStaff,
     dealer,
     contact,
+    user,
+    channelBinding,
+    order,
+    skinReport,
     scope,
     audit,
     compliance,
@@ -300,7 +341,7 @@ describe('StaffTasksService.reschedule（角色权限对齐 create/urge）', () 
   });
 });
 
-describe('StaffTasksService.get（详情补 externalUserId）', () => {
+describe('StaffTasksService.get（详情：分类 / rows / points / allowedActions）', () => {
   const baseRow = {
     id: 'task_1',
     title: '回访王女士',
@@ -325,35 +366,163 @@ describe('StaffTasksService.get（详情补 externalUserId）', () => {
     contactId: null,
   };
 
-  it('关联顾客有 Contact → 返回 Contact.externalUserId', async () => {
-    const { service, copilotTask, contact } = setup();
+  it('顾客类任务：Contact 回退 externalUserId + 脱敏称呼/手机号 + points + 动作白名单', async () => {
+    const { service, copilotTask, contact, user } = setup();
     (copilotTask as any).findFirst = vi.fn(async () => baseRow);
-    contact.findFirst.mockResolvedValueOnce({ externalUserId: 'wm_ext_1' });
+    contact.findMany.mockResolvedValueOnce([
+      { nickname: '王女士', phone: '13812345678', externalUserId: 'wm_ext_1' },
+    ]);
+    user.findUnique.mockResolvedValueOnce({
+      nickname: null,
+      phone: '13812345678',
+      pointsBalance: 320,
+      level: { name: '黄金' },
+    });
     const res = await service.get(staff('STORE'), 'task_1');
     expect(res.id).toBe('task_1');
     expect(res.externalUserId).toBe('wm_ext_1');
-    expect(contact.findFirst).toHaveBeenCalledWith({
-      where: { userId: 'u_1', externalUserId: { not: null } },
-      select: { externalUserId: true },
+    expect(res.category).toBe('CUSTOMER');
+    expect(res.customerName).toBe('王女士');
+    expect(res.phoneMasked).toBe('138****5678');
+    expect(res.rows).toEqual([]);
+    expect(res.points.length).toBeGreaterThan(0);
+    expect(res.points.join('\n')).not.toContain('13812345678');
+    expect(res.allowedActions).toEqual({
+      complete: true,
+      reschedule: true,
+      urge: true,
+      script: true,
+      dial: true,
+      chat: true,
     });
+    expect(res.resultOptions.map((o) => o.value)).toEqual([
+      'NOT_REACHED',
+      'CONTACTED',
+      'INTERESTED',
+      'REPURCHASED',
+    ]);
   });
 
-  it('有 userId 但无 Contact / externalUserId 为空 → ""', async () => {
-    const { service, copilotTask, contact } = setup();
+  it('有 userId 但无 Contact / externalUserId 为空 → ""，无手机号 dial=false', async () => {
+    const { service, copilotTask, contact, user } = setup();
     (copilotTask as any).findFirst = vi.fn(async () => baseRow);
-    contact.findFirst.mockResolvedValueOnce(null);
-    expect((await service.get(staff('STORE'), 'task_1')).externalUserId).toBe('');
-
-    contact.findFirst.mockResolvedValueOnce({ externalUserId: null });
-    expect((await service.get(staff('STORE'), 'task_1')).externalUserId).toBe('');
-  });
-
-  it('任务无 userId → "" 且不查 Contact', async () => {
-    const { service, copilotTask, contact } = setup();
-    (copilotTask as any).findFirst = vi.fn(async () => ({ ...baseRow, userId: null }));
+    contact.findMany.mockResolvedValueOnce([]);
+    user.findUnique.mockResolvedValueOnce({
+      nickname: '王女士',
+      phone: null,
+      pointsBalance: 320,
+      level: { name: '黄金' },
+    });
     const res = await service.get(staff('STORE'), 'task_1');
     expect(res.externalUserId).toBe('');
+    expect(res.phoneMasked).toBeNull();
+    expect(res.allowedActions.dial).toBe(false);
+    expect(res.allowedActions.chat).toBe(false);
+  });
+
+  it('任务无 userId → 不查 Contact，customerName 回退 payload.customerName', async () => {
+    const { service, copilotTask, contact } = setup();
+    (copilotTask as any).findFirst = vi.fn(async () => ({
+      ...baseRow,
+      userId: null,
+      payload: { customerName: 'wx_openid_123456' },
+    }));
+    const res = await service.get(staff('STORE'), 'task_1');
+    expect(res.externalUserId).toBe('');
+    expect(res.customerName).toBeNull(); // wx_ 占位被清洗为 null
+    expect(contact.findMany).not.toHaveBeenCalled();
     expect(contact.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('货物类任务：category=GOODS、rows 组装、points=[]、script=false、无顾客信息', async () => {
+    const { service, copilotTask, contact, user } = setup();
+    (copilotTask as any).findFirst = vi.fn(async () => ({
+      ...baseRow,
+      title: '流转单 TR001 已发出',
+      taskType: 'RECEIVE_PENDING',
+      subjectType: 'TRANSFER',
+      userId: null,
+      payload: {
+        transferNo: 'TR001',
+        fromDealerName: '总部仓',
+        toDealerName: '拱墅店',
+        productCount: 12,
+        boxCount: 2,
+        expectedConfirmDays: 3,
+        startTime: '2026-12-10 09:00',
+        senderName: '  ',
+      },
+    }));
+    const res = await service.get(staff('STORE'), 'task_1');
+    expect(res.category).toBe('GOODS');
+    expect(res.rows).toEqual([
+      { label: '流转单号', value: 'TR001' },
+      { label: '发货方', value: '总部仓' },
+      { label: '收货方', value: '拱墅店' },
+      { label: '产品数', value: '12' },
+      { label: '箱数', value: '2' },
+      { label: '期望确认天数', value: '3 天' },
+      { label: '发出时间', value: '2026-12-10 09:00' },
+    ]);
+    expect(res.points).toEqual([]);
+    expect(res.customerName).toBeNull();
+    expect(res.phoneMasked).toBeNull();
+    expect(res.allowedActions).toMatchObject({
+      complete: true,
+      script: false,
+      dial: false,
+      chat: false,
+    });
+    expect(res.resultOptions.map((o) => o.value)).toEqual([
+      'IN_PROGRESS',
+      'COMPLETED',
+      'CANCELLED',
+    ]);
+    expect(user.findUnique).not.toHaveBeenCalled();
+    expect(contact.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('SELF 身份 allowedActions：reschedule/urge=false；已完成任务 complete=false', async () => {
+    const { service, copilotTask } = setup();
+    (copilotTask as any).findFirst = vi.fn(async () => ({
+      ...baseRow,
+      taskType: 'STOCK_WARNING',
+      subjectType: 'WARNING',
+      userId: null,
+      status: 'DONE',
+      payload: { productName: '精华液', warningKind: 'LOW', dealerName: '拱墅店' },
+    }));
+    const res = await service.get(staff('SELF'), 'task_1');
+    expect(res.category).toBe('GOODS');
+    expect(res.allowedActions).toEqual({
+      complete: false,
+      reschedule: false,
+      urge: false,
+      script: false,
+      dial: false,
+      chat: false,
+    });
+    expect(res.resultOptions[0]).toEqual({ value: 'IN_PROGRESS', label: '进行中' });
+  });
+
+  it('PERFORMANCE_DEADLINE → category=PERFORMANCE（优先级高于 USER 主体）', async () => {
+    const { service, copilotTask } = setup();
+    (copilotTask as any).findFirst = vi.fn(async () => ({
+      ...baseRow,
+      taskType: 'PERFORMANCE_DEADLINE',
+      subjectType: 'USER',
+      userId: 'u_1',
+      payload: { productName: '冻干粉', codeValue: 'CODE-9', expiryDate: '2026-12-31' },
+    }));
+    const res = await service.get(staff('STORE'), 'task_1');
+    expect(res.category).toBe('PERFORMANCE');
+    expect(res.rows).toEqual([
+      { label: '商品', value: '冻干粉' },
+      { label: '登记码', value: 'CODE-9' },
+      { label: '到期日', value: '2026-12-31' },
+    ]);
+    expect(res.points).toEqual([]);
+    expect(res.allowedActions.script).toBe(false);
   });
 });
 
@@ -566,7 +735,7 @@ describe('stats 时间/比率纯函数', () => {
   });
 });
 
-describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () => {
+describe('StaffTasksService.script（主备两版 + shift 切换 + 违禁词 + 分类门槛）', () => {
   const taskRow = {
     id: 'task_1',
     title: '回访王女士',
@@ -582,13 +751,22 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
     outcome: null,
     actionKey: null,
     actionParams: null,
-    payload: null,
+    payload: null as Record<string, unknown> | null,
     staffAccountId: 'acc1',
     beauticianExternalId: null,
     dealerExternalId: 3,
     storeId: null,
-    userId: 'u_1',
+    userId: 'u_1' as string | null,
     contactId: null,
+  };
+
+  const SALES: StaffIdentity = {
+    accountId: 'acc1',
+    staffExtId: 11,
+    scope: 'STORE',
+    dealerId: 3,
+    name: '张小丽',
+    identities: [],
   };
 
   function scriptSetup(
@@ -596,12 +774,14 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
       aiTexts?: string[];
       aiDegraded?: boolean;
       banned?: string[][];
+      row?: Record<string, unknown>;
     } = {},
   ) {
+    const row = { ...taskRow, ...(over.row ?? {}) };
     const copilotTask = {
-      findFirst: vi.fn(async () => taskRow),
+      findFirst: vi.fn(async () => row),
       findMany: vi.fn(async () => []),
-      update: vi.fn().mockResolvedValue(taskRow),
+      update: vi.fn().mockResolvedValue(row),
       updateMany: vi.fn(async () => ({ count: 1 })),
       count: vi.fn(async () => 0),
       groupBy: vi.fn(async () => []),
@@ -621,10 +801,11 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
       },
       channelBinding: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
       order: { findMany: vi.fn(async () => []), groupBy: vi.fn(async () => []) },
+      skinReport: { findFirst: vi.fn(async () => null) },
       contact: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     };
     const scope: any = { with: vi.fn((_, extra = {}) => ({ surface: 'STAFFAPP', ...extra })) };
-    const texts = [...(over.aiTexts ?? ['您好呀'])];
+    const texts = [...(over.aiTexts ?? ['您好呀', '亲切版您好呀'])];
     const degraded = over.aiDegraded ?? false;
     const ai: any = {
       generate: vi.fn(async () => ({ text: texts.shift() ?? '兜底', degraded })),
@@ -653,71 +834,136 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
     return { service, copilotTask, ai, compliance, memories, userProfile };
   }
 
-  it('挂靠顾客的任务：注入顾客要点（含昵称/等级），上下文不含手机号', async () => {
-    const { service, ai, userProfile } = scriptSetup({ aiTexts: ['王女士您好'] });
-    const res = await service.script(
-      {
-        accountId: 'acc1',
-        staffExtId: 11,
-        scope: 'STORE',
-        dealerId: 3,
-        name: '张小丽',
-        identities: [],
-      },
-      'task_1',
-    );
-    expect(res).toMatchObject({ script: '王女士您好', cached: false, degraded: false });
+  it('首次调用生成主版+备版：返回 active=main、cached=false，落库 suggestText/suggestAlt/suggestActive', async () => {
+    const { service, ai, copilotTask, userProfile } = scriptSetup({
+      aiTexts: ['主版话术', '备版话术'],
+    });
+    const res = await service.script(SALES, 'task_1');
+    expect(res).toEqual({
+      script: '主版话术',
+      alt: '备版话术',
+      active: 'main',
+      cached: false,
+      degraded: false,
+    });
+    expect(ai.generate).toHaveBeenCalledTimes(2);
     const systemPrompt = ai.generate.mock.calls[0][0].systemPrompt as string;
     expect(systemPrompt).toContain('顾客要点');
     expect(systemPrompt).toContain('王女士');
     expect(systemPrompt).toContain('黄金');
+    expect(systemPrompt).toContain('张小丽');
     expect(systemPrompt).not.toContain('phone');
+    expect(ai.generate.mock.calls[0][0].userContent).not.toContain('回访王女士');
+    expect(ai.generate.mock.calls[1][0].userContent).toContain('alt');
     expect(userProfile.buildMemorySection).toHaveBeenCalledWith('u_1', expect.anything());
+    expect(copilotTask.update.mock.calls[0][0].data.payload).toMatchObject({
+      suggestText: '主版话术',
+      suggestAlt: '备版话术',
+      suggestActive: 'main',
+    });
   });
 
-  it('缓存命中不再调模型', async () => {
-    const s = scriptSetup({});
-    s.copilotTask.findFirst.mockResolvedValueOnce({
-      ...taskRow,
-      payload: { suggestText: '缓存话术' },
-    });
-    const res = await s.service.script(
-      {
-        accountId: 'acc1',
-        staffExtId: 11,
-        scope: 'STORE',
-        dealerId: 3,
-        name: '张小丽',
-        identities: [],
+  it('缓存命中（主备都在）不再调模型，按 suggestActive 返回激活版本', async () => {
+    const s = scriptSetup({
+      row: {
+        payload: { suggestText: '缓存话术', suggestAlt: '缓存备版', suggestActive: 'alt' },
       },
-      'task_1',
-    );
-    expect(res).toEqual({ script: '缓存话术', cached: true, degraded: false });
+    });
+    const res = await s.service.script(SALES, 'task_1');
+    expect(res).toEqual({
+      script: '缓存话术',
+      alt: '缓存备版',
+      active: 'alt',
+      cached: true,
+      degraded: false,
+    });
     expect(s.ai.generate).not.toHaveBeenCalled();
   });
 
-  it('违禁词命中 → 重写一次通过（缓存改写后文案）', async () => {
-    const { service, ai, compliance, copilotTask } = scriptSetup({
-      aiTexts: ['特效药般神奇的话术', '温和修护的话术'],
-      banned: [['特效药'], []],
+  it('旧缓存只有 suggestText：主版命中并补生成备版（只调一次模型）', async () => {
+    const s = scriptSetup({
+      row: { payload: { suggestText: '旧缓存主版' } },
+      aiTexts: ['补的备版'],
     });
-    const res = await service.script(
-      {
-        accountId: 'acc1',
-        staffExtId: 11,
-        scope: 'STORE',
-        dealerId: 3,
-        name: '张小丽',
-        identities: [],
-      },
-      'task_1',
-    );
+    const res = await s.service.script(SALES, 'task_1');
+    expect(res).toEqual({
+      script: '旧缓存主版',
+      alt: '补的备版',
+      active: 'main',
+      cached: true,
+      degraded: false,
+    });
+    expect(s.ai.generate).toHaveBeenCalledTimes(1);
+    expect(s.copilotTask.update.mock.calls[0][0].data.payload).toMatchObject({
+      suggestText: '旧缓存主版',
+      suggestAlt: '补的备版',
+      suggestActive: 'main',
+    });
+  });
+
+  it('shift=true 且当前主版：直接切到备版（cached=true，不调模型，落库 suggestActive=alt）', async () => {
+    const s = scriptSetup({
+      row: { payload: { suggestText: '主版话术', suggestAlt: '备版话术', suggestActive: 'main' } },
+    });
+    const res = await s.service.script(SALES, 'task_1', { shift: true });
+    expect(res).toEqual({
+      script: '主版话术',
+      alt: '备版话术',
+      active: 'alt',
+      cached: true,
+      degraded: false,
+    });
+    expect(s.ai.generate).not.toHaveBeenCalled();
+    expect(s.copilotTask.update.mock.calls[0][0].data.payload).toMatchObject({
+      suggestActive: 'alt',
+    });
+  });
+
+  it('shift=true 且当前已是备版：重新调模型重生成两版并激活主版（cached=false）', async () => {
+    const s = scriptSetup({
+      row: { payload: { suggestText: '主版话术', suggestAlt: '备版话术', suggestActive: 'alt' } },
+      aiTexts: ['新主版', '新备版'],
+    });
+    const res = await s.service.script(SALES, 'task_1', { shift: true });
+    expect(res).toEqual({
+      script: '新主版',
+      alt: '新备版',
+      active: 'main',
+      cached: false,
+      degraded: false,
+    });
+    expect(s.ai.generate).toHaveBeenCalledTimes(2);
+    expect(s.copilotTask.update.mock.calls[0][0].data.payload).toMatchObject({
+      suggestText: '新主版',
+      suggestAlt: '新备版',
+      suggestActive: 'main',
+    });
+  });
+
+  it('非 CUSTOMER 任务 → 422「该任务无需生成话术」且不调模型', async () => {
+    const s = scriptSetup({
+      row: { taskType: 'RECEIVE_PENDING', subjectType: 'TRANSFER', userId: null },
+    });
+    await expect(s.service.script(SALES, 'task_1')).rejects.toThrow(UnprocessableEntityException);
+    expect(s.ai.generate).not.toHaveBeenCalled();
+  });
+
+  it('违禁词命中 → 重写一次通过（缓存改写后主版文案）', async () => {
+    const { service, ai, compliance, copilotTask } = scriptSetup({
+      aiTexts: ['特效药般神奇的话术', '温和修护的话术', '亲切备版话术'],
+      banned: [['特效药'], [], []],
+    });
+    const res = await service.script(SALES, 'task_1');
     expect(res.script).toBe('温和修护的话术');
-    expect(ai.generate).toHaveBeenCalledTimes(2);
-    expect(ai.generate.mock.calls[1][0].userContent as string).toContain('bannedWords');
-    expect(compliance.checkWords).toHaveBeenCalledTimes(2);
+    expect(res.alt).toBe('亲切备版话术');
+    expect(ai.generate).toHaveBeenCalledTimes(3);
+    expect(
+      ai.generate.mock.calls.some((c: any[]) => String(c[0].userContent).includes('bannedWords')),
+    ).toBe(true);
+    expect(compliance.checkWords).toHaveBeenCalledTimes(3);
     expect(copilotTask.update.mock.calls[0][0].data.payload).toMatchObject({
       suggestText: '温和修护的话术',
+      suggestAlt: '亲切备版话术',
     });
   });
 
@@ -726,19 +972,7 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
       aiTexts: ['特效药般神奇', '依旧特效药'],
       banned: [['特效药'], ['特效药']],
     });
-    await expect(
-      service.script(
-        {
-          accountId: 'acc1',
-          staffExtId: 11,
-          scope: 'STORE',
-          dealerId: 3,
-          name: '张小丽',
-          identities: [],
-        },
-        'task_1',
-      ),
-    ).rejects.toThrow(UnprocessableEntityException);
+    await expect(service.script(SALES, 'task_1')).rejects.toThrow(UnprocessableEntityException);
     expect(copilotTask.update).not.toHaveBeenCalled();
   });
 
@@ -747,17 +981,322 @@ describe('StaffTasksService.script（M3-C 上下文注入 + 违禁词）', () =>
     ai.generate
       .mockImplementationOnce(async () => ({ text: '特效药般神奇', degraded: false }))
       .mockImplementationOnce(async () => ({ text: '兜底模板', degraded: true }));
-    const res = await service.script(
-      {
-        accountId: 'acc1',
-        staffExtId: 11,
-        scope: 'STORE',
-        dealerId: 3,
-        name: '张小丽',
-        identities: [],
-      },
-      'task_1',
-    );
+    const res = await service.script(SALES, 'task_1');
     expect(res).toMatchObject({ script: '兜底模板', degraded: true });
+  });
+
+  it('降级两版均走静态模板：按任务类型分化、不拼标题、主备不同、≤80 字', async () => {
+    const { service, ai, copilotTask } = scriptSetup({
+      aiDegraded: true,
+      row: { title: '回访王女士', taskType: 'AFTERSALE_VISIT' },
+    });
+    ai.generate.mockImplementation(async (opts: any) => ({
+      text: opts.fallbackText,
+      degraded: true,
+    }));
+    const res = await service.script(SALES, 'task_1');
+    expect(res.degraded).toBe(true);
+    expect(res.script).not.toContain('回访王女士');
+    expect(res.script).not.toContain('：'); // 不拼任务标题（旧模板「标题：您好…」）
+    expect(res.script).toContain('使用感受');
+    expect(res.script).not.toBe(res.alt);
+    expect(res.script.length).toBeLessThanOrEqual(80);
+    expect(res.alt.length).toBeLessThanOrEqual(80);
+    expect(copilotTask.update).toHaveBeenCalled();
+  });
+});
+
+describe('StaffTasksService.complete（新旧结果状态流转）', () => {
+  const baseTask = {
+    id: 'task_1',
+    title: '任务',
+    taskType: 'RECEIVE_PENDING',
+    status: 'PENDING',
+    sourceType: null,
+    sourceId: null,
+    subjectType: 'TRANSFER',
+    subjectRef: null,
+    priority: 0,
+    triggerAt: new Date('2026-12-10T02:00:00.000Z'),
+    doneAt: null as Date | null,
+    outcome: null as string | null,
+    actionKey: null,
+    actionParams: null,
+    payload: null as Record<string, unknown> | null,
+    staffAccountId: 'acct_mgr',
+    beauticianExternalId: null,
+    dealerExternalId: 88,
+    storeId: 'store_1',
+    userId: null as string | null,
+    contactId: null,
+  };
+
+  function completeSetup(rowOver: Record<string, unknown> = {}) {
+    let row: any = { ...baseTask, ...rowOver };
+    const copilotTask = {
+      findFirst: vi.fn(async () => row),
+      updateMany: vi.fn(async ({ data }: any) => {
+        row = { ...row, ...data };
+        return { count: 1 };
+      }),
+      update: vi.fn(async ({ data }: any) => {
+        row = { ...row, ...data };
+        return row;
+      }),
+    };
+    const prisma: any = {
+      copilotTask,
+      staffAccount: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+      store: { findUnique: vi.fn(async () => null) },
+      storeStaff: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+      dealer: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+      contact: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
+      user: { findUnique: vi.fn(async () => null) },
+      channelBinding: { findFirst: vi.fn(async () => null) },
+      order: { findMany: vi.fn(async () => []) },
+      skinReport: { findFirst: vi.fn(async () => null) },
+    };
+    const scope: any = { with: vi.fn((_, extra = {}) => ({ surface: 'STAFFAPP', ...extra })) };
+    const memories: any = { listInjectableForUser: vi.fn(async () => []) };
+    const service = new StaffTasksService(
+      prisma,
+      scope,
+      {} as any,
+      { recordRun: vi.fn() } as any,
+      memories,
+      { buildMemorySection: vi.fn(async () => undefined) } as any,
+      { checkWords: vi.fn(() => ({ ok: true })) } as any,
+    );
+    return { service, copilotTask, getRow: () => row };
+  }
+
+  it('非 CUSTOMER：IN_PROGRESS 记录 outcome 并保持 PENDING、doneAt=null', async () => {
+    const { service, copilotTask } = completeSetup();
+    const res = await service.complete(staff('STORE'), 'task_1', { outcome: 'IN_PROGRESS' });
+    const data = copilotTask.updateMany.mock.calls[0][0].data;
+    expect(data).toMatchObject({ status: 'PENDING', outcome: 'IN_PROGRESS', doneAt: null });
+    expect(res.status).toBe('PENDING');
+    expect(res.outcome).toBe('IN_PROGRESS');
+    expect(res.doneAt).toBeNull();
+  });
+
+  it('非 CUSTOMER：IN_PROGRESS 后可再次登记为 COMPLETED / CANCELLED', async () => {
+    const { service, copilotTask } = completeSetup();
+    await service.complete(staff('STORE'), 'task_1', { outcome: 'IN_PROGRESS' });
+    const done = await service.complete(staff('STORE'), 'task_1', {
+      outcome: 'COMPLETED',
+      note: '已入库',
+    });
+    expect(copilotTask.updateMany.mock.calls[1][0].data).toMatchObject({
+      status: 'DONE',
+      outcome: 'COMPLETED',
+    });
+    expect(copilotTask.updateMany.mock.calls[1][0].data.doneAt).toBeInstanceOf(Date);
+    expect(done.status).toBe('DONE');
+    expect((done.payload as any).note).toBe('已入库');
+
+    // 已终态不可再改
+    await expect(
+      service.complete(staff('STORE'), 'task_1', { outcome: 'CANCELLED' }),
+    ).rejects.toThrow(ForbiddenException);
+
+    const s2 = completeSetup();
+    const cancelled = await s2.service.complete(staff('STORE'), 'task_1', {
+      outcome: 'CANCELLED',
+    });
+    expect(cancelled.status).toBe('DISMISSED');
+    expect(cancelled.outcome).toBe('CANCELLED');
+    expect(cancelled.doneAt).not.toBeNull();
+  });
+
+  it('非 CUSTOMER 拒绝顾客四值（422）', async () => {
+    const { service, copilotTask } = completeSetup();
+    await expect(
+      service.complete(staff('STORE'), 'task_1', { outcome: 'CONTACTED' }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(copilotTask.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('CUSTOMER 只允许原四值；IN_PROGRESS 422', async () => {
+    const { service, copilotTask } = completeSetup({
+      taskType: 'NEW_CUSTOMER_VISIT',
+      subjectType: 'USER',
+      userId: 'u_1',
+    });
+    await expect(
+      service.complete(staff('STORE'), 'task_1', { outcome: 'IN_PROGRESS' }),
+    ).rejects.toThrow(UnprocessableEntityException);
+    expect(copilotTask.updateMany).not.toHaveBeenCalled();
+
+    const res = await service.complete(staff('STORE'), 'task_1', { outcome: 'CONTACTED' });
+    expect(copilotTask.updateMany.mock.calls[0][0].data).toMatchObject({
+      status: 'DONE',
+      outcome: 'CONTACTED',
+    });
+    expect(res.status).toBe('DONE');
+  });
+});
+
+describe('任务详情纯函数（rows / points / fallbacks）', () => {
+  it('buildTaskRows：RECEIVE_PENDING 固定顺序、trim、跳空', () => {
+    expect(
+      buildTaskRows('RECEIVE_PENDING', {
+        transferNo: ' TR001 ',
+        fromDealerName: '总部仓',
+        toDealerName: '',
+        productCount: 12,
+        senderName: '   ',
+        expectedConfirmDays: 3,
+      }),
+    ).toEqual([
+      { label: '流转单号', value: 'TR001' },
+      { label: '发货方', value: '总部仓' },
+      { label: '产品数', value: '12' },
+      { label: '期望确认天数', value: '3 天' },
+    ]);
+  });
+
+  it('buildTaskRows：RECEIPT_ABNORMAL / 退货 / 库存预警 / 业绩到期 / GENERIC', () => {
+    expect(
+      buildTaskRows('RECEIPT_ABNORMAL', {
+        transferNo: 'TR001',
+        description: '少扫两件',
+        underScannedCount: 2,
+        extraCodesCount: 1,
+        reporterName: '李四',
+        resolvedCount: 1,
+        resolvedAll: false,
+      }),
+    ).toEqual([
+      { label: '流转单号', value: 'TR001' },
+      { label: '异常描述', value: '少扫两件' },
+      { label: '少扫数', value: '2' },
+      { label: '多扫数', value: '1' },
+      { label: '上报人', value: '李四' },
+      { label: '处理进度', value: '1 条 · 待补齐' },
+    ]);
+    expect(
+      buildTaskRows('RETURN_ESCALATION', {
+        returnNo: 'RT001',
+        productName: '精华液',
+        codeValue: 'C123',
+        soldDealerName: '拱墅店',
+        operatorName: '王五',
+        qualityIssue: true,
+      }),
+    ).toEqual([
+      { label: '退货单号', value: 'RT001' },
+      { label: '产品', value: '精华液' },
+      { label: '码', value: 'C123' },
+      { label: '销售方', value: '拱墅店' },
+      { label: '操作人', value: '王五' },
+      { label: '质量问题', value: '是' },
+    ]);
+    expect(
+      buildTaskRows('STOCK_MIXED_CHECK', {
+        productName: '冻干粉',
+        warningKind: 'MIXED_SELL',
+        dealerName: '银泰店',
+        detail: '跨区扫码',
+      }),
+    ).toEqual([
+      { label: '产品', value: '冻干粉' },
+      { label: '预警类型', value: '窜货' },
+      { label: '经销商', value: '银泰店' },
+      { label: '说明', value: '跨区扫码' },
+    ]);
+    expect(
+      buildTaskRows('PERFORMANCE_DEADLINE', {
+        productName: '冻干粉',
+        codeValue: 'CODE-9',
+        expiryDate: '2026-12-31',
+      }),
+    ).toEqual([
+      { label: '商品', value: '冻干粉' },
+      { label: '登记码', value: 'CODE-9' },
+      { label: '到期日', value: '2026-12-31' },
+    ]);
+    expect(buildTaskRows('STAFF_FOLLOW_UP', { note: '跟进新客' })).toEqual([
+      { label: '说明', value: '跟进新客' },
+    ]);
+    expect(buildTaskRows('STAFF_FOLLOW_UP', {})).toEqual([]);
+  });
+
+  it('buildCustomerPoints：优先级 禁忌 > 其他记忆(总≤3) > 测肤 > 订单 > 绑定 > 会员，截断 5 条', () => {
+    const points = buildCustomerPoints({
+      memories: [
+        { type: 'TABOO', subject: '过敏史', content: '对酒精过敏' },
+        { type: 'PREFERENCE', subject: '偏好', content: '喜欢清爽质地' },
+        { type: 'HISTORY', subject: '历史', content: '去年做过光子嫩肤' },
+        { type: 'CYCLE', subject: '周期', content: '每月来一次' },
+      ],
+      skinReport: { skinType: '混合肌', concerns: ['T区出油', '敏感'], summary: '注意补水' },
+      orders: [{ status: 'COMPLETED', itemSummary: '精华液 ×1' }],
+      binding: { storeName: '拱墅店', staffName: '张小丽' },
+      levelName: '黄金',
+      pointsBalance: 320,
+    });
+    expect(points).toEqual([
+      '过敏史：对酒精过敏',
+      '偏好：喜欢清爽质地',
+      '历史：去年做过光子嫩肤',
+      '测肤：混合肌，关注 T区出油、敏感，注意补水',
+      '近期购买：精华液 ×1（已完成）',
+    ]);
+  });
+
+  it('buildCustomerPoints：少量记忆时绑定/会员补位；wx_ 占位与完整手机号被清洗/掩码', () => {
+    const points = buildCustomerPoints({
+      memories: [
+        {
+          type: 'CONTEXT',
+          subject: '备注',
+          content: 'wx_oiyFf7AZrua9LDwNNpkK6 content 13812345678',
+        },
+      ],
+      skinReport: null,
+      orders: [],
+      binding: { storeName: '拱墅店', staffName: null },
+      levelName: '黄金',
+      pointsBalance: 320,
+    });
+    expect(points).toEqual([
+      '备注：顾客 content 138****5678',
+      '绑定：门店 拱墅店',
+      '会员：黄金，积分 320',
+    ]);
+    expect(points.join('\n')).not.toContain('wx_');
+    expect(points.join('\n')).not.toContain('13812345678');
+  });
+
+  it('buildScriptFallbacks：按类型分化、不拼标题、主备不同、不超 80 字', () => {
+    const ctx = { customerName: '王女士', staffName: '张小丽', storeName: '拱墅店' };
+    const types = [
+      'RECEPTION_PREP',
+      'AFTERSALE_VISIT',
+      'NEW_CUSTOMER_VISIT',
+      'REPURCHASE_REMIND',
+      'PERFORMANCE_VISIT',
+      'SKIN_TEST_VISIT',
+      'SHIPMENT_FOLLOWUP',
+      'RETURN_VISIT',
+      'STAFF_FOLLOW_UP',
+    ];
+    const seen = new Set<string>();
+    for (const t of types) {
+      const { main, alt } = buildScriptFallbacks(t, ctx);
+      expect(main).not.toBe(alt);
+      expect(main.length).toBeLessThanOrEqual(80);
+      expect(alt.length).toBeLessThanOrEqual(80);
+      expect(main).toContain('王女士');
+      expect(main).not.toContain('：');
+      seen.add(main);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(8);
+    // 接待准备欢迎到店/券码；售后回访问使用感受/不适；测肤回访提报告
+    expect(buildScriptFallbacks('RECEPTION_PREP', ctx).main).toContain('券码');
+    expect(buildScriptFallbacks('AFTERSALE_VISIT', ctx).main).toContain('不适');
+    expect(buildScriptFallbacks('SKIN_TEST_VISIT', ctx).main).toContain('测肤报告');
+    expect(buildScriptFallbacks('SHIPMENT_FOLLOWUP', ctx).main).toContain('物流');
   });
 });

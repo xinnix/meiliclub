@@ -680,6 +680,10 @@ enum CopilotTaskOutcome {
   CONTACTED
   INTERESTED
   REPURCHASED
+  // 非顾客类任务（GOODS / PERFORMANCE / GENERIC）结果登记
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
 }
 
 // 任务展示面：企微侧栏（存量）与员工端（新增）物理隔离，保证侧栏查询零破坏

@@ -57,12 +57,18 @@ export const STAFF_TASK_SOURCE_TYPES = ['ITEMCODE_EVENT', 'MALL_EVENT', 'STAFF_M
 export const StaffTaskSourceTypeSchema = z.enum(STAFF_TASK_SOURCE_TYPES);
 export type StaffTaskSourceType = (typeof STAFF_TASK_SOURCE_TYPES)[number];
 
-/** 结果登记：未接通 / 已联系 / 有意向 / 已复购 */
+/** 结果登记：
+ * - 顾客类任务（CUSTOMER）：未接通 / 已联系 / 有意向 / 已复购；
+ * - 非顾客类任务（GOODS / PERFORMANCE / GENERIC）：进行中 / 已完成 / 已取消。
+ * 值域由 GET /tasks/:id 的 resultOptions 按任务分类下发，complete 按分类校验。 */
 export const STAFF_TASK_OUTCOMES = [
   'NOT_REACHED',
   'CONTACTED',
   'INTERESTED',
   'REPURCHASED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'CANCELLED',
 ] as const;
 export const StaffTaskOutcomeSchema = z.enum(STAFF_TASK_OUTCOMES);
 export type StaffTaskOutcome = (typeof STAFF_TASK_OUTCOMES)[number];
@@ -71,7 +77,20 @@ export const STAFF_TASK_OUTCOME_LABELS: Record<StaffTaskOutcome, string> = {
   CONTACTED: '已联系',
   INTERESTED: '有意向',
   REPURCHASED: '已复购',
+  IN_PROGRESS: '进行中',
+  COMPLETED: '已完成',
+  CANCELLED: '已取消',
 };
+
+/** 顾客类任务允许登记的结果（沿用原四值） */
+export const STAFF_CUSTOMER_TASK_OUTCOMES = [
+  'NOT_REACHED',
+  'CONTACTED',
+  'INTERESTED',
+  'REPURCHASED',
+] as const;
+/** 非顾客类任务允许登记的结果 */
+export const STAFF_GENERIC_TASK_OUTCOMES = ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const;
 
 /** 派给谁（登记表的 assignTo）。
  * M3-R 加 GUIDE：按 payload.guideExtId（mono user_guide.id）匹配 staff_accounts.identities
@@ -816,8 +835,139 @@ export interface StaffTaskView {
   contactId: string | null;
 }
 
-/** 任务详情（GET /api/staff/tasks/:id）：任务视图 + 关联顾客企微 externalUserId（无则空串） */
+/** 任务分类（员工端任务详情页形态的唯一事实源）：决定详情页展示要点/明细/话术/结果选项 */
+export const STAFF_TASK_CATEGORIES = ['CUSTOMER', 'GOODS', 'PERFORMANCE', 'GENERIC'] as const;
+export const StaffTaskCategorySchema = z.enum(STAFF_TASK_CATEGORIES);
+export type StaffTaskCategory = (typeof STAFF_TASK_CATEGORIES)[number];
+
+/** 顾客类任务类型（按类型直接归 CUSTOMER，无需 userId/subjectType） */
+const CUSTOMER_TASK_TYPE_SET: ReadonlySet<string> = new Set([
+  'RECEPTION_PREP',
+  'AFTERSALE_VISIT',
+  'NEW_CUSTOMER_VISIT',
+  'REPURCHASE_REMIND',
+  'PERFORMANCE_VISIT',
+  'SKIN_TEST_VISIT',
+  'SHIPMENT_FOLLOWUP',
+  'RETURN_VISIT',
+  'REPURCHASE',
+  'FOLLOW_UP',
+]);
+
+/** 货物/单据类任务类型（非顾客单据明细，展示 rows） */
+const GOODS_TASK_TYPE_SET: ReadonlySet<string> = new Set([
+  'RECEIVE_PENDING',
+  'RECEIVE_AUTO_SOON',
+  'RECEIPT_ABNORMAL',
+  'RETURN_ESCALATION',
+  'STOCK_WARNING',
+  'STOCK_MIXED_CHECK',
+]);
+
+/**
+ * 任务分类纯函数（后端唯一事实源；shared 导出供 api / staffapp 共用）：
+ * 1. PERFORMANCE_DEADLINE → PERFORMANCE；
+ * 2. 顾客类 taskType，或任何 userId 非空且 subjectType ∈ {USER, CONTACT} 的任务 → CUSTOMER
+ *    （含手建 STAFF_FOLLOW_UP 挂顾客；ESCALATION 不在顾客类型集合内，默认 GENERIC）；
+ * 3. 货/单据类 taskType → GOODS；
+ * 4. 其余（STAFF_FOLLOW_UP 无 userId、未知类型等）→ GENERIC。
+ */
+export function resolveStaffTaskCategory(task: {
+  taskType: string;
+  userId?: string | null;
+  subjectType?: string | null;
+}): StaffTaskCategory {
+  if (task.taskType === 'PERFORMANCE_DEADLINE') return 'PERFORMANCE';
+  if (CUSTOMER_TASK_TYPE_SET.has(task.taskType)) return 'CUSTOMER';
+  if (task.userId && (task.subjectType === 'USER' || task.subjectType === 'CONTACT')) {
+    return 'CUSTOMER';
+  }
+  if (GOODS_TASK_TYPE_SET.has(task.taskType)) return 'GOODS';
+  return 'GENERIC';
+}
+
+/** 结果选项（value 提交、label 展示；按任务分类下发） */
+export const StaffTaskResultOptionSchema = z.object({
+  value: z.string(),
+  label: z.string(),
+});
+export type StaffTaskResultOption = z.infer<typeof StaffTaskResultOptionSchema>;
+
+export const STAFF_CUSTOMER_TASK_RESULT_OPTIONS: readonly StaffTaskResultOption[] =
+  STAFF_CUSTOMER_TASK_OUTCOMES.map((value) => ({
+    value,
+    label: STAFF_TASK_OUTCOME_LABELS[value],
+  }));
+
+export const STAFF_GENERIC_TASK_RESULT_OPTIONS: readonly StaffTaskResultOption[] =
+  STAFF_GENERIC_TASK_OUTCOMES.map((value) => ({
+    value,
+    label: STAFF_TASK_OUTCOME_LABELS[value],
+  }));
+
+/** 分类 → resultOptions（CUSTOMER 四值；其余三值） */
+export function staffTaskResultOptions(category: StaffTaskCategory): StaffTaskResultOption[] {
+  const source =
+    category === 'CUSTOMER'
+      ? STAFF_CUSTOMER_TASK_RESULT_OPTIONS
+      : STAFF_GENERIC_TASK_RESULT_OPTIONS;
+  return source.map((o) => ({ ...o }));
+}
+
+/** 详情页单据/事务明细行（键值中文标签） */
+export const StaffTaskDetailRowSchema = z.object({
+  label: z.string(),
+  value: z.string(),
+});
+export type StaffTaskDetailRow = z.infer<typeof StaffTaskDetailRowSchema>;
+
+/** 详情页可执行动作（后端按状态/身份/分类统一裁定，staffapp 只按布尔渲染） */
+export const StaffTaskAllowedActionsSchema = z.object({
+  complete: z.boolean(),
+  reschedule: z.boolean(),
+  urge: z.boolean(),
+  script: z.boolean(),
+  dial: z.boolean(),
+  chat: z.boolean(),
+});
+export type StaffTaskAllowedActions = z.infer<typeof StaffTaskAllowedActionsSchema>;
+
+/** 任务详情（GET /api/staff/tasks/:id） */
 export interface StaffTaskDetail extends StaffTaskView {
   /** 任务关联顾客（userId）对应 Contact.externalUserId；无顾客 / 无 Contact / 未绑定 → "" */
   externalUserId: string;
+  /** 任务分类（resolveStaffTaskCategory 同源） */
+  category: StaffTaskCategory;
+  /** 非顾客类任务的单据/事务明细；CUSTOMER 固定 [] */
+  rows: StaffTaskDetailRow[];
+  /** 顾客要点（仅 CUSTOMER，≤5 条；已清洗 wx_ 占位、不含完整手机号）；其余固定 [] */
+  points: string[];
+  /** 脱敏展示称呼（sanitizeCustomerName 同口径），无则 null */
+  customerName: string | null;
+  /** 仅 CUSTOMER 且有手机号时的打码手机号（maskPhone 同口径），否则 null */
+  phoneMasked: string | null;
+  allowedActions: StaffTaskAllowedActions;
+  resultOptions: StaffTaskResultOption[];
+}
+
+/** POST /api/staff/tasks/:id/script 入参（空对象或 { shift?: boolean }） */
+export const StaffScriptTaskSchema = z
+  .object({
+    shift: z.boolean().optional(),
+  })
+  .strict();
+export type StaffScriptTaskInput = z.infer<typeof StaffScriptTaskSchema>;
+
+/** 话术版本键（落 payload.suggestActive） */
+export type StaffTaskScriptVersion = 'main' | 'alt';
+
+/** POST /api/staff/tasks/:id/script 响应：
+ * script = 主版话术（payload.suggestText），alt = 备版话术（payload.suggestAlt），
+ * active = 当前激活版本（前端展示 active === 'alt' ? alt : script）。 */
+export interface StaffTaskScriptResponse {
+  script: string;
+  alt: string;
+  active: StaffTaskScriptVersion;
+  cached: boolean;
+  degraded: boolean;
 }

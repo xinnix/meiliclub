@@ -11,12 +11,20 @@ const STAFF: StaffIdentity = {
   identities: [],
 };
 
-function setup(opts: { enabled?: boolean; reply?: string | null } = {}) {
+function setup(opts: { enabled?: boolean; connected?: boolean; reply?: string | null } = {}) {
   const resolver: any = {
     resolve: vi.fn(async () =>
       (opts.enabled ?? true)
         ? { enabled: true, apiUrl: 'http://llm', apiKey: 'k', model: 'm' }
-        : { enabled: false },
+        : (opts.connected ?? false)
+          ? {
+              enabled: false,
+              apiUrl: 'http://global-llm',
+              apiKey: 'gk',
+              model: 'gm',
+              llmConfigId: null,
+            }
+          : { enabled: false },
     ),
   };
   const llm: any = {
@@ -46,7 +54,7 @@ describe('StaffAiTextService（顾客称呼护栏）', () => {
     expect(out.text).toContain('顾客');
   });
 
-  it('未启用场景走兜底文案，兜底同样清洗 wx_ 占位', async () => {
+  it('未启用场景且无任何连接走兜底文案，兜底同样清洗 wx_ 占位', async () => {
     const { service } = setup({ enabled: false });
     const out = await service.generate({
       sceneKey: 'staff_today',
@@ -57,5 +65,48 @@ describe('StaffAiTextService（顾客称呼护栏）', () => {
     });
     expect(out.degraded).toBe(true);
     expect(out.text).toBe('最紧要的是「顾客 领取了到店券」');
+  });
+
+  it('AgentProfile 缺失/停用但全局默认连接可用：仍调用模型（不降级）', async () => {
+    const { service, llm } = setup({
+      enabled: false,
+      connected: true,
+      reply: '模型生成的话术',
+    });
+    const out = await service.generate({
+      sceneKey: 'staff_script',
+      staff: STAFF,
+      systemPrompt: '人设',
+      userContent: '内容',
+      fallbackText: '兜底',
+    });
+    expect(out).toEqual({ text: '模型生成的话术', degraded: false });
+    expect(llm.chat).toHaveBeenCalledWith(
+      expect.objectContaining({ apiUrl: 'http://global-llm', apiKey: 'gk', model: 'gm' }),
+    );
+  });
+
+  it('模型调用抛错 / 空输出 → 降级退兜底文案', async () => {
+    const { service, llm } = setup({ reply: '   ' });
+    expect(
+      await service.generate({
+        sceneKey: 'staff_script',
+        staff: STAFF,
+        systemPrompt: '人设',
+        userContent: '内容',
+        fallbackText: '兜底',
+      }),
+    ).toEqual({ text: '兜底', degraded: true });
+
+    llm.chat.mockRejectedValueOnce(new Error('network'));
+    expect(
+      await service.generate({
+        sceneKey: 'staff_script',
+        staff: STAFF,
+        systemPrompt: '人设',
+        userContent: '内容',
+        fallbackText: '兜底',
+      }),
+    ).toEqual({ text: '兜底', degraded: true });
   });
 });

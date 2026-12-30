@@ -43,7 +43,9 @@ export class StaffAiTextService {
     const fallbackText = scrubWechatPlaceholder(opts.fallbackText);
     try {
       const resolved = await this.agentResolver.resolve(opts.sceneKey);
-      if (!resolved.enabled || !resolved.apiUrl || !resolved.apiKey) {
+      // AgentProfile 缺失/停用（enabled=false）但全局默认连接（apiUrl/apiKey）可用时仍调用模型；
+      // 仅完全无连接、调用抛错或空输出才降级走模板。
+      if (!resolved.apiUrl || !resolved.apiKey) {
         status = 'DEGRADED';
         return { text: fallbackText, degraded: true };
       }
