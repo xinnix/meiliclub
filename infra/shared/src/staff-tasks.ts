@@ -80,6 +80,48 @@ export const STAFF_TASK_ASSIGN_TOS = ['STORE', 'EXPERT', 'DEALER', 'HQ', 'GUIDE'
 export const StaffTaskAssignToSchema = z.enum(STAFF_TASK_ASSIGN_TOS);
 export type StaffTaskAssignTo = (typeof STAFF_TASK_ASSIGN_TOS)[number];
 
+/** 派给谁展示标签（admin 规则表 / 说明文案共用） */
+export const STAFF_TASK_ASSIGN_TO_LABELS: Record<StaffTaskAssignTo, string> = {
+  STORE: '门店',
+  EXPERT: '美容师',
+  DEALER: '经销商',
+  HQ: '总部',
+  GUIDE: '美导',
+};
+
+/**
+ * 微信静默注册生成的占位用户名（wx_<openid>）：不可当顾客名展示。
+ * 与 admin customer-display 的 isWechatPlaceholderUsername 同口径。
+ */
+export function isWechatPlaceholderName(value?: string | null): boolean {
+  const t = value?.trim();
+  return !!t && t.startsWith('wx_');
+}
+
+/**
+ * 顾客称呼归一：空串 / wx_ 占位 → undefined，调用方按语境兜底（如「顾客」）。
+ * 顾客有真名（昵称）优先展示，绝不让原始微信 id 进入任务标题 / 早报 / 模型上下文。
+ */
+export function sanitizeCustomerName(value?: string | null): string | undefined {
+  const t = value?.trim();
+  if (!t || isWechatPlaceholderName(t)) return undefined;
+  return t;
+}
+
+/** 清理文本里遗留的 wx_<openid> 占位串（历史任务标题 / 模型复读），替换为兜底称呼 */
+export function scrubWechatPlaceholder(value: string, fallback?: string): string;
+export function scrubWechatPlaceholder(
+  value: null | undefined,
+  fallback?: string,
+): null | undefined;
+export function scrubWechatPlaceholder(
+  value: string | null | undefined,
+  fallback = '顾客',
+): string | null | undefined {
+  if (typeof value !== 'string') return value;
+  return value.replace(/wx_[A-Za-z0-9_-]{4,}/g, fallback);
+}
+
 /** 规则动作：逻辑在代码，登记表只标 CREATE/CLOSE */
 export const STAFF_TASK_RULE_ACTIONS = ['CREATE', 'CLOSE'] as const;
 export const StaffTaskRuleActionSchema = z.enum(STAFF_TASK_RULE_ACTIONS);
@@ -130,10 +172,9 @@ export const STAFF_LOCAL_RULE_EVENTS = [
 export type StaffLocalRuleEvent = (typeof STAFF_LOCAL_RULE_EVENTS)[number];
 
 /**
- * 后台「员工任务规则」配置页的事件范围（M4-A 拍板④ 开关+参数级）：
- * 只放顾客回访类规则的 6 个事件键（M3-R 入站四条 + 本地测肤/发货两条）。
- * 货规则族（流转单/退货/库存/到店券）本批不接入配置页——其阈值/收货天数在 mono 侧
- * 已有配置项，配置页顺延；getMany/update 都按本白名单收窄，越界规则行不可见也不可改。
+ * 顾客回访类规则事件键（历史白名单，保留供兼容/测试引用）。
+ * 后台配置页现行可见范围为 STAFF_TASK_RULE_EVENT_TYPES（全部走规则表的事件），
+ * 货规则族与顾客回访类均已纳入登记表可编辑范围。
  */
 export const STAFF_CUSTOMER_RULE_EVENT_TYPES = [
   OUTBOX_EVENT_TYPES.CUSTOMER_POINTS_CLAIMED,
@@ -753,6 +794,8 @@ export interface StaffTaskView {
   id: string;
   title: string | null;
   taskType: string;
+  /** 任务类型中文标签（COPILOT_TASK_TYPE_META 同源；未知值回落原值） */
+  taskTypeLabel: string;
   status: string;
   sourceType: string | null;
   sourceId: string | null;

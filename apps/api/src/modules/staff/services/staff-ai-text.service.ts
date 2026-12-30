@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { AgentProfileSceneKey } from '@meiliclub/shared';
+import { scrubWechatPlaceholder, type AgentProfileSceneKey } from '@meiliclub/shared';
 import { AgentResolverService } from '../../../shared/services/agent-resolver.service';
 import { LlmClientService } from '../../../shared/services/llm-client.service';
 import { StaffAgentAuditService } from './staff-agent-audit.service';
@@ -38,15 +38,18 @@ export class StaffAiTextService {
     const startedAt = Date.now();
     let status: 'SUCCESS' | 'ERROR' | 'DEGRADED' = 'SUCCESS';
     let error: string | null = null;
+    // 护栏：历史任务标题等输入可能残留 wx_<openid> 占位，进模型上下文与出口文案前统一清洗
+    const userContent = scrubWechatPlaceholder(opts.userContent);
+    const fallbackText = scrubWechatPlaceholder(opts.fallbackText);
     try {
       const resolved = await this.agentResolver.resolve(opts.sceneKey);
       if (!resolved.enabled || !resolved.apiUrl || !resolved.apiKey) {
         status = 'DEGRADED';
-        return { text: opts.fallbackText, degraded: true };
+        return { text: fallbackText, degraded: true };
       }
       const raw = await this.llmClient.chat({
         systemPrompt: opts.systemPrompt,
-        userContent: opts.userContent,
+        userContent,
         apiUrl: resolved.apiUrl,
         apiKey: resolved.apiKey,
         model: resolved.model,
@@ -61,17 +64,17 @@ export class StaffAiTextService {
           refId: opts.refId ?? opts.staff.accountId,
         },
       });
-      const text = raw?.trim();
+      const text = scrubWechatPlaceholder(raw?.trim() ?? '');
       if (!text) {
         status = 'DEGRADED';
-        return { text: opts.fallbackText, degraded: true };
+        return { text: fallbackText, degraded: true };
       }
       return { text, degraded: false };
     } catch (err) {
       status = 'ERROR';
       error = (err as Error).message;
       this.logger.warn(`[staff-ai] ${opts.sceneKey} 生成失败，退模板: ${error}`);
-      return { text: opts.fallbackText, degraded: true };
+      return { text: fallbackText, degraded: true };
     } finally {
       void this.audit
         .recordRun({

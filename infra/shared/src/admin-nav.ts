@@ -1250,10 +1250,10 @@ export const GRANT_GROUPS: GrantGroupDef[] = [
       },
       {
         resource: 'stafftaskrule',
-        label: '员工任务规则（顾客回访类开关与调参）',
+        label: '员工任务规则（触发登记表增删改查）',
         actions: [
           { action: 'read', label: '查看' },
-          { action: 'update', label: '启停 / 延迟分钟 / 派给谁 / 标题模板' },
+          { action: 'update', label: '新增 / 编辑 / 删除 / 启停 / 参数配置' },
         ],
       },
       {

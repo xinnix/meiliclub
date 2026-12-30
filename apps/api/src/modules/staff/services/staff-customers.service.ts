@@ -11,7 +11,10 @@ import type {
   StaffCustomerRow,
 } from '@meiliclub/shared';
 import {
+  COPILOT_TASK_TYPE_META,
   maskPhone,
+  sanitizeCustomerName,
+  scrubWechatPlaceholder,
   STAFF_COUPON_STATUS_LABELS,
   STAFF_MEMORY_STATUS_LABELS,
   STAFF_MEMORY_TABOO_HINT,
@@ -356,7 +359,8 @@ export class StaffCustomersService {
       tasks: taskRows.map((t) => ({
         id: t.id,
         taskType: t.taskType,
-        title: t.title,
+        taskTypeLabel: COPILOT_TASK_TYPE_META[t.taskType]?.label ?? t.taskType,
+        title: scrubWechatPlaceholder(t.title),
         status: t.status,
         createdAt: t.createdAt.toISOString(),
       })),
@@ -614,7 +618,7 @@ export function pickContactFallback(
   let phone: string | null = null;
   let externalUserId: string | null = null;
   for (const c of contacts) {
-    if (!nickname && c.nickname?.trim()) nickname = c.nickname.trim();
+    if (!nickname && sanitizeCustomerName(c.nickname)) nickname = sanitizeCustomerName(c.nickname)!;
     if (!phone && c.phone?.trim()) phone = c.phone.trim();
     if (!externalUserId && c.externalUserId?.trim()) externalUserId = c.externalUserId.trim();
     if (nickname && phone && externalUserId) break;
@@ -630,10 +634,10 @@ export function resolveCustomerIdentity(
   user: { nickname?: string | null; phone?: string | null },
   fallback?: { nickname?: string | null; phone?: string | null } | null,
 ): { nickname: string | null; phoneMasked: string | null } {
-  const userNickname = user.nickname?.trim() || null;
+  const userNickname = sanitizeCustomerName(user.nickname) ?? null;
   const effectivePhone = user.phone?.trim() || fallback?.phone?.trim() || null;
   return {
-    nickname: userNickname ?? fallback?.nickname ?? null,
+    nickname: userNickname ?? sanitizeCustomerName(fallback?.nickname) ?? null,
     phoneMasked: maskPhone(effectivePhone),
   };
 }

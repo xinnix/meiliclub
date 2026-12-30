@@ -12,7 +12,12 @@ import type {
   StaffRescheduleTaskInput,
   StaffTaskListQuery,
 } from '@meiliclub/shared';
-import { STAFF_ROLE_TASK_MATRIX } from '@meiliclub/shared';
+import {
+  COPILOT_TASK_TYPE_META,
+  STAFF_ROLE_TASK_MATRIX,
+  sanitizeCustomerName,
+  scrubWechatPlaceholder,
+} from '@meiliclub/shared';
 import type {
   StaffStatsResponse,
   StaffStatsSummary,
@@ -54,8 +59,9 @@ function toView(t: {
 }): StaffTaskView {
   return {
     id: t.id,
-    title: t.title,
+    title: scrubWechatPlaceholder(t.title),
     taskType: t.taskType,
+    taskTypeLabel: COPILOT_TASK_TYPE_META[t.taskType]?.label ?? t.taskType,
     status: t.status,
     sourceType: t.sourceType,
     sourceId: t.sourceId,
@@ -347,7 +353,7 @@ export class StaffTasksService {
       .catch(() => undefined);
 
     const lines = [
-      `顾客：${user.nickname ?? '微信顾客'}（${user.level?.name ?? '无等级'}，积分 ${user.pointsBalance}）`,
+      `顾客：${sanitizeCustomerName(user.nickname) ?? '顾客'}（${user.level?.name ?? '无等级'}，积分 ${user.pointsBalance}）`,
       binding
         ? `绑定：${binding.store?.name ?? '未绑门店'}${binding.storeStaff?.name ? ` · 美容师 ${binding.storeStaff.name}` : ''}`
         : '绑定：未绑定门店',

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { COPILOT_TASK_TYPE_META, scrubWechatPlaceholder } from '@meiliclub/shared';
 import type { StaffAccount } from '@meiliclub/database';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StaffAiTextService } from '../../staff/services/staff-ai-text.service';
@@ -262,7 +263,7 @@ export class StaffDailyReportService {
     );
     const urged = urgedAll.slice(0, ANOMALY_DETAIL_LIMIT).map((t) => ({
       id: t.id,
-      title: t.title,
+      title: scrubWechatPlaceholder(t.title),
       urgeCount: (t.payload as any).urgeCount as number,
       triggerAt: t.triggerAt.toISOString(),
       priority: t.priority,
@@ -280,8 +281,9 @@ export class StaffDailyReportService {
         urgedTotal: urgedAll.length,
         overdueTasks: overdueTasks.map((t) => ({
           id: t.id,
-          title: t.title,
+          title: scrubWechatPlaceholder(t.title),
           taskType: t.taskType,
+          taskTypeLabel: COPILOT_TASK_TYPE_META[t.taskType]?.label ?? t.taskType,
           triggerAt: t.triggerAt.toISOString(),
           priority: t.priority,
         })),
