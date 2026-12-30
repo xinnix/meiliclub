@@ -1,24 +1,12 @@
 import { useMemo, useState } from 'react';
-import {
-  App,
-  Button,
-  Checkbox,
-  Drawer,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Switch,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd';
+import { App, Button, Drawer, Input, Modal, Select, Space, Switch, Tag, Typography } from 'antd';
 import type { ColumnType } from 'antd/es/table';
 import { StandardListPage } from '../../../shared/components/StandardListPage';
 import { PermissionGuard } from '../../../shared/components/PermissionGuard';
 import { getTrpcClient } from '../../../shared/trpc/trpcClient';
 import { queryClient } from '../../../shared/dataProvider/dataProvider';
 import { useProfitSharingEngineStatus } from '../../settlement/useProfitSharingEngineStatus';
+import { MerchantBindDrawer } from '../components';
 import type { LooseValue } from '../../../types/api';
 
 /**
@@ -121,31 +109,6 @@ interface MerchantApplymentRow {
   createdAt: string;
 }
 
-interface BindCandidates {
-  stores: { id: string; name: string; code?: string | null }[];
-  dealers: { id: string; name: string; level?: string | null }[];
-}
-
-interface BindFormState {
-  ownerType: 'STORE' | 'DEALER';
-  targetId: string;
-  isDirectOperated: boolean;
-  subMchid: string;
-  merchantFullName: string;
-  merchantShortname: string;
-  brandStoreJoined: boolean;
-}
-
-const EMPTY_BIND_FORM: BindFormState = {
-  ownerType: 'STORE',
-  targetId: '',
-  isDirectOperated: false,
-  subMchid: '',
-  merchantFullName: '',
-  merchantShortname: '',
-  brandStoreJoined: false,
-};
-
 function errMsg(e: unknown, fallback: string): string {
   return (e as { message?: string })?.message || fallback;
 }
@@ -225,9 +188,6 @@ export function MerchantListPage() {
   const [customRelation, setCustomRelation] = useState('');
   const [joinedPendingId, setJoinedPendingId] = useState<string | null>(null);
   const [bindOpen, setBindOpen] = useState(false);
-  const [bindSubmitting, setBindSubmitting] = useState(false);
-  const [bindForm, setBindForm] = useState<BindFormState>(EMPTY_BIND_FORM);
-  const [candidates, setCandidates] = useState<BindCandidates>({ stores: [], dealers: [] });
   const trpc = useMemo(() => getTrpcClient() as LooseValue, []);
   // 普通服务商分账模式隐藏连锁品牌工具箱相关 UI；加载中/无权限时按品牌分账兼容处理
   const engineStatusQuery = useProfitSharingEngineStatus();
@@ -311,50 +271,8 @@ export function MerchantListPage() {
     }
   };
 
-  const openBindModal = async () => {
-    setBindForm(EMPTY_BIND_FORM);
+  const openBindModal = () => {
     setBindOpen(true);
-    try {
-      const res: BindCandidates = await (trpc.merchant as LooseValue).bindCandidates.query();
-      setCandidates(res);
-    } catch {
-      message.error('加载门店/经销商候选失败');
-    }
-  };
-
-  const doBindExisting = async () => {
-    if (!bindForm.targetId) {
-      message.warning(bindForm.ownerType === 'STORE' ? '请选择门店' : '请选择经销商');
-      return;
-    }
-    const payload: Record<string, unknown> = {
-      ownerType: bindForm.ownerType,
-      isDirectOperated: bindForm.ownerType === 'STORE' ? bindForm.isDirectOperated : false,
-      merchantFullName: bindForm.merchantFullName.trim() || undefined,
-      merchantShortname: bindForm.merchantShortname.trim() || undefined,
-    };
-    if (bindForm.ownerType === 'STORE') {
-      payload.storeId = bindForm.targetId;
-      payload.brandStoreJoined = brandSharingEnabled
-        ? !bindForm.isDirectOperated && bindForm.brandStoreJoined
-        : false;
-    } else {
-      payload.dealerId = bindForm.targetId;
-    }
-    if (!bindForm.isDirectOperated) {
-      payload.subMchid = bindForm.subMchid.trim();
-    }
-    setBindSubmitting(true);
-    try {
-      await (trpc.merchant as LooseValue).bindExisting.mutate(payload);
-      message.success('商户绑定已保存');
-      setBindOpen(false);
-      queryClient.invalidateQueries();
-    } catch (e) {
-      message.error(errMsg(e, '绑定失败'));
-    } finally {
-      setBindSubmitting(false);
-    }
   };
 
   const columns = useMemo<ColumnType<MerchantRow>[]>(
@@ -603,108 +521,7 @@ export function MerchantListPage() {
           )}
         </Space>
       </Modal>
-      <Drawer
-        title="绑定已有特约商户 / 标记直营"
-        placement="right"
-        open={bindOpen}
-        onClose={() => setBindOpen(false)}
-        width={640}
-        destroyOnClose
-        extra={
-          <Space>
-            <Button onClick={() => setBindOpen(false)}>取消</Button>
-            <Button type="primary" loading={bindSubmitting} onClick={() => void doBindExisting()}>
-              保存绑定
-            </Button>
-          </Space>
-        }
-      >
-        <Space direction="vertical" size={14} style={{ width: '100%' }}>
-          <Tooltip title="技术说明：复用既有特约商户号 sub_mchid，无需重复发起微信 apply4sub 进件">
-            <Typography.Text type="secondary">
-              跨品牌复用提示：同一营业执照只需向服务商进件一次；进入其他品牌商城时，直接在此绑定已有特约商户号，切勿重复发起进件申请。
-            </Typography.Text>
-          </Tooltip>
-          <Select
-            style={{ width: '100%' }}
-            value={bindForm.ownerType}
-            onChange={(ownerType: 'STORE' | 'DEALER') =>
-              setBindForm((prev) => ({
-                ...prev,
-                ownerType,
-                targetId: '',
-                isDirectOperated: ownerType === 'STORE' ? prev.isDirectOperated : false,
-              }))
-            }
-            options={[
-              { value: 'STORE', label: '门店' },
-              { value: 'DEALER', label: '经销商' },
-            ]}
-          />
-          <Select
-            style={{ width: '100%' }}
-            showSearch
-            optionFilterProp="label"
-            placeholder={bindForm.ownerType === 'STORE' ? '选择门店' : '选择经销商'}
-            value={bindForm.targetId || undefined}
-            onChange={(targetId: string) => setBindForm((prev) => ({ ...prev, targetId }))}
-            options={
-              bindForm.ownerType === 'STORE'
-                ? candidates.stores.map((s) => ({
-                    value: s.id,
-                    label: s.code ? `${s.name}（${s.code}）` : s.name,
-                  }))
-                : candidates.dealers.map((d) => ({
-                    value: d.id,
-                    label: `${d.name}${d.level ? `（${d.level}）` : ''}`,
-                  }))
-            }
-          />
-          {bindForm.ownerType === 'STORE' && (
-            <Checkbox
-              checked={bindForm.isDirectOperated}
-              onChange={(e) =>
-                setBindForm((prev) => ({ ...prev, isDirectOperated: e.target.checked }))
-              }
-            >
-              标记为品牌直营店（品牌子公司同主体，共用品牌商户号，无需独立进件、无需分账）
-            </Checkbox>
-          )}
-          {!bindForm.isDirectOperated && (
-            <>
-              <Input
-                placeholder="已有特约商户号（纯数字）"
-                value={bindForm.subMchid}
-                onChange={(e) => setBindForm((prev) => ({ ...prev, subMchid: e.target.value }))}
-              />
-              <Input
-                placeholder="商户全称（营业执照全称；添加分账接收方时必填，须与微信登记全称一致）"
-                value={bindForm.merchantFullName}
-                onChange={(e) =>
-                  setBindForm((prev) => ({ ...prev, merchantFullName: e.target.value }))
-                }
-              />
-              <Input
-                placeholder="商户简称（选填）"
-                value={bindForm.merchantShortname}
-                onChange={(e) =>
-                  setBindForm((prev) => ({ ...prev, merchantShortname: e.target.value }))
-                }
-              />
-            </>
-          )}
-          {brandSharingEnabled && bindForm.ownerType === 'STORE' && !bindForm.isDirectOperated && (
-            <Checkbox
-              checked={bindForm.brandStoreJoined}
-              onChange={(e) =>
-                setBindForm((prev) => ({ ...prev, brandStoreJoined: e.target.checked }))
-              }
-            >
-              已通过连锁品牌工具箱加入本品牌（免加分账接收方）
-            </Checkbox>
-          )}
-        </Space>
-      </Drawer>
+      <MerchantBindDrawer open={bindOpen} onClose={() => setBindOpen(false)} />
     </>
   );
 }
