@@ -249,40 +249,40 @@ function previewLiveQr() {
 /* 职务 pill：lilac 底紫字（同首页 staff-title 材质） */
 .advisor-title {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
   background: #efe8f7;
   border-radius: 999rpx;
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
   white-space: nowrap;
 }
 
 .advisor-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 /* 「已同步报告」pill：lilac 底紫字（演示 .sync） */
 .sync-pill {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
   background: #efe8f7;
   border-radius: 999rpx;
-  padding: 6rpx 16rpx;
+  padding: 6rpx 18rpx;
   white-space: nowrap;
 }
 
 .pending-pill {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: $mc-lime-ink;
   background: $mc-lime-soft;
   border-radius: 999rpx;
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
   white-space: nowrap;
 }
 

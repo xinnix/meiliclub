@@ -147,7 +147,7 @@ function remove(address: MallAddress) {
 }
 
 .default-tag-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 700;
   color: #6e47b0;
 }

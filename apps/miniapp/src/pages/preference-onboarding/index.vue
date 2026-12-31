@@ -344,7 +344,7 @@ function onSkip() {
   display: block;
   text-align: center;
   margin-top: 20rpx;
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 </style>

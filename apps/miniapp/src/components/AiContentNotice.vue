@@ -29,11 +29,11 @@ defineProps<{
 
 .ai-content-notice-badge {
   flex-shrink: 0;
-  padding: 1rpx 10rpx;
+  padding: 2rpx 12rpx;
   border-radius: 999rpx;
   background: $mc-lilac;
   color: $mc-purple-light;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 500;
   line-height: 1.5;
   white-space: nowrap;
@@ -42,8 +42,8 @@ defineProps<{
 .ai-content-notice-text {
   flex: 1;
   min-width: 0;
-  color: $mc-mute;
-  font-size: 21rpx;
+  color: $mc-ink-2;
+  font-size: 24rpx;
   font-weight: 400;
   line-height: 1.5;
   word-break: break-word;

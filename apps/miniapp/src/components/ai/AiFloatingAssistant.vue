@@ -506,11 +506,11 @@ onUnmounted(() => {
   animation: aifabHintIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .aifab-hint__text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 500;
   color: $mc-paper;
   white-space: nowrap;
-  line-height: 1;
+  line-height: 1.4;
 }
 @keyframes aifabHintIn {
   from {

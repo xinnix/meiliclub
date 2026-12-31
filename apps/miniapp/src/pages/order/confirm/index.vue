@@ -808,7 +808,7 @@ function goOrders() {
 }
 
 .advisor-store {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
@@ -839,8 +839,8 @@ function goOrders() {
 }
 
 .orow-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .orow-val {
@@ -999,7 +999,7 @@ function goOrders() {
 }
 
 .drawer-coupon-val {
-  min-width: 116rpx;
+  min-width: 124rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1015,7 +1015,7 @@ function goOrders() {
 }
 
 .drawer-coupon-min {
-  font-size: 19rpx;
+  font-size: 22rpx;
   color: #5c5c64;
 }
 
@@ -1034,19 +1034,19 @@ function goOrders() {
 }
 
 .drawer-coupon-save {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #6e47b0;
   font-weight: 600;
 }
 
 .drawer-coupon-reason {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .drawer-coupon-exp {
-  font-size: 20rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .drawer-radio {

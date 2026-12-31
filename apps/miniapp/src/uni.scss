@@ -109,7 +109,7 @@ $uni-font-size-paragraph: 15px;
   color: $mc-ink;
 }
 
-@mixin mc-brand-sub($size: 23rpx, $spacing: 1rpx, $margin-top: 8rpx) {
+@mixin mc-brand-sub($size: 24rpx, $spacing: 1rpx, $margin-top: 8rpx) {
   margin-top: $margin-top;
   font-size: $size;
   letter-spacing: $spacing;

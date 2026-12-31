@@ -418,10 +418,11 @@ const statusText = computed(() => {
   color: #ffffff;
 }
 .aiv-hint__text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.82);
   white-space: nowrap;
+  line-height: 1.4;
 }
 .aiv-sub {
   font-size: 25rpx;

@@ -312,9 +312,9 @@ function goPoints() {
 .card-sub {
   display: block;
   margin-top: 8rpx;
-  font-size: 22rpx;
+  font-size: 24rpx;
   line-height: 1.6;
-  color: #8a8a92;
+  color: #5c5c64;
 }
 
 .input-row {
@@ -404,8 +404,8 @@ function goPoints() {
 }
 
 .advisor-title {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .result-card {
@@ -433,15 +433,15 @@ function goPoints() {
 .result-sub {
   display: block;
   margin-top: 6rpx;
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .result-channel {
   display: inline-block;
   margin-top: 10rpx;
-  padding: 4rpx 16rpx;
-  font-size: 20rpx;
+  padding: 5rpx 18rpx;
+  font-size: 22rpx;
   color: #6e47b0;
   background: rgba(210, 194, 232, 0.35);
   border-radius: 16rpx;
@@ -515,8 +515,8 @@ function goPoints() {
 }
 
 .record-no {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .record-points {
@@ -545,7 +545,7 @@ function goPoints() {
 }
 
 .record-time {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 </style>

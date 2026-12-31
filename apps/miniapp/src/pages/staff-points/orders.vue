@@ -142,7 +142,7 @@ function timeText(iso: string) {
 }
 
 .order-status {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #6e47b0;
   flex-shrink: 0;
 }
@@ -154,8 +154,8 @@ function timeText(iso: string) {
 }
 
 .order-time {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .loading-text,

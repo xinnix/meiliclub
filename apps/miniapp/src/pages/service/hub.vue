@@ -515,8 +515,8 @@ onShow(() => {
 }
 
 .group-count {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .group-list {
@@ -554,7 +554,7 @@ onShow(() => {
 }
 
 .placeholder-text {
-  font-size: 20rpx;
+  font-size: 24rpx;
   color: $mc-purple-light;
   text-align: center;
   padding: 0 12rpx;
@@ -581,9 +581,9 @@ onShow(() => {
 
 .card-desc {
   margin-top: 6rpx;
-  font-size: 22rpx;
-  line-height: 1.4;
-  color: #8a8a92;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #5c5c64;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -604,7 +604,7 @@ onShow(() => {
 }
 
 .card-origin {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-mute-light;
   text-decoration: line-through;
 }
@@ -632,8 +632,8 @@ onShow(() => {
 }
 
 .state-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
   text-align: center;
 }
 

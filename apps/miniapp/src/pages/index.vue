@@ -594,7 +594,7 @@ function startScan() {
 }
 
 .hero-meta {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
@@ -605,13 +605,13 @@ function startScan() {
 }
 
 .category-tag-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #6e47b0;
   font-weight: 600;
 }
 
 .pin-badge {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #6e47b0;
   font-weight: 700;
 }
@@ -644,8 +644,8 @@ function startScan() {
 }
 
 .row-summary {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
@@ -653,7 +653,7 @@ function startScan() {
 }
 
 .row-meta {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
@@ -689,11 +689,11 @@ function startScan() {
   right: 12rpx;
   background: rgba(42, 42, 46, 0.72);
   border-radius: 999rpx;
-  padding: 4rpx 14rpx;
+  padding: 5rpx 16rpx;
 }
 
 .soldout-badge-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #ffffff;
 }
@@ -714,7 +714,7 @@ function startScan() {
 }
 
 .recommend-price-cash {
-  font-size: 20rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #6e47b0;
 }
@@ -791,12 +791,12 @@ function startScan() {
 
 .wg-entry-tag {
   align-self: flex-start;
-  font-size: 19rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
   background: rgba(255, 255, 255, 0.9);
   border-radius: 999rpx;
-  padding: 2rpx 14rpx;
+  padding: 3rpx 16rpx;
 }
 
 .wg-entry-title {
@@ -810,7 +810,7 @@ function startScan() {
 }
 
 .wg-entry-sub {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -825,7 +825,7 @@ function startScan() {
 }
 
 .wg-entry-cta-text {
-  font-size: 23rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #ffffff;
 }

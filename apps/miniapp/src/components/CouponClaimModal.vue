@@ -327,11 +327,11 @@ function handleDismiss() {
   background: rgba(255, 255, 255, 0.92);
   border: 1rpx solid rgba(210, 194, 232, 0.8);
   border-radius: 999rpx;
-  padding: 4rpx 18rpx;
+  padding: 5rpx 20rpx;
 }
 
 .claim-kind-tag-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
 }
@@ -396,14 +396,14 @@ function handleDismiss() {
 }
 
 .claim-price-label {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .claim-expire {
   margin-top: 10rpx;
-  font-size: 20rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 /* 按钮区：主按钮墨黑 CTA（全站统一），副按钮弱化 */

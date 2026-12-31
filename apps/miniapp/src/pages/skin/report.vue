@@ -507,7 +507,7 @@ function goArchive() {
 }
 
 .met-low {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #6e47b0;
   min-width: 56rpx;
   text-align: right;
@@ -516,8 +516,8 @@ function goArchive() {
 .metrics-note {
   display: block;
   margin-top: 12rpx;
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 /* 卡片与分区 */
@@ -537,10 +537,10 @@ function goArchive() {
 }
 
 .sec-kicker {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   letter-spacing: 3rpx;
-  color: #8a8a92;
+  color: #5c5c64;
 }
 
 .advice-row {
@@ -567,7 +567,7 @@ function goArchive() {
 }
 
 .advice-dot-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #6e47b0;
 }
@@ -659,8 +659,8 @@ function goArchive() {
 .good-reason {
   display: block;
   margin-top: 10rpx;
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .good-price {
@@ -722,7 +722,7 @@ function goArchive() {
 
 .adv-tag {
   font-size: 22rpx;
-  color: #8a8a92;
+  color: #5c5c64;
 }
 
 .adv-card :deep(.qr-btn) {

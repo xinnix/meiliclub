@@ -271,8 +271,8 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .pref-note {
   display: block;
   margin-top: 20rpx;
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 .pref-empty {
   display: block;
@@ -335,13 +335,13 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 }
 .tl-badge {
   flex-shrink: 0;
-  padding: 4rpx 14rpx;
+  padding: 5rpx 16rpx;
   border-radius: 8rpx;
   background: $mc-lilac;
   margin-right: 16rpx;
 }
 .tl-badge text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: $mc-purple;
 }
 .tl-main {
@@ -364,14 +364,14 @@ watch([profile, prefQuestions], buildPreferenceRows, { immediate: true })
 .tl-time {
   flex-shrink: 0;
   margin-left: 16rpx;
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 .list-end {
   display: block;
   text-align: center;
   margin-top: 20rpx;
-  font-size: 22rpx;
-  color: $mc-mute-light;
+  font-size: 24rpx;
+  color: $mc-mute;
 }
 </style>

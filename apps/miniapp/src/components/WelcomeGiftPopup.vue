@@ -181,7 +181,7 @@ function handleOpen() {
 }
 
 .wg-hero-eyebrow {
-  font-size: 20rpx;
+  font-size: 24rpx;
   letter-spacing: 4rpx;
   color: #6e47b0;
   font-weight: 600;
@@ -208,11 +208,11 @@ function handleOpen() {
   background: rgba(255, 255, 255, 0.94);
   border: 1rpx solid rgba(110, 71, 176, 0.25);
   border-radius: 999rpx;
-  padding: 6rpx 20rpx;
+  padding: 6rpx 22rpx;
 }
 
 .wg-pill-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
 }
@@ -250,8 +250,9 @@ function handleOpen() {
 
 .wg-body-sub {
   margin-top: 6rpx;
-  font-size: 23rpx;
+  font-size: 24rpx;
   color: #5c5c64;
+  line-height: 1.5;
 }
 
 .wg-items {
@@ -295,7 +296,7 @@ function handleOpen() {
 
 .wg-item-kind {
   margin-top: 2rpx;
-  font-size: 18rpx;
+  font-size: 22rpx;
   color: #5c5c64;
 }
 
@@ -317,18 +318,19 @@ function handleOpen() {
 }
 
 .wg-item-desc {
-  font-size: 21rpx;
+  font-size: 24rpx;
   color: #5c5c64;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.4;
 }
 
 .wg-more {
   margin-top: 14rpx;
   text-align: center;
-  font-size: 21rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .wg-actions {

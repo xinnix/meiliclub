@@ -223,8 +223,8 @@ function goConfirm(gift: StaffGift) {
 }
 
 .balance-sub {
-  font-size: 22rpx;
-  color: rgba(255, 255, 255, 0.72);
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .balance-right {
@@ -358,23 +358,23 @@ function goConfirm(gift: StaffGift) {
 }
 
 .gift-cash {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
   font-weight: 400;
 }
 
 .gift-soldout {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-danger;
 }
 
 .gift-stock-low {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-warning;
 }
 
 .gift-staff-note {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 </style>

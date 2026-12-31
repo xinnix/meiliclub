@@ -238,7 +238,7 @@ function goToArticleFromPopup(id: string) {
 }
 
 .hero-meta {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
@@ -249,13 +249,13 @@ function goToArticleFromPopup(id: string) {
 }
 
 .category-tag-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #6e47b0;
   font-weight: 600;
 }
 
 .pin-badge {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #6e47b0;
   font-weight: 700;
 }
@@ -286,8 +286,8 @@ function goToArticleFromPopup(id: string) {
 }
 
 .row-summary {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
@@ -295,7 +295,7 @@ function goToArticleFromPopup(id: string) {
 }
 
 .row-meta {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 

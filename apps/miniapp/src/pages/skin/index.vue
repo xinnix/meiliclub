@@ -278,8 +278,8 @@ onShow(async () => {
 
 .page-sub {
   padding: 4rpx 32rpx 0;
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
   letter-spacing: 1rpx;
 }
 
@@ -419,8 +419,8 @@ onShow(async () => {
 }
 
 .st-label {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .st-item.on .st-label {
@@ -527,7 +527,7 @@ onShow(async () => {
 
 .tick-mark {
   color: #ffffff;
-  font-size: 18rpx;
+  font-size: 22rpx;
   line-height: 1;
 }
 

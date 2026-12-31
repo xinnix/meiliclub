@@ -286,8 +286,8 @@ onShareAppMessage(async () => {
   margin-top: 8rpx;
 }
 .notice-time {
-  font-size: 20rpx;
-  color: rgba(255, 255, 255, 0.65);
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 /* 分享卡片预览 */
@@ -304,11 +304,11 @@ onShareAppMessage(async () => {
   padding: 20rpx 24rpx;
 }
 .share-brand {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-ink-2;
 }
 .share-tag {
-  font-size: 20rpx;
+  font-size: 24rpx;
   color: $mc-mute;
 }
 .share-body {
@@ -324,7 +324,7 @@ onShareAppMessage(async () => {
   color: $mc-paper;
 }
 .share-sub {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: rgba(255, 255, 255, 0.85);
 }
 
@@ -351,8 +351,8 @@ onShareAppMessage(async () => {
   color: $mc-ink;
 }
 .section-count {
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 .ref-card {
   background: $mc-paper;
@@ -396,7 +396,7 @@ onShareAppMessage(async () => {
   color: $mc-ink;
 }
 .ref-meta {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-ink-2;
 }
 .ref-reward {
@@ -405,8 +405,8 @@ onShareAppMessage(async () => {
   color: $mc-purple-deep;
 }
 .ref-wait {
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 
 /* 活动规则 */
@@ -426,7 +426,7 @@ onShareAppMessage(async () => {
   font-weight: 600;
 }
 .rules-arrow {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-mute;
 }
 .rules-body {
@@ -436,7 +436,7 @@ onShareAppMessage(async () => {
   margin-top: 16rpx;
 }
 .rule-item {
-  font-size: 22rpx;
+  font-size: 24rpx;
   line-height: 1.7;
   color: $mc-ink-2;
 }

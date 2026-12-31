@@ -106,20 +106,21 @@ const avatarLetter = computed(() => {
 
 .guide-badge {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: $mc-purple;
   background: $mc-lilac;
-  padding: 4rpx 16rpx;
+  padding: 5rpx 18rpx;
   border-radius: 999rpx;
 }
 
 .guide-store {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-ink-2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.5;
 }
 
 .guide-title {
@@ -197,17 +198,18 @@ const avatarLetter = computed(() => {
 
 .staff-title {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: $mc-purple;
   background: $mc-lilac;
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
   border-radius: 999rpx;
 }
 
 .staff-hint {
-  font-size: 22rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
+  line-height: 1.5;
 }
 
 .cell-wrap {

@@ -590,8 +590,8 @@ function closePresent() {
 }
 
 .sec-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 /* 换绑入口 */
@@ -630,8 +630,8 @@ function closePresent() {
 }
 
 .rebind-meta {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .arrow {
@@ -688,13 +688,13 @@ function closePresent() {
 }
 
 .coupon-store {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
 .coupon-expire {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .coupon-perf {
@@ -713,8 +713,8 @@ function closePresent() {
 }
 
 .coupon-status {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 
   &.issued {
     color: #6e47b0;
@@ -731,7 +731,7 @@ function closePresent() {
 }
 
 .present-link {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #57368e;
 }
@@ -818,7 +818,7 @@ function closePresent() {
 }
 
 .rebind-hint-count {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #57368e;
 }
 
@@ -914,13 +914,13 @@ function closePresent() {
 }
 
 .sheet-expire {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .sheet-hint {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .sheet-close {

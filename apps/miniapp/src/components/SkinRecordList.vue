@@ -220,7 +220,7 @@ defineExpose({ load })
 
 .rc-source {
   font-size: 22rpx;
-  color: #8a8a92;
+  color: #5c5c64;
   background: $mc-surface-soft;
   padding: 4rpx 16rpx;
   border-radius: 999rpx;

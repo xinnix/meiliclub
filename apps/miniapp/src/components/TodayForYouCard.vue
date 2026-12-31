@@ -425,8 +425,8 @@ defineExpose({ refresh })
 }
 
 .tip-refresh-text {
-  font-size: 20rpx;
-  color: $mc-mute;
+  font-size: 24rpx;
+  color: $mc-ink-2;
 }
 
 /* 服务提醒：券临期/复测小字行，灰阶弱化明显低于衬线主句（禁大字/高亮/加粗） */
@@ -459,15 +459,16 @@ defineExpose({ refresh })
 .service-reminder-text {
   flex: 1;
   min-width: 0;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-ink-2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.4;
 }
 
 .service-reminder-arrow {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-mute;
   flex: none;
 }

@@ -395,8 +395,8 @@ function goToLogin() {
 
 .expire-hint {
   text-align: center;
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .footer-bar {

@@ -273,7 +273,7 @@ function goMall() {
 }
 
 .import-icon-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 700;
   color: #6e47b0;
 }
@@ -293,8 +293,8 @@ function goMall() {
 }
 
 .import-sub {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .import-arrow {
@@ -334,8 +334,8 @@ function goMall() {
 .redeem-badge {
   display: inline-block;
   margin-left: 12rpx;
-  padding: 2rpx 12rpx;
-  font-size: 20rpx;
+  padding: 3rpx 14rpx;
+  font-size: 22rpx;
   color: #6e47b0;
   background: rgba(110, 71, 176, 0.1);
   border-radius: 8rpx;

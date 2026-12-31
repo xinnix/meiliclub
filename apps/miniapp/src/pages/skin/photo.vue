@@ -229,8 +229,8 @@ onUnmounted(stopStepTimer)
 }
 
 .st-label {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .st-item.on .st-label {
@@ -413,7 +413,7 @@ onUnmounted(stopStepTimer)
 }
 
 .tip {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 500;
   color: #2a2a2e;
   background: #e8edc8;
@@ -425,8 +425,8 @@ onUnmounted(stopStepTimer)
   display: block;
   text-align: center;
   margin-top: 20rpx;
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .fail-card {

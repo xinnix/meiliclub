@@ -718,7 +718,7 @@ function handleLogout() {
 }
 
 .level-badge-text {
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: var(--badge-text);
   letter-spacing: 0.5rpx;
@@ -739,7 +739,7 @@ function handleLogout() {
 }
 
 .mem-edit-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
 }
 
@@ -789,9 +789,9 @@ function handleLogout() {
 .mem-meta {
   display: block;
   margin-top: 12rpx;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
 /* 未登录唯一主 CTA：黑 pill #1c1c22（DESIGN.md Buttons 规范） */
@@ -855,9 +855,9 @@ function handleLogout() {
 }
 
 .mem-stat-label {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
-  line-height: 1.3;
+  line-height: 1.4;
 }
 
 /* L2：首屏 4 宫格高频金刚位 */
@@ -888,10 +888,10 @@ function handleLogout() {
 }
 
 .quick-label {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 500;
   color: #2a2a2e;
-  line-height: 1.3;
+  line-height: 1.4;
 }
 
 /* L3：专属服务双卡（统一纯白轻卡，去彩色渐变与卡中套卡） */
@@ -997,10 +997,10 @@ function handleLogout() {
 }
 
 .skin-type-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: #6e47b0;
-  line-height: 1.3;
+  line-height: 1.4;
 }
 
 .skin-concern {
@@ -1056,9 +1056,9 @@ function handleLogout() {
   display: block;
   margin-top: 8rpx;
   padding-left: 44rpx;
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
-  line-height: 1.45;
+  line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1124,18 +1124,18 @@ function handleLogout() {
 
 .staff-title {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
   background: #efe8f7;
   border-radius: 999rpx;
-  padding: 2rpx 14rpx;
+  padding: 3rpx 16rpx;
 }
 
 .staff-sub {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
 .staff-guide-row {
@@ -1237,7 +1237,7 @@ function handleLogout() {
 }
 
 .legal-link {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: #5c5c64;
   padding: 12rpx 8rpx;
   transition: opacity 0.2s ease;
@@ -1248,8 +1248,8 @@ function handleLogout() {
 }
 
 .legal-sep {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .version-row {
@@ -1264,9 +1264,9 @@ function handleLogout() {
 }
 
 .version-text {
-  font-size: 20rpx;
-  color: $mc-mute;
-  line-height: 1.4;
+  font-size: 24rpx;
+  color: $mc-ink-2;
+  line-height: 1.5;
   letter-spacing: 0.5rpx;
 }
 </style>

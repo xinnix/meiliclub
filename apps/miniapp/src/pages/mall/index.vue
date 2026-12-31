@@ -309,7 +309,7 @@ function goToDetail(product: MallProduct) {
   font-weight: 600;
 }
 .cart-bar-count {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-purple;
   background: $mc-lilac;
   border-radius: 999rpx;
@@ -413,8 +413,8 @@ function goToDetail(product: MallProduct) {
   color: #2a2a2e;
 }
 .pane-count {
-  font-size: 22rpx;
-  color: #8a8a92;
+  font-size: 24rpx;
+  color: #5c5c64;
 }
 
 .goods-list {
@@ -465,9 +465,9 @@ function goToDetail(product: MallProduct) {
 
 .goods-desc {
   margin-top: 6rpx;
-  font-size: 22rpx;
-  line-height: 1.4;
-  color: #8a8a92;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: #5c5c64;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -488,7 +488,7 @@ function goToDetail(product: MallProduct) {
 }
 
 .goods-price-original {
-  font-size: 22rpx;
+  font-size: 24rpx;
   color: $mc-mute-light;
   text-decoration: line-through;
 }
@@ -496,21 +496,21 @@ function goToDetail(product: MallProduct) {
 /* 售罄标签（库存 0；null = 不限不显示） */
 .sold-out-tag {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #6e47b0;
   background: rgba(110, 71, 176, 0.12);
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
   border-radius: 8rpx;
 }
 
 .display-only-tag {
   flex-shrink: 0;
-  font-size: 20rpx;
+  font-size: 22rpx;
   font-weight: 600;
   color: #b26a00;
   background: rgba(178, 106, 0, 0.12);
-  padding: 2rpx 12rpx;
+  padding: 3rpx 14rpx;
   border-radius: 8rpx;
 }
 

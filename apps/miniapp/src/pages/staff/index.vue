@@ -241,7 +241,7 @@ function goService() {
 }
 
 .sticky-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 700;
   color: #6e47b0;
 }

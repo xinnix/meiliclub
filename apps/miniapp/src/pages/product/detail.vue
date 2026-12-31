@@ -285,10 +285,10 @@ async function addToCart() {
 }
 
 .share-btn-text {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 600;
   color: $mc-ink-2;
-  line-height: 1;
+  line-height: 1.4;
 }
 
 .cart-btn {
