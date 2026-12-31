@@ -29,6 +29,11 @@ import {
   VerifyResultSchema,
   ErrorBodySchema,
   STAFF_TICKET_TTL_SECONDS,
+  PERSON_MAP_ENDPOINT,
+  PersonMapPageSchema,
+  PersonMapQuerySchema,
+  type PersonMapPage,
+  type PersonMapQuery,
   type DictType,
 } from '@meiliclub/shared';
 import { SettingsService } from '../../settings/settings.service';
@@ -337,6 +342,21 @@ export class ItemcodeClientService {
     this.logger.warn(
       `一物一码字典 ${dictType} 达到分页保险丝上限（${MAX_DICT_PAGES} 页），本轮截断`,
     );
+  }
+
+  // ============================================
+  // 人员主档增量对账（组织人员主数据收口 P0；GET + query，只读幂等）
+  // ============================================
+
+  /** 拉取一页 person_map 增量（GET，query: since/cursor/limit；接口未上线时由调用方按 404 安全跳过） */
+  async personMapPage(query: PersonMapQuery = {}): Promise<PersonMapPage> {
+    return this.request({
+      method: 'GET',
+      path: PERSON_MAP_ENDPOINT,
+      schema: PersonMapPageSchema,
+      query: PersonMapQuerySchema.parse(query),
+      idempotent: true,
+    });
   }
 
   // ============================================

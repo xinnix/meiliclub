@@ -4682,6 +4682,11 @@ export {
   GuideSetStoresResponseSchema,
   GuideSetGuidesRequestSchema,
   GuideSetGuidesResponseSchema,
+  PERSON_MAP_ENDPOINT,
+  PersonMapQuerySchema,
+  PersonMapItemSchema,
+  PersonMapPageSchema,
+  EXAMPLE_PERSON_MAP_PAGE,
 } from './itemcode/open-mall-contract.js';
 
 // ─── 员工端经销商美导看板（item 103 + item 113 门店下钻/调整）───
@@ -4771,6 +4776,9 @@ export type {
   GuideSetStoresResponse,
   GuideSetGuidesRequest,
   GuideSetGuidesResponse,
+  PersonMapQuery,
+  PersonMapItem,
+  PersonMapPage,
 } from './itemcode/open-mall-contract.js';
 
 export {

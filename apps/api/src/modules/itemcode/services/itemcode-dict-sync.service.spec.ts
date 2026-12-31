@@ -159,6 +159,27 @@ describe('itemcode-dict-sync 增量同步', () => {
     expect(call.update.personExtId).toBeUndefined();
   });
 
+  it('experts 字典带 wecomUserid → 写入 StoreStaff.wecomUserid（create/update）', async () => {
+    const item = { ...EXAMPLE_EXPERTS_PAGE.items[0], wecomUserid: 'wangxl' };
+    const client = makeClient([{ items: [item], hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await svc.syncIncremental('experts');
+
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.create.wecomUserid).toBe('wangxl');
+    expect(call.update.wecomUserid).toBe('wangxl');
+  });
+
+  it('旧字典无 wecomUserid → 不写该字段（保持原值）', async () => {
+    const client = makeClient([{ items: EXAMPLE_EXPERTS_PAGE.items, hasMore: false }]);
+    const svc = new ItemcodeDictSyncService(prisma, client);
+    await svc.syncIncremental('experts');
+
+    const call = prisma.storeStaff.upsert.mock.calls[0][0];
+    expect(call.create.wecomUserid).toBeUndefined();
+    expect(call.update.wecomUserid).toBeUndefined();
+  });
+
   it('products 全字段 upsert（货号/积分/电商标记）', async () => {
     const client = makeClient([{ items: EXAMPLE_PRODUCTS_PAGE.items, hasMore: false }]);
     const svc = new ItemcodeDictSyncService(prisma, client);

@@ -544,6 +544,27 @@ export const getItemcodeDictSyncService = (): ItemcodeDictSyncService => {
   return itemcodeDictSyncServiceInstance;
 };
 
+let personMasterSyncServiceInstance:
+  | import('../modules/itemcode/services/person-master-sync.service').PersonMasterSyncService
+  | null = null;
+
+export const setPersonMasterSyncService = (
+  service: NonNullable<typeof personMasterSyncServiceInstance>,
+) => {
+  personMasterSyncServiceInstance = service;
+};
+
+export const getPersonMasterSyncService = (): NonNullable<
+  typeof personMasterSyncServiceInstance
+> => {
+  if (!personMasterSyncServiceInstance) {
+    throw new Error(
+      'PersonMasterSyncService 未注册（应在 main.ts 启动时通过 setPersonMasterSyncService 注入）',
+    );
+  }
+  return personMasterSyncServiceInstance;
+};
+
 // M3-R 死信视图：收件箱重放入口（staff 模块服务，main.ts 启动时注册）
 let itemcodeEventInboxServiceInstance:
   | import('../modules/staff/services/itemcode-event-inbox.service').ItemcodeEventInboxService

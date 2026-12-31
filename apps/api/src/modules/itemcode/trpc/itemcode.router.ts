@@ -6,6 +6,7 @@ import {
   getItemcodeClientService,
   getItemcodeDictSyncService,
   getItemcodeEventInboxService,
+  getPersonMasterSyncService,
 } from '../../../trpc/trpc';
 
 /**
@@ -63,6 +64,11 @@ export const itemcodeRouter = router({
           : await sync.syncIncremental(input.dictType as DictType);
       return outcome;
     }),
+
+  /** 人员主档增量对账（组织人员主数据收口 P0；只补空不覆盖，冲突进人工清单） */
+  reconcilePersonMaster: permissionProcedure('itemcode', 'update').mutation(async () => {
+    return getPersonMasterSyncService().reconcileFromApi();
+  }),
 
   /** 经销商字典（只读缓存视图） */
   dealers: permissionProcedure('itemcode', 'read')

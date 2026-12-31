@@ -8,8 +8,10 @@ import { ItemcodeClaimService } from './services/itemcode-claim.service';
 import { ItemcodeDictSyncService } from './services/itemcode-dict-sync.service';
 import { ItemcodePointsService } from './services/itemcode-points.service';
 import { ItemcodeCategoryService } from './services/itemcode-category.service';
+import { PersonMasterSyncService } from './services/person-master-sync.service';
 import { ItemcodeDictSyncSchedule } from './schedule/itemcode-dict-sync.schedule';
 import { ItemcodeClaimRetrySchedule } from './schedule/itemcode-claim-retry.schedule';
+import { PersonMasterReconcileSchedule } from './schedule/person-master-reconcile.schedule';
 
 /**
  * 一物一码中台对接（luolifen-mono /open/mall/*）。
@@ -30,9 +32,16 @@ import { ItemcodeClaimRetrySchedule } from './schedule/itemcode-claim-retry.sche
     ItemcodePointsService,
     ItemcodeCategoryService,
     ItemcodeClaimService,
+    PersonMasterSyncService,
     ItemcodeDictSyncSchedule,
     ItemcodeClaimRetrySchedule,
+    PersonMasterReconcileSchedule,
   ],
-  exports: [ItemcodeClientService, ItemcodeDictSyncService, ItemcodeClaimService],
+  exports: [
+    ItemcodeClientService,
+    ItemcodeDictSyncService,
+    ItemcodeClaimService,
+    PersonMasterSyncService,
+  ],
 })
 export class ItemcodeModule {}
