@@ -651,6 +651,15 @@ export const SETTING_GROUPS: SettingGroupDef[] = [
         isSecret: false,
         help: '企微组织同步的根部门 ID（企微管理后台 → 通讯录 → 部门详情），员工管理页「从企微同步」与每日定时任务都从这里往下拉取该部门及其全部下级子部门（若填企微根部门即全量组织架构）；自建应用「可见范围」必须包含该部门及要同步的下级部门',
       },
+      {
+        key: 'WECOM_ORG_SYNC_ENABLED',
+        label: '企微组织每日自动同步（应急开关）',
+        type: 'boolean',
+        defaultValue: 'false',
+        isSecret: false,
+        optional: true,
+        help: '员工/组织主数据已由 Mono 统一推送（org.projection），默认关闭；仅应急兼容时设为 true 才执行每日 03:10 企微组织同步定时任务。员工管理页「从企微同步」手动按钮不受此开关限制，随时可补跑',
+      },
     ],
   },
   {

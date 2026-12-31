@@ -47,6 +47,7 @@ import { StaffInfoSummaryService } from './services/staff-info-summary.service';
 import { StaffContentService } from './services/staff-content.service';
 import { StaffTodayService } from './services/staff-today.service';
 import { ItemcodeEventInboxService } from './services/itemcode-event-inbox.service';
+import { OrgProjectionService } from './services/org-projection.service';
 import { buildStaffMonoTools } from './tools/staff-mono.tools';
 import { buildStaffTaskTools } from './tools/staff-task.tools';
 import { buildStaffCustomerTools } from './tools/staff-customer.tools';
@@ -144,6 +145,7 @@ import { STAFF_TOOL_REGISTRY } from './staff.tokens';
     StaffCustomerScopeService,
     StaffTaskRulesService,
     ItemcodeEventInboxService,
+    OrgProjectionService,
     StaffTasksService,
     StaffPointsService,
     StaffPerformanceDraftService,

@@ -326,6 +326,13 @@ export function WecomDeptMappingPage() {
         }
       >
         <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="员工/组织主数据已由 Mono 统一推送，本页仅应急保留"
+          description="日常组织与人员主数据以 Mono 推送的 org.projection 为准；企微每日自动同步默认关闭（平台参数 WECOM_ORG_SYNC_ENABLED），「从企微同步部门」按钮仅用于应急兼容与人工补跑。"
+        />
+        <Alert
           type="info"
           showIcon
           style={{ marginBottom: 16 }}

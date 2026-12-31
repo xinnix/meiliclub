@@ -69,7 +69,8 @@ describe('StaffTaskRulesService（登记式规则引擎 / 同一事件不重复�
     expect(eventTypes).toContain('coupon.store_visit_claimed');
     expect(eventTypes).toContain('order.store_visit_fulfilled');
     // 收件箱直处理、不建规则：staff.deactivated（停用）/ staff.points_changed（D5-A 员工积分入账）
-    const DIRECT_PROCESSED = ['staff.deactivated', 'staff.points_changed'];
+    // / org.projection（P1 组织人员主数据投影）
+    const DIRECT_PROCESSED = ['staff.deactivated', 'staff.points_changed', 'org.projection'];
     for (const k of Object.values(OUTBOX_EVENT_TYPES)) {
       if (DIRECT_PROCESSED.includes(k)) continue;
       expect(eventTypes).toContain(k);

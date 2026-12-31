@@ -352,6 +352,7 @@ describe('staff.deactivated 即时失效（收件箱直处理 + exchange 拒绝�
       rules,
       session,
       { creditFromEvent: vi.fn() } as never, // D5-A 员工积分服务（本 spec 不触达）
+      { applyProjection: vi.fn() } as never, // P1 org.projection 服务（本 spec 不触达）
     );
     return { inbox, session, prisma, rows, staffAccount, rules };
   };
