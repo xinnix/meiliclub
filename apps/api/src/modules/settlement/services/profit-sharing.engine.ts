@@ -27,7 +27,8 @@ import {
  *     上限 validateRuleRates('STORE'...) 即 brandRate + dealerRate + beauticianRate ≤ capBps
  *   - 规则声明 STORE 但实际回落 BRAND（门店无独立商户号等）：按实际 BRAND 口径，storeRateBps 归 0
  *   - 接收方金额一律向下取整（floor），防止 50% 顶格进位触发微信 RULE_LIMIT
- *   - 手续费（feeRateBps，缺省 0）：feeAmountFen = floor(算账基数 × feeRateBps / 10000)，
+ *   - 手续费（feeRateBps，缺省 0）：feeAmountFen = round(算账基数 × feeRateBps / 10000)
+ *     （四舍五入；小额单如 100 分 × 60bps → 1 分；fee 不超过算账基数），
  *     distributableBaseFen = 算账基数 - feeAmountFen；各方比例在可分配基数上计算（到店券单同样扣费，
  *     门店应结 = 应结金额 - 手续费）；cap 金额校验按可分配基数做；恒等式 fee + 各方 = 算账基数
  */
@@ -75,7 +76,7 @@ export interface ProfitSharingCalcInput {
   payeeType?: ProfitSharingPayeeType;
   /**
    * 手续费率（bps，整数 0–10000；缺省 0，兼容旧调用/旧测试）。
-   * 手续费 = floor(算账基数 × feeRateBps / 10000)，从可分配基数中扣除后再按规则比例分配。
+   * 手续费 = round(算账基数 × feeRateBps / 10000)（四舍五入），从可分配基数中扣除后再按规则比例分配。
    */
   feeRateBps?: number | null;
   now?: Date;
@@ -285,6 +286,12 @@ function floorRatio(baseFen: number, rateBps: number): number {
   return Math.floor((baseFen * rateBps) / 10000);
 }
 
+/** 手续费四舍五入（round）；rateBps=0 或 baseFen=0 时恒 0 */
+function roundRatio(baseFen: number, rateBps: number): number {
+  if (!rateBps || !baseFen) return 0;
+  return Math.round((baseFen * rateBps) / 10000);
+}
+
 export function calculateProfitSharing(
   input: ProfitSharingCalcInput,
   rules: ProfitSharingRuleLike[],
@@ -310,8 +317,8 @@ export function calculateProfitSharing(
 
   if (isStoreCoupon) {
     const settlementAmount = Math.max(0, Math.trunc(input.storeSettlementAmountFen ?? 0));
-    // 到店券单同样扣手续费：手续费基于应结金额计算，门店应结 = 应结金额 - 手续费
-    const feeAmountFen = floorRatio(settlementAmount, feeRateBps);
+    // 到店券单同样扣手续费（四舍五入）：手续费基于应结金额计算，门店应结 = 应结金额 - 手续费
+    const feeAmountFen = Math.min(settlementAmount, roundRatio(settlementAmount, feeRateBps));
     const distributableBaseFen = settlementAmount - feeAmountFen;
     return {
       ok: true,
@@ -354,8 +361,8 @@ export function calculateProfitSharing(
     };
   }
   const baseFen = Math.trunc(input.totalAmountFen);
-  // 手续费按算账基数（毛利基数）计算，扣除后得到可分配基数；各方比例在可分配基数上计算
-  const feeAmountFen = floorRatio(baseFen, feeRateBps);
+  // 手续费按算账基数（毛利基数）四舍五入计算（不超过基数），扣除后得到可分配基数；各方比例在可分配基数上计算
+  const feeAmountFen = Math.min(baseFen, roundRatio(baseFen, feeRateBps));
   const distributableBaseFen = baseFen - feeAmountFen;
 
   const rule = pickRule(
